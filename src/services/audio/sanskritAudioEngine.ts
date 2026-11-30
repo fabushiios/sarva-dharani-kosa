@@ -276,6 +276,7 @@ class SanskritAudioEngine {
   private pythonBackendAvailable = false;
   private hfCloudApiAvailable = true;
   private healthProbed = false;
+  private hasUserAudioInteraction = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -283,6 +284,53 @@ class SanskritAudioEngine {
       sendHfKeepAliveBeacon();
       this.probeBackendHealth();
     }
+  }
+
+  /**
+   * Detect memory-constrained mobile / touch browsers (Android Chrome, iOS browsers,
+   * embedded WebViews, <= 4 GB RAM devices). On these clients, eagerly compiling the
+   * ~380 MB ONNX Runtime Web WASM session in the background can trigger renderer OOM
+   * crashes, while the HF Cloud 48kHz Neural VITS API delivers identical neural audio
+   * at ~0 MB WASM RAM (and on-demand ONNX still works as an offline fallback).
+   */
+  private isConstrainedMobileClient(): boolean {
+    if (typeof navigator === 'undefined') {
+      return false;
+    }
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) {
+      return true;
+    }
+    const ua = nav.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile|MicroMessenger|MQQBrowser|UCBrowser/i.test(ua)) {
+      return true;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Warm up the browser ONNX Runtime Web WASM model ONLY after an explicit user audio
+   * gesture, and skip eager background WASM allocation on constrained mobile clients
+   * while the Cloud Neural TTS API is healthy.
+   */
+  private maybeWarmupBrowserOnnx(voice: SanskritVoiceGender): Promise<boolean> {
+    if (this.pythonBackendAvailable || isBrowserOnnxReady(voice)) {
+      return Promise.resolve(isBrowserOnnxReady(voice));
+    }
+    if (!this.hasUserAudioInteraction) {
+      return Promise.resolve(false);
+    }
+    if (this.isConstrainedMobileClient() && this.hfCloudApiAvailable) {
+      return Promise.resolve(false);
+    }
+    return warmupBrowserOnnxVits(voice);
   }
 
   private state: PlaybackState = {
@@ -313,13 +361,10 @@ class SanskritAudioEngine {
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-    // Always begin caching & compiling the ONNX neural model in the background Dedicated Worker
-    // on first page entry, while using the Hugging Face Neural TTS API immediately until ONNX is ready!
-    void warmupBrowserOnnxVits(this.state.voice).then((ok) => {
-      if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
-        this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
-      }
-    });
+    // Note: We intentionally do NOT eagerly download/compile the ~380 MB ONNX Runtime Web
+    // WASM model on passive page load. Readers who only browse text pay 0 MB WASM RAM,
+    // and first-click playback streams instantly from HF Cloud 48kHz Neural TTS API while
+    // desktop clients warm up local ONNX in the background on first audio interaction.
 
     const probeLocalPromise = (async () => {
       if (!isLocalHost && !TTS_API_BASE_URL) {
@@ -384,7 +429,11 @@ class SanskritAudioEngine {
     this.state.backendOnline = true;
     this.notify();
 
-    if (this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
+    if (
+      (this.hasUserAudioInteraction || localOk) &&
+      this.pendingPrewarmVerses.length > 0 &&
+      !this.state.isPlaying
+    ) {
       this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
     }
   }
@@ -458,7 +507,7 @@ class SanskritAudioEngine {
           : 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx';
       this.state.activeModel = this.formatActiveNeuralModelLabel(baseModel, mode);
       if (!this.pythonBackendAvailable) {
-        void warmupBrowserOnnxVits(this.state.voice);
+        void this.maybeWarmupBrowserOnnx(this.state.voice);
       }
       if (this.pendingPrewarmVerses.length > 0) {
         this.lastPrewarmSignature = '';
@@ -488,7 +537,7 @@ class SanskritAudioEngine {
         cancelLowPriorityBrowserOnnxTasks();
       }
       if (!this.pythonBackendAvailable) {
-        void warmupBrowserOnnxVits(voice).then((ok) => {
+        void this.maybeWarmupBrowserOnnx(voice).then((ok) => {
           if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
             this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
           }
@@ -829,7 +878,10 @@ class SanskritAudioEngine {
       typeof window === 'undefined' ||
       !isNeuralEngineMode(this.state.mode) ||
       this.state.isPlaying ||
-      verses.length === 0
+      verses.length === 0 ||
+      (!this.hasUserAudioInteraction &&
+        !this.pythonBackendAvailable &&
+        !isBrowserOnnxReady(this.state.voice))
     ) {
       return;
     }
@@ -872,9 +924,12 @@ class SanskritAudioEngine {
 
   private triggerPrewarmQueue(verses: DharaniVerse[], maxCount: number) {
     const onnxReady = isBrowserOnnxReady(this.state.voice);
+    if (!this.pythonBackendAvailable && !onnxReady && !this.hasUserAudioInteraction) {
+      return;
+    }
     if (!this.pythonBackendAvailable && !onnxReady) {
-      // Ensure background ONNX model download & CacheStorage population is running
-      void warmupBrowserOnnxVits(this.state.voice).then((ok) => {
+      // Only warm up browser ONNX in background after explicit user interaction (desktop clients)
+      void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
         if (ok && !this.state.isPlaying && this.pendingPrewarmVerses === verses) {
           this.triggerPrewarmQueue(verses, maxCount);
         }
@@ -1097,6 +1152,7 @@ class SanskritAudioEngine {
   public async playSingleSyllable(iastSyllable: string) {
     const cleanText = (iastSyllable || '').trim();
     if (!cleanText) return;
+    this.hasUserAudioInteraction = true;
 
     const reqId = ++this.singleSyllableRequestId;
     this.stopSingleSyllableSource();
@@ -1159,7 +1215,7 @@ class SanskritAudioEngine {
 
       const onnxReadyNow = isBrowserOnnxReady(voice);
       if (!onnxReadyNow && !this.pythonBackendAvailable) {
-        void warmupBrowserOnnxVits(voice);
+        void this.maybeWarmupBrowserOnnx(voice);
       }
 
       let showedLoading = false;
@@ -1288,6 +1344,7 @@ class SanskritAudioEngine {
     startVerseArrayIdx = 0,
     singleVerseOnly = false
   ) {
+    this.hasUserAudioInteraction = true;
     this.stop();
     if (this.prewarmDebounceTimer) {
       clearTimeout(this.prewarmDebounceTimer);
@@ -1592,7 +1649,7 @@ class SanskritAudioEngine {
     const promise = (async (): Promise<CachedNeuralVerse> => {
       const onnxReadyNow = isBrowserOnnxReady(voice);
       if (!onnxReadyNow && !this.pythonBackendAvailable) {
-        void warmupBrowserOnnxVits(voice);
+        void this.maybeWarmupBrowserOnnx(voice);
       }
 
       let data: Record<string, unknown> | null = null;
@@ -2128,10 +2185,10 @@ class SanskritAudioEngine {
       );
     }
 
-    // 2. Ensure background ONNX caching is running while first-visit audio is served via HF Neural API
+    // 2. Ensure background ONNX caching is running on desktop while first-visit audio is served via HF Neural API
     const onnxReadyNow = isBrowserOnnxReady(voice);
     if (!onnxReadyNow && !this.pythonBackendAvailable) {
-      void warmupBrowserOnnxVits(voice);
+      void this.maybeWarmupBrowserOnnx(voice);
     }
 
     // 3. Use First-Clause Instant Streaming when local Worker ONNX is ready (or on extra-long verses > 24 syllables)
@@ -2667,9 +2724,10 @@ class SanskritAudioEngine {
       percent: 4,
     });
 
+    this.hasUserAudioInteraction = true;
     const onnxReady = isBrowserOnnxReady(voice);
     if (!onnxReady && !this.pythonBackendAvailable) {
-      void warmupBrowserOnnxVits(voice);
+      void this.maybeWarmupBrowserOnnx(voice);
     }
 
     const concurrency = onnxReady ? 1 : Math.min(2, totalChunks);

@@ -121,6 +121,14 @@ function writeJsonAndGzip(filePath: string, data: unknown): { rawBytes: number; 
   return { rawBytes: rawBuf.length, gzBytes: gzBuf.length };
 }
 
+function writeGzipOnly(gzFilePath: string, data: unknown): { rawBytes: number; gzBytes: number } {
+  const jsonStr = JSON.stringify(data);
+  const rawBuf = Buffer.from(jsonStr, 'utf8');
+  const gzBuf = zlib.gzipSync(rawBuf, { level: 9 });
+  fs.writeFileSync(gzFilePath, gzBuf);
+  return { rawBytes: rawBuf.length, gzBytes: gzBuf.length };
+}
+
 function main() {
   fs.mkdirSync(OUT_CORPUS_DIR, { recursive: true });
 
@@ -245,6 +253,18 @@ function main() {
     specialized12DbRecords,
     quadrilingualGlossary: UNIFIED_QUADRILINGUAL_GLOSSARY,
   });
+  // Emit compact 12DB specialized search records (1.2 MB vs 11 MB) and 4 equal 12DB sub-shards
+  // (~11 MB raw / ~1.1 MB .gz each) so mobile Chrome never suffers a single 44 MB JSON.parse spike.
+  writeGzipOnly(path.join(OUT_CORPUS_DIR, 'search-12db-records-v1.json.gz'), {
+    version: '2.0.0',
+    specialized12DbRecords,
+  });
+  const partCount = 4;
+  const partSize = Math.ceil(global12DbEntries.length / partCount);
+  for (let p = 0; p < partCount; p++) {
+    const slice = global12DbEntries.slice(p * partSize, (p + 1) * partSize);
+    writeGzipOnly(path.join(OUT_CORPUS_DIR, `shard-12db-p${p}.json.gz`), slice);
+  }
 
   const lexFile = path.join(OUT_CORPUS_DIR, 'sanskrit-lexicon-v1.json');
   const lexGzFile = path.join(OUT_CORPUS_DIR, 'sanskrit-lexicon-v1.json.gz');
@@ -351,73 +371,107 @@ import {
   generateVerseChinesePhonetics,
 } from '../core/sanskrit/phoneticMapper';
 
+interface LazyVerseMemo {
+  phonetics?: { classicalTranslitZh: string; modernPhoneticZh: string };
+  words?: DharaniVerse['words'];
+}
+
+const LAZY_VERSE_CACHE = new WeakMap<DharaniVerse, LazyVerseMemo>();
+const FIELD_SOURCES_INTERN_POOL = new Map<string, NonNullable<DharaniVerse['fieldSources']>>();
+
+function internFieldSources(
+  fsObj: DharaniVerse['fieldSources']
+): DharaniVerse['fieldSources'] {
+  if (!fsObj) return fsObj;
+  const key = JSON.stringify(fsObj);
+  let cached = FIELD_SOURCES_INTERN_POOL.get(key);
+  if (!cached) {
+    cached = Object.freeze(fsObj);
+    FIELD_SOURCES_INTERN_POOL.set(key, cached);
+  }
+  return cached;
+}
+
+function getLazyVerseMemo(v: DharaniVerse): LazyVerseMemo {
+  let memo = LAZY_VERSE_CACHE.get(v);
+  if (!memo) {
+    memo = {};
+    LAZY_VERSE_CACHE.set(v, memo);
+  }
+  return memo;
+}
+
+const LAZY_VERSE_PROTO: object = {};
+Object.defineProperties(LAZY_VERSE_PROTO, {
+  classicalTranslitZh: {
+    enumerable: false,
+    configurable: true,
+    get(this: DharaniVerse) {
+      const memo = getLazyVerseMemo(this);
+      if (!memo.phonetics) {
+        memo.phonetics = generateVerseChinesePhonetics(this.iast);
+      }
+      return memo.phonetics.classicalTranslitZh;
+    },
+  },
+  modernPhoneticZh: {
+    enumerable: false,
+    configurable: true,
+    get(this: DharaniVerse) {
+      const memo = getLazyVerseMemo(this);
+      if (!memo.phonetics) {
+        memo.phonetics = generateVerseChinesePhonetics(this.iast);
+      }
+      return memo.phonetics.modernPhoneticZh;
+    },
+  },
+  words: {
+    enumerable: false,
+    configurable: true,
+    get(this: DharaniVerse) {
+      const memo = getLazyVerseMemo(this);
+      if (!memo.words) {
+        memo.words = buildWordGlossesFromIast(this.iast);
+      }
+      return memo.words;
+    },
+  },
+});
+
 export function attachLazyWordsToVerse(v: DharaniVerse): DharaniVerse {
+  if (v.fieldSources) {
+    v.fieldSources = internFieldSources(v.fieldSources);
+  }
+
   const wordsDesc = Object.getOwnPropertyDescriptor(v, 'words');
+  if (wordsDesc && 'value' in wordsDesc && (!Array.isArray(wordsDesc.value) || wordsDesc.value.length === 0)) {
+    delete (v as Partial<DharaniVerse>).words;
+  }
+
   const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+  if (classicalDesc && 'value' in classicalDesc && !classicalDesc.value) {
+    delete (v as Partial<DharaniVerse>).classicalTranslitZh;
+  }
+
   const modernDesc = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
-
-  const hasWords =
-    (wordsDesc && typeof wordsDesc.get === 'function') ||
-    (Array.isArray(v.words) && v.words.length > 0);
-  const hasClassical =
-    (classicalDesc && typeof classicalDesc.get === 'function') ||
-    Boolean(classicalDesc && 'value' in classicalDesc && classicalDesc.value);
-  const hasModern =
-    (modernDesc && typeof modernDesc.get === 'function') ||
-    Boolean(modernDesc && 'value' in modernDesc && modernDesc.value);
-
-  if (hasWords && hasClassical && hasModern) {
-    return v;
+  if (modernDesc && 'value' in modernDesc && !modernDesc.value) {
+    delete (v as Partial<DharaniVerse>).modernPhoneticZh;
   }
 
-  let cachedPhonetics: { classicalTranslitZh: string; modernPhoneticZh: string } | null = null;
-  let cachedWords: DharaniVerse['words'] | null = null;
-  const getPhon = () => {
-    if (!cachedPhonetics) {
-      cachedPhonetics = generateVerseChinesePhonetics(v.iast);
-    }
-    return cachedPhonetics;
-  };
-
-  const clone = { ...v };
-  if (!hasClassical) {
-    Object.defineProperty(clone, 'classicalTranslitZh', {
-      enumerable: true,
-      configurable: true,
-      get() {
-        return getPhon().classicalTranslitZh;
-      },
-    });
+  if (Object.getPrototypeOf(v) !== LAZY_VERSE_PROTO) {
+    Object.setPrototypeOf(v, LAZY_VERSE_PROTO);
   }
-  if (!hasModern) {
-    Object.defineProperty(clone, 'modernPhoneticZh', {
-      enumerable: true,
-      configurable: true,
-      get() {
-        return getPhon().modernPhoneticZh;
-      },
-    });
-  }
-  if (!hasWords) {
-    Object.defineProperty(clone, 'words', {
-      enumerable: true,
-      configurable: true,
-      get() {
-        if (!cachedWords) {
-          cachedWords = buildWordGlossesFromIast(v.iast);
-        }
-        return cachedWords;
-      },
-    });
-  }
-  return clone;
+  return v;
 }
 
 export function attachLazyWordsToEntries(entries: DharaniEntry[]): DharaniEntry[] {
-  return entries.map((entry) => ({
-    ...entry,
-    verses: entry.verses.map(attachLazyWordsToVerse),
-  }));
+  for (let i = 0; i < entries.length; i++) {
+    const verses = entries[i].verses;
+    for (let j = 0; j < verses.length; j++) {
+      attachLazyWordsToVerse(verses[j]);
+    }
+  }
+  return entries;
 }
 
 const RAW_FIRST_SCREEN_ENTRIES = (${JSON.stringify(fastBootEntries)} as unknown) as DharaniEntry[];

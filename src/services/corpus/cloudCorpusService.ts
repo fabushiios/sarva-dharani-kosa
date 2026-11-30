@@ -34,7 +34,7 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v13';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v15';
 
 export interface CloudCorpusStatus {
   phase: 'first-screen' | 'streaming-shards' | 'ready';
@@ -65,6 +65,12 @@ function notifyListeners() {
   }
 }
 
+function yieldToMain(delayMs = 48): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, delayMs);
+  });
+}
+
 let didPurgeLegacyCache = false;
 
 async function openCorpusCache(): Promise<Cache | null> {
@@ -74,18 +80,9 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      window.caches.delete('sarva-dharani-corpus-v1').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v2').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v3').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v4').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v5').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v6').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v7').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v8').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v9').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v10').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v11').catch(() => {});
-      window.caches.delete('sarva-dharani-corpus-v12').catch(() => {});
+      for (let v = 1; v <= 14; v++) {
+        window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
+      }
     }
     return await window.caches.open(CORPUS_CACHE_BUCKET);
   } catch {
@@ -104,20 +101,27 @@ async function decompressGzipResponseToJson<T>(resp: Response): Promise<T> {
 }
 
 /**
- * Fetches a corpus JSON shard with CacheStorage persistence and `.json.gz` stream decompression.
- * Tries same-origin `/corpus/{file}.gz` and Hugging Face Hub CDN (`HF_CORPUS_CDN_BASE/{file}.gz`).
+ * Fetches a corpus JSON shard with compressed CacheStorage persistence and `.json.gz` stream decompression.
+ * Caches the raw `.json.gz` Response via `resp.clone()` so `JSON.stringify` never doubles peak RAM.
  */
 export async function fetchCachedJsonShard<T>(
-  fileName: string
+  fileName: string,
+  options?: { gzOnly?: boolean }
 ): Promise<{ data: T; fromCache: boolean; source: 'cache-storage' | 'cloud-cdn' | 'local-shard' }> {
-  const cacheKeyUrl = `https://sarva-dharani-kosa.local/corpus/${fileName}`;
+  const gzCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus-gz/${fileName}.gz`;
+  const plainCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus/${fileName}`;
   const cache = await openCorpusCache();
 
   if (cache) {
     try {
-      const cachedResp = await cache.match(cacheKeyUrl);
-      if (cachedResp && cachedResp.ok) {
-        const data = (await cachedResp.json()) as T;
+      const cachedGzResp = await cache.match(gzCacheKeyUrl);
+      if (cachedGzResp && cachedGzResp.ok) {
+        const data = await decompressGzipResponseToJson<T>(cachedGzResp);
+        return { data, fromCache: true, source: 'cache-storage' };
+      }
+      const cachedPlainResp = await cache.match(plainCacheKeyUrl);
+      if (cachedPlainResp && cachedPlainResp.ok) {
+        const data = (await cachedPlainResp.json()) as T;
         return { data, fromCache: true, source: 'cache-storage' };
       }
     } catch {
@@ -134,22 +138,24 @@ export async function fetchCachedJsonShard<T>(
 
   if (supportsGzipStream) {
     candidateSources.push(
-      { url: `/corpus/${fileName}.gz?v=13`, isGz: true, source: 'local-shard' },
-      { url: `/hf-cdn/corpus/${fileName}.gz?v=13`, isGz: true, source: 'cloud-cdn' },
-      { url: `${HF_CORPUS_CDN_BASE}/${fileName}.gz?v=13`, isGz: true, source: 'cloud-cdn' },
+      { url: `/corpus/${fileName}.gz?v=15`, isGz: true, source: 'local-shard' },
+      { url: `/hf-cdn/corpus/${fileName}.gz?v=15`, isGz: true, source: 'cloud-cdn' },
+      { url: `${HF_CORPUS_CDN_BASE}/${fileName}.gz?v=15`, isGz: true, source: 'cloud-cdn' },
       {
-        url: `https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/${fileName}.gz?v=13`,
+        url: `https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/${fileName}.gz?v=15`,
         isGz: true,
         source: 'cloud-cdn',
       }
     );
   }
-  candidateSources.push(
-    { url: `/corpus/${fileName}?v=13`, isGz: false, source: 'local-shard' },
-    { url: `/hf-cdn/corpus/${fileName}?v=13`, isGz: false, source: 'cloud-cdn' },
-    { url: `/api/corpus/${fileName}?v=13`, isGz: false, source: 'local-shard' },
-    { url: `${HF_CORPUS_CDN_BASE}/${fileName}?v=13`, isGz: false, source: 'cloud-cdn' }
-  );
+  if (!options?.gzOnly) {
+    candidateSources.push(
+      { url: `/corpus/${fileName}?v=15`, isGz: false, source: 'local-shard' },
+      { url: `/hf-cdn/corpus/${fileName}?v=15`, isGz: false, source: 'cloud-cdn' },
+      { url: `/api/corpus/${fileName}?v=15`, isGz: false, source: 'local-shard' },
+      { url: `${HF_CORPUS_CDN_BASE}/${fileName}?v=15`, isGz: false, source: 'cloud-cdn' }
+    );
+  }
 
   let lastErr: unknown = null;
   for (const candidate of candidateSources) {
@@ -163,34 +169,30 @@ export async function fetchCachedJsonShard<T>(
         continue;
       }
 
-      let data: T;
-      if (candidate.isGz) {
-        // If server already applied Content-Encoding: gzip, browser auto-decompresses; otherwise pipe through DecompressionStream
-        const contentEncoding = (resp.headers.get('content-encoding') || '').toLowerCase();
-        if (contentEncoding.includes('gzip') || contentEncoding.includes('br')) {
-          data = (await resp.json()) as T;
-        } else {
-          data = await decompressGzipResponseToJson<T>(resp);
+      const contentEncoding = (resp.headers.get('content-encoding') || '').toLowerCase();
+      const isRawGzipBody =
+        candidate.isGz && !contentEncoding.includes('gzip') && !contentEncoding.includes('br');
+
+      // Clone BEFORE reading body when caching compact raw gzip streams (or small plain JSON)
+      // so CacheStorage stores compact bytes without JSON.stringify RAM spikes.
+      let respForCache: Response | null = null;
+      if (cache && typeof resp.clone === 'function' && (isRawGzipBody || fileName !== 'shard-12db.json')) {
+        try {
+          respForCache = resp.clone();
+        } catch {
+          respForCache = null;
         }
-      } else {
-        data = (await resp.json()) as T;
       }
 
-      if (cache && data) {
-        try {
-          const jsonBlob = new Blob([JSON.stringify(data)], {
-            type: 'application/json; charset=utf-8',
-          });
-          await cache.put(
-            cacheKeyUrl,
-            new Response(jsonBlob, {
-              status: 200,
-              headers: { 'Content-Type': 'application/json; charset=utf-8' },
-            })
-          );
-        } catch {
+      const data = isRawGzipBody
+        ? await decompressGzipResponseToJson<T>(resp)
+        : ((await resp.json()) as T);
+
+      if (cache && respForCache && data) {
+        const targetKey = isRawGzipBody ? gzCacheKeyUrl : plainCacheKeyUrl;
+        void cache.put(targetKey, respForCache).catch(() => {
           // Ignore quota errors
-        }
+        });
       }
 
       return { data, fromCache: false, source: candidate.source };
@@ -227,8 +229,9 @@ export async function queryCloudSearchApi(
 }
 
 /**
- * Loads all 2,482 entries + pre-computed search index + 614 Taishō scriptures + 41,746-stem Sanskrit lexicon
- * asynchronously from CacheStorage or Hugging Face Cloud Corpus Shards.
+ * Loads all 3,618+ entries + pre-computed 12DB search index + 614 Taishō scriptures + 41,746-stem Sanskrit lexicon
+ * asynchronously in staged sequential phases with event-loop yields so V8 GC can reclaim each temporary
+ * decompressed JSON buffer before parsing the next shard (prevents mobile Chrome OOM crashes).
  */
 export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   if (currentStatus.phase === 'ready' && currentEntries.length >= 2000) {
@@ -245,34 +248,105 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   notifyListeners();
 
   hydrationPromise = (async () => {
-    // Hydrate the extended 35,245-stem Sanskrit lexicon in parallel (non-blocking if CDN lags)
-    fetchCachedJsonShard<Record<string, [string, string?, string?]>>('sanskrit-lexicon-v1.json')
-      .then((lexRes) => {
+    try {
+      // Stage 1: Curated flagship dhāraṇīs (1.2 MB raw / 195 KB .gz)
+      const curatedRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-curated.json');
+      const curatedEntries = attachLazyWordsToEntries(curatedRes.data);
+      currentEntries = curatedEntries;
+      currentStatus = {
+        ...currentStatus,
+        loadedCount: curatedEntries.length,
+        source: curatedRes.fromCache ? 'cache-storage' : curatedRes.source,
+      };
+      notifyListeners();
+      await yieldToMain(40);
+
+      // Stage 2: 614 Taishō Mikkyō index (5.2 MB raw / 1.5 MB .gz)
+      const taishoRes = await fetchCachedJsonShard<
+        Array<TaishoMikkyoFileEntry & { normHay?: string }>
+      >('shard-taisho-index.json');
+      hydrateTaishoSearchIndex(taishoRes.data);
+      await yieldToMain(60);
+
+      // Stage 3: Extended 35,245-stem Sanskrit lexicon (1.8 MB raw / 683 KB .gz, non-fatal if CDN lags)
+      try {
+        const lexRes = await fetchCachedJsonShard<Record<string, [string, string?, string?]>>(
+          'sanskrit-lexicon-v1.json'
+        );
         hydrateExtendedSanskritLexicon(lexRes.data);
         notifyListeners();
-      })
-      .catch(() => {});
+      } catch {
+        // Keep built-in core lexicon
+      }
+      await yieldToMain(60);
 
-    try {
-      // Load search index + Taishō index + 3 entry shards concurrently
-      const [curatedRes, gretilRes, db12Res, searchIdxRes, taishoRes] = await Promise.all([
-        fetchCachedJsonShard<DharaniEntry[]>('shard-curated.json'),
-        fetchCachedJsonShard<DharaniEntry[]>('shard-gretil.json'),
-        fetchCachedJsonShard<DharaniEntry[]>('shard-12db.json'),
-        fetchCachedJsonShard<CloudSearchIndexPayload>('search-index-v1.json'),
-        fetchCachedJsonShard<Array<TaishoMikkyoFileEntry & { normHay?: string }>>(
-          'shard-taisho-index.json'
-        ),
-      ]);
-
+      // Stage 4: Compact specialized 12DB search records (1.2 MB raw / 220 KB .gz),
+      // falling back to full search-index-v1.json if compact shard is unavailable.
+      let searchIdxRes: {
+        data: CloudSearchIndexPayload;
+        fromCache: boolean;
+        source: 'cache-storage' | 'cloud-cdn' | 'local-shard';
+      };
+      try {
+        searchIdxRes = await fetchCachedJsonShard<CloudSearchIndexPayload>(
+          'search-12db-records-v1.json',
+          { gzOnly: true }
+        );
+      } catch {
+        searchIdxRes = await fetchCachedJsonShard<CloudSearchIndexPayload>('search-index-v1.json');
+      }
       hydrateCloudSearchIndex(searchIdxRes.data);
-      hydrateTaishoSearchIndex(taishoRes.data);
+      currentStatus = {
+        ...currentStatus,
+        searchIndexReady: true,
+      };
+      await yieldToMain(80);
 
-      const fullCorpus = attachLazyWordsToEntries([
-        ...curatedRes.data,
-        ...db12Res.data,
-        ...gretilRes.data,
-      ]);
+      // Stage 5: GRETIL Sanskrit corpus shard (7.9 MB raw / 1.2 MB .gz)
+      const gretilRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-gretil.json');
+      const gretilEntries = attachLazyWordsToEntries(gretilRes.data);
+      currentEntries = [...curatedEntries, ...gretilEntries];
+      currentStatus = {
+        ...currentStatus,
+        loadedCount: currentEntries.length,
+      };
+      notifyListeners();
+      await yieldToMain(100);
+
+      // Stage 6: Global 12DB corpus loaded in 4 sequential ~11 MB quarters (1.1 MB .gz each)
+      // so V8 interns fieldSources and GCs each temporary JSON buffer instead of spiking +200 MB
+      // on a single 44 MB parse. Falls back to monolithic shard-12db.json if sub-shards are absent.
+      let db12Entries: DharaniEntry[] = [];
+      let db12FromCache = false;
+      let db12Source: 'cache-storage' | 'cloud-cdn' | 'local-shard' = curatedRes.source;
+      try {
+        const parts: DharaniEntry[] = [];
+        let allFromCache = true;
+        for (let partIdx = 0; partIdx < 4; partIdx++) {
+          const partRes = await fetchCachedJsonShard<DharaniEntry[]>(
+            `shard-12db-p${partIdx}.json`,
+            { gzOnly: true }
+          );
+          const hydratedPart = attachLazyWordsToEntries(partRes.data);
+          for (let i = 0; i < hydratedPart.length; i++) {
+            parts.push(hydratedPart[i]);
+          }
+          if (!partRes.fromCache) {
+            allFromCache = false;
+            db12Source = partRes.source;
+          }
+          await yieldToMain(90);
+        }
+        db12Entries = parts;
+        db12FromCache = allFromCache;
+      } catch {
+        const db12Res = await fetchCachedJsonShard<DharaniEntry[]>('shard-12db.json');
+        db12Entries = attachLazyWordsToEntries(db12Res.data);
+        db12FromCache = db12Res.fromCache;
+        db12Source = db12Res.source;
+      }
+
+      const fullCorpus = [...curatedEntries, ...db12Entries, ...gretilEntries];
 
       currentEntries = fullCorpus;
       currentStatus = {
@@ -280,7 +354,7 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         loadedCount: fullCorpus.length,
         totalCount: fullCorpus.length,
         searchIndexReady: true,
-        source: curatedRes.fromCache ? 'cache-storage' : curatedRes.source,
+        source: db12FromCache ? 'cache-storage' : db12Source,
       };
       notifyListeners();
       return fullCorpus;

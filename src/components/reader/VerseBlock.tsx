@@ -37,7 +37,7 @@ interface VerseBlockProps {
   onShareVerse?: () => void;
 }
 
-export const VerseBlock: React.FC<VerseBlockProps> = ({
+const VerseBlockInner: React.FC<VerseBlockProps> = ({
   verse,
   config,
   isVersePlaying,
@@ -633,3 +633,17 @@ export const VerseBlock: React.FC<VerseBlockProps> = ({
     </article>
   );
 };
+
+export const VerseBlock: React.FC<VerseBlockProps> = React.memo(
+  VerseBlockInner,
+  (prev, next) =>
+    prev.verse === next.verse &&
+    prev.config === next.config &&
+    prev.isVersePlaying === next.isVersePlaying &&
+    prev.autoScroll === next.autoScroll &&
+    Boolean(prev.onShareVerse) === Boolean(next.onShareVerse) &&
+    (!next.isVersePlaying ||
+      (prev.isLoadingAudio === next.isLoadingAudio &&
+        prev.activeSyllableIndex === next.activeSyllableIndex &&
+        prev.verseProgress === next.verseProgress))
+);

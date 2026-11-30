@@ -468,11 +468,15 @@ async function getSession(voice) {
   let p = sessions.get(voice);
   if (!p) {
     p = (async () => {
-      const [ort, modelData] = await Promise.all([ensureOrt(), fetchModelBytes(voice)]);
-      const session = await ort.InferenceSession.create(new Uint8Array(modelData.buf), {
+      const [ort, loadedModel] = await Promise.all([ensureOrt(), fetchModelBytes(voice)]);
+      const modelId = loadedModel.modelId;
+      let bytes = new Uint8Array(loadedModel.buf);
+      loadedModel.buf = null;
+      const session = await ort.InferenceSession.create(bytes, {
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all"
       });
+      bytes = null;
       // Run 3-token micro warmup so WASM SIMD kernels & arena memory are hot before first click
       try {
         const warmIds = new BigInt64Array([143n, 5n, 143n]);
@@ -482,7 +486,7 @@ async function getSession(voice) {
           scales: new ort.Tensor("float32", warmScales, [3])
         });
       } catch (_) {}
-      return { session, modelId: modelData.modelId };
+      return { session, modelId };
     })();
     p.catch(() => sessions.delete(voice));
     sessions.set(voice, p);
@@ -925,14 +929,18 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
         return { buf: await res.arrayBuffer(), chosenRel };
       })();
 
-      const [ort, { buf, chosenRel }] = await Promise.all([
+      const [ort, loadedModel] = await Promise.all([
         ensureOrtLoaded(),
         fetchModelPromise,
       ]);
-      const session = await ort.InferenceSession.create(new Uint8Array(buf), {
+      const chosenRel = loadedModel.chosenRel;
+      let modelBytes: Uint8Array | null = new Uint8Array(loadedModel.buf);
+      (loadedModel as { buf: ArrayBuffer | null }).buf = null;
+      const session = await ort.InferenceSession.create(modelBytes, {
         executionProviders: ['wasm'],
         graphOptimizationLevel: 'all',
       });
+      modelBytes = null;
       // Run 3-token micro warmup so WASM SIMD kernels are compiled before user interaction
       try {
         const warmIds = new BigInt64Array([143n, 5n, 143n]);

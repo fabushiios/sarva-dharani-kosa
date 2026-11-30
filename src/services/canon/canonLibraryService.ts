@@ -20,7 +20,8 @@ import { isSoleScriptureEntry } from '../../core/taishoEntryMatch';
 
 export const CANON_CDN_BASE = HF_CORPUS_CDN_BASE.replace(/\/corpus$/, '/canon');
 const BASES = ['/hf-cdn/canon', '/canon', CANON_CDN_BASE];
-const CANON_CACHE_NAME = 'sarva-canon-library-v2';
+const CANON_CACHE_NAME = 'sarva-canon-library-v3';
+let didPurgeLegacyCanonCache = false;
 
 export interface CanonFullTextHit {
   item: CanonCatalogItem;
@@ -59,13 +60,18 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
 }
 
 async function fetchGz<T>(rel: string): Promise<T> {
-  const cacheReqPath = `/_canon_cache_v2/${rel}`;
+  const cacheReqPath = `/_canon_cache_v3/${rel}`;
+  let cache: Cache | null = null;
   if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
     try {
-      const cache = await caches.open(CANON_CACHE_NAME);
+      if (!didPurgeLegacyCanonCache) {
+        didPurgeLegacyCanonCache = true;
+        caches.delete('sarva-canon-library-v2').catch(() => {});
+      }
+      cache = await caches.open(CANON_CACHE_NAME);
       const hit = await cache.match(cacheReqPath);
       if (hit) {
-        return (await hit.json()) as T;
+        return await gunzipJson<T>(hit);
       }
     } catch {
       // ignore CacheStorage error
@@ -80,19 +86,19 @@ async function fetchGz<T>(rel: string): Promise<T> {
         lastErr = new Error(`${r.status} ${base}/${rel}`);
         continue;
       }
-      const parsed = await gunzipJson<T>(r);
-      if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
+      let respForCache: Response | null = null;
+      if (cache && typeof r.clone === 'function') {
         try {
-          const cache = await caches.open(CANON_CACHE_NAME);
-          await cache.put(
-            cacheReqPath,
-            new Response(JSON.stringify(parsed), {
-              headers: { 'Content-Type': 'application/json; charset=utf-8' },
-            })
-          );
+          respForCache = r.clone();
         } catch {
-          // ignore quota error
+          respForCache = null;
         }
+      }
+      const parsed = await gunzipJson<T>(r);
+      if (cache && respForCache) {
+        void cache.put(cacheReqPath, respForCache).catch(() => {
+          // ignore quota error
+        });
       }
       return parsed;
     } catch (e) {
