@@ -1,0 +1,27 @@
+name: Disable Cloudflare ECH (修复安卓微信连接重置)
+
+on:
+  workflow_dispatch:
+    inputs:
+      zone_name:
+        description: 'Cloudflare Zone 域名'
+        required: false
+        default: 'sarvakosa.com'
+
+jobs:
+  disable-ech:
+    name: Disable Cloudflare ECH via API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Disable Cloudflare ECH for domain
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+          CLOUDFLARE_GLOBAL_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY }}
+          CF_ZONE_NAME: ${{ github.event.inputs.zone_name || 'sarvakosa.com' }}
+        run: bash scripts/cf-disable-ech.sh "${CF_ZONE_NAME}"
