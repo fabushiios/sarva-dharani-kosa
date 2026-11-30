@@ -161,7 +161,6 @@ interface IndexedCanonItem {
 }
 
 const ENTRY_INDEX_CACHE = new WeakMap<DharaniEntry, IndexedEntryDoc>();
-const PREBUILT_ENTRY_INDEX_BY_ID = new Map<string, IndexedEntryDoc>();
 
 export interface PrebuiltEntrySearchRecord {
   id: string;
@@ -196,24 +195,6 @@ let loadedSpecialized12DbRecords: Specialized12DbSearchRecord[] = [];
 let loadedCanonCatalogIndex: IndexedCanonItem[] = [];
 
 export function hydrateCloudSearchIndex(payload: CloudSearchIndexPayload): void {
-  if (Array.isArray(payload.entries)) {
-    for (const item of payload.entries) {
-      const phonFull = `${item.t} ${item.d} ${item.m} ${item.v.join(' ')}`;
-      PREBUILT_ENTRY_INDEX_BY_ID.set(item.id, {
-        litTitle: item.t,
-        litDbAndNo: item.d,
-        litDeity: item.m,
-        litNotes: '',
-        litVerses: item.v,
-        litFull: phonFull,
-        phonTitle: item.t,
-        phonDbAndNo: item.d,
-        phonDeity: item.m,
-        phonVerses: item.v,
-        phonFull,
-      });
-    }
-  }
   if (Array.isArray(payload.specialized12DbRecords)) {
     loadedSpecialized12DbRecords = payload.specialized12DbRecords;
   }

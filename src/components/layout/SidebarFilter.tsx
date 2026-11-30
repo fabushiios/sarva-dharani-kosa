@@ -132,7 +132,7 @@ export const SidebarFilter: React.FC<SidebarFilterProps> = ({
   mobileOpen = false,
   onCloseMobile,
 }) => {
-  const [visibleCount, setVisibleCount] = useState<number>(80);
+  const [visibleCount, setVisibleCount] = useState<number>(30);
   const [verseFilterQuery, setVerseFilterQuery] = useState<string>('');
   const [internalBulei, setInternalBulei] = useState<CbetaBuleiId | 'all'>('all');
   const [internalDbSubFilter, setInternalDbSubFilter] = useState<string>('all');
@@ -204,7 +204,7 @@ export const SidebarFilter: React.FC<SidebarFilterProps> = ({
       count: buleiCounts.get(b.id) || 0,
     }));
     if (buleiExpanded) return withCounts;
-    return withCounts.slice(0, 8);
+    return withCounts.slice(0, 10);
   }, [buleiCounts, buleiExpanded]);
 
   const selectedIdxInFiltered = useMemo(

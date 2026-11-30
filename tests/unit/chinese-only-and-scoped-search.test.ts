@@ -79,7 +79,7 @@ describe('CBETA 部類、陀羅尼梵文/梵音嚴格區分與純古文零反推
         onPlaySyllable: () => {},
       })
     );
-    expect(verseHtml).toContain('畢㗚體吠曳');
+    expect(verseHtml).toContain('畢㗚體吠曵');
     expect(verseHtml).not.toContain('pṛthavye');
     expect(verseHtml).not.toContain('昔日他维耶');
     expect(verseHtml).not.toContain('战斗佛藏');

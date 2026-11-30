@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Play,
   Square,
@@ -41,7 +41,10 @@ import {
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
 } from '../../core/provenance/fieldProvenance';
-import { scrollToReaderElement } from '../../core/dom/scrollUtils';
+import {
+  getActiveScrollContainer,
+  scrollToReaderElement,
+} from '../../core/dom/scrollUtils';
 
 export interface ReaderNavigationRequest {
   target: 'hero' | 'original' | 'summary' | 'interlinear' | 'concordance' | 'verse';
@@ -113,7 +116,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   }>({ open: false, verseIdx: null });
 
   const hasReadableSource = useMemo(() => collectEntrySources(entry).length > 0, [entry]);
-  const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(80);
+  const getInitialVisibleVerseLimit = () =>
+    typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
+  const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(() =>
+    getInitialVisibleVerseLimit()
+  );
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const interlinearTokens = entry.provenance.cbetaInterlinearTokens || [];
   const hasCompleteInterlinearTab = hasCompleteSanskrit && interlinearTokens.length > 0;
 
@@ -148,7 +156,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
   useEffect(() => {
     setActiveParallelTab(entry.verses.length > 0 ? 'dharani' : 'original');
-    setVisibleVerseLimit(80);
+    setVisibleVerseLimit(getInitialVisibleVerseLimit());
   }, [entry.id, entry.verses.length]);
 
   useEffect(() => {
@@ -216,6 +224,34 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     playbackState.currentVerseIndex > visibleVerseLimit - 5
       ? Math.min(entry.verses.length, playbackState.currentVerseIndex + 40)
       : visibleVerseLimit;
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof IntersectionObserver === 'undefined' ||
+      activeParallelTab !== 'dharani' ||
+      !hasDharani ||
+      entry.verses.length <= effectiveVerseLimit
+    ) {
+      return;
+    }
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel) return;
+    const scrollRoot = getActiveScrollContainer();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((item) => item.isIntersecting)) {
+          setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 14));
+        }
+      },
+      {
+        root: scrollRoot,
+        rootMargin: '420px 0px',
+      }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [activeParallelTab, hasDharani, entry.id, entry.verses.length, effectiveVerseLimit]);
 
   return (
     <main className="reader-main" aria-label="经咒与原典平行阅读窗口">
@@ -594,54 +630,59 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               />
 
               {(entry.verses.length > 1 || hasCompleteSanskrit) &&
-                entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => (
-                  <VerseBlock
-                    key={verse.id}
-                    verse={verse}
-                    config={scriptConfig}
-                    isVersePlaying={
-                      hasCompleteSanskrit &&
-                      playbackState.isPlaying &&
-                      playbackState.currentVerseIndex === verse.index
-                    }
-                    isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
-                    activeSyllableIndex={playbackState.currentSyllableIndex}
-                    verseProgress={
-                      playbackState.isPlaying && playbackState.currentVerseIndex === verse.index
-                        ? playbackState.verseProgress
-                        : 0
-                    }
-                    autoScroll={playbackState.autoScroll}
-                    onPlayVerse={() => onPlaySingleVerse(idx)}
-                    onPlaySyllable={onPlaySingleSyllable}
-                    onShareVerse={() => triggerShare(idx)}
-                  />
-                ))}
+                entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => {
+                  const isVersePlaying =
+                    hasCompleteSanskrit &&
+                    playbackState.isPlaying &&
+                    playbackState.currentVerseIndex === verse.index;
+                  return (
+                    <VerseBlock
+                      key={verse.id}
+                      verse={verse}
+                      config={scriptConfig}
+                      isVersePlaying={isVersePlaying}
+                      isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
+                      activeSyllableIndex={isVersePlaying ? playbackState.currentSyllableIndex : null}
+                      verseProgress={isVersePlaying ? playbackState.verseProgress : 0}
+                      autoScroll={playbackState.autoScroll}
+                      onPlayVerse={() => onPlaySingleVerse(idx)}
+                      onPlaySyllable={onPlaySingleSyllable}
+                      onShareVerse={() => triggerShare(idx)}
+                    />
+                  );
+                })}
 
               {entry.verses.length > effectiveVerseLimit && (
-                <div className="verse-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
-                  <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                    已展开前 {effectiveVerseLimit} / {entry.verses.length} 句
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button
-                      id="btn-expand-more-verses"
-                      type="button"
-                      className="btn-scholarly"
-                      onClick={() => setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 120))}
-                    >
-                      继续展开 120 句
-                    </button>
-                    <button
-                      id="btn-expand-all-verses"
-                      type="button"
-                      className="btn-scholarly primary"
-                      onClick={() => setVisibleVerseLimit(entry.verses.length)}
-                    >
-                      展开全部 ({entry.verses.length} 句)
-                    </button>
+                <>
+                  <div
+                    ref={loadMoreSentinelRef}
+                    aria-hidden="true"
+                    style={{ height: '1px', width: '100%' }}
+                  />
+                  <div className="verse-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
+                    <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                      已展开前 {effectiveVerseLimit} / {entry.verses.length} 句（向下滑动自动续载）
+                    </span>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button
+                        id="btn-expand-more-verses"
+                        type="button"
+                        className="btn-scholarly"
+                        onClick={() => setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 120))}
+                      >
+                        继续展开 120 句
+                      </button>
+                      <button
+                        id="btn-expand-all-verses"
+                        type="button"
+                        className="btn-scholarly primary"
+                        onClick={() => setVisibleVerseLimit(entry.verses.length)}
+                      >
+                        展开全部 ({entry.verses.length} 句)
+                      </button>
+                    </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
           )}
