@@ -65,15 +65,37 @@ echo "${CUR_ECH}" | jq '{success, id: .result.id, value: .result.value, editable
 PATCH_RESP=$(curl -sS -X PATCH "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/settings/ech" \
   "${AUTH_ARGS[@]}" \
   -H "Content-Type: application/json" \
-  --data '{"id":"ech","value":"off"}')
+  --data '{"value":"off"}')
 
-echo "关闭 ECH 返回结果:"
+echo "单条 PATCH settings/ech 返回结果:"
 echo "${PATCH_RESP}" | jq '{success, id: .result.id, value: .result.value, errors, messages}'
 
 PATCH_OK=$(echo "${PATCH_RESP}" | jq -r '.success // false')
 NEW_VAL=$(echo "${PATCH_RESP}" | jq -r '.result.value // ""')
+
 if [ "${PATCH_OK}" != "true" ] || [ "${NEW_VAL}" != "off" ]; then
-  echo "❌ 关闭 ECH 失败（请检查上方 errors，确认 Token 拥有 Zone Settings:Edit 权限且当前套餐允许修改）。"
+  echo "尝试批量 PATCH /zones/${ZONE_ID}/settings ..."
+  BATCH_RESP=$(curl -sS -X PATCH "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/settings" \
+    "${AUTH_ARGS[@]}" \
+    -H "Content-Type: application/json" \
+    --data '{"items":[{"id":"ech","value":"off"}]}')
+  echo "${BATCH_RESP}" | jq '{success, errors, messages, ech: ([.result[]? | select(.id=="ech")][0] // null)}'
+  PATCH_OK=$(echo "${BATCH_RESP}" | jq -r '.success // false')
+  NEW_VAL=$(echo "${BATCH_RESP}" | jq -r '([.result[]? | select(.id=="ech")][0].value) // ""')
+fi
+
+if [ "${PATCH_OK}" != "true" ] || [ "${NEW_VAL}" != "off" ]; then
+  echo "=== 权限诊断：用当前值做无副作用 PATCH settings/tls_1_3 测试 ==="
+  CUR_TLS=$(curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/settings/tls_1_3" "${AUTH_ARGS[@]}")
+  CUR_TLS_VAL=$(echo "${CUR_TLS}" | jq -r '.result.value // "on"')
+  echo "当前 tls_1_3: ${CUR_TLS_VAL}"
+  NOOP_RESP=$(curl -sS -X PATCH "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/settings/tls_1_3" \
+    "${AUTH_ARGS[@]}" \
+    -H "Content-Type: application/json" \
+    --data "{\"value\":\"${CUR_TLS_VAL}\"}")
+  echo "无副作用 PATCH tls_1_3 结果:"
+  echo "${NOOP_RESP}" | jq '{success, id: .result.id, value: .result.value, errors}'
+  echo "❌ 关闭 ECH 失败。"
   exit 1
 fi
 
