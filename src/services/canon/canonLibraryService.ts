@@ -16,7 +16,6 @@ import {
   generateVerseChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapper';
 import { translateSanskritVerse } from '../../core/sanskrit/sanskritLexicon';
-import { isSoleScriptureEntry } from '../../core/taishoEntryMatch';
 
 export const CANON_CDN_BASE = HF_CORPUS_CDN_BASE.replace(/\/corpus$/, '/canon');
 const BASES = ['/hf-cdn/canon', '/canon', CANON_CDN_BASE];
@@ -402,81 +401,71 @@ function splitCanonDharaniClauses(rawText: string): string[] {
 export function buildReaderEntryFromCanonItem(
   item: CanonCatalogItem,
   canonText?: CanonTextFile | null,
-  existingEntries: DharaniEntry[] = []
+  _existingEntries: DharaniEntry[] = []
 ): DharaniEntry {
   const colNameZh = CBETA_COLLECTION_ZH[item.collection] || item.collection;
   const vol = item.vol || (item.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', item.collection])[1];
   const xmlUrl = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${item.collection}/${vol}/${item.id}.xml`;
   const onlineUrl = `https://cbetaonline.dila.edu.tw/zh/${item.id}`;
 
-  const matchedSoleEntries = existingEntries.filter(
-    (e) =>
-      (e.provenance.cbetaId === item.id || e.taishoNo.startsWith(item.id)) &&
-      isSoleScriptureEntry(e, item.id)
-  );
+  // Strictly preserve ONLY what exists in THIS CBETA XML file itself.
+  // Never graft Sanskrit verses from external databases (GRETIL / curated) onto a Chinese sutra;
+  // related Sanskrit dhāraṇīs are linked via Obsidian-style [[wiki-links]] in the reader instead!
+  const verses: DharaniVerse[] = [];
 
-  let verses: DharaniVerse[] = [];
-  const interlinearTokens = matchedSoleEntries[0]?.provenance.cbetaInterlinearTokens;
+  if (canonText && canonText.dharani.length > 0) {
+    let globalIdx = 1;
+    for (let bIdx = 0; bIdx < canonText.dharani.length; bIdx++) {
+      const blk = canonText.dharani[bIdx];
+      const clauses = splitCanonDharaniClauses(blk.text);
+      const hasOrigIast = Boolean(blk.iast && blk.iast.trim());
+      const hasOrigSiddham = Boolean(
+        blk.siddham && /[\u{11580}-\u{115FF}]/u.test(blk.siddham)
+      );
+      const rawIastClauses = hasOrigIast
+        ? blk.iast!.split(/\s*\|\|?\s*/).map((s) => s.trim()).filter(Boolean)
+        : [];
 
-  if (item.dharani > 0 || (canonText && canonText.dharani.length > 0)) {
-    if (matchedSoleEntries.length === 1 && matchedSoleEntries[0].verses.length > 0) {
-      verses = matchedSoleEntries[0].verses;
-    } else if (canonText && canonText.dharani.length > 0) {
-      let globalIdx = 1;
-      for (let bIdx = 0; bIdx < canonText.dharani.length; bIdx++) {
-        const blk = canonText.dharani[bIdx];
-        const clauses = splitCanonDharaniClauses(blk.text);
-        const hasOrigIast = Boolean(blk.iast && blk.iast.trim());
-        const hasOrigSiddham = Boolean(
-          blk.siddham && /[\u{11580}-\u{115FF}]/u.test(blk.siddham)
-        );
-        const rawIastClauses = hasOrigIast
-          ? blk.iast!.split(/\s*\|\|?\s*/).map((s) => s.trim()).filter(Boolean)
-          : [];
+      clauses.forEach((clauseZh, cIdx) => {
+        const clauseHasDbIast =
+          hasOrigIast && (rawIastClauses.length === clauses.length || clauses.length === 1);
+        const matchedIast = clauseHasDbIast
+          ? rawIastClauses.length === clauses.length
+            ? rawIastClauses[cIdx]
+            : blk.iast!.trim()
+          : '';
 
-        clauses.forEach((clauseZh, cIdx) => {
-          const clauseHasDbIast =
-            hasOrigIast && (rawIastClauses.length === clauses.length || clauses.length === 1);
-          const matchedIast = clauseHasDbIast
-            ? rawIastClauses.length === clauses.length
-              ? rawIastClauses[cIdx]
-              : blk.iast!.trim()
-            : '';
+        const phon = clauseHasDbIast ? generateVerseChinesePhonetics(matchedIast) : null;
+        const sem = clauseHasDbIast ? translateSanskritVerse(matchedIast) : null;
+        const vNo = globalIdx++;
 
-          const phon = clauseHasDbIast ? generateVerseChinesePhonetics(matchedIast) : null;
-          const sem = clauseHasDbIast ? translateSanskritVerse(matchedIast) : null;
-          const vNo = globalIdx++;
-
-          verses.push({
-            id: `canon-${item.id}-b${bIdx + 1}-v${cIdx + 1}`,
-            index: vNo,
-            iast: matchedIast,
-            ...(hasOrigSiddham && clauses.length === 1 ? { siddhamOriginal: blk.siddham!.trim() } : {}),
-            classicalTranslitZh: clauseZh || phon?.classicalTranslitZh || '',
-            modernPhoneticZh: phon ? phon.modernPhoneticZh : '',
-            meaningZh: sem ? sem.meaningZh : '',
-            meaningEn: sem ? sem.meaningEn : '',
-            tangNoteZh: blk.title
-              ? `${blk.title}（第 ${cIdx + 1}/${clauses.length} 句）`
-              : `本经第 ${bIdx + 1} 段陀罗尼 · 第 ${cIdx + 1}/${clauses.length} 句`,
-            words: clauseHasDbIast ? buildWordGlossesFromIast(matchedIast) : [],
-            fieldSources: {
-              siddham: hasOrigSiddham && clauses.length === 1 ? 'db-original' : 'derived-reference',
-              devanagari: 'derived-reference',
-              iast: clauseHasDbIast ? 'db-original' : 'derived-reference',
-              modernPhoneticZh: 'derived-reference',
-              classicalTranslitZh: 'db-original',
-              ipa: 'derived-reference',
-              prosody: 'derived-reference',
-              meaningZh: 'derived-reference',
-              meaningEn: 'derived-reference',
-              words: 'derived-reference',
-            },
-          });
+        verses.push({
+          id: `canon-${item.id}-b${bIdx + 1}-v${cIdx + 1}`,
+          index: vNo,
+          iast: matchedIast,
+          ...(hasOrigSiddham && clauses.length === 1 ? { siddhamOriginal: blk.siddham!.trim() } : {}),
+          classicalTranslitZh: clauseZh || phon?.classicalTranslitZh || '',
+          modernPhoneticZh: phon ? phon.modernPhoneticZh : '',
+          meaningZh: sem ? sem.meaningZh : '',
+          meaningEn: sem ? sem.meaningEn : '',
+          tangNoteZh: blk.title
+            ? `${blk.title}（第 ${cIdx + 1}/${clauses.length} 句）`
+            : `本经第 ${bIdx + 1} 段古汉咒语 · 第 ${cIdx + 1}/${clauses.length} 句`,
+          words: clauseHasDbIast ? buildWordGlossesFromIast(matchedIast) : [],
+          fieldSources: {
+            siddham: hasOrigSiddham && clauses.length === 1 ? 'db-original' : 'derived-reference',
+            devanagari: 'derived-reference',
+            iast: clauseHasDbIast ? 'db-original' : 'derived-reference',
+            modernPhoneticZh: 'derived-reference',
+            classicalTranslitZh: 'db-original',
+            ipa: 'derived-reference',
+            prosody: 'derived-reference',
+            meaningZh: 'derived-reference',
+            meaningEn: 'derived-reference',
+            words: 'derived-reference',
+          },
         });
-      }
-    } else if (matchedSoleEntries.length > 1) {
-      verses = matchedSoleEntries[0].verses;
+      });
     }
   }
 
@@ -491,21 +480,20 @@ export function buildReaderEntryFromCanonItem(
     taishoNo: `${item.id} (${vol})`,
     translatorZh: item.byline || colNameZh,
     sutraSourceZh: `《${colNameZh}》${vol} 册《${item.title}》(${item.id})`,
-    deityZh: hasDharani ? '诸佛菩萨三宝总持' : `${colNameZh}经论原典`,
-    bijaIast: hasDharani ? 'oṃ' : undefined,
+    deityZh: hasDharani ? `${colNameZh}含咒经文原典` : `${colNameZh}经论原典`,
+    bijaIast: undefined,
     meritsAndSummaryZh: hasDharani
-      ? `收录自《${colNameZh}》（经号 ${item.id}，${item.byline || '古译'}，全经共 ${item.chars.toLocaleString()} 字）。本经包含 ${canonText?.dharani.length || item.dharani} 段原典陀罗尼，可在同一窗口平行标签中切换查看「陀罗尼」与「原典经文」。`
-      : `收录自《${colNameZh}》（经号 ${item.id}，${item.byline || '古译'}，全经共 ${item.chars.toLocaleString()} 字）。本经为纯经论原典，直接为您呈现完整原典经文。`,
+      ? `收录自 CBETA《${colNameZh}》（经号 ${item.id}，${item.byline || '古译'}，全经共 ${item.chars.toLocaleString()} 字）。本经为古汉文原典（含 ${canonText?.dharani.length || item.dharani} 段古汉咒语），严格保持原典原貌；若他库收录对应梵文陀罗尼，将在咒语处自动提供双向链接跳转。`
+      : `收录自 CBETA《${colNameZh}》（经号 ${item.id}，${item.byline || '古译'}，全经共 ${item.chars.toLocaleString()} 字）。本经为纯经论原典，直接呈现完整原典经文。`,
     recitationTipsZh: '',
     provenance: {
       sourceType: 'CBETA-XML-P5',
-      databaseBadgeZh: `${colNameZh} · ${item.id}`,
+      databaseBadgeZh: `CBETA 藏经 · ${colNameZh} ${item.id}`,
       cbetaId: item.id,
       cbetaRawXmlUrl: xmlUrl,
       cbetaOnlineUrl: onlineUrl,
       editionCitation: `CBETA ${colNameZh} Vol. ${vol}, No. ${item.id}: ${item.title} (${item.byline || ''})`,
-      manuscriptNotesZh: `CBETA XML-P5 藏经全文库原典直读（全文 ${item.chars.toLocaleString()} 字${hasDharani ? `，含陀罗尼 ${item.dharani} 段` : '，无陀罗尼纯经文'}）。`,
-      cbetaInterlinearTokens: interlinearTokens,
+      manuscriptNotesZh: `CBETA XML-P5 藏经全文库原典直读（全文 ${item.chars.toLocaleString()} 字${hasDharani ? `，含古汉咒语 ${item.dharani} 段` : '，无陀罗尼纯经文'}）。`,
     },
     verses,
   };

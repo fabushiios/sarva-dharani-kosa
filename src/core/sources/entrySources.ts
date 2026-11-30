@@ -17,6 +17,7 @@ import {
 import { COVERAGE_VARIANT } from './textAlignment';
 
 export type EntrySourceKind =
+  | 'db1-fangshan-record'
   | 'cbeta'
   | 'canon-gz'
   | 'gretil'
@@ -69,91 +70,92 @@ function classifyExternalRawUrl(
   const dbId = entry.provenance.databaseId || '';
   const lower = rawUrl.toLowerCase();
 
-  if (lower.includes('dsbcproject.org') || dbId === 'db3_dsbc_gretil') {
+  // Check explicit databaseId FIRST for DB10 so ALL-NIBS Newar entries citing DSBC URLs keep DB10 identity
+  if (dbId === 'db10_all_nibs' || lower.includes('asianlegacylibrary.org')) {
+    return {
+      kind: 'all-nibs',
+      label: `ALL-NIBS 尼泊尔梵文写本原典 (${entry.taishoNo})`,
+      sourceBadgeZh: 'DB10 · ALL-NIBS 写本原文',
+      url: rawUrl,
+      onlineUrl: 'https://library.asianlegacylibrary.org/',
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db3_dsbc_gretil' || lower.includes('dsbcproject.org')) {
     return {
       kind: 'dsbc',
       label: `尼泊尔 DSBC 梵文原典 (${entry.taishoNo || 'DSBC'})`,
-      sourceBadgeZh: 'DB3 · 尼泊尔 DSBC 原典',
+      sourceBadgeZh: 'DB3 · 尼泊尔 DSBC 原文',
       url: rawUrl,
       onlineUrl: rawUrl,
       langHint: 'sa-Latn',
     };
   }
-  if (lower.includes('84000/data-tei') || dbId === 'db4_84000') {
+  if (dbId === 'db4_84000' || lower.includes('84000/data-tei')) {
     return {
       kind: 'tei-84000',
       label: `84000 甘珠尔开放 TEI 原典 (${entry.taishoNo || 'Toh'})`,
-      sourceBadgeZh: 'DB4 · 84000 TEI 原典',
+      sourceBadgeZh: 'DB4 · 84000 TEI 原文',
       url: rawUrl,
       onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://read.84000.co/',
       langHint: 'multi',
     };
   }
-  if (lower.includes('buddhanexus') || lower.includes('dharmamitra') || dbId === 'db5_buddhanexus') {
+  if (dbId === 'db5_buddhanexus' || lower.includes('buddhanexus') || lower.includes('dharmamitra')) {
     return {
       kind: 'buddhanexus-json',
       label: `BuddhaNexus 分词梵本全文 (${entry.provenance.gretilFile || entry.taishoNo})`,
-      sourceBadgeZh: 'DB5 · BuddhaNexus 梵本',
+      sourceBadgeZh: 'DB5 · BuddhaNexus 梵本原文',
       url: rawUrl,
       onlineUrl: 'https://buddhanexus.net/',
       langHint: 'sa-Latn',
     };
   }
-  if (lower.includes('sarit-corpus') || lower.includes('/sarit/') || dbId === 'db6_sarit') {
+  if (dbId === 'db6_sarit' || lower.includes('sarit-corpus') || lower.includes('/sarit/')) {
     return {
       kind: 'tei-sarit',
       label: `SARIT 印度学 TEI-P5 校勘全文 (${entry.provenance.gretilFile || entry.titleSanskritIast})`,
-      sourceBadgeZh: 'DB6 · SARIT 密续原典',
+      sourceBadgeZh: 'DB6 · SARIT 密续原文',
       url: rawUrl,
       onlineUrl: rawUrl,
       langHint: 'sa-Latn',
     };
   }
-  if (lower.includes('cudl.lib.cam.ac.uk') || dbId === 'db7_cudl_hidas') {
+  if (dbId === 'db7_cudl_hidas' || lower.includes('cudl.lib.cam.ac.uk')) {
     return {
       kind: 'cudl-json',
       label: `剑桥大学 CUDL 贝叶经馆藏原典 (${entry.taishoNo})`,
-      sourceBadgeZh: 'DB7 · 剑桥 CUDL 贝叶经',
+      sourceBadgeZh: 'DB7 · 剑桥 CUDL 贝叶经原文',
       url: rawUrl,
       onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
       langHint: 'sa-Latn',
     };
   }
-  if (lower.includes('rkts.org') || dbId === 'db9_rkts') {
+  if (dbId === 'db9_rkts' || lower.includes('rkts.org')) {
     return {
       kind: 'rkts-etext',
       label: `维也纳 rKTs 德格版甘珠尔电子原典 (${entry.taishoNo})`,
-      sourceBadgeZh: 'DB9 · 维也纳 rKTs 原典',
+      sourceBadgeZh: 'DB9 · 维也纳 rKTs 原文',
       url: rawUrl,
       onlineUrl: rawUrl.replace(/^http:/i, 'https:'),
       langHint: 'bo',
-    };
-  }
-  if (lower.includes('asianlegacylibrary.org') || dbId === 'db10_all_nibs') {
-    return {
-      kind: 'all-nibs',
-      label: `ALL-NIBS 尼泊尔梵文写本原典 (${entry.taishoNo})`,
-      sourceBadgeZh: 'DB10 · ALL-NIBS 写本库',
-      url: rawUrl,
-      onlineUrl: 'https://library.asianlegacylibrary.org/',
-      langHint: 'sa-Latn',
     };
   }
   if (lower.includes('idp.bbaw.de') || entry.id.startsWith('db11-idp-')) {
     return {
       kind: 'idp-xml',
       label: `IDP 丝绸之路西域写卷原典 (${entry.taishoNo})`,
-      sourceBadgeZh: 'DB11 · IDP 西域写卷',
+      sourceBadgeZh: 'DB11 · IDP 西域写卷原文',
       url: rawUrl,
       onlineUrl: entry.provenance.cbetaOnlineUrl,
       langHint: 'sa-Latn',
     };
   }
-  if (lower.includes('tokushige-koyasan') || dbId === 'db12_muktabodha_ochs') {
+  if (dbId === 'db12_muktabodha_ochs' || lower.includes('tokushige-koyasan')) {
     return {
       kind: 'dharma-muktabodha',
       label: `${entry.provenance.databaseBadgeZh || 'DB12 · 密续校勘本'} 原文全文`,
-      sourceBadgeZh: entry.provenance.databaseBadgeZh || 'DB12 · DHARMA/Muktabodha',
+      sourceBadgeZh: entry.provenance.databaseBadgeZh || 'DB12 · DHARMA/Muktabodha 原文',
       url: rawUrl,
       onlineUrl: rawUrl,
       langHint: 'sa-Latn',
@@ -164,7 +166,7 @@ function classifyExternalRawUrl(
   return {
     kind: 'gretil',
     label: `GRETIL 梵文原典 ${fileLabel}`.trim(),
-    sourceBadgeZh: 'GRETIL 梵文贝叶经库',
+    sourceBadgeZh: 'GRETIL 梵文原文',
     url: gretilMirrorUrl(rawUrl),
     onlineUrl: gretilPageUrl(rawUrl),
     langHint: 'sa-Latn',
@@ -179,8 +181,107 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
   };
   const coverageOf = (id: string) => check?.cited.find((c) => c.id === id);
 
-  // 1. Auto-located CBETA canonical witness (when higher match found outside explicit citation)
-  if (check?.best && !check.best.cited && check.best.coverage >= COVERAGE_VARIANT) {
+  const dbId = entry.provenance.databaseId || '';
+  const isGretilCanon = entry.categoryId === 'gretil-canonical' || entry.id.startsWith('gretil-');
+  const isNonCbetaPrimaryDb =
+    isGretilCanon ||
+    (Boolean(dbId) && dbId !== 'db1_fangshan' && dbId !== 'db2_taisho_ext');
+
+  const addNativeDatabaseSources = () => {
+    if (dbId === 'db1_fangshan') {
+      add({
+        kind: 'db1-fangshan-record',
+        id: entry.id,
+        label: `DB1 · 房山石经本条库藏原文 (${entry.taishoNo})`,
+        sourceBadgeZh: 'DB1 · 房山石经本条原文',
+        url: '/data/tier1/db1_fangshan.json',
+        onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://cbetaonline.dila.edu.tw/zh/F28n1071',
+        role: 'database-original',
+        exists: true,
+        langHint: 'zh-Hant',
+      });
+    }
+
+    const g = entry.provenance.gretilRawUrl;
+    if (g) {
+      const classified = classifyExternalRawUrl(g, entry);
+      add({
+        kind: classified.kind,
+        id: entry.provenance.gretilFile || g.split('/').pop() || entry.id,
+        label: classified.label,
+        sourceBadgeZh: classified.sourceBadgeZh,
+        url: classified.url,
+        onlineUrl: classified.onlineUrl,
+        role: isNonCbetaPrimaryDb ? 'database-original' : 'cited',
+        exists: true,
+        coverage:
+          classified.kind === 'gretil' && check?.sanskrit?.best?.cited
+            ? check.sanskrit.best.coverage
+            : undefined,
+        langHint: classified.langHint,
+      });
+    }
+
+    if (dbId === 'db7_cudl_hidas' && entry.id.startsWith('db7-hidas-')) {
+      add({
+        kind: 'hidas-edition',
+        id: entry.id,
+        label: `剑桥 Hidas 贝叶经校勘全文 (${entry.titleSanskritIast})`,
+        sourceBadgeZh: 'DB7 · 剑桥 Hidas 校勘原文',
+        url: '/data/tier23/db7_cudl_hidas.json',
+        onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://cudl.lib.cam.ac.uk/',
+        role: 'database-original',
+        exists: true,
+        langHint: 'sa-Latn',
+      });
+    } else if (dbId === 'db8_polyglotta' || entry.id.startsWith('db8-polyglotta-')) {
+      add({
+        kind: 'polyglotta-parallel',
+        id: entry.id,
+        label: `奥斯陆 Bibliotheca Polyglotta 四语平行原典全文`,
+        sourceBadgeZh: 'DB8 · 奥斯陆多语对勘原文',
+        url: '/data/tier23/db8_polyglotta.json',
+        onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://www2.hf.uio.no/polyglotta/',
+        role: 'database-original',
+        exists: true,
+        langHint: 'multi',
+      });
+    } else if (dbId === 'db11_idp_dunhuang' && entry.id.startsWith('db11-cetom-')) {
+      add({
+        kind: 'cetom-witness',
+        id: entry.id,
+        label: `维也纳 CEToM 西域婆罗谜残卷逐行外交释读全文`,
+        sourceBadgeZh: 'DB11 · CEToM 西域残卷原文',
+        url: '/data/tier23/db11_idp_dunhuang.json',
+        onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://cetom.univie.ac.at/',
+        role: 'database-original',
+        exists: true,
+        langHint: 'sa-Latn',
+      });
+    } else if (dbId === 'db12_muktabodha_ochs' && entry.id.startsWith('db12-ochs-')) {
+      add({
+        kind: 'ochs-lexicon',
+        id: entry.id,
+        label: `牛津大学 OCHS 种子字隐语辞书全本颂文`,
+        sourceBadgeZh: 'DB12 · 牛津 OCHS 梵本原文',
+        url: '/data/tier23/db12_muktabodha_ochs.json',
+        onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://ochs-database.netlify.app/',
+        role: 'database-original',
+        exists: true,
+        langHint: 'sa-Latn',
+      });
+    }
+  };
+
+  // For DB1 and all non-CBETA databases (GRETIL, DB3..DB12), put the entry's OWN database original
+  // record FIRST so the Original tab always shows THIS database's authentic content rather than
+  // jumping to a separate Chinese CBETA sutra!
+  if (dbId === 'db1_fangshan' || isNonCbetaPrimaryDb) {
+    addNativeDatabaseSources();
+  }
+
+  // 1. Auto-located CBETA canonical witness (for hand-authored curated entries in CITATION_CHECK)
+  if (!isNonCbetaPrimaryDb && check?.best && !check.best.cited && check.best.coverage >= COVERAGE_VARIANT) {
     add({
       kind: 'cbeta',
       id: check.best.id,
@@ -195,68 +296,57 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
     });
   }
 
-  // 2. Cited CBETA Canon IDs (handles T, X, J, F, ZW, etc.; separates bkkbooks YAML if cited on T84)
-  const cited = citedCanonIds(entry);
-  if (check?.best?.cited) {
-    cited.sort((a, b) => (a === check.best!.id ? -1 : b === check.best!.id ? 1 : 0));
-  }
-  for (const id of cited) {
-    const c = coverageOf(id);
-    const customRaw =
-      id === entry.provenance.cbetaId ? entry.provenance.cbetaRawXmlUrl : undefined;
-    const isYamlUrl = Boolean(customRaw && /\.ya?ml$/i.test(customRaw));
+  // 2. Cited CBETA Canon IDs (skip false Korean-canon regex match on BuddhaNexus K12n2949u IDs!)
+  if (dbId !== 'db5_buddhanexus') {
+    const cited = citedCanonIds(entry);
+    if (check?.best?.cited) {
+      cited.sort((a, b) => (a === check.best!.id ? -1 : b === check.best!.id ? 1 : 0));
+    }
+    for (const id of cited) {
+      const c = coverageOf(id);
+      const customRaw =
+        id === entry.provenance.cbetaId ? entry.provenance.cbetaRawXmlUrl : undefined;
+      const isYamlUrl = Boolean(customRaw && /\.ya?ml$/i.test(customRaw));
 
-    // Always add the standard CBETA XML/Canon full text first
-    add({
-      kind: 'cbeta',
-      id,
-      label:
-        id === entry.provenance.cbetaId && entry.sutraSourceZh
-          ? `${entry.sutraSourceZh}`
-          : `CBETA 藏经原文 ${id}`,
-      sourceBadgeZh: id.startsWith('F') ? 'DB1 · 房山石经原文' : `CBETA 藏经 (${id})`,
-      url: !isYamlUrl && customRaw ? customRaw : cbetaXmlUrl(id),
-      onlineUrl: cbetaOnlineUrl(id),
-      role: 'cited',
-      exists: c ? c.inCbeta : true,
-      coverage: c?.coverage,
-      langHint: 'zh-Hant',
-    });
-
-    if (isYamlUrl && customRaw) {
       add({
-        kind: 'bkkbooks-yaml',
-        id: `${id}-yaml`,
-        label: `东密/台密悉昙章疏校本 (${id})`,
-        sourceBadgeZh: 'DB2 · 悉昙部校本',
-        url: customRaw,
+        kind: 'cbeta',
+        id,
+        label:
+          id === entry.provenance.cbetaId && entry.sutraSourceZh
+            ? `${entry.sutraSourceZh}`
+            : `CBETA 藏经原文 ${id}`,
+        sourceBadgeZh: id.startsWith('F')
+          ? `CBETA 房山整卷 (${id})`
+          : isNonCbetaPrimaryDb
+          ? `参校汉译经文 (${id})`
+          : `CBETA 藏经 (${id})`,
+        url: !isYamlUrl && customRaw ? customRaw : cbetaXmlUrl(id),
         onlineUrl: cbetaOnlineUrl(id),
-        role: 'database-original',
-        exists: true,
+        role: 'cited',
+        exists: c ? c.inCbeta : true,
+        coverage: c?.coverage,
         langHint: 'zh-Hant',
       });
+
+      if (isYamlUrl && customRaw) {
+        add({
+          kind: 'bkkbooks-yaml',
+          id: `${id}-yaml`,
+          label: `东密/台密悉昙章疏校本 (${id})`,
+          sourceBadgeZh: 'DB2 · 悉昙部校本',
+          url: customRaw,
+          onlineUrl: cbetaOnlineUrl(id),
+          role: 'database-original',
+          exists: true,
+          langHint: 'zh-Hant',
+        });
+      }
     }
   }
 
-  // 3. External / Database-specific URL in provenance.gretilRawUrl (properly classified per DB!)
-  const g = entry.provenance.gretilRawUrl;
-  if (g) {
-    const classified = classifyExternalRawUrl(g, entry);
-    add({
-      kind: classified.kind,
-      id: entry.provenance.gretilFile || g.split('/').pop() || entry.id,
-      label: classified.label,
-      sourceBadgeZh: classified.sourceBadgeZh,
-      url: classified.url,
-      onlineUrl: classified.onlineUrl,
-      role: 'cited',
-      exists: true,
-      coverage:
-        classified.kind === 'gretil' && check?.sanskrit?.best?.cited
-          ? check.sanskrit.best.coverage
-          : undefined,
-      langHint: classified.langHint,
-    });
+  // For curated / DB2 entries, add external/native database sources after primary CBETA source
+  if (dbId !== 'db1_fangshan' && !isNonCbetaPrimaryDb) {
+    addNativeDatabaseSources();
   }
 
   // 4. Auto-located GRETIL Sanskrit witness
@@ -276,60 +366,7 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
     });
   }
 
-  // 5. Database-native full-record original views for databases without external raw URLs
-  //    (DB7 Hidas Critical Editions, DB8 Oslo Polyglotta 4-lang parallel, DB11 CEToM Brāhmī, DB12 Oxford OCHS, etc.)
-  const dbId = entry.provenance.databaseId;
-  if (dbId === 'db7_cudl_hidas' && entry.id.startsWith('db7-hidas-')) {
-    add({
-      kind: 'hidas-edition',
-      id: entry.id,
-      label: `剑桥 Hidas 贝叶经校勘全文 (${entry.titleSanskritIast})`,
-      sourceBadgeZh: 'DB7 · 剑桥 Hidas 校勘本',
-      url: '/data/tier23/db7_cudl_hidas.json',
-      onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://cudl.lib.cam.ac.uk/',
-      role: 'database-original',
-      exists: true,
-      langHint: 'sa-Latn',
-    });
-  } else if (dbId === 'db8_polyglotta' || entry.id.startsWith('db8-polyglotta-')) {
-    add({
-      kind: 'polyglotta-parallel',
-      id: entry.id,
-      label: `奥斯陆 Bibliotheca Polyglotta 四语平行原典全文`,
-      sourceBadgeZh: 'DB8 · 奥斯陆多语对勘原文',
-      url: '/data/tier23/db8_polyglotta.json',
-      onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://www2.hf.uio.no/polyglotta/',
-      role: 'database-original',
-      exists: true,
-      langHint: 'multi',
-    });
-  } else if (dbId === 'db11_idp_dunhuang' && entry.id.startsWith('db11-cetom-')) {
-    add({
-      kind: 'cetom-witness',
-      id: entry.id,
-      label: `维也纳 CEToM 西域婆罗谜残卷逐行外交释读全文`,
-      sourceBadgeZh: 'DB11 · CEToM 西域残卷原文',
-      url: '/data/tier23/db11_idp_dunhuang.json',
-      onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://cetom.univie.ac.at/',
-      role: 'database-original',
-      exists: true,
-      langHint: 'sa-Latn',
-    });
-  } else if (dbId === 'db12_muktabodha_ochs' && entry.id.startsWith('db12-ochs-')) {
-    add({
-      kind: 'ochs-lexicon',
-      id: entry.id,
-      label: `牛津大学 OCHS 种子字隐语辞书全本颂文`,
-      sourceBadgeZh: 'DB12 · 牛津 OCHS 梵本全文',
-      url: '/data/tier23/db12_muktabodha_ochs.json',
-      onlineUrl: entry.provenance.cbetaOnlineUrl || 'https://ochs-database.netlify.app/',
-      role: 'database-original',
-      exists: true,
-      langHint: 'sa-Latn',
-    });
-  }
-
-  // 6. Guaranteed universal fallback so 100% of entries in EVERY database have readable original text
+  // 5. Guaranteed universal fallback so 100% of entries in EVERY database have readable original text
   if (out.length === 0 || out.every((s) => !s.exists)) {
     add({
       kind: 'witness-inline',

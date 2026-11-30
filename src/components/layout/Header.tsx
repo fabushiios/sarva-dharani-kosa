@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
 import {
   Search,
   X,
@@ -15,7 +15,7 @@ import {
 import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
 import {
   getSearchSuggestions,
-  type SearchScope,
+  normalizeLiteralSearchText,
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
@@ -23,9 +23,7 @@ import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
 interface HeaderProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  searchScope?: SearchScope;
-  onSearchScopeChange?: (scope: SearchScope) => void;
-  onSubmitSearch?: (query: string, scope: SearchScope) => void;
+  onSubmitSearch?: (query: string) => void;
   allEntries: DharaniEntry[];
   onSelectSuggestion: (item: SearchSuggestionItem) => void;
   activeTab: ActiveWorkspaceTab;
@@ -37,20 +35,66 @@ interface HeaderProps {
   onAskAiWithQuery?: (query: string) => void;
 }
 
-const SCOPE_OPTIONS: Array<{ value: SearchScope; label: string }> = [
-  { value: 'all', label: '一般搜尋' },
-  { value: 'dharani-sanskrit', label: '陀羅尼·梵文' },
-  { value: 'dharani-phonetic', label: '陀羅尼·梵音' },
-  { value: 'sutra-text', label: '經文' },
-  { value: 'sutra-title', label: '經名' },
-  { value: 'notes', label: '校注與夾注' },
-];
+function highlightInline(text: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q || !text) return text;
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const directRe = new RegExp(`(${escaped})`, 'gi');
+  if (directRe.test(text)) {
+    return text.split(directRe).map((part, idx) =>
+      part.toLowerCase() === q.toLowerCase() ? (
+        <mark key={idx} className="google-suggest-mark">
+          {part}
+        </mark>
+      ) : (
+        <React.Fragment key={idx}>{part}</React.Fragment>
+      )
+    );
+  }
+  const qNorm = normalizeLiteralSearchText(q);
+  if (!qNorm) return text;
+  const qSet = new Set(Array.from(qNorm).filter((c) => c.trim().length > 0));
+  const chars = Array.from(text);
+  const out: React.ReactNode[] = [];
+  let buf = '';
+  let inHit = false;
+  chars.forEach((ch, idx) => {
+    const folded = normalizeLiteralSearchText(ch);
+    const hit = folded.length > 0 && qSet.has(folded);
+    if (hit !== inHit) {
+      if (buf) {
+        out.push(
+          inHit ? (
+            <mark key={`m-${idx}`} className="google-suggest-mark">
+              {buf}
+            </mark>
+          ) : (
+            <React.Fragment key={`t-${idx}`}>{buf}</React.Fragment>
+          )
+        );
+        buf = '';
+      }
+      inHit = hit;
+    }
+    buf += ch;
+  });
+  if (buf) {
+    out.push(
+      inHit ? (
+        <mark key="m-end" className="google-suggest-mark">
+          {buf}
+        </mark>
+      ) : (
+        <React.Fragment key="t-end">{buf}</React.Fragment>
+      )
+    );
+  }
+  return out;
+}
 
-export const Header: React.FC<HeaderProps> = ({
+const HeaderInner: React.FC<HeaderProps> = ({
   searchQuery,
   onSearchChange,
-  searchScope = 'all',
-  onSearchScopeChange,
   onSubmitSearch,
   allEntries,
   onSelectSuggestion,
@@ -59,23 +103,47 @@ export const Header: React.FC<HeaderProps> = ({
   theme,
   onToggleTheme,
 }) => {
+  // Decoupled immediate draft input so typing is always 60fps with 0ms lag
+  const [draftQuery, setDraftQuery] = useState<string>(searchQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState<string>(searchQuery);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [highlightIndex, setHighlightIndex] = useState(0);
+  const [highlightIndex, setHighlightIndex] = useState(-1);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const toolsDetailsRef = useRef<HTMLDetailsElement>(null);
 
+  // Sync external searchQuery updates (e.g. clicking synonym or clearing) into local draft
+  useEffect(() => {
+    setDraftQuery(searchQuery);
+    setDebouncedQuery(searchQuery);
+  }, [searchQuery]);
+
+  // 80ms debounce for instant Google-style autocomplete without blocking typing
+  useEffect(() => {
+    const trimmed = draftQuery.trim();
+    if (!trimmed) {
+      setDebouncedQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(draftQuery);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [draftQuery]);
+
+  const deferredQuery = useDeferredValue(debouncedQuery);
+
   const suggestions = useMemo(
     () =>
-      searchQuery.trim()
-        ? getSearchSuggestions(allEntries, searchQuery, 8, searchScope)
+      dropdownOpen && deferredQuery.trim()
+        ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all')
         : [],
-    [allEntries, searchQuery, searchScope]
+    [allEntries, deferredQuery, dropdownOpen]
   );
 
   useEffect(() => {
-    setHighlightIndex(0);
-  }, [searchQuery, searchScope]);
+    setHighlightIndex(-1);
+  }, [deferredQuery]);
 
   useEffect(() => {
     const handleClickOutside = (ev: MouseEvent) => {
@@ -98,6 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
         ev.preventDefault();
         searchInputRef.current?.focus();
+        searchInputRef.current?.select();
       } else if (!isTypingInInput && ev.key === '/') {
         ev.preventDefault();
         searchInputRef.current?.focus();
@@ -112,33 +181,40 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
-  const triggerFullSearch = () => {
-    const trimmed = searchQuery.trim();
+  const triggerFullSearch = (raw?: string) => {
+    const trimmed = (raw ?? draftQuery).trim();
     setDropdownOpen(false);
-    if (trimmed && onSubmitSearch) {
-      onSubmitSearch(trimmed, searchScope);
+    if (!trimmed) {
+      onSearchChange('');
+      return;
     }
+    onSearchChange(trimmed);
+    onSubmitSearch?.(trimmed);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown' && suggestions.length > 0) {
       e.preventDefault();
       setDropdownOpen(true);
       setHighlightIndex((prev) => (prev + 1) % suggestions.length);
     } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
       e.preventDefault();
-      setHighlightIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+      setHighlightIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (searchQuery.trim() && onSubmitSearch) {
-        triggerFullSearch();
-        searchInputRef.current?.blur();
-      } else if (suggestions[highlightIndex]) {
-        onSelectSuggestion(suggestions[highlightIndex]);
+      if (highlightIndex >= 0 && suggestions[highlightIndex]) {
+        const picked = suggestions[highlightIndex];
         setDropdownOpen(false);
+        onSelectSuggestion(picked);
+        searchInputRef.current?.blur();
+      } else if (draftQuery.trim()) {
+        triggerFullSearch(draftQuery);
+        searchInputRef.current?.blur();
       }
     } else if (e.key === 'Escape') {
       setDropdownOpen(false);
+      setHighlightIndex(-1);
     }
   };
 
@@ -157,7 +233,7 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           className="brand-group brand-reset-btn"
           onClick={() => onTabChange('canon-reader')}
-          title="返回主閱讀器"
+          title="返回主阅读器"
         >
           <div className="brand-seal siddham-glyph" aria-hidden="true">
             {'\u{1158C}\u{115BC}'}
@@ -170,118 +246,118 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </button>
 
-        {/* CBETA-Style Unified Search Bar: [一般搜尋 ▾] [ 輸入框 ] [搜尋] */}
-        <div className="cbeta-header-search-box" ref={searchWrapRef}>
-          <select
-            id="global-search-scope-select"
-            className="cbeta-scope-select"
-            value={searchScope}
-            aria-label="搜尋範圍"
+        {/* Google-Style Unified Single Search Bar (Zero Scope Dropdown Clutter!) */}
+        <div className="google-header-search-box" ref={searchWrapRef}>
+          <Search size={16} className="google-search-leading-icon" aria-hidden="true" />
+
+          <input
+            ref={searchInputRef}
+            id="global-dharani-search-input"
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            className="google-header-input"
+            placeholder="搜索全库：经名、陀罗尼、咒句、房山石经、梵文 IAST 或经号（如：不空、大白伞盖、大悲咒）"
+            value={draftQuery}
+            onFocus={() => {
+              if (draftQuery.trim()) setDropdownOpen(true);
+            }}
+            onKeyDown={handleKeyDown}
             onChange={(e) => {
-              const nextScope = e.target.value as SearchScope;
-              onSearchScopeChange?.(nextScope);
-              if (searchQuery.trim() && onSubmitSearch) {
-                onSubmitSearch(searchQuery.trim(), nextScope);
+              const val = e.target.value;
+              setDraftQuery(val);
+              if (!val.trim()) {
+                setDropdownOpen(false);
+                onSearchChange('');
+              } else {
+                setDropdownOpen(true);
               }
             }}
-          >
-            {SCOPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          />
 
-          <div className="cbeta-input-cell">
-            <input
-              ref={searchInputRef}
-              id="global-dharani-search-input"
-              type="search"
-              autoComplete="off"
-              className="cbeta-header-input"
-              placeholder="輸入經名、陀羅尼咒語、梵文 IAST 或關鍵詞（如：地天、大悲咒、心經）…"
-              value={searchQuery}
-              onFocus={() => {
-                if (searchQuery.trim()) setDropdownOpen(true);
+          {draftQuery && (
+            <button
+              id="clear-global-search-btn"
+              type="button"
+              className="google-clear-btn"
+              onClick={() => {
+                setDraftQuery('');
+                setDebouncedQuery('');
+                onSearchChange('');
+                setDropdownOpen(false);
+                searchInputRef.current?.focus();
               }}
-              onKeyDown={handleKeyDown}
-              onChange={(e) => {
-                onSearchChange(e.target.value);
-                setDropdownOpen(Boolean(e.target.value.trim()));
-              }}
-            />
-            {searchQuery && (
-              <button
-                id="clear-global-search-btn"
-                type="button"
-                className="cbeta-clear-btn"
-                onClick={() => {
-                  onSearchChange('');
-                  setDropdownOpen(false);
-                  searchInputRef.current?.focus();
-                }}
-                title="清空搜尋"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
+              title="清空搜索"
+              aria-label="清空搜索"
+            >
+              <X size={16} />
+            </button>
+          )}
 
           <button
             id="global-search-submit-btn"
             type="button"
-            className="cbeta-submit-btn"
-            onClick={triggerFullSearch}
+            className="google-submit-btn"
+            onClick={() => triggerFullSearch(draftQuery)}
           >
-            <Search size={15} />
-            <span>搜尋</span>
+            <span>搜索</span>
           </button>
 
-          {/* Compact Instant-Preview Popover (No Rainbow Clutter!) */}
-          {dropdownOpen && searchQuery.trim() && (
+          {/* Fast Google-Style Autocomplete Popover */}
+          {dropdownOpen && draftQuery.trim() && (
             <div
               id="global-search-dropdown-results"
-              className="header-search-dropdown is-compact-preview"
+              className="header-search-dropdown is-google-autocomplete"
               role="listbox"
-              aria-label="即時搜尋預覽"
+              aria-label="全库即时搜索建议"
             >
-              {onSubmitSearch && (
-                <button
-                  type="button"
-                  className="cbeta-preview-all-bar"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={triggerFullSearch}
-                >
-                  <Search size={14} />
-                  <span>
-                    查看「<strong>{searchQuery.trim()}</strong>」完整分類搜尋結果（陀羅尼·梵文 / 梵音 / 經文 / 部類篩選）→
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                className="google-preview-all-bar"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => triggerFullSearch(draftQuery)}
+              >
+                <Search size={14} />
+                <span>
+                  按数据库查看「<strong>{draftQuery.trim()}</strong>」全部搜索结果 →
+                </span>
+              </button>
 
-              {suggestions.map((item, idx) => (
-                <button
-                  key={`${item.kind}-${item.taishoNo}-${idx}`}
-                  id={`search-suggestion-item-${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={idx === highlightIndex}
-                  className={`search-suggestion-item ${idx === highlightIndex ? 'highlighted' : ''}`}
-                  onMouseEnter={() => setHighlightIndex(idx)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onSelectSuggestion(item);
-                    setDropdownOpen(false);
-                    searchInputRef.current?.blur();
-                  }}
-                >
-                  <div className="search-suggestion-top">
-                    <span className="search-suggestion-title">{item.titleZh}</span>
-                    <span className="search-suggestion-match-tag">{item.matchTypeLabel}</span>
-                  </div>
-                  <div className="search-suggestion-secondary">{item.snippetPrimary}</div>
-                </button>
-              ))}
+              {suggestions.length === 0 ? (
+                <div className="google-suggest-empty">
+                  按 Enter 查看「{draftQuery.trim()}」全库与藏经全文检索结果…
+                </div>
+              ) : (
+                suggestions.map((item, idx) => (
+                  <button
+                    key={`${item.kind}-${item.taishoNo}-${idx}`}
+                    id={`search-suggestion-item-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={idx === highlightIndex}
+                    className={`google-suggest-row ${idx === highlightIndex ? 'highlighted' : ''}`}
+                    onMouseEnter={() => setHighlightIndex(idx)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      onSelectSuggestion(item);
+                      searchInputRef.current?.blur();
+                    }}
+                  >
+                    <div className="google-suggest-top">
+                      <span className="google-suggest-title">
+                        {highlightInline(item.titleZh, draftQuery)}
+                      </span>
+                      <span className="google-suggest-db-pill">
+                        {item.dbLabelZh || item.matchTypeLabel}
+                      </span>
+                    </div>
+                    <div className="google-suggest-snippet">
+                      {highlightInline(item.snippetPrimary, draftQuery)}
+                    </div>
+                  </button>
+                ))
+              )}
             </div>
           )}
         </div>
@@ -293,30 +369,30 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             className={`header-util-btn ${activeTab === 'buddhist-ai' ? 'active' : ''}`}
             onClick={() => onTabChange('buddhist-ai')}
-            title="打開佛經 AI 問答"
+            title="打开佛经 AI 问答"
           >
             <Sparkles size={14} color="var(--accent-vermilion)" />
-            <span className="header-util-label-desktop">AI 問答</span>
+            <span className="header-util-label-desktop">AI 问答</span>
           </button>
 
           <details ref={toolsDetailsRef} className="header-tools-dropdown">
             <summary className="header-util-btn">
               <Library size={14} />
-              <span className="header-util-label-desktop">專題庫</span>
+              <span className="header-util-label-desktop">专题库</span>
               <ChevronDown size={13} />
             </summary>
             <div className="header-tools-popover">
               <button type="button" onClick={() => selectTabAndCloseMenu('canon-reader')}>
                 <BookOpen size={14} />
-                <span>經咒與原典閱讀器</span>
+                <span>经咒与原典阅读器</span>
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('canon-library')}>
                 <Library size={14} />
-                <span>CBETA 全部藏經目錄</span>
+                <span>CBETA 全部藏经目录</span>
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('hub')}>
                 <Globe size={14} />
-                <span>全球 12 大梵典數據庫 (DB1–12)</span>
+                <span>全球 12 大梵典数据库 (DB1–12)</span>
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('taisho-explorer')}>
                 <Library size={14} />
@@ -324,7 +400,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('phonetics-academy')}>
                 <GraduationCap size={14} />
-                <span>悉曇十八章與種子字辭典</span>
+                <span>悉昙十八章与种子字辞典</span>
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('custom-compiler')}>
                 <Code2 size={14} />
@@ -338,7 +414,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             className="theme-toggle-btn"
             onClick={onToggleTheme}
-            title={theme === 'light' ? '切換深色模式' : '切換淺色模式'}
+            title={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
           >
             {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
           </button>
@@ -347,3 +423,5 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
+
+export const Header = React.memo(HeaderInner);

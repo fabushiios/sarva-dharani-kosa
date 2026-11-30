@@ -13,12 +13,17 @@ import {
   Share2,
   ScrollText,
   Info,
+  ArrowLeft,
+  Link2,
+  ArrowUpRight,
+  Database,
 } from 'lucide-react';
 import type {
   ActiveWorkspaceTab,
   DharaniEntry,
   ScriptVisibilityConfig,
 } from '../../types/kosaTypes';
+import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
 import {
   sanskritAudioEngine,
   type AudioEngineMode,
@@ -34,28 +39,39 @@ import { InlineOriginalTextPanel } from './InlineOriginalTextPanel';
 import { DharaniShareModal } from '../share/DharaniShareModal';
 import { collectEntrySources } from '../../core/sources/entrySources';
 import {
-  CBETA_BULEI_MAP,
-  resolveEntryBulei,
-} from '../../core/canon/cbetaBulei';
+  getDatabaseMeta,
+  resolveEntryDatabaseId,
+} from '../../core/databases/databaseCatalog';
 import {
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
 } from '../../core/provenance/fieldProvenance';
+import {
+  findBacklinksForSanskritEntry,
+  findSanskritLinksForEntry,
+} from '../../core/links/mantraWikiLinkEngine';
 import {
   getActiveScrollContainer,
   scrollToReaderElement,
 } from '../../core/dom/scrollUtils';
 
 export interface ReaderNavigationRequest {
-  target: 'hero' | 'original' | 'summary' | 'interlinear' | 'concordance' | 'verse';
+  target: 'hero' | 'dharani' | 'original' | 'summary' | 'interlinear' | 'concordance' | 'verse';
   verseArrayIndex?: number;
   nonce: number;
 }
 
 export type ReaderParallelTab = 'dharani' | 'original' | 'interlinear' | 'notes';
 
+export interface WikiLinkReturnTarget {
+  label: string;
+  codeId?: string;
+}
+
 interface DharaniReaderProps {
   entry: DharaniEntry;
+  allEntries?: DharaniEntry[];
+  canonCatalog?: CanonCatalogItem[];
   scriptConfig: ScriptVisibilityConfig;
   onScriptConfigChange: (cfg: ScriptVisibilityConfig) => void;
   isBookmarked: boolean;
@@ -69,6 +85,10 @@ interface DharaniReaderProps {
   navigationRequest?: ReaderNavigationRequest | null;
   onRequestShare?: (entry: DharaniEntry, initialVerseIndex?: number | null) => void;
   onAskBuddhistAi?: (entry: DharaniEntry) => void;
+  onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
+  onOpenWikiLinkCanon?: (item: CanonCatalogItem) => void;
+  wikiLinkReturnTarget?: WikiLinkReturnTarget | null;
+  onReturnFromWikiLink?: () => void;
 }
 
 const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: string }> = [
@@ -88,6 +108,8 @@ const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: str
 
 export const DharaniReader: React.FC<DharaniReaderProps> = ({
   entry,
+  allEntries = [],
+  canonCatalog = [],
   scriptConfig,
   onScriptConfigChange,
   isBookmarked,
@@ -100,13 +122,22 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   navigationRequest = null,
   onRequestShare,
   onAskBuddhistAi,
+  onOpenWikiLinkEntry,
+  onOpenWikiLinkCanon,
+  wikiLinkReturnTarget = null,
+  onReturnFromWikiLink,
 }) => {
+  const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const hasDharani = entry.verses.length > 0;
   const hasCompleteSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
   const isChineseOnly = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
-  const buleiMeta = useMemo(() => CBETA_BULEI_MAP[resolveEntryBulei(entry)], [entry]);
+  const dbId = useMemo(() => resolveEntryDatabaseId(entry), [entry]);
+  const dbMeta = useMemo(() => getDatabaseMeta(dbId), [dbId]);
 
-  const defaultParallelTab: ReaderParallelTab = hasDharani ? 'dharani' : 'original';
+  // CBETA Canon sutras ALWAYS open directly to their authentic original sutra text (`original`)
+  const defaultParallelTab: ReaderParallelTab =
+    isCanonSutra || !hasDharani ? 'original' : 'dharani';
+
   const [activeParallelTab, setActiveParallelTab] = useState<ReaderParallelTab>(defaultParallelTab);
   const [showProvenanceModal, setShowProvenanceModal] = useState(false);
   const [showFullTextModal, setShowFullTextModal] = useState(false);
@@ -122,8 +153,26 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     getInitialVisibleVerseLimit()
   );
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const lastHandledNavNonceRef = useRef<number>(-1);
   const interlinearTokens = entry.provenance.cbetaInterlinearTokens || [];
   const hasCompleteInterlinearTab = hasCompleteSanskrit && interlinearTokens.length > 0;
+
+  // Obsidian-style forward links (for Chinese-only DB1/DB2 entries) & backlinks (for Sanskrit entries)
+  const chineseEntrySanskritLinks = useMemo(
+    () =>
+      isChineseOnly && allEntries.length > 0
+        ? findSanskritLinksForEntry(entry, allEntries, 4)
+        : [],
+    [isChineseOnly, entry, allEntries]
+  );
+
+  const sanskritBacklinks = useMemo(
+    () =>
+      hasCompleteSanskrit && allEntries.length > 0
+        ? findBacklinksForSanskritEntry(entry, allEntries, canonCatalog, 6)
+        : [],
+    [hasCompleteSanskrit, entry, allEntries, canonCatalog]
+  );
 
   const triggerShare = (verseIdx: number | null = null) => {
     if (!hasDharani) return;
@@ -154,15 +203,24 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     mode: playbackState.mode,
   });
 
+  // Reset active tab ONLY when entry.id changes (NOT when verses asynchronously hydrate on a sutra!)
   useEffect(() => {
-    setActiveParallelTab(entry.verses.length > 0 ? 'dharani' : 'original');
+    setActiveParallelTab(entry.id.startsWith('canon-scripture-') || entry.verses.length === 0 ? 'original' : 'dharani');
     setVisibleVerseLimit(getInitialVisibleVerseLimit());
-  }, [entry.id, entry.verses.length]);
+  }, [entry.id]);
 
+  // Execute each navigationRequest strictly ONCE per unique nonce!
+  // Fixes the bug where clicking "同步跟诵" triggered a re-render that re-fired a stale `{ target: 'original' }` request!
   useEffect(() => {
-    if (!navigationRequest || typeof document === 'undefined' || typeof window === 'undefined') {
+    if (
+      !navigationRequest ||
+      navigationRequest.nonce === lastHandledNavNonceRef.current ||
+      typeof document === 'undefined' ||
+      typeof window === 'undefined'
+    ) {
       return;
     }
+    lastHandledNavNonceRef.current = navigationRequest.nonce;
 
     if (navigationRequest.target === 'original') {
       setActiveParallelTab('original');
@@ -171,6 +229,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
         30
       );
       return () => window.clearTimeout(timer);
+    }
+
+    if (navigationRequest.target === 'dharani' && hasDharani) {
+      setActiveParallelTab('dharani');
+      return;
     }
 
     if (navigationRequest.target === 'interlinear' && hasCompleteInterlinearTab) {
@@ -253,23 +316,43 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     return () => observer.disconnect();
   }, [activeParallelTab, hasDharani, entry.id, entry.verses.length, effectiveVerseLimit]);
 
+  const handlePlayAllClick = () => {
+    if (hasDharani && activeParallelTab !== 'dharani') {
+      setActiveParallelTab('dharani');
+    }
+    onPlayAllVerses();
+  };
+
   return (
-    <main className="reader-main" aria-label="经咒与原典平行阅读窗口">
+    <main className="reader-main" aria-label="经咒与数据库原典阅读窗口">
       <section id="reader-hero-section" className="reader-unified-window">
+        {/* Obsidian-style Return Breadcrumb Bar when arriving via [[wiki-link]] */}
+        {wikiLinkReturnTarget && onReturnFromWikiLink && (
+          <div className="obsidian-return-banner" role="navigation" aria-label="双链返回导航">
+            <button
+              type="button"
+              className="obsidian-return-btn"
+              onClick={onReturnFromWikiLink}
+            >
+              <ArrowLeft size={14} />
+              <span>
+                返回双链来源：{wikiLinkReturnTarget.label}
+                {wikiLinkReturnTarget.codeId ? ` (${wikiLinkReturnTarget.codeId})` : ''}
+              </span>
+            </button>
+          </div>
+        )}
+
         <header className="reader-clean-header">
           <div className="reader-clean-title-col">
             <div className="reader-clean-meta-pills">
+              <span className="reader-db-origin-pill">
+                <Database size={12} />
+                <span>{dbMeta.labelZh}</span>
+              </span>
               <span className="taisho-pill">{entry.taishoNo}</span>
-              <span className="cbeta-bulei-badge">{buleiMeta.labelTrad}</span>
-              {!hasDharani ? (
-                <span className="entry-kind-pill is-sutra">經文原典</span>
-              ) : hasCompleteSanskrit ? (
-                <span className="entry-kind-pill is-sanskrit">陀羅尼·梵文</span>
-              ) : (
-                <span className="entry-kind-pill is-phonetic">陀羅尼·梵音（古漢音譯）</span>
-              )}
-              {entry.provenance.databaseBadgeZh && (
-                <span className="entry-db-subtle">{entry.provenance.databaseBadgeZh}</span>
+              {hasCompleteSanskrit && (
+                <span className="entry-kind-pill is-sanskrit">含梵文底本</span>
               )}
             </div>
 
@@ -279,13 +362,15 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
             <div className="reader-clean-byline">
               {entry.translatorZh}
-              {!isChineseOnly && entry.titleSanskritIast ? ` · ${entry.titleSanskritIast}` : ''}
+              {!isChineseOnly && !isCanonSutra && entry.titleSanskritIast
+                ? ` · ${entry.titleSanskritIast}`
+                : ''}
             </div>
           </div>
 
           <div className="reader-clean-actions">
-            {hasCompleteSanskrit && (
-              playbackState.isPlaying ? (
+            {hasCompleteSanskrit &&
+              (playbackState.isPlaying ? (
                 <button
                   id="hero-stop-chant-btn"
                   type="button"
@@ -302,13 +387,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   className="btn-scholarly primary"
                   onMouseEnter={() => sanskritAudioEngine.prewarmVerses(entry.verses, 3)}
                   onFocus={() => sanskritAudioEngine.prewarmVerses(entry.verses, 3)}
-                  onClick={onPlayAllVerses}
+                  onClick={handlePlayAllClick}
                 >
                   <Play size={14} />
                   <span>梵音跟诵</span>
                 </button>
-              )
-            )}
+              ))}
 
             <button
               id="hero-bookmark-btn"
@@ -429,7 +513,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 <div className="reader-more-section">
                   <div className="reader-more-section-title">文献操作</div>
                   <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    {hasDharani && (
+                    {hasDharani && !isCanonSutra && (
                       <button
                         id="hero-share-poster-btn"
                         type="button"
@@ -498,34 +582,68 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
           </div>
         )}
 
-        <nav className="reader-parallel-tabs" role="tablist" aria-label="平行内容切换">
-          {hasDharani && (
-            <button
-              id="parallel-tab-dharani"
-              type="button"
-              role="tab"
-              aria-selected={activeParallelTab === 'dharani'}
-              className={`reader-parallel-tab ${activeParallelTab === 'dharani' ? 'active' : ''}`}
-              onClick={() => setActiveParallelTab('dharani')}
-            >
-              <ScrollText size={15} />
-              <span>{hasCompleteSanskrit ? '陀羅尼·梵文' : '陀羅尼·梵音'}</span>
-              <span className="parallel-tab-badge">{entry.verses.length}句</span>
-            </button>
-          )}
+        <nav className="reader-parallel-tabs" role="tablist" aria-label="内容视图切换">
+          {isCanonSutra ? (
+            <>
+              {hasReadableSource && (
+                <button
+                  id="parallel-tab-original"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeParallelTab === 'original'}
+                  className={`reader-parallel-tab ${activeParallelTab === 'original' ? 'active' : ''}`}
+                  onClick={() => setActiveParallelTab('original')}
+                >
+                  <BookOpen size={15} />
+                  <span>经文原文</span>
+                </button>
+              )}
+              {hasDharani && (
+                <button
+                  id="parallel-tab-dharani"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeParallelTab === 'dharani'}
+                  className={`reader-parallel-tab ${activeParallelTab === 'dharani' ? 'active' : ''}`}
+                  onClick={() => setActiveParallelTab('dharani')}
+                >
+                  <ScrollText size={15} />
+                  <span>经中古汉咒语</span>
+                  <span className="parallel-tab-badge">{entry.verses.length}句</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {hasDharani && (
+                <button
+                  id="parallel-tab-dharani"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeParallelTab === 'dharani'}
+                  className={`reader-parallel-tab ${activeParallelTab === 'dharani' ? 'active' : ''}`}
+                  onClick={() => setActiveParallelTab('dharani')}
+                >
+                  <ScrollText size={15} />
+                  <span>{hasCompleteSanskrit ? '梵本咒文对照' : '陀罗尼原文'}</span>
+                  <span className="parallel-tab-badge">{entry.verses.length}句</span>
+                </button>
+              )}
 
-          {hasReadableSource && (
-            <button
-              id="parallel-tab-original"
-              type="button"
-              role="tab"
-              aria-selected={activeParallelTab === 'original'}
-              className={`reader-parallel-tab ${activeParallelTab === 'original' ? 'active' : ''}`}
-              onClick={() => setActiveParallelTab('original')}
-            >
-              <BookOpen size={15} />
-              <span>原典經文</span>
-            </button>
+              {hasReadableSource && (
+                <button
+                  id="parallel-tab-original"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeParallelTab === 'original'}
+                  className={`reader-parallel-tab ${activeParallelTab === 'original' ? 'active' : ''}`}
+                  onClick={() => setActiveParallelTab('original')}
+                >
+                  <BookOpen size={15} />
+                  <span>数据库原文</span>
+                </button>
+              )}
+            </>
           )}
 
           {hasCompleteInterlinearTab && (
@@ -538,7 +656,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               onClick={() => setActiveParallelTab('interlinear')}
             >
               <Sparkles size={15} />
-              <span>悉曇逐字對音</span>
+              <span>悉昙逐字对音</span>
               <span className="parallel-tab-badge">{interlinearTokens.length}</span>
             </button>
           )}
@@ -552,7 +670,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
             onClick={() => setActiveParallelTab('notes')}
           >
             <Info size={15} />
-            <span>題解與出處</span>
+            <span>出处与双链</span>
           </button>
         </nav>
 
@@ -562,6 +680,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               entry={entry}
               mode="inline"
               onOpenModal={() => setShowFullTextModal(true)}
+              allEntries={allEntries}
+              onOpenWikiLinkEntry={onOpenWikiLinkEntry}
             />
           )}
 
@@ -579,22 +699,22 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
           {activeParallelTab === 'notes' && (
             <div className="reader-notes-tab-panel">
               <div className="meta-box">
-                <div className="meta-box-label">經典出處與提要</div>
+                <div className="meta-box-label">所属数据库与提要</div>
                 <div>{entry.meritsAndSummaryZh}</div>
               </div>
               {entry.recitationTipsZh && hasCompleteSanskrit && (
                 <div className="meta-box">
-                  <div className="meta-box-label">聲明學持誦要訣</div>
+                  <div className="meta-box-label">声明学持诵要诀</div>
                   <div>{entry.recitationTipsZh}</div>
                 </div>
               )}
               <div className="meta-box">
-                <div className="meta-box-label">館藏底本與版本校勘信息</div>
+                <div className="meta-box-label">馆藏底本与版本校勘信息</div>
                 <div>
-                  <div><strong>底本引證：</strong>{entry.provenance.editionCitation}</div>
+                  <div><strong>底本引证：</strong>{entry.provenance.editionCitation}</div>
                   {entry.provenance.manuscriptNotesZh && (
                     <div style={{ marginTop: '0.35rem' }}>
-                      <strong>校勘說明：</strong>{entry.provenance.manuscriptNotesZh}
+                      <strong>校勘说明：</strong>{entry.provenance.manuscriptNotesZh}
                     </div>
                   )}
                   {entry.provenance.cbetaOnlineUrl && (
@@ -605,7 +725,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         rel="noopener noreferrer"
                         className="orig-link-btn"
                       >
-                        前往 CBETA Online 原典頁核驗 →
+                        前往源库原典页核验 →
                       </a>
                     </div>
                   )}
@@ -627,7 +747,46 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     showPhoneticIastBracket: !scriptConfig.showPhoneticIastBracket,
                   })
                 }
+                sanskritLinks={chineseEntrySanskritLinks}
+                onOpenWikiLinkEntry={onOpenWikiLinkEntry}
               />
+
+              {/* Obsidian-style Backlinks strip on Sanskrit dhāraṇī entries -> linked Chinese sutras & other DB witnesses */}
+              {hasCompleteSanskrit &&
+                sanskritBacklinks.length > 0 &&
+                (onOpenWikiLinkEntry || onOpenWikiLinkCanon) && (
+                  <div className="obsidian-wikilink-bar is-backlink-bar" role="region" aria-label="反向双链与他库对照">
+                    <div className="obsidian-wikilink-head">
+                      <Link2 size={13} />
+                      <span>反向双链（关联汉译经文与他库平行证本）：</span>
+                    </div>
+                    <div className="obsidian-wikilink-chips">
+                      {sanskritBacklinks.map((bl) => (
+                        <button
+                          key={bl.id}
+                          type="button"
+                          className="obsidian-wikilink-chip is-backlink-chip"
+                          onClick={() => {
+                            if (bl.kind === 'canon-scripture' && bl.canonItem && onOpenWikiLinkCanon) {
+                              onOpenWikiLinkCanon(bl.canonItem);
+                            } else if (bl.entry && onOpenWikiLinkEntry) {
+                              onOpenWikiLinkEntry(bl.entry);
+                            }
+                          }}
+                          title={`${bl.dbLabel} · ${bl.codeId} · ${bl.reason}`}
+                        >
+                          <span className="obsidian-bracket">[[</span>
+                          <span className="obsidian-link-title">
+                            {bl.titleZh.replace(/^【[^】]+】\s*/, '')}
+                          </span>
+                          <span className="obsidian-link-db">{bl.dbLabel}</span>
+                          <span className="obsidian-bracket">]]</span>
+                          <ArrowUpRight size={12} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
               {(entry.verses.length > 1 || hasCompleteSanskrit) &&
                 entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => {

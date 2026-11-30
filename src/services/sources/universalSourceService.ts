@@ -25,6 +25,7 @@ import {
   type CbetaFullParagraph,
 } from '../cbeta/cbetaLiveService';
 import { loadCanonText } from '../canon/canonLibraryService';
+import { isClassicalChineseOnlyEntry } from '../../core/provenance/fieldProvenance';
 
 export interface FolioPreviewItem {
   label: string;
@@ -90,6 +91,7 @@ async function fetchTextWithProxyFallback(rawUrl: string): Promise<string> {
 }
 
 function buildWitnessFallbackParagraphs(entry: DharaniEntry): CbetaFullParagraph[] {
+  const chineseOnly = isClassicalChineseOnlyEntry(entry);
   const paras: CbetaFullParagraph[] = [];
   paras.push({
     kind: 'head',
@@ -98,52 +100,46 @@ function buildWitnessFallbackParagraphs(entry: DharaniEntry): CbetaFullParagraph
   if (entry.sutraSourceZh || entry.translatorZh) {
     paras.push({
       kind: 'text',
-      text: `【文献出处】${entry.sutraSourceZh}（${entry.translatorZh}）`,
-    });
-  }
-  if (entry.meritsAndSummaryZh) {
-    paras.push({
-      kind: 'text',
-      text: `【馆藏题记与提要】${entry.meritsAndSummaryZh}`,
-    });
-  }
-  if (entry.provenance.manuscriptNotesZh) {
-    paras.push({
-      kind: 'text',
-      text: `【写本与版本校记】${entry.provenance.manuscriptNotesZh}`,
+      text: `【所属数据库与出处】${entry.sutraSourceZh}（${entry.translatorZh}）`,
     });
   }
   if (entry.provenance.rawSnippet && entry.provenance.rawSnippet.trim()) {
     paras.push({
       kind: 'head',
-      text: '库藏原典录文（Original Witness Text）',
+      text: '本数据库原始录文',
     });
     for (const line of entry.provenance.rawSnippet.split('\n').map((s) => s.trim()).filter(Boolean)) {
       paras.push({ kind: 'dharani', text: line });
     }
-  }
-  if (entry.verses.length > 0) {
+  } else if (entry.verses.length > 0) {
     paras.push({
       kind: 'head',
-      text: `本篇逐句库藏原文汇录（共 ${entry.verses.length} 句）`,
+      text: `本数据库原始录文（共 ${entry.verses.length} 句）`,
     });
     for (const v of entry.verses) {
       const segments: string[] = [];
       if (v.diplomaticOriginal) segments.push(`【写本原貌】${v.diplomaticOriginal}`);
-      if (v.siddhamOriginal) segments.push(`【悉昙原刻】${v.siddhamOriginal}`);
-      if (v.devanagariOriginal) segments.push(`【天城原文】${v.devanagariOriginal}`);
+      if (!chineseOnly && v.siddhamOriginal) segments.push(`【悉昙原文】${v.siddhamOriginal}`);
+      if (!chineseOnly && v.devanagariOriginal) segments.push(`【天城原文】${v.devanagariOriginal}`);
       if (v.fieldSources?.classicalTranslitZh === 'db-original' && v.classicalTranslitZh) {
-        segments.push(`【汉译原载】${v.classicalTranslitZh}`);
+        segments.push(chineseOnly ? v.classicalTranslitZh : `【汉译原载】${v.classicalTranslitZh}`);
       }
-      if (v.fieldSources?.iast === 'db-original' || segments.length === 0) {
-        segments.push(`【梵文转写】${v.iast}`);
+      if (!chineseOnly && (v.fieldSources?.iast === 'db-original' || segments.length === 0)) {
+        segments.push(`【梵文原文】${v.iast}`);
       }
-      if (v.tangNoteZh) segments.push(`（注：${v.tangNoteZh}）`);
-      paras.push({
-        kind: 'dharani',
-        text: `[${String(v.index).padStart(2, '0')}] ${segments.join(' ｜ ')}`,
-      });
+      if (segments.length > 0) {
+        paras.push({
+          kind: 'dharani',
+          text: `[${String(v.index).padStart(2, '0')}] ${segments.join(' ｜ ')}`,
+        });
+      }
     }
+  }
+  if (entry.provenance.manuscriptNotesZh) {
+    paras.push({
+      kind: 'text',
+      text: `【版本说明】${entry.provenance.manuscriptNotesZh}`,
+    });
   }
   return paras;
 }
@@ -317,6 +313,102 @@ async function loadSpecificSource(
   ref: EntrySourceRef,
   entry: DharaniEntry
 ): Promise<UniversalLoadedSource> {
+  if (ref.kind === 'db1-fangshan-record') {
+    const db1 = await fetchJsonOnce<{
+      records?: Array<{
+        id: string;
+        workId: string;
+        workTitle: string;
+        compilerOrTranslator: string;
+        juan: string | number;
+        dharaniTitle: string;
+        lbStart: string;
+        plainChineseText: string;
+        tokens?: Array<{
+          tokenType: string;
+          textZh: string;
+          siddhamRef?: string;
+          siddhamUnicode?: string;
+          iast?: string;
+          phoneticTags?: string[];
+        }>;
+      }>;
+    }>('/data/tier1/db1_fangshan.json');
+
+    const rawId = entry.id.replace(/^db1-fangshan-/, '');
+    const records = db1?.records || [];
+    const recIdx = records.findIndex((r) => r.id === rawId);
+    if (recIdx >= 0) {
+      const rec = records[recIdx];
+      const paragraphs: CbetaFullParagraph[] = [
+        {
+          kind: 'head',
+          text: `${rec.dharaniTitle}`,
+        },
+        {
+          kind: 'text',
+          text: `【数据库】DB1 · 房山石经《${rec.workTitle}》（${rec.workId} · 卷${rec.juan} · 行号 ${rec.lbStart} · ${rec.compilerOrTranslator}）`,
+        },
+      ];
+
+      // Show exact original Chinese text from db1_fangshan.json (as stored in the database)
+      paragraphs.push({
+        kind: 'dharani',
+        text: rec.plainChineseText,
+      });
+
+      // Also include immediately following contiguous continuation block(s) with the exact same title
+      // (e.g. F28n1071 0006a13 homage line immediately followed by 0006a14 main body of 大白伞盖陀罗尼!)
+      let nextIdx = recIdx + 1;
+      while (
+        nextIdx < records.length &&
+        records[nextIdx].workId === rec.workId &&
+        records[nextIdx].dharaniTitle === rec.dharaniTitle &&
+        nextIdx - recIdx <= 3
+      ) {
+        const cont = records[nextIdx];
+        paragraphs.push({
+          kind: 'head',
+          text: `同题接续段落（${cont.workId} · 卷${cont.juan} · 行号 ${cont.lbStart}）`,
+        });
+        paragraphs.push({
+          kind: 'dharani',
+          text: cont.plainChineseText,
+        });
+        nextIdx++;
+      }
+
+      // If previous block shares the same title, also mention/show it for complete continuity
+      if (
+        recIdx > 0 &&
+        records[recIdx - 1].workId === rec.workId &&
+        records[recIdx - 1].dharaniTitle === rec.dharaniTitle
+      ) {
+        const prev = records[recIdx - 1];
+        paragraphs.splice(2, 0, {
+          kind: 'text',
+          text: `【同题前序起句 · 行号 ${prev.lbStart}】${prev.plainChineseText}`,
+        });
+      }
+
+      return {
+        title: `${rec.dharaniTitle} (${rec.workId} 卷${rec.juan} ${rec.lbStart})`,
+        byline: `${rec.compilerOrTranslator} · DB1 房山石经原库记录`,
+        sourceBadgeZh: `DB1 · 房山石经 ${rec.workId} 卷${rec.juan}`,
+        lang: 'zh-Hant',
+        paragraphs,
+      };
+    }
+
+    return {
+      title: entry.titleZh,
+      byline: entry.translatorZh,
+      sourceBadgeZh: 'DB1 · 房山石经本条原文',
+      lang: 'zh-Hant',
+      paragraphs: buildWitnessFallbackParagraphs(entry),
+    };
+  }
+
   if (ref.kind === 'cbeta' || ref.kind === 'canon-gz') {
     return loadCbetaOrCanonSource(ref, entry);
   }

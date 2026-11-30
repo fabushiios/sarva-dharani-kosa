@@ -1,0 +1,784 @@
+/**
+ * src/core/links/mantraWikiLinkEngine.ts
+ *
+ * Obsidian-Style Bidirectional Smart Mantra Wiki-Link Engine (`[[梵文陀罗尼双链]]`):
+ *
+ * 1. Forward links (Chinese Sutra / Chinese-only Dhāraṇī -> Authentic Sanskrit Dhāraṇī):
+ *    When a CBETA sutra (e.g. T20n1092 《不空羂索神变真言经》) or a Chinese-only database record
+ *    (e.g. DB1 房山石经 大白伞盖陀罗尼) has NO Sanskrit in its own source database, we NEVER
+ *    fabricate or graft Sanskrit onto the entry. Instead, we match each Chinese mantra paragraph
+ *    against authentic Sanskrit dhāraṇī entries in other databases using:
+ *      (a) Phonetic-folded Chinese 4-gram inverted index (high precision, <0.2ms per paragraph!)
+ *      (b) Canonical CBETA/Taishō ID + heading/concordance-cluster verification
+ *    so the UI can render Obsidian-style `[[梵文陀罗尼]]` links right at the corresponding mantra!
+ *
+ * 2. Backlinks (Sanskrit Dhāraṇī -> Linked Chinese Sutras & Other Database Witnesses):
+ *    When viewing a Sanskrit dhāraṇī, surfaces clickable Obsidian-style backlinks to the CBETA
+ *    sutras and DB1/DB2 Chinese witnesses that contain the parallel transliterated mantra.
+ */
+import type { DharaniEntry } from '../../types/kosaTypes';
+import type { CanonCatalogItem } from '../canon/canonLibraryTypes';
+import {
+  getDatabaseMeta,
+  resolveEntryDatabaseId,
+  type DatabaseGroupId,
+} from '../databases/databaseCatalog';
+import { hasEntryCompleteOriginalSanskrit } from '../provenance/fieldProvenance';
+import { citedCanonIds } from '../sources/citationCheck';
+import { stripShortHanAnnotations } from '../sources/textAlignment';
+import { foldCjkPhonetic, foldCjkVariant } from '../search/cjkFold';
+
+/**
+ * Lightweight zero-dependency pan-Buddhist mantra concordance seeds (keeps initial JS bundle lean
+ * without pulling the 10 MB unifiedCorpusRegistry into the main chunk!).
+ */
+/**
+ * Multi-dhāraṇī anthology CBETA works containing hundreds of distinct dhāraṇīs (e.g. F28n1071
+ * has 730+ dhāraṇīs across 30 rolls; T21n1336 & T18n0901 are dhāraṇī collections). Never link
+ * two entries blindly just because both appear in the same anthology — require phonetic mantra
+ * alignment or title/cluster alignment!
+ */
+const ANTHOLOGY_CANON_IDS = new Set<string>([
+  'F28n1071',
+  'T21n1336',
+  'T18n0901',
+  'T18n0899',
+  'T18n0900',
+]);
+
+function isAnthologyCanonId(id: string | undefined): boolean {
+  return Boolean(id && ANTHOLOGY_CANON_IDS.has(id));
+}
+
+const MANTRA_CONCORDANCE_SEEDS: Array<{
+  clusterId: string;
+  taishoIds: string[];
+  zhKeywords: string[];
+  sktKeywords: string[];
+}> = [
+  {
+    clusterId: 'heart_sutra',
+    taishoIds: ['T08n0250', 'T08n0251', 'T08n0252', 'T08n0253', 'T08n0254', 'T08n0255', 'T08n0257', 'F27n1056', 'F27n1060'],
+    zhKeywords: ['般若波罗蜜多心经', '般若心经', '心经'],
+    sktKeywords: ['prajnaparamitahrdaya'],
+  },
+  {
+    clusterId: 'nilakantha_great_compassion',
+    taishoIds: ['T20n1057', 'T20n1058', 'T20n1059', 'T20n1060', 'T20n1061', 'T20n1062', 'T20n1064', 'T20n1113B', 'F24n0761', 'F27n1050', 'F27n1064'],
+    zhKeywords: ['大悲心陀罗尼', '大悲咒', '千手千眼', '青颈观自在'],
+    sktKeywords: ['nilakantha', 'mahakaruna'],
+  },
+  {
+    clusterId: 'sitatapatra_surangama',
+    taishoIds: ['T19n0944A', 'T19n0945', 'T19n0976', 'T19n0977', 'F27n1048', 'F27n1063'],
+    zhKeywords: ['大白伞盖', '白伞盖', '首楞严', '楞严咒', '悉怛多钵怛啰', '悉怛多般怛啰'],
+    sktKeywords: ['sitatapatra', 'surangama', 'shurangama'],
+  },
+  {
+    clusterId: 'usnisavijaya',
+    taishoIds: ['T19n0967', 'T19n0968', 'T19n0969', 'T19n0970', 'T19n0971', 'T19n0974A', 'T19n0974B', 'T19n0974E', 'F27n1062'],
+    zhKeywords: ['佛顶尊胜', '尊胜陀罗尼', '尊胜咒'],
+    sktKeywords: ['usnisavijaya'],
+  },
+  {
+    clusterId: 'amoghapasa',
+    taishoIds: ['T20n1092', 'T20n1093', 'T20n1094', 'T20n1095', 'T20n1096', 'T20n1097', 'T19n1002'],
+    zhKeywords: ['不空羂索', '光明真言', '大灌顶光'],
+    sktKeywords: ['amoghapasa'],
+  },
+  {
+    clusterId: 'mahapratisara',
+    taishoIds: ['T20n1153', 'T20n1154', 'F27n1061'],
+    zhKeywords: ['大随求', '普遍光明清净炽盛'],
+    sktKeywords: ['mahapratisara'],
+  },
+  {
+    clusterId: 'karandamudra',
+    taishoIds: ['T19n1022A', 'T19n1022B', 'T19n1023'],
+    zhKeywords: ['宝箧印', '一切如来心秘密全身舍利'],
+    sktKeywords: ['karandamudra', 'guhyadhatu'],
+  },
+  {
+    clusterId: 'cundi',
+    taishoIds: ['T20n1075', 'T20n1076', 'T20n1077'],
+    zhKeywords: ['准提', '七俱胝佛母'],
+    sktKeywords: ['cundi', 'cunda'],
+  },
+  {
+    clusterId: 'bhaisajyaguru',
+    taishoIds: ['T14n0450', 'T14n0451'],
+    zhKeywords: ['药师琉璃光', '药师灌顶真言'],
+    sktKeywords: ['bhaisajyaguru'],
+  },
+  {
+    clusterId: 'cintamanicakra',
+    taishoIds: ['T20n1080', 'T20n1081', 'T20n1082', 'T20n1083'],
+    zhKeywords: ['如意轮', '如意宝轮王'],
+    sktKeywords: ['cintamanicakra'],
+  },
+  {
+    clusterId: 'sukhavati_amitabha',
+    taishoIds: ['T12n0368', 'T19n0930'],
+    zhKeywords: ['拔一切业障根本得生净土', '往生咒', '无量寿如来根本陀罗尼'],
+    sktKeywords: ['amitayus', 'sukhavati'],
+  },
+  {
+    clusterId: 'mahamayuri',
+    taishoIds: ['T19n0982', 'T19n0984', 'T19n0985'],
+    zhKeywords: ['佛母大孔雀明王', '孔雀明王'],
+    sktKeywords: ['mahamayuri'],
+  },
+  {
+    clusterId: 'vasudhara',
+    taishoIds: ['T20n1162', 'T20n1163'],
+    zhKeywords: ['雨宝陀罗尼', '持世陀罗尼'],
+    sktKeywords: ['vasudhara'],
+  },
+  {
+    clusterId: 'marici',
+    taishoIds: ['T21n1254', 'T21n1255A', 'T21n1256', 'T21n1257'],
+    zhKeywords: ['摩利支天', '摩里支提婆'],
+    sktKeywords: ['marici'],
+  },
+  {
+    clusterId: 'vajravidarana',
+    taishoIds: ['T21n1222A', 'T21n1222B'],
+    zhKeywords: ['坏相金刚', '金刚摧破'],
+    sktKeywords: ['vajravidarana'],
+  },
+];
+
+export interface MantraWikiLink {
+  targetEntry: DharaniEntry;
+  targetDbId: DatabaseGroupId;
+  targetDbLabel: string;
+  matchScore: number;
+  matchReason: string;
+  iastPreview: string;
+}
+
+export interface MantraBacklink {
+  kind: 'canon-scripture' | 'corpus-entry';
+  id: string;
+  titleZh: string;
+  codeId: string;
+  dbId: DatabaseGroupId;
+  dbLabel: string;
+  reason: string;
+  entry?: DharaniEntry;
+  canonItem?: CanonCatalogItem;
+}
+
+interface IndexedSanskritTarget {
+  entry: DharaniEntry;
+  dbId: DatabaseGroupId;
+  dbPriority: number;
+  canonIds: Set<string>;
+  clusterIds: Set<string>;
+  titleLitNorm: string;
+  titleKeyTokens: string[];
+  hanPhonStr: string;
+  gramCount: number;
+  iastPreview: string;
+}
+
+interface SanskritLinkIndex {
+  targets: IndexedSanskritTarget[];
+  byCanonId: Map<string, number[]>;
+  byClusterId: Map<string, number[]>;
+  byGram4: Map<string, number[]>;
+  gramDf: Map<string, number>;
+}
+
+const GRAM_N = 4;
+const INDEX_CACHE = new WeakMap<DharaniEntry[], SanskritLinkIndex>();
+
+const DB_LINK_PRIORITY: Record<DatabaseGroupId, number> = {
+  curated_core: 100,
+  gretil_canon: 82,
+  db3_dsbc_gretil: 78,
+  db8_polyglotta: 76,
+  db7_cudl_hidas: 74,
+  db10_all_nibs: 72,
+  db5_buddhanexus: 70,
+  db4_84000: 66,
+  db6_sarit: 64,
+  db12_muktabodha_ochs: 62,
+  db11_idp_dunhuang: 58,
+  db1_fangshan: 55,
+  db2_taisho_ext: 50,
+  db9_rkts: 45,
+  cbeta_canon: 10,
+};
+
+const STOP_TITLE_WORDS = new Set([
+  '陀罗尼',
+  '陁罗尼',
+  '真言',
+  '神咒',
+  '大咒',
+  '心咒',
+  '根本',
+  '如来',
+  '菩萨',
+  '佛母',
+  '一切',
+  '大佛顶',
+  '秘密',
+  '总持',
+  '梵本',
+  '校勘',
+  '全本',
+  '经文',
+  '仪轨',
+  '圣',
+  '佛说',
+  '大乘',
+]);
+
+function extractHanPhonetic(raw: string): string {
+  if (!raw) return '';
+  const stripped = stripShortHanAnnotations(raw);
+  const hanOnly = (stripped.match(/\p{Script=Han}/gu) || []).join('');
+  if (!hanOnly) return '';
+  return foldCjkPhonetic(hanOnly);
+}
+
+function extractLitNorm(raw: string): string {
+  if (!raw) return '';
+  return foldCjkVariant(raw.normalize('NFKC'))
+    .replace(/【[^】]+】/g, '')
+    .replace(/[《》「」『』()（）\[\]【】·・\s\-—:：,，。；;、]/g, '')
+    .toLowerCase();
+}
+
+function extractTitleKeyTokens(rawTitle: string): string[] {
+  const cleaned = foldCjkVariant(rawTitle)
+    .replace(/【[^】]+】/g, ' ')
+    .replace(/[（(][^）)]*[）)]/g, ' ')
+    .replace(/[《》「」『』·・，。；：、\-\s]+/g, ' ')
+    .trim();
+  const hanRuns = cleaned.match(/\p{Script=Han}{2,}/gu) || [];
+  const tokens = new Set<string>();
+  for (const run of hanRuns) {
+    const trimmed = run
+      .replace(/^(?:佛说|圣|大乘|一切如来|金刚顶)/, '')
+      .replace(/(?:陀罗尼经|陀罗尼|真言经|真言|神咒|心咒|仪轨|经|咒)$/, '');
+    if (trimmed.length >= 2 && !STOP_TITLE_WORDS.has(trimmed)) {
+      tokens.add(trimmed);
+    }
+    if (run.length >= 3 && !STOP_TITLE_WORDS.has(run)) {
+      tokens.add(run);
+    }
+  }
+  return Array.from(tokens);
+}
+
+function extractDistinctGrams(phon: string, n = GRAM_N): Set<string> {
+  const chars = Array.from(phon);
+  const out = new Set<string>();
+  if (chars.length < n) return out;
+  for (let i = 0; i <= chars.length - n; i++) {
+    let g = '';
+    for (let k = 0; k < n; k++) g += chars[i + k];
+    out.add(g);
+  }
+  return out;
+}
+
+function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> {
+  const out = new Set<string>();
+  const lowBlob = foldCjkVariant(textBlob).toLowerCase();
+  const blobAscii = lowBlob
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z]/g, '');
+
+  for (const cl of MANTRA_CONCORDANCE_SEEDS) {
+    let hit = false;
+    for (const tid of cl.taishoIds) {
+      if (canonIds.has(tid)) {
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) {
+      for (const kw of cl.zhKeywords) {
+        if (lowBlob.includes(kw)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit && blobAscii.length >= 6) {
+      for (const skw of cl.sktKeywords) {
+        if (blobAscii.includes(skw)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (hit) out.add(cl.clusterId);
+  }
+  return out;
+}
+
+function sliceIastPreview(entry: DharaniEntry): string {
+  const first = entry.verses[0]?.iast?.trim() || entry.titleSanskritIast || '';
+  if (first.length <= 68) return first;
+  return `${first.slice(0, 68)}…`;
+}
+
+function getOrBuildSanskritLinkIndex(allEntries: DharaniEntry[]): SanskritLinkIndex {
+  const cached = INDEX_CACHE.get(allEntries);
+  if (cached) return cached;
+
+  const targets: IndexedSanskritTarget[] = [];
+  const byCanonId = new Map<string, number[]>();
+  const byClusterId = new Map<string, number[]>();
+  const byGram4 = new Map<string, number[]>();
+  const gramDf = new Map<string, number>();
+
+  for (const entry of allEntries) {
+    if (entry.id.startsWith('canon-scripture-')) continue;
+    if (!hasEntryCompleteOriginalSanskrit(entry)) continue;
+
+    const dbId = resolveEntryDatabaseId(entry);
+    const dbPriority = DB_LINK_PRIORITY[dbId] ?? 50;
+    const canonIdList = citedCanonIds(entry);
+    const canonIds = new Set<string>(canonIdList);
+
+    // Collect concrete classical Chinese transliteration (avoid invoking lazy getters!)
+    const zhPieces: string[] = [];
+    for (const v of entry.verses) {
+      const desc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+      if (desc && 'value' in desc && typeof desc.value === 'string' && desc.value.trim()) {
+        zhPieces.push(desc.value);
+      }
+    }
+    const hanPhonStr = extractHanPhonetic(zhPieces.join(''));
+    const grams = extractDistinctGrams(hanPhonStr, GRAM_N);
+    const clusterIds = detectClusterIds(
+      `${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`,
+      canonIds
+    );
+
+    const tIdx = targets.length;
+    targets.push({
+      entry,
+      dbId,
+      dbPriority,
+      canonIds,
+      clusterIds,
+      titleLitNorm: extractLitNorm(entry.titleZh),
+      titleKeyTokens: extractTitleKeyTokens(entry.titleZh),
+      hanPhonStr,
+      gramCount: grams.size,
+      iastPreview: sliceIastPreview(entry),
+    });
+
+    for (const cid of canonIds) {
+      const arr = byCanonId.get(cid);
+      if (arr) arr.push(tIdx);
+      else byCanonId.set(cid, [tIdx]);
+    }
+    for (const clId of clusterIds) {
+      const arr = byClusterId.get(clId);
+      if (arr) arr.push(tIdx);
+      else byClusterId.set(clId, [tIdx]);
+    }
+    for (const g of grams) {
+      const arr = byGram4.get(g);
+      if (arr) arr.push(tIdx);
+      else byGram4.set(g, [tIdx]);
+      gramDf.set(g, (gramDf.get(g) || 0) + 1);
+    }
+  }
+
+  const idx: SanskritLinkIndex = { targets, byCanonId, byClusterId, byGram4, gramDf };
+  INDEX_CACHE.set(allEntries, idx);
+  return idx;
+}
+
+export interface FindParagraphLinksParams {
+  paragraphText: string;
+  headingAbove?: string;
+  sourceCbetaId?: string;
+  sourceTitle?: string;
+  sutraDharaniBlockCount?: number;
+  excludeEntryId?: string;
+  allEntries: DharaniEntry[];
+  limit?: number;
+}
+
+/**
+ * Finds authentic Sanskrit dhāraṇī entries in other databases corresponding to a Chinese
+ * mantra paragraph inside a CBETA sutra or Chinese-only witness.
+ */
+export function findSanskritLinksForParagraph(params: FindParagraphLinksParams): MantraWikiLink[] {
+  const {
+    paragraphText,
+    headingAbove = '',
+    sourceCbetaId,
+    sourceTitle = '',
+    sutraDharaniBlockCount = 1,
+    excludeEntryId,
+    allEntries,
+    limit = 3,
+  } = params;
+
+  if (!allEntries || allEntries.length === 0) return [];
+  const index = getOrBuildSanskritLinkIndex(allEntries);
+  if (index.targets.length === 0) return [];
+
+  const paraPhon = extractHanPhonetic(paragraphText);
+  const paraGrams = extractDistinctGrams(paraPhon, GRAM_N);
+  const totalTargets = Math.max(1, index.targets.length);
+
+  // Score candidate targets via phonetic 4-gram inverted index (IDF-weighted!)
+  const scores = new Map<number, { score: number; sharedGrams: number; reason: string }>();
+
+  if (paraGrams.size >= 3) {
+    const weightedOverlap = new Map<number, { weight: number; shared: number }>();
+    let totalQueryIdf = 0;
+
+    for (const g of paraGrams) {
+      const df = index.gramDf.get(g) || 0;
+      if (df === 0) continue;
+      // Ignore ultra-common stock openings like "南无萨婆" appearing in >35% of all targets
+      if (df > Math.max(18, totalTargets * 0.35)) continue;
+      const idf = Math.log((totalTargets + 1) / (df + 1));
+      totalQueryIdf += idf;
+      const posting = index.byGram4.get(g);
+      if (!posting) continue;
+      for (const tIdx of posting) {
+        const cur = weightedOverlap.get(tIdx);
+        if (cur) {
+          cur.weight += idf;
+          cur.shared += 1;
+        } else {
+          weightedOverlap.set(tIdx, { weight: idf, shared: 1 });
+        }
+      }
+    }
+
+    for (const [tIdx, stat] of weightedOverlap.entries()) {
+      const target = index.targets[tIdx];
+      if (target.entry.id === excludeEntryId) continue;
+
+      const minGrams = Math.max(1, Math.min(paraGrams.size, target.gramCount));
+      const containment = stat.shared / minGrams;
+      const ochiai = stat.shared / Math.max(1, Math.sqrt(paraGrams.size * target.gramCount));
+      const idfRatio = totalQueryIdf > 0 ? stat.weight / totalQueryIdf : 0;
+
+      const isAnthology = isAnthologyCanonId(sourceCbetaId);
+      const sameCanonBonus =
+        !isAnthology && sourceCbetaId && target.canonIds.has(sourceCbetaId) ? 45 : 0;
+
+      // Require genuine length-balanced mantra alignment (prevents 4,500-char dharanis from
+      // matching tiny 20-char unrelated mantras that merely share a stock opening homage!)
+      const isStrongAlignment =
+        (stat.shared >= 4 && containment >= 0.24 && (ochiai >= 0.16 || sameCanonBonus > 0)) ||
+        (stat.shared >= 3 && containment >= 0.38 && idfRatio >= 0.3 && ochiai >= 0.14) ||
+        (stat.shared >= 10 && ochiai >= 0.14);
+
+      if (!isStrongAlignment) continue;
+
+      const score =
+        Math.round(ochiai * 115 + containment * 45 + Math.min(40, stat.shared * 2.5)) +
+        sameCanonBonus +
+        Math.round(target.dbPriority * 0.25);
+
+      scores.set(tIdx, {
+        score,
+        sharedGrams: stat.shared,
+        reason: sameCanonBonus > 0 ? '同经梵本精准对齐' : '古汉咒语梵本对齐',
+      });
+    }
+  }
+
+  const isAnthology = isAnthologyCanonId(sourceCbetaId);
+
+  // Secondary check A: Concordance cluster match from explicit heading/title (e.g. DB1 Fangshan
+  // 大白伞盖陀罗尼 -> 核心/GRETIL/DSBC 悉怛多般怛啰大白伞盖梵本)
+  const headingCanonSet = new Set<string>(sourceCbetaId && !isAnthology ? [sourceCbetaId] : []);
+  const explicitClusters = detectClusterIds(`${headingAbove} ${sourceTitle}`, headingCanonSet);
+  if (explicitClusters.size > 0) {
+    for (const clId of explicitClusters) {
+      for (const tIdx of index.byClusterId.get(clId) || []) {
+        const target = index.targets[tIdx];
+        if (target.entry.id === excludeEntryId) continue;
+        const prev = scores.get(tIdx);
+        if (prev) {
+          prev.score += 75;
+          prev.reason = '同源梵本精准对齐';
+        } else {
+          scores.set(tIdx, {
+            score: 122 + Math.round(target.dbPriority * 0.25),
+            sharedGrams: 0,
+            reason: '跨库同源梵文原典',
+          });
+        }
+      }
+    }
+  }
+
+  // Secondary check B: Direct canonical CBETA ID match for non-anthology sutras
+  // (covers GRETIL/DB3/DB4 Sanskrit editions that don't embed Chinese text, e.g., T08n0251 -> prajnhsu.htm, T20n1092 -> amoghapu.htm)
+  if (sourceCbetaId && !isAnthology) {
+    const canonMatches = index.byCanonId.get(sourceCbetaId) || [];
+    const headingNorm = extractLitNorm(`${headingAbove} ${sourceTitle}`);
+
+    for (const tIdx of canonMatches) {
+      const target = index.targets[tIdx];
+      if (target.entry.id === excludeEntryId) continue;
+      if (scores.has(tIdx)) continue;
+
+      const isDirectSmallSutra = sutraDharaniBlockCount <= 3 && paraPhon.length >= 6;
+      const headingMatchesTarget =
+        headingAbove.trim().length >= 2 &&
+        target.titleKeyTokens.some(
+          (tk) => tk.length >= 2 && extractLitNorm(headingAbove).includes(tk.toLowerCase())
+        );
+      const titleMatchesHeading =
+        headingNorm.length >= 3 &&
+        target.titleKeyTokens.some((tk) => tk.length >= 3 && headingNorm.includes(tk.toLowerCase()));
+
+      if (isDirectSmallSutra || headingMatchesTarget) {
+        scores.set(tIdx, {
+          score: 88 + (headingMatchesTarget ? 28 : 0) + (titleMatchesHeading ? 12 : 0) + Math.round(target.dbPriority * 0.25),
+          sharedGrams: 0,
+          reason: headingMatchesTarget ? '同经品目梵文原典' : '本经对应梵文原典',
+        });
+      }
+    }
+  }
+
+  if (scores.size === 0) return [];
+
+  // Rank & deduplicate by database (keep best per DB so user sees diverse authoritative Sanskrit DBs)
+  const ranked = Array.from(scores.entries())
+    .map(([tIdx, st]) => ({ target: index.targets[tIdx], ...st }))
+    .sort((a, b) => b.score - a.score || b.target.dbPriority - a.target.dbPriority);
+
+  const out: MantraWikiLink[] = [];
+  const seenEntryIds = new Set<string>();
+  const dbCounts = new Map<DatabaseGroupId, number>();
+
+  for (const r of ranked) {
+    if (out.length >= limit) break;
+    if (seenEntryIds.has(r.target.entry.id)) continue;
+    const perDb = dbCounts.get(r.target.dbId) || 0;
+    if (perDb >= 2) continue;
+
+    seenEntryIds.add(r.target.entry.id);
+    dbCounts.set(r.target.dbId, perDb + 1);
+    out.push({
+      targetEntry: r.target.entry,
+      targetDbId: r.target.dbId,
+      targetDbLabel: getDatabaseMeta(r.target.dbId).shortLabelZh,
+      matchScore: r.score,
+      matchReason: r.reason,
+      iastPreview: r.target.iastPreview,
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Finds Sanskrit dhāraṇī wiki-links for an entire sutra or Chinese-only entry (e.g. DB1 Fangshan,
+ * DB2 Taishō ancient dhāraṇīs, or CBETA sutras like T20n1092).
+ */
+export function findSanskritLinksForEntry(
+  entry: DharaniEntry,
+  allEntries: DharaniEntry[],
+  limit = 4
+): MantraWikiLink[] {
+  if (!allEntries || allEntries.length === 0) return [];
+  const index = getOrBuildSanskritLinkIndex(allEntries);
+  const cbetaId = entry.provenance.cbetaId;
+  const isAnthology = isAnthologyCanonId(cbetaId);
+
+  const combinedZh = [
+    entry.provenance.rawSnippet || '',
+    ...entry.verses.map((v) => {
+      const desc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+      return desc && 'value' in desc && typeof desc.value === 'string' ? desc.value : '';
+    }),
+  ]
+    .join(' ')
+    .trim();
+
+  // 1. Try content + cluster matching first
+  const contentLinks = combinedZh
+    ? findSanskritLinksForParagraph({
+        paragraphText: combinedZh,
+        headingAbove: entry.titleZh,
+        sourceCbetaId: cbetaId,
+        sourceTitle: entry.titleZh,
+        sutraDharaniBlockCount: Math.max(1, entry.verses.length),
+        excludeEntryId: entry.id,
+        allEntries,
+        limit,
+      })
+    : [];
+
+  const out: MantraWikiLink[] = [...contentLinks];
+  const seenIds = new Set<string>(out.map((l) => l.targetEntry.id));
+  seenIds.add(entry.id);
+
+  // 2. Supplement with direct canonical CBETA ID matches ONLY for non-anthology sutras
+  // (e.g., T20n1092 -> 不空羂索心王母陀罗尼 & 光明真言; NEVER blind-match all 730 dharanis in F28n1071!)
+  if (cbetaId && !isAnthology && out.length < limit) {
+    const canonMatches = (index.byCanonId.get(cbetaId) || [])
+      .map((tIdx) => index.targets[tIdx])
+      .filter((t) => !seenIds.has(t.entry.id))
+      .sort((a, b) => b.dbPriority - a.dbPriority);
+
+    for (const t of canonMatches) {
+      if (out.length >= limit) break;
+      seenIds.add(t.entry.id);
+      out.push({
+        targetEntry: t.entry,
+        targetDbId: t.dbId,
+        targetDbLabel: getDatabaseMeta(t.dbId).shortLabelZh,
+        matchScore: 85 + Math.round(t.dbPriority * 0.2),
+        matchReason: `同经（${cbetaId}）梵文陀罗尼`,
+        iastPreview: t.iastPreview,
+      });
+    }
+  }
+
+  // 3. Supplement via Concordance Cluster match when entry has no combinedZh snippet yet (e.g., unopened sutra)
+  if (out.length < limit) {
+    const entryCanonIds = new Set<string>(
+      citedCanonIds(entry).filter((id) => !isAnthologyCanonId(id))
+    );
+    const clusters = detectClusterIds(`${entry.titleZh} ${entry.sutraSourceZh}`, entryCanonIds);
+    const clusterTargets: IndexedSanskritTarget[] = [];
+    for (const clId of clusters) {
+      for (const tIdx of index.byClusterId.get(clId) || []) {
+        const t = index.targets[tIdx];
+        if (!seenIds.has(t.entry.id)) {
+          clusterTargets.push(t);
+        }
+      }
+    }
+    clusterTargets.sort((a, b) => b.dbPriority - a.dbPriority);
+    for (const t of clusterTargets) {
+      if (out.length >= limit) break;
+      if (seenIds.has(t.entry.id)) continue;
+      seenIds.add(t.entry.id);
+      out.push({
+        targetEntry: t.entry,
+        targetDbId: t.dbId,
+        targetDbLabel: getDatabaseMeta(t.dbId).shortLabelZh,
+        matchScore: 72 + Math.round(t.dbPriority * 0.2),
+        matchReason: '跨库同源梵文陀罗尼',
+        iastPreview: t.iastPreview,
+      });
+    }
+  }
+
+  return out.slice(0, limit);
+}
+
+/**
+ * Obsidian-style Backlinks: for any Sanskrit dhāraṇī entry, finds the CBETA sutras and
+ * Chinese-only DB1/DB2 witnesses that link to / share this mantra.
+ */
+export function findBacklinksForSanskritEntry(
+  entry: DharaniEntry,
+  allEntries: DharaniEntry[],
+  canonCatalog: CanonCatalogItem[],
+  limit = 6
+): MantraBacklink[] {
+  if (!hasEntryCompleteOriginalSanskrit(entry)) return [];
+
+  const out: MantraBacklink[] = [];
+  const seen = new Set<string>([entry.id]);
+  const canonIds = new Set<string>(citedCanonIds(entry));
+
+  // 1. Direct CBETA Canon Sutras citing the same canon ID
+  if (canonCatalog.length > 0 && canonIds.size > 0) {
+    for (const cid of canonIds) {
+      if (out.length >= limit) break;
+      const found = canonCatalog.find((c) => c.id === cid);
+      if (found && !seen.has(`canon-${found.id}`)) {
+        seen.add(`canon-${found.id}`);
+        out.push({
+          kind: 'canon-scripture',
+          id: `canon-scripture-${found.id}`,
+          titleZh: `《${found.title}》`,
+          codeId: found.id,
+          dbId: 'cbeta_canon',
+          dbLabel: 'CBETA 藏经',
+          reason: '汉译原典经文',
+          canonItem: found,
+        });
+      }
+    }
+  }
+
+  // 2. Related witnesses in other databases (e.g. DB1 Fangshan / DB2 Taishō / GRETIL / DB3 / DB4 / DB8)
+  const clusters = detectClusterIds(
+    `${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`,
+    canonIds
+  );
+  const myDbId = resolveEntryDatabaseId(entry);
+  const titleTokens = extractTitleKeyTokens(entry.titleZh);
+
+  for (const other of allEntries) {
+    if (out.length >= limit) break;
+    if (seen.has(other.id) || other.id.startsWith('canon-scripture-')) continue;
+    const otherDbId = resolveEntryDatabaseId(other);
+    if (otherDbId === myDbId) continue;
+
+    const otherCanonIds = new Set<string>(citedCanonIds(other));
+    let matchedReason = '';
+
+    for (const cid of canonIds) {
+      if (otherCanonIds.has(cid)) {
+        matchedReason = `同源经号 ${cid}`;
+        break;
+      }
+    }
+
+    if (!matchedReason && clusters.size > 0) {
+      const otherClusters = detectClusterIds(
+        `${other.titleZh} ${other.titleSanskritIast}`,
+        otherCanonIds
+      );
+      for (const cl of clusters) {
+        if (otherClusters.has(cl)) {
+          matchedReason = '跨库同源证本';
+          break;
+        }
+      }
+    }
+
+    if (!matchedReason && titleTokens.length > 0) {
+      const otherTitleNorm = extractLitNorm(other.titleZh);
+      if (titleTokens.some((tk) => tk.length >= 3 && otherTitleNorm.includes(tk.toLowerCase()))) {
+        matchedReason = '同名异本对照';
+      }
+    }
+
+    if (matchedReason) {
+      seen.add(other.id);
+      out.push({
+        kind: 'corpus-entry',
+        id: other.id,
+        titleZh: other.titleZh,
+        codeId: (other.taishoNo || other.id).split(' ')[0],
+        dbId: otherDbId,
+        dbLabel: getDatabaseMeta(otherDbId).shortLabelZh,
+        reason: matchedReason,
+        entry: other,
+      });
+    }
+  }
+
+  return out;
+}

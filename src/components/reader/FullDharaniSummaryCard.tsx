@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, Check, Layers, Sparkles } from 'lucide-react';
+import { Copy, Check, Layers, Sparkles, Link2, ArrowUpRight } from 'lucide-react';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import {
   isClassicalChineseOnlyEntry,
@@ -9,6 +9,7 @@ import {
   type EntryFieldOriginState,
   type MixedSegmentableField,
 } from '../../core/provenance/fieldProvenance';
+import type { MantraWikiLink } from '../../core/links/mantraWikiLinkEngine';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 
@@ -18,6 +19,8 @@ interface FullDharaniSummaryCardProps {
   activeVerseIndex?: number | null;
   onPlayVerse?: (verseArrayIdx: number) => void;
   onToggleBracketIast: () => void;
+  sanskritLinks?: MantraWikiLink[];
+  onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
 }
 
 function originCopyTag(state: EntryFieldOriginState): string {
@@ -32,12 +35,14 @@ function rowOriginClass(state: EntryFieldOriginState): string {
   return 'is-reference-row';
 }
 
-export const FullDharaniSummaryCard: React.FC<FullDharaniSummaryCardProps> = ({
+const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   entry,
   config,
   activeVerseIndex = null,
   onPlayVerse,
   onToggleBracketIast,
+  sanskritLinks = [],
+  onOpenWikiLinkEntry,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -166,7 +171,7 @@ export const FullDharaniSummaryCard: React.FC<FullDharaniSummaryCardProps> = ({
           <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <Layers size={15} color="var(--accent-vermilion)" />
             <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              原典古汉语音译全文（共 {entry.verses.length} 句 · 陀罗尼·梵音）
+              原库古汉语陀罗尼全文（共 {entry.verses.length} 句）
             </span>
           </div>
 
@@ -177,13 +182,13 @@ export const FullDharaniSummaryCard: React.FC<FullDharaniSummaryCardProps> = ({
             onClick={() => handleCopy('classical-only', combined.classicalZhFull)}
           >
             {copiedKey === 'classical-only' ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copiedKey === 'classical-only' ? '已复制音译全文' : '复制古汉音译'}</span>
+            <span>{copiedKey === 'classical-only' ? '已复制全文' : '复制古汉原文'}</span>
           </button>
         </div>
 
         <div className="script-row is-original-row" style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
-            <span>原典古汉音</span>
+            <span>数据库原文</span>
             <ProvenanceBadge state="db-original" field="classicalTranslitZh" compact />
           </span>
           <div
@@ -194,37 +199,73 @@ export const FullDharaniSummaryCard: React.FC<FullDharaniSummaryCardProps> = ({
           </div>
         </div>
 
+        {/* Obsidian-style smart wiki-links to authentic Sanskrit dhāraṇīs in other databases */}
+        {sanskritLinks.length > 0 && onOpenWikiLinkEntry && (
+          <div className="obsidian-wikilink-bar" role="region" aria-label="关联梵文陀罗尼双链">
+            <div className="obsidian-wikilink-head">
+              <Link2 size={13} />
+              <span>关联梵文陀罗尼双链（他库具完整梵文底本与跟诵）：</span>
+            </div>
+            <div className="obsidian-wikilink-chips">
+              {sanskritLinks.map((lnk) => (
+                <button
+                  key={lnk.targetEntry.id}
+                  type="button"
+                  className="obsidian-wikilink-chip"
+                  onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
+                  title={`${lnk.matchReason} · ${lnk.iastPreview}`}
+                >
+                  <span className="obsidian-bracket">[[</span>
+                  <span className="obsidian-link-title">
+                    {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')}
+                  </span>
+                  <span className="obsidian-link-db">{lnk.targetDbLabel}</span>
+                  <span className="obsidian-bracket">]]</span>
+                  <ArrowUpRight size={12} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Collapsed provenance details ONLY if CBETA XML-P5 literally encoded #SD-* Siddhaṃ glyphs */}
         {stoneTokens.length > 0 && (
-          <div className="script-row is-original-row" style={{ alignItems: 'flex-start' }}>
-            <span className="script-label">
-              <span>原刻悉昙夹注</span>
-              <span className="prov-origin-badge is-original is-compact">
-                ● 原典实载 {stoneTokens.length} 字
-              </span>
-            </span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                {stoneTokens.map((tok, i) => (
-                  <span key={i} className="authentic-stone-token-pill">
+          <details className="cbeta-sd-xml-details">
+            <summary>
+              查看 CBETA XML-P5 原典附载悉昙外字编码（&lt;cb:tt&gt; #SD-* · 共 {stoneTokens.length} 字）
+            </summary>
+            <div className="cbeta-sd-xml-body">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {stoneTokens.slice(0, 60).map((tok, i) => (
+                  <span
+                    key={i}
+                    className="authentic-stone-token-pill"
+                    title={`CBETA XML-P5 ${tok.sdRefs?.join(', ') || '#SD-*'}`}
+                  >
                     {tok.siddham && (
-                      <span className="siddham-glyph" style={{ fontSize: '1.15rem', color: 'var(--accent-vermilion)' }}>
+                      <span className="siddham-glyph" style={{ fontSize: '1.05rem', color: 'var(--accent-vermilion)' }}>
                         {tok.siddham}
                       </span>
                     )}
                     {tok.iast && (
-                      <span className="iast-text" style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      <span className="iast-text" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         ({tok.iast})
                       </span>
                     )}
-                    <strong style={{ fontSize: '0.88rem' }}>＝ {tok.zh}</strong>
+                    <strong style={{ fontSize: '0.84rem' }}>＝ {tok.zh}</strong>
+                    {tok.sdRefs?.[0] && (
+                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                        {tok.sdRefs[0]}
+                      </span>
+                    )}
                   </span>
                 ))}
               </div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                注：原典数据库于此处仅对个别生僻字附刻悉昙单字注音，未收录全咒完整梵文底本，故严格保留原典古文原貌，不作整句梵文反推。
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
+                说明：以上悉昙字元取自 CBETA XML-P5 原文件内嵌之 &lt;cb:tt&gt;（#SD-*）单字外字标注，并非全咒梵文本；正文中严格维持原典古文原貌。
               </div>
             </div>
-          </div>
+          </details>
         )}
       </section>
     );
@@ -351,7 +392,7 @@ export const FullDharaniSummaryCard: React.FC<FullDharaniSummaryCardProps> = ({
         <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
           <Layers size={15} color="var(--accent-vermilion)" />
           <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            全咒汇总（共 {entry.verses.length} 句 · 陀罗尼·梵文）
+            全咒汇总（共 {entry.verses.length} 句）
           </span>
         </div>
 
@@ -476,3 +517,5 @@ export const FullDharaniSummaryCard: React.FC<FullDharaniSummaryCardProps> = ({
     </section>
   );
 };
+
+export const FullDharaniSummaryCard = React.memo(FullDharaniSummaryCardInner);

@@ -9,6 +9,8 @@ import {
   Copy,
   Check,
   Maximize2,
+  Link2,
+  ArrowUpRight,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CbetaFullParagraph } from '../../services/cbeta/cbetaLiveService';
@@ -32,12 +34,21 @@ import {
   loadUniversalOriginalSource,
   type UniversalLoadedSource,
 } from '../../services/sources/universalSourceService';
+import {
+  findSanskritLinksForEntry,
+  findSanskritLinksForParagraph,
+  type MantraWikiLink,
+} from '../../core/links/mantraWikiLinkEngine';
+import { hasEntryCompleteOriginalSanskrit } from '../../core/provenance/fieldProvenance';
 
 export interface InlineOriginalTextPanelProps {
   entry: DharaniEntry;
   mode?: 'inline' | 'modal';
   onOpenModal?: () => void;
   onJumpToDharaniSection?: () => void;
+  /** Full corpus pool used for Obsidian-style smart [[梵文陀罗尼双链]] inside Chinese sutras */
+  allEntries?: DharaniEntry[];
+  onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
 }
 
 const INITIAL_PARA_LIMIT = 240;
@@ -73,8 +84,12 @@ function locateEntrySectionInParagraphs(
   ref: EntrySourceRef,
   paragraphs: CbetaFullParagraph[]
 ): LocatedSectionInfo {
-  if (paragraphs.length === 0) {
-    return { match: null, ranges: new Map(), firstPara: -1, sectionStart: 0, sectionEnd: 0 };
+  if (
+    paragraphs.length === 0 ||
+    ref.kind === 'db1-fangshan-record' ||
+    entry.id.startsWith('canon-scripture-')
+  ) {
+    return { match: null, ranges: new Map(), firstPara: -1, sectionStart: 0, sectionEnd: paragraphs.length };
   }
 
   const isHanSource =
@@ -223,6 +238,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   entry,
   mode = 'inline',
   onOpenModal,
+  allEntries = [],
+  onOpenWikiLinkEntry,
 }) => {
   const sources = useMemo(() => collectEntrySources(entry), [entry]);
   const firstReadable = useMemo(() => {
@@ -254,6 +271,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
   const ref = sources[selected] || sources[0];
   const hasDharani = entry.verses.length > 0;
+  const isCanonSutra = entry.id.startsWith('canon-scripture-');
+  const entryHasOwnSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -284,6 +303,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const canUseSectionSlice = Boolean(
     loaded &&
       hasDharani &&
+      !isCanonSutra &&
+      ref?.kind !== 'db1-fangshan-record' &&
       located &&
       located.firstPara >= 0 &&
       loaded.paragraphs.length > 30 &&
@@ -324,6 +345,61 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     return out;
   }, [loaded, located, effectiveScope, inTextQuery]);
 
+  // Obsidian-style smart [[梵文陀罗尼双链]] for Chinese sutras & Chinese-only texts without Sanskrit
+  const shouldEnableSanskritWikiLinks = Boolean(
+    onOpenWikiLinkEntry &&
+      allEntries.length > 0 &&
+      loaded &&
+      loaded.lang === 'zh-Hant' &&
+      (isCanonSutra || !entryHasOwnSanskrit)
+  );
+
+  const entryLevelSanskritLinks = useMemo<MantraWikiLink[]>(() => {
+    if (!shouldEnableSanskritWikiLinks) return [];
+    return findSanskritLinksForEntry(entry, allEntries, 4);
+  }, [shouldEnableSanskritWikiLinks, entry, allEntries]);
+
+  const displayedParagraphs = useMemo(
+    () => filteredIndexedParagraphs.slice(0, paraLimit),
+    [filteredIndexedParagraphs, paraLimit]
+  );
+
+  const paragraphWikiLinksMap = useMemo(() => {
+    const map = new Map<number, MantraWikiLink[]>();
+    if (!shouldEnableSanskritWikiLinks || !loaded) return map;
+
+    const totalDharaniParas = loaded.paragraphs.reduce(
+      (acc, p) => acc + (p.kind === 'dharani' ? 1 : 0),
+      0
+    );
+    const sourceCbetaId = entry.provenance.cbetaId;
+    let lastHeadText = '';
+    const headByIdx = new Map<number, string>();
+    for (let i = 0; i < loaded.paragraphs.length; i++) {
+      const p = loaded.paragraphs[i];
+      if (p.kind === 'head') lastHeadText = p.text;
+      else if (p.kind === 'dharani') headByIdx.set(i, lastHeadText);
+    }
+
+    for (const { p, idx } of displayedParagraphs) {
+      if (p.kind !== 'dharani') continue;
+      const links = findSanskritLinksForParagraph({
+        paragraphText: p.text,
+        headingAbove: headByIdx.get(idx) || '',
+        sourceCbetaId,
+        sourceTitle: entry.titleZh,
+        sutraDharaniBlockCount: totalDharaniParas,
+        excludeEntryId: entry.id,
+        allEntries,
+        limit: 2,
+      });
+      if (links.length > 0) {
+        map.set(idx, links);
+      }
+    }
+    return map;
+  }, [shouldEnableSanskritWikiLinks, loaded, displayedParagraphs, entry, allEntries]);
+
   const handleCopyDisplayedText = () => {
     if (!loaded) return;
     const targetList = filteredIndexedParagraphs.map(({ p }) => p.text).join('\n\n');
@@ -336,10 +412,10 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     <section
       id={mode === 'inline' ? 'reader-original-fulltext-section' : undefined}
       className={mode === 'inline' ? 'inline-original-card is-clean-tab-panel' : ''}
-      aria-label="原典经文阅读区"
+      aria-label="数据库原文阅读区"
     >
       {sources.filter((s) => s.exists).length > 1 && (
-        <div className="fulltext-source-tabs" role="tablist" aria-label="多源原典切换">
+        <div className="fulltext-source-tabs" role="tablist" aria-label="多源原文切换">
           {sources.map((s, i) =>
             s.exists ? (
               <button
@@ -403,7 +479,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               <input
                 type="search"
                 className="inline-original-search-input"
-                placeholder="检索本卷原文..."
+                placeholder="检索本篇原文…"
                 value={inTextQuery}
                 onChange={(e) => setInTextQuery(e.target.value)}
               />
@@ -501,10 +577,39 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
         </div>
       )}
 
+      {/* Top Obsidian-style wiki-links summary banner on Chinese sutras that have Sanskrit parallels in other DBs */}
+      {shouldEnableSanskritWikiLinks && entryLevelSanskritLinks.length > 0 && onOpenWikiLinkEntry && (
+        <div className="obsidian-wikilink-bar" role="region" aria-label="本经智能双链至他库梵文陀罗尼">
+          <div className="obsidian-wikilink-head">
+            <Link2 size={13} />
+            <span>本经原典仅含古汉咒语 · 已智能双链至他库梵文陀罗尼（点击跳转）：</span>
+          </div>
+          <div className="obsidian-wikilink-chips">
+            {entryLevelSanskritLinks.map((lnk) => (
+              <button
+                key={lnk.targetEntry.id}
+                type="button"
+                className="obsidian-wikilink-chip"
+                onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
+                title={`${lnk.matchReason} · ${lnk.iastPreview}`}
+              >
+                <span className="obsidian-bracket">[[</span>
+                <span className="obsidian-link-title">
+                  {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')}
+                </span>
+                <span className="obsidian-link-db">{lnk.targetDbLabel}</span>
+                <span className="obsidian-bracket">]]</span>
+                <ArrowUpRight size={12} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {loading && (
         <div className="meta-box" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <Loader2 size={16} className="spin-icon" />
-          <span>正在加载原典经文…</span>
+          <span>正在加载数据库原文…</span>
         </div>
       )}
 
@@ -536,7 +641,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           {effectiveScope === 'section' && located && (
             <div className="orig-section-context-note">
               <span>
-                当前显示原典对应品段（第 {located.sectionStart + 1}–{located.sectionEnd} 段 / 全书共{' '}
+                当前显示对应段落（第 {located.sectionStart + 1}–{located.sectionEnd} 段 / 全卷共{' '}
                 {loaded.paragraphs.length.toLocaleString()} 段）
               </span>
               <button
@@ -552,8 +657,10 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           {filteredIndexedParagraphs.length === 0 ? (
             <div className="meta-box">未在原文中找到匹配「{inTextQuery}」的段落。</div>
           ) : (
-            filteredIndexedParagraphs.slice(0, paraLimit).map(({ p, idx }) => {
+            displayedParagraphs.map(({ p, idx }) => {
               const range = located?.ranges.get(idx);
+              const paraLinks = paragraphWikiLinksMap.get(idx);
+
               if (p.kind === 'head') {
                 return (
                   <h3 key={idx} data-orig-para={idx} className="inline-orig-h">
@@ -570,31 +677,62 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 .filter(Boolean)
                 .join(' ');
 
+              const inlineLinkStrip =
+                paraLinks && paraLinks.length > 0 && onOpenWikiLinkEntry ? (
+                  <div className="inline-mantra-wikilinks" role="group" aria-label="咒语梵文双链">
+                    <span className="inline-mantra-wikilink-label">
+                      <Link2 size={11} />
+                      <span>梵文双链</span>
+                    </span>
+                    {paraLinks.map((lnk) => (
+                      <button
+                        key={lnk.targetEntry.id}
+                        type="button"
+                        className="obsidian-wikilink-chip is-inline-compact"
+                        onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
+                        title={`${lnk.matchReason} · ${lnk.iastPreview}`}
+                      >
+                        <span className="obsidian-bracket">[[</span>
+                        <span className="obsidian-link-title">
+                          {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')}
+                        </span>
+                        <span className="obsidian-link-db">{lnk.targetDbLabel}</span>
+                        <span className="obsidian-bracket">]]</span>
+                        <ArrowUpRight size={11} />
+                      </button>
+                    ))}
+                  </div>
+                ) : null;
+
               if (!range || inTextQuery.trim()) {
                 return (
-                  <p key={idx} data-orig-para={idx} className={cls}>
-                    {renderTextWithQueryHighlight(p.text, inTextQuery)}
-                  </p>
+                  <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
+                    <p className={cls}>{renderTextWithQueryHighlight(p.text, inTextQuery)}</p>
+                    {inlineLinkStrip}
+                  </div>
                 );
               }
 
               return (
-                <p key={idx} data-orig-para={idx} className={cls}>
-                  {p.text.slice(0, range[0])}
-                  <mark
-                    className="orig-mantra-mark"
-                    ref={
-                      idx === located?.firstPara
-                        ? (el) => {
-                            markRef.current = el;
-                          }
-                        : undefined
-                    }
-                  >
-                    {p.text.slice(range[0], range[1])}
-                  </mark>
-                  {p.text.slice(range[1])}
-                </p>
+                <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
+                  <p className={cls}>
+                    {p.text.slice(0, range[0])}
+                    <mark
+                      className="orig-mantra-mark"
+                      ref={
+                        idx === located?.firstPara
+                          ? (el) => {
+                              markRef.current = el;
+                            }
+                          : undefined
+                      }
+                    >
+                      {p.text.slice(range[0], range[1])}
+                    </mark>
+                    {p.text.slice(range[1])}
+                  </p>
+                  {inlineLinkStrip}
+                </div>
               );
             })
           )}

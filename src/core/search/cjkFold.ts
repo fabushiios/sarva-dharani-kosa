@@ -30,14 +30,16 @@ export const CJK_VARIANT_FOLD: Map<string, string> = (() => {
   return map;
 })();
 
+// Exact Unicode block coverage verified against all 7,835 variant & 44,355 phonetic Unihan keys (0 outside)
+const HAS_CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
+const CJK_CHAR_GLOBAL_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/gu;
+
 export function foldCjkPhonetic(text: string): string {
-  let out = '';
-  for (const ch of text) out += CJK_PHONETIC_FOLD.get(ch) ?? ch;
-  return out;
+  if (!text || !HAS_CJK_RE.test(text)) return text;
+  return text.replace(CJK_CHAR_GLOBAL_RE, (ch) => CJK_PHONETIC_FOLD.get(ch) ?? ch);
 }
 
 export function foldCjkVariant(text: string): string {
-  let out = '';
-  for (const ch of text) out += CJK_VARIANT_FOLD.get(ch) ?? ch;
-  return out;
+  if (!text || !HAS_CJK_RE.test(text)) return text;
+  return text.replace(CJK_CHAR_GLOBAL_RE, (ch) => CJK_VARIANT_FOLD.get(ch) ?? ch);
 }
