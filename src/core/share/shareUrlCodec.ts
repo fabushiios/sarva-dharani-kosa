@@ -38,9 +38,11 @@ const VALID_MODES = new Set<AudioEngineMode>([
   'indic-devanagari-tts',
 ]);
 
+export const OFFICIAL_SITE_BASE_URL = 'https://sarvakosa.com/';
+
 export function getDefaultShareBaseUrl(): string {
   if (typeof window === 'undefined') {
-    return 'https://bhrum108-sarva-dharani-kosa.static.hf.space/';
+    return OFFICIAL_SITE_BASE_URL;
   }
   return `${window.location.origin}${window.location.pathname}`;
 }

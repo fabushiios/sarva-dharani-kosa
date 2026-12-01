@@ -10,6 +10,7 @@ import {
   Sparkles,
   Grid,
   AlignLeft,
+  Rows3,
   Link2,
   Loader2,
   ChevronLeft,
@@ -29,9 +30,13 @@ import {
 } from '../../core/share/shareUrlCodec';
 import { buildStoreZipBlob } from '../../core/share/zipArchive';
 import {
+  buildDefaultPosterLayers,
   buildPosterPageFileName,
   buildPosterZipFileName,
+  DEFAULT_POSTER_LAYOUT_STYLE,
+  DEFAULT_POSTER_THEME,
   extractEntrySiddhamBlocks,
+  OFFICIAL_WEBSITE_URL,
   planDharaniSharePosterPages,
   renderPlannedPosterPage,
   type PosterAspectRatio,
@@ -43,7 +48,10 @@ import {
 } from '../../services/share/sharePosterRenderer';
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { PhoneticText } from '../common/PhoneticText';
-import { isClassicalChineseOnlyEntry } from '../../core/provenance/fieldProvenance';
+import {
+  isClassicalChineseOnlyEntry,
+  isFangshanReconstructedChantableEntry,
+} from '../../core/provenance/fieldProvenance';
 
 export interface DharaniShareModalProps {
   entry: DharaniEntry;
@@ -90,55 +98,28 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   scriptConfig,
   playbackState,
   initialVerseIndex = null,
-  theme,
+  theme: _theme,
   onClose,
 }) => {
   const [mobilePane, setMobilePane] = useState<'controls' | 'preview'>('preview');
   const [ratio, setRatio] = useState<PosterAspectRatio>('9:16');
-  const [posterTheme, setPosterTheme] = useState<PosterThemeId>(
-    theme === 'dark' ? 'sutra-dark' : 'xuan-light'
+  const [posterTheme, setPosterTheme] = useState<PosterThemeId>(DEFAULT_POSTER_THEME);
+  const [layoutStyle, setLayoutStyle] = useState<PosterLayoutStyle>(DEFAULT_POSTER_LAYOUT_STYLE);
+
+  const isStrictChineseOnly = useMemo(
+    () => isClassicalChineseOnlyEntry(entry) && !isFangshanReconstructedChantableEntry(entry),
+    [entry]
   );
-  const [layoutStyle, setLayoutStyle] = useState<PosterLayoutStyle>('verse-rows');
 
-  const isChineseOnly = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
-  const [layers, setLayers] = useState<PosterLayerSelection>(() => {
-    if (isClassicalChineseOnlyEntry(entry)) {
-      return {
-        showSiddham: false,
-        showModernPhoneticZh: false,
-        showPhoneticIastBracket: false,
-        showIast: false,
-        showDevanagari: false,
-        showClassicalZh: true,
-        showMeaningZh: false,
-        showMeaningEn: false,
-        showIpa: false,
-        showBijaSeal: false,
-        showHeaderMeta: true,
-      };
-    }
-    const anyMain =
-      scriptConfig.showSiddham ||
-      scriptConfig.showModernPhoneticZh ||
-      scriptConfig.showIast ||
-      scriptConfig.showDevanagari ||
-      scriptConfig.showClassicalZh;
-    return {
-      showSiddham: anyMain ? scriptConfig.showSiddham : true,
-      showModernPhoneticZh: anyMain ? scriptConfig.showModernPhoneticZh : true,
-      showPhoneticIastBracket: scriptConfig.showPhoneticIastBracket,
-      showIast: anyMain ? scriptConfig.showIast : true,
-      showDevanagari: scriptConfig.showDevanagari,
-      showClassicalZh: scriptConfig.showClassicalZh,
-      showMeaningZh: scriptConfig.showMeaningZh,
-      showMeaningEn: false,
-      showIpa: false,
-      showBijaSeal: true,
-      showHeaderMeta: true,
-    };
-  });
+  // Default to the compact interlinear chanting-folio content (Siddhaṃ + IAST + Modern Phonetics)
+  const [layers, setLayers] = useState<PosterLayerSelection>(() =>
+    buildDefaultPosterLayers(
+      isClassicalChineseOnlyEntry(entry) && !isFangshanReconstructedChantableEntry(entry)
+    )
+  );
 
-  // Initialize selected verses: single verse if launched from a VerseBlock, otherwise smart default
+  // Initialize selected verses: single verse if launched from a VerseBlock, otherwise full mantra
+  // (compact interlinear layout fits dozens of clauses cleanly per phone page).
   const [selectedVerseSet, setSelectedVerseSet] = useState<Set<number>>(() => {
     if (
       typeof initialVerseIndex === 'number' &&
@@ -147,16 +128,26 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     ) {
       return new Set([initialVerseIndex]);
     }
-    const defaultCount = Math.min(
-      entry.verses.length,
-      entry.verses.length <= 6 ? entry.verses.length : 4
-    );
-    return new Set(Array.from({ length: defaultCount }, (_, i) => i));
+    return new Set(Array.from({ length: entry.verses.length }, (_, i) => i));
   });
 
   const sortedVerseIndices = useMemo(
     () => Array.from(selectedVerseSet).sort((a, b) => a - b),
     [selectedVerseSet]
+  );
+
+  const versePreviewItems = useMemo(
+    () =>
+      entry.verses.map((v) => {
+        const previewSid = v.siddhamOriginal?.trim() || iastToSiddham(v.iast);
+        return {
+          id: v.id,
+          index: v.index,
+          sidSnippet: Array.from(previewSid).slice(0, 8).join(''),
+          subText: v.iast || v.classicalTranslitZh,
+        };
+      }),
+    [entry]
   );
 
   // Extract individual Siddham orthographic blocks for all selected verses
@@ -448,17 +439,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
 
   const applyLayerPreset = (preset: 'core3' | 'siddham-only' | 'chanting' | 'sync-reader') => {
     if (preset === 'core3') {
-      setLayers((p) => ({
-        ...p,
-        showSiddham: true,
-        showModernPhoneticZh: true,
-        showIast: true,
-        showDevanagari: false,
-        showClassicalZh: false,
-        showMeaningZh: false,
-        showMeaningEn: false,
-        showIpa: false,
-      }));
+      setLayers(buildDefaultPosterLayers(false));
     } else if (preset === 'siddham-only') {
       setLayers((p) => ({
         ...p,
@@ -803,6 +784,22 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
 
                 <div className="share-option-pills">
                   <button
+                    id="share-layout-compact-btn"
+                    type="button"
+                    className={`preset-mode-pill ${
+                      effectiveLayoutStyle === 'compact-interlinear' ? 'active' : ''
+                    }`}
+                    onClick={() => {
+                      setLayoutStyle('compact-interlinear');
+                      setCurrentPageIndex(0);
+                    }}
+                    title="仿经折紧凑对音排版：悉昙、IAST、梵音拼读横向逐词对齐排布，单页容纳数十句最省页数"
+                  >
+                    <Rows3 size={13} />
+                    <span>紧凑对音排版</span>
+                  </button>
+                  <button
+                    id="share-layout-verse-rows-btn"
                     type="button"
                     className={`preset-mode-pill ${
                       effectiveLayoutStyle === 'verse-rows' ? 'active' : ''
@@ -817,6 +814,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                     <span>逐句对照排版</span>
                   </button>
                   <button
+                    id="share-layout-siddham-blocks-btn"
                     type="button"
                     className={`preset-mode-pill ${
                       effectiveLayoutStyle === 'siddham-blocks' ? 'active' : ''
@@ -847,7 +845,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                   <span>2. 自由组合图片显示内容（可任意多选）</span>
                 </span>
                 <div className="share-option-pills">
-                  {!isChineseOnly && (
+                  {!isStrictChineseOnly && (
                     <>
                       <button
                         type="button"
@@ -855,7 +853,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                         style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
                         onClick={() => applyLayerPreset('core3')}
                       >
-                        悉昙+拼读+IAST
+                        悉昙+IAST+拼读
                       </button>
                       <button
                         type="button"
@@ -957,9 +955,8 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
               </div>
 
               <div className="share-verse-list">
-                {entry.verses.map((v, idx) => {
+                {versePreviewItems.map((v, idx) => {
                   const checked = selectedVerseSet.has(idx);
-                  const previewSid = v.siddhamOriginal?.trim() || iastToSiddham(v.iast);
                   return (
                     <button
                       key={v.id}
@@ -972,12 +969,8 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                         第{String(v.index).padStart(2, '0')}句
                       </span>
                       <span className="share-verse-preview">
-                        <span className="share-verse-sid">
-                          {Array.from(previewSid).slice(0, 8).join('')}
-                        </span>
-                        <span className="share-verse-iast">
-                          {v.iast || v.classicalTranslitZh}
-                        </span>
+                        <span className="share-verse-sid">{v.sidSnippet}</span>
+                        <span className="share-verse-iast">{v.subText}</span>
                       </span>
                     </button>
                   );
@@ -1087,7 +1080,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
               <div className="share-section-head">
                 <span className="share-section-title">
                   <Link2 size={15} color="var(--accent-lapis)" />
-                  <span>5. 二维码跳转网站与音频聆听设置</span>
+                  <span>5. 右下角二维码、官网与音频聆听设置</span>
                 </span>
                 <button
                   type="button"
@@ -1118,7 +1111,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                 </button>
               </div>
               <div className="share-section-hint" style={{ wordBreak: 'break-all' }}>
-                扫码识别地址：{currentPageSummary?.qrUrl || qrUrl}
+                底部角落小二维码配官网 {OFFICIAL_WEBSITE_URL} 与小字说明，不影响正文阅读 · 扫码直达：{currentPageSummary?.qrUrl || qrUrl}
               </div>
             </div>
           </div>

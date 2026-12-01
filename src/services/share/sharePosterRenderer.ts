@@ -29,9 +29,11 @@ import {
 import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/transliterator';
 import { encodeQrMatrix, renderQrToCanvas } from '../../core/share/qrCodeEncoder';
 
+export const OFFICIAL_WEBSITE_URL = 'https://sarvakosa.com';
+
 export type PosterAspectRatio = '9:16' | '3:4';
 export type PosterThemeId = 'xuan-light' | 'sutra-dark';
-export type PosterLayoutStyle = 'verse-rows' | 'siddham-blocks';
+export type PosterLayoutStyle = 'compact-interlinear' | 'verse-rows' | 'siddham-blocks';
 
 export type TextMeasureContext = Pick<CanvasRenderingContext2D, 'font' | 'measureText'>;
 
@@ -60,6 +62,45 @@ export interface PosterLayerSelection {
   showIpa: boolean;
   showBijaSeal: boolean;
   showHeaderMeta: boolean;
+}
+
+export const DEFAULT_POSTER_LAYOUT_STYLE: PosterLayoutStyle = 'compact-interlinear';
+export const DEFAULT_POSTER_THEME: PosterThemeId = 'xuan-light';
+
+/**
+ * Default content layers aligned with the compact interlinear chanting folio style:
+ * Siddhaṃ + IAST + Modern Mandarin Phonetics (plus compact header metadata),
+ * or Classical Chinese for strictly Chinese-only entries without Sanskrit/IAST.
+ */
+export function buildDefaultPosterLayers(isStrictChineseOnly: boolean): PosterLayerSelection {
+  if (isStrictChineseOnly) {
+    return {
+      showSiddham: false,
+      showModernPhoneticZh: false,
+      showPhoneticIastBracket: false,
+      showIast: false,
+      showDevanagari: false,
+      showClassicalZh: true,
+      showMeaningZh: false,
+      showMeaningEn: false,
+      showIpa: false,
+      showBijaSeal: false,
+      showHeaderMeta: true,
+    };
+  }
+  return {
+    showSiddham: true,
+    showModernPhoneticZh: true,
+    showPhoneticIastBracket: false,
+    showIast: true,
+    showDevanagari: false,
+    showClassicalZh: false,
+    showMeaningZh: false,
+    showMeaningEn: false,
+    showIpa: false,
+    showBijaSeal: false,
+    showHeaderMeta: true,
+  };
 }
 
 export interface RenderSharePosterOptions {
@@ -126,12 +167,19 @@ interface ThemePalette {
   sealBg: string;
   sealText: string;
   qrDark: string;
+  compactSiddham: string;
+  compactIast: string;
+  compactPhonetic: string;
+  compactPhoneticSub: string;
+  compactMeaning: string;
+  compactVerseNum: string;
+  compactRule: string;
 }
 
 const PALETTES: Record<PosterThemeId, ThemePalette> = {
   'xuan-light': {
-    bgTop: '#f8f3e8',
-    bgBottom: '#efe5d2',
+    bgTop: '#faf6ee',
+    bgBottom: '#f2eadb',
     cardBg: 'rgba(253, 251, 247, 0.93)',
     cardElevated: 'rgba(241, 234, 220, 0.9)',
     borderOuter: '#b88b3a',
@@ -149,6 +197,13 @@ const PALETTES: Record<PosterThemeId, ThemePalette> = {
     sealBg: '#9e2a2b',
     sealText: '#fff8ee',
     qrDark: '#1c1510',
+    compactSiddham: '#171310',
+    compactIast: '#1d1814',
+    compactPhonetic: '#1547b3',
+    compactPhoneticSub: '#486ba6',
+    compactMeaning: '#1a7d47',
+    compactVerseNum: '#cf2929',
+    compactRule: 'rgba(30, 122, 72, 0.34)',
   },
   'sutra-dark': {
     bgTop: '#16120f',
@@ -170,6 +225,13 @@ const PALETTES: Record<PosterThemeId, ThemePalette> = {
     sealBg: '#b63332',
     sealText: '#fff8ee',
     qrDark: '#19130e',
+    compactSiddham: '#f5ede0',
+    compactIast: '#efe2cb',
+    compactPhonetic: '#77c2f5',
+    compactPhoneticSub: '#a6d4f4',
+    compactMeaning: '#6ed49e',
+    compactVerseNum: '#f27068',
+    compactRule: 'rgba(116, 198, 152, 0.28)',
   },
 };
 
@@ -444,6 +506,44 @@ function wrapPhoneticRichLines(
   return lines;
 }
 
+/**
+ * Parses and measures a single unbroken phonetic word (with `₍...₎` subscripts and optional `(iast)`).
+ */
+function measurePhoneticSingleLine(
+  ctx: TextMeasureContext,
+  rawText: string,
+  baseFontSize: number
+): { atoms: RichAtom[]; width: number } {
+  const segments = parsePhoneticRichSegments(rawText);
+  if (segments.length === 0) return { atoms: [], width: 0 };
+
+  const normalFont = `600 ${baseFontSize}px ${FONT_STACK_ZH_SANS}`;
+  const subFont = `600 ${Math.round(baseFontSize * 0.72)}px ${FONT_STACK_ZH_SANS}`;
+  const iastFont = `500 ${Math.round(baseFontSize * 0.86)}px ${FONT_STACK_IAST}`;
+
+  const atoms: RichAtom[] = [];
+  let totalW = 0;
+  for (const seg of segments) {
+    if (seg.kind === 'sub') {
+      ctx.font = subFont;
+      const w = ctx.measureText(seg.text).width + 1;
+      atoms.push({ text: seg.text, kind: 'sub', width: w });
+      totalW += w;
+    } else if (seg.kind === 'iast') {
+      ctx.font = iastFont;
+      const w = ctx.measureText(seg.text).width + 2;
+      atoms.push({ text: seg.text, kind: 'iast', width: w });
+      totalW += w;
+    } else {
+      ctx.font = normalFont;
+      const w = ctx.measureText(seg.text).width;
+      atoms.push({ text: seg.text, kind: 'normal', width: w });
+      totalW += w;
+    }
+  }
+  return { atoms, width: Math.ceil(totalW) };
+}
+
 function drawPhoneticRichLine(
   ctx: CanvasRenderingContext2D,
   line: RichAtom[],
@@ -451,31 +551,45 @@ function drawPhoneticRichLine(
   baselineY: number,
   baseFontSize: number,
   mainColor: string,
-  subColor: string
+  subColor: string,
+  maxWidth?: number
 ): void {
   const normalFont = `600 ${baseFontSize}px ${FONT_STACK_ZH_SANS}`;
   const subFont = `600 ${Math.round(baseFontSize * 0.72)}px ${FONT_STACK_ZH_SANS}`;
   const iastFont = `500 ${Math.round(baseFontSize * 0.86)}px ${FONT_STACK_IAST}`;
 
+  const rawWidth = line.reduce((s, a) => s + a.width, 0);
+  const needsScale = Boolean(maxWidth && rawWidth > maxWidth && rawWidth > 0);
+
+  ctx.save();
   let cursorX = x;
+  let drawBaseY = baselineY;
+  if (needsScale && maxWidth) {
+    ctx.translate(x, baselineY);
+    ctx.scale(maxWidth / rawWidth, 1);
+    cursorX = 0;
+    drawBaseY = 0;
+  }
+
   for (const atom of line) {
     if (atom.kind === 'sub') {
       ctx.font = subFont;
       ctx.fillStyle = subColor;
-      ctx.fillText(atom.text, cursorX, baselineY + Math.round(baseFontSize * 0.14));
+      ctx.fillText(atom.text, cursorX, drawBaseY + Math.round(baseFontSize * 0.14));
       cursorX += atom.width;
     } else if (atom.kind === 'iast') {
       ctx.font = iastFont;
       ctx.fillStyle = subColor;
-      ctx.fillText(atom.text, cursorX, baselineY);
+      ctx.fillText(atom.text, cursorX, drawBaseY);
       cursorX += atom.width;
     } else {
       ctx.font = normalFont;
       ctx.fillStyle = mainColor;
-      ctx.fillText(atom.text, cursorX, baselineY);
+      ctx.fillText(atom.text, cursorX, drawBaseY);
       cursorX += atom.width;
     }
   }
+  ctx.restore();
 }
 
 type PreparedVerseRow =
@@ -862,10 +976,634 @@ function computeGridMetrics(
   return { cols, tileW, tileH, gap };
 }
 
+export interface CompactTypography {
+  siddhamFs: number;
+  siddhamSlot: number;
+  devaFs: number;
+  devaSlot: number;
+  iastFs: number;
+  iastSlot: number;
+  phonFs: number;
+  phonSlot: number;
+  classicalFs: number;
+  classicalSlot: number;
+  ipaFs: number;
+  ipaSlot: number;
+  meaningZhFs: number;
+  meaningZhLineH: number;
+  meaningEnFs: number;
+  meaningEnLineH: number;
+  numFs: number;
+  wordGap: number;
+  clauseGap: number;
+  padTop: number;
+  padBottom: number;
+}
+
+function computeCompactTypography(scale: number): CompactTypography {
+  return {
+    siddhamFs: Math.round(32 * scale),
+    siddhamSlot: Math.round(36 * scale),
+    devaFs: Math.round(24 * scale),
+    devaSlot: Math.round(29 * scale),
+    iastFs: Math.round(24 * scale),
+    iastSlot: Math.round(28 * scale),
+    phonFs: Math.round(23 * scale),
+    phonSlot: Math.round(30 * scale),
+    classicalFs: Math.round(22 * scale),
+    classicalSlot: Math.round(27 * scale),
+    ipaFs: Math.round(17 * scale),
+    ipaSlot: Math.round(22 * scale),
+    meaningZhFs: Math.round(19 * scale),
+    meaningZhLineH: Math.round(25 * scale),
+    meaningEnFs: Math.round(17 * scale),
+    meaningEnLineH: Math.round(22 * scale),
+    numFs: Math.round(18 * scale),
+    wordGap: Math.round(18 * scale),
+    clauseGap: Math.round(24 * scale),
+    padTop: Math.round(5 * scale),
+    padBottom: Math.round(8 * scale),
+  };
+}
+
+export interface CompactInterlinearToken {
+  verseIndex: number;
+  verseNumber: number;
+  isLastInVerse: boolean;
+  showVerseNum: boolean;
+  siddham?: string;
+  devanagari?: string;
+  iast?: string;
+  modernRich?: RichAtom[];
+  classicalZh?: string;
+  ipa?: string;
+  /** Wrapped plain lines for long Chinese-only clauses that exceed a single line */
+  wrappedPlainLines?: string[];
+  contentWidth: number;
+  /** Width of the primary row where the inline red clause number sits snugly */
+  numAnchorWidth: number;
+  numWidth: number;
+  totalWidth: number;
+}
+
+export interface CompactInterlinearBand {
+  tokens: CompactInterlinearToken[];
+  meaningZhLines: string[];
+  meaningEnLines: string[];
+  hasSiddham: boolean;
+  hasDevanagari: boolean;
+  hasIast: boolean;
+  hasModernPhonetic: boolean;
+  hasClassicalZh: boolean;
+  hasIpa: boolean;
+  wrappedPlainColorKind?: 'classical' | 'meaningZh' | 'meaningEn';
+  wrappedPlainLineCount: number;
+  bandHeight: number;
+  firstVerseIndex: number;
+  firstVerseNumber: number;
+  lastVerseNumber: number;
+}
+
+function computeCompactBandHeight(
+  band: Omit<CompactInterlinearBand, 'bandHeight'>,
+  typo: CompactTypography
+): number {
+  let h = typo.padTop;
+  if (band.wrappedPlainLineCount > 0) {
+    const lh =
+      band.wrappedPlainColorKind === 'meaningEn'
+        ? typo.meaningEnLineH
+        : band.wrappedPlainColorKind === 'meaningZh'
+          ? typo.meaningZhLineH
+          : typo.classicalSlot;
+    h += band.wrappedPlainLineCount * lh;
+  } else {
+    if (band.hasSiddham) h += typo.siddhamSlot;
+    if (band.hasDevanagari) h += typo.devaSlot;
+    if (band.hasIast) h += typo.iastSlot;
+    if (band.hasModernPhonetic) h += typo.phonSlot;
+    if (band.hasClassicalZh) h += typo.classicalSlot;
+    if (band.hasIpa) h += typo.ipaSlot;
+  }
+  if (band.meaningZhLines.length > 0) {
+    h += 2 + band.meaningZhLines.length * typo.meaningZhLineH;
+  }
+  if (band.meaningEnLines.length > 0) {
+    h += 2 + band.meaningEnLines.length * typo.meaningEnLineH;
+  }
+  h += typo.padBottom;
+  return h;
+}
+
+/**
+ * Splits an oversized compact band (e.g., an extraordinarily verbose meaning or Chinese passage)
+ * so it can never overflow a phone-ratio page boundary.
+ */
+function splitOversizedCompactBand(
+  band: CompactInterlinearBand,
+  firstBudgetH: number,
+  contBudgetH: number,
+  typo: CompactTypography
+): CompactInterlinearBand[] {
+  if (band.bandHeight <= firstBudgetH) return [band];
+
+  const out: CompactInterlinearBand[] = [];
+  let budget = firstBudgetH;
+
+  // Case 1: Wrapped multi-line plain band (long Chinese-only clause)
+  const firstWrappedLines = band.tokens[0]?.wrappedPlainLines;
+  if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && firstWrappedLines) {
+    const tok = band.tokens[0];
+    const allLines = firstWrappedLines;
+    const lh =
+      band.wrappedPlainColorKind === 'meaningEn'
+        ? typo.meaningEnLineH
+        : band.wrappedPlainColorKind === 'meaningZh'
+          ? typo.meaningZhLineH
+          : typo.classicalSlot;
+    let cursor = 0;
+    while (cursor < allLines.length) {
+      const avail = Math.max(lh, budget - typo.padTop - typo.padBottom);
+      const maxLines = Math.max(1, Math.floor(avail / lh));
+      const slice = allLines.slice(cursor, cursor + maxLines);
+      const isLastSlice = cursor + maxLines >= allLines.length;
+      const base: Omit<CompactInterlinearBand, 'bandHeight'> = {
+        ...band,
+        tokens: [
+          {
+            ...tok,
+            wrappedPlainLines: slice,
+            isLastInVerse: isLastSlice && tok.isLastInVerse,
+            showVerseNum: isLastSlice && tok.showVerseNum,
+          },
+        ],
+        meaningZhLines: isLastSlice ? band.meaningZhLines : [],
+        meaningEnLines: isLastSlice ? band.meaningEnLines : [],
+        wrappedPlainLineCount: slice.length,
+      };
+      const candidateH = computeCompactBandHeight(base, typo);
+      if (isLastSlice && candidateH > budget && (band.meaningZhLines.length > 0 || band.meaningEnLines.length > 0)) {
+        // Emit text slice first, then meaning lines in next chunk
+        const textOnly: Omit<CompactInterlinearBand, 'bandHeight'> = {
+          ...base,
+          meaningZhLines: [],
+          meaningEnLines: [],
+        };
+        out.push({ ...textOnly, bandHeight: computeCompactBandHeight(textOnly, typo) });
+        budget = contBudgetH;
+        const meaningOnly: Omit<CompactInterlinearBand, 'bandHeight'> = {
+          ...band,
+          tokens: [],
+          hasSiddham: false,
+          hasDevanagari: false,
+          hasIast: false,
+          hasModernPhonetic: false,
+          hasClassicalZh: false,
+          hasIpa: false,
+          wrappedPlainLineCount: 0,
+        };
+        out.push(
+          ...splitOversizedCompactBand(
+            { ...meaningOnly, bandHeight: computeCompactBandHeight(meaningOnly, typo) },
+            budget,
+            contBudgetH,
+            typo
+          )
+        );
+      } else {
+        out.push({ ...base, bandHeight: candidateH });
+      }
+      cursor += maxLines;
+      budget = contBudgetH;
+    }
+    return out;
+  }
+
+  // Case 2: Word-aligned band whose attached meaningZh/meaningEn lines caused overflow
+  const coreBase: Omit<CompactInterlinearBand, 'bandHeight'> = {
+    ...band,
+    meaningZhLines: [],
+    meaningEnLines: [],
+  };
+  const coreH = computeCompactBandHeight(coreBase, typo);
+  if (band.tokens.length > 0) {
+    out.push({ ...coreBase, bandHeight: coreH });
+    budget = contBudgetH;
+  }
+
+  const emitExtraLines = (lines: string[], kind: 'meaningZh' | 'meaningEn') => {
+    const lh = kind === 'meaningZh' ? typo.meaningZhLineH : typo.meaningEnLineH;
+    let cursor = 0;
+    while (cursor < lines.length) {
+      const avail = Math.max(lh, budget - typo.padTop - typo.padBottom - 4);
+      const maxLines = Math.max(1, Math.floor(avail / lh));
+      const slice = lines.slice(cursor, cursor + maxLines);
+      const base: Omit<CompactInterlinearBand, 'bandHeight'> = {
+        tokens: [],
+        meaningZhLines: kind === 'meaningZh' ? slice : [],
+        meaningEnLines: kind === 'meaningEn' ? slice : [],
+        hasSiddham: false,
+        hasDevanagari: false,
+        hasIast: false,
+        hasModernPhonetic: false,
+        hasClassicalZh: false,
+        hasIpa: false,
+        wrappedPlainLineCount: 0,
+        firstVerseIndex: band.firstVerseIndex,
+        firstVerseNumber: band.firstVerseNumber,
+        lastVerseNumber: band.lastVerseNumber,
+      };
+      out.push({ ...base, bandHeight: computeCompactBandHeight(base, typo) });
+      cursor += maxLines;
+      budget = contBudgetH;
+    }
+  };
+
+  if (band.meaningZhLines.length > 0) emitExtraLines(band.meaningZhLines, 'meaningZh');
+  if (band.meaningEnLines.length > 0) emitExtraLines(band.meaningEnLines, 'meaningEn');
+  return out.length > 0 ? out : [band];
+}
+
+/**
+ * Builds dense, continuous word-aligned horizontal interlinear bands (inspired by traditional
+ * Fangshan / Buddhist chanting folios) so dozens of clauses fit cleanly on one phone screen.
+ */
+function buildCompactInterlinearBands(
+  ctx: TextMeasureContext,
+  opts: RenderSharePosterOptions,
+  scale: number,
+  innerWidth: number
+): CompactInterlinearBand[] {
+  const typo = computeCompactTypography(scale);
+  const selectedBlockSet = opts.selectedBlockIds;
+
+  const hasWordLayer =
+    opts.layers.showSiddham ||
+    opts.layers.showDevanagari ||
+    opts.layers.showIast ||
+    opts.layers.showModernPhoneticZh ||
+    opts.layers.showClassicalZh ||
+    opts.layers.showIpa;
+  const hasAnyLayer = hasWordLayer || opts.layers.showMeaningZh || opts.layers.showMeaningEn;
+  if (!hasAnyLayer) return [];
+
+  const showClauseNumbers = opts.entry.verses.length > 1 || opts.selectedVerseIndices.length > 1;
+
+  // O(V + B) index of blocks by verseIndex
+  const blocksByVerse = new Map<number, ShareableSiddhamBlock[]>();
+  for (const blk of opts.allBlocks) {
+    let list = blocksByVerse.get(blk.verseIndex);
+    if (!list) {
+      list = [];
+      blocksByVerse.set(blk.verseIndex, list);
+    }
+    list.push(blk);
+  }
+
+  const siddhamFont = `400 ${typo.siddhamFs}px ${FONT_STACK_SIDDHAM}`;
+  const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
+  const iastFont = `600 ${typo.iastFs}px ${FONT_STACK_IAST}`;
+  const classicalFont = `600 ${typo.classicalFs}px ${FONT_STACK_ZH_SERIF}`;
+  const ipaFont = `500 ${typo.ipaFs}px ${FONT_STACK_MONO}`;
+  const meaningZhFont = `500 ${typo.meaningZhFs}px ${FONT_STACK_ZH_SANS}`;
+  const meaningEnFont = `400 italic ${typo.meaningEnFs}px ${FONT_STACK_IAST}`;
+  const numFont = `700 ${typo.numFs}px ${FONT_STACK_MONO}`;
+
+  const measureVerseNumWidth = (verseNum: number): number => {
+    if (!showClauseNumbers) return 0;
+    ctx.font = numFont;
+    return Math.ceil(ctx.measureText(String(verseNum)).width) + Math.round(7 * scale);
+  };
+
+  // Cache effective verse meanings for completed clauses on each band
+  const verseMeaningZhByIdx = new Map<number, { verseNumber: number; text: string }>();
+  const verseMeaningEnByIdx = new Map<number, { verseNumber: number; text: string }>();
+
+  const bands: CompactInterlinearBand[] = [];
+  let curTokens: CompactInterlinearToken[] = [];
+  let curWidth = 0;
+
+  const finalizeCurrentBand = () => {
+    if (curTokens.length === 0) return;
+
+    let hasSiddham = false;
+    let hasDevanagari = false;
+    let hasIast = false;
+    let hasModernPhonetic = false;
+    let hasClassicalZh = false;
+    let hasIpa = false;
+
+    const finishedZhPieces: string[] = [];
+    const finishedEnPieces: string[] = [];
+
+    for (const t of curTokens) {
+      if (t.siddham) hasSiddham = true;
+      if (t.devanagari) hasDevanagari = true;
+      if (t.iast) hasIast = true;
+      if (t.modernRich && t.modernRich.length > 0) hasModernPhonetic = true;
+      if (t.classicalZh) hasClassicalZh = true;
+      if (t.ipa) hasIpa = true;
+
+      if (t.isLastInVerse) {
+        if (opts.layers.showMeaningZh) {
+          const mz = verseMeaningZhByIdx.get(t.verseIndex);
+          if (mz && mz.text) {
+            finishedZhPieces.push(showClauseNumbers ? `${mz.verseNumber} ${mz.text}` : mz.text);
+          }
+        }
+        if (opts.layers.showMeaningEn) {
+          const me = verseMeaningEnByIdx.get(t.verseIndex);
+          if (me && me.text) {
+            finishedEnPieces.push(showClauseNumbers ? `${me.verseNumber} ${me.text}` : me.text);
+          }
+        }
+      }
+    }
+
+    const meaningZhLines =
+      finishedZhPieces.length > 0
+        ? wrapPlainTextLines(ctx, finishedZhPieces.join('  '), meaningZhFont, innerWidth)
+        : [];
+    const meaningEnLines =
+      finishedEnPieces.length > 0
+        ? wrapPlainTextLines(ctx, finishedEnPieces.join('  '), meaningEnFont, innerWidth)
+        : [];
+
+    const firstTok = curTokens[0];
+    const lastTok = curTokens[curTokens.length - 1];
+    const base: Omit<CompactInterlinearBand, 'bandHeight'> = {
+      tokens: curTokens,
+      meaningZhLines,
+      meaningEnLines,
+      hasSiddham,
+      hasDevanagari,
+      hasIast,
+      hasModernPhonetic,
+      hasClassicalZh,
+      hasIpa,
+      wrappedPlainLineCount: 0,
+      firstVerseIndex: firstTok.verseIndex,
+      firstVerseNumber: firstTok.verseNumber,
+      lastVerseNumber: lastTok.verseNumber,
+    };
+    bands.push({
+      ...base,
+      bandHeight: computeCompactBandHeight(base, typo),
+    });
+
+    curTokens = [];
+    curWidth = 0;
+  };
+
+  const pushFlowToken = (tok: CompactInterlinearToken) => {
+    const gap =
+      curTokens.length === 0
+        ? 0
+        : curTokens[curTokens.length - 1].isLastInVerse
+          ? typo.clauseGap
+          : typo.wordGap;
+    if (curTokens.length > 0 && curWidth + gap + tok.totalWidth > innerWidth) {
+      finalizeCurrentBand();
+    }
+    const nextGap =
+      curTokens.length === 0
+        ? 0
+        : curTokens[curTokens.length - 1].isLastInVerse
+          ? typo.clauseGap
+          : typo.wordGap;
+    curTokens.push(tok);
+    curWidth = curTokens.length === 1 ? tok.totalWidth : curWidth + nextGap + tok.totalWidth;
+  };
+
+  for (const vIdx of opts.selectedVerseIndices) {
+    const verse: DharaniVerse | undefined = opts.entry.verses[vIdx];
+    if (!verse) continue;
+
+    const verseBlocks = blocksByVerse.get(vIdx) ?? [];
+    const activeBlocks = selectedBlockSet
+      ? verseBlocks.filter((b) => selectedBlockSet.has(b.id))
+      : verseBlocks;
+
+    if (selectedBlockSet && verseBlocks.length > 0 && activeBlocks.length === 0) {
+      continue;
+    }
+
+    const eff = resolveEffectiveVerseFields(verse, opts.layers.showPhoneticIastBracket);
+    if (opts.layers.showMeaningZh && eff.meaningZh.trim()) {
+      verseMeaningZhByIdx.set(vIdx, { verseNumber: verse.index, text: eff.meaningZh.trim() });
+    }
+    if (opts.layers.showMeaningEn && eff.meaningEn.trim()) {
+      verseMeaningEnByIdx.set(vIdx, { verseNumber: verse.index, text: eff.meaningEn.trim() });
+    }
+
+    // Case A: Word-aligned Sanskrit / Siddhaṃ / Phonetic tokens
+    if (hasWordLayer && activeBlocks.length > 0) {
+      for (let bIdx = 0; bIdx < activeBlocks.length; bIdx++) {
+        const blk = activeBlocks[bIdx];
+        const isLast = bIdx === activeBlocks.length - 1;
+
+        let maxW = 0;
+        let siddhamW = 0;
+        let devaW = 0;
+        let iastW = 0;
+        let phonW = 0;
+        let classicalW = 0;
+        let ipaW = 0;
+        let siddham: string | undefined;
+        let devanagari: string | undefined;
+        let iast: string | undefined;
+        let modernRich: RichAtom[] | undefined;
+        let classicalZh: string | undefined;
+        let ipa: string | undefined;
+
+        if (opts.layers.showSiddham && blk.siddham.trim()) {
+          siddham = blk.siddham.trim();
+          ctx.font = siddhamFont;
+          siddhamW = Math.ceil(ctx.measureText(siddham).width) + 2;
+          maxW = Math.max(maxW, siddhamW);
+        }
+        if (opts.layers.showDevanagari && blk.devanagari.trim()) {
+          devanagari = blk.devanagari.trim();
+          ctx.font = devaFont;
+          devaW = Math.ceil(ctx.measureText(devanagari).width) + 2;
+          maxW = Math.max(maxW, devaW);
+        }
+        if (opts.layers.showIast && blk.iast.trim()) {
+          iast = blk.iast.trim();
+          ctx.font = iastFont;
+          iastW = Math.ceil(ctx.measureText(iast).width) + 4;
+          maxW = Math.max(maxW, iastW);
+        }
+        if (opts.layers.showModernPhoneticZh && blk.modernZh.trim()) {
+          const measured = measurePhoneticSingleLine(ctx, blk.modernZh.trim(), typo.phonFs);
+          if (measured.atoms.length > 0) {
+            modernRich = measured.atoms;
+            phonW = measured.width;
+            maxW = Math.max(maxW, phonW);
+          }
+        }
+        if (opts.layers.showClassicalZh) {
+          const cText =
+            activeBlocks.length === 1 && eff.classicalTranslitZh.trim()
+              ? eff.classicalTranslitZh.trim()
+              : blk.classicalZh.trim();
+          if (cText) {
+            classicalZh = cText;
+            ctx.font = classicalFont;
+            classicalW = Math.ceil(ctx.measureText(classicalZh).width) + 2;
+            maxW = Math.max(maxW, classicalW);
+          }
+        }
+        if (opts.layers.showIpa && blk.ipa.trim()) {
+          ipa = `/${blk.ipa.trim()}/`;
+          ctx.font = ipaFont;
+          ipaW = Math.ceil(ctx.measureText(ipa).width) + 2;
+          maxW = Math.max(maxW, ipaW);
+        }
+
+        if (maxW === 0) continue;
+
+        const numWidth = isLast ? measureVerseNumWidth(verse.index) : 0;
+        const rawAnchorW =
+          phonW || iastW || classicalW || siddhamW || devaW || ipaW || maxW;
+        const clampedContentW = Math.min(maxW, Math.max(120, innerWidth - numWidth));
+        const clampedAnchorW = Math.min(rawAnchorW, clampedContentW);
+        const totalWidth = Math.min(innerWidth, Math.max(clampedContentW, clampedAnchorW + numWidth));
+        pushFlowToken({
+          verseIndex: vIdx,
+          verseNumber: verse.index,
+          isLastInVerse: isLast,
+          showVerseNum: isLast && showClauseNumbers,
+          siddham,
+          devanagari,
+          iast,
+          modernRich,
+          classicalZh,
+          ipa,
+          contentWidth: clampedContentW,
+          numAnchorWidth: clampedAnchorW,
+          numWidth,
+          totalWidth,
+        });
+      }
+      continue;
+    }
+
+    // Case B: Pure Chinese-only verse OR meaning-only layer selection
+    const plainText =
+      opts.layers.showClassicalZh && eff.classicalTranslitZh.trim()
+        ? eff.classicalTranslitZh.trim()
+        : opts.layers.showMeaningZh && eff.meaningZh.trim()
+          ? eff.meaningZh.trim()
+          : opts.layers.showMeaningEn && eff.meaningEn.trim()
+            ? eff.meaningEn.trim()
+            : '';
+    if (!plainText) continue;
+
+    const plainKind: 'classical' | 'meaningZh' | 'meaningEn' =
+      opts.layers.showClassicalZh && eff.classicalTranslitZh.trim()
+        ? 'classical'
+        : opts.layers.showMeaningZh && eff.meaningZh.trim()
+          ? 'meaningZh'
+          : 'meaningEn';
+    const activeFont =
+      plainKind === 'classical'
+        ? classicalFont
+        : plainKind === 'meaningZh'
+          ? meaningZhFont
+          : meaningEnFont;
+
+    ctx.font = activeFont;
+    const singleW = Math.ceil(ctx.measureText(plainText).width);
+    const numWidth = measureVerseNumWidth(verse.index);
+
+    if (plainKind === 'classical' && singleW + numWidth <= innerWidth) {
+      pushFlowToken({
+        verseIndex: vIdx,
+        verseNumber: verse.index,
+        isLastInVerse: true,
+        showVerseNum: showClauseNumbers,
+        classicalZh: plainText,
+        contentWidth: singleW,
+        numAnchorWidth: singleW,
+        numWidth,
+        totalWidth: singleW + numWidth,
+      });
+    } else {
+      // Multi-line wrapped plain clause band
+      finalizeCurrentBand();
+      const numberedPrefix =
+        showClauseNumbers && plainKind !== 'classical' ? `${verse.index} ${plainText}` : plainText;
+      const wrapped = wrapPlainTextLines(
+        ctx,
+        numberedPrefix,
+        activeFont,
+        plainKind === 'classical' ? Math.max(160, innerWidth - numWidth) : innerWidth
+      );
+      if (wrapped.length === 0) continue;
+
+      const extraMeaningZh =
+        plainKind === 'classical' && opts.layers.showMeaningZh && eff.meaningZh.trim()
+          ? wrapPlainTextLines(
+              ctx,
+              showClauseNumbers ? `${verse.index} ${eff.meaningZh.trim()}` : eff.meaningZh.trim(),
+              meaningZhFont,
+              innerWidth
+            )
+          : [];
+      const extraMeaningEn =
+        plainKind !== 'meaningEn' && opts.layers.showMeaningEn && eff.meaningEn.trim()
+          ? wrapPlainTextLines(
+              ctx,
+              showClauseNumbers ? `${verse.index} ${eff.meaningEn.trim()}` : eff.meaningEn.trim(),
+              meaningEnFont,
+              innerWidth
+            )
+          : [];
+
+      const tok: CompactInterlinearToken = {
+        verseIndex: vIdx,
+        verseNumber: verse.index,
+        isLastInVerse: true,
+        showVerseNum: plainKind === 'classical' && showClauseNumbers,
+        wrappedPlainLines: wrapped,
+        contentWidth: innerWidth - (plainKind === 'classical' ? numWidth : 0),
+        numAnchorWidth: innerWidth - (plainKind === 'classical' ? numWidth : 0),
+        numWidth: plainKind === 'classical' ? numWidth : 0,
+        totalWidth: innerWidth,
+      };
+      const base: Omit<CompactInterlinearBand, 'bandHeight'> = {
+        tokens: [tok],
+        meaningZhLines: extraMeaningZh,
+        meaningEnLines: extraMeaningEn,
+        hasSiddham: false,
+        hasDevanagari: false,
+        hasIast: false,
+        hasModernPhonetic: false,
+        hasClassicalZh: plainKind === 'classical',
+        hasIpa: false,
+        wrappedPlainColorKind: plainKind,
+        wrappedPlainLineCount: wrapped.length,
+        firstVerseIndex: vIdx,
+        firstVerseNumber: verse.index,
+        lastVerseNumber: verse.index,
+      };
+      bands.push({
+        ...base,
+        bandHeight: computeCompactBandHeight(base, typo),
+      });
+    }
+  }
+
+  finalizeCurrentBand();
+  return bands;
+}
+
 export interface PlannedPosterPage extends PosterPageSummary {
   isContinuation: boolean;
   headerBottomY: number;
   qrUrl: string;
+  compactBands: CompactInterlinearBand[];
   verseCards: PreparedVerseCard[];
   gridBlocks: ShareableSiddhamBlock[];
   gridBlockStartIndex: number;
@@ -873,6 +1611,7 @@ export interface PlannedPosterPage extends PosterPageSummary {
 
 export interface SharePosterPlan {
   opts: RenderSharePosterOptions;
+  isCompactInterlinear: boolean;
   canvasWidth: number;
   canvasHeight: number;
   padX: number;
@@ -902,6 +1641,7 @@ export interface SharePosterPlan {
     bottomMargin: number;
     qrSize: number;
   };
+  compactTypography: CompactTypography;
   gridMetrics: GridMetrics;
   fileBaseName: string;
   ratioSlug: '9x16' | '3x4';
@@ -919,6 +1659,17 @@ function buildPageRangeLabelForVerses(cards: PreparedVerseCard[]): string {
     return `第 ${pad2(first.verseNumber)} 句`;
   }
   return `第 ${pad2(first.verseNumber)}–${pad2(last.verseNumber)} 句`;
+}
+
+function buildPageRangeLabelForCompactBands(bands: CompactInterlinearBand[]): string {
+  if (bands.length === 0) return '海报封面';
+  const first = bands[0];
+  const last = bands[bands.length - 1];
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  if (first.firstVerseNumber === last.lastVerseNumber) {
+    return `第 ${pad2(first.firstVerseNumber)} 句`;
+  }
+  return `第 ${pad2(first.firstVerseNumber)}–${pad2(last.lastVerseNumber)} 句`;
 }
 
 function resolvePageQrUrl(
@@ -944,13 +1695,15 @@ export function planDharaniSharePosterPages(
   const canvasHeight = opts.ratio === '3:4' ? 1440 : 1920;
   const ratioSlug: '9x16' | '3x4' = opts.ratio === '3:4' ? '3x4' : '9x16';
   const palette = PALETTES[opts.theme];
-  const padX = 68;
-  const innerWidth = canvasWidth - padX * 2; // 944px
+  const isCompactInterlinear = opts.layoutStyle === 'compact-interlinear';
+  const padX = isCompactInterlinear ? 54 : 68;
+  const innerWidth = canvasWidth - padX * 2; // 972px in compact mode, 944px in card/grid modes
 
+  // Uniformly shrunk corner QR footer across ALL layout styles & ratios — quiet & non-intrusive
   const footer =
     opts.ratio === '3:4'
-      ? { height: 236, bottomMargin: 46, qrSize: 184 }
-      : { height: 276, bottomMargin: 52, qrSize: 216 };
+      ? { height: 112, bottomMargin: 42, qrSize: 100 }
+      : { height: 120, bottomMargin: 44, qrSize: 108 };
 
   let ownedMeasureCanvas: HTMLCanvasElement | null = null;
   let mCtx: TextMeasureContext | null = externalMeasureCtx ?? null;
@@ -969,70 +1722,117 @@ export function planDharaniSharePosterPages(
   }
 
   try {
-    // 1. Measure Page-1 Header (auto-steps down font size for very long sutra titles)
-    const headerTopY = opts.ratio === '3:4' ? 62 : 70;
-    const sealSize = opts.ratio === '3:4' ? 118 : 128;
-    const sealReserveW = opts.layers.showBijaSeal ? sealSize + 24 : 0;
+    // 1. Measure Page-1 Header (compact centered folio header in compact-interlinear; classic header otherwise)
+    const headerTopY = isCompactInterlinear
+      ? opts.ratio === '3:4'
+        ? 44
+        : 48
+      : opts.ratio === '3:4'
+        ? 62
+        : 70;
+    const sealSize = isCompactInterlinear ? 84 : opts.ratio === '3:4' ? 118 : 128;
+    const sealReserveW = opts.layers.showBijaSeal ? sealSize + 20 : 0;
     const titleMaxW = innerWidth - sealReserveW;
 
-    let titleFontSize = opts.ratio === '3:4' ? 40 : 44;
+    let titleFontSize = isCompactInterlinear
+      ? opts.ratio === '3:4'
+        ? 29
+        : 31
+      : opts.ratio === '3:4'
+        ? 40
+        : 44;
     let titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
     let titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
 
-    if (titleLines.length > 2) {
-      titleFontSize = opts.ratio === '3:4' ? 32 : 36;
-      titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
-      titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
+    if (isCompactInterlinear) {
+      if (titleLines.length > 1) {
+        titleFontSize = opts.ratio === '3:4' ? 25 : 26;
+        titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
+        titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
+      }
+      const maxCompactTitleLines = 2;
+      if (titleLines.length > maxCompactTitleLines) {
+        const kept = titleLines.slice(0, maxCompactTitleLines - 1);
+        const remainder = titleLines.slice(maxCompactTitleLines - 1).join('');
+        kept.push(truncateSingleLine(mCtx, remainder, titleFont, titleMaxW));
+        titleLines = kept;
+      }
+    } else {
+      if (titleLines.length > 2) {
+        titleFontSize = opts.ratio === '3:4' ? 32 : 36;
+        titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
+        titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
+      }
+      const maxTitleLines = opts.ratio === '3:4' ? 2 : 3;
+      if (titleLines.length > maxTitleLines) {
+        const kept = titleLines.slice(0, maxTitleLines - 1);
+        const remainder = titleLines.slice(maxTitleLines - 1).join('');
+        kept.push(truncateSingleLine(mCtx, remainder, titleFont, titleMaxW));
+        titleLines = kept;
+      }
     }
-    const maxTitleLines = opts.ratio === '3:4' ? 2 : 3;
-    if (titleLines.length > maxTitleLines) {
-      const kept = titleLines.slice(0, maxTitleLines - 1);
-      const remainder = titleLines.slice(maxTitleLines - 1).join('');
-      kept.push(truncateSingleLine(mCtx, remainder, titleFont, titleMaxW));
-      titleLines = kept;
-    }
-    const titleLineHeight = Math.round(titleFontSize * 1.3);
+    const titleLineHeight = Math.round(titleFontSize * (isCompactInterlinear ? 1.26 : 1.3));
 
     const sktFontSize = opts.ratio === '3:4' ? 22 : 25;
     const sktTitleFont = `italic ${sktFontSize}px ${FONT_STACK_IAST}`;
-    const maxSktLines = opts.ratio === '3:4' && titleLines.length >= 2 ? 1 : 2;
-    let sktTitleLines = wrapPlainTextLines(
-      mCtx,
-      opts.entry.titleSanskritIast,
-      sktTitleFont,
-      titleMaxW
-    );
-    if (sktTitleLines.length > maxSktLines) {
-      const kept = sktTitleLines.slice(0, maxSktLines - 1);
-      const remainder = sktTitleLines.slice(maxSktLines - 1).join(' ');
-      kept.push(truncateSingleLine(mCtx, remainder, sktTitleFont, titleMaxW));
-      sktTitleLines = kept;
+    let sktTitleLines: string[] = [];
+    if (!isCompactInterlinear) {
+      const maxSktLines = opts.ratio === '3:4' && titleLines.length >= 2 ? 1 : 2;
+      sktTitleLines = wrapPlainTextLines(
+        mCtx,
+        opts.entry.titleSanskritIast,
+        sktTitleFont,
+        titleMaxW
+      );
+      if (sktTitleLines.length > maxSktLines) {
+        const kept = sktTitleLines.slice(0, maxSktLines - 1);
+        const remainder = sktTitleLines.slice(maxSktLines - 1).join(' ');
+        kept.push(truncateSingleLine(mCtx, remainder, sktTitleFont, titleMaxW));
+        sktTitleLines = kept;
+      }
     }
 
-    const metaRowH = opts.layers.showHeaderMeta ? 44 : 0;
+    const metaRowH = isCompactInterlinear
+      ? opts.layers.showHeaderMeta
+        ? 28
+        : 0
+      : opts.layers.showHeaderMeta
+        ? 44
+        : 0;
     const sktLineH = Math.round(sktFontSize * 1.36);
-    const headerContentH =
-      metaRowH +
-      titleLines.length * titleLineHeight +
-      (sktTitleLines.length > 0 ? sktTitleLines.length * sktLineH + 6 : 0) +
-      22;
+    const headerContentH = isCompactInterlinear
+      ? titleLines.length * titleLineHeight + metaRowH + 14
+      : metaRowH +
+        titleLines.length * titleLineHeight +
+        (sktTitleLines.length > 0 ? sktTitleLines.length * sktLineH + 6 : 0) +
+        22;
     const firstHeaderBottomY =
-      headerTopY + Math.max(headerContentH, opts.layers.showBijaSeal ? sealSize + 18 : 88);
+      headerTopY +
+      Math.max(
+        headerContentH,
+        opts.layers.showBijaSeal ? sealSize + 12 : isCompactInterlinear ? 48 : 88
+      );
 
-    // 2. Measure Continuation Header (Pages 2..N: compact running header + page indicator pill)
-    const contTitleFont = `700 28px ${FONT_STACK_ZH_SERIF}`;
-    const contPageBadgeReserveW = 210;
+    // 2. Measure Continuation Header (Pages 2..N: compact running header + page indicator)
+    const contTitleFont = isCompactInterlinear
+      ? `700 22px ${FONT_STACK_ZH_SERIF}`
+      : `700 28px ${FONT_STACK_ZH_SERIF}`;
+    const contPageBadgeReserveW = isCompactInterlinear ? 160 : 210;
     const contTitleLine = truncateSingleLine(
       mCtx,
       opts.entry.titleZh,
       contTitleFont,
       innerWidth - contPageBadgeReserveW
     );
-    const contHeaderH = opts.layers.showHeaderMeta ? 84 : 62;
+    const contHeaderH = isCompactInterlinear
+      ? 42
+      : opts.layers.showHeaderMeta
+        ? 84
+        : 62;
     const contHeaderBottomY = headerTopY + contHeaderH;
 
-    // 3. Available body heights (guaranteed 18px top & 18px bottom breathing room above QR footer)
-    const bodyVerticalBuffer = 36;
+    // 3. Available body heights (guaranteed breathing room above compact corner QR footer)
+    const bodyVerticalBuffer = isCompactInterlinear ? 20 : 32;
     const firstAvailableBodyH = Math.max(
       260,
       canvasHeight - firstHeaderBottomY - footer.height - footer.bottomMargin - bodyVerticalBuffer
@@ -1050,13 +1850,20 @@ export function planDharaniSharePosterPages(
       opts.layoutStyle === 'siddham-blocks' && activeGridBlocks.length > 0;
 
     // Pick crisp readable scale:
-    // - If everything fits cleanly on 1 page at 1.04 / 0.96 / 0.88, keep it as 1 page.
-    // - Otherwise lock to a comfortable book-like multi-page scale and auto-split cleanly.
+    // - If everything fits cleanly on 1 page at a gentle single-page scale, keep it as 1 page.
+    // - Otherwise lock to a crisp book-like multi-page scale and auto-split cleanly.
     const singlePageCandidateScales = [1.04, 0.96, 0.88];
-    const multiPageDefaultScale = opts.ratio === '3:4' ? 0.88 : 0.94;
+    const multiPageDefaultScale = isCompactInterlinear
+      ? opts.ratio === '3:4'
+        ? 0.92
+        : 0.98
+      : opts.ratio === '3:4'
+        ? 0.88
+        : 0.94;
 
     let chosenScale = multiPageDefaultScale;
     let chosenVerseCards: PreparedVerseCard[] = [];
+    let chosenCompactBands: CompactInterlinearBand[] = [];
     let chosenGridMetrics: GridMetrics = computeGridMetrics(
       activeGridBlocks.length,
       opts.layers,
@@ -1066,7 +1873,115 @@ export function planDharaniSharePosterPages(
 
     const pages: PlannedPosterPage[] = [];
 
-    if (useGridLayout) {
+    if (isCompactInterlinear) {
+      // Compact interlinear horizontal-band layout (Image-2 style)
+      let fitsSinglePage = false;
+      if (opts.selectedVerseIndices.length <= 24) {
+        const compactSingleScales = [1.1, 1.02, 0.96];
+        for (const sc of compactSingleScales) {
+          const bands = buildCompactInterlinearBands(mCtx, opts, sc, innerWidth);
+          const totalH = bands.reduce((acc, b) => acc + b.bandHeight, 0);
+          if (totalH <= firstAvailableBodyH) {
+            chosenScale = sc;
+            chosenCompactBands = bands;
+            fitsSinglePage = true;
+            break;
+          }
+        }
+      }
+
+      if (!fitsSinglePage) {
+        chosenScale = multiPageDefaultScale;
+        chosenCompactBands = buildCompactInterlinearBands(mCtx, opts, chosenScale, innerWidth);
+      }
+
+      const compactTypo = computeCompactTypography(chosenScale);
+      let currentBands: CompactInterlinearBand[] = [];
+      let currentUsedH = 0;
+
+      const pushCompactPage = (bandsForPage: CompactInterlinearBand[], usedH: number) => {
+        const pageIndex = pages.length;
+        const isCont = pageIndex > 0;
+        const firstBand = bandsForPage[0];
+        const lastBand = bandsForPage[bandsForPage.length - 1];
+        const distinctVerses = new Set<number>();
+        for (const b of bandsForPage) {
+          if (b.tokens.length > 0) {
+            for (const t of b.tokens) distinctVerses.add(t.verseIndex);
+          } else {
+            distinctVerses.add(b.firstVerseIndex);
+          }
+        }
+        pages.push({
+          pageIndex,
+          pageNumber: pageIndex + 1,
+          totalPages: 0, // filled below
+          isContinuation: isCont,
+          headerBottomY: isCont ? contHeaderBottomY : firstHeaderBottomY,
+          availableBodyHeight: isCont ? contAvailableBodyH : firstAvailableBodyH,
+          usedBodyHeight: usedH,
+          startVerseIndex: firstBand.firstVerseIndex,
+          firstVerseNumber: firstBand.firstVerseNumber,
+          lastVerseNumber: lastBand.lastVerseNumber,
+          itemCount: bandsForPage.length,
+          rangeLabelZh: buildPageRangeLabelForCompactBands(bandsForPage),
+          qrUrl: resolvePageQrUrl(opts, firstBand.firstVerseIndex, distinctVerses.size === 1),
+          compactBands: bandsForPage,
+          verseCards: [],
+          gridBlocks: [],
+          gridBlockStartIndex: 0,
+        });
+      };
+
+      const getCompactBudget = () =>
+        pages.length === 0 ? firstAvailableBodyH : contAvailableBodyH;
+
+      for (const rawBand of chosenCompactBands) {
+        const budget = getCompactBudget();
+        if (currentUsedH + rawBand.bandHeight <= budget) {
+          currentBands.push(rawBand);
+          currentUsedH += rawBand.bandHeight;
+          continue;
+        }
+
+        if (currentBands.length > 0) {
+          pushCompactPage(currentBands, currentUsedH);
+          currentBands = [];
+          currentUsedH = 0;
+        }
+
+        const freshBudget = getCompactBudget();
+        if (rawBand.bandHeight <= freshBudget) {
+          currentBands = [rawBand];
+          currentUsedH = rawBand.bandHeight;
+          continue;
+        }
+
+        const splitBands = splitOversizedCompactBand(
+          rawBand,
+          freshBudget,
+          contAvailableBodyH,
+          compactTypo
+        );
+        for (const sb of splitBands) {
+          const sbBudget = getCompactBudget();
+          if (currentUsedH + sb.bandHeight <= sbBudget) {
+            currentBands.push(sb);
+            currentUsedH += sb.bandHeight;
+          } else {
+            if (currentBands.length > 0) {
+              pushCompactPage(currentBands, currentUsedH);
+            }
+            currentBands = [sb];
+            currentUsedH = sb.bandHeight;
+          }
+        }
+      }
+
+      if (currentBands.length > 0) {
+        pushCompactPage(currentBands, currentUsedH);
+      }
+    } else if (useGridLayout) {
       let fitsSinglePage = false;
       for (const sc of singlePageCandidateScales) {
         const gm = computeGridMetrics(activeGridBlocks.length, opts.layers, innerWidth, sc);
@@ -1136,6 +2051,7 @@ export function planDharaniSharePosterPages(
               ? `字块 #${startBlockNum}`
               : `字块 #${startBlockNum}–#${endBlockNum}`,
           qrUrl: resolvePageQrUrl(opts, firstBlk.verseIndex, distinctVerses.size === 1),
+          compactBands: [],
           verseCards: [],
           gridBlocks: chunk,
           gridBlockStartIndex: cursor,
@@ -1194,6 +2110,7 @@ export function planDharaniSharePosterPages(
           itemCount: cardsForPage.length,
           rangeLabelZh: buildPageRangeLabelForVerses(cardsForPage),
           qrUrl: resolvePageQrUrl(opts, firstCard.verseIndex, distinctVerses.size === 1),
+          compactBands: [],
           verseCards: cardsForPage,
           gridBlocks: [],
           gridBlockStartIndex: 0,
@@ -1275,6 +2192,7 @@ export function planDharaniSharePosterPages(
         itemCount: 0,
         rangeLabelZh: '经题与扫码卡',
         qrUrl: resolvePageQrUrl(opts, firstVerseIdx, opts.selectedVerseIndices.length === 1),
+        compactBands: [],
         verseCards: [],
         gridBlocks: [],
         gridBlockStartIndex: 0,
@@ -1291,6 +2209,7 @@ export function planDharaniSharePosterPages(
 
     return {
       opts,
+      isCompactInterlinear,
       canvasWidth,
       canvasHeight,
       padX,
@@ -1316,6 +2235,7 @@ export function planDharaniSharePosterPages(
         bottomY: contHeaderBottomY,
       },
       footer,
+      compactTypography: computeCompactTypography(chosenScale),
       gridMetrics: chosenGridMetrics,
       fileBaseName,
       ratioSlug,
@@ -1397,7 +2317,81 @@ function drawFirstPageHeader(
   plan: SharePosterPlan,
   page: PlannedPosterPage
 ): void {
-  const { opts, palette, padX, innerWidth, canvasWidth, firstHeader } = plan;
+  const { opts, isCompactInterlinear, palette, padX, innerWidth, canvasWidth, firstHeader } = plan;
+
+  if (isCompactInterlinear) {
+    const sealReserveW = opts.layers.showBijaSeal ? firstHeader.sealSize + 20 : 0;
+    const titleMaxW = innerWidth - sealReserveW;
+    const centered = !opts.layers.showBijaSeal;
+    const textX = centered ? canvasWidth / 2 : padX;
+
+    let curY = firstHeader.topY;
+    ctx.save();
+    ctx.textAlign = centered ? 'center' : 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = firstHeader.titleFont;
+    ctx.fillStyle = palette.textPrimary;
+    for (const line of firstHeader.titleLines) {
+      curY += Math.round(firstHeader.titleLineHeight * 0.84);
+      ctx.fillText(line, textX, curY, titleMaxW);
+      curY += Math.round(firstHeader.titleLineHeight * 0.16);
+    }
+
+    if (opts.layers.showHeaderMeta) {
+      const pageSuffix = page.totalPages > 1 ? ` · 第 ${page.pageNumber}/${page.totalPages} 页` : '';
+      const rawMeta = `${opts.entry.taishoNo} · ${opts.entry.deityZh}${pageSuffix}`;
+      const metaFont = `600 18px ${FONT_STACK_ZH_SANS}`;
+      const metaText = truncateSingleLine(ctx, rawMeta, metaFont, titleMaxW);
+      ctx.font = metaFont;
+      ctx.fillStyle = palette.gold;
+      ctx.fillText(metaText, textX, curY + 21, titleMaxW);
+      curY += firstHeader.metaRowH;
+    } else if (page.totalPages > 1) {
+      // Subtle inline page badge in top-right when meta line is hidden
+      const tag = `第 ${page.pageNumber}/${page.totalPages} 页`;
+      ctx.font = `700 17px ${FONT_STACK_MONO}`;
+      ctx.fillStyle = palette.compactVerseNum;
+      ctx.textAlign = 'right';
+      ctx.fillText(tag, canvasWidth - padX, firstHeader.bottomY - 12);
+    }
+
+    if (opts.layers.showBijaSeal) {
+      const seal = resolveEntryBijaSeal(opts.entry);
+      const sealSize = firstHeader.sealSize;
+      const sx = canvasWidth - padX - sealSize;
+      const sy = firstHeader.topY;
+
+      ctx.fillStyle = palette.sealBg;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, sealSize, sealSize, 12);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 248, 238, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(sx + 5, sy + 5, sealSize - 10, sealSize - 10, 8);
+      ctx.stroke();
+
+      ctx.fillStyle = palette.sealText;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `400 ${Math.round(sealSize * 0.44)}px ${FONT_STACK_SIDDHAM}`;
+      ctx.fillText(seal.siddham, sx + sealSize / 2, sy + Math.round(sealSize * 0.47));
+      ctx.font = `700 ${Math.round(sealSize * 0.17)}px ${FONT_STACK_IAST}`;
+      ctx.fillText(seal.iast, sx + sealSize / 2, sy + Math.round(sealSize * 0.82));
+    }
+
+    const dividerY = firstHeader.bottomY - 4;
+    ctx.strokeStyle = palette.borderOuter;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padX, dividerY);
+    ctx.lineTo(canvasWidth - padX, dividerY);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
   const sealReserveW = opts.layers.showBijaSeal ? firstHeader.sealSize + 24 : 0;
   const titleMaxW = innerWidth - sealReserveW;
 
@@ -1536,8 +2530,41 @@ function drawContinuationHeader(
   plan: SharePosterPlan,
   page: PlannedPosterPage
 ): void {
-  const { opts, palette, padX, canvasWidth, contHeader } = plan;
+  const { opts, isCompactInterlinear, palette, padX, canvasWidth, contHeader } = plan;
   const topY = contHeader.topY;
+
+  if (isCompactInterlinear) {
+    ctx.save();
+    const pageText = `第 ${page.pageNumber}/${page.totalPages} 页`;
+    ctx.font = `700 18px ${FONT_STACK_MONO}`;
+    const pageTextW = Math.ceil(ctx.measureText(pageText).width);
+    const rightX = canvasWidth - padX;
+    ctx.fillStyle = palette.compactVerseNum;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(pageText, rightX, topY + 25);
+
+    const maxLeftW = Math.max(180, rightX - pageTextW - padX - 18);
+    const leftLabel = opts.layers.showHeaderMeta
+      ? `${opts.entry.titleZh}  ·  ${page.rangeLabelZh}`
+      : opts.entry.titleZh;
+    const leftFont = `700 21px ${FONT_STACK_ZH_SERIF}`;
+    const leftStr = truncateSingleLine(ctx, leftLabel, leftFont, maxLeftW);
+    ctx.font = leftFont;
+    ctx.fillStyle = palette.textPrimary;
+    ctx.textAlign = 'left';
+    ctx.fillText(leftStr, padX, topY + 26, maxLeftW);
+
+    const dividerY = contHeader.bottomY - 4;
+    ctx.strokeStyle = palette.borderOuter;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(padX, dividerY);
+    ctx.lineTo(canvasWidth - padX, dividerY);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
 
   // Right-side page indicator pill
   const pageText = `第 ${page.pageNumber} / ${page.totalPages} 页`;
@@ -1590,6 +2617,10 @@ function drawContinuationHeader(
   ctx.stroke();
 }
 
+/**
+ * Uniformly compact, non-intrusive bottom footer with a small corner QR code on the bottom-right,
+ * official website URL (`https://sarvakosa.com`), and quiet small-print explanation on the left.
+ */
 function drawFooter(
   ctx: CanvasRenderingContext2D,
   plan: SharePosterPlan,
@@ -1597,20 +2628,22 @@ function drawFooter(
 ): void {
   const { opts, palette, padX, innerWidth, canvasHeight, footer } = plan;
   const footerY = canvasHeight - footer.bottomMargin - footer.height;
-  const isCompact = opts.ratio === '3:4';
+  const isRatio34 = opts.ratio === '3:4';
 
   ctx.save();
-  ctx.fillStyle = palette.cardElevated;
+
+  // Quiet hairline separator separating scripture content from corner footer
+  ctx.strokeStyle = palette.borderInner;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(padX, footerY, innerWidth, footer.height, 20);
-  ctx.fill();
-  ctx.strokeStyle = palette.borderOuter;
-  ctx.lineWidth = 2;
+  ctx.moveTo(padX, footerY);
+  ctx.lineTo(padX + innerWidth, footerY);
   ctx.stroke();
 
+  // Small crisp QR code tucked neatly into the bottom-right corner
   const qrSize = footer.qrSize;
-  const qrX = padX + innerWidth - qrSize - (isCompact ? 26 : 30);
-  const qrY = footerY + Math.round((footer.height - qrSize) / 2);
+  const qrX = padX + innerWidth - qrSize;
+  const qrY = footerY + Math.round((footer.height - qrSize) / 2) + 3;
 
   const qrMatrix = encodeQrMatrix(page.qrUrl);
   renderQrToCanvas(ctx, qrMatrix, {
@@ -1619,60 +2652,261 @@ function drawFooter(
     size: qrSize,
     darkColor: palette.qrDark,
     lightColor: '#ffffff',
-    quietZoneModules: 3,
-    cornerRadius: 12,
+    quietZoneModules: 2,
+    cornerRadius: 8,
   });
 
-  const leftX = padX + (isCompact ? 28 : 34);
-  const leftMaxW = qrX - leftX - 24;
-
-  // Pill badge
-  const pillY = footerY + (isCompact ? 22 : 28);
-  const pillH = isCompact ? 34 : 38;
-  const pillW = Math.min(leftMaxW, isCompact ? 270 : 296);
-  ctx.fillStyle = palette.vermilion;
+  // Delicate frame around the small corner QR code
+  ctx.strokeStyle = palette.borderInner;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(leftX, pillY, pillW, pillH, pillH / 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff8ee';
-  ctx.font = `700 ${isCompact ? 19 : 21}px ${FONT_STACK_ZH_SANS}`;
+  ctx.roundRect(qrX, qrY, qrSize, qrSize, 8);
+  ctx.stroke();
+
+  // Quiet small-print official website & explanation on the left (does not distract from reading)
+  const leftX = padX;
+  const leftMaxW = Math.max(200, qrX - leftX - 20);
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('♪ 扫码直达 · 在线聆听梵音', leftX + 20, pillY + pillH / 2 + 1, pillW - 28);
-
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = palette.textPrimary;
-  ctx.font = `700 ${isCompact ? 28 : 31}px ${FONT_STACK_ZH_SERIF}`;
-  ctx.fillText('识别右侧二维码听诵本咒', leftX, footerY + (isCompact ? 96 : 114), leftMaxW);
 
+  // Line 1: Brand + Official Website URL
+  const fsSite = isRatio34 ? 18 : 19;
+  const brandPrefix = '梵音宝典 · 官网 ';
+  const brandFont = `600 ${fsSite}px ${FONT_STACK_ZH_SANS}`;
+  const urlFont = `700 ${fsSite}px ${FONT_STACK_MONO}`;
+  const line1Y = footerY + (isRatio34 ? 32 : 35);
+
+  ctx.font = brandFont;
+  const prefixW = ctx.measureText(brandPrefix).width;
   ctx.fillStyle = palette.textSecondary;
-  ctx.font = `500 ${isCompact ? 20 : 22}px ${FONT_STACK_ZH_SANS}`;
+  ctx.fillText(brandPrefix, leftX, line1Y, leftMaxW);
+
+  if (prefixW < leftMaxW - 60) {
+    ctx.font = urlFont;
+    ctx.fillStyle = palette.lapis;
+    ctx.fillText(OFFICIAL_WEBSITE_URL, leftX + prefixW, line1Y, leftMaxW - prefixW);
+  }
+
+  // Line 2: Small-print QR listening note
+  const fsExplain = isRatio34 ? 15 : 16;
+  const line2Y = footerY + (isRatio34 ? 61 : 67);
+  ctx.font = `500 ${fsExplain}px ${FONT_STACK_ZH_SANS}`;
+  ctx.fillStyle = palette.textMuted;
   ctx.fillText(
-    `音源：${opts.modeLabelZh} · ${opts.voiceLabelZh}`,
+    `长按或扫码听诵本咒音频 · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`,
     leftX,
-    footerY + (isCompact ? 130 : 154),
+    line2Y,
     leftMaxW
   );
 
+  // Line 3: Tiny quiet scope & provenance footnote
   const scopeText =
     page.totalPages > 1
-      ? `本图：${page.rangeLabelZh}（第 ${page.pageNumber}/${page.totalPages} 张）`
+      ? `第 ${page.pageNumber}/${page.totalPages} 页 · ${page.rangeLabelZh}`
       : opts.selectedVerseIndices.length === 1
-        ? `定位：第 ${String(page.firstVerseNumber).padStart(2, '0')} 句梵音跟读`
-        : `定位：共选 ${opts.selectedVerseIndices.length} / ${opts.entry.verses.length} 句同步跟诵`;
-  ctx.fillStyle = palette.gold;
-  ctx.font = `600 ${isCompact ? 20 : 22}px ${FONT_STACK_ZH_SANS}`;
-  ctx.fillText(scopeText, leftX, footerY + (isCompact ? 164 : 194), leftMaxW);
-
+        ? `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句梵音跟读`
+        : `共 ${opts.selectedVerseIndices.length} 句同步跟诵`;
+  const fsFootnote = isRatio34 ? 14 : 15;
+  const line3Y = footerY + (isRatio34 ? 88 : 96);
+  ctx.font = `500 ${fsFootnote}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
-  ctx.font = `500 ${isCompact ? 18 : 19}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillText(
-    '梵音宝典 · Sarva-Dhāraṇī-Kośa (12大梵典库精校)',
+    `${scopeText} · 十二大梵典库精校 · 仅供修学持诵参考`,
     leftX,
-    footerY + (isCompact ? 204 : 240),
+    line3Y,
     leftMaxW
   );
+
   ctx.restore();
+}
+
+/**
+ * Renders Image-2-style compact interlinear horizontal bands:
+ * word-aligned Siddhaṃ, Devanāgarī, IAST, blue Mandarin phonetics, classical zh, IPA,
+ * inline vermilion clause numbers, optional emerald-green meanings, and fine hairline rules.
+ */
+function drawCompactInterlinearBands(
+  ctx: CanvasRenderingContext2D,
+  plan: SharePosterPlan,
+  page: PlannedPosterPage,
+  startY: number
+): void {
+  const { palette, padX, innerWidth, scale, compactTypography: typo } = plan;
+
+  const siddhamFont = `400 ${typo.siddhamFs}px ${FONT_STACK_SIDDHAM}`;
+  const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
+  const iastFont = `600 ${typo.iastFs}px ${FONT_STACK_IAST}`;
+  const classicalFont = `600 ${typo.classicalFs}px ${FONT_STACK_ZH_SERIF}`;
+  const ipaFont = `500 ${typo.ipaFs}px ${FONT_STACK_MONO}`;
+  const meaningZhFont = `500 ${typo.meaningZhFs}px ${FONT_STACK_ZH_SANS}`;
+  const meaningEnFont = `400 italic ${typo.meaningEnFs}px ${FONT_STACK_IAST}`;
+  const numFont = `700 ${typo.numFs}px ${FONT_STACK_MONO}`;
+  const numPadX = Math.round(4 * scale);
+
+  let y = startY;
+
+  for (const band of page.compactBands) {
+    const bandTop = y;
+    let rowY = bandTop + typo.padTop;
+
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    const wrappedLines = band.tokens[0]?.wrappedPlainLines;
+    if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && wrappedLines) {
+      const tok = band.tokens[0];
+      const kind = band.wrappedPlainColorKind ?? 'classical';
+      const font =
+        kind === 'meaningEn' ? meaningEnFont : kind === 'meaningZh' ? meaningZhFont : classicalFont;
+      const color =
+        kind === 'meaningEn'
+          ? palette.textSecondary
+          : kind === 'meaningZh'
+            ? palette.compactMeaning
+            : palette.textPrimary;
+      const lh =
+        kind === 'meaningEn'
+          ? typo.meaningEnLineH
+          : kind === 'meaningZh'
+            ? typo.meaningZhLineH
+            : typo.classicalSlot;
+
+      ctx.font = font;
+      ctx.fillStyle = color;
+      const lines = wrappedLines;
+      for (let i = 0; i < lines.length; i++) {
+        const baseY = rowY + Math.round(lh * 0.78);
+        ctx.fillText(lines[i], padX, baseY, tok.contentWidth);
+        if (i === lines.length - 1 && tok.showVerseNum) {
+          const lineW = Math.min(tok.contentWidth, Math.ceil(ctx.measureText(lines[i]).width));
+          ctx.font = numFont;
+          ctx.fillStyle = palette.compactVerseNum;
+          ctx.fillText(String(tok.verseNumber), padX + lineW + numPadX, baseY);
+          ctx.font = font;
+          ctx.fillStyle = color;
+        }
+        rowY += lh;
+      }
+    } else if (band.tokens.length > 0) {
+      let siddhamBaseY: number | null = null;
+      let devaBaseY: number | null = null;
+      let iastBaseY: number | null = null;
+      let phonBaseY: number | null = null;
+      let classicalBaseY: number | null = null;
+      let ipaBaseY: number | null = null;
+
+      if (band.hasSiddham) {
+        siddhamBaseY = rowY + Math.round(typo.siddhamSlot * 0.78);
+        rowY += typo.siddhamSlot;
+      }
+      if (band.hasDevanagari) {
+        devaBaseY = rowY + Math.round(typo.devaSlot * 0.78);
+        rowY += typo.devaSlot;
+      }
+      if (band.hasIast) {
+        iastBaseY = rowY + Math.round(typo.iastSlot * 0.78);
+        rowY += typo.iastSlot;
+      }
+      if (band.hasModernPhonetic) {
+        phonBaseY = rowY + Math.round(typo.phonSlot * 0.76);
+        rowY += typo.phonSlot;
+      }
+      if (band.hasClassicalZh) {
+        classicalBaseY = rowY + Math.round(typo.classicalSlot * 0.78);
+        rowY += typo.classicalSlot;
+      }
+      if (band.hasIpa) {
+        ipaBaseY = rowY + Math.round(typo.ipaSlot * 0.78);
+        rowY += typo.ipaSlot;
+      }
+
+      // Align crisp vermilion clause number alongside the primary chanting line (Phonetic > IAST > Classical > Siddhaṃ)
+      const numBaseY =
+        phonBaseY ?? iastBaseY ?? classicalBaseY ?? siddhamBaseY ?? devaBaseY ?? ipaBaseY ?? rowY;
+
+      let cursorX = padX;
+      for (const tok of band.tokens) {
+        if (tok.siddham && siddhamBaseY !== null) {
+          ctx.font = siddhamFont;
+          ctx.fillStyle = palette.compactSiddham;
+          ctx.fillText(tok.siddham, cursorX, siddhamBaseY, tok.contentWidth);
+        }
+        if (tok.devanagari && devaBaseY !== null) {
+          ctx.font = devaFont;
+          ctx.fillStyle = palette.textPrimary;
+          ctx.fillText(tok.devanagari, cursorX, devaBaseY, tok.contentWidth);
+        }
+        if (tok.iast && iastBaseY !== null) {
+          ctx.font = iastFont;
+          ctx.fillStyle = palette.compactIast;
+          ctx.fillText(tok.iast, cursorX, iastBaseY, tok.contentWidth);
+        }
+        if (tok.modernRich && tok.modernRich.length > 0 && phonBaseY !== null) {
+          drawPhoneticRichLine(
+            ctx,
+            tok.modernRich,
+            cursorX,
+            phonBaseY,
+            typo.phonFs,
+            palette.compactPhonetic,
+            palette.compactPhoneticSub,
+            tok.contentWidth
+          );
+        }
+        if (tok.classicalZh && classicalBaseY !== null) {
+          ctx.font = classicalFont;
+          ctx.fillStyle = palette.vermilion;
+          ctx.fillText(tok.classicalZh, cursorX, classicalBaseY, tok.contentWidth);
+        }
+        if (tok.ipa && ipaBaseY !== null) {
+          ctx.font = ipaFont;
+          ctx.fillStyle = palette.textMuted;
+          ctx.fillText(tok.ipa, cursorX, ipaBaseY, tok.contentWidth);
+        }
+
+        if (tok.showVerseNum) {
+          ctx.font = numFont;
+          ctx.fillStyle = palette.compactVerseNum;
+          ctx.fillText(String(tok.verseNumber), cursorX + tok.numAnchorWidth + numPadX, numBaseY);
+        }
+
+        cursorX += tok.totalWidth + (tok.isLastInVerse ? typo.clauseGap : typo.wordGap);
+      }
+    }
+
+    if (band.meaningZhLines.length > 0) {
+      rowY += 2;
+      ctx.font = meaningZhFont;
+      ctx.fillStyle = palette.compactMeaning;
+      for (const mLine of band.meaningZhLines) {
+        ctx.fillText(mLine, padX, rowY + Math.round(typo.meaningZhLineH * 0.78), innerWidth);
+        rowY += typo.meaningZhLineH;
+      }
+    }
+
+    if (band.meaningEnLines.length > 0) {
+      rowY += 2;
+      ctx.font = meaningEnFont;
+      ctx.fillStyle = palette.textSecondary;
+      for (const eLine of band.meaningEnLines) {
+        ctx.fillText(eLine, padX, rowY + Math.round(typo.meaningEnLineH * 0.78), innerWidth);
+        rowY += typo.meaningEnLineH;
+      }
+    }
+
+    // Fine horizontal hairline divider under every interlinear band (Image-2 signature rhythm)
+    const ruleY = bandTop + band.bandHeight - 2;
+    ctx.strokeStyle = palette.compactRule;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(padX, ruleY);
+    ctx.lineTo(padX + innerWidth, ruleY);
+    ctx.stroke();
+
+    ctx.restore();
+    y += band.bandHeight;
+  }
 }
 
 /**
@@ -1692,7 +2926,8 @@ export async function renderPlannedPosterPage(
 
   const safePageIdx = Math.max(0, Math.min(plan.totalPages - 1, pageIndex));
   const page = plan.pages[safePageIdx];
-  const { opts, canvasWidth, canvasHeight, padX, innerWidth, palette, scale } = plan;
+  const { opts, isCompactInterlinear, canvasWidth, canvasHeight, padX, innerWidth, palette, scale } =
+    plan;
 
   const canvas = document.createElement('canvas');
   canvas.width = canvasWidth;
@@ -1712,14 +2947,17 @@ export async function renderPlannedPosterPage(
       drawFirstPageHeader(ctx, plan, page);
     }
 
-    // 2. Body Content (strictly bounded within [headerBottomY + 18, footerY - 18])
+    // 2. Body Content (strictly bounded above the compact corner QR footer)
+    const topBuffer = isCompactInterlinear ? 10 : 16;
     const verticalOffset =
-      plan.totalPages === 1 && page.usedBodyHeight > 0
+      !isCompactInterlinear && plan.totalPages === 1 && page.usedBodyHeight > 0
         ? Math.min(36, Math.max(0, Math.floor((page.availableBodyHeight - page.usedBodyHeight) * 0.16)))
         : 0;
-    let bodyY = page.headerBottomY + 18 + verticalOffset;
+    let bodyY = page.headerBottomY + topBuffer + verticalOffset;
 
-    if (page.gridBlocks.length > 0) {
+    if (page.compactBands.length > 0) {
+      drawCompactInterlinearBands(ctx, plan, page, bodyY);
+    } else if (page.gridBlocks.length > 0) {
       const { cols, tileW, tileH, gap } = plan.gridMetrics;
 
       page.gridBlocks.forEach((blk, localIdx) => {
@@ -1944,7 +3182,7 @@ export async function renderPlannedPosterPage(
       ctx.restore();
     }
 
-    // 3. Bottom QR Code & Audio Listening Card
+    // 3. Bottom Compact Corner QR & Official Site Footer
     drawFooter(ctx, plan, page);
 
     const dataUrl = canvas.toDataURL('image/png');

@@ -5,9 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import type { DharaniEntry, DharaniVerse } from '../../src/types/kosaTypes';
 import {
+  buildDefaultPosterLayers,
   buildPosterPageFileName,
   buildPosterZipFileName,
+  DEFAULT_POSTER_LAYOUT_STYLE,
+  DEFAULT_POSTER_THEME,
   extractEntrySiddhamBlocks,
+  OFFICIAL_WEBSITE_URL,
   planDharaniSharePosterPages,
   type PosterLayerSelection,
   type TextMeasureContext,
@@ -375,6 +379,199 @@ describe('Share Poster Automatic Multi-Page Phone-Ratio Pagination', () => {
     expect(plan.totalPages).toBe(1);
     expect(plan.canvasWidth).toBe(1080);
     expect(plan.canvasHeight).toBe(1920);
+  });
+
+  it('defaults to Image-2 compact-interlinear style, light theme, official URL, and 3-layer chanting content', () => {
+    expect(DEFAULT_POSTER_LAYOUT_STYLE).toBe('compact-interlinear');
+    expect(DEFAULT_POSTER_THEME).toBe('xuan-light');
+    expect(OFFICIAL_WEBSITE_URL).toBe('https://sarvakosa.com');
+
+    const sanskritDefaults = buildDefaultPosterLayers(false);
+    expect(sanskritDefaults.showSiddham).toBe(true);
+    expect(sanskritDefaults.showIast).toBe(true);
+    expect(sanskritDefaults.showModernPhoneticZh).toBe(true);
+    expect(sanskritDefaults.showHeaderMeta).toBe(true);
+    expect(sanskritDefaults.showBijaSeal).toBe(false);
+    expect(sanskritDefaults.showClassicalZh).toBe(false);
+    expect(sanskritDefaults.showMeaningZh).toBe(false);
+
+    const chineseDefaults = buildDefaultPosterLayers(true);
+    expect(chineseDefaults.showClassicalZh).toBe(true);
+    expect(chineseDefaults.showSiddham).toBe(false);
+    expect(chineseDefaults.showIast).toBe(false);
+    expect(chineseDefaults.showModernPhoneticZh).toBe(false);
+  });
+
+  it('dramatically compacts long dhāraṇīs in compact-interlinear mode with complete clause coverage and zero overflow', () => {
+    const entry = makeSyntheticEntry(84);
+    const allIndices = Array.from({ length: 84 }, (_, i) => i);
+    const ctx = createMockMeasureContext();
+    const blocks = extractEntrySiddhamBlocks(entry, allIndices, false);
+    const compactLayers = buildDefaultPosterLayers(false);
+
+    for (const ratio of ['9:16', '3:4'] as const) {
+      const compactPlan = planDharaniSharePosterPages(
+        {
+          entry,
+          selectedVerseIndices: allIndices,
+          selectedBlockIds: null,
+          allBlocks: blocks,
+          layers: compactLayers,
+          ratio,
+          theme: DEFAULT_POSTER_THEME,
+          layoutStyle: 'compact-interlinear',
+          qrUrl: 'https://sarvakosa.com/?dharani=dabei&listen=1',
+          buildPageQrUrl: (startVerseIdx, single) =>
+            buildDharaniShareUrl({
+              baseUrl: 'https://sarvakosa.com/',
+              entry,
+              listen: true,
+              startVerseIndex: startVerseIdx,
+              singleVerse: single,
+            }),
+          voiceLabelZh: '古典男声',
+          modeLabelZh: '48kHz 神经VITS',
+        },
+        ctx
+      );
+
+      const verseRowsPlan = planDharaniSharePosterPages(
+        {
+          entry,
+          selectedVerseIndices: allIndices,
+          selectedBlockIds: null,
+          allBlocks: blocks,
+          layers: compactLayers,
+          ratio,
+          theme: DEFAULT_POSTER_THEME,
+          layoutStyle: 'verse-rows',
+          qrUrl: 'https://sarvakosa.com/?dharani=dabei&listen=1',
+          voiceLabelZh: '古典男声',
+          modeLabelZh: '48kHz 神经VITS',
+        },
+        ctx
+      );
+
+      // Compact interlinear must be dramatically more compact than verse-rows cards
+      expect(compactPlan.isCompactInterlinear).toBe(true);
+      expect(compactPlan.totalPages).toBeLessThan(Math.ceil(verseRowsPlan.totalPages / 2));
+
+      const endedVerses = new Set<number>();
+      for (const p of compactPlan.pages) {
+        expect(p.compactBands.length).toBeGreaterThan(0);
+        expect(p.usedBodyHeight).toBeLessThanOrEqual(p.availableBodyHeight);
+        for (const band of p.compactBands) {
+          for (const tok of band.tokens) {
+            if (tok.isLastInVerse) endedVerses.add(tok.verseNumber);
+          }
+        }
+      }
+      expect(endedVerses.size).toBe(84);
+      expect(endedVerses.has(1)).toBe(true);
+      expect(endedVerses.has(84)).toBe(true);
+    }
+  });
+
+  it('uniformly shrinks the corner QR footer across all 3 layout styles and both aspect ratios', () => {
+    const entry = makeSyntheticEntry(6);
+    const indices = [0, 1, 2, 3, 4, 5];
+    const ctx = createMockMeasureContext();
+    const blocks = extractEntrySiddhamBlocks(entry, indices, false);
+    const layers = buildDefaultPosterLayers(false);
+
+    for (const layoutStyle of ['compact-interlinear', 'verse-rows', 'siddham-blocks'] as const) {
+      for (const ratio of ['9:16', '3:4'] as const) {
+        const plan = planDharaniSharePosterPages(
+          {
+            entry,
+            selectedVerseIndices: indices,
+            selectedBlockIds: null,
+            allBlocks: blocks,
+            layers,
+            ratio,
+            theme: 'xuan-light',
+            layoutStyle,
+            qrUrl: 'https://sarvakosa.com/?dharani=test&listen=1',
+            voiceLabelZh: '古典男声',
+            modeLabelZh: '48kHz 神经VITS',
+          },
+          ctx
+        );
+
+        expect(plan.footer.qrSize).toBeLessThanOrEqual(112);
+        expect(plan.footer.qrSize).toBeGreaterThanOrEqual(96);
+        expect(plan.footer.height).toBeLessThanOrEqual(124);
+      }
+    }
+  });
+
+  it('handles compact-interlinear with oversized meaningZh and strictly Chinese-only entries without overflow', () => {
+    const ctx = createMockMeasureContext();
+
+    // 1. Oversized single verse with meaningZh & meaningEn enabled
+    const longEntry = makeSyntheticEntry(1, true);
+    const longBlocks = extractEntrySiddhamBlocks(longEntry, [0], false);
+    const longPlan = planDharaniSharePosterPages(
+      {
+        entry: longEntry,
+        selectedVerseIndices: [0],
+        selectedBlockIds: null,
+        allBlocks: longBlocks,
+        layers: {
+          ...buildDefaultPosterLayers(false),
+          showMeaningZh: true,
+          showMeaningEn: true,
+        },
+        ratio: '3:4',
+        theme: 'sutra-dark',
+        layoutStyle: 'compact-interlinear',
+        qrUrl: 'https://sarvakosa.com/?dharani=long&listen=1',
+        voiceLabelZh: '古典女声',
+        modeLabelZh: '48kHz 神经VITS',
+      },
+      ctx
+    );
+    expect(longPlan.totalPages).toBeGreaterThanOrEqual(1);
+    for (const p of longPlan.pages) {
+      expect(p.usedBodyHeight).toBeLessThanOrEqual(p.availableBodyHeight);
+      expect(p.compactBands.length).toBeGreaterThan(0);
+    }
+
+    // 2. Strictly Chinese-only entry (no IAST, zero Siddham blocks)
+    const chineseEntry: DharaniEntry = {
+      ...makeSyntheticEntry(12),
+      verses: Array.from({ length: 12 }, (_, idx) => ({
+        id: `zh-only-${idx + 1}`,
+        index: idx + 1,
+        iast: '',
+        classicalTranslitZh: '南无喝啰怛那哆啰夜耶南无阿唎耶婆卢羯帝烁钵啰耶',
+        modernPhoneticZh: '',
+        meaningZh: '',
+        meaningEn: '',
+        words: [],
+      })),
+    };
+    const zhPlan = planDharaniSharePosterPages(
+      {
+        entry: chineseEntry,
+        selectedVerseIndices: Array.from({ length: 12 }, (_, i) => i),
+        selectedBlockIds: null,
+        allBlocks: [],
+        layers: buildDefaultPosterLayers(true),
+        ratio: '9:16',
+        theme: 'xuan-light',
+        layoutStyle: 'compact-interlinear',
+        qrUrl: 'https://sarvakosa.com/?dharani=zh-only&listen=1',
+        voiceLabelZh: '古典男声',
+        modeLabelZh: '48kHz 神经VITS',
+      },
+      ctx
+    );
+    expect(zhPlan.totalPages).toBe(1);
+    expect(zhPlan.pages[0].compactBands.length).toBeGreaterThan(0);
+    expect(zhPlan.pages[0].usedBodyHeight).toBeLessThanOrEqual(
+      zhPlan.pages[0].availableBodyHeight
+    );
   });
 });
 
