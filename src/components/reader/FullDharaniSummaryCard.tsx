@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Check, Layers, Sparkles, Link2, ArrowUpRight } from 'lucide-react';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import {
@@ -19,6 +19,8 @@ interface FullDharaniSummaryCardProps {
   config: ScriptVisibilityConfig;
   activeVerseIndex?: number | null;
   onPlayVerse?: (verseArrayIdx: number) => void;
+  onPlaySyllable?: (iast: string) => void;
+  onOpenInterlinearTab?: () => void;
   onToggleBracketIast: () => void;
   sanskritLinks?: MantraWikiLink[];
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
@@ -41,11 +43,18 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   config,
   activeVerseIndex = null,
   onPlayVerse,
+  onPlaySyllable,
+  onOpenInterlinearTab,
   onToggleBracketIast,
   sanskritLinks = [],
   onOpenWikiLinkEntry,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
+
+  useEffect(() => {
+    setShowAllStoneTokens(false);
+  }, [entry.id]);
 
   const chineseOnlyEntry = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const provSummary = useMemo(() => summarizeEntryFieldProvenance(entry), [entry]);
@@ -162,34 +171,133 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 
   if (chineseOnlyEntry) {
     const stoneTokens = entry.provenance.cbetaInterlinearTokens || [];
+    const hasStoneTokens = stoneTokens.length > 0;
+    const displayLimit = showAllStoneTokens ? stoneTokens.length : 120;
+    const visibleStoneTokens = stoneTokens.slice(0, displayLimit);
+    const siddhamOnlyLine = visibleStoneTokens
+      .map((t) => t.siddham)
+      .filter(Boolean)
+      .join(' ');
+    const iastTokensWithAudio = visibleStoneTokens.filter((t) => Boolean(t.iast));
+
     return (
       <section
         id="full-dharani-combined-summary"
         className="verse-card is-chinese-phonetic-summary"
-        aria-label="原典古汉语音译全文"
+        aria-label={hasStoneTokens ? '原典古汉语音译与原载悉昙汇总' : '原典古汉语音译全文'}
       >
         <div className="verse-card-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <Layers size={15} color="var(--accent-vermilion)" />
             <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              原库古汉语陀罗尼全文（共 {entry.verses.length} 句）
+              {hasStoneTokens
+                ? `古汉全文与原载悉昙对照（共 ${entry.verses.length} 句 · 原载 ${stoneTokens.length} 组悉昙/IAST）`
+                : `原库古汉语陀罗尼全文（共 ${entry.verses.length} 句）`}
             </span>
           </div>
 
-          <button
-            id="copy-all-six-summary-btn"
-            type="button"
-            className="btn-scholarly"
-            onClick={() => handleCopy('classical-only', combined.classicalZhFull)}
-          >
-            {copiedKey === 'classical-only' ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copiedKey === 'classical-only' ? '已复制全文' : '复制古汉原文'}</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {hasStoneTokens && onOpenInterlinearTab && (
+              <button
+                type="button"
+                className="btn-scholarly gold"
+                onClick={onOpenInterlinearTab}
+              >
+                <Sparkles size={13} />
+                <span>悉昙逐字对音矩阵 ({stoneTokens.length}字)</span>
+              </button>
+            )}
+            <button
+              id="copy-all-six-summary-btn"
+              type="button"
+              className="btn-scholarly"
+              onClick={() => handleCopy('classical-only', combined.classicalZhFull)}
+            >
+              {copiedKey === 'classical-only' ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copiedKey === 'classical-only' ? '已复制全文' : '复制古汉原文'}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Always-visible authentic CBETA XML <cb:tt> Siddhaṃ & <charDecl> #SD-* IAST (100% real, ZERO reverse-reconstruction) */}
+        {hasStoneTokens && (
+          <>
+            {siddhamOnlyLine && (
+              <div className="script-row is-original-row" style={{ alignItems: 'flex-start' }}>
+                <span className="script-label">
+                  <span>原载悉昙</span>
+                  <ProvenanceBadge
+                    state="db-original"
+                    field="siddham"
+                    compact
+                    customLabel={`● 原典 ${stoneTokens.length}字`}
+                    customTooltip={`【库藏原文】本条 CBETA XML-P5 原典共实载 ${stoneTokens.length} 组 <cb:tt> #SD-* 石刻悉昙梵字；未刻悉昙处不作臆造补全。`}
+                  />
+                </span>
+                <div className="script-content-siddham" style={{ lineHeight: 1.85 }}>
+                  {siddhamOnlyLine}
+                  {stoneTokens.length > displayLimit && (
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '0.45rem' }}>
+                      …（已显示前 {displayLimit}/{stoneTokens.length} 字）
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {iastTokensWithAudio.length > 0 && (
+              <div className="script-row is-reference-row" style={{ alignItems: 'flex-start' }}>
+                <span className="script-label">
+                  <span>字表 IAST</span>
+                  <ProvenanceBadge
+                    state="derived-reference"
+                    field="iast"
+                    compact
+                    customLabel="◇ 悉昙字表转写"
+                    customTooltip="【悉昙字表转写】仅呈现本条 CBETA XML <charDecl> 中与实存 #SD-* 悉昙字一一对应的官方罗马转写（IAST），其余纯古汉处绝不反推臆造。点击音节可发声。"
+                  />
+                </span>
+                <div className="partial-siddham-iast-wrap">
+                  <div className="partial-siddham-iast-chips">
+                    {iastTokensWithAudio.map((tok, i) => (
+                      <button
+                        key={`p-iast-${i}`}
+                        type="button"
+                        className="partial-siddham-iast-chip"
+                        onClick={() => tok.iast && onPlaySyllable?.(tok.iast)}
+                        title={`${tok.siddham || ''} · ${tok.zh} · ${tok.sdRefs?.join(', ') || '#SD-*'}（点击听发音）`}
+                      >
+                        {tok.siddham && (
+                          <span className="siddham-glyph partial-chip-sid">{tok.siddham}</span>
+                        )}
+                        <span className="partial-chip-iast">{tok.iast}</span>
+                        {tok.zh && <span className="partial-chip-zh">{tok.zh}</span>}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="partial-siddham-note-row">
+                    <span>
+                      以上仅列原典实存之 {stoneTokens.length} 组 &lt;cb:tt&gt; 悉昙字及 CBETA &lt;charDecl&gt; 官方转写（其余古汉音译处原典无悉昙，系统不作反推；如需完整梵文底本请点击下方双链）。
+                    </span>
+                    {stoneTokens.length > 120 && (
+                      <button
+                        type="button"
+                        className="orig-link-btn"
+                        onClick={() => setShowAllStoneTokens((prev) => !prev)}
+                      >
+                        {showAllStoneTokens ? '收起至前 120 字 ↑' : `展开全部 ${stoneTokens.length} 字 ↓`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
 
         <div className="script-row is-original-row" style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
-            <span>数据库原文</span>
+            <span>古汉语音译</span>
             <ProvenanceBadge state="db-original" field="classicalTranslitZh" compact />
           </span>
           <div
@@ -205,7 +313,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           <div className="obsidian-wikilink-bar" role="region" aria-label="关联梵文陀罗尼双链">
             <div className="obsidian-wikilink-head">
               <Link2 size={13} />
-              <span>关联梵文陀罗尼双链（他库具完整梵文底本与跟诵）：</span>
+              <span>关联完整梵文陀罗尼双链（他库具 100% 完整梵文底本与整咒跟诵）：</span>
             </div>
             <div className="obsidian-wikilink-chips">
               {sanskritLinks.map((lnk) => (
@@ -229,15 +337,15 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           </div>
         )}
 
-        {/* Collapsed provenance details ONLY if CBETA XML-P5 literally encoded #SD-* Siddhaṃ glyphs */}
-        {stoneTokens.length > 0 && (
+        {/* Collapsible raw #SD-* XML code reference */}
+        {hasStoneTokens && (
           <details className="cbeta-sd-xml-details">
             <summary>
-              查看 CBETA XML-P5 原典附载悉昙外字编码（&lt;cb:tt&gt; #SD-* · 共 {stoneTokens.length} 字）
+              查看 CBETA XML-P5 原始外字编码表（&lt;cb:tt&gt; #SD-* · 共 {stoneTokens.length} 字）
             </summary>
             <div className="cbeta-sd-xml-body">
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                {stoneTokens.slice(0, 60).map((tok, i) => (
+                {visibleStoneTokens.map((tok, i) => (
                   <span
                     key={i}
                     className="authentic-stone-token-pill"
@@ -261,9 +369,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                     )}
                   </span>
                 ))}
-              </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-                说明：以上悉昙字元取自 CBETA XML-P5 原文件内嵌之 &lt;cb:tt&gt;（#SD-*）单字外字标注，并非全咒梵文本；正文中严格维持原典古文原貌。
               </div>
             </div>
           </details>

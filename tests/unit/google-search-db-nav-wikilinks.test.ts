@@ -7,6 +7,7 @@ import { Header } from '../../src/components/layout/Header';
 import { CbetaSearchResultsView } from '../../src/components/search/CbetaSearchResultsView';
 import { DharaniReader } from '../../src/components/reader/DharaniReader';
 import { FullDharaniSummaryCard } from '../../src/components/reader/FullDharaniSummaryCard';
+import { VerseBlock } from '../../src/components/reader/VerseBlock';
 import { searchAllByDatabase, filterEntriesInDatabaseDirectory } from '../../src/core/search/searchEngine';
 import { collectEntrySources } from '../../src/core/sources/entrySources';
 import { buildReaderEntryFromCanonItem } from '../../src/services/canon/canonLibraryService';
@@ -279,5 +280,100 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     );
     expect(summaryHtml).toContain('◇ 悉昙字表转写');
     expect(summaryHtml).toContain('● 原典原载');
+  });
+
+  it('10. Partial-<cb:tt> DB1 Fangshan entries (e.g. F28n1071 0006a14, 571 tokens) directly display authentic Siddhaṃ + CBETA <charDecl> IAST and keep exact 1-to-1 clause alignment', () => {
+    const fs14 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0006a1401')!;
+    expect(fs14).toBeDefined();
+    expect(fs14.provenance.cbetaInterlinearTokens?.length).toBe(571);
+
+    // Exact 1-to-1 clause alignment (no clause dropped by English stopword filtering)
+    expect(fs14.verses.length).toBe(486);
+    expect(fs14.verses[127].classicalTranslitZh).toBe('薩吠囉乞鏟䓛㗚挽覩麼麼');
+    expect(fs14.verses[127].iast).toBe('save rakṣaṃ kurvantu mama');
+    expect(fs14.verses[132].classicalTranslitZh).toBe('吽');
+    expect(fs14.verses[132].iast).toBe('hūṃ');
+    expect(fs14.verses[133].classicalTranslitZh).toBe('豽嚕唵');
+    expect(fs14.verses[133].iast).toBe('trūṃ');
+
+    // DharaniReader shows 悉昙逐字对音 (571), 古汉与原载悉昙 tab, and meta pill
+    const readerHtml = renderToStaticMarkup(
+      React.createElement(DharaniReader, {
+        entry: fs14,
+        allEntries: BUILTIN_DHARANI_CORPUS,
+        canonCatalog: SAMPLE_CANON,
+        scriptConfig: DEFAULT_SCRIPT_CFG,
+        onScriptConfigChange: () => {},
+        isBookmarked: false,
+        onToggleBookmark: () => {},
+        playbackState: {
+          isPlaying: false,
+          currentVerseIndex: null,
+          currentSyllableIndex: null,
+          currentSyllableInfo: null,
+          currentSyllableClassicalZh: '',
+          currentSyllableModernZh: '',
+          syllableProgress: 0,
+          verseProgress: 0,
+          rate: 1,
+          loopVerse: false,
+          autoScroll: true,
+          mode: 'neural-vits-48k',
+          voice: 'male',
+          omDroneActive: false,
+          backendOnline: true,
+          spriteCount: 612,
+        },
+        onPlayAllVerses: () => {},
+        onStopPlayback: () => {},
+        onPlaySingleVerse: () => {},
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(readerHtml).toContain('parallel-tab-interlinear');
+    expect(readerHtml).toContain('悉昙逐字对音');
+    expect(readerHtml).toContain('571');
+    expect(readerHtml).toContain('古汉与原载悉昙');
+    expect(readerHtml).toContain('含 571 字原载悉昙与字表IAST');
+
+    // FullDharaniSummaryCard shows always-visible 原载悉昙 + 字表 IAST + 古汉语音译
+    const summaryHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: fs14,
+        config: DEFAULT_SCRIPT_CFG,
+        onToggleBracketIast: () => {},
+        onOpenInterlinearTab: () => {},
+      })
+    );
+    expect(summaryHtml).toContain('原载悉昙');
+    expect(summaryHtml).toContain('● 原典 571字');
+    expect(summaryHtml).toContain('字表 IAST');
+    expect(summaryHtml).toContain('◇ 悉昙字表转写');
+    expect(summaryHtml).toContain('悉昙逐字对音矩阵 (571字)');
+    expect(summaryHtml).toContain('𑖭');
+    expect(summaryHtml).toContain('ptā');
+    expect(summaryHtml).toContain('ko');
+    expect(summaryHtml).toContain('ṭī');
+
+    // VerseBlock on mixed verse v1 renders both unbroken 原典古汉音 and authentic 原载悉昙/IAST chips
+    const v1Html = renderToStaticMarkup(
+      React.createElement(VerseBlock, {
+        verse: fs14.verses[0],
+        config: DEFAULT_SCRIPT_CFG,
+        isVersePlaying: false,
+        activeSyllableIndex: null,
+        verseProgress: 0,
+        autoScroll: false,
+        onPlayVerse: () => {},
+        onPlaySyllable: () => {},
+      })
+    );
+    expect(v1Html).toContain('原典古汉音');
+    expect(v1Html).toContain(fs14.verses[0].classicalTranslitZh);
+    expect(v1Html).toContain('原载悉昙/IAST');
+    expect(v1Html).toContain('𑖭');
+    expect(v1Html).toContain('ptā');
+    expect(v1Html).toContain('颯');
+    expect(v1Html).toContain('跢');
   });
 });

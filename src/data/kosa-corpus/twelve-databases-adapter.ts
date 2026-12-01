@@ -591,8 +591,35 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
       ? rec.reconstructedIast
       : tokenIastJoined || 'namaḥ sarvabuddhabodhisattvebhyaḥ | oṃ sarva-tathāgata-hṛdaya-dhāraṇī svāhā';
 
-  const iastLines = splitIastIntoVerseLines(iastText, 12);
-  const zhLines = splitChineseIntoVerseLines(rec.plainChineseText, iastLines.length);
+  const rawAlignedIastClauses = (rec.reconstructedIast || '')
+    .split('|')
+    .map((s) =>
+      s
+        .replace(/[ṃṁm]\u0310/g, 'ṃ')
+        .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1ṃ')
+        .replace(/ṁ/g, 'ṃ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+  const rawAlignedZhClauses = (rec.plainChineseText || '')
+    .split(/[｜|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const hasExactClauseAlignment =
+    rawAlignedIastClauses.length > 0 &&
+    rawAlignedIastClauses.length === rawAlignedZhClauses.length &&
+    (!rec.clauseOrigins ||
+      rec.clauseOrigins.length === 0 ||
+      rawAlignedIastClauses.length === rec.clauseOrigins.length);
+
+  const iastLines = hasExactClauseAlignment
+    ? rawAlignedIastClauses
+    : splitIastIntoVerseLines(iastText, 12);
+  const zhLines = hasExactClauseAlignment
+    ? rawAlignedZhClauses
+    : splitChineseIntoVerseLines(rec.plainChineseText, iastLines.length);
 
   const cbTtTokens = rec.tokens.filter(
     (t) => t.tokenType === 'cb_tt' && Boolean(t.iast || t.siddhamUnicode || t.siddhamRef)

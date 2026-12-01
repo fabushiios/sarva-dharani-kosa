@@ -155,7 +155,9 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const lastHandledNavNonceRef = useRef<number>(-1);
   const interlinearTokens = entry.provenance.cbetaInterlinearTokens || [];
-  const hasCompleteInterlinearTab = hasCompleteSanskrit && interlinearTokens.length > 0;
+  // Show the 悉昙逐字对音 tab for EVERY entry carrying real CBETA XML <cb:tt> #SD-* glyphs & IAST
+  // (e.g. all 544 annotated DB1 Fangshan records including F28n1071 0006a14 with 571 tokens!)
+  const hasInterlinearTab = interlinearTokens.length > 0;
 
   // Obsidian-style forward links (for Chinese-only DB1/DB2 entries) & backlinks (for Sanskrit entries)
   const chineseEntrySanskritLinks = useMemo(
@@ -236,7 +238,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
       return;
     }
 
-    if (navigationRequest.target === 'interlinear' && hasCompleteInterlinearTab) {
+    if (navigationRequest.target === 'interlinear' && hasInterlinearTab) {
       setActiveParallelTab('interlinear');
       return;
     }
@@ -279,7 +281,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
       );
       return () => window.clearTimeout(timer);
     }
-  }, [navigationRequest, hasDharani, hasCompleteInterlinearTab, entry.verses, visibleVerseLimit, scriptConfig, onScriptConfigChange]);
+  }, [navigationRequest, hasDharani, hasInterlinearTab, entry.verses, visibleVerseLimit, scriptConfig, onScriptConfigChange]);
 
   const effectiveVerseLimit =
     playbackState.isPlaying &&
@@ -351,9 +353,13 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 <span>{dbMeta.labelZh}</span>
               </span>
               <span className="taisho-pill">{entry.taishoNo}</span>
-              {hasCompleteSanskrit && (
-                <span className="entry-kind-pill is-sanskrit">含梵文底本</span>
-              )}
+              {hasCompleteSanskrit ? (
+                <span className="entry-kind-pill is-sanskrit">含完整梵文底本</span>
+              ) : interlinearTokens.length > 0 ? (
+                <span className="entry-kind-pill is-phonetic">
+                  含 {interlinearTokens.length} 字原载悉昙与字表IAST
+                </span>
+              ) : null}
             </div>
 
             <h1 id="reader-entry-title" className="reader-clean-title">
@@ -625,7 +631,13 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   onClick={() => setActiveParallelTab('dharani')}
                 >
                   <ScrollText size={15} />
-                  <span>{hasCompleteSanskrit ? '梵本咒文对照' : '陀罗尼原文'}</span>
+                  <span>
+                    {hasCompleteSanskrit
+                      ? '梵本咒文对照'
+                      : interlinearTokens.length > 0
+                      ? '古汉与原载悉昙'
+                      : '古汉语陀罗尼'}
+                  </span>
                   <span className="parallel-tab-badge">{entry.verses.length}句</span>
                 </button>
               )}
@@ -646,7 +658,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
             </>
           )}
 
-          {hasCompleteInterlinearTab && (
+          {hasInterlinearTab && (
             <button
               id="parallel-tab-interlinear"
               type="button"
@@ -685,7 +697,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
             />
           )}
 
-          {activeParallelTab === 'interlinear' && hasCompleteInterlinearTab && (
+          {activeParallelTab === 'interlinear' && hasInterlinearTab && (
             <div id="reader-interlinear-section">
               <CbetaSiddhamInterlinearView
                 cbetaId={entry.provenance.cbetaId}
@@ -741,6 +753,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 config={scriptConfig}
                 activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
                 onPlayVerse={hasCompleteSanskrit ? onPlaySingleVerse : undefined}
+                onPlaySyllable={onPlaySingleSyllable}
+                onOpenInterlinearTab={hasInterlinearTab ? () => setActiveParallelTab('interlinear') : undefined}
                 onToggleBracketIast={() =>
                   onScriptConfigChange({
                     ...scriptConfig,

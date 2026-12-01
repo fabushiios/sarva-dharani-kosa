@@ -1923,6 +1923,70 @@ mark.google-suggest-mark {
   opacity: 0.85;
 }
 
+.partial-siddham-iast-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.partial-siddham-iast-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  align-items: center;
+}
+
+.partial-siddham-iast-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+
+.partial-siddham-iast-chip:hover {
+  border-color: var(--accent-vermilion, #9e2a2b);
+  background: var(--accent-vermilion-soft, rgba(158, 42, 43, 0.08));
+}
+
+.partial-chip-sid {
+  font-size: 1.05rem;
+  color: var(--accent-vermilion, #9e2a2b);
+}
+
+.partial-chip-iast {
+  font-family: var(--font-iast, 'Gentium Plus', serif);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--accent-lapis, #1e40af);
+}
+
+[data-theme='dark'] .partial-chip-iast {
+  color: #93c5fd;
+}
+
+.partial-chip-zh {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.partial-siddham-note-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
 @media (max-width: 1120px) {
   .google-header-search-box {
     grid-column: 1 / -1;

@@ -717,6 +717,26 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   </div>
                 ) : null;
 
+              const isLongParaWithTt = Boolean(
+                p.text.length > 180 && (p.siddhamLine || p.cbetaIastLine || (p.ttTokens && p.ttTokens.length > 0))
+              );
+              const siddhamPreview =
+                p.ttTokens && p.ttTokens.length > 90
+                  ? `${p.ttTokens
+                      .slice(0, 90)
+                      .map((t) => t.siddhamUnicode)
+                      .filter(Boolean)
+                      .join(' ')} …（共 ${p.ttTokens.length} 字，下方可展开全表）`
+                  : p.siddhamLine;
+              const iastPreview =
+                p.ttTokens && p.ttTokens.length > 90 && !inTextQuery.trim()
+                  ? `${p.ttTokens
+                      .slice(0, 90)
+                      .map((t) => t.cbetaIast)
+                      .filter(Boolean)
+                      .join(' ')} …（共 ${p.ttTokens.length} 字）`
+                  : p.cbetaIastLine;
+
               const cbetaTtBlock =
                 p.siddhamLine || p.cbetaIastLine || (p.ttTokens && p.ttTokens.length > 0) ? (
                   <div className="orig-cbeta-tt-box" aria-label="CBETA XML 原载悉昙与字表转写">
@@ -726,19 +746,19 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                         {p.ttTokens ? `（${p.ttTokens.length} 组 #SD-*）` : ''}
                       </span>
                     </div>
-                    {p.siddhamLine && (
+                    {siddhamPreview && (
                       <div className="orig-cbeta-tt-row">
                         <span className="orig-cbeta-tt-label">悉昙原刻</span>
                         <span className="siddham-glyph orig-cbeta-tt-siddham">
-                          {p.siddhamLine}
+                          {siddhamPreview}
                         </span>
                       </div>
                     )}
-                    {p.cbetaIastLine && (
+                    {iastPreview && (
                       <div className="orig-cbeta-tt-row">
                         <span className="orig-cbeta-tt-label">字表转写</span>
                         <span className="orig-cbeta-tt-iast">
-                          {renderTextWithQueryHighlight(p.cbetaIastLine, inTextQuery)}
+                          {renderTextWithQueryHighlight(iastPreview, inTextQuery)}
                         </span>
                       </div>
                     )}
@@ -782,8 +802,9 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               if (!range || inTextQuery.trim()) {
                 return (
                   <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
+                    {isLongParaWithTt && cbetaTtBlock}
                     <p className={cls}>{renderTextWithQueryHighlight(p.text, inTextQuery)}</p>
-                    {cbetaTtBlock}
+                    {!isLongParaWithTt && cbetaTtBlock}
                     {inlineLinkStrip}
                   </div>
                 );
@@ -791,6 +812,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
               return (
                 <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
+                  {isLongParaWithTt && cbetaTtBlock}
                   <p className={cls}>
                     {p.text.slice(0, range[0])}
                     <mark
@@ -807,7 +829,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                     </mark>
                     {p.text.slice(range[1])}
                   </p>
-                  {cbetaTtBlock}
+                  {!isLongParaWithTt && cbetaTtBlock}
                   {inlineLinkStrip}
                 </div>
               );

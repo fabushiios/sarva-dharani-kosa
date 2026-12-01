@@ -249,6 +249,34 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   }, [isVersePlaying, effectiveActiveSylIndex, autoScroll]);
 
   if (isChineseOnly) {
+    // Extract ONLY authentic stone-carved <cb:tt> Siddhaṃ + CBETA <charDecl> IAST tokens
+    // actually present on this verse (zero reverse-reconstructed Sanskrit for unmarked syllables!)
+    const authenticStoneTokens: Array<{ siddham: string; iast: string; zh: string }> = [];
+    const ttLineMatch = (verse.tangNoteZh || '').match(/石经原刻悉昙对音：([^｜]+)/);
+    if (ttLineMatch) {
+      for (const part of ttLineMatch[1].split('·')) {
+        const cleaned = part.trim();
+        const m = cleaned.match(/^([^\s(]+)\(([^=)]+)=([^)]+)\)$/);
+        if (m) {
+          authenticStoneTokens.push({
+            siddham: m[1].trim(),
+            iast: m[2].trim(),
+            zh: m[3].trim(),
+          });
+        }
+      }
+    } else if (verse.originalIastTokens && verse.originalIastTokens.length > 0) {
+      for (const tokIast of verse.originalIastTokens) {
+        const cleanIast = tokIast.trim();
+        if (!cleanIast) continue;
+        authenticStoneTokens.push({
+          siddham: iastToSiddham(cleanIast),
+          iast: cleanIast,
+          zh: '',
+        });
+      }
+    }
+
     return (
       <article
         ref={cardRef}
@@ -287,6 +315,38 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             {verse.classicalTranslitZh}
           </div>
         </div>
+
+        {authenticStoneTokens.length > 0 && (
+          <div className="script-row is-reference-row" style={{ alignItems: 'flex-start' }}>
+            <span className="script-label">
+              <span>原载悉昙/IAST</span>
+              <ProvenanceBadge
+                state="derived-reference"
+                field="iast"
+                compact
+                customLabel="◇ 悉昙字表转写"
+                customTooltip="【原载悉昙 + 字表转写】仅展示本句 CBETA XML <cb:tt> 实刻之悉昙梵字与 <charDecl> #SD-* 官方罗马转写，点击可听发音。"
+              />
+            </span>
+            <div className="partial-siddham-iast-chips">
+              {authenticStoneTokens.map((tok, tIdx) => (
+                <button
+                  key={`${verse.id}-st-${tIdx}`}
+                  type="button"
+                  className="partial-siddham-iast-chip"
+                  onClick={() => tok.iast && onPlaySyllable(tok.iast)}
+                  title={`点击听取 ${tok.iast} 发音`}
+                >
+                  {tok.siddham && (
+                    <span className="siddham-glyph partial-chip-sid">{tok.siddham}</span>
+                  )}
+                  <span className="partial-chip-iast">{tok.iast}</span>
+                  {tok.zh && <span className="partial-chip-zh">{tok.zh}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </article>
     );
   }
