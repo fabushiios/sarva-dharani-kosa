@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   X,
   Share2,
@@ -12,6 +12,10 @@ import {
   AlignLeft,
   Link2,
   Loader2,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Package,
 } from 'lucide-react';
 import '../../styles/shareModal.css';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
@@ -23,14 +27,19 @@ import {
   buildDharaniShareUrl,
   getDefaultShareBaseUrl,
 } from '../../core/share/shareUrlCodec';
+import { buildStoreZipBlob } from '../../core/share/zipArchive';
 import {
+  buildPosterPageFileName,
+  buildPosterZipFileName,
   extractEntrySiddhamBlocks,
-  renderDharaniSharePoster,
+  planDharaniSharePosterPages,
+  renderPlannedPosterPage,
   type PosterAspectRatio,
   type PosterLayerSelection,
   type PosterLayoutStyle,
   type PosterThemeId,
   type RenderedSharePoster,
+  type SharePosterPlan,
 } from '../../services/share/sharePosterRenderer';
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { PhoneticText } from '../common/PhoneticText';
@@ -67,6 +76,14 @@ const LAYER_OPTIONS: Array<{ key: keyof PosterLayerSelection; label: string }> =
   { key: 'showBijaSeal', label: '本尊种子字印' },
   { key: 'showHeaderMeta', label: '经号与本尊标签' },
 ];
+
+const MAX_CACHED_PAGES = 10;
+const INITIAL_BLOCK_PICKER_LIMIT = 120;
+const MAX_MULTI_NATIVE_SHARE_FILES = 9;
+
+function yieldToMainThread(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
 
 export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   entry,
@@ -130,7 +147,10 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     ) {
       return new Set([initialVerseIndex]);
     }
-    const defaultCount = Math.min(entry.verses.length, entry.verses.length <= 6 ? entry.verses.length : 4);
+    const defaultCount = Math.min(
+      entry.verses.length,
+      entry.verses.length <= 6 ? entry.verses.length : 4
+    );
     return new Set(Array.from({ length: defaultCount }, (_, i) => i));
   });
 
@@ -153,9 +173,11 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   // `null` means all extracted blocks in selected verses are active; otherwise explicit subset
   const [customBlockSet, setCustomBlockSet] = useState<Set<string> | null>(null);
   const [showBlockPicker, setShowBlockPicker] = useState<boolean>(true);
+  const [blockRenderLimit, setBlockRenderLimit] = useState<number>(INITIAL_BLOCK_PICKER_LIMIT);
 
-  // Reset block subset if verse selection changes and invalidates IDs
+  // Reset block subset & display window if verse selection changes and invalidates IDs
   useEffect(() => {
+    setBlockRenderLimit(INITIAL_BLOCK_PICKER_LIMIT);
     setCustomBlockSet((prev) => {
       if (!prev) return null;
       const validIds = new Set(allBlocks.map((b) => b.id));
@@ -164,90 +186,170 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     });
   }, [allBlocks]);
 
+  const effectiveLayoutStyle: PosterLayoutStyle =
+    layoutStyle === 'siddham-blocks' && allBlocks.length === 0 ? 'verse-rows' : layoutStyle;
+
   const [baseUrlInput, setBaseUrlInput] = useState<string>(() => getDefaultShareBaseUrl());
   const [autoListenOnScan, setAutoListenOnScan] = useState<boolean>(true);
+
+  const buildPageQrUrl = useCallback(
+    (startVerseIdx: number, isSingleVersePage: boolean) => {
+      const isSingle = isSingleVersePage && entry.verses.length > 1;
+      return buildDharaniShareUrl({
+        baseUrl: baseUrlInput,
+        entry,
+        listen: autoListenOnScan,
+        startVerseIndex: startVerseIdx,
+        singleVerse: isSingle,
+        voice: playbackState.voice,
+        mode: playbackState.mode,
+      });
+    },
+    [baseUrlInput, entry, autoListenOnScan, playbackState.voice, playbackState.mode]
+  );
 
   const qrUrl = useMemo(() => {
     const firstVerse = sortedVerseIndices.length > 0 ? sortedVerseIndices[0] : 0;
     const isSingleVerse = sortedVerseIndices.length === 1 && entry.verses.length > 1;
-    return buildDharaniShareUrl({
-      baseUrl: baseUrlInput,
-      entry,
-      listen: autoListenOnScan,
-      startVerseIndex: firstVerse,
-      singleVerse: isSingleVerse,
-      voice: playbackState.voice,
-      mode: playbackState.mode,
-    });
-  }, [
-    baseUrlInput,
-    entry,
-    autoListenOnScan,
-    sortedVerseIndices,
-    playbackState.voice,
-    playbackState.mode,
-  ]);
+    return buildPageQrUrl(firstVerse, isSingleVerse);
+  }, [buildPageQrUrl, sortedVerseIndices, entry.verses.length]);
 
+  // Two-stage paginated state:
+  // 1) `posterPlan` holds fast layout pagination for ALL pages (zero PNGs encoded yet).
+  // 2) `pageCacheRef` caches up to MAX_CACHED_PAGES rendered PNG pages on demand.
+  const [posterPlan, setPosterPlan] = useState<SharePosterPlan | null>(null);
+  const [currentPageIndex, setCurrentPageIndex] = useState<number>(0);
   const [renderedPoster, setRenderedPoster] = useState<RenderedSharePoster | null>(null);
-  const [isRendering, setIsRendering] = useState<boolean>(true);
+  const [isPlanning, setIsPlanning] = useState<boolean>(true);
+  const [isRenderingPage, setIsRenderingPage] = useState<boolean>(true);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [copiedAction, setCopiedAction] = useState<'image' | 'link' | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+    mode: 'zip' | 'share';
+  } | null>(null);
+
+  const pageCacheRef = useRef<Map<number, RenderedSharePoster>>(new Map());
+  const batchCancelledRef = useRef<boolean>(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const putPageInCache = useCallback((pageIdx: number, rendered: RenderedSharePoster) => {
+    const cache = pageCacheRef.current;
+    if (cache.has(pageIdx)) {
+      cache.delete(pageIdx);
+    }
+    cache.set(pageIdx, rendered);
+    while (cache.size > MAX_CACHED_PAGES) {
+      const oldestKey = cache.keys().next().value;
+      if (typeof oldestKey === 'number') {
+        cache.delete(oldestKey);
+      } else {
+        break;
+      }
+    }
+  }, []);
 
   const canNativeShare = useMemo(() => {
     return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   }, []);
 
-  // Close on Escape
+  const totalPages = posterPlan?.totalPages ?? 1;
+  const clampedPageIndex = Math.max(0, Math.min(totalPages - 1, currentPageIndex));
+  const currentPageSummary = posterPlan?.pages[clampedPageIndex] ?? null;
+
+  const goToPrevPage = useCallback(() => {
+    setCurrentPageIndex((prev) => Math.max(0, prev - 1));
+  }, []);
+
+  const goToNextPage = useCallback(() => {
+    setCurrentPageIndex((prev) => Math.min(Math.max(0, totalPages - 1), prev + 1));
+  }, [totalPages]);
+
+  // Keyboard shortcuts: Escape closes, Left/Right arrows switch pages
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isTyping || totalPages <= 1) return;
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToPrevPage();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToNextPage();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, totalPages, goToPrevPage, goToNextPage]);
 
-  // Debounced live poster rendering
+  // Stage 1: Debounced fast pagination planning (re-runs on any option change)
   useEffect(() => {
     if (sortedVerseIndices.length === 0) {
+      setPosterPlan(null);
       setRenderedPoster(null);
-      setIsRendering(false);
+      setIsPlanning(false);
+      setIsRenderingPage(false);
       return;
     }
 
     let cancelled = false;
-    setIsRendering(true);
+    setIsPlanning(true);
     setRenderError(null);
 
-    const timer = window.setTimeout(() => {
-      renderDharaniSharePoster({
-        entry,
-        selectedVerseIndices: sortedVerseIndices,
-        selectedBlockIds: customBlockSet,
-        allBlocks,
-        layers,
-        ratio,
-        theme: posterTheme,
-        layoutStyle,
-        qrUrl,
-        voiceLabelZh: playbackState.voice === 'female' ? '古典女声' : '古典男声',
-        modeLabelZh: MODE_LABELS_ZH[playbackState.mode] || '48kHz 神经VITS',
-      })
-        .then((res) => {
-          if (!cancelled) {
-            setRenderedPoster(res);
+    const timer = window.setTimeout(async () => {
+      try {
+        if (typeof document !== 'undefined' && 'fonts' in document) {
+          try {
+            await document.fonts.ready;
+          } catch {
+            // Proceed with fallback fonts
           }
-        })
-        .catch((err: unknown) => {
-          if (!cancelled) {
-            setRenderError(err instanceof Error ? err.message : String(err));
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setIsRendering(false);
-          }
+        }
+        if (cancelled) return;
+
+        const plan = planDharaniSharePosterPages({
+          entry,
+          selectedVerseIndices: sortedVerseIndices,
+          selectedBlockIds: customBlockSet,
+          allBlocks,
+          layers,
+          ratio,
+          theme: posterTheme,
+          layoutStyle: effectiveLayoutStyle,
+          qrUrl,
+          buildPageQrUrl,
+          voiceLabelZh: playbackState.voice === 'female' ? '古典女声' : '古典男声',
+          modeLabelZh: MODE_LABELS_ZH[playbackState.mode] || '48kHz 神经VITS',
         });
-    }, 90);
+
+        if (cancelled) return;
+        pageCacheRef.current.clear();
+        setPosterPlan(plan);
+        setCurrentPageIndex((prev) => Math.max(0, Math.min(plan.totalPages - 1, prev)));
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setRenderError(err instanceof Error ? err.message : String(err));
+          setPosterPlan(null);
+          setRenderedPoster(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsPlanning(false);
+        }
+      }
+    }, 80);
 
     return () => {
       cancelled = true;
@@ -261,11 +363,84 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     layers,
     ratio,
     posterTheme,
-    layoutStyle,
+    effectiveLayoutStyle,
     qrUrl,
+    buildPageQrUrl,
     playbackState.voice,
     playbackState.mode,
   ]);
+
+  // Stage 2: On-demand rendering of the active page + silent neighbor pre-warming
+  useEffect(() => {
+    if (!posterPlan) {
+      setIsRenderingPage(false);
+      return;
+    }
+
+    const targetIdx = Math.max(0, Math.min(posterPlan.totalPages - 1, currentPageIndex));
+    const cached = pageCacheRef.current.get(targetIdx);
+
+    let cancelled = false;
+    let prewarmTimer: number | null = null;
+
+    const schedulePrewarmNeighbors = () => {
+      if (posterPlan.totalPages <= 1) return;
+      prewarmTimer = window.setTimeout(async () => {
+        const neighborIndices = [targetIdx + 1, targetIdx - 1].filter(
+          (i) => i >= 0 && i < posterPlan.totalPages && !pageCacheRef.current.has(i)
+        );
+        for (const nIdx of neighborIndices) {
+          if (cancelled) return;
+          try {
+            const res = await renderPlannedPosterPage(posterPlan, nIdx);
+            if (!cancelled) {
+              putPageInCache(nIdx, res);
+            }
+          } catch {
+            // Silent prewarm failure; main render path surfaces errors if needed
+          }
+          await yieldToMainThread();
+        }
+      }, 60);
+    };
+
+    if (cached) {
+      setRenderedPoster(cached);
+      setIsRenderingPage(false);
+      setRenderError(null);
+      schedulePrewarmNeighbors();
+      return () => {
+        cancelled = true;
+        if (prewarmTimer !== null) window.clearTimeout(prewarmTimer);
+      };
+    }
+
+    setIsRenderingPage(true);
+    setRenderError(null);
+
+    renderPlannedPosterPage(posterPlan, targetIdx)
+      .then((res) => {
+        if (cancelled) return;
+        putPageInCache(targetIdx, res);
+        setRenderedPoster(res);
+        schedulePrewarmNeighbors();
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setRenderError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsRenderingPage(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (prewarmTimer !== null) window.clearTimeout(prewarmTimer);
+    };
+  }, [posterPlan, currentPageIndex, putPageInCache]);
 
   const toggleLayer = (key: keyof PosterLayerSelection) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -350,18 +525,92 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     });
   };
 
-  const handleDownloadPng = () => {
-    if (!renderedPoster) return;
+  const triggerBlobDownload = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = renderedPoster.dataUrl;
-    a.download = renderedPoster.fileName;
+    a.href = url;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  const handleDownloadCurrentPng = () => {
+    if (!renderedPoster) return;
+    triggerBlobDownload(renderedPoster.blob, renderedPoster.fileName);
+  };
+
+  const handleDownloadAllZip = async () => {
+    if (!posterPlan || posterPlan.totalPages <= 1 || batchProgress) return;
+    batchCancelledRef.current = false;
+    setBatchProgress({ done: 0, total: posterPlan.totalPages, mode: 'zip' });
+
+    try {
+      const zipFiles: Array<{ name: string; data: Uint8Array }> = [];
+      for (let i = 0; i < posterPlan.totalPages; i++) {
+        if (batchCancelledRef.current) return;
+        const cached = pageCacheRef.current.get(i);
+        const pagePoster = cached ?? (await renderPlannedPosterPage(posterPlan, i));
+        const buf = await pagePoster.blob.arrayBuffer();
+        zipFiles.push({
+          name: buildPosterPageFileName(posterPlan, i),
+          data: new Uint8Array(buf),
+        });
+        setBatchProgress({ done: i + 1, total: posterPlan.totalPages, mode: 'zip' });
+        if ((i + 1) % 2 === 0) {
+          await yieldToMainThread();
+        }
+      }
+
+      if (batchCancelledRef.current) return;
+      const zipBlob = buildStoreZipBlob(zipFiles);
+      triggerBlobDownload(zipBlob, buildPosterZipFileName(posterPlan));
+    } catch (err: unknown) {
+      setRenderError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchProgress(null);
+    }
   };
 
   const handleNativeShare = async () => {
-    if (!renderedPoster) return;
+    if (!renderedPoster || !posterPlan || batchProgress) return;
+
+    // When multi-page set is compact (<= 9 images, e.g. WeChat Moments / Xiaohongshu),
+    // try native multi-image share first so users can share/save the entire carousel in one tap.
+    if (posterPlan.totalPages > 1 && posterPlan.totalPages <= MAX_MULTI_NATIVE_SHARE_FILES) {
+      batchCancelledRef.current = false;
+      setBatchProgress({ done: 0, total: posterPlan.totalPages, mode: 'share' });
+      try {
+        const pngFiles: File[] = [];
+        for (let i = 0; i < posterPlan.totalPages; i++) {
+          if (batchCancelledRef.current) return;
+          const cached = pageCacheRef.current.get(i);
+          const pagePoster = cached ?? (await renderPlannedPosterPage(posterPlan, i));
+          putPageInCache(i, pagePoster);
+          pngFiles.push(
+            new File([pagePoster.blob], pagePoster.fileName, { type: 'image/png' })
+          );
+          setBatchProgress({ done: i + 1, total: posterPlan.totalPages, mode: 'share' });
+          await yieldToMainThread();
+        }
+        setBatchProgress(null);
+        if (batchCancelledRef.current) return;
+
+        if (navigator.canShare && navigator.canShare({ files: pngFiles })) {
+          await navigator.share({
+            files: pngFiles,
+            title: `${entry.titleZh} · 全套 ${posterPlan.totalPages} 张梵音分享卡`,
+            text: `扫码聆听《${entry.titleZh}》48kHz 古典梵语持诵`,
+          });
+          return;
+        }
+      } catch {
+        setBatchProgress(null);
+        // Fall through to single-page share / download below
+      }
+    }
+
     try {
       const pngFile = new File([renderedPoster.blob], renderedPoster.fileName, {
         type: 'image/png',
@@ -369,7 +618,10 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       if (navigator.canShare && navigator.canShare({ files: [pngFile] })) {
         await navigator.share({
           files: [pngFile],
-          title: `${entry.titleZh} · 梵音分享卡`,
+          title:
+            totalPages > 1
+              ? `${entry.titleZh} · 第 ${clampedPageIndex + 1}/${totalPages} 张`
+              : `${entry.titleZh} · 梵音分享卡`,
           text: `扫码聆听《${entry.titleZh}》48kHz 古典梵语持诵`,
         });
         return;
@@ -377,17 +629,16 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       await navigator.share({
         title: `${entry.titleZh} · 梵音宝典`,
         text: `点击聆听《${entry.titleZh}》48kHz 古典梵语持诵`,
-        url: qrUrl,
+        url: currentPageSummary?.qrUrl || qrUrl,
       });
     } catch {
-      // Fallback to direct download if user cancels or WebView blocks file share
-      handleDownloadPng();
+      handleDownloadCurrentPng();
     }
   };
 
   const handleCopyImage = async () => {
     if (!renderedPoster || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
-      handleDownloadPng();
+      handleDownloadCurrentPng();
       return;
     }
     try {
@@ -397,17 +648,42 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       setCopiedAction('image');
       window.setTimeout(() => setCopiedAction(null), 2000);
     } catch {
-      handleDownloadPng();
+      handleDownloadCurrentPng();
     }
   };
 
   const handleCopyLink = () => {
-    navigator.clipboard?.writeText(qrUrl);
+    navigator.clipboard?.writeText(currentPageSummary?.qrUrl || qrUrl);
     setCopiedAction('link');
     window.setTimeout(() => setCopiedAction(null), 2000);
   };
 
+  const handlePreviewTouchStart = (e: React.TouchEvent) => {
+    if (totalPages <= 1 || e.touches.length !== 1) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handlePreviewTouchEnd = (e: React.TouchEvent) => {
+    if (totalPages <= 1 || !touchStartRef.current || e.changedTouches.length === 0) return;
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (dx < 0) goToNextPage();
+      else goToPrevPage();
+    }
+  };
+
   const activeBlockCount = customBlockSet ? customBlockSet.size : allBlocks.length;
+  const visiblePickerBlocks = useMemo(
+    () => allBlocks.slice(0, blockRenderLimit),
+    [allBlocks, blockRenderLimit]
+  );
+
+  const isBusy = isPlanning || isRenderingPage;
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
@@ -415,7 +691,15 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
             <QrCode size={20} color="var(--accent-vermilion)" />
-            <h3 style={{ fontSize: '1.02rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <h3
+              style={{
+                fontSize: '1.02rem',
+                fontWeight: 700,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
               生成手机分享海报（含扫码聆听音频）· {entry.titleZh}
             </h3>
           </div>
@@ -438,7 +722,9 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
             onClick={() => setMobilePane('preview')}
           >
             <Smartphone size={14} />
-            <span>海报预览与分享</span>
+            <span>
+              海报预览{totalPages > 1 ? ` (${clampedPageIndex + 1}/${totalPages}张)` : '与分享'}
+            </span>
           </button>
           <button
             type="button"
@@ -446,7 +732,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
             onClick={() => setMobilePane('controls')}
           >
             <Sparkles size={14} />
-            <span>选悉昙字块与拼读组合</span>
+            <span>内容与句段设置</span>
           </button>
         </div>
 
@@ -464,34 +750,40 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                   <Smartphone size={15} color="var(--accent-vermilion)" />
                   <span>1. 手机图片比例、配色与版式</span>
                 </span>
-                <span className="share-section-hint">高清 1080p 竖版海报</span>
+                <span className="share-section-hint">超长自动分页 · 固定手机比例免滚动</span>
               </div>
 
               <div className="share-option-pills">
                 <button
                   type="button"
                   className={`script-toggle-chip ${ratio === '9:16' ? 'active' : ''}`}
-                  onClick={() => setRatio('9:16')}
+                  onClick={() => {
+                    setRatio('9:16');
+                    setCurrentPageIndex(0);
+                  }}
                 >
                   9:16 标准手机竖屏 (1080×1920)
                 </button>
                 <button
                   type="button"
                   className={`script-toggle-chip ${ratio === '3:4' ? 'active' : ''}`}
-                  onClick={() => setRatio('3:4')}
+                  onClick={() => {
+                    setRatio('3:4');
+                    setCurrentPageIndex(0);
+                  }}
                 >
                   3:4 社交图文比例 (1080×1440)
                 </button>
-                <button
-                  type="button"
-                  className={`script-toggle-chip ${ratio === '9:16-long' ? 'active' : ''}`}
-                  onClick={() => setRatio('9:16-long')}
-                >
-                  9:16 手机自适应长图 (全句展开)
-                </button>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.6rem',
+                  justifyContent: 'space-between',
+                }}
+              >
                 <div className="share-option-pills">
                   <button
                     type="button"
@@ -512,18 +804,33 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                 <div className="share-option-pills">
                   <button
                     type="button"
-                    className={`preset-mode-pill ${layoutStyle === 'verse-rows' ? 'active' : ''}`}
-                    onClick={() => setLayoutStyle('verse-rows')}
-                    title="按句纵向排列所选文种与注音层"
+                    className={`preset-mode-pill ${
+                      effectiveLayoutStyle === 'verse-rows' ? 'active' : ''
+                    }`}
+                    onClick={() => {
+                      setLayoutStyle('verse-rows');
+                      setCurrentPageIndex(0);
+                    }}
+                    title="按句纵向排列所选文种与注音层，超长自动分多张标准手机图"
                   >
                     <AlignLeft size={13} />
                     <span>逐句对照排版</span>
                   </button>
                   <button
                     type="button"
-                    className={`preset-mode-pill ${layoutStyle === 'siddham-blocks' ? 'active' : ''}`}
-                    onClick={() => setLayoutStyle('siddham-blocks')}
-                    title="将每一块勾选的悉昙字与拼读/IAST 排成方格字帖"
+                    className={`preset-mode-pill ${
+                      effectiveLayoutStyle === 'siddham-blocks' ? 'active' : ''
+                    }`}
+                    disabled={allBlocks.length === 0}
+                    onClick={() => {
+                      setLayoutStyle('siddham-blocks');
+                      setCurrentPageIndex(0);
+                    }}
+                    title={
+                      allBlocks.length === 0
+                        ? '当前条目无悉昙字块，已自动使用逐句排版'
+                        : '将每一块勾选的悉昙字与拼读/IAST 排成方格字帖，超长自动分页'
+                    }
                   >
                     <Grid size={13} />
                     <span>悉昙字块方格帖</span>
@@ -540,30 +847,34 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                   <span>2. 自由组合图片显示内容（可任意多选）</span>
                 </span>
                 <div className="share-option-pills">
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                    onClick={() => applyLayerPreset('core3')}
-                  >
-                    悉昙+拼读+IAST
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                    onClick={() => applyLayerPreset('siddham-only')}
-                  >
-                    仅悉昙字
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                    onClick={() => applyLayerPreset('chanting')}
-                  >
-                    助读全套
-                  </button>
+                  {!isChineseOnly && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
+                        onClick={() => applyLayerPreset('core3')}
+                      >
+                        悉昙+拼读+IAST
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
+                        onClick={() => applyLayerPreset('siddham-only')}
+                      >
+                        仅悉昙字
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
+                        onClick={() => applyLayerPreset('chanting')}
+                      >
+                        助读全套
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="btn-scholarly"
@@ -609,6 +920,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                     onClick={() => {
                       setSelectedVerseSet(new Set([0]));
                       setCustomBlockSet(null);
+                      setCurrentPageIndex(0);
                     }}
                   >
                     仅首句
@@ -621,6 +933,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                       onClick={() => {
                         setSelectedVerseSet(new Set([0, 1, 2]));
                         setCustomBlockSet(null);
+                        setCurrentPageIndex(0);
                       }}
                     >
                       前 3 句
@@ -635,9 +948,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                         new Set(Array.from({ length: entry.verses.length }, (_, i) => i))
                       );
                       setCustomBlockSet(null);
-                      if (entry.verses.length > 6 && ratio !== '9:16-long') {
-                        setRatio('9:16-long');
-                      }
+                      setCurrentPageIndex(0);
                     }}
                   >
                     全选 ({entry.verses.length}句)
@@ -661,8 +972,12 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                         第{String(v.index).padStart(2, '0')}句
                       </span>
                       <span className="share-verse-preview">
-                        <span className="share-verse-sid">{previewSid.slice(0, 14)}</span>
-                        <span className="share-verse-iast">{v.iast}</span>
+                        <span className="share-verse-sid">
+                          {Array.from(previewSid).slice(0, 8).join('')}
+                        </span>
+                        <span className="share-verse-iast">
+                          {v.iast || v.classicalTranslitZh}
+                        </span>
                       </span>
                     </button>
                   );
@@ -710,29 +1025,59 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                 </div>
 
                 {showBlockPicker && (
-                  <div className="share-siddham-grid">
-                    {allBlocks.map((blk) => {
-                      const isSelected = customBlockSet
-                        ? customBlockSet.has(blk.id)
-                        : true;
-                      return (
-                        <button
-                          key={blk.id}
-                          type="button"
-                          className={`share-siddham-chip ${isSelected ? 'checked' : ''}`}
-                          onClick={() => toggleSingleBlock(blk.id)}
-                          title={`点击勾选或取消该字块：${blk.iast}`}
-                        >
-                          <span className="share-check-box">{isSelected ? '✓' : ''}</span>
-                          <span className="share-chip-sid">{blk.siddham}</span>
-                          <span className="share-chip-phon">
-                            <PhoneticText text={blk.modernZh} />
-                          </span>
-                          <span className="share-chip-iast">{blk.iast}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <>
+                    <div className="share-siddham-grid">
+                      {visiblePickerBlocks.map((blk) => {
+                        const isSelected = customBlockSet
+                          ? customBlockSet.has(blk.id)
+                          : true;
+                        return (
+                          <button
+                            key={blk.id}
+                            type="button"
+                            className={`share-siddham-chip ${isSelected ? 'checked' : ''}`}
+                            onClick={() => toggleSingleBlock(blk.id)}
+                            title={`点击勾选或取消该字块：${blk.iast}`}
+                          >
+                            <span className="share-check-box">{isSelected ? '✓' : ''}</span>
+                            <span className="share-chip-sid">{blk.siddham}</span>
+                            <span className="share-chip-phon">
+                              <PhoneticText text={blk.modernZh} />
+                            </span>
+                            <span className="share-chip-iast">{blk.iast}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {allBlocks.length > blockRenderLimit && (
+                      <div className="share-block-more-bar">
+                        <span className="share-section-hint">
+                          为保持流畅，当前展示前 {blockRenderLimit} / {allBlocks.length} 块（全量均会参与海报分页）
+                        </span>
+                        <div className="share-option-pills">
+                          <button
+                            type="button"
+                            className="btn-scholarly"
+                            style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
+                            onClick={() =>
+                              setBlockRenderLimit((n) => Math.min(allBlocks.length, n + 120))
+                            }
+                          >
+                            展开更多 (+120)
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-scholarly"
+                            style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
+                            onClick={() => setBlockRenderLimit(allBlocks.length)}
+                          >
+                            全部显示
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -773,99 +1118,222 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                 </button>
               </div>
               <div className="share-section-hint" style={{ wordBreak: 'break-all' }}>
-                扫码识别地址：{qrUrl}
+                扫码识别地址：{currentPageSummary?.qrUrl || qrUrl}
               </div>
             </div>
           </div>
 
-          {/* Right Live Mobile Poster Preview & Export Actions */}
+          {/* Right Live Mobile Poster Preview & Multi-Image Switcher */}
           <div
             className={`share-preview-pane ${
               mobilePane === 'controls' ? 'is-hidden-mobile' : ''
             }`}
           >
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <div className="share-preview-header">
+              <div className="share-preview-title">
                 实时手机海报预览{' '}
-                {renderedPoster ? `(${renderedPoster.width} × ${renderedPoster.height} px)` : ''}
+                {posterPlan ? `(${posterPlan.canvasWidth} × ${posterPlan.canvasHeight} px)` : ''}
               </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                手机端可直接点击下方分享或长按图片保存相册
-              </div>
-            </div>
-
-            <div className="share-phone-frame">
-              <div className="share-poster-scroll-viewport">
-                {isRendering && !renderedPoster ? (
-                  <div
-                    style={{
-                      height: '420px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '0.6rem',
-                      color: '#52453a',
-                      fontSize: '0.82rem',
-                    }}
-                  >
-                    <Loader2 size={24} className="spin-icon" />
-                    <span>正在排版渲染高清梵音海报...</span>
-                  </div>
-                ) : renderError ? (
-                  <div style={{ padding: '1.5rem', color: '#9e2a2b', fontSize: '0.8rem' }}>
-                    渲染失败：{renderError}
-                  </div>
-                ) : renderedPoster ? (
-                  <img
-                    src={renderedPoster.dataUrl}
-                    alt={`${entry.titleZh} 梵音分享海报`}
-                    className="share-poster-img"
-                  />
-                ) : null}
+              <div className="share-preview-subtitle">
+                {totalPages > 1
+                  ? `已自动拆分为 ${totalPages} 张标准手机图 · 左右切换/滑动浏览，免滚动`
+                  : '刚好手机比例免滚动 · 点击分享或长按图片保存相册'}
               </div>
             </div>
 
-            {renderedPoster && renderedPoster.truncatedVerseCount > 0 && (
-              <div
-                style={{
-                  width: '100%',
-                  padding: '0.45rem 0.65rem',
-                  borderRadius: 'var(--radius-xs)',
-                  background: 'var(--accent-gold-soft)',
-                  border: '1px solid var(--accent-gold-border)',
-                  fontSize: '0.73rem',
-                  color: 'var(--accent-gold)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.4rem',
-                }}
-              >
-                <span>当前单屏比例自动省略末尾 {renderedPoster.truncatedVerseCount} 项</span>
+            {/* Zero-Scroll Exact-Ratio Phone Preview Stage */}
+            <div className="share-phone-stage">
+              {totalPages > 1 && (
                 <button
+                  id="share-poster-prev-edge-btn"
                   type="button"
-                  className="btn-scholarly gold"
-                  style={{ padding: '0.18rem 0.48rem', fontSize: '0.7rem' }}
-                  onClick={() => setRatio('9:16-long')}
+                  className="share-stage-nav-btn prev"
+                  disabled={clampedPageIndex <= 0}
+                  onClick={goToPrevPage}
+                  aria-label="上一张图片"
+                  title="上一张图片 (←)"
                 >
-                  切换手机长图全显
+                  <ChevronLeft size={18} />
                 </button>
+              )}
+
+              <div
+                className="share-phone-frame"
+                onTouchStart={handlePreviewTouchStart}
+                onTouchEnd={handlePreviewTouchEnd}
+              >
+                <div
+                  className={`share-poster-viewport ${
+                    ratio === '3:4' ? 'ratio-3-4' : 'ratio-9-16'
+                  }`}
+                >
+                  {isBusy && !renderedPoster ? (
+                    <div className="share-poster-placeholder">
+                      <Loader2 size={24} className="spin-icon" />
+                      <span>正在智能分页并渲染高清手机图...</span>
+                    </div>
+                  ) : renderError ? (
+                    <div className="share-poster-error">渲染失败：{renderError}</div>
+                  ) : renderedPoster ? (
+                    <>
+                      <img
+                        src={renderedPoster.dataUrl}
+                        alt={`${entry.titleZh} 梵音分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张`}
+                        className="share-poster-img"
+                      />
+                      {isBusy && (
+                        <div className="share-poster-updating-pill" aria-live="polite">
+                          <Loader2 size={13} className="spin-icon" />
+                          <span>切换渲染中…</span>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              {totalPages > 1 && (
+                <button
+                  id="share-poster-next-edge-btn"
+                  type="button"
+                  className="share-stage-nav-btn next"
+                  disabled={clampedPageIndex >= totalPages - 1}
+                  onClick={goToNextPage}
+                  aria-label="下一张图片"
+                  title="下一张图片 (→)"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              )}
+            </div>
+
+            {/* Multi-Image Switcher Bar (Zero Scroll — Tap/Swipe/Jump Between Exact-Ratio Pages) */}
+            {posterPlan && totalPages > 1 && currentPageSummary && (
+              <div className="share-pager-card" aria-label="多张海报切换导航">
+                <div className="share-pager-meta">
+                  <span className="share-pager-badge">
+                    <Layers size={12} />
+                    <span>
+                      第 {clampedPageIndex + 1} / {totalPages} 张
+                    </span>
+                  </span>
+                  <span className="share-pager-range">{currentPageSummary.rangeLabelZh}</span>
+                </div>
+
+                <div className="share-pager-controls">
+                  <button
+                    id="share-poster-prev-btn"
+                    type="button"
+                    className="share-pager-step-btn"
+                    disabled={clampedPageIndex <= 0}
+                    onClick={goToPrevPage}
+                  >
+                    <ChevronLeft size={14} />
+                    <span>上一张</span>
+                  </button>
+
+                  {totalPages <= 7 ? (
+                    <div className="share-pager-pills" role="tablist" aria-label="选择海报页码">
+                      {posterPlan.pages.map((p) => (
+                        <button
+                          key={p.pageIndex}
+                          type="button"
+                          role="tab"
+                          aria-selected={p.pageIndex === clampedPageIndex}
+                          className={`share-pager-num-btn ${
+                            p.pageIndex === clampedPageIndex ? 'active' : ''
+                          }`}
+                          onClick={() => setCurrentPageIndex(p.pageIndex)}
+                          title={`第 ${p.pageNumber} 张 · ${p.rangeLabelZh}`}
+                        >
+                          {p.pageNumber}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <select
+                      id="share-poster-page-select"
+                      className="share-pager-select"
+                      value={clampedPageIndex}
+                      onChange={(e) => setCurrentPageIndex(Number(e.target.value))}
+                      aria-label="快速跳转至指定图片"
+                    >
+                      {posterPlan.pages.map((p) => (
+                        <option key={p.pageIndex} value={p.pageIndex}>
+                          第 {p.pageNumber}/{totalPages} 张 · {p.rangeLabelZh}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <button
+                    id="share-poster-next-btn"
+                    type="button"
+                    className="share-pager-step-btn"
+                    disabled={clampedPageIndex >= totalPages - 1}
+                    onClick={goToNextPage}
+                  >
+                    <span>下一张</span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
               </div>
             )}
 
+            {/* Batch Export Progress Bar */}
+            {batchProgress && (
+              <div className="share-batch-progress-box" aria-live="polite">
+                <div className="share-batch-progress-head">
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Loader2 size={13} className="spin-icon" />
+                    <span>
+                      {batchProgress.mode === 'zip' ? '正在打包全套图片' : '正在准备多图分享'}{' '}
+                      ({batchProgress.done} / {batchProgress.total})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-scholarly"
+                    style={{ padding: '0.14rem 0.44rem', fontSize: '0.68rem' }}
+                    onClick={() => {
+                      batchCancelledRef.current = true;
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+                <div className="share-batch-progress-track">
+                  <div
+                    className="share-batch-progress-fill"
+                    style={{
+                      width: `${Math.round(
+                        (batchProgress.done / Math.max(1, batchProgress.total)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Export & Share Action Buttons */}
             <div className="share-preview-actions">
               {canNativeShare && (
                 <button
                   id="share-poster-native-btn"
                   type="button"
                   className="btn-scholarly primary"
-                  style={{ width: '100%', padding: '0.58rem 1rem', fontSize: '0.86rem' }}
-                  disabled={!renderedPoster || isRendering}
+                  style={{ width: '100%', padding: '0.56rem 0.9rem', fontSize: '0.84rem' }}
+                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
                   onClick={handleNativeShare}
                 >
                   <Share2 size={15} />
-                  <span>一键调用手机/系统分享图片</span>
+                  <span>
+                    {totalPages > 1 && totalPages <= MAX_MULTI_NATIVE_SHARE_FILES
+                      ? `一键分享全部 ${totalPages} 张标准手机图`
+                      : totalPages > 1
+                        ? `一键分享当前图（第 ${clampedPageIndex + 1}/${totalPages} 张）`
+                        : '一键调用手机/系统分享图片'}
+                  </span>
                 </button>
               )}
 
@@ -874,26 +1342,48 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                   id="share-poster-download-btn"
                   type="button"
                   className={`btn-scholarly ${canNativeShare ? 'gold' : 'primary'}`}
-                  style={{ padding: '0.52rem 0.75rem' }}
-                  disabled={!renderedPoster || isRendering}
-                  onClick={handleDownloadPng}
+                  style={{ padding: '0.5rem 0.65rem', fontSize: '0.79rem' }}
+                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                  onClick={handleDownloadCurrentPng}
                 >
-                  <Download size={15} />
-                  <span>下载高清 PNG</span>
+                  <Download size={14} />
+                  <span>
+                    {totalPages > 1 ? `下载第 ${clampedPageIndex + 1} 张` : '下载高清 PNG'}
+                  </span>
                 </button>
 
                 <button
                   id="share-poster-copy-img-btn"
                   type="button"
                   className="btn-scholarly"
-                  style={{ padding: '0.52rem 0.75rem' }}
-                  disabled={!renderedPoster || isRendering}
+                  style={{ padding: '0.5rem 0.65rem', fontSize: '0.79rem' }}
+                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
                   onClick={handleCopyImage}
                 >
-                  {copiedAction === 'image' ? <Check size={15} /> : <Copy size={15} />}
-                  <span>{copiedAction === 'image' ? '图片已复制' : '复制图片'}</span>
+                  {copiedAction === 'image' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>
+                    {copiedAction === 'image'
+                      ? '图片已复制'
+                      : totalPages > 1
+                        ? '复制当前图'
+                        : '复制图片'}
+                  </span>
                 </button>
               </div>
+
+              {totalPages > 1 && (
+                <button
+                  id="share-poster-download-all-zip-btn"
+                  type="button"
+                  className="btn-scholarly gold"
+                  style={{ width: '100%', padding: '0.52rem 0.85rem', fontSize: '0.81rem' }}
+                  disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
+                  onClick={handleDownloadAllZip}
+                >
+                  <Package size={15} />
+                  <span>打包下载全部 {totalPages} 张图片 (ZIP)</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
