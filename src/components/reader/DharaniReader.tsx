@@ -43,8 +43,10 @@ import {
   resolveEntryDatabaseId,
 } from '../../core/databases/databaseCatalog';
 import {
+  canChantDharaniEntry,
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
+  isFangshanReconstructedChantableEntry,
 } from '../../core/provenance/fieldProvenance';
 import {
   findBacklinksForSanskritEntry,
@@ -130,6 +132,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const hasDharani = entry.verses.length > 0;
   const hasCompleteSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
+  const isFangshanReconstructed = useMemo(
+    () => isFangshanReconstructedChantableEntry(entry),
+    [entry]
+  );
+  const canChant = useMemo(() => canChantDharaniEntry(entry), [entry]);
   const isChineseOnly = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const dbId = useMemo(() => resolveEntryDatabaseId(entry), [entry]);
   const dbMeta = useMemo(() => getDatabaseMeta(dbId), [dbId]);
@@ -355,6 +362,14 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               <span className="taisho-pill">{entry.taishoNo}</span>
               {hasCompleteSanskrit ? (
                 <span className="entry-kind-pill is-sanskrit">含完整梵文底本</span>
+              ) : isFangshanReconstructed && interlinearTokens.length > 0 ? (
+                <span className="entry-kind-pill is-sanskrit">
+                  原刻悉昙 {interlinearTokens.length}字 ＋ 林氏法拟构补全
+                </span>
+              ) : isFangshanReconstructed ? (
+                <span className="entry-kind-pill is-phonetic">
+                  林氏法拟构补全参考（可跟诵）
+                </span>
               ) : interlinearTokens.length > 0 ? (
                 <span className="entry-kind-pill is-phonetic">
                   含 {interlinearTokens.length} 字原载悉昙与字表IAST
@@ -375,7 +390,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
           </div>
 
           <div className="reader-clean-actions">
-            {hasCompleteSanskrit &&
+            {canChant &&
               (playbackState.isPlaying ? (
                 <button
                   id="hero-stop-chant-btn"
@@ -416,7 +431,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 <span>显示与工具</span>
               </summary>
               <div className="reader-more-popover">
-                {hasCompleteSanskrit && (
+                {canChant && (
                   <div className="reader-more-section">
                     <div className="reader-more-section-title">显示文字层级</div>
                     <div className="reader-more-checks-grid">
@@ -442,7 +457,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   </div>
                 )}
 
-                {hasCompleteSanskrit && (
+                {canChant && (
                   <div className="reader-more-section">
                     <div className="reader-more-section-title">梵音语音与音频导出</div>
                     <div className="reader-more-chips">
@@ -568,18 +583,18 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
           </div>
         </header>
 
-        {hasCompleteSanskrit && isExporting && (
+        {canChant && isExporting && (
           <div className="reader-export-progress" role="status">
             <Loader2 size={14} className="spin-icon" />
             <span>正在合成导出 {exportingFormat?.toUpperCase()} ({exportProgress?.percent ?? 5}%)…</span>
           </div>
         )}
-        {hasCompleteSanskrit && exportError && !isExporting && (
+        {canChant && exportError && !isExporting && (
           <div className="reader-export-progress is-error" role="alert">
             <span>导出提示：{exportError}</span>
           </div>
         )}
-        {hasCompleteSanskrit && latestExported && !isExporting && (
+        {canChant && latestExported && !isExporting && (
           <div className="reader-export-progress">
             <span>音频已生成：{latestExported.fileName}</span>
             <a href={latestExported.url} download={latestExported.fileName} className="btn-scholarly primary">
@@ -634,6 +649,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   <span>
                     {hasCompleteSanskrit
                       ? '梵本咒文对照'
+                      : isFangshanReconstructed
+                      ? '咒文对照与跟诵'
                       : interlinearTokens.length > 0
                       ? '古汉与原载悉昙'
                       : '古汉语陀罗尼'}
@@ -714,7 +731,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 <div className="meta-box-label">所属数据库与提要</div>
                 <div>{entry.meritsAndSummaryZh}</div>
               </div>
-              {entry.recitationTipsZh && hasCompleteSanskrit && (
+              {entry.recitationTipsZh && canChant && (
                 <div className="meta-box">
                   <div className="meta-box-label">声明学持诵要诀</div>
                   <div>{entry.recitationTipsZh}</div>
@@ -752,13 +769,19 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 entry={entry}
                 config={scriptConfig}
                 activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
-                onPlayVerse={hasCompleteSanskrit ? onPlaySingleVerse : undefined}
+                onPlayVerse={canChant ? onPlaySingleVerse : undefined}
                 onPlaySyllable={onPlaySingleSyllable}
                 onOpenInterlinearTab={hasInterlinearTab ? () => setActiveParallelTab('interlinear') : undefined}
                 onToggleBracketIast={() =>
                   onScriptConfigChange({
                     ...scriptConfig,
                     showPhoneticIastBracket: !scriptConfig.showPhoneticIastBracket,
+                  })
+                }
+                onToggleHideDerivedReference={() =>
+                  onScriptConfigChange({
+                    ...scriptConfig,
+                    hideDerivedReference: !scriptConfig.hideDerivedReference,
                   })
                 }
                 sanskritLinks={chineseEntrySanskritLinks}
@@ -802,10 +825,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   </div>
                 )}
 
-              {(entry.verses.length > 1 || hasCompleteSanskrit) &&
+              {(entry.verses.length > 1 || canChant) &&
                 entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => {
                   const isVersePlaying =
-                    hasCompleteSanskrit &&
+                    canChant &&
                     playbackState.isPlaying &&
                     playbackState.currentVerseIndex === verse.index;
                   return (

@@ -24,7 +24,7 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from './core/databases/databaseCatalog';
-import { hasEntryCompleteOriginalSanskrit } from './core/provenance/fieldProvenance';
+import { canChantDharaniEntry } from './core/provenance/fieldProvenance';
 import { FIRST_SCREEN_CORPUS } from './data/firstScreenCorpus';
 import {
   getCloudCorpusSnapshot,
@@ -318,7 +318,7 @@ export const App: React.FC = () => {
     if (
       activeEntry?.verses &&
       activeEntry.verses.length > 0 &&
-      hasEntryCompleteOriginalSanskrit(activeEntry)
+      canChantDharaniEntry(activeEntry)
     ) {
       sanskritAudioEngine.prewarmVerses(activeEntry.verses, 3);
     }
@@ -425,7 +425,7 @@ export const App: React.FC = () => {
     if (
       pendingDeepLink.listen &&
       matched.verses.length > 0 &&
-      hasEntryCompleteOriginalSanskrit(matched)
+      canChantDharaniEntry(matched)
     ) {
       setQrListenBanner({
         entryId: matched.id,
@@ -874,7 +874,7 @@ export const App: React.FC = () => {
   }, []);
 
   const hasPlayableSanskrit = Boolean(
-    effectiveAudioEntry && hasEntryCompleteOriginalSanskrit(effectiveAudioEntry)
+    effectiveAudioEntry && canChantDharaniEntry(effectiveAudioEntry)
   );
 
   const showBottomAudioBar = Boolean(
@@ -920,7 +920,7 @@ export const App: React.FC = () => {
 
           {qrListenBanner &&
             activeEntry &&
-            hasEntryCompleteOriginalSanskrit(activeEntry) &&
+            canChantDharaniEntry(activeEntry) &&
             qrListenBanner.entryId === activeEntry.id && (
               <div className="qr-listen-landing-banner" role="region" aria-label="二维码扫码音频直达">
                 <div className="qr-listen-banner-main">

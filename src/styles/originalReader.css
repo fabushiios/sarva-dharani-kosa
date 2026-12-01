@@ -1987,6 +1987,26 @@ mark.google-suggest-mark {
   line-height: 1.5;
 }
 
+.fangshan-dual-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.35rem;
+  border-radius: 7px;
+  background: var(--bg-elevated, #f8fafc);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+[data-theme='dark'] .fangshan-dual-legend {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 @media (max-width: 1120px) {
   .google-header-search-box {
     grid-column: 1 / -1;

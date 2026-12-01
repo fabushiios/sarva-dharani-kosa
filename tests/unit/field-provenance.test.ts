@@ -354,16 +354,16 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     const fangshan141 = BUILTIN_DHARANI_CORPUS.find(
       (e) => e.id === 'db1-fangshan-F28n1071_pF28p0141a2301'
     )!;
-    // Verse 1: "nama stryadhvikānāṃ" with <cb:tt> ma=莫
+    // Verse 1: "namas tryadhvikānāṃ" with <cb:tt> ma=莫 (aligned across word-final sandhi -s)
     const v1IastSegs = resolveVerseMixedSegments(fangshan141.verses[0], 'iast');
     expect(v1IastSegs).toEqual([
-      { text: 'nama stryadhvikānāṃ', origin: 'derived-reference' },
+      { text: 'namas tryadhvikānāṃ', origin: 'derived-reference' },
     ]);
     const v1SidSegs = resolveVerseMixedSegments(fangshan141.verses[0], 'siddham');
     expect(v1SidSegs).toEqual([
       { text: '𑖡', origin: 'derived-reference' },
-      { text: '𑖦', origin: 'db-original' },
-      { text: ' 𑖭𑖿𑖝𑖿𑖨𑖿𑖧𑖠𑖿𑖪𑖰𑖎𑖯𑖡𑖯𑖽', origin: 'derived-reference' },
+      { text: '𑖦𑖭𑖿', origin: 'db-original' },
+      { text: ' 𑖝𑖿𑖨𑖿𑖧𑖠𑖿𑖪𑖰𑖎𑖯𑖡𑖯𑖽', origin: 'derived-reference' },
     ]);
 
     // Verse 12: "mahā raśmi sandite" with <cb:tt> ndi=你 (conjunct akṣara kept intact!)

@@ -407,40 +407,40 @@ const BUDDHIST_CHAR_MAP: Record<string, string> = {
   阿: 'a', 噁: 'āḥ', 惡: 'aḥ', 𢙣: 'aḥ', 遏: 'a', 頞: 'a', 閼: 'a', 安: 'an', 暗: 'aṃ', 闇: 'aṃ', 盎: 'aṃ', 鴦: 'aṅ', 鸯: 'aṅ', 案: 'an', 啊: 'ā', 央: 'yaṃ', 奧: 'au', 嘔: 'au', 噢: 'o',
   伊: 'i', 印: 'in', 一: 'i', 翳: 'e', 醫: 'ī', 壹: 'i', 縊: 'ī', 益: 'i', 因: 'in', 乙: 'i', 以: 'i', 已: 'i', 矣: 'i', 寅: 'in', 移: 'yi', 易: 'yi', 裔: 'ye', 吲: 'in',
   塢: 'u', 烏: 'u', 鄔: 'u', 鬱: 'u', 欝: 'u', 優: 'u', 漚: 'u', 嗢: 'u', 嗚: 'u', 憂: 'u', 郁: 'u', 於: 'u', 杇: 'u', 隖: 'u',
-  曳: 'ye', 曵: 'ye', 耶: 'ya', 野: 'ya', 夜: 'yā', 藥: 'ya', 演: 'yaṃ', 閻: 'yaṃ', 炎: 'yaṃ', 琰: 'yaṃ', 焰: 'yaṃ', 燄: 'yaṃ', 孕: 'yaṃ', 拽: 'ye', 羊: 'yaṅ', 也: 'ya', 𢈔: 'yo', 諭: 'yu', 喻: 'yo', 愈: 'yu', 瑜: 'yu', 庾: 'yu', 由: 'yu', 遊: 'yu', 俞: 'yu', 榆: 'yu', 油: 'yu', 猶: 'yu', 欲: 'yu', 育: 'yu', 聿: 'yu', 延: 'yan', 彥: 'yan', 揚: 'yaṅ', 與: 'yu',
+  曳: 'ye', 曵: 'ye', 耶: 'ya', 野: 'ya', 夜: 'yā', 藥: 'ya', 演: 'yaṃ', 閻: 'yaṃ', 炎: 'yaṃ', 琰: 'yaṃ', 焰: 'yaṃ', 燄: 'yaṃ', 孕: 'yaṃ', 拽: 'ye', 羊: 'yaṅ', 也: 'ya', 𢈔: 'yo', 諭: 'yo', 喻: 'yo', 愈: 'yu', 瑜: 'yu', 庾: 'yu', 由: 'yu', 遊: 'yu', 俞: 'yu', 榆: 'yu', 油: 'yu', 猶: 'yu', 欲: 'yuḥ', 育: 'yu', 聿: 'yu', 延: 'yan', 彥: 'yan', 揚: 'yaṅ', 與: 'yu',
 
   // Velar series (ka, kha, ga, gha, ṅa)
-  迦: 'ka', 佉: 'kha', 呿: 'kha', 誐: 'ga', 伽: 'gha', 仰: 'ṅa', 櫱: 'ga', 蘖: 'ga', 孽: 'ga', 竭: 'gha', 揭: 'ga', 羯: 'ka', 脚: 'kaḥ', 却: 'kha', 恪: 'kha', 契: 'khe', 企: 'khi', 欠: 'khaṃ', 乞: 'ki', 訖: 'kṛ', 屹: 'g', 仡: 'ga',
-  𡀔: 'kā', 枳: 'ki', 抧: 'ki', 吉: 'ki', 佶: 'ki', 𩕳: 'ṇi', 矩: 'ku', 俱: 'ku', 啒: 'ku', 拘: 'ku', 鳩: 'ku', 鉤: 'kau', 憍: 'kau', 矯: 'kau', 計: 'ke', 雞: 'ke', 罽: 'ke', 羈: 'ke', 劍: 'kaṃ', 劒: 'kaṃ', 鐱: 'ka', 劫: 'ka', 乾: 'gaṇ', 健: 'ghan', 揵: 'ghaṇ', 犍: 'ghan', 覲: 'ghn', 具: 'gu', 瞿: 'gu', 寠: 'gu', 麌: 'gu', 虞: 'gu', 仇: 'gu', 求: 'gu', 渠: 'gu', 衢: 'gu', 舅: 'gu', 軍: 'kuṇ', 君: 'kuṇ',
-  建: 'kan', 祇: 'gi', 岐: 'gi', 歧: 'gi', 擬: 'gi', 儗: 'gi', 耆: 'gī', 其: 'gi', 祁: 'gi', 奇: 'gi', 寄: 'ki', 冀: 'ki', 緊: 'kiṃ', 禁: 'kiṃ', 欽: 'khiṃ', 句: 'ku', 究: 'ku', 屈: 'ku', 丘: 'khu', 區: 'khu', 齲: 'khu', 器: 'khi', 欺: 'khi', 嵠: 'khe', 谿: 'khe', 溪: 'khe', 柯: 'ka', 加: 'ka', 可: 'ka', 高: 'kau', 固: 'ku', 居: 'ku', 久: 'ku', 極: 'ki', 揆: 'kvi', 吃: 'ki', 綺: 'khi', 蹇: 'kan', 剛: 'kaṃ', 巘: 'gaṇ', 儼: 'gaṃ', 倪: 'ge', 藝: 'ge', 霓: 'ge', 掘: 'gu', 崛: 'gu', 窮: 'guṃ', 貺: 'khvāṃ', 朅: 'kha', 呧: 'ṭi', 𦙘: 'ṭi',
+  迦: 'ka', 佉: 'kha', 呿: 'kha', 誐: 'ga', 伽: 'gha', 仰: 'ṅa', 櫱: 'ga', 蘖: 'ga', 孽: 'ga', 蘗: 'ga', 𦽆: 'ga', 竭: 'gha', 揭: 'ga', 羯: 'ka', 割: 'ka', 脚: 'kaḥ', 却: 'kha', 恪: 'kha', 契: 'khe', 纈: 'hṛ', 企: 'khi', 欠: 'khaṃ', 乞: 'ki', 訖: 'kṛ', 屹: 'g', 仡: 'ga',
+  𡀔: 'kā', 枳: 'ki', 抧: 'ki', 吉: 'kī', 佶: 'ki', 𩕳: 'ni', 矩: 'ku', 俱: 'ku', 啒: 'ku', 拘: 'ku', 鳩: 'ku', 骨: 'ku', 扃: 'ku', 鉤: 'kau', 憍: 'kau', 矯: 'kau', 嬌: 'kau', 計: 'ke', 雞: 'ke', 罽: 'ke', 羈: 'ke', 継: 'ke', 劍: 'kaṃ', 劒: 'kaṃ', 鐱: 'ka', 劫: 'ka', 乾: 'gaṇ', 健: 'ghan', 揵: 'ghaṇ', 犍: 'ghan', 覲: 'ghn', 近: 'gi', 具: 'gu', 瞿: 'gu', 寠: 'gu', 麌: 'gu', 𪊾: 'gu', 虞: 'gu', 仇: 'gu', 求: 'gu', 渠: 'gu', 衢: 'gu', 舅: 'gu', 軍: 'kuṇ', 君: 'kuṇ',
+  建: 'kan', 祇: 'gi', 岐: 'gi', 歧: 'gi', 擬: 'gi', 儗: 'gi', 耆: 'gī', 其: 'gi', 祁: 'gi', 奇: 'gi', 寄: 'ki', 冀: 'ki', 緊: 'kiṃ', 禁: 'kiṃ', 欽: 'khiṃ', 句: 'ko', 究: 'ku', 屈: 'ku', 故: 'ko', 丘: 'khu', 區: 'khu', 齲: 'khu', 器: 'khi', 欺: 'khi', 嵠: 'khe', 谿: 'khe', 溪: 'khe', 柯: 'ka', 加: 'ka', 可: 'ka', 高: 'kau', 固: 'ku', 居: 'ku', 久: 'ku', 極: 'ki', 揆: 'kvi', 吃: 'ki', 綺: 'khi', 蹇: 'kan', 剛: 'kaṃ', 巘: 'gaṇ', 儼: 'gaṃ', 倪: 'ge', 藝: 'ge', 霓: 'ge', 掘: 'gu', 崛: 'gu', 窮: 'guṃ', 貺: 'khvāṃ', 朅: 'kha', 呧: 'ṭi', 𦙘: 'ṭi',
 
   // Palatal series (ca, cha, ja, jha, ña)
-  左: 'ca', 佐: 'ca', 作: 'ca', 遮: 'ca', 𠸪: 'ra', 者: 'ca', 柘: 'ca', 侘: 'cha', 車: 'cha', 差: 'cha', 侈: 'cha', 插: 'cha', 扠: 'cha', 惹: 'ja', 闍: 'ja', 社: 'ja', 蛇: 'ja', 酇: 'jha', 孃: 'ña', 若: 'jña', 喏: 'ña', 娘: 'ñā', 穰: 'ñca', 攘: 'ñaṃ', 乳: 'jo', 爾: 'ji', 尒: 'ji', 仁: 'ji', 弱: 'jaḥ', 入: 'j', 日: 'j', 斫: 'ca', 隻: 'ci', 支: 'ci', 汦: 'ci', 止: 'ci', 旨: 'ci', 指: 'ci', 只: 'ci', 質: 'ci', 至: 'ci', 志: 'ci', 之: 'ci', 脂: 'ci', 氏: 'ci', 唧: 'ci', 䛧: 'me', 制: 'ce', 掣: 'ce', 折: 'ca', 拶: 'ca', 攃: 'ca', 挫: 'tsa', 旃: 'can', 栴: 'can', 氈: 'can', 戰: 'caṇ', 賛: 'can', 讚: 'can', 振: 'cin', 震: 'cin', 真: 'cin', 詵: 'ṣiñ', 親: 'chin', 瞋: 'chin', 嗔: 'chin', 瑳: 'tsa', 蹉: 'tsa', 醝: 'tsa', 簉: 'tsau', 昝: 'jaṃ', 染: 'jaṃ', 懺: 'kṣaṃ', 讖: 'kṣaṃ', 鏟: 'chaṇ', 薺: 'je', 嚌: 'je', 際: 'je', 逝: 'je', 智: 'jña', 知: 'ṭi', 癡: 'chi', 眵: 'chi', 池: 'dhi', 馳: 'dhi', 遲: 'dhi', 踟: 'dhi', 持: 'dhi', 雉: 'dhi', 擲: 'ḍhi', 坻: 'ḍhi', 朱: 'cu', 珠: 'cu', 祖: 'cu', 株: 'ṭu', 主: 'cu', 諸: 'ca', 周: 'cu', 侜: 'cu', 呪: 'cu', 紂: 'ju', 拙: 'cu', 初: 'cha', 芻: 'kṣu', 蒭: 'kṣu', 啾: 'cu', 啅: 'ca',
+  左: 'ca', 佐: 'ca', 作: 'ca', 遮: 'ca', 𠸪: 'ra', 者: 'ca', 柘: 'ca', 侘: 'cha', 車: 'cha', 差: 'cha', 侈: 'cha', 插: 'cha', 扠: 'cha', 惹: 'ja', 闍: 'ja', 社: 'ja', 蛇: 'ja', 酇: 'jha', 孃: 'ña', 若: 'jña', 喏: 'ña', 娘: 'ñā', 穰: 'ñca', 攘: 'ñaṃ', 乳: 'ju', 爾: 'ji', 尒: 'ji', 尓: 'jya', 仁: 'ji', 弱: 'jaḥ', 入: 'j', 日: 'j', 斫: 'ca', 隻: 'ci', 支: 'ci', 汦: 'ci', 止: 'ci', 旨: 'ci', 指: 'ci', 只: 'ci', 質: 'ci', 至: 'ci', 志: 'ci', 之: 'ci', 脂: 'ci', 氏: 'ci', 唧: 'ci', 即: 'ci', 芷: 'ci', 䛧: 'me', 制: 'ce', 掣: 'ce', 㗫: 'ce', 載: 'cai', 澡: 'cau', 折: 'ca', 拶: 'ca', 攃: 'tsa', 挫: 'tsa', 旃: 'can', 栴: 'can', 氈: 'can', 戰: 'caṇ', 賛: 'can', 讚: 'can', 贊: 'caṇ', 振: 'cin', 震: 'cin', 真: 'cin', 詵: 'ṣiñ', 親: 'chin', 瞋: 'chin', 嗔: 'chin', 砌: 'che', 瑳: 'tsa', 蹉: 'ccha', 醝: 'tsa', 簉: 'tsau', 昝: 'jaṃ', 染: 'jaṃ', 懺: 'kṣaṃ', 讖: 'kṣaṃ', 鏟: 'chaṇ', 薺: 'je', 嚌: 'je', 際: 'je', 逝: 'je', 霽: 'je', 智: 'jña', 知: 'ṭi', 癡: 'chi', 眵: 'chi', 池: 'dhi', 馳: 'dhi', 遲: 'dhi', 踟: 'dhi', 持: 'dhi', 雉: 'dhi', 擲: 'ḍhi', 坻: 'ḍhi', 朱: 'cu', 珠: 'cu', 祖: 'cu', 𠟃: 'cu', 株: 'ṭu', 主: 'cu', 諸: 'ca', 周: 'cu', 侜: 'cu', 呪: 'cu', 紂: 'ju', 拙: 'cu', 初: 'cha', 芻: 'kṣu', 蒭: 'kṣu', 啾: 'cu', 啅: 'ca',
 
   // Retroflex & Dental series (ṭa, ṭha, ḍa, ḍha, ṇa / ta, tha, da, dha, na)
-  吒: 'ṭa', 咤: 'ṭa', 姹: 'ṭha', 搋: 'ṭha', 荼: 'ḍa', 茶: 'ḍa', 拏: 'ṇa', 挐: 'ṇa', 抳: 'ṇi', 尼: 'ni', 坭: 'ni', 泥: 'ne', 濘: 'niṃ', 寧: 'ne', 甯: 'ne', 儞: 'ni', 你: 'ni', 禰: 'ni', 祢: 'de', 膩: 'ni', 旎: 'ni', 昵: 'ni', 呢: 'ni', 匿: 'niḥ', 溺: 'deḥ', 儜: 'ṇa', 置: 'ṭhi', 恥: 'ṭhi', 耻: 'ṭhi', 窒: 'tri', 致: 'ti', 躓: 'ti', 徵: 'ṭiṃ', 胝: 'ṭi', 晝: 'ṭu', 畫: 'ṭu', 跓: 'ṭu', 卓: 'ṭa', 𪘨: 'ṭe', 綻: 'ṭhan',
-  多: 'ta', 哆: 'ta', 茤: 'ta', 跢: 'ta', 怛: 'ta', 呾: 'ta', 䫂: 'ta', 但: 'ta', 旦: 'ta', 坦: 'tha', 荅: 'ta', 答: 'ta', 沓: 'ta', 蹋: 'ta', 闥: 'tha', 噠: 'da', 他: 'tha', 咃: 'tha', 𠰢: 'tha', 拕: 'dha', 拖: 'dha', 陀: 'da', 陁: 'da', 娜: 'da', 㮈: 'na', 捺: 'da', 檀: 'dān', 馱: 'dha', 䭾: 'dha', 駄: 'dha', 達: 'dha', 曇: 'dhaṃ', 淡: 'daṃ', 啖: 'daṃ', 憚: 'dan', 曩: 'na', 那: 'na', 難: 'nan', 喃: 'nāṃ', 南: 'nāṃ', 囊: 'nāṃ', 侽: 'nāṃ', 男: 'naṃ', 赧: 'ṇāṃ', 奴: 'nu', 努: 'nu', 弩: 'nu', 怒: 'nu', 㝹: 'nu', 耨: 'duḥ', 涅: 'ni', 捏: 'nir', 納: 'na', 訥: 'du', 豽: 'du', 乃: 'da', 能: 'daṃ', 諾: 'naḥ', 妳: 'ṇe', 嬭: 'nai', 女: 'nṛ', 罕: 'han',
-  地: 'dhi', 底: 'ti', 抵: 'ti', 帝: 'te', 偙: 'te', 低: 'te', 氐: 'te', 堤: 'te', 羝: 'te', 提: 'de', 題: 'de', 弟: 'de', 第: 'dhe', 諦: 'te', 啼: 'te', 睇: 'te', 涕: 'the', 揥: 'the', 剃: 'the', 體: 'te', 蒂: 'te', 滯: 'dhe', 睹: 'tu', 覩: 'tu', 堵: 'tu', 妬: 'to', 都: 'tu', 兜: 'tu', 斗: 'tu', 咄: 'tu', 突: 'du', 獨: 'du', 豆: 'du', 逗: 'du', 度: 'dhu', 杜: 'du', 頭: 'du', 徒: 'du', 圖: 'du', 途: 'du', 吐: 'thu', 屯: 'tuṇ', 頓: 'tuṇ', 鈍: 'dun', 登: 'taṃ', 鄧: 'daṃ', 蹬: 'daṃ', 典: 'ten', 殿: 'den', 甜: 'deṃ', 帶: 'tai', 太: 'thai', 大: 'da', 得: 'ta', 特: 'dh', 你: 'di', 擔: 'taṃ', 耽: 'taṃ', 單: 'taṇ', 彈: 'daṇ', 斷: 'dān', 姪: 'dya', 絰: 'dya', 咥: 'dhi', 𭰖: 'de', 𭒂: 'ṇe', 𠆙: 'dhya', 𠯆: 'ḍū', 埵: 'tva', 鬪: 'tu',
+  吒: 'ṭa', 咤: 'ṭa', 磔: 'ṭ', 劄: 'ṭra', 𭌻: 'ṭān', 姹: 'ṭha', 搋: 'ṭha', 荼: 'ḍa', 茶: 'ḍha', 敦: 'ḍaṃ', 拏: 'ṇa', 挐: 'ṇa', 抳: 'ṇi', 尼: 'ni', 坭: 'ni', 泥: 'ne', 濘: 'niṃ', 寧: 'ne', 甯: 'ne', 儞: 'ni', 你: 'ni', 禰: 'ni', 祢: 'de', 膩: 'ni', 旎: 'ni', 昵: 'ni', 呢: 'ni', 匿: 'niḥ', 溺: 'deḥ', 儜: 'ṇi', 置: 'ṭi', 恥: 'ṭhi', 耻: 'ṭhi', 窒: 'tri', 致: 'ṭi', 躓: 'ti', 陟: 'ṭi', 徵: 'ṭiṃ', 胝: 'ṭi', 晝: 'ṭu', 畫: 'ṭu', 跓: 'ṭu', 卓: 'ṭa', 𪘨: 'ṭe', 綻: 'ṭhan',
+  多: 'ta', 哆: 'ta', 茤: 'ta', 跢: 'ta', 怛: 'ta', 呾: 'ta', 䫂: 'ta', 但: 'ta', 旦: 'ta', 歹: 'ta', 籜: 'ta', 𢲉: 'ta', 坦: 'tha', 荅: 'ta', 答: 'ta', 沓: 'ta', 蹋: 'ta', 闥: 'tha', 噠: 'da', 他: 'tha', 咃: 'tha', 𠰢: 'tha', 拕: 'dha', 拖: 'dha', 陀: 'da', 陁: 'da', 娜: 'da', 㮈: 'na', 捺: 'da', 檀: 'dān', 馱: 'dha', 䭾: 'dha', 駄: 'dha', 達: 'dha', 憛: 'dhā', 曇: 'dhaṃ', 淡: 'daṃ', 啖: 'daṃ', 憚: 'dan', 躭: 'taṃ', 祥: 'taṃ', 葬: 'tāṅ', 曩: 'na', 那: 'na', 難: 'nan', 喃: 'nāṃ', 南: 'nāṃ', 囊: 'nāṃ', 侽: 'nāṃ', 男: 'naṃ', 赧: 'ṇāṃ', 奴: 'nu', 努: 'nu', 弩: 'nu', 怒: 'nu', 㝹: 'nu', 耨: 'duḥ', 涅: 'ni', 捏: 'nir', 納: 'na', 訥: 'du', 豽: 'du', 乃: 'da', 能: 'daṃ', 諾: 'naḥ', 妳: 'ṇe', 嬭: 'nai', 女: 'nṛ', 罕: 'han',
+  地: 'dhi', 底: 'ti', 抵: 'ti', 㡳: 'ti', 惕: 'ti', 𡀍: 'ti', 帝: 'te', 偙: 'te', 低: 'te', 氐: 'te', 堤: 'te', 羝: 'te', 批: 'te', 提: 'de', 題: 'de', 弟: 'de', 㻮: 'de', 第: 'dhe', 諦: 'te', 啼: 'te', 睇: 'te', 涕: 'the', 揥: 'the', 剃: 'the', 體: 'thi', 蒂: 'te', 滯: 'dhe', 睹: 'tu', 覩: 'tu', 堵: 'tu', 妬: 'to', 姤: 'to', 都: 'tu', 兜: 'tu', 斗: 'tu', 咄: 'tu', 突: 'du', 獨: 'du', 豆: 'du', 逗: 'du', 度: 'dhu', 杜: 'du', 頭: 'du', 徒: 'du', 圖: 'du', 途: 'du', 吐: 'thu', 屯: 'tuṇ', 頓: 'tuṇ', 鈍: 'dun', 登: 'taṃ', 鄧: 'daṃ', 蹬: 'daṃ', 典: 'ten', 殿: 'ddhya', 甜: 'deṃ', 帶: 'tai', 太: 'thai', 大: 'da', 得: 'ta', 特: 'dh', 你: 'di', 擔: 'taṃ', 耽: 'taṃ', 單: 'taṇ', 彈: 'daṇ', 斷: 'dān', 姪: 'dya', 絰: 'dya', 咥: 'dhi', 𭰖: 'de', 𭒂: 'ṇe', 𠆙: 'dhya', 𠯆: 'ḍū', 埵: 'tva', 鬪: 'tu',
 
   // Labial series (pa, pha, ba, bha, ma, va)
-  跛: 'pa', 波: 'pa', 播: 'pā', 簸: 'pā', 鉢: 'pa', 缽: 'pa', 般: 'pa', 博: 'pa', 拔: 'ba', 頗: 'pha', 破: 'pha', 泮: 'pha', 癹: 'pha', 發: 'pha', 麼: 'ma', 摩: 'ma', 魔: 'ma', 麻: 'ma', 磨: 'ma', 末: 'ma', 沫: 'ma', 靺: 'ma', 莫: 'ma', 幕: 'maḥ', 媽: 'ma', 莽: 'maṃ', 忙: 'maṃ', 芒: 'maṃ', 漫: 'mān', 慢: 'mān', 縵: 'mān', 悶: 'man', 捫: 'muṇ', 泯: 'min', 民: 'min', 冥: 'miṃ', 名: 'miṃ', 銘: 'me', 酩: 'me', 謎: 'me', 迷: 'me', 咩: 'me', 梅: 'mai', 每: 'mai', 昧: 'mai', 妹: 'mai', 寐: 'mi', 弭: 'mi', 蜜: 'mi', 密: 'mi', 彌: 'mi', 瀰: 'mi', 米: 'me', 瞢: 'maṅ', 蒙: 'muṃ', 夢: 'muṃ', 曼: 'man', 滿: 'man', 𤚥: 'māṃ', 冐: 'bo', 冒: 'bo', 貿: 'mau', 茂: 'mau', 某: 'mu', 侔: 'mu', 暮: 'mo', 慕: 'mo', 謨: 'mo', 摸: 'mo', 謩: 'mo', 姥: 'mo', 穆: 'mu', 目: 'mu', 牟: 'mu', 母: 'mu', 無: 'mu', 勿: 'mu', 木: 'mu', 舞: 'mu', 𦴭: 'mya',
-  普: 'phu', 哹: 'phu', 敷: 'phu', 副: 'phu', 富: 'pu', 補: 'pu', 布: 'pu', 不: 'pu', 否: 'pu', 脯: 'pu', 怖: 'bhu', 浮: 'bhu', 伏: 'bu', 復: 'bu', 奉: 'bhuṃ', 扶: 'bhu', 部: 'bhu', 步: 'bhu', 勃: 'bhṛ', 浡: 'bu', 哱: 'bu', 沒: 'bu', 菩: 'bo', 蒲: 'bhu', 蒱: 'bhu', 佛: 'bu', 婆: 'bha', 薄: 'bha', 嘙: 'bha', 皤: 'bhā', 跋: 'bha', 伐: 'va', 筏: 'va', 縛: 'va', 毗: 'vi', 毘: 'vi', 仳: 'pi', 嫓: 'pi', 脾: 'bhi', 羆: 'bhi', 婢: 'bhi', 邲: 'bhi', 鼻: 'bhi', 避: 'bhi', 薜: 'be', 閉: 'pe', 閇: 'pe', 萆: 'pi', 稗: 'bai', 捭: 'pai', 佩: 'bai', 崩: 'baṃ', 奔: 'pun', 賓: 'pin', 嬪: 'pin', 頻: 'bin', 苾: 'bhi', 必: 'pi', 畢: 'pi', 比: 'pi', 卑: 'pi', 箄: 'pi', 吠: 've', 尾: 'vi', 微: 'vi', 味: 'vi', 肥: 'vi', 妃: 'phi', 弗: 'phu', 凡: 'vaṃ', 梵: 'braṃ', 嚩: 'va', 鑁: 'vaṃ', 鍐: 'vaṃ', 呁: 'vaṃ', 挽: 'vāṃ', 吻: 'vun', 問: 'vaṃ', 望: 'vaṃ', 文: 'vun', 聞: 'vun', 韈: 'va', 襪: 'va', 鞾: 'va', 牝: 'bhin', 伴: 'bhañ', 畔: 'bhan', 盤: 'ban', 槃: 'ban', 半: 'pāṇ', 喯: 'paṃ', 謗: 'pāṇ', 傍: 'bāṃ', 陛: 'bhe', 鞞: 'vī', 𭍌: 'ruṃ', 敏: 'miṇ',
+  跛: 'pa', 波: 'pa', 播: 'pā', 簸: 'pā', 䪺: 'pā', 鉢: 'pa', 缽: 'pa', 般: 'pa', 博: 'pa', 背: 'pai', 倍: 'pai', 拔: 'ba', 頗: 'pha', 破: 'pha', 泮: 'pha', 癹: 'pha', 發: 'pha', 麼: 'ma', 摩: 'ma', 魔: 'ma', 麻: 'ma', 磨: 'ma', 末: 'ma', 沫: 'ma', 靺: 'ma', 莫: 'ma', 幕: 'maḥ', 媽: 'ma', 擘: 'ma', 莽: 'maṃ', 忙: 'maṃ', 芒: 'maṃ', 漫: 'mān', 慢: 'mān', 縵: 'mān', 悶: 'man', 捫: 'muṇ', 泯: 'min', 民: 'min', 冥: 'miṃ', 名: 'miṃ', 銘: 'me', 酩: 'me', 謎: 'me', 迷: 'me', 咩: 'me', 梅: 'mai', 每: 'mai', 昧: 'mai', 妹: 'mai', 寐: 'mi', 弭: 'mi', 蜜: 'mi', 密: 'mi', 彌: 'mi', 瀰: 'mi', 米: 'me', 瞢: 'maṅ', 蒙: 'muṃ', 夢: 'muṃ', 曼: 'man', 滿: 'man', 満: 'man', 𤚥: 'māṃ', 冐: 'bo', 冒: 'bo', 胃: 'bo', 貿: 'mau', 茂: 'mau', 某: 'mu', 侔: 'mu', 畒: 'mu', 暮: 'mo', 慕: 'mo', 謨: 'mo', 摸: 'mo', 謩: 'mo', 姥: 'mo', 穆: 'mu', 目: 'mu', 牟: 'mu', 母: 'mu', 無: 'mu', 勿: 'mu', 木: 'mu', 舞: 'mu', 𦴭: 'mya',
+  普: 'phu', 哹: 'phu', 敷: 'phu', 副: 'phu', 富: 'pu', 補: 'pu', 布: 'pu', 不: 'pu', 否: 'pu', 脯: 'pu', 怖: 'bhu', 浮: 'bhu', 伏: 'bu', 復: 'bu', 物: 'bu', 奉: 'bhuṃ', 扶: 'bhu', 部: 'bhū', 步: 'bhu', 勃: 'bhṛ', 浡: 'bu', 哱: 'bu', 沒: 'bu', 菩: 'bo', 蒲: 'bhu', 蒱: 'bhu', 佛: 'bu', 婆: 'bha', 薄: 'bha', 嘙: 'bha', 皤: 'bhā', 跋: 'bha', 伐: 'va', 筏: 'va', 縛: 'va', 錂: 'va', 毗: 'vi', 毘: 'vi', 仳: 'pi', 嫓: 'pi', 妣: 'pi', 脾: 'bhi', 羆: 'bhi', 婢: 'bhi', 邲: 'bhi', 鼻: 'bhi', 避: 'bhi', 薜: 'be', 閉: 'pe', 閇: 'pe', 萆: 'pi', 稗: 'bai', 捭: 'pai', 佩: 'bhai', 偏: 'bhya', 崩: 'baṃ', 奔: 'pun', 賓: 'pin', 嬪: 'pin', 頻: 'bin', 苾: 'bhi', 必: 'pi', 畢: 'pi', 比: 'pi', 卑: 'pi', 箄: 'pi', 吠: 've', 尾: 'vi', 微: 'vi', 味: 'vi', 𥥛: 'vi', 肥: 'vi', 妃: 'phi', 弗: 'phu', 凡: 'vaṃ', 忘: 'vaṃ', 梵: 'braṃ', 嚩: 'va', 鑁: 'vaṃ', 鍐: 'vaṃ', 呁: 'vaṃ', 挽: 'vāṃ', 吻: 'vun', 問: 'vaṃ', 望: 'vaṃ', 文: 'vun', 聞: 'vun', 溫: 'un', 韈: 'va', 襪: 'va', 鞾: 'va', 牝: 'bhin', 伴: 'bhañ', 畔: 'bhan', 盤: 'ban', 槃: 'ban', 半: 'pāṇ', 喯: 'paṃ', 謗: 'pāṇ', 傍: 'bāṃ', 陛: 'bhe', 鞞: 'vī', 𭍌: 'ruṃ', 敏: 'miṇ',
 
   // Liquid series (ra, la)
-  囉: 'ra', 羅: 'ra', 啰: 'ra', 邏: 'la', 喇: 'ra', 剌: 'ra', 剆: 'la', 臘: 'la', 哩: 'ri', 嚟: 'li', 利: 'ri', 唎: 'ri', 釐: 'ri', 栗: 'ṛ', 㗚: 'ṛ', 理: 'li', 里: 'li', 履: 'li', 力: 'li', 歷: 'li', 詈: 'li', 嚧: 'ro', 嚕: 'ru', 魯: 'lu', 虜: 'lu', 蘆: 'lu', 盧: 'lu', 路: 'lo', 露: 'lo', 囕: 'raṃ', 㘕: 'raṃ', 㘓: 'raṃ', 藍: 'laṃ', 嚂: 'laṃ', 覽: 'laṃ', 攬: 'laṃ', 囒: 'laṃ', 嵐: 'raṃ', 攞: 'la', 蘭: 'laṃ', 懶: 'lan', 浪: 'lāṃ', 隸: 'le', 隷: 'le', 麗: 'le', 𥠖: 'le', 囇: 'le', 隶: 'le', 例: 'le', 禮: 'le', 礼: 'le', 戾: 'le', 賴: 'lai', 瀨: 'lai', 唻: 'lai', 來: 'lai', 梨: 'li', 犁: 'li', 黎: 'li', 離: 'li', 㒧: 'li', 隣: 'lin', 林: 'liṃ', 臨: 'liṃ', 藺: 'lin', 呤: 'liṃ', 令: 'liṃ', 泠: 'liṃ', 陵: 'liṅ', 楞: 'laṅ', 嚨: 'rūṃ', 律: 'lu', 率: 'ru', 留: 'ru', 流: 'ru', 琉: 'ru', 璃: 'ri', 霤: 'ru', 溜: 'lu', 樓: 'lu', 嘍: 'lu', 婁: 'lu', 縷: 'lu', 漏: 'lu', 嘮: 'lau', 柳: 'lu', 連: 'len', 略: 'lya', 洛: 'la', 樂: 'la', 勒: 'la', 𭋸: 're', 𡃤: 'rai', 𠻴: 'rā', 𫬠: 'rā', 𠲎: 'ra', 啉: 'rṃ',
+  囉: 'ra', 羅: 'ra', 啰: 'ra', 邏: 'la', 喇: 'ra', 剌: 'ra', 剆: 'la', 臘: 'la', 擺: 'la', 哩: 'ri', 嚟: 'li', 利: 'ri', 唎: 'ri', 釐: 'ri', 栗: 'ṛ', 㗚: 'ṛ', 理: 'li', 里: 'li', 履: 'li', 力: 'li', 歷: 'li', 詈: 'li', 嚧: 'ro', 嚕: 'ru', 魯: 'lu', 虜: 'lu', 蘆: 'lu', 盧: 'lu', 路: 'lo', 露: 'lo', 囕: 'raṃ', 㘕: 'raṃ', 㘓: 'raṃ', 藍: 'laṃ', 嚂: 'laṃ', 覽: 'laṃ', 攬: 'laṃ', 郎: 'laṃ', 囒: 'ra', 嵐: 'raṃ', 攞: 'la', 蘭: 'laṃ', 懶: 'lan', 浪: 'lāṃ', 隸: 'le', 隷: 'le', 麗: 'le', 𥠖: 'le', 囇: 'le', 隶: 'le', 例: 'le', 禮: 'le', 礼: 'le', 戾: 'le', 齡: 'le', 賴: 'lai', 瀨: 'lai', 唻: 'lai', 來: 'lai', 梨: 'li', 犁: 'li', 黎: 'li', 離: 'li', 㒧: 'li', 隣: 'lin', 林: 'liṃ', 臨: 'liṃ', 藺: 'lin', 呤: 'liṃ', 令: 'liṃ', 泠: 'liṃ', 陵: 'liṅ', 楞: 'laṅ', 嚨: 'rūṃ', 律: 'lu', 率: 'ru', 留: 'ru', 流: 'ru', 琉: 'ru', 璃: 'ri', 霤: 'ru', 溜: 'lu', 樓: 'lu', 嘍: 'lu', 婁: 'lu', 縷: 'lu', 漏: 'lu', 嘮: 'lau', 勞: 'rau', 柳: 'lu', 連: 'len', 略: 'lya', 洛: 'la', 樂: 'la', 勒: 'la', 𭋸: 're', 𡀩: 're', 𭋹: 're', 𭋓: 'rga', 𡃤: 'rai', 𠻴: 'rā', 𫬠: 'rā', 𠲎: 'ra', 啉: 'rṃ',
 
   // Sibilant series (śa, ṣa, sa)
-  奢: 'śa', 賒: 'śa', 賖: 'śa', 舍: 'śa', 舎: 'śa', 捨: 'śa', 室: 'śi', 尸: 'śi', 屍: 'śi', 始: 'śi', 試: 'śī', 詩: 'śi', 施: 'śi', 矢: 'śi', 示: 'śi', 世: 'śe', 勢: 'śe', 是: 'śi', 時: 'śi', 匙: 'śi', 戍: 'śu', 戌: 'śu', 輸: 'śu', 秫: 'śu', 樹: 'śu', 竪: 'śu', 首: 'śu', 守: 'śu', 受: 'śu', 壽: 'śu', 收: 'śu', 瘦: 'śu', 手: 'śu', 爍: 'śa', 濕: 'śi', 殊: 'śu', 數: 'śu', 扇: 'śān', 閃: 'śaṃ', 設: 'śa', 攝: 'śa', 誓: 'ce', 視: 'ji', 燒: 'śau', 少: 'śau', 傷: 'śāṃ', 餉: 'śāṃ', 上: 'śāṃ', 常: 'śāṃ', 尚: 'śāṃ', 商: 'śāṃ', 苫: 'śaṃ', 釤: 'śaṃ', 衫: 'śaṃ', 訕: 'śān', 羶: 'śān', 禪: 'dhyā', 繕: 'śan', 什: 'śi', 失: 'śi', 識: 'śi', 適: 'śi', 神: 'śin', 身: 'śin', 慎: 'śin', 昇: 'śiṃ', 勝: 'śiṃ', 聲: 'śiṃ', 聖: 'śiṃ', 叔: 'śu', 熟: 'śu', 贖: 'śu', 屬: 'śu', 束: 'śu', 書: 'śu', 舒: 'śu', 鼠: 'śu', 暑: 'śu', 黍: 'śu', 庶: 'śu', 恕: 'śu', 說: 'śva', 水: 'śvi', 順: 'śun', 瞬: 'śun', 舜: 'śun', 雙: 'śvāṃ', 霜: 'śvāṃ', 爽: 'śvāṃ',
-  沙: 'ṣa', 灑: 'ṣa', 洒: 'ṣa', 曬: 'ṣe', 瑟: 'ṣ', 澁: 'ṣi', 史: 'ṣi', 駛: 'ṣi', 使: 'ṣi', 師: 'ṣi', 篩: 'ṣai', 簁: 'ṣai', 殺: 'ṣa', 煞: 'ṣa', 鎩: 'ṣa', 叉: 'kṣa', 义: 'kṣa', 察: 'kṣa', 剎: 'kṣa', 閦: 'kṣu', 羼: 'kṣān', 虱: 'ṣi', 疏: 'ṣu', 所: 'ṣa', 縮: 'ṣu',
-  娑: 'sa', 莎: 'svā', 薩: 'sa', 馺: 'sa', 颯: 'sa', 素: 'su', 蘇: 'su', 穌: 'su', 窣: 'su', 宿: 'su', 速: 'su', 涑: 'su', 藪: 'su', 修: 'su', 脩: 'su', 秀: 'su', 羞: 'su', 須: 'su', 鬚: 'su', 悉: 'si', 枲: 'si', 膝: 'si', 細: 'se', 西: 'se', 栖: 'se', 犀: 'se', 塞: 's', 色: 's', 賽: 'sai', 僧: 'saṃ', 三: 'saṃ', 叄: 'saṃ', 叅: 'saṃ', 散: 'saṃ', 傘: 'saṃ', 糝: 'saṃ', 珊: 'san', 寫: 'sya', 冩: 'sya', 瀉: 'sya', 私: 'si', 肆: 'si', 思: 'si', 斯: 'si', 絁: 'si', 蓰: 'si', 徙: 'si', 死: 'si', 此: 'tsi', 刺: 'tsi', 賜: 'si', 紫: 'tsi', 子: 'tsi', 字: 'dzi', 自: 'dzi', 似: 'dzi', 俟: 'hi', 巳: 'dzi', 四: 'si', 寺: 'si', 嗣: 'dzi', 飼: 'dzi', 索: 'sa', 鎖: 'sva', 碎: 'svai', 隨: 'svi', 遂: 'svi', 歲: 'svai', 粹: 'svi', 雖: 'svi', 綏: 'svi', 髓: 'svi', 損: 'sun', 遜: 'sun', 松: 'suṃ', 誦: 'suṃ', 頌: 'suṃ', 送: 'suṃ', 宋: 'suṃ', 桑: 'sāṃ', 喪: 'sāṃ', 掃: 'sau', 搔: 'sau', 騷: 'sau', 嫂: 'sau', 燥: 'sau', 噪: 'sau', 艘: 'sau', 搜: 'su', 叟: 'su', 嗽: 'su', 漱: 'su', 擻: 'su', 俗: 'su', 續: 'su', 粟: 'su', 夙: 'su', 肅: 'su', 酸: 'svān', 算: 'svān', 蒜: 'svān', 辛: 'siṃ', 心: 'siṃ', 新: 'sin', 薪: 'sin', 信: 'sin', 訊: 'sin', 迅: 'sin', 尋: 'siṃ', 旬: 'sun', 巡: 'sun', 循: 'sun', 詢: 'sun', 荀: 'sun', 殉: 'sun', 峻: 'sun', 浚: 'sun', 駿: 'sun', 竣: 'sun', 先: 'sen', 仙: 'sen', 鮮: 'sen', 癬: 'sen', 線: 'sen', 羨: 'sen', 獻: 'hen', 憲: 'hen', 顯: 'hen', 險: 'heṃ', 嫌: 'heṃ', 賢: 'hen', 弦: 'hen', 舷: 'hen', 銜: 'haṃ', 咸: 'haṃ', 鹹: 'haṃ', 函: 'haṃ', 含: 'haṃ', 頷: 'haṃ', 憾: 'haṃ', 撼: 'haṃ', 翰: 'han', 瀚: 'han', 汗: 'han', 旱: 'han', 悍: 'han', 焊: 'han', 閈: 'han', 漢: 'han', 寒: 'han', 韓: 'han', 喊: 'haṃ',
+  奢: 'śa', 賒: 'śa', 賖: 'śa', 舍: 'śa', 舎: 'śa', 捨: 'śa', 𦖠: 'śa', 室: 'śi', 尸: 'śi', 屍: 'śi', 始: 'śi', 試: 'śī', 詩: 'śi', 施: 'śi', 矢: 'śi', 示: 'śi', 世: 'śe', 勢: 'śe', 是: 'śi', 時: 'śi', 匙: 'śi', 戍: 'śu', 戌: 'śu', 戊: 'śo', 醋: 'śo', 輸: 'śu', 秫: 'śu', 𥝰: 'śu', 樹: 'śu', 竪: 'śu', 首: 'śu', 守: 'śu', 受: 'śu', 壽: 'śu', 收: 'śu', 瘦: 'śu', 手: 'śu', 爍: 'śa', 濕: 'śi', 殊: 'śu', 數: 'ṣu', 扇: 'śān', 閃: 'śaṃ', 設: 'śa', 攝: 'śa', 誓: 'ce', 視: 'ji', 燒: 'śau', 少: 'śau', 傷: 'śāṃ', 餉: 'śāṃ', 上: 'śāṃ', 常: 'śāṃ', 尚: 'śāṃ', 商: 'śāṃ', 苫: 'śaṃ', 釤: 'śaṃ', 衫: 'śaṃ', 訕: 'śān', 羶: 'śān', 禪: 'dhyā', 繕: 'śan', 什: 'śi', 失: 'śi', 識: 'śi', 適: 'śi', 神: 'śin', 身: 'śin', 慎: 'śin', 昇: 'śiṃ', 勝: 'śiṃ', 聲: 'śiṃ', 聖: 'śiṃ', 叔: 'śu', 熟: 'śu', 贖: 'śu', 屬: 'śu', 束: 'śu', 書: 'śu', 舒: 'śu', 鼠: 'śu', 暑: 'śu', 黍: 'śu', 庶: 'śu', 恕: 'śu', 說: 'śva', 水: 'śvi', 順: 'śun', 瞬: 'śun', 舜: 'śun', 雙: 'śvāṃ', 霜: 'śvāṃ', 爽: 'śvāṃ',
+  沙: 'ṣa', 灑: 'ṣa', 洒: 'ṣa', 曬: 'ṣe', 瑟: 'ṣ', 澁: 'ṣi', 史: 'ṣi', 駛: 'ṣi', 使: 'ṣi', 師: 'ṣi', 廁: 'ṣi', 創: 'ṣāṃ', 愴: 'ṣāṃ', 篩: 'ṣai', 簁: 'ṣai', 殺: 'ṣa', 煞: 'ṣa', 鎩: 'ṣa', 叉: 'kṣa', 义: 'kṣa', 察: 'kṣa', 剎: 'kṣa', 閦: 'kṣu', 羼: 'kṣān', 虱: 'ṣi', 疏: 'ṣu', 踈: 'ṣu', 所: 'ṣa', 縮: 'ṣu',
+  娑: 'sa', 莎: 'svā', 薩: 'sa', 馺: 'sa', 颯: 'sa', 素: 'su', 蘇: 'su', 穌: 'su', 窣: 'su', 宿: 'su', 速: 'su', 涑: 'su', 藪: 'su', 修: 'su', 脩: 'su', 秀: 'su', 羞: 'su', 須: 'su', 鬚: 'su', 悉: 'si', 枲: 'si', 膝: 'si', 細: 'se', 西: 'se', 栖: 'se', 犀: 'se', 塞: 's', 色: 's', 賽: 'sai', 僧: 'saṃ', 三: 'saṃ', 叄: 'saṃ', 叅: 'saṃ', 散: 'saṃ', 傘: 'saṃ', 糝: 'saṃ', 珊: 'san', 寫: 'sya', 冩: 'sya', 瀉: 'sya', 邪: 'sya', 私: 'si', 肆: 'si', 思: 'si', 斯: 'si', 絁: 'si', 蓰: 'si', 徙: 'si', 死: 'si', 此: 'tsi', 刺: 'tsi', 賜: 'si', 紫: 'tsi', 子: 'tsi', 字: 'dzi', 自: 'dzi', 似: 'dzi', 俟: 'hi', 巳: 'dzi', 四: 'si', 寺: 'si', 嗣: 'dzi', 飼: 'dzi', 索: 'sa', 鎖: 'sva', 碎: 'svai', 隨: 'svi', 遂: 'svi', 歲: 'svai', 粹: 'svi', 雖: 'svi', 綏: 'svi', 髓: 'svi', 損: 'sun', 遜: 'sun', 松: 'suṃ', 誦: 'suṃ', 頌: 'suṃ', 送: 'suṃ', 宋: 'suṃ', 桑: 'sāṃ', 喪: 'sāṃ', 掃: 'sau', 搔: 'sau', 騷: 'sau', 嫂: 'sau', 燥: 'sau', 噪: 'sau', 艘: 'sau', 搜: 'su', 叟: 'su', 嗽: 'su', 漱: 'su', 擻: 'su', 俗: 'su', 續: 'su', 粟: 'su', 夙: 'su', 肅: 'su', 酸: 'svān', 算: 'svān', 蒜: 'svān', 辛: 'siṃ', 心: 'siṃ', 新: 'sin', 薪: 'sin', 信: 'sin', 訊: 'sin', 迅: 'sin', 尋: 'siṃ', 旬: 'sun', 巡: 'sun', 循: 'sun', 詢: 'sun', 荀: 'sun', 殉: 'sun', 峻: 'sun', 浚: 'sun', 駿: 'sun', 竣: 'sun', 先: 'sen', 仙: 'sen', 鮮: 'sen', 癬: 'sen', 線: 'sen', 羨: 'sen', 獻: 'hen', 憲: 'hen', 顯: 'hen', 險: 'heṃ', 嫌: 'heṃ', 賢: 'hen', 弦: 'hen', 舷: 'hen', 銜: 'haṃ', 咸: 'haṃ', 鹹: 'haṃ', 函: 'haṃ', 含: 'haṃ', 頷: 'haṃ', 憾: 'haṃ', 撼: 'haṃ', 翰: 'han', 瀚: 'han', 汗: 'han', 旱: 'han', 悍: 'han', 焊: 'han', 閈: 'han', 漢: 'han', 寒: 'han', 韓: 'han', 喊: 'haṃ',
 
   // Glottal / Aspirate series (ha)
-  訶: 'ha', 呵: 'hā', 賀: 'ha', 荷: 'ha', 何: 'ha', 河: 'ha', 和: 'va', 喝: 'ha', 曷: 'ha', 蝎: 'ha', 褐: 'ha', 瞎: 'ha', 轄: 'ha', 醯: 'he', 係: 'he', 系: 'he', 奚: 'he', 兮: 'he', 諧: 'he', 呬: 'hi', 希: 'hi', 唏: 'hi', 悕: 'hi', 喜: 'hi', 嘻: 'hi', 熙: 'hi', 戲: 'hi', 呼: 'hu', 乎: 'hu', 護: 'hu', 戶: 'hu', 胡: 'hu', 睺: 'hu', 侯: 'hu', 喉: 'hu', 吼: 'hu', 休: 'hu', 咻: 'hu', 朽: 'hu', 虎: 'hū', 唬: 'hu', 吽: 'hūṃ', 𤙖: 'hūṃ', 斛: 'hoḥ', 唅: 'haṃ', 㟏: 'haṃ', 恨: 'gh', 郝: 'haḥ', 紇: 'hṛ', 𤹫: 'ho', 活: 'hva', 火: 'hva', 禍: 'hva', 獲: 'hva', 或: 'hu', 忽: 'hu', 惚: 'hu', 狐: 'hu', 壺: 'hu', 湖: 'hu', 糊: 'hu', 瑚: 'hu', 鶘: 'hu', 互: 'hu', 沍: 'hu', 冱: 'hu', 岵: 'hu', 怙: 'hu', 祜: 'hu', 瓠: 'hu', 扈: 'hu', 滬: 'hu', 嘑: 'hu', 滹: 'hu', 虖: 'hu', 吁: 'hu', 噓: 'hu', 虛: 'hu', 許: 'hu', 旭: 'hu', 畜: 'kṣu', 蓄: 'kṣu', 嗅: 'hu', 溴: 'hu', 兄: 'huṃ', 胸: 'huṃ', 凶: 'huṃ', 兇: 'huṃ', 洶: 'huṃ', 匈: 'huṃ', 雄: 'huṃ', 熊: 'huṃ', 哄: 'huṃ', 烘: 'huṃ', 弘: 'huṃ', 紅: 'huṃ', 虹: 'huṃ', 鴻: 'huṃ', 洪: 'huṃ', 宏: 'huṃ', 閎: 'huṃ', 薨: 'huṃ', 轟: 'huṃ', 鬨: 'huṃ', 行: 'haṅ', 幸: 'haṅ', 杏: 'haṅ', 荇: 'haṅ', 脛: 'hiṅ', 興: 'hiṅ', 馨: 'hiṅ', 星: 'siṅ', 腥: 'siṅ', 惺: 'siṅ', 醒: 'siṅ', 姓: 'siṅ', 性: 'siṅ', 形: 'hiṅ', 型: 'hiṅ', 刑: 'hiṅ', 鉶: 'hiṅ', 硎: 'hiṅ', 蹊: 'he', 鬩: 'hi', 翕: 'hi', 歙: 'hi', 吸: 'hi', 檄: 'hi', 覡: 'hi', 隙: 'hi', 郤: 'hi', 綌: 'hi', 夕: 'si', 汐: 'si', 矽: 'si', 穸: 'si', 席: 'si', 蓆: 'si', 習: 'si', 褶: 'si', 襲: 'si', 謵: 'si', 媳: 'si', 熄: 'si', 息: 'si', 蟋: 'si', 惜: 'si', 昔: 'si', 腊: 'la', 鵲: 'ca',
+  訶: 'ha', 呵: 'hā', 賀: 'ha', 荷: 'ha', 何: 'ha', 河: 'ha', 和: 'va', 喝: 'ha', 曷: 'ha', 蝎: 'ha', 褐: 'ha', 瞎: 'ha', 轄: 'ha', 鸖: 'ha', 醯: 'he', 係: 'he', 系: 'he', 奚: 'he', 兮: 'he', 諧: 'he', 𨢘: 'he', 䤈: 'he', 亥: 'hai', 呬: 'hi', 希: 'hi', 唏: 'hi', 悕: 'hi', 喜: 'hi', 嘻: 'hi', 熙: 'hi', 戲: 'hi', 呼: 'hu', 乎: 'hu', 護: 'hu', 戶: 'hu', 胡: 'hu', 睺: 'hu', 侯: 'hu', 喉: 'hu', 吼: 'hu', 休: 'hu', 咻: 'hu', 朽: 'hu', 虎: 'hū', 唬: 'hu', 吽: 'hūṃ', 𤙖: 'hūṃ', 斛: 'hoḥ', 唅: 'haṃ', 㟏: 'haṃ', 恨: 'gh', 郝: 'haḥ', 紇: 'hṛ', 𤹫: 'ho', 活: 'hva', 火: 'hva', 禍: 'hva', 獲: 'hva', 或: 'hu', 忽: 'hu', 惚: 'hu', 狐: 'hu', 壺: 'hu', 湖: 'hu', 糊: 'hu', 瑚: 'hu', 鶘: 'hu', 互: 'hu', 沍: 'hu', 冱: 'hu', 岵: 'hu', 怙: 'hu', 祜: 'hu', 瓠: 'hu', 扈: 'hu', 滬: 'hu', 嘑: 'hu', 滹: 'hu', 虖: 'hu', 吁: 'hu', 噓: 'hu', 虛: 'hu', 許: 'hu', 旭: 'hu', 畜: 'kṣu', 蓄: 'kṣu', 嗅: 'hu', 溴: 'hu', 兄: 'huṃ', 胸: 'huṃ', 凶: 'huṃ', 兇: 'huṃ', 洶: 'huṃ', 匈: 'huṃ', 雄: 'huṃ', 熊: 'huṃ', 哄: 'huṃ', 烘: 'huṃ', 弘: 'huṃ', 紅: 'huṃ', 虹: 'huṃ', 鴻: 'huṃ', 洪: 'huṃ', 宏: 'huṃ', 閎: 'huṃ', 薨: 'huṃ', 轟: 'huṃ', 鬨: 'huṃ', 行: 'haṅ', 幸: 'haṅ', 杏: 'haṅ', 荇: 'haṅ', 脛: 'hiṅ', 興: 'hiṅ', 馨: 'hiṅ', 星: 'siṅ', 腥: 'siṅ', 惺: 'siṅ', 醒: 'siṅ', 姓: 'siṅ', 性: 'siṅ', 形: 'hiṅ', 型: 'hiṅ', 刑: 'hiṅ', 鉶: 'hiṅ', 硎: 'hiṅ', 蹊: 'he', 鬩: 'hi', 翕: 'hi', 歙: 'hi', 吸: 'hi', 檄: 'hi', 覡: 'hi', 隙: 'hi', 郤: 'hi', 綌: 'hi', 夕: 'si', 汐: 'si', 矽: 'si', 穸: 'si', 席: 'si', 蓆: 'si', 習: 'si', 褶: 'si', 襲: 'si', 謵: 'si', 媳: 'si', 熄: 'si', 息: 'si', 蟋: 'si', 惜: 'si', 昔: 'si', 腊: 'la', 鵲: 'ca',
 
   // Additional verified Six-Dynasties / Tang transcription characters
-  藐: 'mya', 翅: 'ke', 𠼝: 'ṭha', 𩘌: 'ṇḍa', 哂: 'śin', 捨: 'śa', 𠰒: 'ji', 䩭: 'ma', 𭍉: 'ḍha', 𥟦: 'śrī', 𠶹: 'ra', 𠴏: 'pha', 㖶: 'ye', 吟: 'giṃ', 如: 'ju', 茹: 'ju', 汝: 'ju', 柔: 'ju', 褥: 'ju', 讓: 'ñāṃ', 人: 'jin', 忍: 'jin', 紉: 'jin', 壬: 'jiṃ', 任: 'jiṃ', 妊: 'jiṃ', 衽: 'jiṃ', 飪: 'jiṃ', 賃: 'jiṃ', 刃: 'jin', 仞: 'jin', 軔: 'jin', 韌: 'jin', 認: 'jin', 仍: 'jiṅ', 扔: 'jiṅ', 芿: 'jiṅ', 絨: 'juṃ', 茸: 'juṃ', 戎: 'juṃ', 狨: 'juṃ', 榮: 'juṃ', 嶸: 'juṃ', 融: 'juṃ', 容: 'juṃ', 蓉: 'juṃ', 溶: 'juṃ', 榕: 'juṃ', 熔: 'juṃ', 瑢: 'juṃ', 鎔: 'juṃ', 冗: 'juṃ', 毳: 'tsvi', 脆: 'tsvi',
+  藐: 'mya', 翅: 'ke', 𠼝: 'ṭha', 𩘌: 'ṇḍa', 哂: 'śin', 捨: 'śa', 𠰒: 'ji', 䩭: 'ma', 𭍉: 'ḍha', 𥟦: 'śrī', 𠶹: 'ra', 𠴏: 'pha', 㖶: 'ye', 𮖭: 'yai', 陽: 'yaṃ', 吟: 'giṃ', 如: 'ju', 茹: 'ju', 汝: 'ju', 柔: 'ju', 褥: 'ju', 讓: 'ñāṃ', 人: 'jin', 忍: 'jin', 紉: 'jin', 壬: 'jiṃ', 任: 'jiṃ', 妊: 'jiṃ', 衽: 'jiṃ', 飪: 'jiṃ', 賃: 'jiṃ', 刃: 'jin', 仞: 'jin', 軔: 'jin', 韌: 'jin', 認: 'jin', 仍: 'jiṅ', 扔: 'jiṅ', 芿: 'jiṅ', 絨: 'juṃ', 茸: 'juṃ', 戎: 'juṃ', 狨: 'juṃ', 榮: 'juṃ', 嶸: 'juṃ', 融: 'juṃ', 容: 'juṃ', 蓉: 'juṃ', 溶: 'juṃ', 榕: 'juṃ', 熔: 'juṃ', 瑢: 'juṃ', 鎔: 'juṃ', 冗: 'juṃ', 毳: 'tsvi', 脆: 'tsvi',
   㕨: 'va', 注: 'cu', 駐: 'cu', 住: 'cu', 柱: 'tyu', 𭊵: 'ṭa', 㨖: 'ṭi', 𧰃: 'ḍa', 婬: 'yiṃ', 淫: 'yiṃ', 滛: 'yiṃ', 翹: 'gyau', 淨: 'jiṃ', 清: 'tsiṃ', 叱: 'ṭa', 𠻱: 'la', 牛: 'gu', 肇: 'ḍhau', 鉗: 'gaṃ', 𥝟: 'śi', 㗭: 'mi', 𭐽: 'ṇa', 仚: 'hen', 酬: 'śu', 爹: 'ḍa', 𡰱: 'ṇa', 音: 'iṃ', 我: 'ga', 峩: 'ga', 餓: 'ga', 葂: 'myan', 𡄣: 'kṣa', 𧯞: 'la', 𥌋: 'mi', 𭬧: 'ṇa', 倚: 'i', 𭇔: 'ta', 𤜽: 'hu', 𠺁: 'hā', 進: 'tsin', 蠆: 'ṭhai', 法: 'pha', 九: 'ku', 六: 'lu', 七: 'tsi', 八: 'pa', 十: 'śi', 二: 'ni', 五: 'gu', 百: 'pa', 千: 'tsen', 萬: 'man', 纏: 'ḍhan', 鵄: 'chi', 䩚: 'ta', 籌: 'ḍhu', 網: 'māṃ', 貪: 'thaṃ', 事: 'dzi', 啄: 'ṭa', 𮁸: 'ra', 譫: 'caṃ', 𠯋: 'la', 婫: 'kun', 𡃳: 'la', 肘: 'ṭu', 耳: 'ni', 𠾆: 'ha', 勺: 'śa', 閜: 'kha', 𭋤: 'ṇa', 眾: 'cuṃ', 現: 'hen', 天: 'ten', 而: 'ni', 在: 'dzai', 風: 'phuṃ', 𭊕: 'ṭa', 絺: 'ṭhi', 山: 'śān', 貯: 'ṭu', 𠲸: 'ca', 滅: 'mye', 座: 'dza', 坐: 'dza', 觀: 'kvān', 𠰺: 'pa', 攡: 'li', 澄: 'dhiṃ', 將: 'tsyāṃ', 解: 'kai', 魑: 'ṭhi', 屣: 'si', 㖉: 'na', 𡃂: 'ra', 𮄆: 'la', 畏: 'vi', 業: 'ga', 歸: 'kvi', 𪏭: 'ṇa', 篅: 'cvān', 蚶: 'haṃ', 箒: 'cu', 帚: 'cu', 酉: 'yu', 㧣: 'ṭu',
-  𭔞: 'dya', 募: 'maḥ', 𦾨: 'ga', 𭥗: 'bo', 𭦗: 'maṇ', 𠮷: 'ki', 懔: 'līṃ', 婀: 'a', 戇: 'ṭu', 貙: 'ṭho', 暹: 'syāṃ', 廩: 'liṃ', 嶠: 'ko', 刎: 'van', 𠆙: 'dhya', 𢈔: 'yuḥ',
+  𭔞: 'dya', 募: 'maḥ', 𦾨: 'ga', 𭥗: 'bo', 𭦗: 'maṇ', 𠮷: 'ki', 懔: 'līṃ', 婀: 'a', 戇: 'ṭu', 貙: 'ṭho', 暹: 'syāṃ', 廩: 'liṃ', 嶠: 'ko', 刎: 'van', 𭉷: 'ka', 𠆙: 'dhya', 𢈔: 'yuḥ',
 };
 
 const DETERMINISTIC_CV_FALLBACK = [
@@ -599,10 +599,34 @@ const SANSKRIT_WORD_SET = (() => {
     }
   }
 
+  // Load full 35,245-entry extended Buddhist Sanskrit lexicon (our digital 《梵汉大辞典》 for Lin Guangming Step 4)
+  const extLexPath = path.join(ROOT_DIR, 'public', 'corpus', 'sanskrit-lexicon-v1.json');
+  if (existsSync(extLexPath)) {
+    try {
+      const extLex = JSON.parse(readFileSync(extLexPath, 'utf-8')) as Record<string, unknown>;
+      for (const rawKey of Object.keys(extLex)) {
+        const s = rawKey.toLowerCase().trim();
+        if (
+          s.length < 3 ||
+          s.length > 26 ||
+          /[\[\]\s,.;:/()0-9-]/.test(s) ||
+          countVowelNuclei(s) < 2 ||
+          s === 'maha'
+        ) {
+          continue;
+        }
+        if (s.startsWith('mahā') && s.length > 4 && !keepMahaFused.has(s)) continue;
+        ws.add(s);
+      }
+    } catch {
+      // Fallback safely to SANSKRIT_CORE_LEXICON if file unavailable
+    }
+  }
+
   for (const w of [
     'nama', 'namaḥ', 'namas', 'namo', 'oṃ', 'tadyathā', 'svāhā', 'hūṃ', 'phaṭ',
     'hrīḥ', 'dhīḥ', 'śrīṃ', 'klīṃ', 'aiṃ', 'bhrūṃ', 'drūṃ', 'ṭrūṃ', 'hoḥ',
-    'stryadhvikānāṃ', 'tryadhvikānāṃ', 'sarvatathāgatānāṃ', 'sarvatathāgatoṣṇīṣa',
+    'tryadhvikānāṃ', 'sarvatathāgatānāṃ', 'sarvatathāgatoṣṇīṣa',
     'sarvatathāgata', 'sarvatathāgatebhyo', 'amogha', 'maṇi', 'maṇite', 'jvala',
     'mahā', 'padmoṣṇīṣa', 'uṣṇīṣa', 'hṛdaya', 'śikhare', 'rakṣaṇa', 'turu',
     'dhuru', 'tara', 'raśmi', 'sandite', 'saṃdite', 'vikasita', 'padma', 'padme',
@@ -611,7 +635,7 @@ const SANSKRIT_WORD_SET = (() => {
     'avalokita', 'avalokiteśvara', 'avalokiteśvarāya', 'āryāvalokiteśvarāya',
     'sarvoṣṇīṣādhiṣṭhānādhiṣṭhita', 'adhiṣṭhita', 'adhiṣṭhite', 'adhiṣṭhāna',
     'tathāgata', 'tathāgatāya', 'tathāgatānāṃ', 'guhya', 'stute', 'arhate',
-    'arhatebhyaḥ', 'arhabhyaḥ', 'bodhisattva', 'bodhisattvāya', 'bodhisattvebhyaḥ',
+    'arhatebhyaḥ', 'arhadbhyaḥ', 'arhatāṃ', 'loke', 'bodhisattva', 'bodhisattvāya', 'bodhisattvebhyaḥ',
     'sarvabuddhabodhisattvebhyaḥ', 'samyaksaṃbuddhāya', 'samyaksaṃbuddhānāṃ',
     'samyaksaṃbuddhebhyaḥ', 'samantabuddhānāṃ', 'samantavajrāṇāṃ', 'bhagavate',
     'bhagavato', 'bhagavān', 'ratnatrayāya', 'viśodhaya', 'viśodhane', 'vimale',
@@ -620,16 +644,148 @@ const SANSKRIT_WORD_SET = (() => {
     'vajra', 'vajrapāṇi', 'vajrapāṇaye', 'vajradhara',
     'vajrasattva', 'sarvapāpa', 'sarvakarma', 'sarvasattva', 'sarvavighnān',
     'sarvaduḥkha', 'sarvārthasādhani', 'sarvārthasādhane', 'anavalokitamūrdhāna',
-    'hana', 'daha', 'paca', 'matha', 'bhañja', 'bandha', 'chinda', 'bhinda',
-    'giri', 'kili', 'mili', 'hili', 'kuru', 'cara', 'sara', 'bhara', 'dhara',
-    'smara', 'sphara', 'sphura', 'hulu', 'hure', 'caṇḍa', 'krodhāya', 'trailokya',
-    'prativiśiṣṭāya', 'śākyamunaye', 'ṣaṭ', 'pāramitā', 'paripūraka',
-    'sūryaraśmi', 'sūryaprabhave', 'sūryaprabha',
+    'anavalokitamūrdhna', 'anavalokitamūrdhne', 'siddhalocane', 'siddhyantu', 'mantrapadā',
+    'hana', 'daha', 'paca', 'matha', 'bhañja', 'bandha', 'bandhana', 'chedana', 'cchedana',
+    'chinda', 'bhinda', 'giri', 'kili', 'mili', 'hili', 'kuru', 'cara', 'sara', 'bhara', 'dhara',
+    'smara', 'sphara', 'sphura', 'sphuru', 'ruru', 'tiṣṭha', 'hulu', 'hure', 'caṇḍa', 'krodhāya',
+    'trailokya', 'prativiśiṣṭāya', 'śākyamunaye', 'ṣaṭ', 'pāramitā', 'paripūraka',
+    'sūryaraśmi', 'sūryaprabhave', 'sūryaprabha', 'cale', 'cule', 'cunde', 'pṛthivyai',
+    'śabdena', 'buddhāya', 'dharmāya', 'saṃghāya', 'saṅghāya', 'bhaiṣajye', 'bhaiṣajya',
+    'bhaiṣajyaguru', 'samudgate', 'saptānāṃ', 'koṭīnāṃ', 'srotāpannānāṃ', 'sakṛdāgāmināṃ',
+    'anāgāmināṃ', 'samudra', 'śoṣaṇa', 'mokṣaṇa', 'vyasana', 'trinayanāya', 'caiva',
+    'vātika', 'paittika', 'ślaiṣmika', 'tejorāśi', 'pāṇḍaravāsinī', 'akālamṛtyu',
+    'avabhāsa', 'spharaṇa', 'sama',
   ]) {
     ws.add(w);
   }
   return ws;
 })();
+
+/**
+ * Lin Guangming Step 4 & Fangshan 21 Rules (《房山二十一點通則》第1–3條「梵漢長短音通用」
+ * 與第12條「n/d混用」) grammar-safe Sanskrit lexical normalizer.
+ *
+ * Strictly preserves:
+ *  - All valid feminine/plural/vocative word-final vowel lengths (`-ā/-ī/-ū`)
+ *  - All words already verified in `SANSKRIT_WORD_SET`
+ * Repairs:
+ *  - High-confidence Buddhist Sanskrit morphological/sandhi errors (`nama strya- -> namas trya-`,
+ *    `buddhaya -> buddhāya`, `bodhisatva -> bodhisattva`, `tathagata -> tathāgata`, etc.)
+ *  - Unique stem-internal vowel-length mismatches against `SANSKRIT_CORE_LEXICON` (length >= 5)
+ */
+const stripVowelLength = (w: string): string =>
+  w.toLowerCase().replace(/ā/g, 'a').replace(/ī/g, 'i').replace(/ū/g, 'u').replace(/ṝ/g, 'ṛ');
+
+const CORE_STEM_VOWEL_INDEX: Map<string, string | null> = (() => {
+  const m = new Map<string, string | null>();
+  for (const rawKey of Object.keys(SANSKRIT_CORE_LEXICON)) {
+    const k = rawKey.toLowerCase().trim();
+    if (k.length < 5 || /[\s\[\],.;:/()0-9-]/.test(k)) continue;
+    const finalCh = k[k.length - 1];
+    const key = `${stripVowelLength(k)}::${finalCh}`;
+    if (!m.has(key)) {
+      m.set(key, k);
+    } else if (m.get(key) !== k) {
+      m.set(key, null); // ambiguous: never auto-snap
+    }
+  }
+  return m;
+})();
+
+const LIN_CANONICAL_WORD_FIXES: Record<string, string> = {
+  svaha: 'svāhā',
+  tathagata: 'tathāgata',
+  tathagatoṣṇīṣa: 'tathāgatoṣṇīṣa',
+  tathagatoṣṇīṣāya: 'tathāgatoṣṇīṣāya',
+  buddhaya: 'buddhāya',
+  dharmmaya: 'dharmāya',
+  dharmaya: 'dharmāya',
+  saṅghaya: 'saṅghāya',
+  saṃghaya: 'saṃghāya',
+  saptanāṃ: 'saptānāṃ',
+  srotāpannanāṃ: 'srotāpannānāṃ',
+  anāgamināṃ: 'anāgāmināṃ',
+  skṛdāgāmināṃ: 'sakṛdāgāmināṃ',
+  bodhisatva: 'bodhisattva',
+  bodhisatvāya: 'bodhisattvāya',
+  bodhisatvebhyaḥ: 'bodhisattvebhyaḥ',
+  mahāsatva: 'mahāsattva',
+  mahāsatvāya: 'mahāsattvāya',
+  sarvasatva: 'sarvasattva',
+  sarvasatvānāṃ: 'sarvasattvānāṃ',
+  śabdana: 'śabdena',
+  pṛthavye: 'pṛthivyai',
+  pṛthavya: 'pṛthivyai',
+  anavalokitabūrdhna: 'anavalokitamūrdhna',
+  anavalokitabūrdhāna: 'anavalokitamūrdhāna',
+  rhabhyaḥ: 'arhadbhyaḥ',
+  baiṣajye: 'bhaiṣajye',
+  baiṣajya: 'bhaiṣajya',
+  koṭhīnāṃ: 'koṭīnāṃ',
+  trinayaṃnāya: 'trinayanāya',
+  vabhasa: 'avabhāsa',
+  smasamata: 'sama samanta',
+  caleculecunde: 'cale cule cunde',
+  namolokerhattaṃ: 'namo loke arhatāṃ',
+  namolokerhatāṃ: 'namo loke arhatāṃ',
+  kurukuruśabdana: 'kuru kuru śabdena',
+  kurukuruśabdena: 'kuru kuru śabdena',
+  lokerhattaṃ: 'loke arhatāṃ',
+  lokerhatāṃ: 'loke arhatāṃ',
+  lokesamyaggatānāṃ: 'loke samyaggatānāṃ',
+  samyakpratipānnanāṃ: 'samyakpratipannānāṃ',
+  panmāṃbhavati: 'padmāṃ bhavati',
+  sarvavyasanamukṣaṇa: 'sarvavyasanamokṣaṇa',
+  tejoraśi: 'tejorāśi',
+  umapati: 'umāpati',
+  akala: 'akāla',
+  paṇḍaravāsinī: 'pāṇḍaravāsinī',
+  kīlayami: 'kīlayāmi',
+  chindayāmī: 'chindayāmi',
+};
+
+function applyLinGuangmingLexicalPass(clauseIast: string): string {
+  if (!clauseIast) return clauseIast;
+  let text = clauseIast
+    // 1. Canonical sandhi & liturgical word boundary fixes (note: JS \b only matches ASCII, use (?=$|\s) after diacritics!)
+    .replace(/(?:^|\s)nama\s+stryadhvikānāṃ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namas tryadhvikānāṃ`)
+    .replace(/\bnama\s+strya/g, 'namas trya')
+    .replace(/(?:^|\s)namo\s*loke\s*rhatta?ṃ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namo loke arhatāṃ`)
+    .replace(/\bsarva\s+artha\s+sadhane\b/g, 'sarvārthasādhane')
+    .replace(/\bsarva\s+artha\s+sadhani\b/g, 'sarvārthasādhani')
+    .replace(/\bcaleculecunde\b/g, 'cale cule cunde')
+    .replace(/\bkurukuru([a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ])/g, 'kuru kuru $1')
+    .replace(/\bkurukuru\b/g, 'kuru kuru')
+    .replace(/bodhisatv(?=[aāeio])/g, 'bodhisattv')
+    .replace(/mahāsatv(?=[aāeio])/g, 'mahāsattv')
+    .replace(/sarvasatv(?=[aāeio])/g, 'sarvasattv')
+    .replace(/tathagat(?=[aāeo])/g, 'tathāgat')
+    .replace(/saṃmudrū/g, 'samudra')
+    .replace(/vyasnamukṣaṇa/g, 'vyasanamokṣaṇa')
+    .replace(/sarvamandhana/g, 'sarvabandhana');
+
+  const outWords = text
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const lw = word.toLowerCase();
+      if (LIN_CANONICAL_WORD_FIXES[lw]) {
+        return LIN_CANONICAL_WORD_FIXES[lw];
+      }
+      if (SANSKRIT_WORD_SET.has(lw) || lw.length < 5) {
+        return word;
+      }
+      // Stem-internal vowel-length normalization (preserving exact final character & consonants)
+      const finalCh = lw[lw.length - 1];
+      const snapped = CORE_STEM_VOWEL_INDEX.get(`${stripVowelLength(lw)}::${finalCh}`);
+      if (snapped && snapped !== lw) {
+        return snapped;
+      }
+      return word;
+    });
+
+  return outWords.join(' ').replace(/\s+/g, ' ').trim();
+}
 
 const STANDALONE_MONOSYLLABLES = new Set([
   'oṃ', 'om̐', 'hūṃ', 'hum̐', 'phaṭ', 'hrīḥ', 'dhīḥ', 'śrīṃ', 'klīṃ', 'aiṃ', 'bhrūṃ', 'drūṃ',
@@ -888,13 +1044,15 @@ function dedupPreConjunctCoda(prevIast: string, nextIast: string): [string, stri
 }
 
 function isCleanSingleAksharaIast(iast: string): boolean {
-  if (!iast || iast.length > 5) return false;
+  if (!iast || iast.length > 6) return false;
   if (/^(?:ṭp|ṅk|nd|rm|rś|rc|ḍg|tp|st|sk|sp|sm|sn|sv|śr|kr|gr|pr|br|tr|dr|bhr|dhr)/.test(iast)) {
     if (!/^(?:kṣ|jñ|śr|bhr|tr|dr|pr|kr|gr|sv)[aāiīuūeēoōṛṃḥ]*$/.test(iast)) {
       return false;
     }
   }
-  return /^[kgṅcjñṭḍṇtdnpbmyrlvśṣsh]?h?[yvr]?[aāiīuūṛṝḷeēoō][ṃḥ]?$/i.test(iast);
+  return /^(?:cch|ddhy|ddh|ṭṭ|tt|kk|pp|bb|mm|nn|[kgṅcjñṭḍṇtdnpbmyrlvśṣsh])?h?[yvr]?[aāiīuūṛṝḷeēoō][ṃḥ]?$/i.test(
+    iast
+  );
 }
 
 function normalizeBmpCompatIdeographs(str: string): string {
@@ -1047,9 +1205,11 @@ function parseF28XmlData(f28Xml: string): {
         const zhM = ttBody.match(/<cb:t\s+[^>]*xml:lang="zh-Hant"[^>]*>([\s\S]*?)<\/cb:t>/);
         let zh = '';
         let hasYin = false;
+        let hasConjunctNote = false;
         if (zhM) {
           for (const nm of zhM[1].matchAll(/<note\b[^>]*>([\s\S]*?)<\/note>/g)) {
             if (nm[1].includes('引')) hasYin = true;
+            if (/[二三四]合/.test(nm[1])) hasConjunctNote = true;
           }
           zh = resolveInlineG(zhM[1].replace(/<note[\s\S]*?<\/note>/g, ''))
             .replace(/<[^>]+>/g, '')
@@ -1058,7 +1218,10 @@ function parseF28XmlData(f28Xml: string): {
         }
         if (Array.from(zh).length >= 2 && ttIast) {
           inlinePairs.push([zh, ttIast]);
-          localPhraseMap.set(zh, ttIast);
+          // Never leak a conjunct-only <cb:tt> (e.g. 娑麼(二合)=sma) onto unannotated disyllables (娑麼=sama)
+          if (!hasConjunctNote) {
+            localPhraseMap.set(zh, ttIast);
+          }
         }
         if (ttIast) {
           clauses[clauses.length - 1].push({ type: 'tt', iast: ttIast, zh, hasYin });
@@ -1171,6 +1334,14 @@ function parseF28XmlData(f28Xml: string): {
             skipRedundantTail = 1; // skip following 吠 / 吒
           }
         } else if (item.type === 'ch') {
+          if (item.ch === '引' && units.length > 0) {
+            units[units.length - 1].iast = lengthenLastVowel(units[units.length - 1].iast);
+            units[units.length - 1].hasNote = true;
+            continue;
+          }
+          if (item.ch === '去' && units.length > 0 && itemIdx < cl.length - 1) {
+            continue;
+          }
           if (
             skipRedundantTail > 0 &&
             ['䭾', '馱', '曩', '難', '吠', '吒', '咤'].includes(item.ch)
@@ -1334,22 +1505,53 @@ function parseF28XmlData(f28Xml: string): {
         }
       }
 
-      // Contextual phonological refinements on unannotated Tang sequences
+      // Contextual phonological refinements (Anran 《悉曇十二例》 & Lin Guangming 《房山二十一點通則》)
       const forcedBreakAfter = new Set<number>();
       for (let idx = 0; idx < units.length; idx++) {
         const u = units[idx];
         const nxt = units[idx + 1];
         const nxt2 = units[idx + 2];
 
-        // Clause-initial 'rhatebhyaḥ / 'rhate -> arhatebhyaḥ / arhate
+        // Clause-initial 'rhatebhyaḥ / 'rhadbhyaḥ / 'rhate -> arhadbhyaḥ / arhate (even when 囉曷 is fromTt!)
         if (
           idx === 0 &&
-          !u.fromTt &&
           u.iast === 'rha' &&
           nxt &&
           (nxt.iast === 'bhyaḥ' || nxt.iast === 'te')
         ) {
-          u.iast = 'arha';
+          u.iast = nxt.iast === 'bhyaḥ' ? 'arhad' : 'arha';
+        }
+        // Anran Rule (二字合成一音例): 滿(ma) + unannotated 多/跢(ta) -> man + ta (samanta, NEVER samata!)
+        if (
+          (u.zh === '滿' || u.zh === '満') &&
+          (u.iast === 'ma' || u.iast === 'ba') &&
+          nxt &&
+          !nxt.fromTt &&
+          (nxt.zh === '多' || nxt.zh === '跢')
+        ) {
+          u.iast = `${u.iast}n`;
+        }
+        // 滿 + 䭾/馱 -> bandha / bandhana (NEVER mandha!)
+        if (
+          (u.zh === '滿' || u.zh === '満') &&
+          (u.iast === 'man' || u.iast === 'ma') &&
+          nxt &&
+          (nxt.zh === '䭾' || nxt.zh === '馱' || nxt.zh === '駄')
+        ) {
+          u.iast = 'ban';
+        }
+        // 薩 + 怛嚩/怛吠/怛挽 -> sa + ttva / ttve / ttvaṃ (bodhisattva, mahāsattva, sarvasattva)
+        if (
+          u.zh === '薩' &&
+          nxt &&
+          !nxt.fromTt &&
+          (nxt.iast === 'tva' || nxt.iast === 'tve' || nxt.iast === 'tvaṃ' || nxt.iast === 'tvā')
+        ) {
+          nxt.iast = `t${nxt.iast}`;
+        }
+        // 演(yaṃ) + 曩/那 -> ya (e.g. 底哩曩演曩野 -> trinayanāya)
+        if (u.zh === '演' && !u.fromTt && u.iast === 'yaṃ' && nxt && (nxt.zh === '曩' || nxt.zh === '那')) {
+          u.iast = 'ya';
         }
         // 薩 + 嚩/婆/鑁/挽 -> sarva / sarvān (only when next unit does NOT already start with r-)
         if (
@@ -1413,7 +1615,7 @@ function parseF28XmlData(f28Xml: string): {
         // Pre-nasalized retroflex stop: 滿拏攞 -> maṇḍala, 戰拏 -> caṇḍa, 軍拏 -> kuṇḍa, 半拏 -> pāṇḍa
         if (
           !u.fromTt &&
-          ['滿', '曼', '戰', '賛', '讚', '軍', '君', '半', '鏟', '彈', '健', '揵'].includes(u.zh) &&
+          ['滿', '曼', '戰', '賛', '讚', '贊', '軍', '君', '半', '鏟', '彈', '健', '揵'].includes(u.zh) &&
           nxt &&
           !nxt.fromTt &&
           (nxt.zh === '拏' || nxt.zh === '荼')
@@ -1442,7 +1644,7 @@ function parseF28XmlData(f28Xml: string): {
         ) {
           nxt.iast = `d${nxt.iast}`;
         }
-        // Liturgical salutations: 曩莫 / 南無 / 曩謨
+        // Liturgical salutations: 曩莫 / 南無 / 曩謨 (incl. visarga sandhi 曩莫 + 悉底哩野 -> namas trya-)
         if (
           !u.fromTt &&
           (u.zh === '曩' || u.zh === '南' || u.zh === '那') &&
@@ -1451,7 +1653,10 @@ function parseF28XmlData(f28Xml: string): {
           !nxt.fromTt
         ) {
           u.iast = 'na';
-          if (nxt2 && /^(?:s[ktpṭcśṣ]|śc)/.test(nxt2.iast)) {
+          if (nxt2 && nxt2.iast === 'strya') {
+            nxt.iast = 'mas';
+            nxt2.iast = 'trya';
+          } else if (nxt2 && /^(?:s[ktpṭcśṣ]|śc)/.test(nxt2.iast)) {
             nxt.iast = 'ma';
           } else {
             nxt.iast = 'maḥ';
@@ -1461,12 +1666,13 @@ function parseF28XmlData(f28Xml: string): {
           !u.fromTt &&
           (u.zh === '曩' || u.zh === '南' || u.zh === '那') &&
           nxt &&
-          !nxt.fromTt &&
           (nxt.zh === '無' || nxt.zh === '謨' || nxt.zh === '麼')
         ) {
           u.iast = 'na';
-          if (nxt.zh === '無') nxt.iast = 'mo';
-          else if (nxt.zh === '麼') nxt.iast = 'maḥ';
+          if (!nxt.fromTt) {
+            if (nxt.zh === '無') nxt.iast = 'mo';
+            else if (nxt.zh === '麼') nxt.iast = 'maḥ';
+          }
           forcedBreakAfter.add(idx + 1);
         }
         // Unannotated clause-final 娑嚩賀 -> svāhā
@@ -1558,8 +1764,10 @@ function parseF28XmlData(f28Xml: string): {
           expandedForced.add(expandedSyls.length - 1);
         }
       }
-      const seg = sanitizeNotoSiddhamIast(
-        segmentSyllablesToSanskritWords(expandedSyls, expandedForced)
+      const seg = applyLinGuangmingLexicalPass(
+        sanitizeNotoSiddhamIast(
+          segmentSyllablesToSanskritWords(expandedSyls, expandedForced)
+        )
       );
       if (seg) {
         iastClauses.push(seg.length === 1 && !units.some((u) => u.fromTt) ? `${seg}ṃ` : seg);
@@ -1678,7 +1886,7 @@ function reconstructClauseToIast(
   }
   flushRun();
 
-  return words.join(' ').replace(/\s+/g, ' ').trim();
+  return applyLinGuangmingLexicalPass(words.join(' ').replace(/\s+/g, ' ').trim());
 }
 
 function healIntraPhraseCjkSpaces(clause: string, localMap: Map<string, string>): string {
@@ -2161,6 +2369,10 @@ async function main() {
     }
 
     if (PROTECTED_DB1_XML_IDS.has(r.xmlId) || PROTECTED_DB1_WORK_IDS.has(r.workId)) {
+      if (typeof r.reconstructedIast === 'string' && r.reconstructedIast.includes('nama stryadhvikānāṃ')) {
+        r.reconstructedIast = r.reconstructedIast.replace(/nama\s+stryadhvikānāṃ/g, 'namas tryadhvikānāṃ');
+        db1Updated++;
+      }
       continue;
     }
     if (r.workId === 'F28n1072') {

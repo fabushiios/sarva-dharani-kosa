@@ -4,6 +4,7 @@ import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes
 import {
   isCbetaSiddhamRomanizedIast,
   isClassicalChineseOnlyEntry,
+  isFangshanReconstructedChantableEntry,
   resolveEffectiveVerseFields,
   resolveVerseMixedSegments,
   summarizeEntryFieldProvenance,
@@ -22,6 +23,7 @@ interface FullDharaniSummaryCardProps {
   onPlaySyllable?: (iast: string) => void;
   onOpenInterlinearTab?: () => void;
   onToggleBracketIast: () => void;
+  onToggleHideDerivedReference?: () => void;
   sanskritLinks?: MantraWikiLink[];
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
 }
@@ -46,6 +48,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   onPlaySyllable,
   onOpenInterlinearTab,
   onToggleBracketIast,
+  onToggleHideDerivedReference,
   sanskritLinks = [],
   onOpenWikiLinkEntry,
 }) => {
@@ -57,6 +60,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   }, [entry.id]);
 
   const chineseOnlyEntry = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
+  const isFangshanReconstructed = useMemo(
+    () => isFangshanReconstructedChantableEntry(entry),
+    [entry]
+  );
+  // For DB1 Fangshan entries, show the full dual-color view (● 原典实刻 + ◇ 林氏法拟构补全) by default
+  // so every syllable is continuous and playable; toggling `hideDerivedReference` switches to strict-original mode.
+  const showStrictChineseOnlyView =
+    chineseOnlyEntry && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
   const provSummary = useMemo(() => summarizeEntryFieldProvenance(entry), [entry]);
 
   const combined = useMemo(() => {
@@ -81,7 +92,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       };
     }
 
-    if (chineseOnlyEntry) {
+    if (showStrictChineseOnlyView) {
       const classicalZhList = entry.verses
         .map((v) => v.classicalTranslitZh?.trim() || '')
         .filter(Boolean);
@@ -146,7 +157,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     };
   }, [
     entry.verses,
-    chineseOnlyEntry,
+    showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
     config.showModernPhoneticZh,
@@ -159,6 +170,17 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     config.showPhoneticIastBracket,
   ]);
 
+  const mixedSiddhamSummary = useMemo(() => {
+    if (showStrictChineseOnlyView || provSummary.byField.siddham !== 'mixed') return null;
+    return entry.verses
+      .map((v, idx) => ({
+        verse: v,
+        idx,
+        segments: resolveVerseMixedSegments(v, 'siddham', config.showPhoneticIastBracket),
+      }))
+      .filter((item) => item.segments.length > 0);
+  }, [entry.verses, showStrictChineseOnlyView, provSummary.byField.siddham, config.showPhoneticIastBracket]);
+
   const handleCopy = (key: string, text: string) => {
     navigator.clipboard?.writeText(text);
     setCopiedKey(key);
@@ -169,7 +191,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     return null;
   }
 
-  if (chineseOnlyEntry) {
+  if (showStrictChineseOnlyView) {
     const stoneTokens = entry.provenance.cbetaInterlinearTokens || [];
     const hasStoneTokens = stoneTokens.length > 0;
     const displayLimit = showAllStoneTokens ? stoneTokens.length : 120;
@@ -191,12 +213,23 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <Layers size={15} color="var(--accent-vermilion)" />
             <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
               {hasStoneTokens
-                ? `古汉全文与原载悉昙对照（共 ${entry.verses.length} 句 · 原载 ${stoneTokens.length} 组悉昙/IAST）`
+                ? `仅看原典实载（共 ${entry.verses.length} 句 · 实刻 ${stoneTokens.length} 组悉昙/IAST）`
                 : `原库古汉语陀罗尼全文（共 ${entry.verses.length} 句）`}
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {isFangshanReconstructed && onToggleHideDerivedReference && (
+              <button
+                id="summary-toggle-fangshan-mode-btn"
+                type="button"
+                className="btn-scholarly primary"
+                onClick={onToggleHideDerivedReference}
+              >
+                <Sparkles size={13} />
+                <span>切换至完整跟诵（原刻＋林氏法拟构）</span>
+              </button>
+            )}
             {hasStoneTokens && onOpenInterlinearTab && (
               <button
                 type="button"
@@ -445,13 +478,16 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 
   const renderMixedSummaryRow = (field: MixedSegmentableField, separator: string) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
-    const nonEmptyEntries = entry.verses
-      .map((v, idx) => ({
-        verse: v,
-        idx,
-        segments: resolveVerseMixedSegments(v, field, config.showPhoneticIastBracket),
-      }))
-      .filter((item) => item.segments.length > 0);
+    const nonEmptyEntries =
+      field === 'siddham' && mixedSiddhamSummary
+        ? mixedSiddhamSummary
+        : entry.verses
+            .map((v, idx) => ({
+              verse: v,
+              idx,
+              segments: resolveVerseMixedSegments(v, field, config.showPhoneticIastBracket),
+            }))
+            .filter((item) => item.segments.length > 0);
 
     return nonEmptyEntries.map(({ verse: v, idx, segments }, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && v.index === activeVerseIndex;
@@ -491,6 +527,8 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     return isPhoneticZh ? <PhoneticText text={plainFull} /> : plainFull;
   };
 
+  const fullViewStoneCount = entry.provenance.cbetaInterlinearTokens?.length || 0;
+
   return (
     <section
       id="full-dharani-combined-summary"
@@ -499,14 +537,39 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       aria-label="全咒多体汇总"
     >
       <div className="verse-card-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-        <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+        <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
           <Layers size={15} color="var(--accent-vermilion)" />
           <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            全咒汇总（共 {entry.verses.length} 句）
+            {isFangshanReconstructed
+              ? fullViewStoneCount > 0
+                ? `全咒汇总（共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全）`
+                : `全咒汇总（共 ${entry.verses.length} 句 · 林氏法拟构补全参考）`
+              : `全咒汇总（共 ${entry.verses.length} 句）`}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+          {isFangshanReconstructed && onToggleHideDerivedReference && (
+            <button
+              id="summary-toggle-fangshan-mode-btn"
+              type="button"
+              className="btn-scholarly"
+              onClick={onToggleHideDerivedReference}
+              title="切换为仅显示 CBETA 石经原典实刻悉昙与古汉语，隐藏所有拟构补全"
+            >
+              <span>仅看原典实载</span>
+            </button>
+          )}
+          {isFangshanReconstructed && fullViewStoneCount > 0 && onOpenInterlinearTab && (
+            <button
+              type="button"
+              className="btn-scholarly gold"
+              onClick={onOpenInterlinearTab}
+            >
+              <Sparkles size={13} />
+              <span>悉昙逐字对音矩阵 ({fullViewStoneCount}字)</span>
+            </button>
+          )}
           <button
             id="summary-toggle-bracket-iast-btn"
             type="button"
@@ -529,11 +592,34 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         </div>
       </div>
 
+      {isFangshanReconstructed && (
+        <div className="fangshan-dual-legend" role="note">
+          <span>
+            <strong className="prov-seg-orig">● 实色深字</strong> = CBETA 房山石经原碑实刻 &lt;cb:tt&gt; 悉昙（{fullViewStoneCount}字）
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            <span className="prov-seg-ref">◇ 浅色字</span> = 依林光明六步法（8,297原碑锚点＋《房山二十一点通则》＋3.5万词梵汉词典）拟构补全，支持整咒 48kHz 跟诵
+          </span>
+        </div>
+      )}
+
       {canShowSummaryRow(config.showSiddham, provSummary.byField.siddham) && (
         <div className={`script-row ${rowOriginClass(provSummary.byField.siddham)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>悉昙梵字</span>
-            <ProvenanceBadge state={provSummary.byField.siddham} field="siddham" compact />
+            <ProvenanceBadge
+              state={provSummary.byField.siddham}
+              field="siddham"
+              compact
+              customLabel={
+                isFangshanReconstructed && provSummary.byField.siddham === 'mixed'
+                  ? `◐ 原刻(${fullViewStoneCount}字)+林氏法拟构`
+                  : isFangshanReconstructed
+                  ? '◇ 林氏法拟构参考'
+                  : undefined
+              }
+            />
           </span>
           <div className="script-content-siddham" style={{ lineHeight: 1.85 }}>
             {renderSummaryFieldContent('siddham', provSummary.byField.siddham, combined.siddhamList, combined.siddhamFull, '  ')}
@@ -576,6 +662,16 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                 compact
                 customLabel="◇ 悉昙字表转写"
                 customTooltip="【悉昙字表转写】房山石经/原典原刻为悉昙梵字，本行拉丁 IAST 取自 CBETA XML <charDecl> #SD-* 官方悉昙字表罗马转写，非石经原刻拉丁字母。"
+              />
+            ) : isFangshanReconstructed ? (
+              <ProvenanceBadge
+                state={provSummary.byField.iast}
+                field="iast"
+                compact
+                customLabel={
+                  fullViewStoneCount > 0 ? '◇ 原刻字表+林氏法拟构' : '◇ 林氏法拟构参考'
+                }
+                customTooltip="【原刻字表 + 林氏法拟构】原碑实刻 <cb:tt> 处取自 CBETA <charDecl> 官方悉昙罗马转写，其余衔接处依林光明六步法（原碑8,297字锚点+房山21通则+3.5万词梵文词典）拟构补全。"
               />
             ) : (
               <ProvenanceBadge state={provSummary.byField.iast} field="iast" compact />
@@ -631,6 +727,35 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           </span>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.65 }}>
             {combined.meaningEnFull}
+          </div>
+        </div>
+      )}
+
+      {/* Obsidian-style smart wiki-links to authentic 100%-complete Sanskrit manuscripts in other databases */}
+      {isFangshanReconstructed && sanskritLinks.length > 0 && onOpenWikiLinkEntry && (
+        <div className="obsidian-wikilink-bar" role="region" aria-label="关联权威完整梵本双链">
+          <div className="obsidian-wikilink-head">
+            <Link2 size={13} />
+            <span>对勘权威完整梵本双链（他库传世原典梵本）：</span>
+          </div>
+          <div className="obsidian-wikilink-chips">
+            {sanskritLinks.map((lnk) => (
+              <button
+                key={lnk.targetEntry.id}
+                type="button"
+                className="obsidian-wikilink-chip"
+                onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
+                title={`${lnk.matchReason} · ${lnk.iastPreview}`}
+              >
+                <span className="obsidian-bracket">[[</span>
+                <span className="obsidian-link-title">
+                  {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')}
+                </span>
+                <span className="obsidian-link-db">{lnk.targetDbLabel}</span>
+                <span className="obsidian-bracket">]]</span>
+                <ArrowUpRight size={12} />
+              </button>
+            ))}
           </div>
         </div>
       )}

@@ -180,18 +180,36 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     }
   });
 
-  it('5. DB1 Fangshan Chinese-only card collapses CBETA XML #SD-* notes cleanly without unexpected 原刻悉昙夹注 header', () => {
+  it('5. DB1 Fangshan summary renders full dual-color mode by default and strict CBETA #SD-* mode when hideDerivedReference is enabled', () => {
     const fs13 = BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('0006a13'))!;
-    const html = renderToStaticMarkup(
+    const dualHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
         entry: fs13,
         config: DEFAULT_SCRIPT_CFG,
         onToggleBracketIast: () => {},
+        onToggleHideDerivedReference: () => {},
       })
     );
-    expect(html).toContain('曩莫薩嚩沒䭾冐地薩怛吠毗藥');
-    expect(html).not.toContain('原刻悉昙夹注');
-    expect(html).toContain('cbeta-sd-xml-details');
+    expect(dualHtml).toContain('曩莫薩嚩沒䭾冐地薩怛吠毗藥');
+    expect(dualHtml).not.toContain('原刻悉昙夹注');
+    expect(dualHtml).toContain('fangshan-dual-legend');
+    expect(dualHtml).toContain('prov-seg-orig');
+    expect(dualHtml).toContain('prov-seg-ref');
+    expect(dualHtml).toContain('summary-toggle-fangshan-mode-btn');
+    expect(dualHtml).toContain('仅看原典实载');
+
+    const strictHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: fs13,
+        config: { ...DEFAULT_SCRIPT_CFG, hideDerivedReference: true },
+        onToggleBracketIast: () => {},
+        onToggleHideDerivedReference: () => {},
+      })
+    );
+    expect(strictHtml).toContain('曩莫薩嚩沒䭾冐地薩怛吠毗藥');
+    expect(strictHtml).not.toContain('原刻悉昙夹注');
+    expect(strictHtml).toContain('cbeta-sd-xml-details');
+    expect(strictHtml).toContain('切换至完整跟诵（原刻＋林氏法拟构）');
   });
 
   it('6. Obsidian-style Smart Bidirectional Wiki-Links link Chinese sutra mantras <-> authentic Sanskrit dhāraṇīs', () => {
@@ -282,13 +300,19 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(summaryHtml).toContain('● 原典原载');
   });
 
-  it('10. Partial-<cb:tt> DB1 Fangshan entries (e.g. F28n1071 0006a14, 571 tokens) directly display authentic Siddhaṃ + CBETA <charDecl> IAST and keep exact 1-to-1 clause alignment', () => {
+  it('10. DB1 Fangshan entries render complete dual-color Lin-method Sanskrit + 48kHz chanting by default and cleanly toggle to strict stone-only mode', async () => {
+    const { canChantDharaniEntry } = await import('../../src/core/provenance/fieldProvenance');
     const fs14 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0006a1401')!;
     expect(fs14).toBeDefined();
     expect(fs14.provenance.cbetaInterlinearTokens?.length).toBe(571);
+    expect(canChantDharaniEntry(fs14)).toBe(true);
 
-    // Exact 1-to-1 clause alignment (no clause dropped by English stopword filtering)
+    // Exact 1-to-1 clause alignment + Lin Guangming 6-step lexical reconstructions
     expect(fs14.verses.length).toBe(486);
+    expect(fs14.verses[4].iast).toBe('namo loke arhatāṃ');
+    expect(fs14.verses[5].iast).toBe('namaḥ srotāpannānāṃ');
+    expect(fs14.verses[6].iast).toBe('namaḥ sakṛdāgāmināṃ');
+    expect(fs14.verses[7].iast).toBe('namaḥ anāgāmināṃ');
     expect(fs14.verses[127].classicalTranslitZh).toBe('薩吠囉乞鏟䓛㗚挽覩麼麼');
     expect(fs14.verses[127].iast).toBe('save rakṣaṃ kurvantu mama');
     expect(fs14.verses[132].classicalTranslitZh).toBe('吽');
@@ -296,7 +320,26 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(fs14.verses[133].classicalTranslitZh).toBe('豽嚕唵');
     expect(fs14.verses[133].iast).toBe('trūṃ');
 
-    // DharaniReader shows 悉昙逐字对音 (571), 古汉与原载悉昙 tab, and meta pill
+    // Verify key Lin-method fixes across flagship Fangshan records & non-chantable prose preface
+    const fs003a04 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0003a0401')!;
+    expect(fs003a04.verses[1].iast).toBe('arhadbhyaḥ');
+    const fs0019 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0019a1301')!;
+    expect(fs0019.verses[8].iast).toBe('sama samanta');
+    const fs0025 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0025a0201')!;
+    expect(fs0025.verses[0].iast).toBe('namas tryadhvikānāṃ');
+    const fs0036 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0036a1001')!;
+    expect(fs0036.verses[5].iast).toBe('bhaiṣajye bhaiṣajye');
+    const fs0102 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0102a0601')!;
+    expect(fs0102.verses[5].iast).toBe('namaḥ sarvabhavasamudra śoṣaṇa karāya');
+    expect(fs0102.verses[8].iast).toBe('namaḥ sarva bandhana chedana karāya');
+    const fs0248 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0248b1801')!;
+    expect(fs0248.verses[2].iast).toBe('pṛthivyai');
+    const fsProse = BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('pF28p0245a0401'));
+    if (fsProse) {
+      expect(canChantDharaniEntry(fsProse)).toBe(false);
+    }
+
+    // DharaniReader shows full 梵音跟诵 button, 咒文对照与跟诵 tab, 悉昙逐字对音 (571), and dual-provenance pill
     const readerHtml = renderToStaticMarkup(
       React.createElement(DharaniReader, {
         entry: fs14,
@@ -330,33 +373,51 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
         onPlaySingleSyllable: () => {},
       })
     );
+    expect(readerHtml).toContain('hero-play-all-btn');
+    expect(readerHtml).toContain('梵音跟诵');
     expect(readerHtml).toContain('parallel-tab-interlinear');
     expect(readerHtml).toContain('悉昙逐字对音');
     expect(readerHtml).toContain('571');
-    expect(readerHtml).toContain('古汉与原载悉昙');
-    expect(readerHtml).toContain('含 571 字原载悉昙与字表IAST');
+    expect(readerHtml).toContain('咒文对照与跟诵');
+    expect(readerHtml).toContain('原刻悉昙 571字 ＋ 林氏法拟构补全');
 
-    // FullDharaniSummaryCard shows always-visible 原载悉昙 + 字表 IAST + 古汉语音译
+    // Default FullDharaniSummaryCard shows full dual-color unbroken 6-script view + 1-click 仅看原典实载 toggle
     const summaryHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
         entry: fs14,
         config: DEFAULT_SCRIPT_CFG,
         onToggleBracketIast: () => {},
+        onToggleHideDerivedReference: () => {},
         onOpenInterlinearTab: () => {},
       })
     );
-    expect(summaryHtml).toContain('原载悉昙');
-    expect(summaryHtml).toContain('● 原典 571字');
-    expect(summaryHtml).toContain('字表 IAST');
-    expect(summaryHtml).toContain('◇ 悉昙字表转写');
+    expect(summaryHtml).toContain('fangshan-dual-legend');
+    expect(summaryHtml).toContain('summary-toggle-fangshan-mode-btn');
+    expect(summaryHtml).toContain('仅看原典实载');
     expect(summaryHtml).toContain('悉昙逐字对音矩阵 (571字)');
-    expect(summaryHtml).toContain('𑖭');
-    expect(summaryHtml).toContain('ptā');
-    expect(summaryHtml).toContain('ko');
-    expect(summaryHtml).toContain('ṭī');
+    expect(summaryHtml).toContain('prov-seg-orig');
+    expect(summaryHtml).toContain('prov-seg-ref');
+    expect(summaryHtml).toContain('◇ 原刻字表+林氏法拟构');
+    expect(summaryHtml).toContain('namo loke arhatāṃ');
 
-    // VerseBlock on mixed verse v1 renders both unbroken 原典古汉音 and authentic 原载悉昙/IAST chips
-    const v1Html = renderToStaticMarkup(
+    // Toggling hideDerivedReference=true switches cleanly to strict stone-only view (0 reconstructed syllables)
+    const strictSummaryHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: fs14,
+        config: { ...DEFAULT_SCRIPT_CFG, hideDerivedReference: true },
+        onToggleBracketIast: () => {},
+        onToggleHideDerivedReference: () => {},
+        onOpenInterlinearTab: () => {},
+      })
+    );
+    expect(strictSummaryHtml).toContain('仅看原典实载');
+    expect(strictSummaryHtml).toContain('切换至完整跟诵（原刻＋林氏法拟构）');
+    expect(strictSummaryHtml).toContain('原载悉昙');
+    expect(strictSummaryHtml).toContain('● 原典 571字');
+    expect(strictSummaryHtml).toContain('◇ 悉昙字表转写');
+
+    // VerseBlock renders playable dual-color card by default, and strict stone-only chips when hideDerivedReference=true
+    const v1DualHtml = renderToStaticMarkup(
       React.createElement(VerseBlock, {
         verse: fs14.verses[0],
         config: DEFAULT_SCRIPT_CFG,
@@ -368,12 +429,27 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
         onPlaySyllable: () => {},
       })
     );
-    expect(v1Html).toContain('原典古汉音');
-    expect(v1Html).toContain(fs14.verses[0].classicalTranslitZh);
-    expect(v1Html).toContain('原载悉昙/IAST');
-    expect(v1Html).toContain('𑖭');
-    expect(v1Html).toContain('ptā');
-    expect(v1Html).toContain('颯');
-    expect(v1Html).toContain('跢');
+    expect(v1DualHtml).toContain('prov-seg-orig');
+    expect(v1DualHtml).toContain('prov-seg-ref');
+    expect(v1DualHtml).toContain('namaḥ saptānāṃ');
+    expect(v1DualHtml).toContain(fs14.verses[0].classicalTranslitZh);
+
+    const v1StrictHtml = renderToStaticMarkup(
+      React.createElement(VerseBlock, {
+        verse: fs14.verses[0],
+        config: { ...DEFAULT_SCRIPT_CFG, hideDerivedReference: true },
+        isVersePlaying: false,
+        activeSyllableIndex: null,
+        verseProgress: 0,
+        autoScroll: false,
+        onPlayVerse: () => {},
+        onPlaySyllable: () => {},
+      })
+    );
+    expect(v1StrictHtml).toContain('原典古汉音');
+    expect(v1StrictHtml).toContain(fs14.verses[0].classicalTranslitZh);
+    expect(v1StrictHtml).toContain('原载悉昙/IAST');
+    expect(v1StrictHtml).toContain('𑖭');
+    expect(v1StrictHtml).toContain('ptā');
   });
 });

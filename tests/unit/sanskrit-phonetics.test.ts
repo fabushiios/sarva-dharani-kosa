@@ -372,7 +372,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
       .replace(/\s*\|\|\s*$/, '')
       .split(/\s*\|\s*/);
     expect(p141Clauses).toEqual([
-      'nama stryadhvikānāṃ',
+      'namas tryadhvikānāṃ',
       'sarvatathāgatānāṃ',
       'oṃ',
       'amogha maṇi',

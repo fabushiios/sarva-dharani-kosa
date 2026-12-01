@@ -652,6 +652,37 @@ export function matchIastOriginalAksharaFlags(
               }
             }
           }
+        } else if (/[aāiīuūṛṝḷḹeēoō]$/.test(targetExact)) {
+          // 2c. Open-vowel stone <cb:tt> (e.g. "ma" for 莫) followed by a word-final Pāṇinian sandhi coda
+          //     in reconstructed Sanskrit (e.g. "mas" in "namas tryadhvikānāṃ", "maḥ" in "namaḥ", "maś" in "namaś")
+          for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
+            const startA = pass === 0 ? seqCursor : 0;
+            const endA = pass === 0 ? A : seqCursor;
+            for (let a = startA; a < endA; a++) {
+              if (aksharaFlags[a]) continue;
+              const nextPieceIdx = aksharaIndices[a] + 1;
+              const isWordEnd = nextPieceIdx >= pieces.length || !pieces[nextPieceIdx].isAkshara;
+              if (!isWordEnd) continue;
+              const cand = pieces[aksharaIndices[a]];
+              const remExact = cand.normExact.startsWith(targetExact)
+                ? cand.normExact.slice(targetExact.length)
+                : '';
+              const remSkel =
+                targetSkel && cand.normSkel.startsWith(targetSkel)
+                  ? cand.normSkel.slice(targetSkel.length)
+                  : '';
+              if (
+                (remExact.length === 1 && /^[sśṣḥṃmnrt]$/.test(remExact)) ||
+                (remSkel.length === 1 &&
+                  /^[snrt]$/.test(remSkel) &&
+                  /[sśṣḥṃmnrt]$/.test(cand.normExact))
+              ) {
+                matchedAt = a;
+                matchedEnd = a + 1;
+                break;
+              }
+            }
+          }
         }
       }
       // 3. Standalone consonant-only virāma coda <cb:tt> (e.g. "ṭ" on "traṭ"/"phaṭ", "k" on "dhṛk")
@@ -1241,4 +1272,41 @@ export function isClassicalChineseOnlyEntry(entry: DharaniEntry): boolean {
       resolveVerseFieldOrigin(v, 'classicalTranslitZh') === 'db-original' &&
       !(v.diplomaticOriginal && v.diplomaticOriginal.trim().length > 0)
   );
+}
+
+/**
+ * True for DB1 Fangshan Stone Canon (`db1_fangshan`) dhāraṇī entries (excluding prose preface F28n1072)
+ * that lack 100% stone-carved `<cb:tt>` on every syllable yet carry Lin Guangming 6-step reconstructed
+ * Sanskrit (anchored on F28n1071's 8,297 stone `<cb:tt>` glyphs + 35,000-entry Sanskrit lexicon).
+ * Enables full dual-color reading (`● 原典实刻` vs `◇ 林氏法拟构参考`), 48kHz full chanting,
+ * and 1-click toggle to strict original-only (`hideDerivedReference`).
+ *
+ * Strictly FALSE for Chinese CBETA sutras (`canon-scripture-*`) and unannotated non-Fangshan Chinese texts.
+ */
+export function isFangshanReconstructedChantableEntry(entry: DharaniEntry): boolean {
+  if (entry.verses.length === 0) return false;
+  if (entry.id.startsWith('canon-scripture-')) return false;
+  if (hasEntryCompleteOriginalSanskrit(entry)) return false;
+  if (
+    entry.provenance.cbetaId === 'F28n1072' ||
+    entry.id.includes('F28n1072') ||
+    entry.id.includes('pF28p0245a0401')
+  ) {
+    return false;
+  }
+  return (
+    entry.provenance.databaseId === 'db1_fangshan' &&
+    entry.id.startsWith('db1-fangshan-') &&
+    entry.verses.every((v) => Boolean(v.iast && v.iast.trim().length > 0))
+  );
+}
+
+export function isFangshanReconstructedChantableVerse(verse: DharaniVerse): boolean {
+  if (hasVerseCompleteOriginalSanskrit(verse)) return false;
+  if (verse.id.includes('F28n1072') || verse.id.includes('pF28p0245a0401')) return false;
+  return verse.id.startsWith('db1-fangshan-') && Boolean(verse.iast && verse.iast.trim().length > 0);
+}
+
+export function canChantDharaniEntry(entry: DharaniEntry): boolean {
+  return hasEntryCompleteOriginalSanskrit(entry) || isFangshanReconstructedChantableEntry(entry);
 }

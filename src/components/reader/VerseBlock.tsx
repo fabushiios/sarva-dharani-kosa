@@ -10,6 +10,7 @@ import {
 import {
   isCbetaSiddhamRomanizedIast,
   isClassicalChineseOnlyVerse,
+  isFangshanReconstructedChantableVerse,
   resolveEffectiveVerseFields,
   resolveEffectiveWordGlosses,
   resolveVerseMixedSegments,
@@ -51,30 +52,41 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   onShareVerse,
 }) => {
   const isChineseOnly = useMemo(() => isClassicalChineseOnlyVerse(verse), [verse]);
+  const isFangshanReconstructed = useMemo(
+    () => isFangshanReconstructedChantableVerse(verse),
+    [verse]
+  );
+  // For DB1 Fangshan verses, show full playable dual-color view by default;
+  // toggling `hideDerivedReference` switches cleanly to strict stone-only view.
+  const showStrictChineseOnly =
+    isChineseOnly && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
 
   const effective = useMemo(
-    () => (isChineseOnly ? null : resolveEffectiveVerseFields(verse, config.showPhoneticIastBracket)),
-    [verse, isChineseOnly, config.showPhoneticIastBracket]
+    () =>
+      showStrictChineseOnly
+        ? null
+        : resolveEffectiveVerseFields(verse, config.showPhoneticIastBracket),
+    [verse, showStrictChineseOnly, config.showPhoneticIastBracket]
   );
 
   const syllables = useMemo(
-    () => (isChineseOnly ? [] : analyzeSanskritProsody(verse.iast)),
-    [verse.iast, isChineseOnly]
+    () => (showStrictChineseOnly ? [] : analyzeSanskritProsody(verse.iast)),
+    [verse.iast, showStrictChineseOnly]
   );
 
   const canUseInlineModernSyllables = useMemo(() => {
-    if (isChineseOnly) return false;
+    if (showStrictChineseOnly) return false;
     const concrete = (verse.modernPhoneticZh || '').trim();
     if (!concrete) return true;
     const autoPlain = generateVerseChinesePhonetics(verse.iast, false).modernPhoneticZh;
     return concrete === autoPlain;
-  }, [verse.iast, verse.modernPhoneticZh, isChineseOnly]);
+  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly]);
 
   const rowClassForOrigin = (origin: EntryFieldOriginState): string =>
     origin === 'db-original' ? 'is-original-row' : origin === 'mixed' ? 'is-mixed-row' : 'is-reference-row';
 
   const wordsResult = useMemo(() => {
-    if (isChineseOnly || !config.showWordGloss) {
+    if (showStrictChineseOnly || !config.showWordGloss) {
       return { words: [], sectionState: 'derived-reference' as EntryFieldOriginState };
     }
     const res = resolveEffectiveWordGlosses(verse);
@@ -85,18 +97,18 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       };
     }
     return res;
-  }, [isChineseOnly, config.showWordGloss, config.hideDerivedReference, verse]);
+  }, [showStrictChineseOnly, config.showWordGloss, config.hideDerivedReference, verse]);
 
   const shouldShowLayer = (enabled: boolean, origin: EntryFieldOriginState): boolean =>
     enabled && (!config.hideDerivedReference || origin !== 'derived-reference');
 
   const enrichedSyllables = useMemo(
-    () => (isChineseOnly ? [] : enrichSyllablesWithPhonetics(syllables)),
-    [syllables, isChineseOnly]
+    () => (showStrictChineseOnly ? [] : enrichSyllablesWithPhonetics(syllables)),
+    [syllables, showStrictChineseOnly]
   );
 
   const enrichedSubwords = useMemo(() => {
-    if (isChineseOnly) return [];
+    if (showStrictChineseOnly) return [];
     const groups: Array<{
       key: number;
       iast: string;
@@ -135,30 +147,30 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       g.devanagari = iastToDevanagari(g.iast);
     }
     return groups;
-  }, [enrichedSyllables, isChineseOnly]);
+  }, [enrichedSyllables, showStrictChineseOnly]);
 
   const mixedSiddhamSegments = useMemo(
     () =>
-      !isChineseOnly && effective?.siddhamOrigin === 'mixed'
+      !showStrictChineseOnly && effective?.siddhamOrigin === 'mixed'
         ? resolveVerseMixedSegments(verse, 'siddham', config.showPhoneticIastBracket)
         : null,
-    [isChineseOnly, verse, effective?.siddhamOrigin, config.showPhoneticIastBracket]
+    [showStrictChineseOnly, verse, effective?.siddhamOrigin, config.showPhoneticIastBracket]
   );
 
   const mixedDevanagariSegments = useMemo(
     () =>
-      !isChineseOnly && effective?.devanagariOrigin === 'mixed'
+      !showStrictChineseOnly && effective?.devanagariOrigin === 'mixed'
         ? resolveVerseMixedSegments(verse, 'devanagari', config.showPhoneticIastBracket)
         : null,
-    [isChineseOnly, verse, effective?.devanagariOrigin, config.showPhoneticIastBracket]
+    [showStrictChineseOnly, verse, effective?.devanagariOrigin, config.showPhoneticIastBracket]
   );
 
   const mixedIastSegments = useMemo(
     () =>
-      !isChineseOnly && effective?.iastOrigin === 'mixed'
+      !showStrictChineseOnly && effective?.iastOrigin === 'mixed'
         ? resolveVerseMixedSegments(verse, 'iast', config.showPhoneticIastBracket)
         : null,
-    [isChineseOnly, verse, effective?.iastOrigin, config.showPhoneticIastBracket]
+    [showStrictChineseOnly, verse, effective?.iastOrigin, config.showPhoneticIastBracket]
   );
 
   const hasAnyMixedPlaybackLayer = Boolean(
@@ -170,14 +182,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
 
   const playbackTokenOrigins = useMemo(
     () =>
-      !isChineseOnly && isVersePlaying && hasAnyMixedPlaybackLayer
+      !showStrictChineseOnly && isVersePlaying && hasAnyMixedPlaybackLayer
         ? resolveVersePlaybackTokenOrigins(
             verse,
             enrichedSubwords.map((sw) => sw.iast),
             enrichedSyllables.map((s) => s.iast)
           )
         : null,
-    [isChineseOnly, isVersePlaying, hasAnyMixedPlaybackLayer, verse, enrichedSubwords, enrichedSyllables]
+    [showStrictChineseOnly, isVersePlaying, hasAnyMixedPlaybackLayer, verse, enrichedSubwords, enrichedSyllables]
   );
 
   const renderMixedSegments = (segments: ProvenanceTextSegment[], keyPrefix: string) =>
@@ -248,7 +260,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     }
   }, [isVersePlaying, effectiveActiveSylIndex, autoScroll]);
 
-  if (isChineseOnly) {
+  if (showStrictChineseOnly) {
     // Extract ONLY authentic stone-carved <cb:tt> Siddhaṃ + CBETA <charDecl> IAST tokens
     // actually present on this verse (zero reverse-reconstructed Sanskrit for unmarked syllables!)
     const authenticStoneTokens: Array<{ siddham: string; iast: string; zh: string }> = [];
@@ -540,6 +552,18 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 compact
                 customLabel="◇ 悉昙字表转写"
                 customTooltip="【悉昙字表转写】原典石刻/写本所载为悉昙梵字，本行拉丁 IAST 取自 CBETA XML <charDecl> #SD-* 官方悉昙字表罗马转写，非原刻拉丁字母。"
+              />
+            ) : isFangshanReconstructed ? (
+              <ProvenanceBadge
+                state={effective.iastOrigin}
+                field="iast"
+                compact
+                customLabel={
+                  effective.siddhamOrigin === 'mixed'
+                    ? '◇ 原刻字表+林氏法拟构'
+                    : '◇ 林氏法拟构参考'
+                }
+                customTooltip="【原刻字表 + 林氏法拟构】本句石刻 <cb:tt> 悉昙处采用 CBETA <charDecl> 官方转写，其余衔接处依林光明六步法与 3.5 万词梵汉词典拟构补全，可整句跟诵。"
               />
             ) : (
               <ProvenanceBadge state={effective.iastOrigin} field="iast" compact />
