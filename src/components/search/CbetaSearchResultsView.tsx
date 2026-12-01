@@ -27,6 +27,11 @@ import {
   searchCanonFullText,
   type CanonFullTextHit,
 } from '../../services/canon/canonLibraryService';
+import {
+  loadMeritsCatalogPatch,
+  lookupCatalogMerit,
+  type MeritCatalogPatchItem,
+} from '../../services/corpus/meritsService';
 
 export interface CbetaSearchResultsViewProps {
   query: string;
@@ -123,6 +128,13 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
   const [showSynonyms, setShowSynonyms] = useState<boolean>(true);
   const [sutraBodyHits, setSutraBodyHits] = useState<CanonFullTextHit[]>([]);
   const [loadingBodyHits, setLoadingBodyHits] = useState<boolean>(false);
+  const [meritsPatch, setMeritsPatch] = useState<Record<string, MeritCatalogPatchItem>>({});
+
+  useEffect(() => {
+    loadMeritsCatalogPatch()
+      .then(setMeritsPatch)
+      .catch(() => {});
+  }, []);
 
   // Reset pagination & filter when query changes
   useEffect(() => {
@@ -464,7 +476,13 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
             </div>
           ) : (
             <div className="cbeta-results-list">
-              {displayedHits.map((hit) => (
+              {displayedHits.map((hit) => {
+                const merit = lookupCatalogMerit(
+                  meritsPatch,
+                  hit.entry?.id ?? hit.canonItem?.id ?? hit.codeId,
+                  hit.entry?.provenance?.cbetaId ?? hit.canonItem?.id
+                );
+                return (
                 <article key={hit.key} className="cbeta-result-item google-result-card">
                   {/* Google-style Source Database Breadcrumb Line */}
                   <div className="google-result-breadcrumb">
@@ -503,6 +521,28 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                     )}
                   </div>
 
+                  {merit?.s && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        margin: '0.25rem 0 0.35rem',
+                        fontSize: '0.79rem',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: 'var(--accent-vermilion, #9a4418)' }}>
+                        <Sparkles size={12} /> 功德利益：
+                      </span>
+                      {merit.t.slice(0, 2).map((tg) => (
+                        <span key={tg} className="canon-merit-tag">{tg}</span>
+                      ))}
+                      <span>{highlightQueryMatches(merit.s, query)}</span>
+                    </div>
+                  )}
+
                   {/* Authentic Original Content Snippets from THIS Database */}
                   <div className="cbeta-result-snippets">
                     {hit.snippets.map((snip, sIdx) => (
@@ -522,7 +562,8 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                     ))}
                   </div>
                 </article>
-              ))}
+                );
+              })}
 
               {activeHits.length > visibleLimit && (
                 <div style={{ paddingTop: '0.85rem', display: 'flex', justifyContent: 'center' }}>

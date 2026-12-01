@@ -56,14 +56,20 @@ import {
   getActiveScrollContainer,
   scrollToReaderElement,
 } from '../../core/dom/scrollUtils';
+import {
+  formatMeritProvenanceLabel,
+  loadMeritsFullIndex,
+  lookupFullMerit,
+  type MeritsIndexPayload,
+} from '../../services/corpus/meritsService';
 
 export interface ReaderNavigationRequest {
-  target: 'hero' | 'dharani' | 'original' | 'summary' | 'interlinear' | 'concordance' | 'verse';
+  target: 'hero' | 'dharani' | 'original' | 'summary' | 'interlinear' | 'merits' | 'concordance' | 'verse';
   verseArrayIndex?: number;
   nonce: number;
 }
 
-export type ReaderParallelTab = 'dharani' | 'original' | 'interlinear' | 'notes';
+export type ReaderParallelTab = 'dharani' | 'original' | 'interlinear' | 'merits' | 'notes';
 
 export interface WikiLinkReturnTarget {
   label: string;
@@ -152,6 +158,19 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     open: boolean;
     verseIdx: number | null;
   }>({ open: false, verseIdx: null });
+  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  const [jumpToMeritNonce, setJumpToMeritNonce] = useState<number>(0);
+
+  useEffect(() => {
+    loadMeritsFullIndex()
+      .then(setMeritIndex)
+      .catch(() => {});
+  }, []);
+
+  const meritProfile = useMemo(
+    () => lookupFullMerit(meritIndex, entry.id, entry.provenance.cbetaId),
+    [meritIndex, entry.id, entry.provenance.cbetaId]
+  );
 
   const hasReadableSource = useMemo(() => collectEntrySources(entry).length > 0, [entry]);
   const getInitialVisibleVerseLimit = () =>
@@ -247,6 +266,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
     if (navigationRequest.target === 'interlinear' && hasInterlinearTab) {
       setActiveParallelTab('interlinear');
+      return;
+    }
+
+    if (navigationRequest.target === 'merits') {
+      setActiveParallelTab('merits');
       return;
     }
 
@@ -387,6 +411,22 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 ? ` · ${entry.titleSanskritIast}`
                 : ''}
             </div>
+
+            {meritProfile?.hasMerits && meritProfile.shortSummaryZh && (
+              <button
+                type="button"
+                className="reader-header-merit-strip"
+                onClick={() => setActiveParallelTab('merits')}
+                title="点击展开完整功德利益与原典依据"
+              >
+                <Sparkles size={13} style={{ flexShrink: 0, color: 'var(--accent-vermilion, #9a4418)' }} />
+                <strong>功德利益：</strong>
+                {meritProfile.tags.slice(0, 2).map((tg) => (
+                  <span key={tg} className="canon-merit-tag">{tg}</span>
+                ))}
+                <span>{meritProfile.shortSummaryZh}</span>
+              </button>
+            )}
           </div>
 
           <div className="reader-clean-actions">
@@ -691,6 +731,21 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
           )}
 
           <button
+            id="parallel-tab-merits"
+            type="button"
+            role="tab"
+            aria-selected={activeParallelTab === 'merits'}
+            className={`reader-parallel-tab ${activeParallelTab === 'merits' ? 'active' : ''}`}
+            onClick={() => setActiveParallelTab('merits')}
+          >
+            <Sparkles size={15} />
+            <span>功德利益</span>
+            {meritProfile?.hasMerits && meritProfile.tags.length > 0 && (
+              <span className="parallel-tab-badge">{meritProfile.tags[0]}</span>
+            )}
+          </button>
+
+          <button
             id="parallel-tab-notes"
             type="button"
             role="tab"
@@ -711,6 +766,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               onOpenModal={() => setShowFullTextModal(true)}
               allEntries={allEntries}
               onOpenWikiLinkEntry={onOpenWikiLinkEntry}
+              meritProfile={meritProfile}
+              jumpToMeritNonce={jumpToMeritNonce}
             />
           )}
 
@@ -722,6 +779,89 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 tokens={interlinearTokens}
                 onPlaySyllable={onPlaySingleSyllable}
               />
+            </div>
+          )}
+
+          {activeParallelTab === 'merits' && (
+            <div id="reader-merits-section" className="reader-merit-panel">
+              {meritProfile?.hasMerits && meritProfile.shortSummaryZh ? (
+                <div className="reader-merit-hero-card">
+                  <div className="canon-modal-merit-head">
+                    <span className="canon-modal-merit-title">
+                      <Sparkles size={15} /> 经咒核心功德利益
+                    </span>
+                    <span className="canon-merit-tags">
+                      {meritProfile.tags.map((tg) => (
+                        <span key={tg} className="canon-merit-tag">{tg}</span>
+                      ))}
+                    </span>
+                    <span className="canon-merit-prov">
+                      {formatMeritProvenanceLabel(meritProfile.provenance)}
+                    </span>
+                  </div>
+
+                  <div className="reader-merit-summary">{meritProfile.shortSummaryZh}</div>
+
+                  {meritProfile.bulletPointsZh.length > 0 && (
+                    <ul className="reader-merit-bullets">
+                      {meritProfile.bulletPointsZh.map((bp, idx) => (
+                        <li key={idx}>{bp}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {meritProfile.practiceConditionZh && (
+                    <div className="canon-modal-merit-cond">
+                      <strong>修持条件与仪轨：</strong>{meritProfile.practiceConditionZh}
+                    </div>
+                  )}
+
+                  {meritProfile.evidenceQuotes?.length > 0 && meritProfile.evidenceQuotes[0]?.quote && (
+                    <div className="canon-modal-merit-quote">
+                      <span>
+                        <strong>原典依据：</strong>「{meritProfile.evidenceQuotes[0].quote}」
+                      </span>
+                      {hasReadableSource && (
+                        <button
+                          type="button"
+                          className="canon-merit-jump-btn"
+                          onClick={() => {
+                            setActiveParallelTab('original');
+                            setJumpToMeritNonce((n) => n + 1);
+                          }}
+                        >
+                          定位原文高亮该句 →
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="reader-merit-meta-row">
+                    <span>提取模型：{meritProfile.modelUsed || 'Qwen3.5 / MITRA'}</span>
+                    {meritProfile.evidenceQuotes?.[0]?.sourceRef && (
+                      <span>· 底本号：{meritProfile.evidenceQuotes[0].sourceRef}</span>
+                    )}
+                    {meritProfile.evidenceQuotes?.[0]?.verified && (
+                      <span>· 已逐字核验原文</span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="meta-box">
+                  <div className="meta-box-label">功德利益与原典提要</div>
+                  <div>
+                    {entry.meritsAndSummaryZh ||
+                      '本典籍属目录、音义、律典、论疏或写本残卷等文献，原典正文未另设持诵功德利益专段。'}
+                  </div>
+                </div>
+              )}
+
+              {entry.meritsAndSummaryZh && meritProfile?.hasMerits && (
+                <div className="meta-box">
+                  <div className="meta-box-label">馆藏传统提要参考</div>
+                  <div>{entry.meritsAndSummaryZh}</div>
+                </div>
+              )}
             </div>
           )}
 

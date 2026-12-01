@@ -11,6 +11,9 @@ import {
   Maximize2,
   Link2,
   ArrowUpRight,
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CbetaFullParagraph } from '../../services/cbeta/cbetaLiveService';
@@ -40,6 +43,16 @@ import {
   type MantraWikiLink,
 } from '../../core/links/mantraWikiLinkEngine';
 import { hasEntryCompleteOriginalSanskrit } from '../../core/provenance/fieldProvenance';
+import {
+  loadMeritsFullIndex,
+  lookupFullMerit,
+  type MeritsIndexPayload,
+  type ScriptureMeritProfile,
+} from '../../services/corpus/meritsService';
+import {
+  findMeritMatchesInParagraphs,
+  type MeritHighlightSpan,
+} from '../../core/merits/meritHighlighter';
 
 export interface InlineOriginalTextPanelProps {
   entry: DharaniEntry;
@@ -49,6 +62,10 @@ export interface InlineOriginalTextPanelProps {
   /** Full corpus pool used for Obsidian-style smart [[梵文陀罗尼双链]] inside Chinese sutras */
   allEntries?: DharaniEntry[];
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
+  /** Optional pre-resolved merit profile; if omitted, lazy-loaded automatically */
+  meritProfile?: ScriptureMeritProfile | null;
+  /** Incrementing nonce to jump directly to the verified merit sentence inside original text */
+  jumpToMeritNonce?: number;
 }
 
 const INITIAL_PARA_LIMIT = 240;
@@ -234,12 +251,57 @@ function renderTextWithQueryHighlight(text: string, query: string): React.ReactN
   );
 }
 
+function renderTextWithMeritHighlights(
+  text: string,
+  query: string,
+  meritSpans: MeritHighlightSpan[] | undefined,
+  showMeritMarks: boolean,
+  meritSummaryTooltip?: string
+): React.ReactNode {
+  if (query.trim() || !showMeritMarks || !meritSpans || meritSpans.length === 0) {
+    return renderTextWithQueryHighlight(text, query);
+  }
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  meritSpans.forEach((sp, i) => {
+    const s = Math.max(cursor, Math.min(text.length, sp.start));
+    const e = Math.max(s, Math.min(text.length, sp.end));
+    if (s > cursor) {
+      nodes.push(<React.Fragment key={`t-${i}`}>{text.slice(cursor, s)}</React.Fragment>);
+    }
+    if (e > s) {
+      const isVerified = sp.kind === 'verified';
+      nodes.push(
+        <mark
+          key={`m-${i}`}
+          className={`orig-merit-mark ${isVerified ? 'is-verified' : ''}`}
+          title={
+            isVerified
+              ? `原典核验核心功德句${meritSummaryTooltip ? ` · 精要：${meritSummaryTooltip}` : ''}`
+              : '经文功德利益原句'
+          }
+        >
+          {isVerified && <span className="orig-merit-badge-inline">功德</span>}
+          {text.slice(s, e)}
+        </mark>
+      );
+    }
+    cursor = e;
+  });
+  if (cursor < text.length) {
+    nodes.push(<React.Fragment key="t-end">{text.slice(cursor)}</React.Fragment>);
+  }
+  return nodes;
+}
+
 export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = ({
   entry,
   mode = 'inline',
   onOpenModal,
   allEntries = [],
   onOpenWikiLinkEntry,
+  meritProfile: externalMeritProfile,
+  jumpToMeritNonce,
 }) => {
   const sources = useMemo(() => collectEntrySources(entry), [entry]);
   const firstReadable = useMemo(() => {
@@ -258,15 +320,37 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT
   );
   const [copied, setCopied] = useState<boolean>(false);
+  const [localMeritIndex, setLocalMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  const [showMeritMarks, setShowMeritMarks] = useState<boolean>(true);
+  const [meritCursor, setMeritCursor] = useState<number>(0);
+  const [flashedMeritPara, setFlashedMeritPara] = useState<number | null>(null);
 
   const bodyContainerRef = useRef<HTMLDivElement | null>(null);
   const markRef = useRef<HTMLElement | null>(null);
+  const lastJumpMeritNonceRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (externalMeritProfile !== undefined) return;
+    loadMeritsFullIndex()
+      .then(setLocalMeritIndex)
+      .catch(() => {});
+  }, [externalMeritProfile]);
+
+  const resolvedMeritProfile = useMemo(
+    () =>
+      externalMeritProfile !== undefined
+        ? externalMeritProfile
+        : lookupFullMerit(localMeritIndex, entry.id, entry.provenance.cbetaId),
+    [externalMeritProfile, localMeritIndex, entry.id, entry.provenance.cbetaId]
+  );
 
   useEffect(() => {
     setSelected(firstReadable);
     setScopeMode('section');
     setInTextQuery('');
     setParaLimit(entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT);
+    setMeritCursor(0);
+    setFlashedMeritPara(null);
   }, [entry.id, firstReadable, entry.verses.length]);
 
   const ref = sources[selected] || sources[0];
@@ -300,6 +384,14 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     [loaded, ref, entry]
   );
 
+  const meritMatches = useMemo(
+    () =>
+      loaded && resolvedMeritProfile?.hasMerits
+        ? findMeritMatchesInParagraphs(loaded.paragraphs, resolvedMeritProfile)
+        : null,
+    [loaded, resolvedMeritProfile]
+  );
+
   const canUseSectionSlice = Boolean(
     loaded &&
       hasDharani &&
@@ -327,6 +419,48 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       markRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 35);
   };
+
+  const jumpToMeritPara = (targetParaIdx: number, nextCursor: number) => {
+    setShowMeritMarks(true);
+    setMeritCursor(nextCursor);
+    setFlashedMeritPara(targetParaIdx);
+    if (effectiveScope === 'section') {
+      setScopeMode('full');
+    }
+    if (targetParaIdx >= paraLimit) {
+      setParaLimit(targetParaIdx + 80);
+    }
+    window.setTimeout(() => {
+      const container = bodyContainerRef.current;
+      const el = container?.querySelector(`[data-orig-para="${targetParaIdx}"]`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 60);
+  };
+
+  const handleStepMerit = (delta: 1 | -1) => {
+    if (!meritMatches || meritMatches.orderedParaIndices.length === 0) return;
+    const len = meritMatches.orderedParaIndices.length;
+    const nextCursor = (meritCursor + delta + len) % len;
+    jumpToMeritPara(meritMatches.orderedParaIndices[nextCursor], nextCursor);
+  };
+
+  useEffect(() => {
+    if (
+      !jumpToMeritNonce ||
+      jumpToMeritNonce === lastJumpMeritNonceRef.current ||
+      !meritMatches ||
+      meritMatches.orderedParaIndices.length === 0
+    ) {
+      return;
+    }
+    lastJumpMeritNonceRef.current = jumpToMeritNonce;
+    const preferred =
+      meritMatches.verifiedParaIndex !== null
+        ? meritMatches.verifiedParaIndex
+        : meritMatches.orderedParaIndices[0];
+    const idxInList = Math.max(0, meritMatches.orderedParaIndices.indexOf(preferred));
+    jumpToMeritPara(preferred, idxInList);
+  }, [jumpToMeritNonce, meritMatches]);
 
   const filteredIndexedParagraphs = useMemo(() => {
     if (!loaded) return [];
@@ -518,6 +652,43 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           </div>
 
           <div className="inline-original-controls">
+            {meritMatches && meritMatches.orderedParaIndices.length > 0 && (
+              <div className="orig-merit-toolbar-group" role="group" aria-label="经文功德原句标亮与跳转">
+                <button
+                  type="button"
+                  className={`btn-scholarly ${showMeritMarks ? 'gold' : ''}`}
+                  style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
+                  onClick={() => setShowMeritMarks((v) => !v)}
+                  title="切换经文内功德利益原句高亮标记"
+                >
+                  <Sparkles size={13} />
+                  <span>
+                    功德原句 ({meritMatches.orderedParaIndices.length}处)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  style={{ padding: '0.24rem 0.35rem', fontSize: '0.75rem' }}
+                  onClick={() => handleStepMerit(-1)}
+                  title="跳至上一处功德原句"
+                  aria-label="上一处功德原句"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  style={{ padding: '0.24rem 0.35rem', fontSize: '0.75rem' }}
+                  onClick={() => handleStepMerit(1)}
+                  title="跳至下一处功德原句"
+                  aria-label="下一处功德原句"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            )}
+
             {effectiveScope === 'full' && hasDharani && located && located.firstPara >= 0 && (
               <button
                 type="button"
@@ -673,6 +844,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
             displayedParagraphs.map(({ p, idx }) => {
               const range = located?.ranges.get(idx);
               const paraLinks = paragraphWikiLinksMap.get(idx);
+              const meritSpans = meritMatches?.spansByPara.get(idx);
+              const isFlashedMerit = flashedMeritPara === idx;
 
               if (p.kind === 'head') {
                 return (
@@ -685,6 +858,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 'inline-orig-p',
                 p.kind === 'dharani' ? 'inline-orig-dharani' : '',
                 range ? 'inline-orig-located' : '',
+                isFlashedMerit ? 'orig-merit-para-focus' : '',
                 loaded.lang === 'sa-Latn' ? 'is-latin-para' : '',
               ]
                 .filter(Boolean)
@@ -803,7 +977,15 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 return (
                   <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
                     {isLongParaWithTt && cbetaTtBlock}
-                    <p className={cls}>{renderTextWithQueryHighlight(p.text, inTextQuery)}</p>
+                    <p className={cls}>
+                      {renderTextWithMeritHighlights(
+                        p.text,
+                        inTextQuery,
+                        meritSpans,
+                        showMeritMarks,
+                        resolvedMeritProfile?.shortSummaryZh
+                      )}
+                    </p>
                     {!isLongParaWithTt && cbetaTtBlock}
                     {inlineLinkStrip}
                   </div>
