@@ -33,7 +33,9 @@ import { foldCjkVariant } from '../../core/search/cjkFold';
 export interface FolioPreviewItem {
   label: string;
   imageUrl: string;
+  fullImageUrl?: string;
   viewerUrl?: string;
+  captionZh?: string;
 }
 
 export interface UniversalLoadedSource {
@@ -47,6 +49,37 @@ export interface UniversalLoadedSource {
 
 const sourceMemCache = new Map<string, Promise<UniversalLoadedSource>>();
 const jsonShardMemCache = new Map<string, Promise<unknown>>();
+const iiifFoliosMemCache = new Map<string, Promise<FolioPreviewItem[]>>();
+
+const CORS_FRIENDLY_HOSTS = [
+  'raw.githubusercontent.com',
+  'dzkimgs.l.u-tokyo.ac.jp',
+  'imgsrv.dhii.jp',
+  'kokusho.nijl.ac.jp',
+  'rmda.kulib.kyoto-u.ac.jp',
+  'dsr.nii.ac.jp',
+  'iiifpres.bdrc.io',
+  'cudl.lib.cam.ac.uk',
+  'suttacentral.net',
+];
+
+function isCorsFriendlyUrl(rawUrl: string): boolean {
+  if (/^http:\/\//i.test(rawUrl)) return false;
+  if (rawUrl.startsWith('/')) return true;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return CORS_FRIENDLY_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
+function isSpaIndexHtmlFallback(text: string): boolean {
+  return (
+    /^\s*<!doctype\s+html/i.test(text) &&
+    (/<div\s+id=["']root["']/i.test(text) || /sarva-dharani-kosa/i.test(text))
+  );
+}
 
 async function fetchJsonOnce<T>(url: string): Promise<T | null> {
   let p = jsonShardMemCache.get(url);
@@ -66,12 +99,10 @@ async function fetchJsonOnce<T>(url: string): Promise<T | null> {
 
 async function fetchTextWithProxyFallback(rawUrl: string): Promise<string> {
   const isHttpOnly = /^http:\/\//i.test(rawUrl);
-  const isCorsFriendlyDirect =
-    !isHttpOnly &&
-    (rawUrl.startsWith('/') || rawUrl.includes('raw.githubusercontent.com'));
+  const directFirst = isCorsFriendlyUrl(rawUrl);
 
-  const candidates = isCorsFriendlyDirect
-    ? [rawUrl, toProxiedSourceUrl(rawUrl)]
+  const candidates = directFirst
+    ? [rawUrl, ...(rawUrl.startsWith('/') ? [] : [toProxiedSourceUrl(rawUrl)])]
     : [toProxiedSourceUrl(rawUrl), ...(isHttpOnly ? [] : [rawUrl])];
 
   let lastErr: unknown;
@@ -83,14 +114,268 @@ async function fetchTextWithProxyFallback(rawUrl: string): Promise<string> {
         continue;
       }
       const text = await resp.text();
-      if (text && text.trim().length > 0) {
-        return text;
+      if (!text || text.trim().length === 0) continue;
+      if (candidate.startsWith('/source-proxy/') && isSpaIndexHtmlFallback(text)) {
+        lastErr = new Error('Static host has no /source-proxy endpoint');
+        continue;
       }
+      return text;
     } catch (e) {
       lastErr = e;
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('无法连接上游原典库');
+}
+
+function extractIiifLabel(raw: unknown, fallback: string): string {
+  if (!raw) return fallback;
+  if (typeof raw === 'string') return raw.trim() || fallback;
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && item.trim()) return item.trim();
+      if (item && typeof item === 'object' && '@value' in item) {
+        const val = String((item as { '@value'?: unknown })['@value'] || '').trim();
+        if (val) return val;
+      }
+    }
+    return fallback;
+  }
+  if (typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>;
+    for (const k of ['zh', 'ja', 'en', 'none', '@value']) {
+      const v = rec[k];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+      if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'string' && v[0].trim()) {
+        return v[0].trim();
+      }
+    }
+    for (const v of Object.values(rec)) {
+      if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'string' && v[0].trim()) {
+        return v[0].trim();
+      }
+    }
+  }
+  return fallback;
+}
+
+function normalizeIiifServiceId(service: unknown): string {
+  if (!service) return '';
+  if (Array.isArray(service)) {
+    for (const item of service) {
+      const id = normalizeIiifServiceId(item);
+      if (id) return id;
+    }
+    return '';
+  }
+  if (typeof service === 'object') {
+    const obj = service as Record<string, unknown>;
+    const id = String(obj['@id'] || obj.id || '').trim();
+    if (id && /^https?:\/\//i.test(id)) return id.replace(/\/+$/, '');
+  }
+  return '';
+}
+
+function buildSafeIiifUrl(serviceId: string, width: number): string {
+  return `${serviceId}/full/${width},/0/default.jpg`;
+}
+
+function parseIiifManifestFolios(
+  manifest: unknown,
+  viewerUrl?: string,
+  maxFolios = 24
+): FolioPreviewItem[] {
+  if (!manifest || typeof manifest !== 'object') return [];
+  const doc = manifest as Record<string, unknown>;
+  const out: FolioPreviewItem[] = [];
+
+  // IIIF Presentation API v2: sequences[0].canvases[]
+  const sequences = doc.sequences;
+  if (Array.isArray(sequences) && sequences.length > 0) {
+    const seq0 = sequences[0] as Record<string, unknown>;
+    const canvases = Array.isArray(seq0?.canvases) ? seq0.canvases : [];
+    for (let i = 0; i < canvases.length && out.length < maxFolios; i++) {
+      const c = canvases[i] as Record<string, unknown>;
+      const label = extractIiifLabel(c.label, `第 ${i + 1} 叶`);
+      const images = Array.isArray(c.images) ? c.images : [];
+      const res = (images[0] as Record<string, unknown> | undefined)?.resource as
+        | Record<string, unknown>
+        | undefined;
+      const serviceId = normalizeIiifServiceId(res?.service);
+      const rawThumb = c.thumbnail as Record<string, unknown> | string | undefined;
+      const thumbUrl =
+        typeof rawThumb === 'string'
+          ? rawThumb
+          : typeof rawThumb?.['@id'] === 'string'
+            ? rawThumb['@id']
+            : typeof rawThumb?.id === 'string'
+              ? rawThumb.id
+              : '';
+      const rawResId = typeof res?.['@id'] === 'string' ? res['@id'] : '';
+      const imageUrl =
+        thumbUrl && /^https?:\/\//i.test(thumbUrl)
+          ? thumbUrl
+          : serviceId
+            ? buildSafeIiifUrl(serviceId, 400)
+            : rawResId && /^https?:\/\//i.test(rawResId)
+              ? rawResId.replace(/\/full\/full\//, '/full/400,/')
+              : '';
+      const fullImageUrl = serviceId
+        ? buildSafeIiifUrl(serviceId, 1400)
+        : rawResId && /^https?:\/\//i.test(rawResId)
+          ? rawResId.replace(/\/full\/full\//, '/full/1400,/')
+          : imageUrl;
+      if (imageUrl) {
+        out.push({
+          label,
+          imageUrl,
+          fullImageUrl,
+          viewerUrl: viewerUrl || fullImageUrl,
+        });
+      }
+    }
+    if (out.length > 0) return out;
+  }
+
+  // IIIF Presentation API v3: items[]
+  const items = doc.items;
+  if (Array.isArray(items) && items.length > 0) {
+    for (let i = 0; i < items.length && out.length < maxFolios; i++) {
+      const c = items[i] as Record<string, unknown>;
+      const label = extractIiifLabel(c.label, `第 ${i + 1} 叶`);
+      const thumbs = Array.isArray(c.thumbnail) ? c.thumbnail : c.thumbnail ? [c.thumbnail] : [];
+      const thumbObj = thumbs[0] as Record<string, unknown> | undefined;
+      const thumbUrl = typeof thumbObj?.id === 'string' ? thumbObj.id : '';
+      const annPage = (Array.isArray(c.items) ? c.items[0] : null) as Record<string, unknown> | null;
+      const ann0 = (Array.isArray(annPage?.items) ? annPage.items[0] : null) as
+        | Record<string, unknown>
+        | null;
+      const body = ann0?.body as Record<string, unknown> | undefined;
+      const serviceId = normalizeIiifServiceId(body?.service);
+      const rawBodyId = typeof body?.id === 'string' ? body.id : '';
+      const imageUrl =
+        serviceId
+          ? buildSafeIiifUrl(serviceId, 400)
+          : thumbUrl && /^https?:\/\//i.test(thumbUrl)
+            ? thumbUrl.replace(/\/full\/\d+,\//, '/full/400,/')
+            : rawBodyId && /^https?:\/\//i.test(rawBodyId)
+              ? rawBodyId.replace(/\/full\/![0-9,]+\//, '/full/400,/')
+              : '';
+      const fullImageUrl = serviceId
+        ? buildSafeIiifUrl(serviceId, 1400)
+        : rawBodyId && /^https?:\/\//i.test(rawBodyId)
+          ? rawBodyId
+          : imageUrl;
+      if (imageUrl) {
+        out.push({
+          label,
+          imageUrl,
+          fullImageUrl,
+          viewerUrl: viewerUrl || fullImageUrl,
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
+async function loadIiifManifestFolios(
+  manifestUrl: string,
+  viewerUrl?: string,
+  maxFolios = 24
+): Promise<FolioPreviewItem[]> {
+  if (!manifestUrl || !/^https?:\/\//i.test(manifestUrl)) return [];
+  const cacheKey = `${manifestUrl}|${maxFolios}`;
+  let p = iiifFoliosMemCache.get(cacheKey);
+  if (!p) {
+    p = (async () => {
+      try {
+        const text = await fetchTextWithProxyFallback(manifestUrl);
+        const parsed = JSON.parse(text) as unknown;
+        return parseIiifManifestFolios(parsed, viewerUrl, maxFolios);
+      } catch {
+        return [];
+      }
+    })();
+    iiifFoliosMemCache.set(cacheKey, p);
+  }
+  return p;
+}
+
+interface SatZuzoAnnRecord {
+  id: string;
+  v: string;
+  p: string;
+  t: string;
+  b: string;
+  n: string;
+  c: string;
+  a?: string;
+  by?: string;
+}
+
+interface SatZuzoTreatiseIndex {
+  byTreatise: Map<string, SatZuzoAnnRecord[]>;
+  treatiseMeta: Map<string, { id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>;
+}
+
+let satZuzoIndexPromise: Promise<SatZuzoIndex | null> | null = null;
+type SatZuzoIndex = SatZuzoTreatiseIndex;
+
+async function loadSatZuzoAnnotationIndex(): Promise<SatZuzoTreatiseIndex | null> {
+  if (!satZuzoIndexPromise) {
+    satZuzoIndexPromise = (async () => {
+      const parts = await Promise.all([
+        fetchJsonOnce<{ treatises?: Array<{ id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>; annotations?: SatZuzoAnnRecord[] }>('/data/tier5/db23_sat_zuzo_p1.json'),
+        fetchJsonOnce<{ treatises?: Array<{ id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>; annotations?: SatZuzoAnnRecord[] }>('/data/tier5/db23_sat_zuzo_p2.json'),
+        fetchJsonOnce<{ treatises?: Array<{ id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>; annotations?: SatZuzoAnnRecord[] }>('/data/tier5/db23_sat_zuzo_p3.json'),
+        fetchJsonOnce<{ treatises?: Array<{ id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>; annotations?: SatZuzoAnnRecord[] }>('/data/tier5/db23_sat_zuzo_p4.json'),
+      ]);
+      const byTreatise = new Map<string, SatZuzoAnnRecord[]>();
+      const treatiseMeta = new Map<string, { id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>();
+      let totalLoaded = 0;
+      for (const part of parts) {
+        if (!part) continue;
+        for (const tr of part.treatises || []) {
+          treatiseMeta.set(tr.id, tr);
+        }
+        for (const ann of part.annotations || []) {
+          totalLoaded++;
+          let bucket = byTreatise.get(ann.t);
+          if (!bucket) {
+            bucket = [];
+            byTreatise.set(ann.t, bucket);
+          }
+          bucket.push(ann);
+        }
+      }
+      return totalLoaded > 0 ? { byTreatise, treatiseMeta } : null;
+    })();
+  }
+  return satZuzoIndexPromise;
+}
+
+function buildSatZuzoImageUrl(v: string, p: string, region: string, width: string): string {
+  return `https://dzkimgs.l.u-tokyo.ac.jp/iiifimgs/zuzoubu/${v}/${p}.tif/${region}/${width}/0/default.jpg`;
+}
+
+function extractInlineImageFolios(entry: DharaniEntry): FolioPreviewItem[] {
+  const blob = `${entry.provenance.rawSnippet || ''}\n${entry.provenance.manuscriptNotesZh || ''}`;
+  const urls = blob.match(/https?:\/\/[^\s|）)》」"']+(?:\/default\.jpg|\.(?:jpg|jpeg|png))/gi) || [];
+  const seen = new Set<string>();
+  const out: FolioPreviewItem[] = [];
+  for (let i = 0; i < urls.length && out.length < 12; i++) {
+    const u = urls[i];
+    if (seen.has(u)) continue;
+    seen.add(u);
+    out.push({
+      label: `${entry.titleZh.replace(/（[^）]*）$/, '')} · 图版 ${i + 1}`,
+      imageUrl: u,
+      fullImageUrl: u.replace(/\/300,\/0\/default\.jpg$/i, '/1200,/0/default.jpg'),
+      viewerUrl: entry.provenance.cbetaOnlineUrl || u,
+    });
+  }
+  return out;
 }
 
 function buildWitnessFallbackParagraphs(entry: DharaniEntry): CbetaFullParagraph[] {
@@ -1158,6 +1443,104 @@ async function loadSpecificSource(
   }
 
   if (ref.kind === 'sat-zuzo-iiif') {
+    // 1. DB23 SAT Taishō Zuzō Treatise entries (`db23-zuzo-*`): full coordinate annotations + live IIIF crops & full plates
+    if (entry.id.startsWith('db23-zuzo-')) {
+      const treatiseId = entry.id.replace(/^db23-zuzo-/, '');
+      const idx = await loadSatZuzoAnnotationIndex();
+      const anns = idx?.byTreatise.get(treatiseId) || [];
+      const meta = idx?.treatiseMeta.get(treatiseId);
+      if (anns.length > 0) {
+        const viewerUrl = entry.provenance.cbetaOnlineUrl || `https://dzkimgs.l.u-tokyo.ac.jp/SATi/images.php?vol=${anns[0].v}`;
+        const folios: FolioPreviewItem[] = [];
+        const seenPlates = new Set<string>();
+        const cropLimit = 36;
+        for (const ann of anns) {
+          if (folios.length < cropLimit && ann.b && /^\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$/.test(ann.b)) {
+            const nameLabel = ann.n || ann.c || '密教图相';
+            folios.push({
+              label: `${nameLabel}（${ann.c || '图相'} · 巻${ann.v} 图版 ${ann.p}）`,
+              imageUrl: buildSatZuzoImageUrl(ann.v, ann.p, ann.b, '400,'),
+              fullImageUrl: buildSatZuzoImageUrl(ann.v, ann.p, ann.b, '1200,'),
+              viewerUrl,
+              captionZh: [ann.a ? ann.a.slice(0, 96) : '', ann.by ? `标注：${ann.by}` : '']
+                .filter(Boolean)
+                .join(' ｜ '),
+            });
+          }
+          seenPlates.add(`${ann.v}/${ann.p}`);
+        }
+        // Append full-plate whole-page images so the user can inspect full Taishō Zuzō context alongside crops
+        let plateAdded = 0;
+        for (const vp of seenPlates) {
+          if (plateAdded >= 12) break;
+          const [v, p] = vp.split('/');
+          folios.push({
+            label: `全幅原版图版（大正图像部 巻${v} · 第 ${p} 页）`,
+            imageUrl: buildSatZuzoImageUrl(v, p, 'full', '480,'),
+            fullImageUrl: buildSatZuzoImageUrl(v, p, 'full', '1400,'),
+            viewerUrl,
+            captionZh: '东京大学 SAT 大正图像部整页原版扫描（CC BY-SA 4.0）',
+          });
+          plateAdded++;
+        }
+
+        const paragraphs: CbetaFullParagraph[] = [
+          {
+            kind: 'head',
+            text: `${meta?.label || entry.titleZh}（大正新脩大藏经图像部 巻${anns[0].v} · 共 ${anns.length} 条细粒度坐标标注）`,
+          },
+          {
+            kind: 'text',
+            text: `【所属数据库与授权】${entry.sutraSourceZh}（${entry.translatorZh}）｜涵盖 ${meta?.canvasCount || seenPlates.size} 幅图版、${seenPlates.size} 幅标注页。点击上方任意高清图版即可放大精览。`,
+          },
+          {
+            kind: 'head',
+            text: `诸尊图相特征与翻刻标注明细（全部 ${anns.length} 条）`,
+          },
+        ];
+
+        for (let i = 0; i < anns.length; i++) {
+          const ann = anns[i];
+          const isHonkoku = ann.c === '翻刻';
+          const headerPart = `[${String(i + 1).padStart(2, '0')}] ${ann.n || ann.c || '未题名'}（分类：${ann.c || '未分类'} · 巻${ann.v} 图版 ${ann.p}${ann.by ? ` · 标注者：${ann.by}` : ''}）`;
+          if (isHonkoku) {
+            paragraphs.push({
+              kind: 'dharani',
+              text: `${headerPart}${ann.a ? `\n【翻刻/属性】${ann.a}` : ''}`,
+            });
+          } else {
+            paragraphs.push({
+              kind: 'text',
+              text: ann.a ? `${headerPart}\n【图相特征】${ann.a}` : headerPart,
+            });
+          }
+        }
+
+        return {
+          title: entry.titleZh,
+          byline: entry.translatorZh,
+          sourceBadgeZh: `DB23 · SAT 图像部 巻${anns[0].v} (${anns.length}条标注)`,
+          lang: 'zh-Hant',
+          folios,
+          paragraphs,
+        };
+      }
+    }
+
+    // 2. DB23 SAT Omeka S items with zuzoubu IIIF manifests (`db23-omeka-*`)
+    if (entry.id.startsWith('db23-omeka-') && ref.url && /^https?:\/\//i.test(ref.url)) {
+      const folios = await loadIiifManifestFolios(ref.url, entry.provenance.cbetaOnlineUrl || ref.onlineUrl, 24);
+      return {
+        title: entry.titleZh,
+        byline: entry.translatorZh,
+        sourceBadgeZh: ref.sourceBadgeZh || 'DB23 · SAT Omeka S 图谱',
+        lang: 'zh-Hant',
+        folios: folios.length > 0 ? folios : extractInlineImageFolios(entry),
+        paragraphs: buildWitnessFallbackParagraphs(entry),
+      };
+    }
+
+    // 3. DB13 SAT Zuzō Volume overview (`db13-sat-zuzo-vol-*`)
     const db13 = await fetchJsonOnce<{
       satZuzoVolumes?: Array<{
         vol: string;
@@ -1172,11 +1555,14 @@ async function loadSpecificSource(
     const volNo = entry.id.replace(/^db13-sat-zuzo-vol-/, '');
     const vol = db13?.satZuzoVolumes?.find((v) => v.vol === volNo);
     if (vol) {
+      const manifestUrl = entry.provenance.gretilRawUrl || `https://dzkimgs.l.u-tokyo.ac.jp/iiif/zuzoubu/${vol.vol}/manifestm3.json`;
+      const folios = await loadIiifManifestFolios(manifestUrl, vol.viewerUrl, 18);
       return {
         title: vol.label,
         byline: `University of Tokyo SAT Taishō Zuzō DB · ${vol.totalCanvases} 页 / ${vol.annotatedCanvases} 标注页`,
         sourceBadgeZh: `DB13 · SAT 图像部第 ${vol.vol} 卷`,
         lang: 'zh-Hant',
+        folios: folios.length > 0 ? folios : undefined,
         paragraphs: [
           {
             kind: 'head',
@@ -1189,35 +1575,129 @@ async function loadSpecificSource(
         ],
       };
     }
+
+    const fallbackFolios =
+      ref.url && /manifest/i.test(ref.url)
+        ? await loadIiifManifestFolios(ref.url, entry.provenance.cbetaOnlineUrl, 16)
+        : extractInlineImageFolios(entry);
     return {
       title: entry.titleZh,
       byline: entry.translatorZh,
       sourceBadgeZh: ref.sourceBadgeZh,
       lang: 'zh-Hant',
+      folios: fallbackFolios.length > 0 ? fallbackFolios : undefined,
       paragraphs: buildWitnessFallbackParagraphs(entry),
     };
   }
 
   if (ref.kind === 'utokyo-skt-iiif') {
-    const db14 = await fetchJsonOnce<{
-      manuscripts?: Array<{
-        id: string;
-        matsunamiNo: string;
-        altIdno?: string;
-        titleSanskrit: string;
-        collection: string;
-        scriptDesc: string;
-        material: string;
-        extent: string;
-        rubricIast?: string;
-        finalRubricIast?: string;
-        sanskritClauses: string[];
-        viewerUrl: string;
-      }>;
-    }>('/data/tier4/db14_utokyo_skt.json');
+    const manifestUrl =
+      entry.provenance.gretilRawUrl && /manifest/i.test(entry.provenance.gretilRawUrl)
+        ? entry.provenance.gretilRawUrl
+        : ref.url && /manifest/i.test(ref.url)
+          ? ref.url
+          : '';
+    const viewerUrl = entry.provenance.cbetaOnlineUrl || ref.onlineUrl;
+
+    // Cat V DB14 UTokyo Full Expansion (`cat5-db14-ms-*`)
+    if (entry.id.startsWith('cat5-db14-')) {
+      const [cat5Db14, folios] = await Promise.all([
+        fetchJsonOnce<{
+          entries?: Array<{
+            id: string;
+            msId: string;
+            slug: string;
+            title: string;
+            manifestUrl: string;
+            viewerUrl: string;
+            canvasCount: number;
+            matsunamiNo?: string;
+            script?: string;
+            material?: string;
+            itemTitles?: string[];
+            rubricVerses?: string[];
+          }>;
+        }>('/data/tier5/cat5_db14_utokyo_ext.json'),
+        manifestUrl ? loadIiifManifestFolios(manifestUrl, viewerUrl, 24) : Promise.resolve([]),
+      ]);
+      const rec = cat5Db14?.entries?.find((x) => x.id === entry.id);
+      const loadedFolios =
+        folios.length > 0
+          ? folios
+          : rec?.manifestUrl
+            ? await loadIiifManifestFolios(rec.manifestUrl, rec.viewerUrl || viewerUrl, 24)
+            : [];
+      if (rec) {
+        const paragraphs: CbetaFullParagraph[] = [
+          {
+            kind: 'head',
+            text: `${rec.title}（${rec.msId}${rec.matsunamiNo ? ` · ${rec.matsunamiNo}` : ''}）`,
+          },
+          {
+            kind: 'text',
+            text: `【馆藏】东京大学综合图书馆梵文写本库 ｜ 【字体】${rec.script || '梵文写本'} ｜ 【材质】${rec.material || '贝叶/古纸'} ｜ 【IIIF 图版】共 ${rec.canvasCount} 叶`,
+          },
+        ];
+        if (rec.itemTitles && rec.itemTitles.length > 0) {
+          paragraphs.push({ kind: 'head', text: `写本收录子典目（共 ${rec.itemTitles.length} 部）` });
+          rec.itemTitles.forEach((t, i) => {
+            paragraphs.push({ kind: 'text', text: `[${String(i + 1).padStart(2, '0')}] ${t}` });
+          });
+        }
+        if (rec.rubricVerses && rec.rubricVerses.length > 0) {
+          paragraphs.push({ kind: 'head', text: '写本实录梵文首题/咒句/跋文' });
+          rec.rubricVerses.forEach((rv, i) => {
+            paragraphs.push({ kind: 'dharani', text: `[${String(i + 1).padStart(2, '0')}] ${rv}` });
+          });
+        }
+        return {
+          title: `${rec.title} (${rec.msId})`,
+          byline: `University of Tokyo General Library · ${rec.canvasCount} IIIF Folios`,
+          sourceBadgeZh: `DB14 · 东大梵本 ${rec.msId}`,
+          lang: 'sa-Latn',
+          folios: loadedFolios.length > 0 ? loadedFolios : undefined,
+          paragraphs,
+        };
+      }
+      return {
+        title: entry.titleSanskritIast || entry.titleZh,
+        byline: entry.translatorZh,
+        sourceBadgeZh: ref.sourceBadgeZh,
+        lang: 'sa-Latn',
+        folios: loadedFolios.length > 0 ? loadedFolios : undefined,
+        paragraphs: buildWitnessFallbackParagraphs(entry),
+      };
+    }
+
+    const [db14, folios] = await Promise.all([
+      fetchJsonOnce<{
+        manuscripts?: Array<{
+          id: string;
+          matsunamiNo: string;
+          altIdno?: string;
+          titleSanskrit: string;
+          collection: string;
+          scriptDesc: string;
+          material: string;
+          extent: string;
+          rubricIast?: string;
+          finalRubricIast?: string;
+          sanskritClauses: string[];
+          manifestUrl?: string;
+          viewerUrl: string;
+        }>;
+      }>('/data/tier4/db14_utokyo_skt.json'),
+      manifestUrl ? loadIiifManifestFolios(manifestUrl, viewerUrl, 24) : Promise.resolve([]),
+    ]);
     const msId = entry.id.replace(/^db14-/, '');
     const ms = db14?.manuscripts?.find((x) => x.id === msId);
     if (ms) {
+      const loadedFolios =
+        folios.length > 0
+          ? folios
+          : ms.manifestUrl
+            ? await loadIiifManifestFolios(ms.manifestUrl, ms.viewerUrl, 24)
+            : [];
       const paragraphs: CbetaFullParagraph[] = [
         {
           kind: 'head',
@@ -1241,6 +1721,7 @@ async function loadSpecificSource(
         byline: `University of Tokyo General Library · ${ms.collection}`,
         sourceBadgeZh: `DB14 · 东大梵本 ${ms.matsunamiNo}`,
         lang: 'sa-Latn',
+        folios: loadedFolios.length > 0 ? loadedFolios : undefined,
         paragraphs,
       };
     }
@@ -1249,6 +1730,7 @@ async function loadSpecificSource(
       byline: entry.translatorZh,
       sourceBadgeZh: ref.sourceBadgeZh,
       lang: 'sa-Latn',
+      folios: folios.length > 0 ? folios : undefined,
       paragraphs: buildWitnessFallbackParagraphs(entry),
     };
   }
@@ -1387,6 +1869,335 @@ async function loadSpecificSource(
       'tier5-json': 'multi',
     };
     const resolvedLang = ref.langHint || langMap[ref.kind] || 'multi';
+
+    // DB24 Japan IIIF Manuscripts (`kokusho-iiif`): live IIIF v2/v3 folio gallery (Kokusho / Kyoto RMDA / Toyo Bunko DSR)
+    if (ref.kind === 'kokusho-iiif') {
+      const manifestUrl =
+        ref.url && /manifest/i.test(ref.url)
+          ? ref.url
+          : entry.provenance.gretilRawUrl && /manifest/i.test(entry.provenance.gretilRawUrl)
+            ? entry.provenance.gretilRawUrl
+            : '';
+      const folios = manifestUrl
+        ? await loadIiifManifestFolios(manifestUrl, entry.provenance.cbetaOnlineUrl || ref.onlineUrl, 24)
+        : [];
+      return {
+        title: entry.titleZh,
+        byline: entry.translatorZh,
+        sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
+        lang: 'zh-Hant',
+        folios: folios.length > 0 ? folios : undefined,
+        paragraphs: buildWitnessFallbackParagraphs(entry),
+      };
+    }
+
+    // DB23 Hōbōgirin TEI full trilingual bibliographic card (`db23-hbg-*`)
+    if (entry.id.startsWith('db23-hbg-')) {
+      const hbg = await fetchJsonOnce<{
+        records?: Array<{
+          id: string;
+          taishoNo: string;
+          cbetaId: string;
+          titleZh: string;
+          titleJaLatn?: string;
+          titleZhLatn?: string;
+          sanskritTitleClean?: string;
+          sanskritTitleRaw?: string;
+          sanskritStatus?: string;
+          nanjoNo?: string;
+          koryoNo?: string;
+          manjiRef?: string;
+          note?: string;
+          translators?: Array<{ nameZh?: string; nameSa?: string; nameJa?: string; workPeriod?: string }>;
+        }>;
+      }>('/data/tier5/db23_hobogirin.json');
+      const hbgId = entry.id.replace(/^db23-hbg-/, '');
+      const rec = hbg?.records?.find((r) => r.id === hbgId || r.cbetaId === hbgId);
+      if (rec) {
+        const paragraphs: CbetaFullParagraph[] = [
+          {
+            kind: 'head',
+            text: `《${rec.titleZh}》（法宝义林 Hōbōgirin · ${rec.cbetaId} / 大正藏 No.${rec.taishoNo}）`,
+          },
+          {
+            kind: 'text',
+            text: [
+              rec.titleJaLatn ? `【日文读音】${rec.titleJaLatn}` : '',
+              rec.titleZhLatn ? `【汉语拼音】${rec.titleZhLatn}` : '',
+              rec.sanskritTitleClean || rec.sanskritTitleRaw
+                ? `【还原/实存梵题】${rec.sanskritTitleClean || rec.sanskritTitleRaw}${rec.sanskritStatus ? ` (${rec.sanskritStatus})` : ''}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ｜ '),
+          },
+        ];
+        if (rec.translators && rec.translators.length > 0) {
+          paragraphs.push({ kind: 'head', text: '法宝义林考证译者与年代' });
+          for (const tr of rec.translators) {
+            paragraphs.push({
+              kind: 'text',
+              text: [
+                tr.nameZh || '',
+                tr.nameSa ? `梵名：${tr.nameSa}` : '',
+                tr.nameJa ? `日读：${tr.nameJa}` : '',
+                tr.workPeriod ? `年代：${tr.workPeriod}` : '',
+              ]
+                .filter(Boolean)
+                .join(' ｜ '),
+            });
+          }
+        }
+        const xrefs = [
+          rec.nanjoNo ? `南条目录 ${rec.nanjoNo}` : '',
+          rec.koryoNo ? `高丽藏 ${rec.koryoNo}` : '',
+          rec.manjiRef ? `卍续藏 ${rec.manjiRef}` : '',
+        ].filter(Boolean);
+        if (xrefs.length > 0) {
+          paragraphs.push({ kind: 'text', text: `【诸藏目录对勘】${xrefs.join(' · ')}` });
+        }
+        if (rec.note) {
+          paragraphs.push({ kind: 'head', text: 'Hōbōgirin TEI 完整著录原注' });
+          paragraphs.push({ kind: 'text', text: rec.note });
+        }
+        return {
+          title: entry.titleZh,
+          byline: entry.translatorZh,
+          sourceBadgeZh: `DB23 · 法宝义林 ${rec.cbetaId}`,
+          lang: 'zh-Hant',
+          paragraphs,
+        };
+      }
+    }
+
+    // DB23 SAT Omeka S (`db23-omeka-*`) with live IIIF manifest images
+    if (entry.id.startsWith('db23-omeka-')) {
+      const manifestUrl =
+        entry.provenance.gretilRawUrl && /manifest/i.test(entry.provenance.gretilRawUrl)
+          ? entry.provenance.gretilRawUrl
+          : '';
+      const folios = manifestUrl
+        ? await loadIiifManifestFolios(manifestUrl, entry.provenance.cbetaOnlineUrl || ref.onlineUrl, 24)
+        : [];
+      return {
+        title: entry.titleZh,
+        byline: entry.translatorZh,
+        sourceBadgeZh: ref.sourceBadgeZh || 'DB23 · SAT Omeka S',
+        lang: 'zh-Hant',
+        folios: folios.length > 0 ? folios : undefined,
+        paragraphs: buildWitnessFallbackParagraphs(entry),
+      };
+    }
+
+    // DB25 Koryŏ Tripitaka full Dongguk KABC woodblock record (`db25-*`)
+    if (ref.kind === 'ritk-koryo' && entry.id.startsWith('db25-')) {
+      const db25 = await fetchJsonOnce<{
+        records?: Array<{
+          id: string;
+          kId: string;
+          titleZh: string;
+          titleKo?: string;
+          sanskritTitle?: string;
+          woodblockRange?: string;
+          fascicleCount?: number;
+          taishoIds?: string[];
+          tohokuIds?: string[];
+          nanjioIds?: string[];
+          excerptZh?: string;
+          mantras?: Array<{
+            fascicle?: number;
+            paranum?: string;
+            classicalChinese?: string;
+            hangulReading?: string;
+          }>;
+        }>;
+      }>('/data/tier5/db25_koryo_tripitaka.json');
+      const kId = entry.id.replace(/^db25-/, '');
+      const rec = db25?.records?.find((r) => r.kId === kId || r.id === kId);
+      if (rec) {
+        const paragraphs: CbetaFullParagraph[] = [
+          { kind: 'head', text: `《${rec.titleZh}》（高丽大藏经再雕本 ${rec.kId}${rec.titleKo ? ` · ${rec.titleKo}` : ''}）` },
+          {
+            kind: 'text',
+            text: [
+              rec.woodblockRange ? `【海印寺经板号】${rec.woodblockRange}` : '',
+              rec.fascicleCount ? `【卷数】全 ${rec.fascicleCount} 卷` : '',
+              rec.sanskritTitle ? `【Lancaster 梵题参考】${rec.sanskritTitle}` : '',
+              rec.taishoIds?.length ? `【大正藏对勘】${rec.taishoIds.join(', ')}` : '',
+              rec.tohokuIds?.length ? `【藏文德格版】${rec.tohokuIds.join(', ')}` : '',
+            ]
+              .filter(Boolean)
+              .join(' ｜ '),
+          },
+        ];
+        if (rec.excerptZh) {
+          paragraphs.push({ kind: 'head', text: '海印寺再雕木刻经文摘录' });
+          paragraphs.push({ kind: 'text', text: rec.excerptZh });
+        }
+        if (rec.mantras && rec.mantras.length > 0) {
+          paragraphs.push({ kind: 'head', text: `高丽藏原载真言陀罗尼与谚文音读（共 ${rec.mantras.length} 段）` });
+          rec.mantras.forEach((m, i) => {
+            const body = [
+              `[${String(i + 1).padStart(2, '0')}${m.fascicle ? ` · 卷${m.fascicle}` : ''}${m.paranum ? ` ${m.paranum}` : ''}] ${m.classicalChinese || ''}`,
+              m.hangulReading ? `【韩国佛典谚文音读】${m.hangulReading}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n');
+            paragraphs.push({ kind: 'dharani', text: body });
+          });
+        }
+        return {
+          title: entry.titleZh,
+          byline: entry.translatorZh,
+          sourceBadgeZh: `DB25 · 高丽大藏经 ${rec.kId}`,
+          lang: 'zh-Hant',
+          paragraphs,
+        };
+      }
+    }
+
+    // DB27 OTDO Dunhuang Old Tibetan complete diplomatic + Unicode passages + Gallica/IDP IIIF folios
+    if (ref.kind === 'otdo-iiif' && entry.id.startsWith('db27-otdo-')) {
+      const db27 = await fetchJsonOnce<{
+        witnessRecords?: Array<{
+          id: string;
+          classification?: string;
+          contentSummaryEn?: string;
+          noteEn?: string;
+          referencesEn?: string[];
+          latinUrl?: string;
+          tibetanUrl?: string;
+          iiifFolios?: Array<{
+            iiifImageServiceUrl: string;
+            provider?: string;
+            startLineId?: string;
+            endLineId?: string;
+          }>;
+          extractedPassages?: Array<{
+            lineRange?: string;
+            diplomaticLatin?: string;
+            tibetanUnicode?: string;
+          }>;
+        }>;
+      }>('/data/tier5/db27_otdo_dunhuang.json');
+      const otdoId = entry.id.replace(/^db27-otdo-/, '');
+      const rec = db27?.witnessRecords?.find((w) => w.id === otdoId);
+      if (rec) {
+        const folios: FolioPreviewItem[] = (rec.iiifFolios || []).slice(0, 24).map((f, i) => {
+          const base = f.iiifImageServiceUrl.replace(/\/+$/, '');
+          const isGallica = /gallica\.bnf\.fr/i.test(base);
+          const suffix = isGallica ? '/full/400,/0/native.jpg' : '/full/400,/0/default.jpg';
+          const fullSuffix = isGallica ? '/full/1400,/0/native.jpg' : '/full/1400,/0/default.jpg';
+          return {
+            label: `${rec.id} · 第 ${i + 1} 叶${f.startLineId ? ` (${f.startLineId}–${f.endLineId || ''})` : ''}`,
+            imageUrl: `${base}${suffix}`,
+            fullImageUrl: `${base}${fullSuffix}`,
+            viewerUrl: rec.tibetanUrl || rec.latinUrl || `${base}/info.json`,
+            captionZh: f.provider === 'gallica-bnf' ? '法国国家图书馆 BnF Gallica 敦煌写卷原拍' : '敦煌古藏文写卷 IIIF 原拍',
+          };
+        });
+        const paragraphs: CbetaFullParagraph[] = [
+          { kind: 'head', text: `敦煌古藏文写卷 ${rec.id} — ${rec.contentSummaryEn || entry.titleZh}` },
+          {
+            kind: 'text',
+            text: `【OTDO 归类】${rec.classification || 'Old Tibetan Witness'}${rec.noteEn ? ` ｜ ${rec.noteEn}` : ''}`,
+          },
+        ];
+        if (rec.extractedPassages && rec.extractedPassages.length > 0) {
+          rec.extractedPassages.forEach((p, i) => {
+            paragraphs.push({
+              kind: 'head',
+              text: `写卷原貌段落 ${i + 1}${p.lineRange ? ` (${p.lineRange})` : ''}`,
+            });
+            if (p.tibetanUnicode) {
+              paragraphs.push({ kind: 'dharani', text: `【古藏文 Unicode 原貌】\n${p.tibetanUnicode}` });
+            }
+            if (p.diplomaticLatin) {
+              paragraphs.push({ kind: 'text', text: `【OTDO 严密拉丁转写】\n${p.diplomaticLatin}` });
+            }
+          });
+        }
+        return {
+          title: entry.titleZh,
+          byline: entry.translatorZh,
+          sourceBadgeZh: `DB27 · OTDO ${rec.id}`,
+          lang: 'bo',
+          folios: folios.length > 0 ? folios : undefined,
+          paragraphs,
+        };
+      }
+    }
+
+    // DB18 NGMCP complete manuscript descriptive catalog card (`db18-ms-*`)
+    if (ref.kind === 'ngmcp-catalog' && entry.id.startsWith('db18-ms-')) {
+      const db18 = await fetchJsonOnce<{
+        records?: Array<{
+          id: string;
+          reelNo?: string;
+          title?: string;
+          subject?: string;
+          language?: string;
+          script?: string;
+          material?: string;
+          folios?: string;
+          state?: string;
+          author?: string;
+          dateOfCopying?: string;
+          accessionNo?: string;
+          placeOfDeposit?: string;
+          beginningExcerpt?: string;
+          endExcerpt?: string;
+          colophonExcerpt?: string;
+          extractedMantrasIast?: string[];
+        }>;
+      }>('/data/tier5/db18_ngmcp.json');
+      const rec = db18?.records?.find((r) => r.id === entry.id);
+      if (rec) {
+        const paragraphs: CbetaFullParagraph[] = [
+          { kind: 'head', text: `${rec.title || entry.titleSanskritIast || entry.titleZh}（NGMCP Reel ${rec.reelNo || entry.taishoNo}）` },
+          {
+            kind: 'text',
+            text: [
+              rec.subject ? `【学科部类】${rec.subject}` : '',
+              rec.language ? `【语言】${rec.language}` : '',
+              rec.script ? `【字体】${rec.script}` : '',
+              rec.material ? `【材质】${rec.material}` : '',
+              rec.folios ? `【叶数】${rec.folios}` : '',
+              rec.dateOfCopying ? `【写本年代】${rec.dateOfCopying}` : '',
+              rec.placeOfDeposit ? `【馆藏地】${rec.placeOfDeposit}${rec.accessionNo ? ` (${rec.accessionNo})` : ''}` : '',
+            ]
+              .filter(Boolean)
+              .join(' ｜ '),
+          },
+        ];
+        if (rec.beginningExcerpt) {
+          paragraphs.push({ kind: 'head', text: '写本卷首录文（Beginning / Incipit）' });
+          paragraphs.push({ kind: 'dharani', text: rec.beginningExcerpt });
+        }
+        if (rec.endExcerpt) {
+          paragraphs.push({ kind: 'head', text: '写本卷尾录文（End / Explicit）' });
+          paragraphs.push({ kind: 'text', text: rec.endExcerpt });
+        }
+        if (rec.colophonExcerpt) {
+          paragraphs.push({ kind: 'head', text: '写本题记跋文（Colophon）' });
+          paragraphs.push({ kind: 'text', text: rec.colophonExcerpt });
+        }
+        if (rec.extractedMantrasIast && rec.extractedMantrasIast.length > 0) {
+          paragraphs.push({ kind: 'head', text: `写本实录梵文咒句（共 ${rec.extractedMantrasIast.length} 句）` });
+          rec.extractedMantrasIast.forEach((m, i) => {
+            paragraphs.push({ kind: 'dharani', text: `[${String(i + 1).padStart(2, '0')}] ${m}` });
+          });
+        }
+        return {
+          title: entry.titleZh,
+          byline: entry.translatorZh,
+          sourceBadgeZh: `DB18 · NGMCP ${rec.reelNo || ''}`.trim(),
+          lang: 'sa-Latn',
+          paragraphs,
+        };
+      }
+    }
+
     if (
       ref.url &&
       /^https?:\/\//i.test(ref.url) &&
@@ -1399,7 +2210,7 @@ async function loadSpecificSource(
           .split('\n')
           .map((l) => l.trim())
           .filter(Boolean)
-          .slice(0, 200);
+          .slice(0, 240);
         if (lines.length > 0) {
           return {
             title: entry.titleSanskritIast || entry.titleZh,
@@ -1418,11 +2229,14 @@ async function loadSpecificSource(
         // Fall through to structured local witness record
       }
     }
+
+    const fallbackFolios = extractInlineImageFolios(entry);
     return {
       title: entry.titleZh,
       byline: entry.translatorZh,
       sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
       lang: resolvedLang,
+      folios: fallbackFolios.length > 0 ? fallbackFolios : undefined,
       paragraphs: buildWitnessFallbackParagraphs(entry),
     };
   }

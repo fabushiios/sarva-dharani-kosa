@@ -150,7 +150,7 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   {
     clusterId: 'prthivi_earth_deva',
     taishoIds: ['T21n1286'],
-    zhKeywords: ['坚牢地天', '坚牢地神', '地天仪轨', '地天真言'],
+    zhKeywords: ['坚牢地天', '坚牢地神', '地天仪轨', '地天真言', '地天'],
     sktKeywords: ['drdhaprthivi', 'prthividevata'],
   },
   {

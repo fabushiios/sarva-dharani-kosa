@@ -15,6 +15,9 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  Images,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CbetaFullParagraph } from '../../services/cbeta/cbetaLiveService';
@@ -276,20 +279,47 @@ function locateEntrySectionInParagraphs(
 }
 
 function renderTextWithQueryHighlight(text: string, query: string): React.ReactNode {
-  const q = query.trim();
-  if (!q) return text;
-  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-  if (parts.length <= 1) return text;
-  return parts.map((part, idx) =>
-    part.toLowerCase() === q.toLowerCase() ? (
-      <mark key={idx} className="orig-query-mark">
-        {part}
-      </mark>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    )
-  );
+  const urlRe = /(https?:\/\/[^\s)）\]】》」"']+)/gi;
+  const renderPlain = (seg: string, keyPrefix: string): React.ReactNode => {
+    const q = query.trim();
+    if (!q) return seg;
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const parts = seg.split(new RegExp(`(${escaped})`, 'gi'));
+    if (parts.length <= 1) return seg;
+    return parts.map((part, idx) =>
+      part.toLowerCase() === q.toLowerCase() ? (
+        <mark key={`${keyPrefix}-${idx}`} className="orig-query-mark">
+          {part}
+        </mark>
+      ) : (
+        <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>
+      )
+    );
+  };
+
+  if (!urlRe.test(text)) {
+    return renderPlain(text, 'p');
+  }
+  urlRe.lastIndex = 0;
+  const chunks = text.split(urlRe);
+  return chunks.map((chunk, idx) => {
+    if (/^https?:\/\//i.test(chunk)) {
+      const display = chunk.length > 64 ? `${chunk.slice(0, 56)}…` : chunk;
+      return (
+        <a
+          key={`u-${idx}`}
+          href={chunk}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-orig-ext-link"
+          title={chunk}
+        >
+          {display}
+        </a>
+      );
+    }
+    return <React.Fragment key={`t-${idx}`}>{renderPlain(chunk, `t-${idx}`)}</React.Fragment>;
+  });
 }
 
 interface MappedMeritHighlightSpan extends MeritHighlightSpan {
@@ -462,6 +492,10 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     start?: number;
     nonce: number;
   } | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxZoomed, setLightboxZoomed] = useState<boolean>(false);
+  const [showAllFolios, setShowAllFolios] = useState<boolean>(false);
+  const [failedFolioUrls, setFailedFolioUrls] = useState<Record<string, boolean>>({});
 
   // ── 30-Mode Static Pre-Built Scripture Language State ───────────────────
   const [selectedLang, setSelectedLang] = useState<ScriptureLangCode>(
@@ -614,8 +648,30 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     setMeritCursor(0);
     setFocusedMeritTarget(null);
     setPendingMeritScroll(null);
+    setLightboxIndex(null);
+    setLightboxZoomed(false);
+    setShowAllFolios(false);
+    setFailedFolioUrls({});
   }, [entry.id, firstReadable, entry.verses.length]);
 
+  useEffect(() => {
+    if (lightboxIndex === null || !loaded?.folios?.length) return;
+    const total = loaded.folios.length;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setLightboxIndex(null);
+        setLightboxZoomed(false);
+      } else if (ev.key === 'ArrowRight') {
+        setLightboxIndex((i) => (i === null ? null : (i + 1) % total));
+        setLightboxZoomed(false);
+      } else if (ev.key === 'ArrowLeft') {
+        setLightboxIndex((i) => (i === null ? null : (i - 1 + total) % total));
+        setLightboxZoomed(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIndex, loaded?.folios]);
   const hasDharani = entry.verses.length > 0;
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const entryHasOwnSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
@@ -990,12 +1046,12 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     bilingual,
   ]);
 
-  // Obsidian-style smart [[梵文陀罗尼双链]] for Chinese sutras & Chinese-only texts without Sanskrit
+  // Obsidian-style smart [[梵文陀罗尼双链]] for Chinese sutras & non-Sanskrit iconography/manuscript witnesses
   const shouldEnableSanskritWikiLinks = Boolean(
     onOpenWikiLinkEntry &&
       allEntries.length > 0 &&
       loaded &&
-      loaded.lang === 'zh-Hant' &&
+      (loaded.lang === 'zh-Hant' || loaded.lang === 'bo' || loaded.lang === 'multi') &&
       (isCanonSutra || !entryHasOwnSanskrit)
   );
 
@@ -1375,21 +1431,182 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       {error && <div className="meta-box">原文加载提示：{error}</div>}
 
       {loaded?.folios && loaded.folios.length > 0 && (
-        <div className="inline-folio-strip" aria-label="馆藏贝叶经高清图版预览">
-          {loaded.folios.map((f, idx) => (
-            <a
-              key={idx}
-              href={f.viewerUrl || f.imageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-folio-thumb"
-            >
-              <img src={f.imageUrl} alt={f.label} loading="lazy" />
-              <span>{f.label} · 查看高清叶面</span>
-            </a>
-          ))}
+        <div className="inline-folio-panel" aria-label="馆藏高清图版与图像标注预览">
+          <div className="inline-folio-panel-head">
+            <span className="inline-folio-panel-title">
+              <Images size={15} />
+              <span>馆藏高清图版预览（共 {loaded.folios.length} 幅 · 点击放大精览）</span>
+            </span>
+            {loaded.folios.length > 12 && (
+              <button
+                type="button"
+                className="btn-scholarly"
+                style={{ padding: '0.2rem 0.55rem', fontSize: '0.74rem' }}
+                onClick={() => setShowAllFolios((v) => !v)}
+              >
+                {showAllFolios ? '收起部分图版' : `展开全部 ${loaded.folios.length} 幅图版`}
+              </button>
+            )}
+          </div>
+          <div className="inline-folio-strip">
+            {(showAllFolios ? loaded.folios : loaded.folios.slice(0, 12)).map((f, idx) => {
+              const failed = Boolean(failedFolioUrls[f.imageUrl]);
+              return (
+                <button
+                  key={`${f.imageUrl}-${idx}`}
+                  type="button"
+                  className="inline-folio-thumb"
+                  onClick={() => {
+                    setLightboxIndex(idx);
+                    setLightboxZoomed(false);
+                  }}
+                  title={f.captionZh ? `${f.label} — ${f.captionZh}` : f.label}
+                >
+                  <div className="inline-folio-img-wrap">
+                    {failed ? (
+                      <div className="inline-folio-fallback">
+                        <div>原库图版加载受限</div>
+                        <div>点击打开高清源图 ↗</div>
+                      </div>
+                    ) : (
+                      <>
+                        <img
+                          src={f.imageUrl}
+                          alt={f.label}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedFolioUrls((prev) => ({ ...prev, [f.imageUrl]: true }))
+                          }
+                        />
+                        <span className="inline-folio-zoom-pill">
+                          <ZoomIn size={11} />
+                          <span>放大</span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <span className="inline-folio-label">{f.label}</span>
+                  {f.captionZh && <span className="inline-folio-caption">{f.captionZh}</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
+
+      {lightboxIndex !== null && loaded?.folios && loaded.folios[lightboxIndex] && (() => {
+        const activeFolio = loaded.folios[lightboxIndex];
+        const totalFolios = loaded.folios.length;
+        const zoomUrl = activeFolio.fullImageUrl || activeFolio.imageUrl;
+        return (
+          <div
+            className="folio-lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeFolio.label}
+            onClick={() => {
+              setLightboxIndex(null);
+              setLightboxZoomed(false);
+            }}
+          >
+            <div className="folio-lightbox-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="folio-lightbox-header">
+                <div className="folio-lightbox-title" title={activeFolio.label}>
+                  {activeFolio.label}（{lightboxIndex + 1} / {totalFolios}）
+                </div>
+                <div className="folio-lightbox-actions">
+                  {totalFolios > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.24rem 0.5rem', fontSize: '0.75rem' }}
+                        onClick={() => {
+                          setLightboxIndex((lightboxIndex - 1 + totalFolios) % totalFolios);
+                          setLightboxZoomed(false);
+                        }}
+                        aria-label="上一幅图版"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.24rem 0.5rem', fontSize: '0.75rem' }}
+                        onClick={() => {
+                          setLightboxIndex((lightboxIndex + 1) % totalFolios);
+                          setLightboxZoomed(false);
+                        }}
+                        aria-label="下一幅图版"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-scholarly"
+                    style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
+                    onClick={() => setLightboxZoomed((z) => !z)}
+                  >
+                    {lightboxZoomed ? <ZoomOut size={13} /> : <ZoomIn size={13} />}
+                    <span>{lightboxZoomed ? '适应窗口' : '高清放大'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-scholarly"
+                    style={{ padding: '0.24rem 0.5rem', fontSize: '0.75rem' }}
+                    onClick={() => {
+                      setLightboxIndex(null);
+                      setLightboxZoomed(false);
+                    }}
+                    aria-label="关闭图版预览"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+              <div className="folio-lightbox-stage">
+                <img
+                  src={zoomUrl}
+                  alt={activeFolio.label}
+                  referrerPolicy="no-referrer"
+                  className={`folio-lightbox-img ${lightboxZoomed ? 'is-zoomed' : ''}`}
+                  onClick={() => setLightboxZoomed((z) => !z)}
+                />
+              </div>
+              <div className="folio-lightbox-footer">
+                <span>{activeFolio.captionZh || '点击图片可切换原尺寸放大精览'}</span>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <a
+                    href={zoomUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-scholarly"
+                    style={{ padding: '0.22rem 0.55rem', fontSize: '0.74rem' }}
+                  >
+                    <ExternalLink size={12} />
+                    <span>新标签打开高清原图</span>
+                  </a>
+                  {activeFolio.viewerUrl && activeFolio.viewerUrl !== zoomUrl && (
+                    <a
+                      href={activeFolio.viewerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-scholarly primary"
+                      style={{ padding: '0.22rem 0.55rem', fontSize: '0.74rem' }}
+                    >
+                      <ExternalLink size={12} />
+                      <span>源库官方浏览器</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {loaded && (
         <div

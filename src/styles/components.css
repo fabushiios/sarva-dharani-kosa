@@ -1443,3 +1443,233 @@
 .search-canon-hits-label { font-size: 0.75rem; opacity: 0.7; padding: 0.35rem 0.8rem; }
 .search-canon-more { width: 100%; text-align: left; padding: 0.4rem 0.8rem; border: 0; background: transparent; color: #9a5a14; cursor: pointer; font-size: 0.82rem; }
 
+/* ==========================================================================
+   High-Res IIIF Iconography & Manuscript Folio Gallery + Lightbox Modal
+   ========================================================================== */
+.inline-folio-panel {
+  margin: 0.75rem 0 1rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-sm, 10px);
+  border: 1px solid var(--border-subtle, #e4dac9);
+  background: var(--bg-elevated, #faf6ee);
+}
+
+.inline-folio-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.inline-folio-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--accent-vermilion, #9e2a1f);
+}
+
+.inline-folio-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 0.75rem;
+}
+
+.inline-folio-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  padding: 0.45rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2d7c5);
+  background: var(--bg-surface, #fffdf9);
+  color: var(--text-primary);
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.inline-folio-thumb:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-vermilion, #9e2a1f);
+  box-shadow: 0 6px 16px rgba(45, 28, 12, 0.1);
+}
+
+.inline-folio-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #f3ece0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.inline-folio-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.inline-folio-zoom-pill {
+  position: absolute;
+  right: 0.35rem;
+  bottom: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.14rem 0.38rem;
+  border-radius: 999px;
+  background: rgba(24, 18, 14, 0.72);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.inline-folio-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.inline-folio-caption {
+  font-size: 0.71rem;
+  line-height: 1.38;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.inline-folio-fallback {
+  padding: 0.75rem 0.5rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.folio-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  background: rgba(16, 12, 10, 0.86);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.folio-lightbox-dialog {
+  width: min(1080px, 96vw);
+  max-height: 94vh;
+  background: var(--bg-surface, #fffdf9);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.folio-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border-subtle, #e4dac9);
+  background: var(--bg-elevated, #faf6ee);
+}
+
+.folio-lightbox-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folio-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.folio-lightbox-stage {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+  max-height: 74vh;
+  overflow: auto;
+  background: #1c1815;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.folio-lightbox-img {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 4px;
+  cursor: zoom-in;
+  transition: transform 0.2s ease;
+}
+
+.folio-lightbox-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  width: auto;
+  cursor: zoom-out;
+}
+
+.folio-lightbox-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--border-subtle, #e4dac9);
+  background: var(--bg-elevated, #faf6ee);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.inline-orig-ext-link {
+  color: var(--accent-vermilion, #9e2a1f);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.inline-orig-ext-link:hover {
+  opacity: 0.82;
+}
+
+@media (max-width: 640px) {
+  .inline-folio-strip {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 0.55rem;
+  }
+}

@@ -24,7 +24,11 @@ import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import { CORPUS_CACHE_BUCKET } from '../../src/services/corpus/cloudCorpusService';
 import { collectEntrySources } from '../../src/core/sources/entrySources';
 import { searchAllByDatabase } from '../../src/core/search/searchEngine';
-import { findSanskritLinksForParagraph } from '../../src/core/links/mantraWikiLinkEngine';
+import {
+  findSanskritLinksForEntry,
+  findSanskritLinksForParagraph,
+} from '../../src/core/links/mantraWikiLinkEngine';
+import { loadUniversalOriginalSource } from '../../src/services/sources/universalSourceService';
 import { DatabaseHubExplorer } from '../../src/components/DatabaseHubExplorer';
 import { SidebarFilter } from '../../src/components/layout/SidebarFilter';
 import { Header } from '../../src/components/layout/Header';
@@ -179,5 +183,63 @@ describe('Tier 5 Platform Integration (M6: F22–F26)', () => {
       allEntries: BUILTIN_DHARANI_CORPUS,
     });
     expect(prthiviLinks[0]?.targetEntry.id).toBe('db15-jp-shingon-12deva-prthivi-long');
+  });
+
+  it('loads high-res IIIF folios, iconographic details & Sanskrit wiki-links for DB23 SAT Zuzō 地天 and rich archival records across DB18/DB23/DB25/DB27', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (urlStr.startsWith('/data/')) {
+        const diskPath = path.join(process.cwd(), 'public', urlStr);
+        if (fs.existsSync(diskPath)) {
+          const body = fs.readFileSync(diskPath, 'utf8');
+          return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+      }
+      return new Response('not found', { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const diten = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db23-zuzo-zuzo-09-r91');
+      expect(diten, 'missing SAT Zuzō 地天 entry').toBeDefined();
+      expect(diten!.provenance.manuscriptNotesZh || '').not.toContain('DB23_ALL_SAT_ZUZO_ANNOTATIONS');
+
+      const ditenRef = collectEntrySources(diten!)[0];
+      const loadedDiten = await loadUniversalOriginalSource(ditenRef, diten!);
+      expect(loadedDiten.folios && loadedDiten.folios.length).toBeGreaterThanOrEqual(2);
+      expect(loadedDiten.folios![0].imageUrl).toContain('09/0680.tif/1329,1446,4076,4193/400,/0/default.jpg');
+      expect(loadedDiten.folios![0].fullImageUrl).toContain('/1200,/0/default.jpg');
+      expect(loadedDiten.folios![1].imageUrl).toContain('09/0680.tif/full/480,/0/default.jpg');
+      const ditenText = loadedDiten.paragraphs.map((p) => p.text).join('\n');
+      expect(ditenText).toContain('山型宝冠');
+      expect(ditenText).toContain('持物: 盛花');
+      expect(ditenText).toContain('田所泰');
+
+      // Iconography entry 地天 links to authentic DB15 Pṛthivī Sanskrit mantras
+      const ditenWikiLinks = findSanskritLinksForEntry(diten!, BUILTIN_DHARANI_CORPUS, 4);
+      expect(ditenWikiLinks.some((l) => l.targetEntry.id.startsWith('db15-jp-shingon-12deva-prthivi'))).toBe(true);
+
+      // DB27 OTDO Dunhuang Pt_0366 loads Gallica IIIF folios + complete diplomatic & Tibetan Unicode text
+      const pt366 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db27-otdo-Pt_0366');
+      expect(pt366).toBeDefined();
+      const loadedPt = await loadUniversalOriginalSource(collectEntrySources(pt366!)[0], pt366!);
+      expect(loadedPt.folios && loadedPt.folios.length).toBeGreaterThanOrEqual(1);
+      expect(loadedPt.folios![0].imageUrl).toContain('gallica.bnf.fr/iiif/');
+      expect(loadedPt.paragraphs.some((p) => p.text.includes('古藏文 Unicode 原貌'))).toBe(true);
+
+      // DB25 Koryŏ K0021 loads woodblock range + Hangul phonetic reading
+      const k21 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db25-K0021');
+      expect(k21).toBeDefined();
+      const loadedK21 = await loadUniversalOriginalSource(collectEntrySources(k21!)[0], k21!);
+      expect(loadedK21.paragraphs.some((p) => p.text.includes('韩国佛典谚文音读'))).toBe(true);
+
+      // DB23 Hōbōgirin T1286 loads trilingual bibliographic notes & translators
+      const hbg1286 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db23-hbg-T1286');
+      expect(hbg1286).toBeDefined();
+      const loadedHbg = await loadUniversalOriginalSource(collectEntrySources(hbg1286!)[0], hbg1286!);
+      expect(loadedHbg.paragraphs.some((p) => p.text.includes('Hōbōgirin TEI'))).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

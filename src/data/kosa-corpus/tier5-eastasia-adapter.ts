@@ -184,7 +184,6 @@ function buildDb23Entries(): DharaniEntry[] {
     const uniqueNames: string[] = [];
     const seenNames = new Set<string>();
     const honkokuSamples: string[] = [];
-    const cropSamples: string[] = [];
 
     for (const a of anns) {
       const cat = cleanText(a.c || '未分類');
@@ -196,9 +195,6 @@ function buildDb23Entries(): DharaniEntry[] {
       }
       if (cat === '翻刻' && name && honkokuSamples.length < 4) {
         honkokuSamples.push(name.slice(0, 120));
-      }
-      if (a.b && cropSamples.length < 5) {
-        cropSamples.push(`${name || cat}: ${buildSatZuzoCropUrl(a, '300,')}`);
       }
     }
 
@@ -217,7 +213,6 @@ function buildDb23Entries(): DharaniEntry[] {
       `标注总数：${anns.length} 条（分布于 ${treatise.annotatedCanvases}/${treatise.canvasCount} 幅图版）｜分类：${topCats}`,
       uniqueNames.length > 0 ? `代表诸尊/图目：${uniqueNames.join('、')}` : '',
       honkokuSamples.length > 0 ? `【翻刻种子/三摩耶形】${honkokuSamples.join(' ／ ')}` : '',
-      cropSamples.length > 0 ? `【IIIF 精细裁切样例】${cropSamples.join(' | ')}` : '',
     ].filter(Boolean);
 
     entries.push({
@@ -231,10 +226,10 @@ function buildDb23Entries(): DharaniEntry[] {
       sutraSourceZh: `大正新脩大藏经图像部 巻${treatise.vol} · ${titleClean}`,
       deityZh: uniqueNames.slice(0, 3).join('、') || '密教诸尊图像',
       meritsAndSummaryZh: cleanText(
-        `收录东京大学 SAT《大正新脩大藏经图像部》巻${treatise.vol}《${titleClean}》全部 ${anns.length} 条细粒度 IIIF 诸尊/曼荼罗/种子/三昧耶形坐标标注（涵盖 ${topCats}），保留原版 xywh 图像裁切链接。`
+        `收录东京大学 SAT《大正新脩大藏经图像部》巻${treatise.vol}《${titleClean}》全部 ${anns.length} 条细粒度 IIIF 诸尊/曼荼罗/种子/三昧耶形坐标标注（涵盖 ${topCats}），支持高清原版图版与逐尊裁切预览。`
       ),
       recitationTipsZh:
-        '本条目为密教图像标注与种子/三昧耶形图谱档案（CC BY-SA 4.0），无拟构梵文念诵行，请查阅原典 IIIF 图像裁切与标注详情。',
+        '本条目为密教图像标注与种子/三昧耶形图谱档案（CC BY-SA 4.0），无拟构梵文念诵行，请直接浏览上方高清图版裁切与逐条图相特征说明。',
       provenance: {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db23_sat_iconography_hbg',
@@ -243,7 +238,7 @@ function buildDb23Entries(): DharaniEntry[] {
         gretilRawUrl: manifestUrl,
         editionCitation: `SAT Taishō Zuzō IIIF Vol. ${treatise.vol} (${treatise.id}), ${anns.length} annotations, CC BY-SA 4.0`,
         manuscriptNotesZh: cleanText(
-          `源自 SAT IIIF Manifest (${manifestUrl})；本典籍覆盖 ${treatise.canvasCount} 幅图版、${treatise.annotatedCanvases} 幅含标注、共 ${anns.length} 条坐标标注；完整逐条标注索引见 DB23_ALL_SAT_ZUZO_ANNOTATIONS。`
+          `源自 SAT IIIF Manifest (${manifestUrl})；本典籍覆盖 ${treatise.canvasCount} 幅图版、${treatise.annotatedCanvases} 幅含标注、共 ${anns.length} 条坐标标注；完整逐条图相特征与高清图版裁切已于本页实时加载展示。`
         ),
         rawSnippet: cleanText(snippetLines.join('\n')).slice(0, 1400),
       },

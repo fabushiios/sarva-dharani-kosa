@@ -1074,6 +1074,7 @@ mark.cbeta-hit-mark {
   margin: 0;
   text-align: justify;
   word-break: break-word;
+  white-space: pre-line;
 }
 
 .inline-orig-dharani {
