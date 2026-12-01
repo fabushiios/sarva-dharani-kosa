@@ -34,7 +34,24 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v19';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v20';
+const CORPUS_QUERY_VERSION =
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '20';
+
+interface ManifestEntryShardDescriptor {
+  id: string;
+  file: string;
+  gzFile: string;
+  parts?: string[];
+  count: number;
+  rawBytes: number;
+  gzBytes: number;
+}
+
+interface CloudCorpusManifestV2 {
+  version: string;
+  entryShards?: ManifestEntryShardDescriptor[];
+}
 
 export interface CloudCorpusStatus {
   phase: 'first-screen' | 'streaming-shards' | 'ready';
@@ -80,7 +97,7 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      for (let v = 1; v <= 18; v++) {
+      for (let v = 1; v <= 19; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
     }
@@ -108,8 +125,9 @@ export async function fetchCachedJsonShard<T>(
   fileName: string,
   options?: { gzOnly?: boolean }
 ): Promise<{ data: T; fromCache: boolean; source: 'cache-storage' | 'cloud-cdn' | 'local-shard' }> {
-  const gzCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus-gz/${fileName}.gz`;
-  const plainCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus/${fileName}`;
+  const normalizedBase = fileName.endsWith('.gz') ? fileName.slice(0, -3) : fileName;
+  const gzCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus-gz/${normalizedBase}.gz`;
+  const plainCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus/${normalizedBase}`;
   const cache = await openCorpusCache();
 
   if (cache) {
@@ -130,6 +148,7 @@ export async function fetchCachedJsonShard<T>(
   }
 
   const supportsGzipStream = typeof DecompressionStream !== 'undefined';
+  const vQuery = `v=${CORPUS_QUERY_VERSION}`;
   const candidateSources: Array<{
     url: string;
     isGz: boolean;
@@ -138,22 +157,22 @@ export async function fetchCachedJsonShard<T>(
 
   if (supportsGzipStream) {
     candidateSources.push(
-      { url: `/corpus/${fileName}.gz?v=16`, isGz: true, source: 'local-shard' },
-      { url: `/hf-cdn/corpus/${fileName}.gz?v=16`, isGz: true, source: 'cloud-cdn' },
-      { url: `${HF_CORPUS_CDN_BASE}/${fileName}.gz?v=16`, isGz: true, source: 'cloud-cdn' },
+      { url: `/corpus/${normalizedBase}.gz?${vQuery}`, isGz: true, source: 'local-shard' },
+      { url: `/hf-cdn/corpus/${normalizedBase}.gz?${vQuery}`, isGz: true, source: 'cloud-cdn' },
+      { url: `${HF_CORPUS_CDN_BASE}/${normalizedBase}.gz?${vQuery}`, isGz: true, source: 'cloud-cdn' },
       {
-        url: `https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/${fileName}.gz?v=16`,
+        url: `https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/${normalizedBase}.gz?${vQuery}`,
         isGz: true,
         source: 'cloud-cdn',
       }
     );
   }
-  if (!options?.gzOnly) {
+  if (!options?.gzOnly && !fileName.endsWith('.gz')) {
     candidateSources.push(
-      { url: `/corpus/${fileName}?v=16`, isGz: false, source: 'local-shard' },
-      { url: `/hf-cdn/corpus/${fileName}?v=16`, isGz: false, source: 'cloud-cdn' },
-      { url: `/api/corpus/${fileName}?v=16`, isGz: false, source: 'local-shard' },
-      { url: `${HF_CORPUS_CDN_BASE}/${fileName}?v=16`, isGz: false, source: 'cloud-cdn' }
+      { url: `/corpus/${normalizedBase}?${vQuery}`, isGz: false, source: 'local-shard' },
+      { url: `/hf-cdn/corpus/${normalizedBase}?${vQuery}`, isGz: false, source: 'cloud-cdn' },
+      { url: `/api/corpus/${normalizedBase}?${vQuery}`, isGz: false, source: 'local-shard' },
+      { url: `${HF_CORPUS_CDN_BASE}/${normalizedBase}?${vQuery}`, isGz: false, source: 'cloud-cdn' }
     );
   }
 
@@ -173,10 +192,8 @@ export async function fetchCachedJsonShard<T>(
       const isRawGzipBody =
         candidate.isGz && !contentEncoding.includes('gzip') && !contentEncoding.includes('br');
 
-      // Clone BEFORE reading body when caching compact raw gzip streams (or small plain JSON)
-      // so CacheStorage stores compact bytes without JSON.stringify RAM spikes.
       let respForCache: Response | null = null;
-      if (cache && typeof resp.clone === 'function' && (isRawGzipBody || fileName !== 'shard-12db.json')) {
+      if (cache && typeof resp.clone === 'function' && (isRawGzipBody || normalizedBase !== 'shard-12db.json')) {
         try {
           respForCache = resp.clone();
         } catch {
@@ -228,10 +245,45 @@ export async function queryCloudSearchApi(
   }
 }
 
+async function loadEntryShardDescriptor(
+  desc: ManifestEntryShardDescriptor
+): Promise<{
+  entries: DharaniEntry[];
+  fromCache: boolean;
+  source: 'cache-storage' | 'cloud-cdn' | 'local-shard';
+}> {
+  if (Array.isArray(desc.parts) && desc.parts.length > 0) {
+    try {
+      const combined: DharaniEntry[] = [];
+      let allFromCache = true;
+      let lastSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = 'cache-storage';
+      for (const partGz of desc.parts) {
+        const res = await fetchCachedJsonShard<DharaniEntry[]>(partGz, { gzOnly: true });
+        const hydrated = attachLazyWordsToEntries(res.data);
+        for (let i = 0; i < hydrated.length; i++) combined.push(hydrated[i]);
+        if (!res.fromCache) {
+          allFromCache = false;
+          lastSource = res.source;
+        }
+        await yieldToMain(80);
+      }
+      return { entries: combined, fromCache: allFromCache, source: lastSource };
+    } catch {
+      // Fall back to monolithic shard
+    }
+  }
+  const res = await fetchCachedJsonShard<DharaniEntry[]>(desc.file);
+  return {
+    entries: attachLazyWordsToEntries(res.data),
+    fromCache: res.fromCache,
+    source: res.source,
+  };
+}
+
 /**
- * Loads all 3,618+ entries + pre-computed 12DB search index + 614 Taishō scriptures + 41,746-stem Sanskrit lexicon
- * asynchronously in staged sequential phases with event-loop yields so V8 GC can reclaim each temporary
- * decompressed JSON buffer before parsing the next shard (prevents mobile Chrome OOM crashes).
+ * Loads all 30 international databases + curated + GRETIL + Taishō index + Sanskrit lexicon
+ * asynchronously via Manifest v2.0.0 `entryShards` with <= 12 MiB mobile sub-shard streaming
+ * and event-loop yields so mobile Chrome never suffers peak RAM OOM spikes.
  */
 export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   if (currentStatus.phase === 'ready' && currentEntries.length >= 2000) {
@@ -249,6 +301,17 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
 
   hydrationPromise = (async () => {
     try {
+      // Stage 0: Manifest v2.0.0 discovery (non-fatal fallback to static shard list)
+      let manifestShards: ManifestEntryShardDescriptor[] | null = null;
+      try {
+        const manRes = await fetchCachedJsonShard<CloudCorpusManifestV2>('manifest.json');
+        if (Array.isArray(manRes.data?.entryShards) && manRes.data.entryShards.length > 0) {
+          manifestShards = manRes.data.entryShards;
+        }
+      } catch {
+        manifestShards = null;
+      }
+
       // Stage 1: Curated flagship dhāraṇīs (1.2 MB raw / 195 KB .gz)
       const curatedRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-curated.json');
       const curatedEntries = attachLazyWordsToEntries(curatedRes.data);
@@ -268,7 +331,7 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
       hydrateTaishoSearchIndex(taishoRes.data);
       await yieldToMain(60);
 
-      // Stage 3: Extended 35,245-stem Sanskrit lexicon (1.8 MB raw / 683 KB .gz, non-fatal if CDN lags)
+      // Stage 3: Extended Sanskrit lexicon (non-fatal if CDN lags)
       try {
         const lexRes = await fetchCachedJsonShard<Record<string, [string, string?, string?]>>(
           'sanskrit-lexicon-v1.json'
@@ -280,8 +343,7 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
       }
       await yieldToMain(60);
 
-      // Stage 4: Compact specialized 12DB search records (1.2 MB raw / 220 KB .gz),
-      // falling back to full search-index-v1.json if compact shard is unavailable.
+      // Stage 4: Compact specialized 12DB search records
       let searchIdxRes: {
         data: CloudSearchIndexPayload;
         fromCache: boolean;
@@ -302,51 +364,49 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
       };
       await yieldToMain(80);
 
-      // Stage 5: GRETIL Sanskrit corpus shard (7.9 MB raw / 1.2 MB .gz)
-      const gretilRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-gretil.json');
-      const gretilEntries = attachLazyWordsToEntries(gretilRes.data);
-      currentEntries = [...curatedEntries, ...gretilEntries];
-      currentStatus = {
-        ...currentStatus,
-        loadedCount: currentEntries.length,
-      };
-      notifyListeners();
-      await yieldToMain(100);
+      // Stage 5+: Stream all remaining entry shards in manifest order
+      const remainingDescriptors: ManifestEntryShardDescriptor[] = manifestShards
+        ? manifestShards.filter((s) => s.file !== 'shard-curated.json')
+        : [
+            { id: 'gretil', file: 'shard-gretil.json', gzFile: 'shard-gretil.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+            {
+              id: 'global12db',
+              file: 'shard-12db.json',
+              gzFile: 'shard-12db.json.gz',
+              parts: ['shard-12db-p0.json.gz', 'shard-12db-p1.json.gz', 'shard-12db-p2.json.gz', 'shard-12db-p3.json.gz'],
+              count: 0,
+              rawBytes: 0,
+              gzBytes: 0,
+            },
+            { id: 'tier4', file: 'shard-tier4.json', gzFile: 'shard-tier4.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+            { id: 'cat5-expansion', file: 'shard-cat5-expansion.json', gzFile: 'shard-cat5-expansion.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+            { id: 'tier5-sanskrit', file: 'shard-tier5-sanskrit.json', gzFile: 'shard-tier5-sanskrit.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+            { id: 'tier5-eastasia', file: 'shard-tier5-eastasia.json', gzFile: 'shard-tier5-eastasia.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+            { id: 'tier5-tibetan', file: 'shard-tier5-tibetan.json', gzFile: 'shard-tier5-tibetan.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+            { id: 'tier5-silkroad-pali', file: 'shard-tier5-silkroad-pali.json', gzFile: 'shard-tier5-silkroad-pali.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
+          ];
 
-      // Stage 6: Global 12DB corpus loaded in 4 sequential ~11 MB quarters (1.1 MB .gz each)
-      // so V8 interns fieldSources and GCs each temporary JSON buffer instead of spiking +200 MB
-      // on a single 44 MB parse. Falls back to monolithic shard-12db.json if sub-shards are absent.
-      let db12Entries: DharaniEntry[] = [];
-      let db12FromCache = false;
-      let db12Source: 'cache-storage' | 'cloud-cdn' | 'local-shard' = curatedRes.source;
-      try {
-        const parts: DharaniEntry[] = [];
-        let allFromCache = true;
-        for (let partIdx = 0; partIdx < 4; partIdx++) {
-          const partRes = await fetchCachedJsonShard<DharaniEntry[]>(
-            `shard-12db-p${partIdx}.json`,
-            { gzOnly: true }
-          );
-          const hydratedPart = attachLazyWordsToEntries(partRes.data);
-          for (let i = 0; i < hydratedPart.length; i++) {
-            parts.push(hydratedPart[i]);
-          }
-          if (!partRes.fromCache) {
-            allFromCache = false;
-            db12Source = partRes.source;
-          }
-          await yieldToMain(90);
+      const fullCorpus: DharaniEntry[] = [...curatedEntries];
+      let allFromCache = curatedRes.fromCache;
+      let finalSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = curatedRes.source;
+
+      for (const desc of remainingDescriptors) {
+        const loaded = await loadEntryShardDescriptor(desc);
+        for (let i = 0; i < loaded.entries.length; i++) {
+          fullCorpus.push(loaded.entries[i]);
         }
-        db12Entries = parts;
-        db12FromCache = allFromCache;
-      } catch {
-        const db12Res = await fetchCachedJsonShard<DharaniEntry[]>('shard-12db.json');
-        db12Entries = attachLazyWordsToEntries(db12Res.data);
-        db12FromCache = db12Res.fromCache;
-        db12Source = db12Res.source;
+        if (!loaded.fromCache) {
+          allFromCache = false;
+          finalSource = loaded.source;
+        }
+        currentEntries = [...fullCorpus];
+        currentStatus = {
+          ...currentStatus,
+          loadedCount: fullCorpus.length,
+        };
+        notifyListeners();
+        await yieldToMain(60);
       }
-
-      const fullCorpus = [...curatedEntries, ...db12Entries, ...gretilEntries];
 
       currentEntries = fullCorpus;
       currentStatus = {
@@ -354,7 +414,7 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         loadedCount: fullCorpus.length,
         totalCount: fullCorpus.length,
         searchIndexReady: true,
-        source: db12FromCache ? 'cache-storage' : db12Source,
+        source: allFromCache ? 'cache-storage' : finalSource,
       };
       notifyListeners();
       return fullCorpus;

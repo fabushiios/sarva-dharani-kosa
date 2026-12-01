@@ -39,6 +39,16 @@ export type EntrySourceKind =
   | 'utokyo-skt-iiif'
   | 'visible-mantra'
   | 'tier4-json'
+  | 'tier5-json'
+  | 'ngmcp-catalog'
+  | 'titus-html'
+  | 'gandhari-xml'
+  | 'otdo-iiif'
+  | 'openpecha-text'
+  | 'suttacentral-json'
+  | 'turfan-dta'
+  | 'kokusho-iiif'
+  | 'ritk-koryo'
   | 'witness-inline';
 
 export interface EntrySourceRef {
@@ -73,6 +83,148 @@ function classifyExternalRawUrl(
 ): Pick<EntrySourceRef, 'kind' | 'label' | 'sourceBadgeZh' | 'url' | 'onlineUrl' | 'langHint'> {
   const dbId = entry.provenance.databaseId || '';
   const lower = rawUrl.toLowerCase();
+
+  // Tier 5 Global Database Expansion (DB17–DB30)
+  if (dbId === 'db17_sadhanamala') {
+    return {
+      kind: 'tier5-json',
+      label: `成就法鬘 Sādhanamālā 原典 (${entry.taishoNo || entry.titleSanskritIast})`,
+      sourceBadgeZh: 'DB17 · Sādhanamālā 成就法鬘',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db18_ngmcp' || lower.includes('ngmcp')) {
+    return {
+      kind: 'ngmcp-catalog',
+      label: `汉堡 NGMCP 尼泊尔写本档案 (${entry.taishoNo || entry.id})`,
+      sourceBadgeZh: 'DB18 · NGMCP 写本叙录',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db19_titus_cetom' || lower.includes('titus.uni-frankfurt.de')) {
+    return {
+      kind: 'titus-html',
+      label: `法兰克福 TITUS / CEToM 原典 (${entry.titleSanskritIast || entry.taishoNo})`,
+      sourceBadgeZh: 'DB19 · TITUS / CEToM',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db20_sanskrit_lexicons') {
+    return {
+      kind: 'tier5-json',
+      label: `科隆梵典 / ITLR / DCS 术语词库 (${entry.titleZh})`,
+      sourceBadgeZh: 'DB20 · 科隆/ITLR/DCS',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'multi',
+    };
+  }
+  if (dbId === 'db21_gandhari' || lower.includes('gandhari.org')) {
+    return {
+      kind: 'gandhari-xml',
+      label: `Gandhari.org 犍陀罗语早期佛典 (${entry.taishoNo || entry.titleSanskritIast})`,
+      sourceBadgeZh: 'DB21 · Gandhari.org',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db22_sanskritdocuments' || lower.includes('sanskritdocuments.org')) {
+    return {
+      kind: 'tier5-json',
+      label: `SanskritDocuments.org 佛教梵本 (${entry.titleSanskritIast || entry.titleZh})`,
+      sourceBadgeZh: 'DB22 · SanskritDocuments',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db23_sat_iconography_hbg') {
+    return {
+      kind: lower.includes('zuzoubu') ? 'sat-zuzo-iiif' : 'tier5-json',
+      label: `SAT 图像标注 / 法宝义林 / INBUDS (${entry.taishoNo || entry.titleZh})`,
+      sourceBadgeZh: entry.provenance.databaseBadgeZh || 'DB23 · SAT / 法宝义林',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'zh-Hant',
+    };
+  }
+  if (dbId === 'db24_jp_iiif_manuscripts') {
+    return {
+      kind: 'kokusho-iiif',
+      label: `日本国书 / 京大 RMDA / 东洋文库 IIIF 善本 (${entry.taishoNo || entry.titleZh})`,
+      sourceBadgeZh: entry.provenance.databaseBadgeZh || 'DB24 · 日本古写本 IIIF',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'zh-Hant',
+    };
+  }
+  if (dbId === 'db25_koryo_tripitaka' || lower.includes('kabc.dongguk.edu')) {
+    return {
+      kind: 'ritk-koryo',
+      label: `高丽大藏经再雕本 (${entry.taishoNo || entry.titleZh})`,
+      sourceBadgeZh: entry.provenance.databaseBadgeZh || 'DB25 · 高丽大藏经 KABC',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'zh-Hant',
+    };
+  }
+  if (dbId === 'db26_bdrc_openpecha') {
+    return {
+      kind: 'openpecha-text',
+      label: `BDRC / OpenPecha 德格丹珠尔与宁玛续 (${entry.taishoNo || entry.titleZh})`,
+      sourceBadgeZh: entry.provenance.databaseBadgeZh || 'DB26 · BDRC / OpenPecha',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'bo',
+    };
+  }
+  if (dbId === 'db27_otdo_dunhuang' || lower.includes('otdo.aa-ken.jp')) {
+    return {
+      kind: 'otdo-iiif',
+      label: `OTDO 敦煌古藏文写本档案 (${entry.taishoNo || entry.titleZh})`,
+      sourceBadgeZh: 'DB27 · OTDO 敦煌古藏文',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'bo',
+    };
+  }
+  if (dbId === 'db28_lotsawa_house' || lower.includes('lotsawahouse.org')) {
+    return {
+      kind: 'tier5-json',
+      label: `Lotsawa House 藏梵英三语原典 (${entry.titleZh})`,
+      sourceBadgeZh: 'DB28 · Lotsawa House',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'multi',
+    };
+  }
+  if (dbId === 'db29_turfan_silkroad') {
+    return {
+      kind: 'turfan-dta',
+      label: `丝路吐鲁番梵文写本残片 (${entry.taishoNo || entry.titleSanskritIast})`,
+      sourceBadgeZh: 'DB29 · 吐鲁番写本残片',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'sa-Latn',
+    };
+  }
+  if (dbId === 'db30_suttacentral_paritta' || lower.includes('suttacentral.net')) {
+    return {
+      kind: 'suttacentral-json',
+      label: `SuttaCentral 巴利护卫经原典 (${entry.taishoNo || entry.titleSanskritIast})`,
+      sourceBadgeZh: 'DB30 · SuttaCentral 巴利护卫经',
+      url: rawUrl,
+      onlineUrl: entry.provenance.cbetaOnlineUrl || rawUrl,
+      langHint: 'multi',
+    };
+  }
 
   // Tier 4 Japanese & Extended International Sanskrit Databases (DB13–DB16)
   if (dbId === 'db13_jp_mikkyo_siddham' && lower.includes('zuzoubu')) {
@@ -118,10 +270,12 @@ function classifyExternalRawUrl(
     }
     if (lower.includes('dharmamitra')) {
       return {
-        kind: 'tier4-json',
+        kind: entry.id.startsWith('cat5-db16-') ? 'tier5-json' : 'tier4-json',
         label: `DharmaMitra 学界校勘梵本 (${entry.titleSanskritIast})`,
         sourceBadgeZh: 'DB16 · 学界校勘梵本',
-        url: '/data/tier4/db16_sanskrit_tantra_ext.json',
+        url: entry.id.startsWith('cat5-db16-')
+          ? rawUrl
+          : '/data/tier4/db16_sanskrit_tantra_ext.json',
         onlineUrl: 'https://dharmamitra.org/',
         langHint: 'sa-Latn',
       };
@@ -269,7 +423,10 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
       });
     }
 
-    if (dbId === 'db13_jp_mikkyo_siddham' && entry.id.startsWith('db13-kanripo-')) {
+    if (
+      dbId === 'db13_jp_mikkyo_siddham' &&
+      (entry.id.startsWith('db13-kanripo-') || entry.id.startsWith('cat5-db13-'))
+    ) {
       add({
         kind: 'bkkbooks-yaml',
         id: `${entry.id}-kanripo`,
@@ -313,6 +470,19 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
           classified.kind === 'gretil' && check?.sanskrit?.best?.cited
             ? check.sanskrit.best.coverage
             : undefined,
+        langHint: classified.langHint,
+      });
+    } else if (/^db(?:1[7-9]|2\d|30)_/.test(dbId)) {
+      const classified = classifyExternalRawUrl(entry.provenance.cbetaOnlineUrl || `inline://${entry.id}`, entry);
+      add({
+        kind: classified.kind,
+        id: `${entry.id}-native`,
+        label: classified.label,
+        sourceBadgeZh: classified.sourceBadgeZh,
+        url: classified.url,
+        onlineUrl: classified.onlineUrl,
+        role: 'database-original',
+        exists: true,
         langHint: classified.langHint,
       });
     }
@@ -368,7 +538,7 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
     }
   };
 
-  // For DB1 and all non-CBETA databases (GRETIL, DB3..DB16), put the entry's OWN database original
+  // For DB1 and all non-CBETA databases (GRETIL, DB3..DB30), put the entry's OWN database original
   // record FIRST so the Original tab always shows THIS database's authentic content rather than
   // jumping to a separate Chinese CBETA sutra!
   if (dbId === 'db1_fangshan' || isNonCbetaPrimaryDb) {
@@ -392,7 +562,11 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
   }
 
   // 2. Cited CBETA Canon IDs (skip false Korean-canon regex match on BuddhaNexus K12n2949u IDs & Kanripo T75–T84 works!)
-  if (dbId !== 'db5_buddhanexus' && !entry.id.startsWith('db13-kanripo-')) {
+  if (
+    dbId !== 'db5_buddhanexus' &&
+    !entry.id.startsWith('db13-kanripo-') &&
+    !entry.id.startsWith('cat5-db13-')
+  ) {
     const cited = citedCanonIds(entry);
     if (check?.best?.cited) {
       cited.sort((a, b) => (a === check.best!.id ? -1 : b === check.best!.id ? 1 : 0));

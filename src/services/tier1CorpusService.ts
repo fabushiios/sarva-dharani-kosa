@@ -107,7 +107,7 @@ export function resolveTier1DatabaseId(dbIdOrNumber: string | number): Tier1Data
   const key = String(dbIdOrNumber ?? '')
     .trim()
     .toLowerCase();
-  return TIER1_ID_ALIASES[key] ?? null;
+  return Object.prototype.hasOwnProperty.call(TIER1_ID_ALIASES, key) ? TIER1_ID_ALIASES[key] : null;
 }
 
 /**

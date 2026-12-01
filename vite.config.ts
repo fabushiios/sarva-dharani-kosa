@@ -18,6 +18,8 @@ const DEFAULT_HF_QA_ORIGIN =
 
 const ALLOWED_SOURCE_PROXY_HOSTS = new Set<string>([
   'raw.githubusercontent.com',
+  'github.com',
+  'archive.org',
   'cbdata.dila.edu.tw',
   'cbetaonline.dila.edu.tw',
   'www.dsbcproject.org',
@@ -28,17 +30,54 @@ const ALLOWED_SOURCE_PROXY_HOSTS = new Set<string>([
   'polyglotta.uio.no',
   'www.rkts.org',
   'rkts.org',
+  'www.istb.univie.ac.at',
   'publicapi.asianlegacylibrary.org',
   'idp.bbaw.de',
+  'turfan.bbaw.de',
   'cetom.univie.ac.at',
   'services.cudl.lib.cam.ac.uk',
   'cudl.lib.cam.ac.uk',
   'ochs-database.netlify.app',
   'dzkimgs.l.u-tokyo.ac.jp',
   '21dzk.l.u-tokyo.ac.jp',
+  'tripitaka.l.u-tokyo.ac.jp',
+  'iiif.dl.itc.u-tokyo.ac.jp',
+  'da.dl.itc.u-tokyo.ac.jp',
+  'imgsrv.dhii.jp',
+  'asvin.dhii.jp',
   'visiblemantra.org',
   'huggingface.co',
   'hf-mirror.com',
+  'catalogue.ngmcp.uni-hamburg.de',
+  'www-archiv.fdm.uni-hamburg.de',
+  'titus.uni-frankfurt.de',
+  'www.sanskrit-lexicon.uni-koeln.de',
+  'www.itlr.net',
+  'sanskrit-linguistics.org',
+  'www.sanskrit-linguistics.org',
+  'gandhari.org',
+  'sanskritdocuments.org',
+  'kokusho.nijl.ac.jp',
+  'www.dl.ndl.go.jp',
+  'dl.ndl.go.jp',
+  'rmda.kulib.kyoto-u.ac.jp',
+  'dsr.nii.ac.jp',
+  'app.toyobunko-lab.jp',
+  'toyo-bunko.repo.nii.ac.jp',
+  'da.library.ryukoku.ac.jp',
+  'kabc.dongguk.edu',
+  'www.acmuller.net',
+  'ldspdi.bdrc.io',
+  'purl.bdrc.io',
+  'iiifpres.bdrc.io',
+  'iiif.bdrc.io',
+  'library.bdrc.io',
+  'otdo.aa-ken.jp',
+  'gallica.bnf.fr',
+  'data.idp.bl.uk',
+  'www.lotsawahouse.org',
+  'lotsawahouse.org',
+  'suttacentral.net',
 ]);
 
 let ttsChildProcess: ChildProcess | null = null;
@@ -670,6 +709,24 @@ export default defineConfig({
           }
           if (id.includes('tier23Databases')) {
             return 'corpus-tier23';
+          }
+          if (id.includes('tier4Databases')) {
+            return 'corpus-tier4';
+          }
+          if (id.includes('category5Db') || id.includes('category5-deep-expansion')) {
+            return 'corpus-cat5';
+          }
+          if (id.includes('tier5Sanskrit') || id.includes('tier5-sanskrit')) {
+            return 'corpus-tier5-sanskrit';
+          }
+          if (id.includes('tier5EastAsia') || id.includes('tier5-eastasia')) {
+            return 'corpus-tier5-eastasia';
+          }
+          if (id.includes('tier5Tibetan') || id.includes('tier5-tibetan')) {
+            return 'corpus-tier5-tibetan';
+          }
+          if (id.includes('tier5SilkRoadPali') || id.includes('tier5-silkroad-pali')) {
+            return 'corpus-tier5-silkroad-pali';
           }
           if (id.includes('cbetaAuthRecords')) {
             return 'corpus-cbeta';

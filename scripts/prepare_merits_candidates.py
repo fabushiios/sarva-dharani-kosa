@@ -501,20 +501,37 @@ def main() -> None:
         print(f"WARNING: CBETA catalog not found at {catalog_path}", flush=True)
 
     # --------------------------------------------------------------------------
-    # B. Process all 3,618 Curated / 12DB / GRETIL Entries
+    # B. Process all Curated / 12DB / GRETIL / Tier 4 / Cat V / Tier 5 Entries
     # --------------------------------------------------------------------------
-    shard_specs = [
-        ("public/corpus/shard-curated.json", "curated", 1),
-        ("public/corpus/shard-gretil.json", "gretil", 25),
-        ("public/corpus/shard-12db.json", "global-12db", 35),
-    ]
+    manifest_path = repo / "public/corpus/manifest.json"
+    shard_specs = []
+    if manifest_path.exists():
+        man = json.loads(manifest_path.read_text("utf-8"))
+        for desc in man.get("entryShards") or []:
+            fname = desc.get("file")
+            if not fname:
+                continue
+            sid = desc.get("id", fname)
+            prio = 1 if sid == "curated" else (25 if sid == "gretil" else 35)
+            shard_specs.append((f"public/corpus/{fname}", sid, prio))
+    if not shard_specs:
+        shard_specs = [
+            ("public/corpus/shard-curated.json", "curated", 1),
+            ("public/corpus/shard-gretil.json", "gretil", 25),
+            ("public/corpus/shard-12db.json", "global-12db", 35),
+        ]
     compendium_ids = {"F28n1071", "T21n1336", "T18n0901", "F27n1062"}
 
     for rel_path, shard_kind, base_prio in shard_specs:
         fp = repo / rel_path
-        if not fp.exists():
+        if fp.exists():
+            arr = json.loads(fp.read_text("utf-8"))
+        elif Path(f"{fp}.gz").exists():
+            import gzip
+            with gzip.open(f"{fp}.gz", "rt", encoding="utf-8") as fh:
+                arr = json.load(fh)
+        else:
             continue
-        arr = json.loads(fp.read_text("utf-8"))
         print(f"[Stage 1] Scanning {len(arr)} entries from {rel_path}...", flush=True)
         for e in arr:
             eid = e["id"]

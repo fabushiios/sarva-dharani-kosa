@@ -5,9 +5,12 @@
  */
 
 import type {
+  CorpusScriptType,
   DatabaseId,
   DatabaseMetadataSummary,
   ExtendedDatabaseMetadataSummary,
+  Tier5DatabaseId,
+  Tier5SourceCoverageItem,
   TrilingualGlossaryEntry,
 } from '../types/corpus';
 
@@ -54,6 +57,11 @@ import {
   TIER23_DATABASE_SUMMARIES,
 } from './generated/tier23Databases';
 import { TIER4_DATABASE_SUMMARIES as RAW_TIER4_DATABASE_SUMMARIES } from './generated/tier4Databases';
+import { TIER5_SANSKRIT_DATABASE_SUMMARIES } from './kosa-corpus/tier5-sanskrit-adapter';
+import { TIER5_EASTASIA_DATABASE_SUMMARIES } from './kosa-corpus/tier5-eastasia-adapter';
+import { TIER5_TIBETAN_DATABASE_SUMMARIES } from './kosa-corpus/tier5-tibetan-adapter';
+import { TIER5_SILKROAD_PALI_DATABASE_SUMMARIES } from './kosa-corpus/tier5-silkroad-pali-adapter';
+import { CAT5_EXPANSION_SUMMARIES } from './kosa-corpus/category5-deep-expansion-adapter';
 
 import {
   type Tier1CorpusUnion,
@@ -68,6 +76,89 @@ import {
 
 export const TIER4_DATABASE_SUMMARIES: ExtendedDatabaseMetadataSummary[] =
   RAW_TIER4_DATABASE_SUMMARIES as unknown as ExtendedDatabaseMetadataSummary[];
+
+interface RawTier5SummaryInput {
+  id: string;
+  numericId: number;
+  priorityTier: 5;
+  nameZh: string;
+  nameEn: string;
+  institution: string;
+  websiteUrl: string;
+  primaryLanguage: 'sanskrit' | 'chinese' | 'tibetan' | 'pali' | 'gandhari' | 'multilingual';
+  licenseSummary: string;
+  dataStatus: 'live-ingested' | 'live-catalog-iiif' | 'live-hybrid-with-gaps';
+  totalRecordsCount: number;
+  mantraEntriesCount: number;
+  sourceFiles: string[];
+  sourceCoverageManifest: Tier5SourceCoverageItem[];
+}
+
+function scriptsForTier5Summary(s: RawTier5SummaryInput): CorpusScriptType[] {
+  switch (s.id) {
+    case 'db17_sadhanamala':
+    case 'db18_ngmcp':
+    case 'db22_sanskritdocuments':
+      return ['IAST', 'Devanagari', 'Siddham'];
+    case 'db19_titus_cetom':
+      return ['IAST', 'Brahmi', 'Khotanese', 'Siddham'];
+    case 'db20_sanskrit_lexicons':
+      return ['IAST', 'Tibetan-Unicode', 'English'];
+    case 'db21_gandhari':
+      return ['Kharosthi', 'IAST', 'English'];
+    case 'db23_sat_iconography_hbg':
+    case 'db24_jp_iiif_manuscripts':
+      return ['Japanese', 'Chinese', 'Siddham'];
+    case 'db25_koryo_tripitaka':
+      return ['Chinese', 'Korean'];
+    case 'db26_bdrc_openpecha':
+    case 'db27_otdo_dunhuang':
+      return ['Tibetan-Unicode', 'Tibetan-EWTS', 'IAST'];
+    case 'db28_lotsawa_house':
+      return ['Tibetan-Unicode', 'IAST', 'English', 'Siddham'];
+    case 'db29_turfan_silkroad':
+      return ['Brahmi', 'IAST', 'Siddham'];
+    case 'db30_suttacentral_paritta':
+      return ['Pali', 'IAST', 'English', 'Chinese'];
+    default:
+      return ['IAST'];
+  }
+}
+
+function toExtendedTier5Summary(s: RawTier5SummaryInput): ExtendedDatabaseMetadataSummary {
+  return {
+    id: s.id as Tier5DatabaseId,
+    number: s.numericId,
+    numericId: s.numericId,
+    priorityTier: 5,
+    nameZh: s.nameZh,
+    nameEn: s.nameEn,
+    institution: s.institution,
+    websiteUrl: s.websiteUrl,
+    primaryLanguage: s.primaryLanguage,
+    licenseSummary: s.licenseSummary,
+    dataStatus: s.dataStatus,
+    primarySourceUrls: [s.websiteUrl],
+    totalRecordsCount: s.totalRecordsCount,
+    mantraOrDharaniCount: s.mantraEntriesCount,
+    mantraEntriesCount: s.mantraEntriesCount,
+    scriptsAvailable: scriptsForTier5Summary(s),
+    highlights: s.sourceCoverageManifest.slice(0, 3).map((m) => `${m.subSource} (${m.recordCount})`),
+    sourceFiles: [...s.sourceFiles],
+    sourceCoverageManifest: s.sourceCoverageManifest,
+  };
+}
+
+export const TIER5_DATABASE_SUMMARIES: ExtendedDatabaseMetadataSummary[] = [
+  ...TIER5_SANSKRIT_DATABASE_SUMMARIES,
+  ...TIER5_EASTASIA_DATABASE_SUMMARIES,
+  ...TIER5_TIBETAN_DATABASE_SUMMARIES,
+  ...TIER5_SILKROAD_PALI_DATABASE_SUMMARIES,
+]
+  .map((s) => toExtendedTier5Summary(s as unknown as RawTier5SummaryInput))
+  .sort((a, b) => a.number - b.number);
+
+export { CAT5_EXPANSION_SUMMARIES };
 
 export {
   CBETA_AUTH_RECORDS,
@@ -130,6 +221,11 @@ export const UNIFIED_12_DATABASES: DatabaseMetadataSummary[] = UNIFIED_12_DATABA
 export const ALL_16_DATABASES: ExtendedDatabaseMetadataSummary[] = [
   ...UNIFIED_12_DATABASE_SUMMARIES,
   ...TIER4_DATABASE_SUMMARIES,
+].sort((a, b) => a.number - b.number);
+
+export const ALL_DATABASES: ExtendedDatabaseMetadataSummary[] = [
+  ...ALL_16_DATABASES,
+  ...TIER5_DATABASE_SUMMARIES,
 ].sort((a, b) => a.number - b.number);
 
 export const UNIFIED_12_CORPORA_BY_ID: Record<DatabaseId, UnifiedCorpusUnion> = {

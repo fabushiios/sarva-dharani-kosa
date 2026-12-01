@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
-  ALL_16_DATABASES,
+  ALL_DATABASES,
   verifyAllDatabasesIntegrity,
 } from '../data/unifiedCorpusRegistry';
 
@@ -21,6 +21,20 @@ const CANON_TO_ADAPTER_DB_ID: Record<string, string> = {
   db14_utokyo_skt: 'db14_utokyo_skt',
   db15_shingon_visiblemantra: 'db15_shingon_visiblemantra',
   db16_sanskrit_tantra_ext: 'db16_sanskrit_tantra_ext',
+  db17_sadhanamala: 'db17_sadhanamala',
+  db18_ngmcp: 'db18_ngmcp',
+  db19_titus_cetom: 'db19_titus_cetom',
+  db20_sanskrit_lexicons: 'db20_sanskrit_lexicons',
+  db21_gandhari: 'db21_gandhari',
+  db22_sanskritdocuments: 'db22_sanskritdocuments',
+  db23_sat_iconography_hbg: 'db23_sat_iconography_hbg',
+  db24_jp_iiif_manuscripts: 'db24_jp_iiif_manuscripts',
+  db25_koryo_tripitaka: 'db25_koryo_tripitaka',
+  db26_bdrc_openpecha: 'db26_bdrc_openpecha',
+  db27_otdo_dunhuang: 'db27_otdo_dunhuang',
+  db28_lotsawa_house: 'db28_lotsawa_house',
+  db29_turfan_silkroad: 'db29_turfan_silkroad',
+  db30_suttacentral_paritta: 'db30_suttacentral_paritta',
 };
 
 interface DatabaseHubExplorerProps {
@@ -50,6 +64,13 @@ function getTierBadgeStyle(tier: number): React.CSSProperties {
       border: '1px solid rgba(16, 122, 92, 0.35)',
     };
   }
+  if (tier === 5) {
+    return {
+      background: 'rgba(124, 58, 237, 0.12)',
+      color: '#7c3aed',
+      border: '1px solid rgba(124, 58, 237, 0.35)',
+    };
+  }
   return {
     background: 'var(--accent-gold-soft)',
     color: 'var(--accent-gold)',
@@ -61,15 +82,16 @@ export function DatabaseHubExplorer({
   activeAdapterDbId = 'all',
   onSelectAdapterDbId,
 }: DatabaseHubExplorerProps) {
-  const [selectedTier, setSelectedTier] = useState<'all' | 1 | 2 | 3 | 4>('all');
+  const [selectedTier, setSelectedTier] = useState<'all' | 1 | 2 | 3 | 4 | 5>('all');
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
 
   const filteredDatabases = useMemo(() => {
-    if (selectedTier === 'all') return ALL_16_DATABASES;
-    return ALL_16_DATABASES.filter((db) => db.priorityTier === selectedTier);
+    if (selectedTier === 'all') return ALL_DATABASES;
+    return ALL_DATABASES.filter((db) => db.priorityTier === selectedTier);
   }, [selectedTier]);
 
   const integrityReport = useMemo(() => verifyAllDatabasesIntegrity(), []);
+  const totalDbCount = ALL_DATABASES.length;
 
   return (
     <section
@@ -87,7 +109,7 @@ export function DatabaseHubExplorer({
       >
         <div style={{ minWidth: 0 }}>
           <h2 className="hero-title-zh" style={{ fontSize: '1.15rem', margin: 0 }}>
-            全球 16 大国际佛典、日本密教与梵文陀罗尼数据库总览
+            全球 {totalDbCount} 大国际佛典、日本密教、藏传写本与梵巴利陀罗尼数据库总览
           </h2>
           <p
             style={{
@@ -97,8 +119,8 @@ export function DatabaseHubExplorer({
               marginBottom: 0,
             }}
           >
-            点选任一数据库卡片（DB1 房山石经 ～ DB16 日本密教/东大梵本/真言悉昙/国际密续），下方阅读器即刻按统一六体对照与 48kHz VITS 标准呈现 · 全库校验：
-            <strong style={{ color: 'var(--accent-jade)' }}> {integrityReport.status}</strong> ({ALL_16_DATABASES.length}/16)
+            点选任一数据库卡片（DB1 房山石经 ～ DB30 巴利护卫经，涵盖梵汉藏巴利犍陀罗与丝路日韩写本），下方阅读器即刻按统一六体对照与 48kHz VITS 标准呈现 · 全库校验：
+            <strong style={{ color: 'var(--accent-jade)' }}> {integrityReport.status}</strong> ({totalDbCount}/{totalDbCount})
           </p>
         </div>
 
@@ -112,7 +134,7 @@ export function DatabaseHubExplorer({
               onSelectAdapterDbId?.('all');
             }}
           >
-            全部 16 库
+            全部 {totalDbCount} 库
           </button>
           <button
             type="button"
@@ -156,11 +178,21 @@ export function DatabaseHubExplorer({
           </button>
           <button
             type="button"
+            className={`script-toggle-chip ${selectedTier === 5 ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedTier(5);
+              setCardsCollapsed(false);
+            }}
+          >
+            Tier 5 (DB17–30 · 国际全库扩展)
+          </button>
+          <button
+            type="button"
             className="btn-scholarly"
             style={{ padding: '0.3rem 0.65rem', fontSize: '0.75rem' }}
             onClick={() => setCardsCollapsed((c) => !c)}
           >
-            {cardsCollapsed ? '展开 16 库卡片 ▼' : '收起卡片专注阅读 ▲'}
+            {cardsCollapsed ? `展开 ${totalDbCount} 库卡片 ▼` : '收起卡片专注阅读 ▲'}
           </button>
         </div>
       </div>

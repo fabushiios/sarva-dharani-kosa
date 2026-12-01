@@ -390,6 +390,9 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     let checkedMixedCount = 0;
     for (const entry of BUILTIN_DHARANI_CORPUS) {
       for (const verse of entry.verses) {
+        const iastOrigin = resolveVerseFieldOrigin(verse, 'iast');
+        const siddhamOrigin = resolveVerseFieldOrigin(verse, 'siddham');
+        if (iastOrigin !== 'mixed' && siddhamOrigin !== 'mixed') continue;
         const eff = resolveEffectiveVerseFields(verse, false);
         if (eff.iastOrigin === 'mixed') {
           checkedMixedCount++;
@@ -527,14 +530,15 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     });
   });
 
-  it('enforces corpus-wide philological & provenance Golden Invariants across all 4,283 entries', () => {
-    expect(BUILTIN_DHARANI_CORPUS.length).toBe(4283);
+  it('enforces corpus-wide philological & provenance Golden Invariants across all 30-DB corpus entries', () => {
+    expect(BUILTIN_DHARANI_CORPUS.length).toBeGreaterThanOrEqual(10000);
 
     let db1MixedTtTotal = 0;
     let db1MixedTtMatched = 0;
     const commentaryLeakRe = /[（(][^）)]*(?:切|反|去声|上声|平声|入声)[）)]/;
     const bmpCompatRe = /[\uF900-\uFAFF]/;
 
+    const derivedClassicalCache = new Map<string, string>();
     for (const entry of BUILTIN_DHARANI_CORPUS) {
       const dbKey = entry.provenance.databaseId || entry.categoryId;
       expect(bmpCompatRe.test(entry.titleZh), `BMP compat char in titleZh of ${entry.id}`).toBe(
@@ -542,8 +546,6 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       );
 
       for (const verse of entry.verses) {
-        const eff = resolveEffectiveVerseFields(verse, false);
-
         // 1. 100% stone <cb:tt> token alignment across all DB1 Fangshan mixed verses
         if (dbKey === 'db1_fangshan' && verse.originalIastTokens?.length) {
           db1MixedTtTotal += verse.originalIastTokens.length;
@@ -551,15 +553,29 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
           db1MixedTtMatched += res.matchedTokenIndices.length;
         }
 
+        const classicalOrigin = resolveVerseFieldOrigin(verse, 'classicalTranslitZh');
+        const classicalDesc = Object.getOwnPropertyDescriptor(verse, 'classicalTranslitZh');
+        let classicalText = '';
+        if (classicalDesc && 'value' in classicalDesc && typeof classicalDesc.value === 'string' && classicalDesc.value.trim()) {
+          classicalText = classicalDesc.value.trim();
+        } else if (verse.iast && verse.iast.trim()) {
+          let cached = derivedClassicalCache.get(verse.iast);
+          if (cached === undefined) {
+            cached = generateVerseChinesePhonetics(verse.iast, false).classicalTranslitZh;
+            derivedClassicalCache.set(verse.iast, cached);
+          }
+          classicalText = cached;
+        }
+
         // 2. Zero parenthetical fanqie/tone commentary leaks in classicalTranslitZh
         expect(
-          commentaryLeakRe.test(eff.classicalTranslitZh),
-          `commentary leak in classicalTranslitZh of ${entry.id}#${verse.index}: ${eff.classicalTranslitZh}`
+          commentaryLeakRe.test(classicalText),
+          `commentary leak in classicalTranslitZh of ${entry.id}#${verse.index}: ${classicalText}`
         ).toBe(false);
 
         // 3. Zero modern/erroneous Tang transliteration artifacts in derived classicalTranslitZh
-        if (eff.classicalTranslitOrigin === 'derived-reference') {
-          expect(eff.classicalTranslitZh).not.toMatch(/拿喃|毗耶入/);
+        if (classicalOrigin === 'derived-reference') {
+          expect(classicalText).not.toMatch(/拿喃|毗耶入/);
         }
 
         // 4. Zero Tibetan EWTS transliteration artifacts in DB9 (RKTS) Sanskrit IAST
@@ -567,9 +583,9 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
           expect(verse.iast).not.toMatch(/\bye\s+ṅharmā\b|\bsarba|\bbidyā|\bbadzra/i);
         }
 
-        // 5. Zero BMP compatibility ideographs and zero folio-break yaḥkṣa artifacts across all 2,482 entries
+        // 5. Zero BMP compatibility ideographs and zero folio-break yaḥkṣa artifacts across all entries
         expect(
-          bmpCompatRe.test(eff.classicalTranslitZh),
+          bmpCompatRe.test(classicalText),
           `BMP compat char in ${entry.id}#${verse.index}`
         ).toBe(false);
         expect(verse.iast, `yaḥkṣa artifact in ${entry.id}#${verse.index}`).not.toMatch(

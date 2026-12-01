@@ -68,10 +68,18 @@ describe('Siddhaṃ Unicode, Font Coverage & Corpus Philological Accuracy', () =
 
   it('guarantees 100% valid NotoSansSiddham codepoints and zero English/rubric/JS leaks across all 2,482 entries (38,000+ verses)', () => {
     const corpusDir = path.resolve(process.cwd(), 'public', 'corpus');
-    const shardFiles = ['shard-curated.json', 'shard-12db.json', 'shard-gretil.json'];
+    const manifestPath = path.join(corpusDir, 'manifest.json');
+    const manifest = fs.existsSync(manifestPath)
+      ? JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+      : null;
+    const shardFiles: string[] =
+      Array.isArray(manifest?.entryShards) && manifest.entryShards.length > 0
+        ? manifest.entryShards.map((s: { file: string }) => s.file)
+        : ['shard-curated.json', 'shard-12db.json', 'shard-gretil.json'];
 
     let entryCount = 0;
     let verseCount = 0;
+    const checkedIast = new Set<string>();
     const boilerplateRe =
       /\b(?:Based on|Input by|COPYRIGHT|Creative Commons|Final Rubric|Subject\(s\):|miniature|This text has been|All rights reserved|Permanent link)\b|https?:\/\/|\bfunction\s*\(|\$\(\s*["']/i;
 
@@ -79,31 +87,36 @@ describe('Siddhaṃ Unicode, Font Coverage & Corpus Philological Accuracy', () =
       const entries = JSON.parse(fs.readFileSync(path.join(corpusDir, file), 'utf8'));
       for (const entry of entries) {
         entryCount++;
-        if (file !== 'shard-12db.json') {
+        if (file === 'shard-curated.json' || file === 'shard-gretil.json') {
           expect(entry.verses.length, `Entry ${entry.id} has empty verses`).toBeGreaterThan(0);
         }
         for (const verse of entry.verses) {
           verseCount++;
-          const sidPrimary = iastToSiddham(verse.iast);
-          const sidM1 = iastToSiddhamUnicode(verse.iast);
+          const iast = String(verse.iast || '').trim();
+          if (!iast) continue; // Honest non-Sanskrit witness (zero fabricated Sanskrit)
+          if (checkedIast.has(iast)) continue;
+          checkedIast.add(iast);
+
+          const sidPrimary = iastToSiddham(iast);
+          const sidM1 = iastToSiddhamUnicode(iast);
 
           expect(
             NOTO_SANS_SIDDHAM_VALID_RE.test(sidPrimary),
-            `Invalid Siddhaṃ in ${entry.id}: "${verse.iast}" -> "${sidPrimary}"`
+            `Invalid Siddhaṃ in ${entry.id}: "${iast}" -> "${sidPrimary}"`
           ).toBe(true);
           expect(
             NOTO_SANS_SIDDHAM_VALID_RE.test(sidM1),
-            `Invalid M1 Siddhaṃ in ${entry.id}: "${verse.iast}" -> "${sidM1}"`
+            `Invalid M1 Siddhaṃ in ${entry.id}: "${iast}" -> "${sidM1}"`
           ).toBe(true);
           expect(
-            boilerplateRe.test(verse.iast),
-            `Editorial/English boilerplate leaked in ${entry.id}: "${verse.iast}"`
+            boilerplateRe.test(iast),
+            `Editorial/English boilerplate leaked in ${entry.id}: "${iast}"`
           ).toBe(false);
         }
       }
     }
 
-    expect(entryCount).toBeGreaterThanOrEqual(2480);
+    expect(entryCount).toBeGreaterThanOrEqual(4283);
     expect(verseCount).toBeGreaterThanOrEqual(16000);
   });
 

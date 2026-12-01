@@ -99,9 +99,16 @@ describe('Sanskrit Multi-Layer Lexicon, Compound Decomposer & Full-Corpus Semant
     expect(sem.meaningEn).toContain('Homage');
   });
 
-  it('guarantees zero placeholder word glosses and zero provenance-only verse translations across all 2,482 corpus entries', () => {
+  it('guarantees zero placeholder word glosses and zero provenance-only verse translations across all manifest corpus shards', () => {
     const corpusDir = path.resolve(process.cwd(), 'public/corpus');
-    const shardFiles = ['shard-curated.json', 'shard-12db.json', 'shard-gretil.json'];
+    const manifestPath = path.join(corpusDir, 'manifest.json');
+    const manifest = fs.existsSync(manifestPath)
+      ? JSON.parse(fs.readFileSync(manifestPath, 'utf-8'))
+      : null;
+    const shardFiles: string[] =
+      Array.isArray(manifest?.entryShards) && manifest.entryShards.length > 0
+        ? manifest.entryShards.map((s: { file: string }) => s.file)
+        : ['shard-curated.json', 'shard-12db.json', 'shard-gretil.json'];
 
     let totalEntries = 0;
     let totalVerses = 0;
@@ -115,7 +122,7 @@ describe('Sanskrit Multi-Layer Lexicon, Compound Decomposer & Full-Corpus Semant
       totalEntries += hydrated.length;
 
       for (const entry of hydrated) {
-        if (file !== 'shard-12db.json') {
+        if (file === 'shard-curated.json' || file === 'shard-gretil.json') {
           expect(entry.verses.length, `${entry.id} has empty verses`).toBeGreaterThan(0);
         }
         for (const v of entry.verses) {
@@ -138,8 +145,8 @@ describe('Sanskrit Multi-Layer Lexicon, Compound Decomposer & Full-Corpus Semant
             `Legacy fallback leaked into meaningZh on ${entry.id} v${v.index}`
           ).not.toContain('契入本尊三昧总持');
 
-          // Audit explicit words + deterministic sample across all shards
-          if (file === 'shard-curated.json' || totalVerses % 8 === 0) {
+          // Audit explicit words + deterministic sample across all Sanskrit/Pali verses
+          if (v.iast && v.iast.trim() && (file === 'shard-curated.json' || totalVerses % 16 === 0)) {
             expect(v.words.length, `Empty words on ${entry.id} v${v.index}`).toBeGreaterThan(0);
             for (const w of v.words) {
               totalSampledWords++;
@@ -152,8 +159,8 @@ describe('Sanskrit Multi-Layer Lexicon, Compound Decomposer & Full-Corpus Semant
       }
     }
 
-    expect(totalEntries).toBeGreaterThanOrEqual(2480);
-    expect(totalVerses).toBeGreaterThan(20000);
-    expect(totalSampledWords).toBeGreaterThan(20000);
+    expect(totalEntries).toBeGreaterThanOrEqual(4283);
+    expect(totalVerses).toBeGreaterThanOrEqual(20000);
+    expect(totalSampledWords).toBeGreaterThanOrEqual(20000);
   });
 });

@@ -1407,9 +1407,13 @@ const DB6_ENTRIES: DharaniEntry[] = DB6_SARIT_CORPUS.records.map((rec): DharaniE
 
   const iastLines = expandedUnits.map((u) => u.cleanSanskritIast);
   const isPurePhilosophyWork = rec.category === 'Buddhist-Philosophy-Pramāṇa' || rec.category === 'Buddhist-Kāvya';
+  const safeSaritId =
+    rec.xmlId && !/XML-ID_HERE/i.test(rec.xmlId)
+      ? rec.xmlId
+      : rec.filename.replace(/\.xml$/i, '');
 
   return {
-    id: `db6-sarit-${rec.xmlId}`,
+    id: `db6-sarit-${safeSaritId}`,
     titleZh: `【DB6·SARIT梵典】《${rec.titleSanskrit}》（${rec.author}）`,
     titleSanskritIast: rec.titleSanskrit,
     titleEnglish: `SARIT TEI-P5 Critical Edition: ${rec.titleSanskrit}`,
@@ -1438,7 +1442,7 @@ const DB6_ENTRIES: DharaniEntry[] = DB6_SARIT_CORPUS.records.map((rec): DharaniE
       : expandedUnits.map((u, idx) => {
           const sem = translateSanskritVerse(u.cleanSanskritIast);
           return createLazyVerse({
-            id: `db6-sarit-${rec.xmlId}-v${idx + 1}`,
+            id: `db6-sarit-${safeSaritId}-v${idx + 1}`,
             index: idx + 1,
             iast: u.cleanSanskritIast,
             meaningZh: sem.meaningZh,
@@ -1573,7 +1577,14 @@ const KANJUR_PRAJNAPARAMITA_RECONSTRUCTED_MANTRAS: Record<number, string[]> = {
   ],
 };
 
+const DB8_VID_COUNTS = new Map<number, number>();
+for (const v of DB8_POLYGLOTTA_CORPUS.volumes) {
+  DB8_VID_COUNTS.set(v.vid, (DB8_VID_COUNTS.get(v.vid) || 0) + 1);
+}
+
 const DB8_ENTRIES: DharaniEntry[] = DB8_POLYGLOTTA_CORPUS.volumes.map((vol): DharaniEntry => {
+  const isMultiChapterVid = (DB8_VID_COUNTS.get(vol.vid) || 0) > 1 && Boolean(vol.cid);
+  const db8IdSuffix = isMultiChapterVid ? `${vol.vid}-cid-${vol.cid}` : `${vol.vid}`;
   const validRows: Array<{
     row: (typeof vol.alignedRows)[number];
     iastLine: string;
@@ -1617,7 +1628,7 @@ const DB8_ENTRIES: DharaniEntry[] = DB8_POLYGLOTTA_CORPUS.volumes.map((vol): Dha
     const sem = translateSanskritVerse(iastLine);
 
     return createLazyVerse({
-      id: `db8-polyglotta-${vol.vid}-v${idx + 1}`,
+      id: `db8-polyglotta-${db8IdSuffix}-v${idx + 1}`,
       index: idx + 1,
       iast: iastLine,
       customClassicalZh: zhCell ? zhCell.text : undefined,
@@ -1643,7 +1654,7 @@ const DB8_ENTRIES: DharaniEntry[] = DB8_POLYGLOTTA_CORPUS.volumes.map((vol): Dha
     .join('\n\n');
 
   return {
-    id: `db8-polyglotta-vid-${vol.vid}`,
+    id: `db8-polyglotta-vid-${db8IdSuffix}`,
     titleZh: `【DB8·奥斯陆多语对勘】${vol.titleZh} (vid=${vol.vid})`,
     titleSanskritIast: vol.titleSanskrit,
     titleEnglish: `Oslo Bibliotheca Polyglotta: ${vol.titleEn} (vid=${vol.vid})`,

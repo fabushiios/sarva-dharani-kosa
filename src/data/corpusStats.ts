@@ -2,7 +2,7 @@
  * Auto-generated zero-dependency authoritative corpus statistics.
  */
 export const CORPUS_AUTHORITATIVE_STATS = {
-  "totalCuratedAndCanonicalEntries": 4283,
+  "totalCuratedAndCanonicalEntries": 14976,
   "cbetaDownloadedXmlCount": 16,
   "cbetaSiddhamInterlinearTokensCount": 916,
   "gretilDownloadedManuscriptsCount": 297,

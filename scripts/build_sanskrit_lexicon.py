@@ -312,6 +312,9 @@ MASTER_BUDDHIST_LEXICON: dict[str, tuple[str, str, str]] = {
     "vaśīkaraṇa": ("怀柔敬爱摄受法", "magnetizing, subjugating with compassion", "Noun · 敬爱怀摄"),
     "rakṣā": ("守护、结界护念", "protection, safeguarding", "Noun · 守护结界"),
     "paritrāṇa": ("救护、普皆庇佑", "complete protection, deliverance, shelter", "Noun · 救护"),
+    "paritta": ("巴利护卫经、结界守护圣经", "Paritta, Theravāda protective safeguard discourse", "Noun · 护卫经"),
+    "bīja": ("种子字、真言种子心印", "Bīja, seed syllable, germ", "Noun · 种子字"),
+    "kālacakra": ("时轮金刚、时轮密续", "Kālacakra, Wheel of Time tantra/deity", "Samāsa · 时轮金刚"),
     "trāṇa": ("救护、依怙庇护", "protection, refuge, shelter", "Noun · 庇护救度"),
     "mokṣa": ("解脱、自在离缚", "liberation, emancipation", "Noun · 解脱"),
     "mukta": ("已解脱、自在无碍", "liberated, freed, released", "Part. · 已解脱"),
@@ -1104,179 +1107,208 @@ def build_dictionaries_and_repair():
     NEEDS_REPAIR_RE = re.compile(r"divāaḥ|divaaḥ|aa+|aṛ|miṛ|\bavś\b")
 
     db1 = json.loads(DB1_PATH.read_text(encoding="utf-8"))
-    repaired_db1 = 0
-    PROTECTED_DB1_XML_IDS = {"pF28p0053a1701", "pF28p0006a1301", "pF28p0006a1401", "pF28p0038a0301"}
-    for rec in db1.get("records", []):
-        if rec.get("xmlId") in PROTECTED_DB1_XML_IDS:
-            continue
-        if rec.get("workId") == "F28n1072":
-            rec["reconstructedIast"] = (
-                "namaḥ sarvabuddhabodhisattvebhyaḥ | "
-                "namo bhagavate śākyamunaye tathāgatāyārhate samyaksaṃbuddhāya | "
-                "namo amitābhāya tathāgatāya | "
-                "namo bhaiṣajyaguruvaidūryaprabharājāya tathāgatāya | "
-                "namo akṣobhyāya tathāgatāya | "
-                "namo ratnasaṃbhavāya tathāgatāya | "
-                "namo amoghasiddhaye tathāgatāya | "
-                "namo vairocanāya tathāgatāya | "
-                "namo mañjuśrīkumārabhūtāya bodhisattvāya | "
-                "namo avalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | "
-                "oṃ sarvabuddhabodhisattvanāmadhāraṇī svāhā ||"
-            )
-            repaired_db1 += 1
-            continue
-        cur_iast = rec.get("reconstructedIast") or ""
-        if NEEDS_REPAIR_RE.search(cur_iast):
-            inline_pairs = [
-                (t.get("textZh", "").strip(), t.get("iast", "").strip())
-                for t in rec.get("tokens", [])
-                if t.get("tokenType") == "cb_tt" and t.get("textZh") and t.get("iast") and "divā" not in t.get("iast", "")
-            ]
-            inline_map = dict(inline_pairs)
-            iast_body = re.sub(r"\s*\|\|\s*$", "", cur_iast.strip())
-            iast_padas = [p.strip() for p in iast_body.split("|") if p.strip()]
-            zh_padas = [
-                p.strip()
-                for p in re.split(r"\s*｜\s*|[。；！？|\n]+", rec.get("plainChineseText", ""))
-                if p.strip() and not re.match(r"^[0-9\s]+$", p.strip())
-            ]
-            repaired_padas: list[str] = []
-            for idx_p, ip in enumerate(iast_padas):
-                if NEEDS_REPAIR_RE.search(ip):
-                    if idx_p < len(zh_padas) and len(iast_padas) == len(zh_padas):
-                        fixed_p = reconstruct_zh_clause_clean(zh_padas[idx_p], inline_map)
-                        repaired_padas.append(fixed_p if fixed_p else polish_sanskrit_sandhi(ip))
-                    else:
-                        repaired_padas.append(polish_sanskrit_sandhi(ip))
-                else:
-                    repaired_padas.append(ip)
-            new_iast = " | ".join(repaired_padas) + " ||"
-            if len(new_iast) >= 8:
-                rec["reconstructedIast"] = new_iast
-                repaired_db1 += 1
-    DB1_PATH.write_text(json.dumps(db1, ensure_ascii=False, indent=2), encoding="utf-8")
-
     db2 = json.loads(DB2_PATH.read_text(encoding="utf-8"))
-    repaired_db2 = 0
-    for rec in db2.get("ancientDharanis", []):
-        cur_iast = rec.get("reconstructedIast") or ""
-        if NEEDS_REPAIR_RE.search(cur_iast) or len(cur_iast.strip()) < 10:
-            inline_pairs = [
-                (t.get("chineseText", "").strip(), t.get("iast", "").strip())
-                for t in rec.get("ttAlignments", [])
-                if t.get("chineseText") and t.get("iast")
-            ]
-            new_iast = reconstruct_full_zh_text(rec.get("dharaniTextZh", ""), inline_pairs)
-            if len(new_iast) >= 8:
-                rec["reconstructedIast"] = new_iast
-                repaired_db2 += 1
-    DB2_PATH.write_text(json.dumps(db2, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"  -> Repaired DB1 records: {repaired_db1}, Repaired DB2 ancient dhāraṇīs: {repaired_db2}")
-    t21_sample = next((r for r in db2["ancientDharanis"] if r["id"] == "T21n1336_001"), None)
-    if t21_sample:
-        print(f"  -> Screenshot T21n1336_001 reconstructedIast:\n     {t21_sample['reconstructedIast']}")
-    if "--repair-db-only" in _sys.argv:
-        return
+    has_raw_skt_dict = (TMP / "mvp.zip").exists() and (TMP / "cae.txt").exists() and (TMP / "bhs.txt").exists()
+    if has_raw_skt_dict or "--repair-db-only" in _sys.argv:
+        repaired_db1 = 0
+        PROTECTED_DB1_XML_IDS = {"pF28p0053a1701", "pF28p0006a1301", "pF28p0006a1401", "pF28p0038a0301"}
+        for rec in db1.get("records", []):
+            if rec.get("xmlId") in PROTECTED_DB1_XML_IDS:
+                continue
+            if rec.get("workId") == "F28n1072":
+                rec["reconstructedIast"] = (
+                    "namaḥ sarvabuddhabodhisattvebhyaḥ | "
+                    "namo bhagavate śākyamunaye tathāgatāyārhate samyaksaṃbuddhāya | "
+                    "namo amitābhāya tathāgatāya | "
+                    "namo bhaiṣajyaguruvaidūryaprabharājāya tathāgatāya | "
+                    "namo akṣobhyāya tathāgatāya | "
+                    "namo ratnasaṃbhavāya tathāgatāya | "
+                    "namo amoghasiddhaye tathāgatāya | "
+                    "namo vairocanāya tathāgatāya | "
+                    "namo mañjuśrīkumārabhūtāya bodhisattvāya | "
+                    "namo avalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | "
+                    "oṃ sarvabuddhabodhisattvanāmadhāraṇī svāhā ||"
+                )
+                repaired_db1 += 1
+                continue
+            cur_iast = rec.get("reconstructedIast") or ""
+            if NEEDS_REPAIR_RE.search(cur_iast):
+                inline_pairs = [
+                    (t.get("textZh", "").strip(), t.get("iast", "").strip())
+                    for t in rec.get("tokens", [])
+                    if t.get("tokenType") == "cb_tt" and t.get("textZh") and t.get("iast") and "divā" not in t.get("iast", "")
+                ]
+                inline_map = dict(inline_pairs)
+                iast_body = re.sub(r"\s*\|\|\s*$", "", cur_iast.strip())
+                iast_padas = [p.strip() for p in iast_body.split("|") if p.strip()]
+                zh_padas = [
+                    p.strip()
+                    for p in re.split(r"\s*｜\s*|[。；！？|\n]+", rec.get("plainChineseText", ""))
+                    if p.strip() and not re.match(r"^[0-9\s]+$", p.strip())
+                ]
+                repaired_padas: list[str] = []
+                for idx_p, ip in enumerate(iast_padas):
+                    if NEEDS_REPAIR_RE.search(ip):
+                        if idx_p < len(zh_padas) and len(iast_padas) == len(zh_padas):
+                            fixed_p = reconstruct_zh_clause_clean(zh_padas[idx_p], inline_map)
+                            repaired_padas.append(fixed_p if fixed_p else polish_sanskrit_sandhi(ip))
+                        else:
+                            repaired_padas.append(polish_sanskrit_sandhi(ip))
+                    else:
+                        repaired_padas.append(ip)
+                new_iast = " | ".join(repaired_padas) + " ||"
+                if len(new_iast) >= 8:
+                    rec["reconstructedIast"] = new_iast
+                    repaired_db1 += 1
+        DB1_PATH.write_text(json.dumps(db1, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        repaired_db2 = 0
+        for rec in db2.get("ancientDharanis", []):
+            cur_iast = rec.get("reconstructedIast") or ""
+            if NEEDS_REPAIR_RE.search(cur_iast) or len(cur_iast.strip()) < 10:
+                inline_pairs = [
+                    (t.get("chineseText", "").strip(), t.get("iast", "").strip())
+                    for t in rec.get("ttAlignments", [])
+                    if t.get("chineseText") and t.get("iast")
+                ]
+                new_iast = reconstruct_full_zh_text(rec.get("dharaniTextZh", ""), inline_pairs)
+                if len(new_iast) >= 8:
+                    rec["reconstructedIast"] = new_iast
+                    repaired_db2 += 1
+        DB2_PATH.write_text(json.dumps(db2, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"  -> Repaired DB1 records: {repaired_db1}, Repaired DB2 ancient dhāraṇīs: {repaired_db2}")
+        t21_sample = next((r for r in db2["ancientDharanis"] if r["id"] == "T21n1336_001"), None)
+        if t21_sample:
+            print(f"  -> Screenshot T21n1336_001 reconstructedIast:\n     {t21_sample['reconstructedIast']}")
+        if "--repair-db-only" in _sys.argv:
+            return
+    else:
+        print("  -> Offline DB20 enrichment mode: skipping DB1/DB2 rewrite (already clean).")
 
     # -------------------------------------------------------------------------
     # STEP 3: Parse Mahāvyutpatti (DDBC TEI-P5), T54, Edgerton BHS & Cappeller CAE
+    #         (or reuse compiled baseline lexicons offline when /tmp/skt_dict is absent)
     # -------------------------------------------------------------------------
-    print("[3/5] Parsing Mahāvyutpatti, T54, Edgerton BHS & Cappeller CAE...")
     mvp_skt: dict[str, tuple[str, str]] = {}
-    with zipfile.ZipFile(TMP / "mvp.zip") as z:
-        root = ET.fromstring(z.read("mahavyutpatti.dila.tei.p5.xml"))
-    XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
-    TEI = "{http://www.tei-c.org/ns/1.0}"
-
-    def clean_tei_text(elem) -> str:
-        # Skip <note> and <sic> so only DDBC scholarly <corr> and <add> readings survive!
-        parts = []
-        if elem.text:
-            parts.append(elem.text)
-        for child in elem:
-            if child.tag not in (f"{TEI}note", f"{TEI}sic"):
-                parts.append(clean_tei_text(child))
-            if child.tail:
-                parts.append(child.tail)
-        return "".join(parts)
-
-    for entry in root.iter(f"{TEI}entry"):
-        skts = []
-        zhs = []
-        for orth in entry.iter(f"{TEI}orth"):
-            if orth.attrib.get(XML_LANG) == "san-Latn":
-                t = clean_tei_text(orth).strip()
-                if t:
-                    skts.append(t)
-        for cit in entry.iter(f"{TEI}cit"):
-            if cit.attrib.get(XML_LANG) == "zho-Hant":
-                for q in cit.iter(f"{TEI}quote"):
-                    qt = re.sub(r"\s+", "", clean_tei_text(q))
-                    qt = to_simp(qt).strip(" /;,.，。；")
-                    if qt and qt not in zhs:
-                        zhs.append(qt)
-        if not zhs:
-            continue
-        # Prefer semantic translations over long transliterations if multiple quotes exist
-        zh_joined = " / ".join(zhs[:2])
-        for s in skts:
-            s_clean = re.sub(r"\([^)]*\)", "", s).lower().strip(" /;,.-")
-            for variant in re.split(r"[/,;]", s_clean):
-                v = variant.strip()
-                if not v or len(v) < 2 or " " in v:
-                    continue
-                mvp_skt[v] = (zh_joined, "")
-                # Also index bare nominal/adjectival stems
-                if v.endswith(("aḥ", "am", "aṃ")) and len(v) > 3:
-                    st = v[:-1]
-                    mvp_skt.setdefault(st, (zh_joined, ""))
-                elif v.endswith(("iḥ", "uḥ", "īḥ", "ūḥ")) and len(v) > 3:
-                    st = v[:-1]
-                    mvp_skt.setdefault(st, (zh_joined, ""))
-                elif v.endswith("ān") and len(v) > 4:
-                    for st in (v[:-2] + "at", v[:-2] + "an", v[:-1]):
-                        mvp_skt.setdefault(st, (zh_joined, ""))
-
-    # T54 semantic lexicon entries from db2 (excluding T54n2132 phonetic-only syllable table)
     t54_skt: dict[str, str] = {}
-    for lex in db2.get("lexiconEntries", []):
-        if lex.get("workId") in ("T54n2133A", "T54n2133B", "T54n2135", "T54n2136", "T54n2131"):
-            iast_k = (lex.get("iast") or "").lower().strip()
-            zh_hw = to_simp((lex.get("headwordZh") or "").strip())
-            if iast_k and len(iast_k) >= 3 and zh_hw and len(zh_hw) <= 6:
-                iast_norm = re.sub(r"aaḥ$", "aḥ", iast_k)
-                t54_skt.setdefault(iast_norm, zh_hw)
-                if iast_norm.endswith("aḥ") and len(iast_norm) > 3:
-                    t54_skt.setdefault(iast_norm[:-1], zh_hw)
-
-    # Cappeller (CAE) & Edgerton (BHS)
     cae_skt: dict[str, str] = {}
-    txt_cae = (TMP / "cae.txt").read_text(encoding="utf-8")
-    for m in re.finditer(r"<L>[^<]*<pc>[^<]*<k1>([^<]+)<k2>[^\n]*\n(.*?)<LEND>", txt_cae, re.S):
-        k1 = slp1_to_iast(m.group(1).strip()).lower()
-        body = re.sub(r"^.*?¦\s*", "", m.group(2), count=1, flags=re.S)
-        body = re.sub(r"\{#.*?#\}|<ab>.*?</ab>|<lex>.*?</lex>|<lang[^>]*>.*?</lang>|<ls>.*?</ls>|<[^>]+>", " ", body, flags=re.S)
-        body = re.sub(r"\([^)]*\)|—˚|˚|\d+\^?[a-z]*|&", " ", body)
-        body = re.sub(r"\s+", " ", body).strip(" ,;:.—-")
-        if k1 and len(k1) >= 2 and body and k1 not in cae_skt:
-            parts = [p.strip() for p in re.split(r"[;.]", body) if len(p.strip()) >= 2]
-            if parts:
-                cae_skt[k1] = "; ".join(parts[:2])[:85]
-
     bhs_skt: dict[str, str] = {}
-    txt_bhs = (TMP / "bhs.txt").read_text(encoding="utf-8")
-    for m in re.finditer(r"<L>[^<]*<pc>[^<]*<k1>([^<]+)<k2>[^\n]*\n(.*?)<LEND>", txt_bhs, re.S):
-        k1 = slp1_to_iast(m.group(1).strip()).lower()
-        glosses = [
-            re.sub(r"<[^>]+>|🞄|\s+", " ", g).strip(" ,;:.")
-            for g in re.findall(r"\{%(.*?)%\}", m.group(2), re.S)
-        ]
-        glosses = [
-            g for g in glosses
-            if len(g) >= 2 and not g.lower().startswith(("see ", "q.v", "id.", "sc.", "lit.", "i.e."))
-        ]
-        if k1 and len(k1) >= 2 and glosses and k1 not in bhs_skt:
-            bhs_skt[k1] = "; ".join(glosses[:2])[:85]
+    unified: dict[str, tuple[str, str, str]] = {}
+    preserved_core_keys: set[str] = set()
+
+    has_raw_skt_dict = (TMP / "mvp.zip").exists() and (TMP / "cae.txt").exists() and (TMP / "bhs.txt").exists()
+
+    if has_raw_skt_dict:
+        print("[3/5] Parsing Mahāvyutpatti, T54, Edgerton BHS & Cappeller CAE...")
+        with zipfile.ZipFile(TMP / "mvp.zip") as z:
+            root = ET.fromstring(z.read("mahavyutpatti.dila.tei.p5.xml"))
+        XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+        TEI = "{http://www.tei-c.org/ns/1.0}"
+
+        def clean_tei_text(elem) -> str:
+            parts = []
+            if elem.text:
+                parts.append(elem.text)
+            for child in elem:
+                if child.tag not in (f"{TEI}note", f"{TEI}sic"):
+                    parts.append(clean_tei_text(child))
+                if child.tail:
+                    parts.append(child.tail)
+            return "".join(parts)
+
+        for entry in root.iter(f"{TEI}entry"):
+            skts = []
+            zhs = []
+            for orth in entry.iter(f"{TEI}orth"):
+                if orth.attrib.get(XML_LANG) == "san-Latn":
+                    t = clean_tei_text(orth).strip()
+                    if t:
+                        skts.append(t)
+            for cit in entry.iter(f"{TEI}cit"):
+                if cit.attrib.get(XML_LANG) == "zho-Hant":
+                    for q in cit.iter(f"{TEI}quote"):
+                        qt = re.sub(r"\s+", "", clean_tei_text(q))
+                        qt = to_simp(qt).strip(" /;,.，。；")
+                        if qt and qt not in zhs:
+                            zhs.append(qt)
+            if not zhs:
+                continue
+            zh_joined = " / ".join(zhs[:2])
+            for s in skts:
+                s_clean = re.sub(r"\([^)]*\)", "", s).lower().strip(" /;,.-")
+                for variant in re.split(r"[/,;]", s_clean):
+                    v = variant.strip()
+                    if not v or len(v) < 2 or " " in v:
+                        continue
+                    mvp_skt[v] = (zh_joined, "")
+                    if v.endswith(("aḥ", "am", "aṃ")) and len(v) > 3:
+                        st = v[:-1]
+                        mvp_skt.setdefault(st, (zh_joined, ""))
+                    elif v.endswith(("iḥ", "uḥ", "īḥ", "ūḥ")) and len(v) > 3:
+                        st = v[:-1]
+                        mvp_skt.setdefault(st, (zh_joined, ""))
+                    elif v.endswith("ān") and len(v) > 4:
+                        for st in (v[:-2] + "at", v[:-2] + "an", v[:-1]):
+                            mvp_skt.setdefault(st, (zh_joined, ""))
+
+        for lex in db2.get("lexiconEntries", []):
+            if lex.get("workId") in ("T54n2133A", "T54n2133B", "T54n2135", "T54n2136", "T54n2131"):
+                iast_k = (lex.get("iast") or "").lower().strip()
+                zh_hw = to_simp((lex.get("headwordZh") or "").strip())
+                if iast_k and len(iast_k) >= 3 and zh_hw and len(zh_hw) <= 6:
+                    iast_norm = re.sub(r"aaḥ$", "aḥ", iast_k)
+                    t54_skt.setdefault(iast_norm, zh_hw)
+                    if iast_norm.endswith("aḥ") and len(iast_norm) > 3:
+                        t54_skt.setdefault(iast_norm[:-1], zh_hw)
+
+        txt_cae = (TMP / "cae.txt").read_text(encoding="utf-8")
+        for m in re.finditer(r"<L>[^<]*<pc>[^<]*<k1>([^<]+)<k2>[^\n]*\n(.*?)<LEND>", txt_cae, re.S):
+            k1 = slp1_to_iast(m.group(1).strip()).lower()
+            body = re.sub(r"^.*?¦\s*", "", m.group(2), count=1, flags=re.S)
+            body = re.sub(r"\{#.*?#\}|<ab>.*?</ab>|<lex>.*?</lex>|<lang[^>]*>.*?</lang>|<ls>.*?</ls>|<[^>]+>", " ", body, flags=re.S)
+            body = re.sub(r"\([^)]*\)|—˚|˚|\d+\^?[a-z]*|&", " ", body)
+            body = re.sub(r"\s+", " ", body).strip(" ,;:.—-")
+            if k1 and len(k1) >= 2 and body and k1 not in cae_skt:
+                parts = [p.strip() for p in re.split(r"[;.]", body) if len(p.strip()) >= 2]
+                if parts:
+                    cae_skt[k1] = "; ".join(parts[:2])[:85]
+
+        txt_bhs = (TMP / "bhs.txt").read_text(encoding="utf-8")
+        for m in re.finditer(r"<L>[^<]*<pc>[^<]*<k1>([^<]+)<k2>[^\n]*\n(.*?)<LEND>", txt_bhs, re.S):
+            k1 = slp1_to_iast(m.group(1).strip()).lower()
+            glosses = [
+                re.sub(r"<[^>]+>|🞄|\s+", " ", g).strip(" ,;:.")
+                for g in re.findall(r"\{%(.*?)%\}", m.group(2), re.S)
+            ]
+            glosses = [
+                g for g in glosses
+                if len(g) >= 2 and not g.lower().startswith(("see ", "q.v", "id.", "sc.", "lit.", "i.e."))
+            ]
+            if k1 and len(k1) >= 2 and glosses and k1 not in bhs_skt:
+                bhs_skt[k1] = "; ".join(glosses[:2])[:85]
+    else:
+        print("[3/5] /tmp/skt_dict absent -> seeding from compiled baseline lexicons for offline DB20 enrichment...")
+        if EXT_JSON_OUT.exists():
+            prev_ext = json.loads(EXT_JSON_OUT.read_text(encoding="utf-8"))
+            for k, val in prev_ext.items():
+                if isinstance(val, list) and len(val) >= 1:
+                    zh = str(val[0] or "")
+                    en = str(val[1] or "") if len(val) >= 2 else ""
+                    pos = str(val[2] or "") if len(val) >= 3 else ""
+                    unified[k] = (zh, en, pos)
+        if CORE_TS_OUT.exists():
+            core_raw = CORE_TS_OUT.read_text(encoding="utf-8")
+            m_core = re.search(r"SANSKRIT_CORE_LEXICON[^=]*=\s*(\{.*\});", core_raw, re.S)
+            if m_core:
+                prev_core = json.loads(m_core.group(1))
+                for k, val in prev_core.items():
+                    if isinstance(val, list) and len(val) >= 1:
+                        zh = str(val[0] or "")
+                        en = str(val[1] or "") if len(val) >= 2 else ""
+                        pos = str(val[2] or "") if len(val) >= 3 else ""
+                        unified[k] = (zh, en, pos)
+                        preserved_core_keys.add(k)
+        print(f"  -> Loaded baseline unified lexicon: {len(unified)} stems (core={len(preserved_core_keys)})")
 
     def translate_en_gloss_to_zh(en_str: str) -> str:
         if not en_str:
@@ -1303,35 +1335,73 @@ def build_dictionaries_and_repair():
                 break
         return "、".join(zh_hits)
 
-    # Merge all 5 layers into unified_lexicon: key -> (zh, en, pos)
-    unified: dict[str, tuple[str, str, str]] = {}
+    if has_raw_skt_dict:
+        # Layer 5 (CAE + BHS) lowest priority base
+        for k, en in {**cae_skt, **bhs_skt}.items():
+            if not re.match(r"^[a-zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ-]+$", k):
+                continue
+            zh = translate_en_gloss_to_zh(en)
+            if zh:
+                unified[k] = (zh, en, "")
 
-    # Layer 5 (CAE + BHS) lowest priority base
-    for k, en in {**cae_skt, **bhs_skt}.items():
-        if not re.match(r"^[a-zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ-]+$", k):
-            continue
-        zh = translate_en_gloss_to_zh(en)
-        if zh:
+        # Layer 4 (T54)
+        for k, zh in t54_skt.items():
+            en = bhs_skt.get(k) or cae_skt.get(k) or ""
             unified[k] = (zh, en, "")
 
-    # Layer 4 (T54)
-    for k, zh in t54_skt.items():
-        en = bhs_skt.get(k) or cae_skt.get(k) or ""
-        unified[k] = (zh, en, "")
+        # Layer 3 (Fo Guang / Soothill-Hodous)
+        for k, (zh, en) in fgs_skt.items():
+            if " " in k:
+                continue
+            en_best = en or bhs_skt.get(k) or cae_skt.get(k) or ""
+            if k not in unified or (en and en.lower() != k):
+                unified[k] = (zh, en_best, "")
 
-    # Layer 3 (Fo Guang / Soothill-Hodous)
-    for k, (zh, en) in fgs_skt.items():
-        if " " in k:
-            continue
-        en_best = en or bhs_skt.get(k) or cae_skt.get(k) or ""
-        # Only overwrite if semantic or not yet present
-        if k not in unified or (en and en.lower() != k):
+        # Layer 2 (DILA Mahāvyutpatti — canonical Buddhist translation standard!)
+        for k, (zh, _) in mvp_skt.items():
+            en_best = bhs_skt.get(k) or cae_skt.get(k) or (fgs_skt[k][1] if k in fgs_skt else "")
             unified[k] = (zh, en_best, "")
 
-    # Layer 2 (DILA Mahāvyutpatti — canonical Buddhist translation standard!)
-    for k, (zh, _) in mvp_skt.items():
-        en_best = bhs_skt.get(k) or cae_skt.get(k) or (fgs_skt[k][1] if k in fgs_skt else "")
-        unified[k] = (zh, en_best, "")
+    # Layer 1.5 (Tier 5 DB20 Cologne BHS/MW & Hamburg ITLR & DCS enrichment JSON, non-overwriting Layer 1)
+    db20_enrich_path = ROOT / "public" / "data" / "tier5" / "db20_lexicon_enrichment.json"
+    if db20_enrich_path.exists():
+        try:
+            db20_data = json.loads(db20_enrich_path.read_text(encoding="utf-8"))
+            stems_obj = db20_data.get("stems") if isinstance(db20_data, dict) else None
+            added_db20 = 0
+            valid_stem_re = re.compile(r"^[a-zāīūṛṝḷḹēōṅñṭḍṇśṣṃḥ-]+$")
+            if isinstance(stems_obj, dict):
+                for raw_hw, rec in stems_obj.items():
+                    if not isinstance(rec, dict):
+                        continue
+                    hw = str(raw_hw or "").strip().lower().replace("ṁ", "ṃ")
+                    if not hw or len(hw) < 2 or not valid_stem_re.match(hw) or hw in unified:
+                        continue
+                    en_raw = re.sub(r"\s+", " ", str(rec.get("en") or "")).strip(" ;,.")
+                    if not en_raw or re.match(r"^(?:see |q\.v\.|id\.|cf\.)", en_raw, re.I):
+                        continue
+                    en_gloss = en_raw[:110]
+                    zh_raw = str(rec.get("zh") or "").strip()
+                    zh_gloss = zh_raw or translate_en_gloss_to_zh(en_gloss)
+                    srcs = rec.get("srcs") if isinstance(rec.get("srcs"), list) else []
+                    pos_raw = str(rec.get("pos") or "").strip()
+                    src_tag = "+".join(str(s) for s in srcs[:2]) if srcs else "CDSL/ITLR"
+                    pos_tag = f"{pos_raw} · {src_tag}".strip(" ·") if pos_raw else src_tag
+                    unified[hw] = (zh_gloss or en_gloss[:72], en_gloss, pos_tag)
+                    added_db20 += 1
+            elif isinstance(db20_data, list):
+                for rec in db20_data:
+                    if not isinstance(rec, dict):
+                        continue
+                    hw = str(rec.get("headword") or rec.get("iast") or rec.get("key") or "").strip().lower()
+                    en_gloss = str(rec.get("glossEn") or rec.get("meaningEn") or rec.get("definition") or "").strip()
+                    zh_gloss = str(rec.get("glossZh") or rec.get("meaningZh") or "").strip()
+                    if hw and " " not in hw and (en_gloss or zh_gloss) and hw not in unified:
+                        unified[hw] = (zh_gloss or en_gloss[:72], en_gloss, str(rec.get("source") or "db20"))
+                        added_db20 += 1
+            print(f"  -> Enriched from DB20 Cologne BHS/MW + Hamburg ITLR + DCS: +{added_db20} stems")
+        except Exception as exc:
+            print(f"  -> Skipped DB20 lexicon enrichment ({exc})")
 
     # Layer 1 (Master Curated Buddhist & Dhāraṇī Lexicon — highest precision!)
     for k, (zh, en, pos) in MASTER_BUDDHIST_LEXICON.items():
@@ -1342,10 +1412,21 @@ def build_dictionaries_and_repair():
     # -------------------------------------------------------------------------
     # STEP 4: Scan Corpus Word Frequencies to Select Optimal Core Lexicon
     # -------------------------------------------------------------------------
-    print("[4/5] Scanning corpus vocabulary frequencies across all shards...")
+    print("[4/5] Scanning corpus vocabulary frequencies across all manifest shards...")
     word_freq: Counter[str] = Counter()
     corpus_dir = ROOT / "public" / "corpus"
-    for shard_name in ("shard-curated.json", "shard-12db.json", "shard-gretil.json"):
+    manifest_file = corpus_dir / "manifest.json"
+    shard_names: list[str] = []
+    if manifest_file.exists():
+        man = json.loads(manifest_file.read_text(encoding="utf-8"))
+        shard_names = [
+            str(d["file"])
+            for d in (man.get("entryShards") or [])
+            if isinstance(d, dict) and d.get("file")
+        ]
+    if not shard_names:
+        shard_names = ["shard-curated.json", "shard-12db.json", "shard-gretil.json"]
+    for shard_name in shard_names:
         shard_path = corpus_dir / shard_name
         if shard_path.exists():
             entries = json.loads(shard_path.read_text(encoding="utf-8"))
@@ -1365,27 +1446,28 @@ def build_dictionaries_and_repair():
 
     # Select Core Lexicon:
     # 1) All MASTER_BUDDHIST_LEXICON entries
-    # 2) Any unified lexicon stem that appears directly in corpus or as a substring of >= 3 corpus words (compound stems!)
-    core_keys: set[str] = set(MASTER_BUDDHIST_LEXICON.keys())
-    for w, cnt in word_freq.items():
-        if w in unified:
-            core_keys.add(w)
-        # Check stripped inflectional stems
-        for suf in ("āya", "aye", "ebhyaḥ", "bhyaḥ", "ānām", "ānāṃ", "asya", "ena", "eṇa", "eṣu", "āni", "aḥ", "am", "aṃ", "āḥ", "e", "i", "ā", "ī"):
-            if w.endswith(suf) and len(w) - len(suf) >= 2:
-                st = w[: -len(suf)]
-                for cand in (st, st + "a", st + "ā", st + "i", st + "u"):
-                    if cand in unified:
-                        core_keys.add(cand)
+    # 2) In offline DB20 enrichment mode, preserve existing core keys cleanly while routing DB20 enrichment into extended JSON
+    if not has_raw_skt_dict and preserved_core_keys:
+        core_keys: set[str] = set(MASTER_BUDDHIST_LEXICON.keys()) | preserved_core_keys
+    else:
+        core_keys = set(MASTER_BUDDHIST_LEXICON.keys())
+        for w, cnt in word_freq.items():
+            if w in unified:
+                core_keys.add(w)
+            for suf in ("āya", "aye", "ebhyaḥ", "bhyaḥ", "ānām", "ānāṃ", "asya", "ena", "eṇa", "eṣu", "āni", "aḥ", "am", "aṃ", "āḥ", "e", "i", "ā", "ī"):
+                if w.endswith(suf) and len(w) - len(suf) >= 2:
+                    st = w[: -len(suf)]
+                    for cand in (st, st + "a", st + "ā", st + "i", st + "u"):
+                        if cand in unified:
+                            core_keys.add(cand)
 
-    # Also include frequent compound building blocks (3..8 chars in MVP/FGS/CAE that appear inside corpus compounds)
-    all_corpus_words_joined = "\n".join(word_freq.keys())
-    for k in unified:
-        if len(core_keys) >= 6200:
-            break
-        if 3 <= len(k) <= 9 and (k in mvp_skt or k in fgs_skt):
-            if k in all_corpus_words_joined:
-                core_keys.add(k)
+        all_corpus_words_joined = "\n".join(word_freq.keys())
+        for k in unified:
+            if len(core_keys) >= 6200:
+                break
+            if 3 <= len(k) <= 9 and (k in mvp_skt or k in fgs_skt):
+                if k in all_corpus_words_joined:
+                    core_keys.add(k)
 
     core_dict: dict[str, list[str]] = {}
     for k in sorted(core_keys):

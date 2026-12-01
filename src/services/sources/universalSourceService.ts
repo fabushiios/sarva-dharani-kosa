@@ -1362,6 +1362,71 @@ async function loadSpecificSource(
     };
   }
 
+  if (
+    ref.kind === 'tier5-json' ||
+    ref.kind === 'ngmcp-catalog' ||
+    ref.kind === 'titus-html' ||
+    ref.kind === 'gandhari-xml' ||
+    ref.kind === 'otdo-iiif' ||
+    ref.kind === 'openpecha-text' ||
+    ref.kind === 'suttacentral-json' ||
+    ref.kind === 'turfan-dta' ||
+    ref.kind === 'kokusho-iiif' ||
+    ref.kind === 'ritk-koryo'
+  ) {
+    const langMap: Record<string, 'zh-Hant' | 'sa-Latn' | 'bo' | 'multi'> = {
+      'otdo-iiif': 'bo',
+      'openpecha-text': 'bo',
+      'kokusho-iiif': 'zh-Hant',
+      'ritk-koryo': 'zh-Hant',
+      'ngmcp-catalog': 'sa-Latn',
+      'titus-html': 'sa-Latn',
+      'gandhari-xml': 'sa-Latn',
+      'turfan-dta': 'sa-Latn',
+      'suttacentral-json': 'multi',
+      'tier5-json': 'multi',
+    };
+    const resolvedLang = ref.langHint || langMap[ref.kind] || 'multi';
+    if (
+      ref.url &&
+      /^https?:\/\//i.test(ref.url) &&
+      (ref.kind === 'openpecha-text' || ref.kind === 'turfan-dta' || ref.kind === 'titus-html')
+    ) {
+      try {
+        const rawText = await fetchTextWithProxyFallback(ref.url);
+        const stripped = /<html|<body|<p\b/i.test(rawText) ? htmlToText(rawText) : rawText;
+        const lines = stripped
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 200);
+        if (lines.length > 0) {
+          return {
+            title: entry.titleSanskritIast || entry.titleZh,
+            byline: entry.translatorZh,
+            sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
+            lang: resolvedLang,
+            paragraphs: lines.map((line) => ({
+              kind: /\b(?:oṃ|svāhā|phaṭ|hūṃ|namo)\b|ཨོཾ|ཨོྃ/i.test(line)
+                ? ('dharani' as const)
+                : ('text' as const),
+              text: line,
+            })),
+          };
+        }
+      } catch {
+        // Fall through to structured local witness record
+      }
+    }
+    return {
+      title: entry.titleZh,
+      byline: entry.translatorZh,
+      sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
+      lang: resolvedLang,
+      paragraphs: buildWitnessFallbackParagraphs(entry),
+    };
+  }
+
   if (ref.kind === 'dharma-muktabodha' || ref.kind === 'bkkbooks-yaml') {
     try {
       const rawTxt = await fetchTextWithProxyFallback(ref.url);

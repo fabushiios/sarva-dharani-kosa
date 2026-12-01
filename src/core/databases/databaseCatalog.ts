@@ -27,7 +27,21 @@ export type DatabaseGroupId =
   | 'db13_jp_mikkyo_siddham'
   | 'db14_utokyo_skt'
   | 'db15_shingon_visiblemantra'
-  | 'db16_sanskrit_tantra_ext';
+  | 'db16_sanskrit_tantra_ext'
+  | 'db17_sadhanamala'
+  | 'db18_ngmcp'
+  | 'db19_titus_cetom'
+  | 'db20_sanskrit_lexicons'
+  | 'db21_gandhari'
+  | 'db22_sanskritdocuments'
+  | 'db23_sat_iconography_hbg'
+  | 'db24_jp_iiif_manuscripts'
+  | 'db25_koryo_tripitaka'
+  | 'db26_bdrc_openpecha'
+  | 'db27_otdo_dunhuang'
+  | 'db28_lotsawa_house'
+  | 'db29_turfan_silkroad'
+  | 'db30_suttacentral_paritta';
 
 export interface DatabaseCatalogMeta {
   id: DatabaseGroupId;
@@ -36,7 +50,7 @@ export interface DatabaseCatalogMeta {
   shortLabelZh: string;
   descriptionZh: string;
   /** Primary script/language characteristic of records inside this database */
-  primaryLanguage: 'sanskrit' | 'chinese' | 'tibetan' | 'multilingual';
+  primaryLanguage: 'sanskrit' | 'chinese' | 'tibetan' | 'pali' | 'gandhari' | 'multilingual';
 }
 
 export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
@@ -133,7 +147,7 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     order: 11,
     labelZh: 'DB9 · 维也纳 rKTs 德格版',
     shortLabelZh: 'DB9 维也纳rKTs',
-    descriptionZh: '维也纳大学德格版甘珠尔《陀罗尼集》电子原卷',
+    descriptionZh: '维也纳大学德格版甘珠尔《陀罗尼集》与密续全集电子原卷',
     primaryLanguage: 'tibetan',
   },
   {
@@ -165,7 +179,7 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     order: 15,
     labelZh: 'DB13 · 日本密教与大正全藏悉昙',
     shortLabelZh: 'DB13 日本密教',
-    descriptionZh: '东京大学 SAT 图像部 12 卷、Kanripo T75–T84 台密东密仪轨与 T18–T21/X 全藏实刻悉昙',
+    descriptionZh: '东京大学 SAT 图像部 12 卷、Kanripo T75–T84 全卷台密东密仪轨与 T18–T21/X 实刻悉昙',
     primaryLanguage: 'multilingual',
   },
   {
@@ -173,7 +187,7 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     order: 16,
     labelZh: 'DB14 · 东京大学梵文写本库',
     shortLabelZh: 'DB14 东大梵本',
-    descriptionZh: '东京大学综合图书馆松涛目录 525 件尼泊尔古梵文写本与 IIIF 高清图录',
+    descriptionZh: '东京大学综合图书馆松涛目录全 525 件尼泊尔古梵文写本与 IIIF 高清图录',
     primaryLanguage: 'sanskrit',
   },
   {
@@ -189,8 +203,120 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     order: 18,
     labelZh: 'DB16 · 国际梵本密续·成就法扩充库',
     shortLabelZh: 'DB16 密续梵本',
-    descriptionZh: '尼泊尔 DSBC 密续成就法、GRETIL TEI 补编与 DharmaMitra 日欧学界校勘梵本',
+    descriptionZh: '尼泊尔 DSBC 全库、GRETIL TEI 补编与 DharmaMitra 日欧学界校勘梵本全集',
     primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db17_sadhanamala',
+    order: 19,
+    labelZh: 'DB17 · 成就法鬘 312 法全集',
+    shortLabelZh: 'DB17 成就法鬘',
+    descriptionZh: 'Sādhanamālā 312 部梵文密教成就法、本尊种子字与根本真言全集',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db18_ngmcp',
+    order: 20,
+    labelZh: 'DB18 · 尼泊尔-德国 NGMCP 写本库',
+    shortLabelZh: 'DB18 NGMCP写本',
+    descriptionZh: '汉堡大学 NGMCP 15,834 份 CC0 写本叙录与 Solr 佛教陀罗尼古写本库',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db19_titus_cetom',
+    order: 21,
+    labelZh: 'DB19 · 法兰克福 TITUS 与 CEToM',
+    shortLabelZh: 'DB19 TITUS西域',
+    descriptionZh: '法兰克福大学 TITUS 吉尔吉特梵本、于阗语、粟特语、吐火罗语与 CEToM 语料',
+    primaryLanguage: 'multilingual',
+  },
+  {
+    id: 'db20_sanskrit_lexicons',
+    order: 22,
+    labelZh: 'DB20 · 科隆梵典 / ITLR / DCS 词库',
+    shortLabelZh: 'DB20 梵文词库',
+    descriptionZh: '科隆大学 BHS/MW 权威辞典、汉堡大学 ITLR 梵藏英术语库与 DCS 句法语料',
+    primaryLanguage: 'multilingual',
+  },
+  {
+    id: 'db21_gandhari',
+    order: 23,
+    labelZh: 'DB21 · 犍陀罗语早期佛典库',
+    shortLabelZh: 'DB21 犍陀罗语',
+    descriptionZh: 'Gandhari.org 巴焦尔桦树皮写本（含四十二字门 Arapacana）与犍陀罗护卫经',
+    primaryLanguage: 'gandhari',
+  },
+  {
+    id: 'db22_sanskritdocuments',
+    order: 24,
+    labelZh: 'DB22 · SanskritDocuments 佛教部',
+    shortLabelZh: 'DB22 SktDocs',
+    descriptionZh: 'SanskritDocuments.org 佛教赞颂、陀罗尼与真言 ITRANS 精校梵本',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db23_sat_iconography_hbg',
+    order: 25,
+    labelZh: 'DB23 · SAT 图像标注 / 法宝义林 / INBUDS',
+    shortLabelZh: 'DB23 SAT法宝义林',
+    descriptionZh: '东大 SAT 大正图像部 20,786 坐标标注、Omeka S、法宝义林 TEI 对勘与 INBUDS 书目',
+    primaryLanguage: 'multilingual',
+  },
+  {
+    id: 'db24_jp_iiif_manuscripts',
+    order: 26,
+    labelZh: 'DB24 · 日本国书 / 京大 / 东洋文库 / 龙谷',
+    shortLabelZh: 'DB24 日本古写本',
+    descriptionZh: '国文学研究资料馆国书 DB、京都大学 RMDA、东洋文库写本甘珠尔与龙谷大谷 IIIF 善本',
+    primaryLanguage: 'multilingual',
+  },
+  {
+    id: 'db25_koryo_tripitaka',
+    order: 27,
+    labelZh: 'DB25 · 高丽大藏经（东国大学 KABC）',
+    shortLabelZh: 'DB25 高丽大藏经',
+    descriptionZh: '海印寺再雕高丽大藏经 260 部密教陀罗尼木刻原典、夹注音韵与 Lancaster 跨藏对勘',
+    primaryLanguage: 'chinese',
+  },
+  {
+    id: 'db26_bdrc_openpecha',
+    order: 28,
+    labelZh: 'DB26 · BDRC / OpenPecha 丹珠尔与宁玛续',
+    shortLabelZh: 'DB26 藏文丹珠尔',
+    descriptionZh: '德格版丹珠尔密续全集（D1108–D3785）、BDRC 书目与宁玛十万续（P000806）',
+    primaryLanguage: 'tibetan',
+  },
+  {
+    id: 'db27_otdo_dunhuang',
+    order: 29,
+    labelZh: 'DB27 · OTDO 敦煌古藏文写卷库',
+    shortLabelZh: 'DB27 敦煌古藏文',
+    descriptionZh: '东京外国语大学 OTDO 438 件 7–12 世纪敦煌古藏文写本与 265 个 Gallica/IDP IIIF 图卷',
+    primaryLanguage: 'tibetan',
+  },
+  {
+    id: 'db28_lotsawa_house',
+    order: 30,
+    labelZh: 'DB28 · Lotsawa House 藏梵英平行库',
+    shortLabelZh: 'DB28 Lotsawa库',
+    descriptionZh: 'Lotsawa House 藏文—梵文 IAST—英文三语对照陀罗尼、仪轨与诸尊修法全集',
+    primaryLanguage: 'multilingual',
+  },
+  {
+    id: 'db29_turfan_silkroad',
+    order: 31,
+    labelZh: 'DB29 · 丝路吐鲁番梵文写本残片（SHT）',
+    shortLabelZh: 'DB29 吐鲁番残片',
+    descriptionZh: '中亚吐鲁番与丝路婆罗谜梵文残片（SuttaCentral sf + GRETIL Turfan + BBAW DTA 探录）',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db30_suttacentral_paritta',
+    order: 32,
+    labelZh: 'DB30 · SuttaCentral 巴利护卫经全集',
+    shortLabelZh: 'DB30 巴利护卫经',
+    descriptionZh: '南传上座部 28 部权威巴利护卫经（Paritta）巴利圣典、英译与汉译对照全本',
+    primaryLanguage: 'pali',
   },
 ];
 

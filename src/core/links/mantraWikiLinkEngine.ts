@@ -77,7 +77,7 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   {
     clusterId: 'usnisavijaya',
-    taishoIds: ['T19n0967', 'T19n0968', 'T19n0969', 'T19n0970', 'T19n0971', 'T19n0974A', 'T19n0974B', 'T19n0974E', 'F27n1062'],
+    taishoIds: ['T19n0967', 'T19n0968', 'T19n0969', 'T19n0970', 'T19n0971', 'T19n0973', 'T19n0974A', 'T19n0974B', 'T19n0974E', 'F27n1062'],
     zhKeywords: ['佛顶尊胜', '尊胜陀罗尼', '尊胜咒'],
     sktKeywords: ['usnisavijaya'],
   },
@@ -267,6 +267,37 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
     zhKeywords: ['大威德明王', '降阎魔尊'],
     sktKeywords: ['vajrabhairava', 'yamantaka'],
   },
+  // Tier 5 Global Cross-Database Concordance Clusters (DB17–DB30)
+  {
+    clusterId: 'sadhanamala_tara_kurukulla',
+    taishoIds: ['T20n1101', 'T20n1108A', 'T20n1108B', 'T20n1103A'],
+    zhKeywords: ['成就法鬘', '作明佛母', '咕噜咕咧', '多罗菩萨'],
+    sktKeywords: ['sadhanamala', 'kurukulla', 'khagarbha', 'tarasadhana'],
+  },
+  {
+    clusterId: 'sadhanamala_marici_vasudhara',
+    taishoIds: ['T21n1254', 'T21n1255A', 'T21n1257', 'T20n1162', 'T20n1163'],
+    zhKeywords: ['摩利支天', '持世陀罗尼', '雨宝陀罗尼'],
+    sktKeywords: ['marici', 'vasudhara', 'sadhanamala'],
+  },
+  {
+    clusterId: 'arapacana_gandhari',
+    taishoIds: ['T08n0220', 'T08n0223', 'T20n1171', 'T20n1172', 'T20n1173'],
+    zhKeywords: ['四十二字门', '阿罗波遮那', '文殊师利字门', '犍陀罗'],
+    sktKeywords: ['arapacana', 'aksaramukha', 'gandhari'],
+  },
+  {
+    clusterId: 'paritta_pali_protective',
+    taishoIds: ['T01n0001', 'T02n0099', 'T21n1336'],
+    zhKeywords: ['护卫经', '慈经', '宝经', '吉祥经', '孔雀护卫', '阿吒那胝'],
+    sktKeywords: ['paritta', 'metta', 'ratana', 'mangala', 'atanatiya', 'mora'],
+  },
+  {
+    clusterId: 'koryo_esoteric_parallels',
+    taishoIds: ['T19n0967', 'T20n1060', 'T19n0945', 'T20n1113A'],
+    zhKeywords: ['高丽大藏经', '海印寺', '大悲心陀罗尼', '佛顶尊胜'],
+    sktKeywords: ['koryo', 'nilakantha', 'usnisavijaya'],
+  },
 ];
 
 export interface MantraWikiLink {
@@ -333,6 +364,20 @@ const DB_LINK_PRIORITY: Record<DatabaseGroupId, number> = {
   db1_fangshan: 55,
   db2_taisho_ext: 50,
   db9_rkts: 45,
+  db17_sadhanamala: 81,
+  db28_lotsawa_house: 79,
+  db29_turfan_silkroad: 75,
+  db19_titus_cetom: 74,
+  db22_sanskritdocuments: 72,
+  db30_suttacentral_paritta: 71,
+  db18_ngmcp: 69,
+  db21_gandhari: 65,
+  db20_sanskrit_lexicons: 63,
+  db26_bdrc_openpecha: 60,
+  db27_otdo_dunhuang: 57,
+  db25_koryo_tripitaka: 54,
+  db23_sat_iconography_hbg: 52,
+  db24_jp_iiif_manuscripts: 51,
   cbeta_canon: 10,
 };
 
@@ -885,10 +930,24 @@ export function findBacklinksForSanskritEntry(
   const out: MantraBacklink[] = [];
   const seen = new Set<string>([entry.id]);
   const canonIds = new Set<string>(citedCanonIds(entry));
+  const clusters = detectClusterIds(
+    `${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`,
+    canonIds
+  );
 
-  // 1. Direct CBETA Canon Sutras citing the same canon ID
-  if (canonCatalog.length > 0 && canonIds.size > 0) {
-    for (const cid of canonIds) {
+  // 1. Direct CBETA Canon Sutras citing the same canon ID or belonging to the same concordance cluster
+  const catalogCanonIds = new Set<string>(canonIds);
+  for (const seed of MANTRA_CONCORDANCE_SEEDS) {
+    if (clusters.has(seed.clusterId)) {
+      for (const tid of seed.taishoIds) {
+        if (!isAnthologyCanonId(tid)) {
+          catalogCanonIds.add(tid);
+        }
+      }
+    }
+  }
+  if (canonCatalog.length > 0 && catalogCanonIds.size > 0) {
+    for (const cid of catalogCanonIds) {
       if (out.length >= limit) break;
       const found = canonCatalog.find((c) => c.id === cid);
       if (found && !seen.has(`canon-${found.id}`)) {
@@ -900,7 +959,7 @@ export function findBacklinksForSanskritEntry(
           codeId: found.id,
           dbId: 'cbeta_canon',
           dbLabel: 'CBETA 藏经',
-          reason: '汉译原典经文',
+          reason: canonIds.has(cid) ? '汉译原典经文' : '同源汉译异译经本',
           canonItem: found,
         });
       }
@@ -908,10 +967,6 @@ export function findBacklinksForSanskritEntry(
   }
 
   // 2. Related witnesses in other databases (e.g. DB1 Fangshan / DB2 Taishō / GRETIL / DB3 / DB4 / DB8)
-  const clusters = detectClusterIds(
-    `${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`,
-    canonIds
-  );
   const myDbId = resolveEntryDatabaseId(entry);
   const titleTokens = extractTitleKeyTokens(entry.titleZh);
 

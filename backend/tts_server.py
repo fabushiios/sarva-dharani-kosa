@@ -477,25 +477,43 @@ except OSError:
 _CORPUS_INDEX_CACHE: dict[str, Any] | None = None
 
 
+def _load_json_or_gz(base_path: Path, default: Any) -> Any:
+    if base_path.exists():
+        return json.loads(base_path.read_text(encoding="utf-8"))
+    gz_path = Path(f"{base_path}.gz")
+    if gz_path.exists():
+        import gzip
+        with gzip.open(gz_path, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    return default
+
+
 def _get_corpus_index_cache() -> dict[str, Any]:
     global _CORPUS_INDEX_CACHE
     if _CORPUS_INDEX_CACHE is not None:
         return _CORPUS_INDEX_CACHE
 
-    idx_path = PUBLIC_CORPUS_DIR / "search-index-v1.json"
-    curated_path = PUBLIC_CORPUS_DIR / "shard-curated.json"
-    db12_path = PUBLIC_CORPUS_DIR / "shard-12db.json"
-    gretil_path = PUBLIC_CORPUS_DIR / "shard-gretil.json"
-    taisho_path = PUBLIC_CORPUS_DIR / "shard-taisho-index.json"
+    search_idx = _load_json_or_gz(PUBLIC_CORPUS_DIR / "search-index-v1.json", {})
+    manifest = _load_json_or_gz(PUBLIC_CORPUS_DIR / "manifest.json", {})
+    entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
 
-    search_idx = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else {}
+    shard_files: list[str] = []
+    if isinstance(entry_shards, list) and entry_shards:
+        for desc in entry_shards:
+            if isinstance(desc, dict) and desc.get("file"):
+                shard_files.append(str(desc["file"]))
+    else:
+        shard_files = ["shard-curated.json", "shard-12db.json", "shard-gretil.json"]
+
     entries_by_id: dict[str, dict[str, Any]] = {}
-    for p in (curated_path, db12_path, gretil_path):
-        if p.exists():
-            for item in json.loads(p.read_text(encoding="utf-8")):
-                entries_by_id[item["id"]] = item
+    for fname in shard_files:
+        items = _load_json_or_gz(PUBLIC_CORPUS_DIR / fname, [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and "id" in item:
+                    entries_by_id[item["id"]] = item
 
-    taisho_list = json.loads(taisho_path.read_text(encoding="utf-8")) if taisho_path.exists() else []
+    taisho_list = _load_json_or_gz(PUBLIC_CORPUS_DIR / "shard-taisho-index.json", [])
     _CORPUS_INDEX_CACHE = {
         "search_idx": search_idx,
         "entries_by_id": entries_by_id,
@@ -521,9 +539,16 @@ def get_corpus_shard(filename: str) -> Response:
     )
 
 
+def _fold_search_query(raw: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", raw or "").strip())
+    stripped = "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
+    stripped = stripped.replace("sh", "s").replace("w", "v").replace("ee", "i").replace("oo", "u")
+    return re.sub(r"([a-z])\1+", r"\1", stripped)
+
+
 @app.get("/api/search")
 def search_corpus_api(
-    q: str = Query(default="", description="Search query across 2,051 Dhāraṇīs, 12 Databases, and 614 Taishō scriptures"),
+    q: str = Query(default="", description="Search query across 14,976+ Dhāraṇīs, 30 Global Databases, and 614 Taishō scriptures"),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> JSONResponse:
     cache = _get_corpus_index_cache()
@@ -532,13 +557,22 @@ def search_corpus_api(
     taisho_list = cache["taisho_list"]
 
     norm_q = unicodedata.normalize("NFKC", q or "").strip().lower()
+    folded_q = _fold_search_query(q)
     tokens = [tk for tk in norm_q.split() if tk]
+    folded_tokens = [tk for tk in folded_q.split() if tk]
     results: list[dict[str, Any]] = []
     matched_ids: list[str] = []
 
     for rec in search_idx.get("entries", []):
-        full_hay = f"{rec.get('t', '')} {rec.get('d', '')} {rec.get('m', '')} {' '.join(rec.get('v', []))}"
-        if not norm_q or norm_q in full_hay or (len(tokens) > 1 and all(tk in full_hay for tk in tokens)):
+        full_hay = f"{rec.get('id', '')} {rec.get('t', '')} {rec.get('d', '')} {rec.get('m', '')} {' '.join(rec.get('v', []))}".lower()
+        hit = (
+            not norm_q
+            or norm_q in full_hay
+            or (folded_q and folded_q in full_hay)
+            or (len(tokens) > 1 and all(tk in full_hay for tk in tokens))
+            or (len(folded_tokens) > 1 and all(tk in full_hay for tk in folded_tokens))
+        )
+        if hit:
             eid = rec["id"]
             matched_ids.append(eid)
             if len(results) < limit and eid in entries_by_id:

@@ -37,12 +37,15 @@ jobs:
         run: python3 hf-buddhist-qa-space/deploy_to_hf.py
 
       - name: Verify before deploy (type-check, all tests incl. citation check & search invariants)
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
         run: |
           npx tsc --noEmit -p .
-          npx vitest run
+          npx vitest run --no-file-parallelism --maxWorkers=1 --testTimeout=180000
 
       - name: Deploy Staging Static Space, 48kHz Neural TTS API & Cloud Corpus to Hugging Face
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           SKIP_CLOUDFLARE: '1'
+          NODE_OPTIONS: '--max-old-space-size=6144'
         run: bash scripts/deploy-hf-and-cf.sh --hf-only

@@ -39,6 +39,10 @@ export type CorpusScriptType =
   | 'Chinese'
   | 'Brahmi'
   | 'Khotanese'
+  | 'Kharosthi'
+  | 'Pali'
+  | 'Japanese'
+  | 'Korean'
   | 'English';
 
 export type Tier4DatabaseId =
@@ -46,6 +50,37 @@ export type Tier4DatabaseId =
   | 'db14_utokyo_skt'            // 14. University of Tokyo General Library Sanskrit Manuscripts (Matsunami Catalogue, 525 MSS)
   | 'db15_shingon_visiblemantra' // 15. Japanese Shingon/Tendai Siddhaṃ Mantra Cycles & Visible Mantra Archive
   | 'db16_sanskrit_tantra_ext';  // 16. Extended International Sanskrit Tantras, Sādhanas & Academic Editions (DSBC + GRETIL TEI + DharmaMitra)
+
+export type Tier5DatabaseId =
+  // Category I — Sanskrit Originals, Tantras & Manuscripts (M1)
+  | 'db17_sadhanamala'           // 17. Sādhanamālā Complete 312 Sādhanas
+  | 'db18_ngmcp'                 // 18. Nepalese-German Manuscript Cataloguing Project (NGMCP + Hamburg Solr)
+  | 'db19_titus_cetom'           // 19. TITUS Buddhist Sanskrit/Central Asian Corpus & CEToM Tocharian B
+  | 'db20_sanskrit_lexicons'     // 20. Cologne Sanskrit Lexicons (BHS/MW), Hamburg ITLR & DCS
+  | 'db21_gandhari'              // 21. Gandhari.org Early Buddhist & Arapacana Corpus
+  | 'db22_sanskritdocuments'     // 22. SanskritDocuments.org Buddhist Stotra/Dhāraṇī Section
+  // Category II — Japanese Mikkyō, IIIF MSS & Tripitaka Koreana (M2)
+  | 'db23_sat_iconography_hbg'   // 23. SAT Iconography DB (20,786 Annotations), Omeka S, Digital Hōbōgirin & INBUDS
+  | 'db24_jp_iiif_manuscripts'   // 24. Kokusho DB (NIJL), Kyoto RMDA, Toyo Bunko & Ryukoku Otani IIIF MSS
+  | 'db25_koryo_tripitaka'       // 25. Tripitaka Koreana (Dongguk KABC + Lancaster Concordance)
+  // Category III — Tibetan Tantras, Tengyur, Dunhuang & Lotsawa (M3)
+  | 'db26_bdrc_openpecha'        // 26. BDRC / BUDA & OpenPecha / Esukhia Tengyur & Nyingma Gyubum
+  | 'db27_otdo_dunhuang'         // 27. OTDO Old Tibetan Dunhuang Documents (438 MSS + 265 IIIF)
+  | 'db28_lotsawa_house'         // 28. Lotsawa House Parallel Tibetan–IAST–English Archive
+  // Category IV — Silk Road Turfan & Theravāda Pali Paritta (M4)
+  | 'db29_turfan_silkroad'       // 29. Silk Road Turfan Sanskrit Fragments (SHT / SuttaCentral sf / GRETIL Turfan)
+  | 'db30_suttacentral_paritta'; // 30. SuttaCentral Theravāda Pali Paritta (All 28 Canonical Suttas)
+
+export type AnyDatabaseId = DatabaseId | Tier4DatabaseId | Tier5DatabaseId;
+
+export interface Tier5SourceCoverageItem {
+  subSource: string;
+  status: 'ingested' | 'partial-license-link-only' | 'replaced-by-mirror' | 'offline-or-pending';
+  endpoint: string;
+  probeDateUtc: string;
+  recordCount: number;
+  notes: string;
+}
 
 export interface DatabaseMetadataSummary {
   id: DatabaseId;
@@ -62,17 +97,25 @@ export interface DatabaseMetadataSummary {
 }
 
 export interface ExtendedDatabaseMetadataSummary {
-  id: DatabaseId | Tier4DatabaseId;
-  number: number; // 1..16
-  priorityTier: 1 | 2 | 3 | 4;
+  id: AnyDatabaseId;
+  number: number; // 1..30
+  numericId?: number;
+  priorityTier: 1 | 2 | 3 | 4 | 5;
   nameZh: string;
   nameEn: string;
   institution: string;
+  websiteUrl?: string;
+  primaryLanguage?: 'sanskrit' | 'chinese' | 'tibetan' | 'pali' | 'gandhari' | 'multilingual';
+  licenseSummary?: string;
+  dataStatus?: 'live-ingested' | 'live-catalog-iiif' | 'live-hybrid-with-gaps';
   primarySourceUrls: string[];
   totalRecordsCount: number;
   mantraOrDharaniCount: number;
+  mantraEntriesCount?: number;
   scriptsAvailable: CorpusScriptType[];
   highlights: string[];
+  sourceFiles?: string[];
+  sourceCoverageManifest?: Tier5SourceCoverageItem[];
 }
 
 /* ============================================================================

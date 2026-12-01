@@ -1002,7 +1002,7 @@ export const App: React.FC = () => {
           )}
 
           {activeTab === 'hub' && !searchResultsViewOpen && (
-            <Suspense fallback={<div style={{ padding: '1rem', textAlign: 'center' }}>正在加载全球 12 大梵典数据库导航…</div>}>
+            <Suspense fallback={<div style={{ padding: '1rem', textAlign: 'center' }}>正在加载全球 30 大国际佛典数据库导航…</div>}>
               <div style={{ marginBottom: '1rem' }}>
                 <DatabaseHubExplorer
                   activeAdapterDbId={activeDatabaseId}

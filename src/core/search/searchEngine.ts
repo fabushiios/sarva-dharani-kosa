@@ -134,6 +134,20 @@ const DB_BADGE_MAP: Record<string, { labelZh: string; tab: ActiveWorkspaceTab }>
   db14_utokyo_skt: { labelZh: 'DB14 · 东京大学梵文写本库', tab: 'hub' },
   db15_shingon_visiblemantra: { labelZh: 'DB15 · 日本真言宗悉昙与 Visible Mantra', tab: 'hub' },
   db16_sanskrit_tantra_ext: { labelZh: 'DB16 · 国际梵本密续·成就法扩充库', tab: 'hub' },
+  db17_sadhanamala: { labelZh: 'DB17 · 成就法鬘 312 法全集', tab: 'hub' },
+  db18_ngmcp: { labelZh: 'DB18 · 尼泊尔-德国 NGMCP 写本库', tab: 'hub' },
+  db19_titus_cetom: { labelZh: 'DB19 · 法兰克福 TITUS 与 CEToM', tab: 'hub' },
+  db20_sanskrit_lexicons: { labelZh: 'DB20 · 科隆梵典 / ITLR / DCS 词库', tab: 'phonetics-academy' },
+  db21_gandhari: { labelZh: 'DB21 · 犍陀罗语早期佛典库', tab: 'hub' },
+  db22_sanskritdocuments: { labelZh: 'DB22 · SanskritDocuments 佛教部', tab: 'hub' },
+  db23_sat_iconography_hbg: { labelZh: 'DB23 · SAT 图像标注 / 法宝义林 / INBUDS', tab: 'hub' },
+  db24_jp_iiif_manuscripts: { labelZh: 'DB24 · 日本国书 / 京大 / 东洋文库 / 龙谷', tab: 'hub' },
+  db25_koryo_tripitaka: { labelZh: 'DB25 · 高丽大藏经（东国大学 KABC）', tab: 'hub' },
+  db26_bdrc_openpecha: { labelZh: 'DB26 · BDRC / OpenPecha 丹珠尔与宁玛续', tab: 'hub' },
+  db27_otdo_dunhuang: { labelZh: 'DB27 · OTDO 敦煌古藏文写卷库', tab: 'hub' },
+  db28_lotsawa_house: { labelZh: 'DB28 · Lotsawa House 藏梵英平行库', tab: 'concordance' },
+  db29_turfan_silkroad: { labelZh: 'DB29 · 丝路吐鲁番梵文写本残片（SHT）', tab: 'hub' },
+  db30_suttacentral_paritta: { labelZh: 'DB30 · SuttaCentral 巴利护卫经全集', tab: 'hub' },
 };
 
 function precleanCommon(raw: string): string {
@@ -358,7 +372,15 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const dbMeta = getDatabaseMeta(dbId);
   const chineseOnly = isClassicalChineseOnlyEntry(entry);
 
-  const rawTitle = `${entry.titleZh} ${chineseOnly ? '' : entry.titleSanskritIast} ${entry.titleEnglish}`;
+  const sktTitle = chineseOnly ? '' : entry.titleSanskritIast || '';
+  const compactSktTitle =
+    sktTitle &&
+    /(?:^|\s)[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}\s+[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}\s+[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}(?:\s|$)/i.test(
+      sktTitle
+    )
+      ? sktTitle.replace(/\s+/g, '')
+      : '';
+  const rawTitle = `${entry.titleZh} ${sktTitle} ${compactSktTitle} ${entry.titleEnglish}`;
   const rawDbAndNo = `${dbMeta.labelZh} ${dbMeta.shortLabelZh} ${entry.taishoNo} ${entry.provenance.cbetaId || ''} ${entry.provenance.gretilFile || ''} ${entry.provenance.databaseId || ''} ${entry.provenance.databaseBadgeZh || ''}`;
   const rawDeity = `${entry.deityZh} ${entry.translatorZh} ${entry.sutraSourceZh}`;
   const rawNotes = `${entry.provenance.manuscriptNotesZh || ''} ${entry.provenance.editionCitation || ''}`;

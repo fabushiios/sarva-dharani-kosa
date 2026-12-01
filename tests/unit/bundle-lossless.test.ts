@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import * as T1 from '../../src/data/generated/tier1Databases';
 import * as T23 from '../../src/data/generated/tier23Databases';
 import * as T4 from '../../src/data/generated/tier4Databases';
+import { TIER5_SANSKRIT_JSON_MANIFEST } from '../../src/data/kosa-corpus/tier5-sanskrit-adapter';
+import { TIER5_EASTASIA_JSON_MANIFEST } from '../../src/data/kosa-corpus/tier5-eastasia-adapter';
+import { TIER5_TIBETAN_JSON_MANIFEST } from '../../src/data/kosa-corpus/tier5-tibetan-adapter';
+import { TIER5_SILKROAD_PALI_JSON_MANIFEST } from '../../src/data/kosa-corpus/tier5-silkroad-pali-adapter';
+import { CAT5_JSON_MANIFEST } from '../../src/data/kosa-corpus/category5-deep-expansion-adapter';
 
 /**
  * Root-cause guard: the bundled TS corpora must be a LOSSLESS projection of the raw JSON
@@ -77,4 +82,48 @@ describe('TS corpus bundle is a lossless projection of the raw JSON databases', 
       expect(out.slice(0, 20), `${out.length} truncated arrays`).toEqual([]);
     });
   }
+
+  it('registers all Tier 5 & Category V JSON manifests with valid < 18 MiB files and non-empty content arrays', () => {
+    const allTier5Manifests = [
+      ...TIER5_SANSKRIT_JSON_MANIFEST,
+      ...TIER5_EASTASIA_JSON_MANIFEST,
+      ...TIER5_TIBETAN_JSON_MANIFEST,
+      ...TIER5_SILKROAD_PALI_JSON_MANIFEST,
+      ...CAT5_JSON_MANIFEST,
+    ];
+    expect(allTier5Manifests.length).toBeGreaterThanOrEqual(25);
+    const maxBytes = 18 * 1024 * 1024;
+    const hasArrayKey = (node: unknown, targetKey: string, depth = 0): boolean => {
+      if (!node || typeof node !== 'object' || depth > 4) return false;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < Math.min(node.length, 25); i++) {
+          if (hasArrayKey(node[i], targetKey, depth + 1)) return true;
+        }
+        return false;
+      }
+      const obj = node as Record<string, unknown>;
+      if (Array.isArray(obj[targetKey])) return true;
+      for (const v of Object.values(obj)) {
+        if (hasArrayKey(v, targetKey, depth + 1)) return true;
+      }
+      return false;
+    };
+    for (const item of allTier5Manifests) {
+      expect(fs.existsSync(item.jsonPath), `missing Tier 5 JSON: ${item.jsonPath}`).toBe(true);
+      expect(fs.statSync(item.jsonPath).size, `${item.jsonPath} >= 18 MiB`).toBeLessThan(maxBytes);
+      const parsed = JSON.parse(fs.readFileSync(item.jsonPath, 'utf8')) as Record<string, unknown>;
+      expect(item.contentKeys.length, `${item.jsonPath} has empty contentKeys`).toBeGreaterThan(0);
+      const hasTopArray = item.contentKeys.some((k) => Array.isArray(parsed[k]));
+      expect(hasTopArray, `${item.jsonPath} must declare at least one top-level content array key`).toBe(true);
+      for (const k of item.contentKeys) {
+        if (parsed[k] !== undefined) {
+          expect(Array.isArray(parsed[k]), `${item.jsonPath}[${k}] must be an array`).toBe(true);
+        }
+      }
+      expect(
+        item.contentKeys.some((k) => hasArrayKey(parsed, k)),
+        `${item.jsonPath} must contain at least one declared contentKeys array`
+      ).toBe(true);
+    }
+  });
 });

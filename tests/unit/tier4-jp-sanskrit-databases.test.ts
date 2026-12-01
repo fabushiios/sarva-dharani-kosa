@@ -232,14 +232,15 @@ describe('Tier 4 Universal Expansion: Japanese Mikkyō/Siddhaṃ & Extended Inte
     const nayaSearch = searchAllByDatabase(BUILTIN_DHARANI_CORPUS, [], '般若理趣');
     expect(nayaSearch.byDatabase.get('db16_sanskrit_tantra_ext')?.length).toBeGreaterThanOrEqual(1);
 
-    // DatabaseHubExplorer renders all 16 DBs including Tier 4
+    // DatabaseHubExplorer renders all 30 DBs including Tier 4 & Tier 5
     const hubHtml = renderToStaticMarkup(React.createElement(DatabaseHubExplorer));
-    expect(hubHtml).toContain('全球 16 大国际佛典');
+    expect(hubHtml).toContain('全球 30 大国际佛典');
     expect(hubHtml).toContain('DB13');
     expect(hubHtml).toContain('DB14');
     expect(hubHtml).toContain('DB15');
     expect(hubHtml).toContain('DB16');
     expect(hubHtml).toContain('Tier 4');
+    expect(hubHtml).toContain('Tier 5');
 
     // SidebarFilter dropdown lists DB13–DB16
     const sidebarHtml = renderToStaticMarkup(

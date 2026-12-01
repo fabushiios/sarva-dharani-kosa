@@ -392,7 +392,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('hub')}>
                 <Globe size={14} />
-                <span>全球 12 大梵典数据库 (DB1–12)</span>
+                <span>全球 30 大国际佛典数据库 (DB1–30)</span>
               </button>
               <button type="button" onClick={() => selectTabAndCloseMenu('taisho-explorer')}>
                 <Library size={14} />

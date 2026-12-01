@@ -105,9 +105,17 @@ def extract_search_keywords(query: str) -> list[str]:
         query or "",
     )
     tokens: list[str] = []
-    # Canonical IDs (e.g., T08n0235, F28n1071, Toh 597, MS Add.1346)
-    for m in re.finditer(r"\b(?:[TXJFABCDGKLMNPSUZW]{1,2}\d{2,3}n\d{4}[a-z]?|toh[- ]?\d+|db\d+)\b", cleaned, re.I):
-        tokens.append(m.group(0).lower())
+    # Canonical IDs (e.g., T08n0235, F28n1071, Toh 597, Pt_0366, IOL_Tib_J_321, K0296, CKM 268, MS 0100)
+    for m in re.finditer(
+        r"\b(?:[TXJFABCDGKLMNPSUZW]{1,2}\d{2,3}n\d{4}[a-z]?|toh[- ]?\d+|db\d+|pt[_ -]?\d+|iol[_ ]?tib[_ ]?j[_ ]?\d+|k\d{4}[a-z]?|ckm[_ ]?\d+|ms[_ ]?\d+|mw\d+|sf\d+|(?:dn|mn|sn|an|kp|snp)\d+(?:\.\d+)?)\b",
+        cleaned,
+        re.I,
+    ):
+        tok = m.group(0).lower()
+        tokens.append(tok)
+        if "_" in tok:
+            tokens.append(tok.replace("_", " "))
+            tokens.append(tok.replace("_", "-"))
     # Latin / IAST Sanskrit terms
     for m in re.finditer(r"[A-Za-zāīūṛṝḷḹṅñṭḍṇśṣṃḥĀĪŪṚṄÑṬḌṆŚṢṂḤ]{3,}", cleaned):
         tokens.append(_strip_diacritics(m.group(0)).lower())
@@ -180,7 +188,21 @@ class ServerCorpusRagIndex:
             if self._loaded:
                 return
             entries: list[dict[str, Any]] = []
-            for shard in ("corpus/shard-curated.json", "corpus/shard-12db.json", "corpus/shard-gretil.json"):
+            manifest = _download_json_gz("corpus/manifest.json")
+            entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
+            if isinstance(entry_shards, list) and entry_shards:
+                shard_paths = [
+                    f"corpus/{desc['file']}"
+                    for desc in entry_shards
+                    if isinstance(desc, dict) and desc.get("file")
+                ]
+            else:
+                shard_paths = [
+                    "corpus/shard-curated.json",
+                    "corpus/shard-12db.json",
+                    "corpus/shard-gretil.json",
+                ]
+            for shard in shard_paths:
                 data = _download_json_gz(shard)
                 if isinstance(data, list):
                     entries.extend(data)
@@ -246,8 +268,9 @@ class ServerCorpusRagIndex:
                 for v in verses[:6]
             )
 
+            entry_id = str(entry.get("id", ""))
             header_blob = _strip_diacritics(
-                f"{title_zh} {title_skt} {taisho_no} {deity} {translator} {db_badge}"
+                f"{entry_id} {title_zh} {title_skt} {taisho_no} {deity} {translator} {db_badge}"
             ).lower()
             body_blob = _strip_diacritics(f"{summary} {verse_preview}").lower()
 
