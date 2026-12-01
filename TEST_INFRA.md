@@ -210,3 +210,125 @@ ln -s /home/antigravity/fabushiios/sarva-dharani-kosa/node_modules "$TMP/node_mo
 node tests/e2e/tier5-comprehensive/run-e2e.mjs --root="$TMP" --baseline-only --json
 rm -rf "$TMP"
 ```
+
+---
+
+## 1. Overview & Opaque-Box Design Philosophy
+
+This document specifies the requirement-driven, opaque-box **4-Tier End-to-End (E2E) Test Suite** for **Sarva-Dhāraṇī-Kośa — Authoritative Merit Extraction (`MERIT-SPEC v2.0`), Academic Vernacular Chinese (`白话文`) & 27+ World-Language Pre-Built Static Translation Database, 30-Mode Language Switcher UI, Static Database Integrity, and Staging CDN/Build Hygiene**.
+
+Per the User Steering Directive (`ORIGINAL_REQUEST.md` Follow-up `2026-12-01T11:26:00Z`: *"不要实时。而是批量翻译出来做成数据库，最后再统一验证"*), the architecture is **100% Pure Static Pre-Built Translation Database** served from HF Model Hub CDN (`translations/manifest.json.gz` + `translations/<lang>/<col>/<canonId>.json.gz`) and cached in Browser `CacheStorage` (`sarva-scripture-translations-v1`), with **ZERO live runtime `/api/translate` calls**.
+
+Designed strictly from `ORIGINAL_REQUEST.md`, `PROJECT.md` (§ Feature Inventory & § Interface Contracts 1, 2, 4), `/home/antigravity/image.png`, and the Phase 0 canonical specifications — independently of the Implementation Track (`M1`–`M5`) — the suite enforces:
+
+- **Opaque-Box & Non-Tautological Verification**: Every test asserts externally observable contracts (gzipped data schemas, verbatim CBETA grounding, Unicode/script authenticity, static shard packaging & zero-live-API enforcement, and real headless Chromium DOM/ARIA/RTL/`CacheStorage`/`localStorage` behavior). No product code is mocked out to fabricate passes, and no translation packs are ever fabricated.
+- **Structured Test Engineering Methodology**:
+  - **Tier 1 (Feature Coverage — Category-Partition Happy Paths)**: Progressive testability — each test exercises a single feature area (`F-M1`..`F-OPS`) in isolation without depending on higher-complexity layers.
+  - **Tier 2 (Boundary & Corner Cases — BVA & Negative/Adversarial Traps)**: Explicitly exercises all `EXC-01`..`EXC-10` exclusions, `/home/antigravity/image.png` `#1–#6` `序品` traps, Ming Yongle `御製序` (including `T20n1060[1..13]` and mid-file `T09n0262[488..490]`), `T13n0412` 0-based `para[72]` slander curse (without rejecting genuine positive `para[73]`), Vinaya/Abhidharma/Yulu non-merit genres (`T26n1536`, `T22n1425`, `X65n1277`, `X60n1120`), Arabic RTL/BiDi, corrupt `CacheStorage` recovery, race conditions, offline/un-prebaked degradation with **ZERO** live `/api/translate` calls, and static shard integrity traps.
+  - **Tier 3 (Cross-Feature Pairwise Combinations)**: Exercises major pairwise interactions across merits, multilingual static DB UI, bilingual mode, in-text search, `localStorage`/`CacheStorage`, clipboard copy, fullscreen modal, and static CDN mirror fallback (`/hf-cdn/translations` 404 → `/translations`).
+  - **Tier 4 (Real-World End-User Workloads)**: Full headless Chromium scholar/practitioner sessions across all 7 Gold-Standard scriptures (`T20n1153`, `T19n0967`, `T20n1060`, `T14n0450`, `T08n0235`, `T13n0412`, `T09n0262`), `CanonLibrary`, `dist/` Staging hygiene, and a complete 30-mode Language Switcher sweep on `T08n0251` (pure static DB, zero live API calls).
+  - **Tier 5 (Adversarial Hardening Hook)**: Reserved empty hook (`tier5_adversarial.mjs`) populated in Final Milestone M6 Phase 2.
+
+*(Note: The legacy 12-Database CLI E2E suite remains intact and undisturbed at `tests/e2e/run-e2e-suite.mjs`.)*
+
+---
+
+## 2. Feature Inventory & Coverage Matrix (`N = 9`, `121` Tests)
+
+Mapped 1:1 from `PROJECT.md § Feature Inventory` (F1–F7, F9–F11, F13):
+
+| Feature ID | `PROJECT.md` Mapping | Milestone | Tier 1 (`>= 5`) | Tier 2 (`>= 5`) | Primary Verification Surfaces |
+|------------|----------------------|-----------|-----------------|-----------------|-------------------------------|
+| **F-M1** | F1, F2, F3 — Authoritative Merit Index v2 & Full-Corpus Coverage | M1 | **6** | **7** | `public/corpus/merits-index-v2.json.gz` (`>= 9,290` / `9,298` unique keys incl. Tier-4 DB13–DB16), `merits-catalog-patch.json.gz`, Gold-7 recall & `EXC-01`..`EXC-10` zero-leak audits |
+| **F-M2** | F4 — Zero-Heuristic Frontend Merit Highlighting & Summary Rendering | M2 | **5** | **6** | `src/core/merits/meritHighlighter.ts` (`tsx`), `DharaniReader` merits tab (`原典功德利益原句汇总`), `InlineOriginalTextPanel` stepper & `<mark>` highlights |
+| **F-M3** | F5 — Merits Service v2 Loader & CacheStorage `v1→v2` Invalidation | M2 | **5** | **5** | `src/services/corpus/meritsService.ts` (`tsx` + scoped browser globals), `sarva-dharani-merits-v2` bucket, `sarva-dharani-merits-v1` eviction |
+| **F-T1** | F6 — Academic Vernacular Chinese (`zh-modern` / `白话文`) Static DB | M3 | **6** | **5** | `translations/manifest.json.gz` (`>= 96` Core Curated sutras), `translations/zh-modern/<col>/<id>.json.gz`, 1:1 `paraIndex` & `kind`, Xuanzang `五不翻` verbatim `d`, gāthā & note fidelity, `qaScore >= 85` |
+| **F-T2** | F7 — Academic World-Language Static DB (27 Languages) | M3 | **6** | **6** | All 14 Tier-1 + 13 Tier-2 world languages (`en,ja,ko,vi,th,bo,my,si,km,lo,hi,mn,fr,de,es,pt,it,ru,ar,id,ms,nl,pl,tr,uk,ne,ta`), native Unicode ratios, IAST, zero Abrahamic distortions, verbatim `d` |
+| **F-T3** | F10 — Unified 30-Mode Language Catalog & Static CDN+Cache Client | M5 | **5** | **5** | `src/core/translations/languageCatalog.ts`, `src/services/translations/scriptureTranslationService.ts`, `sarva-scripture-translations-v1`, `sarva_scripture_lang_v1`, `lzh-Hans` instant conversion, long-sutra shard caching, **ZERO** live `/api/translate` calls |
+| **F-T4** | F11 — Full-Text Language Switcher UI (`InlineOriginalTextPanel` & `CanonLibrary`) | M5 | **6** | **5** | Headless Chromium UI across both `InlineOriginalTextPanel` and `CanonLibrary` (`CanonTextView` modal), grouped 30-mode switcher, search, bilingual `原文对照`, Arabic `dir="rtl"`, `localStorage` persistence, offline & race-condition resilience |
+| **F-DB** | F6, F7, F10 — Static Translation Database Integrity, Shard Packaging & Zero-Live-API Enforcement | M3 / M5 | **5** | **6** | `manifest.json.gz` count/index consistency, `<lang>/<col>/<id>.json.gz` gzip/UTF-8/`< 24 MiB`/`< 10k` folder hygiene, path-vs-payload `id`/`lang` match, zero placeholder paragraphs, open-source model provenance, honest unavailable UI on un-prebaked sutras, and strict **ZERO** `/api/translate` calls in runtime & bundle |
+| **F-OPS** | F9, F13 — HF Model Hub CDN Sync, Static Space Cleanup & Staging Build | M4 / M6 | **5** | **5** | `data/translations-release.json`, `scripts/deploy-hf-and-cf.sh` (`delete_patterns` + Model Hub `translations/` sync), `vite.config.ts`, `.github/workflows/deploy-hf.yml`, `functions/hf-cdn/[[path]].js`, `dist/` hygiene |
+
+### Quantitative Tier Summary
+
+| Tier | Description | Target Minimum | Implemented Count |
+|------|-------------|----------------|-------------------|
+| **Tier 1** | Feature Coverage (Isolated Happy Path) | `>= 45` (`>= 5` / feature) | **49** |
+| **Tier 2** | Boundary & Corner Cases (Negative / Adversarial) | `>= 45` (`>= 5` / feature) | **50** |
+| **Tier 3** | Cross-Feature Pairwise Combinations | `>= 12` | **14** |
+| **Tier 4** | Real-World End-User Application Scenarios | `>= 7` | **8** |
+| **Tier 5** | Adversarial Hardening (M6 Phase 2 Hook) | `0` (pre-M6) | **0** |
+| **Total (T1–T4)** | Complete Parallel Opaque-Box Suite | `>= 110` | **121** |
+
+---
+
+## 3. Pure Static 2-Layer Execution Architecture
+
+All 121 tests are orchestrated by a single pure Node ESM entrypoint (`run_suite.mjs`) with lazy resource initialization and strict POSIX process-group cleanup on exit, `SIGINT`, `SIGTERM`, and `SIGHUP`:
+
+1. **Layer 1 — Fast Node ESM Static Database, Corpus & TypeScript Engine Layer (`helpers/harness.mjs`, `helpers/gold_benchmark.mjs`)**:
+   - Uses `node:zlib` (`gunzipSync`) to inspect `public/corpus/merits-index-v2.json.gz`, `public/corpus/merits-catalog-patch.json.gz`, local CBETA full texts at `/home/antigravity/.cache/sarva-canon/canon/`, `data/translations-release.json`, and pre-built static translation database shards (`manifest.json.gz` + `<lang>/<col>/<canonId>.json.gz`).
+   - Uses ESM `opencc-js` (`Converter({ from: 't', to: 'cn' })`) plus 19-variant CBETA orthography folding (`呪→咒`, `勅/勑→敕`, `毘→毗`, etc.) for deterministic Traditional↔Simplified quote grounding, symmetric Simplified comparison in `validateZhModernFidelity`, and 84000-standard IAST + head/mid/tail verbatim checking in `validateDharaniPreservation`.
+   - Uses `tsx/esm/api` (`tsImport`) with fresh module cache-busting, scoped `window`/`caches`/`localStorage`/`fetch` test globals, and an opaque-box signature adapter (`invokeTranslationLoader`) to test real TypeScript engine/service modules cleanly without crashing the runner when M2/M5 modules are not yet present.
+   - Resolves the pre-built static translation database deterministically matching `vite.config.ts` path parity: `SARVA_TRANSLATIONS_DIR` → `build/translations/` → `.cache/translations/` → `~/.cache/sarva-translations/` → `~/.cache/sarva-translations/translations/` → `~/.cache/sarva-canon/translations/` → live HF Model Hub CDN (`bhrum108/sarva-dharani-kosa-tts/resolve/main/translations/`). **NEVER fabricates fake packs.**
+2. **Layer 2 — Pooled Headless Chromium Browser Layer (`helpers/playwright_client.mjs`, `helpers/playwright_worker.py`, `helpers/static_server.mjs`)**:
+   - Lazily starts **one** ephemeral-port (`127.0.0.1:0`) zero-side-effect static HTTP server (`static_server.mjs`) serving compiled `dist/`, mapping `/canon/*` and `/hf-cdn/canon/*` to local `/home/antigravity/.cache/sarva-canon/canon/`, and mapping `/translations/*` & `/hf-cdn/translations/*` ONLY to a real resolved local static translations dir (else returning `404`). Rejects raw path-traversal (`..`, `%2e%2e`, `%00`) with `403` and malformed URI encodings with `400` before URL normalization, never spawns `backend/tts_server.py`, never touches `public/audio/cache/`, and intentionally exposes **no** live `/api/translate` endpoint.
+   - Lazily launches **one** persistent Python Playwright Chromium worker (`playwright 1.65.2` + `/opt/ms-playwright/chromium-1255`) in an isolated POSIX process group communicating via newline-delimited JSON-RPC over stdin/stdout. Each test runs in a brand-new isolated `BrowserContext` (1440×900) closed in `finally` while reusing the single pooled Chromium process.
+   - Separates full body text (`text`) from non-dhāraṇī prose (`proseText`, stripping `kind='d'` blocks and UI chrome), scopes `lang`/`dir`/RTL inspection strictly to the scripture body (excluding toolbar badges), supports genuine non-blocking gzipped deferred routes (`defer_key` / `release_deferred_route`) for overlapping race-condition tests, and uses smart phase-based timeouts and opaque-box ARIA/role/semantic locators.
+
+> **IMPORTANT — Build Before UI E2E Runs**: Browser UI tests (Layer 2) serve the compiled production bundle in `dist/`. Whenever implementation code in `src/` or corpus assets in `public/corpus/` change (e.g., after M1/M2/M5 or during M6), run **`npm run build`** before executing browser E2E tiers so `dist/` reflects the latest build!
+
+---
+
+## 4. CLI Usage & Exit Code Contract
+
+### Entrypoint: `node tests/e2e/merits_and_translations/run_suite.mjs`
+
+| Command | Description |
+|---------|-------------|
+| `node tests/e2e/merits_and_translations/run_suite.mjs --validate-suite` | Structural + anti-stub self-validation (verifies tier counts, per-feature minimums, unique IDs, and executable assertions; exits `0` iff 0 validation errors). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --tier 1` | Runs **Tier 1: Feature Coverage** (`49` isolated happy-path tests). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --tier 2` | Runs **Tier 2: Boundary & Corner Cases** (`50` negative/adversarial tests). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --tier 3` | Runs **Tier 3: Cross-Feature Pairwise Combinations** (`14` integration tests). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --tier 4` | Runs **Tier 4: Real-World End-User Scenarios** (`8` full Chromium workflows). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --tier 5` | Runs **Tier 5: Adversarial Hardening** (populated in M6 Phase 2). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --all` | Runs all Tiers 1–4 (`121` tests, plus Tier 5 once populated). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --feature <F-M1..F-OPS>` | Filters execution to a single feature area (`F-M1..F-M3`, `F-T1..F-T4`, `F-DB`, `F-OPS`). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --id <testId>` | Runs one specific test by ID (e.g., `--id T1-FDB-01`). |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --all --json` | Prints structured JSON report only to stdout. |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --all --json /tmp/report.json` | Writes structured JSON report to `/tmp/report.json` AND prints concise human summary to stdout. |
+| `node tests/e2e/merits_and_translations/run_suite.mjs --timeout 60000` | Overrides default per-test timeout (default `45000` ms; Tier 4 scenarios extend up to `60–90s`). |
+
+**Exit Code Contract**: Exits `0` if and only if `failed === 0 && total > 0` (or `errors.length === 0` under `--validate-suite`). Any failure, timeout, or invalid CLI flag exits non-zero (`1` / `2`).
+
+---
+
+## 5. Directory Layout & Zero-Interference Guarantees
+
+```text
+tests/e2e/merits_and_translations/
+├── run_suite.mjs                 # Unified Node ESM CLI runner
+├── tier1_feature_coverage.mjs    # Tier 1: 49 isolated happy-path tests (F-M1..F-OPS, incl. F-DB)
+├── tier2_boundary_corner.mjs     # Tier 2: 50 boundary, EXC-01..10, shard & zero-live-API tests
+├── tier3_cross_feature.mjs       # Tier 3: 14 cross-feature pairwise integration tests
+├── tier4_real_world.mjs          # Tier 4: 8 full end-user Chromium workflows
+├── tier5_adversarial.mjs         # Tier 5: empty [] hook for Final Milestone M6 Phase 2
+└── helpers/
+    ├── gold_benchmark.mjs        # Verified 0-based CBETA fixtures, Tier-4 DB13–DB16 IDs, 30-mode & 27-lang rules
+    ├── harness.mjs               # Gzip/shard loaders, opencc-js normalizer, tsImport wrapper, script/dhāraṇī/zero-API validators, RuntimeContext
+    ├── static_server.mjs         # Ephemeral-port (127.0.0.1:0) zero-side-effect static dist/canon/translations server
+    ├── playwright_client.mjs     # Node JSON-RPC client managing pooled Python Playwright worker & process-group teardown
+    └── playwright_worker.py      # Headless Chromium worker (fresh BrowserContext per test, opaque-box locators)
+```
+
+### Zero-Interference Rules
+- **`npx tsc --noEmit -p .`**: `tsconfig.json` includes only `["src"]`; nothing under `tests/e2e/merits_and_translations/` is compiled by `tsc`.
+- **`npx vitest run`**: No file under `tests/e2e/merits_and_translations/` matches `*.test.*` or `*.spec.*`; Vitest never collects these files.
+- **`pytest`**: No Python file matches `test_*.py` or `*_test.py`; Pytest never collects helper scripts.
+
+### Key Verified Canonical Fixture Guardrails
+- `T13n0412` slander curse (`EXC-08`) is **0-based `para[72]`** (UI `第 73 段`), whereas **0-based `para[73]`** is a genuine positive merit paragraph.
+- `T09n0262` contains **two** Ming Yongle prefaces: `para[1..5]` (plus Tang Daoxuan `para[6..9]`) AND mid-file **`para[488..490]`** (`御製觀世音普門品經序`).
+- `T20n1060` Ming Yongle preface spans **`para[1..13]`**.
+- Exact unique corpus keys = **`9,298`** (`5,017` CBETA + `4,281` unique non-CBETA across `shard-curated`, `shard-12db`, `shard-gretil`).
+- Genuine `kind === 'd'` dhāraṇī indices exclude `T20n1153[75]` (collation note `(已上題目見于別本)`): `T20n1153[30,45..48,62,68,69]`, `T19n0967[21,38,39]`, `T20n1060[53,130,134]`, `T08n0251[14]`, `T08n0235[131]`, `T12n0366[25]`, `T09n0262[559]`.

@@ -7,7 +7,17 @@
  * - 支持在弹窗内直读全文，或一键切入主阅读器（含陀罗尼经典自动呈现「原文+陀罗尼」，无陀罗尼经典呈现纯净原文）
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Search, Loader2, ExternalLink, X, AlertTriangle, BookOpen, Sparkles } from 'lucide-react';
+import {
+  Library,
+  Search,
+  Loader2,
+  ExternalLink,
+  X,
+  AlertTriangle,
+  BookOpen,
+  Sparkles,
+  RotateCcw,
+} from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem, CanonTextFile } from '../../core/canon/canonLibraryTypes';
 import {
@@ -30,8 +40,39 @@ import {
 } from '../../services/corpus/meritsService';
 import {
   findMeritMatchesInParagraphs,
+  type ExtractedMeritSentence,
   type MeritHighlightSpan,
 } from '../../core/merits/meritHighlighter';
+import { normalizeLiteralSearchText } from '../../core/search/searchEngine';
+import {
+  alignScriptureParagraphs,
+  convertTradToSimp,
+  getScriptureLanguageMeta,
+  getScriptureLanguageMetaOrDefault,
+  isStaticDbScriptureLangCode,
+  isValidScriptureLangCode,
+  mapUtf16SpanAcrossConvertedText,
+  type ScriptureLangCode,
+} from '../../core/translations/languageCatalog';
+import {
+  getAvailableLanguagesForScripture,
+  loadScriptureTranslation,
+  loadTranslationManifest,
+  type ScriptureTranslationFile,
+  type ScriptureTranslationLoadResult,
+  type TranslationManifest,
+} from '../../services/translations/scriptureTranslationService';
+import {
+  SCRIPTURE_BILINGUAL_KEY,
+  SCRIPTURE_LANG_KEY,
+  SCRIPTURE_PREFS_CHANGE_EVENT,
+  loadScriptureBilingual,
+  loadScriptureLang,
+  saveScriptureBilingual,
+  saveScriptureLang,
+  type ScripturePrefsChangeDetail,
+} from '../../services/storage/storageService';
+import { ScriptureLanguageSwitcher } from '../reader/ScriptureLanguageSwitcher';
 
 interface CanonLibraryProps {
   allEntries: DharaniEntry[];
@@ -418,13 +459,34 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
   );
 };
 
+interface MappedCanonMeritSpan extends MeritHighlightSpan {
+  canonicalStart?: number;
+}
+
+function renderCanonTextWithQueryHighlight(text: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) =>
+    part.toLowerCase() === q.toLowerCase() ? (
+      <mark key={idx} className="orig-query-mark">
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 function renderCanonParaWithMerits(
   paraIdx: number,
   text: string,
-  spans: MeritHighlightSpan[] | undefined,
+  spans: MappedCanonMeritSpan[] | undefined,
   enabled: boolean,
   summaryTooltip?: string,
-  focusedTarget?: { paraIndex: number; start?: number; end?: number } | null
+  focusedTarget?: { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null
 ): React.ReactNode {
   if (!enabled || !spans || spans.length === 0) return text;
   const nodes: React.ReactNode[] = [];
@@ -443,19 +505,18 @@ function renderCanonParaWithMerits(
           (focusedTarget.start === undefined ||
             (s <= focusedTarget.start + 4 && e >= (focusedTarget.end ?? focusedTarget.start) - 4))
       );
+      const dataSpanStart = sp.canonicalStart ?? s;
       nodes.push(
         <mark
           key={`m-${idx}`}
-          data-merit-span={`${paraIdx}-${s}`}
+          data-merit-span={`${paraIdx}-${dataSpanStart}`}
           className={`orig-merit-mark ${isVerified ? 'is-verified' : ''} ${isFocused ? 'is-focused' : ''}`}
-          title={
-            isVerified
-              ? `原典核验核心功德句${summaryTooltip ? ` · 精要：${summaryTooltip}` : ''}`
-              : '经文功德利益原句'
-          }
+          title={`原典核验功德句${sp.archetypeLabelZh ? `（${sp.archetypeLabelZh}）` : ''}${summaryTooltip ? ` · 精要：${summaryTooltip}` : ''}`}
         >
           {(isVerified || isFocused) && (
-            <span className="orig-merit-badge-inline">{isFocused ? '当前定位' : '功德'}</span>
+            <span className="orig-merit-badge-inline">
+              {isFocused ? '当前定位' : sp.archetypeLabelZh || '功德'}
+            </span>
           )}
           {text.slice(s, e)}
         </mark>
@@ -469,15 +530,71 @@ function renderCanonParaWithMerits(
   return nodes;
 }
 
-const CanonTextView: React.FC<{
+type CanonTranslationViewState =
+  | { status: 'idle' }
+  | { status: 'loading'; lang: ScriptureLangCode; scriptureId: string }
+  | { status: 'ready'; data: ScriptureTranslationFile }
+  | { status: 'unavailable'; reason: string; lang: ScriptureLangCode; scriptureId: string }
+  | { status: 'error'; message: string; lang: ScriptureLangCode; scriptureId: string };
+
+function buildInitialCanonTranslationState(
+  initialResult: ScriptureTranslationLoadResult | null | undefined,
+  lang: ScriptureLangCode,
+  scriptureId: string,
+  initialManifest?: TranslationManifest | null
+): CanonTranslationViewState {
+  if (initialResult) {
+    if (initialResult.status === 'ready') {
+      return { status: 'ready', data: initialResult.data };
+    }
+    if (initialResult.status === 'unavailable') {
+      return { status: 'unavailable', reason: initialResult.reason, lang, scriptureId };
+    }
+    return { status: 'error', message: initialResult.message, lang, scriptureId };
+  }
+  if (
+    isStaticDbScriptureLangCode(lang) &&
+    initialManifest !== undefined &&
+    initialManifest !== null &&
+    !getAvailableLanguagesForScripture(initialManifest, scriptureId).includes(lang)
+  ) {
+    return { status: 'unavailable', reason: 'not-in-manifest', lang, scriptureId };
+  }
+  return { status: 'idle' };
+}
+
+export interface CanonTextViewProps {
   item: CanonCatalogItem;
   entries: DharaniEntry[];
   onOpenEntry?: (entry: DharaniEntry) => void;
   onOpenCanonInReader?: (item: CanonCatalogItem) => void;
   onClose: () => void;
-}> = ({ item, entries, onOpenEntry, onOpenCanonInReader, onClose }) => {
-  const [text, setText] = useState<CanonTextFile | null>(null);
-  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  /** Optional preloaded state for deterministic SSR / unit testing */
+  initialText?: CanonTextFile | null;
+  initialMeritIndex?: MeritsIndexPayload | null;
+  initialLanguage?: ScriptureLangCode;
+  initialBilingual?: boolean;
+  initialManifest?: TranslationManifest | null;
+  initialTranslationResult?: ScriptureTranslationLoadResult | null;
+}
+
+export const CanonTextView: React.FC<CanonTextViewProps> = ({
+  item,
+  entries,
+  onOpenEntry,
+  onOpenCanonInReader,
+  onClose,
+  initialText,
+  initialMeritIndex,
+  initialLanguage,
+  initialBilingual,
+  initialManifest,
+  initialTranslationResult,
+}) => {
+  const [text, setText] = useState<CanonTextFile | null>(() => initialText ?? null);
+  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(
+    () => initialMeritIndex ?? null
+  );
   const [highlightedPara, setHighlightedPara] = useState<number | null>(null);
   const [focusedMeritTarget, setFocusedMeritTarget] = useState<{
     paraIndex: number;
@@ -490,32 +607,313 @@ const CanonTextView: React.FC<{
   const [inModalQuery, setInModalQuery] = useState('');
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  // ── 30-Mode Static Pre-Built Scripture Language State ───────────────────
+  const [selectedLang, setSelectedLang] = useState<ScriptureLangCode>(
+    () => initialLanguage ?? loadScriptureLang()
+  );
+  const [bilingual, setBilingual] = useState<boolean>(
+    () => initialBilingual ?? loadScriptureBilingual()
+  );
+  const [manifest, setManifest] = useState<TranslationManifest | null>(
+    () => initialManifest ?? null
+  );
+  const [manifestSettled, setManifestSettled] = useState<boolean>(
+    () => initialManifest !== undefined
+  );
+  const [manifestLoading, setManifestLoading] = useState<boolean>(false);
+  const [translationRetryNonce, setTranslationRetryNonce] = useState<number>(0);
+  const [translationState, setTranslationState] = useState<CanonTranslationViewState>(() =>
+    buildInitialCanonTranslationState(
+      initialTranslationResult,
+      initialLanguage ?? loadScriptureLang(),
+      item.id,
+      initialManifest
+    )
+  );
+
+  const translationReqIdRef = useRef<number>(0);
+  const skipFirstTextLoadRef = useRef<boolean>(initialText !== undefined);
+  const skipFirstTranslationLoadRef = useRef<boolean>(Boolean(initialTranslationResult));
+  const loadedTranslationKeyRef = useRef<string | null>(
+    initialTranslationResult?.status === 'ready'
+      ? `${initialTranslationResult.data.id}::${initialTranslationResult.data.lang}`
+      : null
+  );
+
+  // Keep language & bilingual toggles synced across simultaneous reader/modal views
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePrefsChange = (event: Event) => {
+      const detail = (event as CustomEvent<ScripturePrefsChangeDetail>).detail;
+      if (detail?.lang && isValidScriptureLangCode(detail.lang)) {
+        setSelectedLang(detail.lang);
+        setTranslationRetryNonce(0);
+      }
+      if (typeof detail?.bilingual === 'boolean') {
+        setBilingual(detail.bilingual);
+      }
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null) {
+        setSelectedLang(loadScriptureLang());
+        setBilingual(loadScriptureBilingual());
+        setTranslationRetryNonce(0);
+      } else if (event.key === SCRIPTURE_LANG_KEY) {
+        setSelectedLang(loadScriptureLang());
+        setTranslationRetryNonce(0);
+      } else if (event.key === SCRIPTURE_BILINGUAL_KEY) {
+        setBilingual(loadScriptureBilingual());
+      }
+    };
+    window.addEventListener(SCRIPTURE_PREFS_CHANGE_EVENT, handlePrefsChange);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(SCRIPTURE_PREFS_CHANGE_EVENT, handlePrefsChange);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  // Load canonical CBETA text & merits index with unmount/item-change cancellation
+  useEffect(() => {
+    if (skipFirstTextLoadRef.current) {
+      skipFirstTextLoadRef.current = false;
+      return;
+    }
+    let cancelled = false;
     setText(null);
     setError(null);
     setHighlightedPara(null);
     setFocusedMeritTarget(null);
     setMeritCursor(0);
     loadCanonText(item)
-      .then(setText)
-      .catch((e) => setError(String(e?.message || e)));
-    loadMeritsFullIndex()
-      .then(setMeritIndex)
-      .catch(() => {});
-  }, [item]);
+      .then((res) => {
+        if (!cancelled) setText(res);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(String(e?.message || e));
+      });
+    if (initialMeritIndex === undefined) {
+      loadMeritsFullIndex()
+        .then((idx) => {
+          if (!cancelled) setMeritIndex(idx);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [item, initialMeritIndex]);
+
+  // Load static pre-built translation manifest once (unless preloaded)
+  useEffect(() => {
+    if (initialManifest !== undefined) {
+      setManifestSettled(true);
+      return;
+    }
+    let cancelled = false;
+    setManifestLoading(true);
+    loadTranslationManifest()
+      .then((res) => {
+        if (!cancelled) setManifest(res);
+      })
+      .catch(() => {
+        if (!cancelled) setManifest(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setManifestLoading(false);
+          setManifestSettled(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialManifest]);
+
+  const handleSelectLang = (nextLang: ScriptureLangCode) => {
+    setSelectedLang(nextLang);
+    saveScriptureLang(nextLang);
+    setTranslationRetryNonce(0);
+  };
+
+  const handleToggleBilingual = (next: boolean) => {
+    setBilingual(next);
+    saveScriptureBilingual(next);
+  };
+
+  const availableLanguages = useMemo(
+    () => getAvailableLanguagesForScripture(manifest, item.id),
+    [manifest, item.id]
+  );
+
+  // Race-safe static pre-built translation loader (ZERO dynamic inference calls)
+  useEffect(() => {
+    if (skipFirstTranslationLoadRef.current) {
+      skipFirstTranslationLoadRef.current = false;
+      return;
+    }
+
+    const reqId = ++translationReqIdRef.current;
+    let cancelled = false;
+
+    if (!isStaticDbScriptureLangCode(selectedLang)) {
+      loadedTranslationKeyRef.current = null;
+      setTranslationState({ status: 'idle' });
+      return;
+    }
+
+    if (!manifestSettled && translationRetryNonce === 0) {
+      setTranslationState({
+        status: 'loading',
+        lang: selectedLang,
+        scriptureId: item.id,
+      });
+      return;
+    }
+
+    if (
+      manifest !== null &&
+      translationRetryNonce === 0 &&
+      !getAvailableLanguagesForScripture(manifest, item.id).includes(selectedLang)
+    ) {
+      loadedTranslationKeyRef.current = null;
+      setTranslationState({
+        status: 'unavailable',
+        reason: 'not-in-manifest',
+        lang: selectedLang,
+        scriptureId: item.id,
+      });
+      return;
+    }
+
+    const targetKey = `${item.id}::${selectedLang}`;
+    if (loadedTranslationKeyRef.current === targetKey && translationRetryNonce === 0) {
+      return;
+    }
+
+    setTranslationState({
+      status: 'loading',
+      lang: selectedLang,
+      scriptureId: item.id,
+    });
+
+    loadScriptureTranslation(item.id, selectedLang)
+      .then((res) => {
+        if (cancelled || reqId !== translationReqIdRef.current) return;
+        if (res.status === 'ready') {
+          if (res.data.id === item.id && res.data.lang === selectedLang) {
+            loadedTranslationKeyRef.current = targetKey;
+            setTranslationState({ status: 'ready', data: res.data });
+          } else {
+            loadedTranslationKeyRef.current = null;
+            setTranslationState({
+              status: 'error',
+              message: '静态译本元数据与当前经卷不匹配',
+              lang: selectedLang,
+              scriptureId: item.id,
+            });
+          }
+        } else if (res.status === 'unavailable') {
+          loadedTranslationKeyRef.current = null;
+          setTranslationState({
+            status: 'unavailable',
+            reason: res.reason,
+            lang: selectedLang,
+            scriptureId: item.id,
+          });
+        } else {
+          loadedTranslationKeyRef.current = null;
+          setTranslationState({
+            status: 'error',
+            message: res.message,
+            lang: selectedLang,
+            scriptureId: item.id,
+          });
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled || reqId !== translationReqIdRef.current) return;
+        loadedTranslationKeyRef.current = null;
+        setTranslationState({
+          status: 'error',
+          message: err instanceof Error ? err.message : String(err),
+          lang: selectedLang,
+          scriptureId: item.id,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [item.id, selectedLang, manifest, manifestSettled, translationRetryNonce]);
+
+  const activeLangMeta = useMemo(
+    () => getScriptureLanguageMetaOrDefault(selectedLang),
+    [selectedLang]
+  );
+
+  const activeTranslation = useMemo(() => {
+    if (translationState.status !== 'ready') return null;
+    if (translationState.data.lang !== selectedLang || translationState.data.id !== item.id) {
+      return null;
+    }
+    return translationState.data;
+  }, [translationState, selectedLang, item.id]);
+
+  const isShowingTranslation = Boolean(!activeLangMeta.isInstant && activeTranslation);
+  const isShowingSimplified = selectedLang === 'lzh-Hans';
+
+  const alignedParagraphs = useMemo(() => {
+    if (!text || !isShowingTranslation || !activeTranslation) return null;
+    return alignScriptureParagraphs(text.paragraphs, activeTranslation.paragraphs);
+  }, [text, isShowingTranslation, activeTranslation]);
+
+  const simplifiedParagraphs = useMemo(() => {
+    if (!text || !isShowingSimplified) return null;
+    return text.paragraphs.map(([, t]) => convertTradToSimp(t));
+  }, [text, isShowingSimplified]);
+
+  // Precompute canonical dhāraṇī block indices so search filtering never shifts `data-dharani`
+  const dharaniIndexByPara = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!text) return map;
+    let dIdx = 0;
+    text.paragraphs.forEach(([kind], i) => {
+      if (kind === 'd') {
+        map.set(i, dIdx++);
+      }
+    });
+    return map;
+  }, [text]);
 
   const meritProfile = useMemo(
     () => lookupFullMerit(meritIndex, item.id, item.id),
     [meritIndex, item.id]
   );
+  const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
 
+  // HARD INVARIANT (M2 boundary): Keep merit matches strictly anchored to canonical text.paragraphs!
   const meritMatches = useMemo(() => {
     if (!text || !meritProfile?.hasMerits) return null;
     return findMeritMatchesInParagraphs(
       text.paragraphs.map(([kind, t]) => ({ kind, text: t })),
-      meritProfile
+      meritProfile,
+      { sourceId: item.id, sourceLang: 'lzh' }
     );
-  }, [text, meritProfile]);
+  }, [text, meritProfile, item.id]);
+
+  const meritSentencesByPara = useMemo(() => {
+    const map = new Map<number, ExtractedMeritSentence[]>();
+    if (!meritMatches) return map;
+    for (const sent of meritMatches.sentences) {
+      const arr = map.get(sent.paraIndex);
+      if (arr) arr.push(sent);
+      else map.set(sent.paraIndex, [sent]);
+    }
+    return map;
+  }, [meritMatches]);
+
+  const primaryVerifiedSent = meritMatches?.sentences[0] ?? null;
 
   const jumpToDharani = (k: number) =>
     bodyRef.current
@@ -523,6 +921,7 @@ const CanonTextView: React.FC<{
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   const jumpToPara = (paraIdx: number, start?: number, end?: number) => {
+    setInModalQuery('');
     setShowMeritMarks(true);
     setHighlightedPara(paraIdx);
     setFocusedMeritTarget({ paraIndex: paraIdx, start, end });
@@ -537,35 +936,105 @@ const CanonTextView: React.FC<{
   };
 
   const stepMeritPara = (delta: 1 | -1) => {
-    if (!meritMatches || meritMatches.orderedParaIndices.length === 0) return;
-    const len = meritMatches.orderedParaIndices.length;
+    if (!meritMatches || meritMatches.sentences.length === 0) return;
+    const len = meritMatches.sentences.length;
     const next = (meritCursor + delta + len) % len;
+    const sent = meritMatches.sentences[next];
     setMeritCursor(next);
-    jumpToPara(meritMatches.orderedParaIndices[next]);
+    jumpToPara(sent.paraIndex, sent.start, sent.end);
   };
 
-  let dIndex = 0;
-  const q = inModalQuery.trim().toLowerCase();
+  const qRaw = inModalQuery.trim();
+  const qLower = qRaw.toLowerCase();
+  const qLit = qRaw ? normalizeLiteralSearchText(qRaw) : '';
+
+  const filteredParagraphIndices = useMemo(() => {
+    if (!text) return [];
+    const indices: number[] = [];
+    for (let i = 0; i < text.paragraphs.length; i++) {
+      const [, origText] = text.paragraphs[i];
+      if (!qLower) {
+        indices.push(i);
+        continue;
+      }
+      let hay: string;
+      if (alignedParagraphs) {
+        const disp = alignedParagraphs[i]?.displayText ?? origText;
+        hay = bilingual ? `${disp} ${origText}` : disp;
+      } else if (simplifiedParagraphs) {
+        hay = `${simplifiedParagraphs[i] ?? origText} ${origText}`;
+      } else {
+        hay = origText;
+      }
+      if (
+        hay.toLowerCase().includes(qLower) ||
+        (qLit && normalizeLiteralSearchText(hay).includes(qLit))
+      ) {
+        indices.push(i);
+      }
+    }
+    return indices;
+  }, [text, qLower, qLit, alignedParagraphs, simplifiedParagraphs, bilingual]);
+
+  const displayedTitle = isShowingTranslation && activeTranslation
+    ? activeTranslation.title
+    : isShowingSimplified
+      ? convertTradToSimp(item.title)
+      : item.title;
+
+  const displayedByline = isShowingTranslation && activeTranslation
+    ? activeTranslation.byline || item.byline
+    : isShowingSimplified
+      ? convertTradToSimp(item.byline)
+      : item.byline;
+
+  const bodyLangAttr =
+    isShowingTranslation && !bilingual
+      ? activeLangMeta.htmlLang
+      : isShowingSimplified
+        ? 'zh-Hans'
+        : 'zh-Hant';
+  const bodyDirAttr = isShowingTranslation && !bilingual ? activeLangMeta.dir : 'ltr';
 
   return (
     <div
       className="modal-overlay"
       role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
       aria-label={`${item.title} 原文全文`}
       onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+        }
+      }}
     >
       <div className="modal-content canon-text-modal" onClick={(e) => e.stopPropagation()}>
         <div className="canon-text-head">
           <div>
-            <h3>
-              {item.title} <small>({item.id})</small>
+            <h3
+              lang={isShowingTranslation ? activeLangMeta.htmlLang : isShowingSimplified ? 'zh-Hans' : 'zh-Hant'}
+              dir={isShowingTranslation ? activeLangMeta.dir : 'ltr'}
+            >
+              {displayedTitle} <small dir="ltr">({item.id})</small>
             </h3>
-            <div className="canon-text-byline">
-              {item.byline} · {CBETA_COLLECTION_ZH[item.collection] ?? item.collection} ·{' '}
+            {isShowingTranslation && activeTranslation && activeTranslation.title !== item.title && (
+              <div className="canon-text-orig-title-sub" dir="ltr">
+                原题：{item.title}
+              </div>
+            )}
+            <div className="canon-text-byline" dir="ltr">
+              <bdi dir={isShowingTranslation ? activeLangMeta.dir : 'ltr'}>{displayedByline}</bdi> ·{' '}
+              {CBETA_COLLECTION_ZH[item.collection] ?? item.collection} ·{' '}
               {item.dharani > 0 ? `含陀罗尼 ${item.dharani} 段` : '无陀罗尼纯经文'}
             </div>
           </div>
-          <div className="canon-text-actions" style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div
+            className="canon-text-actions"
+            style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}
+          >
             {onOpenCanonInReader && (
               <button
                 type="button"
@@ -594,7 +1063,48 @@ const CanonTextView: React.FC<{
           </div>
         </div>
 
-        {meritProfile?.hasMerits && meritProfile.shortSummaryZh && (
+        {/* Unified 30-Mode Scripture Language Switcher & Search Toolbar (above merit card & scroll body) */}
+        <div className="canon-text-toolbar" dir="ltr">
+          <ScriptureLanguageSwitcher
+            selectedLang={selectedLang}
+            onSelectLang={handleSelectLang}
+            bilingual={bilingual}
+            onToggleBilingual={handleToggleBilingual}
+            scriptureId={item.id}
+            availableLanguages={availableLanguages}
+            manifestLoading={manifestLoading}
+            translationLoading={translationState.status === 'loading'}
+            isClassicalChineseSource={true}
+            align="left"
+          />
+          <div className="canon-text-search-wrap">
+            <Search size={13} className="canon-text-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="canon-text-search-input"
+              aria-label="在本经全文中搜索词句"
+              value={inModalQuery}
+              onChange={(e) => setInModalQuery(e.target.value)}
+              placeholder={
+                isShowingTranslation
+                  ? `在${activeLangMeta.zhName}译文中搜索词句…`
+                  : '在本经全文中搜索词句…'
+              }
+            />
+            {inModalQuery && (
+              <button
+                type="button"
+                className="canon-text-search-clear"
+                aria-label="清空搜索"
+                onClick={() => setInModalQuery('')}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {meritProfile?.hasMerits && meritSummaryZh && (
           <div className="canon-modal-merit-card">
             <div className="canon-modal-merit-head">
               <span className="canon-modal-merit-title">
@@ -602,17 +1112,19 @@ const CanonTextView: React.FC<{
               </span>
               <span className="canon-merit-tags">
                 {meritProfile.tags.map((tg) => (
-                  <span key={tg} className="canon-merit-tag">{tg}</span>
+                  <span key={tg} className="canon-merit-tag">
+                    {tg}
+                  </span>
                 ))}
               </span>
-              {meritMatches && meritMatches.orderedParaIndices.length > 0 && (
+              {meritMatches && meritMatches.sentences.length > 0 && (
                 <span className="orig-merit-toolbar-group">
                   <button
                     type="button"
                     className="canon-merit-jump-btn"
                     onClick={() => setShowMeritMarks((v) => !v)}
                   >
-                    {showMeritMarks ? '已标亮' : '显示'}原文功德句 ({meritMatches.orderedParaIndices.length}处)
+                    {showMeritMarks ? '已标亮' : '显示'}原文功德句 ({meritMatches.sentences.length}处)
                   </button>
                   <button
                     type="button"
@@ -636,7 +1148,7 @@ const CanonTextView: React.FC<{
                 {formatMeritProvenanceLabel(meritProfile.provenance)}
               </span>
             </div>
-            <div className="canon-modal-merit-summary">{meritProfile.shortSummaryZh}</div>
+            <div className="canon-modal-merit-summary">{meritSummaryZh}</div>
             {meritProfile.bulletPointsZh.length > 0 && (
               <ul className="canon-modal-merit-bullets">
                 {meritProfile.bulletPointsZh.map((bp, i) => (
@@ -646,32 +1158,47 @@ const CanonTextView: React.FC<{
             )}
             {meritProfile.practiceConditionZh && (
               <div className="canon-modal-merit-cond">
-                <strong>修持条件：</strong>{meritProfile.practiceConditionZh}
+                <strong>修持条件：</strong>
+                {meritProfile.practiceConditionZh}
               </div>
             )}
-            {meritProfile.evidenceQuotes?.[0]?.quote && (
+            {primaryVerifiedSent && (
               <div className="canon-modal-merit-quote">
-                <span>原典依据：「{meritProfile.evidenceQuotes[0].quote}」</span>
-                {((typeof meritProfile.evidenceQuotes[0].paraIndex === 'number' &&
-                  meritProfile.evidenceQuotes[0].paraIndex >= 0) ||
-                  meritMatches?.verifiedParaIndex !== null) && (
-                  <button
-                    type="button"
-                    className="canon-merit-jump-btn"
-                    onClick={() => {
-                      const target =
-                        meritMatches?.verifiedParaIndex ??
-                        meritProfile.evidenceQuotes[0].paraIndex ??
-                        0;
-                      jumpToPara(target);
-                    }}
-                  >
-                    定位原文高亮该句 →
-                  </button>
-                )}
+                <span>
+                  原典依据：
+                  {primaryVerifiedSent.archetype && primaryVerifiedSent.archetypeLabelZh && (
+                    <span
+                      className="canon-merit-tag"
+                      data-merit-archetype={primaryVerifiedSent.archetype}
+                      style={{
+                        marginRight: '0.35rem',
+                        background: 'var(--accent-lapis-soft, rgba(29, 78, 107, 0.09))',
+                        color: 'var(--accent-lapis, #1d4e6b)',
+                        borderColor: 'var(--accent-lapis-border, rgba(29, 78, 107, 0.26))',
+                      }}
+                    >
+                      {primaryVerifiedSent.archetypeLabelZh}
+                    </span>
+                  )}
+                  「{primaryVerifiedSent.text}」
+                </span>
+                <button
+                  type="button"
+                  className="canon-merit-jump-btn"
+                  onClick={() => {
+                    setMeritCursor(0);
+                    jumpToPara(
+                      primaryVerifiedSent.paraIndex,
+                      primaryVerifiedSent.start,
+                      primaryVerifiedSent.end
+                    );
+                  }}
+                >
+                  定位原文高亮该句 →
+                </button>
               </div>
             )}
-            {meritMatches && meritMatches.sentences.length > 0 && (
+            {meritMatches && meritMatches.sentences.length > 0 ? (
               <details className="canon-modal-merit-sentences">
                 <summary>
                   查看本经原典功德原句汇总（共 {meritMatches.sentences.length} 句 · 点击任一句直达原文高亮）
@@ -681,15 +1208,34 @@ const CanonTextView: React.FC<{
                     <li key={sent.id}>
                       <button
                         type="button"
-                        className={`merit-quote-agg-item ${sent.kind === 'verified' ? 'is-verified' : ''}`}
-                        onClick={() => jumpToPara(sent.paraIndex, sent.start, sent.end)}
+                        className="merit-quote-agg-item is-verified"
+                        onClick={() => {
+                          setMeritCursor(idx);
+                          jumpToPara(sent.paraIndex, sent.start, sent.end);
+                        }}
                       >
                         <div className="merit-quote-agg-meta">
                           <span className="merit-quote-agg-num">#{idx + 1}</span>
-                          {sent.kind === 'verified' && (
-                            <span className="merit-quote-agg-badge">核心核验</span>
+                          <span className="merit-quote-agg-badge">原典核验</span>
+                          {sent.archetype && sent.archetypeLabelZh && (
+                            <span
+                              className="canon-merit-tag"
+                              data-merit-archetype={sent.archetype}
+                              style={{
+                                background:
+                                  'var(--accent-lapis-soft, rgba(29, 78, 107, 0.09))',
+                                color: 'var(--accent-lapis, #1d4e6b)',
+                                borderColor:
+                                  'var(--accent-lapis-border, rgba(29, 78, 107, 0.26))',
+                              }}
+                            >
+                              {sent.archetypeLabelZh}
+                            </span>
                           )}
-                          <span className="merit-quote-agg-loc">第 {sent.paraIndex + 1} 段</span>
+                          <span className="merit-quote-agg-loc">
+                            第 {sent.paraIndex + 1} 段
+                            {sent.sectionHeading ? ` · ${sent.sectionHeading.slice(0, 22)}` : ''}
+                          </span>
                           <span className="merit-quote-agg-jump">定位高亮 →</span>
                         </div>
                         <div className="merit-quote-agg-text">
@@ -700,27 +1246,29 @@ const CanonTextView: React.FC<{
                   ))}
                 </ol>
               </details>
+            ) : (
+              text &&
+              meritMatches && (
+                <div
+                  className="merit-quotes-agg-empty"
+                  role="status"
+                  style={{
+                    marginTop: '0.45rem',
+                    padding: '0.5rem 0.7rem',
+                    borderRadius: '6px',
+                    background: 'var(--bg-elevated)',
+                    border: '1px dashed var(--border-subtle)',
+                    lineHeight: 1.55,
+                  }}
+                >
+                  <span>
+                    当前原典版本未逐字匹配到经核验的功德利益原句（已停用模糊推断，仅呈现逐字核验原句）。
+                  </span>
+                </div>
+              )
             )}
           </div>
         )}
-
-        <div style={{ padding: '0.5rem 1rem', borderBottom: '1px solid var(--border-subtle)' }}>
-          <input
-            type="search"
-            value={inModalQuery}
-            onChange={(e) => setInModalQuery(e.target.value)}
-            placeholder="在本经全文中搜索词句…"
-            style={{
-              width: '100%',
-              padding: '0.38rem 0.65rem',
-              borderRadius: '6px',
-              border: '1px solid var(--border-subtle)',
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: '0.84rem',
-            }}
-          />
-        </div>
 
         {(entries.length > 0 || (text && text.dharani.length > 0)) && (
           <div className="canon-dharani-index">
@@ -748,41 +1296,363 @@ const CanonTextView: React.FC<{
         )}
 
         <div className="canon-text-body" ref={bodyRef}>
+          {/* Static Translation Banners (always dir="ltr") */}
+          {translationState.status === 'loading' && (
+            <div className="scripture-translation-loading" role="status" dir="ltr">
+              <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+              <span>
+                正在加载静态学术译本（{activeLangMeta.zhName} · {activeLangMeta.nativeName}）…
+              </span>
+            </div>
+          )}
+
+          {translationState.status === 'unavailable' && !activeLangMeta.isInstant && (
+            <div className="scripture-translation-unavailable" role="status" dir="ltr">
+              <div className="scripture-translation-unavailable-text">
+                <strong>
+                  暂未收录「{activeLangMeta.zhName}（{activeLangMeta.nativeName}）」静态译本：
+                </strong>
+                《{item.title}》（<code>{item.id}</code>）尚未纳入该语种的离线静态学术译本库，下方仍为您提供原典原文阅读。
+                {availableLanguages.length > 0 && (
+                  <div className="scripture-translation-quick-langs">
+                    <span>本经已收录译本：</span>
+                    {availableLanguages.slice(0, 5).map((code) => {
+                      const m = getScriptureLanguageMeta(code);
+                      if (!m) return null;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          className="scripture-translation-quick-chip"
+                          onClick={() => handleSelectLang(m.code)}
+                        >
+                          {m.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="scripture-translation-unavailable-actions">
+                <button
+                  type="button"
+                  className="scripture-translation-reset-btn"
+                  onClick={() => handleSelectLang('original')}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>返回原典原文</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {translationState.status === 'error' && !activeLangMeta.isInstant && (
+            <div className="scripture-translation-unavailable is-error" role="status" dir="ltr">
+              <div className="scripture-translation-unavailable-text">
+                <strong>加载「{activeLangMeta.zhName}」静态译本失败：</strong>
+                {translationState.message}。下方仍为您提供原典原文阅读。
+              </div>
+              <div className="scripture-translation-unavailable-actions">
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  onClick={() => setTranslationRetryNonce((n) => n + 1)}
+                >
+                  重试
+                </button>
+                <button
+                  type="button"
+                  className="scripture-translation-reset-btn"
+                  onClick={() => handleSelectLang('original')}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>返回原典原文</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isShowingTranslation && activeTranslation && (
+            <div className="scripture-translation-provenance" role="note" dir="ltr">
+              <div className="scripture-translation-prov-main">
+                <span className="scripture-translation-prov-chip">
+                  {activeLangMeta.zhName} · {activeLangMeta.nativeName}
+                </span>
+                <span>静态学术译本库</span>
+                <span>模型：{activeTranslation.model}</span>
+                <span>标准：{activeTranslation.standard}</span>
+                {typeof activeTranslation.qaScore === 'number' && (
+                  <span className="scripture-translation-qa-badge">
+                    QA {activeTranslation.qaScore}/100
+                  </span>
+                )}
+              </div>
+              <span className="scripture-translation-prov-note">
+                段落 1:1 对齐 · 陀罗尼咒语五不翻原典保留
+              </span>
+            </div>
+          )}
+
           {error && (
-            <div className="canon-error">
+            <div className="canon-error" dir="ltr">
               <AlertTriangle size={16} /> 无法加载原文：{error}
             </div>
           )}
           {!text && !error && (
-            <div className="canon-loading">
+            <div className="canon-loading" dir="ltr">
               <Loader2 className="spin" size={16} /> 正在加载原文…
             </div>
           )}
-          {text?.paragraphs.map(([kind, t], i) => {
-            if (q && !t.toLowerCase().includes(q)) return null;
-            const hlClass = highlightedPara === i ? ' orig-merit-para-focus' : '';
-            const mSpans = meritMatches?.spansByPara.get(i);
-            if (kind === 'h') return <h4 key={i} data-para-idx={i} className={hlClass}>{t}</h4>;
-            if (kind === 'd') {
-              return (
-                <p key={i} data-para-idx={i} className={`canon-dharani${hlClass}`} data-dharani={dIndex++}>
-                  {t}
-                </p>
-              );
-            }
-            return (
-              <p key={i} data-para-idx={i} className={hlClass}>
-                {renderCanonParaWithMerits(
-                  i,
-                  t,
-                  mSpans,
-                  showMeritMarks && !q,
-                  meritProfile?.shortSummaryZh,
-                  focusedMeritTarget
-                )}
-              </p>
-            );
-          })}
+
+          {text && (
+            <div
+              className={isShowingTranslation ? 'scripture-translated-body' : undefined}
+              lang={bodyLangAttr}
+              dir={bodyDirAttr}
+              data-scripture-lang={
+                isShowingTranslation
+                  ? selectedLang
+                  : isShowingSimplified
+                    ? 'lzh-Hans'
+                    : 'original'
+              }
+            >
+              {filteredParagraphIndices.length === 0 ? (
+                <div className="meta-box" dir="ltr">
+                  未在当前{isShowingTranslation ? '译文' : '原文'}中找到匹配「{qRaw}」的段落。
+                </div>
+              ) : (
+                filteredParagraphIndices.map((i) => {
+                  const [kind, origText] = text.paragraphs[i];
+                  const hlClass = highlightedPara === i ? ' orig-merit-para-focus' : '';
+                  const mSpans = meritMatches?.spansByPara.get(i);
+                  const aligned = alignedParagraphs ? alignedParagraphs[i] : null;
+                  const simpText = simplifiedParagraphs ? simplifiedParagraphs[i] : null;
+                  const dharaniIdx = dharaniIndexByPara.get(i);
+
+                  // ── Mode C & D: Active Static Translation (Bilingual OR Pure) ──
+                  if (isShowingTranslation && aligned) {
+                    // Hard Invariant: verbatim `kind === 'd'` dhāraṇī preservation
+                    if (kind === 'd') {
+                      return (
+                        <p
+                          key={i}
+                          data-para-idx={i}
+                          data-dharani={dharaniIdx}
+                          className={`canon-dharani${hlClass}`}
+                          lang="zh-Hant"
+                          dir="ltr"
+                        >
+                          <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
+                          {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
+                        </p>
+                      );
+                    }
+
+                    if (kind === 'h') {
+                      if (bilingual) {
+                        return (
+                          <div
+                            key={i}
+                            data-para-idx={i}
+                            className={`scripture-bilingual-pair is-head${hlClass}`}
+                            dir="ltr"
+                          >
+                            <div className="scripture-bilingual-col is-orig" lang="zh-Hant" dir="ltr">
+                              <h4>{renderCanonTextWithQueryHighlight(origText, qRaw)}</h4>
+                            </div>
+                            <div
+                              className="scripture-bilingual-col is-trans"
+                              lang={activeLangMeta.htmlLang}
+                              dir={activeLangMeta.dir}
+                            >
+                              <h4>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</h4>
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <h4 key={i} data-para-idx={i} className={hlClass || undefined}>
+                          {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
+                        </h4>
+                      );
+                    }
+
+                    const hasMeritCard = Boolean(
+                      showMeritMarks && mSpans && mSpans.length > 0 && !qLower
+                    );
+
+                    // Bilingual Parallel Mode: exact M2 highlights on Original col, clean translation on right
+                    if (bilingual) {
+                      return (
+                        <div
+                          key={i}
+                          data-para-idx={i}
+                          data-has-merit={hasMeritCard ? 'true' : undefined}
+                          className={[
+                            'scripture-bilingual-pair',
+                            hasMeritCard ? 'canon-para-merit-card' : '',
+                            highlightedPara === i ? 'orig-merit-para-focus' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          dir="ltr"
+                        >
+                          <div className="scripture-bilingual-col is-orig" lang="zh-Hant" dir="ltr">
+                            <p>
+                              {qRaw
+                                ? renderCanonTextWithQueryHighlight(origText, qRaw)
+                                : renderCanonParaWithMerits(
+                                    i,
+                                    origText,
+                                    mSpans,
+                                    showMeritMarks,
+                                    meritSummaryZh,
+                                    focusedMeritTarget
+                                  )}
+                            </p>
+                          </div>
+                          <div
+                            className="scripture-bilingual-col is-trans"
+                            lang={activeLangMeta.htmlLang}
+                            dir={activeLangMeta.dir}
+                          >
+                            <p>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</p>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // Pure Translation Mode: ZERO char-offset slicing on translated text!
+                    const paraMeritSents = meritSentencesByPara.get(i) ?? [];
+                    const distinctArchetypes = Array.from(
+                      new Set(
+                        (mSpans ?? [])
+                          .map((s) => s.archetypeLabelZh)
+                          .filter((lbl): lbl is string => Boolean(lbl))
+                      )
+                    );
+                    const origQuotesTooltip =
+                      paraMeritSents.map((s) => `「${s.text}」`).join(' · ') || meritSummaryZh;
+
+                    if (hasMeritCard) {
+                      return (
+                        <div
+                          key={i}
+                          data-para-idx={i}
+                          data-has-merit="true"
+                          className={`canon-para-merit-card${hlClass}`}
+                        >
+                          <div
+                            className="scripture-merit-para-pill"
+                            dir="ltr"
+                            title={origQuotesTooltip ? `原典核验依据：${origQuotesTooltip}` : undefined}
+                          >
+                            <Sparkles size={11} aria-hidden="true" />
+                            <span>
+                              {highlightedPara === i ? '当前定位 · 原典功德句对应段' : '原典功德句对应段'}
+                            </span>
+                            {distinctArchetypes.map((label) => (
+                              <span key={label} className="scripture-merit-archetype-chip">
+                                {label}
+                              </span>
+                            ))}
+                            <button
+                              type="button"
+                              className="scripture-merit-bilingual-btn"
+                              onClick={() => handleToggleBilingual(true)}
+                            >
+                              对照原文高亮
+                            </button>
+                          </div>
+                          <p>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</p>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <p key={i} data-para-idx={i} className={hlClass || undefined}>
+                        {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
+                      </p>
+                    );
+                  }
+
+                  // ── Mode A (`original`) & Mode B (`lzh-Hans`) ──────────────
+                  const displayText = simpText !== null ? simpText : origText;
+
+                  if (kind === 'h') {
+                    return (
+                      <h4 key={i} data-para-idx={i} className={hlClass || undefined}>
+                        {renderCanonTextWithQueryHighlight(displayText, qRaw)}
+                      </h4>
+                    );
+                  }
+                  if (kind === 'd') {
+                    return (
+                      <p
+                        key={i}
+                        data-para-idx={i}
+                        className={`canon-dharani${hlClass}`}
+                        data-dharani={dharaniIdx}
+                      >
+                        {renderCanonTextWithQueryHighlight(displayText, qRaw)}
+                      </p>
+                    );
+                  }
+
+                  const mappedSpans: MappedCanonMeritSpan[] | undefined =
+                    simpText !== null && mSpans
+                      ? mSpans.map((sp) => {
+                          const [ms, me] = mapUtf16SpanAcrossConvertedText(
+                            origText,
+                            simpText,
+                            sp.start,
+                            sp.end
+                          );
+                          return { ...sp, start: ms, end: me, canonicalStart: sp.start };
+                        })
+                      : mSpans;
+
+                  const mappedFocusedTarget =
+                    simpText !== null &&
+                    focusedMeritTarget &&
+                    focusedMeritTarget.paraIndex === i &&
+                    typeof focusedMeritTarget.start === 'number' &&
+                    typeof focusedMeritTarget.end === 'number'
+                      ? (() => {
+                          const [ms, me] = mapUtf16SpanAcrossConvertedText(
+                            origText,
+                            simpText,
+                            focusedMeritTarget.start,
+                            focusedMeritTarget.end
+                          );
+                          return {
+                            paraIndex: i,
+                            start: ms,
+                            end: me,
+                            canonicalStart: focusedMeritTarget.start,
+                          };
+                        })()
+                      : focusedMeritTarget;
+
+                  return (
+                    <p key={i} data-para-idx={i} className={hlClass || undefined}>
+                      {qRaw
+                        ? renderCanonTextWithQueryHighlight(displayText, qRaw)
+                        : renderCanonParaWithMerits(
+                            i,
+                            displayText,
+                            mappedSpans,
+                            showMeritMarks,
+                            meritSummaryZh,
+                            mappedFocusedTarget
+                          )}
+                    </p>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

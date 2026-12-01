@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import http from 'node:http';
@@ -119,13 +120,14 @@ function ensurePythonTtsServerRunning() {
 async function pipeRemoteUrlToResponse(
   upstreamUrl: string,
   res: http.ServerResponse,
-  extraHeaders?: Record<string, string>
+  extraHeaders?: Record<string, string>,
+  method: 'GET' | 'HEAD' = 'GET'
 ) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     const upstreamResp = await fetch(upstreamUrl, {
-      method: 'GET',
+      method,
       redirect: 'follow',
       signal: controller.signal,
       headers: {
@@ -141,11 +143,22 @@ async function pipeRemoteUrlToResponse(
     if (ct) {
       res.setHeader('Content-Type', ct);
     }
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (upstreamResp.ok) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+    if (method === 'HEAD') {
+      const cl = upstreamResp.headers.get('content-length');
+      if (cl) {
+        res.setHeader('Content-Length', cl);
+      }
+      res.end();
+      return;
+    }
     const buf = Buffer.from(await upstreamResp.arrayBuffer());
     res.end(buf);
   } catch (err) {
     res.statusCode = 502;
+    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify({ error: `Upstream proxy failed: ${String(err)}` }));
   }
@@ -338,6 +351,129 @@ function proxyToPythonTtsBackend(
   proxyReq.end();
 }
 
+function getLocalTranslationDirs(): string[] {
+  const dirs: string[] = [];
+  const envDir = process.env.SARVA_TRANSLATIONS_DIR?.trim();
+  if (envDir) {
+    dirs.push(envDir);
+  }
+  dirs.push(
+    path.join(process.cwd(), 'build', 'translations'),
+    path.join(process.cwd(), '.cache', 'translations'),
+    path.join(os.homedir(), '.cache', 'sarva-translations'),
+    path.join(os.homedir(), '.cache', 'sarva-canon', 'translations'),
+    path.join(process.cwd(), 'public', 'translations')
+  );
+  return dirs;
+}
+
+function sanitizeRelativeAssetPath(rawRel: string): string | null {
+  if (!rawRel || rawRel.startsWith('/') || rawRel.includes('\\') || /[\x00-\x1f\x7f]/.test(rawRel)) {
+    return null;
+  }
+  const rawParts = rawRel.split('/');
+  if (rawParts.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    return null;
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawRel);
+  } catch {
+    return null;
+  }
+  if (
+    !decoded ||
+    decoded.startsWith('/') ||
+    decoded.includes('\\') ||
+    decoded.includes('%') ||
+    /[\x00-\x1f?#\x7f]/.test(decoded)
+  ) {
+    return null;
+  }
+  const segments = decoded.split('/');
+  if (segments.length === 0 || segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    return null;
+  }
+  return segments.join('/');
+}
+
+function resolveLocalTranslationFile(safeRel: string): string | null {
+  for (const baseDir of getLocalTranslationDirs()) {
+    if (!fs.existsSync(baseDir)) continue;
+    try {
+      const resolvedBase = path.resolve(baseDir);
+      const candidate = path.resolve(resolvedBase, safeRel);
+      if (!candidate.startsWith(resolvedBase + path.sep)) continue;
+      if (!fs.existsSync(candidate)) continue;
+      if (!fs.statSync(candidate).isFile()) continue;
+      const realBase = fs.realpathSync(resolvedBase);
+      const realCandidate = fs.realpathSync(candidate);
+      if (!realCandidate.startsWith(realBase + path.sep)) continue;
+      return realCandidate;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function serveTranslationsAsset(
+  rawRel: string,
+  search: string,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+) {
+  const method = (req.method || 'GET').toUpperCase();
+  if (method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, Accept');
+    res.end();
+    return;
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.statusCode = 405;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+    res.end(JSON.stringify({ error: `Method not allowed: ${method}` }));
+    return;
+  }
+
+  const safeRel = sanitizeRelativeAssetPath(rawRel);
+  if (!safeRel) {
+    res.statusCode = 400;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.end(JSON.stringify({ error: 'Invalid translations asset path' }));
+    return;
+  }
+
+  const chosen = resolveLocalTranslationFile(safeRel);
+  if (chosen) {
+    const buf = fs.readFileSync(chosen);
+    res.statusCode = 200;
+    res.setHeader(
+      'Content-Type',
+      chosen.endsWith('.gz') ? 'application/gzip' : 'application/json; charset=utf-8'
+    );
+    res.setHeader('Content-Length', String(buf.length));
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.end(method === 'HEAD' ? undefined : buf);
+    return;
+  }
+
+  const encodedRel = safeRel.split('/').map(encodeURIComponent).join('/');
+  void pipeRemoteUrlToResponse(
+    `${HF_UPSTREAM_BASE}/translations/${encodedRel}${search}`,
+    res,
+    undefined,
+    method
+  );
+}
+
 function attachApiMiddleware(middlewares: {
   use: (
     fn: (
@@ -382,6 +518,10 @@ function attachApiMiddleware(middlewares: {
     // 1. /hf-cdn/* dev/preview proxy (local build/public first, then HF Hub CDN)
     if (pathname.startsWith('/hf-cdn/')) {
       const rel = pathname.slice('/hf-cdn/'.length);
+      if (rel.startsWith('translations/')) {
+        serveTranslationsAsset(rel.slice('translations/'.length), search, req, res);
+        return;
+      }
       const localBuildCanon = rel.startsWith('canon/')
         ? path.join(process.cwd(), 'build', rel)
         : '';
@@ -427,6 +567,12 @@ function attachApiMiddleware(middlewares: {
         return;
       }
       void pipeRemoteUrlToResponse(`${HF_UPSTREAM_BASE}/canon/${rel}${search}`, res);
+      return;
+    }
+
+    // 2b. /translations/* dev/preview proxy (local .cache/staging first, then HF Hub translations/)
+    if (pathname.startsWith('/translations/')) {
+      serveTranslationsAsset(pathname.slice('/translations/'.length), search, req, res);
       return;
     }
 
@@ -751,6 +897,8 @@ export default defineConfig({
       ignored: [
         '**/.gemini/**',
         '**/.agents/**',
+        '**/.cache/**',
+        '**/build/**',
         '**/data/**',
         '**/dist/**',
         '**/models/**',

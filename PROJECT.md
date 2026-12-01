@@ -4,6 +4,15 @@
 
 ---
 
+# Project: Sarva-Dhāraṇī-Kośa — Authoritative Merit Extraction, Academic Multilingual Scripture Translations & Staging Deployment
+
+> **Single Source of Truth** maintained by the Top-Level Project Orchestrator (`teamwork_preview_orchestrator_r1`).
+> **Original User Request**: `/home/antigravity/fabushiios/sarva-dharani-kosa/.agents/teamwork/ORIGINAL_REQUEST.md`
+> **User Screenshot Reference**: `/home/antigravity/image.png`
+> **Branch / Deployment Policy**: Staging ONLY (`main` -> `.github/workflows/deploy-hf.yml` -> `https://bhrum108-sarva-dharani-kosa.static.hf.space`). **NEVER touch `production` branch (`sarvakosa.com`) or create `v*` git tags.**
+
+---
+
 ## Architecture
 
 ### System Overview & Data Flow
@@ -34,6 +43,25 @@ Remote Primary Sources (GitHub CC0/CC-BY-SA, IIIF, TEI XML, REST JSON, HTML)
                                   - shard-cat5-expansion.json (+ auto-split @ 35 MiB)
                                   - HARD FAIL if any public/corpus/* file > 45 MiB or any public/data/** file > 20 MiB
 ```
+
+---
+
+### System Overview & Root-Cause Summary (from Step 0 Survey)
+1. **Merit Extraction Overhaul (`MERIT-SPEC v2.0`)**:
+   - **Root cause of `/home/antigravity/image.png`**: On `T20n1153` (`mahapratisara-mahavidyarajni-complete`), `prepare_merits_candidates.py` routed to GRETIL Sanskrit instead of CBETA Chinese, `run_dual_model_merits.py` emitted only **1** scalar `evidenceQuote` mis-tagged as `T20n1153`, so frontend `meritHighlighter.ts` fell back to `findHeuristicMeritSentences()` — matching `无量无边` and `供养+成就/解脱` across `序品` Nidāna assembly roll-calls (`#1–#6` in screenshot) and mantra lines (`#25`). Across the corpus, `merits-index-v1.json.gz` also had `464` synthetic `verse-meaning` quotes (`paraIndex=-1`), `171` unverified CBETA quotes due to missing Trad↔Simp folding, `33` Vinaya/Abhidharma/Yulu genre leaks, Ming Yongle `御製序` & post-fascicle `回向偈` leakage, and `665` missing Tier-4 (`DB13–DB16`) entries.
+   - **Target Architecture**:
+     - Offline full-scripture section-aware (`三分科經` + paratext gate) multi-quote extraction (`evidenceQuotes[]` array) on Colab G4 (`RTX PRO 6000 Blackwell 96 GB`) enforcing the `Condition × Benefit` Dual-Predicate Gate and 10-Class Exclusion Taxonomy (`EXC-01`..`EXC-10`), validated against the 7-scripture Gold-Standard Benchmark (`T20n1153`, `T19n0967`, `T20n1060`, `T14n0450`, `T08n0235`, `T13n0412`, `T09n0262`).
+     - Zero-heuristic frontend rendering: `原典功德利益原句汇总` renders **strictly** LLM-extracted, verbatim-verified `evidenceQuotes[]` matching the active source ID & language; `findHeuristicMeritSentences()` and blind `0..160` char fallback are removed; `MERITS_CACHE_BUCKET` bumped to `v2` (evicting stale `v1`).
+2. **Academic Vernacular Chinese (`白话文`) & Multilingual Scripture Translation Architecture (100% Static Pre-Built Database on HF Model Hub CDN — NO Live Runtime Translation)**:
+   - **User Steering Directive (`2026-12-01T11:26:00Z`)**: Zero GPU compute spent on multi-model pilot bake-offs (`别拿算力去跑分`); NO live/on-demand runtime translation API (`不要实时，而是批量翻译出来做成数据库`); unified end-to-end verification once all databases & UI are assembled (`最后再统一验证`).
+   - **Pre-Built Static Database on HF Model Hub CDN (`bhrum108/sarva-dharani-kosa-tts/translations/<lang>/<col>/<id>.json.gz` + `translations/manifest.json.gz`)**:
+     - Generated offline in batch on Colab G4 using the single best open-source model per task selected directly from Survey research (NO multi-model bake-off!):
+       - **Merits v2 (`M1`)**: Single best Chinese/CBETA model (`unsloth/GLM-4.5-Air-GGUF:UD-Q4_K_XL` or `unsloth/Qwen3.8-Flash-Next-GGUF:UD-Q4_K_XL`) + `christian-steinert/mitra-qwen35-it-GGUF:Q8_0` for Sanskrit/Tibetan -> straight into full 9,300-entry batch run.
+       - **Vernacular Chinese (`zh-modern` / 白话文, `M3`)**: Single strongest model (`unsloth/Qwen3.8-Flash-Next-GGUF:UD-Q4_K_XL` / `primitive-ai/Qwen3.8-Flash-Next-NVFP4` or `unsloth/GLM-4.5-Air-GGUF:UD-Q4_K_XL`) following Xuanzang `五不翻` + academic standards, 1:1 `paraIndex`-aligned, verbatim dhāraṇī preservation.
+       - **World Languages (`27` languages, `M3`)**: **`buddhist-nlp/mitra-qwen35-translate`** (9B BF16, WMT 2026 Buddhist SOTA) for scholarly English (`en`) anchor + **`tencent/Hy-MT3-30B-A3B-FP8`** (Nov 2026 SOTA 102-language 30B-A3B MoE, ~1,200–2,200 tok/s batched, IFMTBench 86.66 glossary+delimiter fidelity, `-74%` omissions; fallback `Qwen3.5-122B-A10B-UD-Q4_K_XL` only if wheel incompatible) using Dual-Source (`Classical + Verified Vernacular + MITRA English + Buddhist Glossary`) prompting across all 27 world languages (`en`, `ja`, `ko`, `vi`, `th`, `bo`, `my`, `si`, `km`, `lo`, `hi`, `mn`, `ne`, `ta`, `fr`, `de`, `es`, `pt`, `it`, `ru`, `ar`, `id`, `ms`, `nl`, `pl`, `tr`, `uk`).
+     - Synced to HF Model Hub CDN via Staging CI (`data/translations-release.json` -> non-`v*` release/archive -> `HfApi.upload_folder` using `secrets.HF_TOKEN`) — **ZERO `.git` bloat and ZERO 1 GB Static Space bloat**.
+   - **Unified Language Switcher UI**: Prominent, searchable, grouped Language Switcher button in **both** `InlineOriginalTextPanel.tsx` (used in `DharaniReader`, `OriginalFullTextModal`, `TaishoCanonExplorer`) and `CanonLibrary.tsx` (`CanonTextView`), loading purely from the static pre-built database (`manifest.json.gz` + per-scripture `.json.gz` + `CacheStorage` `sarva-scripture-translations-v1`) + instant client-side `lzh-Hans`, offering **30 display modes** (`原典原文`, `原典简体`, `现代汉语白话文`, + 14 Tier-1 Buddhist/global + 13 Tier-2 global languages), optional bilingual side-by-side/interlinear mode, proper `lang` & RTL `dir="rtl"` attributes, `localStorage` persistence, and honest empty/not-yet-indexed notice for scriptures outside the pre-built batch (ZERO live runtime translation calls!).
+3. **Static Space Health**: Fix `scripts/deploy-hf-and-cf.sh` `upload_folder` with `delete_patterns` to prune `633` stale Vite chunks + legacy `41 MB` `shard-12db.json`, reclaiming ~240 MB of the 1 GB HF Static Space cap.
 
 ### Code Layout
 - `src/types/` — `corpus.ts` (`DatabaseId` [12], `Tier4DatabaseId` [4], additive `Tier5DatabaseId` [14], `AnyDatabaseId`, `ExtendedDatabaseMetadataSummary`), `kosaTypes.ts` (`DharaniEntry`, `FieldOrigin`)
@@ -102,6 +130,26 @@ Every Survey & `ORIGINAL_REQUEST.md` feature is assigned a Milestone (ZERO unass
 
 ---
 
+Every Survey feature (Survey 1, Survey 2, Survey 3) is assigned a milestone below (zero unassigned):
+
+| # | Feature | Description | Milestone | Source |
+|---|---------|-------------|-----------|--------|
+| F1 | Structural Section Pre-Classifier (`三分科經` + Paratext Gate) | Partition every CBETA scripture into canonical zones excluding `PARATEXT_PREFACE` (Ming Yongle `御製序`/Tang `經序`/catalog lines), `NIDANA_ASSEMBLY` (`序品`/`如是我聞` `與……俱` roll-calls), `DHARANI_BLOCK` (`d`), and `PARATEXT_COLOPHON` (`信受奉行`+`回向偈`/collation notes). | M1 | Survey 1, Survey 2 |
+| F2 | Dual-Predicate Authoritative Multi-Quote Merit Extractor (`MERIT-SPEC v2.0`) | Redesign `prepare_merits_candidates.py` & `run_dual_model_merits.py`: remove synthetic `verse-meaning` (`paraIndex=-1`) & blind `passages[0][:90]` fake fallback; fix `mahapratisara` CBETA `T20n1153` source linkage; full-scripture chunked recall; select single best open-source model directly from Survey (NO GPU bake-off: `GLM-4.5-Air-UD-Q4_K_XL` or `Qwen3.8-Flash-Next-UD-Q4_K_XL` + `MITRA-Qwen3.5-9B` for Sanskrit/Tibetan); enforce `Condition × Benefit` Gate + 6 archetypes + `EXC-01`..`EXC-10` exclusions; OpenCC Trad↔Simp verification; extract unbounded `evidenceQuotes[]` across ALL `9,300` entries (closing `+665` DB13–DB16 gap). | M1 | Survey 1, Survey 2, Survey 3 |
+| F3 | 7-Scripture Gold-Standard Merit Benchmark & Colab G4 Batch Execution | Run full 9,300-entry merits extraction directly on Colab G4 (NO multi-model bake-off; strict `colab stop` + GDrive backup), verify against 7-scripture Gold-Standard Benchmark (`T20n1153`, `T19n0967`, `T20n1060`, `T14n0450`, `T08n0235`, `T13n0412`, `T09n0262`) achieving 0% false-positive leakage on `EXC-01`..`EXC-10` and high positive recall, and import `public/corpus/merits-index-v2.json.gz` & `merits-catalog-patch.json.gz`. | M1 | Survey 2, Survey 3 |
+| F4 | Zero-Heuristic Frontend Merit Highlighter & Summary Rendering | Remove `findHeuristicMeritSentences()`, `STRONG_MERIT_PHRASE_RE` (`无量无边`), `LATIN_MERIT_RE` mantra matches, and blind `0..160` fallback from `src/core/merits/meritHighlighter.ts`. Render strictly verified `evidenceQuotes[]` matching active source ID/language in `DharaniReader.tsx`, `InlineOriginalTextPanel.tsx`, `CanonLibrary.tsx`, `CbetaSearchResultsView.tsx`; filter translator bylines from `sectionHeading`. | M2 | Survey 1, Survey 2 |
+| F5 | Merits Service v2 Schema & CacheStorage Bust | Upgrade `src/services/corpus/meritsService.ts` to load `merits-index-v2.json.gz`, support v2 multi-quote fields (`sourceLang`, `archetype`, `sectionHeading`), bump `MERITS_CACHE_BUCKET` to `'sarva-dharani-merits-v2'`, and actively purge stale `'sarva-dharani-merits-v1'` caches. Add negative-case precision tests to `tests/unit/merits-column.test.ts`. | M2 | Survey 1 |
+| F6 | Academic Vernacular Chinese (`白话文`) Batch Translation Database | Build `scripts/prepare_translation_corpus.py`, `colab/run_batch_scripture_translation.py`, and `scripts/verify_translations_qa.py` enforcing 1:1 `paraIndex` alignment, Xuanzang `五不翻` verbatim `d` dhāraṇī preservation, gāthā verse formatting, doctrinal glossary, zero omission/hallucination, and automated QA checks. Execute Colab G4 batch run directly with single best model (NO GPU bake-off; strict `colab stop` + GDrive backup) building the pre-built static `zh-modern` database covering all Core Curated CBETA sutras (`100+` sutras) + Taishō Mikkyō `T18–T21` & major dhāraṇī sutras within budget. | M3 | Survey 1, Survey 2, Survey 3, Follow-up |
+| F7 | Academic World-Language Batch Translation Database (27 Languages) | Execute dual-source (`Classical + Verified Vernacular + MITRA English Anchor + Buddhist Glossary`) Colab G4 batch translation directly with single best model stack (`buddhist-nlp/mitra-qwen35-translate` for `en` + `tencent/Hy-MT3-30B-A3B-FP8` for all 26 other world languages; NO GPU bake-off!) across all 27 world languages (`en`, `ja`, `ko`, `vi`, `th`, `bo`, `my`, `si`, `km`, `lo`, `hi`, `mn`, `ne`, `ta`, `fr`, `de`, `es`, `pt`, `it`, `ru`, `ar`, `id`, `ms`, `nl`, `pl`, `tr`, `uk`) for the Core Curated CBETA sutras (`96–100+` sutras), packaged into static versioned `.json.gz` database bundles + `manifest.json.gz` (backed up to GDrive & non-`v*` release asset). | M3 | Survey 1, Survey 2, Survey 3, Follow-up |
+| F8 | *(Dropped per 2026-12-01T11:26:00Z User Directive — replaced by 100% Static Pre-Built Database in F6/F7/F9)* | Live `/api/translate` runtime translation removed; `hf-buddhist-qa-space/` left untouched on its existing Buddhist QA endpoints. | M4 (Dropped) | Follow-up `11:26Z` |
+| F9 | Static Translation Database HF Model Hub CDN Sync & Static Space Stale Asset Cleanup | Update `scripts/deploy-hf-and-cf.sh` and `vite.config.ts` to: (a) sync versioned static `translations/` database bundles (via `data/translations-release.json` with SHA-256 verification) directly to HF Model Hub CDN `bhrum108/sarva-dharani-kosa-tts/translations/` using `secrets.HF_TOKEN` (zero git/Static-Space bloat), (b) proxy `/translations/*` in local dev/preview, and (c) add `delete_patterns=["assets/*", "corpus/shard-12db.json"]` on HF Static Space upload to reclaim ~240 MB of the 1 GB Space cap. | M4 | Survey 1, Survey 3, Follow-up |
+| F10 | Unified 30-Mode Scripture Language Catalog & Static CDN Database Client | Create `src/core/translations/languageCatalog.ts` (30 modes: `original`, `lzh-Hans`, `zh-modern`, 14 Tier-1 + 13 Tier-2 languages, native labels, script/RTL metadata) and `src/services/translations/scriptureTranslationService.ts` loading **purely from the static pre-built translation database** (`translations/manifest.json.gz` + `translations/<lang>/<col>/<id>.json.gz` from `/hf-cdn/translations` -> `/translations` -> direct HF CDN fallback + `CacheStorage` `sarva-scripture-translations-v1`, ZERO live runtime translation API calls!). | M5 | Survey 1, Survey 2, Follow-up |
+| F11 | Scripture Full-Text Language Switcher UI (Inline Panel + CanonLibrary) | Build accessible, searchable, grouped `ScriptureLanguageSwitcher` component + optional bilingual original/translation display toggle + RTL support (`dir="rtl"` for `ar`) + `localStorage` persistence + merit-highlight compatibility + honest availability badges from static `manifest.json.gz`, and integrate into **both** `src/components/reader/InlineOriginalTextPanel.tsx` AND `src/components/catalog/CanonLibrary.tsx` (`CanonTextView`) with full unit test coverage. | M5 | Survey 1, Survey 2, Follow-up |
+| F12 | Opaque-Box E2E Testing Track (Tiers 1–4) & `TEST_READY.md` | Independently build requirement-driven 4-tier E2E test suite (`TEST_INFRA.md` + `tests/e2e/merits_and_translations/` + `TEST_READY.md`) testing all static merits v2, static pre-built vernacular & world-language databases, 30-mode Language Switcher UI, dhāraṇī preservation, and CDN/build/preview verification (zero live `/api/translate` tests). | E2E Track | `ORIGINAL_REQUEST.md`, Follow-up |
+| F13 | Final Milestone: Unified End-to-End Verification (E2E Tiers 1–4 + Tier 5 Adversarial Hardening) & Staging Deploy/Verify | Once ALL databases (`merits-index-v2`, static `translations/` database) & UI (`M2` + `M5`) & CDN sync (`M4`) are assembled, run unified E2E Tiers 1–4 -> Tier 5 Adversarial Hardening -> `npx tsc --noEmit -p .`, `npx vitest run`, `npm run build` -> Whole-Project Forensic Audit -> push to Staging (`git push origin main`, NEVER `production`), verify `.github/workflows/deploy-hf.yml` green, and verify live Staging (`https://bhrum108-sarva-dharani-kosa.static.hf.space`) end-to-end. | M6 (Final) | `ORIGINAL_REQUEST.md`, Follow-up |
+
+---
+
 ## Milestones
 
 | # | Name | Scope | Dependencies | Exclusive Write Ownership | Status | Sub-Orch Conv ID |
@@ -114,6 +162,18 @@ Every Survey & `ORIGINAL_REQUEST.md` feature is assigned a Milestone (ZERO unass
 | **E2E** | E2E Testing Track (Parallel Opaque-Box Suite) | F27 | none | `TEST_INFRA.md`, `TEST_READY.md`, `tests/e2e/tier5-comprehensive/**` | IN_PROGRESS | `82e1a88ef24271f53eac4504b8f4bedd` |
 | **M6** | Platform Integration, Bounded Shards, Proxies, UI, Lexicon & Unit Tests | F22–F26 | M1, M2, M3, M4, M5 | `src/types/corpus.ts`, `src/data/{index,unifiedCorpusRegistry}.ts`, `src/core/{databases,search,sources,links}/**`, `src/services/{corpus,sources}/**`, `src/components/**`, `src/App.tsx`, `vite.config.ts`, `functions/source-proxy/[[path]].js`, `scripts/{build_cloud_corpus_shards.ts,build_sanskrit_lexicon.py,prepare_merits_candidates.py}`, `backend/tts_server.py`, `hf-buddhist-qa-space/rag_corpus.py`, `public/corpus/**`, `.gitignore`, `package.json`, `tests/unit/*.test.ts` | PLANNED | TBD |
 | **M7** | Final Milestone: E2E Tiers 1–4 Pass + Tier 5 Adversarial Hardening + Deploy | F28 | M6, E2E (`TEST_READY.md`) | Whole-repo bugfixes & hardening as needed after M6; git commit/push & CI verification | PLANNED | TBD |
+
+---
+
+| # | Name | Scope (Features) | Dependencies | Exclusive Write Ownership | Sub-Orchestrator Conv ID | Status |
+|---|------|------------------|--------------|---------------------------|--------------------------|--------|
+| M1 | Authoritative Merit Extraction Pipeline v2 & Direct Colab G4 Batch Run (NO GPU Bake-off) | F1, F2, F3 | none | `scripts/prepare_merits_candidates.py`, `colab/run_dual_model_merits.py`, `scripts/import_merits_from_colab.py`, `scripts/verify_merits_gold_benchmark.py`, `public/corpus/merits-index-v2.json.gz`, `public/corpus/merits-catalog-patch.json.gz`, `tests/unit/test_merits_pipeline.py` *(+ exclusive Colab G4 GPU lock)* | `ebe36c5ee0889b660d97969c7f8b9e23` | IN_PROGRESS |
+| M2 | Zero-Heuristic Merit Frontend Rendering & Cache v2 Invalidation | F4, F5 | none (uses locked Contract 1) | `src/core/merits/*`, `src/services/corpus/meritsService.ts`, `src/components/reader/DharaniReader.tsx`, `src/components/reader/InlineOriginalTextPanel.tsx` (merit sections only), `src/components/catalog/CanonLibrary.tsx` (merit sections only), `src/components/search/CbetaSearchResultsView.tsx`, `tests/unit/merits-column.test.ts` | `6ad60d1417b00facf4e089957195c7d7` | DONE (Iter 3 5/5 PASS; 30/30 unit, 0 FP across 5,017 CBETA) |
+| M4 | Static Translation Database HF CDN Sync & Static Space Stale-Asset Cleanup *(Live `/api/translate` Dropped)* | F9 | none (uses locked Contract 2) | `scripts/deploy-hf-and-cf.sh`, `vite.config.ts`, `tests/unit/test_translation_backend.py` *(revert `hf-buddhist-qa-space/` cleanly to HEAD)* | `4be9b85894f47117b299a2d6a8d0ffbd` *(gen2)* | DONE (Iter 4 5/5 PASS; 50/50 pytest, 170+ probes, Space cleanup + CDN sync ready) |
+| E2E | E2E Testing Track (Parallel Opaque-Box Suite — Static DB Contract) | F12 | none | `TEST_INFRA.md`, `TEST_READY.md`, `tests/e2e/merits_and_translations/*` | `67fb82662a4ab9a0bef1321337eaa42f` | IN_PROGRESS |
+| M3 | Offline Batch-Translated Static Database (`白话文` + 27 World Languages on Colab G4, NO GPU Bake-off) | F6, F7 | M1 (Colab G4 GPU exclusivity), M4 (CDN release sync format) | `scripts/prepare_translation_corpus.py`, `colab/run_batch_scripture_translation.py`, `scripts/verify_translations_qa.py`, `scripts/package_translations_release.py`, `data/translations-release.json`, `tests/unit/test_translation_pipeline.py` *(+ Colab G4 GPU lock & GDrive/Release upload)* | `dbff9dc0f07423e4df46c10d32c4602f` | IN_PROGRESS (Phase A code/prep; Colab held until M1 stops) |
+| M5 | Unified Scripture Full-Text Language Switcher UI (Pure Static Database: `原文`+`白话文`+27 World Languages) | F10, F11 | M2 (shared reader files), M4 (CDN/dev proxy contract) | `src/core/translations/*`, `src/services/translations/*`, `src/components/reader/ScriptureLanguageSwitcher.tsx`, `src/components/reader/InlineOriginalTextPanel.tsx`, `src/components/catalog/CanonLibrary.tsx`, `src/services/storage/storageService.ts`, `src/styles/originalReader.css`, `tests/unit/scripture-translations.test.ts` | `9e356c63518c96af0aa7d0cea8dba00a` | IN_PROGRESS |
+| M6 | Final Milestone: Unified End-to-End Verification (E2E Tiers 1–4 + Tier 5 + Whole-Project Audit) & Staging Deploy/Verify | F13 | M1, M2, M3, M4, M5, E2E (`TEST_READY.md`) | Integration fixes across any module (sequential, single owner) + Staging push (`main`) & live Staging verification | `[TBD]` | PLANNED |
 
 ---
 
@@ -206,3 +266,127 @@ export interface Tier5DatabaseSummaryContract {
 
 ### 5. Dual CORS Proxy Allowlist Contract (`vite.config.ts` ↔ `functions/source-proxy/[[path]].js`)
 Both files MUST stay byte-for-byte identical in their allowed host lists, adding all Tier 5 viewer/source hosts collected from `TIER5_*_PROXY_HOSTS` (NGMCP Hamburg, TITUS, CEToM, Gandhari.org, SanskritDocuments, ITLR, SAT/Hōbōgirin `tripitaka.l.u-tokyo.ac.jp`, Kokusho DB `kokusho.nijl.ac.jp`, Kyoto RMDA `rmda.kulib.kyoto-u.ac.jp`, Toyo Bunko `dsr.nii.ac.jp` & `app.toyobunko-lab.jp`, Ryukoku `da.library.ryukoku.ac.jp`, Dongguk KABC `kabc.dongguk.edu`, BDRC `ldspdi.bdrc.io`/`purl.bdrc.io`/`iiifpres.bdrc.io`, OTDO `otdo.aa-ken.jp`, Lotsawa House `www.lotsawahouse.org`, SuttaCentral `suttacentral.net`, GitHub raw/API).
+
+---
+
+### Contract 1: Offline Merits Index (`M1`) ↔ Frontend Merits Engine (`M2`)
+- **Files**:
+  - `public/corpus/merits-index-v2.json.gz` (canonical full index; `meritsService.ts` loads `merits-index-v2.json.gz` first, fallback `merits-index-v1.json.gz`).
+  - `public/corpus/merits-catalog-patch.json.gz` (compact catalog patch `{ version, entries: Record<string, { s: string; t: MeritTag[]; p: string }> }`).
+- **Cache Bust**: `src/services/corpus/meritsService.ts` MUST bump `MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v2'` and asynchronously delete `'sarva-dharani-merits-v1'` from `window.caches` on first load.
+- **TypeScript / JSON Schema (`MeritsIndexPayload` v2)**:
+  ```ts
+  export type MeritArchetype =
+    | 'DIRECT_ANUSAMSA'
+    | 'ENUMERATED_LIST'
+    | 'COMPARATIVE_MERIT'
+    | 'PROTECTION_VOW'
+    | 'CONTACT_EFFICACY'
+    | 'BODHISATTVA_VOW_BENEFIT';
+
+  export interface MeritEvidenceQuote {
+    paraIndex: number | null;        // 0-indexed paragraph in canonical source; NEVER -1
+    quote: string;                   // Exact verbatim substring from canonical body prose
+    verified: boolean;               // True ONLY if verbatim matched (with Trad↔Simp folding) in canonical body prose
+    sourceRef?: string;              // Canonical source ID (e.g. "T20n1153", "gretil:mahpratu")
+    sourceLang?: 'lzh' | 'sa-Latn' | 'bo' | 'en';
+    archetype?: MeritArchetype;
+    sectionHeading?: string;         // Verified 品/section heading (never translator byline)
+  }
+
+  export interface ScriptureMeritProfile {
+    hasMerits: boolean;
+    summaryZh: string;
+    bulletPointsZh: string[];
+    tags: MeritTag[];                // Subset of MERIT_TAGS (8 canonical tags)
+    evidenceQuotes: MeritEvidenceQuote[]; // Unbounded verified array ordered by paraIndex (typically 1..25+)
+    model: string;
+    provenance: 'llm-grounded' | 'llm-grounded-unverified' | 'curated-llm-refined' | 'rule-non-merit-genre' | 'none';
+    specVersion?: '2.0';
+  }
+  ```
+- **Hard Invariants**:
+  1. `paraIndex !== -1` for every quote in `merits-index-v2.json.gz` (zero synthetic `verse-meaning`).
+  2. Zero quotes from `EXC-01`..`EXC-10` (no `序品` assembly lists, no Ming `御製序`/Tang `經序`, no post-`信受奉行` `回向偈`, no `kind === 'd'` phonetic dhāraṇī lines, no curses/hell warnings, no Vinaya/Abhidharma/catalogs/yulu).
+  3. Frontend `findMeritMatchesInParagraphs()` MUST ONLY emit verified quotes from `meritProfile.evidenceQuotes` whose `sourceRef`/`sourceLang` matches the currently displayed text (with Trad↔Simp-normalized substring lookup via `locateQuoteSpanInText`). **NO heuristic regex sentence fabrication (`findHeuristicMeritSentences`) and NO blind `0..160` char fallback.**
+
+### Contract 2: Pre-Baked Static Translation Database (`M3`) ↔ CDN Sync (`M4`) ↔ Static Client (`M5`)
+- **HF Model Hub CDN Layout** (`bhrum108/sarva-dharani-kosa-tts/resolve/main/translations/`):
+  - `translations/manifest.json.gz`:
+    ```ts
+    export interface TranslationManifest {
+      version: string;                      // Semver e.g. "1.0.0"
+      generatedAt: string;                  // ISO UTC
+      models: Record<string, string>;       // Task/lang -> exact open-source model repo ID
+      languages: string[];                  // Pre-baked language codes (e.g. ["zh-modern", "en", "ja", ...])
+      scriptures: Record<string, string[]>; // canonId (e.g. "T20n1153") -> array of pre-baked lang codes
+      counts: Record<string, number>;       // Pre-baked scripture count per language
+    }
+    ```
+  - Per-scripture translation file: `translations/<lang>/<col>/<canonId>.json.gz` (e.g. `translations/zh-modern/T/T20n1153.json.gz`):
+    ```ts
+    export interface ScriptureTranslationFile {
+      id: string;                           // e.g. "T20n1153"
+      lang: string;                         // e.g. "zh-modern", "en", "ja", "bo", "ar"
+      title: string;                        // Academic translated title
+      byline?: string;                      // Academic translated attribution
+      model: string;                        // Exact open-source model ID
+      standard: string;                     // "academic-v1"
+      generatedAt: string;                  // ISO UTC
+      qaScore?: number;                     // 0–100 automated QA / MQM score
+      paragraphs: Array<[kind: 'h' | 't' | 'd', text: string]>; // STRICT 1:1 paraIndex match with CanonTextFile.paragraphs!
+    }
+    ```
+- **CDN Sync Descriptor (`data/translations-release.json`, git-tracked ~1 KB)**:
+  ```json
+  {
+    "version": "1.0.0",
+    "bundles": [
+      {
+        "name": "translations-v1-core.tar.gz",
+        "url": "<HTTPS download URL — non-v* GitHub Release asset or verified archive>",
+        "sha256": "<hex>",
+        "sizeBytes": 0
+      }
+    ]
+  }
+  ```
+- **Frontend Fetch Fallback Chain (100% Static Database — ZERO Live Runtime Translation Calls)**:
+  `['/hf-cdn/translations', '/translations', 'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/translations']` + `CacheStorage` (`sarva-scripture-translations-v1`).
+
+### Contract 3: *(Retired per 2026-12-01T11:26:00Z User Directive — No Live Runtime Translation API)*
+- Live `/api/translate` is intentionally omitted. All translations are pre-built offline in batch (`M3`) into static `.json.gz` database files served over HF Model Hub CDN (`M4`, `M5`).
+
+### Contract 4: Unified 30-Mode Scripture Language Catalog (`M5`)
+- **Modes (`ScriptureLangCode`)**:
+  - Primary / Original (3): `original` (原典原文), `lzh-Hans` (原典简体 · instant client-side mapping), `zh-modern` (现代汉语白话文)
+  - Tier 1 — Major Buddhist & International (14): `en`, `ja`, `ko`, `vi`, `th`, `bo`, `my`, `si`, `km`, `lo`, `hi`, `mn`, `fr`, `de`
+  - Tier 2 — Major Global Languages (13): `es`, `pt`, `it`, `ru`, `ar` (`dir: 'rtl'`), `id`, `ms`, `nl`, `pl`, `tr`, `uk`, `ne`, `ta`
+- **UI Placement**: Prominent language-switcher button directly in the scripture full-text toolbar in **BOTH** `InlineOriginalTextPanel.tsx` AND `CanonLibrary.tsx` (`CanonTextView`), with optional bilingual (`原文对照`) toggle, search filter, `localStorage` persistence (`sarva_scripture_lang_v1`), availability indicators driven strictly by static `manifest.json.gz`, and clean honest empty/unavailable notice if a scripture+language pair is not in the pre-built database (ZERO live AI calls!).
+
+---
+
+## Code Layout
+
+- `src/core/merits/` — Pure merit highlighter & verification logic (`meritHighlighter.ts`, no DOM)
+- `src/core/translations/` — Pure language catalog, RTL/script metadata & alignment helpers (`languageCatalog.ts`)
+- `src/services/corpus/` — Corpus & merits async loaders (`meritsService.ts`)
+- `src/services/translations/` — CDN + CacheStorage + Live fallback scripture translation service (`scriptureTranslationService.ts`)
+- `src/components/reader/` — Main reader (`DharaniReader.tsx`), full-text panel (`InlineOriginalTextPanel.tsx`), reusable switcher (`ScriptureLanguageSwitcher.tsx`)
+- `src/components/catalog/` — CBETA canon browser & full-text modal (`CanonLibrary.tsx`)
+- `src/styles/` — Modular CSS (`originalReader.css`, `reader.css`, `components.css`)
+- `scripts/` — Local candidate preparation, QA verification, import, packaging & deploy scripts
+- `colab/` — Google Colab G4 GPU batch inference scripts (merits v2 & academic translations)
+- `hf-buddhist-qa-space/` — HuggingFace ZeroGPU FastAPI backend (`/api/qa/chat`, `/api/translate`)
+- `public/corpus/` — Compact git-tracked `.json.gz` indexes/patches ONLY (`merits-index-v2.json.gz`, `merits-catalog-patch.json.gz`) — **NEVER place bulk multi-language translations here**
+- `data/translations-release.json` — Compact (~1 KB) versioned descriptor synced to HF Model Hub CDN by Staging CI
+- `tests/unit/` — Vitest (`*.test.ts`) and Pytest (`test_*.py`) unit test suites
+- `tests/e2e/merits_and_translations/` — Requirement-driven opaque-box E2E test suites (owned by E2E Testing Track)
+- `.agents/teamwork/` — Strictly agent coordination metadata ONLY (never source/tests/data, never committed to git)
+
+---
+
+## Authoritative Reference Artifacts (from Step 0 Survey)
+- Survey 1 (Codebase & Root-Cause): `.agents/teamwork/explorer_survey_1/handoff.md`
+- Survey 2 (`MERIT-SPEC v2.0`, 7-Scripture Gold Benchmark, Translation Rubrics, Late-2026 Models): `.agents/teamwork/spec_miner_survey_2/handoff.md`
+- Survey 3 (Corpus Sizing Table, Colab G4 Forensics, GDrive & HF Space Hosting Constraints): `.agents/teamwork/explorer_survey_3/handoff.md`

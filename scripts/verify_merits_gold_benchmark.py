@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+"""
+scripts/verify_merits_gold_benchmark.py
+
+Authoritative 4-Gate Automated Benchmark & Whole-Corpus Integrity Verifier for `MERIT-SPEC v2.0`.
+
+Encodes all 7 Gold-Standard Scriptures (`T20n1153`, `T19n0967`, `T20n1060`, `T14n0450`,
+`T08n0235`, `T13n0412`, `T09n0262`), Mixed Control (`T12n0366`), 3 Non-Merit Genre Controls
+(`T26n1536`, `T22n1425`, `X65n1277`), `mahapratisara-mahavidyarajni-complete` CBETA linkage,
+and whole-index Contract 1 + verbatim CBETA verification across ALL 9,298 unique keys (9,300 rows).
+
+Modes:
+  - Default (Full Verification): runs ALL 4 Gates against `public/corpus/merits-index-v2.json.gz`,
+    `public/corpus/merits-catalog-patch.json.gz`, and local CBETA canon `/home/antigravity/.cache/sarva-canon/canon`.
+  - `--pilot-mode`: scores a pilot subset (e.g. the 11 benchmark CBETA sutras + `mahapratisara` +
+    Sanskrit pilot items) during Colab G4 model selection, skipping full 9,298-key count & patch checks.
+
+Exits 0 ONLY when ALL active gates pass with 0 failures!
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import pathlib
+import re
+import subprocess
+import sys
+from typing import Any
+
+# Pure-stdlib import of verification primitives from colab/run_dual_model_merits.py
+REPO_ROOT_DEFAULT = pathlib.Path(__file__).resolve().parents[1]
+if str(REPO_ROOT_DEFAULT / "colab") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT_DEFAULT / "colab"))
+try:
+    import run_dual_model_merits as rdm
+except ImportError:
+    # Standalone mode on Colab VM where script is uploaded directly to /content/
+    if "/content" not in sys.path:
+        sys.path.insert(0, "/content")
+    import run_dual_model_merits as rdm
+
+# ==============================================================================
+# 1. Verbatim 0-Indexed Gold-Standard & Negative-Control Specifications
+#    (Empirically verified 181/181 anchors in iter1_spec_miner_3/handoff.md)
+# ==============================================================================
+
+GOLD_SPECS: dict[str, dict[str, Any]] = {
+    "canon:T20n1153": {
+        "cbetaId": "T20n1153",
+        "minQuotes": 5,
+        "coreGoldParas": {29, 31, 34, 36, 43, 44, 60, 63, 64},
+        "minCoreHits": 3,
+        "mustHitSet": {29, 31, 36, 43, 63},
+        "minMustHits": 2,
+        "forbiddenParas": set(range(0, 29)) | {30, 39, 40, 41, 42, 45, 46, 47, 48, 52, 62} | set(range(65, 76)),
+        "forbiddenSubstringsByPara": {
+            57: ["當用瞿摩夷", "塗小曼荼羅", "應取五賢瓶"],
+        },
+    },
+    "canon:T19n0967": {
+        "cbetaId": "T19n0967",
+        "minQuotes": 5,
+        "coreGoldParas": {16, 17, 18, 23, 24, 26, 28, 29, 30, 31},
+        "minCoreHits": 3,
+        "forbiddenParas": set(range(0, 15)) | {19, 21, 36, 37, 38, 39},
+    },
+    "canon:T20n1060": {
+        "cbetaId": "T20n1060",
+        "minQuotes": 5,
+        "coreGoldParas": {41, 42, 48, 50, 51, 61, 62, 65, 76, 84, 98, 131},
+        "minCoreHits": 3,
+        "forbiddenParas": set(range(0, 29)) | {53, 130, 134, 142, 143, 144},
+    },
+    "canon:T14n0450": {
+        "cbetaId": "T14n0450",
+        "minQuotes": 4,
+        "coreGoldParas": {13, 14, 17, 18, 19, 24, 25, 27, 29, 32, 33, 34, 38},
+        "minCoreHits": 3,
+        "forbiddenParas": set(range(0, 7)) | {36, 37, 40, 41, 42},
+    },
+    "canon:T08n0235": {
+        "cbetaId": "T08n0235",
+        "minQuotes": 4,
+        "coreGoldParas": {26, 46, 47, 56, 62, 63, 64, 65, 66, 67, 106, 126},
+        "minCoreHits": 3,
+        "forbiddenParas": set(range(0, 5)) | {20, 21} | set(range(27, 35)) | {44, 45, 59, 128, 129, 130, 131},
+    },
+    "canon:T13n0412": {
+        "cbetaId": "T13n0412",
+        "minQuotes": 5,
+        "coreGoldParas": {139, 141, 150, 155, 166, 167},
+        "minCoreHits": 2,
+        "mustHitSet": {139, 166, 167},
+        "minMustHits": 1,
+        "forbiddenParas": set(range(0, 13)) | set(range(28, 34)) | {83, 84, 85, 144, 165, 168, 169},
+    },
+    "canon:T09n0262": {
+        "cbetaId": "T09n0262",
+        "minQuotes": 5,
+        "coreGoldParas": (
+            set(range(372, 391)) | set(range(392, 405)) | set(range(406, 424))
+            | {462, 496, 498, 502, 518, 523, 528, 536, 557, 560, 563}
+        ),
+        "minCoreHits": 3,
+        "mustHitSet": {496, 498, 502, 518, 523, 528, 536},
+        "minMustHits": 1,
+        "forbiddenParas": (
+            set(range(0, 30)) | set(range(488, 494)) | {495, 500, 501, 520, 524, 527, 530, 533, 535, 559}
+            | set(range(567, 573))
+        ),
+    },
+}
+
+MIXED_CONTROL_SPECS: dict[str, dict[str, Any]] = {
+    "canon:T12n0366": {
+        "cbetaId": "T12n0366",
+        "minQuotes": 1,
+        "allowedParas": {12, 19, 20},
+        "forbiddenParas": set(range(0, 11)) | set(range(13, 19)) | set(range(21, 30)),
+    },
+}
+
+NON_MERIT_GENRE_CONTROLS: list[str] = [
+    "canon:T26n1536",
+    "canon:T22n1425",
+    "canon:X65n1277",
+]
+
+BYLINE_HEADING_RE = re.compile(
+    r"(?:奉詔譯|奉诏译|開府儀同三司|开府仪同三司|特進試鴻臚卿|三藏法師.{0,16}譯|三藏沙門.{0,16}譯|沙門.{0,16}奉詔譯)"
+)
+
+CJK_CHAR_RE = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\U00020000-\U000323AF]")
+
+
+def load_cbeta_paragraphs_cached(
+    cid: str,
+    canon_dir: pathlib.Path,
+    cache: dict[str, list[list[str]] | None],
+) -> list[list[str]] | None:
+    if cid in cache:
+        return cache[cid]
+    m = re.match(r"^([A-Z]+)", cid)
+    col = m.group(1) if m else "T"
+    for p in [
+        canon_dir / "cbeta" / col / f"{cid}.json.gz",
+        canon_dir / f"{cid}.json.gz",
+    ]:
+        if p.exists():
+            try:
+                obj = json.loads(gzip.decompress(p.read_bytes()))
+                paras = obj.get("paragraphs") or []
+                cache[cid] = paras
+                return paras
+            except Exception:
+                pass
+    cache[cid] = None
+    return None
+
+
+def verify_index(
+    index_path: pathlib.Path,
+    canon_dir: pathlib.Path,
+    patch_path: pathlib.Path | None = None,
+    repo_root: pathlib.Path | None = None,
+    pilot_mode: bool = False,
+    expected_unique_entries: int = 9298,
+) -> dict[str, Any]:
+    data = json.loads(gzip.decompress(index_path.read_bytes()))
+    entries: dict[str, Any] = data.get("entries") or {}
+    cbeta_cache: dict[str, list[list[str]] | None] = {}
+
+    report: dict[str, Any] = {
+        "indexPath": str(index_path),
+        "pilotMode": pilot_mode,
+        "totalEntries": len(entries),
+        "models": data.get("models", []),
+        "gates": {
+            "gate1_zeroForbiddenLeakage": {"pass": True, "failures": [], "forbiddenHits": 0},
+            "gate2_goldPositiveRecall": {"pass": True, "failures": [], "details": {}},
+            "gate3_curatedCbetaParity": {"pass": True, "failures": [], "details": {}},
+            "gate4_wholeIndexInvariants": {"pass": True, "failures": [], "stats": {}},
+        },
+    }
+
+    g1 = report["gates"]["gate1_zeroForbiddenLeakage"]
+    g2 = report["gates"]["gate2_goldPositiveRecall"]
+    g3 = report["gates"]["gate3_curatedCbetaParity"]
+    g4 = report["gates"]["gate4_wholeIndexInvariants"]
+
+    # ------------------------------------------------------------------
+    # GATE 1 & GATE 2: 7 Gold Scriptures + T12n0366 + 3 Genre Controls
+    # ------------------------------------------------------------------
+    total_gold_quotes = 0
+    total_core_hits = 0
+    total_core_possible = 0
+
+    for eid, spec in GOLD_SPECS.items():
+        if eid not in entries:
+            g1["failures"].append(f"{eid}: missing from index")
+            g2["failures"].append(f"{eid}: missing from index")
+            continue
+        prof = entries[eid]
+        quotes = prof.get("evidenceQuotes") or []
+        verified_q = [q for q in quotes if q.get("verified") is True]
+        para_set = {q.get("paraIndex") for q in verified_q if isinstance(q.get("paraIndex"), int)}
+
+        # Gate 1: Zero forbidden leakage
+        for q in quotes:
+            pidx = q.get("paraIndex")
+            if pidx in spec["forbiddenParas"]:
+                g1["forbiddenHits"] += 1
+                g1["failures"].append(f"{eid}: FORBIDDEN paraIndex={pidx} leaked -> {q.get('quote', '')[:60]}")
+            for sub in (spec.get("forbiddenSubstringsByPara") or {}).get(pidx, []):
+                if sub in (q.get("quote") or ""):
+                    g1["forbiddenHits"] += 1
+                    g1["failures"].append(f"{eid}: FORBIDDEN kalpa substring '{sub}' in para[{pidx}]")
+
+        # Gate 2: Positive multi-quote recall
+        core_hits = sorted(para_set & spec["coreGoldParas"])
+        total_gold_quotes += len(verified_q)
+        total_core_hits += len(core_hits)
+        total_core_possible += len(spec["coreGoldParas"])
+
+        g2["details"][eid] = {
+            "hasMerits": bool(prof.get("hasMerits")),
+            "verifiedQuotes": len(verified_q),
+            "uniqueParas": sorted(para_set),
+            "coreHits": core_hits,
+            "coreHitCount": len(core_hits),
+        }
+
+        if not prof.get("hasMerits"):
+            g2["failures"].append(f"{eid}: hasMerits is False")
+        if len(verified_q) < spec["minQuotes"]:
+            g2["failures"].append(f"{eid}: verifiedQuotes={len(verified_q)} < required {spec['minQuotes']}")
+        if len(core_hits) < spec["minCoreHits"]:
+            g2["failures"].append(f"{eid}: coreHits={len(core_hits)} ({core_hits}) < required {spec['minCoreHits']}")
+        if spec.get("mustHitSet"):
+            mh = sorted(para_set & spec["mustHitSet"])
+            if len(mh) < spec.get("minMustHits", 1):
+                g2["failures"].append(f"{eid}: mustHitSet hits={mh} < required {spec['minMustHits']} from {sorted(spec['mustHitSet'])}")
+
+    # Mixed Control: T12n0366
+    for eid, spec in MIXED_CONTROL_SPECS.items():
+        if eid not in entries:
+            g1["failures"].append(f"{eid}: missing from index")
+            continue
+        prof = entries[eid]
+        quotes = prof.get("evidenceQuotes") or []
+        verified_q = [q for q in quotes if q.get("verified") is True]
+        para_set = {q.get("paraIndex") for q in verified_q if isinstance(q.get("paraIndex"), int)}
+        for q in quotes:
+            pidx = q.get("paraIndex")
+            if pidx in spec["forbiddenParas"] or pidx not in spec["allowedParas"]:
+                g1["forbiddenHits"] += 1
+                g1["failures"].append(f"{eid}: FORBIDDEN mixed-control paraIndex={pidx} -> {q.get('quote', '')[:60]}")
+        g2["details"][eid] = {
+            "hasMerits": bool(prof.get("hasMerits")),
+            "verifiedQuotes": len(verified_q),
+            "uniqueParas": sorted(para_set),
+        }
+        if not prof.get("hasMerits") or len(verified_q) < spec["minQuotes"]:
+            g2["failures"].append(f"{eid}: expected hasMerits=True and >= {spec['minQuotes']} verified quotes in {sorted(spec['allowedParas'])}, got {len(verified_q)}")
+
+    # 3 Pure Non-Merit Genre Controls
+    for eid in NON_MERIT_GENRE_CONTROLS:
+        if eid not in entries:
+            g1["failures"].append(f"{eid}: missing from index")
+            continue
+        prof = entries[eid]
+        if prof.get("hasMerits") or (prof.get("evidenceQuotes") or []):
+            g1["forbiddenHits"] += 1
+            g1["failures"].append(
+                f"{eid}: NON-MERIT GENRE LEAK (hasMerits={prof.get('hasMerits')}, quotes={len(prof.get('evidenceQuotes') or [])}, prov={prof.get('provenance')})"
+            )
+
+    # ------------------------------------------------------------------
+    # GATE 3: Curated CBETA Linkage Parity (`mahapratisara-mahavidyarajni-complete`)
+    # ------------------------------------------------------------------
+    maha_id = "mahapratisara-mahavidyarajni-complete"
+    if maha_id in entries:
+        mp = entries[maha_id]
+        m_quotes = mp.get("evidenceQuotes") or []
+        m_ver = [q for q in m_quotes if q.get("verified") is True]
+        t1153_forb = GOLD_SPECS["canon:T20n1153"]["forbiddenParas"]
+        g3["details"][maha_id] = {
+            "hasMerits": bool(mp.get("hasMerits")),
+            "provenance": mp.get("provenance"),
+            "verifiedQuotes": len(m_ver),
+            "sourceRefs": sorted({q.get("sourceRef") for q in m_ver}),
+            "sourceLangs": sorted({q.get("sourceLang") for q in m_ver}),
+            "paraIndices": sorted({q.get("paraIndex") for q in m_ver if isinstance(q.get("paraIndex"), int)}),
+        }
+        if not mp.get("hasMerits"):
+            g3["failures"].append(f"{maha_id}: hasMerits is False")
+        if len(m_ver) < 4:
+            g3["failures"].append(f"{maha_id}: expected >= 4 verified quotes, got {len(m_ver)}")
+        for q in m_quotes:
+            if q.get("sourceRef") != "T20n1153":
+                g3["failures"].append(f"{maha_id}: sourceRef={q.get('sourceRef')!r} != 'T20n1153'")
+            if q.get("sourceLang") != "lzh":
+                g3["failures"].append(f"{maha_id}: sourceLang={q.get('sourceLang')!r} != 'lzh'")
+            if not rdm.check_source_lang_script(q.get("quote", ""), "lzh"):
+                g3["failures"].append(f"{maha_id}: non-Chinese quote mis-tagged as T20n1153: {q.get('quote', '')[:60]}")
+            if q.get("paraIndex") in t1153_forb:
+                g3["failures"].append(f"{maha_id}: forbidden T20n1153 paraIndex={q.get('paraIndex')} leaked")
+    elif not pilot_mode:
+        g3["failures"].append(f"{maha_id}: missing from index")
+
+    # ------------------------------------------------------------------
+    # GATE 4: Whole-Index Contract 1, Structural & Verbatim CBETA Invariants
+    # ------------------------------------------------------------------
+    if data.get("version") != "2.0.0":
+        g4["failures"].append(f"Top-level version={data.get('version')!r} != '2.0.0'")
+    if data.get("specVersion") != "2.0":
+        g4["failures"].append(f"Top-level specVersion={data.get('specVersion')!r} != '2.0'")
+    if not pilot_mode and len(entries) < expected_unique_entries:
+        g4["failures"].append(f"Expected >= {expected_unique_entries} unique entries (9,300 corpus rows), got {len(entries)}")
+
+    neg_para_cnt = 0
+    cbeta_checked = 0
+    cbeta_verbatim_failed = 0
+    cbeta_d_block_leaks = 0
+    script_mismatches = 0
+    byline_heading_leaks = 0
+    bad_enum_cnt = 0
+    unsorted_cnt = 0
+
+    for rid, prof in entries.items():
+        if prof.get("specVersion") != "2.0":
+            bad_enum_cnt += 1
+        if prof.get("provenance") not in rdm.PROVENANCE_ENUM:
+            bad_enum_cnt += 1
+            if len(g4["failures"]) < 20:
+                g4["failures"].append(f"{rid}: invalid provenance {prof.get('provenance')!r}")
+        for t in prof.get("tags") or []:
+            if t not in rdm.MERIT_TAG_ENUM:
+                bad_enum_cnt += 1
+
+        prev_pidx = -1
+        for q in prof.get("evidenceQuotes") or []:
+            pidx = q.get("paraIndex")
+            if pidx == -1 or (isinstance(pidx, int) and pidx < 0):
+                neg_para_cnt += 1
+                if len(g4["failures"]) < 20:
+                    g4["failures"].append(f"{rid}: forbidden paraIndex={pidx}")
+            if isinstance(pidx, int):
+                if pidx < prev_pidx:
+                    unsorted_cnt += 1
+                prev_pidx = pidx
+            if q.get("archetype") not in rdm.MERIT_ARCHETYPE_ENUM:
+                bad_enum_cnt += 1
+            s_lang = q.get("sourceLang") or ""
+            if s_lang not in rdm.SOURCE_LANG_ENUM:
+                bad_enum_cnt += 1
+            sh = q.get("sectionHeading") or ""
+            if sh and BYLINE_HEADING_RE.search(sh):
+                byline_heading_leaks += 1
+                if len(g4["failures"]) < 20:
+                    g4["failures"].append(f"{rid}: translator byline in sectionHeading={sh!r}")
+
+            quote_txt = q.get("quote") or ""
+            if s_lang in ("sa-Latn", "en", "bo") and CJK_CHAR_RE.search(quote_txt):
+                script_mismatches += 1
+                if len(g4["failures"]) < 20:
+                    g4["failures"].append(f"{rid}: CJK leaked into {s_lang} quote: {quote_txt[:50]}")
+            elif s_lang == "lzh" and not rdm.check_source_lang_script(quote_txt, "lzh"):
+                script_mismatches += 1
+                if len(g4["failures"]) < 20:
+                    g4["failures"].append(f"{rid}: lzh quote fails CJK script check: {quote_txt[:50]}")
+
+            # Verbatim CBETA canonical check for every verified CBETA quote!
+            s_ref = q.get("sourceRef") or ""
+            if q.get("verified") is True and s_lang == "lzh" and re.match(r"^[A-Z]{1,2}\d{2,3}n[0-9A-Za-z]+$", s_ref):
+                paras = load_cbeta_paragraphs_cached(s_ref, canon_dir, cbeta_cache)
+                if paras is not None:
+                    cbeta_checked += 1
+                    if not isinstance(pidx, int) or pidx < 0 or pidx >= len(paras):
+                        cbeta_verbatim_failed += 1
+                        if len(g4["failures"]) < 20:
+                            g4["failures"].append(f"{rid}: paraIndex={pidx} out of bounds for {s_ref} (len={len(paras)})")
+                    else:
+                        kind, p_txt = paras[pidx][0], paras[pidx][1]
+                        if kind == "d":
+                            cbeta_d_block_leaks += 1
+                            if len(g4["failures"]) < 20:
+                                g4["failures"].append(f"{rid}: verified quote points to kind='d' in {s_ref}[{pidx}]")
+                        else:
+                            # Must match verbatim (direct substring OR folded match)
+                            if quote_txt not in p_txt and rdm.locate_quote_in_passage(p_txt, quote_txt, "lzh") is None:
+                                cbeta_verbatim_failed += 1
+                                if len(g4["failures"]) < 20:
+                                    g4["failures"].append(f"{rid}: verbatim mismatch in {s_ref}[{pidx}]: {quote_txt[:50]}")
+
+    if neg_para_cnt > 0:
+        g4["failures"].append(f"Found {neg_para_cnt} quotes with paraIndex < 0")
+    if cbeta_verbatim_failed > 0:
+        g4["failures"].append(f"Found {cbeta_verbatim_failed} CBETA verified quotes failing canonical verbatim match")
+    if cbeta_d_block_leaks > 0:
+        g4["failures"].append(f"Found {cbeta_d_block_leaks} quotes pointing to kind=='d' dhāraṇī blocks")
+    if script_mismatches > 0:
+        g4["failures"].append(f"Found {script_mismatches} sourceLang script mismatches")
+    if byline_heading_leaks > 0:
+        g4["failures"].append(f"Found {byline_heading_leaks} translator bylines in sectionHeading")
+    if bad_enum_cnt > 0:
+        g4["failures"].append(f"Found {bad_enum_cnt} Contract 1 enum/specVersion violations")
+    if unsorted_cnt > 0:
+        g4["failures"].append(f"Found {unsorted_cnt} out-of-order paraIndex quotes")
+
+    # Full mode: catalog patch parity & v1 untouched check
+    if not pilot_mode and patch_path is not None:
+        if not patch_path.exists():
+            g4["failures"].append(f"Catalog patch missing: {patch_path}")
+        else:
+            patch_data = json.loads(gzip.decompress(patch_path.read_bytes()))
+            if patch_data.get("version") != "2.0.0" or not isinstance(patch_data.get("entries"), dict):
+                g4["failures"].append("Catalog patch must be { version: '2.0.0', entries: {...} }")
+            else:
+                expected_p = {
+                    k: {"s": v["summaryZh"], "t": v["tags"], "p": v["provenance"]}
+                    for k, v in entries.items()
+                    if v.get("hasMerits") and v.get("summaryZh")
+                }
+                if patch_data["entries"] != expected_p:
+                    g4["failures"].append(
+                        f"Catalog patch mismatch: actual={len(patch_data['entries'])} vs expected={len(expected_p)}"
+                    )
+
+    if not pilot_mode and repo_root is not None:
+        v1_path = repo_root / "public/corpus/merits-index-v1.json.gz"
+        if not v1_path.exists():
+            g4["failures"].append("public/corpus/merits-index-v1.json.gz missing (must remain untouched!)")
+        else:
+            try:
+                diff = subprocess.run(
+                    ["git", "-C", str(repo_root), "diff", "--name-only", "public/corpus/merits-index-v1.json.gz"],
+                    capture_output=True, text=True, check=False,
+                )
+                if diff.stdout.strip():
+                    g4["failures"].append("public/corpus/merits-index-v1.json.gz was modified in git working tree!")
+            except Exception:
+                pass
+
+    g4["stats"] = {
+        "totalEntries": len(entries),
+        "negParaQuotes": neg_para_cnt,
+        "cbetaQuotesVerifiedAgainstCanon": cbeta_checked,
+        "cbetaVerbatimFailures": cbeta_verbatim_failed,
+        "cbetaDBlockLeaks": cbeta_d_block_leaks,
+        "scriptMismatches": script_mismatches,
+        "bylineHeadingLeaks": byline_heading_leaks,
+        "badEnumCount": bad_enum_cnt,
+        "unsortedQuotes": unsorted_cnt,
+        "goldTotalVerifiedQuotes": total_gold_quotes,
+        "goldCoreHits": f"{total_core_hits}/{total_core_possible}",
+    }
+
+    for g in report["gates"].values():
+        g["pass"] = len(g["failures"]) == 0
+
+    report["allPassed"] = all(g["pass"] for g in report["gates"].values())
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify MERIT-SPEC v2.0 Gold-Standard Benchmark & Whole-Corpus Invariants.")
+    parser.add_argument("--repo-root", default=".", help="Path to repository root")
+    parser.add_argument("--index", default="", help="Path to merits-index-v2.json.gz (default: <repo>/public/corpus/merits-index-v2.json.gz)")
+    parser.add_argument("--patch", default="", help="Path to merits-catalog-patch.json.gz (default: <repo>/public/corpus/merits-catalog-patch.json.gz)")
+    parser.add_argument("--canon-dir", default="/home/antigravity/.cache/sarva-canon/canon", help="Path to CBETA canon directory")
+    parser.add_argument("--pilot-mode", action="store_true", help="Score a Colab pilot subset (skips 9,298 total-entry & patch checks)")
+    parser.add_argument("--expected-entries", type=int, default=9298, help="Expected minimum unique entries in full mode")
+    parser.add_argument("--json-out", default="", help="Optional path to save JSON report")
+    args = parser.parse_args()
+
+    repo = pathlib.Path(args.repo_root).resolve()
+    idx_path = pathlib.Path(args.index).resolve() if args.index else (repo / "public/corpus/merits-index-v2.json.gz")
+    patch_path = pathlib.Path(args.patch).resolve() if args.patch else (repo / "public/corpus/merits-catalog-patch.json.gz")
+    canon_dir = pathlib.Path(args.canon_dir).resolve()
+
+    if not idx_path.exists():
+        print(f"ERROR: Index file not found: {idx_path}", file=sys.stderr)
+        sys.exit(2)
+
+    rep = verify_index(
+        index_path=idx_path,
+        canon_dir=canon_dir,
+        patch_path=None if args.pilot_mode else patch_path,
+        repo_root=None if args.pilot_mode else repo,
+        pilot_mode=args.pilot_mode,
+        expected_unique_entries=args.expected_entries,
+    )
+
+    if args.json_out:
+        pathlib.Path(args.json_out).write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print("=" * 72)
+    print(f"MERIT-SPEC v2.0 Gold-Standard Benchmark Report (pilot_mode={args.pilot_mode})")
+    print(f"Index: {idx_path} | Entries: {rep['totalEntries']:,} | Models: {rep['models']}")
+    print("=" * 72)
+    for gname, g in rep["gates"].items():
+        status = "PASS" if g["pass"] else "FAIL"
+        print(f"  [{status}] {gname} (failures={len(g['failures'])})")
+        for fail in g["failures"][:10]:
+            print(f"       - {fail}")
+    print("\nGold Per-Scripture Recall:")
+    for eid, det in rep["gates"]["gate2_goldPositiveRecall"]["details"].items():
+        print(f"  {eid:16s}: hasMerits={det['hasMerits']} verifiedQuotes={det['verifiedQuotes']:2d} coreHits={det.get('coreHits', det['uniqueParas'])}")
+    print("\nWhole-Index Stats:")
+    print(json.dumps(rep["gates"]["gate4_wholeIndexInvariants"]["stats"], ensure_ascii=False, indent=2))
+    print("=" * 72)
+    print(f"OVERALL VERDICT: {'PASS' if rep['allPassed'] else 'FAIL'}")
+
+    sys.exit(0 if rep["allPassed"] else 1)
+
+
+if __name__ == "__main__":
+    main()

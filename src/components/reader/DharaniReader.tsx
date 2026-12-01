@@ -169,6 +169,9 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(null);
   const [meritJumpTarget, setMeritJumpTarget] = useState<MeritJumpTarget | null>(null);
   const [meritOrigSource, setMeritOrigSource] = useState<UniversalLoadedSource | null>(null);
+  const [meritOrigLoadStatus, setMeritOrigLoadStatus] = useState<
+    'idle' | 'loading' | 'loaded' | 'error'
+  >('idle');
   const [loadingMeritSentences, setLoadingMeritSentences] = useState<boolean>(false);
   const [showAllMeritSentences, setShowAllMeritSentences] = useState<boolean>(false);
 
@@ -182,6 +185,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     () => lookupFullMerit(meritIndex, entry.id, entry.provenance.cbetaId),
     [meritIndex, entry.id, entry.provenance.cbetaId]
   );
+  const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
+  const meritModelLabel = meritProfile?.modelUsed || meritProfile?.model || 'Qwen3.5 / MITRA';
 
   const entrySources = useMemo(() => collectEntrySources(entry), [entry]);
   const firstReadableSource = useMemo(
@@ -189,9 +194,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     [entrySources]
   );
   const hasReadableSource = entrySources.length > 0;
+  const meritJumpNonceRef = useRef<number>(0);
 
   useEffect(() => {
     setMeritOrigSource(null);
+    setMeritOrigLoadStatus('idle');
     setShowAllMeritSentences(false);
     setMeritJumpTarget(null);
   }, [entry.id]);
@@ -206,12 +213,18 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
       return;
     }
     let cancelled = false;
+    setMeritOrigLoadStatus('loading');
     setLoadingMeritSentences(true);
     loadUniversalOriginalSource(firstReadableSource, entry)
       .then((res) => {
-        if (!cancelled) setMeritOrigSource(res);
+        if (!cancelled) {
+          setMeritOrigSource(res);
+          setMeritOrigLoadStatus('loaded');
+        }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setMeritOrigLoadStatus('error');
+      })
       .finally(() => {
         if (!cancelled) setLoadingMeritSentences(false);
       });
@@ -220,18 +233,64 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     };
   }, [activeParallelTab, firstReadableSource, meritProfile?.hasMerits, meritOrigSource, entry]);
 
-  const aggregatedMeritMatches = useMemo(
-    () =>
-      meritOrigSource && meritProfile?.hasMerits
-        ? findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile)
-        : null,
-    [meritOrigSource, meritProfile]
-  );
+  const activeMeritSourceId = firstReadableSource?.id ?? entry.provenance.cbetaId ?? entry.id;
+  const activeMeritSourceLang =
+    meritOrigSource?.lang === 'zh-Hant' ? 'lzh' : meritOrigSource?.lang;
+
+  const aggregatedMeritMatches = useMemo(() => {
+    if (!meritOrigSource || !meritProfile?.hasMerits) return null;
+    const direct = findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile, {
+      sourceId: activeMeritSourceId,
+      sourceLang: activeMeritSourceLang,
+    });
+    if (direct.sentences.length > 0) return direct;
+    if (firstReadableSource?.kind === 'cbeta' && meritIndex) {
+      const canonProfile = lookupFullMerit(
+        meritIndex,
+        firstReadableSource.id,
+        firstReadableSource.id
+      );
+      if (canonProfile?.hasMerits) {
+        const canonMatches = findMeritMatchesInParagraphs(
+          meritOrigSource.paragraphs,
+          canonProfile,
+          {
+            sourceId: firstReadableSource.id,
+            sourceLang: activeMeritSourceLang,
+          }
+        );
+        if (canonMatches.sentences.length > 0) return canonMatches;
+      }
+    }
+    return direct;
+  }, [
+    meritOrigSource,
+    meritProfile,
+    activeMeritSourceId,
+    activeMeritSourceLang,
+    firstReadableSource,
+    meritIndex,
+  ]);
 
   const aggregatedMeritSentences = aggregatedMeritMatches?.sentences ?? [];
+  const primaryVerifiedSent = aggregatedMeritSentences[0] ?? null;
+  const fallbackValidQuote = useMemo(
+    () =>
+      meritProfile?.evidenceQuotes?.find(
+        (q) =>
+          q &&
+          q.verified === true &&
+          typeof q.paraIndex === 'number' &&
+          Number.isInteger(q.paraIndex) &&
+          q.paraIndex >= 0 &&
+          Boolean(q.quote?.trim())
+      ) ?? null,
+    [meritProfile]
+  );
 
   const jumpBackToOriginalSentence = (paraIndex: number, start?: number, end?: number) => {
-    setMeritJumpTarget({ paraIndex, start, end, nonce: Date.now() });
+    meritJumpNonceRef.current += 1;
+    setMeritJumpTarget({ paraIndex, start, end, nonce: meritJumpNonceRef.current });
     setActiveParallelTab('original');
   };
   const getInitialVisibleVerseLimit = () =>
@@ -473,7 +532,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 : ''}
             </div>
 
-            {meritProfile?.hasMerits && meritProfile.shortSummaryZh && (
+            {meritProfile?.hasMerits && meritSummaryZh && (
               <button
                 type="button"
                 className="reader-header-merit-strip"
@@ -485,7 +544,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 {meritProfile.tags.slice(0, 2).map((tg) => (
                   <span key={tg} className="canon-merit-tag">{tg}</span>
                 ))}
-                <span>{meritProfile.shortSummaryZh}</span>
+                <span>{meritSummaryZh}</span>
               </button>
             )}
           </div>
@@ -828,6 +887,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               allEntries={allEntries}
               onOpenWikiLinkEntry={onOpenWikiLinkEntry}
               meritProfile={meritProfile}
+              meritIndex={meritIndex}
               meritJumpTarget={meritJumpTarget}
             />
           )}
@@ -845,7 +905,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
           {activeParallelTab === 'merits' && (
             <div id="reader-merits-section" className="reader-merit-panel">
-              {meritProfile?.hasMerits && meritProfile.shortSummaryZh ? (
+              {meritProfile?.hasMerits && meritSummaryZh ? (
                 <div className="reader-merit-hero-card">
                   <div className="canon-modal-merit-head">
                     <span className="canon-modal-merit-title">
@@ -861,7 +921,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     </span>
                   </div>
 
-                  <div className="reader-merit-summary">{meritProfile.shortSummaryZh}</div>
+                  <div className="reader-merit-summary">{meritSummaryZh}</div>
 
                   {meritProfile.bulletPointsZh.length > 0 && (
                     <ul className="reader-merit-bullets">
@@ -877,41 +937,74 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     </div>
                   )}
 
-                  {meritProfile.evidenceQuotes?.length > 0 && meritProfile.evidenceQuotes[0]?.quote && (
+                  {primaryVerifiedSent ? (
                     <div className="canon-modal-merit-quote">
                       <span>
-                        <strong>核心原典依据：</strong>「{meritProfile.evidenceQuotes[0].quote}」
+                        <strong>核心原典依据：</strong>
+                        {primaryVerifiedSent.archetype && primaryVerifiedSent.archetypeLabelZh && (
+                          <span
+                            className="canon-merit-tag"
+                            data-merit-archetype={primaryVerifiedSent.archetype}
+                            style={{
+                              marginRight: '0.35rem',
+                              background: 'var(--accent-lapis-soft, rgba(29, 78, 107, 0.09))',
+                              color: 'var(--accent-lapis, #1d4e6b)',
+                              borderColor: 'var(--accent-lapis-border, rgba(29, 78, 107, 0.26))',
+                            }}
+                          >
+                            {primaryVerifiedSent.archetypeLabelZh}
+                          </span>
+                        )}
+                        「{primaryVerifiedSent.text}」
                       </span>
                       {hasReadableSource && (
                         <button
                           type="button"
                           className="canon-merit-jump-btn"
-                          onClick={() => {
-                            const verifiedSent = aggregatedMeritSentences.find((s) => s.kind === 'verified');
-                            if (verifiedSent) {
-                              jumpBackToOriginalSentence(verifiedSent.paraIndex, verifiedSent.start, verifiedSent.end);
-                            } else {
-                              jumpBackToOriginalSentence(
-                                typeof meritProfile.evidenceQuotes[0].paraIndex === 'number'
-                                  ? meritProfile.evidenceQuotes[0].paraIndex
-                                  : -1
-                              );
-                            }
-                          }}
+                          onClick={() =>
+                            jumpBackToOriginalSentence(
+                              primaryVerifiedSent.paraIndex,
+                              primaryVerifiedSent.start,
+                              primaryVerifiedSent.end
+                            )
+                          }
                         >
                           定位原文高亮该句 →
                         </button>
                       )}
                     </div>
+                  ) : (
+                    !hasReadableSource &&
+                    fallbackValidQuote && (
+                      <div className="canon-modal-merit-quote">
+                        <span>
+                          <strong>核心原典依据：</strong>「{fallbackValidQuote.quote}」
+                        </span>
+                      </div>
+                    )
                   )}
 
                   <div className="reader-merit-meta-row">
-                    <span>提取模型：{meritProfile.modelUsed || 'Qwen3.5 / MITRA'}</span>
-                    {meritProfile.evidenceQuotes?.[0]?.sourceRef && (
-                      <span>· 底本号：{meritProfile.evidenceQuotes[0].sourceRef}</span>
+                    <span>提取模型：{meritModelLabel}</span>
+                    {(primaryVerifiedSent?.sourceRef ||
+                      firstReadableSource?.id ||
+                      fallbackValidQuote?.sourceRef) && (
+                      <span>
+                        · 底本号：
+                        {primaryVerifiedSent?.sourceRef ||
+                          firstReadableSource?.id ||
+                          fallbackValidQuote?.sourceRef}
+                      </span>
                     )}
-                    {meritProfile.evidenceQuotes?.[0]?.verified && (
-                      <span>· 已逐字核验原文</span>
+                    {meritOrigSource ? (
+                      aggregatedMeritSentences.length > 0 ? (
+                        <span>· 已逐字核验原文（{aggregatedMeritSentences.length} 句）</span>
+                      ) : (
+                        <span>· 当前展示版本未逐字匹配原句</span>
+                      )
+                    ) : (
+                      meritProfile.provenance !== 'llm-grounded-unverified' &&
+                      fallbackValidQuote && <span>· 已逐字核验原文</span>
                     )}
                   </div>
                 </div>
@@ -939,14 +1032,23 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       </span>
                     </div>
                     <span className="merit-quotes-agg-hint">
-                      均摘自本经原典正文 · 点击任意一句直达原文高亮
+                      {aggregatedMeritSentences.length > 0 ||
+                      (!meritOrigSource &&
+                        (loadingMeritSentences ||
+                          (Boolean(firstReadableSource?.exists) &&
+                            meritOrigLoadStatus !== 'error')))
+                        ? '均摘自本经原典正文 · 点击任意一句直达原文高亮'
+                        : '严格原典逐字核验模式 · 仅呈现逐字核验的功德原句'}
                     </span>
                   </div>
 
-                  {loadingMeritSentences ? (
+                  {!meritOrigSource &&
+                  (loadingMeritSentences ||
+                    (Boolean(firstReadableSource?.exists) &&
+                      meritOrigLoadStatus !== 'error')) ? (
                     <div className="merit-quotes-agg-loading">
                       <Loader2 size={14} className="spin-icon" />
-                      <span>正在从原典正文汇总全部功德利益句子…</span>
+                      <span>正在从原典正文核验全部功德利益句子…</span>
                     </div>
                   ) : aggregatedMeritSentences.length > 0 ? (
                     <>
@@ -958,7 +1060,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                           <li key={sent.id}>
                             <button
                               type="button"
-                              className={`merit-quote-agg-item ${sent.kind === 'verified' ? 'is-verified' : ''}`}
+                              className="merit-quote-agg-item is-verified"
                               onClick={() =>
                                 jumpBackToOriginalSentence(sent.paraIndex, sent.start, sent.end)
                               }
@@ -966,8 +1068,21 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                             >
                               <div className="merit-quote-agg-meta">
                                 <span className="merit-quote-agg-num">#{idx + 1}</span>
-                                {sent.kind === 'verified' && (
-                                  <span className="merit-quote-agg-badge">核心核验</span>
+                                <span className="merit-quote-agg-badge">原典核验</span>
+                                {sent.archetype && sent.archetypeLabelZh && (
+                                  <span
+                                    className="canon-merit-tag"
+                                    data-merit-archetype={sent.archetype}
+                                    style={{
+                                      background:
+                                        'var(--accent-lapis-soft, rgba(29, 78, 107, 0.09))',
+                                      color: 'var(--accent-lapis, #1d4e6b)',
+                                      borderColor:
+                                        'var(--accent-lapis-border, rgba(29, 78, 107, 0.26))',
+                                    }}
+                                  >
+                                    {sent.archetypeLabelZh}
+                                  </span>
                                 )}
                                 <span className="merit-quote-agg-loc">
                                   第 {sent.paraIndex + 1} 段
@@ -997,25 +1112,21 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       )}
                     </>
                   ) : (
-                    <div className="merit-quotes-agg-empty">
-                      {meritProfile.evidenceQuotes?.[0]?.quote ? (
-                        <button
-                          type="button"
-                          className="merit-quote-agg-item is-verified"
-                          onClick={() => jumpBackToOriginalSentence(-1)}
-                        >
-                          <div className="merit-quote-agg-meta">
-                            <span className="merit-quote-agg-num">#1</span>
-                            <span className="merit-quote-agg-badge">核心核验</span>
-                            <span className="merit-quote-agg-jump">回原文高亮 →</span>
-                          </div>
-                          <div className="merit-quote-agg-text">
-                            「{meritProfile.evidenceQuotes[0].quote}」
-                          </div>
-                        </button>
-                      ) : (
-                        <span>当前原典版本未检出更多独立功德句，可点顶部「数据库原文」浏览全文。</span>
-                      )}
+                    <div
+                      className="merit-quotes-agg-empty"
+                      role="status"
+                      style={{
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '6px',
+                        background: 'var(--bg-elevated)',
+                        border: '1px dashed var(--border-subtle)',
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      <span>
+                        当前展示的原典版本中未逐字匹配到经核验的功德利益原句（已停用模糊推断，避免误引序品、仪轨或非功德段落）。您可切换上方「
+                        {isCanonSutra ? '经文原文' : '数据库原文'}」查阅原典全文。
+                      </span>
                     </div>
                   )}
                 </div>

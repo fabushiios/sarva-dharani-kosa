@@ -1,12 +1,13 @@
 /**
  * src/services/corpus/meritsService.ts
  *
- * Lazy-loaded, Gzip-streamed loader for the dual-model extracted Buddhist Scripture & Dhāraṇī
- * Merits Index (`Qwen3.5-122B-A10B` + `MITRA-Qwen3.5-9B-IT`):
- * - `merits-catalog-patch.json.gz`: ultra-compact `{ [id]: { s, t, p } }` for instant
- *   rendering of the independent「功德利益」column across all 5,017 CBETA sutras & 3,618 dhāraṇīs.
- * - `merits-index-v1.json.gz`: full structured profiles with bullet points, practice conditions,
- *   verified verbatim quotes (`paraIndex`), and model provenance.
+ * Lazy-loaded, Gzip-streamed loader for the authoritative Buddhist Scripture & Dhāraṇī
+ * Merits Index (`MERIT-SPEC v2.0`, with non-poisoning fallback to v1 during rollout):
+ * - `merits-catalog-patch.json.gz`: ultra-compact `{ [id]: { s, t, p } }` (or `{ version, entries }`)
+ *   for instant rendering of the independent「功德利益」column across CBETA & curated entries.
+ * - `merits-index-v2.json.gz`: full structured profiles with multi-quote verified verbatim
+ *   `evidenceQuotes[]` (`paraIndex`, `sourceRef`, `sourceLang`, `archetype`, `sectionHeading`),
+ *   bullet points, and model provenance.
  */
 import { HF_CORPUS_CDN_BASE } from './cloudCorpusService';
 
@@ -23,12 +24,30 @@ export const MERIT_TAGS = [
 
 export type MeritTag = (typeof MERIT_TAGS)[number];
 
+export type MeritArchetype =
+  | 'DIRECT_ANUSAMSA'
+  | 'ENUMERATED_LIST'
+  | 'COMPARATIVE_MERIT'
+  | 'PROTECTION_VOW'
+  | 'CONTACT_EFFICACY'
+  | 'BODHISATTVA_VOW_BENEFIT';
+
+export type MeritSourceLang = 'lzh' | 'sa-Latn' | 'bo' | 'en';
+
+export type MeritProvenance =
+  | 'llm-grounded'
+  | 'llm-grounded-unverified'
+  | 'curated-llm-refined'
+  | 'llm-canonical-knowledge'
+  | 'rule-non-merit-genre'
+  | 'none';
+
 export interface MeritCatalogPatchItem {
   /** Concise 15~38 char Chinese merit summary for the independent table column */
   s: string;
   /** Standardized Buddhist merit tags (up to 3) */
   t: string[];
-  /** Provenance tier: curated-llm-refined | llm-grounded | llm-grounded-unverified | llm-canonical-knowledge */
+  /** Provenance tier: curated-llm-refined | llm-grounded | llm-grounded-unverified | llm-canonical-knowledge | rule-non-merit-genre | none */
   p: string;
 }
 
@@ -37,21 +56,32 @@ export interface MeritEvidenceQuote {
   quote: string;
   verified?: boolean;
   sourceRef?: string;
+  sourceLang?: MeritSourceLang;
+  archetype?: MeritArchetype;
+  sectionHeading?: string;
 }
 
 export interface ScriptureMeritProfile {
   hasMerits: boolean;
-  shortSummaryZh: string;
+  /** Contract 1 v2 canonical concise Chinese merit summary */
+  summaryZh?: string;
+  /** v1 alias (populated symmetrically by normalizeMeritProfile) */
+  shortSummaryZh?: string;
   tags: string[];
   bulletPointsZh: string[];
-  practiceConditionZh: string;
+  practiceConditionZh?: string;
   evidenceQuotes: MeritEvidenceQuote[];
-  provenance: string;
+  provenance: MeritProvenance | string;
+  /** Contract 1 v2 model identifier */
+  model?: string;
+  /** v1 alias (populated symmetrically by normalizeMeritProfile) */
   modelUsed?: string;
+  specVersion?: '2.0';
 }
 
 export interface MeritsIndexPayload {
   version: string;
+  specVersion?: '2.0';
   models?: string[];
   model?: string;
   generatedAt: string;
@@ -63,7 +93,171 @@ export interface MeritsIndexPayload {
   entries: Record<string, ScriptureMeritProfile>;
 }
 
-const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v1';
+export const MERITS_INDEX_V2_FILENAME = 'merits-index-v2.json.gz';
+export const MERITS_INDEX_V1_FILENAME = 'merits-index-v1.json.gz';
+export const MERITS_CATALOG_PATCH_FILENAME = 'merits-catalog-patch.json.gz';
+export const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v2';
+export const LEGACY_MERITS_CACHE_BUCKETS = ['sarva-dharani-merits-v1'] as const;
+
+const MERITS_CACHE_KEY_PREFIX = '/_merits_cache_v2/';
+
+let didPurgeLegacyCache = false;
+let patchPromise: Promise<Record<string, MeritCatalogPatchItem>> | null = null;
+let fullIndexPromise: Promise<MeritsIndexPayload | null> | null = null;
+
+function getCacheStorage(): CacheStorage | null {
+  if (typeof caches !== 'undefined') {
+    return caches;
+  }
+  if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+    return window.caches;
+  }
+  return null;
+}
+
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isValidCatalogPatchItem(value: unknown): value is MeritCatalogPatchItem {
+  if (!isPlainObject(value)) return false;
+  return (
+    typeof value.s === 'string' &&
+    Array.isArray(value.t) &&
+    value.t.every((tag) => typeof tag === 'string')
+  );
+}
+
+function isValidCatalogPatchPayload(parsed: unknown): boolean {
+  if (!isPlainObject(parsed)) return false;
+  if (Object.prototype.hasOwnProperty.call(parsed, 'entries')) {
+    if (isValidCatalogPatchItem(parsed.entries)) {
+      return true;
+    }
+    if (!isPlainObject(parsed.entries)) {
+      return false;
+    }
+    const entryPairs = Object.entries(parsed.entries);
+    return (
+      entryPairs.length === 0 ||
+      entryPairs.some(([k, v]) => !DANGEROUS_KEYS.has(k) && isValidCatalogPatchItem(v))
+    );
+  }
+  const pairs = Object.entries(parsed);
+  return (
+    pairs.length === 0 ||
+    pairs.some(([k, v]) => !DANGEROUS_KEYS.has(k) && isValidCatalogPatchItem(v))
+  );
+}
+
+/**
+ * Proactively delete obsolete v1 merits CacheStorage buckets so Staging/browser users
+ * never receive stale v1 payloads after upgrading to MERIT-SPEC v2.0.
+ */
+export async function purgeLegacyMeritsCaches(): Promise<void> {
+  if (didPurgeLegacyCache) return;
+  const storage = getCacheStorage();
+  if (!storage || typeof storage.delete !== 'function') return;
+  didPurgeLegacyCache = true;
+  try {
+    await Promise.all(
+      LEGACY_MERITS_CACHE_BUCKETS.map((bucket) => {
+        try {
+          return Promise.resolve(storage.delete(bucket)).catch(() => false);
+        } catch {
+          return Promise.resolve(false);
+        }
+      })
+    );
+  } catch {
+    // ignore CacheStorage deletion errors in restricted/private browser contexts
+  }
+}
+
+/**
+ * Normalize a v1 or Contract 1 v2 `ScriptureMeritProfile` so both `summaryZh`/`shortSummaryZh`
+ * and `model`/`modelUsed` aliases are consistently available to UI consumers.
+ */
+export function normalizeMeritProfile(raw: ScriptureMeritProfile): ScriptureMeritProfile {
+  const summary =
+    (typeof raw.summaryZh === 'string' && raw.summaryZh.trim()) ||
+    (typeof raw.shortSummaryZh === 'string' && raw.shortSummaryZh.trim()) ||
+    '';
+  const model =
+    (typeof raw.model === 'string' && raw.model.trim()) ||
+    (typeof raw.modelUsed === 'string' && raw.modelUsed.trim()) ||
+    undefined;
+  const normalized: ScriptureMeritProfile = {
+    ...raw,
+    hasMerits: Boolean(raw.hasMerits),
+    summaryZh: summary,
+    shortSummaryZh: summary,
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    bulletPointsZh: Array.isArray(raw.bulletPointsZh) ? raw.bulletPointsZh : [],
+    practiceConditionZh: typeof raw.practiceConditionZh === 'string' ? raw.practiceConditionZh : '',
+    evidenceQuotes: Array.isArray(raw.evidenceQuotes) ? raw.evidenceQuotes : [],
+    provenance: raw.provenance || 'none',
+    ...(raw.specVersion ? { specVersion: raw.specVersion } : {}),
+  };
+  if (model) {
+    normalized.model = model;
+    normalized.modelUsed = model;
+  } else {
+    delete normalized.model;
+    delete normalized.modelUsed;
+  }
+  return normalized;
+}
+
+function isValidMeritsIndexPayload(parsed: unknown): parsed is MeritsIndexPayload {
+  if (!isPlainObject(parsed)) return false;
+  return isPlainObject(parsed.entries);
+}
+
+function normalizeMeritsIndexPayload(
+  payload: MeritsIndexPayload | null
+): MeritsIndexPayload | null {
+  if (!isValidMeritsIndexPayload(payload)) return null;
+  const normalizedEntries: Record<string, ScriptureMeritProfile> = Object.create(null);
+  for (const [key, prof] of Object.entries(payload.entries)) {
+    if (DANGEROUS_KEYS.has(key)) continue;
+    if (isPlainObject(prof)) {
+      normalizedEntries[key] = normalizeMeritProfile(prof as unknown as ScriptureMeritProfile);
+    }
+  }
+  return {
+    ...payload,
+    entries: normalizedEntries,
+  };
+}
+
+function unwrapCatalogPatch(raw: unknown): Record<string, MeritCatalogPatchItem> {
+  const clean: Record<string, MeritCatalogPatchItem> = Object.create(null);
+  if (!isPlainObject(raw)) return clean;
+
+  let source: Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(raw, 'entries')) {
+    if (isValidCatalogPatchItem(raw.entries)) {
+      source = raw;
+    } else if (isPlainObject(raw.entries)) {
+      source = raw.entries;
+    } else {
+      return clean;
+    }
+  } else {
+    source = raw;
+  }
+
+  for (const [key, val] of Object.entries(source)) {
+    if (DANGEROUS_KEYS.has(key)) continue;
+    if (isValidCatalogPatchItem(val)) {
+      clean[key] = val;
+    }
+  }
+  return clean;
+}
 
 async function gunzipJson<T>(resp: Response): Promise<T> {
   const ct = (resp.headers.get('content-type') || '').toLowerCase();
@@ -84,28 +278,48 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
   return JSON.parse(await new Response(stream).text()) as T;
 }
 
-async function fetchMeritsShard<T>(filename: string): Promise<T | null> {
-  const cacheKey = `/_merits_cache_v1/${filename}`;
+async function fetchMeritsShard<T>(
+  filename: string,
+  options?: { useCache?: boolean; validate?: (parsed: unknown) => boolean }
+): Promise<T | null> {
+  const useCache = options?.useCache !== false;
+  const cacheKey = `${MERITS_CACHE_KEY_PREFIX}${filename}`;
+  const storage = getCacheStorage();
   let cache: Cache | null = null;
-  if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
-    try {
-      cache = await caches.open(MERITS_CACHE_BUCKET);
-      const hit = await cache.match(cacheKey);
-      if (hit) {
-        return await gunzipJson<T>(hit);
+
+  if (storage) {
+    await purgeLegacyMeritsCaches();
+    if (useCache && typeof storage.open === 'function') {
+      try {
+        cache = await storage.open(MERITS_CACHE_BUCKET);
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          try {
+            const cachedParsed = await gunzipJson<T>(hit);
+            if (!options?.validate || options.validate(cachedParsed)) {
+              return cachedParsed;
+            }
+          } catch {
+            // Corrupted or incompatible cached entry; fall through to network fetch
+          }
+        }
+      } catch {
+        cache = null;
       }
-    } catch {
-      // ignore CacheStorage errors
     }
   }
 
-  const urls = [`/corpus/${filename}`, `/hf-cdn/corpus/${filename}`, `${HF_CORPUS_CDN_BASE}/${filename}`];
+  const urls = [
+    `/corpus/${filename}`,
+    `/hf-cdn/corpus/${filename}`,
+    `${HF_CORPUS_CDN_BASE}/${filename}`,
+  ];
   for (const url of urls) {
     try {
       const resp = await fetch(url);
       if (!resp.ok) continue;
       let cloneForCache: Response | null = null;
-      if (cache && typeof resp.clone === 'function') {
+      if (useCache && cache && typeof resp.clone === 'function') {
         try {
           cloneForCache = resp.clone();
         } catch {
@@ -113,8 +327,15 @@ async function fetchMeritsShard<T>(filename: string): Promise<T | null> {
         }
       }
       const parsed = await gunzipJson<T>(resp);
-      if (cache && cloneForCache) {
-        void cache.put(cacheKey, cloneForCache).catch(() => {});
+      if (options?.validate && !options.validate(parsed)) {
+        continue;
+      }
+      if (useCache && cache && cloneForCache) {
+        try {
+          await Promise.resolve(cache.put(cacheKey, cloneForCache));
+        } catch {
+          // ignore synchronous or asynchronous CacheStorage write errors
+        }
       }
       return parsed;
     } catch {
@@ -124,19 +345,73 @@ async function fetchMeritsShard<T>(filename: string): Promise<T | null> {
   return null;
 }
 
-let patchPromise: Promise<Record<string, MeritCatalogPatchItem>> | null = null;
-let fullIndexPromise: Promise<MeritsIndexPayload | null> | null = null;
+/** Reset module-level promises and legacy eviction guard for deterministic unit tests. */
+export function resetMeritsServiceState(): void {
+  patchPromise = null;
+  fullIndexPromise = null;
+  didPurgeLegacyCache = false;
+}
 
 export function loadMeritsCatalogPatch(): Promise<Record<string, MeritCatalogPatchItem>> {
-  patchPromise ??= fetchMeritsShard<Record<string, MeritCatalogPatchItem>>('merits-catalog-patch.json.gz')
-    .then((d) => d ?? {})
-    .catch(() => ({}));
+  patchPromise ??= fetchMeritsShard<unknown>(MERITS_CATALOG_PATCH_FILENAME, {
+    useCache: true,
+    validate: isValidCatalogPatchPayload,
+  })
+    .then((d) => unwrapCatalogPatch(d))
+    .catch(() => Object.create(null) as Record<string, MeritCatalogPatchItem>);
   return patchPromise;
 }
 
 export function loadMeritsFullIndex(): Promise<MeritsIndexPayload | null> {
-  fullIndexPromise ??= fetchMeritsShard<MeritsIndexPayload>('merits-index-v1.json.gz').catch(() => null);
+  fullIndexPromise ??= (async () => {
+    const v2Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V2_FILENAME, {
+      useCache: true,
+      validate: isValidMeritsIndexPayload,
+    });
+    const v2 = normalizeMeritsIndexPayload(v2Raw);
+    if (v2) return v2;
+
+    // Non-poisoning fallback to v1 when v2 is unavailable (NEVER stored in v2 CacheStorage)
+    const v1Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V1_FILENAME, {
+      useCache: false,
+      validate: isValidMeritsIndexPayload,
+    });
+    return normalizeMeritsIndexPayload(v1Raw);
+  })().catch(() => null);
   return fullIndexPromise;
+}
+
+function buildMeritLookupKeys(id: string, cbetaId?: string): string[] {
+  const keys: string[] = [];
+  const push = (k: string) => {
+    if (k && !DANGEROUS_KEYS.has(k) && !keys.includes(k)) keys.push(k);
+  };
+
+  const trimmedId = (id || '').trim();
+  if (trimmedId && !DANGEROUS_KEYS.has(trimmedId)) {
+    const bareId = trimmedId.replace(/^(?:canon:|canon-scripture-)/, '');
+    if (!DANGEROUS_KEYS.has(bareId)) {
+      push(trimmedId);
+      if (!trimmedId.startsWith('canon:')) {
+        push(`canon:${trimmedId}`);
+      }
+      if (bareId) {
+        push(`canon:${bareId}`);
+        push(bareId);
+      }
+    }
+  }
+
+  const trimmedCbeta = (cbetaId || '').trim();
+  if (trimmedCbeta && !DANGEROUS_KEYS.has(trimmedCbeta)) {
+    const bareCbeta = trimmedCbeta.replace(/^(?:canon:|canon-scripture-)/, '');
+    if (bareCbeta && !DANGEROUS_KEYS.has(bareCbeta)) {
+      push(`canon:${bareCbeta}`);
+      push(bareCbeta);
+    }
+  }
+
+  return keys;
 }
 
 export function lookupCatalogMerit(
@@ -144,11 +419,15 @@ export function lookupCatalogMerit(
   id: string,
   cbetaId?: string
 ): MeritCatalogPatchItem | null {
-  if (patch[id]) return patch[id];
-  if (patch[`canon:${id}`]) return patch[`canon:${id}`];
-  const stripped = id.replace(/^canon-scripture-/, '');
-  if (patch[`canon:${stripped}`]) return patch[`canon:${stripped}`];
-  if (cbetaId && patch[`canon:${cbetaId}`]) return patch[`canon:${cbetaId}`];
+  if (!isPlainObject(patch)) return null;
+  for (const key of buildMeritLookupKeys(id, cbetaId)) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) {
+      const val = patch[key];
+      if (isValidCatalogPatchItem(val)) {
+        return val;
+      }
+    }
+  }
   return null;
 }
 
@@ -157,13 +436,16 @@ export function lookupFullMerit(
   id: string,
   cbetaId?: string
 ): ScriptureMeritProfile | null {
-  if (!index?.entries) return null;
-  const e = index.entries;
-  if (e[id]) return e[id];
-  if (e[`canon:${id}`]) return e[`canon:${id}`];
-  const stripped = id.replace(/^canon-scripture-/, '');
-  if (e[`canon:${stripped}`]) return e[`canon:${stripped}`];
-  if (cbetaId && e[`canon:${cbetaId}`]) return e[`canon:${cbetaId}`];
+  if (!index || !isPlainObject(index.entries)) return null;
+  const entries = index.entries;
+  for (const key of buildMeritLookupKeys(id, cbetaId)) {
+    if (Object.prototype.hasOwnProperty.call(entries, key)) {
+      const val = entries[key];
+      if (isPlainObject(val)) {
+        return normalizeMeritProfile(val as unknown as ScriptureMeritProfile);
+      }
+    }
+  }
   return null;
 }
 
@@ -177,6 +459,10 @@ export function formatMeritProvenanceLabel(provenance?: string): string {
       return '原典摘录归纳';
     case 'llm-canonical-knowledge':
       return '传统经载提要';
+    case 'rule-non-merit-genre':
+      return '非功德类文献';
+    case 'none':
+      return '原典未载功德';
     default:
       return '原典标注';
   }

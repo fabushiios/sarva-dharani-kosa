@@ -14,6 +14,7 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CbetaFullParagraph } from '../../services/cbeta/cbetaLiveService';
@@ -51,9 +52,40 @@ import {
 } from '../../services/corpus/meritsService';
 import {
   findMeritMatchesInParagraphs,
+  type ExtractedMeritSentence,
   type MeritHighlightSpan,
   type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
+import {
+  alignScriptureParagraphs,
+  convertTradToSimp,
+  getScriptureLanguageMeta,
+  getScriptureLanguageMetaOrDefault,
+  isStaticDbScriptureLangCode,
+  isValidScriptureLangCode,
+  mapUtf16SpanAcrossConvertedText,
+  type ScriptureLangCode,
+} from '../../core/translations/languageCatalog';
+import {
+  getAvailableLanguagesForScripture,
+  loadScriptureTranslation,
+  loadTranslationManifest,
+  parseCanonicalScriptureId,
+  type ScriptureTranslationFile,
+  type ScriptureTranslationLoadResult,
+  type TranslationManifest,
+} from '../../services/translations/scriptureTranslationService';
+import {
+  SCRIPTURE_BILINGUAL_KEY,
+  SCRIPTURE_LANG_KEY,
+  SCRIPTURE_PREFS_CHANGE_EVENT,
+  loadScriptureBilingual,
+  loadScriptureLang,
+  saveScriptureBilingual,
+  saveScriptureLang,
+  type ScripturePrefsChangeDetail,
+} from '../../services/storage/storageService';
+import { ScriptureLanguageSwitcher } from './ScriptureLanguageSwitcher';
 
 export interface InlineOriginalTextPanelProps {
   entry: DharaniEntry;
@@ -65,8 +97,16 @@ export interface InlineOriginalTextPanelProps {
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
   /** Optional pre-resolved merit profile; if omitted, lazy-loaded automatically */
   meritProfile?: ScriptureMeritProfile | null;
+  /** Optional pre-loaded merits index for matching linked CBETA editions across source tabs */
+  meritIndex?: MeritsIndexPayload | null;
   /** Exact sentence target to jump to and focus-highlight inside the original scripture text */
   meritJumpTarget?: MeritJumpTarget | null;
+  /** Optional preloaded state for deterministic SSR / unit testing */
+  initialLoadedSource?: UniversalLoadedSource | null;
+  initialLanguage?: ScriptureLangCode;
+  initialBilingual?: boolean;
+  initialManifest?: TranslationManifest | null;
+  initialTranslationResult?: ScriptureTranslationLoadResult | null;
 }
 
 const INITIAL_PARA_LIMIT = 240;
@@ -252,19 +292,23 @@ function renderTextWithQueryHighlight(text: string, query: string): React.ReactN
   );
 }
 
+interface MappedMeritHighlightSpan extends MeritHighlightSpan {
+  canonicalStart?: number;
+}
+
 function renderTextWithMeritHighlights(
   paraIdx: number,
   text: string,
   query: string,
-  meritSpans: MeritHighlightSpan[] | undefined,
+  meritSpans: MappedMeritHighlightSpan[] | undefined,
   showMeritMarks: boolean,
   meritSummaryTooltip?: string,
-  focusedTarget?: { paraIndex: number; start?: number; end?: number } | null
+  focusedTarget?: { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null
 ): React.ReactNode {
   if (query.trim() || !showMeritMarks) {
     return renderTextWithQueryHighlight(text, query);
   }
-  let effectiveSpans = meritSpans ? [...meritSpans] : [];
+  const effectiveSpans: MappedMeritHighlightSpan[] = meritSpans ? [...meritSpans] : [];
   // Ensure explicitly jumped-to span is always highlighted even if not in heuristic set
   if (
     focusedTarget &&
@@ -280,6 +324,7 @@ function renderTextWithMeritHighlights(
       effectiveSpans.push({
         start: focusedTarget.start,
         end: focusedTarget.end,
+        canonicalStart: focusedTarget.canonicalStart ?? focusedTarget.start,
         kind: 'verified',
       });
       effectiveSpans.sort((a, b) => a.start - b.start);
@@ -304,19 +349,18 @@ function renderTextWithMeritHighlights(
           (focusedTarget.start === undefined ||
             (s <= focusedTarget.start + 4 && e >= (focusedTarget.end ?? focusedTarget.start) - 4))
       );
+      const dataSpanStart = sp.canonicalStart ?? s;
       nodes.push(
         <mark
           key={`m-${i}`}
-          data-merit-span={`${paraIdx}-${s}`}
+          data-merit-span={`${paraIdx}-${dataSpanStart}`}
           className={`orig-merit-mark ${isVerified ? 'is-verified' : ''} ${isFocused ? 'is-focused' : ''}`}
-          title={
-            isVerified
-              ? `原典核验核心功德句${meritSummaryTooltip ? ` · 精要：${meritSummaryTooltip}` : ''}`
-              : '经文功德利益原句'
-          }
+          title={`原典核验功德句${sp.archetypeLabelZh ? `（${sp.archetypeLabelZh}）` : ''}${meritSummaryTooltip ? ` · 精要：${meritSummaryTooltip}` : ''}`}
         >
           {(isVerified || isFocused) && (
-            <span className="orig-merit-badge-inline">{isFocused ? '当前定位' : '功德'}</span>
+            <span className="orig-merit-badge-inline">
+              {isFocused ? '当前定位' : sp.archetypeLabelZh || '功德'}
+            </span>
           )}
           {text.slice(s, e)}
         </mark>
@@ -330,6 +374,47 @@ function renderTextWithMeritHighlights(
   return nodes;
 }
 
+type TranslationViewState =
+  | { status: 'idle' }
+  | { status: 'loading'; lang: ScriptureLangCode; scriptureId: string }
+  | { status: 'ready'; data: ScriptureTranslationFile }
+  | { status: 'unavailable'; reason: string; lang: ScriptureLangCode; scriptureId: string | null }
+  | { status: 'error'; message: string; lang: ScriptureLangCode; scriptureId: string };
+
+function buildInitialTranslationState(
+  initialResult: ScriptureTranslationLoadResult | null | undefined,
+  lang: ScriptureLangCode,
+  scriptureId: string | null,
+  initialManifest?: TranslationManifest | null
+): TranslationViewState {
+  if (initialResult) {
+    if (initialResult.status === 'ready') {
+      return { status: 'ready', data: initialResult.data };
+    }
+    if (initialResult.status === 'unavailable') {
+      return { status: 'unavailable', reason: initialResult.reason, lang, scriptureId };
+    }
+    return {
+      status: 'error',
+      message: initialResult.message,
+      lang,
+      scriptureId: scriptureId || '',
+    };
+  }
+  if (isStaticDbScriptureLangCode(lang) && initialManifest !== undefined) {
+    if (!scriptureId) {
+      return { status: 'unavailable', reason: 'non-cbeta-source', lang, scriptureId: null };
+    }
+    if (
+      initialManifest !== null &&
+      !getAvailableLanguagesForScripture(initialManifest, scriptureId).includes(lang)
+    ) {
+      return { status: 'unavailable', reason: 'not-in-manifest', lang, scriptureId };
+    }
+  }
+  return { status: 'idle' };
+}
+
 export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = ({
   entry,
   mode = 'inline',
@@ -337,7 +422,13 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   allEntries = [],
   onOpenWikiLinkEntry,
   meritProfile: externalMeritProfile,
+  meritIndex: externalMeritIndex,
   meritJumpTarget,
+  initialLoadedSource,
+  initialLanguage,
+  initialBilingual,
+  initialManifest,
+  initialTranslationResult,
 }) => {
   const sources = useMemo(() => collectEntrySources(entry), [entry]);
   const firstReadable = useMemo(() => {
@@ -346,7 +437,9 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   }, [sources]);
 
   const [selected, setSelected] = useState<number>(firstReadable);
-  const [loaded, setLoaded] = useState<UniversalLoadedSource | null>(null);
+  const [loaded, setLoaded] = useState<UniversalLoadedSource | null>(
+    () => initialLoadedSource ?? null
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [scopeMode, setScopeMode] = useState<'section' | 'full'>('section');
@@ -370,23 +463,147 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     nonce: number;
   } | null>(null);
 
+  // ── 30-Mode Static Pre-Built Scripture Language State ───────────────────
+  const [selectedLang, setSelectedLang] = useState<ScriptureLangCode>(
+    () => initialLanguage ?? loadScriptureLang()
+  );
+  const [bilingual, setBilingual] = useState<boolean>(
+    () => initialBilingual ?? loadScriptureBilingual()
+  );
+  const [manifest, setManifest] = useState<TranslationManifest | null>(
+    () => initialManifest ?? null
+  );
+  const [manifestSettled, setManifestSettled] = useState<boolean>(
+    () => initialManifest !== undefined
+  );
+  const [manifestLoading, setManifestLoading] = useState<boolean>(false);
+  const [translationRetryNonce, setTranslationRetryNonce] = useState<number>(0);
+
+  const ref = sources[selected] || sources[0];
+  const parsedActiveCbeta = useMemo(() => {
+    if (!ref || !ref.exists) return null;
+    if (ref.kind !== 'cbeta' && ref.kind !== 'canon-gz') return null;
+    return parseCanonicalScriptureId(ref.id);
+  }, [ref]);
+  const activeCbetaScriptureId = parsedActiveCbeta?.canonId ?? null;
+
+  const [translationState, setTranslationState] = useState<TranslationViewState>(() =>
+    buildInitialTranslationState(
+      initialTranslationResult,
+      initialLanguage ?? loadScriptureLang(),
+      activeCbetaScriptureId,
+      initialManifest
+    )
+  );
+
   const bodyContainerRef = useRef<HTMLDivElement | null>(null);
   const markRef = useRef<HTMLElement | null>(null);
   const lastJumpMeritNonceRef = useRef<number>(0);
+  const meritScrollTimerRef = useRef<number | null>(null);
+  const translationReqIdRef = useRef<number>(0);
+  const skipFirstSourceLoadRef = useRef<boolean>(Boolean(initialLoadedSource));
+  const skipFirstTranslationLoadRef = useRef<boolean>(Boolean(initialTranslationResult));
+  const loadedTranslationKeyRef = useRef<string | null>(
+    initialTranslationResult?.status === 'ready'
+      ? `${initialTranslationResult.data.id}::${initialTranslationResult.data.lang}`
+      : null
+  );
+
+  // Unmount cleanup for ref-held merit scroll timer
+  useEffect(() => {
+    return () => {
+      if (meritScrollTimerRef.current !== null) {
+        window.clearTimeout(meritScrollTimerRef.current);
+        meritScrollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Keep selectedLang and bilingual synchronized across simultaneous reader/modal views
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePrefsChange = (event: Event) => {
+      const detail = (event as CustomEvent<ScripturePrefsChangeDetail>).detail;
+      if (detail?.lang && isValidScriptureLangCode(detail.lang)) {
+        setSelectedLang(detail.lang);
+        setTranslationRetryNonce(0);
+      }
+      if (typeof detail?.bilingual === 'boolean') {
+        setBilingual(detail.bilingual);
+      }
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null) {
+        setSelectedLang(loadScriptureLang());
+        setBilingual(loadScriptureBilingual());
+        setTranslationRetryNonce(0);
+      } else if (event.key === SCRIPTURE_LANG_KEY) {
+        setSelectedLang(loadScriptureLang());
+        setTranslationRetryNonce(0);
+      } else if (event.key === SCRIPTURE_BILINGUAL_KEY) {
+        setBilingual(loadScriptureBilingual());
+      }
+    };
+    window.addEventListener(SCRIPTURE_PREFS_CHANGE_EVENT, handlePrefsChange);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(SCRIPTURE_PREFS_CHANGE_EVENT, handlePrefsChange);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  // Load static pre-built translation manifest once on mount (unless preloaded)
+  useEffect(() => {
+    if (initialManifest !== undefined) {
+      setManifestSettled(true);
+      return;
+    }
+    let cancelled = false;
+    setManifestLoading(true);
+    loadTranslationManifest()
+      .then((res) => {
+        if (!cancelled) setManifest(res);
+      })
+      .catch(() => {
+        if (!cancelled) setManifest(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setManifestLoading(false);
+          setManifestSettled(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialManifest]);
+
+  const handleSelectLang = (nextLang: ScriptureLangCode) => {
+    setSelectedLang(nextLang);
+    saveScriptureLang(nextLang);
+    setTranslationRetryNonce(0);
+  };
+
+  const handleToggleBilingual = (next: boolean) => {
+    setBilingual(next);
+    saveScriptureBilingual(next);
+  };
 
   useEffect(() => {
-    if (externalMeritProfile !== undefined) return;
+    if (externalMeritProfile !== undefined && externalMeritIndex !== undefined) return;
     loadMeritsFullIndex()
       .then(setLocalMeritIndex)
       .catch(() => {});
-  }, [externalMeritProfile]);
+  }, [externalMeritProfile, externalMeritIndex]);
+
+  const effectiveMeritIndex = externalMeritIndex ?? localMeritIndex;
 
   const resolvedMeritProfile = useMemo(
     () =>
       externalMeritProfile !== undefined
         ? externalMeritProfile
-        : lookupFullMerit(localMeritIndex, entry.id, entry.provenance.cbetaId),
-    [externalMeritProfile, localMeritIndex, entry.id, entry.provenance.cbetaId]
+        : lookupFullMerit(effectiveMeritIndex, entry.id, entry.provenance.cbetaId),
+    [externalMeritProfile, effectiveMeritIndex, entry.id, entry.provenance.cbetaId]
   );
 
   useEffect(() => {
@@ -399,15 +616,31 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     setPendingMeritScroll(null);
   }, [entry.id, firstReadable, entry.verses.length]);
 
-  const ref = sources[selected] || sources[0];
   const hasDharani = entry.verses.length > 0;
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const entryHasOwnSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
 
+  const alternateCbetaTabIndex = useMemo(() => {
+    if (activeCbetaScriptureId) return -1;
+    return sources.findIndex(
+      (s) =>
+        s.exists &&
+        (s.kind === 'cbeta' || s.kind === 'canon-gz') &&
+        parseCanonicalScriptureId(s.id) !== null
+    );
+  }, [activeCbetaScriptureId, sources]);
+
   useEffect(() => {
+    if (skipFirstSourceLoadRef.current) {
+      skipFirstSourceLoadRef.current = false;
+      return;
+    }
     let cancelled = false;
     setLoaded(null);
     setError(null);
+    setMeritCursor(0);
+    setFocusedMeritTarget(null);
+    setPendingMeritScroll(null);
     if (!ref || !ref.exists) return;
     setLoading(true);
     loadUniversalOriginalSource(ref, entry)
@@ -425,18 +658,208 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     };
   }, [ref, entry]);
 
+  const availableLanguages = useMemo(
+    () =>
+      activeCbetaScriptureId
+        ? getAvailableLanguagesForScripture(manifest, activeCbetaScriptureId)
+        : [],
+    [manifest, activeCbetaScriptureId]
+  );
+
+  // Race-safe static pre-built translation loader (ZERO dynamic inference calls)
+  useEffect(() => {
+    if (skipFirstTranslationLoadRef.current) {
+      skipFirstTranslationLoadRef.current = false;
+      return;
+    }
+
+    const reqId = ++translationReqIdRef.current;
+    let cancelled = false;
+
+    if (!isStaticDbScriptureLangCode(selectedLang)) {
+      loadedTranslationKeyRef.current = null;
+      setTranslationState({ status: 'idle' });
+      return;
+    }
+
+    if (!activeCbetaScriptureId) {
+      loadedTranslationKeyRef.current = null;
+      setTranslationState({
+        status: 'unavailable',
+        reason: 'non-cbeta-source',
+        lang: selectedLang,
+        scriptureId: null,
+      });
+      return;
+    }
+
+    // Wait for initial manifest lookup to settle before firing mirror shard fetches
+    if (!manifestSettled && translationRetryNonce === 0) {
+      setTranslationState({
+        status: 'loading',
+        lang: selectedLang,
+        scriptureId: activeCbetaScriptureId,
+      });
+      return;
+    }
+
+    // If manifest is loaded and confirms absence (and user did not click manual retry),
+    // report honest unavailable immediately without issuing noisy 404 fetches.
+    if (
+      manifest !== null &&
+      translationRetryNonce === 0 &&
+      !getAvailableLanguagesForScripture(manifest, activeCbetaScriptureId).includes(selectedLang)
+    ) {
+      loadedTranslationKeyRef.current = null;
+      setTranslationState({
+        status: 'unavailable',
+        reason: 'not-in-manifest',
+        lang: selectedLang,
+        scriptureId: activeCbetaScriptureId,
+      });
+      return;
+    }
+
+    const targetKey = `${activeCbetaScriptureId}::${selectedLang}`;
+    if (loadedTranslationKeyRef.current === targetKey && translationRetryNonce === 0) {
+      return;
+    }
+
+    setTranslationState({
+      status: 'loading',
+      lang: selectedLang,
+      scriptureId: activeCbetaScriptureId,
+    });
+
+    loadScriptureTranslation(activeCbetaScriptureId, selectedLang)
+      .then((res) => {
+        if (cancelled || reqId !== translationReqIdRef.current) return;
+        if (res.status === 'ready') {
+          if (res.data.id === activeCbetaScriptureId && res.data.lang === selectedLang) {
+            loadedTranslationKeyRef.current = targetKey;
+            setTranslationState({ status: 'ready', data: res.data });
+          } else {
+            loadedTranslationKeyRef.current = null;
+            setTranslationState({
+              status: 'error',
+              message: '静态译本元数据与当前经卷不匹配',
+              lang: selectedLang,
+              scriptureId: activeCbetaScriptureId,
+            });
+          }
+        } else if (res.status === 'unavailable') {
+          loadedTranslationKeyRef.current = null;
+          setTranslationState({
+            status: 'unavailable',
+            reason: res.reason,
+            lang: selectedLang,
+            scriptureId: activeCbetaScriptureId,
+          });
+        } else {
+          loadedTranslationKeyRef.current = null;
+          setTranslationState({
+            status: 'error',
+            message: res.message,
+            lang: selectedLang,
+            scriptureId: activeCbetaScriptureId,
+          });
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled || reqId !== translationReqIdRef.current) return;
+        loadedTranslationKeyRef.current = null;
+        setTranslationState({
+          status: 'error',
+          message: err instanceof Error ? err.message : String(err),
+          lang: selectedLang,
+          scriptureId: activeCbetaScriptureId,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCbetaScriptureId, selectedLang, manifest, manifestSettled, translationRetryNonce]);
+
+  const activeLangMeta = useMemo(
+    () => getScriptureLanguageMetaOrDefault(selectedLang),
+    [selectedLang]
+  );
+
+  const activeTranslation = useMemo(() => {
+    if (translationState.status !== 'ready') return null;
+    if (translationState.data.lang !== selectedLang) return null;
+    if (!activeCbetaScriptureId || translationState.data.id !== activeCbetaScriptureId) {
+      return null;
+    }
+    return translationState.data;
+  }, [translationState, selectedLang, activeCbetaScriptureId]);
+
+  const isShowingTranslation = Boolean(!activeLangMeta.isInstant && activeTranslation);
+
+  const origHtmlLang =
+    loaded?.lang === 'sa-Latn' ? 'sa-Latn' : loaded?.lang === 'bo' ? 'bo' : 'zh-Hant';
+
+  const isClassicalChineseSource = loaded
+    ? loaded.lang === 'zh-Hant'
+    : Boolean(
+        !ref ||
+          ref.kind === 'cbeta' ||
+          ref.kind === 'canon-gz' ||
+          ref.kind === 'bkkbooks-yaml' ||
+          ref.langHint === 'zh-Hant'
+      );
+
+  const isShowingSimplified = selectedLang === 'lzh-Hans' && isClassicalChineseSource;
+
+  const alignedParagraphs = useMemo(() => {
+    if (!loaded || !isShowingTranslation || !activeTranslation) return null;
+    return alignScriptureParagraphs(loaded.paragraphs, activeTranslation.paragraphs);
+  }, [loaded, isShowingTranslation, activeTranslation]);
+
+  const simplifiedParagraphs = useMemo(() => {
+    if (!loaded || !isShowingSimplified) return null;
+    return loaded.paragraphs.map((p) => convertTradToSimp(p.text));
+  }, [loaded, isShowingSimplified]);
+
   const located = useMemo(
     () => (loaded && ref ? locateEntrySectionInParagraphs(entry, ref, loaded.paragraphs) : null),
     [loaded, ref, entry]
   );
 
-  const meritMatches = useMemo(
-    () =>
-      loaded && resolvedMeritProfile?.hasMerits
-        ? findMeritMatchesInParagraphs(loaded.paragraphs, resolvedMeritProfile)
-        : null,
-    [loaded, resolvedMeritProfile]
-  );
+  // HARD INVARIANT (M2 boundary): Keep merit verification strictly anchored to canonical original paragraphs!
+  const meritMatches = useMemo(() => {
+    if (!loaded || !resolvedMeritProfile?.hasMerits) return null;
+    const sourceId = ref?.id ?? entry.provenance.cbetaId ?? entry.id;
+    const sourceLang = loaded.lang === 'zh-Hant' ? 'lzh' : loaded.lang;
+    const direct = findMeritMatchesInParagraphs(loaded.paragraphs, resolvedMeritProfile, {
+      sourceId,
+      sourceLang,
+    });
+    if (direct.sentences.length > 0) return direct;
+    if (ref?.kind === 'cbeta' && effectiveMeritIndex) {
+      const canonProfile = lookupFullMerit(effectiveMeritIndex, ref.id, ref.id);
+      if (canonProfile?.hasMerits) {
+        const canonMatches = findMeritMatchesInParagraphs(loaded.paragraphs, canonProfile, {
+          sourceId: ref.id,
+          sourceLang,
+        });
+        if (canonMatches.sentences.length > 0) return canonMatches;
+      }
+    }
+    return direct;
+  }, [loaded, resolvedMeritProfile, ref, entry.provenance.cbetaId, entry.id, effectiveMeritIndex]);
+
+  const meritSentencesByPara = useMemo(() => {
+    const map = new Map<number, ExtractedMeritSentence[]>();
+    if (!meritMatches) return map;
+    for (const sent of meritMatches.sentences) {
+      const arr = map.get(sent.paraIndex);
+      if (arr) arr.push(sent);
+      else map.set(sent.paraIndex, [sent]);
+    }
+    return map;
+  }, [meritMatches]);
 
   const canUseSectionSlice = Boolean(
     loaded &&
@@ -482,12 +905,11 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   };
 
   const handleStepMerit = (delta: 1 | -1) => {
-    if (!meritMatches || meritMatches.orderedParaIndices.length === 0) return;
-    const len = meritMatches.orderedParaIndices.length;
+    if (!meritMatches || meritMatches.sentences.length === 0) return;
+    const len = meritMatches.sentences.length;
     const nextCursor = (meritCursor + delta + len) % len;
-    const pIdx = meritMatches.orderedParaIndices[nextCursor];
-    const firstSpan = meritMatches.spansByPara.get(pIdx)?.[0];
-    jumpToMeritSentence(pIdx, nextCursor, firstSpan?.start, firstSpan?.end);
+    const sent = meritMatches.sentences[nextCursor];
+    jumpToMeritSentence(sent.paraIndex, nextCursor, sent.start, sent.end);
   };
 
   useEffect(() => {
@@ -504,17 +926,21 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     let targetEnd = meritJumpTarget.end;
 
     if (targetPara < 0 && meritMatches) {
-      targetPara =
-        meritMatches.verifiedParaIndex ??
-        meritMatches.orderedParaIndices[0] ??
-        0;
-      const sp = meritMatches.spansByPara.get(targetPara)?.[0];
-      targetStart = sp?.start;
-      targetEnd = sp?.end;
+      const firstSent = meritMatches.sentences[0];
+      targetPara = firstSent ? firstSent.paraIndex : -1;
+      targetStart = firstSent?.start;
+      targetEnd = firstSent?.end;
     }
     if (targetPara >= 0 && targetPara < loaded.paragraphs.length) {
       const idxInList = meritMatches
-        ? Math.max(0, meritMatches.orderedParaIndices.indexOf(targetPara))
+        ? Math.max(
+            0,
+            meritMatches.sentences.findIndex(
+              (s) =>
+                s.paraIndex === targetPara &&
+                (targetStart === undefined || s.start === targetStart)
+            )
+          )
         : 0;
       jumpToMeritSentence(targetPara, idxInList, targetStart, targetEnd);
     }
@@ -527,21 +953,42 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     const out: Array<{ p: CbetaFullParagraph; idx: number }> = [];
 
     const startIdx = effectiveScope === 'section' && located ? located.sectionStart : 0;
-    const endIdx = effectiveScope === 'section' && located ? located.sectionEnd : loaded.paragraphs.length;
+    const endIdx =
+      effectiveScope === 'section' && located ? located.sectionEnd : loaded.paragraphs.length;
 
     for (let idx = startIdx; idx < endIdx; idx++) {
       const p = loaded.paragraphs[idx];
       if (!p) continue;
       if (q) {
-        const hay = `${p.text} ${p.siddhamLine || ''} ${p.cbetaIastLine || ''}`;
-        if (!hay.toLowerCase().includes(q) && (!qLit || !normalizeLiteralSearchText(hay).includes(qLit))) {
+        const extra = `${p.siddhamLine || ''} ${p.cbetaIastLine || ''}`;
+        let hay: string;
+        if (alignedParagraphs) {
+          const transText = alignedParagraphs[idx]?.displayText ?? p.text;
+          hay = bilingual ? `${transText} ${p.text} ${extra}` : `${transText} ${extra}`;
+        } else if (simplifiedParagraphs) {
+          hay = `${simplifiedParagraphs[idx] ?? p.text} ${p.text} ${extra}`;
+        } else {
+          hay = `${p.text} ${extra}`;
+        }
+        if (
+          !hay.toLowerCase().includes(q) &&
+          (!qLit || !normalizeLiteralSearchText(hay).includes(qLit))
+        ) {
           continue;
         }
       }
       out.push({ p, idx });
     }
     return out;
-  }, [loaded, located, effectiveScope, inTextQuery]);
+  }, [
+    loaded,
+    located,
+    effectiveScope,
+    inTextQuery,
+    alignedParagraphs,
+    simplifiedParagraphs,
+    bilingual,
+  ]);
 
   // Obsidian-style smart [[梵文陀罗尼双链]] for Chinese sutras & Chinese-only texts without Sanskrit
   const shouldEnableSanskritWikiLinks = Boolean(
@@ -562,13 +1009,18 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     [filteredIndexedParagraphs, paraLimit]
   );
 
+  // Ref-held timer prevents clearing pendingMeritScroll from canceling the scroll timeout
   useEffect(() => {
     if (!pendingMeritScroll || !loaded) return;
     const isRendered = displayedParagraphs.some((x) => x.idx === pendingMeritScroll.paraIndex);
     if (!isRendered) return;
     const target = pendingMeritScroll;
     setPendingMeritScroll(null);
-    const timer = window.setTimeout(() => {
+    if (meritScrollTimerRef.current !== null) {
+      window.clearTimeout(meritScrollTimerRef.current);
+    }
+    meritScrollTimerRef.current = window.setTimeout(() => {
+      meritScrollTimerRef.current = null;
       const container = bodyContainerRef.current;
       if (!container) return;
       const spanEl =
@@ -581,7 +1033,6 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       const paraEl = container.querySelector(`[data-orig-para="${target.paraIndex}"]`);
       (spanEl || focusMark || paraEl)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 50);
-    return () => window.clearTimeout(timer);
   }, [pendingMeritScroll, displayedParagraphs, loaded]);
 
   const paragraphWikiLinksMap = useMemo(() => {
@@ -622,15 +1073,41 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
   const handleCopyDisplayedText = () => {
     if (!loaded) return;
-    const targetList = filteredIndexedParagraphs
-      .map(({ p }) => {
-        const parts = [p.text];
-        if (p.siddhamLine) parts.push(`【CBETA <cb:tt> 悉昙原文】${p.siddhamLine}`);
-        if (p.cbetaIastLine) parts.push(`【CBETA <charDecl> 字表转写】${p.cbetaIastLine}`);
-        return parts.join('\n');
-      })
-      .join('\n\n');
-    navigator.clipboard?.writeText(targetList);
+    const blocks: string[] = [];
+    if (isShowingTranslation && activeTranslation) {
+      const headLines = [activeTranslation.title];
+      if (activeTranslation.byline) headLines.push(activeTranslation.byline);
+      blocks.push(headLines.filter(Boolean).join('\n'));
+    }
+    for (const { p, idx } of filteredIndexedParagraphs) {
+      const parts: string[] = [];
+      if (alignedParagraphs) {
+        const aligned = alignedParagraphs[idx];
+        const disp = aligned?.displayText ?? p.text;
+        if (bilingual && p.kind !== 'dharani') {
+          parts.push(`【原文】${p.text}`);
+          parts.push(`【${activeLangMeta.zhName}】${disp}`);
+        } else {
+          parts.push(disp);
+        }
+      } else if (simplifiedParagraphs) {
+        parts.push(simplifiedParagraphs[idx] ?? p.text);
+      } else {
+        parts.push(p.text);
+      }
+      if (p.siddhamLine) parts.push(`【CBETA <cb:tt> 悉昙原文】${p.siddhamLine}`);
+      if (p.cbetaIastLine) parts.push(`【CBETA <charDecl> 字表转写】${p.cbetaIastLine}`);
+      blocks.push(parts.join('\n'));
+    }
+    const targetList = blocks.join('\n\n');
+    try {
+      const writePromise = navigator.clipboard?.writeText(targetList);
+      if (writePromise && typeof writePromise.catch === 'function') {
+        writePromise.catch(() => {});
+      }
+    } catch {
+      // Ignore restricted clipboard errors
+    }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
@@ -706,7 +1183,12 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               <input
                 type="search"
                 className="inline-original-search-input"
-                placeholder="检索本篇原文…"
+                aria-label="检索本篇经文"
+                placeholder={
+                  isShowingTranslation
+                    ? `检索${activeLangMeta.zhName}译文…`
+                    : '检索本篇原文…'
+                }
                 value={inTextQuery}
                 onChange={(e) => setInTextQuery(e.target.value)}
               />
@@ -732,7 +1214,20 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           </div>
 
           <div className="inline-original-controls">
-            {meritMatches && meritMatches.orderedParaIndices.length > 0 && (
+            <ScriptureLanguageSwitcher
+              selectedLang={selectedLang}
+              onSelectLang={handleSelectLang}
+              bilingual={bilingual}
+              onToggleBilingual={handleToggleBilingual}
+              scriptureId={activeCbetaScriptureId}
+              availableLanguages={availableLanguages}
+              manifestLoading={manifestLoading}
+              translationLoading={translationState.status === 'loading'}
+              isClassicalChineseSource={isClassicalChineseSource}
+              align="left"
+            />
+
+            {meritMatches && meritMatches.sentences.length > 0 && (
               <div className="orig-merit-toolbar-group" role="group" aria-label="经文功德原句标亮与跳转">
                 <button
                   type="button"
@@ -743,7 +1238,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 >
                   <Sparkles size={13} />
                   <span>
-                    功德原句 ({meritMatches.orderedParaIndices.length}处)
+                    功德原句 ({meritMatches.sentences.length}处)
                   </span>
                 </button>
                 <button
@@ -899,11 +1394,172 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       {loaded && (
         <div
           ref={bodyContainerRef}
-          className={`inline-original-body is-font-${fontScale}`}
-          lang={loaded.lang === 'sa-Latn' ? 'sa-Latn' : 'zh-Hant'}
+          className={`inline-original-body is-font-${fontScale} ${
+            isShowingTranslation ? 'scripture-translated-body' : ''
+          }`}
+          lang={
+            isShowingTranslation && !bilingual
+              ? activeLangMeta.htmlLang
+              : isShowingSimplified
+                ? 'zh-Hans'
+                : origHtmlLang
+          }
+          dir={isShowingTranslation && !bilingual ? activeLangMeta.dir : 'ltr'}
+          data-scripture-lang={
+            isShowingTranslation ? selectedLang : isShowingSimplified ? 'lzh-Hans' : 'original'
+          }
         >
+          {/* Non-Han notice when lzh-Hans is selected */}
+          {selectedLang === 'lzh-Hans' && !isClassicalChineseSource && (
+            <div className="scripture-translation-unavailable" role="status" dir="ltr">
+              <div className="scripture-translation-unavailable-text">
+                <strong>「原典简体」仅适用于汉文底本：</strong>
+                当前底本为非汉文原典（{ref?.sourceBadgeZh || origHtmlLang}），已为您原样保留原文。
+              </div>
+              <button
+                type="button"
+                className="scripture-translation-reset-btn"
+                onClick={() => handleSelectLang('original')}
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                <span>返回原典原文</span>
+              </button>
+            </div>
+          )}
+
+          {/* Static Translation Loading Banner */}
+          {translationState.status === 'loading' && (
+            <div className="scripture-translation-loading" role="status" dir="ltr">
+              <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+              <span>
+                正在从静态学术译本库加载「{activeLangMeta.zhName}（{activeLangMeta.nativeName}）」…
+              </span>
+            </div>
+          )}
+
+          {/* Honest Static-DB Unavailable Banner (ZERO dynamic API calls) */}
+          {translationState.status === 'unavailable' && !activeLangMeta.isInstant && (
+            <div className="scripture-translation-unavailable" role="status" dir="ltr">
+              <div className="scripture-translation-unavailable-text">
+                <strong>
+                  暂未收录「{activeLangMeta.zhName}（{activeLangMeta.nativeName}）」静态译本：
+                </strong>
+                {activeCbetaScriptureId ? (
+                  <>
+                    经卷 <code>{activeCbetaScriptureId}</code> 尚未纳入该语种的离线静态学术译本库，下方仍为您提供原典原文阅读。
+                  </>
+                ) : (
+                  <>
+                    当前标签为非 CBETA 汉文底本（{ref?.sourceBadgeZh || ref?.id}），离线静态译本库仅对应 CBETA 汉文大藏经卷目，下方仍保留原典原文。
+                  </>
+                )}
+                {availableLanguages.length > 0 && (
+                  <div className="scripture-translation-quick-langs">
+                    <span>本经已收录译本：</span>
+                    {availableLanguages.slice(0, 5).map((code) => {
+                      const m = getScriptureLanguageMeta(code);
+                      if (!m) return null;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          className="scripture-translation-quick-chip"
+                          onClick={() => handleSelectLang(m.code)}
+                        >
+                          {m.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="scripture-translation-unavailable-actions">
+                {!activeCbetaScriptureId && alternateCbetaTabIndex >= 0 && (
+                  <button
+                    type="button"
+                    className="btn-scholarly"
+                    onClick={() => setSelected(alternateCbetaTabIndex)}
+                  >
+                    切换至 CBETA 整卷 ({sources[alternateCbetaTabIndex].id})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="scripture-translation-reset-btn"
+                  onClick={() => handleSelectLang('original')}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>返回原典原文</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Static Translation Load Error Banner */}
+          {translationState.status === 'error' && !activeLangMeta.isInstant && (
+            <div className="scripture-translation-unavailable is-error" role="status" dir="ltr">
+              <div className="scripture-translation-unavailable-text">
+                <strong>
+                  加载「{activeLangMeta.zhName}」静态译本失败：
+                </strong>
+                {translationState.message}。下方仍为您提供原典原文阅读。
+              </div>
+              <div className="scripture-translation-unavailable-actions">
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  onClick={() => setTranslationRetryNonce((n) => n + 1)}
+                >
+                  重试
+                </button>
+                <button
+                  type="button"
+                  className="scripture-translation-reset-btn"
+                  onClick={() => handleSelectLang('original')}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>返回原典原文</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Academic Static Translation Title, Byline & Provenance Banner */}
+          {isShowingTranslation && activeTranslation && (
+            <>
+              <div
+                className="orig-trans-header"
+                lang={activeLangMeta.htmlLang}
+                dir={activeLangMeta.dir}
+              >
+                <h2 className="orig-trans-title">{activeTranslation.title}</h2>
+                {activeTranslation.byline && (
+                  <div className="orig-trans-byline">{activeTranslation.byline}</div>
+                )}
+              </div>
+              <div className="scripture-translation-provenance" role="note" dir="ltr">
+                <div className="scripture-translation-prov-main">
+                  <span className="scripture-translation-prov-chip">
+                    {activeLangMeta.zhName} · {activeLangMeta.nativeName}
+                  </span>
+                  <span>静态学术译本库</span>
+                  <span>模型：{activeTranslation.model}</span>
+                  <span>标准：{activeTranslation.standard}</span>
+                  {typeof activeTranslation.qaScore === 'number' && (
+                    <span className="scripture-translation-qa-badge">
+                      QA {activeTranslation.qaScore}/100
+                    </span>
+                  )}
+                </div>
+                <span className="scripture-translation-prov-note">
+                  段落 1:1 对齐 · 咒段保留原音不翻
+                </span>
+              </div>
+            </>
+          )}
+
           {effectiveScope === 'section' && located && (
-            <div className="orig-section-context-note">
+            <div className="orig-section-context-note" dir="ltr">
               <span>
                 当前显示对应段落（第 {located.sectionStart + 1}–{located.sectionEnd} 段 / 全卷共{' '}
                 {loaded.paragraphs.length.toLocaleString()} 段）
@@ -919,34 +1575,28 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           )}
 
           {filteredIndexedParagraphs.length === 0 ? (
-            <div className="meta-box">未在原文中找到匹配「{inTextQuery}」的段落。</div>
+            <div className="meta-box" dir="ltr">
+              未在当前{isShowingTranslation ? '译文' : '原文'}中找到匹配「{inTextQuery}」的段落。
+            </div>
           ) : (
             displayedParagraphs.map(({ p, idx }) => {
               const range = located?.ranges.get(idx);
               const paraLinks = paragraphWikiLinksMap.get(idx);
               const meritSpans = meritMatches?.spansByPara.get(idx);
               const isFlashedMerit = focusedMeritTarget?.paraIndex === idx;
-
-              if (p.kind === 'head') {
-                return (
-                  <h3 key={idx} data-orig-para={idx} className="inline-orig-h">
-                    {renderTextWithQueryHighlight(p.text, inTextQuery)}
-                  </h3>
-                );
-              }
-              const cls = [
-                'inline-orig-p',
-                p.kind === 'dharani' ? 'inline-orig-dharani' : '',
-                range ? 'inline-orig-located' : '',
-                isFlashedMerit ? 'orig-merit-para-focus' : '',
-                loaded.lang === 'sa-Latn' ? 'is-latin-para' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
+              const meritSummaryTooltip =
+                resolvedMeritProfile?.shortSummaryZh || resolvedMeritProfile?.summaryZh;
+              const aligned = alignedParagraphs ? alignedParagraphs[idx] : null;
+              const simpText = simplifiedParagraphs ? simplifiedParagraphs[idx] : null;
 
               const inlineLinkStrip =
                 paraLinks && paraLinks.length > 0 && onOpenWikiLinkEntry ? (
-                  <div className="inline-mantra-wikilinks" role="group" aria-label="咒语梵文双链">
+                  <div
+                    className="inline-mantra-wikilinks"
+                    role="group"
+                    aria-label="咒语梵文双链"
+                    dir="ltr"
+                  >
                     <span className="inline-mantra-wikilink-label">
                       <Link2 size={11} />
                       <span>梵文双链</span>
@@ -972,7 +1622,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 ) : null;
 
               const isLongParaWithTt = Boolean(
-                p.text.length > 180 && (p.siddhamLine || p.cbetaIastLine || (p.ttTokens && p.ttTokens.length > 0))
+                p.text.length > 180 &&
+                  (p.siddhamLine || p.cbetaIastLine || (p.ttTokens && p.ttTokens.length > 0))
               );
               const siddhamPreview =
                 p.ttTokens && p.ttTokens.length > 90
@@ -993,7 +1644,11 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
               const cbetaTtBlock =
                 p.siddhamLine || p.cbetaIastLine || (p.ttTokens && p.ttTokens.length > 0) ? (
-                  <div className="orig-cbeta-tt-box" aria-label="CBETA XML 原载悉昙与字表转写">
+                  <div
+                    className="orig-cbeta-tt-box"
+                    aria-label="CBETA XML 原载悉昙与字表转写"
+                    dir="ltr"
+                  >
                     <div className="orig-cbeta-tt-header">
                       <span className="orig-cbeta-tt-badge">
                         CBETA XML &lt;cb:tt&gt; 原载悉昙
@@ -1053,19 +1708,303 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   </div>
                 ) : null;
 
-              if (!range || inTextQuery.trim()) {
-                return (
-                  <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
-                    {isLongParaWithTt && cbetaTtBlock}
-                    <p className={cls}>
-                      {renderTextWithMeritHighlights(
+              const cls = [
+                'inline-orig-p',
+                p.kind === 'dharani' ? 'inline-orig-dharani' : '',
+                range ? 'inline-orig-located' : '',
+                isFlashedMerit ? 'orig-merit-para-focus' : '',
+                loaded.lang === 'sa-Latn' && !isShowingTranslation ? 'is-latin-para' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+
+              const innerWrappedParaCls = [
+                'inline-orig-p',
+                p.kind === 'dharani' ? 'inline-orig-dharani' : '',
+                range ? 'inline-orig-located' : '',
+                loaded.lang === 'sa-Latn' && !isShowingTranslation ? 'is-latin-para' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+
+              // ── Mode C & D: Active Static Translation (Bilingual OR Pure) ──
+              if (isShowingTranslation && aligned) {
+                // Hard Invariant: verbatim dhāraṇī block (`kind === 'dharani'`) ALWAYS preserved
+                if (p.kind === 'dharani') {
+                  const dharaniText = aligned.displayText; // Strictly === p.text
+                  const dharaniBody =
+                    !range || inTextQuery.trim() ? (
+                      renderTextWithQueryHighlight(dharaniText, inTextQuery)
+                    ) : (
+                      <>
+                        {dharaniText.slice(0, range[0])}
+                        <mark
+                          className="orig-mantra-mark"
+                          ref={
+                            idx === located?.firstPara
+                              ? (el) => {
+                                  markRef.current = el;
+                                }
+                              : undefined
+                          }
+                        >
+                          {dharaniText.slice(range[0], range[1])}
+                        </mark>
+                        {dharaniText.slice(range[1])}
+                      </>
+                    );
+
+                  return (
+                    <div
+                      key={idx}
+                      data-orig-para={idx}
+                      className={`inline-orig-dharani-wrap ${
+                        bilingual ? 'scripture-bilingual-dharani-full' : ''
+                      }`}
+                      dir="ltr"
+                    >
+                      {isLongParaWithTt && cbetaTtBlock}
+                      <p className={cls} lang={origHtmlLang} dir="ltr">
+                        <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
+                        {dharaniBody}
+                      </p>
+                      {!isLongParaWithTt && cbetaTtBlock}
+                      {inlineLinkStrip}
+                    </div>
+                  );
+                }
+
+                // Headings in Bilingual vs Pure Translation
+                if (p.kind === 'head') {
+                  if (bilingual) {
+                    return (
+                      <div
+                        key={idx}
+                        data-orig-para={idx}
+                        className="scripture-bilingual-pair is-head"
+                        dir="ltr"
+                      >
+                        <div className="scripture-bilingual-col is-orig" lang={origHtmlLang} dir="ltr">
+                          <h3 className="inline-orig-h">
+                            {renderTextWithQueryHighlight(p.text, inTextQuery)}
+                          </h3>
+                        </div>
+                        <div
+                          className="scripture-bilingual-col is-trans"
+                          lang={activeLangMeta.htmlLang}
+                          dir={activeLangMeta.dir}
+                        >
+                          <h3 className="inline-orig-h">
+                            {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
+                          </h3>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <h3 key={idx} data-orig-para={idx} className="inline-orig-h">
+                      {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
+                    </h3>
+                  );
+                }
+
+                // Prose paragraph (`kind === 'text'`) — Bilingual Parallel Mode
+                const hasMeritCard = Boolean(
+                  showMeritMarks && meritSpans && meritSpans.length > 0 && !inTextQuery.trim()
+                );
+
+                if (bilingual) {
+                  const origContent =
+                    !range || inTextQuery.trim() ? (
+                      renderTextWithMeritHighlights(
                         idx,
                         p.text,
                         inTextQuery,
                         meritSpans,
                         showMeritMarks,
-                        resolvedMeritProfile?.shortSummaryZh,
+                        meritSummaryTooltip,
                         focusedMeritTarget
+                      )
+                    ) : (
+                      <>
+                        {p.text.slice(0, range[0])}
+                        <mark
+                          className="orig-mantra-mark"
+                          ref={
+                            idx === located?.firstPara
+                              ? (el) => {
+                                  markRef.current = el;
+                                }
+                              : undefined
+                          }
+                        >
+                          {p.text.slice(range[0], range[1])}
+                        </mark>
+                        {p.text.slice(range[1])}
+                      </>
+                    );
+
+                  return (
+                    <div
+                      key={idx}
+                      data-orig-para={idx}
+                      data-has-merit={hasMeritCard ? 'true' : undefined}
+                      className={[
+                        'scripture-bilingual-pair',
+                        hasMeritCard ? 'orig-para-merit-card' : '',
+                        isFlashedMerit ? 'orig-merit-para-focus' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      dir="ltr"
+                    >
+                      <div className="scripture-bilingual-col is-orig" lang={origHtmlLang} dir="ltr">
+                        <p className={innerWrappedParaCls}>{origContent}</p>
+                      </div>
+                      <div
+                        className="scripture-bilingual-col is-trans"
+                        lang={activeLangMeta.htmlLang}
+                        dir={activeLangMeta.dir}
+                      >
+                        <p className="inline-orig-p">
+                          {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                // Prose paragraph (`kind === 'text'`) — Pure Translated Mode
+                // NEVER slice translated text with Classical Chinese char offsets!
+                const paraMeritSents = meritSentencesByPara.get(idx) ?? [];
+                const distinctArchetypes = Array.from(
+                  new Set(
+                    (meritSpans ?? [])
+                      .map((s) => s.archetypeLabelZh)
+                      .filter((lbl): lbl is string => Boolean(lbl))
+                  )
+                );
+                const origMeritQuotesTooltip =
+                  paraMeritSents.map((s) => `「${s.text}」`).join(' · ') || meritSummaryTooltip;
+
+                return (
+                  <div
+                    key={idx}
+                    data-orig-para={idx}
+                    data-has-merit={hasMeritCard ? 'true' : undefined}
+                    className={[
+                      hasMeritCard ? 'orig-para-merit-card' : '',
+                      isFlashedMerit ? 'orig-merit-para-focus' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined}
+                  >
+                    {hasMeritCard && (
+                      <div
+                        className="scripture-merit-para-pill"
+                        dir="ltr"
+                        title={origMeritQuotesTooltip ? `原典核验依据：${origMeritQuotesTooltip}` : undefined}
+                      >
+                        <Sparkles size={11} aria-hidden="true" />
+                        <span>{isFlashedMerit ? '当前定位 · 原典核验功德段' : '原典核验功德段'}</span>
+                        {distinctArchetypes.map((label) => (
+                          <span key={label} className="scripture-merit-archetype-chip">
+                            {label}
+                          </span>
+                        ))}
+                        <button
+                          type="button"
+                          className="scripture-merit-bilingual-btn"
+                          onClick={() => handleToggleBilingual(true)}
+                        >
+                          对照原文高亮
+                        </button>
+                      </div>
+                    )}
+                    <p
+                      className={innerWrappedParaCls}
+                      ref={
+                        range && idx === located?.firstPara
+                          ? (el) => {
+                              markRef.current = el;
+                            }
+                          : undefined
+                      }
+                    >
+                      {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
+                    </p>
+                  </div>
+                );
+              }
+
+              // ── Mode A (`original`) & Mode B (`lzh-Hans`) ──────────────────
+              const displayText = simpText !== null ? simpText : p.text;
+
+              if (p.kind === 'head') {
+                return (
+                  <h3 key={idx} data-orig-para={idx} className="inline-orig-h">
+                    {renderTextWithQueryHighlight(displayText, inTextQuery)}
+                  </h3>
+                );
+              }
+
+              const mappedMeritSpans: MappedMeritHighlightSpan[] | undefined =
+                simpText !== null && meritSpans
+                  ? meritSpans.map((sp) => {
+                      const [ms, me] = mapUtf16SpanAcrossConvertedText(
+                        p.text,
+                        simpText,
+                        sp.start,
+                        sp.end
+                      );
+                      return { ...sp, start: ms, end: me, canonicalStart: sp.start };
+                    })
+                  : meritSpans;
+
+              const mappedFocusedTarget =
+                simpText !== null &&
+                focusedMeritTarget &&
+                focusedMeritTarget.paraIndex === idx &&
+                typeof focusedMeritTarget.start === 'number' &&
+                typeof focusedMeritTarget.end === 'number'
+                  ? (() => {
+                      const [ms, me] = mapUtf16SpanAcrossConvertedText(
+                        p.text,
+                        simpText,
+                        focusedMeritTarget.start,
+                        focusedMeritTarget.end
+                      );
+                      return {
+                        paraIndex: idx,
+                        start: ms,
+                        end: me,
+                        canonicalStart: focusedMeritTarget.start,
+                      };
+                    })()
+                  : focusedMeritTarget;
+
+              const mappedRange: [number, number] | undefined =
+                range && simpText !== null
+                  ? mapUtf16SpanAcrossConvertedText(p.text, simpText, range[0], range[1])
+                  : range;
+
+              if (!mappedRange || inTextQuery.trim()) {
+                return (
+                  <div
+                    key={idx}
+                    data-orig-para={idx}
+                    className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}
+                  >
+                    {isLongParaWithTt && cbetaTtBlock}
+                    <p className={cls}>
+                      {renderTextWithMeritHighlights(
+                        idx,
+                        displayText,
+                        inTextQuery,
+                        mappedMeritSpans,
+                        showMeritMarks,
+                        meritSummaryTooltip,
+                        mappedFocusedTarget
                       )}
                     </p>
                     {!isLongParaWithTt && cbetaTtBlock}
@@ -1075,10 +2014,14 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               }
 
               return (
-                <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
+                <div
+                  key={idx}
+                  data-orig-para={idx}
+                  className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}
+                >
                   {isLongParaWithTt && cbetaTtBlock}
                   <p className={cls}>
-                    {p.text.slice(0, range[0])}
+                    {displayText.slice(0, mappedRange[0])}
                     <mark
                       className="orig-mantra-mark"
                       ref={
@@ -1089,9 +2032,9 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                           : undefined
                       }
                     >
-                      {p.text.slice(range[0], range[1])}
+                      {displayText.slice(mappedRange[0], mappedRange[1])}
                     </mark>
-                    {p.text.slice(range[1])}
+                    {displayText.slice(mappedRange[1])}
                   </p>
                   {!isLongParaWithTt && cbetaTtBlock}
                   {inlineLinkStrip}
@@ -1101,7 +2044,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           )}
 
           {filteredIndexedParagraphs.length > paraLimit && (
-            <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem' }} dir="ltr">
               <button
                 type="button"
                 className="btn-scholarly"

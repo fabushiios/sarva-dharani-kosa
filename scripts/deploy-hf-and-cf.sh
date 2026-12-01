@@ -18,6 +18,486 @@ SPACE_NAME="${HF_SPACE_NAME:-sarva-dharani-kosa}"
 TTS_API_SPACE_NAME="${HF_TTS_API_SPACE_NAME:-sarva-dharani-kosa-tts-api}"
 MODEL_REPO_NAME="${HF_MODEL_REPO_NAME:-sarva-dharani-kosa-tts}"
 CF_PROJECT_NAME="${CF_PAGES_PROJECT:-sarva-dharani-kosa}"
+TRANSLATIONS_RELEASE_FILE="${TRANSLATIONS_RELEASE_FILE:-data/translations-release.json}"
+FORCE_SYNC_TRANSLATIONS="${FORCE_SYNC_TRANSLATIONS:-0}"
+
+HF_ONLY=0
+SYNC_TRANSLATIONS_ONLY=0
+for arg in "$@"; do
+  case "${arg}" in
+    --hf-only)
+      HF_ONLY=1
+      ;;
+    --sync-translations-only)
+      SYNC_TRANSLATIONS_ONLY=1
+      ;;
+    *)
+      echo "❌ 未知参数: ${arg}（支持: --hf-only, --sync-translations-only）" >&2
+      exit 2
+      ;;
+  esac
+done
+
+CLEANUP_DIRS=()
+ACTIVE_CHILD_PID=""
+cleanup_temp_dirs() {
+  local d
+  for d in "${CLEANUP_DIRS[@]+"${CLEANUP_DIRS[@]}"}"; do
+    if [ -n "${d}" ] && [ -d "${d}" ]; then
+      rm -rf "${d}"
+    fi
+  done
+}
+handle_signal() {
+  trap '' INT TERM
+  local sig="$1"
+  local code="$2"
+  if [ -n "${ACTIVE_CHILD_PID}" ] && kill -0 "${ACTIVE_CHILD_PID}" 2>/dev/null; then
+    # Non-interactive bash sets SIGINT=SIG_IGN on background (&) children before exec;
+    # forward SIGTERM for INT too so the child terminates immediately even during startup.
+    local forward_sig="${sig}"
+    if [ "${forward_sig}" = "INT" ]; then
+      forward_sig="TERM"
+    fi
+    kill -"${forward_sig}" "${ACTIVE_CHILD_PID}" 2>/dev/null || true
+    wait "${ACTIVE_CHILD_PID}" 2>/dev/null || true
+  fi
+  ACTIVE_CHILD_PID=""
+  exit "${code}"
+}
+trap cleanup_temp_dirs EXIT
+trap 'handle_signal INT 130' INT
+trap 'handle_signal TERM 143' TERM
+
+sync_translations_to_hf() {
+  local model_id="${1}"
+  local release_file="${2:-${TRANSLATIONS_RELEASE_FILE}}"
+
+  if [ ! -f "${release_file}" ]; then
+    echo "ℹ️ 未检测到 ${release_file}，跳过预译经文包 (translations/) CDN 同步。"
+    return 0
+  fi
+
+  local trans_tmp_dir
+  trans_tmp_dir="$(mktemp -d)"
+  CLEANUP_DIRS+=("${trans_tmp_dir}")
+
+  python3 - "${model_id}" "${release_file}" "${trans_tmp_dir}" <<'EOF' &
+import atexit
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import urllib.parse
+import zlib
+from pathlib import Path, PurePosixPath
+
+_active_curl_proc: subprocess.Popen | None = None
+_cancelled_signal: int | None = None
+
+
+def _terminate_active_curl() -> None:
+    global _active_curl_proc
+    proc = _active_curl_proc
+    if proc is None:
+        return
+    if proc.poll() is None:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass
+    _active_curl_proc = None
+
+
+atexit.register(_terminate_active_curl)
+
+
+def _on_signal(signum: int, _frame: object) -> None:
+    global _cancelled_signal
+    if _cancelled_signal is None:
+        _cancelled_signal = signum
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # Do not call proc.wait() inside the signal handler: Popen.wait() holds a
+    # non-reentrant _waitpid_lock on the main thread. Raising SystemExit unwinds
+    # Popen.wait() immediately, releasing the lock so finally/atexit reaps curl.
+    raise SystemExit(128 + signum)
+
+
+signal.signal(signal.SIGTERM, _on_signal)
+signal.signal(signal.SIGINT, _on_signal)
+
+from huggingface_hub import HfApi
+
+model_id = sys.argv[1]
+release_file = Path(sys.argv[2])
+tmp_dir = Path(sys.argv[3])
+force_sync = os.environ.get("FORCE_SYNC_TRANSLATIONS", "0").strip() == "1"
+
+SHA256_RE = re.compile(r"\A[0-9a-fA-F]{64}\Z")
+WIN_DRIVE_RE = re.compile(r"\A[A-Za-z]:")
+LOCAL_HTTP_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def fail(msg: str) -> None:
+    print(f"❌ [translations-sync] {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+try:
+    descriptor = json.loads(release_file.read_text(encoding="utf-8"))
+except Exception as exc:
+    fail(f"Failed to parse descriptor JSON {release_file}: {exc}")
+
+if not isinstance(descriptor, dict):
+    fail(f"Descriptor {release_file} must be a JSON object")
+
+target_version = descriptor.get("version")
+if not isinstance(target_version, str) or not target_version.strip():
+    fail("Descriptor 'version' must be a non-empty string")
+target_version = target_version.strip()
+
+bundles = descriptor.get("bundles")
+if not isinstance(bundles, list):
+    fail("Descriptor 'bundles' must be a JSON array")
+
+if len(bundles) == 0:
+    print(
+        f"ℹ️ [translations-sync] {release_file} (v{target_version}) bundles 为空，跳过 translations/ CDN 同步。"
+    )
+    sys.exit(0)
+
+validated_bundles: list[dict[str, object]] = []
+for idx, raw_bundle in enumerate(bundles):
+    if not isinstance(raw_bundle, dict):
+        fail(f"bundles[{idx}] must be a JSON object")
+
+    url = raw_bundle.get("url")
+    if not isinstance(url, str) or not url.strip():
+        fail(f"bundles[{idx}].url must be a non-empty string")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        fail(f"Bundle #{idx} url contains disallowed control characters")
+    url = url.strip()
+    try:
+        parsed = urllib.parse.urlparse(url)
+        parsed_hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError as exc:
+        fail(f"bundles[{idx}].url is invalid ({url!r}): {exc}")
+    if parsed.scheme == "https":
+        if not parsed.netloc or not parsed_hostname:
+            fail(f"bundles[{idx}].url missing host: {url!r}")
+    elif parsed.scheme == "http" and (parsed_hostname or "").lower() in LOCAL_HTTP_HOSTS:
+        pass
+    else:
+        fail(f"bundles[{idx}].url must use https:// (or local loopback http:// for testing): {url!r}")
+
+    sha256_raw = raw_bundle.get("sha256")
+    if not isinstance(sha256_raw, str) or not SHA256_RE.match(sha256_raw.strip()):
+        fail(f"bundles[{idx}].sha256 must be a 64-char hex SHA-256 digest")
+    expected_sha256 = sha256_raw.strip().lower()
+
+    size_bytes = raw_bundle.get("sizeBytes")
+    if size_bytes is not None:
+        if isinstance(size_bytes, bool) or not isinstance(size_bytes, int) or size_bytes < 0:
+            fail(f"bundles[{idx}].sizeBytes must be a non-negative integer")
+
+    name = raw_bundle.get("name")
+    if name is not None:
+        if not isinstance(name, str) or not name.strip():
+            fail(f"bundles[{idx}].name must be a non-empty string if provided")
+        label = name.strip()
+    else:
+        label = f"bundle-{idx:03d}.tar.gz"
+
+    validated_bundles.append(
+        {
+            "idx": idx,
+            "label": label,
+            "url": url,
+            "sha256": expected_sha256,
+            "sizeBytes": size_bytes,
+        }
+    )
+
+api = HfApi(token=os.environ.get("HF_TOKEN") or None)
+
+# 1. Remote version idempotency check on HF Model Hub (repo_type="model")
+if not force_sync:
+    try:
+        exists = api.file_exists(
+            repo_id=model_id,
+            filename="translations/manifest.json.gz",
+            repo_type="model",
+        )
+    except Exception as exc:
+        print(f"⚠️ [translations-sync] Remote file_exists check failed ({exc}); proceeding with sync.")
+        exists = False
+
+    if exists:
+        try:
+            remote_path = api.hf_hub_download(
+                repo_id=model_id,
+                filename="translations/manifest.json.gz",
+                repo_type="model",
+                cache_dir=str(tmp_dir / "hf-cache"),
+                force_download=True,
+            )
+            with gzip.open(remote_path, "rt", encoding="utf-8") as fh:
+                remote_manifest = json.load(fh)
+            if isinstance(remote_manifest, dict) and remote_manifest.get("version") == target_version:
+                print(
+                    f"ℹ️ [translations-sync] 远端 {model_id}/translations/manifest.json.gz "
+                    f"版本已为 v{target_version}，幂等跳过同步（如需强制覆盖请设 FORCE_SYNC_TRANSLATIONS=1）。"
+                )
+                sys.exit(0)
+            else:
+                remote_ver = remote_manifest.get("version") if isinstance(remote_manifest, dict) else None
+                print(
+                    f"ℹ️ [translations-sync] 检测到版本更新：远端 {remote_ver!r} -> 目标 v{target_version}，开始同步。"
+                )
+        except Exception as exc:
+            print(f"⚠️ [translations-sync] 无法解析远端 translations/manifest.json.gz ({exc})，将重新同步。")
+
+# 2. Download, verify SHA-256, and safely unpack every bundle
+downloads_dir = tmp_dir / "downloads"
+extract_dir = tmp_dir / "extracted"
+downloads_dir.mkdir(parents=True, exist_ok=True)
+extract_dir.mkdir(parents=True, exist_ok=True)
+extract_root = extract_dir.resolve()
+
+
+def compute_sha256(file_path: Path) -> str:
+    h = hashlib.sha256()
+    with file_path.open("rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def safe_extract_tar_gz(archive_path: Path, dest_root: Path) -> None:
+    try:
+        tf = tarfile.open(archive_path, mode="r:gz")
+    except Exception as exc:
+        fail(f"Failed to open tar.gz archive {archive_path.name}: {exc}")
+
+    with tf:
+        try:
+            members = tf.getmembers()
+        except (tarfile.TarError, EOFError, OSError, zlib.error) as exc:
+            fail(f"Failed to read tar.gz archive {archive_path.name}: {exc}")
+
+        for member in members:
+            raw_name = member.name
+            if not raw_name or "\x00" in raw_name or "\\" in raw_name:
+                fail(f"Unsafe tar member name rejected: {raw_name!r}")
+            if raw_name.startswith("/") or WIN_DRIVE_RE.match(raw_name) or PurePosixPath(raw_name).is_absolute():
+                fail(f"Absolute path in tar archive rejected: {raw_name!r}")
+
+            raw_parts = raw_name.split("/")
+            if any(part == ".." for part in raw_parts):
+                fail(f"Path traversal ('..') in tar archive rejected: {raw_name!r}")
+
+            if not (member.isdir() or member.isreg()):
+                fail(
+                    f"Unsafe non-regular/non-directory tar member rejected "
+                    f"(symlink/hardlink/device/fifo): {raw_name!r}"
+                )
+
+            clean_parts = [part for part in raw_parts if part and part != "."]
+            if not clean_parts:
+                if member.isdir():
+                    continue
+                fail(f"Empty tar file path rejected: {raw_name!r}")
+
+            dest_path = (dest_root / PurePosixPath(*clean_parts)).resolve()
+            if os.path.commonpath([str(dest_root), str(dest_path)]) != str(dest_root):
+                fail(f"Tar member escapes extraction root: {raw_name!r}")
+
+            try:
+                if member.isdir():
+                    if dest_path.exists() and not dest_path.is_dir():
+                        fail(f"Tar directory collides with existing file: {raw_name!r}")
+                    dest_path.mkdir(parents=True, exist_ok=True)
+                else:
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    if dest_path.is_symlink() or dest_path.is_dir():
+                        fail(f"Tar file collides with directory or symlink: {raw_name!r}")
+                    src_fh = tf.extractfile(member)
+                    if src_fh is None:
+                        fail(f"Unable to read regular tar member: {raw_name!r}")
+                    with src_fh, dest_path.open("wb") as out_fh:
+                        shutil.copyfileobj(src_fh, out_fh)
+            except (OSError, tarfile.TarError, EOFError, zlib.error) as exc:
+                fail(f"Tar extraction collision/error for {raw_name!r}: {exc}")
+
+
+def run_curl_download(url: str, archive_path: Path, label: str) -> None:
+    global _active_curl_proc
+    if _cancelled_signal is not None:
+        sys.exit(128 + _cancelled_signal)
+    cmd = [
+        "curl", "-fsSLg", "--connect-timeout", "30",
+        "--retry", "3", "--retry-delay", "2",
+        "-o", str(archive_path), "--", url,
+    ]
+    try:
+        proc = subprocess.Popen(cmd)
+    except (OSError, ValueError) as exc:
+        fail(f"Failed to launch curl for {label} ({url!r}): {exc}")
+    _active_curl_proc = proc
+    try:
+        if _cancelled_signal is not None:
+            _terminate_active_curl()
+            sys.exit(128 + _cancelled_signal)
+        rc = proc.wait()
+    finally:
+        if _active_curl_proc is proc:
+            if proc.poll() is None:
+                _terminate_active_curl()
+            else:
+                _active_curl_proc = None
+    if _cancelled_signal is not None:
+        sys.exit(128 + _cancelled_signal)
+    if rc != 0:
+        fail(f"curl download failed for {label} ({url}): exit {rc}")
+
+
+for item in validated_bundles:
+    idx = int(item["idx"])
+    label = str(item["label"])
+    url = str(item["url"])
+    expected_sha256 = str(item["sha256"])
+    size_bytes = item["sizeBytes"]
+
+    archive_path = downloads_dir / f"bundle-{idx:03d}.tar.gz"
+    print(f"⬇️ [translations-sync] 下载 {label} ...")
+    run_curl_download(url, archive_path, label)
+
+    if _cancelled_signal is not None:
+        sys.exit(128 + _cancelled_signal)
+
+    actual_size = archive_path.stat().st_size
+    if isinstance(size_bytes, int) and size_bytes > 0 and actual_size != size_bytes:
+        fail(f"Size mismatch for {label}: expected {size_bytes} bytes, got {actual_size} bytes")
+
+    actual_sha256 = compute_sha256(archive_path)
+    if actual_sha256 != expected_sha256:
+        fail(
+            f"SHA-256 mismatch for {label}: expected {expected_sha256}, got {actual_sha256}"
+        )
+
+    safe_extract_tar_gz(archive_path, extract_root)
+    archive_path.unlink(missing_ok=True)
+
+# 3. Resolve upload root (direct or single-folder `translations/` wrapped) & validate manifest.json.gz
+direct_manifest = extract_root / "manifest.json.gz"
+wrapped_dir = extract_root / "translations"
+wrapped_manifest = wrapped_dir / "manifest.json.gz"
+
+if direct_manifest.is_file():
+    if wrapped_dir.exists():
+        fail(
+            "Mixed direct and 'translations/'-wrapped bundle layouts detected; "
+            "all bundles must use a consistent root layout"
+        )
+    upload_root = extract_root
+    manifest_path = direct_manifest
+elif wrapped_manifest.is_file():
+    if [p.name for p in extract_root.iterdir()] != ["translations"]:
+        fail(
+            "Mixed direct and 'translations/'-wrapped bundle layouts detected; "
+            "all bundles must use a consistent root layout"
+        )
+    if (wrapped_dir / "translations").exists():
+        fail(
+            "Nested 'translations/translations/' directory detected in unpacked bundle; "
+            "all bundles must use a consistent root layout"
+        )
+    upload_root = wrapped_dir
+    manifest_path = wrapped_manifest
+else:
+    fail("Unpacked translation bundle is missing required manifest.json.gz")
+
+try:
+    with gzip.open(manifest_path, "rt", encoding="utf-8") as fh:
+        manifest = json.load(fh)
+except Exception as exc:
+    fail(f"Invalid gzip/JSON in unpacked manifest.json.gz: {exc}")
+
+if not isinstance(manifest, dict):
+    fail("Unpacked manifest.json.gz root must be a JSON object")
+
+if manifest.get("version") != target_version:
+    fail(
+        f"Manifest version mismatch: descriptor says {target_version!r}, "
+        f"unpacked manifest.json.gz says {manifest.get('version')!r}"
+    )
+
+if not isinstance(manifest.get("languages"), list) or not isinstance(manifest.get("scriptures"), dict):
+    fail("Unpacked manifest.json.gz must contain 'languages' (list) and 'scriptures' (object)")
+
+if _cancelled_signal is not None:
+    sys.exit(128 + _cancelled_signal)
+
+# 4. Upload ONLY to HF Model Hub (repo_type="model", path_in_repo="translations")
+try:
+    api.repo_info(repo_id=model_id, repo_type="model")
+except Exception:
+    if _cancelled_signal is not None:
+        sys.exit(128 + _cancelled_signal)
+    api.create_repo(repo_id=model_id, repo_type="model", exist_ok=True, private=False)
+
+if _cancelled_signal is not None:
+    sys.exit(128 + _cancelled_signal)
+
+api.upload_folder(
+    folder_path=str(upload_root),
+    path_in_repo="translations",
+    repo_id=model_id,
+    repo_type="model",
+    commit_message=f"Sync pre-baked academic scripture translations (v{target_version})",
+)
+print(
+    f"✅ [translations-sync] 预译学术佛经包 (v{target_version}, {len(manifest['languages'])} languages) "
+    f"已同步至 https://huggingface.co/{model_id}/tree/main/translations"
+)
+EOF
+  ACTIVE_CHILD_PID=$!
+  local py_rc=0
+  wait "${ACTIVE_CHILD_PID}" || py_rc=$?
+  ACTIVE_CHILD_PID=""
+  rm -rf "${trans_tmp_dir}"
+  if [ "${py_rc}" -ne 0 ]; then
+    return "${py_rc}"
+  fi
+}
+
+if [ "${SYNC_TRANSLATIONS_ONLY}" = "1" ]; then
+  SYNC_MODEL_ID="${HF_MODEL_ID:-${HF_USER:-bhrum108}/${MODEL_REPO_NAME}}"
+  sync_translations_to_hf "${SYNC_MODEL_ID}" "${TRANSLATIONS_RELEASE_FILE}"
+  exit 0
+fi
 
 echo "=== [1/5] 检查 Hugging Face CLI 与认证状态 ==="
 if ! python3 -c "import huggingface_hub" >/dev/null 2>&1; then
@@ -58,7 +538,7 @@ echo "🌐 独立直连访问地址: ${HF_STATIC_URL}"
 
 echo "=== [2/5] 部署 48kHz 古典梵文神经 VITS API 至 Hugging Face ZeroGPU Space (${TTS_API_SPACE_ID}) ==="
 TTS_STAGE_DIR="$(mktemp -d)"
-trap 'rm -rf "${TTS_STAGE_DIR}"' EXIT
+CLEANUP_DIRS+=("${TTS_STAGE_DIR}")
 
 mkdir -p "${TTS_STAGE_DIR}/backend" "${TTS_STAGE_DIR}/models"
 cp backend/hf_space_app.py "${TTS_STAGE_DIR}/app.py"
@@ -179,7 +659,11 @@ EOF
 if [ "${FORCE_REBUILD_CANON:-0}" != "1" ] && [ "${CANON_EXISTS}" = "1" ]; then
   echo "ℹ️ 藏经全文库 (canon/catalog.json.gz) 已存在于 ${MODEL_ID}，跳过全量 XML 重编译（如需强制重建请设 FORCE_REBUILD_CANON=1）"
 else
-  CBETA_XML_DIR="${CBETA_XML_DIR:-$(mktemp -d)/xml-p5}"
+  if [ -z "${CBETA_XML_DIR:-}" ]; then
+    CANON_TMP_DIR="$(mktemp -d)"
+    CLEANUP_DIRS+=("${CANON_TMP_DIR}")
+    CBETA_XML_DIR="${CANON_TMP_DIR}/xml-p5"
+  fi
   if [ ! -d "${CBETA_XML_DIR}" ]; then
     git clone -q --depth 1 https://github.com/cbeta-org/xml-p5.git "${CBETA_XML_DIR}"
   fi
@@ -200,6 +684,9 @@ api.upload_folder(
 print("✅ 藏经全文库已同步")
 EOF
 fi
+
+echo "=== [3c/5] 预译学术佛经包：检查或同步 translations/ 至 HF Model Hub CDN ==="
+sync_translations_to_hf "${MODEL_ID}" "${TRANSLATIONS_RELEASE_FILE}"
 
 echo "=== [4/5] 构建生产环境前端包 (dist/) 并部署至 Hugging Face Static Space ==="
 VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" VITE_HF_TTS_API_URL="${HF_TTS_API_URL}" npm run build
@@ -241,12 +728,13 @@ api.upload_folder(
     repo_id=space_id,
     repo_type="space",
     ignore_patterns=["audio/cache/**"],
+    delete_patterns=["assets/*", "corpus/shard-12db.json"],
     commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
 )
 print(f"✅ 成功部署至 https://huggingface.co/spaces/{space_id}")
 EOF
 
-if [ "${SKIP_CLOUDFLARE:-0}" = "1" ] || [ "${1:-}" = "--hf-only" ]; then
+if [ "${SKIP_CLOUDFLARE:-0}" = "1" ] || [ "${HF_ONLY}" = "1" ]; then
   echo "🎉 Hugging Face 测试版 (Staging) 部署完成！（已按配置跳过 Cloudflare 正式版推送）"
   echo "  • Hugging Face 测试版站点: ${HF_STATIC_URL}"
   echo "  • Hugging Face 48kHz 梵文神经 API: ${HF_TTS_API_URL}"

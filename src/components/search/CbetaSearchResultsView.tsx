@@ -521,7 +521,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                     )}
                   </div>
 
-                  {merit?.s && (
+                  {merit?.s && merit.p !== 'none' && merit.p !== 'rule-non-merit-genre' && (
                     <div
                       style={{
                         display: 'flex',
@@ -536,7 +536,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: 'var(--accent-vermilion, #9a4418)' }}>
                         <Sparkles size={12} /> 功德利益：
                       </span>
-                      {merit.t.slice(0, 2).map((tg) => (
+                      {(merit.t || []).slice(0, 2).map((tg) => (
                         <span key={tg} className="canon-merit-tag">{tg}</span>
                       ))}
                       <span>{highlightQueryMatches(merit.s, query)}</span>

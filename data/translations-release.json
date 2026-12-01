@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "bundles": [
+    {
+      "name": "translations-v1.0.0-core.tar.gz",
+      "url": "https://raw.githubusercontent.com/fabushiios/sarva-dharani-kosa/cdn-translations-v1/translations-v1.0.0-core.tar.gz",
+      "sha256": "cb1cad02a90aa7c90465c7f6a4018bd66bcada1f0495dff54b64cdbb2644801e",
+      "sizeBytes": 2764579
+    }
+  ]
+}
