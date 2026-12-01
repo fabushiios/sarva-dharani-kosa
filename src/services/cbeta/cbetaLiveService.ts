@@ -9,6 +9,8 @@
  * phonetic IAST reconstruction when XML lacks sa-Latn.
  */
 
+import { iastToSiddham } from '../../core/sanskrit/transliterator';
+
 export interface LiveParsedDharaniBlock {
   index: number;
   blockTitleZh?: string;
@@ -19,9 +21,24 @@ export interface LiveParsedDharaniBlock {
   iastText?: string;
 }
 
+export interface CbetaParagraphTtToken {
+  zh: string;
+  siddhamUnicode?: string;
+  siddhamRef?: string;
+  cbetaIast?: string;
+  phoneticTags?: string[];
+  clauseBreakAfter?: boolean;
+}
+
 export interface CbetaFullParagraph {
   kind: 'head' | 'text' | 'dharani';
   text: string;
+  /** Authentic CBETA XML <cb:tt> Siddhaṃ glyphs encoded in this paragraph */
+  siddhamLine?: string;
+  /** Official CBETA XML <charDecl> #SD-* Romanized IAST corresponding to those Siddhaṃ glyphs */
+  cbetaIastLine?: string;
+  /** Exact per-syllable <cb:tt> Siddhaṃ <-> Han <-> #SD-* mapping for transparent verification */
+  ttTokens?: CbetaParagraphTtToken[];
 }
 
 export interface LiveParsedCbetaSutra {
@@ -229,12 +246,49 @@ export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: s
       .filter((ch) => !isPua(ch.codePointAt(0) || 0))
       .join('');
 
+  const normalizeCbetaSdRoman = (raw: string): string => {
+    const t = raw.trim();
+    if (!t) return '';
+    // Already Unicode IAST (contains diacritics) or pure ASCII short syllable
+    if (/[āīūṛṝḷḹṃḥṅñṭḍṇśṣ]/i.test(t)) return t;
+    return t
+      .replace(/aa/g, 'ā')
+      .replace(/ii/g, 'ī')
+      .replace(/uu/g, 'ū')
+      .replace(/\.r\.r/g, 'ṝ')
+      .replace(/\.r/g, 'ṛ')
+      .replace(/\.l/g, 'ḷ')
+      .replace(/\.m/g, 'ṃ')
+      .replace(/\.h/g, 'ḥ')
+      .replace(/\.t/g, 'ṭ')
+      .replace(/\.d/g, 'ḍ')
+      .replace(/\.n/g, 'ṇ')
+      .replace(/\.s/g, 'ṣ')
+      .replace(/\^s/g, 'ś')
+      .replace(/~n/g, 'ñ')
+      .replace(/"n/g, 'ṅ');
+  };
+
   const cbCharMap: Record<string, string> = { ...CB_FALLBACK_OVERRIDES };
+  const sdCharIastMap: Record<string, string> = {};
   const charRegex = /<char\s+xml:id="([^"]+)"[^>]*>([\s\S]*?)<\/char>/g;
   let cm: RegExpExecArray | null;
   while ((cm = charRegex.exec(xml)) !== null) {
     const cid = cm[1];
     const body = cm[2];
+    if (cid.startsWith('SD-')) {
+      const unicodeRom = body.match(
+        /<localName>Romanized form in Unicode transcription<\/localName>\s*<value>([^<]+)<\/value>/
+      );
+      const cbetaRom = body.match(
+        /<localName>Romanized form in CBETA transcription<\/localName>\s*<value>([^<]+)<\/value>/
+      );
+      const rawRom = (unicodeRom?.[1] || cbetaRom?.[1] || '').trim();
+      if (rawRom) {
+        sdCharIastMap[cid] = normalizeCbetaSdRoman(rawRom);
+      }
+      continue;
+    }
     if (cbCharMap[cid]) continue;
     const uniMatch =
       body.match(/<mapping\s+type="unicode">U\+([0-9A-Fa-f]+)<\/mapping>/) ||
@@ -307,7 +361,17 @@ export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: s
       .filter(Boolean);
 
     const siddhamMatches = [...rawP.matchAll(/<cb:t[^>]*xml:lang="sa-Sidd"[^>]*>([\s\S]*?)<\/cb:t>/g)]
-      .map((m) => stripPua(resolveGaijiTags(m[1]).replace(/<[^>]+>/g, '')).trim())
+      .map((m) => {
+        const inner = m[1];
+        const sdIds = [...inner.matchAll(/ref="#(SD-[^"]+)"/g)].map((g) => g[1]);
+        if (sdIds.length > 0) {
+          const unicodes = sdIds
+            .map((sid) => (sdCharIastMap[sid] ? iastToSiddham(sdCharIastMap[sid]) : ''))
+            .filter(Boolean);
+          if (unicodes.length > 0) return unicodes.join('');
+        }
+        return stripPua(resolveGaijiTags(inner).replace(/<[^>]+>/g, '')).trim();
+      })
       .filter(Boolean);
     const iastMatches = [...rawP.matchAll(/<cb:t[^>]*xml:lang="sa-Latn"[^>]*>([\s\S]*?)<\/cb:t>/g)]
       .map((m) => m[1].replace(/<[^>]+>/g, '').trim())
@@ -366,7 +430,11 @@ export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: s
     cbetaOnlineUrl: `https://cbetaonline.dila.edu.tw/zh/${id}`,
     dharaniBlocks,
     bodyPreviewText,
-    fullParagraphs: extractFullParagraphs(rawBody, (s) => stripPua(resolveGaijiTags(s))),
+    fullParagraphs: extractFullParagraphs(
+      rawBody,
+      (s) => stripPua(resolveGaijiTags(s)),
+      sdCharIastMap
+    ),
     rawXmlSnippet: xml.slice(0, 2600),
   };
   return parsed;
@@ -375,14 +443,75 @@ export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: s
 const DHARANI_MARK = '\u0001';
 const HEAD_MARK = '\u0003';
 
+function extractParagraphTtMetadata(
+  rawLine: string,
+  resolveChars: (s: string) => string,
+  sdCharIastMap?: Record<string, string>
+): Pick<CbetaFullParagraph, 'siddhamLine' | 'cbetaIastLine' | 'ttTokens'> | null {
+  if (!sdCharIastMap || !rawLine.includes('sa-Sidd')) return null;
+
+  const tokens: CbetaParagraphTtToken[] = [];
+  const ttOrClauseRe =
+    /<cb:tt\b[^>]*>([\s\S]*?)<\/cb:tt>|\(([一二三四五六七八九十百\d]+)\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = ttOrClauseRe.exec(rawLine)) !== null) {
+    if (m[2]) {
+      // Inline clause number note like (一), (二) after previous token -> mark clause break
+      if (tokens.length > 0) {
+        tokens[tokens.length - 1].clauseBreakAfter = true;
+      }
+      continue;
+    }
+    const inner = m[1];
+    const siddMatch = inner.match(/<cb:t[^>]*xml:lang="sa-Sidd"[^>]*>([\s\S]*?)<\/cb:t>/);
+    if (!siddMatch) continue;
+    const sdRefs = [...siddMatch[1].matchAll(/ref="#(SD-[^"]+)"/g)].map((g) => g[1]);
+    if (sdRefs.length === 0) continue;
+
+    const iastParts = sdRefs.map((ref) => sdCharIastMap[ref] || '').filter(Boolean);
+    const cbetaIast = iastParts.join('');
+    const siddhamUnicode = cbetaIast ? iastToSiddham(cbetaIast) : undefined;
+    const zhMatch = inner.match(/<cb:t[^>]*xml:lang="zh[^"]*"[^>]*>([\s\S]*?)<\/cb:t>/);
+    const rawZh = zhMatch ? resolveChars(zhMatch[1]).replace(/<[^>]+>/g, '').trim() : '';
+
+    tokens.push({
+      zh: rawZh,
+      siddhamRef: `#${sdRefs[0]}`,
+      siddhamUnicode,
+      cbetaIast: cbetaIast || undefined,
+    });
+  }
+
+  if (tokens.length === 0) return null;
+
+  const siddParts: string[] = [];
+  const iastParts: string[] = [];
+  tokens.forEach((tok, idx) => {
+    if (tok.siddhamUnicode) siddParts.push(tok.siddhamUnicode);
+    if (tok.cbetaIast) iastParts.push(tok.cbetaIast);
+    if (tok.clauseBreakAfter && idx < tokens.length - 1) {
+      siddParts.push('｜');
+      iastParts.push('｜');
+    }
+  });
+
+  return {
+    siddhamLine: siddParts.length > 0 ? siddParts.join(' ') : undefined,
+    cbetaIastLine: iastParts.length > 0 ? iastParts.join(' ') : undefined,
+    ttTokens: tokens,
+  };
+}
+
 /**
  * Complete scripture body as reading paragraphs (nothing truncated). Structural rules only:
  * collation readings (<rdg>) and editorial foot/collation notes are dropped, inline notes
- * (Tang interlinear glosses) are kept in parentheses, Siddhaṃ glyph runs are dropped (PUA).
+ * (Tang interlinear glosses) are kept in parentheses, and Siddhaṃ <cb:tt> glyphs + CBETA
+ * <charDecl> #SD-* Romanizations are preserved on structured metadata fields without altering `text`.
  */
 export function extractFullParagraphs(
   rawBody: string,
-  resolveChars: (s: string) => string
+  resolveChars: (s: string) => string,
+  sdCharIastMap?: Record<string, string>
 ): CbetaFullParagraph[] {
   const BR = '\u0002';
   const marked = rawBody
@@ -390,7 +519,6 @@ export function extractFullParagraphs(
     .replace(/\s+/g, ' ')
     .replace(/<cb:mulu[\s\S]*?<\/cb:mulu>/g, '') // table-of-contents copy of headings
     .replace(/<rdg[\s\S]*?<\/rdg>/g, '')
-    .replace(/<cb:t[^>]*xml:lang="sa-Sidd"[^>]*>[\s\S]*?<\/cb:t>/g, '')
     .replace(/<note[^>]*place="inline"[^>]*>([\s\S]*?)<\/note>/g, '($1)')
     .replace(/<note[\s\S]*?<\/note>/g, '')
     .replace(/<p\b[^>]*cb:type="dharani"[^>]*>/g, `${BR}${DHARANI_MARK}`)
@@ -398,22 +526,25 @@ export function extractFullParagraphs(
     .replace(/<\/(?:p|head|cb:jhead|lg|item|byline|cb:docNumber|cb:juan|cb:div)>/g, BR)
     .replace(/<\/l>/g, ' ')
     .replace(/<p\b[^>]*>/g, BR);
-  const text = resolveChars(marked).replace(/<[^>]+>/g, '');
+
   const out: CbetaFullParagraph[] = [];
-  for (const line of text.split(BR)) {
-    const kind: CbetaFullParagraph['kind'] = line.includes(DHARANI_MARK)
+  for (const rawLine of marked.split(BR)) {
+    const kind: CbetaFullParagraph['kind'] = rawLine.includes(DHARANI_MARK)
       ? 'dharani'
-      : line.includes(HEAD_MARK)
+      : rawLine.includes(HEAD_MARK)
         ? 'head'
         : 'text';
-    const clean = line
+    const ttMeta = extractParagraphTtMetadata(rawLine, resolveChars, sdCharIastMap);
+    const strippedSidd = rawLine.replace(/<cb:t[^>]*xml:lang="sa-Sidd"[^>]*>[\s\S]*?<\/cb:t>/g, '');
+    const clean = resolveChars(strippedSidd)
+      .replace(/<[^>]+>/g, '')
       .replace(/[\u0001\u0003]/g, '')
       .replace(/\(\s*\)/g, '')
       .replace(/\s+/g, ' ')
       .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '')
       .trim();
     if (!clean) continue;
-    out.push({ kind, text: clean });
+    out.push(ttMeta ? { kind, text: clean, ...ttMeta } : { kind, text: clean });
   }
   return out;
 }

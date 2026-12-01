@@ -209,7 +209,7 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     const f141Summary = summarizeEntryFieldProvenance(fangshan141);
     expect(f141Summary.byField.classicalTranslitZh).toBe('db-original');
     expect(f141Summary.byField.siddham).toBe('mixed');
-    expect(f141Summary.byField.iast).toBe('mixed');
+    expect(f141Summary.byField.iast).toBe('derived-reference');
     expect(f141Summary.byField.devanagari).toBe('derived-reference');
     expect(f141Summary.byField.modernPhoneticZh).toBe('derived-reference');
     expect(
@@ -221,14 +221,16 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       ).length
     ).toBe(18);
 
-    //    (b) 100% <cb:tt> Fangshan entry F28n1071_pF28p0003a0201: siddham & iast are pure db-original
+    //    (b) 100% <cb:tt> Fangshan entry F28n1071_pF28p0003a0201:
+    //        stone-carved siddham & classicalTranslitZh are pure db-original,
+    //        while Latin IAST is CBETA <charDecl> #SD-* table Romanization ('derived-reference')
     const fangshan003 = BUILTIN_DHARANI_CORPUS.find(
       (e) => e.id === 'db1-fangshan-F28n1071_pF28p0003a0201'
     )!;
     expect(fangshan003).toBeDefined();
     const f003Summary = summarizeEntryFieldProvenance(fangshan003);
     expect(f003Summary.byField.siddham).toBe('db-original');
-    expect(f003Summary.byField.iast).toBe('db-original');
+    expect(f003Summary.byField.iast).toBe('derived-reference');
     expect(f003Summary.byField.classicalTranslitZh).toBe('db-original');
 
     //    (c) Chinese-only Fangshan entry (no <cb:tt> in CBETA F-canon): siddham & iast are derived-reference
@@ -348,15 +350,14 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     expect(badgeCustomHtml).toContain('<span class="prov-part-ref">◇ 重構參考</span>');
 
     // 2. DB1 Fangshan mixed verse segment resolution (F28n1071_pF28p0141a2301)
+    //    Stone-carved Siddhaṃ splits 1:1 into db-original + derived-reference, while Latin IAST stays derived-reference
     const fangshan141 = BUILTIN_DHARANI_CORPUS.find(
       (e) => e.id === 'db1-fangshan-F28n1071_pF28p0141a2301'
     )!;
     // Verse 1: "nama stryadhvikānāṃ" with <cb:tt> ma=莫
     const v1IastSegs = resolveVerseMixedSegments(fangshan141.verses[0], 'iast');
     expect(v1IastSegs).toEqual([
-      { text: 'na', origin: 'derived-reference' },
-      { text: 'ma', origin: 'db-original' },
-      { text: ' stryadhvikānāṃ', origin: 'derived-reference' },
+      { text: 'nama stryadhvikānāṃ', origin: 'derived-reference' },
     ]);
     const v1SidSegs = resolveVerseMixedSegments(fangshan141.verses[0], 'siddham');
     expect(v1SidSegs).toEqual([
@@ -383,7 +384,7 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       psuvSegs.some((s) => s.origin === 'derived-reference' && s.text.includes('nayanti'))
     ).toBe(true);
 
-    // 4. Full-corpus Golden Invariant across all 2,482 entries:
+    // 4. Full-corpus Golden Invariant across all entries:
     //    Every mixed verse in the entire corpus MUST resolve to BOTH db-original AND derived-reference
     //    segments with 100% lossless text concatenation!
     let checkedMixedCount = 0;
@@ -398,6 +399,7 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
           expect(segs.map((s) => s.text).join('')).toBe(eff.iastText);
         }
         if (eff.siddhamOrigin === 'mixed') {
+          checkedMixedCount++;
           const segs = resolveVerseMixedSegments(verse, 'siddham', false);
           expect(segs.some((s) => s.origin === 'db-original')).toBe(true);
           expect(segs.some((s) => s.origin === 'derived-reference')).toBe(true);

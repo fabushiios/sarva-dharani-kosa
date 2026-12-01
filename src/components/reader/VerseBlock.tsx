@@ -8,6 +8,7 @@ import {
   generateVerseChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapper';
 import {
+  isCbetaSiddhamRomanizedIast,
   isClassicalChineseOnlyVerse,
   resolveEffectiveVerseFields,
   resolveEffectiveWordGlosses,
@@ -472,7 +473,17 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
         <div className={`script-row ${rowClassForOrigin(effective.iastOrigin)}`}>
           <span className="script-label">
             <span>梵文 IAST</span>
-            <ProvenanceBadge state={effective.iastOrigin} field="iast" compact />
+            {isCbetaSiddhamRomanizedIast(effective.siddhamOrigin, effective.iastOrigin) ? (
+              <ProvenanceBadge
+                state={effective.iastOrigin}
+                field="iast"
+                compact
+                customLabel="◇ 悉昙字表转写"
+                customTooltip="【悉昙字表转写】原典石刻/写本所载为悉昙梵字，本行拉丁 IAST 取自 CBETA XML <charDecl> #SD-* 官方悉昙字表罗马转写，非原刻拉丁字母。"
+              />
+            ) : (
+              <ProvenanceBadge state={effective.iastOrigin} field="iast" compact />
+            )}
           </span>
           {isVersePlaying && enrichedSyllables.length > 0 ? (
             <div className="script-content-iast inline-syl-strip">

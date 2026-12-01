@@ -708,7 +708,9 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     }
 
     perVerseFieldSources.push({
-      iast: verseOrigin,
+      // Fangshan stone inscriptions physically carve Siddhaṃ glyphs (<cb:tt> #SD-*) + Tang Chinese,
+      // never Latin letters; IAST is CBETA XML <charDecl> #SD-* table Romanization or phonetic reconstruction.
+      iast: 'derived-reference',
       siddham: verseOrigin,
       classicalTranslitZh: 'db-original',
     });

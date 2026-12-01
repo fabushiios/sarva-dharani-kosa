@@ -247,4 +247,37 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(db1Hits.length).toBeLessThan(20);
     expect(db1Hits[0].entry?.id).toContain('0006a14');
   });
+
+  it('9. CBETA XML original text preserves <cb:tt> Siddhaṃ + <charDecl> #SD-* IAST while DB1 IAST badge honestly reads 悉昙字表转写', async () => {
+    const fs = await import('node:fs');
+    const zlib = await import('node:zlib');
+    const { parseCbetaXml } = await import('../../src/services/cbeta/cbetaLiveService');
+
+    const xml = zlib.gunzipSync(fs.readFileSync('data/raw/cbeta/F28n1071.xml.gz')).toString('utf8');
+    const parsed = parseCbetaXml('F28n1071', 'F28', xml, 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/F/F28/F28n1071.xml');
+
+    const bhrumPara = parsed.fullParagraphs.find(
+      (p) => p.kind === 'dharani' && p.text.includes('步嚕唵') && p.text.includes('曩莫三滿多')
+    );
+    expect(bhrumPara).toBeDefined();
+    expect(bhrumPara!.ttTokens?.length).toBe(9);
+    expect(bhrumPara!.siddhamLine).toContain('𑖥𑖿𑖨𑖳𑖽');
+    expect(bhrumPara!.cbetaIastLine).toContain('bhrūṃ');
+    expect(bhrumPara!.cbetaIastLine).toContain('na maḥ');
+
+    // On DB1 F28n1071_pF28p0003a0201 (輪王佛頂一字陁羅尼), Siddhaṃ & Classical Chinese are 原典原载,
+    // while Latin IAST honestly displays 悉昙字表转写 (derived-reference) instead of stone-carved 原典原载!
+    const fs003 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0003a0201')!;
+    expect(fs003).toBeDefined();
+    expect(hasEntryCompleteOriginalSanskrit(fs003)).toBe(true);
+    const summaryHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: fs003,
+        config: DEFAULT_SCRIPT_CFG,
+        onToggleBracketIast: () => {},
+      })
+    );
+    expect(summaryHtml).toContain('◇ 悉昙字表转写');
+    expect(summaryHtml).toContain('● 原典原载');
+  });
 });

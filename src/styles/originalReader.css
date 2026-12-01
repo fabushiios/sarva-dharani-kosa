@@ -1804,6 +1804,125 @@ mark.google-suggest-mark {
   margin-top: 0.5rem;
 }
 
+.orig-cbeta-tt-box {
+  margin: 0.12rem 0 0.3rem 0.2rem;
+  padding: 0.52rem 0.78rem;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-vermilion, #9e2a2b);
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  line-height: 1.55;
+}
+
+.orig-cbeta-tt-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.orig-cbeta-tt-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-vermilion, #9e2a2b);
+}
+
+.orig-cbeta-tt-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.orig-cbeta-tt-label {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-width: 3.6rem;
+}
+
+.orig-cbeta-tt-siddham {
+  font-size: 1.18rem;
+  color: var(--accent-vermilion, #9e2a2b);
+  letter-spacing: 0.04em;
+}
+
+.orig-cbeta-tt-iast {
+  font-family: var(--font-iast, 'Gentium Plus', serif);
+  font-size: 0.92rem;
+  color: var(--accent-lapis, #1e40af);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .orig-cbeta-tt-iast {
+  color: #93c5fd;
+}
+
+.orig-cbeta-tt-details {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.orig-cbeta-tt-details > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+}
+
+.orig-cbeta-tt-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.42rem;
+}
+
+.orig-cbeta-tt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.46rem;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+}
+
+.orig-tt-chip-sid {
+  font-size: 1rem;
+  color: var(--accent-vermilion, #9e2a2b);
+}
+
+.orig-tt-chip-zh {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.orig-tt-chip-tag {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.orig-tt-chip-iast {
+  font-family: var(--font-iast, 'Gentium Plus', serif);
+  color: var(--accent-lapis, #1e40af);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .orig-tt-chip-iast {
+  color: #93c5fd;
+}
+
+.orig-tt-chip-ref {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
 @media (max-width: 1120px) {
   .google-header-search-box {
     grid-column: 1 / -1;

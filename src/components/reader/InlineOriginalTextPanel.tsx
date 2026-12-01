@@ -331,6 +331,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const filteredIndexedParagraphs = useMemo(() => {
     if (!loaded) return [];
     const q = inTextQuery.trim().toLowerCase();
+    const qLit = q ? normalizeLiteralSearchText(q) : '';
     const out: Array<{ p: CbetaFullParagraph; idx: number }> = [];
 
     const startIdx = effectiveScope === 'section' && located ? located.sectionStart : 0;
@@ -339,7 +340,12 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     for (let idx = startIdx; idx < endIdx; idx++) {
       const p = loaded.paragraphs[idx];
       if (!p) continue;
-      if (q && !p.text.toLowerCase().includes(q)) continue;
+      if (q) {
+        const hay = `${p.text} ${p.siddhamLine || ''} ${p.cbetaIastLine || ''}`;
+        if (!hay.toLowerCase().includes(q) && (!qLit || !normalizeLiteralSearchText(hay).includes(qLit))) {
+          continue;
+        }
+      }
       out.push({ p, idx });
     }
     return out;
@@ -402,7 +408,14 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
   const handleCopyDisplayedText = () => {
     if (!loaded) return;
-    const targetList = filteredIndexedParagraphs.map(({ p }) => p.text).join('\n\n');
+    const targetList = filteredIndexedParagraphs
+      .map(({ p }) => {
+        const parts = [p.text];
+        if (p.siddhamLine) parts.push(`【CBETA <cb:tt> 悉昙原文】${p.siddhamLine}`);
+        if (p.cbetaIastLine) parts.push(`【CBETA <charDecl> 字表转写】${p.cbetaIastLine}`);
+        return parts.join('\n');
+      })
+      .join('\n\n');
     navigator.clipboard?.writeText(targetList);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
@@ -704,10 +717,73 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   </div>
                 ) : null;
 
+              const cbetaTtBlock =
+                p.siddhamLine || p.cbetaIastLine || (p.ttTokens && p.ttTokens.length > 0) ? (
+                  <div className="orig-cbeta-tt-box" aria-label="CBETA XML 原载悉昙与字表转写">
+                    <div className="orig-cbeta-tt-header">
+                      <span className="orig-cbeta-tt-badge">
+                        CBETA XML &lt;cb:tt&gt; 原载悉昙
+                        {p.ttTokens ? `（${p.ttTokens.length} 组 #SD-*）` : ''}
+                      </span>
+                    </div>
+                    {p.siddhamLine && (
+                      <div className="orig-cbeta-tt-row">
+                        <span className="orig-cbeta-tt-label">悉昙原刻</span>
+                        <span className="siddham-glyph orig-cbeta-tt-siddham">
+                          {p.siddhamLine}
+                        </span>
+                      </div>
+                    )}
+                    {p.cbetaIastLine && (
+                      <div className="orig-cbeta-tt-row">
+                        <span className="orig-cbeta-tt-label">字表转写</span>
+                        <span className="orig-cbeta-tt-iast">
+                          {renderTextWithQueryHighlight(p.cbetaIastLine, inTextQuery)}
+                        </span>
+                      </div>
+                    )}
+                    {p.ttTokens && p.ttTokens.length > 0 && (
+                      <details className="orig-cbeta-tt-details">
+                        <summary>
+                          展开 {p.ttTokens.length} 组 CBETA &lt;charDecl&gt; #SD-* 逐字对音
+                        </summary>
+                        <div className="orig-cbeta-tt-tokens">
+                          {p.ttTokens.map((tok, tIdx) => (
+                            <span
+                              key={`${idx}-tt-${tIdx}`}
+                              className="orig-cbeta-tt-chip"
+                              title={tok.siddhamRef || undefined}
+                            >
+                              {tok.siddhamUnicode && (
+                                <span className="siddham-glyph orig-tt-chip-sid">
+                                  {tok.siddhamUnicode}
+                                </span>
+                              )}
+                              {tok.zh && <span className="orig-tt-chip-zh">{tok.zh}</span>}
+                              {tok.phoneticTags && tok.phoneticTags.length > 0 && (
+                                <span className="orig-tt-chip-tag">
+                                  ({tok.phoneticTags.join('、')})
+                                </span>
+                              )}
+                              {tok.cbetaIast && (
+                                <span className="orig-tt-chip-iast">{tok.cbetaIast}</span>
+                              )}
+                              {tok.siddhamRef && (
+                                <code className="orig-tt-chip-ref">{tok.siddhamRef}</code>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                ) : null;
+
               if (!range || inTextQuery.trim()) {
                 return (
                   <div key={idx} data-orig-para={idx} className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}>
                     <p className={cls}>{renderTextWithQueryHighlight(p.text, inTextQuery)}</p>
+                    {cbetaTtBlock}
                     {inlineLinkStrip}
                   </div>
                 );
@@ -731,6 +807,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                     </mark>
                     {p.text.slice(range[1])}
                   </p>
+                  {cbetaTtBlock}
                   {inlineLinkStrip}
                 </div>
               );

@@ -1211,6 +1211,18 @@ export function hasEntryCompleteOriginalSanskrit(entry: DharaniEntry): boolean {
   return entry.verses.length > 0 && entry.verses.every(hasVerseCompleteOriginalSanskrit);
 }
 
+/**
+ * True when the underlying database carries authentic stone/manuscript Siddhaṃ (`siddham === 'db-original'`)
+ * while Latin IAST (`'derived-reference'`) comes from the CBETA XML `<charDecl>` `#SD-*` Romanization table
+ * rather than Latin letters physically carved in the original witness.
+ */
+export function isCbetaSiddhamRomanizedIast(
+  siddhamOrigin: EntryFieldOriginState,
+  iastOrigin: EntryFieldOriginState
+): boolean {
+  return siddhamOrigin === 'db-original' && iastOrigin === 'derived-reference';
+}
+
 export function isClassicalChineseOnlyVerse(verse: DharaniVerse): boolean {
   if (resolveVerseFieldOrigin(verse, 'classicalTranslitZh') !== 'db-original') {
     return false;

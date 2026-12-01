@@ -23,9 +23,12 @@ import { htmlToText } from '../../core/sources/htmlText';
 import {
   fetchAndParseCbetaXmlLive,
   type CbetaFullParagraph,
+  type CbetaParagraphTtToken,
 } from '../cbeta/cbetaLiveService';
 import { loadCanonText } from '../canon/canonLibraryService';
 import { isClassicalChineseOnlyEntry } from '../../core/provenance/fieldProvenance';
+import { iastToSiddham } from '../../core/sanskrit/transliterator';
+import { foldCjkVariant } from '../../core/search/cjkFold';
 
 export interface FolioPreviewItem {
   label: string;
@@ -252,6 +255,205 @@ function parseSaritTeiXmlToParagraphs(xml: string, fallbackTitle: string): Unive
   };
 }
 
+interface Db1FangshanToken {
+  tokenType: string;
+  textZh: string;
+  siddhamRef?: string;
+  siddhamUnicode?: string;
+  iast?: string;
+  phoneticTags?: string[];
+}
+
+interface Db1FangshanRecord {
+  id: string;
+  workId: string;
+  workTitle: string;
+  compilerOrTranslator: string;
+  juan: string | number;
+  dharaniTitle: string;
+  lbStart: string;
+  plainChineseText: string;
+  ttCount?: number;
+  tokens?: Db1FangshanToken[];
+}
+
+function buildTtMetadataFromDb1Tokens(
+  tokens?: Db1FangshanToken[]
+): Pick<CbetaFullParagraph, 'siddhamLine' | 'cbetaIastLine' | 'ttTokens'> | null {
+  if (!tokens || tokens.length === 0) return null;
+  const ttTokens: CbetaParagraphTtToken[] = [];
+  for (const tok of tokens) {
+    if (tok.tokenType === 'phrase_number') {
+      if (ttTokens.length > 0) {
+        ttTokens[ttTokens.length - 1].clauseBreakAfter = true;
+      }
+      continue;
+    }
+    if (tok.tokenType !== 'cb_tt') continue;
+    const cbetaIast = tok.iast?.trim() || undefined;
+    const siddhamUnicode =
+      tok.siddhamUnicode?.trim() || (cbetaIast ? iastToSiddham(cbetaIast) : undefined);
+    if (!siddhamUnicode && !cbetaIast) continue;
+    ttTokens.push({
+      zh: tok.textZh || '',
+      siddhamRef: tok.siddhamRef,
+      siddhamUnicode,
+      cbetaIast,
+      phoneticTags: tok.phoneticTags && tok.phoneticTags.length > 0 ? tok.phoneticTags : undefined,
+    });
+  }
+  if (ttTokens.length === 0) return null;
+
+  const siddParts: string[] = [];
+  const iastParts: string[] = [];
+  ttTokens.forEach((t, idx) => {
+    if (t.siddhamUnicode) siddParts.push(t.siddhamUnicode);
+    if (t.cbetaIast) iastParts.push(t.cbetaIast);
+    if (t.clauseBreakAfter && idx < ttTokens.length - 1) {
+      siddParts.push('｜');
+      iastParts.push('｜');
+    }
+  });
+
+  return {
+    siddhamLine: siddParts.length > 0 ? siddParts.join(' ') : undefined,
+    cbetaIastLine: iastParts.length > 0 ? iastParts.join(' ') : undefined,
+    ttTokens,
+  };
+}
+
+function normalizeHanKey(raw: string): string {
+  const stripped = raw
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/[^\p{Script=Han}]/gu, '');
+  return foldCjkVariant(stripped);
+}
+
+async function enrichCbetaCanonParagraphsWithTt(
+  workId: string,
+  paragraphs: CbetaFullParagraph[],
+  entry: DharaniEntry,
+  canonDharani?: Array<{ text: string; siddham?: string; iast?: string }>
+): Promise<CbetaFullParagraph[]> {
+  // 1. If precompiled canonFile already has siddham/iast on dharani blocks, merge them
+  if (canonDharani && canonDharani.some((d) => d.siddham || d.iast)) {
+    const byKey = new Map<string, { siddham?: string; iast?: string }>();
+    for (const d of canonDharani) {
+      if (!d.siddham && !d.iast) continue;
+      const k = normalizeHanKey(d.text).slice(0, 14);
+      if (k.length >= 4 && !byKey.has(k)) {
+        byKey.set(k, { siddham: d.siddham, iast: d.iast });
+      }
+    }
+    for (const p of paragraphs) {
+      if (p.kind !== 'dharani' || p.siddhamLine || p.cbetaIastLine) continue;
+      const k = normalizeHanKey(p.text).slice(0, 14);
+      const hit = byKey.get(k);
+      if (hit) {
+        if (hit.siddham) p.siddhamLine = hit.siddham;
+        if (hit.iast) p.cbetaIastLine = hit.iast;
+      }
+    }
+  }
+
+  // 2. For Fangshan F-canon works (F28n1071, F27n1048, F27n1061..1064), attach exact <cb:tt> #SD-*
+  //    Siddhaṃ glyphs & CBETA <charDecl> official Romanizations from cached db1_fangshan.json
+  if (workId.startsWith('F')) {
+    const db1 = await fetchJsonOnce<{ records?: Db1FangshanRecord[] }>('/data/tier1/db1_fangshan.json');
+    const workRecs = (db1?.records || []).filter(
+      (r) => r.workId === workId && r.tokens && r.tokens.some((t) => t.tokenType === 'cb_tt')
+    );
+    if (workRecs.length > 0) {
+      const byHanPrefix = new Map<string, Db1FangshanRecord[]>();
+      const byShortPrefix = new Map<string, Db1FangshanRecord[]>();
+      const byTitle = new Map<string, Db1FangshanRecord[]>();
+      for (const r of workRecs) {
+        const keyFull = normalizeHanKey(r.plainChineseText);
+        const key10 = keyFull.slice(0, 10);
+        const key6 = keyFull.slice(0, 6);
+        if (key10.length >= 3) {
+          const arr = byHanPrefix.get(key10);
+          if (arr) arr.push(r);
+          else byHanPrefix.set(key10, [r]);
+        }
+        if (key6.length >= 3) {
+          const arr6 = byShortPrefix.get(key6);
+          if (arr6) arr6.push(r);
+          else byShortPrefix.set(key6, [r]);
+        }
+        const titleKey = normalizeHanKey(r.dharaniTitle);
+        if (titleKey.length >= 3) {
+          const arrT = byTitle.get(titleKey);
+          if (arrT) arrT.push(r);
+          else byTitle.set(titleKey, [r]);
+        }
+      }
+
+      let currentHeadKey = '';
+      for (const p of paragraphs) {
+        if (p.kind === 'head') {
+          currentHeadKey = normalizeHanKey(p.text);
+          continue;
+        }
+        if (p.kind !== 'dharani' || p.ttTokens) continue;
+        const pKey = normalizeHanKey(p.text);
+        const candidates =
+          byHanPrefix.get(pKey.slice(0, 10)) ||
+          byShortPrefix.get(pKey.slice(0, 6)) ||
+          (currentHeadKey ? byTitle.get(currentHeadKey) : undefined);
+        if (!candidates || candidates.length === 0) continue;
+        const matched =
+          candidates.length === 1
+            ? candidates[0]
+            : candidates.find(
+                (c) => currentHeadKey && normalizeHanKey(c.dharaniTitle).includes(currentHeadKey)
+              ) || candidates[0];
+        const ttMeta = buildTtMetadataFromDb1Tokens(matched.tokens);
+        if (ttMeta) {
+          p.siddhamLine = ttMeta.siddhamLine;
+          p.cbetaIastLine = ttMeta.cbetaIastLine;
+          p.ttTokens = ttMeta.ttTokens;
+        }
+      }
+    }
+    return paragraphs;
+  }
+
+  // 3. For other CBETA scriptures (e.g. T20n1080, T20n1113B, T19n0974B, T19n1002) whose entry
+  //    carries authentic cbetaInterlinearTokens, attach them onto the matching dharani paragraph
+  const entryTokens = entry.provenance.cbetaInterlinearTokens;
+  if (entry.provenance.cbetaId === workId && entryTokens && entryTokens.length > 0) {
+    const ttTokens: CbetaParagraphTtToken[] = entryTokens
+      .filter((t) => Boolean(t.siddham || t.iast))
+      .map((t) => ({
+        zh: t.zh || '',
+        siddhamRef: t.sdRefs?.[0],
+        siddhamUnicode: t.siddham || (t.iast ? iastToSiddham(t.iast) : undefined),
+        cbetaIast: t.iast || undefined,
+        phoneticTags: t.tangPronunciationNote ? [t.tangPronunciationNote] : undefined,
+      }));
+    if (ttTokens.length > 0) {
+      const targetHan = normalizeHanKey(ttTokens.map((t) => t.zh).join('')).slice(0, 8);
+      let bestP: CbetaFullParagraph | null = null;
+      for (const p of paragraphs) {
+        if (p.kind !== 'dharani' || p.ttTokens) continue;
+        const pHan = normalizeHanKey(p.text);
+        if (targetHan.length >= 3 && pHan.includes(targetHan)) {
+          bestP = p;
+          break;
+        }
+      }
+      if (bestP) {
+        bestP.ttTokens = ttTokens;
+        bestP.siddhamLine = ttTokens.map((t) => t.siddhamUnicode).filter(Boolean).join(' ');
+        bestP.cbetaIastLine = ttTokens.map((t) => t.cbetaIast).filter(Boolean).join(' ');
+      }
+    }
+  }
+
+  return paragraphs;
+}
+
 async function loadCbetaOrCanonSource(
   ref: EntrySourceRef,
   entry: DharaniEntry
@@ -264,15 +466,22 @@ async function loadCbetaOrCanonSource(
       t: 'text',
       d: 'dharani',
     };
+    const baseParagraphs: CbetaFullParagraph[] = canonFile.paragraphs.map(([k, t]) => ({
+      kind: KIND_MAP[k] || 'text',
+      text: t,
+    }));
+    const enrichedParagraphs = await enrichCbetaCanonParagraphsWithTt(
+      canonFile.id,
+      baseParagraphs,
+      entry,
+      canonFile.dharani
+    );
     return {
       title: `${canonFile.title} (${canonFile.id})`,
       byline: canonFile.byline,
       sourceBadgeZh: ref.sourceBadgeZh || `CBETA 藏经全文 (${canonFile.id})`,
       lang: 'zh-Hant',
-      paragraphs: canonFile.paragraphs.map(([k, t]) => ({
-        kind: KIND_MAP[k] || 'text',
-        text: t,
-      })),
+      paragraphs: enrichedParagraphs,
     };
   } catch {
     const vol = (ref.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
@@ -315,24 +524,7 @@ async function loadSpecificSource(
 ): Promise<UniversalLoadedSource> {
   if (ref.kind === 'db1-fangshan-record') {
     const db1 = await fetchJsonOnce<{
-      records?: Array<{
-        id: string;
-        workId: string;
-        workTitle: string;
-        compilerOrTranslator: string;
-        juan: string | number;
-        dharaniTitle: string;
-        lbStart: string;
-        plainChineseText: string;
-        tokens?: Array<{
-          tokenType: string;
-          textZh: string;
-          siddhamRef?: string;
-          siddhamUnicode?: string;
-          iast?: string;
-          phoneticTags?: string[];
-        }>;
-      }>;
+      records?: Db1FangshanRecord[];
     }>('/data/tier1/db1_fangshan.json');
 
     const rawId = entry.id.replace(/^db1-fangshan-/, '');
@@ -340,6 +532,12 @@ async function loadSpecificSource(
     const recIdx = records.findIndex((r) => r.id === rawId);
     if (recIdx >= 0) {
       const rec = records[recIdx];
+      const recTtMeta = buildTtMetadataFromDb1Tokens(rec.tokens);
+      const ttDesc =
+        recTtMeta && recTtMeta.ttTokens
+          ? ` · 含 ${recTtMeta.ttTokens.length} 组 CBETA XML <cb:tt> 原刻悉昙字及 <charDecl> 字表转写`
+          : ' · 本条 CBETA 底本为纯古汉音译，无 <cb:tt> 悉昙字';
+
       const paragraphs: CbetaFullParagraph[] = [
         {
           kind: 'head',
@@ -347,14 +545,15 @@ async function loadSpecificSource(
         },
         {
           kind: 'text',
-          text: `【数据库】DB1 · 房山石经《${rec.workTitle}》（${rec.workId} · 卷${rec.juan} · 行号 ${rec.lbStart} · ${rec.compilerOrTranslator}）`,
+          text: `【数据库】DB1 · 房山石经《${rec.workTitle}》（${rec.workId} · 卷${rec.juan} · 行号 ${rec.lbStart} · ${rec.compilerOrTranslator}${ttDesc}）`,
         },
       ];
 
-      // Show exact original Chinese text from db1_fangshan.json (as stored in the database)
+      // Show exact original Chinese text + authentic CBETA <cb:tt> Siddhaṃ & <charDecl> Romanization
       paragraphs.push({
         kind: 'dharani',
         text: rec.plainChineseText,
+        ...(recTtMeta || {}),
       });
 
       // Also include immediately following contiguous continuation block(s) with the exact same title
@@ -367,6 +566,7 @@ async function loadSpecificSource(
         nextIdx - recIdx <= 3
       ) {
         const cont = records[nextIdx];
+        const contTtMeta = buildTtMetadataFromDb1Tokens(cont.tokens);
         paragraphs.push({
           kind: 'head',
           text: `同题接续段落（${cont.workId} · 卷${cont.juan} · 行号 ${cont.lbStart}）`,
@@ -374,6 +574,7 @@ async function loadSpecificSource(
         paragraphs.push({
           kind: 'dharani',
           text: cont.plainChineseText,
+          ...(contTtMeta || {}),
         });
         nextIdx++;
       }
@@ -385,9 +586,11 @@ async function loadSpecificSource(
         records[recIdx - 1].dharaniTitle === rec.dharaniTitle
       ) {
         const prev = records[recIdx - 1];
+        const prevTtMeta = buildTtMetadataFromDb1Tokens(prev.tokens);
         paragraphs.splice(2, 0, {
-          kind: 'text',
+          kind: 'dharani',
           text: `【同题前序起句 · 行号 ${prev.lbStart}】${prev.plainChineseText}`,
+          ...(prevTtMeta || {}),
         });
       }
 

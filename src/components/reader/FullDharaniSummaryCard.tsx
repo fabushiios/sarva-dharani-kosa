@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Copy, Check, Layers, Sparkles, Link2, ArrowUpRight } from 'lucide-react';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import {
+  isCbetaSiddhamRomanizedIast,
   isClassicalChineseOnlyEntry,
   resolveEffectiveVerseFields,
   resolveVerseMixedSegments,
@@ -294,7 +295,11 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       `【悉昙梵字 · ${originCopyTag(provSummary.byField.siddham)}】\n${siddhamFull}`,
       `【梵音拼读 · ${originCopyTag(provSummary.byField.modernPhoneticZh)}】\n${modernFull}`,
       `【天城梵文 · ${originCopyTag(provSummary.byField.devanagari)}】\n${devanagariFull}`,
-      `【梵文 IAST · ${originCopyTag(provSummary.byField.iast)}】\n${iastFull}`,
+      `【梵文 IAST · ${
+        isCbetaSiddhamRomanizedIast(provSummary.byField.siddham, provSummary.byField.iast)
+          ? 'CBETA悉昙字表转写'
+          : originCopyTag(provSummary.byField.iast)
+      }】\n${iastFull}`,
       `【古汉语音译 · ${originCopyTag(provSummary.byField.classicalTranslitZh)}】\n${classicalFull}`,
       `【国际音标 IPA · ${originCopyTag(provSummary.byField.ipa)}】\n${ipaFull}`,
       ...(meaningZhFull ? [`【汉文义译】\n${meaningZhFull}`] : []),
@@ -459,7 +464,17 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         <div className={`script-row ${rowOriginClass(provSummary.byField.iast)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>梵文 IAST</span>
-            <ProvenanceBadge state={provSummary.byField.iast} field="iast" compact />
+            {isCbetaSiddhamRomanizedIast(provSummary.byField.siddham, provSummary.byField.iast) ? (
+              <ProvenanceBadge
+                state={provSummary.byField.iast}
+                field="iast"
+                compact
+                customLabel="◇ 悉昙字表转写"
+                customTooltip="【悉昙字表转写】房山石经/原典原刻为悉昙梵字，本行拉丁 IAST 取自 CBETA XML <charDecl> #SD-* 官方悉昙字表罗马转写，非石经原刻拉丁字母。"
+              />
+            ) : (
+              <ProvenanceBadge state={provSummary.byField.iast} field="iast" compact />
+            )}
           </span>
           <div className="script-content-iast" style={{ lineHeight: 1.65 }}>
             {renderSummaryFieldContent('iast', provSummary.byField.iast, combined.iastList, combined.iastFull, ' | ')}
