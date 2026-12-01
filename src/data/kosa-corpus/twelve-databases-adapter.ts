@@ -2140,21 +2140,28 @@ const DB11_ENTRIES: DharaniEntry[] = [
         rawSnippet: excerpts.join('\n') || rec.inlineNotes.join('\n') || `《${rec.title}》(${rec.xmlId})`,
       },
       verses: hasDharanis
-        ? excerpts.map((zhText, idx) =>
-            createLazyVerse({
-              id: `${entryId}-v${idx + 1}`,
-              index: idx + 1,
-              iast: 'namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ vajradharma svāhā',
-              customClassicalZh: zhText,
-              meaningZh: `出自《${rec.title}》(${rec.xmlId}) 原卷第 ${idx + 1} 段陀罗尼`,
-              meaningEn: `From Dunhuang Scripture ${rec.xmlId} (${rec.title}), Dhāraṇī ${idx + 1}`,
-              tangNoteZh: rec.inlineNotes[idx] || rec.inlineNotes[0] || `敦煌写本：${rec.manuscriptWitnesses.join('、')}`,
-              fieldSources: {
-                iast: 'derived-reference',
-                classicalTranslitZh: 'db-original',
-              },
-            })
-          )
+        ? (() => {
+            const refIast = 'namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ vajradharma svāhā';
+            const sem = translateSanskritVerse(refIast);
+            return excerpts.map((zhText, idx) =>
+              createLazyVerse({
+                id: `${entryId}-v${idx + 1}`,
+                index: idx + 1,
+                iast: refIast,
+                customClassicalZh: zhText,
+                meaningZh: sem.meaningZh,
+                meaningEn: sem.meaningEn,
+                tangNoteZh:
+                  rec.inlineNotes[idx] ||
+                  rec.inlineNotes[0] ||
+                  `敦煌写本《${rec.title}》(${rec.xmlId})：${rec.manuscriptWitnesses.join('、')}`,
+                fieldSources: {
+                  iast: 'derived-reference',
+                  classicalTranslitZh: 'db-original',
+                },
+              })
+            );
+          })()
         : [],
     };
   }),

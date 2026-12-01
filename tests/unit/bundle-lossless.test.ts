@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as T1 from '../../src/data/generated/tier1Databases';
 import * as T23 from '../../src/data/generated/tier23Databases';
+import * as T4 from '../../src/data/generated/tier4Databases';
 
 /**
  * Root-cause guard: the bundled TS corpora must be a LOSSLESS projection of the raw JSON
@@ -21,12 +22,19 @@ const PAIRS: Array<[string, unknown]> = [
   ['public/data/tier23/db10_all_nibs.json', T23.DB10_ALL_NIBS_CORPUS],
   ['public/data/tier23/db11_idp_dunhuang.json', T23.DB11_IDP_DUNHUANG_CORPUS],
   ['public/data/tier23/db12_muktabodha_ochs.json', T23.DB12_MUKTABODHA_OCHS_CORPUS],
+  ['public/data/tier4/db13_jp_mikkyo_siddham.json', T4.DB13_JP_MIKKYO_SIDDHAM_CORPUS],
+  ['public/data/tier4/db14_utokyo_skt.json', T4.DB14_UTOKYO_SKT_CORPUS],
+  ['public/data/tier4/db15_shingon_visiblemantra.json', T4.DB15_SHINGON_VISIBLEMANTRA_CORPUS],
+  ['public/data/tier4/db16_sanskrit_tantra_ext.json', T4.DB16_SANSKRIT_TANTRA_EXT_CORPUS],
 ];
 
 // Content arrays that must never be shortened in the bundle.
 const CONTENT_KEYS = new Set([
   'records', 'mantras', 'extractedMantras', 'extractedMantrasIast', 'paragraphsIast',
   'verses', 'clauses', 'dharanis', 'manuscripts', 'witnesses', 'segments',
+  'taishoSiddhamRecords', 'kanripoRecords', 'satZuzoVolumes',
+  'visibleMantraRecords', 'shingonCycleRecords',
+  'dsbcExtRecords', 'gretilTeiRecords', 'dharmaMitraRecords',
 ]);
 
 function idOf(x: unknown): string | undefined {

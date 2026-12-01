@@ -1157,6 +1157,211 @@ async function loadSpecificSource(
     }
   }
 
+  if (ref.kind === 'sat-zuzo-iiif') {
+    const db13 = await fetchJsonOnce<{
+      satZuzoVolumes?: Array<{
+        vol: string;
+        label: string;
+        totalCanvases: number;
+        annotatedCanvases: number;
+        treatiseCount: number;
+        treatises: Array<{ label: string; canvasCount: number }>;
+        viewerUrl: string;
+      }>;
+    }>('/data/tier4/db13_jp_mikkyo_siddham.json');
+    const volNo = entry.id.replace(/^db13-sat-zuzo-vol-/, '');
+    const vol = db13?.satZuzoVolumes?.find((v) => v.vol === volNo);
+    if (vol) {
+      return {
+        title: vol.label,
+        byline: `University of Tokyo SAT Taishō Zuzō DB · ${vol.totalCanvases} 页 / ${vol.annotatedCanvases} 标注页`,
+        sourceBadgeZh: `DB13 · SAT 图像部第 ${vol.vol} 卷`,
+        lang: 'zh-Hant',
+        paragraphs: [
+          {
+            kind: 'head',
+            text: `${vol.label}（共收录 ${vol.treatiseCount} 种日本密教图像・悉昙种子・诸尊真言典籍）`,
+          },
+          ...vol.treatises.map((t, i) => ({
+            kind: 'text' as const,
+            text: `[${String(i + 1).padStart(2, '0')}] ${t.label}（IIIF 图版 ${t.canvasCount} 页）`,
+          })),
+        ],
+      };
+    }
+    return {
+      title: entry.titleZh,
+      byline: entry.translatorZh,
+      sourceBadgeZh: ref.sourceBadgeZh,
+      lang: 'zh-Hant',
+      paragraphs: buildWitnessFallbackParagraphs(entry),
+    };
+  }
+
+  if (ref.kind === 'utokyo-skt-iiif') {
+    const db14 = await fetchJsonOnce<{
+      manuscripts?: Array<{
+        id: string;
+        matsunamiNo: string;
+        altIdno?: string;
+        titleSanskrit: string;
+        collection: string;
+        scriptDesc: string;
+        material: string;
+        extent: string;
+        rubricIast?: string;
+        finalRubricIast?: string;
+        sanskritClauses: string[];
+        viewerUrl: string;
+      }>;
+    }>('/data/tier4/db14_utokyo_skt.json');
+    const msId = entry.id.replace(/^db14-/, '');
+    const ms = db14?.manuscripts?.find((x) => x.id === msId);
+    if (ms) {
+      const paragraphs: CbetaFullParagraph[] = [
+        {
+          kind: 'head',
+          text: `${ms.titleSanskrit} (${ms.matsunamiNo}${ms.altIdno ? ` / ${ms.altIdno}` : ''})`,
+        },
+        {
+          kind: 'text',
+          text: `【馆藏】${ms.collection} ｜ 【字体】${ms.scriptDesc} ｜ 【材质】${ms.material} ｜ 【卷幅】${ms.extent}`,
+        },
+      ];
+      if (ms.rubricIast) {
+        paragraphs.push({ kind: 'head', text: '写本首题归敬梵文（Opening Rubric）' });
+        paragraphs.push({ kind: 'dharani', text: ms.rubricIast });
+      }
+      if (ms.finalRubricIast) {
+        paragraphs.push({ kind: 'head', text: '写本跋文梵文（Colophon / Final Rubric）' });
+        paragraphs.push({ kind: 'dharani', text: ms.finalRubricIast });
+      }
+      return {
+        title: `${ms.titleSanskrit} (${ms.matsunamiNo})`,
+        byline: `University of Tokyo General Library · ${ms.collection}`,
+        sourceBadgeZh: `DB14 · 东大梵本 ${ms.matsunamiNo}`,
+        lang: 'sa-Latn',
+        paragraphs,
+      };
+    }
+    return {
+      title: entry.titleSanskritIast || entry.titleZh,
+      byline: entry.translatorZh,
+      sourceBadgeZh: ref.sourceBadgeZh,
+      lang: 'sa-Latn',
+      paragraphs: buildWitnessFallbackParagraphs(entry),
+    };
+  }
+
+  if (ref.kind === 'visible-mantra') {
+    try {
+      const html = await fetchTextWithProxyFallback(ref.url);
+      const lines = htmlToText(html)
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length > 2);
+      if (lines.length > 0) {
+        return {
+          title: entry.titleZh,
+          byline: 'Visible Mantra (visiblemantra.org · Jayarava)',
+          sourceBadgeZh: 'DB15 · Visible Mantra 原文',
+          lang: 'sa-Latn',
+          paragraphs: lines.map((line) => ({
+            kind: /\b(?:oṃ|svāhā|hūṃ|phaṭ|hrīḥ|namaḥ|namo|gate|tāre)\b/i.test(line)
+              ? ('dharani' as const)
+              : ('text' as const),
+            text: line,
+          })),
+        };
+      }
+    } catch {
+      // Fall back to local archive record
+    }
+    return {
+      title: entry.titleZh,
+      byline: entry.translatorZh,
+      sourceBadgeZh: 'DB15 · Visible Mantra 悉昙真言',
+      lang: 'sa-Latn',
+      paragraphs: buildWitnessFallbackParagraphs(entry),
+    };
+  }
+
+  if (ref.kind === 'tier4-json') {
+    if (entry.id.startsWith('db15-jp-shingon-')) {
+      const db15 = await fetchJsonOnce<{
+        shingonCycleRecords?: Array<{
+          id: string;
+          cycleZh: string;
+          titleZh: string;
+          titleSanskritIast: string;
+          cbetaId: string;
+          jpReading: string;
+          iast: string;
+          siddham: string;
+          classicalTranslitZh: string;
+          editionNote: string;
+        }>;
+      }>('/data/tier4/db15_shingon_visiblemantra.json');
+      const recId = entry.id.replace(/^db15-/, '');
+      const rec = db15?.shingonCycleRecords?.find((x) => x.id === recId);
+      if (rec) {
+        return {
+          title: `${rec.titleZh} (${rec.cbetaId})`,
+          byline: `日本真言宗・台密悉昙传承 ｜ ${rec.cycleZh}`,
+          sourceBadgeZh: `DB15 · 真言悉昙 (${rec.cbetaId})`,
+          lang: 'multi',
+          paragraphs: [
+            { kind: 'head', text: `${rec.titleZh} · ${rec.titleSanskritIast}` },
+            { kind: 'dharani', text: `【悉昙原字】${rec.siddham}` },
+            { kind: 'dharani', text: `【梵文 IAST】${rec.iast}` },
+            { kind: 'dharani', text: `【大正藏古汉音译 (${rec.cbetaId})】${rec.classicalTranslitZh}` },
+            { kind: 'text', text: `【日本真言宗假名传诵】${rec.jpReading}` },
+            { kind: 'text', text: `【文献校勘出处】${rec.editionNote}` },
+          ],
+        };
+      }
+    }
+    if (entry.id.startsWith('db16-dm-ext-')) {
+      const db16 = await fetchJsonOnce<{
+        dharmaMitraRecords?: Array<{
+          id: string;
+          filename: string;
+          titleIast: string;
+          titleZh: string;
+          cbetaId: string;
+          extractedMantrasIast: string[];
+        }>;
+      }>('/data/tier4/db16_sanskrit_tantra_ext.json');
+      const recId = entry.id.replace(/^db16-/, '');
+      const rec = db16?.dharmaMitraRecords?.find((x) => x.id === recId);
+      if (rec) {
+        return {
+          title: `${rec.titleZh} (${rec.titleIast})`,
+          byline: `DharmaMitra Academic Sanskrit Corpus · ${rec.filename}`,
+          sourceBadgeZh: 'DB16 · 学界校勘梵本',
+          lang: 'sa-Latn',
+          paragraphs: [
+            {
+              kind: 'head',
+              text: `${rec.titleIast}（共提取 ${rec.extractedMantrasIast.length} 段学界校勘梵文真言/颂文）`,
+            },
+            ...rec.extractedMantrasIast.map((m, i) => ({
+              kind: 'dharani' as const,
+              text: `[${String(i + 1).padStart(2, '0')}] ${m}`,
+            })),
+          ],
+        };
+      }
+    }
+    return {
+      title: entry.titleZh,
+      byline: entry.translatorZh,
+      sourceBadgeZh: ref.sourceBadgeZh,
+      lang: 'multi',
+      paragraphs: buildWitnessFallbackParagraphs(entry),
+    };
+  }
+
   if (ref.kind === 'dharma-muktabodha' || ref.kind === 'bkkbooks-yaml') {
     try {
       const rawTxt = await fetchTextWithProxyFallback(ref.url);
@@ -1184,7 +1389,7 @@ async function loadSpecificSource(
         title: entry.titleZh,
         byline: entry.translatorZh,
         sourceBadgeZh: ref.sourceBadgeZh,
-        lang: 'sa-Latn',
+        lang: ref.kind === 'bkkbooks-yaml' ? 'zh-Hant' : 'sa-Latn',
         paragraphs: buildWitnessFallbackParagraphs(entry),
       };
     }

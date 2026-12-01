@@ -1,0 +1,100 @@
+[
+  {
+    "id": "db13_jp_mikkyo_siddham",
+    "number": 13,
+    "priorityTier": 4,
+    "nameZh": "DB13 · 日本密教典籍与大正藏全藏悉昙库",
+    "nameEn": "Japan Mikkyō (SAT Zuzō / Kanripo T75–T84) & Full Taishō T18–T21/X <cb:tt> Siddhaṃ",
+    "institution": "University of Tokyo SAT / Kanripo (bkkbooks KR6t) / CBETA XML-P5",
+    "primarySourceUrls": [
+      "https://21dzk.l.u-tokyo.ac.jp/SAT/",
+      "https://dzkimgs.l.u-tokyo.ac.jp/SATi/images.php",
+      "https://github.com/bkkbooks",
+      "https://github.com/cbeta-org/xml-p5"
+    ],
+    "totalRecordsCount": 284,
+    "mantraOrDharaniCount": 281,
+    "scriptsAvailable": [
+      "Siddham",
+      "IAST",
+      "Chinese"
+    ],
+    "highlights": [
+      "CBETA T18–T21 密教部與卍續藏 X 全量提取 239 段實載 <cb:tt> #SD-* 悉曇梵字真言（覆蓋 96 部原典）",
+      "日本 Kanripo/SAT 大正藏續諸宗部 T75–T79 台密東密儀軌（《行林抄》《小野六帖》《諸尊要抄》《秘鈔》《薄雙紙》等）與 T84 悉曇聲明部共 33 部原典",
+      "東京大學 SAT 大正新脩大藏經図像部全 12 卷（《別尊雜記》《覺禪鈔》《阿娑縛抄》《白寶口抄》等 424 種圖錄典籍，3765 頁 IIIF 諸尊標註）"
+    ]
+  },
+  {
+    "id": "db14_utokyo_skt",
+    "number": 14,
+    "priorityTier": 4,
+    "nameZh": "DB14 · 东京大学综合图书馆梵文写本库",
+    "nameEn": "University of Tokyo General Library Sanskrit Manuscripts (Matsunami Catalogue, 525 MSS)",
+    "institution": "General Library, The University of Tokyo (Kawaguchi Ekai & Takakusu Junjirō Collections)",
+    "primarySourceUrls": [
+      "https://dzkimgs.l.u-tokyo.ac.jp/ut_skt_manuscripts/",
+      "https://dzkimgs.l.u-tokyo.ac.jp/iiif/skt2020/collection3.json"
+    ],
+    "totalRecordsCount": 525,
+    "mantraOrDharaniCount": 104,
+    "scriptsAvailable": [
+      "IAST",
+      "Devanagari",
+      "Siddham"
+    ],
+    "highlights": [
+      "收錄東京大學綜合圖書館松濤誠廉目錄全套 525 件尼泊爾古梵文貝葉/紙本寫卷（河口慧海・高楠順次郎蒐集）",
+      "精選解析 104 件陀羅尼、密續、成就法與讚頌寫本，保留原卷首題歸敬梵文（Rubric）與跋文梵文（Colophon）及 IIIF 高清瀏覽器連結"
+    ]
+  },
+  {
+    "id": "db15_shingon_visiblemantra",
+    "number": 15,
+    "priorityTier": 4,
+    "nameZh": "DB15 · 日本真言宗悉昙真言与 Visible Mantra 库",
+    "nameEn": "Japanese Shingon/Tendai Siddhaṃ Mantra Cycles & Visible Mantra Archive",
+    "institution": "Visible Mantra (visiblemantra.org) / Shingon & Tendai Siddhaṃ Tradition / CBETA Taishō Concordance",
+    "primarySourceUrls": [
+      "https://visiblemantra.org/mantra.html",
+      "https://21dzk.l.u-tokyo.ac.jp/SAT/"
+    ],
+    "totalRecordsCount": 62,
+    "mantraOrDharaniCount": 121,
+    "scriptsAvailable": [
+      "Siddham",
+      "IAST",
+      "Devanagari",
+      "Chinese"
+    ],
+    "highlights": [
+      "收錄 Visible Mantra (visiblemantra.org) 實時抓取之 31 尊悉曇/梵文真言專頁（含五方佛、佛母、不動明王、大日如來、度母等）",
+      "系統收錄日本東密/台密完整傳承儀軌體系共 31 尊：十二天全套（含 T21n1286《堅牢地天儀軌》長短咒）、十三佛、五大/八大明王、北斗七星、九曜、鬼子母神、伎藝天女、寶賢大將、三部被甲護身五明等"
+    ]
+  },
+  {
+    "id": "db16_sanskrit_tantra_ext",
+    "number": 16,
+    "priorityTier": 4,
+    "nameZh": "DB16 · 国际梵本密续·成就法·陀罗尼扩充库",
+    "nameEn": "Extended International Sanskrit Tantras, Sādhanas & Academic Editions (DSBC + GRETIL TEI + DharmaMitra)",
+    "institution": "Nepal DSBC / Göttingen GRETIL TEI / DharmaMitra (Yuyama, Hidas, Tanemura, Sugiki)",
+    "primarySourceUrls": [
+      "https://www.dsbcproject.org/canon-text/browse-by-list/1",
+      "https://gretil.sub.uni-goettingen.de/gretil.html",
+      "https://dharmamitra.org/"
+    ],
+    "totalRecordsCount": 71,
+    "mantraOrDharaniCount": 763,
+    "scriptsAvailable": [
+      "IAST",
+      "Devanagari",
+      "Siddham"
+    ],
+    "highlights": [
+      "尼泊爾 DSBC 全量密續・成就法・讚頌擴充 33 部（含《文殊根本儀軌經》《究竟瑜伽鬘》《密集續》《勝樂續》《大威德續》《不動明王續》《五護經》《二十一度母讚》《金光明最勝王經》《大乘莊嚴寶王經》等）",
+      "哥廷根 GRETIL TEI 缺失佛教密續補完 19 部（含《般若理趣經》《寶樓閣》《十一面觀音》《白度母破死魔成就法》《虛空行觀音成就法》等）",
+      "DharmaMitra 現代日歐學者校勘梵本 19 部（含湯山明《尊勝》、Hidas《寶賢陀羅尼》《大寒林》、種村隆元《事續總集》、杉木恒彥《空行海續》、無畏作護《金剛鬘》等）"
+    ]
+  }
+]

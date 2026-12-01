@@ -44,6 +44,7 @@ const ANTHOLOGY_CANON_IDS = new Set<string>([
   'T18n0901',
   'T18n0899',
   'T18n0900',
+  'T21n1298',
 ]);
 
 function isAnthologyCanonId(id: string | undefined): boolean {
@@ -106,7 +107,7 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   {
     clusterId: 'bhaisajyaguru',
-    taishoIds: ['T14n0450', 'T14n0451'],
+    taishoIds: ['T14n0450', 'T14n0451', 'T19n0922'],
     zhKeywords: ['药师琉璃光', '药师灌顶真言'],
     sktKeywords: ['bhaisajyaguru'],
   },
@@ -145,6 +146,126 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
     taishoIds: ['T21n1222A', 'T21n1222B'],
     zhKeywords: ['坏相金刚', '金刚摧破'],
     sktKeywords: ['vajravidarana'],
+  },
+  {
+    clusterId: 'prthivi_earth_deva',
+    taishoIds: ['T21n1286'],
+    zhKeywords: ['坚牢地天', '坚牢地神', '地天仪轨', '地天真言'],
+    sktKeywords: ['drdhaprthivi', 'prthividevata'],
+  },
+  {
+    clusterId: 'acala_vidyaraja',
+    taishoIds: ['T21n1200', 'T21n1201', 'T21n1202', 'T21n1203', 'T21n1204'],
+    zhKeywords: ['不动明王', '圣无动尊', '慈救咒', '火界咒'],
+    sktKeywords: ['acalavidyaraja', 'acalanatha', 'candamaharosa'],
+  },
+  {
+    clusterId: 'raga_vidyaraja',
+    taishoIds: ['T18n0867'],
+    zhKeywords: ['爱染明王', '爱染王', '金刚峰楼阁一切瑜伽瑜祇经'],
+    sktKeywords: ['ragaraja', 'maharaga'],
+  },
+  {
+    clusterId: 'adhyardhasatika',
+    taishoIds: ['T08n0243', 'T08n0244'],
+    zhKeywords: ['般若理趣经', '理趣经', '一百五十颂般若'],
+    sktKeywords: ['adhyardhasatika'],
+  },
+  {
+    clusterId: 'manjusrimulakalpa',
+    taishoIds: ['T20n1191'],
+    zhKeywords: ['文殊师利根本仪轨', '曼殊室利根本'],
+    sktKeywords: ['manjusrimulakalpa'],
+  },
+  {
+    clusterId: 'mahamanivipulavimana',
+    taishoIds: ['T19n1005A', 'T19n1005B', 'T19n1006', 'T19n1007'],
+    zhKeywords: ['广大宝楼阁', '善住秘密陀罗尼'],
+    sktKeywords: ['mahamanivipulavimana'],
+  },
+  {
+    clusterId: 'ekadasamukha',
+    taishoIds: ['T20n1070', 'T20n1071'],
+    zhKeywords: ['十一面神咒', '十一面观自在', '十一面观音'],
+    sktKeywords: ['ekadasamukha'],
+  },
+  {
+    clusterId: 'mahakala',
+    taishoIds: ['T21n1287'],
+    zhKeywords: ['大黑天神', '摩诃迦罗'],
+    sktKeywords: ['mahakala'],
+  },
+  {
+    clusterId: 'manibhadra',
+    taishoIds: ['T21n1285'],
+    zhKeywords: ['宝贤大将', '宝贤陀罗尼'],
+    sktKeywords: ['manibhadra'],
+  },
+  {
+    clusterId: 'guhyasamaja',
+    taishoIds: ['T18n0885'],
+    zhKeywords: ['金刚三业最上秘密大教王', '密集续'],
+    sktKeywords: ['guhyasamaja'],
+  },
+  {
+    clusterId: 'suvarnaprabhasa',
+    taishoIds: ['T16n0663', 'T16n0664', 'T16n0665'],
+    zhKeywords: ['金光明最胜王经', '金光明经'],
+    sktKeywords: ['suvarnaprabhasa'],
+  },
+  {
+    clusterId: 'karandavyuha',
+    taishoIds: ['T20n1050'],
+    zhKeywords: ['大乘庄严宝王经', '六字大明'],
+    sktKeywords: ['karandavyuha'],
+  },
+  {
+    clusterId: 'tara_21',
+    taishoIds: ['T20n1108A', 'T20n1108B', 'T20n1101'],
+    zhKeywords: ['二十一度母', '圣救度佛母', '绿度母', '白度母'],
+    sktKeywords: ['tarastotra', 'syamatara', 'sitatara'],
+  },
+  {
+    clusterId: 'sahasravarta',
+    taishoIds: ['T20n1035', 'T20n1036'],
+    zhKeywords: ['千转陀罗尼'],
+    sktKeywords: ['sahasravarta'],
+  },
+  {
+    clusterId: 'puspakuta',
+    taishoIds: ['T21n1356', 'T21n1357'],
+    zhKeywords: ['华积陀罗尼'],
+    sktKeywords: ['puspakuta'],
+  },
+  {
+    clusterId: 'bigdipper_navagraha',
+    taishoIds: ['T21n1305', 'T21n1306', 'T21n1307', 'T21n1308'],
+    zhKeywords: ['北斗七星延命', '七曜攘灾', '九曜'],
+    sktKeywords: ['saptagraha', 'navagraha'],
+  },
+  {
+    clusterId: 'hariti',
+    taishoIds: ['T21n1260', 'T21n1261', 'T21n1262'],
+    zhKeywords: ['鬼子母', '诃利帝母'],
+    sktKeywords: ['hariti'],
+  },
+  {
+    clusterId: 'vairocana_sutra',
+    taishoIds: ['T18n0848', 'T18n0849'],
+    zhKeywords: ['大毘卢遮那成佛神变加持经', '大日经'],
+    sktKeywords: ['mahavairocanabhisambodhi'],
+  },
+  {
+    clusterId: 'vajrasekhara',
+    taishoIds: ['T18n0865', 'T18n0866', 'T18n0874'],
+    zhKeywords: ['金刚顶一切如来真实摄', '金刚顶经'],
+    sktKeywords: ['sarvatathagatatattvasamgraha'],
+  },
+  {
+    clusterId: 'vajrabhairava',
+    taishoIds: ['T21n1214', 'T21n1215', 'T21n1216'],
+    zhKeywords: ['大威德明王', '降阎魔尊'],
+    sktKeywords: ['vajrabhairava', 'yamantaka'],
   },
 ];
 
@@ -195,10 +316,14 @@ const INDEX_CACHE = new WeakMap<DharaniEntry[], SanskritLinkIndex>();
 
 const DB_LINK_PRIORITY: Record<DatabaseGroupId, number> = {
   curated_core: 100,
+  db15_shingon_visiblemantra: 88,
+  db16_sanskrit_tantra_ext: 84,
   gretil_canon: 82,
+  db13_jp_mikkyo_siddham: 80,
   db3_dsbc_gretil: 78,
   db8_polyglotta: 76,
   db7_cudl_hidas: 74,
+  db14_utokyo_skt: 73,
   db10_all_nibs: 72,
   db5_buddhanexus: 70,
   db4_84000: 66,
@@ -242,6 +367,66 @@ function extractHanPhonetic(raw: string): string {
   const hanOnly = (stripped.match(/\p{Script=Han}/gu) || []).join('');
   if (!hanOnly) return '';
   return foldCjkPhonetic(hanOnly);
+}
+
+/**
+ * Strips universal stock Buddhist mantra framing (e.g. `namaḥ samantabuddhānāṃ`,
+ * `namaḥ samantavajrāṇāṃ`, `namo ratnatrayāya`, `oṃ`, `tadyathā`, `svāhā`) AFTER phonetic folding
+ * so two completely unrelated mantras sharing only a standard homage opening (such as T21n1286
+ * 堅牢地天儀軌 vs 安土地真言) NEVER falsely cross-link via 4-gram overlap!
+ */
+const STOCK_MANTRA_FRAMING_PATTERNS: RegExp[] = [
+  /南莫三曼多母陀南/g,
+  /南莫三曼多巴折罗南/g,
+  /南莫三曼多巴日罗南/g,
+  /南莫三曼多巴折罗赦/g,
+  /南莫萨巴达他揭多/g,
+  /南莫喝罗达那多罗夜耶/g,
+  /南莫罗达那达罗夜耶/g,
+  /南莫巴伽巴帝/g,
+  /归命一切诸佛/g,
+  /达姪他/g,
+  /达你也他/g,
+  /娑巴诃$/g,
+  /萨巴诃$/g,
+  /莎诃$/g,
+];
+
+const FOLDED_STOCK_FRAMING_PATTERNS: RegExp[] = [
+  '曩莫三曼多母馱南',
+  '南無三滿哆母馱喃',
+  '曩莫三曼多沒馱南',
+  '曩莫三曼多伐折羅赦',
+  '曩莫三曼多嚩日囉南',
+  '南無薩婆怛他揭多',
+  '南無喝囉怛那哆囉夜耶',
+  '南無囉怛那怛囉夜耶',
+  '南無薄伽伐帝',
+  '歸命一切諸佛',
+  '怛姪他',
+  '怛你也他',
+  '娑嚩賀',
+  '娑婆訶',
+  '薩婆訶',
+  '莎訶',
+].map((s) => new RegExp(foldCjkPhonetic(s), 'g'));
+
+function extractDistinctiveMantraPhonetic(raw: string): string {
+  const full = extractHanPhonetic(raw);
+  if (!full || full.length <= 8) return full;
+  let core = full;
+  for (const re of FOLDED_STOCK_FRAMING_PATTERNS) {
+    core = core.replace(re, '');
+  }
+  for (const re of STOCK_MANTRA_FRAMING_PATTERNS) {
+    core = core.replace(re, '');
+  }
+  // Strip leading standalone oṃ (`唵` / `嗡`) if substantial distinctive body remains
+  const omFolded = foldCjkPhonetic('唵');
+  if (core.startsWith(omFolded) && core.length > omFolded.length + 5) {
+    core = core.slice(omFolded.length);
+  }
+  return core.length >= 5 ? core : full;
 }
 
 function extractLitNorm(raw: string): string {
@@ -356,7 +541,7 @@ function getOrBuildSanskritLinkIndex(allEntries: DharaniEntry[]): SanskritLinkIn
         zhPieces.push(desc.value);
       }
     }
-    const hanPhonStr = extractHanPhonetic(zhPieces.join(''));
+    const hanPhonStr = extractDistinctiveMantraPhonetic(zhPieces.join(''));
     const grams = extractDistinctGrams(hanPhonStr, GRAM_N);
     const clusterIds = detectClusterIds(
       `${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`,
@@ -432,7 +617,8 @@ export function findSanskritLinksForParagraph(params: FindParagraphLinksParams):
   if (index.targets.length === 0) return [];
 
   const paraPhon = extractHanPhonetic(paragraphText);
-  const paraGrams = extractDistinctGrams(paraPhon, GRAM_N);
+  const paraDistinctPhon = extractDistinctiveMantraPhonetic(paragraphText);
+  const paraGrams = extractDistinctGrams(paraDistinctPhon, GRAM_N);
   const totalTargets = Math.max(1, index.targets.length);
 
   // Score candidate targets via phonetic 4-gram inverted index (IDF-weighted!)

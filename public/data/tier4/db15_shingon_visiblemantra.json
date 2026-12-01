@@ -1,0 +1,988 @@
+{
+  "summary": {
+    "id": "db15_shingon_visiblemantra",
+    "number": 15,
+    "priorityTier": 4,
+    "nameZh": "DB15 · 日本真言宗悉昙真言与 Visible Mantra 库",
+    "nameEn": "Japanese Shingon/Tendai Siddhaṃ Mantra Cycles & Visible Mantra Archive",
+    "institution": "Visible Mantra (visiblemantra.org) / Shingon & Tendai Siddhaṃ Tradition / CBETA Taishō Concordance",
+    "primarySourceUrls": [
+      "https://visiblemantra.org/mantra.html",
+      "https://21dzk.l.u-tokyo.ac.jp/SAT/"
+    ],
+    "totalRecordsCount": 62,
+    "mantraOrDharaniCount": 121,
+    "scriptsAvailable": [
+      "Siddham",
+      "IAST",
+      "Devanagari",
+      "Chinese"
+    ],
+    "highlights": [
+      "收錄 Visible Mantra (visiblemantra.org) 實時抓取之 31 尊悉曇/梵文真言專頁（含五方佛、佛母、不動明王、大日如來、度母等）",
+      "系統收錄日本東密/台密完整傳承儀軌體系共 31 尊：十二天全套（含 T21n1286《堅牢地天儀軌》長短咒）、十三佛、五大/八大明王、北斗七星、九曜、鬼子母神、伎藝天女、寶賢大將、三部被甲護身五明等"
+    ]
+  },
+  "visibleMantraRecords": [
+    {
+      "id": "vm-acala-fudo",
+      "slug": "acala-fudo",
+      "titleZh": "不动明王真言（慈救咒 / 一字心咒）",
+      "deityZh": "不动明王 (Acala / Fudō Myōō)",
+      "cbetaId": "T21n1200",
+      "bijaIast": "hāṃ",
+      "mantrasIast": [
+        "na maḥ sa maṃ ta va jrā nāṃ ca ṇḍa ma hā ro ṣa ṇa spho ṭa ya hūṃ tra ṭ hāṃ māṃ",
+        "namaḥ samantavajrānāṃ caṇḍa-mahāroṣaṇa-sphoṭaya hūṃ traṭ hāṃ māṃ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/acala-fudo.html"
+    },
+    {
+      "id": "vm-vairocana",
+      "slug": "vairocana",
+      "titleZh": "大日如来真言（胎藏界五字明 / 金刚界五字明 / 光明真言）",
+      "deityZh": "大日如来 (Mahāvairocana)",
+      "cbetaId": "T18n0848",
+      "bijaIast": "a",
+      "mantrasIast": [
+        "vai ro ca na",
+        "oṃ vai ro ca na hūṃ",
+        "a vi ra hūṃ kha",
+        "oṃ a mo gha vai ro",
+        "ma ṇi pa dma jvā la",
+        "pra va rtta ya hūṃ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/vairocana.html"
+    },
+    {
+      "id": "vm-amitabha",
+      "slug": "amitabha",
+      "titleZh": "阿弥陀佛心咒与无量寿真言",
+      "deityZh": "阿弥陀如来 (Amitābha)",
+      "cbetaId": "T19n0930",
+      "bijaIast": "hrīḥ",
+      "mantrasIast": [
+        "a mi tā bha",
+        "oṃ a mi tā bha hrīḥ",
+        "oṃ a mi de va hrīḥ",
+        "oṃ a mṛ ta te je ha ra hūṃ",
+        "oṃ a ma ra ṇi jī va nta ye svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/amitabha.html"
+    },
+    {
+      "id": "vm-avalokitesvara",
+      "slug": "avalokitesvara",
+      "titleZh": "观世音菩萨六字大明咒与圣观音真言",
+      "deityZh": "圣观自在菩萨 (Avalokiteśvara)",
+      "cbetaId": "T20n1050",
+      "bijaIast": "hrīḥ",
+      "mantrasIast": [
+        "oṃ ma ṇi pa dme hūṃ",
+        "Amitābha : oṃ amideva hrīḥ",
+        "Amitāyus : oṃ āmaraṇi dziwanateye svāhā",
+        "Avalokiteśvara : oṃ maṇipadme hūṃ",
+        "oṃ devas white",
+        "hūṃ hells black"
+      ],
+      "sourceUrl": "https://visiblemantra.org/avalokitesvara.html"
+    },
+    {
+      "id": "vm-ksitigarbha",
+      "slug": "ksitigarbha",
+      "titleZh": "地藏菩萨真言（胎藏界与灭定业）",
+      "deityZh": "地藏菩萨 (Kṣitigarbha)",
+      "cbetaId": "T20n1158",
+      "bijaIast": "ha",
+      "mantrasIast": [
+        "oṃ kṣi ti ga rbha bo dhi sa ttva yaḥ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/ksitigarbha.html"
+    },
+    {
+      "id": "vm-manjusri",
+      "slug": "manjusri",
+      "titleZh": "文殊师利菩萨五字真言",
+      "deityZh": "文殊菩萨 (Mañjuśrī)",
+      "cbetaId": "T20n1185A",
+      "bijaIast": "dhīḥ",
+      "mantrasIast": [
+        "oṃ a ra pa ca na dhīḥ",
+        "oṃ a ra pa tsa na dhīḥ",
+        "oṃ va gi śva ra muḥ",
+        "oṃ va gī śva ri muṃ",
+        "Meditating on Arapacana"
+      ],
+      "sourceUrl": "https://visiblemantra.org/manjusri.html"
+    },
+    {
+      "id": "vm-akasagarbha",
+      "slug": "akasagarbha",
+      "titleZh": "虚空藏菩萨求闻持真言与心咒",
+      "deityZh": "虚空藏菩萨 (Ākāśagarbha)",
+      "cbetaId": "T20n1145",
+      "bijaIast": "trāḥ",
+      "mantrasIast": [
+        "oṃ va jra ra tna oṃ trāḥ svā hā",
+        "om bazara aratanno om taraku sowaka",
+        "na mo ā kā śa ga rbha ya oṃ ā rya ka ma ri mau li svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/akasagarbha.html"
+    },
+    {
+      "id": "vm-maitreya",
+      "slug": "maitreya",
+      "titleZh": "弥勒菩萨真言",
+      "deityZh": "弥勒菩萨 (Maitreya)",
+      "cbetaId": "T20n1141",
+      "bijaIast": "yu",
+      "mantrasIast": [
+        "oṃ mai tri ma hā mai tri mai tri ye svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/maitreya.html"
+    },
+    {
+      "id": "vm-medicine-buddha",
+      "slug": "medicine-buddha",
+      "titleZh": "药师琉璃光如来心咒与灌顶真言",
+      "deityZh": "药师如来 (Bhaiṣajyaguru)",
+      "cbetaId": "T19n0922",
+      "bijaIast": "bhai",
+      "mantrasIast": [
+        "oṃ bhai ṣa jye bhai ṣa jye ma hā",
+        "bhai ṣa jya sa mu dga te svā hā",
+        "oṃ bhaiṣajye bhaiṣajye mahābhaiṣajya-samudgate svāhā",
+        "oṃ bhe ṣa dzye bhe ṣa dzye ma hā bhe ṣa dzye rā dza ye sa mu dga te svā hā",
+        "om beh ka dze-yah beh ka dze-yah ma ha beh ka dze-yah la dza sah mo kyah deh sowa ha",
+        "namo bhagavate bhaiṣajyaguru vaiḍūryaprabharājāya tathāgatāya arhate samyaksambuddhāya tadyathā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/medicine-buddha.html"
+    },
+    {
+      "id": "vm-vajrapani",
+      "slug": "vajrapani",
+      "titleZh": "金刚手菩萨真言",
+      "deityZh": "金刚手菩萨 (Vajrapāṇi)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "hūṃ",
+      "mantrasIast": [
+        "va jra pā ṇi",
+        "oṃ va jra pā ṇi hūṃ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/vajrapani.html"
+    },
+    {
+      "id": "vm-vajrasattva",
+      "slug": "vajrasattva",
+      "titleZh": "金刚萨埵百字明与心咒",
+      "deityZh": "金刚萨埵 (Vajrasattva)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "hūṃ",
+      "mantrasIast": [
+        "va jra sa ttva",
+        "oṃ va jra sa ttva hūṃ",
+        "oṃ va jra sa ttva sa ma yam a nu",
+        "pā la ya va jra sa ttva tve no pa",
+        "nu ra kto me bha va sa rva si ddhiṃ",
+        "me pra ya ccha sa rva ka rma su ca"
+      ],
+      "sourceUrl": "https://visiblemantra.org/vajrasattva.html"
+    },
+    {
+      "id": "vm-green-tara",
+      "slug": "green-tara",
+      "titleZh": "圣绿度母心咒",
+      "deityZh": "绿度母 (Śyāmatārā)",
+      "cbetaId": "T20n1101",
+      "bijaIast": "tāṃ",
+      "mantrasIast": [
+        "oṃ tā re tu ttā re tu re svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/green-tara.html"
+    },
+    {
+      "id": "vm-white-tara",
+      "slug": "white-tara",
+      "titleZh": "白度母长寿心咒",
+      "deityZh": "白度母 (Sitatārā)",
+      "cbetaId": "T20n1101",
+      "bijaIast": "tāṃ",
+      "mantrasIast": [
+        "oṃ tā re tu ttā",
+        "oṃ tā re tu ttā re tu re ma ma ā yuḥ pu ṇya jñā na pu ṣṭiṃ ku ru svā hā",
+        "For example to increase life use: oṃ tāre tuttāre ture mama āyuḥ puṣṭiṃ kuru svāhā",
+        "oṃ tāre tuttāre ture bhante āyur-puṇya-jñāna-puṣṭiṃ kuru svāhā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/white-tara.html"
+    },
+    {
+      "id": "vm-kurukulla",
+      "slug": "kurukulla",
+      "titleZh": "作明佛母（咕噜咕咧佛母）心咒",
+      "deityZh": "作明佛母 (Kurukullā)",
+      "cbetaId": "T18n0892",
+      "bijaIast": "hrīḥ",
+      "mantrasIast": [
+        "oṃ ku ru ku lle hūṃ hrīḥ svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/kurukulla.html"
+    },
+    {
+      "id": "vm-vajrayogini",
+      "slug": "vajrayogini",
+      "titleZh": "金刚瑜伽母（金刚亥母）心咒",
+      "deityZh": "金刚瑜伽母 (Vajrayoginī)",
+      "cbetaId": "T18n0892",
+      "bijaIast": "baṃ",
+      "mantrasIast": [
+        "oṃ va jra yo gi nī hūṃ pha ṭ svā hā",
+        "oṃ ba zra yo gi nī hūṃ pha ṭa svā hā",
+        "oṃ oṃ oṃ sa rva bu ddha",
+        "ḍā ki ṇī ye va jra va",
+        "rṇa nī ye va jra vai ro",
+        "ca nī ye hūṃ hūṃ hūṃ pha"
+      ],
+      "sourceUrl": "https://visiblemantra.org/vajrayogini.html"
+    },
+    {
+      "id": "vm-prajnaparamita",
+      "slug": "prajnaparamita",
+      "titleZh": "般若佛母真言",
+      "deityZh": "大佛母般若波罗蜜多 (Prajñāpāramitā)",
+      "cbetaId": "T08n0251",
+      "bijaIast": "dhīḥ",
+      "mantrasIast": [
+        "oṃ āḥ dhīḥ hūṃ svā hā",
+        "oṃ na mo bha ga va tyai ā rya pra jñā pā ra mi tā yai"
+      ],
+      "sourceUrl": "https://visiblemantra.org/prajnaparamita.html"
+    },
+    {
+      "id": "vm-heartsutra",
+      "slug": "heartsutra",
+      "titleZh": "般若波罗蜜多心经咒（悉昙梵本）",
+      "deityZh": "般若波罗蜜多心经",
+      "cbetaId": "T08n0251",
+      "bijaIast": "a",
+      "mantrasIast": [
+        "oṃ namo bhagavatyai ārya prajñāpāramitāyai",
+        "tadyathā: gate gate pāragate pārasaṃgate bodhi svāhā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/heartsutra.html"
+    },
+    {
+      "id": "vm-nilakantha-dharani",
+      "slug": "nilakantha-dharani",
+      "titleZh": "青颈观自在菩萨大悲心陀罗尼（悉昙）",
+      "deityZh": "青颈观音 (Nīlakaṇṭha)",
+      "cbetaId": "T20n1113B",
+      "bijaIast": "hrīḥ",
+      "mantrasIast": [
+        "na maḥ ra tna tra yā ya na mo ā ryā va lo ki te",
+        "ka ru ṇi kā ya oṃ sa rva bha ye śo dha nā ya ta",
+        "rvā tha sā dha naṃ ṣu bhaṃ a je ya m sa rva bhū tā nāṃ",
+        "bha va ma rge vi śo dha kam ta dya thā oṃ ā lo kā dhi",
+        "svā hā si ddhā ya svā hā ma hā si ddhā ya svā",
+        "hā si ddha yo gī śva rā ya svā hā nī la ka ṇṭhā ya"
+      ],
+      "sourceUrl": "https://visiblemantra.org/nilakantha-dharani.html"
+    },
+    {
+      "id": "vm-infinite-life-dharani",
+      "slug": "infinite-life-dharani",
+      "titleZh": "无量寿如来根本陀罗尼（往生咒）",
+      "deityZh": "无量寿如来 (Amitāyus)",
+      "cbetaId": "T12n0368",
+      "bijaIast": "hrīḥ",
+      "mantrasIast": [
+        "om na mo bha ga va te a pa ri mi tā yu rjñā",
+        "tā yā rha te sa mya ksaṃ bu ddhā ya ta dya thā oṃ",
+        "te oṃ sa rva saṃ skā ra pa ri śu ddha dha rma te ga",
+        "na ya pa ri vā re svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/infinite-life-dharani.html"
+    },
+    {
+      "id": "vm-shakyamuni",
+      "slug": "shakyamuni",
+      "titleZh": "释迦牟尼佛心咒与真言",
+      "deityZh": "释迦牟尼佛 (Śākyamuni)",
+      "cbetaId": "T18n0848",
+      "bijaIast": "bhaḥ",
+      "mantrasIast": [
+        "oṃ mu ni mu ni ma hā mu ni śā kya mu ni svā hā",
+        "oṃ muni muni mahāmuniye svāhā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/shakyamuni.html"
+    },
+    {
+      "id": "vm-aksobhya",
+      "slug": "aksobhya",
+      "titleZh": "阿閦如来（不动佛）真言",
+      "deityZh": "阿閦如来 (Akṣobhya)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "hūṃ",
+      "mantrasIast": [
+        "oṃ a kṣo bhya hūṃ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/aksobhya.html"
+    },
+    {
+      "id": "vm-ratnasambhava",
+      "slug": "ratnasambhava",
+      "titleZh": "宝生如来真言",
+      "deityZh": "宝生如来 (Ratnasaṃbhava)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "trāḥ",
+      "mantrasIast": [
+        "oṃ ra tna saṃ bha va traṃ",
+        "oṃ ratnasambhava traṃ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/ratnasambhava.html"
+    },
+    {
+      "id": "vm-amoghasiddhi",
+      "slug": "amoghasiddhi",
+      "titleZh": "不空成就如来真言",
+      "deityZh": "不空成就如来 (Amoghasiddhi)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "aḥ",
+      "mantrasIast": [
+        "oṃ a mo gha si ddhi āḥ hūṃ"
+      ],
+      "sourceUrl": "https://visiblemantra.org/amoghasiddhi.html"
+    },
+    {
+      "id": "vm-locana",
+      "slug": "locana",
+      "titleZh": "佛眼佛母（卢舍那佛母）真言",
+      "deityZh": "佛眼佛母 (Locanā)",
+      "cbetaId": "T19n0981",
+      "bijaIast": "loṃ",
+      "mantrasIast": [
+        "oṃ va jra lo ca ne loṃ svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/locana.html"
+    },
+    {
+      "id": "vm-mamaki",
+      "slug": "mamaki",
+      "titleZh": "玛玛基佛母（金刚部母）真言",
+      "deityZh": "玛玛基佛母 (Māmakī)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "māṃ",
+      "mantrasIast": [
+        "oṃ ra tne su ra tne māṃ svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/mamaki.html"
+    },
+    {
+      "id": "vm-pandaravasini",
+      "slug": "pandaravasini",
+      "titleZh": "白衣观音佛母（莲华部母）真言",
+      "deityZh": "白衣佛母 (Pāṇḍaravāsinī)",
+      "cbetaId": "T18n0848",
+      "bijaIast": "pāṃ",
+      "mantrasIast": [
+        "oṃ pa dma de vi pu ṣpa de vi paṃ svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/pandaravasini.html"
+    },
+    {
+      "id": "vm-akasadhatvisvari",
+      "slug": "akasadhatvisvari",
+      "titleZh": "虚空法界自在佛母真言",
+      "deityZh": "虚空法界佛母 (Ākāśadhātvīśvarī)",
+      "cbetaId": "T18n0865",
+      "bijaIast": "āḥ",
+      "mantrasIast": [
+        "oṃ sa rva bu ddha jñā na aṃ svā hā"
+      ],
+      "sourceUrl": "https://visiblemantra.org/akasadhatvisvari.html"
+    },
+    {
+      "id": "vm-padmasambhava",
+      "slug": "padmasambhava",
+      "titleZh": "莲花生大士金刚七句心咒",
+      "deityZh": "莲花生大士 (Padmasambhava)",
+      "cbetaId": "",
+      "bijaIast": "hrīḥ",
+      "mantrasIast": [
+        "oṃ āḥ hūṃ va jra gu ru pa dma si ddhi hūṃ",
+        "oṃ āḥ hūṃ vajraguru pema thothrengtsal vajrasamaya jāḥ siddhiphāla hūṃ āḥ",
+        "hūṃ o rgyan yul gyi nub byang mtshams |",
+        "gu ru padma siddhi hūṃ |"
+      ],
+      "sourceUrl": "https://visiblemantra.org/padmasambhava.html"
+    },
+    {
+      "id": "vm-dharma-hetuprabhava",
+      "slug": "dharma-hetuprabhava",
+      "titleZh": "缘起法身偈（诸法从缘起）",
+      "deityZh": "法身舍利偈 (Ye Dharmā)",
+      "cbetaId": "T16n0700",
+      "bijaIast": "a",
+      "mantrasIast": [
+        "Ye dharmā hetuprabhava Causation",
+        "e vaṃ vā dī ma hā śra ma ṇaḥ",
+        "Ye dharmā hetuprabhavā hetuṃ teṣāṃ tathāgataḥ hyavadat"
+      ],
+      "sourceUrl": "https://visiblemantra.org/dharma-hetuprabhava.html"
+    },
+    {
+      "id": "vm-three-refuges",
+      "slug": "three-refuges",
+      "titleZh": "三皈依梵文真言（Buddhaṃ Śaraṇaṃ Gacchāmi）",
+      "deityZh": "三宝皈依",
+      "cbetaId": "",
+      "bijaIast": "oṃ",
+      "mantrasIast": [
+        "Buddhaṃ śaraṇaṃ gacchāmi",
+        "Dharmaṃ śaraṇaṃ gacchāmi"
+      ],
+      "sourceUrl": "https://visiblemantra.org/three-refuges.html"
+    },
+    {
+      "id": "vm-arapacana",
+      "slug": "arapacana",
+      "titleZh": "文殊四十二字门（Arapacana）",
+      "deityZh": "般若四十二字门",
+      "cbetaId": "T10n0293",
+      "bijaIast": "a",
+      "mantrasIast": [
+        "Arapacana Calligraphy Video",
+        "Meditating on Arapacana"
+      ],
+      "sourceUrl": "https://visiblemantra.org/arapacana.html"
+    }
+  ],
+  "shingonCycleRecords": [
+    {
+      "id": "jp-shingon-12deva-prthivi-long",
+      "cycleZh": "十二天・堅牢地天儀軌長咒",
+      "titleZh": "堅牢地天心真言（《堅牢地天儀軌》長咒・日本東密悉曇對勘）",
+      "titleSanskritIast": "Dṛḍha-pṛthivī-devatā Mahā-hṛdaya-mantra (T21n1286)",
+      "deityZh": "堅牢地天 / 堅牢地神 (Pṛthivī / Dṛḍhā Pṛthivīdevatā)",
+      "bijaIast": "pṛ",
+      "cbetaId": "T21n1286",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1286.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1286",
+      "jpReading": "のうまく さんまんだ ぼだなん おん はらば らたねい しり さんまんだ あだ あだ あど あど びりちび びりちびえい そわか",
+      "iast": "namaḥ samantabuddhānāṃ | oṃ prabharatne śrī samanta adha adha ado ado pṛthivī pṛthivīye svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖌𑖽 𑖢𑖿𑖨𑖥𑖨𑖝𑖿𑖡𑖸 𑖫𑖿𑖨𑖱 𑖭𑖦𑖡𑖿𑖝 𑖀𑖠 𑖀𑖠 𑖀𑖟𑖺 𑖀𑖟𑖺 𑖢𑖴𑖞𑖰𑖪𑖱 𑖢𑖴𑖞𑖰𑖪𑖱𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多母馱南唵 鉢羅婆囉怛儞設哩三曼多阿馱阿馱阿豆阿豆比里底毘比里底毘曳莎訶",
+      "editionNote": "出自唐・善無畏譯《堅牢地天儀軌》(T21n1286)，並參校日本東密《覺禪鈔・地天法》《別尊雜記》及《梵字大鑑》悉曇梵本還原讀法（設哩亦作 śiri / śari，阿馱阿豆亦作 ada ada adu adu）。"
+    },
+    {
+      "id": "jp-shingon-12deva-prthivi-short",
+      "cycleZh": "十二天・堅牢地天短咒",
+      "titleZh": "堅牢地天根本短咒（十二天供・胎藏界地天真言）",
+      "titleSanskritIast": "Pṛthivī-devatā Mūla-mantra (T18n0848 / T21n1298)",
+      "deityZh": "下方 堅牢地天 (Pṛthivī)",
+      "bijaIast": "pṛ",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん びりちびえい そわか",
+      "iast": "namaḥ samantabuddhānāṃ | oṃ pṛthivyai svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖌𑖽 𑖢𑖴𑖞𑖰𑖪𑖿𑖧𑖹 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南唵 畢哩體吠曳娑嚩賀",
+      "editionNote": "出自《大日經》(T18n0848)、《十二天供儀軌》(T21n1298) 與房山石經《地天陀羅尼》(F28n1071) 及日本真言宗十二天供常用悉曇本。"
+    },
+    {
+      "id": "jp-shingon-12deva-indra",
+      "cycleZh": "十二天・東方帝釋天",
+      "titleZh": "東方帝釋天真言（因陀羅天・十二天供）",
+      "titleSanskritIast": "Indra-deva Mantra (T21n1298)",
+      "deityZh": "東方 帝釋天 (Indra / Śakra)",
+      "bijaIast": "i",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん いんだらや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | indrāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖂𑖡𑖿𑖟𑖿𑖨𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南因捺囉耶娑嚩賀",
+      "editionNote": "日本真言宗十二天供東方帝釋天真言（T21n1298《十二天供儀軌》・《覺禪鈔》十二天法）。"
+    },
+    {
+      "id": "jp-shingon-12deva-agni",
+      "cycleZh": "十二天・東南方火天",
+      "titleZh": "東南方火天真言（阿耆尼天・護摩火天真言）",
+      "titleSanskritIast": "Agni-deva Mantra (T21n1298)",
+      "deityZh": "東南方 火天 (Agni)",
+      "bijaIast": "a",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん あぎゃなうえい そわか",
+      "iast": "namaḥ samantabuddhānāṃ | agnaye svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖀𑖐𑖿𑖡𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南阿哦那曳娑嚩賀",
+      "editionNote": "日本真言宗護摩修法與十二天供東南方火天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-yama",
+      "cycleZh": "十二天・南方焰摩天",
+      "titleZh": "南方焰摩天真言（閻魔天・十二天供）",
+      "titleSanskritIast": "Yama-deva Mantra (T21n1298)",
+      "deityZh": "南方 焰摩天 (Yama)",
+      "bijaIast": "ya",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん えんまや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | yamāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖧𑖦𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南焰摩耶娑嚩賀",
+      "editionNote": "日本真言宗十二天供南方焰摩天真言（T21n1298・T21n1290《焰羅王供行法次第》）。"
+    },
+    {
+      "id": "jp-shingon-12deva-nairrti",
+      "cycleZh": "十二天・西南方羅剎天",
+      "titleZh": "西南方羅剎天真言（涅哩底王・十二天供）",
+      "titleSanskritIast": "Nairṛti-deva Mantra (T21n1298)",
+      "deityZh": "西南方 羅剎天 (Nairṛti / Rākṣasādhipati)",
+      "bijaIast": "ni",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん ねいりちえい そわか",
+      "iast": "namaḥ samantabuddhānāṃ | nairṛtaye svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖡𑖹𑖨𑖴𑖝𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南涅哩底曳娑嚩賀",
+      "editionNote": "日本真言宗十二天供西南方羅剎天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-varuna",
+      "cycleZh": "十二天・西方水天",
+      "titleZh": "西方水天真言（伐樓那龍王・十二天供）",
+      "titleSanskritIast": "Varuṇa-deva Mantra (T21n1298)",
+      "deityZh": "西方 水天 (Varuṇa)",
+      "bijaIast": "va",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん ばろなや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | varuṇāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖪𑖨𑖲𑖜𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南嚩嚕拏耶娑嚩賀",
+      "editionNote": "日本真言宗十二天供西方水天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-vayu",
+      "cycleZh": "十二天・西北方風天",
+      "titleZh": "西北方風天真言（縛庾天・十二天供）",
+      "titleSanskritIast": "Vāyu-deva Mantra (T21n1298)",
+      "deityZh": "西北方 風天 (Vāyu)",
+      "bijaIast": "vā",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん ばやべい そわか",
+      "iast": "namaḥ samantabuddhānāṃ | vāyave svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖪𑖯𑖧𑖪𑖸 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南嚩耶吠娑嚩賀",
+      "editionNote": "日本真言宗十二天供西北方風天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-vaisravana",
+      "cycleZh": "十二天・北方毘沙門天",
+      "titleZh": "北方毘沙門天真言（多聞天王・十二天供）",
+      "titleSanskritIast": "Vaiśravaṇa-deva Mantra (T21n1298 / T21n1248)",
+      "deityZh": "北方 毘沙門天 (Vaiśravaṇa)",
+      "bijaIast": "vai",
+      "cbetaId": "T21n1248",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1248.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1248",
+      "jpReading": "おん べいしら まんだや そわか",
+      "iast": "oṃ vaiśravaṇāya svāhā",
+      "siddham": "𑖌𑖽 𑖪𑖹𑖫𑖿𑖨𑖪𑖜𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵吠室囉嚩拏耶娑嚩賀",
+      "editionNote": "日本真言宗與台密常用毘沙門天王真言（T21n1248《毘沙門儀軌》・T21n1298）。"
+    },
+    {
+      "id": "jp-shingon-12deva-isana",
+      "cycleZh": "十二天・東北方伊舍那天",
+      "titleZh": "東北方伊舍那天真言（大自在天・十二天供）",
+      "titleSanskritIast": "Īśāna-deva Mantra (T21n1298)",
+      "deityZh": "東北方 伊舍那天 (Īśāna)",
+      "bijaIast": "ī",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん いしゃなや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | īśānāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖃𑖫𑖯𑖡𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南伊舍那耶娑嚩賀",
+      "editionNote": "日本真言宗十二天供東北方伊舍那天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-brahma",
+      "cycleZh": "十二天・上方梵天",
+      "titleZh": "上方大梵天真言（婆羅賀摩天・十二天供）",
+      "titleSanskritIast": "Brahmā-deva Mantra (T21n1298)",
+      "deityZh": "上方 大梵天 (Brahmā)",
+      "bijaIast": "pra",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん ぼらきまねい そわか",
+      "iast": "namaḥ samantabuddhānāṃ | prajāpataye svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖢𑖿𑖨𑖕𑖯𑖢𑖝𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南鉢囉惹跛多曳娑嚩賀",
+      "editionNote": "日本真言宗十二天供上方梵天（生主 Prajāpati / Brahmā）真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-surya",
+      "cycleZh": "十二天・日天",
+      "titleZh": "日天真言（阿儞底也天・十二天供）",
+      "titleSanskritIast": "Āditya / Sūrya-deva Mantra (T21n1298)",
+      "deityZh": "日天 (Āditya / Sūrya)",
+      "bijaIast": "ā",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん あにちや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | ādityāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖁𑖟𑖰𑖝𑖿𑖧𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南阿儞底也耶娑嚩賀",
+      "editionNote": "日本真言宗十二天供日天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-12deva-candra",
+      "cycleZh": "十二天・月天",
+      "titleZh": "月天真言（戰達羅天・十二天供）",
+      "titleSanskritIast": "Candra-deva Mantra (T21n1298)",
+      "deityZh": "月天 (Candra / Soma)",
+      "bijaIast": "ca",
+      "cbetaId": "T21n1298",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1298.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
+      "jpReading": "のうまく さんまんだ ぼだなん せんだらや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | candrāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖓𑖡𑖿𑖟𑖿𑖨𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南戰捺囉耶娑嚩賀",
+      "editionNote": "日本真言宗十二天供月天真言（T21n1298・T18n0848）。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-acala-fire",
+      "cycleZh": "五大明王・不動明王火界咒",
+      "titleZh": "不動明王大咒（火界咒・日本真言宗悉曇本）",
+      "titleSanskritIast": "Acala-vidyārāja Mahā-mantra (Fire-Realm Dhāraṇī · T21n1202)",
+      "deityZh": "不動明王 (Acalanātha / Fudō Myōō)",
+      "bijaIast": "hāṃ",
+      "cbetaId": "T21n1202",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1202.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1202",
+      "jpReading": "のうまく さらば たたぎゃていびゃく さらば ぼっけいびゃく さらば たたらた せんだ まかろしゃだ けん ぎゃき ぎゃき さらば びぎんなん うん たらた かんまん",
+      "iast": "namaḥ sarvatathāgatebhyaḥ sarvamukhebhyaḥ | sarvathā traṭ caṇḍa mahāroṣaṇa khaṃ khāhi khāhi sarvavighnān hūṃ traṭ hāṃ māṃ",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖸𑖥𑖿𑖧𑖾 𑖭𑖨𑖿𑖪𑖦𑖲𑖏𑖸𑖥𑖿𑖧𑖾 𑗂 𑖭𑖨𑖿𑖪𑖞𑖯 𑖝𑖿𑖨𑖘𑖿 𑖓𑖜𑖿𑖚 𑖦𑖮𑖯𑖨𑖺𑖬𑖜 𑖏𑖽 𑖏𑖯𑖮𑖰 𑖏𑖯𑖮𑖰 𑖭𑖨𑖿𑖪𑖪𑖰𑖑𑖿𑖡𑖯𑖡𑖿 𑖮𑖳𑖽 𑖝𑖿𑖨𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽",
+      "classicalTranslitZh": "曩莫薩嚩怛他蘗帝毘藥薩嚩目契毘藥薩嚩他怛囉吒戰拏摩訶路灑拏欠 佉呬佉呬薩嚩尾覲南吽 怛囉吒憾 滿",
+      "editionNote": "日本東密《底哩三昧耶不動尊威怒王使者念誦法》(T21n1200/1202) 與高野山護摩常用不動明王火界大咒悉曇本。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-trailokyavijaya",
+      "cycleZh": "五大明王・降三世明王",
+      "titleZh": "降三世明王真言（日本東密五大明王法）",
+      "titleSanskritIast": "Trailokyavijaya-vidyārāja Mantra (T21n1209)",
+      "deityZh": "降三世明王 (Trailokyavijaya / Gōzanze Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T21n1209",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1209.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1209",
+      "jpReading": "おん そんば にそんば うん ばざら うん はった",
+      "iast": "oṃ sumbha nisumbha hūṃ gṛhṇa gṛhṇa hūṃ gṛhṇāpaya hūṃ ānaya hoḥ bhagavan vidyārāja hūṃ phaṭ",
+      "siddham": "𑖌𑖽 𑖭𑖲𑖦𑖿𑖥 𑖡𑖰𑖭𑖲𑖦𑖿𑖥 𑖮𑖳𑖽 𑖐𑖴𑖮𑖿𑖜 𑖐𑖴𑖮𑖿𑖜 𑖮𑖳𑖽 𑖐𑖴𑖮𑖿𑖜𑖯𑖢𑖧 𑖮𑖳𑖽 𑖁𑖡𑖧 𑖮𑖺𑖾 𑖥𑖐𑖪𑖡𑖿 𑖪𑖰𑖟𑖿𑖧𑖯𑖨𑖯𑖕 𑖮𑖳𑖽 𑖣𑖘𑖿",
+      "classicalTranslitZh": "唵遜婆儞遜婆吽 屹哩恨拏屹哩恨拏吽 屹哩恨拏跛野吽 阿曩野斛 薄伽梵尾儞野囉惹吽 泮吒",
+      "editionNote": "出自《金剛頂經》與《降三世成就極深密門》(T21n1209)，日本真言宗五大明王東方主尊根本真言。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-kundali",
+      "cycleZh": "五大明王・軍荼利明王",
+      "titleZh": "軍荼利明王根本真言（甘露軍荼利菩薩・五大明王法）",
+      "titleSanskritIast": "Amṛtakuṇḍalī-vidyārāja Mantra (T21n1211)",
+      "deityZh": "軍荼利明王 (Kuṇḍalī / Gundari Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T21n1211",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1211.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1211",
+      "jpReading": "おん あみりてい うん はった",
+      "iast": "oṃ amṛte hūṃ phaṭ",
+      "siddham": "𑖌𑖽 𑖀𑖦𑖴𑖝𑖸 𑖮𑖳𑖽 𑖣𑖘𑖿",
+      "classicalTranslitZh": "唵阿蜜哩帝吽 泮吒",
+      "editionNote": "出自《甘露軍荼利菩薩供養念誦成就儀軌》(T21n1211)，日本東密五大明王南方主尊常用心咒。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-yamantaka",
+      "cycleZh": "五大明王・大威德明王",
+      "titleZh": "大威德明王真言（六足尊・五大明王法）",
+      "titleSanskritIast": "Yamāntaka-vidyārāja Mantra (T21n1214)",
+      "deityZh": "大威德明王 (Yamāntaka / Daiitoku Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T21n1214",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1214.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1214",
+      "jpReading": "おん しゅちり きゃろろは うん けん そわか",
+      "iast": "oṃ ṣṭrīḥ kālarūpa hūṃ khaṃ svāhā",
+      "siddham": "𑖌𑖽 𑖬𑖿𑖘𑖿𑖨𑖱𑖾 𑖎𑖯𑖩𑖨𑖳𑖢 𑖮𑖳𑖽 𑖏𑖽 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵瑟致哩迦攞嚕波吽 欠娑嚩賀",
+      "editionNote": "出自《聖閻曼德迦威怒王立成大神驗念誦法》(T21n1214)，日本東密五大明王西方主尊悉曇真言。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-vajrayaksa",
+      "cycleZh": "五大明王・金剛夜叉明王",
+      "titleZh": "金剛夜叉明王真言（五大明王北方主尊）",
+      "titleSanskritIast": "Vajrayakṣa-vidyārāja Mantra (T21n1220)",
+      "deityZh": "金剛夜叉明王 (Vajrayakṣa / Kongōyasha Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T21n1220",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1220.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1220",
+      "jpReading": "おん ばざら やきしゃ うん",
+      "iast": "oṃ mahāyakṣa vajrasattva jaḥ hūṃ vaṃ hoḥ praveśa hūṃ",
+      "siddham": "𑖌𑖽 𑖦𑖮𑖯𑖧𑖎𑖿𑖬 𑖪𑖕𑖿𑖨𑖭𑖝𑖿𑖝𑖿𑖪 𑖕𑖾 𑖮𑖳𑖽 𑖪𑖽 𑖮𑖺𑖾 𑖢𑖿𑖨𑖪𑖸𑖫 𑖮𑖳𑖽",
+      "classicalTranslitZh": "唵摩訶藥叉嚩日囉薩埵惹 吽鑁 斛鉢囉吠舍吽",
+      "editionNote": "出自《金剛藥叉瞋怒王息災大威神驗念誦儀軌》(T21n1220)，日本東密五大明王北方主尊真言。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-ragaraja",
+      "cycleZh": "日本東密・愛染明王",
+      "titleZh": "愛染明王根本大心真言（《金剛峯樓閣一切瑜伽瑜祇經》）",
+      "titleSanskritIast": "Rāgarāja-vidyārāja Hṛdaya-mantra (T18n0867)",
+      "deityZh": "愛染明王 (Rāgarāja / Aizen Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T18n0867",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0867.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0867",
+      "jpReading": "おん まからぎゃ ばぞろ しゅにしゃ ばざら さとば じゃく うん ばん こく",
+      "iast": "oṃ mahārāga vajroṣṇīṣa vajrasattva jaḥ hūṃ vaṃ hoḥ",
+      "siddham": "𑖌𑖽 𑖦𑖮𑖯𑖨𑖯𑖐 𑖪𑖕𑖿𑖨𑖺𑖬𑖿𑖜𑖱𑖬 𑖪𑖕𑖿𑖨𑖭𑖝𑖿𑖝𑖿𑖪 𑖕𑖾 𑖮𑖳𑖽 𑖪𑖽 𑖮𑖺𑖾",
+      "classicalTranslitZh": "唵摩訶囉伽嚩日嚕瑟膩沙嚩日囉薩埵惹 吽鑁 斛",
+      "editionNote": "出自唐・金剛智譯《金剛峯樓閣一切瑜伽瑜祇經》(T18n0867)，日本真言宗愛染王法最核心真言。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-ucchusma",
+      "cycleZh": "八大明王・烏樞沙摩明王",
+      "titleZh": "烏樞沙摩明王（穢跡金剛）真言（日本東密解穢真言）",
+      "titleSanskritIast": "Ucchuṣma-vidyārāja Mantra (T21n1227)",
+      "deityZh": "烏樞沙摩明王 (Ucchuṣma / Ususama Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T21n1227",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1227.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1227",
+      "jpReading": "おん くろだのう うんじゃく そわか",
+      "iast": "oṃ krodhana hūṃ jaḥ svāhā",
+      "siddham": "𑖌𑖽 𑖎𑖿𑖨𑖺𑖠𑖡 𑖮𑖳𑖽 𑖕𑖾 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵俱嚕馱曩吽 惹娑嚩賀",
+      "editionNote": "出自《大威力烏樞瑟摩明王經》(T21n1227)，日本禪宗與真言宗東司清淨常用烏樞沙摩明王真言。"
+    },
+    {
+      "id": "jp-shingon-vidyaraja-atavaka",
+      "cycleZh": "東密秘法・大元帥明王",
+      "titleZh": "大元帥明王心真言（阿吒薄俱元帥・宮中太元帥法）",
+      "titleSanskritIast": "Āṭavaka-mahāsenāpati Mantra (T21n1239)",
+      "deityZh": "大元帥明王 (Āṭavaka / Daigensui Myōō)",
+      "bijaIast": "hūṃ",
+      "cbetaId": "T21n1239",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1239.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1239",
+      "jpReading": "のうまく たりつ ぼりつ はらぼりつ しゃきんめい しゃきんめい たらさんだん おえんび そわか",
+      "iast": "namaḥ sṭriṭ boṭiṭ praboṭiṭ śakime śakime tarasandaṃ oṃ vi svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖿𑖘𑖿𑖨𑖰𑖘𑖿 𑖤𑖺𑖘𑖰𑖘𑖿 𑖢𑖿𑖨𑖤𑖺𑖘𑖰𑖘𑖿 𑖫𑖎𑖰𑖦𑖸 𑖫𑖎𑖰𑖦𑖸 𑖝𑖨𑖭𑖡𑖿𑖟𑖽 𑖌𑖽 𑖪𑖰 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫怛哩吒鉢哩吒鉢囉鉢哩吒舍緊茗舍緊茗怛囉散談唵 尾娑嚩賀",
+      "editionNote": "出自《阿吒婆拘鬼神大將上佛陀羅尼經》(T21n1238/1239)，日本平安朝以來真言宗宮中鎮護國家太元帥法真言。"
+    },
+    {
+      "id": "jp-shingon-deva-hariti",
+      "cycleZh": "東密諸天・鬼子母神",
+      "titleZh": "鬼子母神（訶利帝母）真言（《訶利帝母真言法》）",
+      "titleSanskritIast": "Hārītī-devī Mantra (T21n1260)",
+      "deityZh": "鬼子母神 (Hārītī / Kishimojin)",
+      "bijaIast": "hā",
+      "cbetaId": "T21n1260",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1260.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1260",
+      "jpReading": "おん どどまり きゃきてい そわか",
+      "iast": "oṃ dudumali khāhīti svāhā",
+      "siddham": "𑖌𑖽 𑖟𑖲𑖟𑖲𑖦𑖩𑖰 𑖏𑖯𑖮𑖱𑖝𑖰 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵弩弩麼哩迦呬帝娑嚩賀",
+      "editionNote": "出自唐・不空譯《大藥叉女歡喜母并愛子成就法》(T21n1260)，日本東密安產息災鬼子母神常用悉曇真言。"
+    },
+    {
+      "id": "jp-shingon-deva-kigei",
+      "cycleZh": "東密諸天・伎藝天女",
+      "titleZh": "摩醯首羅大自在天王神通化生伎藝天女真言",
+      "titleSanskritIast": "Maheśvara-kalā-devī (Kigeiten) Mantra (T21n1280)",
+      "deityZh": "伎藝天女 (Kigeiten)",
+      "bijaIast": "hrīḥ",
+      "cbetaId": "T21n1280",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1280.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1280",
+      "jpReading": "のうまく うじつぎゃたや あらはしゃ のう おん びしらばなや そわか",
+      "iast": "namaḥ uccuṭāya | oṃ rati priye svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖄𑖓𑖿𑖓𑖲𑖘𑖯𑖧 𑗂 𑖌𑖽 𑖨𑖝𑖰 𑖢𑖿𑖨𑖰𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫烏質伽多耶唵 囉底畢哩曳娑嚩賀",
+      "editionNote": "出自《摩醯首羅大自在天王神通化生伎藝天女念誦法》(T21n1280)，日本奈良秋篠寺及東密傳承伎藝天女真言。"
+    },
+    {
+      "id": "jp-shingon-deva-hokuto",
+      "cycleZh": "日本宿曜道・北斗七星總咒",
+      "titleZh": "北斗七星延命總咒（《北斗七星念誦儀軌》）",
+      "titleSanskritIast": "Saptarṣi-nakṣatra (Big Dipper) Mantra (T21n1305)",
+      "deityZh": "北斗七星 (Saptarṣi / Hokuto Shichisei)",
+      "bijaIast": "bhrūṃ",
+      "cbetaId": "T21n1305",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1305.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1305",
+      "jpReading": "おん さたじきゃ や そわか",
+      "iast": "oṃ saptajinaya bharjāya vijaya jambuthāma svāmin rakṣa bhavatu svāhā",
+      "siddham": "𑖌𑖽 𑖭𑖢𑖿𑖝𑖕𑖰𑖡𑖧 𑖥𑖨𑖿𑖕𑖯𑖧 𑖪𑖰𑖕𑖧 𑖕𑖦𑖿𑖤𑖲𑖞𑖯𑖦 𑖭𑖿𑖪𑖯𑖦𑖰𑖡𑖿 𑖨𑖎𑖿𑖬 𑖥𑖪𑖝𑖲 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵薩跛多爾曩野伴惹野尾惹野染母他麼娑嚩銘囉乞灑婆嚩都娑嚩賀",
+      "editionNote": "出自唐・金剛智譯《北斗七星念誦儀軌》(T21n1305) 與《小野六帖》(T78n2473)，日本宿曜道・東密北斗法常用悉曇總咒。"
+    },
+    {
+      "id": "jp-shingon-deva-kuyo",
+      "cycleZh": "日本宿曜道・九曜星總咒",
+      "titleZh": "九曜星消災總咒（《七曜攘災決》・日本東密星供）",
+      "titleSanskritIast": "Navagraha-śānti Mantra (T21n1308)",
+      "deityZh": "九曜諸星 (Navagraha / Kuyō)",
+      "bijaIast": "gra",
+      "cbetaId": "T21n1308",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1308.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1308",
+      "jpReading": "のうまく さんまんだ ぼだなん ぎゃらへいしゅばらや そわか",
+      "iast": "namaḥ samantabuddhānāṃ | graheśvarāya svāhā",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖐𑖿𑖨𑖮𑖸𑖫𑖿𑖪𑖨𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "曩莫三曼多沒馱南蘗囉醯濕嚩囉耶娑嚩賀",
+      "editionNote": "出自《七曜攘災決》(T21n1308) 與日本東密星祭（星供）九曜總咒悉曇本。"
+    },
+    {
+      "id": "jp-shingon-deva-jinsya",
+      "cycleZh": "東密護法・深沙大將",
+      "titleZh": "深沙大將真言（《深沙大將儀軌》・玄奘西行護法）",
+      "titleSanskritIast": "Jinja-daishō (Deep-Sand Yakṣa General) Mantra (T21n1290)",
+      "deityZh": "深沙大將 (Jinja Daishō)",
+      "bijaIast": "ā",
+      "cbetaId": "T21n1290",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1290.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1290",
+      "jpReading": "おん あぼろだや そわか",
+      "iast": "oṃ abhūdaya svāhā",
+      "siddham": "𑖌𑖽 𑖀𑖥𑖳𑖟𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵阿步囉娜耶娑嚩賀",
+      "editionNote": "出自《深沙大將儀軌》(T21n1290)，日本東密大般若經轉讀護法深沙大將悉曇真言。"
+    },
+    {
+      "id": "jp-shingon-deva-manibhadra",
+      "cycleZh": "東密財寶護法・寶賢大將",
+      "titleZh": "寶賢大夜叉將真言（《佛說寶賢陀羅尼經》）",
+      "titleSanskritIast": "Maṇibhadra-yakṣa-senāpati Dhāraṇī (T21n1285)",
+      "deityZh": "寶賢大將 (Maṇibhadra)",
+      "bijaIast": "ma",
+      "cbetaId": "T21n1285",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1285.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1285",
+      "jpReading": "のうまく さらば ぼだ ぼじさとばなん おん まにばだらや そわか",
+      "iast": "namo ratnatrayāya | namo maṇibhadrāya mahāyakṣasenāpataye | syādyathedaṃ hili maṇibhadra hili hili maṇibhadra kili maṇibhadra kili kili maṇibhadra cili maṇibhadra cili cili maṇibhadra culu maṇibhadra culu culu maṇibhadra turu maṇibhadra turu turu maṇibhadra kuru maṇibhadra kuru kuru maṇibhadra svāhā",
+      "siddham": "𑖡𑖦𑖺 𑖨𑖝𑖿𑖡𑖝𑖿𑖨𑖧𑖯𑖧 𑗂 𑖡𑖦𑖺 𑖦𑖜𑖰𑖥𑖟𑖿𑖨𑖯𑖧 𑖦𑖮𑖯𑖧𑖎𑖿𑖬𑖭𑖸𑖡𑖯𑖢𑖝𑖧𑖸 𑗂 𑖭𑖿𑖧𑖯𑖟𑖿𑖧𑖞𑖸𑖟𑖽 𑖮𑖰𑖩𑖰 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖮𑖰𑖩𑖰 𑖮𑖰𑖩𑖰 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖎𑖰𑖩𑖰 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖎𑖰𑖩𑖰 𑖎𑖰𑖩𑖰 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖓𑖰𑖩𑖰 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖓𑖰𑖩𑖰 𑖓𑖰𑖩𑖰 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖓𑖲𑖩𑖲 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖓𑖲𑖩𑖲 𑖓𑖲𑖩𑖲 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖝𑖲𑖨𑖲 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖝𑖲𑖨𑖲 𑖝𑖲𑖨𑖲 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖎𑖲𑖨𑖲 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖎𑖲𑖨𑖲 𑖎𑖲𑖨𑖲 𑖦𑖜𑖰𑖥𑖟𑖿𑖨 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "南無囉怛那怛囉夜耶南無麼尼跋陀囉耶摩訶藥叉細那鉢多曳怛姪他呬里麼尼跋陀囉呬里呬里麼尼跋陀囉莎訶",
+      "editionNote": "出自宋・法賢譯《佛說寶賢陀羅尼經》(T21n1285) 並對校 Gergely Hidas 梵本《Māṇibhadradhāraṇī》。"
+    },
+    {
+      "id": "jp-shingon-ritual-sanbubiko",
+      "cycleZh": "東密四度加行・三部被甲",
+      "titleZh": "三部被甲護身法五真言（淨三業・佛部・蓮華部・金剛部・被甲）",
+      "titleSanskritIast": "Trī-kula & Kavaca Protection Mantras (T18n0905)",
+      "deityZh": "東密四度加行・護身五印明",
+      "bijaIast": "oṃ",
+      "cbetaId": "T18n0905",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0905.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0905",
+      "jpReading": "おん そわはんば しゅだ さらば たらま そわはんば しゅど かん / おん たたぎゃと どはばや そわか / おん はんどぼ どはばや そわか / おん ばぞろ どはばや そわか / おん ばざらぎに はらちはたや そわか",
+      "iast": "oṃ svabhāvaśuddhāḥ sarvadharmāḥ svabhāvaśuddho ham | oṃ tathāgatodbhavāya svāhā | oṃ padmodbhavāya svāhā | oṃ vajrodbhavāya svāhā | oṃ vajrāgni pradīptāya svāhā",
+      "siddham": "𑖌𑖽 𑖭𑖿𑖪𑖥𑖯𑖪𑖫𑖲𑖟𑖿𑖠𑖯𑖾 𑖭𑖨𑖿𑖪𑖠𑖨𑖿𑖦𑖯𑖾 𑖭𑖿𑖪𑖥𑖯𑖪𑖫𑖲𑖟𑖿𑖠𑖺 𑖮𑖦𑖿 𑗂 𑖌𑖽 𑖝𑖞𑖯𑖐𑖝𑖺𑖟𑖿𑖥𑖪𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯 𑗂 𑖌𑖽 𑖢𑖟𑖿𑖦𑖺𑖟𑖿𑖥𑖪𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯 𑗂 𑖌𑖽 𑖪𑖕𑖿𑖨𑖺𑖟𑖿𑖥𑖪𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯 𑗂 𑖌𑖽 𑖪𑖕𑖿𑖨𑖯𑖐𑖿𑖡𑖰 𑖢𑖿𑖨𑖟𑖱𑖢𑖿𑖝𑖯𑖧 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵娑嚩婆嚩秫馱薩嚩達摩娑嚩婆嚩秫度憾 ｜ 唵怛他蘗覩納婆嚩耶娑嚩賀 ｜ 唵鉢納母納婆嚩耶娑嚩賀 ｜ 唵嚩日嚕納婆嚩耶娑嚩賀 ｜ 唵嚩日囉銀儞鉢囉儞跛多耶娑嚩賀",
+      "editionNote": "出自唐・善無畏譯《三種悉地破地獄轉業障出三界秘密陀羅尼法》(T18n0905) 與日本東密四度加行每日必誦護身五真言。"
+    },
+    {
+      "id": "jp-shingon-thirteen-shaka",
+      "cycleZh": "日本十三佛・釋迦如來",
+      "titleZh": "釋迦牟尼如來真言（日本十三佛・胎藏界釋迦院）",
+      "titleSanskritIast": "Śākyamuni-tathāgata Mantra (T18n0848)",
+      "deityZh": "釋迦牟尼佛 (Śākyamuni)",
+      "bijaIast": "bhaḥ",
+      "cbetaId": "T18n0848",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0848.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0848",
+      "jpReading": "のうまく さんまんだ ぼだなん ばく",
+      "iast": "namaḥ samantabuddhānāṃ | bhaḥ",
+      "siddham": "𑖡𑖦𑖾 𑖭𑖦𑖡𑖿𑖝𑖤𑖲𑖟𑖿𑖠𑖯𑖡𑖯𑖽 𑗂 𑖥𑖾",
+      "classicalTranslitZh": "曩莫三曼多沒馱南縛",
+      "editionNote": "出自《大毘盧遮那成佛神變加持經》(T18n0848)，日本真言宗十三佛第二尊釋迦如來根本真言。"
+    },
+    {
+      "id": "jp-shingon-thirteen-fugen",
+      "cycleZh": "日本十三佛・普賢菩薩",
+      "titleZh": "普賢菩薩三昧耶真言（日本十三佛・胎藏界中台八葉院）",
+      "titleSanskritIast": "Samantabhadra-bodhisattva Mantra (T18n0848)",
+      "deityZh": "普賢菩薩 (Samantabhadra)",
+      "bijaIast": "aṃ",
+      "cbetaId": "T18n0848",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0848.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0848",
+      "jpReading": "おん さんまや さとばん",
+      "iast": "oṃ samayastvaṃ",
+      "siddham": "𑖌𑖽 𑖭𑖦𑖧𑖭𑖿𑖝𑖿𑖪𑖽",
+      "classicalTranslitZh": "唵三昧耶薩埵鑁",
+      "editionNote": "出自《大日經》(T18n0848) 與《金剛頂經》(T18n0865)，日本真言宗十三佛第四尊普賢菩薩真言。"
+    },
+    {
+      "id": "jp-shingon-thirteen-seishi",
+      "cycleZh": "日本十三佛・大勢至菩薩",
+      "titleZh": "大勢至菩薩真言（日本十三佛・胎藏界觀音院）",
+      "titleSanskritIast": "Mahāsthāmaprāpta-bodhisattva Mantra (T18n0848)",
+      "deityZh": "大勢至菩薩 (Mahāsthāmaprāpta)",
+      "bijaIast": "saḥ",
+      "cbetaId": "T18n0848",
+      "cbetaVerified": true,
+      "cbetaRawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0848.xml",
+      "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0848",
+      "jpReading": "おん さんざん さく そわか",
+      "iast": "oṃ saṃ jaṃ jaṃ saḥ svāhā",
+      "siddham": "𑖌𑖽 𑖭𑖽 𑖕𑖽 𑖕𑖽 𑖭𑖾 𑖭𑖿𑖪𑖯𑖮𑖯",
+      "classicalTranslitZh": "唵散 髯髯索 娑嚩賀",
+      "editionNote": "出自《大日經》觀音院儀軌與日本真言宗十三佛第九尊大勢至菩薩真言。"
+    }
+  ]
+}

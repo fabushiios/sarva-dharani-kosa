@@ -522,13 +522,13 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     )!;
     expect(hydratedF141.verses[0].originalIastTokens).toEqual(['ma']);
     expect(resolveVerseMixedSegments(hydratedF141.verses[0], 'siddham')[1]).toEqual({
-      text: '𑖦',
+      text: '𑖦𑖭𑖿',
       origin: 'db-original',
     });
   });
 
-  it('enforces corpus-wide philological & provenance Golden Invariants across all 3,087 entries', () => {
-    expect(BUILTIN_DHARANI_CORPUS.length).toBe(3762);
+  it('enforces corpus-wide philological & provenance Golden Invariants across all 4,283 entries', () => {
+    expect(BUILTIN_DHARANI_CORPUS.length).toBe(4283);
 
     let db1MixedTtTotal = 0;
     let db1MixedTtMatched = 0;

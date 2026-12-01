@@ -21,4 +21,5 @@ public/audio/cache/
 
 data/raw/unihan/
 data/raw/cbeta/xml-cache/
+data/raw/tier4/
 build/

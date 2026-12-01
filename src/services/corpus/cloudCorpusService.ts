@@ -34,7 +34,7 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v18';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v19';
 
 export interface CloudCorpusStatus {
   phase: 'first-screen' | 'streaming-shards' | 'ready';
@@ -80,7 +80,7 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      for (let v = 1; v <= 17; v++) {
+      for (let v = 1; v <= 18; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
     }
@@ -138,11 +138,11 @@ export async function fetchCachedJsonShard<T>(
 
   if (supportsGzipStream) {
     candidateSources.push(
-      { url: `/corpus/${fileName}.gz?v=15`, isGz: true, source: 'local-shard' },
-      { url: `/hf-cdn/corpus/${fileName}.gz?v=15`, isGz: true, source: 'cloud-cdn' },
-      { url: `${HF_CORPUS_CDN_BASE}/${fileName}.gz?v=15`, isGz: true, source: 'cloud-cdn' },
+      { url: `/corpus/${fileName}.gz?v=16`, isGz: true, source: 'local-shard' },
+      { url: `/hf-cdn/corpus/${fileName}.gz?v=16`, isGz: true, source: 'cloud-cdn' },
+      { url: `${HF_CORPUS_CDN_BASE}/${fileName}.gz?v=16`, isGz: true, source: 'cloud-cdn' },
       {
-        url: `https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/${fileName}.gz?v=15`,
+        url: `https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/${fileName}.gz?v=16`,
         isGz: true,
         source: 'cloud-cdn',
       }
@@ -150,10 +150,10 @@ export async function fetchCachedJsonShard<T>(
   }
   if (!options?.gzOnly) {
     candidateSources.push(
-      { url: `/corpus/${fileName}?v=15`, isGz: false, source: 'local-shard' },
-      { url: `/hf-cdn/corpus/${fileName}?v=15`, isGz: false, source: 'cloud-cdn' },
-      { url: `/api/corpus/${fileName}?v=15`, isGz: false, source: 'local-shard' },
-      { url: `${HF_CORPUS_CDN_BASE}/${fileName}?v=15`, isGz: false, source: 'cloud-cdn' }
+      { url: `/corpus/${fileName}?v=16`, isGz: false, source: 'local-shard' },
+      { url: `/hf-cdn/corpus/${fileName}?v=16`, isGz: false, source: 'cloud-cdn' },
+      { url: `/api/corpus/${fileName}?v=16`, isGz: false, source: 'local-shard' },
+      { url: `${HF_CORPUS_CDN_BASE}/${fileName}?v=16`, isGz: false, source: 'cloud-cdn' }
     );
   }
 

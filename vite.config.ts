@@ -34,6 +34,9 @@ const ALLOWED_SOURCE_PROXY_HOSTS = new Set<string>([
   'services.cudl.lib.cam.ac.uk',
   'cudl.lib.cam.ac.uk',
   'ochs-database.netlify.app',
+  'dzkimgs.l.u-tokyo.ac.jp',
+  '21dzk.l.u-tokyo.ac.jp',
+  'visiblemantra.org',
   'huggingface.co',
   'hf-mirror.com',
 ]);

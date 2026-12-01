@@ -130,6 +130,10 @@ const DB_BADGE_MAP: Record<string, { labelZh: string; tab: ActiveWorkspaceTab }>
   db11_idp_cetom: { labelZh: 'DB11 · 敦煌 / IDP 西域写卷', tab: 'hub' },
   db12_muktabodha_ochs: { labelZh: 'DB12 · 牛津 OCHS / DHARMA', tab: 'phonetics-academy' },
   db12_ochs_muktabodha: { labelZh: 'DB12 · 牛津 OCHS / DHARMA', tab: 'phonetics-academy' },
+  db13_jp_mikkyo_siddham: { labelZh: 'DB13 · 日本密教与大正全藏悉昙', tab: 'hub' },
+  db14_utokyo_skt: { labelZh: 'DB14 · 东京大学梵文写本库', tab: 'hub' },
+  db15_shingon_visiblemantra: { labelZh: 'DB15 · 日本真言宗悉昙与 Visible Mantra', tab: 'hub' },
+  db16_sanskrit_tantra_ext: { labelZh: 'DB16 · 国际梵本密续·成就法扩充库', tab: 'hub' },
 };
 
 function precleanCommon(raw: string): string {

@@ -6,6 +6,7 @@ import { BUDDHAS_AND_PROTECTORS_DHARANIS } from './kosa-corpus/buddhas-bodhisatt
 import { EXPANDED_FAMOUS_DHARANIS } from './kosa-corpus/expanded-famous-dharanis';
 import { WORLD_ENCYCLOPEDIA_DHARANIS } from './kosa-corpus/world-mantras-encyclopedia';
 import { TWELVE_DATABASES_ADAPTED_DHARANIS } from './kosa-corpus/twelve-databases-adapter';
+import { TIER4_DATABASES_ADAPTED_DHARANIS } from './kosa-corpus/tier4-databases-adapter';
 import { GRETIL_CANONICAL_DHARANIS } from './kosa-corpus/gretil-canon-adapter';
 import { AUTHORITATIVE_CBETA_RECORDS } from './kosa-generated/cbetaAuthRecords';
 import { ALL_GRETIL_MANTRA_RECORDS } from './kosa-generated/gretilAllMantras';
@@ -87,6 +88,7 @@ const RAW_BUILTIN_DHARANI_CORPUS: DharaniEntry[] = [
   ...EXPANDED_FAMOUS_DHARANIS,
   ...WORLD_ENCYCLOPEDIA_DHARANIS,
   ...TWELVE_DATABASES_ADAPTED_DHARANIS,
+  ...TIER4_DATABASES_ADAPTED_DHARANIS,
   ...GRETIL_CANONICAL_DHARANIS,
 ];
 

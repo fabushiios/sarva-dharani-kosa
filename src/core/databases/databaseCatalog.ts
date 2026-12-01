@@ -23,7 +23,11 @@ export type DatabaseGroupId =
   | 'db9_rkts'
   | 'db10_all_nibs'
   | 'db11_idp_dunhuang'
-  | 'db12_muktabodha_ochs';
+  | 'db12_muktabodha_ochs'
+  | 'db13_jp_mikkyo_siddham'
+  | 'db14_utokyo_skt'
+  | 'db15_shingon_visiblemantra'
+  | 'db16_sanskrit_tantra_ext';
 
 export interface DatabaseCatalogMeta {
   id: DatabaseGroupId;
@@ -154,6 +158,38 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     labelZh: 'DB12 · 牛津 OCHS / DHARMA',
     shortLabelZh: 'DB12 牛津OCHS',
     descriptionZh: '牛津 OCHS 种子字辞典、DHARMA 金刚顶经与 Muktabodha 密续',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db13_jp_mikkyo_siddham',
+    order: 15,
+    labelZh: 'DB13 · 日本密教与大正全藏悉昙',
+    shortLabelZh: 'DB13 日本密教',
+    descriptionZh: '东京大学 SAT 图像部 12 卷、Kanripo T75–T84 台密东密仪轨与 T18–T21/X 全藏实刻悉昙',
+    primaryLanguage: 'multilingual',
+  },
+  {
+    id: 'db14_utokyo_skt',
+    order: 16,
+    labelZh: 'DB14 · 东京大学梵文写本库',
+    shortLabelZh: 'DB14 东大梵本',
+    descriptionZh: '东京大学综合图书馆松涛目录 525 件尼泊尔古梵文写本与 IIIF 高清图录',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db15_shingon_visiblemantra',
+    order: 17,
+    labelZh: 'DB15 · 日本真言宗悉昙与 Visible Mantra',
+    shortLabelZh: 'DB15 真言悉昙',
+    descriptionZh: '日本东密/台密诸尊真言（十二天/坚牢地天/十三佛/明王）与 Visible Mantra 悉昙梵本',
+    primaryLanguage: 'sanskrit',
+  },
+  {
+    id: 'db16_sanskrit_tantra_ext',
+    order: 18,
+    labelZh: 'DB16 · 国际梵本密续·成就法扩充库',
+    shortLabelZh: 'DB16 密续梵本',
+    descriptionZh: '尼泊尔 DSBC 密续成就法、GRETIL TEI 补编与 DharmaMitra 日欧学界校勘梵本',
     primaryLanguage: 'sanskrit',
   },
 ];

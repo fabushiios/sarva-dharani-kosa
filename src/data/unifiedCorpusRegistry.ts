@@ -7,6 +7,7 @@
 import type {
   DatabaseId,
   DatabaseMetadataSummary,
+  ExtendedDatabaseMetadataSummary,
   TrilingualGlossaryEntry,
 } from '../types/corpus';
 
@@ -52,6 +53,7 @@ import {
   TIER23_DATABASES_BY_ID,
   TIER23_DATABASE_SUMMARIES,
 } from './generated/tier23Databases';
+import { TIER4_DATABASE_SUMMARIES as RAW_TIER4_DATABASE_SUMMARIES } from './generated/tier4Databases';
 
 import {
   type Tier1CorpusUnion,
@@ -63,6 +65,9 @@ import {
   inspectTier23Record,
   resolveTier23DatabaseId,
 } from '../services/tier23CorpusService';
+
+export const TIER4_DATABASE_SUMMARIES: ExtendedDatabaseMetadataSummary[] =
+  RAW_TIER4_DATABASE_SUMMARIES as unknown as ExtendedDatabaseMetadataSummary[];
 
 export {
   CBETA_AUTH_RECORDS,
@@ -121,6 +126,11 @@ export const UNIFIED_12_DATABASE_SUMMARIES: DatabaseMetadataSummary[] = [
 ].sort((a, b) => a.number - b.number);
 
 export const UNIFIED_12_DATABASES: DatabaseMetadataSummary[] = UNIFIED_12_DATABASE_SUMMARIES;
+
+export const ALL_16_DATABASES: ExtendedDatabaseMetadataSummary[] = [
+  ...UNIFIED_12_DATABASE_SUMMARIES,
+  ...TIER4_DATABASE_SUMMARIES,
+].sort((a, b) => a.number - b.number);
 
 export const UNIFIED_12_CORPORA_BY_ID: Record<DatabaseId, UnifiedCorpusUnion> = {
   ...TIER1_DATABASES_BY_ID,

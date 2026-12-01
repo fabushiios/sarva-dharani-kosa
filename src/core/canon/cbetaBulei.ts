@@ -157,6 +157,7 @@ export function resolveCanonIdBulei(canonId: string, title = ''): CbetaBuleiId {
     }
     if (vol >= 49 && vol <= 52) return 'history';
     if ((vol >= 53 && vol <= 55) || vol === 84) return 'encyclopedia';
+    if (vol >= 75 && vol <= 79) return 'mikkyo';
     if (vol === 85) return 'dunhuang-extra';
     return inferBuleiByTitle(title, 'T');
   }

@@ -364,6 +364,16 @@ export const CORPUS_AUTHORITATIVE_STATS = ${JSON.stringify(CORPUS_AUTHORITATIVE_
     const match = global12DbEntries.find((e) => e.provenance.databaseId === dbId);
     addEntry(match, false);
   }
+  const tier4SeedIds = [
+    'db13_jp_mikkyo_siddham',
+    'db14_utokyo_skt',
+    'db15_shingon_visiblemantra',
+    'db16_sanskrit_tantra_ext',
+  ];
+  for (const dbId of tier4SeedIds) {
+    const match = global12DbEntries.find((e) => e.provenance.databaseId === dbId);
+    addEntry(match, false);
+  }
 
   const firstScreenCode = `import type { DharaniEntry, DharaniVerse } from '../types/kosaTypes';
 import {

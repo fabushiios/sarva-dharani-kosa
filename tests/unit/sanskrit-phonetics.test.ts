@@ -544,9 +544,9 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
   });
 });
 
-describe('Global 3,087-Entry Cross-Database Hygiene & Root-Cause Invariants (DB1–DB12 + GRETIL + Curated)', () => {
-  it('enforces zero generic fallbacks, zero PUA/surrogates/gaiji, pure IAST characters, and zero English/Tibetan/apparatus leaks across all 3,087 entries', () => {
-    expect(BUILTIN_DHARANI_CORPUS.length).toBe(3762);
+describe('Global 4,283-Entry Cross-Database Hygiene & Root-Cause Invariants (DB1–DB16 + GRETIL + Curated)', () => {
+  it('enforces zero generic fallbacks, zero PUA/surrogates/gaiji, pure IAST characters, and zero English/Tibetan/apparatus leaks across all 4,283 entries', () => {
+    expect(BUILTIN_DHARANI_CORPUS.length).toBe(4283);
 
     const loneSurrogateRe = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
     const puaRe = /[\uE000-\uF8FF]|[\u{F0000}-\u{10FFFF}]/u;

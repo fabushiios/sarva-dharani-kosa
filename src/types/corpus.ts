@@ -41,10 +41,30 @@ export type CorpusScriptType =
   | 'Khotanese'
   | 'English';
 
+export type Tier4DatabaseId =
+  | 'db13_jp_mikkyo_siddham'     // 13. Japan Mikkyō (SAT Zuzō Vol.1-12 / Kanripo T75-T84) & Full Taishō T18-T21/X <cb:tt> Siddhaṃ
+  | 'db14_utokyo_skt'            // 14. University of Tokyo General Library Sanskrit Manuscripts (Matsunami Catalogue, 525 MSS)
+  | 'db15_shingon_visiblemantra' // 15. Japanese Shingon/Tendai Siddhaṃ Mantra Cycles & Visible Mantra Archive
+  | 'db16_sanskrit_tantra_ext';  // 16. Extended International Sanskrit Tantras, Sādhanas & Academic Editions (DSBC + GRETIL TEI + DharmaMitra)
+
 export interface DatabaseMetadataSummary {
   id: DatabaseId;
   number: number; // 1..12
   priorityTier: 1 | 2 | 3;
+  nameZh: string;
+  nameEn: string;
+  institution: string;
+  primarySourceUrls: string[];
+  totalRecordsCount: number;
+  mantraOrDharaniCount: number;
+  scriptsAvailable: CorpusScriptType[];
+  highlights: string[];
+}
+
+export interface ExtendedDatabaseMetadataSummary {
+  id: DatabaseId | Tier4DatabaseId;
+  number: number; // 1..16
+  priorityTier: 1 | 2 | 3 | 4;
   nameZh: string;
   nameEn: string;
   institution: string;

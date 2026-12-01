@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
-  CANONICAL_DATABASE_IDS,
-  UNIFIED_12_DATABASES,
+  ALL_16_DATABASES,
   verifyAllDatabasesIntegrity,
 } from '../data/unifiedCorpusRegistry';
 
@@ -18,6 +17,10 @@ const CANON_TO_ADAPTER_DB_ID: Record<string, string> = {
   db10_all_nibs: 'db10_all_nibs',
   db11_idp_cetom: 'db11_idp_dunhuang',
   db12_ochs_muktabodha: 'db12_muktabodha_ochs',
+  db13_jp_mikkyo_siddham: 'db13_jp_mikkyo_siddham',
+  db14_utokyo_skt: 'db14_utokyo_skt',
+  db15_shingon_visiblemantra: 'db15_shingon_visiblemantra',
+  db16_sanskrit_tantra_ext: 'db16_sanskrit_tantra_ext',
 };
 
 interface DatabaseHubExplorerProps {
@@ -40,6 +43,13 @@ function getTierBadgeStyle(tier: number): React.CSSProperties {
       border: '1px solid var(--accent-lapis-border)',
     };
   }
+  if (tier === 4) {
+    return {
+      background: 'rgba(16, 122, 92, 0.12)',
+      color: 'var(--accent-jade)',
+      border: '1px solid rgba(16, 122, 92, 0.35)',
+    };
+  }
   return {
     background: 'var(--accent-gold-soft)',
     color: 'var(--accent-gold)',
@@ -51,12 +61,12 @@ export function DatabaseHubExplorer({
   activeAdapterDbId = 'all',
   onSelectAdapterDbId,
 }: DatabaseHubExplorerProps) {
-  const [selectedTier, setSelectedTier] = useState<'all' | 1 | 2 | 3>('all');
+  const [selectedTier, setSelectedTier] = useState<'all' | 1 | 2 | 3 | 4>('all');
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
 
   const filteredDatabases = useMemo(() => {
-    if (selectedTier === 'all') return UNIFIED_12_DATABASES;
-    return UNIFIED_12_DATABASES.filter((db) => db.priorityTier === selectedTier);
+    if (selectedTier === 'all') return ALL_16_DATABASES;
+    return ALL_16_DATABASES.filter((db) => db.priorityTier === selectedTier);
   }, [selectedTier]);
 
   const integrityReport = useMemo(() => verifyAllDatabasesIntegrity(), []);
@@ -77,7 +87,7 @@ export function DatabaseHubExplorer({
       >
         <div style={{ minWidth: 0 }}>
           <h2 className="hero-title-zh" style={{ fontSize: '1.15rem', margin: 0 }}>
-            全球 12 大国际佛典与梵文陀罗尼数据库总览
+            全球 16 大国际佛典、日本密教与梵文陀罗尼数据库总览
           </h2>
           <p
             style={{
@@ -87,8 +97,8 @@ export function DatabaseHubExplorer({
               marginBottom: 0,
             }}
           >
-            点选任一数据库卡片（DB1 房山石经 ～ DB12 牛津OCHS），下方阅读器即刻按统一六体对照与 48kHz VITS 标准呈现 · 全库校验：
-            <strong style={{ color: 'var(--accent-jade)' }}> {integrityReport.status}</strong> ({CANONICAL_DATABASE_IDS.length}/12)
+            点选任一数据库卡片（DB1 房山石经 ～ DB16 日本密教/东大梵本/真言悉昙/国际密续），下方阅读器即刻按统一六体对照与 48kHz VITS 标准呈现 · 全库校验：
+            <strong style={{ color: 'var(--accent-jade)' }}> {integrityReport.status}</strong> ({ALL_16_DATABASES.length}/16)
           </p>
         </div>
 
@@ -102,7 +112,7 @@ export function DatabaseHubExplorer({
               onSelectAdapterDbId?.('all');
             }}
           >
-            全部 12 库
+            全部 16 库
           </button>
           <button
             type="button"
@@ -136,11 +146,21 @@ export function DatabaseHubExplorer({
           </button>
           <button
             type="button"
+            className={`script-toggle-chip ${selectedTier === 4 ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedTier(4);
+              setCardsCollapsed(false);
+            }}
+          >
+            Tier 4 (DB13–16 · 日本密教与梵本)
+          </button>
+          <button
+            type="button"
             className="btn-scholarly"
             style={{ padding: '0.3rem 0.65rem', fontSize: '0.75rem' }}
             onClick={() => setCardsCollapsed((c) => !c)}
           >
-            {cardsCollapsed ? '展开 12 库卡片 ▼' : '收起卡片专注阅读 ▲'}
+            {cardsCollapsed ? '展开 16 库卡片 ▼' : '收起卡片专注阅读 ▲'}
           </button>
         </div>
       </div>
