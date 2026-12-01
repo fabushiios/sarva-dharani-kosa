@@ -419,10 +419,12 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
 };
 
 function renderCanonParaWithMerits(
+  paraIdx: number,
   text: string,
   spans: MeritHighlightSpan[] | undefined,
   enabled: boolean,
-  summaryTooltip?: string
+  summaryTooltip?: string,
+  focusedTarget?: { paraIndex: number; start?: number; end?: number } | null
 ): React.ReactNode {
   if (!enabled || !spans || spans.length === 0) return text;
   const nodes: React.ReactNode[] = [];
@@ -435,17 +437,26 @@ function renderCanonParaWithMerits(
     }
     if (e > s) {
       const isVerified = sp.kind === 'verified';
+      const isFocused = Boolean(
+        focusedTarget &&
+          focusedTarget.paraIndex === paraIdx &&
+          (focusedTarget.start === undefined ||
+            (s <= focusedTarget.start + 4 && e >= (focusedTarget.end ?? focusedTarget.start) - 4))
+      );
       nodes.push(
         <mark
           key={`m-${idx}`}
-          className={`orig-merit-mark ${isVerified ? 'is-verified' : ''}`}
+          data-merit-span={`${paraIdx}-${s}`}
+          className={`orig-merit-mark ${isVerified ? 'is-verified' : ''} ${isFocused ? 'is-focused' : ''}`}
           title={
             isVerified
               ? `原典核验核心功德句${summaryTooltip ? ` · 精要：${summaryTooltip}` : ''}`
               : '经文功德利益原句'
           }
         >
-          {isVerified && <span className="orig-merit-badge-inline">功德</span>}
+          {(isVerified || isFocused) && (
+            <span className="orig-merit-badge-inline">{isFocused ? '当前定位' : '功德'}</span>
+          )}
           {text.slice(s, e)}
         </mark>
       );
@@ -468,6 +479,11 @@ const CanonTextView: React.FC<{
   const [text, setText] = useState<CanonTextFile | null>(null);
   const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(null);
   const [highlightedPara, setHighlightedPara] = useState<number | null>(null);
+  const [focusedMeritTarget, setFocusedMeritTarget] = useState<{
+    paraIndex: number;
+    start?: number;
+    end?: number;
+  } | null>(null);
   const [showMeritMarks, setShowMeritMarks] = useState<boolean>(true);
   const [meritCursor, setMeritCursor] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
@@ -478,6 +494,7 @@ const CanonTextView: React.FC<{
     setText(null);
     setError(null);
     setHighlightedPara(null);
+    setFocusedMeritTarget(null);
     setMeritCursor(0);
     loadCanonText(item)
       .then(setText)
@@ -505,12 +522,18 @@ const CanonTextView: React.FC<{
       ?.querySelector(`[data-dharani="${k}"]`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-  const jumpToPara = (paraIdx: number) => {
+  const jumpToPara = (paraIdx: number, start?: number, end?: number) => {
     setShowMeritMarks(true);
     setHighlightedPara(paraIdx);
-    bodyRef.current
-      ?.querySelector(`[data-para-idx="${paraIdx}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFocusedMeritTarget({ paraIndex: paraIdx, start, end });
+    window.setTimeout(() => {
+      const spanEl =
+        typeof start === 'number'
+          ? bodyRef.current?.querySelector(`[data-merit-span="${paraIdx}-${start}"]`)
+          : null;
+      const paraEl = bodyRef.current?.querySelector(`[data-para-idx="${paraIdx}"]`);
+      (spanEl || paraEl)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
   };
 
   const stepMeritPara = (delta: 1 | -1) => {
@@ -648,6 +671,36 @@ const CanonTextView: React.FC<{
                 )}
               </div>
             )}
+            {meritMatches && meritMatches.sentences.length > 0 && (
+              <details className="canon-modal-merit-sentences">
+                <summary>
+                  查看本经原典功德原句汇总（共 {meritMatches.sentences.length} 句 · 点击任一句直达原文高亮）
+                </summary>
+                <ol className="merit-quotes-agg-list">
+                  {meritMatches.sentences.map((sent, idx) => (
+                    <li key={sent.id}>
+                      <button
+                        type="button"
+                        className={`merit-quote-agg-item ${sent.kind === 'verified' ? 'is-verified' : ''}`}
+                        onClick={() => jumpToPara(sent.paraIndex, sent.start, sent.end)}
+                      >
+                        <div className="merit-quote-agg-meta">
+                          <span className="merit-quote-agg-num">#{idx + 1}</span>
+                          {sent.kind === 'verified' && (
+                            <span className="merit-quote-agg-badge">核心核验</span>
+                          )}
+                          <span className="merit-quote-agg-loc">第 {sent.paraIndex + 1} 段</span>
+                          <span className="merit-quote-agg-jump">定位高亮 →</span>
+                        </div>
+                        <div className="merit-quote-agg-text">
+                          「{sent.text.length > 220 ? `${sent.text.slice(0, 220)}…` : sent.text}」
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
           </div>
         )}
 
@@ -719,7 +772,14 @@ const CanonTextView: React.FC<{
             }
             return (
               <p key={i} data-para-idx={i} className={hlClass}>
-                {renderCanonParaWithMerits(t, mSpans, showMeritMarks && !q, meritProfile?.shortSummaryZh)}
+                {renderCanonParaWithMerits(
+                  i,
+                  t,
+                  mSpans,
+                  showMeritMarks && !q,
+                  meritProfile?.shortSummaryZh,
+                  focusedMeritTarget
+                )}
               </p>
             );
           })}

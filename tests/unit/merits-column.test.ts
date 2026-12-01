@@ -161,5 +161,8 @@ describe('Merits Independent Column & Reader Merits Tab', () => {
     expect(matches.orderedParaIndices).toEqual([2, 3]);
     expect(matches.spansByPara.get(2)?.some((s) => s.kind === 'verified')).toBe(true);
     expect(matches.spansByPara.get(3)?.length).toBeGreaterThan(0);
+    expect(matches.sentences.length).toBeGreaterThanOrEqual(2);
+    expect(matches.sentences[0].sectionHeading).toBe('一切如來心祕密全身舍利寶篋印陀羅尼經');
+    expect(matches.sentences.some((s) => s.kind === 'verified')).toBe(true);
   });
 });

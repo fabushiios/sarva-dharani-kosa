@@ -62,6 +62,14 @@ import {
   lookupFullMerit,
   type MeritsIndexPayload,
 } from '../../services/corpus/meritsService';
+import {
+  loadUniversalOriginalSource,
+  type UniversalLoadedSource,
+} from '../../services/sources/universalSourceService';
+import {
+  findMeritMatchesInParagraphs,
+  type MeritJumpTarget,
+} from '../../core/merits/meritHighlighter';
 
 export interface ReaderNavigationRequest {
   target: 'hero' | 'dharani' | 'original' | 'summary' | 'interlinear' | 'merits' | 'concordance' | 'verse';
@@ -159,7 +167,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     verseIdx: number | null;
   }>({ open: false, verseIdx: null });
   const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(null);
-  const [jumpToMeritNonce, setJumpToMeritNonce] = useState<number>(0);
+  const [meritJumpTarget, setMeritJumpTarget] = useState<MeritJumpTarget | null>(null);
+  const [meritOrigSource, setMeritOrigSource] = useState<UniversalLoadedSource | null>(null);
+  const [loadingMeritSentences, setLoadingMeritSentences] = useState<boolean>(false);
+  const [showAllMeritSentences, setShowAllMeritSentences] = useState<boolean>(false);
 
   useEffect(() => {
     loadMeritsFullIndex()
@@ -172,7 +183,57 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     [meritIndex, entry.id, entry.provenance.cbetaId]
   );
 
-  const hasReadableSource = useMemo(() => collectEntrySources(entry).length > 0, [entry]);
+  const entrySources = useMemo(() => collectEntrySources(entry), [entry]);
+  const firstReadableSource = useMemo(
+    () => entrySources.find((s) => s.exists) ?? entrySources[0] ?? null,
+    [entrySources]
+  );
+  const hasReadableSource = entrySources.length > 0;
+
+  useEffect(() => {
+    setMeritOrigSource(null);
+    setShowAllMeritSentences(false);
+    setMeritJumpTarget(null);
+  }, [entry.id]);
+
+  useEffect(() => {
+    if (
+      activeParallelTab !== 'merits' ||
+      !firstReadableSource?.exists ||
+      !meritProfile?.hasMerits ||
+      meritOrigSource
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setLoadingMeritSentences(true);
+    loadUniversalOriginalSource(firstReadableSource, entry)
+      .then((res) => {
+        if (!cancelled) setMeritOrigSource(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingMeritSentences(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeParallelTab, firstReadableSource, meritProfile?.hasMerits, meritOrigSource, entry]);
+
+  const aggregatedMeritMatches = useMemo(
+    () =>
+      meritOrigSource && meritProfile?.hasMerits
+        ? findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile)
+        : null,
+    [meritOrigSource, meritProfile]
+  );
+
+  const aggregatedMeritSentences = aggregatedMeritMatches?.sentences ?? [];
+
+  const jumpBackToOriginalSentence = (paraIndex: number, start?: number, end?: number) => {
+    setMeritJumpTarget({ paraIndex, start, end, nonce: Date.now() });
+    setActiveParallelTab('original');
+  };
   const getInitialVisibleVerseLimit = () =>
     typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
   const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(() =>
@@ -767,7 +828,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               allEntries={allEntries}
               onOpenWikiLinkEntry={onOpenWikiLinkEntry}
               meritProfile={meritProfile}
-              jumpToMeritNonce={jumpToMeritNonce}
+              meritJumpTarget={meritJumpTarget}
             />
           )}
 
@@ -819,15 +880,23 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   {meritProfile.evidenceQuotes?.length > 0 && meritProfile.evidenceQuotes[0]?.quote && (
                     <div className="canon-modal-merit-quote">
                       <span>
-                        <strong>原典依据：</strong>「{meritProfile.evidenceQuotes[0].quote}」
+                        <strong>核心原典依据：</strong>「{meritProfile.evidenceQuotes[0].quote}」
                       </span>
                       {hasReadableSource && (
                         <button
                           type="button"
                           className="canon-merit-jump-btn"
                           onClick={() => {
-                            setActiveParallelTab('original');
-                            setJumpToMeritNonce((n) => n + 1);
+                            const verifiedSent = aggregatedMeritSentences.find((s) => s.kind === 'verified');
+                            if (verifiedSent) {
+                              jumpBackToOriginalSentence(verifiedSent.paraIndex, verifiedSent.start, verifiedSent.end);
+                            } else {
+                              jumpBackToOriginalSentence(
+                                typeof meritProfile.evidenceQuotes[0].paraIndex === 'number'
+                                  ? meritProfile.evidenceQuotes[0].paraIndex
+                                  : -1
+                              );
+                            }
                           }}
                         >
                           定位原文高亮该句 →
@@ -853,6 +922,102 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     {entry.meritsAndSummaryZh ||
                       '本典籍属目录、音义、律典、论疏或写本残卷等文献，原典正文未另设持诵功德利益专段。'}
                   </div>
+                </div>
+              )}
+
+              {/* Aggregated original scripture merit sentences list -> click any sentence to jump & highlight in original text */}
+              {meritProfile?.hasMerits && hasReadableSource && (
+                <div className="merit-quotes-agg-card" role="region" aria-label="原典功德利益原句汇总">
+                  <div className="merit-quotes-agg-head">
+                    <div className="merit-quotes-agg-title">
+                      <BookOpen size={15} />
+                      <span>
+                        原典功德利益原句汇总
+                        {aggregatedMeritSentences.length > 0
+                          ? `（共 ${aggregatedMeritSentences.length} 句）`
+                          : ''}
+                      </span>
+                    </div>
+                    <span className="merit-quotes-agg-hint">
+                      均摘自本经原典正文 · 点击任意一句直达原文高亮
+                    </span>
+                  </div>
+
+                  {loadingMeritSentences ? (
+                    <div className="merit-quotes-agg-loading">
+                      <Loader2 size={14} className="spin-icon" />
+                      <span>正在从原典正文汇总全部功德利益句子…</span>
+                    </div>
+                  ) : aggregatedMeritSentences.length > 0 ? (
+                    <>
+                      <ol className="merit-quotes-agg-list">
+                        {(showAllMeritSentences
+                          ? aggregatedMeritSentences
+                          : aggregatedMeritSentences.slice(0, 12)
+                        ).map((sent, idx) => (
+                          <li key={sent.id}>
+                            <button
+                              type="button"
+                              className={`merit-quote-agg-item ${sent.kind === 'verified' ? 'is-verified' : ''}`}
+                              onClick={() =>
+                                jumpBackToOriginalSentence(sent.paraIndex, sent.start, sent.end)
+                              }
+                              title="点击跳回原典正文并高亮定位此句"
+                            >
+                              <div className="merit-quote-agg-meta">
+                                <span className="merit-quote-agg-num">#{idx + 1}</span>
+                                {sent.kind === 'verified' && (
+                                  <span className="merit-quote-agg-badge">核心核验</span>
+                                )}
+                                <span className="merit-quote-agg-loc">
+                                  第 {sent.paraIndex + 1} 段
+                                  {sent.sectionHeading ? ` · ${sent.sectionHeading.slice(0, 22)}` : ''}
+                                </span>
+                                <span className="merit-quote-agg-jump">回原文高亮 →</span>
+                              </div>
+                              <div className="merit-quote-agg-text">
+                                「{sent.text.length > 260 ? `${sent.text.slice(0, 260)}…` : sent.text}」
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+
+                      {aggregatedMeritSentences.length > 12 && (
+                        <button
+                          type="button"
+                          className="btn-scholarly"
+                          style={{ alignSelf: 'center', fontSize: '0.8rem' }}
+                          onClick={() => setShowAllMeritSentences((v) => !v)}
+                        >
+                          {showAllMeritSentences
+                            ? '收起部分功德原句'
+                            : `展开全部 ${aggregatedMeritSentences.length} 句原典功德原句`}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <div className="merit-quotes-agg-empty">
+                      {meritProfile.evidenceQuotes?.[0]?.quote ? (
+                        <button
+                          type="button"
+                          className="merit-quote-agg-item is-verified"
+                          onClick={() => jumpBackToOriginalSentence(-1)}
+                        >
+                          <div className="merit-quote-agg-meta">
+                            <span className="merit-quote-agg-num">#1</span>
+                            <span className="merit-quote-agg-badge">核心核验</span>
+                            <span className="merit-quote-agg-jump">回原文高亮 →</span>
+                          </div>
+                          <div className="merit-quote-agg-text">
+                            「{meritProfile.evidenceQuotes[0].quote}」
+                          </div>
+                        </button>
+                      ) : (
+                        <span>当前原典版本未检出更多独立功德句，可点顶部「数据库原文」浏览全文。</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

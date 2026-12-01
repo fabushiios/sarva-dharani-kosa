@@ -52,6 +52,7 @@ import {
 import {
   findMeritMatchesInParagraphs,
   type MeritHighlightSpan,
+  type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
 
 export interface InlineOriginalTextPanelProps {
@@ -64,8 +65,8 @@ export interface InlineOriginalTextPanelProps {
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
   /** Optional pre-resolved merit profile; if omitted, lazy-loaded automatically */
   meritProfile?: ScriptureMeritProfile | null;
-  /** Incrementing nonce to jump directly to the verified merit sentence inside original text */
-  jumpToMeritNonce?: number;
+  /** Exact sentence target to jump to and focus-highlight inside the original scripture text */
+  meritJumpTarget?: MeritJumpTarget | null;
 }
 
 const INITIAL_PARA_LIMIT = 240;
@@ -252,18 +253,44 @@ function renderTextWithQueryHighlight(text: string, query: string): React.ReactN
 }
 
 function renderTextWithMeritHighlights(
+  paraIdx: number,
   text: string,
   query: string,
   meritSpans: MeritHighlightSpan[] | undefined,
   showMeritMarks: boolean,
-  meritSummaryTooltip?: string
+  meritSummaryTooltip?: string,
+  focusedTarget?: { paraIndex: number; start?: number; end?: number } | null
 ): React.ReactNode {
-  if (query.trim() || !showMeritMarks || !meritSpans || meritSpans.length === 0) {
+  if (query.trim() || !showMeritMarks) {
+    return renderTextWithQueryHighlight(text, query);
+  }
+  let effectiveSpans = meritSpans ? [...meritSpans] : [];
+  // Ensure explicitly jumped-to span is always highlighted even if not in heuristic set
+  if (
+    focusedTarget &&
+    focusedTarget.paraIndex === paraIdx &&
+    typeof focusedTarget.start === 'number' &&
+    typeof focusedTarget.end === 'number' &&
+    focusedTarget.end > focusedTarget.start
+  ) {
+    const alreadyCovered = effectiveSpans.some(
+      (s) => s.start <= focusedTarget.start! && s.end >= focusedTarget.end!
+    );
+    if (!alreadyCovered) {
+      effectiveSpans.push({
+        start: focusedTarget.start,
+        end: focusedTarget.end,
+        kind: 'verified',
+      });
+      effectiveSpans.sort((a, b) => a.start - b.start);
+    }
+  }
+  if (effectiveSpans.length === 0) {
     return renderTextWithQueryHighlight(text, query);
   }
   const nodes: React.ReactNode[] = [];
   let cursor = 0;
-  meritSpans.forEach((sp, i) => {
+  effectiveSpans.forEach((sp, i) => {
     const s = Math.max(cursor, Math.min(text.length, sp.start));
     const e = Math.max(s, Math.min(text.length, sp.end));
     if (s > cursor) {
@@ -271,17 +298,26 @@ function renderTextWithMeritHighlights(
     }
     if (e > s) {
       const isVerified = sp.kind === 'verified';
+      const isFocused = Boolean(
+        focusedTarget &&
+          focusedTarget.paraIndex === paraIdx &&
+          (focusedTarget.start === undefined ||
+            (s <= focusedTarget.start + 4 && e >= (focusedTarget.end ?? focusedTarget.start) - 4))
+      );
       nodes.push(
         <mark
           key={`m-${i}`}
-          className={`orig-merit-mark ${isVerified ? 'is-verified' : ''}`}
+          data-merit-span={`${paraIdx}-${s}`}
+          className={`orig-merit-mark ${isVerified ? 'is-verified' : ''} ${isFocused ? 'is-focused' : ''}`}
           title={
             isVerified
               ? `原典核验核心功德句${meritSummaryTooltip ? ` · 精要：${meritSummaryTooltip}` : ''}`
               : '经文功德利益原句'
           }
         >
-          {isVerified && <span className="orig-merit-badge-inline">功德</span>}
+          {(isVerified || isFocused) && (
+            <span className="orig-merit-badge-inline">{isFocused ? '当前定位' : '功德'}</span>
+          )}
           {text.slice(s, e)}
         </mark>
       );
@@ -301,7 +337,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   allEntries = [],
   onOpenWikiLinkEntry,
   meritProfile: externalMeritProfile,
-  jumpToMeritNonce,
+  meritJumpTarget,
 }) => {
   const sources = useMemo(() => collectEntrySources(entry), [entry]);
   const firstReadable = useMemo(() => {
@@ -323,7 +359,16 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const [localMeritIndex, setLocalMeritIndex] = useState<MeritsIndexPayload | null>(null);
   const [showMeritMarks, setShowMeritMarks] = useState<boolean>(true);
   const [meritCursor, setMeritCursor] = useState<number>(0);
-  const [flashedMeritPara, setFlashedMeritPara] = useState<number | null>(null);
+  const [focusedMeritTarget, setFocusedMeritTarget] = useState<{
+    paraIndex: number;
+    start?: number;
+    end?: number;
+  } | null>(null);
+  const [pendingMeritScroll, setPendingMeritScroll] = useState<{
+    paraIndex: number;
+    start?: number;
+    nonce: number;
+  } | null>(null);
 
   const bodyContainerRef = useRef<HTMLDivElement | null>(null);
   const markRef = useRef<HTMLElement | null>(null);
@@ -350,7 +395,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     setInTextQuery('');
     setParaLimit(entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT);
     setMeritCursor(0);
-    setFlashedMeritPara(null);
+    setFocusedMeritTarget(null);
+    setPendingMeritScroll(null);
   }, [entry.id, firstReadable, entry.verses.length]);
 
   const ref = sources[selected] || sources[0];
@@ -420,47 +466,59 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     }, 35);
   };
 
-  const jumpToMeritPara = (targetParaIdx: number, nextCursor: number) => {
+  const jumpToMeritSentence = (
+    targetParaIdx: number,
+    nextCursor: number,
+    start?: number,
+    end?: number
+  ) => {
     setShowMeritMarks(true);
     setMeritCursor(nextCursor);
-    setFlashedMeritPara(targetParaIdx);
-    if (effectiveScope === 'section') {
-      setScopeMode('full');
-    }
-    if (targetParaIdx >= paraLimit) {
-      setParaLimit(targetParaIdx + 80);
-    }
-    window.setTimeout(() => {
-      const container = bodyContainerRef.current;
-      const el = container?.querySelector(`[data-orig-para="${targetParaIdx}"]`);
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 60);
+    setFocusedMeritTarget({ paraIndex: targetParaIdx, start, end });
+    setScopeMode('full');
+    setInTextQuery('');
+    setParaLimit((prev) => (targetParaIdx >= prev ? targetParaIdx + 80 : prev));
+    setPendingMeritScroll({ paraIndex: targetParaIdx, start, nonce: Date.now() });
   };
 
   const handleStepMerit = (delta: 1 | -1) => {
     if (!meritMatches || meritMatches.orderedParaIndices.length === 0) return;
     const len = meritMatches.orderedParaIndices.length;
     const nextCursor = (meritCursor + delta + len) % len;
-    jumpToMeritPara(meritMatches.orderedParaIndices[nextCursor], nextCursor);
+    const pIdx = meritMatches.orderedParaIndices[nextCursor];
+    const firstSpan = meritMatches.spansByPara.get(pIdx)?.[0];
+    jumpToMeritSentence(pIdx, nextCursor, firstSpan?.start, firstSpan?.end);
   };
 
   useEffect(() => {
     if (
-      !jumpToMeritNonce ||
-      jumpToMeritNonce === lastJumpMeritNonceRef.current ||
-      !meritMatches ||
-      meritMatches.orderedParaIndices.length === 0
+      !meritJumpTarget ||
+      !loaded ||
+      meritJumpTarget.nonce === lastJumpMeritNonceRef.current
     ) {
       return;
     }
-    lastJumpMeritNonceRef.current = jumpToMeritNonce;
-    const preferred =
-      meritMatches.verifiedParaIndex !== null
-        ? meritMatches.verifiedParaIndex
-        : meritMatches.orderedParaIndices[0];
-    const idxInList = Math.max(0, meritMatches.orderedParaIndices.indexOf(preferred));
-    jumpToMeritPara(preferred, idxInList);
-  }, [jumpToMeritNonce, meritMatches]);
+    lastJumpMeritNonceRef.current = meritJumpTarget.nonce;
+    let targetPara = meritJumpTarget.paraIndex;
+    let targetStart = meritJumpTarget.start;
+    let targetEnd = meritJumpTarget.end;
+
+    if (targetPara < 0 && meritMatches) {
+      targetPara =
+        meritMatches.verifiedParaIndex ??
+        meritMatches.orderedParaIndices[0] ??
+        0;
+      const sp = meritMatches.spansByPara.get(targetPara)?.[0];
+      targetStart = sp?.start;
+      targetEnd = sp?.end;
+    }
+    if (targetPara >= 0 && targetPara < loaded.paragraphs.length) {
+      const idxInList = meritMatches
+        ? Math.max(0, meritMatches.orderedParaIndices.indexOf(targetPara))
+        : 0;
+      jumpToMeritSentence(targetPara, idxInList, targetStart, targetEnd);
+    }
+  }, [meritJumpTarget, loaded, meritMatches]);
 
   const filteredIndexedParagraphs = useMemo(() => {
     if (!loaded) return [];
@@ -503,6 +561,28 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     () => filteredIndexedParagraphs.slice(0, paraLimit),
     [filteredIndexedParagraphs, paraLimit]
   );
+
+  useEffect(() => {
+    if (!pendingMeritScroll || !loaded) return;
+    const isRendered = displayedParagraphs.some((x) => x.idx === pendingMeritScroll.paraIndex);
+    if (!isRendered) return;
+    const target = pendingMeritScroll;
+    setPendingMeritScroll(null);
+    const timer = window.setTimeout(() => {
+      const container = bodyContainerRef.current;
+      if (!container) return;
+      const spanEl =
+        typeof target.start === 'number'
+          ? container.querySelector(`[data-merit-span="${target.paraIndex}-${target.start}"]`)
+          : null;
+      const focusMark = container.querySelector(
+        `[data-orig-para="${target.paraIndex}"] mark.orig-merit-mark.is-focused`
+      );
+      const paraEl = container.querySelector(`[data-orig-para="${target.paraIndex}"]`);
+      (spanEl || focusMark || paraEl)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [pendingMeritScroll, displayedParagraphs, loaded]);
 
   const paragraphWikiLinksMap = useMemo(() => {
     const map = new Map<number, MantraWikiLink[]>();
@@ -845,7 +925,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               const range = located?.ranges.get(idx);
               const paraLinks = paragraphWikiLinksMap.get(idx);
               const meritSpans = meritMatches?.spansByPara.get(idx);
-              const isFlashedMerit = flashedMeritPara === idx;
+              const isFlashedMerit = focusedMeritTarget?.paraIndex === idx;
 
               if (p.kind === 'head') {
                 return (
@@ -979,11 +1059,13 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                     {isLongParaWithTt && cbetaTtBlock}
                     <p className={cls}>
                       {renderTextWithMeritHighlights(
+                        idx,
                         p.text,
                         inTextQuery,
                         meritSpans,
                         showMeritMarks,
-                        resolvedMeritProfile?.shortSummaryZh
+                        resolvedMeritProfile?.shortSummaryZh,
+                        focusedMeritTarget
                       )}
                     </p>
                     {!isLongParaWithTt && cbetaTtBlock}
