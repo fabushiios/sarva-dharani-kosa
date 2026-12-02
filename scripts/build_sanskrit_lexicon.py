@@ -1425,7 +1425,7 @@ def build_dictionaries_and_repair():
             if isinstance(d, dict) and d.get("file")
         ]
     if not shard_names:
-        shard_names = ["shard-curated.json", "shard-12db.json", "shard-gretil.json"]
+        shard_names = ["shard-gretil.json", "shard-12db.json"]
     for shard_name in shard_names:
         shard_path = corpus_dir / shard_name
         if shard_path.exists():

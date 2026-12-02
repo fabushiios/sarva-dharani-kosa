@@ -78,9 +78,9 @@ export const TIER4_TESTS = [
       const aRes = searchMod.searchAllByDatabase(entries, [], 'Arapacana');
       assert.ok((aRes.byDatabase.get('db2_taisho_ext')?.length || 0) >= 1 && (aRes.byDatabase.get('db15_shingon_visiblemantra')?.length || 0) >= 1);
 
-      // Step 2: Siddhaṃ + provenance + non-placeholder translations on flagship Uṣṇīṣavijayā
-      const usnisa = entries.find((e) => e.id === 'usnisavijaya-dharani');
-      assert.ok(usnisa, 'Missing flagship usnisavijaya-dharani');
+      // Step 2: Siddhaṃ + provenance + non-placeholder translations on authoritative DB13 Uṣṇīṣavijayā
+      const usnisa = entries.find((e) => e.id === 'db13-taisho-sd-T19n0974B_tt_1');
+      assert.ok(usnisa, 'Missing authoritative db13-taisho-sd-T19n0974B_tt_1');
       assert.equal(provMod.hasEntryCompleteOriginalSanskrit(usnisa), true);
       assertPureSanskritAndSiddham(usnisa, sktTr, coreTr, lexMod);
 
@@ -109,7 +109,7 @@ export const TIER4_TESTS = [
     tier: 4,
     features: ['F1', 'F2', 'F8', 'F12', 'F14', 'F15', 'F21', 'F24'],
     baseline: false,
-    title: 'Comparative Philologist — Uṣṇīṣavijayā Cross-Canonical Study (Curated/Fangshan/DB13/DB16/DB9/NGMCP/OTDO Pt_0366/Lotsawa/Koryŏ/Hōbōgirin)',
+    title: 'Comparative Philologist — Uṣṇīṣavijayā Cross-Canonical Study (Fangshan/DB13/DB16/DB9/NGMCP/OTDO Pt_0366/Lotsawa/Koryŏ/Hōbōgirin)',
     async run(ctx) {
       const entries = await ctx.loadAllEntryShards();
       const searchMod = await ctx.loadTargetModule('src/core/search/searchEngine.ts');
@@ -125,13 +125,13 @@ export const TIER4_TESTS = [
       const res = searchMod.searchAllByDatabase(entries, [], 'Uṣṇīṣavijayā');
       const dbs = new Set(res.databaseCounts.map((d) => d.dbId));
       assert.ok(dbs.size >= 8, `Expected Uṣṇīṣavijayā across >= 8 DBs, got ${dbs.size}`);
-      for (const req of ['curated_core', 'db9_rkts']) {
+      for (const req of ['db4_84000', 'db9_rkts']) {
         assert.ok(dbs.has(req), `Missing ${req} in Uṣṇīṣavijayā search`);
       }
       assert.ok((searchMod.searchAllByDatabase(entries, [], '尊勝').byDatabase.get('db1_fangshan')?.length || 0) >= 1, 'Missing db1_fangshan 尊勝 witness');
 
       // Step 2: Multi-script provenance & purity across Sanskrit, Old Tibetan Pt_0366, and Koryŏ
-      const usnisa = entries.find((e) => e.id === 'usnisavijaya-dharani');
+      const usnisa = entries.find((e) => e.id === 'db13-taisho-sd-T19n0974B_tt_1');
       assert.ok(usnisa);
       assert.equal(provMod.hasEntryCompleteOriginalSanskrit(usnisa), true);
       assertPureSanskritAndSiddham(usnisa, sktTr, coreTr, lexMod);

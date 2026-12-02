@@ -8,12 +8,12 @@ describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
   const sampleEntries = FIRST_SCREEN_CORPUS;
   const activeEntry = sampleEntries[0];
 
-  it('renders Word-style 数据库目录 & 本篇大纲 tabs, full database selector (curated..DB12), and in-directory search bar without useless CBETA bulei clutter', () => {
+  it('renders Word-style 数据库目录 & 本篇大纲 tabs, full authoritative database selector (GRETIL..DB30), and in-directory search bar without useless CBETA bulei clutter', () => {
     const html = renderToStaticMarkup(
       React.createElement(SidebarFilter, {
         allEntries: sampleEntries,
         canonCatalog: [],
-        activeDatabaseId: 'curated_core',
+        activeDatabaseId: 'gretil_canon',
         onSelectDatabaseId: () => {},
         selectedId: activeEntry.id,
         activeEntry,
@@ -30,9 +30,12 @@ describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
     expect(html).toContain('本篇大纲');
     expect(html).toContain('sidebar-12db-select');
     expect(html).toContain('sidebar-directory-search-input');
+    expect(html).toContain('gretil_canon');
     expect(html).toContain('db1_fangshan');
     expect(html).toContain('db12_muktabodha_ochs');
     expect(html).toContain('cbeta_canon');
+    expect(html).not.toContain('curated_core');
+    expect(html).not.toContain('核心校勘梵本库');
     expect(html).toContain(activeEntry.titleZh.replace(/^【[^】]+】\s*/, ''));
     // Useless 21-category CBETA bulei grid and Sanskrit/Phonetic scope clutter are removed
     expect(html).not.toContain('bulei-item-all');
@@ -73,7 +76,7 @@ describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
       React.createElement(SidebarFilter, {
         allEntries: sampleEntries,
         canonCatalog: [],
-        activeDatabaseId: 'curated_core',
+        activeDatabaseId: 'gretil_canon',
         onSelectDatabaseId: () => {},
         selectedId: multiVerseEntry.id,
         activeEntry: multiVerseEntry,
@@ -100,7 +103,7 @@ describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
       React.createElement(SidebarFilter, {
         allEntries: sampleEntries,
         canonCatalog: [],
-        activeDatabaseId: 'curated_core',
+        activeDatabaseId: 'gretil_canon',
         onSelectDatabaseId: () => {},
         selectedId: activeEntry.id,
         activeEntry,

@@ -132,71 +132,39 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
   });
 
   it('distinguishes curated DB originals, mixed witnesses, and derived layers across BUILTIN_DHARANI_CORPUS and all 12 Global Databases', () => {
-    // 1. Mahāpratisarā full 445 verses: IAST is GRETIL original, phonetics & translations are derived-reference
+    // 1. GRETIL Hidas Mahāpratisarā: IAST is GRETIL original, phonetics & translations are derived-reference
     const mahapratisara = BUILTIN_DHARANI_CORPUS.find(
-      (e) => e.id === 'mahapratisara-mahavidyarajni-complete'
+      (e) => e.id === 'canonical-gretil-mahapratisara-hidas'
     );
     expect(mahapratisara).toBeDefined();
     const mpSummary = summarizeEntryFieldProvenance(mahapratisara!);
-    // Verses the GRETIL passage has no wording for keep their hand text (labelled non-DB) → may be mixed.
-    expect(['db-original', 'mixed']).toContain(mpSummary.byField.iast);
+    expect(mpSummary.byField.iast).toBe('db-original');
     expect(mpSummary.byField.modernPhoneticZh).toBe('derived-reference');
     expect(mpSummary.byField.classicalTranslitZh).toBe('derived-reference');
     expect(mpSummary.byField.meaningZh).toBe('derived-reference');
 
-    // 2. Curated CBETA #SD-* Siddhaṃ entries:
-    //    - ten-small-01-cintamanicakra (T20n1080, 89 #SD-* glyphs): siddham, iast, classicalTranslitZh are db-original;
-    //      modernPhoneticZh is honestly marked derived-reference while preserving hand-crafted pronunciation verbatim.
-    const cintamani = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'ten-small-01-cintamanicakra');
-    expect(cintamani).toBeDefined();
-    const cinSummary = summarizeEntryFieldProvenance(cintamani!);
-    expect(cinSummary.byField.iast).toBe('db-original');
-    expect(cinSummary.byField.siddham).toBe('db-original');
-    expect(cinSummary.byField.classicalTranslitZh).toBe('db-original');
-    expect(cinSummary.byField.modernPhoneticZh).toBe('derived-reference');
-    expect(cinSummary.byField.ipa).toBe('derived-reference');
-    expect(cintamani!.verses[0].siddhamOriginal).toBeTruthy();
-
-    //    - Nīlakaṇṭha (T20n1113B, 334 #SD-*) & Uṣṇīṣavijaya (T19n0974B, 470 #SD-*): all verses siddham db-original
-    const nilakantha = BUILTIN_DHARANI_CORPUS.find(
-      (e) => e.id === 'nilakantha-mahakaruna-dharani'
-    )!;
-    expect(summarizeEntryFieldProvenance(nilakantha).byField.siddham).toBe('db-original');
-    const usnisa = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'usnisavijaya-dharani')!;
-    expect(summarizeEntryFieldProvenance(usnisa).byField.siddham).toBe('db-original');
-
-    //    - Komyo Shingon (T19n1002 + T20n1092): root mantra komyo-2 has 23 #SD-* glyphs (db-original),
-    //      while komyo-1 & komyo-3 from T20n1092 are derived-reference -> entry summary is 'mixed'
-    const komyo = BUILTIN_DHARANI_CORPUS.find(
-      (e) => e.id === 'amoghapasa-vairocana-mahamudra'
-    )!;
-    expect(resolveVerseFieldOrigin(komyo.verses[0], 'siddham')).toBe('derived-reference');
-    expect(resolveVerseFieldOrigin(komyo.verses[1], 'siddham')).toBe('db-original');
-    expect(summarizeEntryFieldProvenance(komyo).byField.siddham).toBe('mixed');
-
-    // 3. World Mantras Encyclopedia:
-    //    - Chinese Tripitaka mantra (T19n0945): classicalTranslitZh is db-original, modernPhoneticZh is derived-reference
-    const surangamaHeart = BUILTIN_DHARANI_CORPUS.find(
-      (e) => e.id === 'surangama-five-heart-mantra'
-    )!;
-    expect(resolveVerseFieldOrigin(surangamaHeart.verses[0], 'classicalTranslitZh')).toBe(
-      'db-original'
+    // 2. Authoritative DB13 CBETA #SD-* Siddhaṃ records (real XML <cb:tt> glyphs):
+    const usnisaDb13 = BUILTIN_DHARANI_CORPUS.find(
+      (e) => e.id === 'db13-taisho-sd-T19n0974B_tt_1'
     );
-    expect(resolveVerseFieldOrigin(surangamaHeart.verses[0], 'modernPhoneticZh')).toBe(
-      'derived-reference'
-    );
+    expect(usnisaDb13).toBeDefined();
+    const uSummary = summarizeEntryFieldProvenance(usnisaDb13!);
+    expect(uSummary.byField.siddham).toBe('db-original');
+    expect(uSummary.byField.classicalTranslitZh).toBe('db-original');
+    expect(uSummary.byField.modernPhoneticZh).toBe('derived-reference');
+    expect(uSummary.byField.ipa).toBe('derived-reference');
+    expect(usnisaDb13!.verses[0].siddhamOriginal).toBeTruthy();
 
-    //    - Non-Tripitaka Jaina/Vedic mantra: classicalTranslitZh is honestly marked derived-reference
-    //      while preserving its scholarly Chinese phonetic transcription verbatim
-    const jainaEntry = BUILTIN_DHARANI_CORPUS.find(
-      (e) => e.id === 'jaina-namokara-patanjali-yoga-mantras'
+    // 3. Flagship GRETIL Heart Sūtra (first entry): IAST is db-original, derived layers are honestly derived-reference
+    const gretilHeart = BUILTIN_DHARANI_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-prajnaparamita-hrdaya'
     )!;
-    expect(resolveVerseFieldOrigin(jainaEntry.verses[0], 'classicalTranslitZh')).toBe(
-      'derived-reference'
-    );
-    const effJaina = resolveEffectiveVerseFields(jainaEntry.verses[0], false);
-    expect(effJaina.classicalTranslitOrigin).toBe('derived-reference');
-    expect(effJaina.classicalTranslitZh).toContain('曩莫 阿啰诃毗也');
+    expect(gretilHeart).toBeDefined();
+    const heartSummary = summarizeEntryFieldProvenance(gretilHeart);
+    expect(heartSummary.byField.iast).toBe('db-original');
+    expect(heartSummary.byField.siddham).toBe('derived-reference');
+    expect(heartSummary.byField.classicalTranslitZh).toBe('derived-reference');
+    expect(heartSummary.byField.modernPhoneticZh).toBe('derived-reference');
 
     // 4. DB1 Fangshan Stone Sutras (tri-state <cb:tt> #SD-* Siddhaṃ provenance):
     //    (a) User-reported partial <cb:tt> entry F28n1071_pF28p0141a2301:
@@ -469,8 +437,9 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     expect(fangshanSummaryHtml).not.toContain('stryadhvikānāṃ');
   });
 
-  it('preserves fieldSources and hand-crafted strings cleanly across compiled cloud shards and FIRST_SCREEN_CORPUS', () => {
+  it('preserves fieldSources cleanly across compiled authoritative cloud shards and FIRST_SCREEN_CORPUS', () => {
     expect(FIRST_SCREEN_CORPUS.length).toBeGreaterThanOrEqual(20);
+    expect(FIRST_SCREEN_CORPUS[0].id).toBe('canonical-gretil-prajnaparamita-hrdaya');
     for (const entry of FIRST_SCREEN_CORPUS) {
       for (const v of entry.verses) {
         expect(v.fieldSources).toBeDefined();
@@ -478,42 +447,25 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     }
 
     const shardDir = path.join(process.cwd(), 'public', 'corpus');
-    const rawCurated = JSON.parse(
-      fs.readFileSync(path.join(shardDir, 'shard-curated.json'), 'utf8')
-    ) as DharaniEntry[];
-    const hydratedCurated = attachLazyWordsToEntries(rawCurated);
+    expect(fs.existsSync(path.join(shardDir, 'shard-curated.json'))).toBe(false);
 
-    const rawMp = rawCurated.find((e) => e.id === 'mahapratisara-mahavidyarajni-complete')!;
+    const rawGretil = JSON.parse(
+      fs.readFileSync(path.join(shardDir, 'shard-gretil.json'), 'utf8')
+    ) as DharaniEntry[];
+    const hydratedGretil = attachLazyWordsToEntries(rawGretil);
+
+    const rawMp = rawGretil.find((e) => e.id === 'canonical-gretil-mahapratisara-hidas')!;
     expect(rawMp).toBeDefined();
     // Algorithmic modernPhoneticZh should NOT be baked as an explicit redundant property in shard JSON
     expect(Object.prototype.hasOwnProperty.call(rawMp.verses[0], 'modernPhoneticZh')).toBe(false);
 
-    const hydratedMp = hydratedCurated.find(
-      (e) => e.id === 'mahapratisara-mahavidyarajni-complete'
+    const hydratedMp = hydratedGretil.find(
+      (e) => e.id === 'canonical-gretil-mahapratisara-hidas'
     )!;
     const effMp = resolveEffectiveVerseFields(hydratedMp.verses[0], false);
+    expect(effMp.iastOrigin).toBe('db-original');
     expect(effMp.modernPhoneticOrigin).toBe('derived-reference');
     expect(effMp.modernPhoneticZh.length).toBeGreaterThan(0);
-
-    // Hand-crafted non-Tripitaka classicalTranslitZh IS preserved verbatim in shard JSON while marked derived-reference!
-    const rawJaina = rawCurated.find((e) => e.id === 'jaina-namokara-patanjali-yoga-mantras')!;
-    expect(rawJaina.verses[0].classicalTranslitZh).toContain('曩莫 阿啰诃毗也');
-    const hydratedJaina = hydratedCurated.find(
-      (e) => e.id === 'jaina-namokara-patanjali-yoga-mantras'
-    )!;
-    const effJaina = resolveEffectiveVerseFields(hydratedJaina.verses[0], false);
-    expect(effJaina.classicalTranslitOrigin).toBe('derived-reference');
-    expect(effJaina.classicalTranslitZh).toBe(rawJaina.verses[0].classicalTranslitZh);
-
-    // CBETA T20n1080 #SD-* Siddhaṃ original text IS preserved in shard JSON and marked db-original,
-    // while modernPhoneticZh resolves cleanly as derived-reference!
-    const rawCintamani = rawCurated.find((e) => e.id === 'ten-small-01-cintamanicakra')!;
-    expect(rawCintamani.verses[0].siddhamOriginal).toBeTruthy();
-    const hydratedCin = hydratedCurated.find((e) => e.id === 'ten-small-01-cintamanicakra')!;
-    const effCin = resolveEffectiveVerseFields(hydratedCin.verses[0], false);
-    expect(effCin.siddhamOrigin).toBe('db-original');
-    expect(effCin.modernPhoneticOrigin).toBe('derived-reference');
-    expect(effCin.modernPhoneticZh).toContain('拿摩 布达呀');
 
     // Verify shard-12db.json preserves originalIastTokens on mixed Fangshan verses
     const raw12Db = JSON.parse(

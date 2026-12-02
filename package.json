@@ -19,8 +19,6 @@
     "fetch:tier5:silkroad-pali": "node scripts/fetch-tier5-silkroad-pali.mjs",
     "fetch:cat5": "node scripts/fetch-category5-deep-expansion.mjs",
     "build:corpus": "tsx scripts/build_cloud_corpus_shards.ts",
-    "fetch:canon": "tsx scripts/fetch-canon-sources.ts",
-    "build:citations": "tsx scripts/build-citation-check.ts",
     "deploy:qa-hf": "python3 hf-buddhist-qa-space/deploy_to_hf.py",
     "qa:local": "python3 hf-buddhist-qa-space/app.py",
     "keepalive:hf": "node scripts/hf-keepalive.mjs",

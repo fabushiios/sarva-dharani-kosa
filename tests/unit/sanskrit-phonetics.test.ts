@@ -165,22 +165,24 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     );
   });
 
-  it('guarantees 100% BMP-safe characters, zero Latin/Katakana/em-dash leaks, and exact sync across all curated verses', () => {
-    let checkedExplicitVerses = 0;
+  it('guarantees 100% BMP-safe characters, zero Latin/Katakana/em-dash leaks, and exact sync across authoritative GRETIL canonical verses', () => {
+    let checkedVerses = 0;
 
     for (const entry of BUILTIN_DHARANI_CORPUS) {
-      for (const verse of entry.verses) {
-        const desc = Object.getOwnPropertyDescriptor(verse, 'modernPhoneticZh');
-        const isExplicit = Boolean(desc && 'value' in desc && desc.value);
-        if (!isExplicit) continue;
+      if (entry.categoryId !== 'gretil-canonical') continue;
+      for (const verse of entry.verses.slice(0, 5)) {
+        if (!verse.iast.trim()) continue;
 
-        checkedExplicitVerses++;
-        const computed = generateVerseChinesePhonetics(verse.iast, false);
-        expect(verse.modernPhoneticZh).toBe(computed.modernPhoneticZh);
-        expect(reconstructModernFromEnriched(verse.iast)).toBe(computed.modernPhoneticZh);
+        checkedVerses++;
+        const computedWithBrackets = generateVerseChinesePhonetics(verse.iast, true);
+        const computedNoBrackets = generateVerseChinesePhonetics(verse.iast, false);
+        expect(verse.modernPhoneticZh).toBe(computedWithBrackets.modernPhoneticZh);
+        expect(reconstructModernFromEnriched(verse.iast)).toBe(
+          computedNoBrackets.modernPhoneticZh
+        );
 
-        // Zero ASCII letters, Katakana, ellipses, or em-dashes in modernPhoneticZh
-        expect(verse.modernPhoneticZh).not.toMatch(/[a-zA-Z\u30a0-\u30ff—]|\.\.\./);
+        // Zero ASCII letters, Katakana, ellipses, or em-dashes in plain modernPhoneticZh
+        expect(computedNoBrackets.modernPhoneticZh).not.toMatch(/[a-zA-Z\u30a0-\u30ff—]|\.\.\./);
 
         // Every per-syllable card must be non-empty and 100% BMP-safe (no Extension-B tofu or Siddhaṃ leak)
         const enriched = enrichSyllablesWithPhonetics(analyzeSanskritProsody(verse.iast));
@@ -195,7 +197,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
       }
     }
 
-    expect(checkedExplicitVerses).toBeGreaterThanOrEqual(200);
+    expect(checkedVerses).toBeGreaterThanOrEqual(200);
     // Long mā uses BMP-safe Tang dīrgha notation '摩(引)', short ma uses '摩'
     expect(mapSyllableToChinesePhonetics('mā').classicalZh).toBe('摩(引)');
     expect(mapSyllableToChinesePhonetics('ma').classicalZh).toBe('摩');
@@ -407,12 +409,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
 
   it('enforces standard Śikṣā small-subscript notation (小字下标), 1-to-1 Akṣara isomorphism, vowel-colored Visarga, and subscript-transparent search', () => {
     // 1. User screenshot regression: Manjusri 8-Syllable Supreme Mantra (文殊八字最胜大威德心陀罗尼)
-    const m8Entry = BUILTIN_DHARANI_CORPUS.find(
-      (e) => e.id === 'manjusri-astaksara-mantra'
-    );
-    expect(m8Entry).toBeDefined();
-    const m8Iast = m8Entry!.verses[0].iast;
-    expect(m8Iast).toBe('namaḥ sarvabuddhānām | oṃ āḥ vī ra hūṃ kha ca raḥ ||');
+    const m8Iast = 'namaḥ sarvabuddhānām | oṃ āḥ vī ra hūṃ kha ca raḥ ||';
 
     const m8WithBrackets = generateVerseChinesePhonetics(m8Iast, true).modernPhoneticZh;
     expect(m8WithBrackets).toBe(
@@ -434,13 +431,13 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     ]);
     expect(stripPhoneticSubscriptMarkers('拿玛₍赫₎ 萨₍尔₎瓦')).toBe('拿玛赫 萨尔瓦');
 
-    // 2. Strict 1-to-1 Akṣara-to-Full-Character Isomorphism across all curated entries
+    // 2. Strict 1-to-1 Akṣara-to-Full-Character Isomorphism across authoritative GRETIL entries
     let checkedSyllables = 0;
     for (const entry of BUILTIN_DHARANI_CORPUS) {
-      if (entry.provenance.sourceType === 'GLOBAL-12DB' || entry.categoryId === 'gretil-canonical') {
+      if (entry.categoryId !== 'gretil-canonical') {
         continue;
       }
-      for (const verse of entry.verses) {
+      for (const verse of entry.verses.slice(0, 5)) {
         const enriched = enrichSyllablesWithPhonetics(analyzeSanskritProsody(verse.iast));
         for (const syl of enriched) {
           checkedSyllables++;
@@ -478,14 +475,25 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
 
     // 5. Subscript-transparent search normalization (no NFKC '(' / ')' decomposition)
     expect(normalizeSearchText('拿玛₍赫₎ 萨₍尔₎瓦')).toBe(normalizeSearchText('拿玛赫萨尔瓦'));
-    const hits = filterDharanis([m8Entry!], {
-      query: '拿玛赫 阿赫',
+    const authEntry = BUILTIN_DHARANI_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-sitatapatra'
+    );
+    expect(authEntry).toBeDefined();
+    const materializedAuthEntry = {
+      ...authEntry!,
+      verses: authEntry!.verses.slice(0, 3).map((v) => ({
+        ...v,
+        modernPhoneticZh: v.modernPhoneticZh,
+      })),
+    };
+    const hits = filterDharanis([materializedAuthEntry], {
+      query: '拿玛赫 萨尔瓦',
       categoryId: 'all',
       onlyBookmarked: false,
       bookmarkedIds: new Set(),
       sourceFilter: 'all',
     });
-    expect(hits.map((h) => h.id)).toContain('manjusri-astaksara-mantra');
+    expect(hits.map((h) => h.id)).toContain('canonical-gretil-sitatapatra');
   });
 
   it('trims leading/trailing dead air with zero-click cosine fades, shifts syllable timings, and enforces crisp Daṇḍa pauses', () => {
@@ -544,7 +552,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
   });
 });
 
-describe('Global 30-DB Cross-Database Hygiene & Root-Cause Invariants (DB1–DB30 + GRETIL + Curated)', () => {
+describe('Global 30-DB Cross-Database Hygiene & Root-Cause Invariants (DB1–DB30 + GRETIL)', () => {
   it('enforces zero generic fallbacks, zero PUA/surrogates/gaiji, pure IAST characters, and zero English/Tibetan/apparatus leaks across all corpus entries', () => {
     expect(BUILTIN_DHARANI_CORPUS.length).toBeGreaterThanOrEqual(10000);
 

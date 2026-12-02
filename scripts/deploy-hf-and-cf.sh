@@ -639,7 +639,8 @@ api.upload_folder(
     path_in_repo="corpus",
     repo_id=model_id,
     repo_type="model",
-    commit_message="Upload Untruncated World Sanskrit Mantra & Dharani Cloud Corpus Shards (14,976 Entries + 30 Global DBs + Category V Deep Expansions)",
+    delete_patterns=["shard-curated.json", "shard-curated.json.gz"],
+    commit_message="Upload Untruncated World Sanskrit Mantra & Dharani Cloud Corpus Shards (14,825 Authoritative Entries + GRETIL + 30 Global DBs + Category V Deep Expansions)",
 )
 print(f"✅ 模型与云端语料检索分片已同步至 https://huggingface.co/{model_id}")
 EOF
@@ -728,7 +729,12 @@ api.upload_folder(
     repo_id=space_id,
     repo_type="space",
     ignore_patterns=["audio/cache/**"],
-    delete_patterns=["assets/*", "corpus/shard-12db.json"],
+    delete_patterns=[
+        "assets/*",
+        "corpus/shard-12db.json",
+        "corpus/shard-curated.json",
+        "corpus/shard-curated.json.gz",
+    ],
     commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
 )
 print(f"✅ 成功部署至 https://huggingface.co/spaces/{space_id}")

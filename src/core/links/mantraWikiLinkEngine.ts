@@ -346,13 +346,12 @@ const GRAM_N = 4;
 const INDEX_CACHE = new WeakMap<DharaniEntry[], SanskritLinkIndex>();
 
 const DB_LINK_PRIORITY: Record<DatabaseGroupId, number> = {
-  curated_core: 100,
+  gretil_canon: 94,
+  db16_sanskrit_tantra_ext: 90,
   db15_shingon_visiblemantra: 88,
-  db16_sanskrit_tantra_ext: 84,
-  gretil_canon: 82,
-  db13_jp_mikkyo_siddham: 80,
-  db3_dsbc_gretil: 78,
-  db8_polyglotta: 76,
+  db13_jp_mikkyo_siddham: 84,
+  db3_dsbc_gretil: 82,
+  db8_polyglotta: 78,
   db7_cudl_hidas: 74,
   db14_utokyo_skt: 73,
   db10_all_nibs: 72,

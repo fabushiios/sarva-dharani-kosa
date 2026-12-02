@@ -149,7 +149,7 @@ export const App: React.FC = () => {
   const [searchResultsViewOpen, setSearchResultsViewOpen] = useState<boolean>(false);
 
   // Word-style active database shown in the left Navigation Pane
-  const [activeDatabaseId, setActiveDatabaseId] = useState<DatabaseGroupId | 'all'>('curated_core');
+  const [activeDatabaseId, setActiveDatabaseId] = useState<DatabaseGroupId | 'all'>('gretil_canon');
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
 
   // Obsidian-style bidirectional wiki-link return stack

@@ -826,7 +826,7 @@ export function searchAllByDatabase(
     else if (doc.contentChars >= 120) score += 14;
     else if (doc.contentChars >= 40) score += 8;
     else if (doc.contentChars >= 20) score += 3;
-    if (doc.dbId === 'curated_core') score += 8;
+    if (doc.dbId === 'gretil_canon') score += 6;
 
     const dbMeta = getDatabaseMeta(doc.dbId);
     const kind = classifyDharaniEntryKind(entry);
@@ -1176,7 +1176,7 @@ export function getSearchSuggestions(
       else if (doc.contentChars >= 120) score += 14;
       else if (doc.contentChars >= 40) score += 8;
       else if (doc.contentChars >= 20) score += 3;
-      if (doc.dbId === 'curated_core') score += 8;
+      if (doc.dbId === 'gretil_canon') score += 6;
 
       unifiedScored.push({
         score,

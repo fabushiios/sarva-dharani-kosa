@@ -109,8 +109,8 @@ export const GOLD_SEVEN_SCRIPTURES = {
   T20n1153: {
     id: 'T20n1153',
     collection: 'T',
-    curatedEntryId: 'mahapratisara-mahavidyarajni-complete',
-    deepLink: '/?dharani=mahapratisara-mahavidyarajni-complete',
+    curatedEntryId: null,
+    deepLink: '/?dharani=canon-scripture-T20n1153',
     cbetaDeepLink: '/?dharani=canon-scripture-T20n1153',
     expectedTotalParas: 76,
     /** Genuine dhāraṇī indices — excludes para[75] collation note '(已上題目見于別本)' */
@@ -181,8 +181,8 @@ export const GOLD_SEVEN_SCRIPTURES = {
   T20n1060: {
     id: 'T20n1060',
     collection: 'T',
-    curatedEntryId: 'nilakantha-mahakaruna-dharani',
-    deepLink: '/?dharani=nilakantha-mahakaruna-dharani',
+    curatedEntryId: null,
+    deepLink: '/?dharani=canon-scripture-T20n1060',
     cbetaDeepLink: '/?dharani=canon-scripture-T20n1060',
     expectedTotalParas: 145,
     genuineDharaniIndices: [53, 130, 134],
@@ -212,7 +212,7 @@ export const GOLD_SEVEN_SCRIPTURES = {
   T14n0450: {
     id: 'T14n0450',
     collection: 'T',
-    curatedEntryId: 'bhaisajyaguru-dvadasa-yaksa-mantra',
+    curatedEntryId: null,
     deepLink: '/?dharani=canon-scripture-T14n0450',
     cbetaDeepLink: '/?dharani=canon-scripture-T14n0450',
     expectedTotalParas: 43,
@@ -298,7 +298,7 @@ export const GOLD_SEVEN_SCRIPTURES = {
   T09n0262: {
     id: 'T09n0262',
     collection: 'T',
-    curatedEntryId: 'lotus-01-bhaisajyaraja-dharani',
+    curatedEntryId: null,
     deepLink: '/?dharani=canon-scripture-T09n0262',
     cbetaDeepLink: '/?dharani=canon-scripture-T09n0262',
     expectedTotalParas: 573,
@@ -344,8 +344,8 @@ export const BOUNDARY_SCRIPTURES = {
   T08n0251: {
     id: 'T08n0251',
     collection: 'T',
-    curatedEntryId: 'prajnaparamita-hrdaya-mantra',
-    deepLink: '/?dharani=prajnaparamita-hrdaya-mantra',
+    curatedEntryId: null,
+    deepLink: '/?dharani=canon-scripture-T08n0251',
     cbetaDeepLink: '/?dharani=canon-scripture-T08n0251',
     expectedTotalParas: 16,
     genuineDharaniIndices: [14],

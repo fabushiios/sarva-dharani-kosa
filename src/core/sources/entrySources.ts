@@ -6,15 +6,12 @@
  * and curated entries. Guarantees every database entry exposes directly viewable original content.
  */
 import type { DharaniEntry } from '../../types/kosaTypes';
-import { CITATION_CHECK } from '../../data/kosa-generated/citationCheck';
 import {
   cbetaOnlineUrl,
   cbetaXmlUrl,
   citedCanonIds,
   gretilMirrorUrl,
-  type CitationCheckRecord,
 } from './citationCheck';
-import { COVERAGE_VARIANT } from './textAlignment';
 
 export type EntrySourceKind =
   | 'db1-fangshan-record'
@@ -71,10 +68,6 @@ export function toProxiedSourceUrl(rawUrl: string): string {
   if (!rawUrl) return '';
   if (rawUrl.startsWith('/') || rawUrl.startsWith('data:')) return rawUrl;
   return `/source-proxy/?url=${encodeURIComponent(rawUrl)}`;
-}
-
-export function citationCheckFor(entry: DharaniEntry): CitationCheckRecord | undefined {
-  return CITATION_CHECK[entry.id];
 }
 
 function classifyExternalRawUrl(
@@ -394,12 +387,10 @@ function classifyExternalRawUrl(
 }
 
 export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
-  const check = citationCheckFor(entry);
   const out: EntrySourceRef[] = [];
   const add = (r: EntrySourceRef) => {
     if (!out.some((o) => o.kind === r.kind && o.id === r.id)) out.push(r);
   };
-  const coverageOf = (id: string) => check?.cited.find((c) => c.id === id);
 
   const dbId = entry.provenance.databaseId || '';
   const isGretilCanon = entry.categoryId === 'gretil-canonical' || entry.id.startsWith('gretil-');
@@ -466,10 +457,6 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
         onlineUrl: classified.onlineUrl,
         role: isNonCbetaPrimaryDb ? 'database-original' : 'cited',
         exists: true,
-        coverage:
-          classified.kind === 'gretil' && check?.sanskrit?.best?.cited
-            ? check.sanskrit.best.coverage
-            : undefined,
         langHint: classified.langHint,
       });
     } else if (/^db(?:1[7-9]|2\d|30)_/.test(dbId)) {
@@ -545,34 +532,14 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
     addNativeDatabaseSources();
   }
 
-  // 1. Auto-located CBETA canonical witness (for hand-authored curated entries in CITATION_CHECK)
-  if (!isNonCbetaPrimaryDb && check?.best && !check.best.cited && check.best.coverage >= COVERAGE_VARIANT) {
-    add({
-      kind: 'cbeta',
-      id: check.best.id,
-      label: `${check.best.title} (${check.best.id})`,
-      sourceBadgeZh: 'CBETA 代码定位原典',
-      url: cbetaXmlUrl(check.best.id),
-      onlineUrl: cbetaOnlineUrl(check.best.id),
-      role: 'located',
-      exists: true,
-      coverage: check.best.coverage,
-      langHint: 'zh-Hant',
-    });
-  }
-
-  // 2. Cited CBETA Canon IDs (skip false Korean-canon regex match on BuddhaNexus K12n2949u IDs & Kanripo T75–T84 works!)
+  // Cited CBETA Canon IDs (skip false Korean-canon regex match on BuddhaNexus K12n2949u IDs & Kanripo T75–T84 works!)
   if (
     dbId !== 'db5_buddhanexus' &&
     !entry.id.startsWith('db13-kanripo-') &&
     !entry.id.startsWith('cat5-db13-')
   ) {
     const cited = citedCanonIds(entry);
-    if (check?.best?.cited) {
-      cited.sort((a, b) => (a === check.best!.id ? -1 : b === check.best!.id ? 1 : 0));
-    }
     for (const id of cited) {
-      const c = coverageOf(id);
       const customRaw =
         id === entry.provenance.cbetaId ? entry.provenance.cbetaRawXmlUrl : undefined;
       const isYamlUrl = Boolean(customRaw && /\.ya?ml$/i.test(customRaw));
@@ -592,8 +559,7 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
         url: !isYamlUrl && customRaw ? customRaw : cbetaXmlUrl(id),
         onlineUrl: cbetaOnlineUrl(id),
         role: 'cited',
-        exists: c ? c.inCbeta : true,
-        coverage: c?.coverage,
+        exists: true,
         langHint: 'zh-Hant',
       });
 
@@ -613,29 +579,12 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
     }
   }
 
-  // For curated / DB2 entries, add external/native database sources after primary CBETA source
+  // For CBETA-primary entries (DB2 / DB13 Taishō #SD-*), add external/native database sources after primary CBETA source
   if (dbId !== 'db1_fangshan' && !isNonCbetaPrimaryDb) {
     addNativeDatabaseSources();
   }
 
-  // 4. Auto-located GRETIL Sanskrit witness
-  const sb = check?.sanskrit?.best;
-  if (sb && !sb.cited && sb.url && sb.coverage >= COVERAGE_VARIANT) {
-    add({
-      kind: 'gretil',
-      id: sb.id,
-      label: `GRETIL 梵文原典 ${sb.id}`,
-      sourceBadgeZh: 'GRETIL 代码定位梵本',
-      url: sb.url,
-      onlineUrl: gretilPageUrl(sb.url),
-      role: 'located',
-      exists: true,
-      coverage: sb.coverage,
-      langHint: 'sa-Latn',
-    });
-  }
-
-  // 5. Guaranteed universal fallback so 100% of entries in EVERY database have readable original text
+  // Guaranteed universal fallback so 100% of entries in EVERY database have readable original text
   if (out.length === 0 || out.every((s) => !s.exists)) {
     add({
       kind: 'witness-inline',

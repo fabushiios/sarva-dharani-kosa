@@ -260,7 +260,7 @@ export const TIER3_TESTS = [
       assert.equal(u1.totalCount, u2.totalCount, 'Diacritic-insensitive search mismatch for Uṣṇīṣavijayā');
       const uDbs = new Set(u1.databaseCounts.map((d) => d.dbId));
       assert.ok(uDbs.size >= 6, `Expected Uṣṇīṣavijayā across >= 6 baseline DBs, got ${uDbs.size}`);
-      for (const reqDb of ['curated_core', 'db4_84000', 'db9_rkts']) {
+      for (const reqDb of ['db4_84000', 'db9_rkts']) {
         assert.ok(uDbs.has(reqDb), `Baseline Uṣṇīṣavijayā search missing ${reqDb}`);
       }
       const uZh = searchMod.searchAllByDatabase(entries, [], '尊勝');
@@ -382,7 +382,7 @@ export const TIER3_TESTS = [
     async run(ctx) {
       const manifest = ctx.loadManifest();
       const shards = manifest.shards || {};
-      for (const key of ['curated', 'global12db', 'gretil', 'taishoIndex', 'searchIndex', 'sanskritLexicon']) {
+      for (const key of ['gretil', 'global12db', 'taishoIndex', 'searchIndex', 'sanskritLexicon']) {
         const meta = shards[key];
         assert.ok(meta && meta.file && meta.gzFile, `Missing manifest.shards.${key}`);
         assert.ok(ctx.exists(`public/corpus/${meta.file}`), `Missing public/corpus/${meta.file}`);
@@ -390,10 +390,10 @@ export const TIER3_TESTS = [
         assert.equal(ctx.statBytes(`public/corpus/${meta.file}`), meta.rawBytes, `rawBytes mismatch on ${meta.file}`);
         assert.equal(ctx.statBytes(`public/corpus/${meta.gzFile}`), meta.gzBytes, `gzBytes mismatch on ${meta.gzFile}`);
       }
-      // Verify gzip gunzip parity on shard-curated.json.gz
-      const plainCurated = ctx.readJson('public/corpus/shard-curated.json');
-      const { data: gzCurated } = ctx.readGzipJson('public/corpus/shard-curated.json.gz');
-      assert.equal(gzCurated.length, plainCurated.length, 'shard-curated.json.gz length mismatch');
+      // Verify gzip gunzip parity on shard-gretil.json.gz
+      const plainGretil = ctx.readJson('public/corpus/shard-gretil.json');
+      const { data: gzGretil } = ctx.readGzipJson('public/corpus/shard-gretil.json.gz');
+      assert.equal(gzGretil.length, plainGretil.length, 'shard-gretil.json.gz length mismatch');
 
       // Font integrity
       assert.equal(ctx.statBytes('public/fonts/NotoSansSiddham-Regular.woff2'), 47208, 'NotoSansSiddham-Regular.woff2 byte size mismatch');
@@ -492,7 +492,7 @@ export const TIER3_TESTS = [
 
       const dbSet = new Set(r1.databaseCounts.map((d) => d.dbId));
       assert.ok(dbSet.size >= 8, `Expected Uṣṇīṣavijayā across >= 8 DBs, got ${dbSet.size}`);
-      for (const req of ['curated_core', 'db4_84000', 'db9_rkts']) {
+      for (const req of ['db4_84000', 'db9_rkts']) {
         assert.ok(dbSet.has(req), `Uṣṇīṣavijayā search missing baseline ${req}`);
       }
       const rZh = searchMod.searchAllByDatabase(entries, [], '尊勝');
@@ -610,7 +610,7 @@ export const TIER3_TESTS = [
     async run(ctx) {
       const entries = await ctx.loadAllEntryShards();
       const cat = await ctx.loadTargetModule('src/core/databases/databaseCatalog.ts');
-      assert.equal(cat.DATABASE_CATALOG_LIST.length, 33, `Expected 33 catalog groups, got ${cat.DATABASE_CATALOG_LIST.length}`);
+      assert.equal(cat.DATABASE_CATALOG_LIST.length, 32, `Expected 32 catalog groups, got ${cat.DATABASE_CATALOG_LIST.length}`);
 
       const orphans = [];
       for (const e of entries) {
@@ -619,7 +619,7 @@ export const TIER3_TESTS = [
           orphans.push(`${e.id}:${raw}`);
         }
       }
-      assert.deepEqual(orphans.slice(0, 15), [], `Unregistered databaseId values silently falling back to curated_core: ${orphans.slice(0, 10).join(', ')}`);
+      assert.deepEqual(orphans.slice(0, 15), [], `Unregistered databaseId values: ${orphans.slice(0, 10).join(', ')}`);
 
       const searchSrc = ctx.readText('src/core/search/searchEngine.ts');
       for (const id of TIER5_DB_IDS) {
@@ -714,16 +714,16 @@ export const TIER3_TESTS = [
         assert.equal(provMod.hasEntryCompleteOriginalSanskrit(l.targetEntry), true);
       }
 
-      // Backlinks on flagship Uṣṇīṣavijayā & Sādhanamālā
-      const usnisa = entries.find((e) => e.id === 'usnisavijaya-dharani');
-      assert.ok(usnisa, 'Missing usnisavijaya-dharani');
+      // Backlinks on authoritative DB13 Uṣṇīṣavijayā & Sādhanamālā
+      const usnisa = entries.find((e) => e.id === 'db13-taisho-sd-T19n0974B_tt_1');
+      assert.ok(usnisa, 'Missing db13-taisho-sd-T19n0974B_tt_1');
       const usnisaBack = wikiMod.findBacklinksForSanskritEntry(
         usnisa,
         entries,
-        [{ id: 'T19n0967', collection: 'T', vol: 'T19', title: '佛頂尊勝陀羅尼經', byline: '佛陀波利譯', chars: 4000, dharani: 1 }],
+        [{ id: 'T19n0974B', collection: 'T', vol: 'T19', title: '佛頂尊勝陀羅尼', byline: '唐 不空譯', chars: 1800, dharani: 1 }],
         8
       );
-      assert.ok(usnisaBack.some((b) => b.codeId === 'T19n0967'), 'usnisavijaya-dharani backlinks missed T19n0967');
+      assert.ok(usnisaBack.some((b) => b.codeId === 'T19n0974B'), 'db13-taisho-sd-T19n0974B_tt_1 backlinks missed T19n0974B');
 
       // Non-Sanskrit entries MUST return [] for findBacklinksForSanskritEntry
       for (const dbId of ['db25_koryo_tripitaka', 'db24_jp_iiif_manuscripts']) {
@@ -781,11 +781,11 @@ export const TIER3_TESTS = [
       assert.equal(pLinks[0]?.targetEntry?.id, 'db15-jp-shingon-12deva-prthivi-long');
       assert.ok(!pLinks.some((l) => /安土地/.test(l.targetEntry.titleZh)));
 
-      // (b) DB1 Fangshan F28n1071_pF28p0006a1401 (Sitātapatrā) still ranks shurangama-sitatapatra-hrdaya #1
+      // (b) DB1 Fangshan F28n1071_pF28p0006a1401 (Sitātapatrā) ranks authoritative GRETIL canonical-gretil-sitatapatra #1
       const f0006 = entries.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0006a1401');
       assert.ok(f0006, 'Missing db1-fangshan-F28n1071_pF28p0006a1401');
       const sitaLinks = wikiMod.findSanskritLinksForEntry(f0006, entries, 4);
-      assert.equal(sitaLinks[0]?.targetEntry?.id, 'shurangama-sitatapatra-hrdaya');
+      assert.equal(sitaLinks[0]?.targetEntry?.id, 'canonical-gretil-sitatapatra');
 
       // (c) Generic Han stock mantra opening alone does not trigger false-positive collisions
       const genericLinks = wikiMod.findSanskritLinksForParagraph({

@@ -1306,15 +1306,10 @@ export const TIER1_TESTS = [
       const entries = await ctx.loadAllEntryShards();
       assert.ok(entries.length >= 4283, `Expected >= 4283 compiled shard entries, got ${entries.length}`);
 
-      // Verify zero cross-shard duplicate IDs across curated/12db/gretil and zero duplicates in curated/gretil/Tier4
-      const curatedIds = new Set(ctx.loadShardEntries('shard-curated.json').map((e) => e.id));
+      // Verify zero cross-shard duplicate IDs across gretil/12db and zero duplicates in gretil/Tier4
       const gretilIds = new Set(ctx.loadShardEntries('shard-gretil.json').map((e) => e.id));
       const db12Ids = new Set(ctx.loadShardEntries('shard-12db.json').map((e) => e.id));
-      assert.equal(curatedIds.size, ctx.loadShardEntries('shard-curated.json').length, 'Duplicate id inside shard-curated.json');
       assert.equal(gretilIds.size, ctx.loadShardEntries('shard-gretil.json').length, 'Duplicate id inside shard-gretil.json');
-      for (const id of curatedIds) {
-        assert.ok(!db12Ids.has(id) && !gretilIds.has(id), `Cross-shard duplicate id: ${id}`);
-      }
       for (const id of gretilIds) {
         assert.ok(!db12Ids.has(id), `Cross-shard duplicate id between gretil and 12db: ${id}`);
       }
@@ -1329,7 +1324,7 @@ export const TIER1_TESTS = [
     area: '1F',
     features: ['F22'],
     baseline: false,
-    title: 'Additive Tier 5 registry (14 DBs, ALL_DATABASES=30, DATABASE_CATALOG_LIST=33) & expanded corpus',
+    title: 'Additive Tier 5 registry (14 DBs, ALL_DATABASES=30, DATABASE_CATALOG_LIST=32) & expanded corpus',
     async run(ctx) {
       const reg = await ctx.loadTargetModule('src/data/unifiedCorpusRegistry.ts');
       const cat = await ctx.loadTargetModule('src/core/databases/databaseCatalog.ts');
@@ -1347,8 +1342,8 @@ export const TIER1_TESTS = [
       const uniqueAllIds = new Set(reg.ALL_DATABASES.map((d) => d.id));
       assert.equal(uniqueAllIds.size, 30, 'Duplicate IDs in ALL_DATABASES');
 
-      assert.equal(cat.DATABASE_CATALOG_LIST.length, 33, `Expected DATABASE_CATALOG_LIST.length === 33, got ${cat.DATABASE_CATALOG_LIST.length}`);
-      for (let i = 0; i < 33; i++) {
+      assert.equal(cat.DATABASE_CATALOG_LIST.length, 32, `Expected DATABASE_CATALOG_LIST.length === 32, got ${cat.DATABASE_CATALOG_LIST.length}`);
+      for (let i = 0; i < 32; i++) {
         assert.equal(cat.DATABASE_CATALOG_LIST[i].order, i, `DATABASE_CATALOG_LIST[${i}].order not contiguous`);
       }
       for (const id of TIER5_DB_IDS) {
@@ -1366,17 +1361,17 @@ export const TIER1_TESTS = [
     area: '1F',
     features: ['F23'],
     baseline: false,
-    title: 'manifest.json v2.0.0 schema, legacy 6 shards.* preserved, entryShards[] disk parity & lossless union',
+    title: 'manifest.json v2.0.0 schema, authoritative shards.* preserved, entryShards[] disk parity & lossless union',
     async run(ctx) {
       const manifest = ctx.loadManifest();
       assert.match(String(manifest.version || ''), /^2\./, `Expected manifest.json version 2.x, got ${manifest.version}`);
-      for (const legacyKey of ['curated', 'global12db', 'gretil', 'taishoIndex', 'searchIndex', 'sanskritLexicon']) {
-        assert.ok(manifest.shards?.[legacyKey], `Missing legacy manifest.shards.${legacyKey}`);
+      for (const legacyKey of ['gretil', 'global12db', 'taishoIndex', 'searchIndex', 'sanskritLexicon']) {
+        assert.ok(manifest.shards?.[legacyKey], `Missing manifest.shards.${legacyKey}`);
       }
-      assert.ok(Array.isArray(manifest.entryShards) && manifest.entryShards.length >= 9, `Expected >= 9 entryShards in manifest v2.0.0, got ${manifest.entryShards?.length}`);
+      assert.ok(Array.isArray(manifest.entryShards) && manifest.entryShards.length >= 8, `Expected >= 8 entryShards in manifest v2.0.0, got ${manifest.entryShards?.length}`);
 
       const shardIds = manifest.entryShards.map((s) => `${s.id} ${s.file}`).join(' ');
-      for (const required of ['shard-curated', 'shard-12db', 'shard-gretil', 'shard-tier4', 'shard-cat5-expansion', 'shard-tier5-sanskrit', 'shard-tier5-eastasia', 'shard-tier5-tibetan', 'shard-tier5-silkroad-pali']) {
+      for (const required of ['shard-gretil', 'shard-12db', 'shard-tier4', 'shard-cat5-expansion', 'shard-tier5-sanskrit', 'shard-tier5-eastasia', 'shard-tier5-tibetan', 'shard-tier5-silkroad-pali']) {
         assert.ok(shardIds.includes(required), `manifest.entryShards missing required shard family: ${required}`);
       }
 

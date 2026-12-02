@@ -34,9 +34,9 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v20';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v21';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '20';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '21';
 
 interface ManifestEntryShardDescriptor {
   id: string;
@@ -97,7 +97,7 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      for (let v = 1; v <= 19; v++) {
+      for (let v = 1; v <= 20; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
     }
@@ -312,14 +312,14 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         manifestShards = null;
       }
 
-      // Stage 1: Curated flagship dhāraṇīs (1.2 MB raw / 195 KB .gz)
-      const curatedRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-curated.json');
-      const curatedEntries = attachLazyWordsToEntries(curatedRes.data);
-      currentEntries = curatedEntries;
+      // Stage 1: GRETIL Authoritative Sanskrit Canon (298 entries, ~1.2 MiB .gz)
+      const gretilRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-gretil.json');
+      const gretilEntries = attachLazyWordsToEntries(gretilRes.data);
+      currentEntries = gretilEntries;
       currentStatus = {
         ...currentStatus,
-        loadedCount: curatedEntries.length,
-        source: curatedRes.fromCache ? 'cache-storage' : curatedRes.source,
+        loadedCount: gretilEntries.length,
+        source: gretilRes.fromCache ? 'cache-storage' : gretilRes.source,
       };
       notifyListeners();
       await yieldToMain(40);
@@ -366,9 +366,8 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
 
       // Stage 5+: Stream all remaining entry shards in manifest order
       const remainingDescriptors: ManifestEntryShardDescriptor[] = manifestShards
-        ? manifestShards.filter((s) => s.file !== 'shard-curated.json')
+        ? manifestShards.filter((s) => s.file !== 'shard-gretil.json' && s.file !== 'shard-curated.json')
         : [
-            { id: 'gretil', file: 'shard-gretil.json', gzFile: 'shard-gretil.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
             {
               id: 'global12db',
               file: 'shard-12db.json',
@@ -386,9 +385,9 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
             { id: 'tier5-silkroad-pali', file: 'shard-tier5-silkroad-pali.json', gzFile: 'shard-tier5-silkroad-pali.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
           ];
 
-      const fullCorpus: DharaniEntry[] = [...curatedEntries];
-      let allFromCache = curatedRes.fromCache;
-      let finalSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = curatedRes.source;
+      const fullCorpus: DharaniEntry[] = [...gretilEntries];
+      let allFromCache = gretilRes.fromCache;
+      let finalSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = gretilRes.source;
 
       for (const desc of remainingDescriptors) {
         const loaded = await loadEntryShardDescriptor(desc);

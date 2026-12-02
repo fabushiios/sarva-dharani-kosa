@@ -16,7 +16,6 @@ import zlib from 'node:zlib';
 import {
   BUILTIN_DHARANI_CORPUS,
   CORPUS_AUTHORITATIVE_STATS,
-  DHARANI_CATEGORIES,
 } from '../src/data/index';
 import { TAISHO_MIKKYO_FILE_INDEX } from '../src/data/kosa-generated/taishoMikkyoIndex';
 import { normalizeSearchText } from '../src/core/search/searchEngine';
@@ -25,7 +24,6 @@ import {
   UNIFIED_QUADRILINGUAL_GLOSSARY,
 } from '../src/data/unifiedCorpusRegistry';
 import { searchAllDatabases } from '../src/core/searchEngine';
-import { generateVerseChinesePhonetics } from '../src/core/sanskrit/phoneticMapper';
 import type { DharaniEntry, DharaniVerse } from '../src/types/kosaTypes';
 
 const ROOT_DIR = process.cwd();
@@ -84,19 +82,7 @@ interface EntryShardManifestRecord {
   gzBytes: number;
 }
 
-function isCuratedCorpusEntry(entry: DharaniEntry): boolean {
-  return (
-    entry.provenance.sourceType !== 'GLOBAL-12DB' &&
-    !entry.provenance.databaseId &&
-    entry.categoryId !== 'gretil-canonical'
-  );
-}
-
-function serializeVerse(
-  v: DharaniVerse,
-  includeWords: boolean,
-  preserveHandCraftedPhonetics: boolean
-): DharaniVerse {
+function serializeVerse(v: DharaniVerse, includeWords: boolean): DharaniVerse {
   const wordsDesc = Object.getOwnPropertyDescriptor(v, 'words');
   const hasExplicitWords =
     includeWords &&
@@ -106,30 +92,19 @@ function serializeVerse(
     wordsDesc.value.length > 0 &&
     v.fieldSources?.words !== 'derived-reference';
 
-  const autoPhon =
-    preserveHandCraftedPhonetics && v.iast ? generateVerseChinesePhonetics(v.iast, false) : null;
-
   const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
   const hasClassicalValue = Boolean(
     classicalDesc && 'value' in classicalDesc && classicalDesc.value
   );
   const hasExplicitClassical =
-    hasClassicalValue &&
-    (v.fieldSources?.classicalTranslitZh !== 'derived-reference' ||
-      (preserveHandCraftedPhonetics &&
-        autoPhon !== null &&
-        v.classicalTranslitZh !== autoPhon.classicalTranslitZh));
+    hasClassicalValue && v.fieldSources?.classicalTranslitZh !== 'derived-reference';
 
   const modernDesc = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
   const hasModernValue = Boolean(
     modernDesc && 'value' in modernDesc && modernDesc.value
   );
   const hasExplicitModern =
-    hasModernValue &&
-    (v.fieldSources?.modernPhoneticZh === 'db-original' ||
-      (preserveHandCraftedPhonetics &&
-        autoPhon !== null &&
-        v.modernPhoneticZh !== autoPhon.modernPhoneticZh));
+    hasModernValue && v.fieldSources?.modernPhoneticZh === 'db-original';
 
   const out: Record<string, unknown> = {
     id: v.id,
@@ -161,12 +136,9 @@ function serializeVerse(
 }
 
 function serializeEntry(entry: DharaniEntry, includeWords: boolean): DharaniEntry {
-  const preserveHandCraftedPhonetics = isCuratedCorpusEntry(entry);
   return {
     ...entry,
-    verses: entry.verses.map((v) =>
-      serializeVerse(v, includeWords, preserveHandCraftedPhonetics)
-    ),
+    verses: entry.verses.map((v) => serializeVerse(v, includeWords)),
   };
 }
 
@@ -297,7 +269,7 @@ function cleanStaleGeneratedShards() {
   if (!fs.existsSync(OUT_CORPUS_DIR)) return;
   for (const name of fs.readdirSync(OUT_CORPUS_DIR)) {
     if (
-      /^shard-(?:tier4|cat5-expansion|tier5-[a-z-]+)(?:-[a-z]|-p\d+)?\.json(?:\.gz)?$/.test(name) ||
+      /^shard-(?:curated|tier4|cat5-expansion|tier5-[a-z-]+)(?:-[a-z]|-p\d+)?\.json(?:\.gz)?$/.test(name) ||
       /^shard-12db-p\d+\.json\.gz$/.test(name)
     ) {
       fs.unlinkSync(path.join(OUT_CORPUS_DIR, name));
@@ -307,7 +279,7 @@ function cleanStaleGeneratedShards() {
 
 function buildCompactPrebuiltSearchIndex(
   entries: DharaniEntry[],
-  maxVersesPerNonCurated: number,
+  maxVersesPerEntry: number,
   maxVerseCharsPerEntry: number
 ) {
   const prebuiltEntryIndex: Array<{
@@ -319,7 +291,6 @@ function buildCompactPrebuiltSearchIndex(
   }> = [];
 
   for (const entry of entries) {
-    const isCurated = isCuratedCorpusEntry(entry);
     const normTitle = normalizeSearchText(
       `${entry.titleZh} ${entry.titleSanskritIast} ${entry.titleEnglish}`
     );
@@ -333,7 +304,7 @@ function buildCompactPrebuiltSearchIndex(
     const normVerses: string[] = [];
     const seenVerseNorm = new Set<string>();
     let verseCharsUsed = 0;
-    const maxV = isCurated ? entry.verses.length : Math.min(entry.verses.length, maxVersesPerNonCurated);
+    const maxV = Math.min(entry.verses.length, maxVersesPerEntry);
 
     for (let i = 0; i < maxV; i++) {
       const v = entry.verses[i];
@@ -343,10 +314,9 @@ function buildCompactPrebuiltSearchIndex(
       const modernDesc = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
       const modernStr =
         modernDesc && 'value' in modernDesc ? String(modernDesc.value || '') : '';
-      const meaningHint = isCurated ? v.meaningZh || '' : '';
-      const norm = normalizeSearchText(`${v.iast} ${classicalStr} ${modernStr} ${meaningHint}`);
+      const norm = normalizeSearchText(`${v.iast} ${classicalStr} ${modernStr}`);
       if (!norm || seenVerseNorm.has(norm)) continue;
-      if (!isCurated && verseCharsUsed + norm.length > maxVerseCharsPerEntry && normVerses.length >= 1) {
+      if (verseCharsUsed + norm.length > maxVerseCharsPerEntry && normVerses.length >= 1) {
         break;
       }
       seenVerseNorm.add(norm);
@@ -423,9 +393,8 @@ function main() {
 
   console.log(`[1/5] Partitioning ${BUILTIN_DHARANI_CORPUS.length} authoritative entries across bounded shards...`);
 
-  const curatedEntries: DharaniEntry[] = [];
-  const global12DbEntries: DharaniEntry[] = [];
   const gretilEntries: DharaniEntry[] = [];
+  const global12DbEntries: DharaniEntry[] = [];
   const tier4Entries: DharaniEntry[] = [];
   const cat5Entries: DharaniEntry[] = [];
   const tier5SanskritEntries: DharaniEntry[] = [];
@@ -449,17 +418,18 @@ function main() {
       tier4Entries.push(serializeEntry(entry, false));
     } else if (entry.provenance.sourceType === 'GLOBAL-12DB' || dbId) {
       global12DbEntries.push(serializeEntry(entry, false));
-    } else if (entry.categoryId === 'gretil-canonical') {
+    } else if (entry.categoryId === 'gretil-canonical' || entry.id.startsWith('gretil-')) {
       gretilEntries.push(serializeEntry(entry, false));
     } else {
-      curatedEntries.push(serializeEntry(entry, true));
+      throw new Error(
+        `Unattributed non-database entry found in BUILTIN_DHARANI_CORPUS: ${entry.id}`
+      );
     }
   }
 
   const totalPartitioned =
-    curatedEntries.length +
-    global12DbEntries.length +
     gretilEntries.length +
+    global12DbEntries.length +
     tier4Entries.length +
     cat5Entries.length +
     tier5SanskritEntries.length +
@@ -474,7 +444,7 @@ function main() {
   }
 
   console.log(
-    `  -> curated=${curatedEntries.length}, 12db=${global12DbEntries.length}, gretil=${gretilEntries.length}, tier4=${tier4Entries.length}, cat5=${cat5Entries.length}, t5-skt=${tier5SanskritEntries.length}, t5-ea=${tier5EastAsiaEntries.length}, t5-tib=${tier5TibetanEntries.length}, t5-srp=${tier5SilkRoadPaliEntries.length}`
+    `  -> gretil=${gretilEntries.length}, 12db=${global12DbEntries.length}, tier4=${tier4Entries.length}, cat5=${cat5Entries.length}, t5-skt=${tier5SanskritEntries.length}, t5-ea=${tier5EastAsiaEntries.length}, t5-tib=${tier5TibetanEntries.length}, t5-srp=${tier5SilkRoadPaliEntries.length}`
   );
 
   console.log('[2/5] Pre-computing normalized multi-script search index (bounded <= 35 MiB)...');
@@ -563,12 +533,11 @@ function main() {
 
   console.log('[3/5] Writing bounded cloud shards (.json, .json.gz, and <=12 MiB mobile sub-shards)...');
   const entryShards: EntryShardManifestRecord[] = [
-    ...emitBoundedEntryShard('curated', 'shard-curated', curatedEntries, { allowSplit: false }),
+    ...emitBoundedEntryShard('gretil', 'shard-gretil', gretilEntries, { allowSplit: false }),
     ...emitBoundedEntryShard('global12db', 'shard-12db', global12DbEntries, {
       allowSplit: false,
       forceMobileParts: true,
     }),
-    ...emitBoundedEntryShard('gretil', 'shard-gretil', gretilEntries, { allowSplit: false }),
     ...emitBoundedEntryShard('tier4', 'shard-tier4', tier4Entries),
     ...emitBoundedEntryShard('cat5-expansion', 'shard-cat5-expansion', cat5Entries),
     ...emitBoundedEntryShard('tier5-sanskrit', 'shard-tier5-sanskrit', tier5SanskritEntries),
@@ -581,9 +550,8 @@ function main() {
     ),
   ];
 
-  const sCurated = entryShards.find((s) => s.id === 'curated')!;
-  const s12Db = entryShards.find((s) => s.id === 'global12db')!;
   const sGretil = entryShards.find((s) => s.id === 'gretil')!;
+  const s12Db = entryShards.find((s) => s.id === 'global12db')!;
 
   const sTaisho = writeJsonAndGzip(
     path.join(OUT_CORPUS_DIR, 'shard-taisho-index.json'),
@@ -611,12 +579,12 @@ function main() {
     stats: CORPUS_AUTHORITATIVE_STATS,
     entryShards,
     shards: {
-      curated: {
-        file: sCurated.file,
-        gzFile: sCurated.gzFile,
-        count: sCurated.count,
-        rawBytes: sCurated.rawBytes,
-        gzBytes: sCurated.gzBytes,
+      gretil: {
+        file: sGretil.file,
+        gzFile: sGretil.gzFile,
+        count: sGretil.count,
+        rawBytes: sGretil.rawBytes,
+        gzBytes: sGretil.gzBytes,
       },
       global12db: {
         file: s12Db.file,
@@ -624,13 +592,6 @@ function main() {
         count: s12Db.count,
         rawBytes: s12Db.rawBytes,
         gzBytes: s12Db.gzBytes,
-      },
-      gretil: {
-        file: sGretil.file,
-        gzFile: sGretil.gzFile,
-        count: sGretil.count,
-        rawBytes: sGretil.rawBytes,
-        gzBytes: sGretil.gzBytes,
       },
       taishoIndex: {
         file: 'shard-taisho-index.json',
@@ -703,12 +664,9 @@ export const CORPUS_AUTHORITATIVE_STATS = ${JSON.stringify(CORPUS_AUTHORITATIVE_
     fastBootEntries.push(cloned);
   };
 
-  for (let i = 0; i < Math.min(6, curatedEntries.length); i++) {
-    addEntry(curatedEntries[i], i === 0);
-  }
-  for (const cat of DHARANI_CATEGORIES) {
-    const matches = BUILTIN_DHARANI_CORPUS.filter((e) => e.categoryId === cat.id).slice(0, 2);
-    for (const m of matches) addEntry(m, false);
+  // Seed flagship GRETIL authoritative Sanskrit entries first (entry #0 = Heart Sūtra GRETIL edition)
+  for (let i = 0; i < Math.min(6, gretilEntries.length); i++) {
+    addEntry(gretilEntries[i], i === 0, i > 0);
   }
   for (const dbId of CANONICAL_DATABASE_IDS) {
     const match = global12DbEntries.find((e) => e.provenance.databaseId === dbId);

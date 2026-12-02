@@ -1,10 +1,6 @@
 import type { DharaniEntry, DharaniVerse } from '../types/kosaTypes';
 import { DHARANI_CATEGORIES } from './categories';
-import { MAJOR_DHARANIS } from './kosa-corpus/major-dharanis';
-import { TEN_SMALL_DHARANIS } from './kosa-corpus/ten-small-dharanis';
-import { BUDDHAS_AND_PROTECTORS_DHARANIS } from './kosa-corpus/buddhas-bodhisattvas';
-import { EXPANDED_FAMOUS_DHARANIS } from './kosa-corpus/expanded-famous-dharanis';
-import { WORLD_ENCYCLOPEDIA_DHARANIS } from './kosa-corpus/world-mantras-encyclopedia';
+import { GRETIL_CANONICAL_DHARANIS } from './kosa-corpus/gretil-canon-adapter';
 import { TWELVE_DATABASES_ADAPTED_DHARANIS } from './kosa-corpus/twelve-databases-adapter';
 import { TIER4_DATABASES_ADAPTED_DHARANIS } from './kosa-corpus/tier4-databases-adapter';
 import { TIER5_SANSKRIT_ADAPTED_DHARANIS } from './kosa-corpus/tier5-sanskrit-adapter';
@@ -12,7 +8,6 @@ import { TIER5_EASTASIA_ADAPTED_DHARANIS } from './kosa-corpus/tier5-eastasia-ad
 import { TIER5_TIBETAN_ADAPTED_DHARANIS } from './kosa-corpus/tier5-tibetan-adapter';
 import { TIER5_SILKROAD_PALI_ADAPTED_DHARANIS } from './kosa-corpus/tier5-silkroad-pali-adapter';
 import { CAT5_DEEP_EXPANSION_ADAPTED_DHARANIS } from './kosa-corpus/category5-deep-expansion-adapter';
-import { GRETIL_CANONICAL_DHARANIS } from './kosa-corpus/gretil-canon-adapter';
 import { AUTHORITATIVE_CBETA_RECORDS } from './kosa-generated/cbetaAuthRecords';
 import { ALL_GRETIL_MANTRA_RECORDS } from './kosa-generated/gretilAllMantras';
 import {
@@ -21,7 +16,6 @@ import {
 } from './kosa-generated/taishoMikkyoIndex';
 
 import { buildWordGlossesFromIast } from '../core/sanskrit/phoneticMapper';
-import { applyCuratedCanon } from '../core/sources/applyCuratedCanon';
 
 export { DHARANI_CATEGORIES };
 
@@ -119,11 +113,7 @@ function attachLazyWordsIfNeeded(v: DharaniVerse): DharaniVerse {
 }
 
 const RAW_BUILTIN_DHARANI_CORPUS: DharaniEntry[] = [
-  ...MAJOR_DHARANIS,
-  ...TEN_SMALL_DHARANIS,
-  ...BUDDHAS_AND_PROTECTORS_DHARANIS,
-  ...EXPANDED_FAMOUS_DHARANIS,
-  ...WORLD_ENCYCLOPEDIA_DHARANIS,
+  ...GRETIL_CANONICAL_DHARANIS,
   ...TWELVE_DATABASES_ADAPTED_DHARANIS,
   ...TIER4_DATABASES_ADAPTED_DHARANIS,
   ...CAT5_DEEP_EXPANSION_ADAPTED_DHARANIS,
@@ -131,16 +121,12 @@ const RAW_BUILTIN_DHARANI_CORPUS: DharaniEntry[] = [
   ...TIER5_EASTASIA_ADAPTED_DHARANIS,
   ...TIER5_TIBETAN_ADAPTED_DHARANIS,
   ...TIER5_SILKROAD_PALI_ADAPTED_DHARANIS,
-  ...GRETIL_CANONICAL_DHARANIS,
 ];
 
-// Hand-authored entries are served with their source database's wording (applyCuratedCanon).
-export const BUILTIN_DHARANI_CORPUS: DharaniEntry[] = RAW_BUILTIN_DHARANI_CORPUS.map(applyCuratedCanon).map(
-  (entry) => ({
-    ...entry,
-    verses: entry.verses.map(attachLazyWordsIfNeeded),
-  })
-);
+export const BUILTIN_DHARANI_CORPUS: DharaniEntry[] = RAW_BUILTIN_DHARANI_CORPUS.map((entry) => ({
+  ...entry,
+  verses: entry.verses.map(attachLazyWordsIfNeeded),
+}));
 
 export const CORPUS_AUTHORITATIVE_STATS = {
   totalCuratedAndCanonicalEntries: BUILTIN_DHARANI_CORPUS.length,

@@ -70,7 +70,8 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(res.totalCount).toBeGreaterThan(10);
 
     const dbIds = res.databaseCounts.map((d) => d.dbId);
-    expect(dbIds).toContain('curated_core');
+    expect(dbIds).not.toContain('curated_core');
+    expect(dbIds).toContain('gretil_canon');
     expect(dbIds).toContain('cbeta_canon');
     expect(dbIds).toContain('db1_fangshan');
 
@@ -213,7 +214,7 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
   });
 
   it('6. Obsidian-style Smart Bidirectional Wiki-Links link Chinese sutra mantras <-> authentic Sanskrit dhāraṇīs', () => {
-    // (a) Chinese Great Compassion mantra inside T20n1060 links to authentic Sanskrit 大悲咒
+    // (a) Chinese Great Compassion mantra inside T20n1060 links to authentic DB16/DB15/DB13 Sanskrit 大悲咒
     const paraLinks = findSanskritLinksForParagraph({
       paragraphText:
         '南無喝囉怛那哆囉夜耶 南無阿唎耶 婆盧羯帝爍鉢囉耶 菩提薩埵婆耶 摩訶薩埵婆耶 摩訶迦盧尼迦耶 唵 薩皤囉罰曳 數怛那怛寫',
@@ -224,15 +225,25 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
       limit: 3,
     });
     expect(paraLinks.length).toBeGreaterThan(0);
-    expect(paraLinks.some((l) => l.targetEntry.id === 'nilakantha-mahakaruna-dharani')).toBe(true);
+    expect(
+      paraLinks.some(
+        (l) =>
+          l.targetEntry.id === 'db16-dm-ext-SA_K12__gama_N_laka__hadh_ra__' ||
+          l.targetEntry.id === 'db15-vm-nilakantha-dharani'
+      )
+    ).toBe(true);
 
-    // (b) T20n1092 《不空羂索神变真言经》 entry-level links find authentic Sanskrit 不空羂索心王母陀罗尼
+    // (b) T20n1092 《不空羂索神变真言经》 entry-level links find authentic GRETIL/DB16 不空羂索 Sanskrit editions
     const t1092Entry = buildReaderEntryFromCanonItem(SAMPLE_CANON[0], null);
     const t1092Links = findSanskritLinksForEntry(t1092Entry, BUILTIN_DHARANI_CORPUS, 4);
-    expect(t1092Links.some((l) => l.targetEntry.id === 'amoghapasa-hrdaya')).toBe(true);
+    expect(
+      t1092Links.some((l) => l.targetEntry.id === 'canonical-gretil-amoghapasa-hrdaya')
+    ).toBe(true);
 
-    // (c) Backlinks on 不空羂索心王母陀罗尼 point back to CBETA T20n1092
-    const amoghapasa = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'amoghapasa-hrdaya')!;
+    // (c) Backlinks on authentic GRETIL 不空羂索心王陀罗尼经 point back to CBETA T20n1092
+    const amoghapasa = BUILTIN_DHARANI_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-amoghapasa-hrdaya'
+    )!;
     const backlinks = findBacklinksForSanskritEntry(
       amoghapasa,
       BUILTIN_DHARANI_CORPUS,
@@ -241,11 +252,11 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     );
     expect(backlinks.some((b) => b.kind === 'canon-scripture' && b.codeId === 'T20n1092')).toBe(true);
 
-    // (d) DB1 F28n1071 anthology entry 0006a14 (大白伞盖) links #1 to Sitātapatrā/Śūraṅgama Sanskrit (NOT unrelated F28n1071 dharanis!)
+    // (d) DB1 F28n1071 anthology entry 0006a14 (大白伞盖) links #1 to authentic GRETIL Sitātapatrā Sanskrit (NOT unrelated F28n1071 dharanis!)
     const fs14 = BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('0006a14'))!;
     const fs14Links = findSanskritLinksForEntry(fs14, BUILTIN_DHARANI_CORPUS, 4);
     expect(fs14Links.length).toBeGreaterThan(0);
-    expect(fs14Links[0].targetEntry.id).toBe('shurangama-sitatapatra-hrdaya');
+    expect(fs14Links[0].targetEntry.id).toBe('canonical-gretil-sitatapatra');
   });
 
   it('7. Word-style in-directory search preserves exact sequential roll/line order inside DB1 Fangshan', () => {

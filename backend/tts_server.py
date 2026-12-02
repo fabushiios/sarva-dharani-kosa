@@ -503,7 +503,7 @@ def _get_corpus_index_cache() -> dict[str, Any]:
             if isinstance(desc, dict) and desc.get("file"):
                 shard_files.append(str(desc["file"]))
     else:
-        shard_files = ["shard-curated.json", "shard-12db.json", "shard-gretil.json"]
+        shard_files = ["shard-gretil.json", "shard-12db.json"]
 
     entries_by_id: dict[str, dict[str, Any]] = {}
     for fname in shard_files:

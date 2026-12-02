@@ -879,18 +879,18 @@ export const TIER2_TESTS = [
     category: 'B5',
     features: ['F4', 'F17', 'F26'],
     baseline: true,
-    title: 'Hydrated WordGloss audit (100% curated + Tier 5/Cat V + sampled DB1–16): non-empty & zero banned placeholders',
+    title: 'Hydrated WordGloss audit (100% GRETIL + Tier 5/Cat V + sampled DB1–16): non-empty & zero banned placeholders',
     async run(ctx) {
       const rawEntries = await ctx.loadAllEntryShards();
       const { attachLazyWordsToEntries } = await ctx.loadEngineModule('src/data/firstScreenCorpus.ts');
-      const curated = rawEntries.filter((e) => !e.provenance?.databaseId || e.provenance.databaseId === 'curated_core');
+      const gretil = rawEntries.filter((e) => !e.provenance?.databaseId || e.categoryId === 'gretil-canonical');
       const tier5Cat5 = rawEntries.filter(isTier5OrCat5Entry);
       const otherEntries = rawEntries.filter((e) => e.provenance?.databaseId && !isTier5OrCat5Entry(e));
       const otherSample = sampleDeterministically(otherEntries, 150);
 
-      // Audit 100% of verses for ALL curated & Tier 5/Cat V entries (no .slice(0, 3) truncation!)
+      // Audit 100% of verses for ALL GRETIL & Tier 5/Cat V entries (no .slice(0, 3) truncation!)
       const auditSet = attachLazyWordsToEntries([
-        ...[...curated, ...tier5Cat5].map((e) => ({
+        ...[...gretil, ...tier5Cat5].map((e) => ({
           ...e,
           verses: Array.isArray(e.verses) ? e.verses.map((v) => ({ ...v })) : [],
         })),

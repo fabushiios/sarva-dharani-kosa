@@ -69,7 +69,8 @@ describe('Tier 5 Platform Integration (M6: F22–F26)', () => {
     expect(ALL_DATABASES).toHaveLength(30);
     expect(new Set(ALL_DATABASES.map((d) => d.id)).size).toBe(30);
 
-    expect(DATABASE_CATALOG_LIST).toHaveLength(33);
+    expect(DATABASE_CATALOG_LIST).toHaveLength(32);
+    expect(DATABASE_CATALOG_LIST[0].id).toBe('gretil_canon');
     DATABASE_CATALOG_LIST.forEach((item, i) => {
       expect(item.order).toBe(i);
       expect(DATABASE_CATALOG_MAP[item.id].labelZh.length).toBeGreaterThan(0);
@@ -79,17 +80,19 @@ describe('Tier 5 Platform Integration (M6: F22–F26)', () => {
     }
   });
 
-  it('verifies Manifest v2.0.0 bounded shards, DB1–DB12 shard-12db.json purity (< 50 MB), and CacheStorage v20', () => {
-    expect(CORPUS_CACHE_BUCKET).toBe('sarva-dharani-corpus-v20');
+  it('verifies Manifest v2.0.0 bounded shards, DB1–DB12 shard-12db.json purity (< 50 MB), and CacheStorage v21', () => {
+    expect(CORPUS_CACHE_BUCKET).toBe('sarva-dharani-corpus-v21');
 
     const corpusDir = path.resolve(process.cwd(), 'public', 'corpus');
     const manifest = JSON.parse(fs.readFileSync(path.join(corpusDir, 'manifest.json'), 'utf8'));
     expect(manifest.version).toMatch(/^2\./);
-    for (const key of ['curated', 'global12db', 'gretil', 'taishoIndex', 'searchIndex', 'sanskritLexicon']) {
+    expect(manifest.shards.curated).toBeUndefined();
+    for (const key of ['gretil', 'global12db', 'taishoIndex', 'searchIndex', 'sanskritLexicon']) {
       expect(manifest.shards[key]).toBeDefined();
     }
     expect(Array.isArray(manifest.entryShards)).toBe(true);
-    expect(manifest.entryShards.length).toBeGreaterThanOrEqual(9);
+    expect(manifest.entryShards.length).toBeGreaterThanOrEqual(8);
+    expect(manifest.entryShards[0].id).toBe('gretil');
 
     const shard12Size = fs.statSync(path.join(corpusDir, 'shard-12db.json')).size;
     expect(shard12Size).toBeLessThan(50_000_000);

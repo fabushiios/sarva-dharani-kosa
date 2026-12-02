@@ -551,6 +551,8 @@ def load_first_screen_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
 
 def load_curated_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
     path = repo_root / "public" / "corpus" / "shard-curated.json"
+    if not path.exists():
+        return []
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, list):
         raise ValueError(f"{path} did not contain a JSON list")
@@ -559,6 +561,8 @@ def load_curated_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
 
 def load_citation_check(repo_root: pathlib.Path) -> dict[str, dict[str, Any]]:
     ts_path = repo_root / "src" / "data" / "kosa-generated" / "citationCheck.ts"
+    if not ts_path.exists():
+        return {}
     txt = ts_path.read_text(encoding="utf-8")
     m = re.search(r"export\s+const\s+CITATION_CHECK[^=]*=\s*(\{.*\});", txt, re.S)
     if not m:

@@ -3,7 +3,7 @@
  *
  * Google-Style Database-Grouped Full Search Results Workspace:
  * - Clean horizontal database tabs with live hit counts:
- *     `全部结果` | `核心梵本` | `CBETA 藏经` | `DB1 房山石经` | `DB2 大正古译` | `DB3 DSBC` | ...
+ *     `全部结果` | `GRETIL 梵本` | `CBETA 藏经` | `DB1 房山石经` | `DB2 大正古译` | `DB3 DSBC` | ...
  * - Left sidebar strictly lists matched DATABASES (no empty 21-category clutter!)
  * - Clean Google-style result cards with database breadcrumb, highlighted title & authentic
  *   database-original snippet, paginated rendering (30 per page) for 0ms lag

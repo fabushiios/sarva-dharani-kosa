@@ -75,7 +75,7 @@ describe('Siddhaṃ Unicode, Font Coverage & Corpus Philological Accuracy', () =
     const shardFiles: string[] =
       Array.isArray(manifest?.entryShards) && manifest.entryShards.length > 0
         ? manifest.entryShards.map((s: { file: string }) => s.file)
-        : ['shard-curated.json', 'shard-12db.json', 'shard-gretil.json'];
+        : ['shard-gretil.json', 'shard-12db.json'];
 
     let entryCount = 0;
     let verseCount = 0;
@@ -87,7 +87,7 @@ describe('Siddhaṃ Unicode, Font Coverage & Corpus Philological Accuracy', () =
       const entries = JSON.parse(fs.readFileSync(path.join(corpusDir, file), 'utf8'));
       for (const entry of entries) {
         entryCount++;
-        if (file === 'shard-curated.json' || file === 'shard-gretil.json') {
+        if (file === 'shard-gretil.json') {
           expect(entry.verses.length, `Entry ${entry.id} has empty verses`).toBeGreaterThan(0);
         }
         for (const verse of entry.verses) {

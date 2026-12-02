@@ -38,7 +38,7 @@ describe('Search Jump-to-Title & Mobile Docked Persistent Audio Bar Regressions'
     });
 
     it('keeps matchedVerseId undefined for title, colloquial alias, Taishō ID, and deity searches', () => {
-      const titleQueries = ['大悲咒', '尊胜', '心经', 'T20n1060', '观自在'];
+      const titleQueries = ['心经', 'T08n0251', '大白伞盖', '药师', '无量寿'];
       for (const query of titleQueries) {
         const items = getSearchSuggestions(FIRST_SCREEN_CORPUS, query, 8);
         const canonItems = items.filter((it) => it.kind === 'canon-entry');
