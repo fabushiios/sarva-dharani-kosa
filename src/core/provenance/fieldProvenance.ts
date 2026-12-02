@@ -165,15 +165,17 @@ export function resolveEffectiveVerseFields(
     hasOwnConcreteValue(verse, 'classicalTranslitZh') &&
     Boolean(verse.classicalTranslitZh?.trim()) &&
     !verse.classicalTranslitZh.startsWith('【GRETIL');
+  const hasOriginalClassical =
+    (rawClassicalOrigin === 'db-original' || rawClassicalOrigin === 'mixed') &&
+    hasConcreteClassical;
 
-  // Compute algorithmic phonetics ONLY when concrete text is absent on the verse
+  // Compute algorithmic modern pronunciation ONLY when concrete text is absent on the verse.
+  // Never reverse-transliterate Sanskrit IAST into synthetic ancient Chinese transliteration.
   const needAutoModern = !hasConcreteModern;
-  const needAutoClassical = !hasConcreteClassical;
 
-  const autoPhonetics =
-    needAutoModern || needAutoClassical
-      ? generateVerseChinesePhonetics(verse.iast, showPhoneticIastBracket)
-      : null;
+  const autoPhonetics = needAutoModern
+    ? generateVerseChinesePhonetics(verse.iast, showPhoneticIastBracket)
+    : null;
 
   const modernPhoneticZh = hasConcreteModern
     ? formatModernPhoneticWithIastOption(
@@ -183,16 +185,13 @@ export function resolveEffectiveVerseFields(
       )
     : autoPhonetics!.modernPhoneticZh;
 
-  const classicalTranslitZh = hasConcreteClassical
-    ? verse.classicalTranslitZh
-    : autoPhonetics!.classicalTranslitZh;
+  const classicalTranslitZh = hasOriginalClassical ? verse.classicalTranslitZh : '';
 
   const modernPhoneticOrigin: FieldOrigin =
     rawModernOrigin === 'db-original' && !hasConcreteModern ? 'derived-reference' : rawModernOrigin;
-  const classicalTranslitOrigin: FieldOrigin =
-    rawClassicalOrigin === 'db-original' && !hasConcreteClassical
-      ? 'derived-reference'
-      : rawClassicalOrigin;
+  const classicalTranslitOrigin: FieldOrigin = hasOriginalClassical
+    ? rawClassicalOrigin
+    : 'derived-reference';
 
   const ipaOrigin = resolveVerseFieldOrigin(verse, 'ipa');
   const ipaText = iastToIpa(verse.iast);
@@ -1192,7 +1191,7 @@ export function getFieldProvenanceTooltip(
     case 'modernPhoneticZh':
       return '【处理参考】原数据库未载梵音拼读，此项由系统据梵文经声明学规则自动拼读生成，仅供参考。';
     case 'classicalTranslitZh':
-      return '【处理参考】原数据库无汉译音译文，此项由系统按唐宋译经对音规则自动拟音生成，仅供参考。';
+      return '原数据库未载古汉语音译，系统不作反推。';
     case 'iast':
       return '【处理参考】原数据库仅存汉译/藏译音写，此梵文 IAST 由系统根据对音规则重构还原，仅供参考。';
     case 'siddham':

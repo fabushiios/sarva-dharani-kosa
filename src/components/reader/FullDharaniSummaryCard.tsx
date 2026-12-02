@@ -131,7 +131,13 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       if (config.showModernPhoneticZh) modernPhoneticList.push(eff.modernPhoneticZh);
       if (config.showDevanagari) devanagariList.push(eff.devanagariText);
       if (config.showIast) iastList.push(eff.iastText);
-      if (config.showClassicalZh) classicalZhList.push(eff.classicalTranslitZh);
+      if (
+        config.showClassicalZh &&
+        eff.classicalTranslitOrigin !== 'derived-reference' &&
+        eff.classicalTranslitZh.trim()
+      ) {
+        classicalZhList.push(eff.classicalTranslitZh);
+      }
       if (config.showIpa) ipaList.push(eff.ipaText);
       if (config.showMeaningZh) meaningZhList.push(eff.meaningZh);
       if (config.showMeaningEn) meaningEnList.push(eff.meaningEn);
@@ -422,7 +428,13 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     const modernFull =
       combined.modernPhoneticFull || resolvedAll.map((r) => r.modernPhoneticZh).join(' ｜ ');
     const classicalFull =
-      combined.classicalZhFull || resolvedAll.map((r) => r.classicalTranslitZh).join(' ｜ ');
+      provSummary.byField.classicalTranslitZh === 'derived-reference'
+        ? ''
+        : combined.classicalZhFull ||
+          resolvedAll
+            .map((r) => (r.classicalTranslitOrigin !== 'derived-reference' ? r.classicalTranslitZh : ''))
+            .filter(Boolean)
+            .join(' ｜ ');
     const meaningZhFull =
       combined.meaningZhFull || resolvedAll.map((r) => r.meaningZh).filter(Boolean).join(' ｜ ');
     const meaningEnFull =
@@ -438,7 +450,9 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           ? 'CBETA悉昙字表转写'
           : originCopyTag(provSummary.byField.iast)
       }】\n${iastFull}`,
-      `【古汉语音译 · ${originCopyTag(provSummary.byField.classicalTranslitZh)}】\n${classicalFull}`,
+      ...(classicalFull
+        ? [`【古汉语音译 · ${originCopyTag(provSummary.byField.classicalTranslitZh)}】\n${classicalFull}`]
+        : []),
       `【国际音标 IPA · ${originCopyTag(provSummary.byField.ipa)}】\n${ipaFull}`,
       ...(meaningZhFull ? [`【汉文义译】\n${meaningZhFull}`] : []),
       ...(meaningEnFull ? [`【English】\n${meaningEnFull}`] : []),
@@ -683,7 +697,9 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         </div>
       )}
 
-      {canShowSummaryRow(config.showClassicalZh, provSummary.byField.classicalTranslitZh) && (
+      {canShowSummaryRow(config.showClassicalZh, provSummary.byField.classicalTranslitZh) &&
+        provSummary.byField.classicalTranslitZh !== 'derived-reference' &&
+        combined.classicalZhFull.trim().length > 0 && (
         <div className={`script-row ${rowOriginClass(provSummary.byField.classicalTranslitZh)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
             <span>古汉语音译</span>

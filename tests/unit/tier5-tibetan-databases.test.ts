@@ -563,21 +563,17 @@ describe('Milestone M3 — Category III Tibetan Databases (DB26–DB28)', () => 
           expect(BMP_COMPAT_RE.test(verseAux), `BMP compat in aux ${v.id}`).toBe(false);
           expect(UNRESOLVED_GAIJI_RE.test(verseAux), `unresolved gaiji in aux ${v.id}`).toBe(false);
 
-          // Audit 100% of unique v.iast through classicalTranslitZh (ZERO modulo sampling!)
+          // Verify Tibetan DB26–DB28 entries never reverse-transliterate Sanskrit IAST into synthetic ancient Chinese
           if (!checkedPhonIast.has(v.iast)) {
             checkedPhonIast.add(v.iast);
-            const zh = v.classicalTranslitZh;
-            expect(FANQIE_TONE_LEAK_RE.test(zh), `fanqie leak in ${v.id}`).toBe(false);
-            expect(zh, `bad Tang translit in ${v.id}`).not.toMatch(/拿喃|毗耶入/);
-            expect(BMP_COMPAT_RE.test(zh), `BMP compat in zh ${v.id}`).toBe(false);
-            expect(PUA_RE.test(zh), `PUA in zh ${v.id}`).toBe(false);
-            expect(LONE_SURROGATE_RE.test(zh), `lone surrogate in zh ${v.id}`).toBe(false);
+            expect(v.classicalTranslitZh, `unexpected synthetic classicalTranslitZh in ${v.id}`).toBe('');
 
-            // Spot-check full 5-engine resolveEffectiveVerseFields integration
+            // Spot-check full resolveEffectiveVerseFields integration
             if (effChecked < 100) {
               effChecked++;
               const eff = resolveEffectiveVerseFields(v, false);
-              expect(eff.classicalTranslitZh.length).toBeGreaterThan(0);
+              expect(eff.classicalTranslitZh).toBe('');
+              expect(eff.modernPhoneticZh.length).toBeGreaterThan(0);
               expect(eff.siddhamText.length).toBeGreaterThan(0);
             }
           }

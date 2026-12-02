@@ -249,20 +249,6 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                   <PhoneticText text={playbackState.currentSyllableModernZh} />
                 </span>
                 <span
-                  style={{
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    color: 'var(--accent-vermilion)',
-                    background: 'var(--accent-vermilion-soft)',
-                    padding: '0.08rem 0.42rem',
-                    borderRadius: '4px',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  古：{playbackState.currentSyllableClassicalZh}
-                </span>
-                <span
                   className="ipa-text"
                   style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', flexShrink: 0 }}
                 >

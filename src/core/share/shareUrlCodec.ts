@@ -172,7 +172,7 @@ export function synthesizeEntryFromCustomDeepLink(
   const verses: DharaniVerse[] = lines.map((lineIast, idx) => {
     const syls = enrichSyllablesWithPhonetics(analyzeSanskritProsody(lineIast));
     const modernPhoneticZh = syls.map((s) => s.modernZh).join(' ');
-    const classicalTranslitZh = syls.map((s) => s.classicalZh).join('');
+    const classicalTranslitZh = '';
     return {
       id: `${payload.entryId}-v-${idx + 1}`,
       index: idx + 1,

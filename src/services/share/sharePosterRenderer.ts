@@ -792,9 +792,8 @@ function buildPreparedVerseCards(
     const modernStr = isPartialVerse
       ? activeBlocks.map((b) => b.modernZh).join(' ')
       : eff.modernPhoneticZh;
-    const classicalStr = isPartialVerse
-      ? activeBlocks.map((b) => b.classicalZh).join(' ')
-      : eff.classicalTranslitZh;
+    const classicalStr =
+      eff.classicalTranslitOrigin !== 'derived-reference' ? eff.classicalTranslitZh : '';
     const ipaStr = isPartialVerse ? activeBlocks.map((b) => b.ipa).join(' ') : eff.ipaText;
 
     const rows: PreparedVerseRow[] = [];
@@ -969,7 +968,6 @@ function computeGridMetrics(
   if (layers.showSiddham) tileH += Math.round(82 * scale);
   if (layers.showDevanagari) tileH += Math.round(40 * scale);
   if (layers.showModernPhoneticZh) tileH += Math.round(42 * scale);
-  if (layers.showClassicalZh) tileH += Math.round(38 * scale);
   if (layers.showIast) tileH += Math.round(36 * scale);
   if (layers.showIpa) tileH += Math.round(30 * scale);
   tileH = Math.max(Math.round(136 * scale), tileH);
@@ -1442,17 +1440,16 @@ function buildCompactInterlinearBands(
             maxW = Math.max(maxW, phonW);
           }
         }
-        if (opts.layers.showClassicalZh) {
-          const cText =
-            activeBlocks.length === 1 && eff.classicalTranslitZh.trim()
-              ? eff.classicalTranslitZh.trim()
-              : blk.classicalZh.trim();
-          if (cText) {
-            classicalZh = cText;
-            ctx.font = classicalFont;
-            classicalW = Math.ceil(ctx.measureText(classicalZh).width) + 2;
-            maxW = Math.max(maxW, classicalW);
-          }
+        if (
+          opts.layers.showClassicalZh &&
+          eff.classicalTranslitOrigin !== 'derived-reference' &&
+          activeBlocks.length === 1 &&
+          eff.classicalTranslitZh.trim()
+        ) {
+          classicalZh = eff.classicalTranslitZh.trim();
+          ctx.font = classicalFont;
+          classicalW = Math.ceil(ctx.measureText(classicalZh).width) + 2;
+          maxW = Math.max(maxW, classicalW);
         }
         if (opts.layers.showIpa && blk.ipa.trim()) {
           ipa = `/${blk.ipa.trim()}/`;
@@ -3025,20 +3022,6 @@ export async function renderPlannedPosterPage(
             ctx.textAlign = 'center';
           }
           innerY += Math.round(40 * scale);
-        }
-
-        if (opts.layers.showClassicalZh && blk.classicalZh) {
-          const fs = Math.round(24 * scale);
-          ctx.font = `700 ${fs}px ${FONT_STACK_ZH_SERIF}`;
-          ctx.fillStyle = palette.vermilion;
-          ctx.textBaseline = 'middle';
-          ctx.fillText(
-            `古：${blk.classicalZh}`,
-            centerX,
-            innerY + Math.round(17 * scale),
-            maxTileTextW
-          );
-          innerY += Math.round(36 * scale);
         }
 
         if (opts.layers.showIast) {

@@ -262,7 +262,7 @@ export function buildCompiledDharaniEntry(params: {
       id: `${computedId}-v${idx + 1}`,
       index: idx + 1,
       iast: clauseIast,
-      classicalTranslitZh: customClassical || autoPhonetics.classicalTranslitZh,
+      classicalTranslitZh: customClassical,
       modernPhoneticZh: customModern || autoPhonetics.modernPhoneticZh,
       meaningZh: customMeaning || autoMeaning.meaningZh,
       meaningEn: autoMeaning.meaningEn || 'Compiled Sanskrit mantra clause.',
@@ -564,7 +564,9 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
       lines.push(`天城梵文：${m.devanagariFull}`);
       lines.push(`梵文IAST：${m.verse.iast}`);
       lines.push(`梵音拼读：${m.displayModernPhoneticZh}`);
-      lines.push(`古汉音译：${m.verse.classicalTranslitZh}`);
+      if (m.verse.classicalTranslitZh.trim()) {
+        lines.push(`古汉音译：${m.verse.classicalTranslitZh}`);
+      }
       lines.push(`国际音标：/${m.ipaOut}/`);
       if (m.verse.meaningZh) {
         lines.push(`汉文释义：${m.verse.meaningZh}`);
@@ -855,12 +857,12 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
 
               <div>
                 <label htmlFor="compiler-translit-input" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                  自定义唐宋古汉语音译（多句请按行对应，留空自动对音）：
+                  自定义古汉语音译（选填，多句请按行对应，留空不反推）：
                 </label>
                 <textarea
                   id="compiler-translit-input"
                   rows={2}
-                  placeholder={verseModels[0]?.verse.classicalTranslitZh || '自动悉昙唐音对音'}
+                  placeholder="如需对照古译可手动录入，留空不自动反推古音译"
                   className="text-input"
                   style={{ marginTop: '0.2rem', lineHeight: 1.45 }}
                   value={translitZh}
@@ -1124,9 +1126,6 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                         <span className="spotlight-token-chip" style={{ color: 'var(--accent-jade)', fontWeight: 700 }}>
                           {playbackState.currentSyllableModernZh}
                         </span>
-                        <span className="spotlight-token-chip" style={{ color: 'var(--accent-vermilion)' }}>
-                          古：{playbackState.currentSyllableClassicalZh}
-                        </span>
                       </div>
                     </div>
                   )}
@@ -1273,19 +1272,21 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                     </div>
                   </div>
 
-                  {/* 5. Classical Tang-Song Chinese Transliteration */}
-                  <div className={`script-row ${m.hasCustomClassical ? 'is-original-row' : 'is-reference-row'}`}>
-                    <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
-                      <span>古汉语音译</span>
-                      <ProvenanceBadge
-                        state={m.hasCustomClassical ? 'db-original' : 'derived-reference'}
-                        field="classicalTranslitZh"
-                        compact
-                        customLabel={m.hasCustomClassical ? '● 手动指定' : '◇ 唐音对音'}
-                      />
-                    </span>
-                    <div className="script-content-classical-zh">{m.verse.classicalTranslitZh}</div>
-                  </div>
+                  {/* 5. Classical Chinese Transliteration (shown ONLY if explicitly supplied by user) */}
+                  {m.hasCustomClassical && m.verse.classicalTranslitZh.trim().length > 0 && (
+                    <div className="script-row is-original-row">
+                      <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
+                        <span>古汉语音译</span>
+                        <ProvenanceBadge
+                          state="db-original"
+                          field="classicalTranslitZh"
+                          compact
+                          customLabel="● 手动指定"
+                        />
+                      </span>
+                      <div className="script-content-classical-zh">{m.verse.classicalTranslitZh}</div>
+                    </div>
+                  )}
 
                   {/* 6. International Phonetic Alphabet (IPA) */}
                   <div className="script-row is-reference-row">
@@ -1342,7 +1343,6 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                             <span className="syl-modern-zh">
                               <PhoneticText text={syl.modernZh} />
                             </span>
-                            <span className="syl-tang-zh">{syl.classicalZh}</span>
                             <span className="syl-ipa">[{syl.ipa}]</span>
                           </button>
                         );

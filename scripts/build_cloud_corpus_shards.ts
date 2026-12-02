@@ -730,13 +730,8 @@ Object.defineProperties(LAZY_VERSE_PROTO, {
   classicalTranslitZh: {
     enumerable: false,
     configurable: true,
-    get(this: DharaniVerse) {
-      if (!this.iast || !this.iast.trim()) return '';
-      const memo = getLazyVerseMemo(this);
-      if (!memo.phonetics) {
-        memo.phonetics = generateVerseChinesePhonetics(this.iast);
-      }
-      return memo.phonetics.classicalTranslitZh;
+    get() {
+      return '';
     },
   },
   modernPhoneticZh: {

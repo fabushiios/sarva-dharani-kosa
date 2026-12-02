@@ -58,7 +58,7 @@ function makeLazyGretilVerse(params: {
       enumerable: true,
       configurable: true,
       get() {
-        return getPhon().classicalTranslitZh;
+        return '';
       },
     },
     modernPhoneticZh: {

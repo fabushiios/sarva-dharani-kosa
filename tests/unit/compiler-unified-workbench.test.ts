@@ -77,7 +77,7 @@ describe('Unified Sanskrit Compiler & Full-Dharani Pronunciation Workbench', () 
     expect(entryA.taishoNo).toBe('LOCAL-DRAFT');
     expect(entryA.provenance.sourceType).toBe('LOCAL-USER-DRAFT');
     expect(entryA.verses[0].modernPhoneticZh.length).toBeGreaterThan(2);
-    expect(entryA.verses[3].classicalTranslitZh.length).toBeGreaterThan(2);
+    expect(entryA.verses[3].classicalTranslitZh).toBe('');
 
     const entryB = buildCompiledDharaniEntry({
       titleZh: '药师琉璃光如来灌顶真言',

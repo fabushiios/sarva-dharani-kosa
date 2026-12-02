@@ -115,7 +115,7 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     expect(resolved.modernPhoneticZh).toBe(expectedPhon.modernPhoneticZh);
 
     expect(resolved.classicalTranslitOrigin).toBe('derived-reference');
-    expect(resolved.classicalTranslitZh).toBe(expectedPhon.classicalTranslitZh);
+    expect(resolved.classicalTranslitZh).toBe('');
 
     expect(resolved.devanagariOrigin).toBe('derived-reference');
     expect(resolved.ipaOrigin).toBe('derived-reference');
@@ -435,6 +435,34 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     );
     expect(fangshanSummaryHtml).toContain(fangshan141.verses[0].classicalTranslitZh);
     expect(fangshanSummaryHtml).not.toContain('stryadhvikānāṃ');
+
+    // Pure Sanskrit GRETIL entry MUST NOT reverse-transliterate to synthetic 古汉语音译 in Summary or VerseBlock
+    const gretilHeart = FIRST_SCREEN_CORPUS[0];
+    const gretilSummaryHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: gretilHeart,
+        config: defaultConfig,
+        onToggleBracketIast: () => {},
+      })
+    );
+    expect(gretilSummaryHtml).not.toContain('古汉语音译');
+    expect(gretilSummaryHtml).not.toContain('钵啰枳若');
+    const gretilVerseHtml = renderToStaticMarkup(
+      React.createElement(VerseBlock, {
+        verse: gretilHeart.verses[0],
+        config: defaultConfig,
+        isVersePlaying: false,
+        isLoadingAudio: false,
+        activeSyllableIndex: null,
+        verseProgress: 0,
+        autoScroll: false,
+        onPlayVerse: () => {},
+        onPlaySyllable: () => {},
+      })
+    );
+    expect(gretilVerseHtml).not.toContain('古汉语音译');
+    expect(gretilVerseHtml).not.toContain('syl-tang-zh');
+    expect(gretilVerseHtml).not.toContain('古音：');
   });
 
   it('preserves fieldSources cleanly across compiled authoritative cloud shards and FIRST_SCREEN_CORPUS', () => {
@@ -466,6 +494,9 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     expect(effMp.iastOrigin).toBe('db-original');
     expect(effMp.modernPhoneticOrigin).toBe('derived-reference');
     expect(effMp.modernPhoneticZh.length).toBeGreaterThan(0);
+    expect(effMp.classicalTranslitOrigin).toBe('derived-reference');
+    expect(effMp.classicalTranslitZh).toBe('');
+    expect(hydratedMp.verses[0].classicalTranslitZh).toBe('');
 
     // Verify shard-12db.json preserves originalIastTokens on mixed Fangshan verses
     const raw12Db = JSON.parse(
@@ -490,7 +521,6 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     const commentaryLeakRe = /[（(][^）)]*(?:切|反|去声|上声|平声|入声)[）)]/;
     const bmpCompatRe = /[\uF900-\uFAFF]/;
 
-    const derivedClassicalCache = new Map<string, string>();
     for (const entry of BUILTIN_DHARANI_CORPUS) {
       const dbKey = entry.provenance.databaseId || entry.categoryId;
       expect(bmpCompatRe.test(entry.titleZh), `BMP compat char in titleZh of ${entry.id}`).toBe(
@@ -510,25 +540,21 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
         let classicalText = '';
         if (classicalDesc && 'value' in classicalDesc && typeof classicalDesc.value === 'string' && classicalDesc.value.trim()) {
           classicalText = classicalDesc.value.trim();
-        } else if (verse.iast && verse.iast.trim()) {
-          let cached = derivedClassicalCache.get(verse.iast);
-          if (cached === undefined) {
-            cached = generateVerseChinesePhonetics(verse.iast, false).classicalTranslitZh;
-            derivedClassicalCache.set(verse.iast, cached);
-          }
-          classicalText = cached;
         }
 
-        // 2. Zero parenthetical fanqie/tone commentary leaks in classicalTranslitZh
+        // 2. Zero reverse-transliterated classicalTranslitZh on derived-reference verses
+        if (classicalOrigin === 'derived-reference') {
+          expect(
+            verse.classicalTranslitZh,
+            `unexpected reverse-transliterated classicalTranslitZh in ${entry.id}#${verse.index}`
+          ).toBe('');
+        }
+
+        // 3. Zero parenthetical fanqie/tone commentary leaks in db-original classicalTranslitZh
         expect(
           commentaryLeakRe.test(classicalText),
           `commentary leak in classicalTranslitZh of ${entry.id}#${verse.index}: ${classicalText}`
         ).toBe(false);
-
-        // 3. Zero modern/erroneous Tang transliteration artifacts in derived classicalTranslitZh
-        if (classicalOrigin === 'derived-reference') {
-          expect(classicalText).not.toMatch(/拿喃|毗耶入/);
-        }
 
         // 4. Zero Tibetan EWTS transliteration artifacts in DB9 (RKTS) Sanskrit IAST
         if (dbKey === 'db9_rkts') {

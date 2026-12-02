@@ -1511,8 +1511,6 @@ export function buildWordGlossesFromIast(iastVerse: string): Array<{
     .filter((w) => w.length >= 1 && /[a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ]/.test(w));
 
   return rawTokens.map((word) => {
-    const lower = word.toLowerCase();
-    const dictHit = WORD_CLASSICAL_DICTIONARY[lower];
     const phon = generateVerseChinesePhonetics(word, false);
     const analysis = analyzeSanskritWord(word);
 
@@ -1520,7 +1518,7 @@ export function buildWordGlossesFromIast(iastVerse: string): Array<{
       iast: word,
       stem: analysis.stem,
       grammar: analysis.grammar,
-      transliterationZh: `${dictHit?.classicalZh || phon.classicalTranslitZh}（拼读参考：${phon.modernPhoneticZh}）`,
+      transliterationZh: phon.modernPhoneticZh,
       meaningZh: analysis.meaningZh,
       meaningEn: analysis.meaningEn || undefined,
       origin: 'derived-reference',

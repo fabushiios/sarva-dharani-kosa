@@ -276,7 +276,7 @@ function createTier5TibetanLazyVerse(params: {
       return customEnValid ? cleanCustomEn : getDerivedMeaning(iast).meaningEn;
     },
     get classicalTranslitZh(): string {
-      return getDerivedPhonetics(iast).classicalTranslitZh;
+      return '';
     },
     get modernPhoneticZh(): string {
       return getDerivedPhonetics(iast).modernPhoneticZh;

@@ -201,7 +201,7 @@ function createTier5LazyVerse(params: {
       enumerable: true,
       configurable: true,
       get() {
-        return getPhon().classicalTranslitZh;
+        return '';
       },
     },
     modernPhoneticZh: {

@@ -637,7 +637,9 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
         </div>
       )}
 
-      {shouldShowLayer(config.showClassicalZh, effective.classicalTranslitOrigin) && (
+      {shouldShowLayer(config.showClassicalZh, effective.classicalTranslitOrigin) &&
+        effective.classicalTranslitOrigin !== 'derived-reference' &&
+        effective.classicalTranslitZh.trim().length > 0 && (
         <div className={`script-row ${rowClassForOrigin(effective.classicalTranslitOrigin)}`}>
           <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
             <span>古汉语音译</span>
@@ -673,7 +675,6 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 <span className="syl-meter">{syl.weight === 'guru' ? '—' : '⌣'}</span>
                 <span className="syl-iast">{syl.iast}</span>
                 <span className="syl-modern-zh"><PhoneticText text={syl.modernZh} /></span>
-                <span className="syl-tang-zh">{syl.classicalZh}</span>
                 <span className="syl-ipa">[{syl.ipa}]</span>
               </button>
             );
@@ -719,7 +720,10 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 <span className="wg-iast">{w.iast}</span>
                 {w.grammar && <span className="wg-grammar">{w.grammar}</span>}
               </div>
-              <div className="wg-translit">古音：<PhoneticText text={w.transliterationZh} /></div>
+              <div className="wg-translit">
+                {w.origin === 'db-original' ? '古音：' : '拼读：'}
+                <PhoneticText text={w.transliterationZh} />
+              </div>
               <div className="wg-meaning">{w.meaningZh}</div>
             </div>
           ))}

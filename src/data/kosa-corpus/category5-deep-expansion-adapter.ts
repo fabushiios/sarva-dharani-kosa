@@ -249,7 +249,7 @@ function createCat5SanskritLazyVerse(params: {
       return getDerivedMeaning(iast).meaningEn;
     },
     get classicalTranslitZh(): string {
-      return getDerivedPhonetics(iast).classicalTranslitZh;
+      return '';
     },
     get modernPhoneticZh(): string {
       return getDerivedPhonetics(iast).modernPhoneticZh;
