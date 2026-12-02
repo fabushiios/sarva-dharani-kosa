@@ -30,7 +30,32 @@ export type MeritArchetype =
   | 'COMPARATIVE_MERIT'
   | 'PROTECTION_VOW'
   | 'CONTACT_EFFICACY'
-  | 'BODHISATTVA_VOW_BENEFIT';
+  | 'BODHISATTVA_VOW_BENEFIT'
+  | 'PRAISE_EXCELLENCE'
+  | 'RARITY_EXHORTATION'
+  | 'TRANSFORMATION_SPIRITUAL';
+
+export const MERIT_TARGET_OBJECTS = [
+  'SUTRA',
+  'DHARANI',
+  'BUDDHA_NAME',
+  'PRACTICE_OFFERING',
+  'RELIC_IMAGE',
+  'GENERAL_DHARMA',
+] as const;
+
+export type MeritTargetObject = (typeof MERIT_TARGET_OBJECTS)[number];
+
+export interface MeritObjectSummary {
+  /** Human-readable Chinese label (e.g. "赞叹经典", "赞叹陀罗尼", "称念名号") */
+  labelZh: string;
+  /** Specific object names cited in this scripture (e.g. ["僧伽吒法义"]) */
+  targetNamesZh: string[];
+  /** Concise Chinese summary of the merits/praise attributed to this object */
+  summaryZh: string;
+  /** Number of verified evidence quotes attributed to this object */
+  quoteCount: number;
+}
 
 export type MeritSourceLang = 'lzh' | 'sa-Latn' | 'bo' | 'en';
 
@@ -58,30 +83,36 @@ export interface MeritEvidenceQuote {
   sourceRef?: string;
   sourceLang?: MeritSourceLang;
   archetype?: MeritArchetype;
+  /** MERIT-SPEC v3.0 object disambiguation (classic sutra vs dharani vs buddha-name vs offering vs relic/image) */
+  targetObject?: MeritTargetObject;
+  /** MERIT-SPEC v3.0 concrete Chinese object name (e.g. "僧伽吒法义", "大随求陀罗尼", "药师如来名号") */
+  targetNameZh?: string;
   sectionHeading?: string;
 }
 
 export interface ScriptureMeritProfile {
   hasMerits: boolean;
-  /** Contract 1 v2 canonical concise Chinese merit summary */
+  /** Contract 1 v2/v3 canonical concise Chinese merit summary */
   summaryZh?: string;
   /** v1 alias (populated symmetrically by normalizeMeritProfile) */
   shortSummaryZh?: string;
   tags: string[];
   bulletPointsZh: string[];
   practiceConditionZh?: string;
+  /** MERIT-SPEC v3.0 per-object grouped merit/praise overview */
+  meritsByObject?: Partial<Record<MeritTargetObject, MeritObjectSummary>>;
   evidenceQuotes: MeritEvidenceQuote[];
   provenance: MeritProvenance | string;
-  /** Contract 1 v2 model identifier */
+  /** Contract 1 v2/v3 model identifier */
   model?: string;
   /** v1 alias (populated symmetrically by normalizeMeritProfile) */
   modelUsed?: string;
-  specVersion?: '2.0';
+  specVersion?: '2.0' | '3.0';
 }
 
 export interface MeritsIndexPayload {
   version: string;
-  specVersion?: '2.0';
+  specVersion?: '2.0' | '3.0';
   models?: string[];
   model?: string;
   generatedAt: string;
@@ -89,6 +120,8 @@ export interface MeritsIndexPayload {
     totalProcessed: number;
     withMeritsCount: number;
     verifiedQuoteCount: number;
+    v3UpgradedEntries?: number;
+    quotesByTargetObject?: Partial<Record<MeritTargetObject, number>>;
   };
   entries: Record<string, ScriptureMeritProfile>;
 }
@@ -96,10 +129,13 @@ export interface MeritsIndexPayload {
 export const MERITS_INDEX_V2_FILENAME = 'merits-index-v2.json.gz';
 export const MERITS_INDEX_V1_FILENAME = 'merits-index-v1.json.gz';
 export const MERITS_CATALOG_PATCH_FILENAME = 'merits-catalog-patch.json.gz';
-export const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v2';
-export const LEGACY_MERITS_CACHE_BUCKETS = ['sarva-dharani-merits-v1'] as const;
+export const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v3';
+export const LEGACY_MERITS_CACHE_BUCKETS = [
+  'sarva-dharani-merits-v1',
+  'sarva-dharani-merits-v2',
+] as const;
 
-const MERITS_CACHE_KEY_PREFIX = '/_merits_cache_v2/';
+const MERITS_CACHE_KEY_PREFIX = '/_merits_cache_v3/';
 
 let didPurgeLegacyCache = false;
 let patchPromise: Promise<Record<string, MeritCatalogPatchItem>> | null = null;

@@ -265,7 +265,7 @@ export const TIER3_TESTS = [
           const merits = await client.call('inspect_merits_panel', { wait_ms: 5000 });
           const cacheKeys = await client.call('eval_js', { expr: 'async () => await window.caches.keys()' });
           const keys = cacheKeys.value || [];
-          assert.ok(keys.includes('sarva-dharani-merits-v2'), `Expected sarva-dharani-merits-v2 bucket; got ${JSON.stringify(keys)}`);
+          assert.ok(keys.includes('sarva-dharani-merits-v3'), `Expected sarva-dharani-merits-v3 bucket; got ${JSON.stringify(keys)}`);
           assert.ok(!keys.includes('sarva-dharani-merits-v1'), `Poisoned sarva-dharani-merits-v1 was NOT evicted; got ${JSON.stringify(keys)}`);
           assert.ok(!merits.summaryText.includes('POISONED_V1_CACHE_ENTRY'), 'UI rendered stale poisoned v1 cache!');
           const combined = merits.items.map((i) => i.rawText).join('\n');

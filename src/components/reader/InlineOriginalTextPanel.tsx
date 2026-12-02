@@ -380,17 +380,31 @@ function renderTextWithMeritHighlights(
             (s <= focusedTarget.start + 4 && e >= (focusedTarget.end ?? focusedTarget.start) - 4))
       );
       const dataSpanStart = sp.canonicalStart ?? s;
+      const inlineBadgeText = isFocused
+        ? '当前定位'
+        : sp.targetObjectShortLabelZh && sp.archetypeLabelZh
+          ? `${sp.targetObjectShortLabelZh}·${sp.archetypeLabelZh}`
+          : sp.targetObjectShortLabelZh || sp.archetypeLabelZh || '功德';
+      const titleParts = ['原典核验功德句'];
+      if (sp.targetObjectLabelZh) {
+        titleParts.push(
+          sp.targetNameZh
+            ? `对象：${sp.targetObjectLabelZh}（${sp.targetNameZh}）`
+            : `对象：${sp.targetObjectLabelZh}`
+        );
+      }
+      if (sp.archetypeLabelZh) titleParts.push(`类型：${sp.archetypeLabelZh}`);
+      if (meritSummaryTooltip) titleParts.push(`精要：${meritSummaryTooltip}`);
       nodes.push(
         <mark
           key={`m-${i}`}
           data-merit-span={`${paraIdx}-${dataSpanStart}`}
+          data-merit-object={sp.targetObject}
           className={`orig-merit-mark ${isVerified ? 'is-verified' : ''} ${isFocused ? 'is-focused' : ''}`}
-          title={`原典核验功德句${sp.archetypeLabelZh ? `（${sp.archetypeLabelZh}）` : ''}${meritSummaryTooltip ? ` · 精要：${meritSummaryTooltip}` : ''}`}
+          title={titleParts.join(' · ')}
         >
           {(isVerified || isFocused) && (
-            <span className="orig-merit-badge-inline">
-              {isFocused ? '当前定位' : sp.archetypeLabelZh || '功德'}
-            </span>
+            <span className="orig-merit-badge-inline">{inlineBadgeText}</span>
           )}
           {text.slice(s, e)}
         </mark>

@@ -80,8 +80,8 @@ export const TIER1_TESTS = [
       assert.ok(v2 && typeof v2 === 'object', 'merits-index-v2.json.gz must parse to an object');
       const versionStr = String(v2.specVersion ?? v2.version ?? '');
       assert.ok(
-        /^2(\.|$)/.test(versionStr) || v2.specVersion === '2.0',
-        `Expected v2.0 specVersion/version, got '${versionStr}'`,
+        /^[23](\.|$)/.test(versionStr) || v2.specVersion === '2.0' || v2.specVersion === '3.0',
+        `Expected v2.0/v3.0 specVersion/version, got '${versionStr}'`,
       );
       assert.ok(v2.entries && typeof v2.entries === 'object', 'v2.entries object missing');
       const totalEntries = Object.keys(v2.entries).length;
@@ -576,8 +576,8 @@ export const TIER1_TESTS = [
           const mod = await importTsModule('src/services/corpus/meritsService.ts', { fresh: true });
           await mod.loadMeritsFullIndex();
           assert.ok(
-            caches.openedBuckets.includes('sarva-dharani-merits-v2'),
-            `Expected CacheStorage bucket 'sarva-dharani-merits-v2' to be opened; opened: [${caches.openedBuckets.join(', ')}]`,
+            caches.openedBuckets.includes('sarva-dharani-merits-v3'),
+            `Expected CacheStorage bucket 'sarva-dharani-merits-v3' to be opened; opened: [${caches.openedBuckets.join(', ')}]`,
           );
           assert.ok(
             !caches.openedBuckets.includes('sarva-dharani-merits-v1'),

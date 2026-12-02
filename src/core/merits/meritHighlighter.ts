@@ -15,6 +15,7 @@ import { normalizeLiteralSearchText } from '../search/searchEngine';
 import type {
   MeritArchetype,
   MeritSourceLang,
+  MeritTargetObject,
   ScriptureMeritProfile,
 } from '../../services/corpus/meritsService';
 
@@ -25,6 +26,27 @@ export const MERIT_ARCHETYPE_LABELS: Record<MeritArchetype, string> = {
   PROTECTION_VOW: '护法誓愿',
   CONTACT_EFFICACY: '闻佩感应',
   BODHISATTVA_VOW_BENEFIT: '本愿功德',
+  PRAISE_EXCELLENCE: '殊胜赞叹',
+  RARITY_EXHORTATION: '难遭劝修',
+  TRANSFORMATION_SPIRITUAL: '转业证悟',
+};
+
+export const MERIT_TARGET_OBJECT_LABELS: Record<MeritTargetObject, string> = {
+  SUTRA: '赞叹经典',
+  DHARANI: '赞叹陀罗尼',
+  BUDDHA_NAME: '称念名号',
+  PRACTICE_OFFERING: '修法供养',
+  RELIC_IMAGE: '舍利圣像',
+  GENERAL_DHARMA: '综合法门',
+};
+
+export const MERIT_TARGET_OBJECT_SHORT_LABELS: Record<MeritTargetObject, string> = {
+  SUTRA: '经典',
+  DHARANI: '陀罗尼',
+  BUDDHA_NAME: '名号',
+  PRACTICE_OFFERING: '修法',
+  RELIC_IMAGE: '圣像',
+  GENERAL_DHARMA: '法门',
 };
 
 export function formatMeritArchetypeLabel(
@@ -40,12 +62,32 @@ export function formatMeritArchetypeLabel(
   return MERIT_ARCHETYPE_LABELS[archetype as MeritArchetype];
 }
 
+export function formatMeritTargetObjectLabel(
+  targetObject?: MeritTargetObject | string,
+  short = false
+): string | undefined {
+  if (
+    typeof targetObject !== 'string' ||
+    !targetObject ||
+    !Object.prototype.hasOwnProperty.call(MERIT_TARGET_OBJECT_LABELS, targetObject)
+  ) {
+    return undefined;
+  }
+  return short
+    ? MERIT_TARGET_OBJECT_SHORT_LABELS[targetObject as MeritTargetObject]
+    : MERIT_TARGET_OBJECT_LABELS[targetObject as MeritTargetObject];
+}
+
 export interface MeritHighlightSpan {
   start: number;
   end: number;
   kind: 'verified';
   archetype?: MeritArchetype;
   archetypeLabelZh?: string;
+  targetObject?: MeritTargetObject;
+  targetObjectLabelZh?: string;
+  targetObjectShortLabelZh?: string;
+  targetNameZh?: string;
 }
 
 export interface ExtractedMeritSentence {
@@ -58,6 +100,10 @@ export interface ExtractedMeritSentence {
   sectionHeading?: string;
   archetype?: MeritArchetype;
   archetypeLabelZh?: string;
+  targetObject?: MeritTargetObject;
+  targetObjectLabelZh?: string;
+  targetObjectShortLabelZh?: string;
+  targetNameZh?: string;
   sourceRef?: string;
   sourceLang?: MeritSourceLang;
 }
@@ -586,6 +632,12 @@ function mergeOverlappingSpans(spans: MeritHighlightSpan[]): MeritHighlightSpan[
         prev.archetype = sp.archetype;
         prev.archetypeLabelZh = sp.archetypeLabelZh;
       }
+      if (!prev.targetObject && sp.targetObject) {
+        prev.targetObject = sp.targetObject;
+        prev.targetObjectLabelZh = sp.targetObjectLabelZh;
+        prev.targetObjectShortLabelZh = sp.targetObjectShortLabelZh;
+        prev.targetNameZh = sp.targetNameZh;
+      }
     }
   }
   return out;
@@ -648,6 +700,10 @@ export function findMeritMatchesInParagraphs(
     text: string;
     archetype?: MeritArchetype;
     archetypeLabelZh?: string;
+    targetObject?: MeritTargetObject;
+    targetObjectLabelZh?: string;
+    targetObjectShortLabelZh?: string;
+    targetNameZh?: string;
     sectionHeading?: string;
     sourceRef?: string;
     sourceLang?: MeritSourceLang;
@@ -732,6 +788,12 @@ export function findMeritMatchesInParagraphs(
         ? rawEvHeading
         : headingForPara[matchedIdx];
     const archetypeLabelZh = formatMeritArchetypeLabel(ev.archetype);
+    const targetObjectLabelZh = formatMeritTargetObjectLabel(ev.targetObject, false);
+    const targetObjectShortLabelZh = formatMeritTargetObjectLabel(ev.targetObject, true);
+    const targetNameZh =
+      typeof ev.targetNameZh === 'string' && ev.targetNameZh.trim()
+        ? ev.targetNameZh.trim()
+        : undefined;
 
     candidates.push({
       paraIndex: matchedIdx,
@@ -740,6 +802,10 @@ export function findMeritMatchesInParagraphs(
       text: snippet,
       archetype: archetypeLabelZh ? ev.archetype : undefined,
       archetypeLabelZh,
+      targetObject: targetObjectLabelZh ? ev.targetObject : undefined,
+      targetObjectLabelZh,
+      targetObjectShortLabelZh,
+      targetNameZh,
       sectionHeading: resolvedHeading,
       sourceRef: ev.sourceRef,
       sourceLang: ev.sourceLang,
@@ -781,6 +847,10 @@ export function findMeritMatchesInParagraphs(
       kind: 'verified',
       ...(cand.archetype ? { archetype: cand.archetype } : {}),
       ...(cand.archetypeLabelZh ? { archetypeLabelZh: cand.archetypeLabelZh } : {}),
+      ...(cand.targetObject ? { targetObject: cand.targetObject } : {}),
+      ...(cand.targetObjectLabelZh ? { targetObjectLabelZh: cand.targetObjectLabelZh } : {}),
+      ...(cand.targetObjectShortLabelZh ? { targetObjectShortLabelZh: cand.targetObjectShortLabelZh } : {}),
+      ...(cand.targetNameZh ? { targetNameZh: cand.targetNameZh } : {}),
     });
     rawSpansByPara.set(cand.paraIndex, spanList);
 
@@ -794,6 +864,10 @@ export function findMeritMatchesInParagraphs(
       ...(cand.sectionHeading ? { sectionHeading: cand.sectionHeading } : {}),
       ...(cand.archetype ? { archetype: cand.archetype } : {}),
       ...(cand.archetypeLabelZh ? { archetypeLabelZh: cand.archetypeLabelZh } : {}),
+      ...(cand.targetObject ? { targetObject: cand.targetObject } : {}),
+      ...(cand.targetObjectLabelZh ? { targetObjectLabelZh: cand.targetObjectLabelZh } : {}),
+      ...(cand.targetObjectShortLabelZh ? { targetObjectShortLabelZh: cand.targetObjectShortLabelZh } : {}),
+      ...(cand.targetNameZh ? { targetNameZh: cand.targetNameZh } : {}),
       ...(cand.sourceRef ? { sourceRef: cand.sourceRef } : {}),
       ...(cand.sourceLang ? { sourceLang: cand.sourceLang } : {}),
     });

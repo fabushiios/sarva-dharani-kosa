@@ -196,10 +196,18 @@ def test_deploy_script_signal_trap_exits_immediately_and_cleans_tempdirs(
 
 
 def test_deploy_script_static_space_delete_patterns_and_merits_v2_preservation() -> None:
+    import re
+
     script_text = DEPLOY_SCRIPT.read_text(encoding="utf-8")
 
     # 1. Static Space upload_folder includes exact delete_patterns
-    assert 'delete_patterns=["assets/*", "corpus/shard-12db.json"]' in script_text
+    m_dp = re.search(r'repo_type="space"[\s\S]{0,200}?delete_patterns=\[(.*?)\]', script_text, re.S)
+    assert m_dp is not None, "Static Space upload_folder delete_patterns missing"
+    space_delete_patterns = re.findall(r'"([^"]+)"', m_dp.group(1))
+    assert "assets/*" in space_delete_patterns
+    assert "corpus/shard-12db.json" in space_delete_patterns
+    assert "corpus/merits-index-v2.json.gz" not in space_delete_patterns
+    assert "corpus/merits-catalog-patch.json.gz" not in space_delete_patterns
 
     # 2. Verify huggingface_hub.utils.filter_repo_objects behavior on Static Space paths
     from huggingface_hub.utils import filter_repo_objects
@@ -215,20 +223,20 @@ def test_deploy_script_static_space_delete_patterns_and_merits_v2_preservation()
         "data/catalog.json",
         "corpus/shard-12db.json",
         "corpus/shard-12db.json.gz",
+        "corpus/shard-curated.json",
+        "corpus/shard-curated.json.gz",
         "corpus/merits-index-v2.json.gz",
         "corpus/merits-catalog-patch.json.gz",
     ]
     matched = list(
         filter_repo_objects(
             sample_space_files,
-            allow_patterns=["assets/*", "corpus/shard-12db.json"],
+            allow_patterns=space_delete_patterns,
         )
     )
-    assert matched == [
-        "assets/index-oldhash.js",
-        "assets/vendor-oldhash.js",
-        "corpus/shard-12db.json",
-    ]
+    assert "assets/index-oldhash.js" in matched
+    assert "assets/vendor-oldhash.js" in matched
+    assert "corpus/shard-12db.json" in matched
     assert "corpus/merits-index-v2.json.gz" not in matched
     assert "corpus/merits-catalog-patch.json.gz" not in matched
     assert "README.md" not in matched

@@ -1222,6 +1222,204 @@
 .orig-merit-mark.is-focused .orig-merit-badge-inline {
   background: #b5451b;
 }
+/* MERIT-SPEC v3.0 Object-Distinguished Highlight Accents */
+.orig-merit-mark[data-merit-object="DHARANI"] {
+  background: rgba(196, 130, 24, 0.2);
+  border-bottom-color: #9a5b13;
+  box-shadow: 0 0 0 1px rgba(196, 130, 24, 0.22);
+}
+.orig-merit-mark[data-merit-object="DHARANI"] .orig-merit-badge-inline {
+  background: #9a5b13;
+}
+.orig-merit-mark[data-merit-object="BUDDHA_NAME"] {
+  background: rgba(29, 78, 107, 0.17);
+  border-bottom-color: #1d4e6b;
+  box-shadow: 0 0 0 1px rgba(29, 78, 107, 0.2);
+}
+.orig-merit-mark[data-merit-object="BUDDHA_NAME"] .orig-merit-badge-inline {
+  background: #1d4e6b;
+}
+.orig-merit-mark[data-merit-object="PRACTICE_OFFERING"] {
+  background: rgba(160, 67, 34, 0.15);
+  border-bottom-color: #a04322;
+  box-shadow: 0 0 0 1px rgba(160, 67, 34, 0.18);
+}
+.orig-merit-mark[data-merit-object="PRACTICE_OFFERING"] .orig-merit-badge-inline {
+  background: #a04322;
+}
+.orig-merit-mark[data-merit-object="RELIC_IMAGE"] {
+  background: rgba(107, 59, 110, 0.15);
+  border-bottom-color: #6b3b6e;
+  box-shadow: 0 0 0 1px rgba(107, 59, 110, 0.18);
+}
+.orig-merit-mark[data-merit-object="RELIC_IMAGE"] .orig-merit-badge-inline {
+  background: #6b3b6e;
+}
+.orig-merit-mark[data-merit-object="GENERAL_DHARMA"] {
+  background: rgba(40, 102, 110, 0.15);
+  border-bottom-color: #28666e;
+  box-shadow: 0 0 0 1px rgba(40, 102, 110, 0.18);
+}
+.orig-merit-mark[data-merit-object="GENERAL_DHARMA"] .orig-merit-badge-inline {
+  background: #28666e;
+}
+.orig-merit-mark.is-focused {
+  background: rgba(214, 140, 32, 0.34);
+  border-bottom: 2.5px solid #b5451b;
+  box-shadow: 0 0 0 2px rgba(181, 69, 27, 0.28);
+}
+.orig-merit-mark.is-focused .orig-merit-badge-inline {
+  background: #b5451b;
+}
+
+/* Object-distinguished badge, overview strip & filter pills */
+.merit-object-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 0.05rem 0.44rem;
+  border-radius: 999px;
+  color: #fff;
+  background: #2b7a4b;
+  white-space: nowrap;
+}
+.merit-object-badge[data-merit-object="SUTRA"] { background: #2b7a4b; }
+.merit-object-badge[data-merit-object="DHARANI"] { background: #9a5b13; }
+.merit-object-badge[data-merit-object="BUDDHA_NAME"] { background: #1d4e6b; }
+.merit-object-badge[data-merit-object="PRACTICE_OFFERING"] { background: #a04322; }
+.merit-object-badge[data-merit-object="RELIC_IMAGE"] { background: #6b3b6e; }
+.merit-object-badge[data-merit-object="GENERAL_DHARMA"] { background: #28666e; }
+
+.merit-object-name-chip {
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 0.04rem 0.4rem;
+  border-radius: 4px;
+  background: var(--bg-elevated, #f6f1e7);
+  border: 1px solid var(--border-subtle, #dfd6c6);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.merit-by-object-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.merit-by-object-card {
+  text-align: left;
+  padding: 0.55rem 0.72rem;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle, #e2d9ca);
+  background: var(--bg-elevated, rgba(255, 252, 245, 0.78));
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+.merit-by-object-card:hover {
+  border-color: rgba(45, 138, 86, 0.5);
+  transform: translateY(-1px);
+}
+.merit-by-object-card.is-active {
+  border-color: #2b7a4b;
+  box-shadow: 0 0 0 2px rgba(45, 138, 86, 0.18);
+}
+.merit-by-object-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+.merit-by-object-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.merit-by-object-summary {
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+.merit-by-object-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.merit-object-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.15rem 0 0.25rem;
+}
+.merit-object-filter-pill {
+  border: 1px solid var(--border-subtle, #dcd2c0);
+  background: var(--bg-elevated, #faf6ee);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.22rem 0.62rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.merit-object-filter-pill:hover {
+  border-color: rgba(45, 138, 86, 0.5);
+  color: var(--text-primary);
+}
+.merit-object-filter-pill.active {
+  background: #2b7a4b;
+  border-color: #2b7a4b;
+  color: #fff;
+}
+.merit-object-filter-pill.active[data-merit-object="DHARANI"] { background: #9a5b13; border-color: #9a5b13; }
+.merit-object-filter-pill.active[data-merit-object="BUDDHA_NAME"] { background: #1d4e6b; border-color: #1d4e6b; }
+.merit-object-filter-pill.active[data-merit-object="PRACTICE_OFFERING"] { background: #a04322; border-color: #a04322; }
+.merit-object-filter-pill.active[data-merit-object="RELIC_IMAGE"] { background: #6b3b6e; border-color: #6b3b6e; }
+.merit-object-filter-pill.active[data-merit-object="GENERAL_DHARMA"] { background: #28666e; border-color: #28666e; }
+
+.merit-subentity-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.32rem 0.55rem;
+  border-radius: 6px;
+  background: var(--bg-elevated, #f8f3e8);
+  border: 1px dashed var(--border-subtle, #dcd2c0);
+}
+.merit-subentity-filter-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-right: 0.15rem;
+}
+.merit-subentity-pill {
+  border: 1px solid var(--border-subtle, #d8cebc);
+  background: var(--bg-surface, #fffcf6);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.14rem 0.5rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.merit-subentity-pill:hover {
+  border-color: #9a5b13;
+}
+.merit-subentity-pill.active {
+  background: #3d2f1f;
+  border-color: #3d2f1f;
+  color: #fff;
+}
+
 .orig-merit-para-focus {
   background: rgba(45, 138, 86, 0.1) !important;
   border-left: 3px solid #2b7a4b;

@@ -506,17 +506,31 @@ function renderCanonParaWithMerits(
             (s <= focusedTarget.start + 4 && e >= (focusedTarget.end ?? focusedTarget.start) - 4))
       );
       const dataSpanStart = sp.canonicalStart ?? s;
+      const inlineBadgeText = isFocused
+        ? '当前定位'
+        : sp.targetObjectShortLabelZh && sp.archetypeLabelZh
+          ? `${sp.targetObjectShortLabelZh}·${sp.archetypeLabelZh}`
+          : sp.targetObjectShortLabelZh || sp.archetypeLabelZh || '功德';
+      const titleParts = ['原典核验功德句'];
+      if (sp.targetObjectLabelZh) {
+        titleParts.push(
+          sp.targetNameZh
+            ? `对象：${sp.targetObjectLabelZh}（${sp.targetNameZh}）`
+            : `对象：${sp.targetObjectLabelZh}`
+        );
+      }
+      if (sp.archetypeLabelZh) titleParts.push(`类型：${sp.archetypeLabelZh}`);
+      if (summaryTooltip) titleParts.push(`精要：${summaryTooltip}`);
       nodes.push(
         <mark
           key={`m-${idx}`}
           data-merit-span={`${paraIdx}-${dataSpanStart}`}
+          data-merit-object={sp.targetObject}
           className={`orig-merit-mark ${isVerified ? 'is-verified' : ''} ${isFocused ? 'is-focused' : ''}`}
-          title={`原典核验功德句${sp.archetypeLabelZh ? `（${sp.archetypeLabelZh}）` : ''}${summaryTooltip ? ` · 精要：${summaryTooltip}` : ''}`}
+          title={titleParts.join(' · ')}
         >
           {(isVerified || isFocused) && (
-            <span className="orig-merit-badge-inline">
-              {isFocused ? '当前定位' : sp.archetypeLabelZh || '功德'}
-            </span>
+            <span className="orig-merit-badge-inline">{inlineBadgeText}</span>
           )}
           {text.slice(s, e)}
         </mark>
@@ -1166,6 +1180,15 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
               <div className="canon-modal-merit-quote">
                 <span>
                   原典依据：
+                  {primaryVerifiedSent.targetObject && primaryVerifiedSent.targetObjectLabelZh && (
+                    <span
+                      className="merit-object-badge"
+                      data-merit-object={primaryVerifiedSent.targetObject}
+                      style={{ marginRight: '0.35rem' }}
+                    >
+                      {primaryVerifiedSent.targetObjectLabelZh}
+                    </span>
+                  )}
                   {primaryVerifiedSent.archetype && primaryVerifiedSent.archetypeLabelZh && (
                     <span
                       className="canon-merit-tag"
@@ -1216,7 +1239,19 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                       >
                         <div className="merit-quote-agg-meta">
                           <span className="merit-quote-agg-num">#{idx + 1}</span>
-                          <span className="merit-quote-agg-badge">原典核验</span>
+                          {sent.targetObject && sent.targetObjectLabelZh ? (
+                            <span
+                              className="merit-object-badge"
+                              data-merit-object={sent.targetObject}
+                            >
+                              {sent.targetObjectLabelZh}
+                            </span>
+                          ) : (
+                            <span className="merit-quote-agg-badge">原典核验</span>
+                          )}
+                          {sent.targetNameZh && (
+                            <span className="merit-object-name-chip">{sent.targetNameZh}</span>
+                          )}
                           {sent.archetype && sent.archetypeLabelZh && (
                             <span
                               className="canon-merit-tag"

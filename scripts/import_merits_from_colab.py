@@ -42,6 +42,18 @@ MERIT_ARCHETYPE_SET = {
     "PROTECTION_VOW",
     "CONTACT_EFFICACY",
     "BODHISATTVA_VOW_BENEFIT",
+    "PRAISE_EXCELLENCE",
+    "RARITY_EXHORTATION",
+    "TRANSFORMATION_SPIRITUAL",
+}
+
+MERIT_TARGET_OBJECT_SET = {
+    "SUTRA",
+    "DHARANI",
+    "BUDDHA_NAME",
+    "PRACTICE_OFFERING",
+    "RELIC_IMAGE",
+    "GENERAL_DHARMA",
 }
 
 PROVENANCE_SET = {
@@ -53,12 +65,14 @@ PROVENANCE_SET = {
 }
 
 SOURCE_LANG_SET = {"lzh", "sa-Latn", "bo", "en"}
+VALID_INDEX_VERSIONS = {"2.0.0", "3.0.0"}
+VALID_SPEC_VERSIONS = {"2.0", "3.0"}
 
 BYLINE_HEAD_RE = re.compile(
     r"(?:奉詔譯|奉诏译|開府儀同三司|开府仪同三司|特進試鴻臚卿|三藏法師.{0,16}譯|三藏沙門.{0,16}譯)"
 )
 
-MAX_INDEX_GZ_BYTES = int(5.5 * 1024 * 1024)
+MAX_INDEX_GZ_BYTES = int(14.0 * 1024 * 1024)
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -75,17 +89,17 @@ def validate_v2_artifacts(
     min_entries: int = 1,
 ) -> dict[str, Any]:
     """
-    Validate Contract 1 `MeritsIndexPayload` v2 and `merits-catalog-patch.json.gz`.
+    Validate Contract 1 `MeritsIndexPayload` (v2.0 or v3.0) and `merits-catalog-patch.json.gz`.
     Raises `ValueError` with detailed diagnostics if ANY hard invariant fails.
     """
     errors: list[str] = []
 
     if not isinstance(index_data, dict):
         raise ValueError("Index payload must be a JSON object")
-    if index_data.get("version") != "2.0.0":
-        errors.append(f"Expected version == '2.0.0', got {index_data.get('version')!r}")
-    if index_data.get("specVersion") != "2.0":
-        errors.append(f"Expected specVersion == '2.0', got {index_data.get('specVersion')!r}")
+    if index_data.get("version") not in VALID_INDEX_VERSIONS:
+        errors.append(f"Expected version in {sorted(VALID_INDEX_VERSIONS)}, got {index_data.get('version')!r}")
+    if index_data.get("specVersion") not in VALID_SPEC_VERSIONS:
+        errors.append(f"Expected specVersion in {sorted(VALID_SPEC_VERSIONS)}, got {index_data.get('specVersion')!r}")
     entries = index_data.get("entries")
     if not isinstance(entries, dict) or len(entries) < min_entries:
         errors.append(f"Expected entries dict with >= {min_entries} items, got {type(entries)} ({len(entries) if isinstance(entries, dict) else 0})")
@@ -112,8 +126,8 @@ def validate_v2_artifacts(
             errors.append(f"{rid}: missing Contract 1 keys {sorted(missing)}")
             if len(errors) > 25:
                 break
-        if prof.get("specVersion") != "2.0":
-            errors.append(f"{rid}: specVersion != '2.0'")
+        if prof.get("specVersion") not in VALID_SPEC_VERSIONS:
+            errors.append(f"{rid}: specVersion {prof.get('specVersion')!r} not in {sorted(VALID_SPEC_VERSIONS)}")
         prov = prof.get("provenance")
         if prov not in PROVENANCE_SET:
             bad_enum_errors += 1
@@ -136,6 +150,17 @@ def validate_v2_artifacts(
             if t not in MERIT_TAG_SET:
                 bad_enum_errors += 1
                 errors.append(f"{rid}: invalid tag {t!r}")
+
+        mbo = prof.get("meritsByObject")
+        if mbo is not None:
+            if not isinstance(mbo, dict):
+                bad_enum_errors += 1
+                errors.append(f"{rid}: meritsByObject must be dict")
+            else:
+                for ok in mbo.keys():
+                    if ok not in MERIT_TARGET_OBJECT_SET:
+                        bad_enum_errors += 1
+                        errors.append(f"{rid}: invalid meritsByObject key {ok!r}")
 
         if not has_m:
             if summary or tags or quotes:
@@ -163,6 +188,9 @@ def validate_v2_artifacts(
             if q.get("archetype") not in MERIT_ARCHETYPE_SET:
                 bad_enum_errors += 1
                 errors.append(f"{rid}[{qi}]: invalid archetype {q.get('archetype')!r}")
+            if q.get("targetObject") is not None and q.get("targetObject") not in MERIT_TARGET_OBJECT_SET:
+                bad_enum_errors += 1
+                errors.append(f"{rid}[{qi}]: invalid targetObject {q.get('targetObject')!r}")
             if q.get("sourceLang") not in SOURCE_LANG_SET:
                 bad_enum_errors += 1
                 errors.append(f"{rid}[{qi}]: invalid sourceLang {q.get('sourceLang')!r}")
@@ -178,8 +206,8 @@ def validate_v2_artifacts(
     if patch_data is not None:
         if not isinstance(patch_data, dict):
             errors.append("Catalog patch must be a JSON object")
-        elif patch_data.get("version") != "2.0.0" or not isinstance(patch_data.get("entries"), dict):
-            errors.append("Catalog patch must conform to Contract 1: { version: '2.0.0', entries: {...} }")
+        elif patch_data.get("version") not in VALID_INDEX_VERSIONS or not isinstance(patch_data.get("entries"), dict):
+            errors.append(f"Catalog patch must conform to Contract 1: {{ version in {sorted(VALID_INDEX_VERSIONS)}, entries: {{...}} }}")
         else:
             p_entries = patch_data["entries"]
             expected_keys = {k for k, v in entries.items() if v.get("hasMerits") and v.get("summaryZh")}

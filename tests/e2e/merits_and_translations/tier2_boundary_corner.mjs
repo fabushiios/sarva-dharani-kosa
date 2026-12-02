@@ -924,8 +924,8 @@ export const TIER2_TESTS = [
       await withMockBrowserEnv(
         {
           initialCaches: {
-            'sarva-dharani-merits-v2': {
-              '/_merits_cache_v2/merits-index-v2.json.gz': { body: corruptBytes, status: 200, headers: { 'Content-Type': 'application/gzip' } },
+            'sarva-dharani-merits-v3': {
+              '/_merits_cache_v3/merits-index-v2.json.gz': { body: corruptBytes, status: 200, headers: { 'Content-Type': 'application/gzip' } },
               '/_merits_cache_v1/merits-index-v2.json.gz': { body: corruptBytes, status: 200, headers: { 'Content-Type': 'application/gzip' } },
             },
           },
@@ -939,7 +939,7 @@ export const TIER2_TESTS = [
         async ({ caches }) => {
           const mod = await importTsModule('src/services/corpus/meritsService.ts', { fresh: true });
           const res = await mod.loadMeritsFullIndex();
-          assert.ok(caches.openedBuckets.includes('sarva-dharani-merits-v2'), 'Must use v2 cache bucket');
+          assert.ok(caches.openedBuckets.includes('sarva-dharani-merits-v3'), 'Must use v3 cache bucket');
           const entry = res?.entries?.['canon:T08n0251'];
           assert.equal(entry?.summaryZh ?? entry?.shortSummaryZh, 'RECOVERED_CLEAN');
         },

@@ -57,9 +57,12 @@ import {
   scrollToReaderElement,
 } from '../../core/dom/scrollUtils';
 import {
+  MERIT_TARGET_OBJECTS,
   formatMeritProvenanceLabel,
   loadMeritsFullIndex,
   lookupFullMerit,
+  type MeritObjectSummary,
+  type MeritTargetObject,
   type MeritsIndexPayload,
 } from '../../services/corpus/meritsService';
 import {
@@ -67,6 +70,7 @@ import {
   type UniversalLoadedSource,
 } from '../../services/sources/universalSourceService';
 import {
+  MERIT_TARGET_OBJECT_LABELS,
   findMeritMatchesInParagraphs,
   type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
@@ -174,6 +178,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   >('idle');
   const [loadingMeritSentences, setLoadingMeritSentences] = useState<boolean>(false);
   const [showAllMeritSentences, setShowAllMeritSentences] = useState<boolean>(false);
+  const [activeMeritObjectFilter, setActiveMeritObjectFilter] = useState<
+    MeritTargetObject | 'ALL'
+  >('ALL');
+  const [activeMeritNameFilter, setActiveMeritNameFilter] = useState<string | 'ALL'>('ALL');
 
   useEffect(() => {
     loadMeritsFullIndex()
@@ -200,6 +208,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     setMeritOrigSource(null);
     setMeritOrigLoadStatus('idle');
     setShowAllMeritSentences(false);
+    setActiveMeritObjectFilter('ALL');
+    setActiveMeritNameFilter('ALL');
     setMeritJumpTarget(null);
   }, [entry.id]);
 
@@ -273,6 +283,57 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   ]);
 
   const aggregatedMeritSentences = aggregatedMeritMatches?.sentences ?? [];
+  const meritObjectCounts = useMemo(() => {
+    const counts: Array<{ obj: MeritTargetObject; labelZh: string; count: number }> = [];
+    for (const obj of MERIT_TARGET_OBJECTS) {
+      const count = aggregatedMeritSentences.filter((s) => s.targetObject === obj).length;
+      if (count > 0) {
+        counts.push({ obj, labelZh: MERIT_TARGET_OBJECT_LABELS[obj], count });
+      }
+    }
+    return counts;
+  }, [aggregatedMeritSentences]);
+
+  const meritObjectFilteredSentences = useMemo(() => {
+    if (activeMeritObjectFilter === 'ALL') return aggregatedMeritSentences;
+    return aggregatedMeritSentences.filter((s) => s.targetObject === activeMeritObjectFilter);
+  }, [aggregatedMeritSentences, activeMeritObjectFilter]);
+
+  const meritSubEntityCounts = useMemo(() => {
+    // Show 2nd-level sub-entity pills whenever the current selection has 2+ distinct specific dharanis / Buddha names / objects!
+    const map = new Map<string, number>();
+    for (const s of meritObjectFilteredSentences) {
+      const nm = s.targetNameZh?.trim();
+      if (nm) {
+        map.set(nm, (map.get(nm) ?? 0) + 1);
+      }
+    }
+    if (map.size < 2) return [];
+    return [...map.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .map(([name, count]) => ({ name, count }));
+  }, [meritObjectFilteredSentences]);
+
+  const filteredMeritSentences = useMemo(() => {
+    if (activeMeritNameFilter === 'ALL') return meritObjectFilteredSentences;
+    return meritObjectFilteredSentences.filter(
+      (s) => s.targetNameZh?.trim() === activeMeritNameFilter
+    );
+  }, [meritObjectFilteredSentences, activeMeritNameFilter]);
+
+  const meritsByObjectEntries = useMemo(() => {
+    const raw = meritProfile?.meritsByObject;
+    if (!raw || typeof raw !== 'object') return [];
+    const list: Array<{ obj: MeritTargetObject; info: MeritObjectSummary }> = [];
+    for (const obj of MERIT_TARGET_OBJECTS) {
+      const info = raw[obj];
+      if (info && info.quoteCount > 0) {
+        list.push({ obj, info });
+      }
+    }
+    return list;
+  }, [meritProfile?.meritsByObject]);
+
   const primaryVerifiedSent = aggregatedMeritSentences[0] ?? null;
   const fallbackValidQuote = useMemo(
     () =>
@@ -937,10 +998,70 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     </div>
                   )}
 
+                  {meritsByObjectEntries.length > 0 && (
+                    <div
+                      className="merit-by-object-grid"
+                      role="region"
+                      aria-label="按赞叹与功德对象分类"
+                    >
+                      {meritsByObjectEntries.map(({ obj, info }) => {
+                        const isActive = activeMeritObjectFilter === obj;
+                        return (
+                          <button
+                            key={obj}
+                            type="button"
+                            className={`merit-by-object-card ${isActive ? 'is-active' : ''}`}
+                            data-merit-object-card={obj}
+                            onClick={() => {
+                              setActiveMeritObjectFilter((cur) => (cur === obj ? 'ALL' : obj));
+                              setActiveMeritNameFilter('ALL');
+                              setShowAllMeritSentences(true);
+                            }}
+                            title={`点击筛选「${info.labelZh}」相关原句`}
+                          >
+                            <div className="merit-by-object-card-head">
+                              <span className="merit-object-badge" data-merit-object={obj}>
+                                {info.labelZh}
+                              </span>
+                              <span className="merit-by-object-count">{info.quoteCount} 句</span>
+                            </div>
+                            {info.summaryZh && (
+                              <div className="merit-by-object-summary">{info.summaryZh}</div>
+                            )}
+                            {info.targetNamesZh && info.targetNamesZh.length > 0 && (
+                              <div className="merit-by-object-names">
+                                {info.targetNamesZh.slice(0, 6).map((nm) => (
+                                  <span key={nm} className="merit-object-name-chip">
+                                    {nm}
+                                  </span>
+                                ))}
+                                {info.targetNamesZh.length > 6 && (
+                                  <span className="merit-object-name-chip">
+                                    +{info.targetNamesZh.length - 6} 项
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {primaryVerifiedSent ? (
                     <div className="canon-modal-merit-quote">
                       <span>
                         <strong>核心原典依据：</strong>
+                        {primaryVerifiedSent.targetObject &&
+                          primaryVerifiedSent.targetObjectLabelZh && (
+                            <span
+                              className="merit-object-badge"
+                              data-merit-object={primaryVerifiedSent.targetObject}
+                              style={{ marginRight: '0.35rem' }}
+                            >
+                              {primaryVerifiedSent.targetObjectLabelZh}
+                            </span>
+                          )}
                         {primaryVerifiedSent.archetype && primaryVerifiedSent.archetypeLabelZh && (
                           <span
                             className="canon-merit-tag"
@@ -1042,6 +1163,72 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     </span>
                   </div>
 
+                  {meritObjectCounts.length > 0 && (
+                    <div
+                      className="merit-object-filter-bar"
+                      role="group"
+                      aria-label="按赞叹与功德对象筛选"
+                    >
+                      <button
+                        type="button"
+                        className={`merit-object-filter-pill ${activeMeritObjectFilter === 'ALL' ? 'active' : ''}`}
+                        onClick={() => {
+                          setActiveMeritObjectFilter('ALL');
+                          setActiveMeritNameFilter('ALL');
+                        }}
+                      >
+                        全部 ({aggregatedMeritSentences.length})
+                      </button>
+                      {meritObjectCounts.map(({ obj, labelZh, count }) => (
+                        <button
+                          key={obj}
+                          type="button"
+                          data-merit-object={obj}
+                          className={`merit-object-filter-pill ${activeMeritObjectFilter === obj ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveMeritObjectFilter(obj);
+                            setActiveMeritNameFilter('ALL');
+                            setShowAllMeritSentences(true);
+                          }}
+                        >
+                          {labelZh} ({count})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {meritSubEntityCounts.length >= 2 && (
+                    <div
+                      className="merit-subentity-filter-bar"
+                      role="group"
+                      aria-label="按具体陀罗尼、佛名或对象细分筛选"
+                    >
+                      <span className="merit-subentity-filter-label">
+                        具体对象细分（{meritSubEntityCounts.length}项）：
+                      </span>
+                      <button
+                        type="button"
+                        className={`merit-subentity-pill ${activeMeritNameFilter === 'ALL' ? 'active' : ''}`}
+                        onClick={() => setActiveMeritNameFilter('ALL')}
+                      >
+                        全部 ({meritObjectFilteredSentences.length})
+                      </button>
+                      {meritSubEntityCounts.slice(0, 24).map(({ name, count }) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className={`merit-subentity-pill ${activeMeritNameFilter === name ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveMeritNameFilter((cur) => (cur === name ? 'ALL' : name));
+                            setShowAllMeritSentences(true);
+                          }}
+                        >
+                          {name} ({count})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {!meritOrigSource &&
                   (loadingMeritSentences ||
                     (Boolean(firstReadableSource?.exists) &&
@@ -1050,12 +1237,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       <Loader2 size={14} className="spin-icon" />
                       <span>正在从原典正文核验全部功德利益句子…</span>
                     </div>
-                  ) : aggregatedMeritSentences.length > 0 ? (
+                  ) : filteredMeritSentences.length > 0 ? (
                     <>
                       <ol className="merit-quotes-agg-list">
                         {(showAllMeritSentences
-                          ? aggregatedMeritSentences
-                          : aggregatedMeritSentences.slice(0, 12)
+                          ? filteredMeritSentences
+                          : filteredMeritSentences.slice(0, 12)
                         ).map((sent, idx) => (
                           <li key={sent.id}>
                             <button
@@ -1068,7 +1255,21 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                             >
                               <div className="merit-quote-agg-meta">
                                 <span className="merit-quote-agg-num">#{idx + 1}</span>
-                                <span className="merit-quote-agg-badge">原典核验</span>
+                                {sent.targetObject && sent.targetObjectLabelZh ? (
+                                  <span
+                                    className="merit-object-badge"
+                                    data-merit-object={sent.targetObject}
+                                  >
+                                    {sent.targetObjectLabelZh}
+                                  </span>
+                                ) : (
+                                  <span className="merit-quote-agg-badge">原典核验</span>
+                                )}
+                                {sent.targetNameZh && (
+                                  <span className="merit-object-name-chip">
+                                    {sent.targetNameZh}
+                                  </span>
+                                )}
                                 {sent.archetype && sent.archetypeLabelZh && (
                                   <span
                                     className="canon-merit-tag"
@@ -1098,7 +1299,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         ))}
                       </ol>
 
-                      {aggregatedMeritSentences.length > 12 && (
+                      {filteredMeritSentences.length > 12 && (
                         <button
                           type="button"
                           className="btn-scholarly"
@@ -1107,7 +1308,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         >
                           {showAllMeritSentences
                             ? '收起部分功德原句'
-                            : `展开全部 ${aggregatedMeritSentences.length} 句原典功德原句`}
+                            : `展开全部 ${filteredMeritSentences.length} 句原典功德原句`}
                         </button>
                       )}
                     </>

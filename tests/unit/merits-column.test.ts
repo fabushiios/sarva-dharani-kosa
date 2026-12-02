@@ -340,7 +340,7 @@ describe('2. Zero-Heuristic Merit Highlighter — Positive Multi-Quote & Trad↔
     expect(matches.sentences[0].archetypeLabelZh).toBe('直接功德');
   });
 
-  it('orders multi-quote v2 profiles ascending, deduplicates duplicates/contained spans, supports same-paragraph quotes, and maps all 6 archetypes', () => {
+  it('orders multi-quote v2/v3 profiles ascending, deduplicates duplicates/contained spans, supports same-paragraph quotes, and maps all 9 archetypes', () => {
     const expectedLabels: Record<MeritArchetype, string> = {
       DIRECT_ANUSAMSA: '直接功德',
       ENUMERATED_LIST: '列举利益',
@@ -348,6 +348,9 @@ describe('2. Zero-Heuristic Merit Highlighter — Positive Multi-Quote & Trad↔
       PROTECTION_VOW: '护法誓愿',
       CONTACT_EFFICACY: '闻佩感应',
       BODHISATTVA_VOW_BENEFIT: '本愿功德',
+      PRAISE_EXCELLENCE: '殊胜赞叹',
+      RARITY_EXHORTATION: '难遭劝修',
+      TRANSFORMATION_SPIRITUAL: '转业证悟',
     };
     expect(MERIT_ARCHETYPE_LABELS).toEqual(expectedLabels);
     for (const [key, label] of Object.entries(expectedLabels)) {
@@ -1576,8 +1579,8 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(buckets.get(MERITS_CACHE_BUCKET)?.size ?? 0).toBe(0);
   });
 
-  it('4c. stores v2 index in sarva-dharani-merits-v2 CacheStorage and reuses cached response with 0 fetch calls', async () => {
-    expect(MERITS_CACHE_BUCKET).toBe('sarva-dharani-merits-v2');
+  it('4c. stores index in sarva-dharani-merits-v3 CacheStorage and reuses cached response with 0 fetch calls', async () => {
+    expect(MERITS_CACHE_BUCKET).toBe('sarva-dharani-merits-v3');
     const { cachesMock, buckets, opened, putCalls } = createMockCacheStorage();
     vi.stubGlobal('window', { caches: cachesMock });
     vi.stubGlobal('caches', cachesMock);
@@ -1593,15 +1596,15 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     const first = await loadMeritsFullIndex();
     expect(first?.version).toBe('2.0.0');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(opened).toContain('sarva-dharani-merits-v2');
+    expect(opened).toContain('sarva-dharani-merits-v3');
     expect(putCalls).toEqual([
       {
-        bucket: 'sarva-dharani-merits-v2',
-        key: `/_merits_cache_v2/${MERITS_INDEX_V2_FILENAME}`,
+        bucket: 'sarva-dharani-merits-v3',
+        key: `/_merits_cache_v3/${MERITS_INDEX_V2_FILENAME}`,
       },
     ]);
     expect(
-      buckets.get('sarva-dharani-merits-v2')?.has(`/_merits_cache_v2/${MERITS_INDEX_V2_FILENAME}`)
+      buckets.get('sarva-dharani-merits-v3')?.has(`/_merits_cache_v3/${MERITS_INDEX_V2_FILENAME}`)
     ).toBe(true);
 
     // Reset in-memory promise and verify second call is served 100% from CacheStorage with 0 fetch calls
@@ -1612,13 +1615,18 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(fetchMock).toHaveBeenCalledTimes(0);
   });
 
-  it('4d. proactively evicts legacy sarva-dharani-merits-v1 CacheStorage bucket on first load', async () => {
+  it('4d. proactively evicts legacy sarva-dharani-merits-v1 and v2 CacheStorage buckets on first load', async () => {
     expect(LEGACY_MERITS_CACHE_BUCKETS).toContain('sarva-dharani-merits-v1');
-    const staleStore = new Map<string, Response>([
+    expect(LEGACY_MERITS_CACHE_BUCKETS).toContain('sarva-dharani-merits-v2');
+    const staleStoreV1 = new Map<string, Response>([
       ['/_merits_cache_v1/merits-index-v1.json.gz', makeGzipResponse(sampleV1Payload)],
     ]);
+    const staleStoreV2 = new Map<string, Response>([
+      ['/_merits_cache_v2/merits-index-v2.json.gz', makeGzipResponse(sampleV2Payload)],
+    ]);
     const { cachesMock, buckets, deleted } = createMockCacheStorage({
-      'sarva-dharani-merits-v1': staleStore,
+      'sarva-dharani-merits-v1': staleStoreV1,
+      'sarva-dharani-merits-v2': staleStoreV2,
     });
     vi.stubGlobal('window', { caches: cachesMock });
     vi.stubGlobal('caches', cachesMock);
@@ -1628,19 +1636,24 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     );
 
     expect(buckets.has('sarva-dharani-merits-v1')).toBe(true);
+    expect(buckets.has('sarva-dharani-merits-v2')).toBe(true);
     await loadMeritsFullIndex();
     expect(deleted).toContain('sarva-dharani-merits-v1');
+    expect(deleted).toContain('sarva-dharani-merits-v2');
     expect(buckets.has('sarva-dharani-merits-v1')).toBe(false);
+    expect(buckets.has('sarva-dharani-merits-v2')).toBe(false);
 
     // Also verify purgeLegacyMeritsCaches() works idempotently when loadMeritsCatalogPatch() runs first
     resetMeritsServiceState();
     buckets.set('sarva-dharani-merits-v1', new Map());
+    buckets.set('sarva-dharani-merits-v2', new Map());
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => makeGzipResponse({ 'canon:T20n1153': { s: '灭罪满愿', t: ['消业灭罪'], p: 'llm-grounded' } }))
     );
     await loadMeritsCatalogPatch();
     expect(buckets.has('sarva-dharani-merits-v1')).toBe(false);
+    expect(buckets.has('sarva-dharani-merits-v2')).toBe(false);
     await purgeLegacyMeritsCaches(); // idempotent no-op
   });
 
@@ -1925,5 +1938,81 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(calls).toBe(2);
     expect(putCalls).toHaveLength(1);
     expect(lookupCatalogMerit(recovered, 'T20n1153')?.s).toBe('回退有效');
+  });
+
+  it('4f. MERIT-SPEC v3.0 distinguishes SUTRA vs DHARANI vs BUDDHA_NAME and formats all 9 archetypes', () => {
+    const paragraphs = [
+      { kind: 't', text: '若有善男子聽聞僧伽吒法義，所得功德不可思議。若復有人持誦大隨求陀羅尼，一切重罪悉皆消滅。' },
+      { kind: 't', text: '若復有人稱念藥師琉璃光如來名號，百千萬劫難遭遇，聞已信解即為諸佛護念。' },
+    ];
+    const profile: ScriptureMeritProfile = {
+      hasMerits: true,
+      summaryZh: '分别赞叹经典、陀罗尼与如来名号功德',
+      tags: ['消业灭罪', '增长福慧'],
+      bulletPointsZh: ['听闻经典功德不可思议', '持诵陀罗尼灭罪', '称念名号诸佛护念'],
+      specVersion: '3.0',
+      provenance: 'llm-grounded',
+      meritsByObject: {
+        SUTRA: { labelZh: '赞叹经典', targetNamesZh: ['僧伽吒法义'], summaryZh: '听闻此经功德不可思议', quoteCount: 1 },
+        DHARANI: { labelZh: '赞叹陀罗尼', targetNamesZh: ['大随求陀罗尼'], summaryZh: '持诵神咒灭除重罪', quoteCount: 1 },
+        BUDDHA_NAME: { labelZh: '称念名号', targetNamesZh: ['药师如来名号'], summaryZh: '难遭值遇诸佛护念', quoteCount: 1 },
+      },
+      evidenceQuotes: [
+        {
+          paraIndex: 0,
+          quote: '若有善男子聽聞僧伽吒法義，所得功德不可思議。',
+          verified: true,
+          sourceRef: 'A114n1504',
+          sourceLang: 'lzh',
+          archetype: 'PRAISE_EXCELLENCE',
+          targetObject: 'SUTRA',
+          targetNameZh: '僧伽吒法义',
+        },
+        {
+          paraIndex: 0,
+          quote: '若復有人持誦大隨求陀羅尼，一切重罪悉皆消滅。',
+          verified: true,
+          sourceRef: 'A114n1504',
+          sourceLang: 'lzh',
+          archetype: 'DIRECT_ANUSAMSA',
+          targetObject: 'DHARANI',
+          targetNameZh: '大随求陀罗尼',
+        },
+        {
+          paraIndex: 1,
+          quote: '若復有人稱念藥師琉璃光如來名號，百千萬劫難遭遇，聞已信解即為諸佛護念。',
+          verified: true,
+          sourceRef: 'A114n1504',
+          sourceLang: 'lzh',
+          archetype: 'RARITY_EXHORTATION',
+          targetObject: 'BUDDHA_NAME',
+          targetNameZh: '药师如来名号',
+        },
+      ],
+    };
+
+    const res = findMeritMatchesInParagraphs(paragraphs, profile, {
+      sourceId: 'A114n1504',
+      sourceLang: 'lzh',
+    });
+    expect(res.sentences).toHaveLength(3);
+    expect(res.sentences.map((s) => s.targetObject)).toEqual(['SUTRA', 'DHARANI', 'BUDDHA_NAME']);
+    expect(res.sentences.map((s) => s.targetObjectLabelZh)).toEqual([
+      '赞叹经典',
+      '赞叹陀罗尼',
+      '称念名号',
+    ]);
+    expect(res.sentences.map((s) => s.targetObjectShortLabelZh)).toEqual(['经典', '陀罗尼', '名号']);
+    expect(res.sentences.map((s) => s.archetypeLabelZh)).toEqual([
+      '殊胜赞叹',
+      '直接功德',
+      '难遭劝修',
+    ]);
+    expect(res.sentences[0].targetNameZh).toBe('僧伽吒法义');
+    // Same paragraph with 2 distinct non-overlapping objects retains BOTH distinct spans!
+    const p0Spans = res.spansByPara.get(0) ?? [];
+    expect(p0Spans).toHaveLength(2);
+    expect(p0Spans[0].targetObject).toBe('SUTRA');
+    expect(p0Spans[1].targetObject).toBe('DHARANI');
   });
 });

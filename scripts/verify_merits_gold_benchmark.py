@@ -54,6 +54,7 @@ GOLD_SPECS: dict[str, dict[str, Any]] = {
         "mustHitSet": {29, 31, 36, 43, 63},
         "minMustHits": 2,
         "forbiddenParas": set(range(0, 29)) | {30, 39, 40, 41, 42, 45, 46, 47, 48, 52, 62} | set(range(65, 76)),
+        "v3ForbiddenParas": set(range(0, 29)) | {30, 39, 40, 41, 42, 45, 46, 47, 48, 62} | set(range(65, 76)),
         "forbiddenSubstringsByPara": {
             57: ["當用瞿摩夷", "塗小曼荼羅", "應取五賢瓶"],
         },
@@ -112,12 +113,55 @@ GOLD_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 
+# MERIT-SPEC v3.0 Gold Spec (enforced when top-level or entry specVersion == "3.0")
+V3_EXTRA_GOLD_SPECS: dict[str, dict[str, Any]] = {
+    "canon:A114n1504": {
+        "cbetaId": "A114n1504",
+        "minQuotes": 10,
+        "coreGoldParas": {50, 51, 53, 54, 59, 60},
+        "minCoreHits": 6,
+        "mustHitSet": {50, 51, 53, 54, 59, 60},
+        "minMustHits": 6,
+        "forbiddenParas": {0, 1, 2, 3, 4, 170, 171},
+        "expectedTargetObjects": {"SUTRA"},
+    },
+}
+
+MERIT_ARCHETYPE_ENUM_V3: frozenset[str] = frozenset({
+    "DIRECT_ANUSAMSA",
+    "ENUMERATED_LIST",
+    "COMPARATIVE_MERIT",
+    "PROTECTION_VOW",
+    "CONTACT_EFFICACY",
+    "BODHISATTVA_VOW_BENEFIT",
+    "PRAISE_EXCELLENCE",
+    "RARITY_EXHORTATION",
+    "TRANSFORMATION_SPIRITUAL",
+})
+
+MERIT_TARGET_OBJECT_ENUM_V3: frozenset[str] = frozenset({
+    "SUTRA",
+    "DHARANI",
+    "BUDDHA_NAME",
+    "PRACTICE_OFFERING",
+    "RELIC_IMAGE",
+    "GENERAL_DHARMA",
+})
+
+VALID_VERSIONS = {"2.0.0", "3.0.0"}
+VALID_SPEC_VERSIONS = {"2.0", "3.0"}
+
 MIXED_CONTROL_SPECS: dict[str, dict[str, Any]] = {
     "canon:T12n0366": {
         "cbetaId": "T12n0366",
         "minQuotes": 1,
         "allowedParas": {12, 19, 20},
         "forbiddenParas": set(range(0, 11)) | set(range(13, 19)) | set(range(21, 30)),
+        # In MERIT-SPEC v3.0, p[11] (发愿往生不退转), p[13..18] (六方诸佛赞叹此不可思议功德经),
+        # and p[21] (难信之法赞叹) are authentic PRAISE_EXCELLENCE / RARITY_EXHORTATION;
+        # p[0..10] (序分 + 七宝池八功德水静态风景) and p[22..29] (结尾/翻译题记) stay strictly FORBIDDEN!
+        "v3AllowedParas": set(range(11, 22)),
+        "v3ForbiddenParas": set(range(0, 11)) | set(range(22, 30)),
     },
 }
 
@@ -190,13 +234,19 @@ def verify_index(
     g4 = report["gates"]["gate4_wholeIndexInvariants"]
 
     # ------------------------------------------------------------------
-    # GATE 1 & GATE 2: 7 Gold Scriptures + T12n0366 + 3 Genre Controls
+    # GATE 1 & GATE 2: 7 Gold Scriptures (+ A114n1504 in v3) + T12n0366 + 3 Genre Controls
     # ------------------------------------------------------------------
+    is_v3_index = data.get("specVersion") == "3.0"
+    active_gold_specs: dict[str, dict[str, Any]] = dict(GOLD_SPECS)
+    for eid, spec in V3_EXTRA_GOLD_SPECS.items():
+        if is_v3_index or (eid in entries and entries[eid].get("specVersion") == "3.0"):
+            active_gold_specs[eid] = spec
+
     total_gold_quotes = 0
     total_core_hits = 0
     total_core_possible = 0
 
-    for eid, spec in GOLD_SPECS.items():
+    for eid, spec in active_gold_specs.items():
         if eid not in entries:
             g1["failures"].append(f"{eid}: missing from index")
             g2["failures"].append(f"{eid}: missing from index")
@@ -207,9 +257,14 @@ def verify_index(
         para_set = {q.get("paraIndex") for q in verified_q if isinstance(q.get("paraIndex"), int)}
 
         # Gate 1: Zero forbidden leakage
+        forb_paras = (
+            spec["v3ForbiddenParas"]
+            if (is_v3_index or prof.get("specVersion") == "3.0") and "v3ForbiddenParas" in spec
+            else spec["forbiddenParas"]
+        )
         for q in quotes:
             pidx = q.get("paraIndex")
-            if pidx in spec["forbiddenParas"]:
+            if pidx in forb_paras:
                 g1["forbiddenHits"] += 1
                 g1["failures"].append(f"{eid}: FORBIDDEN paraIndex={pidx} leaked -> {q.get('quote', '')[:60]}")
             for sub in (spec.get("forbiddenSubstringsByPara") or {}).get(pidx, []):
@@ -241,6 +296,11 @@ def verify_index(
             mh = sorted(para_set & spec["mustHitSet"])
             if len(mh) < spec.get("minMustHits", 1):
                 g2["failures"].append(f"{eid}: mustHitSet hits={mh} < required {spec['minMustHits']} from {sorted(spec['mustHitSet'])}")
+        if spec.get("expectedTargetObjects") and prof.get("specVersion") == "3.0":
+            present_objs = {q.get("targetObject") for q in verified_q if q.get("targetObject")}
+            missing_objs = sorted(spec["expectedTargetObjects"] - present_objs)
+            if missing_objs:
+                g2["failures"].append(f"{eid}: missing expected targetObjects {missing_objs} (found {sorted(present_objs)})")
 
     # Mixed Control: T12n0366
     for eid, spec in MIXED_CONTROL_SPECS.items():
@@ -251,9 +311,12 @@ def verify_index(
         quotes = prof.get("evidenceQuotes") or []
         verified_q = [q for q in quotes if q.get("verified") is True]
         para_set = {q.get("paraIndex") for q in verified_q if isinstance(q.get("paraIndex"), int)}
+        use_v3_rules = (is_v3_index or prof.get("specVersion") == "3.0") and "v3AllowedParas" in spec
+        allowed_p = spec["v3AllowedParas"] if use_v3_rules else spec["allowedParas"]
+        forb_p = spec["v3ForbiddenParas"] if use_v3_rules else spec["forbiddenParas"]
         for q in quotes:
             pidx = q.get("paraIndex")
-            if pidx in spec["forbiddenParas"] or pidx not in spec["allowedParas"]:
+            if pidx in forb_p or pidx not in allowed_p:
                 g1["forbiddenHits"] += 1
                 g1["failures"].append(f"{eid}: FORBIDDEN mixed-control paraIndex={pidx} -> {q.get('quote', '')[:60]}")
         g2["details"][eid] = {
@@ -262,7 +325,7 @@ def verify_index(
             "uniqueParas": sorted(para_set),
         }
         if not prof.get("hasMerits") or len(verified_q) < spec["minQuotes"]:
-            g2["failures"].append(f"{eid}: expected hasMerits=True and >= {spec['minQuotes']} verified quotes in {sorted(spec['allowedParas'])}, got {len(verified_q)}")
+            g2["failures"].append(f"{eid}: expected hasMerits=True and >= {spec['minQuotes']} verified quotes in {sorted(allowed_p)}, got {len(verified_q)}")
 
     # 3 Pure Non-Merit Genre Controls
     for eid in NON_MERIT_GENRE_CONTROLS:
@@ -284,7 +347,12 @@ def verify_index(
         mp = entries[maha_id]
         m_quotes = mp.get("evidenceQuotes") or []
         m_ver = [q for q in m_quotes if q.get("verified") is True]
-        t1153_forb = GOLD_SPECS["canon:T20n1153"]["forbiddenParas"]
+        t1153_spec = GOLD_SPECS["canon:T20n1153"]
+        t1153_forb = (
+            t1153_spec["v3ForbiddenParas"]
+            if (is_v3_index or mp.get("specVersion") == "3.0") and "v3ForbiddenParas" in t1153_spec
+            else t1153_spec["forbiddenParas"]
+        )
         g3["details"][maha_id] = {
             "hasMerits": bool(mp.get("hasMerits")),
             "provenance": mp.get("provenance"),
@@ -312,10 +380,10 @@ def verify_index(
     # ------------------------------------------------------------------
     # GATE 4: Whole-Index Contract 1, Structural & Verbatim CBETA Invariants
     # ------------------------------------------------------------------
-    if data.get("version") != "2.0.0":
-        g4["failures"].append(f"Top-level version={data.get('version')!r} != '2.0.0'")
-    if data.get("specVersion") != "2.0":
-        g4["failures"].append(f"Top-level specVersion={data.get('specVersion')!r} != '2.0'")
+    if data.get("version") not in VALID_VERSIONS:
+        g4["failures"].append(f"Top-level version={data.get('version')!r} not in {sorted(VALID_VERSIONS)}")
+    if data.get("specVersion") not in VALID_SPEC_VERSIONS:
+        g4["failures"].append(f"Top-level specVersion={data.get('specVersion')!r} not in {sorted(VALID_SPEC_VERSIONS)}")
     if not pilot_mode and len(entries) < expected_unique_entries:
         g4["failures"].append(f"Expected >= {expected_unique_entries} unique entries (9,300 corpus rows), got {len(entries)}")
 
@@ -329,7 +397,7 @@ def verify_index(
     unsorted_cnt = 0
 
     for rid, prof in entries.items():
-        if prof.get("specVersion") != "2.0":
+        if prof.get("specVersion") not in VALID_SPEC_VERSIONS:
             bad_enum_cnt += 1
         if prof.get("provenance") not in rdm.PROVENANCE_ENUM:
             bad_enum_cnt += 1
@@ -350,7 +418,9 @@ def verify_index(
                 if pidx < prev_pidx:
                     unsorted_cnt += 1
                 prev_pidx = pidx
-            if q.get("archetype") not in rdm.MERIT_ARCHETYPE_ENUM:
+            if q.get("archetype") not in MERIT_ARCHETYPE_ENUM_V3:
+                bad_enum_cnt += 1
+            if q.get("targetObject") is not None and q.get("targetObject") not in MERIT_TARGET_OBJECT_ENUM_V3:
                 bad_enum_cnt += 1
             s_lang = q.get("sourceLang") or ""
             if s_lang not in rdm.SOURCE_LANG_ENUM:
@@ -415,8 +485,8 @@ def verify_index(
             g4["failures"].append(f"Catalog patch missing: {patch_path}")
         else:
             patch_data = json.loads(gzip.decompress(patch_path.read_bytes()))
-            if patch_data.get("version") != "2.0.0" or not isinstance(patch_data.get("entries"), dict):
-                g4["failures"].append("Catalog patch must be { version: '2.0.0', entries: {...} }")
+            if patch_data.get("version") not in VALID_VERSIONS or not isinstance(patch_data.get("entries"), dict):
+                g4["failures"].append(f"Catalog patch must be {{ version in {sorted(VALID_VERSIONS)}, entries: {{...}} }}")
             else:
                 expected_p = {
                     k: {"s": v["summaryZh"], "t": v["tags"], "p": v["provenance"]}
