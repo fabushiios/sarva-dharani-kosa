@@ -49,7 +49,11 @@ export interface CbetaSearchResultsViewProps {
 
 const PAGE_SIZE = 30;
 
-function highlightQueryMatches(text: string, query: string): React.ReactNode {
+function highlightQueryMatches(
+  text: string,
+  query: string,
+  extraHighlightTerms?: string[]
+): React.ReactNode {
   const q = query.trim();
   if (!q || !text) return text;
 
@@ -68,7 +72,55 @@ function highlightQueryMatches(text: string, query: string): React.ReactNode {
     );
   }
 
-  // Highlight multi-token or Simplified/Traditional variants cleanly
+  // Next, try clean phrase highlighting for expanded canonical terms (e.g. 楞严咒 -> 首楞嚴 / 大白傘蓋 / Sitātapatrā)
+  if (extraHighlightTerms && extraHighlightTerms.length > 0) {
+    const normText = normalizeLiteralSearchText(text);
+    const matchedPhrases: string[] = [];
+    for (const term of extraHighlightTerms) {
+      const t = term.trim();
+      if (t.length < 2) continue;
+      const tEsc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(tEsc, 'i').test(text)) {
+        matchedPhrases.push(t);
+      } else if (normText.includes(normalizeLiteralSearchText(t))) {
+        // Traditional/Simplified variant match in text: find exact contiguous span via folded chars
+        const foldedTerm = normalizeLiteralSearchText(t);
+        const chars = Array.from(text);
+        const foldedChars = chars.map((ch) => normalizeLiteralSearchText(ch));
+        const termLen = Array.from(foldedTerm).length;
+        if (termLen >= 2) {
+          for (let i = 0; i + termLen <= foldedChars.length; i++) {
+            if (foldedChars.slice(i, i + termLen).join('') === foldedTerm) {
+              matchedPhrases.push(chars.slice(i, i + termLen).join(''));
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (matchedPhrases.length > 0) {
+      matchedPhrases.sort((a, b) => b.length - a.length);
+      const uniqueEsc = Array.from(new Set(matchedPhrases)).map((p) =>
+        p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      );
+      const phraseRe = new RegExp(`(${uniqueEsc.join('|')})`, 'gi');
+      const parts = text.split(phraseRe);
+      if (parts.length > 1) {
+        const lowerSet = new Set(matchedPhrases.map((p) => p.toLowerCase()));
+        return parts.map((part, idx) =>
+          lowerSet.has(part.toLowerCase()) ? (
+            <mark key={idx} className="cbeta-hit-mark">
+              {part}
+            </mark>
+          ) : (
+            <React.Fragment key={idx}>{part}</React.Fragment>
+          )
+        );
+      }
+    }
+  }
+
+  // Fallback: highlight multi-token or Simplified/Traditional variants cleanly
   const qNormChars = Array.from(normalizeLiteralSearchText(q)).filter((c) => c.trim().length > 0);
   if (qNormChars.length === 0) return text;
   const qSet = new Set(qNormChars);
@@ -205,7 +257,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
         bylineText: `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
         snippets: [bh.snippet],
         hitCount: bh.hitCount ?? 1,
-        score: (prevTitleHit?.score ?? 75) + 25,
+        score: prevTitleHit ? prevTitleHit.score + 20 : bh.isLiteral ? 62 : 36,
         kind: 'canon-scripture',
         canonItem: bh.item,
         hasCompleteSanskrit: false,
@@ -245,6 +297,8 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
       databaseCounts,
       totalCount: databaseCounts.reduce((acc, x) => acc + x.count, 0),
       mode: baseGrouped.mode,
+      expandedTerms: baseGrouped.expandedTerms,
+      highlightTerms: baseGrouped.highlightTerms,
     };
   }, [baseGrouped, sutraBodyHits]);
 
@@ -436,7 +490,11 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
               </span>
               <span>
                 约 <strong>{activeHits.length}</strong> 条
-                {mergedResult.mode === 'phonetic' ? '（已自动启用古今异体与近音匹配）' : ''}
+                {mergedResult.mode === 'phonetic'
+                  ? '（已自动启用古今异体与近音匹配）'
+                  : mergedResult.expandedTerms && mergedResult.expandedTerms.length > 0
+                    ? `（已自动关联原典经名：${mergedResult.expandedTerms.slice(0, 4).join(' · ')}）`
+                    : ''}
               </span>
               {loadingBodyHits && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
@@ -514,7 +572,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                       className="cbeta-result-title-btn google-result-title-btn"
                       onClick={() => openHit(hit)}
                     >
-                      {highlightQueryMatches(hit.titleText, query)}
+                      {highlightQueryMatches(hit.titleText, query, mergedResult.highlightTerms)}
                     </button>
                     {hit.hitCount > 1 && (
                       <span className="cbeta-result-hit-count">命中 {hit.hitCount} 处</span>
@@ -539,7 +597,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                       {(merit.t || []).slice(0, 2).map((tg) => (
                         <span key={tg} className="canon-merit-tag">{tg}</span>
                       ))}
-                      <span>{highlightQueryMatches(merit.s, query)}</span>
+                      <span>{highlightQueryMatches(merit.s, query, mergedResult.highlightTerms)}</span>
                     </div>
                   )}
 
@@ -548,7 +606,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                     {hit.snippets.map((snip, sIdx) => (
                       <div key={sIdx} className="cbeta-result-snippet-row">
                         <div className="cbeta-snippet-text">
-                          {highlightQueryMatches(snip, query)}
+                          {highlightQueryMatches(snip, query, mergedResult.highlightTerms)}
                         </div>
                         <button
                           type="button"

@@ -12,6 +12,11 @@ import {
   relaxedCjkQueries,
 } from '../../core/search/searchEngine';
 import {
+  lookupCanonicalClustersForQuery,
+  matchesClusterAgainstCanonItem,
+  stripBuddhistGenreSuffix,
+} from '../../core/search/canonicalConcordance';
+import {
   buildWordGlossesFromIast,
   generateVerseChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapper';
@@ -27,6 +32,8 @@ export interface CanonFullTextHit {
   buleiId: CbetaBuleiId;
   snippet: string;
   hitCount?: number;
+  /** True when the query literally appeared in the scripture text/title/sample, false for phonetic bucket fallback */
+  isLiteral?: boolean;
 }
 
 interface CanonSearchBucketDoc {
@@ -199,19 +206,24 @@ export const CBETA_COLLECTION_ZH: Record<string, string> = {
 
 const CATALOG_NORM_CACHE = new WeakMap<
   CanonCatalogItem,
-  { litHay: string; normHay: string; rawCompact: string }
+  { normId: string; litTitle: string; litHay: string; normHay: string; rawCompact: string }
 >();
 
 function getCatalogNorm(
   c: CanonCatalogItem
-): { litHay: string; normHay: string; rawCompact: string } {
+): { normId: string; litTitle: string; litHay: string; normHay: string; rawCompact: string } {
   const hit = CATALOG_NORM_CACHE.get(c);
   if (hit) return hit;
-  const shortNum = c.id.replace(/^[A-Z]+\d+n0*/i, '');
-  const rawCompact = `${c.id}${shortNum}${c.title}${c.byline}`.replace(/\s+/g, '').toLowerCase();
-  const litHay = normalizeLiteralSearchText(`${c.id} ${shortNum} ${c.title} ${c.byline}`);
-  const normHay = normalizeSearchText(`${c.id} ${shortNum} ${c.title} ${c.byline}`);
-  const val = { litHay, normHay, rawCompact };
+  const normId = c.id.toLowerCase();
+  const paddedNum = c.id.replace(/^[A-Z]+\d+n/i, '').toLowerCase();
+  const shortNum = paddedNum.replace(/^0+/, '') || paddedNum;
+  const colLower = (c.collection || '').toLowerCase();
+  const shortAliasStr = colLower ? `${colLower}${paddedNum} ${colLower}${shortNum}` : '';
+  const rawCompact = `${c.id}${shortAliasStr.replace(/\s+/g, '')}${shortNum}${c.title}${c.byline}`.replace(/\s+/g, '').toLowerCase();
+  const litTitle = normalizeLiteralSearchText(c.title);
+  const litHay = normalizeLiteralSearchText(`${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`);
+  const normHay = normalizeSearchText(`${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`);
+  const val = { normId, litTitle, litHay, normHay, rawCompact };
   CATALOG_NORM_CACHE.set(c, val);
   return val;
 }
@@ -252,13 +264,79 @@ export function filterCatalog(
 
   if (litQ) {
     const litTokens = litQ.split(/\s+/).filter(Boolean);
+    const clusters = lookupCanonicalClustersForQuery(litQ);
+
+    if (clusters.length > 0) {
+      const exactIdHits: CanonCatalogItem[] = [];
+      const clusterTitleHits: CanonCatalogItem[] = [];
+      const directLitHits: CanonCatalogItem[] = [];
+      const seen = new Set<string>();
+
+      for (const c of basePool) {
+        const idx = getCatalogNorm(c);
+        let tier: 'exact-id' | 'title' | null = null;
+        for (let ci = 0; ci < clusters.length; ci++) {
+          const t = matchesClusterAgainstCanonItem(clusters[ci], idx);
+          if (t === 'exact-id') {
+            tier = 'exact-id';
+            break;
+          }
+          if (t === 'title') tier = 'title';
+        }
+        const isDirect =
+          idx.rawCompact.includes(rawCompactQ) ||
+          idx.litHay.includes(litQ) ||
+          (litTokens.length > 1 && litTokens.every((tk) => idx.litHay.includes(tk)));
+
+        if (tier === 'exact-id') {
+          if (!seen.has(c.id)) {
+            seen.add(c.id);
+            exactIdHits.push(c);
+          }
+        } else if (tier === 'title') {
+          if (!seen.has(c.id)) {
+            seen.add(c.id);
+            clusterTitleHits.push(c);
+          }
+        } else if (isDirect) {
+          if (!seen.has(c.id)) {
+            seen.add(c.id);
+            directLitHits.push(c);
+          }
+        }
+      }
+      const combined = [...exactIdHits, ...clusterTitleHits, ...directLitHits];
+      if (combined.length > 0) return combined;
+    }
+
     const litMatched = basePool.filter((c) => {
       const idx = getCatalogNorm(c);
       if (idx.rawCompact.includes(rawCompactQ)) return true;
       if (idx.litHay.includes(litQ)) return true;
       return litTokens.length > 1 && litTokens.every((tk) => idx.litHay.includes(tk));
     });
+
+    // Augment sparse/zero hits on generic Buddhist genre-suffix queries (e.g. "深沙大将咒" -> "深沙大将")
+    if (litTokens.length === 1 && litMatched.length < 3) {
+      const stripped = stripBuddhistGenreSuffix(litQ);
+      if (stripped) {
+        const seen = new Set(litMatched.map((c) => c.id));
+        const stemMatched = basePool.filter((c) => !seen.has(c.id) && getCatalogNorm(c).litTitle.includes(stripped.stem));
+        if (stemMatched.length > 0) {
+          return [...litMatched, ...stemMatched];
+        }
+      }
+    }
+
     if (litMatched.length > 0) return litMatched;
+
+    // Short CJK literal prefix relaxation before phonetic fallback (avoids homophone false positives)
+    if (litTokens.length === 1 && Array.from(litQ).length <= 8) {
+      for (const rq of relaxedCjkQueries(litQ)) {
+        const relaxedLit = basePool.filter((c) => getCatalogNorm(c).litTitle.includes(rq));
+        if (relaxedLit.length > 0) return relaxedLit;
+      }
+    }
   }
 
   for (const activeNormQ of [normQ, ...relaxedCjkQueries(normQ)]) {
@@ -322,7 +400,7 @@ export async function searchCanonFullText(
     }
     if (hitCount > 0) {
       seen.add(id);
-      hits.push({ item: catItem, buleiId, snippet: firstSnippet, hitCount });
+      hits.push({ item: catItem, buleiId, snippet: firstSnippet, hitCount, isLiteral: true });
     }
     if (hits.length >= limit) return hits;
   }
@@ -368,6 +446,7 @@ export async function searchCanonFullText(
           buleiId,
           snippet: d.sample,
           hitCount: 1,
+          isLiteral: isLiteralHit,
         };
         if (isLiteralHit) literalBucketDocs.push(entryHit);
         else fallbackBucketDocs.push(entryHit);

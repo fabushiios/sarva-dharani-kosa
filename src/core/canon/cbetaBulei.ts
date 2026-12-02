@@ -1,5 +1,6 @@
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from './canonLibraryTypes';
+import { getCanonicalDisplaySuggestions } from '../search/canonicalConcordance';
 
 export type CbetaBuleiId =
   | 'mikkyo'
@@ -231,6 +232,9 @@ export function getRelatedQuerySuggestions(rawQuery: string): string[] {
   if (!q) return [];
   const lower = q.toLowerCase();
   const matched = new Set<string>();
+  for (const term of getCanonicalDisplaySuggestions(q)) {
+    matched.add(term);
+  }
   for (const grp of SYNONYM_GROUPS) {
     if (grp.some((term) => term.toLowerCase().includes(lower) || lower.includes(term.toLowerCase()))) {
       for (const term of grp) {

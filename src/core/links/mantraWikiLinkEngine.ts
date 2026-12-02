@@ -71,7 +71,7 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   {
     clusterId: 'sitatapatra_surangama',
-    taishoIds: ['T19n0944A', 'T19n0945', 'T19n0976', 'T19n0977', 'F27n1048', 'F27n1063'],
+    taishoIds: ['T19n0944A', 'T19n0944B', 'T19n0945', 'T19n0947', 'T19n0976', 'T19n0977', 'F27n1048', 'F27n1063'],
     zhKeywords: ['大白伞盖', '白伞盖', '首楞严', '楞严咒', '悉怛多钵怛啰', '悉怛多般怛啰'],
     sktKeywords: ['sitatapatra', 'surangama', 'shurangama'],
   },

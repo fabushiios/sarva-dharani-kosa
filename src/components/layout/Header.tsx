@@ -18,6 +18,7 @@ import {
   normalizeLiteralSearchText,
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
+import { lookupCanonicalClustersForQuery } from '../../core/search/canonicalConcordance';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
 
 interface HeaderProps {
@@ -53,6 +54,56 @@ function highlightInline(text: string, query: string): React.ReactNode {
   }
   const qNorm = normalizeLiteralSearchText(q);
   if (!qNorm) return text;
+
+  const clusters = lookupCanonicalClustersForQuery(qNorm);
+  if (clusters.length > 0) {
+    const normText = normalizeLiteralSearchText(text);
+    const phrases: string[] = [];
+    for (const cl of clusters) {
+      for (const term of cl.highlightTerms) {
+        const t = term.trim();
+        if (t.length < 2) continue;
+        const tEsc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(tEsc, 'i').test(text)) {
+          phrases.push(t);
+        } else if (normText.includes(normalizeLiteralSearchText(t))) {
+          const foldedTerm = normalizeLiteralSearchText(t);
+          const chars = Array.from(text);
+          const foldedChars = chars.map((ch) => normalizeLiteralSearchText(ch));
+          const termLen = Array.from(foldedTerm).length;
+          if (termLen >= 2) {
+            for (let i = 0; i + termLen <= foldedChars.length; i++) {
+              if (foldedChars.slice(i, i + termLen).join('') === foldedTerm) {
+                phrases.push(chars.slice(i, i + termLen).join(''));
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (phrases.length > 0) {
+      phrases.sort((a, b) => b.length - a.length);
+      const uniqueEsc = Array.from(new Set(phrases)).map((p) =>
+        p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      );
+      const phraseRe = new RegExp(`(${uniqueEsc.join('|')})`, 'gi');
+      const parts = text.split(phraseRe);
+      if (parts.length > 1) {
+        const lowerSet = new Set(phrases.map((p) => p.toLowerCase()));
+        return parts.map((part, idx) =>
+          lowerSet.has(part.toLowerCase()) ? (
+            <mark key={idx} className="google-suggest-mark">
+              {part}
+            </mark>
+          ) : (
+            <React.Fragment key={idx}>{part}</React.Fragment>
+          )
+        );
+      }
+    }
+  }
+
   const qSet = new Set(Array.from(qNorm).filter((c) => c.trim().length > 0));
   const chars = Array.from(text);
   const out: React.ReactNode[] = [];
