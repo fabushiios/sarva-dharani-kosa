@@ -693,7 +693,7 @@ echo "=== [4/5] 构建生产环境前端包 (dist/) 并部署至 Hugging Face St
 VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" VITE_HF_TTS_API_URL="${HF_TTS_API_URL}" npm run build
 
 python3 - "${SPACE_ID}" <<'EOF'
-import os, sys
+import fnmatch, hashlib, os, sys, time
 from pathlib import Path
 from huggingface_hub import HfApi
 
@@ -724,7 +724,49 @@ pinned: true
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa (一切陀罗尼全书)
 """, encoding="utf-8")
 
-# 先压缩历史提交以释放 Hugging Face Static Space 1GB 配额（避免旧构建累积触发 403 Storage limit reached）
+ignore_patterns = [
+    "audio/cache/**",
+    "corpus/shard-*.json",
+    "corpus/search-index-v1.json",
+    "corpus/sanskrit-lexicon-v1.json",
+]
+
+# 计算本次 dist/ 拟保留文件的 SHA-256 集合，精准回收 Space 上所有历史孤立 LFS 对象（解决 1 GB 配额 403 问题）
+dist_root = Path("dist")
+local_sha256s = set()
+for p in dist_root.rglob("*"):
+    if not p.is_file():
+        continue
+    rel = p.relative_to(dist_root).as_posix()
+    if any(fnmatch.fnmatch(rel, pat) for pat in ignore_patterns):
+        continue
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    local_sha256s.add(h.hexdigest())
+
+try:
+    all_lfs = list(api.list_lfs_files(repo_id=space_id, repo_type="space"))
+    stale_lfs = [
+        item for item in all_lfs
+        if item.oid not in local_sha256s and item.file_oid not in local_sha256s
+    ]
+    if stale_lfs:
+        reclaim_mb = sum(getattr(i, "size", 0) or 0 for i in stale_lfs) / (1024 * 1024)
+        print(f"🧹 清理 Space 历史孤立 LFS 对象: {len(stale_lfs)}/{len(all_lfs)} 个（释放约 {reclaim_mb:.1f} MiB）...")
+        api.permanently_delete_lfs_files(
+            repo_id=space_id,
+            lfs_files=stale_lfs,
+            rewrite_history=True,
+            repo_type="space",
+        )
+        time.sleep(2)
+    else:
+        print(f"ℹ️ Space LFS 对象已整洁（共 {len(all_lfs)} 个，无孤立旧文件）")
+except Exception as lfs_err:
+    print(f"⚠️ 清理 Space LFS 对象时出现提示: {lfs_err}")
+
 try:
     api.super_squash_history(
         repo_id=space_id,
@@ -732,18 +774,13 @@ try:
         commit_message="Squash staging Space history before deployment",
     )
 except Exception as squash_err:
-    print(f"ℹ️ 预压缩 Space 历史跳过（可能为首次提交）: {squash_err}")
+    print(f"ℹ️ 预压缩 Space 历史跳过: {squash_err}")
 
 api.upload_folder(
     folder_path="dist",
     repo_id=space_id,
     repo_type="space",
-    ignore_patterns=[
-        "audio/cache/**",
-        "corpus/shard-*.json",
-        "corpus/search-index-v1.json",
-        "corpus/sanskrit-lexicon-v1.json",
-    ],
+    ignore_patterns=ignore_patterns,
     delete_patterns=[
         "assets/*",
         "corpus/shard-*.json",
@@ -753,7 +790,7 @@ api.upload_folder(
     ],
     commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
 )
-# 部署后再次压缩历史，立即回收已删除的旧 assets 与冗余未压缩分片体积
+
 try:
     api.super_squash_history(
         repo_id=space_id,
