@@ -62,8 +62,11 @@ import { SidebarFilter, type SidebarViewMode } from './components/layout/Sidebar
 import {
   DharaniReader,
   type ReaderNavigationRequest,
+  type ReaderParallelTab,
   type WikiLinkReturnTarget,
 } from './components/reader/DharaniReader';
+import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
+import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { CbetaSearchResultsView } from './components/search/CbetaSearchResultsView';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
 import { DharaniShareModal } from './components/share/DharaniShareModal';
@@ -128,6 +131,7 @@ interface WikiLinkHistoryRecord {
   label: string;
   codeId?: string;
   canonItem?: CanonCatalogItem;
+  returnTab?: ReaderParallelTab;
 }
 
 export const App: React.FC = () => {
@@ -333,7 +337,11 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenCanonScriptureInReader = useCallback(
-    (canonItem: CanonCatalogItem, preserveWikiHistory = false) => {
+    (
+      canonItem: CanonCatalogItem,
+      preserveWikiHistory = false,
+      navOverride?: Omit<ReaderNavigationRequest, 'nonce'>
+    ) => {
       sanskritAudioEngine.stop();
       setQrListenBanner(null);
       setMobileCatalogOpen(false);
@@ -352,7 +360,11 @@ export const App: React.FC = () => {
       setOnlyBookmarked(false);
       setSelectedEntryId(initialSynthesized.id);
       setActiveTab('canon-reader');
-      setReaderNavRequest({ target: 'original', nonce: nextNavNonce() });
+      setReaderNavRequest(
+        navOverride
+          ? { ...navOverride, nonce: nextNavNonce() }
+          : { target: 'original', nonce: nextNavNonce() }
+      );
 
       // Hydrate authentic Chinese dharani blocks from the CBETA file itself (zero external Sanskrit grafting!)
       if (canonItem.dharani > 0) {
@@ -645,6 +657,131 @@ export const App: React.FC = () => {
     [activeEntry, activeDatabaseId, handleOpenCanonScriptureInReader]
   );
 
+  const resolveOrSynthesizeCanonItemForMeritLink = useCallback(
+    (link: MeritWikiLink): CanonCatalogItem | null => {
+      if (link.targetCanonItem) return link.targetCanonItem;
+      if (!link.targetCanonId) return null;
+      const hit = canonCatalog.find((c) => c.id === link.targetCanonId);
+      if (hit) return hit;
+      const colMatch = link.targetCanonId.match(/^([A-Z]+)(\d+)/);
+      const collection = colMatch?.[1] || 'T';
+      const vol = colMatch ? `${colMatch[1]}${colMatch[2]}` : collection;
+      return {
+        id: link.targetCanonId,
+        collection,
+        vol,
+        title: link.targetTitleZh,
+        byline: '',
+        chars: 0,
+        dharani: 1,
+      };
+    },
+    [canonCatalog]
+  );
+
+  const pushCurrentEntryToMeritWikiHistory = useCallback(
+    (targetEntryId: string) => {
+      if (!activeEntry || activeEntry.id === targetEntryId) return;
+      const isCurrCanon = activeEntry.id.startsWith('canon-scripture-');
+      const currCanonItem = isCurrCanon
+        ? canonCatalog.find((c) => `canon-scripture-${c.id}` === activeEntry.id)
+        : undefined;
+      setWikiLinkHistory((prev) => [
+        ...prev.slice(-9),
+        {
+          kind: isCurrCanon && currCanonItem ? 'canon' : 'entry',
+          entryId: activeEntry.id,
+          dbId: activeDatabaseId,
+          label: activeEntry.titleZh,
+          codeId: activeEntry.provenance.cbetaId || activeEntry.taishoNo,
+          canonItem: currCanonItem,
+          returnTab: 'merits',
+        },
+      ]);
+    },
+    [activeEntry, activeDatabaseId, canonCatalog]
+  );
+
+  const handleOpenWikiLinkMeritTarget = useCallback(
+    (link: MeritWikiLink) => {
+      const navPayload: Omit<ReaderNavigationRequest, 'nonce'> = {
+        target: 'merits',
+        ...(link.targetObjectFilter ? { meritObjectFilter: link.targetObjectFilter } : {}),
+        ...(link.matchedSubEntityNames.length === 1
+          ? { meritNameFilter: link.matchedSubEntityNames[0] }
+          : {}),
+      };
+      skipNextAutoHeroScrollRef.current = true;
+      const canonItem = resolveOrSynthesizeCanonItemForMeritLink(link);
+      if (canonItem) {
+        pushCurrentEntryToMeritWikiHistory(`canon-scripture-${canonItem.id}`);
+        handleOpenCanonScriptureInReader(canonItem, true, navPayload);
+        scrollReaderToTop('auto');
+        return;
+      }
+      if (link.targetEntry) {
+        sanskritAudioEngine.stop();
+        pushCurrentEntryToMeritWikiHistory(link.targetEntry.id);
+        setQrListenBanner(null);
+        setMobileCatalogOpen(false);
+        setSearchResultsViewOpen(false);
+        setActiveDatabaseId(resolveEntryDatabaseId(link.targetEntry));
+        setSelectedEntryId(link.targetEntry.id);
+        setActiveTab('canon-reader');
+        setReaderNavRequest({ ...navPayload, nonce: nextNavNonce() });
+        scrollReaderToTop('auto');
+      }
+    },
+    [
+      resolveOrSynthesizeCanonItemForMeritLink,
+      pushCurrentEntryToMeritWikiHistory,
+      handleOpenCanonScriptureInReader,
+      nextNavNonce,
+    ]
+  );
+
+  const handleOpenWikiLinkMeritQuote = useCallback(
+    (link: MeritWikiLink, quote: MeritEvidenceQuote) => {
+      const hasValidPara =
+        typeof quote.paraIndex === 'number' &&
+        Number.isInteger(quote.paraIndex) &&
+        quote.paraIndex >= 0;
+      const navPayload: Omit<ReaderNavigationRequest, 'nonce'> = hasValidPara
+        ? {
+            target: 'original',
+            meritJumpTarget: { paraIndex: quote.paraIndex! },
+          }
+        : {
+            target: 'merits',
+            ...(link.targetObjectFilter ? { meritObjectFilter: link.targetObjectFilter } : {}),
+          };
+      skipNextAutoHeroScrollRef.current = true;
+      const canonItem = resolveOrSynthesizeCanonItemForMeritLink(link);
+      if (canonItem) {
+        pushCurrentEntryToMeritWikiHistory(`canon-scripture-${canonItem.id}`);
+        handleOpenCanonScriptureInReader(canonItem, true, navPayload);
+        return;
+      }
+      if (link.targetEntry) {
+        sanskritAudioEngine.stop();
+        pushCurrentEntryToMeritWikiHistory(link.targetEntry.id);
+        setQrListenBanner(null);
+        setMobileCatalogOpen(false);
+        setSearchResultsViewOpen(false);
+        setActiveDatabaseId(resolveEntryDatabaseId(link.targetEntry));
+        setSelectedEntryId(link.targetEntry.id);
+        setActiveTab('canon-reader');
+        setReaderNavRequest({ ...navPayload, nonce: nextNavNonce() });
+      }
+    },
+    [
+      resolveOrSynthesizeCanonItemForMeritLink,
+      pushCurrentEntryToMeritWikiHistory,
+      handleOpenCanonScriptureInReader,
+      nextNavNonce,
+    ]
+  );
+
   const handleReturnFromWikiLink = useCallback(() => {
     setWikiLinkHistory((prev) => {
       if (prev.length === 0) return prev;
@@ -653,6 +790,7 @@ export const App: React.FC = () => {
       sanskritAudioEngine.stop();
       setSearchResultsViewOpen(false);
       setActiveTab('canon-reader');
+      skipNextAutoHeroScrollRef.current = true;
       if (last.kind === 'canon' && last.canonItem) {
         const synthesized = buildReaderEntryFromCanonItem(last.canonItem, null);
         setDynamicCanonEntries((m) => {
@@ -662,11 +800,17 @@ export const App: React.FC = () => {
         });
         setActiveDatabaseId('cbeta_canon');
         setSelectedEntryId(synthesized.id);
-        setReaderNavRequest({ target: 'original', nonce: nextNavNonce() });
+        setReaderNavRequest({
+          target: last.returnTab === 'merits' ? 'merits' : 'original',
+          nonce: nextNavNonce(),
+        });
       } else {
         setActiveDatabaseId(last.dbId);
         setSelectedEntryId(last.entryId);
-        setReaderNavRequest({ target: 'hero', nonce: nextNavNonce() });
+        setReaderNavRequest({
+          target: last.returnTab === 'merits' ? 'merits' : 'hero',
+          nonce: nextNavNonce(),
+        });
       }
       return rest;
     });
@@ -799,10 +943,15 @@ export const App: React.FC = () => {
     activeTab === 'cudl';
 
   const prevActiveEntryIdRef = useRef<string | undefined>(activeEntry?.id);
+  const skipNextAutoHeroScrollRef = useRef<boolean>(false);
   useEffect(() => {
     const prevId = prevActiveEntryIdRef.current;
     prevActiveEntryIdRef.current = activeEntry?.id;
     if (!isUnifiedReaderTab || !activeEntry?.id || !prevId || prevId === activeEntry.id) {
+      return;
+    }
+    if (skipNextAutoHeroScrollRef.current) {
+      skipNextAutoHeroScrollRef.current = false;
       return;
     }
     if (typeof window === 'undefined') return;
@@ -1174,6 +1323,8 @@ export const App: React.FC = () => {
                   onAskBuddhistAi={handleAskBuddhistAiFromReader}
                   onOpenWikiLinkEntry={handleOpenWikiLinkEntry}
                   onOpenWikiLinkCanon={handleOpenWikiLinkCanon}
+                  onOpenWikiLinkMeritTarget={handleOpenWikiLinkMeritTarget}
+                  onOpenWikiLinkMeritQuote={handleOpenWikiLinkMeritQuote}
                   wikiLinkReturnTarget={currentWikiReturnTarget}
                   onReturnFromWikiLink={handleReturnFromWikiLink}
                 />

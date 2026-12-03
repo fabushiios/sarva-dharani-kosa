@@ -724,19 +724,44 @@ pinned: true
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa (一切陀罗尼全书)
 """, encoding="utf-8")
 
+# 先压缩历史提交以释放 Hugging Face Static Space 1GB 配额（避免旧构建累积触发 403 Storage limit reached）
+try:
+    api.super_squash_history(
+        repo_id=space_id,
+        repo_type="space",
+        commit_message="Squash staging Space history before deployment",
+    )
+except Exception as squash_err:
+    print(f"ℹ️ 预压缩 Space 历史跳过（可能为首次提交）: {squash_err}")
+
 api.upload_folder(
     folder_path="dist",
     repo_id=space_id,
     repo_type="space",
-    ignore_patterns=["audio/cache/**"],
+    ignore_patterns=[
+        "audio/cache/**",
+        "corpus/shard-*.json",
+        "corpus/search-index-v1.json",
+        "corpus/sanskrit-lexicon-v1.json",
+    ],
     delete_patterns=[
         "assets/*",
-        "corpus/shard-12db.json",
-        "corpus/shard-curated.json",
+        "corpus/shard-*.json",
+        "corpus/search-index-v1.json",
+        "corpus/sanskrit-lexicon-v1.json",
         "corpus/shard-curated.json.gz",
     ],
     commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
 )
+# 部署后再次压缩历史，立即回收已删除的旧 assets 与冗余未压缩分片体积
+try:
+    api.super_squash_history(
+        repo_id=space_id,
+        repo_type="space",
+        commit_message="Deploy Sarva-Dharani-Kosa Staging static web bundle (squashed)",
+    )
+except Exception as squash_err:
+    print(f"ℹ️ 部署后压缩 Space 历史跳过: {squash_err}")
 print(f"✅ 成功部署至 https://huggingface.co/spaces/{space_id}")
 EOF
 

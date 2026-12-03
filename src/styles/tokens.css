@@ -39,6 +39,13 @@
   --prov-ref-bg: rgba(27, 92, 138, 0.09);
   --prov-ref-border: rgba(27, 92, 138, 0.32);
 
+  /* 智能双链功德蓝色令牌（清晰区隔本典原载功德与跨经智能双链功德） */
+  --wikilink-blue: #1a5fb4;
+  --wikilink-blue-deep: #144a8e;
+  --wikilink-blue-soft: rgba(26, 95, 180, 0.075);
+  --wikilink-blue-hover: rgba(26, 95, 180, 0.14);
+  --wikilink-blue-border: rgba(26, 95, 180, 0.3);
+
   --border-subtle: #e2d6c1;
   --border-strong: #c7b394;
   --focus-ring: 0 0 0 3px rgba(158, 42, 43, 0.22);
@@ -86,6 +93,12 @@
   --prov-ref-ink: #6ab4ec;
   --prov-ref-bg: rgba(106, 180, 236, 0.15);
   --prov-ref-border: rgba(106, 180, 236, 0.38);
+
+  --wikilink-blue: #6cb4ff;
+  --wikilink-blue-deep: #93c9ff;
+  --wikilink-blue-soft: rgba(108, 180, 255, 0.12);
+  --wikilink-blue-hover: rgba(108, 180, 255, 0.2);
+  --wikilink-blue-border: rgba(108, 180, 255, 0.36);
 
   --border-subtle: #332b23;
   --border-strong: #4b3f33;

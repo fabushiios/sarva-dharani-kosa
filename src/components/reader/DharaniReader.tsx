@@ -53,6 +53,11 @@ import {
   findSanskritLinksForEntry,
 } from '../../core/links/mantraWikiLinkEngine';
 import {
+  findMeritWikiLinksForEntry,
+  lookupOwnMeritProfile,
+  type MeritWikiLink,
+} from '../../core/links/meritWikiLinkEngine';
+import {
   getActiveScrollContainer,
   scrollToReaderElement,
 } from '../../core/dom/scrollUtils';
@@ -61,6 +66,7 @@ import {
   formatMeritProvenanceLabel,
   loadMeritsFullIndex,
   lookupFullMerit,
+  type MeritEvidenceQuote,
   type MeritObjectSummary,
   type MeritTargetObject,
   type MeritsIndexPayload,
@@ -72,12 +78,20 @@ import {
 import {
   MERIT_TARGET_OBJECT_LABELS,
   findMeritMatchesInParagraphs,
+  formatMeritArchetypeLabel,
+  formatMeritTargetObjectLabel,
   type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
 
 export interface ReaderNavigationRequest {
   target: 'hero' | 'dharani' | 'original' | 'summary' | 'interlinear' | 'merits' | 'concordance' | 'verse';
   verseArrayIndex?: number;
+  /** Optional merit object filter to pre-apply when landing on the `merits` tab */
+  meritObjectFilter?: MeritTargetObject | 'ALL';
+  /** Optional specific sub-entity name filter to pre-apply when landing on the `merits` tab */
+  meritNameFilter?: string | 'ALL';
+  /** Optional exact paragraph highlight target when landing on the `original` tab from a smart-linked merit quote */
+  meritJumpTarget?: { paraIndex: number; start?: number; end?: number };
   nonce: number;
 }
 
@@ -107,8 +121,14 @@ interface DharaniReaderProps {
   onAskBuddhistAi?: (entry: DharaniEntry) => void;
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
   onOpenWikiLinkCanon?: (item: CanonCatalogItem) => void;
+  onOpenWikiLinkMeritTarget?: (link: MeritWikiLink) => void;
+  onOpenWikiLinkMeritQuote?: (link: MeritWikiLink, quote: MeritEvidenceQuote) => void;
   wikiLinkReturnTarget?: WikiLinkReturnTarget | null;
   onReturnFromWikiLink?: () => void;
+  /** Optional preloaded merits index for deterministic SSR / unit tests */
+  initialMeritIndex?: MeritsIndexPayload | null;
+  /** Optional initial active tab for deterministic SSR / unit tests */
+  initialParallelTab?: ReaderParallelTab;
 }
 
 const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: string }> = [
@@ -144,8 +164,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   onAskBuddhistAi,
   onOpenWikiLinkEntry,
   onOpenWikiLinkCanon,
+  onOpenWikiLinkMeritTarget,
+  onOpenWikiLinkMeritQuote,
   wikiLinkReturnTarget = null,
   onReturnFromWikiLink,
+  initialMeritIndex,
+  initialParallelTab,
 }) => {
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const hasDharani = entry.verses.length > 0;
@@ -163,14 +187,18 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   const defaultParallelTab: ReaderParallelTab =
     isCanonSutra || !hasDharani ? 'original' : 'dharani';
 
-  const [activeParallelTab, setActiveParallelTab] = useState<ReaderParallelTab>(defaultParallelTab);
+  const [activeParallelTab, setActiveParallelTab] = useState<ReaderParallelTab>(
+    initialParallelTab ?? defaultParallelTab
+  );
   const [showProvenanceModal, setShowProvenanceModal] = useState(false);
   const [showFullTextModal, setShowFullTextModal] = useState(false);
   const [localShareTargetVerse, setLocalShareTargetVerse] = useState<{
     open: boolean;
     verseIdx: number | null;
   }>({ open: false, verseIdx: null });
-  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(
+    initialMeritIndex ?? null
+  );
   const [meritJumpTarget, setMeritJumpTarget] = useState<MeritJumpTarget | null>(null);
   const [meritOrigSource, setMeritOrigSource] = useState<UniversalLoadedSource | null>(null);
   const [meritOrigLoadStatus, setMeritOrigLoadStatus] = useState<
@@ -182,19 +210,61 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     MeritTargetObject | 'ALL'
   >('ALL');
   const [activeMeritNameFilter, setActiveMeritNameFilter] = useState<string | 'ALL'>('ALL');
+  const [selectedLinkedMeritIdx, setSelectedLinkedMeritIdx] = useState<number>(0);
+  const [activeLinkedSubEntityFilter, setActiveLinkedSubEntityFilter] = useState<string | 'ALL'>(
+    'ALL'
+  );
+  const [showAllLinkedMeritQuotes, setShowAllLinkedMeritQuotes] = useState<boolean>(false);
 
   useEffect(() => {
+    if (initialMeritIndex !== undefined) return;
     loadMeritsFullIndex()
       .then(setMeritIndex)
       .catch(() => {});
-  }, []);
+  }, [initialMeritIndex]);
 
+  // Strict own merit lookup; when absent, automatically resolve smart cross-scripture wiki-linked merits!
   const meritProfile = useMemo(
-    () => lookupFullMerit(meritIndex, entry.id, entry.provenance.cbetaId),
-    [meritIndex, entry.id, entry.provenance.cbetaId]
+    () => lookupOwnMeritProfile(meritIndex, entry),
+    [meritIndex, entry]
   );
   const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
   const meritModelLabel = meritProfile?.modelUsed || meritProfile?.model || 'Qwen3.5 / MITRA';
+
+  const linkedMerits = useMemo<MeritWikiLink[]>(() => {
+    if (meritProfile?.hasMerits || !meritIndex) return [];
+    return findMeritWikiLinksForEntry({
+      entry,
+      meritIndex,
+      canonCatalog,
+      allEntries,
+      limit: 6,
+    });
+  }, [meritProfile?.hasMerits, meritIndex, entry, canonCatalog, allEntries]);
+
+  const activeLinkedMerit =
+    linkedMerits[selectedLinkedMeritIdx] ?? linkedMerits[0] ?? null;
+
+  const linkedSubEntityCounts = useMemo(() => {
+    if (!activeLinkedMerit) return [];
+    const map = new Map<string, number>();
+    for (const q of activeLinkedMerit.scopedQuotes) {
+      const nm = q.targetNameZh?.trim();
+      if (nm) map.set(nm, (map.get(nm) ?? 0) + 1);
+    }
+    if (map.size < 2) return [];
+    return [...map.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .map(([name, count]) => ({ name, count }));
+  }, [activeLinkedMerit]);
+
+  const filteredLinkedMeritQuotes = useMemo(() => {
+    if (!activeLinkedMerit) return [];
+    if (activeLinkedSubEntityFilter === 'ALL') return activeLinkedMerit.scopedQuotes;
+    return activeLinkedMerit.scopedQuotes.filter(
+      (q) => q.targetNameZh?.trim() === activeLinkedSubEntityFilter
+    );
+  }, [activeLinkedMerit, activeLinkedSubEntityFilter]);
 
   const entrySources = useMemo(() => collectEntrySources(entry), [entry]);
   const firstReadableSource = useMemo(
@@ -211,7 +281,15 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     setActiveMeritObjectFilter('ALL');
     setActiveMeritNameFilter('ALL');
     setMeritJumpTarget(null);
+    setSelectedLinkedMeritIdx(0);
+    setActiveLinkedSubEntityFilter('ALL');
+    setShowAllLinkedMeritQuotes(false);
   }, [entry.id]);
+
+  useEffect(() => {
+    setActiveLinkedSubEntityFilter('ALL');
+    setShowAllLinkedMeritQuotes(false);
+  }, [selectedLinkedMeritIdx]);
 
   useEffect(() => {
     if (
@@ -412,8 +490,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     mode: playbackState.mode,
   });
 
-  // Reset active tab ONLY when entry.id changes (NOT when verses asynchronously hydrate on a sutra!)
+  // Reset active tab ONLY when entry.id actually changes (never clobbering initialParallelTab on mount!)
+  const prevTabEntryIdRef = useRef<string>(entry.id);
   useEffect(() => {
+    if (prevTabEntryIdRef.current === entry.id) return;
+    prevTabEntryIdRef.current = entry.id;
     setActiveParallelTab(entry.id.startsWith('canon-scripture-') || entry.verses.length === 0 ? 'original' : 'dharani');
     setVisibleVerseLimit(getInitialVisibleVerseLimit());
   }, [entry.id]);
@@ -433,6 +514,16 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
     if (navigationRequest.target === 'original') {
       setActiveParallelTab('original');
+      if (navigationRequest.meritJumpTarget) {
+        meritJumpNonceRef.current += 1;
+        setMeritJumpTarget({
+          paraIndex: navigationRequest.meritJumpTarget.paraIndex,
+          start: navigationRequest.meritJumpTarget.start,
+          end: navigationRequest.meritJumpTarget.end,
+          nonce: meritJumpNonceRef.current,
+        });
+        return;
+      }
       const timer = window.setTimeout(
         () => scrollToReaderElement('reader-hero-section', { topGap: 10 }),
         30
@@ -452,6 +543,14 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
     if (navigationRequest.target === 'merits') {
       setActiveParallelTab('merits');
+      if (navigationRequest.meritObjectFilter) {
+        setActiveMeritObjectFilter(navigationRequest.meritObjectFilter);
+        setShowAllMeritSentences(true);
+      }
+      if (navigationRequest.meritNameFilter) {
+        setActiveMeritNameFilter(navigationRequest.meritNameFilter);
+        setShowAllMeritSentences(true);
+      }
       return;
     }
 
@@ -593,7 +692,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 : ''}
             </div>
 
-            {meritProfile?.hasMerits && meritSummaryZh && (
+            {meritProfile?.hasMerits && meritSummaryZh ? (
               <button
                 type="button"
                 className="reader-header-merit-strip"
@@ -607,7 +706,26 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 ))}
                 <span>{meritSummaryZh}</span>
               </button>
-            )}
+            ) : activeLinkedMerit ? (
+              <button
+                type="button"
+                className="reader-header-merit-strip is-wikilinked"
+                onClick={() => setActiveParallelTab('merits')}
+                title={`智能双链自《${activeLinkedMerit.targetTitleZh}》（${activeLinkedMerit.targetCodeId}）· 点击展开完整双链功德利益`}
+              >
+                <Link2 size={13} style={{ flexShrink: 0 }} />
+                <strong>双链功德：</strong>
+                {activeLinkedMerit.tags.slice(0, 2).map((tg) => (
+                  <span key={tg} className="canon-merit-tag">{tg}</span>
+                ))}
+                <span>{activeLinkedMerit.scopedSummaryZh}</span>
+                <span className="merit-wikilink-inline-ref">
+                  [[《{activeLinkedMerit.targetTitleZh.slice(0, 14)}
+                  {activeLinkedMerit.targetTitleZh.length > 14 ? '…' : ''}》{' '}
+                  {activeLinkedMerit.targetCodeId}]]
+                </span>
+              </button>
+            ) : null}
           </div>
 
           <div className="reader-clean-actions">
@@ -921,9 +1039,13 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
           >
             <Sparkles size={15} />
             <span>功德利益</span>
-            {meritProfile?.hasMerits && meritProfile.tags.length > 0 && (
+            {meritProfile?.hasMerits && meritProfile.tags.length > 0 ? (
               <span className="parallel-tab-badge">{meritProfile.tags[0]}</span>
-            )}
+            ) : activeLinkedMerit ? (
+              <span className="parallel-tab-badge is-wikilinked">
+                双链 · {activeLinkedMerit.tags[0] || '陀罗尼功德'}
+              </span>
+            ) : null}
           </button>
 
           <button
@@ -1129,6 +1251,163 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     )}
                   </div>
                 </div>
+              ) : activeLinkedMerit ? (
+                <div
+                  className="reader-merit-hero-card is-wikilinked"
+                  data-merit-wikilink-scope={activeLinkedMerit.scope}
+                  data-merit-wikilink-target={activeLinkedMerit.targetCodeId}
+                >
+                  <div className="canon-modal-merit-head">
+                    <span className="canon-modal-merit-title">
+                      <Link2 size={15} /> 智能双链功德利益
+                    </span>
+                    <span className="canon-merit-tags">
+                      {activeLinkedMerit.tags.map((tg) => (
+                        <span key={tg} className="canon-merit-tag">{tg}</span>
+                      ))}
+                    </span>
+                    <span className="merit-wikilink-scope-pill">
+                      {activeLinkedMerit.scope === 'dharani-subentity'
+                        ? `精准双链陀罗尼专段（${activeLinkedMerit.scopedQuotes.length}/${activeLinkedMerit.totalTargetQuotesCount}句）`
+                        : activeLinkedMerit.scope === 'dharani-object'
+                        ? `已区分经文与咒语 · 陀罗尼功德（${activeLinkedMerit.scopedQuotes.length}/${activeLinkedMerit.totalTargetQuotesCount}句）`
+                        : `同源经文双链功德（${activeLinkedMerit.scopedQuotes.length}句）`}
+                    </span>
+                  </div>
+
+                  <div className="merit-wikilink-source-row">
+                    <span className="merit-wikilink-source-label">
+                      <Link2 size={13} />
+                      <span>双链经文：</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="merit-wikilink-chip"
+                      onClick={() => onOpenWikiLinkMeritTarget?.(activeLinkedMerit)}
+                      title={`点击前往《${activeLinkedMerit.targetTitleZh}》（${activeLinkedMerit.targetCodeId}）查看完整功德利益`}
+                    >
+                      <span className="obsidian-bracket">[[</span>
+                      <span className="merit-wikilink-chip-title">
+                        《{activeLinkedMerit.targetTitleZh}》
+                      </span>
+                      <span className="merit-wikilink-chip-code">
+                        {activeLinkedMerit.targetCodeId}
+                      </span>
+                      <span className="obsidian-bracket">]]</span>
+                      <ArrowUpRight size={13} />
+                    </button>
+                    <span className="canon-merit-prov">{activeLinkedMerit.matchReason}</span>
+                  </div>
+
+                  {linkedMerits.length > 1 && (
+                    <div
+                      className="merit-wikilink-switcher"
+                      role="group"
+                      aria-label="切换双链关联同源经本"
+                    >
+                      <span className="merit-wikilink-switcher-label">
+                        关联同源经本（{linkedMerits.length} 部）：
+                      </span>
+                      {linkedMerits.map((lm, idx) => {
+                        const isActive = idx === selectedLinkedMeritIdx;
+                        const shortTitle =
+                          lm.targetTitleZh.length > 16
+                            ? `${lm.targetTitleZh.slice(0, 16)}…`
+                            : lm.targetTitleZh;
+                        return (
+                          <button
+                            key={lm.targetKey}
+                            type="button"
+                            className={`merit-wikilink-switcher-pill ${isActive ? 'active' : ''}`}
+                            onClick={() => setSelectedLinkedMeritIdx(idx)}
+                            title={`《${lm.targetTitleZh}》（${lm.targetCodeId}）· ${lm.matchReason}`}
+                          >
+                            <span>
+                              《{shortTitle}》 {lm.targetCodeId}
+                            </span>
+                            <span>({lm.scopedQuotes.length}句)</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="reader-merit-summary">{activeLinkedMerit.scopedSummaryZh}</div>
+
+                  {activeLinkedMerit.scopedBulletPointsZh.length > 0 && (
+                    <ul className="reader-merit-bullets">
+                      {activeLinkedMerit.scopedBulletPointsZh.map((bp, idx) => (
+                        <li key={idx}>{bp}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {activeLinkedMerit.practiceConditionZh && (
+                    <div className="canon-modal-merit-cond">
+                      <strong>修持条件与仪轨：</strong>
+                      {activeLinkedMerit.practiceConditionZh}
+                    </div>
+                  )}
+
+                  {activeLinkedMerit.scopedQuotes[0] && (
+                    <div className="canon-modal-merit-quote">
+                      <span>
+                        <strong>双链核心原典依据：</strong>
+                        {activeLinkedMerit.scopedQuotes[0].targetObject &&
+                          formatMeritTargetObjectLabel(
+                            activeLinkedMerit.scopedQuotes[0].targetObject
+                          ) && (
+                            <span
+                              className="merit-object-badge"
+                              data-merit-object={activeLinkedMerit.scopedQuotes[0].targetObject}
+                              style={{ marginRight: '0.35rem' }}
+                            >
+                              {formatMeritTargetObjectLabel(
+                                activeLinkedMerit.scopedQuotes[0].targetObject
+                              )}
+                            </span>
+                          )}
+                        {activeLinkedMerit.scopedQuotes[0].targetNameZh && (
+                          <span
+                            className="merit-object-name-chip"
+                            style={{ marginRight: '0.35rem' }}
+                          >
+                            {activeLinkedMerit.scopedQuotes[0].targetNameZh}
+                          </span>
+                        )}
+                        「{activeLinkedMerit.scopedQuotes[0].quote}」
+                      </span>
+                      <button
+                        type="button"
+                        className="canon-merit-jump-btn"
+                        onClick={() =>
+                          onOpenWikiLinkMeritQuote?.(
+                            activeLinkedMerit,
+                            activeLinkedMerit.scopedQuotes[0]
+                          )
+                        }
+                      >
+                        双链定位至《{activeLinkedMerit.targetTitleZh.slice(0, 14)}》原文高亮 →
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="reader-merit-meta-row">
+                    <span>
+                      本库原典仅载陀罗尼咒文，以上蓝字内容均智能双链自《
+                      {activeLinkedMerit.targetTitleZh}》（{activeLinkedMerit.targetCodeId}）
+                    </span>
+                    <span>
+                      · {formatMeritProvenanceLabel(activeLinkedMerit.fullProfile.provenance)}
+                    </span>
+                    <span>
+                      · 提取模型：
+                      {activeLinkedMerit.fullProfile.modelUsed ||
+                        activeLinkedMerit.fullProfile.model ||
+                        'Qwen3.5 / MITRA'}
+                    </span>
+                  </div>
+                </div>
               ) : (
                 <div className="meta-box">
                   <div className="meta-box-label">功德利益与原典提要</div>
@@ -1138,6 +1417,155 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Smart Wiki-Linked Verified Merit Quotes List (rendered in wiki-link blue; click any quote to jump directly to linked sūtra!) */}
+              {!meritProfile?.hasMerits &&
+                activeLinkedMerit &&
+                activeLinkedMerit.scopedQuotes.length > 0 && (
+                  <div
+                    className="merit-quotes-agg-card is-wikilinked"
+                    role="region"
+                    aria-label="双链原典功德利益原句汇总"
+                  >
+                    <div className="merit-quotes-agg-head">
+                      <div className="merit-quotes-agg-title">
+                        <Link2 size={15} />
+                        <span>
+                          双链原典
+                          {activeLinkedMerit.scope === 'scripture-full'
+                            ? '功德利益'
+                            : '陀罗尼功德利益'}
+                          原句汇总（共 {activeLinkedMerit.scopedQuotes.length} 句）
+                        </span>
+                      </div>
+                      <span className="merit-quotes-agg-hint">
+                        摘自双链经文《{activeLinkedMerit.targetTitleZh}》（
+                        {activeLinkedMerit.targetCodeId}）· 点击任意一句直达原经高亮定位
+                      </span>
+                    </div>
+
+                    {linkedSubEntityCounts.length >= 2 && (
+                      <div
+                        className="merit-wikilink-subentities"
+                        role="group"
+                        aria-label="按双链经中具体陀罗尼细分筛选"
+                      >
+                        <span className="merit-subentity-filter-label">
+                          经中对应陀罗尼细分（{linkedSubEntityCounts.length}项）：
+                        </span>
+                        <button
+                          type="button"
+                          className={`merit-wikilink-subentity-chip ${
+                            activeLinkedSubEntityFilter === 'ALL' ? 'active' : ''
+                          }`}
+                          onClick={() => setActiveLinkedSubEntityFilter('ALL')}
+                        >
+                          全部 ({activeLinkedMerit.scopedQuotes.length})
+                        </button>
+                        {linkedSubEntityCounts.slice(0, 20).map(({ name, count }) => (
+                          <button
+                            key={name}
+                            type="button"
+                            className={`merit-wikilink-subentity-chip ${
+                              activeLinkedSubEntityFilter === name ? 'active' : ''
+                            }`}
+                            onClick={() => {
+                              setActiveLinkedSubEntityFilter((cur) =>
+                                cur === name ? 'ALL' : name
+                              );
+                              setShowAllLinkedMeritQuotes(true);
+                            }}
+                          >
+                            {name} ({count})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <ol className="merit-quotes-agg-list">
+                      {(showAllLinkedMeritQuotes
+                        ? filteredLinkedMeritQuotes
+                        : filteredLinkedMeritQuotes.slice(0, 12)
+                      ).map((q, idx) => {
+                        const objLabel = formatMeritTargetObjectLabel(q.targetObject);
+                        const archLabel = formatMeritArchetypeLabel(q.archetype);
+                        return (
+                          <li key={`${activeLinkedMerit.targetKey}-q-${idx}-${q.paraIndex ?? 'x'}`}>
+                            <button
+                              type="button"
+                              className="merit-quote-agg-item is-wikilinked"
+                              onClick={() => onOpenWikiLinkMeritQuote?.(activeLinkedMerit, q)}
+                              title={`点击双链跳转至《${activeLinkedMerit.targetTitleZh}》原文并高亮定位此句`}
+                            >
+                              <div className="merit-quote-agg-meta">
+                                <span className="merit-quote-agg-num">#{idx + 1}</span>
+                                {q.targetObject && objLabel ? (
+                                  <span
+                                    className="merit-object-badge"
+                                    data-merit-object={q.targetObject}
+                                  >
+                                    {objLabel}
+                                  </span>
+                                ) : (
+                                  <span className="merit-quote-agg-badge">双链原典核验</span>
+                                )}
+                                {q.targetNameZh && (
+                                  <span className="merit-object-name-chip">{q.targetNameZh}</span>
+                                )}
+                                {q.archetype && archLabel && (
+                                  <span
+                                    className="canon-merit-tag"
+                                    data-merit-archetype={q.archetype}
+                                    style={{
+                                      background:
+                                        'var(--wikilink-blue-soft, rgba(26, 95, 180, 0.08))',
+                                      color: 'var(--wikilink-blue, #1a5fb4)',
+                                      borderColor:
+                                        'var(--wikilink-blue-border, rgba(26, 95, 180, 0.3))',
+                                    }}
+                                  >
+                                    {archLabel}
+                                  </span>
+                                )}
+                                <span className="merit-quote-agg-loc">
+                                  {activeLinkedMerit.targetCodeId}
+                                  {typeof q.paraIndex === 'number' && q.paraIndex >= 0
+                                    ? ` · 第 ${q.paraIndex + 1} 段`
+                                    : ''}
+                                  {q.sectionHeading ? ` · ${q.sectionHeading.slice(0, 22)}` : ''}
+                                </span>
+                                <span className="merit-quote-agg-jump">
+                                  双链定位原经高亮 →
+                                </span>
+                              </div>
+                              <div className="merit-quote-agg-text">
+                                「{q.quote.length > 260 ? `${q.quote.slice(0, 260)}…` : q.quote}」
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+
+                    {filteredLinkedMeritQuotes.length > 12 && (
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{
+                          alignSelf: 'center',
+                          fontSize: '0.8rem',
+                          color: 'var(--wikilink-blue, #1a5fb4)',
+                          borderColor: 'var(--wikilink-blue-border, rgba(26, 95, 180, 0.32))',
+                        }}
+                        onClick={() => setShowAllLinkedMeritQuotes((v) => !v)}
+                      >
+                        {showAllLinkedMeritQuotes
+                          ? '收起部分双链功德原句'
+                          : `展开全部 ${filteredLinkedMeritQuotes.length} 句双链功德原句`}
+                      </button>
+                    )}
+                  </div>
+                )}
 
               {/* Aggregated original scripture merit sentences list -> click any sentence to jump & highlight in original text */}
               {meritProfile?.hasMerits && hasReadableSource && (
@@ -1333,9 +1761,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 </div>
               )}
 
-              {entry.meritsAndSummaryZh && meritProfile?.hasMerits && (
+              {entry.meritsAndSummaryZh && (meritProfile?.hasMerits || Boolean(activeLinkedMerit)) && (
                 <div className="meta-box">
-                  <div className="meta-box-label">馆藏传统提要参考</div>
+                  <div className="meta-box-label">
+                    {meritProfile?.hasMerits ? '馆藏传统提要参考' : '本库馆藏原典提要'}
+                  </div>
                   <div>{entry.meritsAndSummaryZh}</div>
                 </div>
               )}
@@ -1344,6 +1774,33 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
           {activeParallelTab === 'notes' && (
             <div className="reader-notes-tab-panel">
+              {!meritProfile?.hasMerits && linkedMerits.length > 0 && (
+                <div className="meta-box">
+                  <div
+                    className="meta-box-label"
+                    style={{ color: 'var(--wikilink-blue, #1a5fb4)' }}
+                  >
+                    智能双链关联功德经文（共 {linkedMerits.length} 部）
+                  </div>
+                  <div className="obsidian-wikilink-chips" style={{ marginTop: '0.35rem' }}>
+                    {linkedMerits.map((lm) => (
+                      <button
+                        key={lm.targetKey}
+                        type="button"
+                        className="merit-wikilink-chip"
+                        onClick={() => onOpenWikiLinkMeritTarget?.(lm)}
+                        title={`${lm.matchReason} · 点击前往该经功德利益`}
+                      >
+                        <span className="obsidian-bracket">[[</span>
+                        <span className="merit-wikilink-chip-title">《{lm.targetTitleZh}》</span>
+                        <span className="merit-wikilink-chip-code">{lm.targetCodeId}</span>
+                        <span className="obsidian-bracket">]]</span>
+                        <ArrowUpRight size={12} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="meta-box">
                 <div className="meta-box-label">所属数据库与提要</div>
                 <div>{entry.meritsAndSummaryZh}</div>

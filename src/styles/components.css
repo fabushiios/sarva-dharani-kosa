@@ -1611,6 +1611,280 @@
   background: rgba(176, 106, 32, 0.12);
 }
 
+/* ── Smart Cross-Scripture Wiki-Linked Merits (双链蓝色呈现) ── */
+.reader-header-merit-strip.is-wikilinked {
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.075));
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-header-merit-strip.is-wikilinked:hover {
+  background: var(--wikilink-blue-hover, rgba(26, 95, 180, 0.14));
+  border-color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-header-merit-strip.is-wikilinked strong,
+.reader-header-merit-strip.is-wikilinked span {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-header-merit-strip.is-wikilinked .canon-merit-tag {
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.1));
+  color: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+}
+.merit-wikilink-inline-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--wikilink-blue-deep, #144a8e);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.parallel-tab-badge.is-wikilinked {
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.12));
+  color: var(--wikilink-blue, #1a5fb4);
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.32));
+}
+
+.reader-merit-hero-card.is-wikilinked {
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+  border-left: 4px solid var(--wikilink-blue, #1a5fb4);
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.065));
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .canon-modal-merit-title {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .canon-merit-tag {
+  background: var(--bg-surface, #fdfbf7);
+  color: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+}
+.reader-merit-hero-card.is-wikilinked .canon-merit-prov {
+  color: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+  background: var(--bg-surface, #fdfbf7);
+}
+.reader-merit-hero-card.is-wikilinked .reader-merit-summary {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .reader-merit-bullets {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .reader-merit-bullets li::marker {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .canon-modal-merit-cond {
+  color: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.25));
+}
+.reader-merit-hero-card.is-wikilinked .canon-modal-merit-quote {
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.28));
+  background: var(--bg-surface, #fdfbf7);
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .canon-merit-jump-btn {
+  color: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.35));
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.08));
+}
+.reader-merit-hero-card.is-wikilinked .canon-merit-jump-btn:hover {
+  background: var(--wikilink-blue-hover, rgba(26, 95, 180, 0.16));
+  border-color: var(--wikilink-blue, #1a5fb4);
+}
+.reader-merit-hero-card.is-wikilinked .reader-merit-meta-row {
+  color: var(--wikilink-blue-deep, #144a8e);
+  opacity: 0.88;
+}
+
+.merit-wikilink-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  background: var(--bg-surface, #fdfbf7);
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.28));
+  font-size: 0.82rem;
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-wikilink-source-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-weight: 700;
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-wikilink-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.2rem 0.54rem;
+  border-radius: 6px;
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.34));
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.08));
+  color: var(--wikilink-blue, #1a5fb4);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+.merit-wikilink-chip:hover {
+  background: var(--wikilink-blue-hover, rgba(26, 95, 180, 0.16));
+  border-color: var(--wikilink-blue, #1a5fb4);
+  transform: translateY(-1px);
+}
+.merit-wikilink-chip-title {
+  text-decoration: underline;
+  text-decoration-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.45));
+  text-underline-offset: 2px;
+}
+.merit-wikilink-chip-code {
+  font-size: 0.71rem;
+  font-family: var(--font-mono, monospace);
+  padding: 0.03rem 0.34rem;
+  border-radius: 4px;
+  background: var(--bg-surface, #fdfbf7);
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.25));
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-wikilink-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: var(--wikilink-blue, #1a5fb4);
+  color: #fff;
+}
+[data-theme='dark'] .merit-wikilink-scope-pill {
+  color: #0e1726;
+}
+
+.merit-wikilink-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.34rem;
+  padding-top: 0.15rem;
+}
+.merit-wikilink-switcher-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-wikilink-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  padding: 0.18rem 0.54rem;
+  border-radius: 999px;
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.32));
+  background: var(--bg-surface, #fdfbf7);
+  color: var(--wikilink-blue, #1a5fb4);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.merit-wikilink-switcher-pill:hover {
+  background: var(--wikilink-blue-hover, rgba(26, 95, 180, 0.14));
+  border-color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-wikilink-switcher-pill.active {
+  background: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue, #1a5fb4);
+  color: #fff;
+}
+[data-theme='dark'] .merit-wikilink-switcher-pill.active {
+  color: #0e1726;
+}
+
+.merit-wikilink-subentities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.merit-wikilink-subentity-chip {
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 0.12rem 0.48rem;
+  border-radius: 5px;
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.32));
+  background: var(--bg-surface, #fdfbf7);
+  color: var(--wikilink-blue, #1a5fb4);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.merit-wikilink-subentity-chip:hover {
+  background: var(--wikilink-blue-hover, rgba(26, 95, 180, 0.14));
+}
+.merit-wikilink-subentity-chip.active {
+  background: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue, #1a5fb4);
+  color: #fff;
+}
+[data-theme='dark'] .merit-wikilink-subentity-chip.active {
+  color: #0e1726;
+}
+
+.merit-quotes-agg-card.is-wikilinked {
+  border: 1px solid var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+  border-left: 4px solid var(--wikilink-blue, #1a5fb4);
+  background: var(--bg-surface, #fffcf6);
+}
+.merit-quotes-agg-card.is-wikilinked .merit-quotes-agg-title {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-quotes-agg-card.is-wikilinked .merit-quotes-agg-hint {
+  color: var(--wikilink-blue-deep, #144a8e);
+  opacity: 0.85;
+}
+.merit-quote-agg-item.is-wikilinked {
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.3));
+  background: var(--wikilink-blue-soft, rgba(26, 95, 180, 0.055));
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-quote-agg-item.is-wikilinked:hover {
+  border-color: var(--wikilink-blue, #1a5fb4);
+  background: var(--wikilink-blue-hover, rgba(26, 95, 180, 0.12));
+  transform: translateY(-1px);
+}
+.merit-quote-agg-item.is-wikilinked .merit-quote-agg-num {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-quote-agg-item.is-wikilinked .merit-quote-agg-loc {
+  color: var(--wikilink-blue-deep, #144a8e);
+  opacity: 0.86;
+}
+.merit-quote-agg-item.is-wikilinked .merit-quote-agg-jump {
+  color: var(--wikilink-blue, #1a5fb4);
+  font-weight: 700;
+}
+.merit-quote-agg-item.is-wikilinked .merit-quote-agg-text {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-quote-agg-item.is-wikilinked .merit-object-name-chip,
+.reader-merit-hero-card.is-wikilinked .merit-object-name-chip {
+  color: var(--wikilink-blue, #1a5fb4);
+  border-color: var(--wikilink-blue-border, rgba(26, 95, 180, 0.32));
+  background: var(--bg-surface, #fdfbf7);
+}
+.merit-quotes-agg-card.is-wikilinked .merit-subentity-filter-label {
+  color: var(--wikilink-blue, #1a5fb4);
+}
+.merit-wikilink-chip .obsidian-bracket {
+  color: var(--wikilink-blue, #1a5fb4);
+  opacity: 0.72;
+}
+
 @media (max-width: 960px) {
   .canon-table-header {
     display: none;
