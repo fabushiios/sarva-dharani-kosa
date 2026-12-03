@@ -720,7 +720,7 @@ mark.cbeta-hit-mark {
   flex-direction: column;
   gap: 0.32rem;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 260px;
 }
 
 .reader-clean-meta-pills {

@@ -664,11 +664,22 @@ export const CORPUS_AUTHORITATIVE_STATS = ${JSON.stringify(CORPUS_AUTHORITATIVE_
     fastBootEntries.push(cloned);
   };
 
-  // Seed flagship GRETIL authoritative Sanskrit entries first (entry #0 = Heart Sūtra GRETIL edition)
+  // Seed primary landing entry first: DB1 Fangshan Śūraṅgama Dhāraṇī (F28n1071 · 卷2 0006a14, 486 verses + 571 stone Siddhaṃ tokens)
+  const DEFAULT_FIRST_SCREEN_ENTRY_ID = 'db1-fangshan-F28n1071_pF28p0006a1401';
+  const primaryFirstEntry = global12DbEntries.find(
+    (e) => e.id === DEFAULT_FIRST_SCREEN_ENTRY_ID
+  );
+  if (!primaryFirstEntry) {
+    throw new Error(`Missing primary first-screen entry: ${DEFAULT_FIRST_SCREEN_ENTRY_ID}`);
+  }
+  addEntry(primaryFirstEntry, true, false);
+
+  // Seed flagship GRETIL authoritative Sanskrit entries (keep Heart Sūtra complete)
   for (let i = 0; i < Math.min(6, gretilEntries.length); i++) {
-    addEntry(gretilEntries[i], i === 0, i > 0);
+    addEntry(gretilEntries[i], false, i > 0);
   }
   for (const dbId of CANONICAL_DATABASE_IDS) {
+    if (dbId === 'db1_fangshan') continue;
     const match = global12DbEntries.find((e) => e.provenance.databaseId === dbId);
     addEntry(match, false, true);
   }

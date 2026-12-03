@@ -267,7 +267,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
         container.scrollTop + (eRect.top - cRect.top) - container.clientHeight * 0.36;
       container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
     }
-  }, [selectedId, activeDatabaseId, sidebarMode]);
+  }, [selectedId, selectedIdx, activeDatabaseId, sidebarMode]);
 
   const openRow = useCallback(
     (row: UnifiedDirectoryRow) => {

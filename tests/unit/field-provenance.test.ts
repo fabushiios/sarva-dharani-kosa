@@ -437,7 +437,10 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
     expect(fangshanSummaryHtml).not.toContain('stryadhvikānāṃ');
 
     // Pure Sanskrit GRETIL entry MUST NOT reverse-transliterate to synthetic 古汉语音译 in Summary or VerseBlock
-    const gretilHeart = FIRST_SCREEN_CORPUS[0];
+    const gretilHeart = FIRST_SCREEN_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-prajnaparamita-hrdaya'
+    )!;
+    expect(gretilHeart).toBeDefined();
     const gretilSummaryHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
         entry: gretilHeart,
@@ -467,7 +470,12 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
 
   it('preserves fieldSources cleanly across compiled authoritative cloud shards and FIRST_SCREEN_CORPUS', () => {
     expect(FIRST_SCREEN_CORPUS.length).toBeGreaterThanOrEqual(20);
-    expect(FIRST_SCREEN_CORPUS[0].id).toBe('canonical-gretil-prajnaparamita-hrdaya');
+    expect(FIRST_SCREEN_CORPUS[0].id).toBe('db1-fangshan-F28n1071_pF28p0006a1401');
+    expect(FIRST_SCREEN_CORPUS[0].verses.length).toBe(487);
+    expect(FIRST_SCREEN_CORPUS[0].provenance.cbetaInterlinearTokens?.length).toBe(575);
+    expect(
+      FIRST_SCREEN_CORPUS.some((e) => e.id === 'canonical-gretil-prajnaparamita-hrdaya')
+    ).toBe(true);
     for (const entry of FIRST_SCREEN_CORPUS) {
       for (const v of entry.verses) {
         expect(v.fieldSources).toBeDefined();

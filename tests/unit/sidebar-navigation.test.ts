@@ -7,6 +7,8 @@ import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
   const sampleEntries = FIRST_SCREEN_CORPUS;
   const activeEntry = sampleEntries[0];
+  const gretilEntry =
+    sampleEntries.find((e) => e.categoryId === 'gretil-canonical') || activeEntry;
 
   it('renders Word-style 数据库目录 & 本篇大纲 tabs, full authoritative database selector (GRETIL..DB30), and in-directory search bar without useless CBETA bulei clutter', () => {
     const html = renderToStaticMarkup(
@@ -15,12 +17,12 @@ describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
         canonCatalog: [],
         activeDatabaseId: 'gretil_canon',
         onSelectDatabaseId: () => {},
-        selectedId: activeEntry.id,
-        activeEntry,
+        selectedId: gretilEntry.id,
+        activeEntry: gretilEntry,
         onSelectEntry: () => {},
         onlyBookmarked: false,
         onToggleOnlyBookmarked: () => {},
-        bookmarkedIds: new Set([activeEntry.id]),
+        bookmarkedIds: new Set([gretilEntry.id]),
         onToggleBookmark: () => {},
         sidebarMode: 'catalog',
       })
@@ -36,7 +38,7 @@ describe('Word 风格全数据库导航侧边栏 (SidebarFilter)', () => {
     expect(html).toContain('cbeta_canon');
     expect(html).not.toContain('curated_core');
     expect(html).not.toContain('核心校勘梵本库');
-    expect(html).toContain(activeEntry.titleZh.replace(/^【[^】]+】\s*/, ''));
+    expect(html).toContain(gretilEntry.titleZh.replace(/^【[^】]+】\s*/, ''));
     // Useless 21-category CBETA bulei grid and Sanskrit/Phonetic scope clutter are removed
     expect(html).not.toContain('bulei-item-all');
     expect(html).not.toContain('sidebar-scope-segmented');

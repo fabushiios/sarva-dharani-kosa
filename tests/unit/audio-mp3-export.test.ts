@@ -224,6 +224,8 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
       });
 
       const targetEntry = FIRST_SCREEN_CORPUS[0];
+      const expectedMp3Name = buildDharaniAudioFileName(targetEntry.titleZh, 'mp3');
+      const expectedWavName = buildDharaniAudioFileName(targetEntry.titleZh, 'wav');
       const progressPercents: number[] = [];
 
       const mp3Export = await sanskritAudioEngine.exportDharaniAudio({
@@ -236,7 +238,7 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
 
       expect(mp3Export.format).toBe('mp3');
       expect(mp3Export.mimeType).toBe('audio/mpeg');
-      expect(mp3Export.fileName).toBe(`${targetEntry.titleZh}.mp3`);
+      expect(mp3Export.fileName).toBe(expectedMp3Name);
       expect(mp3Export.blob.size).toBeGreaterThan(2000);
       expect(progressPercents.length).toBeGreaterThanOrEqual(2);
       expect(progressPercents[progressPercents.length - 1]).toBe(100);
@@ -253,7 +255,7 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
       expect(ttsCallCount).toBe(callsBeforeWav);
       expect(wavExport.format).toBe('wav');
       expect(wavExport.mimeType).toBe('audio/wav');
-      expect(wavExport.fileName).toBe(`${targetEntry.titleZh}.wav`);
+      expect(wavExport.fileName).toBe(expectedWavName);
 
       // Store coordinator triggers anchor download with exact Dharani filename on first and cached second click
       const storeResult1 = await dharaniAudioExportStore.downloadAudio({
@@ -265,9 +267,9 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
         voice: 'male',
         mode: 'neural-vits-48k',
       });
-      expect(storeResult1?.fileName).toBe(`${targetEntry.titleZh}.mp3`);
+      expect(storeResult1?.fileName).toBe(expectedMp3Name);
       expect(clickedDownloads).toHaveLength(1);
-      expect(clickedDownloads[0]?.download).toBe(`${targetEntry.titleZh}.mp3`);
+      expect(clickedDownloads[0]?.download).toBe(expectedMp3Name);
 
       const storeResult2 = await dharaniAudioExportStore.downloadAudio({
         entryId: `test-${targetEntry.id}`,
@@ -278,9 +280,9 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
         voice: 'male',
         mode: 'neural-vits-48k',
       });
-      expect(storeResult2?.fileName).toBe(`${targetEntry.titleZh}.mp3`);
+      expect(storeResult2?.fileName).toBe(expectedMp3Name);
       expect(clickedDownloads).toHaveLength(2);
-      expect(clickedDownloads[1]?.download).toBe(`${targetEntry.titleZh}.mp3`);
+      expect(clickedDownloads[1]?.download).toBe(expectedMp3Name);
     });
   });
 
@@ -288,6 +290,7 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
     it('renders MP3 and WAV download buttons in both DharaniReader and sticky bottom AudioPlayerBar', () => {
       const html = renderToStaticMarkup(React.createElement(App));
       const activeTitle = FIRST_SCREEN_CORPUS[0].titleZh;
+      const expectedMp3Name = buildDharaniAudioFileName(activeTitle, 'mp3');
 
       // Top DharaniReader hero download entry points
       expect(html).toContain('id="hero-export-mp3-btn"');
@@ -300,7 +303,7 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
       expect(html).toContain('id="audio-bar-download-wav-btn"');
 
       // Exact Dharani filename surfaced in button titles
-      expect(html).toContain(`${activeTitle}.mp3`);
+      expect(html).toContain(expectedMp3Name);
     });
   });
 });

@@ -313,13 +313,23 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         manifestShards = null;
       }
 
+      const mergeWithFirstScreenFallback = (loadedEntries: DharaniEntry[]): DharaniEntry[] => {
+        const loadedIds = new Set<string>();
+        for (let i = 0; i < loadedEntries.length; i++) {
+          loadedIds.add(loadedEntries[i].id);
+        }
+        const pendingSeeds = FIRST_SCREEN_CORPUS.filter((e) => !loadedIds.has(e.id));
+        if (pendingSeeds.length === 0) return loadedEntries;
+        return [...loadedEntries, ...pendingSeeds];
+      };
+
       // Stage 1: GRETIL Authoritative Sanskrit Canon (298 entries, ~1.2 MiB .gz)
       const gretilRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-gretil.json');
       const gretilEntries = attachLazyWordsToEntries(gretilRes.data);
-      currentEntries = gretilEntries;
+      currentEntries = mergeWithFirstScreenFallback(gretilEntries);
       currentStatus = {
         ...currentStatus,
-        loadedCount: gretilEntries.length,
+        loadedCount: currentEntries.length,
         source: gretilRes.fromCache ? 'cache-storage' : gretilRes.source,
       };
       notifyListeners();
@@ -399,10 +409,10 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
           allFromCache = false;
           finalSource = loaded.source;
         }
-        currentEntries = [...fullCorpus];
+        currentEntries = mergeWithFirstScreenFallback(fullCorpus);
         currentStatus = {
           ...currentStatus,
-          loadedCount: fullCorpus.length,
+          loadedCount: currentEntries.length,
         };
         notifyListeners();
         await yieldToMain(60);
