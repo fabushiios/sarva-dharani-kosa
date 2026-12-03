@@ -841,8 +841,8 @@ async function loadSpecificSource(
         ...(recTtMeta || {}),
       });
 
-      // Also include immediately following contiguous continuation block(s) with the exact same title
-      // (e.g. F28n1071 0006a13 homage line immediately followed by 0006a14 main body of 大白伞盖陀罗尼!)
+      // Also include immediately following contiguous continuation block(s) if any share the exact same title
+      // (F28n1071 0006a13 + 0006a14 are now coalesced upstream into one complete 487-clause record)
       let nextIdx = recIdx + 1;
       while (
         nextIdx < records.length &&

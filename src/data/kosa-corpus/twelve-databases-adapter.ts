@@ -885,9 +885,15 @@ const DB2_ENTRIES: DharaniEntry[] = [
       ? iastLines.map((line) => iastToSiddham(line.replace(/\s+/g, ' ').trim()))
       : undefined;
 
+    const shortTranslator = (rec.translator || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const db2TitleZh =
+      rec.dharaniTitle === rec.workTitle
+        ? `【DB2·大正古译】${rec.dharaniTitle}（${rec.workId}${shortTranslator ? `・${shortTranslator}` : ''}）`
+        : `【DB2·大正古译】${rec.dharaniTitle}（${rec.workTitle}）`;
+
     return {
       id: `db2-taisho-${rec.id}`,
-      titleZh: `【DB2·大正古译】${rec.dharaniTitle}（${rec.workTitle}）`,
+      titleZh: db2TitleZh,
       titleSanskritIast: `${rec.workId} ${rec.dharaniTitle}`,
       titleEnglish: `Taishō Ancient Dhāraṇī (${rec.workId} · ${rec.workTitle})`,
       categoryId: 'global-12db-canon',

@@ -1196,7 +1196,10 @@ async function rebuildDb1Fangshan() {
       { cwd: ROOT_DIR, maxBuffer: 64 * 1024 * 1024 }
     );
   }
-  const f1071Xml = await fs.readFile(f28XmlPath, 'utf-8');
+  const f1071Xml = (await fs.readFile(f28XmlPath, 'utf-8')).replace(
+    /<p\b[^>]*\bcb:type="dharani"[^>]*>([\s\S]*?)<\/p>([ \t\r\n]*(?:<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*)*)<p\b([^>]*\bcb:type="dharani"[^>]*)>(\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一)<\/note>[\s\S]*?)<\/p>/g,
+    (_, body1, between, attrs2, body2) => `<p${attrs2}>${body1}${between}${body2}</p>`
+  );
   const charDeclMap = buildCharDeclMap(f1071Xml);
 
   const eventRegex =
@@ -1809,7 +1812,13 @@ export function isTier1DatabaseId(id: string): id is keyof typeof TIER1_DATABASE
 async function restoreDb1TokensFromGzip(): Promise<Record<string, unknown>> {
   console.log('=== Restoring all 8,291 <cb:tt> Siddhaṃ tokens & clauseOrigins from F28n1071.xml.gz ===');
   const gzPath = path.join(ROOT_DIR, 'data', 'raw', 'cbeta', 'F28n1071.xml.gz');
-  const f1071Xml = zlib.gunzipSync(readFileSync(gzPath)).toString('utf-8');
+  const f1071Xml = zlib
+    .gunzipSync(readFileSync(gzPath))
+    .toString('utf-8')
+    .replace(
+      /<p\b[^>]*\bcb:type="dharani"[^>]*>([\s\S]*?)<\/p>([ \t\r\n]*(?:<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*)*)<p\b([^>]*\bcb:type="dharani"[^>]*)>(\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一)<\/note>[\s\S]*?)<\/p>/g,
+      (_, body1, between, attrs2, body2) => `<p${attrs2}>${body1}${between}${body2}</p>`
+    );
   const charDeclMap = buildCharDeclMap(f1071Xml);
 
   const xmlBlockMap = new Map<string, string>();

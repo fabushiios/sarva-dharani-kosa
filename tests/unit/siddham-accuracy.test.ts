@@ -162,9 +162,9 @@ describe('Siddhaṃ Unicode, Font Coverage & Corpus Philological Accuracy', () =
   });
 
   it('restores authentic Fangshan Stone Canon DB1 texts including Mahāpratisarā (pF28p0053a1701) with zero Roll-1 overwrites', () => {
-    expect(DB1_FANGSHAN_CORPUS.records.length).toBe(741);
+    expect(DB1_FANGSHAN_CORPUS.records.length).toBe(739);
     const uniqueChineseTexts = new Set(DB1_FANGSHAN_CORPUS.records.map((r) => r.plainChineseText)).size;
-    expect(uniqueChineseTexts).toBeGreaterThanOrEqual(730);
+    expect(uniqueChineseTexts).toBeGreaterThanOrEqual(729);
 
     for (const r of DB1_FANGSHAN_CORPUS.records) {
       expect(r.plainChineseText).not.toMatch(/\[[^\]]+\]/);

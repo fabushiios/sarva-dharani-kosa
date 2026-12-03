@@ -12,8 +12,8 @@
       "https://raw.githubusercontent.com/scottgfhong310/siddham-registry/main/public/apps/siddham-registry/data/siddham-chapters.js",
       "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml"
     ],
-    "totalRecordsCount": 1184,
-    "mantraOrDharaniCount": 562,
+    "totalRecordsCount": 1162,
+    "mantraOrDharaniCount": 540,
     "scriptsAvailable": [
       "Siddham",
       "Chinese",
@@ -12642,29 +12642,17 @@
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
       "dharaniTitle": "七佛八菩薩所說神呪（第 6 呪）",
       "juan": 1,
-      "dharaniTextZh": "阿若提婆梨帝 ｜ 遮富魔提婆梨帝 ｜ 烏奢那提婆梨帝 ｜ 娑丘波羅帝提婆梨帝 ｜ 呼娑都波羅帝提婆梨帝 ｜ 那呼波羅帝提婆梨帝 ｜ 那支富波羅帝提婆梨帝 ｜ 那呼多羅帝提婆梨帝 ｜ 婆若不羅帝提婆梨帝 ｜ 那波都羅帝提婆梨帝",
+      "dharaniTextZh": "阿若提婆梨帝 ｜ 遮富魔提婆梨帝 ｜ 烏奢那提婆梨帝 ｜ 娑丘波羅帝提婆梨帝 ｜ 呼娑都波羅帝提婆梨帝 ｜ 那呼波羅帝提婆梨帝 ｜ 那支富波羅帝提婆梨帝 ｜ 那呼多羅帝提婆梨帝 ｜ 婆若不羅帝提婆梨帝 ｜ 那波都羅帝提婆梨帝 ｜ 奢若蜜都羅帝提婆梨帝 ｜ 莎呵",
       "inlineNotes": [],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "ajñadebhalite | capumadebhalite | uśanadebhalite | sakhuparatedebhalite | husatuparatedebhalite | nahuparatedebhalite | nacipuparatedebhalite | nahutaratedebhalite | bhajñapuratedebhalite | napaturatedebhalite ||"
-    },
-    {
-      "id": "T21n1336_007",
-      "workId": "T21n1336",
-      "workTitle": "陀羅尼雜集",
-      "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 7 呪）",
-      "juan": 1,
-      "dharaniTextZh": "奢若蜜都羅帝提婆梨帝 ｜ 莎呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "śajñamituratedebhalite | svāhā ||"
+      "reconstructedIast": "ajñadebhalite | capumadebhalite | uśanadebhalite | sakhuparatedebhalite | husatuparatedebhalite | nahuparatedebhalite | nacipuparatedebhalite | nahutaratedebhalite | bhajñapuratedebhalite | napaturatedebhalite | śajñamituratedebhalite | svāhā ||"
     },
     {
       "id": "T21n1336_008",
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 8 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 7 呪）",
       "juan": 1,
       "dharaniTextZh": "耆路不帝那置 ｜ 畢耆帝那置 ｜ 烏蘇多帝那置 ｜ 耆牟多帝那置 ｜ 若不都帝那置 ｜ 阿若娑若兜帝那置 ｜ 若波都帝那置 ｜ 耆牟波若帝那置 ｜ 烏耆副帝那置 ｜ 蜜耆蘇帝那置 ｜ 耶蜜耆帝那置 ｜ 破知彌帝那置 ｜ 畢梨帝吒帝那置 ｜ 莎呵",
       "inlineNotes": [],
@@ -12676,7 +12664,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 9 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 8 呪）",
       "juan": 1,
       "dharaniTextZh": "支不多捺帝 ｜ 閻浮支捺帝 ｜ 蘇車不支捺帝 ｜ 祝耆不支捺帝烏蘇多支捺帝 ｜ 娑遮不支捺帝 ｜ 閻摩賴長支捺帝 ｜ 阿恕波賴長支捺帝 ｜ 恕波帝捺帝 ｜ 莎呵",
       "inlineNotes": [],
@@ -12688,7 +12676,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 10 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 9 呪）",
       "juan": 1,
       "dharaniTextZh": "阿那耆晝蘇 ｜ 不梨帝耆晝蘇 ｜ 若波晝耆晝蘇 ｜ 畢梨帝那耆晝蘇 ｜ 如波葂耆晝蘇 ｜ 烏奢帝那奢晝蘇 ｜ 若波晝耆晝蘇 ｜ 阿若呼婆耆晝蘇 ｜ 莎呵",
       "inlineNotes": [],
@@ -12700,7 +12688,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 11 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 10 呪）",
       "juan": 1,
       "dharaniTextZh": "烏奢帝那 ｜ 耆那知帝那 ｜ 不迦兜帝那 ｜ 那殊不梨帝那 ｜ 阿摩殊不梨帝那 ｜ 烏奢呼呼吒帝那 ｜ 耆浮浮帝那 ｜ 羞都晝帝那 ｜ 若浮慕那賴帝那 ｜ 漚究那賴帝那 ｜ 支波副那賴帝那 ｜ 閻浮浮賴帝那 ｜ 莎呵",
       "inlineNotes": [],
@@ -12712,7 +12700,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 12 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 11 呪）",
       "juan": 1,
       "dharaniTextZh": "陀摩賴帝 ｜ 阿那婆賴帝 ｜ 究支那帝 ｜ 耆摩那帝 ｜ 究吒婆賴多帝 ｜ 阿奢摩梨難帝 ｜ 婆若不梨那烏奢欽帝 ｜ 婆吒羅奢帝 ｜ 烏蘇那婆賴帝 ｜ 陀摩賴帝 ｜ 莎呵",
       "inlineNotes": [],
@@ -12724,7 +12712,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 13 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 12 呪）",
       "juan": 1,
       "dharaniTextZh": "阿那支波晝 ｜ 求守羅波晝 ｜ 支富盧波晝 ｜ 阿那蘇呵兜波晝 ｜ 烏奢欽波羅加波晝 ｜ 耆復那波晝 ｜ 呵若呼帝奴波晝 ｜ 耆摩浮梨帝那波晝 ｜ 烏蘇帝樓波晝 ｜ 奢波矒波晝 ｜ 阿娑婆羅帝那波晝 ｜ 呼娑都波晝 ｜ 耆摩梨帝波晝 ｜ 莎呵",
       "inlineNotes": [],
@@ -12736,7 +12724,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 14 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 13 呪）",
       "juan": 1,
       "dharaniTextZh": "耆富吒那帝 ｜ 阿輸波羅帝 ｜ 耆晝盧波羅帝 ｜ 阿輸多波羅帝 ｜ 烏那呼波羅帝 ｜ 若牟耶波羅帝 ｜ 圖故晝波羅帝 ｜ 若牟耶波羅帝 ｜ 莎呵",
       "inlineNotes": [],
@@ -12748,7 +12736,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 15 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 14 呪）",
       "juan": 1,
       "dharaniTextZh": "阿那耆置樓 ｜ 波羅帝那耆置樓 ｜ 若摩陀羅置耆置樓 ｜ 阿輸陀羅尼耆置樓 ｜ 烏蘇波置那耆置樓 ｜ 胡盧波置那波置樓 ｜ 遮波副波置樓 ｜ 若無梨置波置樓 ｜ 耆浮呼梨那波置樓 ｜ 若無阿遮不梨帝那 ｜ 莎呵",
       "inlineNotes": [],
@@ -12760,7 +12748,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "七佛八菩薩所說神呪（第 16 呪）",
+      "dharaniTitle": "七佛八菩薩所說神呪（第 15 呪）",
       "juan": 1,
       "dharaniTextZh": "若無呼娑置樓 ｜ 烏蘇多置 ｜ 若無耆置樓 ｜ 烏蘇呼那置樓 ｜ 若物珠置樓 ｜ 毘梨帝那置樓 ｜ 烏奢欽置樓 ｜ 遮不呼蘇多置樓 ｜ 若無蜜多置樓 ｜ 阿支不置樓 ｜ 毘梨帝那置樓 ｜ 莎呵",
       "inlineNotes": [],
@@ -13017,19 +13005,7 @@
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
       "dharaniTitle": "普賢菩薩所說大神呪經（第 11 呪）",
       "juan": 1,
-      "dharaniTextZh": "具低帝屠蘇吒",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "guteteśisuṭa ||"
-    },
-    {
-      "id": "T21n1336_032",
-      "workId": "T21n1336",
-      "workTitle": "陀羅尼雜集",
-      "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 12 呪）",
-      "juan": 1,
-      "dharaniTextZh": "阿若蜜吒 ｜ 烏都吒 ｜ 具耆吒 ｜ 波賴帝吒 ｜ 耶彌若吒 ｜ 烏都吒 ｜ 拘囉帝吒 ｜ 耆摩吒 ｜ 莎呵",
+      "dharaniTextZh": "具低帝屠蘇吒 ｜ 阿若蜜吒 ｜ 烏都吒 ｜ 具耆吒 ｜ 波賴帝吒 ｜ 耶彌若吒 ｜ 烏都吒 ｜ 拘囉帝吒 ｜ 耆摩吒 ｜ 莎呵",
       "inlineNotes": [
         "二",
         "三",
@@ -13041,14 +13017,14 @@
         "九"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "ajñamiṭa | utuṭa | gugīṭa | palaiteṭa | yamijñaṭa | utuṭa | kurateṭa | gīmaṭa | svāhā ||"
+      "reconstructedIast": "guteteśisuṭa | ajñamiṭa | utuṭa | gugīṭa | palaiteṭa | yamijñaṭa | utuṭa | kurateṭa | gīmaṭa | svāhā ||"
     },
     {
       "id": "T21n1336_033",
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 13 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 12 呪）",
       "juan": 1,
       "dharaniTextZh": "波吒呼娑盧 ｜ 閻摩呼娑盧 ｜ 火摩兜呼娑盧 ｜ 烏耆那呼娑盧 ｜ 火彌呼娑盧 ｜ 烏晝呼娑盧 ｜ 具耆呵浮娑盧 ｜ 胡若兜呼娑盧 ｜ 莎呵",
       "inlineNotes": [
@@ -13069,7 +13045,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 14 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 13 呪）",
       "juan": 1,
       "dharaniTextZh": "呼都帝晝盧 ｜ 阿支不晝盧 ｜ 閻浮摩帝晝盧 ｜ 不梨帝橐帝晝盧 ｜ 烏蘇兜帝晝盧 ｜ 具帝帝晝盧 ｜ 耶摩蜜耆帝晝盧 ｜ 烏奢不梨帝晝盧 ｜ 究守波帝晝盧 ｜ 莎呵",
       "inlineNotes": [
@@ -13091,7 +13067,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 15 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 14 呪）",
       "juan": 1,
       "dharaniTextZh": "閻摩吁蘇都 ｜ 伊波都 ｜ 閻摩吁蘇都 ｜ 摩闍蜜呼蘇都 ｜ 優波帝那呼蘇都 ｜ 莎呵",
       "inlineNotes": [
@@ -13109,7 +13085,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 16 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 15 呪）",
       "juan": 1,
       "dharaniTextZh": "阿若娑梨樓 ｜ 毘梨帝那娑梨樓 ｜ 遮婆晝娑梨樓 ｜ 彌梨帝那娑梨樓 ｜ 殊訶兜 ｜ 支波晝 ｜ 莎呵",
       "inlineNotes": [
@@ -13128,7 +13104,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 17 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 16 呪）",
       "juan": 1,
       "dharaniTextZh": "那耆富盧 ｜ 憂多羅富盧 ｜ 龍若呼娑富盧 ｜ 憂稗入富盧 ｜ 達摩耆富盧 ｜ 毘梨帝那富盧 ｜ 憂殊智富盧 ｜ 莎呵",
       "inlineNotes": [
@@ -13148,7 +13124,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 18 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 17 呪）",
       "juan": 1,
       "dharaniTextZh": "支畢度蘇兜 ｜ 民若度蘇兜 ｜ 畢梨帝那蘇兜 ｜ 阿支都鄙那度蘇兜 ｜ 那度蘇兜 ｜ 究吒呼度蘇兜 ｜ 若富那度蘇兜 ｜ 烏兜莎呵兜度蘇兜 ｜ 蜜若無度蘇兜 ｜ 莎呵",
       "inlineNotes": [
@@ -13170,7 +13146,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 19 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 18 呪）",
       "juan": 1,
       "dharaniTextZh": "波置呼盧多 ｜ 烏吒句呼盧多 ｜ 耶無呼盧多 ｜ 不梨帝那呼盧多 ｜ 烏奢副呼盧多 ｜ 莎呵",
       "inlineNotes": [
@@ -13188,7 +13164,7 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "普賢菩薩所說大神呪經（第 20 呪）",
+      "dharaniTitle": "普賢菩薩所說大神呪經（第 19 呪）",
       "juan": 1,
       "dharaniTextZh": "支不帝梨那 ｜ 阿支不帝梨那 ｜ 彌耆帝梨那 ｜ 烏蘇帝梨那 ｜ 若副多帝梨那 ｜ 驅蘇帝梨那 ｜ 莎呵",
       "inlineNotes": [
@@ -13727,24 +13703,12 @@
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "觀世音菩薩心陀羅尼句（第 1 呪）",
+      "dharaniTitle": "觀世音菩薩心陀羅尼句",
       "juan": 1,
-      "dharaniTextZh": "那無佛陀寫 ｜ 那蒙達摩斯 ｜ 那蒙僧伽斯 ｜ 那蒙阿利夜𭒂盧吉汦 ｜ 奢婆羅斯 ｜ 菩地薩埵 ｜ 斯摩呵薩埵斯 ｜ 多拕那摩 ｜ 悉已利兜㕨 ｜ 阿利夜婆盧翅汦奢婆羅斯 ｜ 菩地薩埵斯 ｜ 摩呵薩埵斯 ｜ 摩呵迦嬭迦斯 ｜ 伊𠼦阿利夜 ｜ 婆盧吉汦 ｜ 奢婆羅斯 ｜ 菩地薩埵斯奚肇也 ｜ 摩跋侈夷沙夜咩 ｜ 多絰他 ｜ 何羅何羅達羅達羅",
+      "dharaniTextZh": "那無佛陀寫 ｜ 那蒙達摩斯 ｜ 那蒙僧伽斯 ｜ 那蒙阿利夜𭒂盧吉汦 ｜ 奢婆羅斯 ｜ 菩地薩埵 ｜ 斯摩呵薩埵斯 ｜ 多拕那摩 ｜ 悉已利兜㕨 ｜ 阿利夜婆盧翅汦奢婆羅斯 ｜ 菩地薩埵斯 ｜ 摩呵薩埵斯 ｜ 摩呵迦嬭迦斯 ｜ 伊𠼦阿利夜 ｜ 婆盧吉汦 ｜ 奢婆羅斯 ｜ 菩地薩埵斯奚肇也 ｜ 摩跋侈夷沙夜咩 ｜ 多絰他 ｜ 何羅何羅達羅達羅 ｜ 遮羅遮羅 ｜ 娑羅娑羅 ｜ 豆留豆嘍 ｜ 周留周㽞 ｜ 牟路無路煙𠿿奚婆伽㕨 ｜ 婆羅帝利 ｜ 何拏奚 ｜ 伊曼不闍 ｜ 夜他舍多 ｜ 伊鞞陀也 ｜ 陀波陀波 ｜ 遮利遮 ｜ 遮利遮 ｜ 達摩達摩 ｜ 婆羅婆羅 ｜ 陀汦陀汦 ｜ 遮汦遮汦 ｜ 留路途修修伽羅波羅菩 ｜ 薩地薩菩三摩羅 ｜ 三摩夜 ｜ 婆伽𭒂 ｜ 多波肇 ｜ 收羅牟陀奚利侈兜㕨 ｜ 奚利肇炎 ｜ 薩婆薩埵 ｜ 耨鐱波夜 ｜ 毘多那 ｜ 摩波夜 ｜ 波羅陀 ｜ 舍羅𠲸 ｜ 波羅波大咩 ｜ 舍帝迦嚂 ｜ 布使致迦嚂槃陀 ｜ 那無遮迦嚂 ｜ 薩婆視婆 ｜ 摩真侈迦 ｜ 薩婆佛陀 ｜ 婆羅娑那質侈㖶𠿿奚薩多夜𭒂地 ｜ 兜留兜路 ｜ 磨仳嚂婆御衍拕 ｜ 羅叉究留 ｜ 鉢梨多羅 ｜ 鉢梨伽羅浛 ｜ 舍帝薩婆悉多夜𠲸究嘍 ｜ 莎呵",
       "inlineNotes": [],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "namo budasya | namuṃdhamasi | namuṃsaṃghasi | namuṃariyāṇelukīci | śabharasi | bodhisattva | simahāsattvasi | tadha namaḥ | si irituva | ariyā bhalukeciśabharasi | bodhisattvasi | mahāsattvasi | mahā kanaikasi | ici ariyā | bhalukīci | śabharasi | bodhisattvasiheḍhauya | mabhacha eṣa yāme | tadyathā | hara hara dhara dhara ||"
-    },
-    {
-      "id": "T21n1336_081",
-      "workId": "T21n1336",
-      "workTitle": "陀羅尼雜集",
-      "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "觀世音菩薩心陀羅尼句（第 2 呪）",
-      "juan": 1,
-      "dharaniTextZh": "遮羅遮羅 ｜ 娑羅娑羅 ｜ 豆留豆嘍 ｜ 周留周㽞 ｜ 牟路無路煙𠿿奚婆伽㕨 ｜ 婆羅帝利 ｜ 何拏奚 ｜ 伊曼不闍 ｜ 夜他舍多 ｜ 伊鞞陀也 ｜ 陀波陀波 ｜ 遮利遮 ｜ 遮利遮 ｜ 達摩達摩 ｜ 婆羅婆羅 ｜ 陀汦陀汦 ｜ 遮汦遮汦 ｜ 留路途修修伽羅波羅菩 ｜ 薩地薩菩三摩羅 ｜ 三摩夜 ｜ 婆伽𭒂 ｜ 多波肇 ｜ 收羅牟陀奚利侈兜㕨 ｜ 奚利肇炎 ｜ 薩婆薩埵 ｜ 耨鐱波夜 ｜ 毘多那 ｜ 摩波夜 ｜ 波羅陀 ｜ 舍羅𠲸 ｜ 波羅波大咩 ｜ 舍帝迦嚂 ｜ 布使致迦嚂槃陀 ｜ 那無遮迦嚂 ｜ 薩婆視婆 ｜ 摩真侈迦 ｜ 薩婆佛陀 ｜ 婆羅娑那質侈㖶𠿿奚薩多夜𭒂地 ｜ 兜留兜路 ｜ 磨仳嚂婆御衍拕 ｜ 羅叉究留 ｜ 鉢梨多羅 ｜ 鉢梨伽羅浛 ｜ 舍帝薩婆悉多夜𠲸究嘍 ｜ 莎呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "cara cara | sara sara | durudulu | curucusu | mulomulodihuhebhaghava | bharateri | haṇahe | imanpuja | yāthaśata | ivīdaya | dapa dapa | cari ca | cari ca | dhama dhama | bhara bhara | daci daci | caci caci | rulodususugharaparabo | sadhisabosaṃmara | saṃmayā | bhaghaṇe | tapaḍhau | śuramudaherichatuva | heriḍhauyaṃ | sarvasattva | duḥkapayā | vitana | mapayā | pārada | śara ca | parapadame | śate kalaṃ | puṣiṭikalaṃbanda | namo ca kalaṃ | sarvajibha | macinchaka | sarvabuda | bharasanacichayehuhesatayāṇedhi | turutulo | mapilaṃbhagaludha | rakṣa kuru | palitara | paligharama | śatesarvasitayācakulu | svāhā ||"
+      "reconstructedIast": "namo budasya | namuṃdhamasi | namuṃsaṃghasi | namuṃariyāṇelukīci | śabharasi | bodhisattva | simahāsattvasi | tadha namaḥ | si irituva | ariyā bhalukeciśabharasi | bodhisattvasi | mahāsattvasi | mahā kanaikasi | ici ariyā | bhalukīci | śabharasi | bodhisattvasiheḍhauya | mabhacha eṣa yāme | tadyathā | hara hara dhara dhara | cara cara | sara sara | durudulu | curucusu | mulomulodihuhebhaghava | bharateri | haṇahe | imanpuja | yāthaśata | ivīdaya | dapa dapa | cari ca | cari ca | dhama dhama | bhara bhara | daci daci | caci caci | rulodususugharaparabo | sadhisabosaṃmara | saṃmayā | bhaghaṇe | tapaḍhau | śuramudaherichatuva | heriḍhauyaṃ | sarvasattva | duḥkapayā | vitana | mapayā | pārada | śara ca | parapadame | śate kalaṃ | puṣiṭikalaṃbanda | namo ca kalaṃ | sarvajibha | macinchaka | sarvabuda | bharasanacichayehuhesatayāṇedhi | turutulo | mapilaṃbhagaludha | rakṣa kuru | palitara | paligharama | śatesarvasitayācakulu | svāhā ||"
     },
     {
       "id": "T21n1336_082",
@@ -15826,39 +15790,26 @@
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
       "dharaniTitle": "大自在天王所說呪名摩醯首羅天（第 3 呪）",
       "juan": 1,
-      "dharaniTextZh": "呵梨迦摩梨比梨比致 ｜ 遮梨羯致 ｜ 阿比舍具梨 ｜ 乾陀梨 ｜ 朱梨 ｜ 栴陀梨 ｜ 摩登祇阿比舍尼 ｜ 比舍波羅比舍 ｜ 阿泯讜泥 ｜ 波婆伽𭬧呵阿駒茶夜嘻憘頻那夜嘻攬婆波夜嘻膩伽羅夜嘻識伽羅迦吒鉢吒呵奈陀呵鉢柘伽羅迦吒鉢吒呵奈陀 ｜ 呵鉢柘伽羅婆伽羅沙伊蠅伽羅呵栴陀羅 ｜ 南無兜提却登多伽謗尼伊摸 ｜ 伽羅呵 ｜ 炎摩盧伽 ｜ 波羅比舍夜嘻因陀沙 ｜ 因陀沙阿伽吒比迦吒 ｜ 波羅伽吒傍浪摩耶浪 ｜ 摩耶劍婆耶𮁸治阿讓婆夜知 ｜ 𭬧休陀婆 ｜ 𭬧休陀婆波婆伽羅呵靳",
+      "dharaniTextZh": "呵梨迦摩梨比梨比致 ｜ 遮梨羯致 ｜ 阿比舍具梨 ｜ 乾陀梨 ｜ 朱梨 ｜ 栴陀梨 ｜ 摩登祇阿比舍尼 ｜ 比舍波羅比舍 ｜ 阿泯讜泥 ｜ 波婆伽𭬧呵阿駒茶夜嘻憘頻那夜嘻攬婆波夜嘻膩伽羅夜嘻識伽羅迦吒鉢吒呵奈陀呵鉢柘伽羅迦吒鉢吒呵奈陀 ｜ 呵鉢柘伽羅婆伽羅沙伊蠅伽羅呵栴陀羅 ｜ 南無兜提却登多伽謗尼伊摸 ｜ 伽羅呵 ｜ 炎摩盧伽 ｜ 波羅比舍夜嘻因陀沙 ｜ 因陀沙阿伽吒比迦吒 ｜ 波羅伽吒傍浪摩耶浪 ｜ 摩耶劍婆耶𮁸治阿讓婆夜知 ｜ 𭬧休陀婆 ｜ 𭬧休陀婆波婆伽羅呵靳 ｜ 劍跋賜靳陀羅跋賜 ｜ 阿顳妬賜婆伽婆𮁸陀那那知者比多羅知比呵波吒耶波吒耶 ｜ 悉波呵 ｜ 比沙門目佉悉波呵 ｜ 吼持那耶悉波呵塞呵沙叉悉波呵 ｜ 蠅具迦羅那悉波羅呵 ｜ 因陀羅 ｜ 悉波呵 ｜ 波羅摩悉波呵 ｜ 波闍波提 ｜ 悉波呵 ｜ 伊沙耶悉波呵 ｜ 浮丘提尸 ｜ 波羅悉波呵 ｜ 波羅提婆耶 ｜ 悉波呵 ｜ 尸婆耶悉波呵迦羅帝悉波呵 ｜ 賓伽羅耶悉波呵 ｜ 伽𭯮羅闍帝悉波呵 ｜ 尸婆波羅者羅悉波呵 ｜ 薩婆浮丘陀 ｜ 尸波伽羅那悉波呵 ｜ 南無婆伽婆𮁸 ｜ 陀羅悉治慢陀鉢陀悉波呵",
       "inlineNotes": [
         "羅汦反",
         "呵之反",
         "以恒反",
         "莫甘反",
-        "今晉反"
-      ],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "hālika malipilipiṭi | calikaṭi | apiśaguli | gaṇdali | culi | candali | mataṃgi api śani | piśa para piśa | aminmine | pabhaghaṇahā asaḍhayāhitibinnayāhilaṃbhapayā hinigharayāhiśigharakaṭapaṭahā nadahāpacagharakaṭapaṭahānada | hāpacagharabhagharaṣa igigharahācandara | namo tudekhataṃtaghapāṇni imo | gharahā | yaṃmalugha | parapiśayāhi indaṣa | indaṣa aghaṭapikaṭa | paraghaṭabāṃlāṃmayalāṃ | mayakaṃbhayaramu añāṃbhayāṭi | nahudabha | nahudabhapabhagharahāku ||"
-    },
-    {
-      "id": "T21n1336_217",
-      "workId": "T21n1336",
-      "workTitle": "陀羅尼雜集",
-      "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "大自在天王所說呪名摩醯首羅天（第 4 呪）",
-      "juan": 1,
-      "dharaniTextZh": "劍跋賜靳陀羅跋賜 ｜ 阿顳妬賜婆伽婆𮁸陀那那知者比多羅知比呵波吒耶波吒耶 ｜ 悉波呵 ｜ 比沙門目佉悉波呵 ｜ 吼持那耶悉波呵塞呵沙叉悉波呵 ｜ 蠅具迦羅那悉波羅呵 ｜ 因陀羅 ｜ 悉波呵 ｜ 波羅摩悉波呵 ｜ 波闍波提 ｜ 悉波呵 ｜ 伊沙耶悉波呵 ｜ 浮丘提尸 ｜ 波羅悉波呵 ｜ 波羅提婆耶 ｜ 悉波呵 ｜ 尸婆耶悉波呵迦羅帝悉波呵 ｜ 賓伽羅耶悉波呵 ｜ 伽𭯮羅闍帝悉波呵 ｜ 尸婆波羅者羅悉波呵 ｜ 薩婆浮丘陀 ｜ 尸波伽羅那悉波呵 ｜ 南無婆伽婆𮁸 ｜ 陀羅悉治慢陀鉢陀悉波呵",
-      "inlineNotes": [
+        "今晉反",
         "若俠反",
         "好甘反",
         "多述反"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1336.xml",
-      "reconstructedIast": "kaṃbhasikudarabhasi | ajatosibhaghabharadananaṭica pitara ṭipihāpaṭayapaṭaya | sipahā | piṣaśamukhasipahā | hudhinayasipahāshāṣakṣasipahā | gigukaranasiparahā | indara | sipahā | parama sipahā | pajapade | sipahā | iṣayasipahā | bhukhudeśi | parasipahā | paradebhaya | sipahā | śibhayasipahākaratesipahā | pingharayasipahā | ghalirajatesipahā | śibhaparacarasipahā | sarvabhukhuda | śipagharanasipahā | namo bhaghabhara | darasimumāndapadasipahā ||"
+      "reconstructedIast": "hālika malipilipiṭi | calikaṭi | apiśaguli | gaṇdali | culi | candali | mataṃgi api śani | piśa para piśa | aminmine | pabhaghaṇahā asaḍhayāhitibinnayāhilaṃbhapayā hinigharayāhiśigharakaṭapaṭahā nadahāpacagharakaṭapaṭahānada | hāpacagharabhagharaṣa igigharahācandara | namo tudekhataṃtaghapāṇni imo | gharahā | yaṃmalugha | parapiśayāhi indaṣa | indaṣa aghaṭapikaṭa | paraghaṭabāṃlāṃmayalāṃ | mayakaṃbhayaramu añāṃbhayāṭi | nahudabha | nahudabhapabhagharahāku | kaṃbhasikudarabhasi | ajatosibhaghabharadananaṭica pitara ṭipihāpaṭayapaṭaya | sipahā | piṣaśamukhasipahā | hudhinayasipahāshāṣakṣasipahā | gigukaranasiparahā | indara | sipahā | parama sipahā | pajapade | sipahā | iṣayasipahā | bhukhudeśi | parasipahā | paradebhaya | sipahā | śibhayasipahākaratesipahā | pingharayasipahā | ghalirajatesipahā | śibhaparacarasipahā | sarvabhukhuda | śipagharanasipahā | namo bhaghabhara | darasimumāndapadasipahā ||"
     },
     {
       "id": "T21n1336_218",
       "workId": "T21n1336",
       "workTitle": "陀羅尼雜集",
       "translator": "梁 失譯 (10卷, 278首古陀羅尼)",
-      "dharaniTitle": "大自在天王所說呪名摩醯首羅天（第 5 呪）",
+      "dharaniTitle": "大自在天王所說呪名摩醯首羅天（第 4 呪）",
       "juan": 1,
       "dharaniTextZh": "羅娑羅娑羅娑羅娑 ｜ 比羅娑羅比娑比羅娑 ｜ 速去速去 ｜ 隨汝本來處 ｜ 摩訶夜叉",
       "inlineNotes": [
@@ -18901,45 +18852,21 @@
       "translator": "北涼 曇無讖 等譯 (60卷)",
       "dharaniTitle": "大集經須彌藏分第十五滅非時風雨 品第三（第 2 呪）",
       "juan": 1,
-      "dharaniTextZh": "多地他 ｜ 蘇婆羅 ｜ 婆羅底 ｜ 那耶婆羅底 ｜ 掣沙吒婆羅底 ｜ 阿那婆羅底 ｜ 奢婆多喝囉婆羅底 ｜ 奢囉拏婆羅底 ｜ 鳩牟尼婆羅底 ｜ 珊支囉婆羅 ｜ 底掣陀娑羅婆羅底 ｜ 娑羅婆羅底 ｜ 娑羅鉢利訶利 ｜ 娑羅婆羅多鉢利訶利 ｜ 那耶鉢利訶利 ｜ 婢毘迦鉢利訶利耶若鉢利訶利蘇婆羅鉢利訶利 ｜ 頻頭鉢利訶利 ｜ 闍羅鉢利訶利 ｜ 憩多羅鉢利訶利 ｜ 特叉鉢利訶利 ｜ 珊尼摩鉢利訶利 ｜ 蘇婆婆鉢提犁 ｜ 劬摩耶婆 ｜ 末陀索谿 ｜ 阿那耶波盧誓 ｜ 迷羅跋迷 ｜ 阿羅那求師佉羅 ｜ 毘闍鞞 ｜ 那羅延拏婢諶林鞞 ｜ 憂羅伽阿尼彌簁 ｜ 宮闍囉婆胡迷 ｜ 訶闍賃鞞羯摩毘羅犁舍羅摩拏婆離犁 ｜ 佉曷羅伽奢迷阿斯那迷 ｜ 阿耆尼鉢底利 ｜ 能求耽鼻犁 ｜ 婆耶遮婆留尼揵咃賃鞞犁 ｜ 釋迦囉是若移阿那鵄提帝利那耶娜尼利 ｜ 帝利耶頭婆佛阿訶地子瑟癡帝 ｜ 莎婆訶",
+      "dharaniTextZh": "多地他 ｜ 蘇婆羅 ｜ 婆羅底 ｜ 那耶婆羅底 ｜ 掣沙吒婆羅底 ｜ 阿那婆羅底 ｜ 奢婆多喝囉婆羅底 ｜ 奢囉拏婆羅底 ｜ 鳩牟尼婆羅底 ｜ 珊支囉婆羅 ｜ 底掣陀娑羅婆羅底 ｜ 娑羅婆羅底 ｜ 娑羅鉢利訶利 ｜ 娑羅婆羅多鉢利訶利 ｜ 那耶鉢利訶利 ｜ 婢毘迦鉢利訶利耶若鉢利訶利蘇婆羅鉢利訶利 ｜ 頻頭鉢利訶利 ｜ 闍羅鉢利訶利 ｜ 憩多羅鉢利訶利 ｜ 特叉鉢利訶利 ｜ 珊尼摩鉢利訶利 ｜ 蘇婆婆鉢提犁 ｜ 劬摩耶婆 ｜ 末陀索谿 ｜ 阿那耶波盧誓 ｜ 迷羅跋迷 ｜ 阿羅那求師佉羅 ｜ 毘闍鞞 ｜ 那羅延拏婢諶林鞞 ｜ 憂羅伽阿尼彌簁 ｜ 宮闍囉婆胡迷 ｜ 訶闍賃鞞羯摩毘羅犁舍羅摩拏婆離犁 ｜ 佉曷羅伽奢迷阿斯那迷 ｜ 阿耆尼鉢底利 ｜ 能求耽鼻犁 ｜ 婆耶遮婆留尼揵咃賃鞞犁 ｜ 釋迦囉是若移阿那鵄提帝利那耶娜尼利 ｜ 帝利耶頭婆佛阿訶地子瑟癡帝 ｜ 莎婆訶 ｜ 那羅延拏 ｜ 尼羅移莎婆呵 ｜ 斫迦囉跋多迦羅迷 ｜ 莎婆呵",
       "inlineNotes": [
         "平聲",
-        "平聲",
-        "上聲"
+        "上聲",
+        "结愿回向句：使此國天子及其眷屬悉皆吉祥莎婆呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tadhitha | subhara | bharati | naya bharati | ceṣaṭa bharati | anabharati | śabhatahara bharati | śaraṇa bharati | kumuni bharati | sancirabhara | ticedasara bharati | sara bharati | sara pari hari | sara bharata pari hari | naya pari hari | bhivikaparihariyajñaparihari subhara pari hari | bindu pari hari | jara pari hari | nutaraparihari | dhkṣaparihari | sannimaparihari | subhabhapadeli | rumayabha | mada sakhe | anayapaluce | merabhame | aranaguṣikhara | vijavī | narayanṇabhitaliṃvī | uragha animiṣai | sujarabhahume | hajajiṃvī kamaviraliśaramaṇabhalili | khaharaghaśame asi name | agīnipatiri | daṃgutaṃbhili | bhayacabharunighaṇthajiṃvīli | pikaraśijñayi anachideterinayadaniri | teriyadubhabu ahadhitsiṣchite | svāhā ||"
-    },
-    {
-      "id": "T13n0397_107",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "大集經須彌藏分第十五滅非時風雨 品第三（第 3 呪）",
-      "juan": 1,
-      "dharaniTextZh": "使此國天子及其眷屬悉皆吉祥莎婆呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "ṣitsimatentsipugituśusitakītaṃ svāhā ||"
-    },
-    {
-      "id": "T13n0397_108",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "大集經須彌藏分第十五滅非時風雨 品第三（第 4 呪）",
-      "juan": 1,
-      "dharaniTextZh": "那羅延拏 ｜ 尼羅移莎婆呵 ｜ 斫迦囉跋多迦羅迷 ｜ 莎婆呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "narayanṇa | ni rayi svāhā | cakarabhata karame | svāhā ||"
+      "reconstructedIast": "tadhitha | subhara | bharati | naya bharati | ceṣaṭa bharati | anabharati | śabhatahara bharati | śaraṇa bharati | kumuni bharati | sancirabhara | ticedasara bharati | sara bharati | sara pari hari | sara bharata pari hari | naya pari hari | bhivikaparihariyajñaparihari subhara pari hari | bindu pari hari | jara pari hari | nutaraparihari | dhkṣaparihari | sannimaparihari | subhabhapadeli | rumayabha | mada sakhe | anayapaluce | merabhame | aranaguṣikhara | vijavī | narayanṇabhitaliṃvī | uragha animiṣai | sujarabhahume | hajajiṃvī kamaviraliśaramaṇabhalili | khaharaghaśame asi name | agīnipatiri | daṃgutaṃbhili | bhayacabharunighaṇthajiṃvīli | pikaraśijñayi anachideterinayadaniri | teriyadubhabu ahadhitsiṣchite | svāhā | narayanṇa | ni rayi svāhā | cakarabhata karame | svāhā ||"
     },
     {
       "id": "T13n0397_109",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "大集經須彌藏分第十五滅非時風雨 品第三（第 5 呪）",
+      "dharaniTitle": "大集經須彌藏分第十五滅非時風雨 品第三（第 3 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 那鼻 ｜ 摩訶那鼻 ｜ 初何囉那鞞 ｜ 阿鼻具那鞞僧輸沙拏那鞞 ｜ 鼻何囉闍佉鞞阿婆囉牟尼 ｜ 多嚧那胡嚧醯那他鉢帝 ｜ 利闍婆徒迷 ｜ 摩囉婆帝 ｜ 帝弭羅鉢帝 ｜ 利蹇荼 ｜ 涅利何隷 ｜ 斫初婆嘶 ｜ 佉拏 ｜ 毘迷踦帝都裔 ｜ 莎波呵 ｜ 鴦求囉踦 ｜ 莎波呵 ｜ 布疏簸耶迷 ｜ 莎波呵 ｜ 頗羅賃鞞 ｜ 莎波呵 ｜ 薩智耶都裔 ｜ 莎波呵 ｜ 賒梨囉 ｜ 那婆迦羅摩毘沙 ｜ 莎波呵",
       "inlineNotes": [
@@ -18947,22 +18874,11 @@
         "呼計反",
         "上聲",
         "上聲",
-        "上聲"
+        "上聲",
+        "结愿回向句：此陀羅尼句擁護此國主 ｜ 莎波呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | nābhi | mahānabhi | chaharanavī | abhigunavīsaṃśuṣaṇanavī | bhiharajakhavī abharamuni | taronahurohenathapate | rijabhadume | marabhate | temirapate | rikanḍa | nirihale | cachabhaju | khaṇa | vimetatetuye | svāhā | aṅgurata | svāhā | puṣupāyame | svāhā | pharajiṃvī | svāhā | sajñayatuye | svāhā | śalira | nabhakaramaviṣa | svāhā ||"
-    },
-    {
-      "id": "T13n0397_110",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "大集經須彌藏分第十五滅非時風雨 品第三（第 6 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護此國主 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahutsimacu | svāhā ||"
     },
     {
       "id": "T13n0397_111",
@@ -18973,294 +18889,169 @@
       "juan": 1,
       "dharaniTextZh": "多地耶他 ｜ 薩耽婆步闍 ｜ 毘梨荼步闍 ｜ 輸拒盧梨荼步闍 ｜ 迷盧闍婆 ｜ 伽除婆步闍炎炎阿泥婆步闍 ｜ 蘇摩羅阿跋多步闍債菩步闍 ｜ 莎波呵",
       "inlineNotes": [
-        "于劒反"
+        "于劒反",
+        "结愿回向句：此陀羅尼呪句擁護某甲 ｜ 莎波呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhiyatha | sataṃbhabhuja | viliḍabhuja | śucaluliḍabhuja | melujabha | ghaṭabhabhujayaṃyaṃanebhabhuja | su mara abhatabhujagibobhuja | svāhā ||"
-    },
-    {
-      "id": "T13n0397_112",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 2 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼呪句擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranicukoṣahumuca | svāhā ||"
     },
     {
       "id": "T13n0397_113",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 3 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 2 呪）",
       "juan": 1,
       "dharaniTextZh": "多地耶他 ｜ 那伽嚪步蓰 ｜ 那伽泥迷 ｜ 那伽陀囉 ｜ 輸伽囉 ｜ 輸伽囉 ｜ 闍邏輸伽囉 ｜ 阿鼻摩祇娑 ｜ 波呵 ｜ 娑囉目仚 ｜ 迦羅帝步簁 ｜ 那婆薩耽鞞 ｜ 帝闍耶婆頗隷 ｜ 毘目賒羯隷 ｜ 莎波呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：如是陀羅尼句擁護某甲令一切怖畏一切災害悉令消滅 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhiyatha | naghababhusi | naghaneme | naghadara | śughara | śughara | jalaśughara | abhimagisa | pahā | saramuhen | karatebhuṣai | nabhasataṃvī | tejayabhaphale | vimuśakale | svāhā ||"
-    },
-    {
-      "id": "T13n0397_114",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 4 呪）",
-      "juan": 1,
-      "dharaniTextZh": "如是陀羅尼句擁護某甲令一切怖畏一切災害悉令消滅 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "juśidaranikoṣahumucaliṃiji bhuvi ijilujasiliṃnamye | svāhā ||"
     },
     {
       "id": "T13n0397_115",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 5 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 3 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 婆囉拏輸迷 ｜ 鳩牛婆頭囉踦婆嚧拏懼鞞 ｜ 阿迦羅踦 ｜ 翅賒泥毘摩何囉伽踦 ｜ 鳩拏鼻 ｜ 阿羅耆 ｜ 阿多沙隷 ｜ 那耶那耽鞞 ｜ 迦羅鳩世 ｜ 衰鴦懼波羅製乾 ｜ 陀何羅婆斯 ｜ 莎婆呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：此陀羅尼句擁護某甲 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | bharaṇaśume | kugubhaduratabharoṇamivī | aka rata | keśanevimaharaghata | kuṇabhi | aragī | ataṣale | nayanataṃvī | kara kuśe | śi aṅmipararigaṇ | daharabhasi | svāhā ||"
-    },
-    {
-      "id": "T13n0397_116",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 6 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahumuca | svāhā ||"
     },
     {
       "id": "T13n0397_117",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 7 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 4 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 那摩比梨世 ｜ 那婆那摩比梨世阿奴差那婆躬 ｜ 闍鼻踦 ｜ 佉伽裴佉鉢囉都嚧安 ｜ 廌賀耶斯隷那囉耶拏瞿迷比 ｜ 那悉鬚隷 ｜ 阿賒迦囉迷 ｜ 阿初是泥 ｜ 移簁牟尼薩鞞 ｜ 莎波呵",
       "inlineNotes": [
-        "徒賣反"
+        "徒賣反",
+        "结愿回向句：此陀羅尼擁護某甲令無怖畏殃禍 ｜ 莎波呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | namaḥ piliśe | nabha namaḥ piliśe anuchanabharu | jabhita | khaghakikhaparaturo an | mihayasilenarayaṇagumepi | nasisule | aśakarame | achaśine | yiṣaimunisavī | svāhā ||"
-    },
-    {
-      "id": "T13n0397_118",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 8 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼擁護某甲令無怖畏殃禍 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaraniṣahumucaliṃmubhuvihahva | svāhā ||"
     },
     {
       "id": "T13n0397_119",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 9 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 5 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 兮摩鞞迷 ｜ 簸羅綺拏瞿泥 ｜ 多摩頻 ｜ 度帝利泥 ｜ 婆羅叉達利迷伽僧俱迷 ｜ 比耶牟芩 ｜ 翅世 ｜ 徒嚧謨提摩移多那鋸斯 ｜ 折摩奚雞 ｜ 遮羅何囉鴦耆 ｜ 那荼達坻犍荼加都隸 ｜ 莎波呵",
       "inlineNotes": [
-        "上"
+        "上",
+        "结愿回向句：此陀羅尼句擁護某甲 ｜ 莎波呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | hemavīme | pārakhiṇagune | tamabin | dhuterine | bharakṣadharimeghasaṃkume | piyamunu | keśe | duromodemayitanadusi | camaheke | cara hara aṅgī | naḍadhaḍhighanḍakatule | svāhā ||"
-    },
-    {
-      "id": "T13n0397_120",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 10 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahumuca | svāhā ||"
     },
     {
       "id": "T13n0397_121",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 11 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 6 呪）",
       "juan": 1,
       "dharaniTextZh": "多地耶他 ｜ 佛陀闍耶 ｜ 婆羅差 ｜ 阿摩尼迷菩哆娑離梨 ｜ 阿婆末提 ｜ 鉢囉帝耶尼梨阿婆尼邏迷 ｜ 仚罷輸簁那蘇都卑鉢梨卑 ｜ 娑什鞞娑揵陀婆梨 ｜ 婆囉諵訖利移 ｜ 莎波呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：此陀羅尼擁護某甲 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhiyatha | budajaya | bharacha | amaṇimebotasalili | abhamade | parateyanili abhanilame | hentuśuṣainasutupipalipi | saśivīsaghaṇdabhali | bharaḍakṛriyi | svāhā ||"
-    },
-    {
-      "id": "T13n0397_122",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 12 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaraniṣahumuca | svāhā ||"
     },
     {
       "id": "T13n0397_123",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 13 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 7 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 跋泥 ｜ 耶婆那鉢隷 ｜ 摩訶跋那泥 ｜ 度嚧 ｜ 摩遮嚌 ｜ 鳩蘇摩婆羅帝 ｜ 育多衫婆差 ｜ 鞞摩地利多差婆嚧鉢那耶 ｜ 鉢利婆利菩摩 ｜ 度嚧迦囉 ｜ 迷泥何鎌闍斯 ｜ 邏迷帝利 ｜ 裴摩跋多 ｜ 磨輸嚧佉誓 ｜ 那耶那嫌居隷 ｜ 卑婆車鞞梨拪 ｜ 陀那謨制僧伽毘舍差 ｜ 波羅剎帝 ｜ 波羅民 ｜ 陀達隷 ｜ 浮彌頗師嚌于嚧摩陀隷 ｜ 婆那伽逝浮摩嚌 ｜ 阿婆嚌 ｜ 頗那耶比梨使 ｜ 什婆迦羅迷修多羅差 ｜ 乾闥婆斯迷 ｜ 莎波呵",
       "inlineNotes": [
-        "上"
+        "上",
+        "结愿回向句：此陀羅尼句擁護某甲令無怖畏災禍 ｜ 莎波呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | bhane | yabhanapale | mahābhanane | dhuro | macaje | kusuma bharate | yutaśaṃbhacha | vīmadhiritachabharopanaya | paribhariboma | dhuro kara | meneharujasi | lameteri | kimabhata | maśurokhace | nayana heṃkule | pibhachavīlini | da namo cesaṃghaviśacha | para kṣate | paramin | dadhale | bhumiphaṣijesuromadale | bhanaghajebhumaje | abhaje | phanayapiliṣi | śibhakaramesutaracha | gaṇthabhasime | svāhā ||"
-    },
-    {
-      "id": "T13n0397_124",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 14 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護某甲令無怖畏災禍 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidarani koṣahumucaliṃmubhuviluhva | svāhā ||"
     },
     {
       "id": "T13n0397_125",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 15 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 8 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 崩伽婆 ｜ 末帝阿盧波 ｜ 摩帝器多羅浮 ｜ 革波那蹇地 ｜ 句那摩仚隷磨蹉奴隸 ｜ 橋何囉那地那叉跋迷 ｜ 槃陀何囉輸迷 ｜ 捭伽羅耆梨迷盧醯多何羅鞞儜伽羅蘇 ｜ 婆伽那子梨泥安陀柘逝梨迦囉浮逝 ｜ 雞舍盧醯 ｜ 三摩提頭婆利 ｜ 莎波呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：此陀羅尼句擁護某甲令離怖畏 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | baṃghabha | mate alupa | matekhitarabhu | dipanakandhi | ko namaḥ henlemacchanule | muharanadhinakṣabhame | bandaharaśume | paigharagīlimeluhetaharavīṇi ghara su | bhaghanatsiline andacajelikarabhuje | keśaluhe | saṃmade dubhari | svāhā ||"
-    },
-    {
-      "id": "T13n0397_126",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 16 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護某甲令離怖畏 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahumucaliṃlibhuvi | svāhā ||"
     },
     {
       "id": "T13n0397_127",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 17 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 9 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 帝利拏 ｜ 僧是若翅 ｜ 鼻帝利拏頻鞞迦㘕陀差 ｜ 蒱婆蘇閉 ｜ 遮摩羅諶鞞 ｜ 阿婆羅差 ｜ 阿差耶盧 ｜ 臂阿遲耶兜摩帝彌利尸利婆毘莎婆利鴦𤦲闍陀是禰 ｜ 闍闍囉奴迷 ｜ 阿那摩輸地彌梨佉其梨差居羅婆嚌未伽婆差袍 ｜ 婆莎婆利 ｜ 阿佛梨帝蘇步 ｜ 莎婆囉佉逝 ｜ 蘇謨帝謨泥 ｜ 莎波呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：此陀羅尼擁護某甲 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | teriṇa | saṃśijñake | bhiteriṇabinvīkaraṃdacha | bhubhasupe | camaratavī | abharacha | achayalu | pī adhi yatumatemiriśiribhavisvābhari aṅhijadaśini | jajaranume | a namaḥ śudhimili khagilichakurabhajemaghabhachara | bhasvābhari | abulitesubhu | svābharakhaje | sumotemone | svāhā ||"
-    },
-    {
-      "id": "T13n0397_128",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 18 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaraniṣahumuca | svāhā ||"
     },
     {
       "id": "T13n0397_129",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 19 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 10 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 阿曼禰耶居閉 ｜ 伽婆叉毘誓渠 ｜ 盧遮盧迷 ｜ 鉢吒叉盧迷尸利耶叉居蘇迷那 ｜ 婆鋸聞 ｜ 地何囉闍跋迷車吒婆波摩嚌 ｜ 畢素狼祇阿佛囉素隸 ｜ 何娑伽闍差 ｜ 盧摩浮闍差 ｜ 鉗毘囉婆素迷 ｜ 阿奴摩耶薩利鉢羅賒都裔 ｜ 莎波呵",
       "inlineNotes": [
-        "徒買反"
+        "徒買反",
+        "结愿回向句：此陀羅尼句擁護某甲 ｜ 莎波呵"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | amanniyakupe | ghabhakṣavicegu | lucalume | paṭakṣalumeśiriyakṣa kusumena | bhaduvun | dhiharajabhamechaṭabhapamaje | pisuyagi aburasule | hasaghajacha | lumabhujacha | gaṃvirabhasume | anumayasariparaśatuye | svāhā ||"
-    },
-    {
-      "id": "T13n0397_130",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 20 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahumuca | svāhā ||"
     },
     {
       "id": "T13n0397_131",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 21 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 11 呪）",
       "juan": 1,
       "dharaniTextZh": "多地耶他 ｜ 藍步莎婆利 ｜ 迦莎耶跋迷 ｜ 三稱移婆竭隸 ｜ 陀婆何楞伽闍隸 ｜ 暮力差素何 ｜ 叉莎婆梨蘇呵 ｜ 風祇 ｜ 阿婆路迦隸 ｜ 悉陀阿毘婆差馳呵 ｜ 那頻婆子梨 ｜ 阿毘扇陀遏鞞 ｜ 搔婆遮羅 ｜ 阿婆囉何羅斯 ｜ 婆羅呵初地利 ｜ 𤧕迦何囉都裔 ｜ 三摩提羯泥 ｜ 婆羅闍尼帝利 ｜ 摩訶浮多多究細 ｜ 阿囉拏尼隸 ｜ 婆羅呵賒迷尼羅居蘇迷 ｜ 莎波呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：此陀羅尼句擁護國主 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhiyatha | laṃbhusvābhari | kasvāyabhame | saṃsiyibhaghale | dabhahalaṅghajale | molichasuha | kṣasvābhalisuhā | phuṃgi | abhalokale | sida avibhachadhihā | nabinbhatsili | aviśānda avī | saubhacara | abharaharasi | bharahāchadhiri | gikaharatuye | saṃmadekane | bharajaniteri | mahābhutatakuse | araṇanile | bharahāśamenira kusume | svāhā ||"
-    },
-    {
-      "id": "T13n0397_132",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 22 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護國主 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahumacu | svāhā ||"
     },
     {
       "id": "T13n0397_133",
       "workId": "T13n0397",
       "workTitle": "大方等大集經",
       "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 23 呪）",
+      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 12 呪）",
       "juan": 1,
       "dharaniTextZh": "多地他 ｜ 牟尼尸婆 ｜ 牟尼那佉 ｜ 牟尼波羅 ｜ 牟尼婆利 ｜ 薩𧯞婆於娑差帝剎多囉波羅那 ｜ 膩羅婆耶婆薩婆毘闍 ｜ 耶婆悉利梨 ｜ 莎波呵",
-      "inlineNotes": [],
+      "inlineNotes": [
+        "结愿回向句：此陀羅尼句擁護某甲 ｜ 莎波呵"
+      ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
       "reconstructedIast": "tadhitha | muniśibha | muni nakha | muni para | munibhari | salabha usachatekṣataraparana | nirabhayabhasarvavija | yabhasirili | svāhā ||"
-    },
-    {
-      "id": "T13n0397_134",
-      "workId": "T13n0397",
-      "workTitle": "大方等大集經",
-      "translator": "北涼 曇無讖 等譯 (60卷)",
-      "dharaniTitle": "須彌藏分第十五陀羅尼品第四（第 24 呪）",
-      "juan": 1,
-      "dharaniTextZh": "此陀羅尼句擁護某甲 ｜ 莎波呵",
-      "inlineNotes": [],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0397.xml",
-      "reconstructedIast": "tsidaranikoṣahumuca | svāhā ||"
     },
     {
       "id": "T11n0310_001",
@@ -20548,64 +20339,34 @@
       "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 <cb:tt>)",
       "dharaniTitle": "四天王護國品第十二（第 2 呪）",
       "juan": 1,
-      "dharaniTextZh": "南謨薜室囉末拏也",
-      "inlineNotes": [
-        "引"
-      ],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "namo beśiramaṇaya ||"
-    },
-    {
-      "id": "T16n0665_014",
-      "workId": "T16n0665",
-      "workTitle": "金光明最勝王經",
-      "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 <cb:tt>)",
-      "dharaniTitle": "四天王護國品第十二（第 3 呪）",
-      "juan": 1,
-      "dharaniTextZh": "南謨檀那䭾也 ｜ 檀泥說囉也 ｜ 阿揭撦 ｜ 阿鉢𡃤弭哆 ｜ 檀泥說囉 ｜ 鉢囉麼 ｜ 迦留尼迦 ｜ 薩婆薩埵 ｜ 呬哆振哆 ｜ 麼麼檀那末奴鉢喇拽撦 ｜ 碎閻摩揭撦 ｜ 莎訶",
+      "dharaniTextZh": "南謨薜室囉末拏也 ｜ 南謨檀那䭾也 ｜ 檀泥說囉也 ｜ 阿揭撦 ｜ 阿鉢𡃤弭哆 ｜ 檀泥說囉 ｜ 鉢囉麼 ｜ 迦留尼迦 ｜ 薩婆薩埵 ｜ 呬哆振哆 ｜ 麼麼檀那末奴鉢喇拽撦 ｜ 碎閻摩揭撦 ｜ 莎訶",
       "inlineNotes": [
         "引",
         "己名"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "namo dānnadhaya | dānneśvaraya | agaju | aparaimita | dānneśvara | parama | karunika | sarvasattva | hitacinta | mamadānnamanuparayeju | svaiyaṃmagaju | svāhā ||"
+      "reconstructedIast": "namo beśiramaṇaya | namo dānnadhaya | dānneśvaraya | agaju | aparaimita | dānneśvara | parama | karunika | sarvasattva | hitacinta | mamadānnamanuparayeju | svaiyaṃmagaju | svāhā ||"
     },
     {
       "id": "T16n0665_015",
       "workId": "T16n0665",
       "workTitle": "金光明最勝王經",
       "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 <cb:tt>)",
-      "dharaniTitle": "四天王護國品第十二（第 4 呪）",
+      "dharaniTitle": "四天王護國品第十二（第 3 呪）",
       "juan": 1,
-      "dharaniTextZh": "南謨曷喇怛娜 ｜ 怛喇夜野南謨薜室囉末拏也",
+      "dharaniTextZh": "南謨曷喇怛娜 ｜ 怛喇夜野南謨薜室囉末拏也 ｜ 莫訶囉闍也 ｜ 怛姪他 ｜ 四弭四弭 ｜ 蘇母蘇母 ｜ 栴茶栴茶 ｜ 折囉折囉 ｜ 薩囉薩囉羯囉羯囉 ｜ 枳哩枳哩 ｜ 矩嚕矩嚕 ｜ 母嚕母嚕 ｜ 主嚕主嚕 ｜ 娑大也頞貪 ｜ 我名某甲 ｜ 昵店頞他 ｜ 達達覩莎訶 ｜ 南謨薜室囉末拏也莎訶檀那䭾也莎訶 ｜ 曼奴喇他鉢唎脯喇迦也莎訶",
       "inlineNotes": [
-        "引",
         "引"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "namo haratada | tarayāya namo beśiramaṇaya ||"
-    },
-    {
-      "id": "T16n0665_016",
-      "workId": "T16n0665",
-      "workTitle": "金光明最勝王經",
-      "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 <cb:tt>)",
-      "dharaniTitle": "四天王護國品第十二（第 5 呪）",
-      "juan": 1,
-      "dharaniTextZh": "莫訶囉闍也 ｜ 怛姪他 ｜ 四弭四弭 ｜ 蘇母蘇母 ｜ 栴茶栴茶 ｜ 折囉折囉 ｜ 薩囉薩囉羯囉羯囉 ｜ 枳哩枳哩 ｜ 矩嚕矩嚕 ｜ 母嚕母嚕 ｜ 主嚕主嚕 ｜ 娑大也頞貪 ｜ 我名某甲 ｜ 昵店頞他 ｜ 達達覩莎訶 ｜ 南謨薜室囉末拏也莎訶檀那䭾也莎訶 ｜ 曼奴喇他鉢唎脯喇迦也莎訶",
-      "inlineNotes": [
-        "引",
-        "引"
-      ],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "mahārajaya | tadyathā | simi simi | sumu sumu | canḍha canḍha | cara cara | sarasa rakarakara | kiri kiri | kuru kuru | muru muru | curu curu | sadaya athaṃ | gamiṃmuca | niji atha | dhadhatu svāhā | namo beśiramaṇaya svāhā dānnadhaya svāhā | mannurathaparipurakaya svāhā ||"
+      "reconstructedIast": "namo haratada | tarayāya namo beśiramaṇaya | mahārajaya | tadyathā | simi simi | sumu sumu | canḍha canḍha | cara cara | sarasa rakarakara | kiri kiri | kuru kuru | muru muru | curu curu | sadaya athaṃ | gamiṃmuca | niji atha | dhadhatu svāhā | namo beśiramaṇaya svāhā dānnadhaya svāhā | mannurathaparipurakaya svāhā ||"
     },
     {
       "id": "T16n0665_017",
       "workId": "T16n0665",
       "workTitle": "金光明最勝王經",
       "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 <cb:tt>)",
-      "dharaniTitle": "四天王護國品第十二（第 6 呪）",
+      "dharaniTitle": "四天王護國品第十二（第 4 呪）",
       "juan": 1,
       "dharaniTextZh": "南謨室利健那也 ｜ 勃陀也 ｜ 南謨薜室囉末拏也 ｜ 藥叉囉闍也 ｜ 莫訶囉闍阿地囉闍也 ｜ 南麼室唎耶裔 ｜ 莫訶提弊裔 ｜ 怛姪他 ｜ 怛囉怛囉 ｜ 咄嚕咄嚕 ｜ 末囉末囉 ｜ 𡨧卛吐𡨧卛吐 ｜ 漢娜漢娜 ｜ 末尼羯諾迦 ｜ 跋折囉薜琉璃也 ｜ 目底迦楞訖㗚哆 ｜ 設唎囉裔 ｜ 蒲薩婆薩埵呬哆迦摩薜室囉末拏 ｜ 室唎夜提鼻 ｜ 跋𡅘婆也 ｜ 醫呬醫呬磨毘藍婆 ｜ 瞿㗚拏瞿㗚拏𧙕喇娑𧙕喇娑 ｜ 達䭾呬麼麼 ｜ 阿目迦那末寫達哩設那迦末寫達哩設南 ｜ 麼麼末那 ｜ 鉢喇曷囉大也 ｜ 莎訶",
       "inlineNotes": [
@@ -20822,20 +20583,6 @@
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
       "reconstructedIast": "tadyathā molecile | avate avaṭa vatihiṅgoṣamiṃguṣa | miṃguravati | aṅguṣi | mārīci saṃmati | visaṃmati aḥgi | rimagiritaraci | taracava | ticiciriśilimili | manandhi | dhaṃmarici | paraṇapiriye | lukajeṣda | lukaśileṣṭhi | lukapiriye | sidhabharite | vimamukhiśucicari | aparitihate | apara tihatabhṛdhi | nāṃmuci | nāṃmuci | mahādebhiparatigiriruṇanāṃ maskara | gamucabhṛdhi | dhariśahi | bhṛdhi | apara tihata | bhabhatu | śabhameviśudyatu | śasitaraśuloka | mantarapitaka | kabhiyadhiṣu | tadyathā | mahā parabhabhi | hilimili hilimili | vicaratumebhṛdhi | gamucabhṛdhiśude | bhaghavala | deviyaṃ | sarasvānlakaradhekeyulekeyu ramati | hilimili hilimili | abhahayami | mahādebhibhṛdasateda | dhamasateda | saṃghasateda indharasateda | bhaluṇasateda | yelukesatibhadhida | teśaṃsateda | sativacaneda abhahayami | mahādebhi | hirimiri hirimiri | vicaratu | gamucabhṛdhi | namo bhaghavatimahādebhi | sarasvānti | sinatu | mantarapadami | svāhā ||"
-    },
-    {
-      "id": "T16n0665_031",
-      "workId": "T16n0665",
-      "workTitle": "金光明最勝王經",
-      "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 <cb:tt>)",
-      "dharaniTitle": "金光明最勝王經大辯才天女品第十五 之一（第 6 呪）",
-      "juan": 1,
-      "dharaniTextZh": "莎訶",
-      "inlineNotes": [
-        "此上呪頌是呪亦是讚，若持呪時必先誦之"
-      ],
-      "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "svāhā ||"
     },
     {
       "id": "T16n0665_032",

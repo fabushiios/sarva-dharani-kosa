@@ -80,8 +80,8 @@ describe('Tier 5 Platform Integration (M6: F22–F26)', () => {
     }
   });
 
-  it('verifies Manifest v2.0.0 bounded shards, DB1–DB12 shard-12db.json purity (< 50 MB), and CacheStorage v21', () => {
-    expect(CORPUS_CACHE_BUCKET).toBe('sarva-dharani-corpus-v21');
+  it('verifies Manifest v2.0.0 bounded shards, DB1–DB12 shard-12db.json purity (< 50 MB), and CacheStorage v22', () => {
+    expect(CORPUS_CACHE_BUCKET).toBe('sarva-dharani-corpus-v22');
 
     const corpusDir = path.resolve(process.cwd(), 'public', 'corpus');
     const manifest = JSON.parse(fs.readFileSync(path.join(corpusDir, 'manifest.json'), 'utf8'));

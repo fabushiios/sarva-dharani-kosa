@@ -630,8 +630,43 @@ export const CAT5_DB13_ADAPTED_DHARANIS: DharaniEntry[] =
 export const CAT5_DB9_ADAPTED_DHARANIS: DharaniEntry[] =
   CAT5_DB9_ENTRIES.map(adaptCat5Db9Record);
 
-export const CAT5_DB16_ADAPTED_DHARANIS: DharaniEntry[] =
-  CAT5_DB16_ENTRIES.map(adaptCat5Db16Record);
+export const CAT5_DB16_ADAPTED_DHARANIS: DharaniEntry[] = (() => {
+  const adapted = CAT5_DB16_ENTRIES.map(adaptCat5Db16Record);
+  const counts = new Map<string, number>();
+  for (const e of adapted) {
+    counts.set(e.titleZh, (counts.get(e.titleZh) || 0) + 1);
+  }
+  const compactEditionTag = (rec: Cat5Db16Record): string => {
+    const raw = cleanText(rec.sourceWorkId || rec.id);
+    // Extract scholar/year suffix (e.g. Davidson_1981, Minaev_1887, horiuchi) or clean work code
+    const yearM = raw.match(/([A-Za-z][A-Za-z-]+_\d{4})$/);
+    if (yearM) return yearM[1].replace(/_/g, ' ');
+    const cleaned = raw.replace(/^SA_[A-Z]\d+_/, '').replace(/^sa_/, '');
+    return cleaned || raw;
+  };
+  const firstPass = adapted.map((entry, idx) => {
+    if ((counts.get(entry.titleZh) || 0) <= 1) return entry;
+    const tag = compactEditionTag(CAT5_DB16_ENTRIES[idx]);
+    return {
+      ...entry,
+      titleZh: cleanText(`${entry.titleZh} [${tag}]`),
+    };
+  });
+  const secondCounts = new Map<string, number>();
+  for (const e of firstPass) {
+    secondCounts.set(e.titleZh, (secondCounts.get(e.titleZh) || 0) + 1);
+  }
+  return firstPass.map((entry, idx) => {
+    if ((secondCounts.get(entry.titleZh) || 0) <= 1) return entry;
+    const fullTag = cleanText(CAT5_DB16_ENTRIES[idx].sourceWorkId || CAT5_DB16_ENTRIES[idx].id)
+      .replace(/^SA_[A-Z]\d+_/, '')
+      .replace(/^sa_/, '');
+    return {
+      ...entry,
+      titleZh: cleanText(`${adapted[idx].titleZh} [${fullTag}]`),
+    };
+  });
+})();
 
 export const CAT5_DB14_ADAPTED_DHARANIS: DharaniEntry[] =
   CAT5_DB14_ENTRIES.map(adaptCat5Db14Record);

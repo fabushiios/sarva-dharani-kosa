@@ -75,13 +75,12 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(dbIds).toContain('cbeta_canon');
     expect(dbIds).toContain('db1_fangshan');
 
-    // In DB1 Fangshan, full 4,537-char 大白伞盖陀罗尼 (0006a14) outranks 13-char opening homage (0006a13)
+    // In DB1 Fangshan, F28n1071 大白伞盖陀罗尼 is unified under 0006a14 (zero duplicate 0006a13 stub!)
     const db1Hits = res.byDatabase.get('db1_fangshan') || [];
     const idx14 = db1Hits.findIndex((h) => h.entry?.id.includes('0006a14'));
     const idx13 = db1Hits.findIndex((h) => h.entry?.id.includes('0006a13'));
     expect(idx14).toBeGreaterThanOrEqual(0);
-    expect(idx13).toBeGreaterThanOrEqual(0);
-    expect(idx14).toBeLessThan(idx13);
+    expect(idx13).toBe(-1);
 
     // Search results UI renders database tabs instead of 陀羅尼·梵文 / 陀羅尼·梵音 / 校注與夾注
     const resultsHtml = renderToStaticMarkup(
@@ -182,10 +181,11 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
   });
 
   it('5. DB1 Fangshan summary renders full dual-color mode by default and strict CBETA #SD-* mode when hideDerivedReference is enabled', () => {
-    const fs13 = BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('0006a13'))!;
+    const fs14 = BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('0006a14'))!;
+    expect(fs14).toBeDefined();
     const dualHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
-        entry: fs13,
+        entry: fs14,
         config: DEFAULT_SCRIPT_CFG,
         onToggleBracketIast: () => {},
         onToggleHideDerivedReference: () => {},
@@ -201,7 +201,7 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
 
     const strictHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
-        entry: fs13,
+        entry: fs14,
         config: { ...DEFAULT_SCRIPT_CFG, hideDerivedReference: true },
         onToggleBracketIast: () => {},
         onToggleHideDerivedReference: () => {},
@@ -259,23 +259,39 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(fs14Links[0].targetEntry.id).toBe('canonical-gretil-sitatapatra');
   });
 
-  it('7. Word-style in-directory search preserves exact sequential roll/line order inside DB1 Fangshan', () => {
+  it('7. Word-style in-directory search preserves exact sequential roll/line order inside DB1 Fangshan with zero 0006a13 duplicate', () => {
     const db1All = BUILTIN_DHARANI_CORPUS.filter((e) => e.provenance.databaseId === 'db1_fangshan');
-    const matches = filterEntriesInDatabaseDirectory(db1All, '大白伞盖');
-    expect(matches.length).toBeGreaterThanOrEqual(2);
-    const idx13 = matches.findIndex((e) => e.id.includes('0006a13'));
-    const idx14 = matches.findIndex((e) => e.id.includes('0006a14'));
-    expect(idx13).toBeGreaterThanOrEqual(0);
-    expect(idx14).toBe(idx13 + 1);
+    const exactMatches = filterEntriesInDatabaseDirectory(db1All, '大白伞盖');
+    expect(exactMatches.length).toBeGreaterThanOrEqual(1);
+    expect(exactMatches.length).toBeLessThan(20);
+    expect(exactMatches.some((e) => e.id.includes('0006a1301'))).toBe(false);
+    const match14 = exactMatches.find((e) => e.id.includes('0006a1401'));
+    expect(match14).toBeDefined();
+    expect(match14!.taishoNo).toContain('0006a13');
+    // Sequential roll/line order preserved across all matched DB1 Sitātapatrā witnesses
+    const exactPoolIndices = exactMatches.map((e) => db1All.findIndex((p) => p.id === e.id));
+    for (let i = 1; i < exactPoolIndices.length; i++) {
+      expect(exactPoolIndices[i]).toBeGreaterThan(exactPoolIndices[i - 1]);
+    }
+
+    const broaderMatches = filterEntriesInDatabaseDirectory(db1All, '白伞盖');
+    expect(broaderMatches.length).toBeGreaterThanOrEqual(3);
+    const idx14 = broaderMatches.findIndex((e) => e.id.includes('0006a14'));
+    const idx1048 = broaderMatches.findIndex((e) => e.id.includes('F27n1048'));
+    const idx1063 = broaderMatches.findIndex((e) => e.id.includes('F27n1063'));
+    expect(idx14).toBeGreaterThanOrEqual(0);
+    expect(idx1048).toBeGreaterThan(idx14);
+    expect(idx1063).toBeGreaterThan(idx1048);
   });
 
   it('8. Space-separated Chinese multi-keyword queries ("房山石经 大白伞盖") use strict AND matching instead of collapsing spaces', () => {
     const res = searchAllByDatabase(BUILTIN_DHARANI_CORPUS, SAMPLE_CANON, '房山石经 大白伞盖');
     expect(res.mode).toBe('literal');
     const db1Hits = res.byDatabase.get('db1_fangshan') || [];
-    expect(db1Hits.length).toBeGreaterThanOrEqual(2);
+    expect(db1Hits.length).toBeGreaterThanOrEqual(1);
     expect(db1Hits.length).toBeLessThan(20);
-    expect(db1Hits[0].entry?.id).toContain('0006a14');
+    expect(db1Hits[0].entry?.id).toContain('0006a1401');
+    expect(db1Hits.some((h) => h.entry?.id.includes('0006a1301'))).toBe(false);
   });
 
   it('9. CBETA XML original text preserves <cb:tt> Siddhaṃ + <charDecl> #SD-* IAST while DB1 IAST badge honestly reads 悉昙字表转写', async () => {
@@ -315,21 +331,23 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     const { canChantDharaniEntry } = await import('../../src/core/provenance/fieldProvenance');
     const fs14 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0006a1401')!;
     expect(fs14).toBeDefined();
-    expect(fs14.provenance.cbetaInterlinearTokens?.length).toBe(571);
+    expect(fs14.provenance.cbetaInterlinearTokens?.length).toBe(575);
     expect(canChantDharaniEntry(fs14)).toBe(true);
 
-    // Exact 1-to-1 clause alignment + Lin Guangming 6-step lexical reconstructions
-    expect(fs14.verses.length).toBe(486);
-    expect(fs14.verses[4].iast).toBe('namo loke arhatāṃ');
-    expect(fs14.verses[5].iast).toBe('namaḥ srotāpannānāṃ');
-    expect(fs14.verses[6].iast).toBe('namaḥ sakṛdāgāmināṃ');
-    expect(fs14.verses[7].iast).toBe('namaḥ anāgāmināṃ');
-    expect(fs14.verses[127].classicalTranslitZh).toBe('薩吠囉乞鏟䓛㗚挽覩麼麼');
-    expect(fs14.verses[127].iast).toBe('save rakṣaṃ kurvantu mama');
-    expect(fs14.verses[132].classicalTranslitZh).toBe('吽');
-    expect(fs14.verses[132].iast).toBe('hūṃ');
-    expect(fs14.verses[133].classicalTranslitZh).toBe('豽嚕唵');
-    expect(fs14.verses[133].iast).toBe('trūṃ');
+    // Exact 1-to-1 clause alignment (coalesced 0006a13 Clause 1 + 0006a14 Clauses 2-487 = 487 verses)
+    expect(fs14.verses.length).toBe(487);
+    expect(fs14.verses[0].classicalTranslitZh).toBe('曩莫薩嚩沒䭾冐地薩怛吠毗藥');
+    expect(fs14.verses[0].iast).toBe('namaḥ sarva buddha bodhisattvebhyaḥ');
+    expect(fs14.verses[5].iast).toBe('namo loke arhatāṃ');
+    expect(fs14.verses[6].iast).toBe('namaḥ srotāpannānāṃ');
+    expect(fs14.verses[7].iast).toBe('namaḥ sakṛdāgāmināṃ');
+    expect(fs14.verses[8].iast).toBe('namaḥ anāgāmināṃ');
+    expect(fs14.verses[128].classicalTranslitZh).toBe('薩吠囉乞鏟䓛㗚挽覩麼麼');
+    expect(fs14.verses[128].iast).toBe('save rakṣaṃ kurvantu mama');
+    expect(fs14.verses[133].classicalTranslitZh).toBe('吽');
+    expect(fs14.verses[133].iast).toBe('hūṃ');
+    expect(fs14.verses[134].classicalTranslitZh).toBe('豽嚕唵');
+    expect(fs14.verses[134].iast).toBe('trūṃ');
 
     // Verify key Lin-method fixes across flagship Fangshan records & non-chantable prose preface
     const fs003a04 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0003a0401')!;
@@ -388,9 +406,9 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(readerHtml).toContain('梵音跟诵');
     expect(readerHtml).toContain('parallel-tab-interlinear');
     expect(readerHtml).toContain('悉昙逐字对音');
-    expect(readerHtml).toContain('571');
+    expect(readerHtml).toContain('575');
     expect(readerHtml).toContain('咒文对照与跟诵');
-    expect(readerHtml).toContain('原刻悉昙 571字 ＋ 林氏法拟构补全');
+    expect(readerHtml).toContain('原刻悉昙 575字 ＋ 林氏法拟构补全');
 
     // Default FullDharaniSummaryCard shows full dual-color unbroken 6-script view + 1-click 仅看原典实载 toggle
     const summaryHtml = renderToStaticMarkup(
@@ -405,7 +423,7 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(summaryHtml).toContain('fangshan-dual-legend');
     expect(summaryHtml).toContain('summary-toggle-fangshan-mode-btn');
     expect(summaryHtml).toContain('仅看原典实载');
-    expect(summaryHtml).toContain('悉昙逐字对音矩阵 (571字)');
+    expect(summaryHtml).toContain('悉昙逐字对音矩阵 (575字)');
     expect(summaryHtml).toContain('prov-seg-orig');
     expect(summaryHtml).toContain('prov-seg-ref');
     expect(summaryHtml).toContain('◇ 原刻字表+林氏法拟构');
@@ -424,10 +442,11 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(strictSummaryHtml).toContain('仅看原典实载');
     expect(strictSummaryHtml).toContain('切换至完整跟诵（原刻＋林氏法拟构）');
     expect(strictSummaryHtml).toContain('原载悉昙');
-    expect(strictSummaryHtml).toContain('● 原典 571字');
+    expect(strictSummaryHtml).toContain('● 原典 575字');
     expect(strictSummaryHtml).toContain('◇ 悉昙字表转写');
 
     // VerseBlock renders playable dual-color card by default, and strict stone-only chips when hideDerivedReference=true
+    // Verify coalesced Clause 1 (0006a13: namaḥ sarva buddha bodhisattvebhyaḥ) AND shifted Clause 2 (0006a14: namaḥ saptānāṃ)
     const v1DualHtml = renderToStaticMarkup(
       React.createElement(VerseBlock, {
         verse: fs14.verses[0],
@@ -442,12 +461,29 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     );
     expect(v1DualHtml).toContain('prov-seg-orig');
     expect(v1DualHtml).toContain('prov-seg-ref');
-    expect(v1DualHtml).toContain('namaḥ saptānāṃ');
+    expect(v1DualHtml).toContain('namaḥ sarva buddha bodhisattvebhyaḥ');
     expect(v1DualHtml).toContain(fs14.verses[0].classicalTranslitZh);
 
-    const v1StrictHtml = renderToStaticMarkup(
+    const v2DualHtml = renderToStaticMarkup(
       React.createElement(VerseBlock, {
-        verse: fs14.verses[0],
+        verse: fs14.verses[1],
+        config: DEFAULT_SCRIPT_CFG,
+        isVersePlaying: false,
+        activeSyllableIndex: null,
+        verseProgress: 0,
+        autoScroll: false,
+        onPlayVerse: () => {},
+        onPlaySyllable: () => {},
+      })
+    );
+    expect(v2DualHtml).toContain('prov-seg-orig');
+    expect(v2DualHtml).toContain('prov-seg-ref');
+    expect(v2DualHtml).toContain('namaḥ saptānāṃ');
+    expect(v2DualHtml).toContain(fs14.verses[1].classicalTranslitZh);
+
+    const v2StrictHtml = renderToStaticMarkup(
+      React.createElement(VerseBlock, {
+        verse: fs14.verses[1],
         config: { ...DEFAULT_SCRIPT_CFG, hideDerivedReference: true },
         isVersePlaying: false,
         activeSyllableIndex: null,
@@ -457,10 +493,10 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
         onPlaySyllable: () => {},
       })
     );
-    expect(v1StrictHtml).toContain('原典古汉音');
-    expect(v1StrictHtml).toContain(fs14.verses[0].classicalTranslitZh);
-    expect(v1StrictHtml).toContain('原载悉昙/IAST');
-    expect(v1StrictHtml).toContain('𑖭');
-    expect(v1StrictHtml).toContain('ptā');
+    expect(v2StrictHtml).toContain('原典古汉音');
+    expect(v2StrictHtml).toContain(fs14.verses[1].classicalTranslitZh);
+    expect(v2StrictHtml).toContain('原载悉昙/IAST');
+    expect(v2StrictHtml).toContain('𑖭');
+    expect(v2StrictHtml).toContain('ptā');
   });
 });

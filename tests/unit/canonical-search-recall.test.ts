@@ -81,7 +81,7 @@ const REPRESENTATIVE_CBETA_CATALOG: CanonCatalogItem[] = [
 ];
 
 describe('Pan-Buddhist Canonical Search Recall & Anti-Short-Circuit Regression Suite', () => {
-  it('1. 楞严咒 / 楞嚴呪 / 首楞严咒 / 楞严咒全本 recall GRETIL, CBETA T19n0945/0944A/0944B/0976/0977, DB1 Fangshan 486-verse & 10+ DBs without DB24 pointer short-circuit', () => {
+  it('1. 楞严咒 / 楞嚴呪 / 首楞严咒 / 楞严咒全本 recall GRETIL, CBETA T19n0945/0944A/0944B/0976/0977, DB1 Fangshan 487-verse & 10+ DBs without DB24 pointer short-circuit', () => {
     for (const q of ['楞严咒', '楞嚴咒', '楞嚴呪', '首楞严咒', '楞严咒全本', '大白伞盖咒']) {
       const res = searchAllByDatabase(BUILTIN_DHARANI_CORPUS, REPRESENTATIVE_CBETA_CATALOG, q);
       expect(res.mode, `query=${q}`).toBe('literal');
@@ -99,13 +99,13 @@ describe('Pan-Buddhist Canonical Search Recall & Anti-Short-Circuit Regression S
       expect(cbetaIds, `query=${q} missing T19n0976`).toContain('T19n0976');
       expect(cbetaIds, `query=${q} missing T19n0977`).toContain('T19n0977');
 
-      // DB1 Fangshan 486-verse full text (0006a14) outranks 1-line opening homage (0006a13)
+      // DB1 Fangshan unified 487-verse full text (0006a1401, coalesced from 0006a13+0006a14) is recalled without the broken 0006a1301 fragment
       const db1Hits = res.byDatabase.get('db1_fangshan') || [];
-      const idx14 = db1Hits.findIndex((h) => h.entry?.id === 'db1-fangshan-F28n1071_pF28p0006a1401');
+      const hit14 = db1Hits.find((h) => h.entry?.id === 'db1-fangshan-F28n1071_pF28p0006a1401');
       const idx13 = db1Hits.findIndex((h) => h.entry?.id === 'db1-fangshan-F28n1071_pF28p0006a1301');
-      expect(idx14, `query=${q} missing DB1 0006a14`).toBeGreaterThanOrEqual(0);
-      expect(idx13, `query=${q} missing DB1 0006a13`).toBeGreaterThanOrEqual(0);
-      expect(idx14).toBeLessThan(idx13);
+      expect(hit14, `query=${q} missing DB1 0006a14`).toBeDefined();
+      expect(hit14?.entry?.verses.length).toBe(487);
+      expect(idx13, `query=${q} should not resurrect split fragment 0006a1301`).toBe(-1);
 
       // DB24 copyright pointer (verses: []) must NEVER pollute top 20 results
       const top20Ids = res.allHits.slice(0, 20).map((h) => h.entry?.id || h.codeId);
@@ -123,10 +123,13 @@ describe('Pan-Buddhist Canonical Search Recall & Anti-Short-Circuit Regression S
     // In-directory sidebar filter inside DB1 Fangshan preserves sequential order for 楞严咒
     const db1Pool = BUILTIN_DHARANI_CORPUS.filter((e) => e.provenance.databaseId === 'db1_fangshan');
     const dirHits = filterEntriesInDatabaseDirectory(db1Pool, '楞严咒');
-    const d13 = dirHits.findIndex((e) => e.id.includes('0006a13'));
-    const d14 = dirHits.findIndex((e) => e.id.includes('0006a14'));
-    expect(d13).toBeGreaterThanOrEqual(0);
-    expect(d14).toBe(d13 + 1);
+    const d14 = dirHits.findIndex((e) => e.id.includes('0006a1401'));
+    expect(d14).toBeGreaterThanOrEqual(0);
+    expect(dirHits.some((e) => e.id.includes('0006a1301'))).toBe(false);
+    const poolIndices = dirHits.map((e) => db1Pool.findIndex((p) => p.id === e.id));
+    for (let i = 1; i < poolIndices.length; i++) {
+      expect(poolIndices[i]).toBeGreaterThan(poolIndices[i - 1]);
+    }
 
     // Header autocomplete suggestions & SSR Search View
     hydrateCanonCatalogForSearch(REPRESENTATIVE_CBETA_CATALOG);

@@ -420,9 +420,82 @@ function tokenizeFangshanDharaniBlock(pInnerXml, charDeclMap, gaijiMap) {
   };
 }
 
+/**
+ * Coalesce consecutive CBETA `<p cb:type="dharani">` tags separated ONLY by layout milestones
+ * (`<lb/>`, `<pb/>`, `<anchor/>`) when they belong to a single continuous dhāraṇī split mid-clause,
+ * across a title-line (`已上經題`), or across an unclosed direct-quote continuation.
+ * Preserves the primary xml:id (`p2` when `p1` is a short 1-clause opening/title stub, else `p1`).
+ */
+function coalesceSplitCbetaDharaniXml(xml) {
+  const pairRe =
+    /(<p\b[^>]*\bcb:type="dharani"[^>]*>)([\s\S]*?)<\/p>([ \t\r\n]*(?:<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*)*)<p\b([^>]*\bcb:type="dharani"[^>]*)>([\s\S]*?)<\/p>/g;
+
+  const shouldMerge = (body1, body2) => {
+    const clean1 = body1
+      .replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, '');
+    const clean2 = body2
+      .replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, '');
+
+    // 1. Mid-clause continuation: next <p> starts with inline phonetic conjunct or clause-1/2 note
+    //    (e.g. F28n1071 pF28p0006a1301 + pF28p0006a1401 starting with <note place="inline">二合</note><note>一</note>)
+    if (/^\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一|二)<\/note>/.test(body2)) {
+      return true;
+    }
+    // 2. Sanskrit sūtra title line immediately followed by its body inside the same <cb:div>
+    //    (e.g. F27n1056 pF27p0430a0401 ending with 已上經題 + pF27p0430a0601)
+    if (/已上經題\s*<\/note>\s*$/.test(body1)) {
+      return true;
+    }
+    // 3. Contiguous Chinese closing benediction paragraph (e.g. T13n0397 「此陀羅尼句擁護某甲 莎波呵」)
+    if (/^「?(?:此陀羅尼|如是陀羅尼|使此國天子)/.test(clean2)) {
+      return true;
+    }
+    // 4. Mid-mantra split without closing svāhā or closing quote where continuation doesn't start a new mantra
+    const endsComplete = /(?:莎訶|莎呵|莎婆訶|莎婆呵|莎波呵|娑嚩賀|娑婆訶|薩婆訶|悉波呵|娑呵|」)\s*$/.test(clean1);
+    const startsFreshMantra = /^「?(?:怛姪他|怛你也他|多地他|多地耶他|多姪他|哆姪他|唵|曩莫|曩謨|南無)/.test(clean2);
+    const isNumberedContinuation =
+      /^[\u4e00-\u9fff\u3400-\u4dbf]{2,8}<note\b[^>]*>二<\/note>/.test(body2.trim());
+    if (!endsComplete && (isNumberedContinuation || !startsFreshMantra)) {
+      return true;
+    }
+    return false;
+  };
+
+  let prev = '';
+  let cur = xml;
+  let guard = 0;
+  while (cur !== prev && guard++ < 8) {
+    prev = cur;
+    cur = cur.replace(pairRe, (full, open1, body1, between, attrs2, body2) => {
+      if (!shouldMerge(body1, body2)) return full;
+      const clean1Len = body1
+        .replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, '').length;
+      const clean2Len = body2
+        .replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, '').length;
+      // Preserve body xml:id when p1 is a short 1-clause opening homage/title stub (e.g. 0006a13+0006a14, 0430a04+0430a06)
+      const chosenOpen =
+        clean1Len <= 20 && clean2Len > 80 && /xml:id="/.test(attrs2) ? `<p${attrs2}>` : open1;
+      const joiner = /^\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一)<\/note>/.test(body2)
+        ? between
+        : `${between}\u3000`;
+      return `${chosenOpen}${body1}${joiner}${body2}</p>`;
+    });
+  }
+  return cur;
+}
+
 function parseFangshanWorkXml(xml, spec, gaijiMap) {
   const { workId, vol, title, compiler } = spec;
-  const charDeclMap = buildCharDeclMap(xml);
+  const normalizedXml = coalesceSplitCbetaDharaniXml(xml);
+  const charDeclMap = buildCharDeclMap(normalizedXml);
   const sourceUrl = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/F/${vol}/${workId}.xml`;
 
   const eventRegex =
@@ -435,7 +508,7 @@ function parseFangshanWorkXml(xml, spec, gaijiMap) {
   const records = [];
 
   let m;
-  while ((m = eventRegex.exec(xml)) !== null) {
+  while ((m = eventRegex.exec(normalizedXml)) !== null) {
     if (m[1] !== undefined) {
       currentJuan = parseInt(m[1], 10) || currentJuan;
     } else if (m[2] !== undefined) {
@@ -771,6 +844,7 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
     .filter((n) => /[a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃḥ]/.test(n))
     .slice(0, 25);
 
+  const normalizedXml = coalesceSplitCbetaDharaniXml(xml);
   const eventRegex =
     /<milestone\s+[^>]*unit="juan"\s+n="(\d+)"[^>]*\/>|<head\b[^>]*>([\s\S]*?)<\/head>|<cb:mulu\b[^>]*>([\s\S]*?)<\/cb:mulu>|<p\b([^>]*cb:type="dharani"[^>]*)>([\s\S]*?)<\/p>/g;
 
@@ -780,14 +854,13 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
   const records = [];
   let m;
 
-  while ((m = eventRegex.exec(xml)) !== null) {
+  while ((m = eventRegex.exec(normalizedXml)) !== null) {
     if (m[1] !== undefined) {
       currentJuan = parseInt(m[1], 10) || currentJuan;
     } else if (m[2] !== undefined || m[3] !== undefined) {
       const h = stripTagsClean(m[2] || m[3], charDeclMap, gaijiMap);
       if (h) currentHeading = h;
     } else if (m[4] !== undefined) {
-      idx++;
       const pInner = m[5];
       const inlineNotes = [...pInner.matchAll(/<note\s+place="inline"[^>]*>([\s\S]*?)<\/note>/g)].map((x) =>
         stripTagsClean(x[1], charDeclMap, gaijiMap)
@@ -802,6 +875,11 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
       const dharaniTextZh = stripTagsClean(pNoLineWraps, charDeclMap, gaijiMap)
         .replace(/(?:\s*｜\s*)+/g, ' ｜ ')
         .replace(/^\s*｜\s*|\s*｜\s*$/g, '');
+      // Skip 2-char orphan closing svāhā tags detached from preceding Chinese <lg> verse praises (e.g. T16n0665 pT16p0437c0701)
+      if (/^(?:莎訶|莎呵|娑訶|娑嚩賀)$/.test(dharaniTextZh)) {
+        continue;
+      }
+      idx++;
       records.push({
         id: `${workId}_${String(idx).padStart(3, '0')}`,
         workId,

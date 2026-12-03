@@ -1400,26 +1400,45 @@ async function buildDb9Rkts() {
       const bodMatch = combinedBlock.match(/bod\s+skad\s+du\s*\/\s*([^/]+)\//i);
       const bodSkadDuEwts = bodMatch ? bodMatch[1].trim() : '';
 
-      // Scan forward up to next rgya gar skad du/ to extract mantra lines
+      // Scan forward up to next rgya gar skad du/ to extract mantra lines (strictly AFTER current rgya gar skad du/)
       const mantraLines = [];
       for (let j = i; j < Math.min(lines.length, i + 80); j++) {
         if (j > i && /rgya\s+gar\s+skad\s+du\s*\//i.test(lines[j])) break;
-        const lContent = lines[j].replace(/^\d+'?[ab]\d+\([^)]*\):\s*/, '').trim();
+        let lContent = lines[j].replace(/^\d+'?[ab]\d+\([^)]*\):\s*/, '').trim();
+        if (j === i) {
+          const rgyaIdx = lContent.search(/rgya\s+gar\s+skad\s+du\s*\//i);
+          if (rgyaIdx > 0) lContent = lContent.slice(rgyaIdx).trim();
+        }
         if (/\b(oM|o~M|swA\s*hA|phaT|hU~M|ta\s+d\+ya\s+thA|badzra|ts\+tshuSh\+ma)\b/.test(lContent)) {
           mantraLines.push(lContent);
           if (mantraLines.length >= 3) break;
         }
       }
 
-      const folioNumMatch = folioLine.match(/^(\d+)/);
-      const folioNum = folioNumMatch ? parseInt(folioNumMatch[1], 10) : 1;
+      const parseFolioPos = (str) => {
+        const pm = String(str || '').trim().match(/^(\d+)'?([ab])(\d+)/);
+        if (!pm) return null;
+        return parseInt(pm[1], 10) * 100 + (pm[2] === 'b' ? 50 : 0) + parseInt(pm[3], 10);
+      };
+      const folioPos = parseFolioPos(folioLine);
+      const exactStartMatch =
+        folioPos !== null
+          ? volItems.find((item) => parseFolioPos(item.folioLocation.split(/[–-]/)[0]) === folioPos)
+          : undefined;
+      const containingMatches =
+        folioPos !== null
+          ? volItems.filter((item) => {
+              const parts = item.folioLocation.split(/[–-]/);
+              if (parts.length !== 2) return false;
+              const p1 = parseFolioPos(parts[0]);
+              const p2 = parseFolioPos(parts[1]);
+              return p1 !== null && p2 !== null && folioPos >= p1 && folioPos <= p2;
+            })
+          : [];
       const matchedCatalog =
-        volItems.find((item) => {
-          const m = item.folioLocation.match(/^(\d+)/);
-          const mEnd = item.folioLocation.match(/–(\d+)/);
-          if (!m || !mEnd) return false;
-          return folioNum >= parseInt(m[1], 10) && folioNum <= parseInt(mEnd[1], 10);
-        }) || volItems[entries.length % Math.max(1, volItems.length)];
+        exactStartMatch ||
+        containingMatches[containingMatches.length - 1] ||
+        volItems[entries.length % Math.max(1, volItems.length)];
 
       const dergeRef = matchedCatalog?.dergeRef;
       const convertedTitle = ewtsToIastLocal(rgyaGarSkadDuEwts);

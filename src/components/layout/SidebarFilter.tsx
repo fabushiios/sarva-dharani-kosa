@@ -3,8 +3,8 @@
  *
  * Word-Style Database Navigation Pane (`数据库目录` & `本篇大纲`):
  * - Automatically displays the ENTIRE sequential catalog of the currently active database
- *   (e.g., all 741 records of DB1 房山石经 in exact roll/line order, or all 5,017 CBETA sutras)
- *   so contiguous content (like F28n1071 0006a13 -> 0006a14) is immediately visible & switchable!
+ *   (e.g., all 739 coalesced records of DB1 房山石经 in exact roll/line order, or all 5,017 CBETA sutras)
+ *   so contiguous content is immediately visible & switchable!
  * - Built-in instant directory search box with match count + ↑/↓ navigation (just like MS Word!)
  * - Centered windowed rendering around the selected entry (< 80 DOM nodes) for 0ms lag
  * - Wrapped in React.memo & accepts boolean `isPlaying` so 60fps audio ticks never re-render sidebar

@@ -781,8 +781,44 @@ function adaptDb28LotsawaRecord(rec: LotsawaHouseRecord): DharaniEntry {
   };
 }
 
-const DB28_ENTRIES: DharaniEntry[] =
-  DB28_LOTSAWA_HOUSE_CORPUS.lotsawaRecords.map(adaptDb28LotsawaRecord);
+const DB28_ENTRIES: DharaniEntry[] = (() => {
+  const adapted = DB28_LOTSAWA_HOUSE_CORPUS.lotsawaRecords.map(adaptDb28LotsawaRecord);
+  const titleCounts = new Map<string, number>();
+  for (const e of adapted) {
+    titleCounts.set(e.titleZh, (titleCounts.get(e.titleZh) || 0) + 1);
+  }
+  const cleanAuthor = (authorEn?: string): string =>
+    (authorEn || '')
+      .replace(/^(?:by|revealed\s+by|arranged\s+by|composed\s+by|from)\s+/i, '')
+      .trim();
+
+  // First pass: append author for colliding titles
+  const withAuthor = adapted.map((entry, idx) => {
+    if ((titleCounts.get(entry.titleZh) || 0) <= 1) return entry;
+    const rec = DB28_LOTSAWA_HOUSE_CORPUS.lotsawaRecords[idx];
+    const auth = cleanAuthor(rec.authorEn);
+    if (!auth) return entry;
+    return {
+      ...entry,
+      titleZh: sanitizeCleanText(`${entry.titleZh} — ${auth}`),
+    };
+  });
+
+  // Second pass: if still colliding (same author, distinct sub-liturgies in a cycle), append concise slug qualifier
+  const secondCounts = new Map<string, number>();
+  for (const e of withAuthor) {
+    secondCounts.set(e.titleZh, (secondCounts.get(e.titleZh) || 0) + 1);
+  }
+  return withAuthor.map((entry, idx) => {
+    if ((secondCounts.get(entry.titleZh) || 0) <= 1) return entry;
+    const rec = DB28_LOTSAWA_HOUSE_CORPUS.lotsawaRecords[idx];
+    const leafSlug = (rec.id.split('__').pop() || rec.id).replace(/-/g, ' ');
+    return {
+      ...entry,
+      titleZh: sanitizeCleanText(`${entry.titleZh} [${leafSlug}]`),
+    };
+  });
+})();
 
 // ============================================================================
 // 6. Unified M3 Exports (PROJECT.md § Interface Contracts)

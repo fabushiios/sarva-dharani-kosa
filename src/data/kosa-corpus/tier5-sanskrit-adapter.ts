@@ -306,6 +306,15 @@ const DB17_ENTRIES: DharaniEntry[] = DB17_SADHANAMALA_CORPUS.records.map((rec) =
  * DB #18: NGMCP 尼泊尔-德国写本编目库 (db18_ngmcp)
  * ========================================================================== */
 
+const DB18_TITLE_REEL_COUNTS = (() => {
+  const m = new Map<string, number>();
+  for (const rec of DB18_NGMCP_CORPUS.records) {
+    const k = `${cleanSafeStr(rec.title)}||${rec.reelNo || ''}`;
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  return m;
+})();
+
 const DB18_DESC_ENTRIES: DharaniEntry[] = DB18_NGMCP_CORPUS.records.map((rec) => {
   const verses: DharaniVerse[] = [];
   if (!rec.isPureNonSanskrit) {
@@ -323,6 +332,13 @@ const DB18_DESC_ENTRIES: DharaniEntry[] = DB18_NGMCP_CORPUS.records.map((rec) =>
 
   const filenameClean = cleanSafeStr(rec.filename);
   const titleClean = cleanSafeStr(rec.title);
+  const hasCollision = (DB18_TITLE_REEL_COUNTS.get(`${titleClean}||${rec.reelNo || ''}`) || 0) > 1;
+  const subItemMatch = filenameClean.match(/\((\d+)\)/);
+  const disambigTag = hasCollision
+    ? [subItemMatch ? `#${subItemMatch[1]}` : '', rec.folios ? cleanSafeStr(rec.folios) : '']
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   const snippetParts = [
     `NGMCP Reel: ${rec.reelNo || 'N/A'} | Subject: ${rec.subject || 'Bauddha'} | Language: ${rec.language} | Script: ${rec.script || 'N/A'}`,
     rec.material || rec.folios ? `Material: ${rec.material || 'N/A'} | Folios: ${rec.folios || 'N/A'} | Date: ${rec.dateOfCopying || 'N/A'}` : '',
@@ -335,7 +351,9 @@ const DB18_DESC_ENTRIES: DharaniEntry[] = DB18_NGMCP_CORPUS.records.map((rec) =>
 
   return {
     id: rec.id,
-    titleZh: cleanSafeStr(`NGMCP 写本 · ${titleClean}${rec.reelNo ? ` (${rec.reelNo})` : ''}`),
+    titleZh: cleanSafeStr(
+      `NGMCP 写本 · ${titleClean}${rec.reelNo ? ` (${rec.reelNo}${disambigTag ? `, ${disambigTag}` : ''})` : disambigTag ? ` (${disambigTag})` : ''}`
+    ),
     titleSanskritIast: titleClean,
     titleEnglish: `${titleClean} (NGMCP ${rec.reelNo || filenameClean})`,
     categoryId: 'global-12db-canon',
@@ -775,11 +793,26 @@ const DB20_MW_ENTRIES: DharaniEntry[] = DB20_SANSKRIT_LEXICONS_CORPUS.mwBuddhist
   })
 );
 
+const DB20_ITLR_HW_COUNTS = (() => {
+  const m = new Map<string, number>();
+  for (const rec of DB20_SANSKRIT_LEXICONS_CORPUS.itlrBuddhistEntries) {
+    const k = cleanSafeStr(rec.headwordIast);
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  return m;
+})();
+
 const DB20_ITLR_ENTRIES: DharaniEntry[] = DB20_SANSKRIT_LEXICONS_CORPUS.itlrBuddhistEntries.map(
-  (rec) => ({
+  (rec) => {
+    const hwClean = cleanSafeStr(rec.headwordIast);
+    const hasHomograph = (DB20_ITLR_HW_COUNTS.get(hwClean) || 0) > 1;
+    const senseTag = hasHomograph
+      ? `（${rec.bod[0] ? `${cleanSafeStr(rec.bod[0])} · ` : ''}#${rec.hwid}）`
+      : '';
+    return {
     id: rec.id,
-    titleZh: cleanSafeStr(`汉堡大学 ITLR 印藏语汇 · ${rec.headwordIast}`),
-    titleSanskritIast: cleanSafeStr(rec.headwordIast),
+    titleZh: cleanSafeStr(`汉堡大学 ITLR 印藏语汇 · ${hwClean}${senseTag}`),
+    titleSanskritIast: hwClean,
     titleEnglish: cleanSafeStr(`Hamburg ITLR (hwid:${rec.hwid}): ${rec.headwordIast}`),
     categoryId: 'global-12db-canon',
     taishoNo: `ITLR-${rec.hwid}`,
@@ -817,7 +850,8 @@ const DB20_ITLR_ENTRIES: DharaniEntry[] = DB20_SANSKRIT_LEXICONS_CORPUS.itlrBudd
       ),
     },
     verses: [],
-  })
+  };
+  }
 );
 
 const DB20_ENTRIES: DharaniEntry[] = [

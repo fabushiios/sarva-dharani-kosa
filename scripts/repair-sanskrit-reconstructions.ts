@@ -1176,11 +1176,18 @@ function parseF28XmlData(f28Xml: string): {
   };
 
   // Second pass: full XML-AST reconstruction for every <p cb:type="dharani">
+  // First coalesce any contiguous mid-clause <p> split where the next <p> opens with an inline phonetic/clause-1 continuation note
+  // (e.g. F28n1071 pF28p0006a1301 ending in 毗藥 + pF28p0006a1401 opening with <note place="inline">二合</note><note place="inline">一</note>)
+  const normalizedF28Xml = f28Xml.replace(
+    /<p\b[^>]*\bcb:type="dharani"[^>]*>([\s\S]*?)<\/p>([ \t\r\n]*(?:<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*)*)<p\b([^>]*\bcb:type="dharani"[^>]*)>(\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一)<\/note>[\s\S]*?)<\/p>/g,
+    (_, body1, between, attrs2, body2) => `<p${attrs2}>${body1}${between}${body2}</p>`
+  );
+
   const blocksById = new Map<string, F28ParsedBlock>();
   const tokenRegex =
     /<cb:tt\b[^>]*>([\s\S]*?)<\/cb:tt>|<note\b[^>]*>([\s\S]*?)<\/note>|<g\s+ref="#(CB[0-9A-Za-z]+)"[^>]*>[\s\S]*?<\/g>|<g\s+ref="#(CB[0-9A-Za-z]+)"\s*\/>|<(?:lb|pb)\b[^>]*\/?>|<[^>]+>|([^<]+)/g;
 
-  for (const pm of f28Xml.matchAll(/<p\b([^>]*\bcb:type="dharani"[^>]*)>([\s\S]*?)<\/p>/g)) {
+  for (const pm of normalizedF28Xml.matchAll(/<p\b([^>]*\bcb:type="dharani"[^>]*)>([\s\S]*?)<\/p>/g)) {
     const idM = pm[1].match(/xml:id="([^"]+)"/);
     if (!idM) continue;
     const xmlId = idM[1];

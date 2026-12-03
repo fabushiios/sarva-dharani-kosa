@@ -1537,7 +1537,7 @@ async function rebuildDb1AndDb2(mahapratisaraEd) {
     }
   }
 
-  // Merge sibling 1-line homage + body blocks ONLY when they share the exact same juan & dharaniTitle AND one of them is a short 1-clause opening homage (< 18 Chinese chars)
+  // Merge sibling 1-line homage + body blocks ONLY when they share the exact same juan & dharaniTitle AND one of them is a short 1-clause opening homage (< 20 Chinese chars)
   const titleGroups = new Map();
   for (const r of db1.records) {
     if (r.workId !== 'F28n1071') continue;
@@ -1545,15 +1545,33 @@ async function rebuildDb1AndDb2(mahapratisaraEd) {
     if (!titleGroups.has(k)) titleGroups.set(k, []);
     titleGroups.get(k).push(r);
   }
+  const droppedIds = new Set();
   for (const grp of titleGroups.values()) {
     if (grp.length === 2 && grp[0].plainChineseText.length <= 20 && grp[1].plainChineseText.length > 20) {
       const mergedZh = `${grp[0].plainChineseText} ｜ ${grp[1].plainChineseText}`;
-      const mergedIast = `${grp[0].reconstructedIast.replace(/\s*\|\|\s*$/, '')} | ${grp[1].reconstructedIast}`;
-      grp[0].plainChineseText = mergedZh;
-      grp[0].reconstructedIast = mergedIast;
+      const openingIast = grp[0].reconstructedIast
+        .replace(/\s*\|\|\s*$/, '')
+        .replace(/bodhisattve\s+viya$/i, 'bodhisattvebhyaḥ');
+      const mergedIast = `${openingIast} | ${grp[1].reconstructedIast}`;
+      grp[1].lbStart = grp[0].lbStart;
       grp[1].plainChineseText = mergedZh;
       grp[1].reconstructedIast = mergedIast;
+      if (Array.isArray(grp[0].tokens) && Array.isArray(grp[1].tokens)) {
+        const shifted1 = grp[1].tokens.map((t) =>
+          typeof t.clauseIndex === 'number' ? { ...t, clauseIndex: t.clauseIndex + 1 } : t
+        );
+        grp[1].tokens = [...grp[0].tokens, ...shifted1];
+        grp[1].ttCount = (grp[0].ttCount || 0) + (grp[1].ttCount || 0);
+        grp[1].sdGlyphCount = (grp[0].sdGlyphCount || 0) + (grp[1].sdGlyphCount || 0);
+      }
+      if (Array.isArray(grp[0].clauseOrigins) && Array.isArray(grp[1].clauseOrigins)) {
+        grp[1].clauseOrigins = [...grp[0].clauseOrigins, ...grp[1].clauseOrigins];
+      }
+      droppedIds.add(grp[0].id);
     }
+  }
+  if (droppedIds.size > 0) {
+    db1.records = db1.records.filter((r) => !droppedIds.has(r.id));
   }
 
   await fs.writeFile(db1Path, JSON.stringify(db1, null, 2), 'utf8');

@@ -325,11 +325,20 @@ function buildDb23Entries(): DharaniEntry[] {
     });
   }
 
-  for (const it of [...otherSet1539, ...set1600Esoteric]) {
+  const omekaCombined = [...otherSet1539, ...set1600Esoteric];
+  const omekaTitleCounts = new Map<string, number>();
+  for (const it of omekaCombined) {
+    const tc = cleanText(it.title);
+    omekaTitleCounts.set(tc, (omekaTitleCounts.get(tc) || 0) + 1);
+  }
+  for (const it of omekaCombined) {
     const titleClean = cleanText(it.title);
+    const hasDup = (omekaTitleCounts.get(titleClean) || 0) > 1;
     entries.push({
       id: `db23-omeka-${it.omekaId}`,
-      titleZh: `${titleClean}（SAT Omeka S）`,
+      titleZh: hasDup
+        ? `${titleClean}（SAT Omeka S · #${it.omekaId}）`
+        : `${titleClean}（SAT Omeka S）`,
       titleSanskritIast: '',
       titleEnglish: `SAT Omeka S #${it.omekaId} — ${titleClean}`,
       categoryId: 'global-12db-canon',
@@ -708,6 +717,13 @@ function buildDb24Entries(): DharaniEntry[] {
   }
 
   // 4. F11b-2: Toyo Bunko Omeka S Manuscript Kanjur (ALL 115 items)
+  const tbKanjurBaseCounts = new Map<string, number>();
+  for (const rec of DB24_JP_IIIF_MANUSCRIPTS_CORPUS.toyoBunkoKanjurRecords) {
+    const base = cleanText(
+      `东洋文库写本甘珠尔·${rec.titleSanskrit}${rec.dergeNo ? `（Toh ${rec.dergeNo}）` : ''}`
+    );
+    tbKanjurBaseCounts.set(base, (tbKanjurBaseCounts.get(base) || 0) + 1);
+  }
   for (const rec of DB24_JP_IIIF_MANUSCRIPTS_CORPUS.toyoBunkoKanjurRecords) {
     const conc = [
       rec.dergeNo ? `Toh ${rec.dergeNo}` : '',
@@ -715,12 +731,16 @@ function buildDb24Entries(): DharaniEntry[] {
       rec.saitoNo ? `Saito ${rec.saitoNo}` : '',
       rec.lhasaNo ? `Lhasa ${rec.lhasaNo}` : '',
     ].filter(Boolean);
+    const baseTitle = cleanText(
+      `东洋文库写本甘珠尔·${rec.titleSanskrit}${rec.dergeNo ? `（Toh ${rec.dergeNo}）` : ''}`
+    );
+    const hasDup = (tbKanjurBaseCounts.get(baseTitle) || 0) > 1;
 
     entries.push({
       id: `db24-tb-kanjur-${rec.omekaId}`,
-      titleZh: cleanText(
-        `东洋文库写本甘珠尔·${rec.titleSanskrit}${rec.dergeNo ? `（Toh ${rec.dergeNo}）` : ''}`
-      ),
+      titleZh: hasDup
+        ? cleanText(`${baseTitle}（#${rec.omekaId}${rec.location ? ` · ${rec.location}` : ''}）`)
+        : baseTitle,
       titleSanskritIast: cleanText(rec.titleSanskrit),
       titleEnglish: cleanText(
         `${rec.titleSanskrit} — Toyo Bunko Manuscript Kanjur #${rec.omekaId}${conc.length ? ` (${conc.join(', ')})` : ''}`
@@ -769,10 +789,19 @@ function buildDb24Entries(): DharaniEntry[] {
   }
 
   // 5. F11b-3: Toyo Bunko Omeka S Zojo-ji Hōonzō Taishō Canon (ALL 126 items)
+  const tbTaishoCounts = new Map<string, number>();
   for (const rec of DB24_JP_IIIF_MANUSCRIPTS_CORPUS.toyoBunkoTaishoRecords) {
+    const t = cleanText(rec.titleJa);
+    tbTaishoCounts.set(t, (tbTaishoCounts.get(t) || 0) + 1);
+  }
+  for (const rec of DB24_JP_IIIF_MANUSCRIPTS_CORPUS.toyoBunkoTaishoRecords) {
+    const tClean = cleanText(rec.titleJa);
+    const hasDup = (tbTaishoCounts.get(tClean) || 0) > 1;
     entries.push({
       id: `db24-tb-taisho-${rec.omekaId}`,
-      titleZh: cleanText(`${rec.titleJa}（东洋文库増上寺报恩藏本）`),
+      titleZh: hasDup
+        ? cleanText(`${tClean}（东洋文库増上寺报恩藏本 · #${rec.omekaId}）`)
+        : cleanText(`${tClean}（东洋文库増上寺报恩藏本）`),
       titleSanskritIast: '',
       titleEnglish: cleanText(`${rec.titleJa} — Toyo Bunko Zojo-ji Hōonzō Canon #${rec.omekaId}`),
       categoryId: 'global-12db-canon',

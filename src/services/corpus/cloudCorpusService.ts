@@ -34,9 +34,9 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v21';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v22';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '21';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '22';
 
 interface ManifestEntryShardDescriptor {
   id: string;
@@ -97,7 +97,8 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      for (let v = 1; v <= 20; v++) {
+      const currentVer = Number(CORPUS_QUERY_VERSION) || 22;
+      for (let v = 1; v < currentVer; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
     }

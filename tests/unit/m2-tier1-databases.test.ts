@@ -72,7 +72,7 @@ describe('Milestone 2: Category I Direct Open-Source Structured Corpora (DBs #1�
     it('verifies exact f28n1071Stats counts across all 30 rolls of F28n1071.xml', () => {
       expect(DB1_FANGSHAN_CORPUS.f28n1071Stats).toEqual({
         totalRolls: 30,
-        totalDharaniBlocks: 730,
+        totalDharaniBlocks: 729,
         totalTtBlocks: 8291,
         totalSdGlyphs: 8297,
         totalInlineNotes: 49095,
@@ -83,10 +83,10 @@ describe('Milestone 2: Category I Direct Open-Source Structured Corpora (DBs #1�
       });
     });
 
-    it('contains all 730 F28n1071 dhāraṇī records plus all 9 F24/F27 Tantric works and F28n1072 (741 total)', () => {
-      expect(DB1_FANGSHAN_CORPUS.records).toHaveLength(741);
+    it('contains all 729 coalesced F28n1071 dhāraṇī records plus all 9 F24/F27 Tantric works and F28n1072 (739 total)', () => {
+      expect(DB1_FANGSHAN_CORPUS.records).toHaveLength(739);
       const f1071Records = DB1_FANGSHAN_CORPUS.records.filter((r) => r.workId === 'F28n1071');
-      expect(f1071Records).toHaveLength(730);
+      expect(f1071Records).toHaveLength(729);
 
       const expectedWorks = [
         'F28n1071',
@@ -190,14 +190,14 @@ describe('Milestone 2: Category I Direct Open-Source Structured Corpora (DBs #1�
       expect(totalCellsSum).toBe(6442);
     });
 
-    it('includes all 562 ancient dhāraṇī records across T21n1336 (278), T13n0397 (134), T16n0665, T09n0262, T10n0293 & T08n0250–0257', () => {
-      expect(DB2_TAISHO_EXT_CORPUS.ancientDharanis).toHaveLength(562);
+    it('includes all 540 coalesced ancient dhāraṇī records across T21n1336 (274), T13n0397 (119), T16n0665 (35), T09n0262, T10n0293 & T08n0250–0257', () => {
+      expect(DB2_TAISHO_EXT_CORPUS.ancientDharanis).toHaveLength(540);
       const countByWork = (wid: string) =>
         DB2_TAISHO_EXT_CORPUS.ancientDharanis.filter((d) => d.workId === wid).length;
-      expect(countByWork('T21n1336')).toBe(278);
-      expect(countByWork('T13n0397')).toBe(134);
+      expect(countByWork('T21n1336')).toBe(274);
+      expect(countByWork('T13n0397')).toBe(119);
       expect(countByWork('T11n0310')).toBe(42);
-      expect(countByWork('T16n0665')).toBe(38);
+      expect(countByWork('T16n0665')).toBe(35);
       expect(countByWork('T16n0664')).toBe(28);
       expect(countByWork('T13n0402')).toBe(25);
       expect(countByWork('T09n0262')).toBe(1);

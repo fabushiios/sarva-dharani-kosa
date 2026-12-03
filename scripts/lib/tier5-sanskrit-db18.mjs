@@ -572,6 +572,46 @@ export async function fetchDb18Ngmcp() {
     records.push(rec);
   }
 
+  // Deduplicate upstream NGMCP alias/draft HTML files describing the exact same manuscript & excerpt
+  // (e.g. C 19-2(4)..(8) all describing MTM 110235, A 128-7 vs A 129-3, A 916-6 vs A 916/6, B 106-44 vs draft B 107-1)
+  const normExcerpt = (s) =>
+    String(s || '')
+      .replace(/[⟪⟫〈〉<>[\]().:,;\s]+/g, '')
+      .toLowerCase()
+      .slice(0, 120);
+  const dedupedByKey = new Map();
+  for (const r of records) {
+    const normReel = String(r.reelNo || '')
+      .replace(/[/-]+/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const normTitle = String(r.title || '').trim().toLowerCase();
+    const sig = [
+      normReel,
+      normTitle,
+      String(r.folios || '').trim().toLowerCase(),
+      normExcerpt(r.beginningExcerpt),
+      normExcerpt(r.colophonExcerpt),
+    ].join('||');
+    const existing = dedupedByKey.get(sig);
+    if (!existing) {
+      dedupedByKey.set(sig, r);
+    } else {
+      const existingUnchecked = (existing.categories || []).some((c) => /unchecked|needing revisions/i.test(c));
+      const candidateUnchecked = (r.categories || []).some((c) => /unchecked|needing revisions/i.test(c));
+      if (existingUnchecked && !candidateUnchecked) {
+        dedupedByKey.set(sig, r);
+      }
+    }
+  }
+  const uniqueRecords = Array.from(dedupedByKey.values());
+  records.length = 0;
+  records.push(...uniqueRecords);
+  withSanskritExcerpts = records.filter((r) => r.extractedMantrasIast.length > 0).length;
+  totalExtractedClauses = records.reduce((s, r) => s + r.extractedMantrasIast.length, 0);
+  pureNonSanskritCount = records.filter((r) => r.isPureNonSanskrit).length;
+
   // Ensure unique IDs across all records
   const idCount = new Map();
   for (const r of records) {
