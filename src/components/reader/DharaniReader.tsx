@@ -594,11 +594,29 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     }
   }, [navigationRequest, hasDharani, hasInterlinearTab, entry.verses, visibleVerseLimit, scriptConfig, onScriptConfigChange]);
 
+  const currentPlaybackArrayIdx = useMemo(() => {
+    if (!playbackState.isPlaying || playbackState.currentVerseIndex === null) return -1;
+    const direct = entry.verses[playbackState.currentVerseIndex - 1];
+    if (direct && direct.index === playbackState.currentVerseIndex) {
+      return playbackState.currentVerseIndex - 1;
+    }
+    return entry.verses.findIndex((v) => v.index === playbackState.currentVerseIndex);
+  }, [playbackState.isPlaying, playbackState.currentVerseIndex, entry.verses]);
+
+  // Smoothly expand visibleVerseLimit ahead of playback in small chunks (12 verses) so React
+  // never freezes the main thread mounting 40 heavy VerseBlocks at once or collapses on pause.
+  useEffect(() => {
+    if (currentPlaybackArrayIdx < 0) return;
+    if (currentPlaybackArrayIdx >= visibleVerseLimit - 5 && visibleVerseLimit < entry.verses.length) {
+      setVisibleVerseLimit((prev) =>
+        Math.min(entry.verses.length, Math.max(prev + 12, currentPlaybackArrayIdx + 12))
+      );
+    }
+  }, [currentPlaybackArrayIdx, visibleVerseLimit, entry.verses.length]);
+
   const effectiveVerseLimit =
-    playbackState.isPlaying &&
-    playbackState.currentVerseIndex !== null &&
-    playbackState.currentVerseIndex > visibleVerseLimit - 5
-      ? Math.min(entry.verses.length, playbackState.currentVerseIndex + 40)
+    currentPlaybackArrayIdx >= visibleVerseLimit
+      ? Math.min(entry.verses.length, currentPlaybackArrayIdx + 12)
       : visibleVerseLimit;
 
   useEffect(() => {

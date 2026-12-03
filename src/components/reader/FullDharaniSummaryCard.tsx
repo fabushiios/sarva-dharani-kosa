@@ -77,7 +77,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         modernPhoneticList: [] as string[],
         devanagariList: [] as string[],
         iastList: [] as string[],
-        classicalZhList: [] as string[],
+        classicalZhItems: [] as Array<{ verseId: string; verseIndex: number; verseArrayIdx: number; text: string }>,
         ipaList: [] as string[],
         meaningZhList: [] as string[],
         meaningEnList: [] as string[],
@@ -93,15 +93,19 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     }
 
     if (showStrictChineseOnlyView) {
-      const classicalZhList = entry.verses
-        .map((v) => v.classicalTranslitZh?.trim() || '')
-        .filter(Boolean);
+      const classicalZhItems: Array<{ verseId: string; verseIndex: number; verseArrayIdx: number; text: string }> = [];
+      entry.verses.forEach((v, idx) => {
+        const t = v.classicalTranslitZh?.trim() || '';
+        if (t) {
+          classicalZhItems.push({ verseId: v.id, verseIndex: v.index, verseArrayIdx: idx, text: t });
+        }
+      });
       return {
         siddhamList: [] as string[],
         modernPhoneticList: [] as string[],
         devanagariList: [] as string[],
         iastList: [] as string[],
-        classicalZhList,
+        classicalZhItems,
         ipaList: [] as string[],
         meaningZhList: [] as string[],
         meaningEnList: [] as string[],
@@ -109,7 +113,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         modernPhoneticFull: '',
         devanagariFull: '',
         iastFull: '',
-        classicalZhFull: classicalZhList.join(' ｜ '),
+        classicalZhFull: classicalZhItems.map((it) => it.text).join(' ｜ '),
         ipaFull: '',
         meaningZhFull: '',
         meaningEnFull: '',
@@ -120,12 +124,12 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     const modernPhoneticList: string[] = [];
     const devanagariList: string[] = [];
     const iastList: string[] = [];
-    const classicalZhList: string[] = [];
+    const classicalZhItems: Array<{ verseId: string; verseIndex: number; verseArrayIdx: number; text: string }> = [];
     const ipaList: string[] = [];
     const meaningZhList: string[] = [];
     const meaningEnList: string[] = [];
 
-    for (const v of entry.verses) {
+    entry.verses.forEach((v, idx) => {
       const eff = resolveEffectiveVerseFields(v, config.showPhoneticIastBracket);
       if (config.showSiddham) siddhamList.push(eff.siddhamText);
       if (config.showModernPhoneticZh) modernPhoneticList.push(eff.modernPhoneticZh);
@@ -136,19 +140,24 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         eff.classicalTranslitOrigin !== 'derived-reference' &&
         eff.classicalTranslitZh.trim()
       ) {
-        classicalZhList.push(eff.classicalTranslitZh);
+        classicalZhItems.push({
+          verseId: v.id,
+          verseIndex: v.index,
+          verseArrayIdx: idx,
+          text: eff.classicalTranslitZh,
+        });
       }
       if (config.showIpa) ipaList.push(eff.ipaText);
       if (config.showMeaningZh) meaningZhList.push(eff.meaningZh);
       if (config.showMeaningEn) meaningEnList.push(eff.meaningEn);
-    }
+    });
 
     return {
       siddhamList,
       modernPhoneticList,
       devanagariList,
       iastList,
-      classicalZhList,
+      classicalZhItems,
       ipaList,
       meaningZhList,
       meaningEnList,
@@ -156,7 +165,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       modernPhoneticFull: modernPhoneticList.join(' ｜ '),
       devanagariFull: devanagariList.join(' । '),
       iastFull: iastList.join(' | '),
-      classicalZhFull: classicalZhList.join(' ｜ '),
+      classicalZhFull: classicalZhItems.map((it) => it.text).join(' ｜ '),
       ipaFull: ipaList.length > 0 ? `/${ipaList.join(' | ')}/` : '',
       meaningZhFull: meaningZhList.filter(Boolean).join(' ｜ '),
       meaningEnFull: meaningEnList.filter(Boolean).join(' | '),
@@ -176,16 +185,46 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     config.showPhoneticIastBracket,
   ]);
 
-  const mixedSiddhamSummary = useMemo(() => {
-    if (showStrictChineseOnlyView || provSummary.byField.siddham !== 'mixed') return null;
-    return entry.verses
-      .map((v, idx) => ({
-        verse: v,
-        idx,
-        segments: resolveVerseMixedSegments(v, 'siddham', config.showPhoneticIastBracket),
-      }))
-      .filter((item) => item.segments.length > 0);
-  }, [entry.verses, showStrictChineseOnlyView, provSummary.byField.siddham, config.showPhoneticIastBracket]);
+  // Precompute ALL mixed-origin field rows once per entry/config so audio ticks never re-run regex alignment
+  const mixedSummaryByField = useMemo(() => {
+    const out: Partial<
+      Record<
+        MixedSegmentableField,
+        Array<{ verse: DharaniEntry['verses'][number]; idx: number; segments: ReturnType<typeof resolveVerseMixedSegments> }>
+      >
+    > = {};
+    if (showStrictChineseOnlyView || !config.showFullCombinedSummary) return out;
+
+    const fieldEnabled: Array<[MixedSegmentableField, boolean]> = [
+      ['siddham', config.showSiddham],
+      ['devanagari', config.showDevanagari],
+      ['iast', config.showIast],
+      ['modernPhoneticZh', config.showModernPhoneticZh],
+      ['classicalTranslitZh', config.showClassicalZh],
+    ];
+    for (const [field, enabled] of fieldEnabled) {
+      if (!enabled || provSummary.byField[field] !== 'mixed') continue;
+      out[field] = entry.verses
+        .map((v, idx) => ({
+          verse: v,
+          idx,
+          segments: resolveVerseMixedSegments(v, field, config.showPhoneticIastBracket),
+        }))
+        .filter((item) => item.segments.length > 0);
+    }
+    return out;
+  }, [
+    entry.verses,
+    showStrictChineseOnlyView,
+    config.showFullCombinedSummary,
+    config.showSiddham,
+    config.showDevanagari,
+    config.showIast,
+    config.showModernPhoneticZh,
+    config.showClassicalZh,
+    config.showPhoneticIastBracket,
+    provSummary.byField,
+  ]);
 
   const handleCopy = (key: string, text: string) => {
     navigator.clipboard?.writeText(text);
@@ -490,18 +529,32 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       );
     });
 
+  const renderClassicalSegmentedRow = (separator: string) =>
+    combined.classicalZhItems.map((item, listPos) => {
+      const isPlayingThis = activeVerseIndex !== null && item.verseIndex === activeVerseIndex;
+      return (
+        <React.Fragment key={item.verseId}>
+          <span
+            className={isPlayingThis ? 'inline-syl-token active-spoken' : ''}
+            style={
+              isPlayingThis
+                ? { padding: '0.1rem 0.42rem', borderRadius: '5px', display: 'inline' }
+                : onPlayVerse
+                ? { cursor: 'pointer' }
+                : undefined
+            }
+            onClick={() => onPlayVerse?.(item.verseArrayIdx)}
+          >
+            {item.text}
+          </span>
+          {listPos < combined.classicalZhItems.length - 1 ? <span>{separator}</span> : null}
+        </React.Fragment>
+      );
+    });
+
   const renderMixedSummaryRow = (field: MixedSegmentableField, separator: string) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
-    const nonEmptyEntries =
-      field === 'siddham' && mixedSiddhamSummary
-        ? mixedSiddhamSummary
-        : entry.verses
-            .map((v, idx) => ({
-              verse: v,
-              idx,
-              segments: resolveVerseMixedSegments(v, field, config.showPhoneticIastBracket),
-            }))
-            .filter((item) => item.segments.length > 0);
+    const nonEmptyEntries = mixedSummaryByField[field] ?? [];
 
     return nonEmptyEntries.map(({ verse: v, idx, segments }, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && v.index === activeVerseIndex;
@@ -509,6 +562,13 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         <React.Fragment key={`${v.id}-${field}`}>
           <span
             className={isPlayingThis ? 'inline-syl-token active-spoken' : ''}
+            style={
+              isPlayingThis
+                ? { padding: '0.1rem 0.42rem', borderRadius: '5px', display: 'inline' }
+                : onPlayVerse
+                ? { cursor: 'pointer' }
+                : undefined
+            }
             onClick={() => onPlayVerse?.(idx)}
           >
             {segments.map((seg, sIdx) => (
@@ -537,7 +597,10 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   ) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
     if (state === 'mixed') return renderMixedSummaryRow(field, separator);
-    if (activeVerseIndex !== null) return renderSegmentedRow(plainList, separator, isPhoneticZh);
+    if (activeVerseIndex !== null) {
+      if (field === 'classicalTranslitZh') return renderClassicalSegmentedRow(separator);
+      return renderSegmentedRow(plainList, separator, isPhoneticZh);
+    }
     return isPhoneticZh ? <PhoneticText text={plainFull} /> : plainFull;
   };
 
@@ -706,7 +769,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <ProvenanceBadge state={provSummary.byField.classicalTranslitZh} field="classicalTranslitZh" compact />
           </span>
           <div className="script-content-classical-zh" style={{ lineHeight: 1.75 }}>
-            {renderSummaryFieldContent('classicalTranslitZh', provSummary.byField.classicalTranslitZh, combined.classicalZhList, combined.classicalZhFull, ' ｜ ')}
+            {renderSummaryFieldContent('classicalTranslitZh', provSummary.byField.classicalTranslitZh, [], combined.classicalZhFull, ' ｜ ')}
           </div>
         </div>
       )}
@@ -779,4 +842,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   );
 };
 
-export const FullDharaniSummaryCard = React.memo(FullDharaniSummaryCardInner);
+export const FullDharaniSummaryCard = React.memo(
+  FullDharaniSummaryCardInner,
+  (prev, next) =>
+    prev.entry === next.entry &&
+    prev.config === next.config &&
+    prev.activeVerseIndex === next.activeVerseIndex &&
+    prev.sanskritLinks === next.sanskritLinks &&
+    Boolean(prev.onPlayVerse) === Boolean(next.onPlayVerse) &&
+    Boolean(prev.onOpenInterlinearTab) === Boolean(next.onOpenInterlinearTab) &&
+    Boolean(prev.onToggleHideDerivedReference) === Boolean(next.onToggleHideDerivedReference)
+);

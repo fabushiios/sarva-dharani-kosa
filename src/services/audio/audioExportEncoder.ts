@@ -6,6 +6,8 @@
  * cross-browser download trigger.
  */
 
+import { normalizeRareCharsForOsFilename } from '../../core/share/filenameSanitizer';
+
 export type AudioExportFormat = 'mp3' | 'wav';
 
 export interface AudioExportProgress {
@@ -38,7 +40,9 @@ export function sanitizeDharaniFileBaseName(
   rawTitle: string | undefined | null,
   fallbackTitle = '陀罗尼音频'
 ): string {
-  const candidate = String(rawTitle ?? '')
+  const candidate = normalizeRareCharsForOsFilename(String(rawTitle ?? ''), {
+    normalizeExtA: false,
+  })
     .replace(/[\u0000-\u001f\u007f]+/g, '')
     .replace(/[\\/:*?"<>|]+/g, '·')
     .replace(/\s+/g, ' ')
@@ -48,7 +52,7 @@ export function sanitizeDharaniFileBaseName(
   const base = candidate || fallbackTitle;
 
   if (typeof TextEncoder === 'undefined') {
-    return base.slice(0, 80);
+    return Array.from(base).slice(0, 80).join('');
   }
 
   const encoder = new TextEncoder();

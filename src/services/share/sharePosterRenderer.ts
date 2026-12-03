@@ -28,6 +28,9 @@ import {
 } from '../../core/sanskrit/phoneticMapper';
 import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/transliterator';
 import { encodeQrMatrix, renderQrToCanvas } from '../../core/share/qrCodeEncoder';
+import { sanitizePosterFileBaseName } from '../../core/share/filenameSanitizer';
+
+export { sanitizePosterFileBaseName };
 
 export const OFFICIAL_WEBSITE_URL = 'https://sarvakosa.com';
 
@@ -380,10 +383,10 @@ function wrapPlainTextLines(
   if (!cleaned) return [];
   ctx.font = font;
 
-  // Tokenize into space-separated chunks or CJK character units while keeping Latin/Indic words together
+  // Tokenize into space-separated chunks or CJK character units (including Ext-B–I) while keeping Latin/Indic words together
   const rawTokens =
     cleaned.match(
-      /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]|[｜|।॥]|[^\s\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff｜]+|\s+/g
+      /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff\u{20000}-\u{323af}]|[｜|।॥]|[^\s\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff\u{20000}-\u{323af}｜]+|\s+/gu
     ) || [cleaned];
 
   const lines: string[] = [];
@@ -434,6 +437,95 @@ function wrapPlainTextLines(
     lines.push(current.trimEnd());
   }
   return lines;
+}
+
+export interface AdaptiveTitleTier {
+  maxLines: number;
+  maxFontSize: number;
+  minFontSize: number;
+}
+
+export interface FittedPosterTitle {
+  fontSize: number;
+  font: string;
+  lineHeight: number;
+  lines: string[];
+}
+
+/**
+ * Adaptively fits a poster title completely within `maxWidth` by progressively shrinking font size
+ * across tiers before adding lines, guaranteeing the entire title renders without `…` truncation.
+ */
+export function fitAdaptivePosterTitle(
+  ctx: TextMeasureContext,
+  text: string,
+  options: {
+    maxWidth: number;
+    tiers: AdaptiveTitleTier[];
+    buildFont: (fontSize: number) => string;
+    lineHeightRatio: number;
+    hardMinFontSize?: number;
+  }
+): FittedPosterTitle {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  const { maxWidth, tiers, buildFont, lineHeightRatio } = options;
+  const fallbackTier = tiers[tiers.length - 1] ?? {
+    maxLines: 3,
+    maxFontSize: 28,
+    minFontSize: 16,
+  };
+  const hardMin = Math.max(10, Math.min(options.hardMinFontSize ?? 12, fallbackTier.minFontSize));
+
+  if (!cleaned) {
+    const fs = tiers[0]?.maxFontSize ?? fallbackTier.maxFontSize;
+    return {
+      fontSize: fs,
+      font: buildFont(fs),
+      lineHeight: Math.round(fs * lineHeightRatio),
+      lines: [],
+    };
+  }
+
+  for (const tier of tiers) {
+    const startFs = Math.round(tier.maxFontSize);
+    const endFs = Math.round(tier.minFontSize);
+    for (let fs = startFs; fs >= endFs; fs--) {
+      const font = buildFont(fs);
+      const lines = wrapPlainTextLines(ctx, cleaned, font, maxWidth);
+      if (lines.length <= tier.maxLines) {
+        return {
+          fontSize: fs,
+          font,
+          lineHeight: Math.round(fs * lineHeightRatio),
+          lines,
+        };
+      }
+    }
+  }
+
+  // Ultra-long title fallback: continue shrinking down to `hardMin` while preserving every character
+  const startExtraFs = Math.max(hardMin, Math.round(fallbackTier.minFontSize) - 1);
+  let chosenFs = hardMin;
+  let chosenFont = buildFont(hardMin);
+  let chosenLines = wrapPlainTextLines(ctx, cleaned, chosenFont, maxWidth);
+
+  for (let fs = startExtraFs; fs >= hardMin; fs--) {
+    const font = buildFont(fs);
+    const lines = wrapPlainTextLines(ctx, cleaned, font, maxWidth);
+    chosenFs = fs;
+    chosenFont = font;
+    chosenLines = lines;
+    if (lines.length <= fallbackTier.maxLines + 1) {
+      break;
+    }
+  }
+
+  return {
+    fontSize: chosenFs,
+    font: chosenFont,
+    lineHeight: Math.round(chosenFs * lineHeightRatio),
+    lines: chosenLines,
+  };
 }
 
 interface RichAtom {
@@ -1619,10 +1711,12 @@ export interface SharePosterPlan {
   pages: PlannedPosterPage[];
   firstHeader: {
     topY: number;
+    titleFontSize: number;
     titleFont: string;
     titleLineHeight: number;
     titleLines: string[];
     sktTitleFont: string;
+    sktLineHeight: number;
     sktTitleLines: string[];
     metaRowH: number;
     bottomY: number;
@@ -1630,6 +1724,11 @@ export interface SharePosterPlan {
   };
   contHeader: {
     topY: number;
+    titleFontSize: number;
+    titleFont: string;
+    titleLineHeight: number;
+    titleLines: string[];
+    titleMaxW: number;
     titleLine: string;
     bottomY: number;
   };
@@ -1719,7 +1818,7 @@ export function planDharaniSharePosterPages(
   }
 
   try {
-    // 1. Measure Page-1 Header (compact centered folio header in compact-interlinear; classic header otherwise)
+    // 1. Measure Page-1 Header with adaptive font scaling (long titles shrink cleanly, never truncated with `…`)
     const headerTopY = isCompactInterlinear
       ? opts.ratio === '3:4'
         ? 44
@@ -1731,62 +1830,68 @@ export function planDharaniSharePosterPages(
     const sealReserveW = opts.layers.showBijaSeal ? sealSize + 20 : 0;
     const titleMaxW = innerWidth - sealReserveW;
 
-    let titleFontSize = isCompactInterlinear
+    const firstTitleTiers: AdaptiveTitleTier[] = isCompactInterlinear
       ? opts.ratio === '3:4'
-        ? 29
-        : 31
+        ? [
+            { maxLines: 1, maxFontSize: 29, minFontSize: 26 },
+            { maxLines: 2, maxFontSize: 25, minFontSize: 20 },
+            { maxLines: 3, maxFontSize: 21, minFontSize: 16 },
+            { maxLines: 4, maxFontSize: 17, minFontSize: 13 },
+          ]
+        : [
+            { maxLines: 1, maxFontSize: 31, minFontSize: 28 },
+            { maxLines: 2, maxFontSize: 27, minFontSize: 22 },
+            { maxLines: 3, maxFontSize: 23, minFontSize: 17 },
+            { maxLines: 4, maxFontSize: 18, minFontSize: 14 },
+          ]
       : opts.ratio === '3:4'
-        ? 40
-        : 44;
-    let titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
-    let titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
+        ? [
+            { maxLines: 2, maxFontSize: 40, minFontSize: 26 },
+            { maxLines: 3, maxFontSize: 26, minFontSize: 19 },
+            { maxLines: 4, maxFontSize: 19, minFontSize: 15 },
+          ]
+        : [
+            { maxLines: 2, maxFontSize: 44, minFontSize: 30 },
+            { maxLines: 3, maxFontSize: 30, minFontSize: 22 },
+            { maxLines: 4, maxFontSize: 22, minFontSize: 17 },
+          ];
 
-    if (isCompactInterlinear) {
-      if (titleLines.length > 1) {
-        titleFontSize = opts.ratio === '3:4' ? 25 : 26;
-        titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
-        titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
-      }
-      const maxCompactTitleLines = 2;
-      if (titleLines.length > maxCompactTitleLines) {
-        const kept = titleLines.slice(0, maxCompactTitleLines - 1);
-        const remainder = titleLines.slice(maxCompactTitleLines - 1).join('');
-        kept.push(truncateSingleLine(mCtx, remainder, titleFont, titleMaxW));
-        titleLines = kept;
-      }
-    } else {
-      if (titleLines.length > 2) {
-        titleFontSize = opts.ratio === '3:4' ? 32 : 36;
-        titleFont = `700 ${titleFontSize}px ${FONT_STACK_ZH_SERIF}`;
-        titleLines = wrapPlainTextLines(mCtx, opts.entry.titleZh, titleFont, titleMaxW);
-      }
-      const maxTitleLines = opts.ratio === '3:4' ? 2 : 3;
-      if (titleLines.length > maxTitleLines) {
-        const kept = titleLines.slice(0, maxTitleLines - 1);
-        const remainder = titleLines.slice(maxTitleLines - 1).join('');
-        kept.push(truncateSingleLine(mCtx, remainder, titleFont, titleMaxW));
-        titleLines = kept;
-      }
-    }
-    const titleLineHeight = Math.round(titleFontSize * (isCompactInterlinear ? 1.26 : 1.3));
+    const fittedTitle = fitAdaptivePosterTitle(mCtx, opts.entry.titleZh, {
+      maxWidth: titleMaxW,
+      tiers: firstTitleTiers,
+      buildFont: (fs) => `700 ${fs}px ${FONT_STACK_ZH_SERIF}`,
+      lineHeightRatio: isCompactInterlinear ? 1.24 : 1.28,
+      hardMinFontSize: isCompactInterlinear ? 12 : 13,
+    });
+    const titleFontSize = fittedTitle.fontSize;
+    const titleFont = fittedTitle.font;
+    const titleLines = fittedTitle.lines;
+    const titleLineHeight = fittedTitle.lineHeight;
 
-    const sktFontSize = opts.ratio === '3:4' ? 22 : 25;
-    const sktTitleFont = `italic ${sktFontSize}px ${FONT_STACK_IAST}`;
+    let sktTitleFont = `italic ${opts.ratio === '3:4' ? 22 : 25}px ${FONT_STACK_IAST}`;
+    let sktLineH = Math.round((opts.ratio === '3:4' ? 22 : 25) * 1.34);
     let sktTitleLines: string[] = [];
-    if (!isCompactInterlinear) {
-      const maxSktLines = opts.ratio === '3:4' && titleLines.length >= 2 ? 1 : 2;
-      sktTitleLines = wrapPlainTextLines(
-        mCtx,
-        opts.entry.titleSanskritIast,
-        sktTitleFont,
-        titleMaxW
-      );
-      if (sktTitleLines.length > maxSktLines) {
-        const kept = sktTitleLines.slice(0, maxSktLines - 1);
-        const remainder = sktTitleLines.slice(maxSktLines - 1).join(' ');
-        kept.push(truncateSingleLine(mCtx, remainder, sktTitleFont, titleMaxW));
-        sktTitleLines = kept;
-      }
+    if (!isCompactInterlinear && opts.entry.titleSanskritIast?.trim()) {
+      const fittedSkt = fitAdaptivePosterTitle(mCtx, opts.entry.titleSanskritIast, {
+        maxWidth: titleMaxW,
+        tiers:
+          opts.ratio === '3:4'
+            ? [
+                { maxLines: 1, maxFontSize: 22, minFontSize: 17 },
+                { maxLines: 2, maxFontSize: 18, minFontSize: 15 },
+                { maxLines: 3, maxFontSize: 15, minFontSize: 13 },
+              ]
+            : [
+                { maxLines: 2, maxFontSize: 25, minFontSize: 18 },
+                { maxLines: 3, maxFontSize: 18, minFontSize: 14 },
+              ],
+        buildFont: (fs) => `italic ${fs}px ${FONT_STACK_IAST}`,
+        lineHeightRatio: 1.34,
+        hardMinFontSize: 12,
+      });
+      sktTitleFont = fittedSkt.font;
+      sktLineH = fittedSkt.lineHeight;
+      sktTitleLines = fittedSkt.lines;
     }
 
     const metaRowH = isCompactInterlinear
@@ -1796,7 +1901,6 @@ export function planDharaniSharePosterPages(
       : opts.layers.showHeaderMeta
         ? 44
         : 0;
-    const sktLineH = Math.round(sktFontSize * 1.36);
     const headerContentH = isCompactInterlinear
       ? titleLines.length * titleLineHeight + metaRowH + 14
       : metaRowH +
@@ -1807,25 +1911,39 @@ export function planDharaniSharePosterPages(
       headerTopY +
       Math.max(
         headerContentH,
-        opts.layers.showBijaSeal ? sealSize + 12 : isCompactInterlinear ? 48 : 88
+        opts.layers.showBijaSeal ? sealSize + 12 : isCompactInterlinear ? 54 : 88
       );
 
-    // 2. Measure Continuation Header (Pages 2..N: compact running header + page indicator)
-    const contTitleFont = isCompactInterlinear
-      ? `700 22px ${FONT_STACK_ZH_SERIF}`
-      : `700 28px ${FONT_STACK_ZH_SERIF}`;
-    const contPageBadgeReserveW = isCompactInterlinear ? 160 : 210;
-    const contTitleLine = truncateSingleLine(
-      mCtx,
-      opts.entry.titleZh,
-      contTitleFont,
-      innerWidth - contPageBadgeReserveW
+    // 2. Measure Continuation Header (Pages 2..N: compact adaptive running header + page indicator, zero truncation)
+    const contPageBadgeReserveW = isCompactInterlinear ? 148 : 208;
+    const contTitleMaxW = Math.max(220, innerWidth - contPageBadgeReserveW);
+    const fittedContTitle = fitAdaptivePosterTitle(mCtx, opts.entry.titleZh, {
+      maxWidth: contTitleMaxW,
+      tiers: isCompactInterlinear
+        ? [
+            { maxLines: 1, maxFontSize: 21, minFontSize: 16 },
+            { maxLines: 2, maxFontSize: 17, minFontSize: 13 },
+            { maxLines: 3, maxFontSize: 13, minFontSize: 11 },
+          ]
+        : [
+            { maxLines: 1, maxFontSize: 27, minFontSize: 19 },
+            { maxLines: 2, maxFontSize: 20, minFontSize: 14 },
+            { maxLines: 3, maxFontSize: 14, minFontSize: 12 },
+          ],
+      buildFont: (fs) => `700 ${fs}px ${FONT_STACK_ZH_SERIF}`,
+      lineHeightRatio: 1.22,
+      hardMinFontSize: 11,
+    });
+    const contTitleLine = fittedContTitle.lines.join('');
+    const contTitleBlockH = Math.max(
+      isCompactInterlinear ? 26 : 32,
+      fittedContTitle.lines.length * fittedContTitle.lineHeight
     );
     const contHeaderH = isCompactInterlinear
-      ? 42
+      ? Math.max(40, contTitleBlockH + 12)
       : opts.layers.showHeaderMeta
-        ? 84
-        : 62;
+        ? Math.max(76, contTitleBlockH + 38)
+        : Math.max(54, contTitleBlockH + 18);
     const contHeaderBottomY = headerTopY + contHeaderH;
 
     // 3. Available body heights (guaranteed breathing room above compact corner QR footer)
@@ -2201,8 +2319,7 @@ export function planDharaniSharePosterPages(
       p.totalPages = totalPages;
     }
 
-    const fileBaseName =
-      opts.entry.titleZh.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 32) || '梵音分享卡';
+    const fileBaseName = sanitizePosterFileBaseName(opts.entry.titleZh, 32, '梵音分享卡');
 
     return {
       opts,
@@ -2217,10 +2334,12 @@ export function planDharaniSharePosterPages(
       pages,
       firstHeader: {
         topY: headerTopY,
+        titleFontSize,
         titleFont,
         titleLineHeight,
         titleLines,
         sktTitleFont,
+        sktLineHeight: sktLineH,
         sktTitleLines,
         metaRowH,
         bottomY: firstHeaderBottomY,
@@ -2228,6 +2347,11 @@ export function planDharaniSharePosterPages(
       },
       contHeader: {
         topY: headerTopY,
+        titleFontSize: fittedContTitle.fontSize,
+        titleFont: fittedContTitle.font,
+        titleLineHeight: fittedContTitle.lineHeight,
+        titleLines: fittedContTitle.lines,
+        titleMaxW: contTitleMaxW,
         titleLine: contTitleLine,
         bottomY: contHeaderBottomY,
       },
@@ -2458,10 +2582,10 @@ function drawFirstPageHeader(
   if (firstHeader.sktTitleLines.length > 0) {
     ctx.font = firstHeader.sktTitleFont;
     ctx.fillStyle = palette.gold;
-    const sktStep = opts.ratio === '3:4' ? 30 : 34;
+    const sktStep = firstHeader.sktLineHeight;
     for (const sLine of firstHeader.sktTitleLines) {
       curY += Math.round(sktStep * 0.86);
-      ctx.fillText(sLine, padX, curY);
+      ctx.fillText(sLine, padX, curY, titleMaxW);
       curY += Math.round(sktStep * 0.14);
     }
   }
@@ -2539,18 +2663,24 @@ function drawContinuationHeader(
     ctx.fillStyle = palette.compactVerseNum;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(pageText, rightX, topY + 25);
+    ctx.fillText(pageText, rightX, topY + 23);
 
-    const maxLeftW = Math.max(180, rightX - pageTextW - padX - 18);
-    const leftLabel = opts.layers.showHeaderMeta
-      ? `${opts.entry.titleZh}  ·  ${page.rangeLabelZh}`
-      : opts.entry.titleZh;
-    const leftFont = `700 21px ${FONT_STACK_ZH_SERIF}`;
-    const leftStr = truncateSingleLine(ctx, leftLabel, leftFont, maxLeftW);
-    ctx.font = leftFont;
+    if (opts.layers.showHeaderMeta && contHeader.titleLines.length >= 2) {
+      ctx.font = `600 13px ${FONT_STACK_ZH_SANS}`;
+      ctx.fillStyle = palette.gold;
+      ctx.fillText(page.rangeLabelZh, rightX, topY + 41, Math.max(120, pageTextW + 16));
+    }
+
+    const maxLeftW = Math.min(contHeader.titleMaxW, Math.max(180, rightX - pageTextW - padX - 18));
+    ctx.font = contHeader.titleFont;
     ctx.fillStyle = palette.textPrimary;
     ctx.textAlign = 'left';
-    ctx.fillText(leftStr, padX, topY + 26, maxLeftW);
+    let curY = topY + (contHeader.titleLines.length === 1 ? 4 : 1);
+    for (const line of contHeader.titleLines) {
+      curY += Math.round(contHeader.titleLineHeight * 0.84);
+      ctx.fillText(line, padX, curY, maxLeftW);
+      curY += Math.round(contHeader.titleLineHeight * 0.16);
+    }
 
     const dividerY = contHeader.bottomY - 4;
     ctx.strokeStyle = palette.borderOuter;
@@ -2583,24 +2713,30 @@ function drawContinuationHeader(
   ctx.fillText(pageText, pillX + pillW / 2, pillY + pillH / 2 + 1);
   ctx.restore();
 
-  // Left-side compact running title & optional metadata subtitle
+  // Left-side compact adaptive running title & optional metadata subtitle (zero truncation)
   ctx.save();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 28px ${FONT_STACK_ZH_SERIF}`;
+  ctx.font = contHeader.titleFont;
   ctx.fillStyle = palette.textPrimary;
-  ctx.fillText(contHeader.titleLine, padX, topY + 32, Math.max(120, pillX - padX - 18));
+  const leftMaxW = Math.min(contHeader.titleMaxW, Math.max(120, pillX - padX - 18));
+  let curY = topY + 4;
+  for (const line of contHeader.titleLines) {
+    curY += Math.round(contHeader.titleLineHeight * 0.84);
+    ctx.fillText(line, padX, curY, leftMaxW);
+    curY += Math.round(contHeader.titleLineHeight * 0.16);
+  }
 
   if (opts.layers.showHeaderMeta) {
     const subText = truncateSingleLine(
       ctx,
       `${opts.entry.taishoNo}  ·  ${page.rangeLabelZh}`,
       `600 19px ${FONT_STACK_ZH_SANS}`,
-      pillX - padX - 18
+      leftMaxW
     );
     ctx.font = `600 19px ${FONT_STACK_ZH_SANS}`;
     ctx.fillStyle = palette.gold;
-    ctx.fillText(subText, padX, topY + 62);
+    ctx.fillText(subText, padX, Math.max(curY + 24, topY + 60));
   }
   ctx.restore();
 

@@ -136,29 +136,129 @@ export function scrollToReaderElement(
   return true;
 }
 
+let activeScrollRafId: number | null = null;
+let activeScrollCancelCleanup: (() => void) | null = null;
+
+export function cancelProgrammaticScroll(): void {
+  if (activeScrollRafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(activeScrollRafId);
+    activeScrollRafId = null;
+  }
+  if (activeScrollCancelCleanup) {
+    activeScrollCancelCleanup();
+    activeScrollCancelCleanup = null;
+  }
+}
+
+function getCurrentScrollTop(container: HTMLElement | null): number {
+  return container ? container.scrollTop : window.scrollY;
+}
+
+function setCurrentScrollTop(container: HTMLElement | null, top: number): void {
+  const clamped = Math.max(0, top);
+  if (container) {
+    container.scrollTop = clamped;
+  } else {
+    window.scrollTo(0, clamped);
+  }
+}
+
 export function scrollActiveViewportByDeltaY(
   deltaY: number,
-  behavior: ScrollBehavior = 'smooth'
+  behavior: ScrollBehavior = 'smooth',
+  options?: { durationMs?: number }
 ): void {
-  if (typeof window === 'undefined') return;
-  const container = getActiveScrollContainer();
-  if (container) {
-    container.scrollTo({
-      top: Math.max(0, container.scrollTop + deltaY),
-      left: 0,
-      behavior,
-    });
-  } else {
-    window.scrollTo({
-      top: Math.max(0, window.scrollY + deltaY),
-      left: 0,
-      behavior,
-    });
+  if (typeof window === 'undefined' || !Number.isFinite(deltaY) || Math.abs(deltaY) < 1) {
+    return;
   }
+  cancelProgrammaticScroll();
+
+  const container = getActiveScrollContainer();
+  const startTop = getCurrentScrollTop(container);
+  const maxScrollTop = container
+    ? Number.isFinite(container.scrollHeight) && Number.isFinite(container.clientHeight)
+      ? Math.max(0, container.scrollHeight - container.clientHeight)
+      : 0
+    : typeof document !== 'undefined'
+      ? Math.max(
+          0,
+          (document.documentElement?.scrollHeight || document.body?.scrollHeight || 0) -
+            window.innerHeight
+        )
+      : 0;
+  const rawTarget = Math.max(0, startTop + deltaY);
+  const targetTop = maxScrollTop > 0 ? Math.min(maxScrollTop, rawTarget) : rawTarget;
+  const dist = targetTop - startTop;
+  if (Math.abs(dist) < 2) {
+    return;
+  }
+
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rafFn =
+    typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame.bind(window)
+      : null;
+
+  if (
+    behavior !== 'smooth' ||
+    prefersReducedMotion ||
+    !rafFn ||
+    typeof performance === 'undefined'
+  ) {
+    const resolvedBehavior: ScrollBehavior = prefersReducedMotion ? 'auto' : behavior;
+    if (container && typeof container.scrollTo === 'function') {
+      container.scrollTo({ top: targetTop, left: 0, behavior: resolvedBehavior });
+    } else if (typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: targetTop, left: 0, behavior: resolvedBehavior });
+    } else {
+      setCurrentScrollTop(container, targetTop);
+    }
+    return;
+  }
+
+  // Responsive ease-out cubic animation (150ms–260ms): cleanly tracks consecutive short verses
+  // without native `behavior: 'smooth'` ease-in restarts or lagging behind audio playback.
+  const durationMs =
+    options?.durationMs ??
+    Math.round(Math.max(150, Math.min(260, 140 + Math.abs(dist) * 0.14)));
+  const startTime = performance.now();
+
+  const onUserManualScroll = () => {
+    cancelProgrammaticScroll();
+  };
+  const listenTarget: EventTarget = container || window;
+  if (typeof listenTarget.addEventListener === 'function') {
+    listenTarget.addEventListener('wheel', onUserManualScroll, { passive: true, once: true });
+    listenTarget.addEventListener('touchmove', onUserManualScroll, { passive: true, once: true });
+    activeScrollCancelCleanup = () => {
+      listenTarget.removeEventListener?.('wheel', onUserManualScroll);
+      listenTarget.removeEventListener?.('touchmove', onUserManualScroll);
+    };
+  }
+
+  const step = (now: number) => {
+    const t = Math.min(1, Math.max(0, (now - startTime) / durationMs));
+    const eased = 1 - (1 - t) * (1 - t) * (1 - t); // cubic ease-out: immediate responsive motion
+    setCurrentScrollTop(container, startTop + dist * eased);
+    if (t < 1) {
+      activeScrollRafId = rafFn(step);
+    } else {
+      activeScrollRafId = null;
+      if (activeScrollCancelCleanup) {
+        activeScrollCancelCleanup();
+        activeScrollCancelCleanup = null;
+      }
+    }
+  };
+
+  activeScrollRafId = rafFn(step);
 }
 
 export function scrollReaderToTop(behavior: ScrollBehavior = 'auto'): void {
   if (typeof window === 'undefined') return;
+  cancelProgrammaticScroll();
   const container = getActiveScrollContainer();
   if (container) {
     container.scrollTo({ top: 0, left: 0, behavior });

@@ -5,8 +5,13 @@ import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/translitera
 import { analyzeSanskritProsody } from '../../core/sanskrit/prosody';
 import {
   enrichSyllablesWithPhonetics,
+  formatModernPhoneticWithIastOption,
   generateVerseChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapper';
+import {
+  alignClassicalTranslitToSyllables,
+  alignWhitespaceTokensToSyllables,
+} from '../../core/sanskrit/translitPlaybackAlign';
 import {
   isCbetaSiddhamRomanizedIast,
   isClassicalChineseOnlyVerse,
@@ -78,8 +83,15 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     if (showStrictChineseOnly) return false;
     const concrete = (verse.modernPhoneticZh || '').trim();
     if (!concrete) return true;
-    const autoPlain = generateVerseChinesePhonetics(verse.iast, false).modernPhoneticZh;
-    return concrete === autoPlain;
+    // Strip stored `(iast)` brackets & ` · ` separators before comparing so DB1 Fangshan & GRETIL
+    // verses always receive exact syllable-by-syllable highlighting during audio playback.
+    const normalizedConcrete = formatModernPhoneticWithIastOption(concrete, verse.iast, false)
+      .replace(/\s+/g, ' ')
+      .trim();
+    const autoPlain = generateVerseChinesePhonetics(verse.iast, false)
+      .modernPhoneticZh.replace(/\s+/g, ' ')
+      .trim();
+    return normalizedConcrete === autoPlain;
   }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly]);
 
   const rowClassForOrigin = (origin: EntryFieldOriginState): string =>
@@ -149,6 +161,58 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     return groups;
   }, [enrichedSyllables, showStrictChineseOnly]);
 
+  const alignedClassicalTokens = useMemo(
+    () =>
+      !showStrictChineseOnly &&
+      isVersePlaying &&
+      effective &&
+      effective.classicalTranslitOrigin !== 'derived-reference' &&
+      effective.classicalTranslitZh.trim().length > 0 &&
+      syllables.length > 0
+        ? alignClassicalTranslitToSyllables(effective.classicalTranslitZh, syllables)
+        : [],
+    [showStrictChineseOnly, isVersePlaying, effective, syllables]
+  );
+
+  const alignedFallbackModernTokens = useMemo(
+    () =>
+      !showStrictChineseOnly &&
+      isVersePlaying &&
+      !canUseInlineModernSyllables &&
+      effective &&
+      effective.modernPhoneticZh.trim().length > 0 &&
+      syllables.length > 0
+        ? alignWhitespaceTokensToSyllables(effective.modernPhoneticZh, syllables)
+        : [],
+    [showStrictChineseOnly, isVersePlaying, canUseInlineModernSyllables, effective, syllables]
+  );
+
+  const alignedOriginalSiddhamTokens = useMemo(
+    () =>
+      !showStrictChineseOnly &&
+      isVersePlaying &&
+      effective &&
+      effective.siddhamOrigin === 'db-original' &&
+      effective.siddhamText.trim().length > 0 &&
+      syllables.length > 0
+        ? alignWhitespaceTokensToSyllables(effective.siddhamText, syllables)
+        : [],
+    [showStrictChineseOnly, isVersePlaying, effective, syllables]
+  );
+
+  const alignedOriginalDevanagariTokens = useMemo(
+    () =>
+      !showStrictChineseOnly &&
+      isVersePlaying &&
+      effective &&
+      effective.devanagariOrigin === 'db-original' &&
+      effective.devanagariText.trim().length > 0 &&
+      syllables.length > 0
+        ? alignWhitespaceTokensToSyllables(effective.devanagariText, syllables)
+        : [],
+    [showStrictChineseOnly, isVersePlaying, effective, syllables]
+  );
+
   const mixedSiddhamSegments = useMemo(
     () =>
       !showStrictChineseOnly && effective?.siddhamOrigin === 'mixed'
@@ -216,8 +280,21 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     [enrichedSyllables, effectiveActiveSylIndex]
   );
 
+  const activeClassicalSegmentText = useMemo(() => {
+    if (effectiveActiveSylIndex === null || alignedClassicalTokens.length === 0) return '';
+    const hit = alignedClassicalTokens.find(
+      (t) =>
+        t.kind === 'token' &&
+        effectiveActiveSylIndex >= t.firstSylIndex &&
+        effectiveActiveSylIndex <= t.lastSylIndex
+    );
+    return hit ? hit.text : '';
+  }, [alignedClassicalTokens, effectiveActiveSylIndex]);
+
   const activePillRef = useRef<HTMLButtonElement | null>(null);
   const activeInlineIastRef = useRef<HTMLSpanElement | null>(null);
+  const activeInlinePhoneticRef = useRef<HTMLSpanElement | null>(null);
+  const activeInlineClassicalRef = useRef<HTMLSpanElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
   const wasPlayingRef = useRef<boolean>(false);
@@ -232,32 +309,63 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     const justStartedVerse = !wasPlayingRef.current;
     wasPlayingRef.current = true;
 
-    const now = performance.now();
-    const { centerY: viewportCenterY } = getReadingViewportBounds();
+    let rafHandle: number | null = null;
 
-    if (justStartedVerse && cardRef.current) {
-      const cardRect = cardRef.current.getBoundingClientRect();
-      const focusOffsetInCard = Math.min(180, cardRect.height * 0.35);
-      const currentFocusY = cardRect.top + focusOffsetInCard;
-      const deltaY = currentFocusY - viewportCenterY;
-      if (Math.abs(deltaY) > 20) {
-        lastScrollTimeRef.current = now;
-        scrollActiveViewportByDeltaY(deltaY, 'smooth');
+    const alignViewportToActiveVerse = () => {
+      const now = performance.now();
+      const bounds = getReadingViewportBounds();
+
+      if (justStartedVerse && cardRef.current) {
+        const cardRect = cardRef.current.getBoundingClientRect();
+        // Keep the entire newly active verse card comfortably framed in the upper-middle reading zone
+        const isTallCard = cardRect.height > bounds.height * 0.56;
+        const desiredTop = isTallCard
+          ? bounds.top + Math.min(84, Math.round(bounds.height * 0.14))
+          : bounds.centerY - Math.min(170, Math.round(cardRect.height * 0.44));
+        const deltaY = cardRect.top - desiredTop;
+        if (Math.abs(deltaY) > 18) {
+          lastScrollTimeRef.current = now;
+          scrollActiveViewportByDeltaY(deltaY, 'smooth');
+        }
+        return;
       }
-      return;
+
+      const targetEl =
+        activeInlinePhoneticRef.current ||
+        activeInlineClassicalRef.current ||
+        activeInlineIastRef.current ||
+        activePillRef.current ||
+        cardRef.current;
+      if (!targetEl) return;
+
+      const rect = targetEl.getBoundingClientRect();
+      const elCenterY = rect.top + rect.height / 2;
+      const comfortTop = bounds.top + bounds.height * 0.16;
+      const comfortBottom = bounds.bottom - bounds.height * 0.22;
+
+      if (
+        (elCenterY < comfortTop || elCenterY > comfortBottom) &&
+        now - lastScrollTimeRef.current > 160
+      ) {
+        const deltaY = elCenterY - bounds.centerY;
+        lastScrollTimeRef.current = now;
+        scrollActiveViewportByDeltaY(deltaY, 'smooth', { durationMs: 170 });
+      }
+    };
+
+    // Wait 1 frame on verse start so `.live-reading-spotlight` & `.inline-syl-strip` layout settles
+    // before measuring card geometry, avoiding post-mount layout-shift overshoots.
+    if (justStartedVerse && typeof requestAnimationFrame === 'function') {
+      rafHandle = requestAnimationFrame(alignViewportToActiveVerse);
+    } else {
+      alignViewportToActiveVerse();
     }
 
-    const targetEl = activeInlineIastRef.current || activePillRef.current || cardRef.current;
-    if (!targetEl) return;
-
-    const rect = targetEl.getBoundingClientRect();
-    const elCenterY = rect.top + rect.height / 2;
-    const deltaY = elCenterY - viewportCenterY;
-
-    if (Math.abs(deltaY) > 58 && now - lastScrollTimeRef.current > 360) {
-      lastScrollTimeRef.current = now;
-      scrollActiveViewportByDeltaY(deltaY, 'smooth');
-    }
+    return () => {
+      if (rafHandle !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafHandle);
+      }
+    };
   }, [isVersePlaying, effectiveActiveSylIndex, autoScroll]);
 
   if (showStrictChineseOnly) {
@@ -439,6 +547,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       <PhoneticText text={activeSyl.modernZh} />
                     </strong>
                   </span>
+                  {activeClassicalSegmentText && (
+                    <span className="spotlight-token-chip">
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>古汉</span>
+                      <strong style={{ fontSize: '1.04rem', color: 'var(--accent-vermilion)' }}>
+                        {activeClassicalSegmentText}
+                      </strong>
+                    </span>
+                  )}
                   <span className="spotlight-token-chip">
                     <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>悉昙</span>
                     <strong style={{ fontFamily: 'var(--font-siddham)', fontSize: '1.15rem', color: 'var(--accent-vermilion)' }}>
@@ -521,6 +637,35 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 );
               })}
             </div>
+          ) : isVersePlaying && alignedOriginalSiddhamTokens.length > 0 ? (
+            <div className="script-content-siddham inline-syl-strip">
+              {alignedOriginalSiddhamTokens.map((tok, tIdx) => {
+                if (tok.kind === 'separator') {
+                  const visibleSep = tok.text.trim();
+                  if (!visibleSep) return null;
+                  return (
+                    <span key={`${verse.id}-sid-orig-sep-${tIdx}`} style={{ opacity: 0.65, padding: '0 0.14rem' }}>
+                      {visibleSep}
+                    </span>
+                  );
+                }
+                const isSpoken =
+                  effectiveActiveSylIndex !== null &&
+                  effectiveActiveSylIndex >= tok.firstSylIndex &&
+                  effectiveActiveSylIndex <= tok.lastSylIndex;
+                const isPast =
+                  effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                return (
+                  <span
+                    key={`${verse.id}-sid-orig-tok-${tIdx}`}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                  >
+                    {tok.text}
+                  </span>
+                );
+              })}
+            </div>
           ) : (
             <div className="script-content-siddham">
               {mixedSiddhamSegments ? renderMixedSegments(mixedSiddhamSegments, `${verse.id}-sid-mix`) : effective.siddhamText}
@@ -535,9 +680,80 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>天城梵文</span>
             <ProvenanceBadge state={effective.devanagariOrigin} field="devanagari" compact />
           </span>
-          <div className="script-content-devanagari">
-            {mixedDevanagariSegments ? renderMixedSegments(mixedDevanagariSegments, `${verse.id}-deva-mix`) : effective.devanagariText}
-          </div>
+          {isVersePlaying &&
+          enrichedSubwords.length > 0 &&
+          (effective.devanagariOrigin === 'derived-reference' || effective.devanagariOrigin === 'mixed') ? (
+            <div className="script-content-devanagari inline-syl-strip">
+              {enrichedSubwords.map((sw, swIdx) => {
+                const isSpoken =
+                  effectiveActiveSylIndex !== null &&
+                  effectiveActiveSylIndex >= sw.firstSylIndex &&
+                  effectiveActiveSylIndex <= sw.lastSylIndex;
+                const isPast =
+                  effectiveActiveSylIndex !== null && sw.lastSylIndex < effectiveActiveSylIndex;
+                const isLastSw = swIdx === enrichedSubwords.length - 1;
+                const mixedTokClass =
+                  effective.devanagariOrigin === 'mixed' && playbackTokenOrigins
+                    ? playbackTokenOrigins.subwordOrigins[swIdx] === 'db-original'
+                      ? 'prov-token-orig'
+                      : 'prov-token-ref'
+                    : '';
+                return (
+                  <React.Fragment key={`${verse.id}-deva-sw-${sw.key}`}>
+                    {sw.dandaBefore && (
+                      <span style={{ opacity: 0.65, padding: '0 0.16rem' }}>
+                        {sw.dandaBefore === '||' ? '॥' : '।'}
+                      </span>
+                    )}
+                    <span
+                      className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                      onClick={() => onPlaySyllable(sw.iast)}
+                    >
+                      {sw.devanagari}
+                    </span>
+                    {sw.dandaAfter && !isLastSw && (
+                      <span style={{ opacity: 0.65, padding: '0 0.16rem' }}>
+                        {sw.dandaAfter === '||' ? '॥' : '।'}
+                      </span>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          ) : isVersePlaying && alignedOriginalDevanagariTokens.length > 0 ? (
+            <div className="script-content-devanagari inline-syl-strip">
+              {alignedOriginalDevanagariTokens.map((tok, tIdx) => {
+                if (tok.kind === 'separator') {
+                  const visibleSep = tok.text.trim();
+                  if (!visibleSep) return null;
+                  return (
+                    <span key={`${verse.id}-deva-orig-sep-${tIdx}`} style={{ opacity: 0.65, padding: '0 0.14rem' }}>
+                      {visibleSep}
+                    </span>
+                  );
+                }
+                const isSpoken =
+                  effectiveActiveSylIndex !== null &&
+                  effectiveActiveSylIndex >= tok.firstSylIndex &&
+                  effectiveActiveSylIndex <= tok.lastSylIndex;
+                const isPast =
+                  effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                return (
+                  <span
+                    key={`${verse.id}-deva-orig-tok-${tIdx}`}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                  >
+                    {tok.text}
+                  </span>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="script-content-devanagari">
+              {mixedDevanagariSegments ? renderMixedSegments(mixedDevanagariSegments, `${verse.id}-deva-mix`) : effective.devanagariText}
+            </div>
+          )}
         </div>
       )}
 
@@ -615,6 +831,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 return (
                   <React.Fragment key={`${verse.id}-mod-${syl.index}`}>
                     <span
+                      ref={isSpoken ? activeInlinePhoneticRef : null}
                       className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                       onClick={() => onPlaySyllable(syl.iast)}
                     >
@@ -626,6 +843,36 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       <span style={{ opacity: 0.55, padding: '0 0.15rem' }}>{syl.dandaAfter}</span>
                     )}
                   </React.Fragment>
+                );
+              })}
+            </div>
+          ) : isVersePlaying && alignedFallbackModernTokens.length > 0 ? (
+            <div className="script-content-phonetic-zh inline-syl-strip">
+              {alignedFallbackModernTokens.map((tok, tIdx) => {
+                if (tok.kind === 'separator') {
+                  const visibleSep = tok.text.trim();
+                  if (!visibleSep) return null;
+                  return (
+                    <span key={`${verse.id}-mod-fb-sep-${tIdx}`} style={{ opacity: 0.58, padding: '0 0.12rem' }}>
+                      {visibleSep}
+                    </span>
+                  );
+                }
+                const isSpoken =
+                  effectiveActiveSylIndex !== null &&
+                  effectiveActiveSylIndex >= tok.firstSylIndex &&
+                  effectiveActiveSylIndex <= tok.lastSylIndex;
+                const isPast =
+                  effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                return (
+                  <span
+                    key={`${verse.id}-mod-fb-tok-${tIdx}`}
+                    ref={isSpoken ? activeInlinePhoneticRef : null}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                  >
+                    <PhoneticText text={tok.text} />
+                  </span>
                 );
               })}
             </div>
@@ -645,7 +892,39 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>古汉语音译</span>
             <ProvenanceBadge state={effective.classicalTranslitOrigin} field="classicalTranslitZh" compact />
           </span>
-          <div className="script-content-classical-zh">{effective.classicalTranslitZh}</div>
+          {isVersePlaying && alignedClassicalTokens.length > 0 ? (
+            <div className="script-content-classical-zh inline-syl-strip classical-inline-strip">
+              {alignedClassicalTokens.map((tok, tIdx) => {
+                if (tok.kind === 'separator') {
+                  const visibleSep = tok.text.trim();
+                  if (!visibleSep) return null;
+                  return (
+                    <span key={`${verse.id}-cls-sep-${tIdx}`} style={{ opacity: 0.65, padding: '0 0.08rem' }}>
+                      {visibleSep}
+                    </span>
+                  );
+                }
+                const isSpoken =
+                  effectiveActiveSylIndex !== null &&
+                  effectiveActiveSylIndex >= tok.firstSylIndex &&
+                  effectiveActiveSylIndex <= tok.lastSylIndex;
+                const isPast =
+                  effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                return (
+                  <span
+                    key={`${verse.id}-cls-tok-${tIdx}`}
+                    ref={isSpoken ? activeInlineClassicalRef : null}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                  >
+                    {tok.text}
+                  </span>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="script-content-classical-zh">{effective.classicalTranslitZh}</div>
+          )}
         </div>
       )}
 

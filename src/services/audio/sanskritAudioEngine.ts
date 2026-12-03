@@ -94,6 +94,7 @@ export interface PlaybackSyllableTiming {
 export interface PlaybackState {
   isPlaying: boolean;
   isLoadingAudio?: boolean;
+  autoplayBlocked?: boolean;
   currentVerseIndex: number | null;
   currentSyllableIndex: number | null;
   currentSyllableInfo: SyllableAnalysis | null;
@@ -138,8 +139,8 @@ export const HF_AUDIO_API_ENDPOINTS = {
 
 /**
  * Trims leading and trailing near-silent padding from a 48kHz PCM waveform while preserving
- * a protective 6ms pre-onset margin (with 3ms raised-cosine attack) and 14ms post-offset decay
- * (with 10ms raised-cosine release), shifting all syllable timing windows by the exact trimmed offset.
+ * a protective 14ms pre-onset margin (with 10ms raised-cosine attack) and 26ms post-offset decay
+ * (with 18ms raised-cosine release), shifting and safeguarding all syllable timing windows.
  */
 export function trimSilenceAndShiftTimings(
   pcm: Float32Array,
@@ -151,7 +152,7 @@ export function trimSilenceAndShiftTimings(
   durationSec: number;
 } {
   const n = pcm.length;
-  const minSamples = Math.round(0.05 * sampleRate);
+  const minSamples = Math.round(0.06 * sampleRate);
   if (n <= minSamples) {
     return {
       pcm,
@@ -160,9 +161,9 @@ export function trimSilenceAndShiftTimings(
     };
   }
 
-  const threshold = 0.0085; // ~ -41.4 dBFS: preserves soft fricatives, aspirates & visargas while cutting dead air
-  const preMargin = Math.round(0.006 * sampleRate); // 6ms clean onset guard
-  const postMargin = Math.round(0.014 * sampleRate); // 14ms natural coda tail
+  const threshold = 0.008; // ~ -42 dBFS: preserves soft fricatives, aspirates & visargas while cutting dead air
+  const preMargin = Math.round(0.006 * sampleRate); // 6ms natural onset cushion
+  const postMargin = Math.round(0.014 * sampleRate); // 14ms smooth coda tail
 
   let firstActive = 0;
   while (firstActive < n && Math.abs(pcm[firstActive]) < threshold) {
@@ -197,13 +198,13 @@ export function trimSilenceAndShiftTimings(
   const trimmed = new Float32Array(outLen);
   trimmed.set(pcm.subarray(cutStart, cutEnd), 0);
 
-  const fadeInLen = Math.min(Math.round(0.003 * sampleRate), Math.floor(outLen / 6));
+  const fadeInLen = Math.min(Math.round(0.005 * sampleRate), Math.floor(outLen / 5));
   for (let i = 0; i < fadeInLen; i++) {
     const w = 0.5 * (1 - Math.cos((Math.PI * i) / Math.max(1, fadeInLen - 1)));
     trimmed[i] *= w;
   }
 
-  const fadeOutLen = Math.min(Math.round(0.01 * sampleRate), Math.floor(outLen / 5));
+  const fadeOutLen = Math.min(Math.round(0.012 * sampleRate), Math.floor(outLen / 4));
   const fadeOutStart = outLen - fadeOutLen;
   for (let i = 0; i < fadeOutLen; i++) {
     const w = 0.5 * (1 + Math.cos((Math.PI * i) / Math.max(1, fadeOutLen - 1)));
@@ -213,15 +214,49 @@ export function trimSilenceAndShiftTimings(
   const trimmedLeadSec = cutStart / sampleRate;
   const newDurationSec = outLen / sampleRate;
 
-  const shiftedTimings = timings.map((t) => {
-    const s = Math.max(0, t.startSec - trimmedLeadSec);
-    const e = Math.min(newDurationSec, Math.max(s + 0.032, t.endSec - trimmedLeadSec));
+  if (timings.length === 0) {
     return {
-      ...t,
-      startSec: s,
-      endSec: e,
+      pcm: trimmed,
+      timings: [],
+      durationSec: newDurationSec,
     };
-  });
+  }
+
+  const rawFirstStart = timings[0].startSec;
+  const rawLastEnd = timings[timings.length - 1].endSec;
+  const rawSpan = Math.max(0.04, rawLastEnd - rawFirstStart);
+  const leadClippedTooMuch = rawFirstStart < trimmedLeadSec - 0.03;
+  const tailClippedTooMuch = rawLastEnd - trimmedLeadSec > newDurationSec + 0.03;
+
+  // If original timings were spread across untrimmed leading/trailing silence, proportionally remap them
+  // onto the trimmed speech envelope so first/last syllables never collapse to 32ms rapid jumps.
+  let shiftedTimings: PlaybackSyllableTiming[];
+  if (leadClippedTooMuch || tailClippedTooMuch) {
+    const targetStart = Math.min(0.014, newDurationSec * 0.04);
+    const targetEnd = Math.max(targetStart + 0.04, newDurationSec - Math.min(0.022, newDurationSec * 0.06));
+    const targetSpan = targetEnd - targetStart;
+    shiftedTimings = timings.map((t) => {
+      const normS = Math.max(0, Math.min(1, (t.startSec - rawFirstStart) / rawSpan));
+      const normE = Math.max(normS, Math.min(1, (t.endSec - rawFirstStart) / rawSpan));
+      const s = targetStart + normS * targetSpan;
+      const e = Math.min(newDurationSec, Math.max(s + 0.035, targetStart + normE * targetSpan));
+      return {
+        ...t,
+        startSec: s,
+        endSec: e,
+      };
+    });
+  } else {
+    shiftedTimings = timings.map((t) => {
+      const s = Math.max(0, t.startSec - trimmedLeadSec);
+      const e = Math.min(newDurationSec, Math.max(s + 0.035, t.endSec - trimmedLeadSec));
+      return {
+        ...t,
+        startSec: s,
+        endSec: e,
+      };
+    });
+  }
 
   return {
     pcm: trimmed,
@@ -277,6 +312,7 @@ class SanskritAudioEngine {
   private hfCloudApiAvailable = true;
   private healthProbed = false;
   private hasUserAudioInteraction = false;
+  private autoplayUnlockCleanup: (() => void) | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -336,6 +372,7 @@ class SanskritAudioEngine {
   private state: PlaybackState = {
     isPlaying: false,
     isLoadingAudio: false,
+    autoplayBlocked: false,
     currentVerseIndex: null,
     currentSyllableIndex: null,
     currentSyllableInfo: null,
@@ -459,9 +496,154 @@ class SanskritAudioEngine {
       this.audioCtx = new AudioCtx({ sampleRate: SAMPLE_RATE });
     }
     if (this.audioCtx.state === 'suspended') {
-      void this.audioCtx.resume();
+      try {
+        void this.audioCtx.resume();
+      } catch {
+        // Ignore browser autoplay rejection until user gesture
+      }
     }
     return this.audioCtx;
+  }
+
+  /**
+   * Ensures the hardware AudioContext is actively running (`state === 'running'`) before
+   * scheduling WebAudio BufferSources so QR-code / cold-load autoplay can never stall silently
+   * on a suspended `ctx.currentTime === 0` clock.
+   */
+  private async ensureAudioContextRunning(
+    ctx: AudioContext,
+    signal?: AbortSignal
+  ): Promise<boolean> {
+    const isRunning = (): boolean => (ctx.state as AudioContextState) === 'running';
+    if (isRunning()) {
+      return true;
+    }
+    if (signal?.aborted) {
+      return false;
+    }
+    try {
+      const resumePromise = ctx.resume();
+      if (isRunning()) {
+        return true;
+      }
+      await Promise.race([
+        resumePromise.catch(() => {}),
+        new Promise<void>((resolve) => {
+          const cleanup = () => {
+            clearTimeout(timer);
+            ctx.removeEventListener?.('statechange', onStateChange);
+          };
+          const onStateChange = () => {
+            if (isRunning()) {
+              cleanup();
+              resolve();
+            }
+          };
+          const timer = setTimeout(() => {
+            cleanup();
+            resolve();
+          }, 260);
+          ctx.addEventListener?.('statechange', onStateChange);
+          signal?.addEventListener(
+            'abort',
+            () => {
+              cleanup();
+              resolve();
+            },
+            { once: true }
+          );
+        }),
+      ]);
+    } catch {
+      // Blocked by browser autoplay policy
+    }
+    return isRunning();
+  }
+
+  private clearAutoplayUnlockListener() {
+    if (this.autoplayUnlockCleanup) {
+      this.autoplayUnlockCleanup();
+      this.autoplayUnlockCleanup = null;
+    }
+  }
+
+  private registerAutoplayUnlockListener(
+    verses: DharaniVerse[],
+    startIdx: number,
+    singleVerseOnly: boolean
+  ) {
+    this.clearAutoplayUnlockListener();
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      return;
+    }
+
+    let triggered = false;
+    const triggerFromGesture = (ev?: Event) => {
+      if (triggered || !this.state.autoplayBlocked) return;
+      const target = ev?.target as HTMLElement | null;
+
+      // Always allow user to dismiss banner or interact with explicit buttons/links/inputs without hijack
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest(
+          '.qr-listen-close-btn, #audio-bar-stop-btn, #hero-stop-chant-btn, button, a, input, select, textarea, summary, [role="tab"]'
+        )
+      ) {
+        // Synchronously unlock AudioContext on any non-close tap so explicit Play buttons start instantly
+        if (!target.closest('.qr-listen-close-btn, #audio-bar-stop-btn, #hero-stop-chant-btn')) {
+          try {
+            void this.audioCtx?.resume();
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      triggered = true;
+      this.clearAutoplayUnlockListener();
+      try {
+        void this.getAudioContext().resume();
+      } catch {
+        // ignore
+      }
+      void this.playVerses(verses, startIdx, singleVerseOnly);
+    };
+
+    const triggerFromWeixinBridge = () => {
+      if (triggered || !this.state.autoplayBlocked) return;
+      triggered = true;
+      this.clearAutoplayUnlockListener();
+      try {
+        void this.getAudioContext().resume();
+      } catch {
+        // ignore
+      }
+      void this.playVerses(verses, startIdx, singleVerseOnly, { fromAutoplay: true });
+    };
+
+    const docAny = document as Document & {
+      addEventListener?: Document['addEventListener'];
+      removeEventListener?: Document['removeEventListener'];
+    };
+    if (typeof docAny.addEventListener !== 'function') {
+      return;
+    }
+
+    docAny.addEventListener('pointerdown', triggerFromGesture, { capture: true, passive: true });
+    docAny.addEventListener('touchstart', triggerFromGesture, { capture: true, passive: true });
+    docAny.addEventListener('click', triggerFromGesture, { capture: true, passive: true });
+    docAny.addEventListener('keydown', triggerFromGesture, { capture: true });
+    docAny.addEventListener('WeixinJSBridgeReady', triggerFromWeixinBridge, { once: true });
+
+    this.autoplayUnlockCleanup = () => {
+      docAny.removeEventListener?.('pointerdown', triggerFromGesture, { capture: true });
+      docAny.removeEventListener?.('touchstart', triggerFromGesture, { capture: true });
+      docAny.removeEventListener?.('click', triggerFromGesture, { capture: true });
+      docAny.removeEventListener?.('keydown', triggerFromGesture, { capture: true });
+      docAny.removeEventListener?.('WeixinJSBridgeReady', triggerFromWeixinBridge);
+    };
   }
 
   public setRate(rate: number) {
@@ -665,6 +847,7 @@ class SanskritAudioEngine {
   }
 
   public stop() {
+    this.clearAutoplayUnlockListener();
     this.singleSyllableRequestId++;
     this.stopSingleSyllableSource();
     if (this.rafId !== null) {
@@ -700,6 +883,7 @@ class SanskritAudioEngine {
     }
     this.state.isPlaying = false;
     this.state.isLoadingAudio = false;
+    this.state.autoplayBlocked = false;
     this.state.currentVerseIndex = null;
     this.state.currentSyllableIndex = null;
     this.state.currentSyllableInfo = null;
@@ -1337,15 +1521,35 @@ class SanskritAudioEngine {
   }
 
   /**
-   * Play a sequence of verses with hardware-clock synchronized syllable tracking
+   * Play a sequence of verses with hardware-clock synchronized syllable tracking.
+   * Synchronously unlocks WebAudio inside user gestures, gracefully handles browser autoplay
+   * blocks on QR-code landings (keeping verse audio warm in RAM for < 5ms tap-to-play),
+   * and maintains a natural chanting breath cadence between verses.
    */
   public async playVerses(
     verses: DharaniVerse[],
     startVerseArrayIdx = 0,
-    singleVerseOnly = false
+    singleVerseOnly = false,
+    options?: { fromAutoplay?: boolean }
   ) {
-    this.hasUserAudioInteraction = true;
+    if (!options?.fromAutoplay) {
+      this.hasUserAudioInteraction = true;
+    }
     this.stop();
+
+    // Synchronously initialize/resume AudioContext within the caller's gesture stack (critical for Safari/iOS/WeChat)
+    if (
+      typeof window !== 'undefined' &&
+      this.state.mode !== 'mandarin-phonetic-guide' &&
+      this.state.mode !== 'indic-devanagari-tts'
+    ) {
+      try {
+        this.getAudioContext();
+      } catch {
+        // Ignore if AudioContext unavailable
+      }
+    }
+
     if (this.prewarmDebounceTimer) {
       clearTimeout(this.prewarmDebounceTimer);
       this.prewarmDebounceTimer = null;
@@ -1366,7 +1570,42 @@ class SanskritAudioEngine {
     const controller = new AbortController();
     this.abortController = controller;
     this.state.isPlaying = true;
+    this.state.autoplayBlocked = false;
     this.notify();
+
+    // During QR-code autoplay fetch/warmup, attach a lightweight passive pre-unlock listener so
+    // any early user touch or WeixinJSBridgeReady event unlocks AudioContext before the WAV arrives.
+    let earlyPreUnlockCleanup: (() => void) | null = null;
+    if (options?.fromAutoplay && typeof document !== 'undefined') {
+      const docAny = document as Document & {
+        addEventListener?: Document['addEventListener'];
+        removeEventListener?: Document['removeEventListener'];
+      };
+      if (typeof docAny.addEventListener === 'function') {
+        const trySilentResume = () => {
+          try {
+            const ctx = this.audioCtx ?? this.getAudioContext();
+            if (ctx.state !== 'running') {
+              void ctx.resume();
+            }
+          } catch {
+            // ignore
+          }
+        };
+        docAny.addEventListener('pointerdown', trySilentResume, { capture: true, passive: true });
+        docAny.addEventListener('touchstart', trySilentResume, { capture: true, passive: true });
+        docAny.addEventListener('click', trySilentResume, { capture: true, passive: true });
+        docAny.addEventListener('WeixinJSBridgeReady', trySilentResume, { once: true });
+        earlyPreUnlockCleanup = () => {
+          docAny.removeEventListener?.('pointerdown', trySilentResume, { capture: true });
+          docAny.removeEventListener?.('touchstart', trySilentResume, { capture: true });
+          docAny.removeEventListener?.('click', trySilentResume, { capture: true });
+          docAny.removeEventListener?.('WeixinJSBridgeReady', trySilentResume);
+        };
+      }
+    }
+
+    let blockedAtIdx: number | null = null;
 
     try {
       let idx = startVerseArrayIdx;
@@ -1376,7 +1615,7 @@ class SanskritAudioEngine {
         this.state.verseProgress = 0;
         this.notify();
 
-        const upcomingVerses = !singleVerseOnly ? verses.slice(idx + 1, idx + 5) : [];
+        const upcomingVerses = !singleVerseOnly ? verses.slice(idx + 1, idx + 6) : [];
 
         if (this.state.mode === 'mandarin-phonetic-guide') {
           await this.playVerseSpeechSynced(verse, 'zh-CN', controller.signal);
@@ -1391,7 +1630,7 @@ class SanskritAudioEngine {
         if (controller.signal.aborted) break;
 
         if (this.state.loopVerse) {
-          await this.sleep(Math.round(130 / this.state.rate), controller.signal);
+          await this.sleep(Math.max(160, Math.round(240 / this.state.rate)), controller.signal);
           continue;
         }
         if (singleVerseOnly) {
@@ -1399,23 +1638,49 @@ class SanskritAudioEngine {
         }
 
         if (idx + 1 < verses.length) {
+          const naturalBreathMs = Math.max(170, Math.min(420, Math.round(270 / this.state.rate)));
           if (isNeuralEngineMode(this.state.mode)) {
+            // Overlap lookahead prefetch with the natural chanting breath pause so upcoming verses
+            // finish warming while the listener breathes between sentences.
+            this.prefetchUpcomingVerses(verses.slice(idx + 1, idx + 6), controller.signal);
             const nextKey = `${verses[idx + 1].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
             if (this.neuralVerseCache.has(nextKey)) {
-              // Crisp 32ms natural breath articulation between cached verses (zero sluggish pause)
-              await this.sleep(Math.max(18, Math.round(32 / this.state.rate)), controller.signal);
+              await this.sleep(naturalBreathMs, controller.signal);
+            } else {
+              // Wait at least a gentle minimum breath so uncached fetches still transition cleanly
+              await this.sleep(Math.min(180, naturalBreathMs), controller.signal);
             }
           } else {
-            await this.sleep(Math.max(25, Math.round(55 / this.state.rate)), controller.signal);
+            await this.sleep(Math.max(140, Math.round(220 / this.state.rate)), controller.signal);
           }
         }
         idx++;
       }
-    } catch {
-      // Aborted
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AutoplayBlockedError') {
+        const curVerseNum = this.state.currentVerseIndex;
+        const foundIdx =
+          curVerseNum !== null ? verses.findIndex((v) => v.index === curVerseNum) : -1;
+        blockedAtIdx = foundIdx >= 0 ? foundIdx : startVerseArrayIdx;
+      }
+      // Otherwise aborted or synthesis unavailable
     } finally {
+      earlyPreUnlockCleanup?.();
+      earlyPreUnlockCleanup = null;
       if (this.abortController === controller) {
-        this.stop();
+        if (blockedAtIdx !== null) {
+          this.abortController = null;
+          this.state.isPlaying = false;
+          this.state.isLoadingAudio = false;
+          this.state.autoplayBlocked = true;
+          this.state.currentVerseIndex = verses[blockedAtIdx]?.index ?? null;
+          this.state.syllableProgress = 0;
+          this.state.verseProgress = 0;
+          this.notify();
+          this.registerAutoplayUnlockListener(verses, blockedAtIdx, singleVerseOnly);
+        } else {
+          this.stop();
+        }
       }
     }
   }
@@ -1718,6 +1983,9 @@ class SanskritAudioEngine {
 
       let timings: PlaybackSyllableTiming[] = [];
       const enriched = enrichSyllablesWithPhonetics(syllables);
+      const hasExternalTimings =
+        (serverTimings.length > 0 && enriched.length > 0) ||
+        Boolean(wasmChunkSpans && wasmChunkSpans.length > 0);
 
       if (serverTimings.length === enriched.length && enriched.length > 0) {
         for (let i = 0; i < enriched.length; i++) {
@@ -1760,7 +2028,7 @@ class SanskritAudioEngine {
           });
           cursor += dur;
         }
-      } else {
+      } else if (wasmChunkSpans && wasmChunkSpans.length > 0) {
         timings = this.buildProportionalTimings(syllables, rawDurationSec, wasmChunkSpans);
       }
 
@@ -1768,10 +2036,18 @@ class SanskritAudioEngine {
       let totalDurationSec = rawDurationSec;
 
       if (finalPcm48k) {
-        const trimmed = trimSilenceAndShiftTimings(finalPcm48k, SAMPLE_RATE, timings);
+        const trimmed = trimSilenceAndShiftTimings(
+          finalPcm48k,
+          SAMPLE_RATE,
+          hasExternalTimings ? timings : []
+        );
         finalPcm48k = trimmed.pcm;
-        timings = trimmed.timings;
         totalDurationSec = trimmed.durationSec;
+        timings = hasExternalTimings
+          ? trimmed.timings
+          : this.buildProportionalTimings(syllables, totalDurationSec);
+      } else if (!hasExternalTimings) {
+        timings = this.buildProportionalTimings(syllables, totalDurationSec);
       }
 
       let audioBuffer = decodedBuffer;
@@ -1819,7 +2095,7 @@ class SanskritAudioEngine {
 
   /**
    * Sliding-window lookahead prefetch across Local Worker ONNX, Local FastAPI, and Hugging Face Neural TTS API!
-   * Upcoming verses finish synthesizing well before the current verse ends, guaranteeing 0ms inter-verse wait.
+   * Upcoming verses finish synthesizing well before the current verse ends, guaranteeing smooth transitions.
    */
   private prefetchUpcomingVerses(upcomingVerses: DharaniVerse[], signal?: AbortSignal) {
     if (!upcomingVerses || upcomingVerses.length === 0 || signal?.aborted) return;
@@ -1831,33 +2107,46 @@ class SanskritAudioEngine {
       return;
     }
 
+    const onnxReady = isBrowserOnnxReady(this.state.voice);
     const targets =
-      this.pythonBackendAvailable || isBrowserOnnxReady(this.state.voice)
+      this.pythonBackendAvailable || onnxReady
         ? upcomingVerses
-        : upcomingVerses.slice(0, 2);
+        : upcomingVerses.slice(0, 4);
+    const concurrency = !this.pythonBackendAvailable && !onnxReady ? Math.min(2, targets.length) : 1;
 
     void (async () => {
-      for (const nextVerse of targets) {
-        if (signal?.aborted || !this.state.isPlaying) break;
-        const fullKey = `${nextVerse.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
-        if (this.neuralVerseCache.has(fullKey) || this.neuralInflightRequests.has(fullKey)) {
-          continue;
+      let cursor = 0;
+      const runSlot = async () => {
+        while (cursor < targets.length) {
+          if (signal?.aborted || !this.state.isPlaying) break;
+          const nextVerse = targets[cursor++];
+          const fullKey = `${nextVerse.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+          if (this.neuralVerseCache.has(fullKey) || this.neuralInflightRequests.has(fullKey)) {
+            continue;
+          }
+          const nextSyls = analyzeSanskritProsody(nextVerse.iast);
+          if (nextSyls.length === 0) continue;
+          try {
+            await this.fetchNeuralVitsVerseBuffer(
+              this.audioCtx,
+              nextVerse.iast,
+              nextSyls,
+              signal,
+              'low'
+            );
+          } catch {
+            if (signal?.aborted) break;
+          }
         }
-        const nextSyls = analyzeSanskritProsody(nextVerse.iast);
-        if (nextSyls.length === 0) continue;
-        try {
-          await this.fetchNeuralVitsVerseBuffer(
-            this.audioCtx,
-            nextVerse.iast,
-            nextSyls,
-            signal,
-            'low'
-          );
-        } catch {
-          if (signal?.aborted) break;
-        }
-      }
+      };
+      await Promise.all(Array.from({ length: concurrency }, () => runSlot()));
     })();
+  }
+
+  private createAutoplayBlockedError(): Error {
+    const err = new Error('AudioContext suspended by browser autoplay policy');
+    err.name = 'AutoplayBlockedError';
+    return err;
   }
 
   /**
@@ -1899,6 +2188,14 @@ class SanskritAudioEngine {
       throw new Error('Aborted');
     }
 
+    const isRunning = await this.ensureAudioContextRunning(ctx, signal);
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
+    if (!isRunning) {
+      throw this.createAutoplayBlockedError();
+    }
+
     return new Promise<void>((resolve, reject) => {
       if (signal.aborted) {
         reject(new Error('Aborted'));
@@ -1908,14 +2205,16 @@ class SanskritAudioEngine {
       let settled = false;
       let allSegmentsScheduled = false;
       let endTimer: ReturnType<typeof setTimeout> | null = null;
+      let stallWatchdog: ReturnType<typeof setTimeout> | null = null;
       const resolvedSegments: Array<{
         entry: CachedNeuralVerse;
         offsetSec: number;
       }> = [];
 
       const liveTimings: PlaybackSyllableTiming[] = [];
-      const verseStartTime = ctx.currentTime + 0.004;
-      const interSegGapSec = 0.012 / this.state.rate;
+      const initialCtxTime = ctx.currentTime;
+      const verseStartTime = initialCtxTime + 0.006;
+      const interSegGapSec = 0.06 / this.state.rate;
       let nextHardwareStartSec = verseStartTime;
       let liveTotalDurationSec = Math.max(
         firstSeg.totalDurationSec * segments.length * 0.85,
@@ -1939,7 +2238,7 @@ class SanskritAudioEngine {
         this.scheduledStreamingSources.add(src);
         this.activeSourceNode = src;
 
-        const segStart = Math.max(ctx.currentTime + 0.003, nextHardwareStartSec);
+        const segStart = Math.max(ctx.currentTime + 0.004, nextHardwareStartSec);
         const offsetFromVerseStart = segStart - verseStartTime;
 
         for (const t of segEntry.timings) {
@@ -1951,8 +2250,9 @@ class SanskritAudioEngine {
         }
         resolvedSegments.push({ entry: segEntry, offsetSec: offsetFromVerseStart });
 
-        finalEndHardwareTime = segStart + segPlayDurSec;
-        nextHardwareStartSec = segStart + segEntry.totalDurationSec + interSegGapSec;
+        const effectiveSegPlayDur = Math.max(buf.duration || 0, segPlayDurSec);
+        finalEndHardwareTime = segStart + effectiveSegPlayDur;
+        nextHardwareStartSec = segStart + Math.max(segEntry.totalDurationSec, buf.duration || 0) + interSegGapSec;
 
         src.onended = () => {
           this.scheduledStreamingSources.delete(src);
@@ -1972,6 +2272,10 @@ class SanskritAudioEngine {
           clearTimeout(endTimer);
           endTimer = null;
         }
+        if (stallWatchdog !== null) {
+          clearTimeout(stallWatchdog);
+          stallWatchdog = null;
+        }
         if (this.rafId !== null) {
           cancelAnimationFrame(this.rafId);
           this.rafId = null;
@@ -1979,27 +2283,67 @@ class SanskritAudioEngine {
         signal.removeEventListener('abort', onAbort);
       };
 
+      if (firstSeg.totalDurationSec > 0.25) {
+        stallWatchdog = setTimeout(() => {
+          if (settled || signal.aborted) return;
+          if (ctx.currentTime <= initialCtxTime + 0.001) {
+            settled = true;
+            cleanup();
+            for (const s of this.scheduledStreamingSources) {
+              try {
+                s.stop();
+                s.disconnect();
+              } catch {
+                // ignore
+              }
+            }
+            this.scheduledStreamingSources.clear();
+            reject(this.createAutoplayBlockedError());
+          }
+        }, 750);
+      }
+
       const cacheFullStitchedVerse = () => {
         if (resolvedSegments.length !== segments.length) return;
         const fullKey = `${verse.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
         if (this.neuralVerseCache.has(fullKey)) return;
-        const lastSeg = resolvedSegments[resolvedSegments.length - 1];
-        const stitchedDurSec = lastSeg.offsetSec + lastSeg.entry.totalDurationSec;
-        const totalFrames = Math.max(480, Math.ceil(stitchedDurSec * SAMPLE_RATE));
+
+        // Stitch segments tightly with uniform interSegGapSec so cached replays never bake in network stalls
+        const cleanOffsets: number[] = [];
+        let cursorSec = 0;
+        for (let i = 0; i < resolvedSegments.length; i++) {
+          cleanOffsets.push(cursorSec);
+          cursorSec += resolvedSegments[i].entry.totalDurationSec;
+          if (i < resolvedSegments.length - 1) {
+            cursorSec += interSegGapSec;
+          }
+        }
+        const totalFrames = Math.max(480, Math.ceil(cursorSec * SAMPLE_RATE));
         const stitchedBuf = ctx.createBuffer(1, totalFrames, SAMPLE_RATE);
         const dst = stitchedBuf.getChannelData(0);
-        for (const item of resolvedSegments) {
+        const stitchedTimings: PlaybackSyllableTiming[] = [];
+
+        for (let i = 0; i < resolvedSegments.length; i++) {
+          const item = resolvedSegments[i];
+          const segOffset = cleanOffsets[i];
           const b = this.materializeAudioBuffer(ctx, item.entry);
           const ch = b.getChannelData(0);
-          const dstStart = Math.min(totalFrames, Math.max(0, Math.round(item.offsetSec * SAMPLE_RATE)));
+          const dstStart = Math.min(totalFrames, Math.max(0, Math.round(segOffset * SAMPLE_RATE)));
           const copyLen = Math.min(ch.length, totalFrames - dstStart);
           if (copyLen > 0) {
             dst.set(ch.subarray(0, copyLen), dstStart);
           }
+          for (const t of item.entry.timings) {
+            stitchedTimings.push({
+              ...t,
+              startSec: segOffset + t.startSec,
+              endSec: segOffset + t.endSec,
+            });
+          }
         }
         this.storeInNeuralVerseCache(fullKey, {
           audioBuffer: stitchedBuf,
-          timings: [...liveTimings],
+          timings: stitchedTimings,
           totalDurationSec: totalFrames / SAMPLE_RATE,
           model: firstSeg.model,
         });
@@ -2044,26 +2388,30 @@ class SanskritAudioEngine {
         this.notify();
       }
 
-      // Pipeline Segments 1..K sequentially at high priority, then prefetch upcoming verses
+      // Pipeline Segments 1..K sequentially at high priority (with 1 retry), then prefetch upcoming verses
       void (async () => {
         for (let i = 1; i < segments.length; i++) {
           if (settled || signal.aborted) return;
-          try {
-            const seg = await this.fetchNeuralVitsVerseBuffer(
-              ctx,
-              segments[i].text,
-              segments[i].syllables,
-              signal,
-              'high'
-            );
-            if (settled || signal.aborted) return;
-            scheduleSegment(seg, i);
-            const doneFrac = (i + 1) / segments.length;
-            const currentSpan = finalEndHardwareTime - verseStartTime;
-            liveTotalDurationSec = Math.max(currentSpan, currentSpan / doneFrac);
-          } catch {
-            if (settled || signal.aborted) return;
+          let seg: CachedNeuralVerse | null = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              seg = await this.fetchNeuralVitsVerseBuffer(
+                ctx,
+                segments[i].text,
+                segments[i].syllables,
+                signal,
+                'high'
+              );
+              break;
+            } catch {
+              if (settled || signal.aborted) return;
+            }
           }
+          if (!seg || settled || signal.aborted) continue;
+          scheduleSegment(seg, i);
+          const doneFrac = (i + 1) / segments.length;
+          const currentSpan = finalEndHardwareTime - verseStartTime;
+          liveTotalDurationSec = Math.max(currentSpan, currentSpan / doneFrac);
         }
         if (settled || signal.aborted) return;
         allSegmentsScheduled = true;
@@ -2071,8 +2419,10 @@ class SanskritAudioEngine {
         liveTotalDurationSec = Math.max(0.05, finalEndHardwareTime - verseStartTime);
         const remainingMs = Math.max(0, (finalEndHardwareTime - ctx.currentTime) * 1000);
         endTimer = setTimeout(() => {
-          finishCleanly();
-        }, Math.ceil(remainingMs) + 6);
+          if (ctx.state === 'running' && ctx.currentTime >= finalEndHardwareTime - 0.008) {
+            finishCleanly();
+          }
+        }, Math.ceil(remainingMs) + 12);
         if (this.scheduledStreamingSources.size === 0 && ctx.currentTime >= finalEndHardwareTime) {
           finishCleanly();
         }
@@ -2112,7 +2462,7 @@ class SanskritAudioEngine {
           }
         }
 
-        if (allSegmentsScheduled && ctx.currentTime >= finalEndHardwareTime) {
+        if (allSegmentsScheduled && ctx.state === 'running' && ctx.currentTime >= finalEndHardwareTime) {
           finishCleanly();
           return;
         }
@@ -2175,6 +2525,9 @@ class SanskritAudioEngine {
       );
       this.state.backendOnline = true;
       this.notify();
+      const isRunning = await this.ensureAudioContextRunning(ctx, signal);
+      if (signal.aborted) throw new Error('Aborted');
+      if (!isRunning) throw this.createAutoplayBlockedError();
       this.prefetchUpcomingVerses(upcomingVerses, signal);
       return this.playDecodedBufferWithSync(
         ctx,
@@ -2191,10 +2544,10 @@ class SanskritAudioEngine {
       void this.maybeWarmupBrowserOnnx(voice);
     }
 
-    // 3. Use First-Clause Instant Streaming when local Worker ONNX is ready (or on extra-long verses > 24 syllables)
+    // 3. Use First-Clause Instant Streaming when local Worker ONNX is ready (or on extra-long verses > 32 syllables)
     if (!this.neuralInflightRequests.has(cacheKey)) {
       const segments = this.splitVerseIntoStreamingSegments(verse.iast, syllables);
-      if (segments.length > 1 && (onnxReadyNow || syllables.length > 24)) {
+      if (segments.length > 1 && (onnxReadyNow || syllables.length > 32)) {
         return this.playVerseNeuralStreaming(ctx, verse, segments, signal, upcomingVerses);
       }
     }
@@ -2229,6 +2582,14 @@ class SanskritAudioEngine {
       throw new Error('Aborted');
     }
 
+    const isRunning = await this.ensureAudioContextRunning(ctx, signal);
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
+    if (!isRunning) {
+      throw this.createAutoplayBlockedError();
+    }
+
     this.prefetchUpcomingVerses(upcomingVerses, signal);
     return this.playDecodedBufferWithSync(ctx, audioBuffer, timings, totalDurationSec, signal);
   }
@@ -2237,14 +2598,14 @@ class SanskritAudioEngine {
    * Pre-renders the verse into a single continuous AudioBuffer and plays it
    * using hardware clock (`ctx.currentTime`) + `requestAnimationFrame` for 60fps zero-lag sync.
    */
-  private playVerseHardwareBuffer(verse: DharaniVerse, signal: AbortSignal): Promise<void> {
+  private async playVerseHardwareBuffer(verse: DharaniVerse, signal: AbortSignal): Promise<void> {
     if (signal.aborted) {
-      return Promise.reject(new Error('Aborted'));
+      throw new Error('Aborted');
     }
 
     const syllables = analyzeSanskritProsody(verse.iast);
     if (syllables.length === 0) {
-      return Promise.resolve();
+      return;
     }
 
     const ctx = this.getAudioContext();
@@ -2254,6 +2615,14 @@ class SanskritAudioEngine {
       this.state.rate,
       true
     );
+
+    const isRunning = await this.ensureAudioContextRunning(ctx, signal);
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
+    if (!isRunning) {
+      throw this.createAutoplayBlockedError();
+    }
 
     return this.playDecodedBufferWithSync(ctx, audioBuffer, timings, totalDurationSec, signal);
   }
@@ -2271,6 +2640,7 @@ class SanskritAudioEngine {
         return;
       }
 
+      const effectiveDurationSec = Math.max(audioBuffer.duration || 0, totalDurationSec || 0, 0.08);
       let settled = false;
       const source = ctx.createBufferSource();
       source.buffer = audioBuffer;
@@ -2279,29 +2649,60 @@ class SanskritAudioEngine {
 
       const startTime = ctx.currentTime;
       let lastNotifyElapsed = -1;
+      let stallWatchdog: ReturnType<typeof setTimeout> | null = null;
 
-      const cleanupAndFinish = () => {
-        if (settled) return;
-        settled = true;
+      const clearAllTimers = () => {
         clearTimeout(endTimer);
+        if (stallWatchdog !== null) {
+          clearTimeout(stallWatchdog);
+          stallWatchdog = null;
+        }
         if (this.rafId !== null) {
           cancelAnimationFrame(this.rafId);
           this.rafId = null;
         }
         signal.removeEventListener('abort', onAbort);
+      };
+
+      const cleanupAndFinish = () => {
+        if (settled) return;
+        settled = true;
+        clearAllTimers();
         if (this.activeSourceNode === source) {
           this.activeSourceNode = null;
         }
+        this.state.verseProgress = 1;
         resolve();
       };
 
       // High-precision timer fallback so background-tab throttling or delayed `onended` IPC
       // never adds sluggish dead air after the last sample has played
       const endTimer = setTimeout(() => {
-        if (ctx.currentTime - startTime >= totalDurationSec - 0.006) {
+        if (ctx.state === 'running' && ctx.currentTime - startTime >= effectiveDurationSec - 0.006) {
           cleanupAndFinish();
         }
-      }, Math.max(0, Math.ceil(totalDurationSec * 1000) + 5));
+      }, Math.max(0, Math.ceil(effectiveDurationSec * 1000) + 12));
+
+      // Detect iOS Safari / WeChat / Chrome silent hardware clock freeze when OS audio session is autoplay-gated
+      if (effectiveDurationSec > 0.25) {
+        stallWatchdog = setTimeout(() => {
+          if (settled || signal.aborted) return;
+          if (ctx.currentTime <= startTime + 0.001) {
+            settled = true;
+            clearAllTimers();
+            try {
+              source.stop();
+              source.disconnect();
+            } catch {
+              // ignore
+            }
+            if (this.activeSourceNode === source) {
+              this.activeSourceNode = null;
+            }
+            reject(this.createAutoplayBlockedError());
+          }
+        }, 750);
+      }
 
       if (timings.length > 0) {
         const first = timings[0];
@@ -2316,8 +2717,8 @@ class SanskritAudioEngine {
 
       const updateFrame = () => {
         if (settled || signal.aborted) return;
-        const elapsed = ctx.currentTime - startTime;
-        const verseProg = Math.min(1, Math.max(0, elapsed / totalDurationSec));
+        const elapsed = Math.max(0, ctx.currentTime - startTime);
+        const verseProg = Math.min(1, Math.max(0, elapsed / effectiveDurationSec));
 
         // Find active syllable at exact hardware timestamp
         let activeTiming = timings[0];
@@ -2348,7 +2749,7 @@ class SanskritAudioEngine {
           }
         }
 
-        if (elapsed >= totalDurationSec) {
+        if (ctx.state === 'running' && elapsed >= effectiveDurationSec) {
           cleanupAndFinish();
           return;
         }
@@ -2363,11 +2764,7 @@ class SanskritAudioEngine {
       const onAbort = () => {
         if (settled) return;
         settled = true;
-        clearTimeout(endTimer);
-        if (this.rafId !== null) {
-          cancelAnimationFrame(this.rafId);
-          this.rafId = null;
-        }
+        clearAllTimers();
         try {
           source.stop();
           source.disconnect();

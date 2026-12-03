@@ -1091,6 +1091,21 @@
   border-bottom: 2px dashed var(--prov-ref-border);
 }
 
+.inline-syl-token.active-spoken .prov-seg-orig,
+.inline-syl-token.active-spoken .prov-seg-ref {
+  color: #ffffff !important;
+  background: transparent !important;
+  text-decoration-color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.script-content-classical-zh.classical-inline-strip {
+  gap: 0.14rem 0.16rem;
+}
+
+.script-content-classical-zh.classical-inline-strip .inline-syl-token {
+  padding: 0.04rem 0.2rem;
+}
+
 .script-row.is-original-row .script-content-phonetic-zh {
   border-left: 3.5px solid var(--accent-jade);
 }

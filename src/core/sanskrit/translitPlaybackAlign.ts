@@ -1,0 +1,344 @@
+/**
+ * src/core/sanskrit/translitPlaybackAlign.ts
+ *
+ * Aligns Classical Chinese transliteration (`古汉语音译`), custom Modern Mandarin phonetic guides
+ * (`梵音拼读`), and verbatim original Siddhaṃ / Devanāgarī strings onto Sanskrit prosodic syllables
+ * (`SyllableAnalysis[]`) so EVERY transliteration & script row highlights accurately in real time
+ * during 48kHz audio recitation.
+ */
+
+import type { SyllableAnalysis } from './prosody';
+
+export interface AlignedTranslitToken {
+  kind: 'token' | 'separator';
+  text: string;
+  firstSylIndex: number;
+  lastSylIndex: number;
+  iastToSpeak: string;
+}
+
+const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥，。、；：！？「」『』《》〈〉【】·•]+$/u;
+const INLINE_NOTE_RE = /^(?:（[^）]{1,8}）|\([^)]{1,8}\))/u;
+const CONJUNCT_ONSET_OR_CODA_RE =
+  /(?:kṣ|jñ|pr|tr|dr|kr|gr|br|bh|dh|gh|ch|jh|ṭh|ḍh|th|ph|śr|ṣṭ|st|sp|sk|sv|tv|dv|nv|sm|sn|sy|ty|dy|vy|py|my|ny|ry|ly|hy|bhy|kṣm|str|ndr|nt|nd|mb|mp|ṅg|ṅk|ñc|ñj|ṇṭ|ṇḍ|rk|rg|rt|rd|rp|rb|rm|rv|rś|rṣ|rs)/i;
+
+interface ClassicalAtom {
+  kind: 'phonetic' | 'separator';
+  text: string;
+}
+
+/**
+ * Splits a Classical Chinese transliteration line (e.g. `曩莫薩嚩沒䭾冐地薩怛吠毗藥` or
+ * `薩怛嚩（二合）野，摩訶`) into codepoint-safe phonetic glyph atoms (keeping inline phonetic
+ * notes like `（二合）` attached to their preceding glyph) and punctuation/space separators.
+ */
+function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
+  const atoms: ClassicalAtom[] = [];
+  const chars = Array.from(classicalZh);
+  let i = 0;
+
+  while (i < chars.length) {
+    const rest = chars.slice(i).join('');
+    const noteMatch = rest.match(INLINE_NOTE_RE);
+    if (noteMatch) {
+      const noteText = noteMatch[0];
+      const noteLen = Array.from(noteText).length;
+      const last = atoms[atoms.length - 1];
+      if (last && last.kind === 'phonetic') {
+        last.text += noteText;
+      } else {
+        atoms.push({ kind: 'separator', text: noteText });
+      }
+      i += noteLen;
+      continue;
+    }
+
+    const ch = chars[i];
+    if (SEPARATORS_RE.test(ch)) {
+      const last = atoms[atoms.length - 1];
+      if (last && last.kind === 'separator') {
+        last.text += ch;
+      } else {
+        atoms.push({ kind: 'separator', text: ch });
+      }
+      i++;
+      continue;
+    }
+
+    atoms.push({ kind: 'phonetic', text: ch });
+    i++;
+  }
+
+  return atoms;
+}
+
+function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): number {
+  const raw = (syl.iast || '').toLowerCase();
+  let score = 0;
+  // Strong conjunct clusters (e.g. śrā -> 室囉, bhyaḥ -> 毗藥, kṣa -> 乞叉, sat -> 薩怛)
+  const cleanAlpha = raw.replace(/[^a-zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]/g, '');
+  const consonantRuns = cleanAlpha.split(/[aāiīuūṛṝḷḹeēoō]+/).filter(Boolean);
+  for (const run of consonantRuns) {
+    // Strip aspirated digraphs counted as single consonants first when estimating cluster length
+    const reduced = run.replace(/(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh)/g, 'C');
+    if (reduced.length >= 2) {
+      score += 3 + (reduced.length - 2) * 1.5;
+    }
+  }
+  if (CONJUNCT_ONSET_OR_CODA_RE.test(cleanAlpha)) {
+    score += 2;
+  }
+  if (/[ṃṁḥ]$/.test(cleanAlpha)) {
+    score += 0.6;
+  }
+  if (syl.weight === 'guru') {
+    score += 0.35;
+  }
+  return score;
+}
+
+/**
+ * Aligns a Classical Chinese transliteration string onto Sanskrit prosodic syllables so
+ * every syllable index highlights the corresponding Chinese transliteration character(s).
+ */
+export function alignClassicalTranslitToSyllables(
+  classicalZh: string,
+  syllables: SyllableAnalysis[]
+): AlignedTranslitToken[] {
+  const trimmed = (classicalZh || '').trim();
+  if (!trimmed || syllables.length === 0) return [];
+
+  const atoms = tokenizeClassicalTranslit(trimmed);
+  const phoneticIndices: number[] = [];
+  atoms.forEach((a, idx) => {
+    if (a.kind === 'phonetic') phoneticIndices.push(idx);
+  });
+
+  const G = phoneticIndices.length;
+  const S = syllables.length;
+  if (G === 0) {
+    return [
+      {
+        kind: 'token',
+        text: trimmed,
+        firstSylIndex: syllables[0].index,
+        lastSylIndex: syllables[S - 1].index,
+        iastToSpeak: syllables.map((s) => s.iast).join(' '),
+      },
+    ];
+  }
+
+  // Case 1: G >= S -> assign >= 1 Chinese glyph(s) to every Sanskrit syllable
+  if (G >= S) {
+    const alloc = new Array<number>(S).fill(1);
+    let extra = G - S;
+
+    if (extra > 0) {
+      // Score each syllable's conjunct propensity so clusters like `śrā` (`室囉`) & `bhyaḥ` (`毗藥`)
+      // receive the extra Tang/Fangshan transliteration glyphs first.
+      const baseScores = syllables.map((s) => scoreSyllableMultiCharPropensity(s));
+      while (extra > 0) {
+        let bestIdx = 0;
+        let bestScore = -Infinity;
+        for (let i = 0; i < S; i++) {
+          // Diminishing returns once a syllable already holds extra glyphs
+          const effective = baseScores[i] - (alloc[i] - 1) * 2.6;
+          if (effective > bestScore) {
+            bestScore = effective;
+            bestIdx = i;
+          }
+        }
+        alloc[bestIdx] += 1;
+        extra -= 1;
+      }
+    }
+
+    // Build mapping from atom index -> syllable index
+    const atomToSyl = new Map<number, number>();
+    let gCursor = 0;
+    for (let sIdx = 0; sIdx < S; sIdx++) {
+      const count = alloc[sIdx];
+      for (let k = 0; k < count && gCursor < G; k++) {
+        atomToSyl.set(phoneticIndices[gCursor], sIdx);
+        gCursor++;
+      }
+    }
+
+    const result: AlignedTranslitToken[] = [];
+    for (let aIdx = 0; aIdx < atoms.length; aIdx++) {
+      const atom = atoms[aIdx];
+      if (atom.kind === 'separator') {
+        result.push({
+          kind: 'separator',
+          text: atom.text,
+          firstSylIndex: -1,
+          lastSylIndex: -1,
+          iastToSpeak: '',
+        });
+        continue;
+      }
+      const sIdx = atomToSyl.get(aIdx) ?? S - 1;
+      const syl = syllables[sIdx];
+      const prev = result[result.length - 1];
+      if (prev && prev.kind === 'token' && prev.firstSylIndex === syl.index && prev.lastSylIndex === syl.index) {
+        prev.text += atom.text;
+      } else {
+        result.push({
+          kind: 'token',
+          text: atom.text,
+          firstSylIndex: syl.index,
+          lastSylIndex: syl.index,
+          iastToSpeak: syl.iast,
+        });
+      }
+    }
+    return result;
+  }
+
+  // Case 2: G < S -> map each syllable proportionally onto the G Chinese glyphs
+  const glyphSylRange: Array<{ first: number; last: number; iastParts: string[] }> = Array.from(
+    { length: G },
+    () => ({ first: Number.POSITIVE_INFINITY, last: -1, iastParts: [] })
+  );
+
+  for (let sIdx = 0; sIdx < S; sIdx++) {
+    const gIdx = Math.min(G - 1, Math.floor((sIdx * G) / S));
+    const syl = syllables[sIdx];
+    const slot = glyphSylRange[gIdx];
+    if (syl.index < slot.first) slot.first = syl.index;
+    if (syl.index > slot.last) slot.last = syl.index;
+    slot.iastParts.push(syl.iast);
+  }
+
+  const atomToGlyphPos = new Map<number, number>();
+  phoneticIndices.forEach((aIdx, gPos) => atomToGlyphPos.set(aIdx, gPos));
+
+  return atoms.map((atom, aIdx) => {
+    if (atom.kind === 'separator') {
+      return {
+        kind: 'separator',
+        text: atom.text,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        iastToSpeak: '',
+      };
+    }
+    const gPos = atomToGlyphPos.get(aIdx) ?? 0;
+    const slot = glyphSylRange[gPos];
+    return {
+      kind: 'token',
+      text: atom.text,
+      firstSylIndex: Number.isFinite(slot.first) ? slot.first : syllables[0].index,
+      lastSylIndex: slot.last >= 0 ? slot.last : syllables[S - 1].index,
+      iastToSpeak: slot.iastParts.join('') || syllables[0].iast,
+    };
+  });
+}
+
+/**
+ * Aligns an arbitrary whitespace/word-separated transliteration or script string
+ * (such as curated `modernPhoneticZh`, `db-original` Siddhaṃ, or `db-original` Devanāgarī)
+ * onto prosodic syllables so playback ALWAYS highlights the active spoken token cleanly.
+ */
+export function alignWhitespaceTokensToSyllables(
+  rawText: string,
+  syllables: SyllableAnalysis[]
+): AlignedTranslitToken[] {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed || syllables.length === 0) return [];
+
+  // Split by whitespace or middot/danda separators while preserving separators
+  const parts = trimmed.split(/(\s+·\s+|\s+\|\|?\s+|\s+｜\s+|\s+।+\s+|\s+)/u).filter(Boolean);
+  const wordPartIndices: number[] = [];
+  parts.forEach((p, idx) => {
+    if (!SEPARATORS_RE.test(p)) {
+      wordPartIndices.push(idx);
+    }
+  });
+
+  if (wordPartIndices.length === 0) return [];
+
+  // Group syllables by orthographic wordIndex (matching whitespace-delimited Sanskrit words)
+  const wordGroups: Array<{ firstSylIndex: number; lastSylIndex: number; iast: string }> = [];
+  let lastWordKey: number | null = null;
+  for (const s of syllables) {
+    const wk = s.wordIndex ?? s.subwordIndex ?? s.index;
+    const last = wordGroups[wordGroups.length - 1];
+    if (last && lastWordKey === wk) {
+      last.lastSylIndex = s.index;
+      last.iast += s.iast;
+    } else {
+      lastWordKey = wk;
+      wordGroups.push({
+        firstSylIndex: s.index,
+        lastSylIndex: s.index,
+        iast: s.iast,
+      });
+    }
+  }
+
+  const W = wordPartIndices.length;
+  const G = wordGroups.length;
+  const S = syllables.length;
+  const partMapping = new Map<number, { first: number; last: number; iast: string }>();
+
+  if (W === G) {
+    for (let i = 0; i < W; i++) {
+      partMapping.set(wordPartIndices[i], {
+        first: wordGroups[i].firstSylIndex,
+        last: wordGroups[i].lastSylIndex,
+        iast: wordGroups[i].iast,
+      });
+    }
+  } else if (W >= S) {
+    for (let i = 0; i < W; i++) {
+      const sIdx = Math.min(S - 1, Math.floor((i * S) / W));
+      partMapping.set(wordPartIndices[i], {
+        first: syllables[sIdx].index,
+        last: syllables[sIdx].index,
+        iast: syllables[sIdx].iast,
+      });
+    }
+  } else {
+    const buckets: Array<{ first: number; last: number; iastParts: string[] }> = Array.from(
+      { length: W },
+      () => ({ first: Number.POSITIVE_INFINITY, last: -1, iastParts: [] })
+    );
+    for (let sIdx = 0; sIdx < S; sIdx++) {
+      const wPos = Math.min(W - 1, Math.floor((sIdx * W) / S));
+      const syl = syllables[sIdx];
+      const b = buckets[wPos];
+      if (syl.index < b.first) b.first = syl.index;
+      if (syl.index > b.last) b.last = syl.index;
+      b.iastParts.push(syl.iast);
+    }
+    for (let i = 0; i < W; i++) {
+      const b = buckets[i];
+      partMapping.set(wordPartIndices[i], {
+        first: Number.isFinite(b.first) ? b.first : syllables[0].index,
+        last: b.last >= 0 ? b.last : syllables[S - 1].index,
+        iast: b.iastParts.join('') || syllables[0].iast,
+      });
+    }
+  }
+
+  return parts.map((p, idx) => {
+    const mapped = partMapping.get(idx);
+    if (!mapped) {
+      return {
+        kind: 'separator',
+        text: p,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        iastToSpeak: '',
+      };
+    }
+    return {
+      kind: 'token',
+      text: p,
+      firstSylIndex: mapped.first,
+      lastSylIndex: mapped.last,
+      iastToSpeak: mapped.iast,
+    };
+  });
+}

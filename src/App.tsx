@@ -383,8 +383,10 @@ export const App: React.FC = () => {
     [nextNavNonce]
   );
 
+  const handledDeepLinkRef = useRef<boolean>(false);
+
   useEffect(() => {
-    if (!pendingDeepLink) return;
+    if (!pendingDeepLink || handledDeepLinkRef.current) return;
 
     const matched =
       allEntries.find((e) => e.id === pendingDeepLink.entryId) ||
@@ -396,15 +398,21 @@ export const App: React.FC = () => {
         if (canonIdMatch && canonCatalog.length > 0) {
           const foundCanon = canonCatalog.find((c) => c.id === canonIdMatch[1]);
           if (foundCanon) {
+            handledDeepLinkRef.current = true;
             handleOpenCanonScriptureInReader(foundCanon);
             setPendingDeepLink(null);
             return;
           }
         }
+        handledDeepLinkRef.current = true;
         setPendingDeepLink(null);
       }
       return;
     }
+
+    handledDeepLinkRef.current = true;
+    const payload = pendingDeepLink;
+    setPendingDeepLink(null);
 
     setActiveTab('canon-reader');
     setSearchResultsViewOpen(false);
@@ -412,62 +420,52 @@ export const App: React.FC = () => {
     setOnlyBookmarked(false);
     setSelectedEntryId(matched.id);
 
-    if (pendingDeepLink.voice) {
-      sanskritAudioEngine.setVoice(pendingDeepLink.voice);
+    if (payload.voice) {
+      sanskritAudioEngine.setVoice(payload.voice);
     }
-    if (pendingDeepLink.mode) {
-      sanskritAudioEngine.setMode(pendingDeepLink.mode);
+    if (payload.mode) {
+      sanskritAudioEngine.setMode(payload.mode);
     }
 
     const safeVerseIdx =
-      pendingDeepLink.verseIndex !== null &&
-      pendingDeepLink.verseIndex >= 0 &&
-      pendingDeepLink.verseIndex < matched.verses.length
-        ? pendingDeepLink.verseIndex
+      payload.verseIndex !== null &&
+      payload.verseIndex >= 0 &&
+      payload.verseIndex < matched.verses.length
+        ? payload.verseIndex
         : 0;
 
-    if (pendingDeepLink.verseIndex !== null && safeVerseIdx > 0) {
+    if (payload.verseIndex !== null && safeVerseIdx > 0) {
       setReaderNavRequest({
         target: 'verse',
         verseArrayIndex: safeVerseIdx,
         nonce: nextNavNonce(),
       });
     } else {
-      setReaderNavRequest({ target: 'hero', nonce: nextNavNonce() });
+      setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
     }
 
     if (
-      pendingDeepLink.listen &&
+      payload.listen &&
       matched.verses.length > 0 &&
       canChantDharaniEntry(matched)
     ) {
       setQrListenBanner({
         entryId: matched.id,
         startVerseIndex: safeVerseIdx,
-        singleVerse: pendingDeepLink.singleVerse,
+        singleVerse: payload.singleVerse,
       });
-      sanskritAudioEngine.prewarmVerses(matched.verses, Math.max(3, safeVerseIdx + 2));
 
-      const triggerQrPlay = () => {
-        void sanskritAudioEngine.playVerses(
-          matched.verses,
-          safeVerseIdx,
-          pendingDeepLink.singleVerse
-        );
-      };
-
-      const timer = window.setTimeout(triggerQrPlay, 120);
-      return () => window.clearTimeout(timer);
+      // Kick off QR audio immediately without a cancellable effect timeout;
+      // if browser autoplay policy holds AudioContext suspended, the engine buffers the verse
+      // warm in RAM and activates instant 1-tap / WeixinJSBridgeReady unlock instead of stalling.
+      void sanskritAudioEngine.playVerses(
+        matched.verses,
+        safeVerseIdx,
+        payload.singleVerse,
+        { fromAutoplay: true }
+      );
     }
-
-    setPendingDeepLink(null);
   }, [pendingDeepLink, allEntries, customEntries, corpusHydrated, canonCatalog, handleOpenCanonScriptureInReader, nextNavNonce]);
-
-  useEffect(() => {
-    if (pendingDeepLink && activeEntry && activeEntry.id === pendingDeepLink.entryId) {
-      setPendingDeepLink(null);
-    }
-  }, [pendingDeepLink, activeEntry]);
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -1081,6 +1079,13 @@ export const App: React.FC = () => {
                   </span>
                   <div className="qr-listen-text">
                     <strong>《{activeEntry.titleZh}》</strong>
+                    {playbackState.autoplayBlocked ? (
+                      <span style={{ color: 'var(--accent-vermilion)', fontWeight: 600 }}>
+                        音频已就绪 · 轻触屏幕任意处或点击「立即聆听」即刻播放
+                      </span>
+                    ) : playbackState.isLoadingAudio ? (
+                      <span>正在准备 48kHz 梵音…</span>
+                    ) : null}
                   </div>
                 </div>
 
@@ -1097,7 +1102,7 @@ export const App: React.FC = () => {
                   ) : (
                     <button
                       type="button"
-                      className="btn-scholarly primary"
+                      className="btn-scholarly primary qr-listen-play-btn"
                       onClick={() => {
                         setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
                         void sanskritAudioEngine.playVerses(

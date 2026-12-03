@@ -197,6 +197,19 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 {exportingFormat === 'wav' ? expectedWavFileName : expectedMp3FileName}
                 」({exportProgress?.percent ?? 5}%)...
               </div>
+            ) : playbackState.autoplayBlocked ? (
+              <div
+                style={{
+                  fontSize: '0.8rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                ▶ 音频已就绪，请轻触页面或点击「同步跟诵」开始播放
+              </div>
             ) : playbackState.isLoadingAudio ? (
               <div
                 style={{
