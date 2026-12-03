@@ -9,6 +9,10 @@ import {
   searchAllByDatabase,
 } from '../../src/core/search/searchEngine';
 import { filterCatalog } from '../../src/services/canon/canonLibraryService';
+import {
+  lookupCanonicalClustersForQuery,
+  normalizeConcordanceLiteral,
+} from '../../src/core/search/canonicalConcordance';
 import { CbetaSearchResultsView } from '../../src/components/search/CbetaSearchResultsView';
 import type { CanonCatalogItem } from '../../src/core/canon/canonLibraryTypes';
 import type { DharaniEntry } from '../../src/types/kosaTypes';
@@ -24,6 +28,10 @@ const mkCanon = (id: string, title: string, byline: string, dharani = 1, chars =
 });
 
 const REPRESENTATIVE_CBETA_CATALOG: CanonCatalogItem[] = [
+  mkCanon('X13n0283', '楞嚴妙指', '明 釋弘演撰', 0, 222883),
+  mkCanon('X14n0292', '楞嚴經四依解', '明 釋觀衡述', 0, 381426),
+  mkCanon('X16n0314', '楞嚴經妙心疏', '民國 守培疏', 0, 410570),
+  mkCanon('X16n0315', '楞嚴經觀音圓通章講章', '清 續法述', 0, 125000),
   mkCanon('T19n0945', '大佛頂如來密因修證了義諸菩薩萬行首楞嚴經', '唐 般剌密帝譯', 2, 62140),
   mkCanon('T19n0944A', '大佛頂如來放光悉怛多鉢怛囉陀羅尼', '唐 不空譯', 1, 2810),
   mkCanon('T19n0944B', '大佛頂大陀羅尼', '失譯', 1, 1450),
@@ -311,5 +319,66 @@ describe('Pan-Buddhist Canonical Search Recall & Anti-Short-Circuit Regression S
         )
     );
     expect(badHits).toHaveLength(0);
+  });
+
+  it('6. Short 2-char & partial-typing queries (楞严/大白伞/大悲/往生/准提/尊胜/药师/宝箧/法华/华严/地藏/圆觉/维摩/大日/度母/sitatap) immediately surface primary scriptures above late X-commentaries & monastery rituals in top-8 autocomplete', () => {
+    hydrateCanonCatalogForSearch(REPRESENTATIVE_CBETA_CATALOG);
+
+    // Exact reproduction of user typing just "楞严" into the search box!
+    const top8 = getSearchSuggestions(BUILTIN_DHARANI_CORPUS, '楞严', 8, 'all');
+    expect(top8.length).toBe(8);
+    expect(top8[0].canonItem?.id).toBe('T19n0945');
+    expect(top8.some((s) => s.entry?.id === 'canonical-gretil-sitatapatra')).toBe(true);
+    expect(top8.some((s) => s.entry?.id === 'db1-fangshan-F28n1071_pF28p0006a1401')).toBe(true);
+    // Late X commentaries (楞嚴妙指 / 楞嚴經四依解 / 楞嚴經妙心疏) and Tendai monastery rituals
+    // (橫川首楞嚴院二十五三昧式 / 楞嚴解冤釋結道場儀) MUST NOT crowd out the top 8 primary scriptures!
+    expect(top8.some((s) => /楞嚴妙指|楞嚴經四依解|楞嚴經妙心疏|橫川首楞嚴院|解冤釋結/.test(s.titleZh))).toBe(false);
+
+    // Full search for "楞严" also puts T19n0945, GRETIL Sitātapatrā & DB1 0006a14 ahead of commentaries
+    const fullShort = searchAllByDatabase(BUILTIN_DHARANI_CORPUS, REPRESENTATIVE_CBETA_CATALOG, '楞严');
+    expect(fullShort.databaseCounts.length).toBeGreaterThanOrEqual(10);
+    const cbetaShort = fullShort.byDatabase.get('cbeta_canon') || [];
+    expect(cbetaShort[0].codeId).toBe('T19n0945');
+    const idxT945 = cbetaShort.findIndex((h) => h.codeId === 'T19n0945');
+    const idxCommentary = cbetaShort.findIndex((h) => h.codeId === 'X13n0283');
+    expect(idxT945).toBeGreaterThanOrEqual(0);
+    expect(idxCommentary).toBeGreaterThan(idxT945);
+
+    // Universal 2-char / partial prefix activation across major sutras, dhāraṇīs & Sanskrit prefixes
+    const prefixExpectations: Array<[string, string]> = [
+      ['楞严', 'sitatapatra_surangama'],
+      ['首楞严', 'sitatapatra_surangama'],
+      ['大白伞', 'sitatapatra_surangama'],
+      ['大悲', 'nilakantha_great_compassion'],
+      ['尊胜', 'usnisavijaya'],
+      ['准提', 'cundi'],
+      ['往生', 'sukhavati_wangsheng'],
+      ['宝箧', 'karandamudra'],
+      ['随求', 'mahapratisara'],
+      ['药师', 'bhaisajyaguru'],
+      ['法华', 'lotus_sutra'],
+      ['华严', 'avatamsaka_sutra'],
+      ['地藏', 'ksitigarbha'],
+      ['圆觉', 'yuanjue_sutra'],
+      ['维摩', 'vimalakirti_sutra'],
+      ['大日', 'vairocana_sutra'],
+      ['度母', 'tara_devi'],
+      ['文殊', 'manjusri'],
+      ['sitatap', 'sitatapatra_surangama'],
+      ['shurang', 'sitatapatra_surangama'],
+      ['nilakan', 'nilakantha_great_compassion'],
+    ];
+    for (const [partial, expectedClusterId] of prefixExpectations) {
+      const cls = lookupCanonicalClustersForQuery(normalizeConcordanceLiteral(partial));
+      expect(cls.map((c) => c.id), `prefix "${partial}"`).toContain(expectedClusterId);
+    }
+
+    // Precision guard: overly broad prefixes or explicit commentary queries MUST NOT over-expand
+    for (const ambiguous of ['大日经疏', '金刚', '一切', '佛说', '如来', '菩萨', '地天', 'maha', 'vajra']) {
+      expect(
+        lookupCanonicalClustersForQuery(normalizeConcordanceLiteral(ambiguous)),
+        `"${ambiguous}" must not over-expand`
+      ).toHaveLength(0);
+    }
   });
 });

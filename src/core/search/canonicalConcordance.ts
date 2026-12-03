@@ -81,6 +81,7 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
     id: 'sitatapatra_surangama',
     displayTerms: ['首楞嚴', '大白傘蓋', '悉怛多鉢怛囉', 'Sitātapatrā', 'Śūraṅgama'],
     aliases: [
+      '楞严', '首楞严', '大佛顶首楞严',
       '楞严咒', '首楞严咒', '大佛顶首楞严咒', '大佛顶楞严咒', '楞严神咒', '楞严心咒', '楞严咒心',
       '首楞严王陀罗尼', '楞严王陀罗尼', '楞严经', '首楞严经', '大佛顶首楞严经', '大佛顶经',
       '大白伞盖', '大白伞盖咒', '大白伞盖心咒', '大白伞盖陀罗尼', '大白伞盖佛母', '大白伞盖佛母咒',
@@ -99,7 +100,10 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
       'db1-fangshan-F28n1071_pF28p0003a0901',
       'db1-fangshan-F28n1071_pF28p0014b1701',
     ],
-    zhTitleTerms: ['首楞严', '大白伞盖', '白伞盖', '悉怛多钵怛啰', '悉怛多般怛啰', '悉怛多般怛罗', '大佛顶大陀罗尼'],
+    zhTitleTerms: [
+      '首楞严经', '首楞严咒', '首楞严王', '大佛顶首楞严',
+      '大白伞盖', '白伞盖', '悉怛多钵怛啰', '悉怛多般怛啰', '悉怛多般怛罗', '大佛顶大陀罗尼',
+    ],
     sktTitleTerms: ['sitatapatra', 'surangama', 'suramgama'],
   },
   {
@@ -1027,13 +1031,49 @@ CANONICAL_SEARCH_CLUSTERS.forEach((raw, idx) => {
   }
 });
 
+const ALIAS_ENTRIES: Array<[string, CompiledCanonicalCluster[]]> = Array.from(
+  ALIAS_TO_CLUSTERS.entries()
+);
+
 // Trailing editorial/wrapper words that users often append to a known sutra/mantra alias
 const WRAPPER_SUFFIXES = [
   '全本', '全文', '原典', '梵本', '梵文', '梵音', '注音', '拼音', '读音', '念诵', '发音',
 ].map((s) => normalizeConcordanceLiteral(s));
 
+// Never strip down or prefix-expand overly broad generic Buddhist words
+const GENERIC_STEM_STOPWORDS = new Set(
+  [
+    '一切', '根本', '大乘', '小乘', '佛说', '如来', '菩萨', '佛母', '秘密', '神通',
+    '大佛', '佛顶', '金刚', '般若', '妙法', '大方', '大方广', '诸佛', '圣者', '无上',
+    '广大', '圆满', '清净', '大威', '大明', '大神', '真言', '陀罗尼',
+  ].map((s) => normalizeConcordanceLiteral(s))
+);
+
+const PREFIX_STOPWORDS = new Set<string>([
+  ...GENERIC_STEM_STOPWORDS,
+  ...[
+    '观音', '观世音', '明王', '天女', '心咒', '神咒', '大藏', '藏经', '房山', '石经',
+    '敦煌', '大正', '密教', '悉昙', '梵文', '梵音', '地天', '大吉', '吉祥', '无量',
+  ].map((s) => normalizeConcordanceLiteral(s)),
+  'mantra',
+  'sutra',
+  'dharani',
+  'buddha',
+  'bodhisatva',
+  'tathagata',
+  'deva',
+  'devi',
+]);
+
+const PURE_HAN_RE = /^\p{Script=Han}+$/u;
+
 /**
- * O(1) lookup of canonical sutra/dhāraṇī concordance clusters for a normalized literal query.
+ * Lookup canonical sutra/dhāraṇī concordance clusters for a normalized literal query:
+ * 1. Exact alias match (O(1))
+ * 2. Wrapper-suffix stripped exact match (e.g. "楞严咒全本", "大悲咒梵音", "金刚经全文")
+ * 3. Unambiguous live-typing prefix match (e.g. "楞严", "大悲", "准提", "尊胜", "宝箧",
+ *    "法华", "华严", "地藏", "圆觉", "维摩", "大白伞", "sitatap", "nilakan") guarded so
+ *    generic prefixes or prefixes spanning >2 distinct clusters never over-expand!
  */
 export function lookupCanonicalClustersForQuery(normLitQuery: string): CompiledCanonicalCluster[] {
   const q = normLitQuery.trim();
@@ -1050,6 +1090,30 @@ export function lookupCanonicalClustersForQuery(normLitQuery: string): CompiledC
       if (hit) return hit;
     }
   }
+
+  // Unambiguous prefix lookup for partial typing / short stems (2+ CJK chars or 4+ Latin chars)
+  if (!q.includes(' ') && !PREFIX_STOPWORDS.has(compact)) {
+    const isPureHan = PURE_HAN_RE.test(compact);
+    const minLen = isPureHan ? 2 : 4;
+    const len = isPureHan ? Array.from(compact).length : compact.length;
+    if (len >= minLen) {
+      const matched: CompiledCanonicalCluster[] = [];
+      for (let i = 0; i < ALIAS_ENTRIES.length; i++) {
+        const [aliasKey, clusters] = ALIAS_ENTRIES[i];
+        if (!aliasKey.startsWith(compact)) continue;
+        for (let ci = 0; ci < clusters.length; ci++) {
+          if (!matched.includes(clusters[ci])) {
+            matched.push(clusters[ci]);
+            if (matched.length > 2) return [];
+          }
+        }
+      }
+      if (matched.length >= 1 && matched.length <= 2) {
+        return matched;
+      }
+    }
+  }
+
   return [];
 }
 
@@ -1097,17 +1161,6 @@ const GENERIC_GENRE_SUFFIXES: Array<{ suffix: string; kind: 'dharani' | 'sutra' 
 )
   .map(([s, kind]) => ({ suffix: normalizeConcordanceLiteral(s), kind }))
   .sort((a, b) => b.suffix.length - a.suffix.length);
-
-// Never strip down to overly broad generic 2-char Buddhist words
-const GENERIC_STEM_STOPWORDS = new Set(
-  [
-    '一切', '根本', '大乘', '小乘', '佛说', '如来', '菩萨', '佛母', '秘密', '神通',
-    '大佛', '佛顶', '金刚', '般若', '妙法', '大方', '大方广', '诸佛', '圣者', '无上',
-    '广大', '圆满', '清净', '大威', '大明', '大神', '真言', '陀罗尼',
-  ].map((s) => normalizeConcordanceLiteral(s))
-);
-
-const PURE_HAN_RE = /^\p{Script=Han}+$/u;
 
 export function stripBuddhistGenreSuffix(
   normLitQuery: string

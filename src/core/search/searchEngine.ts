@@ -816,6 +816,24 @@ function genreAffinityBonus(
   return 0;
 }
 
+const COMMENTARY_TITLE_RE =
+  /(?:疏|记|钞|解|注|释|义|科|指|讲|略|赞|玄|合辙|通议|直指|悬镜|宗通|正脉|合论|大意|节义|会解|讲章|纲要|概要|要解|略说|科判|序)$/;
+const PRIMARY_SUTRA_TITLE_RE = /(?:经|陀罗尼|真言|咒|总持|仪轨|神咒|大明)$/;
+
+/**
+ * Ranks canonical Taishō (T) primary scriptures ahead of late X/J commentaries (e.g.《楞嚴妙指》,
+ * 《楞嚴經四依解》,《金剛經略疏》) unless the user explicitly queried for a commentary (e.g.《大日經疏》).
+ */
+function canonAuthorityBonus(c: IndexedCanonItem, normLitQuery: string): number {
+  let bonus = 0;
+  if (c.raw.collection === 'T') bonus += 24;
+  if (!COMMENTARY_TITLE_RE.test(normLitQuery)) {
+    if (PRIMARY_SUTRA_TITLE_RE.test(c.litTitle)) bonus += 16;
+    else if (COMMENTARY_TITLE_RE.test(c.litTitle)) bonus -= 14;
+  }
+  return bonus;
+}
+
 function collectClusterDisplayAndHighlights(
   clusters: CompiledCanonicalCluster[],
   rawQuery: string,
@@ -1391,11 +1409,12 @@ export function searchAllByDatabase(
       if (deityMatch) score += 45;
 
       // Canonical concordance scoring (strictly monotonic: direct literal title/DB matches
-      // ALWAYS outrank synonym-expanded matches of the same clusterTier)
+      // ALWAYS outrank synonym-expanded matches of the same clusterTier, while authoritative
+      // primary scriptures decisively outrank peripheral texts and late commentaries)
       if (match.clusterTier === 'exact-id') {
-        score += hasDirectTitle ? 95 : 148;
+        score += hasDirectTitle ? 120 : 186;
       } else if (match.clusterTier === 'title') {
-        score += hasDirectTitle ? 55 : 112;
+        score += hasDirectTitle ? 58 : 118;
       } else if (match.clusterTier === 'deity') {
         score += hasDirectTitle ? 24 : 68;
       }
@@ -1494,14 +1513,14 @@ export function searchAllByDatabase(
     else if (matchesHay(titleH, q, tokens)) score += 78;
 
     if (match.clusterTier === 'exact-id') {
-      score += 148;
+      score += 160;
     } else if (match.clusterTier === 'title') {
       score += 92;
     } else if (match.relaxedStemHit && !match.directLiteral) {
       score += 84 + genreAffinityBonus(c.litTitle, plan.relaxedSuffixKind);
     }
 
-    if (c.raw.collection === 'T') score += 14;
+    score += canonAuthorityBonus(c, q);
     if (c.raw.dharani > 0 && (match.clusterTier === 'exact-id' || plan.relaxedSuffixKind === 'dharani')) {
       score += 8;
     }
@@ -1825,8 +1844,8 @@ export function getSearchSuggestions(
         if (dbOrNoMatch) score += 80;
         if (deityMatch) score += 50;
         if (verseBlobHit) score += 38;
-        if (match.clusterTier === 'exact-id') score += hasDirectTitle ? 92 : 144;
-        else if (match.clusterTier === 'title') score += hasDirectTitle ? 52 : 108;
+        if (match.clusterTier === 'exact-id') score += hasDirectTitle ? 120 : 186;
+        else if (match.clusterTier === 'title') score += hasDirectTitle ? 56 : 116;
         else if (match.clusterTier === 'deity') score += hasDirectTitle ? 22 : 66;
         else if (!hasDirectTitle && match.relaxedStemHit === 'title') {
           score += 86 + genreAffinityBonus(doc.litTitle, plan.relaxedSuffixKind);
@@ -1881,12 +1900,12 @@ export function getSearchSuggestions(
       else if (titleH === q) s += 160;
       else if (titleH.startsWith(q)) s += 120;
       else if (titleH.includes(q)) s += 90;
-      if (match.clusterTier === 'exact-id') s += 148;
+      if (match.clusterTier === 'exact-id') s += 160;
       else if (match.clusterTier === 'title') s += 92;
       else if (match.relaxedStemHit && !match.directLiteral) {
         s += 82 + genreAffinityBonus(c.litTitle, plan.relaxedSuffixKind);
       }
-      if (c.raw.collection === 'T') s += 15;
+      s += canonAuthorityBonus(c, q);
       if (c.raw.dharani > 0 && (match.clusterTier === 'exact-id' || plan.relaxedSuffixKind === 'dharani')) {
         s += 8;
       }
@@ -1959,14 +1978,20 @@ export function getSearchSuggestions(
     }
   }
 
-  // 4. Taishō Mikkyō index hits (preserves full-text dharani paste matching for T18–T21!)
+  // 4. Taishō Mikkyō index hits (preserves full-text dharani paste matching for T18–T21,
+  //    while deduplicating canon IDs already surfaced by CBETA catalog above!)
   if (
     loadedTaishoIndex.length > 0 &&
     (scope === 'all' || scope === 'sutra' || scope === 'sutra-text' || scope === 'sutra-title')
   ) {
+    const existingCanonIds = new Set<string>();
+    for (const r of results) {
+      if (r.canonItem?.id) existingCanonIds.add(r.canonItem.id.toLowerCase());
+    }
     const taishoHits: Array<{ titleHit: boolean; item: SearchSuggestionItem }> = [];
     for (let i = 0; i < loadedTaishoIndex.length; i++) {
       const ts = loadedTaishoIndex[i];
+      if (existingCanonIds.has(ts.id.toLowerCase())) continue;
       if (!matchTaishoAgainstPlan(ts, plan)) continue;
       const titleHit =
         normalizeLiteralSearchText(`${ts.titleZh} ${ts.titleTrad || ''}`).includes(
