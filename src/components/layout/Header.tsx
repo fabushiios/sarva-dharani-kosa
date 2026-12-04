@@ -187,7 +187,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
   const suggestions = useMemo(
     () =>
       dropdownOpen && deferredQuery.trim()
-        ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all')
+        ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all', { preferDharaniDatabase: true })
         : [],
     [allEntries, deferredQuery, dropdownOpen]
   );

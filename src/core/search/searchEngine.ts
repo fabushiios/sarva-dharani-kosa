@@ -1732,12 +1732,23 @@ function toCanonSuggestionItem(
   };
 }
 
+export interface SearchSuggestionOptions {
+  /**
+   * Header live-preview mode: surface matching 陀罗尼/真言 database entries (DB1–DBn corpus)
+   * ahead of CBETA full-canon sutras. Explicit canon ID lookups (e.g. `T19n0945`) still lead,
+   * and weak note-only corpus hits fall behind real canon title matches.
+   */
+  preferDharaniDatabase?: boolean;
+}
+
 export function getSearchSuggestions(
   entries: DharaniEntry[],
   rawQuery: string,
   limit = 24,
-  scope: SearchScope = 'all'
+  scope: SearchScope = 'all',
+  options: SearchSuggestionOptions = {}
 ): SearchSuggestionItem[] {
+  const preferDharaniDb = options.preferDharaniDatabase === true;
   const trimmed = rawQuery.trim();
   const plan = trimmed ? resolveQueryPlan(entries, trimmed) : EMPTY_QUERY_PLAN;
   const q = plan.q;
@@ -1779,13 +1790,19 @@ export function getSearchSuggestions(
               snippetSecondary: 'CBETA 藏经全文库',
             }));
 
-    return [...classicPicks, ...pureSutraPicks, ...dbPicks].slice(0, limit);
+    return (
+      preferDharaniDb
+        ? [...classicPicks, ...dbPicks, ...pureSutraPicks]
+        : [...classicPicks, ...pureSutraPicks, ...dbPicks]
+    ).slice(0, limit);
   }
 
   const rawLower = trimmed.toLowerCase();
   const unifiedScored: Array<{
     score: number;
     codeId: string;
+    /** Preview priority tier (only used when `preferDharaniDatabase`): 0 = dharani DB / exact canon ID, 1 = canon, 2 = weak note-only DB hit */
+    tier: number;
     build: () => SearchSuggestionItem;
   }> = [];
 
@@ -1869,9 +1886,11 @@ export function getSearchSuggestions(
         if (doc.dbId === 'gretil_canon') score += 6;
       }
 
+      const weakNoteOnly = match.noteOnly && !match.clusterTier && !match.relaxedStemHit;
       unifiedScored.push({
         score,
         codeId: entry.taishoNo || entry.id,
+        tier: weakNoteOnly ? 2 : 0,
         build: () => {
           let matchedVerse: DharaniEntry['verses'][number] | undefined;
           if (verseBlobHit) {
@@ -1911,9 +1930,12 @@ export function getSearchSuggestions(
       }
 
       const hasDh = c.raw.dharani > 0;
+      const explicitCanonId =
+        match.clusterTier === 'exact-id' || c.normId === rawLower || c.shortAliases.includes(rawLower);
       unifiedScored.push({
         score: s,
         codeId: c.raw.id,
+        tier: explicitCanonId ? 0 : 1,
         build: () => ({
           kind: 'canon-scripture',
           canonItem: c.raw,
@@ -1929,7 +1951,12 @@ export function getSearchSuggestions(
     }
   }
 
-  unifiedScored.sort((a, b) => b.score - a.score || a.codeId.localeCompare(b.codeId));
+  unifiedScored.sort(
+    (a, b) =>
+      (preferDharaniDb ? a.tier - b.tier : 0) ||
+      b.score - a.score ||
+      a.codeId.localeCompare(b.codeId)
+  );
 
   const results: SearchSuggestionItem[] = [];
   const maxMainSlots = limit <= 12 ? limit : Math.max(12, limit - 6);

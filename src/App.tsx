@@ -276,6 +276,14 @@ export const App: React.FC = () => {
     return allEntries[0];
   }, [allEntries, activeDbEntries, customEntries, dynamicCanonEntries, selectedEntryId]);
 
+  // While a shared/QR deep-linked entry is still streaming in from the cloud corpus, `activeEntry`
+  // resolves to an unrelated fallback (first DB/GRETIL entry). Hide the reader until the real
+  // target arrives so no wrong title flashes before jumping to the requested content.
+  const isAwaitingDeepLinkEntry =
+    Boolean(pendingDeepLink) &&
+    selectedEntryId === pendingDeepLink?.entryId &&
+    activeEntry?.id !== pendingDeepLink?.entryId;
+
   const effectiveAudioEntry =
     activeTab === 'custom-compiler' && compilerLiveEntry
       ? compilerLiveEntry
@@ -1200,7 +1208,8 @@ export const App: React.FC = () => {
             />
           ) : (
             isUnifiedReaderTab &&
-            activeEntry && (
+            activeEntry &&
+            !isAwaitingDeepLinkEntry && (
               <div
                 className={`canon-reader-grid ${
                   sidebarCollapsed ? 'is-sidebar-collapsed' : ''

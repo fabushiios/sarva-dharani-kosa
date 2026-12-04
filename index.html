@@ -34,6 +34,24 @@
         font-display: swap;
         unicode-range: U+4E00-9F9F;
       }
+      /* Neutral pre-mount skeleton (replaced by React on first render) */
+      .shell-skeleton-line {
+        display: block;
+        height: 12px;
+        margin: 8px 0;
+        border-radius: 6px;
+        background: linear-gradient(90deg, rgba(140, 110, 80, 0.10), rgba(140, 110, 80, 0.20), rgba(140, 110, 80, 0.10));
+        background-size: 200% 100%;
+        animation: shell-skeleton-shimmer 1.4s ease-in-out infinite;
+      }
+      .shell-skeleton-title {
+        color: rgba(120, 95, 70, 0.55);
+        font-weight: 500;
+      }
+      @keyframes shell-skeleton-shimmer {
+        0% { background-position: 100% 0; }
+        100% { background-position: -100% 0; }
+      }
     </style>
     <link rel="preconnect" href="https://huggingface.co" crossorigin />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -102,35 +120,34 @@
         </header>
         <div id="app-scroll-container" class="app-scroll-main">
           <div class="workspace-container">
-            <div class="canon-reader-grid">
+            <div class="canon-reader-grid" aria-busy="true">
+              <!-- Neutral pre-mount skeleton: never hard-code a specific scripture here, otherwise every
+                   visit flashes that title before React renders the real target entry. -->
               <aside class="sidebar-panel" aria-label="权威佛典数据库目录">
                 <div class="sidebar-top-controls">
                   <div class="sidebar-header-bar">
-                    <span class="sidebar-title-count">GRETIL 哥廷根梵本库 (298)</span>
+                    <span class="sidebar-title-count">数据库目录</span>
                   </div>
                 </div>
                 <div class="dharani-catalog-list">
-                  <button type="button" class="catalog-entry-item selected">
-                    <div class="catalog-item-top">
-                      <span class="catalog-taisho-tag">T08n0251 · GRETIL prajnhsu.htm</span>
-                    </div>
-                    <div class="catalog-item-title-zh">般若波羅蜜多心經 (GRETIL 梵文原典校勘本)</div>
-                    <div class="catalog-item-title-skt">Prajñāpāramitāhṛdayasūtra</div>
-                  </button>
+                  <div class="catalog-entry-item">
+                    <div class="shell-skeleton-line" style="width: 46%"></div>
+                    <div class="shell-skeleton-line" style="width: 88%"></div>
+                    <div class="shell-skeleton-line" style="width: 64%"></div>
+                  </div>
                 </div>
               </aside>
               <main class="reader-main">
                 <section id="reader-hero-section" class="dharani-hero-card">
                   <div class="hero-top-bar">
                     <div class="hero-badges-row">
-                      <span class="taisho-pill">T08n0251 · GRETIL prajnhsu.htm</span>
-                      <span class="deity-pill">GRETIL 哥廷根梵本库</span>
+                      <span class="shell-skeleton-line" style="width: 160px"></span>
                     </div>
                   </div>
                   <div class="hero-identity-row">
-                    <div class="hero-title-block">
-                      <h1 id="reader-entry-title" class="hero-title-zh">【梵本原典】般若波羅蜜多心經 (GRETIL 梵文原典校勘本)</h1>
-                      <div class="hero-title-skt">Prajñāpāramitāhṛdayasūtra</div>
+                    <div class="hero-title-block" role="status">
+                      <h1 id="reader-entry-title" class="hero-title-zh shell-skeleton-title">正在载入经咒…</h1>
+                      <div class="shell-skeleton-line" style="width: 42%"></div>
                     </div>
                   </div>
                 </section>
