@@ -1693,6 +1693,12 @@ export interface PlannedPosterPage extends PosterPageSummary {
   headerBottomY: number;
   qrUrl: string;
   compactBands: CompactInterlinearBand[];
+  /**
+   * Per-gap vertical adjustment (px) applied between consecutive compact bands on this page.
+   * Negative = gentle squeeze of inter-band padding so one more band fits instead of leaving a
+   * band-sized blank above the footer; positive = small justify stretch on non-final pages.
+   */
+  compactBandGapAdjust?: number;
   verseCards: PreparedVerseCard[];
   gridBlocks: ShareableSiddhamBlock[];
   gridBlockStartIndex: number;
@@ -1947,7 +1953,9 @@ export function planDharaniSharePosterPages(
     const contHeaderBottomY = headerTopY + contHeaderH;
 
     // 3. Available body heights (guaranteed breathing room above compact corner QR footer)
-    const bodyVerticalBuffer = isCompactInterlinear ? 20 : 32;
+    // Compact: 10px matches the draw-time `topBuffer`, plus a 6px hairline gap above the footer
+    // (each band already carries its own `padBottom`), so no band-sized blank is wasted.
+    const bodyVerticalBuffer = isCompactInterlinear ? 16 : 32;
     const firstAvailableBodyH = Math.max(
       260,
       canvasHeight - firstHeaderBottomY - footer.height - footer.bottomMargin - bodyVerticalBuffer
@@ -2014,9 +2022,28 @@ export function planDharaniSharePosterPages(
       let currentBands: CompactInterlinearBand[] = [];
       let currentUsedH = 0;
 
-      const pushCompactPage = (bandsForPage: CompactInterlinearBand[], usedH: number) => {
+      // Max px each inter-band gap may be tightened (≈40% of the band's own top+bottom padding),
+      // so a page fills its last row instead of leaving a band-sized blank above the footer.
+      const maxGapSqueeze = Math.max(2, Math.round((compactTypo.padTop + compactTypo.padBottom) * 0.4));
+      // Max px each gap may be loosened on non-final pages to spread small leftovers evenly.
+      const maxGapStretch = Math.max(2, Math.round(6 * chosenScale));
+
+      const pushCompactPage = (
+        bandsForPage: CompactInterlinearBand[],
+        rawUsedH: number,
+        isFinalPage = false
+      ) => {
         const pageIndex = pages.length;
         const isCont = pageIndex > 0;
+        const availH = isCont ? contAvailableBodyH : firstAvailableBodyH;
+        const gaps = bandsForPage.length - 1;
+        let gapAdjust = 0;
+        if (gaps > 0 && rawUsedH > availH) {
+          gapAdjust = -Math.ceil((rawUsedH - availH) / gaps);
+        } else if (gaps > 0 && !isFinalPage && rawUsedH < availH) {
+          gapAdjust = Math.min(maxGapStretch, Math.floor((availH - rawUsedH) / gaps));
+        }
+        const usedH = rawUsedH + gapAdjust * Math.max(0, gaps);
         const firstBand = bandsForPage[0];
         const lastBand = bandsForPage[bandsForPage.length - 1];
         const distinctVerses = new Set<number>();
@@ -2033,7 +2060,7 @@ export function planDharaniSharePosterPages(
           totalPages: 0, // filled below
           isContinuation: isCont,
           headerBottomY: isCont ? contHeaderBottomY : firstHeaderBottomY,
-          availableBodyHeight: isCont ? contAvailableBodyH : firstAvailableBodyH,
+          availableBodyHeight: availH,
           usedBodyHeight: usedH,
           startVerseIndex: firstBand.firstVerseIndex,
           firstVerseNumber: firstBand.firstVerseNumber,
@@ -2042,6 +2069,7 @@ export function planDharaniSharePosterPages(
           rangeLabelZh: buildPageRangeLabelForCompactBands(bandsForPage),
           qrUrl: resolvePageQrUrl(opts, firstBand.firstVerseIndex, distinctVerses.size === 1),
           compactBands: bandsForPage,
+          compactBandGapAdjust: gapAdjust,
           verseCards: [],
           gridBlocks: [],
           gridBlockStartIndex: 0,
@@ -2051,9 +2079,15 @@ export function planDharaniSharePosterPages(
       const getCompactBudget = () =>
         pages.length === 0 ? firstAvailableBodyH : contAvailableBodyH;
 
-      for (const rawBand of chosenCompactBands) {
+      /** True if `h` fits on the current page, allowing a gentle squeeze across its inter-band gaps. */
+      const fitsOnCurrentPage = (h: number) => {
         const budget = getCompactBudget();
-        if (currentUsedH + rawBand.bandHeight <= budget) {
+        const gapsAfterAdd = currentBands.length; // (n + 1) bands → n gaps
+        return currentUsedH + h <= budget + gapsAfterAdd * maxGapSqueeze;
+      };
+
+      for (const rawBand of chosenCompactBands) {
+        if (fitsOnCurrentPage(rawBand.bandHeight)) {
           currentBands.push(rawBand);
           currentUsedH += rawBand.bandHeight;
           continue;
@@ -2079,14 +2113,11 @@ export function planDharaniSharePosterPages(
           compactTypo
         );
         for (const sb of splitBands) {
-          const sbBudget = getCompactBudget();
-          if (currentUsedH + sb.bandHeight <= sbBudget) {
+          if (currentBands.length === 0 || fitsOnCurrentPage(sb.bandHeight)) {
             currentBands.push(sb);
             currentUsedH += sb.bandHeight;
           } else {
-            if (currentBands.length > 0) {
-              pushCompactPage(currentBands, currentUsedH);
-            }
+            pushCompactPage(currentBands, currentUsedH);
             currentBands = [sb];
             currentUsedH = sb.bandHeight;
           }
@@ -2094,7 +2125,7 @@ export function planDharaniSharePosterPages(
       }
 
       if (currentBands.length > 0) {
-        pushCompactPage(currentBands, currentUsedH);
+        pushCompactPage(currentBands, currentUsedH, true);
       }
     } else if (useGridLayout) {
       let fitsSinglePage = false;
@@ -3029,7 +3060,8 @@ function drawCompactInterlinearBands(
     }
 
     // Fine horizontal hairline divider under every interlinear band (Image-2 signature rhythm)
-    const ruleY = bandTop + band.bandHeight - 2;
+    // (kept centred within the gap when the page planner squeezes/stretches inter-band spacing)
+    const ruleY = bandTop + band.bandHeight - 2 + Math.round((page.compactBandGapAdjust ?? 0) / 2);
     ctx.strokeStyle = palette.compactRule;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
@@ -3038,7 +3070,7 @@ function drawCompactInterlinearBands(
     ctx.stroke();
 
     ctx.restore();
-    y += band.bandHeight;
+    y += band.bandHeight + (page.compactBandGapAdjust ?? 0);
   }
 }
 

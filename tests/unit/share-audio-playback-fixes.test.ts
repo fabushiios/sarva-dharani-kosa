@@ -192,6 +192,57 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
         }
       }
     });
+
+    it('fills every non-final compact-interlinear page — no band-sized blank above the footer', () => {
+      const ctx = createMockMeasureContext();
+      const entry = FIRST_SCREEN_CORPUS[0];
+      const indices = entry.verses.map((_, i) => i);
+      const blocks = extractEntrySiddhamBlocks(entry, indices, false);
+      const defaultLayers: PosterLayerSelection = {
+        ...ALL_LAYERS_ON,
+        showDevanagari: false,
+        showClassicalZh: false,
+        showMeaningZh: false,
+        showMeaningEn: false,
+        showIpa: false,
+        showBijaSeal: false,
+        showPhoneticIastBracket: false,
+      };
+
+      for (const ratio of ['9:16', '3:4'] as const) {
+        const plan = planDharaniSharePosterPages(
+          {
+            entry,
+            selectedVerseIndices: indices,
+            selectedBlockIds: null,
+            allBlocks: blocks,
+            layers: defaultLayers,
+            ratio,
+            theme: 'xuan-light',
+            layoutStyle: 'compact-interlinear',
+            qrUrl: 'https://bhrum108-sarva-dharani-kosa.static.hf.space/?dharani=test&listen=1',
+            voiceLabelZh: '古典男声',
+            modeLabelZh: '48kHz 神经VITS',
+          },
+          ctx
+        );
+        expect(plan.pages.length).toBeGreaterThan(2);
+        const footerTopY = plan.canvasHeight - plan.footer.bottomMargin - plan.footer.height;
+
+        plan.pages.forEach((page, i) => {
+          expect(page.usedBodyHeight).toBeLessThanOrEqual(page.availableBodyHeight);
+          // Drawn body (10px top buffer) never collides with the footer hairline
+          expect(page.headerBottomY + 10 + page.usedBodyHeight).toBeLessThanOrEqual(footerTopY);
+          expect(Math.abs(page.compactBandGapAdjust ?? 0)).toBeLessThanOrEqual(6);
+
+          const next = plan.pages[i + 1];
+          if (next) {
+            const leftover = page.availableBodyHeight - page.usedBodyHeight;
+            expect(leftover).toBeLessThan(next.compactBands[0].bandHeight * 0.5);
+          }
+        });
+      }
+    });
   });
 
   describe('2. Exported Filename Rare-Glyph & Surrogate-Safe Sanitization (Zero "?" Garbling)', () => {
