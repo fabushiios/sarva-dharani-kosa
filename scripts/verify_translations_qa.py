@@ -223,6 +223,35 @@ PROMPT_META_LEAK_RE = re.compile(
 )
 MARKDOWN_EMPHASIS_RE = re.compile(r"(?:\*\*[^*\n]{1,180}\*\*|(?<!\*)\*[^*\n]{1,180}\*(?!\*))")
 
+
+def detect_repetition_loop(text: str) -> str | None:
+    """O(N) detector for degenerate LLM token repetition loops (5+ consecutive repeats of a 6-48 char span)."""
+    s = (text or "").strip()
+    n = len(s)
+    if n < 40:
+        return None
+    seen_pos: dict[str, int] = {}
+    for i in range(0, n - 24):
+        key = s[i : i + 6]
+        if not key.strip():
+            continue
+        prev = seen_pos.get(key)
+        seen_pos[key] = i
+        if prev is not None:
+            period = i - prev
+            if 6 <= period <= 48:
+                unit = s[prev:i]
+                if not unit.strip():
+                    continue
+                reps = 1
+                pos = i
+                while pos + period <= n and s[pos : pos + period] == unit:
+                    reps += 1
+                    pos += period
+                if reps >= 5 and reps * period >= 40:
+                    return f"{reps}x({unit[:18]})"
+    return None
+
 _UNRELATED_INDIC_BLOCKS: dict[str, str] = {
     "devanagari": r"\u0900-\u097f",
     "bengali": r"\u0980-\u09ff",
@@ -239,6 +268,10 @@ _UNRELATED_INDIC_BLOCKS: dict[str, str] = {
     "tibetan": r"\u0f00-\u0fff",
     "myanmar": r"\u1000-\u109f",
     "khmer": r"\u1780-\u17ff",
+    "kana": r"\u3040-\u30ff",
+    "hangul": r"\uac00-\ud7af",
+    "cyrillic": r"\u0400-\u04ff",
+    "arabic": r"\u0600-\u06ff",
 }
 _OWN_INDIC_BLOCK: dict[str, str] = {
     "hi": "devanagari",
@@ -250,6 +283,12 @@ _OWN_INDIC_BLOCK: dict[str, str] = {
     "bo": "tibetan",
     "my": "myanmar",
     "km": "khmer",
+    "ja": "kana",
+    "ko": "hangul",
+    "ru": "cyrillic",
+    "uk": "cyrillic",
+    "mn": "cyrillic",
+    "ar": "arabic",
 }
 FOREIGN_SCRIPT_CONTAM_BY_LANG: dict[str, re.Pattern[str]] = {
     _lg: re.compile("[" + "".join(rng for blk, rng in _UNRELATED_INDIC_BLOCKS.items() if blk != _OWN_INDIC_BLOCK.get(_lg)) + "]")
@@ -661,6 +700,9 @@ def verify_single_translation(
             hard_errors.append(f"STUB_OR_REFUSAL_AT_{i}")
         if PROMPT_META_LEAK_RE.search(t_strip):
             hard_errors.append(f"PROMPT_META_LEAK_AT_{i}")
+        rep_hit = detect_repetition_loop(t_strip)
+        if rep_hit:
+            hard_errors.append(f"REPETITION_LOOP_AT_{i}: {rep_hit}")
         if foreign_script_re is not None and foreign_script_re.search(t_strip):
             bad_m = foreign_script_re.search(t_strip)
             cp = f"U+{ord(bad_m.group(0)):04X}" if bad_m else "?"

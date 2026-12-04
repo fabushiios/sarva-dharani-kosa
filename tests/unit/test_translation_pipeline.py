@@ -501,10 +501,10 @@ def test_longest_match_glossary_prevents_samaya_samadhi_collision() -> None:
     assert "母陀羅尼" in en_pairs and "mātṛkā" in en_pairs["母陀羅尼"]
     assert "陀羅尼" not in en_pairs
 
-    # In `zh-modern`, `母陀羅尼` maps to `佛母陀罗尼（根本陀罗尼）`
+    # In `zh-modern`, `母陀羅尼` maps cleanly to `佛母陀罗尼` and `三昧耶` to `三昧耶` (no `三昧` collision)
     zh_pairs = dict(run_mod.match_glossary_terms(src, "zh-modern"))
     assert "佛母陀罗尼" in zh_pairs["母陀羅尼"]
-    assert "三昧耶" in zh_pairs and "本誓" in zh_pairs["三昧耶"]
+    assert zh_pairs.get("三昧耶") == "三昧耶"
     assert "三昧" not in zh_pairs
 
 
@@ -558,6 +558,28 @@ def test_sanitization_and_publication_grade_inline_qa_guards() -> None:
         strict_soft=True,
     )
     assert ok_ab is False and "abrahamic_term" in reason_ab
+
+    # 5. Degenerate repetition loop hard-rejected (e.g. Tibetan IQ2 runaway loop)
+    loop_bo = "གལ་ཏེ་སེམས་ཅན་ཞིག་གིས་" + ("འཇིམ་རྡོ་ལྟ་བུས་" * 8)
+    ok_loop, reason_loop = run_mod.fast_inline_qa_check(
+        "若有眾生具造十惡五逆諸罪，猶如微塵滿斯世界。",
+        loop_bo,
+        lang="bo",
+        kind="t",
+        strict_soft=False,
+    )
+    assert ok_loop is False and reason_loop.startswith("repetition_loop")
+    assert qa_mod.detect_repetition_loop(loop_bo) is not None
+
+    # 6. Semi-classical zh-modern residue caught by soft excellence gate
+    ok_semi, reason_semi = run_mod.fast_inline_qa_check(
+        "爾時世尊告金剛手言：若有眾生受持此真言，所有罪障悉皆消滅，身壞命終往生極樂。",
+        "尔时世尊告金刚手言：若有众生受持此真言，所有罪障悉皆消灭，身坏命终往生极乐世界。",
+        lang="zh-modern",
+        kind="t",
+        strict_soft=True,
+    )
+    assert ok_semi is False and reason_semi.startswith("soft:zh_semiclassical_residue")
 
 
 def test_dharani_phonetics_engine_and_strict_matching() -> None:

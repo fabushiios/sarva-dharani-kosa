@@ -336,31 +336,31 @@ LANG_META: dict[str, dict[str, str]] = {
 # `波羅蜜多`, `菩薩摩訶薩`) NEVER suffer substring collisions (`三昧` samādhi, etc.).
 BUDDHIST_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = (
     # ── Esoteric / Dhāraṇī / Ritual Core (longest-first guards prevent doctrinal drift) ──
-    ("母陀羅尼", "佛母陀罗尼（根本陀罗尼）", "mātṛkā-dhāraṇī (matrix dhāraṇī)", {"ja": "母陀羅尼", "ko": "모다라니", "vi": "Mẫu Đà-la-ni", "bo": "མ་མོའི་གཟུངས", "hi": "मातृका-धारणी", "ru": "матрика-дхарани"}),
+    ("母陀羅尼", "佛母陀罗尼", "mātṛkā-dhāraṇī (matrix dhāraṇī)", {"ja": "母陀羅尼", "ko": "모다라니", "vi": "Mẫu Đà-la-ni", "bo": "མ་མོའི་གཟུངས", "hi": "मातृका-धारणी", "ru": "матрика-дхарани"}),
     ("陀羅尼印", "陀罗尼法印", "dhāraṇī-mudrā", {"ja": "陀羅尼印", "ko": "다라니인", "vi": "Đà-la-ni ấn", "bo": "གཟུངས་ཀྱི་ཕྱག་རྒྱ", "hi": "धारणी-मुद्रा"}),
     ("大灌頂光真言", "大灌顶光真言", "Mahābhiṣeka-raśmi-mantra (Great Consecration Light Mantra)", {"ja": "大灌頂光真言", "ko": "대관정광진언", "vi": "Đại Quán Đỉnh Quang Chân Ngôn", "bo": "དབང་བསྐུར་འོད་ཟེར་ཆེན་པོའི་གསང་སྔགས", "hi": "महाभिषेक-रश्मि-मन्त्र"}),
-    ("三昧耶", "三昧耶（本誓）", "samaya (sacred vow / pledge)", {"ja": "三昧耶", "ko": "삼매야", "vi": "Tam-muội-da", "bo": "དམ་ཚིག", "hi": "समय", "ru": "самая", "mn": "тангараг (самая)"}),
-    ("陀羅尼", "陀罗尼（总持）", "dhāraṇī", {"ja": "陀羅尼", "ko": "다라니", "vi": "Đà-la-ni", "bo": "གཟུངས", "th": "ธารณี", "hi": "धारणी", "ne": "धारणी", "my": "ဓာရဏီ", "si": "ධාරණී", "km": "ធារណី", "lo": "ທາລະນີ", "ta": "தாரணி", "mn": "тарни", "ru": "дхарани", "uk": "дгарані", "ar": "الداراني"}),
+    ("三昧耶", "三昧耶", "samaya (sacred vow / pledge)", {"ja": "三昧耶", "ko": "삼매야", "vi": "Tam-muội-da", "bo": "དམ་ཚིག", "hi": "समय", "ru": "самая", "mn": "тангараг (самая)"}),
+    ("陀羅尼", "陀罗尼", "dhāraṇī", {"ja": "陀羅尼", "ko": "다라니", "vi": "Đà-la-ni", "bo": "གཟུངས", "th": "ธารณี", "hi": "धारणी", "ne": "धारणी", "my": "ဓာရဏီ", "si": "ධාරණී", "km": "ធារណី", "lo": "ທາລະນີ", "ta": "தாரணி", "mn": "тарни", "ru": "дхарани", "uk": "дгарані", "ar": "الداراني"}),
     ("大明呪", "大明咒", "mahāvidyā-mantra", {"bo": "རིག་སྔགས་ཆེན་པོ", "hi": "महाविद्यामन्त्र"}),
     ("明呪", "明咒", "vidyā-mantra", {"bo": "རིག་སྔགས", "hi": "विद्यामन्त्र"}),
     ("真言", "真言", "mantra", {"ja": "真言", "ko": "진언", "vi": "chân ngôn", "bo": "གསང་སྔགས", "hi": "मन्त्र", "ru": "мантра", "mn": "тарни"}),
-    ("密言", "密言（真言）", "secret mantra", {"bo": "གསང་སྔགས", "hi": "गुह्यमन्त्र"}),
+    ("密言", "密言", "secret mantra", {"bo": "གསང་སྔགས", "hi": "गुह्यमन्त्र"}),
     ("灌頂", "灌顶", "abhiṣeka (consecration)", {"ja": "灌頂", "ko": "관정", "vi": "quán đỉnh", "bo": "དབང་བསྐུར", "hi": "अभिषेक", "ru": "абхишека"}),
-    ("加持", "加持（威神护念）", "adhiṣṭhāna (empowerment / sustaining grace)", {"ja": "加持", "ko": "가지", "vi": "gia trì", "bo": "བྱིན་གྱིས་རློབ་པ", "hi": "अधिष्ठान", "ru": "адхиштхана"}),
-    ("曼荼羅", "曼荼罗（坛城）", "maṇḍala", {"ja": "曼荼羅", "ko": "만다라", "vi": "Mạn-đà-la", "bo": "དཀྱིལ་འཁོར", "hi": "मण्डल", "ru": "мандала", "mn": "мандал"}),
-    ("手印", "手印（印契）", "mudrā", {"bo": "ཕྱག་རྒྱ", "hi": "मुद्रा", "ru": "мудра"}),
-    ("印契", "印契（手印）", "mudrā", {"bo": "ཕྱག་རྒྱ", "hi": "मुद्रा"}),
+    ("加持", "加持", "adhiṣṭhāna (empowerment / sustaining grace)", {"ja": "加持", "ko": "가지", "vi": "gia trì", "bo": "བྱིན་གྱིས་རློབ་པ", "hi": "अधिष्ठान", "ru": "адхиштхана"}),
+    ("曼荼羅", "曼荼罗", "maṇḍala", {"ja": "曼荼羅", "ko": "만다라", "vi": "Mạn-đà-la", "bo": "དཀྱིལ་འཁོར", "hi": "मण्डल", "ru": "мандала", "mn": "мандал"}),
+    ("手印", "手印", "mudrā", {"bo": "ཕྱག་རྒྱ", "hi": "मुद्रा", "ru": "мудра"}),
+    ("印契", "印契", "mudrā", {"bo": "ཕྱག་རྒྱ", "hi": "मुद्रा"}),
     ("結界", "结界", "sīmābandha (sealing the sacred boundary)", {"bo": "མཚམས་བཅད་པ", "hi": "सीमाबन्ध"}),
-    ("護摩", "护摩（火供）", "homa (fire offering ritual)", {"bo": "སྦྱིན་སྲེག", "hi": "होम"}),
-    ("阿闍梨", "阿阇梨（轨范师）", "ācārya (vajra master / preceptor)", {"bo": "སློབ་དཔོན", "hi": "आचार्य", "ru": "ачарья"}),
-    ("尸陀林", "尸陀林（寒林）", "śītavana (charnel ground)", {"ja": "尸陀林", "ko": "시타림", "vi": "Thi-đà lâm", "bo": "བསིལ་བའི་ཚལ", "hi": "शीतवन"}),
-    ("窣堵波", "佛塔（窣堵波）", "stūpa", {"ja": "卒塔婆（仏塔）", "ko": "솔도파(불탑)", "vi": "bảo tháp (stūpa)", "bo": "མཆོད་རྟེན", "hi": "स्तूप", "ru": "ступа", "mn": "суварга"}),
+    ("護摩", "护摩", "homa (fire offering ritual)", {"bo": "སྦྱིན་སྲེག", "hi": "होम"}),
+    ("阿闍梨", "阿阇梨", "ācārya (vajra master / preceptor)", {"bo": "སློབ་དཔོན", "hi": "आचार्य", "ru": "ачарья"}),
+    ("尸陀林", "尸陀林", "śītavana (charnel ground)", {"ja": "尸陀林", "ko": "시타림", "vi": "Thi-đà lâm", "bo": "བསིལ་བའི་ཚལ", "hi": "शीतवन"}),
+    ("窣堵波", "佛塔", "stūpa", {"ja": "卒塔婆（仏塔）", "ko": "솔도파(불탑)", "vi": "bảo tháp (stūpa)", "bo": "མཆོད་རྟེན", "hi": "स्तूप", "ru": "ступа", "mn": "суварга"}),
     ("舍利", "舍利", "śarīra (relics)", {"ja": "舎利", "ko": "사리", "vi": "xá-lợi", "bo": "རིང་བསྲེལ", "hi": "शरीर-धातु", "ru": "шарира"}),
     # ── Buddhas, Bodhisattvas, Disciples & Sacred Figures ──
     ("如來應正等覺", "如来、应供、正等正觉", "Tathāgata, Arhat, Samyaksaṃbuddha", {"bo": "དེ་བཞིན་གཤེགས་པ་དགྲ་བཅོམ་པ་ཡང་དག་པར་རྫོགས་པའི་སངས་རྒྱས"}),
-    ("如來", "如来（佛陀）", "Tathāgata", {"ja": "如来", "ko": "여래", "vi": "Như Lai", "bo": "དེ་བཞིན་གཤེགས་པ", "th": "พระตถาคต", "hi": "तथागत", "ne": "तथागत", "my": "တထာဂတ", "si": "තථාගත", "km": "ព្រះតថាគត", "lo": "ພະຕະຖາຄົດ", "ta": "ததாகதர்", "mn": "Татхагата", "ru": "Татхагата", "uk": "Татхагата", "ar": "التاثاغاتا"}),
+    ("如來", "如来", "Tathāgata", {"ja": "如来", "ko": "여래", "vi": "Như Lai", "bo": "དེ་བཞིན་གཤེགས་པ", "th": "พระตถาคต", "hi": "तथागत", "ne": "तथागत", "my": "တထာဂတ", "si": "තථාගත", "km": "ព្រះតថាគត", "lo": "ພະຕະຖາຄົດ", "ta": "ததாகதர்", "mn": "Татхагата", "ru": "Татхагата", "uk": "Татхагата", "ar": "التاثاغاتا"}),
     ("世尊", "世尊", "Blessed One (Bhagavān)", {"ja": "世尊", "ko": "세존", "vi": "Thế Tôn", "bo": "བཅོམ་ལྡན་འདས", "th": "พระผู้มีพระภาค", "hi": "भगवान्", "ne": "भगवान्", "my": "မြတ်စွာဘုရား", "si": "භාග්‍යවතුන් වහන්සේ", "km": "ព្រះមានព្រះភាគ", "lo": "ພະຜູ້ມີພະພາກ", "ta": "பகவான்", "mn": "Бурхан багш", "ru": "Бхагаван", "uk": "Бгаґаван"}),
-    ("薄伽梵", "薄伽梵（世尊）", "Bhagavān", {"bo": "བཅོམ་ལྡན་འདས", "hi": "भगवान्", "ru": "Бхагаван", "uk": "Бгаґаван"}),
+    ("薄伽梵", "薄伽梵", "Bhagavān", {"bo": "བཅོམ་ལྡན་འདས", "hi": "भगवान्", "ru": "Бхагаван", "uk": "Бгаґаван"}),
     ("菩薩摩訶薩", "菩萨摩诃萨", "bodhisattva mahāsattva", {"ja": "菩薩摩訶薩", "ko": "보살마하살", "vi": "Bồ-tát Ma-ha-tát", "bo": "བྱང་ཆུབ་སེམས་དཔའ་སེམས་དཔའ་ཆེན་པོ", "hi": "बोधिसत्त्व महासत्त्व", "ru": "бодхисаттва-махасаттва"}),
     ("菩薩", "菩萨", "bodhisattva", {"ja": "菩薩", "ko": "보살", "vi": "Bồ-tát", "bo": "བྱང་ཆུབ་སེམས་དཔའ", "th": "พระโพธิสัตว์", "hi": "बोधिसत्त्व", "ne": "बोधिसत्त्व", "my": "ဗောဓိသတ္တ", "si": "බෝධිසත්ත්ව", "km": "ព្រះពោធិសត្វ", "lo": "ພະໂພທິສັດ", "ta": "போதிசத்துவர்", "mn": "бодьсадва", "ru": "бодхисаттва", "uk": "бодгісаттва", "ar": "البوديساتفا"}),
     ("釋迦牟尼", "释迦牟尼", "Śākyamuni", {"ja": "釈迦牟尼", "ko": "석가모니", "vi": "Thích-ca Mâu-ni", "bo": "ཤཱཀྱ་ཐུབ་པ", "hi": "शाक्यमुनि", "ru": "Шакьямуни", "mn": "Шагжамуни"}),
@@ -370,7 +370,7 @@ BUDDHIST_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = (
     ("觀世音", "观世音", "Avalokiteśvara", {"ja": "観世音", "ko": "관세음", "vi": "Quán Thế Âm", "bo": "སྤྱན་རས་གཟིགས", "hi": "अवलोकितेश्वर", "ru": "Авалокитешвара", "mn": "Жанрайсиг (Авалокитешвара)"}),
     ("觀自在", "观自在", "Avalokiteśvara", {"ja": "観自在", "ko": "관자재", "vi": "Quán Tự Tại", "bo": "སྤྱན་རས་གཟིགས་དབང་ཕྱུག", "hi": "अवलोकितेश्वर", "ru": "Авалокитешвара"}),
     ("文殊師利", "文殊师利", "Mañjuśrī", {"ja": "文殊師利", "ko": "문수사리", "vi": "Văn-thù-sư-lợi", "bo": "འཇམ་དཔལ་དབྱངས", "hi": "मञ्जुश्री", "ru": "Манджушри"}),
-    ("曼殊室利", "曼殊室利（文殊师利）", "Mañjuśrī", {"bo": "འཇམ་དཔལ་དབྱངས", "hi": "मञ्जुश्री"}),
+    ("曼殊室利", "曼殊室利", "Mañjuśrī", {"bo": "འཇམ་དཔལ་དབྱངས", "hi": "मञ्जुश्री"}),
     ("普賢", "普贤", "Samantabhadra", {"bo": "ཀུན་ཏུ་བཟང་པོ", "hi": "समन्तभद्र", "ru": "Самантабхадра"}),
     ("地藏", "地藏", "Kṣitigarbha", {"bo": "ས་ཡི་སྙིང་པོ", "hi": "क्षितिगर्भ", "ru": "Кшитигарбха"}),
     ("彌勒", "弥勒", "Maitreya", {"bo": "བྱམས་པ", "hi": "मैत्रेय", "ru": "Майтрея"}),
@@ -389,17 +389,17 @@ BUDDHIST_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = (
     ("摩訶迦葉", "摩诃迦叶", "Mahākāśyapa", {"bo": "འོད་སྲུང་ཆེན་པོ", "hi": "महाकाश्यप"}),
     ("目犍連", "目犍连", "Maudgalyāyana", {"bo": "མོའུ་གལ་གྱི་བུ", "hi": "मौद्गल्यायन"}),
     # ── Core Doctrinal Terminology (Mahāvyutpatti / BDK / 84000 Standard) ──
-    ("阿耨多羅三藐三菩提", "无上正等正觉（阿耨多罗三藐三菩提）", "anuttara-samyak-saṃbodhi (unsurpassed, complete awakening)", {"ja": "無上正等正覚（阿耨多羅三藐三菩提）", "ko": "무상정등정각", "vi": "Vô thượng Chánh đẳng Chánh giác", "bo": "བླ་ན་མེད་པ་ཡང་དག་པར་རྫོགས་པའི་བྱང་ཆུབ", "hi": "अनुत्तर-सम्यक्-संबोधि"}),
-    ("般若波羅蜜多", "般若波罗蜜多（智慧度彼岸）", "prajñāpāramitā (perfection of transcendent wisdom)", {"bo": "ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "प्रज्ञापारमिता"}),
-    ("般若波羅蜜", "般若波罗蜜（智慧度彼岸）", "prajñāpāramitā (perfection of transcendent wisdom)", {"bo": "ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "प्रज्ञापारमिता"}),
-    ("波羅蜜多", "波罗蜜多（度彼岸）", "pāramitā (perfection)", {"bo": "ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "पारमिता"}),
-    ("波羅蜜", "波罗蜜（度彼岸）", "pāramitā (perfection)", {"bo": "ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "पारमिता"}),
-    ("般若", "般若（究竟智慧）", "prajñā (transcendent wisdom)", {"bo": "ཤེས་རབ", "hi": "प्रज्ञा"}),
-    ("三摩地", "三摩地（正定）", "samādhi", {"ja": "三摩地", "ko": "삼마지", "vi": "Tam-ma-địa", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि", "ne": "समाधि", "ru": "самадхи", "ar": "السامادي", "mn": "самади"}),
-    ("三昧", "三昧（正定）", "samādhi", {"ja": "三昧", "ko": "삼매", "vi": "Tam-muội", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि"}),
-    ("菩提心", "菩提心（觉悟之心）", "bodhicitta (mind of awakening)", {"bo": "བྱང་ཆུབ་ཀྱི་སེམས", "hi": "बोधिचित्त", "ru": "бодхичитта"}),
-    ("菩提", "菩提（觉悟）", "bodhi (awakening)", {"bo": "བྱང་ཆུབ", "hi": "बोधि", "ru": "бодхи"}),
-    ("般涅槃", "般涅槃（入灭）", "parinirvāṇa", {"bo": "ཡོངས་སུ་མྱ་ངན་ལས་འདས་པ", "hi": "परिनिर्वाण"}),
+    ("阿耨多羅三藐三菩提", "无上正等正觉", "anuttara-samyak-saṃbodhi (unsurpassed, complete awakening)", {"ja": "無上正等正覚（阿耨多羅三藐三菩提）", "ko": "무상정등정각", "vi": "Vô thượng Chánh đẳng Chánh giác", "bo": "བླ་ན་མེད་པ་ཡང་དག་པར་རྫོགས་པའི་བྱང་ཆུབ", "hi": "अनुत्तर-सम्यक्-संबोधि"}),
+    ("般若波羅蜜多", "般若波罗蜜多", "prajñāpāramitā (perfection of transcendent wisdom)", {"bo": "ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "प्रज्ञापारमिता"}),
+    ("般若波羅蜜", "般若波罗蜜", "prajñāpāramitā (perfection of transcendent wisdom)", {"bo": "ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "प्रज्ञापारमिता"}),
+    ("波羅蜜多", "波罗蜜多", "pāramitā (perfection)", {"bo": "ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "पारमिता"}),
+    ("波羅蜜", "波罗蜜", "pāramitā (perfection)", {"bo": "ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "पारमिता"}),
+    ("般若", "般若智慧", "prajñā (transcendent wisdom)", {"bo": "ཤེས་རབ", "hi": "प्रज्ञा"}),
+    ("三摩地", "三摩地正定", "samādhi", {"ja": "三摩地", "ko": "삼마지", "vi": "Tam-ma-địa", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि", "ne": "समाधि", "ru": "самадхи", "ar": "السامادي", "mn": "самади"}),
+    ("三昧", "三昧正定", "samādhi", {"ja": "三昧", "ko": "삼매", "vi": "Tam-muội", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि"}),
+    ("菩提心", "菩提心", "bodhicitta (mind of awakening)", {"bo": "བྱང་ཆུབ་ཀྱི་སེམས", "hi": "बोधिचित्त", "ru": "бодхичитта"}),
+    ("菩提", "菩提觉悟", "bodhi (awakening)", {"bo": "བྱང་ཆུབ", "hi": "बोधि", "ru": "бодхи"}),
+    ("般涅槃", "般涅槃", "parinirvāṇa", {"bo": "ཡོངས་སུ་མྱ་ངན་ལས་འདས་པ", "hi": "परिनिर्वाण"}),
     ("涅槃", "涅槃", "nirvāṇa", {"bo": "མྱ་ངན་ལས་འདས་པ", "hi": "निर्वाण", "ru": "нирвана"}),
     ("法界", "法界", "dharmadhātu (realm of reality)", {"bo": "ཆོས་ཀྱི་དབྱིངས", "hi": "धर्मधातु"}),
     ("真如", "真如", "tathatā (thusness)", {"bo": "དེ་བཞིན་ཉིད", "hi": "तथता"}),
@@ -407,15 +407,15 @@ BUDDHIST_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = (
     ("法身", "法身", "dharmakāya", {"bo": "ཆོས་ཀྱི་སྐུ", "hi": "धर्मकाय"}),
     ("神通", "神通", "abhijñā (supernormal powers)", {"bo": "མངོན་པར་ཤེས་པ", "hi": "अभिज्ञा"}),
     ("阿羅漢", "阿罗汉", "arhat", {"bo": "དགྲ་བཅོམ་པ", "hi": "अर्हत्", "ru": "архат"}),
-    ("辟支佛", "辟支佛（独觉）", "pratyekabuddha", {"bo": "རང་སངས་རྒྱས", "hi": "प्रत्येकबुद्ध"}),
-    ("緣覺", "缘觉（独觉）", "pratyekabuddha", {"bo": "རང་སངས་རྒྱས", "hi": "प्रत्येकबुद्ध"}),
+    ("辟支佛", "辟支佛", "pratyekabuddha", {"bo": "རང་སངས་རྒྱས", "hi": "प्रत्येकबुद्ध"}),
+    ("緣覺", "缘觉", "pratyekabuddha", {"bo": "རང་སངས་རྒྱས", "hi": "प्रत्येकबुद्ध"}),
     ("聲聞", "声闻", "śrāvaka", {"bo": "ཉན་ཐོས", "hi": "श्रावक"}),
     ("苾芻尼", "比丘尼", "bhikṣuṇī", {"bo": "དགེ་སློང་མ", "hi": "भिक्षुणी"}),
     ("比丘尼", "比丘尼", "bhikṣuṇī", {"bo": "དགེ་སློང་མ", "hi": "भिक्षुणी"}),
     ("苾芻", "比丘", "bhikṣu", {"bo": "དགེ་སློང", "th": "ภิกษุ", "hi": "भिक्षु"}),
     ("比丘", "比丘", "bhikṣu", {"bo": "དགེ་སློང", "th": "ภิกษุ", "hi": "भिक्षु"}),
-    ("優婆塞", "优婆塞（在家男居士）", "upāsaka (layman)", {"bo": "དགེ་བསྙེན", "hi": "उपासक"}),
-    ("優婆夷", "优婆夷（在家女居士）", "upāsikā (laywoman)", {"bo": "དགེ་བསྙེན་མ", "hi": "उपासिका"}),
+    ("優婆塞", "优婆塞", "upāsaka (layman)", {"bo": "དགེ་བསྙེན", "hi": "उपासक"}),
+    ("優婆夷", "优婆夷", "upāsikā (laywoman)", {"bo": "དགེ་བསྙེན་མ", "hi": "उपासिका"}),
     ("沙門", "沙门", "śramaṇa", {"bo": "དགེ་སྦྱོང", "hi": "श्रमण"}),
     ("婆羅門", "婆罗门", "brāhmaṇa", {"bo": "བྲམ་ཟེ", "hi": "ब्राह्मण"}),
     ("善男子", "善男子", "son of noble family", {"bo": "རིགས་ཀྱི་བུ"}),
@@ -640,12 +640,12 @@ def select_model_plan(
                 top_p=0.85,
             )
     elif 0.0 < vram_gb < 20.0:
-        # Tier T4: 15–16 GiB VRAM safe routing (avoids OOM on free/T4 Colab)
+        # Tier T4: 15–16 GiB VRAM empirically verified 100%-GPU publication-grade routing
         zh_cfg = ModelStageConfig(
             stage="zh-modern",
-            model_label="Qwen3.5-9B-Q6_K",
-            hf_repo="unsloth/Qwen3.5-9B-GGUF",
-            hf_files=("Qwen3.5-9B-Q6_K.gguf",),
+            model_label="Qwen3-14B-UD-Q5_K_XL",
+            hf_repo="unsloth/Qwen3-14B-GGUF",
+            hf_files=("Qwen3-14B-UD-Q5_K_XL.gguf",),
             slots=4,
             per_slot_ctx=4096,
             thinking_mode="enable_thinking_false",
@@ -656,9 +656,9 @@ def select_model_plan(
         )
         en_cfg = ModelStageConfig(
             stage="en",
-            model_label="Mitra-Translate-Qwen3.5-9.0B-Q6_K",
+            model_label="Mitra-Translate-Qwen3.5-9.0B-Q8_0",
             hf_repo="christian-steinert/mitra-qwen35-translate-GGUF",
-            hf_files=("Mitra-Translate-Qwen3.5-9.0B-Q6_K.gguf",),
+            hf_files=("Mitra-Translate-Qwen3.5-9.0B-Q8_0.gguf",),
             slots=4,
             per_slot_ctx=4096,
             thinking_mode="enable_thinking_false",
@@ -669,12 +669,12 @@ def select_model_plan(
         )
         world_cfg = ModelStageConfig(
             stage="world26",
-            model_label="Qwen3.5-9B-Q6_K",
-            hf_repo="unsloth/Qwen3.5-9B-GGUF",
-            hf_files=("Qwen3.5-9B-Q6_K.gguf",),
-            slots=4,
-            per_slot_ctx=4096,
-            thinking_mode="enable_thinking_false",
+            model_label="gemma-4-26B-A4B-it-UD-IQ4_XS",
+            hf_repo="unsloth/gemma-4-26B-A4B-it-GGUF",
+            hf_files=("gemma-4-26B-A4B-it-UD-IQ4_XS.gguf",),
+            slots=2,
+            per_slot_ctx=3072,
+            thinking_mode="none",
             no_system_role=False,
             repeat_penalty=1.05,
             temperature=0.20,
@@ -800,6 +800,10 @@ _UNRELATED_INDIC_BLOCKS: dict[str, str] = {
     "tibetan": r"\u0f00-\u0fff",
     "myanmar": r"\u1000-\u109f",
     "khmer": r"\u1780-\u17ff",
+    "kana": r"\u3040-\u30ff",
+    "hangul": r"\uac00-\ud7af",
+    "cyrillic": r"\u0400-\u04ff",
+    "arabic": r"\u0600-\u06ff",
 }
 _OWN_INDIC_BLOCK: dict[str, str] = {
     "hi": "devanagari",
@@ -811,6 +815,12 @@ _OWN_INDIC_BLOCK: dict[str, str] = {
     "bo": "tibetan",
     "my": "myanmar",
     "km": "khmer",
+    "ja": "kana",
+    "ko": "hangul",
+    "ru": "cyrillic",
+    "uk": "cyrillic",
+    "mn": "cyrillic",
+    "ar": "arabic",
 }
 FOREIGN_SCRIPT_CONTAM_BY_LANG: dict[str, re.Pattern[str]] = {}
 for _lg in STATIC_DB_LANG_CODES:
@@ -868,6 +878,40 @@ def sanitize_model_output(raw: str, *, lang: str) -> str:
     return text
 
 
+ZH_SEMICLASSICAL_MARKER_RE = re.compile(
+    r"(?:若有|悉皆|爾時|尔时|復次|复次|身壞命終|身坏命终|具造|斯世界|彼所|即得|此真言|此陀羅尼|此陀罗尼|即入|告[^，。]{1,12}言)"
+)
+
+
+def detect_repetition_loop(text: str) -> str | None:
+    """O(N) detector for degenerate LLM token repetition loops (5+ consecutive repeats of a 6-48 char span)."""
+    s = (text or "").strip()
+    n = len(s)
+    if n < 40:
+        return None
+    seen_pos: dict[str, int] = {}
+    for i in range(0, n - 24):
+        key = s[i : i + 6]
+        if not key.strip():
+            continue
+        prev = seen_pos.get(key)
+        seen_pos[key] = i
+        if prev is not None:
+            period = i - prev
+            if 6 <= period <= 48:
+                unit = s[prev:i]
+                if not unit.strip():
+                    continue
+                reps = 1
+                pos = i
+                while pos + period <= n and s[pos : pos + period] == unit:
+                    reps += 1
+                    pos += period
+                if reps >= 5 and reps * period >= 40:
+                    return f"{reps}x({unit[:18]})"
+    return None
+
+
 def fast_inline_qa_check(
     src_text: str,
     trans_text: str,
@@ -896,15 +940,18 @@ def fast_inline_qa_check(
         return False, "refusal_or_stub"
     if PROMPT_META_LEAK_RE.search(cleaned):
         return False, "prompt_meta_leak"
+    rep_hit = detect_repetition_loop(cleaned)
+    if rep_hit:
+        return False, f"repetition_loop({rep_hit})"
     if "```json" in cleaned.lower() or '"translations":' in cleaned:
         return False, "json_wrapper_leak"
 
     src_cjk = len(CJK_RE.findall(src_text))
     out_cjk = len(CJK_RE.findall(cleaned))
 
-    # Non-CJK target languages must not leak source Chinese paragraphs
+    # Non-CJK target languages must not leak ANY source Chinese characters (even 1-2 like `重罪` or `(加持)`)
     if lang not in ("zh-modern", "ja", "ko"):
-        if out_cjk >= 6 or (out_cjk >= 2 and out_cjk / max(1, len(cleaned)) > 0.15):
+        if out_cjk >= 1:
             return False, f"cjk_leak({out_cjk})"
 
     # Hard check: unrelated Indic/Tibetan/SE-Asian foreign-script contamination (e.g. Oriya in Tibetan!)
@@ -977,6 +1024,10 @@ def fast_inline_qa_check(
         return True, ""
 
     # ── Publication-Grade Soft Excellence Gates (drive automatic corrective retries!) ──
+    # 0. Stray English/Latin word bleed inside pure non-Latin Buddhist scripts (e.g. `deva` in Khmer)
+    if lang in ("bo", "th", "lo", "my", "km", "si", "hi", "ne", "ta", "ar") and not is_meta:
+        if len(LATIN_RE.findall(s_strip)) == 0 and len(LATIN_RE.findall(cleaned)) >= 4:
+            return False, "soft:stray_latin_in_nonlatin"
     # 1. Flattened gāthā check
     if is_gatha and not is_meta and kind == "t" and len(s_strip) >= 80 and "\n" not in cleaned:
         return False, "soft:flattened_gatha"
@@ -993,7 +1044,7 @@ def fast_inline_qa_check(
         if not any(ch in cleaned for ch in "()（）[]【】"):
             return False, "soft:dropped_inline_note"
 
-    # 4. `zh-modern` strict simplified & vernacular expansion check
+    # 4. `zh-modern` strict simplified, vernacular expansion & anti-semi-classical check
     if lang == "zh-modern" and not is_meta and kind == "t":
         if out_cjk >= 25:
             trad_cnt = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
@@ -1003,6 +1054,10 @@ def fast_inline_qa_check(
             ratio = len(cleaned) / max(1, len(s_strip))
             if ratio < 0.96:
                 return False, f"soft:zh_short_ratio({ratio:.2f})"
+        if len(s_strip) >= 30:
+            semi_hits = ZH_SEMICLASSICAL_MARKER_RE.findall(cleaned)
+            if len(semi_hits) >= 3:
+                return False, f"soft:zh_semiclassical_residue({','.join(semi_hits[:3])})"
 
     # 5. Authentic Ukrainian / Nepali / English IAST checks
     if lang == "uk" and not is_meta:
@@ -1263,10 +1318,10 @@ def build_zh_modern_messages(
         "严格遵循玄奘法师“五不翻”原则、佛光大藏经与中华书局学术今译规范，力求信、达、雅并重，臻于传世学术译本水准。\n"
         "硬性学术准则：\n"
         "1. 忠实全译、零删节：完整译出每一句经文与每一个列举项，严禁用“等等”“略”概括或删减。\n"
-        "2. 彻底现代简体白话化：全篇使用典雅、晓畅、精准的现代简体汉语白话文，严禁照抄文言文或仅做繁简转换（严禁残留繁体字，严禁残留“尔时”“复次”“具造”“身坏命终”“皆散之”等半文言句式；即便是《心经》《金刚经》等名句，也必须展开译为晓畅庄严的现代汉语，自然使用“的、了、在、时候、因此、如果、能够”等现代虚词）。\n"
-        "3. 严守“五不翻”与密教/佛学专名：精准区分教理名相（如“三昧耶”译为“三昧耶（本誓）”而非“三昧/正定”，“母陀罗尼”译为“佛母陀罗尼（根本陀罗尼）”而非“母亲陀罗尼”）；内嵌短咒音译必须原音保留，严禁字面胡译。\n"
+        "2. 彻底现代简体白话化：全篇使用典雅、晓畅、精准的现代简体汉语白话文，严禁照抄文言文或仅做繁简转换（严禁残留繁体字，严禁残留“尔时”“复次”“若有”“此经/此真言”“悉皆”“即入”“具造”“身坏命终”“皆散之”等文言或半文言句式；示例：原文“若有善男子受持讀誦此經，所有罪障悉皆消滅。”必须译为“如果有善男子受持、读诵这部经典，他所造的一切罪业障碍都会彻底消除。”自然使用“的、了、在、时候、因此、如果、能够”等现代汉语虚词）。\n"
+        "3. 严守“五不翻”与密教/佛学专名：精准区分教理名相（如“三昧耶”译为“三昧耶”而非“三昧/正定”，“母陀罗尼”译为“佛母陀罗尼”而非“母亲陀罗尼”）；内嵌短咒音译必须原音保留，严禁字面胡译。\n"
         "4. 偈颂严格分行：标记 isGatha=true 的偈颂段落必须用换行符 \\n 将每一句诗偈分行排列，严禁压成一整段。\n"
-        "5. 原注完整保留：原文括号内的夹注/译注必须完整译出并用括号“（原注：……）”标明。\n"
+        "5. 原注完整保留、不凭空加注：仅当原文自身带有括号内的夹注/译注时，才完整译出并用括号“（原注：……）”标明；若原文没有夹注，切勿凭空添加额外括号注释或解释。\n"
         "6. 纯净纯文本JSON输出：译文中严禁出现 Markdown 星号（* 或 **）、<think>、解释或围栏，仅返回一个严格合法的 JSON 对象。"
     )
 
@@ -1319,8 +1374,9 @@ def build_zh_modern_single_messages(
     g_str = "；".join(f"{k}→{v}" for k, v in glossary)
     sys_msg = (
         "你是汉传佛教大藏经学术白话文全译专家。严格遵循玄奘“五不翻”原则，"
-        "将文言佛经忠实完整地翻译为典雅流畅、绝无繁体残留与半文言腔的现代简体汉语白话文"
-        "（不要照抄文言文，不要漏译，内嵌咒语原音保留，原注用“（原注：……）”保留，偈颂必须用换行符 \\n 分行，严禁使用 * 等 Markdown 符号）。"
+        "将文言佛经忠实完整地翻译为典雅流畅、绝无繁体残留与半文言腔（严禁残留“尔时/若有/此真言/悉皆/即入/具造/身坏命终”等文言直抄）的现代简体汉语白话文。"
+        "示例：原文“若有善男子受持讀誦此經，所有罪障悉皆消滅。”→ 译文：“如果有善男子受持、读诵这部经典，他所造的一切罪业障碍都会彻底消除。”"
+        "不要漏译，内嵌咒语原音保留，原注用“（原注：……）”保留，偈颂必须用换行符 \\n 分行，严禁使用 * 等 Markdown 符号。"
         "只输出译文正文，不要输出任何前言、解释或思考标签。"
     )
     u = []
@@ -1686,6 +1742,11 @@ class LlamaServerManager:
         prev_ld = env.get("LD_LIBRARY_PATH", "")
         env["LD_LIBRARY_PATH"] = ":".join(extra_libs + ([prev_ld] if prev_ld else []))
 
+        vram_avail = detect_gpu_vram_gb()
+        is_low_vram = 0.0 < vram_avail < 20.0
+        batch_sz = "1024" if is_low_vram else "4096"
+        ubatch_sz = "512" if is_low_vram else "1024"
+
         cmd = [
             str(self.server_bin),
             "--model",
@@ -1703,9 +1764,9 @@ class LlamaServerManager:
             "--ctx-size",
             str(cfg.slots * cfg.per_slot_ctx),
             "--batch-size",
-            "4096",
+            batch_sz,
             "--ubatch-size",
-            "1024",
+            ubatch_sz,
             "-fa",
             "on",
             "--cache-type-k",
@@ -1853,6 +1914,8 @@ def _doc_has_quality_defects(
             return True, f"markdown_leak_p{i}"
         if PROMPT_META_LEAK_RE.search(text):
             return True, f"prompt_meta_leak_p{i}"
+        if detect_repetition_loop(text):
+            return True, f"repetition_loop_p{i}"
         if foreign_re is not None and foreign_re.search(text):
             return True, f"foreign_script_p{i}"
         if lang not in ("zh-modern", "ja") and ("《" in text or "》" in text):
@@ -1982,8 +2045,12 @@ def _build_corrective_instruction(lang: str, reason: str) -> str:
     target_name = LANG_META[lang]["en_name"]
     if lang == "mn" and "mongolian" in reason:
         return "CRITICAL: Output MUST use modern CYRILLIC Mongolian (Монгол кирилл үсэг), NOT traditional vertical script."
+    if "repetition_loop" in reason:
+        return f"CRITICAL: Previous output got stuck in a repetition loop. Write a concise, complete, non-repetitive {target_name} translation and stop cleanly at the end of the passage."
     if "cjk_leak" in reason:
-        return f"CRITICAL: Do NOT leave Chinese characters in the {target_name} output; translate everything into {target_name}."
+        return f"CRITICAL: Do NOT leave ANY Chinese characters (even in parentheses) in the {target_name} output; translate or transliterate everything purely into {target_name}."
+    if "stray_latin_in_nonlatin" in reason:
+        return f"CRITICAL: Do NOT leave English or Latin words in the {target_name} output; render every single term strictly in native {target_name} Unicode script."
     if "foreign_script_contamination" in reason:
         return f"CRITICAL: Previous output contained corrupted foreign-script characters ({reason}). Write STRICTLY in clean, authentic {target_name} Unicode script ONLY."
     if "prompt_meta_leak" in reason:
@@ -2001,6 +2068,8 @@ def _build_corrective_instruction(lang: str, reason: str) -> str:
         if lang == "zh-modern":
             return "重要修正：原文包含括号内的夹注/原注，必须完整译出并用“（原注：……）”保留，严禁丢弃原注！"
         return "CRITICAL: The source contains an inline parenthetical note. You MUST translate and retain it inside parentheses (...) or [Note: ...]."
+    if "zh_semiclassical_residue" in reason:
+        return "重要修正：译文仍残留半文言词句（如“若有/此真言/悉皆/即入/身坏命终”等）！请彻底化为典雅晓畅的现代简体汉语白话文（如“如果有…这部真言…都会彻底消除”），严禁半文言直抄！"
     if "verbatim_classical_echo" in reason or "zh_trad_residue" in reason or "excessive_traditional_residue" in reason:
         return "重要修正：严禁照抄文言文或残留繁体字！必须彻底译为100%现代简体汉语白话文，自然流畅、零繁体字。"
     if "zh_short_ratio" in reason or "ratio_out_of_bounds" in reason:
@@ -2044,6 +2113,7 @@ def translate_single_unit_with_retry(
 
     for attempt in range(max_retries):
         temp = min(0.45, cfg.temperature + attempt * 0.08)
+        rep_pen = min(1.22, cfg.repeat_penalty + (0.06 * attempt if "repetition_loop" in last_err else 0.0))
         if lang == "zh-modern":
             msgs = build_zh_modern_single_messages(
                 src_text=src_lzh,
@@ -2084,7 +2154,7 @@ def translate_single_unit_with_retry(
                 thinking_mode=cfg.thinking_mode,
                 temperature=temp,
                 top_p=cfg.top_p,
-                repeat_penalty=cfg.repeat_penalty,
+                repeat_penalty=rep_pen,
                 max_tokens=max_tok,
             )
             cleaned = sanitize_model_output(raw, lang=lang)
