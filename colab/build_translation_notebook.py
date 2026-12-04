@@ -44,7 +44,7 @@ CELLS = [
 本笔记本直接调用仓库内经过全套单元测试校验的一等模块（[`colab/run_batch_scripture_translation.py`](./run_batch_scripture_translation.py) 与 [`colab/dharani_phonetics.py`](./dharani_phonetics.py)），实现：
 
 1. **Step 0 全经通读语境卡**：由旗舰通用大模型（GLM-4.5-Air / Qwen3.5）先通读全经提炼统一人物名号与专属法数术语卡，供 28 语种共享（杜绝用纯翻译小模型生成 JSON 卡）。
-2. **零碰撞最长匹配学术术语表（115+ 佛学/密教专名）**：彻底根除 `三昧耶` 被误匹配为 `samādhi`、`母陀罗尼` 被误译为 `母亲陀罗尼` 等教理偏差。
+2. **零碰撞最长匹配学术术语表（200+ 佛学/密教专名，覆盖全部 28 语种）**：彻底根除 `三昧耶` 被误匹配为 `samādhi`、`母陀罗尼` 被误译为 `母亲陀罗尼` 等教理偏差。
 3. **传世级实时质检 + 4 次自动修正闭环**：自动拦截并重写亚伯拉罕宗教词（`sin/soul/God/Sünde/pecado/грех/الله`）、压扁偈颂、Markdown `*斜体*` 泄漏、异种文字污染（如藏文中混入奥里亚字符）、提示词回声、半文言/繁体残留与夹注遗漏。
 4. **玄奘“五不翻”原咒 100% 保留 + 28 国本国读音转写**：严格相似度与长度比门槛匹配权威梵文 IAST，确定性渲染藏文传统梵音叠字（`པདྨ` / `མུ་དྲཱ` / `ཛྭཱ་ལ` / `ཧཱུྃ`）、天城体、日语片假名、韩文谚文、现代汉语完整双元音近似音与 IPA。
 """
@@ -70,6 +70,8 @@ RELEASE_VERSION = "1.1.0"  #@param {type:"string"}
 ENABLE_WHOLE_SUTRA_CONTEXT = True  #@param {type:"boolean"}
 ENABLE_DHARANI_PHONETICS = True  #@param {type:"boolean"}
 ALLOW_LLM_DHARANI_FALLBACK = True  #@param {type:"boolean"}
+MITRA_EXTRA_LANGS = ""  #@param {type:"string"}
+STRIP_SAFE_MARKDOWN_FIRST = False  #@param {type:"boolean"}
 
 PILOT_SUTRA_IDS = [
     "T20n1077",   # 佛說七俱胝佛母心大准提陀羅尼經
@@ -298,6 +300,10 @@ if ALLOW_LLM_DHARANI_FALLBACK:
     cli_argv += ["--allow-llm-dharani-fallback"]
 if RETRANSLATE_DEFECTS:
     cli_argv += ["--retranslate-defects", "--min-existing-qa-score", str(MIN_EXISTING_QA_SCORE)]
+if MITRA_EXTRA_LANGS.strip():
+    cli_argv += ["--mitra-extra-langs", MITRA_EXTRA_LANGS.strip()]
+if STRIP_SAFE_MARKDOWN_FIRST:
+    cli_argv += ["--strip-safe-markdown-first"]
 
 if not HAS_GPU:
     print("⏸️ 当前运行时无 GPU，请切换为 G4/H100/A100/L4/T4 GPU 后点击【全部运行】。")

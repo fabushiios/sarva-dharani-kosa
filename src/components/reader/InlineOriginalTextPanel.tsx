@@ -70,10 +70,19 @@ import {
   type ScriptureLangCode,
 } from '../../core/translations/languageCatalog';
 import {
+  buildDisplayedScriptureCopyText,
+  detectDharaniHtmlLang,
+  formatDatasetVersionBadge,
+  formatDharaniPhoneticLabel,
+  formatSanskritIastLabel,
   getAvailableLanguagesForScripture,
+  getDharaniPhoneticEntry,
+  getDharaniPhoneticSearchText,
+  hasRenderableDharaniPhonetics,
   loadScriptureTranslation,
   loadTranslationManifest,
   parseCanonicalScriptureId,
+  shouldShowSeparateSanskritIast,
   type ScriptureTranslationFile,
   type ScriptureTranslationLoadResult,
   type TranslationManifest,
@@ -548,6 +557,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const markRef = useRef<HTMLElement | null>(null);
   const lastJumpMeritNonceRef = useRef<number>(0);
   const meritScrollTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const translationReqIdRef = useRef<number>(0);
   const skipFirstSourceLoadRef = useRef<boolean>(Boolean(initialLoadedSource));
   const skipFirstTranslationLoadRef = useRef<boolean>(Boolean(initialTranslationResult));
@@ -557,12 +567,16 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       : null
   );
 
-  // Unmount cleanup for ref-held merit scroll timer
+  // Unmount cleanup for ref-held timers
   useEffect(() => {
     return () => {
       if (meritScrollTimerRef.current !== null) {
         window.clearTimeout(meritScrollTimerRef.current);
         meritScrollTimerRef.current = null;
+      }
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
       }
     };
   }, []);
@@ -1030,7 +1044,13 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       const p = loaded.paragraphs[idx];
       if (!p) continue;
       if (q) {
-        const extra = `${p.siddhamLine || ''} ${p.cbetaIastLine || ''}`;
+        const phText =
+          alignedParagraphs && activeTranslation
+            ? getDharaniPhoneticSearchText(
+                getDharaniPhoneticEntry(activeTranslation.dharaniPhonetics, idx)
+              )
+            : '';
+        const extra = `${p.siddhamLine || ''} ${p.cbetaIastLine || ''} ${phText}`;
         let hay: string;
         if (alignedParagraphs) {
           const transText = alignedParagraphs[idx]?.displayText ?? p.text;
@@ -1058,6 +1078,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     alignedParagraphs,
     simplifiedParagraphs,
     bilingual,
+    activeTranslation,
   ]);
 
   // Obsidian-style smart [[梵文陀罗尼双链]] for Chinese sutras & non-Sanskrit iconography/manuscript witnesses
@@ -1141,35 +1162,84 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     return map;
   }, [shouldEnableSanskritWikiLinks, loaded, displayedParagraphs, entry, allEntries]);
 
+  const datasetVersionBadge = formatDatasetVersionBadge(manifest?.version);
+
+  const renderDharaniPhoneticsBlock = (paraIdx: number): React.ReactNode => {
+    const ph = getDharaniPhoneticEntry(activeTranslation?.dharaniPhonetics, paraIdx);
+    if (!hasRenderableDharaniPhonetics(ph)) return null;
+    const showSeparateIast = shouldShowSeparateSanskritIast(ph);
+    const localLabelText = formatDharaniPhoneticLabel(ph, selectedLang);
+    const iastLabelText = formatSanskritIastLabel(ph, selectedLang);
+    return (
+      <div
+        className="scripture-dharani-phonetics"
+        data-dharani-phonetics={paraIdx}
+        dir="ltr"
+      >
+        {ph.localScript.trim() && (
+          <div className="scripture-dharani-phonetic-row">
+            <span className="scripture-dharani-phonetic-label" dir="auto">
+              {localLabelText}
+            </span>
+            <span
+              className="scripture-dharani-phonetic-val"
+              lang={activeLangMeta.htmlLang}
+              dir={activeLangMeta.dir}
+            >
+              {renderTextWithQueryHighlight(ph.localScript, inTextQuery)}
+            </span>
+          </div>
+        )}
+        {showSeparateIast && (
+          <div className="scripture-dharani-phonetic-row is-iast">
+            <span className="scripture-dharani-phonetic-label" dir="auto">
+              {iastLabelText}
+            </span>
+            <span className="scripture-dharani-phonetic-val" lang="sa-Latn">
+              {renderTextWithQueryHighlight(ph.sanskritIast, inTextQuery)}
+            </span>
+          </div>
+        )}
+        {ph.ipa.trim() && (
+          <div className="scripture-dharani-phonetic-row is-ipa">
+            <span className="scripture-dharani-phonetic-label">IPA</span>
+            <span className="scripture-dharani-phonetic-val">
+              {renderTextWithQueryHighlight(ph.ipa, inTextQuery)}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const handleCopyDisplayedText = () => {
     if (!loaded) return;
-    const blocks: string[] = [];
-    if (isShowingTranslation && activeTranslation) {
-      const headLines = [activeTranslation.title];
-      if (activeTranslation.byline) headLines.push(activeTranslation.byline);
-      blocks.push(headLines.filter(Boolean).join('\n'));
-    }
-    for (const { p, idx } of filteredIndexedParagraphs) {
-      const parts: string[] = [];
-      if (alignedParagraphs) {
-        const aligned = alignedParagraphs[idx];
-        const disp = aligned?.displayText ?? p.text;
-        if (bilingual && p.kind !== 'dharani') {
-          parts.push(`【原文】${p.text}`);
-          parts.push(`【${activeLangMeta.zhName}】${disp}`);
-        } else {
-          parts.push(disp);
-        }
-      } else if (simplifiedParagraphs) {
-        parts.push(simplifiedParagraphs[idx] ?? p.text);
-      } else {
-        parts.push(p.text);
-      }
-      if (p.siddhamLine) parts.push(`【CBETA <cb:tt> 悉昙原文】${p.siddhamLine}`);
-      if (p.cbetaIastLine) parts.push(`【CBETA <charDecl> 字表转写】${p.cbetaIastLine}`);
-      blocks.push(parts.join('\n'));
-    }
-    const targetList = blocks.join('\n\n');
+    const targetList = buildDisplayedScriptureCopyText({
+      title: isShowingTranslation && activeTranslation ? activeTranslation.title : undefined,
+      byline: isShowingTranslation && activeTranslation ? activeTranslation.byline : undefined,
+      langCode: selectedLang,
+      langLabelZh: activeLangMeta.zhName,
+      bilingual,
+      isShowingTranslation,
+      dharaniPhonetics: isShowingTranslation ? activeTranslation?.dharaniPhonetics : null,
+      paragraphs: filteredIndexedParagraphs.map(({ p, idx }) => {
+        const kind: 'h' | 't' | 'd' =
+          p.kind === 'head' ? 'h' : p.kind === 'dharani' ? 'd' : 't';
+        const displayText = alignedParagraphs
+          ? (alignedParagraphs[idx]?.displayText ?? p.text)
+          : simplifiedParagraphs
+            ? (simplifiedParagraphs[idx] ?? p.text)
+            : p.text;
+        return {
+          idx,
+          kind,
+          originalText: p.text,
+          displayText,
+          siddhamLine: p.siddhamLine,
+          cbetaIastLine: p.cbetaIastLine,
+        };
+      }),
+    });
     try {
       const writePromise = navigator.clipboard?.writeText(targetList);
       if (writePromise && typeof writePromise.catch === 'function') {
@@ -1179,7 +1249,13 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       // Ignore restricted clipboard errors
     }
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      setCopied(false);
+    }, 1800);
   };
 
   return (
@@ -1774,6 +1850,14 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                     {activeLangMeta.zhName} · {activeLangMeta.nativeName}
                   </span>
                   <span>静态学术译本库</span>
+                  {datasetVersionBadge && manifest?.version && (
+                    <span
+                      className="scripture-translation-version-badge"
+                      data-dataset-version={manifest.version.trim()}
+                    >
+                      {datasetVersionBadge}
+                    </span>
+                  )}
                   <span>模型：{activeTranslation.model}</span>
                   <span>标准：{activeTranslation.standard}</span>
                   {typeof activeTranslation.qaScore === 'number' && (
@@ -1985,9 +2069,6 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                       </>
                     );
 
-                  const ph = activeTranslation?.dharaniPhonetics?.[String(idx)];
-                  const hasPh = Boolean(ph && (ph.localScript || ph.sanskritIast));
-
                   return (
                     <div
                       key={idx}
@@ -1998,47 +2079,15 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                       dir="ltr"
                     >
                       {isLongParaWithTt && cbetaTtBlock}
-                      <p className={cls} lang={origHtmlLang} dir="ltr">
+                      <p
+                        className={cls}
+                        lang={detectDharaniHtmlLang(dharaniText, origHtmlLang)}
+                        dir="ltr"
+                      >
                         <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
                         {dharaniBody}
                       </p>
-                      {hasPh && ph && (
-                        <div
-                          className="scripture-dharani-phonetics"
-                          data-dharani-phonetics={idx}
-                          dir="ltr"
-                        >
-                          {ph.localScript && (
-                            <div className="scripture-dharani-phonetic-row">
-                              <span className="scripture-dharani-phonetic-label">
-                                {ph.localLabel}
-                                {ph.source === 'llm_reconstructed_provisional' ? ' · 拟构待校' : ''}
-                              </span>
-                              <span
-                                className="scripture-dharani-phonetic-val"
-                                lang={activeLangMeta.htmlLang}
-                                dir={activeLangMeta.dir}
-                              >
-                                {ph.localScript}
-                              </span>
-                            </div>
-                          )}
-                          {ph.sanskritIast && !ph.localScript.startsWith(ph.sanskritIast) && (
-                            <div className="scripture-dharani-phonetic-row is-iast">
-                              <span className="scripture-dharani-phonetic-label">Sanskrit IAST</span>
-                              <span className="scripture-dharani-phonetic-val" lang="sa-Latn">
-                                {ph.sanskritIast}
-                              </span>
-                            </div>
-                          )}
-                          {ph.ipa && (
-                            <div className="scripture-dharani-phonetic-row is-ipa">
-                              <span className="scripture-dharani-phonetic-label">IPA</span>
-                              <span className="scripture-dharani-phonetic-val">{ph.ipa}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      {renderDharaniPhoneticsBlock(idx)}
                       {!isLongParaWithTt && cbetaTtBlock}
                       {inlineLinkStrip}
                     </div>
@@ -2083,6 +2132,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 const hasMeritCard = Boolean(
                   showMeritMarks && meritSpans && meritSpans.length > 0 && !inTextQuery.trim()
                 );
+                const phoneticsBlock = renderDharaniPhoneticsBlock(idx);
 
                 if (bilingual) {
                   const origContent =
@@ -2116,32 +2166,34 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                     );
 
                   return (
-                    <div
-                      key={idx}
-                      data-orig-para={idx}
-                      data-has-merit={hasMeritCard ? 'true' : undefined}
-                      className={[
-                        'scripture-bilingual-pair',
-                        hasMeritCard ? 'orig-para-merit-card' : '',
-                        isFlashedMerit ? 'orig-merit-para-focus' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      dir="ltr"
-                    >
-                      <div className="scripture-bilingual-col is-orig" lang={origHtmlLang} dir="ltr">
-                        <p className={innerWrappedParaCls}>{origContent}</p>
-                      </div>
+                    <React.Fragment key={idx}>
                       <div
-                        className="scripture-bilingual-col is-trans"
-                        lang={activeLangMeta.htmlLang}
-                        dir={activeLangMeta.dir}
+                        data-orig-para={idx}
+                        data-has-merit={hasMeritCard ? 'true' : undefined}
+                        className={[
+                          'scripture-bilingual-pair',
+                          hasMeritCard ? 'orig-para-merit-card' : '',
+                          isFlashedMerit ? 'orig-merit-para-focus' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        dir="ltr"
                       >
-                        <p className="inline-orig-p">
-                          {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
-                        </p>
+                        <div className="scripture-bilingual-col is-orig" lang={origHtmlLang} dir="ltr">
+                          <p className={innerWrappedParaCls}>{origContent}</p>
+                        </div>
+                        <div
+                          className="scripture-bilingual-col is-trans"
+                          lang={activeLangMeta.htmlLang}
+                          dir={activeLangMeta.dir}
+                        >
+                          <p className="inline-orig-p">
+                            {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                      {phoneticsBlock}
+                    </React.Fragment>
                   );
                 }
 
@@ -2159,52 +2211,54 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   paraMeritSents.map((s) => `「${s.text}」`).join(' · ') || meritSummaryTooltip;
 
                 return (
-                  <div
-                    key={idx}
-                    data-orig-para={idx}
-                    data-has-merit={hasMeritCard ? 'true' : undefined}
-                    className={[
-                      hasMeritCard ? 'orig-para-merit-card' : '',
-                      isFlashedMerit ? 'orig-merit-para-focus' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined}
-                  >
-                    {hasMeritCard && (
-                      <div
-                        className="scripture-merit-para-pill"
-                        dir="ltr"
-                        title={origMeritQuotesTooltip ? `原典核验依据：${origMeritQuotesTooltip}` : undefined}
-                      >
-                        <Sparkles size={11} aria-hidden="true" />
-                        <span>{isFlashedMerit ? '当前定位 · 原典核验功德段' : '原典核验功德段'}</span>
-                        {distinctArchetypes.map((label) => (
-                          <span key={label} className="scripture-merit-archetype-chip">
-                            {label}
-                          </span>
-                        ))}
-                        <button
-                          type="button"
-                          className="scripture-merit-bilingual-btn"
-                          onClick={() => handleToggleBilingual(true)}
-                        >
-                          对照原文高亮
-                        </button>
-                      </div>
-                    )}
-                    <p
-                      className={innerWrappedParaCls}
-                      ref={
-                        range && idx === located?.firstPara
-                          ? (el) => {
-                              markRef.current = el;
-                            }
-                          : undefined
-                      }
+                  <React.Fragment key={idx}>
+                    <div
+                      data-orig-para={idx}
+                      data-has-merit={hasMeritCard ? 'true' : undefined}
+                      className={[
+                        hasMeritCard ? 'orig-para-merit-card' : '',
+                        isFlashedMerit ? 'orig-merit-para-focus' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ') || undefined}
                     >
-                      {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
-                    </p>
-                  </div>
+                      {hasMeritCard && (
+                        <div
+                          className="scripture-merit-para-pill"
+                          dir="ltr"
+                          title={origMeritQuotesTooltip ? `原典核验依据：${origMeritQuotesTooltip}` : undefined}
+                        >
+                          <Sparkles size={11} aria-hidden="true" />
+                          <span>{isFlashedMerit ? '当前定位 · 原典核验功德段' : '原典核验功德段'}</span>
+                          {distinctArchetypes.map((label) => (
+                            <span key={label} className="scripture-merit-archetype-chip">
+                              {label}
+                            </span>
+                          ))}
+                          <button
+                            type="button"
+                            className="scripture-merit-bilingual-btn"
+                            onClick={() => handleToggleBilingual(true)}
+                          >
+                            对照原文高亮
+                          </button>
+                        </div>
+                      )}
+                      <p
+                        className={innerWrappedParaCls}
+                        ref={
+                          range && idx === located?.firstPara
+                            ? (el) => {
+                                markRef.current = el;
+                              }
+                            : undefined
+                        }
+                      >
+                        {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
+                      </p>
+                    </div>
+                    {phoneticsBlock}
+                  </React.Fragment>
                 );
               }
 
@@ -2259,6 +2313,11 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   ? mapUtf16SpanAcrossConvertedText(p.text, simpText, range[0], range[1])
                   : range;
 
+              const modeADharaniLang =
+                p.kind === 'dharani'
+                  ? detectDharaniHtmlLang(displayText, isShowingSimplified ? 'zh-Hans' : origHtmlLang)
+                  : undefined;
+
               if (!mappedRange || inTextQuery.trim()) {
                 return (
                   <div
@@ -2267,7 +2326,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                     className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}
                   >
                     {isLongParaWithTt && cbetaTtBlock}
-                    <p className={cls}>
+                    <p className={cls} lang={modeADharaniLang}>
                       {renderTextWithMeritHighlights(
                         idx,
                         displayText,
@@ -2291,7 +2350,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}
                 >
                   {isLongParaWithTt && cbetaTtBlock}
-                  <p className={cls}>
+                  <p className={cls} lang={modeADharaniLang}>
                     {displayText.slice(0, mappedRange[0])}
                     <mark
                       className="orig-mantra-mark"

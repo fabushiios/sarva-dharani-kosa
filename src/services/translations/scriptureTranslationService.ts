@@ -64,6 +64,7 @@ export const TRANSLATION_BASES = [
 
 export const TRANSLATIONS_CACHE_BUCKET = 'sarva-scripture-translations-v1';
 const TRANSLATIONS_CACHE_KEY_PREFIX = '/_translations_cache_v1/';
+const MANIFEST_CACHE_KEY = `${TRANSLATIONS_CACHE_KEY_PREFIX}manifest.json.gz`;
 const MAX_MEMORY_CACHE_ENTRIES = 60;
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -189,7 +190,10 @@ async function gunzipJsonStrict(resp: Response): Promise<unknown> {
 
 function parseAndSanitizeManifest(raw: unknown): TranslationManifest | null {
   if (!isPlainObject(raw) || hasDangerousOwnKey(raw)) return null;
-  if (typeof raw.version !== 'string' || raw.version.trim().length === 0) return null;
+  const normalizedVersion = normalizeManifestVersion(
+    typeof raw.version === 'string' ? raw.version : null
+  );
+  if (!normalizedVersion) return null;
   if (raw.generatedAt !== undefined && typeof raw.generatedAt !== 'string') return null;
   if (
     !Array.isArray(raw.languages) ||
@@ -236,7 +240,7 @@ function parseAndSanitizeManifest(raw: unknown): TranslationManifest | null {
   }
 
   return {
-    version: raw.version,
+    version: normalizedVersion,
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : '',
     models: cleanModels,
     languages: [...(raw.languages as string[])],
@@ -328,9 +332,73 @@ function parseAndSanitizeTranslationFile(
 // ── Module-Level State (Bounded Memory Cache + In-Flight Deduplication) ────
 
 let manifestCache: TranslationManifest | null = null;
+let manifestLoadedFromNetwork = false;
+let manifestRequestSeq = 0;
+let manifestCommitSeq = 0;
+let manifestCacheOpSeq = 0;
+let manifestClearSeq = 0;
+let manifestBucketDeleteSeq = 0;
+let pendingBucketDeleteCount = 0;
 let manifestInFlight: Promise<TranslationManifest | null> | null = null;
 const translationMemoryCache = new Map<string, ScriptureTranslationFile>();
 const translationInFlight = new Map<string, Promise<ScriptureTranslationLoadResult>>();
+
+export interface LoadTranslationManifestOptions {
+  forceRefresh?: boolean;
+}
+
+export interface LoadScriptureTranslationOptions {
+  version?: string | null;
+}
+
+function normalizeManifestVersion(version: string | null | undefined): string | null {
+  if (typeof version !== 'string') return null;
+  const trimmed = version.trim();
+  if (trimmed.length === 0) return null;
+  try {
+    encodeURIComponent(trimmed);
+  } catch {
+    return null;
+  }
+  return trimmed;
+}
+
+function toVersionCacheSegment(version: string): string {
+  // Never emit WHATWG URL dot-segments (`.` / `..` / `%2E` / `%2E%2E`), which browsers'
+  // CacheStorage (`new Request(key)`) normalize and collapse out of `/_translations_cache_v1/`.
+  // Because `encodeURIComponent` encodes `%` as `%25`, `'v_%2E'` / `'v_%2E%2E'` are bijective
+  // and cannot collide with any real version string while keeping normal semvers (e.g. `1.1.0`) intact.
+  if (version === '.') return 'v_%2E';
+  if (version === '..') return 'v_%2E%2E';
+  return encodeURIComponent(version);
+}
+
+export function buildTranslationShardCacheKey(
+  relPath: string,
+  version?: string | null
+): string {
+  const norm = normalizeManifestVersion(version);
+  return norm
+    ? `${TRANSLATIONS_CACHE_KEY_PREFIX}${toVersionCacheSegment(norm)}/${relPath}`
+    : `${TRANSLATIONS_CACHE_KEY_PREFIX}${relPath}`;
+}
+
+export function buildTranslationShardUrl(
+  base: string,
+  relPath: string,
+  version?: string | null
+): string {
+  const norm = normalizeManifestVersion(version);
+  return norm ? `${base}/${relPath}?v=${encodeURIComponent(norm)}` : `${base}/${relPath}`;
+}
+
+export function getCachedTranslationManifest(): TranslationManifest | null {
+  return manifestCache;
+}
+
+export function getCachedTranslationManifestVersion(): string | null {
+  return manifestCache?.version ?? null;
+}
 
 function putMemoryCache(key: string, data: ScriptureTranslationFile): void {
   if (translationMemoryCache.has(key)) {
@@ -384,43 +452,201 @@ async function writeToCacheSafe(
   }
 }
 
+function extractCacheEntryPathname(entry: unknown): string | null {
+  const raw =
+    typeof entry === 'string'
+      ? entry
+      : entry &&
+          typeof entry === 'object' &&
+          'url' in entry &&
+          typeof (entry as { url: unknown }).url === 'string'
+        ? (entry as { url: string }).url
+        : '';
+  if (!raw) return null;
+  if (raw.startsWith('/')) {
+    return raw.split(/[?#]/, 1)[0];
+  }
+  try {
+    return new URL(raw).pathname;
+  } catch {
+    return null;
+  }
+}
+
+async function reconcileManifestCacheEntry(
+  staleCache: Cache | null,
+  startClearSeq: number,
+  openBucketDeleteSeq: number
+): Promise<Cache | null> {
+  if (!staleCache) return null;
+  let targetCache: Cache = staleCache;
+  let targetBucketDeleteSeq = openBucketDeleteSeq;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const snapCommitSeq = manifestCommitSeq;
+    const snapClearSeq = manifestClearSeq;
+    const latestManifest = manifestCache;
+    let overlappedOp = false;
+    if (latestManifest !== null) {
+      if (manifestBucketDeleteSeq !== targetBucketDeleteSeq) {
+        const nextBucketDeleteSeq = manifestBucketDeleteSeq;
+        const refreshedCache = await openTranslationsCacheSafe();
+        targetBucketDeleteSeq = nextBucketDeleteSeq;
+        if (refreshedCache) {
+          targetCache = refreshedCache;
+        }
+        if (
+          manifestCommitSeq !== snapCommitSeq ||
+          manifestCache !== latestManifest ||
+          manifestClearSeq !== snapClearSeq ||
+          manifestBucketDeleteSeq !== targetBucketDeleteSeq
+        ) {
+          continue;
+        }
+      }
+      const opSeq = ++manifestCacheOpSeq;
+      try {
+        const repairResp = new Response(JSON.stringify(latestManifest), {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+        await writeToCacheSafe(targetCache, MANIFEST_CACHE_KEY, repairResp);
+      } catch {
+        // Ignore Response construction / serialization errors
+      } finally {
+        overlappedOp = manifestCacheOpSeq !== opSeq;
+        manifestCacheOpSeq += 1;
+      }
+    } else if (snapClearSeq !== startClearSeq && typeof targetCache.delete === 'function') {
+      const opSeq = ++manifestCacheOpSeq;
+      try {
+        await Promise.resolve(targetCache.delete(MANIFEST_CACHE_KEY));
+      } catch {
+        // Ignore CacheStorage.delete errors during reconciliation
+      } finally {
+        overlappedOp = manifestCacheOpSeq !== opSeq;
+        manifestCacheOpSeq += 1;
+      }
+    }
+    if (
+      manifestCommitSeq === snapCommitSeq &&
+      manifestCache === latestManifest &&
+      manifestClearSeq === snapClearSeq &&
+      !overlappedOp &&
+      (latestManifest === null || manifestBucketDeleteSeq === targetBucketDeleteSeq)
+    ) {
+      break;
+    }
+  }
+  return targetCache;
+}
+
+async function evictStaleTranslationCacheEntries(
+  cache: Cache | null,
+  activeVersion: string,
+  shouldContinue?: () => boolean
+): Promise<number> {
+  const norm = normalizeManifestVersion(activeVersion);
+  if (
+    !norm ||
+    !cache ||
+    typeof cache.keys !== 'function' ||
+    typeof cache.delete !== 'function'
+  ) {
+    return 0;
+  }
+  let evicted = 0;
+  try {
+    const activePrefix = `${TRANSLATIONS_CACHE_KEY_PREFIX}${toVersionCacheSegment(norm)}/`;
+    const entries = await Promise.resolve(cache.keys());
+    for (const entry of entries) {
+      if (shouldContinue && !shouldContinue()) break;
+      const pathname = extractCacheEntryPathname(entry);
+      if (!pathname || !pathname.startsWith(TRANSLATIONS_CACHE_KEY_PREFIX)) continue;
+      if (pathname === MANIFEST_CACHE_KEY) continue;
+      if (pathname.startsWith(activePrefix)) continue;
+      try {
+        const deleted = await Promise.resolve(cache.delete(entry as RequestInfo));
+        if (deleted) evicted += 1;
+      } catch {
+        // Ignore individual entry delete errors
+      }
+    }
+  } catch {
+    // Ignore restricted/throwing CacheStorage.keys() or encoding errors
+  }
+  return evicted;
+}
+
 /**
  * Reset in-memory caches and in-flight maps (for deterministic unit testing).
  */
 export function resetTranslationServiceState(): void {
+  manifestRequestSeq += 1;
+  manifestCommitSeq += 1;
+  manifestCacheOpSeq += 1;
+  manifestClearSeq += 1;
   manifestCache = null;
+  manifestLoadedFromNetwork = false;
   manifestInFlight = null;
   translationMemoryCache.clear();
   translationInFlight.clear();
 }
 
 /**
- * Load the static pre-built translation database manifest (`translations/manifest.json.gz`).
- * Memoizes valid manifests for the session while automatically retrying if a prior
- * attempt failed transiently (returns `null` when unavailable).
+ * Clear both in-memory translation state and the browser CacheStorage bucket.
  */
-export function loadTranslationManifest(): Promise<TranslationManifest | null> {
-  if (manifestCache) {
+export async function clearTranslationCaches(): Promise<void> {
+  resetTranslationServiceState();
+  const clearSeq = manifestClearSeq;
+  const storage = getCacheStorage();
+  if (storage && typeof storage.delete === 'function') {
+    pendingBucketDeleteCount += 1;
+    try {
+      await Promise.resolve(storage.delete(TRANSLATIONS_CACHE_BUCKET));
+    } catch {
+      // Ignore restricted CacheStorage delete failures
+    } finally {
+      pendingBucketDeleteCount -= 1;
+      manifestBucketDeleteSeq += 1;
+      manifestCacheOpSeq += 1;
+    }
+    if (manifestCache !== null) {
+      const postDeleteBucketSeq = manifestBucketDeleteSeq;
+      const liveCache = await openTranslationsCacheSafe();
+      await reconcileManifestCacheEntry(liveCache, clearSeq, postDeleteBucketSeq);
+    }
+  }
+}
+
+/**
+ * Load the static pre-built translation database manifest (`translations/manifest.json.gz`).
+ * Fetches network-first (`cache: 'no-cache'`, preserving query-free URL) so upgraded
+ * datasets (e.g., v1.0.0 -> v1.1.0) are discovered immediately and stale shard entries
+ * are evicted from CacheStorage, while falling back to CacheStorage cleanly offline.
+ */
+export function loadTranslationManifest(
+  options?: LoadTranslationManifestOptions
+): Promise<TranslationManifest | null> {
+  const forceRefresh = options?.forceRefresh === true;
+  if (!forceRefresh && manifestCache && manifestLoadedFromNetwork) {
     return Promise.resolve(manifestCache);
   }
-  if (manifestInFlight) {
+  if (!forceRefresh && manifestInFlight) {
     return manifestInFlight;
   }
 
-  const work = (async (): Promise<TranslationManifest | null> => {
-    const cacheKey = `${TRANSLATIONS_CACHE_KEY_PREFIX}manifest.json.gz`;
-    const cache = await openTranslationsCacheSafe();
+  const reqSeq = ++manifestRequestSeq;
+  const startClearSeq = manifestClearSeq;
+  const isLatest = (): boolean => reqSeq === manifestRequestSeq;
 
-    const cachedManifest = await readValidatedFromCache(cache, cacheKey, parseAndSanitizeManifest);
-    if (cachedManifest) {
-      manifestCache = cachedManifest;
-      return cachedManifest;
-    }
+  const work = (async (): Promise<TranslationManifest | null> => {
+    let openBucketDeleteSeq = manifestBucketDeleteSeq;
+    let cache = await openTranslationsCacheSafe();
 
     for (const base of TRANSLATION_BASES) {
       const url = `${base}/manifest.json.gz`;
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(url, { cache: 'no-cache' });
         if (!resp.ok) continue;
 
         let cloneForCache: Response | null = null;
@@ -436,16 +662,133 @@ export function loadTranslationManifest(): Promise<TranslationManifest | null> {
         const sanitized = parseAndSanitizeManifest(raw);
         if (!sanitized) continue;
 
-        await writeToCacheSafe(cache, cacheKey, cloneForCache);
+        if (!isLatest()) {
+          return manifestCache ?? sanitized;
+        }
+        for (
+          let reopen = 0;
+          reopen < 2 && manifestBucketDeleteSeq !== openBucketDeleteSeq;
+          reopen += 1
+        ) {
+          const nextBucketDeleteSeq = manifestBucketDeleteSeq;
+          const refreshedCache = await openTranslationsCacheSafe();
+          if (!isLatest()) {
+            return manifestCache ?? sanitized;
+          }
+          openBucketDeleteSeq = nextBucketDeleteSeq;
+          if (refreshedCache) {
+            cache = refreshedCache;
+          }
+        }
+        const prevVersion = manifestCache?.version ?? null;
+        const writeOpSeq = ++manifestCacheOpSeq;
+        await writeToCacheSafe(cache, MANIFEST_CACHE_KEY, cloneForCache);
+        const overlappedManifestCacheOp = manifestCacheOpSeq !== writeOpSeq;
+        manifestCacheOpSeq += 1;
+        if (!isLatest()) {
+          if (cloneForCache) {
+            await reconcileManifestCacheEntry(cache, startClearSeq, openBucketDeleteSeq);
+          }
+          return manifestCache ?? sanitized;
+        }
         manifestCache = sanitized;
+        manifestLoadedFromNetwork = true;
+        manifestCommitSeq += 1;
+        if (prevVersion !== sanitized.version) {
+          translationMemoryCache.clear();
+        }
+        if (
+          cloneForCache &&
+          (overlappedManifestCacheOp || manifestBucketDeleteSeq !== openBucketDeleteSeq)
+        ) {
+          cache = await reconcileManifestCacheEntry(cache, startClearSeq, openBucketDeleteSeq);
+          openBucketDeleteSeq = manifestBucketDeleteSeq;
+          if (!isLatest()) {
+            return manifestCache ?? sanitized;
+          }
+        }
+        await evictStaleTranslationCacheEntries(cache, sanitized.version, isLatest);
         return sanitized;
       } catch {
         // Try next static mirror
       }
     }
+
+    if (!isLatest()) {
+      return manifestCache;
+    }
+    if (manifestCache) {
+      manifestLoadedFromNetwork = false;
+      return manifestCache;
+    }
+    let offlineCache: Cache | null = null;
+    let readBucketDeleteSeq = openBucketDeleteSeq;
+    if (pendingBucketDeleteCount === 0) {
+      if (manifestBucketDeleteSeq === openBucketDeleteSeq) {
+        offlineCache = cache;
+      } else {
+        const storage = getCacheStorage();
+        if (storage && typeof storage.has === 'function') {
+          try {
+            const exists = await Promise.resolve(storage.has(TRANSLATIONS_CACHE_BUCKET));
+            if (
+              exists &&
+              isLatest() &&
+              !manifestCache &&
+              pendingBucketDeleteCount === 0
+            ) {
+              readBucketDeleteSeq = manifestBucketDeleteSeq;
+              const refreshed = await openTranslationsCacheSafe();
+              if (
+                refreshed &&
+                isLatest() &&
+                !manifestCache &&
+                pendingBucketDeleteCount === 0 &&
+                manifestBucketDeleteSeq === readBucketDeleteSeq
+              ) {
+                offlineCache = refreshed;
+              }
+            }
+          } catch {
+            offlineCache = null;
+          }
+        }
+      }
+    }
+    if (!isLatest()) {
+      return manifestCache;
+    }
+    if (manifestCache) {
+      manifestLoadedFromNetwork = false;
+      return manifestCache;
+    }
+    const cachedManifest = await readValidatedFromCache(
+      offlineCache,
+      MANIFEST_CACHE_KEY,
+      parseAndSanitizeManifest
+    );
+    if (!isLatest()) {
+      return manifestCache;
+    }
+    if (manifestCache) {
+      manifestLoadedFromNetwork = false;
+      return manifestCache;
+    }
+    if (pendingBucketDeleteCount > 0 || manifestBucketDeleteSeq !== readBucketDeleteSeq) {
+      return null;
+    }
+    if (cachedManifest) {
+      manifestCache = cachedManifest;
+      manifestLoadedFromNetwork = false;
+      manifestCommitSeq += 1;
+      translationMemoryCache.clear();
+      return cachedManifest;
+    }
     return null;
   })().finally(() => {
-    manifestInFlight = null;
+    if (manifestInFlight === work) {
+      manifestInFlight = null;
+    }
   });
 
   manifestInFlight = work;
@@ -493,7 +836,8 @@ export function getAvailableLanguagesForScripture(
  */
 export function loadScriptureTranslation(
   scriptureId: string,
-  lang: string
+  lang: string,
+  options?: LoadScriptureTranslationOptions
 ): Promise<ScriptureTranslationLoadResult> {
   // 1. Validate `lang` strictly against the 30-mode catalog allowlist
   if (!isValidScriptureLangCode(lang)) {
@@ -528,29 +872,82 @@ export function loadScriptureTranslation(
   }
 
   const { canonId, collection } = parsedId;
-  const memKey = `${lang}:${canonId}`;
+  const explicitVersion = normalizeManifestVersion(options?.version);
+  const startManifestSeq = manifestRequestSeq;
+  const startManifestCommitSeq = manifestCommitSeq;
+  const syncVersion = explicitVersion ?? manifestCache?.version ?? null;
+  const inFlightKey = `${syncVersion ?? ''}:${lang}:${canonId}`;
 
-  const memHit = translationMemoryCache.get(memKey);
+  const memHit = translationMemoryCache.get(inFlightKey);
   if (memHit) {
     return Promise.resolve({ status: 'ready', data: memHit });
   }
 
-  const existingInFlight = translationInFlight.get(memKey);
+  const existingInFlight = translationInFlight.get(inFlightKey);
   if (existingInFlight) {
     return existingInFlight;
   }
 
   const relPath = `${lang}/${collection}/${canonId}.json.gz`;
-  const cacheKey = `${TRANSLATIONS_CACHE_KEY_PREFIX}${relPath}`;
 
   const work = (async (): Promise<ScriptureTranslationLoadResult> => {
     const cache = await openTranslationsCacheSafe();
+
+    let baselineCommitSeq = startManifestCommitSeq;
+    let resolvedVersion = syncVersion;
+    if (!resolvedVersion && manifestInFlight) {
+      try {
+        const inFlightManifest = await manifestInFlight;
+        const inFlightVer = normalizeManifestVersion(inFlightManifest?.version);
+        if (inFlightVer) {
+          resolvedVersion = inFlightVer;
+          if (manifestCache && manifestCache.version === inFlightVer) {
+            baselineCommitSeq = manifestCommitSeq;
+          }
+        }
+      } catch {
+        // Ignore in-flight manifest errors; fall back to local peek or unversioned
+      }
+    }
+    if (!resolvedVersion) {
+      const localCachedManifest = await readValidatedFromCache(
+        cache,
+        MANIFEST_CACHE_KEY,
+        parseAndSanitizeManifest
+      );
+      resolvedVersion = normalizeManifestVersion(localCachedManifest?.version);
+    }
+
+    const isStillCurrentVersion = (): boolean => {
+      if (explicitVersion !== null) {
+        return (
+          manifestCommitSeq === startManifestCommitSeq &&
+          manifestRequestSeq === startManifestSeq
+        );
+      }
+      return (
+        manifestCommitSeq === baselineCommitSeq &&
+        (!manifestCache || manifestCache.version === resolvedVersion)
+      );
+    };
+
+    const effectiveMemKey = `${resolvedVersion ?? ''}:${lang}:${canonId}`;
+    if (effectiveMemKey !== inFlightKey) {
+      const deferredMemHit = translationMemoryCache.get(effectiveMemKey);
+      if (deferredMemHit) {
+        return { status: 'ready', data: deferredMemHit };
+      }
+    }
+
+    const cacheKey = buildTranslationShardCacheKey(relPath, resolvedVersion);
 
     const cachedFile = await readValidatedFromCache(cache, cacheKey, (raw) =>
       parseAndSanitizeTranslationFile(raw, canonId, lang)
     );
     if (cachedFile) {
-      putMemoryCache(memKey, cachedFile);
+      if (isStillCurrentVersion()) {
+        putMemoryCache(effectiveMemKey, cachedFile);
+      }
       return { status: 'ready', data: cachedFile };
     }
 
@@ -563,7 +960,7 @@ export function loadScriptureTranslation(
     for (let i = 0; i < TRANSLATION_BASES.length; i++) {
       const base = TRANSLATION_BASES[i];
       const isAuthoritative = i === TRANSLATION_BASES.length - 1;
-      const url = `${base}/${relPath}`;
+      const url = buildTranslationShardUrl(base, relPath, resolvedVersion);
 
       try {
         const resp = await fetch(url);
@@ -597,8 +994,18 @@ export function loadScriptureTranslation(
           continue;
         }
 
-        await writeToCacheSafe(cache, cacheKey, cloneForCache);
-        putMemoryCache(memKey, sanitized);
+        if (isStillCurrentVersion()) {
+          await writeToCacheSafe(cache, cacheKey, cloneForCache);
+          if (isStillCurrentVersion()) {
+            putMemoryCache(effectiveMemKey, sanitized);
+          } else if (cloneForCache && cache && typeof cache.delete === 'function') {
+            try {
+              await Promise.resolve(cache.delete(cacheKey));
+            } catch {
+              // Ignore CacheStorage cleanup errors
+            }
+          }
+        }
         return { status: 'ready', data: sanitized };
       } catch (err: unknown) {
         const isLocalSpaFallback = !isAuthoritative && err instanceof HtmlSpaFallbackError;
@@ -619,9 +1026,265 @@ export function loadScriptureTranslation(
       message: lastError || 'Failed to load static scripture translation',
     };
   })().finally(() => {
-    translationInFlight.delete(memKey);
+    if (translationInFlight.get(inFlightKey) === work) {
+      translationInFlight.delete(inFlightKey);
+    }
   });
 
-  translationInFlight.set(memKey, work);
+  translationInFlight.set(inFlightKey, work);
   return work;
+}
+
+// ── F17 Heirloom Reader Helpers (Phonetics, Copy, Provenance, Lang Detection) ─
+
+const PROVISIONAL_PHONETIC_LABELS = new Map<string, string>([
+  ['original', '拟构待校'],
+  ['lzh-Hans', '拟构待校'],
+  ['zh-modern', '拟构待校'],
+  ['en', 'Provisional'],
+  ['ja', '暫定再構'],
+  ['ko', '잠정 재구'],
+  ['vi', 'Tạm phục nguyên'],
+  ['th', 'ฉบับร่างรอตรวจ'],
+  ['bo', 'གནས་སྐབས་སྒྲ་སྦྱོར'],
+  ['my', 'ယာယီပြန်လည်တည်ဆောက်ချက်'],
+  ['si', 'තාවකාලික ප්‍රතිනිර්මාණය'],
+  ['km', 'បណ្តោះអាសន្ន'],
+  ['lo', 'ສະບັບຊົ່ວຄາວ'],
+  ['hi', 'अनंतिम पुनर्निर्माण'],
+  ['ne', 'अस्थायी पुनर्निर्माण'],
+  ['ta', 'தற்காலிக மீளுருவாக்கம்'],
+  ['mn', 'Түр сэргээсэн'],
+  ['ru', 'Предварительная реконструкция'],
+  ['uk', 'Попередня реконструкція'],
+  ['ar', 'إعادة بناء مؤقتة'],
+  ['fr', 'Provisoire'],
+  ['de', 'Vorläufig'],
+  ['es', 'Provisional'],
+  ['pt', 'Provisório'],
+  ['it', 'Provvisorio'],
+  ['id', 'Sementara'],
+  ['ms', 'Sementara'],
+  ['nl', 'Voorlopig'],
+  ['pl', 'Wstępna rekonstrukcja'],
+  ['tr', 'Geçici'],
+]);
+
+const NON_LATIN_LETTER_RE = /(?!\p{Script=Latin}|\p{Script=Common}|\p{Script=Inherited})\p{L}/u;
+const LATIN_LETTER_RE = /\p{Script=Latin}/u;
+
+/**
+ * Return the localized provisional label for `llm_reconstructed_provisional` dhāraṇī phonetics.
+ */
+export function getProvisionalPhoneticLabel(lang: string): string {
+  if (typeof lang !== 'string') return 'Provisional';
+  return PROVISIONAL_PHONETIC_LABELS.get(lang) ?? 'Provisional';
+}
+
+/**
+ * Prototype-safe own-property lookup into `dharaniPhonetics` by paragraph index.
+ */
+export function getDharaniPhoneticEntry(
+  phonetics: Record<string, DharaniPhoneticEntry> | null | undefined,
+  paraIndex: number
+): DharaniPhoneticEntry | null {
+  if (!phonetics || typeof phonetics !== 'object' || !Number.isInteger(paraIndex) || paraIndex < 0) {
+    return null;
+  }
+  const key = String(paraIndex);
+  if (!Object.prototype.hasOwnProperty.call(phonetics, key)) return null;
+  return phonetics[key] ?? null;
+}
+
+/**
+ * Return true iff a `DharaniPhoneticEntry` has renderable non-empty localScript or sanskritIast
+ * (filtering out `unmatched_chinese_only` placeholders).
+ */
+export function hasRenderableDharaniPhonetics(
+  ph: DharaniPhoneticEntry | null | undefined
+): ph is DharaniPhoneticEntry {
+  return Boolean(ph && (ph.localScript.trim().length > 0 || ph.sanskritIast.trim().length > 0));
+}
+
+/**
+ * Return true iff `sanskritIast` should render on its own row (non-empty and not already
+ * prefixed into `localScript`, as in `zh-modern` or Latin-script pronunciation guides).
+ */
+export function shouldShowSeparateSanskritIast(
+  ph: DharaniPhoneticEntry | null | undefined
+): boolean {
+  if (!ph) return false;
+  const iast = ph.sanskritIast.trim();
+  if (!iast) return false;
+  const local = ph.localScript.trim();
+  return !local || !local.startsWith(iast);
+}
+
+/**
+ * Format the local pronunciation row label, appending a localized provisional suffix
+ * only when `source === 'llm_reconstructed_provisional'`.
+ */
+export function formatDharaniPhoneticLabel(
+  ph: Pick<DharaniPhoneticEntry, 'localLabel' | 'source'>,
+  lang: string
+): string {
+  const base = (ph.localLabel || '').trim();
+  if (ph.source === 'llm_reconstructed_provisional') {
+    const prov = getProvisionalPhoneticLabel(lang);
+    return base ? `${base} · ${prov}` : prov;
+  }
+  return base;
+}
+
+/**
+ * Format the `Sanskrit IAST` row label, preserving the localized provisional suffix when
+ * `localScript` is empty so provisional provenance is never silently dropped.
+ */
+export function formatSanskritIastLabel(
+  ph: Pick<DharaniPhoneticEntry, 'localScript' | 'source'>,
+  lang: string
+): string {
+  if (ph.source === 'llm_reconstructed_provisional' && !(ph.localScript || '').trim()) {
+    return `Sanskrit IAST · ${getProvisionalPhoneticLabel(lang)}`;
+  }
+  return 'Sanskrit IAST';
+}
+
+/**
+ * Return searchable phonetic text (localScript + sanskritIast + ipa) for in-text filtering.
+ */
+export function getDharaniPhoneticSearchText(
+  ph: DharaniPhoneticEntry | null | undefined
+): string {
+  if (!hasRenderableDharaniPhonetics(ph)) return '';
+  return [ph.localScript, ph.sanskritIast, ph.ipa]
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Format a renderable `DharaniPhoneticEntry` into clipboard copy lines matching UI display.
+ */
+export function formatDharaniPhoneticsForCopy(
+  ph: DharaniPhoneticEntry | null | undefined,
+  lang: string
+): string[] {
+  if (!hasRenderableDharaniPhonetics(ph)) return [];
+  const lines: string[] = [];
+  const local = ph.localScript.trim();
+  if (local) {
+    const label = formatDharaniPhoneticLabel(ph, lang);
+    lines.push(label ? `${label}: ${local}` : local);
+  }
+  if (shouldShowSeparateSanskritIast(ph)) {
+    const iastLabel = formatSanskritIastLabel(ph, lang);
+    lines.push(`${iastLabel}: ${ph.sanskritIast.trim()}`);
+  }
+  const ipa = ph.ipa.trim();
+  if (ipa) {
+    lines.push(`IPA: ${ipa}`);
+  }
+  return lines;
+}
+
+export interface CopyableScriptureParagraph {
+  idx: number;
+  kind: 'h' | 't' | 'd';
+  originalText: string;
+  displayText: string;
+  siddhamLine?: string;
+  cbetaIastLine?: string;
+}
+
+export interface BuildScriptureCopyOptions {
+  title?: string;
+  byline?: string;
+  langCode: string;
+  langLabelZh?: string;
+  bilingual?: boolean;
+  isShowingTranslation?: boolean;
+  paragraphs: ReadonlyArray<CopyableScriptureParagraph>;
+  dharaniPhonetics?: Record<string, DharaniPhoneticEntry> | null;
+}
+
+/**
+ * Build unified clipboard text across both `InlineOriginalTextPanel` and `CanonTextView`,
+ * including formatted `dharaniPhonetics` beneath both `kind === 'd'` and unmarked `kind === 't'`
+ * dhāraṇī paragraphs when displaying a translation.
+ */
+export function buildDisplayedScriptureCopyText(options: BuildScriptureCopyOptions): string {
+  const {
+    title,
+    byline,
+    langCode,
+    langLabelZh,
+    bilingual = false,
+    isShowingTranslation = false,
+    paragraphs,
+    dharaniPhonetics,
+  } = options;
+  const blocks: string[] = [];
+
+  if (isShowingTranslation && title) {
+    const headLines = [title];
+    if (byline) headLines.push(byline);
+    blocks.push(headLines.filter(Boolean).join('\n'));
+  }
+
+  for (let i = 0; i < paragraphs.length; i++) {
+    const { idx, kind, originalText, displayText, siddhamLine, cbetaIastLine } = paragraphs[i];
+    const parts: string[] = [];
+    if (isShowingTranslation && bilingual && kind !== 'd') {
+      parts.push(`【原文】${originalText}`);
+      parts.push(`【${langLabelZh || langCode}】${displayText}`);
+    } else {
+      parts.push(displayText);
+    }
+
+    if (isShowingTranslation && dharaniPhonetics) {
+      const ph = getDharaniPhoneticEntry(dharaniPhonetics, idx);
+      const phLines = formatDharaniPhoneticsForCopy(ph, langCode);
+      for (let j = 0; j < phLines.length; j++) {
+        parts.push(phLines[j]);
+      }
+    }
+
+    if (siddhamLine) {
+      parts.push(`【CBETA <cb:tt> 悉昙原文】${siddhamLine}`);
+    }
+    if (cbetaIastLine) {
+      parts.push(`【CBETA <charDecl> 字表转写】${cbetaIastLine}`);
+    }
+    blocks.push(parts.join('\n'));
+  }
+
+  return blocks.join('\n\n');
+}
+
+/**
+ * Format a dataset manifest version string as a compact badge (e.g. `"1.1.0"` -> `"v1.1.0"`).
+ */
+export function formatDatasetVersionBadge(version: string | null | undefined): string {
+  if (typeof version !== 'string') return '';
+  const trimmed = version.trim();
+  if (!trimmed) return '';
+  return /^v\d/i.test(trimmed) ? trimmed : `v${trimmed}`;
+}
+
+/**
+ * Detect an accurate BCP-47 `lang` attribute for a verbatim `kind === 'd'` dhāraṇī block:
+ * returns `'sa-Latn'` for pure Latin/IAST Sanskrit mantras (zero non-Latin script letters)
+ * and preserves `fallbackLang` (default `'zh-Hant'`) for Han, Tibetan, Devanagari, or mixed blocks.
+ */
+export function detectDharaniHtmlLang(text: string, fallbackLang = 'zh-Hant'): string {
+  if (
+    typeof text === 'string' &&
+    text.trim().length > 0 &&
+    !NON_LATIN_LETTER_RE.test(text) &&
+    LATIN_LETTER_RE.test(text)
+  ) {
+    return 'sa-Latn';
+  }
+  return fallbackLang;
 }

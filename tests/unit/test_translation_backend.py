@@ -21,6 +21,14 @@ Milestone M4 (Amended) automated verification suite covering:
     of raw gzip headers (no double-gzip `Content-Encoding`), `HEAD`/`OPTIONS`/`405`,
     traversal / `%3f` / `%23` / `%7f` -> `400` JSON, symlink escape blocking,
     and upstream miss non-HTML / cache guard.
+  - Part 4 (F18 / Contract 3): `scripts/package_translations_release.py`
+    default non-`v*`, non-branch-colliding Release tag (`translations-cdn-v1`),
+    `validate_release_tag` / `validate_gh_repo` / `resolve_git_remote_url`
+    fail-closed guards, `git ls-remote --heads` branch-collision blocking
+    (both mocked and real offline bare git repo), fail-closed error handling,
+    offline raw-branch `--base-url` compatibility, `--check-ref-collision`,
+    and end-to-end Contract 3 `deploy-hf-and-cf.sh --sync-translations-only`
+    integration.
 """
 from __future__ import annotations
 
@@ -205,12 +213,29 @@ def test_deploy_script_static_space_delete_patterns_and_merits_v2_preservation()
     assert m_dp is not None, "Static Space upload_folder delete_patterns missing"
     space_delete_patterns = re.findall(r'"([^"]+)"', m_dp.group(1))
     assert "assets/*" in space_delete_patterns
-    assert "corpus/shard-12db.json" in space_delete_patterns
+    assert "corpus/shard-*.json" in space_delete_patterns
     assert "corpus/merits-index-v2.json.gz" not in space_delete_patterns
     assert "corpus/merits-catalog-patch.json.gz" not in space_delete_patterns
 
-    # 2. Verify huggingface_hub.utils.filter_repo_objects behavior on Static Space paths
-    from huggingface_hub.utils import filter_repo_objects
+    # 2. Verify huggingface_hub.utils.filter_repo_objects (or stdlib fnmatch equivalent) on Static Space paths
+    try:
+        from huggingface_hub.utils import filter_repo_objects
+    except ImportError:
+        import fnmatch
+
+        def filter_repo_objects(  # type: ignore[misc]
+            items: list[str],
+            *,
+            allow_patterns: list[str] | str | None = None,
+        ):
+            patterns = (
+                [allow_patterns]
+                if isinstance(allow_patterns, str)
+                else list(allow_patterns or [])
+            )
+            for item in items:
+                if any(fnmatch.fnmatch(item, pat) for pat in patterns):
+                    yield item
 
     sample_space_files = [
         ".gitattributes",
@@ -237,6 +262,9 @@ def test_deploy_script_static_space_delete_patterns_and_merits_v2_preservation()
     assert "assets/index-oldhash.js" in matched
     assert "assets/vendor-oldhash.js" in matched
     assert "corpus/shard-12db.json" in matched
+    assert "corpus/shard-curated.json" in matched
+    assert "corpus/shard-curated.json.gz" in matched
+    assert "corpus/shard-12db.json.gz" not in matched
     assert "corpus/merits-index-v2.json.gz" not in matched
     assert "corpus/merits-catalog-patch.json.gz" not in matched
     assert "README.md" not in matched
@@ -1742,3 +1770,727 @@ def test_vite_live_translations_middleware_headers_security_and_symlink_blocking
             proc.stdout.close()
         if proc.stderr:
             proc.stderr.close()
+
+
+# ---------------------------------------------------------------------------
+# Part 4: F18 / Contract 3 — Ref-Collision-Safe Release Packager Tests
+# ---------------------------------------------------------------------------
+
+_SCRIPTS_DIR = str(REPO_ROOT / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import package_translations_release as pkg_mod  # noqa: E402
+
+
+def _make_minimal_translations_dir(
+    tmp_path: pathlib.Path,
+    *,
+    version: str = "1.1.0",
+) -> pathlib.Path:
+    """Create a valid direct-root translations directory with manifest + 1 shard."""
+    tr_dir = tmp_path / "translations_src"
+    shard_dir = tr_dir / "zh-modern" / "T"
+    shard_dir.mkdir(parents=True, exist_ok=True)
+
+    manifest_obj = {
+        "version": version,
+        "generatedAt": "2026-12-04T00:00:00Z",
+        "models": {"zh-modern": "unsloth/Qwen3-14B-GGUF:UD-Q5_K_XL"},
+        "languages": ["zh-modern"],
+        "scriptures": {"T20n1153": ["zh-modern"]},
+        "counts": {"zh-modern": 1},
+    }
+    scripture_obj = {
+        "id": "T20n1153",
+        "lang": "zh-modern",
+        "title": "大随求陀罗尼经",
+        "model": "unsloth/Qwen3-14B-GGUF:UD-Q5_K_XL",
+        "standard": "academic-v1",
+        "generatedAt": "2026-12-04T00:00:00Z",
+        "qaScore": 99,
+        "paragraphs": [["h", "卷上"], ["t", "我曾这样听闻。"], ["d", "曩謨薩嚩怛他蘗多南"]],
+    }
+    (tr_dir / "manifest.json.gz").write_bytes(
+        gzip.compress(json.dumps(manifest_obj, ensure_ascii=False).encode("utf-8"))
+    )
+    (shard_dir / "T20n1153.json.gz").write_bytes(
+        gzip.compress(json.dumps(scripture_obj, ensure_ascii=False).encode("utf-8"))
+    )
+    return tr_dir
+
+
+def _make_local_bare_git_remote(
+    tmp_path: pathlib.Path,
+    branches: tuple[str, ...] = ("main", "cdn-translations-v1"),
+) -> pathlib.Path:
+    """Create a real offline bare git repository populated with the specified branches."""
+    bare_dir = tmp_path / "remote.git"
+    work_dir = tmp_path / "work"
+    subprocess.run(["git", "init", "--bare", str(bare_dir)], check=True, capture_output=True, text=True)
+    subprocess.run(["git", "init", str(work_dir)], check=True, capture_output=True, text=True)
+    git_base = [
+        "git",
+        "-C",
+        str(work_dir),
+        "-c",
+        "user.name=Test Bot",
+        "-c",
+        "user.email=test@example.com",
+    ]
+    (work_dir / "README.txt").write_text("seed\n", encoding="utf-8")
+    subprocess.run([*git_base, "add", "README.txt"], check=True, capture_output=True, text=True)
+    subprocess.run([*git_base, "commit", "-m", "init"], check=True, capture_output=True, text=True)
+    for branch in branches:
+        subprocess.run(
+            [*git_base, "push", str(bare_dir), f"HEAD:refs/heads/{branch}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    return bare_dir
+
+
+def test_packager_default_release_tag_and_derived_base_url(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    out_dir = tmp_path / "out"
+    desc_path = tmp_path / "release.json"
+
+    assert pkg_mod.DEFAULT_RELEASE_TAG == "translations-cdn-v1"
+    parsed = pkg_mod.parse_args(["--translations-dir", str(tr_dir)])
+    assert parsed.release_tag == "translations-cdn-v1"
+
+    def _forbid_subprocess(*_args: Any, **_kwargs: Any) -> Any:
+        pytest.fail("offline packaging without --upload-gh-release must not invoke subprocess/network")
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _forbid_subprocess)
+
+    rc = pkg_mod.main(
+        [
+            "--translations-dir",
+            str(tr_dir),
+            "--out-dir",
+            str(out_dir),
+            "--descriptor-out",
+            str(desc_path),
+        ]
+    )
+    assert rc == 0
+    desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    assert desc["version"] == "1.1.0"
+    assert len(desc["bundles"]) == 1
+    assert desc["bundles"][0]["name"] == "translations-v1.1.0-core.tar.gz"
+    assert (
+        desc["bundles"][0]["url"]
+        == "https://github.com/fabushiios/sarva-dharani-kosa/releases/download/"
+        "translations-cdn-v1/translations-v1.1.0-core.tar.gz"
+    )
+
+    # Custom --gh-repo and --release-tag derive matching download URL offline
+    desc_custom = tmp_path / "release_custom.json"
+    rc_custom = pkg_mod.main(
+        [
+            "--translations-dir",
+            str(tr_dir),
+            "--out-dir",
+            str(tmp_path / "out_custom"),
+            "--gh-repo",
+            "custom-org/custom-repo",
+            "--release-tag",
+            "custom-cdn-v2",
+            "--descriptor-out",
+            str(desc_custom),
+        ]
+    )
+    assert rc_custom == 0
+    custom = json.loads(desc_custom.read_text(encoding="utf-8"))
+    assert (
+        custom["bundles"][0]["url"]
+        == "https://github.com/custom-org/custom-repo/releases/download/"
+        "custom-cdn-v2/translations-v1.1.0-core.tar.gz"
+    )
+
+
+def test_packager_enforces_non_v_tag_and_repo_guards() -> None:
+    assert pkg_mod.validate_release_tag("translations-cdn-v1") == "translations-cdn-v1"
+    # Pure syntax check keeps cdn-translations-v1 valid for offline raw-branch mode & M1 tests
+    assert pkg_mod.validate_release_tag("cdn-translations-v1") == "cdn-translations-v1"
+
+    for bad_tag in (
+        "v1.0.0",
+        "V1.1.0",
+        "v0",
+        "V",
+        "refs/tags/v1.0",
+        "REFS/TAGS/V2",
+        "",
+        " translations-cdn-v1 ",
+        "bad/tag",
+        "-leading-dash",
+        "bad..tag",
+        "tag.lock",
+        "tag.",
+        "bad*glob",
+    ):
+        with pytest.raises(ValueError):
+            pkg_mod.validate_release_tag(bad_tag)
+
+    assert pkg_mod.validate_gh_repo("fabushiios/sarva-dharani-kosa") == "fabushiios/sarva-dharani-kosa"
+    for bad_repo in (
+        "",
+        "noslash",
+        "a/b/c",
+        "https://github.com/a/b",
+        "../evil",
+        "-org/repo",
+        "org/-repo",
+        "org/..",
+        "org/.",
+        "org/repo\n",
+        " org/repo",
+    ):
+        with pytest.raises(ValueError):
+            pkg_mod.validate_gh_repo(bad_repo)
+
+    assert (
+        pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa")
+        == "https://github.com/fabushiios/sarva-dharani-kosa.git"
+    )
+    assert pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa", "origin") == "origin"
+    for bad_remote in ("", "  ", "-u", "--upload-pack=evil", "origin\n"):
+        with pytest.raises(ValueError):
+            pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa", bad_remote)
+
+
+def test_packager_refuses_gh_release_upload_on_branch_collision_mocked_and_real_git(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    out_dir = tmp_path / "out"
+    desc_path = tmp_path / "release.json"
+
+    # Sub-case A: Mocked subprocess.run simulating remote refs/heads/cdn-translations-v1
+    commands: list[list[str]] = []
+    seen_envs: list[dict[str, str]] = []
+
+    def _mock_collision(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(list(cmd))
+        if isinstance(kwargs.get("env"), dict):
+            seen_envs.append(dict(kwargs["env"]))
+        if cmd[:3] == ["git", "ls-remote", "--heads"]:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout="3cc39b5c5752f1d70e9e954735eede0753904f02\trefs/heads/cdn-translations-v1\n",
+                stderr="",
+            )
+        pytest.fail(f"Unexpected command executed after branch collision: {cmd}")
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _mock_collision)
+
+    with pytest.raises(ValueError) as exc_info:
+        pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_dir),
+                "--out-dir",
+                str(out_dir),
+                "--release-tag",
+                "cdn-translations-v1",
+                "--upload-gh-release",
+                "--descriptor-out",
+                str(desc_path),
+            ]
+        )
+
+    msg = str(exc_info.value)
+    assert "refs/heads/cdn-translations-v1" in msg
+    assert "translations-cdn-v1" in msg
+    assert "raw.githubusercontent.com" in msg
+    assert len(commands) == 1
+    assert commands[0] == [
+        "git",
+        "ls-remote",
+        "--heads",
+        "--",
+        "https://github.com/fabushiios/sarva-dharani-kosa.git",
+        "refs/heads/cdn-translations-v1",
+    ]
+    assert seen_envs and seen_envs[0].get("GIT_TERMINAL_PROMPT") == "0"
+    assert not desc_path.exists()
+
+    # Sub-case B: Real offline git ls-remote against a local bare git repository
+    monkeypatch.undo()
+    bare_repo = _make_local_bare_git_remote(tmp_path, branches=("main", "cdn-translations-v1"))
+
+    with pytest.raises(ValueError) as real_exc:
+        pkg_mod.ensure_release_tag_does_not_collide_with_branch(
+            "cdn-translations-v1",
+            git_remote=str(bare_repo),
+        )
+    assert "refs/heads/cdn-translations-v1" in str(real_exc.value)
+
+    assert (
+        pkg_mod.ensure_release_tag_does_not_collide_with_branch(
+            "translations-cdn-v1",
+            git_remote=str(bare_repo),
+        )
+        == "translations-cdn-v1"
+    )
+
+
+@pytest.mark.parametrize("release_exists", [False, True])
+def test_packager_uploads_to_gh_release_when_no_colliding_branch(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    release_exists: bool,
+) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    out_dir = tmp_path / "out"
+    desc_path = tmp_path / "release.json"
+    commands: list[list[str]] = []
+
+    def _mock_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(list(cmd))
+        if cmd[:3] == ["git", "ls-remote", "--heads"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        if cmd[:3] == ["gh", "release", "view"]:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0 if release_exists else 1,
+                stdout="",
+                stderr="" if release_exists else "release not found",
+            )
+        if cmd[:3] in (["gh", "release", "upload"], ["gh", "release", "create"]):
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        pytest.fail(f"Unexpected subprocess command: {cmd}")
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _mock_run)
+
+    rc = pkg_mod.main(
+        [
+            "--translations-dir",
+            str(tr_dir),
+            "--out-dir",
+            str(out_dir),
+            "--upload-gh-release",
+            "--descriptor-out",
+            str(desc_path),
+        ]
+    )
+    assert rc == 0
+    assert len(commands) == 3
+    assert commands[0] == [
+        "git",
+        "ls-remote",
+        "--heads",
+        "--",
+        "https://github.com/fabushiios/sarva-dharani-kosa.git",
+        "refs/heads/translations-cdn-v1",
+    ]
+    assert commands[1] == [
+        "gh",
+        "release",
+        "view",
+        "translations-cdn-v1",
+        "--repo",
+        "fabushiios/sarva-dharani-kosa",
+    ]
+    if release_exists:
+        assert commands[2][:4] == ["gh", "release", "upload", "translations-cdn-v1"]
+        assert "--clobber" in commands[2]
+    else:
+        assert commands[2][:4] == ["gh", "release", "create", "translations-cdn-v1"]
+        assert "--target" in commands[2] and "main" in commands[2]
+        assert "--latest=false" in commands[2]
+
+    desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    assert (
+        desc["bundles"][0]["url"]
+        == "https://github.com/fabushiios/sarva-dharani-kosa/releases/download/"
+        "translations-cdn-v1/translations-v1.1.0-core.tar.gz"
+    )
+
+
+@pytest.mark.parametrize(
+    "failure_kind",
+    ["nonzero_rc", "timeout", "missing_git", "malformed_stdout", "malformed_oid"],
+)
+def test_packager_fails_closed_when_git_ls_remote_errors_during_upload(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_kind: str,
+) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    out_dir = tmp_path / "out"
+    desc_path = tmp_path / "release.json"
+    commands: list[list[str]] = []
+
+    def _mock_fail(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(list(cmd))
+        assert cmd[:3] == ["git", "ls-remote", "--heads"], f"Must never invoke gh: {cmd}"
+        if failure_kind == "nonzero_rc":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=128,
+                stdout="",
+                stderr="fatal: unable to access repository",
+            )
+        if failure_kind == "timeout":
+            raise subprocess.TimeoutExpired(cmd=cmd, timeout=20.0)
+        if failure_kind == "missing_git":
+            raise FileNotFoundError("git binary not found")
+        if failure_kind == "malformed_stdout":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout="corrupt_line_without_ref\n",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=0,
+            stdout="not_a_valid_hex_oid\trefs/heads/translations-cdn-v1\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _mock_fail)
+
+    with pytest.raises(RuntimeError):
+        pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_dir),
+                "--out-dir",
+                str(out_dir),
+                "--upload-gh-release",
+                "--descriptor-out",
+                str(desc_path),
+            ]
+        )
+
+    assert len(commands) == 1
+    assert not desc_path.exists()
+
+
+def test_packager_raw_branch_base_url_mode_works_offline_without_upload(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    out_dir = tmp_path / "out"
+    desc_path = tmp_path / "release.json"
+
+    def _forbid_subprocess(*_args: Any, **_kwargs: Any) -> Any:
+        pytest.fail("No subprocess/network call allowed without --upload-gh-release or --check-ref-collision")
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _forbid_subprocess)
+
+    raw_base = "https://raw.githubusercontent.com/fabushiios/sarva-dharani-kosa/cdn-translations-v1"
+    rc = pkg_mod.main(
+        [
+            "--translations-dir",
+            str(tr_dir),
+            "--out-dir",
+            str(out_dir),
+            "--release-tag",
+            "cdn-translations-v1",
+            "--base-url",
+            raw_base,
+            "--descriptor-out",
+            str(desc_path),
+        ]
+    )
+    assert rc == 0
+    desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    assert desc["bundles"][0]["url"] == f"{raw_base}/translations-v1.1.0-core.tar.gz"
+
+    # Passing a forbidden v* tag MUST still raise ValueError even in offline raw-branch mode
+    with pytest.raises(ValueError):
+        pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_dir),
+                "--out-dir",
+                str(tmp_path / "out_bad"),
+                "--release-tag",
+                "v1.1.0",
+                "--base-url",
+                raw_base,
+            ]
+        )
+
+
+def test_packager_check_ref_collision_flag_works_without_upload(tmp_path: pathlib.Path) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    bare_repo = _make_local_bare_git_remote(tmp_path, branches=("main", "cdn-translations-v1"))
+
+    with pytest.raises(ValueError) as exc_info:
+        pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_dir),
+                "--out-dir",
+                str(tmp_path / "out_blocked"),
+                "--release-tag",
+                "cdn-translations-v1",
+                "--check-ref-collision",
+                "--git-remote",
+                str(bare_repo),
+            ]
+        )
+    assert "refs/heads/cdn-translations-v1" in str(exc_info.value)
+
+    rc = pkg_mod.main(
+        [
+            "--translations-dir",
+            str(tr_dir),
+            "--out-dir",
+            str(tmp_path / "out_ok"),
+            "--release-tag",
+            "translations-cdn-v1",
+            "--check-ref-collision",
+            "--git-remote",
+            str(bare_repo),
+        ]
+    )
+    assert rc == 0
+
+
+def test_packager_bundle_and_descriptor_accepted_by_deploy_hf_sync(tmp_path: pathlib.Path) -> None:
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    serve_dir = tmp_path / "serve"
+    release_file = tmp_path / "release.json"
+
+    with _LocalBundleServer(serve_dir) as srv:
+        rc = pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_dir),
+                "--out-dir",
+                str(serve_dir),
+                "--descriptor-out",
+                str(release_file),
+                "--base-url",
+                srv.base_url,
+                "--allow-local-url",
+            ]
+        )
+        assert rc == 0
+
+        proc, calls, isolated_tmp = _run_translations_sync(
+            tmp_path,
+            release_file,
+            remote_manifest={"version": "1.0.0", "languages": ["zh-modern"], "scriptures": {}},
+        )
+        assert proc.returncode == 0, proc.stderr
+        uploads = [c for c in calls if c["op"] == "upload_folder"]
+        assert len(uploads) == 1
+        up = uploads[0]
+        assert up["repo_id"] == "bhrum108/sarva-dharani-kosa-tts"
+        assert up["repo_type"] == "model"
+        assert up["path_in_repo"] == "translations"
+        assert up["files"] == ["manifest.json.gz", "zh-modern/T/T20n1153.json.gz"]
+        assert list(isolated_tmp.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("tag", "ls_remote_stdout"),
+    [
+        ("translations-cdn-v1", "0123456789abcdef0123456789abcdef01234567\trefs/heads/other-branch\n"),
+        ("translations-cdn-v1", "0123456789abcdef0123456789abcdef01234567\trefs/tags/translations-cdn-v1\n"),
+        ("translations-cdn-v1", "0123456789abcdef0123456789abcdef01234567\tnot-a-git-ref\n"),
+        ("cdn-translations-v1", "0123456789abcdef0123456789abcdef01234567\trefs/heads/cdn-translations-v1 trailing\n"),
+        ("cdn-translations-v1", "0123456789abcdef0123456789abcdef01234567\trefs/heads/cdn-translations-v1\textra\n"),
+        ("translations-cdn-v1", "\t\n"),
+        ("translations-cdn-v1", "\n"),
+        ("translations-cdn-v1", f"{'a' * 45}\trefs/heads/translations-cdn-v1\n"),
+        ("translations-cdn-v1", "0123456789abcdef0123456789abcdef01234567 refs/heads/translations-cdn-v1\n"),
+    ],
+)
+def test_packager_fails_closed_on_malformed_or_unexpected_ls_remote_lines(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tag: str,
+    ls_remote_stdout: str,
+) -> None:
+    """C2-1 regression: unexpected refnames, trailing garbage, tab-only lines, 45-char OIDs, or space delimiters MUST fail closed."""
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    out_dir = tmp_path / "out"
+    desc_path = tmp_path / "release.json"
+    commands: list[list[str]] = []
+
+    def _mock_ls_remote(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(list(cmd))
+        assert cmd[:3] == ["git", "ls-remote", "--heads"], f"Must never invoke gh on malformed ls-remote: {cmd}"
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=ls_remote_stdout, stderr="")
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _mock_ls_remote)
+
+    with pytest.raises(RuntimeError):
+        pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_dir),
+                "--out-dir",
+                str(out_dir),
+                "--release-tag",
+                tag,
+                "--upload-gh-release",
+                "--descriptor-out",
+                str(desc_path),
+            ]
+        )
+
+    assert len(commands) == 1
+    assert not desc_path.exists()
+
+
+def test_packager_detects_sha256_64char_oid_collision(monkeypatch: pytest.MonkeyPatch) -> None:
+    """C2-1 control: valid 64-char SHA-256 Git OID colliding on refs/heads/<tag> raises ValueError (REF COLLISION)."""
+    sha256_oid = "f" * 64
+
+    def _mock_sha256_collision(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=0,
+            stdout=f"{sha256_oid}\trefs/heads/cdn-translations-v1\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(pkg_mod.subprocess, "run", _mock_sha256_collision)
+    with pytest.raises(ValueError, match="REF COLLISION"):
+        pkg_mod.ensure_release_tag_does_not_collide_with_branch("cdn-translations-v1")
+
+
+def test_packager_rejects_version_path_traversal_outside_out_dir(tmp_path: pathlib.Path) -> None:
+    """C2-2 regression: unsanitized manifest['version'] or --version MUST NEVER write outside out_dir."""
+    assert pkg_mod.validate_release_version("1.1.0") == "1.1.0"
+    assert pkg_mod.validate_release_version("1.1.0-rc.1+20261204") == "1.1.0-rc.1+20261204"
+    for bad_ver in (
+        "",
+        " 1.1.0",
+        "1.1.0 ",
+        "1.0.0/../../escaped_outside",
+        "../evil",
+        "1.0..0",
+        "1.0.0\\evil",
+        "1.0.0\n",
+    ):
+        with pytest.raises(ValueError):
+            pkg_mod.validate_release_version(bad_ver)
+
+    # Corrupt manifest.json.gz version with path traversal
+    parent_box = tmp_path / "ver_box"
+    out_box = parent_box / "nested" / "out"
+    tr_dir = _make_minimal_translations_dir(tmp_path, version="1.1.0")
+    malicious_manifest = {
+        "version": "1.0.0/../../escaped_outside",
+        "generatedAt": "2026-12-04T00:00:00Z",
+        "models": {"zh-modern": "qwen3-14b"},
+        "languages": ["zh-modern"],
+        "scriptures": {"T20n1153": ["zh-modern"]},
+        "counts": {"zh-modern": 1},
+    }
+    with gzip.open(tr_dir / "manifest.json.gz", "wt", encoding="utf-8") as gz:
+        json.dump(malicious_manifest, gz)
+
+    with pytest.raises(ValueError):
+        pkg_mod.build_release_bundles(tr_dir, out_box)
+    assert not (parent_box / "escaped_outside-core.tar.gz").exists()
+
+    # CLI --version traversal rejected upfront even with --rebuild-manifest
+    tr_clean = _make_minimal_translations_dir(tmp_path / "clean", version="1.1.0")
+    with pytest.raises(ValueError):
+        pkg_mod.main(
+            [
+                "--translations-dir",
+                str(tr_clean),
+                "--out-dir",
+                str(out_box),
+                "--version",
+                "../evil",
+                "--rebuild-manifest",
+            ]
+        )
+
+
+def test_packager_strictly_validates_git_remote_url() -> None:
+    """C2-3 regression: resolve_git_remote_url() accepts only https://, safe remote names, or safe absolute paths."""
+    assert (
+        pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa", "https://github.com/org/repo.git")
+        == "https://github.com/org/repo.git"
+    )
+    assert pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa", "origin") == "origin"
+    assert (
+        pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa", "/tmp/local-bare.git")
+        == "/tmp/local-bare.git"
+    )
+
+    for bad_remote in (
+        "http://",
+        "http://evil.example.com/repo.git",
+        "file:///",
+        "file:///etc/passwd",
+        "file:///tmp/bare.git",
+        "git://github.com/org/repo.git",
+        "ssh://git@github.com/org/repo.git",
+        "ext::sh -c id",
+        "fd::0",
+        "owner/repo;id",
+        "owner/..",
+        "../evil",
+        "origin evil",
+        "ori\x85gin",
+        "https://",
+        "https://github.com/org/../evil.git",
+        "https://user:pass@github.com/org/repo.git",
+        "/tmp/../etc/passwd",
+    ):
+        with pytest.raises(ValueError, match="."):
+            pkg_mod.resolve_git_remote_url("fabushiios/sarva-dharani-kosa", bad_remote)
+
+
+def test_packager_blocks_dot_translations_tar_wrapper_trailing_newline_id_and_uppercase_lock_tag(
+    tmp_path: pathlib.Path,
+) -> None:
+    """C2-4 regression: block ./translations/ tar wrapper, control chars, \\n in CBETA canon ID, and .LOCK tag."""
+    # 1. ./translations/ wrapper bypass in verify_tar_gz_bundle()
+    wrapped_tar = tmp_path / "dot_wrapped.tar.gz"
+    with tarfile.open(wrapped_tar, "w:gz") as tf:
+        payload = b"{}"
+        info = tarfile.TarInfo(name="./translations/manifest.json.gz")
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+    with pytest.raises(ValueError, match="translations/"):
+        pkg_mod.verify_tar_gz_bundle(wrapped_tar)
+
+    # 2. Control character in tar member name
+    ctrl_tar = tmp_path / "ctrl_member.tar.gz"
+    with tarfile.open(ctrl_tar, "w:gz") as tf:
+        payload = b"{}"
+        info = tarfile.TarInfo(name="manifest.json.gz\n")
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+    with pytest.raises(ValueError, match="Unsafe tar member"):
+        pkg_mod.verify_tar_gz_bundle(ctrl_tar)
+
+    # 3. Trailing newline in CBETA canon ID rejected by \A...\Z anchor
+    assert pkg_mod.STRICT_CBETA_CANON_ID_RE.match("T20n1154\n") is None
+    tr_nl = _make_minimal_translations_dir(tmp_path / "nl_test", version="1.1.0")
+    bad_shard = tr_nl / "zh-modern" / "T" / "T20n1154\n.json.gz"
+    with gzip.open(bad_shard, "wt", encoding="utf-8") as gz:
+        json.dump({"id": "T20n1154", "lang": "zh-modern", "model": "qwen3-14b"}, gz)
+    with pytest.raises(ValueError, match="Invalid CBETA path"):
+        pkg_mod.collect_validated_translation_files(tr_nl)
+
+    # 4. Case-insensitive .LOCK suffix rejected in validate_release_tag()
+    for lock_tag in ("foo.LOCK", "foo.Lock", "translations-cdn-v1.LOCK"):
+        with pytest.raises(ValueError):
+            pkg_mod.validate_release_tag(lock_tag)
+
+

@@ -17,6 +17,8 @@ import {
   BookOpen,
   Sparkles,
   RotateCcw,
+  Copy,
+  Check,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem, CanonTextFile } from '../../core/canon/canonLibraryTypes';
@@ -55,9 +57,18 @@ import {
   type ScriptureLangCode,
 } from '../../core/translations/languageCatalog';
 import {
+  buildDisplayedScriptureCopyText,
+  detectDharaniHtmlLang,
+  formatDatasetVersionBadge,
+  formatDharaniPhoneticLabel,
+  formatSanskritIastLabel,
   getAvailableLanguagesForScripture,
+  getDharaniPhoneticEntry,
+  getDharaniPhoneticSearchText,
+  hasRenderableDharaniPhonetics,
   loadScriptureTranslation,
   loadTranslationManifest,
+  shouldShowSeparateSanskritIast,
   type ScriptureTranslationFile,
   type ScriptureTranslationLoadResult,
   type TranslationManifest,
@@ -619,7 +630,18 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
   const [meritCursor, setMeritCursor] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [inModalQuery, setInModalQuery] = useState('');
+  const [copied, setCopied] = useState<boolean>(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ── 30-Mode Static Pre-Built Scripture Language State ───────────────────
   const [selectedLang, setSelectedLang] = useState<ScriptureLangCode>(
@@ -974,7 +996,10 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
       let hay: string;
       if (alignedParagraphs) {
         const disp = alignedParagraphs[i]?.displayText ?? origText;
-        hay = bilingual ? `${disp} ${origText}` : disp;
+        const phText = getDharaniPhoneticSearchText(
+          getDharaniPhoneticEntry(activeTranslation?.dharaniPhonetics, i)
+        );
+        hay = bilingual ? `${disp} ${origText} ${phText}` : `${disp} ${phText}`;
       } else if (simplifiedParagraphs) {
         hay = `${simplifiedParagraphs[i] ?? origText} ${origText}`;
       } else {
@@ -988,7 +1013,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
       }
     }
     return indices;
-  }, [text, qLower, qLit, alignedParagraphs, simplifiedParagraphs, bilingual]);
+  }, [text, qLower, qLit, alignedParagraphs, simplifiedParagraphs, bilingual, activeTranslation]);
 
   const displayedTitle = isShowingTranslation && activeTranslation
     ? activeTranslation.title
@@ -1009,6 +1034,94 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
         ? 'zh-Hans'
         : 'zh-Hant';
   const bodyDirAttr = isShowingTranslation && !bilingual ? activeLangMeta.dir : 'ltr';
+  const datasetVersionBadge = formatDatasetVersionBadge(manifest?.version);
+
+  const handleCopyDisplayedText = () => {
+    if (!text) return;
+    const copyText = buildDisplayedScriptureCopyText({
+      title: isShowingTranslation && activeTranslation ? activeTranslation.title : undefined,
+      byline: isShowingTranslation && activeTranslation ? activeTranslation.byline : undefined,
+      langCode: selectedLang,
+      langLabelZh: activeLangMeta.zhName,
+      bilingual,
+      isShowingTranslation,
+      dharaniPhonetics: isShowingTranslation ? activeTranslation?.dharaniPhonetics : null,
+      paragraphs: filteredParagraphIndices.map((idx) => {
+        const [rawKind, origText] = text.paragraphs[idx];
+        const kind: 'h' | 't' | 'd' = rawKind === 'h' ? 'h' : rawKind === 'd' ? 'd' : 't';
+        const displayText = alignedParagraphs
+          ? (alignedParagraphs[idx]?.displayText ?? origText)
+          : simplifiedParagraphs
+            ? (simplifiedParagraphs[idx] ?? origText)
+            : origText;
+        return { idx, kind, originalText: origText, displayText };
+      }),
+    });
+    try {
+      const writePromise = navigator.clipboard?.writeText(copyText);
+      if (writePromise && typeof writePromise.catch === 'function') {
+        writePromise.catch(() => {});
+      }
+    } catch {
+      // Ignore restricted clipboard errors
+    }
+    setCopied(true);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      setCopied(false);
+    }, 1800);
+  };
+
+  const renderDharaniPhoneticsBlock = (paraIdx: number): React.ReactNode => {
+    const ph = getDharaniPhoneticEntry(activeTranslation?.dharaniPhonetics, paraIdx);
+    if (!hasRenderableDharaniPhonetics(ph)) return null;
+    const showSeparateIast = shouldShowSeparateSanskritIast(ph);
+    const localLabelText = formatDharaniPhoneticLabel(ph, selectedLang);
+    const iastLabelText = formatSanskritIastLabel(ph, selectedLang);
+    return (
+      <div
+        className="scripture-dharani-phonetics"
+        data-dharani-phonetics={paraIdx}
+        dir="ltr"
+      >
+        {ph.localScript.trim() && (
+          <div className="scripture-dharani-phonetic-row">
+            <span className="scripture-dharani-phonetic-label" dir="auto">
+              {localLabelText}
+            </span>
+            <span
+              className="scripture-dharani-phonetic-val"
+              lang={activeLangMeta.htmlLang}
+              dir={activeLangMeta.dir}
+            >
+              {renderCanonTextWithQueryHighlight(ph.localScript, qRaw)}
+            </span>
+          </div>
+        )}
+        {showSeparateIast && (
+          <div className="scripture-dharani-phonetic-row is-iast">
+            <span className="scripture-dharani-phonetic-label" dir="auto">
+              {iastLabelText}
+            </span>
+            <span className="scripture-dharani-phonetic-val" lang="sa-Latn">
+              {renderCanonTextWithQueryHighlight(ph.sanskritIast, qRaw)}
+            </span>
+          </div>
+        )}
+        {ph.ipa.trim() && (
+          <div className="scripture-dharani-phonetic-row is-ipa">
+            <span className="scripture-dharani-phonetic-label">IPA</span>
+            <span className="scripture-dharani-phonetic-val">
+              {renderCanonTextWithQueryHighlight(ph.ipa, qRaw)}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -1116,6 +1229,17 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
               </button>
             )}
           </div>
+          {text && (
+            <button
+              type="button"
+              className="btn-scholarly"
+              style={{ padding: '0.28rem 0.58rem', fontSize: '0.76rem', flexShrink: 0 }}
+              onClick={handleCopyDisplayedText}
+            >
+              {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+              <span>{copied ? '已复制' : '复制'}</span>
+            </button>
+          )}
         </div>
 
         {meritProfile?.hasMerits && meritSummaryZh && (
@@ -1414,6 +1538,14 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                   {activeLangMeta.zhName} · {activeLangMeta.nativeName}
                 </span>
                 <span>静态学术译本库</span>
+                {datasetVersionBadge && manifest?.version && (
+                  <span
+                    className="scripture-translation-version-badge"
+                    data-dataset-version={manifest.version.trim()}
+                  >
+                    {datasetVersionBadge}
+                  </span>
+                )}
                 <span>模型：{activeTranslation.model}</span>
                 <span>标准：{activeTranslation.standard}</span>
                 {typeof activeTranslation.qaScore === 'number' && (
@@ -1469,57 +1601,19 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                   if (isShowingTranslation && aligned) {
                     // Hard Invariant: verbatim `kind === 'd'` dhāraṇī preservation
                     if (kind === 'd') {
-                      const ph = activeTranslation?.dharaniPhonetics?.[String(i)];
-                      const hasPh = Boolean(ph && (ph.localScript || ph.sanskritIast));
                       return (
                         <React.Fragment key={i}>
                           <p
                             data-para-idx={i}
                             data-dharani={dharaniIdx}
                             className={`canon-dharani${hlClass}`}
-                            lang="zh-Hant"
+                            lang={detectDharaniHtmlLang(aligned.displayText, 'zh-Hant')}
                             dir="ltr"
                           >
                             <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
                             {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
                           </p>
-                          {hasPh && ph && (
-                            <div
-                              className="scripture-dharani-phonetics"
-                              data-dharani-phonetics={i}
-                              dir="ltr"
-                            >
-                              {ph.localScript && (
-                                <div className="scripture-dharani-phonetic-row">
-                                  <span className="scripture-dharani-phonetic-label">
-                                    {ph.localLabel}
-                                    {ph.source === 'llm_reconstructed_provisional' ? ' · 拟构待校' : ''}
-                                  </span>
-                                  <span
-                                    className="scripture-dharani-phonetic-val"
-                                    lang={activeLangMeta.htmlLang}
-                                    dir={activeLangMeta.dir}
-                                  >
-                                    {ph.localScript}
-                                  </span>
-                                </div>
-                              )}
-                              {ph.sanskritIast && !ph.localScript.startsWith(ph.sanskritIast) && (
-                                <div className="scripture-dharani-phonetic-row is-iast">
-                                  <span className="scripture-dharani-phonetic-label">Sanskrit IAST</span>
-                                  <span className="scripture-dharani-phonetic-val" lang="sa-Latn">
-                                    {ph.sanskritIast}
-                                  </span>
-                                </div>
-                              )}
-                              {ph.ipa && (
-                                <div className="scripture-dharani-phonetic-row is-ipa">
-                                  <span className="scripture-dharani-phonetic-label">IPA</span>
-                                  <span className="scripture-dharani-phonetic-val">{ph.ipa}</span>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          {renderDharaniPhoneticsBlock(i)}
                         </React.Fragment>
                       );
                     }
@@ -1556,45 +1650,48 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                     const hasMeritCard = Boolean(
                       showMeritMarks && mSpans && mSpans.length > 0 && !qLower
                     );
+                    const phoneticsBlock = renderDharaniPhoneticsBlock(i);
 
                     // Bilingual Parallel Mode: exact M2 highlights on Original col, clean translation on right
                     if (bilingual) {
                       return (
-                        <div
-                          key={i}
-                          data-para-idx={i}
-                          data-has-merit={hasMeritCard ? 'true' : undefined}
-                          className={[
-                            'scripture-bilingual-pair',
-                            hasMeritCard ? 'canon-para-merit-card' : '',
-                            highlightedPara === i ? 'orig-merit-para-focus' : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                          dir="ltr"
-                        >
-                          <div className="scripture-bilingual-col is-orig" lang="zh-Hant" dir="ltr">
-                            <p>
-                              {qRaw
-                                ? renderCanonTextWithQueryHighlight(origText, qRaw)
-                                : renderCanonParaWithMerits(
-                                    i,
-                                    origText,
-                                    mSpans,
-                                    showMeritMarks,
-                                    meritSummaryZh,
-                                    focusedMeritTarget
-                                  )}
-                            </p>
-                          </div>
+                        <React.Fragment key={i}>
                           <div
-                            className="scripture-bilingual-col is-trans"
-                            lang={activeLangMeta.htmlLang}
-                            dir={activeLangMeta.dir}
+                            data-para-idx={i}
+                            data-has-merit={hasMeritCard ? 'true' : undefined}
+                            className={[
+                              'scripture-bilingual-pair',
+                              hasMeritCard ? 'canon-para-merit-card' : '',
+                              highlightedPara === i ? 'orig-merit-para-focus' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            dir="ltr"
                           >
-                            <p>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</p>
+                            <div className="scripture-bilingual-col is-orig" lang="zh-Hant" dir="ltr">
+                              <p>
+                                {qRaw
+                                  ? renderCanonTextWithQueryHighlight(origText, qRaw)
+                                  : renderCanonParaWithMerits(
+                                      i,
+                                      origText,
+                                      mSpans,
+                                      showMeritMarks,
+                                      meritSummaryZh,
+                                      focusedMeritTarget
+                                    )}
+                              </p>
+                            </div>
+                            <div
+                              className="scripture-bilingual-col is-trans"
+                              lang={activeLangMeta.htmlLang}
+                              dir={activeLangMeta.dir}
+                            >
+                              <p>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</p>
+                            </div>
                           </div>
-                        </div>
+                          {phoneticsBlock}
+                        </React.Fragment>
                       );
                     }
 
@@ -1612,43 +1709,48 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
 
                     if (hasMeritCard) {
                       return (
-                        <div
-                          key={i}
-                          data-para-idx={i}
-                          data-has-merit="true"
-                          className={`canon-para-merit-card${hlClass}`}
-                        >
+                        <React.Fragment key={i}>
                           <div
-                            className="scripture-merit-para-pill"
-                            dir="ltr"
-                            title={origQuotesTooltip ? `原典核验依据：${origQuotesTooltip}` : undefined}
+                            data-para-idx={i}
+                            data-has-merit="true"
+                            className={`canon-para-merit-card${hlClass}`}
                           >
-                            <Sparkles size={11} aria-hidden="true" />
-                            <span>
-                              {highlightedPara === i ? '当前定位 · 原典功德句对应段' : '原典功德句对应段'}
-                            </span>
-                            {distinctArchetypes.map((label) => (
-                              <span key={label} className="scripture-merit-archetype-chip">
-                                {label}
-                              </span>
-                            ))}
-                            <button
-                              type="button"
-                              className="scripture-merit-bilingual-btn"
-                              onClick={() => handleToggleBilingual(true)}
+                            <div
+                              className="scripture-merit-para-pill"
+                              dir="ltr"
+                              title={origQuotesTooltip ? `原典核验依据：${origQuotesTooltip}` : undefined}
                             >
-                              对照原文高亮
-                            </button>
+                              <Sparkles size={11} aria-hidden="true" />
+                              <span>
+                                {highlightedPara === i ? '当前定位 · 原典功德句对应段' : '原典功德句对应段'}
+                              </span>
+                              {distinctArchetypes.map((label) => (
+                                <span key={label} className="scripture-merit-archetype-chip">
+                                  {label}
+                                </span>
+                              ))}
+                              <button
+                                type="button"
+                                className="scripture-merit-bilingual-btn"
+                                onClick={() => handleToggleBilingual(true)}
+                              >
+                                对照原文高亮
+                              </button>
+                            </div>
+                            <p>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</p>
                           </div>
-                          <p>{renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}</p>
-                        </div>
+                          {phoneticsBlock}
+                        </React.Fragment>
                       );
                     }
 
                     return (
-                      <p key={i} data-para-idx={i} className={hlClass || undefined}>
-                        {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
-                      </p>
+                      <React.Fragment key={i}>
+                        <p data-para-idx={i} className={hlClass || undefined}>
+                          {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
+                        </p>
+                        {phoneticsBlock}
+                      </React.Fragment>
                     );
                   }
 
@@ -1669,6 +1771,11 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                         data-para-idx={i}
                         className={`canon-dharani${hlClass}`}
                         data-dharani={dharaniIdx}
+                        lang={detectDharaniHtmlLang(
+                          displayText,
+                          isShowingSimplified ? 'zh-Hans' : 'zh-Hant'
+                        )}
+                        dir="ltr"
                       >
                         {renderCanonTextWithQueryHighlight(displayText, qRaw)}
                       </p>

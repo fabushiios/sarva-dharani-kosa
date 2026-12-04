@@ -1008,7 +1008,7 @@
   border: 1px solid rgba(176, 106, 32, 0.4); background: transparent; color: inherit; cursor: pointer; font-size: 0.8rem; }
 .canon-text-body { overflow: auto; padding: 0.8rem 0.2rem; line-height: 1.9; font-size: 1.02rem; }
 .canon-text-body h4 { margin: 1.2rem 0 0.4rem; }
-.canon-text-body p { margin: 0 0 0.7rem; }
+.canon-text-body p { margin: 0 0 0.7rem; white-space: pre-line; }
 .canon-dharani { background: rgba(176, 106, 32, 0.1); border-left: 3px solid #b06a20; padding: 0.4rem 0.6rem; border-radius: 4px; }
 
 /* Independent 功德利益 column, filter bar & structured merit cards */

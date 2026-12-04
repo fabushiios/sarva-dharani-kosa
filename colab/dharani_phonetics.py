@@ -33,6 +33,7 @@ Pure Python 3.12 stdlib ONLY (runs 100% offline in `/opt/pipx/bin/pytest`).
 """
 from __future__ import annotations
 
+import gzip
 import json
 import pathlib
 import re
@@ -91,17 +92,74 @@ LANG_PHONETIC_LABELS: dict[str, str] = {
 }
 
 _PUNCT_CLEAN_RE = re.compile(r"[|।॥]+")
-_CJK_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_NOISE_STRIP_RE = re.compile(r"[*`\"“”#]+")
+_CJK_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ebef]")
 _LATIN_LETTER_RE = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
+_SANSKRIT_SYLL_RE = re.compile(r"ai|au|[aāiīuūṛṝḷḹeo]")
+_TAISHO_NO_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:No\.\s*|T(?:\d{2}n|\s*))0*(\d+[A-Za-z]?)(?![A-Za-z0-9])",
+    re.I,
+)
+_IAST_SPECIAL_TOKEN_RE = re.compile(
+    r"</?think\b[^>]*>"
+    r"|</?thought\b[^>]*>"
+    r"|<\|thought\|?>|<\|/thought\|>"
+    r"|<\|channel\|?>(?:\s*thought)?|<\|?channel\|>"
+    r"|^\s*thought[ \t]*\r?\n"
+    r"|<\|turn>(?:model|assistant|user|system)?|<turn\|>|<\|turn\|>"
+    r"|<start_of_turn>(?:model|assistant|user|system)?|<end_of_turn>"
+    r"|<\|start_header_id\|>\s*(?:assistant|user|system|model)?\s*<\|end_header_id\|>"
+    r"|<\|im_start\|>|<\|im_end\|>|<\|endoftext\|>|<\|eot_id\|>"
+    r"|<\|hy_Assistant\|>|<\|assistant\|>|<\|message\|>|<\|response\|>"
+    r"|<\|start_header_id\|>|<\|end_header_id\|>",
+    re.S | re.I,
+)
+_CJK_FULLWIDTH_PUNCT_RE = re.compile(r"[\u3000-\u303f\uff00-\uffef]")
+_IAST_FOREIGN_SCRIPT_RE = re.compile(
+    r"[\u0370-\u03ff\u0400-\u052f\u0530-\u058f\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff"
+    r"\u0900-\u0eff\u0f00-\u10ff\u1100-\u137f\u1780-\u18af\u202a-\u202e\u2066-\u2069"
+    r"\u3000-\u318f\uac00-\ud7af\ue000-\uf8ff\uff00-\uffef\ufffd]"
+)
+_IAST_PREAMBLE_COLON_RE = re.compile(
+    r"\b(?:mantra|dh[āa]ra[ṇn][īi]|output|result|answer|note|iast|sanskrit|reconstruction|transliteration|translation)\s*:",
+    re.I,
+)
+_IAST_ENGLISH_PROSE_RE = re.compile(
+    r"^\s*sure(?![\w-])"
+    r"|(?<![\w-])(?:"
+    r"here\s+is|translation|sanskrit|reconstruct\w*|note|explanation|"
+    r"cannot|sorry|unable|output|result|answer|"
+    r"please|following|transliterat\w*|the|this|that|here|is"
+    r")(?![\w-])",
+    re.I,
+)
+_NON_SANSKRIT_LATIN_RE = re.compile(r"[fqwxz]", re.I)
+_IAST_FOLD_TRANS = str.maketrans({
+    "ṁ": "ṃ",
+    "Ṁ": "Ṃ",
+    "ē": "e",
+    "Ē": "E",
+    "ō": "o",
+    "Ō": "O",
+    "–": "-",
+    "—": "-",
+    "'": "",
+    "’": "",
+    "‘": "",
+})
 
 
 def normalize_iast(text: str) -> str:
-    """Normalize IAST text to NFC, unify anusvāra (`ṁ`→`ṃ`), and strip stray `|` dandas."""
+    """Normalize IAST text to NFC, fold non-standard macrons/candrabindu/dashes, unify anusvāra (`ṁ`→`ṃ`), and strip noise."""
     s = unicodedata.normalize("NFC", text or "")
-    s = s.replace("ṁ", "ṃ").replace("'", "").replace("’", "").replace("‘", "")
+    s = re.sub(r"[mMnN]\u0310", "ṃ", s)
+    s = s.replace("\u0310", "ṃ")
+    s = s.translate(_IAST_FOLD_TRANS)
+    s = _NOISE_STRIP_RE.sub("", s)
     # Replace pipe/danda verse separators cleanly with single spaces
     s = _PUNCT_CLEAN_RE.sub(" ", s)
     s = re.sub(r"[,;:.!?()\[\]{}]+", " ", s)
+    s = re.sub(r"(?:^|\s)-+|-+(?=\s|$)", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -111,6 +169,10 @@ def _tokenize_iast_word(word: str) -> list[str]:
     i = 0
     n = len(w)
     while i < n:
+        if w.startswith("dz", i):
+            toks.append("j")
+            i += 2
+            continue
         matched = None
         for t in _ALL_IAST_TOKS:
             if w.startswith(t, i):
@@ -119,6 +181,21 @@ def _tokenize_iast_word(word: str) -> list[str]:
         if matched:
             toks.append("ṃ" if matched == "ṁ" else matched)
             i += len(matched)
+        elif w[i] == "w":
+            toks.append("v")
+            i += 1
+        elif w[i] == "f":
+            toks.append("ph")
+            i += 1
+        elif w[i] == "x":
+            toks.extend(("k", "ṣ"))
+            i += 1
+        elif w[i] == "z":
+            toks.append("j")
+            i += 1
+        elif w[i] == "q":
+            toks.append("k")
+            i += 1
         else:
             toks.append(w[i])
             i += 1
@@ -190,7 +267,7 @@ _BRAHMIC_TABLES: dict[str, dict[str, Any]] = {
         },
     },
     "lo": {
-        "om": "ໂອມ", "virama": "", "anusvara": "ໍ", "visarga": "ະ", "pre_vowels": {"e", "ai", "o"},
+        "om": "ໂອມ", "virama": "\u0eba", "anusvara": "ໍ", "visarga": "ະ", "pre_vowels": {"e", "ai", "o"},
         "indep": {"a": "ອ", "ā": "ອາ", "i": "ອິ", "ī": "ອີ", "u": "ອຸ", "ū": "ອູ", "ṛ": "ຣິ", "ṝ": "ຣີ", "ḷ": "ລິ", "ḹ": "ລີ", "e": "ເອ", "ai": "ໄອ", "o": "ໂອ", "au": "ເອົາ"},
         "matra": {"a": "", "ā": "າ", "i": "ິ", "ī": "ີ", "u": "ຸ", "ū": "ູ", "ṛ": "ຣິ", "ṝ": "ຣີ", "ḷ": "ລິ", "ḹ": "ລີ", "e": "ເ", "ai": "ໄ", "o": "ໂ", "au": "ເ{}ົາ"},
         "cons": {
@@ -257,7 +334,72 @@ _BRAHMIC_TABLES: dict[str, dict[str, Any]] = {
 }
 
 
+_MY_TALL_AA_CONS: frozenset[str] = frozenset({"kh", "g", "ṅ", "d", "p", "v"})
+_MY_MEDIAL: dict[str, str] = {"y": "\u103b", "r": "\u103c", "v": "\u103d"}  # ျ ြ ွ
+
+
+def _render_burmese(iast: str) -> str:
+    """Render IAST into authentic Unicode Myanmar script with medials (ြ/ျ/ွ), virama (္), final asat (်), and tall ါ."""
+    tb = _BRAHMIC_TABLES["my"]
+    out_words: list[str] = []
+    for raw in normalize_iast(iast).split():
+        if raw.lower() in ("oṃ", "om"):
+            out_words.append(tb["om"])
+            continue
+        toks = _tokenize_iast_word(raw)
+        buf: list[str] = []
+        i, n = 0, len(toks)
+        while i < n:
+            t = toks[i]
+            if t in _CONS_SET:
+                c = tb["cons"][t]
+                medials: list[str] = []
+                j = i + 1
+                while j < n and toks[j] in _MY_MEDIAL:
+                    md = toks[j]
+                    if md == t or md in medials:
+                        break
+                    if t in ("r", "y", "v") and md in ("r", "v"):
+                        break
+                    medials.append(md)
+                    j += 1
+                if j < n and toks[j] in _VOWEL_SET:
+                    v = toks[j]
+                    m = tb["matra"][v]
+                    if t in _MY_TALL_AA_CONS and "r" not in medials and "y" not in medials:
+                        if v == "ā":
+                            m = "\u102b"
+                        elif v == "o":
+                            m = "\u1031\u102b"
+                        elif v == "au":
+                            m = "\u1031\u102b\u103a"
+                    buf.append(c + "".join(_MY_MEDIAL[md] for md in medials) + m)
+                    i = j + 1
+                else:
+                    if i + 1 < n and toks[i + 1] in _CONS_SET:
+                        buf.append(c + "\u1039")  # subjoined virama ္
+                    else:
+                        buf.append(c + "\u103a")  # word-final asat ်
+                    i += 1
+            elif t in _VOWEL_SET:
+                buf.append(tb["indep"][t])
+                i += 1
+            elif t == "ṃ":
+                buf.append(tb["anusvara"])
+                i += 1
+            elif t == "ḥ":
+                buf.append(tb["visarga"])
+                i += 1
+            else:
+                buf.append(t)
+                i += 1
+        out_words.append("".join(buf))
+    return " ".join(out_words)
+
+
 def _render_brahmic(iast: str, table_key: str) -> str:
+    if table_key == "my":
+        return _render_burmese(iast)
     tb = _BRAHMIC_TABLES[table_key]
     pre_v = tb.get("pre_vowels", set())
     out_words: list[str] = []
@@ -287,6 +429,8 @@ def _render_brahmic(iast: str, table_key: str) -> str:
                     # Word-final consonant in Khmer uses bantoc/viriam (៑) or bare coda, never dangling coeng (្)
                     if table_key == "km" and (i + 1 == n or toks[i + 1] not in _CONS_SET):
                         buf.append(c + "៑")
+                    elif table_key == "si" and i + 1 < n and toks[i + 1] in ("r", "y") and t != toks[i + 1]:
+                        buf.append(c + tb["virama"] + "\u200d")  # rakaransaya ්‍ර / yansaya ්‍ය
                     else:
                         buf.append(c + tb["virama"])
                     i += 1
@@ -376,10 +520,17 @@ def iast_to_tibetan(iast: str) -> str:
         if low == "svāhā":
             sylls.extend(["སྭཱ", "ཧཱ"])
             continue
+        word_sylls: list[str] = []
         toks = _tokenize_iast_word(raw)
         i, n = 0, len(toks)
         while i < n:
             t = toks[i]
+            if t == "-":
+                if word_sylls:
+                    sylls.extend(word_sylls)
+                    word_sylls = []
+                i += 1
+                continue
             if t in _CONS_SET:
                 # Gather consonant cluster until vowel or end
                 cluster = [t]
@@ -393,42 +544,39 @@ def iast_to_tibetan(iast: str) -> str:
                     i += 1
                 # Determine coda vs stacked onset when cluster has >=2 consonants
                 if len(cluster) == 1:
-                    if vowel or not sylls:
+                    if vowel or not word_sylls:
                         base = _BO_CONS[cluster[0]] + (_BO_VOWEL[vowel] if vowel else "྄")
-                        sylls.append(base)
+                        word_sylls.append(base)
                     else:
                         # Word-final bare consonant becomes coda of preceding syllable
-                        sylls[-1] += _BO_CONS[cluster[0]]
+                        word_sylls[-1] += _BO_CONS[cluster[0]]
                 else:
-                    # Stack consonants cleanly using Tibetan subjoined forms
-                    # Special handling: if first consonant is a nasal/r/l/stop after an open syllable
-                    # and pair is in _BO_STACKABLE_PAIRS, stack directly (e.g. padma -> པདྨ, pravartaya -> པྲ་ཝརྟ་ཡ)
+                    # Stack consonants cleanly using Tibetan subjoined forms (strictly within word_sylls!)
                     if len(cluster) == 2 and (cluster[0], cluster[1]) in _BO_STACKABLE_PAIRS:
                         c0, c1 = cluster
-                        if c0 in ("d", "r", "n", "m", "t", "k", "p", "b") and c1 not in _BO_ONSET_GLIDES and sylls and not vowel:
-                            sylls[-1] += _BO_CONS[c0] + _BO_SUB[c1]
-                        elif c0 in ("d", "r") and c1 in ("m", "t", "d", "dh", "v", "n", "ṇ", "k", "g", "b", "bh", "p") and sylls:
-                            # e.g. pa + dma -> པདྨ (attach to previous syllable? In Tibetan `པདྨ` is one stack `པ་` + `དྨ` -> `པདྨ`)
+                        if c0 in ("d", "r", "n", "m", "t", "k", "p", "b") and c1 not in _BO_ONSET_GLIDES and word_sylls and not vowel:
+                            word_sylls[-1] += _BO_CONS[c0] + _BO_SUB[c1]
+                        elif c0 in ("d", "r") and c1 in ("m", "t", "d", "dh", "v", "n", "ṇ", "k", "g", "b", "bh", "p") and word_sylls:
                             if c0 == "d" and c1 == "m":
-                                sylls[-1] = sylls[-1] + _BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, "")
-                            elif c0 == "r" and c1 != "y" and c1 != "v":
-                                sylls[-1] = sylls[-1] + _BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, "")
+                                word_sylls[-1] = word_sylls[-1] + _BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, "")
+                            elif c0 == "r" and c1 != "y":
+                                word_sylls[-1] = word_sylls[-1] + _BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, "")
                             else:
-                                sylls.append(_BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, ""))
+                                word_sylls.append(_BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, ""))
                         else:
-                            sylls.append(_BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, ""))
+                            word_sylls.append(_BO_CONS[c0] + _BO_SUB[c1] + _BO_VOWEL.get(vowel, ""))
                     else:
                         # General multi-consonant cluster: stack all subjoined
                         stack = _BO_CONS[cluster[0]] + "".join(_BO_SUB[c] for c in cluster[1:])
                         if vowel:
-                            sylls.append(stack + _BO_VOWEL[vowel])
-                        elif sylls:
-                            sylls[-1] += stack
+                            word_sylls.append(stack + _BO_VOWEL[vowel])
+                        elif word_sylls:
+                            word_sylls[-1] += stack
                         else:
-                            sylls.append(stack)
+                            word_sylls.append(stack)
                 while i < n and toks[i] in ("ṃ", "ḥ"):
-                    if sylls:
-                        sylls[-1] += "ཾ" if toks[i] == "ṃ" else "ཿ"
+                    if word_sylls:
+                        word_sylls[-1] += "ཾ" if toks[i] == "ṃ" else "ཿ"
                     i += 1
             elif t in _VOWEL_SET:
                 base = "ཨ" + _BO_VOWEL[t]
@@ -436,17 +584,18 @@ def iast_to_tibetan(iast: str) -> str:
                 while i < n and toks[i] in ("ṃ", "ḥ"):
                     base += "ཾ" if toks[i] == "ṃ" else "ཿ"
                     i += 1
-                sylls.append(base)
+                word_sylls.append(base)
             elif t == "ṃ":
-                if sylls:
-                    sylls[-1] += "ཾ"
+                if word_sylls:
+                    word_sylls[-1] += "ཾ"
                 i += 1
             elif t == "ḥ":
-                if sylls:
-                    sylls[-1] += "ཿ"
+                if word_sylls:
+                    word_sylls[-1] += "ཿ"
                 i += 1
             else:
                 i += 1
+        sylls.extend(word_sylls)
     return "་".join(sylls) + ("།" if sylls else "")
 
 
@@ -493,24 +642,56 @@ for _ret, _den in (("ṭ", "t"), ("ṭh", "th"), ("ḍ", "d"), ("ḍh", "dh"), (
     _JA_CV[_ret] = _JA_CV[_den]
 
 _JA_Y_GLIDE: dict[str, dict[str, str]] = {
-    "k": {"a": "キャ", "ā": "キャー", "u": "キュ", "ū": "キュー", "o": "キョー"},
-    "g": {"a": "ギャ", "ā": "ギャー", "u": "ギュ", "ū": "ギュー", "o": "ギョー"},
-    "n": {"a": "ニャ", "ā": "ニャー", "u": "ニュ", "ū": "ニュー", "o": "ニョー"},
-    "p": {"a": "ピャ", "ā": "ピャー", "u": "ピュ", "ū": "ピュー", "o": "ピョー"},
-    "b": {"a": "ビャ", "ā": "ビャー", "u": "ビュ", "ū": "ビュー", "o": "ビョー"},
-    "bh": {"a": "ビャ", "ā": "ビャー", "u": "ビュ", "ū": "ビュー", "o": "ビョー"},
-    "m": {"a": "ミャ", "ā": "ミャー", "u": "ミュ", "ū": "ミュー", "o": "ミョー"},
-    "r": {"a": "リャ", "ā": "リャー", "u": "リュ", "ū": "リュー", "o": "リョー"},
-    "s": {"a": "シャ", "ā": "シャー", "u": "シュ", "ū": "シュー", "o": "ショー"},
-    "ś": {"a": "シャ", "ā": "シャー", "u": "シュ", "ū": "シュー", "o": "ショー"},
-    "ṣ": {"a": "シャ", "ā": "シャー", "u": "シュ", "ū": "シュー", "o": "ショー"},
-    "h": {"a": "ヒャ", "ā": "ヒャー", "u": "ヒュ", "ū": "ヒュー", "o": "ヒョー"},
+    "k":  {"a": "キャ", "ā": "キャー", "u": "キュ", "ū": "キュー", "e": "キェー", "o": "キョー", "ai": "キャイ", "au": "キャウ"},
+    "kh": {"a": "キャ", "ā": "キャー", "u": "キュ", "ū": "キュー", "e": "キェー", "o": "キョー", "ai": "キャイ", "au": "キャウ"},
+    "g":  {"a": "ギャ", "ā": "ギャー", "u": "ギュ", "ū": "ギュー", "e": "ギェー", "o": "ギョー", "ai": "ギャイ", "au": "ギャウ"},
+    "gh": {"a": "ギャ", "ā": "ギャー", "u": "ギュ", "ū": "ギュー", "e": "ギェー", "o": "ギョー", "ai": "ギャイ", "au": "ギャウ"},
+    "c":  {"a": "チャ", "ā": "チャー", "u": "チュ", "ū": "チュー", "e": "チェー", "o": "チョー", "ai": "チャイ", "au": "チャウ"},
+    "ch": {"a": "チャ", "ā": "チャー", "u": "チュ", "ū": "チュー", "e": "チェー", "o": "チョー", "ai": "チャイ", "au": "チャウ"},
+    "j":  {"a": "ジャ", "ā": "ジャー", "u": "ジュ", "ū": "ジュー", "e": "ジェー", "o": "ジョー", "ai": "ジャイ", "au": "ジャウ"},
+    "jh": {"a": "ジャ", "ā": "ジャー", "u": "ジュ", "ū": "ジュー", "e": "ジェー", "o": "ジョー", "ai": "ジャイ", "au": "ジャウ"},
+    "t":  {"a": "テャ", "ā": "テャー", "u": "テュ", "ū": "テュー", "e": "テェー", "o": "テョー", "ai": "テャイ", "au": "テャウ"},
+    "th": {"a": "テャ", "ā": "テャー", "u": "テュ", "ū": "テュー", "e": "テェー", "o": "テョー", "ai": "テャイ", "au": "テャウ"},
+    "ṭ":  {"a": "テャ", "ā": "テャー", "u": "テュ", "ū": "テュー", "e": "テェー", "o": "テョー", "ai": "テャイ", "au": "テャウ"},
+    "ṭh": {"a": "テャ", "ā": "テャー", "u": "テュ", "ū": "テュー", "e": "テェー", "o": "テョー", "ai": "テャイ", "au": "テャウ"},
+    "d":  {"a": "デャ", "ā": "デャー", "u": "デュ", "ū": "デュー", "e": "デェー", "o": "デョー", "ai": "デャイ", "au": "デャウ"},
+    "dh": {"a": "デャ", "ā": "デャー", "u": "デュ", "ū": "デュー", "e": "デェー", "o": "デョー", "ai": "デャイ", "au": "デャウ"},
+    "ḍ":  {"a": "デャ", "ā": "デャー", "u": "デュ", "ū": "デュー", "e": "デェー", "o": "デョー", "ai": "デャイ", "au": "デャウ"},
+    "ḍh": {"a": "デャ", "ā": "デャー", "u": "デュ", "ū": "デュー", "e": "デェー", "o": "デョー", "ai": "デャイ", "au": "デャウ"},
+    "n":  {"a": "ニャ", "ā": "ニャー", "u": "ニュ", "ū": "ニュー", "e": "ニェー", "o": "ニョー", "ai": "ニャイ", "au": "ニャウ"},
+    "ṇ":  {"a": "ニャ", "ā": "ニャー", "u": "ニュ", "ū": "ニュー", "e": "ニェー", "o": "ニョー", "ai": "ニャイ", "au": "ニャウ"},
+    "p":  {"a": "ピャ", "ā": "ピャー", "u": "ピュ", "ū": "ピュー", "e": "ピェー", "o": "ピョー", "ai": "ピャイ", "au": "ピャウ"},
+    "ph": {"a": "ピャ", "ā": "ピャー", "u": "ピュ", "ū": "ピュー", "e": "ピェー", "o": "ピョー", "ai": "ピャイ", "au": "ピャウ"},
+    "b":  {"a": "ビャ", "ā": "ビャー", "u": "ビュ", "ū": "ビュー", "e": "ビェー", "o": "ビョー", "ai": "ビャイ", "au": "ビャウ"},
+    "bh": {"a": "ビャ", "ā": "ビャー", "u": "ビュ", "ū": "ビュー", "e": "ビェー", "o": "ビョー", "ai": "ビャイ", "au": "ビャウ"},
+    "m":  {"a": "ミャ", "ā": "ミャー", "u": "ミュ", "ū": "ミュー", "e": "ミェー", "o": "ミョー", "ai": "ミャイ", "au": "ミャウ"},
+    "r":  {"a": "リャ", "ā": "リャー", "u": "リュ", "ū": "リュー", "e": "リェー", "o": "リョー", "ai": "リャイ", "au": "リャウ"},
+    "l":  {"a": "リャ", "ā": "リャー", "u": "リュ", "ū": "リュー", "e": "リェー", "o": "リョー", "ai": "リャイ", "au": "リャウ"},
+    "v":  {"a": "ヴャ", "ā": "ヴャー", "u": "ヴュ", "ū": "ヴュー", "e": "ヴェー", "o": "ヴョー", "ai": "ヴャイ", "au": "ヴャウ"},
+    "s":  {"a": "シャ", "ā": "シャー", "u": "シュ", "ū": "シュー", "e": "シェー", "o": "ショー", "ai": "シャイ", "au": "シャウ"},
+    "ś":  {"a": "シャ", "ā": "シャー", "u": "シュ", "ū": "シュー", "e": "シェー", "o": "ショー", "ai": "シャイ", "au": "シャウ"},
+    "ṣ":  {"a": "シャ", "ā": "シャー", "u": "シュ", "ū": "シュー", "e": "シェー", "o": "ショー", "ai": "シャイ", "au": "シャウ"},
+    "h":  {"a": "ヒャ", "ā": "ヒャー", "u": "ヒュ", "ū": "ヒュー", "e": "ヒェー", "o": "ヒョー", "ai": "ヒャイ", "au": "ヒャウ"},
 }
 
 _JA_CODA: dict[str, str] = {
     "k": "ク", "kh": "ク", "g": "グ", "gh": "グ", "ṅ": "ン", "c": "チ", "ch": "チ", "j": "ジ", "jh": "ジ", "ñ": "ン",
     "ṭ": "ト", "ṭh": "ト", "ḍ": "ド", "ḍh": "ド", "ṇ": "ン", "t": "ト", "th": "ト", "d": "ド", "dh": "ド", "n": "ン",
-    "p": "プ", "ph": "プ", "b": "ブ", "bh": "ブ", "m": "ム", "y": "イ", "r": "ル", "l": "ル", "v": "ヴ", "ś": "シュ", "ṣ": "シュ", "s": "ス", "h": "ハ",
+    "p": "プ", "ph": "プ", "b": "ブ", "bh": "ブ", "m": "ム", "y": "イ", "r": "ル", "l": "ル", "v": "ヴ", "ś": "シュ", "ṣ": "シュ", "s": "ス", "h": "フ",
+}
+
+_JA_GEMINATE_PAIRS: frozenset[tuple[str, str]] = frozenset({
+    ("k", "k"), ("k", "kh"), ("g", "g"), ("g", "gh"),
+    ("c", "c"), ("c", "ch"), ("j", "j"), ("j", "jh"),
+    ("ṭ", "ṭ"), ("ṭ", "ṭh"), ("ḍ", "ḍ"), ("ḍ", "ḍh"),
+    ("t", "t"), ("t", "th"), ("d", "d"), ("d", "dh"),
+    ("p", "p"), ("p", "ph"), ("b", "b"), ("b", "bh"),
+})
+
+_JA_VISARGA_ECHO: dict[str, str] = {
+    "a": "ハ", "ā": "ハ", "i": "ヒ", "ī": "ヒ",
+    "u": "フ", "ū": "フ", "e": "ヘ", "ai": "ヘ",
+    "o": "ホ", "au": "ホ", "ṛ": "ヒ", "ṝ": "ヒ", "ḷ": "ヒ", "ḹ": "ヒ",
 }
 
 
@@ -526,33 +707,40 @@ def iast_to_katakana(iast: str) -> str:
             continue
         toks = _tokenize_iast_word(raw)
         buf: list[str] = []
+        last_vowel = ""
         i, n = 0, len(toks)
         while i < n:
             t = toks[i]
             if t in _CONS_SET:
-                # Handle C + y + V palatal glide clusters cleanly (e.g. śākya -> シャーキャ)
+                # Handle C + y + V palatal glide clusters cleanly (e.g. bheṣajye -> ベーシャジェー)
                 if i + 2 < n and toks[i + 1] == "y" and toks[i + 2] in _VOWEL_SET and t in _JA_Y_GLIDE:
                     yv = _JA_Y_GLIDE[t].get(toks[i + 2])
                     if yv:
                         buf.append(yv)
+                        last_vowel = toks[i + 2]
                         i += 3
                         continue
                 if i + 1 < n and toks[i + 1] in _VOWEL_SET:
                     v = toks[i + 1]
                     v_key = "ṛ" if v in ("ṛ", "ṝ", "ḷ", "ḹ") else v
                     buf.append(_JA_CV[t].get(v_key, _JA_CODA[t] + _JA_VOWEL[v]))
+                    last_vowel = v
                     i += 2
                 else:
-                    buf.append(_JA_CODA[t])
+                    if buf and i + 1 < n and (t, toks[i + 1]) in _JA_GEMINATE_PAIRS:
+                        buf.append("ッ")
+                    else:
+                        buf.append(_JA_CODA[t])
                     i += 1
             elif t in _VOWEL_SET:
                 buf.append(_JA_VOWEL[t])
+                last_vowel = t
                 i += 1
             elif t == "ṃ":
                 buf.append("ン")
                 i += 1
             elif t == "ḥ":
-                buf.append("ハ")
+                buf.append(_JA_VISARGA_ECHO.get(last_vowel, "ハ"))
                 i += 1
             else:
                 buf.append(t)
@@ -588,6 +776,15 @@ def _hangul(l_idx: int, v_idx: int, t_idx: int = 0) -> str:
     return chr(0xAC00 + (l_idx * 21 + v_idx) * 28 + t_idx)
 
 
+def _ko_anusvara_t(next_tok: str) -> int:
+    """Pāṇinian anusvāra coda assimilation: labials/final -> ㅁ(16), velars/sibilants -> ㅇ(21), dentals/palatals -> ㄴ(4)."""
+    if not next_tok or next_tok in ("p", "ph", "b", "bh", "m", "v"):
+        return 16
+    if next_tok in ("k", "kh", "g", "gh", "ṅ", "s", "ś", "ṣ", "h"):
+        return 21
+    return 4
+
+
 def iast_to_hangul(iast: str) -> str:
     out: list[str] = []
     for raw in normalize_iast(iast).split():
@@ -610,27 +807,40 @@ def iast_to_hangul(iast: str) -> str:
                 if i + 1 < n and toks[i + 1] in _VOWEL_SET:
                     v = toks[i + 1]
                     l_idx = _KO_L.get(t, 11)
-                    v_idx = _KO_V_Y.get(v, 20) if t == "y" else _KO_V.get(v, 0)
                     i += 2
                     t_idx = 0
                     if i < n and toks[i] == "ṃ":
-                        t_idx = 21
+                        nxt_c = toks[i + 1] if i + 1 < n else ""
+                        t_idx = _ko_anusvara_t(nxt_c)
                         i += 1
                     elif i < n and toks[i] in ("m", "n", "ṇ", "ṅ", "r", "l") and (i + 1 == n or toks[i + 1] not in _VOWEL_SET):
                         t_idx = _KO_T.get(toks[i], 0)
                         i += 1
-                    buf.append(_hangul(l_idx, v_idx, t_idx))
+                    if v in ("ṛ", "ṝ", "ḷ", "ḹ"):
+                        if t in ("r", "l"):
+                            buf.append(_hangul(5, 20, t_idx))
+                        else:
+                            buf.append(_hangul(l_idx, 18, 0) + _hangul(5, 20, t_idx))
+                    else:
+                        v_idx = _KO_V_Y.get(v, 20) if t in ("y", "ñ") else _KO_V.get(v, 0)
+                        buf.append(_hangul(l_idx, v_idx, t_idx))
                 else:
                     buf.append(_hangul(_KO_L.get(t, 11), 18, 0))
                     i += 1
             elif t in _VOWEL_SET:
-                v_idx = _KO_V.get(t, 0)
                 i += 1
                 t_idx = 0
                 if i < n and toks[i] == "ṃ":
-                    t_idx = 21
+                    nxt_c = toks[i + 1] if i + 1 < n else ""
+                    t_idx = _ko_anusvara_t(nxt_c)
                     i += 1
-                buf.append(_hangul(11, v_idx, t_idx))
+                elif i < n and toks[i] in ("m", "n", "ṇ", "ṅ", "r", "l") and (i + 1 == n or toks[i + 1] not in _VOWEL_SET):
+                    t_idx = _KO_T.get(toks[i], 0)
+                    i += 1
+                if t in ("ṛ", "ṝ", "ḷ", "ḹ"):
+                    buf.append(_hangul(5, 20, t_idx))
+                else:
+                    buf.append(_hangul(11, _KO_V.get(t, 0), t_idx))
             elif t == "ṃ":
                 buf.append("음")
                 i += 1
@@ -681,7 +891,64 @@ def iast_to_cyrillic(iast: str, lang: str) -> str:
         if low in ("hūṃ", "hum"):
             out.append("хум")
             continue
-        out.append("".join(mp.get(t, t) for t in _tokenize_iast_word(raw)))
+        toks = _tokenize_iast_word(raw)
+        buf: list[str] = []
+        i, n = 0, len(toks)
+        while i < n:
+            t = toks[i]
+            nxt = toks[i + 1] if i + 1 < n else ""
+            after_cons = i > 0 and toks[i - 1] in _CONS_SET
+            if t == "y" and nxt in _VOWEL_SET:
+                if nxt in ("a", "ā"):
+                    buf.append("ья" if (after_cons and lang in ("ru", "mn")) else "я")
+                elif nxt in ("u", "ū"):
+                    buf.append("ью" if (after_cons and lang in ("ru", "mn")) else "ю")
+                elif nxt == "e":
+                    if lang == "uk":
+                        buf.append("є")
+                    else:
+                        buf.append("ье" if after_cons else "е")
+                elif nxt == "o":
+                    buf.append("ьо" if after_cons else "йо")
+                elif nxt in ("i", "ī"):
+                    if lang == "uk":
+                        buf.append("і" if after_cons else "ї")
+                    else:
+                        buf.append("и")
+                elif nxt == "ai":
+                    buf.append("яй")
+                elif nxt == "au":
+                    buf.append("яу")
+                elif nxt in ("ṛ", "ṝ"):
+                    buf.append("ри")
+                else:
+                    buf.append("ли")
+                i += 2
+                continue
+            if t == "ñ" and nxt in _VOWEL_SET:
+                if nxt in ("a", "ā"):
+                    buf.append("ня")
+                elif nxt in ("u", "ū"):
+                    buf.append("ню")
+                elif nxt == "e":
+                    buf.append("нє" if lang == "uk" else "не")
+                elif nxt in ("i", "ī"):
+                    buf.append("ні" if lang == "uk" else "ни")
+                elif nxt == "o":
+                    buf.append("ньо")
+                elif nxt == "ai":
+                    buf.append("няй")
+                elif nxt == "au":
+                    buf.append("няу")
+                elif nxt in ("ṛ", "ṝ"):
+                    buf.append("нри")
+                else:
+                    buf.append("нли")
+                i += 2
+                continue
+            buf.append(mp.get(t, t))
+            i += 1
+        out.append("".join(buf))
     return " ".join(out)
 
 
@@ -701,10 +968,14 @@ def iast_to_arabic(iast: str) -> str:
             if idx == 0 and t in _VOWEL_SET:
                 buf.append({
                     "a": "أ", "ā": "آ", "i": "إي", "ī": "إي", "u": "أو", "ū": "أو",
+                    "ṛ": "ري", "ṝ": "ري", "ḷ": "لي", "ḹ": "لي",
                     "e": "إي", "o": "أو", "ai": "أي", "au": "أو",
                 }.get(t, "أ"))
             elif t == "a":
-                continue
+                if idx > 0 and toks[idx - 1] in _CONS_SET:
+                    buf.append(_AR_BASE["a"])  # retain short Fatha (\u064e)
+                else:
+                    buf.append("أَ")
             else:
                 buf.append(_AR_BASE.get(t, t))
         out.append("".join(buf))
@@ -716,18 +987,18 @@ def iast_to_arabic(iast: str) -> str:
 # ==============================================================================
 
 _LATIN_RULES: dict[str, dict[str, str]] = {
-    "en": {"ā": "aa", "ī": "ee", "ū": "oo", "au": "ow", "c": "ch", "ch": "chh", "ph": "p-h", "th": "t-h", "ś": "sh", "ṣ": "sh", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "t-h", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṝ": "ree", "ṃ": "m", "ḥ": "h"},
-    "fr": {"ā": "â", "ī": "î", "ū": "ou", "u": "ou", "c": "tch", "ch": "tch", "j": "dj", "ś": "ch", "ṣ": "ch", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "de": {"ā": "aa", "ī": "ie", "ū": "uh", "c": "tsch", "ch": "tsch", "j": "dsch", "ś": "sch", "ṣ": "sch", "y": "j", "v": "w", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "es": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ch", "ch": "ch", "j": "y", "ś": "sh", "ṣ": "sh", "ñ": "ñ", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "pt": {"ā": "á", "ī": "í", "ū": "ú", "c": "tch", "ch": "tch", "ś": "x", "ṣ": "x", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "it": {"ā": "aa", "ī": "ii", "ū": "uu", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "pl": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "cz", "ch": "cz", "j": "dż", "ś": "sz", "ṣ": "sz", "y": "j", "v": "w", "ñ": "ń", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "tr": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ç", "ch": "ç", "j": "c", "ś": "ş", "ṣ": "ş", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "nl": {"ā": "aa", "ī": "ie", "ū": "oe", "u": "oe", "c": "tsj", "ch": "tsj", "j": "dzj", "ś": "sj", "ṣ": "sj", "y": "j", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "id": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "ms": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ḍ": "d", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
-    "vi": {"ā": "a", "ī": "i", "ū": "u", "c": "ch", "j": "gi", "ś": "x", "ṣ": "s", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ḍ": "đ", "ṇ": "n", "ṛ": "ri", "ṃ": "m", "ḥ": "h"},
+    "en": {"ā": "aa", "ī": "ee", "ū": "oo", "au": "ow", "c": "ch", "ch": "chh", "ph": "p-h", "th": "t-h", "ś": "sh", "ṣ": "sh", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "t-h", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "ree", "ḷ": "li", "ḹ": "lee", "ṃ": "m", "ḥ": "h"},
+    "fr": {"ā": "â", "ī": "î", "ū": "ou", "u": "ou", "c": "tch", "ch": "tch", "j": "dj", "ś": "ch", "ṣ": "ch", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rî", "ḷ": "li", "ḹ": "lî", "ṃ": "m", "ḥ": "h"},
+    "de": {"ā": "aa", "ī": "ie", "ū": "uh", "c": "tsch", "ch": "tsch", "j": "dsch", "ś": "sch", "ṣ": "sch", "y": "j", "v": "w", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rie", "ḷ": "li", "ḹ": "lie", "ṃ": "m", "ḥ": "h"},
+    "es": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ch", "ch": "ch", "j": "y", "ś": "sh", "ṣ": "sh", "ñ": "ñ", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "pt": {"ā": "á", "ī": "í", "ū": "ú", "c": "tch", "ch": "tch", "ś": "x", "ṣ": "x", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rí", "ḷ": "li", "ḹ": "lí", "ṃ": "m", "ḥ": "h"},
+    "it": {"ā": "aa", "ī": "ii", "ū": "uu", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "pl": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "cz", "ch": "cz", "j": "dż", "ś": "sz", "ṣ": "sz", "y": "j", "v": "w", "ñ": "ń", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "tr": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ç", "ch": "ç", "j": "c", "ś": "ş", "ṣ": "ş", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "nl": {"ā": "aa", "ī": "ie", "ū": "oe", "u": "oe", "c": "tsj", "ch": "tsj", "j": "dzj", "ś": "sj", "ṣ": "sj", "y": "j", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rie", "ḷ": "li", "ḹ": "lie", "ṃ": "m", "ḥ": "h"},
+    "id": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "ms": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "vi": {"ā": "a", "ī": "i", "ū": "u", "c": "ch", "j": "gi", "ś": "x", "ṣ": "s", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "đ", "ḍh": "đh", "ṇ": "n", "ṛ": "ri", "ṝ": "ri", "ḷ": "li", "ḹ": "li", "ṃ": "m", "ḥ": "h"},
 }
 
 
@@ -748,14 +1019,15 @@ def _render_latin_approx(norm_iast: str, lang: str) -> str:
         for idx, t in enumerate(toks):
             nxt = toks[idx + 1] if idx + 1 < n else ""
             if lang == "it":
-                # Context-sensitive Italian soft c/g/sc: only insert `i` before a/ā/o/u/ū, NEVER before i/ī/e!
-                front = nxt in ("i", "ī", "e")
+                # Context-sensitive Italian soft c/g/sc: insert `i` ONLY before back vowels, NEVER before consonants/front vowels!
+                back_v = nxt in ("a", "ā", "o", "u", "ū", "ai", "au")
+                front_v = nxt in ("i", "ī", "e")
                 if t in ("c", "ch"):
-                    buf.append("c" if front else "ci")
+                    buf.append("ci" if back_v else "c")
                 elif t in ("j", "jh"):
-                    buf.append("g" if front else "gi")
+                    buf.append("gi" if back_v else ("g" if front_v else "j"))
                 elif t in ("ś", "ṣ"):
-                    buf.append("sc" if front else "sci")
+                    buf.append("sci" if back_v else ("sc" if front_v else "sh"))
                 else:
                     buf.append(mp.get(t, t))
             else:
@@ -766,11 +1038,11 @@ def _render_latin_approx(norm_iast: str, lang: str) -> str:
 
 # Complete Simplified Chinese phonetic syllable map (includes ALL diphthongs `ai`/`au` & clusters!)
 _ZH_SYLL: dict[str, str] = {
-    "a": "阿", "ā": "啊", "i": "伊", "ī": "依", "u": "乌", "ū": "呜", "e": "诶", "o": "欧", "ai": "艾", "au": "奥", "ṛ": "日",
-    "ka": "嘎", "kā": "嘎", "ki": "给", "ku": "古", "ke": "给", "ko": "高", "kai": "凯", "kau": "考", "kṛ": "克里",
+    "a": "阿", "ā": "啊", "i": "伊", "ī": "依", "u": "乌", "ū": "呜", "e": "诶", "o": "欧", "ai": "艾", "au": "奥", "ṛ": "日", "ṝ": "日", "ḷ": "里", "ḹ": "里",
+    "ka": "嘎", "kā": "嘎", "ki": "基", "ku": "古", "ke": "给", "ko": "高", "kai": "凯", "kau": "考", "kṛ": "克里",
     "kha": "卡", "khā": "卡", "khi": "奇", "khu": "库", "khe": "凯", "kho": "考", "khai": "凯", "khau": "考",
-    "ga": "嘎", "gā": "嘎", "gi": "给", "gu": "古", "ge": "给", "go": "高", "gai": "盖", "gau": "高", "gṛ": "格里",
-    "gha": "嘎", "ghā": "嘎", "ghi": "给", "ghu": "古", "ghe": "给", "gho": "高", "ghai": "盖", "ghau": "高",
+    "ga": "嘎", "gā": "嘎", "gi": "吉", "gu": "古", "ge": "给", "go": "高", "gai": "盖", "gau": "高", "gṛ": "格里",
+    "gha": "嘎", "ghā": "嘎", "ghi": "吉", "ghu": "古", "ghe": "给", "gho": "高", "ghai": "盖", "ghau": "高",
     "ca": "查", "cā": "查", "ci": "奇", "cu": "出", "ce": "切", "co": "乔", "cai": "才", "cau": "超", "cṛ": "奇里",
     "ja": "佳", "jā": "佳", "ji": "吉", "ju": "朱", "je": "杰", "jo": "乔", "jai": "杰", "jau": "焦", "jṛ": "吉里",
     "ña": "尼亚", "ñā": "尼亚", "ñi": "尼", "ñu": "纽", "ñe": "涅", "ño": "纽", "ñai": "乃", "ñau": "闹",
@@ -811,6 +1083,34 @@ _ZH_SPECIAL_WORDS: dict[str, str] = {
 }
 
 
+_ZH_NASAL_SYLL: dict[str, str] = {
+    # -an
+    "kan": "甘", "khan": "坎", "gan": "甘", "can": "展", "jan": "占",
+    "tan": "丹", "than": "坦", "dan": "丹", "dhan": "丹", "nan": "难",
+    "pan": "班", "phan": "潘", "ban": "班", "bhan": "班", "man": "曼",
+    "yan": "延", "ran": "兰", "lan": "兰", "van": "万",
+    "śan": "善", "ṣan": "善", "san": "桑", "han": "汉",
+    # -in
+    "kin": "金", "khin": "钦", "gin": "金", "cin": "亲", "jin": "金",
+    "tin": "丁", "thin": "廷", "din": "丁", "dhin": "丁", "nin": "宁",
+    "pin": "宾", "phin": "品", "bin": "宾", "bhin": "宾", "min": "敏",
+    "yin": "因", "rin": "林", "lin": "林", "vin": "文",
+    "śin": "欣", "ṣin": "欣", "sin": "辛", "hin": "欣",
+    # -un
+    "kun": "昆", "khun": "昆", "gun": "滚", "cun": "准", "jun": "军",
+    "tun": "敦", "thun": "吞", "dun": "敦", "dhun": "敦", "nun": "嫩",
+    "pun": "奔", "phun": "喷", "bun": "奔", "bhun": "奔", "mun": "门",
+    "yun": "云", "run": "伦", "lun": "伦", "vun": "文",
+    "śun": "顺", "ṣun": "顺", "sun": "孙", "hun": "浑",
+}
+_ZH_NG_SYLL: dict[str, str] = {
+    "saṃ": "桑", "maṃ": "芒", "taṃ": "当", "thaṃ": "汤", "daṃ": "当", "dhaṃ": "当",
+    "kaṃ": "冈", "khaṃ": "康", "gaṃ": "冈", "paṃ": "邦", "phaṃ": "庞", "baṃ": "邦", "bhaṃ": "邦",
+    "vaṃ": "旺", "raṃ": "朗", "laṃ": "朗", "haṃ": "杭",
+    "śaṃ": "商", "ṣaṃ": "商", "caṃ": "昌", "jaṃ": "章", "naṃ": "囊", "yaṃ": "扬",
+}
+
+
 def iast_to_zh_approx(iast: str) -> str:
     out: list[str] = []
     for raw in normalize_iast(iast).split():
@@ -832,7 +1132,40 @@ def iast_to_zh_approx(iast: str) -> str:
                     buf.append("吽")
                     i += 3
                     continue
-                ch = _ZH_SYLL.get(t + v_raw) or _ZH_SYLL.get(c_norm + v_norm) or _ZH_SYLL.get(c_norm + "a", "")
+                if v_raw in ("ḷ", "ḹ"):
+                    buf.append(_ZH_CODA.get(c_norm, "") + "里")
+                    i += 2
+                    continue
+                # Fuse C + (a/ā/i/ī/u/ū) + nasal coda cleanly (e.g. cunde -> 准爹, maṇḍala -> 曼达拉)
+                if (
+                    v_norm in ("a", "i", "u")
+                    and i + 2 < n
+                    and toks[i + 2] in ("n", "ṇ", "ñ", "ṅ")
+                    and (i + 3 == n or toks[i + 3] not in _VOWEL_SET)
+                ):
+                    nasal_ch = _ZH_NASAL_SYLL.get(c_norm + v_norm + "n")
+                    if nasal_ch:
+                        buf.append(nasal_ch)
+                        i += 3
+                        continue
+                # Fuse C + (a/ā) + ṃ before velars/sibilants (e.g. pārasaṃgate -> 巴拉桑嘎爹)
+                if (
+                    v_norm == "a"
+                    and i + 2 < n
+                    and toks[i + 2] == "ṃ"
+                    and i + 3 < n
+                    and toks[i + 3] in ("k", "kh", "g", "gh", "ṅ", "s", "ś", "ṣ", "h")
+                ):
+                    ng_ch = _ZH_NG_SYLL.get(c_norm + "aṃ")
+                    if ng_ch:
+                        buf.append(ng_ch)
+                        i += 3
+                        continue
+                ch = _ZH_SYLL.get(t + v_raw) or _ZH_SYLL.get(c_norm + v_norm)
+                if not ch and v_raw in ("ṛ", "ṝ"):
+                    ch = _ZH_CODA.get(c_norm, "") + "里"
+                if not ch:
+                    ch = _ZH_SYLL.get(c_norm + "a", "")
                 buf.append(ch)
                 i += 2
             elif t in _VOWEL_SET:
@@ -885,19 +1218,85 @@ def transliterate_iast_for_lang(iast: str, lang: str) -> str:
 # 9. Authoritative Multi-Source Sanskrit Dhāraṇī Index & Strict Matcher
 # ==============================================================================
 
+# Conservative Tang phonetic transliteration variant folding (SCORING ONLY — never mutates output!)
+_TANG_VARIANT_FOLD = str.maketrans({
+    "櫱": "孽", "蘗": "孽", "蘖": "孽",
+    "麼": "摩", "麽": "摩",
+    "縛": "嚩",
+    "賀": "訶", "诃": "訶",
+    "囉": "羅", "攞": "羅", "罗": "羅",
+    "莎": "娑",
+    "唎": "利", "哩": "利", "理": "利",
+    "謨": "無", "莫": "無", "无": "無", "谟": "無",
+    "跢": "多", "哆": "多",
+    "菴": "唵", "庵": "唵",
+    "䭾": "陀", "馱": "陀", "驮": "陀",
+    "𩕳": "尼", "儞": "尼", "禰": "尼", "抳": "尼", "膩": "尼", "你": "尼",
+    "路": "盧", "嚧": "盧", "嚕": "盧", "卢": "盧",
+    "也": "耶", "夜": "耶", "野": "耶",
+    "耻": "恥", "補": "捕", "甯": "寧", "抧": "枳", "踏": "蹋",
+    "帝": "諦", "般": "波", "喃": "南", "准": "準", "勃": "菩",
+})
+
+_SHARD_SPECS: tuple[tuple[str, int, str], ...] = (
+    ("shard-gretil.json", 90, "shard-gretil"),
+    ("shard-12db.json", 85, "shard-12db"),
+    ("shard-tier4.json", 80, "shard-tier4"),
+    ("shard-tier5-sanskrit.json", 75, "shard-tier5-sanskrit"),
+    ("shard-tier5-eastasia.json", 70, "shard-tier5-eastasia"),
+    ("shard-tier5-silkroad-pali.json", 68, "shard-tier5-silkroad-pali"),
+    ("shard-tier5-tibetan-a.json", 65, "shard-tier5-tibetan"),
+    ("shard-tier5-tibetan-b.json", 65, "shard-tier5-tibetan"),
+    ("shard-cat5-expansion-a.json", 60, "shard-cat5"),
+    ("shard-cat5-expansion-b.json", 60, "shard-cat5"),
+)
+
+_MANTRA_END_IAST_RE = re.compile(r"\b(?:svāhā|hūṃ|phaṭ|bhrūṃ|dhīḥ|aḥ)\s*$", re.I)
+_MANTRA_SPLIT_ZH_RE = re.compile(
+    r"((?:娑[嚩婆]訶|莎訶|娑喝|吽|部林|諦)[。.]?)(?=\s*(?:唵|菴|南[無謨]|曩[謨莫]|怛))"
+)
+_INLINE_NOTE_STRIP_RE = re.compile(r"[(\（\[][^()（）\[\]]{0,16}[)\）\]]|(?:二合|三合)(?:引)?")
+
+
 def _extract_taisho_num(cid: str) -> str:
-    m = re.search(r"n0*(\d+[A-Za-z]?)$", cid or "")
+    m = re.match(r"^T\d{2}n0*(\d+[A-Za-z]?)$", (cid or "").strip())
     return m.group(1).upper() if m else ""
+
+
+def _extract_taisho_base(tnum: str) -> str:
+    m = re.match(r"^0*(\d+)", (tnum or "").strip())
+    return m.group(1) if m else ""
 
 
 def _cjk_char_set(text: str) -> set[str]:
     return set(_CJK_CHAR_RE.findall(text or ""))
 
 
-def _cjk_clean(text: str) -> str:
-    # Strip parenthetical phonetic notes like (一), (引), (二合) before comparing length/overlap
-    stripped = re.sub(r"[(\（][^()（）]{0,16}[)\）]", "", text or "")
-    return "".join(_CJK_CHAR_RE.findall(stripped))
+def _cjk_clean(text: str, *, fold: bool = False) -> str:
+    # Normalize NFKC (collapses CJK Compatibility Ideographs like 你) and strip phonetic gloss notes
+    normed = unicodedata.normalize("NFKC", text or "")
+    stripped = _INLINE_NOTE_STRIP_RE.sub("", normed)
+    cleaned = "".join(_CJK_CHAR_RE.findall(stripped))
+    return cleaned.translate(_TANG_VARIANT_FOLD) if fold else cleaned
+
+
+def _cjk_bigrams(cleaned: str) -> frozenset[str]:
+    if len(cleaned) >= 2:
+        return frozenset(cleaned[i : i + 2] for i in range(len(cleaned) - 1))
+    return frozenset((cleaned,)) if cleaned else frozenset()
+
+
+def _bigram_jaccard(bg_a: frozenset[str], bg_b: frozenset[str]) -> float:
+    if not bg_a or not bg_b:
+        return 0.0
+    inter = len(bg_a & bg_b)
+    if inter == 0:
+        return 0.0
+    return inter / (len(bg_a) + len(bg_b) - inter)
+
+
+def _estimate_iast_syllables(iast: str) -> float:
+    return float(max(1, len(_SANSKRIT_SYLL_RE.findall((iast or "").lower()))))
 
 
 def _norm_title_key(title: str) -> str:
@@ -907,24 +1306,113 @@ def _norm_title_key(title: str) -> str:
     return re.sub(r"\s+", "", t)
 
 
+def _split_curated_sub_mantras(iast: str, zh: str) -> list[tuple[str, str]]:
+    """Split pipe-delimited multi-mantra curated verses ONLY when paired syllable-to-CJK parity holds."""
+    if "|" not in (iast or "") or not (zh or "").strip():
+        return []
+    raw_segs = [s.strip() for s in iast.split("|") if s.strip()]
+    if len(raw_segs) < 2:
+        return []
+    iast_groups: list[str] = []
+    cur: list[str] = []
+    for seg in raw_segs:
+        cur.append(seg)
+        if _MANTRA_END_IAST_RE.search(seg):
+            iast_groups.append(" ".join(cur))
+            cur = []
+    if cur:
+        if iast_groups:
+            iast_groups[-1] = iast_groups[-1] + " " + " ".join(cur)
+        else:
+            iast_groups.append(" ".join(cur))
+    if len(iast_groups) < 2:
+        return []
+
+    parts = _MANTRA_SPLIT_ZH_RE.split(zh.strip())
+    zh_groups: list[str] = []
+    idx = 0
+    while idx < len(parts):
+        chunk = parts[idx]
+        if idx + 1 < len(parts):
+            chunk = chunk + parts[idx + 1]
+            idx += 2
+        else:
+            idx += 1
+        chunk = chunk.strip()
+        if chunk:
+            zh_groups.append(chunk)
+
+    if len(zh_groups) != len(iast_groups):
+        return []
+
+    paired: list[tuple[str, str]] = []
+    for si, sz in zip(iast_groups, zh_groups):
+        si_norm = normalize_iast(si)
+        zh_len = len(_cjk_clean(sz))
+        sylls = _estimate_iast_syllables(si_norm)
+        if not si_norm or zh_len < 3:
+            return []
+        ratio = min(zh_len, sylls) / max(zh_len, sylls)
+        if ratio < 0.45:
+            return []
+        paired.append((si_norm, sz))
+    return paired
+
+
 def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
     """Index authoritative Sanskrit IAST dhāraṇīs from `src/data/corpus/*.ts` and `public/corpus/shard-*.json`."""
     by_cbeta: dict[str, list[dict[str, Any]]] = {}
     by_tnum: dict[str, list[dict[str, Any]]] = {}
+    by_tnum_base: dict[str, list[dict[str, Any]]] = {}
     by_title: dict[str, list[dict[str, Any]]] = {}
+    zh_entries: list[dict[str, Any]] = []
+    bigram_inv: dict[str, list[int]] = {}
+
+    def _make_entry(
+        *,
+        entry_id: str,
+        priority: int,
+        iast: str,
+        zh: str,
+        source: str,
+        primary_cbeta: str = "",
+    ) -> dict[str, Any]:
+        zh_fold = _cjk_clean(zh, fold=True)
+        return {
+            "id": entry_id,
+            "priority": priority,
+            "iast": iast,
+            "sylls": _estimate_iast_syllables(iast),
+            "zh": zh,
+            "zh_fold": zh_fold,
+            "zh_bg": _cjk_bigrams(zh_fold),
+            "source": source,
+            "primary_cbeta": primary_cbeta,
+        }
 
     def add_entry(cids: Any, tnums: Any, title_zh: str, entry: dict[str, Any]) -> None:
         for cid in cids:
             if cid:
                 by_cbeta.setdefault(cid, []).append(entry)
         for tn in tnums:
-            if tn:
-                by_tnum.setdefault(tn.upper(), []).append(entry)
+            if not tn:
+                continue
+            tn_exact = re.sub(r"^0+(?=\d)", "", str(tn).strip().upper())
+            if tn_exact:
+                by_tnum.setdefault(tn_exact, []).append(entry)
+                tn_base = _extract_taisho_base(tn_exact)
+                if tn_base:
+                    by_tnum_base.setdefault(tn_base, []).append(entry)
         tk = _norm_title_key(title_zh)
         if len(tk) >= 4:
             by_title.setdefault(tk, []).append(entry)
+        if len(entry["zh_fold"]) >= 6 and entry["zh_bg"]:
+            eidx = len(zh_entries)
+            zh_entries.append(entry)
+            for bg in entry["zh_bg"]:
+                bigram_inv.setdefault(bg, []).append(eidx)
 
-    # 1. Priority 100: Curated core dhāraṇīs (`src/data/corpus/*.ts`)
+    # 1. Priority 100..97: Curated core dhāraṇīs (`src/data/corpus/*.ts`)
     corpus_ts_dir = repo_dir / "src" / "data" / "corpus"
     if corpus_ts_dir.is_dir():
         for ts_file in sorted(corpus_ts_dir.glob("*.ts")):
@@ -937,43 +1425,74 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
                 eid = id_m.group(1)
                 t_m = re.search(r"titleZh:\s*'([^']+)'", blk)
                 title_zh = t_m.group(1) if t_m else ""
-                cids = set(re.findall(r"T\d{2}n\d{4}[A-Za-z]?", blk))
-                verses_m = re.findall(r"makeVerse\(\s*\d+,\s*'[^']*',\s*'([^']+)',\s*'([^']*)'", blk)
+                prim_m = re.search(r"taishoId:\s*'([^']+)'", blk) or re.search(r"cbetaXmlId:\s*'([^']+)'", blk)
+                primary_cbeta = prim_m.group(1) if prim_m else ""
+                cids = set(re.findall(r"\b[TFXJ]\d{2}n\d{4}[A-Za-z]?\b", blk))
+                tnums = {_extract_taisho_num(c) for c in cids if _extract_taisho_num(c)}
+                verses_m = re.findall(r"makeVerse\(\s*(\d+),\s*'[^']*',\s*'([^']+)',\s*'([^']*)'", blk)
                 if not verses_m:
                     continue
-                full_iast = normalize_iast(" ".join(v[0] for v in verses_m))
-                full_zh = "".join(v[1] for v in verses_m)
+                full_iast = normalize_iast(" ".join(v[1] for v in verses_m))
+                full_zh = "".join(v[2] for v in verses_m)
                 if not full_iast:
                     continue
-                entry = {
-                    "id": f"curated:{eid}",
-                    "priority": 100,
-                    "iast": full_iast,
-                    "zh": full_zh,
-                    "source": "corpus_curated_authoritative",
-                }
-                add_entry(cids, [_extract_taisho_num(c) for c in cids], title_zh, entry)
+                entry = _make_entry(
+                    entry_id=f"curated:{eid}",
+                    priority=100,
+                    iast=full_iast,
+                    zh=full_zh,
+                    source="curated",
+                    primary_cbeta=primary_cbeta,
+                )
+                add_entry(cids, tnums, title_zh, entry)
 
-    # 2. Priority 90..60: Pre-built corpus shards (`public/corpus/shard-*.json`)
+                # Index individual verses for multi-verse curated entries
+                if len(verses_m) > 1:
+                    for v_num, v_iast_raw, v_zh in verses_m:
+                        v_iast = normalize_iast(v_iast_raw)
+                        if len(v_iast) >= 6:
+                            v_entry = _make_entry(
+                                entry_id=f"curated:{eid}:v{v_num}",
+                                priority=98,
+                                iast=v_iast,
+                                zh=v_zh,
+                                source="curated",
+                                primary_cbeta=primary_cbeta,
+                            )
+                            add_entry(cids, tnums, title_zh, v_entry)
+
+                # Index validated pipe-delimited sub-mantras (e.g. Cintāmaṇicakra Fundamental / Heart / Upahṛdaya)
+                for v_num, v_iast_raw, v_zh in verses_m:
+                    sub_mantras = _split_curated_sub_mantras(v_iast_raw, v_zh)
+                    for m_idx, (m_iast, m_zh) in enumerate(sub_mantras, start=1):
+                        m_entry = _make_entry(
+                            entry_id=f"curated:{eid}:v{v_num}:m{m_idx}",
+                            priority=97,
+                            iast=m_iast,
+                            zh=m_zh,
+                            source="curated",
+                            primary_cbeta=primary_cbeta,
+                        )
+                        add_entry(cids, tnums, title_zh, m_entry)
+
+    # 2. Priority 90..60: Pre-built corpus shards (`public/corpus/shard-*.json[.gz]`)
     shard_dir = repo_dir / "public" / "corpus"
-    shard_prios = {
-        "shard-gretil.json": 90,
-        "shard-12db.json": 85,
-        "shard-tier4.json": 80,
-        "shard-tier5-sanskrit.json": 75,
-        "shard-tier5-eastasia.json": 70,
-        "shard-tier5-tibetan-a.json": 65,
-        "shard-tier5-tibetan-b.json": 65,
-        "shard-cat5-expansion-a.json": 60,
-        "shard-cat5-expansion-b.json": 60,
-    }
-    for fname, prio in shard_prios.items():
+    for fname, prio, src_label in _SHARD_SPECS:
         fp = shard_dir / fname
-        if not fp.is_file():
-            continue
-        try:
-            items = json.loads(fp.read_text(encoding="utf-8"))
-        except Exception:
+        gz_fp = fp.with_suffix(".json.gz")
+        items: Any = None
+        if fp.is_file():
+            try:
+                items = json.loads(fp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+        elif gz_fp.is_file():
+            try:
+                with gzip.open(gz_fp, "rt", encoding="utf-8") as fh:
+                    items = json.load(fh)
+            except Exception:
+                continue
+        else:
             continue
         if not isinstance(items, list):
             continue
@@ -991,25 +1510,210 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
                 str(v.get("classicalTranslitZh") or v.get("tangChinese") or "")
                 for v in verses if isinstance(v, dict)
             ]
+            full_zh = "".join(zh_parts)
             cid = str((x.get("provenance") or {}).get("cbetaId") or "").strip()
             tno = str(x.get("taishoNo") or "")
-            cids = set(re.findall(r"T\d{2}n\d{4}[A-Za-z]?", f"{cid} {tno}"))
-            tnums = {_extract_taisho_num(c) for c in cids if c}
-            for m in re.findall(r"(?:No\.\s*|T\s*)(\d+[A-Za-z]?)", tno, re.I):
-                tnums.add(m.upper())
+            cids = set(re.findall(r"\b[TFXJ]\d{2}n\d{4}[A-Za-z]?\b", f"{cid} {tno}"))
+            tnums = {_extract_taisho_num(c) for c in cids if _extract_taisho_num(c)}
+            for m_tn in _TAISHO_NO_RE.findall(tno):
+                tnums.add(m_tn.upper())
             title_zh = str(x.get("titleZh") or "")
-            if not cids and not tnums and not title_zh:
+            if not cids and not tnums and not title_zh and len(_cjk_clean(full_zh)) < 6:
                 continue
-            entry = {
-                "id": str(x.get("id") or fname),
-                "priority": prio,
-                "iast": full_iast,
-                "zh": "".join(zh_parts),
-                "source": f"corpus_{fname.replace('.json', '')}",
-            }
+            base_id = str(x.get("id") or fname)
+            entry = _make_entry(
+                entry_id=base_id,
+                priority=prio,
+                iast=full_iast,
+                zh=full_zh,
+                source=src_label,
+                primary_cbeta=cid if cid in cids else "",
+            )
             add_entry(cids, tnums, title_zh, entry)
 
-    return {"by_cbeta": by_cbeta, "by_tnum": by_tnum, "by_title": by_title}
+            # Index individual paired (iast, zh) verses in multi-verse shard entries
+            if len(verses) > 1:
+                for v_idx, v in enumerate(verses, start=1):
+                    if not isinstance(v, dict):
+                        continue
+                    v_iast = normalize_iast(str(v.get("iast") or ""))
+                    v_zh = str(v.get("classicalTranslitZh") or v.get("tangChinese") or "")
+                    if len(v_iast) >= 10 and len(_cjk_clean(v_zh)) >= 6:
+                        v_entry = _make_entry(
+                            entry_id=f"{base_id}:v{v_idx}",
+                            priority=max(1, prio - 1),
+                            iast=v_iast,
+                            zh=v_zh,
+                            source=src_label,
+                            primary_cbeta=cid if cid in cids else "",
+                        )
+                        add_entry(cids, tnums, title_zh, v_entry)
+
+    return {
+        "by_cbeta": by_cbeta,
+        "by_tnum": by_tnum,
+        "by_tnum_base": by_tnum_base,
+        "by_title": by_title,
+        "zh_entries": zh_entries,
+        "bigram_inv": bigram_inv,
+    }
+
+
+def _match_dharani_scored(
+    canon_id: str,
+    para_text: str,
+    index: dict[str, Any],
+    *,
+    title_zh: str = "",
+    total_dharani_blocks: int = 1,
+    unique_dharani_blocks: int | None = None,
+    excluded_entry_ids: set[str] | None = None,
+) -> tuple[dict[str, str] | None, float]:
+    """
+    Internal scored matcher returning `(match_dict, score)`.
+    Uses CJK character-bigram Jaccard + exact Sanskrit vowel-nucleus syllable parity +
+    cross-sutra bigram fallback (`>= 0.45`) with optional per-sutra 1-to-1 exclusion set.
+    """
+    latin_cnt = len(_LATIN_LETTER_RE.findall(para_text or ""))
+    cjk_clean = _cjk_clean(para_text, fold=False)
+    cjk_cnt = len(cjk_clean)
+    if latin_cnt >= 12 and latin_cnt >= cjk_cnt:
+        if not _IAST_SPECIAL_TOKEN_RE.search(para_text or ""):
+            stripped_emb = _INLINE_NOTE_STRIP_RE.sub(" ", para_text or "")
+            stripped_emb = _CJK_CHAR_RE.sub(" ", stripped_emb)
+            stripped_emb = _CJK_FULLWIDTH_PUNCT_RE.sub(" ", stripped_emb)
+            norm_emb = normalize_iast(stripped_emb)
+            if (
+                len(_LATIN_LETTER_RE.findall(norm_emb)) >= 12
+                and not _IAST_SPECIAL_TOKEN_RE.search(norm_emb)
+                and not _IAST_FOREIGN_SCRIPT_RE.search(norm_emb)
+            ):
+                return (
+                    {
+                        "source": "shard-cbeta-embedded",
+                        "matchedEntryId": f"embedded:{canon_id}",
+                        "sanskritIast": norm_emb,
+                    },
+                    1000.0,
+                )
+
+    excluded = excluded_entry_ids or set()
+    unique_d = total_dharani_blocks if unique_dharani_blocks is None else unique_dharani_blocks
+
+    # Gather same-sutra candidates with priority tiers
+    cands_map: dict[str, tuple[dict[str, Any], float]] = {}
+
+    def _add_pool(pool: list[dict[str, Any]], bonus: float) -> None:
+        for entry in pool:
+            eid = entry["id"]
+            if eid in excluded:
+                continue
+            prev = cands_map.get(eid)
+            if prev is None or bonus > prev[1]:
+                cands_map[eid] = (entry, bonus)
+
+    _add_pool(index.get("by_cbeta", {}).get(canon_id, []), 14.0)
+    tnum = _extract_taisho_num(canon_id)
+    if tnum:
+        _add_pool(index.get("by_tnum", {}).get(tnum, []), 9.0)
+        tnum_base = _extract_taisho_base(tnum)
+        if tnum_base:
+            _add_pool(index.get("by_tnum_base", {}).get(tnum_base, []), 4.0)
+    if title_zh:
+        tk = _norm_title_key(title_zh)
+        if tk:
+            _add_pool(index.get("by_title", {}).get(tk, []), 0.0)
+
+    p_fold = _cjk_clean(para_text, fold=True)
+    p_bg = _cjk_bigrams(p_fold)
+    p_len = max(1, len(p_fold))
+
+    best: dict[str, Any] | None = None
+    best_source = ""
+    best_score = -1e9
+    best_zh_verified = False
+
+    for c, tier_bonus in cands_map.values():
+        est_sylls = float(c.get("sylls") or _estimate_iast_syllables(c["iast"]))
+        ratio = min(p_len, est_sylls) / max(p_len, est_sylls)
+        c_zh_fold = c.get("zh_fold")
+        if c_zh_fold is None:
+            c_zh_fold = _cjk_clean(c.get("zh", ""), fold=True)
+        c_zh_bg = c.get("zh_bg")
+        if c_zh_bg is None:
+            c_zh_bg = _cjk_bigrams(c_zh_fold)
+
+        if len(c_zh_fold) >= 6 and p_bg:
+            bi_j = _bigram_jaccard(p_bg, c_zh_bg)
+            if ratio < 0.45:
+                continue
+            accepted = (
+                bi_j >= 0.18
+                or (p_len <= 18 and bi_j >= 0.14 and ratio >= 0.75)
+                or (unique_d == 1 and c.get("primary_cbeta") == canon_id and ratio >= 0.72)
+            )
+            if not accepted:
+                continue
+            score = float(c["priority"]) + tier_bonus + bi_j * 80.0 + ratio * 25.0
+            zh_ver = bi_j >= 0.18 or (p_len <= 18 and bi_j >= 0.14 and ratio >= 0.75)
+        else:
+            # Pure-Sanskrit candidate without Chinese transliteration
+            if ratio < 0.55:
+                continue
+            if unique_d > 3 and ratio < 0.75:
+                continue
+            score = float(c["priority"]) + tier_bonus + ratio * 20.0 - 25.0
+            zh_ver = False
+
+        if score > best_score:
+            best_score = score
+            best = c
+            best_source = c["source"]
+            best_zh_verified = zh_ver
+
+    # Cross-sutra CJK character-bigram Jaccard fallback (>= 0.45)
+    zh_entries = index.get("zh_entries") or []
+    bigram_inv = index.get("bigram_inv") or {}
+    if len(p_fold) >= 6 and p_bg and zh_entries and (best is None or not best_zh_verified):
+        counts: dict[int, int] = {}
+        for bg in p_bg:
+            posting = bigram_inv.get(bg)
+            if posting:
+                for eidx in posting:
+                    counts[eidx] = counts.get(eidx, 0) + 1
+        len_p_bg = len(p_bg)
+        for eidx, inter in counts.items():
+            e = zh_entries[eidx]
+            eid = e["id"]
+            if eid in excluded:
+                continue
+            e_bg = e["zh_bg"]
+            bi_j = inter / (len_p_bg + len(e_bg) - inter)
+            if bi_j < 0.45:
+                continue
+            ratio = min(p_len, float(e["sylls"])) / max(p_len, float(e["sylls"]))
+            if ratio < 0.45:
+                continue
+            if p_len < 12 and (bi_j < 0.55 or ratio < 0.65):
+                continue
+            score = float(e["priority"]) + bi_j * 95.0 + ratio * 25.0
+            if score > best_score:
+                best_score = score
+                best = e
+                # Preserve native source if this entry was already in the same-sutra pool
+                best_source = e["source"] if eid in cands_map else "cross-sutra-bigram"
+                best_zh_verified = True
+
+    if best is None:
+        return None, -1e9
+    return (
+        {
+            "source": best_source,
+            "matchedEntryId": best["id"],
+            "sanskritIast": best["iast"],
+        },
+        best_score,
+    )
 
 
 def match_dharani_sanskrit_iast(
@@ -1019,97 +1723,50 @@ def match_dharani_sanskrit_iast(
     *,
     title_zh: str = "",
     total_dharani_blocks: int = 1,
+    unique_dharani_blocks: int | None = None,
+    excluded_entry_ids: set[str] | None = None,
 ) -> dict[str, str] | None:
     """
     Match a Chinese dhāraṇī paragraph to its authoritative Sanskrit IAST.
-    Enforces strict length-ratio and character-overlap thresholds so an unrelated
+    Enforces strict CJK bigram-Jaccard and syllable-parity thresholds so an unrelated
     short mantra inside a multi-mantra sutra NEVER falsely inherits the main dhāraṇī!
     """
-    latin_cnt = len(_LATIN_LETTER_RE.findall(para_text or ""))
-    cjk_clean = _cjk_clean(para_text)
-    cjk_cnt = len(cjk_clean)
-    if latin_cnt >= 12 and latin_cnt >= cjk_cnt:
-        return {
-            "source": "cbeta_embedded_iast",
-            "matchedEntryId": f"embedded:{canon_id}",
-            "sanskritIast": normalize_iast(para_text),
-        }
-
-    cands: list[dict[str, Any]] = list(index.get("by_cbeta", {}).get(canon_id, []))
-    seen_ids = {c["id"] for c in cands}
-    tnum = _extract_taisho_num(canon_id)
-    if tnum:
-        for c in index.get("by_tnum", {}).get(tnum, []):
-            if c["id"] not in seen_ids:
-                cands.append(c)
-                seen_ids.add(c["id"])
-    if not cands and title_zh:
-        tk = _norm_title_key(title_zh)
-        for c in index.get("by_title", {}).get(tk, []):
-            if c["id"] not in seen_ids:
-                cands.append(c)
-                seen_ids.add(c["id"])
-    if not cands:
-        return None
-
-    p_cjk_set = set(cjk_clean)
-    p_len = max(1, cjk_cnt)
-
-    best: dict[str, Any] | None = None
-    best_score = -1.0
-    for c in cands:
-        c_iast = c["iast"]
-        est_sylls = max(1.0, len(c_iast) / 3.2)
-        ratio = min(p_len, est_sylls) / max(p_len, est_sylls)
-
-        c_zh_clean = _cjk_clean(c.get("zh", ""))
-        c_zh_set = set(c_zh_clean)
-
-        if len(c_zh_clean) >= 6 and p_cjk_set:
-            overlap = len(p_cjk_set & c_zh_set) / max(1, min(len(p_cjk_set), len(c_zh_set)))
-            # Strict gate: reject unrelated mantras (length mismatch or low transliteration overlap)
-            if ratio < 0.42:
-                continue
-            if overlap < 0.28 and not (ratio >= 0.72 and overlap >= 0.18):
-                continue
-            score = float(c["priority"]) + overlap * 45.0 + ratio * 30.0
-        else:
-            # Pure Sanskrit candidate without Chinese transliteration:
-            # Require high length parity AND avoid broadcasting one entry onto many distinct mantras
-            if ratio < 0.55:
-                continue
-            if total_dharani_blocks > 3 and ratio < 0.70:
-                continue
-            score = float(c["priority"]) + ratio * 30.0
-
-        if score > best_score:
-            best_score = score
-            best = c
-
-    if best is None:
-        return None
-    return {
-        "source": best["source"],
-        "matchedEntryId": best["id"],
-        "sanskritIast": best["iast"],
-    }
+    matched, _score = _match_dharani_scored(
+        canon_id,
+        para_text,
+        index,
+        title_zh=title_zh,
+        total_dharani_blocks=total_dharani_blocks,
+        unique_dharani_blocks=unique_dharani_blocks,
+        excluded_entry_ids=excluded_entry_ids,
+    )
+    return matched
 
 
 def validate_reconstructed_iast(zh_dharani: str, cand_iast: str) -> str:
-    """Validate an LLM-reconstructed Sanskrit IAST string to block prose/Chinese hallucinations."""
-    cleaned = normalize_iast(cand_iast)
+    """Validate an LLM-reconstructed Sanskrit IAST string to block special tokens, foreign scripts, and prose hallucinations."""
+    raw = cand_iast or ""
+    if _IAST_SPECIAL_TOKEN_RE.search(raw):
+        return ""
+    if _IAST_FOREIGN_SCRIPT_RE.search(raw):
+        return ""
+    if _IAST_PREAMBLE_COLON_RE.search(raw):
+        return ""
+    cleaned = normalize_iast(raw)
     if len(cleaned) < 4:
         return ""
-    # Reject any Chinese characters or common prose commentary leaks
-    if len(_CJK_CHAR_RE.findall(cleaned)) > 0:
+    # Reject any Chinese characters, foreign scripts, CJK/fullwidth punct, English prose/refusals, or non-Sanskrit [fqwxz]
+    if _CJK_CHAR_RE.search(cleaned) or _IAST_FOREIGN_SCRIPT_RE.search(cleaned):
         return ""
-    if re.search(r"\b(?:here\s+is|translation|sanskrit|reconstruction|note|explanation)\b", cleaned, re.I):
+    if _IAST_ENGLISH_PROSE_RE.search(cleaned):
+        return ""
+    if _NON_SANSKRIT_LATIN_RE.search(cleaned):
         return ""
     lat_n = len(_LATIN_LETTER_RE.findall(cleaned))
     if lat_n < max(4, int(len(cleaned) * 0.65)):
         return ""
     p_len = max(1, len(_cjk_clean(zh_dharani)))
-    est_sylls = max(1.0, len(cleaned) / 3.2)
+    est_sylls = _estimate_iast_syllables(cleaned)
     ratio = min(p_len, est_sylls) / max(p_len, est_sylls)
     if p_len >= 8 and ratio < 0.28:
         return ""
@@ -1129,6 +1786,8 @@ def build_dharani_phonetics_for_doc(
     """
     Build `{str(paraIndex): {paraIndex, source, matchedEntryId, sanskritIast, ipa, localScript, localLabel}}`
     for all dhāraṇī paragraphs in a scripture without touching `paragraphs`.
+    Enforces 1-to-1 per-sutra entry uniqueness across distinct mantra clusters while allowing
+    identical repeated copies of the same mantra (e.g. `T19n0936`, `T19n1005A p[2]/p[41]`) to share their match.
     """
     d_indices = [
         pidx
@@ -1139,37 +1798,112 @@ def build_dharani_phonetics_for_doc(
     if total_d == 0:
         return {}
 
-    phonetics: dict[str, dict[str, Any]] = {}
+    # Step 1: Cluster near-identical repeated mantra copies within the same sutra
+    clusters: list[dict[str, Any]] = []
     for pidx in d_indices:
         text = paragraphs[pidx][1]
-        matched = match_dharani_sanskrit_iast(
+        fold = _cjk_clean(text, fold=True)
+        bg = _cjk_bigrams(fold)
+        latin_cnt = len(_LATIN_LETTER_RE.findall(text or ""))
+        is_embedded = latin_cnt >= 12 and latin_cnt >= len(_cjk_clean(text, fold=False))
+        assigned = False
+        if not is_embedded:
+            for cl in clusters:
+                if cl["is_embedded"]:
+                    continue
+                c_fold = cl["fold"]
+                c_bg = cl["bg"]
+                if fold == c_fold:
+                    cl["indices"].append(pidx)
+                    assigned = True
+                    break
+                if min(len(fold), len(c_fold)) >= 12:
+                    len_rat = min(len(fold), len(c_fold)) / max(len(fold), len(c_fold))
+                    if len_rat >= 0.75 and _bigram_jaccard(bg, c_bg) >= 0.65:
+                        cl["indices"].append(pidx)
+                        assigned = True
+                        break
+        if not assigned:
+            clusters.append(
+                {
+                    "rep_idx": pidx,
+                    "rep_text": text,
+                    "fold": fold,
+                    "bg": bg,
+                    "is_embedded": is_embedded,
+                    "indices": [pidx],
+                }
+            )
+
+    unique_d = len(clusters)
+
+    # Step 2: Initial scoring of each distinct cluster representative
+    scored_clusters: list[tuple[float, int, dict[str, str] | None]] = []
+    for cl_idx, cl in enumerate(clusters):
+        matched, score = _match_dharani_scored(
             canon_id,
-            text,
+            cl["rep_text"],
             index,
             title_zh=title_zh,
             total_dharani_blocks=total_d,
+            unique_dharani_blocks=unique_d,
         )
-        if matched is None and llm_reconstruct_fn is not None:
-            raw_rec = llm_reconstruct_fn(canon_id, text)
-            valid_rec = validate_reconstructed_iast(text, raw_rec)
-            if valid_rec:
-                matched = {
-                    "source": "llm_reconstructed_provisional",
-                    "matchedEntryId": f"llm:{canon_id}:p{pidx}",
-                    "sanskritIast": valid_rec,
-                }
-        if matched and matched.get("sanskritIast"):
-            iast = matched["sanskritIast"]
-            phonetics[str(pidx)] = {
-                "paraIndex": pidx,
-                "source": matched["source"],
-                "matchedEntryId": matched["matchedEntryId"],
-                "sanskritIast": iast,
-                "ipa": iast_to_ipa(iast),
-                "localScript": transliterate_iast_for_lang(iast, lang),
-                "localLabel": LANG_PHONETIC_LABELS.get(lang, lang),
-            }
-        else:
+        scored_clusters.append((score, cl_idx, matched))
+
+    # Step 3: Greedy descending-score 1-to-1 assignment across distinct clusters
+    scored_clusters.sort(key=lambda item: (-item[0], item[1]))
+    claimed_ids: set[str] = set()
+    cluster_match: dict[int, dict[str, str] | None] = {}
+    for _score, cl_idx, matched in scored_clusters:
+        cl = clusters[cl_idx]
+        if matched is not None and matched["source"] != "shard-cbeta-embedded":
+            mid = matched["matchedEntryId"]
+            if mid in claimed_ids:
+                # Re-score excluding already-claimed entry IDs
+                matched, _new_score = _match_dharani_scored(
+                    canon_id,
+                    cl["rep_text"],
+                    index,
+                    title_zh=title_zh,
+                    total_dharani_blocks=total_d,
+                    unique_dharani_blocks=unique_d,
+                    excluded_entry_ids=claimed_ids,
+                )
+            if matched is not None and matched["source"] != "shard-cbeta-embedded":
+                claimed_ids.add(matched["matchedEntryId"])
+        cluster_match[cl_idx] = matched
+
+    # Step 4: Emit Contract 2 phonetic entries for every paragraph in every cluster
+    phonetics: dict[str, dict[str, Any]] = {}
+    for cl_idx, cl in enumerate(clusters):
+        base_matched = cluster_match.get(cl_idx)
+        for pidx in cl["indices"]:
+            text = paragraphs[pidx][1]
+            matched = dict(base_matched) if base_matched is not None else None
+            if matched is None and llm_reconstruct_fn is not None:
+                raw_rec = llm_reconstruct_fn(canon_id, text)
+                valid_rec = validate_reconstructed_iast(text, raw_rec)
+                if valid_rec:
+                    matched = {
+                        "source": "llm_reconstructed_provisional",
+                        "matchedEntryId": f"llm:{canon_id}:p{pidx}",
+                        "sanskritIast": valid_rec,
+                    }
+            if matched and matched.get("sanskritIast"):
+                iast = matched["sanskritIast"]
+                ipa = iast_to_ipa(iast)
+                local_script = transliterate_iast_for_lang(iast, lang)
+                if ipa and local_script:
+                    phonetics[str(pidx)] = {
+                        "paraIndex": pidx,
+                        "source": matched["source"],
+                        "matchedEntryId": matched["matchedEntryId"],
+                        "sanskritIast": iast,
+                        "ipa": ipa,
+                        "localScript": local_script,
+                        "localLabel": LANG_PHONETIC_LABELS.get(lang, lang),
+                    }
+                    continue
             phonetics[str(pidx)] = {
                 "paraIndex": pidx,
                 "source": "unmatched_chinese_only",

@@ -11,8 +11,11 @@ Guarantees:
     100% compatible with `scripts/deploy-hf-and-cf.sh` (`sync_translations_to_hf()`) and
     `vite.config.ts` local `.cache/translations/` serving.
   - Reproducible deterministic tar/gzip headers (`uid=0, gid=0, mtime=0, mode=0644`).
-  - Fail-closed non-`v*` GitHub Release tag guard (default `cdn-translations-v1`) so
-    `.github/workflows/deploy-cloudflare-prod.yml` (`tags: ['v*']`) is NEVER triggered.
+  - Fail-closed non-`v*` GitHub Release tag guard (default `translations-cdn-v1`) AND
+    remote `git ls-remote --heads` branch-collision guard (refusing tags that match an
+    existing remote git branch such as `refs/heads/cdn-translations-v1`) so
+    `.github/workflows/deploy-cloudflare-prod.yml` (`tags: ['v*']`) is NEVER triggered
+    and git/GitHub ref resolution is NEVER ambiguous.
   - Strict Contract 2 `data/translations-release.json` validation & atomic emission.
 """
 from __future__ import annotations
@@ -70,21 +73,31 @@ STATIC_DB_LANG_CODES: tuple[str, ...] = (
 STATIC_DB_LANG_SET: frozenset[str] = frozenset(STATIC_DB_LANG_CODES)
 STATIC_DB_LANG_ORDER: dict[str, int] = {code: idx for idx, code in enumerate(STATIC_DB_LANG_CODES)}
 
-STRICT_CBETA_CANON_ID_RE = re.compile(r"^([A-Z]{1,3})(\d{2,3})n([A-Za-z]?\d{3,4}[A-Za-z]?)$")
-SAFE_RELEASE_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+STRICT_CBETA_CANON_ID_RE = re.compile(r"\A([A-Z]{1,3})(\d{2,3})n([A-Za-z]?\d{3,4}[A-Za-z]?)\Z")
+SAFE_RELEASE_TAG_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+SAFE_RELEASE_VERSION_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\Z")
+SAFE_GH_REPO_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9_.-]{1,100}\Z")
+SAFE_GIT_REMOTE_NAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+GIT_OID_RE = re.compile(r"\A(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
 SHA256_HEX_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 LOCAL_HTTP_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
 DANGEROUS_KEYS: frozenset[str] = frozenset({"__proto__", "constructor", "prototype"})
 
-DEFAULT_RELEASE_TAG = "cdn-translations-v1"
+DEFAULT_RELEASE_TAG = "translations-cdn-v1"
 DEFAULT_GH_REPO = "fabushiios/sarva-dharani-kosa"
 DEFAULT_MAX_BUNDLE_BYTES = 1_610_612_736  # 1.5 GiB (safely under GitHub's 2 GiB asset limit)
 DEFAULT_GDRIVE_FOLDER_NAME = "sarva-dharani-translations"
+DEFAULT_LS_REMOTE_TIMEOUT_SEC = 20.0
 
 
 # ==============================================================================
 # 2. Safety & Validation Guards (Fail-Closed)
 # ==============================================================================
+
+def _has_control_chars(value: str) -> bool:
+    """Return True if value contains any ASCII C0/DEL or Unicode C1 control character."""
+    return any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in value)
+
 
 def validate_release_tag(tag: str) -> str:
     """
@@ -99,17 +112,247 @@ def validate_release_tag(tag: str) -> str:
             f"FORBIDDEN release tag {tag!r}: tags starting with 'v'/'V' trigger "
             f"production Cloudflare deploy (.github/workflows/deploy-cloudflare-prod.yml)!"
         )
-    if not SAFE_RELEASE_TAG_RE.match(tag):
+    if not SAFE_RELEASE_TAG_RE.fullmatch(tag):
         raise ValueError(f"Unsafe release tag characters: {tag!r}")
+    if ".." in tag or tag.endswith(".") or lower.endswith(".lock"):
+        raise ValueError(f"Invalid git ref syntax in release tag: {tag!r}")
     return tag
+
+
+def validate_release_version(version: str) -> str:
+    """
+    Validate dataset release version string so it can never traverse out of `out_dir`
+    when interpolated into bundle archive filenames (`translations-v<version>-core.tar.gz`).
+    """
+    if not isinstance(version, str) or not version or version != version.strip():
+        raise ValueError(f"Release version must be a trimmed non-empty string, got {version!r}")
+    if (
+        "/" in version
+        or "\\" in version
+        or ".." in version
+        or not SAFE_RELEASE_VERSION_RE.fullmatch(version)
+    ):
+        raise ValueError(
+            f"Unsafe or malformed release version {version!r}: "
+            "expected [A-Za-z0-9][A-Za-z0-9._+-]{0,63} with no '..' or path separators"
+        )
+    return version
+
+
+def validate_gh_repo(repo: str) -> str:
+    """Validate GitHub repository identifier in strict `owner/repo` format."""
+    if not isinstance(repo, str) or not repo or repo != repo.strip():
+        raise ValueError(f"Invalid GitHub repo (expected owner/repo): {repo!r}")
+    if _has_control_chars(repo):
+        raise ValueError(f"GitHub repo contains forbidden control characters: {repo!r}")
+    if ".." in repo or repo.startswith("-") or "/-" in repo or not SAFE_GH_REPO_RE.fullmatch(repo):
+        raise ValueError(f"Invalid GitHub repo format (expected owner/repo): {repo!r}")
+    owner, name = repo.split("/", 1)
+    if owner in {".", ".."} or name in {".", ".."}:
+        raise ValueError(f"Invalid GitHub repo format (expected owner/repo): {repo!r}")
+    return repo
+
+
+def resolve_git_remote_url(repo: str, git_remote: str | None = None) -> str:
+    """
+    Resolve and strictly validate the git remote target for `git ls-remote --heads`.
+    Defaults to `https://github.com/<owner>/<repo>.git` derived from `--gh-repo` so
+    collision checks work reliably outside a git working tree and honor `--gh-repo` overrides.
+
+    Explicit `git_remote` overrides allow ONLY:
+      1. Valid `https://` URLs with non-empty host, valid port, and no traversal/query/fragment/userinfo;
+      2. Safe ASCII git remote names (e.g. `origin`, `upstream`); or
+      3. Safe absolute local filesystem paths without `..` segments (for offline bare-repo testing).
+    """
+    if git_remote is None:
+        safe_repo = validate_gh_repo(repo)
+        return f"https://github.com/{safe_repo}.git"
+    if not isinstance(git_remote, str) or not git_remote or git_remote != git_remote.strip():
+        raise ValueError(f"Invalid git_remote value: {git_remote!r}")
+    if _has_control_chars(git_remote) or any(ch.isspace() for ch in git_remote):
+        raise ValueError(f"git_remote contains forbidden whitespace or control characters: {git_remote!r}")
+    if git_remote.startswith("-") or ";" in git_remote or "::" in git_remote or "\\" in git_remote:
+        raise ValueError(f"Unsafe git_remote syntax: {git_remote!r}")
+
+    # 1. Strict https:// URL
+    if git_remote.lower().startswith("https://"):
+        parsed = urllib.parse.urlsplit(git_remote)
+        if parsed.scheme != "https":
+            raise ValueError(f"Unsupported git_remote scheme: {git_remote!r}")
+        try:
+            _ = parsed.port
+        except ValueError as exc:
+            raise ValueError(f"Invalid port in git_remote URL: {git_remote!r}") from exc
+        if (
+            not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or not parsed.path
+            or parsed.path == "/"
+        ):
+            raise ValueError(f"Malformed https:// git_remote URL: {git_remote!r}")
+        unquoted_path = urllib.parse.unquote(parsed.path)
+        if "\\" in unquoted_path or ".." in pathlib.PurePosixPath(unquoted_path).parts:
+            raise ValueError(f"Path traversal forbidden in git_remote URL: {git_remote!r}")
+        return git_remote
+
+    # 2. Safe ASCII git remote name (e.g. 'origin', 'upstream')
+    if (
+        SAFE_GIT_REMOTE_NAME_RE.fullmatch(git_remote)
+        and ".." not in git_remote
+        and not git_remote.endswith(".")
+    ):
+        return git_remote
+
+    # 3. Safe absolute local filesystem path (for offline bare git repo testing)
+    if git_remote.startswith("/") and git_remote != "/":
+        if ":" in git_remote or ".." in pathlib.PurePosixPath(git_remote).parts:
+            raise ValueError(f"Unsafe absolute local git_remote path: {git_remote!r}")
+        return git_remote
+
+    raise ValueError(
+        f"Unsupported or unsafe git_remote {git_remote!r}: "
+        "expected an https:// URL, a safe git remote name (e.g. 'origin'), "
+        "or a safe absolute local repository path"
+    )
+
+
+def check_remote_branch_collision(
+    tag: str,
+    *,
+    repo: str = DEFAULT_GH_REPO,
+    git_remote: str | None = None,
+    timeout_sec: float = DEFAULT_LS_REMOTE_TIMEOUT_SEC,
+) -> str | None:
+    """
+    Query remote git heads via `git ls-remote --heads -- <remote> refs/heads/<tag>`.
+
+    Returns:
+      - Colliding branch commit OID (`str`) if remote branch `refs/heads/<tag>` exists.
+      - `None` if no colliding remote branch exists (strictly empty stdout).
+
+    Raises:
+      - `ValueError` if `tag`, `repo`, or `git_remote` is syntactically invalid.
+      - `RuntimeError` (fail-closed) if `git ls-remote` fails, times out, `git` is missing,
+        or stdout contains any malformed line, invalid 40/64-hex OID, non-tab delimiter,
+        trailing garbage, blank line, or unexpected refname.
+    """
+    safe_tag = validate_release_tag(tag)
+    target_remote = resolve_git_remote_url(repo, git_remote)
+    expected_ref = f"refs/heads/{safe_tag}"
+    cmd = ["git", "ls-remote", "--heads", "--", target_remote, expected_ref]
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            env=env,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(
+            f"Fail-closed branch-collision check failed for release tag {safe_tag!r} "
+            f"against {target_remote!r}: {exc}. "
+            "Refusing to create/upload GitHub Release without verifying remote branches."
+        ) from exc
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip() or f"exit code {proc.returncode}"
+        raise RuntimeError(
+            f"Fail-closed branch-collision check failed for release tag {safe_tag!r} "
+            f"against {target_remote!r} (git ls-remote exit {proc.returncode}): {detail}. "
+            "Refusing to create/upload GitHub Release without verifying remote branches."
+        )
+
+    stdout = proc.stdout if proc.stdout is not None else ""
+    if stdout == "":
+        return None
+
+    lines = stdout.splitlines()
+    if not lines:
+        raise RuntimeError(
+            f"Fail-closed branch-collision check received blank git ls-remote output "
+            f"for {safe_tag!r} against {target_remote!r}: {stdout!r}"
+        )
+
+    matched_oid: str | None = None
+    for raw_line in lines:
+        if not raw_line or raw_line != raw_line.strip():
+            raise RuntimeError(
+                f"Fail-closed branch-collision check received blank or whitespace-padded "
+                f"git ls-remote output for {safe_tag!r} against {target_remote!r}: {raw_line!r}"
+            )
+        parts = raw_line.split("\t")
+        if len(parts) != 2:
+            raise RuntimeError(
+                f"Fail-closed branch-collision check received non-tab-delimited or multi-column "
+                f"git ls-remote output for {safe_tag!r} against {target_remote!r}: {raw_line!r}"
+            )
+        oid, refname = parts[0], parts[1]
+        if not GIT_OID_RE.fullmatch(oid):
+            raise RuntimeError(
+                f"Fail-closed branch-collision check received malformed commit OID in "
+                f"git ls-remote output for {safe_tag!r} against {target_remote!r}: {raw_line!r}"
+            )
+        if not refname or any(ch.isspace() for ch in refname) or _has_control_chars(refname):
+            raise RuntimeError(
+                f"Fail-closed branch-collision check received malformed refname in "
+                f"git ls-remote output for {safe_tag!r} against {target_remote!r}: {raw_line!r}"
+            )
+        if refname != expected_ref:
+            raise RuntimeError(
+                f"Fail-closed branch-collision check received unexpected refname {refname!r} "
+                f"(expected {expected_ref!r}) from git ls-remote against {target_remote!r}: {raw_line!r}"
+            )
+        matched_oid = oid
+    return matched_oid
+
+
+def ensure_release_tag_does_not_collide_with_branch(
+    tag: str,
+    *,
+    repo: str = DEFAULT_GH_REPO,
+    git_remote: str | None = None,
+    timeout_sec: float = DEFAULT_LS_REMOTE_TIMEOUT_SEC,
+) -> str:
+    """
+    Fail-closed guard refusing any GitHub Release tag that matches an existing remote git
+    branch (`refs/heads/<tag>`), preventing ambiguous ref resolution.
+    """
+    safe_tag = validate_release_tag(tag)
+    safe_repo = validate_gh_repo(repo)
+    colliding_oid = check_remote_branch_collision(
+        safe_tag,
+        repo=safe_repo,
+        git_remote=git_remote,
+        timeout_sec=timeout_sec,
+    )
+    if colliding_oid is not None:
+        short_oid = colliding_oid[:12]
+        remote_desc = safe_repo if git_remote is None else f"{safe_repo} (remote={git_remote})"
+        raise ValueError(
+            f"REF COLLISION: Cannot publish GitHub Release tag {safe_tag!r} on {remote_desc} "
+            f"because remote git branch 'refs/heads/{safe_tag}' already exists ({short_oid}). "
+            f"Creating a tag matching an existing branch name causes ambiguous git/GitHub ref resolution. "
+            f"Use a distinct non-v* Release tag such as {DEFAULT_RELEASE_TAG!r}, or package offline for "
+            f"raw-branch hosting via '--base-url https://raw.githubusercontent.com/{safe_repo}/{safe_tag}' "
+            f"(without --upload-gh-release)."
+        )
+    return safe_tag
 
 
 def validate_bundle_url(url: str, *, allow_local_url: bool = False) -> str:
     """Validate bundle download URL matching `scripts/deploy-hf-and-cf.sh`."""
     if not isinstance(url, str) or not url.strip():
         raise ValueError(f"Bundle URL must be a non-empty string, got {url!r}")
-    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
-        raise ValueError(f"Bundle URL contains forbidden ASCII control characters: {url!r}")
+    if _has_control_chars(url):
+        raise ValueError(f"Bundle URL contains forbidden control characters: {url!r}")
     cleaned = url.strip()
     parsed = urllib.parse.urlparse(cleaned)
     try:
@@ -204,9 +447,7 @@ def build_manifest_from_dir(
     Scan `<translations_dir>/<lang>/<col>/<canonId>.json.gz` and construct an exact
     Contract 2 `manifest.json.gz` object.
     """
-    if not isinstance(version, str) or not version.strip():
-        raise ValueError(f"Manifest version must be non-empty string, got {version!r}")
-    version = version.strip()
+    version = validate_release_version(version)
     if not translations_dir.is_dir():
         raise FileNotFoundError(f"Translations directory does not exist: {translations_dir}")
     if (translations_dir / "translations").exists():
@@ -308,9 +549,7 @@ def collect_validated_translation_files(
         manifest = json.load(gz)
     if not isinstance(manifest, dict) or _has_dangerous_keys(manifest):
         raise ValueError("manifest.json.gz is not a safe JSON object")
-    version = manifest.get("version")
-    if not isinstance(version, str) or not version.strip():
-        raise ValueError("manifest.json.gz missing non-empty string 'version'")
+    validate_release_version(manifest.get("version"))
     if not isinstance(manifest.get("languages"), list) or not isinstance(
         manifest.get("scriptures"), dict
     ):
@@ -359,14 +598,17 @@ def verify_tar_gz_bundle(archive_path: pathlib.Path) -> tuple[int, str, int]:
     with tarfile.open(archive_path, mode="r:gz") as tf:
         for member in tf.getmembers():
             raw = member.name
-            if not raw or "\x00" in raw or "\\" in raw:
+            if not raw or "\\" in raw or _has_control_chars(raw):
                 raise ValueError(f"Unsafe tar member name in {archive_path.name}: {raw!r}")
             if raw.startswith("/") or re.match(r"\A[A-Za-z]:", raw) or posixpath.isabs(raw):
                 raise ValueError(f"Absolute tar member in {archive_path.name}: {raw!r}")
             parts = raw.split("/")
             if ".." in parts:
                 raise ValueError(f"Traversal tar member in {archive_path.name}: {raw!r}")
-            if parts[0] == "translations":
+            clean_parts = [p for p in parts if p and p != "."]
+            if member.isreg() and not clean_parts:
+                raise ValueError(f"Empty or dot-only regular tar member in {archive_path.name}: {raw!r}")
+            if clean_parts and clean_parts[0] == "translations":
                 raise ValueError(
                     f"Unexpected 'translations/' wrapper in direct-root bundle {archive_path.name}: {raw!r}"
                 )
@@ -429,11 +671,13 @@ def build_release_bundles(
     if max_bundle_bytes <= 0:
         raise ValueError(f"max_bundle_bytes must be positive, got {max_bundle_bytes}")
     manifest, all_files = collect_validated_translation_files(translations_dir)
-    manifest_version = str(manifest["version"]).strip()
-    if version is not None and version.strip() != manifest_version:
-        raise ValueError(
-            f"Version mismatch: --version={version!r} != manifest.json.gz version={manifest_version!r}"
-        )
+    manifest_version = validate_release_version(manifest["version"])
+    if version is not None:
+        safe_requested = validate_release_version(version)
+        if safe_requested != manifest_version:
+            raise ValueError(
+                f"Version mismatch: --version={version!r} != manifest.json.gz version={manifest_version!r}"
+            )
     resolved_version = manifest_version
 
     # Partition files into chunks respecting max_bundle_bytes (manifest.json.gz always in part 1)
@@ -452,6 +696,7 @@ def build_release_bundles(
         partitions.append(cur_part)
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    resolved_out_dir = out_dir.resolve()
     bundles_info: list[dict[str, Any]] = []
     single = len(partitions) == 1
     for idx, part_files in enumerate(partitions, start=1):
@@ -461,6 +706,10 @@ def build_release_bundles(
             else f"translations-v{resolved_version}-part{idx:02d}.tar.gz"
         )
         bundle_path = out_dir / bundle_name
+        if bundle_path.resolve().parent != resolved_out_dir:
+            raise ValueError(
+                f"Bundle path escaped output directory: {bundle_path!r} (out_dir={out_dir!r})"
+            )
         _write_deterministic_tar_gz(bundle_path, part_files)
         member_count, sha256, size_bytes = verify_tar_gz_bundle(bundle_path)
         bundles_info.append(
@@ -490,14 +739,13 @@ def write_release_descriptor(
     allow_local_url: bool = False,
 ) -> dict[str, Any]:
     """Emit Contract 2 `data/translations-release.json` atomically."""
-    if not isinstance(version, str) or not version.strip():
-        raise ValueError("version must be non-empty string")
+    safe_version = validate_release_version(version)
     cleaned_base = base_url.rstrip("/")
     descriptor_bundles: list[dict[str, Any]] = []
     for item in bundles_info:
         name = str(item["name"]).strip()
-        if not name:
-            raise ValueError("Bundle name cannot be empty")
+        if not name or "/" in name or "\\" in name or ".." in name:
+            raise ValueError(f"Unsafe or empty bundle name: {name!r}")
         url = validate_bundle_url(f"{cleaned_base}/{name}", allow_local_url=allow_local_url)
         sha256 = str(item["sha256"]).strip().lower()
         if not SHA256_HEX_RE.match(sha256):
@@ -515,7 +763,7 @@ def write_release_descriptor(
         )
 
     descriptor: dict[str, Any] = {
-        "version": version.strip(),
+        "version": safe_version,
         "bundles": descriptor_bundles,
     }
     raw = (json.dumps(descriptor, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
@@ -533,17 +781,28 @@ def upload_bundles_to_gh_release(
     repo: str,
     version: str,
     bundle_paths: list[pathlib.Path],
+    git_remote: str | None = None,
+    ls_remote_timeout_sec: float = DEFAULT_LS_REMOTE_TIMEOUT_SEC,
 ) -> None:
-    """Upload bundle(s) to a non-`v*` GitHub Release (idempotent create/clobber)."""
+    """Upload bundle(s) to a non-`v*`, non-branch-colliding GitHub Release (idempotent create/clobber)."""
     safe_tag = validate_release_tag(tag)
+    safe_repo = validate_gh_repo(repo)
+    safe_version = validate_release_version(version)
     if not bundle_paths:
         raise ValueError("No bundle paths provided for GitHub Release upload")
     for bp in bundle_paths:
         if not bp.is_file():
             raise FileNotFoundError(f"Bundle not found: {bp}")
 
+    ensure_release_tag_does_not_collide_with_branch(
+        safe_tag,
+        repo=safe_repo,
+        git_remote=git_remote,
+        timeout_sec=ls_remote_timeout_sec,
+    )
+
     view_proc = subprocess.run(
-        ["gh", "release", "view", safe_tag, "--repo", repo],
+        ["gh", "release", "view", safe_tag, "--repo", safe_repo],
         capture_output=True,
         text=True,
     )
@@ -555,7 +814,7 @@ def upload_bundles_to_gh_release(
             safe_tag,
             *[str(p) for p in bundle_paths],
             "--repo",
-            repo,
+            safe_repo,
             "--clobber",
         ]
     else:
@@ -566,12 +825,12 @@ def upload_bundles_to_gh_release(
             safe_tag,
             *[str(p) for p in bundle_paths],
             "--repo",
-            repo,
+            safe_repo,
             "--target",
             "main",
             "--latest=false",
             "--title",
-            f"Static Academic Scripture Translations CDN Bundle (v{version})",
+            f"Static Academic Scripture Translations CDN Bundle (v{safe_version})",
             "--notes",
             (
                 "Pre-built static academic Buddhist scripture translation database "
@@ -703,7 +962,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--base-url",
         type=str,
         default=None,
-        help="Override download base URL (default: https://github.com/<gh-repo>/releases/download/<release-tag>)",
+        help=(
+            "Override download base URL (default: https://github.com/<gh-repo>/releases/download/<release-tag>; "
+            "e.g. https://raw.githubusercontent.com/<gh-repo>/cdn-translations-v1 for raw-branch hosting "
+            "without --upload-gh-release)"
+        ),
     )
     ap.add_argument(
         "--allow-local-url",
@@ -722,6 +985,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Upload packaged bundle(s) to the non-v* GitHub Release",
     )
     ap.add_argument(
+        "--git-remote",
+        type=str,
+        default=None,
+        help="Optional git remote name or URL for remote branch-collision checks (default: https://github.com/<gh-repo>.git)",
+    )
+    ap.add_argument(
+        "--check-ref-collision",
+        action="store_true",
+        help="Run remote git ls-remote --heads branch-collision check even when --upload-gh-release is not set",
+    )
+    ap.add_argument(
         "--backup-gdrive",
         action="store_true",
         help="Upload packaged bundle(s) to Google Drive backup folder",
@@ -738,6 +1012,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     safe_tag = validate_release_tag(args.release_tag)
+    safe_repo = validate_gh_repo(args.gh_repo)
+    if args.version is not None:
+        validate_release_version(args.version)
+    if args.upload_gh_release or args.check_ref_collision:
+        resolve_git_remote_url(safe_repo, args.git_remote)
+
+    if args.check_ref_collision and not args.upload_gh_release:
+        ensure_release_tag_does_not_collide_with_branch(
+            safe_tag,
+            repo=safe_repo,
+            git_remote=args.git_remote,
+        )
 
     if args.rebuild_manifest:
         ver = args.version or "1.0.0"
@@ -766,9 +1052,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.upload_gh_release:
         upload_bundles_to_gh_release(
             tag=safe_tag,
-            repo=args.gh_repo,
+            repo=safe_repo,
             version=version,
             bundle_paths=bundle_paths,
+            git_remote=args.git_remote,
         )
         print(f"[package_translations] Uploaded {len(bundle_paths)} bundle(s) to GitHub Release {safe_tag}")
 
@@ -785,7 +1072,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.descriptor_out is not None:
         base_url = (
             args.base_url
-            or f"https://github.com/{args.gh_repo}/releases/download/{safe_tag}"
+            or f"https://github.com/{safe_repo}/releases/download/{safe_tag}"
         )
         desc = write_release_descriptor(
             args.descriptor_out,

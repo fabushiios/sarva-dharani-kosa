@@ -1102,7 +1102,8 @@ mark.cbeta-hit-mark {
 .inline-orig-p mark.orig-query-mark,
 .inline-orig-h mark.orig-query-mark,
 .canon-text-body mark.orig-query-mark,
-.orig-cbeta-tt-iast mark.orig-query-mark {
+.orig-cbeta-tt-iast mark.orig-query-mark,
+.scripture-dharani-phonetics mark.orig-query-mark {
   background: #fef08a;
   color: #111827;
   padding: 0.04rem 0.16rem;
@@ -1113,7 +1114,8 @@ mark.cbeta-hit-mark {
 [data-theme='dark'] .inline-orig-p mark.orig-query-mark,
 [data-theme='dark'] .inline-orig-h mark.orig-query-mark,
 [data-theme='dark'] .canon-text-body mark.orig-query-mark,
-[data-theme='dark'] .orig-cbeta-tt-iast mark.orig-query-mark {
+[data-theme='dark'] .orig-cbeta-tt-iast mark.orig-query-mark,
+[data-theme='dark'] .scripture-dharani-phonetics mark.orig-query-mark {
   background: rgba(250, 204, 21, 0.35);
   color: #fef9c3;
 }
@@ -2541,6 +2543,19 @@ mark.google-suggest-mark {
   font-weight: 700;
 }
 
+.scripture-translation-version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+}
+
 .scripture-translation-prov-note {
   font-size: 0.73rem;
   color: var(--text-muted);
@@ -2682,6 +2697,10 @@ mark.google-suggest-mark {
   margin: 0;
 }
 
+.scripture-bilingual-col p {
+  white-space: pre-line;
+}
+
 .scripture-bilingual-col.is-orig {
   font-family: var(--font-zh-serif);
   padding-right: 0.85rem;
@@ -2707,6 +2726,10 @@ mark.google-suggest-mark {
   font-family: var(--font-zh-sans), 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Tibetan',
     'Noto Sans Thai', 'Noto Sans Myanmar', 'Noto Sans Sinhala', 'Noto Sans Khmer',
     'Noto Sans Lao', 'Noto Sans Devanagari', 'Noto Sans Tamil', system-ui, sans-serif;
+}
+
+.scripture-translated-body p {
+  white-space: pre-line;
 }
 
 .scripture-translated-body[dir='rtl'],
@@ -2758,14 +2781,18 @@ mark.google-suggest-mark {
   margin: 0.3rem 0 0.75rem;
   padding: 0.48rem 0.72rem;
   border-radius: var(--radius-xs, 5px);
-  background: var(--bg-soft, rgba(180, 140, 70, 0.06));
-  border: 1px solid var(--accent-gold-border, rgba(180, 140, 70, 0.24));
-  border-inline-start: 3px solid var(--accent-gold, #b48c46);
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent-gold-border);
+  border-inline-start: 3px solid var(--accent-gold);
   display: flex;
   flex-direction: column;
   gap: 0.24rem;
   font-size: 0.84rem;
   line-height: 1.55;
+}
+
+.inline-original-body > .scripture-dharani-phonetics {
+  margin-top: -0.25rem;
 }
 
 .scripture-dharani-phonetic-row {

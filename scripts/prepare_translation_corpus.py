@@ -7,9 +7,9 @@ Deterministic Phase-A Corpus Preparation & Structural Tagging Engine for Milesto
 
 Reads:
   - Local CBETA catalog & full texts (`<canon-dir>/catalog.json.gz` + `cbeta/<col>/<id>.json.gz`)
-  - `public/corpus/shard-curated.json`
+  - `src/data/corpus/{major-dharanis,ten-small-dharanis,buddhas-bodhisattvas}.ts`
   - `src/data/firstScreenCorpus.ts`
-  - `src/data/kosa-generated/citationCheck.ts`
+  - `public/corpus/manifest.json` + `public/corpus/shard-*.json[.gz]`
 
 Outputs (gitignored local staging, default `~/.cache/sarva-translations`):
   - `translations-input-v1.jsonl.gz`       (strictly priority-ordered gzipped JSONL)
@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -83,6 +84,7 @@ CBETA_ID_ALIASES: dict[str, str] = {
 
 CBETA_SPLIT_ALIASES: dict[str, list[str]] = {
     "T21n1252": ["T21n1252a", "T21n1252b"],
+    "T20n1252": ["T21n1252a", "T21n1252b"],  # ten-small-dharanis.ts cites T20n1252
 }
 
 GOLD7_IDS: tuple[str, ...] = (
@@ -534,9 +536,24 @@ def verify_scripture_record_invariants(rec: dict[str, Any]) -> None:
 # 3. Repository Metadata Parsers & Priority Queue Construction
 # ==============================================================================
 
+_CBETA_REF_IN_TEXT_RE = re.compile(r"\b[A-Z]{1,3}\d{2,3}n\d{3,4}[A-Za-z]?\b")
+_CURATED_TS_FILES: tuple[str, ...] = (
+    "major-dharanis.ts",
+    "ten-small-dharanis.ts",
+    "buddhas-bodhisattvas.ts",
+)
+_CURATED_CATEGORIES: frozenset[str] = frozenset({
+    "major-dharanis",
+    "ten-small-dharanis",
+    "buddhas-bodhisattvas",
+})
+
+
 def load_first_screen_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
     """Parse `RAW_FIRST_SCREEN_ENTRIES` JSON array from `src/data/firstScreenCorpus.ts`."""
     ts_path = repo_root / "src" / "data" / "firstScreenCorpus.ts"
+    if not ts_path.is_file():
+        return []
     txt = ts_path.read_text(encoding="utf-8")
     m = re.search(r"const\s+RAW_FIRST_SCREEN_ENTRIES\s*=\s*\((\[.*\])\s+as\s+unknown\)", txt, re.S)
     if not m:
@@ -549,14 +566,126 @@ def load_first_screen_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
     return data
 
 
-def load_curated_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
-    path = repo_root / "public" / "corpus" / "shard-curated.json"
-    if not path.exists():
+def load_baseline_curated_corpus(repo_root: pathlib.Path) -> list[dict[str, Any]]:
+    """
+    Parse curated baseline dhāraṇīs from `src/data/corpus/{major-dharanis,ten-small-dharanis,buddhas-bodhisattvas}.ts`
+    (post-`ce767a3` replacement for deleted `shard-curated.json` and `citationCheck.ts`).
+    """
+    corpus_dir = repo_root / "src" / "data" / "corpus"
+    if not corpus_dir.is_dir():
         return []
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, list):
-        raise ValueError(f"{path} did not contain a JSON list")
-    return data
+    entries: list[dict[str, Any]] = []
+    for fname in _CURATED_TS_FILES:
+        ts_path = corpus_dir / fname
+        if not ts_path.is_file():
+            continue
+        txt = ts_path.read_text(encoding="utf-8", errors="ignore")
+        blocks = re.split(r"(?=\bid:\s*'[a-z0-9-]+',)", txt)
+        for blk in blocks[1:]:
+            id_m = re.search(r"id:\s*'([^']+)'", blk)
+            cat_m = re.search(r"category:\s*'([^']+)'", blk)
+            if not id_m or not cat_m:
+                continue
+            eid = id_m.group(1)
+            cat = cat_m.group(1)
+            if cat not in _CURATED_CATEGORIES:
+                continue
+            title_m = re.search(r"titleZh:\s*'([^']+)'", blk)
+            prim_m = re.search(r"taishoId:\s*'([^']+)'", blk) or re.search(r"cbetaXmlId:\s*'([^']+)'", blk)
+            primary_cid = prim_m.group(1).strip() if prim_m else ""
+            seen_cids: set[str] = set()
+            cited_cids: list[str] = []
+            for raw_cid in _CBETA_REF_IN_TEXT_RE.findall(blk):
+                if raw_cid not in seen_cids:
+                    seen_cids.add(raw_cid)
+                    cited_cids.append(raw_cid)
+            entries.append(
+                {
+                    "id": eid,
+                    "category": cat,
+                    "titleZh": title_m.group(1) if title_m else "",
+                    "primaryCbetaId": primary_cid,
+                    "citedCbetaIds": cited_cids,
+                }
+            )
+    return entries
+
+
+def load_curated_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
+    """Backward-compatible alias delegating to `load_baseline_curated_corpus`."""
+    return load_baseline_curated_corpus(repo_root)
+
+
+def load_corpus_manifest_cbeta_refs(repo_root: pathlib.Path) -> dict[str, set[str]]:
+    """
+    Read `public/corpus/manifest.json` and extract CBETA canon IDs from all entry shards
+    (falling back to `.json.gz` if uncompressed `.json` was pruned), skipping non-CBETA databases.
+    """
+    refs: dict[str, set[str]] = {
+        "gretil": set(),
+        "tier4_siddham": set(),
+        "global12db": set(),
+        "other_shards": set(),
+    }
+    shard_dir = repo_root / "public" / "corpus"
+    manifest_path = shard_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return refs
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception:
+        return refs
+
+    for sh in manifest.get("entryShards") or []:
+        if not isinstance(sh, dict):
+            continue
+        sh_id = str(sh.get("id") or "")
+        file_name = str(sh.get("file") or "")
+        gz_name = str(sh.get("gzFile") or (file_name + ".gz" if file_name else ""))
+        fp = shard_dir / file_name if file_name else None
+        gz_fp = shard_dir / gz_name if gz_name else None
+
+        items: Any = None
+        if fp is not None and fp.is_file():
+            try:
+                items = json.loads(fp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+        elif gz_fp is not None and gz_fp.is_file():
+            try:
+                with gzip.open(gz_fp, "rt", encoding="utf-8") as fh:
+                    items = json.load(fh)
+            except Exception:
+                continue
+        else:
+            continue
+        if not isinstance(items, list):
+            continue
+
+        if sh_id == "gretil":
+            bucket = refs["gretil"]
+        elif sh_id == "tier4":
+            bucket = refs["tier4_siddham"]
+        elif sh_id == "global12db":
+            bucket = refs["global12db"]
+        else:
+            bucket = refs["other_shards"]
+
+        for entry in items:
+            if not isinstance(entry, dict) or is_non_cbeta_entry(entry):
+                continue
+            prov_cid = str((entry.get("provenance") or {}).get("cbetaId") or "").strip()
+            if prov_cid:
+                if STRICT_CBETA_CANON_ID_RE.match(prov_cid):
+                    bucket.add(prov_cid)
+                else:
+                    for m_cid in _CBETA_REF_IN_TEXT_RE.findall(prov_cid):
+                        bucket.add(m_cid)
+            if sh_id == "gretil":
+                tno = str(entry.get("taishoNo") or "")
+                for m_cid in _CBETA_REF_IN_TEXT_RE.findall(tno):
+                    bucket.add(m_cid)
+    return refs
 
 
 def load_citation_check(repo_root: pathlib.Path) -> dict[str, dict[str, Any]]:
@@ -724,16 +853,27 @@ def prepare_translation_corpus(
     cat_lower: dict[str, str] = {x["id"].lower(): x["id"] for x in catalog}
 
     fs_entries = load_first_screen_entries(repo_root)
-    curated_entries = load_curated_entries(repo_root)
-    citation_check = load_citation_check(repo_root)
+    curated_entries = load_baseline_curated_corpus(repo_root)
+    manifest_refs = load_corpus_manifest_cbeta_refs(repo_root)
 
-    curated_by_id: dict[str, dict[str, Any]] = {e["id"]: e for e in curated_entries}
-    fs_curated_ids: set[str] = {
-        e["id"] for e in fs_entries if not is_non_cbeta_entry(e) and e["id"] in curated_by_id
-    }
+    resolved_aliases: dict[str, Any] = {}
+    unresolved_map: dict[str, set[str]] = {}
+    reasons_by_id: dict[str, set[str]] = {}
 
-    # Collect non-curated DB First-Screen CBETA IDs (skipping BuddhaNexus/Kanripo)
-    fs_non_curated_db_ids: set[str] = set()
+    def add_reason(cid: str, reason: str) -> None:
+        reasons_by_id.setdefault(cid, set()).add(reason)
+
+    def _catalog_dharani_count(entry: dict[str, Any]) -> int:
+        val = entry.get("dharani")
+        if isinstance(val, list):
+            return len(val)
+        try:
+            return int(val or 0)
+        except Exception:
+            return 0
+
+    # Collect First-Screen CBETA IDs (skipping BuddhaNexus/Kanripo; checking both provenance.cbetaId & taishoNo)
+    fs_resolved_ids: set[str] = set()
     skipped_non_cbeta: list[dict[str, str]] = []
     for e in fs_entries:
         if is_non_cbeta_entry(e):
@@ -745,131 +885,144 @@ def prepare_translation_corpus(
                 }
             )
             continue
-        if e["id"] in curated_by_id:
-            continue
-        raw_cid = (e.get("provenance") or {}).get("cbetaId")
-        for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower):
-            fs_non_curated_db_ids.add(cid)
+        raw_cands: list[str] = []
+        prov_cid = str((e.get("provenance") or {}).get("cbetaId") or "").strip()
+        if prov_cid:
+            raw_cands.append(prov_cid)
+        tno = str(e.get("taishoNo") or "")
+        for m_cid in _CBETA_REF_IN_TEXT_RE.findall(tno):
+            if m_cid not in raw_cands:
+                raw_cands.append(m_cid)
+        for raw_cid in raw_cands:
+            for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases):
+                fs_resolved_ids.add(cid)
 
-    resolved_aliases: dict[str, Any] = {}
-    unresolved_map: dict[str, set[str]] = {}
-    reasons_by_id: dict[str, set[str]] = {}
-
-    def add_reason(cid: str, reason: str) -> None:
-        reasons_by_id.setdefault(cid, set()).add(reason)
-
-    # 1. Determine Tier P1a (37 Flagship Sutras)
-    p1a_ids: set[str] = set()
+    # 1. Determine Tier P1a (Flagship Sutras: GOLD7 ∪ MARQUEE ∪ curated primaryCbetaId ∪ firstScreenCorpus.ts)
+    p1a_raw: set[str] = set()
     for cid in GOLD7_IDS:
         if cid in cat_by_id:
-            p1a_ids.add(cid)
+            p1a_raw.add(cid)
             add_reason(cid, "gold7")
     for cid in MARQUEE_IDS:
         if cid in cat_by_id:
-            p1a_ids.add(cid)
+            p1a_raw.add(cid)
             add_reason(cid, "marquee")
 
+    curated_cited: set[str] = set()
     for e in curated_entries:
         eid = e["id"]
-        cat_id = str(e.get("categoryId") or "")
-        is_fs = eid in fs_curated_ids
-        is_supreme = cat_id == "supreme-mantras"
-        is_ten_small = cat_id == "ten-small-mantras"
-        if not (is_fs or is_supreme or is_ten_small):
-            continue
-
-        rec = citation_check.get(eid, {})
-        prov_id = (e.get("provenance") or {}).get("cbetaId")
-        best_id = (rec.get("best") or {}).get("id")
-        cited_raws = [c["id"] for c in rec.get("cited", []) if c.get("id")]
-
-        candidate_raws: list[tuple[str, str]] = []
-        if prov_id:
-            candidate_raws.append((prov_id, "first-screen" if is_fs else cat_id))
-        if best_id:
-            candidate_raws.append((best_id, "first-screen" if is_fs else cat_id))
-
-        # When applyCuratedCanon rewrote a first-screen curated entry's provenance to a
-        # different best witness, keep its primary canonical cited witness(es) in P1a too.
-        if is_fs and prov_id and prov_id not in cited_raws:
-            for cr in cited_raws:
-                for cid in resolve_cbeta_id(cr, cat_by_id, cat_lower, resolved_aliases):
-                    if len(cited_raws) == 1 or cat_by_id[cid].get("chars", 0) <= 10_000:
-                        candidate_raws.append((cid, "first-screen-cited"))
-
-        # Ten Small Mantras split edition (`T21n1252` -> `T21n1252a` in P1a, `T21n1252b` in P1b)
-        if is_ten_small:
-            for cr in cited_raws:
-                if cr in CBETA_SPLIT_ALIASES:
-                    resolved_aliases[cr] = [c for c in CBETA_SPLIT_ALIASES[cr] if c in cat_by_id]
-                    first_split = CBETA_SPLIT_ALIASES[cr][0]
-                    if first_split in cat_by_id:
-                        candidate_raws.append((first_split, "ten-small"))
-
-        for raw_cid, tag in candidate_raws:
-            for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases):
+        cat = str(e.get("category") or "")
+        prim_raw = str(e.get("primaryCbetaId") or "").strip()
+        if prim_raw:
+            res = resolve_cbeta_id(prim_raw, cat_by_id, cat_lower, resolved_aliases)
+            if not res:
+                unresolved_map.setdefault(prim_raw, set()).add(eid)
+            for cid in res:
+                p1a_raw.add(cid)
+                add_reason(cid, "curated-primary")
+                if cat:
+                    add_reason(cid, cat)
                 if cid == "T21n1252b":
-                    continue
-                if int(cat_by_id[cid].get("chars", 0)) <= LONG_SUTRA_TOTAL_CHAR_THRESHOLD:
-                    p1a_ids.add(cid)
-                    if is_fs:
-                        add_reason(cid, "first-screen")
-                    if is_supreme:
-                        add_reason(cid, "supreme")
-                    if is_ten_small:
-                        add_reason(cid, "ten-small")
-                    add_reason(cid, tag)
-
-    # 2. Collect ALL curated cited & best CBETA IDs (logging genuinely unresolved like T24n1467)
-    cited_all: set[str] = set()
-    best_all: set[str] = set()
-    for eid, rec in citation_check.items():
-        for c in rec.get("cited", []):
-            raw_cid = c.get("id")
-            if not raw_cid:
-                continue
+                    curated_cited.add(cid)
+                    add_reason(cid, "curated-cited")
+        for raw_cid in e.get("citedCbetaIds") or []:
             res = resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases)
             if not res:
                 unresolved_map.setdefault(str(raw_cid), set()).add(eid)
             else:
                 for cid in res:
-                    cited_all.add(cid)
+                    curated_cited.add(cid)
                     add_reason(cid, "curated-cited")
-        best_id = (rec.get("best") or {}).get("id")
-        if best_id:
-            res = resolve_cbeta_id(best_id, cat_by_id, cat_lower, resolved_aliases)
-            if not res:
-                unresolved_map.setdefault(str(best_id), set()).add(eid)
-            else:
-                for cid in res:
-                    best_all.add(cid)
-                    add_reason(cid, "curated-best")
 
-    core_all = p1a_ids | cited_all | best_all
-    p1b_cited_ids = {
+    for cid in sorted(fs_resolved_ids):
+        p1a_raw.add(cid)
+        add_reason(cid, "first-screen")
+        if cid == "T21n1252b":
+            curated_cited.add(cid)
+            add_reason(cid, "curated-cited")
+
+    p1a_ids: set[str] = {
         cid
-        for cid in cited_all
-        if cid not in p1a_ids and int(cat_by_id[cid].get("chars", 0)) <= LONG_SUTRA_TOTAL_CHAR_THRESHOLD
-    }
-    p1b_best_ids = {
-        cid
-        for cid in best_all
-        if cid not in p1a_ids
-        and cid not in p1b_cited_ids
+        for cid in p1a_raw
+        if cid in cat_by_id
+        and cid != "T21n1252b"
         and int(cat_by_id[cid].get("chars", 0)) <= LONG_SUTRA_TOTAL_CHAR_THRESHOLD
     }
-    p2a_ids = {
+
+    # 2. Resolve Corpus Manifest Shards (GRETIL / Tier-4 Siddhaṃ / Global-12DB / Other Shards)
+    gretil_ids: set[str] = set()
+    for raw_cid in sorted(manifest_refs["gretil"]):
+        for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases):
+            gretil_ids.add(cid)
+            add_reason(cid, "gretil-parallel")
+
+    tier4_ids: set[str] = set()
+    for raw_cid in sorted(manifest_refs["tier4_siddham"]):
+        for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases):
+            tier4_ids.add(cid)
+            add_reason(cid, "tier4-siddham")
+
+    global12db_ids: set[str] = set()
+    for raw_cid in sorted(manifest_refs["global12db"]):
+        for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases):
+            global12db_ids.add(cid)
+            add_reason(cid, "global12db")
+
+    other_shard_ids: set[str] = set()
+    for raw_cid in sorted(manifest_refs["other_shards"]):
+        for cid in resolve_cbeta_id(raw_cid, cat_by_id, cat_lower, resolved_aliases):
+            other_shard_ids.add(cid)
+
+    # Tier P1b (Secondary Authoritative Sutras, chars <= 150,000, not in P1a)
+    p1b_1_ids: set[str] = {
+        cid
+        for cid in (curated_cited | gretil_ids)
+        if cid in cat_by_id
+        and cid not in p1a_ids
+        and int(cat_by_id[cid].get("chars", 0)) <= LONG_SUTRA_TOTAL_CHAR_THRESHOLD
+    }
+    p1b_2_ids: set[str] = {
+        cid
+        for cid in (tier4_ids | global12db_ids)
+        if cid in cat_by_id
+        and cid not in p1a_ids
+        and cid not in p1b_1_ids
+        and int(cat_by_id[cid].get("chars", 0)) <= LONG_SUTRA_TOTAL_CHAR_THRESHOLD
+    }
+
+    # Tier P2a (Long Core & Authoritative Sutras, chars > 150,000)
+    core_all = (p1a_raw | curated_cited | gretil_ids | tier4_ids | global12db_ids) & set(cat_by_id.keys())
+    p2a_ids: set[str] = {
         cid for cid in core_all if int(cat_by_id[cid].get("chars", 0)) > LONG_SUTRA_TOTAL_CHAR_THRESHOLD
     }
+
+    placed_core = p1a_ids | p1b_1_ids | p1b_2_ids | p2a_ids
+
+    # Tier P2b (Remaining Taishō Mikkyō T18–T21 + Non-Mikkyō CBETA dharani > 0)
     t18_21_all = {x["id"] for x in catalog if x.get("vol") in MIKKYO_VOLS}
-    p2b_ids = t18_21_all - core_all
-    for cid in p2b_ids:
+    p2b_mikkyo_ids = t18_21_all - placed_core
+    for cid in p2b_mikkyo_ids:
         add_reason(cid, "taisho-mikkyo")
-        if cid in fs_non_curated_db_ids:
+        if cid in fs_resolved_ids:
             add_reason(cid, "first-screen-db")
+        if cid in other_shard_ids:
+            add_reason(cid, "corpus-shard-ref")
+
+    canon_dharani_non_mikkyo = {
+        x["id"]
+        for x in catalog
+        if x.get("vol") not in MIKKYO_VOLS and _catalog_dharani_count(x) > 0
+    }
+    p2b_canon_dharani_ids = canon_dharani_non_mikkyo - placed_core - p2b_mikkyo_ids
+    for cid in p2b_canon_dharani_ids:
+        add_reason(cid, "cbeta-dharani")
+        if cid in other_shard_ids:
+            add_reason(cid, "corpus-shard-ref")
+
+    p2b_ids = p2b_mikkyo_ids | p2b_canon_dharani_ids
 
     # 3. Load exact CBETA full texts once for all selected IDs so sorting uses exact proseChars!
-    all_selected_ids = core_all | p2b_ids
+    all_selected_ids = placed_core | p2b_ids
     loaded_texts: dict[str, dict[str, Any]] = {}
     prose_len_by_id: dict[str, int] = {}
     d_count_by_id: dict[str, int] = {}
@@ -909,22 +1062,26 @@ def prepare_translation_corpus(
         key=lambda cid: (prose_len_by_id[cid], cid),
     )
 
-    p1b_1 = sorted(p1b_cited_ids, key=lambda cid: (prose_len_by_id[cid], cid))
-    p1b_2 = sorted(p1b_best_ids, key=lambda cid: (prose_len_by_id[cid], cid))
+    p1b_1 = sorted(p1b_1_ids, key=lambda cid: (prose_len_by_id[cid], cid))
+    p1b_2 = sorted(p1b_2_ids, key=lambda cid: (prose_len_by_id[cid], cid))
 
     p2a_ordered = sorted(p2a_ids, key=lambda cid: (prose_len_by_id[cid], cid))
 
     p2b_fs_db = sorted(
-        [cid for cid in p2b_ids if cid in fs_non_curated_db_ids],
+        [cid for cid in p2b_mikkyo_ids if cid in fs_resolved_ids],
         key=lambda cid: (prose_len_by_id[cid], cid),
     )
     p2b_fs_db_set = set(p2b_fs_db)
     p2b_with_d = sorted(
-        [cid for cid in p2b_ids if cid not in p2b_fs_db_set and d_count_by_id[cid] > 0],
+        [cid for cid in p2b_mikkyo_ids if cid not in p2b_fs_db_set and d_count_by_id[cid] > 0],
         key=lambda cid: (prose_len_by_id[cid], cid),
     )
     p2b_no_d = sorted(
-        [cid for cid in p2b_ids if cid not in p2b_fs_db_set and d_count_by_id[cid] == 0],
+        [cid for cid in p2b_mikkyo_ids if cid not in p2b_fs_db_set and d_count_by_id[cid] == 0],
+        key=lambda cid: (prose_len_by_id[cid], cid),
+    )
+    p2b_canon_dharani = sorted(
+        p2b_canon_dharani_ids,
         key=lambda cid: (prose_len_by_id[cid], cid),
     )
 
@@ -938,6 +1095,7 @@ def prepare_translation_corpus(
         + [(cid, "P2b", "P2b-fs") for cid in p2b_fs_db]
         + [(cid, "P2b", "P2b-dharani") for cid in p2b_with_d]
         + [(cid, "P2b", "P2b-prose") for cid in p2b_no_d]
+        + [(cid, "P2b", "P2b-canon-dharani") for cid in p2b_canon_dharani]
     )
 
     # Assert strict uniqueness across the entire queue
@@ -994,29 +1152,31 @@ def prepare_translation_corpus(
         st["totalChars"] += rec["totalChars"]
         st["chunks"] += len(rec["chunkPlan"])
 
-    with gzip.open(tmp_jsonl, "wt", encoding="utf-8", compresslevel=9) as out_fh:
-        for rank, (cid, tier, tier_band) in enumerate(ordered_plan, start=1):
-            rec = build_scripture_input_record(
-                canon_id=cid,
-                tier=tier,
-                tier_band=tier_band,
-                priority_rank=rank,
-                selection_reasons=sorted(reasons_by_id.get(cid, set())),
-                canon_data=loaded_texts[cid],
-            )
-            out_fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+    with tmp_jsonl.open("wb") as raw_fh:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw_fh, compresslevel=9, mtime=0) as gz_fh:
+            with io.TextIOWrapper(gz_fh, encoding="utf-8", newline="\n") as out_fh:
+                for rank, (cid, tier, tier_band) in enumerate(ordered_plan, start=1):
+                    rec = build_scripture_input_record(
+                        canon_id=cid,
+                        tier=tier,
+                        tier_band=tier_band,
+                        priority_rank=rank,
+                        selection_reasons=sorted(reasons_by_id.get(cid, set())),
+                        canon_data=loaded_texts[cid],
+                    )
+                    out_fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
 
-            bump_stats(tier_summary, tier, rec)
-            bump_stats(band_summary, tier_band, rec)
-            for reason in rec["passthrough"].values():
-                passthrough_summary[reason] = passthrough_summary.get(reason, 0) + 1
-            total_chunks += len(rec["chunkPlan"])
-            total_gatha += len(rec["gathaIndices"])
-            total_paras += rec["paragraphCount"]
-            total_d_blocks += rec["dharaniBlockCount"]
-            total_prose_chars += rec["proseChars"]
-            total_translatable_chars += rec["translatableChars"]
-            total_chars_all += rec["totalChars"]
+                    bump_stats(tier_summary, tier, rec)
+                    bump_stats(band_summary, tier_band, rec)
+                    for reason in rec["passthrough"].values():
+                        passthrough_summary[reason] = passthrough_summary.get(reason, 0) + 1
+                    total_chunks += len(rec["chunkPlan"])
+                    total_gatha += len(rec["gathaIndices"])
+                    total_paras += rec["paragraphCount"]
+                    total_d_blocks += rec["dharaniBlockCount"]
+                    total_prose_chars += rec["proseChars"]
+                    total_translatable_chars += rec["translatableChars"]
+                    total_chars_all += rec["totalChars"]
 
     os.replace(tmp_jsonl, jsonl_path)
 
