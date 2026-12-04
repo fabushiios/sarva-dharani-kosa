@@ -1180,7 +1180,8 @@ def ensure_scripture_context_card(
     if not api_base or cfg is None:
         return None
 
-    digest = build_whole_sutra_digest(record, max_chars=9000)
+    max_digest_chars = min(9000, max(2400, int(getattr(cfg, "per_slot_ctx", 8192) * 0.72)))
+    digest = build_whole_sutra_digest(record, max_chars=max_digest_chars)
     prompt = (
         f"请先通读以下佛经《{record.get('title', '')}》（编号 {cid}，译者：{record.get('byline', '')}）全文/全经脉络，"
         "在逐段翻译前提炼一份高度精准、可供传世学术译本使用的《全经宏观语境与统一术语卡》，"
@@ -2853,20 +2854,31 @@ def main(argv: list[str] | None = None) -> int:
                     else None
                 )
                 try:
-                    # Step 0: Generate all missing Whole-Sutra Context Cards on the flagship general LLM
+                    # Step 0: Generate all missing Whole-Sutra Context Cards in parallel across server slots
                     if all_needed_card_records and args.context_card_dir is not None:
-                        print(f"[STEP 0] Building {len(all_needed_card_records)} Whole-Sutra Context Cards via {cfg.model_label}...", flush=True)
-                        for rec_c in all_needed_card_records:
+                        step0_workers = max(1, min(workers, len(all_needed_card_records)))
+                        print(
+                            f"[STEP 0] Building {len(all_needed_card_records)} Whole-Sutra Context Cards via "
+                            f"{cfg.model_label} (parallel={step0_workers})...",
+                            flush=True,
+                        )
+                        def _build_one_card(rec_c: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
                             if time.time() >= zh_deadline:
-                                break
-                            card = ensure_scripture_context_card(
+                                return rec_c["id"], None
+                            c_obj = ensure_scripture_context_card(
                                 rec_c,
                                 context_card_dir=args.context_card_dir,
                                 api_base=api_base,
                                 cfg=cfg,
                             )
-                            if card is not None:
-                                context_cards[rec_c["id"]] = card
+                            return rec_c["id"], c_obj
+
+                        with concurrent.futures.ThreadPoolExecutor(max_workers=step0_workers) as card_ex:
+                            futs = [card_ex.submit(_build_one_card, rc) for rc in all_needed_card_records]
+                            for fut in concurrent.futures.as_completed(futs):
+                                cid_k, card_obj = fut.result()
+                                if card_obj is not None:
+                                    context_cards[cid_k] = card_obj
 
                     # Pre-reconstruct any unmatched dhāraṇīs across all target sutras using flagship LLM!
                     if reconstruct_fn is not None and sanskrit_index is not None:
