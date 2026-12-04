@@ -2754,6 +2754,45 @@ mark.google-suggest-mark {
   vertical-align: middle;
 }
 
+.scripture-dharani-phonetics {
+  margin: 0.3rem 0 0.75rem;
+  padding: 0.48rem 0.72rem;
+  border-radius: var(--radius-xs, 5px);
+  background: var(--bg-soft, rgba(180, 140, 70, 0.06));
+  border: 1px solid var(--accent-gold-border, rgba(180, 140, 70, 0.24));
+  border-inline-start: 3px solid var(--accent-gold, #b48c46);
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.scripture-dharani-phonetic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.42rem;
+}
+
+.scripture-dharani-phonetic-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-gold, #a07a32);
+  white-space: nowrap;
+}
+
+.scripture-dharani-phonetic-val {
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.scripture-dharani-phonetic-row.is-ipa .scripture-dharani-phonetic-val {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 /* ── Merit-Marked Translated Paragraph Cards (Zero Char-Offset Slicing) ─── */
 
 .orig-para-merit-card,

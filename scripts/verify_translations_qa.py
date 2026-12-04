@@ -214,6 +214,47 @@ STUB_OR_REFUSAL_RE = re.compile(
     re.I,
 )
 BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
+PROMPT_META_LEAK_RE = re.compile(
+    r"Эрдэмтэн\s+Загварын\s+Гарчиг"
+    r"|Render\s+as\s+a\s+concise\s+academic\s+title"
+    r"|Whole-Scripture\s+Context\s*&\s*Unified\s+Glossary"
+    r"|DO\s+NOT\s+translate\s+this\s+(?:header|context)",
+    re.I,
+)
+MARKDOWN_EMPHASIS_RE = re.compile(r"(?:\*\*[^*\n]{1,180}\*\*|(?<!\*)\*[^*\n]{1,180}\*(?!\*))")
+
+_UNRELATED_INDIC_BLOCKS: dict[str, str] = {
+    "devanagari": r"\u0900-\u097f",
+    "bengali": r"\u0980-\u09ff",
+    "gurmukhi": r"\u0a00-\u0a7f",
+    "gujarati": r"\u0a80-\u0aff",
+    "oriya": r"\u0b00-\u0b7f",
+    "tamil": r"\u0b80-\u0bff",
+    "telugu": r"\u0c00-\u0c7f",
+    "kannada": r"\u0c80-\u0cff",
+    "malayalam": r"\u0d00-\u0d7f",
+    "sinhala": r"\u0d80-\u0dff",
+    "thai": r"\u0e00-\u0e7f",
+    "lao": r"\u0e80-\u0eff",
+    "tibetan": r"\u0f00-\u0fff",
+    "myanmar": r"\u1000-\u109f",
+    "khmer": r"\u1780-\u17ff",
+}
+_OWN_INDIC_BLOCK: dict[str, str] = {
+    "hi": "devanagari",
+    "ne": "devanagari",
+    "ta": "tamil",
+    "si": "sinhala",
+    "th": "thai",
+    "lo": "lao",
+    "bo": "tibetan",
+    "my": "myanmar",
+    "km": "khmer",
+}
+FOREIGN_SCRIPT_CONTAM_BY_LANG: dict[str, re.Pattern[str]] = {
+    _lg: re.compile("[" + "".join(rng for blk, rng in _UNRELATED_INDIC_BLOCKS.items() if blk != _OWN_INDIC_BLOCK.get(_lg)) + "]")
+    for _lg in STATIC_DB_LANG_CODES
+}
 
 # Letter-counting regex across all target scripts (excludes digits & punctuation)
 ANY_LETTER_RE = re.compile(
@@ -508,6 +549,9 @@ def verify_single_translation(
             "stats": {},
         }
 
+    foreign_script_re = FOREIGN_SCRIPT_CONTAM_BY_LANG.get(expected_lang)
+    markdown_deduction = 0.0
+
     # Validate title & byline for leakage
     for fld_name, fld_val in (("title", title or ""), ("byline", byline or "")):
         if isinstance(fld_val, str) and fld_val:
@@ -515,8 +559,31 @@ def verify_single_translation(
                 hard_errors.append(f"THINK_LEAK_IN_{fld_name.upper()}")
             if STUB_OR_REFUSAL_RE.search(fld_val):
                 hard_errors.append(f"STUB_LEAK_IN_{fld_name.upper()}")
+            if PROMPT_META_LEAK_RE.search(fld_val):
+                hard_errors.append(f"PROMPT_META_LEAK_IN_{fld_name.upper()}")
+            if foreign_script_re is not None and foreign_script_re.search(fld_val):
+                hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_IN_{fld_name.upper()}")
+            if MARKDOWN_EMPHASIS_RE.search(fld_val) and markdown_deduction < 10.0:
+                markdown_deduction = min(10.0, markdown_deduction + 2.0)
+                warnings.append(f"MARKDOWN_EMPHASIS_IN_{fld_name.upper()}")
             if expected_lang == "ar" and BIDI_OVERRIDE_RE.search(fld_val):
                 hard_errors.append(f"BIDI_OVERRIDE_IN_{fld_name.upper()}")
+
+    # Validate optional `dharaniPhonetics` schema when present
+    if "dharaniPhonetics" in trans_data and trans_data["dharaniPhonetics"] is not None:
+        dp_map = trans_data["dharaniPhonetics"]
+        if not isinstance(dp_map, dict):
+            hard_errors.append("INVALID_DHARANI_PHONETICS_TYPE")
+        else:
+            for k_idx, entry in dp_map.items():
+                if not isinstance(k_idx, str) or not k_idx.isdigit() or int(k_idx) >= len(src_paras):
+                    hard_errors.append(f"INVALID_DHARANI_PHONETICS_KEY: {k_idx!r}")
+                elif not isinstance(entry, dict):
+                    hard_errors.append(f"INVALID_DHARANI_PHONETICS_ENTRY_AT_{k_idx}")
+                else:
+                    for req_f in ("source", "sanskritIast", "ipa", "localScript", "localLabel"):
+                        if req_f not in entry or not isinstance(entry[req_f], str):
+                            hard_errors.append(f"INVALID_DHARANI_PHONETICS_FIELD_{req_f}_AT_{k_idx}")
 
     # 2. Strict 1:1 paragraph length & kind alignment
     if len(trans_paras) != len(src_paras):
@@ -584,7 +651,7 @@ def verify_single_translation(
         s_strip = stext.strip()
         t_strip = ttext.strip()
 
-        # 4. Zero empty / <think> / stub / bidi override
+        # 4. Zero empty / <think> / stub / prompt meta-leak / foreign-script contamination / bidi override
         if not t_strip:
             hard_errors.append(f"EMPTY_TRANSLATION_AT_{i}")
             continue
@@ -592,8 +659,17 @@ def verify_single_translation(
             hard_errors.append(f"THINK_LEAK_AT_{i}")
         if STUB_OR_REFUSAL_RE.search(t_strip):
             hard_errors.append(f"STUB_OR_REFUSAL_AT_{i}")
+        if PROMPT_META_LEAK_RE.search(t_strip):
+            hard_errors.append(f"PROMPT_META_LEAK_AT_{i}")
+        if foreign_script_re is not None and foreign_script_re.search(t_strip):
+            bad_m = foreign_script_re.search(t_strip)
+            cp = f"U+{ord(bad_m.group(0)):04X}" if bad_m else "?"
+            hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_AT_{i}: {cp}")
         if expected_lang == "ar" and BIDI_OVERRIDE_RE.search(t_strip):
             hard_errors.append(f"BIDI_OVERRIDE_AT_{i}")
+        if MARKDOWN_EMPHASIS_RE.search(t_strip) and markdown_deduction < 10.0:
+            markdown_deduction = min(10.0, markdown_deduction + 2.0)
+            warnings.append(f"MARKDOWN_EMPHASIS_AT_{i}")
 
         src_cjk = count_cjk_chars(s_strip)
         trans_cjk = count_cjk_chars(t_strip)
@@ -798,6 +874,7 @@ def verify_single_translation(
     score -= flattened_gatha_deduction
     score -= abrahamic_deduction
     score -= dropped_note_deduction
+    score -= markdown_deduction
 
     qa_score = round(max(0.0, min(100.0, score)), 1)
     if hard_errors:

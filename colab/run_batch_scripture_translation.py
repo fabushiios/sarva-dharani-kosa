@@ -33,6 +33,7 @@ import argparse
 import concurrent.futures
 import datetime
 import gzip
+import hashlib
 import http.client
 import json
 import os
@@ -330,66 +331,144 @@ LANG_META: dict[str, dict[str, str]] = {
     },
 }
 
-# Curated core Buddhist doctrinal glossary (~45 canonical terms).
-# Dynamically filtered per chunk so prompts stay tight while preserving terminology consistency.
+# Curated canonical Buddhist doctrinal & esoteric glossary (~115 canonical terms).
+# Matched longest-first with span masking so compound terms (`三昧耶` samaya, `母陀羅尼` mātṛkā-dhāraṇī,
+# `波羅蜜多`, `菩薩摩訶薩`) NEVER suffer substring collisions (`三昧` samādhi, etc.).
 BUDDHIST_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = (
-    ("如來", "如来（佛陀）", "Tathāgata", {"ja": "如来", "ko": "여래", "vi": "Như Lai", "bo": "དེ་བཞིན་གཤེགས་པ", "th": "พระตถาคต", "hi": "तथागत", "ru": "Татхагата", "ar": "التاثاغاتا"}),
-    ("世尊", "世尊", "Blessed One (Bhagavān)", {"ja": "世尊", "ko": "세존", "vi": "Thế Tôn", "bo": "བཅོམ་ལྡན་འདས", "th": "พระผู้มีพระภาค", "hi": "भगवान्", "ru": "Бхагаван"}),
-    ("薄伽梵", "薄伽梵（世尊）", "Bhagavān", {"bo": "བཅོམ་ལྡན་འདས", "hi": "भगवान्", "ru": "Бхагаван"}),
-    ("阿耨多羅三藐三菩提", "无上正等正觉（阿耨多罗三藐三菩提）", "anuttara-samyak-saṃbodhi (unsurpassed, complete awakening)", {"bo": "བླ་ན་མེད་པ་ཡང་དག་པར་རྫོགས་པའི་བྱང་ཆུབ"}),
-    ("陀羅尼", "陀罗尼（总持）", "dhāraṇī", {"ja": "陀羅尼", "ko": "다라니", "vi": "Đà-la-ni", "bo": "གཟུངས", "th": "ธารณี", "hi": "धारणी", "ru": "дхарани", "ar": "الداراني"}),
-    ("真言", "真言", "mantra", {"bo": "གསང་སྔགས", "hi": "मन्त्र", "ru": "мантра"}),
-    ("密言", "密言（真言）", "secret mantra", {"bo": "གསང་སྔགས"}),
-    ("明呪", "明咒", "vidyā-mantra", {"hi": "विद्यामन्त्र"}),
-    ("三摩地", "三摩地（正定）", "samādhi", {"ja": "三摩地", "ko": "삼마지", "vi": "Tam-ma-địa", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि", "ru": "самадхи", "ar": "السامادي"}),
-    ("三昧", "三昧（正定）", "samādhi", {"ja": "三昧", "ko": "삼매", "vi": "Tam-muội", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि"}),
+    # ── Esoteric / Dhāraṇī / Ritual Core (longest-first guards prevent doctrinal drift) ──
+    ("母陀羅尼", "佛母陀罗尼（根本陀罗尼）", "mātṛkā-dhāraṇī (matrix dhāraṇī)", {"ja": "母陀羅尼", "ko": "모다라니", "vi": "Mẫu Đà-la-ni", "bo": "མ་མོའི་གཟུངས", "hi": "मातृका-धारणी", "ru": "матрика-дхарани"}),
+    ("陀羅尼印", "陀罗尼法印", "dhāraṇī-mudrā", {"ja": "陀羅尼印", "ko": "다라니인", "vi": "Đà-la-ni ấn", "bo": "གཟུངས་ཀྱི་ཕྱག་རྒྱ", "hi": "धारणी-मुद्रा"}),
+    ("大灌頂光真言", "大灌顶光真言", "Mahābhiṣeka-raśmi-mantra (Great Consecration Light Mantra)", {"ja": "大灌頂光真言", "ko": "대관정광진언", "vi": "Đại Quán Đỉnh Quang Chân Ngôn", "bo": "དབང་བསྐུར་འོད་ཟེར་ཆེན་པོའི་གསང་སྔགས", "hi": "महाभिषेक-रश्मि-मन्त्र"}),
+    ("三昧耶", "三昧耶（本誓）", "samaya (sacred vow / pledge)", {"ja": "三昧耶", "ko": "삼매야", "vi": "Tam-muội-da", "bo": "དམ་ཚིག", "hi": "समय", "ru": "самая", "mn": "тангараг (самая)"}),
+    ("陀羅尼", "陀罗尼（总持）", "dhāraṇī", {"ja": "陀羅尼", "ko": "다라니", "vi": "Đà-la-ni", "bo": "གཟུངས", "th": "ธารณี", "hi": "धारणी", "ne": "धारणी", "my": "ဓာရဏီ", "si": "ධාරණී", "km": "ធារណី", "lo": "ທາລະນີ", "ta": "தாரணி", "mn": "тарни", "ru": "дхарани", "uk": "дгарані", "ar": "الداراني"}),
+    ("大明呪", "大明咒", "mahāvidyā-mantra", {"bo": "རིག་སྔགས་ཆེན་པོ", "hi": "महाविद्यामन्त्र"}),
+    ("明呪", "明咒", "vidyā-mantra", {"bo": "རིག་སྔགས", "hi": "विद्यामन्त्र"}),
+    ("真言", "真言", "mantra", {"ja": "真言", "ko": "진언", "vi": "chân ngôn", "bo": "གསང་སྔགས", "hi": "मन्त्र", "ru": "мантра", "mn": "тарни"}),
+    ("密言", "密言（真言）", "secret mantra", {"bo": "གསང་སྔགས", "hi": "गुह्यमन्त्र"}),
+    ("灌頂", "灌顶", "abhiṣeka (consecration)", {"ja": "灌頂", "ko": "관정", "vi": "quán đỉnh", "bo": "དབང་བསྐུར", "hi": "अभिषेक", "ru": "абхишека"}),
+    ("加持", "加持（威神护念）", "adhiṣṭhāna (empowerment / sustaining grace)", {"ja": "加持", "ko": "가지", "vi": "gia trì", "bo": "བྱིན་གྱིས་རློབ་པ", "hi": "अधिष्ठान", "ru": "адхиштхана"}),
+    ("曼荼羅", "曼荼罗（坛城）", "maṇḍala", {"ja": "曼荼羅", "ko": "만다라", "vi": "Mạn-đà-la", "bo": "དཀྱིལ་འཁོར", "hi": "मण्डल", "ru": "мандала", "mn": "мандал"}),
+    ("手印", "手印（印契）", "mudrā", {"bo": "ཕྱག་རྒྱ", "hi": "मुद्रा", "ru": "мудра"}),
+    ("印契", "印契（手印）", "mudrā", {"bo": "ཕྱག་རྒྱ", "hi": "मुद्रा"}),
+    ("結界", "结界", "sīmābandha (sealing the sacred boundary)", {"bo": "མཚམས་བཅད་པ", "hi": "सीमाबन्ध"}),
+    ("護摩", "护摩（火供）", "homa (fire offering ritual)", {"bo": "སྦྱིན་སྲེག", "hi": "होम"}),
+    ("阿闍梨", "阿阇梨（轨范师）", "ācārya (vajra master / preceptor)", {"bo": "སློབ་དཔོན", "hi": "आचार्य", "ru": "ачарья"}),
+    ("尸陀林", "尸陀林（寒林）", "śītavana (charnel ground)", {"ja": "尸陀林", "ko": "시타림", "vi": "Thi-đà lâm", "bo": "བསིལ་བའི་ཚལ", "hi": "शीतवन"}),
+    ("窣堵波", "佛塔（窣堵波）", "stūpa", {"ja": "卒塔婆（仏塔）", "ko": "솔도파(불탑)", "vi": "bảo tháp (stūpa)", "bo": "མཆོད་རྟེན", "hi": "स्तूप", "ru": "ступа", "mn": "суварга"}),
+    ("舍利", "舍利", "śarīra (relics)", {"ja": "舎利", "ko": "사리", "vi": "xá-lợi", "bo": "རིང་བསྲེལ", "hi": "शरीर-धातु", "ru": "шарира"}),
+    # ── Buddhas, Bodhisattvas, Disciples & Sacred Figures ──
+    ("如來應正等覺", "如来、应供、正等正觉", "Tathāgata, Arhat, Samyaksaṃbuddha", {"bo": "དེ་བཞིན་གཤེགས་པ་དགྲ་བཅོམ་པ་ཡང་དག་པར་རྫོགས་པའི་སངས་རྒྱས"}),
+    ("如來", "如来（佛陀）", "Tathāgata", {"ja": "如来", "ko": "여래", "vi": "Như Lai", "bo": "དེ་བཞིན་གཤེགས་པ", "th": "พระตถาคต", "hi": "तथागत", "ne": "तथागत", "my": "တထာဂတ", "si": "තථාගත", "km": "ព្រះតថាគត", "lo": "ພະຕະຖາຄົດ", "ta": "ததாகதர்", "mn": "Татхагата", "ru": "Татхагата", "uk": "Татхагата", "ar": "التاثاغاتا"}),
+    ("世尊", "世尊", "Blessed One (Bhagavān)", {"ja": "世尊", "ko": "세존", "vi": "Thế Tôn", "bo": "བཅོམ་ལྡན་འདས", "th": "พระผู้มีพระภาค", "hi": "भगवान्", "ne": "भगवान्", "my": "မြတ်စွာဘုရား", "si": "භාග්‍යවතුන් වහන්සේ", "km": "ព្រះមានព្រះភាគ", "lo": "ພະຜູ້ມີພະພາກ", "ta": "பகவான்", "mn": "Бурхан багш", "ru": "Бхагаван", "uk": "Бгаґаван"}),
+    ("薄伽梵", "薄伽梵（世尊）", "Bhagavān", {"bo": "བཅོམ་ལྡན་འདས", "hi": "भगवान्", "ru": "Бхагаван", "uk": "Бгаґаван"}),
+    ("菩薩摩訶薩", "菩萨摩诃萨", "bodhisattva mahāsattva", {"ja": "菩薩摩訶薩", "ko": "보살마하살", "vi": "Bồ-tát Ma-ha-tát", "bo": "བྱང་ཆུབ་སེམས་དཔའ་སེམས་དཔའ་ཆེན་པོ", "hi": "बोधिसत्त्व महासत्त्व", "ru": "бодхисаттва-махасаттва"}),
+    ("菩薩", "菩萨", "bodhisattva", {"ja": "菩薩", "ko": "보살", "vi": "Bồ-tát", "bo": "བྱང་ཆུབ་སེམས་དཔའ", "th": "พระโพธิสัตว์", "hi": "बोधिसत्त्व", "ne": "बोधिसत्त्व", "my": "ဗောဓိသတ္တ", "si": "බෝධිසත්ත්ව", "km": "ព្រះពោធិសត្វ", "lo": "ພະໂພທິສັດ", "ta": "போதிசத்துவர்", "mn": "бодьсадва", "ru": "бодхисаттва", "uk": "бодгісаттва", "ar": "البوديساتفا"}),
+    ("釋迦牟尼", "释迦牟尼", "Śākyamuni", {"ja": "釈迦牟尼", "ko": "석가모니", "vi": "Thích-ca Mâu-ni", "bo": "ཤཱཀྱ་ཐུབ་པ", "hi": "शाक्यमुनि", "ru": "Шакьямуни", "mn": "Шагжамуни"}),
+    ("毘盧遮那", "毗卢遮那", "Vairocana", {"ja": "毘盧遮那", "ko": "비로자나", "vi": "Tỳ-lô-giá-na", "bo": "རྣམ་པར་སྣང་མཛད", "hi": "वैरोचन", "ru": "Вайрочана", "mn": "Вайрочана"}),
+    ("藥師琉璃光", "药师琉璃光", "Bhaiṣajyaguru Vaiḍūryaprabha", {"ja": "薬師瑠璃光", "ko": "약사유리광", "vi": "Dược Sư Lưu Ly Quang", "bo": "སྨན་བླ་བཻ་ཌཱུརྱ་འོད", "hi": "भैषज्यगुरु वैडूर्यप्रभ"}),
+    ("阿彌陀", "阿弥陀", "Amitābha", {"ja": "阿弥陀", "ko": "아미타", "vi": "A-di-đà", "bo": "འོད་དཔག་མེད", "hi": "अमिताभ", "ru": "Амитабха"}),
+    ("觀世音", "观世音", "Avalokiteśvara", {"ja": "観世音", "ko": "관세음", "vi": "Quán Thế Âm", "bo": "སྤྱན་རས་གཟིགས", "hi": "अवलोकितेश्वर", "ru": "Авалокитешвара", "mn": "Жанрайсиг (Авалокитешвара)"}),
+    ("觀自在", "观自在", "Avalokiteśvara", {"ja": "観自在", "ko": "관자재", "vi": "Quán Tự Tại", "bo": "སྤྱན་རས་གཟིགས་དབང་ཕྱུག", "hi": "अवलोकितेश्वर", "ru": "Авалокитешвара"}),
+    ("文殊師利", "文殊师利", "Mañjuśrī", {"ja": "文殊師利", "ko": "문수사리", "vi": "Văn-thù-sư-lợi", "bo": "འཇམ་དཔལ་དབྱངས", "hi": "मञ्जुश्री", "ru": "Манджушри"}),
+    ("曼殊室利", "曼殊室利（文殊师利）", "Mañjuśrī", {"bo": "འཇམ་དཔལ་དབྱངས", "hi": "मञ्जुश्री"}),
+    ("普賢", "普贤", "Samantabhadra", {"bo": "ཀུན་ཏུ་བཟང་པོ", "hi": "समन्तभद्र", "ru": "Самантабхадра"}),
+    ("地藏", "地藏", "Kṣitigarbha", {"bo": "ས་ཡི་སྙིང་པོ", "hi": "क्षितिगर्भ", "ru": "Кшитигарбха"}),
+    ("彌勒", "弥勒", "Maitreya", {"bo": "བྱམས་པ", "hi": "मैत्रेय", "ru": "Майтрея"}),
+    ("大勢至", "大势至", "Mahāsthāmaprāpta", {"bo": "མཐུ་ཆེན་ཐོབ", "hi": "महास्थामप्राप्त"}),
+    ("金剛薩埵", "金刚萨埵", "Vajrasattva", {"bo": "རྡོ་རྗེ་སེམས་དཔའ", "hi": "वज्रसत्त्व", "ru": "Ваджрасаттва"}),
+    ("金剛手", "金刚手", "Vajrapāṇi", {"bo": "ཕྱག་ན་རྡོ་རྗེ", "hi": "वज्रपाणि", "ru": "Ваджрапани"}),
+    ("大隨求", "大随求", "Mahāpratisarā", {"bo": "སོ་སོར་འབྲང་མ་ཆེན་མོ", "hi": "महाप्रतिसरा"}),
+    ("佛頂尊勝", "佛顶尊胜", "Uṣṇīṣavijayā", {"bo": "གཙུག་ཏོར་རྣམ་པར་རྒྱལ་མ", "hi": "उष्णीषविजया"}),
+    ("不空羂索", "不空罥索", "Amoghapāśa", {"bo": "དོན་ཡོད་ཞགས་པ", "hi": "अमोघपाश"}),
+    ("準提", "准提", "Cundī", {"bo": "ལྷ་མོ་སྐུལ་བྱེད་མ", "hi": "चुन्दी"}),
+    ("准提", "准提", "Cundī", {"bo": "ལྷ་མོ་སྐུལ་བྱེད་མ", "hi": "चुन्दी"}),
+    ("舍利弗", "舍利弗", "Śāriputra", {"bo": "ཤཱ་རིའི་བུ", "hi": "शारिपुत्र"}),
+    ("舍利子", "舍利子", "Śāriputra", {"bo": "ཤཱ་རིའི་བུ", "hi": "शारिपुत्र"}),
+    ("須菩提", "须菩提", "Subhūti", {"bo": "རབ་འབྱོར", "hi": "सुभूति"}),
+    ("阿難", "阿难", "Ānanda", {"bo": "ཀུན་དགའ་བོ", "hi": "आनन्द"}),
+    ("摩訶迦葉", "摩诃迦叶", "Mahākāśyapa", {"bo": "འོད་སྲུང་ཆེན་པོ", "hi": "महाकाश्यप"}),
+    ("目犍連", "目犍连", "Maudgalyāyana", {"bo": "མོའུ་གལ་གྱི་བུ", "hi": "मौद्गल्यायन"}),
+    # ── Core Doctrinal Terminology (Mahāvyutpatti / BDK / 84000 Standard) ──
+    ("阿耨多羅三藐三菩提", "无上正等正觉（阿耨多罗三藐三菩提）", "anuttara-samyak-saṃbodhi (unsurpassed, complete awakening)", {"ja": "無上正等正覚（阿耨多羅三藐三菩提）", "ko": "무상정등정각", "vi": "Vô thượng Chánh đẳng Chánh giác", "bo": "བླ་ན་མེད་པ་ཡང་དག་པར་རྫོགས་པའི་བྱང་ཆུབ", "hi": "अनुत्तर-सम्यक्-संबोधि"}),
+    ("般若波羅蜜多", "般若波罗蜜多（智慧度彼岸）", "prajñāpāramitā (perfection of transcendent wisdom)", {"bo": "ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "प्रज्ञापारमिता"}),
+    ("般若波羅蜜", "般若波罗蜜（智慧度彼岸）", "prajñāpāramitā (perfection of transcendent wisdom)", {"bo": "ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "प्रज्ञापारमिता"}),
     ("波羅蜜多", "波罗蜜多（度彼岸）", "pāramitā (perfection)", {"bo": "ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "पारमिता"}),
     ("波羅蜜", "波罗蜜（度彼岸）", "pāramitā (perfection)", {"bo": "ཕ་རོལ་ཏུ་ཕྱིན་པ", "hi": "पारमिता"}),
     ("般若", "般若（究竟智慧）", "prajñā (transcendent wisdom)", {"bo": "ཤེས་རབ", "hi": "प्रज्ञा"}),
-    ("菩薩摩訶薩", "菩萨摩诃萨", "bodhisattva mahāsattva", {"bo": "བྱང་ཆུབ་སེམས་དཔའ་སེམས་དཔའ་ཆེན་པོ", "hi": "बोधिसत्त्व महासत्त्व"}),
-    ("菩薩", "菩萨", "bodhisattva", {"ja": "菩薩", "ko": "보살", "vi": "Bồ-tát", "bo": "བྱང་ཆུབ་སེམས་དཔའ", "th": "พระโพธิสัตว์", "hi": "बोधिसत्त्व", "ru": "бодхисаттва", "ar": "البوديساتفا"}),
-    ("阿羅漢", "阿罗汉", "arhat", {"bo": "དགྲ་བཅོམ་པ", "hi": "अर्हत्"}),
+    ("三摩地", "三摩地（正定）", "samādhi", {"ja": "三摩地", "ko": "삼마지", "vi": "Tam-ma-địa", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि", "ne": "समाधि", "ru": "самадхи", "ar": "السامادي", "mn": "самади"}),
+    ("三昧", "三昧（正定）", "samādhi", {"ja": "三昧", "ko": "삼매", "vi": "Tam-muội", "bo": "ཏིང་ངེ་འཛིན", "th": "สมาธิ", "hi": "समाधि"}),
+    ("菩提心", "菩提心（觉悟之心）", "bodhicitta (mind of awakening)", {"bo": "བྱང་ཆུབ་ཀྱི་སེམས", "hi": "बोधिचित्त", "ru": "бодхичитта"}),
+    ("菩提", "菩提（觉悟）", "bodhi (awakening)", {"bo": "བྱང་ཆུབ", "hi": "बोधि", "ru": "бодхи"}),
+    ("般涅槃", "般涅槃（入灭）", "parinirvāṇa", {"bo": "ཡོངས་སུ་མྱ་ངན་ལས་འདས་པ", "hi": "परिनिर्वाण"}),
+    ("涅槃", "涅槃", "nirvāṇa", {"bo": "མྱ་ངན་ལས་འདས་པ", "hi": "निर्वाण", "ru": "нирвана"}),
+    ("法界", "法界", "dharmadhātu (realm of reality)", {"bo": "ཆོས་ཀྱི་དབྱིངས", "hi": "धर्मधातु"}),
+    ("真如", "真如", "tathatā (thusness)", {"bo": "དེ་བཞིན་ཉིད", "hi": "तथता"}),
+    ("法輪", "法轮", "dharmacakra (Wheel of the Dharma)", {"bo": "ཆོས་ཀྱི་འཁོར་ལོ", "hi": "धर्मचक्र"}),
+    ("法身", "法身", "dharmakāya", {"bo": "ཆོས་ཀྱི་སྐུ", "hi": "धर्मकाय"}),
+    ("神通", "神通", "abhijñā (supernormal powers)", {"bo": "མངོན་པར་ཤེས་པ", "hi": "अभिज्ञा"}),
+    ("阿羅漢", "阿罗汉", "arhat", {"bo": "དགྲ་བཅོམ་པ", "hi": "अर्हत्", "ru": "архат"}),
+    ("辟支佛", "辟支佛（独觉）", "pratyekabuddha", {"bo": "རང་སངས་རྒྱས", "hi": "प्रत्येकबुद्ध"}),
+    ("緣覺", "缘觉（独觉）", "pratyekabuddha", {"bo": "རང་སངས་རྒྱས", "hi": "प्रत्येकबुद्ध"}),
+    ("聲聞", "声闻", "śrāvaka", {"bo": "ཉན་ཐོས", "hi": "श्रावक"}),
+    ("苾芻尼", "比丘尼", "bhikṣuṇī", {"bo": "དགེ་སློང་མ", "hi": "भिक्षुणी"}),
+    ("比丘尼", "比丘尼", "bhikṣuṇī", {"bo": "དགེ་སློང་མ", "hi": "भिक्षुणी"}),
     ("苾芻", "比丘", "bhikṣu", {"bo": "དགེ་སློང", "th": "ภิกษุ", "hi": "भिक्षु"}),
     ("比丘", "比丘", "bhikṣu", {"bo": "དགེ་སློང", "th": "ภิกษุ", "hi": "भिक्षु"}),
+    ("優婆塞", "优婆塞（在家男居士）", "upāsaka (layman)", {"bo": "དགེ་བསྙེན", "hi": "उपासक"}),
+    ("優婆夷", "优婆夷（在家女居士）", "upāsikā (laywoman)", {"bo": "དགེ་བསྙེན་མ", "hi": "उपासिका"}),
+    ("沙門", "沙门", "śramaṇa", {"bo": "དགེ་སྦྱོང", "hi": "श्रमण"}),
+    ("婆羅門", "婆罗门", "brāhmaṇa", {"bo": "བྲམ་ཟེ", "hi": "ब्राह्मण"}),
     ("善男子", "善男子", "son of noble family", {"bo": "རིགས་ཀྱི་བུ"}),
     ("善女人", "善女人", "daughter of noble family", {"bo": "རིགས་ཀྱི་བུ་མོ"}),
-    ("窣堵波", "佛塔（窣堵波）", "stūpa", {"bo": "མཆོད་རྟེན", "hi": "स्तूप"}),
-    ("曼荼羅", "曼荼罗（坛城）", "maṇḍala", {"bo": "དཀྱིལ་འཁོར", "hi": "मण्डल"}),
-    ("五逆", "五逆重罪", "five heinous offenses (ānantarya-karma)", {"bo": "མཚམས་མེད་ལྔ"}),
+    # ── Karma, Afflictions & Cosmology (Anti-Abrahamic Guard Anchors) ──
     ("五無間業", "五无间重罪", "five offenses of immediate retribution (ānantarya-karma)", {"bo": "མཚམས་མེད་ལྔ"}),
+    ("五逆", "五逆重罪", "five heinous offenses (ānantarya-karma)", {"bo": "མཚམས་མེད་ལྔ", "hi": "पञ्चानन्तर्य-कर्म"}),
+    ("十惡", "十恶业", "ten unwholesome deeds (daśākuśala-karma)", {"bo": "མི་དགེ་བ་བཅུ", "hi": "दश अकुशल कर्म"}),
+    ("四重", "四重根本戒罪", "four grave transgressions (pārājika)", {"bo": "ཕམ་པ་བཞི"}),
     ("三惡趣", "三恶道（地狱、饿鬼、畜生）", "three lower realms", {"bo": "ངན་སོང་གསུམ"}),
     ("三惡道", "三恶道（地狱、饿鬼、畜生）", "three lower realms", {"bo": "ངན་སོང་གསུམ"}),
-    ("罪障", "罪障", "karmic obscurations / transgressions", {"bo": "ལས་ཀྱི་སྒྲིབ་པ"}),
-    ("業障", "业障", "karmic obscurations", {"bo": "ལས་ཀྱི་སྒྲིབ་པ"}),
-    ("有情", "有情众生", "sentient beings", {"bo": "སེམས་ཅན"}),
-    ("眾生", "众生", "sentient beings", {"bo": "སེམས་ཅན"}),
-    ("諸天", "诸天众", "devas (celestial beings)", {"bo": "ལྷ་རྣམས"}),
-    ("藥叉", "药叉", "yakṣa", {}),
-    ("羅剎", "罗刹", "rākṣasa", {}),
-    ("阿蘇羅", "阿修罗", "asura", {}),
-    ("乾闥婆", "乾闼婆", "gandharva", {}),
-    ("緊那羅", "紧那罗", "kiṃnara", {}),
-    ("摩睺羅伽", "摩睺罗伽", "mahoraga", {}),
-    ("阿僧祇", "阿僧祇（无数）", "asaṃkhyeya (innumerable)", {}),
-    ("俱胝", "俱胝（千万）", "koṭi", {}),
-    ("那庾多", "那庾多", "nayuta", {}),
+    ("罪障", "罪障", "karmic obscurations and transgressions", {"bo": "སྡིག་སྒྲིབ", "ru": "кармические омрачения"}),
+    ("業障", "业障", "karmic obscurations", {"bo": "ལས་ཀྱི་སྒྲིབ་པ", "ru": "кармические препятствия"}),
+    ("煩惱", "烦恼", "kleśa (afflictions)", {"bo": "ཉོན་མོངས", "hi": "क्लेश"}),
+    ("無明", "无明", "avidyā (ignorance)", {"bo": "མ་རིག་པ", "hi": "अविद्या"}),
+    ("懺悔", "忏悔", "confession and repentance", {"bo": "བཤགས་པ"}),
+    ("迴向", "回向", "pariṇāmanā (dedication of merit)", {"bo": "བསྔོ་བ", "hi": "परिणामना"}),
+    ("有情", "有情众生", "sentient beings", {"bo": "སེམས་ཅན", "ru": "живые существа", "mn": "амьтан"}),
+    ("眾生", "众生", "sentient beings", {"bo": "སེམས་ཅན", "ru": "живые существа", "mn": "хамаг амьтан"}),
+    ("天龍八部", "天龙八部", "eight classes of celestial and non-human beings", {"bo": "ལྷ་ཀླུ་སྡེ་བརྒྱད"}),
+    ("四大天王", "四大天王", "Four Heavenly Kings (Cāturmahārājika)", {"bo": "རྒྱལ་ཆེན་བཞི"}),
+    ("諸天", "诸天众", "devas (celestial beings)", {"bo": "ལྷ་རྣམས", "ru": "дэвы (небожители)"}),
+    ("帝釋", "帝释天", "Śakra, Lord of the Devas", {"bo": "བརྒྱ་བྱིན", "hi": "शक्र"}),
+    ("大梵天", "大梵天王", "Mahābrahmā", {"bo": "ཚངས་པ་ཆེན་པོ", "hi": "महाब्रह्मा"}),
+    ("阿鼻地獄", "阿鼻地狱（无间地狱）", "Avīci hell", {"bo": "མནར་མེད་པའི་དམྱལ་བ", "hi": "अवीचि नरक"}),
+    ("地獄", "地狱", "naraka (hell realm)", {"bo": "དམྱལ་བ", "hi": "नरक"}),
+    ("餓鬼", "饿鬼", "preta (hungry ghost)", {"bo": "ཡི་དྭགས", "hi": "प्रेत"}),
+    ("傍生", "畜生道（旁生）", "animal realm", {"bo": "དུད་འགྲོ"}),
+    ("藥叉", "药叉", "yakṣa", {"bo": "གནོད་སྦྱིན", "hi": "यक्ष"}),
+    ("羅剎", "罗刹", "rākṣasa", {"bo": "སྲིན་པོ", "hi": "राक्षस"}),
+    ("阿蘇羅", "阿修罗", "asura", {"bo": "ལྷ་མ་ཡིན", "hi": "असुर"}),
+    ("阿修羅", "阿修罗", "asura", {"bo": "ལྷ་མ་ཡིན", "hi": "असुर"}),
+    ("乾闥婆", "乾闼婆", "gandharva", {"bo": "དྲི་ཟ", "hi": "गन्धर्व"}),
+    ("緊那羅", "紧那罗", "kiṃnara", {"bo": "མིའམ་ཅི", "hi": "किन्नर"}),
+    ("摩睺羅伽", "摩睺罗伽", "mahoraga", {"bo": "ལྟོ་འཕྱེ་ཆེན་པོ", "hi": "महोरग"}),
     ("三千大千世界", "三千大千世界", "trichiliocosm (billion-fold world system)", {"bo": "སྟོང་གསུམ་གྱི་སྟོང་ཆེན་པོའི་འཇིག་རྟེན་གྱི་ཁམས"}),
-    ("釋迦牟尼", "释迦牟尼", "Śākyamuni", {}),
-    ("觀世音", "观世音", "Avalokiteśvara", {}),
-    ("觀自在", "观自在", "Avalokiteśvara", {}),
-    ("文殊師利", "文殊师利", "Mañjuśrī", {}),
-    ("曼殊室利", "曼殊室利（文殊师利）", "Mañjuśrī", {}),
-    ("普賢", "普贤", "Samantabhadra", {}),
-    ("地藏", "地藏", "Kṣitigarbha", {}),
-    ("藥師琉璃光", "药师琉璃光", "Bhaiṣajyaguru Vaiḍūryaprabha", {}),
-    ("阿彌陀", "阿弥陀", "Amitābha", {}),
-    ("毘盧遮那", "毗卢遮那", "Vairocana", {}),
-    ("大隨求", "大随求", "Mahāpratisarā", {}),
-    ("佛頂尊勝", "佛顶尊胜", "Uṣṇīṣavijayā", {}),
-    ("不空羂索", "不空罥索", "Amoghapāśa", {}),
-    ("準提", "准提", "Cundī", {}),
-    ("金剛薩埵", "金刚萨埵", "Vajrasattva", {}),
+    ("祇樹給孤獨園", "祇树给孤独园", "Jeta's Grove, Anāthapiṇḍada's Park", {"bo": "རྒྱལ་བུ་རྒྱལ་བྱེད་ཀྱི་ཚལ་མགོན་མེད་ཟས་སྦྱིན་གྱི་ཀུན་དགའ་ར་བ"}),
+    ("給孤獨園", "给孤独园", "Anāthapiṇḍada's Park (Jetavana)", {"bo": "མགོན་མེད་ཟས་སྦྱིན་གྱི་ཀུན་དགའ་ར་བ"}),
+    ("舍衛國", "舍卫国", "Śrāvastī", {"bo": "མཉན་ཡོད", "hi": "श्रावस्ती"}),
+    ("王舍城", "王舍城", "Rājagṛha", {"bo": "རྒྱལ་པོའི་ཁབ", "hi": "राजगृह"}),
+    ("耆闍崛山", "灵鹫山（耆阇崛山）", "Vulture Peak (Gṛdhrakūṭa)", {"bo": "བྱ་རྒོད་ཕུང་པོའི་རི", "hi": "गृध्रकूट"}),
+    ("極樂世界", "极乐世界", "Sukhāvatī (Land of Utmost Bliss)", {"bo": "བདེ་བ་ཅན་གྱི་ཞིང་ཁམས", "hi": "सुखावती"}),
+    ("須彌山", "须弥山", "Mount Sumeru", {"bo": "རི་རབ", "hi": "सुमेरु पर्वत"}),
+    ("閻浮提", "阎浮提（南赡部洲）", "Jambudvīpa", {"bo": "འཛམ་བུའི་གླིང", "hi": "जम्बूद्वीप"}),
+    ("阿僧祇", "阿僧祇（无数）", "asaṃkhyeya (innumerable)", {"bo": "གྲངས་མེད", "hi": "असंख्येय"}),
+    ("俱胝", "俱胝（千万）", "koṭi", {"bo": "བྱེ་བ", "hi": "कोटि"}),
+    ("那庾多", "那庾多", "nayuta", {"bo": "ཁྲག་ཁྲིག", "hi": "नयुत"}),
 )
+
+_SORTED_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = tuple(
+    sorted(BUDDHIST_GLOSSARY, key=lambda item: len(item[0]), reverse=True)
+)
+
 
 
 # ==============================================================================
@@ -560,6 +639,47 @@ def select_model_plan(
                 temperature=0.20,
                 top_p=0.85,
             )
+    elif 0.0 < vram_gb < 20.0:
+        # Tier T4: 15–16 GiB VRAM safe routing (avoids OOM on free/T4 Colab)
+        zh_cfg = ModelStageConfig(
+            stage="zh-modern",
+            model_label="Qwen3.5-9B-Q6_K",
+            hf_repo="unsloth/Qwen3.5-9B-GGUF",
+            hf_files=("Qwen3.5-9B-Q6_K.gguf",),
+            slots=4,
+            per_slot_ctx=4096,
+            thinking_mode="enable_thinking_false",
+            no_system_role=False,
+            repeat_penalty=1.04,
+            temperature=0.15,
+            top_p=0.85,
+        )
+        en_cfg = ModelStageConfig(
+            stage="en",
+            model_label="Mitra-Translate-Qwen3.5-9.0B-Q6_K",
+            hf_repo="christian-steinert/mitra-qwen35-translate-GGUF",
+            hf_files=("Mitra-Translate-Qwen3.5-9.0B-Q6_K.gguf",),
+            slots=4,
+            per_slot_ctx=4096,
+            thinking_mode="enable_thinking_false",
+            no_system_role=False,
+            repeat_penalty=1.05,
+            temperature=0.10,
+            top_p=0.85,
+        )
+        world_cfg = ModelStageConfig(
+            stage="world26",
+            model_label="Qwen3.5-9B-Q6_K",
+            hf_repo="unsloth/Qwen3.5-9B-GGUF",
+            hf_files=("Qwen3.5-9B-Q6_K.gguf",),
+            slots=4,
+            per_slot_ctx=4096,
+            thinking_mode="enable_thinking_false",
+            no_system_role=False,
+            repeat_penalty=1.05,
+            temperature=0.20,
+            top_p=0.85,
+        )
     else:
         # Tier L: L4 24GB emergency fallback
         zh_cfg = ModelStageConfig(
@@ -593,7 +713,7 @@ def select_model_plan(
 
 
 # ==============================================================================
-# 3. Output Sanitization & Fast Inline Academic QA Gate
+# 3. Output Sanitization & Publication-Grade Inline Academic QA Gate
 # ==============================================================================
 
 THINK_BLOCK_RE = re.compile(
@@ -613,6 +733,22 @@ REFUSAL_STUB_RE = re.compile(
     r"|I['’]m\s+sorry,\s+I\s+cannot",
     re.I,
 )
+PROMPT_META_LEAK_RE = re.compile(
+    r"Эрдэмтэн\s+Загварын\s+Гарчиг"
+    r"|Render\s+as\s+a\s+concise\s+academic\s+title"
+    r"|Whole-Scripture\s+Context\s*&\s*Unified\s+Glossary"
+    r"|DO\s+NOT\s+translate\s+this\s+(?:header|context)"
+    r"|Read-only\s+(?:reference|preceding\s+context)"
+    r"|Output\s+ONLY\s+the\s+[A-Za-z ]+\s+translation",
+    re.I,
+)
+MARKDOWN_BOLD_RE = re.compile(r"\*\*([^*\n]{1,180})\*\*")
+MARKDOWN_ITALIC_RE = re.compile(r"(?<!\*)\*([^*\n]{1,180})\*(?!\*)")
+PREAMBLE_STRIP_RE = re.compile(
+    r"^(?:(?:Here\s+is\s+the\s+translation|Translation|Modern\s+Chinese\s+translation|白话译文|译文|翻译如下)\s*[:：]\s*\n?)",
+    re.I,
+)
+
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ebef]")
 KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff]")
 HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
@@ -620,6 +756,20 @@ CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
 ARABIC_RE = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]")
 LATIN_RE = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
 TRAD_MONGOLIAN_RE = re.compile(r"[\u1800-\u18af]")
+UK_SPECIFIC_RE = re.compile(r"[іїєґІЇЄҐ]")
+DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
+NE_STOPWORDS_RE = re.compile(r"(?:छ|छन्|पनि|गर्ने|हुने|र|मा|लाई|बाट|को|का|की|तथा|यदि|भने|गरेमा|हुन्छ|गर्दछ)")
+HI_ONLY_RE = re.compile(r"(?:है|हैं|में|और|द्वारा|होता)")
+MAJOR_INDIC_TERM_SRC_RE = re.compile(
+    r"(?:釋迦牟尼|觀世音|觀自在|陀羅尼|如來|三摩地|阿耨多羅|窣堵波|曼荼羅|波羅蜜|菩薩摩訶薩)"
+)
+IAST_DIACRITIC_RE = re.compile(r"[āīūṛṝḷṃṁḥṅñṭḍṇśṣĀĪŪṚṂḤŚṢ]")
+SUBSTANTIAL_INLINE_NOTE_RE = re.compile(r"[(（]([^()（）]{12,})[)）]")
+
+# Strictly Traditional-only characters (zero valid Simplified Chinese characters)
+TRADITIONAL_ONLY_CHARS: frozenset[str] = frozenset(
+    "說經無為與來從當應眾薩羅華嚴廣圓滿礙隨觀護願證轉極樂淨國聽聞讚歎養禮歸靈驗災難獄總攝衛稱號憶帶開離處種諸這們時過還進對點問學發義體實譯會書讀寫講論語詞達遠邊雜雲電風飛馬魚鳥龍龜齊齒齡寶莊蓮頂勝億萬滅壽盡煩惱業報懺恆彌藥師釋誦爾復見現親愛惡聖賢聲緣覺諦門間長頭顏類顯餘饒髮鬥鬧鬱魎黨呪廻衞覩甞慙堦墖麤闗鬪聼躰叅恠刼寚"
+)
 
 SCRIPT_REGEX_BY_LANG: dict[str, re.Pattern[str]] = {
     "th": re.compile(r"[\u0e00-\u0e7f]"),
@@ -633,9 +783,66 @@ SCRIPT_REGEX_BY_LANG: dict[str, re.Pattern[str]] = {
     "ta": re.compile(r"[\u0b80-\u0bff]"),
 }
 
+# Unrelated Indic/SE-Asian/Tibetan script contamination guard (e.g. Oriya U+0B3E inside Tibetan `bo`!)
+_UNRELATED_INDIC_BLOCKS: dict[str, str] = {
+    "devanagari": r"\u0900-\u097f",
+    "bengali": r"\u0980-\u09ff",
+    "gurmukhi": r"\u0a00-\u0a7f",
+    "gujarati": r"\u0a80-\u0aff",
+    "oriya": r"\u0b00-\u0b7f",
+    "tamil": r"\u0b80-\u0bff",
+    "telugu": r"\u0c00-\u0c7f",
+    "kannada": r"\u0c80-\u0cff",
+    "malayalam": r"\u0d00-\u0d7f",
+    "sinhala": r"\u0d80-\u0dff",
+    "thai": r"\u0e00-\u0e7f",
+    "lao": r"\u0e80-\u0eff",
+    "tibetan": r"\u0f00-\u0fff",
+    "myanmar": r"\u1000-\u109f",
+    "khmer": r"\u1780-\u17ff",
+}
+_OWN_INDIC_BLOCK: dict[str, str] = {
+    "hi": "devanagari",
+    "ne": "devanagari",
+    "ta": "tamil",
+    "si": "sinhala",
+    "th": "thai",
+    "lo": "lao",
+    "bo": "tibetan",
+    "my": "myanmar",
+    "km": "khmer",
+}
+FOREIGN_SCRIPT_CONTAM_BY_LANG: dict[str, re.Pattern[str]] = {}
+for _lg in STATIC_DB_LANG_CODES:
+    _own = _OWN_INDIC_BLOCK.get(_lg)
+    _bad_ranges = "".join(rng for blk, rng in _UNRELATED_INDIC_BLOCKS.items() if blk != _own)
+    FOREIGN_SCRIPT_CONTAM_BY_LANG[_lg] = re.compile(f"[{_bad_ranges}]")
+
+# Strict word-boundary Abrahamic distortion guard (mirrors scripts/verify_translations_qa.py)
+ABRAHAMIC_PATTERNS: dict[str, list[re.Pattern[str]]] = {
+    "en": [
+        re.compile(r"\b(?:sins?|sinners?|sinful|souls?)\b", re.I),
+        re.compile(r"(?<!\w)God(?!\w)"),
+        re.compile(r"\b(?:heavenly\s+father|almighty\s+god|hellfire)\b", re.I),
+    ],
+    "fr": [re.compile(r"\b(?:péchés?|pécheurs?|âmes?)\b", re.I), re.compile(r"(?<!\w)Dieu(?!\w)")],
+    "de": [re.compile(r"\b(?:Sünden?|Sünder|Seelen?)\b"), re.compile(r"(?<!\w)Gott(?!\w)")],
+    "es": [re.compile(r"\b(?:pecados?|pecadores?|almas?)\b", re.I), re.compile(r"(?<!\w)Dios(?!\w)")],
+    "pt": [re.compile(r"\b(?:pecados?|pecadores?|almas?)\b", re.I), re.compile(r"(?<!\w)Deus(?!\w)")],
+    "it": [re.compile(r"\b(?:peccat[oi]|peccator[ei]|anim[ae])\b", re.I), re.compile(r"(?<!\w)Dio(?!\w)")],
+    "ru": [re.compile(r"\b(?:грех[а-я]*|душ[аеиуой])\b", re.I), re.compile(r"(?<!\w)Бог[аеуом]?(?!\w)")],
+    "uk": [re.compile(r"\b(?:гріх[а-яіїєґ]*|душ[аеіуою])\b", re.I), re.compile(r"(?<!\w)Бог[аеуом]?(?!\w)")],
+    "ar": [re.compile(r"(?:الله|خطيئة|الخطايا|روح\s+خالدة)")],
+    "id": [re.compile(r"\b(?:Tuhan|dosa\s+asal)\b")],
+    "ms": [re.compile(r"\b(?:Tuhan|dosa\s+asal)\b")],
+    "nl": [re.compile(r"\b(?:zonden?|zondaars?|zielen?)\b", re.I), re.compile(r"(?<!\w)God(?!\w)")],
+    "pl": [re.compile(r"\b(?:grzech[a-złąćęńóśźż]*|dusz[aeyąę])\b", re.I), re.compile(r"(?<!\w)Bóg(?!\w)")],
+    "tr": [re.compile(r"\b(?:günah[a-zçğıöşü]*)\b", re.I), re.compile(r"(?<!\w)Allah(?!\w)")],
+}
+
 
 def sanitize_model_output(raw: str, *, lang: str) -> str:
-    """Strip any stray reasoning tags, outer markdown code fences, and bidi override chars."""
+    """Strip stray reasoning tags, markdown emphasis/fences, preambles, bidi overrides, and foreign quotes."""
     text = THINK_BLOCK_RE.sub("", raw or "")
     text = SPECIAL_TOKEN_RE.sub("", text)
     text = BIDI_OVERRIDE_RE.sub("", text)
@@ -644,6 +851,16 @@ def sanitize_model_output(raw: str, *, lang: str) -> str:
         lines = text.splitlines()
         if len(lines) >= 2 and lines[-1].strip() == "```":
             text = "\n".join(lines[1:-1]).strip()
+    text = PREAMBLE_STRIP_RE.sub("", text).strip()
+    # Strip stray Markdown bold/italic wrappers (`**text**` / `*text*`) from plain-text outputs
+    text = MARKDOWN_BOLD_RE.sub(r"\1", text)
+    text = MARKDOWN_ITALIC_RE.sub(r"\1", text)
+    # Normalize stray Chinese title brackets in non-CJK target scripts (e.g. Mongolian `(《...»)`!)
+    if lang not in ("zh-modern", "ja", "ko"):
+        if lang in ("ru", "uk", "mn", "fr", "ar"):
+            text = text.replace("《", "«").replace("》", "»").replace("「", "«").replace("」", "»").replace("『", "«").replace("』", "»")
+        else:
+            text = text.replace("《", '"').replace("》", '"').replace("「", '"').replace("」", '"').replace("『", '"').replace("』", '"')
     # Strip occasional leading/trailing quotes emitted around single-paragraph translations
     if len(text) >= 2 and text[0] == text[-1] and text[0] in ('"', "'"):
         if text.count(text[0]) == 2:
@@ -658,10 +875,17 @@ def fast_inline_qa_check(
     lang: str,
     kind: str,
     is_meta: bool = False,
+    is_gatha: bool = False,
+    strict_soft: bool = False,
 ) -> tuple[bool, str]:
     """
-    Lightweight per-paragraph quality gate run immediately after inference so bad
+    Publication-grade per-paragraph quality gate run immediately after inference so bad
     outputs trigger single-paragraph corrective retries before writing `.json.gz`.
+
+    When `strict_soft=False`, checks ONLY hard fail-closed invariants.
+    When `strict_soft=True`, also enforces publication-grade excellence gates (zero flattened
+    gāthās, zero Abrahamic distortions, zero dropped inline notes, low Traditional residue in
+    `zh-modern`, authentic `uk`/`ne` markers, and IAST diacritics in `en`).
     """
     cleaned = (trans_text or "").strip()
     if not cleaned:
@@ -670,6 +894,8 @@ def fast_inline_qa_check(
         return False, "special_token_leak"
     if REFUSAL_STUB_RE.search(cleaned):
         return False, "refusal_or_stub"
+    if PROMPT_META_LEAK_RE.search(cleaned):
+        return False, "prompt_meta_leak"
     if "```json" in cleaned.lower() or '"translations":' in cleaned:
         return False, "json_wrapper_leak"
 
@@ -680,6 +906,13 @@ def fast_inline_qa_check(
     if lang not in ("zh-modern", "ja", "ko"):
         if out_cjk >= 6 or (out_cjk >= 2 and out_cjk / max(1, len(cleaned)) > 0.15):
             return False, f"cjk_leak({out_cjk})"
+
+    # Hard check: unrelated Indic/Tibetan/SE-Asian foreign-script contamination (e.g. Oriya in Tibetan!)
+    foreign_re = FOREIGN_SCRIPT_CONTAM_BY_LANG.get(lang)
+    if foreign_re is not None and foreign_re.search(cleaned):
+        bad_ch = foreign_re.search(cleaned)
+        code_pt = f"U+{ord(bad_ch.group(0)):04X}" if bad_ch else "?"
+        return False, f"foreign_script_contamination({code_pt})"
 
     # Language-family script verification on substantial prose & headings
     if src_cjk >= 4 and len(cleaned) >= 4:
@@ -718,8 +951,9 @@ def fast_inline_qa_check(
                 return False, f"missing_latin_{lang}"
 
     # Hard length-ratio guard on medium/long prose paragraphs
-    if not is_meta and kind == "t" and len(src_text.strip()) >= 60:
-        ratio = len(cleaned) / max(1, len(src_text.strip()))
+    s_strip = src_text.strip()
+    if not is_meta and kind == "t" and len(s_strip) >= 60:
+        ratio = len(cleaned) / max(1, len(s_strip))
         if lang == "zh-modern":
             if ratio < 0.55 or ratio > 6.5:
                 return False, f"ratio_out_of_bounds({ratio:.2f})"
@@ -730,11 +964,64 @@ def fast_inline_qa_check(
             if ratio < 0.70 or ratio > 18.0:
                 return False, f"ratio_out_of_bounds({ratio:.2f})"
 
+    # Hard check for `zh-modern`: reject verbatim Classical echo & heavy Traditional residue
+    if lang == "zh-modern" and not is_meta and kind == "t" and len(s_strip) >= 40:
+        if cleaned == s_strip:
+            return False, "verbatim_classical_echo"
+        if out_cjk >= 30:
+            trad_cnt = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
+            if trad_cnt / max(1, out_cjk) > 0.12:
+                return False, f"excessive_traditional_residue({trad_cnt}/{out_cjk})"
+
+    if not strict_soft:
+        return True, ""
+
+    # ── Publication-Grade Soft Excellence Gates (drive automatic corrective retries!) ──
+    # 1. Flattened gāthā check
+    if is_gatha and not is_meta and kind == "t" and len(s_strip) >= 80 and "\n" not in cleaned:
+        return False, "soft:flattened_gatha"
+
+    # 2. Abrahamic distortion check across all European / Russian / Arabic / SE-Asian languages
+    if lang in ABRAHAMIC_PATTERNS:
+        for pat in ABRAHAMIC_PATTERNS[lang]:
+            m = pat.search(cleaned)
+            if m:
+                return False, f"soft:abrahamic_term({m.group(0)})"
+
+    # 3. Dropped substantial inline parenthetical note check
+    if not is_meta and kind == "t" and SUBSTANTIAL_INLINE_NOTE_RE.search(s_strip):
+        if not any(ch in cleaned for ch in "()（）[]【】"):
+            return False, "soft:dropped_inline_note"
+
+    # 4. `zh-modern` strict simplified & vernacular expansion check
+    if lang == "zh-modern" and not is_meta and kind == "t":
+        if out_cjk >= 25:
+            trad_cnt = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
+            if trad_cnt / max(1, out_cjk) > 0.03:
+                return False, f"soft:zh_trad_residue({trad_cnt}/{out_cjk})"
+        if len(s_strip) >= 60:
+            ratio = len(cleaned) / max(1, len(s_strip))
+            if ratio < 0.96:
+                return False, f"soft:zh_short_ratio({ratio:.2f})"
+
+    # 5. Authentic Ukrainian / Nepali / English IAST checks
+    if lang == "uk" and not is_meta:
+        cyr_cnt = len(CYRILLIC_RE.findall(cleaned))
+        if cyr_cnt >= 60 and not UK_SPECIFIC_RE.search(cleaned):
+            return False, "soft:uk_missing_native_letters"
+    elif lang == "ne" and not is_meta:
+        dev_cnt = len(DEVANAGARI_RE.findall(cleaned))
+        if dev_cnt >= 80 and not NE_STOPWORDS_RE.search(cleaned) and len(HI_ONLY_RE.findall(cleaned)) >= 2:
+            return False, "soft:ne_hindi_drift"
+    elif lang == "en" and not is_meta and len(s_strip) >= 60:
+        if MAJOR_INDIC_TERM_SRC_RE.search(s_strip) and not IAST_DIACRITIC_RE.search(cleaned):
+            return False, "soft:en_missing_iast"
+
     return True, ""
 
 
 # ==============================================================================
-# 4. Glossary Matching & Academic Prompt Construction (All 3 Tracks)
+# 4. Longest-Match Glossary, Step 0 Whole-Sutra Context Card & Prompt Builders
 # ==============================================================================
 
 LATIN_SCRIPT_WORLD_LANGS: frozenset[str] = frozenset(
@@ -745,16 +1032,21 @@ NON_LATIN_SCRIPT_LANGS: frozenset[str] = frozenset(
 )
 
 
-def match_glossary_terms(source_text: str, lang: str, max_terms: int = 16) -> list[tuple[str, str]]:
+def match_glossary_terms(source_text: str, lang: str, max_terms: int = 20) -> list[tuple[str, str]]:
     """
-    Select context-relevant Buddhist glossary pairs appearing in `source_text`.
-    NEVER injects English glossary strings into non-Latin script languages (`ja`, `ar`, `mn`, etc.)
-    because dedicated MT models (`Hy-MT3`) obey glossary strings literally!
+    Select context-relevant Buddhist glossary pairs appearing in `source_text` using
+    longest-match-first span masking so compound terms (`三昧耶` samaya, `母陀羅尼`
+    mātṛkā-dhāraṇī, `波羅蜜多`, `菩薩摩訶薩`) NEVER suffer false substring matches (`三昧` samādhi).
+    NEVER injects English glossary strings into non-Latin script languages (`ja`, `ar`, `mn`, `bo`, etc.).
     """
     matched: list[tuple[str, str]] = []
-    for lzh, zh_mod, en_term, asian in BUDDHIST_GLOSSARY:
-        if lzh not in source_text:
+    remaining = source_text or ""
+    for lzh, zh_mod, en_term, asian in _SORTED_GLOSSARY:
+        if lzh not in remaining:
             continue
+        # Mask matched span FIRST so even if a compound has no native entry for `lang`,
+        # a misleading shorter sub-term (like `三昧` inside `三昧耶`) can NEVER hijack it!
+        remaining = remaining.replace(lzh, "\x00" * len(lzh))
         if lang == "zh-modern":
             target = zh_mod
         elif lang == "en":
@@ -762,10 +1054,9 @@ def match_glossary_terms(source_text: str, lang: str, max_terms: int = 16) -> li
         elif lang in asian:
             target = asian[lang]
         elif lang in LATIN_SCRIPT_WORLD_LANGS:
-            # Strip English parenthetical explanations so French/German/Spanish receive pure IAST/proper nouns only
+            # Strip English parenthetical explanations so European langs receive pure IAST/proper nouns only
             pure = re.sub(r"\s*\([^)]*\)", "", en_term).strip()
-            # Keep only single-word / proper-noun IAST terms (skip multi-word English phrases)
-            if not pure or " " in pure and not any(ch in pure for ch in "āīūṛṝḷṃṁḥṅñṭḍṇśṣĀĪŪŚ"):
+            if not pure or (" " in pure and not any(ch in pure for ch in "āīūṛṝḷṃṁḥṅñṭḍṇśṣĀĪŪŚ")):
                 continue
             target = pure
         else:
@@ -777,6 +1068,178 @@ def match_glossary_terms(source_text: str, lang: str, max_terms: int = 16) -> li
     return matched
 
 
+def build_whole_sutra_digest(record: dict[str, Any], max_chars: int = 9000) -> str:
+    """Short/medium sutras are read in full; long sutras extract 35% opening + 45% 6-slice body + 20% closing."""
+    passthrough = {int(k) for k in (record.get("passthrough") or {}).keys()}
+    prose_parts = [
+        f"[p{i}{'·题' if k == 'h' else ''}] {t.strip()}"
+        for i, (k, t) in enumerate(record.get("paragraphs") or [])
+        if k != "d" and i not in passthrough and t.strip()
+    ]
+    full_text = "\n".join(prose_parts)
+    if len(full_text) <= max_chars:
+        return full_text
+
+    head_budget = int(max_chars * 0.35)
+    mid_budget = int(max_chars * 0.45)
+    tail_budget = max_chars - head_budget - mid_budget
+
+    head = full_text[:head_budget]
+    tail = full_text[-tail_budget:]
+    middle_pool = full_text[head_budget : max(head_budget, len(full_text) - tail_budget)]
+    if middle_pool:
+        n_slices = 6
+        per_slice = max(200, mid_budget // n_slices)
+        step = max(1, len(middle_pool) // n_slices)
+        mids = [middle_pool[k * step : k * step + per_slice] for k in range(n_slices)]
+        mid_str = "\n...\n".join(mids)
+    else:
+        mid_str = ""
+    return f"{head}\n\n[...全经中段均衡节选...]\n{mid_str}\n\n[...全经流通分结尾...]\n{tail}"
+
+
+def ensure_scripture_context_card(
+    record: dict[str, Any],
+    *,
+    context_card_dir: pathlib.Path | None,
+    api_base: str | None = None,
+    cfg: ModelStageConfig | None = None,
+) -> dict[str, Any] | None:
+    """
+    Load a cached Step 0 Whole-Scripture Philological Context Card, or generate one using
+    a general reasoning/scholarly LLM (Pass 1 flagship model — NEVER an MT-only model).
+    """
+    if context_card_dir is None:
+        return None
+    cid = record["id"]
+    context_card_dir.mkdir(parents=True, exist_ok=True)
+    card_path = context_card_dir / f"{cid}.json"
+    if card_path.is_file():
+        try:
+            cached = json.loads(card_path.read_text(encoding="utf-8"))
+            if isinstance(cached, dict) and (cached.get("summaryZh") or cached.get("summaryEn")):
+                return cached
+        except Exception:
+            pass
+
+    if not api_base or cfg is None:
+        return None
+
+    digest = build_whole_sutra_digest(record, max_chars=9000)
+    prompt = (
+        f"请先通读以下佛经《{record.get('title', '')}》（编号 {cid}，译者：{record.get('byline', '')}）全文/全经脉络，"
+        "在逐段翻译前提炼一份高度精准、可供传世学术译本使用的《全经宏观语境与统一术语卡》，"
+        "以确保后续 28 国语言逐段翻译时人物名号、核心法门、密教名相与上下文指代高度统一。\n"
+        "请严格只输出一个合法 JSON 对象（严禁 Markdown 围栏或解释）：\n"
+        '{"summaryZh":"一句话概括全经缘起与核心法门(<=90字)",'
+        '"summaryEn":"One-sentence scholarly BDK/84000 English overview of the sutra setting and core teaching",'
+        '"tone":"文风基调(如庄严密教大乘经体/般若典雅对谈体)",'
+        '"speakers":[{"lzh":"原文名号","zh":"白话统一译名","en":"Scholarly IAST/English Name","role":"角色"}],'
+        '"glossary":[{"lzh":"本经高频专词","zh":"白话统一译法","en":"Canonical English/IAST"}]}\n'
+        "要求：speakers 最多 10 条、glossary 最多 16 条，只收录本经真正出现的关键名号与核心法数，严禁杜撰。\n\n"
+        f"【经文内容】\n{digest}"
+    )
+    msgs = (
+        [{"role": "user", "content": prompt}]
+        if getattr(cfg, "no_system_role", False)
+        else [
+            {
+                "role": "system",
+                "content": "你是大藏经文献学与多语学术翻译总编审。先通读全经提炼精准的 JSON 语境与术语卡，严禁幻觉与思考标签。",
+            },
+            {"role": "user", "content": prompt},
+        ]
+    )
+
+    for attempt in range(2):
+        try:
+            raw = call_chat_completion(
+                api_base=api_base,
+                model_alias=cfg.model_label,
+                messages=msgs,
+                thinking_mode=cfg.thinking_mode,
+                temperature=0.1,
+                top_p=0.85,
+                repeat_penalty=1.03,
+                max_tokens=1100,
+                timeout_sec=180.0,
+            )
+            obj = parse_json_object_tolerant(raw)
+            if isinstance(obj, dict) and (obj.get("summaryZh") or obj.get("summaryEn")):
+                card: dict[str, Any] = {
+                    "id": cid,
+                    "title": record.get("title", ""),
+                    "summaryZh": str(obj.get("summaryZh") or "")[:320],
+                    "summaryEn": str(obj.get("summaryEn") or "")[:450],
+                    "tone": str(obj.get("tone") or "")[:100],
+                    "speakers": [s for s in (obj.get("speakers") or []) if isinstance(s, dict)][:10],
+                    "glossary": [g for g in (obj.get("glossary") or []) if isinstance(g, dict)][:16],
+                    "generatedBy": cfg.model_label,
+                }
+                tmp = card_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(card, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                os.replace(tmp, card_path)
+                print(
+                    f"  [Step0: 全经建档] {cid} OK | speakers={len(card['speakers'])} | glossary={len(card['glossary'])} | {card['summaryZh'][:48]}",
+                    flush=True,
+                )
+                return card
+        except Exception as exc:
+            if attempt == 1:
+                print(f"  [Step0-WARN] {cid} context card skipped ({exc})", flush=True)
+    return None
+
+
+def format_context_card_prefix(card: dict[str, Any] | None, lang: str) -> str:
+    """Format a compact, in-distribution context-card header tailored to `lang`."""
+    if not card:
+        return ""
+    if lang == "zh-modern":
+        lines = ["【全经宏观语境与统一术语卡（已通读全经，仅作参考勿重复翻译）】"]
+        if card.get("summaryZh"):
+            lines.append(f"全经主旨：{card['summaryZh']}")
+        if card.get("tone"):
+            lines.append(f"文风基调：{card['tone']}")
+        sp = [
+            f"{s.get('lzh', '')}→{s.get('zh', '')}({s.get('role', '')})"
+            for s in card.get("speakers", [])
+            if s.get("lzh") and s.get("zh")
+        ]
+        if sp:
+            lines.append("出场人物统一译名：" + "；".join(sp))
+        gl = [
+            f"{g.get('lzh', '')}→{g.get('zh', '')}"
+            for g in card.get("glossary", [])
+            if g.get("lzh") and g.get("zh")
+        ]
+        if gl:
+            lines.append("本经专有术语统一译法：" + "；".join(gl))
+        return "\n".join(lines)
+    if lang in LATIN_SCRIPT_WORLD_LANGS or lang == "en":
+        lines = ["[Sutra Context (reference only, do not repeat):]"]
+        if card.get("summaryEn"):
+            lines.append(f"Overview: {card['summaryEn']}")
+        sp = [
+            f"{s.get('lzh', '')}={s.get('en') or s.get('zh', '')}"
+            for s in card.get("speakers", [])
+            if s.get("lzh") and (s.get("en") or s.get("zh"))
+        ]
+        if sp:
+            lines.append("Figures: " + "; ".join(sp))
+        gl = [
+            f"{g.get('lzh', '')}={g.get('en') or g.get('zh', '')}"
+            for g in card.get("glossary", [])
+            if g.get("lzh") and (g.get("en") or g.get("zh"))
+        ]
+        if gl:
+            lines.append("Terms: " + "; ".join(gl))
+        return "\n".join(lines)
+    # Non-Latin world scripts (`bo`, `ja`, `ko`, `th`, `hi`, `mn`, `ru`, `uk`, `ar`, etc.):
+    # Keep ONLY concise high-level overview (NO raw English glossary dumps that cause English bleed!)
+    overview = card.get("summaryEn") or card.get("summaryZh") or ""
+    return f"Sutra background (context only): {overview}" if overview else ""
+
+
 def build_zh_modern_messages(
     *,
     scripture_id: str,
@@ -786,6 +1249,7 @@ def build_zh_modern_messages(
     translate_meta: bool,
     prev_context: str = "",
     corrective_note: str = "",
+    context_card: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     """Track 1 (`zh-modern` 白话文) academic prompt for general MoE models."""
     combined_src = " ".join(it["text"] for it in items)
@@ -796,14 +1260,14 @@ def build_zh_modern_messages(
 
     system_msg = (
         "你是佛教学术界最高标准的汉传大藏经（CBETA大正藏）现代汉语白话文全译专家，"
-        "严格遵循玄奘法师“五不翻”原则、佛光大藏经与中华书局学术今译规范。\n"
+        "严格遵循玄奘法师“五不翻”原则、佛光大藏经与中华书局学术今译规范，力求信、达、雅并重，臻于传世学术译本水准。\n"
         "硬性学术准则：\n"
         "1. 忠实全译、零删节：完整译出每一句经文与每一个列举项，严禁用“等等”“略”概括或删减。\n"
-        "2. 彻底白话化：全篇使用典雅、晓畅、准确的现代简体汉语白话文，严禁照抄文言文或仅做繁简转换（即便是《心经》《金刚经》等脍炙人口的名句，也必须彻底展开译为现代汉语散文，自然使用“的、了、在、时候、因此、如果、能够”等现代虚词与句式）。\n"
-        "3. 严守“五不翻”与佛学术语：成熟佛学专名保留规范译名；如遇内嵌短咒音译（如唵……娑嚩贺），必须原音保留，严禁字面胡译。\n"
-        "4. 偈颂分行：标记 isGatha=true 的偈颂段落必须用换行符 \\n 保留诗偈分行格式。\n"
-        "5. 原注保留：原文括号内的夹注/译注必须完整译出并用括号“（原注：……）”标明。\n"
-        "6. 纯净JSON输出：严禁输出 <think>、解释或 Markdown 围栏，仅返回一个严格合法的 JSON 对象。"
+        "2. 彻底现代简体白话化：全篇使用典雅、晓畅、精准的现代简体汉语白话文，严禁照抄文言文或仅做繁简转换（严禁残留繁体字，严禁残留“尔时”“复次”“具造”“身坏命终”“皆散之”等半文言句式；即便是《心经》《金刚经》等名句，也必须展开译为晓畅庄严的现代汉语，自然使用“的、了、在、时候、因此、如果、能够”等现代虚词）。\n"
+        "3. 严守“五不翻”与密教/佛学专名：精准区分教理名相（如“三昧耶”译为“三昧耶（本誓）”而非“三昧/正定”，“母陀罗尼”译为“佛母陀罗尼（根本陀罗尼）”而非“母亲陀罗尼”）；内嵌短咒音译必须原音保留，严禁字面胡译。\n"
+        "4. 偈颂严格分行：标记 isGatha=true 的偈颂段落必须用换行符 \\n 将每一句诗偈分行排列，严禁压成一整段。\n"
+        "5. 原注完整保留：原文括号内的夹注/译注必须完整译出并用括号“（原注：……）”标明。\n"
+        "6. 纯净纯文本JSON输出：译文中严禁出现 Markdown 星号（* 或 **）、<think>、解释或围栏，仅返回一个严格合法的 JSON 对象。"
     )
 
     payload: dict[str, Any] = {
@@ -818,6 +1282,9 @@ def build_zh_modern_messages(
         payload["readOnlyPrevContextDoNotTranslate"] = prev_context
 
     user_parts = []
+    card_prefix = format_context_card_prefix(context_card, "zh-modern")
+    if card_prefix:
+        user_parts.append(card_prefix)
     if glossary_lines:
         user_parts.append(f"本段规范佛学术语对照：\n{glossary_lines}")
     if corrective_note:
@@ -845,22 +1312,26 @@ def build_zh_modern_single_messages(
     is_gatha: bool,
     prev_context: str = "",
     corrective_note: str = "",
+    context_card: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     """Single-paragraph direct fallback prompt for `zh-modern`."""
-    glossary = match_glossary_terms(src_text, "zh-modern", max_terms=10)
+    glossary = match_glossary_terms(src_text, "zh-modern", max_terms=14)
     g_str = "；".join(f"{k}→{v}" for k, v in glossary)
     sys_msg = (
         "你是汉传佛教大藏经学术白话文全译专家。严格遵循玄奘“五不翻”原则，"
-        "将文言佛经忠实完整地翻译为典雅流畅的现代简体汉语白话文（不要照抄文言文，不要漏译，"
-        "内嵌咒语原音保留，原注用“（原注：……）”保留，偈颂用换行符分行）。"
+        "将文言佛经忠实完整地翻译为典雅流畅、绝无繁体残留与半文言腔的现代简体汉语白话文"
+        "（不要照抄文言文，不要漏译，内嵌咒语原音保留，原注用“（原注：……）”保留，偈颂必须用换行符 \\n 分行，严禁使用 * 等 Markdown 符号）。"
         "只输出译文正文，不要输出任何前言、解释或思考标签。"
     )
     u = []
+    card_prefix = format_context_card_prefix(context_card, "zh-modern")
+    if card_prefix:
+        u.append(card_prefix)
     if g_str:
         u.append(f"术语参考：{g_str}")
     if prev_context:
         u.append(f"上文语境（仅作参考，勿重复翻译）：{prev_context}")
-    role_note = "经卷标题/品名" if kind == "h" else ("诗偈（请用换行符分行）" if is_gatha else "正文段落")
+    role_note = "经卷标题/品名" if kind == "h" else ("诗偈（必须用换行符 \\n 将每句诗偈分行）" if is_gatha else "正文段落")
     u.append(f"段落类型：{role_note}")
     if corrective_note:
         u.append(f"修正要求：{corrective_note}")
@@ -875,23 +1346,39 @@ def build_mitra_en_messages(
     is_gatha: bool,
     prev_context: str = "",
     corrective_note: str = "",
+    context_card: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     """
     Track 2 (`en` Scholarly English) using MITRA-Translate-Qwen3.5's exact official
-    single-user-message translation template + Buddhist glossary references.
+    single-user-message translation template + in-distribution Step 0 glossary integration.
     """
-    glossary = match_glossary_terms(src_text, "en", max_terms=10)
+    glossary = match_glossary_terms(src_text, "en", max_terms=14)
+    # Merge relevant Step 0 sutra-specific speakers/terms directly into MITRA's native glossary format!
+    seen_lzh = {k for k, _ in glossary}
+    if context_card:
+        for entry in list(context_card.get("speakers") or []) + list(context_card.get("glossary") or []):
+            lzh_k = str(entry.get("lzh") or "").strip()
+            en_v = str(entry.get("en") or "").strip()
+            if lzh_k and en_v and lzh_k in src_text and lzh_k not in seen_lzh:
+                glossary.append((lzh_k, en_v))
+                seen_lzh.add(lzh_k)
+                if len(glossary) >= 20:
+                    break
+
     parts = [
         "You are an expert translator of classical Asian languages for the BDK English Tripiṭaka and 84000. "
         "In your translation, use accurate IAST Sanskrit diacritics for proper names and canonical Buddhist terms "
-        "(Śākyamuni, Avalokiteśvara, Tathāgata, dhāraṇī, samādhi, stūpa, bodhisattva, anuttara-samyak-saṃbodhi), "
-        "while translating Sanskrit concepts into fluid, dignified scholarly English. "
-        "Never translate karma/transgressions as 'sin', sentient beings as 'souls', or devas as 'God'. "
-        "Translate every clause completely without omission, keep any embedded phonetic mantra syllables untranslated, "
-        "and keep inline translator notes inside [Note: ...]."
+        "(Śākyamuni, Avalokiteśvara, Tathāgata, dhāraṇī, samādhi, samaya, stūpa, bodhisattva, anuttara-samyak-saṃbodhi), "
+        "while translating Sanskrit concepts into fluid, dignified, timeless scholarly English. "
+        "Strictly avoid Abrahamic vocabulary: NEVER use 'sin', 'sinner', 'sinful', 'soul', 'God', or 'hellfire' "
+        "(use 'unwholesome karma', 'transgression', 'wrongdoer', 'sentient being', 'deva'). "
+        "Translate every clause completely without omission, keep embedded phonetic mantra syllables untranslated, "
+        "keep inline translator notes inside [Note: ...], and output plain text only with NO markdown asterisks (* or **)."
     ]
+    if context_card and context_card.get("summaryEn"):
+        parts.append(f"Sutra context (background only, do NOT translate): {context_card['summaryEn']}")
     if is_gatha:
-        parts.append("This passage is Buddhist verse (gāthā): render it as clean verse lines separated by newlines.")
+        parts.append("This passage is Buddhist verse (gāthā): you MUST render each verse line on a separate line using newlines.")
     elif kind == "h":
         parts.append("This is a scripture title, fascicle heading, or chapter heading.")
     if glossary:
@@ -904,7 +1391,7 @@ def build_mitra_en_messages(
         parts.append(f"Correction required: {corrective_note}")
     parts.append(f"Here is a piece of text to translate: {src_text}")
     parts.append(
-        "Provide only the translation, without any explanation or additional information. "
+        "Provide only the plain-text translation, without any explanation, markdown formatting, or additional information. "
         "Provide your translation in English:"
     )
     return [{"role": "user", "content": "\n".join(parts)}]
@@ -921,6 +1408,7 @@ def build_world_lang_messages(
     no_system_role: bool,
     prev_context: str = "",
     corrective_note: str = "",
+    context_card: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     """
     Track 3 (26 World Languages) Dual-Source + English Anchor prompt.
@@ -930,24 +1418,27 @@ def build_world_lang_messages(
     meta = LANG_META[lang]
     target_name = meta["en_name"]
     directive = meta["directive"]
-    glossary = match_glossary_terms(src_lzh, lang, max_terms=10)
+    glossary = match_glossary_terms(src_lzh, lang, max_terms=14)
 
     lines: list[str] = [
-        f"Translate the following Buddhist scripture passage into {target_name} at the highest academic standard.",
+        f"Translate the following Buddhist scripture passage into {target_name} at the highest timeless academic publication standard.",
         f"Target language style & script rule: {directive}",
         "Strict rules: Complete translation with zero omissions; preserve embedded phonetic mantra/dhāraṇī syllables "
-        "untranslated; preserve inline notes inside parentheses; output ONLY the final translation in "
-        f"{target_name} with no preamble, no explanation, and no Chinese commentary.",
+        "untranslated; preserve inline notes inside parentheses; use plain text ONLY (NO markdown asterisks * or **); "
+        f"output ONLY the final translation in {target_name} with no preamble, no explanation, and no Chinese commentary.",
     ]
     if lang in NON_LATIN_SCRIPT_LANGS:
         lines.append(
-            f"Script purity rule: Write the entire output strictly in {target_name}'s native script — "
-            f"render or transliterate Buddhist/Sanskrit terms naturally in {target_name} rather than leaving English or Latin words."
+            f"Script purity rule: Write the entire output strictly in {target_name}'s native Unicode script — "
+            f"render or transliterate Buddhist/Sanskrit terms naturally in {target_name} rather than leaving English, Latin, Chinese, or unrelated foreign-script characters."
         )
     if is_gatha:
-        lines.append("Formatting rule: This is Buddhist verse (gāthā). Preserve stanza line breaks using newlines.")
+        lines.append("Formatting rule: This is Buddhist verse (gāthā). You MUST preserve stanza line breaks using newline characters (\\n).")
     elif kind == "h":
-        lines.append("Formatting rule: This is a scripture title or heading. Render as a concise academic title.")
+        lines.append("Formatting rule: This is a scripture title or heading. Output ONLY the translated title text itself (never append words like 'title' or 'heading').")
+    card_prefix = format_context_card_prefix(context_card, lang)
+    if card_prefix:
+        lines.append(card_prefix)
     if glossary:
         gloss_str = "; ".join(f"{k} -> {v}" for k, v in glossary)
         lines.append(f"Terminology glossary: {gloss_str}")
@@ -961,7 +1452,7 @@ def build_world_lang_messages(
         lines.append(f"[Reference Scholarly English]:\n{en_anchor.strip()}")
     if corrective_note:
         lines.append(f"Correction required: {corrective_note}")
-    lines.append(f"Output ONLY the {target_name} translation:")
+    lines.append(f"Output ONLY the plain-text {target_name} translation:")
 
     prompt_text = "\n\n".join(lines)
     if no_system_role:
@@ -971,7 +1462,7 @@ def build_world_lang_messages(
             "role": "system",
             "content": (
                 f"You are an expert academic Buddhist scripture translator producing publication-grade "
-                f"{target_name} translations. Output ONLY the translation without thinking tags or commentary."
+                f"{target_name} translations. Output ONLY the plain-text translation without markdown asterisks, thinking tags, or commentary."
             ),
         },
         {"role": "user", "content": prompt_text},
@@ -1318,19 +1809,99 @@ def _write_gzip_json_atomic(path: pathlib.Path, obj: Any) -> None:
                 pass
 
 
-def is_existing_valid_output(out_path: pathlib.Path, canon_id: str, lang: str, expected_paras: int) -> bool:
+def _doc_has_quality_defects(
+    doc: dict[str, Any],
+    record: dict[str, Any] | None,
+    *,
+    lang: str,
+    min_qa_score: float = 99.0,
+) -> tuple[bool, str]:
+    """
+    Detect subtle quality defects in an existing `.json.gz` file so `--retranslate-defects`
+    automatically repairs imperfect baseline files (Markdown `*italic*` leaks, Oriya-in-Tibetan,
+    Mongolian prompt-echo titles, Abrahamic terms, flattened gāthās, `qaScore < min_qa_score`).
+    """
+    qs = doc.get("qaScore")
+    if isinstance(qs, (int, float)) and float(qs) < min_qa_score:
+        return True, f"qaScore({qs})<{min_qa_score}"
+
+    title = str(doc.get("title") or "")
+    byline = str(doc.get("byline") or "")
+    foreign_re = FOREIGN_SCRIPT_CONTAM_BY_LANG.get(lang)
+    for fld, txt in (("title", title), ("byline", byline)):
+        if MARKDOWN_ITALIC_RE.search(txt) or MARKDOWN_BOLD_RE.search(txt):
+            return True, f"markdown_leak_{fld}"
+        if PROMPT_META_LEAK_RE.search(txt):
+            return True, f"prompt_meta_leak_{fld}"
+        if foreign_re is not None and foreign_re.search(txt):
+            return True, f"foreign_script_{fld}"
+        if lang not in ("zh-modern", "ja") and ("《" in txt or "》" in txt):
+            return True, f"cjk_book_brackets_{fld}"
+
+    paras = doc.get("paragraphs") or []
+    src_paras = (record or {}).get("paragraphs") or []
+    gatha_set = set((record or {}).get("gathaIndices") or [])
+    passthrough = {int(k) for k in ((record or {}).get("passthrough") or {}).keys()}
+
+    for i, item in enumerate(paras):
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            return True, f"malformed_para_{i}"
+        kind, text = str(item[0]), str(item[1])
+        if kind == "d" or i in passthrough:
+            continue
+        if MARKDOWN_ITALIC_RE.search(text) or MARKDOWN_BOLD_RE.search(text):
+            return True, f"markdown_leak_p{i}"
+        if PROMPT_META_LEAK_RE.search(text):
+            return True, f"prompt_meta_leak_p{i}"
+        if foreign_re is not None and foreign_re.search(text):
+            return True, f"foreign_script_p{i}"
+        if lang not in ("zh-modern", "ja") and ("《" in text or "》" in text):
+            return True, f"cjk_book_brackets_p{i}"
+        if lang in ABRAHAMIC_PATTERNS:
+            for pat in ABRAHAMIC_PATTERNS[lang]:
+                if pat.search(text):
+                    return True, f"abrahamic_p{i}"
+        if i in gatha_set and i < len(src_paras) and len(str(src_paras[i][1]).strip()) >= 100:
+            if "\n" not in text.strip():
+                return True, f"flattened_gatha_p{i}"
+        if lang == "zh-modern" and "母亲陀罗尼" in text:
+            return True, f"doctrinal_mistranslation_p{i}"
+        if lang in ("de", "fr", "es", "pt", "it", "nl", "pl", "mn") and i < len(src_paras):
+            if "三昧耶" in str(src_paras[i][1]) and "samādhi" in text.lower() and "samaya" not in text.lower():
+                return True, f"samaya_samadhi_confusion_p{i}"
+
+    return False, ""
+
+
+def is_existing_valid_output(
+    out_path: pathlib.Path,
+    canon_id: str,
+    lang: str,
+    expected_paras: int,
+    *,
+    record: dict[str, Any] | None = None,
+    retranslate_defects: bool = False,
+    min_qa_score: float = 99.0,
+) -> bool:
     if not out_path.is_file():
         return False
     try:
         with gzip.open(out_path, "rt", encoding="utf-8") as gz:
             doc = json.load(gz)
-        return (
+        basic_ok = (
             isinstance(doc, dict)
             and doc.get("id") == canon_id
             and doc.get("lang") == lang
             and isinstance(doc.get("paragraphs"), list)
             and len(doc["paragraphs"]) == expected_paras
         )
+        if not basic_ok:
+            return False
+        if retranslate_defects:
+            has_def, _reason = _doc_has_quality_defects(doc, record, lang=lang, min_qa_score=min_qa_score)
+            if has_def:
+                return False
+        return True
     except Exception:
         return False
 
@@ -1345,13 +1916,28 @@ def _reassemble_sub_parts(parts: list[str], *, lang: str, is_gatha: bool) -> str
     return sep.join(cleaned)
 
 
+def _build_prev_prose_map(record: dict[str, Any], tail_chars: int = 140) -> dict[int, str]:
+    """Map each paragraph index to the trailing text of the most recent preceding prose paragraph."""
+    paragraphs: list[list[str]] = record.get("paragraphs") or []
+    passthrough = {int(k) for k in (record.get("passthrough") or {}).keys()}
+    prev_map: dict[int, str] = {}
+    last_txt = ""
+    for i, (k, t) in enumerate(paragraphs):
+        prev_map[i] = last_txt[-tail_chars:] if last_txt else ""
+        if k != "d" and i not in passthrough and t.strip():
+            last_txt = t.strip()
+    return prev_map
+
+
 def _extract_translation_units(record: dict[str, Any]) -> list[dict[str, Any]]:
     """
     Build deterministic per-unit list from `record['chunkPlan']` covering every
-    non-passthrough paragraph (splitting long paras into sub-chunks seamlessly).
+    non-passthrough paragraph (splitting long paras into sub-chunks seamlessly)
+    with full inter-paragraph `prevContext` continuity.
     """
     paragraphs: list[list[str]] = record["paragraphs"]
     gatha_set: set[int] = set(record.get("gathaIndices") or [])
+    prev_prose_map = _build_prev_prose_map(record)
     units: list[dict[str, Any]] = []
 
     for ch in record["chunkPlan"]:
@@ -1368,13 +1954,14 @@ def _extract_translation_units(record: dict[str, Any]) -> list[dict[str, Any]]:
                         "kind": kind,
                         "text": text,
                         "isGatha": pidx in gatha_set,
-                        "prevContext": "",
+                        "prevContext": prev_prose_map.get(pidx, ""),
                     }
                 )
         elif mode == "sub_para":
             pidx = ch["paraIndex"]
             kind, full_text = paragraphs[pidx]
             sub_text = full_text[ch["startChar"] : ch["endChar"]]
+            sub_prev = ch.get("prevContextTail") or (prev_prose_map.get(pidx, "") if ch["subIndex"] == 0 else "")
             units.append(
                 {
                     "unitKey": f"p{pidx}_s{ch['subIndex']}",
@@ -1384,10 +1971,49 @@ def _extract_translation_units(record: dict[str, Any]) -> list[dict[str, Any]]:
                     "kind": kind,
                     "text": sub_text,
                     "isGatha": bool(ch.get("isGatha")) or (pidx in gatha_set),
-                    "prevContext": ch.get("prevContextTail") or "",
+                    "prevContext": sub_prev,
                 }
             )
     return units
+
+
+def _build_corrective_instruction(lang: str, reason: str) -> str:
+    """Return a laser-targeted corrective instruction tailored to the exact QA rejection reason."""
+    target_name = LANG_META[lang]["en_name"]
+    if lang == "mn" and "mongolian" in reason:
+        return "CRITICAL: Output MUST use modern CYRILLIC Mongolian (Монгол кирилл үсэг), NOT traditional vertical script."
+    if "cjk_leak" in reason:
+        return f"CRITICAL: Do NOT leave Chinese characters in the {target_name} output; translate everything into {target_name}."
+    if "foreign_script_contamination" in reason:
+        return f"CRITICAL: Previous output contained corrupted foreign-script characters ({reason}). Write STRICTLY in clean, authentic {target_name} Unicode script ONLY."
+    if "prompt_meta_leak" in reason:
+        return f"CRITICAL: Do NOT echo prompt instructions or words like 'academic title'. Output ONLY the pure {target_name} translation of the scripture text itself."
+    if "flattened_gatha" in reason:
+        if lang == "zh-modern":
+            return "重要修正：本段是佛经偈颂（诗偈），必须使用换行符 \\n 将每一句诗偈独立分行，严禁压成一行！"
+        return "CRITICAL: This passage is Buddhist verse (gāthā). You MUST separate each verse line with explicit newline characters (\\n); do NOT flatten verse into one line."
+    if "abrahamic_term" in reason:
+        return (
+            f"CRITICAL: Do NOT use Abrahamic terms ({reason}) such as sin/sinner/soul/God/Sünde/Seele/péché/âme/pecado/alma/грех/душа/الله/خطيئة. "
+            f"Use authentic Buddhist doctrinal terms in {target_name} (unwholesome karma, transgression, wrongdoer, sentient being, deva)."
+        )
+    if "dropped_inline_note" in reason:
+        if lang == "zh-modern":
+            return "重要修正：原文包含括号内的夹注/原注，必须完整译出并用“（原注：……）”保留，严禁丢弃原注！"
+        return "CRITICAL: The source contains an inline parenthetical note. You MUST translate and retain it inside parentheses (...) or [Note: ...]."
+    if "verbatim_classical_echo" in reason or "zh_trad_residue" in reason or "excessive_traditional_residue" in reason:
+        return "重要修正：严禁照抄文言文或残留繁体字！必须彻底译为100%现代简体汉语白话文，自然流畅、零繁体字。"
+    if "zh_short_ratio" in reason or "ratio_out_of_bounds" in reason:
+        if lang == "zh-modern":
+            return "重要修正：译文偏短或疑似省略/半文言直抄！请将原文每一分句与列举项彻底展开译为清晰完整的现代简体汉语白话文。"
+        return "CRITICAL: Translate every clause completely without summarizing, omitting, or repeating."
+    if "uk_missing_native_letters" in reason:
+        return "CRITICAL: Output MUST be authentic UKRAINIAN (with Ukrainian grammar and letters і/ї/є/ґ), NOT Russian."
+    if "ne_hindi_drift" in reason:
+        return "CRITICAL: Output MUST be authentic NEPALI (using Nepali verbs/particles like छ/छन्/गर्ने/हुने/र/मा/लाई), NOT Hindi."
+    if "en_missing_iast" in reason:
+        return "CRITICAL: Include accurate academic IAST Sanskrit diacritics (e.g., Tathāgata, Śākyamuni, Avalokiteśvara, dhāraṇī, samādhi, stūpa, anuttara-samyak-saṃbodhi)."
+    return f"Previous attempt failed ({reason}). Output ONLY clean, plain-text {target_name} translation."
 
 
 def translate_single_unit_with_retry(
@@ -1402,16 +2028,22 @@ def translate_single_unit_with_retry(
     en_anchor_ref: str = "",
     prev_context: str = "",
     is_meta: bool = False,
-    max_retries: int = 3,
+    max_retries: int = 4,
+    context_card: dict[str, Any] | None = None,
 ) -> tuple[bool, str, str]:
-    """Translate a single paragraph/sub-chunk/title/byline with inline QA & corrective retry."""
+    """
+    Translate a single paragraph/sub-chunk/title/byline with publication-grade inline QA &
+    targeted corrective retry. Retains the cleanest hard-valid candidate if a soft excellence
+    gate cannot be cleared after all attempts, while remaining strictly fail-closed on hard errors.
+    """
     corrective = ""
     last_err = "unknown"
+    best_hard_valid: str | None = None
     # Generous output headroom (up to ~4.5x chars, capped at 3200 tokens)
     max_tok = min(3200, max(256, int(len(src_lzh) * 4.5) + 180))
 
     for attempt in range(max_retries):
-        temp = min(0.45, cfg.temperature + attempt * 0.10)
+        temp = min(0.45, cfg.temperature + attempt * 0.08)
         if lang == "zh-modern":
             msgs = build_zh_modern_single_messages(
                 src_text=src_lzh,
@@ -1419,6 +2051,7 @@ def translate_single_unit_with_retry(
                 is_gatha=is_gatha,
                 prev_context=prev_context,
                 corrective_note=corrective,
+                context_card=context_card,
             )
         elif lang == "en":
             msgs = build_mitra_en_messages(
@@ -1427,6 +2060,7 @@ def translate_single_unit_with_retry(
                 is_gatha=is_gatha,
                 prev_context=prev_context,
                 corrective_note=corrective,
+                context_card=context_card,
             )
         else:
             msgs = build_world_lang_messages(
@@ -1439,6 +2073,7 @@ def translate_single_unit_with_retry(
                 no_system_role=cfg.no_system_role,
                 prev_context=prev_context,
                 corrective_note=corrective,
+                context_card=context_card,
             )
 
         try:
@@ -1453,24 +2088,30 @@ def translate_single_unit_with_retry(
                 max_tokens=max_tok,
             )
             cleaned = sanitize_model_output(raw, lang=lang)
-            ok, reason = fast_inline_qa_check(
-                src_lzh, cleaned, lang=lang, kind=kind, is_meta=is_meta
+            ok_strict, reason = fast_inline_qa_check(
+                src_lzh,
+                cleaned,
+                lang=lang,
+                kind=kind,
+                is_meta=is_meta,
+                is_gatha=is_gatha,
+                strict_soft=True,
             )
-            if ok:
+            if ok_strict:
                 return True, cleaned, ""
+
+            if reason.startswith("soft:"):
+                # Passed ALL hard fail-closed invariants; keep as fallback while trying to perfect soft rule
+                if best_hard_valid is None:
+                    best_hard_valid = cleaned
             last_err = reason
-            if lang == "mn" and "mongolian" in reason:
-                corrective = "CRITICAL: Output MUST use modern CYRILLIC Mongolian (Монгол кирилл үсэг), NOT traditional vertical script."
-            elif "cjk_leak" in reason:
-                corrective = f"CRITICAL: Do NOT leave Chinese characters in the {LANG_META[lang]['en_name']} output; translate everything into {LANG_META[lang]['en_name']}."
-            elif "ratio_out_of_bounds" in reason:
-                corrective = "CRITICAL: Translate every clause completely without summarizing, omitting, or repeating."
-            else:
-                corrective = f"Previous attempt failed ({reason}). Output ONLY clean {LANG_META[lang]['en_name']} translation."
+            corrective = _build_corrective_instruction(lang, reason)
         except Exception as exc:
             last_err = f"http_err:{type(exc).__name__}:{exc}"
             time.sleep(0.5 * (attempt + 1))
 
+    if best_hard_valid is not None:
+        return True, best_hard_valid, ""
     return False, "", last_err
 
 
@@ -1484,6 +2125,63 @@ def _slice_ref_for_subchunk(ref_full: str, sub_index: int, sub_total: int) -> st
     return ref_full[s:e]
 
 
+def _make_llm_dharani_reconstructor(
+    *,
+    api_base: str,
+    cfg: ModelStageConfig,
+    cache_path: pathlib.Path,
+    cache_lock: threading.Lock,
+) -> Any:
+    """Thread-safe cached LLM provisional Sanskrit IAST reconstructor for unmatched long-tail dhāraṇīs."""
+    def _reconstruct(canon_id: str, zh_dharani: str) -> str:
+        key = f"{canon_id}:{hashlib.sha256(zh_dharani.encode('utf-8')).hexdigest()[:16]}"
+        with cache_lock:
+            cache = json.loads(cache_path.read_text("utf-8")) if cache_path.is_file() else {}
+            if key in cache:
+                return str(cache[key])
+        prompt = (
+            "You are a Buddhist Sanskrit philologist specializing in Tang-dynasty Chinese phonetic transliterations "
+            "of Sanskrit dhāraṇīs (Amoghavajra / Xuanzang / Śikṣānanda / Bodhiruci systems).\n"
+            "Reconstruct the standard Sanskrit IAST transcription corresponding to the following Classical Chinese phonetic dhāraṇī. "
+            "Output ONLY the clean Sanskrit IAST string (with proper diacritics ā ī ū ṛ ṅ ñ ṭ ḍ ṇ ś ṣ ṃ ḥ), "
+            "with zero Chinese characters, zero numbering, zero markdown, and zero explanation:\n\n"
+            f"{zh_dharani[:1500]}"
+        )
+        try:
+            raw = call_chat_completion(
+                api_base=api_base,
+                model_alias=cfg.model_label,
+                messages=[{"role": "user", "content": prompt}],
+                thinking_mode=cfg.thinking_mode,
+                temperature=0.1,
+                top_p=0.85,
+                repeat_penalty=1.03,
+                max_tokens=min(1200, max(128, len(zh_dharani) * 4)),
+                timeout_sec=120.0,
+            )
+            cleaned = sanitize_model_output(raw, lang="en")
+            with cache_lock:
+                cache = json.loads(cache_path.read_text("utf-8")) if cache_path.is_file() else {}
+                cache[key] = cleaned
+                cache_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = cache_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(tmp, cache_path)
+            return cleaned
+        except Exception:
+            return ""
+
+    return _reconstruct
+
+
+def _load_dharani_phonetics_module() -> Any:
+    colab_dir = str(pathlib.Path(__file__).resolve().parent)
+    if colab_dir not in sys.path:
+        sys.path.insert(0, colab_dir)
+    import dharani_phonetics as dp  # type: ignore[import-not-found]
+    return dp
+
+
 def translate_scripture(
     *,
     record: dict[str, Any],
@@ -1493,6 +2191,9 @@ def translate_scripture(
     max_workers: int,
     zh_modern_doc: dict[str, Any] | None = None,
     en_doc: dict[str, Any] | None = None,
+    context_card: dict[str, Any] | None = None,
+    sanskrit_index: dict[str, Any] | None = None,
+    llm_reconstruct_fn: Any = None,
 ) -> tuple[bool, dict[str, Any] | None, str]:
     """
     Translate one full CBETA scripture into `lang`, preserving 100% verbatim passthroughs
@@ -1502,6 +2203,7 @@ def translate_scripture(
     paragraphs: list[list[str]] = record["paragraphs"]
     passthrough_map: dict[int, str] = {int(k): v for k, v in (record.get("passthrough") or {}).items()}
     gatha_set: set[int] = set(record.get("gathaIndices") or [])
+    prev_prose_map = _build_prev_prose_map(record)
     units = _extract_translation_units(record)
 
     zh_paras = zh_modern_doc.get("paragraphs") if zh_modern_doc else None
@@ -1511,7 +2213,7 @@ def translate_scripture(
     meta_results: dict[str, str] = {}
     errors: list[str] = []
 
-    # ── Track 1 (`zh-modern`): Fast JSON-batched chunks with single-para fallback ──
+    # ── Track 1 (`zh-modern`): Fast JSON-batched chunks with strict single-para repair ──
     if lang == "zh-modern":
         chunks = record["chunkPlan"]
         chunk_jobs: list[tuple[int, dict[str, Any]]] = list(enumerate(chunks))
@@ -1523,6 +2225,7 @@ def translate_scripture(
             translate_meta = job_idx == 0
 
             if ch["mode"] == "multi_para":
+                para_indices = ch["paraIndices"]
                 items = [
                     {
                         "key": f"p{pidx}",
@@ -1530,9 +2233,9 @@ def translate_scripture(
                         "isGatha": pidx in gatha_set,
                         "text": paragraphs[pidx][1],
                     }
-                    for pidx in ch["paraIndices"]
+                    for pidx in para_indices
                 ]
-                prev_ctx = ""
+                prev_ctx = prev_prose_map.get(para_indices[0], "") if para_indices else ""
             else:
                 pidx = ch["paraIndex"]
                 sub_text = paragraphs[pidx][1][ch["startChar"] : ch["endChar"]]
@@ -1544,10 +2247,10 @@ def translate_scripture(
                         "text": sub_text,
                     }
                 ]
-                prev_ctx = ch.get("prevContextTail") or ""
+                prev_ctx = ch.get("prevContextTail") or (prev_prose_map.get(pidx, "") if ch["subIndex"] == 0 else "")
 
             src_chars = sum(len(it["text"]) for it in items)
-            max_tok = min(4096, max(512, int(src_chars * 3.0) + 450))
+            max_tok = min(4096, max(512, int(src_chars * 3.2) + 500))
             msgs = build_zh_modern_messages(
                 scripture_id=canon_id,
                 title=record["title"],
@@ -1555,6 +2258,7 @@ def translate_scripture(
                 items=items,
                 translate_meta=translate_meta,
                 prev_context=prev_ctx,
+                context_card=context_card,
             )
 
             parsed_map: dict[str, str] = {}
@@ -1582,11 +2286,18 @@ def translate_scripture(
             except Exception:
                 pass
 
-            # Validate every item; fall back to single-paragraph retry for any missing/bad item
+            # Validate EVERY item with strict publication-grade checks; repair any defective item individually!
             for it in items:
                 k = it["key"]
                 cand = parsed_map.get(k, "")
-                ok, _ = fast_inline_qa_check(it["text"], cand, lang="zh-modern", kind=it["kind"])
+                ok, _reason = fast_inline_qa_check(
+                    it["text"],
+                    cand,
+                    lang="zh-modern",
+                    kind=it["kind"],
+                    is_gatha=it["isGatha"],
+                    strict_soft=True,
+                )
                 if ok:
                     local_units[k] = cand
                 else:
@@ -1598,6 +2309,7 @@ def translate_scripture(
                         kind=it["kind"],
                         is_gatha=it["isGatha"],
                         prev_context=prev_ctx,
+                        context_card=context_card,
                     )
                     if ok2:
                         local_units[k] = cand2
@@ -1614,6 +2326,7 @@ def translate_scripture(
                         kind="h",
                         is_gatha=False,
                         is_meta=True,
+                        context_card=context_card,
                     )
                     local_meta["title"] = t_val if ok_t else record["title"]
                 if not local_meta.get("byline") and (record.get("byline") or "").strip():
@@ -1625,6 +2338,7 @@ def translate_scripture(
                         kind="h",
                         is_gatha=False,
                         is_meta=True,
+                        context_card=context_card,
                     )
                     local_meta["byline"] = b_val if ok_b else (record.get("byline") or "")
 
@@ -1646,7 +2360,6 @@ def translate_scripture(
     # ── Track 2 (`en` MITRA) & Track 3 (26 World Languages Hy-MT3): Single-Unit Parallel ──
     else:
         tasks: list[dict[str, Any]] = []
-        # Title & byline metadata translation
         tasks.append(
             {
                 "taskType": "meta_title",
@@ -1702,6 +2415,7 @@ def translate_scripture(
                 en_anchor_ref=t["enRef"],
                 prev_context=t["prevContext"],
                 is_meta=is_meta,
+                context_card=context_card,
             )
             return t["taskType"], t["key"], ok, val, err
 
@@ -1758,6 +2472,25 @@ def translate_scripture(
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "paragraphs": out_paragraphs,
     }
+
+    if sanskrit_index is not None:
+        dp = _load_dharani_phonetics_module()
+        unmarked_fn = lambda t: any(
+            passthrough_map.get(i) == "unmarked_phonetic_dharani" and paragraphs[i][1] == t
+            for i in passthrough_map
+        )
+        phonetics = dp.build_dharani_phonetics_for_doc(
+            canon_id,
+            out_paragraphs,
+            lang,
+            sanskrit_index,
+            title_zh=record.get("title", ""),
+            llm_reconstruct_fn=llm_reconstruct_fn,
+            unmarked_dharani_fn=unmarked_fn,
+        )
+        if phonetics:
+            doc["dharaniPhonetics"] = phonetics
+
     return True, doc, ""
 
 
@@ -1869,6 +2602,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--llama-bin-dir", type=pathlib.Path, default=pathlib.Path("/content/llama-bin"))
     ap.add_argument("--log-dir", type=pathlib.Path, default=pathlib.Path("/content/translations_logs"))
     ap.add_argument("--snapshot-tar", type=pathlib.Path, default=None, help="Optional periodic checkpoint .tar.gz path")
+    ap.add_argument("--context-card-dir", type=pathlib.Path, default=None, help="Directory to cache Step 0 Whole-Sutra Context Cards")
+    ap.add_argument("--repo-dir", type=pathlib.Path, default=None, help="Repository root for authoritative Sanskrit dhāraṇī index")
+    ap.add_argument("--enable-dharani-phonetics", action="store_true", help="Attach 28-language dharaniPhonetics to translated docs")
+    ap.add_argument("--allow-llm-dharani-fallback", action="store_true", help="Allow provisional LLM Sanskrit IAST reconstruction for unmatched dhāraṇīs")
+    ap.add_argument("--retranslate-defects", action="store_true", help="Automatically re-translate existing files with quality defects or low QA score")
+    ap.add_argument("--min-existing-qa-score", type=float, default=99.0, help="QA score threshold below which --retranslate-defects re-translates a file")
     ap.add_argument("--port", type=int, default=18080)
     ap.add_argument("--max-wall-hours", type=float, default=5.0, help="Hard total wall-clock guardrail in hours")
     ap.add_argument("--zh-budget-hours", type=float, default=1.2, help="Wall-clock cap for Pass 1 (zh-modern)")
@@ -1909,13 +2648,29 @@ def main(argv: list[str] | None = None) -> int:
     stages = [s.strip() for s in args.stages.split(",") if s.strip()]
     world_langs = [l.strip() for l in args.world_langs.split(",") if l.strip() and l.strip() in LANG_META]
 
+    sanskrit_index: dict[str, Any] | None = None
+    if args.enable_dharani_phonetics:
+        repo_root = args.repo_dir or pathlib.Path(__file__).resolve().parents[1]
+        dp = _load_dharani_phonetics_module()
+        sanskrit_index = dp.build_sanskrit_dharani_index(repo_root)
+        print(
+            f"[phonetics] Authoritative Sanskrit index loaded: by_cbeta={len(sanskrit_index['by_cbeta'])}, "
+            f"by_tnum={len(sanskrit_index['by_tnum'])}, by_title={len(sanskrit_index['by_title'])}",
+            flush=True,
+        )
+
+    dharani_cache_path = (args.context_card_dir or args.out_dir.parent) / "_dharani_llm_reconstruct_cache.json"
+    dharani_cache_lock = threading.Lock()
+    context_cards: dict[str, dict[str, Any]] = {}
+
     print(
         f"========================================================================\n"
-        f"[M3 BATCH TRANSLATOR] Zero-Bakeoff 3-Pass Unified llama.cpp\n"
+        f"[M3 BATCH TRANSLATOR v2] Publication-Grade 3-Pass Unified llama.cpp\n"
         f"  GPU VRAM: {vram_gb:.1f} GiB | Input sutras: {len(records)} | Stages: {stages}\n"
         f"  Pass 1 (zh-modern): {plan['zh-modern'].model_label} (slots={plan['zh-modern'].slots})\n"
         f"  Pass 2 (en)       : {plan['en'].model_label} (slots={plan['en'].slots})\n"
         f"  Pass 3 (world {len(world_langs):2d}) : {plan['world26'].model_label} (slots={plan['world26'].slots})\n"
+        f"  Step0 Cards: {args.context_card_dir or 'disabled'} | Phonetics: {args.enable_dharani_phonetics} | RetranslateDefects: {args.retranslate_defects}\n"
         f"  Budget: total={args.max_wall_hours:.2f}h (zh<={args.zh_budget_hours:.2f}h, en<={args.en_budget_hours:.2f}h)\n"
         f"========================================================================",
         flush=True,
@@ -1970,13 +2725,28 @@ def main(argv: list[str] | None = None) -> int:
                 shutil.rmtree(stage_dir, ignore_errors=True)
                 print(f"[cleanup] Removed model dir {stage_dir}", flush=True)
 
+    # Pre-load any already cached Step 0 context cards from disk
+    if args.context_card_dir is not None:
+        for r in records:
+            c = ensure_scripture_context_card(r, context_card_dir=args.context_card_dir)
+            if c is not None:
+                context_cards[r["id"]] = c
+
+    # Determine which sutras across ALL stages still need Step 0 cards (generated on flagship Pass 1 LLM!)
+    all_needed_card_records: list[dict[str, Any]] = []
+    if args.context_card_dir is not None:
+        max_any = max(args.max_zh_sutras, args.max_en_sutras, args.max_world_sutras)
+        all_needed_card_records = [
+            r for r in records[:max_any] if r["id"] not in context_cards
+        ]
+
     try:
         # ══════════════════════════════════════════════════════════════════════
-        # PASS 1: Academic Vernacular Chinese (`zh-modern` · 白话文)
+        # PASS 1: Step 0 Flagship Context Cards + Academic Vernacular Chinese (`zh-modern`)
         # ══════════════════════════════════════════════════════════════════════
-        if "zh-modern" in stages and time.time() < wall_deadline:
+        if ("zh-modern" in stages or all_needed_card_records) and time.time() < wall_deadline:
             zh_deadline = min(wall_deadline, time.time() + args.zh_budget_hours * 3600.0)
-            zh_queue = records[: args.max_zh_sutras]
+            zh_queue = records[: args.max_zh_sutras] if "zh-modern" in stages else []
             pending_zh = [
                 r
                 for r in zh_queue
@@ -1985,20 +2755,65 @@ def main(argv: list[str] | None = None) -> int:
                     r["id"],
                     "zh-modern",
                     r["paragraphCount"],
+                    record=r,
+                    retranslate_defects=args.retranslate_defects,
+                    min_qa_score=args.min_existing_qa_score,
                 )
             ]
             print(
-                f"\n[PASS 1: zh-modern] Total={len(zh_queue)} | AlreadyDone={len(zh_queue)-len(pending_zh)} | Pending={len(pending_zh)}",
+                f"\n[PASS 1: zh-modern] Total={len(zh_queue)} | AlreadyDone={len(zh_queue)-len(pending_zh)} | "
+                f"Pending={len(pending_zh)} | PendingStep0Cards={len(all_needed_card_records)}",
                 flush=True,
             )
-            if pending_zh:
+            if pending_zh or all_needed_card_records:
                 cfg = plan["zh-modern"]
                 api_base, gguf, cfg = _launch_stage_server(cfg)
                 workers = args.workers or cfg.slots
                 done_cnt = 0
                 err_cnt = 0
                 t_s = time.time()
+                reconstruct_fn = (
+                    _make_llm_dharani_reconstructor(
+                        api_base=api_base,
+                        cfg=cfg,
+                        cache_path=dharani_cache_path,
+                        cache_lock=dharani_cache_lock,
+                    )
+                    if (args.enable_dharani_phonetics and args.allow_llm_dharani_fallback)
+                    else None
+                )
                 try:
+                    # Step 0: Generate all missing Whole-Sutra Context Cards on the flagship general LLM
+                    if all_needed_card_records and args.context_card_dir is not None:
+                        print(f"[STEP 0] Building {len(all_needed_card_records)} Whole-Sutra Context Cards via {cfg.model_label}...", flush=True)
+                        for rec_c in all_needed_card_records:
+                            if time.time() >= zh_deadline:
+                                break
+                            card = ensure_scripture_context_card(
+                                rec_c,
+                                context_card_dir=args.context_card_dir,
+                                api_base=api_base,
+                                cfg=cfg,
+                            )
+                            if card is not None:
+                                context_cards[rec_c["id"]] = card
+
+                    # Pre-reconstruct any unmatched dhāraṇīs across all target sutras using flagship LLM!
+                    if reconstruct_fn is not None and sanskrit_index is not None:
+                        dp = _load_dharani_phonetics_module()
+                        for rec_d in records[: max(args.max_zh_sutras, args.max_en_sutras, args.max_world_sutras)]:
+                            if time.time() >= zh_deadline:
+                                break
+                            if rec_d.get("dharaniBlockCount", 0) > 0:
+                                dp.build_dharani_phonetics_for_doc(
+                                    rec_d["id"],
+                                    rec_d["paragraphs"],
+                                    "zh-modern",
+                                    sanskrit_index,
+                                    title_zh=rec_d.get("title", ""),
+                                    llm_reconstruct_fn=reconstruct_fn,
+                                )
+
                     for idx, rec in enumerate(pending_zh, start=1):
                         if time.time() >= zh_deadline:
                             print(f"[PASS 1: zh-modern] Hit stage budget cap at {idx-1}/{len(pending_zh)}", flush=True)
@@ -2010,6 +2825,9 @@ def main(argv: list[str] | None = None) -> int:
                             api_base=api_base,
                             cfg=cfg,
                             max_workers=workers,
+                            context_card=context_cards.get(rec["id"]),
+                            sanskrit_index=sanskrit_index,
+                            llm_reconstruct_fn=reconstruct_fn,
                         )
                         out_p = args.out_dir / "zh-modern" / rec["collection"] / f"{rec['id']}.json.gz"
                         if ok and doc is not None:
@@ -2034,6 +2852,17 @@ def main(argv: list[str] | None = None) -> int:
                     flush=True,
                 )
 
+        # Helper to read already-cached LLM dhāraṇī reconstructions offline during Pass 2 & Pass 3
+        def _cached_only_dharani_lookup(canon_id: str, zh_dharani: str) -> str:
+            if not dharani_cache_path.is_file():
+                return ""
+            key = f"{canon_id}:{hashlib.sha256(zh_dharani.encode('utf-8')).hexdigest()[:16]}"
+            with dharani_cache_lock:
+                cache = json.loads(dharani_cache_path.read_text("utf-8"))
+                return str(cache.get(key, ""))
+
+        cached_dharani_fn = _cached_only_dharani_lookup if args.allow_llm_dharani_fallback else None
+
         # ══════════════════════════════════════════════════════════════════════
         # PASS 2: Scholarly English Anchor (`en` · MITRA-Translate-Qwen3.5-9B-Q8_0)
         # ══════════════════════════════════════════════════════════════════════
@@ -2048,6 +2877,9 @@ def main(argv: list[str] | None = None) -> int:
                     r["id"],
                     "en",
                     r["paragraphCount"],
+                    record=r,
+                    retranslate_defects=args.retranslate_defects,
+                    min_qa_score=args.min_existing_qa_score,
                 )
             ]
             print(
@@ -2073,6 +2905,9 @@ def main(argv: list[str] | None = None) -> int:
                             api_base=api_base,
                             cfg=cfg,
                             max_workers=workers,
+                            context_card=context_cards.get(rec["id"]),
+                            sanskrit_index=sanskrit_index,
+                            llm_reconstruct_fn=cached_dharani_fn,
                         )
                         out_p = args.out_dir / "en" / rec["collection"] / f"{rec['id']}.json.gz"
                         if ok and doc is not None:
@@ -2101,10 +2936,7 @@ def main(argv: list[str] | None = None) -> int:
         # PASS 3: 26 World Languages (`Hy-MT3-30B-A3B` Dual-Source Sutra-by-Sutra!)
         # ══════════════════════════════════════════════════════════════════════
         if "world26" in stages and world_langs and time.time() < wall_deadline:
-            # Order sutra-by-sutra (shortest flagship first within P1a-1 -> P1a-2 -> P1b-short -> P1a-3)
-            # so every finished sutra attains 100% complete 28-language coverage!
             world_candidates = records[: args.max_world_sutras]
-            # Filter to sutras that need at least 1 world language
             pending_world_sutras = []
             for r in world_candidates:
                 needed = [
@@ -2115,6 +2947,9 @@ def main(argv: list[str] | None = None) -> int:
                         r["id"],
                         l,
                         r["paragraphCount"],
+                        record=r,
+                        retranslate_defects=args.retranslate_defects,
+                        min_qa_score=args.min_existing_qa_score,
                     )
                 ]
                 if needed:
@@ -2151,7 +2986,6 @@ def main(argv: list[str] | None = None) -> int:
                         sutra_ok = 0
                         sutra_err = 0
                         unit_cnt = max(2, len(rec.get("chunkPlan") or []) + 2)
-                        # Saturate all `workers` (32) GPU slots even on short sutras (e.g. Heart Sutra, Ten Small Mantras)
                         lang_conc = max(1, min(len(needed_langs), max(1, workers // max(4, min(unit_cnt, workers)))))
                         per_lang_workers = max(2, workers // lang_conc)
 
@@ -2167,6 +3001,9 @@ def main(argv: list[str] | None = None) -> int:
                                 max_workers=per_lang_workers,
                                 zh_modern_doc=zh_doc,
                                 en_doc=en_doc,
+                                context_card=context_cards.get(cid),
+                                sanskrit_index=sanskrit_index,
+                                llm_reconstruct_fn=cached_dharani_fn,
                             )
                             out_p = args.out_dir / lang / col / f"{cid}.json.gz"
                             if ok and doc is not None:
@@ -2205,6 +3042,37 @@ def main(argv: list[str] | None = None) -> int:
                     f"filesErr={total_files_err}, elapsed={(time.time()-t_s)/60:.1f}m",
                     flush=True,
                 )
+
+        # Deterministic post-pass: refresh/enrich `dharaniPhonetics` across ALL existing files in `out_dir`
+        if sanskrit_index is not None:
+            dp = _load_dharani_phonetics_module()
+            title_by_id = {r["id"]: r.get("title", "") for r in records}
+            updated_ph = 0
+            for lang in STATIC_DB_LANG_CODES:
+                ldir = args.out_dir / lang
+                if not ldir.is_dir():
+                    continue
+                for fpath in sorted(ldir.rglob("*.json.gz")):
+                    try:
+                        with gzip.open(fpath, "rt", encoding="utf-8") as gz:
+                            doc = json.load(gz)
+                        cid = doc.get("id", "")
+                        ph = dp.build_dharani_phonetics_for_doc(
+                            cid,
+                            doc.get("paragraphs") or [],
+                            lang,
+                            sanskrit_index,
+                            title_zh=title_by_id.get(cid, doc.get("title", "")),
+                            llm_reconstruct_fn=cached_dharani_fn,
+                        )
+                        if ph and doc.get("dharaniPhonetics") != ph:
+                            doc["dharaniPhonetics"] = ph
+                            _write_gzip_json_atomic(fpath, doc)
+                            updated_ph += 1
+                    except Exception:
+                        continue
+            if updated_ph:
+                print(f"[phonetics] Refreshed/attached authoritative 28-language dharaniPhonetics on {updated_ph} file(s)", flush=True)
 
     finally:
         if server_mgr is not None:

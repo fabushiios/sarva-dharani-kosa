@@ -1170,5 +1170,36 @@ describe('4. React SSR Rendering — Switcher, InlineOriginalTextPanel & CanonTe
     expect(html).toContain('oṃ maṇi dhari vajriṇi');
     expect(html).not.toContain('Whoever writes, recites, or upholds');
   });
+
+  it('renders optional dharaniPhonetics below verbatim dhāraṇī without mutating the preserved mantra', () => {
+    const withPhonetics: ScriptureTranslationFile = {
+      ...translationsByLang.en,
+      dharaniPhonetics: {
+        '2': {
+          paraIndex: 2,
+          source: 'corpus_curated_authoritative',
+          matchedEntryId: 'curated:sample-dharani',
+          sanskritIast: 'oṃ amogha vairocana hūṃ',
+          ipa: 'oːm ɐmoːɡʱɐ ʋɐiɾoːtɕɐn̪ɐ ɦuːm',
+          localScript: 'oṃ amogha vairocana hūṃ [om amogha vairochana hoom]',
+          localLabel: 'Sanskrit IAST + English Pronunciation Guide',
+        },
+      },
+    };
+    const html = renderToStaticMarkup(
+      React.createElement(InlineOriginalTextPanel, {
+        entry: sampleEntry,
+        initialLoadedSource: sampleLoadedSource,
+        initialMeritProfile: sampleMeritProfile,
+        initialLanguage: 'en',
+        initialBilingual: false,
+        initialManifest: sampleManifest,
+        initialTranslationResult: { status: 'ready', data: withPhonetics },
+      })
+    );
+    expect(html).toContain('scripture-dharani-phonetics');
+    expect(html).toContain('oṃ amogha vairocana hūṃ [om amogha vairochana hoom]');
+    expect(html).toContain('oːm ɐmoːɡʱɐ ʋɐiɾoːtɕɐn̪ɐ ɦuːm');
+  });
 });
 

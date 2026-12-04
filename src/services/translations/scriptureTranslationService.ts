@@ -26,6 +26,16 @@ export interface TranslationManifest {
   counts: Record<string, number>;
 }
 
+export interface DharaniPhoneticEntry {
+  paraIndex: number;
+  source: string;
+  matchedEntryId: string;
+  sanskritIast: string;
+  ipa: string;
+  localScript: string;
+  localLabel: string;
+}
+
 export interface ScriptureTranslationFile {
   id: string;
   lang: string;
@@ -36,6 +46,7 @@ export interface ScriptureTranslationFile {
   generatedAt: string;
   qaScore?: number;
   paragraphs: Array<[kind: 'h' | 't' | 'd', text: string]>;
+  dharaniPhonetics?: Record<string, DharaniPhoneticEntry>;
 }
 
 export type ScriptureTranslationLoadResult =
@@ -282,6 +293,34 @@ function parseAndSanitizeTranslationFile(
   }
   if (raw.qaScore !== undefined) {
     sanitized.qaScore = raw.qaScore;
+  }
+  if (raw.dharaniPhonetics !== undefined && isPlainObject(raw.dharaniPhonetics)) {
+    const cleanPhonetics: Record<string, DharaniPhoneticEntry> = Object.create(null);
+    let count = 0;
+    for (const [k, v] of Object.entries(raw.dharaniPhonetics)) {
+      if (DANGEROUS_KEYS.has(k) || !/^\d+$/.test(k) || !isPlainObject(v)) continue;
+      if (
+        typeof v.source === 'string' &&
+        typeof v.sanskritIast === 'string' &&
+        typeof v.ipa === 'string' &&
+        typeof v.localScript === 'string' &&
+        typeof v.localLabel === 'string'
+      ) {
+        cleanPhonetics[k] = {
+          paraIndex: typeof v.paraIndex === 'number' && Number.isFinite(v.paraIndex) ? v.paraIndex : Number(k),
+          source: v.source,
+          matchedEntryId: typeof v.matchedEntryId === 'string' ? v.matchedEntryId : '',
+          sanskritIast: v.sanskritIast,
+          ipa: v.ipa,
+          localScript: v.localScript,
+          localLabel: v.localLabel,
+        };
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      sanitized.dharaniPhonetics = cleanPhonetics;
+    }
   }
   return sanitized;
 }

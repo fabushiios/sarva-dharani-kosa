@@ -485,3 +485,98 @@ def test_qa_rejects_mutated_dharani_think_leak_and_abrahamic_distortion(tmp_path
     err_str = " ".join(res["hardErrors"])
     assert "DHARANI" in err_str.upper() or "VERBATIM" in err_str.upper()
     assert "THINK" in err_str.upper() or "SPECIAL" in err_str.upper()
+
+
+# ==============================================================================
+# 5. Publication-Grade v2 Quality Guards & 28-Language Dhāraṇī Phonetics Tests
+# ==============================================================================
+
+
+def test_longest_match_glossary_prevents_samaya_samadhi_collision() -> None:
+    src = "毘盧遮那如來為授母陀羅尼印三昧耶神通法品而最為第一"
+    # In `en`, `三昧耶` MUST map to samaya and NEVER trigger `三昧 -> samādhi`!
+    en_pairs = dict(run_mod.match_glossary_terms(src, "en"))
+    assert "三昧耶" in en_pairs and "samaya" in en_pairs["三昧耶"].lower()
+    assert "三昧" not in en_pairs
+    assert "母陀羅尼" in en_pairs and "mātṛkā" in en_pairs["母陀羅尼"]
+    assert "陀羅尼" not in en_pairs
+
+    # In `zh-modern`, `母陀羅尼` maps to `佛母陀罗尼（根本陀罗尼）`
+    zh_pairs = dict(run_mod.match_glossary_terms(src, "zh-modern"))
+    assert "佛母陀罗尼" in zh_pairs["母陀羅尼"]
+    assert "三昧耶" in zh_pairs and "本誓" in zh_pairs["三昧耶"]
+    assert "三昧" not in zh_pairs
+
+
+def test_sanitization_and_publication_grade_inline_qa_guards() -> None:
+    # 1. Markdown emphasis & stray Chinese quotes stripped cleanly
+    cleaned_en = run_mod.sanitize_model_output(
+        "Translation: (Excerpt from the *Amoghapāśakalparāja-sūtra*, **twenty-eight** fascicles)",
+        lang="en",
+    )
+    assert "*" not in cleaned_en
+    assert cleaned_en.startswith("(Excerpt from the Amoghapāśakalparāja-sūtra")
+
+    cleaned_mn = run_mod.sanitize_model_output("(《Амогхапаша сутра»-ын боть)", lang="mn")
+    assert "《" not in cleaned_mn and "«" in cleaned_mn
+
+    # 2. Foreign-script contamination (Oriya U+0B3E inside Tibetan `bo`) hard-rejected
+    ok_bo, reason_bo = run_mod.fast_inline_qa_check(
+        "毘盧遮那如來為授母陀羅尼印三昧耶神通法品",
+        "དེ་བཞིན་གཤེགས་པ་ཏཐାག་ཀྱིས་གསུངས་པ།",
+        lang="bo",
+        kind="t",
+    )
+    assert ok_bo is False and "foreign_script_contamination" in reason_bo
+
+    # 3. Prompt meta-leakage (Mongolian "Academic Style Title") hard-rejected
+    ok_mn, reason_mn = run_mod.fast_inline_qa_check(
+        "不空羂索毘盧遮那佛大灌頂光真言一卷",
+        "Вайрочана Бурхан багшийн Тарнигийн Эрдэмтэн Загварын Гарчиг",
+        lang="mn",
+        kind="h",
+    )
+    assert ok_mn is False and reason_mn == "prompt_meta_leak"
+
+    # 4. Soft excellence gates catch flattened gāthā & Abrahamic terms for auto-retry
+    long_gatha = "我今說隨求，愍念諸有情。" * 10
+    ok_g, reason_g = run_mod.fast_inline_qa_check(
+        long_gatha,
+        "Now I proclaim the Mahāpratisarā dhāraṇī out of compassion for all sentient beings in all worlds without line breaks.",
+        lang="en",
+        kind="t",
+        is_gatha=True,
+        strict_soft=True,
+    )
+    assert ok_g is False and reason_g == "soft:flattened_gatha"
+
+    ok_ab, reason_ab = run_mod.fast_inline_qa_check(
+        "若有眾生具造十惡五逆諸罪，應墮地獄。",
+        "If sentient beings who are sinners commit evil deeds, their souls fall into hell.",
+        lang="en",
+        kind="t",
+        strict_soft=True,
+    )
+    assert ok_ab is False and "abrahamic_term" in reason_ab
+
+
+def test_dharani_phonetics_engine_and_strict_matching() -> None:
+    import dharani_phonetics as dp
+
+    iast = "oṃ amogha vairocana mahāmudrā maṇi padma jvāla pravartaya hūṃ |"
+    # Clean pipe stripping
+    assert "|" not in dp.normalize_iast(iast)
+    # Authentic Tibetan Kangyur conjuncts
+    bo = dp.iast_to_tibetan(iast)
+    assert "ཨོཾ" in bo and "མུ་དྲཱ" in bo and "པདྨ" in bo and "ཛྭཱ་ལ" in bo and "ཧཱུྃ" in bo
+    # Complete Chinese diphthong + cluster codas (vairocana -> 外罗查那, mudrā -> 姆德拉, padma -> 巴德玛)
+    zh = dp.iast_to_zh_approx(iast)
+    assert "嗡" in zh and "外罗查那" in zh and "姆德拉" in zh and "巴德玛" in zh and zh.endswith("吽")
+    # Italian context-sensitive soft c/sc (no `cii` or `scii`)
+    it = dp.transliterate_iast_for_lang("cinta śiva cale", "it")
+    assert "cii" not in it and "scii" not in it and "ciale" in it
+    # Strict mismatch guard rejects unrelated short mantra in a curated sutra
+    idx = dp.build_sanskrit_dharani_index(REPO_ROOT)
+    assert dp.match_dharani_sanskrit_iast("T19n1002", "唵阿謨伽尾盧左曩摩賀母捺囉麼抳缽納麼入嚩攞缽囉韈哆野吽", idx) is not None
+    assert dp.match_dharani_sanskrit_iast("T19n1002", "唵啞吽", idx) is None
+

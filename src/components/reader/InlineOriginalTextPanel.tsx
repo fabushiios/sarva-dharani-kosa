@@ -1985,6 +1985,9 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                       </>
                     );
 
+                  const ph = activeTranslation?.dharaniPhonetics?.[String(idx)];
+                  const hasPh = Boolean(ph && (ph.localScript || ph.sanskritIast));
+
                   return (
                     <div
                       key={idx}
@@ -1999,6 +2002,43 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                         <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
                         {dharaniBody}
                       </p>
+                      {hasPh && ph && (
+                        <div
+                          className="scripture-dharani-phonetics"
+                          data-dharani-phonetics={idx}
+                          dir="ltr"
+                        >
+                          {ph.localScript && (
+                            <div className="scripture-dharani-phonetic-row">
+                              <span className="scripture-dharani-phonetic-label">
+                                {ph.localLabel}
+                                {ph.source === 'llm_reconstructed_provisional' ? ' · 拟构待校' : ''}
+                              </span>
+                              <span
+                                className="scripture-dharani-phonetic-val"
+                                lang={activeLangMeta.htmlLang}
+                                dir={activeLangMeta.dir}
+                              >
+                                {ph.localScript}
+                              </span>
+                            </div>
+                          )}
+                          {ph.sanskritIast && !ph.localScript.startsWith(ph.sanskritIast) && (
+                            <div className="scripture-dharani-phonetic-row is-iast">
+                              <span className="scripture-dharani-phonetic-label">Sanskrit IAST</span>
+                              <span className="scripture-dharani-phonetic-val" lang="sa-Latn">
+                                {ph.sanskritIast}
+                              </span>
+                            </div>
+                          )}
+                          {ph.ipa && (
+                            <div className="scripture-dharani-phonetic-row is-ipa">
+                              <span className="scripture-dharani-phonetic-label">IPA</span>
+                              <span className="scripture-dharani-phonetic-val">{ph.ipa}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {!isLongParaWithTt && cbetaTtBlock}
                       {inlineLinkStrip}
                     </div>

@@ -1469,18 +1469,58 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                   if (isShowingTranslation && aligned) {
                     // Hard Invariant: verbatim `kind === 'd'` dhāraṇī preservation
                     if (kind === 'd') {
+                      const ph = activeTranslation?.dharaniPhonetics?.[String(i)];
+                      const hasPh = Boolean(ph && (ph.localScript || ph.sanskritIast));
                       return (
-                        <p
-                          key={i}
-                          data-para-idx={i}
-                          data-dharani={dharaniIdx}
-                          className={`canon-dharani${hlClass}`}
-                          lang="zh-Hant"
-                          dir="ltr"
-                        >
-                          <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
-                          {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
-                        </p>
+                        <React.Fragment key={i}>
+                          <p
+                            data-para-idx={i}
+                            data-dharani={dharaniIdx}
+                            className={`canon-dharani${hlClass}`}
+                            lang="zh-Hant"
+                            dir="ltr"
+                          >
+                            <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
+                            {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
+                          </p>
+                          {hasPh && ph && (
+                            <div
+                              className="scripture-dharani-phonetics"
+                              data-dharani-phonetics={i}
+                              dir="ltr"
+                            >
+                              {ph.localScript && (
+                                <div className="scripture-dharani-phonetic-row">
+                                  <span className="scripture-dharani-phonetic-label">
+                                    {ph.localLabel}
+                                    {ph.source === 'llm_reconstructed_provisional' ? ' · 拟构待校' : ''}
+                                  </span>
+                                  <span
+                                    className="scripture-dharani-phonetic-val"
+                                    lang={activeLangMeta.htmlLang}
+                                    dir={activeLangMeta.dir}
+                                  >
+                                    {ph.localScript}
+                                  </span>
+                                </div>
+                              )}
+                              {ph.sanskritIast && !ph.localScript.startsWith(ph.sanskritIast) && (
+                                <div className="scripture-dharani-phonetic-row is-iast">
+                                  <span className="scripture-dharani-phonetic-label">Sanskrit IAST</span>
+                                  <span className="scripture-dharani-phonetic-val" lang="sa-Latn">
+                                    {ph.sanskritIast}
+                                  </span>
+                                </div>
+                              )}
+                              {ph.ipa && (
+                                <div className="scripture-dharani-phonetic-row is-ipa">
+                                  <span className="scripture-dharani-phonetic-label">IPA</span>
+                                  <span className="scripture-dharani-phonetic-val">{ph.ipa}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </React.Fragment>
                       );
                     }
 
