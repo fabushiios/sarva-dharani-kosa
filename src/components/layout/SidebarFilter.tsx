@@ -19,12 +19,14 @@ import {
   ChevronUp,
   Crosshair,
   Database,
+  Filter,
   ListOrdered,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
   RotateCcw,
   Search,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -41,6 +43,18 @@ import {
   filterEntriesInDatabaseDirectory,
 } from '../../core/search/searchEngine';
 import { filterCatalog } from '../../services/canon/canonLibraryService';
+import {
+  loadMeritsFullIndex,
+  type MeritsIndexPayload,
+} from '../../services/corpus/meritsService';
+import {
+  buildCanonCatalogSmartFacets,
+  buildDirectorySmartFacets,
+  filterSmartFacetTags,
+  type DirectorySmartFacetsResult,
+  type SmartFacetKind,
+  type SmartFacetTag,
+} from '../../core/catalog/smartDirectoryFacets';
 
 export type SidebarViewMode = 'catalog' | 'outline';
 
@@ -49,6 +63,8 @@ export interface SidebarFilterProps {
   allEntries: DharaniEntry[];
   /** Full CBETA Canon catalog (5,017 sutras) */
   canonCatalog?: CanonCatalogItem[];
+  /** Optional pre-loaded MERIT-SPEC v3.0 index for long-tail canonical sutra attribution */
+  meritIndex?: MeritsIndexPayload | null;
   /** Currently active database shown in the left directory pane */
   activeDatabaseId: DatabaseGroupId | 'all';
   onSelectDatabaseId: (dbId: DatabaseGroupId | 'all') => void;
@@ -83,6 +99,7 @@ interface UnifiedDirectoryRow {
   kind: 'entry' | 'canon';
   entry?: DharaniEntry;
   canonItem?: CanonCatalogItem;
+  smartTag?: SmartFacetTag;
 }
 
 const CBETA_COLLECTION_PILLS = [
@@ -93,6 +110,13 @@ const CBETA_COLLECTION_PILLS = [
   { id: 'J', label: '嘉兴 J' },
 ] as const;
 
+const SMART_KIND_LABELS: Record<SmartFacetKind, string> = {
+  sutra: '经典',
+  family: '法系',
+  collection: '子集',
+};
+
+const SMART_TAG_PREVIEW_LIMIT = 5;
 const WINDOW_HALF = 40;
 const WINDOW_STEP = 60;
 
@@ -101,9 +125,15 @@ function formatCompactTag(entry: DharaniEntry): string {
   return primary || entry.provenance.cbetaId || entry.id;
 }
 
+function formatPillDisplayLabel(tag: SmartFacetTag): string {
+  const fullChars = Array.from(tag.labelZh);
+  return fullChars.length <= 10 ? tag.labelZh : tag.shortLabelZh;
+}
+
 const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   allEntries,
   canonCatalog = [],
+  meritIndex: externalMeritIndex,
   activeDatabaseId,
   onSelectDatabaseId,
   selectedId,
@@ -129,11 +159,32 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   const [internalMode, setInternalMode] = useState<SidebarViewMode>('catalog');
   const [dirSearchQuery, setDirSearchQuery] = useState<string>('');
   const [cbetaCollectionFilter, setCbetaCollectionFilter] = useState<string>('all');
+  const [activeSmartTagId, setActiveSmartTagId] = useState<string | null>(null);
+  const [selectedFacetKind, setSelectedFacetKind] = useState<SmartFacetKind | null>(null);
+  const [smartTagsExpanded, setSmartTagsExpanded] = useState<boolean>(false);
+  const [smartTagSearchQuery, setSmartTagSearchQuery] = useState<string>('');
+  const [loadedMeritIndex, setLoadedMeritIndex] = useState<MeritsIndexPayload | null>(null);
   const [verseFilterQuery, setVerseFilterQuery] = useState<string>('');
   const [extraBefore, setExtraBefore] = useState<number>(0);
   const [extraAfter, setExtraAfter] = useState<number>(0);
 
   const catalogListRef = useRef<HTMLDivElement>(null);
+
+  const meritIndex = externalMeritIndex !== undefined ? externalMeritIndex : loadedMeritIndex;
+
+  // Hydrate shared MERIT-SPEC v3.0 singleton index on client (zero extra network requests)
+  useEffect(() => {
+    if (externalMeritIndex !== undefined) return;
+    let cancelled = false;
+    loadMeritsFullIndex()
+      .then((idx) => {
+        if (!cancelled && idx) setLoadedMeritIndex(idx);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [externalMeritIndex]);
 
   const sidebarMode = controlledMode ?? internalMode;
   const setSidebarMode = useCallback(
@@ -149,11 +200,25 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     setVerseFilterQuery('');
   }, [selectedId]);
 
-  // Reset window expansion when switching database or directory search query
+  // Reset smart filter state when switching databases
+  useEffect(() => {
+    setActiveSmartTagId(null);
+    setSelectedFacetKind(null);
+    setSmartTagsExpanded(false);
+    setSmartTagSearchQuery('');
+  }, [activeDatabaseId]);
+
+  // Reset window expansion when switching database or directory filters
   useEffect(() => {
     setExtraBefore(0);
     setExtraAfter(0);
-  }, [activeDatabaseId, dirSearchQuery, cbetaCollectionFilter, onlyBookmarked]);
+  }, [
+    activeDatabaseId,
+    dirSearchQuery,
+    cbetaCollectionFilter,
+    activeSmartTagId,
+    onlyBookmarked,
+  ]);
 
   // Pre-compute live entry counts per database for the Database Switcher dropdown
   const dbCounts = useMemo(() => {
@@ -169,32 +234,20 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     return counts;
   }, [allEntries, canonCatalog.length]);
 
-  // Sequential directory items strictly for the active database (preserving canonical roll/line order!)
-  const directoryRows = useMemo<UnifiedDirectoryRow[]>(() => {
-    if (activeDatabaseId === 'cbeta_canon') {
-      const baseCanon = filterCatalog(canonCatalog, dirSearchQuery, {
-        collection: cbetaCollectionFilter === 'all' ? undefined : cbetaCollectionFilter,
-      });
-      const rows: UnifiedDirectoryRow[] = [];
-      for (let i = 0; i < baseCanon.length; i++) {
-        const c = baseCanon[i];
-        const synthId = `canon-scripture-${c.id}`;
-        const isBk = bookmarkedIds.has(synthId);
-        if (onlyBookmarked && !isBk) continue;
-        rows.push({
-          id: synthId,
-          titleZh: `《${c.title}》`,
-          codeTag: c.id,
-          subInfo: c.dharani > 0 ? `${c.byline || '藏经'} · 含咒 ${c.dharani} 段` : c.byline || '藏经原典',
-          isBookmarked: isBk,
-          kind: 'canon',
-          canonItem: c,
-        });
-      }
-      return rows;
-    }
+  // Base pool for the active database (respecting bookmark toggle & CBETA collection filter,
+  // independent of dirSearchQuery / activeSmartTagId so smart facets stay stable while filtering!)
+  const activeCanonBaseItems = useMemo<CanonCatalogItem[]>(() => {
+    if (activeDatabaseId !== 'cbeta_canon') return [];
+    const base = filterCatalog(canonCatalog, '', {
+      collection: cbetaCollectionFilter === 'all' ? undefined : cbetaCollectionFilter,
+    });
+    if (!onlyBookmarked) return base;
+    return base.filter((c) => bookmarkedIds.has(`canon-scripture-${c.id}`));
+  }, [activeDatabaseId, canonCatalog, cbetaCollectionFilter, onlyBookmarked, bookmarkedIds]);
 
-    const dbPool: DharaniEntry[] = [];
+  const activeDbBaseEntries = useMemo<DharaniEntry[]>(() => {
+    if (activeDatabaseId === 'cbeta_canon') return [];
+    const pool: DharaniEntry[] = [];
     for (let i = 0; i < allEntries.length; i++) {
       const e = allEntries[i];
       if (e.id.startsWith('canon-scripture-')) continue;
@@ -202,32 +255,160 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       if (activeDatabaseId !== 'all' && resolveEntryDatabaseId(e) !== activeDatabaseId) {
         continue;
       }
-      dbPool.push(e);
+      pool.push(e);
+    }
+    return pool;
+  }, [allEntries, activeDatabaseId, onlyBookmarked, bookmarkedIds]);
+
+  // Universal smart canonical sutra & similarity facets for the active database
+  const smartFacets = useMemo<DirectorySmartFacetsResult>(() => {
+    if (activeDatabaseId === 'cbeta_canon') {
+      return buildCanonCatalogSmartFacets(activeCanonBaseItems);
+    }
+    return buildDirectorySmartFacets({
+      entries: activeDbBaseEntries,
+      activeDatabaseId,
+      canonCatalog,
+      meritIndex,
+    });
+  }, [activeDatabaseId, activeCanonBaseItems, activeDbBaseEntries, canonCatalog, meritIndex]);
+
+  const activeSmartTag = useMemo<SmartFacetTag | null>(() => {
+    if (!activeSmartTagId) return null;
+    return smartFacets.tagById.get(activeSmartTagId) ?? null;
+  }, [activeSmartTagId, smartFacets.tagById]);
+
+  const defaultFacetKind = useMemo<SmartFacetKind>(() => {
+    const { sutra, family, collection } = smartFacets.kindCounts;
+    if (
+      (activeDatabaseId === 'db20_sanskrit_lexicons' ||
+        activeDatabaseId === 'db27_otdo_dunhuang' ||
+        activeDatabaseId === 'db30_suttacentral_paritta') &&
+      collection > 0
+    ) {
+      return 'collection';
+    }
+    if (sutra > 0) return 'sutra';
+    if (collection > 0) return 'collection';
+    if (family > 0) return 'family';
+    return 'sutra';
+  }, [smartFacets.kindCounts, activeDatabaseId]);
+
+  const activeFacetKind: SmartFacetKind =
+    selectedFacetKind && smartFacets.kindCounts[selectedFacetKind] > 0
+      ? selectedFacetKind
+      : defaultFacetKind;
+
+  const availableFacetKinds = useMemo<SmartFacetKind[]>(() => {
+    const order: SmartFacetKind[] =
+      activeDatabaseId === 'cbeta_canon' ||
+      activeDatabaseId === 'db20_sanskrit_lexicons' ||
+      activeDatabaseId === 'db27_otdo_dunhuang'
+        ? ['collection', 'sutra', 'family']
+        : ['sutra', 'family', 'collection'];
+    return order.filter((k) => smartFacets.kindCounts[k] > 0);
+  }, [smartFacets.kindCounts, activeDatabaseId]);
+
+  const tagsForActiveKind = useMemo<SmartFacetTag[]>(() => {
+    return smartFacets.tags.filter((t) => t.kind === activeFacetKind);
+  }, [smartFacets.tags, activeFacetKind]);
+
+  const drawerFilteredTags = useMemo<SmartFacetTag[]>(() => {
+    const q = smartTagSearchQuery.trim();
+    if (q) {
+      // Search across ALL facet kinds when user types a tag query so any classic/deity/collection is found immediately
+      return filterSmartFacetTags(smartFacets.tags, q);
+    }
+    return tagsForActiveKind;
+  }, [smartTagSearchQuery, smartFacets.tags, tagsForActiveKind]);
+
+  const previewSmartTags = useMemo<SmartFacetTag[]>(() => {
+    const list = tagsForActiveKind.slice(0, SMART_TAG_PREVIEW_LIMIT);
+    if (activeSmartTag && activeSmartTag.kind === activeFacetKind && !list.some((t) => t.id === activeSmartTag.id)) {
+      return [activeSmartTag, ...list.slice(0, SMART_TAG_PREVIEW_LIMIT - 1)];
+    }
+    return list;
+  }, [tagsForActiveKind, activeSmartTag, activeFacetKind]);
+
+  // Recognized primary classic/group for the currently selected entry (enables 1-click "筛同类")
+  const currentEntryPrimaryTag = useMemo<SmartFacetTag | null>(() => {
+    if (!selectedId) return null;
+    return smartFacets.primaryTagByEntryId.get(selectedId) ?? null;
+  }, [selectedId, smartFacets.primaryTagByEntryId]);
+
+  const showCurrentEntryQuickChip = Boolean(
+    currentEntryPrimaryTag &&
+      currentEntryPrimaryTag.kind !== 'collection' &&
+      currentEntryPrimaryTag.count >= 2 &&
+      activeSmartTag?.id !== currentEntryPrimaryTag.id &&
+      !previewSmartTags.some((t) => t.id === currentEntryPrimaryTag.id)
+  );
+
+  // Sequential directory items strictly for the active database (preserving canonical roll/line order!)
+  const directoryRows = useMemo<UnifiedDirectoryRow[]>(() => {
+    const activeTagIdSet = activeSmartTag ? smartFacets.entryIdsByTag.get(activeSmartTag.id) : undefined;
+
+    if (activeDatabaseId === 'cbeta_canon') {
+      const tagScopedCanon = activeTagIdSet
+        ? activeCanonBaseItems.filter((c) => activeTagIdSet.has(`canon-scripture-${c.id}`))
+        : activeCanonBaseItems;
+      const searchedCanon = dirSearchQuery.trim()
+        ? filterCatalog(tagScopedCanon, dirSearchQuery)
+        : tagScopedCanon;
+
+      const rows: UnifiedDirectoryRow[] = [];
+      for (let i = 0; i < searchedCanon.length; i++) {
+        const c = searchedCanon[i];
+        const synthId = `canon-scripture-${c.id}`;
+        const pTag = smartFacets.primaryTagByEntryId.get(synthId);
+        rows.push({
+          id: synthId,
+          titleZh: `《${c.title}》`,
+          codeTag: c.id,
+          subInfo:
+            c.dharani > 0
+              ? `${c.byline || '藏经'} · 含咒 ${c.dharani} 段`
+              : c.byline || '藏经原典',
+          isBookmarked: bookmarkedIds.has(synthId),
+          kind: 'canon',
+          canonItem: c,
+          smartTag: pTag && pTag.kind === 'sutra' ? pTag : undefined,
+        });
+      }
+      return rows;
     }
 
-    const filtered = dirSearchQuery.trim()
-      ? filterEntriesInDatabaseDirectory(dbPool, dirSearchQuery)
-      : dbPool;
+    const tagScopedEntries = activeTagIdSet
+      ? activeDbBaseEntries.filter((e) => activeTagIdSet.has(e.id))
+      : activeDbBaseEntries;
 
-    return filtered.map((e) => ({
-      id: e.id,
-      titleZh: e.titleZh.replace(/^【[^】]+】\s*/, ''),
-      codeTag: formatCompactTag(e),
-      subInfo:
-        activeDatabaseId === 'all'
-          ? getDatabaseMeta(resolveEntryDatabaseId(e)).shortLabelZh
-          : e.translatorZh || e.deityZh || '',
-      isBookmarked: bookmarkedIds.has(e.id),
-      kind: 'entry',
-      entry: e,
-    }));
+    const filtered = dirSearchQuery.trim()
+      ? filterEntriesInDatabaseDirectory(tagScopedEntries, dirSearchQuery)
+      : tagScopedEntries;
+
+    return filtered.map((e) => {
+      const pTag = smartFacets.primaryTagByEntryId.get(e.id);
+      return {
+        id: e.id,
+        titleZh: e.titleZh.replace(/^【[^】]+】\s*/, ''),
+        codeTag: formatCompactTag(e),
+        subInfo:
+          activeDatabaseId === 'all'
+            ? getDatabaseMeta(resolveEntryDatabaseId(e)).shortLabelZh
+            : e.translatorZh || e.deityZh || '',
+        isBookmarked: bookmarkedIds.has(e.id),
+        kind: 'entry',
+        entry: e,
+        smartTag: pTag,
+      };
+    });
   }, [
-    allEntries,
-    canonCatalog,
     activeDatabaseId,
+    activeCanonBaseItems,
+    activeDbBaseEntries,
+    activeSmartTag,
+    smartFacets,
     dirSearchQuery,
-    cbetaCollectionFilter,
-    onlyBookmarked,
     bookmarkedIds,
   ]);
 
@@ -252,10 +433,15 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     };
   }, [directoryRows, selectedIdx, extraBefore, extraAfter]);
 
-  // Auto-scroll active item cleanly into view inside the sidebar container (like Word Navigation Pane!)
+  // Auto-scroll active item cleanly into view inside the sidebar container (or to top when a filter excludes it)
   useEffect(() => {
-    if (sidebarMode !== 'catalog' || !catalogListRef.current || !selectedId) return;
+    if (sidebarMode !== 'catalog' || !catalogListRef.current) return;
     const container = catalogListRef.current;
+    if (activeSmartTag && selectedIdx < 0) {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!selectedId) return;
     const activeEl = container.querySelector<HTMLElement>(
       `[data-entry-id="${CSS.escape ? CSS.escape(selectedId) : selectedId}"]`
     );
@@ -267,7 +453,13 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
         container.scrollTop + (eRect.top - cRect.top) - container.clientHeight * 0.36;
       container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
     }
-  }, [selectedId, selectedIdx, activeDatabaseId, sidebarMode]);
+  }, [selectedId, selectedIdx, activeDatabaseId, activeSmartTag, sidebarMode]);
+
+  const handleToggleSmartTag = useCallback((tagId: string) => {
+    setActiveSmartTagId((prev) => (prev === tagId ? null : tagId));
+    setSmartTagsExpanded(false);
+    setSmartTagSearchQuery('');
+  }, []);
 
   const openRow = useCallback(
     (row: UnifiedDirectoryRow) => {
@@ -387,7 +579,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 
         {sidebarMode === 'catalog' ? (
           <>
-            {/* Word-Style Top Control Block: Active Database Picker + In-Directory Search */}
+            {/* Word-Style Top Control Block: Active Database Picker + Smart Classic/Similarity Tags + In-Directory Search */}
             <div className="sidebar-word-controls">
               <div className="sidebar-db-switcher-row">
                 <select
@@ -398,6 +590,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   onChange={(e) => {
                     const nextDb = e.target.value as DatabaseGroupId | 'all';
                     setDirSearchQuery('');
+                    setActiveSmartTagId(null);
+                    setSelectedFacetKind(null);
+                    setSmartTagsExpanded(false);
+                    setSmartTagSearchQuery('');
                     onSelectDatabaseId(nextDb);
                   }}
                 >
@@ -425,7 +621,9 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
               </div>
 
               {activeDbMeta && (
-                <div className="sidebar-active-db-desc">{activeDbMeta.descriptionZh}</div>
+                <div className="sidebar-active-db-desc" title={activeDbMeta.descriptionZh}>
+                  {activeDbMeta.descriptionZh}
+                </div>
               )}
 
               {/* Compact Collection Filter Pills ONLY when browsing CBETA Full Canon (5,017 sutras) */}
@@ -444,6 +642,209 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                 </div>
               )}
 
+              {/* Universal Smart Canonical Sutra & Similarity Tag Filter (All 32 Databases!) */}
+              {smartFacets.tags.length > 0 && (
+                <div
+                  id="sidebar-smart-filter-section"
+                  className="sidebar-smart-filter-section"
+                  role="region"
+                  aria-label="智能经典与同类标签筛选"
+                >
+                  <div className="sidebar-smart-filter-header">
+                    <div className="sidebar-smart-filter-title">
+                      <Sparkles size={11} className="sidebar-smart-sparkle" aria-hidden="true" />
+                      <span>智能筛选</span>
+                      {availableFacetKinds.length > 1 && (
+                        <div className="sidebar-smart-kind-tabs" role="tablist" aria-label="标签维度">
+                          {availableFacetKinds.map((k) => (
+                            <button
+                              key={k}
+                              id={`sidebar-smart-kind-${k}`}
+                              type="button"
+                              role="tab"
+                              aria-selected={activeFacetKind === k}
+                              className={`sidebar-smart-kind-tab ${activeFacetKind === k ? 'active' : ''}`}
+                              onClick={() => {
+                                setSelectedFacetKind(k);
+                                setSmartTagSearchQuery('');
+                              }}
+                            >
+                              {SMART_KIND_LABELS[k]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {tagsForActiveKind.length > SMART_TAG_PREVIEW_LIMIT && (
+                      <button
+                        id="sidebar-smart-tags-expand-btn"
+                        type="button"
+                        className={`sidebar-smart-expand-btn ${smartTagsExpanded ? 'is-open' : ''}`}
+                        onClick={() => {
+                          setSmartTagsExpanded((v) => !v);
+                          if (smartTagsExpanded) setSmartTagSearchQuery('');
+                        }}
+                        aria-expanded={smartTagsExpanded}
+                      >
+                        <span>
+                          {smartTagsExpanded ? '收起' : `全部 ${tagsForActiveKind.length}`}
+                        </span>
+                        {smartTagsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Active Smart Tag Filter Banner */}
+                  {activeSmartTag && (
+                    <div className="sidebar-smart-active-banner" role="status">
+                      <span
+                        className="sidebar-smart-active-label"
+                        title={
+                          activeSmartTag.subLabel
+                            ? `${activeSmartTag.labelZh}（${activeSmartTag.subLabel}）`
+                            : activeSmartTag.labelZh
+                        }
+                      >
+                        <Filter size={11} aria-hidden="true" />
+                        <span className="sidebar-smart-active-text">
+                          {activeSmartTag.labelZh}
+                        </span>
+                        <span className="sidebar-smart-active-count">
+                          {activeSmartTag.count}条
+                        </span>
+                      </span>
+                      <button
+                        id="sidebar-smart-tag-clear-btn"
+                        type="button"
+                        className="sidebar-smart-active-clear"
+                        onClick={() => setActiveSmartTagId(null)}
+                        title="清除智能标签筛选"
+                        aria-label="清除智能标签筛选"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* 1-Click Peer Filter for Currently Viewed Entry (when not already shown in top preview) */}
+                  {showCurrentEntryQuickChip && currentEntryPrimaryTag && (
+                    <button
+                      id="sidebar-smart-current-peer-btn"
+                      type="button"
+                      className="sidebar-smart-peer-quick-btn"
+                      onClick={() => handleToggleSmartTag(currentEntryPrimaryTag.id)}
+                      title={`点击筛选本库全部「${currentEntryPrimaryTag.labelZh}」同类条目`}
+                    >
+                      <span className="sidebar-smart-peer-prefix">本条同类</span>
+                      <span className="sidebar-smart-peer-name">
+                        {formatPillDisplayLabel(currentEntryPrimaryTag)}
+                      </span>
+                      <span className="sidebar-smart-pill-count">
+                        {currentEntryPrimaryTag.count}
+                      </span>
+                    </button>
+                  )}
+
+                  {!smartTagsExpanded ? (
+                    /* Compact Top Smart Tag Pills */
+                    <div className="sidebar-smart-tag-strip" role="group" aria-label="热门智能经典标签">
+                      {previewSmartTags.map((tag) => {
+                        const isActive = activeSmartTag?.id === tag.id;
+                        const isCurrentEntryMatch =
+                          !isActive && currentEntryPrimaryTag?.id === tag.id;
+                        return (
+                          <button
+                            key={tag.id}
+                            id={`smart-tag-pill-${tag.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
+                            type="button"
+                            className={`sidebar-smart-pill ${isActive ? 'active' : ''} ${
+                              isCurrentEntryMatch ? 'is-current-match' : ''
+                            }`}
+                            onClick={() => handleToggleSmartTag(tag.id)}
+                            title={
+                              tag.subLabel
+                                ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
+                                : `${tag.labelZh} · ${tag.count} 条`
+                            }
+                            aria-pressed={isActive}
+                          >
+                            <span className="sidebar-smart-pill-label">
+                              {formatPillDisplayLabel(tag)}
+                            </span>
+                            <span className="sidebar-smart-pill-count">{tag.count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    /* Expanded Searchable Smart Tag Drawer */
+                    <div className="sidebar-smart-tag-drawer">
+                      <div className="sidebar-smart-drawer-search">
+                        <Search size={11} className="sidebar-smart-drawer-search-icon" aria-hidden="true" />
+                        <input
+                          id="sidebar-smart-tag-search-input"
+                          type="search"
+                          className="sidebar-smart-drawer-input"
+                          placeholder="搜经典名、本尊或梵文标签，如「不空神变」…"
+                          value={smartTagSearchQuery}
+                          onChange={(e) => setSmartTagSearchQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              if (smartTagSearchQuery) setSmartTagSearchQuery('');
+                              else setSmartTagsExpanded(false);
+                            }
+                          }}
+                        />
+                        {smartTagSearchQuery && (
+                          <button
+                            type="button"
+                            className="sidebar-word-clear-btn"
+                            onClick={() => setSmartTagSearchQuery('')}
+                            aria-label="清空标签搜索"
+                          >
+                            <X size={11} />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="sidebar-smart-drawer-list">
+                        {drawerFilteredTags.length === 0 ? (
+                          <div className="sidebar-smart-drawer-empty">
+                            未找到匹配的经典或同类标签
+                          </div>
+                        ) : (
+                          drawerFilteredTags.map((tag) => {
+                            const isActive = activeSmartTag?.id === tag.id;
+                            const isCurrentEntryMatch =
+                              !isActive && currentEntryPrimaryTag?.id === tag.id;
+                            return (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                className={`sidebar-smart-pill is-drawer-pill ${
+                                  isActive ? 'active' : ''
+                                } ${isCurrentEntryMatch ? 'is-current-match' : ''}`}
+                                onClick={() => handleToggleSmartTag(tag.id)}
+                                title={
+                                  tag.subLabel
+                                    ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
+                                    : `${tag.labelZh} · ${tag.count} 条`
+                                }
+                                aria-pressed={isActive}
+                              >
+                                <span className="sidebar-smart-pill-label">{tag.labelZh}</span>
+                                <span className="sidebar-smart-pill-count">{tag.count}</span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Word-Style Directory Quick Search Input + Up/Down Match Stepping */}
               <div className="sidebar-word-search-bar">
                 <Search size={13} className="sidebar-word-search-icon" aria-hidden="true" />
@@ -452,7 +853,9 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   type="search"
                   className="sidebar-word-search-input"
                   placeholder={
-                    activeDbMeta
+                    activeSmartTag
+                      ? `在「${activeSmartTag.shortLabelZh}」(${activeSmartTag.count}) 中搜索…`
+                      : activeDbMeta
                       ? `在「${activeDbMeta.shortLabelZh}」目录中搜索…`
                       : '在当前目录中搜索卷号、咒名或关键词…'
                   }
@@ -512,13 +915,17 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
               {directoryRows.length === 0 ? (
                 <div className="sidebar-empty-hint">
                   <div>当前目录中暂无匹配条目。</div>
-                  {(dirSearchQuery || onlyBookmarked || cbetaCollectionFilter !== 'all') && (
+                  {(dirSearchQuery ||
+                    onlyBookmarked ||
+                    cbetaCollectionFilter !== 'all' ||
+                    activeSmartTag) && (
                     <button
                       type="button"
                       className="btn-scholarly"
                       onClick={() => {
                         setDirSearchQuery('');
                         setCbetaCollectionFilter('all');
+                        setActiveSmartTagId(null);
                         if (onlyBookmarked) onToggleOnlyBookmarked();
                       }}
                     >
@@ -545,6 +952,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   {visibleRows.map((row, localIdx) => {
                     const globalNum = windowStart + localIdx + 1;
                     const isSelected = row.id === selectedId;
+                    const showRowSmartPill =
+                      Boolean(row.smartTag) &&
+                      row.smartTag!.id !== activeSmartTag?.id &&
+                      row.smartTag!.kind === 'sutra';
                     return (
                       <div
                         key={row.id}
@@ -564,8 +975,17 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 
                           <div className="catalog-row-meta-line">
                             <span className="catalog-taisho-tag">{row.codeTag}</span>
-                            {row.subInfo && (
-                              <span className="catalog-deity-snippet">{row.subInfo}</span>
+                            {showRowSmartPill && row.smartTag ? (
+                              <span
+                                className="catalog-smart-origin-pill"
+                                title={`智能识别出自：${row.smartTag.labelZh}`}
+                              >
+                                {row.smartTag.shortLabelZh}
+                              </span>
+                            ) : (
+                              row.subInfo && (
+                                <span className="catalog-deity-snippet">{row.subInfo}</span>
+                              )
                             )}
                           </div>
                         </button>
