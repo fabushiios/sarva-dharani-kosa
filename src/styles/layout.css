@@ -521,10 +521,9 @@
   flex-direction: column;
   align-items: center;
   gap: 0.38rem;
-  padding: 0.55rem 0.32rem;
+  padding: 0.52rem 0.32rem;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-top: 3px solid var(--accent-vermilion);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
 }
@@ -598,7 +597,7 @@
 }
 
 /* ==========================================================================
-   Redesigned Left Navigation & Study Dock (经咒选单 + 本篇句目)
+   Redesigned Left Navigation & Study Dock (Editorial Scholarly Minimalism)
    ========================================================================== */
 .sidebar-panel {
   position: sticky;
@@ -611,20 +610,20 @@
   flex-direction: column;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-top: 3px solid var(--accent-vermilion);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
-/* Top Mode Switcher Bar: [📚 经咒选单] [📜 本篇句目] [⫷] */
+/* Clean Editorial Underline Mode Tabs (harmonizes with Reader Tabs) */
 .sidebar-mode-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.42rem;
-  padding: 0.52rem 0.62rem;
-  background: var(--bg-elevated);
+  gap: 0.4rem;
+  padding: 0 0.58rem 0 0.9rem;
+  min-height: 40px;
+  background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
@@ -632,28 +631,26 @@
 .sidebar-mode-tabs {
   flex: 1;
   min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.24rem;
-  padding: 0.2rem;
-  background: var(--bg-subtle);
-  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: stretch;
+  gap: 1.15rem;
 }
 
 .sidebar-mode-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.32rem;
-  padding: 0.36rem 0.45rem;
-  border-radius: 6px;
+  gap: 0.34rem;
+  padding: 0.56rem 0.08rem;
+  border: none;
+  background: transparent;
   font-family: var(--font-zh-sans);
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
   white-space: nowrap;
-  min-width: 0;
-  transition: all 0.15s ease;
+  cursor: pointer;
+  transition: color 0.15s ease;
 }
 
 .sidebar-mode-tab:hover {
@@ -661,21 +658,31 @@
 }
 
 .sidebar-mode-tab.active {
-  background: var(--bg-surface);
   color: var(--accent-vermilion);
-  font-weight: 700;
-  box-shadow: var(--shadow-xs);
+  font-weight: 650;
+}
+
+.sidebar-mode-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent-vermilion);
 }
 
 .sidebar-mode-badge {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.66rem;
-  font-weight: 700;
-  padding: 0.04rem 0.34rem;
+  font-weight: 600;
+  padding: 0.05rem 0.38rem;
   border-radius: 999px;
-  background: rgba(123, 107, 93, 0.14);
-  color: var(--text-secondary);
-  line-height: 1.3;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  line-height: 1.35;
 }
 
 .sidebar-mode-tab.active .sidebar-mode-badge {
@@ -693,23 +700,23 @@
 }
 
 .sidebar-icon-collapse-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.14s ease;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .sidebar-icon-collapse-btn:hover {
-  border-color: var(--border-strong);
   color: var(--text-primary);
-  background: var(--bg-canvas);
+  background: var(--bg-elevated);
 }
 
 /* Compact Controls Deck in Catalog Mode */
@@ -1012,34 +1019,62 @@
   flex: 1;
   min-height: 0;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
-/* Redesigned Scannable Scripture Row */
+[data-theme='dark'] .dharani-catalog-list,
+[data-theme='dark'] .catalog-entry-list {
+  color-scheme: dark;
+}
+
+/* Redesigned Scannable Editorial Scripture Row */
 .catalog-entry-row {
   position: relative;
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--border-subtle);
-  transition: background-color 0.14s ease;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 62%, transparent);
+  transition: background-color 0.13s ease;
+}
+
+.catalog-entry-row:last-child {
+  border-bottom: none;
 }
 
 .catalog-entry-row:hover {
-  background: var(--bg-elevated);
+  background: color-mix(in srgb, var(--bg-elevated) 68%, transparent);
 }
 
 .catalog-entry-row.selected {
-  background: var(--accent-vermilion-soft);
-  box-shadow: inset 3.5px 0 0 var(--accent-vermilion);
+  background: rgba(158, 42, 43, 0.058);
+}
+
+[data-theme='dark'] .catalog-entry-row.selected {
+  background: rgba(224, 93, 86, 0.125);
+}
+
+.catalog-entry-row.selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent-vermilion);
 }
 
 .catalog-entry-select-btn {
   flex: 1;
   min-width: 0;
   text-align: left;
-  padding: 0.56rem 0.35rem 0.6rem 0.78rem;
+  padding: 0.54rem 0.25rem 0.54rem 0.86rem;
   display: flex;
   flex-direction: column;
-  gap: 0.26rem;
+  gap: 0.2rem;
+  background: transparent;
+  border: none;
+  cursor: pointer;
 }
 
 .catalog-row-title-line {
@@ -1068,11 +1103,12 @@
 
 .catalog-row-title-zh {
   font-family: var(--font-zh-sans);
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-size: 0.835rem;
+  font-weight: 500;
   color: var(--text-primary);
-  line-height: 1.44;
-  padding-top: 2px;
+  line-height: 1.5;
+  padding: 0;
+  max-height: calc(1.5em * 2 - 4px);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1080,17 +1116,21 @@
 }
 
 .catalog-entry-row.selected .catalog-row-title-zh {
-  font-weight: 700;
+  font-weight: 650;
   color: var(--accent-vermilion);
 }
 
 .catalog-row-meta-line {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.3rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: calc(1.42rem + 0.36rem);
   font-family: var(--font-zh-sans);
-  font-size: 0.69rem;
+  font-size: 0.71rem;
+  line-height: 1.48;
   color: var(--text-muted);
 }
 
@@ -1112,47 +1152,60 @@
 }
 
 .catalog-deity-snippet {
-  max-width: 122px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  line-height: 1.48;
 }
 
 .catalog-entry-actions {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.52rem 0.5rem 0.15rem;
+  justify-content: center;
+  padding: 0.35rem 0.5rem 0.35rem 0.1rem;
   flex-shrink: 0;
 }
 
 .catalog-fav-btn {
   width: 26px;
   height: 26px;
-  border-radius: var(--radius-xs);
+  border: none;
+  background: transparent;
+  border-radius: 6px;
   color: var(--text-muted);
-  opacity: 0.55;
+  opacity: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.14s ease;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .catalog-entry-row:hover .catalog-fav-btn,
-.catalog-entry-row.selected .catalog-fav-btn {
-  opacity: 1;
+.catalog-entry-row.selected .catalog-fav-btn,
+.catalog-fav-btn:focus-visible {
+  opacity: 0.85;
 }
 
 .catalog-fav-btn:hover {
-  background: var(--bg-surface);
+  opacity: 1;
+  background: var(--bg-elevated);
   color: var(--accent-gold);
 }
 
 .catalog-fav-btn.is-bookmarked {
   opacity: 1;
   color: var(--accent-gold);
+}
+
+@media (hover: none) {
+  .catalog-fav-btn {
+    opacity: 0.55;
+  }
 }
 
 .catalog-outline-shortcut-btn {
@@ -1176,14 +1229,14 @@
   color: #fff8ee;
 }
 
-/* Pinned Bottom Stepper & Active Locator Footer */
+/* Minimalist Symmetric Bottom Stepper Footer */
 .sidebar-footer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.35rem;
-  padding: 0.45rem 0.62rem;
-  background: var(--bg-elevated);
+  padding: 0.34rem 0.6rem;
+  background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
@@ -1192,26 +1245,35 @@
   display: inline-flex;
   align-items: center;
   gap: 0.18rem;
-  padding: 0.28rem 0.5rem;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  padding: 0.24rem 0.5rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-zh-sans);
-  font-size: 0.71rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 500;
   white-space: nowrap;
-  transition: all 0.14s ease;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .sidebar-step-btn:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  background: var(--bg-elevated);
   color: var(--text-primary);
 }
 
 .sidebar-step-btn:disabled {
-  opacity: 0.38;
+  opacity: 0.34;
   cursor: not-allowed;
+}
+
+.sidebar-footer-progress {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .sidebar-locate-btn {
