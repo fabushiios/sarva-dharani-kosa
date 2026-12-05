@@ -1,0 +1,7378 @@
+{
+  "generatedAt": "2026-12-05T14:16:00Z",
+  "translationsDir": "/content/sarva_trans_v2/translations",
+  "cbetaDir": "/content/sarva_canon/cbeta",
+  "strictManifest": true,
+  "minScore": 75.0,
+  "overallStatus": "FAIL",
+  "totalFiles": 468,
+  "passedFiles": 454,
+  "failedFiles": 14,
+  "averageQaScore": 97.21,
+  "manifestErrors": [],
+  "results": [
+    {
+      "id": "T08n0251",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 91.0,
+      "hardErrors": [],
+      "warnings": [
+        "AR_PERSIAN_URDU_CHAR_AT_4",
+        "AR_PERSIAN_URDU_CHAR_AT_7",
+        "AR_PERSIAN_URDU_CHAR_AT_18",
+        "ABRAHAMIC_TERM_AT_28: ['خطايا']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "AR_PERSIAN_URDU_CHAR_AT_2",
+        "AR_PERSIAN_URDU_CHAR_AT_38"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 98.0,
+      "hardErrors": [],
+      "warnings": [
+        "AR_PERSIAN_URDU_CHAR_AT_3"
+      ],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 98.0,
+      "hardErrors": [],
+      "warnings": [
+        "AR_PERSIAN_URDU_CHAR_AT_10"
+      ],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ar",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ar/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "bo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/bo/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['Sünden']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_21: ['Seele']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_5: ['Gott']"
+      ],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "de",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/de/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0235",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_113: lines=1/4"
+      ],
+      "stats": {
+        "paragraphs": 132,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 130
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T08n0235.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=26,gap=6(' realm of the Buddha-devas')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T13n0412",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_38: lines=1/23",
+        "FLATTENED_GATHA_AT_62: lines=3/59",
+        "FLATTENED_GATHA_AT_106: lines=1/18",
+        "FLATTENED_GATHA_AT_158: lines=10/74"
+      ],
+      "stats": {
+        "paragraphs": 170,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 169
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T13n0412.json.gz"
+    },
+    {
+      "id": "T14n0450",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_37: lines=1/12"
+      ],
+      "stats": {
+        "paragraphs": 43,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 0,
+        "translatedBlocks": 43
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T14n0450.json.gz"
+    },
+    {
+      "id": "T14n0451",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 91.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_58: lines=1/17",
+        "FLATTENED_GATHA_AT_71: lines=1/12",
+        "FLATTENED_GATHA_AT_109: lines=1/12"
+      ],
+      "stats": {
+        "paragraphs": 137,
+        "dharaniBlocks": 5,
+        "passthroughBlocks": 0,
+        "translatedBlocks": 132
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T14n0451.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_21: ['soul']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T18n0850",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 85.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_9: lines=2/14",
+        "ABRAHAMIC_TERM_AT_9: ['sins']",
+        "FLATTENED_GATHA_AT_33: lines=1/12",
+        "FLATTENED_GATHA_AT_40: lines=1/23",
+        "FLATTENED_GATHA_AT_42: lines=1/8"
+      ],
+      "stats": {
+        "paragraphs": 528,
+        "dharaniBlocks": 193,
+        "passthroughBlocks": 41,
+        "translatedBlocks": 294
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T18n0850.json.gz"
+    },
+    {
+      "id": "T18n0883",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_21: lines=3/20",
+        "FLATTENED_GATHA_AT_24: lines=1/16",
+        "FLATTENED_GATHA_AT_27: lines=1/16",
+        "FLATTENED_GATHA_AT_30: lines=2/19"
+      ],
+      "stats": {
+        "paragraphs": 436,
+        "dharaniBlocks": 75,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 360
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T18n0883.json.gz"
+    },
+    {
+      "id": "T18n0885",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_83: lines=13/93",
+        "FLATTENED_GATHA_AT_121: lines=16/194",
+        "FLATTENED_GATHA_AT_124: lines=6/116",
+        "FLATTENED_GATHA_AT_126: lines=2/28"
+      ],
+      "stats": {
+        "paragraphs": 691,
+        "dharaniBlocks": 57,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 633
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T18n0885.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0953",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_52: lines=2/14",
+        "FLATTENED_GATHA_AT_193: lines=1/12",
+        "FLATTENED_GATHA_AT_225: lines=1/62",
+        "FLATTENED_GATHA_AT_228: lines=1/19"
+      ],
+      "stats": {
+        "paragraphs": 299,
+        "dharaniBlocks": 15,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 283
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0953.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0967",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 40,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 36
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0967.json.gz"
+    },
+    {
+      "id": "T19n0968",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_12: ['sinful', 'sin']"
+      ],
+      "stats": {
+        "paragraphs": 19,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 17
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0968.json.gz"
+    },
+    {
+      "id": "T19n0973",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_163: ['sins']"
+      ],
+      "stats": {
+        "paragraphs": 190,
+        "dharaniBlocks": 34,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 155
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0973.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_7: lines=1/22"
+      ],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1005A",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 86.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_31: len=22,gap=9('here shall be no fear ')",
+        "SEAM_DUPLICATION_AT_38: len=25,gap=15('ting of the Great Dharma ')",
+        "FLATTENED_GATHA_AT_171: lines=1/42",
+        "FLATTENED_GATHA_AT_177: lines=1/8"
+      ],
+      "stats": {
+        "paragraphs": 231,
+        "dharaniBlocks": 58,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 172
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n1005A.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1050",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_29: lines=1/4",
+        "FLATTENED_GATHA_AT_34: lines=1/4"
+      ],
+      "stats": {
+        "paragraphs": 70,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 66
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1050.json.gz"
+    },
+    {
+      "id": "T20n1060",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_28: lines=1/14",
+        "ABRAHAMIC_TERM_AT_124: ['anointing']"
+      ],
+      "stats": {
+        "paragraphs": 145,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 141
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1060.json.gz"
+    },
+    {
+      "id": "T20n1069",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 85.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_4: ['sins']",
+        "FLATTENED_GATHA_AT_145: lines=1/19",
+        "FLATTENED_GATHA_AT_167: lines=1/8",
+        "FLATTENED_GATHA_AT_189: lines=1/8",
+        "FLATTENED_GATHA_AT_199: lines=5/40"
+      ],
+      "stats": {
+        "paragraphs": 202,
+        "dharaniBlocks": 77,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 124
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1069.json.gz"
+    },
+    {
+      "id": "T20n1070",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_23: len=29,gap=14(' one hundred and eight times ')"
+      ],
+      "stats": {
+        "paragraphs": 32,
+        "dharaniBlocks": 8,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 23
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1070.json.gz"
+    },
+    {
+      "id": "T20n1071",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 44,
+        "dharaniBlocks": 8,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1071.json.gz"
+    },
+    {
+      "id": "T20n1075",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 89.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_40: ratio=12.15",
+        "ABRAHAMIC_TERM_AT_94: ['Anointing']",
+        "FLATTENED_GATHA_AT_118: lines=1/10",
+        "FLATTENED_GATHA_AT_126: lines=1/8"
+      ],
+      "stats": {
+        "paragraphs": 187,
+        "dharaniBlocks": 27,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 159
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1075.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1080",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_16: lines=1/8"
+      ],
+      "stats": {
+        "paragraphs": 147,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 2,
+        "translatedBlocks": 116
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1080.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T20n1122",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_5: lines=1/14",
+        "FLATTENED_GATHA_AT_22: lines=1/9",
+        "FLATTENED_GATHA_AT_53: lines=1/23",
+        "FLATTENED_GATHA_AT_62: lines=1/12"
+      ],
+      "stats": {
+        "paragraphs": 169,
+        "dharaniBlocks": 68,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 100
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1122.json.gz"
+    },
+    {
+      "id": "T20n1153",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 85.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_29: lines=8/140",
+        "ABRAHAMIC_TERM_AT_32: ['sinners']",
+        "FLATTENED_GATHA_AT_33: lines=3/38",
+        "FLATTENED_GATHA_AT_40: lines=2/16",
+        "FLATTENED_GATHA_AT_57: lines=17/265"
+      ],
+      "stats": {
+        "paragraphs": 76,
+        "dharaniBlocks": 9,
+        "passthroughBlocks": 5,
+        "translatedBlocks": 62
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T20n1153.json.gz"
+    },
+    {
+      "id": "T21n1200",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_34: lines=1/16",
+        "FLATTENED_GATHA_AT_40: lines=1/9",
+        "FLATTENED_GATHA_AT_43: lines=1/7",
+        "FLATTENED_GATHA_AT_46: lines=1/9"
+      ],
+      "stats": {
+        "paragraphs": 125,
+        "dharaniBlocks": 36,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 88
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T21n1200.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T21n1339",
+      "lang": "en",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 128,
+        "dharaniBlocks": 11,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 116
+      },
+      "file": "/content/sarva_trans_v2/translations/en/T/T21n1339.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=28,gap=4('a tierra de los Buddha devas')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['pecados']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "es",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/es/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=28,gap=7(' terre des dieux bouddhiques')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['péchés']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_9: ['péchés', 'péchés']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_33: ['péchés']"
+      ],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_8: ['commandement']"
+      ],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_19: ['péchés']"
+      ],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "fr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/fr/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "hi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/hi/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "id",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/id/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=23,gap=6(' terra del Buddha-cielo')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['peccati', 'peccati']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "it",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/it/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_6: ['十戒']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ja",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ja/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_7: lines=1/22"
+      ],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "km",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_8: U+1039"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "km",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/km/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ko",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ko/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "lo",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "REPETITION_LOOP_AT_16: 267x(ະວັດຊະຣ)"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_9: ratio=16.42"
+      ],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "lo",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_4: U+0BCB"
+      ],
+      "warnings": [
+        "DROPPED_INLINE_NOTE_AT_10: 0/1"
+      ],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "lo",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_3: U+17D2"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "lo",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/lo/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "mn",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_16: U+C774"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "mn",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_8: U+0E22",
+        "CJK_LEAK_AT_8: cjk=9",
+        "STRAY_LATIN_IN_NONLATIN_AT_8: latin=8"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_14: ratio=15.95"
+      ],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "mn",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/mn/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ms",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ms/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_11: ratio=15.11"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_8: ratio=13.41"
+      ],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 95.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_13: ratio=14.20",
+        "SOFT_LENGTH_OUTLIER_AT_25: ratio=12.58",
+        "SOFT_LENGTH_OUTLIER_AT_37: ratio=11.29"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_3: ratio=1.11"
+      ],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "my",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_15: U+09C3"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "my",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/my/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ne",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "STRAY_LATIN_IN_NONLATIN_AT_16: latin=6"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ne",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ne/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['zonden']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_5: ['zondigde']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "nl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/nl/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "pl",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/pl/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=21,gap=3(' terra do céu budista')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['pecados']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_73: ['mandamentos']"
+      ],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "pt",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/pt/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=22,gap=8('ых признаков, пустота ')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_20: ratio=14.14"
+      ],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ru",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ru/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_11: ratio=13.35"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_15: ratio=13.09"
+      ],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "si",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "REPETITION_LOOP_AT_8: 107x( ශාරීරික)"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "si",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/si/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 96.0,
+      "hardErrors": [],
+      "warnings": [
+        "SEAM_DUPLICATION_AT_2: len=27,gap=11(' லக்ஷணத்தில் வெறுமையாகும்; ')"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "ta",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_6: U+094D",
+        "CJK_LEAK_AT_6: cjk=2"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "ta",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "FOREIGN_SCRIPT_CONTAM_AT_3: U+3063",
+        "STRAY_LATIN_IN_NONLATIN_AT_3: latin=4"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "ta",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "STRAY_LATIN_IN_NONLATIN_AT_23: latin=4"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "ta",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "CJK_LEAK_AT_7: cjk=2",
+        "STRAY_LATIN_IN_NONLATIN_AT_7: latin=6",
+        "FOREIGN_SCRIPT_CONTAM_AT_8: U+D0D1",
+        "STRAY_LATIN_IN_NONLATIN_AT_8: latin=38"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "ta",
+      "status": "FAIL",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "STRAY_LATIN_IN_NONLATIN_AT_2: latin=4",
+        "STRAY_LATIN_IN_NONLATIN_AT_13: latin=11"
+      ],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "ta",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/ta/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 98.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_11: ratio=12.83"
+      ],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_9: ratio=13.25",
+        "SOFT_LENGTH_OUTLIER_AT_14: ratio=15.95"
+      ],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "th",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/th/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_51: ['incileri']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_33: ['günahları']"
+      ],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_5: ['incili']",
+        "ABRAHAMIC_TERM_AT_8: ['inciler']"
+      ],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "tr",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/tr/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 94.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_28: ['гріхів', 'гріхи']"
+      ],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_33: ['гріхів']"
+      ],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_19: ['гріхів']"
+      ],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "uk",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/uk/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 95.5,
+      "hardErrors": [],
+      "warnings": [
+        "SOFT_LENGTH_OUTLIER_AT_5: ratio=1.76",
+        "POSSIBLE_TRUNCATION_AT_5: missing_terminal_punct(' còn đọa lạc')"
+      ],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "vi",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/vi/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T08n0235",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 132,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 130
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T08n0235.json.gz"
+    },
+    {
+      "id": "T08n0251",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 16,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 14
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T08n0251.json.gz"
+    },
+    {
+      "id": "T12n0366",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 30,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 28
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T12n0366.json.gz"
+    },
+    {
+      "id": "T12n0368",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T12n0368.json.gz"
+    },
+    {
+      "id": "T12n0389",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 25,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 24
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T12n0389.json.gz"
+    },
+    {
+      "id": "T13n0412",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 83.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_38: lines=1/23",
+        "FLATTENED_GATHA_AT_62: lines=1/59",
+        "FLATTENED_GATHA_AT_106: lines=1/18",
+        "ZH_SEMICLASSICAL_AT_116: ['若有', '若有']",
+        "ZH_SEMICLASSICAL_AT_117: ['若有', '若有']",
+        "FLATTENED_GATHA_AT_158: lines=1/74"
+      ],
+      "stats": {
+        "paragraphs": 170,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 169
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T13n0412.json.gz"
+    },
+    {
+      "id": "T14n0450",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 43,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 0,
+        "translatedBlocks": 43
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T14n0450.json.gz"
+    },
+    {
+      "id": "T14n0451",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_71: lines=1/12"
+      ],
+      "stats": {
+        "paragraphs": 137,
+        "dharaniBlocks": 5,
+        "passthroughBlocks": 0,
+        "translatedBlocks": 132
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T14n0451.json.gz"
+    },
+    {
+      "id": "T16n0665",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 79.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_37: ['如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_88: ['如是', '若有']",
+        "ZH_SEMICLASSICAL_AT_152: ['此陀罗尼', '若有', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_155: ['此陀罗尼', '若有', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_183: ['若有', '若有']",
+        "ZH_SEMICLASSICAL_AT_196: ['若有', '如是']",
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_363",
+        "ABRAHAMIC_TERM_AT_382: ['天主教']",
+        "SOFT_LENGTH_OUTLIER_AT_394: ratio=0.83"
+      ],
+      "stats": {
+        "paragraphs": 510,
+        "dharaniBlocks": 38,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 471
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T16n0665.json.gz"
+    },
+    {
+      "id": "T17n0784",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 97.0,
+      "hardErrors": [],
+      "warnings": [
+        "ABRAHAMIC_TERM_AT_21: ['灵魂']"
+      ],
+      "stats": {
+        "paragraphs": 55,
+        "dharaniBlocks": 0,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 54
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T17n0784.json.gz"
+    },
+    {
+      "id": "T18n0850",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 85.5,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_9: lines=1/14",
+        "FLATTENED_GATHA_AT_59: lines=5/42",
+        "FLATTENED_GATHA_AT_80: lines=5/48",
+        "FLATTENED_GATHA_AT_84: lines=1/29",
+        "ZH_SEMICLASSICAL_AT_86: ['即入', '如是', '此真言']"
+      ],
+      "stats": {
+        "paragraphs": 528,
+        "dharaniBlocks": 193,
+        "passthroughBlocks": 41,
+        "translatedBlocks": 294
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T18n0850.json.gz"
+    },
+    {
+      "id": "T18n0883",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 80.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_37: ['复次', '即得']",
+        "ZH_SEMICLASSICAL_AT_38: ['复次', '即得']",
+        "FLATTENED_GATHA_AT_103: lines=1/4",
+        "FLATTENED_GATHA_AT_127: lines=1/4",
+        "FLATTENED_GATHA_AT_153: lines=1/4",
+        "FLATTENED_GATHA_AT_166: lines=1/4",
+        "ZH_SEMICLASSICAL_AT_280: ['如是', '彼所', '悉皆']"
+      ],
+      "stats": {
+        "paragraphs": 436,
+        "dharaniBlocks": 75,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 360
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T18n0883.json.gz"
+    },
+    {
+      "id": "T18n0885",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 83.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_114: lines=3/64",
+        "FLATTENED_GATHA_AT_281: lines=2/23",
+        "FLATTENED_GATHA_AT_352: lines=10/83",
+        "FLATTENED_GATHA_AT_406: lines=13/76",
+        "ZH_SEMICLASSICAL_AT_673: ['彼所', '如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_683: ['若有', '若有']"
+      ],
+      "stats": {
+        "paragraphs": 691,
+        "dharaniBlocks": 57,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 633
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T18n0885.json.gz"
+    },
+    {
+      "id": "T19n0936",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 65,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0936.json.gz"
+    },
+    {
+      "id": "T19n0945",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 88.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_235",
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_236",
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_237",
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_240",
+        "ZH_SEMICLASSICAL_AT_357: ['云何', '云何', '云何']",
+        "ZH_SEMICLASSICAL_AT_378: ['如是', '若有']",
+        "ZH_SEMICLASSICAL_AT_425: ['如是', '如是']"
+      ],
+      "stats": {
+        "paragraphs": 565,
+        "dharaniBlocks": 2,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 562
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0945.json.gz"
+    },
+    {
+      "id": "T19n0953",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 80.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_17: ['如是', '若有']",
+        "ZH_SEMICLASSICAL_AT_18: ['如是', '如是', '若有']",
+        "ZH_SEMICLASSICAL_AT_64: ['如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_83: ['如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_129: ['若有', '此真言']",
+        "ZH_SEMICLASSICAL_AT_149: ['如是', '如是']",
+        "TRADITIONAL_RESIDUE_AT_199: 0.032",
+        "FLATTENED_GATHA_AT_262: lines=19/89"
+      ],
+      "stats": {
+        "paragraphs": 299,
+        "dharaniBlocks": 15,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 283
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0953.json.gz"
+    },
+    {
+      "id": "T19n0963",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 97.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_6: ['此陀罗尼', '此陀罗尼']"
+      ],
+      "stats": {
+        "paragraphs": 10,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0963.json.gz"
+    },
+    {
+      "id": "T19n0967",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 40,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 36
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0967.json.gz"
+    },
+    {
+      "id": "T19n0968",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 19,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 17
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0968.json.gz"
+    },
+    {
+      "id": "T19n0973",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 85.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_29: ['若有', '此真言']",
+        "ZH_SEMICLASSICAL_AT_68: ['如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_107: ['若有', '此陀罗尼', '即得']",
+        "ZH_SEMICLASSICAL_AT_108: ['若有', '此陀罗尼', '即得']",
+        "ZH_SEMICLASSICAL_AT_109: ['若有', '即得']",
+        "ZH_SEMICLASSICAL_AT_163: ['如是', '如是', '如是']"
+      ],
+      "stats": {
+        "paragraphs": 190,
+        "dharaniBlocks": 34,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 155
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0973.json.gz"
+    },
+    {
+      "id": "T19n0974B",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 6,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 4
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0974B.json.gz"
+    },
+    {
+      "id": "T19n0976",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 26,
+        "dharaniBlocks": 4,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 21
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n0976.json.gz"
+    },
+    {
+      "id": "T19n1002",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 97.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_5: ['具造', '身坏命终', '此真言']"
+      ],
+      "stats": {
+        "paragraphs": 8,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 6
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n1002.json.gz"
+    },
+    {
+      "id": "T19n1005A",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 85.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_3: ['此陀罗尼', '此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_11: ['此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_31: ['此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_33: ['此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_51: ['此陀罗尼', '此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_57: ['若有', '若有']"
+      ],
+      "stats": {
+        "paragraphs": 231,
+        "dharaniBlocks": 58,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 172
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n1005A.json.gz"
+    },
+    {
+      "id": "T19n1022A",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 97.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_11: ['此陀罗尼', '若有', '此陀罗尼']"
+      ],
+      "stats": {
+        "paragraphs": 14,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 12
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T19n1022A.json.gz"
+    },
+    {
+      "id": "T20n1050",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 81.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_14: ['尔时', '尔时']",
+        "SEAM_DUPLICATION_AT_30: len=40,gap=14('的数量。善男子！布施食物给如来所获得的福德，我却不能说尽它的')",
+        "ZH_SEMICLASSICAL_AT_33: ['如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_35: ['如是', '如是', '便得']",
+        "ZH_SEMICLASSICAL_AT_55: ['若有', '若有', '如是']",
+        "ZH_SEMICLASSICAL_AT_60: ['若有', '若有', '若有']",
+        "ZH_SEMICLASSICAL_AT_62: ['悉皆', '如是']"
+      ],
+      "stats": {
+        "paragraphs": 70,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 66
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1050.json.gz"
+    },
+    {
+      "id": "T20n1060",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 145,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 141
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1060.json.gz"
+    },
+    {
+      "id": "T20n1069",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 202,
+        "dharaniBlocks": 77,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 124
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1069.json.gz"
+    },
+    {
+      "id": "T20n1070",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 96.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_4: ['如是', '如是']",
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_23"
+      ],
+      "stats": {
+        "paragraphs": 32,
+        "dharaniBlocks": 8,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 23
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1070.json.gz"
+    },
+    {
+      "id": "T20n1071",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 44,
+        "dharaniBlocks": 8,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 35
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1071.json.gz"
+    },
+    {
+      "id": "T20n1075",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 95.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_126: lines=1/8",
+        "TRADITIONAL_RESIDUE_AT_165: 0.037"
+      ],
+      "stats": {
+        "paragraphs": 187,
+        "dharaniBlocks": 27,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 159
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1075.json.gz"
+    },
+    {
+      "id": "T20n1077",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 18,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 16
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1077.json.gz"
+    },
+    {
+      "id": "T20n1080",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 95.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_19: ['此陀罗尼', '若有', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_140: ['悉皆', '悉皆', '即得']"
+      ],
+      "stats": {
+        "paragraphs": 147,
+        "dharaniBlocks": 29,
+        "passthroughBlocks": 2,
+        "translatedBlocks": 116
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1080.json.gz"
+    },
+    {
+      "id": "T20n1081",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 97.5,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_4: ['此陀罗尼', '如是', '如是']"
+      ],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 3,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 8
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1081.json.gz"
+    },
+    {
+      "id": "T20n1100",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 84,
+        "dharaniBlocks": 31,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 52
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1100.json.gz"
+    },
+    {
+      "id": "T20n1122",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 88.0,
+      "hardErrors": [],
+      "warnings": [
+        "FLATTENED_GATHA_AT_22: lines=1/9",
+        "FLATTENED_GATHA_AT_53: lines=1/23",
+        "FLATTENED_GATHA_AT_62: lines=1/12",
+        "FLATTENED_GATHA_AT_64: lines=1/15"
+      ],
+      "stats": {
+        "paragraphs": 169,
+        "dharaniBlocks": 68,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 100
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1122.json.gz"
+    },
+    {
+      "id": "T20n1153",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 82.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_SEMICLASSICAL_AT_29: ['是故', '如是', '悉皆']",
+        "ZH_SEMICLASSICAL_AT_32: ['此陀罗尼', '此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_35: ['此陀罗尼', '此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_43: ['此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_50: ['此陀罗尼', '此陀罗尼']",
+        "ZH_SEMICLASSICAL_AT_57: ['悉皆', '此陀罗尼', '彼所']",
+        "FLATTENED_GATHA_AT_64: lines=2/140"
+      ],
+      "stats": {
+        "paragraphs": 76,
+        "dharaniBlocks": 9,
+        "passthroughBlocks": 5,
+        "translatedBlocks": 62
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T20n1153.json.gz"
+    },
+    {
+      "id": "T21n1200",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 125,
+        "dharaniBlocks": 36,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 88
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T21n1200.json.gz"
+    },
+    {
+      "id": "T21n1252a",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 100.0,
+      "hardErrors": [],
+      "warnings": [],
+      "stats": {
+        "paragraphs": 12,
+        "dharaniBlocks": 1,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 10
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T21n1252a.json.gz"
+    },
+    {
+      "id": "T21n1339",
+      "lang": "zh-modern",
+      "status": "PASS",
+      "qaScore": 76.0,
+      "hardErrors": [],
+      "warnings": [
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_5",
+        "ZH_SEMICLASSICAL_AT_8: ['若有', '若有']",
+        "ZH_SEMICLASSICAL_AT_19: ['如是', '如是']",
+        "ZH_SEMICLASSICAL_AT_26: ['若有', '若有', '若有']",
+        "FLATTENED_GATHA_AT_46: lines=1/4",
+        "ZH_STRAIGHT_SINGLE_QUOTE_AT_57",
+        "SEAM_DUPLICATION_AT_58: len=28,gap=11('诸佛都是由此门径成就无上正等正觉（阿耨多罗三藐三菩提）。')",
+        "ZH_SEMICLASSICAL_AT_81: ['若有', '如是']",
+        "ZH_SEMICLASSICAL_AT_82: ['若有', '如是', '尔时']",
+        "ZH_SEMICLASSICAL_AT_115: ['若有', '此陀罗尼']"
+      ],
+      "stats": {
+        "paragraphs": 128,
+        "dharaniBlocks": 11,
+        "passthroughBlocks": 1,
+        "translatedBlocks": 116
+      },
+      "file": "/content/sarva_trans_v2/translations/zh-modern/T/T21n1339.json.gz"
+    }
+  ]
+}
