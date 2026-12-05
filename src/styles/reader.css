@@ -447,7 +447,13 @@
   min-width: 0;
 }
 
+.verse-card:not(#full-dharani-combined-summary) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
 .verse-card.playing {
+  content-visibility: visible;
   border: 2px solid var(--accent-vermilion);
   background: linear-gradient(180deg, var(--accent-vermilion-soft) 0%, var(--bg-surface) 26%);
   box-shadow: 0 0 0 4px rgba(158, 42, 43, 0.14), var(--shadow-md);
@@ -998,6 +1004,8 @@
   text-align: center;
   gap: 0.2rem;
   transition: border-color 0.14s ease, transform 0.12s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 110px;
 }
 
 .interlinear-token-card:hover {

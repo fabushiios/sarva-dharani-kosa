@@ -62,6 +62,16 @@ export const TRANSLATION_BASES = [
   TRANSLATIONS_CDN_BASE,
 ] as const;
 
+function getEffectiveTranslationBases(): readonly string[] {
+  if (typeof window !== 'undefined') {
+    const host = (window.location?.hostname || '').toLowerCase();
+    if (host.endsWith('.static.hf.space') || host.endsWith('.github.io')) {
+      return [TRANSLATIONS_CDN_BASE];
+    }
+  }
+  return TRANSLATION_BASES;
+}
+
 export const TRANSLATIONS_CACHE_BUCKET = 'sarva-scripture-translations-v1';
 const TRANSLATIONS_CACHE_KEY_PREFIX = '/_translations_cache_v1/';
 const MANIFEST_CACHE_KEY = `${TRANSLATIONS_CACHE_KEY_PREFIX}manifest.json.gz`;
@@ -643,7 +653,8 @@ export function loadTranslationManifest(
     let openBucketDeleteSeq = manifestBucketDeleteSeq;
     let cache = await openTranslationsCacheSafe();
 
-    for (const base of TRANSLATION_BASES) {
+    const effectiveBases = getEffectiveTranslationBases();
+    for (const base of effectiveBases) {
       const url = `${base}/manifest.json.gz`;
       try {
         const resp = await fetch(url, { cache: 'no-cache' });
@@ -957,9 +968,10 @@ export function loadScriptureTranslation(
     let authoritativeHardError = false;
     let lastError = '';
 
-    for (let i = 0; i < TRANSLATION_BASES.length; i++) {
-      const base = TRANSLATION_BASES[i];
-      const isAuthoritative = i === TRANSLATION_BASES.length - 1;
+    const effectiveBases = getEffectiveTranslationBases();
+    for (let i = 0; i < effectiveBases.length; i++) {
+      const base = effectiveBases[i];
+      const isAuthoritative = i === effectiveBases.length - 1;
       const url = buildTranslationShardUrl(base, relPath, resolvedVersion);
 
       try {

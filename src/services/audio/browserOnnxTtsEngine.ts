@@ -33,7 +33,25 @@ const ORT_CDN_URLS = [
   'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js',
   'https://unpkg.com/onnxruntime-web@1.20.1/dist/ort.min.js',
 ];
-const ORT_WASM_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const ORT_WASM_DIR_FALLBACK = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+
+function isStaticNoEdgeProxyHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location?.hostname || '').toLowerCase();
+  return host.endsWith('.static.hf.space') || host.endsWith('.github.io');
+}
+
+function getEffectiveOrtCdnUrls(): string[] {
+  const skipEdgeProxy = isStaticNoEdgeProxyHost();
+  return skipEdgeProxy ? ORT_CDN_URLS.filter((u) => !u.startsWith('/ort-cdn/')) : ORT_CDN_URLS;
+}
+
+function getDefaultOrtWasmDir(): string {
+  if (typeof window !== 'undefined' && window.location?.origin && !isStaticNoEdgeProxyHost()) {
+    return `${window.location.origin}/ort-cdn/`;
+  }
+  return ORT_WASM_DIR_FALLBACK;
+}
 const CACHE_BUCKET = 'sarva-dharani-onnx-v2';
 const SOURCE_SAMPLE_RATE = 24000;
 const TARGET_SAMPLE_RATE = 48000;
@@ -274,7 +292,7 @@ function buildCandidateUrls(url: string): string[] {
   if (url.startsWith(HF_MODEL_CDN_BASE)) {
     const rel = url.slice(HF_MODEL_CDN_BASE.length).replace(/^\/+/, '');
     const candidates: string[] = [];
-    if (origin) {
+    if (origin && !isStaticNoEdgeProxyHost()) {
       candidates.push(`${origin}/hf-cdn/${rel}`);
     }
     candidates.push(url, `${HF_CHINA_MIRROR_BASE}/${rel}`);
@@ -351,17 +369,21 @@ function buildWorkerSource(): string {
   const weightsJson = JSON.stringify(Array.from(HALFBAND_ODD_WEIGHTS));
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
-  const resolvedOrtUrls = ORT_CDN_URLS.map((u) =>
+  const skipEdgeProxy = isStaticNoEdgeProxyHost();
+  const resolvedOrtUrls = getEffectiveOrtCdnUrls().map((u) =>
     u.startsWith('/') && origin ? `${origin}${u}` : u
   );
   const ortUrlsJson = JSON.stringify(resolvedOrtUrls);
+  const defaultOrtWasmDir = getDefaultOrtWasmDir();
   return `
 "use strict";
 const PAGE_ORIGIN = ${JSON.stringify(origin)};
+const SKIP_EDGE_PROXY = ${JSON.stringify(skipEdgeProxy)};
 const HF_BASE = ${JSON.stringify(HF_MODEL_CDN_BASE)};
 const HF_MIRROR = ${JSON.stringify(HF_CHINA_MIRROR_BASE)};
 const ORT_URLS = ${ortUrlsJson};
-const ORT_WASM_DIR = ${JSON.stringify(ORT_WASM_DIR)};
+const ORT_WASM_DIR = ${JSON.stringify(defaultOrtWasmDir)};
+const ORT_WASM_FALLBACK = ${JSON.stringify(ORT_WASM_DIR_FALLBACK)};
 const CACHE_BUCKET = ${JSON.stringify(CACHE_BUCKET)};
 const ODD_WEIGHTS = new Float64Array(${weightsJson});
 const HOP_24K = 256;
@@ -378,7 +400,7 @@ function getCandidates(url) {
   if (url.indexOf(HF_BASE) === 0) {
     const rel = url.slice(HF_BASE.length).replace(/^\\/+/, "");
     const list = [];
-    if (PAGE_ORIGIN) list.push(PAGE_ORIGIN + "/hf-cdn/" + rel);
+    if (PAGE_ORIGIN && !SKIP_EDGE_PROXY) list.push(PAGE_ORIGIN + "/hf-cdn/" + rel);
     list.push(url, HF_MIRROR + "/" + rel);
     return list;
   }
@@ -432,7 +454,8 @@ async function ensureOrt() {
         }
         if (self.ort) {
           const slashIdx = url.lastIndexOf("/");
-          self.ort.env.wasm.wasmPaths = slashIdx !== -1 ? url.slice(0, slashIdx + 1) : ORT_WASM_DIR;
+          self.ort.env.wasm.wasmPaths =
+            slashIdx !== -1 ? url.slice(0, slashIdx + 1) : (ORT_WASM_DIR || ORT_WASM_FALLBACK);
           self.ort.env.wasm.simd = true;
           const hw = (self.navigator && self.navigator.hardwareConcurrency) || 2;
           self.ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, hw) : 1;
@@ -854,7 +877,9 @@ async function ensureOrtLoaded(): Promise<OrtGlobal> {
 
   ortLoadPromise = (async () => {
     let lastError: unknown = null;
-    for (const src of ORT_CDN_URLS) {
+    const defaultWasmDir = getDefaultOrtWasmDir();
+    const origin = window.location?.origin || '';
+    for (const src of getEffectiveOrtCdnUrls()) {
       try {
         await new Promise<void>((resolve, reject) => {
           const script = document.createElement('script');
@@ -866,8 +891,10 @@ async function ensureOrtLoaded(): Promise<OrtGlobal> {
           document.head.appendChild(script);
         });
         if (win.ort) {
-          const slashIdx = src.lastIndexOf('/');
-          win.ort.env.wasm.wasmPaths = slashIdx !== -1 ? src.slice(0, slashIdx + 1) : ORT_WASM_DIR;
+          const resolvedSrc = src.startsWith('/') && origin ? `${origin}${src}` : src;
+          const slashIdx = resolvedSrc.lastIndexOf('/');
+          win.ort.env.wasm.wasmPaths =
+            slashIdx !== -1 ? resolvedSrc.slice(0, slashIdx + 1) : defaultWasmDir;
           win.ort.env.wasm.simd = true;
           win.ort.env.wasm.numThreads = win.crossOriginIsolated
             ? Math.min(4, navigator.hardwareConcurrency || 2)
@@ -1006,8 +1033,21 @@ export function sendHfKeepAliveBeacon(): void {
     ).catch(() => {});
   };
 
-  // Immediate warmup ping on first entry so HF Neural TTS API Space is hot before user clicks Play
-  setTimeout(fireKeepAlive, 120);
+  // Defer keep-alive warmup until idle / post-boot so initial critical rendering is never contended
+  const winWithIdle = window as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+  };
+  const scheduleInitial = () => {
+    if (typeof winWithIdle.requestIdleCallback === 'function') {
+      winWithIdle.requestIdleCallback(fireKeepAlive, { timeout: 8000 });
+    } else {
+      fireKeepAlive();
+    }
+  };
+  const initTimer = setTimeout(scheduleInitial, 6000);
+  if (typeof (initTimer as unknown as { unref?: () => void })?.unref === 'function') {
+    (initTimer as unknown as { unref: () => void }).unref();
+  }
 
   // Periodic 20-minute keep-alive while the user keeps the study page open
   const timer = setInterval(() => {

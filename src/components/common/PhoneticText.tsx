@@ -1,8 +1,26 @@
 import React from 'react';
-import { parsePhoneticRichSegments } from '../../core/sanskrit/phoneticMapper';
+import {
+  parsePhoneticRichSegments,
+  type PhoneticRichSegment,
+} from '../../core/sanskrit/phoneticMapper';
 
 interface PhoneticTextProps {
   text: string;
+}
+
+const PHONETIC_SEGMENT_CACHE = new Map<string, PhoneticRichSegment[]>();
+const PHONETIC_CACHE_MAX = 2000;
+
+function getCachedPhoneticSegments(text: string): PhoneticRichSegment[] {
+  const cached = PHONETIC_SEGMENT_CACHE.get(text);
+  if (cached) return cached;
+  const parsed = parsePhoneticRichSegments(text);
+  if (PHONETIC_SEGMENT_CACHE.size >= PHONETIC_CACHE_MAX) {
+    const oldest = PHONETIC_SEGMENT_CACHE.keys().next().value;
+    if (oldest !== undefined) PHONETIC_SEGMENT_CACHE.delete(oldest);
+  }
+  PHONETIC_SEGMENT_CACHE.set(text, parsed);
+  return parsed;
 }
 
 /**
@@ -11,13 +29,13 @@ interface PhoneticTextProps {
  *   are rendered as typographic subscripts `<sub className="phon-sub">赫</sub>` without visible brackets.
  * - Optional parenthesized `(iast)` annotations are styled cleanly with `--font-iast`.
  */
-export const PhoneticText: React.FC<PhoneticTextProps> = ({ text }) => {
+const PhoneticTextInner: React.FC<PhoneticTextProps> = ({ text }) => {
   if (!text) return null;
   if (!text.includes('₍') && !text.includes('(')) {
     return <>{text}</>;
   }
 
-  const segments = parsePhoneticRichSegments(text);
+  const segments = getCachedPhoneticSegments(text);
   return (
     <>
       {segments.map((seg, idx) => {
@@ -40,3 +58,5 @@ export const PhoneticText: React.FC<PhoneticTextProps> = ({ text }) => {
     </>
   );
 };
+
+export const PhoneticText = React.memo(PhoneticTextInner);

@@ -29,6 +29,7 @@ import asyncio
 import inspect
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -426,6 +427,27 @@ fastapi_app = FastAPI(
     version="1.0.0",
 )
 
+
+class _SseSafeGZipMiddleware:
+    """Applies gzip compression to JSON/text responses while bypassing SSE streaming routes."""
+
+    def __init__(self, app: Any, minimum_size: int = 512) -> None:
+        from starlette.middleware.gzip import GZipMiddleware
+
+        self._raw_app = app
+        self._gzip_app = GZipMiddleware(app, minimum_size=minimum_size)
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") == "http":
+            path = scope.get("path") or ""
+            # Never buffer or compress SSE streaming endpoints
+            if path in ("/api/qa/chat", "/v1/chat/completions"):
+                await self._raw_app(scope, receive, send)
+                return
+        await self._gzip_app(scope, receive, send)
+
+
+fastapi_app.add_middleware(_SseSafeGZipMiddleware, minimum_size=512)
 fastapi_app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -446,15 +468,20 @@ async def _on_startup() -> None:
         asyncio.create_task(_internal_self_keepalive(f"https://{space_host}/api/qa/health"))
 
 
+def _ping_health_sync(health_url: str) -> None:
+    req = urllib.request.Request(
+        health_url,
+        headers={"User-Agent": "Sarva-Internal-SelfKeepAlive/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        resp.read()
+
+
 async def _internal_self_keepalive(health_url: str) -> None:
     while True:
         await asyncio.sleep(25 * 60)
         try:
-            req = urllib.request.Request(
-                health_url,
-                headers={"User-Agent": "Sarva-Internal-SelfKeepAlive/1.0"},
-            )
-            urllib.request.urlopen(req, timeout=10).read()
+            await asyncio.to_thread(_ping_health_sync, health_url)
         except Exception:
             pass
 
@@ -489,10 +516,11 @@ def api_qa_search(
     q: str = Query(default="", description="Query across 12 Databases, Dhāraṇīs, and CBETA 27 Collections"),
     top_k: int = Query(default=6, ge=1, le=15),
 ) -> JSONResponse:
+    headers = {"Cache-Control": "public, max-age=300, stale-while-revalidate=600"}
     if not q.strip():
-        return JSONResponse({"query": q, "results": []})
+        return JSONResponse({"query": q, "results": []}, headers=headers)
     hits = GLOBAL_CORPUS_INDEX.retrieve(q.strip(), top_k=top_k)
-    return JSONResponse({"query": q, "results": hits})
+    return JSONResponse({"query": q, "results": hits}, headers=headers)
 
 
 @fastapi_app.post("/api/qa/chat")

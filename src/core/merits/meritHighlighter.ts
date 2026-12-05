@@ -12,6 +12,7 @@
  * imperial prefaces (`御製序`), dedication verses (`回向偈`), dhāraṇī blocks (`d`), and curses.
  */
 import { normalizeLiteralSearchText } from '../search/searchEngine';
+import { foldCjkVariantChar } from '../search/cjkFold';
 import type {
   MeritArchetype,
   MeritSourceLang,
@@ -389,6 +390,32 @@ function codePointLength(text: string): number {
   return Array.from(text).length;
 }
 
+function fastNormalizeSingleChar(ch: string, cp: number): string {
+  // Fast BMP CJK path: O(1) Uint16Array fold with zero regexes!
+  if (cp >= 0x2e80 && cp < 0xa000) {
+    return foldCjkVariantChar(ch);
+  }
+  // Fast ASCII lowercase/digit path
+  if (cp >= 0x30 && cp <= 0x39) return ch;
+  if (cp >= 0x61 && cp <= 0x7a) return ch === 'w' ? 'v' : ch;
+  if (cp >= 0x41 && cp <= 0x5a) {
+    const low = String.fromCharCode(cp + 32);
+    return low === 'w' ? 'v' : low;
+  }
+  // Compatibility / astral CJK ideographs
+  if ((cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0x20000 && cp <= 0x323af)) {
+    return foldCjkVariantChar(ch);
+  }
+  // Rare Unicode / diacritic / Devanagari / Siddham fallback
+  return normalizeLiteralSearchText(ch).replace(/\s+/g, '');
+}
+
+interface NormalizedIndexMap {
+  norm: string;
+  toRawStart: number[];
+  toRawEnd: number[];
+}
+
 /**
  * Build a normalized character stream together with per-UTF-16-code-unit start/end maps
  * back into `rawText`, so Traditional/Simplified variants, punctuation, AND astral
@@ -397,13 +424,9 @@ function codePointLength(text: string): number {
 function buildNormalizedIndexMap(
   rawText: string,
   options?: { stripInlineGloss?: boolean }
-): {
-  norm: string;
-  toRawStart: number[];
-  toRawEnd: number[];
-} {
+): NormalizedIndexMap {
   let skipRanges: Array<[number, number]> | null = null;
-  if (options?.stripInlineGloss && /[（(]/.test(rawText)) {
+  if (options?.stripInlineGloss && (rawText.indexOf('(') >= 0 || rawText.indexOf('（') >= 0)) {
     CBETA_INLINE_EDITORIAL_GLOSS_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = CBETA_INLINE_EDITORIAL_GLOSS_RE.exec(rawText)) !== null) {
@@ -433,10 +456,10 @@ function buildNormalizedIndexMap(
     }
 
     const cp = rawText.codePointAt(i)!;
-    const ch = String.fromCodePoint(cp);
+    const ch = cp > 0xffff ? rawText.slice(i, i + 2) : rawText[i];
     const step = ch.length;
     if (!IGNORABLE_PUNCT_RE.test(ch)) {
-      const folded = normalizeLiteralSearchText(ch).replace(/\s+/g, '');
+      const folded = fastNormalizeSingleChar(ch, cp);
       for (let k = 0; k < folded.length; k++) {
         norm += folded[k];
         toRawStart.push(i);
@@ -710,6 +733,52 @@ export function findMeritMatchesInParagraphs(
   }
 
   const candidates: MatchedCandidate[] = [];
+  const paraScriptCache = new Map<number, DominantScript>();
+  const paraPrimaryMapCache = new Map<number, NormalizedIndexMap>();
+  const paraGlossFreeMapCache = new Map<number, NormalizedIndexMap | null>();
+
+  const getParaScript = (idx: number, text: string): DominantScript => {
+    let sc = paraScriptCache.get(idx);
+    if (sc === undefined) {
+      sc = detectDominantScript(text);
+      paraScriptCache.set(idx, sc);
+    }
+    return sc;
+  };
+
+  const locateInPara = (
+    idx: number,
+    rawText: string,
+    quote: string,
+    qMap: NormalizedIndexMap,
+    qCpLen: number
+  ): [number, number] | null => {
+    let primaryMap = paraPrimaryMapCache.get(idx);
+    if (!primaryMap) {
+      primaryMap = buildNormalizedIndexMap(rawText);
+      paraPrimaryMapCache.set(idx, primaryMap);
+    }
+    const primaryHit = locateQuoteSpanInNormalizedMap(rawText, quote, qMap, qCpLen, primaryMap);
+    if (primaryHit) return primaryHit;
+
+    if (rawText.indexOf('(') >= 0 || rawText.indexOf('（') >= 0) {
+      let glossFreeMap = paraGlossFreeMapCache.get(idx);
+      if (glossFreeMap === undefined) {
+        CBETA_INLINE_EDITORIAL_GLOSS_RE.lastIndex = 0;
+        if (CBETA_INLINE_EDITORIAL_GLOSS_RE.test(rawText)) {
+          const gf = buildNormalizedIndexMap(rawText, { stripInlineGloss: true });
+          glossFreeMap = gf.norm.length !== primaryMap.norm.length ? gf : null;
+        } else {
+          glossFreeMap = null;
+        }
+        paraGlossFreeMapCache.set(idx, glossFreeMap);
+      }
+      if (glossFreeMap) {
+        return locateQuoteSpanInNormalizedMap(rawText, quote, qMap, qCpLen, glossFreeMap);
+      }
+    }
+    return null;
+  };
 
   for (const ev of meritProfile.evidenceQuotes) {
     // Stage 2: strict quote eligibility (verified === true, non-negative integer paraIndex, non-empty quote)
@@ -741,14 +810,18 @@ export function findMeritMatchesInParagraphs(
     if (evLang && !isScriptCompatibleWithLang(quoteScript, evLang)) continue;
     if (activeLang && !isScriptCompatibleWithLang(quoteScript, activeLang)) continue;
 
+    const qMap = buildNormalizedIndexMap(ev.quote);
+    const qCpLen = codePointLength(qMap.norm);
+    if (qCpLen < 6) continue;
+
     // Stage 5: canonical prose exact paraIndex match -> bounded nearby prose fallback -> else SKIP
     const tryMatchAt = (idx: number): [number, number] | null => {
       if (idx < 0 || idx >= paragraphs.length) return null;
       const p = paragraphs[idx];
       if (!p || !isCanonicalProseKind(p.kind)) return null;
-      const paraScript = detectDominantScript(p.text);
+      const paraScript = getParaScript(idx, p.text);
       if (!areScriptsCompatible(quoteScript, paraScript)) return null;
-      return locateQuoteSpanInText(p.text, ev.quote);
+      return locateInPara(idx, p.text, ev.quote, qMap, qCpLen);
     };
 
     let matchedIdx: number | null = null;

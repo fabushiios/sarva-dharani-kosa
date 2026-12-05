@@ -2,7 +2,7 @@ import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes
 import {
   isValidScriptureLangCode,
   type ScriptureLangCode,
-} from '../../core/translations/languageCatalog';
+} from '../../core/translations/languageMeta';
 
 const BOOKMARKS_KEY = 'sarva_dharani_bookmarks_v1';
 const CUSTOM_DHARANIS_KEY = 'sarva_dharani_custom_entries_v1';

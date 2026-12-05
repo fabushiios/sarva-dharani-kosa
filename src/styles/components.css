@@ -9,13 +9,11 @@
   width: 100%;
   z-index: 90;
   background: var(--bg-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-top: 1px solid var(--border-strong);
   box-shadow: 0 -6px 24px rgba(28, 20, 10, 0.12);
   padding: 0.55rem 1.4rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
 }
 
 .audio-bar-progress-track {
@@ -744,6 +742,9 @@
     right: auto;
     flex-shrink: 0;
     z-index: 90;
+    background: var(--bg-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     touch-action: pan-x;
     overscroll-behavior: contain;
     transform: translate3d(0, 0, 0);
@@ -1008,7 +1009,7 @@
   border: 1px solid rgba(176, 106, 32, 0.4); background: transparent; color: inherit; cursor: pointer; font-size: 0.8rem; }
 .canon-text-body { overflow: auto; padding: 0.8rem 0.2rem; line-height: 1.9; font-size: 1.02rem; }
 .canon-text-body h4 { margin: 1.2rem 0 0.4rem; }
-.canon-text-body p { margin: 0 0 0.7rem; white-space: pre-line; }
+.canon-text-body p { margin: 0 0 0.7rem; white-space: pre-line; content-visibility: auto; contain-intrinsic-size: auto 48px; }
 .canon-dharani { background: rgba(176, 106, 32, 0.1); border-left: 3px solid #b06a20; padding: 0.4rem 0.6rem; border-radius: 4px; }
 
 /* Independent 功德利益 column, filter bar & structured merit cards */

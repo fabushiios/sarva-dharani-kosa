@@ -9,6 +9,9 @@
  *   database-original snippet, paginated rendering (30 per page) for 0ms lag
  */
 import React, { useEffect, useMemo, useState } from 'react';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/originalReader.css');
+}
 import { ArrowLeft, Database, ExternalLink, Loader2, Sparkles, X } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';

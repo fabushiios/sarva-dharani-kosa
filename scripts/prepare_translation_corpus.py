@@ -550,16 +550,67 @@ _CURATED_CATEGORIES: frozenset[str] = frozenset({
 
 
 def load_first_screen_entries(repo_root: pathlib.Path) -> list[dict[str, Any]]:
-    """Parse `RAW_FIRST_SCREEN_ENTRIES` JSON array from `src/data/firstScreenCorpus.ts`."""
+    """Parse first-screen entries from `src/data/firstScreenCorpus.ts` (supports both legacy RAW_FIRST_SCREEN_ENTRIES and palette-encoded decodeFirstScreenBundle)."""
     ts_path = repo_root / "src" / "data" / "firstScreenCorpus.ts"
     if not ts_path.is_file():
         return []
     txt = ts_path.read_text(encoding="utf-8")
+
+    # 1. Compact palette-encoded bundle: `decodeFirstScreenBundle("...")`
+    m_bundle = re.search(
+        r"decodeFirstScreenBundle\s*\(\s*(\"(?:[^\"\\]|\\.)*\")\s*\)",
+        txt,
+        re.S,
+    )
+    if m_bundle:
+        inner_json_str = json.loads(m_bundle.group(1))
+        bundle = json.loads(inner_json_str)
+        if not isinstance(bundle, dict) or not isinstance(bundle.get("e"), list):
+            raise ValueError(f"Malformed decodeFirstScreenBundle payload in {ts_path}")
+        palette = bundle.get("p") if isinstance(bundle.get("p"), list) else []
+        entries: list[dict[str, Any]] = []
+        for raw_entry in bundle["e"]:
+            if not isinstance(raw_entry, dict):
+                continue
+            entry = dict(raw_entry)
+            prov = entry.get("provenance")
+            if isinstance(prov, dict) and isinstance(prov.get("__tt"), list):
+                prov = dict(prov)
+                tt = prov.pop("__tt")
+                prov["cbetaInterlinearTokens"] = [
+                    {
+                        "sdRefs": t[0] if len(t) > 0 and isinstance(t[0], list) else [],
+                        "siddham": str(t[1]) if len(t) > 1 and t[1] else "",
+                        "iast": str(t[2]) if len(t) > 2 and t[2] else "",
+                        "zh": str(t[3]) if len(t) > 3 and t[3] else "",
+                        "tangPronunciationNote": str(t[4]) if len(t) > 4 and t[4] else "",
+                        "tangMeaningGloss": str(t[5]) if len(t) > 5 and t[5] else "",
+                    }
+                    for t in tt
+                    if isinstance(t, list)
+                ]
+                entry["provenance"] = prov
+            verses = entry.get("verses")
+            if isinstance(verses, list):
+                hydrated_verses = []
+                for v in verses:
+                    if not isinstance(v, dict):
+                        continue
+                    v_copy = dict(v)
+                    fs_idx = v_copy.pop("__fs", None)
+                    if isinstance(fs_idx, int) and 0 <= fs_idx < len(palette):
+                        v_copy["fieldSources"] = palette[fs_idx]
+                    hydrated_verses.append(v_copy)
+                entry["verses"] = hydrated_verses
+            entries.append(entry)
+        return entries
+
+    # 2. Legacy literal array fallback: `const RAW_FIRST_SCREEN_ENTRIES = [...]`
     m = re.search(r"const\s+RAW_FIRST_SCREEN_ENTRIES\s*=\s*\((\[.*\])\s+as\s+unknown\)", txt, re.S)
     if not m:
         m = re.search(r"const\s+RAW_FIRST_SCREEN_ENTRIES\s*=\s*(\[.*\]);", txt, re.S)
     if not m:
-        raise ValueError(f"Could not locate RAW_FIRST_SCREEN_ENTRIES JSON array in {ts_path}")
+        raise ValueError(f"Could not locate RAW_FIRST_SCREEN_ENTRIES or decodeFirstScreenBundle in {ts_path}")
     data = json.loads(m.group(1))
     if not isinstance(data, list):
         raise ValueError(f"RAW_FIRST_SCREEN_ENTRIES is not a list in {ts_path}")

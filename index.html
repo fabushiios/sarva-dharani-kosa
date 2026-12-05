@@ -9,7 +9,6 @@
       content="基于德国哥廷根大学 GRETIL、数字化梵文佛典库 DSBC 与 CBETA 官方大藏经 XML-P5 语料库的模块化梵文陀罗尼全集网页应用。支持 IAST、天城文、悉昙梵字、国际音标四体对照，全咒六体合一汇总、音节轻重律（Guru/Laghu）分析、梵音合成跟读及唐代原典对音核验。"
     />
     <link rel="preload" href="/fonts/NotoSansSiddham-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/SarvaRareHan-Ext.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       @font-face {
         font-family: 'Noto Sans Siddham';
@@ -17,22 +16,6 @@
         font-weight: 400;
         font-style: normal;
         font-display: swap;
-      }
-      @font-face {
-        font-family: 'Sarva Rare Han';
-        src: url('/fonts/SarvaRareHan-Ext.woff2') format('woff2');
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-        unicode-range: U+2E80-2FDF, U+31C0-31EF, U+3400-4DBF, U+9FA0-9FFF, U+F900-FAFF, U+20000-323AF;
-      }
-      @font-face {
-        font-family: 'Sarva Rare Han';
-        src: url('/fonts/SarvaRareHan-BMP.woff2') format('woff2');
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-        unicode-range: U+4E00-9F9F;
       }
       /* Neutral pre-mount skeleton (replaced by React on first render) */
       .shell-skeleton-line {
@@ -54,7 +37,6 @@
       }
     </style>
     <link rel="preconnect" href="https://huggingface.co" crossorigin />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -63,58 +45,38 @@
       media="print"
       onload="this.media='all'"
     />
-    <link rel="stylesheet" href="/src/styles/tokens.css" />
-    <link rel="stylesheet" href="/src/styles/base.css" />
-    <link rel="stylesheet" href="/src/styles/layout.css" />
-    <link rel="stylesheet" href="/src/styles/reader.css" />
-    <link rel="stylesheet" href="/src/styles/components.css" />
   </head>
   <body>
     <div id="root">
       <div class="app-shell">
         <header class="app-header">
           <div class="header-top-row">
-            <div class="brand-group">
-              <div class="brand-seal siddham-glyph" title="Siddhaṃ Bīja Oṃ">𑖌𑖼</div>
+            <div class="brand-group brand-reset-btn">
+              <div class="brand-seal siddham-glyph" aria-hidden="true">𑖌𑖼</div>
               <div class="brand-titles">
                 <div class="brand-title-zh">
                   <span>梵音宝典</span>
                   <span class="brand-title-en-inline">· Sarva-Dhāraṇī-Kośa</span>
-                  <span class="brand-badge-auth">12大梵典库 · 48kHz VITS</span>
-                </div>
-                <div class="brand-subtitle">
-                  Sarva-Dhāraṇī-Kośa · 12大国际梵典库 (DB1–DB12) · 悉昙/天城/IAST多体精校与神经梵音
                 </div>
               </div>
             </div>
-            <div class="header-search-wrap">
+            <div class="google-header-search-box">
               <input
                 id="global-dharani-search-input"
                 type="search"
                 autocomplete="off"
-                class="header-search-input"
-                placeholder="搜咒名/俗称(大悲/楞严/尊胜)、12大库(房山/CUDL/TOH)或梵文..."
+                class="google-header-input"
+                placeholder="搜索全库：经名、陀罗尼、咒句、房山石经、梵文 IAST 或经号（如：不空、大白伞盖、大悲咒）"
                 value=""
               />
             </div>
             <div class="header-utility-actions">
-              <button type="button" class="theme-toggle-btn">
-                <span class="header-util-label-desktop">紫金写经</span>
+              <button type="button" class="header-util-btn">
+                <span class="header-util-label-desktop">AI 问答</span>
               </button>
-            </div>
-          </div>
-          <div class="header-nav-bar">
-            <div class="header-nav-inner">
-              <nav class="header-nav-tabs" aria-label="主工作区导航">
-                <button type="button" class="nav-tab-btn active"><span>陀罗尼总持典</span><span class="nav-tab-count">2051</span></button>
-                <button type="button" class="nav-tab-btn"><span>全球12大数据库</span><span class="nav-tab-count">DB1–12</span></button>
-                <button type="button" class="nav-tab-btn"><span>房山石经与T54对音</span><span class="nav-tab-count">741</span></button>
-                <button type="button" class="nav-tab-btn"><span>多本同源对勘</span><span class="nav-tab-count">16本</span></button>
-                <button type="button" class="nav-tab-btn"><span>剑桥CUDL贝叶经</span><span class="nav-tab-count">69</span></button>
-                <button type="button" class="nav-tab-btn"><span>悉昙十八章与种子字</span></button>
-                <button type="button" class="nav-tab-btn"><span>大正藏密教部</span><span class="nav-tab-count">614经</span></button>
-                <button type="button" class="nav-tab-btn"><span>四行谱引擎与编译器</span></button>
-              </nav>
+              <button type="button" class="header-util-btn">
+                <span class="header-util-label-desktop">专题库</span>
+              </button>
             </div>
           </div>
         </header>
@@ -138,15 +100,11 @@
                 </div>
               </aside>
               <main class="reader-main">
-                <section id="reader-hero-section" class="dharani-hero-card">
-                  <div class="hero-top-bar">
-                    <div class="hero-badges-row">
+                <section id="reader-hero-section" class="reader-unified-window">
+                  <div class="reader-clean-header">
+                    <div class="reader-clean-title-col" role="status">
                       <span class="shell-skeleton-line" style="width: 160px"></span>
-                    </div>
-                  </div>
-                  <div class="hero-identity-row">
-                    <div class="hero-title-block" role="status">
-                      <h1 id="reader-entry-title" class="hero-title-zh shell-skeleton-title">正在载入经咒…</h1>
+                      <h1 id="reader-entry-title" class="reader-clean-title shell-skeleton-title">正在载入经咒…</h1>
                       <div class="shell-skeleton-line" style="width: 42%"></div>
                     </div>
                   </div>

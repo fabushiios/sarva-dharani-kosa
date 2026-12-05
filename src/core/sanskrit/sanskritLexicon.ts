@@ -13,7 +13,6 @@
  * 5. Kūkai T84n2701《梵字悉曇字母并釋義》& Mahāvairocana-sūtra 50 Siddhaṃ Akṣara-mukha Gates
  */
 
-import { SANSKRIT_CORE_LEXICON } from '../../data/generated/sanskritCoreLexicon';
 import { cleanEditorialIast } from './transliterator';
 import { tokenizeWordPhonemes } from './prosody';
 
@@ -393,18 +392,25 @@ const SANSKRIT_DHATU_MORPHEMES: Array<[string, string, string]> = [
 // ============================================================================
 
 const unifiedLexiconMap = new Map<string, LexiconTuple>();
+const lexiconHydrationListeners = new Set<() => void>();
+
+export function onSanskritLexiconHydrated(cb: () => void): () => void {
+  lexiconHydrationListeners.add(cb);
+  return () => {
+    lexiconHydrationListeners.delete(cb);
+  };
+}
 
 function initializeBaseLexicon(): void {
   if (unifiedLexiconMap.size > 0) return;
-  for (const [k, v] of Object.entries(SANSKRIT_CORE_LEXICON)) {
-    unifiedLexiconMap.set(k, v);
-  }
+  // Highest precedence: curated supplemental dhāraṇī/bīja/particle entries
   for (const [k, v] of Object.entries(SUPPLEMENTAL_DHARANI_LEXICON)) {
     unifiedLexiconMap.set(k, v);
   }
 
-  // In Node.js (CLI corpus build & Vitest unit tests), synchronously load the extended 35,245-stem JSON
-  // via Node 24's built-in `process.getBuiltinModule` with zero bundler-visible `node:fs` imports.
+  // In Node.js (CLI corpus build & Vitest unit tests), synchronously load both the 6,425-stem core
+  // lexicon AND the 49,304-stem extended lexicon via `process.getBuiltinModule` with ZERO bundler imports
+  // (removing 403 KiB of static TS data from the initial browser JS bundle!).
   try {
     const proc = (globalThis as unknown as {
       process?: {
@@ -418,18 +424,43 @@ function initializeBaseLexicon(): void {
     }).process;
     if (proc?.versions?.node && typeof proc.getBuiltinModule === 'function' && typeof proc.cwd === 'function') {
       const fsMod = proc.getBuiltinModule('fs');
-      const extPath = `${proc.cwd()}/public/corpus/sanskrit-lexicon-v1.json`;
-      if (fsMod && fsMod.existsSync(extPath)) {
-        const parsed = JSON.parse(fsMod.readFileSync(extPath, 'utf-8')) as Record<string, LexiconTuple>;
-        for (const [k, v] of Object.entries(parsed)) {
-          if (!unifiedLexiconMap.has(k)) {
-            unifiedLexiconMap.set(k, v);
+      const cwd = proc.cwd();
+      if (fsMod) {
+        const coreJsonPath = `${cwd}/public/corpus/sanskrit-core-lexicon-v1.json`;
+        if (fsMod.existsSync(coreJsonPath)) {
+          const parsedCore = JSON.parse(
+            fsMod.readFileSync(coreJsonPath, 'utf-8')
+          ) as Record<string, LexiconTuple>;
+          for (const [k, v] of Object.entries(parsedCore)) {
+            if (!unifiedLexiconMap.has(k)) unifiedLexiconMap.set(k, v);
+          }
+        } else {
+          const coreTsPath = `${cwd}/src/data/generated/sanskritCoreLexicon.ts`;
+          if (fsMod.existsSync(coreTsPath)) {
+            const rawTs = fsMod.readFileSync(coreTsPath, 'utf-8');
+            const m = rawTs.match(/=\s*(\{[\s\S]*\});/);
+            if (m) {
+              const parsedCore = JSON.parse(m[1]) as Record<string, LexiconTuple>;
+              for (const [k, v] of Object.entries(parsedCore)) {
+                if (!unifiedLexiconMap.has(k)) unifiedLexiconMap.set(k, v);
+              }
+            }
+          }
+        }
+
+        const extPath = `${cwd}/public/corpus/sanskrit-lexicon-v1.json`;
+        if (fsMod.existsSync(extPath)) {
+          const parsed = JSON.parse(fsMod.readFileSync(extPath, 'utf-8')) as Record<string, LexiconTuple>;
+          for (const [k, v] of Object.entries(parsed)) {
+            if (!unifiedLexiconMap.has(k)) {
+              unifiedLexiconMap.set(k, v);
+            }
           }
         }
       }
     }
   } catch {
-    // Browser environment — extended lexicon is hydrated asynchronously via `hydrateExtendedSanskritLexicon`.
+    // Browser environment — core & extended lexicons are hydrated asynchronously via `hydrateExtendedSanskritLexicon`.
   }
 }
 
@@ -439,7 +470,8 @@ const wordAnalysisCache = new Map<string, SanskritWordAnalysis>();
 const verseTranslationCache = new Map<string, VerseSemanticTranslation>();
 
 /**
- * Hydrates the extended 35,245-stem Sanskrit-Chinese-English dictionary in browser runtime.
+ * Hydrates the core (6,425-stem) and/or extended (49,304-stem) Sanskrit-Chinese-English dictionary
+ * in browser runtime without overriding higher-precedence supplemental entries.
  */
 export function hydrateExtendedSanskritLexicon(
   extDict: Record<string, [string, string?, string?]>
@@ -454,6 +486,13 @@ export function hydrateExtendedSanskritLexicon(
   if (added > 0) {
     wordAnalysisCache.clear();
     verseTranslationCache.clear();
+    for (const cb of lexiconHydrationListeners) {
+      try {
+        cb();
+      } catch {
+        // ignore listener errors
+      }
+    }
   }
 }
 
@@ -1892,8 +1931,9 @@ export function analyzeSanskritWord(rawWord: string): SanskritWordAnalysis {
 
   const norm = normalizeSanskritToken(trimmed);
   const result = analyzeSanskritWordInternal(trimmed, norm);
-  if (wordAnalysisCache.size > 60000) {
-    wordAnalysisCache.clear();
+  if (wordAnalysisCache.size >= 40000) {
+    const oldest = wordAnalysisCache.keys().next().value;
+    if (oldest !== undefined) wordAnalysisCache.delete(oldest);
   }
   wordAnalysisCache.set(trimmed, result);
   return result;
@@ -2150,8 +2190,9 @@ export function translateSanskritVerse(iastVerse: string): VerseSemanticTranslat
     .join(' ');
 
   const res = { meaningZh, meaningEn };
-  if (verseTranslationCache.size > 45000) {
-    verseTranslationCache.clear();
+  if (verseTranslationCache.size >= 32000) {
+    const oldest = verseTranslationCache.keys().next().value;
+    if (oldest !== undefined) verseTranslationCache.delete(oldest);
   }
   verseTranslationCache.set(key, res);
   return res;

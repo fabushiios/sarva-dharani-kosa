@@ -311,6 +311,9 @@ const HeaderInner: React.FC<HeaderProps> = ({
             placeholder="搜索全库：经名、陀罗尼、咒句、房山石经、梵文 IAST 或经号（如：不空、大白伞盖、大悲咒）"
             value={draftQuery}
             onFocus={() => {
+              void import('../../services/corpus/cloudCorpusService').then((m) =>
+                m.ensureSearchSupplementsLoaded()
+              );
               if (draftQuery.trim()) setDropdownOpen(true);
             }}
             onKeyDown={handleKeyDown}
@@ -321,6 +324,9 @@ const HeaderInner: React.FC<HeaderProps> = ({
                 setDropdownOpen(false);
                 onSearchChange('');
               } else {
+                void import('../../services/corpus/cloudCorpusService').then((m) =>
+                  m.ensureSearchSupplementsLoaded()
+                );
                 setDropdownOpen(true);
               }
             }}
@@ -397,14 +403,14 @@ const HeaderInner: React.FC<HeaderProps> = ({
                   >
                     <div className="google-suggest-top">
                       <span className="google-suggest-title">
-                        {highlightInline(item.titleZh, draftQuery)}
+                        {highlightInline(item.titleZh, deferredQuery)}
                       </span>
                       <span className="google-suggest-db-pill">
                         {item.dbLabelZh || item.matchTypeLabel}
                       </span>
                     </div>
                     <div className="google-suggest-snippet">
-                      {highlightInline(item.snippetPrimary, draftQuery)}
+                      {highlightInline(item.snippetPrimary, deferredQuery)}
                     </div>
                   </button>
                 ))

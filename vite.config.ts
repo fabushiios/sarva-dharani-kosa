@@ -792,7 +792,7 @@ export default defineConfig({
       },
       closeBundle() {
         const distCorpusDir = path.join(process.cwd(), 'dist', 'corpus');
-        const cfMaxBytes = 24 * 1024 * 1024;
+        const pruneJsonMinBytes = 512 * 1024;
         if (fs.existsSync(distCorpusDir)) {
           for (const entry of fs.readdirSync(distCorpusDir)) {
             if (!entry.endsWith('.json')) continue;
@@ -800,10 +800,10 @@ export default defineConfig({
             const gzTwin = `${fullPath}.gz`;
             try {
               const stat = fs.statSync(fullPath);
-              if (stat.size > cfMaxBytes && fs.existsSync(gzTwin)) {
+              if (stat.size > pruneJsonMinBytes && fs.existsSync(gzTwin)) {
                 fs.unlinkSync(fullPath);
                 console.log(
-                  `[cloudflare-pages] Pruned oversized uncompressed shard dist/corpus/${entry} (${(stat.size / 1024 / 1024).toFixed(1)} MiB); keeping ${entry}.gz + HF CDN fallback.`
+                  `[cloudflare-pages] Pruned redundant uncompressed shard dist/corpus/${entry} (${(stat.size / 1024 / 1024).toFixed(1)} MiB); keeping ${entry}.gz + HF CDN fallback.`
                 );
               }
             } catch {
@@ -815,20 +815,43 @@ export default defineConfig({
         const distDir = path.join(process.cwd(), 'dist');
         if (fs.existsSync(distDir)) {
           const headersContent = [
+            '/',
+            '  Cache-Control: public, max-age=0, must-revalidate',
+            '  X-Content-Type-Options: nosniff',
+            '  Link: </fonts/NotoSansSiddham-Regular.woff2>; rel=preload; as=font; crossorigin',
+            '/*.html',
+            '  Cache-Control: public, max-age=0, must-revalidate',
+            '  X-Content-Type-Options: nosniff',
+            '  Link: </fonts/NotoSansSiddham-Regular.woff2>; rel=preload; as=font; crossorigin',
+            '/sanskrit_phonetic_engine.html',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  X-Content-Type-Options: nosniff',
+            '/sw.js',
+            '  Cache-Control: no-cache, max-age=0, must-revalidate',
+            '  X-Content-Type-Options: nosniff',
             '/assets/*',
             '  Cache-Control: public, max-age=31536000, immutable',
+            '  X-Content-Type-Options: nosniff',
+            '  Timing-Allow-Origin: *',
             '/fonts/*',
             '  Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
+            '  Timing-Allow-Origin: *',
             '/corpus/*.gz',
-            '  Cache-Control: public, max-age=86400',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
             '  Access-Control-Allow-Origin: *',
+            '  X-Content-Type-Options: nosniff',
+            '  Timing-Allow-Origin: *',
             '/corpus/*.json',
-            '  Cache-Control: public, max-age=86400',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
             '  Access-Control-Allow-Origin: *',
+            '  X-Content-Type-Options: nosniff',
+            '  Timing-Allow-Origin: *',
             '/data/*',
-            '  Cache-Control: public, max-age=86400',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
             '  Access-Control-Allow-Origin: *',
+            '  X-Content-Type-Options: nosniff',
+            '  Timing-Allow-Origin: *',
             '',
           ].join('\n');
           fs.writeFileSync(path.join(distDir, '_headers'), headersContent, 'utf8');
@@ -847,40 +870,94 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            return 'vendor';
+          const normId = id.replace(/\\/g, '/');
+
+          // Split third-party libraries cleanly so dynamic-only libs (lamejs, opencc-js)
+          // are NEVER merged into the eager vendor chunk loaded on initial page paint.
+          if (normId.includes('/node_modules/')) {
+            if (normId.includes('/@breezystack/lamejs/')) {
+              return 'vendor-lamejs';
+            }
+            if (normId.includes('/opencc-js/')) {
+              return 'vendor-opencc';
+            }
+            if (
+              normId.includes('/react/') ||
+              normId.includes('/react-dom/') ||
+              normId.includes('/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (normId.includes('/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
           }
-          if (id.includes('tier1Databases')) {
+
+          // Keep shared runtime/core utilities cleanly separated from multi-MiB corpus-* chunks
+          // so Rollup NEVER hoists helpers (e.g. fieldProvenance, transliterator) into corpus-*
+          // and forces multi-MiB eager modulepreloads in dist/index.html!
+          if (normId.includes('/src/data/generated/sanskritCoreLexicon')) {
+            return 'lexicon-core';
+          }
+          if (normId.includes('/src/core/search/generated/cjkPhoneticFold')) {
+            return 'cjk-phonetic-fold';
+          }
+          if (normId.includes('/src/core/sanskrit/')) {
+            return 'core-sanskrit';
+          }
+          if (normId.includes('/src/data/firstScreenCorpus')) {
+            return 'first-screen-corpus';
+          }
+          if (normId.includes('/src/core/links/meritWikiLinkEngine')) {
+            return 'merit-wikilinks';
+          }
+          if (
+            normId.includes('/src/services/corpus/') ||
+            normId.includes('/src/core/provenance/') ||
+            normId.includes('/src/core/databases/') ||
+            normId.includes('/src/core/dom/') ||
+            normId.includes('/src/core/sources/') ||
+            normId.includes('/src/core/links/') ||
+            normId.includes('/src/core/catalog/') ||
+            normId.includes('/src/core/search/') ||
+            normId.includes('/src/core/translations/languageMeta')
+          ) {
+            return 'core-runtime';
+          }
+
+          // Strict path matching for generated static corpus datasets only
+          if (normId.includes('/src/data/generated/tier1Databases')) {
             return 'corpus-tier1';
           }
-          if (id.includes('tier23Databases')) {
+          if (normId.includes('/src/data/generated/tier23Databases')) {
             return 'corpus-tier23';
           }
-          if (id.includes('tier4Databases')) {
+          if (normId.includes('/src/data/generated/tier4Databases') || normId.includes('/src/data/kosa-corpus/tier4-databases')) {
             return 'corpus-tier4';
           }
-          if (id.includes('category5Db') || id.includes('category5-deep-expansion')) {
+          if (normId.includes('/src/data/generated/category5Db') || normId.includes('/src/data/kosa-corpus/category5-deep-expansion')) {
             return 'corpus-cat5';
           }
-          if (id.includes('tier5Sanskrit') || id.includes('tier5-sanskrit')) {
+          if (normId.includes('/src/data/generated/tier5Sanskrit') || normId.includes('/src/data/kosa-corpus/tier5-sanskrit')) {
             return 'corpus-tier5-sanskrit';
           }
-          if (id.includes('tier5EastAsia') || id.includes('tier5-eastasia')) {
+          if (normId.includes('/src/data/generated/tier5EastAsia') || normId.includes('/src/data/kosa-corpus/tier5-eastasia')) {
             return 'corpus-tier5-eastasia';
           }
-          if (id.includes('tier5Tibetan') || id.includes('tier5-tibetan')) {
+          if (normId.includes('/src/data/generated/tier5Tibetan') || normId.includes('/src/data/kosa-corpus/tier5-tibetan')) {
             return 'corpus-tier5-tibetan';
           }
-          if (id.includes('tier5SilkRoadPali') || id.includes('tier5-silkroad-pali')) {
+          if (normId.includes('/src/data/generated/tier5SilkRoadPali') || normId.includes('/src/data/kosa-corpus/tier5-silkroad-pali')) {
             return 'corpus-tier5-silkroad-pali';
           }
-          if (id.includes('cbetaAuthRecords')) {
+          if (normId.includes('/src/data/generated/cbetaAuthRecords') || normId.includes('/src/data/kosa-generated/cbetaAuthRecords')) {
             return 'corpus-cbeta';
           }
-          if (id.includes('gretilAllMantras') || id.includes('gretilAuthRecords')) {
+          if (normId.includes('/src/data/generated/gretilAllMantras') || normId.includes('/src/data/generated/gretilAuthRecords') || normId.includes('/src/data/kosa-generated/gretil')) {
             return 'corpus-gretil';
           }
-          if (id.includes('taishoMikkyoIndex')) {
+          if (normId.includes('/src/data/kosa-generated/taishoMikkyoIndex')) {
             return 'corpus-taisho';
           }
         },

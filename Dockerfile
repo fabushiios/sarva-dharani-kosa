@@ -40,16 +40,19 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY models ./models
 COPY backend ./backend
-COPY public ./public
 COPY sanskrit_phonetic_engine.html ./sanskrit_phonetic_engine.html
 COPY --from=frontend-builder /app/dist ./dist
 
-# Ensure cache directory is writable by non-root containers (e.g. Hugging Face Spaces UID 1000)
+# Avoid duplicating ~357 MB of static assets: reuse /app/dist/{corpus,fonts,data} under /app/public
+# and ensure cache directories are writable by non-root containers (e.g. Hugging Face Spaces UID 1000).
 RUN mkdir -p /app/public/audio/cache /tmp/sarva-tts-cache && \
+    ln -sfn /app/dist/corpus /app/public/corpus && \
+    ln -sfn /app/dist/fonts /app/public/fonts && \
+    ln -sfn /app/dist/data /app/public/data && \
     chown -R 1000:1000 /app /tmp/sarva-tts-cache && \
     chmod -R 775 /app/public/audio /tmp/sarva-tts-cache
 
 USER 1000
 EXPOSE 7860
 
-CMD ["sh", "-c", "uvicorn backend.tts_server:app --host ${HOST:-0.0.0.0} --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uvicorn backend.tts_server:app --host ${HOST:-0.0.0.0} --port ${PORT:-7860} --proxy-headers --forwarded-allow-ips='*' --timeout-keep-alive 30"]

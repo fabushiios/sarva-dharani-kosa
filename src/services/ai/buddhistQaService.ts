@@ -109,13 +109,19 @@ export function saveBuddhistQaSettings(settings: BuddhistQaSettings): void {
   }
 }
 
+function isStaticNoEdgeProxyHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location?.hostname || '').toLowerCase();
+  return host.endsWith('.static.hf.space') || host.endsWith('.github.io');
+}
+
 function getCandidateApiBases(customBaseUrl = ''): string[] {
   const normalizedCustom = normalizeSpaceInputToBaseUrl(customBaseUrl);
   if (normalizedCustom) {
     return [normalizedCustom];
   }
   const list: string[] = [];
-  if (typeof window !== 'undefined' && window.location?.origin) {
+  if (typeof window !== 'undefined' && window.location?.origin && !isStaticNoEdgeProxyHost()) {
     list.push(`${window.location.origin}/qa-api`);
   }
   list.push(DEFAULT_HF_QA_SPACE_URL);
@@ -132,16 +138,43 @@ export function startBuddhistQaKeepAliveBeacon(customBaseUrl = ''): void {
 
   const fire = () => {
     const ts = Date.now();
-    for (const base of getCandidateApiBases(customBaseUrl)) {
-      void fetch(`${base}/api/qa/health?keepalive=${ts}`, {
-        method: 'GET',
-        mode: 'cors',
-        cache: 'no-store',
-      }).catch(() => {});
-    }
+    const bases = getCandidateApiBases(customBaseUrl);
+    if (bases.length === 0) return;
+    void (async () => {
+      for (const base of bases) {
+        try {
+          const resp = await fetch(`${base}/api/qa/health?keepalive=${ts}`, {
+            method: 'GET',
+            mode: 'cors',
+            cache: 'no-store',
+          });
+          if (resp.ok) {
+            const ct = (resp.headers.get('content-type') || '').toLowerCase();
+            if (ct.includes('application/json')) return;
+          }
+        } catch {
+          // Try next endpoint only if primary fails
+        }
+      }
+    })();
   };
 
-  setTimeout(fire, 500);
+  // Defer keep-alive beacon until idle / post-boot so it never contends with critical page load
+  const winWithIdle = window as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+  };
+  const scheduleInitial = () => {
+    if (typeof winWithIdle.requestIdleCallback === 'function') {
+      winWithIdle.requestIdleCallback(fire, { timeout: 10000 });
+    } else {
+      fire();
+    }
+  };
+  const initTimer = setTimeout(scheduleInitial, 8000);
+  if (typeof (initTimer as unknown as { unref?: () => void })?.unref === 'function') {
+    (initTimer as unknown as { unref: () => void }).unref();
+  }
+
   const timer = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;

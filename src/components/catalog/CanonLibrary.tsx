@@ -6,7 +6,10 @@
  * - 支持繁简异体/同音归一化检索与经文内文语句检索（searchCanonFullText）
  * - 支持在弹窗内直读全文，或一键切入主阅读器（含陀罗尼经典自动呈现「原文+陀罗尼」，无陀罗尼经典呈现纯净原文）
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/originalReader.css');
+}
 import {
   Library,
   Search,
@@ -34,7 +37,6 @@ import {
   MERIT_TAGS,
   formatMeritProvenanceLabel,
   loadMeritsCatalogPatch,
-  loadMeritsFullIndex,
   lookupCatalogMerit,
   lookupFullMerit,
   type MeritCatalogPatchItem,
@@ -94,7 +96,8 @@ interface CanonLibraryProps {
   initialQuery?: string;
 }
 
-const PAGE = 200;
+const PAGE = 100;
+const INITIAL_CANON_PARA_LIMIT = 80;
 
 function entriesFromText(all: DharaniEntry[], id: string): DharaniEntry[] {
   return all.filter((e) => e.provenance?.cbetaId === id || e.taishoNo.startsWith(id));
@@ -729,9 +732,16 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
         if (!cancelled) setError(String(e?.message || e));
       });
     if (initialMeritIndex === undefined) {
-      loadMeritsFullIndex()
-        .then((idx) => {
-          if (!cancelled) setMeritIndex(idx);
+      import('../../services/corpus/meritsService')
+        .then((m) => m.loadMeritsEntry(item.id, item.id))
+        .then((profile) => {
+          if (!cancelled && profile) {
+            setMeritIndex({
+              version: '2.0',
+              generatedAt: '',
+              entries: { [`canon:${item.id}`]: profile, [item.id]: profile },
+            });
+          }
         })
         .catch(() => {});
     }
@@ -904,10 +914,19 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     return alignScriptureParagraphs(text.paragraphs, activeTranslation.paragraphs);
   }, [text, isShowingTranslation, activeTranslation]);
 
-  const simplifiedParagraphs = useMemo(() => {
-    if (!text || !isShowingSimplified) return null;
-    return text.paragraphs.map(([, t]) => convertTradToSimp(t));
-  }, [text, isShowingSimplified]);
+  const simplifiedParaCache = useMemo(() => new Map<number, string>(), [text]);
+  const getSimplifiedPara = useCallback(
+    (idx: number): string | null => {
+      if (!text || !isShowingSimplified) return null;
+      const cached = simplifiedParaCache.get(idx);
+      if (cached !== undefined) return cached;
+      const raw = text.paragraphs[idx]?.[1] ?? '';
+      const converted = convertTradToSimp(raw);
+      simplifiedParaCache.set(idx, converted);
+      return converted;
+    },
+    [text, isShowingSimplified, simplifiedParaCache]
+  );
 
   // Precompute canonical dhāraṇī block indices so search filtering never shifts `data-dharani`
   const dharaniIndexByPara = useMemo(() => {
@@ -921,6 +940,14 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     });
     return map;
   }, [text]);
+
+  const [paraLimit, setParaLimit] = useState<number>(INITIAL_CANON_PARA_LIMIT);
+  const loadMoreCanonSentinelRef = useRef<HTMLDivElement | null>(null);
+  const deferredInModalQuery = useDeferredValue(inModalQuery);
+
+  useEffect(() => {
+    setParaLimit(INITIAL_CANON_PARA_LIMIT);
+  }, [item.id, deferredInModalQuery]);
 
   const meritProfile = useMemo(
     () => lookupFullMerit(meritIndex, item.id, item.id),
@@ -951,16 +978,36 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
 
   const primaryVerifiedSent = meritMatches?.sentences[0] ?? null;
 
-  const jumpToDharani = (k: number) =>
-    bodyRef.current
-      ?.querySelector(`[data-dharani="${k}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const jumpToDharani = (k: number) => {
+    if (text) {
+      let targetIdx = -1;
+      let dIdx = 0;
+      for (let i = 0; i < text.paragraphs.length; i++) {
+        if (text.paragraphs[i][0] === 'd') {
+          if (dIdx === k) {
+            targetIdx = i;
+            break;
+          }
+          dIdx++;
+        }
+      }
+      if (targetIdx >= 0) {
+        setParaLimit((prev) => (targetIdx >= prev ? targetIdx + 60 : prev));
+      }
+    }
+    window.setTimeout(() => {
+      bodyRef.current
+        ?.querySelector(`[data-dharani="${k}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
+  };
 
   const jumpToPara = (paraIdx: number, start?: number, end?: number) => {
     setInModalQuery('');
     setShowMeritMarks(true);
     setHighlightedPara(paraIdx);
     setFocusedMeritTarget({ paraIndex: paraIdx, start, end });
+    setParaLimit((prev) => (paraIdx >= prev ? paraIdx + 60 : prev));
     window.setTimeout(() => {
       const spanEl =
         typeof start === 'number'
@@ -968,7 +1015,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
           : null;
       const paraEl = bodyRef.current?.querySelector(`[data-para-idx="${paraIdx}"]`);
       (spanEl || paraEl)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 30);
+    }, 35);
   };
 
   const stepMeritPara = (delta: 1 | -1) => {
@@ -980,7 +1027,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     jumpToPara(sent.paraIndex, sent.start, sent.end);
   };
 
-  const qRaw = inModalQuery.trim();
+  const qRaw = deferredInModalQuery.trim();
   const qLower = qRaw.toLowerCase();
   const qLit = qRaw ? normalizeLiteralSearchText(qRaw) : '';
 
@@ -1000,8 +1047,8 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
           getDharaniPhoneticEntry(activeTranslation?.dharaniPhonetics, i)
         );
         hay = bilingual ? `${disp} ${origText} ${phText}` : `${disp} ${phText}`;
-      } else if (simplifiedParagraphs) {
-        hay = `${simplifiedParagraphs[i] ?? origText} ${origText}`;
+      } else if (isShowingSimplified) {
+        hay = `${getSimplifiedPara(i) ?? origText} ${origText}`;
       } else {
         hay = origText;
       }
@@ -1013,7 +1060,39 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
       }
     }
     return indices;
-  }, [text, qLower, qLit, alignedParagraphs, simplifiedParagraphs, bilingual, activeTranslation]);
+  }, [text, qLower, qLit, alignedParagraphs, isShowingSimplified, getSimplifiedPara, bilingual, activeTranslation]);
+
+  const effectiveParaLimit =
+    typeof window === 'undefined' ? filteredParagraphIndices.length : paraLimit;
+  const visibleParagraphIndices = useMemo(
+    () =>
+      filteredParagraphIndices.length > effectiveParaLimit
+        ? filteredParagraphIndices.slice(0, effectiveParaLimit)
+        : filteredParagraphIndices,
+    [filteredParagraphIndices, effectiveParaLimit]
+  );
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof IntersectionObserver === 'undefined' ||
+      filteredParagraphIndices.length <= paraLimit
+    ) {
+      return;
+    }
+    const sentinel = loadMoreCanonSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setParaLimit((prev) => Math.min(filteredParagraphIndices.length, prev + 120));
+        }
+      },
+      { root: bodyRef.current, rootMargin: '420px 0px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filteredParagraphIndices.length, paraLimit]);
 
   const displayedTitle = isShowingTranslation && activeTranslation
     ? activeTranslation.title
@@ -1051,8 +1130,8 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
         const kind: 'h' | 't' | 'd' = rawKind === 'h' ? 'h' : rawKind === 'd' ? 'd' : 't';
         const displayText = alignedParagraphs
           ? (alignedParagraphs[idx]?.displayText ?? origText)
-          : simplifiedParagraphs
-            ? (simplifiedParagraphs[idx] ?? origText)
+          : isShowingSimplified
+            ? (getSimplifiedPara(idx) ?? origText)
             : origText;
         return { idx, kind, originalText: origText, displayText };
       }),
@@ -1589,12 +1668,12 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                   未在当前{isShowingTranslation ? '译文' : '原文'}中找到匹配「{qRaw}」的段落。
                 </div>
               ) : (
-                filteredParagraphIndices.map((i) => {
+                visibleParagraphIndices.map((i) => {
                   const [kind, origText] = text.paragraphs[i];
                   const hlClass = highlightedPara === i ? ' orig-merit-para-focus' : '';
                   const mSpans = meritMatches?.spansByPara.get(i);
                   const aligned = alignedParagraphs ? alignedParagraphs[i] : null;
-                  const simpText = simplifiedParagraphs ? simplifiedParagraphs[i] : null;
+                  const simpText = isShowingSimplified ? getSimplifiedPara(i) : null;
                   const dharaniIdx = dharaniIndexByPara.get(i);
 
                   // ── Mode C & D: Active Static Translation (Bilingual OR Pure) ──
@@ -1832,6 +1911,31 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                     </p>
                   );
                 })
+              )}
+              {filteredParagraphIndices.length > visibleParagraphIndices.length && (
+                <>
+                  <div
+                    ref={loadMoreCanonSentinelRef}
+                    aria-hidden="true"
+                    style={{ height: '1px', width: '100%' }}
+                  />
+                  <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem' }} dir="ltr">
+                    <button
+                      type="button"
+                      className="btn-scholarly"
+                      onClick={() => setParaLimit((n) => n + 160)}
+                    >
+                      继续展开 160 段（剩余 {filteredParagraphIndices.length - visibleParagraphIndices.length} 段）
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-scholarly"
+                      onClick={() => setParaLimit(filteredParagraphIndices.length)}
+                    >
+                      展开全部 ({filteredParagraphIndices.length} 段)
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           )}

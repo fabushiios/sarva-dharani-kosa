@@ -2,12 +2,15 @@
  * src/services/corpus/meritsService.ts
  *
  * Lazy-loaded, Gzip-streamed loader for the authoritative Buddhist Scripture & Dhāraṇī
- * Merits Index (`MERIT-SPEC v2.0`, with non-poisoning fallback to v1 during rollout):
- * - `merits-catalog-patch.json.gz`: ultra-compact `{ [id]: { s, t, p } }` (or `{ version, entries }`)
- *   for instant rendering of the independent「功德利益」column across CBETA & curated entries.
- * - `merits-index-v2.json.gz`: full structured profiles with multi-quote verified verbatim
- *   `evidenceQuotes[]` (`paraIndex`, `sourceRef`, `sourceLang`, `archetype`, `sectionHeading`),
- *   bullet points, and model provenance.
+ * Merits Index (`MERIT-SPEC v2.0 / v3.0`, with non-poisoning fallback to v1 during rollout):
+ * - `merits-stems-v2.json.gz` (~27 KiB .gz): ultra-light primary-canon DHARANI targetNameZh stems
+ *   for SidebarFilter smart facets (386x smaller than the 10.15 MiB full monolith!).
+ * - `merits-buckets/bucket-<00..3f>.json.gz` (~150 KiB .gz each): on-demand per-entry full
+ *   `ScriptureMeritProfile` with verbatim verified `evidenceQuotes[]` via `loadMeritsEntry(id)`.
+ * - `merits-meta-v2.json.gz` (~450 KiB .gz): all 9,298 summaries, tags & `meritsByObject`
+ *   without the 39.47 MiB `evidenceQuotes` payload.
+ * - `merits-catalog-patch.json.gz`: ultra-compact `{ [id]: { s, t, p } }` for catalog columns.
+ * - `merits-index-v2.json.gz`: full monolithic index (kept backward-compatible on demand).
  */
 import { HF_CORPUS_CDN_BASE } from './cloudCorpusService';
 
@@ -126,9 +129,28 @@ export interface MeritsIndexPayload {
   entries: Record<string, ScriptureMeritProfile>;
 }
 
+/**
+ * Lightweight 27 KiB payload containing primary-canon DHARANI `targetNameZh` stems
+ * for `SidebarFilter` / `smartDirectoryFacets` (avoids downloading the 10.15 MiB monolith!).
+ */
+export interface MeritsStemsPayload {
+  version: string;
+  generatedAt?: string;
+  sutras: Record<string, { t: string; d: string[] }>;
+}
+
+interface MeritsBucketPayload {
+  version?: string;
+  specVersion?: string;
+  bucket?: string;
+  entries: Record<string, ScriptureMeritProfile>;
+}
+
 export const MERITS_INDEX_V2_FILENAME = 'merits-index-v2.json.gz';
 export const MERITS_INDEX_V1_FILENAME = 'merits-index-v1.json.gz';
 export const MERITS_CATALOG_PATCH_FILENAME = 'merits-catalog-patch.json.gz';
+export const MERITS_STEMS_V2_FILENAME = 'merits-stems-v2.json.gz';
+export const MERITS_META_V2_FILENAME = 'merits-meta-v2.json.gz';
 export const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v3';
 export const LEGACY_MERITS_CACHE_BUCKETS = [
   'sarva-dharani-merits-v1',
@@ -136,10 +158,27 @@ export const LEGACY_MERITS_CACHE_BUCKETS = [
 ] as const;
 
 const MERITS_CACHE_KEY_PREFIX = '/_merits_cache_v3/';
+const MERITS_BUCKET_COUNT = 64;
+const MAX_CACHED_BUCKETS = 16;
 
 let didPurgeLegacyCache = false;
 let patchPromise: Promise<Record<string, MeritCatalogPatchItem>> | null = null;
 let fullIndexPromise: Promise<MeritsIndexPayload | null> | null = null;
+let resolvedFullIndex: MeritsIndexPayload | null = null;
+let stemsPromise: Promise<MeritsStemsPayload | null> | null = null;
+let resolvedStems: MeritsStemsPayload | null = null;
+let metaPromise: Promise<MeritsIndexPayload | null> | null = null;
+let resolvedMetaIndex: MeritsIndexPayload | null = null;
+const bucketCache = new Map<string, Record<string, ScriptureMeritProfile>>();
+const bucketInFlight = new Map<string, Promise<Record<string, ScriptureMeritProfile> | null>>();
+
+function isStaticHfSpaceHost(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.location?.hostname === 'string' &&
+    /\.static\.hf\.space$/i.test(window.location.hostname)
+  );
+}
 
 function getCacheStorage(): CacheStorage | null {
   if (typeof caches !== 'undefined') {
@@ -186,6 +225,26 @@ function isValidCatalogPatchPayload(parsed: unknown): boolean {
     pairs.length === 0 ||
     pairs.some(([k, v]) => !DANGEROUS_KEYS.has(k) && isValidCatalogPatchItem(v))
   );
+}
+
+function isValidStemsPayload(parsed: unknown): parsed is MeritsStemsPayload {
+  if (!isPlainObject(parsed)) return false;
+  return isPlainObject(parsed.sutras);
+}
+
+function isValidBucketPayload(parsed: unknown): parsed is MeritsBucketPayload {
+  if (!isPlainObject(parsed)) return false;
+  return isPlainObject(parsed.entries);
+}
+
+export function hashMeritKeyToBucketHex(rawKey: string): string {
+  const bare = (rawKey || '').trim().replace(/^(?:canon:|canon-scripture-)/, '');
+  let h = 2166136261;
+  for (let i = 0; i < bare.length; i++) {
+    h ^= bare.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % MERITS_BUCKET_COUNT).toString(16).padStart(2, '0');
 }
 
 /**
@@ -252,20 +311,26 @@ function isValidMeritsIndexPayload(parsed: unknown): parsed is MeritsIndexPayloa
   return isPlainObject(parsed.entries);
 }
 
-function normalizeMeritsIndexPayload(
-  payload: MeritsIndexPayload | null
-): MeritsIndexPayload | null {
-  if (!isValidMeritsIndexPayload(payload)) return null;
+function normalizeEntriesRecord(
+  rawEntries: Record<string, unknown>
+): Record<string, ScriptureMeritProfile> {
   const normalizedEntries: Record<string, ScriptureMeritProfile> = Object.create(null);
-  for (const [key, prof] of Object.entries(payload.entries)) {
+  for (const [key, prof] of Object.entries(rawEntries)) {
     if (DANGEROUS_KEYS.has(key)) continue;
     if (isPlainObject(prof)) {
       normalizedEntries[key] = normalizeMeritProfile(prof as unknown as ScriptureMeritProfile);
     }
   }
+  return normalizedEntries;
+}
+
+function normalizeMeritsIndexPayload(
+  payload: MeritsIndexPayload | null
+): MeritsIndexPayload | null {
+  if (!isValidMeritsIndexPayload(payload)) return null;
   return {
     ...payload,
-    entries: normalizedEntries,
+    entries: normalizeEntriesRecord(payload.entries as unknown as Record<string, unknown>),
   };
 }
 
@@ -295,11 +360,60 @@ function unwrapCatalogPatch(raw: unknown): Record<string, MeritCatalogPatchItem>
   return clean;
 }
 
+/**
+ * Streaming magic-byte-aware gzip/JSON parser.
+ * Peeks the first stream chunk to detect gzip (`0x1f 0x8b`) without double-copying
+ * the full payload into a Blob, then pipes directly through `DecompressionStream('gzip')`.
+ */
 async function gunzipJson<T>(resp: Response): Promise<T> {
   const ct = (resp.headers.get('content-type') || '').toLowerCase();
   if (ct.includes('text/html')) {
     throw new Error('HTML fallback instead of merits JSON/gzip');
   }
+
+  if (resp.body && typeof resp.body.getReader === 'function' && typeof DecompressionStream !== 'undefined') {
+    const reader = resp.body.getReader();
+    const first = await reader.read();
+    if (first.done || !first.value || first.value.byteLength === 0) {
+      throw new Error('Empty merits payload');
+    }
+    let head = first.value;
+    if (head.byteLength === 1) {
+      const second = await reader.read();
+      if (second.done || !second.value) throw new Error('Empty merits payload');
+      const merged = new Uint8Array(1 + second.value.byteLength);
+      merged[0] = head[0];
+      merged.set(second.value, 1);
+      head = merged;
+    }
+    const isGz = head[0] === 0x1f && head[1] === 0x8b;
+    const replayStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(head);
+      },
+      async pull(controller) {
+        const next = await reader.read();
+        if (next.done) {
+          controller.close();
+        } else if (next.value) {
+          controller.enqueue(next.value);
+        }
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
+    if (isGz) {
+      const ds = new DecompressionStream('gzip');
+      return (await new Response(replayStream.pipeThrough(ds)).json()) as T;
+    }
+    const rawStr = await new Response(replayStream).text();
+    if (rawStr.trimStart().startsWith('<')) {
+      throw new Error('HTML fallback');
+    }
+    return JSON.parse(rawStr) as T;
+  }
+
   const buf = new Uint8Array(await resp.arrayBuffer());
   if (buf.length < 2) throw new Error('Empty merits payload');
   if (!(buf[0] === 0x1f && buf[1] === 0x8b)) {
@@ -311,7 +425,7 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
   }
   const ds = new DecompressionStream('gzip');
   const stream = new Blob([buf]).stream().pipeThrough(ds);
-  return JSON.parse(await new Response(stream).text()) as T;
+  return (await new Response(stream).json()) as T;
 }
 
 async function fetchMeritsShard<T>(
@@ -345,11 +459,10 @@ async function fetchMeritsShard<T>(
     }
   }
 
-  const urls = [
-    `/corpus/${filename}`,
-    `/hf-cdn/corpus/${filename}`,
-    `${HF_CORPUS_CDN_BASE}/${filename}`,
-  ];
+  const urls = isStaticHfSpaceHost()
+    ? [`/corpus/${filename}`, `${HF_CORPUS_CDN_BASE}/${filename}`]
+    : [`/corpus/${filename}`, `/hf-cdn/corpus/${filename}`, `${HF_CORPUS_CDN_BASE}/${filename}`];
+
   for (const url of urls) {
     try {
       const resp = await fetch(url);
@@ -385,6 +498,13 @@ async function fetchMeritsShard<T>(
 export function resetMeritsServiceState(): void {
   patchPromise = null;
   fullIndexPromise = null;
+  resolvedFullIndex = null;
+  stemsPromise = null;
+  resolvedStems = null;
+  metaPromise = null;
+  resolvedMetaIndex = null;
+  bucketCache.clear();
+  bucketInFlight.clear();
   didPurgeLegacyCache = false;
 }
 
@@ -398,6 +518,165 @@ export function loadMeritsCatalogPatch(): Promise<Record<string, MeritCatalogPat
   return patchPromise;
 }
 
+/**
+ * Loads the ultra-compact (~27 KiB .gz) primary-canon DHARANI targetNameZh stem map
+ * used by `SidebarFilter` / `smartDirectoryFacets` — 386x smaller than `merits-index-v2.json.gz`.
+ */
+export function loadMeritsStemsIndex(): Promise<MeritsStemsPayload | null> {
+  if (resolvedStems) return Promise.resolve(resolvedStems);
+  stemsPromise ??= fetchMeritsShard<MeritsStemsPayload>(MERITS_STEMS_V2_FILENAME, {
+    useCache: true,
+    validate: isValidStemsPayload,
+  })
+    .then((raw) => {
+      if (!raw) return null;
+      const cleanSutras: Record<string, { t: string; d: string[] }> = Object.create(null);
+      for (const [k, v] of Object.entries(raw.sutras)) {
+        if (DANGEROUS_KEYS.has(k) || !isPlainObject(v)) continue;
+        if (typeof v.t === 'string' && Array.isArray(v.d)) {
+          cleanSutras[k] = {
+            t: v.t,
+            d: v.d.filter((x): x is string => typeof x === 'string'),
+          };
+        }
+      }
+      resolvedStems = {
+        version: typeof raw.version === 'string' ? raw.version : '2.0.0',
+        generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : '',
+        sutras: cleanSutras,
+      };
+      return resolvedStems;
+    })
+    .catch(() => null);
+  return stemsPromise;
+}
+
+/**
+ * Loads the lightweight (~450 KiB .gz) metadata-only merits index (all 9,298 summaries,
+ * tags, bulletPoints, meritsByObject, WITHOUT the 39.47 MiB evidenceQuotes array).
+ */
+export function loadMeritsMetaIndex(): Promise<MeritsIndexPayload | null> {
+  if (resolvedFullIndex) return Promise.resolve(resolvedFullIndex);
+  if (resolvedMetaIndex) return Promise.resolve(resolvedMetaIndex);
+  metaPromise ??= fetchMeritsShard<MeritsIndexPayload>(MERITS_META_V2_FILENAME, {
+    useCache: true,
+    validate: isValidMeritsIndexPayload,
+  })
+    .then((raw) => {
+      const norm = normalizeMeritsIndexPayload(raw);
+      if (norm) resolvedMetaIndex = norm;
+      return norm;
+    })
+    .catch(() => null);
+  return metaPromise;
+}
+
+async function loadMeritsBucket(
+  bucketHex: string
+): Promise<Record<string, ScriptureMeritProfile> | null> {
+  const memHit = bucketCache.get(bucketHex);
+  if (memHit) {
+    // Refresh LRU order
+    bucketCache.delete(bucketHex);
+    bucketCache.set(bucketHex, memHit);
+    return memHit;
+  }
+  let inflight = bucketInFlight.get(bucketHex);
+  if (!inflight) {
+    inflight = fetchMeritsShard<MeritsBucketPayload>(
+      `merits-buckets/bucket-${bucketHex}.json.gz`,
+      {
+        useCache: true,
+        validate: isValidBucketPayload,
+      }
+    )
+      .then((raw) => {
+        if (!raw) return null;
+        const normalized = normalizeEntriesRecord(
+          raw.entries as unknown as Record<string, unknown>
+        );
+        if (bucketCache.size >= MAX_CACHED_BUCKETS) {
+          const oldest = bucketCache.keys().next().value;
+          if (oldest !== undefined) bucketCache.delete(oldest);
+        }
+        bucketCache.set(bucketHex, normalized);
+        return normalized;
+      })
+      .catch(() => null)
+      .finally(() => {
+        bucketInFlight.delete(bucketHex);
+      });
+    bucketInFlight.set(bucketHex, inflight);
+  }
+  return inflight;
+}
+
+/**
+ * Synchronous lookup across already-loaded merits caches (full index or loaded buckets).
+ */
+export function getCachedMeritsEntrySync(
+  id: string,
+  cbetaId?: string
+): ScriptureMeritProfile | null {
+  if (resolvedFullIndex) {
+    return lookupFullMerit(resolvedFullIndex, id, cbetaId);
+  }
+  const keys = buildMeritLookupKeys(id, cbetaId);
+  for (const key of keys) {
+    const hex = hashMeritKeyToBucketHex(key);
+    const bucket = bucketCache.get(hex);
+    if (bucket && Object.prototype.hasOwnProperty.call(bucket, key)) {
+      return bucket[key];
+    }
+  }
+  return null;
+}
+
+/**
+ * On-demand single-entry merits loader (~150 KiB bucket fetch instead of 10.15 MiB monolith!).
+ * Returns the full `ScriptureMeritProfile` (including verified `evidenceQuotes[]`) for `id`
+ * (or optional fallback `cbetaId`), falling back gracefully to `loadMeritsFullIndex()` if
+ * buckets are unavailable.
+ */
+export async function loadMeritsEntry(
+  id: string,
+  cbetaId?: string
+): Promise<ScriptureMeritProfile | null> {
+  const syncHit = getCachedMeritsEntrySync(id, cbetaId);
+  if (syncHit) return syncHit;
+
+  const keys = buildMeritLookupKeys(id, cbetaId);
+  if (keys.length === 0) return null;
+
+  const uniqueBuckets: string[] = [];
+  for (const key of keys) {
+    const hex = hashMeritKeyToBucketHex(key);
+    if (!uniqueBuckets.includes(hex)) uniqueBuckets.push(hex);
+  }
+
+  let anyBucketLoaded = false;
+  for (const hex of uniqueBuckets) {
+    const bucket = await loadMeritsBucket(hex);
+    if (bucket) {
+      anyBucketLoaded = true;
+      for (const key of keys) {
+        if (hashMeritKeyToBucketHex(key) !== hex) continue;
+        if (Object.prototype.hasOwnProperty.call(bucket, key)) {
+          return bucket[key];
+        }
+      }
+    }
+  }
+
+  if (anyBucketLoaded) {
+    return null;
+  }
+
+  // Fallback for environments hosting only the monolithic merits-index-v2.json.gz
+  const full = await loadMeritsFullIndex();
+  return lookupFullMerit(full, id, cbetaId);
+}
+
 export function loadMeritsFullIndex(): Promise<MeritsIndexPayload | null> {
   fullIndexPromise ??= (async () => {
     const v2Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V2_FILENAME, {
@@ -405,14 +684,19 @@ export function loadMeritsFullIndex(): Promise<MeritsIndexPayload | null> {
       validate: isValidMeritsIndexPayload,
     });
     const v2 = normalizeMeritsIndexPayload(v2Raw);
-    if (v2) return v2;
+    if (v2) {
+      resolvedFullIndex = v2;
+      return v2;
+    }
 
     // Non-poisoning fallback to v1 when v2 is unavailable (NEVER stored in v2 CacheStorage)
     const v1Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V1_FILENAME, {
       useCache: false,
       validate: isValidMeritsIndexPayload,
     });
-    return normalizeMeritsIndexPayload(v1Raw);
+    const v1 = normalizeMeritsIndexPayload(v1Raw);
+    if (v1) resolvedFullIndex = v1;
+    return v1;
   })().catch(() => null);
   return fullIndexPromise;
 }

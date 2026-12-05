@@ -14,8 +14,8 @@
   top: 0;
   z-index: 100;
   background: var(--bg-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-xs);
 }
@@ -1035,6 +1035,8 @@
   align-items: stretch;
   border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 62%, transparent);
   transition: background-color 0.13s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 
 .catalog-entry-row:last-child {

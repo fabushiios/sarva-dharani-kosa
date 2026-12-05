@@ -22,12 +22,13 @@ import {
 } from '../../services/audio/sanskritAudioEngine';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { PhoneticText } from '../common/PhoneticText';
+import { usePlaybackSelector } from './usePlaybackSelector';
 
 interface AudioPlayerBarProps {
   entryId?: string;
   dharaniTitleZh: string;
   verses?: DharaniVerse[];
-  playbackState: PlaybackState;
+  playbackState?: PlaybackState;
   onPlayAll: () => void;
   onStop: () => void;
   onToggleLoop: () => void;
@@ -39,11 +40,11 @@ interface AudioPlayerBarProps {
 
 const EMPTY_VERSES: DharaniVerse[] = [];
 
-export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
+const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
   entryId,
   dharaniTitleZh,
   verses = EMPTY_VERSES,
-  playbackState,
+  playbackState: externalPlaybackState,
   onPlayAll,
   onStop,
   onToggleLoop,
@@ -52,6 +53,12 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   onChangeMode,
   onSharePoster,
 }) => {
+  const livePlaybackState = usePlaybackSelector(
+    (s) => s,
+    Object.is,
+    externalPlaybackState === undefined
+  );
+  const playbackState = externalPlaybackState ?? livePlaybackState;
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const syl = playbackState.currentSyllableInfo;
 
@@ -108,6 +115,8 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 id="audio-bar-play-btn"
                 type="button"
                 className="audio-play-btn"
+                onMouseEnter={() => verses.length > 0 && sanskritAudioEngine.prewarmVerses(verses, 3)}
+                onFocus={() => verses.length > 0 && sanskritAudioEngine.prewarmVerses(verses, 3)}
                 onClick={onPlayAll}
               >
                 <Play size={14} />
@@ -443,3 +452,5 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
     </footer>
   );
 };
+
+export const AudioPlayerBar = React.memo(AudioPlayerBarInner);

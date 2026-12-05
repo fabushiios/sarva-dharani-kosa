@@ -122,6 +122,24 @@ export interface EffectiveVerseFields {
   meaningEnOrigin: FieldOrigin;
 }
 
+let verseProvenanceCacheGen = 0;
+
+export function invalidateVerseProvenanceCache(): void {
+  verseProvenanceCacheGen += 1;
+}
+
+const EFFECTIVE_VERSE_FIELDS_CACHE = new WeakMap<
+  DharaniVerse,
+  { gen: number; withBracket?: EffectiveVerseFields; withoutBracket?: EffectiveVerseFields }
+>();
+
+const EFFECTIVE_WORD_GLOSSES_CACHE = new WeakMap<
+  DharaniVerse,
+  { gen: number; result: { words: WordGloss[]; sectionState: EntryFieldOriginState } }
+>();
+
+const ENTRY_PROVENANCE_SUMMARY_CACHE = new WeakMap<DharaniEntry, EntryProvenanceSummary>();
+
 /**
  * Resolves all display strings and their exact provenance for a verse, enforcing:
  * 1. Concrete text present on the verse (`siddhamOriginal`, `devanagariOriginal`, `modernPhoneticZh`,
@@ -133,6 +151,12 @@ export function resolveEffectiveVerseFields(
   verse: DharaniVerse,
   showPhoneticIastBracket: boolean
 ): EffectiveVerseFields {
+  const cached = EFFECTIVE_VERSE_FIELDS_CACHE.get(verse);
+  if (cached && cached.gen === verseProvenanceCacheGen) {
+    const hit = showPhoneticIastBracket ? cached.withBracket : cached.withoutBracket;
+    if (hit) return hit;
+  }
+
   const rawSiddhamOrigin = resolveVerseFieldOrigin(verse, 'siddham');
   const hasSiddhamOrig = Boolean(verse.siddhamOriginal?.trim());
   const siddhamText =
@@ -222,7 +246,7 @@ export function resolveEffectiveVerseFields(
       ? verse.meaningEn
       : fallbackMeaning!.meaningEn;
 
-  return {
+  const result: EffectiveVerseFields = {
     siddhamText,
     siddhamOrigin,
     devanagariText,
@@ -241,6 +265,14 @@ export function resolveEffectiveVerseFields(
     meaningEn,
     meaningEnOrigin,
   };
+  let slot = EFFECTIVE_VERSE_FIELDS_CACHE.get(verse);
+  if (!slot || slot.gen !== verseProvenanceCacheGen) {
+    slot = { gen: verseProvenanceCacheGen };
+    EFFECTIVE_VERSE_FIELDS_CACHE.set(verse, slot);
+  }
+  if (showPhoneticIastBracket) slot.withBracket = result;
+  else slot.withoutBracket = result;
+  return result;
 }
 
 /**
@@ -250,72 +282,81 @@ export function resolveEffectiveVerseFields(
 export function resolveEffectiveWordGlosses(
   verse: DharaniVerse
 ): { words: WordGloss[]; sectionState: EntryFieldOriginState } {
+  const cached = EFFECTIVE_WORD_GLOSSES_CACHE.get(verse);
+  if (cached && cached.gen === verseProvenanceCacheGen) {
+    return cached.result;
+  }
+
   const wordsOrigin = resolveVerseFieldOrigin(verse, 'words');
   const fullAutoWords = buildWordGlossesFromIast(verse.iast);
 
+  let out: { words: WordGloss[]; sectionState: EntryFieldOriginState };
   if (wordsOrigin === 'derived-reference' || !verse.words || verse.words.length === 0) {
-    return {
+    out = {
       words: fullAutoWords.map((w) => ({ ...w, origin: 'derived-reference' })),
       sectionState: 'derived-reference',
     };
-  }
+  } else {
+    const taggedCurated: WordGloss[] = verse.words.map((cw) => ({
+      ...cw,
+      origin: cw.origin || 'db-original',
+    }));
 
-  const taggedCurated: WordGloss[] = verse.words.map((cw) => ({
-    ...cw,
-    origin: cw.origin || 'db-original',
-  }));
-
-  if (taggedCurated.length >= fullAutoWords.length) {
-    const hasDerived = taggedCurated.some((w) => w.origin === 'derived-reference');
-    const hasOrig = taggedCurated.some((w) => w.origin === 'db-original');
-    return {
-      words: taggedCurated,
-      sectionState: hasOrig && hasDerived ? 'mixed' : hasOrig ? 'db-original' : 'derived-reference',
-    };
-  }
-
-  const curatedByNorm = new Map<string, WordGloss>();
-  for (const cw of taggedCurated) {
-    for (const sub of cw.iast.split(/\s+/)) {
-      const nk = normalizeSanskritToken(sub);
-      if (nk && !curatedByNorm.has(nk)) {
-        curatedByNorm.set(nk, cw);
+    if (taggedCurated.length >= fullAutoWords.length) {
+      const hasDerived = taggedCurated.some((w) => w.origin === 'derived-reference');
+      const hasOrig = taggedCurated.some((w) => w.origin === 'db-original');
+      out = {
+        words: taggedCurated,
+        sectionState: hasOrig && hasDerived ? 'mixed' : hasOrig ? 'db-original' : 'derived-reference',
+      };
+    } else {
+      const curatedByNorm = new Map<string, WordGloss>();
+      for (const cw of taggedCurated) {
+        for (const sub of cw.iast.split(/\s+/)) {
+          const nk = normalizeSanskritToken(sub);
+          if (nk && !curatedByNorm.has(nk)) {
+            curatedByNorm.set(nk, cw);
+          }
+        }
       }
-    }
-  }
 
-  let origCount = 0;
-  let derivedCount = 0;
-  const merged: WordGloss[] = fullAutoWords.map((aw) => {
-    const nk = normalizeSanskritToken(aw.iast);
-    const curated = nk ? curatedByNorm.get(nk) : undefined;
-    if (curated && !curated.meaningZh.includes('契入本尊三昧总持')) {
-      const itemOrigin = curated.origin || 'db-original';
-      if (itemOrigin === 'db-original') origCount++;
-      else derivedCount++;
-      return {
-        ...aw,
-        stem: curated.stem || aw.stem,
-        grammar: curated.grammar || aw.grammar,
-        transliterationZh: curated.transliterationZh || aw.transliterationZh,
-        meaningZh: curated.meaningZh,
-        meaningEn: curated.meaningEn || aw.meaningEn,
-        origin: itemOrigin,
+      let origCount = 0;
+      let derivedCount = 0;
+      const merged: WordGloss[] = fullAutoWords.map((aw) => {
+        const nk = normalizeSanskritToken(aw.iast);
+        const curated = nk ? curatedByNorm.get(nk) : undefined;
+        if (curated && !curated.meaningZh.includes('契入本尊三昧总持')) {
+          const itemOrigin = curated.origin || 'db-original';
+          if (itemOrigin === 'db-original') origCount++;
+          else derivedCount++;
+          return {
+            ...aw,
+            stem: curated.stem || aw.stem,
+            grammar: curated.grammar || aw.grammar,
+            transliterationZh: curated.transliterationZh || aw.transliterationZh,
+            meaningZh: curated.meaningZh,
+            meaningEn: curated.meaningEn || aw.meaningEn,
+            origin: itemOrigin,
+          };
+        }
+        derivedCount++;
+        return { ...aw, origin: 'derived-reference' };
+      });
+
+      out = {
+        words: merged,
+        sectionState:
+          origCount > 0 && derivedCount > 0
+            ? 'mixed'
+            : origCount > 0
+            ? 'db-original'
+            : 'derived-reference',
       };
     }
-    derivedCount++;
-    return { ...aw, origin: 'derived-reference' };
-  });
+  }
 
-  return {
-    words: merged,
-    sectionState:
-      origCount > 0 && derivedCount > 0
-        ? 'mixed'
-        : origCount > 0
-        ? 'db-original'
-        : 'derived-reference',
-  };
+  EFFECTIVE_WORD_GLOSSES_CACHE.set(verse, { gen: verseProvenanceCacheGen, result: out });
+  return out;
 }
 
 export interface EntryProvenanceSummary {
@@ -339,6 +380,9 @@ const ALL_TRACKABLE_FIELDS: VerseTrackableField[] = [
 ];
 
 export function summarizeEntryFieldProvenance(entry: DharaniEntry): EntryProvenanceSummary {
+  const cached = ENTRY_PROVENANCE_SUMMARY_CACHE.get(entry);
+  if (cached) return cached;
+
   const byField = {} as Record<VerseTrackableField, EntryFieldOriginState>;
   const originalFields: VerseTrackableField[] = [];
   const mixedFields: VerseTrackableField[] = [];
@@ -366,12 +410,14 @@ export function summarizeEntryFieldProvenance(entry: DharaniEntry): EntryProvena
     else derivedFields.push(field);
   }
 
-  return {
+  const summary: EntryProvenanceSummary = {
     byField,
     originalFields,
     mixedFields,
     derivedFields,
   };
+  ENTRY_PROVENANCE_SUMMARY_CACHE.set(entry, summary);
+  return summary;
 }
 
 export interface ProvenanceTextSegment {
@@ -1237,8 +1283,27 @@ export function hasVerseCompleteOriginalSanskrit(verse: DharaniVerse): boolean {
   return false;
 }
 
+const ENTRY_COMPLETE_SANSKRIT_CACHE = new WeakMap<DharaniEntry, boolean>();
+const ENTRY_CHINESE_ONLY_CACHE = new WeakMap<DharaniEntry, boolean>();
+
+/**
+ * Seeds precomputed entry provenance flags for lightweight catalog-index stubs
+ * before their full verse arrays are hydrated on demand.
+ */
+export function seedEntryProvenanceHint(
+  entry: DharaniEntry,
+  kind: 'dharani-sanskrit' | 'dharani-phonetic' | 'sutra-only'
+): void {
+  ENTRY_COMPLETE_SANSKRIT_CACHE.set(entry, kind === 'dharani-sanskrit');
+  ENTRY_CHINESE_ONLY_CACHE.set(entry, kind === 'dharani-phonetic');
+}
+
 export function hasEntryCompleteOriginalSanskrit(entry: DharaniEntry): boolean {
-  return entry.verses.length > 0 && entry.verses.every(hasVerseCompleteOriginalSanskrit);
+  const cached = ENTRY_COMPLETE_SANSKRIT_CACHE.get(entry);
+  if (cached !== undefined) return cached;
+  const val = entry.verses.length > 0 && entry.verses.every(hasVerseCompleteOriginalSanskrit);
+  ENTRY_COMPLETE_SANSKRIT_CACHE.set(entry, val);
+  return val;
 }
 
 /**
@@ -1264,13 +1329,18 @@ export function isClassicalChineseOnlyVerse(verse: DharaniVerse): boolean {
 }
 
 export function isClassicalChineseOnlyEntry(entry: DharaniEntry): boolean {
-  if (entry.verses.length === 0) return false;
-  if (hasEntryCompleteOriginalSanskrit(entry)) return false;
-  return entry.verses.some(
-    (v) =>
-      resolveVerseFieldOrigin(v, 'classicalTranslitZh') === 'db-original' &&
-      !(v.diplomaticOriginal && v.diplomaticOriginal.trim().length > 0)
-  );
+  const cached = ENTRY_CHINESE_ONLY_CACHE.get(entry);
+  if (cached !== undefined) return cached;
+  let val = false;
+  if (entry.verses.length > 0 && !hasEntryCompleteOriginalSanskrit(entry)) {
+    val = entry.verses.some(
+      (v) =>
+        resolveVerseFieldOrigin(v, 'classicalTranslitZh') === 'db-original' &&
+        !(v.diplomaticOriginal && v.diplomaticOriginal.trim().length > 0)
+    );
+  }
+  ENTRY_CHINESE_ONLY_CACHE.set(entry, val);
+  return val;
 }
 
 /**

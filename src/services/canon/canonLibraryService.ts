@@ -23,9 +23,26 @@ import {
 import { translateSanskritVerse } from '../../core/sanskrit/sanskritLexicon';
 
 export const CANON_CDN_BASE = HF_CORPUS_CDN_BASE.replace(/\/corpus$/, '/canon');
-const BASES = ['/hf-cdn/canon', '/canon', CANON_CDN_BASE];
 const CANON_CACHE_NAME = 'sarva-canon-library-v3';
+const MAX_TEXT_CACHE = 32;
+const MAX_BUCKET_CACHE = 24;
 let didPurgeLegacyCanonCache = false;
+let canonHfProxyUnavailable = false;
+
+function isStaticHfSpaceHost(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.location?.hostname === 'string' &&
+    /\.static\.hf\.space$/i.test(window.location.hostname)
+  );
+}
+
+function getCanonBases(): string[] {
+  if (canonHfProxyUnavailable || isStaticHfSpaceHost()) {
+    return ['/canon', CANON_CDN_BASE];
+  }
+  return ['/hf-cdn/canon', '/canon', CANON_CDN_BASE];
+}
 
 export interface CanonFullTextHit {
   item: CanonCatalogItem;
@@ -51,6 +68,50 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
   if (ct.includes('text/html')) {
     throw new Error('Received SPA HTML fallback instead of canon JSON/gzip');
   }
+  if (
+    resp.body &&
+    typeof resp.body.getReader === 'function' &&
+    typeof DecompressionStream !== 'undefined'
+  ) {
+    const reader = resp.body.getReader();
+    const first = await reader.read();
+    if (first.done || !first.value || first.value.byteLength === 0) {
+      throw new Error('Empty canon payload');
+    }
+    let head = first.value;
+    if (head.byteLength === 1) {
+      const second = await reader.read();
+      if (second.done || !second.value) throw new Error('Empty canon payload');
+      const merged = new Uint8Array(1 + second.value.byteLength);
+      merged[0] = head[0];
+      merged.set(second.value, 1);
+      head = merged;
+    }
+    const isGz = head[0] === 0x1f && head[1] === 0x8b;
+    const replayStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(head);
+      },
+      async pull(controller) {
+        const next = await reader.read();
+        if (next.done) controller.close();
+        else if (next.value) controller.enqueue(next.value);
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
+    if (isGz) {
+      const ds = new DecompressionStream('gzip');
+      return (await new Response(replayStream.pipeThrough(ds)).json()) as T;
+    }
+    const rawStr = await new Response(replayStream).text();
+    if (rawStr.trimStart().startsWith('<!DOCTYPE') || rawStr.trimStart().startsWith('<html')) {
+      throw new Error('HTML fallback');
+    }
+    return JSON.parse(rawStr) as T;
+  }
+
   const buf = new Uint8Array(await resp.arrayBuffer());
   if (buf.length < 2) throw new Error('Empty canon payload');
   if (!(buf[0] === 0x1f && buf[1] === 0x8b)) {
@@ -85,10 +146,12 @@ async function fetchGz<T>(rel: string): Promise<T> {
   }
 
   let lastErr: unknown;
-  for (const base of BASES) {
+  for (const base of getCanonBases()) {
+    const isHfProxy = base === '/hf-cdn/canon';
     try {
       const r = await fetch(`${base}/${rel}`);
       if (!r.ok) {
+        if (isHfProxy && r.status === 404) canonHfProxyUnavailable = true;
         lastErr = new Error(`${r.status} ${base}/${rel}`);
         continue;
       }
@@ -108,6 +171,9 @@ async function fetchGz<T>(rel: string): Promise<T> {
       }
       return parsed;
     } catch (e) {
+      if (isHfProxy && e instanceof Error && e.message.includes('HTML')) {
+        canonHfProxyUnavailable = true;
+      }
       lastErr = e;
     }
   }
@@ -141,37 +207,48 @@ export function loadCanonText(
   item: Pick<CanonCatalogItem, 'id' | 'collection'>
 ): Promise<CanonTextFile> {
   let p = textCache.get(item.id);
-  if (!p) {
-    const col = item.collection || (item.id.match(/^[A-Z]+/) || ['T'])[0];
-    p = fetchGz<CanonTextFile>(`cbeta/${col}/${item.id}.json.gz`)
-      .catch(async () => {
-        const vol = (item.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
-        const rawUrl = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${col}/${vol}/${item.id}.xml`;
-        const live = await fetchAndParseCbetaXmlLive(item.id, vol, rawUrl);
-        const KIND = { head: 'h', text: 't', dharani: 'd' } as const;
-        return {
-          id: item.id,
-          collection: col,
-          vol,
-          title: live.titleZh,
-          byline: live.translator,
-          url: rawUrl,
-          paragraphs: live.fullParagraphs.map((fp) => [KIND[fp.kind], fp.text] as [string, string]),
-          dharani: live.dharaniBlocks.map((b) => ({
-            title: b.blockTitleZh,
-            text: b.text,
-            ...(b.siddhamText ? { siddham: b.siddhamText } : {}),
-            ...(b.iastText ? { iast: b.iastText } : {}),
-          })),
-        } satisfies CanonTextFile;
-      })
-      .then((t) => {
-        loadedTextsSync.set(item.id, t);
-        return t;
-      });
-    p.catch(() => textCache.delete(item.id));
+  if (p) {
+    textCache.delete(item.id);
     textCache.set(item.id, p);
+    return p;
   }
+  const col = item.collection || (item.id.match(/^[A-Z]+/) || ['T'])[0];
+  p = fetchGz<CanonTextFile>(`cbeta/${col}/${item.id}.json.gz`)
+    .catch(async () => {
+      const vol = (item.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
+      const rawUrl = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${col}/${vol}/${item.id}.xml`;
+      const live = await fetchAndParseCbetaXmlLive(item.id, vol, rawUrl);
+      const KIND = { head: 'h', text: 't', dharani: 'd' } as const;
+      return {
+        id: item.id,
+        collection: col,
+        vol,
+        title: live.titleZh,
+        byline: live.translator,
+        url: rawUrl,
+        paragraphs: live.fullParagraphs.map((fp) => [KIND[fp.kind], fp.text] as [string, string]),
+        dharani: live.dharaniBlocks.map((b) => ({
+          title: b.blockTitleZh,
+          text: b.text,
+          ...(b.siddhamText ? { siddham: b.siddhamText } : {}),
+          ...(b.iastText ? { iast: b.iastText } : {}),
+        })),
+      } satisfies CanonTextFile;
+    })
+    .then((t) => {
+      if (loadedTextsSync.size >= MAX_TEXT_CACHE) {
+        const oldest = loadedTextsSync.keys().next().value;
+        if (oldest !== undefined) loadedTextsSync.delete(oldest);
+      }
+      loadedTextsSync.set(item.id, t);
+      return t;
+    });
+  p.catch(() => textCache.delete(item.id));
+  if (textCache.size >= MAX_TEXT_CACHE) {
+    const oldest = textCache.keys().next().value;
+    if (oldest !== undefined) textCache.delete(oldest);
+  }
+  textCache.set(item.id, p);
   return p;
 }
 
@@ -204,14 +281,18 @@ export const CBETA_COLLECTION_ZH: Record<string, string> = {
   YP: '演培法師全集',
 };
 
-const CATALOG_NORM_CACHE = new WeakMap<
-  CanonCatalogItem,
-  { normId: string; litTitle: string; litHay: string; normHay: string; rawCompact: string }
->();
+interface CatalogNormRecord {
+  normId: string;
+  litTitle: string;
+  litHay: string;
+  rawCompact: string;
+  rawForPhon: string;
+  normHay?: string;
+}
 
-function getCatalogNorm(
-  c: CanonCatalogItem
-): { normId: string; litTitle: string; litHay: string; normHay: string; rawCompact: string } {
+const CATALOG_NORM_CACHE = new WeakMap<CanonCatalogItem, CatalogNormRecord>();
+
+function getCatalogNorm(c: CanonCatalogItem): CatalogNormRecord {
   const hit = CATALOG_NORM_CACHE.get(c);
   if (hit) return hit;
   const normId = c.id.toLowerCase();
@@ -219,13 +300,22 @@ function getCatalogNorm(
   const shortNum = paddedNum.replace(/^0+/, '') || paddedNum;
   const colLower = (c.collection || '').toLowerCase();
   const shortAliasStr = colLower ? `${colLower}${paddedNum} ${colLower}${shortNum}` : '';
-  const rawCompact = `${c.id}${shortAliasStr.replace(/\s+/g, '')}${shortNum}${c.title}${c.byline}`.replace(/\s+/g, '').toLowerCase();
+  const rawCompact = `${c.id}${shortAliasStr.replace(/\s+/g, '')}${shortNum}${c.title}${c.byline}`
+    .replace(/\s+/g, '')
+    .toLowerCase();
+  const rawForPhon = `${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`;
   const litTitle = normalizeLiteralSearchText(c.title);
-  const litHay = normalizeLiteralSearchText(`${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`);
-  const normHay = normalizeSearchText(`${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`);
-  const val = { normId, litTitle, litHay, normHay, rawCompact };
+  const litHay = normalizeLiteralSearchText(rawForPhon);
+  const val: CatalogNormRecord = { normId, litTitle, litHay, rawCompact, rawForPhon };
   CATALOG_NORM_CACHE.set(c, val);
   return val;
+}
+
+function getCatalogPhonHay(rec: CatalogNormRecord): string {
+  if (rec.normHay === undefined) {
+    rec.normHay = normalizeSearchText(rec.rawForPhon);
+  }
+  return rec.normHay;
 }
 
 export interface FilterCatalogOptions {
@@ -243,24 +333,32 @@ export function filterCatalog(
 ): CanonCatalogItem[] {
   const mode = opts.dharaniMode ?? (opts.dharaniOnly ? 'with-dharani' : 'all');
   const trimmed = query.trim();
-  const rawCompactQ = trimmed.replace(/\s+/g, '').toLowerCase();
-  const litQ = trimmed ? normalizeLiteralSearchText(trimmed).replace(/\s+/g, ' ').trim() : '';
-  const normQ = trimmed ? normalizeSearchText(trimmed).replace(/\s+/g, ' ').trim() : '';
 
-  const basePool = items.filter((c) => {
-    if (opts.collection && c.collection !== opts.collection) return false;
-    if (mode === 'with-dharani' && c.dharani <= 0) return false;
-    if (mode === 'without-dharani' && c.dharani > 0) return false;
-    if (opts.buleiId && opts.buleiId !== 'all') {
-      if (resolveCanonItemBulei(c) !== opts.buleiId) return false;
-    }
-    if (opts.buleiSet && opts.buleiSet.size > 0) {
-      if (!opts.buleiSet.has(resolveCanonItemBulei(c))) return false;
-    }
-    return true;
-  });
+  const needsBaseFilter = Boolean(
+    opts.collection ||
+      mode !== 'all' ||
+      (opts.buleiId && opts.buleiId !== 'all') ||
+      (opts.buleiSet && opts.buleiSet.size > 0)
+  );
+  const basePool = needsBaseFilter
+    ? items.filter((c) => {
+        if (opts.collection && c.collection !== opts.collection) return false;
+        if (mode === 'with-dharani' && c.dharani <= 0) return false;
+        if (mode === 'without-dharani' && c.dharani > 0) return false;
+        if (opts.buleiId && opts.buleiId !== 'all') {
+          if (resolveCanonItemBulei(c) !== opts.buleiId) return false;
+        }
+        if (opts.buleiSet && opts.buleiSet.size > 0) {
+          if (!opts.buleiSet.has(resolveCanonItemBulei(c))) return false;
+        }
+        return true;
+      })
+    : items;
 
   if (!trimmed) return basePool;
+
+  const rawCompactQ = trimmed.replace(/\s+/g, '').toLowerCase();
+  const litQ = normalizeLiteralSearchText(trimmed).replace(/\s+/g, ' ').trim();
 
   if (litQ) {
     const litTokens = litQ.split(/\s+/).filter(Boolean);
@@ -316,12 +414,13 @@ export function filterCatalog(
       return litTokens.length > 1 && litTokens.every((tk) => idx.litHay.includes(tk));
     });
 
-    // Augment sparse/zero hits on generic Buddhist genre-suffix queries (e.g. "深沙大将咒" -> "深沙大将")
     if (litTokens.length === 1 && litMatched.length < 3) {
       const stripped = stripBuddhistGenreSuffix(litQ);
       if (stripped) {
         const seen = new Set(litMatched.map((c) => c.id));
-        const stemMatched = basePool.filter((c) => !seen.has(c.id) && getCatalogNorm(c).litTitle.includes(stripped.stem));
+        const stemMatched = basePool.filter(
+          (c) => !seen.has(c.id) && getCatalogNorm(c).litTitle.includes(stripped.stem)
+        );
         if (stemMatched.length > 0) {
           return [...litMatched, ...stemMatched];
         }
@@ -330,7 +429,6 @@ export function filterCatalog(
 
     if (litMatched.length > 0) return litMatched;
 
-    // Short CJK literal prefix relaxation before phonetic fallback (avoids homophone false positives)
     if (litTokens.length === 1 && Array.from(litQ).length <= 8) {
       for (const rq of relaxedCjkQueries(litQ)) {
         const relaxedLit = basePool.filter((c) => getCatalogNorm(c).litTitle.includes(rq));
@@ -339,13 +437,15 @@ export function filterCatalog(
     }
   }
 
+  // Lazy phonetic fallback ONLY when literal search produced 0 hits!
+  const normQ = normalizeSearchText(trimmed).replace(/\s+/g, ' ').trim();
   for (const activeNormQ of [normQ, ...relaxedCjkQueries(normQ)]) {
     if (!activeNormQ) continue;
     const tokens = activeNormQ.split(/\s+/).filter(Boolean);
     const matched = basePool.filter((c) => {
-      const idx = getCatalogNorm(c);
-      if (idx.normHay.includes(activeNormQ)) return true;
-      return tokens.length > 1 && tokens.every((tk) => idx.normHay.includes(tk));
+      const phonHay = getCatalogPhonHay(getCatalogNorm(c));
+      if (phonHay.includes(activeNormQ)) return true;
+      return tokens.length > 1 && tokens.every((tk) => phonHay.includes(tk));
     });
     if (matched.length > 0) return matched;
   }
@@ -363,6 +463,7 @@ function hashGramToBucket(gram: string): number {
 }
 
 const bucketCache = new Map<string, Promise<CanonSearchBucketDoc[]>>();
+void MAX_BUCKET_CACHE;
 
 export async function searchCanonFullText(
   query: string,
@@ -411,9 +512,16 @@ export async function searchCanonFullText(
     const hex = hashGramToBucket(gram).toString(16).padStart(2, '0');
     try {
       let bp = bucketCache.get(hex);
-      if (!bp) {
+      if (bp) {
+        bucketCache.delete(hex);
+        bucketCache.set(hex, bp);
+      } else {
         bp = fetchGz<CanonSearchBucketDoc[]>(`search-buckets/bucket-${hex}.json.gz`);
         bp.catch(() => bucketCache.delete(hex));
+        if (bucketCache.size >= MAX_BUCKET_CACHE) {
+          const oldest = bucketCache.keys().next().value;
+          if (oldest !== undefined) bucketCache.delete(oldest);
+        }
         bucketCache.set(hex, bp);
       }
       const docs = await bp;

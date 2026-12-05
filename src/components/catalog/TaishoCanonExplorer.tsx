@@ -1,5 +1,5 @@
 import { isSoleScriptureEntry } from '../../core/taishoEntryMatch';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
 import {
   Library,
   Search,
@@ -41,6 +41,20 @@ import {
   type ReaderNavigationRequest,
 } from '../reader/DharaniReader';
 
+const TAISHO_NORM_HAY_CACHE = new WeakMap<TaishoMikkyoFileEntry, string>();
+function getTaishoNormHay(item: TaishoMikkyoFileEntry): string {
+  let cached = TAISHO_NORM_HAY_CACHE.get(item);
+  if (cached === undefined) {
+    cached = normalizeLiteralSearchText(
+      `${item.id} ${item.titleZh} ${item.titleTrad} ${item.translator} ${(item.blockTitles || []).join(' ')} ${item.sampleDharanis.join(' ')}`
+    );
+    TAISHO_NORM_HAY_CACHE.set(item, cached);
+  }
+  return cached;
+}
+
+const TAISHO_LIST_INITIAL_LIMIT = 80;
+
 interface TaishoCanonExplorerProps {
   initialScriptureId?: string | null;
   allEntries: DharaniEntry[];
@@ -48,7 +62,7 @@ interface TaishoCanonExplorerProps {
   onScriptConfigChange: (updated: ScriptVisibilityConfig) => void;
   bookmarkedIds: Set<string>;
   onToggleBookmark: (id: string) => void;
-  playbackState: PlaybackState;
+  playbackState?: PlaybackState;
   onNavigateTab?: (tab: ActiveWorkspaceTab) => void;
   onActiveEntryChange?: (entry: DharaniEntry) => void;
 }
@@ -66,6 +80,8 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
 }) => {
   const [selectedVol, setSelectedVol] = useState<'ALL' | 'T18' | 'T19' | 'T20' | 'T21'>('ALL');
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const [listLimit, setListLimit] = useState(TAISHO_LIST_INITIAL_LIMIT);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [navRequest, setNavRequest] = useState<ReaderNavigationRequest | null>(null);
   const [selectedFile, setSelectedFile] = useState<TaishoMikkyoFileEntry>(() => {
@@ -98,22 +114,28 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
     setSelectedMantraIdx(0);
   }, [selectedFile.id]);
 
+  useEffect(() => {
+    setListLimit(TAISHO_LIST_INITIAL_LIMIT);
+  }, [selectedVol, deferredQuery]);
+
   const filteredFiles = useMemo(() => {
-    const q = normalizeLiteralSearchText(query);
+    const q = normalizeLiteralSearchText(deferredQuery);
     return TAISHO_MIKKYO_FILE_INDEX.filter((item) => {
       if (selectedVol !== 'ALL' && item.vol !== selectedVol) return false;
       if (!q) return true;
-      const hay = normalizeLiteralSearchText(
-        `${item.id} ${item.titleZh} ${item.titleTrad} ${item.translator} ${(item.blockTitles || []).join(' ')} ${item.sampleDharanis.join(' ')}`
-      );
-      return hay.includes(q);
+      return getTaishoNormHay(item).includes(q);
     });
-  }, [selectedVol, query]);
+  }, [selectedVol, deferredQuery]);
 
   const currentFileIdx = useMemo(
     () => filteredFiles.findIndex((f) => f.id === selectedFile.id),
     [filteredFiles, selectedFile.id]
   );
+
+  const visibleFiles = useMemo(() => {
+    const minEnd = Math.max(listLimit, currentFileIdx + 20);
+    return filteredFiles.length > minEnd ? filteredFiles.slice(0, minEnd) : filteredFiles;
+  }, [filteredFiles, listLimit, currentFileIdx]);
 
   useEffect(() => {
     let cancelled = false;
@@ -441,7 +463,7 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
           </div>
 
           <div className="catalog-entry-list">
-            {filteredFiles.map((item) => {
+            {visibleFiles.map((item) => {
               const active = item.id === selectedFile.id;
               return (
                 <button
@@ -481,6 +503,17 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
                 </button>
               );
             })}
+            {filteredFiles.length > visibleFiles.length && (
+              <div className="sidebar-window-more-wrap" style={{ padding: '0.5rem 0' }}>
+                <button
+                  type="button"
+                  className="sidebar-window-more-btn"
+                  onClick={() => setListLimit((prev) => Math.min(filteredFiles.length, prev + 120))}
+                >
+                  加载更多（剩余 {filteredFiles.length - visibleFiles.length} 经）
+                </button>
+              </div>
+            )}
           </div>
         </aside>
 

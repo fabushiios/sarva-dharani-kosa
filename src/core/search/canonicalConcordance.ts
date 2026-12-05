@@ -38,11 +38,18 @@ export interface CompiledCanonicalCluster {
   canonBaseIdSet: Set<string>;
   entryIdSet: Set<string>;
   zhTitleTerms: string[];
+  sktShortTerms: string[];
   sktExactRegexes: RegExp[];
   sktLongSubstrings: string[];
   /** Highlight phrases (original script + folded) for UI match highlighting */
   highlightTerms: string[];
 }
+
+const HAS_NON_ASCII_RE = /[^\x00-\x7f]/;
+const HAS_BRACKET_OPEN_RE = /[(（[【〔〈<]/;
+const BRACKET_HAN_RE = /[(（[【〔〈<][\p{Script=Han}]{1,4}[)）\]】〕〉>]/gu;
+const HAN_SPACE_HAN_RE = /(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu;
+const HAS_HAN_CHAR_RE = /\p{Script=Han}/u;
 
 /**
  * Normalizer identical to searchEngine.normalizeLiteralSearchText for Latin & CJK strings
@@ -50,18 +57,27 @@ export interface CompiledCanonicalCluster {
  */
 export function normalizeConcordanceLiteral(input: string): string {
   if (!input) return '';
-  const base = stripDiacritics(input.replace(/[₍₎]/g, '').normalize('NFKC'))
-    .replace(/[(（[【〔〈<][\p{Script=Han}]{1,4}[)）\]】〕〉>]/gu, '')
-    .replace(/\u3000/g, ' ')
-    .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '');
-  const latin = base
-    .toLowerCase()
-    .replace(/sh/g, 's')
-    .replace(/w/g, 'v')
-    .replace(/ee/g, 'i')
-    .replace(/oo/g, 'u')
-    .replace(/([a-z])\1+/g, '$1');
-  return foldCjkVariant(latin).replace(/\s+/g, ' ').trim();
+  let s = input.indexOf('₍') >= 0 || input.indexOf('₎') >= 0 ? input.replace(/[₍₎]/g, '') : input;
+  const hasNonAscii = HAS_NON_ASCII_RE.test(s);
+  if (hasNonAscii) {
+    s = stripDiacritics(s.normalize('NFKC'));
+    if (HAS_BRACKET_OPEN_RE.test(s)) s = s.replace(BRACKET_HAN_RE, '');
+    if (s.indexOf('\u3000') >= 0) s = s.replace(/\u3000/g, ' ');
+    if (HAS_HAN_CHAR_RE.test(s) && /\s/.test(s)) s = s.replace(HAN_SPACE_HAN_RE, '');
+  } else {
+    s = s.toLowerCase();
+  }
+  if (/[a-z]/.test(s)) {
+    if (s.indexOf('sh') >= 0) s = s.replace(/sh/g, 's');
+    if (s.indexOf('w') >= 0) s = s.replace(/w/g, 'v');
+    if (s.indexOf('ee') >= 0) s = s.replace(/ee/g, 'i');
+    if (s.indexOf('oo') >= 0) s = s.replace(/oo/g, 'u');
+    s = s.replace(/([a-z])\1+/g, '$1');
+  }
+  if (hasNonAscii) {
+    s = foldCjkVariant(s);
+  }
+  return s.replace(/\s+/g, ' ').trim();
 }
 
 export const ANTHOLOGY_CANON_ID_SET = new Set<string>([
@@ -981,12 +997,14 @@ export const COMPILED_CANONICAL_CLUSTERS: CompiledCanonicalCluster[] = CANONICAL
     new Set(raw.zhTitleTerms.map((t) => normalizeConcordanceLiteral(t)).filter(Boolean))
   );
 
+  const sktShortTerms: string[] = [];
   const sktExactRegexes: RegExp[] = [];
   const sktLongSubstrings: string[] = [];
   for (const rawSkt of raw.sktTitleTerms) {
     const norm = normalizeConcordanceLiteral(rawSkt).replace(/\s+/g, '');
     if (!norm) continue;
     if (norm.length < SHORT_BOUNDARY_THRESHOLD) {
+      sktShortTerms.push(norm);
       sktExactRegexes.push(new RegExp(`(?:^|[^a-z])${escapeRe(norm)}(?:$|[^a-z])`, 'i'));
     } else {
       sktLongSubstrings.push(norm);
@@ -1004,6 +1022,7 @@ export const COMPILED_CANONICAL_CLUSTERS: CompiledCanonicalCluster[] = CANONICAL
     canonBaseIdSet,
     entryIdSet,
     zhTitleTerms,
+    sktShortTerms,
     sktExactRegexes,
     sktLongSubstrings,
     highlightTerms,

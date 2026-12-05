@@ -150,55 +150,67 @@ interface PhonemeToken {
   val: string;
 }
 
+const SINGLE_VOWEL_SET = new Set(['a', 'ā', 'i', 'ī', 'u', 'ū', 'ṛ', 'ṝ', 'ḷ', 'ḹ', 'e', 'o']);
+const CONS_2_SET = new Set(['kh', 'gh', 'ch', 'jh', 'ṭh', 'ḍh', 'th', 'dh', 'ph', 'bh']);
+const CONS_1_SET = new Set([
+  'k', 'g', 'ṅ', 'c', 'j', 'ñ', 'ṭ', 'ḍ', 'ṇ', 't', 'd', 'n',
+  'p', 'b', 'm', 'y', 'r', 'l', 'v', 'ś', 'ṣ', 's', 'h', 'ḻ',
+]);
+
+void VOWEL_LIST;
+void CONSONANT_LIST;
+
 export function tokenizeWordPhonemes(word: string): PhonemeToken[] {
-  const s = word
-    .toLowerCase()
-    .trim()
-    .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+  let s = word.toLowerCase().trim();
+  if (s.indexOf('ḷ') >= 0) {
+    s = s.replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+  }
   const tokens: PhonemeToken[] = [];
+  const len = s.length;
   let i = 0;
 
-  while (i < s.length) {
-    const rest = s.slice(i);
-    if (rest.startsWith('m\u0310') || rest.startsWith('ṃ\u0310') || rest.startsWith('ṁ\u0310')) {
+  while (i < len) {
+    const c0 = s[i];
+    const c1 = i + 1 < len ? s[i + 1] : '';
+
+    if ((c0 === 'm' || c0 === 'ṃ' || c0 === 'ṁ') && c1 === '\u0310') {
       tokens.push({ type: 'M', val: 'm\u0310' });
       i += 2;
       continue;
     }
-    if (rest[0] === '\u0310' || rest[0] === 'ँ') {
+    if (c0 === '\u0310' || c0 === 'ँ') {
       tokens.push({ type: 'M', val: 'm\u0310' });
       i += 1;
       continue;
     }
-    if (rest[0] === 'ṃ' || rest[0] === 'ṁ' || rest[0] === 'ḥ') {
-      tokens.push({ type: 'M', val: rest[0] === 'ṁ' ? 'ṃ' : rest[0] });
+    if (c0 === 'ṃ' || c0 === 'ṁ' || c0 === 'ḥ') {
+      tokens.push({ type: 'M', val: c0 === 'ṁ' ? 'ṃ' : c0 });
       i += 1;
       continue;
     }
 
-    let vMatch: string | null = null;
-    for (const v of VOWEL_LIST) {
-      if (rest.startsWith(v)) {
-        vMatch = v;
-        break;
-      }
+    if (c0 === 'a' && (c1 === 'i' || c1 === 'u')) {
+      tokens.push({ type: 'V', val: c0 + c1 });
+      i += 2;
+      continue;
     }
-    if (vMatch) {
-      tokens.push({ type: 'V', val: vMatch });
-      i += vMatch.length;
+    if (SINGLE_VOWEL_SET.has(c0)) {
+      tokens.push({ type: 'V', val: c0 });
+      i += 1;
       continue;
     }
 
-    let cMatch: string | null = null;
-    for (const c of CONSONANT_LIST) {
-      if (rest.startsWith(c)) {
-        cMatch = c;
-        break;
+    if (c1 === 'h') {
+      const pair = c0 + 'h';
+      if (CONS_2_SET.has(pair)) {
+        tokens.push({ type: 'C', val: pair });
+        i += 2;
+        continue;
       }
     }
-    if (cMatch) {
-      tokens.push({ type: 'C', val: cMatch });
-      i += cMatch.length;
+    if (CONS_1_SET.has(c0)) {
+      tokens.push({ type: 'C', val: c0 });
+      i += 1;
       continue;
     }
 
@@ -329,11 +341,19 @@ function syllabifySingleSubword(
   return syllables;
 }
 
+const PROSODY_LRU_CAP = 4096;
+const PROSODY_ANALYSIS_CACHE = new Map<string, SyllableAnalysis[]>();
+
 /**
  * Segment a Sanskrit IAST verse into syllables (Akṣaras) respecting word, compound,
  * and danda boundaries, and compute Śikṣā prosodic weights.
  */
 export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
+  if (!rawIast) return [];
+  if (rawIast.length <= 512) {
+    const hit = PROSODY_ANALYSIS_CACHE.get(rawIast);
+    if (hit) return hit;
+  }
   const cleaned = cleanEditorialIast(rawIast);
   const spaceTokens = cleaned.split(/\s+/).filter(Boolean);
 
@@ -445,7 +465,7 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     }
   }
 
-  return rawSyllables.map((syl, idx) => {
+  const result: SyllableAnalysis[] = rawSyllables.map((syl, idx) => {
     const nextSyl = rawSyllables[idx + 1];
     // Positional Guru (saṃyogapūrva) applies within words and across continuous sandhi (unless separated by danda pause)
     const acrossPause = Boolean(syl.dandaAfter || nextSyl?.dandaBefore);
@@ -457,13 +477,14 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     // Pass next consonant context for Anusvāra IPA assimilation when in continuous flow
     const nextConsHint =
       !acrossPause && nextSyl && nextSyl.onset.length > 0 ? nextSyl.onset[0] : '';
-    const ipaRaw =
-      (syl.modifiers.includes('ṃ') || syl.modifiers.includes('m\u0310')) && nextConsHint
-        ? iastToIpa(`${iastSyl}${nextConsHint}`).slice(
-            0,
-            Math.max(1, iastToIpa(`${iastSyl}${nextConsHint}`).length - iastToIpa(nextConsHint).length)
-          )
-        : iastToIpa(iastSyl);
+    let ipaRaw: string;
+    if ((syl.modifiers.includes('ṃ') || syl.modifiers.includes('m\u0310')) && nextConsHint) {
+      const combinedIpa = iastToIpa(`${iastSyl}${nextConsHint}`);
+      const hintIpaLen = iastToIpa(nextConsHint).length;
+      ipaRaw = combinedIpa.slice(0, Math.max(1, combinedIpa.length - hintIpaLen));
+    } else {
+      ipaRaw = iastToIpa(iastSyl);
+    }
 
     const isLongVowel = LONG_VOWELS.has(syl.vowel);
     const hasModifier = syl.modifiers.length > 0;
@@ -568,4 +589,13 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
       dandaAfter: syl.dandaAfter,
     };
   });
+
+  if (rawIast.length <= 512) {
+    if (PROSODY_ANALYSIS_CACHE.size >= PROSODY_LRU_CAP) {
+      const oldest = PROSODY_ANALYSIS_CACHE.keys().next().value;
+      if (oldest !== undefined) PROSODY_ANALYSIS_CACHE.delete(oldest);
+    }
+    PROSODY_ANALYSIS_CACHE.set(rawIast, result);
+  }
+  return result;
 }

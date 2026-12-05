@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense, lazy } from 'react';
 import {
   Play,
   Square,
@@ -32,11 +32,6 @@ import {
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { FullDharaniSummaryCard } from './FullDharaniSummaryCard';
 import { VerseBlock } from './VerseBlock';
-import { CbetaSiddhamInterlinearView } from './CbetaSiddhamInterlinearView';
-import { AuthoritativeSourceModal } from './AuthoritativeSourceModal';
-import { OriginalFullTextModal } from './OriginalFullTextModal';
-import { InlineOriginalTextPanel } from './InlineOriginalTextPanel';
-import { DharaniShareModal } from '../share/DharaniShareModal';
 import { collectEntrySources } from '../../core/sources/entrySources';
 import {
   getDatabaseMeta,
@@ -52,10 +47,9 @@ import {
   findBacklinksForSanskritEntry,
   findSanskritLinksForEntry,
 } from '../../core/links/mantraWikiLinkEngine';
-import {
-  findMeritWikiLinksForEntry,
-  lookupOwnMeritProfile,
-  type MeritWikiLink,
+import type {
+  MeritWikiLink,
+  findMeritWikiLinksForEntry as FindMeritWikiLinksFn,
 } from '../../core/links/meritWikiLinkEngine';
 import {
   getActiveScrollContainer,
@@ -64,24 +58,136 @@ import {
 import {
   MERIT_TARGET_OBJECTS,
   formatMeritProvenanceLabel,
+  getCachedMeritsEntrySync,
+  loadMeritsEntry,
   loadMeritsFullIndex,
   lookupFullMerit,
+  type MeritArchetype,
   type MeritEvidenceQuote,
   type MeritObjectSummary,
   type MeritTargetObject,
   type MeritsIndexPayload,
+  type ScriptureMeritProfile,
 } from '../../services/corpus/meritsService';
 import {
-  loadUniversalOriginalSource,
-  type UniversalLoadedSource,
-} from '../../services/sources/universalSourceService';
-import {
-  MERIT_TARGET_OBJECT_LABELS,
-  findMeritMatchesInParagraphs,
-  formatMeritArchetypeLabel,
-  formatMeritTargetObjectLabel,
-  type MeritJumpTarget,
+  getEntryExpectedVerseCount,
+  isEntryHydrated,
+} from '../../services/corpus/cloudCorpusService';
+import type { UniversalLoadedSource } from '../../services/sources/universalSourceService';
+import type {
+  MeritJumpTarget,
+  findMeritMatchesInParagraphs as FindMeritMatchesFn,
 } from '../../core/merits/meritHighlighter';
+import { shallowEqualObj, usePlaybackSelector } from '../audio/usePlaybackSelector';
+
+let cachedFindMeritWikiLinks: typeof FindMeritWikiLinksFn | null = null;
+let meritWikiLinkEnginePromise: Promise<typeof FindMeritWikiLinksFn> | null = null;
+
+function loadMeritWikiLinkFinder(): Promise<typeof FindMeritWikiLinksFn> {
+  if (cachedFindMeritWikiLinks) return Promise.resolve(cachedFindMeritWikiLinks);
+  if (!meritWikiLinkEnginePromise) {
+    meritWikiLinkEnginePromise = import('../../core/links/meritWikiLinkEngine').then((m) => {
+      cachedFindMeritWikiLinks = m.findMeritWikiLinksForEntry;
+      return m.findMeritWikiLinksForEntry;
+    });
+  }
+  return meritWikiLinkEnginePromise;
+}
+
+// In Vitest SSR (`MODE === 'test'`), warm the cached finder immediately so synchronous
+// `renderToStaticMarkup(<DharaniReader initialMeritIndex={...} />)` tests resolve wiki-links.
+// Vite production builds statically fold `MODE === 'test'` to `false` and tree-shake this out.
+if (import.meta.env.MODE === 'test') {
+  void loadMeritWikiLinkFinder();
+}
+
+function resolveOwnMeritProfile(
+  index: MeritsIndexPayload | null,
+  entry: DharaniEntry
+): ScriptureMeritProfile | null {
+  if (!index || !entry) return null;
+  const isCanonSutra = entry.id.startsWith('canon-scripture-');
+  const own = isCanonSutra
+    ? lookupFullMerit(index, entry.id, entry.provenance?.cbetaId)
+    : lookupFullMerit(index, entry.id);
+  if (!own || !own.hasMerits) return null;
+  const summary = (own.shortSummaryZh || own.summaryZh || '').trim();
+  if (!summary) return null;
+  return own;
+}
+
+const MERIT_ARCHETYPE_LABELS: Record<MeritArchetype, string> = {
+  DIRECT_ANUSAMSA: '直接功德',
+  ENUMERATED_LIST: '列举利益',
+  COMPARATIVE_MERIT: '校量功德',
+  PROTECTION_VOW: '护法誓愿',
+  CONTACT_EFFICACY: '闻佩感应',
+  BODHISATTVA_VOW_BENEFIT: '本愿功德',
+  PRAISE_EXCELLENCE: '殊胜赞叹',
+  RARITY_EXHORTATION: '难遭劝修',
+  TRANSFORMATION_SPIRITUAL: '转业证悟',
+};
+
+const MERIT_TARGET_OBJECT_LABELS: Record<MeritTargetObject, string> = {
+  SUTRA: '赞叹经典',
+  DHARANI: '赞叹陀罗尼',
+  BUDDHA_NAME: '称念名号',
+  PRACTICE_OFFERING: '修法供养',
+  RELIC_IMAGE: '舍利圣像',
+  GENERAL_DHARMA: '综合法门',
+};
+
+const MERIT_TARGET_OBJECT_SHORT_LABELS: Record<MeritTargetObject, string> = {
+  SUTRA: '经典',
+  DHARANI: '陀罗尼',
+  BUDDHA_NAME: '名号',
+  PRACTICE_OFFERING: '修法',
+  RELIC_IMAGE: '圣像',
+  GENERAL_DHARMA: '法门',
+};
+
+function formatMeritArchetypeLabel(archetype?: MeritArchetype | string): string | undefined {
+  if (
+    typeof archetype !== 'string' ||
+    !archetype ||
+    !Object.prototype.hasOwnProperty.call(MERIT_ARCHETYPE_LABELS, archetype)
+  ) {
+    return undefined;
+  }
+  return MERIT_ARCHETYPE_LABELS[archetype as MeritArchetype];
+}
+
+function formatMeritTargetObjectLabel(
+  targetObject?: MeritTargetObject | string,
+  short = false
+): string | undefined {
+  if (
+    typeof targetObject !== 'string' ||
+    !targetObject ||
+    !Object.prototype.hasOwnProperty.call(MERIT_TARGET_OBJECT_LABELS, targetObject)
+  ) {
+    return undefined;
+  }
+  return short
+    ? MERIT_TARGET_OBJECT_SHORT_LABELS[targetObject as MeritTargetObject]
+    : MERIT_TARGET_OBJECT_LABELS[targetObject as MeritTargetObject];
+}
+
+const InlineOriginalTextPanel = lazy(() =>
+  import('./InlineOriginalTextPanel').then((m) => ({ default: m.InlineOriginalTextPanel }))
+);
+const CbetaSiddhamInterlinearView = lazy(() =>
+  import('./CbetaSiddhamInterlinearView').then((m) => ({ default: m.CbetaSiddhamInterlinearView }))
+);
+const AuthoritativeSourceModal = lazy(() =>
+  import('./AuthoritativeSourceModal').then((m) => ({ default: m.AuthoritativeSourceModal }))
+);
+const OriginalFullTextModal = lazy(() =>
+  import('./OriginalFullTextModal').then((m) => ({ default: m.OriginalFullTextModal }))
+);
+const DharaniShareModal = lazy(() =>
+  import('../share/DharaniShareModal').then((m) => ({ default: m.DharaniShareModal }))
+);
 
 export interface ReaderNavigationRequest {
   target: 'hero' | 'dharani' | 'original' | 'summary' | 'interlinear' | 'merits' | 'concordance' | 'verse';
@@ -92,6 +198,8 @@ export interface ReaderNavigationRequest {
   meritNameFilter?: string | 'ALL';
   /** Optional exact paragraph highlight target when landing on the `original` tab from a smart-linked merit quote */
   meritJumpTarget?: { paraIndex: number; start?: number; end?: number };
+  /** If true, do not override a tab the user already manually selected for this entry */
+  onlyIfDefaultTab?: boolean;
   nonce: number;
 }
 
@@ -110,7 +218,7 @@ interface DharaniReaderProps {
   onScriptConfigChange: (cfg: ScriptVisibilityConfig) => void;
   isBookmarked: boolean;
   onToggleBookmark: () => void;
-  playbackState: PlaybackState;
+  playbackState?: PlaybackState;
   onPlayAllVerses: () => void;
   onStopPlayback: () => void;
   onPlaySingleVerse: (verseArrayIdx: number) => void;
@@ -146,7 +254,7 @@ const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: str
   { key: 'hideDerivedReference', label: '仅显示数据库原有内容' },
 ];
 
-export const DharaniReader: React.FC<DharaniReaderProps> = ({
+const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   entry,
   allEntries = [],
   canonCatalog = [],
@@ -154,7 +262,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   onScriptConfigChange,
   isBookmarked,
   onToggleBookmark,
-  playbackState,
+  playbackState: externalPlaybackState,
   onPlayAllVerses,
   onStopPlayback,
   onPlaySingleVerse,
@@ -171,7 +279,41 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   initialMeritIndex,
   initialParallelTab,
 }) => {
+  // Subscribe ONLY to verse-level playback state (never 60fps syllableProgress/verseProgress!)
+  const livePlaybackSlice = usePlaybackSelector(
+    (s) => ({
+      isPlaying: s.isPlaying,
+      isLoadingAudio: Boolean(s.isLoadingAudio),
+      currentVerseIndex: s.currentVerseIndex,
+      mode: s.mode,
+      voice: s.voice,
+      rate: s.rate,
+      omDroneActive: s.omDroneActive,
+      autoScroll: s.autoScroll,
+    }),
+    shallowEqualObj,
+    externalPlaybackState === undefined
+  );
+  const playbackSlice = externalPlaybackState
+    ? {
+        isPlaying: externalPlaybackState.isPlaying,
+        isLoadingAudio: Boolean(externalPlaybackState.isLoadingAudio),
+        currentVerseIndex: externalPlaybackState.currentVerseIndex,
+        mode: externalPlaybackState.mode,
+        voice: externalPlaybackState.voice,
+        rate: externalPlaybackState.rate,
+        omDroneActive: externalPlaybackState.omDroneActive,
+        autoScroll: externalPlaybackState.autoScroll,
+      }
+    : livePlaybackSlice;
+
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
+  const expectedVerseCount = !isCanonSutra ? getEntryExpectedVerseCount(entry.id) : 0;
+  const isEntryHydratingVerses =
+    !isCanonSutra &&
+    entry.verses.length === 0 &&
+    expectedVerseCount > 0 &&
+    !isEntryHydrated(entry.id);
   const hasDharani = entry.verses.length > 0;
   const hasCompleteSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
   const isFangshanReconstructed = useMemo(
@@ -185,11 +327,22 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
   // CBETA Canon sutras ALWAYS open directly to their authentic original sutra text (`original`)
   const defaultParallelTab: ReaderParallelTab =
-    isCanonSutra || !hasDharani ? 'original' : 'dharani';
+    isCanonSutra || (!hasDharani && !isEntryHydratingVerses) ? 'original' : 'dharani';
 
   const [activeParallelTab, setActiveParallelTab] = useState<ReaderParallelTab>(
     initialParallelTab ?? defaultParallelTab
   );
+  const userSelectedTabForEntryRef = useRef<string | null>(null);
+  const selectParallelTab = useCallback(
+    (tab: ReaderParallelTab) => {
+      userSelectedTabForEntryRef.current = entry.id;
+      setActiveParallelTab(tab);
+    },
+    [entry.id]
+  );
+  const [meritHighlighterFn, setMeritHighlighterFn] = useState<
+    typeof FindMeritMatchesFn | null
+  >(null);
   const [showProvenanceModal, setShowProvenanceModal] = useState(false);
   const [showFullTextModal, setShowFullTextModal] = useState(false);
   const [localShareTargetVerse, setLocalShareTargetVerse] = useState<{
@@ -199,6 +352,15 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(
     initialMeritIndex ?? null
   );
+  const [singleEntryMerit, setSingleEntryMerit] = useState<{
+    entryId: string;
+    loaded: boolean;
+    profile: ScriptureMeritProfile | null;
+  }>(() => ({
+    entryId: entry.id,
+    loaded: false,
+    profile: getCachedMeritsEntrySync(entry.id, entry.provenance.cbetaId),
+  }));
   const [meritJumpTarget, setMeritJumpTarget] = useState<MeritJumpTarget | null>(null);
   const [meritOrigSource, setMeritOrigSource] = useState<UniversalLoadedSource | null>(null);
   const [meritOrigLoadStatus, setMeritOrigLoadStatus] = useState<
@@ -216,31 +378,103 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   );
   const [showAllLinkedMeritQuotes, setShowAllLinkedMeritQuotes] = useState<boolean>(false);
 
+  // Step 1: Load ONLY this entry's ~175 KiB merit bucket on demand (zero bytes on initial dharani paint!)
   useEffect(() => {
     if (initialMeritIndex !== undefined) return;
-    loadMeritsFullIndex()
-      .then(setMeritIndex)
+    const cached = getCachedMeritsEntrySync(entry.id, entry.provenance.cbetaId);
+    if (cached) {
+      setSingleEntryMerit({ entryId: entry.id, loaded: true, profile: cached });
+      return;
+    }
+    if (
+      activeParallelTab !== 'merits' &&
+      activeParallelTab !== 'original' &&
+      activeParallelTab !== 'notes'
+    ) {
+      setSingleEntryMerit({ entryId: entry.id, loaded: false, profile: null });
+      return;
+    }
+    let cancelled = false;
+    loadMeritsEntry(entry.id, entry.provenance.cbetaId)
+      .then((profile) => {
+        if (!cancelled) {
+          setSingleEntryMerit({ entryId: entry.id, loaded: true, profile });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSingleEntryMerit({ entryId: entry.id, loaded: true, profile: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMeritIndex, entry.id, entry.provenance.cbetaId, activeParallelTab]);
+
+  const [meritWikiLinkFinder, setMeritWikiLinkFinder] = useState<
+    typeof FindMeritWikiLinksFn | null
+  >(() => cachedFindMeritWikiLinks);
+
+  // Step 2: Only if this entry lacks native own merits AND the user explicitly opens Merits/Notes,
+  // lazily load the full merits index + 88 KiB meritWikiLinkEngine chunk in parallel.
+  useEffect(() => {
+    if (initialMeritIndex !== undefined && meritWikiLinkFinder) return;
+    if (initialMeritIndex === undefined) {
+      if (activeParallelTab !== 'merits' && activeParallelTab !== 'notes') return;
+      if (singleEntryMerit.entryId !== entry.id || !singleEntryMerit.loaded) return;
+      if (singleEntryMerit.profile?.hasMerits) return;
+    }
+    let cancelled = false;
+    Promise.all([
+      meritIndex ? Promise.resolve(meritIndex) : loadMeritsFullIndex(),
+      meritWikiLinkFinder ? Promise.resolve(meritWikiLinkFinder) : loadMeritWikiLinkFinder(),
+    ])
+      .then(([idx, finder]) => {
+        if (cancelled) return;
+        if (finder && !meritWikiLinkFinder) setMeritWikiLinkFinder(() => finder);
+        if (idx && !meritIndex) setMeritIndex(idx);
+      })
       .catch(() => {});
-  }, [initialMeritIndex]);
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMeritIndex, meritIndex, meritWikiLinkFinder, activeParallelTab, singleEntryMerit, entry.id]);
 
   // Strict own merit lookup; when absent, automatically resolve smart cross-scripture wiki-linked merits!
-  const meritProfile = useMemo(
-    () => lookupOwnMeritProfile(meritIndex, entry),
-    [meritIndex, entry]
-  );
+  const meritProfile = useMemo(() => {
+    if (meritIndex) return resolveOwnMeritProfile(meritIndex, entry);
+    if (singleEntryMerit.entryId === entry.id && singleEntryMerit.profile) {
+      // Honor strict own-profile rules (never cross-attribute anthology/Fangshan chunks)
+      return resolveOwnMeritProfile(
+        {
+          version: '2.0',
+          generatedAt: '',
+          entries: {
+            [entry.id]: singleEntryMerit.profile,
+            ...(entry.provenance.cbetaId
+              ? { [`canon:${entry.provenance.cbetaId}`]: singleEntryMerit.profile }
+              : {}),
+          },
+        },
+        entry
+      );
+    }
+    return null;
+  }, [meritIndex, singleEntryMerit, entry]);
   const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
   const meritModelLabel = meritProfile?.modelUsed || meritProfile?.model || 'Qwen3.5 / MITRA';
 
+  const activeMeritWikiLinkFinder = meritWikiLinkFinder ?? cachedFindMeritWikiLinks;
   const linkedMerits = useMemo<MeritWikiLink[]>(() => {
-    if (meritProfile?.hasMerits || !meritIndex) return [];
-    return findMeritWikiLinksForEntry({
+    if (meritProfile?.hasMerits || !meritIndex || !activeMeritWikiLinkFinder) return [];
+    return activeMeritWikiLinkFinder({
       entry,
       meritIndex,
       canonCatalog,
       allEntries,
       limit: 6,
     });
-  }, [meritProfile?.hasMerits, meritIndex, entry, canonCatalog, allEntries]);
+  }, [meritProfile?.hasMerits, meritIndex, activeMeritWikiLinkFinder, entry, canonCatalog, allEntries]);
 
   const activeLinkedMerit =
     linkedMerits[selectedLinkedMeritIdx] ?? linkedMerits[0] ?? null;
@@ -303,9 +537,21 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     let cancelled = false;
     setMeritOrigLoadStatus('loading');
     setLoadingMeritSentences(true);
-    loadUniversalOriginalSource(firstReadableSource, entry)
-      .then((res) => {
+    Promise.all([
+      import('../../services/sources/universalSourceService').then((m) =>
+        m.loadUniversalOriginalSource(firstReadableSource, entry)
+      ),
+      meritHighlighterFn
+        ? Promise.resolve(meritHighlighterFn)
+        : import('../../core/merits/meritHighlighter').then(
+            (m) => m.findMeritMatchesInParagraphs
+          ),
+    ])
+      .then(([res, matcherFn]) => {
         if (!cancelled) {
+          if (!meritHighlighterFn) {
+            setMeritHighlighterFn(() => matcherFn);
+          }
           setMeritOrigSource(res);
           setMeritOrigLoadStatus('loaded');
         }
@@ -319,15 +565,22 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeParallelTab, firstReadableSource, meritProfile?.hasMerits, meritOrigSource, entry]);
+  }, [
+    activeParallelTab,
+    firstReadableSource,
+    meritProfile?.hasMerits,
+    meritOrigSource,
+    meritHighlighterFn,
+    entry,
+  ]);
 
   const activeMeritSourceId = firstReadableSource?.id ?? entry.provenance.cbetaId ?? entry.id;
   const activeMeritSourceLang =
     meritOrigSource?.lang === 'zh-Hant' ? 'lzh' : meritOrigSource?.lang;
 
   const aggregatedMeritMatches = useMemo(() => {
-    if (!meritOrigSource || !meritProfile?.hasMerits) return null;
-    const direct = findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile, {
+    if (!meritOrigSource || !meritProfile?.hasMerits || !meritHighlighterFn) return null;
+    const direct = meritHighlighterFn(meritOrigSource.paragraphs, meritProfile, {
       sourceId: activeMeritSourceId,
       sourceLang: activeMeritSourceLang,
     });
@@ -339,7 +592,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
         firstReadableSource.id
       );
       if (canonProfile?.hasMerits) {
-        const canonMatches = findMeritMatchesInParagraphs(
+        const canonMatches = meritHighlighterFn(
           meritOrigSource.paragraphs,
           canonProfile,
           {
@@ -354,6 +607,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   }, [
     meritOrigSource,
     meritProfile,
+    meritHighlighterFn,
     activeMeritSourceId,
     activeMeritSourceLang,
     firstReadableSource,
@@ -433,7 +687,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     setActiveParallelTab('original');
   };
   const getInitialVisibleVerseLimit = () =>
-    typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
+    typeof window !== 'undefined' && window.innerWidth <= 960 ? 2 : 3;
   const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(() =>
     getInitialVisibleVerseLimit()
   );
@@ -461,14 +715,17 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     [hasCompleteSanskrit, entry, allEntries, canonCatalog]
   );
 
-  const triggerShare = (verseIdx: number | null = null) => {
-    if (!hasDharani) return;
-    if (onRequestShare) {
-      onRequestShare(entry, verseIdx);
-    } else {
-      setLocalShareTargetVerse({ open: true, verseIdx });
-    }
-  };
+  const triggerShare = useCallback(
+    (verseIdx: number | null = null) => {
+      if (!hasDharani) return;
+      if (onRequestShare) {
+        onRequestShare(entry, verseIdx);
+      } else {
+        setLocalShareTargetVerse({ open: true, verseIdx });
+      }
+    },
+    [hasDharani, onRequestShare, entry]
+  );
 
   const {
     isExporting,
@@ -485,18 +742,25 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     entryId: entry.id,
     dharaniTitle: entry.titleZh,
     verses: entry.verses,
-    rate: playbackState.rate,
-    voice: playbackState.voice,
-    mode: playbackState.mode,
+    rate: playbackSlice.rate,
+    voice: playbackSlice.voice,
+    mode: playbackSlice.mode,
   });
 
-  // Reset active tab ONLY when entry.id actually changes (never clobbering initialParallelTab on mount!)
+  // Reset active tab ONLY when entry.id actually changes (never clobbering initialParallelTab
+  // on mount or user tab clicks while a deep-linked stub hydrates verses!)
   const prevTabEntryIdRef = useRef<string>(entry.id);
   useEffect(() => {
     if (prevTabEntryIdRef.current === entry.id) return;
     prevTabEntryIdRef.current = entry.id;
-    setActiveParallelTab(entry.id.startsWith('canon-scripture-') || entry.verses.length === 0 ? 'original' : 'dharani');
+    userSelectedTabForEntryRef.current = null;
+    const expectedCount = !entry.id.startsWith('canon-scripture-')
+      ? getEntryExpectedVerseCount(entry.id)
+      : 0;
+    const willHaveVerses = entry.verses.length > 0 || expectedCount > 0;
+    setActiveParallelTab(entry.id.startsWith('canon-scripture-') || !willHaveVerses ? 'original' : 'dharani');
     setVisibleVerseLimit(getInitialVisibleVerseLimit());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry.id]);
 
   // Execute each navigationRequest strictly ONCE per unique nonce!
@@ -532,6 +796,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     }
 
     if (navigationRequest.target === 'dharani' && hasDharani) {
+      if (
+        navigationRequest.onlyIfDefaultTab &&
+        userSelectedTabForEntryRef.current === entry.id
+      ) {
+        return;
+      }
       setActiveParallelTab('dharani');
       return;
     }
@@ -595,13 +865,13 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   }, [navigationRequest, hasDharani, hasInterlinearTab, entry.verses, visibleVerseLimit, scriptConfig, onScriptConfigChange]);
 
   const currentPlaybackArrayIdx = useMemo(() => {
-    if (!playbackState.isPlaying || playbackState.currentVerseIndex === null) return -1;
-    const direct = entry.verses[playbackState.currentVerseIndex - 1];
-    if (direct && direct.index === playbackState.currentVerseIndex) {
-      return playbackState.currentVerseIndex - 1;
+    if (!playbackSlice.isPlaying || playbackSlice.currentVerseIndex === null) return -1;
+    const direct = entry.verses[playbackSlice.currentVerseIndex - 1];
+    if (direct && direct.index === playbackSlice.currentVerseIndex) {
+      return playbackSlice.currentVerseIndex - 1;
     }
-    return entry.verses.findIndex((v) => v.index === playbackState.currentVerseIndex);
-  }, [playbackState.isPlaying, playbackState.currentVerseIndex, entry.verses]);
+    return entry.verses.findIndex((v) => v.index === playbackSlice.currentVerseIndex);
+  }, [playbackSlice.isPlaying, playbackSlice.currentVerseIndex, entry.verses]);
 
   // Smoothly expand visibleVerseLimit ahead of playback in small chunks (12 verses) so React
   // never freezes the main thread mounting 40 heavy VerseBlocks at once or collapses on pause.
@@ -635,12 +905,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((item) => item.isIntersecting)) {
-          setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 14));
+          setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 12));
         }
       },
       {
         root: scrollRoot,
-        rootMargin: '420px 0px',
+        rootMargin: '500px 0px',
       }
     );
     observer.observe(sentinel);
@@ -748,7 +1018,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
           <div className="reader-clean-actions">
             {canChant &&
-              (playbackState.isPlaying ? (
+              (playbackSlice.isPlaying ? (
                 <button
                   id="hero-stop-chant-btn"
                   type="button"
@@ -756,7 +1026,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   onClick={onStopPlayback}
                 >
                   <Square size={14} />
-                  <span>{playbackState.isLoadingAudio ? '准备中 · 停止' : '停止跟诵'}</span>
+                  <span>{playbackSlice.isLoadingAudio ? '准备中 · 停止' : '停止跟诵'}</span>
                 </button>
               ) : (
                 <button
@@ -830,7 +1100,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         <button
                           key={m.id}
                           type="button"
-                          className={`script-toggle-chip ${playbackState.mode === m.id ? 'active' : ''}`}
+                          className={`script-toggle-chip ${playbackSlice.mode === m.id ? 'active' : ''}`}
                           onClick={() => sanskritAudioEngine.setMode(m.id)}
                         >
                           {m.label}
@@ -839,7 +1109,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       <button
                         id="hero-voice-male-btn"
                         type="button"
-                        className={`script-toggle-chip ${playbackState.voice === 'male' ? 'active' : ''}`}
+                        className={`script-toggle-chip ${playbackSlice.voice === 'male' ? 'active' : ''}`}
                         onClick={() => sanskritAudioEngine.setVoice('male')}
                       >
                         男声
@@ -847,7 +1117,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       <button
                         id="hero-voice-female-btn"
                         type="button"
-                        className={`script-toggle-chip ${playbackState.voice === 'female' ? 'active' : ''}`}
+                        className={`script-toggle-chip ${playbackSlice.voice === 'female' ? 'active' : ''}`}
                         onClick={() => sanskritAudioEngine.setVoice('female')}
                       >
                         女声
@@ -855,10 +1125,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       <button
                         id="hero-om-drone-btn"
                         type="button"
-                        className={`script-toggle-chip ${playbackState.omDroneActive ? 'active' : ''}`}
+                        className={`script-toggle-chip ${playbackSlice.omDroneActive ? 'active' : ''}`}
                         onClick={() => sanskritAudioEngine.toggleOmDrone()}
                       >
-                        {playbackState.omDroneActive ? 'Om共振中' : 'Om共振场'}
+                        {playbackSlice.omDroneActive ? 'Om共振中' : 'Om共振场'}
                       </button>
                     </div>
                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
@@ -970,7 +1240,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   role="tab"
                   aria-selected={activeParallelTab === 'original'}
                   className={`reader-parallel-tab ${activeParallelTab === 'original' ? 'active' : ''}`}
-                  onClick={() => setActiveParallelTab('original')}
+                  onClick={() => selectParallelTab('original')}
                 >
                   <BookOpen size={15} />
                   <span>经文原文</span>
@@ -983,7 +1253,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   role="tab"
                   aria-selected={activeParallelTab === 'dharani'}
                   className={`reader-parallel-tab ${activeParallelTab === 'dharani' ? 'active' : ''}`}
-                  onClick={() => setActiveParallelTab('dharani')}
+                  onClick={() => selectParallelTab('dharani')}
                 >
                   <ScrollText size={15} />
                   <span>经中古汉咒语</span>
@@ -1000,7 +1270,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   role="tab"
                   aria-selected={activeParallelTab === 'dharani'}
                   className={`reader-parallel-tab ${activeParallelTab === 'dharani' ? 'active' : ''}`}
-                  onClick={() => setActiveParallelTab('dharani')}
+                  onClick={() => selectParallelTab('dharani')}
                 >
                   <ScrollText size={15} />
                   <span>
@@ -1023,7 +1293,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   role="tab"
                   aria-selected={activeParallelTab === 'original'}
                   className={`reader-parallel-tab ${activeParallelTab === 'original' ? 'active' : ''}`}
-                  onClick={() => setActiveParallelTab('original')}
+                  onClick={() => selectParallelTab('original')}
                 >
                   <BookOpen size={15} />
                   <span>数据库原文</span>
@@ -1039,7 +1309,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               role="tab"
               aria-selected={activeParallelTab === 'interlinear'}
               className={`reader-parallel-tab ${activeParallelTab === 'interlinear' ? 'active' : ''}`}
-              onClick={() => setActiveParallelTab('interlinear')}
+              onClick={() => selectParallelTab('interlinear')}
             >
               <Sparkles size={15} />
               <span>悉昙逐字对音</span>
@@ -1053,7 +1323,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
             role="tab"
             aria-selected={activeParallelTab === 'merits'}
             className={`reader-parallel-tab ${activeParallelTab === 'merits' ? 'active' : ''}`}
-            onClick={() => setActiveParallelTab('merits')}
+            onClick={() => selectParallelTab('merits')}
           >
             <Sparkles size={15} />
             <span>功德利益</span>
@@ -1072,7 +1342,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
             role="tab"
             aria-selected={activeParallelTab === 'notes'}
             className={`reader-parallel-tab ${activeParallelTab === 'notes' ? 'active' : ''}`}
-            onClick={() => setActiveParallelTab('notes')}
+            onClick={() => selectParallelTab('notes')}
           >
             <Info size={15} />
             <span>出处与双链</span>
@@ -1081,26 +1351,30 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
 
         <div className="reader-parallel-body">
           {activeParallelTab === 'original' && hasReadableSource && (
-            <InlineOriginalTextPanel
-              entry={entry}
-              mode="inline"
-              onOpenModal={() => setShowFullTextModal(true)}
-              allEntries={allEntries}
-              onOpenWikiLinkEntry={onOpenWikiLinkEntry}
-              meritProfile={meritProfile}
-              meritIndex={meritIndex}
-              meritJumpTarget={meritJumpTarget}
-            />
+            <Suspense fallback={<div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>正在载入原典全文面板…</div>}>
+              <InlineOriginalTextPanel
+                entry={entry}
+                mode="inline"
+                onOpenModal={() => setShowFullTextModal(true)}
+                allEntries={allEntries}
+                onOpenWikiLinkEntry={onOpenWikiLinkEntry}
+                meritProfile={meritProfile}
+                meritIndex={meritIndex}
+                meritJumpTarget={meritJumpTarget}
+              />
+            </Suspense>
           )}
 
           {activeParallelTab === 'interlinear' && hasInterlinearTab && (
             <div id="reader-interlinear-section">
-              <CbetaSiddhamInterlinearView
-                cbetaId={entry.provenance.cbetaId}
-                titleZh={entry.titleZh}
-                tokens={interlinearTokens}
-                onPlaySyllable={onPlaySingleSyllable}
-              />
+              <Suspense fallback={<div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>正在载入悉昙逐字对音矩阵…</div>}>
+                <CbetaSiddhamInterlinearView
+                  cbetaId={entry.provenance.cbetaId}
+                  titleZh={entry.titleZh}
+                  tokens={interlinearTokens}
+                  onPlaySyllable={onPlaySingleSyllable}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -1855,12 +2129,19 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
             </div>
           )}
 
+          {activeParallelTab === 'dharani' && isEntryHydratingVerses && (
+            <div className="verse-card" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.55rem', padding: '1.5rem', color: 'var(--text-secondary)' }}>
+              <Loader2 size={16} className="spin-icon" />
+              <span>正在载入本篇陀罗尼咒文（共 {expectedVerseCount} 句）…</span>
+            </div>
+          )}
+
           {activeParallelTab === 'dharani' && hasDharani && (
             <div id="reader-dharani-section-anchor" className="verses-stack">
               <FullDharaniSummaryCard
                 entry={entry}
                 config={scriptConfig}
-                activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
+                activeVerseIndex={playbackSlice.isPlaying ? playbackSlice.currentVerseIndex : null}
                 onPlayVerse={canChant ? onPlaySingleVerse : undefined}
                 onPlaySyllable={onPlaySingleSyllable}
                 onOpenInterlinearTab={hasInterlinearTab ? () => setActiveParallelTab('interlinear') : undefined}
@@ -1921,18 +2202,26 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => {
                   const isVersePlaying =
                     canChant &&
-                    playbackState.isPlaying &&
-                    playbackState.currentVerseIndex === verse.index;
+                    playbackSlice.isPlaying &&
+                    playbackSlice.currentVerseIndex === verse.index;
                   return (
                     <VerseBlock
                       key={verse.id}
                       verse={verse}
                       config={scriptConfig}
                       isVersePlaying={isVersePlaying}
-                      isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
-                      activeSyllableIndex={isVersePlaying ? playbackState.currentSyllableIndex : null}
-                      verseProgress={isVersePlaying ? playbackState.verseProgress : 0}
-                      autoScroll={playbackState.autoScroll}
+                      isLoadingAudio={isVersePlaying ? playbackSlice.isLoadingAudio : false}
+                      activeSyllableIndex={
+                        externalPlaybackState
+                          ? (isVersePlaying ? externalPlaybackState.currentSyllableIndex : null)
+                          : undefined
+                      }
+                      verseProgress={
+                        externalPlaybackState
+                          ? (isVersePlaying ? externalPlaybackState.verseProgress : 0)
+                          : undefined
+                      }
+                      autoScroll={playbackSlice.autoScroll}
                       onPlayVerse={() => onPlaySingleVerse(idx)}
                       onPlaySyllable={onPlaySingleSyllable}
                       onShareVerse={() => triggerShare(idx)}
@@ -1978,39 +2267,47 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
       </section>
 
       {showProvenanceModal && (
-        <AuthoritativeSourceModal
-          entry={entry}
-          onClose={() => setShowProvenanceModal(false)}
-          onOpenFullText={
-            hasReadableSource
-              ? () => {
-                  setShowProvenanceModal(false);
-                  setShowFullTextModal(true);
-                }
-              : undefined
-          }
-        />
+        <Suspense fallback={null}>
+          <AuthoritativeSourceModal
+            entry={entry}
+            onClose={() => setShowProvenanceModal(false)}
+            onOpenFullText={
+              hasReadableSource
+                ? () => {
+                    setShowProvenanceModal(false);
+                    setShowFullTextModal(true);
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
       )}
 
       {showFullTextModal && (
-        <OriginalFullTextModal entry={entry} onClose={() => setShowFullTextModal(false)} />
+        <Suspense fallback={null}>
+          <OriginalFullTextModal entry={entry} onClose={() => setShowFullTextModal(false)} />
+        </Suspense>
       )}
 
       {hasDharani && !onRequestShare && localShareTargetVerse.open && (
-        <DharaniShareModal
-          entry={entry}
-          scriptConfig={scriptConfig}
-          playbackState={playbackState}
-          initialVerseIndex={localShareTargetVerse.verseIdx}
-          theme={
-            typeof document !== 'undefined' &&
-            document.documentElement.getAttribute('data-theme') === 'dark'
-              ? 'dark'
-              : 'light'
-          }
-          onClose={() => setLocalShareTargetVerse({ open: false, verseIdx: null })}
-        />
+        <Suspense fallback={null}>
+          <DharaniShareModal
+            entry={entry}
+            scriptConfig={scriptConfig}
+            playbackState={externalPlaybackState}
+            initialVerseIndex={localShareTargetVerse.verseIdx}
+            theme={
+              typeof document !== 'undefined' &&
+              document.documentElement.getAttribute('data-theme') === 'dark'
+                ? 'dark'
+                : 'light'
+            }
+            onClose={() => setLocalShareTargetVerse({ open: false, verseIdx: null })}
+          />
+        </Suspense>
       )}
     </main>
   );
 };
+
+export const DharaniReader = React.memo(DharaniReaderInner);

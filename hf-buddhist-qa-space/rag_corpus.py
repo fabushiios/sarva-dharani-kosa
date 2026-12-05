@@ -20,6 +20,8 @@ import re
 import threading
 import unicodedata
 import urllib.request
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,10 @@ CORPUS_REPO_BASE = os.environ.get(
 
 CACHE_DIR = Path(os.environ.get("SARVA_QA_CACHE_DIR", "/tmp/sarva-qa-corpus"))
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+_MEM_JSON_LRU_MAX = 128
+_MEM_JSON_LRU: OrderedDict[str, Any] = OrderedDict()
+_MEM_JSON_LRU_LOCK = threading.Lock()
 
 # High-frequency Simplified -> Traditional Buddhist terminology map for CJK normalization
 SIMP_TO_TRAD_PAIRS: list[tuple[str, str]] = [
@@ -139,14 +145,59 @@ def extract_search_keywords(query: str) -> list[str]:
     return expanded[:28]
 
 
-def _download_json_gz(rel_path: str, timeout: float = 20.0) -> Any:
+_INDEX_CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]{2,}")
+_INDEX_ALNUM_RE = re.compile(r"[a-z0-9]{2,}")
+
+
+def _extract_index_keys(text: str) -> set[str]:
+    """Extract compact 2-char CJK bigrams and 3-char ASCII prefixes/tokens for inverted lookup."""
+    keys: set[str] = set()
+    for m in _INDEX_CJK_RUN_RE.finditer(text):
+        run = m.group(0)
+        for i in range(len(run) - 1):
+            keys.add(run[i : i + 2])
+    for m in _INDEX_ALNUM_RE.finditer(text):
+        tok = m.group(0)
+        keys.add(tok)
+        if len(tok) >= 3:
+            keys.add(tok[:3])
+    return keys
+
+
+def _lru_get(key: str) -> Any:
+    with _MEM_JSON_LRU_LOCK:
+        if key in _MEM_JSON_LRU:
+            _MEM_JSON_LRU.move_to_end(key)
+            return _MEM_JSON_LRU[key]
+    return None
+
+
+def _lru_put(key: str, value: Any) -> None:
+    with _MEM_JSON_LRU_LOCK:
+        _MEM_JSON_LRU[key] = value
+        _MEM_JSON_LRU.move_to_end(key)
+        while len(_MEM_JSON_LRU) > _MEM_JSON_LRU_MAX:
+            _MEM_JSON_LRU.popitem(last=False)
+
+
+def _download_json_gz(rel_path: str, timeout: float = 20.0, use_mem_lru: bool = False) -> Any:
+    if use_mem_lru:
+        cached_obj = _lru_get(rel_path)
+        if cached_obj is not None:
+            return cached_obj
+
     local_file = CACHE_DIR / rel_path.replace("/", "__")
     if local_file.exists() and local_file.stat().st_size > 32:
         try:
             raw = local_file.read_bytes()
-            if raw[:2] == b"\x1f\x8b":
-                return json.loads(gzip.decompress(raw).decode("utf-8"))
-            return json.loads(raw.decode("utf-8"))
+            parsed = (
+                json.loads(gzip.decompress(raw).decode("utf-8"))
+                if raw[:2] == b"\x1f\x8b"
+                else json.loads(raw.decode("utf-8"))
+            )
+            if use_mem_lru:
+                _lru_put(rel_path, parsed)
+            return parsed
         except Exception:
             pass
 
@@ -164,10 +215,23 @@ def _download_json_gz(rel_path: str, timeout: float = 20.0) -> Any:
                 if resp.status != 200:
                     continue
                 payload = resp.read()
-                local_file.write_bytes(payload)
-                if payload[:2] == b"\x1f\x8b":
-                    return json.loads(gzip.decompress(payload).decode("utf-8"))
-                return json.loads(payload.decode("utf-8"))
+                tmp_file = local_file.with_suffix(f"{local_file.suffix}.{os.getpid()}.tmp")
+                try:
+                    tmp_file.write_bytes(payload)
+                    tmp_file.replace(local_file)
+                except OSError:
+                    try:
+                        local_file.write_bytes(payload)
+                    except OSError:
+                        pass
+                parsed = (
+                    json.loads(gzip.decompress(payload).decode("utf-8"))
+                    if payload[:2] == b"\x1f\x8b"
+                    else json.loads(payload.decode("utf-8"))
+                )
+                if use_mem_lru:
+                    _lru_put(rel_path, parsed)
+                return parsed
         except Exception:
             continue
     return None
@@ -180,6 +244,100 @@ class ServerCorpusRagIndex:
         self._entries: list[dict[str, Any]] = []
         self._canon_catalog: list[dict[str, Any]] = []
         self._taisho_index: list[dict[str, Any]] = []
+        self._precomputed_entries: list[dict[str, Any]] = []
+        self._entry_postings: dict[str, list[int]] = {}
+        self._precomputed_canon: list[dict[str, Any]] = []
+        self._canon_postings: dict[str, list[int]] = {}
+
+    def _build_precomputed_indexes(
+        self,
+        entries: list[dict[str, Any]],
+        canon_catalog: list[dict[str, Any]],
+    ) -> tuple[
+        list[dict[str, Any]],
+        dict[str, list[int]],
+        list[dict[str, Any]],
+        dict[str, list[int]],
+    ]:
+        pre_entries: list[dict[str, Any]] = []
+        entry_postings: dict[str, list[int]] = {}
+        for idx, entry in enumerate(entries):
+            title_zh = str(entry.get("titleZh", ""))
+            title_skt = str(entry.get("titleSanskritIast", ""))
+            taisho_no = str(entry.get("taishoNo", ""))
+            deity = str(entry.get("deityZh", ""))
+            translator = str(entry.get("translatorZh", ""))
+            summary = str(entry.get("meritsAndSummaryZh", ""))
+            prov = entry.get("provenance") or {}
+            db_badge = str(prov.get("databaseBadgeZh") or prov.get("sourceType") or "")
+            verses = entry.get("verses") or []
+            verse_preview = " ".join(
+                f"{v.get('iast', '')} {v.get('classicalTranslitZh', '')} {v.get('meaningZh', '')}"
+                for v in verses[:6]
+            )
+            entry_id = str(entry.get("id", ""))
+            header_blob = _strip_diacritics(
+                f"{entry_id} {title_zh} {title_skt} {taisho_no} {deity} {translator} {db_badge}"
+            ).lower()
+            body_blob = _strip_diacritics(f"{summary} {verse_preview}").lower()
+
+            v_lines = []
+            for v in verses[:4]:
+                iast = str(v.get("iast", "")).strip()
+                czh = str(v.get("classicalTranslitZh", "")).strip()
+                mzh = str(v.get("meaningZh", "")).strip()
+                v_lines.append(f"[{v.get('index', 1)}] 梵文: {iast} | 汉译: {czh} | 释义: {mzh}")
+
+            pre_entries.append(
+                {
+                    "header_blob": header_blob,
+                    "body_blob": body_blob,
+                    "payload_base": {
+                        "sourceKind": "kosa-entry",
+                        "entryId": entry_id,
+                        "canonId": prov.get("cbetaId") or taisho_no,
+                        "title": title_zh,
+                        "badge": db_badge or taisho_no,
+                        "translator": translator,
+                        "url": prov.get("cbetaOnlineUrl") or prov.get("gretilRawUrl") or "",
+                        "snippet": f"{summary[:220]} {' '.join(v_lines)[:380]}".strip(),
+                    },
+                }
+            )
+            for k in _extract_index_keys(f"{header_blob} {body_blob}"):
+                posting = entry_postings.get(k)
+                if posting is None:
+                    entry_postings[k] = [idx]
+                else:
+                    posting.append(idx)
+
+        pre_canon: list[dict[str, Any]] = []
+        canon_postings: dict[str, list[int]] = {}
+        for idx, c in enumerate(canon_catalog):
+            cid = str(c.get("id", ""))
+            ctitle = str(c.get("title", ""))
+            cbyline = str(c.get("byline", ""))
+            cid_lower = cid.lower()
+            ctitle_lower = ctitle.lower()
+            hay = f"{cid_lower} {ctitle_lower} {cbyline.lower()}"
+            pre_canon.append(
+                {
+                    "cid": cid,
+                    "cid_lower": cid_lower,
+                    "ctitle_lower": ctitle_lower,
+                    "hay": hay,
+                    "is_taisho": c.get("collection") == "T",
+                    "raw": c,
+                }
+            )
+            for k in _extract_index_keys(hay):
+                posting = canon_postings.get(k)
+                if posting is None:
+                    canon_postings[k] = [idx]
+                else:
+                    posting.append(idx)
+
+        return pre_entries, entry_postings, pre_canon, canon_postings
 
     def ensure_loaded(self) -> None:
         if self._loaded:
@@ -187,7 +345,6 @@ class ServerCorpusRagIndex:
         with self._lock:
             if self._loaded:
                 return
-            entries: list[dict[str, Any]] = []
             manifest = _download_json_gz("corpus/manifest.json")
             entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
             if isinstance(entry_shards, list) and entry_shards:
@@ -202,15 +359,36 @@ class ServerCorpusRagIndex:
                     "corpus/shard-12db.json",
                     "corpus/shard-gretil.json",
                 ]
+
+            all_paths = [*shard_paths, "canon/catalog.json.gz", "corpus/shard-taisho-index.json"]
+            results: dict[str, Any] = {}
+            with ThreadPoolExecutor(max_workers=min(6, max(1, len(all_paths)))) as pool:
+                future_map = {pool.submit(_download_json_gz, p): p for p in all_paths}
+                for fut, rel_p in future_map.items():
+                    try:
+                        results[rel_p] = fut.result()
+                    except Exception:
+                        results[rel_p] = None
+
+            entries: list[dict[str, Any]] = []
             for shard in shard_paths:
-                data = _download_json_gz(shard)
+                data = results.get(shard)
                 if isinstance(data, list):
                     entries.extend(data)
-            cat = _download_json_gz("canon/catalog.json.gz")
-            taisho = _download_json_gz("corpus/shard-taisho-index.json")
+            cat = results.get("canon/catalog.json.gz")
+            taisho = results.get("corpus/shard-taisho-index.json")
+            canon_list = cat if isinstance(cat, list) else []
+
+            pre_entries, entry_postings, pre_canon, canon_postings = self._build_precomputed_indexes(
+                entries, canon_list
+            )
             self._entries = entries
-            self._canon_catalog = cat if isinstance(cat, list) else []
+            self._canon_catalog = canon_list
             self._taisho_index = taisho if isinstance(taisho, list) else []
+            self._precomputed_entries = pre_entries
+            self._entry_postings = entry_postings
+            self._precomputed_canon = pre_canon
+            self._canon_postings = canon_postings
             self._loaded = True
 
     def stats(self) -> dict[str, Any]:
@@ -222,11 +400,15 @@ class ServerCorpusRagIndex:
         }
 
     def _fetch_canon_excerpt(self, canon_id: str, collection: str, keywords: list[str]) -> str:
-        data = _download_json_gz(f"canon/cbeta/{collection}/{canon_id}.json.gz", timeout=10.0)
+        data = _download_json_gz(
+            f"canon/cbeta/{collection}/{canon_id}.json.gz",
+            timeout=10.0,
+            use_mem_lru=True,
+        )
         if not isinstance(data, dict):
             return ""
         paragraphs = data.get("paragraphs") or []
-        best_paras: list[str] = []
+        best_paras: list[tuple[int, str]] = []
         for item in paragraphs:
             if not isinstance(item, list) or len(item) < 2:
                 continue
@@ -244,90 +426,81 @@ class ServerCorpusRagIndex:
         sample = [str(p[1])[:180] for p in paragraphs[:3] if isinstance(p, list) and len(p) >= 2]
         return " ｜ ".join(sample)
 
+    def _collect_candidate_indices(
+        self,
+        keywords: list[str],
+        postings: dict[str, list[int]],
+        total_len: int,
+    ) -> list[int]:
+        if not postings or total_len == 0:
+            return list(range(total_len))
+        cand_set: set[int] = set()
+        for kw in keywords:
+            for k in _extract_index_keys(kw):
+                idxs = postings.get(k)
+                if idxs:
+                    cand_set.update(idxs)
+        if not cand_set:
+            return list(range(total_len))
+        return list(cand_set)
+
     def retrieve(self, query: str, top_k: int = 6) -> list[dict[str, Any]]:
         self.ensure_loaded()
         keywords = extract_search_keywords(query)
         if not keywords:
             return []
 
+        kw_weights = [(kw, math.log(1.0 + len(kw))) for kw in keywords]
         scored: list[tuple[float, dict[str, Any]]] = []
 
-        # 1. Score Curated + GRETIL + Global 12-Database entries
-        for entry in self._entries:
-            title_zh = str(entry.get("titleZh", ""))
-            title_skt = str(entry.get("titleSanskritIast", ""))
-            taisho_no = str(entry.get("taishoNo", ""))
-            deity = str(entry.get("deityZh", ""))
-            translator = str(entry.get("translatorZh", ""))
-            summary = str(entry.get("meritsAndSummaryZh", ""))
-            prov = entry.get("provenance") or {}
-            db_badge = str(prov.get("databaseBadgeZh") or prov.get("sourceType") or "")
-            verses = entry.get("verses") or []
-            verse_preview = " ".join(
-                f"{v.get('iast', '')} {v.get('classicalTranslitZh', '')} {v.get('meaningZh', '')}"
-                for v in verses[:6]
-            )
-
-            entry_id = str(entry.get("id", ""))
-            header_blob = _strip_diacritics(
-                f"{entry_id} {title_zh} {title_skt} {taisho_no} {deity} {translator} {db_badge}"
-            ).lower()
-            body_blob = _strip_diacritics(f"{summary} {verse_preview}").lower()
-
+        # 1. Score Curated + GRETIL + Global 12-Database entries via inverted candidate index
+        entry_indices = self._collect_candidate_indices(
+            keywords, self._entry_postings, len(self._precomputed_entries)
+        )
+        for idx in entry_indices:
+            rec = self._precomputed_entries[idx]
+            header_blob = rec["header_blob"]
+            body_blob = rec["body_blob"]
             score = 0.0
-            for kw in keywords:
-                w = math.log(1.0 + len(kw))
+            for kw, w in kw_weights:
                 if kw in header_blob:
                     score += 4.5 * w
                 if kw in body_blob:
                     score += 1.8 * w
             if score <= 1.5:
                 continue
-
-            v_lines = []
-            for v in verses[:4]:
-                iast = str(v.get("iast", "")).strip()
-                czh = str(v.get("classicalTranslitZh", "")).strip()
-                mzh = str(v.get("meaningZh", "")).strip()
-                v_lines.append(f"[{v.get('index', 1)}] 梵文: {iast} | 汉译: {czh} | 释义: {mzh}")
-
             scored.append(
                 (
                     score,
                     {
-                        "sourceKind": "kosa-entry",
-                        "entryId": entry.get("id", ""),
-                        "canonId": prov.get("cbetaId") or taisho_no,
-                        "title": title_zh,
-                        "badge": db_badge or taisho_no,
-                        "translator": translator,
-                        "url": prov.get("cbetaOnlineUrl") or prov.get("gretilRawUrl") or "",
-                        "snippet": f"{summary[:220]} {' '.join(v_lines)[:380]}".strip(),
+                        **rec["payload_base"],
                         "score": round(score, 2),
                     },
                 )
             )
 
         # 2. Score Full CBETA 27-Collection Canon (including pure non-dharani sutras!)
+        canon_indices = self._collect_candidate_indices(
+            keywords, self._canon_postings, len(self._precomputed_canon)
+        )
         canon_candidates: list[tuple[float, dict[str, Any]]] = []
-        for c in self._canon_catalog:
-            cid = str(c.get("id", ""))
-            ctitle = str(c.get("title", ""))
-            cbyline = str(c.get("byline", ""))
-            hay = f"{cid} {ctitle} {cbyline}".lower()
+        for idx in canon_indices:
+            crec = self._precomputed_canon[idx]
+            cid_lower = crec["cid_lower"]
+            ctitle_lower = crec["ctitle_lower"]
+            hay = crec["hay"]
             score = 0.0
-            for kw in keywords:
-                w = math.log(1.0 + len(kw))
-                if kw == cid.lower():
+            for kw, w in kw_weights:
+                if kw == cid_lower:
                     score += 12.0
-                elif kw in ctitle.lower():
+                elif kw in ctitle_lower:
                     score += 5.2 * w
                 elif kw in hay:
                     score += 2.2 * w
-            if c.get("collection") == "T" and score > 0:
+            if crec["is_taisho"] and score > 0:
                 score += 1.2
             if score > 2.0:
-                canon_candidates.append((score, c))
+                canon_candidates.append((score, crec["raw"]))
 
         canon_candidates.sort(key=lambda x: x[0], reverse=True)
         for c_score, c in canon_candidates[:3]:

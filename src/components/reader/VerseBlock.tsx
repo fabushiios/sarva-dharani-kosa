@@ -30,14 +30,15 @@ import {
 } from '../../core/dom/scrollUtils';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
+import { shallowEqualObj, usePlaybackSelector } from '../audio/usePlaybackSelector';
 
 interface VerseBlockProps {
   verse: DharaniVerse;
   config: ScriptVisibilityConfig;
   isVersePlaying: boolean;
   isLoadingAudio?: boolean;
-  activeSyllableIndex: number | null;
-  verseProgress: number;
+  activeSyllableIndex?: number | null;
+  verseProgress?: number;
   autoScroll: boolean;
   onPlayVerse: () => void;
   onPlaySyllable: (iastSyl: string) => void;
@@ -49,13 +50,34 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   config,
   isVersePlaying,
   isLoadingAudio = false,
-  activeSyllableIndex,
-  verseProgress,
+  activeSyllableIndex: externalActiveSyllableIndex,
+  verseProgress: externalVerseProgress,
   autoScroll,
   onPlayVerse,
   onPlaySyllable,
   onShareVerse,
 }) => {
+  // Subscribe to 60fps syllable/progress ticks ONLY while THIS verse is actively playing
+  // (and only when parent didn't pass explicit test/controlled values).
+  const useLiveSub =
+    isVersePlaying &&
+    externalActiveSyllableIndex === undefined &&
+    externalVerseProgress === undefined;
+  const liveSlice = usePlaybackSelector(
+    (s) => ({
+      activeSyllableIndex: s.currentSyllableIndex,
+      verseProgress: s.verseProgress,
+    }),
+    shallowEqualObj,
+    useLiveSub
+  );
+  const activeSyllableIndex = useLiveSub
+    ? liveSlice.activeSyllableIndex
+    : (externalActiveSyllableIndex ?? null);
+  const verseProgress = useLiveSub
+    ? liveSlice.verseProgress
+    : (externalVerseProgress ?? 0);
+
   const isChineseOnly = useMemo(() => isClassicalChineseOnlyVerse(verse), [verse]);
   const isFangshanReconstructed = useMemo(
     () => isFangshanReconstructedChantableVerse(verse),
@@ -74,13 +96,15 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     [verse, showStrictChineseOnly, config.showPhoneticIastBracket]
   );
 
+  const needsProsody = !showStrictChineseOnly && (isVersePlaying || config.showProsodyMeter);
+
   const syllables = useMemo(
-    () => (showStrictChineseOnly ? [] : analyzeSanskritProsody(verse.iast)),
-    [verse.iast, showStrictChineseOnly]
+    () => (needsProsody ? analyzeSanskritProsody(verse.iast) : []),
+    [verse.iast, needsProsody]
   );
 
   const canUseInlineModernSyllables = useMemo(() => {
-    if (showStrictChineseOnly) return false;
+    if (showStrictChineseOnly || !isVersePlaying) return false;
     const concrete = (verse.modernPhoneticZh || '').trim();
     if (!concrete) return true;
     // Strip stored `(iast)` brackets & ` · ` separators before comparing so DB1 Fangshan & GRETIL
@@ -92,7 +116,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       .modernPhoneticZh.replace(/\s+/g, ' ')
       .trim();
     return normalizedConcrete === autoPlain;
-  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly]);
+  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly, isVersePlaying]);
 
   const rowClassForOrigin = (origin: EntryFieldOriginState): string =>
     origin === 'db-original' ? 'is-original-row' : origin === 'mixed' ? 'is-mixed-row' : 'is-reference-row';
@@ -115,12 +139,12 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     enabled && (!config.hideDerivedReference || origin !== 'derived-reference');
 
   const enrichedSyllables = useMemo(
-    () => (showStrictChineseOnly ? [] : enrichSyllablesWithPhonetics(syllables)),
-    [syllables, showStrictChineseOnly]
+    () => (syllables.length === 0 ? [] : enrichSyllablesWithPhonetics(syllables)),
+    [syllables]
   );
 
   const enrichedSubwords = useMemo(() => {
-    if (showStrictChineseOnly) return [];
+    if (showStrictChineseOnly || !isVersePlaying || enrichedSyllables.length === 0) return [];
     const groups: Array<{
       key: number;
       iast: string;
@@ -159,7 +183,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       g.devanagari = iastToDevanagari(g.iast);
     }
     return groups;
-  }, [enrichedSyllables, showStrictChineseOnly]);
+  }, [enrichedSyllables, showStrictChineseOnly, isVersePlaying]);
 
   const alignedClassicalTokens = useMemo(
     () =>

@@ -1298,6 +1298,34 @@ export function enrichSyllablesWithPhonetics(
   });
 }
 
+const PHONETIC_LRU_CAP = 4096;
+const VERSE_PHONETICS_CACHE = new Map<
+  string,
+  { classicalTranslitZh: string; modernPhoneticZh: string }
+>();
+const WORD_PHONETIC_MODERN_CACHE = new Map<string, string>();
+let wordGlossesCacheGen = 0;
+const WORD_GLOSSES_CACHE = new Map<
+  string,
+  {
+    gen: number;
+    glosses: Array<{
+      iast: string;
+      stem?: string;
+      grammar?: string;
+      transliterationZh: string;
+      meaningZh: string;
+      meaningEn?: string;
+      origin: FieldOrigin;
+    }>;
+  }
+>();
+
+export function invalidatePhoneticGlossCache(): void {
+  wordGlossesCacheGen += 1;
+  WORD_GLOSSES_CACHE.clear();
+}
+
 /**
  * Convert an entire Sanskrit IAST sentence/verse into:
  * - Full Classical Tang/Song Chinese Transliteration (古汉语音译)
@@ -1312,6 +1340,13 @@ export function generateVerseChinesePhonetics(
   classicalTranslitZh: string;
   modernPhoneticZh: string;
 } {
+  if (!iastVerse) return { classicalTranslitZh: '', modernPhoneticZh: '' };
+  const cacheKey = iastVerse.length <= 512 ? `${includeIastBrackets ? '1' : '0'}|${iastVerse}` : '';
+  if (cacheKey) {
+    const hit = VERSE_PHONETICS_CACHE.get(cacheKey);
+    if (hit) return hit;
+  }
+
   const syllables = analyzeSanskritProsody(iastVerse);
   if (syllables.length === 0) {
     return { classicalTranslitZh: '', modernPhoneticZh: '' };
@@ -1396,14 +1431,20 @@ export function generateVerseChinesePhonetics(
     modernOut += cur.text;
   }
 
-  // Trim trailing single/double danda on modernPhoneticZh only when brackets are off?
-  // Keeping trailing danda stripped or clean matches curated reading flow (`拿摩 布达呀 | ... 玛哈-嘎鲁尼嘎呀`)
   modernOut = modernOut.replace(/\s+\|\|?\s*$/, '').trim();
 
-  return {
+  const res = {
     classicalTranslitZh: classicalPieces.join(' '),
     modernPhoneticZh: modernOut,
   };
+  if (cacheKey) {
+    if (VERSE_PHONETICS_CACHE.size >= PHONETIC_LRU_CAP) {
+      const oldest = VERSE_PHONETICS_CACHE.keys().next().value;
+      if (oldest !== undefined) VERSE_PHONETICS_CACHE.delete(oldest);
+    }
+    VERSE_PHONETICS_CACHE.set(cacheKey, res);
+  }
+  return res;
 }
 
 /**
@@ -1487,8 +1528,10 @@ export function formatModernPhoneticWithIastOption(
   return cleanedIast ? `${trimmedRaw} (${cleanedIast})` : trimmedRaw;
 }
 
-import { analyzeSanskritWord } from './sanskritLexicon';
+import { analyzeSanskritWord, onSanskritLexiconHydrated } from './sanskritLexicon';
 import type { FieldOrigin } from '../../types/kosaTypes';
+
+onSanskritLexiconHydrated(invalidatePhoneticGlossCache);
 
 /**
  * Automatically generates structured WordGloss[] for any Sanskrit IAST verse line
@@ -1504,25 +1547,50 @@ export function buildWordGlossesFromIast(iastVerse: string): Array<{
   meaningEn?: string;
   origin: FieldOrigin;
 }> {
+  if (!iastVerse) return [];
+  if (iastVerse.length <= 512) {
+    const cached = WORD_GLOSSES_CACHE.get(iastVerse);
+    if (cached && cached.gen === wordGlossesCacheGen) {
+      return cached.glosses;
+    }
+  }
+
   const cleaned = cleanEditorialIast(iastVerse);
   const rawTokens = cleaned
     .split(/[\s\-—–|॥।,.;!?/()[\]:]+/)
     .map((w) => w.trim())
     .filter((w) => w.length >= 1 && /[a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ]/.test(w));
 
-  return rawTokens.map((word) => {
-    const phon = generateVerseChinesePhonetics(word, false);
+  const glosses = rawTokens.map((word) => {
+    let modernPhoneticZh = WORD_PHONETIC_MODERN_CACHE.get(word);
+    if (modernPhoneticZh === undefined) {
+      modernPhoneticZh = generateVerseChinesePhonetics(word, false).modernPhoneticZh;
+      if (WORD_PHONETIC_MODERN_CACHE.size >= 8192) {
+        const oldest = WORD_PHONETIC_MODERN_CACHE.keys().next().value;
+        if (oldest !== undefined) WORD_PHONETIC_MODERN_CACHE.delete(oldest);
+      }
+      WORD_PHONETIC_MODERN_CACHE.set(word, modernPhoneticZh);
+    }
     const analysis = analyzeSanskritWord(word);
 
     return {
       iast: word,
       stem: analysis.stem,
       grammar: analysis.grammar,
-      transliterationZh: phon.modernPhoneticZh,
+      transliterationZh: modernPhoneticZh,
       meaningZh: analysis.meaningZh,
       meaningEn: analysis.meaningEn || undefined,
-      origin: 'derived-reference',
+      origin: 'derived-reference' as FieldOrigin,
     };
   });
+
+  if (iastVerse.length <= 512) {
+    if (WORD_GLOSSES_CACHE.size >= PHONETIC_LRU_CAP) {
+      const oldest = WORD_GLOSSES_CACHE.keys().next().value;
+      if (oldest !== undefined) WORD_GLOSSES_CACHE.delete(oldest);
+    }
+    WORD_GLOSSES_CACHE.set(iastVerse, { gen: wordGlossesCacheGen, glosses });
+  }
+  return glosses;
 }
 

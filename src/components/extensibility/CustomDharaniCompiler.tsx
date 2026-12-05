@@ -39,13 +39,14 @@ import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportSt
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { scrollToReaderElement } from '../../core/dom/scrollUtils';
+import { usePlaybackSelector } from '../audio/usePlaybackSelector';
 
 export interface CustomDharaniCompilerProps {
   customEntries: DharaniEntry[];
   onAddCustomEntry: (entry: DharaniEntry) => void;
   onDeleteCustomEntry: (id: string) => void;
   onClearAllCustomEntries?: () => void;
-  playbackState: PlaybackState;
+  playbackState?: PlaybackState;
   onPlayVerses: (verses: DharaniVerse[], startIdx?: number, singleVerseOnly?: boolean) => void;
   onStopPlayback: () => void;
   onPlaySyllable: (iast: string) => void;
@@ -332,12 +333,18 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
   onAddCustomEntry,
   onDeleteCustomEntry,
   onClearAllCustomEntries,
-  playbackState,
+  playbackState: externalPlaybackState,
   onPlayVerses,
   onStopPlayback,
   onPlaySyllable,
   onLiveEntryChange,
 }) => {
+  const livePlaybackState = usePlaybackSelector(
+    (s) => s,
+    Object.is,
+    externalPlaybackState === undefined
+  );
+  const playbackState = externalPlaybackState ?? livePlaybackState;
   const [titleZh, setTitleZh] = useState('圣救度佛母增福慧随心真言');
   const [deityZh, setDeityZh] = useState('圣救度佛母 (Ārya-Tārā)');
   const [inputMode, setInputMode] = useState<InputMode>('smart');

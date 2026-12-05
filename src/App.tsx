@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, Suspense, lazy, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy, useCallback, startTransition } from 'react';
 import {
   BookOpen,
   ChevronLeft,
@@ -27,7 +27,10 @@ import {
 import { canChantDharaniEntry } from './core/provenance/fieldProvenance';
 import { FIRST_SCREEN_CORPUS } from './data/firstScreenCorpus';
 import {
+  ensureEntryHydrated,
+  ensureSearchSupplementsLoaded,
   getCloudCorpusSnapshot,
+  isEntryHydrated,
   loadFullCloudCorpus,
   subscribeCloudCorpus,
 } from './services/corpus/cloudCorpusService';
@@ -44,7 +47,6 @@ import {
 import {
   sanskritAudioEngine,
   type AudioEngineMode,
-  type PlaybackState,
 } from './services/audio/sanskritAudioEngine';
 import { startBuddhistQaKeepAliveBeacon } from './services/ai/buddhistQaService';
 import {
@@ -67,9 +69,12 @@ import {
 } from './components/reader/DharaniReader';
 import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
 import type { MeritEvidenceQuote } from './services/corpus/meritsService';
-import { CbetaSearchResultsView } from './components/search/CbetaSearchResultsView';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
-import { DharaniShareModal } from './components/share/DharaniShareModal';
+import {
+  getLatestPlaybackSnapshot,
+  shallowEqualObj,
+  usePlaybackSelector,
+} from './components/audio/usePlaybackSelector';
 import {
   parseShareDeepLinkFromSearch,
   synthesizeEntryFromCustomDeepLink,
@@ -81,6 +86,16 @@ import {
   scrollReaderToTop,
 } from './core/dom/scrollUtils';
 
+const CbetaSearchResultsView = lazy(() =>
+  import('./components/search/CbetaSearchResultsView').then((m) => ({
+    default: m.CbetaSearchResultsView,
+  }))
+);
+const DharaniShareModal = lazy(() =>
+  import('./components/share/DharaniShareModal').then((m) => ({
+    default: m.DharaniShareModal,
+  }))
+);
 const BuddhistAiQaStudio = lazy(() => import('./components/ai/BuddhistAiQaStudio'));
 const TaishoCanonExplorer = lazy(() =>
   import('./components/catalog/TaishoCanonExplorer').then((m) => ({
@@ -194,24 +209,74 @@ export const App: React.FC = () => {
   }, [initialDeepLink]);
 
   useEffect(() => {
-    startBuddhistQaKeepAliveBeacon();
+    // Defer QA keep-alive beacon past initial paint/hydration so it never contends with boot
+    let idleTimer: number | null = null;
+    let bootRafId: number | null = null;
+    let bootTimerId: number | null = null;
+    let cancelled = false;
+
+    if (typeof window !== 'undefined') {
+      idleTimer = window.setTimeout(() => {
+        startBuddhistQaKeepAliveBeacon();
+      }, 6000);
+    }
+
     const unsub = subscribeCloudCorpus((entries, status) => {
-      setCloudCorpusEntries(entries);
+      startTransition(() => {
+        setCloudCorpusEntries(entries);
+        if (status.phase === 'ready') {
+          setCorpusHydrated(true);
+        }
+      });
       scheduleIdleSearchIndexWarmup(entries);
-      if (status.phase === 'ready') {
-        setCorpusHydrated(true);
+    });
+
+    const kickOffBackgroundBoot = () => {
+      if (cancelled) return;
+      void loadFullCloudCorpus().finally(() => {
+        if (!cancelled) {
+          startTransition(() => {
+            setCorpusHydrated(true);
+          });
+        }
+      });
+      loadCanonCatalog()
+        .then((cat) => {
+          if (cancelled) return;
+          startTransition(() => {
+            setCanonCatalog(cat);
+          });
+          hydrateCanonCatalogForSearch(cat);
+        })
+        .catch(() => {});
+    };
+
+    // Yield one paint frame in browser so initial Dhāraṇī reader reaches FCP/LCP
+    // cleanly before catalog gunzip/parse runs on the main thread.
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      bootRafId = window.requestAnimationFrame(() => {
+        bootTimerId = window.setTimeout(kickOffBackgroundBoot, 0);
+      });
+    } else {
+      kickOffBackgroundBoot();
+    }
+
+    return () => {
+      cancelled = true;
+      if (bootRafId !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(bootRafId);
       }
-    });
-    void loadFullCloudCorpus().finally(() => {
-      setCorpusHydrated(true);
-    });
-    loadCanonCatalog()
-      .then((cat) => {
-        setCanonCatalog(cat);
-        hydrateCanonCatalogForSearch(cat);
-      })
-      .catch(() => {});
-    return unsub;
+      if (bootTimerId !== null && typeof window !== 'undefined') {
+        window.clearTimeout(bootTimerId);
+      }
+      if (idleTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(idleTimer);
+      }
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -300,43 +365,20 @@ export const App: React.FC = () => {
     return activeDbEntries.findIndex((e) => e.id === activeEntry.id);
   }, [activeDbEntries, activeDatabaseId, activeEntry, canonCatalog]);
 
-  const [playbackState, setPlaybackState] = useState<PlaybackState>({
-    isPlaying: false,
-    currentVerseIndex: null,
-    currentSyllableIndex: null,
-    currentSyllableInfo: null,
-    currentSyllableClassicalZh: '',
-    currentSyllableModernZh: '',
-    syllableProgress: 0,
-    verseProgress: 0,
-    rate: 1.0,
-    loopVerse: false,
-    autoScroll: true,
-    mode: 'neural-vits-48k',
-    voice: 'male',
-    omDroneActive: false,
-    backendOnline: true,
-    spriteCount: 612,
-  });
+  // Subscribe ONLY to low-frequency boolean flags so 60fps audio ticks NEVER re-render App, Header, or SidebarFilter!
+  const playbackFlags = usePlaybackSelector(
+    (s) => ({
+      isPlaying: s.isPlaying,
+      autoplayBlocked: Boolean(s.autoplayBlocked),
+      isLoadingAudio: Boolean(s.isLoadingAudio),
+    }),
+    shallowEqualObj
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     saveTheme(theme);
   }, [theme]);
-
-  useEffect(() => {
-    return sanskritAudioEngine.subscribe(setPlaybackState);
-  }, []);
-
-  useEffect(() => {
-    if (
-      activeEntry?.verses &&
-      activeEntry.verses.length > 0 &&
-      canChantDharaniEntry(activeEntry)
-    ) {
-      sanskritAudioEngine.prewarmVerses(activeEntry.verses, 3);
-    }
-  }, [activeEntry]);
 
   const navNonceRef = useRef<number>(0);
   const nextNavNonce = useCallback(() => {
@@ -391,6 +433,15 @@ export const App: React.FC = () => {
     [nextNavNonce]
   );
 
+  // On-demand single-shard hydration: whenever the user opens a lightweight catalog entry,
+  // fetch only its 1 sub-shard `.json.gz` (~1-3 MiB) to populate full verses seamlessly.
+  useEffect(() => {
+    if (!activeEntry || activeEntry.id.startsWith('canon-scripture-')) return;
+    if (!isEntryHydrated(activeEntry.id)) {
+      void ensureEntryHydrated(activeEntry.id);
+    }
+  }, [activeEntry]);
+
   const handledDeepLinkRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -415,6 +466,12 @@ export const App: React.FC = () => {
         handledDeepLinkRef.current = true;
         setPendingDeepLink(null);
       }
+      return;
+    }
+
+    // If matched entry is still a lightweight catalog stub, hydrate its sub-shard first
+    if (!matched.id.startsWith('canon-scripture-') && !isEntryHydrated(matched.id)) {
+      void ensureEntryHydrated(matched.id);
       return;
     }
 
@@ -448,8 +505,14 @@ export const App: React.FC = () => {
         verseArrayIndex: safeVerseIdx,
         nonce: nextNavNonce(),
       });
-    } else {
+    } else if (payload.listen) {
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
+    } else {
+      setReaderNavRequest({
+        target: 'dharani',
+        onlyIfDefaultTab: true,
+        nonce: nextNavNonce(),
+      });
     }
 
     if (
@@ -904,11 +967,18 @@ export const App: React.FC = () => {
       handleTabChange(item.targetTab);
     }
   };
+  const handleSelectSuggestionRef = useRef(handleSelectSuggestion);
+  handleSelectSuggestionRef.current = handleSelectSuggestion;
+  const stableSelectSuggestion = useCallback(
+    (item: SearchSuggestionItem) => handleSelectSuggestionRef.current(item),
+    []
+  );
 
   const handleSubmitFullSearch = useCallback((q: string) => {
     const trimmed = q.trim();
     if (!trimmed) return;
     sanskritAudioEngine.stop();
+    void ensureSearchSupplementsLoaded();
     setSearchQuery(trimmed);
     setActiveTab('canon-reader');
     setSearchResultsViewOpen(true);
@@ -1030,6 +1100,54 @@ export const App: React.FC = () => {
     setMobileCatalogOpen(false);
   }, []);
 
+  const handleToggleActiveBookmark = useCallback(() => {
+    if (activeEntry) handleToggleBookmark(activeEntry.id);
+  }, [activeEntry, handleToggleBookmark]);
+
+  const handleRequestShareFromReader = useCallback(
+    (entryToShare: DharaniEntry, verseIdx?: number | null) => {
+      handleOpenShareModal(entryToShare, verseIdx ?? null);
+    },
+    [handleOpenShareModal]
+  );
+
+  const handleAudioBarPlayAll = useCallback(() => {
+    if (!effectiveAudioEntry) return;
+    if (isUnifiedReaderTab && effectiveAudioEntry === activeEntry) {
+      setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
+    }
+    void sanskritAudioEngine.playVerses(effectiveAudioEntry.verses, 0, false);
+  }, [effectiveAudioEntry, isUnifiedReaderTab, activeEntry, nextNavNonce]);
+
+  const handleAudioBarToggleLoop = useCallback(() => {
+    sanskritAudioEngine.setLoopVerse(!getLatestPlaybackSnapshot().loopVerse);
+  }, []);
+
+  const handleAudioBarToggleAutoScroll = useCallback(() => {
+    sanskritAudioEngine.setAutoScroll(!getLatestPlaybackSnapshot().autoScroll);
+  }, []);
+
+  const handleAudioBarChangeRate = useCallback((r: number) => {
+    sanskritAudioEngine.setRate(r);
+  }, []);
+
+  const handleAudioBarChangeMode = useCallback((m: AudioEngineMode) => {
+    sanskritAudioEngine.setMode(m);
+  }, []);
+
+  const handleAudioBarSharePoster = useCallback(() => {
+    if (!effectiveAudioEntry) return;
+    const snap = getLatestPlaybackSnapshot();
+    const activeVerseArrIdx =
+      snap.isPlaying && snap.currentVerseIndex !== null
+        ? effectiveAudioEntry.verses.findIndex((v) => v.index === snap.currentVerseIndex)
+        : -1;
+    handleOpenShareModal(
+      effectiveAudioEntry,
+      activeVerseArrIdx >= 0 ? activeVerseArrIdx : null
+    );
+  }, [effectiveAudioEntry, handleOpenShareModal]);
+
   const hasPlayableSanskrit = Boolean(
     effectiveAudioEntry && canChantDharaniEntry(effectiveAudioEntry)
   );
@@ -1037,7 +1155,7 @@ export const App: React.FC = () => {
   const showBottomAudioBar = Boolean(
     effectiveAudioEntry &&
       !searchResultsViewOpen &&
-      (playbackState.isPlaying || (activeTab !== 'buddhist-ai' && hasPlayableSanskrit))
+      (playbackFlags.isPlaying || (activeTab !== 'buddhist-ai' && hasPlayableSanskrit))
   );
 
   const activeDbLabelShort =
@@ -1054,7 +1172,7 @@ export const App: React.FC = () => {
         onSearchChange={handleHeaderSearchChange}
         onSubmitSearch={handleSubmitFullSearch}
         allEntries={allEntries}
-        onSelectSuggestion={handleSelectSuggestion}
+        onSelectSuggestion={stableSelectSuggestion}
         activeTab={activeTab}
         onTabChange={handleTabChange}
         theme={theme}
@@ -1087,18 +1205,18 @@ export const App: React.FC = () => {
                   </span>
                   <div className="qr-listen-text">
                     <strong>《{activeEntry.titleZh}》</strong>
-                    {playbackState.autoplayBlocked ? (
+                    {playbackFlags.autoplayBlocked ? (
                       <span style={{ color: 'var(--accent-vermilion)', fontWeight: 600 }}>
                         音频已就绪 · 轻触屏幕任意处或点击「立即聆听」即刻播放
                       </span>
-                    ) : playbackState.isLoadingAudio ? (
+                    ) : playbackFlags.isLoadingAudio ? (
                       <span>正在准备 48kHz 梵音…</span>
                     ) : null}
                   </div>
                 </div>
 
                 <div className="qr-listen-actions">
-                  {playbackState.isPlaying ? (
+                  {playbackFlags.isPlaying ? (
                     <button
                       type="button"
                       className="btn-scholarly primary"
@@ -1178,34 +1296,36 @@ export const App: React.FC = () => {
 
           {/* Google-Style Full Search Results Workspace Grouped by Database */}
           {isUnifiedReaderTab && searchResultsViewOpen && searchQuery.trim() ? (
-            <CbetaSearchResultsView
-              query={searchQuery}
-              allEntries={allEntries}
-              canonCatalog={canonCatalog}
-              onQueryChange={(nextQ) => setSearchQuery(nextQ)}
-              onCloseSearchView={() => setSearchResultsViewOpen(false)}
-              onOpenEntry={(entry, opts) => {
-                sanskritAudioEngine.stop();
-                setSearchResultsViewOpen(false);
-                setWikiLinkHistory([]);
-                setActiveDatabaseId(resolveEntryDatabaseId(entry));
-                setOnlyBookmarked(false);
-                setSelectedEntryId(entry.id);
-                if (opts?.openOriginalTab) {
-                  setReaderNavRequest({ target: 'original', nonce: nextNavNonce() });
-                } else if (typeof opts?.verseArrayIndex === 'number') {
-                  setReaderNavRequest({
-                    target: 'verse',
-                    verseArrayIndex: opts.verseArrayIndex,
-                    nonce: nextNavNonce(),
-                  });
-                } else {
-                  setReaderNavRequest({ target: 'hero', nonce: nextNavNonce() });
-                }
-              }}
-              onOpenCanonItem={(item) => handleOpenCanonScriptureInReader(item)}
-              onAskAi={handleHeaderAskAi}
-            />
+            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载全库检索结果…</div>}>
+              <CbetaSearchResultsView
+                query={searchQuery}
+                allEntries={allEntries}
+                canonCatalog={canonCatalog}
+                onQueryChange={(nextQ) => setSearchQuery(nextQ)}
+                onCloseSearchView={() => setSearchResultsViewOpen(false)}
+                onOpenEntry={(entry, opts) => {
+                  sanskritAudioEngine.stop();
+                  setSearchResultsViewOpen(false);
+                  setWikiLinkHistory([]);
+                  setActiveDatabaseId(resolveEntryDatabaseId(entry));
+                  setOnlyBookmarked(false);
+                  setSelectedEntryId(entry.id);
+                  if (opts?.openOriginalTab) {
+                    setReaderNavRequest({ target: 'original', nonce: nextNavNonce() });
+                  } else if (typeof opts?.verseArrayIndex === 'number') {
+                    setReaderNavRequest({
+                      target: 'verse',
+                      verseArrayIndex: opts.verseArrayIndex,
+                      nonce: nextNavNonce(),
+                    });
+                  } else {
+                    setReaderNavRequest({ target: 'hero', nonce: nextNavNonce() });
+                  }
+                }}
+                onOpenCanonItem={(item) => handleOpenCanonScriptureInReader(item)}
+                onAskAi={handleHeaderAskAi}
+              />
+            </Suspense>
           ) : (
             isUnifiedReaderTab &&
             activeEntry &&
@@ -1303,7 +1423,7 @@ export const App: React.FC = () => {
                   onToggleOnlyBookmarked={handleToggleOnlyBookmarked}
                   bookmarkedIds={bookmarkedIds}
                   onToggleBookmark={handleToggleBookmark}
-                  isPlaying={playbackState.isPlaying}
+                  isPlaying={playbackFlags.isPlaying}
                   onPlayAllVerses={handlePlayAllActive}
                   onStopPlayback={handleStopPlayback}
                   onJumpToSection={handleSidebarJumpToSection}
@@ -1323,17 +1443,14 @@ export const App: React.FC = () => {
                   scriptConfig={scriptConfig}
                   onScriptConfigChange={handleScriptConfigChange}
                   isBookmarked={bookmarkedIds.has(activeEntry.id)}
-                  onToggleBookmark={() => handleToggleBookmark(activeEntry.id)}
-                  playbackState={playbackState}
+                  onToggleBookmark={handleToggleActiveBookmark}
                   onPlayAllVerses={handlePlayAllActive}
                   onStopPlayback={handleStopPlayback}
                   onPlaySingleVerse={handlePlaySingleVerseActive}
                   onPlaySingleSyllable={handlePlaySingleSyllable}
                   onNavigateTab={handleTabChange}
                   navigationRequest={readerNavRequest}
-                  onRequestShare={(entryToShare, verseIdx) =>
-                    handleOpenShareModal(entryToShare, verseIdx ?? null)
-                  }
+                  onRequestShare={handleRequestShareFromReader}
                   onAskBuddhistAi={handleAskBuddhistAiFromReader}
                   onOpenWikiLinkEntry={handleOpenWikiLinkEntry}
                   onOpenWikiLinkCanon={handleOpenWikiLinkCanon}
@@ -1397,7 +1514,6 @@ export const App: React.FC = () => {
                 onScriptConfigChange={handleScriptConfigChange}
                 bookmarkedIds={bookmarkedIds}
                 onToggleBookmark={handleToggleBookmark}
-                playbackState={playbackState}
                 onNavigateTab={handleTabChange}
                 onActiveEntryChange={setTaishoActiveEntry}
               />
@@ -1439,7 +1555,6 @@ export const App: React.FC = () => {
                 onAddCustomEntry={handleAddCustomEntry}
                 onDeleteCustomEntry={handleDeleteCustomEntry}
                 onClearAllCustomEntries={handleClearAllCustomEntries}
-                playbackState={playbackState}
                 onPlayVerses={(verses, startIdx = 0, singleOnly = false) =>
                   sanskritAudioEngine.playVerses(verses, startIdx, singleOnly)
                 }
@@ -1457,44 +1572,26 @@ export const App: React.FC = () => {
           entryId={effectiveAudioEntry.id}
           dharaniTitleZh={effectiveAudioEntry.titleZh}
           verses={effectiveAudioEntry.verses}
-          playbackState={playbackState}
-          onPlayAll={() => {
-            if (isUnifiedReaderTab && effectiveAudioEntry === activeEntry) {
-              setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
-            }
-            void sanskritAudioEngine.playVerses(effectiveAudioEntry.verses, 0, false);
-          }}
+          onPlayAll={handleAudioBarPlayAll}
           onStop={handleStopPlayback}
-          onToggleLoop={() => sanskritAudioEngine.setLoopVerse(!playbackState.loopVerse)}
-          onToggleAutoScroll={() =>
-            sanskritAudioEngine.setAutoScroll(!playbackState.autoScroll)
-          }
-          onChangeRate={(r) => sanskritAudioEngine.setRate(r)}
-          onChangeMode={(m: AudioEngineMode) => sanskritAudioEngine.setMode(m)}
-          onSharePoster={() => {
-            const activeVerseArrIdx =
-              playbackState.isPlaying && playbackState.currentVerseIndex !== null
-                ? effectiveAudioEntry.verses.findIndex(
-                    (v) => v.index === playbackState.currentVerseIndex
-                  )
-                : -1;
-            handleOpenShareModal(
-              effectiveAudioEntry,
-              activeVerseArrIdx >= 0 ? activeVerseArrIdx : null
-            );
-          }}
+          onToggleLoop={handleAudioBarToggleLoop}
+          onToggleAutoScroll={handleAudioBarToggleAutoScroll}
+          onChangeRate={handleAudioBarChangeRate}
+          onChangeMode={handleAudioBarChangeMode}
+          onSharePoster={handleAudioBarSharePoster}
         />
       )}
 
       {shareModalTarget && (
-        <DharaniShareModal
-          entry={shareModalTarget.entry}
-          scriptConfig={scriptConfig}
-          playbackState={playbackState}
-          initialVerseIndex={shareModalTarget.initialVerseIndex}
-          theme={theme}
-          onClose={() => setShareModalTarget(null)}
-        />
+        <Suspense fallback={null}>
+          <DharaniShareModal
+            entry={shareModalTarget.entry}
+            scriptConfig={scriptConfig}
+            initialVerseIndex={shareModalTarget.initialVerseIndex}
+            theme={theme}
+            onClose={() => setShareModalTarget(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

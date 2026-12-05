@@ -25,6 +25,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -81,6 +82,8 @@ class TTSRequest(BaseModel):
     format: str | None = Field(default=None)
 
 
+_SYL_CACHE_VERSION = "v3_plan1"
+_IMMUTABLE_AUDIO_CACHE_CONTROL = "public, max-age=604800, immutable"
 _MEM_TTS_CACHE: dict[str, dict[str, Any]] = {}
 _MEM_SYL_CACHE: dict[str, dict[str, Any]] = {}
 _SYNTH_LOCK = threading.Lock()
@@ -95,6 +98,7 @@ def _normalize_slp1_key(raw_key: str) -> str:
 
 def _convert_wav_to_ogg_bytes(wav_path: Path, ogg_path: Path) -> bytes:
     if not ogg_path.exists():
+        tmp_path = ogg_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp.ogg")
         cmd = [
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(wav_path),
@@ -103,14 +107,19 @@ def _convert_wav_to_ogg_bytes(wav_path: Path, ogg_path: Path) -> bytes:
             "-ac", "1",
             "-b:a", "64k",
             "-vbr", "on",
-            str(ogg_path),
+            str(tmp_path),
         ]
-        subprocess.run(cmd, check=True)
+        try:
+            subprocess.run(cmd, check=True)
+            tmp_path.replace(ogg_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
     return ogg_path.read_bytes()
 
 
 def _convert_wav_to_mp3_bytes(wav_path: Path, mp3_path: Path) -> bytes:
     if not mp3_path.exists():
+        tmp_path = mp3_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp.mp3")
         cmd = [
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-i", str(wav_path),
@@ -118,9 +127,13 @@ def _convert_wav_to_mp3_bytes(wav_path: Path, mp3_path: Path) -> bytes:
             "-ar", str(TARGET_SAMPLE_RATE),
             "-ac", "1",
             "-b:a", "192k",
-            str(mp3_path),
+            str(tmp_path),
         ]
-        subprocess.run(cmd, check=True)
+        try:
+            subprocess.run(cmd, check=True)
+            tmp_path.replace(mp3_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
     return mp3_path.read_bytes()
 
 
@@ -223,6 +236,7 @@ app = FastAPI(
     version="3.1.0",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=512)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -233,13 +247,35 @@ app.add_middleware(
 )
 
 
+class _CachedStaticFiles(StaticFiles):
+    """StaticFiles subclass attaching immutable/SWR HTTP cache headers by asset path."""
+
+    def __init__(self, *args: Any, cache_control: str | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._default_cache_control = cache_control
+
+    async def get_response(self, path: str, scope: Any) -> Response:
+        resp = await super().get_response(path, scope)
+        if resp.status_code == 200 and "cache-control" not in resp.headers:
+            norm_path = path.lstrip("/")
+            if norm_path.startswith("assets/") or norm_path.startswith("fonts/"):
+                resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif norm_path == "sw.js":
+                resp.headers["Cache-Control"] = "no-cache, max-age=0, must-revalidate"
+            elif norm_path.endswith(".html") or norm_path == "":
+                resp.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+            elif self._default_cache_control:
+                resp.headers["Cache-Control"] = self._default_cache_control
+        return resp
+
+
 @app.on_event("startup")
 def _startup_preload() -> None:
     engine = get_tts_engine()
     for warm_voice in ("male", "female"):
         try:
             synth = engine.synthesize_single_syllable("oM", voice=warm_voice, rate=1.0)
-            _MEM_SYL_CACHE[f"v2_plan1|oM|{warm_voice}|1.000"] = {
+            _MEM_SYL_CACHE[f"{_SYL_CACHE_VERSION}|oM|{warm_voice}|1.000"] = {
                 **synth,
                 "source": "neural-tts",
             }
@@ -263,6 +299,8 @@ def _format_tts_response(entry: dict[str, Any], fmt: str) -> Response:
     headers: dict[str, str] = {
         "X-Sample-Rate": str(TARGET_SAMPLE_RATE),
         "X-Audio-Source": "neural-tts",
+        "Cache-Control": _IMMUTABLE_AUDIO_CACHE_CONTROL,
+        "ETag": f'"{entry["sha256"]}-{fmt}"',
         "Access-Control-Expose-Headers": "X-Syllable-Timings, X-Sample-Rate, X-Audio-Source",
     }
     if len(timings_header) < 8000:
@@ -369,6 +407,7 @@ def get_tts_cache_file(filename: str) -> Response:
         media_type=media_type,
         headers={
             "X-Sample-Rate": str(TARGET_SAMPLE_RATE),
+            "Cache-Control": _IMMUTABLE_AUDIO_CACHE_CONTROL,
             "Access-Control-Expose-Headers": "X-Syllable-Timings, X-Sample-Rate",
         },
     )
@@ -394,7 +433,7 @@ def get_syllable(
     if norm_voice not in ("male", "female", "mobile", "mobile_female"):
         norm_voice = "male"
 
-    cache_key = f"v3_plan1|{norm_key}|{norm_voice}|{eff_rate:.3f}"
+    cache_key = f"{_SYL_CACHE_VERSION}|{norm_key}|{norm_voice}|{eff_rate:.3f}"
     if cache_key in _MEM_SYL_CACHE:
         res = _MEM_SYL_CACHE[cache_key]
     else:
@@ -422,14 +461,17 @@ def get_syllable(
             "durationMs": dur_ms,
         }
     ]
+    fmt = _resolve_response_format(response_format, format, request, default_fmt="wav")
+    syl_etag = hashlib.sha256(f"{cache_key}|{fmt}".encode("utf-8")).hexdigest()[:24]
     headers = {
         "X-Sample-Rate": str(TARGET_SAMPLE_RATE),
         "X-Audio-Source": "neural-tts",
         "X-Syllable-Timings": json.dumps(timings, ensure_ascii=True),
+        "Cache-Control": _IMMUTABLE_AUDIO_CACHE_CONTROL,
+        "ETag": f'"{syl_etag}"',
         "Access-Control-Expose-Headers": "X-Syllable-Timings, X-Sample-Rate, X-Audio-Source",
     }
 
-    fmt = _resolve_response_format(response_format, format, request, default_fmt="wav")
     if fmt == "json":
         payload = {
             "slp1": res["slp1"],
@@ -470,11 +512,14 @@ def get_syllable(
 
 
 PUBLIC_CORPUS_DIR = PROJECT_ROOT / "public" / "corpus"
+if not PUBLIC_CORPUS_DIR.exists() and (PROJECT_ROOT / "dist" / "corpus").exists():
+    PUBLIC_CORPUS_DIR = PROJECT_ROOT / "dist" / "corpus"
 try:
     PUBLIC_CORPUS_DIR.mkdir(parents=True, exist_ok=True)
 except OSError:
     pass
 _CORPUS_INDEX_CACHE: dict[str, Any] | None = None
+_CORPUS_INDEX_LOCK = threading.Lock()
 
 
 def _load_json_or_gz(base_path: Path, default: Any) -> Any:
@@ -488,38 +533,71 @@ def _load_json_or_gz(base_path: Path, default: Any) -> Any:
     return default
 
 
+def _extract_search_bigrams(text: str) -> set[str]:
+    bigrams: set[str] = set()
+    for tok in text.split():
+        n = len(tok)
+        if n >= 2:
+            for i in range(n - 1):
+                bigrams.add(tok[i : i + 2])
+    return bigrams
+
+
 def _get_corpus_index_cache() -> dict[str, Any]:
     global _CORPUS_INDEX_CACHE
     if _CORPUS_INDEX_CACHE is not None:
         return _CORPUS_INDEX_CACHE
 
-    search_idx = _load_json_or_gz(PUBLIC_CORPUS_DIR / "search-index-v1.json", {})
-    manifest = _load_json_or_gz(PUBLIC_CORPUS_DIR / "manifest.json", {})
-    entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
+    with _CORPUS_INDEX_LOCK:
+        if _CORPUS_INDEX_CACHE is not None:
+            return _CORPUS_INDEX_CACHE
 
-    shard_files: list[str] = []
-    if isinstance(entry_shards, list) and entry_shards:
-        for desc in entry_shards:
-            if isinstance(desc, dict) and desc.get("file"):
-                shard_files.append(str(desc["file"]))
-    else:
-        shard_files = ["shard-gretil.json", "shard-12db.json"]
+        search_idx = _load_json_or_gz(PUBLIC_CORPUS_DIR / "search-index-v1.json", {})
+        manifest = _load_json_or_gz(PUBLIC_CORPUS_DIR / "manifest.json", {})
+        entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
 
-    entries_by_id: dict[str, dict[str, Any]] = {}
-    for fname in shard_files:
-        items = _load_json_or_gz(PUBLIC_CORPUS_DIR / fname, [])
-        if isinstance(items, list):
-            for item in items:
-                if isinstance(item, dict) and "id" in item:
-                    entries_by_id[item["id"]] = item
+        shard_files: list[str] = []
+        if isinstance(entry_shards, list) and entry_shards:
+            for desc in entry_shards:
+                if isinstance(desc, dict) and desc.get("file"):
+                    shard_files.append(str(desc["file"]))
+        else:
+            shard_files = ["shard-gretil.json", "shard-12db.json"]
 
-    taisho_list = _load_json_or_gz(PUBLIC_CORPUS_DIR / "shard-taisho-index.json", [])
-    _CORPUS_INDEX_CACHE = {
-        "search_idx": search_idx,
-        "entries_by_id": entries_by_id,
-        "taisho_list": taisho_list,
-    }
-    return _CORPUS_INDEX_CACHE
+        entries_by_id: dict[str, dict[str, Any]] = {}
+        for fname in shard_files:
+            items = _load_json_or_gz(PUBLIC_CORPUS_DIR / fname, [])
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict) and "id" in item:
+                        entries_by_id[item["id"]] = item
+
+        # Precompute lowercased search haystacks & bigram inverted index once at load time
+        pre_records: list[tuple[str, str]] = []
+        bigram_postings: dict[str, list[int]] = {}
+        for idx, rec in enumerate(search_idx.get("entries", [])):
+            eid = str(rec.get("id", ""))
+            full_hay = (
+                f"{eid} {rec.get('t', '')} {rec.get('d', '')} "
+                f"{rec.get('m', '')} {' '.join(rec.get('v', []))}"
+            ).lower()
+            pre_records.append((eid, full_hay))
+            for bg in _extract_search_bigrams(full_hay):
+                bucket = bigram_postings.get(bg)
+                if bucket is None:
+                    bigram_postings[bg] = [idx]
+                else:
+                    bucket.append(idx)
+
+        taisho_list = _load_json_or_gz(PUBLIC_CORPUS_DIR / "shard-taisho-index.json", [])
+        _CORPUS_INDEX_CACHE = {
+            "search_idx": search_idx,
+            "entries_by_id": entries_by_id,
+            "pre_records": pre_records,
+            "bigram_postings": bigram_postings,
+            "taisho_list": taisho_list,
+        }
+        return _CORPUS_INDEX_CACHE
 
 
 @app.get("/api/corpus/{filename}")
@@ -533,7 +611,7 @@ def get_corpus_shard(filename: str) -> Response:
         str(target),
         media_type=media_type,
         headers={
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
             "Access-Control-Allow-Origin": "*",
         },
     )
@@ -546,13 +624,68 @@ def _fold_search_query(raw: str) -> str:
     return re.sub(r"([a-z])\1+", r"\1", stripped)
 
 
+def _select_search_candidate_indices(
+    norm_q: str,
+    folded_q: str,
+    tokens: list[str],
+    folded_tokens: list[str],
+    bigram_postings: dict[str, list[int]],
+    total_len: int,
+) -> list[int] | None:
+    """Intersect bigram posting lists for multi-char queries; return None to fall back to full scan."""
+    if not norm_q or not bigram_postings:
+        return None
+
+    def _intersect_for_terms(terms: list[str]) -> set[int] | None:
+        bgs: set[str] = set()
+        for t in terms:
+            if len(t) >= 2:
+                bgs.update(_extract_search_bigrams(t))
+        if not bgs:
+            return None
+        lists: list[list[int]] = []
+        for bg in bgs:
+            lst = bigram_postings.get(bg)
+            if not lst:
+                return set()
+            lists.append(lst)
+        lists.sort(key=len)
+        acc = set(lists[0])
+        for lst in lists[1:]:
+            acc.intersection_update(lst)
+            if not acc:
+                break
+        return acc
+
+    cand: set[int] = set()
+    used_index = False
+    for term_group in (
+        tokens if len(tokens) > 1 else [norm_q],
+        folded_tokens if len(folded_tokens) > 1 else ([folded_q] if folded_q and folded_q != norm_q else []),
+    ):
+        if not term_group:
+            continue
+        res_set = _intersect_for_terms(term_group)
+        if res_set is None:
+            return None
+        used_index = True
+        cand.update(res_set)
+
+    if not used_index:
+        return None
+    if len(cand) >= total_len // 2:
+        return None
+    return sorted(cand)
+
+
 @app.get("/api/search")
 def search_corpus_api(
     q: str = Query(default="", description="Search query across 14,976+ Dhāraṇīs, 30 Global Databases, and 614 Taishō scriptures"),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> JSONResponse:
     cache = _get_corpus_index_cache()
-    search_idx = cache["search_idx"]
+    pre_records: list[tuple[str, str]] = cache["pre_records"]
+    bigram_postings: dict[str, list[int]] = cache["bigram_postings"]
     entries_by_id = cache["entries_by_id"]
     taisho_list = cache["taisho_list"]
 
@@ -563,8 +696,16 @@ def search_corpus_api(
     results: list[dict[str, Any]] = []
     matched_ids: list[str] = []
 
-    for rec in search_idx.get("entries", []):
-        full_hay = f"{rec.get('id', '')} {rec.get('t', '')} {rec.get('d', '')} {rec.get('m', '')} {' '.join(rec.get('v', []))}".lower()
+    cand_indices = _select_search_candidate_indices(
+        norm_q, folded_q, tokens, folded_tokens, bigram_postings, len(pre_records)
+    )
+    iterable = (
+        (pre_records[i] for i in cand_indices)
+        if cand_indices is not None
+        else pre_records
+    )
+
+    for eid, full_hay in iterable:
         hit = (
             not norm_q
             or norm_q in full_hay
@@ -573,7 +714,6 @@ def search_corpus_api(
             or (len(folded_tokens) > 1 and all(tk in full_hay for tk in folded_tokens))
         )
         if hit:
-            eid = rec["id"]
             matched_ids.append(eid)
             if len(results) < limit and eid in entries_by_id:
                 entry = entries_by_id[eid]
@@ -614,7 +754,8 @@ def search_corpus_api(
             "matchedEntryIds": matched_ids[:limit],
             "results": results,
             "engine": "sarva-dharani-cloud-search-v1",
-        }
+        },
+        headers={"Cache-Control": "public, max-age=300, stale-while-revalidate=600"},
     )
 
 
@@ -622,19 +763,46 @@ def search_corpus_api(
 def get_phonetic_engine_html() -> Response:
     root_html = PROJECT_ROOT / "sanskrit_phonetic_engine.html"
     pub_html = PROJECT_ROOT / "public" / "sanskrit_phonetic_engine.html"
+    html_headers = {"Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"}
     if root_html.exists():
-        return FileResponse(str(root_html), media_type="text/html; charset=utf-8")
+        return FileResponse(str(root_html), media_type="text/html; charset=utf-8", headers=html_headers)
     if pub_html.exists():
-        return FileResponse(str(pub_html), media_type="text/html; charset=utf-8")
+        return FileResponse(str(pub_html), media_type="text/html; charset=utf-8", headers=html_headers)
     raise HTTPException(status_code=404, detail="sanskrit_phonetic_engine.html not found")
 
 
 if PUBLIC_AUDIO_DIR.exists():
-    app.mount("/audio", StaticFiles(directory=str(PUBLIC_AUDIO_DIR)), name="audio")
+    app.mount(
+        "/audio",
+        _CachedStaticFiles(
+            directory=str(PUBLIC_AUDIO_DIR),
+            cache_control="public, max-age=86400, stale-while-revalidate=604800",
+        ),
+        name="audio",
+    )
 if PUBLIC_CORPUS_DIR.exists():
-    app.mount("/corpus", StaticFiles(directory=str(PUBLIC_CORPUS_DIR)), name="corpus")
-if PUBLIC_FONTS_DIR.exists():
-    app.mount("/fonts", StaticFiles(directory=str(PUBLIC_FONTS_DIR)), name="fonts")
+    app.mount(
+        "/corpus",
+        _CachedStaticFiles(
+            directory=str(PUBLIC_CORPUS_DIR),
+            cache_control="public, max-age=86400, stale-while-revalidate=604800",
+        ),
+        name="corpus",
+    )
+_EFFECTIVE_FONTS_DIR = (
+    PUBLIC_FONTS_DIR
+    if PUBLIC_FONTS_DIR.exists()
+    else (PROJECT_ROOT / "dist" / "fonts")
+)
+if _EFFECTIVE_FONTS_DIR.exists():
+    app.mount(
+        "/fonts",
+        _CachedStaticFiles(
+            directory=str(_EFFECTIVE_FONTS_DIR),
+            cache_control="public, max-age=31536000, immutable",
+        ),
+        name="fonts",
+    )
 
 def _build_service_info() -> dict[str, Any]:
     engine = get_tts_engine()
@@ -655,7 +823,15 @@ def api_service_info() -> dict[str, Any]:
 
 DIST_DIR = PROJECT_ROOT / "dist"
 if DIST_DIR.exists() and (DIST_DIR / "index.html").exists():
-    app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="frontend")
+    app.mount(
+        "/",
+        _CachedStaticFiles(
+            directory=str(DIST_DIR),
+            html=True,
+            cache_control="public, max-age=86400, stale-while-revalidate=604800",
+        ),
+        name="frontend",
+    )
 elif os.environ.get("SARVA_GRADIO_ROOT") != "1":
     @app.api_route("/", methods=["GET", "HEAD"])
     def root_api_info() -> dict[str, Any]:

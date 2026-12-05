@@ -9,7 +9,7 @@
  * - Centered windowed rendering around the selected entry (< 80 DOM nodes) for 0ms lag
  * - Wrapped in React.memo & accepts boolean `isPlaying` so 60fps audio ticks never re-render sidebar
  */
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, useDeferredValue } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -42,8 +42,9 @@ import {
 } from '../../core/search/searchEngine';
 import { filterCatalog } from '../../services/canon/canonLibraryService';
 import {
-  loadMeritsFullIndex,
+  loadMeritsStemsIndex,
   type MeritsIndexPayload,
+  type MeritsStemsPayload,
 } from '../../services/corpus/meritsService';
 import {
   buildCanonCatalogSmartFacets,
@@ -121,8 +122,9 @@ const SMART_KIND_HEADINGS: Record<SmartFacetKind, string> = {
 };
 
 const SMART_RAIL_LIMIT = 14;
-const WINDOW_HALF = 40;
-const WINDOW_STEP = 60;
+const DRAWER_TAG_INITIAL_LIMIT = 60;
+const WINDOW_HALF = 14;
+const WINDOW_STEP = 50;
 
 function formatCompactTag(entry: DharaniEntry): string {
   const primary = (entry.taishoNo || '').split('/')[0]?.trim();
@@ -162,12 +164,15 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 }) => {
   const [internalMode, setInternalMode] = useState<SidebarViewMode>('catalog');
   const [dirSearchQuery, setDirSearchQuery] = useState<string>('');
+  const deferredDirSearchQuery = useDeferredValue(dirSearchQuery);
   const [cbetaCollectionFilter, setCbetaCollectionFilter] = useState<string>('all');
   const [activeSmartTagId, setActiveSmartTagId] = useState<string | null>(null);
   const [selectedFacetKind, setSelectedFacetKind] = useState<SmartFacetKind | null>(null);
   const [smartTagsExpanded, setSmartTagsExpanded] = useState<boolean>(false);
   const [smartTagSearchQuery, setSmartTagSearchQuery] = useState<string>('');
-  const [loadedMeritIndex, setLoadedMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  const deferredSmartTagSearchQuery = useDeferredValue(smartTagSearchQuery);
+  const [drawerTagLimit, setDrawerTagLimit] = useState<number>(DRAWER_TAG_INITIAL_LIMIT);
+  const [loadedMeritsStems, setLoadedMeritsStems] = useState<MeritsStemsPayload | null>(null);
   const [verseFilterQuery, setVerseFilterQuery] = useState<string>('');
   const [extraBefore, setExtraBefore] = useState<number>(0);
   const [extraAfter, setExtraAfter] = useState<number>(0);
@@ -178,7 +183,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   const smartDrawerInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!smartTagsExpanded) return;
+    if (!smartTagsExpanded) {
+      setDrawerTagLimit(DRAWER_TAG_INITIAL_LIMIT);
+      return;
+    }
     const focusTimer = window.setTimeout(() => smartDrawerInputRef.current?.focus(), 20);
     const handlePointerDown = (ev: MouseEvent) => {
       if (
@@ -196,21 +204,30 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     };
   }, [smartTagsExpanded]);
 
-  const meritIndex = externalMeritIndex !== undefined ? externalMeritIndex : loadedMeritIndex;
-
-  // Hydrate shared MERIT-SPEC v3.0 singleton index on client (zero extra network requests)
+  // Load the ultra-compact 25 KiB stems index (instead of the 10.15 MiB full merits monolith)
+  // lazily after initial paint or immediately when the user expands the smart filter drawer.
   useEffect(() => {
-    if (externalMeritIndex !== undefined) return;
+    if (externalMeritIndex !== undefined || loadedMeritsStems) return;
     let cancelled = false;
-    loadMeritsFullIndex()
-      .then((idx) => {
-        if (!cancelled && idx) setLoadedMeritIndex(idx);
-      })
-      .catch(() => {});
+    const triggerLoad = () => {
+      loadMeritsStemsIndex()
+        .then((stems) => {
+          if (!cancelled && stems) setLoadedMeritsStems(stems);
+        })
+        .catch(() => {});
+    };
+    if (smartTagsExpanded) {
+      triggerLoad();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = window.setTimeout(triggerLoad, 1800);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [externalMeritIndex]);
+  }, [externalMeritIndex, smartTagsExpanded, loadedMeritsStems]);
 
   const sidebarMode = controlledMode ?? internalMode;
   const setSidebarMode = useCallback(
@@ -295,9 +312,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       entries: activeDbBaseEntries,
       activeDatabaseId,
       canonCatalog,
-      meritIndex,
+      meritIndex: externalMeritIndex ?? null,
+      meritsStems: loadedMeritsStems,
     });
-  }, [activeDatabaseId, activeCanonBaseItems, activeDbBaseEntries, canonCatalog, meritIndex]);
+  }, [activeDatabaseId, activeCanonBaseItems, activeDbBaseEntries, canonCatalog, externalMeritIndex, loadedMeritsStems]);
 
   const activeSmartTag = useMemo<SmartFacetTag | null>(() => {
     if (!activeSmartTagId) return null;
@@ -340,13 +358,13 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   }, [smartFacets.tags, activeFacetKind]);
 
   const drawerFilteredTags = useMemo<SmartFacetTag[]>(() => {
-    const q = smartTagSearchQuery.trim();
+    const q = deferredSmartTagSearchQuery.trim();
     if (q) {
       // Search across ALL facet kinds when user types a tag query so any classic/deity/collection is found immediately
       return filterSmartFacetTags(smartFacets.tags, q);
     }
     return tagsForActiveKind;
-  }, [smartTagSearchQuery, smartFacets.tags, tagsForActiveKind]);
+  }, [deferredSmartTagSearchQuery, smartFacets.tags, tagsForActiveKind]);
 
   const railSmartTags = useMemo<SmartFacetTag[]>(() => {
     const rest = tagsForActiveKind
@@ -384,8 +402,8 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       const tagScopedCanon = activeTagIdSet
         ? activeCanonBaseItems.filter((c) => activeTagIdSet.has(`canon-scripture-${c.id}`))
         : activeCanonBaseItems;
-      const searchedCanon = dirSearchQuery.trim()
-        ? filterCatalog(tagScopedCanon, dirSearchQuery)
+      const searchedCanon = deferredDirSearchQuery.trim()
+        ? filterCatalog(tagScopedCanon, deferredDirSearchQuery)
         : tagScopedCanon;
 
       const rows: UnifiedDirectoryRow[] = [];
@@ -414,8 +432,8 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       ? activeDbBaseEntries.filter((e) => activeTagIdSet.has(e.id))
       : activeDbBaseEntries;
 
-    const filtered = dirSearchQuery.trim()
-      ? filterEntriesInDatabaseDirectory(tagScopedEntries, dirSearchQuery)
+    const filtered = deferredDirSearchQuery.trim()
+      ? filterEntriesInDatabaseDirectory(tagScopedEntries, deferredDirSearchQuery)
       : tagScopedEntries;
 
     return filtered.map((e) => {
@@ -440,7 +458,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     activeDbBaseEntries,
     activeSmartTag,
     smartFacets,
-    dirSearchQuery,
+    deferredDirSearchQuery,
     bookmarkedIds,
   ]);
 
@@ -865,45 +883,57 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                             未找到匹配的经典或同类标签
                           </div>
                         ) : (
-                          drawerFilteredTags.map((tag) => {
-                            const isActive = activeSmartTag?.id === tag.id;
-                            const isCurrentEntryMatch =
-                              !isActive && currentEntryPrimaryTag?.id === tag.id;
-                            return (
-                              <button
-                                key={tag.id}
-                                type="button"
-                                role="option"
-                                aria-selected={isActive}
-                                className={`sidebar-smart-drawer-row ${isActive ? 'active' : ''} ${
-                                  isCurrentEntryMatch ? 'is-current-match' : ''
-                                }`}
-                                onClick={() => handleToggleSmartTag(tag.id)}
-                                title={
-                                  tag.subLabel
-                                    ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
-                                    : `${tag.labelZh} · ${tag.count} 条`
-                                }
-                              >
-                                <span className="sidebar-smart-drawer-row-main">
-                                  <span className="sidebar-smart-drawer-row-title">
-                                    {tag.labelZh}
-                                  </span>
-                                  {tag.subLabel && (
-                                    <span className="sidebar-smart-drawer-row-sub">
-                                      {tag.subLabel}
+                          <>
+                            {drawerFilteredTags.slice(0, drawerTagLimit).map((tag) => {
+                              const isActive = activeSmartTag?.id === tag.id;
+                              const isCurrentEntryMatch =
+                                !isActive && currentEntryPrimaryTag?.id === tag.id;
+                              return (
+                                <button
+                                  key={tag.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isActive}
+                                  className={`sidebar-smart-drawer-row ${isActive ? 'active' : ''} ${
+                                    isCurrentEntryMatch ? 'is-current-match' : ''
+                                  }`}
+                                  onClick={() => handleToggleSmartTag(tag.id)}
+                                  title={
+                                    tag.subLabel
+                                      ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
+                                      : `${tag.labelZh} · ${tag.count} 条`
+                                  }
+                                >
+                                  <span className="sidebar-smart-drawer-row-main">
+                                    <span className="sidebar-smart-drawer-row-title">
+                                      {tag.labelZh}
                                     </span>
-                                  )}
-                                </span>
-                                <span className="sidebar-smart-drawer-row-right">
-                                  <span className="sidebar-smart-drawer-row-count">
-                                    {tag.count}
+                                    {tag.subLabel && (
+                                      <span className="sidebar-smart-drawer-row-sub">
+                                        {tag.subLabel}
+                                      </span>
+                                    )}
                                   </span>
-                                  {isActive && <Check size={13} aria-hidden="true" />}
-                                </span>
+                                  <span className="sidebar-smart-drawer-row-right">
+                                    <span className="sidebar-smart-drawer-row-count">
+                                      {tag.count}
+                                    </span>
+                                    {isActive && <Check size={13} aria-hidden="true" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                            {drawerFilteredTags.length > drawerTagLimit && (
+                              <button
+                                type="button"
+                                className="sidebar-window-more-btn"
+                                style={{ width: '100%', marginTop: '0.25rem' }}
+                                onClick={() => setDrawerTagLimit((n) => n + 100)}
+                              >
+                                显示更多标签（剩余 {drawerFilteredTags.length - drawerTagLimit} 项）
                               </button>
-                            );
-                          })
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

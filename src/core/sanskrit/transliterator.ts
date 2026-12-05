@@ -432,13 +432,66 @@ const IPA_MAP: Record<string, string> = {
   ḥ: 'h',
 };
 
+const LRU_CAP = 4096;
+const CLEAN_EDITORIAL_CACHE = new Map<string, string>();
+const IAST_TO_DEVA_CACHE = new Map<string, string>();
+const IAST_TO_SIDDHAM_CACHE = new Map<string, string>();
+const IAST_TO_IPA_CACHE = new Map<string, string>();
+
+function lruSet(map: Map<string, string>, key: string, val: string): void {
+  if (map.size >= LRU_CAP) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+}
+
+const HAS_EDITORIAL_MARKUP_RE = /[\\<@{〚[\]_*+#$%^&="“”«»§\dōŌēĒ]/;
+const HAS_FOREIGN_LOAN_RE = /[ḷöäùźńfwzqx]|dz/;
+const WORD_BOUNDARY_CHAR_RE = /[\s|/.,;!-]/;
+
+const VOWEL_2CHAR = new Set(['ai', 'au']);
+const CONS_2CHAR = new Set(['kh', 'gh', 'ch', 'jh', 'ṭh', 'ḍh', 'th', 'dh', 'ph', 'bh']);
+const IPA_VELAR = new Set(['k', 'kh', 'g', 'gh', 'ṅ']);
+const IPA_PALATAL = new Set(['c', 'ch', 'j', 'jh', 'ñ']);
+const IPA_RETROFLEX = new Set(['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ']);
+const IPA_DENTAL = new Set(['t', 'th', 'd', 'dh', 'n']);
+const IPA_LABIAL = new Set(['p', 'ph', 'b', 'bh', 'm']);
+
+function matchVowelAt(input: string, i: number): string | null {
+  const c0 = input[i];
+  if (c0 === 'a' && i + 1 < input.length) {
+    const c1 = input[i + 1];
+    if (c1 === 'i') return 'ai';
+    if (c1 === 'u') return 'au';
+  }
+  return DEVANAGARI_INDEPENDENT_VOWELS[c0] ? c0 : null;
+}
+
+function matchConsonantAt(input: string, i: number): string | null {
+  const c0 = input[i];
+  if (i + 1 < input.length && input[i + 1] === 'h') {
+    const pair = c0 + 'h';
+    if (CONS_2CHAR.has(pair)) return pair;
+  }
+  return DEVANAGARI_CONSONANTS[c0] ? c0 : null;
+}
+
 /**
  * Clean GRETIL / SARIT / manuscript editorial brackets & apparatus while normalizing
  * embedded Devanāgarī / Siddhaṃ / Candrabindu (`m̐`, `U+0310`) into pure Sanskrit IAST.
  */
 export function cleanEditorialIast(raw: string): string {
   if (!raw) return '';
-  let s = raw.normalize('NFC').replace(/[\x00-\x1f\x7f\u00AD]/g, ' ');
+  if (raw.length <= 512) {
+    const hit = CLEAN_EDITORIAL_CACHE.get(raw);
+    if (hit !== undefined) return hit;
+  }
+
+  let s = raw.normalize('NFC');
+  if (/[\x00-\x1f\x7f\u00AD]/.test(s)) {
+    s = s.replace(/[\x00-\x1f\x7f\u00AD]/g, ' ');
+  }
 
   if (/[\u0900-\u097F]/.test(s)) {
     s = s.replace(/[\u0900-\u097F\u200c\u200d]+/g, (m) => devanagariToIast(m));
@@ -452,35 +505,48 @@ export function cleanEditorialIast(raw: string): string {
     s = s.replace(/(?:[mṃṁ]\u0310|\u0901|\u0310)/gi, 'm\u0310');
   }
 
-  return s
-    .replace(/\\var\{[^}]*(?:\}|$)/g, '')
-    .replace(/\\[A-Za-z]+\s*\}?/g, '')
-    .replace(/\{\\[^}\s]*\}?/g, '')
-    .replace(/<<[^>]*>>/g, '')
-    .replace(/@[^@]*@@/g, '')
-    .replace(/〚[^〛]*〛/g, '')
-    .replace(/\bCMP\d+\.\d+\/?/g, '')
-    .replace(/\(?\b[A-Z][A-Za-z0-9]{1,8}_\d+(?:\.\d+)*\b\)?/g, '')
-    .replace(
-      /\[(?:\s*\d+[rv]\d*\s*|\s*fol\.[^\]]*|\s*p\.[^\]]*|\s*missing\b[^\]]*|\s*lacuna\b[^\]]*|\s*explicit\b[^\]]*|\s*illegible\b[^\]]*|\s*\?+\s*|\s*\.+\s*)\]/gi,
-      ''
-    )
-    .replace(/ñ\d+\.\d+/g, '')
-    .replace(/\[([^\]]*)\]/g, '$1')
-    .replace(/\{([^}]*)\}/g, '')
-    .replace(/<([^>]*)>/g, '$1')
-    .replace(
-      /(^|[^|/\d\s]\s+|\s+)([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ']{2,})\s+2(?=\s*(?:[|/,;.]|$|\s+[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]))/g,
-      '$1$2 $2'
-    )
-    .replace(/[@#*+$^&%=_\\§"“”«»]/g, ' ')
-    .replace(/[ōŌ]/g, 'o')
-    .replace(/[ēĒ]/g, 'e')
-    .replace(/\s+/g, ' ')
-    .trim();
+  if (HAS_EDITORIAL_MARKUP_RE.test(s)) {
+    if (s.indexOf('\\') >= 0) {
+      s = s.replace(/\\var\{[^}]*(?:\}|$)/g, '').replace(/\\[A-Za-z]+\s*\}?/g, '');
+    }
+    if (s.indexOf('{') >= 0) {
+      s = s.replace(/\{\\[^}\s]*\}?/g, '').replace(/\{([^}]*)\}/g, '');
+    }
+    if (s.indexOf('<') >= 0) {
+      s = s.replace(/<<[^>]*>>/g, '').replace(/<([^>]*)>/g, '$1');
+    }
+    if (s.indexOf('@') >= 0) s = s.replace(/@[^@]*@@/g, '');
+    if (s.indexOf('〚') >= 0) s = s.replace(/〚[^〛]*〛/g, '');
+    if (s.indexOf('CMP') >= 0) s = s.replace(/\bCMP\d+\.\d+\/?/g, '');
+    if (s.indexOf('_') >= 0) s = s.replace(/\(?\b[A-Z][A-Za-z0-9]{1,8}_\d+(?:\.\d+)*\b\)?/g, '');
+    if (s.indexOf('[') >= 0) {
+      s = s
+        .replace(
+          /\[(?:\s*\d+[rv]\d*\s*|\s*fol\.[^\]]*|\s*p\.[^\]]*|\s*missing\b[^\]]*|\s*lacuna\b[^\]]*|\s*explicit\b[^\]]*|\s*illegible\b[^\]]*|\s*\?+\s*|\s*\.+\s*)\]/gi,
+          ''
+        )
+        .replace(/\[([^\]]*)\]/g, '$1');
+    }
+    if (s.indexOf('ñ') >= 0) s = s.replace(/ñ\d+\.\d+/g, '');
+    if (s.indexOf('2') >= 0) {
+      s = s.replace(
+        /(^|[^|/\d\s]\s+|\s+)([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ']{2,})\s+2(?=\s*(?:[|/,;.]|$|\s+[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]))/g,
+        '$1$2 $2'
+      );
+    }
+    s = s
+      .replace(/[@#*+$^&%=_\\§"“”«»]/g, ' ')
+      .replace(/[ōŌ]/g, 'o')
+      .replace(/[ēĒ]/g, 'e');
+  }
+
+  const out = s.replace(/\s+/g, ' ').trim();
+  if (raw.length <= 512) lruSet(CLEAN_EDITORIAL_CACHE, raw, out);
+  return out;
 }
 
 function normalizeForeignSanskritLoans(lowerIast: string): string {
+  if (!HAS_FOREIGN_LOAN_RE.test(lowerIast)) return lowerIast;
   return lowerIast
     .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ')
     .replace(/ö/g, 'o')
@@ -500,27 +566,43 @@ function normalizeForeignSanskritLoans(lowerIast: string): string {
  * Convert IAST string to Devanāgarī script
  */
 export function iastToDevanagari(rawInput: string): string {
+  if (!rawInput) return '';
+  if (rawInput.length <= 512) {
+    const hit = IAST_TO_DEVA_CACHE.get(rawInput);
+    if (hit !== undefined) return hit;
+  }
+
   const input = normalizeForeignSanskritLoans(cleanEditorialIast(rawInput).toLowerCase());
+  const len = input.length;
   let out = '';
   let i = 0;
   let afterConsonant = false;
 
-  while (i < input.length) {
+  while (i < len) {
+    const ch = input[i];
+    const next = i + 1 < len ? input[i + 1] : '';
+
     // Sacred Om ligature at word boundary
-    const prevChar = i === 0 ? ' ' : input[i - 1];
-    const rest = input.slice(i);
-    if (/[\s|/.,;!-]/.test(prevChar)) {
-      const omMatch = rest.match(/^(om\u0310|oṃ|oṁ|om)(?=[\s|/.,;!-]|$)/);
-      if (omMatch) {
-        out += 'ॐ';
-        i += omMatch[0].length;
-        afterConsonant = false;
-        continue;
+    if (ch === 'o' && (i === 0 || WORD_BOUNDARY_CHAR_RE.test(input[i - 1]))) {
+      let omLen = 0;
+      if (next === 'm' && i + 2 < len && input[i + 2] === '\u0310') {
+        omLen = 3;
+      } else if (next === 'ṃ' || next === 'ṁ' || next === 'm') {
+        omLen = 2;
+      }
+      if (omLen > 0) {
+        const afterIdx = i + omLen;
+        if (afterIdx === len || WORD_BOUNDARY_CHAR_RE.test(input[afterIdx])) {
+          out += 'ॐ';
+          i = afterIdx;
+          afterConsonant = false;
+          continue;
+        }
       }
     }
 
     // Punctuation & Dandas
-    if (rest.startsWith('||') || rest.startsWith('//')) {
+    if ((ch === '|' && next === '|') || (ch === '/' && next === '/')) {
       if (afterConsonant) {
         out += DEVANAGARI_VIRAMA;
         afterConsonant = false;
@@ -529,7 +611,7 @@ export function iastToDevanagari(rawInput: string): string {
       i += 2;
       continue;
     }
-    if (rest.startsWith('|') || rest.startsWith('/')) {
+    if (ch === '|' || ch === '/') {
       if (afterConsonant) {
         out += DEVANAGARI_VIRAMA;
         afterConsonant = false;
@@ -540,7 +622,7 @@ export function iastToDevanagari(rawInput: string): string {
     }
 
     // Avagraha
-    if (rest[0] === "'" || rest[0] === '’') {
+    if (ch === "'" || ch === '’') {
       if (afterConsonant) {
         out += DEVANAGARI_VIRAMA;
         afterConsonant = false;
@@ -551,33 +633,26 @@ export function iastToDevanagari(rawInput: string): string {
     }
 
     // Candrabindu (`m̐`), Anusvāra (`ṃ`/`ṁ`), & Visarga (`ḥ`)
-    if (rest.startsWith('m\u0310')) {
+    if (ch === 'm' && next === '\u0310') {
       afterConsonant = false;
       out += 'ँ';
       i += 2;
       continue;
     }
-    if (rest[0] === 'ṃ' || rest[0] === 'ṁ') {
+    if (ch === 'ṃ' || ch === 'ṁ') {
       afterConsonant = false;
       out += 'ं';
       i += 1;
       continue;
     }
-    if (rest[0] === 'ḥ') {
+    if (ch === 'ḥ') {
       afterConsonant = false;
       out += 'ः';
       i += 1;
       continue;
     }
 
-    // Check Vowels
-    let matchedVowel: string | null = null;
-    for (const v of VOWEL_TOKENS) {
-      if (rest.startsWith(v)) {
-        matchedVowel = v;
-        break;
-      }
-    }
+    const matchedVowel = matchVowelAt(input, i);
     if (matchedVowel) {
       if (afterConsonant) {
         out += DEVANAGARI_MATRAS[matchedVowel];
@@ -589,14 +664,7 @@ export function iastToDevanagari(rawInput: string): string {
       continue;
     }
 
-    // Check Consonants
-    let matchedConsonant: string | null = null;
-    for (const c of CONSONANT_TOKENS) {
-      if (rest.startsWith(c)) {
-        matchedConsonant = c;
-        break;
-      }
-    }
+    const matchedConsonant = matchConsonantAt(input, i);
     if (matchedConsonant) {
       if (afterConsonant) {
         out += DEVANAGARI_VIRAMA;
@@ -607,12 +675,11 @@ export function iastToDevanagari(rawInput: string): string {
       continue;
     }
 
-    // Whitespace or other character
     if (afterConsonant) {
       out += DEVANAGARI_VIRAMA;
       afterConsonant = false;
     }
-    out += rest[0];
+    out += ch;
     i += 1;
   }
 
@@ -620,6 +687,7 @@ export function iastToDevanagari(rawInput: string): string {
     out += DEVANAGARI_VIRAMA;
   }
 
+  if (rawInput.length <= 512) lruSet(IAST_TO_DEVA_CACHE, rawInput, out);
   return out;
 }
 
@@ -629,16 +697,24 @@ export function iastToDevanagari(rawInput: string): string {
  * (`U+11580..U+115B5`, `U+115B8..U+115DD`, and `U+0020` space), guaranteeing zero `.notdef` tofu boxes.
  */
 export function iastToSiddham(rawInput: string): string {
+  if (!rawInput) return '';
+  if (rawInput.length <= 512) {
+    const hit = IAST_TO_SIDDHAM_CACHE.get(rawInput);
+    if (hit !== undefined) return hit;
+  }
+
   const input = normalizeForeignSanskritLoans(cleanEditorialIast(rawInput).toLowerCase());
+  const len = input.length;
   let out = '';
   let i = 0;
   let afterConsonant = false;
 
-  while (i < input.length) {
-    const rest = input.slice(i);
+  while (i < len) {
+    const ch = input[i];
+    const next = i + 1 < len ? input[i + 1] : '';
 
     // Punctuation & Siddham Dandas
-    if (rest.startsWith('||') || rest.startsWith('//')) {
+    if ((ch === '|' && next === '|') || (ch === '/' && next === '/')) {
       if (afterConsonant) {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
@@ -647,7 +723,7 @@ export function iastToSiddham(rawInput: string): string {
       i += 2;
       continue;
     }
-    if (rest.startsWith('|') || rest.startsWith('/')) {
+    if (ch === '|' || ch === '/') {
       if (afterConsonant) {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
@@ -658,7 +734,7 @@ export function iastToSiddham(rawInput: string): string {
     }
 
     // Avagraha (silent elision in Siddhaṃ orthography)
-    if (rest[0] === "'" || rest[0] === '’') {
+    if (ch === "'" || ch === '’') {
       if (afterConsonant) {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
@@ -668,33 +744,26 @@ export function iastToSiddham(rawInput: string): string {
     }
 
     // Candrabindu (`m̐` -> U+115BC 𑖼), Anusvāra (`ṃ`/`ṁ` -> U+115BD 𑖽), & Visarga (`ḥ` -> U+115BE 𑖾)
-    if (rest.startsWith('m\u0310')) {
+    if (ch === 'm' && next === '\u0310') {
       afterConsonant = false;
       out += '𑖼';
       i += 2;
       continue;
     }
-    if (rest[0] === 'ṃ' || rest[0] === 'ṁ') {
+    if (ch === 'ṃ' || ch === 'ṁ') {
       afterConsonant = false;
       out += '𑖽';
       i += 1;
       continue;
     }
-    if (rest[0] === 'ḥ') {
+    if (ch === 'ḥ') {
       afterConsonant = false;
       out += '𑖾';
       i += 1;
       continue;
     }
 
-    // Vowels
-    let matchedVowel: string | null = null;
-    for (const v of VOWEL_TOKENS) {
-      if (rest.startsWith(v)) {
-        matchedVowel = v;
-        break;
-      }
-    }
+    const matchedVowel = matchVowelAt(input, i);
     if (matchedVowel) {
       if (afterConsonant) {
         out += SIDDHAM_MATRAS[matchedVowel];
@@ -706,14 +775,7 @@ export function iastToSiddham(rawInput: string): string {
       continue;
     }
 
-    // Consonants
-    let matchedConsonant: string | null = null;
-    for (const c of CONSONANT_TOKENS) {
-      if (rest.startsWith(c)) {
-        matchedConsonant = c;
-        break;
-      }
-    }
+    const matchedConsonant = matchConsonantAt(input, i);
     if (matchedConsonant) {
       if (afterConsonant) {
         out += SIDDHAM_VIRAMA;
@@ -737,64 +799,70 @@ export function iastToSiddham(rawInput: string): string {
     out += SIDDHAM_VIRAMA;
   }
 
-  return out.replace(/\s+/g, ' ').trim();
+  const trimmed = out.replace(/\s+/g, ' ').trim();
+  if (rawInput.length <= 512) lruSet(IAST_TO_SIDDHAM_CACHE, rawInput, trimmed);
+  return trimmed;
 }
 
 /**
  * Convert IAST string to International Phonetic Alphabet (IPA)
  */
 export function iastToIpa(rawInput: string): string {
-  const input = cleanEditorialIast(rawInput)
-    .toLowerCase()
-    .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+  if (!rawInput) return '';
+  if (rawInput.length <= 512) {
+    const hit = IAST_TO_IPA_CACHE.get(rawInput);
+    if (hit !== undefined) return hit;
+  }
+
+  let input = cleanEditorialIast(rawInput).toLowerCase();
+  if (input.indexOf('ḷ') >= 0) {
+    input = input.replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+  }
+  const len = input.length;
   let out = '';
   let i = 0;
 
-  while (i < input.length) {
-    const rest = input.slice(i);
+  while (i < len) {
+    const ch = input[i];
+    const next = i + 1 < len ? input[i + 1] : '';
 
-    if (rest.startsWith('||') || rest.startsWith('//')) {
+    if ((ch === '|' && next === '|') || (ch === '/' && next === '/')) {
       out += ' ‖ ';
       i += 2;
       continue;
     }
-    if (rest.startsWith('|') || rest.startsWith('/')) {
+    if (ch === '|' || ch === '/') {
       out += ' | ';
       i += 1;
       continue;
     }
 
-    if (rest[0] === "'" || rest[0] === '’') {
+    if (ch === "'" || ch === '’') {
       i += 1;
       continue;
     }
 
-    const isCandrabindu = rest.startsWith('m\u0310');
-    if (isCandrabindu || rest[0] === 'ṃ' || rest[0] === 'ṁ') {
+    const isCandrabindu = ch === 'm' && next === '\u0310';
+    if (isCandrabindu || ch === 'ṃ' || ch === 'ṁ') {
       const stepLen = isCandrabindu ? 2 : 1;
-      // Context-sensitive Pāṇinian Anusvāra assimilation (parasavarṇa)
-      const lookahead = rest.slice(stepLen).replace(/^[\s\-—–']+/g, '');
-      let nextCons: string | null = null;
-      for (const c of CONSONANT_TOKENS) {
-        if (lookahead.startsWith(c)) {
-          nextCons = c;
-          break;
-        }
-      }
+      // Context-sensitive Pāṇinian Anusvāra assimilation (parasavarṇa) without full-tail slicing
+      let la = i + stepLen;
+      while (la < len && /[\s\-—–']/.test(input[la])) la++;
+      const nextCons = la < len ? matchConsonantAt(input, la) : null;
       const prevSlice = input.slice(Math.max(0, i - 4), i);
       const isLabialBija = /(^|[\s|/.,;!-])(o|hū|hu|bhrū|bhru|trū|ṭrū)$/.test(prevSlice);
 
       if (isLabialBija && !nextCons) {
         out += 'm';
-      } else if (nextCons && ['k', 'kh', 'g', 'gh', 'ṅ'].includes(nextCons)) {
+      } else if (nextCons && IPA_VELAR.has(nextCons)) {
         out += 'ŋ';
-      } else if (nextCons && ['c', 'ch', 'j', 'jh', 'ñ'].includes(nextCons)) {
+      } else if (nextCons && IPA_PALATAL.has(nextCons)) {
         out += 'ɲ';
-      } else if (nextCons && ['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ'].includes(nextCons)) {
+      } else if (nextCons && IPA_RETROFLEX.has(nextCons)) {
         out += 'ɳ';
-      } else if (nextCons && ['t', 'th', 'd', 'dh', 'n'].includes(nextCons)) {
+      } else if (nextCons && IPA_DENTAL.has(nextCons)) {
         out += 'n̪';
-      } else if (nextCons && ['p', 'ph', 'b', 'bh', 'm'].includes(nextCons)) {
+      } else if (nextCons && IPA_LABIAL.has(nextCons)) {
         out += 'm';
       } else {
         out += 'm̃';
@@ -803,24 +871,9 @@ export function iastToIpa(rawInput: string): string {
       continue;
     }
 
-    let matched: string | null = null;
-    for (const v of VOWEL_TOKENS) {
-      if (rest.startsWith(v)) {
-        matched = v;
-        break;
-      }
-    }
-    if (!matched) {
-      for (const c of CONSONANT_TOKENS) {
-        if (rest.startsWith(c)) {
-          matched = c;
-          break;
-        }
-      }
-    }
-    if (!matched && rest[0] === 'ḥ') {
-      matched = 'ḥ';
-    }
+    let matched = matchVowelAt(input, i);
+    if (!matched) matched = matchConsonantAt(input, i);
+    if (!matched && ch === 'ḥ') matched = 'ḥ';
 
     if (matched && IPA_MAP[matched]) {
       out += IPA_MAP[matched];
@@ -828,12 +881,19 @@ export function iastToIpa(rawInput: string): string {
       continue;
     }
 
-    out += rest[0];
+    out += ch;
     i += 1;
   }
 
-  return out.replace(/\s+/g, ' ').trim();
+  const trimmed = out.replace(/\s+/g, ' ').trim();
+  if (rawInput.length <= 512) lruSet(IAST_TO_IPA_CACHE, rawInput, trimmed);
+  return trimmed;
 }
+
+// Keep VOWEL_2CHAR referenced cleanly (used conceptually for digraph matching)
+void VOWEL_2CHAR;
+void VOWEL_TOKENS;
+void CONSONANT_TOKENS;
 
 /**
  * Strip diacritics for fuzzy / diacritic-insensitive search

@@ -26,7 +26,7 @@ import {
 import { hasEntryCompleteOriginalSanskrit } from '../provenance/fieldProvenance';
 import { citedCanonIds } from '../sources/citationCheck';
 import { stripShortHanAnnotations } from '../sources/textAlignment';
-import { foldCjkPhonetic, foldCjkVariant } from '../search/cjkFold';
+import { foldCjkPhonetic, foldCjkVariant, isCjkPhoneticFoldLoaded } from '../search/cjkFold';
 
 /**
  * Lightweight zero-dependency pan-Buddhist mantra concordance seeds (keeps initial JS bundle lean
@@ -436,7 +436,7 @@ const STOCK_MANTRA_FRAMING_PATTERNS: RegExp[] = [
   /莎诃$/g,
 ];
 
-const FOLDED_STOCK_FRAMING_PATTERNS: RegExp[] = [
+const RAW_STOCK_FRAMING_PATTERNS: string[] = [
   '曩莫三曼多母馱南',
   '南無三滿哆母馱喃',
   '曩莫三曼多沒馱南',
@@ -453,20 +453,36 @@ const FOLDED_STOCK_FRAMING_PATTERNS: RegExp[] = [
   '娑婆訶',
   '薩婆訶',
   '莎訶',
-].map((s) => new RegExp(foldCjkPhonetic(s), 'g'));
+];
+
+let cachedFoldedStockFraming: RegExp[] | null = null;
+let cachedFoldedStockPhonReady = false;
+let cachedOmFolded = '';
+
+function getFoldedStockFraming(): { patterns: RegExp[]; omFolded: string } {
+  const phonReady = isCjkPhoneticFoldLoaded();
+  if (!cachedFoldedStockFraming || (!cachedFoldedStockPhonReady && phonReady)) {
+    cachedFoldedStockFraming = RAW_STOCK_FRAMING_PATTERNS.map(
+      (s) => new RegExp(foldCjkPhonetic(s), 'g')
+    );
+    cachedOmFolded = foldCjkPhonetic('唵');
+    cachedFoldedStockPhonReady = phonReady;
+  }
+  return { patterns: cachedFoldedStockFraming, omFolded: cachedOmFolded };
+}
 
 function extractDistinctiveMantraPhonetic(raw: string): string {
   const full = extractHanPhonetic(raw);
   if (!full || full.length <= 8) return full;
   let core = full;
-  for (const re of FOLDED_STOCK_FRAMING_PATTERNS) {
-    core = core.replace(re, '');
+  const { patterns, omFolded } = getFoldedStockFraming();
+  for (let i = 0; i < patterns.length; i++) {
+    core = core.replace(patterns[i], '');
   }
-  for (const re of STOCK_MANTRA_FRAMING_PATTERNS) {
-    core = core.replace(re, '');
+  for (let i = 0; i < STOCK_MANTRA_FRAMING_PATTERNS.length; i++) {
+    core = core.replace(STOCK_MANTRA_FRAMING_PATTERNS[i], '');
   }
   // Strip leading standalone oṃ (`唵` / `嗡`) if substantial distinctive body remains
-  const omFolded = foldCjkPhonetic('唵');
   if (core.startsWith(omFolded) && core.length > omFolded.length + 5) {
     core = core.slice(omFolded.length);
   }
@@ -515,40 +531,103 @@ function extractDistinctGrams(phon: string, n = GRAM_N): Set<string> {
   return out;
 }
 
-function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> {
-  const out = new Set<string>();
-  const lowBlob = foldCjkVariant(textBlob).toLowerCase();
-  const blobAscii = lowBlob
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z]/g, '');
+const HAS_HAN_RE_WIKI = /\p{Script=Han}/u;
+const HAS_DIACRITIC_RE_WIKI = /[\u00C0-\u024F\u1E00-\u1EFF\u0300-\u036F]/;
+
+interface CompiledClusterMatcher {
+  byTaishoId: Map<string, string[]>;
+  zhRe: RegExp;
+  zhMap: Map<string, string[]>;
+  sktRe: RegExp;
+  sktMap: Map<string, string[]>;
+}
+
+let cachedClusterMatcher: CompiledClusterMatcher | null = null;
+
+function getClusterMatcher(): CompiledClusterMatcher {
+  if (cachedClusterMatcher) return cachedClusterMatcher;
+  const byTaishoId = new Map<string, string[]>();
+  const zhMap = new Map<string, string[]>();
+  const sktMap = new Map<string, string[]>();
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   for (const cl of MANTRA_CONCORDANCE_SEEDS) {
-    let hit = false;
     for (const tid of cl.taishoIds) {
-      if (canonIds.has(tid)) {
-        hit = true;
-        break;
-      }
+      const arr = byTaishoId.get(tid);
+      if (arr) arr.push(cl.clusterId);
+      else byTaishoId.set(tid, [cl.clusterId]);
     }
-    if (!hit) {
-      for (const kw of cl.zhKeywords) {
-        if (lowBlob.includes(kw)) {
-          hit = true;
-          break;
-        }
-      }
+    for (const kw of cl.zhKeywords) {
+      if (!kw) continue;
+      const arr = zhMap.get(kw);
+      if (arr) arr.push(cl.clusterId);
+      else zhMap.set(kw, [cl.clusterId]);
     }
-    if (!hit && blobAscii.length >= 6) {
-      for (const skw of cl.sktKeywords) {
-        if (blobAscii.includes(skw)) {
-          hit = true;
-          break;
-        }
-      }
+    for (const skw of cl.sktKeywords) {
+      if (!skw) continue;
+      const arr = sktMap.get(skw);
+      if (arr) arr.push(cl.clusterId);
+      else sktMap.set(skw, [cl.clusterId]);
     }
-    if (hit) out.add(cl.clusterId);
   }
+
+  const zhKeys = Array.from(zhMap.keys()).sort((a, b) => b.length - a.length);
+  const sktKeys = Array.from(sktMap.keys()).sort((a, b) => b.length - a.length);
+
+  cachedClusterMatcher = {
+    byTaishoId,
+    zhRe: new RegExp(zhKeys.map(esc).join('|'), 'g'),
+    zhMap,
+    sktRe: new RegExp(sktKeys.map(esc).join('|'), 'g'),
+    sktMap,
+  };
+  return cachedClusterMatcher;
+}
+
+function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> {
+  const out = new Set<string>();
+  const m = getClusterMatcher();
+
+  if (canonIds.size > 0) {
+    for (const cid of canonIds) {
+      const ids = m.byTaishoId.get(cid);
+      if (ids) {
+        for (let i = 0; i < ids.length; i++) out.add(ids[i]);
+      }
+    }
+  }
+
+  const hasHan = HAS_HAN_RE_WIKI.test(textBlob);
+  const lowBlob = hasHan ? foldCjkVariant(textBlob).toLowerCase() : textBlob.toLowerCase();
+
+  if (hasHan) {
+    m.zhRe.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = m.zhRe.exec(lowBlob)) !== null) {
+      const ids = m.zhMap.get(match[0]);
+      if (ids) {
+        for (let i = 0; i < ids.length; i++) out.add(ids[i]);
+      }
+    }
+  }
+
+  if (/[a-z]/.test(lowBlob)) {
+    const asciiRaw = HAS_DIACRITIC_RE_WIKI.test(lowBlob)
+      ? lowBlob.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      : lowBlob;
+    const blobAscii = asciiRaw.replace(/[^a-z]/g, '');
+    if (blobAscii.length >= 6) {
+      m.sktRe.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = m.sktRe.exec(blobAscii)) !== null) {
+        const ids = m.sktMap.get(match[0]);
+        if (ids) {
+          for (let i = 0; i < ids.length; i++) out.add(ids[i]);
+        }
+      }
+    }
+  }
+
   return out;
 }
 
@@ -914,6 +993,102 @@ export function findSanskritLinksForEntry(
   return out.slice(0, limit);
 }
 
+interface CompiledBacklinkIndex {
+  byCanonId: Map<string, number[]>;
+  byClusterId: Map<string, number[]>;
+  byTitleGram3: Map<string, number[]>;
+  entryDbIds: DatabaseGroupId[];
+  entryTitleNorms: string[];
+  entryCodeIds: string[];
+  entryCanonIds: Set<string>[];
+}
+
+const BACKLINK_INDEX_CACHE = new WeakMap<DharaniEntry[], CompiledBacklinkIndex>();
+const CANON_CATALOG_BY_ID_CACHE = new WeakMap<CanonCatalogItem[], Map<string, CanonCatalogItem>>();
+
+function getOrBuildCanonCatalogById(
+  canonCatalog: CanonCatalogItem[]
+): Map<string, CanonCatalogItem> {
+  const cached = CANON_CATALOG_BY_ID_CACHE.get(canonCatalog);
+  if (cached) return cached;
+  const map = new Map<string, CanonCatalogItem>();
+  for (let i = 0; i < canonCatalog.length; i++) {
+    map.set(canonCatalog[i].id, canonCatalog[i]);
+  }
+  CANON_CATALOG_BY_ID_CACHE.set(canonCatalog, map);
+  return map;
+}
+
+function getOrBuildBacklinkIndex(allEntries: DharaniEntry[]): CompiledBacklinkIndex {
+  const cached = BACKLINK_INDEX_CACHE.get(allEntries);
+  if (cached) return cached;
+
+  const n = allEntries.length;
+  const byCanonId = new Map<string, number[]>();
+  const byClusterId = new Map<string, number[]>();
+  const byTitleGram3 = new Map<string, number[]>();
+  const entryDbIds: DatabaseGroupId[] = new Array(n);
+  const entryTitleNorms: string[] = new Array(n);
+  const entryCodeIds: string[] = new Array(n);
+  const entryCanonIds: Set<string>[] = new Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const e = allEntries[i];
+    if (e.id.startsWith('canon-scripture-')) {
+      entryDbIds[i] = 'cbeta_canon';
+      entryTitleNorms[i] = '';
+      entryCodeIds[i] = '';
+      entryCanonIds[i] = new Set();
+      continue;
+    }
+    const dbId = resolveEntryDatabaseId(e);
+    entryDbIds[i] = dbId;
+    entryCodeIds[i] = (e.taishoNo || e.id).split(' ')[0];
+
+    const cids = new Set<string>(citedCanonIds(e));
+    entryCanonIds[i] = cids;
+    for (const cid of cids) {
+      let arr = byCanonId.get(cid);
+      if (!arr) byCanonId.set(cid, [i]);
+      else if (arr[arr.length - 1] !== i) arr.push(i);
+    }
+
+    const cls = detectClusterIds(`${e.titleZh} ${e.titleSanskritIast}`, cids);
+    for (const cl of cls) {
+      let arr = byClusterId.get(cl);
+      if (!arr) byClusterId.set(cl, [i]);
+      else if (arr[arr.length - 1] !== i) arr.push(i);
+    }
+
+    if (HAS_HAN_RE_WIKI.test(e.titleZh)) {
+      const titleNorm = extractLitNorm(e.titleZh);
+      entryTitleNorms[i] = titleNorm;
+      if (titleNorm.length >= 3) {
+        for (let pos = 0; pos <= titleNorm.length - 3; pos++) {
+          const g = titleNorm.slice(pos, pos + 3);
+          let arr = byTitleGram3.get(g);
+          if (!arr) byTitleGram3.set(g, [i]);
+          else if (arr[arr.length - 1] !== i) arr.push(i);
+        }
+      }
+    } else {
+      entryTitleNorms[i] = '';
+    }
+  }
+
+  const built: CompiledBacklinkIndex = {
+    byCanonId,
+    byClusterId,
+    byTitleGram3,
+    entryDbIds,
+    entryTitleNorms,
+    entryCodeIds,
+    entryCanonIds,
+  };
+  BACKLINK_INDEX_CACHE.set(allEntries, built);
+  return built;
+}
+
 /**
  * Obsidian-style Backlinks: for any Sanskrit dhāraṇī entry, finds the CBETA sutras and
  * Chinese-only DB1/DB2 witnesses that link to / share this mantra.
@@ -946,9 +1121,10 @@ export function findBacklinksForSanskritEntry(
     }
   }
   if (canonCatalog.length > 0 && catalogCanonIds.size > 0) {
+    const canonById = getOrBuildCanonCatalogById(canonCatalog);
     for (const cid of catalogCanonIds) {
       if (out.length >= limit) break;
-      const found = canonCatalog.find((c) => c.id === cid);
+      const found = canonById.get(cid);
       if (found && !seen.has(`canon-${found.id}`)) {
         seen.add(`canon-${found.id}`);
         out.push({
@@ -965,19 +1141,43 @@ export function findBacklinksForSanskritEntry(
     }
   }
 
-  // 2. Related witnesses in other databases (e.g. DB1 Fangshan / DB2 Taishō / GRETIL / DB3 / DB4 / DB8)
+  if (out.length >= limit || allEntries.length === 0) return out;
+
+  // 2. Indexed related witnesses in other databases (O(candidates) instead of O(N) scan!)
   const myDbId = resolveEntryDatabaseId(entry);
   const titleTokens = extractTitleKeyTokens(entry.titleZh);
+  const bIdx = getOrBuildBacklinkIndex(allEntries);
 
-  for (const other of allEntries) {
+  // Collect ordered union of candidate indices across canonId, clusterId, and 3-gram title tokens
+  const candidateIdxSet = new Set<number>();
+  for (const cid of canonIds) {
+    const list = bIdx.byCanonId.get(cid);
+    if (list) for (let k = 0; k < list.length; k++) candidateIdxSet.add(list[k]);
+  }
+  for (const cl of clusters) {
+    const list = bIdx.byClusterId.get(cl);
+    if (list) for (let k = 0; k < list.length; k++) candidateIdxSet.add(list[k]);
+  }
+  const longTitleTokens = titleTokens.filter((tk) => tk.length >= 3).map((tk) => tk.toLowerCase());
+  for (const tk of longTitleTokens) {
+    const g = tk.slice(0, 3);
+    const list = bIdx.byTitleGram3.get(g);
+    if (list) for (let k = 0; k < list.length; k++) candidateIdxSet.add(list[k]);
+  }
+
+  if (candidateIdxSet.size === 0) return out;
+
+  const sortedIndices = Array.from(candidateIdxSet).sort((a, b) => a - b);
+  for (let k = 0; k < sortedIndices.length; k++) {
     if (out.length >= limit) break;
+    const idx = sortedIndices[k];
+    const other = allEntries[idx];
     if (seen.has(other.id) || other.id.startsWith('canon-scripture-')) continue;
-    const otherDbId = resolveEntryDatabaseId(other);
+    const otherDbId = bIdx.entryDbIds[idx];
     if (otherDbId === myDbId) continue;
 
-    const otherCanonIds = new Set<string>(citedCanonIds(other));
     let matchedReason = '';
-
+    const otherCanonIds = bIdx.entryCanonIds[idx];
     for (const cid of canonIds) {
       if (otherCanonIds.has(cid)) {
         matchedReason = `同源经号 ${cid}`;
@@ -986,21 +1186,18 @@ export function findBacklinksForSanskritEntry(
     }
 
     if (!matchedReason && clusters.size > 0) {
-      const otherClusters = detectClusterIds(
-        `${other.titleZh} ${other.titleSanskritIast}`,
-        otherCanonIds
-      );
       for (const cl of clusters) {
-        if (otherClusters.has(cl)) {
+        const clList = bIdx.byClusterId.get(cl);
+        if (clList && clList.includes(idx)) {
           matchedReason = '跨库同源证本';
           break;
         }
       }
     }
 
-    if (!matchedReason && titleTokens.length > 0) {
-      const otherTitleNorm = extractLitNorm(other.titleZh);
-      if (titleTokens.some((tk) => tk.length >= 3 && otherTitleNorm.includes(tk.toLowerCase()))) {
+    if (!matchedReason && longTitleTokens.length > 0) {
+      const otherTitleNorm = bIdx.entryTitleNorms[idx];
+      if (longTitleTokens.some((tk) => otherTitleNorm.includes(tk))) {
         matchedReason = '同名异本对照';
       }
     }
@@ -1011,7 +1208,7 @@ export function findBacklinksForSanskritEntry(
         kind: 'corpus-entry',
         id: other.id,
         titleZh: other.titleZh,
-        codeId: (other.taishoNo || other.id).split(' ')[0],
+        codeId: bIdx.entryCodeIds[idx],
         dbId: otherDbId,
         dbLabel: getDatabaseMeta(otherDbId).shortLabelZh,
         reason: matchedReason,

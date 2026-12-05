@@ -16,7 +16,12 @@ const HF_CDN_PREFIX_PATH = '/bhrum108/sarva-dharani-kosa-tts/resolve/main/';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Range, Accept',
+  'Access-Control-Allow-Headers': 'Content-Type, Range, Accept, If-None-Match, If-Modified-Since',
+};
+
+const OPTIONS_CORS_HEADERS = {
+  ...CORS_HEADERS,
+  'Access-Control-Max-Age': '86400',
 };
 
 const MANIFEST_CACHE_TTL_SEC = 300;
@@ -30,6 +35,32 @@ const IMMUTABLE_CACHE_CONTROL = 'public, max-age=604800, immutable';
 
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f]/;
 const RAW_PATH_FORBIDDEN_RE = /[\x00-\x1f\x7f-\x9f?#]/;
+
+function getEdgeCache() {
+  return typeof caches !== 'undefined' && caches && caches.default ? caches.default : null;
+}
+
+function scheduleCachePut(context, cache, key, response) {
+  try {
+    const putPromise = cache.put(key, response);
+    if (context && typeof context.waitUntil === 'function') {
+      context.waitUntil(putPromise.catch(() => {}));
+    } else if (putPromise && typeof putPromise.catch === 'function') {
+      putPromise.catch(() => {});
+    }
+  } catch {
+    // Ignore edge cache storage errors (e.g. non-cacheable responses)
+  }
+}
+
+function etagMatches(ifNoneMatch, etag) {
+  if (!ifNoneMatch || !etag) return false;
+  if (ifNoneMatch.trim() === '*') return true;
+  const normTarget = etag.trim().replace(/^W\//i, '');
+  return ifNoneMatch
+    .split(',')
+    .some((candidate) => candidate.trim().replace(/^W\//i, '') === normTarget);
+}
 
 function extractRawPath(params, incomingUrl) {
   if (Array.isArray(params?.path)) {
@@ -169,7 +200,7 @@ export async function onRequest(context) {
   const { request, params } = context;
 
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: OPTIONS_CORS_HEADERS });
   }
 
   const incomingUrl = new URL(request.url);
@@ -185,31 +216,99 @@ export async function onRequest(context) {
   const { upstreamUrl, policyPath } = resolved;
   const { cacheTtl, cacheControl } = resolveCachePolicy(policyPath, incomingUrl);
 
+  const edgeCache = getEdgeCache();
+  const isRangeReq = Boolean(request.headers.get('range'));
+  const isKeepAlive = incomingUrl.searchParams.has('keepalive');
+  const canUseEdgeCache =
+    Boolean(edgeCache) &&
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    !isRangeReq &&
+    !isKeepAlive;
+  const cacheKey = canUseEdgeCache
+    ? new Request(`${incomingUrl.origin}/hf-cdn/${policyPath}${incomingUrl.search}`, {
+        method: 'GET',
+      })
+    : null;
+
+  if (canUseEdgeCache && cacheKey) {
+    try {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        const hitHeaders = new Headers(cached.headers);
+        for (const [k, v] of Object.entries(CORS_HEADERS)) {
+          hitHeaders.set(k, v);
+        }
+        hitHeaders.set('Cache-Control', cacheControl);
+        hitHeaders.set('X-Edge-Cache', 'HIT');
+
+        const inm = request.headers.get('if-none-match');
+        if (etagMatches(inm, hitHeaders.get('etag'))) {
+          return new Response(null, { status: 304, headers: hitHeaders });
+        }
+
+        return new Response(request.method === 'HEAD' ? null : cached.body, {
+          status: cached.status,
+          headers: hitHeaders,
+        });
+      }
+    } catch {
+      // Fall through to upstream fetch on cache read errors
+    }
+  }
+
+  const forwardHeaders = new Headers();
+  let hasForwardHeaders = false;
+  for (const key of ['range', 'if-none-match', 'if-modified-since']) {
+    const val = request.headers.get(key);
+    if (val) {
+      forwardHeaders.set(key, val);
+      hasForwardHeaders = true;
+    }
+  }
+
+  const fetchInit = {
+    method: request.method,
+    redirect: 'follow',
+    cf: {
+      cacheEverything: true,
+      cacheTtl,
+    },
+  };
+  if (hasForwardHeaders) {
+    fetchInit.headers = forwardHeaders;
+  }
+
   try {
-    const upstreamResp = await fetch(upstreamUrl, {
-      method: request.method,
-      redirect: 'follow',
-      cf: {
-        cacheEverything: true,
-        cacheTtl,
-      },
-    });
+    const upstreamResp = await fetch(upstreamUrl, fetchInit);
 
     const respHeaders = new Headers(upstreamResp.headers);
+    respHeaders.delete('set-cookie');
+    respHeaders.delete('set-cookie2');
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       respHeaders.set(k, v);
     }
     if (upstreamResp.ok || upstreamResp.status === 304) {
       respHeaders.set('Cache-Control', cacheControl);
     }
+    if (canUseEdgeCache) {
+      respHeaders.set('X-Edge-Cache', 'MISS');
+    }
 
     const respBody =
-      upstreamResp.status === 204 || upstreamResp.status === 304 ? null : upstreamResp.body;
+      upstreamResp.status === 204 || upstreamResp.status === 304 || request.method === 'HEAD'
+        ? null
+        : upstreamResp.body;
 
-    return new Response(respBody, {
+    const finalResp = new Response(respBody, {
       status: upstreamResp.status,
       headers: respHeaders,
     });
+
+    if (canUseEdgeCache && cacheKey && request.method === 'GET' && upstreamResp.status === 200) {
+      scheduleCachePut(context, edgeCache, cacheKey, finalResp.clone());
+    }
+
+    return finalResp;
   } catch (err) {
     return new Response(`HF CDN Proxy Error: ${String(err)}`, {
       status: 502,

@@ -47,9 +47,23 @@ export interface UniversalLoadedSource {
   folios?: FolioPreviewItem[];
 }
 
+const MAX_SOURCE_MEM_CACHE = 40;
+const MAX_JSON_SHARD_MEM_CACHE = 12;
+const MAX_IIIF_FOLIOS_MEM_CACHE = 40;
+const UNIVERSAL_DATA_CACHE_BUCKET = 'sarva-dharani-data-v1';
+
 const sourceMemCache = new Map<string, Promise<UniversalLoadedSource>>();
 const jsonShardMemCache = new Map<string, Promise<unknown>>();
 const iiifFoliosMemCache = new Map<string, Promise<FolioPreviewItem[]>>();
+
+function lruSetBounded<T>(map: Map<string, T>, key: string, value: T, maxSize: number): void {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
 
 const CORS_FRIENDLY_HOSTS = [
   'raw.githubusercontent.com',
@@ -83,19 +97,45 @@ function isSpaIndexHtmlFallback(text: string): boolean {
 
 async function fetchJsonOnce<T>(url: string): Promise<T | null> {
   let p = jsonShardMemCache.get(url);
-  if (!p) {
-    p = fetch(url)
-      .then(async (r) => {
-        if (!r.ok) return null;
-        const ct = (r.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html')) return null;
-        return (await r.json()) as unknown;
-      })
-      .catch(() => null);
+  if (p) {
+    // Refresh LRU order
+    jsonShardMemCache.delete(url);
     jsonShardMemCache.set(url, p);
+  } else {
+    p = (async () => {
+      let cache: Cache | null = null;
+      if (typeof caches !== 'undefined' && typeof window !== 'undefined' && url.startsWith('/data/')) {
+        try {
+          cache = await caches.open(UNIVERSAL_DATA_CACHE_BUCKET);
+          const hit = await cache.match(url);
+          if (hit) {
+            const ct = (hit.headers.get('content-type') || '').toLowerCase();
+            if (!ct.includes('text/html')) {
+              return (await hit.json()) as unknown;
+            }
+          }
+        } catch {
+          cache = null;
+        }
+      }
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) return null;
+      const cloneForCache = cache && typeof r.clone === 'function' ? r.clone() : null;
+      const parsed = (await r.json()) as unknown;
+      if (cache && cloneForCache) {
+        cache.put(url, cloneForCache).catch(() => {});
+      }
+      return parsed;
+    })().catch(() => null);
+    lruSetBounded(jsonShardMemCache, url, p, MAX_JSON_SHARD_MEM_CACHE);
   }
   return (await p) as T | null;
 }
+
+void MAX_SOURCE_MEM_CACHE;
+void MAX_IIIF_FOLIOS_MEM_CACHE;
 
 async function fetchTextWithProxyFallback(rawUrl: string): Promise<string> {
   const isHttpOnly = /^http:\/\//i.test(rawUrl);
@@ -297,7 +337,7 @@ async function loadIiifManifestFolios(
         return [];
       }
     })();
-    iiifFoliosMemCache.set(cacheKey, p);
+    lruSetBounded(iiifFoliosMemCache, cacheKey, p, MAX_IIIF_FOLIOS_MEM_CACHE);
   }
   return p;
 }
@@ -2317,7 +2357,7 @@ export function loadUniversalOriginalSource(
   if (!p) {
     p = loadSpecificSource(ref, entry);
     p.catch(() => sourceMemCache.delete(cacheKey));
-    sourceMemCache.set(cacheKey, p);
+    lruSetBounded(sourceMemCache, cacheKey, p, MAX_SOURCE_MEM_CACHE);
   }
   return p;
 }

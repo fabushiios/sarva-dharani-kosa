@@ -18,7 +18,9 @@ import {
   Layers,
   Package,
 } from 'lucide-react';
-import '../../styles/shareModal.css';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/shareModal.css');
+}
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import type {
   AudioEngineMode,
@@ -52,11 +54,12 @@ import {
   isClassicalChineseOnlyEntry,
   isFangshanReconstructedChantableEntry,
 } from '../../core/provenance/fieldProvenance';
+import { getLatestPlaybackSnapshot } from '../audio/usePlaybackSelector';
 
 export interface DharaniShareModalProps {
   entry: DharaniEntry;
   scriptConfig: ScriptVisibilityConfig;
-  playbackState: PlaybackState;
+  playbackState?: PlaybackState;
   initialVerseIndex?: number | null;
   theme: 'light' | 'dark';
   onClose: () => void;
@@ -96,11 +99,12 @@ function yieldToMainThread(): Promise<void> {
 export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   entry,
   scriptConfig,
-  playbackState,
+  playbackState: externalPlaybackState,
   initialVerseIndex = null,
   theme: _theme,
   onClose,
 }) => {
+  const playbackState = externalPlaybackState ?? getLatestPlaybackSnapshot();
   const [mobilePane, setMobilePane] = useState<'controls' | 'preview'>('preview');
   const [ratio, setRatio] = useState<PosterAspectRatio>('9:16');
   const [posterTheme, setPosterTheme] = useState<PosterThemeId>(DEFAULT_POSTER_THEME);

@@ -38,7 +38,7 @@ import {
 } from '../databases/databaseCatalog';
 import { citedCanonIds } from '../sources/citationCheck';
 import { stripShortHanAnnotations } from '../sources/textAlignment';
-import { foldCjkPhonetic, foldCjkVariant } from '../search/cjkFold';
+import { foldCjkPhonetic, foldCjkVariant, isCjkPhoneticFoldLoaded } from '../search/cjkFold';
 import {
   ANTHOLOGY_CANON_ID_SET,
   normalizeConcordanceLiteral,
@@ -137,69 +137,8 @@ function normalizeMeritLatin(raw: string): string {
  * Buddhist stone-carving / woodblock / variant orthography normalizations beyond Unihan_Variants
  * (especially Fangshan F28n1071 stone variants & traditional dhāraṇī translation synonyms).
  */
-const BUDDHIST_ORTHO_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/陁/g, '陀'],
-  [/𡰱/g, '尼'],
-  [/𦙘/g, '胝'],
-  [/𢙣/g, '恶'],
-  [/㝵/g, '碍'],
-  [/尒/g, '尔'],
-  [/塲/g, '场'],
-  [/摠/g, '总'],
-  [/呪/g, '咒'],
-  [/毘/g, '毗'],
-  [/祕/g, '秘'],
-  [/藏|蔵/g, '藏'],
-  [/軍茶利|军茶利/g, '军吒利'],
-  [/馬首|马首/g, '马头'],
-  [/觀世音|观世音/g, '观自在'],
-  [/毗俱知/g, '毗俱胝'],
-  [/末利支|摩里支/g, '摩利支'],
-  [/烏芻澁麼|乌刍涩么|烏樞瑟摩|乌枢瑟摩/g, '乌枢沙摩'],
-  [/阿吒婆𤘽|阿吒婆拘/g, '阿吒薄俱'],
-  [/頻那夜迦|频那夜迦/g, '毗那夜迦'],
-  [/蘘麌哩曳|常瞿利/g, '穰麌梨'],
-  [/曼殊室利/g, '文殊师利'],
-  [/悉怛多般怛[羅罗囉啰]|悉怛多鉢怛[羅罗囉啰]|薩怛多般怛[羅罗囉啰]|萨怛多般怛[羅罗囉啰]/g, '悉怛多钵怛啰'],
-];
-
-function foldBuddhistZh(raw: string): string {
-  if (!raw) return '';
-  let s = foldCjkVariant(raw.normalize('NFKC'));
-  for (let i = 0; i < BUDDHIST_ORTHO_REPLACEMENTS.length; i++) {
-    s = s.replace(BUDDHIST_ORTHO_REPLACEMENTS[i][0], BUDDHIST_ORTHO_REPLACEMENTS[i][1]);
-  }
-  return s;
-}
-
-const WRAPPER_PREFIX_RE =
-  /^(?:佛说|圣|大乘|别译|重译|又|唐|宋|隋|元|明|清|西天译经三藏|三藏[^译]*译)+/;
-const TRANSLATOR_SUFFIX_RE = /(?:三藏[^译]*译|奉诏译|沙门[^译]*译|法师[^译]*译)$/;
-const DHARANI_GENRE_SUFFIX_RE =
-  /(?:大陀罗尼经|总持陀罗尼经|陀罗尼神咒经|陀罗尼咒经|陀罗尼经|神咒心经|神咒经|真言经|念诵仪轨法|念诵仪轨|修行仪轨|成就仪轨|仪轨经|念诵法|仪轨|大陀罗尼|根本陀罗尼|随心陀罗尼|大心陀罗尼|小心陀罗尼|心陀罗尼|陀罗尼咒|陀罗尼|根本真言|随心真言|大心真言|心真言|大真言|真言王|真言|大神咒|大明咒|神咒|大心咒|心咒|大咒|明咒|咒王|咒心|咒|大明妃|明妃|大明|法要|经)$/;
-
-/**
- * Normalizes a Chinese dhāraṇī or sūtra title into its distinctive core lexical stem
- * (e.g. `【DB1·房山石经】菩提塲莊嚴・心陁羅尼` -> `菩提场庄严`).
- */
-export function normalizeMeritCoreStem(raw: string): string {
-  if (!raw) return '';
-  let s = raw
-    .replace(/【[^】]+】/g, '')
-    .replace(/^[A-Z]{1,2}\d{2,3}n[0-9A-Za-z]+\s*/g, '')
-    .replace(/[（(][^）)]*[）)]/g, '')
-    .replace(/[《》「」『』〈〉·・\s\-—:：,，。；;、/]+/g, '');
-  s = foldBuddhistZh(s);
-  s = s.replace(TRANSLATOR_SUFFIX_RE, '');
-  s = s.replace(WRAPPER_PREFIX_RE, '');
-  // Peel up to 2 layered genre suffixes (e.g. "陀罗尼经" -> "", "心陀罗尼" -> "")
-  for (let i = 0; i < 2; i++) {
-    const next = s.replace(DHARANI_GENRE_SUFFIX_RE, '');
-    if (next === s || Array.from(next).length < 2) break;
-    s = next;
-  }
-  return s.trim();
-}
+import { foldBuddhistZh, normalizeMeritCoreStem } from './meritCoreStem';
+export { normalizeMeritCoreStem };
 
 /**
  * Overly broad Buddhist stems that appear across dozens of unrelated scriptures
@@ -1257,6 +1196,7 @@ interface CompiledMeritLinkIndex {
   catalogMap: Map<string, CanonCatalogItem>;
   dharaniByExactStem: Map<string, IndexedDharaniTargetName[]>;
   dharaniLongNames: IndexedDharaniTargetName[];
+  dharaniLongByGram2: Map<string, number[]>;
   sutraTitleByStem: Map<string, string[]>;
   longSutraTitleStems: Array<{ stem: string; cids: string[] }>;
   canonTitleById: Map<string, string>;
@@ -1307,6 +1247,7 @@ function getOrBuildMeritLinkIndex(
   const catalogMap = new Map<string, CanonCatalogItem>();
   const dharaniByExactStem = new Map<string, IndexedDharaniTargetName[]>();
   const dharaniLongNames: IndexedDharaniTargetName[] = [];
+  const dharaniLongByGram2 = new Map<string, number[]>();
   const sutraTitleByStem = new Map<string, string[]>();
   const canonTitleById = new Map<string, string>();
 
@@ -1346,7 +1287,16 @@ function getOrBuildMeritLinkIndex(
         stemCpLen,
         foldedFull: foldBuddhistZh(trimmed).replace(/\s+/g, ''),
       };
-      if (stemCpLen >= 4) dharaniLongNames.push(rec);
+      if (stemCpLen >= 4) {
+        const longIdx = dharaniLongNames.length;
+        dharaniLongNames.push(rec);
+        for (let pos = 0; pos <= stem.length - 2; pos++) {
+          const g = stem.slice(pos, pos + 2);
+          let arr = dharaniLongByGram2.get(g);
+          if (!arr) dharaniLongByGram2.set(g, [longIdx]);
+          else if (arr[arr.length - 1] !== longIdx) arr.push(longIdx);
+        }
+      }
       const list = dharaniByExactStem.get(stem);
       if (list) list.push(rec);
       else dharaniByExactStem.set(stem, [rec]);
@@ -1408,6 +1358,7 @@ function getOrBuildMeritLinkIndex(
     catalogMap,
     dharaniByExactStem,
     dharaniLongNames,
+    dharaniLongByGram2,
     sutraTitleByStem,
     longSutraTitleStems,
     canonTitleById,
@@ -1740,7 +1691,7 @@ interface CandidateMatch {
  * Extracts distinctive folded Chinese phonetic string for cross-witness mantra bridging
  * (strips universal stock framing like namaḥ samantabuddhānāṃ / oṃ / svāhā).
  */
-const STOCK_BRIDGE_FRAMING: RegExp[] = [
+const RAW_STOCK_BRIDGE_FRAMING: string[] = [
   '曩莫三曼多母馱南',
   '南無三滿哆母馱喃',
   '曩莫三曼多沒馱南',
@@ -1753,15 +1704,31 @@ const STOCK_BRIDGE_FRAMING: RegExp[] = [
   '娑嚩賀',
   '娑婆訶',
   '薩婆訶',
-].map((s) => new RegExp(foldCjkPhonetic(s), 'g'));
+];
+
+let cachedBridgeFraming: RegExp[] | null = null;
+let cachedBridgePhonReady = false;
+let cachedBridgeOm = '';
+
+function getStockBridgeFraming(): { patterns: RegExp[]; om: string } {
+  const phonReady = isCjkPhoneticFoldLoaded();
+  if (!cachedBridgeFraming || (!cachedBridgePhonReady && phonReady)) {
+    cachedBridgeFraming = RAW_STOCK_BRIDGE_FRAMING.map(
+      (s) => new RegExp(foldCjkPhonetic(s), 'g')
+    );
+    cachedBridgeOm = foldCjkPhonetic('唵');
+    cachedBridgePhonReady = phonReady;
+  }
+  return { patterns: cachedBridgeFraming, om: cachedBridgeOm };
+}
 
 function extractDistinctiveHanPhon(raw: string): string {
   if (!raw) return '';
   const hanOnly = (stripShortHanAnnotations(raw).match(/\p{Script=Han}/gu) || []).join('');
   if (hanOnly.length < 10) return '';
   let phon = foldCjkPhonetic(hanOnly);
-  for (const re of STOCK_BRIDGE_FRAMING) phon = phon.replace(re, '');
-  const om = foldCjkPhonetic('唵');
+  const { patterns, om } = getStockBridgeFraming();
+  for (let i = 0; i < patterns.length; i++) phon = phon.replace(patterns[i], '');
   if (phon.startsWith(om) && phon.length > om.length + 6) phon = phon.slice(om.length);
   return phon;
 }
@@ -1968,10 +1935,17 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
       }
     }
 
-    // Sub-stem containment on distinctive >= 4-char Buddhist dhāraṇī names (pre-filtered list!)
+    // Sub-stem containment on distinctive >= 4-char Buddhist dhāraṇī names (2-gram indexed!)
     if (entryStemCp >= 4) {
+      const candSet = new Set<number>();
+      for (let pos = 0; pos <= entryStem.length - 2; pos++) {
+        const list = idx.dharaniLongByGram2.get(entryStem.slice(pos, pos + 2));
+        if (list) {
+          for (let k = 0; k < list.length; k++) candSet.add(list[k]);
+        }
+      }
       const longList = idx.dharaniLongNames;
-      for (let i = 0; i < longList.length; i++) {
+      for (const i of candSet) {
         const h = longList[i];
         if (h.stem === entryStem) continue;
         const hLen = h.stemCpLen;

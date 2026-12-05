@@ -1597,7 +1597,13 @@ class SanskritTTSEngine:
             raise FileNotFoundError(f"Missing required Sanskrit ONNX model: {onnx_path}")
         so = ort.SessionOptions()
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        so.intra_op_num_threads = max(2, os.cpu_count() or 2)
+        env_threads = (
+            os.environ.get("ORT_INTRA_OP_THREADS") or os.environ.get("OMP_NUM_THREADS") or ""
+        ).strip()
+        if env_threads.isdigit() and int(env_threads) > 0:
+            so.intra_op_num_threads = int(env_threads)
+        else:
+            so.intra_op_num_threads = max(2, min(4, os.cpu_count() or 2))
         so.inter_op_num_threads = 1
         so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         return ort.InferenceSession(str(onnx_path), sess_options=so, providers=["CPUExecutionProvider"])

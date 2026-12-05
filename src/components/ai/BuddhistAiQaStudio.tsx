@@ -7,6 +7,9 @@
  *   - Streams tokens from the Hugging Face Space API (with automatic 20-min keep-alive & customizable Space endpoint)
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/buddhistAiQa.css');
+}
 import {
   Sparkles,
   Send,

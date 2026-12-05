@@ -1,0 +1,97 @@
+name: Deploy Beta / Staging (测试版) to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - beta
+      - staging
+  workflow_dispatch:
+    inputs:
+      branch_alias:
+        description: 'Cloudflare Pages Preview Branch Alias (never production/main)'
+        required: false
+        default: 'beta'
+      project_name:
+        description: 'Cloudflare Pages 项目名称 (CF_PAGES_PROJECT)'
+        required: false
+        default: 'sarva-dharani-kosa'
+
+concurrency:
+  group: cf-pages-beta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-cloudflare-beta:
+    name: Build & Deploy Beta Preview (测试版) to Cloudflare Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Guard against overwriting production branch
+        env:
+          INPUT_ALIAS: ${{ github.event.inputs.branch_alias || '' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          BETA_BRANCH="${INPUT_ALIAS:-${REF_NAME}}"
+          if [ -z "${BETA_BRANCH}" ]; then
+            BETA_BRANCH="beta"
+          fi
+          case "${BETA_BRANCH}" in
+            production|main|master)
+              echo "❌ Refusing to deploy beta preview to protected/production alias: ${BETA_BRANCH}" >&2
+              exit 1
+              ;;
+          esac
+          echo "BETA_BRANCH=${BETA_BRANCH}" >> "${GITHUB_ENV}"
+          echo "✅ Target Cloudflare Pages preview branch alias: ${BETA_BRANCH}"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check & verify edge/core invariants
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: |
+          npx tsc --noEmit -p .
+          npx vitest run tests/unit/scripture-translations.test.ts tests/unit/tier5-platform-integration.test.ts tests/unit/neural-api-first-visit.test.ts
+
+      - name: Generate cloud corpus shards & build Beta bundle
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+          VITE_HF_MODEL_BASE_URL: https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main
+          VITE_HF_TTS_API_URL: https://bhrum108-sarva-dharani-kosa-tts-api.hf.space
+        run: |
+          npx tsx scripts/build_cloud_corpus_shards.ts
+          npm run build
+          find dist -type f -size +24M -delete || true
+
+      - name: Deploy Beta Preview to Cloudflare Pages (isolated preview branch)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PROJECT_NAME: ${{ github.event.inputs.project_name || 'sarva-dharani-kosa' }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "❌ CLOUDFLARE_API_TOKEN secret is not configured." >&2
+            exit 1
+          fi
+          npx --yes wrangler pages deploy dist \
+            --project-name="${CF_PROJECT_NAME}" \
+            --branch="${BETA_BRANCH}" \
+            --commit-dirty=true
+          {
+            echo "## 🚀 Cloudflare Pages Beta Preview Deployed"
+            echo ""
+            echo "- **Preview Branch Alias**: \`${BETA_BRANCH}\`"
+            echo "- **Beta URL**: https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev"
+            echo "- **Edge Functions & Headers**: Active (\`functions/**\`, \`dist/_headers\`, \`sw.js\`)"
+            echo "- **Production Isolation**: \`sarvakosa.com\` (\`--branch=production\`) untouched"
+          } >> "${GITHUB_STEP_SUMMARY}"

@@ -1,4 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/originalReader.css');
+}
 import {
   ExternalLink,
   Loader2,
@@ -48,7 +51,6 @@ import {
 } from '../../core/links/mantraWikiLinkEngine';
 import { hasEntryCompleteOriginalSanskrit } from '../../core/provenance/fieldProvenance';
 import {
-  loadMeritsFullIndex,
   lookupFullMerit,
   type MeritsIndexPayload,
   type ScriptureMeritProfile,
@@ -121,7 +123,7 @@ export interface InlineOriginalTextPanelProps {
   initialTranslationResult?: ScriptureTranslationLoadResult | null;
 }
 
-const INITIAL_PARA_LIMIT = 240;
+const INITIAL_PARA_LIMIT = 80;
 
 interface LocatedSectionInfo {
   match: SpanMatch | null;
@@ -497,12 +499,13 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const [loading, setLoading] = useState<boolean>(false);
   const [scopeMode, setScopeMode] = useState<'section' | 'full'>('section');
   const [inTextQuery, setInTextQuery] = useState<string>('');
+  const deferredInTextQuery = useDeferredValue(inTextQuery);
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
   const [paraLimit, setParaLimit] = useState<number>(
-    entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT
+    entry.verses.length === 0 ? 100 : INITIAL_PARA_LIMIT
   );
+  const loadMoreParaSentinelRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
-  const [localMeritIndex, setLocalMeritIndex] = useState<MeritsIndexPayload | null>(null);
   const [showMeritMarks, setShowMeritMarks] = useState<boolean>(true);
   const [meritCursor, setMeritCursor] = useState<number>(0);
   const [focusedMeritTarget, setFocusedMeritTarget] = useState<{
@@ -651,28 +654,37 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     saveScriptureBilingual(next);
   };
 
+  const [localMeritProfile, setLocalMeritProfile] = useState<ScriptureMeritProfile | null>(null);
+
   useEffect(() => {
     if (externalMeritProfile !== undefined && externalMeritIndex !== undefined) return;
-    loadMeritsFullIndex()
-      .then(setLocalMeritIndex)
+    let cancelled = false;
+    import('../../services/corpus/meritsService')
+      .then((m) => m.loadMeritsEntry(entry.id, entry.provenance.cbetaId))
+      .then((profile) => {
+        if (!cancelled) setLocalMeritProfile(profile);
+      })
       .catch(() => {});
-  }, [externalMeritProfile, externalMeritIndex]);
+    return () => {
+      cancelled = true;
+    };
+  }, [externalMeritProfile, externalMeritIndex, entry.id, entry.provenance.cbetaId]);
 
-  const effectiveMeritIndex = externalMeritIndex ?? localMeritIndex;
+  const effectiveMeritIndex = externalMeritIndex ?? null;
 
   const resolvedMeritProfile = useMemo(
     () =>
       externalMeritProfile !== undefined
         ? externalMeritProfile
-        : lookupFullMerit(effectiveMeritIndex, entry.id, entry.provenance.cbetaId),
-    [externalMeritProfile, effectiveMeritIndex, entry.id, entry.provenance.cbetaId]
+        : localMeritProfile ?? lookupFullMerit(effectiveMeritIndex, entry.id, entry.provenance.cbetaId),
+    [externalMeritProfile, localMeritProfile, effectiveMeritIndex, entry.id, entry.provenance.cbetaId]
   );
 
   useEffect(() => {
     setSelected(firstReadable);
     setScopeMode('section');
     setInTextQuery('');
-    setParaLimit(entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT);
+    setParaLimit(entry.verses.length === 0 ? 100 : INITIAL_PARA_LIMIT);
     setMeritCursor(0);
     setFocusedMeritTarget(null);
     setPendingMeritScroll(null);
@@ -901,10 +913,19 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     return alignScriptureParagraphs(loaded.paragraphs, activeTranslation.paragraphs);
   }, [loaded, isShowingTranslation, activeTranslation]);
 
-  const simplifiedParagraphs = useMemo(() => {
-    if (!loaded || !isShowingSimplified) return null;
-    return loaded.paragraphs.map((p) => convertTradToSimp(p.text));
-  }, [loaded, isShowingSimplified]);
+  const simplifiedParaCache = useMemo(() => new Map<number, string>(), [loaded]);
+  const getSimplifiedPara = useCallback(
+    (idx: number): string | null => {
+      if (!loaded || !isShowingSimplified) return null;
+      const cached = simplifiedParaCache.get(idx);
+      if (cached !== undefined) return cached;
+      const raw = loaded.paragraphs[idx]?.text ?? '';
+      const converted = convertTradToSimp(raw);
+      simplifiedParaCache.set(idx, converted);
+      return converted;
+    },
+    [loaded, isShowingSimplified, simplifiedParaCache]
+  );
 
   const located = useMemo(
     () => (loaded && ref ? locateEntrySectionInParagraphs(entry, ref, loaded.paragraphs) : null),
@@ -956,7 +977,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       located.sectionEnd - located.sectionStart < loaded.paragraphs.length
   );
 
-  const effectiveScope = canUseSectionSlice && !inTextQuery.trim() ? scopeMode : 'full';
+  const effectiveScope = canUseSectionSlice && !deferredInTextQuery.trim() ? scopeMode : 'full';
 
   useEffect(() => {
     if (effectiveScope === 'full' && located && located.firstPara >= paraLimit) {
@@ -1032,7 +1053,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
   const filteredIndexedParagraphs = useMemo(() => {
     if (!loaded) return [];
-    const q = inTextQuery.trim().toLowerCase();
+    const q = deferredInTextQuery.trim().toLowerCase();
     const qLit = q ? normalizeLiteralSearchText(q) : '';
     const out: Array<{ p: CbetaFullParagraph; idx: number }> = [];
 
@@ -1055,8 +1076,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
         if (alignedParagraphs) {
           const transText = alignedParagraphs[idx]?.displayText ?? p.text;
           hay = bilingual ? `${transText} ${p.text} ${extra}` : `${transText} ${extra}`;
-        } else if (simplifiedParagraphs) {
-          hay = `${simplifiedParagraphs[idx] ?? p.text} ${p.text} ${extra}`;
+        } else if (isShowingSimplified) {
+          hay = `${getSimplifiedPara(idx) ?? p.text} ${p.text} ${extra}`;
         } else {
           hay = `${p.text} ${extra}`;
         }
@@ -1074,9 +1095,10 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     loaded,
     located,
     effectiveScope,
-    inTextQuery,
+    deferredInTextQuery,
     alignedParagraphs,
-    simplifiedParagraphs,
+    isShowingSimplified,
+    getSimplifiedPara,
     bilingual,
     activeTranslation,
   ]);
@@ -1095,10 +1117,34 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     return findSanskritLinksForEntry(entry, allEntries, 4);
   }, [shouldEnableSanskritWikiLinks, entry, allEntries]);
 
+  const effectiveParaLimit =
+    typeof window === 'undefined' ? filteredIndexedParagraphs.length : paraLimit;
   const displayedParagraphs = useMemo(
-    () => filteredIndexedParagraphs.slice(0, paraLimit),
-    [filteredIndexedParagraphs, paraLimit]
+    () => filteredIndexedParagraphs.slice(0, effectiveParaLimit),
+    [filteredIndexedParagraphs, effectiveParaLimit]
   );
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof IntersectionObserver === 'undefined' ||
+      filteredIndexedParagraphs.length <= paraLimit
+    ) {
+      return;
+    }
+    const sentinel = loadMoreParaSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((item) => item.isIntersecting)) {
+          setParaLimit((prev) => Math.min(filteredIndexedParagraphs.length, prev + 120));
+        }
+      },
+      { rootMargin: '420px 0px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filteredIndexedParagraphs.length, paraLimit]);
 
   // Ref-held timer prevents clearing pendingMeritScroll from canceling the scroll timeout
   useEffect(() => {
@@ -1227,8 +1273,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           p.kind === 'head' ? 'h' : p.kind === 'dharani' ? 'd' : 't';
         const displayText = alignedParagraphs
           ? (alignedParagraphs[idx]?.displayText ?? p.text)
-          : simplifiedParagraphs
-            ? (simplifiedParagraphs[idx] ?? p.text)
+          : isShowingSimplified
+            ? (getSimplifiedPara(idx) ?? p.text)
             : p.text;
         return {
           idx,
@@ -1902,7 +1948,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               const meritSummaryTooltip =
                 resolvedMeritProfile?.shortSummaryZh || resolvedMeritProfile?.summaryZh;
               const aligned = alignedParagraphs ? alignedParagraphs[idx] : null;
-              const simpText = simplifiedParagraphs ? simplifiedParagraphs[idx] : null;
+              const simpText = isShowingSimplified ? getSimplifiedPara(idx) : null;
 
               const inlineLinkStrip =
                 paraLinks && paraLinks.length > 0 && onOpenWikiLinkEntry ? (
@@ -2373,23 +2419,30 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
             })
           )}
 
-          {filteredIndexedParagraphs.length > paraLimit && (
-            <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem' }} dir="ltr">
-              <button
-                type="button"
-                className="btn-scholarly"
-                onClick={() => setParaLimit((n) => n + 240)}
-              >
-                继续展开 240 段（剩余 {filteredIndexedParagraphs.length - paraLimit} 段）
-              </button>
-              <button
-                type="button"
-                className="btn-scholarly"
-                onClick={() => setParaLimit(filteredIndexedParagraphs.length)}
-              >
-                展开全部 ({filteredIndexedParagraphs.length} 段)
-              </button>
-            </div>
+          {filteredIndexedParagraphs.length > displayedParagraphs.length && (
+            <>
+              <div
+                ref={loadMoreParaSentinelRef}
+                aria-hidden="true"
+                style={{ height: '1px', width: '100%' }}
+              />
+              <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem' }} dir="ltr">
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  onClick={() => setParaLimit((n) => n + 160)}
+                >
+                  继续展开 160 段（剩余 {filteredIndexedParagraphs.length - displayedParagraphs.length} 段）
+                </button>
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  onClick={() => setParaLimit(filteredIndexedParagraphs.length)}
+                >
+                  展开全部 ({filteredIndexedParagraphs.length} 段)
+                </button>
+              </div>
+            </>
           )}
         </div>
       )}

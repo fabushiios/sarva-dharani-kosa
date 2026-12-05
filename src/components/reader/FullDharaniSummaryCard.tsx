@@ -111,6 +111,9 @@ function extractStrictOriginalSiddhamForVerse(
   return null;
 }
 
+const SUMMARY_FOLD_THRESHOLD = 32;
+const SUMMARY_INITIAL_VERSES = 16;
+
 const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   entry,
   config,
@@ -125,10 +128,27 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
+  const [expandedFullSummary, setExpandedFullSummary] = useState(false);
 
   useEffect(() => {
     setShowAllStoneTokens(false);
+    setExpandedFullSummary(false);
   }, [entry.id]);
+
+  const isBrowser = typeof window !== 'undefined';
+  const playbackPastInitialFold =
+    activeVerseIndex !== null &&
+    entry.verses.length > SUMMARY_FOLD_THRESHOLD &&
+    activeVerseIndex > (entry.verses[SUMMARY_INITIAL_VERSES - 1]?.index ?? 0);
+  const isSummaryFolded =
+    isBrowser &&
+    !expandedFullSummary &&
+    !playbackPastInitialFold &&
+    entry.verses.length > SUMMARY_FOLD_THRESHOLD;
+  const displayedVerses = useMemo(
+    () => (isSummaryFolded ? entry.verses.slice(0, SUMMARY_INITIAL_VERSES) : entry.verses),
+    [entry.verses, isSummaryFolded]
+  );
 
   const chineseOnlyEntry = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const isFangshanReconstructed = useMemo(
@@ -170,7 +190,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       const strictStoneSiddhamItems: StrictStoneSiddhamItem[] = [];
       let strictStoneMatchedTokenCount = 0;
 
-      entry.verses.forEach((v, idx) => {
+      displayedVerses.forEach((v, idx) => {
         const t = v.classicalTranslitZh?.trim() || '';
         if (t) {
           classicalZhItems.push({ verseId: v.id, verseIndex: v.index, verseArrayIdx: idx, text: t });
@@ -203,7 +223,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         modernPhoneticFull: '',
         devanagariFull: '',
         iastFull: '',
-        classicalZhFull: formatNumberedPlainSummary(classicalZhItems),
+        classicalZhFull: isSummaryFolded ? '' : formatNumberedPlainSummary(classicalZhItems),
         ipaFull: '',
         meaningZhFull: '',
         meaningEnFull: '',
@@ -219,7 +239,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     const meaningZhItems: SummaryVerseItem[] = [];
     const meaningEnItems: SummaryVerseItem[] = [];
 
-    entry.verses.forEach((v, idx) => {
+    displayedVerses.forEach((v, idx) => {
       const eff = resolveEffectiveVerseFields(v, config.showPhoneticIastBracket);
       const pushIfNonEmpty = (arr: SummaryVerseItem[], raw: string) => {
         const cleaned = raw.trim();
@@ -249,7 +269,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       if (config.showMeaningEn) pushIfNonEmpty(meaningEnItems, eff.meaningEn);
     });
 
-    const ipaNumbered = formatNumberedPlainSummary(ipaItems);
+    const ipaNumbered = isSummaryFolded ? '' : formatNumberedPlainSummary(ipaItems);
 
     return {
       siddhamItems,
@@ -262,17 +282,18 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       meaningEnItems,
       strictStoneSiddhamItems: [] as StrictStoneSiddhamItem[],
       strictStoneMatchedTokenCount: 0,
-      siddhamFull: formatNumberedPlainSummary(siddhamItems),
-      modernPhoneticFull: formatNumberedPlainSummary(modernPhoneticItems),
-      devanagariFull: formatNumberedPlainSummary(devanagariItems),
-      iastFull: formatNumberedPlainSummary(iastItems),
-      classicalZhFull: formatNumberedPlainSummary(classicalZhItems),
+      siddhamFull: isSummaryFolded ? '' : formatNumberedPlainSummary(siddhamItems),
+      modernPhoneticFull: isSummaryFolded ? '' : formatNumberedPlainSummary(modernPhoneticItems),
+      devanagariFull: isSummaryFolded ? '' : formatNumberedPlainSummary(devanagariItems),
+      iastFull: isSummaryFolded ? '' : formatNumberedPlainSummary(iastItems),
+      classicalZhFull: isSummaryFolded ? '' : formatNumberedPlainSummary(classicalZhItems),
       ipaFull: ipaNumbered ? `/${ipaNumbered}/` : '',
-      meaningZhFull: formatNumberedPlainSummary(meaningZhItems),
-      meaningEnFull: formatNumberedPlainSummary(meaningEnItems),
+      meaningZhFull: isSummaryFolded ? '' : formatNumberedPlainSummary(meaningZhItems),
+      meaningEnFull: isSummaryFolded ? '' : formatNumberedPlainSummary(meaningEnItems),
     };
   }, [
-    entry.verses,
+    displayedVerses,
+    isSummaryFolded,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
@@ -305,7 +326,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     ];
     for (const [field, enabled] of fieldEnabled) {
       if (!enabled || provSummary.byField[field] !== 'mixed') continue;
-      out[field] = entry.verses
+      out[field] = displayedVerses
         .map((v, idx) => ({
           verse: v,
           idx,
@@ -317,7 +338,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     }
     return out;
   }, [
-    entry.verses,
+    displayedVerses,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
@@ -456,7 +477,16 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
               id="copy-all-six-summary-btn"
               type="button"
               className="btn-scholarly"
-              onClick={() => handleCopy('classical-only', combined.classicalZhFull)}
+              onClick={() => {
+                const fullClassical =
+                  combined.classicalZhFull ||
+                  formatNumberedPlainSummary(
+                    entry.verses
+                      .map((v) => ({ verseIndex: v.index, text: v.classicalTranslitZh?.trim() || '' }))
+                      .filter((it) => Boolean(it.text))
+                  );
+                handleCopy('classical-only', fullClassical);
+              }}
             >
               {copiedKey === 'classical-only' ? <Check size={13} /> : <Copy size={13} />}
               <span>{copiedKey === 'classical-only' ? '已复制全文' : '复制古汉原文'}</span>
@@ -561,6 +591,39 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             {renderItemSegmentedRow(combined.classicalZhItems)}
           </div>
         </div>
+
+        {isBrowser && entry.verses.length > SUMMARY_FOLD_THRESHOLD && (
+          <div
+            className="summary-fold-toggle-bar"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              paddingTop: '0.55rem',
+              borderTop: '1px dashed var(--border-subtle)',
+              fontSize: '0.82rem',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span>
+              {isSummaryFolded
+                ? `为加速首屏渲染，先展示前 ${SUMMARY_INITIAL_VERSES} / ${entry.verses.length} 句（一键复制仍包含全部 ${entry.verses.length} 句）`
+                : `已展开全部 ${entry.verses.length} 句`}
+            </span>
+            <button
+              id="btn-toggle-full-summary"
+              type="button"
+              className={`btn-scholarly ${isSummaryFolded ? 'primary' : ''}`}
+              onClick={() => setExpandedFullSummary((v) => !v)}
+            >
+              {isSummaryFolded
+                ? `展开其余 ${entry.verses.length - SUMMARY_INITIAL_VERSES} 句（共 ${entry.verses.length} 句）`
+                : `收起至前 ${SUMMARY_INITIAL_VERSES} 句`}
+            </button>
+          </div>
+        )}
 
         {/* Obsidian-style smart wiki-links to authentic Sanskrit dhāraṇīs in other databases */}
         {sanskritLinks.length > 0 && onOpenWikiLinkEntry && (
@@ -962,6 +1025,39 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           >
             {renderItemSegmentedRow(combined.meaningEnItems)}
           </div>
+        </div>
+      )}
+
+      {isBrowser && entry.verses.length > SUMMARY_FOLD_THRESHOLD && (
+        <div
+          className="summary-fold-toggle-bar"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.5rem',
+            paddingTop: '0.55rem',
+            borderTop: '1px dashed var(--border-subtle)',
+            fontSize: '0.82rem',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <span>
+            {isSummaryFolded
+              ? `为加速首屏渲染，全咒总览先展示前 ${SUMMARY_INITIAL_VERSES} / ${entry.verses.length} 句（一键复制仍包含全部 ${entry.verses.length} 句）`
+              : `已展开全部 ${entry.verses.length} 句全咒总览`}
+          </span>
+          <button
+            id="btn-toggle-full-summary"
+            type="button"
+            className={`btn-scholarly ${isSummaryFolded ? 'primary' : ''}`}
+            onClick={() => setExpandedFullSummary((v) => !v)}
+          >
+            {isSummaryFolded
+              ? `展开其余 ${entry.verses.length - SUMMARY_INITIAL_VERSES} 句（共 ${entry.verses.length} 句）`
+              : `收起至前 ${SUMMARY_INITIAL_VERSES} 句`}
+          </button>
         </div>
       )}
 
