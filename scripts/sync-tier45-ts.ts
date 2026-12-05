@@ -289,8 +289,20 @@ function cleanDb16All(): number {
   for (const list of [db16.dsbcExtRecords, db16.gretilTeiRecords, db16.dharmaMitraRecords]) {
     for (const r of list) {
       if (!Array.isArray(r.extractedMantrasIast)) continue;
+      const nonHeaderCount = r.extractedMantrasIast.filter(
+        (m) => !/^(?:Title|Source|Published)\s*:/i.test(m.trim())
+      ).length;
       r.extractedMantrasIast = r.extractedMantrasIast
         .map((m) => {
+          const trimmed = m.trim();
+          if (/^(?:Source|Published)\s*:/i.test(trimmed)) {
+            mainChanges++;
+            return '';
+          }
+          if (/^Title\s*:/i.test(trimmed)) {
+            mainChanges++;
+            return nonHeaderCount > 0 ? '' : normalizeSanskritMantraIast(trimmed.replace(/^Title\s*:\s*/i, ''), { stripSigla: true });
+          }
           const cleaned = normalizeSanskritMantraIast(m, { stripSigla: true });
           if (cleaned !== m) mainChanges++;
           return cleaned;

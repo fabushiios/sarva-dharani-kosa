@@ -1269,7 +1269,7 @@
       "cbetaId": "T21n1285",
       "totalSegmentsFetched": 4,
       "extractedMantrasIast": [
-        "Title: Māṇibhadradhāraṇī"
+        "Māṇibhadradhāraṇī"
       ],
       "sourceUrl": "https://dharmamitra.org/text-view?filename=SA_K12_%C4%80gama_M%C4%81%E1%B9%87ibhadradh%C4%81ra%E1%B9%87%C4%AB_Hidas"
     },
@@ -1325,8 +1325,7 @@
       "cbetaId": "T21n1394",
       "totalSegmentsFetched": 4,
       "extractedMantrasIast": [
-        "Title: Sarvakarmāvaraṇaviśodhanī",
-        "Source: Cambridge University Library Ms. Add"
+        "Sarvakarmāvaraṇaviśodhanī"
       ],
       "sourceUrl": "https://dharmamitra.org/text-view?filename=SA_K12_%C4%80gama_Sarvakarm%C4%81vara%E1%B9%87avi%C5%9Bodhan%C4%ABdh%C4%81ra%E1%B9%87%C4%AB"
     },
@@ -1366,7 +1365,6 @@
       "totalSegmentsFetched": 4,
       "extractedMantrasIast": [
         "oṃ suru suru prasuru prasuru tara tara bhara bhara saṃbhara saṃbhara smara smara saṃtarpaya saṃtarpaya sarvapretānāṃ svāhā",
-        "Title: Surūpādhāraṇī",
         "iti surūpā nāma dhāraṇī | |"
       ],
       "sourceUrl": "https://dharmamitra.org/text-view?filename=SA_K12_%C4%80gama_Sur%C5%ABp%C4%81dh%C4%81ra%E1%B9%87%C4%AB"
@@ -1379,7 +1377,7 @@
       "cbetaId": "T21n1356",
       "totalSegmentsFetched": 4,
       "extractedMantrasIast": [
-        "Title: Puṣpakūṭanāmadhāraṇī"
+        "Puṣpakūṭanāmadhāraṇī"
       ],
       "sourceUrl": "https://dharmamitra.org/text-view?filename=SA_K12_%C4%80gama_Pu%E1%B9%A3pak%C5%AB%E1%B9%ADan%C4%81madh%C4%81ra%E1%B9%87%C4%AB-testimonia"
     },
@@ -1391,7 +1389,6 @@
       "cbetaId": "",
       "totalSegmentsFetched": 24,
       "extractedMantrasIast": [
-        "Title: Mahādhāraṇī",
         "udgṛhṇa tvam ānanda imāni mahādhāraṇīmantrapadāni sarvasattvānām arthāya hitāya sukhāya dhāraya | grāhaya | vācaya | manasi kuru | paryavāpnuhi |",
         "tat kasya hetoḥ | durlabhā hy ānanda mahādhāraṇīmantrapadāḥ | durlabhas tathāgatānām arhatāṃ samyaksambuddhānāṃ loke prādurbhāvaḥ | tadyathā | audumbarapuṣpasamam |",
         "yaḥ kaścid ānanda kulaputro vā kuladuhitā vā | imāṃ mahādhāraṇīmantrapadān dhārayiṣyati | vācayiṣyati | grāhayiṣyati | manasi kariṣyati | paryavāpsyati | nāsau śastreṇa kālaṃ kariṣyati | na viṣeṇa nāgninā kālaṃ kariṣyati | na cāsya rājabhayaṃ bhaviṣyati |",
@@ -1619,9 +1616,7 @@
         "oṃ matisthiravajra śrutisthiravajra pratisthiravajra mahāvajra apratihatavajra amoghavajra aihivajra śīghraṃ vajrāya svāhā",
         "oṃ dhara dhara dhiri dhiri dhuru dhuru sarvavajrakulam āvartāya svāhā",
         "tadyathā oṃ hara hara vajra matha matha vajra dhuna dhuna vajra daha daha vajra paca paca vajra dhara dhara vajra dhāraya dhāraya vajra dāruṇa dāruṇa vajra chinda chinda vajra bhinda bhinda vajra hūṃ phaṭ",
-        "oṃ hulu hulu tiṣṭha tiṣṭha bandha bandha hana hana amṛte hūṃ phaṭ",
-        "Title: Vajravidāraṇā dhāraṇī",
-        "Published: Āryavajravidāraṇā Nāma Dhāraṇī, in: Dhīḥ"
+        "oṃ hulu hulu tiṣṭha tiṣṭha bandha bandha hana hana amṛte hūṃ phaṭ"
       ],
       "sourceUrl": "https://dharmamitra.org/text-view?filename=SA_K12_%C4%80gama_Vajravid%C4%81ra%E1%B9%87%C4%81dh%C4%81ra%E1%B9%87%C4%AB"
     }

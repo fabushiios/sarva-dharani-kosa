@@ -36,6 +36,7 @@ import { SANSKRIT_CORE_LEXICON } from '../../src/data/generated/sanskritCoreLexi
 import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import { ALL_GRETIL_MANTRA_RECORDS } from '../../src/data/kosa-generated/gretilAllMantras';
 import { AUTHORITATIVE_GRETIL_RECORDS } from '../../src/data/kosa-generated/gretilAuthRecords';
+import { CORPUS_CACHE_BUCKET } from '../../src/services/corpus/cloudCorpusService';
 import type { DharaniVerse } from '../../src/types/kosaTypes';
 
 const ROOT = process.cwd();
@@ -849,5 +850,29 @@ describe('4. Frontend Linguistic, IPA, Transliteration, Alignment, Provenance & 
     const analysis = analyzeSanskritWord('vidhvaṃsanakarīṃ');
     expect(analysis.meaningZh.length).toBeGreaterThan(2);
     expect(analysis.meaningZh).not.toMatch(/字门|种子字音节/);
+  });
+
+  it('CACHE-BUST & DB16 HEADERS: CORPUS_CACHE_BUCKET >= v23 (invalidates stale v22 lakṣma shards) and DB16 has 0 Title:/Source:/Published: leaks', () => {
+    const ver = Number(CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] || '0');
+    expect(ver).toBeGreaterThanOrEqual(23);
+
+    const db16 = readJson<{
+      dsbcExtRecords?: Array<{ extractedMantrasIast?: string[] }>;
+      gretilTeiRecords?: Array<{ extractedMantrasIast?: string[] }>;
+      dharmaMitraRecords?: Array<{ extractedMantrasIast?: string[] }>;
+    }>('public/data/tier4/db16_sanskrit_tantra_ext.json');
+    const leaked: string[] = [];
+    for (const list of [
+      db16.dsbcExtRecords || [],
+      db16.gretilTeiRecords || [],
+      db16.dharmaMitraRecords || [],
+    ]) {
+      for (const rec of list) {
+        for (const m of rec.extractedMantrasIast || []) {
+          if (/^(?:Title|Source|Published)\s*:/i.test(m.trim())) leaked.push(m);
+        }
+      }
+    }
+    expect(leaked).toEqual([]);
   });
 });
