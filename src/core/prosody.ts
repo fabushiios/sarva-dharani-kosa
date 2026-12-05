@@ -30,9 +30,11 @@ const CONS_SET = new Set(Object.keys(CONS_MATRIX));
 const MOD_SET = new Set(['M', 'H', '~']);
 
 export const VALID_ONSET_PAIRS = new Set([
-  'pr', 'br', 'tr', 'dr', 'kr', 'gr', 'Sr', 'zr', 'sr', 'Pl', 'kl', 'gl', 'Sl',
-  'sv', 'tv', 'dv', 'kv', 'gv', 'zv', 'Sv',
-  'ky', 'gy', 'py', 'by', 'vy', 'ty', 'Dy', 'Sy', 'zy', 'sy', 'hy', 'jy', 'cy',
+  'pr', 'Pr', 'br', 'Br', 'tr', 'Tr', 'dr', 'Dr', 'kr', 'Kr', 'gr', 'Gr', 'Sr', 'zr', 'sr', 'hr',
+  'pl', 'Pl', 'bl', 'kl', 'gl', 'Sl', 'ml',
+  'sv', 'tv', 'Tv', 'dv', 'Dv', 'kv', 'gv', 'zv', 'Sv', 'hv', 'nv',
+  'ky', 'Ky', 'gy', 'Gy', 'py', 'Py', 'by', 'By', 'vy', 'ty', 'Ty', 'dy', 'Dy', 'ny', 'my',
+  'Sy', 'zy', 'sy', 'hy', 'jy', 'cy', 'Cy',
   'kz', 'jY', 'zw', 'zW', 'st', 'sT', 'sp', 'sP', 'sk', 'sK', 'sm', 'sn'
 ]);
 
@@ -150,6 +152,15 @@ export function syllabifySlp1Word(slpWord: string): RawSyllableToken[] {
           cur.onset = c2;
         }
       } else if (cluster.length >= 3) {
+        // Keep indivisible Sanskrit akṣara onsets intact (e.g. lakṣmī -> la|kṣmī, trya, strya, jñy)
+        if (
+          cluster.length === 3 &&
+          (cluster.startsWith('kz') ||
+            cluster.startsWith('jY') ||
+            (VALID_ONSET_PAIRS.has(cluster.slice(0, 2)) && 'yrvl'.includes(cluster[2])))
+        ) {
+          continue;
+        }
         if (cluster[0] === 'r' && 'tkpws'.includes(cluster[1]) && cluster.length >= 4) {
           prev.coda = cluster.slice(0, 2);
           cur.onset = cluster.slice(2);
@@ -184,18 +195,26 @@ export function resolveModifiers(
         mMod += '昂';
         tMod += '僧';
         notes.push('随韵ṃ遇喉音同化为[ŋ]');
-      } else if ('cCjJYSy'.includes(nextOnsetChar)) {
+      } else if ('cCjJY'.includes(nextOnsetChar)) {
         mMod += '恩';
-        tMod += 'ဉ';
+        tMod += '染';
         notes.push('随韵ṃ遇颚音同化为[ɲ]');
-      } else if ('wWqQRtTdDnsz'.includes(nextOnsetChar)) {
+      } else if ('wWqQR'.includes(nextOnsetChar)) {
+        mMod += '恩';
+        tMod += '拏';
+        notes.push('随韵ṃ遇卷舌音同化为[ɳ]');
+      } else if ('tTdDn'.includes(nextOnsetChar)) {
         mMod += '恩';
         tMod += '僧';
-        notes.push('随韵ṃ遇齿/卷舌音同化为[n]');
-      } else {
+        notes.push('随韵ṃ遇齿音同化为[n]');
+      } else if ('pPbBm'.includes(nextOnsetChar)) {
         mMod += '姆';
         tMod += '牟';
         notes.push('随韵ṃ闭唇鼻音[m]');
+      } else {
+        mMod += '昂';
+        tMod += '僧';
+        notes.push('随韵ṃ遇擦音/半元音保持纯鼻化');
       }
     } else {
       mMod += '姆';

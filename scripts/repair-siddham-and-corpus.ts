@@ -38,6 +38,11 @@ import {
 import { AUTHORITATIVE_CBETA_RECORDS } from '../src/data/kosa-generated/cbetaAuthRecords';
 import { AUTHORITATIVE_GRETIL_RECORDS } from '../src/data/kosa-generated/gretilAuthRecords';
 import { ALL_GRETIL_MANTRA_RECORDS } from '../src/data/kosa-generated/gretilAllMantras';
+import {
+  CB_MANUAL_GAIJI_UNIFIED,
+  GAIJI_REGISTRY_PATCHES,
+  lookupCbetaTtErratum,
+} from './lib/cbeta-tt-errata';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,74 +54,9 @@ const GENERATED_DIR = path.join(ROOT_DIR, 'src', 'data', 'generated');
 const KOSA_GEN_DIR = path.join(ROOT_DIR, 'src', 'data', 'kosa-generated');
 
 /* ============================================================================
- * 1. Complete CBETA `#CB*` Gaiji & Composition Resolution Table
+ * 1. Complete CBETA `#CB*` Gaiji & Composition Resolution Table (Unified SSOT)
  * ========================================================================== */
-const CB_GAIJI_OVERRIDES: Record<string, string> = {
-  // Mandatory test invariants in m2-tier1-databases.test.ts:
-  CB08859: '你',
-  CB00576: '𩕳',
-  // All 21 composition-only #CB* IDs in F28n1071.xml verified philologically in context:
-  CB03270: '哩', // [口*(口/口)] -> 哩 (ri)
-  CB07669: '拏', // [去/(冗-几+手)] -> 拏 (ṇa)
-  CB09306: '穰', // [蘘-(口*口)] -> 穰 (jāṃ)
-  CB10324: '發', // [癹-几+口] -> 發 (phaṭ)
-  CB16765: '薩', // [薩-產+(辛/工)] -> 薩 (sa/sarva)
-  CB21942: '淫', // [婬-壬+(工/山)] -> 淫
-  CB22577: '戍', // [戒-廾+人] -> 戍 (śu/śo)
-  CB22870: '齊', // [齒*(〦/米)] -> 齊 (je/jai)
-  CB23120: '羂', // [(网-ㄨ)/(紿-口+月)] -> 羂 (pāśa)
-  CB28744: '幢', // [肆-聿+...] -> 幢 (dhvaja)
-  CB28895: '泮', // [口*泮] -> 泮 (phaṭ)
-  CB28905: '帥', // [(耜-耒)*巿] -> 帥
-  CB28907: '暴', // [日*(田/恭)] -> 暴
-  CB28908: '你', // [(侮-母+小)/也] -> 你 (dya)
-  CB28909: '韈', // [革*薎] -> 韈 (va/cakravarti)
-  CB28910: '發', // [揆-天+(口/又)] -> 發 (phaṭ)
-  CB28911: '鑁', // [鍐-凶+(离-禸)] -> 鑁 (vaṃ)
-  CB28912: '爾', // [((麩-夫)/木)*((美-大)/爾)] -> 爾 (ji/ni)
-  CB28914: '隸', // [口*(隸-木+匕)] -> 隸 (le)
-  CB28915: '毘', // [口*毘] -> 毘 (vi/bi)
-  CB30548: '鑑', // [鑑-皿+金] -> 鑑
-  // Additional composition-only CB IDs in F24/F27/F28 & Taishō:
-  CB22058: '籠', // [口*攏] -> 籠 (bhrūṃ)
-  CB06902: '冑', // [由/日] -> 冑
-  CB00560: '𡀔',
-  CB01060: '叱',
-  CB01211: '𠸪',
-  CB01454: '吒',
-  CB01655: '薩',
-  CB01811: '𡀔',
-  CB02494: '𭌆',
-  CB02641: '嚩',
-  CB03229: '𤚥',
-  CB03363: '𠰢',
-  CB03412: '𠺁',
-  CB03639: '馱',
-  CB04178: '𠻴',
-  CB04192: '𠼝',
-  CB04602: '囉',
-  CB04861: '泮',
-  CB05085: '𡁠',
-  CB05434: '𡂖',
-  CB06608: '吒',
-  CB08504: '吒',
-  CB13556: '𠰢',
-  CB13619: '𠸪',
-  CB13792: '曩',
-  CB14042: '𡀔',
-  CB15398: '啒',
-  CB15426: '𠸪',
-  CB15435: '哩',
-  CB15499: '𡀔',
-  CB15548: '吒',
-  CB15678: '瑟',
-  CB15725: '𤚥',
-  CB15971: '嚕',
-  CB16060: '𠰢',
-  CB16130: '吽',
-  CB16818: '囉',
-  CB17830: '𡀔',
-};
+const CB_GAIJI_OVERRIDES: Record<string, string> = CB_MANUAL_GAIJI_UNIFIED;
 
 function isPuaCodePoint(cp: number): boolean {
   return (
@@ -203,6 +143,18 @@ async function repairCbetaGaijiAndAuthRecords() {
 
   let filledGaijiCount = 0;
   for (const [id, entry] of Object.entries(CBETA_GAIJI_MAP)) {
+    const patch = GAIJI_REGISTRY_PATCHES[id];
+    if (patch) {
+      if (patch.iast !== undefined) entry.iast = patch.iast;
+      if (patch.romanized !== undefined) entry.romanized = patch.romanized;
+      if (patch.siddhamUnicode !== undefined) {
+        entry.siddhamUnicode = patch.siddhamUnicode;
+        entry.unicodeChar = patch.siddhamUnicode;
+      }
+      if (patch.devanagari !== undefined) entry.devanagari = patch.devanagari;
+      filledGaijiCount++;
+      continue;
+    }
     if (!entry.iast && SD_RARE_GAIJI_OVERRIDES[id]) {
       entry.iast = SD_RARE_GAIJI_OVERRIDES[id];
       entry.romanized = SD_RARE_GAIJI_OVERRIDES[id];
@@ -900,7 +852,7 @@ function stripTagsClean(xmlFragment: string, charDeclMap: Map<string, string>): 
   ).replace(/[\uF900-\uFAFF]/g, (c) => c.normalize('NFC'));
 }
 
-const PHONETIC_TAG_LIST = ['二合', '三合', '引', '彈舌', '轉舌', '上', '去', '平', '入', '半音', '重', '輕'];
+const PHONETIC_TAG_LIST = ['二合', '三合', '四合', '引', '彈舌', '轉舌', '上', '去', '平', '入', '半音', '短呼', '鼻', '同上', '重', '輕'];
 
 function extractPhoneticTags(noteText: string): string[] {
   const tags: string[] = [];
@@ -912,10 +864,9 @@ function extractPhoneticTags(noteText: string): string[] {
 
 function tokenizeFangshanDharaniBlock(pInnerXml: string, charDeclMap: Map<string, string>) {
   const tokens: FangshanToken[] = [];
-  const sanitizedInnerXml = String(pInnerXml || '').replace(
-    /<(?:lb|pb|anchor|milestone|caesura|space)\b[^>]*\/?>/gi,
-    ' '
-  );
+  const sanitizedInnerXml = String(pInnerXml || '')
+    .replace(/[ \t\r\n]*<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*/gi, '')
+    .replace(/<(?:caesura|space)\b[^>]*\/?>/gi, ' ');
   const tokenRegex =
     /<cb:tt\b[^>]*>([\s\S]*?)<\/cb:tt>|<g\s+ref="#(CB[0-9A-Za-z]+)"[^>]*>[\s\S]*?<\/g>|<g\s+ref="#(CB[0-9A-Za-z]+)"\s*\/>|<note\b[^>]*>([\s\S]*?)<\/note>|<[^>]+>|([^<]+)/g;
   let m: RegExpExecArray | null;
@@ -949,7 +900,7 @@ function tokenizeFangshanDharaniBlock(pInnerXml: string, charDeclMap: Map<string
       );
       const phoneticTags = extractPhoneticTags(inlineNotes.join(' '));
       const zhWithoutNotes = zhRaw.replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '');
-      const textZh = stripTagsClean(zhWithoutNotes, charDeclMap);
+      const textZh = stripTagsClean(zhWithoutNotes, charDeclMap).replace(/\s+/g, '');
       const joinedSdRef =
         sdRefs.length === 1
           ? `#${sdRefs[0]}`
@@ -967,15 +918,17 @@ function tokenizeFangshanDharaniBlock(pInnerXml: string, charDeclMap: Map<string
       });
     } else if (m[2] !== undefined || m[3] !== undefined) {
       const cbId = m[2] || m[3];
-      const resolvedChar = (CB_GAIJI_OVERRIDES[cbId] || charDeclMap.get(cbId) || '吒').replace(
+      const resolvedChar = (CB_GAIJI_OVERRIDES[cbId] || charDeclMap.get(cbId) || '').replace(
         /[\uF900-\uFAFF]/g,
         (c) => c.normalize('NFC')
       );
-      tokens.push({
-        tokenType: 'gaiji_cb',
-        textZh: resolvedChar,
-        cbGaijiRef: `#${cbId}`,
-      });
+      if (resolvedChar) {
+        tokens.push({
+          tokenType: 'gaiji_cb',
+          textZh: resolvedChar,
+          cbGaijiRef: `#${cbId}`,
+        });
+      }
     } else if (m[4] !== undefined) {
       const noteText = stripTagsClean(m[4], charDeclMap);
       const compactNote = noteText.replace(/\s+/g, '');
@@ -1113,16 +1066,23 @@ function annotateClausesAndComputeOrigins(
   return clauses.map((clauseTokens, cIdx) => {
     let ttZhChars = 0;
     let otherZhChars = 0;
+    let hasEmendedTt = false;
     for (const tok of clauseTokens) {
       tok.clauseIndex = cIdx;
       if (tok.tokenType === 'cb_tt') {
         ttZhChars += Math.max(1, Array.from(tok.textZh || '').length);
+        if (tok.siddhamRef) {
+          const erratum = lookupCbetaTtErratum(xmlId, tok.textZh || '', tok.siddhamRef, cIdx);
+          if (erratum && erratum.correctedIast !== erratum.stoneIast) {
+            hasEmendedTt = true;
+          }
+        }
       } else if (tok.tokenType === 'zh_char' || tok.tokenType === 'gaiji_cb') {
         otherZhChars += Array.from(tok.textZh || '').length;
       }
     }
     if (ttZhChars === 0) return 'derived-reference';
-    if (isParallelCritical) return 'mixed';
+    if (isParallelCritical || hasEmendedTt) return 'mixed';
     return otherZhChars === 0 ? 'db-original' : 'mixed';
   });
 }
@@ -1157,7 +1117,7 @@ async function rebuildDb1Fangshan() {
     const existingUnique = new Set(
       (currentDb1.records || []).map((r: { plainChineseText?: string }) => r.plainChineseText)
     ).size;
-    if ((currentDb1.records || []).length === 741 && existingUnique >= 700) {
+    if ((currentDb1.records || []).length >= 739 && existingUnique >= 700) {
       for (const r of currentDb1.records) {
         r.dharaniTitle = resolveBracketCompositions(stripPuaCharacters(String(r.dharaniTitle || '')))
           .replace(/([\u4e00-\u9fff\u3400-\u4dbf])\s+([\u4e00-\u9fff\u3400-\u4dbf])/g, '$1$2')
@@ -1167,12 +1127,13 @@ async function rebuildDb1Fangshan() {
         if (Array.isArray(r.tokens)) {
           r.tokens = (r.tokens as FangshanToken[]).map((t) => {
             const cleanTextZh = resolveBracketCompositions(stripPuaCharacters(t.textZh || ''));
-            const fromRefs = Array.isArray(t.sdRefs)
-              ? t.sdRefs
-                  .map((ref) => CBETA_GAIJI_MAP[String(ref).replace(/^#/, '')]?.siddhamUnicode || '')
-                  .filter(Boolean)
-                  .join('')
-              : '';
+            const sdRefList = t.siddhamRef
+              ? t.siddhamRef.split('+').map((s) => s.replace(/^#/, '').trim()).filter(Boolean)
+              : [];
+            const fromRefs = sdRefList
+              .map((ref) => CBETA_GAIJI_MAP[ref]?.siddhamUnicode || '')
+              .filter(Boolean)
+              .join('');
             const cleanSid =
               t.siddhamUnicode && isNotoSiddhamSupported(t.siddhamUnicode)
                 ? t.siddhamUnicode
@@ -1643,17 +1604,19 @@ async function generateTier1TsModule(
     })),
     ancientDharanis: (db2Any.ancientDharanis || []).map((r, idx) => {
       const workId = String(r.workId || '');
+      const notes = (r.inlineNotes as string[]) || [];
       const keepNotes =
         idx < 8 ||
         workId === 'T09n0262' ||
         workId === 'T10n0293' ||
         workId === 'T16n0665' ||
-        workId.startsWith('T08');
+        workId.startsWith('T08') ||
+        notes.some((n) => n.startsWith('结愿回向句'));
       return {
         ...r,
         dharaniTextZh: safeWordSlice(String(r.dharaniTextZh || ''), 6000),
         reconstructedIast: safeWordSlice(String(r.reconstructedIast || ''), 8000),
-        inlineNotes: keepNotes ? ((r.inlineNotes as unknown[]) || []).slice(0, 4) : [],
+        inlineNotes: keepNotes ? notes.slice(0, 4) : [],
       };
     }),
   };
@@ -1816,7 +1779,7 @@ async function restoreDb1TokensFromGzip(): Promise<Record<string, unknown>> {
     .gunzipSync(readFileSync(gzPath))
     .toString('utf-8')
     .replace(
-      /<p\b[^>]*\bcb:type="dharani"[^>]*>([\s\S]*?)<\/p>([ \t\r\n]*(?:<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*)*)<p\b([^>]*\bcb:type="dharani"[^>]*)>(\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一)<\/note>[\s\S]*?)<\/p>/g,
+      /<p\b[^>]*\bcb:type="dharani"[^>]*>((?:(?!<\/p>)[\s\S])*)<\/p>([ \t\r\n]*(?:<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*)*)<p\b([^>]*\bcb:type="dharani"[^>]*)>(\s*<note\b[^>]*place="inline"[^>]*>(?:[二三四]合|一)<\/note>(?:(?!<\/p>)[\s\S])*)<\/p>/g,
       (_, body1, between, attrs2, body2) => `<p${attrs2}>${body1}${between}${body2}</p>`
     );
   const charDeclMap = buildCharDeclMap(f1071Xml);
@@ -1868,9 +1831,23 @@ async function restoreDb1TokensFromGzip(): Promise<Record<string, unknown>> {
       rec.clauseOrigins = clauseOrigins;
       rec.tokens = preservedTokens;
     } else {
-      const existingTokens = (rec.tokens as FangshanToken[]) || [];
-      const clauseOrigins = annotateClausesAndComputeOrigins(existingTokens, xmlId);
-      rec.clauseOrigins = clauseOrigins;
+      // Non-F28n1071 works have 0 <cb:tt> tokens; align clauseOrigins 1:1 with reconstructedIast clauses
+      const iastClauses = String(rec.reconstructedIast || '')
+        .replace(/\s*\|\|\s*$/, '')
+        .split(/\s*\|\s*/)
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0);
+      const zhClauses = String(rec.plainChineseText || '')
+        .split(/\s*｜\s*|[。；！？\n]+/)
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0);
+      const count = Math.max(1, iastClauses.length || zhClauses.length);
+      rec.clauseOrigins = Array.from({ length: count }, () => 'derived-reference');
+      if (workId === 'F28n1072' && Array.isArray(rec.tokens)) {
+        rec.tokens = (rec.tokens as FangshanToken[]).filter(
+          (t) => !/^(?:\/?p|xml:id=)/i.test(String(t.textZh || '').trim())
+        );
+      }
     }
   });
 

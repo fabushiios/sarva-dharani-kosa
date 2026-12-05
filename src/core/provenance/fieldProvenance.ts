@@ -391,9 +391,9 @@ const IAST_WORD_SPLIT_RE = /(\s+|\|\||\|)|(-)|(['’.,;:!?()[\]/]+)/g;
 const IAST_AKSHARA_RE =
   /(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh|[kgṅcjñṭḍṇtdnpbmyrlvśṣshḻ])*(?:ai|au|[aāiīuūṛṝḷḹeēoō])(?:m\u0310|[ṃṁḥँ])?(?:(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh|[kgṅcjñṭḍṇtdnpbmyrlvśṣshḻ])+(?=$))?/gi;
 const SIDDHAM_AKSHARA_RE =
-  /[\u{11580}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?)*[\u{115AF}-\u{115BE}\u{115C0}\u{115DC}-\u{115DD}]*/gu;
+  /[\u{11580}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?)*(?:\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]))?[\u{115AF}-\u{115BE}\u{115C0}\u{115DC}-\u{115DD}]*(?:[\u{1158E}-\u{115AE}]\u{115C0}?\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]))*/gu;
 const DEVANAGARI_AKSHARA_RE =
-  /[\u0904-\u0939\u0958-\u0961]\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F]\u093C?)*[\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962-\u0963]*/gu;
+  /(?:\u0950|[\u0904-\u0939\u0958-\u0961]\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F]\u093C?)*(?:\u094D(?![\u0915-\u0939\u0958-\u095F]))?[\u0900-\u0903\u093A-\u094C\u094E-\u094F\u0951-\u0957\u0962-\u0963]*(?:[\u0915-\u0939\u0958-\u095F]\u093C?\u094D(?![\u0915-\u0939\u0958-\u095F]))*)/gu;
 
 function normalizeExactIast(s: string): string {
   return s
@@ -1058,10 +1058,14 @@ export function resolveVerseMixedSegments(
         text: p.isAkshara
           ? iastToSiddham(p.text)
           : p.text === '||'
-          ? '𑗃'
+          ? ' 𑗃 '
           : p.text === '|'
-          ? '𑗂'
-          : p.text,
+          ? ' 𑗂 '
+          : /^\s+$/.test(p.text)
+          ? p.text
+          : /^['’]+$/.test(p.text)
+          ? ''
+          : ' ',
         origin: pieceOrigins[idx],
       }))
     );
@@ -1091,7 +1095,9 @@ export function resolveVerseMixedSegments(
 
 /**
  * Maps prosodic syllables and Brahmi orthographic subwords to `'db-original'` vs `'derived-reference'`
- * for karaoke playback highlighting in `VerseBlock` when a verse has `'mixed'` provenance.
+ * for karaoke playback highlighting in `VerseBlock` when a verse has `'mixed'` provenance,
+ * plus exact akṣara-level mixed subword segments so playing a mixed verse never turns derived
+ * akṣaras inside a partially-original word red.
  */
 export function resolveVersePlaybackTokenOrigins(
   verse: DharaniVerse,
@@ -1100,6 +1106,8 @@ export function resolveVersePlaybackTokenOrigins(
 ): {
   subwordOrigins: Array<'db-original' | 'derived-reference'>;
   syllableOrigins: Array<'db-original' | 'derived-reference'>;
+  subwordSiddhamSegments: ProvenanceTextSegment[][];
+  subwordDevanagariSegments: ProvenanceTextSegment[][];
 } {
   const origTokens = extractVerseOriginalIastTokens(verse);
   const { pieces, aksharaIndices, aksharaFlags } = matchIastOriginalAksharaFlags(
@@ -1111,6 +1119,12 @@ export function resolveVersePlaybackTokenOrigins(
     return {
       subwordOrigins: subwordsIast.map(() => 'derived-reference'),
       syllableOrigins: syllablesIast.map(() => 'derived-reference'),
+      subwordSiddhamSegments: subwordsIast.map((sw) => [
+        { text: iastToSiddham(sw), origin: 'derived-reference' },
+      ]),
+      subwordDevanagariSegments: subwordsIast.map((sw) => [
+        { text: iastToDevanagari(sw), origin: 'derived-reference' },
+      ]),
     };
   }
 
@@ -1141,9 +1155,54 @@ export function resolveVersePlaybackTokenOrigins(
     });
   };
 
+  // Compute exact akṣara-level segments per subword for Siddhaṃ & Devanāgarī playback
+  let swPos = 0;
+  const subwordSiddhamSegments: ProvenanceTextSegment[][] = [];
+  const subwordDevanagariSegments: ProvenanceTextSegment[][] = [];
+
+  for (const sw of subwordsIast) {
+    const swPieces = splitIastIntoAksharaPieces(sw);
+    const swAkFlags: boolean[] = [];
+    for (const p of swPieces) {
+      if (!p.isAkshara) continue;
+      const start = swPos;
+      const end = Math.min(charFlags.length, swPos + p.normExact.length);
+      swPos = end;
+      let origCount = 0;
+      for (let i = start; i < end; i++) {
+        if (charFlags[i]) origCount++;
+      }
+      swAkFlags.push(end > start && origCount * 2 >= end - start);
+    }
+
+    const sidText = iastToSiddham(sw);
+    const devText = iastToDevanagari(sw);
+    const anyOrig = swAkFlags.some(Boolean);
+    const allOrig = swAkFlags.length > 0 && swAkFlags.every(Boolean);
+
+    if (!anyOrig) {
+      subwordSiddhamSegments.push([{ text: sidText, origin: 'derived-reference' }]);
+      subwordDevanagariSegments.push([{ text: devText, origin: 'derived-reference' }]);
+    } else if (allOrig) {
+      subwordSiddhamSegments.push([{ text: sidText, origin: 'db-original' }]);
+      subwordDevanagariSegments.push([{ text: devText, origin: 'db-original' }]);
+    } else {
+      const sidSliced = sliceScriptByAksharaFlags(sidText, SIDDHAM_AKSHARA_RE, swAkFlags);
+      subwordSiddhamSegments.push(
+        sidSliced || [{ text: sidText, origin: 'derived-reference' }]
+      );
+      const devSliced = sliceScriptByAksharaFlags(devText, DEVANAGARI_AKSHARA_RE, swAkFlags);
+      subwordDevanagariSegments.push(
+        devSliced || [{ text: devText, origin: 'derived-reference' }]
+      );
+    }
+  }
+
   return {
     subwordOrigins: mapChunks(subwordsIast),
     syllableOrigins: mapChunks(syllablesIast),
+    subwordSiddhamSegments,
+    subwordDevanagariSegments,
   };
 }
 

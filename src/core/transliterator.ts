@@ -193,9 +193,16 @@ const SLP1_CONS_TO_SIDDHAM: Record<string, string> = {
   'S': '\u{115AB}', 'z': '\u{115AC}', 's': '\u{115AD}', 'h': '\u{115AE}', 'L': '\u{115A9}'
 };
 
-const SIDDHAM_VOWEL_TO_SLP1: Record<string, string> = Object.fromEntries(
-  Object.entries(SLP1_VOWEL_TO_SIDDHAM).map(([k, v]) => [v, k])
-);
+const SIDDHAM_VOWEL_TO_SLP1: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(SLP1_VOWEL_TO_SIDDHAM).map(([k, v]) => [v, k])
+  ),
+  // Unicode 8.0 Siddhaṃ alternate independent vowels (U+115D8..U+115DB)
+  '\u{115D8}': 'i',
+  '\u{115D9}': 'i',
+  '\u{115DA}': 'I',
+  '\u{115DB}': 'u'
+};
 
 const SIDDHAM_MATRA_TO_SLP1: Record<string, string> = {
   '\u{115AF}': 'A',
@@ -382,7 +389,7 @@ export function resolveSlp1OrIastToSlp1(raw: string): string {
 const SLP1_TO_IAST: Record<string, string> = {
   'a': 'a', 'A': 'ā', 'i': 'i', 'I': 'ī', 'u': 'u', 'U': 'ū',
   'f': 'ṛ', 'F': 'ṝ', 'x': 'ḷ', 'X': 'ḹ', 'e': 'e', 'E': 'ai', 'o': 'o', 'O': 'au',
-  'M': 'ṃ', 'H': 'ḥ', '~': 'ँ', "'": "'",
+  'M': 'ṃ', 'H': 'ḥ', '~': 'm\u0310', "'": "'",
   'k': 'k', 'K': 'kh', 'g': 'g', 'G': 'gh', 'N': 'ṅ',
   'c': 'c', 'C': 'ch', 'j': 'j', 'J': 'jh', 'Y': 'ñ',
   'w': 'ṭ', 'W': 'ṭh', 'q': 'ḍ', 'Q': 'ḍh', 'R': 'ṇ',
@@ -587,6 +594,17 @@ export function ewtsToIast(ewtsText: string): string {
  * IPA Phonetic Transcription (`slp1ToIpa` & `iastToIpa`)
  * ========================================================================== */
 
+function appendSlpIpaNasal(out: string): string {
+  if (!out) return '\u0303';
+  if (out.endsWith('ː')) {
+    return `${out.slice(0, -1)}\u0303ː`;
+  }
+  if (out.endsWith('i̯') || out.endsWith('u̯')) {
+    return `${out.slice(0, -2)}\u0303${out.slice(-2)}`;
+  }
+  return `${out}\u0303`;
+}
+
 export function slp1ToIpa(slp: string): string {
   let out = '';
   for (let i = 0; i < slp.length; i++) {
@@ -596,16 +614,30 @@ export function slp1ToIpa(slp: string): string {
       out += CONS_MATRIX[ch].ipa;
     } else if (VOWEL_IPA_MAP[ch]) {
       out += VOWEL_IPA_MAP[ch];
-    } else if (ch === 'M' || ch === '~') {
-      if (next && 'kKgGN'.includes(next)) out += 'ŋ';
-      else if (next && 'cCjJYSy'.includes(next)) out += 'ɲ';
-      else if (next && 'wWqQR'.includes(next)) out += 'ɳ';
-      else if (next && 'tTdDnsz'.includes(next)) out += 'n̪';
-      else out += 'm';
+    } else if (ch === '~') {
+      out = appendSlpIpaNasal(out);
+    } else if (ch === 'M') {
+      const isWordFinal = !next || /[\s|/.,;!—–\-)\]:"'’”]/.test(next);
+      if (isWordFinal) {
+        out += 'm';
+      } else if ('kKgGN'.includes(next)) {
+        out += 'ŋ';
+      } else if ('cCjJY'.includes(next)) {
+        out += 'ɲ';
+      } else if ('wWqQR'.includes(next)) {
+        out += 'ɳ';
+      } else if ('tTdDn'.includes(next)) {
+        out += 'n̪';
+      } else if ('pPbBm'.includes(next)) {
+        out += 'm';
+      } else {
+        out = appendSlpIpaNasal(out);
+      }
     } else if (ch === 'H') {
       out += 'h';
     } else if (ch === "'") {
-      out += 'ː';
+      // Avagraha marks silent elision of initial 'a' after e/o (e/o already emit 'eː'/'oː')
+      continue;
     } else {
       out += ch;
     }

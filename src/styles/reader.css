@@ -683,8 +683,8 @@
 }
 
 .script-content-ipa {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-family: var(--font-iast);
+  font-size: 0.9rem;
   color: var(--text-secondary);
   background: var(--bg-elevated);
   padding: 0.24rem 0.58rem;
@@ -849,8 +849,8 @@
 }
 
 .syl-ipa {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-family: var(--font-iast);
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 

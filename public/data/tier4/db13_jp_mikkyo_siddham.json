@@ -4,7 +4,7 @@
     "number": 13,
     "priorityTier": 4,
     "nameZh": "DB13 · 日本密教典籍与大正藏全藏悉昙库",
-    "nameEn": "Japan Mikkyō (SAT Zuzō / Kanripo T75–T84) & Full Taishō T18–T21/X <cb:tt> Siddhaṃ",
+    "nameEn": "Japan Mikkyō (SAT Zuzō / Kanripo T75–T84) & Full Taishō T18–T21/X Siddhaṃ",
     "institution": "University of Tokyo SAT / Kanripo (bkkbooks KR6t) / CBETA XML-P5",
     "primarySourceUrls": [
       "https://21dzk.l.u-tokyo.ac.jp/SAT/",
@@ -20,7 +20,7 @@
       "Chinese"
     ],
     "highlights": [
-      "CBETA T18–T21 密教部與卍續藏 X 全量提取 239 段實載 <cb:tt> #SD-* 悉曇梵字真言（覆蓋 96 部原典）",
+      "CBETA T18–T21 密教部與卍續藏 X 全量提取 239 段實載 #SD-* 悉曇梵字真言（覆蓋 96 部原典）",
       "日本 Kanripo/SAT 大正藏續諸宗部 T75–T79 台密東密儀軌（《行林抄》《小野六帖》《諸尊要抄》《秘鈔》《薄雙紙》等）與 T84 悉曇聲明部共 33 部原典",
       "東京大學 SAT 大正新脩大藏經図像部全 12 卷（《別尊雜記》《覺禪鈔》《阿娑縛抄》《白寶口抄》等 424 種圖錄典籍，3765 頁 IIIF 諸尊標註）"
     ]
@@ -1393,20 +1393,20 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "大日經持誦次第儀軌・悉曇真言第 14 段",
       "lb": "0182b27",
-      "tokenCount": 56,
+      "tokenCount": 55,
       "iastClauses": [
         "na maḥ sa rva ta thā ga te bhyo sa rva bha ya vi",
         "ga te bhyaḥ vi śva mu khe bhyaḥ sa rva thā hūṃ",
         "khaṃ ra kṣa ma hā va le sa rva ta thā ga ta pu",
         "ṇya ni rja te hūṃ",
-        "hūṃ tra ṭ traṭ a pra ti ha te svā hā"
+        "hūṃ traṭ traṭ a pra ti ha te svā hā"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖸 𑖥𑖿𑖧𑖺 𑖭 𑖨𑖿𑖪 𑖥 𑖧 𑖪𑖰",
         "𑖐 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖪𑖰 𑖫𑖿𑖪 𑖦𑖲 𑖏𑖸 𑖥𑖿𑖧𑖾 𑖭 𑖨𑖿𑖪 𑖞𑖯 𑖮𑖳𑖽",
         "𑖏𑖽 𑖨 𑖎𑖿𑖬 𑖦 𑖮𑖯 𑖪 𑖩𑖸 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖢𑖲",
         "𑖜𑖿𑖧 𑖡𑖰 𑖨𑖿𑖕 𑖝𑖸 𑖮𑖳𑖽",
-        "𑖮𑖳𑖽 𑖝𑖿𑖨 𑖘𑖿 𑖝𑖿𑖨𑖘𑖿 𑖀 𑖢𑖿𑖨 𑖝𑖰 𑖮 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖮𑖳𑖽 𑖝𑖿𑖨𑖘𑖿 𑖝𑖿𑖨𑖘𑖿 𑖀 𑖢𑖿𑖨 𑖝𑖰 𑖮 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "曩麼薩婆怛他蘖帝頻庾薩婆播野尾",
@@ -1789,19 +1789,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛喇"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛喇吒"
         },
         {
           "sdRefs": [
@@ -2591,18 +2584,18 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "大日經持誦次第儀軌・悉曇真言第 43 段",
       "lb": "0187a25",
-      "tokenCount": 35,
+      "tokenCount": 33,
       "iastClauses": [
-        "na maḥ sa ma nta va jra ṇaṃ trā ṭ a mo gha ca",
-        "ṇḍa ma hā ro ṣa ṇa spha ṭ ya hūṃ",
+        "na maḥ sa ma nta va jra ṇaṃ trāṭ a mo gha ca",
+        "ṇḍa ma hā ro ṣa ṇa spha ṭa ya hūṃ",
         "trā ma ya trā ma ya hūṃ",
-        "tra ṭ hāṃ māṃ"
+        "traṭ hāṃ māṃ"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖝𑖿𑖨𑖯 𑖘𑖿 𑖀 𑖦𑖺 𑖑 𑖓",
-        "𑖜𑖿𑖚 𑖦 𑖮𑖯 𑖨𑖺 𑖬 𑖜 𑖭𑖿𑖣 𑖘𑖿 𑖧 𑖮𑖳𑖽",
+        "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖝𑖿𑖨𑖯𑖘𑖿 𑖀 𑖦𑖺 𑖑 𑖓",
+        "𑖜𑖿𑖚 𑖦 𑖮𑖯 𑖨𑖺 𑖬 𑖜 𑖭𑖿𑖣 𑖘 𑖧 𑖮𑖳𑖽",
         "𑖝𑖿𑖨𑖯 𑖦 𑖧 𑖝𑖿𑖨𑖯 𑖦 𑖧 𑖮𑖳𑖽",
-        "𑖝𑖿𑖨 𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽"
+        "𑖝𑖿𑖨𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽"
       ],
       "zhClauses": [
         "南麼三曼多伐折囉𧹞怛囉吒阿謨伽戰",
@@ -2677,19 +2670,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5F"
-          ],
-          "siddham": "𑖝𑖿𑖨𑖯",
-          "iast": "trā",
-          "zh": "怛囉"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5F",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖯𑖘𑖿",
+          "iast": "trāṭ",
+          "zh": "怛囉吒"
         },
         {
           "sdRefs": [
@@ -2783,8 +2769,8 @@
           "sdRefs": [
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖘",
+          "iast": "ṭa",
           "zh": "吒"
         },
         {
@@ -2861,19 +2847,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛囉"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛囉吒"
         },
         {
           "sdRefs": [
@@ -6056,13 +6035,13 @@
       "lb": "0267a17",
       "tokenCount": 37,
       "iastClauses": [
-        "huṃ ca kra ta ra ca kṣra bhṛ ku ṭī maṃ ju śrī ya",
+        "huṃ ca kra ta ra ca kṣu bhṛ ku ṭī maṃ ju śrī ye",
         "va jra rā ti hrī hūṃ",
         "stri lo kya ca la huṃ vaṃ khaṃ śrī ā kā śa ma la",
         "te je hūṃ"
       ],
       "siddhamClauses": [
-        "𑖮𑖲𑖽 𑖓 𑖎𑖿𑖨 𑖝 𑖨 𑖓 𑖎𑖿𑖬𑖿𑖨 𑖥𑖴 𑖎𑖲 𑖘𑖱 𑖦𑖽 𑖕𑖲 𑖫𑖿𑖨𑖱 𑖧",
+        "𑖮𑖲𑖽 𑖓 𑖎𑖿𑖨 𑖝 𑖨 𑖓 𑖎𑖿𑖬𑖲 𑖥𑖴 𑖎𑖲 𑖘𑖱 𑖦𑖽 𑖕𑖲 𑖫𑖿𑖨𑖱 𑖧𑖸",
         "𑖪 𑖕𑖿𑖨 𑖨𑖯 𑖝𑖰 𑖮𑖿𑖨𑖱 𑖮𑖳𑖽",
         "𑖭𑖿𑖝𑖿𑖨𑖰 𑖩𑖺 𑖎𑖿𑖧 𑖓 𑖩 𑖮𑖲𑖽 𑖪𑖽 𑖏𑖽 𑖫𑖿𑖨𑖱 𑖁 𑖎𑖯 𑖫 𑖦 𑖩",
         "𑖝𑖸 𑖕𑖸 𑖮𑖳𑖽"
@@ -6126,8 +6105,8 @@
           "sdRefs": [
             "SD-ABAF"
           ],
-          "siddham": "𑖎𑖿𑖬𑖿𑖨",
-          "iast": "kṣra",
+          "siddham": "𑖎𑖿𑖬𑖲",
+          "iast": "kṣu",
           "zh": "乞蒭"
         },
         {
@@ -6182,8 +6161,8 @@
           "sdRefs": [
             "SD-A5F1"
           ],
-          "siddham": "𑖧",
-          "iast": "ya",
+          "siddham": "𑖧𑖸",
+          "iast": "ye",
           "zh": "曳"
         },
         {
@@ -6240,7 +6219,7 @@
           ],
           "siddham": "𑖭𑖿𑖝𑖿𑖨𑖰",
           "iast": "stri",
-          "zh": "悉"
+          "zh": "悉怛哩"
         },
         {
           "sdRefs": [
@@ -6248,7 +6227,7 @@
           ],
           "siddham": "𑖩𑖺",
           "iast": "lo",
-          "zh": "怛哩"
+          "zh": "路"
         },
         {
           "sdRefs": [
@@ -6256,7 +6235,7 @@
           ],
           "siddham": "𑖎𑖿𑖧",
           "iast": "kya",
-          "zh": "路"
+          "zh": "枳也"
         },
         {
           "sdRefs": [
@@ -6264,7 +6243,7 @@
           ],
           "siddham": "𑖓",
           "iast": "ca",
-          "zh": "枳也"
+          "zh": "左"
         },
         {
           "sdRefs": [
@@ -6272,7 +6251,7 @@
           ],
           "siddham": "𑖩",
           "iast": "la",
-          "zh": "左囉"
+          "zh": "囉"
         },
         {
           "sdRefs": [
@@ -10130,18 +10109,18 @@
       "translator": "失譯",
       "blockTitle": "蓮華部心念誦儀軌・悉曇真言第 25 段",
       "lb": "0323a18",
-      "tokenCount": 46,
+      "tokenCount": 45,
       "iastClauses": [
         "oṃ va jra pā ṇi vi spho ṭa ya sa rva pā ya ba",
         "ddhā nā ni pra mo kṣa ya sa rva pā ya ga ti bhyaḥ",
         "sa rva sa tvā sa rva ta thā ga ta va jra sa ma",
-        "ya hūṃ tra ṭ"
+        "ya hūṃ traṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖢𑖯 𑖜𑖰 𑖪𑖰 𑖭𑖿𑖣𑖺 𑖘 𑖧 𑖭 𑖨𑖿𑖪 𑖢𑖯 𑖧 𑖤",
         "𑖟𑖿𑖠𑖯 𑖡𑖯 𑖡𑖰 𑖢𑖿𑖨 𑖦𑖺 𑖎𑖿𑖬 𑖧 𑖭 𑖨𑖿𑖪 𑖢𑖯 𑖧 𑖐 𑖝𑖰 𑖥𑖿𑖧𑖾",
         "𑖭 𑖨𑖿𑖪 𑖭 𑖝𑖿𑖪𑖯 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖪 𑖕𑖿𑖨 𑖭 𑖦",
-        "𑖧 𑖮𑖳𑖽 𑖝𑖿𑖨 𑖘𑖿"
+        "𑖧 𑖮𑖳𑖽 𑖝𑖿𑖨𑖘𑖿"
       ],
       "zhClauses": [
         "",
@@ -10504,18 +10483,11 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
           "zh": ""
         }
       ],
@@ -12289,14 +12261,14 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "佛說毘奈耶經・悉曇真言第 10 段",
       "lb": "0776a02",
-      "tokenCount": 16,
+      "tokenCount": 15,
       "iastClauses": [
         "oṃ va jra da ra ha na ma tha bha rja ra ṇa hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖟 𑖨 𑖮 𑖡 𑖦 𑖞 𑖥 𑖨𑖿𑖕 𑖨 𑖜 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵跋折羅那羅訶那麼他盤闍囉拏𤙖",
@@ -12417,19 +12389,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "泮"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "泮吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0898.xml",
@@ -12730,13 +12695,13 @@
       "tokenCount": 46,
       "iastClauses": [
         "oṃ e hye e hi ma hā bhū ta de va ri si nvi",
-        "ja sa ta ma gṛ sa ddha hu te ma hā la ma sdi",
+        "ja sa ta ma gṛ hī tvā hu te ma hā la ma sdi",
         "sa ni tu bha va a gna ye hā vya ha vya da ha",
         "da ya svā hā"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖊 𑖮𑖿𑖧𑖸 𑖊 𑖮𑖰 𑖦 𑖮𑖯 𑖥𑖳 𑖝 𑖟𑖸 𑖪 𑖨𑖰 𑖭𑖰 𑖡𑖿𑖪𑖰",
-        "𑖕 𑖭 𑖝 𑖦 𑖐𑖴 𑖭 𑖟𑖿𑖠 𑖮𑖲 𑖝𑖸 𑖦 𑖮𑖯 𑖩 𑖦 𑖭𑖿𑖟𑖰",
+        "𑖕 𑖭 𑖝 𑖦 𑖐𑖴 𑖮𑖱 𑖝𑖿𑖪𑖯 𑖮𑖲 𑖝𑖸 𑖦 𑖮𑖯 𑖩 𑖦 𑖭𑖿𑖟𑖰",
         "𑖭 𑖡𑖰 𑖝𑖲 𑖥 𑖪 𑖀 𑖐𑖿𑖡 𑖧𑖸 𑖮𑖯 𑖪𑖿𑖧 𑖮 𑖪𑖿𑖧 𑖟 𑖮",
         "𑖟 𑖧 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
@@ -12903,16 +12868,16 @@
           "sdRefs": [
             "SD-A67A"
           ],
-          "siddham": "𑖭",
-          "iast": "sa",
+          "siddham": "𑖮𑖱",
+          "iast": "hī",
           "zh": "呬"
         },
         {
           "sdRefs": [
             "SD-D9F9"
           ],
-          "siddham": "𑖟𑖿𑖠",
-          "iast": "ddha",
+          "siddham": "𑖝𑖿𑖪𑖯",
+          "iast": "tvā",
           "zh": "怛嚩"
         },
         {
@@ -13994,16 +13959,16 @@
       "translator": "唐 慧琳集",
       "blockTitle": "建立曼荼羅及揀擇地法・悉曇真言第 4 段",
       "lb": "0928a27",
-      "tokenCount": 24,
+      "tokenCount": 22,
       "iastClauses": [
         "na maḥ sa ma nta va jra ṇaṃ ca ṇḍa ma hā ro ṣa",
-        "ṇa spha ṭ ya hūṃ",
-        "tra ṭ hāṃ tra ṭ"
+        "ṇa spha ṭa ya hūṃ",
+        "traṭ hāṃ traṭ"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖓 𑖜𑖿𑖚 𑖦 𑖮𑖯 𑖨𑖺 𑖬",
-        "𑖜 𑖭𑖿𑖣 𑖘𑖿 𑖧 𑖮𑖳𑖽",
-        "𑖝𑖿𑖨 𑖘𑖿 𑖮𑖯𑖽 𑖝𑖿𑖨 𑖘𑖿"
+        "𑖜 𑖭𑖿𑖣 𑖘 𑖧 𑖮𑖳𑖽",
+        "𑖝𑖿𑖨𑖘𑖿 𑖮𑖯𑖽 𑖝𑖿𑖨𑖘𑖿"
       ],
       "zhClauses": [
         "",
@@ -14143,8 +14108,8 @@
           "sdRefs": [
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖘",
+          "iast": "ṭa",
           "zh": ""
         },
         {
@@ -14165,18 +14130,11 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
           "zh": ""
         },
         {
@@ -14189,18 +14147,11 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
           "zh": ""
         }
       ],
@@ -14585,14 +14536,14 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "Taishō Tripiṭaka・悉曇真言第 1 段",
       "lb": "",
-      "tokenCount": 7,
+      "tokenCount": 6,
       "iastClauses": [
         "oṃ a mṛ ta hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖀 𑖦𑖴 𑖝 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵阿𤙖密㗚多𤙖",
@@ -14641,19 +14592,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "㧊"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "㧊吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0913.xml",
@@ -14774,18 +14718,18 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "火吽軌別錄・悉曇真言第 20 段",
       "lb": "0938a24",
-      "tokenCount": 35,
+      "tokenCount": 33,
       "iastClauses": [
-        "na maḥ sa ma nta va jra ṇaṃ tra ṭ a mo gha ca",
-        "ṇḍa ro ṣa ro ṣa ṇa spha ṭ ya hūṃ",
+        "na maḥ sa ma nta va jra ṇaṃ traṭ a mo gha ca",
+        "ṇḍa ro ṣa ro ṣa ṇa spha ṭa ya hūṃ",
         "tra ma ya tra ma ya hūṃ",
-        "tra ṭ hāṃ māṃ"
+        "traṭ hāṃ māṃ"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖝𑖿𑖨 𑖘𑖿 𑖀 𑖦𑖺 𑖑 𑖓",
-        "𑖜𑖿𑖚 𑖨𑖺 𑖬 𑖨𑖺 𑖬 𑖜 𑖭𑖿𑖣 𑖘𑖿 𑖧 𑖮𑖳𑖽",
+        "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖝𑖿𑖨𑖘𑖿 𑖀 𑖦𑖺 𑖑 𑖓",
+        "𑖜𑖿𑖚 𑖨𑖺 𑖬 𑖨𑖺 𑖬 𑖜 𑖭𑖿𑖣 𑖘 𑖧 𑖮𑖳𑖽",
         "𑖝𑖿𑖨 𑖦 𑖧 𑖝𑖿𑖨 𑖦 𑖧 𑖮𑖳𑖽",
-        "𑖝𑖿𑖨 𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽"
+        "𑖝𑖿𑖨𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽"
       ],
       "zhClauses": [
         "娜麼三滿哆末日囉赧怛囉吒阿畝伽戰",
@@ -14860,19 +14804,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛囉"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛囉吒"
         },
         {
           "sdRefs": [
@@ -14966,8 +14903,8 @@
           "sdRefs": [
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖘",
+          "iast": "ṭa",
           "zh": "吒"
         },
         {
@@ -15044,19 +14981,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛羅"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛羅吒"
         },
         {
           "sdRefs": [
@@ -15377,16 +15307,16 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "火吽軌別錄・悉曇真言第 19 段",
       "lb": "0938a10",
-      "tokenCount": 23,
+      "tokenCount": 22,
       "iastClauses": [
         "na maḥ sa ma nta va jra ṇaṃ ca ṇḍa ma hā ro ṣa",
-        "ṇa spha ṭ ya hūṃ",
-        "tra ṭ hāṃ māṃ"
+        "ṇa spha ṭa ya hūṃ",
+        "traṭ hāṃ māṃ"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖓 𑖜𑖿𑖚 𑖦 𑖮𑖯 𑖨𑖺 𑖬",
-        "𑖜 𑖭𑖿𑖣 𑖘𑖿 𑖧 𑖮𑖳𑖽",
-        "𑖝𑖿𑖨 𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽"
+        "𑖜 𑖭𑖿𑖣 𑖘 𑖧 𑖮𑖳𑖽",
+        "𑖝𑖿𑖨𑖘𑖿 𑖮𑖯𑖽 𑖦𑖯𑖽"
       ],
       "zhClauses": [
         "娜麼三漫哆末日囉赧戰拏摩訶嚕瑟",
@@ -15526,8 +15456,8 @@
           "sdRefs": [
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖘",
+          "iast": "ṭa",
           "zh": "吒"
         },
         {
@@ -15548,19 +15478,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛囉"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛囉吒"
         },
         {
           "sdRefs": [
@@ -15996,10 +15919,10 @@
       "lb": "0944b20",
       "tokenCount": 10,
       "iastClauses": [
-        "oṃ va jra ma ṇḍa laṃ pra ve śa ma"
+        "oṃ va jra ma ṇḍa laṃ pra ve śa me"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖦 𑖜𑖿𑖚 𑖩𑖽 𑖢𑖿𑖨 𑖪𑖸 𑖫 𑖦"
+        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖦 𑖜𑖿𑖚 𑖩𑖽 𑖢𑖿𑖨 𑖪𑖸 𑖫 𑖦𑖸"
       ],
       "zhClauses": [
         "唵嚩日羅滿吒藍鉢囉避捨迷"
@@ -16081,8 +16004,8 @@
           "sdRefs": [
             "SD-A5E5"
           ],
-          "siddham": "𑖦",
-          "iast": "ma",
+          "siddham": "𑖦𑖸",
+          "iast": "me",
           "zh": "迷"
         }
       ],
@@ -16176,16 +16099,16 @@
       "lb": "0022a01",
       "tokenCount": 51,
       "iastClauses": [
-        "na mo bhā ga va te bhai ṣai jya gu ru vai tu rya",
+        "na mo bha ga va te bhai ṣa jya gu ru vai ḍū rya",
         "pra bhā rā ja ya ta thā ga tā yā rha te sa myaḥ",
-        "ksaṃ bu ddhā ya ta dya thā oṃ bhai ṣai jye bhai ṣai jye",
-        "bhai ṣai jya sa ma dga te svā hā"
+        "ksaṃ bu ddhā ya ta dya thā oṃ bhai ṣa jye bhai ṣa jye",
+        "bhai ṣa jya sa mu dga te svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖺 𑖥𑖯 𑖐 𑖪 𑖝𑖸 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧 𑖐𑖲 𑖨𑖲 𑖪𑖹 𑖝𑖲 𑖨𑖿𑖧",
+        "𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖐𑖲 𑖨𑖲 𑖪𑖹 𑖚𑖳 𑖨𑖿𑖧",
         "𑖢𑖿𑖨 𑖥𑖯 𑖨𑖯 𑖕 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧𑖯 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧𑖾",
-        "𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧𑖸 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧𑖸",
-        "𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧 𑖭 𑖦 𑖟𑖿𑖐 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖥𑖹 𑖬 𑖕𑖿𑖧𑖸 𑖥𑖹 𑖬 𑖕𑖿𑖧𑖸",
+        "𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖭 𑖦𑖲 𑖟𑖿𑖐 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "曩謨婆誐嚩帝佩殺紫野虞嚕吠𠯆哩也",
@@ -16214,8 +16137,8 @@
           "sdRefs": [
             "SD-A5DA"
           ],
-          "siddham": "𑖥𑖯",
-          "iast": "bhā",
+          "siddham": "𑖥",
+          "iast": "bha",
           "zh": "婆"
         },
         {
@@ -16254,8 +16177,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": "殺"
         },
         {
@@ -16294,8 +16217,8 @@
           "sdRefs": [
             "SD-A55B"
           ],
-          "siddham": "𑖝𑖲",
-          "iast": "tu",
+          "siddham": "𑖚𑖳",
+          "iast": "ḍū",
           "zh": "𠯆"
         },
         {
@@ -16494,8 +16417,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": "殺"
         },
         {
@@ -16518,8 +16441,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": "殺"
         },
         {
@@ -16542,8 +16465,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": "殺"
         },
         {
@@ -16566,8 +16489,8 @@
           "sdRefs": [
             "SD-A5E5"
           ],
-          "siddham": "𑖦",
-          "iast": "ma",
+          "siddham": "𑖦𑖲",
+          "iast": "mu",
           "zh": "麼"
         },
         {
@@ -16667,7 +16590,7 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "大佛頂大陀羅尼・悉曇真言第 1 段",
       "lb": "0102c27",
-      "tokenCount": 2716,
+      "tokenCount": 2660,
       "iastClauses": [
         "sta thā ga to ṣṇī ṣāṃ si tā ta pa traṃ a pa rā",
         "ji taṃ pra tyu ṅgi raṃ dha ra ṇi na maḥ sa rva bu",
@@ -16682,8 +16605,8 @@
         "mo bha ga va te a mi tā bhā ya ta thā ga tā",
         "yā rha te sa mya ksaṃ bu ddhā ya na mo bha ga va",
         "te a kṣo bhyā ya ta thā ga tā yā rha te sa mya",
-        "ksaṃ bu ddhā ya na mo bha ga va te bhai ṣai jya gu",
-        "ru vai tū rya pra bha rā jā ya ta thā ga tā ya",
+        "ksaṃ bu ddhā ya na mo bha ga va te bhai ṣa jya gu",
+        "ru vai ḍū rya pra bha rā jā ya ta thā ga tā ya",
         "rha te sa mya ksaṃ bu ddhā ya na mo bha ga va te",
         "saṃ pu ṣpī tā sā le ndra rā jā ya ta thā ga tā",
         "ya rha te sa mya ksaṃ bu ddhā ya na mo bha ga va",
@@ -16749,7 +16672,7 @@
         "bhrūṃ a ṣṭā nāṃ ma ha gra hā ṇāṃ vi dhvaṃ sa na ka",
         "ra ra kṣa ra kṣa māṃ bha ga vāṃ sta thā ga to ṣṇī",
         "ṣa ma hā pra tyu ṅgi re ma hā sa ha srā bhu je",
-        "sa ha sra śi rṣai ko ṭī śa ta sa ha sra ne tre",
+        "sa ha sra śi rṣe ko ṭī śa ta sa ha sra ne tre",
         "a bheṃ dya jvā li ta na ṭa na ka ma hā va jro",
         "da ra tṛ bhu va na ma ṇḍa la oṃ sva sti rbha va",
         "tu ma ma rā ja bha ya co ra bha ya a gni bha",
@@ -16795,35 +16718,35 @@
         "treḥ jva la jva la dha ka dha ka vi dha ka vi dha",
         "ka da ra da ra vi da ra vi da ra cchi nda cchi",
         "nda bhi nda bhi nda hūṃ",
-        "hūṃ pha ṭ pha ṭ svā hā he he pha ṭ a mo gha",
-        "yā pha ṭ a pra ti ha tā ya pha ṭ va ra pra",
-        "dā ya pha ṭ a su ra vi drā pa kā ya pha ṭ",
-        "sa rva de ve bhyaḥ pha ṭ sa rva nā ge bhyaḥ pha ṭ",
-        "sa rva ya kṣe se bhyaḥ pha ṭ sa rva rā kṣa se bhyaḥ",
-        "pha ṭ sa rva ga ru ḍe bhyaḥ pha ṭ sa rva ga ndha",
-        "rve bhyaḥ pha ṭ sa rva a su re bhyaḥ pha ṭ sa rva",
-        "ki nda re bhyaḥ pha ṭ sa rva ma ho ra ge bhyaḥ pha",
-        "ṭ sa rva pi ścā ce bhyaḥ pha ṭ sa rva ku mbha ṇḍe",
-        "bhyaḥ pha ṭ sa rva pū ta ne bhyaḥ pha ṭ sa rva ka",
-        "ṭa pū ta ne bhyaḥ pha ṭ sa rva du rlaṃ ghiṃ te bhyaḥ",
-        "pha ṭ sa rva du ṣpre kṣi re bhyaḥ pha ṭ sa rva jva",
-        "re bhyaḥ pha ṭ sa rva a pa sma re bhyaḥ pha ṭ sa",
-        "rva śra ma ṇe bhyaḥ pha ṭ sa rva tī rthi ke bhyaḥ pha",
-        "ṭ sa rva u nmāṃ de bhyaḥ pha ṭ sa rva vi dyā cā",
-        "rye bhyaḥ pha ṭ ja yā ka ra ma dhu ka ra sa rvā",
-        "rtha sa ddhā he bhyo vi dyā cā rye bhyaḥ pha ṭ ca tu",
-        "rbha gi nī bhyaḥ pha ṭ va jra kau mā rī ku la ndha",
-        "rī vi dyā ra je bhyaḥ pha ṭ ma hā pra tyu ṅgi re",
-        "bhyaḥ pha ṭ va jra śa ṅka lā ya pra dyuṃ gi ra rā",
-        "ja ya pha ṭ ma hā kā lā ya mā tṛ ga ṇa na",
-        "ma skṛ tā ya pha ṭ i ndrā ya pha ṭ bra hmī ṇī",
-        "ye pha ṭ ru drā ya pha ṭ vī ṣṇa vi ye pha ṭ",
-        "vi ṣṇe vi ye pha ṭ bra hmī ye pha ṭ va ra ki",
-        "ye pha ṭ a gni ye pha ṭ ma ha kā lī ye pha",
-        "ṭ rau drī ye pha ṭ kā la da ṇḍī ye pha ṭ ai",
-        "ndrī ye pha ṭ mā trī ye pha ṭ cā mu ṇḍī ye pha",
-        "ṭ kā la rā trī ye pha ṭ kā pā rī ye pha ṭ",
-        "a dhi mu kto ka śma śā na vā si nī ye pha ṭ",
+        "hūṃ phaṭ phaṭ svā hā he he phaṭ a mo gha",
+        "yā phaṭ a pra ti ha tā ya phaṭ va ra pra",
+        "dā ya phaṭ a su ra vi drā pa kā ya phaṭ",
+        "sa rva de ve bhyaḥ phaṭ sa rva nā ge bhyaḥ phaṭ",
+        "sa rva ya kṣe se bhyaḥ phaṭ sa rva rā kṣa se bhyaḥ",
+        "phaṭ sa rva ga ru ḍe bhyaḥ phaṭ sa rva ga ndha",
+        "rve bhyaḥ phaṭ sa rva a su re bhyaḥ phaṭ sa rva",
+        "ki nda re bhyaḥ phaṭ sa rva ma ho ra ge bhyaḥ phaṭ",
+        "sa rva pi ścā ce bhyaḥ phaṭ sa rva ku mbha ṇḍe",
+        "bhyaḥ phaṭ sa rva pū ta ne bhyaḥ phaṭ sa rva ka",
+        "ṭa pū ta ne bhyaḥ phaṭ sa rva du rlaṃ ghiṃ te bhyaḥ",
+        "phaṭ sa rva du ṣpre kṣi re bhyaḥ phaṭ sa rva jva",
+        "re bhyaḥ phaṭ sa rva a pa sma re bhyaḥ phaṭ sa",
+        "rva śra ma ṇe bhyaḥ phaṭ sa rva tī rthi ke bhyaḥ phaṭ",
+        "sa rva u nmāṃ de bhyaḥ phaṭ sa rva vi dyā cā",
+        "rye bhyaḥ phaṭ ja yā ka ra ma dhu ka ra sa rvā",
+        "rtha sa ddhā he bhyo vi dyā cā rye bhyaḥ phaṭ ca tu",
+        "rbha gi nī bhyaḥ phaṭ va jra kau mā rī ku la ndha",
+        "rī vi dyā ra je bhyaḥ phaṭ ma hā pra tyu ṅgi re",
+        "bhyaḥ phaṭ va jra śa ṅka lā ya pra dyuṃ gi ra rā",
+        "ja ya phaṭ ma hā kā lā ya mā tṛ ga ṇa na",
+        "ma skṛ tā ya phaṭ i ndrā ya phaṭ bra hmī ṇī",
+        "ye phaṭ ru drā ya phaṭ vī ṣṇa vi ye phaṭ",
+        "vi ṣṇe vi ye phaṭ bra hmī ye phaṭ va ra ki",
+        "ye phaṭ a gni ye phaṭ ma ha kā lī ye phaṭ",
+        "rau drī ye phaṭ kā la da ṇḍī ye phaṭ ai",
+        "ndrī ye phaṭ mā trī ye phaṭ cā mu ṇḍī ye phaṭ",
+        "kā la rā trī ye phaṭ kā pā rī ye phaṭ",
+        "a dhi mu kto ka śma śā na vā si nī ye phaṭ",
         "ye ke ci ttā sa tvā ma ma du ṣṭa ci ttā pā pa",
         "ci ttā rau dra ci ttā vi dvai ṣa ci ttā a mai tra",
         "ci ttā u tpā da ya nti kī la ya nti ma ntra ya",
@@ -16865,10 +16788,10 @@
         "ro mi pā da ba ndhaṃ ka ro mi sa rvā ṅga pra tyu",
         "ṅga ba ndhaṃ ka ro mi ta dya thā oṃ a na le a",
         "na le vi śa da vi śa da ba ndha ba ndha ba ndha",
-        "ni ba ndha ni vai ra va jra pā ṇi pha ṭ hūṃ",
-        "bhrūṃ pha ṭ svā hā na mo sta thā ga tā ya su ga",
-        "tā yā rha te sa mya ksaṃ bu ddhā ya si ddhyaṃ tu va",
-        "ntra pa dā svā hā sa ma pta"
+        "ni ba ndha ni vai ra va jra pā ṇi phaṭ hūṃ",
+        "bhrūṃ phaṭ svā hā na mo sta thā ga tā ya su ga",
+        "tā yā rha te sa mya ksaṃ bu ddhā ya si ddhyaṃ tu ma",
+        "ntra pa dā svā hā"
       ],
       "siddhamClauses": [
         "𑖭𑖿𑖝 𑖞𑖯 𑖐 𑖝𑖺 𑖬𑖿𑖜𑖱 𑖬𑖯𑖽 𑖭𑖰 𑖝𑖯 𑖝 𑖢 𑖝𑖿𑖨𑖽 𑖀 𑖢 𑖨𑖯",
@@ -16884,8 +16807,8 @@
         "𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖀 𑖦𑖰 𑖝𑖯 𑖥𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯",
         "𑖧𑖯 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖡 𑖦𑖺 𑖥 𑖐 𑖪",
         "𑖝𑖸 𑖀 𑖎𑖿𑖬𑖺 𑖥𑖿𑖧𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧𑖯 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧",
-        "𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧 𑖐𑖲",
-        "𑖨𑖲 𑖪𑖹 𑖝𑖳 𑖨𑖿𑖧 𑖢𑖿𑖨 𑖥 𑖨𑖯 𑖕𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧",
+        "𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖐𑖲",
+        "𑖨𑖲 𑖪𑖹 𑖚𑖳 𑖨𑖿𑖧 𑖢𑖿𑖨 𑖥 𑖨𑖯 𑖕𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧",
         "𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸",
         "𑖭𑖽 𑖢𑖲 𑖬𑖿𑖢𑖱 𑖝𑖯 𑖭𑖯 𑖩𑖸 𑖡𑖿𑖟𑖿𑖨 𑖨𑖯 𑖕𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯",
         "𑖧 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖡 𑖦𑖺 𑖥 𑖐 𑖪",
@@ -16951,7 +16874,7 @@
         "𑖥𑖿𑖨𑖳𑖽 𑖀 𑖬𑖿𑖘𑖯 𑖡𑖯𑖽 𑖦 𑖮 𑖐𑖿𑖨 𑖮𑖯 𑖜𑖯𑖽 𑖪𑖰 𑖠𑖿𑖪𑖽 𑖭 𑖡 𑖎",
         "𑖨 𑖨 𑖎𑖿𑖬 𑖨 𑖎𑖿𑖬 𑖦𑖯𑖽 𑖥 𑖐 𑖪𑖯𑖽 𑖭𑖿𑖝 𑖞𑖯 𑖐 𑖝𑖺 𑖬𑖿𑖜𑖱",
         "𑖬 𑖦 𑖮𑖯 𑖢𑖿𑖨 𑖝𑖿𑖧𑖲 𑖒𑖿𑖐𑖰 𑖨𑖸 𑖦 𑖮𑖯 𑖭 𑖮 𑖭𑖿𑖨𑖯 𑖥𑖲 𑖕𑖸",
-        "𑖭 𑖮 𑖭𑖿𑖨 𑖫𑖰 𑖨𑖿𑖬𑖹 𑖎𑖺 𑖘𑖱 𑖫 𑖝 𑖭 𑖮 𑖭𑖿𑖨 𑖡𑖸 𑖝𑖿𑖨𑖸",
+        "𑖭 𑖮 𑖭𑖿𑖨 𑖫𑖰 𑖨𑖿𑖬𑖸 𑖎𑖺 𑖘𑖱 𑖫 𑖝 𑖭 𑖮 𑖭𑖿𑖨 𑖡𑖸 𑖝𑖿𑖨𑖸",
         "𑖀 𑖥𑖸𑖽 𑖟𑖿𑖧 𑖕𑖿𑖪𑖯 𑖩𑖰 𑖝 𑖡 𑖘 𑖡 𑖎 𑖦 𑖮𑖯 𑖪 𑖕𑖿𑖨𑖺",
         "𑖟 𑖨 𑖝𑖴 𑖥𑖲 𑖪 𑖡 𑖦 𑖜𑖿𑖚 𑖩 𑖌𑖽 𑖭𑖿𑖪 𑖭𑖿𑖝𑖰 𑖨𑖿𑖥 𑖪",
         "𑖝𑖲 𑖦 𑖦 𑖨𑖯 𑖕 𑖥 𑖧 𑖓𑖺 𑖨 𑖥 𑖧 𑖀 𑖐𑖿𑖡𑖰 𑖥",
@@ -16997,35 +16920,35 @@
         "𑖝𑖿𑖨𑖸𑖾 𑖕𑖿𑖪 𑖩 𑖕𑖿𑖪 𑖩 𑖠 𑖎 𑖠 𑖎 𑖪𑖰 𑖠 𑖎 𑖪𑖰 𑖠",
         "𑖎 𑖟 𑖨 𑖟 𑖨 𑖪𑖰 𑖟 𑖨 𑖪𑖰 𑖟 𑖨 𑖓𑖿𑖔𑖰 𑖡𑖿𑖟 𑖓𑖿𑖔𑖰",
         "𑖡𑖿𑖟 𑖥𑖰 𑖡𑖿𑖟 𑖥𑖰 𑖡𑖿𑖟 𑖮𑖳𑖽",
-        "𑖮𑖳𑖽 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖮𑖸 𑖮𑖸 𑖣 𑖘𑖿 𑖀 𑖦𑖺 𑖑",
-        "𑖧𑖯 𑖣 𑖘𑖿 𑖀 𑖢𑖿𑖨 𑖝𑖰 𑖮 𑖝𑖯 𑖧 𑖣 𑖘𑖿 𑖪 𑖨 𑖢𑖿𑖨",
-        "𑖟𑖯 𑖧 𑖣 𑖘𑖿 𑖀 𑖭𑖲 𑖨 𑖪𑖰 𑖟𑖿𑖨𑖯 𑖢 𑖎𑖯 𑖧 𑖣 𑖘𑖿",
-        "𑖭 𑖨𑖿𑖪 𑖟𑖸 𑖪𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖡𑖯 𑖐𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿",
-        "𑖭 𑖨𑖿𑖪 𑖧 𑖎𑖿𑖬𑖸 𑖭𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖨𑖯 𑖎𑖿𑖬 𑖭𑖸 𑖥𑖿𑖧𑖾",
-        "𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖐 𑖨𑖲 𑖚𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖐 𑖡𑖿𑖠",
-        "𑖨𑖿𑖪𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖀 𑖭𑖲 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪",
-        "𑖎𑖰 𑖡𑖿𑖟 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖦 𑖮𑖺 𑖨 𑖐𑖸 𑖥𑖿𑖧𑖾 𑖣",
-        "𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖢𑖰 𑖫𑖿𑖓𑖯 𑖓𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖎𑖲 𑖦𑖿𑖥 𑖜𑖿𑖚𑖸",
-        "𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖢𑖳 𑖝 𑖡𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖎",
-        "𑖘 𑖢𑖳 𑖝 𑖡𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖟𑖲 𑖨𑖿𑖩𑖽 𑖑𑖰𑖽 𑖝𑖸 𑖥𑖿𑖧𑖾",
-        "𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖟𑖲 𑖬𑖿𑖢𑖿𑖨𑖸 𑖎𑖿𑖬𑖰 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖕𑖿𑖪",
-        "𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖀 𑖢 𑖭𑖿𑖦 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭",
-        "𑖨𑖿𑖪 𑖫𑖿𑖨 𑖦 𑖜𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖝𑖱 𑖨𑖿𑖞𑖰 𑖎𑖸 𑖥𑖿𑖧𑖾 𑖣",
-        "𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖄 𑖡𑖿𑖦𑖯𑖽 𑖟𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖓𑖯",
-        "𑖨𑖿𑖧𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖕 𑖧𑖯 𑖎 𑖨 𑖦 𑖠𑖲 𑖎 𑖨 𑖭 𑖨𑖿𑖪𑖯",
-        "𑖨𑖿𑖞 𑖭 𑖟𑖿𑖠𑖯 𑖮𑖸 𑖥𑖿𑖧𑖺 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖓𑖯 𑖨𑖿𑖧𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖓 𑖝𑖲",
-        "𑖨𑖿𑖥 𑖐𑖰 𑖡𑖱 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖪 𑖕𑖿𑖨 𑖎𑖻 𑖦𑖯 𑖨𑖱 𑖎𑖲 𑖩 𑖡𑖿𑖠",
-        "𑖨𑖱 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖨 𑖕𑖸 𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖦 𑖮𑖯 𑖢𑖿𑖨 𑖝𑖿𑖧𑖲 𑖒𑖿𑖐𑖰 𑖨𑖸",
-        "𑖥𑖿𑖧𑖾 𑖣 𑖘𑖿 𑖪 𑖕𑖿𑖨 𑖫 𑖒𑖿𑖎 𑖩𑖯 𑖧 𑖢𑖿𑖨 𑖟𑖿𑖧𑖲𑖽 𑖐𑖰 𑖨 𑖨𑖯",
-        "𑖕 𑖧 𑖣 𑖘𑖿 𑖦 𑖮𑖯 𑖎𑖯 𑖩𑖯 𑖧 𑖦𑖯 𑖝𑖴 𑖐 𑖜 𑖡",
-        "𑖦 𑖭𑖿𑖎𑖴 𑖝𑖯 𑖧 𑖣 𑖘𑖿 𑖂 𑖡𑖿𑖟𑖿𑖨𑖯 𑖧 𑖣 𑖘𑖿 𑖤𑖿𑖨 𑖮𑖿𑖦𑖱 𑖜𑖱",
-        "𑖧𑖸 𑖣 𑖘𑖿 𑖨𑖲 𑖟𑖿𑖨𑖯 𑖧 𑖣 𑖘𑖿 𑖪𑖱 𑖬𑖿𑖜 𑖪𑖰 𑖧𑖸 𑖣 𑖘𑖿",
-        "𑖪𑖰 𑖬𑖿𑖜𑖸 𑖪𑖰 𑖧𑖸 𑖣 𑖘𑖿 𑖤𑖿𑖨 𑖮𑖿𑖦𑖱 𑖧𑖸 𑖣 𑖘𑖿 𑖪 𑖨 𑖎𑖰",
-        "𑖧𑖸 𑖣 𑖘𑖿 𑖀 𑖐𑖿𑖡𑖰 𑖧𑖸 𑖣 𑖘𑖿 𑖦 𑖮 𑖎𑖯 𑖩𑖱 𑖧𑖸 𑖣",
-        "𑖘𑖿 𑖨𑖻 𑖟𑖿𑖨𑖱 𑖧𑖸 𑖣 𑖘𑖿 𑖎𑖯 𑖩 𑖟 𑖜𑖿𑖚𑖱 𑖧𑖸 𑖣 𑖘𑖿 𑖋",
-        "𑖡𑖿𑖟𑖿𑖨𑖱 𑖧𑖸 𑖣 𑖘𑖿 𑖦𑖯 𑖝𑖿𑖨𑖱 𑖧𑖸 𑖣 𑖘𑖿 𑖓𑖯 𑖦𑖲 𑖜𑖿𑖚𑖱 𑖧𑖸 𑖣",
-        "𑖘𑖿 𑖎𑖯 𑖩 𑖨𑖯 𑖝𑖿𑖨𑖱 𑖧𑖸 𑖣 𑖘𑖿 𑖎𑖯 𑖢𑖯 𑖨𑖱 𑖧𑖸 𑖣 𑖘𑖿",
-        "𑖀 𑖠𑖰 𑖦𑖲 𑖎𑖿𑖝𑖺 𑖎 𑖫𑖿𑖦 𑖫𑖯 𑖡 𑖪𑖯 𑖭𑖰 𑖡𑖱 𑖧𑖸 𑖣 𑖘𑖿",
+        "𑖮𑖳𑖽 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖮𑖸 𑖮𑖸 𑖣𑖘𑖿 𑖀 𑖦𑖺 𑖑",
+        "𑖧𑖯 𑖣𑖘𑖿 𑖀 𑖢𑖿𑖨 𑖝𑖰 𑖮 𑖝𑖯 𑖧 𑖣𑖘𑖿 𑖪 𑖨 𑖢𑖿𑖨",
+        "𑖟𑖯 𑖧 𑖣𑖘𑖿 𑖀 𑖭𑖲 𑖨 𑖪𑖰 𑖟𑖿𑖨𑖯 𑖢 𑖎𑖯 𑖧 𑖣𑖘𑖿",
+        "𑖭 𑖨𑖿𑖪 𑖟𑖸 𑖪𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖡𑖯 𑖐𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿",
+        "𑖭 𑖨𑖿𑖪 𑖧 𑖎𑖿𑖬𑖸 𑖭𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖨𑖯 𑖎𑖿𑖬 𑖭𑖸 𑖥𑖿𑖧𑖾",
+        "𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖐 𑖨𑖲 𑖚𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖐 𑖡𑖿𑖠",
+        "𑖨𑖿𑖪𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖀 𑖭𑖲 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪",
+        "𑖎𑖰 𑖡𑖿𑖟 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖦 𑖮𑖺 𑖨 𑖐𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿",
+        "𑖭 𑖨𑖿𑖪 𑖢𑖰 𑖫𑖿𑖓𑖯 𑖓𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖎𑖲 𑖦𑖿𑖥 𑖜𑖿𑖚𑖸",
+        "𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖢𑖳 𑖝 𑖡𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖎",
+        "𑖘 𑖢𑖳 𑖝 𑖡𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖟𑖲 𑖨𑖿𑖩𑖽 𑖑𑖰𑖽 𑖝𑖸 𑖥𑖿𑖧𑖾",
+        "𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖟𑖲 𑖬𑖿𑖢𑖿𑖨𑖸 𑖎𑖿𑖬𑖰 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖕𑖿𑖪",
+        "𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖀 𑖢 𑖭𑖿𑖦 𑖨𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭",
+        "𑖨𑖿𑖪 𑖫𑖿𑖨 𑖦 𑖜𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖝𑖱 𑖨𑖿𑖞𑖰 𑖎𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿",
+        "𑖭 𑖨𑖿𑖪 𑖄 𑖡𑖿𑖦𑖯𑖽 𑖟𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖭 𑖨𑖿𑖪 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖓𑖯",
+        "𑖨𑖿𑖧𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖕 𑖧𑖯 𑖎 𑖨 𑖦 𑖠𑖲 𑖎 𑖨 𑖭 𑖨𑖿𑖪𑖯",
+        "𑖨𑖿𑖞 𑖭 𑖟𑖿𑖠𑖯 𑖮𑖸 𑖥𑖿𑖧𑖺 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖓𑖯 𑖨𑖿𑖧𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖓 𑖝𑖲",
+        "𑖨𑖿𑖥 𑖐𑖰 𑖡𑖱 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖪 𑖕𑖿𑖨 𑖎𑖻 𑖦𑖯 𑖨𑖱 𑖎𑖲 𑖩 𑖡𑖿𑖠",
+        "𑖨𑖱 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖨 𑖕𑖸 𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖦 𑖮𑖯 𑖢𑖿𑖨 𑖝𑖿𑖧𑖲 𑖒𑖿𑖐𑖰 𑖨𑖸",
+        "𑖥𑖿𑖧𑖾 𑖣𑖘𑖿 𑖪 𑖕𑖿𑖨 𑖫 𑖒𑖿𑖎 𑖩𑖯 𑖧 𑖢𑖿𑖨 𑖟𑖿𑖧𑖲𑖽 𑖐𑖰 𑖨 𑖨𑖯",
+        "𑖕 𑖧 𑖣𑖘𑖿 𑖦 𑖮𑖯 𑖎𑖯 𑖩𑖯 𑖧 𑖦𑖯 𑖝𑖴 𑖐 𑖜 𑖡",
+        "𑖦 𑖭𑖿𑖎𑖴 𑖝𑖯 𑖧 𑖣𑖘𑖿 𑖂 𑖡𑖿𑖟𑖿𑖨𑖯 𑖧 𑖣𑖘𑖿 𑖤𑖿𑖨 𑖮𑖿𑖦𑖱 𑖜𑖱",
+        "𑖧𑖸 𑖣𑖘𑖿 𑖨𑖲 𑖟𑖿𑖨𑖯 𑖧 𑖣𑖘𑖿 𑖪𑖱 𑖬𑖿𑖜 𑖪𑖰 𑖧𑖸 𑖣𑖘𑖿",
+        "𑖪𑖰 𑖬𑖿𑖜𑖸 𑖪𑖰 𑖧𑖸 𑖣𑖘𑖿 𑖤𑖿𑖨 𑖮𑖿𑖦𑖱 𑖧𑖸 𑖣𑖘𑖿 𑖪 𑖨 𑖎𑖰",
+        "𑖧𑖸 𑖣𑖘𑖿 𑖀 𑖐𑖿𑖡𑖰 𑖧𑖸 𑖣𑖘𑖿 𑖦 𑖮 𑖎𑖯 𑖩𑖱 𑖧𑖸 𑖣𑖘𑖿",
+        "𑖨𑖻 𑖟𑖿𑖨𑖱 𑖧𑖸 𑖣𑖘𑖿 𑖎𑖯 𑖩 𑖟 𑖜𑖿𑖚𑖱 𑖧𑖸 𑖣𑖘𑖿 𑖋",
+        "𑖡𑖿𑖟𑖿𑖨𑖱 𑖧𑖸 𑖣𑖘𑖿 𑖦𑖯 𑖝𑖿𑖨𑖱 𑖧𑖸 𑖣𑖘𑖿 𑖓𑖯 𑖦𑖲 𑖜𑖿𑖚𑖱 𑖧𑖸 𑖣𑖘𑖿",
+        "𑖎𑖯 𑖩 𑖨𑖯 𑖝𑖿𑖨𑖱 𑖧𑖸 𑖣𑖘𑖿 𑖎𑖯 𑖢𑖯 𑖨𑖱 𑖧𑖸 𑖣𑖘𑖿",
+        "𑖀 𑖠𑖰 𑖦𑖲 𑖎𑖿𑖝𑖺 𑖎 𑖫𑖿𑖦 𑖫𑖯 𑖡 𑖪𑖯 𑖭𑖰 𑖡𑖱 𑖧𑖸 𑖣𑖘𑖿",
         "𑖧𑖸 𑖎𑖸 𑖓𑖰 𑖝𑖿𑖝𑖯 𑖭 𑖝𑖿𑖪𑖯 𑖦 𑖦 𑖟𑖲 𑖬𑖿𑖘 𑖓𑖰 𑖝𑖿𑖝𑖯 𑖢𑖯 𑖢",
         "𑖓𑖰 𑖝𑖿𑖝𑖯 𑖨𑖻 𑖟𑖿𑖨 𑖓𑖰 𑖝𑖿𑖝𑖯 𑖪𑖰 𑖟𑖿𑖪𑖹 𑖬 𑖓𑖰 𑖝𑖿𑖝𑖯 𑖀 𑖦𑖹 𑖝𑖿𑖨",
         "𑖓𑖰 𑖝𑖿𑖝𑖯 𑖄 𑖝𑖿𑖢𑖯 𑖟 𑖧 𑖡𑖿𑖝𑖰 𑖎𑖱 𑖩 𑖧 𑖡𑖿𑖝𑖰 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖧",
@@ -17067,10 +16990,10 @@
         "𑖨𑖺 𑖦𑖰 𑖢𑖯 𑖟 𑖤 𑖡𑖿𑖠𑖽 𑖎 𑖨𑖺 𑖦𑖰 𑖭 𑖨𑖿𑖪𑖯 𑖒𑖿𑖐 𑖢𑖿𑖨 𑖝𑖿𑖧𑖲",
         "𑖒𑖿𑖐 𑖤 𑖡𑖿𑖠𑖽 𑖎 𑖨𑖺 𑖦𑖰 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖀 𑖡 𑖩𑖸 𑖀",
         "𑖡 𑖩𑖸 𑖪𑖰 𑖫 𑖟 𑖪𑖰 𑖫 𑖟 𑖤 𑖡𑖿𑖠 𑖤 𑖡𑖿𑖠 𑖤 𑖡𑖿𑖠",
-        "𑖡𑖰 𑖤 𑖡𑖿𑖠 𑖡𑖰 𑖪𑖹 𑖨 𑖪 𑖕𑖿𑖨 𑖢𑖯 𑖜𑖰 𑖣 𑖘𑖿 𑖮𑖳𑖽",
-        "𑖥𑖿𑖨𑖳𑖽 𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖡 𑖦𑖺 𑖭𑖿𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖭𑖲 𑖐",
-        "𑖝𑖯 𑖧𑖯 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖭𑖰 𑖟𑖿𑖠𑖿𑖧𑖽 𑖝𑖲 𑖪",
-        "𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖯 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖭 𑖦 𑖢𑖿𑖝"
+        "𑖡𑖰 𑖤 𑖡𑖿𑖠 𑖡𑖰 𑖪𑖹 𑖨 𑖪 𑖕𑖿𑖨 𑖢𑖯 𑖜𑖰 𑖣𑖘𑖿 𑖮𑖳𑖽",
+        "𑖥𑖿𑖨𑖳𑖽 𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖡 𑖦𑖺 𑖭𑖿𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖭𑖲 𑖐",
+        "𑖝𑖯 𑖧𑖯 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖭𑖰 𑖟𑖿𑖠𑖿𑖧𑖽 𑖝𑖲 𑖦",
+        "𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖯 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "",
@@ -19977,18 +19900,18 @@
       "translator": "唐 尸羅跋陀羅譯",
       "blockTitle": "大聖妙吉祥菩薩說除災教令法輪・悉曇真言第 2 段",
       "lb": "0344c12",
-      "tokenCount": 47,
+      "tokenCount": 45,
       "iastClauses": [
         "na maḥ sa ma nta bu ddhā nāṃ a pra ti ha ta śā",
         "sa na nāṃ oṃ kha kha kha hi kha hi hūṃ",
         "hūṃ jva la jva la pra jva la pra jva la ti ṣṭa ti",
-        "ṣṭi ṣṭri spha ṭ spha ṭ svā hā"
+        "ṣṭi ṣṭri sphaṭ sphaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖡𑖯𑖽 𑖀 𑖢𑖿𑖨 𑖝𑖰 𑖮 𑖝 𑖫𑖯",
         "𑖭 𑖡 𑖡𑖯𑖽 𑖌𑖽 𑖏 𑖏 𑖏 𑖮𑖰 𑖏 𑖮𑖰 𑖮𑖳𑖽",
         "𑖮𑖳𑖽 𑖕𑖿𑖪 𑖩 𑖕𑖿𑖪 𑖩 𑖢𑖿𑖨 𑖕𑖿𑖪 𑖩 𑖢𑖿𑖨 𑖕𑖿𑖪 𑖩 𑖝𑖰 𑖬𑖿𑖘 𑖝𑖰",
-        "𑖬𑖿𑖘𑖰 𑖬𑖿𑖘𑖿𑖨𑖰 𑖭𑖿𑖣 𑖘𑖿 𑖭𑖿𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖬𑖿𑖘𑖰 𑖬𑖿𑖘𑖿𑖨𑖰 𑖭𑖿𑖣𑖘𑖿 𑖭𑖿𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "娜莫三曼多勃馱南阿鉢囉底丁以反賀多捨",
@@ -20327,35 +20250,21 @@
         },
         {
           "sdRefs": [
-            "SD-CDF1"
-          ],
-          "siddham": "𑖭𑖿𑖣",
-          "iast": "spha",
-          "zh": "娑撥"
-        },
-        {
-          "sdRefs": [
+            "SD-CDF1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖭𑖿𑖣𑖘𑖿",
+          "iast": "sphaṭ",
+          "zh": "娑撥吒"
         },
         {
           "sdRefs": [
-            "SD-CDF1"
-          ],
-          "siddham": "𑖭𑖿𑖣",
-          "iast": "spha",
-          "zh": "娑撥"
-        },
-        {
-          "sdRefs": [
+            "SD-CDF1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖭𑖿𑖣𑖘𑖿",
+          "iast": "sphaṭ",
+          "zh": "娑撥吒"
         },
         {
           "sdRefs": [
@@ -21015,15 +20924,15 @@
         "dha ya vi śo dha ya sa ma sa ma sa ma ntā va",
         "bha sa spha ra ṇa ga ti ga hā na svā bhā va vi",
         "śu ddhe a bhi ṣiṃ ca tu māṃ su ga ta va ra va",
-        "ca na a mṛ tā bhi ṣai kai ma hā ma ntra pa dai",
+        "ca na a mṛ tā bhi ṣe kai ma hā ma ntra pa dai",
         "ā ha ra a ha ra ā yuḥ sa ndhā ra ṇi śo dha",
         "ya śo dha ya ga ga na vi śu ddhe u ṣṇī ṣa vi",
         "ja ya vi śu ddhe sa ha sra ra smi saṃ co di te",
         "sa rva ta thā ga tā va lo ka ni ṣa ddhā ra mi",
-        "tā pa ri pra ra ṇi sa rva ta thā ga ta hṛ da",
+        "tā pa ri pū ra ṇi sa rva ta thā ga ta hṛ da",
         "yā dhi ṣṭa na dhi ṣṭi ta ma hā mu dri va jra kā",
         "ya saṃ hā ta na vi śu ddhe sa rva va ra ṇi pa",
-        "ya dra rga ti pa ri vi śu ddhe pra ti ni va rtta",
+        "ya du rga ti pa ri vi śu ddhe pra ti ni va rtta",
         "ya ā yuḥ śu ddhe sa ma ya dhi ṣṭa te ma ṇi ma",
         "ṇi ma hā ma ṇi ta thā tā bhū ta ko ṭi pa ri",
         "śu ddhe vi sphu ṭa bu ddhi śu ddhe ja ya ja ya vi",
@@ -21043,7 +20952,7 @@
         "ddhya vi bu ddhya bo dha ya bo dha ya vi bo dha ya",
         "vi bo dha ya sa ma nta pa ri śu ddhe sa rva ta",
         "thā ga ta hṛ da yā dhi ṣṭa na dhi ṣṭa ta ma hā",
-        "mu dri svā hāsamapta"
+        "mu dri svā hā"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖝𑖿𑖨𑖹 𑖩𑖺 𑖎𑖿𑖧𑖯 𑖢𑖿𑖨 𑖝𑖰 𑖪𑖰 𑖫𑖰 𑖬𑖿𑖘",
@@ -21051,15 +20960,15 @@
         "𑖠 𑖧 𑖪𑖰 𑖫𑖺 𑖠 𑖧 𑖭 𑖦 𑖭 𑖦 𑖭 𑖦 𑖡𑖿𑖝𑖯 𑖪",
         "𑖥 𑖭 𑖭𑖿𑖣 𑖨 𑖜 𑖐 𑖝𑖰 𑖐 𑖮𑖯 𑖡 𑖭𑖿𑖪𑖯 𑖥𑖯 𑖪 𑖪𑖰",
         "𑖫𑖲 𑖟𑖿𑖠𑖸 𑖀 𑖥𑖰 𑖬𑖰𑖽 𑖓 𑖝𑖲 𑖦𑖯𑖽 𑖭𑖲 𑖐 𑖝 𑖪 𑖨 𑖪",
-        "𑖓 𑖡 𑖀 𑖦𑖴 𑖝𑖯 𑖥𑖰 𑖬𑖹 𑖎𑖹 𑖦 𑖮𑖯 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖹",
+        "𑖓 𑖡 𑖀 𑖦𑖴 𑖝𑖯 𑖥𑖰 𑖬𑖸 𑖎𑖹 𑖦 𑖮𑖯 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖹",
         "𑖁 𑖮 𑖨 𑖀 𑖮 𑖨 𑖁 𑖧𑖲𑖾 𑖭 𑖡𑖿𑖠𑖯 𑖨 𑖜𑖰 𑖫𑖺 𑖠",
         "𑖧 𑖫𑖺 𑖠 𑖧 𑖐 𑖐 𑖡 𑖪𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖄 𑖬𑖿𑖜𑖱 𑖬 𑖪𑖰",
         "𑖕 𑖧 𑖪𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖭 𑖮 𑖭𑖿𑖨 𑖨 𑖭𑖿𑖦𑖰 𑖭𑖽 𑖓𑖺 𑖟𑖰 𑖝𑖸",
         "𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖪 𑖩𑖺 𑖎 𑖡𑖰 𑖬 𑖟𑖿𑖠𑖯 𑖨 𑖦𑖰",
-        "𑖝𑖯 𑖢 𑖨𑖰 𑖢𑖿𑖨 𑖨 𑖜𑖰 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖮𑖴 𑖟",
+        "𑖝𑖯 𑖢 𑖨𑖰 𑖢𑖳 𑖨 𑖜𑖰 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖮𑖴 𑖟",
         "𑖧𑖯 𑖠𑖰 𑖬𑖿𑖘 𑖡 𑖠𑖰 𑖬𑖿𑖘𑖰 𑖝 𑖦 𑖮𑖯 𑖦𑖲 𑖟𑖿𑖨𑖰 𑖪 𑖕𑖿𑖨 𑖎𑖯",
         "𑖧 𑖭𑖽 𑖮𑖯 𑖝 𑖡 𑖪𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖭 𑖨𑖿𑖪 𑖪 𑖨 𑖜𑖰 𑖢",
-        "𑖧 𑖟𑖿𑖨 𑖨𑖿𑖐 𑖝𑖰 𑖢 𑖨𑖰 𑖪𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖢𑖿𑖨 𑖝𑖰 𑖡𑖰 𑖪 𑖨𑖿𑖝𑖿𑖝",
+        "𑖧 𑖟𑖲 𑖨𑖿𑖐 𑖝𑖰 𑖢 𑖨𑖰 𑖪𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖢𑖿𑖨 𑖝𑖰 𑖡𑖰 𑖪 𑖨𑖿𑖝𑖿𑖝",
         "𑖧 𑖁 𑖧𑖲𑖾 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖭 𑖦 𑖧 𑖠𑖰 𑖬𑖿𑖘 𑖝𑖸 𑖦 𑖜𑖰 𑖦",
         "𑖜𑖰 𑖦 𑖮𑖯 𑖦 𑖜𑖰 𑖝 𑖞𑖯 𑖝𑖯 𑖥𑖳 𑖝 𑖎𑖺 𑖘𑖰 𑖢 𑖨𑖰",
         "𑖫𑖲 𑖟𑖿𑖠𑖸 𑖪𑖰 𑖭𑖿𑖣𑖲 𑖘 𑖤𑖲 𑖟𑖿𑖠𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖕 𑖧 𑖕 𑖧 𑖪𑖰",
@@ -21079,7 +20988,7 @@
         "𑖟𑖿𑖠𑖿𑖧 𑖪𑖰 𑖤𑖲 𑖟𑖿𑖠𑖿𑖧 𑖤𑖺 𑖠 𑖧 𑖤𑖺 𑖠 𑖧 𑖪𑖰 𑖤𑖺 𑖠 𑖧",
         "𑖪𑖰 𑖤𑖺 𑖠 𑖧 𑖭 𑖦 𑖡𑖿𑖝 𑖢 𑖨𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖭 𑖨𑖿𑖪 𑖝",
         "𑖞𑖯 𑖐 𑖝 𑖮𑖴 𑖟 𑖧𑖯 𑖠𑖰 𑖬𑖿𑖘 𑖡 𑖠𑖰 𑖬𑖿𑖘 𑖝 𑖦 𑖮𑖯",
-        "𑖦𑖲 𑖟𑖿𑖨𑖰 𑖭𑖿𑖪𑖯 𑖮𑖯𑖭𑖦𑖢𑖿𑖝"
+        "𑖦𑖲 𑖟𑖿𑖨𑖰 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "曩謨婆誐縛帝怛路枳也鉢羅底尾始瑟吒",
@@ -21731,8 +21640,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬𑖸",
+          "iast": "ṣe",
           "zh": "麗"
         },
         {
@@ -22408,17 +22317,17 @@
       "translator": "唐 不空譯",
       "blockTitle": "不空羂索毘盧遮那佛大灌頂光真言・悉曇真言第 1 段",
       "lb": "0606b12",
-      "tokenCount": 22,
+      "tokenCount": 23,
       "iastClauses": [
-        "oṃ a mo gha vai ro ca na ma hā pro ma ṇi pa",
-        "dme jvā la pra va rda ya hūṃ"
+        "oṃ a mo gha vai ro ca na ma hā mu drā ma ṇi pa",
+        "dme jvā la pra va rta ya hūṃ"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖀 𑖦𑖺 𑖑 𑖪𑖹 𑖨𑖺 𑖓 𑖡 𑖦 𑖮𑖯 𑖢𑖿𑖨𑖺 𑖦 𑖜𑖰 𑖢",
-        "𑖟𑖿𑖦𑖸 𑖕𑖿𑖪𑖯 𑖩 𑖢𑖿𑖨 𑖪 𑖨𑖿𑖟 𑖧 𑖮𑖳𑖽"
+        "𑖌𑖽 𑖀 𑖦𑖺 𑖑 𑖪𑖹 𑖨𑖺 𑖓 𑖡 𑖦 𑖮𑖯 𑖦𑖲 𑖟𑖿𑖨𑖯 𑖦 𑖜𑖰 𑖢",
+        "𑖟𑖿𑖦𑖸 𑖕𑖿𑖪𑖯 𑖩 𑖢𑖿𑖨 𑖪 𑖨𑖿𑖝 𑖧 𑖮𑖳𑖽"
       ],
       "zhClauses": [
-        "唵阿謨伽尾嚧左曩摩賀母捺麼抳鉢",
+        "唵阿謨伽尾嚧左曩摩賀母捺囉麼抳鉢",
         "納麼入嚩攞鉢囉韈哆野吽"
       ],
       "tokens": [
@@ -22495,20 +22404,22 @@
           "zh": "摩"
         },
         {
-          "sdRefs": [
-            "SD-A6A9"
-          ],
+          "sdRefs": [],
           "siddham": "𑖮𑖯",
           "iast": "hā",
           "zh": "賀"
         },
         {
-          "sdRefs": [
-            "SD-AAC4"
-          ],
-          "siddham": "𑖢𑖿𑖨𑖺",
-          "iast": "pro",
-          "zh": "母捺"
+          "sdRefs": [],
+          "siddham": "𑖦𑖲",
+          "iast": "mu",
+          "zh": "母"
+        },
+        {
+          "sdRefs": [],
+          "siddham": "𑖟𑖿𑖨𑖯",
+          "iast": "drā",
+          "zh": "捺囉"
         },
         {
           "sdRefs": [
@@ -22578,8 +22489,8 @@
           "sdRefs": [
             "SD-B6C8"
           ],
-          "siddham": "𑖨𑖿𑖟",
-          "iast": "rda",
+          "siddham": "𑖨𑖿𑖝",
+          "iast": "rta",
           "zh": "哆"
         },
         {
@@ -25670,7 +25581,7 @@
       "lb": "0712a19",
       "tokenCount": 253,
       "iastClauses": [
-        "na maḥ stryi dhvi ka nāṃ sa rva ta thā ga ta nāṃ oṃ",
+        "na maḥ strya dhvi kā nāṃ sa rva ta thā ga tā nāṃ oṃ",
         "bhu vi bha va da va ri va ca ri va ca ṭai su",
         "ru dha ra sa rva ta thā ga ta dhā tu dha ri pa",
         "dmaṃ bha va ti ja ya va ri mu dri sma ra ta thā",
@@ -25688,11 +25599,11 @@
         "ṣṭi te hu ru hūṃ",
         "hūṃ svā hā oṃ sa rva ta thā ga ta u ṣṇī ṣa dhā",
         "tu mu drā ṇi sa rva ta thā ga taṃ sa dha tu vi",
-        "bho ṣi tā dhi ṣṭi te hūṃ",
+        "bhū ṣi tā dhi ṣṭi te hūṃ",
         "hūṃ svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖿𑖧𑖰 𑖠𑖿𑖪𑖰 𑖎 𑖡𑖯𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖡𑖯𑖽 𑖌𑖽",
+        "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖿𑖧 𑖠𑖿𑖪𑖰 𑖎𑖯 𑖡𑖯𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖡𑖯𑖽 𑖌𑖽",
         "𑖥𑖲 𑖪𑖰 𑖥 𑖪 𑖟 𑖪 𑖨𑖰 𑖪 𑖓 𑖨𑖰 𑖪 𑖓 𑖘𑖹 𑖭𑖲",
         "𑖨𑖲 𑖠 𑖨 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖠𑖯 𑖝𑖲 𑖠 𑖨𑖰 𑖢",
         "𑖟𑖿𑖦𑖽 𑖥 𑖪 𑖝𑖰 𑖕 𑖧 𑖪 𑖨𑖰 𑖦𑖲 𑖟𑖿𑖨𑖰 𑖭𑖿𑖦 𑖨 𑖝 𑖞𑖯",
@@ -25710,7 +25621,7 @@
         "𑖬𑖿𑖘𑖰 𑖝𑖸 𑖮𑖲 𑖨𑖲 𑖮𑖳𑖽",
         "𑖮𑖳𑖽 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖌𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝 𑖄 𑖬𑖿𑖜𑖱 𑖬 𑖠𑖯",
         "𑖝𑖲 𑖦𑖲 𑖟𑖿𑖨𑖯 𑖜𑖰 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖽 𑖭 𑖠 𑖝𑖲 𑖪𑖰",
-        "𑖥𑖺 𑖬𑖰 𑖝𑖯 𑖠𑖰 𑖬𑖿𑖘𑖰 𑖝𑖸 𑖮𑖳𑖽",
+        "𑖥𑖳 𑖬𑖰 𑖝𑖯 𑖠𑖰 𑖬𑖿𑖘𑖰 𑖝𑖸 𑖮𑖳𑖽",
         "𑖮𑖳𑖽 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
@@ -25756,8 +25667,8 @@
           "sdRefs": [
             "SD-E17E"
           ],
-          "siddham": "𑖭𑖿𑖝𑖿𑖨𑖿𑖧𑖰",
-          "iast": "stryi",
+          "siddham": "𑖭𑖿𑖝𑖿𑖨𑖿𑖧",
+          "iast": "strya",
           "zh": ""
         },
         {
@@ -25772,8 +25683,8 @@
           "sdRefs": [
             "SD-A440"
           ],
-          "siddham": "𑖎",
-          "iast": "ka",
+          "siddham": "𑖎𑖯",
+          "iast": "kā",
           "zh": ""
         },
         {
@@ -25828,8 +25739,8 @@
           "sdRefs": [
             "SD-A557"
           ],
-          "siddham": "𑖝",
-          "iast": "ta",
+          "siddham": "𑖝𑖯",
+          "iast": "tā",
           "zh": ""
         },
         {
@@ -27718,13 +27629,13 @@
       "lb": "0726c28",
       "tokenCount": 49,
       "iastClauses": [
-        "ta dya thā oṃ sekhaṣma sekhaṣma sekhaṣma a nu ka te ca nte ca",
+        "ta dya thā oṃ sukhaṣme sukhaṣme sukhaṣma a nu ka te ca nte ca",
         "nte ta nta ta nta ṭha ra ku re ye śo va dhi te",
         "śu va dhi sa rva bu ddhā a dhi ṣṭa na a dhi ṣṭi",
         "ta a bu ti te svā hā"
       ],
       "siddhamClauses": [
-        "𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖭𑖸𑖏𑖬𑖿𑖦 𑖭𑖸𑖏𑖬𑖿𑖦 𑖭𑖸𑖏𑖬𑖿𑖦 𑖀 𑖡𑖲 𑖎 𑖝𑖸 𑖓 𑖡𑖿𑖝𑖸 𑖓",
+        "𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖭𑖲𑖏𑖬𑖿𑖦𑖸 𑖭𑖲𑖏𑖬𑖿𑖦𑖸 𑖭𑖲𑖏𑖬𑖿𑖦 𑖀 𑖡𑖲 𑖎 𑖝𑖸 𑖓 𑖡𑖿𑖝𑖸 𑖓",
         "𑖡𑖿𑖝𑖸 𑖝 𑖡𑖿𑖝 𑖝 𑖡𑖿𑖝 𑖙 𑖨 𑖎𑖲 𑖨𑖸 𑖧𑖸 𑖫𑖺 𑖪 𑖠𑖰 𑖝𑖸",
         "𑖫𑖲 𑖪 𑖠𑖰 𑖭 𑖨𑖿𑖪 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖀 𑖠𑖰 𑖬𑖿𑖘 𑖡 𑖀 𑖠𑖰 𑖬𑖿𑖘𑖰",
         "𑖝 𑖀 𑖤𑖲 𑖝𑖰 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
@@ -27774,8 +27685,8 @@
             "SD-A44C",
             "SD-B2C0"
           ],
-          "siddham": "𑖭𑖸𑖏𑖬𑖿𑖦",
-          "iast": "sekhaṣma",
+          "siddham": "𑖭𑖲𑖏𑖬𑖿𑖦𑖸",
+          "iast": "sukhaṣme",
           "zh": "蘇佉澁茗"
         },
         {
@@ -27784,8 +27695,8 @@
             "SD-A44C",
             "SD-B2C0"
           ],
-          "siddham": "𑖭𑖸𑖏𑖬𑖿𑖦",
-          "iast": "sekhaṣma",
+          "siddham": "𑖭𑖲𑖏𑖬𑖿𑖦𑖸",
+          "iast": "sukhaṣme",
           "zh": "蘇佉澁茗"
         },
         {
@@ -27794,8 +27705,8 @@
             "SD-A44C",
             "SD-B2C0"
           ],
-          "siddham": "𑖭𑖸𑖏𑖬𑖿𑖦",
-          "iast": "sekhaṣma",
+          "siddham": "𑖭𑖲𑖏𑖬𑖿𑖦",
+          "iast": "sukhaṣma",
           "zh": "蘇佉澁麼"
         },
         {
@@ -31274,12 +31185,12 @@
       "translator": "唐 不空譯",
       "blockTitle": "觀自在菩薩心真言一印念誦法・悉曇真言第 2 段",
       "lb": "0032b08",
-      "tokenCount": 7,
+      "tokenCount": 6,
       "iastClauses": [
-        "oṃ ā ro li k svā hā"
+        "oṃ ā ro lik svā hā"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖁 𑖨𑖺 𑖩𑖰 𑖎𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖌𑖽 𑖁 𑖨𑖺 𑖩𑖰𑖎𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵阿嚧力迦婆嚩賀"
@@ -31311,19 +31222,12 @@
         },
         {
           "sdRefs": [
-            "SD-A64C"
-          ],
-          "siddham": "𑖩𑖰",
-          "iast": "li",
-          "zh": "力"
-        },
-        {
-          "sdRefs": [
+            "SD-A64C",
             "SD-E15D"
           ],
-          "siddham": "𑖎𑖿",
-          "iast": "k",
-          "zh": "迦"
+          "siddham": "𑖩𑖰𑖎𑖿",
+          "iast": "lik",
+          "zh": "力迦"
         },
         {
           "sdRefs": [
@@ -31563,7 +31467,7 @@
         "hi ma hā bo dhi sa tva va ra da pa dma lo ksaṃ",
         "bhū ta ma hā ru ṇi kā ja ṭa ma ku ṭa luṃ kṛ",
         "ta śi ra si ma ṇi ka na ka rā ja ta va jra",
-        "vai tu rya luṃ kṛ ta śa ri ra a mi tā bha ji",
+        "vai ḍū rya luṃ kṛ ta śa ri ra a mi tā bha ji",
         "na ka ma la luṃ kṛ ta pra va ra na ra nā ri",
         "ca na ma hā ja na na ra nā ri śa ta sa hā",
         "sra a vi la ṣi ta ka ya ma hā bo dhi sa tva",
@@ -31604,7 +31508,7 @@
         "𑖮𑖰 𑖦 𑖮𑖯 𑖤𑖺 𑖠𑖰 𑖭 𑖝𑖿𑖪 𑖪 𑖨 𑖟 𑖢 𑖟𑖿𑖦 𑖩𑖺 𑖎𑖿𑖭𑖽",
         "𑖥𑖳 𑖝 𑖦 𑖮𑖯 𑖨𑖲 𑖜𑖰 𑖎𑖯 𑖕 𑖘 𑖦 𑖎𑖲 𑖘 𑖩𑖲𑖽 𑖎𑖴",
         "𑖝 𑖫𑖰 𑖨 𑖭𑖰 𑖦 𑖜𑖰 𑖎 𑖡 𑖎 𑖨𑖯 𑖕 𑖝 𑖪 𑖕𑖿𑖨",
-        "𑖪𑖹 𑖝𑖲 𑖨𑖿𑖧 𑖩𑖲𑖽 𑖎𑖴 𑖝 𑖫 𑖨𑖰 𑖨 𑖀 𑖦𑖰 𑖝𑖯 𑖥 𑖕𑖰",
+        "𑖪𑖹 𑖚𑖳 𑖨𑖿𑖧 𑖩𑖲𑖽 𑖎𑖴 𑖝 𑖫 𑖨𑖰 𑖨 𑖀 𑖦𑖰 𑖝𑖯 𑖥 𑖕𑖰",
         "𑖡 𑖎 𑖦 𑖩 𑖩𑖲𑖽 𑖎𑖴 𑖝 𑖢𑖿𑖨 𑖪 𑖨 𑖡 𑖨 𑖡𑖯 𑖨𑖰",
         "𑖓 𑖡 𑖦 𑖮𑖯 𑖕 𑖡 𑖡 𑖨 𑖡𑖯 𑖨𑖰 𑖫 𑖝 𑖭 𑖮𑖯",
         "𑖭𑖿𑖨 𑖀 𑖪𑖰 𑖩 𑖬𑖰 𑖝 𑖎 𑖧 𑖦 𑖮𑖯 𑖤𑖺 𑖠𑖰 𑖭 𑖝𑖿𑖪",
@@ -32636,7 +32540,7 @@
       "lb": "0113a03",
       "tokenCount": 821,
       "iastClauses": [
-        "na mo rā tna tra yā ya na maḥ ā ryā va lo ki",
+        "na mo ra tna tra yā ya na maḥ ā ryā va lo ki",
         "te śva rā ya bo dhi sa tvā ya ma hā sa tvā ya",
         "ma hā kā ru ṇi kā ya sa rva ba ndha na cche da",
         "na ka rā ya sa rva bha va sa mu draṃ su kṣa ṇa",
@@ -32694,10 +32598,10 @@
         "rva si ddhe śva ra ya svā hā na mo bha ga va te",
         "ā ryā va lo ki te śva rā ya bo dhi sa tvā ya",
         "ma hā sa tvā ya ma hā kā ru ṇi kā ya si ddhya",
-        "ntu me va ntra pa dā ya svā hā"
+        "ntu me ma ntra pa dā ya svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖺 𑖨𑖯 𑖝𑖿𑖡 𑖝𑖿𑖨 𑖧𑖯 𑖧 𑖡 𑖦𑖾 𑖁 𑖨𑖿𑖧𑖯 𑖪 𑖩𑖺 𑖎𑖰",
+        "𑖡 𑖦𑖺 𑖨 𑖝𑖿𑖡 𑖝𑖿𑖨 𑖧𑖯 𑖧 𑖡 𑖦𑖾 𑖁 𑖨𑖿𑖧𑖯 𑖪 𑖩𑖺 𑖎𑖰",
         "𑖝𑖸 𑖫𑖿𑖪 𑖨𑖯 𑖧 𑖤𑖺 𑖠𑖰 𑖭 𑖝𑖿𑖪𑖯 𑖧 𑖦 𑖮𑖯 𑖭 𑖝𑖿𑖪𑖯 𑖧",
         "𑖦 𑖮𑖯 𑖎𑖯 𑖨𑖲 𑖜𑖰 𑖎𑖯 𑖧 𑖭 𑖨𑖿𑖪 𑖤 𑖡𑖿𑖠 𑖡 𑖓𑖿𑖔𑖸 𑖟",
         "𑖡 𑖎 𑖨𑖯 𑖧 𑖭 𑖨𑖿𑖪 𑖥 𑖪 𑖭 𑖦𑖲 𑖟𑖿𑖨𑖽 𑖭𑖲 𑖎𑖿𑖬 𑖜",
@@ -32755,7 +32659,7 @@
         "𑖨𑖿𑖪 𑖭𑖰 𑖟𑖿𑖠𑖸 𑖫𑖿𑖪 𑖨 𑖧 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸",
         "𑖁 𑖨𑖿𑖧𑖯 𑖪 𑖩𑖺 𑖎𑖰 𑖝𑖸 𑖫𑖿𑖪 𑖨𑖯 𑖧 𑖤𑖺 𑖠𑖰 𑖭 𑖝𑖿𑖪𑖯 𑖧",
         "𑖦 𑖮𑖯 𑖭 𑖝𑖿𑖪𑖯 𑖧 𑖦 𑖮𑖯 𑖎𑖯 𑖨𑖲 𑖜𑖰 𑖎𑖯 𑖧 𑖭𑖰 𑖟𑖿𑖠𑖿𑖧",
-        "𑖡𑖿𑖝𑖲 𑖦𑖸 𑖪 𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖯 𑖧 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖡𑖿𑖝𑖲 𑖦𑖸 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖯 𑖧 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "",
@@ -32839,8 +32743,8 @@
           "sdRefs": [
             "SD-A5FE"
           ],
-          "siddham": "𑖨𑖯",
-          "iast": "rā",
+          "siddham": "𑖨",
+          "iast": "ra",
           "zh": ""
         },
         {
@@ -34823,7 +34727,7 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "馬頭觀音心陀羅尼・悉曇真言第 1 段",
       "lb": "0170a16",
-      "tokenCount": 224,
+      "tokenCount": 223,
       "iastClauses": [
         "na mo ra tna tra ya ya na maḥ ā ryā va lo ki",
         "te śva rā ya bo dhi sa tva ya ma hā sa tvā ya",
@@ -34841,7 +34745,7 @@
         "ma nu sma ra ja ti ma nu sma ra hṛ da ya ma",
         "nu sma ra vi kī ra ga rja na dāṃ ma da gu cri",
         "vi ni ha na ha na hūṃ",
-        "hūṃ pha ṭa pha ṭ svā hā"
+        "hūṃ pha ṭa phaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖺 𑖨 𑖝𑖿𑖡 𑖝𑖿𑖨 𑖧 𑖧 𑖡 𑖦𑖾 𑖁 𑖨𑖿𑖧𑖯 𑖪 𑖩𑖺 𑖎𑖰",
@@ -34860,7 +34764,7 @@
         "𑖦 𑖡𑖲 𑖭𑖿𑖦 𑖨 𑖕 𑖝𑖰 𑖦 𑖡𑖲 𑖭𑖿𑖦 𑖨 𑖮𑖴 𑖟 𑖧 𑖦",
         "𑖡𑖲 𑖭𑖿𑖦 𑖨 𑖪𑖰 𑖎𑖱 𑖨 𑖐 𑖨𑖿𑖕 𑖡 𑖟𑖯𑖽 𑖦 𑖟 𑖐𑖲 𑖓𑖿𑖨𑖰",
         "𑖪𑖰 𑖡𑖰 𑖮 𑖡 𑖮 𑖡 𑖮𑖳𑖽",
-        "𑖮𑖳𑖽 𑖣 𑖘 𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖮𑖳𑖽 𑖣 𑖘 𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "",
@@ -35855,12 +35759,12 @@
       "lb": "0186b12",
       "tokenCount": 25,
       "iastClauses": [
-        "na maḥ sa pta nāṃ sa mya ksaṃ bu ddhā ko ṭi nāṃ ta",
-        "dya thā oṃ ca le cu le cā ddhe svā hā"
+        "na maḥ sa ptā nāṃ sa mya ksaṃ bu ddhā ko ṭī nāṃ ta",
+        "dya thā oṃ ca le cu le cu nde svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭 𑖢𑖿𑖝 𑖡𑖯𑖽 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖎𑖺 𑖘𑖰 𑖡𑖯𑖽 𑖝",
-        "𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖓 𑖩𑖸 𑖓𑖲 𑖩𑖸 𑖓𑖯 𑖟𑖿𑖠𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖡 𑖦𑖾 𑖭 𑖢𑖿𑖝𑖯 𑖡𑖯𑖽 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖎𑖺 𑖘𑖱 𑖡𑖯𑖽 𑖝",
+        "𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖓 𑖩𑖸 𑖓𑖲 𑖩𑖸 𑖓𑖲 𑖡𑖿𑖟𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "那麼颯哆喃三藐三勃佗俱胝喃怛",
@@ -35895,8 +35799,8 @@
           "sdRefs": [
             "SD-CEE4"
           ],
-          "siddham": "𑖢𑖿𑖝",
-          "iast": "pta",
+          "siddham": "𑖢𑖿𑖝𑖯",
+          "iast": "ptā",
           "zh": "哆"
         },
         {
@@ -35959,8 +35863,8 @@
           "sdRefs": [
             "SD-A4DC"
           ],
-          "siddham": "𑖘𑖰",
-          "iast": "ṭi",
+          "siddham": "𑖘𑖱",
+          "iast": "ṭī",
           "zh": "胝"
         },
         {
@@ -36039,16 +35943,16 @@
           "sdRefs": [
             "SD-A47D"
           ],
-          "siddham": "𑖓𑖯",
-          "iast": "cā",
+          "siddham": "𑖓𑖲",
+          "iast": "cu",
           "zh": "准"
         },
         {
           "sdRefs": [
             "SD-D9FC"
           ],
-          "siddham": "𑖟𑖿𑖠𑖸",
-          "iast": "ddhe",
+          "siddham": "𑖡𑖿𑖟𑖸",
+          "iast": "nde",
           "zh": "提"
         },
         {
@@ -36078,14 +35982,14 @@
       "translator": "唐 菩提流志譯",
       "blockTitle": "如意輪陀羅尼經・悉曇真言第 1 段",
       "lb": "0188c10",
-      "tokenCount": 66,
+      "tokenCount": 65,
       "iastClauses": [
         "na mo ra tna tra yā ya na ma ā ryā va lo ki",
         "te śva rā ya bo dhi sa tvā ya ma hā sa tva ya",
         "ma hā kā ru ṇi kā ya ta dya thā oṃ ca kra va",
         "rtti ci ntā ma ṇi ma hā pa dme ru ru ti ṣṭa jva",
         "la a ka rṣa ya hūṃ",
-        "pha ṭ svā hā"
+        "phaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖺 𑖨 𑖝𑖿𑖡 𑖝𑖿𑖨 𑖧𑖯 𑖧 𑖡 𑖦 𑖁 𑖨𑖿𑖧𑖯 𑖪 𑖩𑖺 𑖎𑖰",
@@ -36093,7 +35997,7 @@
         "𑖦 𑖮𑖯 𑖎𑖯 𑖨𑖲 𑖜𑖰 𑖎𑖯 𑖧 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖓 𑖎𑖿𑖨 𑖪",
         "𑖨𑖿𑖝𑖿𑖝𑖰 𑖓𑖰 𑖡𑖿𑖝𑖯 𑖦 𑖜𑖰 𑖦 𑖮𑖯 𑖢 𑖟𑖿𑖦𑖸 𑖨𑖲 𑖨𑖲 𑖝𑖰 𑖬𑖿𑖘 𑖕𑖿𑖪",
         "𑖩 𑖀 𑖎 𑖨𑖿𑖬 𑖧 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "娜謨囉怛娜那可反怛囉野耶娜麼阿唎耶嚩無可反嚧枳",
@@ -36602,19 +36506,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "柿"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "柿吒"
         },
         {
           "sdRefs": [
@@ -37402,7 +37299,7 @@
       "translator": "唐 菩提流志譯",
       "blockTitle": "不空羂索神變真言經・悉曇真言第 1 段",
       "lb": "0232c10",
-      "tokenCount": 1495,
+      "tokenCount": 1494,
       "iastClauses": [
         "na maḥ stri ya dhva nu ga ta pra ti ṣṭa te bhyaḥ sa",
         "rva bu ddhā bo dhi sa tve bhyaḥ na maḥ sa rva pra ti",
@@ -37429,7 +37326,7 @@
         "śrī ye ta thā ga tā ya na maḥ ī ndra ke tu dhva",
         "ja śrī ye ta thā ga tā ya na mo ra tna pra bha",
         "se śva rā ra jā ya ta thā ga tā ya na mo pra",
-        "ti ha ta bhai ṣai jya ra jā ya ta thā ga tā ya",
+        "ti ha ta bhai ṣa jya ra jā ya ta thā ga tā ya",
         "na mo vi kraṃ ta ga mi ne ta thā ga tā ya na",
         "maḥ su pra ti ṣṭi ta dai rya ta thā ga tā ya na",
         "maḥ sa rva ta thā ga te bhyo rha te bhyaḥ saṃ mya ksaṃ",
@@ -37512,7 +37409,7 @@
         "svā hā oṃ ja ya huṃ svā hā oṃ huṃ ja svā hā oṃ",
         "hrīḥ ttrai lo kya vi ja ya a mo gha pa śa a pra",
         "ti ha ta hrīḥ",
-        "drī haḥ hi huṃ pha ṭ svā hā"
+        "drī haḥ hi huṃ phaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖰 𑖧 𑖠𑖿𑖪 𑖡𑖲 𑖐 𑖝 𑖢𑖿𑖨 𑖝𑖰 𑖬𑖿𑖘 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖭",
@@ -37540,7 +37437,7 @@
         "𑖫𑖿𑖨𑖱 𑖧𑖸 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖡 𑖦𑖾 𑖃 𑖡𑖿𑖟𑖿𑖨 𑖎𑖸 𑖝𑖲 𑖠𑖿𑖪",
         "𑖕 𑖫𑖿𑖨𑖱 𑖧𑖸 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖡 𑖦𑖺 𑖨 𑖝𑖿𑖡 𑖢𑖿𑖨 𑖥",
         "𑖭𑖸 𑖫𑖿𑖪 𑖨𑖯 𑖨 𑖕𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖡 𑖦𑖺 𑖢𑖿𑖨",
-        "𑖝𑖰 𑖮 𑖝 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧 𑖨 𑖕𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧",
+        "𑖝𑖰 𑖮 𑖝 𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖨 𑖕𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧",
         "𑖡 𑖦𑖺 𑖪𑖰 𑖎𑖿𑖨𑖽 𑖝 𑖐 𑖦𑖰 𑖡𑖸 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖡",
         "𑖦𑖾 𑖭𑖲 𑖢𑖿𑖨 𑖝𑖰 𑖬𑖿𑖘𑖰 𑖝 𑖟𑖹 𑖨𑖿𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖡",
         "𑖦𑖾 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖸 𑖥𑖿𑖧𑖺 𑖨𑖿𑖮 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖭𑖽 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽",
@@ -37623,7 +37520,7 @@
         "𑖭𑖿𑖪𑖯 𑖮𑖯 𑖌𑖽 𑖕 𑖧 𑖮𑖲𑖽 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖌𑖽 𑖮𑖲𑖽 𑖕 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖌𑖽",
         "𑖮𑖿𑖨𑖱𑖾 𑖝𑖿𑖝𑖿𑖨𑖹 𑖩𑖺 𑖎𑖿𑖧 𑖪𑖰 𑖕 𑖧 𑖀 𑖦𑖺 𑖑 𑖢 𑖫 𑖀 𑖢𑖿𑖨",
         "𑖝𑖰 𑖮 𑖝 𑖮𑖿𑖨𑖱𑖾",
-        "𑖟𑖿𑖨𑖱 𑖮𑖾 𑖮𑖰 𑖮𑖲𑖽 𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖟𑖿𑖨𑖱 𑖮𑖾 𑖮𑖰 𑖮𑖲𑖽 𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "",
@@ -39158,11 +39055,11 @@
       "tokenCount": 24,
       "iastClauses": [
         "oṃ tā re tu ta re tu re sa rva pa ya na ca",
-        "na sa rva daḥ kho tā re ṇi svā hā"
+        "na sa rva duḥ kha tā re ṇi svā hā"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖝𑖯 𑖨𑖸 𑖝𑖲 𑖝 𑖨𑖸 𑖝𑖲 𑖨𑖸 𑖭 𑖨𑖿𑖪 𑖢 𑖧 𑖡 𑖓",
-        "𑖡 𑖭 𑖨𑖿𑖪 𑖟𑖾 𑖏𑖺 𑖝𑖯 𑖨𑖸 𑖜𑖰 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖡 𑖭 𑖨𑖿𑖪 𑖟𑖲𑖾 𑖏 𑖝𑖯 𑖨𑖸 𑖜𑖰 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵多哩咄多哩都哩薩哩嚩琶耶那舍",
@@ -39309,16 +39206,16 @@
           "sdRefs": [
             "SD-A57A"
           ],
-          "siddham": "𑖟𑖾",
-          "iast": "daḥ",
+          "siddham": "𑖟𑖲𑖾",
+          "iast": "duḥ",
           "zh": "覩"
         },
         {
           "sdRefs": [
             "SD-A454"
           ],
-          "siddham": "𑖏𑖺",
-          "iast": "kho",
+          "siddham": "𑖏",
+          "iast": "kha",
           "zh": "枯"
         },
         {
@@ -40112,10 +40009,10 @@
       "translator": "唐 空海請來",
       "blockTitle": "勝初瑜伽儀軌真言・悉曇真言第 1 段",
       "lb": "0520b06",
-      "tokenCount": 817,
+      "tokenCount": 811,
       "iastClauses": [
         "oṃ sa rva yo ga ci tna mu tma da mi va jraṃ ja",
-        "liṃ va jra va nva va jra va nva tra ṭ va jra ve",
+        "liṃ va jra va nva va jra va nva traṭ va jra ve",
         "śa aḥ va jra mu ṣṭi vaṃ su ra tra stvaṃ oṃ bhuḥ khaṃ",
         "va jra sa tva va jra ra tna va jra dha rmma va jra",
         "ka rmma oṃ va jra mā lā bhi piṃ ca va jra ku ṣya",
@@ -40132,16 +40029,16 @@
         "sa na mi tai rna mo mi bha ga vaṃ taṃ jaḥ hūṃ",
         "vaṃ hoḥ hi hi hi hi pra ti ccha ku su māṃ ja li",
         "rnā nā hūṃ",
-        "jaḥ va jra dṛ ṣṭi sa ya ke ma ṭ hūṃ",
+        "jaḥ va jra dṛ ṣṭi sa ya ke maṭ hūṃ",
         "va jra ke lī ki le hūṃ",
-        "vaṃ va jri ṇi sma ra ra ṭ hoḥ va jra ka me śva",
+        "vaṃ va jri ṇi sma ra raṭ hoḥ va jra ka me śva",
         "ri trāṃ he va jra ra tiḥ ma hā ra ta va jri hoḥ",
         "oṃ va jra lo ca ne ma hā śī va jri hīḥ he ra",
-        "ti va jra vi lā si ni tra ṭ he ra ti va jra",
+        "ti va jra vi lā si ni traṭ he ra ti va jra",
         "hā se ha ha he ra ti va jra gī te te te he",
         "ra ti va jra nya nye ve pa ve pa va jra ku śai",
         "jaḥ va jra pa śai hūṃ",
-        "vā jra śaṃ ka le vaṃ va jra ghaṃ ṭ hoḥ sa ra ta",
+        "vā jra śaṃ ka le vaṃ va jra ghaṃṭ hoḥ sa ra ta",
         "stvaṃ sa rvā nu rā ga su kha sa tma na sā tvaṃ va",
         "jra sa tva pa ra maḥ su ra taḥ bha va me ma hā",
         "su kha dṛ pho cchra ya daḥ pra ti pa dya si ccya ca",
@@ -40160,7 +40057,7 @@
         "tri dhā tu ka scha va ra pra bha va vya kta su sū",
         "kṣma sphū la sa ca ya jaṃ ga ma pa va ra prā pta",
         "bha va sā ga ra śo dha na a nā di ni nā tyaṃ",
-        "ta kāṃ ta prā k sa mā sli taḥ hla tma drā yo ga",
+        "ta kāṃ ta prāk sa mā sli taḥ hla tma drā yo ga",
         "sa yaḥ ta tva sa tya ma hā ma haḥ ta thā ga ta",
         "ma hā si ddha dha rmma ma hā bu dha sa ddha rmma sa",
         "tka rmma pa bo dhi ci tta ā vā dha ka va jra krā",
@@ -40178,7 +40075,7 @@
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖭 𑖨𑖿𑖪 𑖧𑖺 𑖐 𑖓𑖰 𑖝𑖿𑖡 𑖦𑖲 𑖝𑖿𑖦 𑖟 𑖦𑖰 𑖪 𑖕𑖿𑖨𑖽 𑖕",
-        "𑖩𑖰𑖽 𑖪 𑖕𑖿𑖨 𑖪 𑖡𑖿𑖪 𑖪 𑖕𑖿𑖨 𑖪 𑖡𑖿𑖪 𑖝𑖿𑖨 𑖘𑖿 𑖪 𑖕𑖿𑖨 𑖪𑖸",
+        "𑖩𑖰𑖽 𑖪 𑖕𑖿𑖨 𑖪 𑖡𑖿𑖪 𑖪 𑖕𑖿𑖨 𑖪 𑖡𑖿𑖪 𑖝𑖿𑖨𑖘𑖿 𑖪 𑖕𑖿𑖨 𑖪𑖸",
         "𑖫 𑖀𑖾 𑖪 𑖕𑖿𑖨 𑖦𑖲 𑖬𑖿𑖘𑖰 𑖪𑖽 𑖭𑖲 𑖨 𑖝𑖿𑖨 𑖭𑖿𑖝𑖿𑖪𑖽 𑖌𑖽 𑖥𑖲𑖾 𑖏𑖽",
         "𑖪 𑖕𑖿𑖨 𑖭 𑖝𑖿𑖪 𑖪 𑖕𑖿𑖨 𑖨 𑖝𑖿𑖡 𑖪 𑖕𑖿𑖨 𑖠 𑖨𑖿𑖦𑖿𑖦 𑖪 𑖕𑖿𑖨",
         "𑖎 𑖨𑖿𑖦𑖿𑖦 𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖦𑖯 𑖩𑖯 𑖥𑖰 𑖢𑖰𑖽 𑖓 𑖪 𑖕𑖿𑖨 𑖎𑖲 𑖬𑖿𑖧",
@@ -40195,16 +40092,16 @@
         "𑖭 𑖡 𑖦𑖰 𑖝𑖹 𑖨𑖿𑖡 𑖦𑖺 𑖦𑖰 𑖥 𑖐 𑖪𑖽 𑖝𑖽 𑖕𑖾 𑖮𑖳𑖽",
         "𑖪𑖽 𑖮𑖺𑖾 𑖮𑖰 𑖮𑖰 𑖮𑖰 𑖮𑖰 𑖢𑖿𑖨 𑖝𑖰 𑖓𑖿𑖔 𑖎𑖲 𑖭𑖲 𑖦𑖯𑖽 𑖕 𑖩𑖰",
         "𑖨𑖿𑖡𑖯 𑖡𑖯 𑖮𑖳𑖽",
-        "𑖕𑖾 𑖪 𑖕𑖿𑖨 𑖟𑖴 𑖬𑖿𑖘𑖰 𑖭 𑖧 𑖎𑖸 𑖦 𑖘𑖿 𑖮𑖳𑖽",
+        "𑖕𑖾 𑖪 𑖕𑖿𑖨 𑖟𑖴 𑖬𑖿𑖘𑖰 𑖭 𑖧 𑖎𑖸 𑖦𑖘𑖿 𑖮𑖳𑖽",
         "𑖪 𑖕𑖿𑖨 𑖎𑖸 𑖩𑖱 𑖎𑖰 𑖩𑖸 𑖮𑖳𑖽",
-        "𑖪𑖽 𑖪 𑖕𑖿𑖨𑖰 𑖜𑖰 𑖭𑖿𑖦 𑖨 𑖨 𑖘𑖿 𑖮𑖺𑖾 𑖪 𑖕𑖿𑖨 𑖎 𑖦𑖸 𑖫𑖿𑖪",
+        "𑖪𑖽 𑖪 𑖕𑖿𑖨𑖰 𑖜𑖰 𑖭𑖿𑖦 𑖨 𑖨𑖘𑖿 𑖮𑖺𑖾 𑖪 𑖕𑖿𑖨 𑖎 𑖦𑖸 𑖫𑖿𑖪",
         "𑖨𑖰 𑖝𑖿𑖨𑖯𑖽 𑖮𑖸 𑖪 𑖕𑖿𑖨 𑖨 𑖝𑖰𑖾 𑖦 𑖮𑖯 𑖨 𑖝 𑖪 𑖕𑖿𑖨𑖰 𑖮𑖺𑖾",
         "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖩𑖺 𑖓 𑖡𑖸 𑖦 𑖮𑖯 𑖫𑖱 𑖪 𑖕𑖿𑖨𑖰 𑖮𑖱𑖾 𑖮𑖸 𑖨",
-        "𑖝𑖰 𑖪 𑖕𑖿𑖨 𑖪𑖰 𑖩𑖯 𑖭𑖰 𑖡𑖰 𑖝𑖿𑖨 𑖘𑖿 𑖮𑖸 𑖨 𑖝𑖰 𑖪 𑖕𑖿𑖨",
+        "𑖝𑖰 𑖪 𑖕𑖿𑖨 𑖪𑖰 𑖩𑖯 𑖭𑖰 𑖡𑖰 𑖝𑖿𑖨𑖘𑖿 𑖮𑖸 𑖨 𑖝𑖰 𑖪 𑖕𑖿𑖨",
         "𑖮𑖯 𑖭𑖸 𑖮 𑖮 𑖮𑖸 𑖨 𑖝𑖰 𑖪 𑖕𑖿𑖨 𑖐𑖱 𑖝𑖸 𑖝𑖸 𑖝𑖸 𑖮𑖸",
         "𑖨 𑖝𑖰 𑖪 𑖕𑖿𑖨 𑖡𑖿𑖧 𑖡𑖿𑖧𑖸 𑖪𑖸 𑖢 𑖪𑖸 𑖢 𑖪 𑖕𑖿𑖨 𑖎𑖲 𑖫𑖹",
         "𑖕𑖾 𑖪 𑖕𑖿𑖨 𑖢 𑖫𑖹 𑖮𑖳𑖽",
-        "𑖪𑖯 𑖕𑖿𑖨 𑖫𑖽 𑖎 𑖩𑖸 𑖪𑖽 𑖪 𑖕𑖿𑖨 𑖑𑖽 𑖘𑖿 𑖮𑖺𑖾 𑖭 𑖨 𑖝",
+        "𑖪𑖯 𑖕𑖿𑖨 𑖫𑖽 𑖎 𑖩𑖸 𑖪𑖽 𑖪 𑖕𑖿𑖨 𑖑𑖽𑖘𑖿 𑖮𑖺𑖾 𑖭 𑖨 𑖝",
         "𑖭𑖿𑖝𑖿𑖪𑖽 𑖭 𑖨𑖿𑖪𑖯 𑖡𑖲 𑖨𑖯 𑖐 𑖭𑖲 𑖏 𑖭 𑖝𑖿𑖦 𑖡 𑖭𑖯 𑖝𑖿𑖪𑖽 𑖪",
         "𑖕𑖿𑖨 𑖭 𑖝𑖿𑖪 𑖢 𑖨 𑖦𑖾 𑖭𑖲 𑖨 𑖝𑖾 𑖥 𑖪 𑖦𑖸 𑖦 𑖮𑖯",
         "𑖭𑖲 𑖏 𑖟𑖴 𑖣𑖺 𑖓𑖿𑖔𑖿𑖨 𑖧 𑖟𑖾 𑖢𑖿𑖨 𑖝𑖰 𑖢 𑖟𑖿𑖧 𑖭𑖰 𑖓𑖿𑖓𑖿𑖧 𑖓",
@@ -40223,7 +40120,7 @@
         "𑖝𑖿𑖨𑖰 𑖠𑖯 𑖝𑖲 𑖎 𑖭𑖿𑖔 𑖪 𑖨 𑖢𑖿𑖨 𑖥 𑖪 𑖪𑖿𑖧 𑖎𑖿𑖝 𑖭𑖲 𑖭𑖳",
         "𑖎𑖿𑖬𑖿𑖦 𑖭𑖿𑖣𑖳 𑖩 𑖭 𑖓 𑖧 𑖕𑖽 𑖐 𑖦 𑖢 𑖪 𑖨 𑖢𑖿𑖨𑖯 𑖢𑖿𑖝",
         "𑖥 𑖪 𑖭𑖯 𑖐 𑖨 𑖫𑖺 𑖠 𑖡 𑖀 𑖡𑖯 𑖟𑖰 𑖡𑖰 𑖡𑖯 𑖝𑖿𑖧𑖽",
-        "𑖝 𑖎𑖯𑖽 𑖝 𑖢𑖿𑖨𑖯 𑖎𑖿 𑖭 𑖦𑖯 𑖭𑖿𑖩𑖰 𑖝𑖾 𑖮𑖿𑖩 𑖝𑖿𑖦 𑖟𑖿𑖨𑖯 𑖧𑖺 𑖐",
+        "𑖝 𑖎𑖯𑖽 𑖝 𑖢𑖿𑖨𑖯𑖎𑖿 𑖭 𑖦𑖯 𑖭𑖿𑖩𑖰 𑖝𑖾 𑖮𑖿𑖩 𑖝𑖿𑖦 𑖟𑖿𑖨𑖯 𑖧𑖺 𑖐",
         "𑖭 𑖧𑖾 𑖝 𑖝𑖿𑖪 𑖭 𑖝𑖿𑖧 𑖦 𑖮𑖯 𑖦 𑖮𑖾 𑖝 𑖞𑖯 𑖐 𑖝",
         "𑖦 𑖮𑖯 𑖭𑖰 𑖟𑖿𑖠 𑖠 𑖨𑖿𑖦𑖿𑖦 𑖦 𑖮𑖯 𑖤𑖲 𑖠 𑖭 𑖟𑖿𑖠 𑖨𑖿𑖦𑖿𑖦 𑖭",
         "𑖝𑖿𑖎 𑖨𑖿𑖦𑖿𑖦 𑖢 𑖤𑖺 𑖠𑖰 𑖓𑖰 𑖝𑖿𑖝 𑖁 𑖪𑖯 𑖠 𑖎 𑖪 𑖕𑖿𑖨 𑖎𑖿𑖨𑖯",
@@ -40489,18 +40386,11 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
           "zh": ""
         },
         {
@@ -41662,20 +41552,20 @@
       "translator": "唐 不空譯",
       "blockTitle": "轉法輪菩薩摧魔怨敵法・悉曇真言第 2 段",
       "lb": "0609c24",
-      "tokenCount": 35,
+      "tokenCount": 31,
       "iastClauses": [
         "oṃ su mbha ni su mbha hūṃ",
-        "pha ṭ gṛ hṇa gṛ hṇa hūṃ",
-        "pha ṭ gṛ hṇa pa ya hūṃ",
-        "pha ṭ ā na ya hoḥ bha ga vaṃ va jra hūṃ",
-        "pha ṭ"
+        "phaṭ gṛ hṇa gṛ hṇa hūṃ",
+        "phaṭ gṛ hṇa pa ya hūṃ",
+        "phaṭ ā na ya hoḥ bha ga vaṃ va jra hūṃ",
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖭𑖲 𑖦𑖿𑖥 𑖡𑖰 𑖭𑖲 𑖦𑖿𑖥 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖐𑖴 𑖮𑖿𑖜 𑖐𑖴 𑖮𑖿𑖜 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖐𑖴 𑖮𑖿𑖜 𑖢 𑖧 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖁 𑖡 𑖧 𑖮𑖺𑖾 𑖥 𑖐 𑖪𑖽 𑖪 𑖕𑖿𑖨 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿 𑖐𑖴 𑖮𑖿𑖜 𑖐𑖴 𑖮𑖿𑖜 𑖮𑖳𑖽",
+        "𑖣𑖘𑖿 𑖐𑖴 𑖮𑖿𑖜 𑖢 𑖧 𑖮𑖳𑖽",
+        "𑖣𑖘𑖿 𑖁 𑖡 𑖧 𑖮𑖺𑖾 𑖥 𑖐 𑖪𑖽 𑖪 𑖕𑖿𑖨 𑖮𑖳𑖽",
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵遜婆儞遜婆吽",
@@ -41743,19 +41633,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         },
         {
           "sdRefs": [
@@ -41799,19 +41682,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         },
         {
           "sdRefs": [
@@ -41855,19 +41731,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         },
         {
           "sdRefs": [
@@ -41951,19 +41820,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1150.xml",
@@ -42268,16 +42130,16 @@
       "translator": "唐 不空譯",
       "blockTitle": "轉法輪菩薩摧魔怨敵法・悉曇真言第 7 段",
       "lb": "0610b06",
-      "tokenCount": 25,
+      "tokenCount": 24,
       "iastClauses": [
         "oṃ hā ru ka va jra sa ma ya sa rva du ṣṭa sa",
         "ma ya mu drā pra māṃ ja ka hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖮𑖯 𑖨𑖲 𑖎 𑖪 𑖕𑖿𑖨 𑖭 𑖦 𑖧 𑖭 𑖨𑖿𑖪 𑖟𑖲 𑖬𑖿𑖘 𑖭",
         "𑖦 𑖧 𑖦𑖲 𑖟𑖿𑖨𑖯 𑖢𑖿𑖨 𑖦𑖯𑖽 𑖕 𑖎 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵賀嚕迦嚩日囉娑摩野娑嚩努瑟吒娑",
@@ -42471,19 +42333,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1150.xml",
@@ -42852,10 +42707,10 @@
       "lb": "0614c11",
       "tokenCount": 8,
       "iastClauses": [
-        "a pa ra mi ta gu ṇa ye"
+        "a pa ri mi ta gu ṇa ye"
       ],
       "siddhamClauses": [
-        "𑖀 𑖢 𑖨 𑖦𑖰 𑖝 𑖐𑖲 𑖜 𑖧𑖸"
+        "𑖀 𑖢 𑖨𑖰 𑖦𑖰 𑖝 𑖐𑖲 𑖜 𑖧𑖸"
       ],
       "zhClauses": [
         "阿波哩彌多虞拏曳"
@@ -42881,8 +42736,8 @@
           "sdRefs": [
             "SD-A5FD"
           ],
-          "siddham": "𑖨",
-          "iast": "ra",
+          "siddham": "𑖨𑖰",
+          "iast": "ri",
           "zh": "哩"
         },
         {
@@ -43008,7 +42863,7 @@
       "lb": "0669b14",
       "tokenCount": 282,
       "iastClauses": [
-        "na mo bhā ga va te va jra dha ra sā ga ra ni",
+        "na mo bha ga va te va jra dha ra sā ga ra ni",
         "rgho ṣā ya ta thā ga tā ya ta dya thā oṃ su ru",
         "pe bha ndra va ti moṃ ga le a ca le a ca pa",
         "le u ghā ta ni u bhe da ni sa sya va ti dha",
@@ -43031,7 +42886,7 @@
         "svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖺 𑖥𑖯 𑖐 𑖪 𑖝𑖸 𑖪 𑖕𑖿𑖨 𑖠 𑖨 𑖭𑖯 𑖐 𑖨 𑖡𑖰",
+        "𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖪 𑖕𑖿𑖨 𑖠 𑖨 𑖭𑖯 𑖐 𑖨 𑖡𑖰",
         "𑖨𑖿𑖑𑖺 𑖬𑖯 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖭𑖲 𑖨𑖲",
         "𑖢𑖸 𑖥 𑖡𑖿𑖟𑖿𑖨 𑖪 𑖝𑖰 𑖦𑖺𑖽 𑖐 𑖩𑖸 𑖀 𑖓 𑖩𑖸 𑖀 𑖓 𑖢",
         "𑖩𑖸 𑖄 𑖑𑖯 𑖝 𑖡𑖰 𑖄 𑖥𑖸 𑖟 𑖡𑖰 𑖭 𑖭𑖿𑖧 𑖪 𑖝𑖰 𑖠",
@@ -43097,8 +42952,8 @@
           "sdRefs": [
             "SD-A5DA"
           ],
-          "siddham": "𑖥𑖯",
-          "iast": "bhā",
+          "siddham": "𑖥",
+          "iast": "bha",
           "zh": ""
         },
         {
@@ -45084,15 +44939,15 @@
       "tokenCount": 498,
       "iastClauses": [
         "na maḥ e vaṃ ma yā śrū ta me ka smiṃ sa ma ye",
-        "bha ga rvāṃ po ta la ke vi ha ra ti sma ā ryā",
+        "bha ga vāṃ po ta la ke vi ha ra ti sma ā ryā",
         "va lo ki te śva ra sya bha va ne a ne ka bo",
-        "dhi sa tva ke ṭī na yu ta śa ta sa ha sreḥ pa",
+        "dhi sa tva ko ṭī na yu ta śa ta sa ha sreḥ pa",
         "ri vṛ to pu ra sṭa taḥ a tha kha lu ra tna ga",
         "rbha ca ndro va bhā so nā maḥ bo dhi sa tvā ma hā",
         "sa tvaḥ ta trai va pa rṣa di sa tvi pa ti to bhū",
         "tma ti ṣa ṇṇaḥ sa ta trau tphā yā sa nā de kāṃ sa",
         "mu tta rā saṃ gaṃ kṛ tvā da kṣi ṇa jrā nu ma ṇḍa",
-        "laṃ dhṛ thi vyā pra ti ṣvā ye na bha ga vāṃ ste nā",
+        "laṃ pṛ thi vyāṃ pra ti ṣvā ye na bha ga vāṃ ste nā",
         "ja li pra ṇa mya bha ga va tta me ta da vo ca",
         "dhṛ cche ya ma haṃ bha ga vāṃ ta thā ga ta ma haṃ",
         "ntaṃ sa mya ksaṃ bu ddhaṃ kiṃ ci de va pra de śaṃ sa",
@@ -45122,15 +44977,15 @@
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖊 𑖪𑖽 𑖦 𑖧𑖯 𑖫𑖿𑖨𑖳 𑖝 𑖦𑖸 𑖎 𑖭𑖿𑖦𑖰𑖽 𑖭 𑖦 𑖧𑖸",
-        "𑖥 𑖐 𑖨𑖿𑖪𑖯𑖽 𑖢𑖺 𑖝 𑖩 𑖎𑖸 𑖪𑖰 𑖮 𑖨 𑖝𑖰 𑖭𑖿𑖦 𑖁 𑖨𑖿𑖧𑖯",
+        "𑖥 𑖐 𑖪𑖯𑖽 𑖢𑖺 𑖝 𑖩 𑖎𑖸 𑖪𑖰 𑖮 𑖨 𑖝𑖰 𑖭𑖿𑖦 𑖁 𑖨𑖿𑖧𑖯",
         "𑖪 𑖩𑖺 𑖎𑖰 𑖝𑖸 𑖫𑖿𑖪 𑖨 𑖭𑖿𑖧 𑖥 𑖪 𑖡𑖸 𑖀 𑖡𑖸 𑖎 𑖤𑖺",
-        "𑖠𑖰 𑖭 𑖝𑖿𑖪 𑖎𑖸 𑖘𑖱 𑖡 𑖧𑖲 𑖝 𑖫 𑖝 𑖭 𑖮 𑖭𑖿𑖨𑖸𑖾 𑖢",
+        "𑖠𑖰 𑖭 𑖝𑖿𑖪 𑖎𑖺 𑖘𑖱 𑖡 𑖧𑖲 𑖝 𑖫 𑖝 𑖭 𑖮 𑖭𑖿𑖨𑖸𑖾 𑖢",
         "𑖨𑖰 𑖪𑖴 𑖝𑖺 𑖢𑖲 𑖨 𑖭𑖿𑖘 𑖝𑖾 𑖀 𑖞 𑖏 𑖩𑖲 𑖨 𑖝𑖿𑖡 𑖐",
         "𑖨𑖿𑖥 𑖓 𑖡𑖿𑖟𑖿𑖨𑖺 𑖪 𑖥𑖯 𑖭𑖺 𑖡𑖯 𑖦𑖾 𑖤𑖺 𑖠𑖰 𑖭 𑖝𑖿𑖪𑖯 𑖦 𑖮𑖯",
         "𑖭 𑖝𑖿𑖪𑖾 𑖝 𑖝𑖿𑖨𑖹 𑖪 𑖢 𑖨𑖿𑖬 𑖟𑖰 𑖭 𑖝𑖿𑖪𑖰 𑖢 𑖝𑖰 𑖝𑖺 𑖥𑖳",
         "𑖝𑖿𑖦 𑖝𑖰 𑖬 𑖜𑖿𑖜𑖾 𑖭 𑖝 𑖝𑖿𑖨𑖻 𑖝𑖿𑖣𑖯 𑖧𑖯 𑖭 𑖡𑖯 𑖟𑖸 𑖎𑖯𑖽 𑖭",
         "𑖦𑖲 𑖝𑖿𑖝 𑖨𑖯 𑖭𑖽 𑖐𑖽 𑖎𑖴 𑖝𑖿𑖪𑖯 𑖟 𑖎𑖿𑖬𑖰 𑖜 𑖕𑖿𑖨𑖯 𑖡𑖲 𑖦 𑖜𑖿𑖚",
-        "𑖩𑖽 𑖠𑖴 𑖞𑖰 𑖪𑖿𑖧𑖯 𑖢𑖿𑖨 𑖝𑖰 𑖬𑖿𑖪𑖯 𑖧𑖸 𑖡 𑖥 𑖐 𑖪𑖯𑖽 𑖭𑖿𑖝𑖸 𑖡𑖯",
+        "𑖩𑖽 𑖢𑖴 𑖞𑖰 𑖪𑖿𑖧𑖯𑖽 𑖢𑖿𑖨 𑖝𑖰 𑖬𑖿𑖪𑖯 𑖧𑖸 𑖡 𑖥 𑖐 𑖪𑖯𑖽 𑖭𑖿𑖝𑖸 𑖡𑖯",
         "𑖕 𑖩𑖰 𑖢𑖿𑖨 𑖜 𑖦𑖿𑖧 𑖥 𑖐 𑖪 𑖝𑖿𑖝 𑖦𑖸 𑖝 𑖟 𑖪𑖺 𑖓",
         "𑖠𑖴 𑖓𑖿𑖔𑖸 𑖧 𑖦 𑖮𑖽 𑖥 𑖐 𑖪𑖯𑖽 𑖝 𑖞𑖯 𑖐 𑖝 𑖦 𑖮𑖽",
         "𑖡𑖿𑖝𑖽 𑖭 𑖦𑖿𑖧 𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖽 𑖎𑖰𑖽 𑖓𑖰 𑖟𑖸 𑖪 𑖢𑖿𑖨 𑖟𑖸 𑖫𑖽 𑖭",
@@ -45329,8 +45184,8 @@
           "sdRefs": [
             "SD-E2B7"
           ],
-          "siddham": "𑖨𑖿𑖪𑖯𑖽",
-          "iast": "rvāṃ",
+          "siddham": "𑖪𑖯𑖽",
+          "iast": "vāṃ",
           "zh": "梵"
         },
         {
@@ -45561,8 +45416,8 @@
           "sdRefs": [
             "SD-A446"
           ],
-          "siddham": "𑖎𑖸",
-          "iast": "ke",
+          "siddham": "𑖎𑖺",
+          "iast": "ko",
           "zh": ""
         },
         {
@@ -46168,14 +46023,14 @@
       "translator": "宋 施護譯",
       "blockTitle": "佛說金剛香菩薩大明成就儀軌經・悉曇真言第 9 段",
       "lb": "0699b19",
-      "tokenCount": 10,
+      "tokenCount": 9,
       "iastClauses": [
         "oṃ ka pā la mā li ni hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖎 𑖢𑖯 𑖩 𑖦𑖯 𑖩𑖰 𑖡𑖰 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵羯播攞麼哩儞吽",
@@ -46248,19 +46103,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1170.xml",
@@ -47098,15 +46946,15 @@
       "lb": "0723c15",
       "tokenCount": 43,
       "iastClauses": [
-        "na maḥ stryi dhvi kā nāṃ ta thā ga tā nāṃ hrīḥ",
+        "na maḥ strya dhvi kā nāṃ ta thā ga tā nāṃ hrīḥ",
         "sa rva bu ddhā na vi lā pya ra śmye vi ṣe ke ra",
-        "vi ṣiṃ mā nu na ma hā ma la va ti vī rā ca",
+        "vi ṣiṃ mā nu ne ma hā ma la va ti vī rā ca",
         "le svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖿𑖧𑖰 𑖠𑖿𑖪𑖰 𑖎𑖯 𑖡𑖯𑖽 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖡𑖯𑖽 𑖮𑖿𑖨𑖱𑖾",
+        "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖿𑖧 𑖠𑖿𑖪𑖰 𑖎𑖯 𑖡𑖯𑖽 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖡𑖯𑖽 𑖮𑖿𑖨𑖱𑖾",
         "𑖭 𑖨𑖿𑖪 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖡 𑖪𑖰 𑖩𑖯 𑖢𑖿𑖧 𑖨 𑖫𑖿𑖦𑖿𑖧𑖸 𑖪𑖰 𑖬𑖸 𑖎𑖸 𑖨",
-        "𑖪𑖰 𑖬𑖰𑖽 𑖦𑖯 𑖡𑖲 𑖡 𑖦 𑖮𑖯 𑖦 𑖩 𑖪 𑖝𑖰 𑖪𑖱 𑖨𑖯 𑖓",
+        "𑖪𑖰 𑖬𑖰𑖽 𑖦𑖯 𑖡𑖲 𑖡𑖸 𑖦 𑖮𑖯 𑖦 𑖩 𑖪 𑖝𑖰 𑖪𑖱 𑖨𑖯 𑖓",
         "𑖩𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
@@ -47136,8 +46984,8 @@
           "sdRefs": [
             "SD-E17E"
           ],
-          "siddham": "𑖭𑖿𑖝𑖿𑖨𑖿𑖧𑖰",
-          "iast": "stryi",
+          "siddham": "𑖭𑖿𑖝𑖿𑖨𑖿𑖧",
+          "iast": "strya",
           "zh": "悉底哩野"
         },
         {
@@ -47360,8 +47208,8 @@
           "sdRefs": [
             "SD-A5A9"
           ],
-          "siddham": "𑖡",
-          "iast": "na",
+          "siddham": "𑖡𑖸",
+          "iast": "ne",
           "zh": "禰"
         },
         {
@@ -47651,7 +47499,7 @@
       "translator": "唐 空海請來",
       "blockTitle": "千鉢文殊一百八名讚・悉曇真言第 1 段",
       "lb": "0776a06",
-      "tokenCount": 2066,
+      "tokenCount": 2063,
       "iastClauses": [
         "sa hā bhā ṣi ta ma te ṇa vi dyā sa rvā rdha sa",
         "dha ni ma ja gho pe ṇa sa ddhā nā ma tu jja dpa",
@@ -47801,7 +47649,7 @@
         "ta nā ma ti śa ya mā rga va rtti tī pra bhā svā",
         "ra su ra sa ma ye bhi ra ṣṭri tā ma no hā ra",
         "pra sa bha su rā śa su re kṣi ta na mo ṣṭa śa",
-        "ta kaṃ sa ma pta"
+        "ta kaṃ"
       ],
       "siddhamClauses": [
         "𑖭 𑖮𑖯 𑖥𑖯 𑖬𑖰 𑖝 𑖦 𑖝𑖸 𑖜 𑖪𑖰 𑖟𑖿𑖧𑖯 𑖭 𑖨𑖿𑖪𑖯 𑖨𑖿𑖠 𑖭",
@@ -47952,7 +47800,7 @@
         "𑖝 𑖡𑖯 𑖦 𑖝𑖰 𑖫 𑖧 𑖦𑖯 𑖨𑖿𑖐 𑖪 𑖨𑖿𑖝𑖿𑖝𑖰 𑖝𑖱 𑖢𑖿𑖨 𑖥𑖯 𑖭𑖿𑖪𑖯",
         "𑖨 𑖭𑖲 𑖨 𑖭 𑖦 𑖧𑖸 𑖥𑖰 𑖨 𑖬𑖿𑖘𑖿𑖨𑖰 𑖝𑖯 𑖦 𑖡𑖺 𑖮𑖯 𑖨",
         "𑖢𑖿𑖨 𑖭 𑖥 𑖭𑖲 𑖨𑖯 𑖫 𑖭𑖲 𑖨𑖸 𑖎𑖿𑖬𑖰 𑖝 𑖡 𑖦𑖺 𑖬𑖿𑖘 𑖫",
-        "𑖝 𑖎𑖽 𑖭 𑖦 𑖢𑖿𑖝"
+        "𑖝 𑖎𑖽"
       ],
       "zhClauses": [
         "",
@@ -49754,16 +49602,16 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "聖無動尊安鎮家國等法・悉曇真言第 9 段",
       "lb": "0030c25",
-      "tokenCount": 22,
+      "tokenCount": 21,
       "iastClauses": [
         "na maḥ sa ma nta va jra ṇaṃ ca ṇḍa ma hā ro ṣa",
-        "ṇa spha ṭ ya hūṃ",
-        "tra ṭ hmmāṃ"
+        "ṇa spha ṭa ya hūṃ",
+        "traṭ hmmāṃ"
       ],
       "siddhamClauses": [
         "𑖡 𑖦𑖾 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖕𑖿𑖨 𑖜𑖽 𑖓 𑖜𑖿𑖚 𑖦 𑖮𑖯 𑖨𑖺 𑖬",
-        "𑖜 𑖭𑖿𑖣 𑖘𑖿 𑖧 𑖮𑖳𑖽",
-        "𑖝𑖿𑖨 𑖘𑖿 𑖮𑖿𑖦𑖿𑖦𑖯𑖽"
+        "𑖜 𑖭𑖿𑖣 𑖘 𑖧 𑖮𑖳𑖽",
+        "𑖝𑖿𑖨𑖘𑖿 𑖮𑖿𑖦𑖿𑖦𑖯𑖽"
       ],
       "zhClauses": [
         "曩莫三滿多嚩日囉𧹞戰荼摩訶嚕灑",
@@ -49903,8 +49751,8 @@
           "sdRefs": [
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖘",
+          "iast": "ṭa",
           "zh": "吒"
         },
         {
@@ -49925,19 +49773,12 @@
         },
         {
           "sdRefs": [
-            "SD-AA5E"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛囉"
-        },
-        {
-          "sdRefs": [
+            "SD-AA5E",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛囉吒"
         },
         {
           "sdRefs": [
@@ -49958,14 +49799,14 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "聖無動尊安鎮家國等法・悉曇真言第 4 段",
       "lb": "0030b06",
-      "tokenCount": 16,
+      "tokenCount": 15,
       "iastClauses": [
         "oṃ ti ri ryai ra kṣa sā dhi pa ta ye hūṃ",
-        "pha ṭ svā hā"
+        "phaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖝𑖰 𑖨𑖰 𑖨𑖿𑖧𑖹 𑖨 𑖎𑖿𑖬 𑖭𑖯 𑖠𑖰 𑖢 𑖝 𑖧𑖸 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵底哩地曳羅乞剎沙地頗多曳吽",
@@ -50070,19 +49911,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         },
         {
           "sdRefs": [
@@ -50111,14 +49945,14 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "聖無動尊安鎮家國等法・悉曇真言第 5 段",
       "lb": "0030b15",
-      "tokenCount": 16,
+      "tokenCount": 15,
       "iastClauses": [
         "oṃ va ru ṇa ya na gā dhi pa ta ye hūṃ",
-        "pha ṭ svā hā"
+        "phaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖪 𑖨𑖲 𑖜 𑖧 𑖡 𑖐𑖯 𑖠𑖰 𑖢 𑖝 𑖧𑖸 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵嚩嚕拏野曩誐地頗多曳吽",
@@ -50223,19 +50057,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         },
         {
           "sdRefs": [
@@ -50264,14 +50091,14 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "聖無動尊安鎮家國等法・悉曇真言第 6 段",
       "lb": "0030b24",
-      "tokenCount": 16,
+      "tokenCount": 15,
       "iastClauses": [
         "oṃ vā ya ve kha ca rā dhi pa ta ye hūṃ",
-        "pha ṭ svā hā"
+        "phaṭ svā hā"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖪𑖯 𑖧 𑖪𑖸 𑖏 𑖓 𑖨𑖯 𑖠𑖰 𑖢 𑖝 𑖧𑖸 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖣𑖘𑖿 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵嚩野吠佉左嚕地頗多曳吽",
@@ -50376,19 +50203,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "發"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "發吒"
         },
         {
           "sdRefs": [
@@ -51303,7 +51123,7 @@
       "translator": "唐 義操記",
       "blockTitle": "千臂軍荼利梵字真言・悉曇真言第 1 段",
       "lb": "0072b09",
-      "tokenCount": 204,
+      "tokenCount": 200,
       "iastClauses": [
         "na mo ra tna tra yā ya na maḥ śca ṇḍa va jra pā",
         "ṇa ye ma hā ya kṣa se nā pa ta ye na mo va",
@@ -51318,7 +51138,7 @@
         "mu lu ha na da ha pa ca ma tha ku ṇḍa li mū",
         "rtva naṃ ta ṇā ya va jro ṇa hūṃ",
         "hūṃ hūṃ hūṃ",
-        "hūṃ hūṃ pha ṭ pha ṭ pha ṭ pha ṭ kro dha gna ya",
+        "hūṃ hūṃ phaṭ phaṭ phaṭ phaṭ kro dha gna ya",
         "ku ru su ru tu ru ha ha ha hi hi hi hu hu",
         "hu si ddhyaṃ tu ma ndra pa da svā hā"
       ],
@@ -51336,7 +51156,7 @@
         "𑖦𑖲 𑖩𑖲 𑖮 𑖡 𑖟 𑖮 𑖢 𑖓 𑖦 𑖞 𑖎𑖲 𑖜𑖿𑖚 𑖩𑖰 𑖦𑖳",
         "𑖨𑖿𑖝𑖿𑖪 𑖡𑖽 𑖝 𑖜𑖯 𑖧 𑖪 𑖕𑖿𑖨𑖺 𑖜 𑖮𑖳𑖽",
         "𑖮𑖳𑖽 𑖮𑖳𑖽 𑖮𑖳𑖽",
-        "𑖮𑖳𑖽 𑖮𑖳𑖽 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖎𑖿𑖨𑖺 𑖠 𑖐𑖿𑖡 𑖧",
+        "𑖮𑖳𑖽 𑖮𑖳𑖽 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖎𑖿𑖨𑖺 𑖠 𑖐𑖿𑖡 𑖧",
         "𑖎𑖲 𑖨𑖲 𑖭𑖲 𑖨𑖲 𑖝𑖲 𑖨𑖲 𑖮 𑖮 𑖮 𑖮𑖰 𑖮𑖰 𑖮𑖰 𑖮𑖲 𑖮𑖲",
         "𑖮𑖲 𑖭𑖰 𑖟𑖿𑖠𑖿𑖧𑖽 𑖝𑖲 𑖦 𑖡𑖿𑖟𑖿𑖨 𑖢 𑖟 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
@@ -53409,18 +53229,18 @@
       "translator": "唐 空海請來",
       "blockTitle": "烏芻澁明王儀軌梵字・悉曇真言第 9 段",
       "lb": "0141c04",
-      "tokenCount": 43,
+      "tokenCount": 35,
       "iastClauses": [
-        "oṃ hūṃ pha ṭ u gra śū la pā ṇi hūṃ",
-        "hūṃ hūṃ pha ṭ pha ṭ pha ṭ oṃ jyo ti ni nā da",
+        "oṃ hūṃ phaṭ u gra śū la pā ṇi hūṃ",
+        "hūṃ hūṃ phaṭ phaṭ phaṭ oṃ jyo ti ni nā da",
         "hūṃ hūṃ hūṃ",
-        "pha ṭ pha ṭ pha ṭ oṃ oṃ oṃ ma hā va la svā"
+        "phaṭ phaṭ phaṭ oṃ oṃ oṃ ma hā va la svā"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖮𑖳𑖽 𑖣 𑖘𑖿 𑖄 𑖐𑖿𑖨 𑖫𑖳 𑖩 𑖢𑖯 𑖜𑖰 𑖮𑖳𑖽",
-        "𑖮𑖳𑖽 𑖮𑖳𑖽 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖌𑖽 𑖕𑖿𑖧𑖺 𑖝𑖰 𑖡𑖰 𑖡𑖯 𑖟",
+        "𑖌𑖽 𑖮𑖳𑖽 𑖣𑖘𑖿 𑖄 𑖐𑖿𑖨 𑖫𑖳 𑖩 𑖢𑖯 𑖜𑖰 𑖮𑖳𑖽",
+        "𑖮𑖳𑖽 𑖮𑖳𑖽 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖌𑖽 𑖕𑖿𑖧𑖺 𑖝𑖰 𑖡𑖰 𑖡𑖯 𑖟",
         "𑖮𑖳𑖽 𑖮𑖳𑖽 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖣 𑖘𑖿 𑖌𑖽 𑖌𑖽 𑖌𑖽 𑖦 𑖮𑖯 𑖪 𑖩 𑖭𑖿𑖪𑖯"
+        "𑖣𑖘𑖿 𑖣𑖘𑖿 𑖣𑖘𑖿 𑖌𑖽 𑖌𑖽 𑖌𑖽 𑖦 𑖮𑖯 𑖪 𑖩 𑖭𑖿𑖪𑖯"
       ],
       "zhClauses": [
         "",
@@ -53447,18 +53267,11 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
@@ -53535,50 +53348,29 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
@@ -53655,50 +53447,29 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         },
         {
@@ -53784,18 +53555,18 @@
       "translator": "唐 空海請來",
       "blockTitle": "烏芻澁明王儀軌梵字・悉曇真言第 20 段",
       "lb": "0142a06",
-      "tokenCount": 35,
+      "tokenCount": 32,
       "iastClauses": [
-        "oṃ va jra dhṛ k e hye hi bha ga vaṃ va jra dhṛ",
-        "k oṃ va jra kro dha ma hā va la ka ra ka ra",
+        "oṃ va jra dhṛk e hye hi bha ga vaṃ va jra dhṛk",
+        "oṃ va jra kro dha ma hā va la ka ra ka ra",
         "cchi nda cchi nda hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖠𑖴 𑖎𑖿 𑖊 𑖮𑖿𑖧𑖸 𑖮𑖰 𑖥 𑖐 𑖪𑖽 𑖪 𑖕𑖿𑖨 𑖠𑖴",
-        "𑖎𑖿 𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖎𑖿𑖨𑖺 𑖠 𑖦 𑖮𑖯 𑖪 𑖩 𑖎 𑖨 𑖎 𑖨",
+        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖠𑖴𑖎𑖿 𑖊 𑖮𑖿𑖧𑖸 𑖮𑖰 𑖥 𑖐 𑖪𑖽 𑖪 𑖕𑖿𑖨 𑖠𑖴𑖎𑖿",
+        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖎𑖿𑖨𑖺 𑖠 𑖦 𑖮𑖯 𑖪 𑖩 𑖎 𑖨 𑖎 𑖨",
         "𑖓𑖿𑖔𑖰 𑖡𑖿𑖟 𑖓𑖿𑖔𑖰 𑖡𑖿𑖟 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "",
@@ -53830,18 +53601,11 @@
         },
         {
           "sdRefs": [
-            "SD-CBEF"
-          ],
-          "siddham": "𑖠𑖴",
-          "iast": "dhṛ",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-CBEF",
             "SD-E15D"
           ],
-          "siddham": "𑖎𑖿",
-          "iast": "k",
+          "siddham": "𑖠𑖴𑖎𑖿",
+          "iast": "dhṛk",
           "zh": ""
         },
         {
@@ -53910,18 +53674,11 @@
         },
         {
           "sdRefs": [
-            "SD-CBEF"
-          ],
-          "siddham": "𑖠𑖴",
-          "iast": "dhṛ",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-CBEF",
             "SD-E15D"
           ],
-          "siddham": "𑖎𑖿",
-          "iast": "k",
+          "siddham": "𑖠𑖴𑖎𑖿",
+          "iast": "dhṛk",
           "zh": ""
         },
         {
@@ -54070,18 +53827,11 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
           "zh": ""
         }
       ],
@@ -54149,12 +53899,12 @@
       "translator": "失譯",
       "blockTitle": "Taishō Tripiṭaka・悉曇真言第 1 段",
       "lb": "0187a29",
-      "tokenCount": 6,
+      "tokenCount": 5,
       "iastClauses": [
-        "a ṭ bha ku su traṃ"
+        "aṭ bha ku su traṃ"
       ],
       "siddhamClauses": [
-        "𑖀 𑖘𑖿 𑖥 𑖎𑖲 𑖭𑖲 𑖝𑖿𑖨𑖽"
+        "𑖀𑖘𑖿 𑖥 𑖎𑖲 𑖭𑖲 𑖝𑖿𑖨𑖽"
       ],
       "zhClauses": [
         ""
@@ -54162,18 +53912,11 @@
       "tokens": [
         {
           "sdRefs": [
-            "SD-CFC5"
-          ],
-          "siddham": "𑖀",
-          "iast": "a",
-          "zh": ""
-        },
-        {
-          "sdRefs": [
+            "SD-CFC5",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖀𑖘𑖿",
+          "iast": "aṭ",
           "zh": ""
         },
         {
@@ -57136,7 +56879,7 @@
         "ca nā sya ma hā ra jā sya ya kṣā dhi pta sya va",
         "ma ta sya stu ta sya bha śa na pra va hā da sya",
         "he ma da ṭa ṭa ṇi pra ṣa yā mi ta dya thā ku",
-        "śo mi ṅku śo mi ṅku śa vi śra ma ṇa sya ma hā",
+        "śe mi ṅku śe mi ṅku śa vi śra ma ṇa sya ma hā",
         "ra ja e vaṃ dha ka ne tra ma kṣa tu svā hā"
       ],
       "siddhamClauses": [
@@ -57146,7 +56889,7 @@
         "𑖓 𑖡𑖯 𑖭𑖿𑖧 𑖦 𑖮𑖯 𑖨 𑖕𑖯 𑖭𑖿𑖧 𑖧 𑖎𑖿𑖬𑖯 𑖠𑖰 𑖢𑖿𑖝 𑖭𑖿𑖧 𑖪",
         "𑖦 𑖝 𑖭𑖿𑖧 𑖭𑖿𑖝𑖲 𑖝 𑖭𑖿𑖧 𑖥 𑖫 𑖡 𑖢𑖿𑖨 𑖪 𑖮𑖯 𑖟 𑖭𑖿𑖧",
         "𑖮𑖸 𑖦 𑖟 𑖘 𑖘 𑖜𑖰 𑖢𑖿𑖨 𑖬 𑖧𑖯 𑖦𑖰 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖎𑖲",
-        "𑖫𑖺 𑖦𑖰 𑖒𑖿𑖎𑖲 𑖫𑖺 𑖦𑖰 𑖒𑖿𑖎𑖲 𑖫 𑖪𑖰 𑖫𑖿𑖨 𑖦 𑖜 𑖭𑖿𑖧 𑖦 𑖮𑖯",
+        "𑖫𑖸 𑖦𑖰 𑖒𑖿𑖎𑖲 𑖫𑖸 𑖦𑖰 𑖒𑖿𑖎𑖲 𑖫 𑖪𑖰 𑖫𑖿𑖨 𑖦 𑖜 𑖭𑖿𑖧 𑖦 𑖮𑖯",
         "𑖨 𑖕 𑖊 𑖪𑖽 𑖠 𑖎 𑖡𑖸 𑖝𑖿𑖨 𑖦 𑖎𑖿𑖬 𑖝𑖲 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
@@ -57836,8 +57579,8 @@
           "sdRefs": [
             "SD-A66A"
           ],
-          "siddham": "𑖫𑖺",
-          "iast": "śo",
+          "siddham": "𑖫𑖸",
+          "iast": "śe",
           "zh": "曬"
         },
         {
@@ -57860,8 +57603,8 @@
           "sdRefs": [
             "SD-A66A"
           ],
-          "siddham": "𑖫𑖺",
-          "iast": "śo",
+          "siddham": "𑖫𑖸",
+          "iast": "śe",
           "zh": "曬"
         },
         {
@@ -60360,16 +60103,16 @@
       "translator": "唐 菩提留支譯",
       "blockTitle": "使呪法經・悉曇真言第 1 段",
       "lb": "",
-      "tokenCount": 9,
+      "tokenCount": 8,
       "iastClauses": [
         "oṃ gaḥ ga hrīḥ",
         "oṃ ha hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖐𑖾 𑖐 𑖮𑖿𑖨𑖱𑖾",
         "𑖌𑖽 𑖮 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵虐伽頡里",
@@ -60435,19 +60178,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "泮"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "泮吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1267.xml",
@@ -62077,14 +61813,14 @@
       "translator": "唐 阿謨伽撰",
       "blockTitle": "焰羅王供行法次第・悉曇真言第 2 段",
       "lb": "",
-      "tokenCount": 8,
+      "tokenCount": 7,
       "iastClauses": [
         "oṃ va jra śa ni hūṃ",
-        "pha ṭ"
+        "phaṭ"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖫 𑖡𑖰 𑖮𑖳𑖽",
-        "𑖣 𑖘𑖿"
+        "𑖣𑖘𑖿"
       ],
       "zhClauses": [
         "唵嚩日羅舍儞吽",
@@ -62141,19 +61877,12 @@
         },
         {
           "sdRefs": [
-            "SD-A5C1"
-          ],
-          "siddham": "𑖣",
-          "iast": "pha",
-          "zh": "泮"
-        },
-        {
-          "sdRefs": [
+            "SD-A5C1",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖣𑖘𑖿",
+          "iast": "phaṭ",
+          "zh": "泮吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1290.xml",
@@ -64201,7 +63930,7 @@
         "dha ya a sa ma sa ma nta va bhā sa spha ra ṇā",
         "ga te ga ha na svā bhā va vi śu ddhe a bhi ṣi",
         "ca to maṃ sa rva ta thā ga tā su ga ta va ra",
-        "va ca na mṛ ta bhi ṣai kai ma bā va ntra va ntra",
+        "va ca na mṛ ta bhi ṣe kai ma hā ma ntra ma ntra",
         "pa dai ā ha ra ā ha ra ma mā yu sa nvā ra",
         "ṇi śo dha ya śo dha ya vi śo dha ya vi śo dha",
         "ya ga ga na sa bha va vi śo ddhe u ṣṇa ṣa vi",
@@ -64235,7 +63964,7 @@
         "rva ta bu ddhya ya bu ddhya ya sa rva ta ra smi pa",
         "ri śu ddhe sa rva ta thā ga tā hrī da yā dhi ṣṭa",
         "na dhi ṣṭa te ma ntra ma ntra ma hā ma ntre ma hā",
-        "ma ntra va ntra pa dai svā hā"
+        "ma ntra ma ntra pa dai svā hā"
       ],
       "siddhamClauses": [
         "𑖌𑖽 𑖥𑖿𑖨𑖳𑖽 𑖭𑖿𑖪𑖯 𑖮𑖯 𑖌𑖽 𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖭 𑖨𑖿𑖪 𑖝𑖿𑖨𑖹",
@@ -64245,7 +63974,7 @@
         "𑖠 𑖧 𑖀 𑖭 𑖦 𑖭 𑖦 𑖡𑖿𑖝 𑖪 𑖥𑖯 𑖭 𑖭𑖿𑖣 𑖨 𑖜𑖯",
         "𑖐 𑖝𑖸 𑖐 𑖮 𑖡 𑖭𑖿𑖪𑖯 𑖥𑖯 𑖪 𑖪𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖀 𑖥𑖰 𑖬𑖰",
         "𑖓 𑖝𑖺 𑖦𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖭𑖲 𑖐 𑖝 𑖪 𑖨",
-        "𑖪 𑖓 𑖡 𑖦𑖴 𑖝 𑖥𑖰 𑖬𑖹 𑖎𑖹 𑖦 𑖤𑖯 𑖪 𑖡𑖿𑖝𑖿𑖨 𑖪 𑖡𑖿𑖝𑖿𑖨",
+        "𑖪 𑖓 𑖡 𑖦𑖴 𑖝 𑖥𑖰 𑖬𑖸 𑖎𑖹 𑖦 𑖮𑖯 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖦 𑖡𑖿𑖝𑖿𑖨",
         "𑖢 𑖟𑖹 𑖁 𑖮 𑖨 𑖁 𑖮 𑖨 𑖦 𑖦𑖯 𑖧𑖲 𑖭 𑖡𑖿𑖪𑖯 𑖨",
         "𑖜𑖰 𑖫𑖺 𑖠 𑖧 𑖫𑖺 𑖠 𑖧 𑖪𑖰 𑖫𑖺 𑖠 𑖧 𑖪𑖰 𑖫𑖺 𑖠",
         "𑖧 𑖐 𑖐 𑖡 𑖭 𑖥 𑖪 𑖪𑖰 𑖫𑖺 𑖟𑖿𑖠𑖸 𑖄 𑖬𑖿𑖜 𑖬 𑖪𑖰",
@@ -64279,7 +64008,7 @@
         "𑖨𑖿𑖪 𑖝 𑖤𑖲 𑖟𑖿𑖠𑖿𑖧 𑖧 𑖤𑖲 𑖟𑖿𑖠𑖿𑖧 𑖧 𑖭 𑖨𑖿𑖪 𑖝 𑖨 𑖭𑖿𑖦𑖰 𑖢",
         "𑖨𑖰 𑖫𑖲 𑖟𑖿𑖠𑖸 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖮𑖿𑖨𑖱 𑖟 𑖧𑖯 𑖠𑖰 𑖬𑖿𑖘",
         "𑖡 𑖠𑖰 𑖬𑖿𑖘 𑖝𑖸 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖦 𑖮𑖯 𑖦 𑖡𑖿𑖝𑖿𑖨𑖸 𑖦 𑖮𑖯",
-        "𑖦 𑖡𑖿𑖝𑖿𑖨 𑖪 𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖹 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖦 𑖡𑖿𑖝𑖿𑖨 𑖦 𑖡𑖿𑖝𑖿𑖨 𑖢 𑖟𑖹 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵普莎訶唵捺謨發葛斡諦薩哩斡的唻",
@@ -65090,8 +64819,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬𑖸",
+          "iast": "ṣe",
           "zh": "釋"
         },
         {
@@ -65114,16 +64843,16 @@
           "sdRefs": [
             "SD-A5CE"
           ],
-          "siddham": "𑖤𑖯",
-          "iast": "bā",
+          "siddham": "𑖮𑖯",
+          "iast": "hā",
           "zh": "訶"
         },
         {
           "sdRefs": [
             "SD-A656"
           ],
-          "siddham": "𑖪",
-          "iast": "va",
+          "siddham": "𑖦",
+          "iast": "ma",
           "zh": "抹"
         },
         {
@@ -65138,8 +64867,8 @@
           "sdRefs": [
             "SD-A656"
           ],
-          "siddham": "𑖪",
-          "iast": "va",
+          "siddham": "𑖦",
+          "iast": "ma",
           "zh": "瞞"
         },
         {
@@ -65299,23 +65028,23 @@
       "lb": "0483a10",
       "tokenCount": 101,
       "iastClauses": [
-        "oṃ va jra sa tva su sa ma ya na nu pā la ya",
-        "va jra sa tva tte nā pa ti ṣṭa dṛ pho me bha va",
-        "su tu ṣye me bha va a nu ra kto me bha va su",
-        "pa ṣye me bha va sa rva si ddhiṃ me pra ya ccha sa",
-        "rva ka rma su ca me ci tta gri yaḥ ku ru hūṃ",
+        "oṃ va jra sa tva su sa ma ya ma nu pā la ya",
+        "va jra sa tva tve no pa ti ṣṭha dṛ ḍho me bha va",
+        "su to ṣyo me bha va a nu ra kto me bha va su",
+        "po ṣyo me bha va sa rva si ddhiṃ me pra ya ccha sa",
+        "rva ka rma su ca me ci tta śrī yaṃ ku ru hūṃ",
         "ha ha ha ha hoḥ bha ga vaṃ sa rva ta thā ga ta",
-        "va jra mā me mu ca va jrī bha va ma hā sa ma",
+        "va jra mā me mu ñca va jrī bha va ma hā sa ma",
         "ya sa tvā a"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖭 𑖝𑖿𑖪 𑖭𑖲 𑖭 𑖦 𑖧 𑖡 𑖡𑖲 𑖢𑖯 𑖩 𑖧",
-        "𑖪 𑖕𑖿𑖨 𑖭 𑖝𑖿𑖪 𑖝𑖿𑖝𑖸 𑖡𑖯 𑖢 𑖝𑖰 𑖬𑖿𑖘 𑖟𑖴 𑖣𑖺 𑖦𑖸 𑖥 𑖪",
-        "𑖭𑖲 𑖝𑖲 𑖬𑖿𑖧𑖸 𑖦𑖸 𑖥 𑖪 𑖀 𑖡𑖲 𑖨 𑖎𑖿𑖝𑖺 𑖦𑖸 𑖥 𑖪 𑖭𑖲",
-        "𑖢 𑖬𑖿𑖧𑖸 𑖦𑖸 𑖥 𑖪 𑖭 𑖨𑖿𑖪 𑖭𑖰 𑖟𑖿𑖠𑖰𑖽 𑖦𑖸 𑖢𑖿𑖨 𑖧 𑖓𑖿𑖔 𑖭",
-        "𑖨𑖿𑖪 𑖎 𑖨𑖿𑖦 𑖭𑖲 𑖓 𑖦𑖸 𑖓𑖰 𑖝𑖿𑖝 𑖐𑖿𑖨𑖰 𑖧𑖾 𑖎𑖲 𑖨𑖲 𑖮𑖳𑖽",
+        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖭 𑖝𑖿𑖪 𑖭𑖲 𑖭 𑖦 𑖧 𑖦 𑖡𑖲 𑖢𑖯 𑖩 𑖧",
+        "𑖪 𑖕𑖿𑖨 𑖭 𑖝𑖿𑖪 𑖝𑖿𑖪𑖸 𑖡𑖺 𑖢 𑖝𑖰 𑖬𑖿𑖙 𑖟𑖴 𑖛𑖺 𑖦𑖸 𑖥 𑖪",
+        "𑖭𑖲 𑖝𑖺 𑖬𑖿𑖧𑖺 𑖦𑖸 𑖥 𑖪 𑖀 𑖡𑖲 𑖨 𑖎𑖿𑖝𑖺 𑖦𑖸 𑖥 𑖪 𑖭𑖲",
+        "𑖢𑖺 𑖬𑖿𑖧𑖺 𑖦𑖸 𑖥 𑖪 𑖭 𑖨𑖿𑖪 𑖭𑖰 𑖟𑖿𑖠𑖰𑖽 𑖦𑖸 𑖢𑖿𑖨 𑖧 𑖓𑖿𑖔 𑖭",
+        "𑖨𑖿𑖪 𑖎 𑖨𑖿𑖦 𑖭𑖲 𑖓 𑖦𑖸 𑖓𑖰 𑖝𑖿𑖝 𑖫𑖿𑖨𑖱 𑖧𑖽 𑖎𑖲 𑖨𑖲 𑖮𑖳𑖽",
         "𑖮 𑖮 𑖮 𑖮 𑖮𑖺𑖾 𑖥 𑖐 𑖪𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝",
-        "𑖪 𑖕𑖿𑖨 𑖦𑖯 𑖦𑖸 𑖦𑖲 𑖓 𑖪 𑖕𑖿𑖨𑖱 𑖥 𑖪 𑖦 𑖮𑖯 𑖭 𑖦",
+        "𑖪 𑖕𑖿𑖨 𑖦𑖯 𑖦𑖸 𑖦𑖲 𑖗𑖿𑖓 𑖪 𑖕𑖿𑖨𑖱 𑖥 𑖪 𑖦 𑖮𑖯 𑖭 𑖦",
         "𑖧 𑖭 𑖝𑖿𑖪𑖯 𑖀"
       ],
       "zhClauses": [
@@ -65405,8 +65134,8 @@
           "sdRefs": [
             "SD-A5A9"
           ],
-          "siddham": "𑖡",
-          "iast": "na",
+          "siddham": "𑖦",
+          "iast": "ma",
           "zh": "麻"
         },
         {
@@ -65477,16 +65206,16 @@
           "sdRefs": [
             "SD-DA4D"
           ],
-          "siddham": "𑖝𑖿𑖝𑖸",
-          "iast": "tte",
+          "siddham": "𑖝𑖿𑖪𑖸",
+          "iast": "tve",
           "zh": "諦"
         },
         {
           "sdRefs": [
             "SD-A5AA"
           ],
-          "siddham": "𑖡𑖯",
-          "iast": "nā",
+          "siddham": "𑖡𑖺",
+          "iast": "no",
           "zh": "奴"
         },
         {
@@ -65509,8 +65238,8 @@
           "sdRefs": [
             "SD-CD4B"
           ],
-          "siddham": "𑖬𑖿𑖘",
-          "iast": "ṣṭa",
+          "siddham": "𑖬𑖿𑖙",
+          "iast": "ṣṭha",
           "zh": "瑟劄"
         },
         {
@@ -65525,8 +65254,8 @@
           "sdRefs": [
             "SD-A5C9"
           ],
-          "siddham": "𑖣𑖺",
-          "iast": "pho",
+          "siddham": "𑖛𑖺",
+          "iast": "ḍho",
           "zh": "鋤"
         },
         {
@@ -65565,16 +65294,16 @@
           "sdRefs": [
             "SD-A55B"
           ],
-          "siddham": "𑖝𑖲",
-          "iast": "tu",
+          "siddham": "𑖝𑖺",
+          "iast": "to",
           "zh": "度"
         },
         {
           "sdRefs": [
             "SD-A8DC"
           ],
-          "siddham": "𑖬𑖿𑖧𑖸",
-          "iast": "ṣye",
+          "siddham": "𑖬𑖿𑖧𑖺",
+          "iast": "ṣyo",
           "zh": "束"
         },
         {
@@ -65669,16 +65398,16 @@
           "sdRefs": [
             "SD-A5B5"
           ],
-          "siddham": "𑖢",
-          "iast": "pa",
+          "siddham": "𑖢𑖺",
+          "iast": "po",
           "zh": "布"
         },
         {
           "sdRefs": [
             "SD-A8DC"
           ],
-          "siddham": "𑖬𑖿𑖧𑖸",
-          "iast": "ṣye",
+          "siddham": "𑖬𑖿𑖧𑖺",
+          "iast": "ṣyo",
           "zh": "束"
         },
         {
@@ -65845,16 +65574,16 @@
           "sdRefs": [
             "SD-A961"
           ],
-          "siddham": "𑖐𑖿𑖨𑖰",
-          "iast": "gri",
+          "siddham": "𑖫𑖿𑖨𑖱",
+          "iast": "śrī",
           "zh": "釋哩"
         },
         {
           "sdRefs": [
             "SD-A5FC"
           ],
-          "siddham": "𑖧𑖾",
-          "iast": "yaḥ",
+          "siddham": "𑖧𑖽",
+          "iast": "yaṃ",
           "zh": "楊"
         },
         {
@@ -66037,8 +65766,8 @@
           "sdRefs": [
             "SD-A47C"
           ],
-          "siddham": "𑖓",
-          "iast": "ca",
+          "siddham": "𑖗𑖿𑖓",
+          "iast": "ñca",
           "zh": "拶"
         },
         {
@@ -66150,18 +65879,18 @@
       "lb": "0474a11",
       "tokenCount": 66,
       "iastClauses": [
-        "na maḥ stri ya dhpi kā nāṃ sa rva ta thā ga tā nāṃ",
+        "na maḥ stri ya dhvi kā nāṃ sa rva ta thā ga tā nāṃ",
         "aṃ vi ra ji bi ra ji ma hā ca krā va jri va",
         "jri sa ta sa ta sa ra te sa ra te tra yi tra",
         "yi vi dha ma ni saṃ bhaṃ ja na ni tra ma ni te",
-        "si ddhā gri ttraṃ ṅaṃ si ddho dhpi svā hā"
+        "si ddhā gri ttraṃ ṅaṃ si ddhi dvi svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖰 𑖧 𑖠𑖿𑖢𑖰 𑖎𑖯 𑖡𑖯𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖡𑖯𑖽",
+        "𑖡 𑖦𑖾 𑖭𑖿𑖝𑖿𑖨𑖰 𑖧 𑖠𑖿𑖪𑖰 𑖎𑖯 𑖡𑖯𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖡𑖯𑖽",
         "𑖀𑖽 𑖪𑖰 𑖨 𑖕𑖰 𑖤𑖰 𑖨 𑖕𑖰 𑖦 𑖮𑖯 𑖓 𑖎𑖿𑖨𑖯 𑖪 𑖕𑖿𑖨𑖰 𑖪",
         "𑖕𑖿𑖨𑖰 𑖭 𑖝 𑖭 𑖝 𑖭 𑖨 𑖝𑖸 𑖭 𑖨 𑖝𑖸 𑖝𑖿𑖨 𑖧𑖰 𑖝𑖿𑖨",
         "𑖧𑖰 𑖪𑖰 𑖠 𑖦 𑖡𑖰 𑖭𑖽 𑖥𑖽 𑖕 𑖡 𑖡𑖰 𑖝𑖿𑖨 𑖦 𑖡𑖰 𑖝𑖸",
-        "𑖭𑖰 𑖟𑖿𑖠𑖯 𑖐𑖿𑖨𑖰 𑖝𑖿𑖝𑖿𑖨𑖽 𑖒𑖽 𑖭𑖰 𑖟𑖿𑖠𑖺 𑖠𑖿𑖢𑖰 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖭𑖰 𑖟𑖿𑖠𑖯 𑖐𑖿𑖨𑖰 𑖝𑖿𑖝𑖿𑖨𑖽 𑖒𑖽 𑖭𑖰 𑖟𑖿𑖠𑖰 𑖟𑖿𑖪𑖰 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "捺麻斯得哩野脫夷葛喃薩哩斡怛塔葛達喃",
@@ -66207,8 +65936,8 @@
           "sdRefs": [
             "SD-E1A7"
           ],
-          "siddham": "𑖠𑖿𑖢𑖰",
-          "iast": "dhpi",
+          "siddham": "𑖠𑖿𑖪𑖰",
+          "iast": "dhvi",
           "zh": "脫夷"
         },
         {
@@ -66671,16 +66400,16 @@
           "sdRefs": [
             "SD-E4BB"
           ],
-          "siddham": "𑖟𑖿𑖠𑖺",
-          "iast": "ddho",
+          "siddham": "𑖟𑖿𑖠𑖰",
+          "iast": "ddhi",
           "zh": "提"
         },
         {
           "sdRefs": [
             "SD-E1A7"
           ],
-          "siddham": "𑖠𑖿𑖢𑖰",
-          "iast": "dhpi",
+          "siddham": "𑖟𑖿𑖪𑖰",
+          "iast": "dvi",
           "zh": "脫夷"
         },
         {
@@ -66710,20 +66439,20 @@
       "translator": "唐宋密教古譯",
       "blockTitle": "瑜伽集要焰口施食儀・悉曇真言第 13 段",
       "lb": "0477b08",
-      "tokenCount": 49,
+      "tokenCount": 48,
       "iastClauses": [
-        "oṃ va jra pā ṇi bi spha ṭ ya sa rva a pā ya",
-        "va nta na ni pra mo kṣa ya sa rva a pā ya ga",
+        "oṃ va jra pā ṇi bi spho ṭa ya sa rva a pā ya",
+        "ba ndha nā ni pra mo kṣa ya sa rva a pā ya ga",
         "ti bhyaḥ sa rva sa tva nāṃ sa rva ta thā ga tā va",
         "jra sa ma ya hūṃ",
-        "tra ṭ"
+        "traṭ"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖢𑖯 𑖜𑖰 𑖤𑖰 𑖭𑖿𑖣 𑖘𑖿 𑖧 𑖭 𑖨𑖿𑖪 𑖀 𑖢𑖯 𑖧",
-        "𑖪 𑖡𑖿𑖝 𑖡 𑖡𑖰 𑖢𑖿𑖨 𑖦𑖺 𑖎𑖿𑖬 𑖧 𑖭 𑖨𑖿𑖪 𑖀 𑖢𑖯 𑖧 𑖐",
+        "𑖌𑖽 𑖪 𑖕𑖿𑖨 𑖢𑖯 𑖜𑖰 𑖤𑖰 𑖭𑖿𑖣𑖺 𑖘 𑖧 𑖭 𑖨𑖿𑖪 𑖀 𑖢𑖯 𑖧",
+        "𑖤 𑖡𑖿𑖠 𑖡𑖯 𑖡𑖰 𑖢𑖿𑖨 𑖦𑖺 𑖎𑖿𑖬 𑖧 𑖭 𑖨𑖿𑖪 𑖀 𑖢𑖯 𑖧 𑖐",
         "𑖝𑖰 𑖥𑖿𑖧𑖾 𑖭 𑖨𑖿𑖪 𑖭 𑖝𑖿𑖪 𑖡𑖯𑖽 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖪",
         "𑖕𑖿𑖨 𑖭 𑖦 𑖧 𑖮𑖳𑖽",
-        "𑖝𑖿𑖨 𑖘𑖿"
+        "𑖝𑖿𑖨𑖘𑖿"
       ],
       "zhClauses": [
         "唵斡資囉巴尼月斯普吒耶薩哩斡阿巴耶",
@@ -66785,16 +66514,16 @@
           "sdRefs": [
             "SD-CDF1"
           ],
-          "siddham": "𑖭𑖿𑖣",
-          "iast": "spha",
+          "siddham": "𑖭𑖿𑖣𑖺",
+          "iast": "spho",
           "zh": "斯普"
         },
         {
           "sdRefs": [
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
+          "siddham": "𑖘",
+          "iast": "ṭa",
           "zh": "吒"
         },
         {
@@ -66849,24 +66578,24 @@
           "sdRefs": [
             "SD-A656"
           ],
-          "siddham": "𑖪",
-          "iast": "va",
+          "siddham": "𑖤",
+          "iast": "ba",
           "zh": "班"
         },
         {
           "sdRefs": [
             "SD-CA56"
           ],
-          "siddham": "𑖡𑖿𑖝",
-          "iast": "nta",
+          "siddham": "𑖡𑖿𑖠",
+          "iast": "ndha",
           "zh": "塔"
         },
         {
           "sdRefs": [
             "SD-A5A9"
           ],
-          "siddham": "𑖡",
-          "iast": "na",
+          "siddham": "𑖡𑖯",
+          "iast": "nā",
           "zh": "拏"
         },
         {
@@ -67111,19 +66840,12 @@
         },
         {
           "sdRefs": [
-            "SD-DA4C"
-          ],
-          "siddham": "𑖝𑖿𑖨",
-          "iast": "tra",
-          "zh": "怛囉"
-        },
-        {
-          "sdRefs": [
+            "SD-DA4C",
             "SD-E046"
           ],
-          "siddham": "𑖘𑖿",
-          "iast": "ṭ",
-          "zh": "吒"
+          "siddham": "𑖝𑖿𑖨𑖘𑖿",
+          "iast": "traṭ",
+          "zh": "怛囉吒"
         }
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1320.xml",
@@ -67808,10 +67530,10 @@
       "lb": "0840b20",
       "tokenCount": 14,
       "iastClauses": [
-        "dha ra ṇa dha ra na nda u dyā ga pā la vi ṣchu"
+        "dha ra ṇa dha ra na ndu u dyā ga pā la vi ṣṇu"
       ],
       "siddhamClauses": [
-        "𑖠 𑖨 𑖜 𑖠 𑖨 𑖡 𑖡𑖿𑖟 𑖄 𑖟𑖿𑖧𑖯 𑖐 𑖢𑖯 𑖩 𑖪𑖰 𑖬𑖿𑖔𑖲"
+        "𑖠 𑖨 𑖜 𑖠 𑖨 𑖡 𑖡𑖿𑖟𑖲 𑖄 𑖟𑖿𑖧𑖯 𑖐 𑖢𑖯 𑖩 𑖪𑖰 𑖬𑖿𑖜𑖲"
       ],
       "zhClauses": [
         "駄羅拏駄羅難弩嗢你庾業播路尾瑟弩"
@@ -67869,8 +67591,8 @@
           "sdRefs": [
             "SD-CA6E"
           ],
-          "siddham": "𑖡𑖿𑖟",
-          "iast": "nda",
+          "siddham": "𑖡𑖿𑖟𑖲",
+          "iast": "ndu",
           "zh": "弩"
         },
         {
@@ -67925,8 +67647,8 @@
           "sdRefs": [
             "SD-E4C0"
           ],
-          "siddham": "𑖬𑖿𑖔𑖲",
-          "iast": "ṣchu",
+          "siddham": "𑖬𑖿𑖜𑖲",
+          "iast": "ṣṇu",
           "zh": "瑟弩"
         }
       ],
@@ -70292,16 +70014,16 @@
       "lb": "0621a23",
       "tokenCount": 51,
       "iastClauses": [
-        "na mo bhā ga va te bhai ṣai jya gu ru bhai tu rya",
+        "na mo bha ga va te bhai ṣa jya gu ru vai ḍū rya",
         "pra bha ra ja ya ta thā ga tā yā rha te sa mya",
-        "ksaṃ bu ddhā ya ta dya thā oṃ bhai ṣai jye bhai ṣai jye",
-        "bhai ṣai jya sa mu rga te svā hā"
+        "ksaṃ bu ddhā ya ta dya thā oṃ bhai ṣa jye bhai ṣa jye",
+        "bhai ṣa jya sa mu dga te svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖺 𑖥𑖯 𑖐 𑖪 𑖝𑖸 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧 𑖐𑖲 𑖨𑖲 𑖥𑖹 𑖝𑖲 𑖨𑖿𑖧",
+        "𑖡 𑖦𑖺 𑖥 𑖐 𑖪 𑖝𑖸 𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖐𑖲 𑖨𑖲 𑖪𑖹 𑖚𑖳 𑖨𑖿𑖧",
         "𑖢𑖿𑖨 𑖥 𑖨 𑖕 𑖧 𑖝 𑖞𑖯 𑖐 𑖝𑖯 𑖧𑖯 𑖨𑖿𑖮 𑖝𑖸 𑖭 𑖦𑖿𑖧",
-        "𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧𑖸 𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧𑖸",
-        "𑖥𑖹 𑖬𑖹 𑖕𑖿𑖧 𑖭 𑖦𑖲 𑖨𑖿𑖐 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖎𑖿𑖭𑖽 𑖤𑖲 𑖟𑖿𑖠𑖯 𑖧 𑖝 𑖟𑖿𑖧 𑖞𑖯 𑖌𑖽 𑖥𑖹 𑖬 𑖕𑖿𑖧𑖸 𑖥𑖹 𑖬 𑖕𑖿𑖧𑖸",
+        "𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖭 𑖦𑖲 𑖟𑖿𑖐 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "",
@@ -70330,8 +70052,8 @@
           "sdRefs": [
             "SD-A5DA"
           ],
-          "siddham": "𑖥𑖯",
-          "iast": "bhā",
+          "siddham": "𑖥",
+          "iast": "bha",
           "zh": ""
         },
         {
@@ -70370,8 +70092,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": ""
         },
         {
@@ -70402,16 +70124,16 @@
           "sdRefs": [
             "SD-A5E0"
           ],
-          "siddham": "𑖥𑖹",
-          "iast": "bhai",
+          "siddham": "𑖪𑖹",
+          "iast": "vai",
           "zh": ""
         },
         {
           "sdRefs": [
             "SD-A55B"
           ],
-          "siddham": "𑖝𑖲",
-          "iast": "tu",
+          "siddham": "𑖚𑖳",
+          "iast": "ḍū",
           "zh": ""
         },
         {
@@ -70610,8 +70332,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": ""
         },
         {
@@ -70634,8 +70356,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": ""
         },
         {
@@ -70658,8 +70380,8 @@
           "sdRefs": [
             "SD-A675"
           ],
-          "siddham": "𑖬𑖹",
-          "iast": "ṣai",
+          "siddham": "𑖬",
+          "iast": "ṣa",
           "zh": ""
         },
         {
@@ -70690,8 +70412,8 @@
           "sdRefs": [
             "SD-B5B1"
           ],
-          "siddham": "𑖨𑖿𑖐",
-          "iast": "rga",
+          "siddham": "𑖟𑖿𑖐",
+          "iast": "dga",
           "zh": ""
         },
         {
@@ -71226,10 +70948,10 @@
       "lb": "0247b05",
       "tokenCount": 9,
       "iastClauses": [
-        "oṃ ca le cu le co nda svā hā"
+        "oṃ ca le cu le cu nde svā hā"
       ],
       "siddhamClauses": [
-        "𑖌𑖽 𑖓 𑖩𑖸 𑖓𑖲 𑖩𑖸 𑖓𑖺 𑖡𑖿𑖟 𑖭𑖿𑖪𑖯 𑖮𑖯"
+        "𑖌𑖽 𑖓 𑖩𑖸 𑖓𑖲 𑖩𑖸 𑖓𑖲 𑖡𑖿𑖟𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
         "唵折主准提娑婆訶"
@@ -71279,16 +71001,16 @@
           "sdRefs": [
             "SD-A4A6"
           ],
-          "siddham": "𑖓𑖺",
-          "iast": "co",
+          "siddham": "𑖓𑖲",
+          "iast": "cu",
           "zh": "准"
         },
         {
           "sdRefs": [
             "SD-CA6E"
           ],
-          "siddham": "𑖡𑖿𑖟",
-          "iast": "nda",
+          "siddham": "𑖡𑖿𑖟𑖸",
+          "iast": "nde",
           "zh": "提"
         },
         {

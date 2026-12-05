@@ -22,6 +22,7 @@ scripts/build_sanskrit_lexicon.py
 """
 
 import gzip
+import html
 import json
 import re
 import zipfile
@@ -650,7 +651,7 @@ MASTER_BUDDHIST_LEXICON: dict[str, tuple[str, str, str]] = {
     "suru": ("妙甘露流注、善妙润泽！", "stream forth ambrosial grace!", "Mantra-Impv. · 甘露润泽"),
     "dhuru": ("坚固任持、恒常执持！（源自 √dhṛ）", "uphold firmly! sustain unshakably!", "Mantra-Impv. · 坚固任持"),
     "turu": ("迅疾超越、速疾成办！（源自 √tvar）", "hasten swiftly! speed across!", "Mantra-Impv. · 迅疾超越"),
-    "muru": ("破除系缚、慈悲摄化！", "dissolve bonds!compassionately subdue!", "Mantra-Impv. · 解缚摄化"),
+    "muru": ("破除系缚、慈悲摄化！", "dissolve bonds! compassionately subdue!", "Mantra-Impv. · 解缚摄化"),
     "muri": ("清净解脱、无碍妙音！", "pure release, unobstructed grace!", "Prakrit-pada · 解脱妙音"),
     "ruru": ("大悲流注、光明赫奕！", "radiate compassionate light!", "Mantra-Impv. · 悲光流注"),
     "kiri": ("舒散光明、散布吉祥！（源自 √kṝ）", "scatter rays of blessing!", "Mantra-Impv. · 舒散吉祥"),
@@ -678,6 +679,28 @@ MASTER_BUDDHIST_LEXICON: dict[str, tuple[str, str, str]] = {
     "hutena": ("借由护摩圣供之力（具格）", "through the sacred fire-offering", "Inst.Sg. · 圣供具格"),
     "ucca": ("高胜、最上崇高（古译「郁遮」）", "high, lofty, exalted", "Adj. · 高胜崇高"),
     "gīta": ("妙歌赞颂、梵音讽咏", "sacred song, chanted hymn", "Noun/Part. · 梵音赞咏"),
+    # Critical scholarly overrides (preventing dictionary/MW misglossing)
+    "lakṣmī": ("吉祥天女、胜妙吉祥福德", "Lakṣmī, auspiciousness, glory, prosperity", "Noun · 吉祥天女"),
+    "śrīlakṣmī": ("大吉祥天女、胜妙吉祥尊", "Śrī-Lakṣmī, Great Auspicious Goddess", "Prop.Noun · 大吉祥天女"),
+    "alakṣmī": ("不吉祥、厄难衰败（所应遣除）", "misfortune, ill-luck (to be dispelled)", "Noun · 厄难"),
+    "prasādana": ("清净安抚、平息调顺", "pacifying, propitiating, making serene", "Noun · 息灾调顺"),
+    "vidhvaṃsana": ("摧坏、彻底破除", "shattering, destroying, dispelling", "Noun · 摧破"),
+    "utsādana": ("驱除、拔除摧灭", "expelling, uprooting, driving away", "Noun · 驱除"),
+    "namaskṛtya": ("顶礼已、敬礼已", "having bowed / paid homage to", "Indecl. · 敬礼"),
+    "yoginī": ("瑜伽母、空行母", "Yoginī, female tantric deity / practitioner", "Noun · 瑜伽母"),
+    "rākṣasī": ("罗刹女", "Rākṣasī, female demoness", "Noun · 罗刹女"),
+    "tara": ("救度、超越渡过", "crossing over, surpassing, deliverance", "Noun · 救度"),
+    "tuttāre": ("大救度尊（拔济八难怖畏）", "O Deliverer from all fears (Tuttāre)", "Voc. · 救度佛母"),
+    "ture": ("速疾勇母（赐予成就）", "O Swift Accomplisher (Ture)", "Voc. · 救度佛母"),
+    "hāni": ("减损、退失", "diminution, loss, decline", "Noun · 减损"),
+    "sata": ("百、真实善妙", "hundred; true existence, virtuous", "Num./Adj."),
+    "marda": ("摧伏、降伏破除", "crushing, subduing, overcoming", "Noun · 摧伏"),
+    "siddhārtha": ("一切义成就、悉达多", "Siddhārtha, one whose aim is accomplished", "Prop.Noun · 义成"),
+    "yaka": ("凡彼、诸", "whoever, whichever", "Pron."),
+    "vṛṣṭi": ("法雨、甘露雨", "rain, shower of blessings", "Noun · 法雨"),
+    "śāriputra": ("舍利弗、舍利子", "Śāriputra, foremost disciple in wisdom", "Prop.Noun · 舍利弗"),
+    "aniruddha": ("不灭、无生灭（或阿那律）", "unceasing, imperishable (or Aniruddha)", "Adj./Prop.Noun"),
+    "mahāmudrā": ("大印、大手印", "Mahāmudrā, Great Seal", "Noun · 大印"),
 }
 
 
@@ -1256,7 +1279,7 @@ def build_dictionaries_and_repair():
                 iast_k = (lex.get("iast") or "").lower().strip()
                 zh_hw = to_simp((lex.get("headwordZh") or "").strip())
                 if iast_k and len(iast_k) >= 3 and zh_hw and len(zh_hw) <= 6:
-                    iast_norm = re.sub(r"aaḥ$", "aḥ", iast_k)
+                    iast_norm = re.sub(r"aaḥ$", "āḥ", iast_k)
                     t54_skt.setdefault(iast_norm, zh_hw)
                     if iast_norm.endswith("aḥ") and len(iast_norm) > 3:
                         t54_skt.setdefault(iast_norm[:-1], zh_hw)
@@ -1377,31 +1400,128 @@ def build_dictionaries_and_repair():
                     hw = str(raw_hw or "").strip().lower().replace("ṁ", "ṃ")
                     if not hw or len(hw) < 2 or not valid_stem_re.match(hw) or hw in unified:
                         continue
-                    en_raw = re.sub(r"\s+", " ", str(rec.get("en") or "")).strip(" ;,.")
+                    en_raw = html.unescape(re.sub(r"<[^>]+>", " ", str(rec.get("en") or "")))
+                    en_raw = re.sub(r"\s+", " ", en_raw).strip(" ;,.")
                     if not en_raw or re.match(r"^(?:see |q\.v\.|id\.|cf\.)", en_raw, re.I):
                         continue
                     en_gloss = en_raw[:110]
-                    zh_raw = str(rec.get("zh") or "").strip()
+                    zh_raw = html.unescape(re.sub(r"<[^>]+>", " ", str(rec.get("zh") or ""))).strip()
                     zh_gloss = zh_raw or translate_en_gloss_to_zh(en_gloss)
+                    if not zh_gloss or not re.search(r"[\u3400-\u9fff\U00020000-\U000323af]", zh_gloss):
+                        continue
                     srcs = rec.get("srcs") if isinstance(rec.get("srcs"), list) else []
                     pos_raw = str(rec.get("pos") or "").strip()
                     src_tag = "+".join(str(s) for s in srcs[:2]) if srcs else "CDSL/ITLR"
                     pos_tag = f"{pos_raw} · {src_tag}".strip(" ·") if pos_raw else src_tag
-                    unified[hw] = (zh_gloss or en_gloss[:72], en_gloss, pos_tag)
+                    unified[hw] = (zh_gloss, en_gloss, pos_tag)
                     added_db20 += 1
             elif isinstance(db20_data, list):
                 for rec in db20_data:
                     if not isinstance(rec, dict):
                         continue
                     hw = str(rec.get("headword") or rec.get("iast") or rec.get("key") or "").strip().lower()
-                    en_gloss = str(rec.get("glossEn") or rec.get("meaningEn") or rec.get("definition") or "").strip()
-                    zh_gloss = str(rec.get("glossZh") or rec.get("meaningZh") or "").strip()
-                    if hw and " " not in hw and (en_gloss or zh_gloss) and hw not in unified:
-                        unified[hw] = (zh_gloss or en_gloss[:72], en_gloss, str(rec.get("source") or "db20"))
+                    en_gloss = html.unescape(re.sub(r"<[^>]+>", " ", str(rec.get("glossEn") or rec.get("meaningEn") or rec.get("definition") or ""))).strip()
+                    zh_gloss = html.unescape(re.sub(r"<[^>]+>", " ", str(rec.get("glossZh") or rec.get("meaningZh") or ""))).strip()
+                    zh_gloss = zh_gloss or translate_en_gloss_to_zh(en_gloss)
+                    if hw and " " not in hw and zh_gloss and re.search(r"[\u3400-\u9fff\U00020000-\U000323af]", zh_gloss) and hw not in unified:
+                        unified[hw] = (zh_gloss, en_gloss, str(rec.get("source") or "db20"))
                         added_db20 += 1
             print(f"  -> Enriched from DB20 Cologne BHS/MW + Hamburg ITLR + DCS: +{added_db20} stems")
         except Exception as exc:
             print(f"  -> Skipped DB20 lexicon enrichment ({exc})")
+
+    # -------------------------------------------------------------------------
+    # Layer 1.2: Active Lexicon Quality Scrubber (baseline + DB20 + all layers)
+    # Purges HTML entities, raw Monier-Williams/BHS scholarly noise, bracketed
+    # keys, and pure-English strings mistakenly placed in the Chinese `zh` slot.
+    # -------------------------------------------------------------------------
+    has_cjk_re = re.compile(r"[\u3400-\u9fff\U00020000-\U000323af]")
+    valid_lex_key_re = re.compile(r"^[a-zāīūṛṝḷḹēōṅñṭḍṇśṣṃḥ'-]+$")
+    mw_noise_re = re.compile(
+        r"\b(?:name of (?:a|an|the|\d+)|one who has no wife|oh!\s*fie|ivory-worker|"
+        r"O a star / in a star|a vessel or dish|presumably Terminalia|in danta-|once ˚|"
+        r"for so, as for instance|the island of the Rākṣasa)\b|"
+        r"\[(?:AV|MBh|TS|RV|BhP|Suśr|Nir|Pāṇ|ŚBr|Mn|R|Kāv|L)\.|"
+        r"\bind\.\s*p\.|\bmfn\.|\bmf\(|°mas-kṛt|\(\s*=\s*Pali|\(with Buddhists\)|^\s*=\s*[\w(]|"
+        r"^\s*\(\d+\)\s*name of",
+        re.I,
+    )
+
+    # Build a reverse EN->ZH helper from clean existing CJK entries to rescue valid clean-English DB20 stems
+    rev_en2zh: dict[str, str] = {}
+    for _k, (_z, _e, _p) in unified.items():
+        if _z and _e and has_cjk_re.search(_z) and not mw_noise_re.search(_z) and not mw_noise_re.search(_e):
+            en_clean = re.sub(r"\([^)]*\)", "", _e).strip().lower()
+            for part in re.split(r"[;,/]", en_clean):
+                p_clean = part.strip(" .!?-")
+                if 2 <= len(p_clean) <= 32 and p_clean not in rev_en2zh:
+                    z_first = re.split(r"[、/,;；]", _z)[0].strip()
+                    if z_first and len(z_first) <= 10 and has_cjk_re.search(z_first):
+                        rev_en2zh[p_clean] = z_first
+
+    def rescue_zh_from_clean_en(en_text: str) -> str:
+        zh_try = translate_en_gloss_to_zh(en_text)
+        if zh_try and has_cjk_re.search(zh_try):
+            return zh_try
+        hits: list[str] = []
+        for seg in re.split(r"[;,/]", en_text):
+            c = re.sub(r"\([^)]*\)", "", seg).strip().lower()
+            c = re.sub(r"^(?:to\s+|be\s+|being\s+|having\s+|a\s+|an\s+|the\s+|of\s+|in\s+|for\s+)", "", c).strip(" .!?-")
+            if not c:
+                continue
+            z = rev_en2zh.get(c)
+            if z and z not in hits:
+                hits.append(z)
+            if len(hits) >= 2:
+                break
+        return "、".join(hits)
+
+    scrubbed: dict[str, tuple[str, str, str]] = {}
+    scrub_stats = Counter()
+    for raw_k, (raw_zh, raw_en, raw_pos) in unified.items():
+        k = raw_k.strip().lower().replace("ṁ", "ṃ")
+        if not k or len(k) < 1 or not valid_lex_key_re.match(k):
+            scrub_stats["dropped_invalid_key"] += 1
+            continue
+        zh = html.unescape(re.sub(r"<[^>]+>", " ", str(raw_zh or ""))).strip()
+        en = html.unescape(re.sub(r"<[^>]+>", " ", str(raw_en or ""))).strip()
+        pos = str(raw_pos or "").strip()
+
+        # Scrub any lingering raw HTML entities even after single unescape
+        zh = re.sub(r"&(?:amp|quot|lt|gt|apos|#x?[0-9a-fA-F]+);", "", zh, flags=re.I).strip()
+        en = re.sub(r"&(?:amp|quot|lt|gt|apos|#x?[0-9a-fA-F]+);", "", en, flags=re.I).strip()
+
+        zh_has_cjk = bool(has_cjk_re.search(zh))
+        zh_is_noise = bool(mw_noise_re.search(zh))
+        en_is_noise = bool(mw_noise_re.search(en))
+
+        if zh_is_noise:
+            scrub_stats["dropped_mw_noise_zh"] += 1
+            continue
+
+        if not zh_has_cjk:
+            # Pure-English or symbol-only zh slot: attempt clean Chinese rescue if en is clean, else drop
+            if en and not en_is_noise:
+                rescued = rescue_zh_from_clean_en(en)
+                if rescued and has_cjk_re.search(rescued) and not mw_noise_re.search(rescued):
+                    zh = rescued
+                    scrub_stats["rescued_en_to_zh"] += 1
+                else:
+                    scrub_stats["dropped_pure_en_zh"] += 1
+                    continue
+            else:
+                scrub_stats["dropped_pure_en_zh"] += 1
+                continue
+
+        # If zh is valid Chinese but en carries MW/BHS noise, strip the noisy en gloss
+        if en_is_noise:
+            en = ""
+            scrub_stats["cleared_noisy_en"] += 1
+
+        scrubbed[k] = (zh, en, pos)
+
+    unified = scrubbed
+    print(f"  -> Active Lexicon Scrubber results: {dict(scrub_stats)}")
 
     # Layer 1 (Master Curated Buddhist & Dhāraṇī Lexicon — highest precision!)
     for k, (zh, en, pos) in MASTER_BUDDHIST_LEXICON.items():
@@ -1448,7 +1568,7 @@ def build_dictionaries_and_repair():
     # 1) All MASTER_BUDDHIST_LEXICON entries
     # 2) In offline DB20 enrichment mode, preserve existing core keys cleanly while routing DB20 enrichment into extended JSON
     if not has_raw_skt_dict and preserved_core_keys:
-        core_keys: set[str] = set(MASTER_BUDDHIST_LEXICON.keys()) | preserved_core_keys
+        core_keys: set[str] = set(MASTER_BUDDHIST_LEXICON.keys()) | (preserved_core_keys & set(unified.keys()))
     else:
         core_keys = set(MASTER_BUDDHIST_LEXICON.keys())
         for w, cnt in word_freq.items():

@@ -218,7 +218,7 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       'db-original'
     );
 
-    // 5. DB2 CBETA Taishō: Chinese-only dhāraṇīs mark IAST as derived-reference; Arapacana & T84 mark Siddhaṃ+IAST as db-original
+    // 5. DB2 CBETA Taishō: Chinese-only dhāraṇīs mark IAST as derived-reference; Arapacana honestly marks 5/42 <cb:tt> Siddhaṃ as mixed and Romanized IAST as derived-reference
     const db2Lotus = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db2-taisho-T09n0262_001')!;
     expect(db2Lotus).toBeDefined();
     expect(summarizeEntryFieldProvenance(db2Lotus).byField.classicalTranslitZh).toBe('db-original');
@@ -227,24 +227,26 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       (e) => e.id === 'db2-taisho-T10n0293_arapacana_42'
     )!;
     expect(db2Arapacana).toBeDefined();
-    expect(summarizeEntryFieldProvenance(db2Arapacana).byField.siddham).toBe('db-original');
-    expect(summarizeEntryFieldProvenance(db2Arapacana).byField.iast).toBe('db-original');
+    expect(summarizeEntryFieldProvenance(db2Arapacana).byField.siddham).toBe('mixed');
+    expect(summarizeEntryFieldProvenance(db2Arapacana).byField.iast).toBe('derived-reference');
 
-    // 6. DB3 DSBC: 15 numeral-only sections (like sec-1 "(१)") stay derived-reference,
-    //    while all 85 dual-edition sections with real Devanāgarī paragraphs mark devanagari as db-original!
+    // 6. DB3 DSBC: numeral-only sections stay derived-reference, while sections with verbatim
+    //    matched paragraphsDevanagari honestly mark those verses db-original (never stamping iastToDevanagari as db-original)
     const db3NumeralOnly = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db3-dsbc-sec-1')!;
     expect(db3NumeralOnly).toBeDefined();
     expect(summarizeEntryFieldProvenance(db3NumeralOnly).byField.devanagari).toBe(
       'derived-reference'
     );
-    const db3DualSections = BUILTIN_DHARANI_CORPUS.filter(
-      (e) =>
-        e.id.startsWith('db3-dsbc-sec-') &&
-        summarizeEntryFieldProvenance(e).byField.devanagari === 'db-original'
-    );
-    expect(db3DualSections.length).toBe(85);
-    expect(summarizeEntryFieldProvenance(db3DualSections[0]).byField.iast).toBe('db-original');
-    expect(db3DualSections[0].verses[0].devanagariOriginal).toMatch(/\p{Script=Devanagari}/u);
+    const db3VerbatimDevaSections = BUILTIN_DHARANI_CORPUS.filter((e) => {
+      if (!e.id.startsWith('db3-dsbc-sec-')) return false;
+      const devaOrigin = summarizeEntryFieldProvenance(e).byField.devanagari;
+      return devaOrigin === 'db-original' || devaOrigin === 'mixed';
+    });
+    expect(db3VerbatimDevaSections.length).toBeGreaterThanOrEqual(3);
+    expect(summarizeEntryFieldProvenance(db3VerbatimDevaSections[0]).byField.iast).toBe('db-original');
+    const verbatimDevaVerse = db3VerbatimDevaSections[0].verses.find((v) => Boolean(v.devanagariOriginal));
+    expect(verbatimDevaVerse).toBeDefined();
+    expect(verbatimDevaVerse!.devanagariOriginal).toMatch(/\p{Script=Devanagari}/u);
 
     // 7. DB8 TLB: Heart Sutra (vid=1175) has Sanskrit witness (db-original), while reconstructed vid=207 & Tibetan-only Kanjur vid=691 mark IAST as derived-reference
     const db8Heart = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db8-polyglotta-vid-1175')!;

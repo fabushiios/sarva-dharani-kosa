@@ -70,7 +70,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
 
     const verseOut = generateVerseChinesePhonetics(iast, false);
     expect(verseOut.modernPhoneticZh).toBe(
-      '拿摩 布达呀 | 拿摩 达₍尔₎玛呀 | 拿玛₍赫₎ 桑嘎呀 | 拿摩 阿₍哩₎呀-瓦洛给帝-₍湿₎瓦啦呀 博地-萨₍特₎瓦呀 玛哈-萨₍特₎瓦呀 玛哈-嘎鲁尼嘎呀'
+      '拿摩 布达呀 | 拿摩 达₍尔₎玛呀 | 拿玛₍赫₎ 桑嘎呀 | 拿摩 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦啦呀 博地-萨₍特₎瓦呀 玛哈-萨₍特₎瓦呀 玛哈-嘎鲁尼嘎呀'
     );
 
     const enriched = enrichSyllablesWithPhonetics(analyzeSanskritProsody(iast));
@@ -89,7 +89,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     expect(byIndex['13:saṃ'].modern).toBe('桑'); // Velar assimilation before gh (not 萨姆)
     expect(byIndex['14:ghā'].modern).toBe('嘎'); // Complete CV matrix cell (not 嘎哈啊)
     expect(byIndex['18:ār'].modern).toBe('阿₍哩₎'); // Pre-palatal Repha svarabhakti before y in subscript
-    expect(byIndex['23:te'].modern).toBe('帝'); // Rising-sonority onset keeps śva intact (not teś -> 帝斯)
+    expect(byIndex['23:te'].modern).toBe('叠'); // Rising-sonority onset keeps śva intact (not teś -> 叠斯)
     expect(byIndex['24:śva'].modern).toBe('₍湿₎瓦');
     expect(byIndex['29:sat'].modern).toBe('萨'); // Homorganic t before tv absorbed (not 萨特 + 特瓦—)
     expect(byIndex['30:tvā'].modern).toBe('₍特₎瓦');
@@ -120,7 +120,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
   it('implements Pāṇinian Parasavarṇa Anusvāra assimilation in both Chinese phonetics and IPA', () => {
     expect(
       generateVerseChinesePhonetics('saṃghāya saṃcodite saṃbuddha alaṃkāra', false).modernPhoneticZh
-    ).toBe('桑嘎呀 散卓地帝 桑布达 阿朗嘎啦');
+    ).toBe('桑嘎呀 散卓地叠 桑布达 阿朗嘎啦');
 
     // Word-final -ṃ stays stable across whitespace boundaries (e.g. repeated bīja)
     expect(generateVerseChinesePhonetics('khūṃ khūṃ jvala', false).modernPhoneticZh).toBe(
@@ -158,7 +158,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     expect(generateVerseChinesePhonetics('śastrāgny-udaka', false).modernPhoneticZh).toBe(
       '沙₍斯特₎啦₍格尼₎-乌达嘎'
     );
-    expect(generateVerseChinesePhonetics('ehy ehi', false).modernPhoneticZh).toBe('诶₍嘿₎ 诶嘿');
+    expect(generateVerseChinesePhonetics('ehy ehi', false).modernPhoneticZh).toBe('诶₍希₎ 诶希');
     expect(generateVerseChinesePhonetics("śiro'rtiṃ", false).modernPhoneticZh).toBe('希洛₍尔₎丁');
     expect(generateVerseChinesePhonetics("so 'py uvāca", false).modernPhoneticZh).toBe(
       '索 比 乌瓦佳'
@@ -314,7 +314,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
   it('reconstructs T21n1336_001 (cipaṭu, hunupaṭu, svāhā) and DB1/DB2 with zero divāaḥ or aa vowel stutters', () => {
     const t1336_001 = DB2_TAISHO_EXT_CORPUS.ancientDharanis.find((d) => d.id === 'T21n1336_001');
     expect(t1336_001).toBeDefined();
-    expect(t1336_001!.reconstructedIast).toContain('cipaṭu cipaṭu hunupaṭu hunupaṭu');
+    expect(t1336_001!.reconstructedIast).toContain('cipaṭu cipaṭu | hunupaṭu hunupaṭu');
     expect(t1336_001!.reconstructedIast).toContain('svāhā');
     expect(t1336_001!.reconstructedIast).not.toContain('divāaḥ');
 
@@ -351,10 +351,10 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     ).toBe('玛哈(mahā) · 巴₍德₎摩₍师₎尼沙(padmoṣṇīṣa) · ₍赫₎日达呀(hṛdaya)');
     expect(
       generateVerseChinesePhonetics('uṣṇīṣa rakṣaṇa maṇite', false).modernPhoneticZh
-    ).toBe('乌₍师₎尼沙 啦₍克₎沙拿 玛尼帝');
+    ).toBe('乌₍师₎尼沙 啦₍克₎沙拿 玛尼叠');
     expect(
       generateVerseChinesePhonetics('mahā raśmi sandite', false).modernPhoneticZh
-    ).toBe('玛哈 啦₍希₎米 散地帝');
+    ).toBe('玛哈 啦₍希₎米 散地叠');
     expect(
       generateVerseChinesePhonetics('śikhare vikasita padma vare', false).modernPhoneticZh
     ).toBe('希卡雷 维嘎悉达 巴₍德₎玛 瓦雷');
@@ -362,7 +362,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     // 3. Unaspirated ṭu/tu -> 度 vs aspirated ṭhu/thu -> 图 vs voiced ḍu/du -> 杜
     expect(
       generateVerseChinesePhonetics('turu turu dhuru dhuru namo stute', false).modernPhoneticZh
-    ).toBe('度鲁 度鲁 杜鲁 杜鲁 拿摩 ₍斯₎度帝');
+    ).toBe('度鲁 度鲁 杜鲁 杜鲁 拿摩 ₍斯₎度叠');
     expect(mapSyllableToChinesePhonetics('ṭu').modernZh).toBe('度');
     expect(mapSyllableToChinesePhonetics('ṭhu').modernZh).toBe('图');
     expect(mapSyllableToChinesePhonetics('ḍu').modernZh).toBe('杜');

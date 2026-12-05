@@ -125,7 +125,7 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   gamani: ['自在趣入菩提胜道', 'guiding swiftly onto the path of awakening', 'Voc. Fem. · 呼格阴性'],
   gare: ['除毒清凉护命尊', 'neutralizing poison & granting vitality', 'Voc. Fem. · 呼格阴性'],
   guha: ['秘密藏护持尊', 'guardian of the esoteric secret treasury', 'Voc./Impv. · 秘密守护'],
-  guhani: ['秘密总持摄护佛母', 'goddess whoconceals & guards from all harm', 'Voc. Fem. · 呼格阴性'],
+  guhani: ['秘密总持摄护佛母', 'goddess who conceals & guards from all harm', 'Voc. Fem. · 呼格阴性'],
   mucile: ['速疾解脱系缚尊（亩唧隶）', 'O Liberator who loosens every bond!', 'Voc. Fem. · 呼格阴性'],
   huru: ['疾速拔济除障（虎噜）', 'swiftly rescue and dispel all afflictions!', 'Mantra-Impv. · 速疾祈请'],
   curu: ['速疾运转妙法加持（祖噜）', 'swiftly set sacred blessings in motion!', 'Mantra-Impv. · 速疾祈请'],
@@ -161,6 +161,24 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   anusmara: ['随念本昔弘誓大愿', 'recall Your ancient compassionate vow!', 'Impv. 2nd Sg. · 祈使随念'],
   ehi: ['善来降临坛场（翳呬）', 'come forth, O Blessed One!', 'Impv. 2nd Sg. · 奉请降临'],
   'ehyehi': ['祈请速疾降临道场（翳呬翳呬）', 'come, come swiftly to this sanctuary!', 'Impv. · 再三奉请'],
+  'lakṣmī': ['大吉祥天女 / 功德吉祥相', 'Lakṣmī; supreme auspiciousness and spiritual splendor', 'Noun Fem. · 吉祥本尊'],
+  'śrīlakṣmī': ['大吉祥天女（室哩洛乞讖弭）', 'Śrī-Lakṣmī, Goddess of Supreme Auspiciousness', 'Noun Fem. · 大吉祥本尊'],
+  'vidhvaṃsana': ['摧破、毁灭恶障', 'destruction and shattering of obstacles', 'Noun Neut. · 摧破除障'],
+  'prasādana': ['澄净安抚、调伏欢喜', 'pacification, purification, bringing serenity', 'Noun Neut. · 澄净安抚'],
+  'utsādana': ['拔除、荡除恶障', 'uprooting and eradicating hindrances', 'Noun Neut. · 拔除除障'],
+  'karī': ['能作尊', 'accomplisher, maker (fem.)', 'Noun Fem. · 能作末支'],
+  'karīṃ': ['能作尊', 'her who accomplishes (fem. acc.)', 'Acc. Fem. · 业格阴性'],
+  'kara': ['能作尊', 'maker, accomplisher', 'Noun/Suffix · 能作末支'],
+  'karaṇī': ['能作尊', 'enactor, accomplisher (fem.)', 'Noun Fem. · 能作末支'],
+  'nāśanī': ['能灭除者', 'destroyer, dispeller (fem.)', 'Noun Fem. · 能灭除尊'],
+  'nivāraṇī': ['能遮止除灭者', 'averter, warder-off (fem.)', 'Noun Fem. · 能遮止尊'],
+  'mokṣaṇī': ['能解脱者', 'liberator (fem.)', 'Noun Fem. · 能解脱尊'],
+  'chedanī': ['能斩断破除者', 'severer, cutter (fem.)', 'Noun Fem. · 能斩断尊'],
+  'paritrāṇa': ['救护、救度', 'protection, rescue, deliverance', 'Noun Neut. · 救护'],
+  'tārā': ['圣救度佛母（度母）', 'Tārā, Saviouress Bodhisattva', 'Noun Fem. · 救度本尊'],
+  'tāre': ['圣救度佛母！（呼格）', 'O Tārā, Saviouress!', 'Voc. Fem. · 呼格本尊'],
+  'tuttāre': ['救苦度母（拔除八难恐惧）', 'O Tuttāre, Deliverer from all fears!', 'Voc. Fem. · 呼格本尊'],
+  'ture': ['疾速救度母（速成一切胜愿）', 'O Ture, Swift Accomplisher!', 'Voc. Fem. · 呼格本尊'],
 
   // High-frequency Pronouns, Particles, Numerals & Vedic/Upaniṣadic/Jaina Core Vocabulary
   'māṃ': ['我（受持行者）', 'me (the practitioner)', 'Pron. Acc. · 第一人称业格'],
@@ -281,7 +299,7 @@ const AKSARA_MUKHA_CONSONANTS: Record<string, { gateZh: string; dharmaZh: string
   'ṭ': { gateZh: '吒字门', dharmaZh: '断除憍慢执障（ṭaṅka）', dharmaEn: 'cutting rigid pride (ṭaṅka)' },
   'ṭh': { gateZh: '姹字门', dharmaZh: '远离虚妄安立（viṭhapana）', dharmaEn: 'beyond conceptual fabrication' },
   'ḍ': { gateZh: '荼字门', dharmaZh: '息灭诤怨（ḍamara）', dharmaEn: 'pacifying conflict & turmoil' },
-  'ḍh': { gateZh: '字门', dharmaZh: '法鼓觉悟（ḍhakkā）', dharmaEn: 'awakening Dharma-drum resonance' },
+  'ḍh': { gateZh: '茶字门', dharmaZh: '法鼓觉悟（ḍhakkā）', dharmaEn: 'awakening Dharma-drum resonance' },
   'ṇ': { gateZh: '拏字门', dharmaZh: '离诸诤论无诤（araṇa）', dharmaEn: 'conflict-free peace (araṇa)' },
   t: { gateZh: '多字门', dharmaZh: '真如实际（tathatā）', dharmaEn: 'immutable Suchness (tathatā)' },
   th: { gateZh: '他字门', dharmaZh: '无住安立（sthāna）', dharmaEn: 'non-abiding equipoise (sthāna)' },
@@ -1756,10 +1774,7 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
   }
 
   if (matchedRootsZh.length > 0) {
-    const extraGate = gatePiecesZh.find((g) => !matchedRootsZh.some((r) => r.includes(g.slice(0, 2))));
-    const combinedZh = extraGate
-      ? `${matchedRootsZh.join('·')}·${extraGate}${endingRoleZh}`
-      : `${matchedRootsZh.join('·')}${endingRoleZh}`;
+    const combinedZh = `${matchedRootsZh.join('·')}${endingRoleZh}`;
     const combinedEn = matchedRootsEn.join(', ') + endingRoleEn;
     return {
       surface,
@@ -1774,11 +1789,11 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
 
   const fallbackZh =
     gatePiecesZh.length > 0
-      ? `${gatePiecesZh.join('·')}${endingRoleZh}`
+      ? `${gatePiecesZh.slice(0, 2).join('·')}${endingRoleZh}`
       : `${AKSARA_VOWEL_NUANCE[vowels[0] || 'a']?.zh || '本不生清净法界'}${endingRoleZh}`;
   const fallbackEn =
     gatePiecesEn.length > 0
-      ? `${gatePiecesEn.join(' & ')}${endingRoleEn}`
+      ? `${gatePiecesEn.slice(0, 2).join(' & ')}${endingRoleEn}`
       : `primordial Dharma-gate resonance${endingRoleEn}`;
 
   return {
@@ -1935,18 +1950,36 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
 
   const analyses = tokens.map((tok) => analyzeSanskritWord(tok));
 
-  // Detect pure Siddhaṃ Mātṛkā / Arapacana alphabet rows (>= 5 consecutive 1-syllable akṣaras)
-  if (analyses.length >= 5 && analyses.every((a) => a.sourceLayer === 'bija_aksara' && a.normalized.length <= 4)) {
-    const itemsZh = analyses.map((a) => {
+  // Detect pure Siddhaṃ Mātṛkā / Arapacana alphabet rows OR syllable-spaced DB13 <cb:tt> mantra rows
+  // (>= 5 tokens where >= 75% are 1-syllable Akṣara-mukha tokens -> avoid verbose per-syllable gate spam!)
+  const singleSylBijaCount = analyses.filter(
+    (a) => a.sourceLayer === 'bija_aksara' && a.normalized.length <= 4
+  ).length;
+  if (
+    analyses.length >= 5 &&
+    (singleSylBijaCount === analyses.length ||
+      singleSylBijaCount / analyses.length >= 0.75)
+  ) {
+    // Try coalesced word-level translation first if this is a syllable-spaced Sanskrit mantra (e.g. DB13 `ma hā mu drā`)
+    const maxItems = 12;
+    const shown = analyses.slice(0, maxItems);
+    const itemsZh = shown.map((a) => {
+      if (a.sourceLayer !== 'bija_aksara') {
+        return `${a.surface}(${conciseGlossZh(a.meaningZh)})`;
+      }
       const shortGate = a.meaningZh
         .replace(/^悉昙「[^」]+」韵字门：/, '')
         .replace(/^[^（]+（([^·）]+).*$/, '$1');
       return `${a.surface}(${shortGate})`;
     });
-    const itemsEn = analyses.map((a) => `${a.surface} (${conciseGlossEn(a.meaningEn, a.surface).split('—')[0].trim()})`);
+    const itemsEn = shown.map(
+      (a) => `${a.surface} (${conciseGlossEn(a.meaningEn, a.surface).split('—')[0].trim()})`
+    );
+    const suffixZh = analyses.length > maxItems ? ` 等共 ${analyses.length} 悉昙音节` : '';
+    const suffixEn = analyses.length > maxItems ? ` ... (${analyses.length} syllables total)` : '';
     return {
-      meaningZh: `悉昙字门总持：${itemsZh.join('、')}`,
-      meaningEn: `Siddhaṃ Akṣara-mukha gates: ${itemsEn.join('; ')}`,
+      meaningZh: `悉昙字门总持：${itemsZh.join('、')}${suffixZh}`,
+      meaningEn: `Siddhaṃ Akṣara-mukha gates: ${itemsEn.join('; ')}${suffixEn}`,
     };
   }
 

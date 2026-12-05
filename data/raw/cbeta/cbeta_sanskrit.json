@@ -411,7 +411,7 @@
   },
   "RJ-CD7C": {
     "char": "矹",
-    "romanized": "ś?",
+    "romanized": "ś",
     "pua": "U+10CD7C"
   },
   "RJ-CDB9": {
@@ -7384,8 +7384,8 @@
   },
   "SD-CDB1": {
     "char": "舠",
-    "uni_composed": "&#x115AD;&#x115BF;&#x1159D;&#x115B8;",
-    "uni_composed_char": "𑖭𑖿𑖝𑖸",
+    "uni_composed": "&#x115AD;&#x115BF;&#x1159D;&#x115BA;",
+    "uni_composed_char": "𑖭𑖿𑖝𑖺",
     "romanized": "sto",
     "pua": "U+106DB1"
   },

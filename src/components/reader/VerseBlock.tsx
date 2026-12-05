@@ -372,9 +372,9 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     // Extract ONLY authentic stone-carved <cb:tt> Siddhaṃ + CBETA <charDecl> IAST tokens
     // actually present on this verse (zero reverse-reconstructed Sanskrit for unmarked syllables!)
     const authenticStoneTokens: Array<{ siddham: string; iast: string; zh: string }> = [];
-    const ttLineMatch = (verse.tangNoteZh || '').match(/石经原刻悉昙对音：([^｜]+)/);
+    const ttLineMatch = (verse.tangNoteZh || '').match(/石经原刻悉昙对音(?:（[^）]+）)?：([^｜]+)/);
     if (ttLineMatch) {
-      for (const part of ttLineMatch[1].split('·')) {
+      for (const part of ttLineMatch[1].split(/\s+·\s+/)) {
         const cleaned = part.trim();
         const m = cleaned.match(/^([^\s(]+)\(([^=)]+)=([^)]+)\)$/);
         if (m) {
@@ -384,6 +384,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             zh: m[3].trim(),
           });
         }
+      }
+    } else if (verse.originalSiddhamTokens && verse.originalSiddhamTokens.length > 0) {
+      for (let i = 0; i < verse.originalSiddhamTokens.length; i++) {
+        const sid = verse.originalSiddhamTokens[i]?.trim();
+        if (!sid) continue;
+        authenticStoneTokens.push({
+          siddham: sid,
+          iast: verse.originalIastTokens?.[i]?.trim() || '',
+          zh: '',
+        });
       }
     } else if (verse.originalIastTokens && verse.originalIastTokens.length > 0) {
       for (const tokIast of verse.originalIastTokens) {
@@ -609,9 +619,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 const isPast =
                   effectiveActiveSylIndex !== null && sw.lastSylIndex < effectiveActiveSylIndex;
                 const isLastSw = swIdx === enrichedSubwords.length - 1;
+                const swSidSegs =
+                  effective.siddhamOrigin === 'mixed'
+                    ? playbackTokenOrigins?.subwordSiddhamSegments?.[swIdx]
+                    : undefined;
+                const isMultiSegSid = Boolean(swSidSegs && swSidSegs.length > 1);
                 const mixedTokClass =
-                  effective.siddhamOrigin === 'mixed' && playbackTokenOrigins
-                    ? playbackTokenOrigins.subwordOrigins[swIdx] === 'db-original'
+                  effective.siddhamOrigin === 'mixed' && !isMultiSegSid && playbackTokenOrigins
+                    ? (swSidSegs?.[0]?.origin ?? playbackTokenOrigins.subwordOrigins[swIdx]) === 'db-original'
                       ? 'prov-token-orig'
                       : 'prov-token-ref'
                     : '';
@@ -626,7 +641,9 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                       onClick={() => onPlaySyllable(sw.iast)}
                     >
-                      {sw.siddham}
+                      {isMultiSegSid && swSidSegs
+                        ? renderMixedSegments(swSidSegs, `${verse.id}-sid-sw-${sw.key}`)
+                        : sw.siddham}
                     </span>
                     {sw.dandaAfter && !isLastSw && (
                       <span style={{ opacity: 0.65, padding: '0 0.18rem' }}>
@@ -692,9 +709,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 const isPast =
                   effectiveActiveSylIndex !== null && sw.lastSylIndex < effectiveActiveSylIndex;
                 const isLastSw = swIdx === enrichedSubwords.length - 1;
+                const swDevSegs =
+                  effective.devanagariOrigin === 'mixed'
+                    ? playbackTokenOrigins?.subwordDevanagariSegments?.[swIdx]
+                    : undefined;
+                const isMultiSegDev = Boolean(swDevSegs && swDevSegs.length > 1);
                 const mixedTokClass =
-                  effective.devanagariOrigin === 'mixed' && playbackTokenOrigins
-                    ? playbackTokenOrigins.subwordOrigins[swIdx] === 'db-original'
+                  effective.devanagariOrigin === 'mixed' && !isMultiSegDev && playbackTokenOrigins
+                    ? (swDevSegs?.[0]?.origin ?? playbackTokenOrigins.subwordOrigins[swIdx]) === 'db-original'
                       ? 'prov-token-orig'
                       : 'prov-token-ref'
                     : '';
@@ -709,7 +731,9 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                       onClick={() => onPlaySyllable(sw.iast)}
                     >
-                      {sw.devanagari}
+                      {isMultiSegDev && swDevSegs
+                        ? renderMixedSegments(swDevSegs, `${verse.id}-deva-sw-${sw.key}`)
+                        : sw.devanagari}
                     </span>
                     {sw.dandaAfter && !isLastSw && (
                       <span style={{ opacity: 0.65, padding: '0 0.16rem' }}>

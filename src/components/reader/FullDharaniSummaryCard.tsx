@@ -91,19 +91,19 @@ function extractStrictOriginalSiddhamForVerse(
       : cleaned.split(/\s+/).filter(Boolean).length;
     return { text: cleaned, tokenCount: Math.max(1, tokenCount) };
   }
-  const ttLineMatch = (v.tangNoteZh || '').match(/石经原刻悉昙对音：([^｜]+)/);
-  if (ttLineMatch) {
-    const glyphs: string[] = [];
-    for (const part of ttLineMatch[1].split('·')) {
-      const m = part.trim().match(/^([^\s(]+)\(/);
-      if (m && m[1].trim()) glyphs.push(m[1].trim());
-    }
+  if (v.originalSiddhamTokens && v.originalSiddhamTokens.length > 0) {
+    const glyphs = v.originalSiddhamTokens.map((t) => t.trim()).filter(Boolean);
     if (glyphs.length > 0) {
       return { text: glyphs.join(' '), tokenCount: glyphs.length };
     }
   }
-  if (v.originalSiddhamTokens && v.originalSiddhamTokens.length > 0) {
-    const glyphs = v.originalSiddhamTokens.map((t) => t.trim()).filter(Boolean);
+  const ttLineMatch = (v.tangNoteZh || '').match(/石经原刻悉昙对音(?:（[^）]+）)?：([^｜]+)/);
+  if (ttLineMatch) {
+    const glyphs: string[] = [];
+    for (const part of ttLineMatch[1].split(/\s+·\s+/)) {
+      const m = part.trim().match(/^([^\s(]+)\(/);
+      if (m && m[1].trim()) glyphs.push(m[1].trim());
+    }
     if (glyphs.length > 0) {
       return { text: glyphs.join(' '), tokenCount: glyphs.length };
     }

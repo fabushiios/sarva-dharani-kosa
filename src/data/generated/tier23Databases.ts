@@ -55,11 +55,11 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 458,
       "abstractShort": "The Dhāraṇīsaṅgraha , or Dhāraṇīmantrasaṃgraha , 'Dhāraṇī(-mantra) Collection’ includes hundreds of dhāraṇī s, \"connected with all the chief personages of the Buddhist Pantheon, as well as with some of the chief literary works: e.g. the 'Lotus' and the Laṅkāvatāra (Bendall 1883: 49)\". This important Buddhist text remains unedited. This beautifully illuminated paper manuscript from Nepāl is dated to 1719 CE, and has been written in the Tarumūla Mahāvihāra in Kathmandu by a Buddhist scribe named Patideva, during the reign of Jayamahendrasiṃha Malla (1714-1722). It was commissioned by a Buddhist monk named Trailokara (who belonged to the Bhāskadeva Saṃskārita Śrīkeśavacandrakṛtapārāvatamahāvihāra), and his wife Pūrṇṇāvatī, probably represented with their family in the illumination on folio 223 verso (the members of the family are mentioned in the colophon).",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] ≀ oṃ namaḥ sarvvabuddhabodhisatvebhyaḥ ||",
-        "Incipit: [1v1] śrīmantrijadīśvaraṃ suvimalaṃ sa [ miniature ] mbuddhajātaḥ svayaṃ, dīnāddhe magnastvam uddhṛtakaraṃ kāruṇyasampādakam | [1v2] māraṃ vinirjitya sasainyakalaṃ śastrena vai vande tasmair guṇālayaṃ supu [ miniature ] ruṣaṃ buddhaṃ sadānandakaṃ || ādau ratnatrayaṃ natvā, likhyate saṃgrahaṃ mayā |¦ [1v3] yāṃ smṛtvā prahatāṃ vyādhi,s tāṃ vidyādhāraṇī ca sā || ❈ || prathama¦ [ miniature ] talaṃ parvvātāraṇyāder atyuccaśiṣaropari mahāgrasiddha \\ bhū / tale, sa[1v4] rvvopadravavirahite gahvaraguhārāmalayanādiṣu viviktavijane¦ [ miniature ] ṣu manorameṣu vā vasan_ | vidhivad buddhādidevatāyā pa [ du ] pratimāyā ¦[1v5] agrataḥ gurumaṇḍalake puṣpābhikīrṇṇaṃ kṛtvā, sarvvabuddhabodhisatvaṃ pra¦ [ miniature ] ṇamya, bodhicittaṃ ca samutpādya, ātmānaṃ niryyātayet_ || tatreyaṃ vidya ¦[1v6] sarvvadhāraṇīmantraḥ prasiddhyarthaṃ, vijitendriyan sahasraṃ jayet_ || tadyathā [ miniature ] ||",
-        "Final Rubric, section: [223v1] || ❈ || iti skaṇḍapurāne śaniśvastvasto¦ [224r1] tra samāptaḥ || ❈ ||",
-        "Final Rubric: [224r1] iti dhāraṇīsaṃgrahaḥ saṃkṣiptaḥ parisamāptaḥ || ❈ ||",
-        "Colophon: [224r1] ye dharmmā hetuprabhāvā, hetu teṣāṃ tagato (!) | hy avadat teṣāñ ca yo nirodha, e¦[224r2] vaṃ vādimahāśramaṇaḥ || ❈ || deyaṃ dharmmo yaṃ pravaramahāyānayā¦|| ❈ ||yinaḥ paramopaśaka,paramadhārmikadharmmātmā, śrītrailokara, strīpūrṇṇāva[224r3]tī, dvayo, pramukhādisagaṇaparivārāṇāṃ, yat puṇya tad bhavat ācāryyopādhyāya,mātāpitṛpūrvvagamanaṃ kṛtvā, sakarasatvarāśer 'nuttarasamyaksaṃbodhipadaṃ prāptayo 'stu ḥ ||¦ [224r4] || ❈ || ❈ || svasti || śrīmatpaśupaticaraṇakamala,dhūrīdhūsarita,śirorūha,śrīmanmāneśvarīṣṭadevatāvaralabdha,prasādadedīvyamānamānonnata[224r5]ravikulatirakahanumantadhvaja,nepāleśvara,mahārājādhija,rājarājendrasakararājacakrādhīśvara,gajapati,śrīśrījayamaḥindrasiṃhamalladeva,parama 〚 bha 〛 ¦[224r6] bhaṭṭarakadevānāṃśrīmatpaśupaticaraṇakamala,-dhūrīdhūsarita,-śirorūha,-śrīman-māneśvarīṣṭadevatā-varalabdha,prasāda-dedīpyamānamānonnata[224r5]ravikulatirakahanumanta-dhvaja,-nepāleśvara,-mahārājādhija,-rājarājendra-sakararājacakrādhīśvara,-gajapati,-śrīśrījayamaḥindrasiṃhamalladeva,-parama 〚 bha 〛 ¦[224r6] bhaṭṭaraka-devānāṃ sadāsamalavijayināṃ, prabhṛthākulasya, vijayarājye || ❈ || ❈ || dānapati śrīkāntipūrīmahānagare, śrībhāskadeva¦ [224v1] 〚 -38- 〛 \\ saṃskāritasata,śrīkeśavacandrakṛ [ ta ] pārāvarttamahāvihārādhiṣṭhita, kasmirapaḍo nāma, hnaracchebho || ❈ / || mārgasya pūrvvapāśve sthita,gṛhādhivāśina, dharmmā¦[224v2]tmā, śākyabhikṣuśrītrailokara || tasya bhāryyā, pūrṇṇāvatī lakṣmī || trailokarasya prathamabhāryyāyāḥ || prathama 〚 -2- 〛 \\ putra,, / 〚 putra 〛 śākyabhikṣuśrī, dharmmātmā, dharmacandra || tasya kāntā viṣṇumatī || [224v3] trailokarasya, dvitīyabhāryyāyaḥ || prathamaputra, puṇyātmā, śākyabhikṣuśrībuddhaśaraṇa || dvitīyaputra,guṇātmāśākyabhikṣuśrīkaruṇāmaya || dharmacandrakasyātmaja, vārakumāra¦[224v4] śrīdharmmaśaraṇa || trailokarasya, putrī kanyā pradānapuṇyavatī lakṣmī || dvitī (!) putrī cakravatī lakṣmī saheti || ❈ || ete sahānumantena, idaṃ bhagavatī śrī3dhāra[224v5] ṇīsaṃgrahapustaka, pitakāgatapatre, karjjarākṣareṇa likhitaṃ kṛtvā gṛhe ṣṭhāpitā bhavanti || ❈ || atha deśabhākhā, dānapati, śrītrailokarasya, bhāryyā¦[224v6] pūrṇṇavatī yāmanasa, atipuṇyacitta utpati jasyaṃ vayāva, thva bhagavatīśrīśrīśrīdhāraṇīsaṃgrahapustaka, navagrahādi,samastamāra,vighna,roga,bhaya,haraṇa,yāya¦[ [225r1] nimirttina, dhāraṇīsa,dhākvapuṇyaphalarāya,kāmanāna, thva pustakacocakaṃ dayakāva, śrī3kuladevatāprītinadohorapājaro || ❈ || etat puṇyānubhā¦[225r2]vena jajamānasya, sagaṇaparivārānā,m āyurārogya,janadhanasantāna,navaratnādi, catuṣaṣṭivri [ kcā ] dilakṣmī vṛdhir astu \\ addition given within the body of line 5 by means of \"°°4\" / || ❈ || śrayo (!) 'stu || samvat_ 839 bhā[225r3]drapadamāse śuklapakṣe, paṃcamyāyāṃ tīthau || cittānakṣatre, śuddhiyogya \\ yathā karṇamūhurtte 1 / ādityavāsare, siṃharāśigate savite, kanyarāśigate candramasi || etaddine, likhitasaṃ¦[225r4]pūrṇṇam iti || ❈ || lekhakasya, kaṣṭhamaṇḍapamahānagale, talumūramahāvihāre khaṇḍacūka,mahāpuṣkariṇyāṃ, pūrvvadi 〚 ga 〛 śasthita, vajadevyācaraṇāmbujaśe[225r5]vita mahāpātrakulaśrīvajācāryya, śrīpatidevena, likhitasaṃpūrṇṇaṃ karomi || ❈ || yathā drṣṭaṃ °paratrakāle, samyaksaṃbodhipadaṃ, prāptā, bhavanti°4 [225r6] tathā likhitaṃ, lekhako nāsti dokhaṇaṃ | yadi śuddham aśuddham vā, sodhanīyaṃ mahadbudhaiḥ || ❈ || bhagnapṛṣṭhakaṭigrīvā, tabdhadṛṣṭīr adhomuka | kaṣṭena likhi [225v1] taṃ śāstraṃ, putravat patipārayet_ || ❈ || bhākhā thva puṣṭaka, sunānaṃ, phayakayāḍo | robhayātasā, senakarasā,, pañcamahāyāya rāka jaro || ❈ || [225v2] gvakmanaṃ, robhamayāse, nidāna || ❈ || yātasā, lakṣāhutiyajñayāṅāphala rākajaro || ❈ || śubhamaṅgalaṃ bhavantu sarvvadā ḥ || ❈ ||"
+        "oṃ namaḥ sarvvabuddhabodhisatvebhyaḥ",
+        "śrīmantrijadīśvaraṃ suvimalaṃ sa miniaturembuddhajātaḥ svayaṃ, dīnāddhe magnastvam uddhṛtakaraṃ kāruṇyasampādakam | māraṃ vinirjitya sasainyakalaṃ śastrena vai vande tasmair guṇālayaṃ supu ruṣaṃ buddhaṃ sadānandakaṃ || ādau ratnatrayaṃ natvā, likhyate saṃgrahaṃ mayā |yāṃ smṛtvā prahatāṃ vyādhi,s tāṃ vidyādhāraṇī ca sā || prathamatalaṃ parvvātāraṇyāder atyuccaśiṣaropari mahāgrasiddha bhū | tale, sarvvopadravavirahite gahvaraguhārāmalayanādiṣu viviktavijaneṣu manorameṣu vā vasan | vidhivad buddhādidevatāyā pa du pratimāyā agrataḥ gurumaṇḍalake puṣpābhikīrṇṇaṃ kṛtvā, sarvvabuddhabodhisatvaṃ praṇamya, bodhicittaṃ ca samutpādya, ātmānaṃ niryyātayet || tatreyaṃ vidya sarvvadhāraṇīmantraḥ prasiddhyarthaṃ, vijitendriyan sahasraṃ jayet || tadyathā",
+        "iti skaṇḍapurāne śaniśvastvastotra samāptaḥ",
+        "Final iti dhāraṇīsaṃgrahaḥ saṃkṣiptaḥ parisamāptaḥ",
+        "ye dharmmā hetuprabhāvā, hetu teṣāṃ tagato | hy avadat teṣāñ ca yo nirodha, evaṃ vādimahāśramaṇaḥ || deyaṃ dharmmo yaṃ pravaramahāyānayā|| yinaḥ paramopaśaka,paramadhārmikadharmmātmā, śrītrailokara, strīpūrṇṇāva tī, dvayo, pramukhādisagaṇaparivārāṇāṃ, yat puṇya tad bhavat ācāryyopādhyāya,mātāpitṛpūrvvagamanaṃ kṛtvā, sakarasatvarāśer 'nuttarasamyaksaṃbodhipadaṃ prāptayo 'stuḥ || svasti || śrīmatpaśupaticaraṇakamala,dhūrīdhūsarita,śirorūha,śrīmanmāneśvarīṣṭadevatāvaralabdha,prasādadedīvyamānamānonnata ravikulatirakahanumantadhvaja,nepāleśvara,mahārājādhija,rājarājendrasakararājacakrādhīśvara,gajapati,śrīśrījayamaḥindrasiṃhamalladeva,parama bhaṭṭarakadevānāṃśrīmatpaśupaticaraṇakamala,-dhūrīdhūsarita,-śirorūha,-śrīman-māneśvarīṣṭadevatā-varalabdha,prasāda-dedīpyamānamānonnata ravikulatirakahanumanta-dhvaja,-nepāleśvara,-mahārājādhija,-rājarājendra-sakararājacakrādhīśvara,-gajapati,-śrīśrījayamaḥindrasiṃhamalladeva,-parama bhaṭṭaraka-devānāṃ sadāsamalavijayināṃ, prabhṛthākulasya, vijayarājye || dānapati śrīkāntipūrīmahānagare, śrībhāskadevasaṃskāritasata,śrīkeśavacandrakṛ ta pārāvarttamahāvihārādhiṣṭhita, kasmirapaḍo nāma, hnaracchebho || mārgasya pūrvvapāśve sthita,gṛhādhivāśina, dharmmātmā, śākyabhikṣuśrītrailokara || tasya bhāryyā, pūrṇṇāvatī lakṣmī || trailokarasya prathamabhāryyāyāḥ || prathama putra, | śākyabhikṣuśrī, dharmmātmā, dharmacandra || tasya kāntā viṣṇumatī || trailokarasya, dvitīyabhāryyāyaḥ || prathamaputra, puṇyātmā, śākyabhikṣuśrībuddhaśaraṇa || dvitīyaputra,guṇātmāśākyabhikṣuśrīkaruṇāmaya || dharmacandrakasyātmaja, vārakumāraśrīdharmmaśaraṇa || trailokarasya, putrī kanyā pradānapuṇyavatī lakṣmī || dvitī putrī cakravatī lakṣmī saheti || ete sahānumantena, idaṃ bhagavatī śrīdhāra ṇīsaṃgrahapustaka, pitakāgatapatre, karjjarākṣareṇa likhitaṃ kṛtvā gṛhe ṣṭhāpitā bhavanti || atha deśabhākhā, dānapati, śrītrailokarasya, bhāryyāpūrṇṇavatī yāmanasa, atipuṇyacitta utpati jasyaṃ vayāva, thva bhagavatīśrīśrīśrīdhāraṇīsaṃgrahapustaka, navagrahādi,samastamāra,vighna,roga,bhaya,haraṇa,yāyanimirttina, dhāraṇīsa,dhākvapuṇyaphalarāya,kāmanāna, thva pustakacocakaṃ dayakāva, śrīkuladevatāprītinadohorapājaro || etat puṇyānubhāvena jajamānasya, sagaṇaparivārānā,m āyurārogya,janadhanasantāna,navaratnādi, catuṣaṣṭivri kcā dilakṣmī vṛdhir astu || śrayo 'stu || samvat bhā drapadamāse śuklapakṣe, paṃcamyāyāṃ tīthau || cittānakṣatre, śuddhiyogya yathā karṇamūhurtte | ādityavāsare, siṃharāśigate savite, kanyarāśigate candramasi || etaddine, likhitasaṃpūrṇṇam iti || lekhakasya, kaṣṭhamaṇḍapamahānagale, talumūramahāvihāre khaṇḍacūka,mahāpuṣkariṇyāṃ, pūrvvadi śasthita, vajadevyācaraṇāmbujaśe vita mahāpātrakulaśrīvajācāryya, śrīpatidevena, likhitasaṃpūrṇṇaṃ karomi || yathā drṣṭaṃ paratrakāle, samyaksaṃbodhipadaṃ, prāptā, bhavanti tathā likhitaṃ, lekhako nāsti dokhaṇaṃ | yadi śuddham aśuddham vā, sodhanīyaṃ mahadbudhaiḥ || bhagnapṛṣṭhakaṭigrīvā, tabdhadṛṣṭīr adhomuka | kaṣṭena likhi taṃ śāstraṃ, putravat patipārayet || bhākhā thva puṣṭaka, sunānaṃ, phayakayāḍo | robhayātasā, senakarasā, pañcamahāyāya rāka jaro || gvakmanaṃ, robhamayāse, nidāna || yātasā, lakṣāhutiyajñayāṅāphala rākajaro || śubhamaṅgalaṃ bhavantu sarvvadāḥ"
       ],
       "sectionTitlesIast": [
         "Dhāraṇīsaṅgraha (458 pages, 839 NS / 1719 CE)",
@@ -97,15 +97,15 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 30,
       "abstractShort": "This fragmentary palm-leaf manuscript of a Dhāraṇīsaṃgraha is part of a bundle of a few manuscripts (Add.1680.8), all seemingly composed of collections of dhāraṇī s. Three different manuscripts, all from around the 12th-13th century, have been tentatively identified on the basis of the (often deficient) foliation and of the layout (string hole in a square blank space, string hole in a column-like blank space or an alternation of the two). Further research might shed more light on the subdivision of the whole manuscript bundle. This identified manuscript has 15 folio. The foliation of some of them is repeated; therefore, they might have originally belonged to different manuscripts. Two folios are beautifully illuminated.",
       "transcribedRubricsAndExcerpts": [
-        "Final Rubric, section: [4r1] | āryahalāhalahṛdayaṃ samāptaṃ ◎ || ||",
-        "Final Rubric, section: [4v1] || āryajātismarā nāma dhāraṇī sam \\ ā / [4v2]ptā || ❈ ||",
-        "Final Rubric, section: [9r4] sarvajinadhāturatnakaraṇḍakaṃ nāma bhagavadāryāvalokiteśvarasya nāmāṣṭo[9r5]ttaraśatakaṃ samāptaṃ || ❈ ||",
-        "Final Rubric, section: [9v5] || āryakalla ≤ ≤ jayā nāma dhāraṇī samāptā || ❈ ||",
-        "Final Rubric, section: [9bisr4] || || [ -5- ] [9bisr5] nāma dhāraṇī samāptā || ❈ ||",
-        "Final Rubric, section: [13r3] || āryoṣṇīṣavijayā sādhanam samāptaṃ || ❈ ||",
-        "Final Rubric, section: [15r2] || āryoṣṇīṣavijayā nāma dhā¦ [ miniature ] raṇī samāptā || [ miniature ]",
-        "[4r1] āryahalāhalahṛdayaṃ samāptaṃ ||",
-        "[15r2] āryoṣṇīṣavijayā dhāraṇī samāptā ||"
+        "āryahalāhalahṛdayaṃ samāptaṃ",
+        "āryajātismarā nāma dhāraṇī sam ā | ptā",
+        "sarvajinadhāturatnakaraṇḍakaṃ nāma bhagavadāryāvalokiteśvarasya nāmāṣṭo ttaraśatakaṃ samāptaṃ",
+        "āryakalla jayā nāma dhāraṇī samāptā",
+        "nāma dhāraṇī samāptā",
+        "āryoṣṇīṣavijayā sādhanam samāptaṃ",
+        "āryoṣṇīṣavijayā nāma dhāraṇī samāptā",
+        "āryahalāhalahṛdayaṃ samāptaṃ",
+        "āryoṣṇīṣavijayā dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [
         "Āryahalāhalahṛdaya ([4r1])",
@@ -142,10 +142,10 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 4,
       "abstractShort": "This fragmentary palm-leaf manuscript of a Dhāraṇīsaṃgraha is part of a bundle of a few manuscripts (Add.1680.8), all seemingly composed of collections of dhāraṇī s. Three different manuscripts, all from around the 12th-13th century, have been tentatively identified on the basis of the (often deficient) foliation and of the layout (string hole in a square blank space, string hole in a column-like blank space or an alternation of the two). Further research might shed more light on the subdivision of the whole manuscript bundle. This identified manuscript has only 2 folios, numbered as 9 and 11, and is characterized by square blank spaces for the string hole on one side and column-like blank spaces on the other.",
       "transcribedRubricsAndExcerpts": [
-        "Final Rubric, section: [9r1] || || āryamahāmaṇevipulavimānasupratiṣṭhitaguhyā nāma dhāraṇī samā¦[9r2]ptā || ||",
-        "Final Rubric, section: [11r5] || buddhānusmṛti || ❈ ||",
-        "Final Rubric, section: [11v2] || ekagāthā || ❈ ||",
-        "Final Rubric, section: [11v5] || caturgāthā || ❈ ||"
+        "āryamahāmaṇevipulavimānasupratiṣṭhitaguhyā nāma dhāraṇī samāptā",
+        "buddhānusmṛti",
+        "ekagāthā",
+        "caturgāthā"
       ],
       "sectionTitlesIast": [
         "Sahasrāvartādhāraṇī",
@@ -181,38 +181,38 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 58,
       "abstractShort": "This fragmentary palm-leaf manuscript of a Dhāraṇīsaṃgraha is part of a bundle of a few manuscripts (Add.1680.8), all seemingly composed of collections of dhāraṇī s. Three different manuscripts, all from around the 12th-13th century, have been tentatively identified on the basis of the (often deficient) foliation and of the layout (string hole in a square blank space, string hole in a column-like blank space or an alternation of the two). Further research might shed more light on the subdivision of the whole manuscript bundle. This identified manuscript has 29 folios. The first six folios are foliated by a modern hand in pencil with Arabic numerals, and are only tentatively attributed to the same manuscript as the following folios.",
       "transcribedRubricsAndExcerpts": [
-        "Final Rubric, section: [1r4] || ❈ || āryahrahamā¦◎tṛkā nāma dhāraṇī || ||",
-        "Final Rubric, section: [1r5] || āryaniyatakarmajayaṃkarī nāma dhāraṇī samāptā || ❈ || ||",
-        "Final Rubric, section: [2r3] || || āryamārīcī nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [4r4] || āryasamantabhadrapra [ -1- ] [4r5]jña nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [5r2] || aṣṭamahābhayatāraṇī nāma dhāraṇī",
-        "Final Rubric, section: [5r5] || āryajātismaro nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [12r2] || āryava◎jrottarā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [14r4] || || āryalakṣa nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [14v2] | hṛṣṭapratyayaḥ stutidharā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [15v2] āryacundā¦◎ dhāraṇī sarvatathāgatahṛdayā samāptā || ||",
-        "Final Rubric, section: [16v3] || || ārya¦◎hemaṅgā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [17r2] || āryajaṅgulī mahāvidyā samāptā ◎ || ||",
-        "Final Rubric, section: [17bisr1] || || āryākṣobhyā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [17bisr5] | āryāvajrottara nāma dhāraṇī samāptā || || ❈ ||",
-        "Final Rubric, section: [18r3] || || ◎ koṇḍā nāma dhāraṇī caityakaraṇavidhi samāptā || ||",
-        "Final Rubric, section: [21r2] || || āryamahā dhāraṇī samāptā ◎ || ||",
-        "Final Rubric, section: [22v3] || || āryabuddhahṛdayā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [23r2] || || āryasamantabhadrā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [23v5] | āryadhātukaraṇḍā nāma dhāraṇī s 〚 ā 〛 amāptā || ||",
-        "Final Rubric, section: [27v2] || || iti svapnandadā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [32r1] || || āryakallajayā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [32r3] | āryacaityavandanā nāma dhāraṇī ◎ samāptā || ❈ ||",
-        "Final Rubric, section: [33r1] || || mahā[33r2] [ -1- ] nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [36r2] | āryarucarāṅgayaṣṭi nā¦◎ma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [36r4] sarvvamaṅgalā nāma dhāraṇī samāptā || ||",
-        "Final Rubric, section: [36v5] sarvvarogapraśamanī nāma dhāraṇī samāptā || ||",
-        "[1r4] āryagrahamātṛkā dhāraṇī ||",
-        "[2r3] āryamārīcī nāma dhāraṇī ||",
-        "[15v2] āryacundā dhāraṇī ||",
-        "[17bisr1] āryāparimitāyuḥ ||",
-        "[23v5] āryadhātukaraṇḍā dhāraṇī ||",
-        "[36r4] sarvvamaṅgalā dhāraṇī ||"
+        "āryahrahamātṛkā nāma dhāraṇī",
+        "āryaniyatakarmajayaṃkarī nāma dhāraṇī samāptā",
+        "āryamārīcī nāma dhāraṇī samāptā",
+        "āryasamantabhadrapra jña nāma dhāraṇī samāptā",
+        "aṣṭamahābhayatāraṇī nāma dhāraṇī",
+        "āryajātismaro nāma dhāraṇī samāptā",
+        "āryava jrottarā nāma dhāraṇī samāptā",
+        "āryalakṣa nāma dhāraṇī samāptā",
+        "hṛṣṭapratyayaḥ stutidharā nāma dhāraṇī samāptā",
+        "āryacundādhāraṇī sarvatathāgatahṛdayā samāptā",
+        "āryahemaṅgā nāma dhāraṇī samāptā",
+        "āryajaṅgulī mahāvidyā samāptā",
+        "āryākṣobhyā nāma dhāraṇī samāptā",
+        "āryāvajrottara nāma dhāraṇī samāptā",
+        "koṇḍā nāma dhāraṇī caityakaraṇavidhi samāptā",
+        "āryamahā dhāraṇī samāptā",
+        "āryabuddhahṛdayā nāma dhāraṇī samāptā",
+        "āryasamantabhadrā nāma dhāraṇī samāptā",
+        "āryadhātukaraṇḍā nāma dhāraṇī s amāptā",
+        "iti svapnandadā nāma dhāraṇī samāptā",
+        "āryakallajayā nāma dhāraṇī samāptā",
+        "āryacaityavandanā nāma dhāraṇī samāptā",
+        "mahā nāma dhāraṇī samāptā",
+        "āryarucarāṅgayaṣṭi nāma dhāraṇī samāptā",
+        "sarvvamaṅgalā nāma dhāraṇī samāptā",
+        "sarvvarogapraśamanī nāma dhāraṇī samāptā",
+        "āryagrahamātṛkā dhāraṇī",
+        "āryamārīcī nāma dhāraṇī",
+        "āryacundā dhāraṇī",
+        "āryāparimitāyuḥ",
+        "āryadhātukaraṇḍā dhāraṇī",
+        "sarvvamaṅgalā dhāraṇī"
       ],
       "sectionTitlesIast": [
         "Āryagrahamātṛkā ([1r4])",
@@ -254,9 +254,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This Nepalese black-paper manuscript, incomplete and dated 797 Nepāla Saṃvat (1677 CE), contains a Dhāraṇī Collection , consisting of the Prajñāpāramitāhṛdaya and a somewhat unusual Saptavāra compendium, as it lacks the Vasudhārā and only includes the Vajravidāraṇā , the Gaṇapatihṛdayā , the Uṣṇīṣavijayā , the Parṇaśavarī-Mahāmāyāpraśamanī , the Mārīcī and the Grahamātṛkā .",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01485: Dhāraṇī collection)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01485",
@@ -283,9 +283,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "An illuminated Nepalese paper manuscript of a Dhāraṇī Collection , consisting of the Pañcaviṃśatikāprajñāpāramitāhṛdaya , the Dhvajāgrakeyūrī , the Āryāmokṣapada , andthe Sahasrabhujalokeśvara .",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01553: Dhāraṇī Collection)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01553",
@@ -312,29 +312,29 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Saptavāra (\"Seven Days\") usually incorporates seven dhāraṇī s, the Vasudhārā , Vajravidāraṇā , Gaṇapatihṛdaya , Uṣṇīṣavijayā , Parṇaśavarī or Prajñāpāramitā , Mārīcī , and Grahamātṛkā . This collection associates each dhāraṇī with a specific day of the week, a tradition going back to at least the sixteenth century in Nepal. This paper manuscript, dated 1801 CE, contains the Saptavāra starting with an additional Mahākāladhāraṇī and Mahākālasādhana section placed at the very beginning, and continuing with the Vasundhārānāmāṣṭottaraśataka in the place of the usual Vasudhārādhāraṇī .",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] ≀ oṃ namo ratnatrayāya ḥ | oṃ namo śrīvajasatvāya ḥ | oṃ namaḥ śrīvajamahākā[1v2]rāya ḥ",
-        "Final Rubric: [1v4] iti śrīca¦[1v5]turbhujamāhākārasya tantraṇāmarājasya hṛdayaparivarttā nāma ḍhā [2r1] ranī palisamāptaḥ || ||",
-        "Rubric: [2r1] oṃ namaḥ śrīmahākārāya ḥ ||",
-        "Final Rubric: [2r4] iti śrīmahākālasādhanaṃ | kirtti[2r5]sumatibhadrasya ti \\ 2 / i \\ 1 / samāptaḥ || || ye dharmmā hetuprabhāḥ ||",
-        "Rubric: [2v1] ≀ oṃ namo ratnatrayāya ḥ || [ space left blank for a miniature ] oṃ namo śrīvajasatvāya ḥ [2v2] oṃ namaḥ buddhāya ḥ oṃ na [ space left blank for a miniature ] mo dharmmāya ḥ oṃ namo saṃ [2v3]ghāya ḥ oṃ namaḥ śrīma [ space left blank for a miniature ] hākārāya ḥ",
-        "Final Rubric: [3v5] iti śrīmahākāla [4r1] tantrarāja nāma ṣatabhujasya māhākālasādhana parisamāptaḥ || ❈ [4r2] ḥ || ||",
-        "Rubric: [4r1] oṃ namo bhagavatyai āryyaśrī3vasudhārāyai ḥ || ||",
-        "Incipit: [4r2] namaḥ dirvya[4r3]rūpi śvarūpī | ca saumyarūpī varapradā || vasuśrī śrī[4r4]karī va[1v4]rā || dharaṇī dhāraṇī dhātā, śaraṇabhaktivatsama ḥ || prajñāpāra[1v5]mitādevi prajñā śrībuddhivarddhanī ||",
-        "Final Rubric: [7r2] āryyaśrīvasundhā[7r3]rā 〚 dhā 〛 nāmāṣṭottaraśatakaṃ parisamāpta ḥ śubhaṃ || ||",
-        "Rubric: [7r3] oṃ namo bhagava¦[7r4]tyai āryyavajavidāriṇ [ yaiya ] || namo ratnatrayāya ḥ | ||",
-        "Final Rubric: [10r4] || || āryavajavīdāriṇyai nāma hṛdayaṃ samāpta || ||",
-        "Rubric: [10r4] oṃ namo bhagavatyai āryyagaṇapatīhṛdayāyai || namo ratnatrayāya [10v1] || ||",
-        "Final Rubric: [13r2] āryyaga[13r3]ṇapatihṛdayaṃ parisamāptaḥ || || ❈ ||",
-        "Rubric: [13r3] oṃ namo bhagavatyai āryyaṣṇī[13r4]ṣav 〚 ī 〛 \\ i / jayāyai ḥ ||",
-        "Final Rubric: [17r3] || || āryyaṣṇī[17r4]ṣavijayā nāma dhāraṇī samāpta || || ❈ ||",
-        "Rubric: [17r4] oṃ namo bhagavatya āryyapannaśavarītārāyai || namo ratnatrayāya || namo amitābhāya taṃ ||",
-        "Final Rubric: [19r1] || || āryyapannaśavar 〚 i 〛 \\ ī / [19r2] nāma dhāraṇī samāpta || || ❈ ||",
-        "Rubric: [19r2] oṃ namo bhagavatyai āryyamāricyai ya ḥ |",
-        "Final Rubric: [21r1] || || āryamārī 〚 -1- 〛 cī nāma dhāraṇī samāpta || || ❈ ||",
-        "Rubric: [21r1] oṃ namo bhaga[21r2]vatyai",
-        "Explicit: [32v2] atha tasya sarvvagrahā,, śādhu 2 bhagavatīti pra[32v3]ṇamya t_ bhūvanasaḥ || || idam avocad bhagavān_ āttamanās te śca bhikṣavaḥ [32v4] bodhisattvamahāsattvā,, sā ca sarvvāvatīparṣa,, sadevamānuṣāśuragaruḍagandha[32v5]rvvaś ca loko bhagavato,, bhāṣitaḥm abhyanandan iti || ||",
-        "Final Rubric: [32v5] āryyagrahamātṛ [33r1] 〚 tṛvā 〛 kā nāma dhāraṇī parisamāptaḥ || ||",
-        "Colophon: [33r1] ye dharmmā hetu,,prabhāvā,, hetu teṣāṃ [33r2] tathāgato,, [ -1- ] hy avadat teṣāṃñ ca yo nirodha evaṃvādi (!) mahāśramanaḥ || || ¦ śreyo stu samvat eka,, netra,, durggā, māsa, māghaśuddhi 1 saṃpūrṇṇaḥ | dānapati [33r4] jajomān_, bhadra-pūli-mahānagala-śrīvajācāryya,-rājamuṇiyā hlya (!) sakṣatrasa[33r5]codāvarasa,-atidharmma-citta utpattijayā jo,thamanaśvārddhārthanimitina [33v1] [ dayakā jātayājalaśubhaṃ ḥ || || śubhaṃ maṅgalaṃ bhavantu sarvvajagatām_ || ]"
+        "oṃ namo ratnatrayāyaḥ | oṃ namo śrīvajasatvāyaḥ | oṃ namaḥ śrīvajamahākā rāyaḥ",
+        "Final iti śrīcaturbhujamāhākārasya tantraṇāmarājasya hṛdayaparivarttā nāma ḍhā ranī palisamāptaḥ",
+        "oṃ namaḥ śrīmahākārāyaḥ",
+        "Final iti śrīmahākālasādhanaṃ | kirtti sumatibhadrasya ti | i | samāptaḥ || ye dharmmā hetuprabhāḥ",
+        "oṃ namo ratnatrayāyaḥ || space left blank for a oṃ namo śrīvajasatvāyaḥ oṃ namaḥ buddhāyaḥ oṃ na space left blank for a mo dharmmāyaḥ oṃ namo saṃ ghāyaḥ oṃ namaḥ śrīma space left blank for a hākārāyaḥ",
+        "Final iti śrīmahākāla tantrarāja nāma ṣatabhujasya māhākālasādhana parisamāptaḥ || ḥ",
+        "oṃ namo bhagavatyai āryyaśrīvasudhārāyaiḥ",
+        "namaḥ dirvya rūpi śvarūpī | ca saumyarūpī varapradā || vasuśrī śrī karī va rā || dharaṇī dhāraṇī dhātā, śaraṇabhaktivatsamaḥ || prajñāpāra mitādevi prajñā śrībuddhivarddhanī",
+        "Final āryyaśrīvasundhā rā nāmāṣṭottaraśatakaṃ parisamāptaḥ śubhaṃ",
+        "oṃ namo bhagavatyai āryyavajavidāriṇ yaiya || namo ratnatrayāyaḥ",
+        "Final || āryavajavīdāriṇyai nāma hṛdayaṃ samāpta",
+        "oṃ namo bhagavatyai āryyagaṇapatīhṛdayāyai || namo ratnatrayāya",
+        "Final āryyaga ṇapatihṛdayaṃ parisamāptaḥ",
+        "oṃ namo bhagavatyai āryyaṣṇī ṣav i | jayāyaiḥ",
+        "Final || āryyaṣṇī ṣavijayā nāma dhāraṇī samāpta",
+        "oṃ namo bhagavatya āryyapannaśavarītārāyai || namo ratnatrayāya || namo amitābhāya taṃ",
+        "Final || āryyapannaśavar ī | nāma dhāraṇī samāpta",
+        "oṃ namo bhagavatyai āryyamāricyai yaḥ",
+        "Final || āryamārī cī nāma dhāraṇī samāpta",
+        "oṃ namo bhaga vatyai",
+        "atha tasya sarvvagrahā, śādhu bhagavatīti pra ṇamya t bhūvanasaḥ || idam avocad bhagavān āttamanās te śca bhikṣavaḥ bodhisattvamahāsattvā, sā ca sarvvāvatīparṣa, sadevamānuṣāśuragaruḍagandharvvaś ca loko bhagavato, bhāṣitaḥm abhyanandan iti",
+        "Final āryyagrahamātṛ kā nāma dhāraṇī parisamāptaḥ",
+        "ye dharmmā hetu,prabhāvā, hetu teṣāṃ tathāgato, hy avadat teṣāṃñ ca yo nirodha evaṃvādi mahāśramanaḥ || śreyo stu samvat eka, netra, durggā, māsa, māghaśuddhi saṃpūrṇṇaḥ | dānapati jajomān , bhadra-pūli-mahānagala-śrīvajācāryya,-rājamuṇiyā hlya sakṣatrasa codāvarasa,-atidharmma-citta utpattijayā jo,thamanaśvārddhārthanimitina dayakā jātayājalaśubhaṃ ḥ || śubhaṃ maṅgalaṃ bhavantu sarvvajagatām"
       ],
       "sectionTitlesIast": [
         "Saptavāra (Vasudhārā, Vajravidāraṇā, Gaṇapatihṛdaya, Uṣṇīṣavijayā, Parṇaśabarī, Mārīcī, Grahamātṛkā)"
@@ -363,16 +363,16 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā , Mahāmāyūrī , Mahāsāhasrapramardanī , Mahāmantrānusāriṇī , and Mahāśītavatī . The earliest evidence for texts grouped together as the \"Five Great Dhāraṇīs\" comes from Tibetan catalogues around 800 CE, but this compendium is somewhat different from the surviving Sanskrit collection, which is preserved in manuscripts dating back to the eleventh century. These scriptures include spells, enumerations of benefits and ritual instructions for use. With the course of time all of them became deified and five related goddesses emerged. It is, however, important to note that the texts themselves do not have any references to these goddesses. This paper manuscript, dated to 1819 CE, is a quite recent exemplar of the corpus, which testifies to its importance in early modernity as well.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namo bhagavatyai āryamahāpratisarāyai ||",
-        "Incipit: [1v1] evam mayā śrutam ekasmin samaye bhagavān mahāvajramerusikharakūṭāgāre viharati sma || mahā[1v2]vajrasamādhibhūmipratiṣṭhāne mahāvajrakalpavṛkṣasamalaṃkṛte |",
-        "Final Rubric, section: [36v7] mahāvidyārajñīmahāpratisarāyāḥ prathamakalpaḥ samāpta ||",
-        "Final Rubric, section: [48v1] ā[48v2]ryamahāpratisarāyā mahāvidyārajñī rakṣāvidhānakalpo vidyādharasyāyaṃ samāpta || ❈ || ❈ || ||",
-        "Final Rubric: [108r1] || ❈ || āryamahāsāhasrapramardinī nāma mahānasūtraṃ (!) samāpta || ❈ || ❈ ||",
-        "Final Rubric, section: [168v6] [ ārya ] mahāmāyūrī vidyārājñī [ a ] yamu [169r1] pacāravidhi samāpta || ❈ ||",
-        "Final Rubric, section: [172v6] || ❈ || āryamahāśītavatī nāma vidyārajñī samāptā || ❈ || ❈ ||",
-        "Explicit: [178r5] jānīha bhūtāti 〚 -1- 〛 samāgatāni sthitāni bhūmav (!) athavāntarīkṣe || kurvantu maitrī satataṃ [178r6] prajāsu divā ca rātrau ca carantu dharmam || ◎ || iti tatra buddhānubhāvena devatānubhāvena mahāti iti [ ryyu ] [178v1] paśānteti || ❈ ||",
-        "Final Rubric: [178v1] iti mantrānusārīnī parisamāpta|| ❈ || āryaśrimahāpratiśarā, mahāsāhasrapramardinī, [178v2] mahāmāyurī, mahāśitavatī, mahāmantrānusāranī etāni paṃ [ -1- ] mahārakṣāsutrāṇi samāpta || ❈❈ ||",
-        "Colophon: [178v3] ye dharmā hetuprabhāvā hetu (!) teṣān tathāgata hy a [ -2- ] teṣāṃ ca yo nirodha evaṃ \\ vādī / mahāśramaṇaṃ || ❈ || samvat_ || [178v4] 939 sasatatatatajajajajabhabhabhabha"
+        "oṃ namo bhagavatyai āryamahāpratisarāyai",
+        "evam mayā śrutam ekasmin samaye bhagavān mahāvajramerusikharakūṭāgāre viharati sma || mahā vajrasamādhibhūmipratiṣṭhāne mahāvajrakalpavṛkṣasamalaṃkṛte",
+        "mahāvidyārajñīmahāpratisarāyāḥ prathamakalpaḥ samāpta",
+        "āryamahāpratisarāyā mahāvidyārajñī rakṣāvidhānakalpo vidyādharasyāyaṃ samāpta",
+        "Final || āryamahāsāhasrapramardinī nāma mahānasūtraṃ samāpta",
+        "ārya mahāmāyūrī vidyārājñī a yamu pacāravidhi samāpta",
+        "āryamahāśītavatī nāma vidyārajñī samāptā",
+        "jānīha bhūtāti samāgatāni sthitāni bhūmav athavāntarīkṣe || kurvantu maitrī satataṃ prajāsu divā ca rātrau ca carantu dharmam || iti tatra buddhānubhāvena devatānubhāvena mahāti itiryyu paśānteti",
+        "Final iti mantrānusārīnī parisamāpta|| āryaśrimahāpratiśarā, mahāsāhasrapramardinī, mahāmāyurī, mahāśitavatī, mahāmantrānusāranī etāni paṃ mahārakṣāsutrāṇi samāpta",
+        "ye dharmā hetuprabhāvā hetu teṣān tathāgata hy a teṣāṃ ca yo nirodha evaṃ vādī | mahāśramaṇaṃ || samvat || sasatatatatajajajajabhabhabhabha"
       ],
       "sectionTitlesIast": [
         "Pañcarakṣā (Mahāpratisarā, Mahāsāhasrapramardanī, Mahāmāyūrī, Mahāśītavatī, Mahāmantrānusāriṇī)"
@@ -401,11 +401,11 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A Nepalese paper manuscript of the Uṣṇīṣavijayadhāraṇī .",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā — oṃ bhrūṃ bhrūṃ bhrūṃ śodhaya śodhaya viśodhaya viśodhaya asama-samanta-avabhāsa-spharaṇa-gati-gagana-svabhāva-viśuddhe ||",
-        "abhiṣiñcantu māṃ sarvatathāgatāḥ sugata-vara-vacana-amṛta-abhiṣekair mahāmudrā-mantra-padaiḥ | oṃ āhara āhara mama āyuḥ-saṃdhāraṇi śodhaya śodhaya viśodhaya viśodhaya gagana-svabhāva-viśuddhe ||",
-        "uṣṇīṣavijaya-pariśuddhe sahasra-raśmi-saṃcodite sarvatathāgata-avalokini ṣaṭ-pāramitā-paripūraṇi sarvatathāgata-māte daśa-bhūmi-pratiṣṭhite sarvatathāgata-hṛdaya-adhiṣṭhāna-adhiṣṭhite ||",
-        "oṃ mudre mudre mahāmudre vajra-kāya-saṃhatana-pariśuddhe sarvakarmāvaraṇa-viśuddhe pratinivartaya mama āyur-viśuddhe sarvatathāgata-samaya-adhiṣṭhāna-adhiṣṭhite oṃ muni muni mahāmuni vimuni mahāvimuni mati mati mahāmati mamati sumati tathatā-bhūtakoṭi-pariśuddhe visphuṭa-buddhi-śuddhe he he jaya jaya vijaya vijaya smara smara sphara sphara sphāraya sphāraya sarvabuddha-adhiṣṭhāna-adhiṣṭhite śuddhe śuddhe buddhe buddhe vajre vajre mahāvajre suvajre vajragarbhe jaya-garbhe vijaya-garbhe vajra-jvālā-garbhe vajrodbhave vajrasaṃbhave vajre vajriṇi vajram bhavatu mama śarīraṃ sarvasattvānāṃ ca kāya-pariśuddhiś ca bhavatu me sadā sarvagati-pariśuddhiś ca sarvatathāgatāś ca māṃ samāśvāsayantu ||",
-        "oṃ siddhya siddhya buddhya buddhya bodhaya bodhaya vibodhaya vibodhaya mocaya mocaya vimocaya vimocaya śodhaya śodhaya viśodhaya viśodhaya samantān mocaya samanta-raśmi-pariśuddhe sarvatathāgata-hṛdaya-adhiṣṭhāna-adhiṣṭhite mudre mudre mahāmudre mahāmudrā-mantra-padaiḥ svāhā || iti śrīmad-āryoṣṇīṣavijayā-dhāraṇī samāptā ||"
+        "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā — oṃ bhrūṃ bhrūṃ bhrūṃ śodhaya śodhaya viśodhaya viśodhaya asama-samanta-avabhāsa-spharaṇa-gati-gagana-svabhāva-viśuddhe",
+        "abhiṣiñcantu māṃ sarvatathāgatāḥ sugata-vara-vacana-amṛta-abhiṣekair mahāmudrā-mantra-padaiḥ | oṃ āhara āhara mama āyuḥ-saṃdhāraṇi śodhaya śodhaya viśodhaya viśodhaya gagana-svabhāva-viśuddhe",
+        "uṣṇīṣavijaya-pariśuddhe sahasra-raśmi-saṃcodite sarvatathāgata-avalokini ṣaṭ-pāramitā-paripūraṇi sarvatathāgata-māte daśa-bhūmi-pratiṣṭhite sarvatathāgata-hṛdaya-adhiṣṭhāna-adhiṣṭhite",
+        "oṃ mudre mudre mahāmudre vajra-kāya-saṃhatana-pariśuddhe sarvakarmāvaraṇa-viśuddhe pratinivartaya mama āyur-viśuddhe sarvatathāgata-samaya-adhiṣṭhāna-adhiṣṭhite oṃ muni muni mahāmuni vimuni mahāvimuni mati mati mahāmati mamati sumati tathatā-bhūtakoṭi-pariśuddhe visphuṭa-buddhi-śuddhe he he jaya jaya vijaya vijaya smara smara sphara sphara sphāraya sphāraya sarvabuddha-adhiṣṭhāna-adhiṣṭhite śuddhe śuddhe buddhe buddhe vajre vajre mahāvajre suvajre vajragarbhe jaya-garbhe vijaya-garbhe vajra-jvālā-garbhe vajrodbhave vajrasaṃbhave vajre vajriṇi vajram bhavatu mama śarīraṃ sarvasattvānāṃ ca kāya-pariśuddhiś ca bhavatu me sadā sarvagati-pariśuddhiś ca sarvatathāgatāś ca māṃ samāśvāsayantu",
+        "oṃ siddhya siddhya buddhya buddhya bodhaya bodhaya vibodhaya vibodhaya mocaya mocaya vimocaya vimocaya śodhaya śodhaya viśodhaya viśodhaya samantān mocaya samanta-raśmi-pariśuddhe sarvatathāgata-hṛdaya-adhiṣṭhāna-adhiṣṭhite mudre mudre mahāmudre mahāmudrā-mantra-padaiḥ svāhā || iti śrīmad-āryoṣṇīṣavijayā-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [
         "Uṣṇīṣavijayādhāraṇī"
@@ -434,12 +434,12 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 44,
       "abstractShort": "The Vasudhāradhāraṇī , dedicated to Vasudhārā, the bodhisattva of wealth, prosperity, and abundance (who has a strong following among the Newar Buddhists of the Kathmandu Valley), is taught by the Buddha in Kauśambī to the rich merchant and layman Sucandra. He has been reduced to poverty and so requests a sermon from the Lord so that he may provide for his own family and so that all beings may become prosperous. This scripture includes a dhāraṇī along with enumerations of benefits and ritual instructions for use. This palm-leaf manuscript is dated to 1576 CE, under the reign of ‏Sadāśiva Malla (1574-1583).",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] ≀ oṃ namo bhagavatyai āryaśrīvasudhārāyai ||",
-        "Incipit: [1v2] kalpoditena vidhinā paripaśyamānā, yā dhārayā vividhi (!) ratnasuvarṇṇamayyā | pūrṇṇaṃ ka[1v2]roti bhavana (!) sahasava (!) sarvvaṃ tāṅ 〚 kalya 〛 sarvval \\ o / ◎ka jan 〚 ī 〛 anī (!) praṇamāmi bhaktyā || || evaṃ mayā śrutam ekasmin_ samaye bha[1v3]gavān_ kośāmbyāṃ mahānagaryāṃ viharati sma ◎ kaṇṭakasa [ ṃjñ ] ke mahāvanavare ghosirālāme mahatā mahābhikṣusaghena sārdhaṃ pa¦[2v3] ñcamātrair bhikṣuśataiḥ sabahu 〚 śca 〛 laiś ca mahāśrā◎vakair asaṃkhyayaś (!) ca bodhisatvair mmahāsatvaiḥ sarvabuddhasamanvāgataiḥ |",
-        "Incipit, section: [2r2] tena khalu punaḥ samayena kośāṃbyā (!) mahānagaryāṃ sucandro nāma gṛhapatiḥ prativasati sma ||",
-        "Explicit: [22r5] idam avocad bhagavān āttamanā āyuṣmān ānandas te ca bhikṣavas te ca bodhisatvā mahāsattvā sā ca sarvāvatī parṣat_ sadevamānuṣāsuraga [22v1] ndharvaloko bhagavato bhāṣitam abhyanandann iti || ||",
-        "Final Rubric: [22v1] āryaśrīvasudhārā nāma dhāraṇī samāptā ḥ || ||",
-        "Colophon: [22v1] ye dharmmā hetuprabhāvā hetu teṣā[22v2]n tathāgato hy avadat teṣāñ ca yo nirodha evaṃvā¦¦◎¦¦dī mahāśramanaḥ || || dheyadharmo || || yaṃ 'pravaramahāyānayāyinaḥ¦ [22v3] paramopāśaka (!) śrīphataśālagṛhādhivāśinajaka◎nājabhārobhāryāputrapautrādi [ ḥ ] sagaraparivārasya yad atra puṇyaṃ tad bhavatv ācāryopādhyā[22v4] yamātāpitṛpurvaṅgamaṅ kṛtvā sakalasatvarāśe¦◎r anuttarajñānaphalam avāpnuyād iti || ❈ || samvat_ 676 jeṣṭamāśe kṛṣṇapakṣe [22v5] caturthyāyāṃ tithau bṛhaspativārasare || mahārājādhirājaparameśvaraparamabhaṭṭāraka-śrīśrījayasadāśivamalladevasya vijayarājye || śubham astu ||"
+        "oṃ namo bhagavatyai āryaśrīvasudhārāyai",
+        "kalpoditena vidhinā paripaśyamānā, yā dhārayā vividhi ratnasuvarṇṇamayyā | pūrṇṇaṃ ka roti bhavana sahasava sarvvaṃ tāṅ sarvval o | ka jan anī praṇamāmi bhaktyā || evaṃ mayā śrutam ekasmin samaye bha gavān kośāmbyāṃ mahānagaryāṃ viharati sma kaṇṭakasaṃjñ ke mahāvanavare ghosirālāme mahatā mahābhikṣusaghena sārdhaṃ pañcamātrair bhikṣuśataiḥ sabahu laiś ca mahāśrā vakair asaṃkhyayaś ca bodhisatvair mmahāsatvaiḥ sarvabuddhasamanvāgataiḥ",
+        "tena khalu punaḥ samayena kośāṃbyā mahānagaryāṃ sucandro nāma gṛhapatiḥ prativasati sma",
+        "idam avocad bhagavān āttamanā āyuṣmān ānandas te ca bhikṣavas te ca bodhisatvā mahāsattvā sā ca sarvāvatī parṣat sadevamānuṣāsuragandharvaloko bhagavato bhāṣitam abhyanandann iti",
+        "Final āryaśrīvasudhārā nāma dhāraṇī samāptāḥ",
+        "ye dharmmā hetuprabhāvā hetu teṣā n tathāgato hy avadat teṣāñ ca yo nirodha evaṃvādī mahāśramanaḥ || dheyadharmo || yaṃ 'pravaramahāyānayāyinaḥparamopāśaka śrīphataśālagṛhādhivāśinajaka nājabhārobhāryāputrapautrādiḥ sagaraparivārasya yad atra puṇyaṃ tad bhavatv ācāryopādhyā yamātāpitṛpurvaṅgamaṅ kṛtvā sakalasatvarāśer anuttarajñānaphalam avāpnuyād iti || samvat jeṣṭamāśe kṛṣṇapakṣe caturthyāyāṃ tithau bṛhaspativārasare || mahārājādhirājaparameśvaraparamabhaṭṭāraka-śrīśrījayasadāśivamalladevasya vijayarājye || śubham astu"
       ],
       "sectionTitlesIast": [
         "Vasudhārādhāraṇī"
@@ -471,9 +471,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A Nepalese paper manuscript of the Prajñāpāramitāhṛdayadhāraṇī (a different text from the one found in Add.1485).",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-prajñāpāramitāyai | evaṃ mayā śrutam ekasmin samaye bhagavān rājagṛhe viharati sma gṛdhrakūṭe parvate mahatā bhikṣusaṃghena sārdham ||",
-        "tasmāj jñātavyam — prajñāpāramitā mahāmantro mahāvidyāmantro 'nuttaramantro 'samasamamantraḥ sarvaduḥkhapraśamanaḥ satyam amithyatvāt ||",
-        "tadyathā — oṃ gate gate pāragate pārasaṃgate bodhi svāhā | oṃ dhīḥ śruti-smṛti-vijaye svāhā ||"
+        "oṃ namo bhagavatyai ārya-prajñāpāramitāyai | evaṃ mayā śrutam ekasmin samaye bhagavān rājagṛhe viharati sma gṛdhrakūṭe parvate mahatā bhikṣusaṃghena sārdham",
+        "tasmāj jñātavyam — prajñāpāramitā mahāmantro mahāvidyāmantro 'nuttaramantro 'samasamamantraḥ sarvaduḥkhapraśamanaḥ satyam amithyatvāt",
+        "tadyathā — oṃ gate gate pāragate pārasaṃgate bodhi svāhā | oṃ dhīḥ śruti-smṛti-vijaye svāhā"
       ],
       "sectionTitlesIast": [
         "Prajñāpāramitāhṛdaya"
@@ -538,8 +538,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A fundamental and very popular sūtra on various topics of mahāyāna Buddhism (philosophy, medicine, legends, dhāraṇīs etc.),",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-suvarṇaprabhāsottamāyai sūtrendrarājāyai | tadyathā — oṃ śrī-mahādevīye lakṣmī-saṃvardhani svāhā ||",
-        "tadyathā — siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale maṅgalye hiraṇyagarbhe ratnagarbhe sarvārthasādhani svāhā ||"
+        "oṃ namo bhagavatyai ārya-suvarṇaprabhāsottamāyai sūtrendrarājāyai | tadyathā — oṃ śrī-mahādevīye lakṣmī-saṃvardhani svāhā",
+        "tadyathā — siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale maṅgalye hiraṇyagarbhe ratnagarbhe sarvārthasādhani svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-00875",
@@ -566,9 +566,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01164-00001",
@@ -595,9 +595,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This modern multi-text manuscript of a few folios contains two short texts, the Tathāgatavyāptaśata and the Pañcaviṃśatikāprajñāpāramitāhṛdayadhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01164-00002: Vajrasatvakāyasya Tathāgatavyāptaśata)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01164-00002",
@@ -624,9 +624,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "These three paper folios contain the Nairātmāguhyeśvarīmantradhāraṇī, a ritualistic text dedicated to the tantric goddess",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01164-00003: Nairātmāguhyeśvarīmantradhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01164-00003",
@@ -653,9 +653,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "An illuminated black-paper manuscript of the Aparimitāyurdhāraṇīsūtra, a popular text containig the spell of Aparimitāyus.",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite ||",
-        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā ||"
+        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite",
+        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01277",
@@ -682,8 +682,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Saptavāra (\"Seven Days\") usually incorporates seven dhāraṇīs, the Vasudhārā, Vajravidāraṇā, Gaṇapatihṛdayā, Uṣṇīṣavijayā,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ |1| vasudhārā |2| vajravidāraṇā |3| gaṇapatihṛdayā |4| uṣṇīṣavijayā |5| parṇaśavarī |6| mārīcī |7| grahamātṛkā ||",
-        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ | vasudhārā | vajravidāraṇā | gaṇapatihṛdayā | uṣṇīṣavijayā | parṇaśavarī | mārīcī | grahamātṛkā",
+        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01336",
@@ -710,8 +710,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A paper manuscript of the Suvarṇaprabhāsa, a fundamental and very popular sūtra on various topics of mahāyāna Buddhism (philosophy,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-suvarṇaprabhāsottamāyai sūtrendrarājāyai | tadyathā — oṃ śrī-mahādevīye lakṣmī-saṃvardhani svāhā ||",
-        "tadyathā — siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale maṅgalye hiraṇyagarbhe ratnagarbhe sarvārthasādhani svāhā ||"
+        "oṃ namo bhagavatyai ārya-suvarṇaprabhāsottamāyai sūtrendrarājāyai | tadyathā — oṃ śrī-mahādevīye lakṣmī-saṃvardhani svāhā",
+        "tadyathā — siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale maṅgalye hiraṇyagarbhe ratnagarbhe sarvārthasādhani svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01342-00001",
@@ -738,8 +738,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This Nepalese paper manuscript contains the Saptavāra, the Mañjuśrīnāmasaṅgīti and the Daśabalastavastotra. The Saptavāra",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ |1| vasudhārā |2| vajravidāraṇā |3| gaṇapatihṛdayā |4| uṣṇīṣavijayā |5| parṇaśavarī |6| mārīcī |7| grahamātṛkā ||",
-        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ | vasudhārā | vajravidāraṇā | gaṇapatihṛdayā | uṣṇīṣavijayā | parṇaśavarī | mārīcī | grahamātṛkā",
+        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01343",
@@ -766,9 +766,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A Nepalese paper manuscript of the Mahāpratyaṅgirādhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01348: Mahāpratyaṅgirādhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01348",
@@ -795,8 +795,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Saptavāra (\"Seven Days\") usually incorporates seven dhāraṇīs, the Vasudhārā, Vajravidāraṇā, Gaṇapatihṛdaya, Uṣṇīṣavijayā,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ |1| vasudhārā |2| vajravidāraṇā |3| gaṇapatihṛdayā |4| uṣṇīṣavijayā |5| parṇaśavarī |6| mārīcī |7| grahamātṛkā ||",
-        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ | vasudhārā | vajravidāraṇā | gaṇapatihṛdayā | uṣṇīṣavijayā | parṇaśavarī | mārīcī | grahamātṛkā",
+        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01356",
@@ -823,9 +823,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "An illuminated Nepalese paper manuscript of the Mahāpratyaṅgirādhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01358: Mahāpratyaṅgirādhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01358",
@@ -852,9 +852,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01395",
@@ -881,9 +881,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A paper manuscript of the Vasudhāraṇīkathā (Sucandrāvadāna).",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01400",
@@ -910,9 +910,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A Nepalese concertina manuscript containing a Collection of dhāraṇīs, stotras and ritual texts such as the Vakrasaṃvara",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01449: Collection of dhāraṇīs, stotras and ritual texts)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01449",
@@ -939,9 +939,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A partial Nepalese paper manuscript of the Aikajaṭādhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01453: Aikajaṭādhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01453",
@@ -968,9 +968,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A fragmenatry Nepalese paper manuscript of an unidentified dhāraṇī, with some passages in Newari.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01455: Unidentified Dhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01455",
@@ -997,9 +997,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01460",
@@ -1026,9 +1026,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01475-00001",
@@ -1055,9 +1055,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This beautifully illuminated multi-text manuscript is written on black paper in golden ink. It was completed in 1791 CE",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01476-00001",
@@ -1084,8 +1084,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "Two folios of an illuminated black-paper manuscript of the Saptavāra (containing only the end of the Vajravidāraṇā and the",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ |1| vasudhārā |2| vajravidāraṇā |3| gaṇapatihṛdayā |4| uṣṇīṣavijayā |5| parṇaśavarī |6| mārīcī |7| grahamātṛkā ||",
-        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ | vasudhārā | vajravidāraṇā | gaṇapatihṛdayā | uṣṇīṣavijayā | parṇaśavarī | mārīcī | grahamātṛkā",
+        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01476-00002",
@@ -1112,9 +1112,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This small-size illuminated black-paper manuscript, written in gold ink, contains the Pañcabuddhadhāraṇī, dedicated to the",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01546-00001: Pañcabuddhadhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01546-00001",
@@ -1141,9 +1141,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This small-size black-paper manuscript containing the Mahāsaṃvarahṛdayadhāraṇī has the peculiarity of being written in inks",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01546-00002: Mahāsaṃvarahṛdayadhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01546-00002",
@@ -1170,9 +1170,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A Nepalese paper manuscript containing a Pañcarākṣa dhāraṇī Collections, consisting of the 5 usual dhāraṇīs and two additional",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01550: Pañcarākṣa dhāraṇī Collections)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01550",
@@ -1199,9 +1199,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "An illuminated Nepalese paper manuscript containing a Dhāraṇīs and Stotras Collection that consists of the Cakrasaṃvarahṛdayadhāraṇī,",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01551: Dhāraṇīs and Stotras Collection)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01551",
@@ -1228,9 +1228,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "Two folios of a Nepalese paper manuscript containig the Caṇḍamahāroṣaṇatantradhāraṇī and the Kālacakramantradhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01552: Caṇḍamahāroṣaṇatantradhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01552",
@@ -1257,9 +1257,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A Nepalese paper manuscript containing the Mahāsaṃvaradhāraṇī and the Bhūtaḍāṃaradhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01555: Mahāsaṃvaradhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01555",
@@ -1286,9 +1286,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A polychrome charm (yantra) against lightning made of seven intertwined letters (kūṭākṣara, monogram script): ya, ra, va,",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01577: Saptākṣarī Vajrapātādyahārī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01577",
@@ -1315,9 +1315,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "An incomplete paper manuscript of the Aparimitāyurdhāraṇīsūtra, a popular text containig the spell of Aparimitāyus. It is",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite ||",
-        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā ||"
+        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite",
+        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01582",
@@ -1344,9 +1344,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01644",
@@ -1373,9 +1373,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01647",
@@ -1402,9 +1402,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01656",
@@ -1431,9 +1431,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01662",
@@ -1460,9 +1460,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A palm-leaf fragment consisting of one single folio, containing invocations to various Buddhas and Bodhisattvas. The first",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01680-00014-00003",
@@ -1489,9 +1489,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01688",
@@ -1518,9 +1518,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Vasudhāradhāraṇī, dedicated to Vasudhārā, the bodhisattva of wealth, prosperity, and abundance (who has a strong following",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01690-00001",
@@ -1547,9 +1547,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A palm-leaf manuscript of the Balimālikā, Dhāraṇī, Vajrayoginīpranāmaikaviṃśatikādhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-01697-00004: Balimālikā, Dhāraṇī, Vajrayoginīpranāmaikaviṃśatikādhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01697-00004",
@@ -1576,9 +1576,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-01701-00001",
@@ -1605,9 +1605,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-02196-00001",
@@ -1634,9 +1634,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A palm-leaf manuscript of a Dhāraṇi.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-ADD-02196-00002: Dhāraṇi)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-02196-00002",
@@ -1663,9 +1663,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Vasudhāradhāraṇī, dedicated to Vasudhārā, the bodhisattva of wealth, prosperity, and abundance (who has a strong following",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-ADD-02198",
@@ -1692,9 +1692,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A 19th-century paper manuscript in devanāgarī script of the Gītagovinda with Bālabodhinī commentary by Caitanyadāsa, a Bengali",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-CC-00037-ADD-B-00005: Bālabodhinī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-CC-00037-ADD-B-00005",
@@ -1721,9 +1721,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Vasudhāradhāraṇī, dedicated to Vasudhārā, the bodhisattva of wealth, prosperity, and abundance (who has a strong following",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-00117",
@@ -1750,9 +1750,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-00130",
@@ -1779,9 +1779,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Vasudhāradhāraṇī, dedicated to Vasudhārā, the bodhisattva of wealth, prosperity, and abundance (who has a strong following",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-00142-00001",
@@ -1808,9 +1808,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Vasudhāradhāraṇī, dedicated to Vasudhārā, the bodhisattva of wealth, prosperity, and abundance (who has a strong following",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-00142-00002",
@@ -1837,9 +1837,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "An old palm-leaf manuscript (13th century) of the Aparimitāyurdhāraṇīsūtra, a popular text containig the spell of Aparimitāyus.",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite ||",
-        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā ||"
+        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite",
+        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-00153",
@@ -1866,9 +1866,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-00725-00002",
@@ -1895,9 +1895,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā \"Five Protections\" consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01810",
@@ -1924,9 +1924,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This manuscript includes a Pañcarakṣā collection and a Saptavāra collection. The Pañcarakṣā \"Five Protections\" consists",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01811",
@@ -1953,9 +1953,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This manuscript includes a Pañcarakṣā collection and a Saptavāra collection. The Pañcarakṣā \"Five Protections\" consists",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01812-00001",
@@ -1982,9 +1982,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A paper manuscript of an unidentified BUddhist Dhāraṇī.",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-OR-01812-00002: Dhāraṇī)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01812-00002",
@@ -2011,9 +2011,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "This illuminated Nepalese paper manuscript contains a collection of four dhāraṇis related to various goddesses, each represented",
       "transcribedRubricsAndExcerpts": [
-        "Rubric: [1v1] oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya | (MS-OR-01814-00001: Collection of Dhāraṇis)",
-        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā ||",
-        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | namo ratnatrayāya",
+        "tadyathā — oṃ vajradharma-hṛdaya-garbhe sarvapāpa-āvaraṇa-viśodhani sarvabuddha-adhiṣṭhāna-adhiṣṭhite samanta-avabhāsa-vijaye svāhā",
+        "oṃ maṇidhari vajriṇi mahāpratisare sarvavighna-vināyakān vidhvaṃsaya rakṣa rakṣa māṃ sarvasattvāṃś ca hūṃ hūṃ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01814-00001",
@@ -2040,8 +2040,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Saptavāra (\"Seven Days\") usually incorporates seven dhāraṇīs, the Vasudhārā, Vajravidāraṇā, Gaṇapatihṛdayā, Uṣṇīṣavijayā,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ |1| vasudhārā |2| vajravidāraṇā |3| gaṇapatihṛdayā |4| uṣṇīṣavijayā |5| parṇaśavarī |6| mārīcī |7| grahamātṛkā ||",
-        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ | vasudhārā | vajravidāraṇā | gaṇapatihṛdayā | uṣṇīṣavijayā | parṇaśavarī | mārīcī | grahamātṛkā",
+        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01814-00002",
@@ -2068,9 +2068,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "A modern, illuminated Nepalese paper manuscript of the Aparimitāyurdhāraṇīsūtra, a popular text containig the spell of Aparimitāyus.",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite ||",
-        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā ||"
+        "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ puṇya puṇya mahāpuṇya aparimitapuṇya aparimitapuṇyajñānasaṃbhāropacite",
+        "oṃ sarvasaṃskārapariśuddhadharmate gaganasamudgate svabhāvaviśuddhe mahānayaparivāre svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01814-00003",
@@ -2097,9 +2097,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Vasudhārānāmāṣṭottaraśataka is a hymn in praise to Vasudhārā, a Buddhist deity of wealth and abundance, composed of",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya ||",
-        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale ||",
-        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā ||"
+        "oṃ namo bhagavatyai ārya-śrī-vasudhārāyai | namo ratnatrayāya | namo bhagavate vajradhara-sāgara-nirghoṣāya tathāgatāyārhate samyaksaṃbuddhāya",
+        "tadyathā — oṃ surūpe bhadravati maṅgale acale acapale ughātini ubhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale nirmale ruru surūpe vimale",
+        "oṃ śrī-vasudhārā-ratna-nidhāna-kṣetre svāhā | oṃ vasudhariṇi mahā-vasu-vṛṣṭi-nipātini sarvasattvānāṃ dāridrya-duḥkha-praśamani svāhā | oṃ śrī-vasumukhi svāhā | oṃ vasudhe svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01814-00004",
@@ -2126,8 +2126,8 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Saptavāra (\"Seven Days\") usually incorporates seven dhāraṇīs, the Vasudhārā, Vajravidāraṇā, Gaṇapatihṛdayā, Uṣṇīṣavijayā,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ |1| vasudhārā |2| vajravidāraṇā |3| gaṇapatihṛdayā |4| uṣṇīṣavijayā |5| parṇaśavarī |6| mārīcī |7| grahamātṛkā ||",
-        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā ||"
+        "oṃ namaḥ saptavāra-dhāraṇī-devatābhyaḥ | vasudhārā | vajravidāraṇā | gaṇapatihṛdayā | uṣṇīṣavijayā | parṇaśavarī | mārīcī | grahamātṛkā",
+        "namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā — oṃ truṭa truṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya saṃbodhaya hūṃ hūṃ hūṃ phaṭ phaṭ phaṭ svāhā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-01814-00005",
@@ -2154,9 +2154,9 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
       "numberOfPages": 1,
       "abstractShort": "The Pañcarakṣā corpus (\"Five Protections\") consists of the Mahāpratisarā, Mahāmāyūrī, Mahāsāhasrapramardanī, Mahāmantrānusāriṇī,",
       "transcribedRubricsAndExcerpts": [
-        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā ||",
-        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā ||",
-        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā ||"
+        "oṃ namo bhagavatyai ārya-pañcarakṣā-devatābhyaḥ | namaḥ sarvatathāgatānāṃ sarvabhayavigatānāṃ | tadyathā — oṃ maṇidhari vajriṇi mahāpratisare rakṣa rakṣa māṃ sarvasattvāṃś ca svāhā",
+        "oṃ mayūrakrānte svāhā | oṃ mahāsāhasrapramardani sarvagraha-nakṣatra-vidhvaṃsani hūṃ phaṭ svāhā",
+        "oṃ mahāśītavati sarva-upadrava-praśamani svāhā | oṃ mahāmantrānusāriṇi sarvapāpa-viśodhani svāhā || iti śrī-pañcarakṣā-mahāvidyārājñī-dhāraṇī samāptā"
       ],
       "sectionTitlesIast": [],
       "iiifManifestUrl": "https://cudl.lib.cam.ac.uk/iiif/MS-OR-02258",
@@ -2328,7 +2328,7 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
           "textIast": "āryamahādhāraṇī samāptā || ||"
         }
       ],
-      "extractedMantraIast": "namo bhagavatyai āryamahādhāriṇyai | evaṃ mayā śrutam ekasmin samaye bhagavān śrāvastyāṃ viharati sma | jetavane anāthapiṇḍadasyārāme mahatā bhikṣusaṃghena sārdham ardhatrayodaśabhir bhikṣuśataiḥ | atha khalv āyuṣmān ānandaḥ sāketake varṣoṣitaḥ pātracīvaram ādāya yena bhagavān tenopasaṃkrānta upasaṃkramya bhagataḥ pādau śirasā vanditvā ekānte 'sthād ekāntasthitam āyuṣmantam ānandaṃ bhagavan etad avocat | tat kasya hetoḥ | durlabhā hy ānanda mahādhāraṇīmantrapadāḥ | durlabhas tathāgatānām arhatāṃ samyaksambuddhānāṃ loke prādurbhāvaḥ | tadyathā | audumbarapuṣpasamam | missing ... ? saṃyyathīdaṃ | bale mahābale | jvale | mahājvale | jvalite | ukke mukke | sampade | mahāsampade | tapane | mahātapane svāhā | saṃyyathedam | aṇḍe maṇḍe | kṣame | mahākṣame | varado | anado | kule | saha svāhā || saṃyyathīdam | aṭṭe | vaṭe | ṭhakke | ṭharakke | ṭake | vare va kosi | mahākosi | ili mili raurave | mahāraurave timi | bhūtaṃgame | mahābhūtaṃgame | parāyaṇe | ghasi | mahamati | ghasi svāhā | tadyathā | akkile | vakkile | rule | auhani | mohani | stambhani | jambhani | svāhā",
+      "extractedMantraIast": "namo bhagavatyai āryamahādhāriṇyai | evaṃ mayā śrutam ekasmin samaye bhagavān śrāvastyāṃ viharati sma | jetavane anāthapiṇḍadasyārāme mahatā bhikṣusaṃghena sārdham ardhatrayodaśabhir bhikṣuśataiḥ | atha khalv āyuṣmān ānandaḥ sāketake varṣoṣitaḥ pātracīvaram ādāya yena bhagavān tenopasaṃkrānta upasaṃkramya bhagataḥ pādau śirasā vanditvā ekānte 'sthād ekāntasthitam āyuṣmantam ānandaṃ bhagavan etad avocat | tat kasya hetoḥ | durlabhā hy ānanda mahādhāraṇīmantrapadāḥ | durlabhas tathāgatānām arhatāṃ samyaksambuddhānāṃ loke prādurbhāvaḥ | tadyathā | audumbarapuṣpasamam | missing ... saṃyyathīdaṃ | bale mahābale | jvale | mahājvale | jvalite | ukke mukke | sampade | mahāsampade | tapane | mahātapane svāhā | saṃyyathedam | aṇḍe maṇḍe | kṣame | mahākṣame | varado | anado | kule | saha svāhā || saṃyyathīdam | aṭṭe | vaṭe | ṭhakke | ṭharakke | ṭake | vare va kosi | mahākosi | ili mili raurave | mahāraurave timi | bhūtaṃgame | mahābhūtaṃgame | parāyaṇe | ghasi | mahamati | ghasi svāhā | tadyathā | akkile | vakkile | rule | auhani | mohani | stambhani | jambhani | svāhā",
       "sourceApiId": "SA_K12_Āgama_Mahādhāraṇī",
       "crossRefs": {
         "cudlMsIds": [
@@ -2434,7 +2434,7 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
           "textIast": "[40] [siddham] evaṃ mayā śrutam ekasmin samaye bhagavān sukhāvatyāṃ viharati sma | a[tha] khalu bhagavān mahāśriyaṃ dṛṣṭvā mañjuśriyam āryāvalokiteśvaraṃ ca bodhisattvaṃ mahāsattvam etad avocat | yaḥ khalu punar mañjuśrīr mahāśriyo devatāyā nāmadvādaśakaṃ jñāsyati | bhikṣur vā | bhikṣuṇī vā | upāsako vā | upāsikā vā | anyo vā yaḥ kaścid dhārayiṣyati vācayiṣyati | likhiṣyati | likhā[32v]payiṣyati | na tasya dāridryabhayaṃ bhaviṣyati | dāridrya[ṃ] prahāya āḍhyo bhaviṣyati | atha khalu bhagavān mahāśriyo devatāyā nāmadvādaśakaṃ bhāṣate sma | tadyathā oṃ lakṣmīḥ | śrīḥ | padmamālinī dhanādhipatiḥ | gaurī mahāyaśā padmanetrī | karttrī mahādyutiḥ | annadāyinī | ratnaprabhā | mahāśrīś ceti | atra mantrapadā[ḥ/ni | jini 2 gli]ni 2 kāyaviśodhani | vāgviśodhani | manaḥsaṃśodhani | sisi sisi | nimi 2 alakṣmīṃ me nāśaya svāhā || trijaptā kartavyā || +++[=yaś co?]ccārayiṣyati | tasya sarve pratipakṣā vināśaṃ yāsyanti | subhagaś ca bhaviṣyati | rājadarśane vācayitavyaḥ | rājā tasya vaśo bhaviṣyati | putrasaṃjñāṃ ca dadāti yat kathayati tat karoti | satatajāpena mahābrahmā āgacchati | āgatya ca yam icchati taṃ varaṃ dadāti | idam avocad bhagavān [āttamanā ma][33r][ñju]śrīr āryāvalokiteśvaraś ca bodhisattvo mahāsattvaḥ sā ca sarvāvatī parṣat sadevamānuṣāsuragandharvaś ca loko bhagavato bhāṣitam abhyanandann iti || || āryamahāśrīnāmadhāraṇī samāptā || ||"
         }
       ],
-      "extractedMantraIast": "namas tārāyai || evaṃ mayā śrutam ekasmi n samaye bhagavān sukhāvatyāṃ viharati sma | atha khalu bhagavān mahāśriyaṃ dṛṣṭvā mañjuśriyam āryāvalokiteśvaraṃ ca bodhisattvaṃ mahāsattva m e tad avocat | yaḥ khalu punar mañjuśrīr mahāśriyo devatāyā nāmadvādaśakaṃ jñāsyati | bhikṣur vā bhikṣuṇī vā upāsako vā upāsikā vā | anyo vā yaḥ ka ścid dhā rayiṣyati vācayiṣyati likhiṣyati likhāpayiṣyati | na tasya dāridryabhayaṃ bhaviṣyati | dāridryaṃ prahāya āḍhyo bhaviṣyati | atha khalu bhagavān mahāśri yo de vatāyā nāmadvādaśakaṃ bhāṣate sma | tadyathā oṃ lakṣmīḥ śrīḥ padmamālinī dhanādhipatiḥ gaurī mahāyaśāḥ padmanetrī kartrī ma hādyutiḥ | annadāyinī | ratna prabhā | mahāśrīś ceti | atra mantrapadāni | jini glini kāyaviśodhani vāgviśodhani manaḥsaṃśodhani | sisi sisi | nimi alakṣmīṃ me nāśaya svāhā | Mahāśrī-nāma-dhāraṇī evaṃ mayā śrutam ekasmin samaye bhagavān sukhāvatyāṃ viharati sma | a tha khalu bhagavān mahāśriyaṃ dṛṣṭvā mañjuśriyam āryāvalokiteśvaraṃ ca bodhisattvaṃ mahāsattvam etad avocat | yaḥ khalu punar mañjuśrīr mahāśriyo devatāyā nāmadvādaśakaṃ jñāsyati | bhikṣur vā | bhikṣuṇī vā | upāsako vā | upāsikā vā | anyo vā yaḥ kaścid dhārayiṣyati vācayiṣyati | likhiṣyati | likhā payiṣyati | na tasya dāridryabhayaṃ bhaviṣyati | dāridryaṃ prahāya āḍhyo bhaviṣyati | atha khalu bhagavān mahāśriyo devatāyā nāmadvādaśakaṃ bhāṣate sma | tadyathā oṃ lakṣmīḥ | śrīḥ | padmamālinī dhanādhipatiḥ | gaurī mahāyaśā padmanetrī | karttrī mahādyutiḥ | annadāyinī | ratnaprabhā | mahāśrīś ceti | atra mantrapadāḥ | ni | jini gli ni kāyaviśodhani | vāgviśodhani | manaḥsaṃśodhani | sisi sisi | nimi alakṣmīṃ me nāśaya svāhā || trijaptā kartavyā || yaś co? ccārayiṣyati | tasya sarve pratipakṣā vināśaṃ yāsyanti | subhagaś ca bhaviṣyati | rājadarśane vācayitavyaḥ | rājā tasya vaśo bhaviṣyati | putrasaṃjñāṃ ca dadāti yat kathayati tat karoti | satatajāpena mahābrahmā āgacchati | āgatya ca yam icchati taṃ varaṃ dadāti | idam avocad bhagavān āttamanā mañju śrīr āryāvalokiteśvaraś ca bodhisattvo mahāsattvaḥ sā ca sarvāvatī parṣat sadevamānuṣāsuragandharvaś ca loko bhagavato bhāṣitam abhyanandann iti || || āryamahāśrīnāmadhāraṇī samāptā",
+      "extractedMantraIast": "namas tārāyai || evaṃ mayā śrutam ekasmin samaye bhagavān sukhāvatyāṃ viharati sma | atha khalu bhagavān mahāśriyaṃ dṛṣṭvā mañjuśriyam āryāvalokiteśvaraṃ ca bodhisattvaṃ mahāsattva m e tad avocat | yaḥ khalu punar mañjuśrīr mahāśriyo devatāyā nāmadvādaśakaṃ jñāsyati | bhikṣur vā bhikṣuṇī vā upāsako vā upāsikā vā | anyo vā yaḥ ka ścid dhā rayiṣyati vācayiṣyati likhiṣyati likhāpayiṣyati | na tasya dāridryabhayaṃ bhaviṣyati | dāridryaṃ prahāya āḍhyo bhaviṣyati | atha khalu bhagavān mahāśri yo de vatāyā nāmadvādaśakaṃ bhāṣate sma | tadyathā oṃ lakṣmīḥ śrīḥ padmamālinī dhanādhipatiḥ gaurī mahāyaśāḥ padmanetrī kartrī ma hādyutiḥ | annadāyinī | ratna prabhā | mahāśrīś ceti | atra mantrapadāni | jini glini kāyaviśodhani vāgviśodhani manaḥsaṃśodhani | sisi sisi | nimi alakṣmīṃ me nāśaya svāhā | Mahāśrī-nāma-dhāraṇī evaṃ mayā śrutam ekasmin samaye bhagavān sukhāvatyāṃ viharati sma | a tha khalu bhagavān mahāśriyaṃ dṛṣṭvā mañjuśriyam āryāvalokiteśvaraṃ ca bodhisattvaṃ mahāsattvam etad avocat | yaḥ khalu punar mañjuśrīr mahāśriyo devatāyā nāmadvādaśakaṃ jñāsyati | bhikṣur vā | bhikṣuṇī vā | upāsako vā | upāsikā vā | anyo vā yaḥ kaścid dhārayiṣyati vācayiṣyati | likhiṣyati | likhā payiṣyati | na tasya dāridryabhayaṃ bhaviṣyati | dāridryaṃ prahāya āḍhyo bhaviṣyati | atha khalu bhagavān mahāśriyo devatāyā nāmadvādaśakaṃ bhāṣate sma | tadyathā oṃ lakṣmīḥ | śrīḥ | padmamālinī dhanādhipatiḥ | gaurī mahāyaśā padmanetrī | karttrī mahādyutiḥ | annadāyinī | ratnaprabhā | mahāśrīś ceti | atra mantrapadāḥ | ni | jini gli ni kāyaviśodhani | vāgviśodhani | manaḥsaṃśodhani | sisi sisi | nimi alakṣmīṃ me nāśaya svāhā || trijaptā kartavyā || yaś co ccārayiṣyati | tasya sarve pratipakṣā vināśaṃ yāsyanti | subhagaś ca bhaviṣyati | rājadarśane vācayitavyaḥ | rājā tasya vaśo bhaviṣyati | putrasaṃjñāṃ ca dadāti yat kathayati tat karoti | satatajāpena mahābrahmā āgacchati | āgatya ca yam icchati taṃ varaṃ dadāti | idam avocad bhagavān āttamanā mañju śrīr āryāvalokiteśvaraś ca bodhisattvo mahāsattvaḥ sā ca sarvāvatī parṣat sadevamānuṣāsuragandharvaś ca loko bhagavato bhāṣitam abhyanandann iti || || āryamahāśrīnāmadhāraṇī samāptā",
       "sourceApiId": "SA_K12_Āgama_Mahāśrīnāmadvādaśaka_Hidas",
       "crossRefs": {
         "cudlMsIds": [
@@ -2882,7 +2882,7 @@ export const DB7_CUDL_HIDAS_CORPUS: Db7CudlHidasCorpus = {
           "textIast": "kāraṇāhāriṇaṃ bhīmasaṃveṣiṇaṃ kleśasatāriṇaṃ rūpasaṃtāriṇaṃ sūkṣmakāyamahāsthūladehaṃ vibhuṃ vyāpinaṃ dhyāyinaṃ nityam ekākṣaṇaṃ sthāyinaṃ yāyinaṃ sthāvaraṃ bhāsvaraṃ vīravīreśvaraṃ sarvabhāvena lokeśvaram || 3 ||"
         }
       ],
-      "extractedMantraIast": "namaḥ śrīcakrasamvarāya || dhīragambhīrahūṃkāraphetkārahāhāravāpūrṇasarvāmbaraṃ viśvavajrārdhacandrāṅkasacchekharaṃ dhvastamohāndhakāraṃ sutāraṃ mahāśaṃkhahāraṃ jvaladvajraghaṇṭāsanātho(?)llasa ṭha x for string spacedbāhuyugmopagūḍhādvayā ? ? ? ? svabhāva- vyañjanaiḥ saṃskṛtaṃ dharmasaṃbhoganirmāṇakāyavyāptasattvārthakṛte sthitaṃ oṃtritattvaṃ mahārāgaraktaṃ mahādveṣaduṣṭamahāmohamugdhaṃ mahālobhalubdhaṃ kṛpāśūnyatābhinnapūrvāparāntadvayatyaktalokatraye ai kakṣaṇavyāpivijñānamābhirvaśrībhavacchrīmadānandasandohasatsundaraḥ dānaśīlādisaṃśuddhaṃ bāhyāntaraṃ bhīrṇaghorāndakāraṃ jagatkāraṇaṃ",
+      "extractedMantraIast": "namaḥ śrīcakrasamvarāya || dhīragambhīrahūṃkāraphetkārahāhāravāpūrṇasarvāmbaraṃ viśvavajrārdhacandrāṅkasacchekharaṃ dhvastamohāndhakāraṃ sutāraṃ mahāśaṃkhahāraṃ jvaladvajraghaṇṭāsanātho( )llasa ṭha for string spacedbāhuyugmopagūḍhādvayā svabhāva- vyañjanaiḥ saṃskṛtaṃ dharmasaṃbhoganirmāṇakāyavyāptasattvārthakṛte sthitaṃ oṃtritattvaṃ mahārāgaraktaṃ mahādveṣaduṣṭamahāmohamugdhaṃ mahālobhalubdhaṃ kṛpāśūnyatābhinnapūrvāparāntadvayatyaktalokatraye ai kakṣaṇavyāpivijñānamābhirvaśrībhavacchrīmadānandasandohasatsundaraḥ dānaśīlādisaṃśuddhaṃ bāhyāntaraṃ bhīrṇaghorāndakāraṃ jagatkāraṇaṃ",
       "sourceApiId": "SA_T01_Vajraḍākadaṇḍakastotra_CUL",
       "crossRefs": {
         "cudlMsIds": [
@@ -3310,12 +3310,12 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "San long: Vaidya (1961) 98 -",
-              "text": "yaḥ kaścit kulaputro vā kuladuhitā vā asyāṃ gambhīrāyāṃ prajñāpāramitāyāṃ caryāṃ cartukāmaḥ, kathaṃ śikṣitavyaḥ? evam ukte āryāvalokiteśvaro bodhisattvo mahāsattvaḥ āyuṣmantaṃ śāriputram etad avocat"
+              "text": "yaḥ kaścit kulaputro vā kuladuhitā vā asyāṃ gambhīrāyāṃ prajñāpāramitāyāṃ caryāṃ cartukāmaḥ, kathaṃ śikṣitavyaḥ evam ukte āryāvalokiteśvaro bodhisattvo mahāsattvaḥ āyuṣmantaṃ śāriputram etad avocat"
             },
             {
               "lang": "Sanskrit",
               "witnessLabel": "San long: Conze (1967) 148 -",
-              "text": "yaḥ kaścit kūlaputro vā kuladuhitā vā asyāṃ gambhīrāyaṃ prajñāpāramitāyāṃ caryāṃ cartukāmas tena kathaṃ śikṣitavyam? evam ukta Ārya-avalokiteśvaro bodhisattvo mahāsattvo āyuṣmantaṃ Sāriputraṃ etad avocat"
+              "text": "yaḥ kaścit kūlaputro vā kuladuhitā vā asyāṃ gambhīrāyaṃ prajñāpāramitāyāṃ caryāṃ cartukāmas tena kathaṃ śikṣitavyam evam ukta Ārya-avalokiteśvaro bodhisattvo mahāsattvo āyuṣmantaṃ Sāriputraṃ etad avocat"
             },
             {
               "lang": "Chinese",
@@ -3675,7 +3675,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "San short: Vaidya (1961)",
-              "text": "bodhisattvasya(ś ca?) prajñāpāramitām āśritya viharati cittāvaraṇaḥ"
+              "text": "bodhisattvasya prajñāpāramitām āśritya viharati cittāvaraṇaḥ"
             },
             {
               "lang": "Sanskrit",
@@ -4720,7 +4720,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Matsuda 1v1 - 3r4",
-              "text": "tatra khalu bhagavā (n anekaśatasahasrayā parṣadā parivṛtaḥ puraskṛto) dharmaṃ deśayati sma | yad uta dharmāṇāṃ nirvikalpatām ārabhya"
+              "text": "tatra khalu bhagavān anekaśatasahasrayā parṣadā parivṛtaḥ puraskṛto dharmaṃ deśayati sma | yad uta dharmāṇāṃ nirvikalpatām ārabhya"
             },
             {
               "lang": "Tibetan",
@@ -4804,7 +4804,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Matsuda 1v1 - 3r4",
-              "text": "tasya tāni pari (varjayataḥ tadanyāni tattvanirūpaṇavikalpanimittāni samudācaranty āmukhībhavanty ābhāsagamanayogena"
+              "text": "tasya tāni pari"
             },
             {
               "lang": "Tibetan",
@@ -4909,7 +4909,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Matsuda 1v1 - 3r4",
-              "text": "tad yathā kulaputrā ekaghanasāramayasya pāṣāṇaparvatasyādhastān mahānānāratnaparipūrṇanidhiḥ syād (|) bhāsurāṇāṃ vicitrāṇāṃ mahācintāmaṇiratnānāṃ | yad uta rūpyaratnasya vā | suvarṇaratnasya vā | (aśmagarbhanānāratnasya vā"
+              "text": "tad yathā kulaputrā ekaghanasāramayasya pāṣāṇaparvatasyādhastān mahānānāratnaparipūrṇanidhiḥ syād bhāsurāṇāṃ vicitrāṇāṃ mahācintāmaṇiratnānāṃ | yad uta rūpyaratnasya vā | suvarṇaratnasya vā"
             },
             {
               "lang": "Tibetan",
@@ -5073,13 +5073,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 20,
           "sectionRef": "§20",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "Dun Ch 1r1 - 1r133",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid aaf- - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=727",
@@ -5995,7 +5989,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Liland (2025)",
-              "text": "Bhagavanen Kṛṣṇācala kysset bhagavai Dveṣavajī intenst, holdt om henne, og sa"
+              "text": "Bhagavanen Kṛṣṇācala kysset bhagavai Dveṣavajī intenst, holdt oṃ henne, og sa"
             }
           ]
         },
@@ -6028,13 +6022,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 7,
           "sectionRef": "§7",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "Liland (2025)",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid bcaaab- - -9218-eacdf Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=1264&cid=949190",
@@ -6101,7 +6089,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Vaidya (1960) 233,1 - 235,1",
-              "text": "atha khalu bhaiṣajyarājo bodhisattvo mahāsattva utthāyāsanād ekāṃsam uttarāsaṅgaṃ kṛtvā dakṣiṇaṃ jānumaṇḍalaṃ pṛthivyāṃ pratiṣṭhāpya yena bhagavāṃs tenāñjaliṃ praṇamya bhagavantam etad avocat kiyad bhagavan sa kulaputro vā kuladuhitā vā puṇyaṃ prasavet, ya imaṃ saddharmapuṇḍarīkaṃ dharmaparyāyaṃ dhārayet, kāyagataṃ vā pustakagataṃ vā kṛtvā?"
+              "text": "atha khalu bhaiṣajyarājo bodhisattvo mahāsattva utthāyāsanād ekāṃsam uttarāsaṅgaṃ kṛtvā dakṣiṇaṃ jānumaṇḍalaṃ pṛthivyāṃ pratiṣṭhāpya yena bhagavāṃs tenāñjaliṃ praṇamya bhagavantam etad avocat kiyad bhagavan sa kulaputro vā kuladuhitā vā puṇyaṃ prasavet, ya imaṃ saddharmapuṇḍarīkaṃ dharmaparyāyaṃ dhārayet, kāyagataṃ vā pustakagataṃ vā kṛtvā"
             },
             {
               "lang": "Chinese",
@@ -6903,13 +6891,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 28,
           "sectionRef": "§28",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "Kern (1884)",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid -bc- -bbf- Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=483&cid=456868",
@@ -6971,7 +6953,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 746 - 758",
-              "text": "abhiṣecanī (abhiṣecavatī"
+              "text": "abhiṣecanī"
             },
             {
               "lang": "Tibetan",
@@ -7716,7 +7698,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 4234 - 4387",
-              "text": "hotā (hotṛ"
+              "text": "hotā"
             },
             {
               "lang": "Tibetan",
@@ -8834,7 +8816,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 4234 - 4387",
-              "text": "sarvatathāgatasamājādhiṣṭāna (sarvatathāgatasamayādhiṣṭānajñānamudrā"
+              "text": "sarvatathāgatasamājādhiṣṭāna"
             },
             {
               "lang": "Tibetan",
@@ -9317,7 +9299,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 4234 - 4387",
-              "text": "sumbhaḥ (śumbha"
+              "text": "sumbhaḥ"
             },
             {
               "lang": "Tibetan",
@@ -9338,7 +9320,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 4234 - 4387",
-              "text": "nisumbhaḥ (niśumbyaḥ"
+              "text": "nisumbhaḥ"
             },
             {
               "lang": "Tibetan",
@@ -9569,7 +9551,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 4234 - 4387",
-              "text": "kuśapavitradhārakaḥ (kuśapavitradharakaḥ"
+              "text": "kuśapavitradhārakaḥ"
             },
             {
               "lang": "Tibetan",
@@ -9737,7 +9719,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
             {
               "lang": "Sanskrit",
               "witnessLabel": "Mvy: Sakaki (1916-25) 4234 - 4387",
-              "text": "sruvakam (śruvakam"
+              "text": "sruvakam"
             },
             {
               "lang": "Tibetan",
@@ -11191,13 +11173,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 5,
           "sectionRef": "§5",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "17. Prajñāpāraṃitānayaśatapañcāśatikā; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid - - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=691",
@@ -11261,13 +11237,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 4,
           "sectionRef": "§4",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "19. Kauśikaprajñāpāramitā; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid abdd- - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=689",
@@ -11476,13 +11446,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 4,
           "sectionRef": "§4",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "20. Pañcaviṅśatikāprajñāpāramitāmukha; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid aae- - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=688",
@@ -11657,13 +11621,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 3,
           "sectionRef": "§3",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "21. Bhagavatī Prajñāpāramitāhṛidayā; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid - - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=697",
@@ -11869,13 +11827,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 4,
           "sectionRef": "§4",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "22. Svalpākṣaraprajñāpāramitā; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid - - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=686",
@@ -11954,13 +11906,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 4,
           "sectionRef": "§4",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "23. Ekākṣarīmātānāmasarvatathāgataprajñāpāramitā; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid - - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=685",
@@ -12108,13 +12054,7 @@ export const DB8_POLYGLOTTA_CORPUS: Db8PolyglottaCorpus = {
         {
           "rowIndex": 7,
           "sectionRef": "§7",
-          "cells": [
-            {
-              "lang": "Sanskrit",
-              "witnessLabel": "25. Prajñāpāramitānāmāṣṭaśataka; śer rab sna tshogs ka",
-              "text": "Permanent link http: || www.hf.uio.no | common | apps | permlink | permlink.php?app polyglotta context ctext uid - - - - Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages ( tr IA ).click(function() return false; ); ( tr lang ).click(function() return false; ); ( tr img ).click(function() return false; ); ( diacbutton ).click(function() else return false; ); ( diacbutton ).click(function() else return false; ); (' toggle container IA').click(function(e) ); (' toggle container lan').click(function(e) ); (' toggle container img').click(function(e) ); (' exa').click(function(e) ); (' diacritical sign').click(function(e) ); || Kode for å sette inn diakritiske tegn (' diacritical tbody tr td').click(function() ); ('.diacbutton').text(( ('.diacbutton').text() 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); || Lukker alle åpnede pop'uper ved klikk på siden (document).click(function"
-            }
-          ]
+          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=683",
@@ -17495,7 +17435,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa ye shes ta la la zhes bya ba'i gzungs 'gro ba thams cad yongs su sbyong ba",
       "tibetanTitleUnicode": "འཕགས་པ ye shes ta la la ཞེས་བྱ་བ'i གཟུངས 'gro ba thams cad yongs su sbyong ba",
       "extractedMantraEwts": "ki ri/ bi hu si/ bi hu si/ d+ha su d+ha su/ ha su ha su/ ha su pa ni swA hA/ de nas byang chub sems dpa' kun du bzang pos lha'i bu zla ba dang nyi ma gnyis la 'di skad ces smras so/ /kye ma rigs kyi bu dag gzungs sngags 'di ni sems can ngan yin no snyam du shes pa kho nar bya ste/ 'di la som nyi'am yid gnyis bskyed par mi bya'o/ /tad+ya thA/ d+hu na Ti/ d+hu na Ti/ ma hA d+hu na Ti/ su ru su ru swA hA/ shu kla bi sho d+ha ni/ ta ra ta ra swA hA/ dz+yo tiSh+tha dI pe/ tu ru tu ru swA hA/ pad+ma mA li ni/ sat+ya ta ra bud+d+hi/ hu ru hu ru swA hA/ sat+ya bud+d+hi/ sat+ya a ba lo ki ni/ ka ra ka ra/ ki ri ki ri swA hA/ d+ha ra na bu Ti/ a pra ti ha ta bud+d+hi/ tsu ru tsu ru swA hA/ lak+Sha Ni tsi te/ d+hU ma pa ri ha re/ hu ru hu ru/ khu ru khu ru swA hA/ d+ha ra d+ha ra/ mA d+ha ra/ d+ha ra d+ha ra/ d+ha ra yan+ti ye",
-      "extractedMantraIast": "kiri | bihusi | bihusi | dhasu dhasu | hasu hasu | hasupanisvāhā | tadya thā | dhunaṭi | dhunaṭi | mahādhunaṭi | suru suru svāhā | klaviśodhani | tara tara svāhā | jyo tiṣtha dīpe | turu turu svāhā | padma mālini | satya tara buddhi | huru huru svāhā | satya buddhi | satya abalokini | kara kara | kiri kiri svāhā | dharanabuṭi | apratihata buddhi | curu curu svāhā | lakṣa ni cite | dhūma pari hare | huru huru | khuru khuru svāhā | dhara dhara | mādhara | dhara dhara | dhara yanti ye",
+      "extractedMantraIast": "kiri | bihusi | bihusi | dhasu dhasu | hasu hasu | hasupanisvāhā | tadya thā | dhunaṭi | dhunaṭi | mahādhunaṭi | suru suru svāhā | klaviśodhani | tara tara svāhā | jyo tiṣtha dīpe | turu turu svāhā | padma mālini | satya tara buddhi | huru huru svāhā | satya buddhi | satya abalokini | kara kara | kiri kiri svāhā | dharanabuṭi | apratihata buddhi | curu curu svāhā | lakṣa nicite | dhūma parihare | huru huru | khuru khuru svāhā | dhara dhara | mādhara | dhara dhara | dhara yanti ye",
       "extractedMantraTibetan": "ki ri།  bi hu si།  bi hu si།  d+ha su d+ha su།  ha su ha su།  ha su pa ni སྭཱ་ཧཱ།  de nas བྱང་ཆུབ་སེམས་དཔའ kun du bzang pos lha'i bu zla ba dang nyi ma gnyis la 'di skad ces smras so།  ། kye ma rigs kyi bu dag གཟུངས sngags 'di ni sems can ngan yin no snyam du shes pa kho nar bya ste།  'di la som nyi'am yid gnyis bskyed par mi bya'o།  ། tad+ya thA།  d+hu na Ti།  d+hu na Ti།  མ་ཧཱ d+hu na Ti།  su ru su ru སྭཱ་ཧཱ།  shu kla bi sho d+ha ni།  ta ra ta ra སྭཱ་ཧཱ།  dz+yo tiSh+tha dI pe།  tu ru tu ru སྭཱ་ཧཱ།  པདྨ mA li ni།  sat+ya ta ra bud+d+hi།  hu ru hu ru སྭཱ་ཧཱ།  sat+ya bud+d+hi།  sat+ya a ba lo ki ni།  ka ra ka ra།  ki ri ki ri སྭཱ་ཧཱ།  d+ha ra na bu Ti།  a pra ti ha ta bud+d+hi།  tsu ru tsu ru སྭཱ་ཧཱ།  lak+Sha Ni tsi te།  d+hU ma pa ri ha re།  hu ru hu ru།  khu ru khu ru སྭཱ་ཧཱ།  d+ha ra d+ha ra།  mA d+ha ra།  d+ha ra d+ha ra།  d+ha ra yan+ti ye",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17519,7 +17459,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa tshe dang ye shes dpag tu med pa zhes bya ba theg pa chen po'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ tshe dang ye shes dpag tu med pa ཞེས་བྱ་བ ཐེག་པ་ཆེན་པོའི་མདོ",
       "extractedMantraEwts": "yi ger 'drir 'jug na de dag gi yon tan dang legs par 'gyur ba ni 'di dag go/ /o~M na mo b+ha ga ba te/ a ba ri mi ta A yur+dz+nyA na su bi nish+tsi ta te dzo rA dzA ya/ ta thA ga tA ya/ ar+ha te saM myak+saM bud+d+hA ya/ tad+ya thA/ o~M pu N+ye pu N+ye ma hA pu N+ye a pa ri mi ta pu N+ye a pa ri mi ta pu N+ya dz+nyA na saM b+ha ro pa tsi te/ o~M sarba saM skA ra pa ri shud+d+ha d+har+m+ma te ga ga na sa mut+ga te swa b+hA ba bi shud+d+he ma hA na ya pa ri bA re swA hA/ 'jam dpal de bzhin gshegs pa'i mtshan brgya rtsa brgyad po 'di dag gang la la zhig yi ger 'dri 'am yi ger 'drir 'jug gam/ glegs bam la bris te khyim na 'chang ngam klog par gyur pa de'i tshe zad pa las tshe lo brgya thub par 'gyur te/ 'di nas shi 'phos nas kyang de bzhin gshegs pa tshe dpag tu med pa'i sangs rgyas kyi zhing 'jig rten gyi khams yon tan dpag tu med pa sogs par skye bar 'gyur ro/ /o~M na mo b+ha ga ba te/ a ba ri",
-      "extractedMantraIast": "oṃ namo bhagavate | abarimita ā yurjñā nasubi niści tatejo rājāya | tathāgatāya | arha tesaṃ myaksaṃ buddhā ya | tadya thā | oṃ puṇye puṇye mahā puṇye aparimita puṇye aparimita puṇyajñānasaṃbhapacite | oṃ sarva saṃskāra pari śuddha dharmma tegaganasa mutga tesvabhābavi śuddhe mahānayaparibāresvāhā | oṃ namo bhagavate | abari",
+      "extractedMantraIast": "oṃ namo bhagavate | abarimita ā yurjñā nasubi niści tatejo rājāya | tathāgatāya | arha tesaṃ myaksaṃ buddhā ya | tadya thā | oṃ puṇye puṇye mahā puṇye aparimita puṇye aparimita puṇyajñānasaṃbhapacite | oṃ sarva saṃskāra pari śuddha dharmma tegaganasa mutga tesvabhābavi śuddhe mahānaya pari bāre svāhā | oṃ namo bhagavate | abari",
       "extractedMantraTibetan": "yi ger 'drir 'jug na de dag gi yon tan dang legs par 'gyur ba ni 'di dag go།  ། ཨོཾ ན་མོ བྷ་ག་བ་ཏེ།  a ba ri mi ta A yur+dz+nyA na su bi nish+tsi ta te dzo rA dzA ya།  ta thA ga tA ya།  ar+ha te saM myak+saM bud+d+hA ya།  tad+ya thA།  ཨོཾ pu N+ye pu N+ye མ་ཧཱ pu N+ye a pa ri mi ta pu N+ye a pa ri mi ta pu N+ya dz+nyA na saM b+ha ro pa tsi te།  ཨོཾ sarba saM skA ra pa ri shud+d+ha d+har+m+ma te ga ga na sa mut+ga te swa b+hA ba bi shud+d+he མ་ཧཱ na ya pa ri bA re སྭཱ་ཧཱ།  'jam dpal དེ་བཞིན་གཤེགས་པ'i mtshan brgya rtsa brgyad po 'di dag gang la la zhig yi ger 'dri 'am yi ger 'drir 'jug gam།  glegs bam la bris te khyim na 'chang ngam klog par gyur pa de'i tshe zad pa las tshe lo brgya thub par 'gyur te།  'di nas shi 'phos nas kyang དེ་བཞིན་གཤེགས་པ tshe dpag tu med pa'i sangs rgyas kyi zhing 'jig rten gyi khams yon tan dpag tu med pa sogs par skye bar 'gyur ro།  ། ཨོཾ ན་མོ བྷ་ག་བ་ཏེ།  a ba ri",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17591,7 +17531,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sangs rgyas bdun pa zhes bya ba theg pa chen po'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ sangs rgyas bdun pa ཞེས་བྱ་བ ཐེག་པ་ཆེན་པོའི་མདོ",
       "extractedMantraEwts": "o~M ha la ha la/ hi la hi lA ya/ na mo dza ga na mi tsa nA ya/ na mo na maHswA hA/ de nas de bzhin gshegs pa rnam par gzigs kyis byang chub sems dpa' sems dpa' chen po nam mkha'i snying po la 'di skad ces bka' stsal to/ /nam mkha'i snying po gang la la zhig rig sngags na mo bud d+hA ya/ na mo d+harmA ya/ na maHsaM g+hA ya/ oM pa tsa pa tsa pA tsa ya pA tsa ya/ sarba b+hU tA nAM/ ts+tshin+da ya/ kI la ya/ ba ra bid+yA nAM swA hA/ nam mkha'i snying po sems can thams cad la phan pa'i don dang / nad thams cad rab tu zhi bar bya ba cad la phan pa'i don dang / nad thams cad rab tu zhi bar bya ba dang / 'byung po thams cad bzlog pa'i phyir gsang sngags kyi gzhi 'di dag bka' stsal to/ /na mo bud d+hA ya/ na mo d+harmA ya/ na maHsaM g+hA ya/ oM ka la ka la/ ki li ki li/ ku lu ku lu/ ku lo t+hA d+ha",
-      "extractedMantraIast": "oṃ hala hala | hilahilāya | namojaganami canāya | namo na maḥsvā hā | namo buddhāya | namo dharmā ya | na maḥsaṃ ghāya | oṃ pacapacapācayapācaya | sarva bhūtānāṃ | cchinda ya | kīlaya | bara bidyā nāṃsvāhā | namo buddhāya | namo dharmā ya | na maḥsaṃ ghāya | oṃ kala kala | kili kili | kulu kulu | kulothādha",
+      "extractedMantraIast": "oṃ hala hala | hilahilāya | namojaganami canāya | namona maḥsvā hā | namo buddhāya | namo dharmā ya | na maḥsaṃ ghāya | oṃ paca paca pācaya pācaya | sarva bhūtānāṃ | cchinda ya | kīlaya | bara bidyā nāṃsvāhā | namo buddhāya | namo dharmā ya | na maḥsaṃ ghāya | oṃ kala kala | kili kili | kulu kulu | kulothādha",
       "extractedMantraTibetan": "ཨོཾ ha la ha la།  hi la hi lA ya།  ན་མོ dza ga na mi tsa nA ya།  ན་མོ na maHསྭཱ་ཧཱ།  de nas དེ་བཞིན་གཤེགས་པ rnam par gzigs kyis བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po nam mkha'i སྙིང་པོ la 'di skad ces bka' stsal to།  ། nam mkha'i སྙིང་པོ gang la la zhig རིག་སྔགས ན་མོ bud d+hA ya།  ན་མོ d+harmA ya།  na maHsaM g+hA ya།  ཨོཾ pa tsa pa tsa pA tsa ya pA tsa ya།  sarba b+hU tA nAM།  ts+tshin+da ya།  kI la ya།  ba ra bid+yA nAM སྭཱ་ཧཱ།  nam mkha'i སྙིང་པོ sems can thams cad la phan pa'i don dang །  nad thams cad rab tu zhi bar bya ba cad la phan pa'i don dang །  nad thams cad rab tu zhi bar bya ba dang །  'byung po thams cad bzlog pa'i phyir གསང་སྔགས kyi gzhi 'di dag bka' stsal to།  ། ན་མོ bud d+hA ya།  ན་མོ d+harmA ya།  na maHsaM g+hA ya།  ཨོཾ ka la ka la།  ki li ki li།  ku lu ku lu།  ku lo t+hA d+ha",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17639,7 +17579,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sangs rgyas kyi snying po zhes bya ba'i gzungs kyi 72b2(gzungs): chos kyi rnam grangs",
       "tibetanTitleUnicode": "འཕགས་པ sangs rgyas kyi སྙིང་པོ ཞེས་བྱ་བ'i གཟུངས kyi 72b2(གཟུངས): chos kyi rnam grangs",
       "extractedMantraEwts": "sho ka a pa ga te swA hA/ bcom ldan 'das kyis sangs rgyas kyi snying po'i gzungs kyi chos kyi rnam grangs 'di bshad ma thag tu ri dang gnas su bcas pa dang / tshal rnam pa drug tu g.yos/ stong gsum gyi stong chen po'i 'jig rten gyi khams kyi sa yang g.yos/",
-      "extractedMantraIast": "śoka apagatesvāhā | chalpadrugtug.yos",
+      "extractedMantraIast": "śoka apaga tesvāhā | chalpadrugtug.yos",
       "extractedMantraTibetan": "sho ka a pa ga te སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyis sangs rgyas kyi སྙིང་པོ'i གཟུངས kyi chos kyi rnam grangs 'di bshad ma thag tu ri dang gnas su bcas pa dang །  tshal rnam pa drug tu g.yos།  stong gsum gyi stong chen po'i 'jig rten gyi khams kyi sa yang g.yos།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17711,7 +17651,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa tsan+dan gyi yan lag ces bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ tsan+dan gyi yan lag ces bya ba'i གཟུངས",
       "extractedMantraEwts": "tsi rA te/ ma rI tsI ki/ duR+da me/ dur dAn+te/ du ra nu pra biSh+Te/ tsan+da nAM ga dze/ sa man+ta pa ri sho d+ha ni/ bi shud+d+ha shI le/ tsa ri tra ba ti/ an tse d+ya pra ti b+hA ne/ sarba bud+d+ha a d+hiSh+Thi te/ b+ha ga ba te/ pA pak+Sha ye/ A shA me pa ri pU ra ya swA hA/ rigs",
-      "extractedMantraIast": "cirā te | marīcīki | durda me | dur dānte | duranupra biṣṭe | canda nāṃgaje | sa manta pariśodhani | vi śuddha śīle | caritrabati | ancedya pratibhāne | sarva buddha a dhiṣṭhi te | bhagavate | pā pakṣa ye | āśāmeparipūrayasvāhā | rigs",
+      "extractedMantraIast": "cirāte | marīcīki | durda me | dur dānte | duranupra biṣṭe | canda nāṃgaje | sa manta pariśodhani | vi śuddha śīle | caritrabati | ancedya pratibhāne | sarva buddha a dhiṣṭhi te | bhagavate | pā pakṣa ye | āśāme pari pūraya svāhā | rigs",
       "extractedMantraTibetan": "tsi rA te།  ma rI tsI ki།  duR+da me།  dur dAn+te།  du ra nu pra biSh+Te།  tsan+da nAM ga dze།  sa man+ta pa ri sho d+ha ni།  bi shud+d+ha shI le།  tsa ri tra ba ti།  an tse d+ya pra ti b+hA ne།  sarba bud+d+ha a d+hiSh+Thi te།  བྷ་ག་བ་ཏེ།  pA pak+Sha ye།  A shA me pa ri pU ra ya སྭཱ་ཧཱ།  rigs",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17759,7 +17699,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa dbang bskur ba zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ dbang bskur ba ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "kyang bcos nas gtan la phab pa/ / @#/ /de bzhin gshegs pa dgra bcom pa yang dag par rdzogs pa'i sangs rgyas shAkya thub pa la phyag 'tshal lo/ /tad+ya thA/ o~M mu ni mu ni ma hA mu na ye swA hA/ lan cig ka la ka la/ ki li ki li/ bi ri bi ri/ hu ru hu ru/ bai ro tsa na ra smi sany+tso di te A gats+tsha Ar+ya A kA sha gar+b+ha ma hA kA ru Ni kA pU ra ya ha shA na/ d+ha ra ya bud+d+he bish+tsa ya na/ tsa ra tsa ra/ tsi ri tsi ri swA hA/ bton pas 'grub ste/ mtshon cha dang / me dang / bcom pa yang dag par rdzogs pa'i sangs rgyas sman gyi bla bai DUr+ya 'od kyi rgyal po la phyag 'tshal lo/ /o~M b+hai Sha dz+ye b+hai Sha dz+ye ma hA b+hai Sha dz+ye b+hai Sha dz+ya rA sa mut+ga te swA hA/ de bzhin gshegs pa sman gyi bla'i snying po'i gzungs rdzogs so// //",
-      "extractedMantraIast": "tadya thā | oṃ muni muni mahā munaye svāhā | kili kili | biri biri | huru huru | baicanarasmi sañco dite ā gaccha ārya ākāśa garbha mahākāruṇikā pūrayahaśāna | dharaya buddhe biśca yana | cara cara | ciri ciri svāhā | me | oṃ bhaiṣajye bhaiṣajye mahā bhaiṣajye bhaiṣajya rāsa mutga te svāhā",
+      "extractedMantraIast": "tadya thā | oṃ muni muni mahā munaye svāhā | kili kili | biri biri | huru huru | baicanarasmi sañco dite ā gaccha ārya ākāśa garbha mahākāruṇikā pūraya haśāna | dharaya buddhe biśca yana | cara cara | ciri ciri svāhā | me | oṃ bhaiṣajye bhaiṣajye mahā bhaiṣajye bhaiṣajya rāsa mutga tesvāhā",
       "extractedMantraTibetan": "kyang bcos nas gtan la phab pa།  །  @#།  ། དེ་བཞིན་གཤེགས་པ dgra bcom pa yang dag par rdzogs pa'i sangs rgyas shAkya thub pa la phyag 'tshal lo།  ། tad+ya thA།  ཨོཾ mu ni mu ni མ་ཧཱ mu na ye སྭཱ་ཧཱ།  lan cig ka la ka la།  ki li ki li།  bi ri bi ri།  hu ru hu ru།  bai ro tsa na ra smi sany+tso di te A gats+tsha ཨཱརྱ A kA sha gar+b+ha མ་ཧཱ kA ru Ni kA pU ra ya ha shA na།  d+ha ra ya bud+d+he bish+tsa ya na།  tsa ra tsa ra།  tsi ri tsi ri སྭཱ་ཧཱ།  bton pas 'grub ste།  mtshon cha dang །  me dang །  bcom pa yang dag par rdzogs pa'i sangs rgyas sman gyi bla bai DUr+ya 'od kyi rgyal po la phyag 'tshal lo།  ། ཨོཾ b+hai Sha dz+ye b+hai Sha dz+ye མ་ཧཱ b+hai Sha dz+ye b+hai Sha dz+ya rA sa mut+ga te སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ sman gyi bla'i སྙིང་པོ'i གཟུངས rdzogs so།  །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17783,7 +17723,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "bcom ldan 'das snang ba mtha' 87b5(gzungs): yas kyi gzungs sngags",
       "tibetanTitleUnicode": "བཅོམ་ལྡན་འདས snang ba mtha' 87b5(གཟུངས): yas kyi གཟུངས sngags",
       "extractedMantraEwts": "Ta ni/ sarba pA pa ni/ bud+d+ha a d+hiSh+ThA ni na swA hA/ 'phags pa rgyal ba'i bla ma'i gzungs rdzogs so// @#/ /rgya gar skad du/ b+ha ga bA na a mi tA b+ha d+hA ra NI man+t+ra/ bod skad du/ bcom ldan 'das snang ba mtha' mi ta ga ga na kIrti ka re sarba kle shak+Sha yaM ka ri swA hA/ gzungs 'di'i yon tan ni bskal pa brgya stong du bsags pa'i las kyi sgrib pa yang 'di lan gsum bzlas brjod byas na sgrib pa de rnams zad par 'gyur ro/ /lan nyi shu rtsa gcig bzlas na rtsa ba bzhi'i ltung du hi ke swA hA/ lus la nad byung ba'am/ nad khong skams su gyur kyang rung ste/ lan nyi shu rtsa gcig bsngags te/ bsil yab kyis de la g.yabs na nad med par 'gyur ro/ /gzungs sngags de gsungs ma thag tu 'khor thams cad yi rangs te/",
-      "extractedMantraIast": "ṭani | sarva pāpa ni | buddha a dhiṣṭhā ninasvāhā | bhagabāna amitābha dhāraṇī mantra",
+      "extractedMantraIast": "ṭani | sarva pāpani | buddha a dhiṣṭhā ninasvāhā | bhagabāna amitābha dhāraṇī mantra",
       "extractedMantraTibetan": "Ta ni།  sarba pA pa ni།  bud+d+ha a d+hiSh+ThA ni na སྭཱ་ཧཱ།  འཕགས་པ rgyal ba'i bla ma'i གཟུངས rdzogs so།  @#།  ། rgya gar skad du།  b+ha ga bA na a mi tA b+ha དྷཱ་ར་ཎཱི man+t+ra།  bod skad du།  བཅོམ་ལྡན་འདས snang ba mtha' mi ta ga ga na kIrti ka re sarba kle shak+Sha yaM ka ri སྭཱ་ཧཱ།  གཟུངས 'di'i yon tan ni bskal pa brgya stong du bsags pa'i las kyi sgrib pa yang 'di lan gsum bzlas brjod byas na sgrib pa de rnams zad par 'gyur ro།  ། lan nyi shu rtsa gcig bzlas na rtsa ba bzhi'i ltung du hi ke སྭཱ་ཧཱ།  lus la nad byung ba'am།  nad khong skams su gyur kyang rung ste།  lan nyi shu rtsa gcig bsngags te།  bsil yab kyis de la g.yabs na nad med par 'gyur ro།  ། གཟུངས sngags de gsungs ma thag tu 'khor thams cad yi rangs te།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -17831,7 +17771,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa khyad par can zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ khyad par can ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "na la se/ a na la saM b+ha be/ a na la sa ga tiM ga te swA hA/ de bzhin gshegs pa sgrib pa thams cad rnam par sel ba la phyag 'tshal lo/ /tad+ya thA/ he ma he ma/ ha ma ha ma swA hA/ de bzhin gshegs pa 'od dpag med la phyag 'tshal lo/ /tad+ya thA/ a mi tot+b+ha be/ a mi ta saM b+ha be/ a mi ta bi krAn+te/ a mi ta bi krAn+ti ka re/ a mi ta ga ga na kIrti ka re swA hA/ de bzhin gshegs pa yon tan 'byung gnas la phyag 'tshal lo/ /tad+ya thA/ ga ga na a ka ra/ ga ga na saM b+ha be/ ga ga na kIrti ka re swA hA/ de bzhin gshegs pa kun nas spos mchog la phyag 'tshal lo/ /tad+ya thA/ sa ma sa me swA hA/ de bzhin gshegs pa gzhan gyis mi thub pa'i rgyal mtshan gyis 'brug bsgrags gshegs pa la phyag 'tshal lo/ /tad+ya thA/ a sa ma sa me swA hA/ de bzhin",
-      "extractedMantraIast": "na lase | anala saṃbhave | anala sagatiṃgatesvāhā | tadya thā | he ma he ma | hama hama svāhā | tadya thā | ami totbha be | amita saṃbhave | amitabi krānte | amitabi krānti kare | amita gagana kīrti kare svāhā | tadya thā | gagana akara | gagana saṃbhave | gagana kīrti kare svāhā | tadya thā | samasame svāhā | tadya thā | asamasame svāhā | de",
+      "extractedMantraIast": "nalase | anala saṃbhave | analasa gatiṃ gate svāhā | tadya thā | he ma he ma | hama hama svāhā | tadya thā | ami totbha be | amita saṃbhave | amitabi krānte | amitabi krānti kare | amita gagana kīrti kare svāhā | tadya thā | gagana akara | gagana saṃbhave | gagana kīrti kare svāhā | tadya thā | samasame svāhā | tadya thā | asamasame svāhā | de",
       "extractedMantraTibetan": "na la se།  a na la saM b+ha be།  a na la sa ga tiM ga te སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ sgrib pa thams cad rnam par sel ba la phyag 'tshal lo།  ། tad+ya thA།  he ma he ma།  ha ma ha ma སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ 'od dpag med la phyag 'tshal lo།  ། tad+ya thA།  a mi tot+b+ha be།  a mi ta saM b+ha be།  a mi ta bi krAn+te།  a mi ta bi krAn+ti ka re།  a mi ta ga ga na kIrti ka re སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ yon tan 'byung gnas la phyag 'tshal lo།  ། tad+ya thA།  ga ga na a ka ra།  ga ga na saM b+ha be།  ga ga na kIrti ka re སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ kun nas spos mchog la phyag 'tshal lo།  ། tad+ya thA།  sa ma sa me སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ gzhan gyis mi thub pa'i rgyal mtshan gyis 'brug bsgrags gshegs pa la phyag 'tshal lo།  ། tad+ya thA།  a sa ma sa me སྭཱ་ཧཱ།  de bzhin",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18047,7 +17987,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa 'jam dpal gyi zhal nas gsungs pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ 'jam dpal gyi zhal nas gsungs pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "gsum la phyag 'tshal lo/ /'phags pa 'jam dpal la phyag 'tshal lo/ /na mo rat+na tra yA ya/ na mo b+ha ga ba te d+harma d+hA tu ni gardzi ta rA dzA ya/ ta thA ga tA ya/ ar+ha te samyak+saM bud d+hA ya/ na mo many+dzu shri ye/ ku mA ra b+hU tA ya/ tad+ya thA/ o~M dz+nyA nA lo ke/ tri rat+na paM sha saM d+hA ra Ni/ b+ha ga ba ti/ a bA yaM dA di a bA yaM dat+te me bo d+hi tsit+ta badzra pa ri pA la ya/ sa man+ta a ba b+hA se na/ ha na ha na/ sarba satwa saM ta na pa ti taM/ kle shA nuts+tshe da ya/ ba ra lak+Sha Na/ a laM kr-i ta sha rI ri/ bo d+hi sa twa shi shU pa ti pA la ya/ bud d+hA na de shA ya/ de ba/ nA ga/ yak+Sha/ ga na d+harba/ a su ra/ ga ru Da/ kin+na ra/ ma ho ra ga /ba shes+tha pA ya/ a pa yaM dad ti swA hA/ gzungs 'di'i phan yon ni lan cig brjod pas kyang bskal pa stong du las kyi sgrib pa bsags pa 'byang bar 'gyur ro/ /'chi kar yang 'phags",
-      "extractedMantraIast": "namo ratna trayāya | namo bhagavate dharma dhātu ni garji tarājāya | tathāgatāya | arha te samyaksaṃ buddhāya | namo mañju śriye | kumārabhūtāya | tadya thā | oṃ jñānā loke | tri ratna paṃśasaṃdhāraṇi | bhagavati | abāyaṃdādi abāyaṃ datte me bodhi citta vajra paripālaya | sa manta ababhāsena | hana hana | sarva satva saṃtana patitaṃ | kleśā nucche daya | bara lakṣa ṇa | alaṃkṛta śarīri | bodhisatvaśiśūpati pālaya | buddhā nade śāya | deba | nāga | yakṣa | gana dharba | asura | garuḍa | kinna ra | mahoraga | ba śestha pāya | apayaṃdadtisvāhā",
+      "extractedMantraIast": "namo ratna trayāya | namo bhagavate dharma dhātuni garji tarājāya | tathāgatāya | arha te samyaksaṃ buddhāya | namo mañju śriye | kumārabhūtāya | tadya thā | oṃ jñānā loke | tri ratna paṃśasaṃ dhāraṇi | bhagavati | abāyaṃdādi abāyaṃ datte mebodhi citta vajra paripālaya | sa manta ababhāsena | hana hana | sarva satva saṃtana patitaṃ | kleśā nucche daya | bara lakṣa ṇa | alaṃkṛta śarīri | bodhisatvaśiśūpati pālaya | buddhā nade śāya | deba | nāga | yakṣa | gana dharba | asura | garuḍa | kinna ra | mahoraga | ba śestha pāya | apayaṃ dadtisvāhā",
       "extractedMantraTibetan": "gsum la phyag 'tshal lo།  ། འཕགས་པ 'jam dpal la phyag 'tshal lo།  ། ན་མོ rat+na tra yA ya།  ན་མོ བྷ་ག་བ་ཏེ d+harma d+hA tu ni gardzi ta rA dzA ya།  ta thA ga tA ya།  ar+ha te samyak+saM bud d+hA ya།  ན་མོ many+dzu shri ye།  ku mA ra b+hU tA ya།  tad+ya thA།  ཨོཾ dz+nyA nA lo ke།  tri rat+na paM sha saM d+hA ra Ni།  b+ha ga ba ti།  a bA yaM dA di a bA yaM dat+te me bo d+hi tsit+ta བཛྲ pa ri pA la ya།  sa man+ta a ba b+hA se na།  ha na ha na།  sarba satwa saM ta na pa ti taM།  kle shA nuts+tshe da ya།  ba ra lak+Sha Na།  a laM kr-i ta sha rI ri།  bo d+hi sa twa shi shU pa ti pA la ya།  bud d+hA na de shA ya།  de ba།  nA ga།  yak+Sha།  ga na d+harba།  a su ra།  ga ru Da།  kin+na ra།  ma ho ra ga ། ba shes+tha pA ya།  a pa yaM dad ti སྭཱ་ཧཱ།  གཟུངས 'di'i phan yon ni lan cig brjod pas kyang bskal pa stong du las kyi sgrib pa bsags pa 'byang bar 'gyur ro།  ། 'chi kar yang 'phags",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18071,7 +18011,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "rje btsun 'phags pa 'jam dpal gyi shes rab dang blo 'phel ba zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "rje btsun འཕགས་པ 'jam dpal gyi shes rab dang blo 'phel ba ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "thA/ o~M a ra dze/ bi ra dze/ shud+d+he bi shud+d+he/ sho d+ha ni bi shod+ha ni/ sho d+ha ya bi sho d+ha ya/ a ma le/ bi ma le dza ya ba ti ru ru tsa la hU~M hU~M hU~M/ phaT phaT phaT swA hA/ gang zhig 'di 'dzin pa de zla ba gcig gis blo dang ldan par 'gyur ro/ /dbyangs snyan par 'gyur ro/ /gzugs nom pa 'di dag smras so/ /na mo rat+na tra yA ya/ na ma Ar+yA pa lo ki te shwa rA ya/ bo d+hi satwA ya/ ma hA satwA ya/ ma hA ka ru Ni kA ya/ tad+ya thA/ o~M sarba ban+d+ha na ts+tshe da na ka rA ya/ sarba pA ya sa mu dro ts+tsho Sha Na ka rA ya/ sarba byA d+hi pra sha ma na ka rA ya/ sarba",
-      "extractedMantraIast": "thā | oṃ araje | biraje | śuddhe vi śuddhe | śodhanibi śodha ni | śodhaya viśodhaya | amale | vimale jayabatirurucala hūṃ hūṃ hūṃ | phaṭ phaṭ phaṭ svāhā | namo ratna trayāya | nama āryā palokiteśvarāya | bodhi satvā ya | mahā satvā ya | mahākaruṇikāya | tadya thā | oṃ sarva bandha nacchedana karāya | sarva pāyasa mudrocchoṣaṇa karāya | sarva byādhipra śamana karāya | sarva",
+      "extractedMantraIast": "thā | oṃ araje | biraje | śuddhe vi śuddhe | śodhanibi śodha ni | śodhaya viśodhaya | amale | vimale jayabatirurucala hūṃ hūṃ hūṃ | phaṭ phaṭ phaṭ svāhā | namo ratna trayāya | nama āryā palokiteśvarāya | bodhi satvā ya | mahā satvā ya | mahākaruṇikāya | tadya thā | oṃ sarva bandha naccheda nakarāya | sarva pāyasa mudrocchoṣaṇa karāya | sarva byādhipraśama nakarāya | sarva",
       "extractedMantraTibetan": "thA།  ཨོཾ a ra dze།  bi ra dze།  shud+d+he bi shud+d+he།  sho d+ha ni bi shod+ha ni།  sho d+ha ya bi sho d+ha ya།  a ma le།  bi ma le dza ya ba ti ru ru tsa la ཧཱུྃ ཧཱུྃ ཧཱུྃ།  ཕཊ ཕཊ ཕཊ སྭཱ་ཧཱ།  gang zhig 'di 'dzin pa de zla ba gcig gis blo dang ldan par 'gyur ro།  ། dbyangs snyan par 'gyur ro།  ། gzugs nom pa 'di dag smras so།  ། ན་མོ rat+na tra yA ya།  na ma Ar+yA pa lo ki te shwa rA ya།  bo d+hi satwA ya།  མ་ཧཱ satwA ya།  མ་ཧཱ ka ru Ni kA ya།  tad+ya thA།  ཨོཾ sarba ban+d+ha na ts+tshe da na ka rA ya།  sarba pA ya sa mu dro ts+tsho Sha Na ka rA ya།  sarba byA d+hi pra sha ma na ka rA ya།  sarba",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18143,7 +18083,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "217b3(gzungs): 'phags pa don yod zhags pa'i snying po zhes bya ba theg pa chen po'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ don yod zhags pa'i སྙིང་པོ ཞེས་བྱ་བ ཐེག་པ་ཆེན་པོའི་མདོ",
       "extractedMantraEwts": "ya/ tad+ya thA/ o~M mu ne mu ne ma hA mu na ye swA hA/ o~M sha me sha me ma hA sha me rak+Sha rak+Sha maM sarba sa twAMsh+tsa sarba pA paM pra sha ma ne swA hA/ na maHsu pa ri kIrti ta nA mad+he yA ya shri ye/ ta thA ga tA ya/ na maHsa man+t+ra wa b+hA sa bi dzi ta saM grA ma shri ye ta thA ga tA ya/ ka la bud+d+ha d+harma pa ri pU ra NA+e ya swA hA/ na mo rat+na tra yA ya/ na mo Ar+yA ba lo ki te shwa rA ya/ bo d+hi satwA ya/ ma hA satwA ya/ ma hA kA ru Ni kA ya/ na mo ma hAs+thA ma brAp+tA ya bo d+hi satwA ya/ ma hA satwA ya/ ma hA kA ru Ni kA ya/ e b+h+yo nam skri twA/ i da mAr+yA ba lo ki te shwa ra mu khot+gir+N+Na/ a mo g+ha pA sha rA dza nA ma hri da yaM ta thA ga tA saM mu khaM b+hu Shi taM/ ma ha tAM paR+Shan+mad+h+ye a ha mi dA nI mA baR+ta yiSh+yA mi sid+d+h+yan+tu me man+t+ra pa dAHsarba kAr+yA Ni/ sarba b+ha ye b+h+yo ma ma sarba satwA nAny+tsa rak+Sha b+ha ba tu/ tad+ya thA/ o~M tsa ra tsa ra/ tsi ri tsi ri/ tsu ru tsu",
-      "extractedMantraIast": "ya | tadya thā | oṃ mune mune mahā munaye svāhā | oṃ śame śame mahā śame rakṣa rakṣa maṃ sarva sa tvāṃśca sarva pāpaṃ praśamane svāhā | na maḥsu pari kīrti tanā madhe yāyaśriye | tathāgatāya | na maḥsa mantra vabhāsabijitasaṃgrāmaśriye tathāgatāya | kala buddha dharma pari pūra ṇāe yasvāhā | namo ratna trayāya | namo āryā balokiteśvarāya | bodhi satvā ya | mahā satvā ya | mahākāruṇikāya | namoma hāsthā ma brāptā yabodhi satvā ya | mahā satvā ya | mahākāruṇikāya | ebhyonamskritvā | ida māryā balokiteśvaramu khotgirṇṇa | amoghapāśa rāja nāma hridayaṃtathāgatāsaṃmukhaṃbhuṣitaṃ | mahatāṃ parṣanmadhye ahamidānīmā barta yiṣyā mi siddhyantu me mantra pa dāḥsarba kāryāṇi | sarva bhayebhyo mama sarva satvā nāñca rakṣa bhabatu | tadya thā | oṃ cara cara | ciri ciri | curucu",
+      "extractedMantraIast": "ya | tadya thā | oṃ mune mune mahā munaye svāhā | oṃ śame śame mahā śame rakṣa rakṣa maṃ sarva sa tvāṃśca sarva pāpaṃ praśamane svāhā | na maḥsu pari kīrti tanā madhe yāyaśriye | tathāgatāya | na maḥsa mantra vabhāsabijitasaṃgrāmaśriye tathāgatāya | kala buddha dharma pari pūra ṇāe yasvāhā | namo ratna trayāya | namo āryā balokiteśvarāya | bodhi satvā ya | mahā satvā ya | mahākāruṇikāya | namoma hāsthā ma brāptā yabodhi satvā ya | mahā satvā ya | mahākāruṇikāya | ebhyonamskritvā | ida māryā balokiteśvaramu khotgirṇṇa | amoghapāśa rājanā mahridayaṃtathāgatāsaṃmukhaṃbhuṣitaṃ | mahatāṃ parṣanmadhye ahamidānīmā barta yiṣyā mi siddhyantu me mantra pa dāḥsarba kāryāṇi | sarva bhayebhyo mama sarva satvā nāñca rakṣa bhabatu | tadya thā | oṃ cara cara | ciri ciri | curucu",
       "extractedMantraTibetan": "ya།  tad+ya thA།  ཨོཾ mu ne mu ne མ་ཧཱ mu na ye སྭཱ་ཧཱ།  ཨོཾ sha me sha me མ་ཧཱ sha me rak+Sha rak+Sha maM sarba sa twAMsh+tsa sarba pA paM pra sha ma ne སྭཱ་ཧཱ།  na maHsu pa ri kIrti ta nA mad+he yA ya shri ye།  ta thA ga tA ya།  na maHsa man+t+ra wa b+hA sa bi dzi ta saM grA ma shri ye ta thA ga tA ya།  ka la bud+d+ha d+harma pa ri pU ra NA+e ya སྭཱ་ཧཱ།  ན་མོ rat+na tra yA ya།  ན་མོ Ar+yA ba lo ki te shwa rA ya།  bo d+hi satwA ya།  མ་ཧཱ satwA ya།  མ་ཧཱ kA ru Ni kA ya།  ན་མོ མ་ཧཱs+thA ma brAp+tA ya bo d+hi satwA ya།  མ་ཧཱ satwA ya།  མ་ཧཱ kA ru Ni kA ya།  e b+h+yo nam skri twA།  i da mAr+yA ba lo ki te shwa ra mu khot+gir+N+Na།  a mo g+ha pA sha rA dza nA ma hri da yaM ta thA ga tA saM mu khaM b+hu Shi taM།  ma ha tAM paR+Shan+mad+h+ye a ha mi dA nI mA baR+ta yiSh+yA mi sid+d+h+yan+tu me man+t+ra pa dAHsarba kAr+yA Ni།  sarba b+ha ye b+h+yo ma ma sarba satwA nAny+tsa rak+Sha b+ha ba tu།  tad+ya thA།  ཨོཾ tsa ra tsa ra།  tsi ri tsi ri།  tsu ru tsu",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18191,7 +18131,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa don yod zhags pa'i pha rol tu phyin pa drug yongs su rdzogs par byed pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ don yod zhags pa'i pha rol tu phyin pa drug yongs su rdzogs par byed pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "la phyag 'tshal lo/ /dus gsum du gshegs shing bzhugs pa'i de bzhin gshegs pa thams cad la phyag 'tshal lo/ /byang chub sems dpa' sems dpa' chen po snying rje chen po dang ldan pa 'phags pa spyan ras gzigs dbang phyug la phyag 'tshal lo/ /o~M a mo g+ha pA sha ma hA dA na pA ra mi tA pA ri pU ra ya hU~M/ da ra da ra/ bi bad+hi/ bi tsi traiH/ sarba satwA u pa b+ho ga /sarba ta thA ga ta/ ma hA dA na pU dza me g+ha pra brta ya/ ta ra ta ra/ tA ra ya ma hA pad+ma ma Ni hU~M phaT swA hA/ 'di ni don yod pa'i zhags pa'i sbyin pa'i pha rol tu phyin pa'i snying po thams cad la phyag 'tshal lo/ /byang chub sems dpa' sems dpa' chen po snying rje chen po dang ldan pa 'phags pa spyan ras gzigs dbang phyug la phyag 'tshal lo/ /o~M a mo g+ha shI la/ saM b+ha ra saM b+ha ra/ b+ha ra b+ha ra/ ma hA shud+d+ha sa twa pad+ma bi",
-      "extractedMantraIast": "oṃ amoghapāśa mahā dānapāramitā pāripūraya hūṃ | dara dara | bi badhi | bicitraiḥ | sarva satvā upa bhoga | sarva tathāgata | mahādānapūjameghaprabrtaya | tara tara | tāraya mahā padma maṇi hūṃ phaṭ svāhā | oṃ amogha śīla | saṃbhara saṃbhara | bhara bhara | mahā śuddha satva padma bi",
+      "extractedMantraIast": "oṃ amoghapāśa mahā dānapāramitā pāri pūraya hūṃ | dara dara | bi badhi | bicitraiḥ | sarva satvā upabhoga | sarva tathāgata | mahādānapūjameghaprabrtaya | tara tara | tāraya mahā padma maṇi hūṃ phaṭ svāhā | oṃ amogha śīla | saṃbhara saṃbhara | bhara bhara | mahā śuddha satva padma bi",
       "extractedMantraTibetan": "la phyag 'tshal lo།  ། dus gsum du gshegs shing bzhugs pa'i དེ་བཞིན་གཤེགས་པ thams cad la phyag 'tshal lo།  ། བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po snying rje chen po dang ldan pa འཕགས་པ spyan ras gzigs dbang phyug la phyag 'tshal lo།  ། ཨོཾ a mo g+ha pA sha མ་ཧཱ dA na pA ra mi tA pA ri pU ra ya ཧཱུྃ།  da ra da ra།  bi bad+hi།  bi tsi traiH།  sarba satwA u pa b+ho ga ། sarba ཏ་ཐཱ་ག་ཏ།  མ་ཧཱ dA na pU dza me g+ha pra brta ya།  ta ra ta ra།  tA ra ya མ་ཧཱ པདྨ ma Ni ཧཱུྃ ཕཊ སྭཱ་ཧཱ།  'di ni don yod pa'i zhags pa'i sbyin pa'i pha rol tu phyin pa'i སྙིང་པོ thams cad la phyag 'tshal lo།  ། བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po snying rje chen po dang ldan pa འཕགས་པ spyan ras gzigs dbang phyug la phyag 'tshal lo།  ། ཨོཾ a mo g+ha shI la།  saM b+ha ra saM b+ha ra།  b+ha ra b+ha ra།  མ་ཧཱ shud+d+ha sa twa པདྨ bi",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18215,7 +18155,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa kun du bzang po zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ kun du bzang po ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "satwA ya/ ma hA kA ru Ni kA ya/ sa mr-i dAn+tu mAM/ sa man+ta b+ha dra d+hA ra NI swA hA/ gzungs 'di thos ma thag tu byang chub sems dpa' bye ba phrag dgu bcu rtsa gnyis po de dag gis dpa' bar 'gro ba'i ting nge 'dzin thob par gyur to/ /byang chub sems dpa' bo d+hi satwA ya/ ma hA satwA ya/ ma hA kA ru Ni kA ya/ tad+ya thA/ ti li ban d+hA mi/ mi li ban d+hA mi/ tsi li mi li ban d+hA mi/ sI mi ban d+hA mi/ bdag gi mtshams las su yang 'da' bar ma gyur cig swA hA/ chu la lan nyi shu rtsa gcig yongs su bzlas te phyogs bcur b+ha ga bA na/ Ar+ya a ba lo ki te shwa ra ya swA hA/ 'di ni bdag gi snying po bshad pa ste/ des bdag 'gugs par 'gyur ro/ /de'i 'og tu zla ba yar gyi ngo'i tshes brgyad nas bzung ste nya'i bar du lan brgya rtsa brgyad bzlas brjod bgyis te dus gsum du bzlas brjod bgyi/ dus gsum",
-      "extractedMantraIast": "satvā ya | mahākāruṇikāya | samṛ dāntu māṃ | sa manta bhadra dhāraṇī svāhā | mahā satvā ya | mahākāruṇikāya | tadya thā | tilibandhāmi | milibandhāmi | cilimilibandhāmi | sīmibandhāmi | ārya avalokiteśvara yasvāhā",
+      "extractedMantraIast": "satvā ya | mahākāruṇikāya | samṛ dāntu māṃ | sa manta bhadra dhāraṇī svāhā | mahā satvā ya | mahākāruṇikāya | tadya thā | tilibandhāmi | milibandhāmi | cilimilibandhāmi | sīmibandhāmi | ārya avalokiteśvaraya svāhā",
       "extractedMantraTibetan": "satwA ya།  མ་ཧཱ kA ru Ni kA ya།  sa mr-i dAn+tu mAM།  sa man+ta b+ha dra དྷཱ་ར་ཎཱི སྭཱ་ཧཱ།  གཟུངས 'di thos ma thag tu བྱང་ཆུབ་སེམས་དཔའ bye ba phrag dgu bcu rtsa gnyis po de dag gis dpa' bar 'gro ba'i ting nge 'dzin thob par gyur to།  ། བྱང་ཆུབ་སེམས་དཔའ bo d+hi satwA ya།  མ་ཧཱ satwA ya།  མ་ཧཱ kA ru Ni kA ya།  tad+ya thA།  ti li ban d+hA mi།  mi li ban d+hA mi།  tsi li mi li ban d+hA mi།  sI mi ban d+hA mi།  bdag gi mtshams las su yang 'da' bar ma gyur cig སྭཱ་ཧཱ།  chu la lan nyi shu rtsa gcig yongs su bzlas te phyogs bcur b+ha ga bA na།  ཨཱརྱ a ba lo ki te shwa ra ya སྭཱ་ཧཱ།  'di ni bdag gi སྙིང་པོ bshad pa ste།  des bdag 'gugs par 'gyur ro།  ། de'i 'og tu zla ba yar gyi ngo'i tshes brgyad nas bzung ste nya'i bar du lan brgya rtsa brgyad bzlas brjod bgyis te dus gsum du bzlas brjod bgyi།  dus gsum",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18239,7 +18179,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa nI la kaN+Tha zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ nI la kaN+Tha ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "muny+tsa/ ma hAT+Ta T+Ta hA sa/ e h+ye hi b+ho b+ho ma hA sid+d+ha/ yo gI shwa ra/ b+ha Na b+ha Na/ bA tsa na/ sA d+ha ya sA d+ha ya/ bi d+yA na/ sma ra sma ra twaM b+ha ga paM taM/ lo kA nu pi lo ki taM/ ta thA ga ta taM/ de hi de hi/ me daR+sha na kA ma s+ya/ daR+sha naM pra sA d+hA ya me swA hA/ sid+d+hA ya swA hA/ ma hA sid+d+hA ya swA hA/ sid+d+ha yo gI shwa rA ya swA hA/ nI la kaN+ThA ya swA hA/ bA rA ha mu khA ya swA hA/ sing ha mu khA ya swA hA/ ma hA na ra sing ha mu khA ya swA hA/ badzra ha stA ya swA hA/ ma hA badzra ha stA ya swA hA/ sid+d+hi bid+yA d+ha rA ya swA hA/ ma hA sid+d+ha bid+yA d+ha rA ya swA hA/ pad+ma ha stA ya swA hA/ ma hA pad+ma ha stA ya swA hA/ kr-iSh+Na sarba kr-i ta ya dz+nyo d+ha ra bI tA ya swA hA/ ma hA mA la mu ku Ta d+ha rA ya swA hA/ tsakrA yu d+ha d+ha rA ya swA hA/ shad+kha shab+da niR+NA da na ka rA ya swA hA/ bo d+ha na ka rA ya swA hA/ bA ma s+thi ta kan+d+ha de sha kr-iSh+Na dzi nA ya swA hA/",
-      "extractedMantraIast": "muñca | ma hāṭṭa ṭṭahāsa | ehyehibhobhomahā siddha | yogīśvara | bhaṇa bhaṇa | bācana | sādhaya sādhaya | vidyā na | smarasmaratvaṃbhagapaṃtaṃ | lokānupilokitaṃ | tathāgatataṃ | dehi dehi | me darśa na kāmasya | darśa naṃprasādhāyamesvāhā | siddhā yasvāhā | mahā siddhā yasvāhā | siddha yogīśvarāyasvāhā | nīla kaṇṭhā yasvāhā | bārāhamukhāyasvāhā | siṅhamukhāyasvāhā | mahānarasiṅhamukhāyasvāhā | vajra hastāya svāhā | mahā vajra hastāya svāhā | siddhi bidyā dharāya svāhā | mahā siddha bidyā dharāya svāhā | padma hastāya svāhā | mahā padma hastāya svāhā | kṛṣṇa sarva kṛtayajñodharabītāyasvāhā | mahā māla mukuṭa dharāya svāhā | cakrā yudhadharāyasvāhā | śadkha śabda nirṇā danakarāyasvāhā | bodhana karāya svāhā | bāmasthita kandha deśa kṛṣṇa jināya svāhā",
+      "extractedMantraIast": "muñca | ma hāṭṭa ṭṭahāsa | ehyehibhobhomahā siddha | yogīśvara | bhaṇa bhaṇa | bācana | sādhaya sādhaya | vidyāna | smarasmaratvaṃbhagapaṃtaṃ | lokānupilokitaṃ | tathāgatataṃ | dehi dehi | me darśa nakāmasya | darśa naṃprasādhāyamesvāhā | siddhā yasvāhā | mahā siddhā yasvāhā | siddha yogīśvarā yasvāhā | nīla kaṇṭhā yasvāhā | bārāhamukhāyasvāhā | siṅhamukhāyasvāhā | mahānarasiṅhamukhāyasvāhā | vajra hastāya svāhā | mahā vajra hastāya svāhā | siddhi bidyā dharāya svāhā | mahā siddha bidyā dharāya svāhā | padma hastāya svāhā | mahā padma hastāya svāhā | kṛṣṇa sarva kṛtayajñodharabītāyasvāhā | mahā māla mukuṭa dharāya svāhā | cakrā yudhadharāyasvāhā | śadkha śabda nirṇā danakarāyasvāhā | bodhana karāya svāhā | bāmasthita kandha deśa kṛṣṇa jināya svāhā",
       "extractedMantraTibetan": "muny+tsa།  མ་ཧཱT+Ta T+Ta hA sa།  e h+ye hi b+ho b+ho མ་ཧཱ sid+d+ha།  yo gI shwa ra།  b+ha Na b+ha Na།  bA tsa na།  sA d+ha ya sA d+ha ya།  bi d+yA na།  sma ra sma ra twaM b+ha ga paM taM།  lo kA nu pi lo ki taM།  ཏ་ཐཱ་ག་ཏ taM།  de hi de hi།  me daR+sha na kA ma s+ya།  daR+sha naM pra sA d+hA ya me སྭཱ་ཧཱ།  sid+d+hA ya སྭཱ་ཧཱ།  མ་ཧཱ sid+d+hA ya སྭཱ་ཧཱ།  sid+d+ha yo gI shwa rA ya སྭཱ་ཧཱ།  nI la kaN+ThA ya སྭཱ་ཧཱ།  bA rA ha mu khA ya སྭཱ་ཧཱ།  sing ha mu khA ya སྭཱ་ཧཱ།  མ་ཧཱ na ra sing ha mu khA ya སྭཱ་ཧཱ།  བཛྲ ha stA ya སྭཱ་ཧཱ།  མ་ཧཱ བཛྲ ha stA ya སྭཱ་ཧཱ།  sid+d+hi bid+yA d+ha rA ya སྭཱ་ཧཱ།  མ་ཧཱ sid+d+ha bid+yA d+ha rA ya སྭཱ་ཧཱ།  པདྨ ha stA ya སྭཱ་ཧཱ།  མ་ཧཱ པདྨ ha stA ya སྭཱ་ཧཱ།  kr-iSh+Na sarba kr-i ta ya dz+nyo d+ha ra bI tA ya སྭཱ་ཧཱ།  མ་ཧཱ mA la mu ku Ta d+ha rA ya སྭཱ་ཧཱ།  tsakrA yu d+ha d+ha rA ya སྭཱ་ཧཱ།  shad+kha shab+da niR+NA da na ka rA ya སྭཱ་ཧཱ།  bo d+ha na ka rA ya སྭཱ་ཧཱ།  bA ma s+thi ta kan+d+ha de sha kr-iSh+Na dzi nA ya སྭཱ་ཧཱ།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18263,7 +18203,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa spyan ras gzigs 232b1(gzungs): dbang phyug ha ya grI ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ spyan ras gzigs 232b1(གཟུངས): dbang phyug ha ya grI ba'i གཟུངས",
       "extractedMantraEwts": "me man+t+ra ba dA ni swA hA/ 'phags pa nI la kaN+Tha'i gzungs rdzogs so// @##/ /rgya gar skad du/ Ar+ya a ba lo ki te shwa ra ha ya grI ba d+hA ra NI/ bod skad du/ 'phags pa spyan ras gzigs ku be ra/ a su ren+d+ra/ ma tr-i ga Na/ na ma skri taM/ badzra khu ra sa hi yaM/ ha ya grI ba pra h+ma/ pa ra ma hr-i da ya/ ma brta yiSh+yA mi/ a ba pra me yAr+ha sa d+ha kaM/ a ba h+yaM/ arba b+hU tA nAM/ sarba bi g+h+na bi nA ya kaM/ a mo g+haM/ sarba karma NaM/ bi shA nany+tsa bi nA ya kaM/ tad+ya thA/ o~M ta ru la ta ru la/ bi ta ru la bi ta ru la/ sarba bi Sha g+hA ta ka/ sarba b+hU ta bi dra ba ka dz+wa li ta/ a na li/ bi spu ling+ga/ aT+Ta hA sa/ ke sa ra/ a to pA/ pra bi ta ka yaM badzra khu ra ni rga ti ta/ tsa li ta bA su dA ta la/ badzrod shwa se",
-      "extractedMantraIast": "me mantra badānisvāhā | ārya avalokiteśvara hayagrība dhāraṇī | asu rendra | matṛgaṇa | namaskritaṃ | vajra khurasahiyaṃ | hayagrībaprahma | parama hṛdaya | mabrta yiṣyā mi | abaprame yārha sadhakaṃ | abahyaṃ | arba bhūtānāṃ | sarva vighnabi nāyakaṃ | amoghaṃ | sarva karma ṇaṃ | biśā nañca bināyakaṃ | tadya thā | oṃ tarula tarula | bitarula bitarula | sarva biṣaghātaka | sarva bhūtabidrabaka jvalita | anali | bispu liṅga | aṭṭa hāsa | kesara | atopā | prabitakayaṃ vajra khuranitita | calitabāsudātala | bajrod śvase",
+      "extractedMantraIast": "me mantra badānisvāhā | ārya avalokiteśvara hayagrība dhāraṇī | asu rendra | matṛgaṇa | namaskritaṃ | vajra khura sahiyaṃ | hayagrībaprahma | parama hṛdaya | mabrta yiṣyā mi | abaprame yārha sadhakaṃ | abahyaṃ | arba bhūtānāṃ | sarva vighnabi nāyakaṃ | amoghaṃ | sarva karmaṇaṃ | biśā nañca bināyakaṃ | tadya thā | oṃ tarula tarula | bitarula bitarula | sarva biṣaghātaka | sarva bhūtabidrabaka jvalita | anali | bispu liṅga | aṭṭa hāsa | kesara | atopā | prabitakayaṃ vajra khuranitita | calita bāsudātala | bajrod śvase",
       "extractedMantraTibetan": "me man+t+ra ba dA ni སྭཱ་ཧཱ།  འཕགས་པ nI la kaN+Tha'i གཟུངས rdzogs so།  @##།  ། rgya gar skad du།  ཨཱརྱ a ba lo ki te shwa ra ha ya grI ba དྷཱ་ར་ཎཱི།  bod skad du།  འཕགས་པ spyan ras gzigs ku be ra།  a su ren+d+ra།  ma tr-i ga Na།  na ma skri taM།  བཛྲ khu ra sa hi yaM།  ha ya grI ba pra h+ma།  pa ra ma hr-i da ya།  ma brta yiSh+yA mi།  a ba pra me yAr+ha sa d+ha kaM།  a ba h+yaM།  arba b+hU tA nAM།  sarba bi g+h+na bi nA ya kaM།  a mo g+haM།  sarba karma NaM།  bi shA nany+tsa bi nA ya kaM།  tad+ya thA།  ཨོཾ ta ru la ta ru la།  bi ta ru la bi ta ru la།  sarba bi Sha g+hA ta ka།  sarba b+hU ta bi dra ba ka dz+wa li ta།  a na li།  bi spu ling+ga།  aT+Ta hA sa།  ke sa ra།  a to pA།  pra bi ta ka yaM བཛྲ khu ra ni rga ti ta།  tsa li ta bA su dA ta la།  badzrod shwa se",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18287,7 +18227,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa me kha la zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ me kha la ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "sarba satwA nAM/ sid+d+h+yan+tu man+t+ra pa dA ya swA hA/ 'phags pa spyan ras gzigs dbang phyug ha ya grI ba zhes bya ba'i gzungs rdzogs so// @##/ /rgya gar skad du/ Ar+ya me kha la nA ma d+hA ra NI/ shig / sdang ba thams cad zlog par gyis shig /mi dang mi ma yin pa sdig pa byed pa rnams 'tsher ma gzhug cig /sangs rgyas la phyag 'tshal lo/ /gsang sngags kyi gzhi rnams grub par gyur cig swA hA/ de la cho ga ni de bzhin gshegs su bzlog pa stsal bar bgyi'o/ /tad+ya thA/ a baT+Ta ni/ baT+Ta ni/ i bi baT+Ta ni/ tsu lu tsi li/ ur+d+ha dAn+te/ sa man+ta/ dAn+te/ ni ra muN+De/ ni mi mu ni/ zhi ba dang / bde legs su 'gyur bar bgyi'o swA hA/ sangs rgyas la phyag 'tshal lo/",
-      "extractedMantraIast": "sarva satvā nāṃ | siddhyantu mantra padāya svāhā | ārya mekhalanāma dhāraṇī | tadya thā | a baṭṭa ni | baṭṭa ni | ibi baṭṭa ni | culucili | urdha dānte | sa manta | dānte | nira muṇḍe | nimi muni | zhiba",
+      "extractedMantraIast": "sarva satvā nāṃ | siddhyantu mantra padāya svāhā | ārya mekhala nāma dhāraṇī | tadya thā | a baṭṭa ni | baṭṭa ni | ibi baṭṭa ni | culucili | urdha dānte | sa manta | dānte | nira muṇḍe | nimi muni | zhiba",
       "extractedMantraTibetan": "sarba satwA nAM།  sid+d+h+yan+tu man+t+ra pa dA ya སྭཱ་ཧཱ།  འཕགས་པ spyan ras gzigs dbang phyug ha ya grI ba ཞེས་བྱ་བ'i གཟུངས rdzogs so།  @##།  ། rgya gar skad du།  ཨཱརྱ me kha la nA ma དྷཱ་ར་ཎཱི།  shig །  sdang ba thams cad zlog par gyis shig ། mi dang mi ma yin pa sdig pa byed pa rnams 'tsher ma gzhug cig ། sangs rgyas la phyag 'tshal lo།  ། གསང་སྔགས kyi gzhi rnams grub par gyur cig སྭཱ་ཧཱ།  de la cho ga ni de bzhin gshegs su bzlog pa stsal bar bgyi'o།  ། tad+ya thA།  a baT+Ta ni།  baT+Ta ni།  i bi baT+Ta ni།  tsu lu tsi li།  ur+d+ha dAn+te།  sa man+ta།  dAn+te།  ni ra muN+De།  ni mi mu ni།  zhi ba dang །  bde legs su 'gyur bar bgyi'o སྭཱ་ཧཱ།  sangs rgyas la phyag 'tshal lo།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18359,7 +18299,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "snying rje'i mchog ces bya ba'i gzungs",
       "tibetanTitleUnicode": "snying rje'i mchog ces bya ba'i གཟུངས",
       "extractedMantraEwts": "pa kle she/ sarba bud+d+ha d+harmA pa ri pU ra Ni swA hA/ bcom ldan 'das kyi snying rje chen po'i mchog ces bya ba'i gzungs/ bcom ldan 'das kyi gtsug tor nas byung ba 'di ni gzungs grangs med pa phrag stong gi 'khor dang ldan pa'o/ /sdig pa dang / las dang /",
-      "extractedMantraIast": "pakleśe | sarva buddha dharmā paripūraṇisvāhā",
+      "extractedMantraIast": "pakleśe | sarva buddha dharmā pari pūraṇi svāhā",
       "extractedMantraTibetan": "pa kle she།  sarba bud+d+ha d+harmA pa ri pU ra Ni སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyi snying rje chen po'i mchog ces bya ba'i གཟུངས།  བཅོམ་ལྡན་འདས kyi gtsug tor nas byung ba 'di ni གཟུངས grangs med pa phrag stong gi 'khor dang ldan pa'o།  ། sdig pa dang །  las dang །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18383,7 +18323,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sgo mtha' yas pas sgrub pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ sgo mtha' yas pas sgrub pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "skad ces bka' stsal to/ /shA ri'i bu 'di la byang chub sems dpa' sems dpa' chen po gang chos thams cad khas mi len cing 'dzin par mi byed pa des gzungs kyi gsang sngags kyi tshig 'di dag gzung bar bya'o/ /tad+ya thA/ o~M a ne a ne a ne/ mu khe man+ta mu khe/ sarba twA nu ga te/ a nA ts+tshe d+ye pri ti b+ha ne/ d+hA ra NI ni d+hA ne/ d+harma ni d+hA ni/ d+harma ni d+hA na go tre/ sa man+ta b+ha dre/ sarba ta thA ga ta hr-i da ya/ a d+hiSh+ThA na a d+hiSh+Thi te swA hA/ shA ri'i bu byang chub sems dpa' sems dpa' chen po",
-      "extractedMantraIast": "tadya thā | oṃ ane ane ane | mukhe manta mukhe | sarva tvānugate | anācchedyepritibhane | dhāraṇī nidhāne | dharma nidhā ni | dharma nidhāna gotre | sa manta bhadre | sarva tathāgata hṛdaya | a dhiṣṭhā na a dhiṣṭhi te svāhā",
+      "extractedMantraIast": "tadya thā | oṃ ane ane ane | mukhe manta mukhe | sarva tvānugate | anācchedyepritibhane | dhāraṇī nidhāne | dharma nidhāni | dharma nidhāna gotre | sa manta bhadre | sarva tathāgatahṛdaya | a dhiṣṭhā na a dhiṣṭhi tesvāhā",
       "extractedMantraTibetan": "skad ces bka' stsal to།  ། shA ri'i bu 'di la བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po gang chos thams cad khas mi len cing 'dzin par mi byed pa des གཟུངས kyi གསང་སྔགས kyi tshig 'di dag gzung bar bya'o།  ། tad+ya thA།  ཨོཾ a ne a ne a ne།  mu khe man+ta mu khe།  sarba twA nu ga te།  a nA ts+tshe d+ye pri ti b+ha ne།  དྷཱ་ར་ཎཱི ni d+hA ne།  d+harma ni d+hA ni།  d+harma ni d+hA na go tre།  sa man+ta b+ha dre།  sarba ཏ་ཐཱ་ག་ཏ hr-i da ya།  a d+hiSh+ThA na a d+hiSh+Thi te སྭཱ་ཧཱ།  shA ri'i bu བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18407,7 +18347,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sgo bzang po zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ sgo bzang po ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "yid la zung shig dang / sgo bzang po zhes bya ba'i chos kyi rnam grangs bshad par bya'o/ /u gu mu gu ba li ni/ ban d+ha ni/ ba la tsa ma na/ ba hu ba hu ba hu li brtA ya swA hA/ de bzhin gshegs pa'i spyi bo nas dbang bskur ba'i gzungs sngags gzhi ban+d+ha ni/ ts+tshin+da ni/ ts+tshin+da ni/ tsi re mi re/ ma he ha da ni/ ba ni ba re/ kha re be re/ bi ri bi ri/ bo d+hi bo d+hi/ su Sha Ni/ sha ra Ni/ ba ru ba ri Ni/ bar hU~M ye/ prah+ma tsA ri Ni/ in+d+ra ba ti/ d+hi d+hi rI ya Ni/ na mo ma he shwa ra ya ni/ r-i shi/ b+hany+dza ni bA ba dza ha ni kA la pa ti ni/ b+hu ta ba da ni/ sat+ya ga the/ so ma bA di/ so ma pra b+he swA hA/ tshe ring bar 'gyur/ tad+ya thA/ ha ra ha ra ha ra hA ni swA hA/ tad+ya thA/ i Di ta ga Di ta/ ba di da/ a ye na/ a ri/ bany+dza ni/ ka kIrta ni/ pu tra da da hA ni/",
-      "extractedMantraIast": "ugumugubalini | bandha ni | balacamana | bahubahubahulibrtāyasvāhā | cchinda ni | cchinda ni | cire mire | ma he hadani | banibare | kharebere | biri biri | bodhi bodhi | suṣaṇi | śaraṇi | barubariṇi | hūṃ ye | prahma cāriṇi | indra bati | dhidhirīyaṇi | namoma he śvarayani | ṛśi | bhañja nibābajahanikālapatini | bhutabadani | satya gathe | mabādi | maprabhesvāhā | tadya thā | haraharaharahānisvāhā | tadya thā | iḍitagaḍita | badida | aye na | ari | bañja ni | ka kīrta ni | putra dada hāni",
+      "extractedMantraIast": "ugumugubalini | bandhani | balacamana | bahubahubahulibrtāyasvāhā | cchinda ni | cchinda ni | cire mire | ma he hadani | banibare | kharebere | biri biri | bodhi bodhi | suṣaṇi | śaraṇi | barubariṇi | hūṃ ye | prahma cāriṇi | indra bati | dhidhirīyaṇi | namoma he śvarayani | ṛśi | bhañja nibābajahanikālapatini | bhutabadani | satya gathe | mabādi | maprabhesvāhā | tadya thā | hara harahara hāni svāhā | tadya thā | iḍitagaḍita | badida | ayena | ari | bañja ni | ka kīrta ni | putra dada hāni",
       "extractedMantraTibetan": "yid la zung shig dang །  sgo bzang po ཞེས་བྱ་བ'i chos kyi rnam grangs bshad par bya'o།  ། u gu mu gu ba li ni།  ban d+ha ni།  ba la tsa ma na།  ba hu ba hu ba hu li brtA ya སྭཱ་ཧཱ།  དེ་བཞིན་གཤེགས་པ'i spyi bo nas dbang bskur ba'i གཟུངས sngags gzhi ban+d+ha ni།  ts+tshin+da ni།  ts+tshin+da ni།  tsi re mi re།  ma he ha da ni།  ba ni ba re།  kha re be re།  bi ri bi ri།  bo d+hi bo d+hi།  su Sha Ni།  sha ra Ni།  ba ru ba ri Ni།  bar ཧཱུྃ ye།  prah+ma tsA ri Ni།  in+d+ra ba ti།  d+hi d+hi rI ya Ni།  ན་མོ ma he shwa ra ya ni།  r-i shi།  b+hany+dza ni bA ba dza ha ni kA la pa ti ni།  b+hu ta ba da ni།  sat+ya ga the།  so ma bA di།  so ma pra b+he སྭཱ་ཧཱ།  tshe ring bar 'gyur།  tad+ya thA།  ha ra ha ra ha ra hA ni སྭཱ་ཧཱ།  tad+ya thA།  i Di ta ga Di ta།  ba di da།  a ye na།  a ri།  bany+dza ni།  ka kIrta ni།  pu tra da da hA ni།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18431,7 +18371,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sgo drug pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ sgo drug pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "par grol ba gang ci yod pa des sems can thams cad rnam par thar bar gyur cig / 'khor ba dang mya ngan las 'das pa la bdag gnas par ma gyur cig /tad+ya thA/ oM k+Sha me k+Sha me/ k+ShAn+te k+ShA n+te/ da me da me/ dAn+te dAn+te/ b+ha dre b+ha dre/ su ya bi sho d+ha ni/ bA ga bi shwa d+ha ni/ ma naHsa~M shwa d+ha ni swA hA/ rigs kyi bu dag de ltar na rigs kyi bu dang / rigs kyi bu mo gang la la zhig gis sgo drug pa zhes bya ba'i gzungs 'di nyin lan gsum mtshan lan gsum bklags na de'i las kyi sgrib pa thams cad byang",
-      "extractedMantraIast": "tadya thā | oṃ kṣame kṣame | kṣānte kṣānte | dame dame | dānte dānte | bhadre bhadre | suyaviśodhani | bāgabiśvadhani | ma naḥsaṃ śvadhanisvāhā",
+      "extractedMantraIast": "tadya thā | oṃ kṣame kṣame | kṣānte kṣānte | dame dame | dānte dānte | bhadre bhadre | suya viśodhani | bāgabiśvadhani | ma naḥsaṃ śvadhanisvāhā",
       "extractedMantraTibetan": "par grol ba gang ci yod pa des sems can thams cad rnam par thar bar gyur cig །  'khor ba dang mya ngan las 'das pa la bdag gnas par ma gyur cig ། tad+ya thA།  ཨོཾ k+Sha me k+Sha me།  k+ShAn+te k+ShA n+te།  da me da me།  dAn+te dAn+te།  b+ha dre b+ha dre།  su ya bi sho d+ha ni།  bA ga bi shwa d+ha ni།  ma naHsa~M shwa d+ha ni སྭཱ་ཧཱ།  rigs kyi bu dag de ltar na rigs kyi bu dang །  rigs kyi bu mo gang la la zhig gis sgo drug pa ཞེས་བྱ་བ'i གཟུངས 'di nyin lan gsum mtshan lan gsum bklags na de'i las kyi sgrib pa thams cad byang",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18455,7 +18395,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa yi ge drug pa'i rig sngags",
       "tibetanTitleUnicode": "འཕགས་པ yi ge drug pa'i རིག་སྔགས",
       "extractedMantraEwts": "thams cad las bde legs su gyur cig swA hA/ bcom ldan 'das kyis de skad ces bka' stsal nas/ tshe dang ldan pa kun dga' bo dang / lha dang / mi dang / lha ma yin dang / dri zar bcas pa'i 'jig rten yi rangs te/ bcom",
-      "extractedMantraIast": "namo ratnatrayāya | oṃ ārya-ṣaṇmukha-nāma-dhāraṇī svāhā ||",
+      "extractedMantraIast": "namo ratnatrayāya | oṃ ārya-ṣaḍakṣara-vidyā svāhā ||",
       "extractedMantraTibetan": "thams cad las bde legs su gyur cig སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyis de skad ces bka' stsal nas།  tshe dang ldan pa kun dga' bo dang །  lha dang །  mi dang །  lha ma yin dang །  dri zar bcas pa'i 'jig rten yi rangs te།  bcom",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18503,7 +18443,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa lus kyi dbyibs mdzes zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ lus kyi dbyibs mdzes ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "satwa pa ri mo tsa kA ya/ tad+ya thA/ o~M b+hu ra b+hu ba swA hA/ ma hA A lo ka ka raN ta ma sti mi ra pa ta la bi nA sha ka/ rA ga dwe Sha ma hA mo ha dz+wa la sha ma ka/ sha sa ka rak+Sha ka/ sarba a pA ya durga ti pra sha ma ka/ sarba satwa sa mA shwA sa na ka ra/ sarba A sha pa ri pU ra ka/ sarba ta thA ga ta sa~M b+ha na ka ra/ he he ma hA bo d+hi satwa/ ba ra ba ra dA ya ka/ pad+ma A lo ka sa~M b+ha ta/ ma hA kA ru Ni ka/ dza TA mu ku Ta/ a la~M kr-i ta shi rA/ ma Ni ka na ka rA dza/ sha ta badzra baiDUr+ya a la~M kr-i ta sha rI ra/ a mi tA b+ha dzi na ka ma la sa~M nya ra sa~M ha ra/ d+hu ru Ti/ d+hu ru Ti/ ma hA maN+Da a laM ka ra Na/ sha ta pra se ka/ a ba bA si ta ma hA bi Sha sha ma ka/ ma hA bo d+hi satwa ba ra da swA hA/ bcom ldan 'das lag na pad+ma'i lus kyi dbyibs mdzes pa zhes bya ba'i gzungs/ byang",
-      "extractedMantraIast": "satva pari mocakāya | tadya thā | oṃ bhurabhubasvāhā | mahā āloka karaṇtamastimirapatalabināśaka | rāgadveṣamahāmohajvalaśamaka | śasaka rakṣa ka | sarva apāya durga tipraśamaka | sarva satva samāśvāsanakara | sarva āśa paripūraka | sarva tathāgata saṃbhanakara | he he mahā bodhi satva | bara bara dāyaka | padma āloka saṃbhata | mahākāruṇika | jaṭāmukuṭa | alaṃkṛta śirā | maṇi kanaka rāja | śata vajra baiḍūrya alaṃkṛta śarīra | amitābha jinakamalasaṃñarasaṃhara | dhuruṭi | dhuruṭi | mahā maṇḍa alaṃkaraṇa | śatapraseka | ababāsitamahābiṣaśamaka | mahā bodhi satva baradasvāhā",
+      "extractedMantraIast": "satva pari mocakāya | tadya thā | oṃ bhurabhubasvāhā | mahā āloka karaṇtamastimirapatalabināśaka | rāgadveṣa mahāmohajvalaśamaka | śasaka rakṣa ka | sarva apāya durga tipraśamaka | sarva satva samāśvāsana kara | sarva āśa paripūraka | sarva tathāgata saṃbhanakara | he he mahā bodhi satva | bara bara dāyaka | padma āloka saṃbhata | mahākāruṇika | jaṭāmukuṭa | alaṃkṛta śirā | maṇi kanaka rāja | śata vajra baiḍūrya alaṃkṛta śarīra | amitābha jinakamalasaṃñarasaṃhara | dhuruṭi | dhuruṭi | mahā maṇḍa alaṃkaraṇa | śata praseka | ababāsitamahābiṣaśamaka | mahā bodhi satva baradasvāhā",
       "extractedMantraTibetan": "satwa pa ri mo tsa kA ya།  tad+ya thA།  ཨོཾ b+hu ra b+hu ba སྭཱ་ཧཱ།  མ་ཧཱ A lo ka ka raN ta ma sti mi ra pa ta la bi nA sha ka།  rA ga dwe Sha མ་ཧཱ mo ha dz+wa la sha ma ka།  sha sa ka rak+Sha ka།  sarba a pA ya durga ti pra sha ma ka།  sarba satwa sa mA shwA sa na ka ra།  sarba A sha pa ri pU ra ka།  sarba ཏ་ཐཱ་ག་ཏ sa~M b+ha na ka ra།  he he མ་ཧཱ bo d+hi satwa།  ba ra ba ra dA ya ka།  པདྨ A lo ka sa~M b+ha ta།  མ་ཧཱ kA ru Ni ka།  dza TA mu ku Ta།  a la~M kr-i ta shi rA།  ma Ni ka na ka rA dza།  sha ta བཛྲ baiDUr+ya a la~M kr-i ta sha rI ra།  a mi tA b+ha dzi na ka ma la sa~M nya ra sa~M ha ra།  d+hu ru Ti།  d+hu ru Ti།  མ་ཧཱ maN+Da a laM ka ra Na།  sha ta pra se ka།  a ba bA si ta མ་ཧཱ bi Sha sha ma ka།  མ་ཧཱ bo d+hi satwa ba ra da སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས lag na པདྨ'i lus kyi dbyibs mdzes pa ཞེས་བྱ་བ'i གཟུངས།  byang",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18527,7 +18467,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "byang chub kyi snying po'i rgyan 'bum gyi gzungs",
       "tibetanTitleUnicode": "byang chub kyi སྙིང་པོ'i rgyan 'bum gyi གཟུངས",
       "extractedMantraEwts": "sangs rgyas dang / byang chub sems dpa' thams cad la phyag 'tshal lo/ /o~M na mo b+ha ga ba te/ bi pu la ba da na kAny+tsa nod k+Ship+ta/ pra b+hA sa ke tu mur+d+ha ne/ ta thA ga tA ya/ aR+ha te/ samyak+saM bud+d+ha ya/ na mo b+ha ga ba te shAkya mu na ye/ ta thA ga tA ya/ swA hA/ mU la man+t+raM/ oM sarba ta thA ga ta bya ba lo ki te/ dza ya dza ya swA hA/ hr-i da ya~M/ o~M hu ru hu ru dza ya mu khe swA hA/ u pa hr-i da ya~M/ o~M badzra A yu She swA hA/ dge slong ngam/ dge slong ma'am/ dge bsnyen nam/ dge bsnyen ma'am/ gzhan ni 'jim pa la sogs pa yo byad thams cad la sngags 'di lan nyi shu rtsa gcig bzlas par bya'o/ /o~M na mo b+ha ga ba te bai ro tsa na pra b+ha rA dzA ya/ ta thA ga tA ya/ aR+ha te saM myak+saM bud+d+hA ya/ tad+ya thA/ oM sU k+Sha me sU k+Sha me sa me sa ma ye/ shAn+te dAn+te a sa mA",
-      "extractedMantraIast": "oṃ namo bhagavate | vipula badana kāñca nod kṣipta | prabhāsa ketu murdha ne | tathāgatāya | arha te | samyaksaṃ buddha ya | namo bhagavate śākya munaye | tathāgatāya | svāhā | mūla mantraṃ | oṃ sarva tathāgata balokite | jaya jaya svāhā | hṛdayaṃ | oṃ huruhurujayamukhesvāhā | upahṛdayaṃ | oṃ vajra āyuṣesvāhā | oṃ namo bhagavate baicanaprabha rājāya | tathāgatāya | arha tesaṃ myaksaṃ buddhā ya | tadya thā | oṃ sūkṣamesūkṣamesame samaye | śānte dānte asamā",
+      "extractedMantraIast": "oṃ namo bhagavate | vipula badana kāñca nod kṣipta | prabhāsa ketu murdha ne | tathāgatāya | arha te | samyaksaṃ buddha ya | namo bhagavate śākya munaye | tathāgatāya | svāhā | mūla mantraṃ | oṃ sarva tathāgata balokite | jayajaya svāhā | hṛdayaṃ | oṃ huruhurujayamukhesvāhā | upahṛdayaṃ | oṃ vajra āyuṣesvāhā | oṃ namo bhagavate baicanaprabha rājāya | tathāgatāya | arha tesaṃ myaksaṃ buddhā ya | tadya thā | oṃ sūkṣamesūkṣamesame samaye | śānte dānte asamā",
       "extractedMantraTibetan": "sangs rgyas dang །  བྱང་ཆུབ་སེམས་དཔའ thams cad la phyag 'tshal lo།  ། ཨོཾ ན་མོ བྷ་ག་བ་ཏེ།  bi pu la ba da na kAny+tsa nod k+Ship+ta།  pra b+hA sa ke tu mur+d+ha ne།  ta thA ga tA ya།  aR+ha te།  samyak+saM bud+d+ha ya།  ན་མོ བྷ་ག་བ་ཏེ shAkya mu na ye།  ta thA ga tA ya།  སྭཱ་ཧཱ།  mU la man+t+raM།  ཨོཾ sarba ཏ་ཐཱ་ག་ཏ bya ba lo ki te།  dza ya dza ya སྭཱ་ཧཱ།  hr-i da ya~M།  ཨོཾ hu ru hu ru dza ya mu khe སྭཱ་ཧཱ།  u pa hr-i da ya~M།  ཨོཾ བཛྲ A yu She སྭཱ་ཧཱ།  dge slong ngam།  dge slong ma'am།  dge bsnyen nam།  dge bsnyen ma'am།  gzhan ni 'jim pa la sogs pa yo byad thams cad la sngags 'di lan nyi shu rtsa gcig bzlas par bya'o།  ། ཨོཾ ན་མོ བྷ་ག་བ་ཏེ bai ro tsa na pra b+ha rA dzA ya།  ta thA ga tA ya།  aR+ha te saM myak+saM bud+d+hA ya།  tad+ya thA།  ཨོཾ sU k+Sha me sU k+Sha me sa me sa ma ye།  shAn+te dAn+te a sa mA",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18551,7 +18491,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa gtsug gi nor bu zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ gtsug gi nor bu ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "dag par rdzogs pa'i sangs rgyas bdun nyan thos kyi dge 'dun dang bcas pa/ byang chub sems dpa' dag dang bcas pa rnams la phyag 'tshal lo/ /tad+ya thA/ o~M dza ya ka ri/ yud+d+hot+ta ra Ni bi tsi tra mu khi/ sarba mang+ga la d+hA ra Ni/ dzI mU te/ sa ha sra b+hu dze/ dza tsau ra ag+ni pi Sha u da ka b+ha ya pra sha ma ni/ ka kho rda ni bA ra Ni/ o~M hi ri hi ri/ dza ya ka ri/ ba la ka ri/ d+ha na ka ri/ te dza ska ri/ bi bA da pra sha ma ni/ yud+d+ha ni/ bA ra Ni/ pa ra tsakra pra sha ma ni/ pa ra sai n+ya bi nA sha ni/ yud+d+hot+ta ra Ni/ bra b+hU ta be la/ ma Ni ma Ni/ ma hA ma Ni/ ma hA ma Ni/ ma NI na d+ha ri/ tri lo ka A lo ka ka ri/ tri pu ra na ga ra/ bi d+han+sa ni/ ba ra sai n+ya bi dra ba ni/ sarba kr-i t+ya karma Ni sU da ni/ sarba bya d+hI nAM pra sha ma ni/ o~M tsi li mi le swA hA/ tsi le mi le swA hA/ mi",
-      "extractedMantraIast": "tadya thā | oṃ jayakari | yuddhotta raṇibicitramukhi | sarva maṅga ladhāraṇi | jīmūte | sahasra bhuje | jacaura agni piṣa udaka bhaya praśama ni | kakhonivāraṇi | oṃ hiri hiri | jayakari | balakari | dhanakari | tejaskari | bibādapraśamani | yuddha ni | bāraṇi | para cakra praśama ni | parasaiñabināśani | yuddhotta raṇi | brabhūtabela | maṇi maṇi | mahā maṇi | mahā maṇi | maṇīnadhari | triloka ālokakari | tripura nagara | bi dhansa ni | barasaiñabidrabani | sarva kṛtya karma nisūdani | sarva dhīnāṃpraśamani | oṃ cili mile svāhā | cile mile svāhā | mi",
+      "extractedMantraIast": "tadya thā | oṃ jayakari | yuddhotta raṇibicitramukhi | sarva maṅga ladhāraṇi | jīmūte | sahasra bhuje | jacaura agni piṣa udaka bhaya praśamani | kakhoni vāraṇi | oṃ hiri hiri | jayakari | balakari | dhanakari | tejaskari | bibāda praśamani | yuddha ni | bāraṇi | para cakra praśamani | parasainyabi nāśani | yuddhotta raṇi | brabhūtabela | maṇi maṇi | mahā maṇi | mahā maṇi | maṇīna dhari | triloka ālokakari | tripura nagara | bi dhansa ni | barasainyabidrabani | sarva kṛtya karma nisūdani | sarva dhīnāṃpra śamani | oṃ cili mile svāhā | cile mile svāhā | mi",
       "extractedMantraTibetan": "dag par rdzogs pa'i sangs rgyas bdun nyan thos kyi dge 'dun dang bcas pa།  བྱང་ཆུབ་སེམས་དཔའ dag dang bcas pa rnams la phyag 'tshal lo།  ། tad+ya thA།  ཨོཾ dza ya ka ri།  yud+d+hot+ta ra Ni bi tsi tra mu khi།  sarba mang+ga la d+hA ra Ni།  dzI mU te།  sa ha sra b+hu dze།  dza tsau ra ag+ni pi Sha u da ka b+ha ya pra sha ma ni།  ka kho rda ni bA ra Ni།  ཨོཾ hi ri hi ri།  dza ya ka ri།  ba la ka ri།  d+ha na ka ri།  te dza ska ri།  bi bA da pra sha ma ni།  yud+d+ha ni།  bA ra Ni།  pa ra tsakra pra sha ma ni།  pa ra sai n+ya bi nA sha ni།  yud+d+hot+ta ra Ni།  bra b+hU ta be la།  ma Ni ma Ni།  མ་ཧཱ ma Ni།  མ་ཧཱ ma Ni།  ma NI na d+ha ri།  tri lo ka A lo ka ka ri།  tri pu ra na ga ra།  bi d+han+sa ni།  ba ra sai n+ya bi dra ba ni།  sarba kr-i t+ya karma Ni sU da ni།  sarba bya d+hI nAM pra sha ma ni།  ཨོཾ tsi li mi le སྭཱ་ཧཱ།  tsi le mi le སྭཱ་ཧཱ།  mi",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18599,7 +18539,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa gser can zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ gser can ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "sngags chen mo gser can 'di dag bka' stsal to/ /tad+yA thA/ o~M hi ni hi ni/ hi li hi li/ mi li mi li/ hi li mi li/ ni hi ni hi/ ni hi ra bi ni/ kAny+tsa nA pa ti/ lo kA mA te/ b+hu te/ b+hu ku ta man+t+ra/ a d+hi kr-i te/ be de be de be ta man+t+ra ha da ha/ pa tsa pa tsa/ b+hany+dza ya b+hany+dza ya/ dzam+b+ha ya dzam+b+ha ya/ stam+b+ha ya stam+b+ha ya/ ban+d+ha ya ban+d+ha ya/ mo ha ya mo ha ya/ ma hA mo ha ni/ b+ha ga ba ti swA hA/ bdag 'jigs pa dang / gnod pa dang / nad 'go ba thams cad las srungs shig srungs shig phaT swA hA/ kau shi ka rigs kyi bu'am/ rigs kyi bu mo'am/ rgyal pa 'am/ rgyal po'i blon po chen po gang la la zhig gser can gyi rig sngags 'di rjes su dran par byed na de la pha rol gyi 'jigs pa mi 'byung ngo / /de'i sde la pha rol gyi",
-      "extractedMantraIast": "tadyā thā | oṃ hini hini | hili hili | mili mili | hili mili | nihi nihi | nihirabini | kāñca nāpati | lokāmāte | bhute | bhukuta mantra | adhi kṛte | bedebedebeta mantra hadaha | paca paca | bhañja ya bhañja ya | jambha ya jambha ya | stambha ya stambha ya | bandha ya bandha ya | mohaya mohaya | mahā moha ni | bhagavati svāhā",
+      "extractedMantraIast": "tadyā thā | oṃ hini hini | hili hili | mili mili | hili mili | nihi nihi | nihirabini | kāñca nāpati | lokāmāte | bhute | bhukuta mantra | adhi kṛte | bedebedebeta mantra hadaha | paca paca | bhañja ya bhañja ya | jambha ya jambha ya | stambha ya stambha ya | bandha ya bandha ya | mohaya mohaya | mahā mohani | bhagavati svāhā",
       "extractedMantraTibetan": "sngags chen mo gser can 'di dag bka' stsal to།  ། tad+yA thA།  ཨོཾ hi ni hi ni།  hi li hi li།  mi li mi li།  hi li mi li།  ni hi ni hi།  ni hi ra bi ni།  kAny+tsa nA pa ti།  lo kA mA te།  b+hu te།  b+hu ku ta man+t+ra།  a d+hi kr-i te།  be de be de be ta man+t+ra ha da ha།  pa tsa pa tsa།  b+hany+dza ya b+hany+dza ya།  dzam+b+ha ya dzam+b+ha ya།  stam+b+ha ya stam+b+ha ya།  ban+d+ha ya ban+d+ha ya།  mo ha ya mo ha ya།  མ་ཧཱ mo ha ni།  b+ha ga ba ti སྭཱ་ཧཱ།  bdag 'jigs pa dang །  gnod pa dang །  nad 'go ba thams cad las srungs shig srungs shig ཕཊ སྭཱ་ཧཱ།  kau shi ka rigs kyi bu'am།  rigs kyi bu mo'am།  rgyal pa 'am།  rgyal po'i blon po chen po gang la la zhig gser can gyi རིག་སྔགས 'di rjes su dran par byed na de la pha rol gyi 'jigs pa mi 'byung ngo །  ། de'i sde la pha rol gyi",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18647,7 +18587,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa bar du gcod pa thams cad rnam par sbyong ba zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ bar du gcod pa thams cad rnam par sbyong ba ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "te dza ste dzo ba ti/ sha me u pa sha me/ ma ho pa sha me/ mai tri mai t+r+yud+d+hi te to She/ to Sha ya Ne sa t+ye/ sa t+ya dar+Shi/ a bi rud+d+he/ sa hi te/ si hi ta twe/ aR+the aR+tha sid+d+he/ a mr-i te/ a mr-i ta pa te/ ab+hI te/ badzra sat+ye/ ak+Sha ye/ ak+Sha ya pra b+he/ dran+t+ra ba re/ shud+d+he cad kyis bdag gi bar du gcod pa dang / bgegs dang / log 'dren thams cad ni med par gyur cig /phun sum tshogs pa thams cad ni grub par gyur cig /na mo a ke tu len ge tsaN+Da na ye swA hA/ sarba ar+tha sA d+ha ni ye swA hA/ d+harmar+tha sA d+ha ni ye swA hA/ sarbA an+ta rA yi bi sho d+ha ni ye swA hA/ bcom ldan 'das kyis de skad ces bka' stsal nas/ lha rnams kyi dbang po brgya byin btsun mo'i 'khor dang bcas shing 'khor dang bcas pa dang / thams cad dang ldan pa'i 'khor de yi rangs te/",
-      "extractedMantraIast": "tejajobati | śame upaśame | mahopaśame | maitrimai tryuddhi tetoṣe | toṣayaṇesatye | satya darṣi | abi ruddhe | sahite | sihitatve | arthe artha siddhe | amṛte | amṛta pate | abhī te | vajra satye | akṣa ye | akṣa yaprabhe | drantra bare | namo aketulen caṇḍa naye svāhā | sarva artha sādhaniyesvāhā | dharmartha sādhaniyesvāhā | sarbā anta rāyiviśodhaniyesvāhā",
+      "extractedMantraIast": "tejajobati | śame upaśame | mahopaśame | maitrimai tryuddhi tetoṣe | toṣayaṇesatye | satya darṣi | abi ruddhe | sahite | sihitatve | arthe artha siddhe | amṛte | amṛta pate | abhī te | vajra satye | akṣa ye | akṣa yaprabhe | drantra bare | namo aketulen caṇḍa naye svāhā | sarva artha sādhani yesvāhā | dharmartha sādhani yesvāhā | sarbā anta rāyiviśodhaniyesvāhā",
       "extractedMantraTibetan": "te dza ste dzo ba ti།  sha me u pa sha me།  ma ho pa sha me།  mai tri mai t+r+yud+d+hi te to She།  to Sha ya Ne sa t+ye།  sa t+ya dar+Shi།  a bi rud+d+he།  sa hi te།  si hi ta twe།  aR+the aR+tha sid+d+he།  a mr-i te།  a mr-i ta pa te།  ab+hI te།  བཛྲ sat+ye།  ak+Sha ye།  ak+Sha ya pra b+he།  dran+t+ra ba re།  shud+d+he cad kyis bdag gi bar du gcod pa dang །  bgegs dang །  log 'dren thams cad ni med par gyur cig ། phun sum tshogs pa thams cad ni grub par gyur cig ། ན་མོ a ke tu len ge tsaN+Da na ye སྭཱ་ཧཱ།  sarba ar+tha sA d+ha ni ye སྭཱ་ཧཱ།  d+harmar+tha sA d+ha ni ye སྭཱ་ཧཱ།  sarbA an+ta rA yi bi sho d+ha ni ye སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyis de skad ces bka' stsal nas།  lha rnams kyi dbang po brgya byin btsun mo'i 'khor dang bcas shing 'khor dang bcas pa dang །  thams cad dang ldan pa'i 'khor de yi rangs te།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18671,7 +18611,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa 'gro lding ba'i rig sngags kyi rgyal po",
       "tibetanTitleUnicode": "འཕགས་པ 'gro lding ba'i རིག་སྔགས kyi rgyal po",
       "extractedMantraEwts": "la srungs shig srungs shig swA hA/ yang de'i tshe byang chub sems dpa' sems dpa' chen po 'phags pa spyan ras gzigs dbang phyug 'khor de nyid du 'dus par gyur te 'dug pa des/ bcom ldan 'das la 'di skad ces gsol to/ /bcom 'chi ba thams cad mthong bar ma gyur cig swA hA/ de nas gsang ba pa'i bdag po lag na rdo rjes bcom ldan 'das ga la ba de logs su thal mo sbyar ba btud de/ bcom ldan 'das la 'di skad ces gsol to/ /bcom ldan 'das bdag gis kyang dr-I D+ha swA hA/ bcom ldan 'das bdag gi srung ba gzhan gyis mi thub pa 'di su'i snying la 'dzin tam/ yi ger bris na de la bdag gis rtag par rgyun du 'jigs pa thams cad las bsrung bar bgyi'o/ /dus ma lags par 'gum pa thams cad",
-      "extractedMantraIast": "namo ratnatrayāya | oṃ ārya-sarvāntarāyikaviśodhanī-nāma-dhāraṇī svāhā ||",
+      "extractedMantraIast": "namo ratnatrayāya | oṃ ārya-dramiḍa-vidyārāja svāhā ||",
       "extractedMantraTibetan": "la srungs shig srungs shig སྭཱ་ཧཱ།  yang de'i tshe བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po འཕགས་པ spyan ras gzigs dbang phyug 'khor de nyid du 'dus par gyur te 'dug pa des།  བཅོམ་ལྡན་འདས la 'di skad ces gsol to།  ། bcom 'chi ba thams cad mthong bar ma gyur cig སྭཱ་ཧཱ།  de nas gsang ba pa'i bdag po lag na rdo rjes བཅོམ་ལྡན་འདས ga la ba de logs su thal mo sbyar ba btud de།  བཅོམ་ལྡན་འདས la 'di skad ces gsol to།  ། བཅོམ་ལྡན་འདས bdag gis kyang dr-I D+ha སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས bdag gi srung ba gzhan gyis mi thub pa 'di su'i snying la 'dzin tam།  yi ger bris na de la bdag gis rtag par rgyun du 'jigs pa thams cad las bsrung bar bgyi'o།  ། dus ma lags par 'gum pa thams cad",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18695,7 +18635,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags 276a2(gzungs): pa gzhan gyis mi thub pa mi 'jigs pa sbyin pa zhes bya ba",
       "tibetanTitleUnicode": "'phags 276a2(གཟུངས): pa gzhan gyis mi thub pa mi 'jigs pa sbyin pa ཞེས་བྱ་བ",
       "extractedMantraEwts": "pa med par spyan ras gzigs dbang phyug gis de bzhin gshegs pa rjes su dran par byas nas/ rang gi snying po gzhan gyis mi thub pa de bzhin gshegs pa thams cad kyis gsungs pa 'di smras so/ /o~M ta ra ta ra/ tA yak+Sha rA k+Sha sa/ a d+hiSh+Thi te/ prah+ma b+hA Shi te/ in+d+ra b+hA Shi te/ tsa tu ra ma hA rA dza b+hA Shi te/ tsan+d+ra sUr+ya b+hA Shi te/ o~M ti ri ti ri/ tsan+d+ra kI ra Ne/ ki li ki li/ sarba sha trU~M bi nA sha ni hU~M phaT swA hA/ de nas byang chub sems dpa' yA mi/ oM swA hA/ pa bi tre swA hA/ shwe te swA hA/ shwe te pa ta pa bit+t+re swA hA/ tad+ya thA/ tA re tA re/ tA ri Ni rak+Sha rak+Sha/ sarba ka li/ ka la ha/ bi gra ha/ bi byA d+hi/ duHsop+na b+ha ye b+h+yaHswA hA/ rtag tu le lo med",
-      "extractedMantraIast": "oṃ tara tara | tā yakṣa rākṣasa | a dhiṣṭhi te | prahma bhāṣite | indra bhāṣite | catura mahā rāja bhāṣite | candra sūrya bhāṣite | oṃ tiri tiri | candra kīraṇe | kili kili | sarva śatrūṃbināśani hūṃ phaṭ svāhā | oṃ svāhā | pabitresvāhā | śvete svāhā | śvetepatapa bittre svāhā | tadya thā | tāre tāre | tāriṇi rakṣa rakṣa | sarva kali | kalaha | bigraha | bibyādhi | duḥsopna bhaye bhyaḥsvā hā | tulelomed",
+      "extractedMantraIast": "oṃ tara tara | tā yakṣa rākṣasa | a dhiṣṭhi te | prahma bhāṣite | indra bhāṣite | catura mahā rāja bhāṣite | candra sūrya bhāṣite | oṃ tiri tiri | candra kīraṇe | kili kili | sarva śatrūṃbi nāśani hūṃ phaṭ svāhā | oṃ svāhā | pabitresvāhā | śvete svāhā | śvetepatapa bittre svāhā | tadya thā | tāre tāre | tāriṇi rakṣa rakṣa | sarva kali | kalaha | bigraha | bibyādhi | duḥsopna bhaye bhyaḥsvā hā | tulelomed",
       "extractedMantraTibetan": "pa med par spyan ras gzigs dbang phyug gis དེ་བཞིན་གཤེགས་པ rjes su dran par byas nas།  rang gi སྙིང་པོ gzhan gyis mi thub pa དེ་བཞིན་གཤེགས་པ thams cad kyis gsungs pa 'di smras so།  ། ཨོཾ ta ra ta ra།  tA yak+Sha rA k+Sha sa།  a d+hiSh+Thi te།  prah+ma b+hA Shi te།  in+d+ra b+hA Shi te།  tsa tu ra མ་ཧཱ rA dza b+hA Shi te།  tsan+d+ra sUr+ya b+hA Shi te།  ཨོཾ ti ri ti ri།  tsan+d+ra kI ra Ne།  ki li ki li།  sarba sha trU~M bi nA sha ni ཧཱུྃ ཕཊ སྭཱ་ཧཱ།  de nas བྱང་ཆུབ་སེམས་དཔའ yA mi།  ཨོཾ སྭཱ་ཧཱ།  pa bi tre སྭཱ་ཧཱ།  shwe te སྭཱ་ཧཱ།  shwe te pa ta pa bit+t+re སྭཱ་ཧཱ།  tad+ya thA།  tA re tA re།  tA ri Ni rak+Sha rak+Sha།  sarba ka li།  ka la ha།  bi gra ha།  bi byA d+hi།  duHsop+na b+ha ye b+h+yaHསྭཱ་ཧཱ།  rtag tu le lo med",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18719,7 +18659,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa gzhan 277b5(gzungs): gyis mi thub pa'i rin po che'i phreng ba zhes bya ba",
       "tibetanTitleUnicode": "འཕགས་པ gzhan 277b5(གཟུངས): gyis mi thub pa'i rin po che'i phreng ba ཞེས་བྱ་བ",
       "extractedMantraEwts": "g.yul ngor yang / /myur du rgyal bar byed pa yin/ /sems can rnams la gnong gzigs nas/ /'jig rten mgon gyis rab gsungs pa/ /rin chen phreng zhes bya ba yi/ /rig sngags 'di ni brjod par bya/ /tad+ya thA/ o~M d+ha na ka ri/ bi pu la ka ri/ sarba kA la biSh+Ta nA sha ni swA hA/ tsu ru tsu ru swA hA/ tu ru tu ru swA hA/ mu ru mu ru swA hA/ sarba de ba a nu dz+hi te swA hA/ sarba nA ga saM rak+Shi te swA hA/ o~M ni ri ni ri phaT/ ha na ha na phaT/ da ha da ha phaT/ pa tsa pa tsa phaT/ gang dag bdag la sdang bar sems pa dang / gnod par sems pa dang / sbyin sreg byed pa dang / byad byed pa dang / byed du 'jug pa dang / byed pa la rjes su yi rang ba de dag thams cad phaT phaT swA hA/ ag+hiM stam+b+ha yA mi be Shi shU trUM u da kaM tsau rA na/ sarba duSh+Ta na",
-      "extractedMantraIast": "g.yulṅoryaṅ | tadya thā | oṃ dhanakari | vipulakari | sarva kāla biṣṭa nāśanisvāhā | curu curu svāhā | turu turu svāhā | muru muru svāhā | sarva deba anujhitesvāhā | sarva nāgasaṃ rakṣi te svāhā | oṃ niri niri phaṭ | hana hana phaṭ | daha daha phaṭ | paca paca phaṭ | aghiṃ stambha yāmibeṣiśūtrūṃudakaṃcaurāna | sarva duṣṭa na",
+      "extractedMantraIast": "g.yulṅoryaṅ | tadya thā | oṃ dhanakari | vipulakari | sarva kāla biṣṭa nāśani svāhā | curu curu svāhā | turu turu svāhā | muru muru svāhā | sarva deba anujhitesvāhā | sarva nāgasaṃ rakṣi tesvāhā | oṃ niri niri phaṭ | hana hana phaṭ | daha daha phaṭ | paca paca phaṭ | aghiṃ stambha yāmibeṣiśūtrūṃ udakaṃ caurāna | sarva duṣṭa na",
       "extractedMantraTibetan": "g.yul ngor yang །  ། myur du rgyal bar byed pa yin།  ། sems can rnams la gnong gzigs nas།  ། 'jig rten mgon gyis rab gsungs pa།  ། rin chen phreng ཞེས་བྱ་བ yi།  ། རིག་སྔགས 'di ni brjod par bya།  ། tad+ya thA།  ཨོཾ d+ha na ka ri།  bi pu la ka ri།  sarba kA la biSh+Ta nA sha ni སྭཱ་ཧཱ།  tsu ru tsu ru སྭཱ་ཧཱ།  tu ru tu ru སྭཱ་ཧཱ།  mu ru mu ru སྭཱ་ཧཱ།  sarba de ba a nu dz+hi te སྭཱ་ཧཱ།  sarba nA ga saM rak+Shi te སྭཱ་ཧཱ།  ཨོཾ ni ri ni ri ཕཊ།  ha na ha na ཕཊ།  da ha da ha ཕཊ།  pa tsa pa tsa ཕཊ།  gang dag bdag la sdang bar sems pa dang །  gnod par sems pa dang །  sbyin sreg byed pa dang །  byad byed pa dang །  byed du 'jug pa dang །  byed pa la rjes su yi rang ba de dag thams cad ཕཊ ཕཊ སྭཱ་ཧཱ།  ag+hiM stam+b+ha yA mi be Shi shU trUM u da kaM tsau rA na།  sarba duSh+Ta na",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/100.txt",
       "crossRefs": {
@@ -18791,7 +18731,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa stobs po che zhes bya ba theg pa chen po'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ stobs po che ཞེས་བྱ་བ ཐེག་པ་ཆེན་པོའི་མདོ",
       "extractedMantraEwts": "lo/ /gnod sbyin gyi sde dpon chen po lag na rdo rje drag po la phyag 'tshal lo/ /o~M ki li ki la badzra/ ki li ki la la swA hA/ spyi gtsug la swA hA/ dpral ba la swA hA/ mig la swA hA/ drag shul can la swA hA/ shin tu drag shul can la swA hA/ rdo rje zhags pa la swA hA/ lus dmar po la swA hA/ lag na rdo rje la swA hA/ lag na zhags pa la swA hA/ lag na ral gri la swA hA/ lag na dgra sta la swA hA/ gzhu 'dzin la swA hA/ gtun shing 'dzin la swA hA/ lag na 'khor lo la swA hA/ lag na mdung rtse gsum pa la swA hA/ snying po la swA hA/ nye ba'i snying po la swA hA/ drag po ki li ki la la swA hA/ byis pa ki li ki la la swA hA/ dmar po ki li ki la la swA hA/ stobs po che la swA hA/ ral pa can la swA hA/ gsus 'phyang po la swA hA/ khro bo chol pa la swA hA/ gshin rje la swA hA/ srin po la swA hA/ srin po ya mu na",
-      "extractedMantraIast": "lo | oṃ kilikila vajra | kilikila lasvāhā | spyilasvāhā | bala svāhā | lasvāhā | nazhagspalasvāhā | polasvāhā | pokilikilalasvāhā | byispakilikilalasvāhā | pokilikilalasvāhā | bocholpalasvāhā | srinpolasvāhā | srinpoyamuna",
+      "extractedMantraIast": "lo | oṃ kilikila vajra | kili kilala svāhā | spyilasvāhā | bala svāhā | lasvāhā | nazhagspalasvāhā | polasvāhā | pokilikilalasvāhā | byispakilikilalasvāhā | pokilikilalasvāhā | bocholpalasvāhā | srinpolasvāhā | srinpoyamuna",
       "extractedMantraTibetan": "lo།  ། gnod sbyin gyi sde dpon chen po lag na rdo rje drag po la phyag 'tshal lo།  ། ཨོཾ ki li ki la བཛྲ།  ki li ki la la སྭཱ་ཧཱ།  spyi gtsug la སྭཱ་ཧཱ།  dpral ba la སྭཱ་ཧཱ།  mig la སྭཱ་ཧཱ།  drag shul can la སྭཱ་ཧཱ།  shin tu drag shul can la སྭཱ་ཧཱ།  rdo rje zhags pa la སྭཱ་ཧཱ།  lus dmar po la སྭཱ་ཧཱ།  lag na rdo rje la སྭཱ་ཧཱ།  lag na zhags pa la སྭཱ་ཧཱ།  lag na ral gri la སྭཱ་ཧཱ།  lag na dgra sta la སྭཱ་ཧཱ།  gzhu 'dzin la སྭཱ་ཧཱ།  gtun shing 'dzin la སྭཱ་ཧཱ།  lag na 'khor lo la སྭཱ་ཧཱ།  lag na mdung rtse gsum pa la སྭཱ་ཧཱ།  སྙིང་པོ la སྭཱ་ཧཱ།  nye ba'i སྙིང་པོ la སྭཱ་ཧཱ།  drag po ki li ki la la སྭཱ་ཧཱ།  byis pa ki li ki la la སྭཱ་ཧཱ།  dmar po ki li ki la la སྭཱ་ཧཱ།  stobs po che la སྭཱ་ཧཱ།  ral pa can la སྭཱ་ཧཱ།  gsus 'phyang po la སྭཱ་ཧཱ།  khro bo chol pa la སྭཱ་ཧཱ།  gshin rje la སྭཱ་ཧཱ།  srin po la སྭཱ་ཧཱ།  srin po ya mu na",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -18815,7 +18755,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa lag na rdo rje gos sngon po can gyi cho ga zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ lag na rdo rje gos sngon po can gyi cho ga ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "@#/ /rgya gar skad du/ Ar+ya nI lAm+ba ra d+ha ra badzra pA Ni ka lpa nA ma d+hA ra NI/ bod skad du/ 'phags pa lag na rdo rje gos sngon po can gyi cho ga zhes bya ba'i gzungs/ dkon mchog gsum la phyag 'tshal lo/ /gnod sbyin gyi sde dpon chen po lag na rdo rje gos sngon po can sangs gsungs pa'i rig sngags 'di brjod par bya'o/ /tad+ya thA/ b+ho b+ho bAn+nA ga a d+hi pa ta ye/ id n+nI lA~M bar d+ha ra sha rI ra~M/ badzra pA Ni hr-i da ya~M/ yaHsa mA ti kra ma tha/ ut+sa da na~M b+ha bi Sh+ya ti/ tad+ya thA/ bud+d+ha phud+d+ha/ bi bud+d+ha bi bud+d+ha/ ma hi prA p+ta/ ha ra ha ra nA gA nA~M/ bra ha ra pra ha ra nA gA nA~M/ ts+tshin+da ts+tshin+da nA ga hri da yA ni/ b+hin+d+ha b+hin+d+ha nA ga ma rmA Ni/ bi sI r+yan+tu nA ga sha rI rA Ni/ bispo Ta ya nA ga nA ya nA ni/ tad+ya thA/ hU~M phaT/ nA ga bi da ra NA ya phaT/ nA got+sa da nA ya phaT/ nI lA~M pa sa nA ya phaT/ a pra ti ha ta pa la pa rA kra mA ya phaT/ kr-i tAn+tA ya phaT/ kr-itAn+ta rU pA ya",
-      "extractedMantraIast": "ārya nī lāmba radhara vajra pāṇikanāma dhāraṇī | tadya thā | bho bho bānnā ga adhipataye | idnnīlāṃdhara śarīraṃ | vajra pāṇi hṛdayaṃ | yaḥsa mātikramatha | uca danaṃbhabiṣyati | tadya thā | buddha phuddha | bi buddha bi buddha | mahi prāpta | hara hara nāgānāṃ | brahara prahara nāgānāṃ | cchindacchinda nāgahridayāni | bhindha bhindha nāgamarmāṇi | bisīryantu nāga śarīrāṇi | bispo ṭayanāganāyanāni | tadya thā | hūṃ phaṭ | nāgabi daraṇāya phaṭ | nā goca danāya phaṭ | nīlāṃpa sanāya phaṭ | apratihata pala parākramāya phaṭ | kṛ tāntā ya phaṭ | kṛtānta rūpāya",
+      "extractedMantraIast": "ārya nī lāmba radhara vajra pāṇikanāma dhāraṇī | tadya thā | bho bho bānnā ga adhipataye | idnnīlāṃdhara śarīraṃ | vajra pāṇi hṛdayaṃ | yaḥsa mātikramatha | utsa danaṃbhabiṣyati | tadya thā | buddha phuddha | bi buddha bi buddha | mahi prāpta | harahara nāgānāṃ | brahara prahara nāgānāṃ | cchindacchinda nāgahri dayāni | bhindha bhindha nāgamarmāṇi | bisīryantu nāga śarīrāṇi | bispo ṭayanāga nāyanāni | tadya thā | hūṃ phaṭ | nāgabi daraṇāya phaṭ | nā gotsa danāya phaṭ | nīlāṃpa sanāya phaṭ | apratihata pala parākramāya phaṭ | kṛ tāntā ya phaṭ | kṛtānta rūpāya",
       "extractedMantraTibetan": "rgya gar skad du།  ཨཱརྱ nI lAm+ba ra d+ha ra བཛྲ pA Ni ka lpa nA ma དྷཱ་ར་ཎཱི།  bod skad du།  འཕགས་པ lag na rdo rje gos sngon po can gyi cho ga ཞེས་བྱ་བ'i གཟུངས།  dkon mchog gsum la phyag 'tshal lo།  ། gnod sbyin gyi sde dpon chen po lag na rdo rje gos sngon po can sangs gsungs pa'i རིག་སྔགས 'di brjod par bya'o།  ། tad+ya thA།  b+ho b+ho bAn+nA ga a d+hi pa ta ye།  id n+nI lA~M bar d+ha ra sha rI ra~M།  བཛྲ pA Ni hr-i da ya~M།  yaHsa mA ti kra ma tha།  ut+sa da na~M b+ha bi Sh+ya ti།  tad+ya thA།  bud+d+ha phud+d+ha།  bi bud+d+ha bi bud+d+ha།  ma hi prA p+ta།  ha ra ha ra nA gA nA~M།  bra ha ra pra ha ra nA gA nA~M།  ts+tshin+da ts+tshin+da nA ga hri da yA ni།  b+hin+d+ha b+hin+d+ha nA ga ma rmA Ni།  bi sI r+yan+tu nA ga sha rI rA Ni།  bispo Ta ya nA ga nA ya nA ni།  tad+ya thA།  ཧཱུྃ ཕཊ།  nA ga bi da ra NA ya ཕཊ།  nA got+sa da nA ya ཕཊ།  nI lA~M pa sa nA ya ཕཊ།  a pra ti ha ta pa la pa rA kra mA ya ཕཊ།  kr-i tAn+tA ya ཕཊ།  kr-itAn+ta rU pA ya",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -18839,7 +18779,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "rdo rjes rnam par 'joms pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "rdo rjes rnam par 'joms pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "ges dpal na lan dra'i sgo 'gram du bsgyur/ / @#/ /rgya gar skad du/ badzra bi dA ra NA nA ma d+hA ra NI/ bod skad du/ rdo rjes rnam par 'joms pa zhes bya ba'i gzungs/ sangs rgyas dang byang chub sems dpa' thams rgyas kyi mthus lag na rdo rjes rab tu smras so/ /na mo rat+na tra yA ya/ na ma sh+tsaN+Da badzra pA Na ye/ ma hA yak+Sha sen pa ta ye/ tad+ya thA/ o~M tu Ta tu Ta/ tro Ta ya tro Ta ya/ s+phu Ta s+phu Ta/ s+pho Ta ya s+pho Ta ya/ g+h+rur+N+Na g+h+rur+N+Na/ g+hur+N+NA pa ya g+hUr+N+NA ba ya/ sarba sa twA ni/ bo d+ha ya bo d+ha ya/ saM bo d+ha ya/ sa~M bo d+ha ya/ b+h+ra ma b+h+ra ma/ sa~M b+h+ra ma ya sa~M b+h+rA ma ya/ sarba b+hA tA ni/ ku Ta ku Ta/ sa~M ku Ta ya sa~M ku Ta ya/ sarba sha trU na/ g+ha Ta g+ha Ta/ sa~M g+hA Ta ya sa~M g+hA Ta ya/ sarba bid+yA badzra badzra/ s+pho Ta ya badzra badzra/ ka Ta badzra badzra/ ma Ta badzra badzra/ ma tha badzra badzra/",
-      "extractedMantraIast": "vajra bidāraṇānāma dhāraṇī | namo ratna trayāya | nama ścaṇḍa vajra pāṇaye | mahā yakṣa senpataye | tadya thā | oṃ tuṭa tuṭa | troṭaya troṭaya | sphuṭa sphuṭa | sphoṭaya sphoṭaya | ghrurṇṇa ghrurṇṇa | ghurṇṇā paya ghūrṇṇā baya | sarva satvāni | bodhaya bodhaya | saṃbodhaya | saṃbodhaya | bhrama bhrama | saṃbhramayasaṃbhrāmaya | sarva bhātāni | kuṭa kuṭa | saṃkuṭaya saṃkuṭaya | sarva śatrū na | ghaṭa ghaṭa | saṃghāṭaya saṃghāṭaya | sarva bidyā vajra vajra | sphoṭaya vajra vajra | kaṭa vajra vajra | maṭa vajra vajra | matha vajra vajra",
+      "extractedMantraIast": "vajra bidāraṇānāma dhāraṇī | namo ratna trayāya | nama ścaṇḍa vajra pāṇaye | mahā yakṣa senpataye | tadya thā | oṃ tuṭa tuṭa | troṭaya troṭaya | sphuṭa sphuṭa | sphoṭaya sphoṭaya | ghrurṇṇa ghrurṇṇa | ghurṇṇā paya ghūrṇṇā baya | sarva satvāni | bodhaya bodhaya | saṃbodhaya | saṃbodhaya | bhrama bhrama | saṃbhrama yasaṃbhrāmaya | sarva bhātāni | kuṭa kuṭa | saṃkuṭaya saṃkuṭaya | sarva śatrūna | ghaṭa ghaṭa | saṃghāṭaya saṃghāṭaya | sarva bidyā vajra vajra | sphoṭaya vajra vajra | kaṭa vajra vajra | maṭa vajra vajra | matha vajra vajra",
       "extractedMantraTibetan": "ges dpal na lan dra'i sgo 'gram du bsgyur།  །  @#།  ། rgya gar skad du།  བཛྲ bi dA ra NA nA ma དྷཱ་ར་ཎཱི།  bod skad du།  rdo rjes rnam par 'joms pa ཞེས་བྱ་བ'i གཟུངས།  sangs rgyas dang བྱང་ཆུབ་སེམས་དཔའ thams rgyas kyi mthus lag na rdo rjes rab tu smras so།  ། ན་མོ rat+na tra yA ya།  na ma sh+tsaN+Da བཛྲ pA Na ye།  མ་ཧཱ yak+Sha sen pa ta ye།  tad+ya thA།  ཨོཾ tu Ta tu Ta།  tro Ta ya tro Ta ya།  s+phu Ta s+phu Ta།  s+pho Ta ya s+pho Ta ya།  g+h+rur+N+Na g+h+rur+N+Na།  g+hur+N+NA pa ya g+hUr+N+NA ba ya།  sarba sa twA ni།  bo d+ha ya bo d+ha ya།  saM bo d+ha ya།  sa~M bo d+ha ya།  b+h+ra ma b+h+ra ma།  sa~M b+h+ra ma ya sa~M b+h+rA ma ya།  sarba b+hA tA ni།  ku Ta ku Ta།  sa~M ku Ta ya sa~M ku Ta ya།  sarba sha trU na།  g+ha Ta g+ha Ta།  sa~M g+hA Ta ya sa~M g+hA Ta ya།  sarba bid+yA བཛྲ བཛྲ།  s+pho Ta ya བཛྲ བཛྲ།  ka Ta བཛྲ བཛྲ།  ma Ta བཛྲ བཛྲ།  ma tha བཛྲ བཛྲ།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -18887,7 +18827,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa rdo rje mi pham pa me ltar rab tu rmongs byed ces bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ rdo rje mi pham pa me ltar rab tu rmongs byed ces bya ba'i གཟུངས",
       "extractedMantraEwts": "@#/ /rgya gar skad du/ Ar+ya badzra a dzi ta a na la pra mo ha nI nA ma d+hA ra NI/ bod skad du/ 'phags pa rdo rje mi pham pa me ltar rab tu rmongs byed ces bya ba'i gzungs/ sangs rgyas dang byang chub sems dpa' thams cad la phyag 'tshal lo/ /'di skad na/ pra ha ra Na mA yA/ sid+d+ha dA yi ge/ su ru ke/ su ru ke/ badzra g+ho Ne/ badzra D+D+hi/ sA ra pra ha ra Ne/ rat+Na tra ya/ di kra la bud+d+he te/ badzra d+ha ra bi shwa sa ni ka/ a pra ti ha ta pra marda ni swA hA/ gang gsang sngags 'di rjes su dran nas klog gam/ sgom mam/ 'dzin",
-      "extractedMantraIast": "ārya vajra ajita anala pramohanīnāma dhāraṇī | praharaṇa māyā | siddha dāyi | suruke | suruke | vajra ghoṇe | vajra ḍḍhi | sāra praharaṇe | ratṇa traya | dikrala buddhe te | vajra dharabiśvasanika | apratihatapra marda ni svāhā | mam",
+      "extractedMantraIast": "ārya vajra ajita anala pramohanīnāma dhāraṇī | praharaṇa māyā | siddha dāyi | suruke | suruke | vajra ghoṇe | vajra ḍḍhi | sāra praharaṇe | ratṇa traya | dikrala buddhe te | vajra dharabiśvasanika | aprati hatapra marda nisvāhā | mam",
       "extractedMantraTibetan": "rgya gar skad du།  ཨཱརྱ བཛྲ a dzi ta a na la pra mo ha nI nA ma དྷཱ་ར་ཎཱི།  bod skad du།  འཕགས་པ rdo rje mi pham pa me ltar rab tu rmongs byed ces bya ba'i གཟུངས།  sangs rgyas dang བྱང་ཆུབ་སེམས་དཔའ thams cad la phyag 'tshal lo།  ། 'di skad na།  pra ha ra Na mA yA།  sid+d+ha dA yi ge།  su ru ke།  su ru ke།  བཛྲ g+ho Ne།  བཛྲ D+D+hi།  sA ra pra ha ra Ne།  rat+Na tra ya།  di kra la bud+d+he te།  བཛྲ d+ha ra bi shwa sa ni ka།  a pra ti ha ta pra marda ni སྭཱ་ཧཱ།  gang གསང་སྔགས 'di rjes su dran nas klog gam།  sgom mam།  'dzin",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -18935,7 +18875,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "",
       "tibetanTitleUnicode": "ཨཱརྱ བཛྲ b+hai ra ba དྷཱ་ར་ཎཱི nA ma",
       "extractedMantraEwts": "bram ze'i khye'u des tshangs pa'i skad phyung ste/ rdo rje'i tshig 'di lha gnas gsum por bsgrags so/ /rdo rje phra mo thogs pa med pa zhes bya ba'i gzungs rdzogs // @#/ /rgya gar skad du/ Ar+ya badzra b+hai ra ba d+hA ra NI nA ma/ bod ma hA ba la A gri he/ ha ha badzra badzrA hA ye/ d+ha ra d+ha ra/ hU~M hU~M maN+Da la/ sa ma pa ra a kra bi kra me/ ku ru ku ru/ tu ru tu ru sarba~M thA/ sarba hi/ dz+wa la dz+wa la/ a kri ni phaT swA hA/ rig sngags dang gsang sngags thams cad kyi snying po 'di de bzhin gshegs pa'i spyan sngar lan stong nyid kyang 'dar bar 'gyur/ /'byung po kun gyis ma smad pa/ /de ni srung bar byed pa'i mchog /ji ltar lhar bcas 'jig rten na/ /sangs rgyas 'dra ba'i ston pa med/ /bden pa'i tshig ni de yis ni/ /skye bo kun la bsrung gyur cig /tad+ya thA/ o~M badzra prA ka ra/ badzra",
-      "extractedMantraIast": "ārya vajra bhairabadhāraṇīnāma | mahābala āgri he | ha ha vajra bajrā hāye | dhara dhara | hūṃ hūṃ maṇḍa la | sama para akrabikrame | kuru kuru | turu turu sarvaṃ thā | sarva hi | jvala jvala | akrini phaṭ svāhā | tadya thā | oṃ vajra prākara | vajra",
+      "extractedMantraIast": "ārya vajra bhairabadhāraṇīnāma | mahābala āgri he | haha vajra bajrā hāye | dhara dhara | hūṃ hūṃ maṇḍa la | sama para akrabikrame | kuru kuru | turu turu sarvaṃ thā | sarva hi | jvala jvala | akrini phaṭ svāhā | tadya thā | oṃ vajra prākara | vajra",
       "extractedMantraTibetan": "bram ze'i khye'u des tshangs pa'i skad phyung ste།  rdo rje'i tshig 'di lha gnas gsum por bsgrags so།  ། rdo rje phra mo thogs pa med pa ཞེས་བྱ་བ'i གཟུངས rdzogs །  @#།  ། rgya gar skad du།  ཨཱརྱ བཛྲ b+hai ra ba དྷཱ་ར་ཎཱི nA ma།  bod མ་ཧཱ ba la A gri he།  ha ha བཛྲ badzrA hA ye།  d+ha ra d+ha ra།  ཧཱུྃ ཧཱུྃ maN+Da la།  sa ma pa ra a kra bi kra me།  ku ru ku ru།  tu ru tu ru sarba~M thA།  sarba hi།  dz+wa la dz+wa la།  a kri ni ཕཊ སྭཱ་ཧཱ།  རིག་སྔགས dang གསང་སྔགས thams cad kyi སྙིང་པོ 'di དེ་བཞིན་གཤེགས་པ'i spyan sngar lan stong nyid kyang 'dar bar 'gyur།  ། 'byung po kun gyis ma smad pa།  ། de ni srung bar byed pa'i mchog ། ji ltar lhar bcas 'jig rten na།  ། sangs rgyas 'dra ba'i ston pa med།  ། bden pa'i tshig ni de yis ni།  ། skye bo kun la bsrung gyur cig ། tad+ya thA།  ཨོཾ བཛྲ prA ka ra།  བཛྲ",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19007,7 +18947,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa bgegs sel ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ bgegs sel ba'i གཟུངས",
       "extractedMantraEwts": "ye swA hA/ a b+hu trA/ bi na du mkhan man tsed+d+ha pa ra sa ma gats+tsha ti/ ha ha ya/ ma hA ha sti k+Sha ta nan/ bra go ba ye mo/ ku ru ku ru/ tsu ru tsu ru/ mu ru mu ru/ na mo na maHswA hA/ nang bar langs te sngags lan bdun bzlas la/ chu khyor",
-      "extractedMantraIast": "yesvāhā | abhutrā | binaduman ceddha para sama gaccha ti | hahaya | mahāhastikṣatanan | bragobayemo | kuru kuru | curu curu | muru muru | namo na maḥsvā hā | chukhyor",
+      "extractedMantraIast": "yesvāhā | abhutrā | binaduman ceddha para sama gaccha ti | hahaya | mahāhastikṣatanan | bragobayemo | kuru kuru | curu curu | muru muru | namona maḥsvā hā | chukhyor",
       "extractedMantraTibetan": "ye སྭཱ་ཧཱ།  a b+hu trA།  bi na du mkhan man tsed+d+ha pa ra sa ma gats+tsha ti།  ha ha ya།  མ་ཧཱ ha sti k+Sha ta nan།  bra go ba ye mo།  ku ru ku ru།  tsu ru tsu ru།  mu ru mu ru།  ན་མོ na maHསྭཱ་ཧཱ།  nang bar langs te sngags lan bdun bzlas la།  chu khyor",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19055,7 +18995,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa mi 56b6(gzungs): rgod rnam par 'joms pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ mi 56b6(གཟུངས): rgod rnam par 'joms pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "dza ya~M ku ru ku ru/ phu ru phu ru swA hA/ a ma le swA hA/ a mr-i te swA hA/ 'phags pa phyir zlog pa stobs can zhes bya ba'i gzungs rdzogs // @#/ /rgya gar skad du/ Ar+ya tsau ra bi d+h+wan+sa na nA ma d+hA ra NI/ bod skad du/ 'phags pa mi gan+d+ha ri/ tsaN+Da li/ ma ta~M gi/ pUk+ka si/ ri mi ri mi/ rid+d+hi ma tse baSh+Ti ti tsau ra pra dan+hu/ bis+tha han+tu/ b+ha man+tu/ mA mi yan+tu ya bad+g+ran+thi na muny+tsa mi swA hA/ kun dga' bo ngas dpag tshad bcu tshun chad kun du bsrung ba dang / mi rgod thams cad dang / ri gseb kyi grong mi thams cad dang / rnam par 'joms pa zhes bya ba'i gzungs rdzogs / / @#/ /bcom ldan 'das gtsug tor 'bar ba la phyag 'tshal lo/ /na maHsa man+ta bud+d+hA nA~M/ a pra ti ha ta shA sa nA nA~M/ o~M ga ga bA hi khA hi/ hU~M hU~M/ dz+wa la dz+wa la/ bra dz+wa la pra dz+wa la/ tiSh+Tha tiSh+Tha/",
-      "extractedMantraIast": "jayaṃ kuru kuru | phuru phuru svāhā | amale svāhā | amṛte svāhā | ārya caurabi dhvansa na nāma dhāraṇī | pami gandha ri | caṇḍa li | mataṃgi | pūkka si | rimi rimi | riddhi mace baṣṭi ticaurapra danhu | bistha hantu | bha mantu | māmi yantu ya badgranthi na muñca misvāhā | na maḥsa manta buddhā nāṃ | apratihata śāsanānāṃ | oṃ gagabāhikhāhi | hūṃ hūṃ | jvala jvala | brajvala prajvala | tiṣṭha tiṣṭha",
+      "extractedMantraIast": "jayaṃ kuru kuru | phuru phuru svāhā | amale svāhā | amṛte svāhā | ārya caurabi dhvansa nanāma dhāraṇī | pami gandha ri | caṇḍa li | mataṃgi | pūkka si | rimi rimi | riddhi mace baṣṭi ticaurapra danhu | bistha hantu | bha mantu | māmi yantu ya badgranthi na muñca misvāhā | na maḥsa manta buddhā nāṃ | apratihata śāsanānāṃ | oṃ gagabāhikhāhi | hūṃ hūṃ | jvala jvala | brajvala prajvala | tiṣṭha tiṣṭha",
       "extractedMantraTibetan": "dza ya~M ku ru ku ru།  phu ru phu ru སྭཱ་ཧཱ།  a ma le སྭཱ་ཧཱ།  a mr-i te སྭཱ་ཧཱ།  འཕགས་པ phyir zlog pa stobs can ཞེས་བྱ་བ'i གཟུངས rdzogs །  @#།  ། rgya gar skad du།  ཨཱརྱ tsau ra bi d+h+wan+sa na nA ma དྷཱ་ར་ཎཱི།  bod skad du།  འཕགས་པ mi gan+d+ha ri།  tsaN+Da li།  ma ta~M gi།  pUk+ka si།  ri mi ri mi།  rid+d+hi ma tse baSh+Ti ti tsau ra pra dan+hu།  bis+tha han+tu།  b+ha man+tu།  mA mi yan+tu ya bad+g+ran+thi na muny+tsa mi སྭཱ་ཧཱ།  kun dga' bo ngas dpag tshad bcu tshun chad kun du bsrung ba dang །  mi rgod thams cad dang །  ri gseb kyi grong mi thams cad dang །  rnam par 'joms pa ཞེས་བྱ་བ'i གཟུངས rdzogs །  །  @#།  ། བཅོམ་ལྡན་འདས gtsug tor 'bar ba la phyag 'tshal lo།  ། na maHsa man+ta bud+d+hA nA~M།  a pra ti ha ta shA sa nA nA~M།  ཨོཾ ga ga bA hi khA hi།  ཧཱུྃ ཧཱུྃ།  dz+wa la dz+wa la།  bra dz+wa la pra dz+wa la།  tiSh+Tha tiSh+Tha།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19079,7 +19019,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa khro bo mi g.yo 57b3(gzungs): ba'i gzungs zhes bya ba",
       "tibetanTitleUnicode": "འཕགས་པ khro bo mi g.yo 57b3(གཟུངས): ba'i གཟུངས ཞེས་བྱ་བ",
       "extractedMantraEwts": "rigs ldan ljang gus ga shal byas pa/ mtha' yas dang 'jog po nag pos zhabs gdub byas pa/ tshangs pa dang / khyab 'jug dang / dbang phyug dang / klu dang / gnod sbyin dang / sha za dang 'byung po thams cad ha hi hU~M zhes brjod pas skrag par byed pa/ ha~M ma~M gsang sngags smras pa/ na maHsa man+ta Ar+ya tsa la na~M/ tra Ta tra Ta/ a mo g+ha tsaN+Da ma hA ro Sha Na/ s+pho Ta ya s+pho Ta ya hU~M/ tra ma ya tra ma ya hU~M phaT/ t+r+wa thaHha~M ma~M/ tad+ya thA/ o~M AHhU~M/ shud+d+he shud+d+he/ ra~M ho ya/ bi shud+d+he bi shud+d+he/ a shu ma~M bi shu ra~M/ sho d+ha ne bi sho d+ha ne/ tsaN+Da tsaN+Da/ ma ma/ ba la ba la/ ma ra ma ra/ ma ra ya ma ra ya/ sarba sha tru~M/ sarba big+h+na na/ sarba duSh+Ta~M hU~M phaT/ o~M tsaN+Da ma hA ro Sha Na hU~M phaT/ de'i cho ga la ha~M ma~M zhes bya ba rdzas gang dang gang la bkod de/ sngags 'di brgya rtsa brgyad du sngags na gang bsgrubs pa 'grub",
-      "extractedMantraIast": "chaṅspa | na maḥsa manta ārya calanaṃ | traṭa traṭa | amogha caṇḍa mahāṣaṇa | sphoṭaya sphoṭaya hūṃ | tramaya tramaya hūṃ phaṭ | trva thaḥhaṃ maṃ | tadya thā | oṃ āḥhūṃ | śuddhe śuddhe | raṃhoya | vi śuddhe vi śuddhe | śodhane viśodhane | caṇḍa caṇḍa | ma ma | bala bala | mara mara | maraya maraya | sarva śatruṃ | sarva bighna na | sarva duṣṭaṃ hūṃ phaṭ | oṃ caṇḍa mahāṣaṇa hūṃ phaṭ",
+      "extractedMantraIast": "chaṅspa | na maḥsa manta ārya calanaṃ | traṭa traṭa | amogha caṇḍa mahāṣaṇa | sphoṭaya sphoṭaya hūṃ | tramaya tramaya hūṃ phaṭ | trva thaḥhaṃ maṃ | tadya thā | oṃ āḥhūṃ | śuddhe śuddhe | raṃhoya | vi śuddhe vi śuddhe | śodhane viśodhane | caṇḍa caṇḍa | mama | bala bala | mara mara | maraya maraya | sarva śatruṃ | sarva bighna na | sarva duṣṭaṃ hūṃ phaṭ | oṃ caṇḍa mahāṣaṇa hūṃ phaṭ",
       "extractedMantraTibetan": "rigs ldan ljang gus ga shal byas pa།  mtha' yas dang 'jog po nag pos zhabs gdub byas pa།  tshangs pa dang །  khyab 'jug dang །  dbang phyug dang །  klu dang །  gnod sbyin dang །  sha za dang 'byung po thams cad ha hi ཧཱུྃ zhes brjod pas skrag par byed pa།  ha~M ma~M གསང་སྔགས smras pa།  na maHsa man+ta ཨཱརྱ tsa la na~M།  tra Ta tra Ta།  a mo g+ha tsaN+Da མ་ཧཱ ro Sha Na།  s+pho Ta ya s+pho Ta ya ཧཱུྃ།  tra ma ya tra ma ya ཧཱུྃ ཕཊ།  t+r+wa thaHha~M ma~M།  tad+ya thA།  ཨོཾ AHཧཱུྃ།  shud+d+he shud+d+he།  ra~M ho ya།  bi shud+d+he bi shud+d+he།  a shu ma~M bi shu ra~M།  sho d+ha ne bi sho d+ha ne།  tsaN+Da tsaN+Da།  ma ma།  ba la ba la།  ma ra ma ra།  ma ra ya ma ra ya།  sarba sha tru~M།  sarba big+h+na na།  sarba duSh+Ta~M ཧཱུྃ ཕཊ།  ཨོཾ tsaN+Da མ་ཧཱ ro Sha Na ཧཱུྃ ཕཊ།  de'i cho ga la ha~M ma~M ཞེས་བྱ་བ rdzas gang dang gang la bkod de།  sngags 'di brgya rtsa brgyad du sngags na gang bsgrubs pa 'grub",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19223,7 +19163,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa nor bu bzang po'i gzungs zhes bya ba",
       "tibetanTitleUnicode": "འཕགས་པ nor bu bzang po'i གཟུངས ཞེས་བྱ་བ",
       "extractedMantraEwts": "tsu ru tsu ru ma Ni b+ha dra/ tu ru ma Ni b+ha dra/ tu ru tu ru ma Ni b+ha dra/ ku ru ma Ni b+ha dra/ ku ru ku ru ma Ni b+ha dra/ su ru ma Ni b+ha dra/ su ru su ru ma Ni b+ha dra/ sarba ar+thaM me sA d+ha ya swA hA/ tad+ya thA/ pU ta ne su pU ta ne/ su ru me/ su mA ti/ su rA the/ sa sma ba te/ hi li ke/ hi la kA li/ pU r+Ne sid+d+he b+ha dra/ hi li hi li swA hA/ e hi ko niSh+ke/ e hi so niSh+ke/ e hi go niSh+ke swA hA/ lan bdun bzlas brjod byas na 'grub par 'gyur ro/ /'di'i cho ga ni 'di yin te zla ba yar gyi ngo tshes lnga la gtsang sbra byas la dus gsum du a ga ru'i bdug pas bsregs",
-      "extractedMantraIast": "curu curu maṇibhadra | turu maṇibhadra | turu turu maṇibhadra | kuru maṇibhadra | kuru kuru maṇibhadra | suru maṇibhadra | suru suru maṇibhadra | sarva arthaṃ me sādhaya svāhā | tadya thā | pūtane su pūtane | su rume | sumāti | surāthe | sasmabate | hilike | hilakāli | pūrṇe siddhe bhadra | hili hili svāhā | ehiko niṣke | ehi niṣke | ehigo niṣke svāhā",
+      "extractedMantraIast": "curu curu maṇibhadra | turu maṇibhadra | turu turu maṇibhadra | kuru maṇibhadra | kuru kuru maṇibhadra | suru maṇibhadra | suru suru maṇibhadra | sarva arthaṃ mesādhayasvāhā | tadya thā | pūtane supūtane | surume | sumāti | surāthe | sasmabate | hilike | hilakāli | pūrṇe siddhe bhadra | hili hili svāhā | ehiko niṣke | ehi niṣke | ehigo niṣke svāhā",
       "extractedMantraTibetan": "tsu ru tsu ru ma Ni b+ha dra།  tu ru ma Ni b+ha dra།  tu ru tu ru ma Ni b+ha dra།  ku ru ma Ni b+ha dra།  ku ru ku ru ma Ni b+ha dra།  su ru ma Ni b+ha dra།  su ru su ru ma Ni b+ha dra།  sarba ar+thaM me sA d+ha ya སྭཱ་ཧཱ།  tad+ya thA།  pU ta ne su pU ta ne།  su ru me།  su mA ti།  su rA the།  sa sma ba te།  hi li ke།  hi la kA li།  pU r+Ne sid+d+he b+ha dra།  hi li hi li སྭཱ་ཧཱ།  e hi ko niSh+ke།  e hi so niSh+ke།  e hi go niSh+ke སྭཱ་ཧཱ།  lan bdun bzlas brjod byas na 'grub par 'gyur ro།  ། 'di'i cho ga ni 'di yin te zla ba yar gyi ngo tshes lnga la gtsang sbra byas la dus gsum du a ga ru'i bdug pas bsregs",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19247,7 +19187,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa gnod 'dzin chu dbang snying rje can gyi gzungs bde byed ces bya ba",
       "tibetanTitleUnicode": "འཕགས་པ gnod 'dzin chu dbang snying rje can gyi གཟུངས bde byed ces bya ba",
       "extractedMantraEwts": "tad+ya thA/ hi li ma Ni b+ha dra/ hi li hi li ma Ni b+ha dra/ ki li ma Ni b+ha dra/ ki li ki li ma Ni b+ha dra/ ku ru ma Ni b+ha dra/ ku ru ku ru ma Ni b+ha dra/ tu ru ma Ni b+ha dra/ tu ru tu ru ma Ni b+ha dra/ tsu ru ma Ni b+ha dra/ tsu ru tsu ru ma Ni b+ha dra/ su ru ma Ni b+ha dra/ su ru su ru ma Ni b+ha dra/ o~M e h+ye hi tiSh+Tha tiSh+Tha me sAd+ha ya swA hA/ tad+ya thA/ pU ta ne pU ta ne/ su ru me/ su mA te/ su ban+te su pU Sh+ya/ hi li mi li swA hA/ cho ga ni zla ba yar gyi ngo tshes lnga la tsan+dan dkar pos dkyil 'khor byas la a ka ru bsregs nas bzlas brjod byas na de'i 'og tu gser thob par 'gyur",
-      "extractedMantraIast": "tadya thā | hili maṇibhadra | hili hili maṇibhadra | kili maṇibhadra | kili kili maṇibhadra | kuru maṇibhadra | kuru kuru maṇibhadra | turu maṇibhadra | turu turu maṇibhadra | curu maṇibhadra | curu curu maṇibhadra | suru maṇibhadra | suru suru maṇibhadra | oṃ ehyehi tiṣṭha tiṣṭha me sādha yasvāhā | tadya thā | pūtane pūtane | su rume | sumāte | su bante supūṣya | hili mili svāhā",
+      "extractedMantraIast": "tadya thā | hili maṇibhadra | hili hili maṇibhadra | kili maṇibhadra | kili kili maṇibhadra | kuru maṇibhadra | kuru kuru maṇibhadra | turu maṇibhadra | turu turu maṇibhadra | curu maṇibhadra | curu curu maṇibhadra | suru maṇibhadra | suru suru maṇibhadra | oṃ ehyehi tiṣṭha tiṣṭha me sādha yasvāhā | tadya thā | pūtane pūtane | surume | sumāte | su bante supūṣya | hili mili svāhā",
       "extractedMantraTibetan": "tad+ya thA།  hi li ma Ni b+ha dra།  hi li hi li ma Ni b+ha dra།  ki li ma Ni b+ha dra།  ki li ki li ma Ni b+ha dra།  ku ru ma Ni b+ha dra།  ku ru ku ru ma Ni b+ha dra།  tu ru ma Ni b+ha dra།  tu ru tu ru ma Ni b+ha dra།  tsu ru ma Ni b+ha dra།  tsu ru tsu ru ma Ni b+ha dra།  su ru ma Ni b+ha dra།  su ru su ru ma Ni b+ha dra།  ཨོཾ e h+ye hi tiSh+Tha tiSh+Tha me sAd+ha ya སྭཱ་ཧཱ།  tad+ya thA།  pU ta ne pU ta ne།  su ru me།  su mA te།  su ban+te su pU Sh+ya།  hi li mi li སྭཱ་ཧཱ།  cho ga ni zla ba yar gyi ngo tshes lnga la tsan+dan dkar pos dkyil 'khor byas la a ka ru bsregs nas bzlas brjod byas na de'i 'og tu gser thob par 'gyur",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19295,7 +19235,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa gnod 89a5(gzungs): 'dzin dpal zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ gnod 89a5(གཟུངས): 'dzin dpal ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "hrIM k+ShA dzrA+oM hrAM hrA~M/ /dI bya ra trA+au ga ba ri sha na a ta bA ka de ba yak+Sha sa ma ya ma nu smar hrIHhU~M phaT swA hA/ 'phags pa gnod 'dzin gyi mtshan brgya rtsa brgyad pa rdzogs so// @#/ /rgya gar skad du/ /Ar+ya dzam+b+ha la shrI nA ma d+hA ra NI/ bod skad du/ 'phags pa gnod 'di/ /bzlas shing yongs su gzung bar bya/ /na ma Ar+ya dzam+b+ha la/ ma hA dzam+b+ha la/ tad+ya thA/ ra ra ra ra/ ku nu/ ku nu/ khu nu/ khu nu/ gu nu gu nu/ sa pa sa pa/ ka ra ka ra/ ma hA bi ra ram/ ma hA ka ra do/ ma ra Sha/ ha ra Sha/ du ma sarba swa twA nA na tsa swA hA/ bcom yis mchod pa dbul bar bya'o/ /na ma Ar+ya dzam+b+ha la/ na mo dan+tA ya/ dan+ti shwa rA ya/ A kar+Sha ya/ a ka ra mi ta/ dan ti shwa rA ya/ ba ra ma ka rdu ni ya/ sarba sa twa hi ta dzi ta/ ma ma da na ta/ na maHpa ri ya sha /sa ma ya A ka ra sha swA hA/ rig sngags 'di lan bdun",
-      "extractedMantraIast": "hrīṃkṣā jrāoṃ hrāṃ hrāṃ | dīra trāau gabariśana atabākadeba yakṣa samaya manusmar hrīḥhūṃ phaṭ svāhā | ārya jambha laśrīnāma dhāraṇī | nama ārya jambha la | mahā jambha la | tadya thā | rara rara | kunu | kunu | khunu | khunu | gunu gunu | sapa sapa | kara kara | mahābiraram | mahā karado | maraṣa | haraṣa | duma sarva svatvānānacasvāhā | nama ārya jambha la | namo dantā ya | danti śvarāya | ā karṣa ya | aka ramita | dantiśvarāya | baramakaniya | sarva satvahitajita | mamadanata | na maḥpa riyaśa | samaya ākara śasvāhā",
+      "extractedMantraIast": "hrīṃkṣā jrāoṃ hrāṃhrāṃ | dīra trāau gabariśana atabākadeba yakṣa samaya manusmar hrīḥhūṃ phaṭ svāhā | ārya jambha laśrīnāma dhāraṇī | nama ārya jambha la | mahā jambha la | tadya thā | rara rara | kunu | kunu | khunu | khunu | gunu gunu | sapa sapa | kara kara | mahābiraram | mahā karado | maraṣa | haraṣa | duma sarva svatvānānacasvāhā | nama ārya jambha la | namo dantā ya | danti śvarāya | ā karṣa ya | aka ramita | dantiśvarāya | barama kaniya | sarva satvahitajita | mamadanata | na maḥpa riyaśa | samaya ākara śasvāhā",
       "extractedMantraTibetan": "hrIM k+ShA dzrA+ཨོཾ hrAM hrA~M།  ། dI bya ra trA+au ga ba ri sha na a ta bA ka de ba yak+Sha sa ma ya ma nu smar hrIHཧཱུྃ ཕཊ སྭཱ་ཧཱ།  འཕགས་པ gnod 'dzin gyi mtshan brgya rtsa brgyad pa rdzogs so།  @#།  ། rgya gar skad du།  ། ཨཱརྱ dzam+b+ha la shrI nA ma དྷཱ་ར་ཎཱི།  bod skad du།  འཕགས་པ gnod 'di།  ། bzlas shing yongs su gzung bar bya།  ། na ma ཨཱརྱ dzam+b+ha la།  མ་ཧཱ dzam+b+ha la།  tad+ya thA།  ra ra ra ra།  ku nu།  ku nu།  khu nu།  khu nu།  gu nu gu nu།  sa pa sa pa།  ka ra ka ra།  མ་ཧཱ bi ra ram།  མ་ཧཱ ka ra do།  ma ra Sha།  ha ra Sha།  du ma sarba swa twA nA na tsa སྭཱ་ཧཱ།  bcom yis mchod pa dbul bar bya'o།  ། na ma ཨཱརྱ dzam+b+ha la།  ན་མོ dan+tA ya།  dan+ti shwa rA ya།  A kar+Sha ya།  a ka ra mi ta།  dan ti shwa rA ya།  ba ra ma ka rdu ni ya།  sarba sa twa hi ta dzi ta།  ma ma da na ta།  na maHpa ri ya sha ། sa ma ya A ka ra sha སྭཱ་ཧཱ།  རིག་སྔགས 'di lan bdun",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19319,7 +19259,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa mtshan mo bzang po zhes bya ba'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ mtshan mo bzang po ཞེས་བྱ་བ'i mdo",
       "extractedMantraEwts": "ba ri/ b+hU tsid+gi ni/ b+hU ci rang gi ni/ ni mi/ ni mong gi ri/ ni mi na d+hi ri/ b+hU d+ha ni swA hA/ tad+ya thA/ e Tu Tu Tu Tu/ na Tu mi r+Ni/ ki r+Ni/ ed+ku/ sid da ta ri/ tsa la lu/ naM tu/ na ra lam lu/ ga la lu/ A ba tra no no/ she ku ni ra ba rang sa le/ ta ra ke/ ta re/ ta rod tu/ nor tu/ ti la la lu/ b+hU ta ba ti ya/ ba ta yi ye swA hA/ tad+ya thA/ a ra gar+De/ na ra gar+De/ ba~M su ka /pA yi ye/ ka po ta ka pa yi ye ye ta bo d+ha ne swA hA/ dge slong rigs kyi bu'am/ rigs kyi bu mo gang la la zhig gis sems can thams cad rjes su bsrung ba'i phyir mtshan mo bzang po'i ngan par spyad pa thams cad dang / thams cad du 'jigs pa thams cad las srungs shig srungs shig /tad+ya thA/ hi li mi li/ tsi li/ i li mi li/ bi shI tsa na/ pa r+Na sha ba ri/ tsi li tsi li swA hA/ bcom ldan 'das kyis de skad ces bka' stsal nas/ dge slong de dag dang /",
-      "extractedMantraIast": "bari | bhū cidgi ni | bhūciraṅgini | nimi | nimoṅgiri | niminadhiri | bhūdhanisvāhā | tadya thā | eṭuṭuṭuṭu | naṭumirṇi | kirṇi | edku | siddatari | calalu | naṃtu | naralamlu | galalu | ābatranono | śekunirabaraṅsale | tarake | tare | tarodtu | nortu | tilalalu | bhūtabatiya | batayiyesvāhā | tadya thā | ara garḍe | nara garḍe | baṃsuka | pāyiye | kapotakapayiyeyetabodhanesvāhā | tadya thā | hili mili | cili | ilimili | biśīcana | parṇaśabari | cili cili svāhā",
+      "extractedMantraIast": "bari | bhū cidgi ni | bhūciraṅgini | nimi | nimoṅgiri | niminadhiri | bhūdhanisvāhā | tadya thā | eṭuṭuṭuṭu | naṭumirṇi | kirṇi | edku | siddatari | calalu | naṃtu | naralamlu | galalu | ābatranono | śekunirabaraṅsale | tarake | tare | tarodtu | nortu | tilalalu | bhūtabatiya | batayiyesvāhā | tadya thā | ara garḍe | nara garḍe | baṃsuka | pāyiye | kapotaka payiyeyetabodhanesvāhā | tadya thā | hili mili | cili | ilimili | biśīcana | parṇaśabari | cili cili svāhā",
       "extractedMantraTibetan": "ba ri།  b+hU tsid+gi ni།  b+hU ci rang gi ni།  ni mi།  ni mong gi ri།  ni mi na d+hi ri།  b+hU d+ha ni སྭཱ་ཧཱ།  tad+ya thA།  e Tu Tu Tu Tu།  na Tu mi r+Ni།  ki r+Ni།  ed+ku།  sid da ta ri།  tsa la lu།  naM tu།  na ra lam lu།  ga la lu།  A ba tra no no།  she ku ni ra ba rang sa le།  ta ra ke།  ta re།  ta rod tu།  nor tu།  ti la la lu།  b+hU ta ba ti ya།  ba ta yi ye སྭཱ་ཧཱ།  tad+ya thA།  a ra gar+De།  na ra gar+De།  ba~M su ka ། pA yi ye།  ka po ta ka pa yi ye ye ta bo d+ha ne སྭཱ་ཧཱ།  dge slong rigs kyi bu'am།  rigs kyi bu mo gang la la zhig gis sems can thams cad rjes su bsrung ba'i phyir mtshan mo bzang po'i ngan par spyad pa thams cad dang །  thams cad du 'jigs pa thams cad las srungs shig srungs shig ། tad+ya thA།  hi li mi li།  tsi li།  i li mi li།  bi shI tsa na།  pa r+Na sha ba ri།  tsi li tsi li སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyis de skad ces bka' stsal nas།  dge slong de dag dang །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19367,7 +19307,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa bu mang po rton pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ bu mang po rton pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "oM Ar+ya ba hu 95b1(gzungs): pu tra pra ti sa ra nA ma d+hA ra NI swA hA/",
-      "extractedMantraIast": "oṃ ārya bahu | putrapratisaranāmadhāraṇīsvāhā",
+      "extractedMantraIast": "oṃ ārya bahu | putra pratisara nāma dhāraṇī svāhā",
       "extractedMantraTibetan": "ཨོཾ ཨཱརྱ ba hu 95b1(གཟུངས): pu tra pra ti sa ra nA ma དྷཱ་ར་ཎཱི སྭཱ་ཧཱ།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19415,7 +19355,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "gzhan gyis mi thub pa'i rig pa chen mo",
       "tibetanTitleUnicode": "gzhan gyis mi thub pa'i rig pa chen mo",
       "extractedMantraEwts": "kyi ni bslab pa dang / /'od srung gi ni yon tan dang / /shAkya thub pa'i brtson 'grus kyis/ /bdag ni rtag tu bde bar shog /tad+ya thA/ dza yan ti/ bi dza yan ti/ dza ye bi dza ye/ dzi ti dzi te/ a pa rA dzi ti/ bar sai n+ya pra mar+d+ha ni ye swA hA/ gzhan gyis mi",
-      "extractedMantraIast": "odsruṅginiyontan | tadya thā | jayanti | bijayanti | jayebijaye | jiti jite | aparā jiti | saiñapra mardha niyesvāhā",
+      "extractedMantraIast": "odsruṅginiyontan | tadya thā | jayanti | bijayanti | jayebijaye | jiti jite | aparā jiti | sainyapra mardha niyesvāhā",
       "extractedMantraTibetan": "kyi ni bslab pa dang །  ། 'od srung gi ni yon tan dang །  ། shAkya thub pa'i brtson 'grus kyis།  ། bdag ni rtag tu bde bar shog ། tad+ya thA།  dza yan ti།  bi dza yan ti།  dza ye bi dza ye།  dzi ti dzi te།  a pa rA dzi ti།  bar sai n+ya pra mar+d+ha ni ye སྭཱ་ཧཱ།  gzhan gyis mi",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19463,7 +19403,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa 99a3(gzungs): rten cing 'brel par 'byung ba zhes bya ba theg pa chen po'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ་རྟེན་ཅིང་འབྲེལ་པར་འབྱུང་བའི་སྙིང་པོའི་ཆོ་གའི་གཟུངས",
       "extractedMantraEwts": "oM ye d+harmA he tu pra b+ha wA he tuM te ShAM ta thA ga to h+ya ba dat/ te ShAM tsa yo ni ro d+ha e waM bA dI ma hA shra ma NaH swA hA/",
-      "extractedMantraIast": "oṃ ye dharmā hetuprabhavā hetuṃ teṣāṃ tathāgato hy avadat | teṣāṃ ca yo nirodha evaṃvādī mahāśramaṇaḥ svāhā",
+      "extractedMantraIast": "oṃ ye dharmā he tuprabhavā he tuṃteṣāṃtathāgatohyabadat | teṣāṃ cayo nidha evaṃbādīmahāśramaṇaḥsvāhā",
       "extractedMantraTibetan": "ཨོཾ་ཡེ་དྷརྨཱ་ཧེ་ཏུ་པྲ་བྷ་ཝཱ་ཧེ་ཏུཾ་ཏེ་ཥཱཾ་ཏ་ཐཱ་ག་ཏོ་ཧྱ་བ་དཏ། ཏེ་ཥཱཾ་ཙ་ཡོ་ནི་རོ་དྷ་ཨེ་ཝཾ་བཱ་དཱི་མ་ཧཱ་ཤྲ་མ་ཎཿསྭཱ་ཧཱ།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19487,7 +19427,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa 'od zer dri ma med pa rnam par dag pa'i 'od ces bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ 'od zer dri ma med pa rnam par dag pa'i 'od ces bya ba'i གཟུངས",
       "extractedMantraEwts": "shud+d+he ma na si/ a b+h+yArtsi ta bra tiSh+Thi tA nA na/ na mo b+ha ga ba te/ a mr-i ta A yu Sha s+ya/ ta thA ga ta s+ya/ oM sarba ta thA ga ta shud+d+he/ A yu ra bi shod+ha ni/ saM ha ra saM ha ra/ sarba ta thA ga ta bIr+ya ba len pra ti sa~M ha ra/ A yuHsA ra sA ra/ sarba ta thA ga ta sa ma ya/ bo d+hi bod+hi/ bud+d+h+ya bud+d+h+ya/ bo d+ha ya bo d+ha ya/ ma ma sarba pA ba A ba ra Na bi shud+d+he/ bi ga ta ma laM/ tshar su bud+d+he bud+d+he/ hu ru hu ru swA hA/ 'di ni rtsa ba'i sngags te gang la la 'di'i cho ga byed par 'dod na tshes brgyad dang / bcu gsum dang / bcu bzhi dang / bco lnga rnams gang yang par mi nus te/ gsang sngags thams cad kyi rtsa ba yin pa'i phyir ro/ /yang mchod rten de'i srog shing gi gsang sngags bshad pa/ o~M sarba ta thA ga ta bi bu la yaSh+Ti/ ma Ni ka na ka rA dza ta/ bi bu Shi ta yaSh+Ti d+hu ru d+hu ru/ sa man+he bi lo ki te/ sa ra sa ra/ ma ma",
-      "extractedMantraIast": "śuddhe manasi | a bhyārci tabra tiṣṭhi tānā na | namo bhagavate | amṛta āyuṣasya | tathāgatasya | oṃ sarva tathāgata śuddhe | āyurabi śodha ni | saṃhara saṃhara | sarva tathāgata bīrya balenpratisaṃhara | ā yuḥsā rasāra | sarva tathāgata samaya | bodhi bodhi | buddhya buddhya | bodhaya bodhaya | ma ma sarva pāba ābaraṇavi śuddhe | bigatamalaṃ | charsu buddhe buddhe | huru huru svāhā | oṃ sarva tathāgata bibula yaṣṭi | maṇi kanaka rājata | bibuṣita yaṣṭi dhuru dhuru | sa manhe bilokite | sara sara | ma ma",
+      "extractedMantraIast": "śuddhe manasi | a bhyārci tabra tiṣṭhi tānāna | namo bhagavate | amṛta āyuṣasya | tathāgatasya | oṃ sarva tathāgata śuddhe | āyurabi śodha ni | saṃhara saṃhara | sarva tathāgata bīrya balenprati saṃhara | ā yuḥsā rasāra | sarva tathāgata samaya | bodhi bodhi | buddhya buddhya | bodhaya bodhaya | mama sarva pāba ābaraṇavi śuddhe | bigatamalaṃ | charsu buddhe buddhe | huru huru svāhā | oṃ sarva tathāgata bibula yaṣṭi | maṇi kanaka rājata | bibuṣita yaṣṭi dhuru dhuru | sa manhe bilokite | sara sara | mama",
       "extractedMantraTibetan": "shud+d+he ma na si།  a b+h+yArtsi ta bra tiSh+Thi tA nA na།  ན་མོ བྷ་ག་བ་ཏེ།  a mr-i ta A yu Sha s+ya།  ཏ་ཐཱ་ག་ཏ s+ya།  ཨོཾ sarba ཏ་ཐཱ་ག་ཏ shud+d+he།  A yu ra bi shod+ha ni།  saM ha ra saM ha ra།  sarba ཏ་ཐཱ་ག་ཏ bIr+ya ba len pra ti sa~M ha ra།  A yuHsA ra sA ra།  sarba ཏ་ཐཱ་ག་ཏ sa ma ya།  bo d+hi bod+hi།  bud+d+h+ya bud+d+h+ya།  bo d+ha ya bo d+ha ya།  ma ma sarba pA ba A ba ra Na bi shud+d+he།  bi ga ta ma laM།  tshar su bud+d+he bud+d+he།  hu ru hu ru སྭཱ་ཧཱ།  'di ni rtsa ba'i sngags te gang la la 'di'i cho ga byed par 'dod na tshes brgyad dang །  bcu gsum dang །  bcu bzhi dang །  bco lnga rnams gang yang par mi nus te།  གསང་སྔགས thams cad kyi rtsa ba yin pa'i phyir ro།  ། yang mchod rten de'i srog shing gi གསང་སྔགས bshad pa།  ཨོཾ sarba ཏ་ཐཱ་ག་ཏ bi bu la yaSh+Ti།  ma Ni ka na ka rA dza ta།  bi bu Shi ta yaSh+Ti d+hu ru d+hu ru།  sa man+he bi lo ki te།  sa ra sa ra།  ma ma",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19511,7 +19451,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "kun nas sgor 'jug pa'i 'od zer gtsug tor dri ma med par snang ba de bzhin gshegs pa thams cad kyi snying po dang dam tshig la rnam 111a1(gzungs): par lta ba zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "kun nas sgor 'jug pa'i 'od zer gtsug tor dri ma med par snang ba དེ་བཞིན་གཤེགས་པ thams cad kyi སྙིང་པོ dang dam tshig la rnam 111a1(གཟུངས): par lta ba ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "rnams tshe ni zlog par byed/ /lha'i dbang po gzungs sngags bstan gyis nyon cig /na maHsarba ta thA ga tA nAM/ o~M ma hA tsin+tA ma Ni dz+wa la na/ sA gar ga m+b+hi re/ A kar+Sha ya/ A kar+Sha ya/ A yun+d+ha ra/ A yun+d+ha ra/ san+d+ha ra san+d+ha ra/ k+Sha Na k+Sha Na/ k+Shi Ni k+Shi Ni/ k+Shu Nu k+Shu Nu/ sarba ta thA ga ta ma hA sa ma ya/ tiSh+Tha tiSh+Tha/ ma hA b+hu ba na/ sA ga ra/ saM sho d+ha ya/ mAM sarba satwAM sh+tsa/ b+ha ga ba ti sarba pA paM bi ma la/ dza ya dza ya/ dza ya lab+d+he/ s+phu Ta s+phu Ta/ s+pho Ta ya s+pho Ta ya/ bi ga ta A ba ra Ni/ b+ha ya ha ra Ni/ hU~M hU~M hU~M/ mr-i t+yu da N+Da d+ha re/ a b+ha ya pra de/ uSh+NI Sha bya ba lo ki te/ sa man+ta mu khe/ sa man+ta bya ba lo ki ga toSh+NI Sha bi lo ki te swA hA/ sarba ta thA ga ta guh+ya a d+hiSh+ShA na ad+hiSh+Thi te swA hA/ A yurda de swA hA/ puN+yad de swA hA/ puN+ya pi lo ki te swA hAM/ puN+ya a ba lo ki te swA hA/ mr-i t+yudaN+De swA hA/ yam daN+De swA hA/ ya ma dU te swA hA/ saM ha ra Ni swA hA/ saM b+ha ra Ni swA hA/ san+d+ha ra Ni swA hA/ pra tis",
-      "extractedMantraIast": "na maḥsarba tathāgatānāṃ | oṃ mahā cintā maṇi jvalana | sāgambhire | ā karṣa ya | ā karṣa ya | ā yundha ra | ā yundha ra | sandha ra sandha ra | kṣaṇa kṣaṇa | kṣiṇi kṣiṇi | kṣuṇu kṣuṇu | sarva tathāgata mahā samaya | tiṣṭha tiṣṭha | mahābhubana | sāgara | saṃśodhaya | māṃ sarva satvāṃ śca | bhagavati sarva pāpaṃ vimala | jaya jaya | jaya labdhe | sphuṭa sphuṭa | sphoṭaya sphoṭaya | bigata ābaraṇi | bhayaharaṇi | hūṃ hūṃ hūṃ | mṛtyu daṇḍadhare | abhaya prade | uṣṇī ṣabalokite | sa manta mukhe | sa manta balokiga toṣṇī ṣabilokitesvāhā | sarva tathāgata guhya a dhiṣṣā na adhiṣṭhi te svāhā | ā yurda desvāhā | puṇyad desvāhā | puṇya pilokitesvāhāṃ | puṇya avalokite svāhā | mṛ tyudaṇḍe svāhā | yam daṇḍe svāhā | yama dūte svāhā | saṃharaṇisvāhā | saṃbharaṇisvāhā | sandha raṇisvāhā | pratis",
+      "extractedMantraIast": "na maḥsarba tathāgatānāṃ | oṃ mahā cintā maṇi jvalana | sāgambhire | ā karṣa ya | ā karṣa ya | ā yundha ra | ā yundha ra | sandha ra sandha ra | kṣaṇa kṣaṇa | kṣiṇi kṣiṇi | kṣuṇu kṣuṇu | sarva tathāgata mahā samaya | tiṣṭha tiṣṭha | mahābhubana | sāgara | saṃśodhaya | māṃ sarva satvāṃ śca | bhagavati sarva pāpaṃ vimala | jaya jaya | jaya labdhe | sphuṭa sphuṭa | sphoṭaya sphoṭaya | bigata ābaraṇi | bhaya haraṇi | hūṃ hūṃ hūṃ | mṛtyu daṇḍadhare | abhaya prade | uṣṇī ṣabalokite | sa manta mukhe | sa manta balokiga toṣṇī ṣabilokitesvāhā | sarva tathāgata guhya a dhiṣṣā na adhiṣṭhi tesvāhā | ā yurda desvāhā | puṇyad desvāhā | puṇya pilokitesvāhāṃ | puṇya avalokite svāhā | mṛ tyudaṇḍe svāhā | yam daṇḍe svāhā | yama dūte svāhā | saṃharaṇi svāhā | saṃbharaṇisvāhā | sandha raṇisvāhā | pratis",
       "extractedMantraTibetan": "rnams tshe ni zlog par byed།  ། lha'i dbang po གཟུངས sngags bstan gyis nyon cig ། na maHsarba ta thA ga tA nAM།  ཨོཾ མ་ཧཱ tsin+tA ma Ni dz+wa la na།  sA gar ga m+b+hi re།  A kar+Sha ya།  A kar+Sha ya།  A yun+d+ha ra།  A yun+d+ha ra།  san+d+ha ra san+d+ha ra།  k+Sha Na k+Sha Na།  k+Shi Ni k+Shi Ni།  k+Shu Nu k+Shu Nu།  sarba ཏ་ཐཱ་ག་ཏ མ་ཧཱ sa ma ya།  tiSh+Tha tiSh+Tha།  མ་ཧཱ b+hu ba na།  sA ga ra།  saM sho d+ha ya།  mAM sarba satwAM sh+tsa།  b+ha ga ba ti sarba pA paM bi ma la།  dza ya dza ya།  dza ya lab+d+he།  s+phu Ta s+phu Ta།  s+pho Ta ya s+pho Ta ya།  bi ga ta A ba ra Ni།  b+ha ya ha ra Ni།  ཧཱུྃ ཧཱུྃ ཧཱུྃ།  mr-i t+yu da N+Da d+ha re།  a b+ha ya pra de།  uSh+NI Sha bya ba lo ki te།  sa man+ta mu khe།  sa man+ta bya ba lo ki ga toSh+NI Sha bi lo ki te སྭཱ་ཧཱ།  sarba ཏ་ཐཱ་ག་ཏ guh+ya a d+hiSh+ShA na ad+hiSh+Thi te སྭཱ་ཧཱ།  A yurda de སྭཱ་ཧཱ།  puN+yad de སྭཱ་ཧཱ།  puN+ya pi lo ki te སྭཱ་ཧཱM།  puN+ya a ba lo ki te སྭཱ་ཧཱ།  mr-i t+yudaN+De སྭཱ་ཧཱ།  yam daN+De སྭཱ་ཧཱ།  ya ma dU te སྭཱ་ཧཱ།  saM ha ra Ni སྭཱ་ཧཱ།  saM b+ha ra Ni སྭཱ་ཧཱ།  san+d+ha ra Ni སྭཱ་ཧཱ།  pra tis",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19535,7 +19475,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa ngan 'gro thams cad yongs su sbyong ba gtsug tor rnam par rgyal ba zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ ngan 'gro thams cad yongs su sbyong ba gtsug tor rnam par rgyal ba ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "gsol/ de nas bcom ldan 'das kyis lha'i dbang po brgya byin gyis gsol ba btab pa mkhyen nas gzungs 'di dag bka' stsal to/ /o~M na mo b+ha ga wa te sarba trai lo kya pra ti biShaSh+TI ya bud+d+hA ya te na maH tad+ya thA/ o~M b+h+rU~M b+h+rU~M b+h+rU~M/ shod+ha ya shod+ha ya/ bi shod+ha ya/ sha b+hU mi bra tiSh+Thi te/ sarba ta thA ga tA hr-i da ya a d+hi Sh+ShA na a d+hi Sh+Thi te/ mu dre mu dre/ ma hA mu dre/ badzra kA ya saM ha ti na pa ri shud+d+he/ sarba karma A wa ra Na bi shud+d+he/ pra ti ni brta ya/ ma ma A yu ra bi shud+d+he/ sarba ta thA ga tA sa ma ya a d+hiSh+ThA na a d+hi Sh+Thi te/ oM mu s+phA ra ya s+phA ra ya/ sarba bud+d+ha/ a d+hi Sh+Tha na a d+hi Sh+Thi te/ shud+d+he/ shud+d+he/ bud+d+he/ bud+d+he/ badzre badzre/ ma hA badzre/ su badzre/ badzra gar+b+he/ dza ya gar+b+he/ bi dza ya gar+b+he/ badzra dz+wA la gar+b+he/ badzra ud b+ha be/ badzra saM b+ha be/ badzre badzri Ni/",
-      "extractedMantraIast": "oṃ namo bhagavate sarva trailokya prati biṣaṣṭī ya buddhā yate namaḥ tadya thā | oṃ bhrūṃbhrūṃbhrūṃ | śodha ya śodha ya | bi śodha ya | śabhūmibra tiṣṭhi te | sarva tathāgatā hṛdaya adhiṣṣāna adhiṣṭhite | mudre mudre | mahā mudre | vajra kāyasaṃhatinapari śuddhe | sarva karma āvaraṇavi śuddhe | pratinibrtaya | mama āyu ravi śuddhe | sarva tathāgatā samaya a dhiṣṭhā na adhiṣṭhite | oṃ musphāraya sphāraya | sarva buddha | adhiṣṭha na adhiṣṭhite | śuddhe | śuddhe | buddhe | buddhe | bajre bajre | mahā bajre | su bajre | vajra garbhe | jaya garbhe | bijaya garbhe | vajra jvāla garbhe | vajra udbhabe | vajra saṃbhave | bajre bajriṇi",
+      "extractedMantraIast": "oṃ namo bhagavate sarva trailokya prati biṣaṣṭī ya buddhā yate namaḥ tadya thā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodha ya śodha ya | bi śodha ya | śabhūmibra tiṣṭhi te | sarva tathāgatāhṛdaya adhiṣṣāna adhiṣṭhite | mudre mudre | mahā mudre | vajra kāyasaṃhatinapari śuddhe | sarva karma āvaraṇavi śuddhe | pratinibrtaya | mama āyu ravi śuddhe | sarva tathāgatā samaya a dhiṣṭhā na adhiṣṭhite | oṃ musphāraya sphāraya | sarva buddha | adhiṣṭhana adhiṣṭhite | śuddhe | śuddhe | buddhe | buddhe | bajre bajre | mahā bajre | su bajre | vajra garbhe | jaya garbhe | bijaya garbhe | vajra jvāla garbhe | vajra udbhabe | vajra saṃbhave | bajre bajriṇi",
       "extractedMantraTibetan": "gsol།  de nas བཅོམ་ལྡན་འདས kyis lha'i dbang po brgya byin gyis gsol ba btab pa mkhyen nas གཟུངས 'di dag bka' stsal to།  ། ཨོཾ ན་མོ b+ha ga wa te sarba trai lo kya pra ti biShaSh+TI ya bud+d+hA ya te na maH tad+ya thA།  ཨོཾ b+h+rU~M b+h+rU~M b+h+rU~M།  shod+ha ya shod+ha ya།  bi shod+ha ya།  sha b+hU mi bra tiSh+Thi te།  sarba ta thA ga tA hr-i da ya a d+hi Sh+ShA na a d+hi Sh+Thi te།  mu dre mu dre།  མ་ཧཱ mu dre།  བཛྲ kA ya saM ha ti na pa ri shud+d+he།  sarba karma A wa ra Na bi shud+d+he།  pra ti ni brta ya།  ma ma A yu ra bi shud+d+he།  sarba ta thA ga tA sa ma ya a d+hiSh+ThA na a d+hi Sh+Thi te།  ཨོཾ mu s+phA ra ya s+phA ra ya།  sarba bud+d+ha།  a d+hi Sh+Tha na a d+hi Sh+Thi te།  shud+d+he།  shud+d+he།  bud+d+he།  bud+d+he།  badzre badzre།  མ་ཧཱ badzre།  su badzre།  བཛྲ gar+b+he།  dza ya gar+b+he།  bi dza ya gar+b+he།  བཛྲ dz+wA la gar+b+he།  བཛྲ ud b+ha be།  བཛྲ saM b+ha be།  badzre badzri Ni།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19583,7 +19523,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags ma de bzhin gshegs pa'i gtsug tor nas byung ba'i gdugs dkar po can gzhan gyis mi thub pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "'phags ma དེ་བཞིན་གཤེགས་པ'i gtsug tor nas byung ba'i gdugs dkar po can gzhan gyis mi thub pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "pad+ma'i spyan dang zla 'od dang / /phyag rgya'i tshogs de dag thams cad kyis bdag la bsrung du gsol bsrung ba mdzad du gsol/ /o~M r-i Shi ga Na pra shasta ya sarba ta thA ga toSh+NI Sha si tA ta pa tre hU~M d+hU~M/ dzam+b+ha na ka rI hU~M drU~M/ stam+b+han ka nI hU~M drU~M/ ma hA bid+yA sa ma b+hak+Sha Na ka rI hU~M drU~M/ bar bid+yA sam b+ha k+Sha Na karI hU~M drU~M/ sarba duSh+TA NAM g+tam+b+ha na ka rI hU~M drU~M/ sarba yak+Sha rA k+Sha sa gra hA NI bi d+h+wa n+sa na ka rI hU~M drU~M/ tsa tu rA shi tI nAM gra ha sa ha swA NI bi d+h+wan+sa na ka rI hU~M drU~M/ aSh+Ta biM ga tI nAM na k+Sha trA NAM pra sA da na ka rI hU~M drU~M/ aSh+Ta NAM ma hA gra ha DAM bid+h+wan+sa na ka rI hU~M drU~M/ rak+Sha ra ka nAM/ / rtags can/ rdo rje yangs ba chen mos sa gsum gyi dkyil 'khor la mnga' mdzad ma/ kun nas bdag la bsrung du gsol bsrung du gsol/ /o~M rgyal pos 'jigs pa dang / chom rkun gyis 'jigs pa dang / me yis 'jigs pa dang / chu yis 'jigs pa",
-      "extractedMantraIast": "oṃ ṛṣigaṇapra śasta ya sarva tathāga toṣṇī ṣasitātapatre hūṃ dhūṃ | jambha nakarī hūṃ drūṃ | stambhan kanī hūṃ drūṃ | mahā bidyā sama bhakṣa nakarī hūṃ drūṃ | bidyā sambhakṣaṇa karī hūṃ drūṃ | sarva duṣṭā ṇāṃ gtambha nakarī hūṃ drūṃ | sarva yakṣa rākṣasa grahāṇībidhvansanakarī hūṃ drūṃ | caturā śitīnāṃ grahasahasvāṇībi dhvansa nakarī hūṃ drūṃ | aṣṭa biṃgatīnāṃnakṣatrāṇāṃprasādanakarī hūṃ drūṃ | aṣṭa nāṃmahāgrahāṇāṃ bidhvansa nakarī hūṃ drūṃ | rakṣa rakanāṃ | chuyispa",
+      "extractedMantraIast": "oṃ ṛṣigaṇapra śasta ya sarva tathāga toṣṇī ṣasitātapatre hūṃ dhūṃ | jambha nakarī hūṃ drūṃ | stambhan kanī hūṃ drūṃ | mahā bidyā sama bhakṣa nakarī hūṃ drūṃ | bidyā sambhakṣaṇa karī hūṃ drūṃ | sarva duṣṭāṇāṃ gtambha nakarī hūṃ drūṃ | sarva yakṣa rākṣasa grahāṇībidhvansanakarī hūṃ drūṃ | caturāśitīnāṃ grahasahasvāṇībi dhvansa nakarī hūṃ drūṃ | aṣṭa biṃgatīnāṃ nakṣatrāṇāṃ prasādanakarī hūṃ drūṃ | aṣṭa nāṃmahā grahāṇāṃ bidhvansa nakarī hūṃ drūṃ | rakṣa rakanāṃ | chuyispa",
       "extractedMantraTibetan": "པདྨ'i spyan dang zla 'od dang །  ། phyag rgya'i tshogs de dag thams cad kyis bdag la bsrung du gsol bsrung ba mdzad du gsol།  ། ཨོཾ r-i Shi ga Na pra shasta ya sarba ta thA ga toSh+NI Sha si tA ta pa tre ཧཱུྃ d+ཧཱུྃ།  dzam+b+ha na ka rI ཧཱུྃ drU~M།  stam+b+han ka nI ཧཱུྃ drU~M།  མ་ཧཱ bid+yA sa ma b+hak+Sha Na ka rI ཧཱུྃ drU~M།  bar bid+yA sam b+ha k+Sha Na karI ཧཱུྃ drU~M།  sarba duSh+TA NAM g+tam+b+ha na ka rI ཧཱུྃ drU~M།  sarba yak+Sha rA k+Sha sa gra hA NI bi d+h+wa n+sa na ka rI ཧཱུྃ drU~M།  tsa tu rA shi tI nAM gra ha sa ha swA NI bi d+h+wan+sa na ka rI ཧཱུྃ drU~M།  aSh+Ta biM ga tI nAM na k+Sha trA NAM pra sA da na ka rI ཧཱུྃ drU~M།  aSh+Ta NAM མ་ཧཱ gra ha DAM bid+h+wan+sa na ka rI ཧཱུྃ drU~M།  rak+Sha ra ka nAM།  །  rtags can།  rdo rje yangs ba chen mos sa gsum gyi dkyil 'khor la mnga' mdzad ma།  kun nas bdag la bsrung du gsol bsrung du gsol།  ། ཨོཾ rgyal pos 'jigs pa dang །  chom rkun gyis 'jigs pa dang །  me yis 'jigs pa dang །  chu yis 'jigs pa",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19607,7 +19547,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "dpal lha mo gtsug tor rol pa'i tan+t+ra",
       "tibetanTitleUnicode": "dpal lha mo gtsug tor rol pa'i tan+t+ra",
       "extractedMantraEwts": "do/ /phur bus gdab bo/ /gnod byed kyi gdon dang / smyo byed rnga zhon gyi gdon dang / grong rgyun la sogs pa'i gdon rnams ni smyo byed gdon du za ba yin pas na shugs sgrol ma'i rig sngags kyis gcad do/ /rig sngags 'chang gi phur bus gdab po/ /o~M a ka ra pra ma ni b+h+yaHphaT/ sha tu ma ki li ki la ya hU~M phaT/ bud med nag mor mngon pa dang / /rnal 'byor spyan rtul byed pa ni/ /sgrol byed nag mo'i gdon yin pas/ /legs ldan dka' thub kyi rig sngags kyis gcad do/ /shugs sgrol ma dbang phyug gtso mo'i phur bus gdab po/ /sarba pra ma ni b+h+yaHphaT/ ro ti ba~M ki li ki la ya hU~M phaT/ skya rims klad pa na ba dang / /rkang lag 'khol ba'i nad byung na 'byung po nag po'i gdon yin pas dpal chen dbang gi rig sngags kyis gcad do/ /shugs sgrol chen mo'i phur bus gdab po/ /dza",
-      "extractedMantraIast": "do | phurbusbo | oṃ akarapramani bhyaḥphaṭ | śatumakilikilaya hūṃ phaṭ | sarva pramani bhyaḥphaṭ | tibaṃkilikilaya hūṃ phaṭ | ja",
+      "extractedMantraIast": "do | phurbusbo | oṃ akara pramani bhyaḥphaṭ | śatuma kilikilaya hūṃ phaṭ | sarva pramani bhyaḥphaṭ | tibaṃ kilikilaya hūṃ phaṭ | ja",
       "extractedMantraTibetan": "do།  ། phur bus gdab bo།  ། gnod byed kyi gdon dang །  smyo byed rnga zhon gyi gdon dang །  grong rgyun la sogs pa'i gdon rnams ni smyo byed gdon du za ba yin pas na shugs sgrol ma'i རིག་སྔགས kyis gcad do།  ། རིག་སྔགས 'chang gi phur bus gdab po།  ། ཨོཾ a ka ra pra ma ni b+h+yaHཕཊ།  sha tu ma ki li ki la ya ཧཱུྃ ཕཊ།  bud med nag mor mngon pa dang །  ། rnal 'byor spyan rtul byed pa ni།  ། sgrol byed nag mo'i gdon yin pas།  ། legs ldan dka' thub kyi རིག་སྔགས kyis gcad do།  ། shugs sgrol ma dbang phyug gtso mo'i phur bus gdab po།  ། sarba pra ma ni b+h+yaHཕཊ།  ro ti ba~M ki li ki la ya ཧཱུྃ ཕཊ།  skya rims klad pa na ba dang །  ། rkang lag 'khol ba'i nad byung na 'byung po nag po'i gdon yin pas dpal chen dbang gi རིག་སྔགས kyis gcad do།  ། shugs sgrol chen mo'i phur bus gdab po།  ། dza",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19655,7 +19595,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa lha mo skul byed ma zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ lha mo skul byed ma ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "'tshal lo/ /bdag rnam pa thams cad kyi thams cad du dge bar mdzod cig /na maHsa b+tA nI/ saM myak+saM bud+d+ha ke TI nAM/ tad+ya thA/ oM tsa le tsu le/ tsun+de swA hA/ brtson 'grus chen mo thogs pa med pa 'dul ba/ stobs che ba pha rol gnon pa che ba/ rdo rje'i sku can ma/ rdo rje'i khu tshur ma/ rdo rje'i spyan gdangs pa'i stangs stabs can ma/ drag shul can ma lags kyang drag shul can gyi gzugs can du sgyur bar ston par mdzad ma/ sku rdo rje dang bai DUr+ya'i rgyan gyis brgyan ma/ oM b+ha ga ba ti tsun+de/ d+h+raM d+h+ruM/ krUM krUM/ mrUM mrUM/ khak+gen/ hU~M hU~M hU~M/ tsUM tsUM tsUM/ drUM drUM drUM/ oM tsa le tsu le tsun+de sarba ar+tha sAd+ha ya swA hA/ bcom ldan 'das 'phags pa lha mo skul byed ma'i mthu dang byin gyi brlabs kyis bdag gnod pa thams cad las dge bar gyur cig swA hA/ 'phags pa lha mo skul byed ma",
-      "extractedMantraIast": "lo | na maḥsa btānī | saṃ myaksaṃ buddha keṭīnāṃ | tadya thā | oṃ calecule | cunde svāhā | oṃ bhagavati cunde | dhraṃdhruṃ | krūṃ krūṃ | mrūṃ mrūṃ | khakgen | hūṃ hūṃ hūṃ | cūṃcūṃcūṃ | drūṃdrūṃdrūṃ | oṃ calecule cunde sarva artha sādha yasvāhā",
+      "extractedMantraIast": "lo | na maḥsa btānī | saṃ myaksaṃ buddha keṭīnāṃ | tadya thā | oṃ cale cule | cunde svāhā | oṃ bhagavati cunde | dhraṃdhruṃ | krūṃkrūṃ | mrūṃmrūṃ | khakgen | hūṃ hūṃ hūṃ | cūṃcūṃcūṃ | drūṃ drūṃ drūṃ | oṃ cale cule cunde sarva artha sādha yasvāhā",
       "extractedMantraTibetan": "'tshal lo།  ། bdag rnam pa thams cad kyi thams cad du dge bar mdzod cig ། na maHsa b+tA nI།  saM myak+saM bud+d+ha ke TI nAM།  tad+ya thA།  ཨོཾ tsa le tsu le།  tsun+de སྭཱ་ཧཱ།  brtson 'grus chen mo thogs pa med pa 'dul ba།  stobs che ba pha rol gnon pa che ba།  rdo rje'i sku can ma།  rdo rje'i khu tshur ma།  rdo rje'i spyan gdangs pa'i stangs stabs can ma།  drag shul can ma lags kyang drag shul can gyi gzugs can du sgyur bar ston par mdzad ma།  sku rdo rje dang bai DUr+ya'i rgyan gyis brgyan ma།  ཨོཾ b+ha ga ba ti tsun+de།  d+h+raM d+h+ruM།  krUM krUM།  mrUM mrUM།  khak+gen།  ཧཱུྃ ཧཱུྃ ཧཱུྃ།  tsUM tsUM tsUM།  drUM drUM drUM།  ཨོཾ tsa le tsu le tsun+de sarba ar+tha sAd+ha ya སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས འཕགས་པ lha mo skul byed ma'i mthu dang byin gyi brlabs kyis bdag gnod pa thams cad las dge bar gyur cig སྭཱ་ཧཱ།  འཕགས་པ lha mo skul byed ma",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19751,7 +19691,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "",
       "tibetanTitleUnicode": "ཨཱརྱ par+N+Na sha ba ri དྷཱ་ར་ཎཱི",
       "extractedMantraEwts": "yongs su bskyang ba dang / yongs su gzung ba dang / zhi ba dang bde legs su 'gyur ba dang / chad pa spang ba dang / mtshon cha sdang ba dang / dug gzhil ba dang / dug gsad pa dang / mtshams gcad pa dang / sa bcing bgyis shig /tad+ya thA/ oM a mr-i te/ A shwa ste/ A shwa sta d+ge/ mA ma ra mA ma ra/ pra sha ma/ u ba sha ma/ dun nu pi dun nu/ du le du ma le swA hA/ na ma sarba sha ba rA NAM na mo ma hA sha pa rA NAM/ oM bi shA tsi bar+N+Na sha ba ri/ bi shA tse swA hA/ oM par+N+Na sha ba ri hU~M phaT swA hA/ oM aM ku re/ maM ku re/ par+N+Na sha ba ri ye swA hA/ oM bi shA tsi par+N+Na sha ba ri/ sarba mA ri pra sha ma ni/ sarba duSh+ThA nA na/ ban+d+ha mu khe/ sarba mu khe hU~M phaT swA hA/ 'phags ma ri khrod lo ma gyon pa'i gzungs rdzogs so// //",
-      "extractedMantraIast": "chadpaspaṅba | tadya thā | oṃ amṛte | āśva | āśvastadge | māmara māmara | praśama | ubaśama | dunnupidunnu | duledumalesvāhā | nama sarva śabarāṇāṃnamomahāśaparāṇāṃ | oṃ biśāci barṇṇa śabari | biśācesvāhā | oṃ parṇṇa śabari hūṃ phaṭ svāhā | oṃ aṃkure | maṃkure | parṇṇa śabariyesvāhā | oṃ biśāci parṇṇa śabari | sarva māri praśama ni | sarva duṣṭhā nāna | bandha mukhe | sarva mukhe hūṃ phaṭ svāhā",
+      "extractedMantraIast": "chadpaspaṅba | tadya thā | oṃ amṛte | āśva | āśvastadge | māmara māmara | praśama | ubaśama | dunnupidunnu | duledumalesvāhā | nama sarva śabarāṇāṃnamomahāśaparāṇāṃ | oṃ biśāci barṇṇa śabari | biśācesvāhā | oṃ parṇṇa śabari hūṃ phaṭ svāhā | oṃ aṃkure | maṃkure | parṇṇa śabariyesvāhā | oṃ biśāci parṇṇa śabari | sarva māri praśamani | sarva duṣṭhā nāna | bandha mukhe | sarva mukhe hūṃ phaṭ svāhā",
       "extractedMantraTibetan": "yongs su bskyang ba dang །  yongs su gzung ba dang །  zhi ba dang bde legs su 'gyur ba dang །  chad pa spang ba dang །  mtshon cha sdang ba dang །  dug gzhil ba dang །  dug gsad pa dang །  mtshams gcad pa dang །  sa bcing bgyis shig ། tad+ya thA།  ཨོཾ a mr-i te།  A shwa ste།  A shwa sta d+ge།  mA ma ra mA ma ra།  pra sha ma།  u ba sha ma།  dun nu pi dun nu།  du le du ma le སྭཱ་ཧཱ།  na ma sarba sha ba rA NAM ན་མོ མ་ཧཱ sha pa rA NAM།  ཨོཾ bi shA tsi bar+N+Na sha ba ri།  bi shA tse སྭཱ་ཧཱ།  ཨོཾ par+N+Na sha ba ri ཧཱུྃ ཕཊ སྭཱ་ཧཱ།  ཨོཾ aM ku re།  maM ku re།  par+N+Na sha ba ri ye སྭཱ་ཧཱ།  ཨོཾ bi shA tsi par+N+Na sha ba ri།  sarba mA ri pra sha ma ni།  sarba duSh+ThA nA na།  ban+d+ha mu khe།  sarba mu khe ཧཱུྃ ཕཊ སྭཱ་ཧཱ།  'phags ma ri khrod lo ma gyon pa'i གཟུངས rdzogs so།  །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19823,7 +19763,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "gza' rnams kyi yum zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "gza' rnams kyi yum ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "du gsol/ de nas bcom ldan 'das de bzhin gshegs pa shAkya thub pas gza' rnams mchod pa dang gsang sngags bka' stsal to/ /oM mai g+holkA ya swA hA/ oM shitAM sha be swA hA/ oM rak+tAM ga ku mA rA ya swA hA/ oM bud+hA ya swA hA/ oM br-i ha spa ta ye swA hA/ oM a lu rot+ta mA ya swA hA/ oM kr-iSh+Na bar+N+Na ya swA hA/ oM a mr-i ta pri yA ya swA hA/ oM dz+yi ti ke ta be swA hA/ lag na rdo rje 'di dag ni gza' dgu'i gsang sngags kyi snying po bklags pas grub pa yin te/ kha dog dang mthun ta thA ga ta ad+hiSh+Thi te sa ma ye swA hA/ oM swA hA/ hU~M swA hA/ hrI swA hA/ d+h+ruM swA hA/ d+h+riM swA hA/ pad+ma d+ha rA ya swA hA/ A di t+yA ya swA hA/ sau mA ya swA hA/ d+hA ra NI su tA ya swA hA/ bu d+hA ya swA hA/ br-i ha sba ta ye swA hA/ shu krA ya swA hA/ kr-iSh+Na bar+t+Na ya",
-      "extractedMantraIast": "du | oṃ mai gholkā yasvāhā | oṃ śitāṃ śabesvāhā | oṃ raktāṃ gakumārāyasvāhā | oṃ budhā yasvāhā | oṃ bṛhaspataye svāhā | oṃ alu rotta māya svāhā | oṃ kṛṣṇa barṇṇa yasvāhā | oṃ amṛta priyāya svāhā | oṃ jyitiketabesvāhā | oṃ svāhā | hūṃ svāhā | hrīsvāhā | dhruṃsvāhā | dhriṃsvāhā | padma dharāya svāhā | ādityāya svāhā | saumāyasvāhā | dhāraṇī sutāyasvāhā | budhāya svāhā | bṛhata yesvāhā | krāyasvāhā | kṛṣṇa bartṇa ya",
+      "extractedMantraIast": "du | oṃ mai gholkā yasvāhā | oṃ śitāṃ śabesvāhā | oṃ raktāṃ gakumārāyasvāhā | oṃ budhā yasvāhā | oṃ bṛhaspataye svāhā | oṃ alu rotta māya svāhā | oṃ kṛṣṇa barṇṇa yasvāhā | oṃ amṛta priyāya svāhā | oṃ jyitiketabesvāhā | oṃ svāhā | hūṃ svāhā | hrīsvāhā | dhruṃsvāhā | dhriṃsvāhā | padma dharāya svāhā | ādityāya svāhā | saumāyasvāhā | dhāraṇīsutā yasvāhā | budhāya svāhā | bṛhata yesvāhā | krāya svāhā | kṛṣṇa bartṇa ya",
       "extractedMantraTibetan": "du gsol།  de nas བཅོམ་ལྡན་འདས དེ་བཞིན་གཤེགས་པ shAkya thub pas gza' rnams mchod pa dang གསང་སྔགས bka' stsal to།  ། ཨོཾ mai g+holkA ya སྭཱ་ཧཱ།  ཨོཾ shitAM sha be སྭཱ་ཧཱ།  ཨོཾ rak+tAM ga ku mA rA ya སྭཱ་ཧཱ།  ཨོཾ bud+hA ya སྭཱ་ཧཱ།  ཨོཾ br-i ha spa ta ye སྭཱ་ཧཱ།  ཨོཾ a lu rot+ta mA ya སྭཱ་ཧཱ།  ཨོཾ kr-iSh+Na bar+N+Na ya སྭཱ་ཧཱ།  ཨོཾ a mr-i ta pri yA ya སྭཱ་ཧཱ།  ཨོཾ dz+yi ti ke ta be སྭཱ་ཧཱ།  lag na rdo rje 'di dag ni gza' dgu'i གསང་སྔགས kyi སྙིང་པོ bklags pas grub pa yin te།  kha dog dang mthun ཏ་ཐཱ་ག་ཏ ad+hiSh+Thi te sa ma ye སྭཱ་ཧཱ།  ཨོཾ སྭཱ་ཧཱ།  ཧཱུྃ སྭཱ་ཧཱ།  hrI སྭཱ་ཧཱ།  d+h+ruM སྭཱ་ཧཱ།  d+h+riM སྭཱ་ཧཱ།  པདྨ d+ha rA ya སྭཱ་ཧཱ།  A di t+yA ya སྭཱ་ཧཱ།  sau mA ya སྭཱ་ཧཱ།  དྷཱ་ར་ཎཱི su tA ya སྭཱ་ཧཱ།  bu d+hA ya སྭཱ་ཧཱ།  br-i ha sba ta ye སྭཱ་ཧཱ།  shu krA ya སྭཱ་ཧཱ།  kr-iSh+Na bar+t+Na ya",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19847,7 +19787,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa lha mo brgyad kyi gzungs",
       "tibetanTitleUnicode": "འཕགས་པ lha mo brgyad kyi གཟུངས",
       "extractedMantraEwts": "ra ya pU ra ya/ pra ti dz+nyA na/ sarba bud+d+ha pa r+yu pa si ti/ b+ha ga ba ti/ ga na ga na/ dza hi dza hi/ bi ma sa ni/ kra ma Ni d+ha ba ni ra ma Ni mA taM gi ge swA hA/ bcom ldan 'das ma ye shes chen por dbang bskur ldan pa zhes bya ba'i gzungs so/ / namaHsarba ta thA ga te b+h+yaH/ sarba mu khe b+h+yaH/ sarba thA/ a ma ri/ a ma ri/ ta Ta/ b+hany+dza b+hany+dza/ dz+ha dz+ha/ mi tsi mi tsi/ s+pho Ta ya s+pho Ta ya/ ma tha ma tha/ durdAn+ta da ma ka swA hA/ na maHsarba ta thA ga te b+h+yaH/ sarba mu khe b+h+yaH/ sarba thA/ he he/ ki na de/ sarba ta thA ga ta b+ha ne ke/ b+ho d+hi na dad/ twA Ta twA Ta/ hU~M hU~M phaT phaT/ gardza gardza/ ba ra ma ti/ bi hu ri ke swA hA/ na maHsarba ta thA ga te b+h+yaH/ sarba mu khe b+h+yaH/ sarba thA/ b+ha ga ba ti pradz+nyA pA ra mi te a/ sarba pA pa k+Sha yaM ka ri dz+nyA+e na artsi spa ra Ni/ b+hany+dza b+hany+dza/",
-      "extractedMantraIast": "rayapūraya | pratijñāna | sarva buddha paryupasiti | bhagavati | gana gana | jahi jahi | bimasani | kramaṇidhabaniramaṇimātaṃgisvāhā | namaḥsarba tathāgatebhyaḥ | sarva mukhebhyaḥ | sarva thā | amari | amari | taṭa | bhañja bhañja | jha jha | mici mici | sphoṭaya sphoṭaya | matha matha | durdānta damakasvāhā | na maḥsarba tathāgatebhyaḥ | sarva mukhebhyaḥ | sarva thā | he he | kinade | sarva tathāgata bhaneke | bhodhinadad | tvāṭa tvāṭa | hūṃ hūṃ phaṭ phaṭ | garja garja | baramati | bihurikesvāhā | na maḥsarba tathāgatebhyaḥ | sarva mukhebhyaḥ | sarva thā | bhagavati prajñā pāra mite a | sarva pāpakṣayaṃkari jñāe na arci sparaṇi | bhañja bhañja",
+      "extractedMantraIast": "raya pūraya | pratijñāna | sarva buddha paryupasiti | bhagavati | gana gana | jahi jahi | bimasani | kramaṇidhabaniramaṇimātaṃgisvāhā | namaḥsarba tathāgatebhyaḥ | sarva mukhebhyaḥ | sarva thā | amari | amari | taṭa | bhañja bhañja | jhajha | mici mici | sphoṭaya sphoṭaya | matha matha | durdānta damaka svāhā | na maḥsarba tathāgatebhyaḥ | sarva mukhebhyaḥ | sarva thā | he he | kinade | sarva tathāgata bhaneke | bhodhinadad | tvāṭa tvāṭa | hūṃ hūṃ phaṭ phaṭ | garja garja | baramati | bihurikesvāhā | na maḥsarba tathāgatebhyaḥ | sarva mukhebhyaḥ | sarva thā | bhagavati prajñā pāra mite a | sarva pāpakṣayaṃkari jñāe na arci sparaṇi | bhañja bhañja",
       "extractedMantraTibetan": "ra ya pU ra ya།  pra ti dz+nyA na།  sarba bud+d+ha pa r+yu pa si ti།  b+ha ga ba ti།  ga na ga na།  dza hi dza hi།  bi ma sa ni།  kra ma Ni d+ha ba ni ra ma Ni mA taM gi ge སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས ma ye shes chen por dbang bskur ldan pa ཞེས་བྱ་བ'i གཟུངས so།  །  namaHsarba ta thA ga te b+h+yaH།  sarba mu khe b+h+yaH།  sarba thA།  a ma ri།  a ma ri།  ta Ta།  b+hany+dza b+hany+dza།  dz+ha dz+ha།  mi tsi mi tsi།  s+pho Ta ya s+pho Ta ya།  ma tha ma tha།  durdAn+ta da ma ka སྭཱ་ཧཱ།  na maHsarba ta thA ga te b+h+yaH།  sarba mu khe b+h+yaH།  sarba thA།  he he།  ki na de།  sarba ཏ་ཐཱ་ག་ཏ b+ha ne ke།  b+ho d+hi na dad།  twA Ta twA Ta།  ཧཱུྃ ཧཱུྃ ཕཊ ཕཊ།  gardza gardza།  ba ra ma ti།  bi hu ri ke སྭཱ་ཧཱ།  na maHsarba ta thA ga te b+h+yaH།  sarba mu khe b+h+yaH།  sarba thA།  b+ha ga ba ti pradz+nyA pA ra mi te a།  sarba pA pa k+Sha yaM ka ri dz+nyA+e na artsi spa ra Ni།  b+hany+dza b+hany+dza།",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19919,7 +19859,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags ma rig sngags kyi rgyal mo chen mo rgyal ba can zhes bya ba",
       "tibetanTitleUnicode": "'phags ma རིག་སྔགས kyi rgyal mo chen mo rgyal ba can ཞེས་བྱ་བ",
       "extractedMantraEwts": "po mi rnams la rnam par 'tshe ba dang / lo tog dag kyang ma rungs par byed pa gang dag 'byung ba de dag gi don gyi phyir ngas rig pa'i gsang sngags kyi gzhi rnams brjod par bya'o/ /tad+ya thA/ ga ri gi ri badzra/ ha la ha la badzra/ dz+wa la dz+wa la badzra/ ha na ha na badzra/ da ha da ha badzra/ pa tsa pa tsa badzra/ sarba b+hU tA nAM/ b+h+rA ma ya b+h+rA ma ya/ b+ho b+ho badzra d+ha ra badzre Na/ pA ta ya/ bA ta ya/ shIg+h+raM shIg+h+raM/ ma tha ma tha/ pra ma tha pra ma tha/ hU~M hU~M hU~M/ phaT phaT phaT/ dzA la ya/ nA ga b+ha bA snying 'grum par 'gyur ro/ /badzrA ya swA hA/ ma hA badzrA ya swA hA/ badzra b+hai ra bA ya swA hA/ a pra ti ha ha ba la pa rA kra mo badzra d+ha ra A dz+nyA pa ya ti swA hA/ de nas rdo rje khro bo stan las langs te lho phyogs su rnam par bltas nas khros te gsang ba",
-      "extractedMantraIast": "tadya thā | garigiri vajra | hala hala vajra | jvala jvala vajra | hana hana vajra | daha daha vajra | paca paca vajra | sarva bhūtānāṃ | bhrāmaya bhrāmaya | bho bho vajra dhara bajre ṇa | pātaya | bātaya | śīghraṃ śīghraṃ | matha matha | pramatha pramatha | hūṃ hūṃ hūṃ | phaṭ phaṭ phaṭ | jālaya | bajrā yasvāhā | mahā bajrā yasvāhā | vajra bhairavāya svāhā | apratihahabala parākramo vajra dhara ājñāpayatisvāhā",
+      "extractedMantraIast": "tadya thā | garigiri vajra | hala hala vajra | jvala jvala vajra | hana hana vajra | daha daha vajra | paca paca vajra | sarva bhūtānāṃ | bhrāmaya bhrāmaya | bho bho vajra dhara bajre ṇa | pātaya | bātaya | śīghraṃ śīghraṃ | matha matha | pramatha pramatha | hūṃ hūṃ hūṃ | phaṭ phaṭ phaṭ | jālaya | bajrā yasvāhā | mahā bajrā yasvāhā | vajra bhairavāya svāhā | aprati hahabala parākramo vajra dhara ājñāpa yati svāhā",
       "extractedMantraTibetan": "po mi rnams la rnam par 'tshe ba dang །  lo tog dag kyang ma rungs par byed pa gang dag 'byung ba de dag gi don gyi phyir ngas rig pa'i གསང་སྔགས kyi gzhi rnams brjod par bya'o།  ། tad+ya thA།  ga ri gi ri བཛྲ།  ha la ha la བཛྲ།  dz+wa la dz+wa la བཛྲ།  ha na ha na བཛྲ།  da ha da ha བཛྲ།  pa tsa pa tsa བཛྲ།  sarba b+hU tA nAM།  b+h+rA ma ya b+h+rA ma ya།  b+ho b+ho བཛྲ d+ha ra badzre Na།  pA ta ya།  bA ta ya།  shIg+h+raM shIg+h+raM།  ma tha ma tha།  pra ma tha pra ma tha།  ཧཱུྃ ཧཱུྃ ཧཱུྃ།  ཕཊ ཕཊ ཕཊ།  dzA la ya།  nA ga b+ha bA snying 'grum par 'gyur ro།  ། badzrA ya སྭཱ་ཧཱ།  མ་ཧཱ badzrA ya སྭཱ་ཧཱ།  བཛྲ b+hai ra bA ya སྭཱ་ཧཱ།  a pra ti ha ha ba la pa rA kra mo བཛྲ d+ha ra A dz+nyA pa ya ti སྭཱ་ཧཱ།  de nas rdo rje khro bo stan las langs te lho phyogs su rnam par bltas nas khros te gsang ba",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19943,7 +19883,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa rgyal ba can 167a3(gzungs): zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ rgyal ba can 167a3(གཟུངས): ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "pa 'di zung shig / tad+ya thA/ dza ye dza ye dza ye/ ma hA dza ya bA ti ye/ bud+d+ha a d+hi Sh+Thi te/ d+harma a ba b+hA sa ni/ bud+d+ha ad+hi ga me dz+nyA na a ba b+hA se swA hA/ lag na rdo rje 'di dag ni de bzhin gshegs pas spyi bo nas dbang bskur ba'i gsang sngags kyi gzhi ni/ stam+b+hi ta/ sarba a hi tiSh+Thi NAM/ na mo b+ha ga ba ti/ bud+d+ha s+ya/ ma hA ga ru NAM/ bi ha ri ni/ sid+d+h+yan+tu man+dza pa dA swA hA/ de nas bcom ldan 'das la gsang ba ba'i bdag po lag na rdo rjes 'di skad ces gsol to/ / bcom ldan 'das sangs rgyas kyi mthu dang / sangs rgyas kyis byin gyis brlabs kyis bdag gis rig sngags kyi rgyal mo rgyal ba can 'di'i gzungs kyi gsang sngags kyi gzhi rnams brjod par bgyi'o/ /tad+ya thA/ dza ya dza ya dza ya/ phaT phaT phaT/ dz+wa",
-      "extractedMantraIast": "tadya thā | jaye jaye jaye | mahājayabātiye | buddha adhiṣṭhite | dharma ababhāsani | buddha adhi game jñāna ababhāsesvāhā | stambhi ta | sarva ahi tiṣṭhi ṇāṃ | namo bhagavati | buddha sya | mahāgaruṇāṃ | biharini | siddhyantu manja padā svāhā | tadya thā | jaya jaya jaya | phaṭ phaṭ phaṭ | jva",
+      "extractedMantraIast": "tadya thā | jaye jaye jaye | mahājayabātiye | buddha adhiṣṭhite | dharma ababhāsani | buddha adhi game jñāna ababhāsesvāhā | stambhi ta | sarva ahi tiṣṭhiṇāṃ | namo bhagavati | buddha sya | mahāgaruṇāṃ | biharini | siddhyantu manja padā svāhā | tadya thā | jaya jayajaya | phaṭ phaṭ phaṭ | jva",
       "extractedMantraTibetan": "pa 'di zung shig །  tad+ya thA།  dza ye dza ye dza ye།  མ་ཧཱ dza ya bA ti ye།  bud+d+ha a d+hi Sh+Thi te།  d+harma a ba b+hA sa ni།  bud+d+ha ad+hi ga me dz+nyA na a ba b+hA se སྭཱ་ཧཱ།  lag na rdo rje 'di dag ni དེ་བཞིན་གཤེགས་པs spyi bo nas dbang bskur ba'i གསང་སྔགས kyi gzhi ni།  stam+b+hi ta།  sarba a hi tiSh+Thi NAM།  ན་མོ b+ha ga ba ti།  bud+d+ha s+ya།  མ་ཧཱ ga ru NAM།  bi ha ri ni།  sid+d+h+yan+tu man+dza pa dA སྭཱ་ཧཱ།  de nas བཅོམ་ལྡན་འདས la gsang ba ba'i bdag po lag na rdo rjes 'di skad ces gsol to།  །  བཅོམ་ལྡན་འདས sangs rgyas kyi mthu dang །  sangs rgyas kyis byin gyis brlabs kyis bdag gis རིག་སྔགས kyi rgyal mo rgyal ba can 'di'i གཟུངས kyi གསང་སྔགས kyi gzhi rnams brjod par bgyi'o།  ། tad+ya thA།  dza ya dza ya dza ya།  ཕཊ ཕཊ ཕཊ།  dz+wa",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19967,7 +19907,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa dpal chen mo'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ dpal chen mo'i mdo",
       "extractedMantraEwts": "mo/ pad+ma'i spyan/ byed pa mo/ 'od chen mo/ zas sbyin ma/ rin po che rab tu sbyin ma/ dpal chen mo/ /s+yAd ya the da nA/ dzi ni/ g+h+ri ni/ sarba ar+tha sA d+ha ni/ sha shi ni a lak+Sh+mi ni/ me nA sha ya sid+d+h+yan+tu man+t+ra padAHswA hA/ oM b+h+r-i ku TI pa ra ma su b+ha ge swA hA/ lan gsum du brjod par bya ste/ gang la la dus gsum du 'don pa de'i mi mthun pa'i phyogs thams cad 'jig par 'gyur ro/ /skal ba bzang po dang ldan par 'gyur ro/ /'byor pa zad mi shes par 'gyur ro/ /mi dang phrad du cig swA hA/ bcom ldan 'das kyis de skad ces bka' stsal pa dang byang chub sems dpa' sems dpa' chen po spyan ras gzigs dbang phyug bcom ldan 'das kyis bka' stsal pa la mngon par dga'o/ /dpal gyi lha mo chen mo'i mtshan bcu gnyis pa rdzogs so// //",
-      "extractedMantraIast": "mo | pamo | odchenmo | zasma | chenmo | syādyathedanā | jini | ghrini | sarva artha sādha ni | śaśi ni a lakṣmi ni | menā śaya siddhyantu mantra padāḥsvā hā | oṃ bhṛkuṭī parama subhasvāhā",
+      "extractedMantraIast": "mo | pamo | odchenmo | zasma | chenmo | syādyathedanā | jini | ghrini | sarva artha sādhani | śaśini a lakṣmi ni | menā śaya siddhyantu mantra padāḥsvā hā | oṃ bhṛkuṭī parama subhasvāhā",
       "extractedMantraTibetan": "mo།  པདྨ'i spyan།  byed pa mo།  'od chen mo།  zas sbyin ma།  rin po che rab tu sbyin ma།  dpal chen mo།  ། s+yAd ya the da nA།  dzi ni།  g+h+ri ni།  sarba ar+tha sA d+ha ni།  sha shi ni a lak+Sh+mi ni།  me nA sha ya sid+d+h+yan+tu man+t+ra padAHསྭཱ་ཧཱ།  ཨོཾ b+h+r-i ku TI pa ra ma su b+ha ge སྭཱ་ཧཱ།  lan gsum du brjod par bya ste།  gang la la dus gsum du 'don pa de'i mi mthun pa'i phyogs thams cad 'jig par 'gyur ro།  ། skal ba bzang po dang ldan par 'gyur ro།  ། 'byor pa zad mi shes par 'gyur ro།  ། mi dang phrad du cig སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyis de skad ces bka' stsal pa dang བྱང་ཆུབ་སེམས་དཔའ sems dpa' chen po spyan ras gzigs dbang phyug བཅོམ་ལྡན་འདས kyis bka' stsal pa la mngon par dga'o།  ། dpal gyi lha mo chen mo'i mtshan bcu gnyis pa rdzogs so།  །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -19991,7 +19931,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa nor gyi rgyun ces bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ nor gyi rgyun ces bya ba'i གཟུངས",
       "extractedMantraEwts": "te/ de bzhin gshegs pa'i bstan pa la dga' ba dang / chos gdags pa byas pas dga' ba dang / dge 'dun gdags pa byas pas dga' ba dang / chos smra ba la dga' ba dang lhag pa'i bsam pas bdag nyid 'ongs te 'bru'i char 'bebs so/ /na mo badzra d+ha ra sA gar ni r+g+ho ShA ya/ ta thA ga tA ya/ tad+ya thA/ oM su rU be/ b+ha dre/ b+ha drA ba ti/ ad+ga le/ mang+ga le/ mang+ga la ba ti/ a le/ a tsa le/ a tsa la ba le/ ud+g+ha ta ni/ ud+b+he da ni/ bas+ya ba ti/ dA na pa ti/ d+ha n+ya pa ti/ shrI ma ti/ pra b+ha ba ti/ a ma le/ bi ma le/ tA ra/ badzre badzre badzre ba me/ Ta ke Ta ke/ Tha ke Tha ke/ uk+ke/ buk+ke/ Tha ke Tha ra ke/ a brta ni/ ba ra sha na/ Sha da ni badzra d+hA ra sA ga ra ni r+g+ho ShAn/ ta thA ga ta ma nu sma ra/ sma ra/ sma ra/ sarba ta thA ga ta/ sat+ya ma nu sma ra/ d+harma sat+ya ma nu sma ra/ sang+g+ha sat+ya ma nu",
-      "extractedMantraIast": "te | namo vajra dharasā nirghoṣāya | tathāgatāya | tadya thā | oṃ surūbe | bhadre | bhadrābati | adga le | maṅga le | maṅga labati | ale | acale | acala bale | udgha tani | udbhe dani | basya bati | dānapati | dhañapati | śrīmati | prabhabati | amale | vimale | tāra | bajre bajre bajre bame | ṭake ṭake | ṭhake ṭhake | ukke | bukke | ṭhakeṭharake | abrtani | baraśana | ṣadani vajra dhārasāgaranirghoṣān | tathāgata manu smara | smara | smara | sarva tathāgata | satya manu smara | dharma satya manu smara | saṅgha satya manu",
+      "extractedMantraIast": "te | namo vajra dharasā nirghoṣāya | tathāgatāya | tadya thā | oṃ surūbe | bhadre | bhadrābati | adga le | maṅga le | maṅga labati | ale | acale | acala bale | udgha tani | udbhe dani | basya bati | dānapati | dhanya pati | śrīmati | prabhabati | amale | vimale | tāra | bajre bajre bajre bame | ṭake ṭake | ṭhake ṭhake | ukke | bukke | ṭhakeṭharake | abrtani | baraśana | ṣadani vajra dhārasāgaranirghoṣān | tathāgata manu smara | smara | smara | sarva tathāgata | satya manu smara | dharma satya manu smara | saṅgha satya manu",
       "extractedMantraTibetan": "te།  དེ་བཞིན་གཤེགས་པ'i bstan pa la dga' ba dang །  chos gdags pa byas pas dga' ba dang །  dge 'dun gdags pa byas pas dga' ba dang །  chos smra ba la dga' ba dang lhag pa'i bsam pas bdag nyid 'ongs te 'bru'i char 'bebs so།  ། ན་མོ བཛྲ d+ha ra sA gar ni r+g+ho ShA ya།  ta thA ga tA ya།  tad+ya thA།  ཨོཾ su rU be།  b+ha dre།  b+ha drA ba ti།  ad+ga le།  mang+ga le།  mang+ga la ba ti།  a le།  a tsa le།  a tsa la ba le།  ud+g+ha ta ni།  ud+b+he da ni།  bas+ya ba ti།  dA na pa ti།  d+ha n+ya pa ti།  shrI ma ti།  pra b+ha ba ti།  a ma le།  bi ma le།  tA ra།  badzre badzre badzre ba me།  Ta ke Ta ke།  Tha ke Tha ke།  uk+ke།  buk+ke།  Tha ke Tha ra ke།  a brta ni།  ba ra sha na།  Sha da ni བཛྲ d+hA ra sA ga ra ni r+g+ho ShAn།  ཏ་ཐཱ་ག་ཏ ma nu sma ra།  sma ra།  sma ra།  sarba ཏ་ཐཱ་ག་ཏ།  sat+ya ma nu sma ra།  d+harma sat+ya ma nu sma ra།  sang+g+ha sat+ya ma nu",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20015,7 +19955,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa mig rnam par sbyong ba zhes bya ba'i rig sngags",
       "tibetanTitleUnicode": "འཕགས་པ mig rnam par sbyong ba ཞེས་བྱ་བ'i རིག་སྔགས",
       "extractedMantraEwts": "li/ hi li te mi li/ hu yA hu yA hU A ma ni/ hu lu hu lu hu lu hu du hu du hu du/ tsak+Shur me bi shod+ha ya swA hA/ kun dga' bo rig sngags kyi rgyal mo mig rnam par sbyong ba 'di ni mig gi skyon dang / rlung gi skyon dang / mkhris pa'i skyon dang / bad kan gyi skyon dang / par ma gyur cig / bdag dang sems can thams cad kyi mig rnam par dag par gyur cig swA hA/ kun dga' bo rig sngags kyi rgyal mo mig rnam par sbyong ba 'di ni yang dag par rdzogs pa'i sangs rgyas drug gis gsungs ba'o/ /nga yang da lta 'chad de/ rgyal po chen po bzhi dang /",
-      "extractedMantraIast": "li | hilitemili | huyāhuyāhū āma ni | huluhuluhuluhuduhuduhudu | cakṣur mebi śodha yasvāhā | rluṅgiskyon",
+      "extractedMantraIast": "li | hilitemili | huyāhuyāhū āmani | huluhuluhuluhuduhuduhudu | cakṣur mebi śodha yasvāhā | rluṅgiskyon",
       "extractedMantraTibetan": "li།  hi li te mi li།  hu yA hu yA hU A ma ni།  hu lu hu lu hu lu hu du hu du hu du།  tsak+Shur me bi shod+ha ya སྭཱ་ཧཱ།  kun dga' bo རིག་སྔགས kyi rgyal mo mig rnam par sbyong ba 'di ni mig gi skyon dang །  rlung gi skyon dang །  mkhris pa'i skyon dang །  bad kan gyi skyon dang །  par ma gyur cig །  bdag dang sems can thams cad kyi mig rnam par dag par gyur cig སྭཱ་ཧཱ།  kun dga' bo རིག་སྔགས kyi rgyal mo mig rnam par sbyong ba 'di ni yang dag par rdzogs pa'i sangs rgyas drug gis gsungs ba'o།  ། nga yang da lta 'chad de།  rgyal po chen po bzhi dang །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20063,7 +20003,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa bar du gcod pa thams cad sel ba'i gzungs sngags",
       "tibetanTitleUnicode": "འཕགས་པ bar du gcod pa thams cad sel ba'i གཟུངས sngags",
       "extractedMantraEwts": "oM badzra tsaN+Da ma hA ro Sha Na hU~M phaT/ a pra ti ha ta ba la hU~M phaT/ sarba big+ha nAM an+ta rA ya bi nA sha ka ra mA ra ya hU~M phaT/ ces brgya rtsa brgyad brjod na 'grub pa'o/ /nges par 'grub pa'o zhes gsungs so/ /'phags pa bar du gcod pa thams cad sel ba'i gzungs sngags rdzogs // //",
-      "extractedMantraIast": "oṃ vajra caṇḍa mahāṣaṇa hūṃ phaṭ | apratihata bala hūṃ phaṭ | sarva bigha nāṃ anta rāyabināśakaramāraya hūṃ phaṭ",
+      "extractedMantraIast": "oṃ vajra caṇḍa mahāṣaṇa hūṃ phaṭ | apratihata bala hūṃ phaṭ | sarva bigha nāṃ anta rāyabinā śakara māraya hūṃ phaṭ",
       "extractedMantraTibetan": "ཨོཾ བཛྲ tsaN+Da མ་ཧཱ ro Sha Na ཧཱུྃ ཕཊ།  a pra ti ha ta ba la ཧཱུྃ ཕཊ།  sarba big+ha nAM an+ta rA ya bi nA sha ka ra mA ra ya ཧཱུྃ ཕཊ།  ces brgya rtsa brgyad brjod na 'grub pa'o།  ། nges par 'grub pa'o zhes gsungs so།  ། འཕགས་པ bar du gcod pa thams cad sel ba'i གཟུངས sngags rdzogs །  །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20111,7 +20051,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa nad thams cad rab tu zhi bar byed pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ nad thams cad rab tu zhi bar byed pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "b+hi/ in+d+ra ni mu khe swA hA/ 'di dag ni zas ma zhu ba dang / sbos pa dang / khrag dang mkhris pa 'dres pa dang / gzhang 'brum gyis btab pa dang / gzhang nad can dang / za khu dang / lud pa can dang / rims nad can dang / klad bar zhu bar gyur cig swA hA/ bcom ldan 'das kyis de skad ces bka' stsal nas/ dge slong de dag yi rangs te/ bcom ldan 'das kyis gsungs pa la mngon par bstod do/ /'phags pa nad thams cad rab tu zhi bar byed pa zhes bya ba'i bla ma'i rgyal po la phyag 'tshal lo/ /tad+ya thA/ badzra badzra/ ma hA badzra/ sarba b+h+ya d+hi ha na ha na/ badzre na swA hA/ 'phags pa nad rab tu zhi bar byed pa'i gzungs rdzogs // //",
-      "extractedMantraIast": "bhi | indra nimukhesvāhā | zakhu | tadya thā | vajra vajra | mahā vajra | sarva bhyadhiha nahana | bajre na svāhā",
+      "extractedMantraIast": "bhi | indra nimukhesvāhā | zakhu | tadya thā | vajra vajra | mahā vajra | sarva bhyadhiha nahana | bajre nasvāhā",
       "extractedMantraTibetan": "b+hi།  in+d+ra ni mu khe སྭཱ་ཧཱ།  'di dag ni zas ma zhu ba dang །  sbos pa dang །  khrag dang mkhris pa 'dres pa dang །  gzhang 'brum gyis btab pa dang །  gzhang nad can dang །  za khu dang །  lud pa can dang །  rims nad can dang །  klad bar zhu bar gyur cig སྭཱ་ཧཱ།  བཅོམ་ལྡན་འདས kyis de skad ces bka' stsal nas།  dge slong de dag yi rangs te།  བཅོམ་ལྡན་འདས kyis gsungs pa la mngon par bstod do།  ། འཕགས་པ nad thams cad rab tu zhi bar byed pa ཞེས་བྱ་བ'i bla ma'i rgyal po la phyag 'tshal lo།  ། tad+ya thA།  བཛྲ བཛྲ།  མ་ཧཱ བཛྲ།  sarba b+h+ya d+hi ha na ha na།  badzre na སྭཱ་ཧཱ།  འཕགས་པ nad rab tu zhi bar byed pa'i གཟུངས rdzogs །  །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20183,7 +20123,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa gzhang 'brum rab tu zhi bar byed pa'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ gzhang 'brum rab tu zhi bar byed pa'i mdo",
       "extractedMantraEwts": "@#/ /rgya gar skad du/ Ar+ya ar+sha pra sha ma ni swA hA/ bod skad du/ 'phags pa gzhang 'brum rab tu zhi bar byed pa'i mdo/ sangs rgyas dang / byang chub sems dpa' thams cad la phyag 'tshal lo/ /'di skad bdag gis thos pa dus shi sam+b+ha ba swA hA/ kun dga' bo 'di lta ste/ byang phyogs na ri'i rgyal po gangs zhes bya ba de na sA la'i shing rnam par rgyal byed ces bya ba de'i me tog gsum yod de/ gcig ni 'phel ba zhes bya/ gnyis pa ni 'jam pa zhes bya/ gsum pa ni ne swA hA/ na bar ma gyur cig /rengs par ma gyur cig /sgra 'byung bar ma gyur cig /'dzag par ma gyur cig /sdug bsngal bar ma gyur cig /rab tu sdug bsngal bar ma gyur cig /zag par ma gyur cig /rab tu zag par ma",
-      "extractedMantraIast": "ārya arśa praśama ni svāhā | paninesvāhā | rabtuzagma",
+      "extractedMantraIast": "ārya arśa praśamani svāhā | paninesvāhā | rabtuzagma",
       "extractedMantraTibetan": "rgya gar skad du།  ཨཱརྱ ar+sha pra sha ma ni སྭཱ་ཧཱ།  bod skad du།  འཕགས་པ gzhang 'brum rab tu zhi bar byed pa'i mdo།  sangs rgyas dang །  བྱང་ཆུབ་སེམས་དཔའ thams cad la phyag 'tshal lo།  ། 'di skad bdag gis thos pa dus shi sam+b+ha ba སྭཱ་ཧཱ།  kun dga' bo 'di lta ste།  byang phyogs na ri'i rgyal po gangs ཞེས་བྱ་བ de na sA la'i shing rnam par rgyal byed ces bya ba de'i me tog gsum yod de།  gcig ni 'phel ba zhes bya།  gnyis pa ni 'jam pa zhes bya།  gsum pa ni ne སྭཱ་ཧཱ།  na bar ma gyur cig ། rengs par ma gyur cig ། sgra 'byung bar ma gyur cig ། 'dzag par ma gyur cig ། sdug bsngal bar ma gyur cig ། rab tu sdug bsngal bar ma gyur cig ། zag par ma gyur cig ། rab tu zag par ma",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20207,7 +20147,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "sdug bsngal thams cad rab tu zhi bar byed pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "sdug bsngal thams cad rab tu zhi bar byed pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "'di brjod do/ /na mo rat+na tra yA ya/ na mo many+dzu nA thA ya/ na mo ya mAn+ta kA ya/ tad+ya thA/ oM many+dzu b+ha ra/ many+dzu g+ho Sha ha na/ ha na ha na/ da ha da ha/ pa tsa pa tsa/ be tse be tse/ b+hi ta b+hi ta/ i phu ta i phu ta/ he ra te sot+ta ni/ na maHsot+ta ni/ pri pi sha le tang / pri ta ha sa pra b+hi na ta dza ya/ hU~M hU~M hU~M hU~M/ he ra te sot+ta ni hU~M phaT swA hA/ oM pA gi shwa ri mu~M/ many+dzu g+ho Sha ha na/ ba ti si d+ho ha ri ni swA hA/ sngags de lan cig brjod pas mi des tshe'i gzungs @#/ /dkon mchog gsum la phyag 'tshal lo/ /oM ba ga ba tse/ dza~M b+ha ni/ stoM b+ha ni/ mo ha ni/ sarba ro Sha pra sha ma ni swA hA/ shar phyogs su bltas te 'dug la sngags 'di brjod cing rang gi lag pas lan bdun gdong la",
-      "extractedMantraIast": "brjoddo | namo ratna trayāya | namo mañju nāthāya | namoya mānta kāya | tadya thā | oṃ mañju bhara | mañju ghoṣa hana | hana hana | daha daha | paca paca | bece bece | bhita bhita | iphuta iphuta | he rate sotta ni | na maḥsotta ni | pripiśaletaṅ | pritahasaprabhinatajaya | hūṃ hūṃ hūṃ hūṃ | he rate sotta ni hūṃ phaṭ svāhā | oṃ pāgiśvarimuṃ | mañju ghoṣa hana | batisidhoharinisvāhā | oṃ bagabace | jaṃbhani | stoṃbhani | moha ni | sarva ṣapraśamanisvāhā",
+      "extractedMantraIast": "brjoddo | namo ratna trayāya | namo mañju nāthāya | namoya mānta kāya | tadya thā | oṃ mañju bhara | mañju ghoṣa hana | hana hana | daha daha | paca paca | bece bece | bhita bhita | iphuta iphuta | he rate sotta ni | na maḥsotta ni | pripiśaletaṅ | pritahasaprabhinatajaya | hūṃ hūṃ hūṃ hūṃ | he rate sotta ni hūṃ phaṭ svāhā | oṃ pāgiśvarimuṃ | mañju ghoṣa hana | batisidhoharinisvāhā | oṃ bagabace | jaṃbhani | stoṃbhani | mohani | sarva ṣapraśamanisvāhā",
       "extractedMantraTibetan": "'di brjod do།  ། ན་མོ rat+na tra yA ya།  ན་མོ many+dzu nA thA ya།  ན་མོ ya mAn+ta kA ya།  tad+ya thA།  ཨོཾ many+dzu b+ha ra།  many+dzu g+ho Sha ha na།  ha na ha na།  da ha da ha།  pa tsa pa tsa།  be tse be tse།  b+hi ta b+hi ta།  i phu ta i phu ta།  he ra te sot+ta ni།  na maHsot+ta ni།  pri pi sha le tang །  pri ta ha sa pra b+hi na ta dza ya།  ཧཱུྃ ཧཱུྃ ཧཱུྃ ཧཱུྃ།  he ra te sot+ta ni ཧཱུྃ ཕཊ སྭཱ་ཧཱ།  ཨོཾ pA gi shwa ri mu~M།  many+dzu g+ho Sha ha na།  ba ti si d+ho ha ri ni སྭཱ་ཧཱ།  sngags de lan cig brjod pas mi des tshe'i གཟུངས @#།  ། dkon mchog gsum la phyag 'tshal lo།  ། ཨོཾ ba ga ba tse།  dza~M b+ha ni།  stཨོཾ b+ha ni།  mo ha ni།  sarba ro Sha pra sha ma ni སྭཱ་ཧཱ།  shar phyogs su bltas te 'dug la sngags 'di brjod cing rang gi lag pas lan bdun gdong la",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20231,7 +20171,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "",
       "tibetanTitleUnicode": "a gra bid+yA man+t+ra",
       "extractedMantraEwts": "ban+d+ha mo tsa ni swA hA/ 'phags pa'i sngags de bzlas brjod byas na bcings pa las grol bar byed do/ /bcings pa las grol ba'i gzungs rdzogs // @#/ /rgya gar skad du/ a gra bid+yA man+t+ra/ bod skad tA nAM/ tad+ya thA/ oM shad+khi ni de bi/ A gats+tsha A gats+tsha/ tiSh+Sha d+ha ne/ d+ha na dza ye/ brI brI/ br-id+d+h+ri ka ri/ d+h+ri d+h+ri/ d+h+r-i ti ka rI nA na/ bi bid+yA/ be sha bsta/ A yur+d+ha ra Ni yu yu/ A yuSh+pA la ni/ ta thA ga tA smrar bo d+hi tsit+ta/ ma tI laM bo da ra/ de hi me ba ra na shad+khi ni swA hA/ bdag dge ba 'di nyid kyis sprul pa'i sku 'di nyid du mthong bar gyur cig /stong pa nyid la bzod pa thob par gyur cig /stong ba nyid kyi don mthong bar gyur cig /stong ba nyid kyi don byed par gyur",
-      "extractedMantraIast": "bandha mocanisvāhā | agra bidyā mantra | tadya thā | oṃ śadkhi nidebi | ā gaccha ā gaccha | tiṣṣa dhane | dhana jaye | brī brī | bṛddhri kari | dhri dhri | dhṛtikarīnāna | bi bidyā | beśa | ā yurdha raṇiyuyu | ā yuṣpā lani | tathāgatā smrarbodhi citta | matīlaṃbodara | dehimebarana śadkhi ni svāhā",
+      "extractedMantraIast": "bandha mocani svāhā | agra bidyā mantra | tadya thā | oṃ śadkhi nidebi | ā gaccha ā gaccha | tiṣṣa dhane | dhana jaye | brībrī | bṛddhri kari | dhridhri | dhṛtikarīnāna | bi bidyā | beśa | ā yurdha raṇiyuyu | ā yuṣpā lani | tathāgatā smrarbodhi citta | matīlaṃbodara | dehimebarana śadkhi nisvāhā",
       "extractedMantraTibetan": "ban+d+ha mo tsa ni སྭཱ་ཧཱ།  འཕགས་པ'i sngags de bzlas brjod byas na bcings pa las grol bar byed do།  ། bcings pa las grol ba'i གཟུངས rdzogs །  @#།  ། rgya gar skad du།  a gra bid+yA man+t+ra།  bod skad tA nAM།  tad+ya thA།  ཨོཾ shad+khi ni de bi།  A gats+tsha A gats+tsha།  tiSh+Sha d+ha ne།  d+ha na dza ye།  brI brI།  br-id+d+h+ri ka ri།  d+h+ri d+h+ri།  d+h+r-i ti ka rI nA na།  bi bid+yA།  be sha bsta།  A yur+d+ha ra Ni yu yu།  A yuSh+pA la ni།  ta thA ga tA smrar bo d+hi tsit+ta།  ma tI laM bo da ra།  de hi me ba ra na shad+khi ni སྭཱ་ཧཱ།  bdag dge ba 'di nyid kyis sprul pa'i sku 'di nyid du mthong bar gyur cig ། stong pa nyid la bzod pa thob par gyur cig ། stong ba nyid kyi don mthong bar gyur cig ། stong ba nyid kyi don byed par gyur",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20255,7 +20195,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "shes rab skyed pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "shes rab skyed pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "bcom ldan 'das sems can shes rab rtul po/ blo zhan pa/ yid mi gzhungs pa rnams kyi slad du shes rab skyed pa zhes bgyi ba'i gzungs bshad du gsol/ bshad pa/ hU~M pi tsu pi tsu pradz+nyA bar+d+ha ni/ dz+wa la dz+wa la me d+hA bar+d+ha ni/ d+hi ri d+hi ri/ bud+d+hi bar+d+ha ni swA hA/ gang zhig gzungs 'di 'dzin pa dang / klog pa dang / 'dri ba dang / 'drir 'jug pa dang / chung ngu na yi ge 'bru gcig tsam thos na yang de'i tshe 'di nyid la shes rab chen por 'gyur ro/ /gang gis zla ba drug gi bar du nyin re zhing rtsa ba",
-      "extractedMantraIast": "blozhanpa | pa | hūṃ picu picu prajñā bardha ni | jvala jvala medhā bardha ni | dhiri dhiri | buddhi bardha ni svāhā",
+      "extractedMantraIast": "blozhanpa | pa | hūṃ picu picu prajñā bardha ni | jvala jvala medhā bardha ni | dhiri dhiri | buddhi bardha nisvāhā",
       "extractedMantraTibetan": "བཅོམ་ལྡན་འདས sems can shes rab rtul po།  blo zhan pa།  yid mi gzhungs pa rnams kyi slad du shes rab skyed pa zhes bgyi ba'i གཟུངས bshad du gsol།  bshad pa།  ཧཱུྃ pi tsu pi tsu pradz+nyA bar+d+ha ni།  dz+wa la dz+wa la me d+hA bar+d+ha ni།  d+hi ri d+hi ri།  bud+d+hi bar+d+ha ni སྭཱ་ཧཱ།  gang zhig གཟུངས 'di 'dzin pa dang །  klog pa dang །  'dri ba dang །  'drir 'jug pa dang །  chung ngu na yi ge 'bru gcig tsam thos na yang de'i tshe 'di nyid la shes rab chen por 'gyur ro།  ། gang gis zla ba drug gi bar du nyin re zhing rtsa ba",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20303,7 +20243,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "shes rab skyed pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "shes rab skyed pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "@#/ /rgya gar skad du/ pradz+nyA bar+d+ha nI nA ma d+hA ra NI/ bod skad du/ shes rab skyed pa zhes bya ba'i gzungs/ na mo rat+na tra yA ya/ na ma Ar+yA ba lo ki te shwa rA ya/ bo d+hi satwA ya/ ma hA sa twA ya/ ma hA kA ru Ni kA ya/ tad+ya thA/ oM bi ba bi ba/ pradz+nyA bar+t+ta ni/ dza ra dza ra/ me d+hA bar+d+ha ni/ d+hi ri d+hi ri/ bu d+d+hi bar+d+ha ni swA hA/ rig sngags 'di'i cho ga ni 'di yin te/ nang re zhing rtsa ba mo khyor gang la lan nyi shu rtsa gcig bzlas te/ zla ba gcig gi bar du 'thungs na thos pa 'dzin bar thA/ smr-i ti ma ti ma ti/ te dzo bid+yA/ hu ru me hu ru hu ru me kr-iSh+Na hu ru me swA hA/ shu dag nag po la sngags 'di lan brgya rtsa brgyad bzlas brjod byas te zos na gdon mi za bar thos pa 'dzin par 'gyur ro/ /thos pa 'dzin pa'i gzungs",
-      "extractedMantraIast": "prajñā bardha nīnāma dhāraṇī | namo ratna trayāya | nama āryā balokiteśvarāya | bodhi satvā ya | mahāsatvāya | mahākāruṇikāya | tadya thā | oṃ biba biba | prajñā bartta ni | jara jara | medhā bardha ni | dhiri dhiri | buddhi bardha ni svāhā | smṛti mati mati | tejo bidyā | hurumehuruhurume kṛṣṇa hurumesvāhā",
+      "extractedMantraIast": "prajñā bardha nīnāma dhāraṇī | namo ratna trayāya | nama āryā balokiteśvarāya | bodhi satvā ya | mahāsatvāya | mahākāruṇikāya | tadya thā | oṃ biba biba | prajñā bartta ni | jara jara | medhā bardha ni | dhiri dhiri | buddhi bardha nisvāhā | smṛti mati mati | tejo bidyā | hurumehuruhurume kṛṣṇa hurumesvāhā",
       "extractedMantraTibetan": "rgya gar skad du།  pradz+nyA bar+d+ha nI nA ma དྷཱ་ར་ཎཱི།  bod skad du།  shes rab skyed pa ཞེས་བྱ་བ'i གཟུངས།  ན་མོ rat+na tra yA ya།  na ma Ar+yA ba lo ki te shwa rA ya།  bo d+hi satwA ya།  མ་ཧཱ sa twA ya།  མ་ཧཱ kA ru Ni kA ya།  tad+ya thA།  ཨོཾ bi ba bi ba།  pradz+nyA bar+t+ta ni།  dza ra dza ra།  me d+hA bar+d+ha ni།  d+hi ri d+hi ri།  bu d+d+hi bar+d+ha ni སྭཱ་ཧཱ།  རིག་སྔགས 'di'i cho ga ni 'di yin te།  nang re zhing rtsa ba mo khyor gang la lan nyi shu rtsa gcig bzlas te།  zla ba gcig gi bar du 'thungs na thos pa 'dzin bar thA།  smr-i ti ma ti ma ti།  te dzo bid+yA།  hu ru me hu ru hu ru me kr-iSh+Na hu ru me སྭཱ་ཧཱ།  shu dag nag po la sngags 'di lan brgya rtsa brgyad bzlas brjod byas te zos na gdon mi za bar thos pa 'dzin par 'gyur ro།  ། thos pa 'dzin pa'i གཟུངས",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20399,7 +20339,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sprin chen po rlung gi dkyil 'khor gyi le'u klu thams cad kyi snying po zhes bya ba theg pa chen po'i mdo",
       "tibetanTitleUnicode": "འཕགས་པ sprin chen po rlung gi dkyil 'khor gyi le'u klu thams cad kyi སྙིང་པོ ཞེས་བྱ་བ ཐེག་པ་ཆེན་པོའི་མདོ",
       "extractedMantraEwts": "mu lu mu lu/ tsa Ta tsa Ta/ pa Ta pa Ta/ ma Ta ma Ta swA hA/ glog 'bar ba rab tu phyung zhing / rdzi char chen po'i rgyun thong la char phob cig /kye kye klu chen po dag sangs rgyas kyi bden pa dang / chos kyi bden pa dang / dge 'dun gyi bden pa dran par gyis shig / kye klu chen po dag tshur sheg tshur sheg /'dzam bu'i gling du char rab tu phob shig /gu Tu gu Tu/ mu Du mu Du/ hi hi hi hi/ tsu Da tsu Da/ ma hA nA ga hr-id ya/ sarba nA gA nAM/ A kaD+D+ha ya/ sany+tso da ya/ shrI g+hAn da ra swA hA/ sprin chen po dag tshur tshur tshur sheg tshur sheg / d+hu d+hu d+hu d+hu/ hA hA hA/ hI hI/ hU~M hU~M/ 'brug sgra chen po sgrogs shing / rlung chen po rab tu gtong ba dag sangs rgyas kyi bden pas 'dzam bu'i gling 'dir char rab tu phob cig swA hA/ kye kye klu dang / klu'i rgyal po dag klu",
-      "extractedMantraIast": "mulu mulu | caṭa caṭa | paṭa paṭa | maṭa maṭa svāhā | kyechenpodagchurśegchurśeg | guṭu guṭu | muḍu muḍu | hihi hihi | cuḍa cuḍa | mahā nāgahṛdya | sarva nāgānāṃ | ā kaḍḍha ya | sañco daya | śrīghāndarasvāhā | sprinchenpodagchurchurchurśegchurśeg | dhudhu dhudhu | hāhāhā | hī hī | hūṃ hūṃ",
+      "extractedMantraIast": "mulu mulu | caṭa caṭa | paṭa paṭa | maṭa maṭa svāhā | kyechenpodagchurśegchurśeg | guṭu guṭu | muḍu muḍu | hihi hihi | cuḍa cuḍa | mahā nāga hṛdya | sarva nāgānāṃ | ā kaḍḍha ya | sañco daya | śrīghāndarasvāhā | sprinchenpodagchurchurchurśegchurśeg | dhudhu dhudhu | hāhāhā | hīhī | hūṃ hūṃ",
       "extractedMantraTibetan": "mu lu mu lu།  tsa Ta tsa Ta།  pa Ta pa Ta།  ma Ta ma Ta སྭཱ་ཧཱ།  glog 'bar ba rab tu phyung zhing །  rdzi char chen po'i rgyun thong la char phob cig ། kye kye klu chen po dag sangs rgyas kyi bden pa dang །  chos kyi bden pa dang །  dge 'dun gyi bden pa dran par gyis shig །  kye klu chen po dag tshur sheg tshur sheg ། 'dzam bu'i gling du char rab tu phob shig ། gu Tu gu Tu།  mu Du mu Du།  hi hi hi hi།  tsu Da tsu Da།  མ་ཧཱ nA ga hr-id ya།  sarba nA gA nAM།  A kaD+D+ha ya།  sany+tso da ya།  shrI g+hAn da ra སྭཱ་ཧཱ།  sprin chen po dag tshur tshur tshur sheg tshur sheg །  d+hu d+hu d+hu d+hu།  hA hA hA།  hI hI།  ཧཱུྃ ཧཱུྃ།  'brug sgra chen po sgrogs shing །  rlung chen po rab tu gtong ba dag sangs rgyas kyi bden pas 'dzam bu'i gling 'dir char rab tu phob cig སྭཱ་ཧཱ།  kye kye klu dang །  klu'i rgyal po dag klu",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20447,7 +20387,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa sdong po rgyan gyi mchog ces bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ sdong po rgyan gyi mchog ces bya ba'i གཟུངས",
       "extractedMantraEwts": "srid gsum dbang gis bskyab tu gsol/ /khams gsum srid la dbang bsgyur ba'i/ /kun la phyag 'tshal rjes su mchod/ /bdag gi lnga phung yan lag la/ /thugs rjes byin gyis brlab tu gsol/ /de yi snying po 'di skad gsungs/ /oM ka ra ka ra swA hA/ ku ru ku ru swA hA/ b+ha ra b+ha ra swA hA/ b+hu ru b+hu ru swA hA/ d+ha ra d+ha ra swA hA/ d+hu ru d+hu ru swA hA/ tsa ra tsa ra swA hA/ tsu ru tsu ru swA hA/ bdag gi lnga phung yan lag la/ /lo mi rung dang zla mi rung / /zhag mi rung dang za mi rung / /gza' mi rung dang skar mi rung / /nyin mi rung dang mtshan mi rung / /nyin mtshan phyed mar mi rung dang / /snga dro phyi dro mi rung dang / /phyogs mi rung dang mtshams mi rung / /'dre lnga sdod dang bdud gcod pa/ /de dag kun las bskyab tu gsol/ /de yi snying po 'di skad gsungs/ /oM",
-      "extractedMantraIast": "oṃ kara kara svāhā | kuru kuru svāhā | bhara bhara svāhā | bhuru bhuru svāhā | dhara dhara svāhā | dhuru dhuru svāhā | cara cara svāhā | curu curu svāhā | oṃ",
+      "extractedMantraIast": "oṃ kara kara svāhā | kuru kuru svāhā | bhara bhara svāhā | bhuru bhuru svāhā | dharadhara svāhā | dhuru dhuru svāhā | caracara svāhā | curu curu svāhā | oṃ",
       "extractedMantraTibetan": "srid gsum dbang gis bskyab tu gsol།  ། khams gsum srid la dbang bsgyur ba'i།  ། kun la phyag 'tshal rjes su mchod།  ། bdag gi lnga phung yan lag la།  ། thugs rjes byin gyis brlab tu gsol།  ། de yi སྙིང་པོ 'di skad gsungs།  ། ཨོཾ ka ra ka ra སྭཱ་ཧཱ།  ku ru ku ru སྭཱ་ཧཱ།  b+ha ra b+ha ra སྭཱ་ཧཱ།  b+hu ru b+hu ru སྭཱ་ཧཱ།  d+ha ra d+ha ra སྭཱ་ཧཱ།  d+hu ru d+hu ru སྭཱ་ཧཱ།  tsa ra tsa ra སྭཱ་ཧཱ།  tsu ru tsu ru སྭཱ་ཧཱ།  bdag gi lnga phung yan lag la།  ། lo mi rung dang zla mi rung །  ། zhag mi rung dang za mi rung །  ། gza' mi rung dang skar mi rung །  ། nyin mi rung dang mtshan mi rung །  ། nyin mtshan phyed mar mi rung dang །  ། snga dro phyi dro mi rung dang །  ། phyogs mi rung dang mtshams mi rung །  ། 'dre lnga sdod dang bdud gcod pa།  ། de dag kun las bskyab tu gsol།  ། de yi སྙིང་པོ 'di skad gsungs།  ། ཨོཾ",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20495,7 +20435,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa dkon mchog gi rten la bskor ba bya ba'i gzungs zhes bya ba",
       "tibetanTitleUnicode": "འཕགས་པ dkon mchog gi rten la bskor ba bya ba'i གཟུངས ཞེས་བྱ་བ",
       "extractedMantraEwts": "ya/ ar+ha te saMmyak+saM pud+d+ha ya/ tad+ya thA/ oM rat+ne rat+ne ma hA rat+ne rat+na bi dza ye swA hA/ 'di brjod cing bskor ba gcig byas pa yang dpag tu med pa byas par 'gyur ro/ /bskor ba'i gzungs rdzogs // @#/ /rgya gar skad du/ Ar+ya pra dak+ShA rat+na tra yA nA ma d+hA ra NI/ bod skad du/ 'phags pa dkon mchog gi rten la bskor ba bya ba'i gzungs zhes bya ba/ bcom ldan 'das de bzhin gshegs pa dgra bcom pa yang dag par rdzogs pa'i sangs rgyas shAkya thub pa la phyag 'tshal lo/ /oM na mo da sha di ka tri kA la sarba rat+na tra yA ya/ ma ma pra dak+ShA su pra dak+ShA/ sarba bA paM pi sho d+ha ni swA hA/ gzungs 'di lan cig brjod pas phyogs bcu dus gsum gyi dkon mchog gsum la phyag 'tshal zhing bskor ba byas par 'gyur ro/ /thog ma med pa",
-      "extractedMantraIast": "ya | arha te saṃmyaksaṃ puddha ya | tadya thā | oṃ ratne ratne mahā ratne ratna bijayesvāhā | ārya pra dakṣā ratna trayā nāma dhāraṇī | oṃ namodaśadikatrikāla sarva ratna trayāya | mamapra dakṣā supra dakṣā | sarva bāpaṃpiśodhanisvāhā | thogmamedpa",
+      "extractedMantraIast": "ya | arha te saṃmyaksaṃ puddha ya | tadya thā | oṃ ratne ratne mahā ratne ratna bijayesvāhā | ārya pra dakṣā ratna trayā nāma dhāraṇī | oṃ namodaśadika trikāla sarva ratna trayāya | mamapra dakṣā supra dakṣā | sarva bāpaṃpiśodhanisvāhā | thogmamedpa",
       "extractedMantraTibetan": "ya།  ar+ha te saMmyak+saM pud+d+ha ya།  tad+ya thA།  ཨོཾ rat+ne rat+ne མ་ཧཱ rat+ne rat+na bi dza ye སྭཱ་ཧཱ།  'di brjod cing bskor ba gcig byas pa yang dpag tu med pa byas par 'gyur ro།  ། bskor ba'i གཟུངས rdzogs །  @#།  ། rgya gar skad du།  ཨཱརྱ pra dak+ShA rat+na tra yA nA ma དྷཱ་ར་ཎཱི།  bod skad du།  འཕགས་པ dkon mchog gi rten la bskor ba bya ba'i གཟུངས ཞེས་བྱ་བ།  བཅོམ་ལྡན་འདས དེ་བཞིན་གཤེགས་པ dgra bcom pa yang dag par rdzogs pa'i sangs rgyas shAkya thub pa la phyag 'tshal lo།  ། ཨོཾ ན་མོ da sha di ka tri kA la sarba rat+na tra yA ya།  ma ma pra dak+ShA su pra dak+ShA།  sarba bA paM pi sho d+ha ni སྭཱ་ཧཱ།  གཟུངས 'di lan cig brjod pas phyogs bcu dus gsum gyi dkon mchog gsum la phyag 'tshal zhing bskor ba byas par 'gyur ro།  ། thog ma med pa",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20543,7 +20483,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa ro langs bdun pa zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "འཕགས་པ ro langs bdun pa ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "bya'o/ /tad+ya thA/ ha ra/ ma hA gA re/ g+ha sa ra ba ti/ d+ha ra d+ha ri/ d+ha ra Ni/ tsho ra tsho ra/ Ni ka ro ti ti/ kot+ta sa mA d+hi ni/ sa ma ra sa ra Ni/ sa ra na ko ta ma ti/ sam+b+ha be/ b+ha ba na/ nA ga re/ b+ha da nI/ sA dA ni ti swA hA/ kun dga' bo gzungs sngags kyi ma bi tsa ra thA/ sti ri s+thi ra mu le/ ma tha ni rma tha ni/ tsA la ni/ mA ka nI/ dzam+b+ha ni/ bI dA ni/ lha ya swa kr-i ni/ b+ha ga ba ti/ ta thA ga ta/ bi ta the/ ti bi g+ha d+ha re/ bar bra de/ ha re tiSh+Tha/ nI la ba sa ni swA hA/ kun dga' bo ro langs 'di a yu d+he swA hA/ kun dga' bo 'di dag ni gnod sbyin thams cad dang / srin po thams cad dang / gsang sngags thams cad dang / dang / byad dang / sdig pa rab tu zhi bar byed pa'o/ /rgyal pos bkrabs pa dang / la gcan pa phyir zlog par byed do/ /de",
-      "extractedMantraIast": "tadya thā | hara | mahāgāre | ghasarabati | dharadhari | dharaṇi | chora chora | nikatiti | kotta samādhi ni | samara saraṇi | saranakotamati | sambha be | bhabana | nāgare | bhadanī | sādā niti svāhā | stiristhiramule | matha ni thani | cālani | mākanī | jambha ni | bīdāni | yasvakṛni | bhagavati | tathāgata | bitathe | tibighadhare | brade | hare tiṣṭha | nīlabasanisvāhā | byad | de",
+      "extractedMantraIast": "tadya thā | hara | mahāgāre | ghasarabati | dhara dhari | dharaṇi | chora chora | nikatiti | kotta samādhini | samara saraṇi | saranakotamati | sambha be | bhabana | nāgare | bhadanī | sādā niti svāhā | stiristhiramule | mathani thani | cālani | mākanī | jambha ni | bīdāni | yasvakṛni | bhagavati | tathāgata | bitathe | tibighadhare | brade | hare tiṣṭha | nīlabasanisvāhā | byad | de",
       "extractedMantraTibetan": "bya'o།  ། tad+ya thA།  ha ra།  མ་ཧཱ gA re།  g+ha sa ra ba ti།  d+ha ra d+ha ri།  d+ha ra Ni།  tsho ra tsho ra།  Ni ka ro ti ti།  kot+ta sa mA d+hi ni།  sa ma ra sa ra Ni།  sa ra na ko ta ma ti།  sam+b+ha be།  b+ha ba na།  nA ga re།  b+ha da nI།  sA dA ni ti སྭཱ་ཧཱ།  kun dga' bo གཟུངས sngags kyi ma bi tsa ra thA།  sti ri s+thi ra mu le།  ma tha ni rma tha ni།  tsA la ni།  mA ka nI།  dzam+b+ha ni།  bI dA ni།  lha ya swa kr-i ni།  b+ha ga ba ti།  ཏ་ཐཱ་ག་ཏ།  bi ta the།  ti bi g+ha d+ha re།  bar bra de།  ha re tiSh+Tha།  nI la ba sa ni སྭཱ་ཧཱ།  kun dga' bo ro langs 'di a yu d+he སྭཱ་ཧཱ།  kun dga' bo 'di dag ni gnod sbyin thams cad dang །  srin po thams cad dang །  གསང་སྔགས thams cad dang །  dang །  byad dang །  sdig pa rab tu zhi bar byed pa'o།  ། rgyal pos bkrabs pa dang །  la gcan pa phyir zlog par byed do།  ། de",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20567,7 +20507,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa tshogs kyi bdag po'i snying po",
       "tibetanTitleUnicode": "འཕགས་པ tshogs kyi bdag po'i སྙིང་པོ",
       "extractedMantraEwts": "kun dga' bo gang la la tshogs kyi bdag po tshogs kyi dbang phyug gi snying po 'dzin na de'i las thams cad grub par 'gyur ro/ /de bzung bas dgos pa 'grub cing gsang sngags thams cad kyang dngos grub tu 'gyur ro/ /tad+ya thA/ na mo stu te ma hA ga Na pa ta ye swA hA/ oM ka Ta ka Ta/ ma Ta ma Ta/ da ra da ra/ bi da ra/ bi da ra/ ha na ha na/ gr-ih+na gr-ih+na/ d+hA ba d+hA ba/ b+hany+dza b+hany+dza/ staM b+ha staM b+ha/ dzaM b+ha dzaM b+ha/ mo ha mo ha/ de hi de hi/ dA pa ya dA pa ya/ d+hA na d+hA n+ya sid+d+hiM me pra yats+tsha sa ma ya ma nu sma ra ma hA ru dra ba tsa nI ye swA hA/ oM ku ru ku ru swA hA/ oM tu ru tu ru swA hA/ oM mu ru mu ru swA hA/ oM pA pa shAn+ti ba su puSh+TiM ku ru swA hA/ ad+gu ta bin+du k+tsa b+hi ta tsit+ta ma hA bi dA raHsa mA gats+tsha ti ma hA b+ha ya/ ma hA ba la/ ma hA ba ra kra ma/ ma sA ha sti/ ma hA dak+Shi Ni ya bra cod ya ma swA hA/ tad+ya thA/ oM ku ru",
-      "extractedMantraIast": "tadya thā | namo stute mahā gaṇapataye svāhā | oṃ kaṭa kaṭa | maṭa maṭa | dara dara | bidara | bidara | hana hana | gṛhna gṛhna | dhāba dhāba | bhañja bhañja | staṃbha staṃbha | jaṃbha jaṃbha | moha moha | dehi dehi | dāpaya dāpaya | dhānadhāña siddhiṃ mepra yaccha samaya manusmaramahārudrabacanīyesvāhā | oṃ kuru kuru svāhā | oṃ turu turu svāhā | oṃ muru muru svāhā | oṃ pāpa śānti basu puṣṭiṃ kuru svāhā | adgu ta bindu kcabhita citta mahābidā raḥsa mā gaccha timahābhaya | mahābala | mahā barakrama | masāhasti | mahā dakṣi niyabracodyamasvāhā | tadya thā | oṃ kuru",
+      "extractedMantraIast": "tadya thā | namo stute mahā gaṇapataye svāhā | oṃ kaṭa kaṭa | maṭa maṭa | dara dara | bidara | bidara | hana hana | gṛhna gṛhna | dhāba dhāba | bhañja bhañja | staṃbha staṃbha | jaṃbha jaṃbha | moha moha | dehi dehi | dāpaya dāpaya | dhāna dhānya siddhiṃ mepra yaccha samaya manusmaramahārudrabacanīyesvāhā | oṃ kuru kuru svāhā | oṃ turu turu svāhā | oṃ muru muru svāhā | oṃ pāpa śānti basu puṣṭiṃ kuru svāhā | adgu ta bindu kcabhita citta mahābidā raḥsa mā gaccha timahābhaya | mahābala | mahā barakrama | masāhasti | mahā dakṣi niyabracodyamasvāhā | tadya thā | oṃ kuru",
       "extractedMantraTibetan": "kun dga' bo gang la la tshogs kyi bdag po tshogs kyi dbang phyug gi སྙིང་པོ 'dzin na de'i las thams cad grub par 'gyur ro།  ། de bzung bas dgos pa 'grub cing གསང་སྔགས thams cad kyang dngos grub tu 'gyur ro།  ། tad+ya thA།  ན་མོ stu te མ་ཧཱ ga Na pa ta ye སྭཱ་ཧཱ།  ཨོཾ ka Ta ka Ta།  ma Ta ma Ta།  da ra da ra།  bi da ra།  bi da ra།  ha na ha na།  gr-ih+na gr-ih+na།  d+hA ba d+hA ba།  b+hany+dza b+hany+dza།  staM b+ha staM b+ha།  dzaM b+ha dzaM b+ha།  mo ha mo ha།  de hi de hi།  dA pa ya dA pa ya།  d+hA na d+hA n+ya sid+d+hiM me pra yats+tsha sa ma ya ma nu sma ra མ་ཧཱ ru dra ba tsa nI ye སྭཱ་ཧཱ།  ཨོཾ ku ru ku ru སྭཱ་ཧཱ།  ཨོཾ tu ru tu ru སྭཱ་ཧཱ།  ཨོཾ mu ru mu ru སྭཱ་ཧཱ།  ཨོཾ pA pa shAn+ti ba su puSh+TiM ku ru སྭཱ་ཧཱ།  ad+gu ta bin+du k+tsa b+hi ta tsit+ta མ་ཧཱ bi dA raHsa mA gats+tsha ti མ་ཧཱ b+ha ya།  མ་ཧཱ ba la།  མ་ཧཱ ba ra kra ma།  ma sA ha sti།  མ་ཧཱ dak+Shi Ni ya bra cod ya ma སྭཱ་ཧཱ།  tad+ya thA།  ཨོཾ ku ru",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20591,7 +20531,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "dpal mgon po nag po zhes bya ba'i gzungs",
       "tibetanTitleUnicode": "dpal mgon po nag po ཞེས་བྱ་བ'i གཟུངས",
       "extractedMantraEwts": "ldan 'das bdag gi rig pa 'di 'bul gyis bzhes su gsol/ oM shrI ma hA kA la g+ha Na g+ha Na Ti swA hA/ na maHshrI ma hA kA la ga Ne gu ti shA ya/ na mo yo gi na NI na/ tad+ya thA/ oM hi le hi le/ ki te ki te ni/ tsi de tsi de ni swA hA/ 'di bton pas nad thams cad dang / rA dza d+hU te na/ ba hu shra be/ ba hu pa ri pA ri/ ba hu pa ri sho d+ha ne i maM dzA ra tsaN+Da laM/ ha na ha na/ oM suM b+ha/ ni suM b+ha/ shi ra muny+tsa/ tsak+Shu muny+tsa/ shro tra muny+tsa/ g+h+rA Na muny+tsa/ dzi hwA muny+tsa/ ka Na Tha muny+tsa/ grI ba muny+tsa/ priSh+Tha muny+tsa/ kA Ti kA muny+tsa/ kuk+Sha muny+tsa/ U ru muny+tsa/ dza nau muny+tsa/ hasta muny+tsa/ pA dau muny+tsa/ aM gu li muny+tsa/ i ga pra t+yaM ga muny+tsa/ a ba sa ra/ a n+ya si maM gats+tsha/ dz+wa ra mu to si bdag la swA hA/ oM dz+wa la mA aM gu li hU~M/ sarba dz+wa rA na na phaT/ 'phags pa nag po chen po'i gzungs rims nad thams cad",
-      "extractedMantraIast": "oṃ śrīmahākālaghaṇaghaṇaṭisvāhā | na maḥśrī mahākālagaṇegutiśāya | namoyoginaṇīna | tadya thā | oṃ hile hile | kite kite ni | cidecidenisvāhā | rājadhūtena | bahuśrabe | bahu pari pāri | bahu pari śodhane imaṃjāra caṇḍa laṃ | hana hana | oṃ suṃbha | nisuṃbha | śira muñca | cakṣu muñca | śrotra muñca | ghrāṇa muñca | jihvā muñca | kaṇaṭha muñca | grība muñca | priṣṭha muñca | kāṭikā muñca | kukṣa muñca | ūru muñca | janau muñca | hasta muñca | pādau muñca | aṃguli muñca | igapratyaṃga muñca | abasara | añasimaṃ gaccha | jvaramutosilasvāhā | oṃ jvalamā aṃguli hūṃ | sarva jvarānana phaṭ",
+      "extractedMantraIast": "oṃ śrīmahākālaghaṇaghaṇaṭisvāhā | na maḥśrī mahākālagaṇegutiśāya | namoyoginaṇīna | tadya thā | oṃ hile hile | kitekiteni | cidecidenisvāhā | rājadhūtena | bahuśrabe | bahu pari pāri | bahu pari śodhane imaṃjāra caṇḍa laṃ | hana hana | oṃ suṃbha | nisuṃbha | śira muñca | cakṣu muñca | śrotra muñca | ghrāṇa muñca | jihvā muñca | kaṇaṭha muñca | grība muñca | priṣṭha muñca | kāṭikā muñca | kukṣa muñca | ūru muñca | janau muñca | hasta muñca | pādau muñca | aṃguli muñca | igapratyaṃga muñca | abasara | anya simaṃ gaccha | jvaramutosilasvāhā | oṃ jvalamā aṃguli hūṃ | sarva jvarānana phaṭ",
       "extractedMantraTibetan": "ldan 'das bdag gi rig pa 'di 'bul gyis bzhes su gsol།  ཨོཾ shrI མ་ཧཱ kA la g+ha Na g+ha Na Ti སྭཱ་ཧཱ།  na maHshrI མ་ཧཱ kA la ga Ne gu ti shA ya།  ན་མོ yo gi na NI na།  tad+ya thA།  ཨོཾ hi le hi le།  ki te ki te ni།  tsi de tsi de ni སྭཱ་ཧཱ།  'di bton pas nad thams cad dang །  rA dza d+hU te na།  ba hu shra be།  ba hu pa ri pA ri།  ba hu pa ri sho d+ha ne i maM dzA ra tsaN+Da laM།  ha na ha na།  ཨོཾ suM b+ha།  ni suM b+ha།  shi ra muny+tsa།  tsak+Shu muny+tsa།  shro tra muny+tsa།  g+h+rA Na muny+tsa།  dzi hwA muny+tsa།  ka Na Tha muny+tsa།  grI ba muny+tsa།  priSh+Tha muny+tsa།  kA Ti kA muny+tsa།  kuk+Sha muny+tsa།  U ru muny+tsa།  dza nau muny+tsa།  hasta muny+tsa།  pA dau muny+tsa།  aM gu li muny+tsa།  i ga pra t+yaM ga muny+tsa།  a ba sa ra།  a n+ya si maM gats+tsha།  dz+wa ra mu to si bdag la སྭཱ་ཧཱ།  ཨོཾ dz+wa la mA aM gu li ཧཱུྃ།  sarba dz+wa rA na na ཕཊ།  འཕགས་པ nag po chen po'i གཟུངས rims nad thams cad",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20615,7 +20555,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "lha mo nag mo chen mo'i gzungs",
       "tibetanTitleUnicode": "lha mo nag mo chen mo'i གཟུངས",
       "extractedMantraEwts": "'di dag kyang bzlas par bya ste/ tad+ya thA/ oM ru ru bi tiSh+Tha bad+ho h+si ru ru ro ru bi tiSh+Ta ba d+ho t+si swA hA/ 'di bton pas rims dang / nad dang / mi ngas dang / nyes pa thams cad dang / mdze dang / phol mig dang g.yan pa la sogs pa'i nad thams cad zhi bar 'gyur",
-      "extractedMantraIast": "tadya thā | oṃ rurubi tiṣṭha badho hsirururubi tiṣṭa badhocisvāhā | miṅas",
+      "extractedMantraIast": "tadya thā | oṃ rurubi tiṣṭha badho hsirururubi tiṣṭa badhotsisvāhā | miṅas",
       "extractedMantraTibetan": "'di dag kyang bzlas par bya ste།  tad+ya thA།  ཨོཾ ru ru bi tiSh+Tha bad+ho h+si ru ru ro ru bi tiSh+Ta ba d+ho t+si སྭཱ་ཧཱ།  'di bton pas rims dang །  nad dang །  mi ngas dang །  nyes pa thams cad dang །  mdze dang །  phol mig dang g.yan pa la sogs pa'i nad thams cad zhi bar 'gyur",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20639,7 +20579,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "dpal lha mo nag mo'i mtshan brgya rtsa brgyad pa",
       "tibetanTitleUnicode": "dpal lha mo nag mo'i mtshan brgya rtsa brgyad pa",
       "extractedMantraEwts": "ro swA hA/ lha mo nag mo chen mo'i gzungs rdzogs // @#/ /rgya gar skad du/ shrI de bI kA lI nA ma A Sh+Ta sha ta ka/ bod skad du/ dpal lha mo nag mo'i mtshan brgya rtsa brgyad pa/ sangs rgyas dam chos 'dzin pa rnams la byams/ /oM AHhU~M/ shrI de bi kA li sa ma ya dzaH/ DA ki nI DA la sa ma ya swA hA/ ming brgya rtsa brgyad gang 'dzin pa/ /yon tan brgya rtsa brgyad kyang 'thob/ /dmyal ba'i sdug bsngal myong mi 'gyur/ /gnas su mi skye shing rta khyod kyi rus/ /lha yul dag tu grags pa yin/ /na mo badzra pA Ni s+ya/ tsi li tsi li/ /b+hin+di b+hin+di/ /muny+tsa muny+tsa muny+tsa ha ba la ka na swA hA/ badzra bA Ni rA dz+nyA pa ya ti swA hA/ /de ba sa mA dz+nyA pa ya ti swA hA/ /r-i Sha yaHsa mAdz+nyA pa ya",
-      "extractedMantraIast": "śrīdebīkālīnāma āṣṭaśataka | oṃ āḥhūṃ | śrīdebikālisamayajaḥ | ḍākinī ḍālasamayasvāhā | namo vajra pāṇisya | cili cili | bhindi bhindi | muñca muñca muñca habalakanasvāhā | vajra bāṇirājñāpayatisvāhā | debasamājñāpayatisvāhā | ṛṣa yaḥsa mājñā paya",
+      "extractedMantraIast": "śrīdebīkālīnāma āṣṭaśataka | oṃ āḥhūṃ | śrīdebikālisamayajaḥ | ḍākinī ḍāla samaya svāhā | namo vajra pāṇisya | cili cili | bhindi bhindi | muñca muñca muñca habalakanasvāhā | vajra bāṇirājñāpayatisvāhā | debasamājñāpayatisvāhā | ṛṣa yaḥsa mājñā paya",
       "extractedMantraTibetan": "ro སྭཱ་ཧཱ།  lha mo nag mo chen mo'i གཟུངས rdzogs །  @#།  ། rgya gar skad du།  shrI de bI kA lI nA ma A Sh+Ta sha ta ka།  bod skad du།  dpal lha mo nag mo'i mtshan brgya rtsa brgyad pa།  sangs rgyas dam chos 'dzin pa rnams la byams།  ། ཨོཾ AHཧཱུྃ།  shrI de bi kA li sa ma ya dzaH།  DA ki nI DA la sa ma ya སྭཱ་ཧཱ།  ming brgya rtsa brgyad gang 'dzin pa།  ། yon tan brgya rtsa brgyad kyang 'thob།  ། dmyal ba'i sdug bsngal myong mi 'gyur།  ། gnas su mi skye shing rta khyod kyi rus།  ། lha yul dag tu grags pa yin།  ། ན་མོ བཛྲ pA Ni s+ya།  tsi li tsi li།  ། b+hin+di b+hin+di།  ། muny+tsa muny+tsa muny+tsa ha ba la ka na སྭཱ་ཧཱ།  བཛྲ bA Ni rA dz+nyA pa ya ti སྭཱ་ཧཱ།  ། de ba sa mA dz+nyA pa ya ti སྭཱ་ཧཱ།  ། r-i Sha yaHsa mAdz+nyA pa ya",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -20663,7 +20603,7 @@ export const DB9_RKTS_CORPUS: Db9RktsCorpus = {
       "bodSkadDuEwts": "'phags pa yangs pa'i grong khyer du 257a1(gzungs): 'jug pa'i mdo chen po",
       "tibetanTitleUnicode": "འཕགས་པ yangs pa'i grong khyer du 257a1(གཟུངས): 'jug pa'i mdo chen po",
       "extractedMantraEwts": "ba la gnas pa/ btang snyoms la gnas pa gshegs kyis k+Shi phran ni rga ts+tsha ta swA hA/ sangs rgyas kyi ye shes kyi mchog dang / chos nyid kyis lha thams cad dang / 'byung po thams cad la bka' stsal pa'i gsang sngags kyi gzhi 'di dag ni grub pa'o/ /tshigs dgongs pa dang ldan pa byams pa la gnas pa/ thugs rje dang ldan pa/ dga' ba la gnas pa/ btang snyoms la gnas pa gshegs kyis k+Shi phran ni rgats+tsha ta swA hA/ sangs rgyas kyi ye shes kyi mchog dang / chos nyid kyis lha thams cad dang /",
-      "extractedMantraIast": "namo ratnatrayāya | oṃ sarvatathāgata svāhā ||",
+      "extractedMantraIast": "namo ratnatrayāya | oṃ ārya-vaiśālīpraveśa-mahāsūtra svāhā ||",
       "extractedMantraTibetan": "ba la gnas pa།  btang snyoms la gnas pa gshegs kyis k+Shi phran ni rga ts+tsha ta སྭཱ་ཧཱ།  sangs rgyas kyi ye shes kyi mchog dang །  chos nyid kyis lha thams cad dang །  'byung po thams cad la bka' stsal pa'i གསང་སྔགས kyi gzhi 'di dag ni grub pa'o།  ། tshigs dgongs pa dang ldan pa byams pa la gnas pa།  thugs rje dang ldan pa།  dga' ba la gnas pa།  btang snyoms la gnas pa gshegs kyis k+Shi phran ni rgats+tsha ta སྭཱ་ཧཱ།  sangs rgyas kyi ye shes kyi mchog dang །  chos nyid kyis lha thams cad dang །",
       "sourceUrl": "http://www.rkts.org/rkts1/data/etexts/1D/101.txt",
       "crossRefs": {
@@ -22028,7 +21968,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "category": "Sūtra",
       "totalChars": 15797,
       "diplomaticFolioExcerpt": "National Archives, Kathmandu, Nepal \n\nPratītyasamutpādavyākhyā\nMicrofilm: B 22/20\nSize: 0 x 4 cm x 6  Folios\nMaterial(s): Palm leaf\nScript(s): W\nLanguage: S\nSubject(s): B\nNAK Accession Number: 5/142\n\n[final file input by NIBS center, folios re-ordered as Tucci's edition by Aisha]\n\n\nPratitya Samutpāda Vyākhyā\nB 23-26-000  \n\n\nScanned image no. 013 / Folio __A / Duplicate of scanned image no. 011B\nB 23-26-006\nFolio A\n\rktvā vidhirvijñāyeta | na pūrvakālakriyārthe iti | punaścātrapaścādviniścayaṁ kariṣyāmaḥ | \nca iti | yuṣmabhyaṁ yuṣmānuddīsyeti darśayati | bhikṣava iti āmantraṇaṁ bhikṣūṇāṁ | \nanya cintānānta dutsukhīkaraṇārthaṁ | kasmādbhikṣūṇāmevanānyāsāṁ parṣadāṁ | \nagrandhācchreṣṭhandhā dāsannandhātsadā ca sānnidhyāt grahaṇe ca \nśaktimant",
-      "normalizedIastExcerpt": "National Archives, Kathmandu, Nepal Pratītyasamutpādavyākhyā Microfilm: B | Size: x cm x Folios Material(s): Palm leaf Script(s): W Language: S Subject(s): B NAK Accession Number: | final file input by NIBS center, folios re-ordered as Tucci's edition by Aisha Pratitya Samutpāda Vyākhyā B -000 Scanned image no. | Folio A | Duplicate of scanned image no. B -006 Folio A ktvā vidhirvijñāyeta | na pūrvakālakriyārthe iti | punaścātrapaścādviniścayaṃ kariṣyāmaḥ | ca iti | yuṣmabhyaṃ yuṣmānuddīsyeti darśayati | bhikṣava iti āmantraṇaṃ bhikṣūṇāṃ | anya cintānānta dutsukhīkaraṇārthaṃ | kasmādbhikṣūṇāmevanānyāsāṃ parṣadāṃ | agrandhācchreṣṭhandhā dāsannandhātsadā ca sānnidhyāt grahaṇe ca śaktimant",
+      "normalizedIastExcerpt": "National Archives, Kathmandu, Nepal Pratītyasamutpādavyākhyā Microfilm: B | Size: cm Folios Material(s): Palm leaf Script(s): W Language: S Subject(s): B NAK Accession Number: | final file input by NIBS center, folios re-ordered as Tucci's edition by Aisha Pratitya Samutpāda Vyākhyā B -000 Scanned image no. | Folio A | Duplicate of scanned image no. B -006 Folio A ktvā vidhirvijñāyeta | na pūrvakālakriyārthe iti | punaścātrapaścādviniścayaṃ kariṣyāmaḥ | ca iti | yuṣmabhyaṃ yuṣmānuddīsyeti darśayati | bhikṣava iti āmantraṇaṃ bhikṣūṇāṃ | anya cintānānta dutsukhīkaraṇārthaṃ | kasmādbhikṣūṇāmevanānyāsāṃ parṣadāṃ | agrandhācchreṣṭhandhā dāsannandhātsadā ca sānnidhyāt grahaṇe ca śaktimant",
       "extractedMantras": [],
       "apiUrl": "https://publicapi.asianlegacylibrary.org/resources/SA00065.001/search?q=&input=iast&output=iast&case=false&match=partial",
       "crossRefs": {
@@ -22196,7 +22136,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "category": "Sūtra",
       "totalChars": 690453,
       "diplomaticFolioExcerpt": "pṛṣṭha 1\nom namo bhagavatyai ārya prajñāpāramiatāyai || nirvikalpe namastubhyaṁ prajñāpāramiate'mite|yātvaṁ sarvānavadyāṁginiravadyairnirikṣase | ākāśamiva nirlapāṁ niprapañcaṁ nirakṣarāṁ | yastvāṁpaśyati bhāvena sapaśyati tathāgataṁ || tavacārya guṇādyāyā buddhasyaca jagadguroḥ | napasyantyantaraṁ santaścandracandrikayorivaḥ | kṛpātmakā prapadyatvāṁ buddha dharma purassarīṁ | sukhenāyānti mahātmya matulaṁ\nbhaktivatsale | sakṛdapyāsaye śuddheyastvāṁ vidhivadīkṣyate| tenāpi niyataṁsiddhi prāpyate moghadarśane || sarveṣāmapivīrāṇāṁ | parārthe'bhiratātmanāṁ yodhikā janayitrīcamātā tvamasivatsalā | yadbuddhā lokaguruvaḥputrāstava kṛpālavaḥ | tenatvamasi kalyānī sarvasatva pitāmahī | sarvapāramitābhistvaṁ nirmalābhiranindi te | candralekheva tār",
-      "normalizedIastExcerpt": "pṛṣṭha om namo bhagavatyai ārya prajñāpāramiatāyai || nirvikalpe namastubhyaṃ prajñāpāramiate'mite|yātvaṃ sarvānavadyāṃginiravadyairnirikṣase | ākāśamiva nirlapāṃ niprapañcaṃ nirakṣarāṃ | yastvāṃpaśyati bhāvena sapaśyati tathāgataṃ || tavacārya guṇādyāyā buddhasyaca jagadguroḥ | napasyantyantaraṃ santaścandracandrikayorivaḥ | kṛpātmakā prapadyatvāṃ buddha dharma purassarīṃ | sukhenāyānti mahātmya matulaṃ bhaktivatsale | sakṛdapyāsaye śuddheyastvāṃ vidhivadīkṣyate| tenāpi niyataṃsiddhi prāpyate moghadarśane || sarveṣāmapivīrāṇāṃ | parārthe'bhiratātmanāṃ yodhikā janayitrīcamātā tvamasivatsalā | yadbuddhā lokaguruvaḥputrāstava kṛpālavaḥ | tenatvamasi kalyānī sarvasatva pitāmahī | sarvapāramitābhistvaṃ nirmalābhiranindi te | candralekheva tār",
+      "normalizedIastExcerpt": "pṛṣṭha oṃ namo bhagavatyai ārya prajñāpāramiatāyai || nirvikalpe namastubhyaṃ prajñāpāramiate'mite|yātvaṃ sarvānavadyāṃginiravadyairnirikṣase | ākāśamiva nirlapāṃ niprapañcaṃ nirakṣarāṃ | yastvāṃpaśyati bhāvena sapaśyati tathāgataṃ || tavacārya guṇādyāyā buddhasyaca jagadguroḥ | napasyantyantaraṃ santaścandracandrikayorivaḥ | kṛpātmakā prapadyatvāṃ buddha dharma purassarīṃ | sukhenāyānti mahātmya matulaṃ bhaktivatsale | sakṛdapyāsaye śuddheyastvāṃ vidhivadīkṣyate| tenāpi niyataṃsiddhi prāpyate moghadarśane || sarveṣāmapivīrāṇāṃ | parārthe'bhiratātmanāṃ yodhikā janayitrīcamātā tvamasivatsalā | yadbuddhā lokaguruvaḥputrāstava kṛpālavaḥ | tenatvamasi kalyānī sarvasatva pitāmahī | sarvapāramitābhistvaṃ nirmalābhiranindi te | candralekheva tār",
       "extractedMantras": [
         "namo bhagavatyai ārya prajñāpāramiatāyai",
         "tadyathā nīlapītalohitāvadātamāñjiṣṭhasphaṭ",
@@ -23579,7 +23519,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "titleDiplomaticNewar": "? vajavārāhīnāma dhāraṇī ? guhyeśvarī nāmadhāraṇī ? āryyatārānāmadhāraṇī ? āryyatārānāmadhāraṇī ? yogāṁbara nāmadhāraṇī ? ugratārānāmadhāraṇ",
       "titleNormalizedIast": "Ārya-Vajravidāriṇī-hṛdaya-mūlamantra-dhāraṇī",
       "diplomaticMantraNewar": "? aparimitānāmadhāraṇī ? bhadracarī nāmadutraṁ ? durggatipariśodhana nāmadhāraṇī ? gandhavyuha nāmadhāraṇī ? samādhirāja nāmadhāraṇī ? laṁkāvatāra nāma dhāraṇī nāmadhāraṇī ? śākyamunī nāmadhāraṇī ? karṇṇayopānāma dhāraṇī ? sarvapāpa haraṇanāmadhāraṇī ? vajasarasvatī nāmadhāraṇī ? puṇyavivardhūnī nāmadhāraṇī ? sadharmma puṇḍarīkā nāmadhāraṇī ? gāthādvayanāmadhāraṇī ? sugata vajanāmadhāraṇī ? bhaiṣa nāmadhāraṇī ? cuḍān",
-      "normalizedMantraIast": "? aparimitānāmadhāraṇī ? bhadracarī nāmadutraṃ ? durggatipariśodhana nāmadhāraṇī ? gandhavyuha nāmadhāraṇī ? samādhirāja nāmadhāraṇī ? laṃkāvatāra nāma dhāraṇī nāmadhāraṇī ? śākyamunī nāmadhāraṇī ? karṇayopānāma dhāraṇī ? sarvapāpa haraṇanāmadhāraṇī ? vajrasarasvatī nāmadhāraṇī ? puṇyavivardhūnī nāmadhāraṇī ? sadharma puṇḍarīkā nāmadhāraṇī ? gāthādvayanāmadhāraṇī ? sugata vajranāmadhāraṇī ? bhaiṣa nāmadhāraṇī ? cuḍān",
+      "normalizedMantraIast": "aparimitānāmadhāraṇī bhadracarī nāmadutraṃ durggatipariśodhana nāmadhāraṇī gandhavyuha nāmadhāraṇī samādhirāja nāmadhāraṇī laṃkāvatāra nāma dhāraṇī nāmadhāraṇī śākyamunī nāmadhāraṇī karṇayopānāma dhāraṇī sarvapāpa haraṇanāmadhāraṇī vajrasarasvatī nāmadhāraṇī puṇyavivardhūnī nāmadhāraṇī sadharma puṇḍarīkā nāmadhāraṇī gāthādvayanāmadhāraṇī sugata vajranāmadhāraṇī bhaiṣa nāmadhāraṇī cuḍān",
       "orthographicNotes": [
         "post-r gemination simplified (sarvva → sarva, dharmma → dharma, āryya → ārya)",
         "ṁ → ṃ (ISO 15919 anusvāra → standard IAST ṃ)",
@@ -23681,7 +23621,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "titleDiplomaticNewar": "praśame sarvvā kāla mṛtyanupaśama sarvvanakṣatra grehadoṣānupaśama sarvva drīṣṭraṇaśvo paśama bhagavati śiciparṇṇasavari || tunna 2 vitunna ",
       "titleNormalizedIast": "Ārya-Parṇaśabarī-dhāraṇī",
       "diplomaticMantraNewar": "vitamatyanandanniti || āryyaṣnīvijayamāntāmadhāraṇī parisamāptāṁ || om namo bhagavatyai āryyapūrṣṇa suvatī tārārai || om namo amitābhāya tathāgatāyārhatesamyakkaṁ būddhāya || namo dharmmāyā namomahāsyāthamaprāpataya || vāmanetyīnemesthāmitvāṁnasasyāmivā mane || bhagavatipiśācipūrṇṇa savaripāśa paraśudhāriyā niphakānidabhayānpūtyakṣyante || yānimāni cinmahāmāyāryakecidūpadravāḥ sabūddhā vā tyadyante || sarvāṇitāni vāl",
-      "normalizedMantraIast": "vitamatyanandanniti || āryaṣnīvijayamāntāmadhāraṇī parisamāptāṃ || om namo bhagavatyai āryapūrṣṇa suvatī tārārai || om namo amitābhāya tathāgatāyārhatesamyakkaṃ būddhāya || namo dharmāyā namomahāsyāthamaprāpataya || vāmanetyīnemesthāmitvāṃnasasyāmivā mane || bhagavatipiśācipūrṇṇa savaripāśa paraśudhāriyā niphakānidabhayānpūtyakṣyante || yānimāni cinmahāmāyāryakecidūpadravāḥ sabūddhā vā tyadyante || sarvāṇitāni vāl",
+      "normalizedMantraIast": "vitamatyanandanniti || āryaṣnīvijayamāntāmadhāraṇī parisamāptāṃ || oṃ namo bhagavatyai āryapūrṣṇa suvatī tārārai || oṃ namo amitābhāya tathāgatāyārhatesamyakkaṃ būddhāya || namo dharmāyā namomahāsyāthamaprāpataya || vāmanetyīnemesthāmitvāṃnasasyāmivā mane || bhagavatipiśācipūrṇṇa savaripāśa paraśudhāriyā niphakānidabhayānpūtyakṣyante || yānimāni cinmahāmāyāryakecidūpadravāḥ sabūddhā vā tyadyante || sarvāṇitāni vāl",
       "orthographicNotes": [
         "post-r gemination simplified (sarvva → sarva, dharmma → dharma, āryya → ārya)",
         "ṁ → ṃ (ISO 15919 anusvāra → standard IAST ṃ)"
@@ -23721,7 +23661,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "titleDiplomaticNewar": "na dhānya hiraṇya suvarṇṇu bhojanaṁca prāpayiṣyanti || om namo ratnatrayāya || namo mānibhadrāya mahāyakṣasenā pataye saṁpraskitaṁ || om hil",
       "titleNormalizedIast": "Ārya-Māṇibhadra-nāma-dhāraṇī",
       "diplomaticMantraNewar": "om namo bhagavate jambharāya || evaṁmayāśṛtameka sminsamaye bhagavāna śrāvatyāṁ viharatismā || jetavane anātha pinusyārā mamahatābhikṣa saṁghena sārddha marddha trayā daśabhirvbhitṛśataiḥ || athakhalu māṇibhadro mahāyakṣa senāpatiyena bhagavāṁsta nopasaṁkrāntaḥ ūpasaṁkramya bhagavataḥ pādauśila sāvanditvā ekānte skādaikānte skilvā mahāyakṣa senāpati vbhagavaṁnta me tadvocata || idaṁbhadanta bhagavanta mahudayaṁyaḥ ka",
-      "normalizedMantraIast": "om namo bhagavate jambharāya || evaṃmayāśṛtameka sminsamaye bhagavāna śrāvatyāṃ viharatismā || jetavane anātha pinusyārā mamahatābhikṣa saṃghena sārddha marddha trayā daśabhirvbhitṛśataiḥ || athakhalu māṇibhadro mahāyakṣa senāpatiyena bhagavāṃsta nopasaṃkrāntaḥ ūpasaṃkramya bhagavataḥ pādauśila sāvanditvā ekānte skādaikānte skilvā mahāyakṣa senāpati vbhagavaṃnta me tadvocata || idaṃbhadanta bhagavanta mahudayaṃyaḥ ka",
+      "normalizedMantraIast": "oṃ namo bhagavate jambharāya || evaṃmayāśṛtameka sminsamaye bhagavāna śrāvatyāṃ viharatismā || jetavane anātha pinusyārā mamahatābhikṣa saṃghena sārddha marddha trayā daśabhirvbhitṛśataiḥ || athakhalu māṇibhadro mahāyakṣa senāpatiyena bhagavāṃsta nopasaṃkrāntaḥ ūpasaṃkramya bhagavataḥ pādauśila sāvanditvā ekānte skādaikānte skilvā mahāyakṣa senāpati vbhagavaṃnta me tadvocata || idaṃbhadanta bhagavanta mahudayaṃyaḥ ka",
       "orthographicNotes": [
         "post-r gemination simplified (sarvva → sarva, dharmma → dharma, āryya → ārya)",
         "ṁ → ṃ (ISO 15919 anusvāra → standard IAST ṃ)"
@@ -23780,7 +23720,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "titleDiplomaticNewar": "rucitareketunami bodhisattvasya || om namaḥ śrīsuvarṇaprabhā sottamānāma bodhisattvasya || om namaḥ śrīvarṇagandho nāma bodhisattvasya || om",
       "titleNormalizedIast": "Akṣobhya-Tathāgata-dhāraṇī",
       "diplomaticMantraNewar": "rāyā samyakkaṁ buddhāya || bodhi pratiṣṭhāyayati || om āḥ hu̐ sūgatavajatuṣyahoḥ svāhā || ita buddha bhaddāra kasya nāma dhāraṇī samāptaḥ || 119 || om namo buddhāya || om namo bhagavate āryya śrīpadamottama tathāgatā yārhate samyakkaṁ buddhāya || tadyathā || om padme 2 padmodbhave sukhāvatī managachaṇna svāhā || iti gāthādvayaṁkāragata suddhārta aṣṭottaraśataṁ jāppa etyo praśuddhā bhavanita || || iti āryya śrīpadmott",
-      "normalizedMantraIast": "rāyā samyakkaṃ buddhāya || bodhi pratiṣṭhāyayati || om āḥ hu̐ sūgatavajatuṣyahoḥ svāhā || ita buddha bhaddāra kasya nāma dhāraṇī samāptaḥ || || om namo buddhāya || om namo bhagavate ārya śrīpadamottama tathāgatā yārhate samyakkaṃ buddhāya || tadyathā || om padme padmodbhave sukhāvatī managachaṇna svāhā || iti gāthādvayaṃkāragata suddhārta aṣṭottaraśataṃ jāppa etyo praśuddhā bhavanita || || iti ārya śrīpadmott",
+      "normalizedMantraIast": "rāyā samyakkaṃ buddhāya || bodhi pratiṣṭhāyayati || oṃ āḥ hu̐ sūgatavajatuṣyahoḥ svāhā || ita buddha bhaddāra kasya nāma dhāraṇī samāptaḥ || || oṃ namo buddhāya || oṃ namo bhagavate ārya śrīpadamottama tathāgatā yārhate samyakkaṃ buddhāya || tadyathā || oṃ padme padmodbhave sukhāvatī managachaṇna svāhā || iti gāthādvayaṃkāragata suddhārta aṣṭottaraśataṃ jāppa etyo praśuddhā bhavanita || || iti ārya śrīpadmott",
       "orthographicNotes": [
         "post-r gemination simplified (sarvva → sarva, dharmma → dharma, āryya → ārya)",
         "ṁ → ṃ (ISO 15919 anusvāra → standard IAST ṃ)"
@@ -23956,7 +23896,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "titleDiplomaticNewar": "ṣpadhūpadīpa gandha yathā vidhinā sarvva dayāt || om āḥ hū̐ phaṭ svāhā || iti saddharmma pāṭhanāma dhāraṇī samāptaṁ || 101 om namaḥ śrī vaja",
       "titleNormalizedIast": "Ārya-Amoghapāśa-hṛdaya-dhāraṇī",
       "diplomaticMantraNewar": "sarasvataṁsarthipibe sma ptābhimantritaṁ || caturguṇa ajākṣīre ghṛtamasyaṁ vipācayet || jaiṣa'dhopari kāmātraṁsanaimṛhyabhivāsūdhīḥ | māṣamātraprabhūṁ jītavarṇīṁ prāpnośvanastaraṁ || ṣanmāsaprayogena sākṣādvāgīśvaro bhavet || rutakokila nirghāṣaḥ jāyate bhadhūra svarāḥ | saṁśayāne hūkartyavyāsūcintā bhavaḥ śaktayaḥ || itiśrī sarasvatī nāmadhāraṇī pari samāptaḥ || 100 || om namaḥ ścarmmapūṇulīkāyai || om vajaścaṇṭa āḥ",
-      "normalizedMantraIast": "sarasvataṃsarthipibe smaptābhimantritaṃ || caturguṇa ajākṣīre ghṛtamasyaṃ vipācayet || jaiṣa'dhopari kāmātraṃsanaimṛhyabhivāsūdhīḥ | māṣamātraprabhūṃ jītavarṇīṃ prāpnośvanastaraṃ || ṣanmāsaprayogena sākṣādvāgīśvaro bhavet || rutakokila nirghāṣaḥ jāyate bhadhūra svarāḥ | saṃśayāne hūkartyavyāsūcintā bhavaḥ śaktayaḥ || itiśrī sarasvatī nāmadhāraṇī pari samāptaḥ || || om namaḥ ścarmmapūṇulīkāyai || om vajraścaṇṭa āḥ",
+      "normalizedMantraIast": "sarasvataṃsarthipibe smaptābhimantritaṃ || caturguṇa ajākṣīre ghṛtamasyaṃ vipācayet || jaiṣa'dhopari kāmātraṃsanaimṛhyabhivāsūdhīḥ | māṣamātraprabhūṃ jītavarṇīṃ prāpnośvanastaraṃ || ṣanmāsaprayogena sākṣādvāgīśvaro bhavet || rutakokila nirghāṣaḥ jāyate bhadhūra svarāḥ | saṃśayāne hūkartyavyāsūcintā bhavaḥ śaktayaḥ || itiśrī sarasvatī nāmadhāraṇī pari samāptaḥ || || oṃ namaḥ ścarmmapūṇulīkāyai || oṃ vajraścaṇṭa āḥ",
       "orthographicNotes": [
         "post-r gemination simplified (sarvva → sarva, dharmma → dharma, āryya → ārya)",
         "ṁ → ṃ (ISO 15919 anusvāra → standard IAST ṃ)",
@@ -24061,7 +24001,7 @@ export const DB10_ALL_NIBS_CORPUS: Db10AllNibsCorpus = {
       "titleDiplomaticNewar": "? aparimitānāmadhāraṇī ? bhadracarī nāmadutraṁ ? durggatipariśodhana nāmadhāraṇī ? gandhavyuha nāmadhāraṇī ? samādhirāja nāmadhāraṇī ? laṁkā",
       "titleNormalizedIast": "Ārya-Dhvajāgrakeyūrā-nāma-dhāraṇī",
       "diplomaticMantraNewar": "? śrī khasaryya nāma dhāraṇī ? śrī abhayaṁkarināmadhāraṇī ? śrī mahamrabhujalokeśva ? śrī siṁhanādanāma dhāraṇī ? śrī mokṣapradanāma dhāraṇī ? śrī āryyavalokiteśvara siddhinikā ? śrī ṣaḍakṣarī nāma dhāraṇī ? śrī nīlakaṇṭha lokeśvara nāmadhāraṇī ? śrī padmahasta nāma dhāraṇī ? śrī sahastracarkānāmadhāraṇī ? śrī ṣaḍakṣarastuti nāmadhāraṇī ? śrī jamarājastuti ? śrī umāmaheśvarakṛti stuti ? śrī lokeśvara śatanāma dhāraṇī",
-      "normalizedMantraIast": "? śrī khasaryya nāma dhāraṇī ? śrī abhayaṃkarināmadhāraṇī ? śrī mahamrabhujalokeśva ? śrī siṃhanādanāma dhāraṇī ? śrī mokṣapradanāma dhāraṇī ? śrī āryavalokiteśvara siddhinikā ? śrī ṣaḍakṣarī nāma dhāraṇī ? śrī nīlakaṇṭha lokeśvara nāmadhāraṇī ? śrī padmahasta nāma dhāraṇī ? śrī sahastracarkānāmadhāraṇī ? śrī ṣaḍakṣarastuti nāmadhāraṇī ? śrī jamarājastuti ? śrī umāmaheśvarakṛti stuti ? śrī lokeśvara śatanāma dhāraṇī",
+      "normalizedMantraIast": "śrī khasaryya nāma dhāraṇī śrī abhayaṃkarināmadhāraṇī śrī mahamrabhujalokeśva śrī siṃhanādanāma dhāraṇī śrī mokṣapradanāma dhāraṇī śrī āryavalokiteśvara siddhinikā śrī ṣaḍakṣarī nāma dhāraṇī śrī nīlakaṇṭha lokeśvara nāmadhāraṇī śrī padmahasta nāma dhāraṇī śrī sahastracarkānāmadhāraṇī śrī ṣaḍakṣarastuti nāmadhāraṇī śrī jamarājastuti śrī umāmaheśvarakṛti stuti śrī lokeśvara śatanāma dhāraṇī",
       "orthographicNotes": [
         "post-r gemination simplified (sarvva → sarva, dharmma → dharma, āryya → ārya)",
         "ṁ → ṃ (ISO 15919 anusvāra → standard IAST ṃ)"
@@ -26322,7 +26262,7 @@ export const DB12_MUKTABODHA_OCHS_CORPUS: Db12MuktabodhaOchsCorpus = {
       "author": "Anonymous",
       "tradition": "Śākta-Kaula",
       "charCount": 41407,
-      "textExcerptIast": "kṛ- parisaṃ- sāvaratantramantrasaṃgraha patra- pūrṇa śrīgaṇeśāyanamaḥ vāvāādamamaṃtrasaṃllāsmaviṣṇusuragurukāpūjyomiāvanakāraḥādiguru kaṭhaśastravaṇaṃharacāhiyokāpiyugacāritīnilokacārivedapāṃcapāṃḍavakumāraśatasamudra āṣṭhavasunavagrahadaśarāvanegyāraharudravāraharāsiterahatamolacaudahabhuvanapaṃdrahatithicā rikhānicārikanipaṃcabhūtātmācaurāsīsrāṣajīvayoniaṣṭakulīnāgateṃtīsakoṭidevatā ākāsupātālaṣṇutemaṃḍalarātidinapaharadharīupalavipalayogamurhurtasāṣīdharatahoīvoamu kākepiṃḍadevatāhoidevadānavabhūtapretarāṣīsu muṣisujānuvinānukitākarāvāditādevādharai uṭhimūṭhiraṣānabhūṣāṇāmilanicāpunāphorīḍiṭhairīgadinīnīkaṣolāyapeghaukaraṇamūla vāyusūlanaśukraharaṃtevāyurūvāiḍagarahakaraṇapitamūtrakṛchaaṭhārahapramehavāyagolāphi hiāniharuvāhogāstegārdhāśīśīluṭīḍalūtāvuvārīmirigīkamalaviyuhāprā vumuvāvuraalagaḍatakravāucoṭapeṭaditākritālāpālagāyāpākharapililadhyāvāṭa(ha",
+      "textExcerptIast": "kṛ- parisaṃ- sāvaratantramantrasaṃgraha patra- pūrṇa śrīgaṇeśāyanamaḥ vāvāādamamaṃtrasaṃllāsmaviṣṇusuragurukāpūjyomiāvanakāraḥādiguru kaṭhaśastravaṇaṃharacāhiyokāpiyugacāritīnilokacārivedapāṃcapāṃḍavakumāraśatasamudra āṣṭhavasunavagrahadaśarāvanegyāraharudravāraharāsiterahatamolacaudahabhuvanapaṃdrahatithicā rikhānicārikanipaṃcabhūtātmācaurāsīsrāṣajīvayoniaṣṭakulīnāgateṃtīsakoṭidevatā ākāsupātālaṣṇutemaṃḍalarātidinapaharadharīupalavipalayogamurhurtasāṣīdharatahoīvoamu kākepiṃḍadevatāhoidevadānavabhūtapretarāṣīsu muṣisujānuvinānukitākarāvāditādevādharai uṭhimūṭhiraṣānabhūṣāṇāmilanicāpunāphorīḍiṭhairīgadinīnīkaṣolāyapeghaukaraṇamūla vāyusūlanaśukraharaṃtevāyurūvāiḍagarahakaraṇapitamūtrakṛchaaṭhārahapramehavāyagolāphi hiāniharuvāhogāstegārdhāśīśīluṭīḍalūtāvuvārīmirigīkamalaviyuhāprā vumuvāvuraalagaḍatakravāucoṭapeṭaditākritālāpālagāyāpākharapililadhyāvāṭaha",
       "extractedSeedDefinitions": [
         "kamaṃtraḥ oṃmuratoghāṃgaḍāvetālajānīmorakānanehīśāḍārenīthilācikiṭhārā",
         "ghrādiprayogaḥvādhavarāvaikā oṃasatyamātāśaṃkarapitāsaṃkarakīlaracāriudiśājahā",
@@ -26355,7 +26295,7 @@ export const DB12_MUKTABODHA_OCHS_CORPUS: Db12MuktabodhaOchsCorpus = {
       "author": "Advayavajra (Maitrīpa)",
       "tradition": "Vajrayāna-Buddhist",
       "charCount": 70097,
-      "textExcerptIast": "advayavajrasaṃgrahaḥ | . kudṛṣṭinirghātanam | namo buddhāya | vakṣye kudṛṣṭinirghātamādikarmavidhānataḥ | anenaiva vihāreṇa yatnena labhate padam || iha hi dvidhā satvāḥ śaikṣā aśaikṣāśca | tacca āśaya adhimuktiprayogaḥ bhūmiprapannaprayogaśca(ñca) vasitāptiparyantaḥ hetvavasthāsthitānāṃ śaikṣāṇāṃ suviśuddhādikarma(avidhānena sambhāradvayasambhṛtasamyaksambodhisampallābhaḥ | aśaikṣāṇāmapi nirastapratipakṣatattvaphalavikalpānāṃ śākyamuneriva praṇidhānavegasāmarthyāt yuganaddhānābhogayogataḥ sattvārthakriyālakṣaṇamavicchinnamādikarma pravartata eva iti sthitam | tathā ca - na te'sti manyanā nātha na vikalpo na veścanā | anābhogena te loke buddhakṛtyaṃ pravartate || parārthasampadbuddhānām phalaṃ mukhyatamaṃ matam",
+      "textExcerptIast": "advayavajrasaṃgrahaḥ | . kudṛṣṭinirghātanam | namo buddhāya | vakṣye kudṛṣṭinirghātamādikarmavidhānataḥ | anenaiva vihāreṇa yatnena labhate padam || iha hi dvidhā satvāḥ śaikṣā aśaikṣāśca | tacca āśaya adhimuktiprayogaḥ bhūmiprapannaprayogaścañca) vasitāptiparyantaḥ hetvavasthāsthitānāṃ śaikṣāṇāṃ suviśuddhādikarmaavidhānena sambhāradvayasambhṛtasamyaksambodhisampallābhaḥ | aśaikṣāṇāmapi nirastapratipakṣatattvaphalavikalpānāṃ śākyamuneriva praṇidhānavegasāmarthyāt yuganaddhānābhogayogataḥ sattvārthakriyālakṣaṇamavicchinnamādikarma pravartata eva iti sthitam | tathā ca - na te'sti manyanā nātha na vikalpo na veścanā | anābhogena te loke buddhakṛtyaṃ pravartate || parārthasampadbuddhānām phalaṃ mukhyatamaṃ matam",
       "extractedSeedDefinitions": [
         "tadanu pūrvadale śukla oṃkāraniṣpannaṃ śuklavarṇaṃ",
         "māyāpuruṣavat sarvaṃ kuryādanupalambhataḥ",
@@ -26381,7 +26321,7 @@ export const DB12_MUKTABODHA_OCHS_CORPUS: Db12MuktabodhaOchsCorpus = {
         "sa hi māyādibhūmyantaviśvakāryasya kāraṇam",
         "tattvānāṃ kāraṇaṃ māyā māyāyāśca maheśvaraḥ",
         "aśuddhatattvaṃ māyākhyamindrajālavadudvabhau",
-        "p. tatra māyātattvamindrajālabījam | tadabhijño bhagavān māyākandalīkandaḥ śivo malavidāraṇena svayamabhivyanakti | sā hi svayaṃ na satī | yadi satī bhaved māyaiva na syāditi ṣaṭtriṃśattattvasiddhau | tathāhi",
+        "tatra māyātattvamindrajālabījam | tadabhijño bhagavān māyākandalīkandaḥ śivo malavidāraṇena svayamabhivyanakti | sā hi svayaṃ na satī | yadi satī bhaved māyaiva na syāditi ṣaṭtriṃśattattvasiddhau | tathāhi",
         "māyāvinā na māyāsti vinā māyī śarīravān",
         "puṃsojñakartṛkārthaṃ māyātastattvapañcakaṃ bhavati",
         "tasmāt tadāśrayībhūtā māyāstyeva duranvayā"

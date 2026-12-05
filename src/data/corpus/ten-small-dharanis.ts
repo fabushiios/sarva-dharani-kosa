@@ -88,8 +88,8 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '根本咒・大心咒・隨心咒合誦',
-        'namo buddhāya namo dharmāya namaḥ saṃghāya | namo āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā oṃ cakra-vartin cintāmaṇi mahāpadme ruru tiṣṭha jvala ākarṣāya hūṃ phaṭ svāhā | oṃ padma cintāmaṇi jvala hūṃ | oṃ varada padme hūṃ |',
-        '南無佛馱耶。南無達摩耶。南無僧伽耶。南無觀自在菩薩摩訶薩。具大悲心者。怛姪他。唵。斫羯囉伐底。震多末尼。摩訶鉢蹬謎。嚕嚕嚕嚕。底瑟。篅囉阿羯利沙也。吽。篅。莎訶。唵。鉢蹋摩。震多末尼。篅囉吽。唵。跋陀。鉢亶謎。吽。',
+        'namo buddhāya namo dharmāya namaḥ saṃghāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā oṃ cakra-vartin cintāmaṇi mahāpadme ruru ruru tiṣṭha jvala ākarṣaya hūṃ phaṭ svāhā | oṃ padma cintāmaṇi jvala hūṃ | oṃ varada padme hūṃ |',
+        '南無佛馱耶。南無達摩耶。南無僧伽耶。南無觀自在菩薩摩訶薩。具大悲心者。怛姪他。唵。斫羯囉伐底。震多末尼。摩訶鉢蹬謎。嚕嚕嚕嚕。底瑟吒。入嚩囉阿羯利沙也。吽。癹吒。娑嚩訶。唵。鉢蹋摩。震多末尼。入嚩囉吽。唵。跋陀。鉢亶謎。吽。',
         '歸命佛、法、僧！歸命大悲聖觀自在菩薩摩訶薩！即說咒曰：唵！轉法輪王、如意寶珠、大蓮花尊，光明安住、熾燃攝召，吽！泮！莎訶！唵，蓮花如意寶珠放光，吽！唵，施願蓮花尊，吽！',
         'Homage to the Buddha, Dharma, and Saṃgha! Homage to the Greatly Compassionate Noble Avalokiteśvara! Namely: Oṃ! O Wheel-Turner, Wish-Fulfilling Gem, Great Lotus! Shine, abide, blaze, draw near, hūṃ phaṭ svāhā! Oṃ Lotus Wish-Fulfilling Gem blaze hūṃ! Oṃ Boon-Granting Lotus hūṃ!',
         ['二合', '引'],
@@ -97,7 +97,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
           makeWord('cakra-vartin', '斫羯囉伐底', '轉輪聖王、轉寶輪尊', 'O Wheel-Turner', 'cakravartin-', 'Voc. Sg. Masc.', '二合'),
           makeWord('cintāmaṇi', '震多末尼', '如意寶珠', 'O Wish-Fulfilling Gem', 'cintā-maṇi-', 'Voc. Sg.'),
           makeWord('mahāpadme', '摩訶鉢蹬謎', '大蓮花尊', 'O Great Lotus', 'mahā-padmā-', 'Voc. Sg. Fem.', '二合'),
-          makeWord('jvala ākarṣāya', '篅囉阿羯利沙也', '放光熾盛、鉤召攝引', 'Blaze and attract!', '√jval- + ā-√kṛṣ-', 'Imperative', '二合'),
+          makeWord('jvala ākarṣaya', '入嚩囉阿羯利沙也', '放光熾盛、鉤召攝引', 'Blaze and attract!', '√jval- + ā-√kṛṣ-', 'Imperative', '二合'),
           makeWord('varada', '跋陀', '施願尊、與願者', 'O Bestower of Boons', 'vara-da-', 'Voc. Sg.')
         ]
       )
@@ -507,13 +507,13 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '拔一切業障根本得生淨土神咒',
-        'namo amitābhāya tathāgatāya | tadyathā amṛtodbhave amṛta-siddhaṃbhave amṛta-vikrānte amṛta-vikrānta-gāmini gagana-kīrti-kare svāhā |',
+        'namo \'mitābhāya tathāgatāya | tadyathā amṛtodbhave amṛta-siddhaṃbhave amṛta-vikrānte amṛta-vikrānta-gāmini gagana-kīrti-kare svāhā |',
         '南無阿彌多婆夜。哆他伽多夜。哆地夜他。阿彌利都婆毘。阿彌利哆。悉耽婆毘。阿彌利哆。毘迦蘭帝。阿彌利哆。毘迦蘭多。伽彌膩。伽伽那。枳多迦利。娑婆訶。',
         '歸命無量光如來！即說咒曰：甘露所生尊、甘露圓滿成就尊、甘露神通無礙尊、甘露無礙遍行尊、如虛空廣作法音名稱尊，娑婆訶！',
         'Homage to Amitābha Tathāgata! Namely: O Ambrosia-Born One, Producer of Ambrosial Siddhi, Ambrosia-Striding One, Coursing with Ambrosial Power, Maker of Sky-Vast Renown, svāhā!',
         ['二合', '引'],
         [
-          makeWord('namo amitābhāya', '南無阿彌多婆夜', '歸命無量光佛', 'Homage to Amitābha', 'amita-ābha-', 'Dat. Sg. Masc.'),
+          makeWord('namo \'mitābhāya', '南無阿彌多婆夜', '歸命無量光佛', 'Homage to Amitābha', 'amita-ābha-', 'Dat. Sg. Masc.'),
           makeWord('tathāgatāya', '哆他伽多夜', '如來', 'to the Tathāgata', 'tathāgata-', 'Dat. Sg. Masc.'),
           makeWord('amṛtodbhave', '阿彌利都婆毘', '甘露出生尊', 'O Ambrosia-Born One', 'amṛta-udbhavā-', 'Voc. Sg. Fem.'),
           makeWord('amṛta-siddhaṃbhave', '阿彌利哆悉耽婆毘', '成就甘露悉地尊', 'O Producer of Ambrosial Accomplishment', 'amṛta-siddha-bhavā-', 'Voc. Sg. Fem.'),
@@ -561,16 +561,17 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '大吉祥天女根本真言',
-        'namo buddhāya | namo dharmāya | namaḥ saṃghāya | namo śrī-mahādevyāya | tadyathā paripūrṇa-care samanta-darśane mahā-vihāragate samanta-vidhāna-gate mahā-kārya-pratiṣṭhāpane sarvārtha-samarthāya suprati-pūri āyānāṃ dharmatā mahā-vikurvite mahā-maitreya-upasaṃhite mahā-kleśe susaṃgṛhīte samantārtha-anupālane svāhā |',
-        '南無佛陀。南無達摩。南無僧伽。南無室利摩訶提鼻耶。怛你也他。波利富樓那遮利。三曼陀達舍尼。摩訶毘訶羅伽帝。三曼陀毘尼伽帝。摩訶迦利野。波禰。波囉。波禰。薩利嚩栗他。三曼陀。修鉢黎帝。富隸那。阿利那。達摩帝。摩訶毘鼓畢帝。摩訶彌勒帝。婁簸僧祇帝。醯帝簁。僧祇醯帝。三曼陀。阿他阿𦀽。婆羅尼。娑嚩訶。',
-        '歸命佛、法、僧！歸命大吉祥天女！即說咒曰：圓滿妙行尊、普遍照見尊、住大自在住處尊、普遍調伏尊、安立大事業尊、能成辦一切義利、善滿所願、具大慈心、善攝一切眾生、普遍護持一切義利者，娑嚩訶！',
-        'Homage to the Buddha, Dharma, and Saṃgha! Homage to Śrī-Mahādevī! Namely: O One of completely fulfilled conduct, Universal Vision, Abiding in the Great Vihāra, Establishing Great Deeds, Accomplisher of all aims, Endowed with Great Benevolence, Protector of universal welfare, svāhā!',
+        'namo buddhāya | namo dharmāya | namaḥ saṃghāya | namaḥ śrī-mahādevyai | tadyathā paripūrṇa-care samanta-darśane mahā-vihāragate samanta-vidamane mahā-kārya-pratiṣṭhāpane sarvārtha-sādhane supratipūrṇe āyāna-dharmate mahā-vikurvite mahā-maitry-upasaṃhite hitaiṣi susaṃgṛhīte samantārthānupālane svāhā |',
+        '南無佛陀。南無達摩。南無僧伽。南無室利摩訶提鼻耶。怛你也他。波利富樓那遮利。三曼陀達舍尼。摩訶毘訶羅伽帝。三曼陀毘尼伽帝。摩訶迦利野。波禰。波囉。波禰。薩利嚩栗他。三曼陀。修鉢黎帝。富隸那。阿利那。達摩帝。摩訶毘鼓畢帝。摩訶彌勒帝。婁簸僧祇帝。醯帝簁。僧祇醯帝。三曼陀。阿他阿奴。婆羅尼。娑嚩訶。',
+        '歸命佛、法、僧！歸命大吉祥天女！即說咒曰：圓滿妙行尊、普遍照見尊、住大自在住處尊、普遍調伏尊、安立大事業尊、能成辦一切義利、善滿所願、具大慈心、常懷利樂眾生心（hitaiṣi）、善攝一切眾生、普遍護持一切義利者，娑嚩訶！',
+        'Homage to the Buddha, Dharma, and Saṃgha! Homage to Śrī-Mahādevī! Namely: O One of completely fulfilled conduct, Universal Vision, Abiding in the Great Vihāra, Establishing Great Deeds, Accomplisher of all aims, Endowed with Great Benevolence, Well-Wisher (hitaiṣi), Protector of universal welfare, svāhā!',
         ['二合', '引'],
         [
-          makeWord('śrī-mahādevyāya', '室利摩訶提鼻耶', '大吉祥天女尊', 'to Śrī-Mahādevī', 'śrī-mahādevī-', 'Dat. Sg. Fem.', '二合'),
+          makeWord('śrī-mahādevyai', '室利摩訶提鼻耶', '大吉祥天女尊', 'to Śrī-Mahādevī', 'śrī-mahādevī-', 'Dat. Sg. Fem.', '二合'),
           makeWord('paripūrṇa-care', '波利富樓那遮利', '圓滿妙行母', 'O One of fulfilled conduct', 'paripūrṇa-carā-', 'Voc. Sg. Fem.'),
           makeWord('samanta-darśane', '三曼陀達舍尼', '普遍照見母', 'O One of universal vision', 'samanta-darśanā-', 'Voc. Sg. Fem.'),
-          makeWord('mahā-maitreya-upasaṃhite', '摩訶彌勒帝婁簸僧祇帝', '與大慈心相應母', 'O One endowed with great benevolence', 'mahā-maitrī-upasaṃhitā-', 'Voc. Sg. Fem.')
+          makeWord('mahā-maitry-upasaṃhite', '摩訶彌勒帝婁簸僧祇帝', '與大慈心相應母', 'O One endowed with great benevolence', 'mahā-maitrī-upasaṃhitā-', 'Voc. Sg. Fem.'),
+          makeWord('hitaiṣi', '醯帝簁', '常求利樂有情母（善願尊）', 'O Well-Wisher / Benevolent One', 'hita-eṣin-', 'Voc. Sg. Fem.')
         ]
       )
     ],
@@ -583,7 +584,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       sanskritEditionCitation:
         'N. Dutt, Gilgit Manuscripts Vol. I (bsu007_u.htm), Bagchi Suvarṇaprabhāsasūtra (bsu035_u.htm) & Gergely Hidas (CUL Add. 1326)',
       tangPhoneticNotes: ['二合', '梵本夾注'],
-      rawExcerpt: 'namo śrīmahādevyāya tadyathā paripūrṇacare samantadarśane',
+      rawExcerpt: 'namaḥ śrīmahādevyai tadyathā paripūrṇacare samantadarśane',
       crossRefs: {
         taishoIds: ['T16n0665', 'T16n0663', 'T20n1252'],
         fangshanIds: ['F28n1071'],

@@ -226,7 +226,7 @@ const DEVANAGARI_TO_IAST_CONSONANTS: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(DEVANAGARI_CONSONANTS).map(([iast, deva]) => [deva, iast])
   ),
-  ळ: 'ḷ',
+  ळ: 'ḻ',
   क़: 'k',
   ख़: 'kh',
   ग़: 'g',
@@ -236,9 +236,16 @@ const DEVANAGARI_TO_IAST_CONSONANTS: Record<string, string> = {
   फ़: 'ph',
 };
 
-const SIDDHAM_TO_IAST_VOWELS: Record<string, string> = Object.fromEntries(
-  Object.entries(SIDDHAM_INDEPENDENT_VOWELS).map(([iast, sid]) => [sid, iast])
-);
+const SIDDHAM_TO_IAST_VOWELS: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(SIDDHAM_INDEPENDENT_VOWELS).map(([iast, sid]) => [sid, iast])
+  ),
+  // Unicode 8.0 Siddhaṃ alternate independent vowels (U+115D8..U+115DB)
+  '\u{115D8}': 'i',
+  '\u{115D9}': 'i',
+  '\u{115DA}': 'ī',
+  '\u{115DB}': 'u',
+};
 
 const SIDDHAM_TO_IAST_MATRAS: Record<string, string> = {
   '𑖯': 'ā',
@@ -427,10 +434,21 @@ const IPA_MAP: Record<string, string> = {
   s: 's',
   h: 'ɦ',
   ḻ: 'ɭ',
-  ṃ: 'm̃',
-  ṁ: 'm̃',
+  ṃ: 'm',
+  ṁ: 'm',
   ḥ: 'h',
 };
+
+function appendIpaNasalization(out: string): string {
+  if (!out) return '\u0303';
+  if (out.endsWith('ː')) {
+    return `${out.slice(0, -1)}\u0303ː`;
+  }
+  if (out.endsWith('i̯') || out.endsWith('u̯')) {
+    return `${out.slice(0, -2)}\u0303${out.slice(-2)}`;
+  }
+  return `${out}\u0303`;
+}
 
 /**
  * Clean GRETIL / SARIT / manuscript editorial brackets & apparatus while normalizing
@@ -448,8 +466,12 @@ export function cleanEditorialIast(raw: string): string {
   }
 
   // Canonicalize Candrabindu (`m̐`, `ṃ̐`, `ṁ̐`, `ँ`, or post-vocalic `\u0310` as in `hū̐`)
+  // while preserving post-consonantal anunāsika (e.g. `tāl̐`, `y̐`, `v̐`).
   if (/[\u0310\u0901]/.test(s)) {
-    s = s.replace(/(?:[mṃṁ]\u0310|\u0901|\u0310)/gi, 'm\u0310');
+    s = s
+      .replace(/[mṃṁ]\u0310/gi, 'm\u0310')
+      .replace(/\u0901/g, 'm\u0310')
+      .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1m\u0310');
   }
 
   return s
@@ -470,7 +492,7 @@ export function cleanEditorialIast(raw: string): string {
     .replace(/\{([^}]*)\}/g, '')
     .replace(/<([^>]*)>/g, '$1')
     .replace(
-      /(^|[^|/\d\s]\s+|\s+)([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ']{2,})\s+2(?=\s*(?:[|/,;.]|$|\s+[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]))/g,
+      /(^|[^|/\d\s]\s+|\s+)([a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ'\u0310]{2,})\s+2(?=\s*(?:[|/,;.]|$|\s+[a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ]))/g,
       '$1$2 $2'
     )
     .replace(/[@#*+$^&%=_\\§"“”«»]/g, ' ')
@@ -480,7 +502,7 @@ export function cleanEditorialIast(raw: string): string {
     .trim();
 }
 
-function normalizeForeignSanskritLoans(lowerIast: string): string {
+export function normalizeForeignSanskritLoans(lowerIast: string): string {
   return lowerIast
     .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ')
     .replace(/ö/g, 'o')
@@ -496,6 +518,9 @@ function normalizeForeignSanskritLoans(lowerIast: string): string {
     .replace(/x/g, 'kṣ');
 }
 
+const WORD_BOUNDARY_BEFORE_RE = /[\s|/.,;!—–\-(\[:"'‘“]/;
+const WORD_BOUNDARY_AFTER_RE = /[\s|/.,;!—–\-)\]:"'’”]/;
+
 /**
  * Convert IAST string to Devanāgarī script
  */
@@ -509,8 +534,8 @@ export function iastToDevanagari(rawInput: string): string {
     // Sacred Om ligature at word boundary
     const prevChar = i === 0 ? ' ' : input[i - 1];
     const rest = input.slice(i);
-    if (/[\s|/.,;!-]/.test(prevChar)) {
-      const omMatch = rest.match(/^(om\u0310|oṃ|oṁ|om)(?=[\s|/.,;!-]|$)/);
+    if (WORD_BOUNDARY_BEFORE_RE.test(prevChar)) {
+      const omMatch = rest.match(/^(om\u0310|oṃ|oṁ|om)(?=[\s|/.,;!—–\-)\]:"'’”]|$)/);
       if (omMatch) {
         out += 'ॐ';
         i += omMatch[0].length;
@@ -550,21 +575,43 @@ export function iastToDevanagari(rawInput: string): string {
       continue;
     }
 
+    // Post-consonantal anunāsika (`l̐`, `y̐`, `v̐` -> `ल्ँ`)
+    if (rest[0] === '\u0310') {
+      if (afterConsonant) {
+        out += DEVANAGARI_VIRAMA;
+        afterConsonant = false;
+      }
+      out += 'ँ';
+      i += 1;
+      continue;
+    }
+
     // Candrabindu (`m̐`), Anusvāra (`ṃ`/`ṁ`), & Visarga (`ḥ`)
+    // If preceded directly by a bare consonant with no vowel (e.g. `kṃ`), close with virāma first
+    // so an inherent `a` is never fabricated.
     if (rest.startsWith('m\u0310')) {
-      afterConsonant = false;
+      if (afterConsonant) {
+        out += DEVANAGARI_VIRAMA;
+        afterConsonant = false;
+      }
       out += 'ँ';
       i += 2;
       continue;
     }
     if (rest[0] === 'ṃ' || rest[0] === 'ṁ') {
-      afterConsonant = false;
+      if (afterConsonant) {
+        out += DEVANAGARI_VIRAMA;
+        afterConsonant = false;
+      }
       out += 'ं';
       i += 1;
       continue;
     }
     if (rest[0] === 'ḥ') {
-      afterConsonant = false;
+      if (afterConsonant) {
+        out += DEVANAGARI_VIRAMA;
+        afterConsonant = false;
+      }
       out += 'ः';
       i += 1;
       continue;
@@ -635,7 +682,23 @@ export function iastToSiddham(rawInput: string): string {
   let afterConsonant = false;
 
   while (i < input.length) {
+    const prevChar = i === 0 ? ' ' : input[i - 1];
     const rest = input.slice(i);
+
+    // Sacred Om at word boundary: canonicalize standalone ASCII `om` -> `𑖌𑖽` (`oṃ`),
+    // matching `iastToDevanagari` ('ॐ') and `iastToSiddhamUnicode` ('𑖌𑖽').
+    if (WORD_BOUNDARY_BEFORE_RE.test(prevChar)) {
+      const omAsciiMatch = rest.match(/^om(?=[\s|/.,;!—–\-)\]:"'’”]|$)/);
+      if (omAsciiMatch) {
+        if (afterConsonant) {
+          out += SIDDHAM_VIRAMA;
+          afterConsonant = false;
+        }
+        out += '𑖌𑖽';
+        i += 2;
+        continue;
+      }
+    }
 
     // Punctuation & Siddham Dandas
     if (rest.startsWith('||') || rest.startsWith('//')) {
@@ -667,21 +730,41 @@ export function iastToSiddham(rawInput: string): string {
       continue;
     }
 
+    // Post-consonantal anunāsika (`l̐`, `y̐`, `v̐` -> `𑖩𑖿𑖼`)
+    if (rest[0] === '\u0310') {
+      if (afterConsonant) {
+        out += SIDDHAM_VIRAMA;
+        afterConsonant = false;
+      }
+      out += '𑖼';
+      i += 1;
+      continue;
+    }
+
     // Candrabindu (`m̐` -> U+115BC 𑖼), Anusvāra (`ṃ`/`ṁ` -> U+115BD 𑖽), & Visarga (`ḥ` -> U+115BE 𑖾)
     if (rest.startsWith('m\u0310')) {
-      afterConsonant = false;
+      if (afterConsonant) {
+        out += SIDDHAM_VIRAMA;
+        afterConsonant = false;
+      }
       out += '𑖼';
       i += 2;
       continue;
     }
     if (rest[0] === 'ṃ' || rest[0] === 'ṁ') {
-      afterConsonant = false;
+      if (afterConsonant) {
+        out += SIDDHAM_VIRAMA;
+        afterConsonant = false;
+      }
       out += '𑖽';
       i += 1;
       continue;
     }
     if (rest[0] === 'ḥ') {
-      afterConsonant = false;
+      if (afterConsonant) {
+        out += SIDDHAM_VIRAMA;
+        afterConsonant = false;
+      }
       out += '𑖾';
       i += 1;
       continue;
@@ -744,9 +827,7 @@ export function iastToSiddham(rawInput: string): string {
  * Convert IAST string to International Phonetic Alphabet (IPA)
  */
 export function iastToIpa(rawInput: string): string {
-  const input = cleanEditorialIast(rawInput)
-    .toLowerCase()
-    .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+  const input = normalizeForeignSanskritLoans(cleanEditorialIast(rawInput).toLowerCase());
   let out = '';
   let i = 0;
 
@@ -769,37 +850,60 @@ export function iastToIpa(rawInput: string): string {
       continue;
     }
 
-    const isCandrabindu = rest.startsWith('m\u0310');
-    if (isCandrabindu || rest[0] === 'ṃ' || rest[0] === 'ṁ') {
-      const stepLen = isCandrabindu ? 2 : 1;
-      // Context-sensitive Pāṇinian Anusvāra assimilation (parasavarṇa)
-      const lookahead = rest.slice(stepLen).replace(/^[\s\-—–']+/g, '');
-      let nextCons: string | null = null;
-      for (const c of CONSONANT_TOKENS) {
-        if (lookahead.startsWith(c)) {
-          nextCons = c;
-          break;
-        }
-      }
-      const prevSlice = input.slice(Math.max(0, i - 4), i);
-      const isLabialBija = /(^|[\s|/.,;!-])(o|hū|hu|bhrū|bhru|trū|ṭrū)$/.test(prevSlice);
+    // Post-consonantal anunāsika (`l̐`, `y̐`, `v̐` -> `l̃`) or Candrabindu (`m̐` -> vowel nasalization `ɐ̃`, `ũː`, `õː`)
+    if (rest[0] === '\u0310') {
+      out = appendIpaNasalization(out);
+      i += 1;
+      continue;
+    }
+    if (rest.startsWith('m\u0310')) {
+      out = appendIpaNasalization(out);
+      i += 2;
+      continue;
+    }
 
-      if (isLabialBija && !nextCons) {
-        out += 'm';
-      } else if (nextCons && ['k', 'kh', 'g', 'gh', 'ṅ'].includes(nextCons)) {
-        out += 'ŋ';
-      } else if (nextCons && ['c', 'ch', 'j', 'jh', 'ñ'].includes(nextCons)) {
-        out += 'ɲ';
-      } else if (nextCons && ['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ'].includes(nextCons)) {
-        out += 'ɳ';
-      } else if (nextCons && ['t', 'th', 'd', 'dh', 'n'].includes(nextCons)) {
-        out += 'n̪';
-      } else if (nextCons && ['p', 'ph', 'b', 'bh', 'm'].includes(nextCons)) {
+    // Anusvāra (`ṃ`/`ṁ`):
+    // - Standalone labial bījas (`oṃ`, `hūṃ`, `huṃ`, `bhrūṃ`, `trūṃ`, `ṭrūṃ`, `drūṃ`) ALWAYS stay labial `[m]`.
+    // - Pāṇini 8.4.58 parasavarṇa applies strictly word-internally (never crossing whitespace/danda).
+    // - Word-internal `ṃ` before sibilants/spirants/semivowels nasalizes the preceding vowel (`[◌̃]`);
+    //   word-final `ṃ` at pause/boundary stays clean labial `[m]` (no redundant `[m̃]`).
+    if (rest[0] === 'ṃ' || rest[0] === 'ṁ') {
+      const nextRawChar = input[i + 1];
+      const isWordFinal = !nextRawChar || WORD_BOUNDARY_AFTER_RE.test(nextRawChar);
+
+      let wordStart = i;
+      while (wordStart > 0 && !WORD_BOUNDARY_BEFORE_RE.test(input[wordStart - 1])) {
+        wordStart--;
+      }
+      const wordBeforeM = input.slice(wordStart, i);
+      const isLabialBija = /^(?:o|hū|hu|bhrū|bhru|trū|ṭrū|drū)$/.test(wordBeforeM);
+
+      if (isWordFinal || isLabialBija) {
         out += 'm';
       } else {
-        out += 'm̃';
+        const lookahead = rest.slice(1);
+        let nextCons: string | null = null;
+        for (const c of CONSONANT_TOKENS) {
+          if (lookahead.startsWith(c)) {
+            nextCons = c;
+            break;
+          }
+        }
+        if (nextCons && ['k', 'kh', 'g', 'gh', 'ṅ'].includes(nextCons)) {
+          out += 'ŋ';
+        } else if (nextCons && ['c', 'ch', 'j', 'jh', 'ñ'].includes(nextCons)) {
+          out += 'ɲ';
+        } else if (nextCons && ['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ'].includes(nextCons)) {
+          out += 'ɳ';
+        } else if (nextCons && ['t', 'th', 'd', 'dh', 'n'].includes(nextCons)) {
+          out += 'n̪';
+        } else if (nextCons && ['p', 'ph', 'b', 'bh', 'm'].includes(nextCons)) {
+          out += 'm';
+        } else {
+          out = appendIpaNasalization(out);
+        }
       }
-      i += stepLen;
+      i += 1;
       continue;
     }
 
@@ -875,7 +979,7 @@ export const SIDDHAM_VARNAMALA_VOWELS: VarnamalaLetter[] = [
   { iast: 'ai', devanagari: 'ऐ', siddham: '𑖋', ipa: 'ɐi̯', tangTranslitZh: '爱 (二合长)', articulationPlaceZh: '喉腭合音 (Kaṇṭhatālavya)', articulationMethodZh: '强化复合元音 (Vṛddhi · 2拍)', bijaMeaningZh: '大威德自在门' },
   { iast: 'o', devanagari: 'ओ', siddham: '𑖌', ipa: 'oː', tangTranslitZh: '污/奥 (长)', articulationPlaceZh: '喉唇合音 (Kaṇṭhoṣṭhya)', articulationMethodZh: '复合长元音 (Guṇa · 2拍)', bijaMeaningZh: '瀑流远离门' },
   { iast: 'au', devanagari: 'औ', siddham: '𑖍', ipa: 'ɐu̯', tangTranslitZh: '奥 (二合长)', articulationPlaceZh: '喉唇合音 (Kaṇṭhoṣṭhya)', articulationMethodZh: '强化复合元音 (Vṛddhi · 2拍)', bijaMeaningZh: '化生不可得门' },
-  { iast: 'aṃ', devanagari: 'अं', siddham: '𑖀𑖽', ipa: 'ɐm̃', tangTranslitZh: '暗 (空点)', articulationPlaceZh: '鼻音随韵 (Anusvāra)', articulationMethodZh: '菩提点 U+115BD · 重音 (Guru)', bijaMeaningZh: '发菩提心究竟空性门' },
+  { iast: 'aṃ', devanagari: 'अं', siddham: '𑖀𑖽', ipa: 'ɐm', tangTranslitZh: '暗 (空点)', articulationPlaceZh: '鼻音随韵 (Anusvāra)', articulationMethodZh: '菩提点 U+115BD · 重音 (Guru)', bijaMeaningZh: '发菩提心究竟空性门' },
   { iast: 'am̐', devanagari: 'अँ', siddham: '𑖀𑖼', ipa: 'ɐ̃', tangTranslitZh: '仰月空点', articulationPlaceZh: '鼻化仰月点 (Candrabindu)', articulationMethodZh: '大空智点 U+115BC · 重音 (Guru)', bijaMeaningZh: '大空智月轮摄持一切三昧门' },
   { iast: 'aḥ', devanagari: 'अः', siddham: '𑖀𑖾', ipa: 'ɐh', tangTranslitZh: '恶 (涅槃点)', articulationPlaceZh: '喉擦止韵 (Visarga)', articulationMethodZh: '涅槃点 U+115BE · 重音 (Guru)', bijaMeaningZh: '大般涅槃寂灭门' },
 ];

@@ -125,6 +125,7 @@ export interface ExtendedDatabaseMetadataSummary {
 export type FangshanPhoneticTag =
   | '二合'
   | '三合'
+  | '四合'
   | '引'
   | '彈舌'
   | '轉舌'
@@ -133,6 +134,9 @@ export type FangshanPhoneticTag =
   | '平'
   | '入'
   | '半音'
+  | '短呼'
+  | '同上'
+  | '鼻'
   | '重'
   | '輕';
 

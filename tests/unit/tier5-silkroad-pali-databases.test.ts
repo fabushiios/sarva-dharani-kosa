@@ -323,7 +323,7 @@ describe('Tier 5 Category IV (M4): Silk Road Turfan Sanskrit (DB29) & Theravāda
     expect(nagarIast).toContain('purime');
     expect(nagarIast).toMatch(/ghori\s+gandhāri/);
     expect(nagarIast).toContain('alasāpati');
-    expect(nagarIast).toContain('padumāpati kumudāpati svāha');
+    expect(nagarIast).toContain('padumāpati kumudāpati svāhā');
 
     const bower = TIER5_SILKROAD_PALI_ADAPTED_DHARANIS.find((e) => e.id === 'db29-gretil-bower-manuscript')!;
     expect(bower).toBeDefined();

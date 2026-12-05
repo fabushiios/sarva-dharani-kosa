@@ -117,10 +117,10 @@ const RISING_SONORITY_ONSET_PAIRS = new Set([
   'kṣ', 'jñ',
   // + r
   'kr', 'khr', 'gr', 'ghr', 'jr', 'ṭr', 'ṭhr', 'ḍr', 'ḍhr',
-  'tr', 'thr', 'dr', 'dhr', 'pr', 'phr', 'br', 'bhr',
+  'tr', 'thr', 'dr', 'dhr', 'pr', 'phr', 'br', 'bhr', 'mr',
   'vr', 'śr', 'sr', 'hr',
   // + l
-  'kl', 'khl', 'gl', 'pl', 'phl', 'bl', 'bhl', 'śl', 'hl',
+  'kl', 'khl', 'gl', 'pl', 'phl', 'bl', 'bhl', 'ml', 'śl', 'sl', 'hl',
   // + y (note: 'ry' and 'yy' intentionally excluded so ār-ya, vai-ḍūr-ya split cleanly)
   'ky', 'khy', 'gy', 'ghy', 'cy', 'chy', 'jy', 'jhy',
   'ṭy', 'ṭhy', 'ḍy', 'ḍhy', 'ṇy',
@@ -128,7 +128,7 @@ const RISING_SONORITY_ONSET_PAIRS = new Set([
   'py', 'phy', 'by', 'bhy', 'my',
   'ly', 'vy', 'śy', 'ṣy', 'sy', 'hy',
   // + v (note: 'rv' and 'vv' intentionally excluded so sar-va splits cleanly)
-  'kv', 'khv', 'gv', 'ghv', 'jv',
+  'kv', 'khv', 'gv', 'ghv', 'cv', 'chv', 'jv',
   'ṭv', 'ḍv', 'tv', 'thv', 'dv', 'dhv', 'nv',
   'bhv', 'śv', 'ṣv', 'sv', 'hv',
   // Sibilant / Aspirate + Nasal (rising sonority: fricative < nasal < vowel; keeps ṣṇī, śmi, sma intact)
@@ -154,6 +154,8 @@ export function tokenizeWordPhonemes(word: string): PhonemeToken[] {
   const s = word
     .toLowerCase()
     .trim()
+    .replace(/ē/g, 'e')
+    .replace(/ō/g, 'o')
     .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
   const tokens: PhonemeToken[] = [];
   let i = 0;
@@ -308,9 +310,10 @@ function syllabifySingleSubword(
       if (syllables.length > 0) {
         syllables[syllables.length - 1].coda.push(...cluster);
       } else {
+        // Standalone vowelless consonant(s) (e.g. `ṭ`, `k`): preserve empty vowel instead of fabricating 'a'
         syllables.push({
           onset: cluster,
-          vowel: 'a',
+          vowel: '',
           modifiers: [],
           coda: [],
           wordIndex,
@@ -390,7 +393,7 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     // Strip editorial digits/brackets/punctuation; strip word-internal avagraha so attached sandhi
     // like `śiro'rtiṃ` or `so'ham` syllabifies naturally (`śi-ror-tiṃ`, `so-ham`), while keeping `-` as subword hyphen.
     const cleanWordDisplay = tokCore
-      .replace(/[,;!?()[\]\d]+/g, '')
+      .replace(/[.,:;!?()[\]\d]+/g, '')
       .replace(/^['’]+/, '')
       .replace(/(['’])/g, '')
       .trim();
@@ -454,11 +457,14 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     const iastSyl =
       syl.onset.join('') + syl.vowel + syl.modifiers.join('') + syl.coda.join('');
 
-    // Pass next consonant context for Anusvāra IPA assimilation when in continuous flow
+    // Restrict Pāṇini 8.4.58 Anusvāra IPA assimilation strictly to word-internal syllables
+    // so standalone labial bījas (`oṃ`, `hūṃ`, `bhrūṃ`, `trūṃ`) never assimilate across spaces.
+    const sameWordNext =
+      !acrossPause && !syl.isWordEnd && Boolean(nextSyl && nextSyl.wordIndex === syl.wordIndex);
     const nextConsHint =
-      !acrossPause && nextSyl && nextSyl.onset.length > 0 ? nextSyl.onset[0] : '';
+      sameWordNext && nextSyl && nextSyl.onset.length > 0 ? nextSyl.onset[0] : '';
     const ipaRaw =
-      (syl.modifiers.includes('ṃ') || syl.modifiers.includes('m\u0310')) && nextConsHint
+      syl.modifiers.includes('ṃ') && syl.coda.length === 0 && nextConsHint
         ? iastToIpa(`${iastSyl}${nextConsHint}`).slice(
             0,
             Math.max(1, iastToIpa(`${iastSyl}${nextConsHint}`).length - iastToIpa(nextConsHint).length)
@@ -467,7 +473,15 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
 
     const isLongVowel = LONG_VOWELS.has(syl.vowel);
     const hasModifier = syl.modifiers.length > 0;
-    const hasCoda = syl.coda.length > 0;
+    // In Pāṇinian Chandas (1.4.10–11), a short-vowel syllable ending in a single word-final
+    // consonant immediately followed by a word-initial vowel (e.g. `punar api`, `tad eva`)
+    // resyllabifies as CV-CV across sandhi and stays Laghu (light).
+    const isResyllabifiedSingleCoda =
+      syl.isWordEnd &&
+      syl.coda.length === 1 &&
+      !acrossPause &&
+      Boolean(nextSyl && nextSyl.onset.length === 0 && nextSyl.vowel.length > 0);
+    const hasCoda = syl.coda.length > 0 && !isResyllabifiedSingleCoda;
     const beforeConjunct = nextOnsetCount >= 2;
 
     let weight: ProsodicWeight = 'laghu';
@@ -490,6 +504,13 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     const features: PhoneticFeatureBadge[] = [];
     const allConsonants = [...syl.onset, ...syl.coda];
 
+    if (isLongVowel) {
+      features.push({
+        code: 'long-vowel',
+        labelZh: '长元音 (引)',
+        tipZh: `自然长元音 "${syl.vowel}"（Dīrgha，唐注「引」），需稳满延长两拍 (2 Mātrā)`,
+      });
+    }
     if (
       allConsonants.some((c) => ['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ', 'ṣ'].includes(c)) ||
       syl.vowel === 'ṛ' ||

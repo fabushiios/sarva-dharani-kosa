@@ -18,19 +18,28 @@ export interface AlignedTranslitToken {
 }
 
 const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥，。、；：！？「」『』《》〈〉【】·•]+$/u;
-const INLINE_NOTE_RE = /^(?:（[^）]{1,8}）|\([^)]{1,8}\))/u;
+const INLINE_NOTE_RE = /^(?:（[^）]{1,24}）|\([^)]{1,24}\))/u;
 const CONJUNCT_ONSET_OR_CODA_RE =
-  /(?:kṣ|jñ|pr|tr|dr|kr|gr|br|bh|dh|gh|ch|jh|ṭh|ḍh|th|ph|śr|ṣṭ|st|sp|sk|sv|tv|dv|nv|sm|sn|sy|ty|dy|vy|py|my|ny|ry|ly|hy|bhy|kṣm|str|ndr|nt|nd|mb|mp|ṅg|ṅk|ñc|ñj|ṇṭ|ṇḍ|rk|rg|rt|rd|rp|rb|rm|rv|rś|rṣ|rs)/i;
+  /(?:kṣ|jñ|pr|phr|tr|thr|dr|dhr|kr|khr|gr|ghr|br|bhr|śr|ṣṭ|st|sp|sk|sv|tv|dv|dhv|nv|sm|sn|sy|ty|dy|dhy|vy|py|my|ny|ry|ly|hy|bhy|kṣm|str|ndr|nt|nd|mb|mp|ṅg|ṅk|ñc|ñj|ṇṭ|ṇḍ|rk|rg|rt|rd|rp|rb|rm|rv|rś|rṣ|rs)/i;
 
 interface ClassicalAtom {
   kind: 'phonetic' | 'separator';
   text: string;
+  explicitCombineCount?: number;
+}
+
+function detectCombineNoteCount(noteText: string): number | undefined {
+  if (/四合/.test(noteText)) return 4;
+  if (/三合/.test(noteText)) return 3;
+  if (/二合/.test(noteText)) return 2;
+  return undefined;
 }
 
 /**
  * Splits a Classical Chinese transliteration line (e.g. `曩莫薩嚩沒䭾冐地薩怛吠毗藥` or
  * `薩怛嚩（二合）野，摩訶`) into codepoint-safe phonetic glyph atoms (keeping inline phonetic
- * notes like `（二合）` attached to their preceding glyph) and punctuation/space separators.
+ * notes like `（二合）` / `（二合、彈舌、去聲、引）` attached to their preceding glyph) and
+ * punctuation/space separators.
  */
 function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
   const atoms: ClassicalAtom[] = [];
@@ -46,6 +55,10 @@ function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
       const last = atoms[atoms.length - 1];
       if (last && last.kind === 'phonetic') {
         last.text += noteText;
+        const combineCount = detectCombineNoteCount(noteText);
+        if (combineCount) {
+          last.explicitCombineCount = combineCount;
+        }
       } else {
         atoms.push({ kind: 'separator', text: noteText });
       }
@@ -72,29 +85,103 @@ function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
   return atoms;
 }
 
-function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): number {
-  const raw = (syl.iast || '').toLowerCase();
-  let score = 0;
-  // Strong conjunct clusters (e.g. śrā -> 室囉, bhyaḥ -> 毗藥, kṣa -> 乞叉, sat -> 薩怛)
-  const cleanAlpha = raw.replace(/[^a-zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]/g, '');
-  const consonantRuns = cleanAlpha.split(/[aāiīuūṛṝḷḹeēoō]+/).filter(Boolean);
-  for (const run of consonantRuns) {
-    // Strip aspirated digraphs counted as single consonants first when estimating cluster length
-    const reduced = run.replace(/(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh)/g, 'C');
-    if (reduced.length >= 2) {
-      score += 3 + (reduced.length - 2) * 1.5;
+/**
+ * Coalesces explicit `二合`/`三合`/`四合` annotated character groups into single phonetic
+ * atoms when doing so preserves at least `minTargetGroups` phonetic atoms.
+ */
+function coalesceExplicitCombineAtoms(atoms: ClassicalAtom[], minTargetGroups: number): ClassicalAtom[] {
+  let phoneticCount = atoms.filter((a) => a.kind === 'phonetic').length;
+  if (phoneticCount <= minTargetGroups) return atoms;
+
+  const out: ClassicalAtom[] = [];
+  for (const atom of atoms) {
+    if (
+      atom.kind === 'phonetic' &&
+      atom.explicitCombineCount &&
+      atom.explicitCombineCount >= 2
+    ) {
+      const wantMerge = atom.explicitCombineCount - 1;
+      const canMerge = Math.min(wantMerge, phoneticCount - minTargetGroups);
+      // Merge up to `canMerge` immediately preceding contiguous phonetic atoms (no intervening separator)
+      let actualMerge = 0;
+      while (
+        actualMerge < canMerge &&
+        out.length - 1 - actualMerge >= 0 &&
+        out[out.length - 1 - actualMerge].kind === 'phonetic' &&
+        !out[out.length - 1 - actualMerge].explicitCombineCount
+      ) {
+        actualMerge++;
+      }
+      if (actualMerge > 0) {
+        const mergedParts = out.splice(out.length - actualMerge, actualMerge);
+        const combinedText = mergedParts.map((p) => p.text).join('') + atom.text;
+        out.push({
+          kind: 'phonetic',
+          text: combinedText,
+          explicitCombineCount: atom.explicitCombineCount,
+        });
+        phoneticCount -= actualMerge;
+        continue;
+      }
     }
+    out.push({ ...atom });
   }
-  if (CONJUNCT_ONSET_OR_CODA_RE.test(cleanAlpha)) {
-    score += 2;
+  return out;
+}
+
+function getSyllableStructureCounts(syl: SyllableAnalysis): {
+  onsetLen: number;
+  codaLen: number;
+  hasModifier: boolean;
+} {
+  if (Array.isArray(syl.onset) && Array.isArray(syl.coda)) {
+    return {
+      onsetLen: syl.onset.length,
+      codaLen: syl.coda.length,
+      hasModifier: Array.isArray(syl.modifiers) && syl.modifiers.length > 0,
+    };
   }
-  if (/[ṃṁḥ]$/.test(cleanAlpha)) {
-    score += 0.6;
+  const cleanAlpha = (syl.iast || '')
+    .toLowerCase()
+    .replace(/[^a-zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ\u0310]/g, '');
+  const hasModifier = /[ṃṁḥ\u0310]/.test(cleanAlpha);
+  const noMod = cleanAlpha.replace(/m\u0310|[ṃṁḥ\u0310]/g, '');
+  const parts = noMod.split(/[aāiīuūṛṝḷḹeēoō]+/);
+  const countCons = (s: string) =>
+    s ? s.replace(/(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh)/g, 'C').length : 0;
+  return {
+    onsetLen: countCons(parts[0] || ''),
+    codaLen: parts.length > 1 ? countCons(parts[parts.length - 1] || '') : 0,
+    hasModifier,
+  };
+}
+
+function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): { score: number; naturalMax: number } {
+  const raw = (syl.iast || '').toLowerCase();
+  const cleanAlpha = raw.replace(/[^a-zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ\u0310]/g, '');
+  const { onsetLen, codaLen, hasModifier } = getSyllableStructureCounts(syl);
+
+  let score = 0;
+  if (onsetLen >= 2) {
+    score += 3.0 + (onsetLen - 2) * 1.8;
+  }
+  if (codaLen >= 1) {
+    // Closed codas (e.g. `rat` -> 喝囉怛, `sat` -> 薩怛, `phaṭ` -> 泮吒) routinely span 2+ Chinese chars
+    score += 2.4 + (codaLen - 1) * 1.5;
+  }
+  if (CONJUNCT_ONSET_OR_CODA_RE.test(cleanAlpha) && onsetLen < 2 && codaLen < 1) {
+    score += 1.5;
+  }
+  if (hasModifier) {
+    // Nasal/visarga codas (e.g. `rīṃ` -> 哩寅, `bhyaḥ` -> 毗藥) frequently take a second char in Tang translit
+    score += 1.6;
   }
   if (syl.weight === 'guru') {
     score += 0.35;
   }
-  return score;
+
+  const naturalMax = 1 + Math.max(0, onsetLen - 1) + codaLen + (hasModifier ? 1 : 0);
+  return { score, naturalMax };
 }
 
 /**
@@ -108,14 +195,15 @@ export function alignClassicalTranslitToSyllables(
   const trimmed = (classicalZh || '').trim();
   if (!trimmed || syllables.length === 0) return [];
 
-  const atoms = tokenizeClassicalTranslit(trimmed);
+  const S = syllables.length;
+  const rawAtoms = tokenizeClassicalTranslit(trimmed);
+  const atoms = coalesceExplicitCombineAtoms(rawAtoms, S);
   const phoneticIndices: number[] = [];
   atoms.forEach((a, idx) => {
     if (a.kind === 'phonetic') phoneticIndices.push(idx);
   });
 
   const G = phoneticIndices.length;
-  const S = syllables.length;
   if (G === 0) {
     return [
       {
@@ -134,15 +222,17 @@ export function alignClassicalTranslitToSyllables(
     let extra = G - S;
 
     if (extra > 0) {
-      // Score each syllable's conjunct propensity so clusters like `śrā` (`室囉`) & `bhyaḥ` (`毗藥`)
-      // receive the extra Tang/Fangshan transliteration glyphs first.
-      const baseScores = syllables.map((s) => scoreSyllableMultiCharPropensity(s));
+      // Score each syllable's conjunct/coda/modifier propensity so clusters like `dhvaṃ` (`特吻`),
+      // `rīṃ` (`哩寅`), `śrā` (`室囉`), `rat` (`喝囉怛`), and `bhyaḥ` (`毗藥`) receive extra glyphs accurately.
+      const props = syllables.map((s) => scoreSyllableMultiCharPropensity(s));
       while (extra > 0) {
         let bestIdx = 0;
         let bestScore = -Infinity;
         for (let i = 0; i < S; i++) {
-          // Diminishing returns once a syllable already holds extra glyphs
-          const effective = baseScores[i] - (alloc[i] - 1) * 2.6;
+          const addedSoFar = alloc[i] - 1;
+          const overCapacity = Math.max(0, alloc[i] - props[i].naturalMax + 1);
+          // Steeper diminishing penalty once a syllable already received an extra glyph (and harsher above natural capacity)
+          const effective = props[i].score - addedSoFar * 3.4 - overCapacity * 2.5;
           if (effective > bestScore) {
             bestScore = effective;
             bestIdx = i;

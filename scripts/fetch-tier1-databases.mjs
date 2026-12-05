@@ -217,6 +217,10 @@ async function loadCbetaGaijiMap() {
 }
 
 function buildCharDeclMap(xml) {
+  const isPua = (cp) =>
+    (cp >= 0xe000 && cp <= 0xf8ff) ||
+    (cp >= 0xf0000 && cp <= 0xffffd) ||
+    (cp >= 0x100000 && cp <= 0x10fffd);
   const map = new Map();
   const charRegex = /<char\s+xml:id="(CB[0-9A-Za-z]+)"[^>]*>([\s\S]*?)<\/char>/g;
   let m;
@@ -230,13 +234,18 @@ function buildCharDeclMap(xml) {
 
     let resolved = '';
     if (uniMatch) {
-      resolved = String.fromCodePoint(parseInt(uniMatch[1], 16));
-    } else if (normUniMatch) {
-      resolved = String.fromCodePoint(parseInt(normUniMatch[1], 16));
-    } else if (normFormMatch) {
-      resolved = normFormMatch[1].trim();
-    } else if (compMatch) {
-      resolved = compMatch[1].trim();
+      const cp = parseInt(uniMatch[1], 16);
+      if (!isPua(cp)) resolved = String.fromCodePoint(cp);
+    }
+    if (!resolved && normUniMatch) {
+      const cp = parseInt(normUniMatch[1], 16);
+      if (!isPua(cp)) resolved = String.fromCodePoint(cp);
+    }
+    if (!resolved && normFormMatch) {
+      resolved = stripPuaCharacters(normFormMatch[1].trim());
+    }
+    if (!resolved && compMatch) {
+      resolved = stripPuaCharacters(compMatch[1].trim());
     }
     if (resolved) {
       map.set(id, stripPuaCharacters(resolved));
@@ -560,12 +569,12 @@ function parseFangshanWorkXml(xml, spec, gaijiMap) {
       workTitle: title,
       compilerOrTranslator: compiler,
       juan: 1,
-      dharaniTitle: '一切佛菩薩名集（22卷總持名號與夾注音釋・0 <p cb:type="dharani"> / 100 inline notes）',
+      dharaniTitle: '一切佛菩薩名集（22卷總持名號與夾注音釋・總序及百處梵音對勘）',
       xmlId: 'pF28p0245a0401',
       lbStart: '0245a04',
       plainChineseText:
         parsed.plainChineseText ||
-        '南無一切諸佛菩薩摩訶薩名集（全經22卷410段，雖無獨立<p cb:type="dharani">標籤，含100處夾注梵音對勘）',
+        '南無一切諸佛菩薩摩訶薩名集（全經22卷410段，含100處夾注梵音對勘）',
       tokens: parsed.tokens,
       ttCount: 0,
       sdGlyphCount: 0,
@@ -817,7 +826,10 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
       .filter(Boolean)
       .join('');
     const zhMatch = ttBody.match(/<cb:t\s+[^>]*xml:lang="zh-Hant"[^>]*>([\s\S]*?)<\/cb:t>/);
-    const chineseText = stripTagsClean(zhMatch ? zhMatch[1] : ttBody, charDeclMap, gaijiMap);
+    const zhCleanFrag = (zhMatch ? zhMatch[1] : ttBody)
+      .replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, '')
+      .replace(/<cb:sg\b[^>]*>[\s\S]*?<\/cb:sg>/g, '');
+    const chineseText = stripTagsClean(zhCleanFrag, charDeclMap, gaijiMap);
     ttAlignments.push({
       index: ttIdx,
       siddhamRef: sdCodes.map((c) => `#${c}`).join(' '),
@@ -869,7 +881,7 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
         .replace(/[ \t\r\n]*<(?:lb|pb|anchor|milestone)\b[^>]*\/?>[ \t\r\n]*/gi, '')
         .replace(/<note\b[^>]*>([\s\S]*?)<\/note>/g, (_, nb) => {
           const nt = nb.replace(/<[^>]+>/g, '').trim();
-          return /^[一二三四五六七八九十百千〇零]+$/.test(nt) ? ' ｜ ' : '';
+          return /^(?:其|第)?[一二三四五六七八九十百千〇零]+句?$/.test(nt) ? ' ｜ ' : '';
         })
         .replace(/[\u3000。；！？]+/g, ' ｜ ');
       const dharaniTextZh = stripTagsClean(pNoLineWraps, charDeclMap, gaijiMap)
@@ -900,11 +912,19 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
   // Special case: T10n0293 (大方廣佛華嚴經 Roll 29 入法界品 四十二字門 Arapacana with 83 #SD-* glyphs)
   if (workId === 'T10n0293') {
     const sdRefs = [...xml.matchAll(/ref="#(SD-[0-9A-Fa-f]+)"/g)].map((x) => x[1]);
-    const resolvedGates = sdRefs
-      .slice(0, 42)
+    // Start slicing at the first 'a' gate followed by 'ra' (skipping the 4 earlier commentary glyphs sta/cha/gha/ska)
+    const arapacanaStart = sdRefs.findIndex(
+      (id, i) =>
+        gaijiMap[id]?.iast === 'a' &&
+        i + 1 < sdRefs.length &&
+        gaijiMap[sdRefs[i + 1]]?.iast === 'ra'
+    );
+    const gateSlice =
+      arapacanaStart >= 0 ? sdRefs.slice(arapacanaStart, arapacanaStart + 42) : sdRefs.slice(0, 42);
+    const resolvedGates = gateSlice
       .map((id) => {
         const g = gaijiMap[id];
-        return g ? `${g.siddhamUnicode}(${g.iast})` : id;
+        return g ? `${g.siddhamUnicode || g.iast}(${g.iast})` : id;
       })
       .join(' ');
     records.push({
@@ -914,7 +934,7 @@ function parseAncientDharaniXml(xml, spec, gaijiMap) {
       translator,
       dharaniTitle: '入法界品・四十二字門（悉曇阿羅波遮那 Arapacana 42 Syllabary Gates, 83 #SD-* Glyphs）',
       juan: 29,
-      dharaniTextZh: `唱阿字時入般若波羅蜜門（阿 a、多 ra、波 pa、遮 ca、那 na 等四十二字門，共 83 枚 #SD-* 悉曇字）：${resolvedGates}`,
+      dharaniTextZh: `唱阿字時入般若波羅蜜門（阿 a、羅 ra、波 pa、遮 ca、那 na 等四十二字門，共 83 枚 #SD-* 悉曇字）：${resolvedGates}`,
       ttAlignments,
       inlineNotes: ['四十二字門', 'Arapacana', '83 #SD-* Siddhaṃ glyphs'],
       sourceUrl,

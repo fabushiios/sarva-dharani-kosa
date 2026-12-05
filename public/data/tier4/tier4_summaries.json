@@ -4,7 +4,7 @@
     "number": 13,
     "priorityTier": 4,
     "nameZh": "DB13 · 日本密教典籍与大正藏全藏悉昙库",
-    "nameEn": "Japan Mikkyō (SAT Zuzō / Kanripo T75–T84) & Full Taishō T18–T21/X <cb:tt> Siddhaṃ",
+    "nameEn": "Japan Mikkyō (SAT Zuzō / Kanripo T75–T84) & Full Taishō T18–T21/X Siddhaṃ",
     "institution": "University of Tokyo SAT / Kanripo (bkkbooks KR6t) / CBETA XML-P5",
     "primarySourceUrls": [
       "https://21dzk.l.u-tokyo.ac.jp/SAT/",
@@ -20,7 +20,7 @@
       "Chinese"
     ],
     "highlights": [
-      "CBETA T18–T21 密教部與卍續藏 X 全量提取 239 段實載 <cb:tt> #SD-* 悉曇梵字真言（覆蓋 96 部原典）",
+      "CBETA T18–T21 密教部與卍續藏 X 全量提取 239 段實載 #SD-* 悉曇梵字真言（覆蓋 96 部原典）",
       "日本 Kanripo/SAT 大正藏續諸宗部 T75–T79 台密東密儀軌（《行林抄》《小野六帖》《諸尊要抄》《秘鈔》《薄雙紙》等）與 T84 悉曇聲明部共 33 部原典",
       "東京大學 SAT 大正新脩大藏經図像部全 12 卷（《別尊雜記》《覺禪鈔》《阿娑縛抄》《白寶口抄》等 424 種圖錄典籍，3765 頁 IIIF 諸尊標註）"
     ]

@@ -164,7 +164,7 @@ export function normalizeCompilerLineToIast(rawLine: string, mode: InputMode = '
   if (!trimmed) return '';
   const slp1 = inputToSlp1(trimmed, mode);
   return slp1ToIast(slp1)
-    .replace(/ँ/g, 'ṃ')
+    .replace(/ँ/g, 'm\u0310')
     .replace(/\s*\|\|\s*/g, ' || ')
     .replace(/(?<!\|)\|(?!\|)/g, ' | ')
     .replace(/\s+/g, ' ')

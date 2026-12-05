@@ -74,8 +74,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 869,
     "mantraVerses": [
       "oṃ namo ratnatrayāya",
-      "siddhā vidyādharāḥ sādhyā grahāś ca vasavas tathā || Avc",
-      "vidyādhipās te susamṛddhimanto gacchanti cānte sugatālaye 'pi || Avc",
+      "siddhā vidyādharāḥ sādhyā grahāś ca vasavas tathā",
+      "vidyādhipās te susamṛddhimanto gacchanti cānte sugatālaye 'pi",
       "namo vo 'stu mahāvijñāḥ kṣamadhvaṃ no 'parādhatām"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/ahovcs_u.htm"
@@ -87,8 +87,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Ahoratravratakatha (Prose version)》总持真言选 (ahovk2_u.htm)",
     "totalLines": 123,
     "mantraVerses": [
-      "Avk P . oṃ namo dharmadhātave",
-      "Avk P . tasyāṃ nagaryāṃ dharmadakṣo nāma rājā babhūva nayavinayavivekavidhijñaḥ prajāvatsalasvabhāvaḥ paraduḥkhaṃ sukhaṃ vā svātmani vedanīyo dayāvān dharmatrāṇadharmaparāyaṇaḥ parakāryeṣu mahotsavaḥ | tasya patnī suvratī sadā dharmacāriṇī vidyāguṇasaṃpannā"
+      "P . oṃ namo dharmadhātave",
+      "P . tasyāṃ nagaryāṃ dharmadakṣo nāma rājā babhūva nayavinayavivekavidhijñaḥ prajāvatsalasvabhāvaḥ paraduḥkhaṃ sukhaṃ vā svātmani vedanīyo dayāvān dharmatrāṇadharmaparāyaṇaḥ parakāryeṣu mahotsavaḥ | tasya patnī suvratī sadā dharmacāriṇī vidyāguṇasaṃpannā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/ahovk2_u.htm"
   },
@@ -128,7 +128,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Anityatasutra》总持真言选 (anitysuu.htm)",
     "totalLines": 97,
     "mantraVerses": [
-      "om namaḥ sarvajñāya"
+      "oṃ namaḥ sarvajñāya"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/anitysuu.htm"
   },
@@ -140,7 +140,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 2523,
     "mantraVerses": [
       "ṣaḍbhiḥ prabhedair bodhisatvasya prabhāvo vartate | abhijñāvidyāvimokṣābhibhvāyatanakṛtsnāyatanāpramāṇasamādhiprabhedaiḥ | evaṃ ṣaḍarthena vibhāgalakṣaṇena prabhāvaṃ darśayitvā tanmāhātmyodbhāvanārthaṃ ślokaḥ",
-      "dhāraṇīnāṃ samādhīnāṃ nidhānopamam eva ca || AMsa",
+      "dhāraṇīnāṃ samādhīnāṃ nidhānopamam eva ca",
       "svadhātuto dvayābhāsāḥ sāvidyākleśavṛttayaḥ",
       "svadhātuta iti bhāvāṅgād ālayavijñānataḥ | dvayābhāsā iti grāhyagrāhakābhāsāḥ | sahāvidyayā kleśaiś ca vṛttir eṣāṃ ta ime sāvidyākleśavṛttayaḥ | dvayadravyavivarjitā iti grāhyadravyeṇa grāhakadravyeṇa ca | evaṃ kleśaḥ paryeṣitavyaḥ",
       "vidyāsthāne pañcavidhe yogamakṛtvā sarvajñatvaṃ naiti kathaṃcit paramāryaḥ",
@@ -221,7 +221,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 1631,
     "mantraVerses": [
       "tadyathāpītyādi | praṇītaṃ varṇādiprakarṣāt | kiṃ cāpīti yadyapītyarthaḥ | api tviti tathāpītyarthaḥ | khalu punariti vākyālaṃkāro manyeteti varṇādilābhāt | svādanaṃ svādaḥ paribhogaḥ | pariṇāme ceti avasāne ca | vipākaphalam | durgahīteneti mithyāśrutena | durupa kṣiteneti durvitarkitena | duḥsvādhyāteneti durabhyāsena | subhāṣitam | iti karaṇasamāptyarthaḥ | evaṃ sa iti yoyamuktaḥ | saviṣatvāditi | anarthakaraṇaśaktiratra viṣam | tasmād ityupasaṃhāraḥ",
-      "tadyathāpītyādinā sthaviraśabdāt prāk ṣaṣṭhaḥ | saṃkliśyate śabdasyārthaḥ pratihanyata(?) iti | dvitīyasyānunīyata iti | deśanayā hānivṛddhayorakaraṇādakartṛprayogaḥ",
+      "tadyathāpītyādinā sthaviraśabdāt prāk ṣaṣṭhaḥ | saṃkliśyate śabdasyārthaḥ pratihanyata( ) iti | dvitīyasyānunīyata iti | deśanayā hānivṛddhayorakaraṇādakartṛprayogaḥ",
       "punaraparamityādi tadyathāpītyataḥ prāk | vivarjya cetasā | utsṛjya kāyavāgbhyām | niryāṇaṃ śikṣāparyantagamanam | iti hetubhraṃśadoṣaḥ",
       "tadyathāpītyādi tadyathāpītyataḥ prāk | piṇḍamāhāraḥ | chorayitvā tyaktvā | kavaḍaṃ grāsam | patraḥ palyasampatsamūhaḥ | palāśopamapratipanna iti palāśopameṣu sūtrānteṣvabhiyuktāḥ | damayiṣyāmaḥ pañcendriyadamanāt | śamayiṣyāmaḥ cetaso damanāt | parinirvāpayiṣyāmaḥ punarbhavakṣayāt | kuśalamūlānāmabhisaṃskāro niṣpādanāni tadarthāḥ prayogavyāpārāḥ | na ca tairmantavyamiti | teṣāmātmanaścānupalambhāditi praṇītāsvādabhraṃśadoṣaḥ",
       "tadyathāpītyādi tadyathāpītyataḥ prāk | prakāśamiti sālokam | upanidhyāyediti paśyet | varṇasaṃsthāna iti varṇākārau | ityuttamayānabhraṃśadoṣaḥ",
@@ -240,12 +240,12 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "mantraVerses": [
       "Vidyākṣarastotra",
       "namo buddhāya",
-      "om nama ādibuddhāya",
-      "bhavyāya vṛddharūpāya bālāya te namo namaḥ || BuSto",
-      "om namo buddhāya",
-      "mahāratna suratnāgrya vajraratna namo 'stu te || BuSto",
-      "buddharatna viśuddhāṅga ratnaratna namo 'stu te || BuSto",
-      "ākāśadhātusarvāśa sarvāśāgrya namo 'stu te || BuSto"
+      "oṃ nama ādibuddhāya",
+      "bhavyāya vṛddharūpāya bālāya te namo namaḥ",
+      "oṃ namo buddhāya",
+      "mahāratna suratnāgrya vajraratna namo 'stu te",
+      "buddharatna viśuddhāṅga ratnaratna namo 'stu te",
+      "ākāśadhātusarvāśa sarvāśāgrya namo 'stu te"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bst-108u.htm"
   },
@@ -256,7 +256,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "普贤行愿赞梵本 (Bhadracarīpraṇidhāna)",
     "totalLines": 81,
     "mantraVerses": [
-      "om namaḥ sarvajñāya"
+      "oṃ namaḥ sarvajñāya"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu001_u.htm"
   },
@@ -267,10 +267,10 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Amoghapasahrdayasutram》总持真言选 (bsu002_u.htm)",
     "totalLines": 84,
     "mantraVerses": [
-      "om namo bhagavate ārya amoghapāśahṛdaya",
-      "om mune mune mahāmunaye svāhā | om same same mahāsame rakṣa rakṣa māṃ sarvasattvānāṃca sarvapāpaprasamane svāhā || || || namaḥ suparikīrttita nāma dheyāya tathāgatāyā | namaḥ samantāvabhāsavijitasaṃgrāmaśriye tathāgatāya | namaḥ indraketudhvajaśriye tathāgatāya arhate samyaksambuddhāya | namo vikrāntagāmine tathāgatāyārhate samyaksambuddhāya | namo buddhāya namo dharmāya namaḥ saṃghāya | namo atītānāgata pratyutpannebhyo buddhebhyo bhagavadbhyaḥ || tadyathā",
+      "oṃ namo bhagavate ārya amoghapāśahṛdaya",
+      "oṃ mune mune mahāmunaye svāhā | oṃ same same mahāsame rakṣa rakṣa māṃ sarvasattvānāṃca sarvapāpaprasamane svāhā || || || namaḥ suparikīrttita nāma dheyāya tathāgatāyā | namaḥ samantāvabhāsavijitasaṃgrāmaśriye tathāgatāya | namaḥ indraketudhvajaśriye tathāgatāya arhate samyaksambuddhāya | namo vikrāntagāmine tathāgatāyārhate samyaksambuddhāya | namo buddhāya namo dharmāya namaḥ saṃghāya | namo atītānāgata pratyutpannebhyo buddhebhyo bhagavadbhyaḥ || tadyathā",
       "smṛtivarddhani gativarddhani dhṛtivarddhani prajñāvarddhani pratibhānavarddhani dhyānavarddhani samaryavarddhani sarvabodhipakṣadharmmavarddhani sakalaburddhadharmaparipūṇīye svāhā || || namo ratnatrayāya namo āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākārūṇikāya | ebhyo namaskṛtvā idamāryāvalokiteśvaramukhoṅgīrṇamamoghapāśarājannāma hṛdayaṃ tathāgata saṃmukhabhāṣitaṃ mahatā parṣata madhye ahamidāniṃmāvarttayiṣye sidhyantu me mantrapadā sarvvakāryāṇi",
-      "om cara cara ciri ciri curū curū mara mara miri miri murū murū mahākārūṇika | sara sara siri siri surū surū curū curū ciri ciri viri viri piri piri miri miri mahāpadāhasta | kala kala kili kili kulu kulu mahāśuddhasatvā | buddhaya buddhaya bodha bodha bodhi bodhi bodhaya bodhaya kaṇa kaṇa kiṇi kiṇi kuṇu kuṇu paramaśuddhasattva | kara kara kiri kiri kurū kurū mahāsthāmaprāpta || cala cala saṃcala saṃcala vicala vicala eṭaṭa eṭaṭa bhara bhara bhiri bhiri bhurū bhurū tara tara"
+      "oṃ cara cara ciri ciri curū curū mara mara miri miri murū murū mahākārūṇika | sara sara siri siri surū surū curū curū ciri ciri viri viri piri piri miri miri mahāpadāhasta | kala kala kili kili kulu kulu mahāśuddhasatvā | buddhaya buddhaya bodha bodha bodhi bodhi bodhaya bodhaya kaṇa kaṇa kiṇi kiṇi kuṇu kuṇu paramaśuddhasattva | kara kara kiri kiri kurū kurū mahāsthāmaprāpta || cala cala saṃcala saṃcala vicala vicala eṭaṭa eṭaṭa bhara bhara bhiri bhiri bhurū bhurū tara tara"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu002_u.htm"
   },
@@ -281,14 +281,14 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "无量寿经梵本 (Sukhāvatīvyūha - 详本)",
     "totalLines": 102,
     "mantraVerses": [
-      "om namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksambuddhāya, tadyathā, om puṇyamahāpuṇya aparimitāpuṇya aparimitāyupuṇya jñānasambhāropacite, om sarvasaṃskāra pariśuddhadharmate gagaṇasamudgate svabhāvapariśuddhe mahānayāparivāre svāhā",
-      "om namo bhagavate | tena khalu punaḥ samayena navanavatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
-      "om namo bhagavate | tena khalu punaḥ samayena caturaśītīnāṃ Buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
-      "om namo bhagavate | tena khalu punaḥ samayena saptasaptatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
-      "om namo bhagavate | tena khalu punaḥ samayena pañcaṣaṣṭīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
-      "om namo bhagavate | tena khalu punaḥ samayena pañcapañcaśatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
-      "om namo bhagavate | tena khalu punaḥ samayena pañcacatvāriśatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
-      "om namo bhagavate | tena khalu punaḥ samayena ṣaṭtriṃśatīnāṃ Buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam"
+      "oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksambuddhāya, tadyathā, oṃ puṇyamahāpuṇya aparimitāpuṇya aparimitāyupuṇya jñānasambhāropacite, oṃ sarvasaṃskāra pariśuddhadharmate gagaṇasamudgate svabhāvapariśuddhe mahānayāparivāre svāhā",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena navanavatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena caturaśītīnāṃ Buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena saptasaptatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena pañcaṣaṣṭīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena pañcapañcaśatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena pañcacatvāriśatīnāṃ buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam",
+      "oṃ namo bhagavate | tena khalu punaḥ samayena ṣaṭtriṃśatīnāṃ Buddhakoṭīnām ekamatenaikasvareṇa idam aparimitāyuḥ sūtraṃ bhāṣitam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu003_u.htm"
   },
@@ -299,9 +299,9 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "阿弥陀经梵本 (Sukhāvatīvyūha - 略本)",
     "totalLines": 91,
     "mantraVerses": [
-      "om namaḥ śrīsarvabuddhabodhisattvebhyaḥ",
+      "oṃ namaḥ śrīsarvabuddhabodhisattvebhyaḥ",
       "āryatārā mahābalā aparā vajraśṛṅkhalā",
-      "om ṛṣigaṇapraśaste sarvatathāgatoṣṇīṣasitātapatre hūṃ hūṃ hrīṃ ṣṭroṃ jambhani | hūṃ hūṃ hrīṃ ṣṭroṃ stambhani | om hūṃ hūṃ hrīṃ ṣṭro paravidyāstambhanakarī | hūṃ hūṃ hrīṃ ṣṭroṃ sarvayakṣarākṣasagrahāṇāṃ vidhvaṃsanakarī | hūṃ hūṃ hrīṃ ṣṭroṃ caturaśitīnāṃ grahasahasrāṇāṃ vidhvaṃsanakarī | hūṃ hūṃ hrīṃ ṣṭro aṣṭāviṃśatināṃ nakṣatrāṇāṃ prasādanakarī | hūṃ hūṃ hrīṃ ṣṭro aṣṭānāṃ mahāgrahāṇāṃ vidhvaṃsanakarī | hūṃ hūṃ hrīṃ ṣṭroṃ rakṣa rakṣa māṃ sarvasattvāṃśca",
+      "oṃ ṛṣigaṇapraśaste sarvatathāgatoṣṇīṣasitātapatre hūṃ hūṃ hrīṃ ṣṭroṃ jambhani | hūṃ hūṃ hrīṃ ṣṭroṃ stambhani | oṃ hūṃ hūṃ hrīṃ ṣṭro paravidyāstambhanakarī | hūṃ hūṃ hrīṃ ṣṭroṃ sarvayakṣarākṣasagrahāṇāṃ vidhvaṃsanakarī | hūṃ hūṃ hrīṃ ṣṭroṃ caturaśitīnāṃ grahasahasrāṇāṃ vidhvaṃsanakarī | hūṃ hūṃ hrīṃ ṣṭro aṣṭāviṃśatināṃ nakṣatrāṇāṃ prasādanakarī | hūṃ hūṃ hrīṃ ṣṭro aṣṭānāṃ mahāgrahāṇāṃ vidhvaṃsanakarī | hūṃ hūṃ hrīṃ ṣṭroṃ rakṣa rakṣa māṃ sarvasattvāṃśca",
       "āryasarvatathāgatoṣṇīṣasitātapatrānāmaparājitā pratyaṅgirā mahāvidyārājñī samāptā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu004_u.htm"
@@ -324,7 +324,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "心经梵本广本 (Prajñāpāramitāhṛdayasūtra - 广本)",
     "totalLines": 251,
     "mantraVerses": [
-      "om namaḥ sarvajñāya",
+      "oṃ namaḥ sarvajñāya",
       "sudurlabhaṃ sugatavarasya darśanaṃ namo 'stu te buddha mahānubhāvo",
       "namo 'stu te dharmamayaṃ mahāmune namo 'stu te kleśavicakṣaṇāryam",
       "namo 'stu te sarvajarapramokṣaṇāt namo 'stu te mārganidarśanāryam",
@@ -341,7 +341,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "心经梵本略本 (Prajñāpāramitāhṛdayasūtra - 略本)",
     "totalLines": 70,
     "mantraVerses": [
-      "om namaḥ sarvabuddhabodhisattvebhyaḥ"
+      "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu007_u.htm"
   },
@@ -381,7 +381,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāyamahāsattvāya",
       "namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāyā mahāsattvāyā | tadyathā thiri thiri dhiri dhiri svāhā | gandhapuṣpopanivedanamantraḥ",
       "namo ratnatrayāya | nama āryāvalokiteśvaraya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā sāde sāde sidi sidi sudu sudu svāhā | balinivedanamantra ekaviṃśatijāpena",
-      "namo ratnatrayāya | nama āryāvalokiteśvarāyabodhisattvāya mahāsattvāya | mahākāruṇikāya | tadyathā yasi ddhasi cari huru icuruḥ suruḥ muruḥ svāhā | homamantraḥ | anena mantreṇa jñātīnāṣṭai(?) ragniṃ prajvālya dadhimadhudhṛtābhyaktānāmahorātrauṣikena ekena triṃśatā homaḥ kāryaḥ | tataḥ karma samārabhet",
+      "namo ratnatrayāya | nama āryāvalokiteśvarāyabodhisattvāya mahāsattvāya | mahākāruṇikāya | tadyathā yasi ddhasi cari huru icuruḥ suruḥ muruḥ svāhā | homamantraḥ | anena mantreṇa jñātīnāṣṭai( ) ragniṃ prajvālya dadhimadhudhṛtābhyaktānāmahorātrauṣikena ekena triṃśatā homaḥ kāryaḥ | tataḥ karma samārabhet",
       "namo ratnatrayāya nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā ili mili tili tili hili svāhā | dīpābaddha udakenarvā bhasmanā vā saptajāpena",
       "namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā piṭi piṭi tiṭi tiṭi viṭi viṭi gaccha gaccha bhagavānāryāvalokiteśvara svabhavanaṃ svabhavanaṃ svāhā | udake saptavārān parijapya caturdiśaṃ kṣipet | āryāvalokiteśvara gaccha svabhavanam"
     ],
@@ -394,7 +394,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Gandavyuhasutra》总持真言选 (bsu016_u.htm)",
     "totalLines": 3097,
     "mantraVerses": [
-      "om namaḥ sarvabuddhabodhisattvebhyaḥ",
+      "oṃ namaḥ sarvabuddhabodhisattvebhyaḥ",
       "dhāraṇīvaraviśuddhisuprabhaṃ jñānasūryamupadarśayāhi me",
       "samāpadye | samanantarasamāpannasya ca me kulaputra imaṃ samādhim, atha teṣāṃ sattvānāṃ tāni bhayāni te upasargāḥ tāni vairāṇi te vigrahavivādāḥ te cittasaṃkṣobhāḥ tāni vihiṃsācittāni praśamanti vyupaśamanti nivartante nirudhyante tadyathāpi tadasyaiva mahāmaitrīpūrvaṃgamasya lokendriyāvartasya bodhisattvasamādhidharmatāpratilābhena | api tu kulaputra, āgamaya muhūrtaṃ yāvat pratyakṣībhaviṣyasi"
     ],
@@ -437,7 +437,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 343,
     "mantraVerses": [
       "oṃ namo ratnatrayāya",
-      "atha sarvanīvaraṇaviṣkambhī āha - kena prakāreṇa bhagavan? bhagavānāha - bhūtapūrvaṃ kulaputra vipaśyī nāma tathāgato 'rhan samyaksaṃbuddho loka udapādi vidyācaraṇasaṃpannaḥ sugato lokavidanuttaraḥ puruṣadamyasārathiḥ śāstā devānāṃ ca manuṣyāṇāṃ ca buddho bhagavān | tena kālena tena samayenāhaṃ sarvanīvaraṇaniṣkambhin sugandhamukho nāma vaṇikputro 'bhūvam | tadā me śrutā vipaśyinastathāgatasya sakāśādāryāvalokiteśvarasya guṇodbhāvanā",
+      "atha sarvanīvaraṇaviṣkambhī āha - kena prakāreṇa bhagavan bhagavānāha - bhūtapūrvaṃ kulaputra vipaśyī nāma tathāgato 'rhan samyaksaṃbuddho loka udapādi vidyācaraṇasaṃpannaḥ sugato lokavidanuttaraḥ puruṣadamyasārathiḥ śāstā devānāṃ ca manuṣyāṇāṃ ca buddho bhagavān | tena kālena tena samayenāhaṃ sarvanīvaraṇaniṣkambhin sugandhamukho nāma vaṇikputro 'bhūvam | tadā me śrutā vipaśyinastathāgatasya sakāśādāryāvalokiteśvarasya guṇodbhāvanā",
       "tadapyatikramya śikhī nāma tathāgato 'rhan samyaksaṃbuddho babhūva vidyācaraṇasaṃpannaḥ sugato lokavidanuttaraḥ puruṣadamyasārathiḥ śāstā devānāṃ ca manuṣyāṇāṃ ca buddho bhagavān | tena kālena tena samayenāhaṃ sarvanīvaraṇaviṣkambhin dānaśūro nāma bodhisattvo mahāsattvo 'bhūvam | tasya śikhinastathāgatasya sakāśādavalokiteśvarasya bodhisattvasya mahāsatvasya guṇodbhāvanā śrutā",
       "atha sa balirasurendro yajñabhūmerniṣkrāntaḥ śarīracintāmāpede - dātā balirudārayajñamupāsya | kāladānasya dattasya bandhanameva labdham | namo 'stu devāya | yathaiva kartā sartā sa nītvā pātālamupasthāpitaḥ sāntaḥpuraparivāraḥ | ākhyātaṃ hi mayā bhagavan - bhūtapūrvaṃ kurukṣetre mayā dānaṃ dattaṃ tasyaitatkarmaphalamanubhavāmi | tathā trātā bhavāhi me bhagavannātha, na bhūyo duḥkhamāpnuyām",
       "ṣaḍakṣarīmahāvidyāmāhātmyavarṇanaṃ tṛtīyaṃ prakaraṇam",
@@ -453,11 +453,11 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Saddharmalankavatarasutra》总持真言选 (bsu021_u.htm)",
     "totalLines": 3211,
     "mantraVerses": [
-      "om namo ratnatrayāya | om namaḥ sarvabuddhabodhisattvebhyaḥ",
+      "oṃ namo ratnatrayāya | oṃ namaḥ sarvabuddhabodhisattvebhyaḥ",
       "vidyāsthānakalāścaiva kathaṃ kena prakāśitam || Lank",
       "vidyāsthānaṃ bhavetkiṃ ca mokṣo yogī katividhaḥ",
       "cikitsaśāstraṃ śilpāśca kalāvidyāgamaṃ tathā || Lank",
-      "punaraparaṃ mahāmate samadhāraṇaṃ kalpasthitāḥ suvarṇavajrajinadhātuprāptiviśeṣā abhaṅginaḥ | yadi punarmahāmate abhisamayaprāptiḥ kṣaṇikā syāt, anāryatvamāryāṇāṃ syāt | na ca anāryatvamāryāṇāṃ bhavati | suvarṇaṃ vajraṃ ca mahāmate samadhāraṇaṃ kalpasthitā api tulyamānā na hīyante na vardhante | tatkathaṃ bālaiḥ kṣaṇikārthe vikalpyate ādhyātmikabāhyānāṃ sarvadharmāṇāmasaṃdhābhāṣyakuśalaiḥ?",
+      "punaraparaṃ mahāmate samadhāraṇaṃ kalpasthitāḥ suvarṇavajrajinadhātuprāptiviśeṣā abhaṅginaḥ | yadi punarmahāmate abhisamayaprāptiḥ kṣaṇikā syāt, anāryatvamāryāṇāṃ syāt | na ca anāryatvamāryāṇāṃ bhavati | suvarṇaṃ vajraṃ ca mahāmate samadhāraṇaṃ kalpasthitā api tulyamānā na hīyante na vardhante | tatkathaṃ bālaiḥ kṣaṇikārthe vikalpyate ādhyātmikabāhyānāṃ sarvadharmāṇāmasaṃdhābhāṣyakuśalaiḥ",
       "dhāraṇīparivarto nāma navamaḥ",
       "iti laṅkāvatāre dhāraṇīparivarto nāma navamaḥ",
       "vidyādibhiśca dṛṣṭāntaiścittaṃ naivāvadhāryate"
@@ -471,7 +471,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "法集名数经梵本 (Dharmasaṃgraha)",
     "totalLines": 4636,
     "mantraVerses": [
-      "om namo daśadiganantāparyantalokadhātupratiṣṭhitasarvabuddhabodhisattvāryaśrāvakapratyekabuddhebhyo 'tītānāgatapratyutpannebhyaḥ",
+      "oṃ namo daśadiganantāparyantalokadhātupratiṣṭhitasarvabuddhabodhisattvāryaśrāvakapratyekabuddhebhyo 'tītānāgatapratyutpannebhyaḥ",
       "modiprāpta paramā upekṣakā brahmabhūta sugatā namo 'stu te || Lal",
       "cakṣubhūta trisahasrināyakā mārgadeśika mune namo 'stu te || Lal",
       "tīrṇa tārayasi anyaprāṇino dāśabhūta sugatā namo 'stu te || Lal",
@@ -523,7 +523,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Ratnagunasamcayagatha》总持真言选 (bsu028au.htm)",
     "totalLines": 754,
     "mantraVerses": [
-      "om namo bhagavatyai āryaprajñāpāramitāratnaguṇasaṃcayagāthāyai",
+      "oṃ namo bhagavatyai āryaprajñāpāramitāratnaguṇasaṃcayagāthāyai",
       "namo āryamañjuśriye",
       "yo 'sau na vidyati sa eṣa avidyamāno tāṃ bālu kalpayi avidya karoti vidyām",
       "bhagavatyāṃ ratnaguṇasaṃcayagāthāyāṃ dhāraṇīguṇaparivarto nāma daśamaḥ",
@@ -550,7 +550,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Ratnagunasamcayagatha》总持真言选 (bsu028pu.htm)",
     "totalLines": 746,
     "mantraVerses": [
-      "om namo bhagavatyai āryaprajñāpāramitāratnaguṇasaṃcayagāthāyai",
+      "oṃ namo bhagavatyai āryaprajñāpāramitāratnaguṇasaṃcayagāthāyai",
       "namo āryamañjuśriye",
       "yo 'sau na vidyati sa eṣa avidyamāno tāṃ bālu kalpayi avidya karoti vidyām",
       "bhagavatyāṃ ratnaguṇasaṃcayagāthāyāṃ dhāraṇīguṇaparivarto nāma daśamaḥ",
@@ -599,7 +599,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Sukhavativyuha, Vistaramatrika [longer version]》总持真言选 (bsu033_u.htm)",
     "totalLines": 394,
     "mantraVerses": [
-      "om namo ratnatrayāya | om namaḥ śrīsarvabuddhabodhisattvebhyaḥ | namo daśadiganantāparyantalokadhātupratiṣṭhitebhyaḥ sarvabuddhabodhisattvāryaśrāvakapratyekabuddhebhyo 'tītānāgatapratyutpannebhyaḥ | namo 'mitābhāya | namo 'cintyaguṇāntarātmane",
+      "oṃ namo ratnatrayāya | oṃ namaḥ śrīsarvabuddhabodhisattvebhyaḥ | namo daśadiganantāparyantalokadhātupratiṣṭhitebhyaḥ sarvabuddhabodhisattvāryaśrāvakapratyekabuddhebhyo 'tītānāgatapratyutpannebhyaḥ | namo 'mitābhāya | namo 'cintyaguṇāntarātmane",
       "sacenme bhagavan bodhiprāptasya samantādaprameyācintyātulyāparimāṇeṣu buddhakṣetreṣu bodhisattvā mahāsattvā mama nāmadheyaṃ śrutvā tacchravaṇasahagatena kuśalena jātivyativṛttāḥ santo na dhāraṇīpratilabdhā bhaveyuryāvadbodhimaṇḍaparyantamiti, mā tāvadahamanuttarāṃ samyaksaṃbodhimabhisaṃbudhyeyam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu033_u.htm"
@@ -629,9 +629,9 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "方广大庄严经梵本 (Lalitavistara)",
     "totalLines": 1500,
     "mantraVerses": [
-      "om namaḥ śrīsarvabuddhabodhisattvebhyaḥ",
-      "om namaḥ śrībhagavatyai āryaprajñāpāramitāyai || tadyathā",
-      "om śrutismṛtigativijaye svāhā",
+      "oṃ namaḥ śrīsarvabuddhabodhisattvebhyaḥ",
+      "oṃ namaḥ śrībhagavatyai āryaprajñāpāramitāyai || tadyathā",
+      "oṃ śrutismṛtigativijaye svāhā",
       "śṛṇvantu te dundubhisaṃpravāditāṃ namo 'stu buddhāya vaco labhantu || Suv",
       "svāhā | namo bhagavatyai brāhmaṇyai namaḥ sarasvatyai devyai sidhyantu mantrapadāstaṃ brahma namasyantu svāhā",
       "namo 'stu buddhāya suviśuddhabodhaye viśuddhadharmā pratibhāmubuddhaye"
@@ -663,9 +663,9 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 198,
     "mantraVerses": [
       "namaḥ sarvatathāgatānām tadyathābuddhe subuddhe śuddhamate | loke viloke lokātikrānte | sattvāvalokane sarvatathāgatādhiṣṭhānādhiṣṭhite | sarvaśāparipūraṇe dyutindhare narake ca pūjite tathāgatajñānadade tathāgatādhiṣṭhāne ca | sarvalokaḥ sukhī bhavatu | pūrvakarma kṣapaya | mama",
-      "namaḥ sarvabuddhānām | sarvabodhisattvānāmarhantānām | tadyathā om vajradhara vajradhara vajrakāya vajrabala vajrateja | hum hum | vajrapāṇe tathāgatājñāṃ pālaya | smara pratijñām | sarvavyādhiṃ sarvapāpāni nāśaya | dehi me yathepsitaṃ varam | mama",
-      "namo namaḥ sarvatathāgatānām | om śaṃkhini devi āgaccha āgaccha | tiṣṭha dhane dhanajaye | vṛ vṛ vṛddhikari | dhṛ dhṛ dhṛtikari | nānāvividhaveśavastrāyudhadhāriṇi | yu yu āyuṣpālani | tathāgatānāṃ smara bodhicittaṃ mā vilamba | dehi me varam | śaṃkhini svāhā",
-      "om mahādevi bhīme bhīmamate | jaye jayāvahe | yaśajave tejajave | vyākaraṇaprāpte sarvasattvāvalokane kṛpatejabahule tathāgatānujñātaṃ pālaya | smara pratijñām | buddhādhiṣṭhānena dehi me varam | siddhiṃ kuru | devi mahādevi satyavacanadevi bhīme satyavacanapratiṣṭhite guhyanivāsini svāhā"
+      "namaḥ sarvabuddhānām | sarvabodhisattvānāmarhantānām | tadyathā oṃ vajradhara vajradhara vajrakāya vajrabala vajrateja | hum hum | vajrapāṇe tathāgatājñāṃ pālaya | smara pratijñām | sarvavyādhiṃ sarvapāpāni nāśaya | dehi me yathepsitaṃ varam | mama",
+      "namo namaḥ sarvatathāgatānām | oṃ śaṃkhini devi āgaccha āgaccha | tiṣṭha dhane dhanajaye | vṛ vṛ vṛddhikari | dhṛ dhṛ dhṛtikari | nānāvividhaveśavastrāyudhadhāriṇi | yu yu āyuṣpālani | tathāgatānāṃ smara bodhicittaṃ mā vilamba | dehi me varam | śaṃkhini svāhā",
+      "oṃ mahādevi bhīme bhīmamate | jaye jayāvahe | yaśajave tejajave | vyākaraṇaprāpte sarvasattvāvalokane kṛpatejabahule tathāgatānujñātaṃ pālaya | smara pratijñām | buddhādhiṣṭhānena dehi me varam | siddhiṃ kuru | devi mahādevi satyavacanadevi bhīme satyavacanapratiṣṭhite guhyanivāsini svāhā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu037_u.htm"
   },
@@ -690,11 +690,11 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "atha bhagavān saṅkusumitarājendrastathāgato muhūrte tūṣṇīmabhūt | sarve sarvāvantaṃ lokadhātuṃ buddhacakṣuṣāvalokya tāṃśca buddhān bhagavataḥ samanvāhṛtaṃ vā maitrātmakena cetasā mantramudīrayate sma | namaḥ sarvabuddhānām | mantraḥ | eṣa mañjuśrīḥ paramahṛdayaḥ sarvakarmakaraḥ",
       "vidyārājñīnāṃ samāgamaṃ vakṣyate | tadyathā - ūrṇā bhrūlocanā padmā śravaṇaḥ grīvā abhayā karuṇā maitrī kṛpā prajñā raśmi cetanā prabhā nirmalā dhīvarā",
       "ye 'pi te mātarā mahāmātarāḥ lokamanucarantiḥ; satvaviheṭhikā balimālyopahāriśca | tadyathā - brahmāṇī māheśvarī vaiṣṇavī kaumārī cāmuṇḍā vārāhī aindrī yāmyā āgneyā vaivasvatī lokāntakarī vāruṇī aiśānī vāyavyā paraprāṇaharā sukhamaṇḍitikā śakunī mahāśakunī pūtanā kaṭapūtanā skandā ceti | ityete mahāmātarā anekamātaraśatasahasraparivārāḥ; te 'pi taṃ mahāparṣanmaṇḍalaṃ namo buddhāyeti vācamudīrayantyaḥ sthitā abhūvam",
-      "om jñaiḥ svāhā",
-      "tadyathā - om varade svāhā",
-      "om bhūri svāhā",
-      "om nu re svāhā",
-      "tadyathā - om vilokini svāhā"
+      "oṃ jñaiḥ svāhā",
+      "tadyathā - oṃ varade svāhā",
+      "oṃ bhūri svāhā",
+      "oṃ nu re svāhā",
+      "tadyathā - oṃ vilokini svāhā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu041_u.htm"
   },
@@ -730,7 +730,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Astasahasrika Prajnaparamita》总持真言选 (bsu049_u.htm)",
     "totalLines": 722,
     "mantraVerses": [
-      "om namo bhagavatyai āryaprajñāpāramitāyai"
+      "oṃ namo bhagavatyai āryaprajñāpāramitāyai"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu049_u.htm"
   },
@@ -742,7 +742,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 138,
     "mantraVerses": [
       "namo bhagavatyā āryaprajñāpāramitāyai",
-      "yaśca khalu punaḥ subhūte bodhisattvo mahāsattvo 'prameyānasaṃkhyeyāṃllokadhātūn saptaratnaparipūrṇaṃ kṛtvā tathāgatebhyo 'rhadbhayaḥ samyaksaṃbuddhebhyo dānaṃ dadyāt, yaśca kulaputro vā kuladuhitā vā itaḥ prajñāpāramitāyā dharmaparyāyādantaśaścatuṣpādikāmapi gāthāmudgṛhya dhārayeddeśayedvācayet paryavāpnuyāt, parebhyaśca vistareṇa saṃprakāśayet, ayameva tatonidānaṃ bahutaraṃ puṇyaskandhaṃ prasunuyādaprameyamasaṃkhyeyam | kathaṃ ca saṃprakāśayet? tadyathākāśe"
+      "yaśca khalu punaḥ subhūte bodhisattvo mahāsattvo 'prameyānasaṃkhyeyāṃllokadhātūn saptaratnaparipūrṇaṃ kṛtvā tathāgatebhyo 'rhadbhayaḥ samyaksaṃbuddhebhyo dānaṃ dadyāt, yaśca kulaputro vā kuladuhitā vā itaḥ prajñāpāramitāyā dharmaparyāyādantaśaścatuṣpādikāmapi gāthāmudgṛhya dhārayeddeśayedvācayet paryavāpnuyāt, parebhyaśca vistareṇa saṃprakāśayet, ayameva tatonidānaṃ bahutaraṃ puṇyaskandhaṃ prasunuyādaprameyamasaṃkhyeyam | kathaṃ ca saṃprakāśayet tadyathākāśe"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu051_u.htm"
   },
@@ -753,7 +753,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《大品般若波罗蜜多经 (二万五千颂般若)》总持真言选 (bsu052_u.htm)",
     "totalLines": 122,
     "mantraVerses": [
-      "om namo bhagavatyai āryaprajñāpāramitāyai"
+      "oṃ namo bhagavatyai āryaprajñāpāramitāyai"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu052_u.htm"
   },
@@ -794,7 +794,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Adhyardhasatika prajnaparamita》总持真言选 (bsu056_u.htm)",
     "totalLines": 93,
     "mantraVerses": [
-      "om namo bhagavatyai prajñāpāramitāyai namaḥ"
+      "oṃ namo bhagavatyai prajñāpāramitāyai namaḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu056_u.htm"
   },
@@ -838,7 +838,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Gunakarandavyuhasutra》总持真言选 (bsu062_u.htm)",
     "totalLines": 8448,
     "mantraVerses": [
-      "om namaḥ śrīratnatrayāyaḥ namaḥ sarvabuddhabodhisattvebhyaḥ",
+      "oṃ namaḥ śrīratnatrayāyaḥ namaḥ sarvabuddhabodhisattvebhyaḥ",
       "tadyathābhūnmahāsattvo jinaśrīrāja ātmavit",
       "tadyathābhūnmahārājaścakravartīṃ narādhipaḥ",
       "tadyathādisamudbhūto dharmadhātusvarupakaḥ",
@@ -861,8 +861,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "mama vidyāvrate pūrṇe dakṣiṇābhimatā guroḥ",
       "hanti vidyāmanabhyāsaḥ śriyaṃ hanti madodayaḥ",
       "mantraṇābhinnamantrasya yasya nītibṛhaspateḥ",
-      "vidyātrayapradīptānāṃ caturvaimalyaśālinām || KAvk",
-      "vajra-mantrabalopetaḥ krūrasarpairna bādhyate || KAvk",
+      "vidyātrayapradīptānāṃ caturvaimalyaśālinām",
+      "vajra-mantrabalopetaḥ krūrasarpairna bādhyate",
       "puṇyaṃ sattvavatām śrutaṃ matimatām śīlaṃ ca vidyāvatām"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu078_u.htm"
@@ -906,7 +906,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Candragomin: Sisyalekha》总持真言选 (cansisyu.htm)",
     "totalLines": 294,
     "mantraVerses": [
-      "om namo ratnatrayāya"
+      "oṃ namo ratnatrayāya"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/cansisyu.htm"
   },
@@ -1081,8 +1081,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Dasasahasrika Prajnaparamita, chapter 1 and 2 translated from the Tibetan》总持真言选 (dsp1-2_u.htm)",
     "totalLines": 267,
     "mantraVerses": [
-      "tatra katamāni dvādaśa pratītyasamutpādāṅgāni? yadutāvidyāpratyayāḥ saṃskārāḥ, saṃskārapratyayaṃ vijñānaṃ, vijñānapratyayaṃ nāmarūpaṃ, nāmarūpapratyayāni ṣaḍ āyatanāni, ṣaḍāyatanapratyayaḥ sparśaḥ, sparśapratyayā vedanā, vedanāpratyayā tṛṣṇā, tṛṣṇāpratyayam upādānam, upādānapratyayo bhavo, bhavapratyayā jātir, jātipratyayā jarāmaraṇaśokaparidevaduḥkhadaurmanasyopayāsāḥ. evam asya kevalasya mahato duḥkhaskandhasya samudayo bhavati",
-      "tatra katamad ājñātāvīndriyam? yad aśaikṣāṇāṃ pudgalānāṃ tadyathārhatāṃ, pratyekabuddhānāṃ, daśabhūmisthitānāṃ bodhisattvānāṃ, tathāgatānām arhatāṃ samyaksaṃbuddhānāṃ śraddhendriyaṃ, vīryendriyaṃ, smṛtīndriyaṃ, samādhīndriyaṃ prajñendriyam idam ucyata ājñātāvīndriyam"
+      "tatra katamāni dvādaśa pratītyasamutpādāṅgāni yadutāvidyāpratyayāḥ saṃskārāḥ, saṃskārapratyayaṃ vijñānaṃ, vijñānapratyayaṃ nāmarūpaṃ, nāmarūpapratyayāni ṣaḍ āyatanāni, ṣaḍāyatanapratyayaḥ sparśaḥ, sparśapratyayā vedanā, vedanāpratyayā tṛṣṇā, tṛṣṇāpratyayam upādānam, upādānapratyayo bhavo, bhavapratyayā jātir, jātipratyayā jarāmaraṇaśokaparidevaduḥkhadaurmanasyopayāsāḥ. evam asya kevalasya mahato duḥkhaskandhasya samudayo bhavati",
+      "tatra katamad ājñātāvīndriyam yad aśaikṣāṇāṃ pudgalānāṃ tadyathārhatāṃ, pratyekabuddhānāṃ, daśabhūmisthitānāṃ bodhisattvānāṃ, tathāgatānām arhatāṃ samyaksaṃbuddhānāṃ śraddhendriyaṃ, vīryendriyaṃ, smṛtīndriyaṃ, samādhīndriyaṃ prajñendriyam idam ucyata ājñātāvīndriyam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/dsp1-2_u.htm"
   },
@@ -1178,7 +1178,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "tadyathānuśrūyate",
       "tadyathānuśrūyate",
       "kiṃ vidyādharasainikaḥ kim asi vā daityaḥ piśāco 'si vā",
-      "rakṣo nāhaṃ nāpi vidyādharo 'pi jātis tulyā saṃpratīhi tvayā naḥ || GoMk",
+      "rakṣo nāhaṃ nāpi vidyādharo 'pi jātis tulyā saṃpratīhi tvayā naḥ",
       "evam idam ucyamānam alaṃ saṃvegāya | tadyathānuśrūyate"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/gopjatmu.htm"
@@ -1402,7 +1402,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "jyotiḥśāstravide tasmai namo 'stu jñānacakṣuṣe",
       "gururgurutarāvidyāvadyamadyamadāndhadhīḥ",
       "tasmai namo 'stu nagarācāryavaryāya bhogine",
-      "tebhyaḥ pralayakāribhyo bhaṭṭebhyo 'stu namo namaḥ || KNarm"
+      "tebhyaḥ pralayakāribhyo bhaṭṭebhyo 'stu namo namaḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/ksnarm_u.htm"
   },
@@ -1721,10 +1721,10 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "mantraVerses": [
       "Mahāpratisarāvidyādhāraṇī",
       "āryamahāpratisarāvidyādhāraṇī",
-      "om namo bhagavatyai āryamahāpratisarāyai",
+      "oṃ namo bhagavatyai āryamahāpratisarāyai",
       "namo buddhāya namo dharmāya namaḥ saṃghāya | namaḥ sarvatathāgatebhyo namaḥ sarvabuddhabodhisattvebhyo 'tītānāgatapratyutpannebhyo namaḥ",
-      "tadyathā om amṛtavare vara-vara pravara viśuddhe hūṃ-hūṃ phaṭ-phaṭ svāhā | om amṛtavilokini garbha saṃrakṣaṇi ākarṣaṇi hūṃ hūṃ phaṭphaṭ svāhā | aparājitāhṛdayam",
-      "om vimale vipule jayavare jayavāhini amṛtaviraje hūṃ hūṃ phaṭphaṭ svāhā | om bhara-bhara saṃbhara-saṃbhara indriye balaviśodhani hūṃ hūṃ phaṭphaṭru ru cale svāhā | om maṇidhari vajriṇi mahāpratisare hūṃ hūṃ phaṭphaṭ svāhā | upahṛdayavidyā",
+      "tadyathā oṃ amṛtavare vara-vara pravara viśuddhe hūṃ-hūṃ phaṭ-phaṭ svāhā | oṃ amṛtavilokini garbha saṃrakṣaṇi ākarṣaṇi hūṃ hūṃ phaṭphaṭ svāhā | aparājitāhṛdayam",
+      "oṃ vimale vipule jayavare jayavāhini amṛtaviraje hūṃ hūṃ phaṭphaṭ svāhā | oṃ bhara-bhara saṃbhara-saṃbhara indriye balaviśodhani hūṃ hūṃ phaṭphaṭru ru cale svāhā | oṃ maṇidhari vajriṇi mahāpratisare hūṃ hūṃ phaṭphaṭ svāhā | upahṛdayavidyā",
       "yayā yukto vajrakāyo namastasyai namo namaḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mprsvdhu.htm"
@@ -1738,12 +1738,12 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "mantraVerses": [
       "atha bhagavān yenopasthānaśālā tenopajagāma || upetya purastād bhikṣusaṃghasya prajñapta evāsane nyaṣī || niṣadya bhagavān bhikṣūn āmantra te sma",
       "yadutāsmin satīdaṃ bhavaty asyotpādād idam utpadyate yadutāvidyāpratyayāḥ saṃskārā yāvat samudayo nirodhaś ca bhavati",
-      "tatra bhagavān āyuṣmantam ā(nandam āmantrayate",
-      "atha cundaḥ karmāraputro buddhapramukhaṃ bhikṣusaṃghaṃ śucinā praṇītena khādanīyabhojanīyena svaha(staṃ santarpayitvā saṃpravārayitvā bhagavantaṃ bhuktavantaṃ viditvā dhautahastam apanītapātraṃ nīcatar k m āsanaṃ gṛhītvā bhagavataḥ p rato niṣadya bhagavantaṃ gā(thābhir gītābhiḥ papraccha",
-      "atha bhagavāṅ gaṇaguṇāṃ saṃghāṭiṃ śira(si pratiṣṭhāpya dakṣiṇena pārśvena śayyāṃ (kalpayati pāde pādam ādhāyālokasaṃjñī pratismṛtaḥ saṃprajāna) utthānasaṃjñāṃ manasi kurvāṇaḥ || tatra bhaga(vān āyuṣmantam ānandam āmantra(yate",
-      "tatra bhagavān āyuṣmanta(m ānandam āmantrayate",
-      "tāsāṃ kha p(uṣkariṇīnāṃ tīreṣu vividhāni sthalajāni mālyāni ropitāny abhūvan tadyathātimuktakaś campakaḥ pāṭalā vārṣikā mālikā navamālikā sumanā yū(thikā dhānuṣkārī sarvartukaṃ sarvakālikam anāvṛtaṃ sarvajanasya",
-      "dhārma ānanda prāsāde caturvidhāni prācīnāni māpit(āny a(bhūvan auvarṇāni rājatāni vaiḍūrya yāṇi sphaṭi yāni || caturvidhāny ās(anāni māpitāny abhūvan sauvarṇāni rājatāni) vaiḍū yamayā(ṇi) s(phaṭikamayāni"
+      "tatra bhagavān āyuṣmantam ānandam āmantrayate",
+      "atha cundaḥ karmāraputro buddhapramukhaṃ bhikṣusaṃghaṃ śucinā praṇītena khādanīyabhojanīyena svahastaṃ santarpayitvā saṃpravārayitvā bhagavantaṃ bhuktavantaṃ viditvā dhautahastam apanītapātraṃ nīcatar k m āsanaṃ gṛhītvā bhagavataḥ p rato niṣadya bhagavantaṃ gāthābhir gītābhiḥ papraccha",
+      "atha bhagavāṅ gaṇaguṇāṃ saṃghāṭiṃ śirasi pratiṣṭhāpya dakṣiṇena pārśvena śayyāṃ (kalpayati pāde pādam ādhāyālokasaṃjñī pratismṛtaḥ saṃprajāna) utthānasaṃjñāṃ manasi kurvāṇaḥ || tatra bhagavān āyuṣmantam ānandam āmantrayate",
+      "tatra bhagavān āyuṣmantam ānandam āmantrayate",
+      "tāsāṃ kha puṣkariṇīnāṃ tīreṣu vividhāni sthalajāni mālyāni ropitāny abhūvan tadyathātimuktakaś campakaḥ pāṭalā vārṣikā mālikā navamālikā sumanā yūthikā dhānuṣkārī sarvartukaṃ sarvakālikam anāvṛtaṃ sarvajanasya",
+      "dhārma ānanda prāsāde caturvidhāni prācīnāni māpitāny abhūvan auvarṇāni rājatāni vaiḍūrya yāṇi sphaṭi yāni || caturvidhāny āsanāni māpitāny abhūvan sauvarṇāni rājatāni) vaiḍū yamayāṇi) sphaṭikamayāni"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mpsu_w_u.htm"
   },
@@ -1770,8 +1770,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Mrtyuvancanasitatarasadhana》总持真言选 (mrtvstsu.htm)",
     "totalLines": 88,
     "mantraVerses": [
-      "oṃhāvyañjanamadhyasthasādhyanāmādyanābhikam || Mvsts",
-      "tuttāre syāt ture paścāt svāhāntaḥ sārvakarmikaḥ || Mvsts"
+      "oṃhāvyañjanamadhyasthasādhyanāmādyanābhikam",
+      "tuttāre syāt ture paścāt svāhāntaḥ sārvakarmikaḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mrtvstsu.htm"
   },
@@ -1783,7 +1783,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 72,
     "mantraVerses": [
       "oṃhāvyañjanamadhyasthasādhyanāmādyanābhikam",
-      "tatrāiṣa mantraḥ oṃ tāre tuttāre ture svāhā || Mvts Mvts Mvts Mvts Mvts"
+      "tatrāiṣa mantraḥ oṃ tāre tuttāre ture svāhā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mrtvts_u.htm"
   },
@@ -1946,7 +1946,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Prajnaparamitahrdayasutra》总持真言选 (prajnhsu.htm)",
     "totalLines": 86,
     "mantraVerses": [
-      "Oṃ Namo Bhagavatyai Ārya-prajāpāramitāyai!",
+      "Oṃ Namo Bhagavatyai Ārya-prajñāpāramitāyai!",
       "samasama-mantraḥ sarva-duḥkha-praśamanaḥ satyam amithyatvāt",
       "Prajñāpāramitāyām ukto mantraḥ, tadyathā"
     ],
@@ -2037,7 +2037,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Pancavimsatisahasrika Prajnaparamita, VI-VIII》总持真言选 (psp_6-8u.htm)",
     "totalLines": 799,
     "mantraVerses": [
-      "kathaṃ vedanāṃ prajānāti? tadyathāpi nāmodakabudbudā riktakā utpadyante vā nirudhyante vā, evaṃ vedanāṃ prajānāti. kathaṃ vedanāyā utpādavyayau prajānāti? na sā kutaścid āgacchati na kvacid gacchaty evaṃ vedanāyā utpādavyayau prajānāti. kathaṃ vedanāyās tathatāṃ prajānāti? sāpi tathatā avitathatānanyatathatā, evaṃ vedanāyās tathatāṃ prajānāti"
+      "kathaṃ vedanāṃ prajānāti tadyathāpi nāmodakabudbudā riktakā utpadyante vā nirudhyante vā, evaṃ vedanāṃ prajānāti. kathaṃ vedanāyā utpādavyayau prajānāti na sā kutaścid āgacchati na kvacid gacchaty evaṃ vedanāyā utpādavyayau prajānāti. kathaṃ vedanāyās tathatāṃ prajānāti sāpi tathatā avitathatānanyatathatā, evaṃ vedanāyās tathatāṃ prajānāti"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/psp_6-8u.htm"
   },
@@ -2162,14 +2162,14 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Sabhikasaugatasasanapravrajyavratacaranaparivarta》总持真言选 (sabhivpu.htm)",
     "totalLines": 534,
     "mantraVerses": [
-      "vidyākarābhidho mānī dakṣiṇātaḥ samāgataḥ || Svp",
+      "vidyākarābhidho mānī dakṣiṇātaḥ samāgataḥ",
       "iti tair gaditaṃ śrutvā vidyākaro 'timānikaḥ",
-      "tadā vidyākaro mānī manasaivaṃ vyacintayat || Svp",
+      "tadā vidyākaro mānī manasaivaṃ vyacintayat",
       "vidyākaraṃ samālokya vihasaṃty evam abravīt",
       "iti hāsyapathaṃ yāsye vidyākaro 'tiviśrutaḥ",
       "vidyākaro 'pi āgatya tatra raṃge sabhāśraye",
-      "vidyānidhiṃ mahāprājñaṃ saṃpraśaṃsyaivam abruvan || Svp",
-      "vidyābhimāninaḥ sarvān parājetuṃ samaicchata || Svp"
+      "vidyānidhiṃ mahāprājñaṃ saṃpraśaṃsyaivam abruvan",
+      "vidyābhimāninaḥ sarvān parājetuṃ samaicchata"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/sabhivpu.htm"
   },
@@ -2182,12 +2182,12 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "mantraVerses": [
       "bhūtapūrvaṃ sarvaśūrātīte 'dhvany asaṃkhyeyaiḥ kalpai ratnaśrīr nāma tathāgato 'rhan samyaksaṃbuddho loko udapādi vidyācaraṇasaṃpannaḥ sugato lokavid anuttaraḥ puruṣadamyasārathiḥ śāstā devānāṃ ca manuṣyāṇāṃ ca buddho bhagavān",
       "punar aparaṃ sarvaśūra: . tadyathāpināma parvato bhavet, paṃcaviṃśad yojanāni pramāṇena, dvādaśa yojanāny ūrdhvena; . atha kaścid eva puruṣas tasya parvatasya pārśve gṛhaṃ kārayet; . sa dīrghasyādhvano varṣaśatasyātyayena kāśikena vastreṇaikavārāṃ parimārjayed; evaṃ kṛtvā tasya parvatasya kṣayo bhaven, na ca kalpaṃ kṣīyeta. etat sarvaśūra kalpasya pramāṇaṃ",
-      "sarvaśūra āha: kathaṃ bhagavaṃs te satvā śakyaṃ mocayituṃ? . bhagavān āha: evam eva sarvaśūra; . tadyathāpināma sarvaśūra kaścid eva puruṣaḥ kasyacit satvasya śīrṣaṃ cchiṃdyād tasya punaḥ kenacid bhaiṣajyena praliṃpen, mākṣikena vā śarkarayā vā guḍena vā ghṛtena vā tailena vā taṃ śīrṣaṃ pralepayet. . śakyaṃ sarvaśūra sa satvaḥ punar api utthāpayituṃ?",
+      "sarvaśūra āha: kathaṃ bhagavaṃs te satvā śakyaṃ mocayituṃ . bhagavān āha: evam eva sarvaśūra; . tadyathāpināma sarvaśūra kaścid eva puruṣaḥ kasyacit satvasya śīrṣaṃ cchiṃdyād tasya punaḥ kenacid bhaiṣajyena praliṃpen, mākṣikena vā śarkarayā vā guḍena vā ghṛtena vā tailena vā taṃ śīrṣaṃ pralepayet. . śakyaṃ sarvaśūra sa satvaḥ punar api utthāpayituṃ",
       "punar aparaṃ sarvaśūra: tadyathāpināma dvitīyaḥ puruṣo bhavet; sa tīkṣṇena śastreṇāparasya satvasya prahāraṃ dadyāt: sa na śaknuyād ekaprahāreṇa jīvitād vyavaropayituṃ; kiṃ cāpi sarvaśūra tasya vraṇam utpadyeta; atha ca punar bhaiṣajyayogaṃ kartavyaṃ tadā vraṇāt parimucyate; . yadā parimukto bhavati tadā duḥkhaṃ smarati: aham idānīñ jānāmi, na kadācit punaḥ pāpakam akuśalaṃ karmābhisaṃskāraṃ kariṣyāmi",
       "evam eva sarvaśūra sa puruṣo yadā narake duḥkhaṃ smarati tadā sarvapāpaṃ parivarjayati, . tadā sarvadharmān āmukhīkariṣyati; . sarvadharmān āmukhīkṛtvā sarvakuśaladharmapāripūriṃ kariṣyati. . tadyathāpināma sarvaśūra mṛtasya puruṣasya mātāpitarau: śocanti paridevanti na ca śaknuvanti trātum; . evam eva sarvaśūra bālapṛthagjanāḥ satvā na śaknuvanty ātmahitaṃ parahitaṃ vā kartuṃ, nirāśā iva mātāpitaraḥ; . evam eva sarvaśūra nirāśā bhavanti te satvā maraṇakālasamaye",
       "atha te nigranthā bhagavato 'ntike kruddhā aprasādacittam utpādayām āsuḥ. . tena khalu punaḥ kālena tena samayena śakro devānām indro vajraṃ parāhanat",
       "sa bhagavān āha: śṛṇu kulaputra sarvaśūra, bodhisatva mahāsatva, mahāsthāmaprāpta. . tadyathāpināma kulaputra kaścid eva rājā bhavec, cakravarttī caturdvīpeśvaraḥ, sa caturṣu dvīpakṣetreṣu tilaṃ vāpayet; . sarvaśūra āha: bahūni bhagavan bahūni sugata!",
-      "sarvaśūro bodhisatva āha: kiyantaṃ bhagavan likhataḥ puṇyaṃ bhavati ya iman dharmaparyāyaṃ likhayati? . bhagavān āha: śṛṇu kulaputra, tadyathāpināma kulaputra kaścid eva puruṣo bhaved yas trisāhasramahāsāhasryāṃ lokadhātau tṛṇaṃ vā, taṃ sarvaṃ aṃgulimātraṃ cchindyāt"
+      "sarvaśūro bodhisatva āha: kiyantaṃ bhagavan likhataḥ puṇyaṃ bhavati ya iman dharmaparyāyaṃ likhayati . bhagavān āha: śṛṇu kulaputra, tadyathāpināma kulaputra kaścid eva puruṣo bhaved yas trisāhasramahāsāhasryāṃ lokadhātau tṛṇaṃ vā, taṃ sarvaṃ aṃgulimātraṃ cchindyāt"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/samghscu.htm"
   },
@@ -2233,7 +2233,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Sarvajnatakaradharani》总持真言选 (sjdh_u.htm)",
     "totalLines": 99,
     "mantraVerses": [
-      "jalijalini mahājalini phutke butke saṃmade mahāsaṃmade, devām aṭi caṭi ṭake ṭharaṭharkke amimakasi hili cili tili ruruke mahāruruke, jaya durjaye jaye jayamati śānte śāntanirghoṣaṇi, amūlaparichinne, mārasainya vitrāsane, mukte muktapariśuddhe, abhite bhayamocane, bhāra charaṇā dānta vidyāvidyā varuttame, nigrahaṃ parivādināṃ, dharmavādinām anugrahaṃ, ārakṣa dharmavādināṃ caturṇāṃ smṛtyupasthānānām adhimuktipadaprakāśanapadam idaṃ | SjDh",
+      "jalijalini mahājalini phutke butke saṃmade mahāsaṃmade, devām aṭi caṭi ṭake ṭharaṭharkke amimakasi hili cili tili ruruke mahāruruke, jaya durjaye jaye jayamati śānte śāntanirghoṣaṇi, amūlaparichinne, mārasainya vitrāsane, mukte muktapariśuddhe, abhite bhayamocane, bhāra charaṇā dānta vidyāvidyā varuttame, nigrahaṃ parivādināṃ, dharmavādinām anugrahaṃ, ārakṣa dharmavādināṃ caturṇāṃ smṛtyupasthānānām adhimuktipadaprakāśanapadam idaṃ",
       "buddhanirmita āha | bhoḥ sattvā evaṃ bhāṣadhvaṃ, namo buddhāya namo dharmāya namaḥ saṃghāya, nityam evaṃ sukhasamarpitā bhaviṣyatha | tatas te nairayikās sattvā añjaliṃ pragṛhya vācam udīrayanti, namo buddhāya namo dharmāya namaḥ saṃghāya | atha te sattvās tena cittaprasādakuśalamūlena tataś cyavitvā ekatyā deveṣūpapannā ekatyā manuṣyeṣu, tathaiva pūrvavad yāvat | ye śītanārakāṃ sattvāḥ pretāḥ piśācā vā sukhasamarpitā devamanuṣyeṣūpapannā evaṃ devamanuṣyatiryakṣu lokeṣu raśmayas saṃcodanti"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/sjdh_u.htm"
@@ -2264,7 +2264,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "mantraVerses": [
       "tatra trayo brahmacāriṇaḥ | tadyathā viratisamādāyī | tadantaraprahāyī, tadatyantaprahāyī ca | tatra viratisamādāyī | yo brahmacaryā punardharmātprativirato bhavati | samādattaśikṣaḥ | tatra tadantaraprahāyī yo laukikena mārgeṇa kāmavītarāgaḥ pṛthagjanaḥ | tatra tadatyantaprahāyī | tadyathānāgāmī | arhatvātpunaḥ (arhanvā punaḥ",
       "sa punaḥ pravicinoti | asti karmāsti vipākaḥ | kārakastu nopalabhyate | yaḥ karttā vā pratisaṃvedako vā syānnānyatra dharmasaṃketāt | teṣvevāvidyāpratyayeṣu ( Śbh Sh ) saṃskāreṣu yāvajjātipratyaye jarāmaraṇe saṃjñā prajñaptirvyavahāraḥ kārako vedaka ityevaṃ nāmā, evaṃ jātya, evaṃ gotra, evamāhāra, evaṃ sukhaduḥkha pratisaṃvedī, evaṃ dīrghāyurevaṃcirasthitika, evamāyuḥ paryanta iti",
-      "kena kāraṇena vajropama ityucyate | tadyathā ( Śbh Sh ) vajra sarveṣāṃ tadanyeṣāṃ maṇimuktāvaiḍūryaśaṃkhaśilāpravāḍā(lādīnāṃ maṇīnāṃ sarvasāraṃ sarvadṛḍhaṃ tadanyānvilikhati | na tvanyairmaṇibhirvilikhyate | evamevāyaṃ samādhiḥ sarvaśaikṣasamādhīnāmagryaḥ, śreṣṭhaḥ sarvasāraḥ sarvakleśānabhibhavati | na ca punarutpattikleśairabhibhūyate | tasmādvajropama ityucyate"
+      "kena kāraṇena vajropama ityucyate | tadyathā ( Śbh Sh ) vajra sarveṣāṃ tadanyeṣāṃ maṇimuktāvaiḍūryaśaṃkhaśilāpravāḍālādīnāṃ maṇīnāṃ sarvasāraṃ sarvadṛḍhaṃ tadanyānvilikhati | na tvanyairmaṇibhirvilikhyate | evamevāyaṃ samādhiḥ sarvaśaikṣasamādhīnāmagryaḥ, śreṣṭhaḥ sarvasāraḥ sarvakleśānabhibhavati | na ca punarutpattikleśairabhibhūyate | tasmādvajropama ityucyate"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/srabhusu.htm"
   },
@@ -2296,7 +2296,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "āryasatyadhyānāpramāṇārūpyasamāpativimokṣānupūrvavihārasamapattivimokṣamukhābhijñāsamādhayo dhāraṇīmukheṣu na saṃvidyante nopalabhyante",
       "dhāraṇīmukhāni dhāraṇīmukheṣu na saṃvidyante nopalabhyante",
       "dhāraṇīmukhāny āryasatyadhyānāpramāṇārūpyasamāpattivimokṣānupūrvavihārasamāpattivimokṣamukhābhijñāsamādhiṣu na saṃvidyante nopalabhyante",
-      "āgantukam etad āyuṣmañ chāradvatīputra nāmadheyaṃ prakṣiptaṃ yad uta dhāraṇīmukhānīti na ca dhāraṇīmukheṣu nāma na ca nāmni dhāraṇīmukhāni. tat kasya hetoḥ? tathā hi yac ca nāma yāni ca dhāraṇīmukhāny ubhayam etan na saṃvidyate nopalabhyate, tasmān nāmadheyamātram etad yad uta bodhisattva iti"
+      "āgantukam etad āyuṣmañ chāradvatīputra nāmadheyaṃ prakṣiptaṃ yad uta dhāraṇīmukhānīti na ca dhāraṇīmukheṣu nāma na ca nāmni dhāraṇīmukhāni. tat kasya hetoḥ tathā hi yac ca nāma yāni ca dhāraṇīmukhāny ubhayam etan na saṃvidyate nopalabhyate, tasmān nāmadheyamātram etad yad uta bodhisattva iti"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/sspp2_1u.htm"
   },
@@ -2326,13 +2326,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 995,
     "mantraVerses": [
       "nāvidyāyā vṛddhaye na hānaye śikṣate, na saṃskārāṇāṃ vṛddhaye na hānaye śikṣate, na vijñānasya vṛddhaye na hānaye śikṣate, na nāmarūpasya vṛddhaye na hānaye śikṣate, na ṣaḍāyatanasya vṛddhaye na hānaye śikṣate, na sparśasya vṛddhaye na hānaye śikṣate, na vedanāyā vṛddhaye na hānaye śikṣate, na tṛṣṇāyā vṛddhaye na hānaye śikṣate, nopādānasya vṛddhaye na hānaye śikṣate, na bhavasya vṛddhaye na hānaye śikṣate, na jāter vṛddhaye na hānaye śikṣate, na jarāmaraṇasya vṛddhaye na hānaye śikṣate",
-      "nāvidyāyā utpādaṃ paśyati, na nirodhaṃ paśyati nāgrahaṃ paśyati notsargaṃ paśyati na saṃkleśaṃ paśyati na vyavadānaṃ paśyati nācayaṃ paśyati nāpacayaṃ paśyati na hāniṃ paśyati na vṛddhiṃ paśyati. tat kasya hetoḥ? tathā hy avidyāvidyāsvabhāve na saṃvidyate nopalabhyate",
-      "na dhāraṇīmukhānām utpādaṃ paśyati, na nirodhaṃ paśyati nāgrahaṃ paśyati notsargaṃ paśyati na saṃkleśaṃ paśyati na vyavadānaṃ paśyati nācayaṃ paśyati nāpacayaṃ paśyati na hāniṃ paśyati na vṛddhiṃ paśyati. tat kasya hetoḥ? tathā hi dhāraṇīmukhāni dhāraṇīmukhasvabhāve na saṃvidyate nopalabhyate",
-      "punar aparaṃ kauśika bodhisattvena mahāsattvena prajñāpāramitā na dhāraṇīmukhebhyo gaveṣitavyā nānyatra dhāraṇīmukhebhyo gaveṣitavyā. tat kasya hetoḥ? tathā hi kauśika yāni ca dhāraṇīmukhāni yaś ca bodhisattvo yā ca prajñāpāramitā yā ca gaveṣaṇā, sarva ete dharmā na saṃyuktā na visaṃyuktā arūpiṇo 'nidarśanā apratighā ekalakṣaṇā yad utālakṣaṇāḥ",
+      "nāvidyāyā utpādaṃ paśyati, na nirodhaṃ paśyati nāgrahaṃ paśyati notsargaṃ paśyati na saṃkleśaṃ paśyati na vyavadānaṃ paśyati nācayaṃ paśyati nāpacayaṃ paśyati na hāniṃ paśyati na vṛddhiṃ paśyati. tat kasya hetoḥ tathā hy avidyāvidyāsvabhāve na saṃvidyate nopalabhyate",
+      "na dhāraṇīmukhānām utpādaṃ paśyati, na nirodhaṃ paśyati nāgrahaṃ paśyati notsargaṃ paśyati na saṃkleśaṃ paśyati na vyavadānaṃ paśyati nācayaṃ paśyati nāpacayaṃ paśyati na hāniṃ paśyati na vṛddhiṃ paśyati. tat kasya hetoḥ tathā hi dhāraṇīmukhāni dhāraṇīmukhasvabhāve na saṃvidyate nopalabhyate",
+      "punar aparaṃ kauśika bodhisattvena mahāsattvena prajñāpāramitā na dhāraṇīmukhebhyo gaveṣitavyā nānyatra dhāraṇīmukhebhyo gaveṣitavyā. tat kasya hetoḥ tathā hi kauśika yāni ca dhāraṇīmukhāni yaś ca bodhisattvo yā ca prajñāpāramitā yā ca gaveṣaṇā, sarva ete dharmā na saṃyuktā na visaṃyuktā arūpiṇo 'nidarśanā apratighā ekalakṣaṇā yad utālakṣaṇāḥ",
       "na dhāraṇīmukhāni prajñāpāramitā nānyatra dhāraṇīmukhebhyaḥ prajñāpāramitā, na dhāraṇīmukhatathatā prajñāpāramitā nānyatra dhāraṇīmukhatathatāyāḥ prajñāpāramitā, na dhāraṇīmukhadharmatā prajñāpāramitā nānyatra dhāraṇīmukhadharmatāyāḥ prajñāpāramitā",
       "na dhāraṇīmukhāni prajñāpāramitā nānyatra dhāraṇīmukhebhyaḥ prajñāpāramitā, na dhāraṇīmukhatathatā prajñāpāramitā nānyatra dhāraṇīmukhatathatāyāḥ prajñāpāramitā, na dhāraṇīmukhadharmatā prajñāpāramitā nānyatra dhāraṇīmukhadharmatāyāḥ prajñāpāramitā",
-      "avidyāpramāṇatayā kauśikāpramāṇapāramiteyaṃ bodhisattvānāṃ mahāsattvānām. tat kasya hetoḥ? tathā hi kauśikāvidyāyāḥ pramāṇaṃ nopalabhyate, tad yathāpi nāma kauśikākāśasya pramāṇaṃ nopalabhyate, evam eva kauśikāvidyāyāḥ pramāṇaṃ nopalabhyate, ākāśāparimāṇatayā avidyāparimāṇatā avidyāparimāṇatayā prajñāpāramitāparimāṇatā",
-      "dhāraṇīmukhāpramāṇatayā kauśikāpramāṇapāramiteyaṃ bodhisattvānāṃ mahāsattvānām. tat kasya hetoḥ? tathā hi kauśika dhāraṇīmukhānāṃ pramāṇaṃ nopalabhyate, tad yathāpi nāma kauśikākāśasya pramāṇaṃ nopalabhyate, evam eva kauśika dhāraṇīmukhānāṃ pramāṇaṃ nopalabhyate, ākāśāparimāṇatayā dhāraṇīmukhāparimāṇatā dhāraṇīmukhāparimāṇatayā prajñāpāramitāparimāṇatā"
+      "avidyāpramāṇatayā kauśikāpramāṇapāramiteyaṃ bodhisattvānāṃ mahāsattvānām. tat kasya hetoḥ tathā hi kauśikāvidyāyāḥ pramāṇaṃ nopalabhyate, tad yathāpi nāma kauśikākāśasya pramāṇaṃ nopalabhyate, evam eva kauśikāvidyāyāḥ pramāṇaṃ nopalabhyate, ākāśāparimāṇatayā avidyāparimāṇatā avidyāparimāṇatayā prajñāpāramitāparimāṇatā",
+      "dhāraṇīmukhāpramāṇatayā kauśikāpramāṇapāramiteyaṃ bodhisattvānāṃ mahāsattvānām. tat kasya hetoḥ tathā hi kauśika dhāraṇīmukhānāṃ pramāṇaṃ nopalabhyate, tad yathāpi nāma kauśikākāśasya pramāṇaṃ nopalabhyate, evam eva kauśika dhāraṇīmukhānāṃ pramāṇaṃ nopalabhyate, ākāśāparimāṇatayā dhāraṇīmukhāparimāṇatā dhāraṇīmukhāparimāṇatayā prajñāpāramitāparimāṇatā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/sspp2_3u.htm"
   },
@@ -2400,7 +2400,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Suvarnavarnavadana》总持真言选 (suvrnavu.htm)",
     "totalLines": 1007,
     "mantraVerses": [
-      "om namo buddhāya",
+      "oṃ namo buddhāya",
       "namo 'stu te mahāvīra sambuddha dvipadottama",
       "bhūtapūrvaṃ mahārāja ita ekanavate kalpe bhagavāṃ vipaśyī nāma tathāgato loka udapādi vidyācaraṇasamampannaḥ sugato lokavid anuttaraḥ puruṣadamyasārathiḥ śāstā devamanuṣyāṇāṃ buddho bhagavān | sa bandhumatīṃ rājadhānīm upaniḥsṛtya viharati bandhumatīyake dāve",
       "namo 'stu tasmai nāthāya puṇyakṣetrāya tāyine",
@@ -2415,13 +2415,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Svayambhupurana》总持真言选 (svabhupu.htm)",
     "totalLines": 3594,
     "mantraVerses": [
-      "om namaḥ śrī dharmadhātuvāgīśvarāya sarva buddhadharmabodhisattvebhyaḥ",
-      "rājāno mantriṇomātyāḥ sainyādhipatiśca paurikāḥ || SvayambhuP",
-      "tadyathābhūdyuge satye padmagiririti smṛtaḥ || SvayambhuP",
+      "oṃ namaḥ śrī dharmadhātuvāgīśvarāya sarva buddhadharmabodhisattvebhyaḥ",
+      "rājāno mantriṇomātyāḥ sainyādhipatiśca paurikāḥ",
+      "tadyathābhūdyuge satye padmagiririti smṛtaḥ",
       "siddhai vidyādharaiḥ sādhyairūryakṣagandharvakinnaraiḥ",
       "grahāstārāgaṇāścāpi siddhā vidyādharā api",
-      "siddhā vidyādharā sādhyā yakṣagandharvakinnarāḥ || SvayambhuP",
-      "kecicca dhāraṇīvidyājapastotrādibhirmudā || SvayambhuP",
+      "siddhā vidyādharā sādhyā yakṣagandharvakinnarāḥ",
+      "kecicca dhāraṇīvidyājapastotrādibhirmudā",
       "tadyathātrāsti bhūloka uttarasyāṃ himālaye"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/svabhupu.htm"
@@ -2469,7 +2469,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Tarabhattarikanamastottarasatakastotra》总持真言选 (tarb108u.htm)",
     "totalLines": 170,
     "mantraVerses": [
-      "āyatārādibhir devīvidyārājñīsahasrakaiḥ || Tbh Tbh Tbh Tbh Tbh",
+      "āyatārādibhir devīvidyārājñīsahasrakaiḥ",
       "oṃ namo bhagavate 'valokya āvalokyā",
       "oṃ dhṛtidā puṣṭidā svāhā oṃkārā kāmarūpiṇī"
     ],
@@ -2482,7 +2482,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Tathagatabimbakarapanasutra》总持真言选 (tbimbk_u.htm)",
     "totalLines": 99,
     "mantraVerses": [
-      "bhūtapūrvaṃ bhikṣavaḥ atīte 'dhvani ekanavatime kalpe vipaśyī nāma samyaksaṃbuddho vidyācaraṇasaṃpannas sugato lokavid anuttaraḥ puruṣadamyasārathiś śāstā devamanuṣyā ṇāṃ buddho bhagavāṃ buddhakṛtyam a..aśiṣyavineyakṛtyaṃ kṛtvā nirindhano 'gnir iva parinirvṛta samabhijagāma : tad eka pu ru ṣo bhikṣavaḥ paruṣadaridrakṛṣikarmaṇāvaprativṛtti bhagavatā vipaśyina śāsanebhiḥ prasannāḥ bhagavato vipa śyi naḥ pratimāṃ kartā"
+      "bhūtapūrvaṃ bhikṣavaḥ atīte 'dhvani ekanavatime kalpe vipaśyī nāma samyaksaṃbuddho vidyācaraṇasaṃpannas sugato lokavid anuttaraḥ puruṣadamyasārathiś śāstā devamanuṣyāṇāṃ buddho bhagavāṃ buddhakṛtyam a..aśiṣyavineyakṛtyaṃ kṛtvā nirindhano 'gnir iva parinirvṛta samabhijagāma : tad eka pu ru ṣo bhikṣavaḥ paruṣadaridrakṛṣikarmaṇāvaprativṛtti bhagavatā vipaśyina śāsanebhiḥ prasannāḥ bhagavato vipa śyi naḥ pratimāṃ kartā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/tbimbk_u.htm"
   },
@@ -2535,8 +2535,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Vasudharadharani》总持真言选 (vadhdhju.htm)",
     "totalLines": 103,
     "mantraVerses": [
-      "om namaḥ | śrī jinaśāsanāya",
-      "om śrīṃ vasumukhīṃ svāhā | om śrīṃ vasuśrī svāhā | om śrīṃ vasuśriye svāhā | om vasumati svāhā | om vasumatiśriye svāhā | om vasve svāhā | om vasude svāhā | om vasuṃdhari svāhā | om dhariṇi dhāriṇi svāhā | om samayasaumye samayaṃkari mahāsamaye svāhā | om śriye svāhā | om śrīkari svāhā | om dhanakari svāhā | om dhānyakari svāhā",
+      "oṃ namaḥ | śrī jinaśāsanāya",
+      "oṃ śrīṃ vasumukhīṃ svāhā | oṃ śrīṃ vasuśrī svāhā | oṃ śrīṃ vasuśriye svāhā | oṃ vasumati svāhā | oṃ vasumatiśriye svāhā | oṃ vasve svāhā | oṃ vasude svāhā | oṃ vasuṃdhari svāhā | oṃ dhariṇi dhāriṇi svāhā | oṃ samayasaumye samayaṃkari mahāsamaye svāhā | oṃ śriye svāhā | oṃ śrīkari svāhā | oṃ dhanakari svāhā | oṃ dhānyakari svāhā",
       "dharmarāja phalaprāptā buddhavīraṃ namo 'stu te"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/vadhdhju.htm"
@@ -2566,14 +2566,14 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Vagisvarakirti: Mrtyuvancanopadesa, text with pada markers》总持真言选 (vamvupau.htm)",
     "totalLines": 832,
     "mantraVerses": [
-      "dhāraṇījapataś cāpi vañcyate mṛtyur udyataiḥ || VMv",
+      "dhāraṇījapataś cāpi vañcyate mṛtyur udyataiḥ",
       "dhāraṇīsaṃcayādyukta- dhāraṇījāpatatparāḥ",
-      "trailokyavijayākhyo 'yaṃ vidyādharapiṭoditaḥ || VMv",
+      "trailokyavijayākhyo 'yaṃ vidyādharapiṭoditaḥ",
       "mantraṃ lokeśvarasyāsya japed akṣaralakṣakam",
-      "tuttāre dvis ture dviś ca svāhāntaṃ mṛtyuvañcanam || VMv",
+      "tuttāre dvis ture dviś ca svāhāntaṃ mṛtyuvañcanam",
       "dattvā svāhāpadaṃ cānte bhaven mantraḥ śatākṣaraḥ",
       "japtvā daśākṣaraṃ mantraṃ taṃ mṛtyuñjayasaṃjñinam",
-      "mantraśaktes tato 'vaśyaṃ jāyate mṛtyuvañcanam || VMv"
+      "mantraśaktes tato 'vaśyaṃ jāyate mṛtyuvañcanam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/vamvupau.htm"
   },
@@ -2584,14 +2584,14 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Vagisvarakirti: Mrtyuvancanopadesa, pada index》总持真言选 (vamvupiu.htm)",
     "totalLines": 1573,
     "mantraVerses": [
-      "oṃhāvyañjanamadhyastha- VMv",
-      "japtvā daśākṣaraṃ mantraṃ VMv",
-      "dattvā svāhāpadaṃ cānte VMv",
-      "dhāraṇījapataś cāpi VMv",
-      "dhāraṇījāpatatparāḥ VMv",
-      "dhāraṇīsaṃcayādyukta- VMv",
-      "bhaven mantraḥ śatākṣaraḥ VMv",
-      "mantraśaktes tato 'vaśyaṃ VMv"
+      "oṃhāvyañjanamadhyastha",
+      "japtvā daśākṣaraṃ mantraṃ",
+      "dattvā svāhāpadaṃ cānte",
+      "dhāraṇījapataś cāpi",
+      "dhāraṇījāpatatparāḥ",
+      "dhāraṇīsaṃcayādyukta",
+      "bhaven mantraḥ śatākṣaraḥ",
+      "mantraśaktes tato 'vaśyaṃ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/vamvupiu.htm"
   },
@@ -2602,13 +2602,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "titleZh": "梵文贝叶佛典《Vagisvarakirti: Mrtyuvancanopadesa, plain text version》总持真言选 (vamvuppu.htm)",
     "totalLines": 824,
     "mantraVerses": [
-      "dhāraṇījapataś cāpi vañcyate mṛtyur udyataiḥ || VMv",
+      "dhāraṇījapataś cāpi vañcyate mṛtyur udyataiḥ",
       "dhāraṇīsaṃcayādyuktadhāraṇījāpatatparāḥ",
-      "trailokyavijayākhyo 'yaṃ vidyādharapiṭoditaḥ || VMv",
+      "trailokyavijayākhyo 'yaṃ vidyādharapiṭoditaḥ",
       "mantraṃ lokeśvarasyāsya japed akṣaralakṣakam",
-      "tuttāre dvis ture dviś ca svāhāntaṃ mṛtyuvañcanam || VMv",
+      "tuttāre dvis ture dviś ca svāhāntaṃ mṛtyuvañcanam",
       "dattvā svāhāpadaṃ cānte bhaven mantraḥ śatākṣaraḥ",
-      "hūṃ hūṃ phaṭ phaṭ tataḥ svāhāpadaṃ brūyād anantaram || VMv",
+      "hūṃ hūṃ phaṭ phaṭ tataḥ svāhāpadaṃ brūyād anantaram",
       "japtvā daśākṣaraṃ mantraṃ taṃ mṛtyuñjayasaṃjñinam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/vamvuppu.htm"
@@ -2764,11 +2764,11 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 101,
     "mantraVerses": [
       "Vajravidarana-Dharani",
-      "om namo bhagavatyai āryavajravidāraṇāyai",
-      "om chinda chinda bhinda bhinda mahākilikīlāya svāhā | om bandha bandha krodha krodha vajrakilikīlāya svāhā | om curu curu caṇḍakilikīlāya svāhā | om trāsaya trāsaya vajrakilikīlāya svāhā | om hara hara vajradharāya svāhā | om prahara prahara vajraprabhañjanāya svāhā | om matisthiravajra śrutisthiravajra pratisthiravajra mahāvajra apratihatavajra amoghavajra aihivajra śīghraṃ vajrāya svāhā | om dhara dhara dhiri dhiri dhuru dhuru sarvavajrakulamāvartāya svāhā | amukaṃ māraya phaṭ",
-      "om namaḥ samantavajrāṇām | sarvabalamāvartaya mahābale kaṭabale tatale acale maṇḍalamaye ativajra mahābale vegaraṇa ajite jvala jvala tiṭi tiṭi ti(piṃṅgale daha daha tejovati tili tili bandha bandha mahābale vajrāṅkuśajvālāya svāhā",
-      "om namo ratnatrayāya | namaścaṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā - om hara hara vajra matha matha vajra dhuna dhuna vajra daha daha vajra paca paca vajra dhara dhara vajra dhāraya dhāraya vajra dāruṇa dāruṇa vajra chinda chinda vajra bhinda bhinda vajra hūṃ phaṭ",
-      "om namaścaṇḍavajrakrodhāya | om hulu hulu tiṣṭha tiṣṭha bandha bandha hana hana amṛte hūṃ phaṭ | hṛdayopahṛdayamūlamantraḥ",
+      "oṃ namo bhagavatyai āryavajravidāraṇāyai",
+      "oṃ chinda chinda bhinda bhinda mahākilikīlāya svāhā | oṃ bandha bandha krodha krodha vajrakilikīlāya svāhā | oṃ curu curu caṇḍakilikīlāya svāhā | oṃ trāsaya trāsaya vajrakilikīlāya svāhā | oṃ hara hara vajradharāya svāhā | oṃ prahara prahara vajraprabhañjanāya svāhā | oṃ matisthiravajra śrutisthiravajra pratisthiravajra mahāvajra apratihatavajra amoghavajra aihivajra śīghraṃ vajrāya svāhā | oṃ dhara dhara dhiri dhiri dhuru dhuru sarvavajrakulamāvartāya svāhā | amukaṃ māraya phaṭ",
+      "oṃ namaḥ samantavajrāṇām | sarvabalamāvartaya mahābale kaṭabale tatale acale maṇḍalamaye ativajra mahābale vegaraṇa ajite jvala jvala tiṭi tiṭi tipiṃṅgale daha daha tejovati tili tili bandha bandha mahābale vajrāṅkuśajvālāya svāhā",
+      "oṃ namo ratnatrayāya | namaścaṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā - oṃ hara hara vajra matha matha vajra dhuna dhuna vajra daha daha vajra paca paca vajra dhara dhara vajra dhāraya dhāraya vajra dāruṇa dāruṇa vajra chinda chinda vajra bhinda bhinda vajra hūṃ phaṭ",
+      "oṃ namaścaṇḍavajrakrodhāya | oṃ hulu hulu tiṣṭha tiṣṭha bandha bandha hana hana amṛte hūṃ phaṭ | hṛdayopahṛdayamūlamantraḥ",
       "japedvidāraṇaṃ mantraṃ yaḥ snāyāt pārthivaḥ sadā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/vjviddhu.htm"
@@ -3100,7 +3100,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "so 'yam ātmādhyakṣaram oṃkāraḥ",
       "kiṃ punas tadakṣaram ity āha oṃkāraḥ",
       "so 'yam oṃkāraḥ pādaśaḥ pravibhajyamāno 'dhimātraṃ mātrām adhikṛtya vartata ity adhimātram",
-      "katham? ātmano ye pādāsta oṃkārasya mātrāḥ",
+      "katham ātmano ye pādāsta oṃkārasya mātrāḥ",
       "jāgaritasthāno vaiśvānaro yaḥ sa oṃkārasyākāraḥ prathamā mātrā",
       "svapnasthānas taijaso yaḥ sa oṃkārasyokāro dvitīyā mātrā",
       "suṣuptasthānaḥ prājño yaḥ sa oṃkārasya makāras tṛtīyā mātrā",
@@ -3180,7 +3180,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "mitrādyaiḥ saha saṃmantrya tadeva mantraṇaṃ pratibuddhau na prapadyate",
       "tenāvidyāviṣaye śāśvataṃ nityaṃ nāsti vai",
       "teṣāṃ heyādīnāmanyatra vijñeyātparamārthasatyaṃ vijñeyaṃ brahmaikaṃ varjayitvā, upalbhanamupalambho 'vidyākalpanāmātram",
-      "yasmādbhedanimnā bhedānuyāyinaḥ saṃsārānugā ityarthaḥ ; ke? pṛdagvādāḥ pṛthaṅnānā vastvityevaṃ vadanaṃ yeṣāṃ te pṛthagvādā dvaitina ityarthaḥ, tasmātte kṛpaṇāḥ kṣudrāḥ smṛtāḥ; yasmādvaiśāradyaṃ viśuddhirnāsti teṣāṃ bhede vicaratāṃ dvaitamārge 'vidyākalpite sarvadā vartamānānāmityarthaḥ"
+      "yasmādbhedanimnā bhedānuyāyinaḥ saṃsārānugā ityarthaḥ ; ke pṛdagvādāḥ pṛthaṅnānā vastvityevaṃ vadanaṃ yeṣāṃ te pṛthagvādā dvaitina ityarthaḥ, tasmātte kṛpaṇāḥ kṣudrāḥ smṛtāḥ; yasmādvaiśāradyaṃ viśuddhirnāsti teṣāṃ bhede vicaratāṃ dvaitamārge 'vidyākalpite sarvadā vartamānānāmityarthaḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/1_veda/4_upa/agsas_4u.htm"
   },
@@ -3204,7 +3204,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "tapasā brahma vijijñāsasva ityādiśruteḥ tapa ādi vidyotpattisādhanaṃ gurūpāsanādi ca karma avidyātmakatvādavidyocyate tena vidyāmutpādya mṛtyuṃ kāmamatitarati",
       "taṃ sthānakaraṇadevatotpattibījabhūtaṃ puruṣaṃ prathamotpāditaṃ piṇḍamātmānamaśanāyāpipāsābhyāmanvavārjadanugamitavānsaṃyojitavānityatheḥ",
       "anyo 'pi sama ātmā brahmāsmītyevaṃ vidyāt iti",
-      "na pratyakṣeṇa nāpyanumānena jñāyate cet kathamucyate sa ma ātmeti vidyāt iti? kathaṃ vā śrotā mantetyādi?",
+      "na pratyakṣeṇa nāpyanumānena jñāyate cet kathamucyate sa ma ātmeti vidyāt iti kathaṃ vā śrotā mantetyādi",
       "tathā ca asti nāstītyādyāśca yāvanto vāṅmanasayorbhedā yatraikaṃ bhavanti, tadviṣayāyā nityāyā dṛṣṭernirviśeṣāyāḥ asti nāsti, ekaṃ nānā, guṇavadaguṇam, jānāti na jānāti, kriyāvadakriyam phalavadaphalam, sabījaṃ nirbījam, sukhaṃ duḥkham, madhyamamadhyam, śūnyamaśūnyam, paro 'hamanya iti vā saravavākpratyayāgocare svarūpe yo vikalpayitumicchati, sa nūnaṃ khamati carmavadveṣṭayitumicchati, sopānamiva ca padbhyāmāroḍhum jale khe ca mīnānāṃ vayasāṃ ca padaṃ didṛkṣate",
       "brūhi kena prakāreṇa tamahaṃ sa ma ātmeti vidyām",
       "yāvadayamevaṃ yathoktamimamātmānaṃ na vetti tāvadayaṃ bāhyānityadṛṣṭilakṣaṇamupādhimātmatvenopetya avidyayā upādhidharmānātmano manyamāno brahmādistambaparyanteṣu devatiryaṅnarasthāneṣu punaḥ punarāvartamāno 'vidyākāmakarmavaśātsaṃsarati",
@@ -3230,8 +3230,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "sa hovāca -- namo vayaṃ brahmiṣṭhāya kurmo gokāmā eva vayaṃ sma iti",
       "yo vai tat kāpya sūtraṃ vidyāt taṃ cāntaryāmiṇam iti sa brahmavit sa lokavit sa devavit sa vedavit sa ātmavit sa sarvavit",
       "sā hovaca -- namas te 'stu yājñavalkya yo ma etaṃ vyavoco 'parasmai dhārayasveti pṛccha gārgīti",
-      "BrhUp BrhUp BrhUp",
-      "om iti hovāca",
+      "oṃ iti hovāca",
       "pṛthivy eva yasyāyatanam agnir loko mano jyotir yo vai taṃ puruṣaṃ vidyāt sarvasyātmanaḥ parāyaṇaṃ sa vai veditā syāt",
       "kāma eva yasyāyatanaṃ hṛdayaṃ loko mano jyotir yo vai taṃ puruṣaṃ vidyāt sarvasyātmanaḥ parāyaṇaṃ sa vai veditā syāt",
       "rūpāṇy eva yasyāyatanaṃ cakṣur loko mano jyotir yo vai taṃ puruṣaṃ vidyāt sarvasyātmanaḥ parāyaṇaṃ sa vai veditā syāt",
@@ -3243,13 +3242,9 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "janako ha vaidehaḥ kūrcād upāvasarpann uvāca -- namas te 'stu yājñavalkya",
       "namas te 'stu",
       "taṃ vidyākarmaṇī samanvārabhete pūrvaprajñā ca",
-      "BrhUp BrhUp BrhUp BrhUp",
       "andhaṃ tamaḥ praviśanti ye 'vidyām upāsate",
       "tato bhūya iva te tamo ya u vidyāyāṃ ratāḥ",
-      "BrhUp BrhUp BrhUp BrhUp",
-      "om iti hovāca vyajñāsiṣṭeti",
-      "BrhUp BrhUp BrhUp BrhUp BrhUp",
-      "BrhUp BrhUp BrhUp BrhUp BrhUp",
+      "oṃ iti hovāca vyajñāsiṣṭeti",
       "svāhākāro vaṣaṭkāro hantakāraḥ svadhākāraḥ",
       "svāhākāraṃ ca vaṣaṭkāraṃ ca",
       "gāyatrīm eva sāvitrīm ānubrūyāt",
@@ -3279,7 +3274,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "ato 'smātkriyākārakaphalabhedasvarūpād etāvadidamiti sādhyasādhanarūpādviraktasya kāmādidoṣakarmabījabhūtāvidyānivṛttaye rajjvāmiva sarpavijñānāpanayāya brahmavidyā ārabhyate",
       "tathā ca mantraḥ- aditirdyairaditirantarikṣamaditirmātā sa pitā ityādiḥ",
       "vidyāprakaratvāccāsya",
-      "mervādijñānavatparamātmajñāne prayojanābhāvādayuktamiti cet? na, brahmavidāpnoti param brahmavidāpnoti param bhidyate hṛdayagranthiḥ iti phalaśravaṇāt, saṃsārabījāvidyādidoṣanivṛttidarśanācca",
+      "mervādijñānavatparamātmajñāne prayojanābhāvādayuktamiti cet na, brahmavidāpnoti param brahmavidāpnoti param bhidyate hṛdayagranthiḥ iti phalaśravaṇāt, saṃsārabījāvidyādidoṣanivṛttidarśanācca",
       "yathā svargakāmādidoṣavato darśapūrṇamāsādīni kāmyāni karmāṇi vihitāni tathā sarvānarthabījāvidyādidoṣavatastajjaniteṣṭāniṣṭaprāptiparihārarāgadveṣādidoṣavataśca tatpreritāviśeṣapravṛtteriṣṭāniṣṭaprāptiparihārārthino nityāni karmāṇi vidhīyante, na kevalaṃ śāstranimittānyeva",
       "avyākṛtāttu yatparaṃ paramātmākhyaṃ vidyāviṣayam anāmarūpakarmātmakam neti neti iti itarapratyākhyānenopasaṃhariṣyati pṛthak",
       "prāṇo bṛhatī prāṇa ṛca ityeva vidyāt iti śrutyantarāt",
@@ -3292,13 +3287,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "neti neti asthūlam ekamevādvitīyam | aśanāyādyatītaḥ ityevamādivākyānām upāsyātmasvarūpaviśeṣasamarpaṇenopayogaḥṣa phalaṃ ca mokṣo 'vidyānivṛttirvā",
       "evamihāpyātmano 'lābho 'vidyāmātravyavadhānam",
       "tathehāpyabrahmatvamasarvatvaṃ cāvidyākṛtameva nivartyatāṃ brahmavidyayā",
-      "brahmaṇyavidyānupapattiriti cet? na, brahmaṇi vidyāvidhānāt",
+      "brahmaṇyavidyānupapattiriti cet na, brahmaṇi vidyāvidhānāt",
       "bhavatvevaṃ nāvidyākartṛ bhrāntaṃ ca brahma",
       "kiṃntu naivābrahmāvidyākartā cetano bhrānto 'nya iṣyate",
       "puṇyaṃ vai puṇyena karmaṇā bhavati | taṃ vidyākarmaṇī samanvārabhete ityevamādiśrutismṛtinyāyebhyaḥ parasmādvilakṣaṇo 'nyaḥ saṃsāryavagamyate",
       "nedānīmaidaṃyugīnānāṃ viśeṣato manuṣyāṇām, alpavīryatvāditi syātkasyacidbuddhiḥ, tadutthāpanāyāha- tadidaṃ prakṛtaṃ brahma yatsarvabhūtānupraviṣṭaṃ dṛṣṭikriyādiliṅgam, etarhyetasminnapi vartamānakāle yaḥ kaścidvyāvṛttabāhyautsukya ātmānamevaivaṃ veda'ahaṃ brahmāsmi'iti apohyopādhijanitabhrāntivijñānādhyāropitānviśeṣān saṃsāradharmānāgandhitamanantaramabāhyaṃ brahyevāhamasmi kevalamiti-so 'vidyākṛtāsarvatvanivṛtterbrahāvijhānādidaṃ sarva bhavati",
-      "brahyāvidyāphalaprāpyau vidhnakaraṇe devādaya īśata iti kā śaḍkā? ityucyate-devādīnprati ṛṇavattvānmartyānām",
-      "na;avidyāpagamamātratvād brahmaprāptiphalasya - yaduktaṃ brahmaprāptiphalaṃ prati devā vighnaṃ kuryuriti, tatra na devānāṃ vighnakaraṇe sāmarthyam;kasmāt? vidyākālānantaritatvād brahmaprāptiphalasya",
+      "brahyāvidyāphalaprāpyau vidhnakaraṇe devādaya īśata iti kā śaḍkā ityucyate-devādīnprati ṛṇavattvānmartyānām",
+      "na;avidyāpagamamātratvād brahmaprāptiphalasya - yaduktaṃ brahmaprāptiphalaṃ prati devā vighnaṃ kuryuriti, tatra na devānāṃ vighnakaraṇe sāmarthyam;kasmāt vidyākālānantaritatvād brahmaprāptiphalasya",
       "brahmavidyāsamakālamevāvidyāmātravyavadhānāpagamācchuktikāyā iva rajatābhāsāyāḥ śuktikātvamityavocāma",
       "na tviha vidyāsamakāla ātmabhūte deśakālanimittānantarite, avasarānupapatteḥ",
       "evaṃ tarhi vidyāpratyayasantatyabhāvād viparītapratyayatatkāryayośca darśanād antya evātmapratyayo 'vidyānivartako na tu pūrva iti",
@@ -3312,7 +3307,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "etasya hyaviduṣo varṇāśramādipravibhāgavato 'dhikṛtasya karmaṇo vidyāsahitasya kevalasya ca śāstroktasya kāryaṃ manuṣyatvādiko brahmānta utkarṣaḥ",
       "sarvāhīyamupaniṣad vidyāvidyāvibhāgapradarśanenaivopakṣīṇā",
       "tac chreyo rūpam atyasṛjata kṣatraṃ, yāny etāni devatrā kṣatrāṇīndro varuṇaḥ somo rudraḥ parjanyo yamo mṛtyur īśāna iti",
-      "kāni punastāni? ityāhatatrābhipiktā eva viśeṣato nirdiśyante-indro devānāṃ rājā, varuṇo yādasām, somo brāhmaṇānām, rudraḥ paśūnām, parjanyo vidyudādīnām, yamaḥ pitṝṇām, mṛtyurogādīnām, īśānobhāsām-ityevamādīni deveṣukṣatrāṇi",
+      "kāni punastāni ityāhatatrābhipiktā eva viśeṣato nirdiśyante-indro devānāṃ rājā, varuṇo yādasām, somo brāhmaṇānām, rudraḥ paśūnām, parjanyo vidyudādīnām, yamaḥ pitṝṇām, mṛtyurogādīnām, īśānobhāsām-ityevamādīni deveṣukṣatrāṇi",
       "yathā ca loke vedo 'nanukto 'nadhītaḥ karmādyavabodhakatvena na bhunakti, anyadvā laukikaṃ kṛṣyādi karmākṛtaṃ svātmanānabhivyañjitam ātmīyaphalapradānena na bhunakti, evamātmā svo lokaḥ svenaiva nityātmasvarūpeṇānabhivyañjito 'vidyādi prahāṇena na bhunaktyeva",
       "tanna, kṛtasya kṣayavattvāt;ityetadāha - yadiha vai saṃsāre 'dbhutavatkaścinmahātmāpi, anevaṃvit-svaṃ lokaṃ yathoktena vidhinā avidvān, mahadbahu aśvamedhādi puṇyaṃ karma iṣṭaphalameva nairantaryeṇa karoti,'anenaivānantyaṃ mama bhaviṣyati'iti, tatkarma hāsyāvidyāvato 'vidyājanitakāmahetutvāt svapnadarśanavibhramodbhūtavibhūtivadantato 'nte phalopabhogasya kṣīyata eva",
       "svātmalokopāsakasya viduṣo vidyāsaṃyogātkarmaiva na kṣīyata ityapare varṣayanti",
@@ -3353,9 +3348,9 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "atastadbrahma vidyāviṣayabhūtaṃ jñāpayitavyaṃ yāthātmyataḥ",
       "tathā kauṣītakināmeva na vācaṃ vijijñāsīta vaktāraṃ vidyāt ityādinā vāgādikaraṇairvyāvṛttasya kartureva veditavyatāṃ darśayati",
       "nāvidyāgocarāsadvastuviṣayamiti na pravartate yathā kāmyeṣu",
-      "vidyāvatāmeva karmādhikāra iti cet? na, brahmaikatvavidyāyāṃ karmādhikāravirodhasyoktatvāt",
+      "vidyāvatāmeva karmādhikāra iti cet na, brahmaikatvavidyāyāṃ karmādhikāravirodhasyoktatvāt",
       "yat kṛṣṇaṃ tenāgnir",
-      "kiṃ punastad yaśaḥ? prāṇā vai yaśo viśvarūpam-prāṇāḥ śrotrādayo vāyavaśca marutaḥ saptadhā teṣu prasṛtā yaśaḥ-ityetadāha mantraḥ, śabdādijñānahetutvāt",
+      "kiṃ punastad yaśaḥ prāṇā vai yaśo viśvarūpam-prāṇāḥ śrotrādayo vāyavaśca marutaḥ saptadhā teṣu prasṛtā yaśaḥ-ityetadāha mantraḥ, śabdādijñānahetutvāt",
       "tasyāsata ṛṣayaḥ sapta tīra iti-prāṇāḥ parispandātmakāḥ, ta eva ca ṛṣayaḥ, prāṇāvetadāha mantraḥ",
       "aupaniṣadaṃmanyā api kecitprakriyāṃ racayanti-mūrtāmūrtarāśirekaḥ, paramātmarāśiruttamaḥ, tābhyāmanyo 'yaṃ madhyamaḥ kila tṛtīyaḥ kartrā bhoktrāvijñānamayena ajātaśatrupratibodhitena saha vidyākarmapūrvaprajñāsamudāyaḥ;prayoktā karmarāśiḥ, prayojyaḥ pūrvokto mūrtāmūrtabhūtarāśiḥ sādhanaṃ ceti",
       "etasmādavidyāviṣayādviraktasya pratyagātmaviṣayabrahmavidyāyāmadhikāraḥ kathaṃ nāma syāditi-tṛtīye 'dhyāye upasaṃhṛtaḥ samasto 'vidyāviṣayaḥ",
@@ -3363,7 +3358,6 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "kecittu brahmavido 'pyeṣaṇāsambandhaṃ varṇayanti, tairbṛhadāraṇyakaṃ na śrutam; putrādyeṣaṇānāmavidvadviṣayatvam; vidyāviṣaye ca- yeṣāṃ no 'yamātmāyaṃ lokaḥ ityataḥ kiṃ prajayā kariṣyāmaḥ ityeṣa vibhāgastairna śrutaḥ śrutyā kṛtaḥ; sarvakriyākārakaphalopamardasvarūpāyāṃ ca vidyāyāṃ satyām, saha kāryeṇāvidyāyā anupapattilakṣaṇaśca virodhastairna vijñātaḥ",
       "vyāsavākyaṃ ca tairna śrutam; karmavidyāsvarūpayorvidyāvidyātmakayoḥ pratikūlavartanaṃ virodhaḥ",
       "evaṃ sarvāsāṃ vidyānāṃ hṛdayam ekāyanam",
-      "yathāyaṃ dṛṣṭāntaḥ, evameva vā are maitreyidaṃ paramātmākhyaṃ mahadbhūtam-yasmānmahato bhūtādavidyayā paricchinnā satī kāryakaraṇopādhisambandhātkhilyamāvamāpannāsi, martyā janmamaraṇāśanāyāpipāsādisaṃsāradharmavatyasi, nāmarūpakāryātmikā-amuṣyānva yāhamiti, sa khilyabhāvastava kāryakaraṇabhūnopādhisamparkabhrāntijanito mahati bhūte svayonau mahāsamudrasyānīye paramātmani ajare 'mare 'bhaye śudve saindhavavanavadekarase prajñānaghane 'nante 'pāre nirantare 'vidyājanitabhrāntimedavarjite praveśitaḥ",
       "tasminpraviṣṭe svayonigraste khilyabhāve 'vidyākṛte bhedabhāve praṇāśite-idamekamadvaitaṃ mahadbhūtam mahacca tad bhūtaṃ ca mahadbhūtaṃ sarvamahattaratvādākāśādikāraṇatvācca",
       "bhūrādayaḥ, sarve praṇā vāgādayaḥ, sarva eta ātmāno jalacandravat pratiśarīrānupraveśino 'vidyākalpitāḥ, sarvaṃ jagadasmin samarpitam",
       "tasmāttatra ya eva śrutyācāryadarśitamārgānusāriṇaḥ, ta evāvidyāyāḥ pāramadhigacchanti",
@@ -3393,7 +3387,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "dṛṣṭaṃ hyanyaśaktitvena nirjñātānāmapi padārthānāṃ viṣadadhyādīnāṃ vidyāmantraśarkarādisaṃyuktānāmanyaviṣaye sāmathyam",
       "yatpunaruktaṃ vidyāmantraśarkarādisaṃyuktaviṣadadadhyādivannityāni kāryāntaramārabhanta iti",
       "nirabhisaṃdheḥ karmaṇo vidyāsaṃyuktasya viśiṣṭakāryāntarārambhe na kaścidvirodhaḥ",
-      "so 'haṃ vidyāsampanno labdhāgamo gandharvāt tvā tvāṃ pṛcchāmi yājñavalkya-kva pārikṣitā abhavantat tvaṃ kiṃ jānāsi? he yājñavalkya'kathaya pṛcchāmi kva pārikṣitā abhavanniti",
+      "so 'haṃ vidyāsampanno labdhāgamo gandharvāt tvā tvāṃ pṛcchāmi yājñavalkya-kva pārikṣitā abhavantat tvaṃ kiṃ jānāsi he yājñavalkya'kathaya pṛcchāmi kva pārikṣitā abhavanniti",
       "vittaiṣaṇāyāśca karmasādhanasya gavāderupādānamanena karma kṛtvā pitṛlokaṃ jeṣyāmīti vidyāsaṃyuktena vā devalokaṃ kevalayā vā hiraṇyagarbhavidyayā daivena vittena devalokam",
       "na ca vidyāvidye ekasya puruṣasya yaha bhavato virodhāttamaḥ prakāśāviva",
       "tasmādātmavido 'vidyāviṣayo 'dhikāro na draṣṭavyaḥ kriyākārakaphalabhedarūpaḥ",
@@ -3402,9 +3396,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "yo vai tat kāpya sūtraṃ vidyāt taṃ cāntaryāmiṇam iti sa brahmavit sa lokavit sa devavit sa vedavit sa ātmavit sa sarvavit",
       "so 'bravīt punargandharvaḥ;sūtratadantargatāntaryāmiṇorvijñānaṃ stūyate-yaḥ kaścid vai tat sūtraṃ he kāpya bavidyād vijānīyāt taṃ cāntaryāmiṇaṃ sūtrāntargataṃ tasyaiva sūtrasya niyantāraṃ vidyāt yaḥ-ityevamuktena prakāreṇa, sa hi brahmavita paramātmavit sa lokāṃśca bhūrādīnantaryāmiṇā niyamyamānāṃllokān vetti, sa devāṃścāgnyādīṃllokino jānāti, vedāṃśca sarvapramāṇabhūtān vetti, bhūtāni ca brahmādīni sūtreṇa dhiyamāṇāni tadantargatenāntaryāmiṇā niyamyamānāni vetti, sa ātmānaṃ ca kartṛtvabhoktṛtvaviśiṣṭaṃ tenaivāntaryāmiṇā niyamyamānaṃ vetti, sarvaṃ ca jagata tathābhūtaṃ vettīti",
       "sā hovaca -- namas te 'stu yājñavalkya yo ma etaṃ vyavoco 'parasmai dhārayasveti pṛccha gārgīti",
-      "BrhUp BrhUp BrhUp",
-      "BrhUpBh BrhUpBh BrhUpBh, punaḥ sā hovāca;namaste 'stvityādi praśnasya durvacatvapradarśanārtham;yo me mamaitaṃ praśnaṃ vyavoco viśeṣaṇāpākṛtavānasi;etasya durvacatve kāraṇam - sūtrameva tāvadagamyamitarairdurvācyam, kimuta tat, yasminnotaṃ ca protaṃ ceti;ato namo 'stu te tubhyam",
-      "om iti hovāca",
+      "punaḥ sā hovāca;namaste 'stvityādi praśnasya durvacatvapradarśanārtham;yo me mamaitaṃ praśnaṃ vyavoco viśeṣaṇāpākṛtavānasi;etasya durvacatve kāraṇam - sūtrameva tāvadagamyamitarairdurvācyam, kimuta tat, yasminnotaṃ ca protaṃ ceti;ato namo 'stu te tubhyam",
+      "oṃ iti hovāca",
       "pṛthivy eva yasyāyatanam agnir loko mano jyotir yo vai taṃ puruṣaṃ vidyāt sarvasyātmanaḥ parāyaṇaṃ sa vai veditā syāt",
       "ya evaṃ viśiṣṭaṃ vai taṃ puruṣaṃ vidyād vijānīyāt sarvasyātmana ādhyātmikasya kāryakaraṇasaṃghātasya ātmanaḥ paramayanaṃ para āśrayastaṃ parāyaṇam",
       "kāma eva yasyāyatanaṃ hṛdayaṃ loko mano jyotir yo vai taṃ puruṣaṃ vidyāt sarvasyātmanaḥ parāyaṇaṃ sa vai veditā syāt",
@@ -3446,22 +3439,21 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "te ete vidyāvidyākārye sarvātmabhāvaḥ paricchinnātmabhāvaśca",
       "vidyāyāśca kāryaṃ sarvamātmabhāvaḥ pradarśito 'vidyāyā viparyeṇa",
       "sā cāvidyā nā'tmanaḥ svābhāviko dharmo yasmādvidyāyāmutkṛṣyamāṇāyāṃ svayamapacīyamānā satī kāṣṭhāṃ gatāyāṃ vidyāyāṃpariniṣṭhite sarvātmabhāve sarvātmanā nivartate rajjvāmiva sarpajñānaṃ rajjuniścaye",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh, idānīṃ yo 'sau sarvātmabhāvo mokṣo vidyāphalaṃ kriyākārakaphalaśūnyaṃ sa pratyakṣato nirdiśyate yatrāvidyākāmakarmāṇi na santi",
+      "idānīṃ yo 'sau sarvātmabhāvo mokṣo vidyāphalaṃ kriyākārakaphalaśūnyaṃ sa pratyakṣato nirdiśyate yatrāvidyākāmakarmāṇi na santi",
       "kiñca, abhayam-bhayaṃ hi nāmāvidyākāryam, 'avidyayā bhayaṃ manyate' iti hyuttkam",
       "tatkāryadvāreṇa kāraṇapratiṣedho 'yam; abhayaṃ rūpamityāvidyāvarjitamityetat",
       "tadetad vidyāphalaṃ sarvatmabhāvaḥ, tadetaditacchandāpahatapāpmābhayaṃ rūpam--sarvasaṃsāradharmavarjitam, ate 'bhayaṃ rūpametat",
       "tatra cāvidyāyā yadā pravivikto bhavati tadā sarveṇaikatvamevāsya bhavati",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh, prakṛtaḥ svayañjyotirātmāvidyākāmakarmavinirmukta ityuktam",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh, yatra punaḥ sāvidyā suṣupte vastvantarapratyupasthāpikā śāntā tenānyatvenāvidyāpravibhaktasya vastuno 'bhāvātkena kaṃ paśyejjighredvijānīyādvā",
+      "prakṛtaḥ svayañjyotirātmāvidyākāmakarmavinirmukta ityuktam",
+      "yatra punaḥ sāvidyā suṣupte vastvantarapratyupasthāpikā śāntā tenānyatvenāvidyāpravibhaktasya vastuno 'bhāvātkena kaṃ paśyejjighredvijānīyādvā",
       "punaścāvidyākāryaṃ svapna eva dhnantovetyādinā pradarśitam",
       "tathā vidyāyāśca kāryaṃ pradarśitaṃ sarvatmabhāvaḥ svapna eva pratyakṣataḥ sarvo 'smīti manyate so 'sya paramo loka iti",
       "eṣa vidyāyā viṣayaḥ",
       "te caite mokṣabandhane sahetuke saprapañce nirdiṣṭe vidyāvidyākārye tatsarvaṃ dṛṣṭāntabhūtameveti taddārṣṭāntikasthānīye mokṣahandhane sahetuke kāmapraśnārthabhūte tvayā vattkavye iti punaḥ parthanuyuṅttke janako 'ta ūrdhvaṃ vimokṣāyaiva brūhīti",
       "taṃ vidyākarmaṇī samanvārabhete pūrvaprajñā ca",
-      "BrhUp BrhUp BrhUp BrhUp",
       "ucyate-taṃ paralokāya gacchantamātmānaṃ vidyākarmaṇī vidyā ca karma ca vidyākarmaṇī vidyā sravaprakārā vihitā pratiṣiddhā cāvihitāpratiṣiddhā ca",
       "tasmādetattrayaṃ śākaṭikasambhārasthānīyaṃ paralokapathyadana vidyākarmapūrvaprajñākhyam",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh, evaṃ vidyādisambārasamphṛto dehāntaraṃ pratipadyamāno muktvā pūrvaṃ dehaṃ pakṣīva vṛkṣāntaraṃ dehāntaraṃ pratipadyate",
+      "evaṃ vidyādisambārasamphṛto dehāntaraṃ pratipadyamāno muktvā pūrvaṃ dehaṃ pakṣīva vṛkṣāntaraṃ dehāntaraṃ pratipadyate",
       "tatra vāsanā pūrvaprajñākhyā vidyākarmatantrā jalūkavatsaṃtataiva svapnakāla iva karmakṛtaṃ dehāddehāntaramārabhate hṛdayasyaiva punardehāntarārambhe dehāntaraṃ pūrvāśrayaṃ vimuñcatītyetasminnarthe dṛṣṭānta upādīyate-tattatra dehāntarasañcāra idaṃ nidarśanam",
       "atho apyanye bandhamokṣakuśalāḥ khalvāhuḥ-satyaṃ kāmādipūrvake puṇyāpuṇye śarīragrahaṇakāraṇaṃ tathāpi kāmaprayukto hi puruṣaḥ puṇyapuṇye karmaṇī upacinoti kāmaprahāṇe tu karma vidyāmānamapi puṇyapuṇyepacayakaraṃ na bhavati",
       "tasmātkāmamaya evāyaṃ puruṣo yadanyamayatvaṃ tadakāraṇaṃ vidyānamapītyapto 'vadhārayati kāmamaya eveti",
@@ -3473,18 +3465,17 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "saṃsārahetuśca vidyākarmapūrvaprajñā varṇitā",
       "tasyaiva dṛḍhīkaraṇāya mantra udāhriyate ślokaśabdavācyaḥ- tattasminnevārtha eṣa śloko mantro bhavati",
       "idānīṃ śrutiḥ svayamevā'ha vidyāniṣkriyārthaṃ janakenaivamuktamiti",
-      "kathaṃ? so 'hamovaṃ vimokṣitastvayā bhagavate tubhyaṃ vidyāniṣkriyārthaṃ sahasraṃ dadāmīti haiva kilovācoktavāñjanako vaidehaḥ",
+      "kathaṃ so 'hamovaṃ vimokṣitastvayā bhagavate tubhyaṃ vidyāniṣkriyārthaṃ sahasraṃ dadāmīti haiva kilovācoktavāñjanako vaidehaḥ",
       "anuvedanaṃ nāma vidyāyāḥ paripākāpekṣayā phalāvasānatāniṣṭhā prāptiḥ",
       "andhaṃ tamaḥ praviśanti ye 'vidyām upāsate",
       "tato bhūya iva te tamo ya u vidyāyāṃ ratāḥ",
-      "BrhUp BrhUp BrhUp BrhUp",
       "ye 'vidyāṃ vidyāto 'nyāṃ sādhyasādhanalakṣaṇamupāsate karmānuvartanta ityarthaḥ",
       "ya u vidyāyāmavidyāvastupratipādikāyāṃ karmārthāyāṃ trayyāmeva vidyāyāṃ ratā abhiratāḥ vidhipratiṣedhapara eva vedo nānyo 'stītyupaniṣadarthānapekṣiṇa ityarthaḥ",
       "etaduktaṃ bhavati yo 'yaṃ vijñānamayaḥ prāṇeṣvityādinā vākyena pratipāditaḥ svayañjyotirātmā sa eṣa kāmakarmāvidyānāmanātmadharmatvapratidāpādanadvāreṇa mokṣitaḥ paramātmabhāvamāpāditaḥ para evāyaṃ nānya ityeṣa sa sākṣānmahānaja ātmetyuktaḥ",
       "kṛtsnasya ca karmaphalasya vidyāphale 'ntarbhāvāt",
       "yasmāccaivaṃ pūrvoktaviśeṣaṇastasmasmādbhayavarjitaḥ bhayaṃ ca hi nāmāvidyākāryaṃ tatkāryapritiṣedhena bhāvavikārapratiṣedhena cāvidyāyāḥ pratiṣedhaḥ siddho veditavyaḥ",
       "evaṃ sarvāsāṃ vidyānāṃ hṛdayam ekāyanam",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh, sarvakāryapralaye vidyānimitte saindhavaghanavadanantaro 'vāhyaḥ kṛtsnaḥ prajñānadhana eka ātmāvatiṣṭhate",
+      "sarvakāryapralaye vidyānimitte saindhavaghanavadanantaro 'vāhyaḥ kṛtsnaḥ prajñānadhana eka ātmāvatiṣṭhate",
       "mokṣamekaṃ varjayitvānyasyāvidyāviṣayatvāta",
       "brahma svayaṃbhu brahmaṇe nama oṃmiti"
     ],
@@ -3504,22 +3495,20 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "yathāhiṃsansarvabhūtānyanyatra tīrthebhya iti hiṃsā sarvabhūtaviṣayotsargeṇa nivāritā tīrthe viśiṣṭaviṣaye jyotiṣṭomādāvanujñāyate",
       "yadyapi brahmātmādiśabdā brahmaṇo vācakāstathāpi śrutiprāmāṇyādbrahmaṇo nediṣṭhamabhidhānamoṅkāraḥ",
       "yathā viṣṇvaṅgāṅkitāyāṃ śilādipratimāyāṃ viṣṇuṃ loka evam",
-      "om iti hovāca vyajñāsiṣṭeti",
-      "BrhUp BrhUp BrhUp BrhUp BrhUp",
-      "BrhUp BrhUp BrhUp BrhUp BrhUp",
+      "oṃ iti hovāca vyajñāsiṣṭeti",
       "ato vidyānurūpaṃ phalaṃ yuktam",
       "svāhākāro vaṣaṭkāro hantakāraḥ svadhākāraḥ",
       "svāhākāraṃ ca vaṣaṭkāraṃ ca",
       "sarvacchandasāṃ hi gāyatrīcchandaḥ pradhānabhūtam",
       "gāyatryā brāhmaṇamasṛjata triṣṭubhā rājanyaṃ jagatyā vaiśyamati dvijottamasya dvitīyaṃ janma gāyatrīnimittam",
       "tacca brāhmaṇatvaṃ gāyatrījanmamūlamato vaktavyaṃ gāyatryāḥ satattvam",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh BrhUpBh, tadarco yajūṃsi sāmānīti trayīvidyānāmākṣarāṇyetānyapyaṣṭāveva tathaivāṣṭākṣaraṃ ha vā ekaṃ gāyatryai padaṃ dvitīyametadu haivāsyā etadṛgyajuḥsāmalakṣaṇamaṣṭākṣaratvasāmānyādeva",
+      "tadarco yajūṃsi sāmānīti trayīvidyānāmākṣarāṇyetānyapyaṣṭāveva tathaivāṣṭākṣaraṃ ha vā ekaṃ gāyatryai padaṃ dvitīyametadu haivāsyā etadṛgyajuḥsāmalakṣaṇamaṣṭākṣaratvasāmānyādeva",
       "gāyatrīm eva sāvitrīm ānubrūyāt",
       "na tathā kuryānna tathā vidyādyatta āhurmṛṣaiva tat",
       "kiṃ tarhi gāyatrīmeva sāvitrīmanubrūyāt",
       "yasmātprāṇo gāyatrītyuktam",
       "kiñcedaṃ prāsaṅgikamuktvā gāyatrīvidaṃ stauti-yadi ha vā apyevaṃvidbahviva na hi tasya sarvātmano bahu nāmāsti kicitsarvātmakatvādviduṣaḥ pratigṛhṇāti na haiva tatpratigrahajātaṃ gāyatryā ekañcanaikamapi padaṃ prati paryāptam",
-      "BrhUpBh BrhUpBh BrhUpBh BrhUpBh BrhUpBh, sa ya imāṃsrīnsa yo gāyatrīvidimānbhūrādīṃsrīngo 'śvādidhanapūrṇāṃllokānpratigṛhṇīyātsa pratigraho 'syā gāyatryā etatprathamaṃ padaṃ yadvyākhyātamāpnuyātprathamapadavijñānaphalaṃ tena bhuktaṃ syānna tvadhikadoṣotpādakaḥ sa pratigrahaḥ",
+      "sa ya imāṃsrīnsa yo gāyatrīvidimānbhūrādīṃsrīngo 'śvādidhanapūrṇāṃllokānpratigṛhṇīyātsa pratigraho 'syā gāyatryā etatprathamaṃ padaṃ yadvyākhyātamāpnuyātprathamapadavijñānaphalaṃ tena bhuktaṃ syānna tvadhikadoṣotpādakaḥ sa pratigrahaḥ",
       "gāyatrīvijñānastutaye kalpyate",
       "namas te turīyāya darśatāya padāya parorajase",
       "kau'sau mantra ityāha-he gāyatryasi bhavasi trailokyapādenaikapadī trayīvidyārūpeṇa dvitīyena dvipadī",
@@ -3543,7 +3532,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 2034,
     "mantraVerses": [
       "oṃ prāṇo gāyatrītyuktam",
-      "om iti hovāca",
+      "oṃ iti hovāca",
       "tatrāpi kevalena karmaṇā pitṛloko vidyayā vidyāsaṃyuktena ca karmaṇā devaloka ityuktam",
       "sa rājā pūrvameva tasya vidyābhimānagarvaṃ śrutvā vinetavyo 'yamiti matvā tamudīkṣyotprekṣyā'gatamātramevābhyuvādābhyuktavānkumārā saṃbodhya",
       "pratyāhetara oṃmiti bāḍhamanuśiṣṭo 'smi pṛccha yadi saṃśayaste",
@@ -3579,7 +3568,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "ato 'smātkriyākārakaphalabhedasvarūpād etāvadidamiti sādhyasādhanarūpādviraktasya kāmādidoṣakarmabījabhūtāvidyānivṛttaye rajjvāmiva sarpavijñānāpanayāya brahmavidyā ārabhyate",
       "tathā ca mantraḥ- aditirdyairaditirantarikṣamaditirmātā sa pitā ityādiḥ",
       "vidyāprakaratvāccāsya",
-      "mervādijñānavatparamātmajñāne prayojanābhāvādayuktamiti cet? na, brahmavidāpnoti param brahmavidāpnoti param bhidyate hṛdayagranthiḥ iti phalaśravaṇāt, saṃsārabījāvidyādidoṣanivṛttidarśanācca",
+      "mervādijñānavatparamātmajñāne prayojanābhāvādayuktamiti cet na, brahmavidāpnoti param brahmavidāpnoti param bhidyate hṛdayagranthiḥ iti phalaśravaṇāt, saṃsārabījāvidyādidoṣanivṛttidarśanācca",
       "yathā svargakāmādidoṣavato darśapūrṇamāsādīni kāmyāni karmāṇi vihitāni tathā sarvānarthabījāvidyādidoṣavatastajjaniteṣṭāniṣṭaprāptiparihārarāgadveṣādidoṣavataśca tatpreritāviśeṣapravṛtteriṣṭāniṣṭaprāptiparihārārthino nityāni karmāṇi vidhīyante, na kevalaṃ śāstranimittānyeva",
       "avyākṛtāttu yatparaṃ paramātmākhyaṃ vidyāviṣayam anāmarūpakarmātmakam neti neti iti itarapratyākhyānenopasaṃhariṣyati pṛthak",
       "prāṇo bṛhatī prāṇa ṛca ityeva vidyāt iti śrutyantarāt",
@@ -3592,13 +3581,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "neti neti asthūlam ekamevādvitīyam | aśanāyādyatītaḥ ityevamādivākyānām upāsyātmasvarūpaviśeṣasamarpaṇenopayogaḥṣa phalaṃ ca mokṣo 'vidyānivṛttirvā",
       "evamihāpyātmano 'lābho 'vidyāmātravyavadhānam",
       "tathehāpyabrahmatvamasarvatvaṃ cāvidyākṛtameva nivartyatāṃ brahmavidyayā",
-      "brahmaṇyavidyānupapattiriti cet? na, brahmaṇi vidyāvidhānāt",
+      "brahmaṇyavidyānupapattiriti cet na, brahmaṇi vidyāvidhānāt",
       "bhavatvevaṃ nāvidyākartṛ bhrāntaṃ ca brahma",
       "kiṃntu naivābrahmāvidyākartā cetano bhrānto 'nya iṣyate",
       "puṇyaṃ vai puṇyena karmaṇā bhavati | taṃ vidyākarmaṇī samanvārabhete ityevamādiśrutismṛtinyāyebhyaḥ parasmādvilakṣaṇo 'nyaḥ saṃsāryavagamyate",
       "nedānīmaidaṃyugīnānāṃ viśeṣato manuṣyāṇām, alpavīryatvāditi syātkasyacidbuddhiḥ, tadutthāpanāyāha- tadidaṃ prakṛtaṃ brahma yatsarvabhūtānupraviṣṭaṃ dṛṣṭikriyādiliṅgam, etarhyetasminnapi vartamānakāle yaḥ kaścidvyāvṛttabāhyautsukya ātmānamevaivaṃ veda'ahaṃ brahmāsmi'iti apohyopādhijanitabhrāntivijñānādhyāropitānviśeṣān saṃsāradharmānāgandhitamanantaramabāhyaṃ brahyevāhamasmi kevalamiti-so 'vidyākṛtāsarvatvanivṛtterbrahāvijhānādidaṃ sarva bhavati",
-      "brahyāvidyāphalaprāpyau vidhnakaraṇe devādaya īśata iti kā śaḍkā? ityucyate-devādīnprati ṛṇavattvānmartyānām",
-      "na;avidyāpagamamātratvād brahmaprāptiphalasya - yaduktaṃ brahmaprāptiphalaṃ prati devā vighnaṃ kuryuriti, tatra na devānāṃ vighnakaraṇe sāmarthyam;kasmāt? vidyākālānantaritatvād brahmaprāptiphalasya",
+      "brahyāvidyāphalaprāpyau vidhnakaraṇe devādaya īśata iti kā śaḍkā ityucyate-devādīnprati ṛṇavattvānmartyānām",
+      "na;avidyāpagamamātratvād brahmaprāptiphalasya - yaduktaṃ brahmaprāptiphalaṃ prati devā vighnaṃ kuryuriti, tatra na devānāṃ vighnakaraṇe sāmarthyam;kasmāt vidyākālānantaritatvād brahmaprāptiphalasya",
       "brahmavidyāsamakālamevāvidyāmātravyavadhānāpagamācchuktikāyā iva rajatābhāsāyāḥ śuktikātvamityavocāma",
       "na tviha vidyāsamakāla ātmabhūte deśakālanimittānantarite, avasarānupapatteḥ",
       "evaṃ tarhi vidyāpratyayasantatyabhāvād viparītapratyayatatkāryayośca darśanād antya evātmapratyayo 'vidyānivartako na tu pūrva iti",
@@ -3612,7 +3601,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "etasya hyaviduṣo varṇāśramādipravibhāgavato 'dhikṛtasya karmaṇo vidyāsahitasya kevalasya ca śāstroktasya kāryaṃ manuṣyatvādiko brahmānta utkarṣaḥ",
       "sarvāhīyamupaniṣad vidyāvidyāvibhāgapradarśanenaivopakṣīṇā",
       "tac chreyo rūpam atyasṛjata kṣatraṃ, yāny etāni devatrā kṣatrāṇīndro varuṇaḥ somo rudraḥ parjanyo yamo mṛtyur īśāna iti",
-      "kāni punastāni? ityāhatatrābhipiktā eva viśeṣato nirdiśyante-indro devānāṃ rājā, varuṇo yādasām, somo brāhmaṇānām, rudraḥ paśūnām, parjanyo vidyudādīnām, yamaḥ pitṝṇām, mṛtyurogādīnām, īśānobhāsām-ityevamādīni deveṣukṣatrāṇi",
+      "kāni punastāni ityāhatatrābhipiktā eva viśeṣato nirdiśyante-indro devānāṃ rājā, varuṇo yādasām, somo brāhmaṇānām, rudraḥ paśūnām, parjanyo vidyudādīnām, yamaḥ pitṝṇām, mṛtyurogādīnām, īśānobhāsām-ityevamādīni deveṣukṣatrāṇi",
       "yathā ca loke vedo 'nanukto 'nadhītaḥ karmādyavabodhakatvena na bhunakti, anyadvā laukikaṃ kṛṣyādi karmākṛtaṃ svātmanānabhivyañjitam ātmīyaphalapradānena na bhunakti, evamātmā svo lokaḥ svenaiva nityātmasvarūpeṇānabhivyañjito 'vidyādi prahāṇena na bhunaktyeva",
       "tanna, kṛtasya kṣayavattvāt;ityetadāha - yadiha vai saṃsāre 'dbhutavatkaścinmahātmāpi, anevaṃvit-svaṃ lokaṃ yathoktena vidhinā avidvān, mahadbahu aśvamedhādi puṇyaṃ karma iṣṭaphalameva nairantaryeṇa karoti,'anenaivānantyaṃ mama bhaviṣyati'iti, tatkarma hāsyāvidyāvato 'vidyājanitakāmahetutvāt svapnadarśanavibhramodbhūtavibhūtivadantato 'nte phalopabhogasya kṣīyata eva",
       "svātmalokopāsakasya viduṣo vidyāsaṃyogātkarmaiva na kṣīyata ityapare varṣayanti",
@@ -3643,16 +3632,16 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "subcorpusPath": "1_sanskr/1_veda/4_upa/chup___u.htm",
     "totalLines": 3859,
     "mantraVerses": [
-      "om ity etad akṣaram udgītham upāsīta",
-      "om iti hy udgāyati",
-      "om ity etad akṣaram udgīthaḥ",
-      "tad etan mithunam om ity etasminn akṣare saṃsṛjyate",
-      "yad dhi kiṃcānujānāty om ity eva tad āha",
-      "om ity āśrāvayati",
-      "om iti śaṃsati",
-      "om ity udgāyati",
-      "yadā vā ṛcam āpnoty om ity evātisvarati evaṃ sāmaivaṃ yajuḥ",
-      "om iti hy eṣa svarann eti",
+      "oṃ ity etad akṣaram udgītham upāsīta",
+      "oṃ iti hy udgāyati",
+      "oṃ ity etad akṣaram udgīthaḥ",
+      "tad etan mithunam oṃ ity etasminn akṣare saṃsṛjyate",
+      "yad dhi kiṃcānujānāty oṃ ity eva tad āha",
+      "oṃ ity āśrāvayati",
+      "oṃ iti śaṃsati",
+      "oṃ ity udgāyati",
+      "yadā vā ṛcam āpnoty oṃ ity evātisvarati evaṃ sāmaivaṃ yajuḥ",
+      "oṃ iti hy eṣa svarann eti",
       "atha yan nīlaṃ paraḥkṛṣṇaṃ tat sāma",
       "atha yan nīlaṃ paraḥkṛṣṇaṃ tad amaḥ",
       "oṃ pibā",
@@ -3662,21 +3651,17 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "tebhyo 'bhitaptebhya oṃkāraḥ saṃprāsravat",
       "tad yathā śaṅkunā sarvāṇi parṇāni saṃtṛṇṇāny evam oṃkāreṇa sarvā vāk saṃtṛṇṇā",
       "oṃkāra evedaṃ sarvam oṃkāra eva idaṃ sarvam",
-      "ChUp ChUp",
       "sa yas taṃ na vidyāt kathaṃ kuryāt",
       "namo 'gnaye pṛthivīkṣite lokakṣite",
       "tad vā etad yad etad ādityasya kṛṣṇaṃ rūpam",
-      "ChUp ChUp ChUp",
       "tad vā etad yad etad ādityasya paraḥkṛṣṇaṃ rūpam",
-      "ChUp ChUp ChUp",
       "yā vai sā gāyatrīyaṃ vāva sā yeyaṃ pṛthivī",
       "sa etāṃ trayīṃ vidyām abhyatapat",
       "evam eṣāṃ lokānām āsāṃ devatānām asyās trayyā vidyāyā vīryeṇa yajñasya viriṣṭaṃ saṃdadhāti",
       "sa yadi striyaṃ paśyet samṛddhaṃ karmeti vidyāt",
-      "ChUp ChUp ChUp ChUp ChUp",
       "athānu kim anu śiṣṭho 'vocathā yo hīmāni na vidyāt",
       "yat kṛṣṇaṃ tad annasya",
-      "sa om iti vā hod vā mīyate"
+      "sa oṃ iti vā hod vā mīyate"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/1_veda/4_upa/chup___u.htm"
   },
@@ -3690,19 +3675,19 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "subcorpusPath": "1_sanskr/1_veda/4_upa/chupsb_u.htm",
     "totalLines": 13131,
     "mantraVerses": [
-      "om ity etad akṣaram udgītham upāsīta",
-      "om iti hy udgāyati",
-      "om ity etad akṣaram udgīthaḥ",
-      "tad etan mithunam om ity etasminn akṣare saṃsṛjyate",
-      "yad dhi kiṃcānujānāty om ity eva tad āha",
-      "om ity āśrāvayati",
-      "om iti śaṃsati",
-      "om ity udgāyati",
+      "oṃ ity etad akṣaram udgītham upāsīta",
+      "oṃ iti hy udgāyati",
+      "oṃ ity etad akṣaram udgīthaḥ",
+      "tad etan mithunam oṃ ity etasminn akṣare saṃsṛjyate",
+      "yad dhi kiṃcānujānāty oṃ ity eva tad āha",
+      "oṃ ity āśrāvayati",
+      "oṃ iti śaṃsati",
+      "oṃ ity udgāyati",
       "kathaṃ, tenākṣareṇa prakṛteneyamṛgvedādilakṣaṇā trayī vidyā trayīvidyāvihitaṃ karmetyarthaḥ",
       "yasmānnānā tu vidyā cāvidyā ca bhinne hi vidyāvidye",
       "tasyāpi kevalasyā'haraṇāsambhavājjotiṣṭomādyāhṛtavanta ityabhiprāyaḥ",
-      "yadā vā ṛcam āpnoty om ity evātisvarati evaṃ sāmaivaṃ yajuḥ",
-      "om iti hy eṣa svarann eti",
+      "yadā vā ṛcam āpnoty oṃ ity evātisvarati evaṃ sāmaivaṃ yajuḥ",
+      "oṃ iti hy eṣa svarann eti",
       "atha yan nīlaṃ paraḥkṛṣṇaṃ tat sāma",
       "atha yadāditye nīlaṃ paraḥ kṛṣṇaṃ paro 'tiśayena kārṣṇyaṃ tatsāma",
       "atha yan nīlaṃ paraḥkṛṣṇaṃ tad amaḥ",
@@ -3713,7 +3698,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "oṃ devo varuṇaḥ prajāpatiḥ savitā'nnam ihā'harat",
       "yat kiṃca vāco hum iti sa hiṅkāraḥ",
       "tasminn imāni sarvāṇi bhūtāny anvāyattānīti vidyāt",
-      "ChUpBh ChUpBh, tasminnāditye 'vayavavibhāgaśa imāni vakṣyamāṇāni sarvāmi bhūtānyanvāyattānyanugatānyādityamupajīvyatveneti vidyāt",
+      "tasminnāditye 'vayavavibhāgaśa imāni vakṣyamāṇāni sarvāmi bhūtānyanvāyattānyanugatānyādityamupajīvyatveneti vidyāt",
       "agnyādisāmna ānantaryaṃ trayīvidyāyā agnyādikāryatvaśruteḥ",
       "trayīvidyādidṛṣṭyā hiṅkārādisāmabhaktaya upāsyāḥ",
       "yāni pañcadhā pañcaprakāreṇa hiṅkārādivibhāgaiḥ proktāni trīṇi trīṇi trayīvidyādīni tebhyaḥ pañcatrikebhyo jyāyo mahattaraṃ paraṃ ca vyatiriktamanyadvastvantaraṃ nāsti na vidyata ityarthaḥ",
@@ -3722,16 +3707,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "tebhyo 'bhitaptebhya oṃkāraḥ saṃprāsravat",
       "tad yathā śaṅkunā sarvāṇi parṇāni saṃtṛṇṇāny evam oṃkāreṇa sarvā vāk saṃtṛṇṇā",
       "oṃkāra evedaṃ sarvam oṃkāra eva idaṃ sarvam",
-      "ChUp ChUp",
       "sa yas taṃ na vidyāt kathaṃ kuryāt",
       "lokābhāve ca sa yo yajamānastaṃ lokasvīkaraṇopāyaṃ sāmahomamantrotthānalakṣaṇaṃ na vidyānna vijānīyātso 'jñaḥ kathaṃ kuryādyajñaṃ na kathañcana tasya kartṛtvamupapadyata ityarthaḥ",
       "namo 'gnaye pṛthivīkṣite lokakṣite",
-      "ChUpBh ChUpBh, athānantaraṃ juhotyanena mantreṇa namo 'gnaye prahvībhūtāstubhyaṃ vayaṃ pṛthivīkṣite pṛthivīnivāsāya lokakṣite pṛthivīlokanivāsāyetyarthaḥ",
+      "athānantaraṃ juhotyanena mantreṇa namo 'gnaye prahvībhūtāstubhyaṃ vayaṃ pṛthivīkṣite pṛthivīnivāsāya lokakṣite pṛthivīlokanivāsāyetyarthaḥ",
       "tad vā etad yad etad ādityasya kṛṣṇaṃ rūpam",
-      "ChUp ChUp ChUp",
       "etadādityasya kṛṣṇaṃ rūpam",
       "tad vā etad yad etad ādityasya paraḥkṛṣṇaṃ rūpam",
-      "ChUp ChUp ChUp",
       "madhvetadādityasya paraḥ kṛṣṇaṃ rūpamatiśayena kṛṣṇamityarthaḥ",
       "tatra kaścidvidvānvasvādisamānacaraṇo rohitādyamṛtabhogabhāgī yathoktakrameṇa svātmānaṃ savitāramātmatvenopetya samāhitaḥ sannetaṃ mantraṃ dṛṣṭvotthito 'nyasmai pṛṣṭavate jagāda",
       "kasmātpunastīrthasaṅkocanaṃ vidyāyā niṣkrayārthamācāryāya dhanasya pūrṇāṃ sampannāṃ bhogopararaṇairnāsāvasya niṣkrayo yasmāttato 'pi dānādetadeva yanmadhuvidyādānaṃ bhūyo bahutaraphalamityarthaḥ",
@@ -3742,13 +3724,13 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "gānāttrāṇācca gāyatryā gāyatrītvam",
       "yā vai sā gāyatrīyaṃ vāva sā yeyaṃ pṛthivī",
       "kathaṃ punariyaṃ pṛthivī gāyatrīti, ucyatesarvabhūtasambandhāt",
-      "ChUpBh ChUpBh ChUpBh, yā vai sā pṛthivī gāyatrīyaṃ vāva sedameva",
+      "yā vai sā pṛthivī gāyatrīyaṃ vāva sedameva",
       "kathaṃ śarīrasya gāyatrītvamiti",
-      "ChUpBh ChUpBh ChUpBh, yadva tatpuruṣe śarīraṃ gāyatrīdaṃ vāva tat",
+      "yadva tatpuruṣe śarīraṃ gāyatrīdaṃ vāva tat",
       "vākprāṇayoranyārthanirdiṣṭayorapi gāyatrīprakāratvam",
       "tadetasminnartha etadgīyatryākhyaṃ brahma gāyatryanugataṃ gāyatrīmukhenoktamṛcāpi mantreṇābhyanūktaṃ prakāśitam",
       "yāvāṃścatuṣpātṣaḍvidhaśca brahmaṇo vikāraḥ pādo gāyatrīti vyākhyātaḥ",
-      "ChUpBh ChUpBh ChUpBh, yadvai tat tripādamṛtaṃ gāyatrīmukhenoktaṃ brahmetīdaṃ vāva tadidameva",
+      "yadvai tat tripādamṛtaṃ gāyatrīmukhenoktaṃ brahmetīdaṃ vāva tadidameva",
       "evaṃ ca vidyāyāḥ phalamupapannaṃ syānna tu mṛdutvādisparśavattve"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/1_veda/4_upa/chupsb_u.htm"
@@ -3763,7 +3745,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "subcorpusPath": "1_sanskr/1_veda/4_upa/garbhupu.htm",
     "totalLines": 129,
     "mantraVerses": [
-      "GarUp GarUp GarUp GarUp"
+      "oṃ namo bhagavate | Garbha-Upanisad svāhā"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/1_veda/4_upa/garbhupu.htm"
   },
@@ -3814,16 +3796,16 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "imamevārthamanyo 'pi mantra āha",
       "yo 'yamatītairmantrairukta ātmā sa svena rūpeṇa kiṃlakṣaṇa ityāhāyaṃ mantraḥ",
       "andhaṃ tamaḥ praviśanti ye 'vidyām upāsate",
-      "ke? ye 'vidyāṃ vidyāyā anyā avidyā tāṃ karma ityarthaḥ",
+      "ke ye 'vidyāṃ vidyāyā anyā avidyā tāṃ karma ityarthaḥ",
       "karmaṇo vidyāvirodhitvāt ; tāmavidyāmagnihotrādilakṣaṇāmeva kevalāmupāsate tatparāḥ santo 'nutiṣṭhantītyabhiprāyaḥ",
-      "tatastasmādandhātmakāttamaso bhūya iva bahutarameva te tamaḥ praviśanti, ke? karma itvā ye u ye tu vidyāyāmeva devatājñāna eva ratāḥ abhiratāḥ",
+      "tatastasmādandhātmakāttamaso bhūya iva bahutarameva te tamaḥ praviśanti, ke karma itvā ye u ye tu vidyāyāmeva devatājñāna eva ratāḥ abhiratāḥ",
       "tatrāvāntaraphalabhedaṃ vidyākarmaṇoḥ samuccayakāraṇamāha ; anyathā phalavadaphalavatoḥ sannihitayoraṅgāṅgitaiva syāt ityarthaḥ",
-      "om iti yathopāsanam oṃpratīkātmakatvātsatyātmakamagnyākhyaṃ brahmābhedenocyate",
+      "oṃ iti yathopāsanam oṃpratīkātmakatvātsatyātmakamagnyākhyaṃ brahmābhedenocyate",
       "yathāvidyānuṣṭhānaṃ vidyopāsanañca śāstrapramāṇakaṃ tathā tadvirodhāvirodhāvapi",
       "evaṃ vidyāvidyayorapi syāt",
       "vidyākarmaṇośca samuccayaḥ",
-      "vidyāvidyāvirodhāvirodhayorvikalpāsambhavātsamuccayavidhānādavirodha eveti cet?",
-      "krameṇaikāśraye syātāṃ vidyāvidye iti cet?",
+      "vidyāvidyāvirodhāvirodhayorvikalpāsambhavātsamuccayavidhānādavirodha eveti cet",
+      "krameṇaikāśraye syātāṃ vidyāvidye iti cet",
       "na ; vidyotpattau avidyāyā hyāstatvāttadāśraye 'vidyānupapatteḥ"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/1_veda/4_upa/isupsb_u.htm"
@@ -3855,7 +3837,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "namas te 'stu brahman svasti me 'stu tasmāt prati trīn varān vṛṇīṣva",
       "etad vidyām anuśiṣṭas tvayāhaṃ varāṇām eṣa varas tṛtīyaḥ",
       "vidyābhīpsinaṃ naciketasaṃ manye na tvā kāmā bahavo 'lolupanta",
-      "om ity etat",
+      "oṃ ity etat",
       "taṃ vidyāc chukram amṛtaṃ taṃ vidyāc chukram amṛtam iti",
       "mṛtyuproktāṃ naciketo 'tha labdhvā vidyām etāṃ yogavidhiṃ ca kṛtsnam"
     ],
@@ -3969,13 +3951,9 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "mantraVerses": [
       "tato ha vai te devā rudram apṛcchan te devā rudram apaśyan te devā rudram adhyāyan te devā ūrdhvabāhavo rudraṃ stuvanti",
       "oṃ yo vai rudraḥ sa bhagavān yaś ca brahmā tasmai vai namonamaḥ",
-      "SirUp SirUp",
       "yo vai rudraḥ sa bhagavān yaś ca viṣṇus tasmai vai namonamaḥ",
-      "SirUp SirUp SirUp",
       "yo vai rudraḥ sa bhagavān yaś ca skandas tasmai vai namonamaḥ",
-      "SirUp SirUp SirUp SirUp",
       "yo vai rudraḥ sa bhagavān yaś cendras tasmai vai namonamaḥ",
-      "SirUp SirUp SirUp SirUp SirUp",
       "yo vai rudraḥ sa bhagavān yaś cāgnis tasmai vai namonamaḥ",
       "yo vai rudraḥ sa bhagavān yaś ca vāyus tasmai vai namonamaḥ",
       "yo vai rudraḥ sa bhagavan yaś ca sūryas tasmai vai namonamaḥ",
@@ -4135,7 +4113,6 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 477,
     "mantraVerses": [
       "namo 'nantaprakāśāya śaṃkarakṣīrasindhave",
-      "BhStc BhStc BhStc",
       "jagaccitraṃ namas tasmai kalāślāghyāya śūline",
       "namas tebhyo 'pi ye soma- kalākalitaśekharam",
       "namo 'nantaphalotpāda- kalpavṛkṣāya śambhave",
@@ -4165,7 +4142,6 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 466,
     "mantraVerses": [
       "namo 'nantaprakāśāya śaṃkarakṣīrasindhave",
-      "BhStc BhStc BhStc",
       "jagaccitraṃ namas tasmai kalāślāghyāya śūline",
       "namas tebhyo 'pi ye soma- kalākalitaśekharam",
       "namo 'nantaphalotpāda- kalpavṛkṣāya śambhave",
@@ -4244,7 +4220,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "uṣṇīṣam astu te rudra vidrāvitanabho 'rgalam",
       "mantraṃ manasi tacchaktau tāṃ svadhāmni sadodite",
       "śrotrapuṭikayor yo 'ntarninadann iva sāmānyasvarūpo yo 'sau, gītaṃ sa eva, ādyakandobhayapakṣasaṃkocāt nānānāḍīveṇuvane vicarann upajanitatataghanasuṣiratāramandramadhyamabhedāṅkuritakalāprastārāstṛtacañcatpuṭacāṣapuṭapañcapāṇipramukhamukharataratārabhedo vādyabhāvam bhajate | śaṣkulīkarṇayor antar'' iti vā pāṭhaḥ --- golakatacchaktyor antar ityarthaḥ | gopya iti pāṭhe bhagavata āmantraṇaṃ svaprakāsatvās ananyaprakāsya! ityarthaḥ, śaṣkulīkarṇayor ādyasaṃpuṭaghaṭṭanād yo rāvas tad gītam iti anvīyate",
-      "Q: māyeyaṃ bahurūpatām upagatā nānā yathā te vibho vidyāpy evam anantabhedagahanā no cet kathaṃ syād idam"
+      "māyeyaṃ bahurūpatām upagatā nānā yathā te vibho vidyāpy evam anantabhedagahanā no cet kathaṃ syād idam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/saiva/cakbhavu.htm"
   },
@@ -4317,11 +4293,11 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "haṃsa-haṃsety amuṃ mantraṃ jīvo japati sarvadā",
       "etat saṅkhyānvitaṃ mantra jīvo japati sarvadā",
       "mahāmudrāṃ namo-mudrām uḍḍiyānaṃ jalandharam",
-      "yasyā mātrāsu tiṣṭhanti tat paraṃ jyotir om iti",
-      "trayo devāḥ sthitā yatra tat paraṃ jyotir om iti",
-      "tridhā śaktiḥ sthitā yatra tat paraṃ jyotir om iti",
-      "tisro mātrāḥ sthitā yatra tat paraṃ jyotir om iti",
-      "manasā tat smaren nityaṃ tat paraṃ jyotir om iti"
+      "yasyā mātrāsu tiṣṭhanti tat paraṃ jyotir oṃ iti",
+      "trayo devāḥ sthitā yatra tat paraṃ jyotir oṃ iti",
+      "tridhā śaktiḥ sthitā yatra tat paraṃ jyotir oṃ iti",
+      "tisro mātrāḥ sthitā yatra tat paraṃ jyotir oṃ iti",
+      "manasā tat smaren nityaṃ tat paraṃ jyotir oṃ iti"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/saiva/gorst2au.htm"
   },
@@ -4338,11 +4314,11 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "haṃsa-haṃsety amuṃ mantraṃ jīvo japati sarvadā",
       "etat saṅkhyānvitaṃ mantra jīvo japati sarvadā",
       "mahāmudrāṃ namo-mudrām uḍḍiyānaṃ jalandharam",
-      "yasyā mātrāsu tiṣṭhanti tat paraṃ jyotir om iti",
-      "trayo devāḥ sthitā yatra tat paraṃ jyotir om iti",
-      "tridhā śaktiḥ sthitā yatra tat paraṃ jyotir om iti",
-      "tisro mātrāḥ sthitā yatra tat paraṃ jyotir om iti",
-      "manasā tat smaren nityaṃ tat paraṃ jyotir om iti"
+      "yasyā mātrāsu tiṣṭhanti tat paraṃ jyotir oṃ iti",
+      "trayo devāḥ sthitā yatra tat paraṃ jyotir oṃ iti",
+      "tridhā śaktiḥ sthitā yatra tat paraṃ jyotir oṃ iti",
+      "tisro mātrāḥ sthitā yatra tat paraṃ jyotir oṃ iti",
+      "manasā tat smaren nityaṃ tat paraṃ jyotir oṃ iti"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/saiva/gorst2pu.htm"
   },
@@ -4831,7 +4807,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "ab: turyāntam āṇavaṃ vidyād iti śūlatrayaṃ matam",
       "cd: svārṇair evāṅgaṣaṭkaṃ tu phaṭkāraparidīpitam",
       "cd: sarvam astreṇa kūrvīta vidyām oṃ hrīm iti nyaset",
-      "ab: śivam om iti vinyasya saṃpūjya dvitayaṃ punaḥ",
+      "ab: śivam oṃ iti vinyasya saṃpūjya dvitayaṃ punaḥ",
       "ab: śivaśukram iti dhyātvā vidyāyonau vinikṣipet",
       "cd: vidyādisakalānte ca tadvad eva parāparām",
       "cd: abhiṣicya tato 'streṇa rudraśaktiṃ prakāśayet",
@@ -4906,7 +4882,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "athety ānuṣaṅgikasambandhādikathanād anantaraṃ vidyākhyaḥ pādaḥ prakramyate",
       "kiṃ ca pāśajālam apohatīty apohatikriyākṣiptāḥ kriyācaryāyogapādāḥ patipaśupāśoktyākṣiptaś ca vidyāpāda iti pādacatuṣṭayopakṣepaḥ kṛtaḥ",
       "ittham asyaiva padārthatrayasya vidyāpāde sthitasya caryādipādatrayeṇa viniyogo vibhajanam abhidhāsyate vakṣyate",
-      "om ity upapattyanupapattiparyālocanaparihāreṇa yady etad aṅgīkriyate kāmam avatiṣṭhatāṃ na tu prāmāṇikarītyā",
+      "oṃ ity upapattyanupapattiparyālocanaparihāreṇa yady etad aṅgīkriyate kāmam avatiṣṭhatāṃ na tu prāmāṇikarītyā",
       "rājāno lokeśā indrādayaḥ teṣāṃ rājānaḥ śatarudrāḥ tadīśvarāṇāṃ maṇḍaliprabhṛtīnāmapyeta īśvarāḥ prabhavaḥ vidyāmaheśvarā iti yāvat",
       "te ca mantreśvaravyaktaśivaśaktipracoditāḥ",
       "athāvidyādayaḥ pāśāḥ kathyante leśato'dhunā"
@@ -5172,7 +5148,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "mūlajaptaiḥ kusumakṣepaiḥ vakṣyamāṇaiś ca mantrair āsanakḷptiṃ kuryāt mūlādiyogapīṭhāya namaḥ ity antāni tāni ca pṛthivyaptejovāyvākāśagandharasarūpasparśaśabdopasthapāyupādapāṇivāgghrāṇajihvācakṣustvakśrotrā haṅkārabuddhimanaḥprakṛtipuruṣaniyatikālarāgakalāvidyāmāyāśuddhavidyeśvarasadāśivaśaktiśivāḥ",
       "evaṃ parācakraṃ kṛtvā",
       "sarvāsāṃ cakradevīnām ekāhutiṃ hutvā, namo'ntān pādukāntān śeṣān mantrān svāhāntān vidhāya juhuyāt",
-      "tāraḥ parorajase (')sāvad om iti navārṇā turyagāyatrī svaikyavimarśinī",
+      "tāraḥ parorajase (')sāvad oṃ iti navārṇā turyagāyatrī svaikyavimarśinī",
       "oṃ namo bhagavate sūryāya aho vāhini vāhiny aho vāhini vāhini svāhā",
       "tāro namo rudrāya pathiṣade svasti mā sampāraya iti mārgasaṅkaṭahāriṇī vidyā",
       "tāraḥ namo brahmaṇe dhāraṇaṃ me astv anirākaraṇaṃ dhārayitā bhūyāsaṃ karṇayoḥ śrutaṃ mācyoḍhvaṃ mamāmuṣya oṃ iti śrutadhāriṇī vidyā",
@@ -5339,12 +5315,12 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "sthāpayecchatrunāśāya rāmaṃ paraśudhāriṇam",
       "madhyamaṃ daśatālena rāmaṃ dvibhujamācaret",
       "rāmaṃ ṛṣisutaṃ viṣṇuṃ paraśupāṇi'mitīrayet",
-      "ṣaṣṭidvigolagaṃ vidyādekatṣaṃśatribhāgīkam?",
+      "ṣaṣṭidvigolagaṃ vidyādekatṣaṃśatribhāgīkam",
       "rāmaṃ dāśarathiṃ viṣṇuṃ kākutstha'miti cāhvayet",
       "śriye jāta'śca sītāyā home mantra udīritaḥ",
       "tasya dakṣiṇapārśvetu lakṣmīvadrohiṇīṃ caret",
       "rāmaṃ yaduvaraṃ viṣṇuṃ halāyudha'mitikramāt",
-      "daśāvatārakalpaḥ(kṛṣṇaḥ",
+      "daśāvatārakalpaḥkṛṣṇaḥ",
       "kṛṣṇaṃ ca bālavapuṣaṃ śyāmalaṃ pītavāsasam",
       "navanītanaṭaṃ kuryāttathā kālīyamardanam",
       "abhayaṃ bāhumānaṃ caturviṃśatiraṅgulam",
@@ -5974,15 +5950,15 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "baddhāñjaliḥ kṛtāñjali-puṭaḥ sann ity arthaḥ",
       "atra śāradā-tilakokta-krameṇaitad boddhavyaṃ dakṣiṇe pūjā-dravya-sthāpanaṃ vāme jala-kumbha-sthāpanaṃ pṛṣṭhe kara-prakṣālana-pātra-sthāpanaṃ purato dīpa-cāmarādy-upakaraṇa-sthāpanam iti",
       "iḍā-vaktre vāma-nāsā-puṭe salavakaṃ bindu-sahitaṃ satata-gati-bījaṃ vāyu-bījaṃ yam iti rūpaṃ pūrvaṃ prathamaṃ mantrī sādhakaḥ smaret",
-      "kim bhūtam ? dhūmraṃ kṛṣṇa-varṇaṃ",
-      "punaḥ kimbhūtam ? sakaleti",
+      "kim bhūtam dhūmraṃ kṛṣṇa-varṇaṃ",
+      "punaḥ kimbhūtam sakaleti",
       "pañca-bhūta-maya-deha-śoṣakaṃ tathā ca vāma-nāsā-puṭena vāyum ākarṣan ṣoḍaś-vāraṃ vāyu-bījaṃ japed iti bhāvaḥ",
       "anantaraṃ sakalaṃ sarvaṃ svakīyaṃ śarīraṃ tena bīja-mayena vāyunā pratata-vapuṣā vistīrṇa-śarīreṇāpūrya pūrayitvā deha-stha-vāyor bāhyenaikyaṃ vicintya viśoṣaṃ nītvā catuḥ-ṣaṣṭhi-vāraṃ vāyu-bījaṃ kumbhakena japtvā khamaṇeḥ sūryasya mārgeṇa piṅgalayā dakṣiṇa-nāsā-puṭena recanenaiva vāyu-bījaṃ dvātriṃśad-vāraṃ japan vāyuṃ vyāmuñcet tyajed ity arthaḥ",
       "keśava-kīrtī nārāyaṇa-kāntī",
       "govindaḥ puṣṭi-yuto viṣṇu-dhṛtī sūdanaś ca madhvādyaḥ",
       "nara-ṛddhī naraka-jitāsamṛddhir atha śuddhi-yug ghariḥ kṛṣṇaḥ",
       "sahitāvasthitayor evopasthitau caturthy-arthānvaya-sambhavāt varnānvaya-sambhavāc ca agnīṣomayor iva sahitāvasthitayor devatātvam",
-      "kathaṃ tarhi yādiṣu tvag-ādi-prayogaḥ kāryam ? ity ucyate yaṃ tvag-ātmane puruṣottama-vasudhābhyām namaḥ, raṃ asṛg-ātmane bali-parābhyāṃ nama ity evaṃ rūpa iti",
+      "kathaṃ tarhi yādiṣu tvag-ādi-prayogaḥ kāryam ity ucyate yaṃ tvag-ātmane puruṣottama-vasudhābhyām namaḥ, raṃ asṛg-ātmane bali-parābhyāṃ nama ity evaṃ rūpa iti",
       "mantram uktāvali-kāreṇa tathaivābhidhānāt",
       "ātmane ity asya sub-anta-pratirūpaka-nipātatvenādoṣād iti tu prapañca-sāra-vivaraṇe paramānanda-bhaṭṭācāryābhyāḥ",
       "tathā ca aṃ keśava-kīrtibhyāṃ nama iti prayogaḥ mantram uktāvalī-kāra-laghu-dīpikā-kāra-tripāṭhi-rudropādhyāya-vidyādharācārya-paramānanda-bhaṭṭācārya-saṃmataḥ",
@@ -5990,11 +5966,11 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "jñātvā yathā-guru-sampradāyaṃ",
       "viṣṇuṃ vande dara-kamala-kaumodakī-cakra-pāṇim",
       "ahaṃ viṣṇuṃ vande",
-      "kīdṛśaṃ ? udyann udayaṃ gacchan pradyotanaḥ sūryas tasya yac-chataṃ tasyeva ruci-dīptir yasya taṃ punaḥ tapteti vahni-madhya-nikṣipta-kāñcanavad gauraṃ",
+      "kīdṛśaṃ udyann udayaṃ gacchan pradyotanaḥ sūryas tasya yac-chataṃ tasyeva ruci-dīptir yasya taṃ punaḥ tapteti vahni-madhya-nikṣipta-kāñcanavad gauraṃ",
       "punaḥ kīdṛśaṃ pārśva-dvandve iti dakṣiṇa-vāma-pārśva-dvaye jaladhi-sutayā lakṣmyā tathā viśva-dhātryā pṛthivyā juṣṭaṃ sevitam",
-      "punaḥ kimbhūtaṃ ? nānā-vidha-ratnena śobhito nānā bahu-prakāra ākalpo bhūṣaṇaṃ yasya",
-      "punaḥ kīdṛśaṃ ? āpīteti āsamyak prakāreṇa pīte vastre yasya taṃ",
-      "punaḥ kīdṛśaṃ ? daraḥ śaṅkhaḥ padmaṃ kamalaṃ kaumodakī gadā cakram etāni pāṇau yasya tam",
+      "punaḥ kimbhūtaṃ nānā-vidha-ratnena śobhito nānā bahu-prakāra ākalpo bhūṣaṇaṃ yasya",
+      "punaḥ kīdṛśaṃ āpīteti āsamyak prakāreṇa pīte vastre yasya taṃ",
+      "punaḥ kīdṛśaṃ daraḥ śaṅkhaḥ padmaṃ kamalaṃ kaumodakī gadā cakram etāni pāṇau yasya tam",
       "atra ūrdhvādhaḥ krameṇa vāma-bhāge śaṅkha-padme dakṣiṇa-bhāge gadā-cakre iti bodhyam",
       "evam ukta-prakāraṃ parama-pumāṃsaṃ viṣṇuṃ dhyātvā yo 'nudinaṃ pratyahaṃ keśavādi-sahitair mātṛkākāair vinyasyet sa puruṣaḥ",
       "medhādibhiś ciraṃ bahu-kālam upabṛṃhita upacito bhavati medhā dhāraṇāvatī buddhiḥ āyur jīvanaṃ smṛtiḥ smaraṇaṃ dhṛtir dhairyaṃ kīrtir utkṛṣṭa-karma-kathā kāntiḥ saundaryaṃ lakṣmīr aiśvaryaṃ saubhāgyaṃ sarva-priyatvam",
@@ -6008,7 +5984,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "tatas tad-anantaraṃ krameṇa gurūpadeśa-krameṇa taj-jñaḥ nṛsiṃha-bīja-jñaḥ kṣarau kṣa-kāra-repha-au-kāra iti milita-svarūpaṃ bindu-yuktaṃ tathā kopa-tattvaṃ nṛsiṃhaṃ ca mantre āyojya sarva-gātreṣu nyasyet",
       "tathā ca-kṣrauṃ namaḥ parāya nṛsiṃhāya kopātmane namaḥ iti sarva-gātreṣu nyasyed ity arthaḥ",
       "tattva-nyāsam upasaṃharati ity ukta-prakāreṇa tattvātmako nyāsaḥ kathito bhavati",
-      "kīdṛśaḥ ? viśva-mūrty-ādiṣu sva-sānnidhya-kṛt kṛṣṇa-sānnidhya-kṛt bimbādiṣv iti kecid bimbaṃ pratimā mūrtiḥ śarīram ādi-padena maṇi-mantrādi-sakalasya parigrahaḥ eteṣu hareḥ sānnidhyaṃ karotīty arthaḥ",
+      "kīdṛśaḥ viśva-mūrty-ādiṣu sva-sānnidhya-kṛt kṛṣṇa-sānnidhya-kṛt bimbādiṣv iti kecid bimbaṃ pratimā mūrtiḥ śarīram ādi-padena maṇi-mantrādi-sakalasya parigrahaḥ eteṣu hareḥ sānnidhyaṃ karotīty arthaḥ",
       "kvacin martyādiṣv iti pāṭhaḥ",
       "sakala-vaiṣṇava-mantra-japādiṣu"
     ],
@@ -6121,7 +6097,6 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "totalLines": 829,
     "mantraVerses": [
       "ādhāraḥ sarvabhūtānāṃ yena viṣṇuḥ prasāditaḥ",
-      "MKm MKm MKm MKm MKm",
       "praṇāmaṃ ye 'pi kurvanti teṣām api namo namaḥ",
       "prāpa yajñapatiṃ viṣṇuṃ tam ārādhaya suvrata",
       "ye smaranti sadā viṣṇuṃ śaṅkhacakragadādharam",
@@ -6209,7 +6184,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "kāntadarpābhidhācārya-nirukta-mantra-paṭalaṃ mahyam upadiśatu",
       "yatheha",
       "tan-mantra-caturā kāñcana-latair ācāryā kriyatāṃ bhavatā",
-      "satyā - gokula-vilāsārāma-matta-kokila! tatas tataḥ ?",
+      "satyā - gokula-vilāsārāma-matta-kokila! tatas tataḥ",
       "kṛṣṇaḥ - priye! śrutaṃ śrotavyam"
     ],
     "gretilUrl": "https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/vaisn/muktacau.htm"
@@ -6245,7 +6220,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "lakṣmīnārāyaṇau vyāptau maryādā na tayoḥ kvacit",
       "rajastamoṇavo rudraśakrādisurasūkṣmagāḥ",
       "brahmāsarasvatīviṣṇoḥ sarvāṅgaiḥ sambhavanti hi",
-      "bhūdurgābhāgayoḥ prāptavyānanda(daṃ śuddha) sātvikaiḥ",
+      "bhūdurgābhāgayoḥ prāptavyānandadaṃ śuddha) sātvikaiḥ",
       "bhūdurgābhyāṃ kalpitaistairbhagavān bhaktasantateḥ",
       "tādṛjjotistāvadantaṃ viṣṇuṃ paśyati cakṣuṣā",
       "bhavanti nityadā viṣṇuḥ sureṣvantarhito hi saḥ",
@@ -6296,7 +6271,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "omādyamasmacchabdaṃ tu pitṛbhyastadanantaram",
       "agnīṣomāśrayasthasya pūrvaṃ pitṛgaṇasya ca",
       "prāgvat svadhāvasānāghairmantrair oṃkārapūrvakaiḥ",
-      "oṃ namo vaḥ pitaro namo vāḥ (? vai )puruṣottama",
+      "oṃ namo vaḥ pitaro namo vāḥ ( vai )puruṣottama",
       "namo viṣṇupadasthebhyaḥ svadhā vaḥ pitaro namaḥ",
       "haraye pitṛnāthāya hyagnīṣomātmane namaḥ",
       "satsomapātmane viṣṇo namo barhiṣadātmane",
@@ -6305,10 +6280,10 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "sadvādaśākṣaro mantraḥ kavacaṃ brahmaṇe namaḥ",
       "yoktavyaṃ tatra ca aṅgānāṃ mantraṣaṭkaṃ yathā sthitam",
       "agnīṣomākhyadaivatyaṃ rakṣārthaṃ sarvadaiva hi",
-      "svāhāmadhyoditaṃ kṛtvā pūjāsāre ? tathā nale",
+      "svāhāmadhyoditaṃ kṛtvā pūjāsāre tathā nale",
       "agnīṣomāśrayasthaṃ ca citpiṇḍaṃ tattu vai kramāt",
       "yat pitryadaivataṃ mantraṃ brahmarandhropari sthitam",
-      "bhagavadbhaktipūtā ( tmā ? )tanmantraika ( ?mantra ) parāyaṇaḥ",
+      "bhagavadbhaktipūtā ( tmā )tanmantraika ( mantra ) parāyaṇaḥ",
       "abhyarthāsanakarmākhyaṃ mantraṃ yadavatāritam",
       "uttāraṇārthamapi vai yajāmyomoṃ namo nāmaḥ",
       "tejaḥsvabhāvamamalaṃ bhogaṃ bhuṅkṣvoṃ namo namaḥ",
@@ -6317,8 +6292,8 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "saṃsmaran manasā mantraṃ pratipadya dvijāmbhasā",
       "tatra divye purā mantraṃ pūrvavat saṃprapūjya ca",
       "vyaktaye manasaścaiva kavacaṃ vihitaṃ dvija",
-      "bhūtānām astrāmantraṃ tu vāditāṃ ? santataṃ hi nam",
-      "ṣaṇṇām atha śikhāmantraṃ svā dyakhātapa (?khādyasvānta ) (?pra )vinyaset",
+      "bhūtānām astrāmantraṃ tu vāditāṃ santataṃ hi nam",
+      "ṣaṇṇām atha śikhāmantraṃ svā dyakhātapa ( khādyasvānta ) ( pra )vinyaset",
       "mantraśakticchalenaiva sānnena praṇavātmanā",
       "svāhāntānāṃ tatasteṣāṃ tatra sthānaṃ samācaret",
       "japed ekatamaṃ mantraṃ dīkṣitasvekameva hi",
@@ -6326,7 +6301,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "nārāyaṇaṃ paraṃ brahma prāṇeśa caturākṛte",
       "viṣṇu pāṣadabhedeṣu janmakarmarateṣu ca",
       "praṇavālaṃkṛtaṃ mantraṃ tamudyatakaraḥ paṭhet",
-      "rakṣa māṃ puṇḍarīkākṣa kṣamasvāja prasīda om",
+      "rakṣa māṃ puṇḍarīkākṣa kṣamasvāja prasīda oṃ",
       "kalaśadvitayaṃ mantraṃ rakṣāsaubhāgyamokṣadam",
       "svabījaṃ mantravarṇaṃ tu oṃ lakṣmīpataye namaḥ",
       "maṇḍūkāmbujasaṃsthāṃ ca dakṣiṇe tu sarasvatīm",
@@ -6342,7 +6317,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "hṛdayāvarjako yatra viśrāmaḥ paramārthataḥ",
       "tad eva kavacaṃ viddhi mantrāṇāṃ hi balātmakam",
       "yatsarvajñasya śaktervai vidyāvidyātmakaṃ vapuḥ",
-      "tamasastapano viṣṇuḥ satva (?tve ) dhibhūtatā",
+      "tamasastapano viṣṇuḥ satva ( tve ) dhibhūtatā",
       "darśayitvopasaṃhṛtya mantraṃ hṛtkamalodare",
       "pratiṣṭhitaṃ nitya mantraṃ vinā sthala jalātmakān",
       "aparaḥ sīrapāṇir vai rāmaḥ kṛṣṇātmanā saha",
@@ -6557,14 +6532,14 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "subcorpusPath": "1_sanskr/4_rellit/vaisn/sdahen_u.htm",
     "totalLines": 3620,
     "mantraVerses": [
-      "vikhanā nāma kaścid ṛṣiḥ, uta nārāyaṇaḥ? nārāyaṇa eva kevalaṃ",
+      "vikhanā nāma kaścid ṛṣiḥ, uta nārāyaṇaḥ nārāyaṇa eva kevalaṃ",
       "yadi vidyāc caturvedān sāṅgopaniṣadān dvijaḥ",
       "namas te devadeveśa ity ārabhya stotramadhye phenapācārya vālakhilya vikhano vikhanasa vaikhānasācārya abhagnayoga abhagnaparisaṅkhyāna iti",
       "sametyānyonyasaṃyogaṃ parasparasamāśrayāḥ",
       "prākṛtaṃ brahmarūpasya viṣṇoḥ sthānam anuttamam",
       "mahopaniṣadi: athāto mahopaniṣadaṃ vyākhyāsyāmaḥ. eko ha vai nārāyaṇa āsīd ity ārabhya tasya dhyānāntassthasya yajñastomam ucyate. tasmin caturdaśapuruṣā jāyante. ekā kanyā. daśendriyāṇi mana ekādaśaṃ tejo dvādaśam ahaṅkāraḥ trayodaśaḥ praṇāś caturdaśaḥ ātmā pañcadaśaḥ buddhir bhūtāni pañca tanmātrāṇi pañca mahābhūtāni ca sa ekaḥ pañcaviṃśaḥ puruṣaḥ. atha punar eva nārāyaṇas so 'nyatkāmo manasā dhyāyata tasya dhyānāntassthasya lalāṭāt svedo 'patat, ta imāḥ pratatā āpaḥ, tāsu tejaḥ, tat tejo hiraṇmayam aṇḍam tatra brahmā caturmukho 'jāyata. iti",
       "pṛṣṭhato 'nuyayau viṣṇuṃ vastreṇocchādya cānanam",
-      "om ity ekākṣaraṃ brahma vyāharan saṃsmaran harim",
+      "oṃ ity ekākṣaraṃ brahma vyāharan saṃsmaran harim",
       "āyāsāyāparaṃ karma vidyānyā śilpanaipuṇam",
       "taṃ prāha bhagavān viṣṇuḥ praṇataṃ purataḥ sthitam",
       "vasiṣṭha: api cedaṃ purā rāma śrutaṃ me brahmadarśanam",
@@ -6629,7 +6604,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
     "subcorpusPath": "1_sanskr/4_rellit/vaisn/sdahennu.htm",
     "totalLines": 4607,
     "mantraVerses": [
-      "vikhanā nāma kaścid ṛṣiḥ, uta nārāyaṇaḥ? nārāyaṇa eva kevalaṃ",
+      "vikhanā nāma kaścid ṛṣiḥ, uta nārāyaṇaḥ nārāyaṇa eva kevalaṃ",
       "yadi vidyāc caturvedān sāṅgopaniṣadān dvijaḥ",
       "namas te devadeveśa ity ārabhya stotramadhye phenapācārya vālakhilya vikhano vikhanasa vaikhānasācārya abhagnayoga abhagnaparisaṅkhyāna iti",
       "! ! namas te devadeva",
@@ -6637,7 +6612,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "prākṛtaṃ brahmarūpasya viṣṇoḥ sthānam anuttamam",
       "mahopaniṣadi: athāto mahopaniṣadaṃ vyākhyāsyāmaḥ. eko ha vai nārāyaṇa āsīd ity ārabhya tasya dhyānāntassthasya yajñastomam ucyate. tasmin caturdaśapuruṣā jāyante. ekā kanyā . daśendriyāṇi mana ekādaśaṃ tejo dvādaśam ahaṅkāraḥ trayodaśaḥ praṇāś caturdaśaḥ ātmā pañcadaśaḥ buddhir bhūtāni pañca tanmātrāṇi pañca mahābhūtāni ca sa ekaḥ pañcaviṃśaḥ puruṣaḥ. atha punar eva nārāyaṇas so 'nyatkāmo manasā dhyāyata tasya dhyānāntassthasya lalāṭāt svedo 'patat, ta imāḥ pratatā āpaḥ, tāsu tejaḥ, tat tejo hiraṇmayam aṇḍam tatra brahmā caturmukho 'jāyata. iti",
       "pṛṣṭhato 'nuyayau viṣṇuṃ vastreṇocchādya cānanam",
-      "om ity ekākṣaraṃ brahma vyāharan saṃsmaran harim",
+      "oṃ ity ekākṣaraṃ brahma vyāharan saṃsmaran harim",
       "āyāsāyāparaṃ karma vidyānyā śilpanaipuṇam",
       "taṃ prāha bhagavān viṣṇuḥ praṇataṃ purataḥ sthitam",
       "vasiṣṭha: api cedaṃ purā rāma śrutaṃ me brahmadarśanam",
@@ -6853,7 +6828,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "śrī-viṣṇuṃ sevyamāne sattvasya śānttatvāt dharmārtha-kāmā api sukhadāḥ",
       "viṣṇu-rūpī janārdanaḥ",
       "pratibimbavad vyavadhānenety arthaḥ",
-      "ato vidyāvidye mama tanū BhP",
+      "ato vidyāvidye mama tanū",
       "rudraḥ krodha-samudbhavaḥ",
       "nārāyaṇaḥ paraṃ brahma",
       "tattvaṃ nārāyaṇaḥ param",

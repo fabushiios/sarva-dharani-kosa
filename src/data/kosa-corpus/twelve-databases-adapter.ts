@@ -109,11 +109,10 @@ export function cleanAndExpandSanskritMantraIast(rawIast: string): string {
       .replace(/Û/g, 'Ū')
       .replace(/ulläke/gi, 'ullāke')
       .replace(/[’‘ʼˈ´æ]/g, "'")
-      .replace(/[ṃṁm]\u0310/g, 'ṃ')
-      .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1ṃ')
+      .replace(/[ṃṁm]\u0310/gi, 'm\u0310')
+      .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1m\u0310')
       .replace(/ṁ/g, 'ṃ')
       .replace(/ġ/g, 'g')
-      .replace(/ḻ/g, 'l')
       .replace(/ņ/g, 'ṇ')
       .replace(/ḳs/g, 'kṣ')
       .replace(/ḳ/g, 'k')
@@ -144,7 +143,11 @@ export function cleanAndExpandSanskritMantraIast(rawIast: string): string {
     .replace(/PrMoSū\([^)|.]*(?:\)\s*)?(?:Pāc\.\d+\.?)?/g, ' ')
     .replace(/\(\s*ŚsP\s+[IVXLC0-9-]+\s*\)/g, ' ')
     .replace(
-      /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:Mns|NCit|Rm|AP|MBh|AVŚ|Vkn|KDA|HJm|Sitā|Gmdh|SHT|Viv|GBM|SRS|RKP|RKK|Rgs|DbSū|RBhrs|DbhP|PS|ŚsP|Pāc|DHN)(?![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])[\s,.:0-9IVXLCa-fA-Fv()-]*/g,
+      /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:Mns|NCit|Rm|AP|MBh|AVŚ|Vkn|KDA|HJm|Gmdh|SHT|Viv|GBM|SRS|RKP|RKK|Rgs|DbSū|RBhrs|DbhP|PS|ŚsP|Pāc|DHN)(?![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:[\s,.:()-]*(?:[0-9]+[a-fA-Fv]?|[IVXLC]+(?![a-z])))*/g,
+      ' '
+    )
+    .replace(
+      /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])Sitā(?=\s*[,.:]?\s*[0-9])(?:[\s,.:()-]*(?:[0-9]+[a-fA-Fv]?|[IVXLC]+(?![a-z])))*/g,
       ' '
     )
     .replace(/\bpṛ0\s*\d+[a-z]*\)?\s*\|*/gi, ' ')
@@ -581,6 +584,55 @@ function buildStandardVerses(
 // ============================================================================
 // DB1: CBETA《房山石经》陀罗尼专集 (F28n1071 30卷 & 辽宋密咒)
 // ============================================================================
+function normStrictDb1Iast(s: string): string {
+  return (s || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[ṃṁm]\u0310/gi, 'ṃ')
+    .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1ṃ')
+    .replace(/[ṁँ]/g, 'ṃ')
+    .replace(/ē/g, 'e')
+    .replace(/ō/g, 'o')
+    .replace(/[^a-zāīūṛṝḷḹeoṃḥṅñṭḍṇśṣḻ]/g, '');
+}
+
+function joinStoneSiddhamPreservingWordSpaces(
+  pairs: Array<{ tok: { iast?: string; siddhamUnicode?: string } }>,
+  cleanVerseIast: string
+): string {
+  const words = cleanVerseIast
+    .split(/\s+/)
+    .map((w) => normStrictDb1Iast(w))
+    .filter(Boolean);
+  const boundaries = new Set<number>();
+  let acc = 0;
+  for (let wi = 0; wi < words.length - 1; wi++) {
+    acc += words[wi].length;
+    boundaries.add(acc);
+  }
+  let out = '';
+  let consumed = 0;
+  for (let pi = 0; pi < pairs.length; pi++) {
+    const t = pairs[pi].tok;
+    const sid = t.siddhamUnicode || (t.iast ? iastToSiddham(t.iast) : '');
+    out += sid;
+    consumed += normStrictDb1Iast(t.iast || '').length;
+    if (pi < pairs.length - 1 && boundaries.has(consumed)) {
+      out += ' ';
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function formatStoneTtItem(
+  t: { iast?: string; siddhamUnicode?: string; textZh: string },
+  isVariant = false
+): string {
+  const sid = t.siddhamUnicode || (t.iast ? iastToSiddham(t.iast) : '');
+  const zhPart = isVariant ? `${t.textZh}·原刻异文` : t.textZh;
+  return `${sid}(${t.iast || ''}=${zhPart})`;
+}
+
 const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): DharaniEntry => {
   const tokenIastJoined = rec.tokens
     .filter((t) => t.iast)
@@ -595,8 +647,8 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     .split('|')
     .map((s) =>
       s
-        .replace(/[ṃṁm]\u0310/g, 'ṃ')
-        .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1ṃ')
+        .replace(/[ṃṁm]\u0310/gi, 'm\u0310')
+        .replace(/([aāiīuūṛṝḷḹeēoō])\u0310/gi, '$1m\u0310')
         .replace(/ṁ/g, 'ṃ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -647,6 +699,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
   const perVerseSiddhamOriginal: Array<string | undefined> = [];
   const perVerseTangNoteZh: Array<string | undefined> = [];
   const perVerseOriginalIastTokens: Array<string[] | undefined> = [];
+  const perVerseOriginalSiddhamTokens: Array<string[] | undefined> = [];
 
   const claimedTtIndices = new Set<number>();
 
@@ -687,10 +740,70 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
       candidatePairs.push({ idx: ti, tok: t });
     }
 
-    let verseOrigin: 'db-original' | 'mixed' | 'derived-reference' = rawVerseOrigin;
-    let verifiedPairs = candidatePairs;
+    const normVerseStrict = normStrictDb1Iast(cleanVerseIast);
+    const normStoneStrict = normStrictDb1Iast(
+      candidatePairs.map((p) => p.tok.iast || '').join('')
+    );
+    const hasExactFullStoneMatch =
+      candidatePairs.length > 0 && normStoneStrict.length > 0 && normStoneStrict === normVerseStrict;
 
-    if (rawVerseOrigin === 'mixed') {
+    let verseOrigin: 'db-original' | 'mixed' | 'derived-reference' = rawVerseOrigin;
+    let verifiedPairs: Array<{ idx: number; tok: (typeof cbTtTokens)[number] }> = candidatePairs;
+    let matchedIdxSet = new Set<number>(candidatePairs.map((_, i) => i));
+    let stoneOriginalOverride: string | undefined;
+
+    if (rawVerseOrigin === 'db-original') {
+      if (hasExactFullStoneMatch) {
+        // Verbatim match: preserve REAL CBETA XML stone Unicode (including alt vowels 𑗜/𑗝 & candrabindu 𑖼)
+        const realStone = joinStoneSiddhamPreservingWordSpaces(candidatePairs, cleanVerseIast);
+        stoneOriginalOverride = realStone || iastToSiddham(cleanVerseIast);
+        verseOrigin = 'db-original';
+      } else if (candidatePairs.length > 0) {
+        // Stone <cb:tt> differs from philologically emended/normalized `cleanVerseIast`
+        // (e.g. `lakṣma -> lakṣmī`, `svaha -> svāhā`, `rhabhyaḥ -> arhadbhyaḥ`).
+        // NEVER stamp `● 原典原载` on an emended glyph! Match only verbatim-unchanged stone tokens.
+        const strictMatchedCandidateIndices: number[] = [];
+        let cursor = 0;
+        for (let ci = 0; ci < candidatePairs.length; ci++) {
+          const tokNorm = normStrictDb1Iast(candidatePairs[ci].tok.iast || '');
+          if (!tokNorm) continue;
+          const pos = normVerseStrict.indexOf(tokNorm, cursor);
+          if (pos >= 0) {
+            strictMatchedCandidateIndices.push(ci);
+            cursor = pos + tokNorm.length;
+          }
+        }
+        if (strictMatchedCandidateIndices.length > 0) {
+          const strictTokens = strictMatchedCandidateIndices.map(
+            (ci) => candidatePairs[ci].tok.iast || ''
+          );
+          const strictMatchRes = matchIastOriginalAksharaFlags(cleanVerseIast, strictTokens);
+          const allFlagged =
+            strictMatchRes.aksharaFlags.length > 0 && strictMatchRes.aksharaFlags.every(Boolean);
+          if (strictMatchRes.matchedTokenIndices.length > 0 && !allFlagged) {
+            const matchedOriginalCis = strictMatchRes.matchedTokenIndices.map(
+              (mi) => strictMatchedCandidateIndices[mi]
+            );
+            matchedIdxSet = new Set(matchedOriginalCis);
+            verifiedPairs = matchedOriginalCis.map((ci) => candidatePairs[ci]);
+            verseOrigin = 'mixed';
+            stoneOriginalOverride = iastToSiddham(cleanVerseIast);
+          } else {
+            matchedIdxSet = new Set();
+            verifiedPairs = [];
+            verseOrigin = 'derived-reference';
+          }
+        } else {
+          matchedIdxSet = new Set();
+          verifiedPairs = [];
+          verseOrigin = 'derived-reference';
+        }
+      } else {
+        matchedIdxSet = new Set();
+        verifiedPairs = [];
+        verseOrigin = 'derived-reference';
+      }
+    } else if (rawVerseOrigin === 'mixed') {
       let matchRes = matchIastOriginalAksharaFlags(
         cleanVerseIast,
         candidatePairs.map((p) => p.tok.iast || '')
@@ -720,15 +833,40 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
       }
 
       if (matchRes.matchedTokenIndices.length > 0) {
+        matchedIdxSet = new Set(matchRes.matchedTokenIndices);
         verifiedPairs = matchRes.matchedTokenIndices.map((mi) => candidatePairs[mi]);
         for (const vp of verifiedPairs) {
           claimedTtIndices.add(vp.idx);
         }
-        verseOrigin =
-          matchRes.aksharaFlags.length > 0 && matchRes.aksharaFlags.every(Boolean)
-            ? 'db-original'
-            : 'mixed';
+        const allAksharasFlagged =
+          matchRes.aksharaFlags.length > 0 && matchRes.aksharaFlags.every(Boolean);
+        // Only upgrade `mixed -> db-original` when ALL candidate tokens matched AND verbatim stone IAST
+        // equals the full verse IAST (never falsely upgrade partial 1-char codas like `phaṭ`/`traṭ` or emended vowels!)
+        if (allAksharasFlagged) {
+          const matchedStoneStrict = normStrictDb1Iast(
+            verifiedPairs.map((p) => p.tok.iast || '').join('')
+          );
+          if (
+            matchRes.matchedTokenIndices.length === candidatePairs.length &&
+            matchedStoneStrict === normVerseStrict
+          ) {
+            verseOrigin = 'db-original';
+            stoneOriginalOverride =
+              joinStoneSiddhamPreservingWordSpaces(verifiedPairs, cleanVerseIast) ||
+              iastToSiddham(cleanVerseIast);
+          } else {
+            // Single-akṣara partial-coda witness (e.g. `吒=ṭ` on `phaṭ`/`traṭ`): cannot split 1 akṣara
+            // into red+blue and must NEVER falsely badge `癹=pha` as db-original -> honest derived-reference
+            // with full stone witness preserved in `tangNoteZh` & `originalSiddhamTokens`.
+            verseOrigin = 'derived-reference';
+            verifiedPairs = [];
+          }
+        } else {
+          verseOrigin = 'mixed';
+          stoneOriginalOverride = iastToSiddham(cleanVerseIast);
+        }
       } else {
+        matchedIdxSet = new Set();
         verifiedPairs = [];
         verseOrigin = 'derived-reference';
       }
@@ -743,25 +881,41 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     });
 
     if (verseOrigin === 'db-original' || verseOrigin === 'mixed') {
-      perVerseSiddhamOriginal.push(iastToSiddham(cleanVerseIast));
+      perVerseSiddhamOriginal.push(stoneOriginalOverride || iastToSiddham(cleanVerseIast));
     } else {
       perVerseSiddhamOriginal.push(undefined);
     }
+
+    // Structured verbatim stone Siddhaṃ tokens (NEVER hide unmatched clause variants when C === V)
+    const displayPairs = C === V && candidatePairs.length > 0 ? candidatePairs : verifiedPairs;
+    const rawSidList = displayPairs
+      .map(({ tok: t }) => t.siddhamUnicode || (t.iast ? iastToSiddham(t.iast) : ''))
+      .filter(Boolean);
+    perVerseOriginalSiddhamTokens.push(rawSidList.length > 0 ? rawSidList : undefined);
 
     if (verseOrigin === 'mixed' && verifiedPairs.length > 0) {
       perVerseOriginalIastTokens.push(
         verifiedPairs.map((p) => p.tok.iast || '').filter(Boolean)
       );
-      const ttSummary = verifiedPairs
-        .map(
-          ({ tok: t }) =>
-            `${t.siddhamUnicode || (t.iast ? iastToSiddham(t.iast) : '')}(${t.iast || ''}=${t.textZh})`
+      const ttSummary = displayPairs
+        .map(({ tok: t }, idx) =>
+          formatStoneTtItem(t, C === V ? !matchedIdxSet.has(idx) : false)
         )
         .join(' · ');
       perVerseTangNoteZh.push(`石经原刻悉昙对音：${ttSummary} ｜ ${baseFangshanNote}`);
     } else if (verseOrigin === 'db-original' && candidatePairs.length > 0) {
       perVerseOriginalIastTokens.push(undefined);
-      perVerseTangNoteZh.push(`石经全句原刻悉昙梵汉双行对音 (${candidatePairs.length} 组 <cb:tt>) ｜ ${baseFangshanNote}`);
+      perVerseTangNoteZh.push(
+        `石经全句原刻悉昙梵汉双行对音 (${candidatePairs.length} 组 <cb:tt>) ｜ ${baseFangshanNote}`
+      );
+    } else if (C === V && candidatePairs.length > 0) {
+      // Unmatched/emended stone <cb:tt> variants (e.g. `吻=u/娑=tsa/曩=da`, `體=tha`, `吒=ṭ`, `sva+ha`):
+      // transparently surface ALL stone glyphs in `tangNoteZh` (never censor them!)
+      perVerseOriginalIastTokens.push(undefined);
+      const ttSummary = candidatePairs
+        .map(({ tok: t }) => formatStoneTtItem(t, false))
+        .join(' · ');
+      perVerseTangNoteZh.push(`石经原刻悉昙对音（原刻参照）：${ttSummary} ｜ ${baseFangshanNote}`);
     } else {
       perVerseOriginalIastTokens.push(undefined);
       perVerseTangNoteZh.push(baseFangshanNote);
@@ -805,6 +959,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
         perVerseSiddhamOriginal,
         perVerseTangNoteZh,
         perVerseOriginalIastTokens,
+        perVerseOriginalSiddhamTokens,
       }
     ),
   };
@@ -843,7 +998,7 @@ const DB2_ENTRIES: DharaniEntry[] = [
 
     const iastLines = splitIastIntoVerseLines(reconstructedIast, 10);
     const ARAPACANA_42_ZH_MAP: Record<string, string> = {
-      a: '阿', ra: '多', pa: '波', ca: '遮', na: '那', la: '邏', da: '柁', ba: '婆', ḍa: '茶', ṣa: '沙',
+      a: '阿', ra: '羅', pa: '波', ca: '遮', na: '那', la: '邏', da: '柁', ba: '婆', ḍa: '茶', ṣa: '沙',
       va: '嚩', ta: '多', ya: '也', ṣṭa: '吒', ka: '迦', sa: '娑', ma: '麼', ga: '伽', tha: '他', ja: '闍',
       śva: '鏁', dha: '陀', śa: '奢', kha: '佉', kṣa: '叉', sta: '娑多', jña: '壤', rtha: '曷攞多',
       bha: '婆', cha: '車', sma: '娑麼', hva: '訶嚩', tsa: '縒', gha: '伽', ṭha: '吒', ṇa: '拏',
@@ -861,29 +1016,89 @@ const DB2_ENTRIES: DharaniEntry[] = [
           )
         : splitChineseIntoVerseLines(rec.dharaniTextZh, iastLines.length);
 
-    const perVerseFieldSources: VerseFieldSources[] = iastLines.map((line) => {
-      if (hasRealTtSiddham) {
-        return {
-          iast: 'db-original',
-          siddham: 'db-original',
-          classicalTranslitZh: 'db-original',
-        };
+    const realTtItems = (rec.ttAlignments || []).filter(
+      (t) => Boolean(t.iast && t.iast.trim()) && Boolean(t.siddhamUnicode && /[\u{11580}-\u{115FF}]/u.test(t.siddhamUnicode))
+    );
+    const ttByIast = new Map<string, string>();
+    for (const t of realTtItems) {
+      const k = normStrictDb1Iast(t.iast || '');
+      if (k && !ttByIast.has(k)) {
+        ttByIast.set(k, t.siddhamUnicode!);
       }
-      if (hasHeartSutraNoteMantra && /gate\s+gate/i.test(line)) {
-        return {
-          iast: 'db-original',
-          classicalTranslitZh: 'db-original',
-        };
-      }
-      return {
-        iast: 'derived-reference',
-        classicalTranslitZh: 'db-original',
-      };
-    });
+    }
 
-    const perVerseSiddhamOriginal = hasRealTtSiddham
-      ? iastLines.map((line) => iastToSiddham(line.replace(/\s+/g, ' ').trim()))
-      : undefined;
+    const perVerseFieldSources: VerseFieldSources[] = [];
+    const perVerseSiddhamOriginal: Array<string | undefined> = [];
+    const perVerseOriginalIastTokens: Array<string[] | undefined> = [];
+    const perVerseOriginalSiddhamTokens: Array<string[] | undefined> = [];
+
+    for (const line of iastLines) {
+      const cleanLine = line.replace(/\s+/g, ' ').trim();
+      if (hasRealTtSiddham && ttByIast.size > 0) {
+        const words = cleanLine
+          .replace(/\|\|?$/g, '')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        const matchedWords: string[] = [];
+        const matchedSids: string[] = [];
+        for (const w of words) {
+          const sid = ttByIast.get(normStrictDb1Iast(w));
+          if (sid) {
+            matchedWords.push(w);
+            matchedSids.push(sid);
+          }
+        }
+        if (words.length > 0 && matchedWords.length === words.length) {
+          perVerseFieldSources.push({
+            iast: 'derived-reference',
+            siddham: 'db-original',
+            classicalTranslitZh: 'db-original',
+          });
+          perVerseSiddhamOriginal.push(matchedSids.join(' '));
+          perVerseOriginalIastTokens.push(undefined);
+          perVerseOriginalSiddhamTokens.push(matchedSids);
+        } else if (matchedWords.length > 0) {
+          perVerseFieldSources.push({
+            iast: 'derived-reference',
+            siddham: 'mixed',
+            classicalTranslitZh: 'db-original',
+          });
+          // Keep authentic stone Unicode for matched tokens and derived Siddhaṃ for the rest
+          const mixedSid = words
+            .map((w) => ttByIast.get(normStrictDb1Iast(w)) || iastToSiddham(w))
+            .join(' ');
+          perVerseSiddhamOriginal.push(mixedSid);
+          perVerseOriginalIastTokens.push(matchedWords);
+          perVerseOriginalSiddhamTokens.push(matchedSids);
+        } else {
+          perVerseFieldSources.push({
+            iast: 'derived-reference',
+            siddham: 'derived-reference',
+            classicalTranslitZh: 'db-original',
+          });
+          perVerseSiddhamOriginal.push(undefined);
+          perVerseOriginalIastTokens.push(undefined);
+          perVerseOriginalSiddhamTokens.push(undefined);
+        }
+      } else if (hasHeartSutraNoteMantra && /gate\s+gate/i.test(cleanLine)) {
+        perVerseFieldSources.push({
+          iast: 'db-original',
+          classicalTranslitZh: 'db-original',
+        });
+        perVerseSiddhamOriginal.push(undefined);
+        perVerseOriginalIastTokens.push(undefined);
+        perVerseOriginalSiddhamTokens.push(undefined);
+      } else {
+        perVerseFieldSources.push({
+          iast: 'derived-reference',
+          classicalTranslitZh: 'db-original',
+        });
+        perVerseSiddhamOriginal.push(undefined);
+        perVerseOriginalIastTokens.push(undefined);
+        perVerseOriginalSiddhamTokens.push(undefined);
+      }
+    }
 
     const shortTranslator = (rec.translator || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
     const db2TitleZh =
@@ -925,6 +1140,8 @@ const DB2_ENTRIES: DharaniEntry[] = [
         {
           perVerseFieldSources,
           perVerseSiddhamOriginal,
+          perVerseOriginalIastTokens,
+          perVerseOriginalSiddhamTokens,
         }
       ),
     };
@@ -954,7 +1171,7 @@ const DB2_ENTRIES: DharaniEntry[] = [
         cbetaRawXmlUrl: tr.sourceUrl,
         cbetaOnlineUrl: `https://cbetaonline.dila.edu.tw/zh/${tr.taishoId}`,
         editionCitation: `Taishō Vol. 84 ${tr.taishoId} (${tr.title}, ${tr.author})`,
-        manuscriptNotesZh: `日本东密/台密悉昙学权威原典（${tr.bkkbooksRepoId}）。`,
+        manuscriptNotesZh: `日本东密/台密悉昙学权威原典（${tr.bkkbooksRepoId}）；下方五十字母表为通用悉昙字门参考谱。`,
         rawSnippet: Array.from(tr.excerptText).slice(0, 480).join(''),
       },
       verses: buildStandardVerses(
@@ -966,12 +1183,9 @@ const DB2_ENTRIES: DharaniEntry[] = [
         undefined,
         {
           fieldSources: {
-            siddham: 'db-original',
-            iast: 'db-original',
+            siddham: 'derived-reference',
+            iast: 'derived-reference',
           },
-          perVerseSiddhamOriginal: matrikaLines.map((line) =>
-            iastToSiddham(line.replace(/\s+/g, ' ').trim())
-          ),
         }
       ),
     };
@@ -1017,6 +1231,49 @@ const DB2_ENTRIES: DharaniEntry[] = [
 // ============================================================================
 // DB3: 尼泊尔数字化梵文佛典库 (DSBC)《陀罗尼集》100品、专书与 GRETIL 扩充经典
 // ============================================================================
+function normDsbcMatchKey(iast: string): string {
+  return (iast || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+}
+
+const DSBC_DEVANAGARI_CLAUSES: Array<{ key: string; deva: string }> = (() => {
+  const out: Array<{ key: string; deva: string }> = [];
+  for (const sec of DB3_DSBC_GRETIL_CORPUS.dharaniSamgrahaSections || []) {
+    for (const para of sec.paragraphsDevanagari || []) {
+      const parts = para
+        .split(/[॥।]+/)
+        .map((p) => p.replace(/[०-९()[\]]+/g, '').replace(/\s+/g, ' ').trim())
+        .filter((p) => (p.match(/[\u0904-\u0939]/g) || []).length >= 5);
+      for (const p of parts) {
+        const key = normDsbcMatchKey(devanagariToIast(p));
+        if (key.length >= 10) {
+          out.push({ key, deva: p });
+        }
+      }
+    }
+  }
+  return out;
+})();
+
+function findRealDsbcDevanagariForLine(lineIast: string): string | undefined {
+  const lineKey = normDsbcMatchKey(lineIast);
+  if (lineKey.length < 10) return undefined;
+  const probe = lineKey.slice(0, Math.min(lineKey.length, 24));
+  for (const item of DSBC_DEVANAGARI_CLAUSES) {
+    if (item.key === lineKey) return item.deva;
+    if (
+      Math.abs(item.key.length - lineKey.length) <= Math.max(6, Math.floor(lineKey.length * 0.2)) &&
+      (item.key.includes(probe) || lineKey.includes(item.key.slice(0, Math.min(item.key.length, 24))))
+    ) {
+      return item.deva;
+    }
+  }
+  return undefined;
+}
+
 const DB3_ENTRIES: DharaniEntry[] = [
   ...DB3_DSBC_GRETIL_CORPUS.dharaniSamgrahaSections.map((sec): DharaniEntry => {
     const mantras =
@@ -1024,9 +1281,36 @@ const DB3_ENTRIES: DharaniEntry[] = [
         ? sec.extractedMantras
         : sec.paragraphsIast.slice(0, 4);
     const iastLines = splitIastIntoVerseLines(mantras.join(' | '), 11);
-    const devaSampleJoined = (sec.paragraphsDevanagari || []).join(' ');
-    const hasDualDevanagariWitness =
-      (devaSampleJoined.match(/[\u0904-\u0939\u093D-\u094D]/g) || []).length >= 5;
+
+    const secDevaJoined = (sec.paragraphsDevanagari || []).join(' ');
+    const secHasOwnDevanagari =
+      (secDevaJoined.match(/[\u0904-\u0939\u093D-\u094D]/g) || []).length >= 5;
+
+    const perVerseDevanagariOriginal: Array<string | undefined> = [];
+    const perVerseFieldSources: VerseFieldSources[] = [];
+    let matchedRealDevaCount = 0;
+
+    for (const line of iastLines) {
+      const cleanLine = line.replace(/\s+/g, ' ').trim();
+      const realDeva = secHasOwnDevanagari
+        ? findRealDsbcDevanagariForLine(cleanLine)
+        : undefined;
+      if (realDeva) {
+        matchedRealDevaCount++;
+        perVerseDevanagariOriginal.push(realDeva);
+        perVerseFieldSources.push({
+          iast: 'db-original',
+          devanagari: 'db-original',
+        });
+      } else {
+        perVerseDevanagariOriginal.push(undefined);
+        perVerseFieldSources.push({
+          iast: 'db-original',
+          devanagari: 'derived-reference',
+        });
+      }
+    }
+    const hasDualDevanagariWitness = matchedRealDevaCount > 0;
 
     return {
       id: `db3-dsbc-sec-${sec.sectionNumber}`,
@@ -1057,17 +1341,10 @@ const DB3_ENTRIES: DharaniEntry[] = [
         `From Nepal DSBC Dhāraṇī Saṃgraha Section ${sec.sectionNumber} (${sec.titleIast})`,
         sec.colophonIast,
         undefined,
-        hasDualDevanagariWitness
-          ? {
-              fieldSources: {
-                iast: 'db-original',
-                devanagari: 'db-original',
-              },
-              perVerseDevanagariOriginal: iastLines.map((line) =>
-                iastToDevanagari(line.replace(/\s+/g, ' ').trim())
-              ),
-            }
-          : undefined
+        {
+          perVerseFieldSources,
+          perVerseDevanagariOriginal,
+        }
       ),
     };
   }),
@@ -1429,7 +1706,7 @@ const DB6_ENTRIES: DharaniEntry[] = DB6_SARIT_CORPUS.records.map((rec): DharaniE
     sutraSourceZh: `SARIT Indology TEI-P5 Corpus (${rec.filename})`,
     deityZh: '无上瑜伽部与印度梵文佛学原典',
     bijaIast: 'hūṃ',
-    meritsAndSummaryZh: `源自全球第 6 大数据库「SARIT 印度学 TEI-P5 深度校勘语料库」《${rec.titleSanskrit}》（作者：${rec.author}，校勘者：${rec.editor}，部类：${rec.category}，共 ${rec.paragraphCount} 节 / ${rec.verseLineCount} 颂）。完整保留写本叶码标记 (<locus>) 与底本异文校勘记 (<note resp="editor">)。`,
+    meritsAndSummaryZh: `源自全球第 6 大数据库「SARIT 印度学 TEI-P5 深度校勘语料库」《${rec.titleSanskrit}》（作者：${rec.author}，校勘者：${rec.editor}，部类：${rec.category}，共 ${rec.paragraphCount} 节 / ${rec.verseLineCount} 颂）。完整保留写本叶码标记与底本异文校勘记。`,
     recitationTipsZh: isPurePhilosophyWork
       ? '本卷为印度因明论书/佛教文学梵文原典，下方直接展开 SARIT TEI-P5 校勘全文。'
       : '此为无上瑜伽密续圣提婆《行摄集灯》等核心梵本，同时呈现 SARIT 原卷全文与金刚诵核心句段。',

@@ -1,4 +1,4 @@
-// AUTO-GENERATED LOSSLESS PART 2/2 BY scripts/fetch-tier5-silkroad-pali.mjs
+// AUTO-GENERATED LOSSLESS PART 2/2 BY scripts/sync-tier45-ts.ts
 // Compact multiline typed object literal (<= 3 MiB for fast Vite ssrTransform)
 import type { Db29GretilTurfanRecord } from './tier5SilkRoadPaliDb29';
 

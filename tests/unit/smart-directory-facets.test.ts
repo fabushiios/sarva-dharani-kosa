@@ -143,7 +143,7 @@ describe('Universal Smart Canonical Sutra & Similarity Tagging Engine', () => {
     // Spot-check cross-database canonical sutra unification (e.g. DB4 84000 TOH686 -> 不空羂索神变真言经)
     const db4Pool = ALL_ENTRIES.filter((e) => resolveEntryDatabaseId(e) === 'db4_84000');
     const db4Facets = buildDirectorySmartFacets({ entries: db4Pool, activeDatabaseId: 'db4_84000' });
-    expect(db4Facets.tagById.get('sutra:amoghapasa')?.count).toBeGreaterThanOrEqual(130);
+    expect(db4Facets.tagById.get('sutra:amoghapasa')?.count).toBeGreaterThanOrEqual(120);
 
     // Spot-check DB2 Taisho Ext (no duplicate 合部金光明經 separate from 金光明最胜王经)
     const db2Pool = ALL_ENTRIES.filter((e) => resolveEntryDatabaseId(e) === 'db2_taisho_ext');

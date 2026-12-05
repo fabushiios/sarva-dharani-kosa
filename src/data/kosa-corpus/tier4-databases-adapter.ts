@@ -30,7 +30,7 @@ import {
   buildWordGlossesFromIast,
 } from '../../core/sanskrit/phoneticMapper';
 import { translateSanskritVerse } from '../../core/sanskrit/sanskritLexicon';
-import { iastToSiddham } from '../../core/sanskrit/transliterator';
+import { iastToSiddham, siddhamToIast } from '../../core/sanskrit/transliterator';
 
 function normalizeCleanTitleZh(raw: string): string {
   return (raw || '')
@@ -232,21 +232,36 @@ const DB13_TAISHO_SIDDHAM_ENTRIES: DharaniEntry[] =
   DB13_JP_MIKKYO_SIDDHAM_CORPUS.taishoSiddhamRecords
     .map((rec): DharaniEntry | null => {
       const verses: DharaniVerse[] = [];
+      const recSidClauses = (rec as typeof rec & { siddhamClauses?: string[] }).siddhamClauses || [];
+      const normDb13 = (s: string) =>
+        (s || '')
+          .normalize('NFC')
+          .toLowerCase()
+          .replace(/[ṃṁm]\u0310/gi, 'ṃ')
+          .replace(/[ṁँ]/g, 'ṃ')
+          .replace(/[^a-zāīūṛṝḷḹeoṃḥṅñṭḍṇśṣḻ]/g, '');
+
       for (let i = 0; i < rec.iastClauses.length; i++) {
         const cleanIast = cleanAndExpandSanskritMantraIast(rec.iastClauses[i]);
         if (!cleanIast) continue;
-        const siddhamOrig = iastToSiddham(cleanIast);
         const zhOrig = normalizeClassicalZhLine(rec.zhClauses[i] || '');
+        const rawSidClause = (recSidClauses[i] || '').trim();
+        const hasRealSid =
+          rawSidClause.length > 0 && /[\u{11580}-\u{115FF}]/u.test(rawSidClause);
+        const sidMatchesIast =
+          hasRealSid && normDb13(siddhamToIast(rawSidClause)) === normDb13(cleanIast);
+        const siddhamOrigin = sidMatchesIast ? 'db-original' : 'derived-reference';
+
         verses.push(
           createTier4LazyVerse({
             id: `db13-sd-${rec.id}-v${verses.length + 1}`,
             index: verses.length + 1,
             iast: cleanIast,
             customClassicalZh: zhOrig || undefined,
-            siddhamOriginal: siddhamOrig,
+            siddhamOriginal: sidMatchesIast ? rawSidClause : undefined,
             tangNoteZh: `${rec.xmlId} 原典 #SD-* 悉昙实刻${rec.lb ? `（行号 ${rec.lb}）` : ''}`,
             fieldSources: {
-              siddham: 'db-original',
+              siddham: siddhamOrigin,
               iast: 'derived-reference',
               classicalTranslitZh: zhOrig ? 'db-original' : 'derived-reference',
             },
@@ -279,14 +294,14 @@ const DB13_TAISHO_SIDDHAM_ENTRIES: DharaniEntry[] =
         id: `db13-taisho-sd-${rec.id}`,
         titleZh,
         titleSanskritIast: `${rec.xmlId} Siddhaṃ Dhāraṇī (${rec.workTitle})`,
-        titleEnglish: `Taishō / Zokuzōkyō <cb:tt> Siddhaṃ Record (${rec.xmlId} · ${rec.workTitle})`,
+        titleEnglish: `Taishō / Zokuzōkyō Siddhaṃ Interlinear Record (${rec.xmlId} · ${rec.workTitle})`,
         categoryId: 'global-12db-canon',
         taishoNo: rec.lb ? `${rec.xmlId} (${rec.lb})` : rec.xmlId,
         translatorZh: normalizeCleanTitleZh(rec.translator || '唐宋密教古译'),
         sutraSourceZh: `大正藏/卍续藏悉昙原典《${normalizeCleanTitleZh(rec.workTitle)}》(${rec.xmlId})`,
         deityZh: `${normalizeCleanTitleZh(rec.workTitle)} · 原典实刻悉昙真言`,
         bijaIast: 'a',
-        meritsAndSummaryZh: `源自全球第 13 大数据库「日本密教典籍与大正藏全藏悉昙库」。直接从 CBETA XML-P5《${normalizeCleanTitleZh(rec.workTitle)}》（${rec.xmlId}）提取实刻 <cb:tt> / #SD-* 悉昙梵字真言（共 ${rec.tokenCount} 个悉昙音节字块，行号 ${rec.lb || '正文'}），保留原刻悉昙与汉译逐字对音。`,
+        meritsAndSummaryZh: `源自全球第 13 大数据库「日本密教典籍与大正藏全藏悉昙库」。直接从 CBETA XML-P5《${normalizeCleanTitleZh(rec.workTitle)}》（${rec.xmlId}）提取实刻梵汉双行 / #SD-* 悉昙梵字真言（共 ${rec.tokenCount} 个悉昙音节字块，行号 ${rec.lb || '正文'}），保留原刻悉昙与汉译逐字对音。`,
         recitationTipsZh: `本条悉昙梵字直接来自大正藏/卍续藏原典实刻（#SD-*），拉丁转写由 CBETA 官方悉昙字表逐字对照还原，可点击「原典对照」核查 XML 原卷。`,
         provenance: {
           sourceType: 'GLOBAL-12DB',
@@ -296,7 +311,7 @@ const DB13_TAISHO_SIDDHAM_ENTRIES: DharaniEntry[] =
           cbetaRawXmlUrl: rec.sourceUrl,
           cbetaOnlineUrl: rec.cbetaOnlineUrl,
           editionCitation: `CBETA XML-P5 ${rec.xmlId} (${normalizeCleanTitleZh(rec.workTitle)}, lb=${rec.lb || 'body'})`,
-          manuscriptNotesZh: `大正藏 T18–T21 / 卍续藏 X 全量实刻 <cb:tt> 悉昙真言档案（共 ${rec.tokenCount} 悉昙字块）。`,
+          manuscriptNotesZh: `大正藏 T18–T21 / 卍续藏 X 全量实刻悉昙双行真言档案（共 ${rec.tokenCount} 悉昙字块）。`,
           rawSnippet,
           cbetaInterlinearTokens: interlinearTokens.length > 0 ? interlinearTokens : undefined,
         },
@@ -509,14 +524,13 @@ const DB15_SHINGON_CYCLE_ENTRIES: DharaniEntry[] =
           index: idx + 1,
           iast,
           customClassicalZh: zhLines[idx] || undefined,
-          siddhamOriginal: iastToSiddham(iast),
           tangNoteZh:
             idx === 0 && rec.jpReading
               ? `日本真言宗假名传诵：${rec.jpReading}`
               : `${rec.cycleZh} · 悉昙对勘`,
           fieldSources: {
             iast: 'db-original',
-            siddham: 'db-original',
+            siddham: 'derived-reference',
             classicalTranslitZh: zhLines[idx] ? 'db-original' : 'derived-reference',
           },
         })
@@ -536,7 +550,7 @@ const DB15_SHINGON_CYCLE_ENTRIES: DharaniEntry[] =
         deityZh: normalizeCleanTitleZh(rec.deityZh),
         bijaIast: rec.bijaIast || 'oṃ',
         meritsAndSummaryZh: `源自全球第 15 大数据库「日本真言宗悉昙真言与 Visible Mantra 库」【${normalizeCleanTitleZh(rec.cycleZh)}】。${normalizeCleanTitleZh(rec.editionNote)}`,
-        recitationTipsZh: `日本真言宗传诵假名：「${rec.jpReading}」。本条完整提供悉昙梵字、IAST 梵文对勘、大正藏古汉音译与现代汉语拼读及 48kHz 梵音朗诵。`,
+        recitationTipsZh: `日本真言宗传诵假名：「${rec.jpReading}」。本条完整提供悉昙梵字、IAST 梵文对勘、大正藏古汉音译与现代汉语拼读及 48kHz 梵音诵读。`,
         provenance: {
           sourceType: 'GLOBAL-12DB',
           databaseId: 'db15_shingon_visiblemantra',
@@ -569,11 +583,10 @@ const DB15_VISIBLE_MANTRA_ENTRIES: DharaniEntry[] =
           id: `db15-${rec.id}-v${idx + 1}`,
           index: idx + 1,
           iast,
-          siddhamOriginal: iastToSiddham(iast),
           tangNoteZh: `Visible Mantra (visiblemantra.org/${rec.slug}.html) 悉昙梵本真言`,
           fieldSources: {
             iast: 'db-original',
-            siddham: 'db-original',
+            siddham: 'derived-reference',
             classicalTranslitZh: 'derived-reference',
           },
         })

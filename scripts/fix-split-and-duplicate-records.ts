@@ -40,10 +40,22 @@ const GENERATED_DIR = path.join(ROOT, 'src', 'data', 'generated');
 
 function safeWordSlice(str: string, maxLen: number): string {
   if (!str || str.length <= maxLen) return str;
-  const trimmed = str.slice(0, maxLen);
-  const lastSpace = trimmed.lastIndexOf(' ');
-  if (lastSpace > maxLen * 0.7) return trimmed.slice(0, lastSpace);
+  const sub = str.slice(0, maxLen);
+  const lastDoubleDanda = Math.max(sub.lastIndexOf(' || '), sub.lastIndexOf(' ｜ '));
+  if (lastDoubleDanda >= Math.floor(maxLen * 0.55)) return sub.slice(0, lastDoubleDanda).trim();
+  const lastDanda = sub.lastIndexOf(' | ');
+  if (lastDanda >= Math.floor(maxLen * 0.6)) return sub.slice(0, lastDanda).trim();
+  const lastSpace = sub.lastIndexOf(' ');
+  if (lastSpace >= Math.floor(maxLen * 0.65)) return sub.slice(0, lastSpace).trim();
   return Array.from(str).slice(0, maxLen).join('');
+}
+
+function isPuaCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0xe000 && cp <= 0xf8ff) ||
+    (cp >= 0xf0000 && cp <= 0xffffd) ||
+    (cp >= 0x100000 && cp <= 0x10fffd)
+  );
 }
 
 /* ============================================================================
@@ -72,13 +84,18 @@ function parseF28XmlContexts(): Map<string, XmlContextInfo> {
   for (const cm of xml.matchAll(/<char xml:id="(CB\d+)">([\s\S]*?)<\/char>/g)) {
     const [, cid, body] = cm;
     if (charMap.has(cid)) continue;
-    const u = body.match(/<mapping type="(?:normal_)?unicode">U\+([0-9A-Fa-f]+)<\/mapping>/);
+    const u =
+      body.match(/<mapping type="unicode">U\+([0-9A-Fa-f]+)<\/mapping>/) ||
+      body.match(/<mapping type="normal_unicode">U\+([0-9A-Fa-f]+)<\/mapping>/);
     if (u) {
-      charMap.set(cid, String.fromCodePoint(parseInt(u[1], 16)));
-    } else {
-      const nf = body.match(/<localName>normalized form<\/localName>\s*<value>([^<]+)<\/value>/);
-      if (nf) charMap.set(cid, nf[1].trim());
+      const cp = parseInt(u[1], 16);
+      if (!isPuaCodePoint(cp)) {
+        charMap.set(cid, String.fromCodePoint(cp));
+        continue;
+      }
     }
+    const nf = body.match(/<localName>normalized form<\/localName>\s*<value>([^<]+)<\/value>/);
+    if (nf) charMap.set(cid, nf[1].trim());
   }
 
   const resolveG = (s: string) =>
@@ -249,10 +266,13 @@ async function repairDb1(): Promise<Record<string, unknown>> {
     console.log(`[DB1] Merged F27n1056_pF27p0430a0401 -> F27n1056_pF27p0430a0601`);
   }
 
-  // 1C. Clean stray tone-note char leak in F27n1048 (沒䭾上 -> 沒䭾)
+  // 1C. Clean stray tone-note char leak in F27n1048 (沒䭾上 -> 沒䭾) and raw XML tag in F28n1072 title
   for (const r of records) {
     if (r.id === 'F27n1048_pF27p0390a2801' && typeof r.plainChineseText === 'string') {
       r.plainChineseText = r.plainChineseText.replace(/沒䭾上/g, '沒䭾');
+    }
+    if (r.workId === 'F28n1072' && typeof r.dharaniTitle === 'string' && r.dharaniTitle.includes('<p')) {
+      r.dharaniTitle = '一切佛菩薩名集（22卷總持名號與夾注音釋・總序及百處梵音對勘）';
     }
   }
 
@@ -419,7 +439,9 @@ async function repairDb2(): Promise<Record<string, unknown>> {
     if (!a || !b) return;
     const zhA = String(a.dharaniTextZh || '').trim();
     const zhB = String(b.dharaniTextZh || '').trim();
-    if (!zhA.includes(zhB.slice(0, Math.min(20, zhB.length)))) {
+    const alreadyMerged =
+      zhA.endsWith(zhB) || (zhB.length >= 12 && zhA.includes(zhB.slice(0, 20)));
+    if (!alreadyMerged) {
       a.dharaniTextZh = `${zhA} ｜ ${zhB}`;
       const iastA = String(a.reconstructedIast || '').replace(/\s*\|\|\s*$/, '').trim();
       const iastB = String(b.reconstructedIast || '').trim();

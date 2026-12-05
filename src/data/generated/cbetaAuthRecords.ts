@@ -995,9 +995,9 @@ export const CBETA_GAIJI_MAP: Record<string, CbetaGaijiEntry> = {
     "id": "RJ-CD7C",
     "unicodeChar": "𑖫𑖿",
     "siddhamUnicode": "𑖫𑖿",
-    "iast": "ś?",
-    "romanized": "ś?",
-    "devanagari": "श्?",
+    "iast": "ś",
+    "romanized": "ś",
+    "devanagari": "श्",
     "scriptType": "Ranjana",
     "script": "Ranjana",
     "cbetaChar": "矹",
@@ -14484,8 +14484,8 @@ export const CBETA_GAIJI_MAP: Record<string, CbetaGaijiEntry> = {
   },
   "SD-CDB1": {
     "id": "SD-CDB1",
-    "unicodeChar": "𑖭𑖿𑖝𑖸",
-    "siddhamUnicode": "𑖭𑖿𑖝𑖸",
+    "unicodeChar": "𑖭𑖿𑖝𑖺",
+    "siddhamUnicode": "𑖭𑖿𑖝𑖺",
     "iast": "sto",
     "romanized": "sto",
     "devanagari": "स्तो",
@@ -16151,11 +16151,11 @@ export const CBETA_GAIJI_MAP: Record<string, CbetaGaijiEntry> = {
   },
   "SD-D7C4": {
     "id": "SD-D7C4",
-    "unicodeChar": "",
-    "siddhamUnicode": "",
+    "unicodeChar": "𑗂",
+    "siddhamUnicode": "𑗂",
     "iast": "",
     "romanized": "",
-    "devanagari": "",
+    "devanagari": "।",
     "scriptType": "Siddham",
     "script": "Siddham",
     "cbetaChar": "袎",
@@ -27619,7 +27619,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-A5E5",
           "SD-CEE4"
         ],
-        "siddhamUnicodeText": "𑗁𑖡𑖦𑖺𑖥𑖐𑖪𑖝𑖸𑖝𑖿𑖨𑖹𑖩𑖺𑖎𑖿𑖧𑖯𑖢𑖿𑖨𑖝𑖰𑖪𑖰𑖫𑖰𑖬𑖿𑖘𑖧𑖤𑗜𑖟𑖿𑖠𑖯𑖧𑖥𑖐𑖪𑖝𑖸𑖝𑖟𑖿𑖧𑖞𑖯𑖌𑖽𑖪𑖰𑖫𑖺𑖠𑖧𑖪𑖰𑖫𑖺𑖠𑖧𑖭𑖦𑖭𑖦𑖭𑖦𑖡𑖿𑖝𑖯𑖪𑖥𑖭𑖭𑖿𑖣𑖨𑖜𑖐𑖝𑖰𑖐𑖮𑖯𑖡𑖭𑖿𑖪𑖯𑖥𑖯𑖪𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖀𑖥𑖰𑖬𑖰𑖽𑖓𑖝𑖲𑖦𑖯𑖽𑖭𑗜𑖐𑖝𑖪𑖨𑖪𑖓𑖡𑖀𑖦𑖴𑖝𑖯𑖥𑖰𑖬𑖹𑖎𑖹𑖦𑖮𑖯𑖦𑖡𑖿𑖝𑖿𑖨𑖢𑖟𑖹𑖁𑖮𑖨𑖀𑖮𑖨𑖁𑖧𑗜𑖾𑖭𑖡𑖿𑖠𑖯𑖨𑖜𑖰𑖫𑖺𑖠𑖧𑖫𑖺𑖠𑖧𑖐𑖐𑖡𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖄𑖬𑖿𑖜𑖱𑖬𑖪𑖰𑖕𑖧𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖮𑖭𑖿𑖨𑖨𑖭𑖿𑖦𑖰𑖭𑖽𑖓𑖺𑖟𑖰𑖝𑖸𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖪𑖩𑖺𑖎𑖡𑖰𑖬𑖟𑖿𑖠𑖯𑖨𑖦𑖰𑖝𑖯𑖢𑖨𑖰𑖢𑖿𑖨𑖨𑖜𑖰𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖮𑖴𑖟𑖧𑖯𑖠𑖰𑖬𑖿𑖘𑖡𑖠𑖰𑖬𑖿𑖘𑖰𑖝𑖦𑖮𑖯𑖦𑗜𑖟𑖿𑖨𑖰𑖪𑖕𑖿𑖨𑖎𑖯𑖧𑖭𑖽𑖮𑖯𑖝𑖡𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖨𑖿𑖪𑖪𑖨𑖜𑖰𑖢𑖧𑖟𑖿𑖨𑖨𑖿𑖐𑖝𑖰𑖢𑖨𑖰𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖢𑖿𑖨𑖝𑖰𑖡𑖰𑖪𑖨𑖿𑖝𑖿𑖝𑖧𑖁𑖧𑗜𑖾𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖦𑖧𑖠𑖰𑖬𑖿𑖘𑖝𑖸𑖦𑖜𑖰𑖦𑖜𑖰𑖦𑖮𑖯𑖦𑖜𑖰𑖝𑖞𑖯𑖝𑖯𑖥𑖳𑖝𑖎𑖺𑖘𑖰𑖢𑖨𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖪𑖰𑖭𑖿𑖣𑖲𑖘𑖤𑗜𑖟𑖿𑖠𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖕𑖧𑖕𑖧𑖪𑖰𑖕𑖧𑖪𑖰𑖕𑖧𑖭𑖿𑖦𑖨𑖭𑖿𑖦𑖨𑖭𑖨𑖿𑖪𑖤𑗜𑖟𑖿𑖠𑖯𑖡𑖦𑖺𑖪𑖰𑖢𑖫𑖿𑖧𑖡𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖫𑖰𑖏𑖰𑖡𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖪𑖰𑖫𑖥𑖳𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖎𑖿𑖨𑖎𑖭𑖽𑖠𑖧𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖎𑖡𑖎𑖦𑗜𑖜𑖰𑖧𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖎𑖫𑖿𑖧𑖢𑖧𑖯𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖫𑖎𑖿𑖧𑖦𑗜𑖡𑖰𑖧𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖁𑖨𑖿𑖧𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖧𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖪𑖠𑖰𑖬𑖿𑖘𑖰𑖝𑖫𑖲𑖟𑖿𑖠𑖸𑖪𑖕𑖿𑖨𑖰𑖪𑖕𑖿𑖨𑖐𑖨𑖿𑖥𑖸𑖪𑖕𑖿𑖨𑖯𑖽𑖥𑖯𑖪𑖝𑖲𑖦𑖦𑖫𑖨𑖰𑖨𑖽𑖭𑖨𑖿𑖪𑖭𑖝𑖿𑖪𑖡𑖽𑖓𑖎𑖧𑖢𑖨𑖰𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖨𑖿𑖪𑖐𑖝𑖰𑖢𑖨𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖫𑖿𑖓𑖦𑖸𑖭𑖦𑖫𑖿𑖪𑖭𑖧𑖽𑖝𑖲𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖭𑖦𑖯𑖫𑖿𑖪𑖭𑖯𑖠𑖰𑖬𑖿𑖘𑖝𑖸𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖪𑖰𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖪𑖰𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖤𑖺𑖠𑖧𑖤𑖺𑖠𑖧𑖪𑖰𑖤𑖺𑖠𑖧𑖪𑖰𑖤𑖺𑖠𑖧𑖭𑖦𑖡𑖿𑖝𑖢𑖨𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖮𑖴𑖟𑖧𑖯𑖠𑖰𑖬𑖿𑖘𑖡𑖠𑖰𑖬𑖿𑖘𑖝𑖦𑖮𑖯𑖦𑗜𑖟𑖿𑖨𑖰𑖭𑖿𑖪𑖯𑖮𑖯𑗊𑖭𑖦𑖢𑖿𑖝",
+        "siddhamUnicodeText": "𑗁𑖡𑖦𑖺𑖥𑖐𑖪𑖝𑖸𑖝𑖿𑖨𑖹𑖩𑖺𑖎𑖿𑖧𑖯𑖢𑖿𑖨𑖝𑖰𑖪𑖰𑖫𑖰𑖬𑖿𑖘𑖧𑖤𑗜𑖟𑖿𑖠𑖯𑖧𑖥𑖐𑖪𑖝𑖸𑖝𑖟𑖿𑖧𑖞𑖯𑖌𑖽𑖪𑖰𑖫𑖺𑖠𑖧𑖪𑖰𑖫𑖺𑖠𑖧𑖭𑖦𑖭𑖦𑖭𑖦𑖡𑖿𑖝𑖯𑖪𑖥𑖭𑖭𑖿𑖣𑖨𑖜𑖐𑖝𑖰𑖐𑖮𑖯𑖡𑖭𑖿𑖪𑖯𑖥𑖯𑖪𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑗂𑖀𑖥𑖰𑖬𑖰𑖽𑖓𑖝𑖲𑖦𑖯𑖽𑖭𑗜𑖐𑖝𑖪𑖨𑖪𑖓𑖡𑖀𑖦𑖴𑖝𑖯𑖥𑖰𑖬𑖹𑖎𑖹𑖦𑖮𑖯𑖦𑖡𑖿𑖝𑖿𑖨𑖢𑖟𑖹𑗂𑖁𑖮𑖨𑖀𑖮𑖨𑖁𑖧𑗜𑖾𑖭𑖡𑖿𑖠𑖯𑖨𑖜𑖰𑖫𑖺𑖠𑖧𑖫𑖺𑖠𑖧𑖐𑖐𑖡𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖄𑖬𑖿𑖜𑖱𑖬𑖪𑖰𑖕𑖧𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖮𑖭𑖿𑖨𑖨𑖭𑖿𑖦𑖰𑖭𑖽𑖓𑖺𑖟𑖰𑖝𑖸𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖪𑖩𑖺𑖎𑖡𑖰𑖬𑖟𑖿𑖠𑖯𑖨𑖦𑖰𑖝𑖯𑖢𑖨𑖰𑖢𑖿𑖨𑖨𑖜𑖰𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖮𑖴𑖟𑖧𑖯𑖠𑖰𑖬𑖿𑖘𑖡𑖠𑖰𑖬𑖿𑖘𑖰𑖝𑗂𑖦𑖮𑖯𑖦𑗜𑖟𑖿𑖨𑖰𑖪𑖕𑖿𑖨𑖎𑖯𑖧𑖭𑖽𑖮𑖯𑖝𑖡𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖨𑖿𑖪𑖪𑖨𑖜𑖰𑗂𑖢𑖧𑖟𑖿𑖨𑖨𑖿𑖐𑖝𑖰𑖢𑖨𑖰𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖢𑖿𑖨𑖝𑖰𑖡𑖰𑖪𑖨𑖿𑖝𑖿𑖝𑗂𑖧𑖁𑖧𑗜𑖾𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖦𑖧𑖠𑖰𑖬𑖿𑖘𑖝𑖸𑖦𑖜𑖰𑖦𑖜𑖰𑖦𑖮𑖯𑖦𑖜𑖰𑖝𑖞𑖯𑖝𑖯𑖥𑖳𑖝𑖎𑖺𑖘𑖰𑖢𑖨𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖪𑖰𑖭𑖿𑖣𑖲𑖘𑗂𑖤𑗜𑖟𑖿𑖠𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖕𑖧𑖕𑖧𑗂𑖪𑖰𑖕𑖧𑖪𑖰𑖕𑖧𑖭𑖿𑖦𑖨𑖭𑖿𑖦𑖨𑖭𑖨𑖿𑖪𑖤𑗜𑖟𑖿𑖠𑖯𑖡𑖦𑖺𑖪𑖰𑖢𑖫𑖿𑖧𑖡𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑗂𑖡𑖦𑖺𑖫𑖰𑖏𑖰𑖡𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑗂𑖡𑖦𑖺𑖪𑖰𑖫𑖥𑖳𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑗂𑖡𑖦𑖺𑖎𑖿𑖨𑖎𑖭𑖽𑖠𑖧𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖎𑖡𑖎𑖦𑗜𑖜𑖰𑖧𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖎𑖫𑖿𑖧𑖢𑖧𑖯𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑗂𑖡𑖦𑖺𑖫𑖎𑖿𑖧𑖦𑗜𑖡𑖰𑖧𑖸𑖝𑖞𑖯𑖐𑖝𑖯𑖧𑖡𑖦𑖺𑖁𑖨𑖿𑖧𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖧𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖪𑗂𑖠𑖰𑖬𑖿𑖘𑖰𑖝𑖫𑖲𑖟𑖿𑖠𑖸𑖪𑖕𑖿𑖨𑖰𑖪𑖕𑖿𑖨𑖐𑖨𑖿𑖥𑖸𑖪𑖕𑖿𑖨𑖯𑖽𑖥𑖯𑖪𑖝𑖲𑖦𑖦𑖫𑖨𑖰𑖨𑖽𑖭𑖨𑖿𑖪𑖭𑖝𑖿𑖪𑖡𑖽𑖓𑖎𑖧𑖢𑖨𑖰𑖪𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑖭𑖨𑖿𑖪𑖐𑖝𑖰𑖢𑖨𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑗂𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖫𑖿𑖓𑖦𑖸𑖭𑖦𑖫𑖿𑖪𑖭𑖧𑖽𑖝𑖲𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖭𑖦𑖯𑖫𑖿𑖪𑖭𑖯𑖠𑖰𑖬𑖿𑖘𑖝𑖸𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖪𑖰𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑖪𑖰𑖤𑗜𑖟𑖿𑖠𑖿𑖧𑗂𑖤𑖺𑖠𑖧𑖤𑖺𑖠𑖧𑖪𑖰𑖤𑖺𑖠𑖧𑖪𑖰𑖤𑖺𑖠𑖧𑗂𑖭𑖦𑖡𑖿𑖝𑖢𑖨𑖰𑖫𑖲𑖟𑖿𑖠𑖸𑗂𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖮𑖴𑖟𑖧𑖯𑖠𑖰𑖬𑖿𑖘𑖡𑖠𑖰𑖬𑖿𑖘𑖝𑗂𑖦𑖮𑖯𑖦𑗜𑖟𑖿𑖨𑖰𑗂𑖭𑖿𑖪𑖯𑖮𑖯𑗊𑖭𑖦𑖢𑖿𑖝",
         "iastReconstruction": "na mo bha ga va te trai lo kyā pra ti vi śi ṣṭa ya bu ddhā ya bha ga va te ta dya thā oṃ vi śo dha ya vi śo dha ya sa ma sa ma sa ma ntā va bha sa spha ra ṇa ga ti ga hā na svā bhā va vi śu ddhe a bhi ṣiṃ ca tu māṃ su ga ta va ra va ca na a mṛ tā bhi ṣai kai ma hā ma ntra pa dai ā ha ra a ha ra ā yuḥ sa ndhā ra ṇi śo dha ya śo dha ya ga ga na vi śu ddhe u ṣṇī ṣa vi ja ya vi śu ddhe sa ha sra ra smi saṃ co di te sa rva ta thā ga tā va lo ka ni ṣa ddhā ra mi tā pa ri pra ra ṇi sa rva ta thā ga ta hṛ da yā dhi ṣṭa na dhi ṣṭi ta ma hā mu dri va jra kā ya saṃ hā ta na vi śu ddhe sa rva va ra ṇi pa ya dra rga ti pa ri vi śu ddhe pra ti ni va rtta ya ā yuḥ śu ddhe sa ma ya dhi ṣṭa te ma ṇi ma ṇi ma hā ma ṇi ta thā tā bhū ta ko ṭi pa ri śu ddhe vi sphu ṭa bu ddhi śu ddhe ja ya ja ya vi ja ya vi ja ya sma ra sma ra sa rva bu ddhā na mo vi pa śya ne ta thā ga tā ya na mo śi khi ne ta thā ga tā ya na mo vi śa bhū ta thā ga tā ya na mo kra ka saṃ dha ya ta thā ga tā ya na mo ka na ka mu ṇi ye ta thā ga tā ya na mo ka śya pa yā ta thā ga tā ya na mo śa kya mu ni ye ta thā ga tā ya na mo ā rya va lo ki te śva ra ya bo dhi sa tva dhi ṣṭi ta śu ddhe va jri va jra ga rbhe va jrāṃ bhā va tu ma ma śa ri raṃ sa rva sa tva naṃ ca ka ya pa ri vi śu ddhe sa rva ga ti pa ri śu ddhe sa rva ta thā ga tā śca me sa ma śva sa yaṃ tu sa rva ta thā ga ta sa mā śva sā dhi ṣṭa te bu ddhya bu ddhya vi bu ddhya vi bu ddhya bo dha ya bo dha ya vi bo dha ya vi bo dha ya sa ma nta pa ri śu ddhe sa rva ta thā ga ta hṛ da yā dhi ṣṭa na dhi ṣṭa ta ma hā mu dri svā hā sa ma pta"
       }
     ],

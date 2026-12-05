@@ -37,7 +37,7 @@ const MOCK_IDLE_PLAYBACK: PlaybackState = {
 describe('Unified Sanskrit Compiler & Full-Dharani Pronunciation Workbench', () => {
   it('normalizes Devanāgarī, rough English spelling, SLP1, and standard IAST into canonical IAST', () => {
     expect(normalizeCompilerLineToIast('ॐ मणि पद्मे हूँ ॥', 'smart')).toBe(
-      'oṃ maṇi padme hūṃ ||'
+      'oṃ maṇi padme hūm\u0310 ||'
     );
     expect(
       normalizeCompilerLineToIast('om gate gate paragate parasamgate bodhi svaha ||', 'smart')

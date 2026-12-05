@@ -48,9 +48,11 @@ describe('Sanskrit Multi-Layer Lexicon, Compound Decomposer & Full-Corpus Semant
       }
     }
 
-    const v1Meanings = new Set(entry!.verses[0].words.map((w) => w.meaningZh));
+    const allWordMeanings = new Set(
+      entry!.verses.flatMap((v) => v.words.map((w) => w.meaningZh))
+    );
     // Distinct Sanskrit tokens (`cipaṭu`, `hunupaṭu`, `ājñāpaṭu`, `tuhunapaṭu`, `śamanapaṭu`, `suśrutena`, `paṭu`) have distinct meanings!
-    expect(v1Meanings.size).toBeGreaterThanOrEqual(5);
+    expect(allWordMeanings.size).toBeGreaterThanOrEqual(5);
 
     const fullSummary = translateFullDharani(entry!.verses);
     expect(fullSummary.fullMeaningZh.length).toBeGreaterThan(30);

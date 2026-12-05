@@ -274,7 +274,7 @@ type EightRow = [string, string, string, string, string, string, string, string]
  */
 const CV_MODERN_MATRIX: Record<string, EightRow> = {
   // Ka-varga (Velars 喉音)
-  k:  ['嘎', '给', '古', '₍克₎日', '给', '该', '果', '高'],
+  k:  ['嘎', '基', '古', '₍克₎日', '给', '该', '果', '高'],
   kh: ['卡', '奇', '库', '₍克₎日', '开', '凯', '阔', '考'],
   g:  ['嘎', '吉', '古', '₍格₎日', '给', '该', '果', '高'],
   gh: ['嘎', '吉', '古', '₍格₎日', '给', '该', '果', '高'],
@@ -288,15 +288,15 @@ const CV_MODERN_MATRIX: Record<string, EightRow> = {
   ñ:  ['₍尼₎亚', '尼', '纽', '₍尼₎日', '涅', '₍尼₎崖', '₍尼₎优', '₍尼₎妖'],
 
   // Ṭa-varga (Retroflexes 卷舌顶音)
-  ṭ:  ['达', '蒂', '度', '₍特₎日', '帝', '呆', '多', '刀'],
-  ṭh: ['他', '提', '图', '₍特₎日', '提', '胎', '托', '掏'],
+  ṭ:  ['达', '蒂', '度', '₍特₎日', '叠', '呆', '多', '刀'],
+  ṭh: ['他', '提', '图', '₍特₎日', '贴', '胎', '托', '掏'],
   ḍ:  ['达', '迪', '杜', '₍德₎日', '叠', '代', '多', '导'],
   ḍh: ['达', '迪', '杜', '₍德₎日', '叠', '代', '多', '导'],
   ṇ:  ['拿', '尼', '努', '₍尼₎日', '内', '乃', '诺', '挠'],
 
   // Ta-varga (Dentals 齿音)
-  t:  ['达', '帝', '度', '₍特₎日', '帝', '呆', '多', '刀'],
-  th: ['他', '提', '图', '₍特₎日', '提', '泰', '托', '涛'],
+  t:  ['达', '帝', '度', '₍特₎日', '叠', '呆', '多', '刀'],
+  th: ['他', '提', '图', '₍特₎日', '贴', '泰', '托', '涛'],
   d:  ['达', '地', '杜', '₍德₎日', '叠', '代', '多', '道'],
   dh: ['达', '地', '杜', '₍德₎日', '叠', '代', '多', '道'],
   n:  ['拿', '尼', '努', '₍尼₎日', '内', '奈', '诺', '恼'],
@@ -316,7 +316,7 @@ const CV_MODERN_MATRIX: Record<string, EightRow> = {
   ś:  ['沙', '希', '舒', '₍希₎日', '谢', '晒', '硕', '烧'],
   ṣ:  ['沙', '师', '舒', '₍师₎日', '奢', '筛', '硕', '稍'],
   s:  ['萨', '悉', '苏', '₍斯₎日', '塞', '赛', '索', '骚'],
-  h:  ['哈', '嘿', '呼', '₍赫₎日', '嘿', '嗨', '霍', '豪'],
+  h:  ['哈', '希', '呼', '₍赫₎日', '嘿', '嗨', '霍', '豪'],
   ḻ:  ['啦', '里', '卢', '₍勒₎日', '雷', '赖', '洛', '牢'],
 };
 
@@ -555,9 +555,9 @@ const NASAL_NG_MATRIX: Record<string, SixNasalRow> = {
   l:   ['朗', '灵', '隆', '₍勒₎仍', '棱', '隆'],
   v:   ['旺', '文', '翁', '₍维₎仍', '翁', '翁'],
   ś:   ['商', '星', '顺', '₍希₎仍', '生', '顺'],
-  ṣ:   ['伤', '生', '顺', '₍师₎仍', '生', '顺'],
+  ṣ:   ['伤', '星', '顺', '₍师₎仍', '生', '顺'],
   s:   ['桑', '星', '松', '₍斯₎仍', '僧', '松'],
-  h:   ['罕', '兴', '吽', '₍赫₎仍', '哼', '轰'],
+  h:   ['罕', '兴', '洪', '₍赫₎仍', '哼', '轰'],
   ḻ:   ['朗', '灵', '隆', '₍勒₎仍', '棱', '隆'],
 };
 
@@ -567,11 +567,9 @@ const NASAL_NG_MATRIX: Record<string, SixNasalRow> = {
  */
 const UNIVERSAL_AKSARA_OVERRIDES: Record<string, { modern: string; tang: string }> = {
   oṃ: { modern: '嗡', tang: '唵' },
-  om: { modern: '嗡', tang: '唵' },
   hūṃ: { modern: '吽', tang: '吽' },
-  hum: { modern: '吽', tang: '吽' },
   huṃ: { modern: '吽', tang: '吽' },
-  khūṃ: { modern: '空', tang: '吽' },
+  khūṃ: { modern: '空', tang: '空' },
   hrīḥ: { modern: '₍赫₎里₍希₎', tang: '纥哩' },
   hrīṃ: { modern: '₍赫₎林', tang: '纥哩' },
   dhīḥ: { modern: '迪₍希₎', tang: '地' },
@@ -588,14 +586,25 @@ const UNIVERSAL_AKSARA_OVERRIDES: Record<string, { modern: string; tang: string 
   hoḥ: { modern: '霍₍赫₎', tang: '斛' },
   jaḥ: { modern: '佳₍赫₎', tang: '弱' },
   tsa: { modern: '杂', tang: '縒' },
+  tsā: { modern: '杂', tang: '縒(引)' },
+  tsi: { modern: '兹', tang: '唧' },
+  tsī: { modern: '兹', tang: '唧(引)' },
+  tsu: { modern: '祖', tang: '祖' },
+  tsū: { modern: '祖', tang: '祖(引)' },
+  tse: { modern: '泽', tang: '制' },
+  tso: { modern: '佐', tang: '祖' },
+  tsaṃ: { modern: '赞', tang: '縒喃' },
+  tsāṃ: { modern: '赞', tang: '縒喃(引)' },
   tsal: { modern: '杂₍尔₎', tang: '縒攞' },
   ysa: { modern: '₍伊₎萨', tang: '也娑' },
 };
 
 /**
- * Standalone 1-Syllable Bīja Overrides (applied ONLY when standalone word, not medial saṃ/laṃ/raṃ sandhi)
+ * Standalone 1-Syllable Bīja Overrides (applied ONLY when standalone word, not medial saṃ/laṃ/raṃ or final -hum/-om)
  */
 const STANDALONE_BIJA_OVERRIDES: Record<string, { modern: string; tang: string }> = {
+  om: { modern: '嗡', tang: '唵' },
+  hum: { modern: '吽', tang: '吽' },
   aiṃ: { modern: '爱₍姆₎', tang: '蔼' },
   vaṃ: { modern: '汪', tang: '鑁' },
   vam: { modern: '汪', tang: '鑁' },
@@ -867,7 +876,10 @@ export function mapSyllableToChinesePhonetics(
 
   const lookupKey = s.replace(/m\u0310/g, 'ṃ');
 
-  if (UNIVERSAL_AKSARA_OVERRIDES[lookupKey]) {
+  if (
+    UNIVERSAL_AKSARA_OVERRIDES[lookupKey] &&
+    !(lookupKey === 'pad' && sameSubwordNext && ['t', 'th', 'd', 'dh'].includes(nextFirst))
+  ) {
     return {
       classicalZh: UNIVERSAL_AKSARA_OVERRIDES[lookupKey].tang,
       modernZh: UNIVERSAL_AKSARA_OVERRIDES[lookupKey].modern,
@@ -1431,12 +1443,13 @@ export function formatModernPhoneticWithIastOption(
     return '';
   }
 
-  const hasExistingBrackets = /\([a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ\s'-]+\)/.test(trimmedRaw);
+  const iastBracketChars = "a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\\u0310\\s'-";
+  const hasExistingBrackets = new RegExp(`\\([${iastBracketChars}]+\\)`).test(trimmedRaw);
 
   if (!showIastBracket) {
     if (!hasExistingBrackets) return trimmedRaw;
     return trimmedRaw
-      .replace(/\s*\([a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ\s'-]+\)/g, '')
+      .replace(new RegExp(`\\s*\\([${iastBracketChars}]+\\)`, 'g'), '')
       .replace(/\s+·\s+/g, ' ')
       .replace(/\s{2,}/g, ' ')
       .trim();

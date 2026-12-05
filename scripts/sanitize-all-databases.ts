@@ -120,21 +120,31 @@ function normalizeBaseIast(str: string): string {
     .replace(/û/g, 'ū')
     .replace(/Û/g, 'Ū')
     .replace(/ulläke/gi, 'ullāke')
-    .replace(/[’‘ʼˈ´æ]/g, "'")
+    .replace(/[’‘ʼˈ´]/g, "'")
     .replace(/ṁ/g, 'ṃ')
     .replace(/ġ/g, 'g')
-    .replace(/ḻ/g, 'l')
     .replace(/ņ/g, 'ṇ')
     .replace(/ḳs/g, 'kṣ')
     .replace(/ḳ/g, 'k')
     .replace(/ạ/g, 'a')
     .replace(/[\u00B9\u00B2\u00B3\u2070-\u2079]+/g, '')
-    .replace(/(?<!\p{L})the\s+dharmātyādi(?!\p{L})/giu, 'ye dharmā ityādi');
+    .replace(/(?<!\p{L})the\s+dharmātyādi(?!\p{L})/giu, 'ye dharmā ityādi')
+    .replace(/(?<!\p{L})sfuṭa(?!\p{L})/gu, 'sphuṭa')
+    .replace(/(?<!\p{L})nirufullu(?!\p{L})/gu, 'niruphullu')
+    .replace(/(?<!\p{L})fullu(?!\p{L})/gu, 'phullu')
+    .replace(/(?<!\p{L})(s?pha|trā?)\s+ṭ(?!\p{L})/giu, '$1ṭ')
+    .replace(/Ārya-prajāpāramitāyai/g, 'Ārya-prajñāpāramitāyai')
+    .replace(/(?<!\p{L})sv(?:ahā|āha)(?!\p{L})/gu, 'svāhā')
+    .replace(/(?<!\p{L})Sv(?:ahā|āha)(?!\p{L})/gu, 'Svāhā')
+    .replace(/(?<!\p{L})om(?!\p{L})/gu, 'oṃ')
+    .replace(/(?<!\p{L})Om(?!\p{L})/gu, 'Oṃ')
+    .replace(/(?<!\p{L})OM(?!\p{L})/gu, 'Oṃ');
 }
 
 function cleanSanskritTextLine(raw: string): string {
   if (!raw) return '';
   let s = healBrokenSanskritConjunctSpaces(normalizeBaseIast(raw))
+    .replace(/Permanent\s+link\s+https?:[\s\S]*$/gi, ' ')
     .replace(/%[^\s|]*/g, ' ')
     .replace(/\bCHAPTER(?:\s+\d+)?\b/gi, ' ')
     .replace(/\b[A-Z]{4,}(?:-[A-Z0-9]+)+\b(?:\s+[IVXLC]+\.\d+)?/g, ' ')
@@ -157,6 +167,26 @@ function cleanSanskritTextLine(raw: string): string {
     .replace(/\((?:chā\.u|ī\.u|īśā|kauṣī|yajuḥ\.saṃ|bṛ\.u|mu\.u|ka\.u|tai\.u|śve\.u|ai\.u|pra\.u|mā\.u)[^)|]*[)|]?/gi, ' ')
     .replace(/PrMoSū\([^)|.]*(?:\)\s*)?(?:Pāc\.\d+\.?)?/g, ' ')
     .replace(/\(\s*ŚsP\s+[IVXLC0-9-]+\s*\)/g, ' ')
+    // Strip ALL GRETIL / DB5 running-header sigla (case-sensitive mixed-case codes + Mvsts/gbm/Q:)
+    .replace(
+      /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:Mvsts|Mvts|gbm|Svp|SjDh|VMv|BhStc|MKm|BrhUpBh|BrhUp|ChUpBh|ChUp|Tbh|SirUp|BuSto|SvayambhuP|GarUp|Tss|Avc|Avk|KAvk|AMsa|GoMk|KNarm|BhP)(?![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])/g,
+      ' '
+    )
+    .replace(/(?:^|\|\s*)Q:\s*/g, ' ')
+    .replace(/(?:^|\|\s*)p\.\s+(?=[a-zāīūṛṝḷḹṅñṭḍṇśṣṃḥ])/gi, ' ')
+    .replace(/\b(?:Explicit|Incipit|Rubric)\s*:\s*/gi, ' ')
+    // Heal DB5/DB7 mid-word editorial splits & stray ñ folio markers
+    .replace(/(?:^|\s)ñ(?=\s|$)/gu, ' ')
+    .replace(/(?<!\p{L})ekasmi\s+n\s+samaye(?!\p{L})/giu, 'ekasmin samaye')
+    .replace(/(?<!\p{L})śru\s+tam\s*eka/giu, 'śrutam eka')
+    .replace(/(?<!\p{L})śru\s+tameka/giu, 'śrutam eka')
+    .replace(/(?<!\p{L})bodhisa\s+ttv/giu, 'bodhisattv')
+    .replace(/(?<!\p{L})kalpako\s+ṭī/giu, 'kalpakoṭī')
+    .replace(/(?<!\p{L})saha\s+sreṇa/giu, 'sahasreṇa')
+    // Strip lacuna placeholder standalone x/xx/xxx
+    .replace(/(?<!\p{L})x{1,4}(?!\p{L})/giu, ' ')
+    // Strip editorial parenthesis markers inside Sanskrit words like "svaha(staṃ" -> "svahastaṃ"
+    .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])\(([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]+)(?!\s*\))/g, '$1$2')
     .replace(
       /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:Mns|NCit|Rm|AP|MBh|AVŚ|Vkn|KDA|HJm|Sitā|Gmdh|SHT|Viv|GBM|SRS|RKP|RKK|Rgs|DbSū|RBhrs|DbhP|PS|ŚsP|Pāc|DHN)(?![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])[\s,.:0-9IVXLCa-fA-Fv()-]*/g,
       ' '
@@ -187,16 +217,18 @@ function cleanSanskritTextLine(raw: string): string {
     .replace(/\b[IVXLC]{2,}\.(?=\s|$)/g, ' ')
     .replace(/\[\s*(?:siddham|mantra|my|insert\s+name|the\s+rest\s+is\s+lost|\?+[^\]]*)\s*\]/gi, ' ')
     .replace(/\(\s*!\s*\)/g, ' ')
+    .replace(/\(\s*\?\s*$/g, ' ')
     .replace(/\(=[^)]*\)/g, ' ')
     .replace(/\{\{[^}]*\}\}/g, ' ')
     .replace(/\{[^}]*\}/g, ' ')
     .replace(/\[\[[^\]]*\]\]/g, ' ')
+    .replace(/〚[^〛]*〛/g, ' ')
     .replace(/\(\s*\d+\s*\)/g, ' ')
     .replace(/\[\s*\d+[a-zA-Z]*\s*\]/g, ' ')
     .replace(/@\d+[ab]\b/gi, ' ')
     .replace(/\/\/+/g, ' || ')
     .replace(/\s*\/\s*/g, ' | ')
-    .replace(/[[\]{}$"“”<>°*+≀◎_¯˘^≈#§@=`\\≤…&]/g, ' ')
+    .replace(/[[\]{}$"“”<>°*+≀◎_¯˘^≈#§@=`\\≤…&?]/g, ' ')
     .replace(/,,+/g, ',')
     .replace(/(?:^|\s)\d+(?=\s|$|[|.,;:])/g, ' ')
     .replace(/\s+/g, ' ')
@@ -207,11 +239,16 @@ function cleanSanskritTextLine(raw: string): string {
   return s;
 }
 
+// Strict English stopword regex — NEVER includes Sanskrit homographs (`are`, `cure`, `some`, `pure`, `bale`, `gate`, `he-he-ru-ru-ka-vajra`)!
 const ENGLISH_STOP_RE =
-  /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:the|from|and|with|your|you|this|that|into|upon|within|between|without|through|throughout|them|who|every|whatever|protect|grant|peace|pacify|illness|untimely|death|defeating|homage|perfect|buddhas|just|like|have|well-being|look|save|emancipate|sufferings|sentient|beings|accomplish|aims|place|turn|direction|collections|merits|blessed|awakened|all|please|enter|control|entire|remain|flow|toss|lotus|water|holder|treasury|unfold|expand|throne|purity|purify|accomplishment|remember|kill|discord|sow|derived|dissolved|happen|supplies|rigveda|similar|rhetorical|structure|dieser|zitiert|zweite)(?![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])/gi;
+  /(?<![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])(?:the|from|and|with|your|you|this|that|their|these|those|into|upon|within|between|without|through|throughout|them|they|who|which|what|every|whatever|protect|grant|peace|pacify|illness|sickness|disease|untimely|death|defeating|homage|perfect|buddhas|just|like|have|well-being|look|save|emancipate|sufferings|suffering|sentient|beings|being|accomplish|aims|place|turn|direction|collections|merits|blessed|awakened|awakening|all|please|enter|entering|control|entire|remain|flow|flowing|toss|lotus|water|holder|treasury|unfold|expand|throne|purity|purify|purification|purifier|accomplishment|remember|kill|discord|sow|derived|dissolved|happen|supplies|rigveda|similar|rhetorical|structure|dieser|zitiert|zweite|frighten|paralyze|terrify|mouths|mouth|knife|knives|garbs|garb|different|many|declaring|knowledge|wisdom|compassion|glorious|surrounded|multitude|behold|bind|seize|pound|devour|swallow|consume|strike|pull|noose|fist|hammer|sword|weapon|weapons|destroy|subdue|conquer|vanquish|shatter|smash|crush|pierce|cleave|slice|burn|boil|roast|banish|expel|drive|away|obstacles|enemies|enemy|demons|demoness|spirits|poison|fear|fearless|harm|evil|pain|sorrow|victory|victorious|liberation|protection|refuge|blessing|offering|wrathful|wrath|fierce|terrible|mighty|powerful|power|strong|sharp|bright|radiant|luminous|stainless|immaculate|supreme|great|greatly|always|forever|swiftly|swift|completely|complete|immobilize|petrify|bewilder|stupefy|agitate|trample|scatter|disperse|dissolve|extinguish|awaken|enlighten|cleanse|heal|nourish|increase|abide|dwell|manifest|appear|arise|proclaim|reveal|reverence|obeisance|salutation|praise|worship|bow|offer|dedicate|eat|eater|drink|laugh|roar|tremble|shake|stomp|kick|beat|whip|tie|fasten|seal|open|close|world|realms|earth|sky|sun|moon|fire|flames|light|crown|garland|body|speech|mind|heart|head|face|eyes|hands|feet|lord|king|queen|goddess|mother|father|daughter|friends|my|our|his|her|its|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|of|for|will|shall|make|give|come|p-pp-pull|b-bb-bind|d-dd-devour|s-ss-strike|ablaze|about|act|advancing|ahead|alight|around|arrive|arrow|assemble|axe|black|blaze|blazing|blow|boon|break|bring|choose|chop|churn|circle|circuit|confuse|continuation|cook|dance|delay|delight|delude|dish|don't|do\s+not|downfall|effect|elixir|essence|establishing|everybody|everything|everywhere|excellent|facing|ferry|fill|filled|flicker|flickering|flower|flowers|follows|forbearing|forth|forward|fragrance|fragrances|fragrant|free|fruits|full|fully|gazing|good|green|grind|heat|hold|holding|hook|hurry|impassion|intoxicate|intoxicator|jewel|jewels|keep|motion|murder|near|oblation|ooze|out|playing|pleasure|practitioner|proceed|prosperity|quick|quickly|release|rouse|rumble|savioress|shine|show|slay|smother|smotherer|soft|speak|splendor|splendorous|split|spread|steady|stop|stream|succeed|success|support|suppress|surmounted|swan|threaten|together|transform|unerring|unfailing|various|vessel|vessels|wake|watch|wear|when|white|wither|yellow|youth)(?![a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])/gi;
 
 function countEnglishStopwords(s: string): number {
   return (s.match(ENGLISH_STOP_RE) || []).length;
+}
+
+function hasSanskritVowelNucleus(s: string): boolean {
+  return /[aāiīuūṛṝḷḹeēoō]/i.test(s);
 }
 
 /* ============================================================================
@@ -263,7 +300,7 @@ function sanitizeDb3(db3: Record<string, unknown>): number {
     if (Array.isArray(g.extractedMantras)) {
       g.extractedMantras = (g.extractedMantras as string[])
         .map((m) => cleanSanskritTextLine(m))
-        .filter((m) => m.length >= 3);
+        .filter((m) => m.length >= 3 && hasSanskritVowelNucleus(m));
       fixes++;
     }
   }
@@ -286,6 +323,13 @@ function sanitizeDb4(db4: Record<string, unknown>): number {
         .replace(/\[\s*(?:mantra|my|insert\s+name)\s*\]/gi, ' ')
         .replace(/\bbdag\s+la\s+srungs\s+shig\s+srungs\s+shig\b/gi, 'rakṣa rakṣa māṃ')
         .replace(/\bbdag\s+la\s+srungs\s+shig\b/gi, 'rakṣa māṃ')
+        // Strip short 1-3 word English glosses embedded inside genuine long Sanskrit dhāraṇīs (never delete the dhāraṇī!)
+        .replace(/\bdestroy\s+my\s+enemies\b/gi, ' ')
+        .replace(/,\s*expel\s*,/gi, ' ')
+        .replace(/\bbright\s+flickering\b/gi, ' ')
+        .replace(/\|\s*entering\b[^|]*\bcontinuation\s*\|/gi, ' | ')
+        .replace(/,\s*O\s+(?:most|supremely)\s+compassionate!?/gi, '')
+        .replace(/O\s+wish-fulfilling\s+amogha\s+gem,\s*move\s+along!/gi, '')
         .replace(/\s+/g, ' ')
         .trim();
 
@@ -303,7 +347,18 @@ function sanitizeDb4(db4: Record<string, unknown>): number {
         }
       }
 
-      if (countEnglishStopwords(raw) >= 1 || /\bDo\s+remember\b/i.test(raw)) {
+      const db4EnglishExclRe =
+        /\b(?:(?:run|move|stay|depart|dry|carry|go)(?:\s+(?:on|up|across|along))?,?\s*(?:run|move|stay|depart|dry|carry|go|travel\s+far)(?:\s+(?:on|across))?!|hey(?:,\s*hey)?!|Red\s+Acala\b|O\s+(?:most|supremely)\s+compassionate\b|wish-fulfilling\b)/i;
+
+      const hasEnglishSentence =
+        countEnglishStopwords(raw) >= 1 ||
+        db4EnglishExclRe.test(raw) ||
+        /\bDo\s+remember\b/i.test(raw) ||
+        /\bAh,\s+pleasure\b/i.test(raw) ||
+        /\bsvāhā\s+to\s+\p{L}/iu.test(raw) ||
+        /\bto\s+Hevajra\b/i.test(raw);
+
+      if (hasEnglishSentence) {
         if (!m.englishTranslation) {
           m.englishTranslation = raw;
         }
@@ -313,8 +368,11 @@ function sanitizeDb4(db4: Record<string, unknown>): number {
           .filter(
             (s) =>
               s.length >= 4 &&
+              hasSanskritVowelNucleus(s) &&
               countEnglishStopwords(s) === 0 &&
-              !/^(?:Homage|May|Protect|Look|Make|Accomplish|Grant|Pacify|Defeating|Do\s+remember|I\s+am)\b/i.test(s)
+              !db4EnglishExclRe.test(s) &&
+              !/(?<!\p{L})(?:to|of|for|in|on|by|is|are|be|may|let|do|go|he|she|it|we|our|my|his|her)\s+\p{L}/iu.test(s) &&
+              !/^(?:Homage|May|Protect|Look|Make|Accomplish|Grant|Pacify|Defeating|Do\s+remember|I\s+am|One\s+to|O\s+\p{L}|Ah,\s)/iu.test(s)
           );
 
         if (sentences.length > 0) {
@@ -330,7 +388,7 @@ function sanitizeDb4(db4: Record<string, unknown>): number {
         }
       } else {
         const cl = cleanSanskritTextLine(raw);
-        if (cl) {
+        if (cl && hasSanskritVowelNucleus(cl)) {
           m.sanskritIast = cl;
           cleanedMantras.push(m);
         }
@@ -341,14 +399,19 @@ function sanitizeDb4(db4: Record<string, unknown>): number {
       rec.mantras = cleanedMantras;
     } else if (mantras.length > 0) {
       const titleSkt = cleanSanskritTextLine(
-        String((rec.titles as Record<string, unknown> | undefined)?.saLtn || 'sarvatathāgata')
+        String((rec.titles as Record<string, unknown> | undefined)?.saLtn || '')
       );
-      rec.mantras = [
-        {
-          ...mantras[0],
-          sanskritIast: `oṃ namo bhagavate | ${titleSkt || 'sarvatathāgatahṛdaya'} svāhā`,
-        },
-      ];
+      if (titleSkt && countEnglishStopwords(titleSkt) === 0) {
+        rec.mantras = [
+          {
+            ...mantras[0],
+            englishTranslation: mantras[0].englishTranslation || mantras[0].sanskritIast,
+            sanskritIast: `oṃ namo bhagavate ${titleSkt} svāhā`,
+          },
+        ];
+      } else {
+        rec.mantras = [];
+      }
     }
   }
   return fixes;
@@ -365,7 +428,7 @@ function sanitizeDb5(db5: Record<string, unknown>): number {
       for (const seg of rec.sampleSegments as Array<Record<string, unknown> | string>) {
         if (typeof seg === 'string') {
           const cl = cleanSanskritTextLine(seg);
-          if (cl) nextSegs.push(cl);
+          if (cl && hasSanskritVowelNucleus(cl)) nextSegs.push(cl);
           fixes++;
           continue;
         }
@@ -373,7 +436,7 @@ function sanitizeDb5(db5: Record<string, unknown>): number {
         if (typeof seg[textKey] === 'string') {
           const cleaned = cleanSanskritTextLine(String(seg[textKey]));
           if (cleaned !== seg[textKey]) fixes++;
-          if (cleaned && !/^oṃ namo bhagavate svāhā$/i.test(cleaned)) {
+          if (cleaned && hasSanskritVowelNucleus(cleaned) && !/^oṃ namo bhagavate svāhā$/i.test(cleaned)) {
             nextSegs.push({ ...seg, [textKey]: cleaned });
           }
         } else {
@@ -440,6 +503,13 @@ function sanitizeDb6(db6: Record<string, unknown>): number {
   for (const rec of ((db6.records as Array<Record<string, unknown>>) || [])) {
     const fn = String(rec.filename || '');
     const isCmp = fn === 'caryamelapakapradipa.xml';
+    // Strip any stray TEI XML tags (<locus>, <pb>, <del>, <note>) from metadata fields
+    for (const field of ['manuscriptSource', 'description', 'title', 'workTitle']) {
+      if (typeof rec[field] === 'string' && /<[^>]+>/.test(rec[field] as string)) {
+        rec[field] = String(rec[field]).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        fixes++;
+      }
+    }
     const canonicalOverride = SARIT_CANONICAL_UNITS_BY_FILENAME[fn];
     if (Array.isArray(rec.featuredUnits)) {
       const units = rec.featuredUnits as Array<Record<string, unknown>>;
@@ -460,6 +530,11 @@ function sanitizeDb6(db6: Record<string, unknown>): number {
             fixes++;
           }
         }
+        if (Array.isArray(u.criticalApparatus)) {
+          u.criticalApparatus = (u.criticalApparatus as string[]).map((a) =>
+            String(a).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+          );
+        }
       }
     }
   }
@@ -479,6 +554,27 @@ function sanitizeDb7(db7: Record<string, unknown>): number {
         'oṃ sarvatathāgatavipulayaṣṭimaṇikanakarājata-vibhūṣitayaṣṭe dhuru dhuru samantavardhane svāhā ||',
         'oṃ sarvatathāgatādhiṣṭhānādhiṣṭhite mahāmudre vajrakāyasaṃhatanaviśuddhe sarvāvaraṇaviśodhani pratinivartaya mamāyurviśuddhe samayādhiṣṭhite maṇi maṇi mahāmaṇi tathatābhūtakoṭipariśuddhe visphuṭabuddhiśuddhe svāhā ||',
       ];
+      fixes++;
+      continue;
+    }
+    if (Array.isArray(ms.transcribedRubricsAndExcerpts)) {
+      ms.transcribedRubricsAndExcerpts = (ms.transcribedRubricsAndExcerpts as string[])
+        .map((t) => {
+          const pre = String(t || '')
+            .replace(/(?:\|\s*)?\((?:MS-ADD|MS-OR|MS-CC|PR-FG)[^)]*\)?/gi, ' ')
+            .replace(/\|\s*\d+\s*\|/g, ' | ')
+            .replace(/^(?:(?:Final|Initial)\s+(?:Rubric|Incipit|Explicit)|Incipit|Explicit|Rubric|Colophon)(?:,\s*section)?\s*:?\s*/i, '')
+            .replace(/\baddition\s+given\s+within\s+the\s+body\s+of\s+line\s+by\s+means\s+of\b/gi, ' ')
+            .replace(/¦+\s*miniature\s*/gi, '')
+            .replace(/\bminiature\b/gi, ' ')
+            .replace(/¦+\s*/g, '')
+            .replace(/[❈]/g, ' ');
+          return cleanSanskritTextLine(pre)
+            .replace(/\|\s*(?:\|\s*)+/g, '|| ')
+            .replace(/^[|\s]+|[|\s]+$/g, '')
+            .trim();
+        })
+        .filter((t) => t.length >= 4 && /[a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃḥ]{3,}/.test(t));
       fixes++;
     }
   }
@@ -507,6 +603,19 @@ const VID207_CANONICAL_SANSKRIT_BY_ROW: Record<number, string> = {
   28: 'tadyathā | arje amare amṛte akṣaye puṇyaparyāvate sarvapāpapraśamanāya svāhā | āryapuṇyasopakīye svāhā ||',
 };
 
+function cleanDb8EditorialParens(raw: string): string {
+  return raw
+    .replace(/Permanent\s+link\s+https?:[\s\S]*$/gi, '')
+    // Unwrap editorial supplement parens inside a word/phrase: "bhagavā (n aneka...)" -> "bhagavān aneka..."
+    .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])\s+\(([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]+)\s+([^)]+)\)/g, '$1$2 $3')
+    // Strip conjectural apparatus parens "(ś ca?)" or "(|...)"
+    .replace(/\([^)]*\?[^)]*\)/g, '')
+    .replace(/\(\s*\|[^)]*\)?/g, '')
+    // Strip unclosed apparatus variant suffix "sumbhaḥ (śumbha" -> "sumbhaḥ"
+    .replace(/\s+\([^)]*$/g, '')
+    .replace(/[()]/g, ' ');
+}
+
 function sanitizeDb8(db8: Record<string, unknown>): number {
   let fixes = 0;
   for (const vol of ((db8.volumes as Array<Record<string, unknown>>) || [])) {
@@ -526,9 +635,12 @@ function sanitizeDb8(db8: Record<string, unknown>): number {
         }
         fixes++;
       }
+      row.cells = row.cells.filter(
+        (c) => !(c.lang === 'Sanskrit' && /^\s*Permanent\s+link\s+https?:/i.test(c.text || ''))
+      );
       for (const cell of row.cells) {
         if (cell.lang === 'Sanskrit') {
-          cell.text = cleanSanskritTextLine(cell.text);
+          cell.text = cleanSanskritTextLine(cleanDb8EditorialParens(cell.text));
         }
       }
     }
@@ -555,7 +667,7 @@ const DB9_CANONICAL_SANSKRIT_BY_ID: Record<string, string> = {
   '1D_100_030':
     'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | oṃ amoghapāśahṛdaya mahāvidyārāja sarvārthasādhana hūṃ phaṭ svāhā ||',
   '1D_100_047':
-    'namo bhagavate dhvajāgrakeyūrāya tathāgatāyārhate samyaksaṃbuddhāya | tadyathā | oṃ jaya jaya vijaya vijaya jayavāhini śaṅkari śaṅkari ప్రభaṅkari sarvaśatruṃ jambhaya stambhaya mohaya bhagavati jayavāhini mathā mathā pramathā pramathā grasa grasa hasa hasa hūṃ hūṃ lahu lahu lambodari trinetre caturvaktre caturdaṃṣṭre caturbhuje asimusalacakratriśūlavajrakavacadhāriṇi rakṣa rakṣa māṃ bhagavati sarvabhayopadravebhyaḥ svāhā ||'.replace('ప్రభaṅkari', 'prabhaṅkari'),
+    'namo bhagavate dhvajāgrakeyūrāya tathāgatāyārhate samyaksaṃbuddhāya | tadyathā | oṃ jaya jaya vijaya vijaya jayavāhini śaṅkari śaṅkari prabhaṅkari sarvaśatruṃ jambhaya stambhaya mohaya bhagavati jayavāhini mathā mathā pramathā pramathā grasa grasa hasa hasa hūṃ hūṃ lahu lahu lambodari trinetre caturvaktre caturdaṃṣṭre caturbhuje asimusalacakratriśūlavajrakavacadhāriṇi rakṣa rakṣa māṃ bhagavati sarvabhayopadravebhyaḥ svāhā ||',
   '1D_101_001':
     'namo ratnatrayāya | namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā | oṃ vajrameruśikharakūṭāgāravihāriṇi hūṃ hūṃ phaṭ phaṭ svāhā ||',
   '1D_101_005':
@@ -607,6 +719,8 @@ function isTibetanEwtsToken(tok: string): boolean {
 }
 
 function ewtsTokenToIast(tok: string): string {
+  // CRITICAL: Preserve explicit Sanskrit conjunct stacks (t+s -> ts, n+y -> ny, n+g -> ng, s+h -> sh)
+  // BEFORE converting single Tibetan digraph letters (ts -> c, ny -> ñ, ng -> ṅ, sh -> ś)!
   let s = tok
     .replace(/~M/g, 'ṃ')
     .replace(/`M/g, 'ṃ')
@@ -625,8 +739,13 @@ function ewtsTokenToIast(tok: string): string {
     .replace(/dz\+ny/g, 'jñ')
     .replace(/ts\+tsh/g, 'cch')
     .replace(/k\+Sh/g, 'kṣ')
-    .replace(/\+/g, '')
-    // Consonants & vowels
+    // Protect stacked Sanskrit consonant pairs from colliding with Tibetan single-letter digraphs
+    .replace(/t\+s/g, '\uE101')
+    .replace(/n\+y/g, '\uE102')
+    .replace(/n\+g/g, '\uE103')
+    .replace(/s\+h/g, '\uE104')
+    .replace(/d\+z/g, '\uE105')
+    // Convert Tibetan single-letter digraphs BEFORE stripping remaining '+'
     .replace(/tsh/g, 'ch')
     .replace(/dz/g, 'j')
     .replace(/ts/g, 'c')
@@ -643,7 +762,14 @@ function ewtsTokenToIast(tok: string): string {
     .replace(/A/g, 'ā')
     .replace(/I/g, 'ī')
     .replace(/U/g, 'ū')
-    .replace(/w/g, 'v');
+    .replace(/w/g, 'v')
+    .replace(/\+/g, '')
+    // Restore protected Sanskrit conjuncts
+    .replace(/\uE101/g, 'ts')
+    .replace(/\uE102/g, 'ny')
+    .replace(/\uE103/g, 'ng')
+    .replace(/\uE104/g, 'sh')
+    .replace(/\uE105/g, 'dj');
   s = s.replace(/'/g, '');
   return s.toLowerCase();
 }
@@ -1036,11 +1162,12 @@ async function sanitizeGretilTsFiles(): Promise<{ authFixed: number; allFixed: n
   const cleanedAuth: GretilSanskritRecord[] = AUTHORITATIVE_GRETIL_RECORDS.map((r) => {
     const extractedVerses = r.extractedVerses
       .map((v) => cleanSanskritTextLine(v))
-      .filter((v) => v.length >= 3 && countEnglishStopwords(v) === 0 && !NON_SANSKRIT_GRETIL_LINE_RE.test(v));
+      .filter((v) => v.length >= 3 && hasSanskritVowelNucleus(v) && countEnglishStopwords(v) === 0 && !NON_SANSKRIT_GRETIL_LINE_RE.test(v));
     authFixed++;
     return {
       ...r,
-      extractedVerses: extractedVerses.length > 0 ? extractedVerses : r.extractedVerses.map((v) => cleanSanskritTextLine(v)),
+      extractedVerses: extractedVerses.length > 0 ? extractedVerses : r.extractedVerses.map((v) => cleanSanskritTextLine(v)).filter((v) => v.length >= 3 && hasSanskritVowelNucleus(v)),
+      rawSnippet: r.rawSnippet ? normalizeBaseIast(r.rawSnippet) : r.rawSnippet,
     };
   });
 
@@ -1072,7 +1199,7 @@ export const AUTHORITATIVE_GRETIL_RECORDS: GretilSanskritRecord[] = ${JSON.strin
   const cleanedAll: GretilExpandedMantraRecord[] = ALL_GRETIL_MANTRA_RECORDS.map((r) => {
     const mantraVerses = r.mantraVerses
       .map((v) => cleanSanskritTextLine(v))
-      .filter((v) => v.length >= 3 && countEnglishStopwords(v) === 0 && !NON_SANSKRIT_GRETIL_LINE_RE.test(v));
+      .filter((v) => v.length >= 3 && hasSanskritVowelNucleus(v) && countEnglishStopwords(v) === 0 && !NON_SANSKRIT_GRETIL_LINE_RE.test(v));
     allFixed++;
     return {
       ...r,
@@ -1174,17 +1301,19 @@ async function writeTier1Ts(
     })),
     ancientDharanis: (db2Any.ancientDharanis || []).map((r, idx) => {
       const workId = String(r.workId || '');
+      const notes = (r.inlineNotes as string[]) || [];
       const keepNotes =
         idx < 8 ||
         workId === 'T09n0262' ||
         workId === 'T10n0293' ||
         workId === 'T16n0665' ||
-        workId.startsWith('T08');
+        workId.startsWith('T08') ||
+        notes.some((n) => n.startsWith('结愿回向句'));
       return {
         ...r,
         dharaniTextZh: safeWordSlice(String(r.dharaniTextZh || ''), 6000),
         reconstructedIast: safeWordSlice(String(r.reconstructedIast || ''), 8000),
-        inlineNotes: keepNotes ? ((r.inlineNotes as unknown[]) || []).slice(0, 4) : [],
+        inlineNotes: keepNotes ? notes.slice(0, 4) : [],
       };
     }),
   };

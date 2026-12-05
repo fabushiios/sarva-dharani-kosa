@@ -208,8 +208,8 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '吉爾吉特梵本十一面觀音根本咒 (Ekādaśamukha Mūlamantra)',
-        'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ dhara dhara dhiri dhiri dhuru dhuru iṭṭe vaṭṭe cale cale pracale pracale kusume kusumavare ili mili citijvālam āpanaya svāhā |',
-        '敬禮三寶。敬禮聖觀自在菩薩摩訶薩大悲者。敬禮一切諸佛菩薩。怛姪他。唵。達囉達囉。地利地利。吐露吐露。伊知।伐知。遮禮遮禮。鉢囉遮禮鉢囉遮禮。俱蘇謎。俱蘇摩伐隸。伊利彌利。遮隸。遮盧摩波那耶。娑嚩訶。',
+        'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ dhara dhara dhiri dhiri dhuru dhuru iṭṭe vaṭṭe cale cale pracale pracale kusume kusumavare ili mili citijvālam apanaya svāhā |',
+        '敬禮三寶。敬禮聖觀自在菩薩摩訶薩大悲者。敬禮一切諸佛菩薩。怛姪他。唵。達囉達囉。地利地利。吐露吐露。伊知。伐知。遮禮遮禮。鉢囉遮禮鉢囉遮禮。俱蘇謎。俱蘇摩伐隸。伊利彌利。遮隸。遮盧摩波那耶。娑嚩訶。',
         '歸命三寶！歸命聖觀自在菩薩摩訶薩、具大悲心者！歸命一切諸佛菩薩！即說咒曰：唵！任持、堅固任持、總持不失！自在大力、震動大千、妙花開敷、最勝覺花，息滅一切熾然煩惱火聚，圓滿成就，娑嚩訶！',
         'Homage to the Triple Gem! Homage to Noble Avalokiteśvara, the Greatly Compassionate One! Homage to all Buddhas and Bodhisattvas! Namely: Oṃ! Hold fast, sustain, bear up! O Sovereign One, move, move forth, O Flower, Supreme Flower, remove the blazing flame of affliction, svāhā!',
         ['吉爾吉特梵本', '二合'],
@@ -217,7 +217,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
           makeWord('dhara dhara dhiri dhiri dhuru dhuru', '達囉達囉地利地利吐露吐露', '任持、堅持、護持不失', 'Hold, sustain, support!', '√dhṛ-', 'Imperative'),
           makeWord('cale cale pracale pracale', '遮禮遮禮鉢囉遮禮鉢囉遮禮', '行動、普皆震動救度', 'Move, move forth!', '√cal- / pra-√cal-', 'Imperative'),
           makeWord('kusume kusumavare', '俱蘇謎俱蘇摩伐隸', '妙花、最上勝妙花尊', 'O Flower, O Supreme Flower!', 'kusuma- / kusuma-vara-', 'Voc. Sg.'),
-          makeWord('citijvālam āpanaya', '遮隸遮盧摩波那耶', '除滅熾盛火聚', 'lead away / extinguish the blazing pyre-flame', 'citi-jvālā- + apa-√nī-', 'Acc. Sg. + Imperative')
+          makeWord('citijvālam apanaya', '遮隸遮盧摩波那耶', '除滅熾盛火聚', 'lead away / extinguish the blazing pyre-flame', 'citi-jvālā- + apa-√nī-', 'Acc. Sg. + Imperative')
         ]
       )
     ],
@@ -379,15 +379,15 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
         1,
         '聖救度佛母十字根本真言',
         'oṃ tāre tuttāre ture svāhā |',
-        '唵。多。都多。都。娑嚩訶。',
+        '唵。多咧。都多咧。都咧。娑嚩訶。',
         '唵！度母尊（度脫輪迴苦）、大救度尊（拔濟八大怖畏）、速疾勇母（疾速賜予世出世間成就），圓滿吉祥，娑嚩訶！',
         'Oṃ! O Liberator (Tāre), Savior from all fears (Tuttāre), Swift Heroine granting siddhi (Ture), svāhā!',
         ['二合', '引'],
         [
           makeWord('oṃ', '唵', '諸佛三身總持種子字', 'Sacred syllable Oṃ', 'oṃ', 'Bīja'),
-          makeWord('tāre', '多', '度母尊（度脫三界輪迴）', 'O Savior / Liberator from Saṃsāra', 'tārā-', 'Voc. Sg. Fem.'),
-          makeWord('tuttāre', '都多', '救度八難一切怖畏尊', 'O Deliverer from the eight great terrors', 'uttārā- / tuttārā-', 'Voc. Sg. Fem.'),
-          makeWord('ture', '都', '速疾勇猛賜予成就尊', 'O Swift One who removes disease and grants siddhi', 'turā-', 'Voc. Sg. Fem.'),
+          makeWord('tāre', '多咧', '度母尊（度脫三界輪迴）', 'O Savior / Liberator from Saṃsāra', 'tārā-', 'Voc. Sg. Fem.'),
+          makeWord('tuttāre', '都多咧', '救度八難一切怖畏尊', 'O Deliverer from the eight great terrors', 'uttārā- / tuttārā-', 'Voc. Sg. Fem.'),
+          makeWord('ture', '都咧', '速疾勇猛賜予成就尊', 'O Swift One who removes disease and grants siddhi', 'turā-', 'Voc. Sg. Fem.'),
           makeWord('svāhā', '娑嚩訶', '圓滿吉祥成就', 'Hail! Accomplished!', 'svāhā', 'Indecl.', '二合')
         ]
       )
@@ -439,7 +439,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
         1,
         '摩利支天根本陀羅尼暨心真言',
         'namo ratnatrayāya | tadyathā oṃ arkamasi markamasi sudhumasi cīvaramasi mahācīvaramasi antardhānamasi svāhā | oṃ mārīcyai māṃ svāhā |',
-        '南無三滿多沒馱喃。唵。摩利支玉。娑嚩訶。怛姪他。遏迦摩私。末迦摩私。蘇圖摩私。支鉢囉摩私。摩訶支鉢囉摩私。安怛陀那摩私。娑嚩訶。',
+        '南無喝囉怛那哆囉夜耶。怛姪他。唵。遏迦摩私。末迦摩私。蘇圖摩私。支鉢囉摩私。摩訶支鉢囉摩私。安怛陀那摩私。娑嚩訶。唵。摩利支曳。𤚥。娑嚩訶。',
         '歸命三寶！即說咒曰：唵！如日光威耀、如疾風迅行、善妙威光、法衣覆護、大法衣遍覆、成就微妙隱身法，娑嚩訶！唵，歸命摩利支天菩薩護我（māṃ），娑嚩訶！',
         'Homage to the Triple Gem! Namely: Oṃ! You are solar radiance (arkamasi), swift light (markamasi), pure light, protective robe (cīvaramasi), great robe, and complete invisibility (antardhānamasi), svāhā! Oṃ, to Mārīcī, protect me (māṃ), svāhā!',
         ['二合', '引'],
@@ -447,7 +447,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
           makeWord('arkamasi', '遏迦摩私', '汝即日光威耀', 'You are the sun-ray', 'arka- + asi', 'Nom. + 2nd Sg. √as-'),
           makeWord('cīvaramasi', '支鉢囉摩私', '汝即護身法衣', 'You are the protective robe', 'cīvara- + asi', 'Nom. + 2nd Sg. √as-'),
           makeWord('antardhānamasi', '安怛陀那摩私', '汝即隱形無見神通', 'You are complete invisibility', 'antardhāna- + asi', 'Nom. + 2nd Sg. √as-'),
-          makeWord('mārīcyai', '摩利支玉', '敬禮摩利支天尊', 'to Mārīcī', 'mārīcī-', 'Dat. Sg. Fem. (第四格)')
+          makeWord('mārīcyai', '摩利支曳', '敬禮摩利支天尊', 'to Mārīcī', 'mārīcī-', 'Dat. Sg. Fem. (第四格)')
         ]
       )
     ],
@@ -551,7 +551,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '佛母大孔雀明王根本心真言',
-        'namo buddhāya | namo dharmāya | namaḥ saṃghāya | namo suvarṇāvabhāsasya mayūrarājñaḥ | tadyathā siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale maṅgalye hiraṇyagarbhe ratnagarbhe bhadre subhadre samantabhadre sarvārthasādhani paramārthasādhani sarvānarthapraśamani sarvamaṅgalasādhani manasi mānasi mahāmānasi adbhute atyadbhute acyute ajare vijare vimale amṛte amare amarani brahme brahmasvare pūrṇe pūrṇamanorathe mṛtasaṃjīvani śrībhadre candre candraprabhe sūrye sūryakānte vītabhaye suvarṇabrahmaghoṣe brahmajuṣṭe sarvatrāpratihate svāhā | oṃ mayūrākrānte svāhā |',
+        'namo buddhāya | namo dharmāya | namaḥ saṃghāya | namaḥ suvarṇāvabhāsasya mayūrarājñaḥ | tadyathā siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale maṅgalye hiraṇyagarbhe ratnagarbhe bhadre subhadre samantabhadre sarvārthasādhani paramārthasādhani sarvānarthapraśamani sarvamaṅgalasādhani manasi mānasi mahāmānasi adbhute atyadbhute acyute ajare vijare vimale amṛte amare amarani brahme brahmasvare pūrṇe pūrṇamanorathe mṛtasaṃjīvani śrībhadre candre candraprabhe sūrye sūryakānte vītabhaye suvarṇabrahmaghoṣe brahmajuṣṭe sarvatrāpratihate svāhā | oṃ mayūrākrānte svāhā |',
         '南無母馱耶。南無達磨耶。南無僧伽耶。南無蘇嚩囉拏嚩婆娑寫。摩瑜囉囉惹寫。怛姪他。悉第蘇悉第。謨左儞謨剎儞。目帝尾目帝。阿摩隸尾摩隸儞摩隸。忙誐隸。呬囉若蘗陛。囉怛那蘗陛。婆捺隸蘇婆捺隸三曼多婆捺隸。薩嚩囉他娑馱儞。鉢囉摩囉他娑馱儞。娑嚩訶。唵。摩瑜囉訖蘭帝。娑嚩訶。',
         '歸命佛、法、僧！歸命放金色光孔雀王尊！即說咒曰：成就、善成就，能解脫、能救脫，離垢、無垢、極清淨，吉祥、金胎藏、寶胎藏，賢善、普賢善，成辦一切義利與第一義諦，息滅一切非義災禍，起死回生，普於一切處無礙自在，娑嚩訶！唵，乘御孔雀尊，娑嚩訶！',
         'Homage to the Buddha, Dharma, and Saṃgha! Homage to the Golden-Radiant Peacock King! Namely: O Accomplished, Well-Accomplished, Liberating, Stainless, Auspicious, Golden-Womb, Jewel-Womb, Universally Good, Accomplisher of all aims and the ultimate aim, Reviver of the dead, Unobstructed everywhere, svāhā! Oṃ! O She who mounts the Peacock, svāhā!',
@@ -607,13 +607,13 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '金剛摧碎根本真言',
-        'namas candravajrapāṇaye mahāyakṣasenāpataye | tadyathā oṃ trūṭa trūṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya bodhaya saṃbodhaya saṃbodhaya bhrama bhrama saṃbhramaya saṃbhramaya sarvabhūtāni kuṭṭa kuṭṭa saṃkuṭṭaya saṃkuṭṭaya sarvaśatrūn ghaṭa ghaṭa saṃghaṭaya saṃghaṭaya sarvavidyā vajra vajra sphoṭaya vajra vajra kaṭa vajra vajra maṭa vajra vajra matha vajra vajra aṭṭahāsa nīlavajra su-vajrāya svāhā |',
+        'namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye | tadyathā oṃ trūṭa trūṭa troṭaya troṭaya sphuṭa sphuṭa sphoṭaya sphoṭaya ghūrṇa ghūrṇa ghūrṇāpaya ghūrṇāpaya sarvasattvāni bodhaya bodhaya saṃbodhaya saṃbodhaya bhrama bhrama saṃbhramaya saṃbhramaya sarvabhūtāni kuṭṭa kuṭṭa saṃkuṭṭaya saṃkuṭṭaya sarvaśatrūn ghaṭa ghaṭa saṃghaṭaya saṃghaṭaya sarvavidyā vajra vajra sphoṭaya vajra vajra kaṭa vajra vajra maṭa vajra vajra matha vajra vajra aṭṭahāsa nīlavajra su-vajrāya svāhā |',
         '南無室戰拏嚩日囉播拏曳。摩訶藥叉細曩鉢多曳。怛姪他。唵。咄嚕吒咄嚕吒。都嚕吒也。娑普吒娑普吒。娑破吒也。具囉拏具囉拏。具囉拏波也。薩嚩薩埵儞。冒馱也冒馱也。三冒馱也。婆囉摩婆囉摩。三婆囉摩也。薩嚩部多儞。矩吒矩吒。三矩吒也。薩嚩設咄嚕。嚩日囉嚩日囉。娑破吒也。娑嚩訶。',
         '歸命暴惡威猛金剛手、大藥叉軍主！即說咒曰：唵！斷截、令斷截，摧裂、令摧裂，震動、令震動，令一切有情覺悟、正等覺悟，令一切部多鬼神迷伏，擣碎一切怨敵，以金剛杵摧破一切惡咒，大笑威震青金剛、妙金剛尊，娑嚩訶！',
         'Homage to Fierce Vajrapāṇi, Great General of the Yakṣas! Namely: Oṃ! Cut, sever, burst, shatter, whirl, shake! Awaken, fully awaken all beings! Confound all bhūtas, crush all enemies, shatter all hostile spells with the Vajra! O Loud-Laughing Blue Vajra, Supreme Vajra, svāhā!',
         ['二合', '引'],
         [
-          makeWord('candravajrapāṇaye', '室戰拏嚩日囉播拏曳', '威猛忿怒金剛手尊', 'to Fierce/Radiant Vajrapāṇi', 'caṇḍa/candra-vajrapāṇi-', 'Dat. Sg. Masc.', '二合'),
+          makeWord('caṇḍavajrapāṇaye', '戰拏嚩日囉播拏曳', '威猛忿怒金剛手尊', 'to Fierce Vajrapāṇi', 'caṇḍa-vajrapāṇi-', 'Dat. Sg. Masc.', '二合'),
           makeWord('mahāyakṣasenāpataye', '摩訶藥叉細曩鉢多曳', '大藥叉軍大將', 'to the Great General of the Yakṣas', 'mahā-yakṣa-senāpati-', 'Dat. Sg. Masc.'),
           makeWord('trūṭa trūṭa troṭaya troṭaya', '咄嚕吒咄嚕吒都嚕吒也', '截斷、令截斷結縛', 'Break, sever, cause to shatter!', '√truṭ-', 'Imperative', '二合'),
           makeWord('sphuṭa sphuṭa sphoṭaya sphoṭaya', '娑普吒娑普吒娑破吒也', '迸裂、令摧破無明', 'Burst, cleave, cause to burst!', '√sphuṭ-', 'Imperative', '二合'),
@@ -622,7 +622,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       )
     ],
     authoritativeSource: {
-      cbetaXmlId: 'T20n1113B',
+      cbetaXmlId: 'T21n1416',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1416.xml',
       taishoLocation: 'T21, no. 1416, p. 931a; F28, no. 1071',
       gretilId: 'vajvidhu.htm',
@@ -630,7 +630,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       sanskritEditionCitation:
         'Yutaka Iwamoto (1937), Vajravidāraṇā-dhāraṇī (vajvidhu.htm) & Dhīḥ 40 (2005) (vjviddhu.htm) & 84000 Toh 750/965',
       tangPhoneticNotes: ['二合', '引'],
-      rawExcerpt: 'namas candravajrapāṇaye mahāyakṣasenāpataye tadyathā oṃ trūṭa trūṭa troṭaya troṭaya',
+      rawExcerpt: 'namaś caṇḍavajrapāṇaye mahāyakṣasenāpataye tadyathā oṃ trūṭa trūṭa troṭaya troṭaya',
       crossRefs: {
         taishoIds: ['T21n1416', 'T21n1417'],
         fangshanIds: ['F28n1071'],
@@ -734,7 +734,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       )
     ],
     authoritativeSource: {
-      cbetaXmlId: 'T19n0974B',
+      cbetaXmlId: 'T19n0953',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T19/T19n0953.xml',
       taishoLocation: 'T19, no. 951, p. 224a; T19, no. 953, p. 286c',
       sanskritEditionCitation: 'Amoghavajra Ekākṣara-buddhoṣṇīṣarāja (T19n0953) & Polyglotta vid=685',
@@ -762,7 +762,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'oM',
     devanagari: 'ॐ',
     siddham: slp1ToSiddhamUnicode('oM'),
-    cbetaSdCode: 'SD-CFC5',
+    cbetaSdCode: 'SD-DA42',
     tangChinese: '唵',
     modernPhonetic: '嗡',
     ipa: '/oːm/',
@@ -778,7 +778,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'AH',
     devanagari: slp1ToDevanagari('AH'),
     siddham: slp1ToSiddhamUnicode('AH'),
-    cbetaSdCode: 'SD-A442',
+    cbetaSdCode: 'SD-DA71',
     tangChinese: '阿',
     modernPhonetic: '阿～哈',
     ipa: '/ɑːh/',
@@ -794,7 +794,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'hUM',
     devanagari: slp1ToDevanagari('hUM'),
     siddham: slp1ToSiddhamUnicode('hUM'),
-    cbetaSdCode: 'SD-A5E5',
+    cbetaSdCode: 'SD-CFC1',
     tangChinese: '吽',
     modernPhonetic: '轟',
     ipa: '/ɦuːm/',
@@ -810,7 +810,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'hrIH',
     devanagari: slp1ToDevanagari('hrIH'),
     siddham: slp1ToSiddhamUnicode('hrIH'),
-    cbetaSdCode: 'SD-D957',
+    cbetaSdCode: 'SD-DA75',
     tangChinese: '紇哩',
     modernPhonetic: '赫里希',
     ipa: '/ɦriːh/',
@@ -826,7 +826,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'BrUM',
     devanagari: slp1ToDevanagari('BrUM'),
     siddham: slp1ToSiddhamUnicode('BrUM'),
-    cbetaSdCode: 'SD-D7C4',
+    cbetaSdCode: 'SD-CFBF',
     tangChinese: '勃籠',
     modernPhonetic: '布魯姆',
     ipa: '/bʱruːm/',
@@ -842,7 +842,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'DIH',
     devanagari: slp1ToDevanagari('DIH'),
     siddham: slp1ToSiddhamUnicode('DIH'),
-    cbetaSdCode: 'SD-A5A8',
+    cbetaSdCode: 'SD-E1D5',
     tangChinese: '諦',
     modernPhonetic: '迪希',
     ipa: '/d̪ʱiːh/',
@@ -858,7 +858,6 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'SrIM',
     devanagari: slp1ToDevanagari('SrIM'),
     siddham: slp1ToSiddhamUnicode('SrIM'),
-    cbetaSdCode: 'SD-D5B4',
     tangChinese: '室哩',
     modernPhonetic: '什里姆',
     ipa: '/ɕriːm/',
@@ -874,7 +873,6 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'krIM',
     devanagari: slp1ToDevanagari('krIM'),
     siddham: slp1ToSiddhamUnicode('krIM'),
-    cbetaSdCode: 'SD-A661',
     tangChinese: '訖哩',
     modernPhonetic: '克里姆',
     ipa: '/kriːm/',
@@ -890,7 +888,6 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'EM',
     devanagari: slp1ToDevanagari('EM'),
     siddham: slp1ToSiddhamUnicode('EM'),
-    cbetaSdCode: 'SD-A456',
     tangChinese: '藹',
     modernPhonetic: '愛姆',
     ipa: '/ɐi̯m/',
@@ -906,7 +903,6 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'klIM',
     devanagari: slp1ToDevanagari('klIM'),
     siddham: slp1ToSiddhamUnicode('klIM'),
-    cbetaSdCode: 'SD-A6B2',
     tangChinese: '訖哩',
     modernPhonetic: '克里姆',
     ipa: '/kliːm/',
@@ -922,7 +918,7 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'Paw',
     devanagari: slp1ToDevanagari('Paw'),
     siddham: slp1ToSiddhamUnicode('Paw'),
-    cbetaSdCode: 'SD-A592',
+    cbetaSdCode: 'SD-E4FD',
     tangChinese: '發吒',
     modernPhonetic: '帕特',
     ipa: '/pʰɐʈ/',
@@ -938,7 +934,6 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'svAhA',
     devanagari: slp1ToDevanagari('svAhA'),
     siddham: slp1ToSiddhamUnicode('svAhA'),
-    cbetaSdCode: 'SD-CFCA',
     tangChinese: '娑嚩訶',
     modernPhonetic: '斯哇～哈～',
     ipa: '/sʋɑːɦɑː/',
