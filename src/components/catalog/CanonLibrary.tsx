@@ -96,8 +96,8 @@ interface CanonLibraryProps {
   initialQuery?: string;
 }
 
-const PAGE = 100;
-const INITIAL_CANON_PARA_LIMIT = 80;
+const PAGE = 200;
+const INITIAL_CANON_PARA_LIMIT = 200;
 
 function entriesFromText(all: DharaniEntry[], id: string): DharaniEntry[] {
   return all.filter((e) => e.provenance?.cbetaId === id || e.taishoNo.startsWith(id));
@@ -1085,10 +1085,10 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setParaLimit((prev) => Math.min(filteredParagraphIndices.length, prev + 120));
+          setParaLimit((prev) => Math.min(filteredParagraphIndices.length, prev + 200));
         }
       },
-      { root: bodyRef.current, rootMargin: '420px 0px' }
+      { root: bodyRef.current, rootMargin: '1200px 0px' }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -1923,9 +1923,9 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                     <button
                       type="button"
                       className="btn-scholarly"
-                      onClick={() => setParaLimit((n) => n + 160)}
+                      onClick={() => setParaLimit((n) => n + 200)}
                     >
-                      继续展开 160 段（剩余 {filteredParagraphIndices.length - visibleParagraphIndices.length} 段）
+                      继续展开 200 段（剩余 {filteredParagraphIndices.length - visibleParagraphIndices.length} 段）
                     </button>
                     <button
                       type="button"

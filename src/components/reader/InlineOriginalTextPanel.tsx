@@ -99,6 +99,7 @@ import {
   saveScriptureLang,
   type ScripturePrefsChangeDetail,
 } from '../../services/storage/storageService';
+import { getActiveScrollContainer } from '../../core/dom/scrollUtils';
 import { ScriptureLanguageSwitcher } from './ScriptureLanguageSwitcher';
 
 export interface InlineOriginalTextPanelProps {
@@ -123,7 +124,7 @@ export interface InlineOriginalTextPanelProps {
   initialTranslationResult?: ScriptureTranslationLoadResult | null;
 }
 
-const INITIAL_PARA_LIMIT = 80;
+const INITIAL_PARA_LIMIT = 240;
 
 interface LocatedSectionInfo {
   match: SpanMatch | null;
@@ -502,7 +503,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const deferredInTextQuery = useDeferredValue(inTextQuery);
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
   const [paraLimit, setParaLimit] = useState<number>(
-    entry.verses.length === 0 ? 100 : INITIAL_PARA_LIMIT
+    entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT
   );
   const loadMoreParaSentinelRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
@@ -684,7 +685,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     setSelected(firstReadable);
     setScopeMode('section');
     setInTextQuery('');
-    setParaLimit(entry.verses.length === 0 ? 100 : INITIAL_PARA_LIMIT);
+    setParaLimit(entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT);
     setMeritCursor(0);
     setFocusedMeritTarget(null);
     setPendingMeritScroll(null);
@@ -1134,17 +1135,21 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     }
     const sentinel = loadMoreParaSentinelRef.current;
     if (!sentinel) return;
+    const scrollRoot =
+      mode === 'modal'
+        ? sentinel.closest<HTMLElement>('.modal-body')
+        : getActiveScrollContainer();
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((item) => item.isIntersecting)) {
-          setParaLimit((prev) => Math.min(filteredIndexedParagraphs.length, prev + 120));
+          setParaLimit((prev) => Math.min(filteredIndexedParagraphs.length, prev + 240));
         }
       },
-      { rootMargin: '420px 0px' }
+      { root: scrollRoot, rootMargin: '1200px 0px' }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [filteredIndexedParagraphs.length, paraLimit]);
+  }, [filteredIndexedParagraphs.length, paraLimit, mode]);
 
   // Ref-held timer prevents clearing pendingMeritScroll from canceling the scroll timeout
   useEffect(() => {
@@ -2430,9 +2435,9 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 <button
                   type="button"
                   className="btn-scholarly"
-                  onClick={() => setParaLimit((n) => n + 160)}
+                  onClick={() => setParaLimit((n) => n + 240)}
                 >
-                  继续展开 160 段（剩余 {filteredIndexedParagraphs.length - displayedParagraphs.length} 段）
+                  继续展开 240 段（剩余 {filteredIndexedParagraphs.length - displayedParagraphs.length} 段）
                 </button>
                 <button
                   type="button"

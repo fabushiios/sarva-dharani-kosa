@@ -122,7 +122,6 @@ const SMART_KIND_HEADINGS: Record<SmartFacetKind, string> = {
 };
 
 const SMART_RAIL_LIMIT = 14;
-const DRAWER_TAG_INITIAL_LIMIT = 60;
 const WINDOW_HALF = 14;
 const WINDOW_STEP = 50;
 
@@ -171,7 +170,6 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   const [smartTagsExpanded, setSmartTagsExpanded] = useState<boolean>(false);
   const [smartTagSearchQuery, setSmartTagSearchQuery] = useState<string>('');
   const deferredSmartTagSearchQuery = useDeferredValue(smartTagSearchQuery);
-  const [drawerTagLimit, setDrawerTagLimit] = useState<number>(DRAWER_TAG_INITIAL_LIMIT);
   const [loadedMeritsStems, setLoadedMeritsStems] = useState<MeritsStemsPayload | null>(null);
   const [verseFilterQuery, setVerseFilterQuery] = useState<string>('');
   const [extraBefore, setExtraBefore] = useState<number>(0);
@@ -183,10 +181,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   const smartDrawerInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!smartTagsExpanded) {
-      setDrawerTagLimit(DRAWER_TAG_INITIAL_LIMIT);
-      return;
-    }
+    if (!smartTagsExpanded) return;
     const focusTimer = window.setTimeout(() => smartDrawerInputRef.current?.focus(), 20);
     const handlePointerDown = (ev: MouseEvent) => {
       if (
@@ -883,57 +878,45 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                             未找到匹配的经典或同类标签
                           </div>
                         ) : (
-                          <>
-                            {drawerFilteredTags.slice(0, drawerTagLimit).map((tag) => {
-                              const isActive = activeSmartTag?.id === tag.id;
-                              const isCurrentEntryMatch =
-                                !isActive && currentEntryPrimaryTag?.id === tag.id;
-                              return (
-                                <button
-                                  key={tag.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={isActive}
-                                  className={`sidebar-smart-drawer-row ${isActive ? 'active' : ''} ${
-                                    isCurrentEntryMatch ? 'is-current-match' : ''
-                                  }`}
-                                  onClick={() => handleToggleSmartTag(tag.id)}
-                                  title={
-                                    tag.subLabel
-                                      ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
-                                      : `${tag.labelZh} · ${tag.count} 条`
-                                  }
-                                >
-                                  <span className="sidebar-smart-drawer-row-main">
-                                    <span className="sidebar-smart-drawer-row-title">
-                                      {tag.labelZh}
-                                    </span>
-                                    {tag.subLabel && (
-                                      <span className="sidebar-smart-drawer-row-sub">
-                                        {tag.subLabel}
-                                      </span>
-                                    )}
-                                  </span>
-                                  <span className="sidebar-smart-drawer-row-right">
-                                    <span className="sidebar-smart-drawer-row-count">
-                                      {tag.count}
-                                    </span>
-                                    {isActive && <Check size={13} aria-hidden="true" />}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                            {drawerFilteredTags.length > drawerTagLimit && (
+                          drawerFilteredTags.map((tag) => {
+                            const isActive = activeSmartTag?.id === tag.id;
+                            const isCurrentEntryMatch =
+                              !isActive && currentEntryPrimaryTag?.id === tag.id;
+                            return (
                               <button
+                                key={tag.id}
                                 type="button"
-                                className="sidebar-window-more-btn"
-                                style={{ width: '100%', marginTop: '0.25rem' }}
-                                onClick={() => setDrawerTagLimit((n) => n + 100)}
+                                role="option"
+                                aria-selected={isActive}
+                                className={`sidebar-smart-drawer-row ${isActive ? 'active' : ''} ${
+                                  isCurrentEntryMatch ? 'is-current-match' : ''
+                                }`}
+                                onClick={() => handleToggleSmartTag(tag.id)}
+                                title={
+                                  tag.subLabel
+                                    ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
+                                    : `${tag.labelZh} · ${tag.count} 条`
+                                }
                               >
-                                显示更多标签（剩余 {drawerFilteredTags.length - drawerTagLimit} 项）
+                                <span className="sidebar-smart-drawer-row-main">
+                                  <span className="sidebar-smart-drawer-row-title">
+                                    {tag.labelZh}
+                                  </span>
+                                  {tag.subLabel && (
+                                    <span className="sidebar-smart-drawer-row-sub">
+                                      {tag.subLabel}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="sidebar-smart-drawer-row-right">
+                                  <span className="sidebar-smart-drawer-row-count">
+                                    {tag.count}
+                                  </span>
+                                  {isActive && <Check size={13} aria-hidden="true" />}
+                                </span>
                               </button>
-                            )}
-                          </>
+                            );
+                          })
                         )}
                       </div>
                     </div>

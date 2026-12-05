@@ -1545,6 +1545,8 @@
   flex-direction: column;
   gap: 0.24rem;
   transition: background-color 0.14s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
 }
 
 .catalog-entry-item:hover {

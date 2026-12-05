@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Copy, Check, Layers, Sparkles, Link2, ArrowUpRight } from 'lucide-react';
 import type { DharaniEntry, DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import {
@@ -111,9 +111,6 @@ function extractStrictOriginalSiddhamForVerse(
   return null;
 }
 
-const SUMMARY_FOLD_THRESHOLD = 32;
-const SUMMARY_INITIAL_VERSES = 16;
-
 const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   entry,
   config,
@@ -127,28 +124,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   onOpenWikiLinkEntry,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
-  const [expandedFullSummary, setExpandedFullSummary] = useState(false);
-
-  useEffect(() => {
-    setShowAllStoneTokens(false);
-    setExpandedFullSummary(false);
-  }, [entry.id]);
-
-  const isBrowser = typeof window !== 'undefined';
-  const playbackPastInitialFold =
-    activeVerseIndex !== null &&
-    entry.verses.length > SUMMARY_FOLD_THRESHOLD &&
-    activeVerseIndex > (entry.verses[SUMMARY_INITIAL_VERSES - 1]?.index ?? 0);
-  const isSummaryFolded =
-    isBrowser &&
-    !expandedFullSummary &&
-    !playbackPastInitialFold &&
-    entry.verses.length > SUMMARY_FOLD_THRESHOLD;
-  const displayedVerses = useMemo(
-    () => (isSummaryFolded ? entry.verses.slice(0, SUMMARY_INITIAL_VERSES) : entry.verses),
-    [entry.verses, isSummaryFolded]
-  );
 
   const chineseOnlyEntry = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const isFangshanReconstructed = useMemo(
@@ -174,14 +149,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         meaningEnItems: [] as SummaryVerseItem[],
         strictStoneSiddhamItems: [] as StrictStoneSiddhamItem[],
         strictStoneMatchedTokenCount: 0,
-        siddhamFull: '',
-        modernPhoneticFull: '',
-        devanagariFull: '',
-        iastFull: '',
-        classicalZhFull: '',
-        ipaFull: '',
-        meaningZhFull: '',
-        meaningEnFull: '',
       };
     }
 
@@ -190,7 +157,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       const strictStoneSiddhamItems: StrictStoneSiddhamItem[] = [];
       let strictStoneMatchedTokenCount = 0;
 
-      displayedVerses.forEach((v, idx) => {
+      entry.verses.forEach((v, idx) => {
         const t = v.classicalTranslitZh?.trim() || '';
         if (t) {
           classicalZhItems.push({ verseId: v.id, verseIndex: v.index, verseArrayIdx: idx, text: t });
@@ -219,14 +186,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         meaningEnItems: [] as SummaryVerseItem[],
         strictStoneSiddhamItems,
         strictStoneMatchedTokenCount,
-        siddhamFull: '',
-        modernPhoneticFull: '',
-        devanagariFull: '',
-        iastFull: '',
-        classicalZhFull: isSummaryFolded ? '' : formatNumberedPlainSummary(classicalZhItems),
-        ipaFull: '',
-        meaningZhFull: '',
-        meaningEnFull: '',
       };
     }
 
@@ -239,7 +198,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     const meaningZhItems: SummaryVerseItem[] = [];
     const meaningEnItems: SummaryVerseItem[] = [];
 
-    displayedVerses.forEach((v, idx) => {
+    entry.verses.forEach((v, idx) => {
       const eff = resolveEffectiveVerseFields(v, config.showPhoneticIastBracket);
       const pushIfNonEmpty = (arr: SummaryVerseItem[], raw: string) => {
         const cleaned = raw.trim();
@@ -269,8 +228,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       if (config.showMeaningEn) pushIfNonEmpty(meaningEnItems, eff.meaningEn);
     });
 
-    const ipaNumbered = isSummaryFolded ? '' : formatNumberedPlainSummary(ipaItems);
-
     return {
       siddhamItems,
       modernPhoneticItems,
@@ -282,18 +239,9 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       meaningEnItems,
       strictStoneSiddhamItems: [] as StrictStoneSiddhamItem[],
       strictStoneMatchedTokenCount: 0,
-      siddhamFull: isSummaryFolded ? '' : formatNumberedPlainSummary(siddhamItems),
-      modernPhoneticFull: isSummaryFolded ? '' : formatNumberedPlainSummary(modernPhoneticItems),
-      devanagariFull: isSummaryFolded ? '' : formatNumberedPlainSummary(devanagariItems),
-      iastFull: isSummaryFolded ? '' : formatNumberedPlainSummary(iastItems),
-      classicalZhFull: isSummaryFolded ? '' : formatNumberedPlainSummary(classicalZhItems),
-      ipaFull: ipaNumbered ? `/${ipaNumbered}/` : '',
-      meaningZhFull: isSummaryFolded ? '' : formatNumberedPlainSummary(meaningZhItems),
-      meaningEnFull: isSummaryFolded ? '' : formatNumberedPlainSummary(meaningEnItems),
     };
   }, [
-    displayedVerses,
-    isSummaryFolded,
+    entry.verses,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
@@ -326,7 +274,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     ];
     for (const [field, enabled] of fieldEnabled) {
       if (!enabled || provSummary.byField[field] !== 'mixed') continue;
-      out[field] = displayedVerses
+      out[field] = entry.verses
         .map((v, idx) => ({
           verse: v,
           idx,
@@ -338,7 +286,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     }
     return out;
   }, [
-    displayedVerses,
+    entry.verses,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
@@ -356,6 +304,22 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     setTimeout(() => setCopiedKey(null), 1800);
   };
 
+  // Single delegated click handler eliminates thousands of per-verse closure allocations on 380–487 verse dhāraṇīs
+  const handleSummaryClick = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      if (!onPlayVerse) return;
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-play-idx]');
+      if (!target) return;
+      const raw = target.getAttribute('data-play-idx');
+      if (raw === null) return;
+      const idx = Number(raw);
+      if (Number.isInteger(idx) && idx >= 0) {
+        onPlayVerse(idx);
+      }
+    },
+    [onPlayVerse]
+  );
+
   const renderVerseNumberMarker = (
     verseIndex: number,
     verseArrayIdx: number,
@@ -370,7 +334,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             onPlayVerse ? ' is-playable' : ''
           }`}
           data-verse-index={verseIndex}
-          onClick={onPlayVerse ? () => onPlayVerse(verseArrayIdx) : undefined}
+          data-play-idx={onPlayVerse ? verseArrayIdx : undefined}
           title={onPlayVerse ? `第 ${verseIndex} 句（点击跟诵本句）` : `第 ${verseIndex} 句`}
         >
           {verseIndex}
@@ -395,7 +359,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                 ? { padding: '0.1rem 0.42rem', borderRadius: '5px', display: 'inline' }
                 : undefined
             }
-            onClick={onPlayVerse ? () => onPlayVerse(item.verseArrayIdx) : undefined}
+            data-play-idx={onPlayVerse ? item.verseArrayIdx : undefined}
           >
             {isPhoneticZh ? <PhoneticText text={item.text} /> : item.text}
           </span>
@@ -411,35 +375,22 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   if (showStrictChineseOnlyView) {
     const stoneTokens = entry.provenance.cbetaInterlinearTokens || [];
     const hasStoneTokens = stoneTokens.length > 0;
-    const displayLimit = showAllStoneTokens ? stoneTokens.length : 120;
-    const visibleStoneTokens = stoneTokens.slice(0, displayLimit);
-    const siddhamOnlyLine = visibleStoneTokens
+    const siddhamOnlyLine = stoneTokens
       .map((t) => t.siddham)
       .filter(Boolean)
       .join(' ');
-    const iastTokensWithAudio = visibleStoneTokens.filter((t) => Boolean(t.iast));
+    const iastTokensWithAudio = stoneTokens.filter((t) => Boolean(t.iast));
     const useNumberedStoneSiddham =
       hasStoneTokens &&
       combined.strictStoneSiddhamItems.length > 0 &&
       combined.strictStoneMatchedTokenCount >= Math.ceil(stoneTokens.length * 0.5);
-
-    const visibleStrictStoneItems: StrictStoneSiddhamItem[] = [];
-    let visibleStrictStoneTokenCount = 0;
-    if (useNumberedStoneSiddham) {
-      for (const item of combined.strictStoneSiddhamItems) {
-        if (!showAllStoneTokens && visibleStrictStoneTokenCount >= displayLimit) {
-          break;
-        }
-        visibleStrictStoneItems.push(item);
-        visibleStrictStoneTokenCount += item.tokenCount;
-      }
-    }
 
     return (
       <section
         id="full-dharani-combined-summary"
         className="verse-card is-chinese-phonetic-summary"
         aria-label={hasStoneTokens ? '原典古汉语音译与原载悉昙汇总' : '原典古汉语音译全文'}
+        onClick={onPlayVerse ? handleSummaryClick : undefined}
       >
         <div className="verse-card-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -478,13 +429,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
               type="button"
               className="btn-scholarly"
               onClick={() => {
-                const fullClassical =
-                  combined.classicalZhFull ||
-                  formatNumberedPlainSummary(
-                    entry.verses
-                      .map((v) => ({ verseIndex: v.index, text: v.classicalTranslitZh?.trim() || '' }))
-                      .filter((it) => Boolean(it.text))
-                  );
+                const fullClassical = formatNumberedPlainSummary(combined.classicalZhItems);
                 handleCopy('classical-only', fullClassical);
               }}
             >
@@ -498,7 +443,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
         {hasStoneTokens && (
           <>
             {(useNumberedStoneSiddham || siddhamOnlyLine) && (
-              <div className="script-row is-original-row" style={{ alignItems: 'flex-start' }}>
+              <div className="script-row full-summary-row is-original-row" style={{ alignItems: 'flex-start' }}>
                 <span className="script-label">
                   <span>原载悉昙</span>
                   <ProvenanceBadge
@@ -511,26 +456,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                 </span>
                 <div className="script-content-siddham" style={{ lineHeight: 1.85 }}>
                   {useNumberedStoneSiddham
-                    ? renderItemSegmentedRow(visibleStrictStoneItems)
+                    ? renderItemSegmentedRow(combined.strictStoneSiddhamItems)
                     : siddhamOnlyLine}
-                  {((useNumberedStoneSiddham &&
-                    !showAllStoneTokens &&
-                    visibleStrictStoneItems.length < combined.strictStoneSiddhamItems.length) ||
-                    (!useNumberedStoneSiddham && stoneTokens.length > displayLimit)) && (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '0.45rem' }}>
-                      …（已显示前{' '}
-                      {useNumberedStoneSiddham
-                        ? Math.min(visibleStrictStoneTokenCount, stoneTokens.length)
-                        : displayLimit}
-                      /{stoneTokens.length} 字）
-                    </span>
-                  )}
                 </div>
               </div>
             )}
 
             {iastTokensWithAudio.length > 0 && (
-              <div className="script-row is-reference-row" style={{ alignItems: 'flex-start' }}>
+              <div className="script-row full-summary-row is-reference-row" style={{ alignItems: 'flex-start' }}>
                 <span className="script-label">
                   <span>字表 IAST</span>
                   <ProvenanceBadge
@@ -563,15 +496,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                     <span>
                       以上仅列原典实存之 {stoneTokens.length} 组 &lt;cb:tt&gt; 悉昙字及 CBETA &lt;charDecl&gt; 官方转写（其余古汉音译处原典无悉昙，系统不作反推；如需完整梵文底本请点击下方双链）。
                     </span>
-                    {stoneTokens.length > 120 && (
-                      <button
-                        type="button"
-                        className="orig-link-btn"
-                        onClick={() => setShowAllStoneTokens((prev) => !prev)}
-                      >
-                        {showAllStoneTokens ? '收起至前 120 字 ↑' : `展开全部 ${stoneTokens.length} 字 ↓`}
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>
@@ -579,7 +503,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           </>
         )}
 
-        <div className="script-row is-original-row" style={{ alignItems: 'flex-start' }}>
+        <div className="script-row full-summary-row is-original-row" style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
             <span>古汉语音译</span>
             <ProvenanceBadge state="db-original" field="classicalTranslitZh" compact />
@@ -591,39 +515,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             {renderItemSegmentedRow(combined.classicalZhItems)}
           </div>
         </div>
-
-        {isBrowser && entry.verses.length > SUMMARY_FOLD_THRESHOLD && (
-          <div
-            className="summary-fold-toggle-bar"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-              paddingTop: '0.55rem',
-              borderTop: '1px dashed var(--border-subtle)',
-              fontSize: '0.82rem',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <span>
-              {isSummaryFolded
-                ? `为加速首屏渲染，先展示前 ${SUMMARY_INITIAL_VERSES} / ${entry.verses.length} 句（一键复制仍包含全部 ${entry.verses.length} 句）`
-                : `已展开全部 ${entry.verses.length} 句`}
-            </span>
-            <button
-              id="btn-toggle-full-summary"
-              type="button"
-              className={`btn-scholarly ${isSummaryFolded ? 'primary' : ''}`}
-              onClick={() => setExpandedFullSummary((v) => !v)}
-            >
-              {isSummaryFolded
-                ? `展开其余 ${entry.verses.length - SUMMARY_INITIAL_VERSES} 句（共 ${entry.verses.length} 句）`
-                : `收起至前 ${SUMMARY_INITIAL_VERSES} 句`}
-            </button>
-          </div>
-        )}
 
         {/* Obsidian-style smart wiki-links to authentic Sanskrit dhāraṇīs in other databases */}
         {sanskritLinks.length > 0 && onOpenWikiLinkEntry && (
@@ -662,7 +553,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             </summary>
             <div className="cbeta-sd-xml-body">
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                {visibleStoneTokens.map((tok, i) => (
+                {stoneTokens.map((tok, i) => (
                   <span
                     key={i}
                     className="authentic-stone-token-pill"
@@ -695,53 +586,76 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   }
 
   const handleCopyAllSix = () => {
-    const resolvedAll = entry.verses.map((v) => ({
-      verseIndex: v.index,
-      eff: resolveEffectiveVerseFields(v, config.showPhoneticIastBracket),
-    }));
+    let resolvedAllCache: Array<{
+      verseIndex: number;
+      eff: ReturnType<typeof resolveEffectiveVerseFields>;
+    }> | null = null;
+    const getResolvedAll = () => {
+      if (!resolvedAllCache) {
+        resolvedAllCache = entry.verses.map((v) => ({
+          verseIndex: v.index,
+          eff: resolveEffectiveVerseFields(v, config.showPhoneticIastBracket),
+        }));
+      }
+      return resolvedAllCache;
+    };
+
     const siddhamFull =
-      combined.siddhamFull ||
-      formatNumberedPlainSummary(
-        resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.siddhamText }))
-      );
+      combined.siddhamItems.length > 0
+        ? formatNumberedPlainSummary(combined.siddhamItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({ verseIndex: r.verseIndex, text: r.eff.siddhamText }))
+          );
     const devanagariFull =
-      combined.devanagariFull ||
-      formatNumberedPlainSummary(
-        resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.devanagariText }))
-      );
+      combined.devanagariItems.length > 0
+        ? formatNumberedPlainSummary(combined.devanagariItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({ verseIndex: r.verseIndex, text: r.eff.devanagariText }))
+          );
     const iastFull =
-      combined.iastFull ||
-      formatNumberedPlainSummary(
-        resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.iastText }))
-      );
-    const fallbackIpa = formatNumberedPlainSummary(
-      resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.ipaText }))
-    );
-    const ipaFull = combined.ipaFull || (fallbackIpa ? `/${fallbackIpa}/` : '');
+      combined.iastItems.length > 0
+        ? formatNumberedPlainSummary(combined.iastItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({ verseIndex: r.verseIndex, text: r.eff.iastText }))
+          );
+    const ipaRaw =
+      combined.ipaItems.length > 0
+        ? formatNumberedPlainSummary(combined.ipaItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({ verseIndex: r.verseIndex, text: r.eff.ipaText }))
+          );
+    const ipaFull = ipaRaw ? `/${ipaRaw}/` : '';
     const modernFull =
-      combined.modernPhoneticFull ||
-      formatNumberedPlainSummary(
-        resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.modernPhoneticZh }))
-      );
+      combined.modernPhoneticItems.length > 0
+        ? formatNumberedPlainSummary(combined.modernPhoneticItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({
+              verseIndex: r.verseIndex,
+              text: r.eff.modernPhoneticZh,
+            }))
+          );
     const classicalFull =
       provSummary.byField.classicalTranslitZh === 'derived-reference'
         ? ''
-        : combined.classicalZhFull ||
-          formatNumberedPlainSummary(
-            resolvedAll
+        : combined.classicalZhItems.length > 0
+        ? formatNumberedPlainSummary(combined.classicalZhItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll()
               .filter((r) => r.eff.classicalTranslitOrigin !== 'derived-reference')
               .map((r) => ({ verseIndex: r.verseIndex, text: r.eff.classicalTranslitZh }))
           );
     const meaningZhFull =
-      combined.meaningZhFull ||
-      formatNumberedPlainSummary(
-        resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.meaningZh }))
-      );
+      combined.meaningZhItems.length > 0
+        ? formatNumberedPlainSummary(combined.meaningZhItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({ verseIndex: r.verseIndex, text: r.eff.meaningZh }))
+          );
     const meaningEnFull =
-      combined.meaningEnFull ||
-      formatNumberedPlainSummary(
-        resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.meaningEn }))
-      );
+      combined.meaningEnItems.length > 0
+        ? formatNumberedPlainSummary(combined.meaningEnItems)
+        : formatNumberedPlainSummary(
+            getResolvedAll().map((r) => ({ verseIndex: r.verseIndex, text: r.eff.meaningEn }))
+          );
 
     const allText = [
       `《${entry.titleZh}》(${entry.taishoNo}) 全咒汇总（共 ${entry.verses.length} 句）`,
@@ -776,27 +690,41 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     return nonEmptyEntries.map(({ verse: v, idx, segments }, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && v.index === activeVerseIndex;
       const isLast = listPos === nonEmptyEntries.length - 1;
+      const singleOriginClass =
+        !isPlayingThis && segments.length === 1
+          ? segments[0].origin === 'db-original'
+            ? ' prov-seg-orig'
+            : ' prov-seg-ref'
+          : '';
       return (
         <React.Fragment key={`${v.id}-${field}`}>
           <span
-            className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
-              onPlayVerse ? ' is-playable' : ''
-            }`}
+            className={`summary-verse-text${singleOriginClass}${
+              isPlayingThis ? ' inline-syl-token active-spoken' : ''
+            }${onPlayVerse ? ' is-playable' : ''}`}
             style={
               isPlayingThis
                 ? { padding: '0.1rem 0.42rem', borderRadius: '5px', display: 'inline' }
                 : undefined
             }
-            onClick={onPlayVerse ? () => onPlayVerse(idx) : undefined}
+            data-play-idx={onPlayVerse ? idx : undefined}
           >
-            {segments.map((seg, sIdx) => (
-              <span
-                key={`${v.id}-${field}-seg-${sIdx}`}
-                className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
-              >
-                {isPhoneticZh ? <PhoneticText text={seg.text} /> : seg.text}
-              </span>
-            ))}
+            {singleOriginClass ? (
+              isPhoneticZh ? (
+                <PhoneticText text={segments[0].text} />
+              ) : (
+                segments[0].text
+              )
+            ) : (
+              segments.map((seg, sIdx) => (
+                <span
+                  key={`${v.id}-${field}-seg-${sIdx}`}
+                  className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
+                >
+                  {isPhoneticZh ? <PhoneticText text={seg.text} /> : seg.text}
+                </span>
+              ))
+            )}
           </span>
           {renderVerseNumberMarker(v.index, idx, isPlayingThis, isLast)}
         </React.Fragment>
@@ -822,6 +750,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       className="verse-card"
       style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}
       aria-label="全咒多体汇总"
+      onClick={onPlayVerse ? handleSummaryClick : undefined}
     >
       <div className="verse-card-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -892,7 +821,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showSiddham, provSummary.byField.siddham) && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.siddham)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.siddham)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>悉昙梵字</span>
             <ProvenanceBadge
@@ -915,7 +844,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showModernPhoneticZh, provSummary.byField.modernPhoneticZh) && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.modernPhoneticZh)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.modernPhoneticZh)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-jade)' }}>
             <span>梵音拼读</span>
             <ProvenanceBadge state={provSummary.byField.modernPhoneticZh} field="modernPhoneticZh" compact />
@@ -927,7 +856,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showDevanagari, provSummary.byField.devanagari) && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.devanagari)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.devanagari)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>天城梵文</span>
             <ProvenanceBadge state={provSummary.byField.devanagari} field="devanagari" compact />
@@ -939,7 +868,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showIast, provSummary.byField.iast) && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.iast)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.iast)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>梵文 IAST</span>
             {isCbetaSiddhamRomanizedIast(provSummary.byField.siddham, provSummary.byField.iast) ? (
@@ -973,7 +902,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       {canShowSummaryRow(config.showClassicalZh, provSummary.byField.classicalTranslitZh) &&
         provSummary.byField.classicalTranslitZh !== 'derived-reference' &&
         combined.classicalZhItems.length > 0 && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.classicalTranslitZh)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.classicalTranslitZh)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-vermilion)' }}>
             <span>古汉语音译</span>
             <ProvenanceBadge state={provSummary.byField.classicalTranslitZh} field="classicalTranslitZh" compact />
@@ -985,7 +914,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showIpa, provSummary.byField.ipa) && combined.ipaItems.length > 0 && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.ipa)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.ipa)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>国际音标</span>
             <ProvenanceBadge state={provSummary.byField.ipa} field="ipa" compact />
@@ -999,7 +928,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showMeaningZh, provSummary.byField.meaningZh) && combined.meaningZhItems.length > 0 && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.meaningZh)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.meaningZh)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label" style={{ color: 'var(--accent-gold)' }}>
             <span>汉文释义</span>
             <ProvenanceBadge state={provSummary.byField.meaningZh} field="meaningZh" compact />
@@ -1014,7 +943,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       )}
 
       {canShowSummaryRow(config.showMeaningEn, provSummary.byField.meaningEn) && combined.meaningEnItems.length > 0 && (
-        <div className={`script-row ${rowOriginClass(provSummary.byField.meaningEn)}`} style={{ alignItems: 'flex-start' }}>
+        <div className={`script-row full-summary-row ${rowOriginClass(provSummary.byField.meaningEn)}`} style={{ alignItems: 'flex-start' }}>
           <span className="script-label">
             <span>英文释义</span>
             <ProvenanceBadge state={provSummary.byField.meaningEn} field="meaningEn" compact />
@@ -1025,39 +954,6 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           >
             {renderItemSegmentedRow(combined.meaningEnItems)}
           </div>
-        </div>
-      )}
-
-      {isBrowser && entry.verses.length > SUMMARY_FOLD_THRESHOLD && (
-        <div
-          className="summary-fold-toggle-bar"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.5rem',
-            paddingTop: '0.55rem',
-            borderTop: '1px dashed var(--border-subtle)',
-            fontSize: '0.82rem',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <span>
-            {isSummaryFolded
-              ? `为加速首屏渲染，全咒总览先展示前 ${SUMMARY_INITIAL_VERSES} / ${entry.verses.length} 句（一键复制仍包含全部 ${entry.verses.length} 句）`
-              : `已展开全部 ${entry.verses.length} 句全咒总览`}
-          </span>
-          <button
-            id="btn-toggle-full-summary"
-            type="button"
-            className={`btn-scholarly ${isSummaryFolded ? 'primary' : ''}`}
-            onClick={() => setExpandedFullSummary((v) => !v)}
-          >
-            {isSummaryFolded
-              ? `展开其余 ${entry.verses.length - SUMMARY_INITIAL_VERSES} 句（共 ${entry.verses.length} 句）`
-              : `收起至前 ${SUMMARY_INITIAL_VERSES} 句`}
-          </button>
         </div>
       )}
 

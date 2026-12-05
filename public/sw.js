@@ -19,7 +19,7 @@
  */
 'use strict';
 
-const SW_VERSION = 'v1';
+const SW_VERSION = 'v2';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const OWNED_CACHE_PREFIX = 'sarva-sw-';

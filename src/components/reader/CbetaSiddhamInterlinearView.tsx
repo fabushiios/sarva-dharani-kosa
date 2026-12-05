@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Sparkles, Volume2 } from 'lucide-react';
 import type { CbetaInterlinearToken } from '../../data/kosa-generated/cbetaAuthRecords';
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
@@ -11,25 +11,12 @@ interface CbetaSiddhamInterlinearViewProps {
   onPlaySyllable: (iast: string) => void;
 }
 
-const INITIAL_TOKEN_LIMIT = 120;
-
 const CbetaSiddhamInterlinearViewInner: React.FC<CbetaSiddhamInterlinearViewProps> = ({
   cbetaId,
   titleZh,
   tokens,
   onPlaySyllable,
 }) => {
-  const isBrowser = typeof window !== 'undefined';
-  const [visibleLimit, setVisibleLimit] = useState<number>(INITIAL_TOKEN_LIMIT);
-
-  useEffect(() => {
-    setVisibleLimit(INITIAL_TOKEN_LIMIT);
-  }, [cbetaId, tokens]);
-
-  const effectiveLimit = isBrowser ? visibleLimit : tokens.length;
-  const displayedTokens =
-    tokens.length > effectiveLimit ? tokens.slice(0, effectiveLimit) : tokens;
-
   return (
     <section className="cbeta-interlinear-panel" aria-label="CBETA 悉昙梵汉逐字对音矩阵">
       <div
@@ -64,7 +51,7 @@ const CbetaSiddhamInterlinearViewInner: React.FC<CbetaSiddhamInterlinearViewProp
       </div>
 
       <div className="interlinear-tokens-grid">
-        {displayedTokens.map((tok, idx) => {
+        {tokens.map((tok, idx) => {
           const hasOriginalSiddham = Boolean(tok.siddham && tok.siddham.trim().length > 0);
           const displaySiddham =
             (hasOriginalSiddham ? tok.siddham : tok.iast ? iastToSiddham(tok.iast) : '') || '𑖀';
@@ -110,37 +97,6 @@ const CbetaSiddhamInterlinearViewInner: React.FC<CbetaSiddhamInterlinearViewProp
           );
         })}
       </div>
-
-      {tokens.length > displayedTokens.length && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '0.6rem',
-            marginTop: '0.9rem',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            已显示前 {displayedTokens.length} / {tokens.length} 字元
-          </span>
-          <button
-            type="button"
-            className="btn-scholarly"
-            onClick={() => setVisibleLimit((prev) => Math.min(tokens.length, prev + 240))}
-          >
-            继续展开 240 字
-          </button>
-          <button
-            type="button"
-            className="btn-scholarly primary"
-            onClick={() => setVisibleLimit(tokens.length)}
-          >
-            展开全部 ({tokens.length} 字)
-          </button>
-        </div>
-      )}
     </section>
   );
 };

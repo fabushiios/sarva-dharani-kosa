@@ -1237,6 +1237,8 @@ mark.google-suggest-mark {
   text-align: left;
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
 }
 
 .sidebar-smart-drawer-row:hover {

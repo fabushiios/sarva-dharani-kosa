@@ -53,8 +53,6 @@ function getTaishoNormHay(item: TaishoMikkyoFileEntry): string {
   return cached;
 }
 
-const TAISHO_LIST_INITIAL_LIMIT = 80;
-
 interface TaishoCanonExplorerProps {
   initialScriptureId?: string | null;
   allEntries: DharaniEntry[];
@@ -81,7 +79,6 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
   const [selectedVol, setSelectedVol] = useState<'ALL' | 'T18' | 'T19' | 'T20' | 'T21'>('ALL');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const [listLimit, setListLimit] = useState(TAISHO_LIST_INITIAL_LIMIT);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [navRequest, setNavRequest] = useState<ReaderNavigationRequest | null>(null);
   const [selectedFile, setSelectedFile] = useState<TaishoMikkyoFileEntry>(() => {
@@ -114,10 +111,6 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
     setSelectedMantraIdx(0);
   }, [selectedFile.id]);
 
-  useEffect(() => {
-    setListLimit(TAISHO_LIST_INITIAL_LIMIT);
-  }, [selectedVol, deferredQuery]);
-
   const filteredFiles = useMemo(() => {
     const q = normalizeLiteralSearchText(deferredQuery);
     return TAISHO_MIKKYO_FILE_INDEX.filter((item) => {
@@ -131,11 +124,6 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
     () => filteredFiles.findIndex((f) => f.id === selectedFile.id),
     [filteredFiles, selectedFile.id]
   );
-
-  const visibleFiles = useMemo(() => {
-    const minEnd = Math.max(listLimit, currentFileIdx + 20);
-    return filteredFiles.length > minEnd ? filteredFiles.slice(0, minEnd) : filteredFiles;
-  }, [filteredFiles, listLimit, currentFileIdx]);
 
   useEffect(() => {
     let cancelled = false;
@@ -463,7 +451,7 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
           </div>
 
           <div className="catalog-entry-list">
-            {visibleFiles.map((item) => {
+            {filteredFiles.map((item) => {
               const active = item.id === selectedFile.id;
               return (
                 <button
@@ -503,17 +491,6 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
                 </button>
               );
             })}
-            {filteredFiles.length > visibleFiles.length && (
-              <div className="sidebar-window-more-wrap" style={{ padding: '0.5rem 0' }}>
-                <button
-                  type="button"
-                  className="sidebar-window-more-btn"
-                  onClick={() => setListLimit((prev) => Math.min(filteredFiles.length, prev + 120))}
-                >
-                  加载更多（剩余 {filteredFiles.length - visibleFiles.length} 经）
-                </button>
-              </div>
-            )}
           </div>
         </aside>
 

@@ -700,7 +700,13 @@
   min-width: 0;
 }
 
-/* Full Dharani Summary — Clause Number Separators (matching Share Poster Image-2 style) */
+/* Full Dharani Summary — Lossless offscreen paint skipping & Clause Number Separators (matching Share Poster Image-2 style) */
+.full-summary-row,
+.summary-layer-block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
 .summary-verse-text {
   display: inline;
 }

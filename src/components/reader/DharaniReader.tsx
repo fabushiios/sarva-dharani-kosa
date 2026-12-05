@@ -687,7 +687,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     setActiveParallelTab('original');
   };
   const getInitialVisibleVerseLimit = () =>
-    typeof window !== 'undefined' && window.innerWidth <= 960 ? 2 : 3;
+    typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
   const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(() =>
     getInitialVisibleVerseLimit()
   );
@@ -905,12 +905,12 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((item) => item.isIntersecting)) {
-          setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 12));
+          setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 24));
         }
       },
       {
         root: scrollRoot,
-        rootMargin: '500px 0px',
+        rootMargin: '1200px 0px',
       }
     );
     observer.observe(sentinel);
