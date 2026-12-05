@@ -10,9 +10,16 @@ import {
   DB9_RKTS_CORPUS,
 } from '../data/unifiedCorpusRegistry';
 
+const polyVolumeKey = (v: { vid: number; cid?: number }) => `${v.vid}:${v.cid ?? 0}`;
+
 export function ConcordanceParallelStudio() {
   const [concordanceQuery, setConcordanceQuery] = useState<string>('Prajñāpāramitāhṛdaya');
-  const [selectedPolyVid, setSelectedPolyVid] = useState<number>(1175);
+  const [selectedPolyKey, setSelectedPolyKey] = useState<string>(() => {
+    const preferred =
+      DB8_POLYGLOTTA_CORPUS.volumes.find((v) => v.vid === 1175) ||
+      DB8_POLYGLOTTA_CORPUS.volumes[0];
+    return preferred ? polyVolumeKey(preferred) : '1175:0';
+  });
   const [glossaryQuery, setGlossaryQuery] = useState<string>('dhāraṇī');
 
   const concordanceResult = useMemo(
@@ -22,9 +29,9 @@ export function ConcordanceParallelStudio() {
 
   const selectedPolyVolume = useMemo(
     () =>
-      DB8_POLYGLOTTA_CORPUS.volumes.find((v) => v.vid === selectedPolyVid) ||
+      DB8_POLYGLOTTA_CORPUS.volumes.find((v) => polyVolumeKey(v) === selectedPolyKey) ||
       DB8_POLYGLOTTA_CORPUS.volumes[0],
-    [selectedPolyVid]
+    [selectedPolyKey]
   );
 
   const glossaryHits = useMemo(
@@ -106,20 +113,23 @@ export function ConcordanceParallelStudio() {
       <div className="two-col-grid">
         <div className="workbench-card">
           <h3 className="section-heading">
-            奧斯陸大學 Bibliotheca Polyglotta 逐句平行對勘 (`DB8_POLYGLOTTA_CORPUS`)
+            奧斯陸大學 Bibliotheca Polyglotta 逐句平行對勘（DB8）
           </h3>
           <div className="search-controls">
             <select
-              value={selectedPolyVid}
-              onChange={(e) => setSelectedPolyVid(Number(e.target.value))}
+              value={selectedPolyKey}
+              onChange={(e) => setSelectedPolyKey(e.target.value)}
               className="select-input"
             >
-              {DB8_POLYGLOTTA_CORPUS.volumes.map((v) => (
-                <option key={`${v.vid}-${v.cid || 0}`} value={v.vid}>
-                  vid={v.vid}
-                  {v.cid ? `&cid=${v.cid}` : ''} — {v.titleZh} ({v.titleSanskrit})
-                </option>
-              ))}
+              {DB8_POLYGLOTTA_CORPUS.volumes.map((v) => {
+                const key = polyVolumeKey(v);
+                return (
+                  <option key={key} value={key}>
+                    vid={v.vid}
+                    {v.cid ? `&cid=${v.cid}` : ''} — {v.titleZh} ({v.titleSanskrit})
+                  </option>
+                );
+              })}
             </select>
           </div>
           {selectedPolyVolume && (
@@ -146,7 +156,7 @@ export function ConcordanceParallelStudio() {
 
         <div className="workbench-card">
           <h3 className="section-heading">
-            梵藏漢英四語密教詞典 (`84000` + 《翻譯名義大集》§25/§198 + `T54`)
+            梵藏漢英四語密教詞典（84000 + 《翻譯名義大集》§25/§198 + T54）
           </h3>
           <p className="workbench-subtitle">
             整合 84000 ({DB4_84000_CORPUS.glossary.length} 條) 與《翻譯名義大集》密教品 ({DB8_POLYGLOTTA_CORPUS.mahavyutpattiEsotericGlossary.length} 條)

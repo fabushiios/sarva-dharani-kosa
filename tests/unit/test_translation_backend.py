@@ -905,7 +905,7 @@ def test_translations_sync_downloads_verifies_unpacks_and_uploads_valid_bundles(
         assert up["repo_id"] == "bhrum108/sarva-dharani-kosa-tts"
         assert up["repo_type"] == "model"
         assert up["path_in_repo"] == "translations"
-        assert up["delete_patterns"] is None
+        assert up["delete_patterns"] == ["*"]
         assert up["files"] == ["manifest.json.gz", "zh-modern/T/T20n1153.json.gz"]
 
         # Ensure zero pollution of public/translations or dist/translations and clean TMPDIR

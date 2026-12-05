@@ -171,7 +171,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
         let activePayload = null;
 
         if (settings.enableWebsiteRag) {
-          setRetrievingStage('正在联合检索 CBETA 全藏经（27部类）与全球 12 大国际梵典库原典段落...');
+          setRetrievingStage('正在联合检索 CBETA 全藏经（27部类）与全球 30 大国际梵典库原典段落...');
           const ragRes = await retrieveWebsiteCorpusForQa({
             query: q,
             allEntries,
@@ -180,6 +180,11 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
             includeActiveScripture: settings.focusActiveScripture && Boolean(activeEntry),
             maxPassages: 6,
           });
+          if (controller.signal.aborted) {
+            const abortErr = new Error('Aborted');
+            abortErr.name = 'AbortError';
+            throw abortErr;
+          }
           retrievedPassages = ragRes.passages;
           activePayload = ragRes.activeScripture;
           setLatestEvidences(retrievedPassages);
@@ -231,7 +236,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
           )
         );
       } catch (err) {
-        if ((err as Error)?.name === 'AbortError') {
+        if ((err as Error)?.name === 'AbortError' || controller.signal.aborted) {
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantId
@@ -251,7 +256,9 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
       } finally {
         setRetrievingStage(null);
         setIsGenerating(false);
-        abortRef.current = null;
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
       }
     },
     [
@@ -267,6 +274,12 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
       settings.temperature,
     ]
   );
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (initialPrompt && initialPrompt.trim() && !isGenerating) {
@@ -300,12 +313,34 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
     }
   };
 
-  const handleCopyMessage = (msg: QaChatMessage) => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(msg.content).then(() => {
+  const handleCopyMessage = async (msg: QaChatMessage) => {
+    let ok = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(msg.content);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = msg.content;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
       setCopiedMsgId(msg.id);
       setTimeout(() => setCopiedMsgId(null), 1800);
-    });
+    }
   };
 
   return (
@@ -345,7 +380,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
           </div>
 
           <label className="buddhist-qa-toggle-row">
-            <span>检索全站 12 大梵典库 + CBETA 全藏经</span>
+            <span>检索全站 30 大国际梵典库 + CBETA 全藏经</span>
             <input
               type="checkbox"
               checked={settings.enableWebsiteRag}
@@ -367,7 +402,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
           )}
 
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-            当前已连通本库 <strong>{allEntries.length.toLocaleString()}</strong> 部精校真言/12库梵本与{' '}
+            当前已连通本库 <strong>{allEntries.length.toLocaleString()}</strong> 部精校真言/30大库梵本与{' '}
             <strong>{canonCatalog.length > 0 ? canonCatalog.length.toLocaleString() : '全量'}</strong>{' '}
             部 CBETA 藏经原卷全文。
           </div>
@@ -380,7 +415,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
 
           {latestEvidences.length === 0 ? (
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              提问后，AI 会自动从本网站的 CBETA 经卷与 12 大数据库中检索原文段落并在此列出，支持一键跳转原卷精读。
+              提问后，AI 会自动从本网站的 CBETA 经卷与 30 大数据库中检索原文段落并在此列出，支持一键跳转原卷精读。
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -430,7 +465,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
               <span>佛经大模型 AI 问答 · MITRA-Qwen3.5 全藏经论与梵音对勘</span>
             </div>
             <div className="buddhist-qa-header-sub">
-              基于微调佛学大模型与本站 12 大国际梵典库 + CBETA 全藏经原文实时检索增强（RAG），每条引文均可一键核验原典
+              基于微调佛学大模型与本站 30 大国际梵典库 + CBETA 全藏经原文实时检索增强（RAG），每条引文均可一键核验原典
             </div>
           </div>
 
@@ -514,7 +549,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
               </label>
               {health.errorHint && !health.online && (
                 <span style={{ color: 'var(--accent-gold)', fontSize: '0.73rem' }}>
-                  当前状态：{health.errorHint}（执行 <code>npm run deploy:qa-hf</code> 即可一键部署至 Hugging Face）
+                  当前状态：{health.errorHint}（云端推理待唤醒或暂不可达，仍支持本地原典检索）
                 </span>
               )}
             </div>

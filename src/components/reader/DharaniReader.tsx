@@ -146,6 +146,13 @@ const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: str
   { key: 'hideDerivedReference', label: '仅显示数据库原有内容' },
 ];
 
+function truncateCodePoints(text: string, maxCp: number, withEllipsis = true): string {
+  const cps = Array.from(text || '');
+  if (cps.length <= maxCp) return text || '';
+  const sliced = cps.slice(0, maxCp).join('');
+  return withEllipsis ? `${sliced}…` : sliced;
+}
+
 export const DharaniReader: React.FC<DharaniReaderProps> = ({
   entry,
   allEntries = [],
@@ -183,9 +190,26 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   const dbId = useMemo(() => resolveEntryDatabaseId(entry), [entry]);
   const dbMeta = useMemo(() => getDatabaseMeta(dbId), [dbId]);
 
+  const entrySources = useMemo(() => collectEntrySources(entry), [entry]);
+  const firstReadableSource = useMemo(
+    () => entrySources.find((s) => s.exists) ?? entrySources[0] ?? null,
+    [entrySources]
+  );
+  const hasReadableSource = entrySources.length > 0;
+
   // CBETA Canon sutras ALWAYS open directly to their authentic original sutra text (`original`)
   const defaultParallelTab: ReaderParallelTab =
-    isCanonSutra || !hasDharani ? 'original' : 'dharani';
+    isCanonSutra
+      ? hasReadableSource
+        ? 'original'
+        : hasDharani
+          ? 'dharani'
+          : 'notes'
+      : hasDharani
+        ? 'dharani'
+        : hasReadableSource
+          ? 'original'
+          : 'notes';
 
   const [activeParallelTab, setActiveParallelTab] = useState<ReaderParallelTab>(
     initialParallelTab ?? defaultParallelTab
@@ -200,7 +224,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     initialMeritIndex ?? null
   );
   const [meritJumpTarget, setMeritJumpTarget] = useState<MeritJumpTarget | null>(null);
-  const [meritOrigSource, setMeritOrigSource] = useState<UniversalLoadedSource | null>(null);
+  const [meritOrigState, setMeritOrigState] = useState<{
+    entryId: string;
+    source: UniversalLoadedSource;
+  } | null>(null);
+  const meritOrigSource = meritOrigState?.entryId === entry.id ? meritOrigState.source : null;
   const [meritOrigLoadStatus, setMeritOrigLoadStatus] = useState<
     'idle' | 'loading' | 'loaded' | 'error'
   >('idle');
@@ -215,13 +243,53 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     'ALL'
   );
   const [showAllLinkedMeritQuotes, setShowAllLinkedMeritQuotes] = useState<boolean>(false);
+  const [pendingScrollTarget, setPendingScrollTarget] = useState<{
+    elementId: string;
+    behavior?: ScrollBehavior;
+    topGap: number;
+    highlight?: boolean;
+    nonce: number;
+  } | null>(null);
+  const moreMenuRef = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
     if (initialMeritIndex !== undefined) return;
+    let cancelled = false;
     loadMeritsFullIndex()
-      .then(setMeritIndex)
+      .then((idx) => {
+        if (!cancelled) setMeritIndex(idx);
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [initialMeritIndex]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleOutsideClick = (ev: MouseEvent) => {
+      if (moreMenuRef.current?.open && !moreMenuRef.current.contains(ev.target as Node)) {
+        moreMenuRef.current.open = false;
+      }
+    };
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && moreMenuRef.current?.open) {
+        moreMenuRef.current.open = false;
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const closeMoreMenu = () => {
+    if (moreMenuRef.current) {
+      moreMenuRef.current.open = false;
+    }
+  };
 
   // Strict own merit lookup; when absent, automatically resolve smart cross-scripture wiki-linked merits!
   const meritProfile = useMemo(
@@ -266,16 +334,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     );
   }, [activeLinkedMerit, activeLinkedSubEntityFilter]);
 
-  const entrySources = useMemo(() => collectEntrySources(entry), [entry]);
-  const firstReadableSource = useMemo(
-    () => entrySources.find((s) => s.exists) ?? entrySources[0] ?? null,
-    [entrySources]
-  );
-  const hasReadableSource = entrySources.length > 0;
   const meritJumpNonceRef = useRef<number>(0);
 
   useEffect(() => {
-    setMeritOrigSource(null);
+    setMeritOrigState(null);
     setMeritOrigLoadStatus('idle');
     setShowAllMeritSentences(false);
     setActiveMeritObjectFilter('ALL');
@@ -284,6 +346,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     setSelectedLinkedMeritIdx(0);
     setActiveLinkedSubEntityFilter('ALL');
     setShowAllLinkedMeritQuotes(false);
+    setShowProvenanceModal(false);
+    setShowFullTextModal(false);
+    setPendingScrollTarget(null);
+    closeMoreMenu();
   }, [entry.id]);
 
   useEffect(() => {
@@ -303,10 +369,11 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     let cancelled = false;
     setMeritOrigLoadStatus('loading');
     setLoadingMeritSentences(true);
+    const targetEntryId = entry.id;
     loadUniversalOriginalSource(firstReadableSource, entry)
       .then((res) => {
         if (!cancelled) {
-          setMeritOrigSource(res);
+          setMeritOrigState({ entryId: targetEntryId, source: res });
           setMeritOrigLoadStatus('loaded');
         }
       })
@@ -495,12 +562,25 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
   useEffect(() => {
     if (prevTabEntryIdRef.current === entry.id) return;
     prevTabEntryIdRef.current = entry.id;
-    setActiveParallelTab(entry.id.startsWith('canon-scripture-') || entry.verses.length === 0 ? 'original' : 'dharani');
+    const nextTab: ReaderParallelTab =
+      entry.id.startsWith('canon-scripture-')
+        ? hasReadableSource
+          ? 'original'
+          : entry.verses.length > 0
+            ? 'dharani'
+            : 'notes'
+        : entry.verses.length > 0
+          ? 'dharani'
+          : hasReadableSource
+            ? 'original'
+            : 'notes';
+    setActiveParallelTab(nextTab);
     setVisibleVerseLimit(getInitialVisibleVerseLimit());
-  }, [entry.id]);
+  }, [entry.id, entry.verses.length, hasReadableSource]);
 
   // Execute each navigationRequest strictly ONCE per unique nonce!
-  // Fixes the bug where clicking "同步跟诵" triggered a re-render that re-fired a stale `{ target: 'original' }` request!
+  // Splits tab/limit state transitions from post-render DOM scrolling (`pendingScrollTarget`)
+  // so expanding `visibleVerseLimit` or `showFullCombinedSummary` never cancels its own scroll timer!
   useEffect(() => {
     if (
       !navigationRequest ||
@@ -510,10 +590,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     ) {
       return;
     }
-    lastHandledNavNonceRef.current = navigationRequest.nonce;
 
     if (navigationRequest.target === 'original') {
-      setActiveParallelTab('original');
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
+      setActiveParallelTab(hasReadableSource ? 'original' : 'notes');
       if (navigationRequest.meritJumpTarget) {
         meritJumpNonceRef.current += 1;
         setMeritJumpTarget({
@@ -524,24 +604,30 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
         });
         return;
       }
-      const timer = window.setTimeout(
-        () => scrollToReaderElement('reader-hero-section', { topGap: 10 }),
-        30
-      );
-      return () => window.clearTimeout(timer);
+      setPendingScrollTarget({
+        elementId: 'reader-hero-section',
+        topGap: 10,
+        nonce: navigationRequest.nonce,
+      });
+      return;
     }
 
-    if (navigationRequest.target === 'dharani' && hasDharani) {
+    if (navigationRequest.target === 'dharani') {
+      if (!hasDharani) return;
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
       setActiveParallelTab('dharani');
       return;
     }
 
-    if (navigationRequest.target === 'interlinear' && hasInterlinearTab) {
+    if (navigationRequest.target === 'interlinear') {
+      if (!hasInterlinearTab) return;
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
       setActiveParallelTab('interlinear');
       return;
     }
 
     if (navigationRequest.target === 'merits') {
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
       setActiveParallelTab('merits');
       if (navigationRequest.meritObjectFilter) {
         setActiveMeritObjectFilter(navigationRequest.meritObjectFilter);
@@ -554,45 +640,71 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
       return;
     }
 
-    if (navigationRequest.target === 'summary' && hasDharani) {
+    if (navigationRequest.target === 'summary') {
+      if (!hasDharani) return;
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
       setActiveParallelTab('dharani');
       if (!scriptConfig.showFullCombinedSummary) {
         onScriptConfigChange({ ...scriptConfig, showFullCombinedSummary: true });
       }
-      const timer = window.setTimeout(
-        () => scrollToReaderElement('full-dharani-combined-summary', { topGap: 12, highlight: true }),
-        45
-      );
-      return () => window.clearTimeout(timer);
+      setPendingScrollTarget({
+        elementId: 'full-dharani-combined-summary',
+        topGap: 12,
+        highlight: true,
+        nonce: navigationRequest.nonce,
+      });
+      return;
     }
 
     if (navigationRequest.target === 'hero') {
-      const timer = window.setTimeout(
-        () => scrollToReaderElement('reader-hero-section', { behavior: 'auto', topGap: 10 }),
-        16
-      );
-      return () => window.clearTimeout(timer);
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
+      setPendingScrollTarget({
+        elementId: 'reader-hero-section',
+        behavior: 'auto',
+        topGap: 10,
+        nonce: navigationRequest.nonce,
+      });
+      return;
     }
 
     if (
       navigationRequest.target === 'verse' &&
-      typeof navigationRequest.verseArrayIndex === 'number' &&
-      hasDharani
+      typeof navigationRequest.verseArrayIndex === 'number'
     ) {
-      setActiveParallelTab('dharani');
+      if (!hasDharani) return;
       const idx = navigationRequest.verseArrayIndex;
       const targetVerse = entry.verses[idx];
       if (!targetVerse) return;
-      if (idx + 1 > visibleVerseLimit) {
-        setVisibleVerseLimit(Math.min(entry.verses.length, idx + 32));
-      }
-      const timer = window.setTimeout(
-        () => scrollToReaderElement(`verse-card-${targetVerse.id}`, { topGap: 14, highlight: true }),
-        55
+      lastHandledNavNonceRef.current = navigationRequest.nonce;
+      setActiveParallelTab('dharani');
+      setVisibleVerseLimit((prev) =>
+        idx + 1 > prev ? Math.min(entry.verses.length, idx + 32) : prev
       );
-      return () => window.clearTimeout(timer);
+      setPendingScrollTarget({
+        elementId: `verse-card-${targetVerse.id}`,
+        topGap: 14,
+        highlight: true,
+        nonce: navigationRequest.nonce,
+      });
     }
-  }, [navigationRequest, hasDharani, hasInterlinearTab, entry.verses, visibleVerseLimit, scriptConfig, onScriptConfigChange]);
+  }, [navigationRequest, hasDharani, hasInterlinearTab, hasReadableSource, entry.verses, scriptConfig, onScriptConfigChange]);
+
+  // Execute pending scroll ONLY after React has committed the target tab / expanded verse limit to the DOM
+  useEffect(() => {
+    if (!pendingScrollTarget || typeof document === 'undefined' || typeof window === 'undefined') {
+      return;
+    }
+    const targetEl = document.getElementById(pendingScrollTarget.elementId);
+    if (!targetEl) {
+      return;
+    }
+    const { elementId, behavior, topGap, highlight } = pendingScrollTarget;
+    const timer = window.setTimeout(() => {
+      scrollToReaderElement(elementId, { behavior, topGap, highlight });
+      setPendingScrollTarget((cur) => (cur?.nonce === pendingScrollTarget.nonce ? null : cur));
+    }, 24);
+    return () => window.clearTimeout(timer);
+  }, [pendingScrollTarget, activeParallelTab, visibleVerseLimit, scriptConfig.showFullCombinedSummary]);
 
   const currentPlaybackArrayIdx = useMemo(() => {
     if (!playbackState.isPlaying || playbackState.currentVerseIndex === null) return -1;
@@ -738,8 +850,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                 ))}
                 <span>{activeLinkedMerit.scopedSummaryZh}</span>
                 <span className="merit-wikilink-inline-ref">
-                  [[《{activeLinkedMerit.targetTitleZh.slice(0, 14)}
-                  {activeLinkedMerit.targetTitleZh.length > 14 ? '…' : ''}》{' '}
+                  [[《{truncateCodePoints(activeLinkedMerit.targetTitleZh, 14)}》{' '}
                   {activeLinkedMerit.targetCodeId}]]
                 </span>
               </button>
@@ -782,7 +893,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               <span>{isBookmarked ? '已收藏' : '收藏'}</span>
             </button>
 
-            <details className="reader-more-menu">
+            <details ref={moreMenuRef} className="reader-more-menu">
               <summary className="btn-scholarly">
                 <SlidersHorizontal size={14} />
                 <span>显示与工具</span>
@@ -867,7 +978,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         type="button"
                         className="btn-scholarly"
                         disabled={isExporting}
-                        onClick={() => triggerDownload('mp3')}
+                        onClick={() => {
+                          closeMoreMenu();
+                          triggerDownload('mp3');
+                        }}
                         title={expectedMp3FileName}
                       >
                         <Download size={13} />
@@ -878,7 +992,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         type="button"
                         className="btn-scholarly"
                         disabled={isExporting}
-                        onClick={() => triggerDownload('wav')}
+                        onClick={() => {
+                          closeMoreMenu();
+                          triggerDownload('wav');
+                        }}
                         title={expectedWavFileName}
                       >
                         <FileAudio size={13} />
@@ -896,7 +1013,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         id="hero-share-poster-btn"
                         type="button"
                         className="btn-scholarly"
-                        onClick={() => triggerShare(null)}
+                        onClick={() => {
+                          closeMoreMenu();
+                          triggerShare(null);
+                        }}
                       >
                         <Share2 size={13} />
                         <span>生成分享卡片</span>
@@ -907,7 +1027,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         id="hero-ask-buddhist-ai-btn"
                         type="button"
                         className="btn-scholarly"
-                        onClick={() => onAskBuddhistAi(entry)}
+                        onClick={() => {
+                          closeMoreMenu();
+                          onAskBuddhistAi(entry);
+                        }}
                       >
                         <Sparkles size={13} />
                         <span>问佛经 AI</span>
@@ -917,7 +1040,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       id="hero-open-provenance-btn"
                       type="button"
                       className="btn-scholarly"
-                      onClick={() => setShowProvenanceModal(true)}
+                      onClick={() => {
+                        closeMoreMenu();
+                        setShowProvenanceModal(true);
+                      }}
                     >
                       <ShieldCheck size={13} />
                       <span>版本校勘出处</span>
@@ -927,7 +1053,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         id="hero-open-fulltext-btn"
                         type="button"
                         className="btn-scholarly"
-                        onClick={() => setShowFullTextModal(true)}
+                        onClick={() => {
+                          closeMoreMenu();
+                          setShowFullTextModal(true);
+                        }}
                       >
                         <BookOpen size={13} />
                         <span>独立全屏阅读</span>
@@ -1091,6 +1220,13 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
               meritIndex={meritIndex}
               meritJumpTarget={meritJumpTarget}
             />
+          )}
+
+          {activeParallelTab === 'original' && !hasReadableSource && (
+            <div className="meta-box" style={{ margin: '0.5rem 0' }}>
+              <div className="meta-box-label">典籍提示</div>
+              <div>本条目暂无外部数据库全文源，请切换至「出处与双链」或「功德利益」查看元数据摘要。</div>
+            </div>
           )}
 
           {activeParallelTab === 'interlinear' && hasInterlinearTab && (
@@ -1328,10 +1464,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                       </span>
                       {linkedMerits.map((lm, idx) => {
                         const isActive = idx === selectedLinkedMeritIdx;
-                        const shortTitle =
-                          lm.targetTitleZh.length > 16
-                            ? `${lm.targetTitleZh.slice(0, 16)}…`
-                            : lm.targetTitleZh;
+                        const shortTitle = truncateCodePoints(lm.targetTitleZh, 16);
                         return (
                           <button
                             key={lm.targetKey}
@@ -1405,7 +1538,7 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                           )
                         }
                       >
-                        双链定位至《{activeLinkedMerit.targetTitleZh.slice(0, 14)}》原文高亮 →
+                        双链定位至《{truncateCodePoints(activeLinkedMerit.targetTitleZh, 14, false)}》原文高亮 →
                       </button>
                     </div>
                   )}
@@ -1550,14 +1683,14 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                                   {typeof q.paraIndex === 'number' && q.paraIndex >= 0
                                     ? ` · 第 ${q.paraIndex + 1} 段`
                                     : ''}
-                                  {q.sectionHeading ? ` · ${q.sectionHeading.slice(0, 22)}` : ''}
+                                  {q.sectionHeading ? ` · ${truncateCodePoints(q.sectionHeading, 22, false)}` : ''}
                                 </span>
                                 <span className="merit-quote-agg-jump">
                                   双链定位原经高亮 →
                                 </span>
                               </div>
                               <div className="merit-quote-agg-text">
-                                「{q.quote.length > 260 ? `${q.quote.slice(0, 260)}…` : q.quote}」
+                                「{truncateCodePoints(q.quote, 260)}」
                               </div>
                             </button>
                           </li>
@@ -1733,12 +1866,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                                 )}
                                 <span className="merit-quote-agg-loc">
                                   第 {sent.paraIndex + 1} 段
-                                  {sent.sectionHeading ? ` · ${sent.sectionHeading.slice(0, 22)}` : ''}
+                                  {sent.sectionHeading ? ` · ${truncateCodePoints(sent.sectionHeading, 22, false)}` : ''}
                                 </span>
                                 <span className="merit-quote-agg-jump">回原文高亮 →</span>
                               </div>
                               <div className="merit-quote-agg-text">
-                                「{sent.text.length > 260 ? `${sent.text.slice(0, 260)}…` : sent.text}」
+                                「{truncateCodePoints(sent.text, 260)}」
                               </div>
                             </button>
                           </li>
@@ -1993,7 +2126,14 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
       )}
 
       {showFullTextModal && (
-        <OriginalFullTextModal entry={entry} onClose={() => setShowFullTextModal(false)} />
+        <OriginalFullTextModal
+          entry={entry}
+          onClose={() => setShowFullTextModal(false)}
+          allEntries={allEntries}
+          onOpenWikiLinkEntry={onOpenWikiLinkEntry}
+          meritProfile={meritProfile}
+          meritIndex={meritIndex}
+        />
       )}
 
       {hasDharani && !onRequestShare && localShareTargetVerse.open && (

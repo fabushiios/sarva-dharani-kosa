@@ -25,6 +25,7 @@ import type {
   PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
 import {
+  analyzeCustomShareUrlFit,
   buildDharaniShareUrl,
   getDefaultShareBaseUrl,
 } from '../../core/share/shareUrlCodec';
@@ -199,11 +200,21 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     [baseUrlInput, entry, autoListenOnScan, playbackState.voice, playbackState.mode]
   );
 
-  const qrUrl = useMemo(() => {
+  const qrFitInfo = useMemo(() => {
     const firstVerse = sortedVerseIndices.length > 0 ? sortedVerseIndices[0] : 0;
     const isSingleVerse = sortedVerseIndices.length === 1 && entry.verses.length > 1;
-    return buildPageQrUrl(firstVerse, isSingleVerse);
-  }, [buildPageQrUrl, sortedVerseIndices, entry.verses.length]);
+    return analyzeCustomShareUrlFit({
+      baseUrl: baseUrlInput,
+      entry,
+      listen: autoListenOnScan,
+      startVerseIndex: firstVerse,
+      singleVerse: isSingleVerse,
+      voice: playbackState.voice,
+      mode: playbackState.mode,
+    });
+  }, [baseUrlInput, entry, autoListenOnScan, playbackState.voice, playbackState.mode, sortedVerseIndices]);
+
+  const qrUrl = qrFitInfo.url;
 
   // Two-stage paginated state:
   // 1) `posterPlan` holds fast layout pagination for ALL pages (zero PNGs encoded yet).
@@ -224,6 +235,12 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   const pageCacheRef = useRef<Map<number, RenderedSharePoster>>(new Map());
   const batchCancelledRef = useRef<boolean>(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      batchCancelledRef.current = true;
+    };
+  }, []);
 
   const putPageInCache = useCallback((pageIdx: number, rendered: RenderedSharePoster) => {
     const cache = pageCacheRef.current;
@@ -532,7 +549,8 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       for (let i = 0; i < posterPlan.totalPages; i++) {
         if (batchCancelledRef.current) return;
         const cached = pageCacheRef.current.get(i);
-        const pagePoster = cached ?? (await renderPlannedPosterPage(posterPlan, i));
+        const pagePoster =
+          cached ?? (await renderPlannedPosterPage(posterPlan, i, { skipDataUrl: true }));
         const buf = await pagePoster.blob.arrayBuffer();
         zipFiles.push({
           name: buildPosterPageFileName(posterPlan, i),
@@ -548,11 +566,18 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       const zipBlob = buildStoreZipBlob(zipFiles);
       triggerBlobDownload(zipBlob, buildPosterZipFileName(posterPlan));
     } catch (err: unknown) {
-      setRenderError(err instanceof Error ? err.message : String(err));
+      if (!batchCancelledRef.current) {
+        setRenderError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setBatchProgress(null);
+      if (!batchCancelledRef.current) {
+        setBatchProgress(null);
+      }
     }
   };
+
+  const isUserAbortError = (err: unknown): boolean =>
+    Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
 
   const handleNativeShare = async () => {
     if (!renderedPoster || !posterPlan || batchProgress) return;
@@ -586,8 +611,9 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
           });
           return;
         }
-      } catch {
+      } catch (err: unknown) {
         setBatchProgress(null);
+        if (isUserAbortError(err)) return;
         // Fall through to single-page share / download below
       }
     }
@@ -612,7 +638,8 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
         text: `点击聆听《${entry.titleZh}》48kHz 古典梵语持诵`,
         url: currentPageSummary?.qrUrl || qrUrl,
       });
-    } catch {
+    } catch (err: unknown) {
+      if (isUserAbortError(err)) return;
       handleDownloadCurrentPng();
     }
   };
@@ -633,10 +660,35 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard?.writeText(currentPageSummary?.qrUrl || qrUrl);
-    setCopiedAction('link');
-    window.setTimeout(() => setCopiedAction(null), 2000);
+  const handleCopyLink = async () => {
+    const linkText = currentPageSummary?.qrUrl || qrUrl;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(linkText);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = linkText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopiedAction('link');
+      window.setTimeout(() => setCopiedAction(null), 2000);
+    }
   };
 
   const handlePreviewTouchStart = (e: React.TouchEvent) => {
@@ -1113,6 +1165,23 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
               <div className="share-section-hint" style={{ wordBreak: 'break-all' }}>
                 底部角落小二维码配官网 {OFFICIAL_WEBSITE_URL} 与小字说明，不影响正文阅读 · 扫码直达：{currentPageSummary?.qrUrl || qrUrl}
               </div>
+              {qrFitInfo.isLocalDraftTooLongForQr && (
+                <div
+                  role="note"
+                  style={{
+                    marginTop: '0.4rem',
+                    padding: '0.45rem 0.65rem',
+                    borderRadius: '6px',
+                    background: 'var(--accent-gold-soft)',
+                    border: '1px solid var(--accent-gold-border)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.75rem',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  提示：当前自订草稿文本较长，超出单码可内嵌的二维码容量上限；海报二维码已自动保持官网直达码以避免扫码失败。如需他人扫码直接朗读整段，请先精简所选句段，或导出分享音频/六体对照谱。
+                </div>
+              )}
             </div>
           </div>
 

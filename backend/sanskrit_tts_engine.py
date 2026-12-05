@@ -1622,7 +1622,18 @@ class SanskritTTSEngine:
 
     @property
     def models_loaded(self) -> list[str]:
-        return ["sa_studio_male", "sa_studio_female", "sa_mobile_male", "sa_mms_16k"]
+        candidates = (
+            ("sa_studio_male", self.models_dir / "onnx" / "sa.onnx"),
+            ("sa_studio_female", self.models_dir / "onnx" / "sa_female.onnx"),
+            ("sa_mobile_male", self.models_dir / "onnx_mobile" / "sa.onnx"),
+            ("sa_mobile_female", self.models_dir / "onnx_mobile" / "sa_female.onnx"),
+            ("sa_mms_16k", self.models_dir / "onnx" / "sa" / "encoder_flow_quantized.onnx"),
+        )
+        available: list[str] = []
+        for name, path in candidates:
+            if name in self.sessions or (name == "sa_mms_16k" and self.mms_sessions is not None) or path.is_file():
+                available.append(name)
+        return available
 
     def _select_studio_session(self, voice: str = "male") -> tuple[ort.InferenceSession, str]:
         v = (voice or "male").strip().lower()
@@ -1717,7 +1728,8 @@ class SanskritTTSEngine:
                 _, _, core_cleaned = studio_text_to_ids(query, lang="sa")
                 c2i = STUDIO_VOCABS["sa"]["char_to_id"]
                 core_char_count = sum(1 for ch in core_cleaned if ch in c2i)
-                carrier = SVARA_CARRIER_TABLE.get("female" if voice == "female" else "male", {}).get(query)
+                carrier_voice = "female" if "female" in (voice or "").lower() else "male"
+                carrier = SVARA_CARRIER_TABLE.get(carrier_voice, {}).get(query)
                 if cond["category"] == "svara" and carrier:
                     reps, head = carrier
                     studio_len_scale = (SVARA_CARRIER_LS_GURU if is_guru else SVARA_CARRIER_LS_HRASVA) / eff_rate
@@ -1846,16 +1858,72 @@ class SanskritTTSEngine:
         clauses = norm_info["clauses"]
         for c_idx, cl in enumerate(clauses):
             vits_text = cl["vitsText"]
-            wav_48k, durs_list, valid_chars, model_id = self.synthesize_studio_24k_to_48k(
-                vits_text,
-                voice=voice,
-                length_scale=1.0 / eff_rate,
-                noise_scale=0.25,
-                noise_w=0.0,
-                eff_rate=eff_rate,
-                is_bare_virama=False,
-                prepend_onset_pad=True,
-            )
+            words = [w for w in (vits_text or "").split() if w]
+            sub_chunks: list[str] = []
+            if len(words) <= 10 and len(vits_text or "") <= 96:
+                sub_chunks = [vits_text]
+            else:
+                buf: list[str] = []
+                buf_len = 0
+                for w in words:
+                    add_len = len(w) + (1 if buf else 0)
+                    if buf and (len(buf) >= 10 or buf_len + add_len > 96):
+                        sub_chunks.append(" ".join(buf))
+                        buf = [w]
+                        buf_len = len(w)
+                    else:
+                        buf.append(w)
+                        buf_len += add_len
+                if buf:
+                    sub_chunks.append(" ".join(buf))
+
+            if len(sub_chunks) <= 1:
+                wav_48k, durs_list, valid_chars, model_id = self.synthesize_studio_24k_to_48k(
+                    vits_text,
+                    voice=voice,
+                    length_scale=1.0 / eff_rate,
+                    noise_scale=0.25,
+                    noise_w=0.0,
+                    eff_rate=eff_rate,
+                    is_bare_virama=False,
+                    prepend_onset_pad=True,
+                )
+            else:
+                sub_pcms: list[np.ndarray] = []
+                durs_list = []
+                valid_chars = []
+                sub_gap = np.zeros(
+                    max(1, int(round((0.04 / eff_rate) * TARGET_SAMPLE_RATE))),
+                    dtype=np.float32,
+                )
+                for sc_idx, sc_text in enumerate(sub_chunks):
+                    sc_wav, sc_durs, sc_chars, model_id = self.synthesize_studio_24k_to_48k(
+                        sc_text,
+                        voice=voice,
+                        length_scale=1.0 / eff_rate,
+                        noise_scale=0.25,
+                        noise_w=0.0,
+                        eff_rate=eff_rate,
+                        is_bare_virama=False,
+                        prepend_onset_pad=(sc_idx == 0),
+                    )
+                    sc_wav = apply_mastering_envelope_48k(sc_wav, fade_in_ms=6.0, fade_out_ms=14.0)
+                    sub_pcms.append(sc_wav)
+                    if sc_idx < len(sub_chunks) - 1:
+                        sub_pcms.append(sub_gap)
+                    if not valid_chars:
+                        valid_chars.extend(sc_chars)
+                        durs_list.extend(sc_durs)
+                    else:
+                        valid_chars.append(" ")
+                        valid_chars.extend(sc_chars)
+                        if durs_list and sc_durs:
+                            durs_list[-1] = float(durs_list[-1]) + 2.0
+                            durs_list.extend([2.0, *sc_durs])
+                        else:
+                            durs_list.extend(sc_durs)
+                wav_48k = np.concatenate(sub_pcms) if sub_pcms else np.zeros(480, dtype=np.float32)
+
             wav_48k = apply_mastering_envelope_48k(wav_48k, fade_in_ms=8.0, fade_out_ms=20.0)
             clause_dur_ms = (len(wav_48k) / float(TARGET_SAMPLE_RATE)) * 1000.0
 

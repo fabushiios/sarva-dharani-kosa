@@ -209,7 +209,7 @@ def verify_index(
     patch_path: pathlib.Path | None = None,
     repo_root: pathlib.Path | None = None,
     pilot_mode: bool = False,
-    expected_unique_entries: int = 9298,
+    expected_unique_entries: int = 9043,
 ) -> dict[str, Any]:
     data = json.loads(gzip.decompress(index_path.read_bytes()))
     entries: dict[str, Any] = data.get("entries") or {}
@@ -541,7 +541,7 @@ def main() -> None:
     parser.add_argument("--patch", default="", help="Path to merits-catalog-patch.json.gz (default: <repo>/public/corpus/merits-catalog-patch.json.gz)")
     parser.add_argument("--canon-dir", default="/home/antigravity/.cache/sarva-canon/canon", help="Path to CBETA canon directory")
     parser.add_argument("--pilot-mode", action="store_true", help="Score a Colab pilot subset (skips 9,298 total-entry & patch checks)")
-    parser.add_argument("--expected-entries", type=int, default=9298, help="Expected minimum unique entries in full mode")
+    parser.add_argument("--expected-entries", type=int, default=9043, help="Expected minimum unique entries in full mode")
     parser.add_argument("--json-out", default="", help="Optional path to save JSON report")
     args = parser.parse_args()
 

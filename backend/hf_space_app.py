@@ -54,9 +54,9 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from backend.sanskrit_tts_engine import TARGET_SAMPLE_RATE, get_tts_engine  # noqa: E402
-from backend.tts_server import _startup_preload, app as fastapi_app  # noqa: E402
+from backend.tts_server import MAX_TTS_TEXT_LEN, _startup_preload, app as fastapi_app  # noqa: E402
 
-# Warm up both male and female 48,000 Hz VITS ONNX CPU sessions at startup.
+# Idempotent warmup of both male and female 48,000 Hz VITS ONNX CPU sessions at startup.
 _startup_preload()
 
 
@@ -66,7 +66,7 @@ def gpu_zero_tts_synthesize(
     voice: str = "male",
     rate: float = 1.0,
 ) -> tuple[tuple[int, Any], dict[str, Any]]:
-    clean_text = (text or "oṃ maṇi padme hūṃ").strip() or "oṃ"
+    clean_text = ((text or "oṃ maṇi padme hūṃ").strip() or "oṃ")[:MAX_TTS_TEXT_LEN]
     norm_voice = (voice or "male").strip().lower()
     if norm_voice not in ("male", "female", "mobile", "mobile_female"):
         norm_voice = "male"
@@ -136,28 +136,29 @@ with gr.Blocks(title="Sarva-Dhāraṇī-Kośa · 48kHz Sanskrit Neural VITS TTS 
     )
 
 
-# Fire ZeroGPU's patched `Blocks.launch` startup registration hook on loopback
-# port 7861 so the ZeroGPU broker registers `@spaces.GPU(duration=5)` while
-# leaving 0.0.0.0:7860 free for the combined FastAPI + Gradio ASGI server.
-_prev_gradio_port = os.environ.get("GRADIO_SERVER_PORT")
-os.environ["GRADIO_SERVER_PORT"] = "7861"
-try:
-    _launch_kwargs: dict[str, Any] = {
-        "prevent_thread_lock": True,
-        "server_name": "127.0.0.1",
-        "server_port": 7861,
-        "quiet": True,
-        "show_error": False,
-        "allowed_paths": [tempfile.gettempdir()],
-    }
-    if "ssr_mode" in inspect.signature(demo.launch).parameters:
-        _launch_kwargs["ssr_mode"] = False
-    demo.launch(**_launch_kwargs)
-finally:
-    if _prev_gradio_port is None:
-        os.environ.pop("GRADIO_SERVER_PORT", None)
-    else:
-        os.environ["GRADIO_SERVER_PORT"] = _prev_gradio_port
+if os.environ.get("SARVA_TTS_SKIP_GRADIO_LAUNCH") != "1":
+    # Fire ZeroGPU's patched `Blocks.launch` startup registration hook on loopback
+    # port 7861 so the ZeroGPU broker registers `@spaces.GPU(duration=5)` while
+    # leaving 0.0.0.0:7860 free for the combined FastAPI + Gradio ASGI server.
+    _prev_gradio_port = os.environ.get("GRADIO_SERVER_PORT")
+    os.environ["GRADIO_SERVER_PORT"] = "7861"
+    try:
+        _launch_kwargs: dict[str, Any] = {
+            "prevent_thread_lock": True,
+            "server_name": "127.0.0.1",
+            "server_port": 7861,
+            "quiet": True,
+            "show_error": False,
+            "allowed_paths": [tempfile.gettempdir()],
+        }
+        if "ssr_mode" in inspect.signature(demo.launch).parameters:
+            _launch_kwargs["ssr_mode"] = False
+        demo.launch(**_launch_kwargs)
+    finally:
+        if _prev_gradio_port is None:
+            os.environ.pop("GRADIO_SERVER_PORT", None)
+        else:
+            os.environ["GRADIO_SERVER_PORT"] = _prev_gradio_port
 
 _mount_kwargs: dict[str, Any] = {}
 if "ssr_mode" in inspect.signature(gr.mount_gradio_app).parameters:

@@ -40640,7 +40640,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-A444",
           "SD-A642"
         ],
-        "siddhamUnicode": "𑖎𑖲",
+        "siddhamUnicode": "𑖎𑖲𑖨𑖲",
         "iast": "kuru",
         "devanagari": "कुरु",
         "chineseText": "俱嚧",
@@ -40719,7 +40719,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-E0C1",
           "SD-A642"
         ],
-        "siddhamUnicode": "𑖠𑗜",
+        "siddhamUnicode": "𑖠𑗜𑖨𑖲",
         "iast": "dhuru",
         "devanagari": "धुरु",
         "chineseText": "度嚧",
@@ -41307,7 +41307,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-A47E",
           "SD-CA6E"
         ],
-        "siddhamUnicode": "𑖓𑖰",
+        "siddhamUnicode": "𑖓𑖰𑖡𑖿𑖟",
         "iast": "cinda",
         "devanagari": "चिन्द",
         "chineseText": "室那",
@@ -41543,7 +41543,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-E0AA",
           "SD-A642"
         ],
-        "siddhamUnicode": "𑖮𑗜",
+        "siddhamUnicode": "𑖮𑗜𑖨𑖲",
         "iast": "huru",
         "devanagari": "हुरु",
         "chineseText": "呼嚧",
@@ -41622,7 +41622,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-E0AA",
           "SD-A642"
         ],
-        "siddhamUnicode": "𑖮𑗜",
+        "siddhamUnicode": "𑖮𑗜𑖨𑖲",
         "iast": "huru",
         "devanagari": "हुरु",
         "chineseText": "呼嚧",
@@ -41785,7 +41785,7 @@ export const CBETA_AUTH_RECORDS: CbetaAuthRecord[] = [
           "SD-E0BC",
           "SD-A642"
         ],
-        "siddhamUnicode": "𑖭𑗜",
+        "siddhamUnicode": "𑖭𑗜𑖨𑖲",
         "iast": "suru",
         "devanagari": "सुरु",
         "chineseText": "蘇嚧",

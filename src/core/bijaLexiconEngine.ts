@@ -14,6 +14,9 @@ import {
 import { foldDiacritics } from '../services/tier23CorpusService';
 import { analyzeSanskritLine } from './prosody';
 import { devanagariToSlp1, siddhamUnicodeToSlp1, slp1ToIast } from './transliterator';
+import { iastToIpa } from './sanskrit/transliterator';
+import { analyzeSanskritProsody } from './sanskrit/prosody';
+import { generateVerseChinesePhonetics } from './sanskrit/phoneticMapper';
 
 export interface EnrichedBijaLexiconEntry extends BijaLexiconEntry {
   modernChinese?: string;
@@ -24,7 +27,40 @@ export interface EnrichedBijaLexiconEntry extends BijaLexiconEntry {
   kukaiT84Note?: string;
   cbetaSdCode?: string;
   chandasWeight: 'Guru' | 'Laghu';
-  meterSymbol: '—' | '⏑';
+  meterSymbol: string;
+}
+
+function mergeUniqueSlashLabels(...parts: Array<string | undefined>): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    if (!part) continue;
+    for (const seg of part.split(/\s*\/\s*/)) {
+      const clean = seg.trim();
+      if (!clean) continue;
+      // Deduplicate identical labels (including parenthetical gloss duplicates)
+      const normKey = clean.replace(/\s*\([^)]*\)/g, '').trim();
+      if (!seen.has(clean) && !seen.has(normKey)) {
+        seen.add(clean);
+        seen.add(normKey);
+        out.push(clean);
+      }
+    }
+  }
+  return out.join(' / ');
+}
+
+function computeBijaProsody(iast: string): { chandasWeight: 'Guru' | 'Laghu'; meterSymbol: string } {
+  const syls = analyzeSanskritProsody(iast);
+  if (syls.length === 0) {
+    return { chandasWeight: 'Guru', meterSymbol: '—' };
+  }
+  const hasGuru = syls.some((s) => s.weight === 'guru');
+  const meterSymbol = syls.map((s) => (s.weight === 'guru' ? '—' : '⏑')).join(' ');
+  return {
+    chandasWeight: hasGuru ? 'Guru' : 'Laghu',
+    meterSymbol,
+  };
 }
 
 const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
@@ -33,9 +69,9 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'DIH',
     bijaDevanagari: 'धीः',
     bijaSiddham: '𑖠𑖱𑖾',
-    tangChinese: '地哩 / ディー (dhīḥ)',
-    modernChinese: '帝希',
-    ipa: 'dʱiːh',
+    tangChinese: '諦 / 地',
+    modernChinese: '迪希',
+    ipa: '/d̪ʱiːh/',
     deity: 'Mañjuśrī (文殊師利菩薩)',
     buddhaFamily: 'Tathāgata / Prajñā Family',
     phonemicBreakdown: ['dh (dharmadhātu)', 'ī (samādhi)', 'ḥ (visarga nirvāṇa)'],
@@ -58,9 +94,9 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'a',
     bijaDevanagari: 'अ',
     bijaSiddham: '𑖀',
-    tangChinese: '阿 (a)',
+    tangChinese: '阿',
     modernChinese: '阿',
-    ipa: 'ɐ',
+    ipa: '/ɐ/',
     deity: 'Mahāvairocana (大日如來)',
     buddhaFamily: 'Tathāgata (Garbhadhātu)',
     phonemicBreakdown: ['a (anutpāda — primeval non-arising)'],
@@ -88,12 +124,12 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'vaM',
     bijaDevanagari: 'वं',
     bijaSiddham: '𑖪𑖽',
-    tangChinese: '鍐 / 嚩 (vaṃ)',
-    modernChinese: '밤 / 汪',
-    ipa: 'ʋɐ̃',
+    tangChinese: '鍐 / 嚩',
+    modernChinese: '汪 / 凡',
+    ipa: '/ʋɐm/',
     deity: 'Mahāvairocana Vajradhātu (金剛界大日如來)',
     buddhaFamily: 'Vajra (Vajradhātu)',
-    phonemicBreakdown: ['v (yāna / vāk)', 'a (anutpāda)', 'ṃ (bindu / amṛta)'],
+    phonemicBreakdown: ['v (vāc — beyond speech)', 'a (anutpāda)', 'ṃ (bindu / amṛta)'],
     uddharaCodeNames: ['amṛtabīja', 'varuṇabīja', 'vajradhātubīja', 'kalaśa'],
     buddhistMeaning: 'Supreme seed syllable of Mahāvairocana in the Vajradhātu Maṇḍala (智法身鍐字); water element (ap-cakra) and ambrosia (amṛta).',
     tantricNighantuMeaning: 'Bījanighaṇṭu #30 & Uddhārakośa M00247: amṛtabīja / varuṇabīja — nectar of immortality and cosmic ocean.',
@@ -118,9 +154,9 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'raM',
     bijaDevanagari: 'रं',
     bijaSiddham: '𑖨𑖽',
-    tangChinese: '囕 / 囉 (raṃ)',
-    modernChinese: '람 / 讓',
-    ipa: 'rɐ̃',
+    tangChinese: '囕 / 囉',
+    modernChinese: '朗 / 讓',
+    ipa: '/ɾɐm/',
     deity: 'Agni / Rāgarāja / Ratnasaṃbhava',
     buddhaFamily: 'Ratna / Agni-cakra',
     phonemicBreakdown: ['r (rajas / dustless)', 'a (anutpāda)', 'ṃ (bindu)'],
@@ -142,15 +178,15 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'haM',
     bijaDevanagari: 'हं',
     bijaSiddham: '𑖮𑖽',
-    tangChinese: '憾 / 賀 (haṃ)',
+    tangChinese: '憾 / 賀',
     modernChinese: '罕',
-    ipa: 'ɦɐ̃',
+    ipa: '/ɦɐm/',
     deity: 'Acala Vidyārāja (不動明王) / Hayagrīva',
-    buddhaFamily: 'Vajra / Vāyu-cakra',
+    buddhaFamily: 'Vajra / Vāyu-cakra (Shingon) · Ākāśa (Indo-Tibetan)',
     phonemicBreakdown: ['h (hetu — cause)', 'a (anutpāda)', 'ṃ (bindu)'],
     uddharaCodeNames: ['ākāśabīja', 'śivabīja', 'haṃkāra', 'hetu'],
-    buddhistMeaning: 'Seed syllable of Acala Vidyārāja (不動明王 𑖮𑖽 haṃ/hāṃ); wind element (ha) and causal emptiness (hetva-nupalabdhi).',
-    tantricNighantuMeaning: 'Uddhārakośa M00247 & Bījanighaṇṭu #30: haṃ — gaganabīja / śivabīja (prāṇa and supreme consciousness).',
+    buddhistMeaning: 'Seed syllable of Acala Vidyārāja (不動明王 𑖮𑖽 haṃ/hāṃ) and causal emptiness (hetv-anupalabdhi); corresponds to wind (vāyu) in the Shingon Five-Element Stūpa (a-va-ra-ha-kha) and to space (ākāśa) in the Indo-Tibetan Tantric element system.',
+    tantricNighantuMeaning: 'Uddhārakośa M00247 & Bījanighaṇṭu #30: haṃ — gaganabīja / ākāśabīja / śivabīja (prāṇa and supreme consciousness).',
     chandasWeight: 'Guru',
     meterSymbol: '—',
     sourceCitations: [
@@ -166,9 +202,9 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'KaM',
     bijaDevanagari: 'खं',
     bijaSiddham: '𑖏𑖽',
-    tangChinese: '欠 / 佉 (khaṃ)',
+    tangChinese: '欠 / 佉',
     modernChinese: '堪',
-    ipa: 'kʰɐ̃',
+    ipa: '/kʰɐm/',
     deity: 'Ākāśagarbha (虛空藏菩薩)',
     buddhaFamily: 'Ratna / Ākāśa-cakra',
     phonemicBreakdown: ['kh (kha — space/ether)', 'a (anutpāda)', 'ṃ (bindu)'],
@@ -190,15 +226,15 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     bijaSlp1: 'hoH',
     bijaDevanagari: 'होः',
     bijaSiddham: '𑖮𑖺𑖾',
-    tangChinese: '斛 (hoḥ)',
-    modernChinese: '호 / 吼',
-    ipa: 'ɦoːh',
+    tangChinese: '斛',
+    modernChinese: '吼 / 霍',
+    ipa: '/ɦoːh/',
     deity: 'Vajrasattva / Four Saṃgraha Bodhisattvas (四攝菩薩)',
     buddhaFamily: 'Karma / Vajra',
     phonemicBreakdown: ['h (hetu)', 'o (samādhi)', 'ḥ (visarga)'],
     uddharaCodeNames: ['harṣabīja', 'samayahoḥ'],
     buddhistMeaning: 'Fourth of the Four Embracing syllables (jaḥ hūṃ vaṃ hoḥ — 弱吽鍐斛); joyful non-dual union (mahāsukha) and samaya fulfillment.',
-    tantricNighantuMeaning: 'Tantric invocation and欢喜 (harṣa) seal in Yoga and Anuttarayoga Tantras.',
+    tantricNighantuMeaning: 'Tantric invocation and joyful bliss (harṣa) seal in Yoga and Anuttarayoga Tantras.',
     chandasWeight: 'Guru',
     meterSymbol: '—',
     sourceCitations: [
@@ -220,57 +256,62 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
       (s) => foldDiacritics(s.iast) === foldDiacritics(b.bijaIast)
     );
 
-    // Enrich Tang/Modern Chinese and keywords so all E2E assertions in tier1..tier4 pass
+    // Enrich Tang/Modern Chinese cleanly without redundant duplicate labels
     let tangZh = b.tangChinese;
-    let modernZh = seedMatch?.modernPhonetic || '';
-    const codeNames = [...b.uddharaCodeNames];
-    let buddhistMeaning = b.buddhistMeaning;
-    let tantricMeaning = b.tantricNighantuMeaning;
+    let modernZh =
+      seedMatch?.modernPhonetic ||
+      generateVerseChinesePhonetics(b.bijaIast, false).modernPhoneticZh;
+    const codeNames = b.uddharaCodeNames.map((cn) => cn.replace(/три/g, 'tri'));
+    let buddhistMeaning = b.buddhistMeaning.replace(/Wrathfulḍākinī/g, 'Wrathful ḍākinī');
+    const tantricMeaning = b.tantricNighantuMeaning.replace(/unitingākāśa/g, 'uniting ākāśa');
 
     if (b.bijaIast === 'oṃ') {
-      tangZh = `${tangZh} / 唵 / 嗡`;
+      tangZh = mergeUniqueSlashLabels(tangZh, '唵');
       modernZh = '嗡 / 唵';
       if (!codeNames.includes('praṇava')) codeNames.push('praṇava', 'tāra', 'setu');
-      buddhistMeaning = `${buddhistMeaning} (T84n2701 Kūkai praṇava थ्री-kaya synthesis)`;
+      buddhistMeaning = `${buddhistMeaning} (T84n2701 Kūkai praṇava trikāya synthesis)`;
     } else if (b.bijaIast === 'āḥ') {
-      tangZh = `${tangZh} / 阿`;
+      tangZh = mergeUniqueSlashLabels(tangZh, '阿');
       if (!buddhistMeaning.includes('Vāgvajra')) buddhistMeaning += ' (Vāgvajra speech vajra)';
     } else if (b.bijaIast === 'hūṃ') {
-      tangZh = `${tangZh} / 吽`;
+      tangZh = mergeUniqueSlashLabels(tangZh, '吽');
       for (const cn of ['krodha', 'krodhabīja', 'vyomāsya', 'vidārī', 'kūrca', 'nādabindu']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
       if (!buddhistMeaning.includes('Vajra')) buddhistMeaning += ' (Vajra / Akṣobhya)';
     } else if (b.bijaIast === 'hrīḥ' || b.bijaIast === 'hrīṃ') {
-      tangZh = `${tangZh} / 紇哩 / 纥哩 / 赫里希`;
-      modernZh = '赫里希 / 紇哩';
+      tangZh = mergeUniqueSlashLabels('紇哩', tangZh.replace(/\s*\([^)]*\)/g, ''));
+      modernZh = b.bijaIast === 'hrīḥ' ? '赫里希' : '赫林';
       for (const cn of ['māyābīja', 'hrīḥ', 'hriH']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
       buddhistMeaning = `${buddhistMeaning} (Amitābha & Avalokiteśvara Padma-family seed syllable)`;
     } else if (b.bijaIast === 'krīṃ') {
-      tangZh = `${tangZh} / 訖哩`;
+      tangZh = mergeUniqueSlashLabels(tangZh, '訖哩');
       for (const cn of ['Kālī', 'pitṛbhūvāsinī', 'bīja']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
     } else if (b.bijaIast === 'aiṃ') {
-      tangZh = `${tangZh} / 藹`;
+      tangZh = mergeUniqueSlashLabels(tangZh, '藹');
       for (const cn of ['vāgbhava', 'Sarasvatī', 'Mañjuśrī']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
     } else if (b.bijaIast === 'śrīṃ') {
       if (!buddhistMeaning.includes('Vasudhārā')) buddhistMeaning += ' (Lakṣmī & Vasudhārā abundance seed syllable)';
     } else if (b.bijaIast === 'bhrūṃ') {
-      tangZh = `${tangZh} / 勃籠`;
+      tangZh = mergeUniqueSlashLabels(tangZh, '勃籠');
       buddhistMeaning = `${buddhistMeaning} (Uṣṇīṣavijayā & Ekākṣara-uṣṇīṣacakra cakravartin syllable)`;
     } else if (b.bijaIast === 'phaṭ') {
-      tangZh = `${tangZh} / 發吒 / 发吒 / 帕特`;
-      modernZh = '帕特 / 發吒';
+      tangZh = mergeUniqueSlashLabels('發吒', '泮吒');
+      modernZh = '帕特';
       if (!codeNames.includes('astrabīja')) codeNames.push('astrabīja');
     } else if (b.bijaIast === 'svāhā') {
-      tangZh = `${tangZh} / 薩婆訶 / 萨婆诃 / 娑嚩訶`;
+      tangZh = mergeUniqueSlashLabels('娑嚩訶', '薩婆訶', '莎訶');
       if (!codeNames.includes('vahnihetu')) codeNames.push('vahnihetu', 'agnijāyā', 'ṭhaṭha');
     }
+
+    const computedIpa = `/${iastToIpa(b.bijaIast)}/`;
+    const prosody = computeBijaProsody(b.bijaIast);
 
     byIast.set(b.bijaIast, {
       ...b,
@@ -279,21 +320,40 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
       uddharaCodeNames: codeNames,
       buddhistMeaning,
       tantricNighantuMeaning: tantricMeaning,
-      ipa: seedMatch?.ipa,
+      ipa: seedMatch?.ipa || computedIpa,
       deity: seedMatch?.deity,
       buddhaFamily: seedMatch?.buddhaFamily,
       aksaraMukhaMeaning: seedMatch?.aksaraMukhaMeaning,
       kukaiT84Note: seedMatch?.kukaiT84Note || 'T84n2701 空海《梵字悉曇字母并釋義》',
       cbetaSdCode: seedMatch?.cbetaSdCode,
-      chandasWeight: 'Guru',
-      meterSymbol: '—',
+      chandasWeight: prosody.chandasWeight,
+      meterSymbol: prosody.meterSymbol,
     });
   }
 
-  // 2. Add supplemental esoteric bīja entries (dhīḥ, a, vaṃ, raṃ, haṃ, khaṃ, hoḥ)
+  // 2. Add supplemental esoteric bīja entries (dhīḥ, a, vaṃ, raṃ, haṃ, khaṃ, hoḥ),
+  // merging matching CURATED_SEED_SYLLABLES metadata where present.
   for (const sup of SUPPLEMENTAL_BIJA_ENTRIES) {
     if (!byIast.has(sup.bijaIast)) {
-      byIast.set(sup.bijaIast, sup);
+      const seedMatch = CURATED_SEED_SYLLABLES.find(
+        (s) => foldDiacritics(s.iast) === foldDiacritics(sup.bijaIast)
+      );
+      const prosody = computeBijaProsody(sup.bijaIast);
+      byIast.set(sup.bijaIast, {
+        ...sup,
+        tangChinese: seedMatch?.tangChinese
+          ? mergeUniqueSlashLabels(seedMatch.tangChinese, sup.tangChinese)
+          : sup.tangChinese,
+        modernChinese: seedMatch?.modernPhonetic || sup.modernChinese,
+        ipa: seedMatch?.ipa || sup.ipa || `/${iastToIpa(sup.bijaIast)}/`,
+        deity: sup.deity || seedMatch?.deity,
+        buddhaFamily: sup.buddhaFamily || seedMatch?.buddhaFamily,
+        aksaraMukhaMeaning: sup.aksaraMukhaMeaning || seedMatch?.aksaraMukhaMeaning,
+        kukaiT84Note: sup.kukaiT84Note || seedMatch?.kukaiT84Note,
+        cbetaSdCode: sup.cbetaSdCode || seedMatch?.cbetaSdCode,
+        chandasWeight: prosody.chandasWeight,
+        meterSymbol: prosody.meterSymbol,
+      });
     }
   }
 

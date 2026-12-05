@@ -72,6 +72,7 @@ import {
 import {
   buildDisplayedScriptureCopyText,
   detectDharaniHtmlLang,
+  ensureScriptFontLoaded,
   formatDatasetVersionBadge,
   formatDharaniPhoneticLabel,
   formatSanskritIastLabel,
@@ -99,6 +100,12 @@ import {
 } from '../../services/storage/storageService';
 import { ScriptureLanguageSwitcher } from './ScriptureLanguageSwitcher';
 
+export interface InlineOriginalHeaderMeta {
+  title: string;
+  lang: string;
+  dir: 'ltr' | 'rtl';
+}
+
 export interface InlineOriginalTextPanelProps {
   entry: DharaniEntry;
   mode?: 'inline' | 'modal';
@@ -113,6 +120,8 @@ export interface InlineOriginalTextPanelProps {
   meritIndex?: MeritsIndexPayload | null;
   /** Exact sentence target to jump to and focus-highlight inside the original scripture text */
   meritJumpTarget?: MeritJumpTarget | null;
+  /** Optional callback invoked when active scripture title/lang/dir changes (used by modal header) */
+  onHeaderMetaChange?: (meta: InlineOriginalHeaderMeta) => void;
   /** Optional preloaded state for deterministic SSR / unit testing */
   initialLoadedSource?: UniversalLoadedSource | null;
   initialLanguage?: ScriptureLangCode;
@@ -427,6 +436,108 @@ function renderTextWithMeritHighlights(
   return nodes;
 }
 
+function sliceMeritSpansForSubrange(
+  meritSpans: MappedMeritHighlightSpan[] | undefined,
+  subStart: number,
+  subEnd: number
+): MappedMeritHighlightSpan[] | undefined {
+  if (!meritSpans || meritSpans.length === 0) return undefined;
+  const out: MappedMeritHighlightSpan[] = [];
+  for (const sp of meritSpans) {
+    const s = Math.max(subStart, sp.start);
+    const e = Math.min(subEnd, sp.end);
+    if (e > s) {
+      out.push({
+        ...sp,
+        start: s - subStart,
+        end: e - subStart,
+        canonicalStart: sp.canonicalStart ?? sp.start,
+      });
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function sliceFocusedTargetForSubrange(
+  focusedTarget:
+    | { paraIndex: number; start?: number; end?: number; canonicalStart?: number }
+    | null
+    | undefined,
+  paraIdx: number,
+  subStart: number,
+  subEnd: number
+): { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null {
+  if (!focusedTarget || focusedTarget.paraIndex !== paraIdx) return null;
+  if (typeof focusedTarget.start !== 'number' || typeof focusedTarget.end !== 'number') {
+    return focusedTarget;
+  }
+  const s = Math.max(subStart, focusedTarget.start);
+  const e = Math.min(subEnd, focusedTarget.end);
+  if (e <= s) return null;
+  return {
+    paraIndex: paraIdx,
+    start: s - subStart,
+    end: e - subStart,
+    canonicalStart: focusedTarget.canonicalStart ?? focusedTarget.start,
+  };
+}
+
+function renderTextWithMantraRangeAndMerits(
+  paraIdx: number,
+  text: string,
+  range: [number, number],
+  meritSpans: MappedMeritHighlightSpan[] | undefined,
+  showMeritMarks: boolean,
+  meritSummaryTooltip: string | undefined,
+  focusedTarget:
+    | { paraIndex: number; start?: number; end?: number; canonicalStart?: number }
+    | null
+    | undefined,
+  markRefCallback?: (el: HTMLElement | null) => void
+): React.ReactNode {
+  const rStart = Math.max(0, Math.min(text.length, range[0]));
+  const rEnd = Math.max(rStart, Math.min(text.length, range[1]));
+  const before = text.slice(0, rStart);
+  const middle = text.slice(rStart, rEnd);
+  const after = text.slice(rEnd);
+
+  return (
+    <>
+      {before &&
+        renderTextWithMeritHighlights(
+          paraIdx,
+          before,
+          '',
+          sliceMeritSpansForSubrange(meritSpans, 0, rStart),
+          showMeritMarks,
+          meritSummaryTooltip,
+          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, 0, rStart)
+        )}
+      <mark className="orig-mantra-mark" ref={markRefCallback}>
+        {renderTextWithMeritHighlights(
+          paraIdx,
+          middle,
+          '',
+          sliceMeritSpansForSubrange(meritSpans, rStart, rEnd),
+          showMeritMarks,
+          meritSummaryTooltip,
+          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, rStart, rEnd)
+        )}
+      </mark>
+      {after &&
+        renderTextWithMeritHighlights(
+          paraIdx,
+          after,
+          '',
+          sliceMeritSpansForSubrange(meritSpans, rEnd, text.length),
+          showMeritMarks,
+          meritSummaryTooltip,
+          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, rEnd, text.length)
+        )}
+    </>
+  );
+}
+
 type TranslationViewState =
   | { status: 'idle' }
   | { status: 'loading'; lang: ScriptureLangCode; scriptureId: string }
@@ -477,6 +588,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   meritProfile: externalMeritProfile,
   meritIndex: externalMeritIndex,
   meritJumpTarget,
+  onHeaderMetaChange,
   initialLoadedSource,
   initialLanguage,
   initialBilingual,
@@ -519,6 +631,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const [lightboxZoomed, setLightboxZoomed] = useState<boolean>(false);
   const [showAllFolios, setShowAllFolios] = useState<boolean>(false);
   const [failedFolioUrls, setFailedFolioUrls] = useState<Record<string, boolean>>({});
+  const [lightboxFailedUrls, setLightboxFailedUrls] = useState<Record<string, boolean>>({});
 
   // ── 30-Mode Static Pre-Built Scripture Language State ───────────────────
   const [selectedLang, setSelectedLang] = useState<ScriptureLangCode>(
@@ -895,6 +1008,68 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       );
 
   const isShowingSimplified = selectedLang === 'lzh-Hans' && isClassicalChineseSource;
+
+  // Lazy-load per-script Noto font stylesheet only when a non-Latin translation language is selected
+  useEffect(() => {
+    ensureScriptFontLoaded(selectedLang);
+  }, [selectedLang]);
+
+  // Notify enclosing OriginalFullTextModal of active title, lang & RTL direction
+  useEffect(() => {
+    if (!onHeaderMetaChange) return;
+    if (isShowingTranslation && activeTranslation) {
+      onHeaderMetaChange({
+        title: activeTranslation.title || entry.titleZh,
+        lang: activeLangMeta.htmlLang,
+        dir: activeLangMeta.dir,
+      });
+    } else if (isShowingSimplified) {
+      onHeaderMetaChange({
+        title: convertTradToSimp(entry.titleZh),
+        lang: 'zh-Hans',
+        dir: 'ltr',
+      });
+    } else {
+      onHeaderMetaChange({
+        title: entry.titleZh,
+        lang: origHtmlLang,
+        dir: 'ltr',
+      });
+    }
+  }, [
+    onHeaderMetaChange,
+    isShowingTranslation,
+    activeTranslation,
+    isShowingSimplified,
+    activeLangMeta,
+    entry.titleZh,
+    origHtmlLang,
+  ]);
+
+  // Keyboard navigation (Escape / ArrowLeft / ArrowRight) for Folio Lightbox
+  useEffect(() => {
+    if (lightboxIndex === null || !loaded?.folios || loaded.folios.length === 0) return;
+    if (typeof window === 'undefined') return;
+    const total = loaded.folios.length;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setLightboxIndex(null);
+        setLightboxZoomed(false);
+      } else if (e.key === 'ArrowLeft' && total > 1) {
+        e.preventDefault();
+        setLightboxIndex((prev) => (prev === null ? null : (prev - 1 + total) % total));
+        setLightboxZoomed(false);
+      } else if (e.key === 'ArrowRight' && total > 1) {
+        e.preventDefault();
+        setLightboxIndex((prev) => (prev === null ? null : (prev + 1) % total));
+        setLightboxZoomed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
+  }, [lightboxIndex, loaded?.folios]);
 
   const alignedParagraphs = useMemo(() => {
     if (!loaded || !isShowingTranslation || !activeTranslation) return null;
@@ -1368,6 +1543,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               scriptureId={activeCbetaScriptureId}
               availableLanguages={availableLanguages}
               manifestLoading={manifestLoading}
+              manifestUnavailable={manifestSettled && !manifestLoading && manifest === null}
               translationLoading={translationState.status === 'loading'}
               isClassicalChineseSource={isClassicalChineseSource}
               align="left"
@@ -1547,6 +1723,13 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                   type="button"
                   className="inline-folio-thumb"
                   onClick={() => {
+                    if (failed) {
+                      const extUrl = f.viewerUrl || f.fullImageUrl || f.imageUrl;
+                      if (extUrl && typeof window !== 'undefined') {
+                        window.open(extUrl, '_blank', 'noopener,noreferrer');
+                      }
+                      return;
+                    }
                     setLightboxIndex(idx);
                     setLightboxZoomed(false);
                   }}
@@ -1589,6 +1772,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
         const activeFolio = loaded.folios[lightboxIndex];
         const totalFolios = loaded.folios.length;
         const zoomUrl = activeFolio.fullImageUrl || activeFolio.imageUrl;
+        const lightboxImgFailed = Boolean(lightboxFailedUrls[zoomUrl]);
         return (
           <div
             className="folio-lightbox-backdrop"
@@ -1634,15 +1818,17 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                       </button>
                     </>
                   )}
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
-                    onClick={() => setLightboxZoomed((z) => !z)}
-                  >
-                    {lightboxZoomed ? <ZoomOut size={13} /> : <ZoomIn size={13} />}
-                    <span>{lightboxZoomed ? '适应窗口' : '高清放大'}</span>
-                  </button>
+                  {!lightboxImgFailed && (
+                    <button
+                      type="button"
+                      className="btn-scholarly"
+                      style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
+                      onClick={() => setLightboxZoomed((z) => !z)}
+                    >
+                      {lightboxZoomed ? <ZoomOut size={13} /> : <ZoomIn size={13} />}
+                      <span>{lightboxZoomed ? '适应窗口' : '高清放大'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-scholarly"
@@ -1658,13 +1844,23 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 </div>
               </div>
               <div className="folio-lightbox-stage">
-                <img
-                  src={zoomUrl}
-                  alt={activeFolio.label}
-                  referrerPolicy="no-referrer"
-                  className={`folio-lightbox-img ${lightboxZoomed ? 'is-zoomed' : ''}`}
-                  onClick={() => setLightboxZoomed((z) => !z)}
-                />
+                {lightboxImgFailed ? (
+                  <div className="inline-folio-fallback" style={{ padding: '2rem 1.5rem' }}>
+                    <div>高清图版加载受限（上游馆藏站点可能存在防盗链或网络超时）</div>
+                    <div>请点击下方按钮在新标签页打开高清原图或源库官方浏览器</div>
+                  </div>
+                ) : (
+                  <img
+                    src={zoomUrl}
+                    alt={activeFolio.label}
+                    referrerPolicy="no-referrer"
+                    className={`folio-lightbox-img ${lightboxZoomed ? 'is-zoomed' : ''}`}
+                    onClick={() => setLightboxZoomed((z) => !z)}
+                    onError={() =>
+                      setLightboxFailedUrls((prev) => ({ ...prev, [zoomUrl]: true }))
+                    }
+                  />
+                )}
               </div>
               <div className="folio-lightbox-footer">
                 <span>{activeFolio.captionZh || '点击图片可切换原尺寸放大精览'}</span>
@@ -2136,34 +2332,30 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
                 if (bilingual) {
                   const origContent =
-                    !range || inTextQuery.trim() ? (
-                      renderTextWithMeritHighlights(
-                        idx,
-                        p.text,
-                        inTextQuery,
-                        meritSpans,
-                        showMeritMarks,
-                        meritSummaryTooltip,
-                        focusedMeritTarget
-                      )
-                    ) : (
-                      <>
-                        {p.text.slice(0, range[0])}
-                        <mark
-                          className="orig-mantra-mark"
-                          ref={
-                            idx === located?.firstPara
-                              ? (el) => {
-                                  markRef.current = el;
-                                }
-                              : undefined
-                          }
-                        >
-                          {p.text.slice(range[0], range[1])}
-                        </mark>
-                        {p.text.slice(range[1])}
-                      </>
-                    );
+                    !range || inTextQuery.trim()
+                      ? renderTextWithMeritHighlights(
+                          idx,
+                          p.text,
+                          inTextQuery,
+                          meritSpans,
+                          showMeritMarks,
+                          meritSummaryTooltip,
+                          focusedMeritTarget
+                        )
+                      : renderTextWithMantraRangeAndMerits(
+                          idx,
+                          p.text,
+                          range,
+                          meritSpans,
+                          showMeritMarks,
+                          meritSummaryTooltip,
+                          focusedMeritTarget,
+                          idx === located?.firstPara
+                            ? (el) => {
+                                markRef.current = el;
+                              }
+                            : undefined
+                        );
 
                   return (
                     <React.Fragment key={idx}>
@@ -2351,20 +2543,20 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                 >
                   {isLongParaWithTt && cbetaTtBlock}
                   <p className={cls} lang={modeADharaniLang}>
-                    {displayText.slice(0, mappedRange[0])}
-                    <mark
-                      className="orig-mantra-mark"
-                      ref={
-                        idx === located?.firstPara
-                          ? (el) => {
-                              markRef.current = el;
-                            }
-                          : undefined
-                      }
-                    >
-                      {displayText.slice(mappedRange[0], mappedRange[1])}
-                    </mark>
-                    {displayText.slice(mappedRange[1])}
+                    {renderTextWithMantraRangeAndMerits(
+                      idx,
+                      displayText,
+                      mappedRange,
+                      mappedMeritSpans,
+                      showMeritMarks,
+                      meritSummaryTooltip,
+                      mappedFocusedTarget,
+                      idx === located?.firstPara
+                        ? (el) => {
+                            markRef.current = el;
+                          }
+                        : undefined
+                    )}
                   </p>
                   {!isLongParaWithTt && cbetaTtBlock}
                   {inlineLinkStrip}

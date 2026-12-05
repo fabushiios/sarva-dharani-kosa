@@ -19,21 +19,18 @@ import {
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import { lookupCanonicalClustersForQuery } from '../../core/search/canonicalConcordance';
-import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
 
 interface HeaderProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSubmitSearch?: (query: string) => void;
   allEntries: DharaniEntry[];
+  canonCatalogCount?: number;
   onSelectSuggestion: (item: SearchSuggestionItem) => void;
   activeTab: ActiveWorkspaceTab;
   onTabChange: (tab: ActiveWorkspaceTab) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  onOpenCanonText?: (id: string | null) => void;
-  onSelectCanonScripture?: (item: CanonCatalogItem) => void;
-  onAskAiWithQuery?: (query: string) => void;
 }
 
 function highlightInline(text: string, query: string): React.ReactNode {
@@ -104,14 +101,80 @@ function highlightInline(text: string, query: string): React.ReactNode {
     }
   }
 
-  const qSet = new Set(Array.from(qNorm).filter((c) => c.trim().length > 0));
+  // Fallback: highlight contiguous normalized token spans (never isolated Latin letters)
   const chars = Array.from(text);
+  const normTokens = qNorm.split(/\s+/).filter((t) => t.length >= 2);
+  if (normTokens.length > 0) {
+    const foldedChars = chars.map((ch) => normalizeLiteralSearchText(ch));
+    const normJoinedParts: string[] = [];
+    const normToOrigIdx: number[] = [];
+    for (let i = 0; i < foldedChars.length; i++) {
+      for (const fc of Array.from(foldedChars[i])) {
+        normJoinedParts.push(fc);
+        normToOrigIdx.push(i);
+      }
+    }
+    const normJoined = normJoinedParts.join('');
+    const mask = new Uint8Array(chars.length);
+    let anyMarked = false;
+    for (const tok of normTokens) {
+      let from = 0;
+      while (from < normJoined.length) {
+        const hitAt = normJoined.indexOf(tok, from);
+        if (hitAt === -1) break;
+        const origStart = normToOrigIdx[hitAt];
+        const origEnd = normToOrigIdx[hitAt + tok.length - 1];
+        for (let k = origStart; k <= origEnd; k++) mask[k] = 1;
+        anyMarked = true;
+        from = hitAt + tok.length;
+      }
+    }
+    if (anyMarked) {
+      const out: React.ReactNode[] = [];
+      let buf = '';
+      let inHit = false;
+      chars.forEach((ch, idx) => {
+        const hit = mask[idx] === 1;
+        if (hit !== inHit) {
+          if (buf) {
+            out.push(
+              inHit ? (
+                <mark key={`m-${idx}`} className="google-suggest-mark">
+                  {buf}
+                </mark>
+              ) : (
+                <React.Fragment key={`t-${idx}`}>{buf}</React.Fragment>
+              )
+            );
+            buf = '';
+          }
+          inHit = hit;
+        }
+        buf += ch;
+      });
+      if (buf) {
+        out.push(
+          inHit ? (
+            <mark key="m-end" className="google-suggest-mark">
+              {buf}
+            </mark>
+          ) : (
+            <React.Fragment key="t-end">{buf}</React.Fragment>
+          )
+        );
+      }
+      return out;
+    }
+  }
+
+  const qHanSet = new Set(Array.from(qNorm).filter((c) => /\p{Script=Han}/u.test(c)));
+  if (qHanSet.size === 0) return text;
   const out: React.ReactNode[] = [];
   let buf = '';
   let inHit = false;
   chars.forEach((ch, idx) => {
     const folded = normalizeLiteralSearchText(ch);
-    const hit = folded.length > 0 && qSet.has(folded);
+    const hit = folded.length > 0 && qHanSet.has(folded);
     if (hit !== inHit) {
       if (buf) {
         out.push(
@@ -148,6 +211,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
   onSearchChange,
   onSubmitSearch,
   allEntries,
+  canonCatalogCount = 0,
   onSelectSuggestion,
   activeTab,
   onTabChange,
@@ -162,6 +226,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const toolsDetailsRef = useRef<HTMLDetailsElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Sync external searchQuery updates (e.g. clicking synonym or clearing) into local draft
   useEffect(() => {
@@ -184,17 +249,22 @@ const HeaderInner: React.FC<HeaderProps> = ({
 
   const deferredQuery = useDeferredValue(debouncedQuery);
 
-  const suggestions = useMemo(
-    () =>
-      dropdownOpen && deferredQuery.trim()
-        ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all', { preferDharaniDatabase: true })
-        : [],
-    [allEntries, deferredQuery, dropdownOpen]
-  );
+  const suggestions = useMemo(() => {
+    void canonCatalogCount; // re-evaluate once async CBETA canon catalog finishes hydrating
+    return dropdownOpen && deferredQuery.trim()
+      ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all', { preferDharaniDatabase: true })
+      : [];
+  }, [allEntries, canonCatalogCount, deferredQuery, dropdownOpen]);
 
   useEffect(() => {
     setHighlightIndex(-1);
   }, [deferredQuery]);
+
+  useEffect(() => {
+    if (highlightIndex >= 0 && optionRefs.current[highlightIndex]) {
+      optionRefs.current[highlightIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightIndex]);
 
   useEffect(() => {
     const handleClickOutside = (ev: MouseEvent) => {
@@ -276,6 +346,12 @@ const HeaderInner: React.FC<HeaderProps> = ({
     }
   };
 
+  const isPopupVisible = Boolean(dropdownOpen && draftQuery.trim());
+  const activeOptionId =
+    isPopupVisible && highlightIndex >= 0 && suggestions[highlightIndex]
+      ? `search-suggestion-item-${highlightIndex}`
+      : undefined;
+
   return (
     <header className="app-header">
       <div className="header-top-row">
@@ -305,6 +381,11 @@ const HeaderInner: React.FC<HeaderProps> = ({
             ref={searchInputRef}
             id="global-dharani-search-input"
             type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isPopupVisible}
+            aria-controls={isPopupVisible ? 'global-search-listbox' : undefined}
+            aria-activedescendant={activeOptionId}
             autoComplete="off"
             spellCheck={false}
             className="google-header-input"
@@ -355,12 +436,10 @@ const HeaderInner: React.FC<HeaderProps> = ({
           </button>
 
           {/* Fast Google-Style Autocomplete Popover */}
-          {dropdownOpen && draftQuery.trim() && (
+          {isPopupVisible && (
             <div
               id="global-search-dropdown-results"
               className="header-search-dropdown is-google-autocomplete"
-              role="listbox"
-              aria-label="全库即时搜索建议"
             >
               <button
                 type="button"
@@ -379,20 +458,24 @@ const HeaderInner: React.FC<HeaderProps> = ({
                   按 Enter 查看「{draftQuery.trim()}」全库与藏经全文检索结果…
                 </div>
               ) : (
-                suggestions.map((item, idx) => (
-                  <button
-                    key={`${item.kind}-${item.taishoNo}-${idx}`}
-                    id={`search-suggestion-item-${idx}`}
-                    type="button"
-                    role="option"
-                    aria-selected={idx === highlightIndex}
-                    className={`google-suggest-row ${idx === highlightIndex ? 'highlighted' : ''}`}
-                    onMouseEnter={() => setHighlightIndex(idx)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      setDropdownOpen(false);
-                      onSelectSuggestion(item);
-                      searchInputRef.current?.blur();
+                <div id="global-search-listbox" role="listbox" aria-label="全库即时搜索建议">
+                  {suggestions.map((item, idx) => (
+                    <button
+                      key={`${item.kind}-${item.taishoNo}-${idx}`}
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      id={`search-suggestion-item-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === highlightIndex}
+                      className={`google-suggest-row ${idx === highlightIndex ? 'highlighted' : ''}`}
+                      onMouseEnter={() => setHighlightIndex(idx)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setDropdownOpen(false);
+                        onSelectSuggestion(item);
+                        searchInputRef.current?.blur();
                     }}
                   >
                     <div className="google-suggest-top">
@@ -407,7 +490,8 @@ const HeaderInner: React.FC<HeaderProps> = ({
                       {highlightInline(item.snippetPrimary, draftQuery)}
                     </div>
                   </button>
-                ))
+                  ))}
+                </div>
               )}
             </div>
           )}

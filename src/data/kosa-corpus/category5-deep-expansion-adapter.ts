@@ -631,7 +631,56 @@ export const CAT5_DB9_ADAPTED_DHARANIS: DharaniEntry[] =
   CAT5_DB9_ENTRIES.map(adaptCat5Db9Record);
 
 export const CAT5_DB16_ADAPTED_DHARANIS: DharaniEntry[] = (() => {
-  const adapted = CAT5_DB16_ENTRIES.map(adaptCat5Db16Record);
+  const rawAdapted = CAT5_DB16_ENTRIES.map((rec) => ({ rec, entry: adaptCat5Db16Record(rec) }));
+  // Deduplicate true same-work duplicates across sub-sources (dsbc / dharmamitra / gretil)
+  // without collapsing distinct sutras that only share a short opening salutation (< 80 chars).
+  const subSourcePriority = (s: string): number => (s === 'dsbc' ? 0 : s === 'dharmamitra' ? 1 : 2);
+  const normFp = (entry: DharaniEntry): string =>
+    entry.verses
+      .map((v) => v.iast.toLowerCase().replace(/[^a-zāīūṛṝḷḹeēoōṃḥṅñṭḍṇśṣ]/g, ''))
+      .filter(Boolean)
+      .join('|');
+  const normWorkKey = (rec: Cat5Db16Record): string =>
+    cleanText(rec.titleSkt || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '')
+      .replace(/^arya/, '')
+      .replace(/(?:namamahayanasutra|mahayanasutra|sutra|tantra|dharani|nama)$/, '');
+
+  const ordered = rawAdapted
+    .slice()
+    .sort((a, b) => subSourcePriority(a.rec.subSource) - subSourcePriority(b.rec.subSource));
+  const seenLongFp = new Map<string, DharaniEntry>();
+  const seenTitleFp = new Map<string, DharaniEntry>();
+  const keptPairs: Array<{ rec: Cat5Db16Record; entry: DharaniEntry }> = [];
+
+  for (const pair of ordered) {
+    const fp = normFp(pair.entry);
+    const wk = normWorkKey(pair.rec);
+    if (fp.length >= 80) {
+      const dup = seenLongFp.get(fp);
+      if (dup) {
+        dup.provenance.manuscriptNotesZh = `${dup.provenance.manuscriptNotesZh}｜并轨同本异源：${pair.rec.sourceWorkId}`;
+        continue;
+      }
+      seenLongFp.set(fp, pair.entry);
+    }
+    if (fp.length >= 25 && wk.length >= 6) {
+      const tk = `${wk}::${fp}`;
+      const dup = seenTitleFp.get(tk);
+      if (dup) {
+        dup.provenance.manuscriptNotesZh = `${dup.provenance.manuscriptNotesZh}｜并轨同本异源：${pair.rec.sourceWorkId}`;
+        continue;
+      }
+      seenTitleFp.set(tk, pair.entry);
+    }
+    keptPairs.push(pair);
+  }
+
+  const adapted = keptPairs.map((p) => p.entry);
+  const keptRecs = keptPairs.map((p) => p.rec);
   const counts = new Map<string, number>();
   for (const e of adapted) {
     counts.set(e.titleZh, (counts.get(e.titleZh) || 0) + 1);
@@ -646,7 +695,7 @@ export const CAT5_DB16_ADAPTED_DHARANIS: DharaniEntry[] = (() => {
   };
   const firstPass = adapted.map((entry, idx) => {
     if ((counts.get(entry.titleZh) || 0) <= 1) return entry;
-    const tag = compactEditionTag(CAT5_DB16_ENTRIES[idx]);
+    const tag = compactEditionTag(keptRecs[idx]);
     return {
       ...entry,
       titleZh: cleanText(`${entry.titleZh} [${tag}]`),
@@ -658,7 +707,7 @@ export const CAT5_DB16_ADAPTED_DHARANIS: DharaniEntry[] = (() => {
   }
   return firstPass.map((entry, idx) => {
     if ((secondCounts.get(entry.titleZh) || 0) <= 1) return entry;
-    const fullTag = cleanText(CAT5_DB16_ENTRIES[idx].sourceWorkId || CAT5_DB16_ENTRIES[idx].id)
+    const fullTag = cleanText(keptRecs[idx].sourceWorkId || keptRecs[idx].id)
       .replace(/^SA_[A-Z]\d+_/, '')
       .replace(/^sa_/, '');
     return {

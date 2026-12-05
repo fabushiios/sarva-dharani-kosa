@@ -291,6 +291,25 @@ function createTier5TibetanLazyVerse(params: {
 // 3. DB26 Adapter — BDRC / BUDA & OpenPecha / Esukhia (`db26_bdrc_openpecha`)
 // ============================================================================
 
+function normalizeDb26TibetanDerivedIast(rawIast: string): string {
+  if (!rawIast) return rawIast;
+  return rawIast
+    .replace(/\bha\s+bya\s+ka\s+bya\s+ba\s+ha\s+nā\s+ya\b/gi, 'havya kavya vāhanāya')
+    .replace(/\bā\s+dī\s+bya\b/gi, 'ādivya')
+    .replace(/\bde\s+byā\b/gi, 'devyā')
+    .replace(/\bdi\s+byā\b/gi, 'divyā')
+    .replace(/\bā\s+bi\s+śa\b/gi, 'āviśa')
+    .replace(/\bbi\s+śā\b/gi, 'viśā')
+    .replace(/\bbi\s+śa\b/gi, 'viśa')
+    .replace(/\bpra\s+ba\s+ra\b/gi, 'pravara')
+    .replace(/badzra|bajr/gi, 'vajr')
+    .replace(/sarba/gi, 'sarva')
+    .replace(/khakhkh/gi, 'khakh')
+    .replace(/khkh/gi, 'kh')
+    .replace(/ghgh/gi, 'gh')
+    .replace(/ḍṭhh/gi, 'ḍh');
+}
+
 function adaptDb26TengyurWork(rec: Db26TengyurWorkRecord): DharaniEntry {
   const tohNum = rec.id.replace(/^D/, '');
   const sectionLabelZh =
@@ -312,7 +331,7 @@ function adaptDb26TengyurWork(rec: Db26TengyurWorkRecord): DharaniEntry {
           createTier5TibetanLazyVerse({
             id: `db26-tengyur-${rec.id}-v${idx + 1}`,
             index: idx + 1,
-            iast: m.iast,
+            iast: normalizeDb26TibetanDerivedIast(m.iast),
             diplomaticOriginal: m.tibetan,
             tangNoteZh: `德格丹珠尔 Toh ${tohNum} (${rec.id}) 第 ${rec.volStart} 函藏文转写梵咒原貌`,
             fieldSources: {
@@ -392,7 +411,7 @@ function adaptDb26BdrcEtext(rec: Db26BdrcEtextRecord): DharaniEntry {
     createTier5TibetanLazyVerse({
       id: `db26-bdrc-${rec.mwId}-v${idx + 1}`,
       index: idx + 1,
-      iast: m.iast,
+      iast: normalizeDb26TibetanDerivedIast(m.iast),
       diplomaticOriginal: m.tibetan,
       tangNoteZh: `BDRC BUDA 非德格藏文文献全集 (${rec.mwId}) 藏文真言原貌`,
       fieldSources: {

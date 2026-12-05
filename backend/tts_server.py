@@ -12,11 +12,15 @@ Listens on `http://127.0.0.1:8765` and provides:
 from __future__ import annotations
 
 import base64
+from contextlib import asynccontextmanager
 import hashlib
 import json
+import math
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import unicodedata
 import urllib.parse
@@ -45,10 +49,15 @@ from backend.sanskrit_tts_engine import (
     resolve_slp1_or_iast_to_slp1,
 )
 
-import os
-
 PUBLIC_AUDIO_DIR = PROJECT_ROOT / "public" / "audio"
 PUBLIC_FONTS_DIR = PROJECT_ROOT / "public" / "fonts"
+
+MAX_TTS_TEXT_LEN = 2000
+MAX_SYLLABLE_KEY_LEN = 128
+MAX_DISK_CACHE_BYTES = int(os.environ.get("TTS_MAX_CACHE_BYTES", str(256 * 1024 * 1024)))
+MAX_DISK_CACHE_FILES = int(os.environ.get("TTS_MAX_CACHE_FILES", "1500"))
+FFMPEG_TIMEOUT_SEC = 30
+SAFE_CACHE_AUDIO_RE = re.compile(r"^(?:syl_)?[0-9a-f]{64}\.(?:wav|mp3|ogg)$")
 
 
 def _init_writable_cache_dir() -> Path:
@@ -73,17 +82,80 @@ CACHE_DIR = _init_writable_cache_dir()
 
 
 class TTSRequest(BaseModel):
-    text: str = Field(default="")
-    script: str = Field(default="auto")
-    voice: str = Field(default="male")
+    text: str = Field(default="", max_length=MAX_TTS_TEXT_LEN)
+    script: str = Field(default="auto", max_length=32)
+    voice: str = Field(default="male", max_length=32)
     rate: float = Field(default=1.0)
-    response_format: str | None = Field(default=None)
-    format: str | None = Field(default=None)
+    response_format: str | None = Field(default=None, max_length=16)
+    format: str | None = Field(default=None, max_length=16)
 
 
 _MEM_TTS_CACHE: dict[str, dict[str, Any]] = {}
 _MEM_SYL_CACHE: dict[str, dict[str, Any]] = {}
 _SYNTH_LOCK = threading.Lock()
+_CACHE_IO_LOCK = threading.Lock()
+_PRELOAD_LOCK = threading.Lock()
+_PRELOAD_DONE = False
+_CACHE_WRITE_COUNT = 0
+
+
+def _clamp_finite_rate(raw_rate: Any, default: float = 1.0) -> float:
+    try:
+        val = float(raw_rate)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(val):
+        return default
+    return max(0.5, min(2.0, val))
+
+
+def _atomic_write_bytes(dest: Path, data: bytes) -> None:
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=str(dest.parent), prefix=".tmp_", delete=False) as tf:
+            tf.write(data)
+            tmp_path = Path(tf.name)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def _prune_disk_cache_if_needed(force: bool = False) -> None:
+    global _CACHE_WRITE_COUNT
+    with _CACHE_IO_LOCK:
+        _CACHE_WRITE_COUNT += 1
+        if not force and _CACHE_WRITE_COUNT % 16 != 0:
+            return
+        try:
+            files = [p for p in CACHE_DIR.iterdir() if p.is_file() and not p.name.startswith(".tmp_")]
+            entries: list[tuple[float, int, Path]] = []
+            total_bytes = 0
+            for p in files:
+                try:
+                    st = p.stat()
+                    entries.append((st.st_mtime, st.st_size, p))
+                    total_bytes += st.st_size
+                except OSError:
+                    continue
+            if len(entries) <= MAX_DISK_CACHE_FILES and total_bytes <= MAX_DISK_CACHE_BYTES:
+                return
+            entries.sort(key=lambda item: item[0])  # oldest mtime first (LRU)
+            target_bytes = int(MAX_DISK_CACHE_BYTES * 0.8)
+            target_files = int(MAX_DISK_CACHE_FILES * 0.8)
+            remaining = len(entries)
+            for _mtime, fsize, fpath in entries:
+                if remaining <= target_files and total_bytes <= target_bytes:
+                    break
+                try:
+                    fpath.unlink(missing_ok=True)
+                    total_bytes = max(0, total_bytes - fsize)
+                    remaining -= 1
+                except OSError:
+                    pass
+        except OSError:
+            pass
 
 
 def _normalize_slp1_key(raw_key: str) -> str:
@@ -93,35 +165,68 @@ def _normalize_slp1_key(raw_key: str) -> str:
     return resolve_slp1_or_iast_to_slp1(decoded)
 
 
+def _transcode_wav_atomic(wav_path: Path, out_path: Path, codec_args: list[str], suffix: str) -> bytes:
+    if out_path.exists():
+        try:
+            return out_path.read_bytes()
+        except OSError:
+            pass
+    with _CACHE_IO_LOCK:
+        if out_path.exists():
+            return out_path.read_bytes()
+        tmp_path: Path | None = None
+        try:
+            fd, tmp_name = tempfile.mkstemp(dir=str(out_path.parent), prefix=".tmp_", suffix=suffix)
+            os.close(fd)
+            tmp_path = Path(tmp_name)
+            cmd = [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(wav_path),
+                *codec_args,
+                str(tmp_path),
+            ]
+            subprocess.run(cmd, check=True, timeout=FFMPEG_TIMEOUT_SEC)
+            os.replace(tmp_path, out_path)
+            tmp_path = None
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Audio transcoding unavailable or timed out: {type(exc).__name__}",
+            ) from exc
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+    _prune_disk_cache_if_needed()
+    return out_path.read_bytes()
+
+
 def _convert_wav_to_ogg_bytes(wav_path: Path, ogg_path: Path) -> bytes:
-    if not ogg_path.exists():
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-i", str(wav_path),
+    return _transcode_wav_atomic(
+        wav_path,
+        ogg_path,
+        [
             "-c:a", "libopus",
             "-ar", str(TARGET_SAMPLE_RATE),
             "-ac", "1",
             "-b:a", "64k",
             "-vbr", "on",
-            str(ogg_path),
-        ]
-        subprocess.run(cmd, check=True)
-    return ogg_path.read_bytes()
+        ],
+        ".ogg",
+    )
 
 
 def _convert_wav_to_mp3_bytes(wav_path: Path, mp3_path: Path) -> bytes:
-    if not mp3_path.exists():
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-i", str(wav_path),
+    return _transcode_wav_atomic(
+        wav_path,
+        mp3_path,
+        [
             "-codec:a", "libmp3lame",
             "-ar", str(TARGET_SAMPLE_RATE),
             "-ac", "1",
             "-b:a", "192k",
-            str(mp3_path),
-        ]
-        subprocess.run(cmd, check=True)
-    return mp3_path.read_bytes()
+        ],
+        ".mp3",
+    )
 
 
 def _resolve_response_format(
@@ -149,10 +254,12 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
     clean_text = (text or "").strip()
     if not clean_text:
         raise HTTPException(status_code=400, detail="Parameter 'text' must not be empty or whitespace-only.")
-    try:
-        eff_rate = max(0.5, min(2.0, float(rate)))
-    except (TypeError, ValueError):
-        eff_rate = 1.0
+    if len(clean_text) > MAX_TTS_TEXT_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Parameter 'text' exceeds maximum length of {MAX_TTS_TEXT_LEN} characters.",
+        )
+    eff_rate = _clamp_finite_rate(rate, 1.0)
     norm_voice = (voice or "male").strip().lower()
     if norm_voice not in ("male", "female", "mobile", "mobile_female"):
         norm_voice = "male"
@@ -191,7 +298,6 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
         )
 
     wav_bytes = res["wavBytes"]
-    wav_cache_path.write_bytes(wav_bytes)
     meta_payload = {
         "text": res["text"],
         "normalizedDeva": res["normalizedDeva"],
@@ -204,7 +310,12 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
         "audioUrl": f"/api/tts/cache/{sha}.wav",
         "syllableTimings": res["syllableTimings"],
     }
-    meta_cache_path.write_text(json.dumps(meta_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_bytes(wav_cache_path, wav_bytes)
+    _atomic_write_bytes(
+        meta_cache_path,
+        json.dumps(meta_payload, ensure_ascii=False, indent=2).encode("utf-8"),
+    )
+    _prune_disk_cache_if_needed()
 
     entry = {
         **meta_payload,
@@ -218,9 +329,34 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
     return entry
 
 
+def _startup_preload() -> None:
+    global _PRELOAD_DONE
+    with _PRELOAD_LOCK:
+        if _PRELOAD_DONE:
+            return
+        _PRELOAD_DONE = True
+    engine = get_tts_engine()
+    for warm_voice in ("male", "female"):
+        try:
+            synth = engine.synthesize_single_syllable("oM", voice=warm_voice, rate=1.0)
+            _MEM_SYL_CACHE[f"v3_plan1|oM|{warm_voice}|1.000"] = {
+                **synth,
+                "source": "neural-tts",
+            }
+        except Exception:
+            pass
+
+
+@asynccontextmanager
+async def _tts_lifespan(_app: FastAPI):
+    _startup_preload()
+    yield
+
+
 app = FastAPI(
     title="Plan 1 Classical Sanskrit Neural VITS TTS API (48kHz)",
     version="3.1.0",
+    lifespan=_tts_lifespan,
 )
 
 app.add_middleware(
@@ -231,20 +367,6 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["X-Syllable-Timings", "X-Sample-Rate", "X-Audio-Source"],
 )
-
-
-@app.on_event("startup")
-def _startup_preload() -> None:
-    engine = get_tts_engine()
-    for warm_voice in ("male", "female"):
-        try:
-            synth = engine.synthesize_single_syllable("oM", voice=warm_voice, rate=1.0)
-            _MEM_SYL_CACHE[f"v2_plan1|oM|{warm_voice}|1.000"] = {
-                **synth,
-                "source": "neural-tts",
-            }
-        except Exception:
-            pass
 
 
 @app.api_route("/api/health", methods=["GET", "HEAD"])
@@ -331,9 +453,9 @@ def post_tts(
 @app.get("/api/tts")
 def get_tts(
     request: Request,
-    text: str = Query(default=""),
-    script: str = Query(default="auto"),
-    voice: str = Query(default="male"),
+    text: str = Query(default="", max_length=MAX_TTS_TEXT_LEN),
+    script: str = Query(default="auto", max_length=32),
+    voice: str = Query(default="male", max_length=32),
     rate: float = Query(default=1.0),
     response_format: str | None = Query(default=None),
     format: str | None = Query(default=None),
@@ -356,6 +478,8 @@ def get_tts(
 @app.get("/api/tts/cache/{filename}")
 def get_tts_cache_file(filename: str) -> Response:
     safe_name = Path(filename).name
+    if not SAFE_CACHE_AUDIO_RE.fullmatch(safe_name):
+        raise HTTPException(status_code=404, detail="Cached audio file not found.")
     target = CACHE_DIR / safe_name
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail=f"Cached audio file not found: {safe_name}")
@@ -378,18 +502,20 @@ def get_tts_cache_file(filename: str) -> Response:
 def get_syllable(
     slp1_key: str,
     request: Request,
-    voice: str = Query(default="male"),
+    voice: str = Query(default="male", max_length=32),
     rate: float = Query(default=1.0),
     format: str | None = Query(default=None),
     response_format: str | None = Query(default=None),
 ) -> Response:
+    if len(slp1_key or "") > MAX_SYLLABLE_KEY_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Syllable key exceeds maximum length of {MAX_SYLLABLE_KEY_LEN} characters.",
+        )
     norm_key = _normalize_slp1_key(slp1_key)
     if not norm_key:
         raise HTTPException(status_code=400, detail="Syllable key must not be empty.")
-    try:
-        eff_rate = max(0.5, min(2.0, float(rate)))
-    except (TypeError, ValueError):
-        eff_rate = 1.0
+    eff_rate = _clamp_finite_rate(rate, 1.0)
     norm_voice = (voice or "male").strip().lower()
     if norm_voice not in ("male", "female", "mobile", "mobile_female"):
         norm_voice = "male"
@@ -453,7 +579,7 @@ def get_syllable(
         wav_tmp = CACHE_DIR / f"syl_{sha}.wav"
         mp3_tmp = CACHE_DIR / f"syl_{sha}.mp3"
         if not wav_tmp.exists():
-            wav_tmp.write_bytes(res["wavBytes"])
+            _atomic_write_bytes(wav_tmp, res["wavBytes"])
         mp3_bytes = _convert_wav_to_mp3_bytes(wav_tmp, mp3_tmp)
         return Response(content=mp3_bytes, media_type="audio/mpeg", headers=headers)
 
@@ -462,7 +588,7 @@ def get_syllable(
         wav_tmp = CACHE_DIR / f"syl_{sha}.wav"
         ogg_tmp = CACHE_DIR / f"syl_{sha}.ogg"
         if not wav_tmp.exists():
-            wav_tmp.write_bytes(res["wavBytes"])
+            _atomic_write_bytes(wav_tmp, res["wavBytes"])
         ogg_bytes = _convert_wav_to_ogg_bytes(wav_tmp, ogg_tmp)
         return Response(content=ogg_bytes, media_type="audio/ogg", headers=headers)
 
@@ -475,6 +601,7 @@ try:
 except OSError:
     pass
 _CORPUS_INDEX_CACHE: dict[str, Any] | None = None
+_CORPUS_INDEX_LOCK = threading.Lock()
 
 
 def _load_json_or_gz(base_path: Path, default: Any) -> Any:
@@ -493,40 +620,44 @@ def _get_corpus_index_cache() -> dict[str, Any]:
     if _CORPUS_INDEX_CACHE is not None:
         return _CORPUS_INDEX_CACHE
 
-    search_idx = _load_json_or_gz(PUBLIC_CORPUS_DIR / "search-index-v1.json", {})
-    manifest = _load_json_or_gz(PUBLIC_CORPUS_DIR / "manifest.json", {})
-    entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
+    with _CORPUS_INDEX_LOCK:
+        if _CORPUS_INDEX_CACHE is not None:
+            return _CORPUS_INDEX_CACHE
 
-    shard_files: list[str] = []
-    if isinstance(entry_shards, list) and entry_shards:
-        for desc in entry_shards:
-            if isinstance(desc, dict) and desc.get("file"):
-                shard_files.append(str(desc["file"]))
-    else:
-        shard_files = ["shard-gretil.json", "shard-12db.json"]
+        search_idx = _load_json_or_gz(PUBLIC_CORPUS_DIR / "search-index-v1.json", {})
+        manifest = _load_json_or_gz(PUBLIC_CORPUS_DIR / "manifest.json", {})
+        entry_shards = manifest.get("entryShards") if isinstance(manifest, dict) else None
 
-    entries_by_id: dict[str, dict[str, Any]] = {}
-    for fname in shard_files:
-        items = _load_json_or_gz(PUBLIC_CORPUS_DIR / fname, [])
-        if isinstance(items, list):
-            for item in items:
-                if isinstance(item, dict) and "id" in item:
-                    entries_by_id[item["id"]] = item
+        shard_files: list[str] = []
+        if isinstance(entry_shards, list) and entry_shards:
+            for desc in entry_shards:
+                if isinstance(desc, dict) and desc.get("file"):
+                    shard_files.append(str(desc["file"]))
+        else:
+            shard_files = ["shard-gretil.json", "shard-12db.json"]
 
-    taisho_list = _load_json_or_gz(PUBLIC_CORPUS_DIR / "shard-taisho-index.json", [])
-    _CORPUS_INDEX_CACHE = {
-        "search_idx": search_idx,
-        "entries_by_id": entries_by_id,
-        "taisho_list": taisho_list,
-    }
-    return _CORPUS_INDEX_CACHE
+        entries_by_id: dict[str, dict[str, Any]] = {}
+        for fname in shard_files:
+            items = _load_json_or_gz(PUBLIC_CORPUS_DIR / fname, [])
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict) and "id" in item:
+                        entries_by_id[item["id"]] = item
+
+        taisho_list = _load_json_or_gz(PUBLIC_CORPUS_DIR / "shard-taisho-index.json", [])
+        _CORPUS_INDEX_CACHE = {
+            "search_idx": search_idx,
+            "entries_by_id": entries_by_id,
+            "taisho_list": taisho_list,
+        }
+        return _CORPUS_INDEX_CACHE
 
 
 @app.get("/api/corpus/{filename}")
 def get_corpus_shard(filename: str) -> Response:
     safe_name = Path(filename).name
     target = PUBLIC_CORPUS_DIR / safe_name
-    if not target.exists():
+    if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail=f"Corpus shard not found: {safe_name}")
     media_type = "application/gzip" if safe_name.endswith(".gz") else "application/json; charset=utf-8"
     return FileResponse(

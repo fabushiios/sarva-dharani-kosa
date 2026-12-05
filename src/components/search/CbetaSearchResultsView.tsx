@@ -120,11 +120,80 @@ function highlightQueryMatches(
     }
   }
 
-  // Fallback: highlight multi-token or Simplified/Traditional variants cleanly
-  const qNormChars = Array.from(normalizeLiteralSearchText(q)).filter((c) => c.trim().length > 0);
-  if (qNormChars.length === 0) return text;
-  const qSet = new Set(qNormChars);
+  // Fallback: highlight contiguous normalized token matches (or Han-only character hits;
+  // never scatter-highlight isolated Latin letters across unrelated words).
+  const normTokens = normalizeLiteralSearchText(q)
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
   const chars = Array.from(text);
+  if (normTokens.length > 0) {
+    const foldedChars = chars.map((ch) => normalizeLiteralSearchText(ch));
+    const normJoinedParts: string[] = [];
+    const normToOrigIdx: number[] = [];
+    for (let i = 0; i < foldedChars.length; i++) {
+      const f = foldedChars[i];
+      for (const fc of Array.from(f)) {
+        normJoinedParts.push(fc);
+        normToOrigIdx.push(i);
+      }
+    }
+    const normJoined = normJoinedParts.join('');
+    const mask = new Uint8Array(chars.length);
+    let anyMarked = false;
+    for (const tok of normTokens) {
+      let from = 0;
+      while (from < normJoined.length) {
+        const hitAt = normJoined.indexOf(tok, from);
+        if (hitAt === -1) break;
+        const origStart = normToOrigIdx[hitAt];
+        const origEnd = normToOrigIdx[hitAt + tok.length - 1];
+        for (let k = origStart; k <= origEnd; k++) mask[k] = 1;
+        anyMarked = true;
+        from = hitAt + tok.length;
+      }
+    }
+    if (anyMarked) {
+      const out: React.ReactNode[] = [];
+      let buf = '';
+      let inMark = false;
+      chars.forEach((ch, idx) => {
+        const hit = mask[idx] === 1;
+        if (hit !== inMark) {
+          if (buf) {
+            out.push(
+              inMark ? (
+                <mark key={`m-${idx}`} className="cbeta-hit-mark">
+                  {buf}
+                </mark>
+              ) : (
+                <React.Fragment key={`t-${idx}`}>{buf}</React.Fragment>
+              )
+            );
+            buf = '';
+          }
+          inMark = hit;
+        }
+        buf += ch;
+      });
+      if (buf) {
+        out.push(
+          inMark ? (
+            <mark key="m-end" className="cbeta-hit-mark">
+              {buf}
+            </mark>
+          ) : (
+            <React.Fragment key="t-end">{buf}</React.Fragment>
+          )
+        );
+      }
+      return out;
+    }
+  }
+
+  // Final fallback for pure Han multi-character variant matches (never single Latin letters)
+  const qHanChars = Array.from(normalizeLiteralSearchText(q)).filter((c) => /\p{Script=Han}/u.test(c));
+  if (qHanChars.length === 0) return text;
+  const qSet = new Set(qHanChars);
   const out: React.ReactNode[] = [];
   let buf = '';
   let inMark = false;
@@ -198,8 +267,9 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
   // Debounced async full-text CBETA body search (merges seamlessly into `cbeta_canon` DB bucket!)
   useEffect(() => {
     const q = query.trim();
+    // Always clear previous query's async body hits immediately so stale results never bleed across queries
+    setSutraBodyHits([]);
     if (q.length < 2 || canonCatalog.length === 0) {
-      setSutraBodyHits([]);
       setLoadingBodyHits(false);
       return;
     }
@@ -234,6 +304,9 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
     if (sutraBodyHits.length === 0) return baseGrouped;
 
     const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>(baseGrouped.byDatabase);
+    const baseCountByDb = new Map<DatabaseGroupId, number>(
+      baseGrouped.databaseCounts.map((c) => [c.dbId, c.count])
+    );
     const existingCbeta = byDatabase.get('cbeta_canon') || [];
     const seenCanonIds = new Set<string>();
     const cbetaMerged: UnifiedDatabaseSearchHit[] = [];
@@ -245,9 +318,11 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
     }
 
     const cbetaMeta = getDatabaseMeta('cbeta_canon');
+    let newlyAddedCbetaBodyHits = 0;
     for (const bh of sutraBodyHits) {
       seenCanonIds.add(bh.item.id);
       const prevTitleHit = titleHitMap.get(bh.item.id);
+      if (!prevTitleHit) newlyAddedCbetaBodyHits += 1;
       cbetaMerged.push({
         key: `canon-${bh.item.id}`,
         dbId: 'cbeta_canon',
@@ -274,6 +349,9 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
     cbetaMerged.sort((a, b) => b.score - a.score || a.codeId.localeCompare(b.codeId));
     byDatabase.set('cbeta_canon', cbetaMerged);
 
+    const baseCbetaCount = baseCountByDb.get('cbeta_canon') ?? existingCbeta.length;
+    const effectiveCbetaCount = Math.max(cbetaMerged.length, baseCbetaCount + newlyAddedCbetaBodyHits);
+
     const databaseCounts: typeof baseGrouped.databaseCounts = [];
     const allHits: UnifiedDatabaseSearchHit[] = [];
     for (const dbMeta of DATABASE_CATALOG_LIST) {
@@ -283,7 +361,10 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
         dbId: dbMeta.id,
         labelZh: dbMeta.labelZh,
         shortLabelZh: dbMeta.shortLabelZh,
-        count: list.length,
+        count:
+          dbMeta.id === 'cbeta_canon'
+            ? effectiveCbetaCount
+            : (baseCountByDb.get(dbMeta.id) ?? list.length),
       });
       for (let i = 0; i < list.length; i++) {
         allHits.push(list[i]);

@@ -156,7 +156,7 @@ export function tokenizeWordPhonemes(word: string): PhonemeToken[] {
     .trim()
     .replace(/ē/g, 'e')
     .replace(/ō/g, 'o')
-    .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+    .replace(/ḷ(?=[aāiīuūṛṝeoēō])/g, 'ḻ');
   const tokens: PhonemeToken[] = [];
   let i = 0;
 
@@ -168,7 +168,8 @@ export function tokenizeWordPhonemes(word: string): PhonemeToken[] {
       continue;
     }
     if (rest[0] === '\u0310' || rest[0] === 'ँ') {
-      tokens.push({ type: 'M', val: 'm\u0310' });
+      const prevTok = tokens[tokens.length - 1];
+      tokens.push({ type: 'M', val: prevTok && prevTok.type === 'C' ? '\u0310' : 'm\u0310' });
       i += 1;
       continue;
     }
@@ -309,12 +310,21 @@ function syllabifySingleSubword(
       // Word-final consonant(s) (e.g. "nam", "phaṭ", "buddhānām", "samyak", "sattvāṃś")
       if (syllables.length > 0) {
         syllables[syllables.length - 1].coda.push(...cluster);
+        while (i < tokens.length && tokens[i].type === 'M') {
+          syllables[syllables.length - 1].modifiers.push(tokens[i].val);
+          i++;
+        }
       } else {
-        // Standalone vowelless consonant(s) (e.g. `ṭ`, `k`): preserve empty vowel instead of fabricating 'a'
+        // Standalone vowelless consonant(s) (e.g. `ṭ`, `k`, `y̐`, `v̐`): preserve empty vowel and any trailing modifier
+        const trailingMods: string[] = [];
+        while (i < tokens.length && tokens[i].type === 'M') {
+          trailingMods.push(tokens[i].val);
+          i++;
+        }
         syllables.push({
           onset: cluster,
           vowel: '',
-          modifiers: [],
+          modifiers: trailingMods,
           coda: [],
           wordIndex,
           subwordIndex,
@@ -454,8 +464,16 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     const acrossPause = Boolean(syl.dandaAfter || nextSyl?.dandaBefore);
     const nextOnsetCount = !acrossPause && nextSyl ? nextSyl.onset.length : 0;
 
+    const hasPostCodaAnunasika = syl.coda.length > 0 && syl.modifiers.includes('\u0310');
+    const preCodaMods = hasPostCodaAnunasika
+      ? syl.modifiers.filter((m) => m !== '\u0310')
+      : syl.modifiers;
     const iastSyl =
-      syl.onset.join('') + syl.vowel + syl.modifiers.join('') + syl.coda.join('');
+      syl.onset.join('') +
+      syl.vowel +
+      preCodaMods.join('') +
+      syl.coda.join('') +
+      (hasPostCodaAnunasika ? '\u0310' : '');
 
     // Restrict Pāṇini 8.4.58 Anusvāra IPA assimilation strictly to word-internal syllables
     // so standalone labial bījas (`oṃ`, `hūṃ`, `bhrūṃ`, `trūṃ`) never assimilate across spaces.
@@ -512,7 +530,7 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
       });
     }
     if (
-      allConsonants.some((c) => ['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ', 'ṣ'].includes(c)) ||
+      allConsonants.some((c) => ['ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ', 'ṣ', 'ḻ'].includes(c)) ||
       syl.vowel === 'ṛ' ||
       syl.vowel === 'ṝ'
     ) {

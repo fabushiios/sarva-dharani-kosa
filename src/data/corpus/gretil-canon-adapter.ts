@@ -1,8 +1,8 @@
 /**
- * 德国哥廷根大学 GRETIL 25 部现存梵文贝叶经原典适配器 (src/data/corpus/gretil-canon-adapter.ts)
+ * @deprecated Legacy 25-record adapter retained only for backward compatibility with `src/types/dharani.ts`.
+ * Active runtime & shard builds use `src/data/kosa-corpus/gretil-canon-adapter.ts` (`GRETIL_CANONICAL_DHARANIS`).
  *
- * 将 INDOLOGY/GRETIL-mirror 的 25 部现存梵文写本自动转换为支持四体文字对照（悉昙/天城/IAST/IPA）、
- * 音节轻重格律切分与 48kHz VITS / 136.1Hz 双轨语音吟诵的标准 DharaniItem。
+ * 德国哥廷根大学 GRETIL 现存梵文贝叶经原典适配器 (src/data/corpus/gretil-canon-adapter.ts)
  */
 
 import { GRETIL_AUTH_RECORDS } from '../generated/gretilAuthRecords';

@@ -227,13 +227,6 @@ const DEVANAGARI_TO_IAST_CONSONANTS: Record<string, string> = {
     Object.entries(DEVANAGARI_CONSONANTS).map(([iast, deva]) => [deva, iast])
   ),
   ळ: 'ḻ',
-  क़: 'k',
-  ख़: 'kh',
-  ग़: 'g',
-  ज़: 'j',
-  ड़: 'ḍ',
-  ढ़: 'ḍh',
-  फ़: 'ph',
 };
 
 const SIDDHAM_TO_IAST_VOWELS: Record<string, string> = {
@@ -273,20 +266,16 @@ const SIDDHAM_TO_IAST_CONSONANTS: Record<string, string> = Object.fromEntries(
  * Convert embedded Devanāgarī script (U+0900..U+097F) to standard IAST
  */
 export function devanagariToIast(text: string): string {
-  const norm = text.normalize('NFC');
+  // Strip Vedic accents (U+0951..U+0954), abbreviation sign (U+0970), and ZWJ/ZWNJ BEFORE lookahead
+  // so sequences like `क\u0951ा` cleanly resolve to `kā` instead of `kaा`.
+  const norm = text
+    .normalize('NFC')
+    .replace(/[\u0951-\u0954\u0970\u200c\u200d]/g, '');
   let out = '';
   for (let i = 0; i < norm.length; i++) {
     const ch = norm[i];
-    if (
-      ch === '\u0951' ||
-      ch === '\u0952' ||
-      ch === '\u0953' ||
-      ch === '\u0954' ||
-      ch === '\u0970' ||
-      ch === '\u200c' ||
-      ch === '\u200d' ||
-      (ch >= '\u0966' && ch <= '\u096F')
-    ) {
+    if (ch >= '\u0966' && ch <= '\u096F') {
+      out += String(ch.charCodeAt(0) - 0x0966);
       continue;
     }
     const next = norm[i + 1];
@@ -298,7 +287,7 @@ export function devanagariToIast(text: string): string {
         out += DEVANAGARI_TO_IAST_MATRAS[next];
         i++;
       } else if (next === '\u093C') {
-        // Combining Nukta followed by optional Virāma or Matra
+        // Combining Nukta (NFC decomposes U+0958..U+095F into base + U+093C)
         i++;
         const afterNukta = norm[i + 1];
         if (afterNukta === DEVANAGARI_VIRAMA) {
@@ -504,7 +493,7 @@ export function cleanEditorialIast(raw: string): string {
 
 export function normalizeForeignSanskritLoans(lowerIast: string): string {
   return lowerIast
-    .replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ')
+    .replace(/ḷ(?=[aāiīuūṛṝeoēō])/g, 'ḻ')
     .replace(/ö/g, 'o')
     .replace(/ä/g, 'a')
     .replace(/ù/g, 'u')
@@ -676,10 +665,14 @@ export function iastToDevanagari(rawInput: string): string {
  * (`U+11580..U+115B5`, `U+115B8..U+115DD`, and `U+0020` space), guaranteeing zero `.notdef` tofu boxes.
  */
 export function iastToSiddham(rawInput: string): string {
-  const input = normalizeForeignSanskritLoans(cleanEditorialIast(rawInput).toLowerCase());
+  const input = normalizeForeignSanskritLoans(cleanEditorialIast(rawInput).toLowerCase())
+    // Collapse numbered verse separators (`| 2 |`, `|| 2 ||`) to double-daṇḍa so dropping ASCII digits
+    // (absent from NotoSansSiddham cmap) never produces duplicated adjacent daṇḍas (`𑗂 𑗂`).
+    .replace(/\|{1,2}\s*\d+\s*\|{1,2}/g, ' || ');
   let out = '';
   let i = 0;
   let afterConsonant = false;
+  const hasSiddhamCarrier = () => out.length > 0 && !/[\s\u{115C2}\u{115C3}]$/u.test(out);
 
   while (i < input.length) {
     const prevChar = i === 0 ? ' ' : input[i - 1];
@@ -720,11 +713,23 @@ export function iastToSiddham(rawInput: string): string {
       continue;
     }
 
-    // Avagraha (silent elision in Siddhaṃ orthography)
+    // Avagraha (silent elision in Siddhaṃ orthography; if elided `a` directly precedes a combining
+    // modifier like `'ṃśukādyā` after whitespace, restore carrier `𑖀` so no orphaned dotted-circle appears)
     if (rest[0] === "'" || rest[0] === '’') {
       if (afterConsonant) {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
+      }
+      const afterAvagraha = rest.slice(1);
+      if (
+        !hasSiddhamCarrier() &&
+        (afterAvagraha.startsWith('m\u0310') ||
+          afterAvagraha[0] === 'ṃ' ||
+          afterAvagraha[0] === 'ṁ' ||
+          afterAvagraha[0] === 'ḥ' ||
+          afterAvagraha[0] === '\u0310')
+      ) {
+        out += SIDDHAM_INDEPENDENT_VOWELS.a;
       }
       i += 1;
       continue;
@@ -736,7 +741,9 @@ export function iastToSiddham(rawInput: string): string {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
       }
-      out += '𑖼';
+      if (hasSiddhamCarrier()) {
+        out += '𑖼';
+      }
       i += 1;
       continue;
     }
@@ -747,7 +754,9 @@ export function iastToSiddham(rawInput: string): string {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
       }
-      out += '𑖼';
+      if (hasSiddhamCarrier()) {
+        out += '𑖼';
+      }
       i += 2;
       continue;
     }
@@ -756,7 +765,9 @@ export function iastToSiddham(rawInput: string): string {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
       }
-      out += '𑖽';
+      if (hasSiddhamCarrier()) {
+        out += '𑖽';
+      }
       i += 1;
       continue;
     }
@@ -765,7 +776,9 @@ export function iastToSiddham(rawInput: string): string {
         out += SIDDHAM_VIRAMA;
         afterConsonant = false;
       }
-      out += '𑖾';
+      if (hasSiddhamCarrier()) {
+        out += '𑖾';
+      }
       i += 1;
       continue;
     }
@@ -863,22 +876,14 @@ export function iastToIpa(rawInput: string): string {
     }
 
     // Anusvāra (`ṃ`/`ṁ`):
-    // - Standalone labial bījas (`oṃ`, `hūṃ`, `huṃ`, `bhrūṃ`, `trūṃ`, `ṭrūṃ`, `drūṃ`) ALWAYS stay labial `[m]`.
-    // - Pāṇini 8.4.58 parasavarṇa applies strictly word-internally (never crossing whitespace/danda).
-    // - Word-internal `ṃ` before sibilants/spirants/semivowels nasalizes the preceding vowel (`[◌̃]`);
-    //   word-final `ṃ` at pause/boundary stays clean labial `[m]` (no redundant `[m̃]`).
+    // - Word-final `ṃ` (including standalone labial bījas `oṃ`, `hūṃ`, `bhrūṃ`, `trūṃ`) ALWAYS stays labial `[m]`.
+    // - Pāṇini 8.4.58 parasavarṇa applies strictly word-internally (including `oṃkāra` -> `[ŋ]`, `hūṃkāra` -> `[ŋ]`).
+    // - Word-internal `ṃ` before sibilants/spirants/semivowels nasalizes the preceding vowel (`[◌̃]`).
     if (rest[0] === 'ṃ' || rest[0] === 'ṁ') {
       const nextRawChar = input[i + 1];
       const isWordFinal = !nextRawChar || WORD_BOUNDARY_AFTER_RE.test(nextRawChar);
 
-      let wordStart = i;
-      while (wordStart > 0 && !WORD_BOUNDARY_BEFORE_RE.test(input[wordStart - 1])) {
-        wordStart--;
-      }
-      const wordBeforeM = input.slice(wordStart, i);
-      const isLabialBija = /^(?:o|hū|hu|bhrū|bhru|trū|ṭrū|drū)$/.test(wordBeforeM);
-
-      if (isWordFinal || isLabialBija) {
+      if (isWordFinal) {
         out += 'm';
       } else {
         const lookahead = rest.slice(1);
@@ -1000,7 +1005,7 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
       { iast: 'ka', devanagari: 'क', siddham: '𑖎', ipa: 'kɐ', tangTranslitZh: '迦', articulationPlaceZh: '喉/软腭', articulationMethodZh: '清不送气', bijaMeaningZh: '一切法作业不可得 (Kārya)' },
       { iast: 'kha', devanagari: 'ख', siddham: '𑖏', ipa: 'kʰɐ', tangTranslitZh: '佉', articulationPlaceZh: '喉/软腭', articulationMethodZh: '清送气 (Mahāprāṇa)', bijaMeaningZh: '一切法等虚空不可得 (Kha)' },
       { iast: 'ga', devanagari: 'ग', siddham: '𑖐', ipa: 'ɡɐ', tangTranslitZh: '誐', articulationPlaceZh: '喉/软腭', articulationMethodZh: '浊不送气 (Ghoṣavat)', bijaMeaningZh: '一切法行不可得 (Gati)' },
-      { iast: 'gha', devanagari: 'घ', siddham: '𑖑', ipa: 'ɡʱɐ', tangTranslitZh: '伽', articulationPlaceZh: '喉/软腭', articulationMethodZh: '浊送气 (気息音)', bijaMeaningZh: '一切法合集不可得 (Ghana)' },
+      { iast: 'gha', devanagari: 'घ', siddham: '𑖑', ipa: 'ɡʱɐ', tangTranslitZh: '伽', articulationPlaceZh: '喉/软腭', articulationMethodZh: '浊送气 (气息音)', bijaMeaningZh: '一切法合集不可得 (Ghana)' },
       { iast: 'ṅa', devanagari: 'ङ', siddham: '𑖒', ipa: 'ŋɐ', tangTranslitZh: '仰', articulationPlaceZh: '喉/软腭', articulationMethodZh: '鼻音 (Anunāsika)', bijaMeaningZh: '一切法支分不可得 (Aṅga)' },
     ],
   },
@@ -1023,7 +1028,7 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
     letters: [
       { iast: 'ṭa', devanagari: 'ट', siddham: '𑖘', ipa: 'ʈɐ', tangTranslitZh: '吒', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌清不送气', bijaMeaningZh: '一切法慢不可得 (Ṭaṅka)' },
       { iast: 'ṭha', devanagari: 'ठ', siddham: '𑖙', ipa: 'ʈʰɐ', tangTranslitZh: '侘', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌清送气', bijaMeaningZh: '一切法长养不可得 (Viṭhapana)' },
-      { iast: 'ḍa', devanagari: 'ड', siddham: '𑖚', ipa: 'ɖɐ', tangTranslitZh: '拏', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌浊不送气', bijaMeaningZh: '一切法怨对不可得 (Ḍamara)' },
+      { iast: 'ḍa', devanagari: 'ड', siddham: '𑖚', ipa: 'ɖɐ', tangTranslitZh: '荼/拏', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌浊不送气', bijaMeaningZh: '一切法怨对不可得 (Ḍamara)' },
       { iast: 'ḍha', devanagari: 'ढ', siddham: '𑖛', ipa: 'ɖʱɐ', tangTranslitZh: '茶', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌浊送气', bijaMeaningZh: '一切法执持不可得' },
       { iast: 'ṇa', devanagari: 'ण', siddham: '𑖜', ipa: 'ɳɐ', tangTranslitZh: '拏 (鼻)', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌鼻音', bijaMeaningZh: '一切法诤不可得 (Raṇa)' },
     ],
@@ -1047,15 +1052,15 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
     letters: [
       { iast: 'pa', devanagari: 'प', siddham: '𑖢', ipa: 'pɐ', tangTranslitZh: '波/钵', articulationPlaceZh: '双唇', articulationMethodZh: '唇清不送气', bijaMeaningZh: '一切法第一义谛不可得 (Paramārtha)' },
       { iast: 'pha', devanagari: 'फ', siddham: '𑖣', ipa: 'pʰɐ', tangTranslitZh: '颇/发', articulationPlaceZh: '双唇', articulationMethodZh: '唇清送气', bijaMeaningZh: '一切法不坚如聚沫 (Phena)' },
-      { iast: 'ba', devanagari: 'ब', siddham: '𑖤', ipa: 'bɐ', tangTranslitZh: '么/跋', articulationPlaceZh: '双唇', articulationMethodZh: '唇浊不送气', bijaMeaningZh: '一切法缚不可得 (Bandhana)' },
+      { iast: 'ba', devanagari: 'ब', siddham: '𑖤', ipa: 'bɐ', tangTranslitZh: '跋/婆', articulationPlaceZh: '双唇', articulationMethodZh: '唇浊不送气', bijaMeaningZh: '一切法缚不可得 (Bandhana)' },
       { iast: 'bha', devanagari: 'भ', siddham: '𑖥', ipa: 'bʱɐ', tangTranslitZh: '婆/薄', articulationPlaceZh: '双唇', articulationMethodZh: '唇浊送气', bijaMeaningZh: '一切法有不可得 (Bhava)' },
       { iast: 'ma', devanagari: 'म', siddham: '𑖦', ipa: 'mɐ', tangTranslitZh: '摩/莽', articulationPlaceZh: '双唇', articulationMethodZh: '唇鼻音', bijaMeaningZh: '一切法吾我不可得 (Mama)' },
     ],
   },
   {
-    vargaNameZh: '半元音与擦音遍口部 (也/奢字门)',
-    vargaNameSanskrit: 'Antaḥstha & Ūṣman',
-    placeZh: '硬腭 · 卷舌 · 齿 · 唇齿 · 声门',
+    vargaNameZh: '半元音、擦音与终结合字遍口部 (也/奢/乞洒字门)',
+    vargaNameSanskrit: 'Antaḥstha, Ūṣman & Kṣa',
+    placeZh: '硬腭 · 卷舌 · 齿 · 唇齿 · 声门 · 复辅音终结字',
     letters: [
       { iast: 'ya', devanagari: 'य', siddham: '𑖧', ipa: 'jɐ', tangTranslitZh: '野/耶', articulationPlaceZh: '硬腭', articulationMethodZh: '半元音 (Antaḥstha)', bijaMeaningZh: '一切法乘不可得 (Yāna)' },
       { iast: 'ra', devanagari: 'र', siddham: '𑖨', ipa: 'ɾɐ', tangTranslitZh: '啰 (弹舌)', articulationPlaceZh: '上颚闪音', articulationMethodZh: '半元音 · 唐注「转舌呼」', bijaMeaningZh: '一切法离诸尘染 (Rajas)' },
@@ -1065,6 +1070,7 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
       { iast: 'ṣa', devanagari: 'ष', siddham: '𑖬', ipa: 'ʂɐ', tangTranslitZh: '沙/瑟', articulationPlaceZh: '卷舌擦音', articulationMethodZh: '卷舌清擦音 (似汉语 sh)', bijaMeaningZh: '一切法性钝无执 (Ṣaḍ)' },
       { iast: 'sa', devanagari: 'स', siddham: '𑖭', ipa: 'sɐ', tangTranslitZh: '娑/萨', articulationPlaceZh: '齿擦音', articulationMethodZh: '舌尖清擦音 (似汉语 s)', bijaMeaningZh: '一切法一切谛不可得 (Satya)' },
       { iast: 'ha', devanagari: 'ह', siddham: '𑖮', ipa: 'ɦɐ', tangTranslitZh: '贺/诃', articulationPlaceZh: '喉浊擦音', articulationMethodZh: '带音喉擦音', bijaMeaningZh: '一切法因不可得 (Hetu)' },
+      { iast: 'kṣa', devanagari: 'क्ष', siddham: '𑖎𑖿𑖬', ipa: 'kʂɐ', tangTranslitZh: '乞洒/叉', articulationPlaceZh: '喉+卷舌复辅音', articulationMethodZh: '合体终结字母 (50音末字)', bijaMeaningZh: '一切法尽诸漏障究竟寂灭 (Kṣaya)' },
     ],
   },
 ];

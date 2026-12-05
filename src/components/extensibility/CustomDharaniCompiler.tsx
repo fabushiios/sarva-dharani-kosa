@@ -102,13 +102,13 @@ const PRESET_TEMPLATES: Array<{
     titleZh: '药师琉璃光如来灌顶真言',
     deityZh: '药师琉璃光如来 (Bhaiṣajyaguru)',
     iast: [
-      'namo bhagavate bhaiṣajyaguru vaidūryaprabharājāya |',
+      'namo bhagavate bhaiṣajyaguru vaiḍūryaprabharājāya |',
       'tathāgatāya arhate samyaksaṃbuddhāya |',
       'tadyathā |',
       'oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye bhaiṣajyasamudgate svāhā ||',
     ].join('\n'),
     translitZh: [
-      '南谟 薄伽伐帝 鞞杀社窭噜 薛琉璃钵喇婆喝啰阇也 |',
+      '南谟 薄伽伐帝 鞞杀社窭噜 薜琉璃钵喇婆喝啰阇也 |',
       '怛他揭多耶 阿啰喝帝 三藐三勃陀耶 |',
       '怛侄他 |',
       '唵 鞞杀逝 鞞杀逝 摩诃鞞杀社 三没揭帝 莎诃 ||',
@@ -575,10 +575,15 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
     });
 
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(lines.join('\n')).then(() => {
-        setCopiedSheet(true);
-        setTimeout(() => setCopiedSheet(false), 2200);
-      });
+      void navigator.clipboard
+        .writeText(lines.join('\n'))
+        .then(() => {
+          setCopiedSheet(true);
+          setTimeout(() => setCopiedSheet(false), 2200);
+        })
+        .catch(() => {
+          // Ignore clipboard denial cleanly
+        });
     }
   };
 
@@ -590,8 +595,10 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = 'sarva-dharani-local-drafts.json';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
   return (
@@ -652,16 +659,7 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
       </div>
 
       {/* Main Two-Column Compiler & Full-Dharani Audio Preview Grid */}
-      <form
-        onSubmit={handleSaveLocalDraft}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(min(100%, 330px), 420px) minmax(0, 1fr)',
-          gap: '1.25rem',
-          alignItems: 'start',
-        }}
-        className="two-col-grid"
-      >
+      <form onSubmit={handleSaveLocalDraft} className="compiler-workbench-grid">
         {/* Left Column: Sanskrit Input, Quick Diacritics, Optional Notes & Local Draft Save */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', minWidth: 0 }}>
           <div>
@@ -1067,13 +1065,19 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
           ) : (
             verseModels.map((m, vIdx) => {
               const isVersePlaying =
-                playbackState.isPlaying && playbackState.currentVerseIndex === vIdx;
+                playbackState.isPlaying && playbackState.currentVerseIndex === m.verse.index;
               const activeSylIdx = isVersePlaying ? playbackState.currentSyllableIndex : null;
+              const onSylKeyDown = (iast: string) => (e: React.KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onPlaySyllable(iast);
+                }
+              };
 
               return (
                 <div
                   key={m.verse.id}
-                  id={`compiler-verse-card-${vIdx}`}
+                  id={`compiler-verse-card-${m.verse.index}`}
                   className={`verse-card ${isVersePlaying ? 'playing' : ''}`}
                 >
                   <div className="verse-card-header">
@@ -1153,8 +1157,11 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                           <React.Fragment key={`sid-sw-${g.key}`}>
                             {g.dandaBefore && <span style={{ opacity: 0.6 }}>{g.dandaBefore === '||' ? '𑗃' : '𑗂'}</span>}
                             <span
+                              role="button"
+                              tabIndex={0}
                               className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                               onClick={() => onPlaySyllable(g.iast)}
+                              onKeyDown={onSylKeyDown(g.iast)}
                               title={`点击试听词块：${g.iast}`}
                             >
                               {g.siddham}
@@ -1186,8 +1193,11 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                             <React.Fragment key={`mod-syl-${syl.index}`}>
                               {syl.dandaBefore && <span style={{ opacity: 0.55 }}>{syl.dandaBefore}</span>}
                               <span
+                                role="button"
+                                tabIndex={0}
                                 className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                                 onClick={() => onPlaySyllable(syl.iast)}
+                                onKeyDown={onSylKeyDown(syl.iast)}
                                 title={`${syl.iast} → ${syl.modernZh}`}
                               >
                                 <PhoneticText text={syl.modernZh} />
@@ -1227,8 +1237,11 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                           <React.Fragment key={`deva-sw-${g.key}`}>
                             {g.dandaBefore && <span style={{ opacity: 0.6 }}>{g.dandaBefore === '||' ? '॥' : '।'}</span>}
                             <span
+                              role="button"
+                              tabIndex={0}
                               className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                               onClick={() => onPlaySyllable(g.iast)}
+                              onKeyDown={onSylKeyDown(g.iast)}
                               title={`点击试听：${g.iast}`}
                             >
                               {g.devanagari}
@@ -1259,8 +1272,11 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                           <React.Fragment key={`iast-syl-${syl.index}`}>
                             {syl.dandaBefore && <span style={{ opacity: 0.55 }}>{syl.dandaBefore}</span>}
                             <span
+                              role="button"
+                              tabIndex={0}
                               className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                               onClick={() => onPlaySyllable(syl.iast)}
+                              onKeyDown={onSylKeyDown(syl.iast)}
                               title={`点击单音节试听：${syl.iast}`}
                             >
                               {syl.iast}

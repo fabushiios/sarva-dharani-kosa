@@ -26,9 +26,11 @@ Exposes:
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import inspect
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -91,46 +93,46 @@ _BOOT_TS = time.time()
 
 
 class ChatMessage(BaseModel):
-    role: str
-    content: str
+    role: str = Field(max_length=32)
+    content: str = Field(max_length=16000)
 
 
 class RagPassageInput(BaseModel):
-    entryId: str | None = None
-    canonId: str | None = None
-    title: str = ""
-    badge: str | None = None
-    translator: str | None = None
-    snippet: str = ""
-    url: str | None = None
+    entryId: str | None = Field(default=None, max_length=256)
+    canonId: str | None = Field(default=None, max_length=128)
+    title: str = Field(default="", max_length=512)
+    badge: str | None = Field(default=None, max_length=256)
+    translator: str | None = Field(default=None, max_length=256)
+    snippet: str = Field(default="", max_length=4000)
+    url: str | None = Field(default=None, max_length=1024)
 
 
 class ActiveScriptureInput(BaseModel):
-    entryId: str | None = None
-    titleZh: str = ""
-    taishoNo: str | None = None
-    translatorZh: str | None = None
+    entryId: str | None = Field(default=None, max_length=256)
+    titleZh: str = Field(default="", max_length=512)
+    taishoNo: str | None = Field(default=None, max_length=128)
+    translatorZh: str | None = Field(default=None, max_length=256)
     hasDharani: bool = False
-    summarySnippet: str | None = None
-    originalExcerpt: str | None = None
+    summarySnippet: str | None = Field(default=None, max_length=2000)
+    originalExcerpt: str | None = Field(default=None, max_length=6000)
 
 
 class BuddhistQaRequest(BaseModel):
-    messages: list[ChatMessage] = Field(default_factory=list)
-    ragContext: list[RagPassageInput] = Field(default_factory=list)
+    messages: list[ChatMessage] = Field(default_factory=list, max_length=40)
+    ragContext: list[RagPassageInput] = Field(default_factory=list, max_length=16)
     activeScripture: ActiveScriptureInput | None = None
     enableServerRag: bool = True
     stream: bool = True
-    temperature: float = 0.25
-    maxTokens: int = 1024
+    temperature: float = Field(default=0.25, ge=0.0, le=1.5)
+    maxTokens: int = Field(default=1024, ge=16, le=2048)
 
 
 class OpenAiChatRequest(BaseModel):
-    model: str = PRIMARY_MODEL_ID
-    messages: list[ChatMessage]
+    model: str = Field(default=PRIMARY_MODEL_ID, max_length=256)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
     stream: bool = False
-    temperature: float = 0.25
-    max_tokens: int = 1024
+    temperature: float = Field(default=0.25, ge=0.0, le=1.5)
+    max_tokens: int = Field(default=1024, ge=16, le=2048)
 
 
 def _verify_auth(req: Request) -> None:
@@ -218,7 +220,7 @@ def _build_grounded_messages(
     chat_msgs: list[dict[str, str]] = [{"role": "system", "content": full_system}]
     for m in user_messages[-10:]:
         if m.role in ("user", "assistant") and m.content.strip():
-            chat_msgs.append({"role": m.role, "content": m.content.strip()})
+            chat_msgs.append({"role": m.role, "content": m.content.strip()[:8000]})
     return chat_msgs, citations
 
 
@@ -299,7 +301,77 @@ def _format_mitra_prompt(tokenizer: Any, messages: list[dict[str, str]]) -> str:
 
 def _strip_residual_think_tags(text: str) -> str:
     cleaned = re.sub(r"<think>[\s\S]*?</think>\s*", "", text)
+    cleaned = re.sub(r"<think>[\s\S]*$", "", cleaned)
     return cleaned.strip()
+
+
+_THINK_OPEN = "<think>"
+_THINK_CLOSE = "</think>"
+
+
+def _trailing_tag_prefix_len(text: str, tag: str) -> int:
+    max_len = min(len(text), len(tag) - 1)
+    for k in range(max_len, 0, -1):
+        if text.endswith(tag[:k]):
+            return k
+    return 0
+
+
+def _filter_think_stream(chunks: Iterator[str]) -> Iterator[str]:
+    """
+    Stateful streaming filter that removes `<think>...</think>` blocks even when
+    opening/closing tags are split across BPE tokens or arrive in the same chunk.
+    """
+    in_think = False
+    strip_leading_ws = False
+    buf = ""
+
+    for piece in chunks:
+        if not piece:
+            continue
+        buf += piece
+
+        while buf:
+            if in_think:
+                close_idx = buf.find(_THINK_CLOSE)
+                if close_idx != -1:
+                    buf = buf[close_idx + len(_THINK_CLOSE) :]
+                    in_think = False
+                    strip_leading_ws = True
+                    continue
+                keep = _trailing_tag_prefix_len(buf, _THINK_CLOSE)
+                buf = buf[-keep:] if keep else ""
+                break
+
+            if strip_leading_ws:
+                buf = buf.lstrip()
+                if not buf:
+                    break
+                strip_leading_ws = False
+
+            open_idx = buf.find(_THINK_OPEN)
+            if open_idx != -1:
+                if open_idx > 0:
+                    yield buf[:open_idx]
+                buf = buf[open_idx + len(_THINK_OPEN) :]
+                in_think = True
+                continue
+
+            keep = _trailing_tag_prefix_len(buf, _THINK_OPEN)
+            if keep:
+                emit = buf[:-keep]
+                buf = buf[-keep:]
+                if emit:
+                    yield emit
+                break
+
+            yield buf
+            buf = ""
+
+    if not in_think and buf:
+        out = buf.lstrip() if strip_leading_ws else buf
+        if out:
+            yield out
 
 
 def _stream_llamacpp_upstream(
@@ -326,21 +398,25 @@ def _stream_llamacpp_upstream(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        for raw_line in resp:
-            line = raw_line.decode("utf-8", errors="ignore").strip()
-            if not line.startswith("data:"):
-                continue
-            data_str = line[5:].strip()
-            if data_str == "[DONE]":
-                break
-            try:
-                chunk = json.loads(data_str)
-                delta = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content")
-                if delta:
-                    yield delta
-            except Exception:
-                continue
+
+    def _raw_deltas() -> Iterator[str]:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data_str)
+                    delta = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content")
+                    if delta:
+                        yield delta
+                except Exception:
+                    continue
+
+    yield from _filter_think_stream(_raw_deltas())
 
 
 @spaces.GPU(duration=65)
@@ -382,33 +458,39 @@ def generate_mitra_stream(
         "pad_token_id": tokenizer.eos_token_id,
     }
 
-    worker = threading.Thread(target=lambda: _run_torch_generate(model, gen_kwargs, torch), daemon=True)
+    gen_error: list[BaseException] = []
+    worker = threading.Thread(
+        target=_run_torch_generate,
+        args=(model, gen_kwargs, torch, streamer, gen_error),
+        daemon=True,
+    )
     worker.start()
 
-    in_think = False
-    buf = ""
-    for piece in streamer:
-        if not piece:
-            continue
-        buf += piece
-        if "<think>" in buf and "</think>" not in buf:
-            in_think = True
-            continue
-        if in_think:
-            if "</think>" in buf:
-                in_think = False
-                after = buf.split("</think>", 1)[1].lstrip()
-                buf = ""
-                if after:
-                    yield after
-            continue
-        yield piece
-        buf = ""
+    yield from _filter_think_stream(iter(streamer))
+    worker.join(timeout=5.0)
+    if gen_error:
+        raise gen_error[0]
 
 
-def _run_torch_generate(model: Any, gen_kwargs: dict[str, Any], torch_mod: Any) -> None:
-    with torch_mod.inference_mode():
-        model.generate(**gen_kwargs)
+def _run_torch_generate(
+    model: Any,
+    gen_kwargs: dict[str, Any],
+    torch_mod: Any,
+    streamer: Any = None,
+    error_sink: list[BaseException] | None = None,
+) -> None:
+    try:
+        with torch_mod.inference_mode():
+            model.generate(**gen_kwargs)
+    except BaseException as exc:  # noqa: BLE001
+        if error_sink is not None:
+            error_sink.append(exc)
+    finally:
+        if streamer is not None and hasattr(streamer, "end"):
+            try:
+                streamer.end()
+            except Exception:
+                pass
 
 
 @spaces.GPU(duration=65)
@@ -421,9 +503,50 @@ def generate_mitra_sync(
     return _strip_residual_think_tags("".join(chunks))
 
 
+def _ping_health_sync(health_url: str) -> None:
+    req = urllib.request.Request(
+        health_url,
+        headers={"User-Agent": "Sarva-Internal-SelfKeepAlive/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        resp.read()
+
+
+async def _internal_self_keepalive(health_url: str) -> None:
+    while True:
+        await asyncio.sleep(25 * 60)
+        try:
+            await asyncio.to_thread(_ping_health_sync, health_url)
+        except Exception:
+            pass
+
+
+@asynccontextmanager
+async def _qa_lifespan(_app: FastAPI):
+    # Pre-warm corpus index in a background daemon thread so first /api/qa/health is instant (0ms)
+    threading.Thread(target=GLOBAL_CORPUS_INDEX.ensure_loaded, daemon=True).start()
+
+    keepalive_task: asyncio.Task[None] | None = None
+    space_host = os.environ.get("SPACE_HOST", "").strip()
+    if space_host:
+        keepalive_task = asyncio.create_task(
+            _internal_self_keepalive(f"https://{space_host}/api/qa/health")
+        )
+    try:
+        yield
+    finally:
+        if keepalive_task is not None:
+            keepalive_task.cancel()
+            try:
+                await keepalive_task
+            except asyncio.CancelledError:
+                pass
+
+
 fastapi_app = FastAPI(
     title="Sarva-Dhāraṇī-Kośa · MITRA-Qwen3.5 Buddhist Sutra RAG API",
     version="1.0.0",
+    lifespan=_qa_lifespan,
 )
 
 fastapi_app.add_middleware(
@@ -433,30 +556,6 @@ fastapi_app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@fastapi_app.on_event("startup")
-async def _on_startup() -> None:
-    # Pre-warm corpus index in a background daemon thread so first /api/qa/health is instant (0ms)
-    threading.Thread(target=GLOBAL_CORPUS_INDEX.ensure_loaded, daemon=True).start()
-
-    # Optional in-container self keep-alive loop if SPACE_HOST is present
-    space_host = os.environ.get("SPACE_HOST", "").strip()
-    if space_host:
-        asyncio.create_task(_internal_self_keepalive(f"https://{space_host}/api/qa/health"))
-
-
-async def _internal_self_keepalive(health_url: str) -> None:
-    while True:
-        await asyncio.sleep(25 * 60)
-        try:
-            req = urllib.request.Request(
-                health_url,
-                headers={"User-Agent": "Sarva-Internal-SelfKeepAlive/1.0"},
-            )
-            urllib.request.urlopen(req, timeout=10).read()
-        except Exception:
-            pass
 
 
 @fastapi_app.api_route("/api/qa/health", methods=["GET", "HEAD"])
@@ -486,7 +585,7 @@ def api_qa_health() -> dict[str, Any]:
 
 @fastapi_app.get("/api/qa/search")
 def api_qa_search(
-    q: str = Query(default="", description="Query across 12 Databases, Dhāraṇīs, and CBETA 27 Collections"),
+    q: str = Query(default="", max_length=512, description="Query across 12 Databases, Dhāraṇīs, and CBETA 27 Collections"),
     top_k: int = Query(default=6, ge=1, le=15),
 ) -> JSONResponse:
     if not q.strip():
@@ -556,6 +655,8 @@ def api_qa_chat(req_body: BuddhistQaRequest, request: Request):
 @fastapi_app.post("/v1/chat/completions")
 def openai_compatible_chat(req_body: OpenAiChatRequest, request: Request):
     _verify_auth(request)
+    if not req_body.messages:
+        raise HTTPException(status_code=400, detail="messages must not be empty.")
     grounded_msgs, citations = _build_grounded_messages(
         user_messages=req_body.messages,
         frontend_rag=[],
@@ -640,7 +741,7 @@ with gr.Blocks(title="梵音宝典 · MITRA-Qwen3.5 佛经大模型问答 API") 
             lines=2,
         )
     with gr.Row():
-        rag_chk = gr.Checkbox(value=True, label="启用梵音宝典全藏经 + 12大国际梵典库 RAG 检索增强")
+        rag_chk = gr.Checkbox(value=True, label="启用梵音宝典全藏经 + 全球多语种权威梵典库 RAG 检索增强")
         temp_slider = gr.Slider(minimum=0.1, maximum=0.8, value=0.25, step=0.05, label="采样温度 (Temperature)")
     ask_btn = gr.Button("检索本库原典并生成解答 (MITRA-Qwen3.5-IT)", variant="primary")
     ans_md = gr.Markdown(label="模型回答")
@@ -653,26 +754,27 @@ with gr.Blocks(title="梵音宝典 · MITRA-Qwen3.5 佛经大模型问答 API") 
         api_name="ask_buddhist_sutra",
     )
 
-# Register `@spaces.GPU` with ZeroGPU broker on loopback 7861 while leaving 0.0.0.0:7860 for FastAPI + Gradio
-_prev_port = os.environ.get("GRADIO_SERVER_PORT")
-os.environ["GRADIO_SERVER_PORT"] = "7861"
-try:
-    _launch_kwargs: dict[str, Any] = {
-        "prevent_thread_lock": True,
-        "server_name": "127.0.0.1",
-        "server_port": 7861,
-        "quiet": True,
-        "show_error": False,
-        "allowed_paths": [tempfile.gettempdir()],
-    }
-    if "ssr_mode" in inspect.signature(demo.launch).parameters:
-        _launch_kwargs["ssr_mode"] = False
-    demo.launch(**_launch_kwargs)
-finally:
-    if _prev_port is None:
-        os.environ.pop("GRADIO_SERVER_PORT", None)
-    else:
-        os.environ["GRADIO_SERVER_PORT"] = _prev_port
+if os.environ.get("SARVA_QA_SKIP_GRADIO_LAUNCH") != "1":
+    # Register `@spaces.GPU` with ZeroGPU broker on loopback 7861 while leaving 0.0.0.0:7860 for FastAPI + Gradio
+    _prev_port = os.environ.get("GRADIO_SERVER_PORT")
+    os.environ["GRADIO_SERVER_PORT"] = "7861"
+    try:
+        _launch_kwargs: dict[str, Any] = {
+            "prevent_thread_lock": True,
+            "server_name": "127.0.0.1",
+            "server_port": 7861,
+            "quiet": True,
+            "show_error": False,
+            "allowed_paths": [tempfile.gettempdir()],
+        }
+        if "ssr_mode" in inspect.signature(demo.launch).parameters:
+            _launch_kwargs["ssr_mode"] = False
+        demo.launch(**_launch_kwargs)
+    finally:
+        if _prev_port is None:
+            os.environ.pop("GRADIO_SERVER_PORT", None)
+        else:
+            os.environ["GRADIO_SERVER_PORT"] = _prev_port
 
 _mount_kwargs: dict[str, Any] = {}
 if "ssr_mode" in inspect.signature(gr.mount_gradio_app).parameters:

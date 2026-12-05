@@ -878,8 +878,13 @@ export function loadScriptureTranslation(
   const syncVersion = explicitVersion ?? manifestCache?.version ?? null;
   const inFlightKey = `${syncVersion ?? ''}:${lang}:${canonId}`;
 
+  ensureScriptFontLoaded(lang);
+
   const memHit = translationMemoryCache.get(inFlightKey);
   if (memHit) {
+    // True LRU: promote hit to most-recently-used position
+    translationMemoryCache.delete(inFlightKey);
+    translationMemoryCache.set(inFlightKey, memHit);
     return Promise.resolve({ status: 'ready', data: memHit });
   }
 
@@ -1288,3 +1293,86 @@ export function detectDharaniHtmlLang(text: string, fallbackLang = 'zh-Hant'): s
   }
   return fallbackLang;
 }
+
+/**
+ * On-demand lazy Google Fonts stylesheet map for non-Latin translation scripts.
+ * Zero first-paint network overhead for default Chinese/Latin visitors; injects
+ * a deduplicated `<link rel="stylesheet">` with `display=swap` only when a user
+ * activates one of the 10 complex-shaping non-Latin scripts.
+ */
+const SCRIPT_FONT_SPECS: Partial<
+  Record<ScriptureLangCode, { key: string; href: string }>
+> = {
+  ar: {
+    key: 'arabic',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap',
+  },
+  bo: {
+    key: 'tibetan',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Tibetan:wght@400;600;700&display=swap',
+  },
+  th: {
+    key: 'thai',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap',
+  },
+  my: {
+    key: 'myanmar',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap',
+  },
+  si: {
+    key: 'sinhala',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap',
+  },
+  km: {
+    key: 'khmer',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600;700&display=swap',
+  },
+  lo: {
+    key: 'lao',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;600;700&display=swap',
+  },
+  hi: {
+    key: 'devanagari',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap',
+  },
+  ne: {
+    key: 'devanagari',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap',
+  },
+  ta: {
+    key: 'tamil',
+    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&display=swap',
+  },
+};
+
+const loadedScriptFontKeys = new Set<string>();
+
+export function ensureScriptFontLoaded(lang: ScriptureLangCode): boolean {
+  const spec = SCRIPT_FONT_SPECS[lang];
+  if (!spec) return false;
+  if (loadedScriptFontKeys.has(spec.key)) return false;
+  if (typeof document === 'undefined' || !document.head) return false;
+  try {
+    const existing = document.head.querySelector(
+      `link[data-sarva-script-font="${spec.key}"]`
+    );
+    if (existing) {
+      loadedScriptFontKeys.add(spec.key);
+      return false;
+    }
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = spec.href;
+    link.setAttribute('data-sarva-script-font', spec.key);
+    document.head.appendChild(link);
+    loadedScriptFontKeys.add(spec.key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function __resetScriptFontLoaderForTests(): void {
+  loadedScriptFontKeys.clear();
+}
+

@@ -79,79 +79,194 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Range, Accept',
 };
 
+const MAX_REDIRECT_HOPS = 5;
+const UPSTREAM_TIMEOUT_MS = 25_000;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function validateTargetUrl(rawUrlStr) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrlStr);
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid target URL' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, status: 400, error: `Disallowed URL protocol: ${parsed.protocol}` };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, status: 400, error: 'URL credentials are not allowed' };
+  }
+  if (
+    parsed.port &&
+    !((parsed.protocol === 'http:' && parsed.port === '80') ||
+      (parsed.protocol === 'https:' && parsed.port === '443'))
+  ) {
+    return { ok: false, status: 403, error: `Non-standard upstream port not allowed: ${parsed.port}` };
+  }
+  if (!ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return { ok: false, status: 403, error: `Upstream domain not allowed: ${parsed.hostname}` };
+  }
+  return { ok: true, url: parsed };
+}
+
 export async function onRequest(context) {
   const { request, params } = context;
+  const method = String(request.method || 'GET').toUpperCase();
 
-  if (request.method === 'OPTIONS') {
+  if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    return new Response(JSON.stringify({ error: `Method not allowed: ${method}` }), {
+      status: 405,
+      headers: {
+        ...CORS_HEADERS,
+        Allow: 'GET, HEAD, OPTIONS',
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+    });
   }
 
   const incomingUrl = new URL(request.url);
   let targetUrlStr = incomingUrl.searchParams.get('url') || '';
 
   if (!targetUrlStr) {
-    const pathSegments = Array.isArray(params.path)
+    const pathSegments = Array.isArray(params?.path)
       ? params.path.join('/')
-      : String(params.path || '');
+      : String(params?.path || incomingUrl.pathname.replace(/^\/source-proxy\/?/, ''));
     const protoMatch = pathSegments.match(/^(https?)\/(.+)$/i);
     if (protoMatch) {
       targetUrlStr = `${protoMatch[1].toLowerCase()}://${protoMatch[2]}${incomingUrl.search}`;
     }
   }
 
-  let parsedTarget;
-  try {
-    parsedTarget = new URL(targetUrlStr);
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid target URL' }), {
-      status: 400,
-      headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
-    });
-  }
-
-  if (!ALLOWED_HOSTS.has(parsedTarget.hostname.toLowerCase())) {
-    return new Response(
-      JSON.stringify({ error: `Upstream domain not allowed: ${parsedTarget.hostname}` }),
-      {
-        status: 403,
-        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
-      }
-    );
-  }
-
-  try {
-    const upstreamResp = await fetch(parsedTarget.toString(), {
-      method: 'GET',
-      redirect: 'follow',
+  const initialValidation = validateTargetUrl(targetUrlStr);
+  if (!initialValidation.ok) {
+    return new Response(JSON.stringify({ error: initialValidation.error }), {
+      status: initialValidation.status,
       headers: {
-        'User-Agent': 'SarvaDharaniKosa/2.0 (+https://huggingface.co/bhrum108)',
-        Accept: 'text/html,application/xhtml+xml,application/xml,application/json,text/plain,*/*',
-      },
-      cf: {
-        cacheEverything: true,
-        cacheTtl: 604800,
+        ...CORS_HEADERS,
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
+  }
+
+  const forwardHeaders = {
+    'User-Agent': 'SarvaDharaniKosa/2.0 (+https://huggingface.co/bhrum108)',
+    Accept: 'text/html,application/xhtml+xml,application/xml,application/json,text/plain,*/*',
+  };
+  const rangeVal = request.headers?.get?.('range');
+  if (rangeVal) {
+    forwardHeaders.Range = rangeVal;
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS) : null;
+
+  try {
+    let currentUrl = initialValidation.url;
+    let upstreamResp = null;
+
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      upstreamResp = await fetch(currentUrl.toString(), {
+        method,
+        redirect: 'manual',
+        headers: forwardHeaders,
+        signal: controller?.signal,
+        cf: {
+          cacheEverything: true,
+          cacheTtl: 604800,
+          cacheTtlByStatus: {
+            '200-299': 604800,
+            '404': 0,
+            '500-599': 0,
+          },
+        },
+      });
+
+      if (!REDIRECT_STATUSES.has(upstreamResp.status)) {
+        break;
+      }
+
+      const location = upstreamResp.headers.get('location');
+      if (!location) {
+        break;
+      }
+
+      if (hop === MAX_REDIRECT_HOPS) {
+        return new Response(JSON.stringify({ error: 'Too many upstream redirects' }), {
+          status: 502,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+
+      let nextResolved;
+      try {
+        nextResolved = new URL(location, currentUrl).toString();
+      } catch {
+        return new Response(JSON.stringify({ error: 'Invalid upstream redirect location' }), {
+          status: 502,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+
+      const hopValidation = validateTargetUrl(nextResolved);
+      if (!hopValidation.ok) {
+        return new Response(
+          JSON.stringify({ error: `Redirect target blocked: ${hopValidation.error}` }),
+          {
+            status: 403,
+            headers: {
+              ...CORS_HEADERS,
+              'Content-Type': 'application/json; charset=utf-8',
+              'X-Content-Type-Options': 'nosniff',
+            },
+          }
+        );
+      }
+      currentUrl = hopValidation.url;
+    }
 
     const respHeaders = new Headers(upstreamResp.headers);
+    respHeaders.delete('set-cookie');
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       respHeaders.set(k, v);
     }
+    respHeaders.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    respHeaders.set('X-Content-Type-Options', 'nosniff');
     if (upstreamResp.ok) {
       respHeaders.set('Cache-Control', 'public, max-age=604800');
     }
 
-    return new Response(upstreamResp.body, {
+    const respBody =
+      method === 'HEAD' || upstreamResp.status === 204 || upstreamResp.status === 304
+        ? null
+        : upstreamResp.body;
+
+    return new Response(respBody, {
       status: upstreamResp.status,
       headers: respHeaders,
     });
-  } catch (err) {
-    return new Response(
-      JSON.stringify({ error: `Source Proxy Error: ${String(err)}` }),
-      {
-        status: 502,
-        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
-      }
-    );
+  } catch {
+    return new Response(JSON.stringify({ error: 'Source Proxy Error: upstream unreachable' }), {
+      status: 502,
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }

@@ -48,17 +48,20 @@ interface CanonSearchBucketDoc {
 
 async function gunzipJson<T>(resp: Response): Promise<T> {
   const ct = (resp.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html')) {
+  if (ct.includes('text/html') || ct.includes('application/xhtml')) {
     throw new Error('Received SPA HTML fallback instead of canon JSON/gzip');
   }
   const buf = new Uint8Array(await resp.arrayBuffer());
   if (buf.length < 2) throw new Error('Empty canon payload');
   if (!(buf[0] === 0x1f && buf[1] === 0x8b)) {
     const rawStr = new TextDecoder().decode(buf);
-    if (rawStr.trimStart().startsWith('<!DOCTYPE') || rawStr.trimStart().startsWith('<html')) {
+    if (/^<!doctype\s+html\b|^<html\b/i.test(rawStr.trimStart())) {
       throw new Error('HTML fallback');
     }
     return JSON.parse(rawStr) as T;
+  }
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream("gzip") is unavailable in this environment');
   }
   const ds = new DecompressionStream('gzip');
   const stream = new Blob([buf]).stream().pipeThrough(ds);
@@ -145,7 +148,7 @@ export function loadCanonText(
     const col = item.collection || (item.id.match(/^[A-Z]+/) || ['T'])[0];
     p = fetchGz<CanonTextFile>(`cbeta/${col}/${item.id}.json.gz`)
       .catch(async () => {
-        const vol = (item.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
+        const vol = (item.id.match(/^([A-Z]{1,3}\d{2,3})n/) || ['', ''])[1];
         const rawUrl = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${col}/${vol}/${item.id}.xml`;
         const live = await fetchAndParseCbetaXmlLive(item.id, vol, rawUrl);
         const KIND = { head: 'h', text: 't', dharani: 'd' } as const;
@@ -427,7 +430,7 @@ export async function searchCanonFullText(
           catalogById.get(d.id) || {
             id: d.id,
             collection: d.col,
-            vol: (d.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1],
+            vol: (d.id.match(/^([A-Z]{1,3}\d{2,3})n/) || ['', ''])[1],
             title: d.title,
             byline: d.byline,
             chars: d.sample.length,
@@ -483,7 +486,7 @@ export function buildReaderEntryFromCanonItem(
   _existingEntries: DharaniEntry[] = []
 ): DharaniEntry {
   const colNameZh = CBETA_COLLECTION_ZH[item.collection] || item.collection;
-  const vol = item.vol || (item.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', item.collection])[1];
+  const vol = item.vol || (item.id.match(/^([A-Z]{1,3}\d{2,3})n/) || ['', item.collection])[1];
   const xmlUrl = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${item.collection}/${vol}/${item.id}.xml`;
   const onlineUrl = `https://cbetaonline.dila.edu.tw/zh/${item.id}`;
 

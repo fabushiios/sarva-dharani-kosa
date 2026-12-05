@@ -6591,7 +6591,7 @@ export const AUTHORITATIVE_CBETA_RECORDS: CbetaDharaniRecord[] = [
           "SD-A444",
           "SD-A642"
         ],
-        "siddham": "𑖎𑖲",
+        "siddham": "𑖎𑖲𑖨𑖲",
         "iast": "kuru",
         "zh": "俱嚧",
         "tangPronunciationNote": "",
@@ -6642,7 +6642,7 @@ export const AUTHORITATIVE_CBETA_RECORDS: CbetaDharaniRecord[] = [
           "SD-E0C1",
           "SD-A642"
         ],
-        "siddham": "𑖠𑗜",
+        "siddham": "𑖠𑗜𑖨𑖲",
         "iast": "dhuru",
         "zh": "度嚧",
         "tangPronunciationNote": "",
@@ -7014,7 +7014,7 @@ export const AUTHORITATIVE_CBETA_RECORDS: CbetaDharaniRecord[] = [
           "SD-A47E",
           "SD-CA6E"
         ],
-        "siddham": "𑖓𑖰",
+        "siddham": "𑖓𑖰𑖡𑖿𑖟",
         "iast": "cinda",
         "zh": "室那",
         "tangPronunciationNote": "",
@@ -7165,7 +7165,7 @@ export const AUTHORITATIVE_CBETA_RECORDS: CbetaDharaniRecord[] = [
           "SD-E0AA",
           "SD-A642"
         ],
-        "siddham": "𑖮𑗜",
+        "siddham": "𑖮𑗜𑖨𑖲",
         "iast": "huru",
         "zh": "呼嚧",
         "tangPronunciationNote": "",
@@ -7216,7 +7216,7 @@ export const AUTHORITATIVE_CBETA_RECORDS: CbetaDharaniRecord[] = [
           "SD-E0AA",
           "SD-A642"
         ],
-        "siddham": "𑖮𑗜",
+        "siddham": "𑖮𑗜𑖨𑖲",
         "iast": "huru",
         "zh": "呼嚧",
         "tangPronunciationNote": "",
@@ -7319,7 +7319,7 @@ export const AUTHORITATIVE_CBETA_RECORDS: CbetaDharaniRecord[] = [
           "SD-E0BC",
           "SD-A642"
         ],
-        "siddham": "𑖭𑗜",
+        "siddham": "𑖭𑗜𑖨𑖲",
         "iast": "suru",
         "zh": "蘇嚧",
         "tangPronunciationNote": "",

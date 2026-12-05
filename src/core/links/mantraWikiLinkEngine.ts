@@ -554,8 +554,9 @@ function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> 
 
 function sliceIastPreview(entry: DharaniEntry): string {
   const first = entry.verses[0]?.iast?.trim() || entry.titleSanskritIast || '';
-  if (first.length <= 68) return first;
-  return `${first.slice(0, 68)}…`;
+  const cps = Array.from(first);
+  if (cps.length <= 68) return first;
+  return `${cps.slice(0, 68).join('')}…`;
 }
 
 function getOrBuildSanskritLinkIndex(allEntries: DharaniEntry[]): SanskritLinkIndex {

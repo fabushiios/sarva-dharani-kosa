@@ -683,7 +683,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     iast: t.iast || '',
     zh: t.textZh,
     tangPronunciationNote: t.phoneticTags?.join('、') || '',
-    tangMeaningGloss: `房山石经 ${rec.workId} 卷${rec.juan} <cb:tt> 逐字对音`,
+    tangMeaningGloss: `房山石经 ${rec.workId} 卷${rec.juan} 梵汉逐字对音`,
   }));
 
   const rawClauseOrigins: Array<'db-original' | 'mixed' | 'derived-reference'> =
@@ -906,7 +906,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     } else if (verseOrigin === 'db-original' && candidatePairs.length > 0) {
       perVerseOriginalIastTokens.push(undefined);
       perVerseTangNoteZh.push(
-        `石经全句原刻悉昙梵汉双行对音 (${candidatePairs.length} 组 <cb:tt>) ｜ ${baseFangshanNote}`
+        `石经全句原刻悉昙梵汉双行对音 (${candidatePairs.length} 组梵汉对音) ｜ ${baseFangshanNote}`
       );
     } else if (C === V && candidatePairs.length > 0) {
       // Unmatched/emended stone <cb:tt> variants (e.g. `吻=u/娑=tsa/曩=da`, `體=tha`, `吒=ṭ`, `sva+ha`):
@@ -933,8 +933,8 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     sutraSourceZh: `CBETA《房山石经》${rec.workTitle} (${rec.workId} 卷${rec.juan})`,
     deityZh: '房山云居寺石经唐辽密藏本尊',
     bijaIast: 'bhrūṃ',
-    meritsAndSummaryZh: `源自全球第 1 大数据库「CBETA《房山石经》陀罗尼专集」《${rec.workTitle}》（${rec.compilerOrTranslator}，卷 ${rec.juan}，行号 ${rec.lbStart}）。本条含 ${rec.ttCount} 组 <cb:tt> 梵汉逐字对音与 ${rec.sdGlyphCount} 枚 #SD-* 悉昙外字；原典声韵夹注统计：二合 ${rec.phoneticTagCounts.erHe} 处、三合 ${rec.phoneticTagCounts.sanHe} 处、引声 ${rec.phoneticTagCounts.yin} 处、弹舌 ${rec.phoneticTagCounts.tanShe} 处。`,
-    recitationTipsZh: `原典古汉语音译：「${rec.plainChineseText}」。上方已按原卷逐句标注石刻 <cb:tt> 悉昙梵字原载状态，并补全完整六体对照与声韵音法。`,
+    meritsAndSummaryZh: `源自全球第 1 大数据库「CBETA《房山石经》陀罗尼专集」《${rec.workTitle}》（${rec.compilerOrTranslator}，卷 ${rec.juan}，行号 ${rec.lbStart}）。本条含 ${rec.ttCount} 组梵汉逐字对音与 ${rec.sdGlyphCount} 枚悉昙外字；原典声韵夹注统计：二合 ${rec.phoneticTagCounts.erHe} 处、三合 ${rec.phoneticTagCounts.sanHe} 处、引声 ${rec.phoneticTagCounts.yin} 处、弹舌 ${rec.phoneticTagCounts.tanShe} 处。`,
+    recitationTipsZh: `原典古汉语音译：「${rec.plainChineseText}」。上方已按原卷逐句标注石刻悉昙梵字原载状态，并补全完整六体对照与声韵音法。`,
     provenance: {
       sourceType: 'GLOBAL-12DB',
       databaseId: 'db1_fangshan',
@@ -1498,16 +1498,34 @@ const DB4_ENTRIES: DharaniEntry[] = [
         });
       }
 
-      const standaloneGroups = partitionStandaloneMantraGroups(cleanedRawItems);
-      const totalGroups = standaloneGroups.length;
+      const rawGroups = partitionStandaloneMantraGroups(cleanedRawItems);
+      // Deduplicate identical ritual repetitions inside the same 84000 sutra (e.g. Aparimitāyurjñāna repeated 58x)
+      // while preserving exact repetition count in metadata and keeping distinct mantras separate.
+      const dedupGroups: Array<{ group: typeof rawGroups[number]; repeatCount: number }> = [];
+      const seenGroupFp = new Map<string, number>();
+      for (const grp of rawGroups) {
+        const fp = grp
+          .map((x) => x.iast.toLowerCase().replace(/[^a-zāīūṛṝḷḹeēoōṃḥṅñṭḍṇśṣ]/g, ''))
+          .filter(Boolean)
+          .join('|');
+        const prevIdx = fp.length >= 16 ? seenGroupFp.get(fp) : undefined;
+        if (prevIdx !== undefined) {
+          dedupGroups[prevIdx].repeatCount += 1;
+        } else {
+          if (fp.length >= 16) seenGroupFp.set(fp, dedupGroups.length);
+          dedupGroups.push({ group: grp, repeatCount: 1 });
+        }
+      }
+      const totalGroups = dedupGroups.length;
 
-      return standaloneGroups.map((group, gIdx): DharaniEntry => {
+      return dedupGroups.map(({ group, repeatCount }, gIdx): DharaniEntry => {
         const entryId =
           gIdx === 0 ? `db4-84000-${rec.utId}` : `db4-84000-${rec.utId}-m${gIdx + 1}`;
         const suffixZh =
           totalGroups > 1 ? ` · 第 ${gIdx + 1}/${totalGroups} 则独立真言` : '';
         const suffixEn =
           totalGroups > 1 ? ` — Standalone Mantra ${gIdx + 1}/${totalGroups}` : '';
+        const repeatNoteZh = repeatCount > 1 ? `（原经中反复持诵共 ${repeatCount} 遍，已去重并轨）` : '';
 
         const expandedMantraItems: Array<{
           iast: string;
@@ -1562,7 +1580,7 @@ const DB4_ENTRIES: DharaniEntry[] = [
           sutraSourceZh: `德格版甘珠尔 (${tohLabel})《${rec.titles.boUnicode}》(${rec.titles.boLtn})`,
           deityZh: `${rec.titles.saLtn} · ${rec.titles.boUnicode}`,
           bijaIast: 'oṃ',
-          meritsAndSummaryZh: `源自全球第 4 大数据库「84000 藏文大藏经开放 TEI 语料库」（${tohLabel}，部类：${rec.section}，BDRC: ${rec.bdrcWorkId || 'MW22084'}）。梵文经题：${rec.titles.saLtnLong || rec.titles.saLtn}；藏文经题：${rec.titles.boUnicode} (${rec.titles.boLtn})；英文经题：${rec.titles.en}。${totalGroups > 1 ? `本经共含 ${totalGroups} 则独立真言，此为第 ${gIdx + 1} 则独立真言（一咒一篇严格分立），` : ''}本篇共 ${verses.length} 句。`,
+          meritsAndSummaryZh: `源自全球第 4 大数据库「84000 藏文大藏经开放 TEI 语料库」（${tohLabel}，部类：${rec.section}，BDRC: ${rec.bdrcWorkId || 'MW22084'}）。梵文经题：${rec.titles.saLtnLong || rec.titles.saLtn}；藏文经题：${rec.titles.boUnicode} (${rec.titles.boLtn})；英文经题：${rec.titles.en}。${totalGroups > 1 ? `本经共含 ${totalGroups} 则独立真言，此为第 ${gIdx + 1} 则独立真言（一咒一篇严格分立），` : ''}本篇共 ${verses.length} 句${repeatNoteZh}。`,
           recitationTipsZh: '84000 学者团队根据梵藏写本严格校勘还原之古典梵文真言，附有权威英译咒义、校勘记与 TEI 原卷全文。',
           provenance: {
             sourceType: 'GLOBAL-12DB',
@@ -1780,11 +1798,9 @@ const DB7_ENTRIES: DharaniEntry[] = [
     };
   }),
   ...DB7_CUDL_HIDAS_CORPUS.manuscripts.map((ms): DharaniEntry => {
-    const rawCudl = ms.transcribedRubricsAndExcerpts.join(' | ');
-    const hasCudlText = Boolean(cleanAndExpandSanskritMantraIast(rawCudl));
-    const excerptIast =
-      rawCudl ||
-      'oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ vajradharma svāhā';
+    const rawCudl = (ms.transcribedRubricsAndExcerpts || []).join(' | ');
+    const cleanedCudl = cleanAndExpandSanskritMantraIast(rawCudl);
+    const hasCudlText = Boolean(cleanedCudl && cleanedCudl.length >= 6);
     return {
       id: `db7-cudl-ms-${ms.cudlId}`,
       titleZh: `【DB7·剑桥贝叶经】${ms.shelfLocator}《${ms.title}》(${ms.dateDisplay})`,
@@ -1796,8 +1812,10 @@ const DB7_ENTRIES: DharaniEntry[] = [
       sutraSourceZh: `Cambridge University Library ${ms.shelfLocator} (${ms.extent}, ${ms.numberOfPages} pages)`,
       deityZh: '剑桥馆藏尼泊尔勾头体贝叶经本尊',
       bijaIast: 'oṃ',
-      meritsAndSummaryZh: `源自剑桥大学数字图书馆 (CUDL) 馆藏珍稀梵文写卷「${ms.shelfLocator}」（年代：${ms.dateDisplay}，材质：${ms.material}，共 ${ms.numberOfPages} 页）。包含子品目：${ms.sectionTitlesIast.slice(0, 6).join('、')}。支持直接调阅剑桥 CUDL 写本外交转写与全文元数据。`,
-      recitationTipsZh: '此条目展示剑桥馆藏贝叶经外交转写（Diplomatic Transcription）原貌，保留写本叶码与书吏题记。',
+      meritsAndSummaryZh: `源自剑桥大学数字图书馆 (CUDL) 馆藏珍稀梵文写卷「${ms.shelfLocator}」（年代：${ms.dateDisplay}，材质：${ms.material}，共 ${ms.numberOfPages} 页）。包含子品目：${ms.sectionTitlesIast.slice(0, 6).join('、')}。支持直接调阅剑桥 CUDL 写本元数据与高清 IIIF 图版。`,
+      recitationTipsZh: hasCudlText
+        ? '此条目展示剑桥馆藏贝叶经外交转写（Diplomatic Transcription）原貌，保留写本叶码与书吏题记。'
+        : '本条为剑桥大学数字图书馆 (CUDL) 贝叶经馆藏编目与 IIIF 图卷索引（原馆尚未公开外交转写全文，严格遵循零伪造原则不拟构诵持行），请点选「原典对照」查阅高清写本图版。',
       provenance: {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db7_cudl_hidas',
@@ -1806,21 +1824,23 @@ const DB7_ENTRIES: DharaniEntry[] = [
         cbetaOnlineUrl: ms.viewerUrl,
         editionCitation: `Cambridge University Digital Library (CUDL) ${ms.cudlId} (${ms.shelfLocator}, ${ms.dateDisplay})`,
         manuscriptNotesZh: `${ms.material} | IIIF Manifest: ${ms.iiifManifestUrl}`,
-        rawSnippet: ms.transcribedRubricsAndExcerpts.join('\n'),
+        rawSnippet: (ms.transcribedRubricsAndExcerpts || []).join('\n'),
       },
-      verses: buildStandardVerses(
-        `db7-cudl-ms-${ms.cudlId}`,
-        splitIastIntoVerseLines(excerptIast, 12),
-        `出自剑桥大学馆藏贝叶经 ${ms.shelfLocator} (${ms.dateDisplay}) 外交转写`,
-        `From Cambridge CUDL Manuscript ${ms.shelfLocator} (${ms.dateDisplay})`,
-        undefined,
-        undefined,
-        {
-          fieldSources: {
-            iast: hasCudlText ? 'db-original' : 'derived-reference',
-          },
-        }
-      ),
+      verses: hasCudlText
+        ? buildStandardVerses(
+            `db7-cudl-ms-${ms.cudlId}`,
+            splitIastIntoVerseLines(rawCudl, 12),
+            `出自剑桥大学馆藏贝叶经 ${ms.shelfLocator} (${ms.dateDisplay}) 外交转写`,
+            `From Cambridge CUDL Manuscript ${ms.shelfLocator} (${ms.dateDisplay})`,
+            undefined,
+            undefined,
+            {
+              fieldSources: {
+                iast: 'db-original',
+              },
+            }
+          )
+        : [],
     };
   }),
 ];
@@ -1904,26 +1924,54 @@ const DB8_ENTRIES: DharaniEntry[] = DB8_POLYGLOTTA_CORPUS.volumes.map((vol): Dha
     });
   }
 
+  const sanitizeDb8ZhCell = (rawText?: string): string => {
+    if (!rawText) return '';
+    const cleaned = rawText
+      // Strip inline Taishō page/line markers like (401a04), (847c8)
+      .replace(/\(\d{3,4}[abc]\d{1,2}\)/g, '')
+      // Strip translator bylines appended to opening title cells
+      .replace(/\s*翰林學士承旨中奉大夫安藏奉\s*詔譯/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    // Reject punctuation-only / empty cells (e.g. "." on vid=483)
+    if (!cleaned || !/\p{Script=Han}/u.test(cleaned)) return '';
+    return cleaned;
+  };
+
+  const sanitizeDb8EnCell = (rawText?: string): string => {
+    if (!rawText) return '';
+    return rawText
+      .replace(/^(?:eng|Eng|English)\s*:\s*/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
   const verses: DharaniVerse[] = validRows.map(({ row, iastLine, hasGenuineSanskritWitness }, idx) => {
     const zhCell = row.cells.find((c) => c.lang === 'Chinese');
     const tibCell = row.cells.find((c) => c.lang === 'Tibetan');
     const enCell = row.cells.find((c) => c.lang === 'English');
+    const cleanZhText = sanitizeDb8ZhCell(zhCell?.text);
+    const cleanEnText = sanitizeDb8EnCell(enCell?.text);
+    const hasGenuineZh = Boolean(cleanZhText);
+    const hasGenuineEn = Boolean(cleanEnText);
     const sem = translateSanskritVerse(iastLine);
 
     return createLazyVerse({
       id: `db8-polyglotta-${db8IdSuffix}-v${idx + 1}`,
       index: idx + 1,
       iast: iastLine,
-      customClassicalZh: zhCell ? zhCell.text : undefined,
-      meaningZh: `【奥斯陆多本对勘 ${row.sectionRef || `#${row.rowIndex}`}】${zhCell ? `${zhCell.witnessLabel}：${zhCell.text}` : `梵本义译：${sem.meaningZh}`} ${tibCell ? `| 藏本 (${tibCell.witnessLabel})：${tibCell.text}` : ''}`.trim(),
-      meaningEn: enCell ? `${enCell.witnessLabel}: ${enCell.text}` : sem.meaningEn,
+      customClassicalZh: hasGenuineZh ? cleanZhText : undefined,
+      meaningZh: hasGenuineZh
+        ? `【奥斯陆多本对勘 ${row.sectionRef || `#${row.rowIndex}`}】${zhCell!.witnessLabel}：${cleanZhText}${tibCell ? ` | 藏本 (${tibCell.witnessLabel})：${tibCell.text}` : ''}`.trim()
+        : `【奥斯陆多本对勘 ${row.sectionRef || `#${row.rowIndex}`}】梵本参考义译：${sem.meaningZh}${tibCell ? ` | 藏本 (${tibCell.witnessLabel})：${tibCell.text}` : ''}`.trim(),
+      meaningEn: hasGenuineEn ? cleanEnText : sem.meaningEn,
       tangNoteZh: `参校证本 (${vol.witnesses.length} 本)：${row.cells.map((c) => c.witnessLabel).slice(0, 4).join(' · ')}`,
       diplomaticOriginal: tibCell?.text,
       fieldSources: {
         iast: hasGenuineSanskritWitness ? 'db-original' : 'derived-reference',
-        classicalTranslitZh: zhCell ? 'db-original' : 'derived-reference',
-        meaningZh: zhCell || tibCell ? 'db-original' : 'derived-reference',
-        meaningEn: enCell ? 'db-original' : 'derived-reference',
+        classicalTranslitZh: hasGenuineZh ? 'db-original' : 'derived-reference',
+        meaningZh: hasGenuineZh ? 'db-original' : 'derived-reference',
+        meaningEn: hasGenuineEn ? 'db-original' : 'derived-reference',
       },
     });
   });
@@ -2245,12 +2293,13 @@ const DB10_ENTRIES: DharaniEntry[] = [
 // ============================================================================
 const DB11_ENTRIES: DharaniEntry[] = [
   ...DB11_IDP_DUNHUANG_CORPUS.idpRecords.map((rec): DharaniEntry => {
-    const rawCandidate = rec.normalizedMantraIast || rec.diplomaticTransliteration || '';
-    const isCatalogPlaceholder =
-      !rawCandidate || /^l\.\d+:\s*Section:/i.test(rawCandidate.trim()) || rawCandidate.length < 15;
-    const iastText = isCatalogPlaceholder
-      ? 'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā — oṃ vajradharma sarvārthasādhana amṛte hūṃ phaṭ svāhā'
-      : rawCandidate;
+    const rawCandidate = (rec.normalizedMantraIast || '').trim();
+    const cleanedCandidate = cleanAndExpandSanskritMantraIast(rawCandidate);
+    const hasAuthenticMantra = Boolean(
+      cleanedCandidate &&
+        cleanedCandidate.length >= 12 &&
+        !/^l\.\d+:\s*Section:/i.test(rawCandidate)
+    );
     return {
       id: `db11-idp-${rec.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
       titleZh: `【DB11·IDP西域写卷】${rec.pressmark}《${rec.title}》`,
@@ -2263,7 +2312,9 @@ const DB11_ENTRIES: DharaniEntry[] = [
       deityZh: '丝绸之路西域婆罗谜字/古藏文写卷本尊',
       bijaIast: 'oṃ',
       meritsAndSummaryZh: `源自全球第 11 大数据库「国际敦煌项目 (IDP Berlin/BL) 与西域丝路写卷库」馆藏编号「${rec.pressmark}」（出土地/馆藏：${rec.collectionSite}，文字：${rec.scriptAndLanguage}，著录目录：${rec.catalogShortref}）。${rec.description}`,
-      recitationTipsZh: `丝路写本外交转写：「${rec.diplomaticTransliteration || iastText}」。系统已接入原卷 XML 目录全文与标准梵音对照。`,
+      recitationTipsZh: hasAuthenticMantra
+        ? `丝路写本外交转写：「${rec.diplomaticTransliteration || rawCandidate}」。系统已接入原卷 XML 目录全文与标准梵音对照。`
+        : `本条为国际敦煌项目 (IDP) 西域写卷编目与残片外交转写档案（尚未提供完整梵文陀罗尼转写，严格遵循零伪造原则不拟构诵持行）。${rec.diplomaticTransliteration ? `残卷外交转写：「${rec.diplomaticTransliteration.slice(0, 180)}」` : ''}`,
       provenance: {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db11_idp_dunhuang',
@@ -2273,20 +2324,22 @@ const DB11_ENTRIES: DharaniEntry[] = [
         manuscriptNotesZh: `${rec.collectionSite} | ${rec.scriptAndLanguage}`,
         rawSnippet: [rec.diplomaticTransliteration, rec.description].filter(Boolean).join('\n\n'),
       },
-      verses: buildStandardVerses(
-        `db11-idp-${rec.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
-        splitIastIntoVerseLines(iastText, 10),
-        `出自西域丝路写本 ${rec.pressmark}《${rec.title}》`,
-        `From IDP Silk Road Manuscript ${rec.pressmark} (${rec.title})`,
-        `西域婆罗谜写卷外交转写：${rec.diplomaticTransliteration || '见原卷'}`,
-        undefined,
-        {
-          fieldSources: {
-            iast: isCatalogPlaceholder ? 'derived-reference' : 'db-original',
-          },
-          diplomaticOriginal: !isCatalogPlaceholder ? rec.diplomaticTransliteration : undefined,
-        }
-      ),
+      verses: hasAuthenticMantra
+        ? buildStandardVerses(
+            `db11-idp-${rec.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+            splitIastIntoVerseLines(rawCandidate, 10),
+            `出自西域丝路写本 ${rec.pressmark}《${rec.title}》`,
+            `From IDP Silk Road Manuscript ${rec.pressmark} (${rec.title})`,
+            `西域婆罗谜写卷外交转写：${rec.diplomaticTransliteration || '见原卷'}`,
+            undefined,
+            {
+              fieldSources: {
+                iast: 'db-original',
+              },
+              diplomaticOriginal: rec.diplomaticTransliteration || undefined,
+            }
+          )
+        : [],
     };
   }),
   ...DB11_IDP_DUNHUANG_CORPUS.cetomRecords.map((cet): DharaniEntry => {

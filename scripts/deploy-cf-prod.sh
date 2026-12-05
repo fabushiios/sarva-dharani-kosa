@@ -36,6 +36,7 @@ echo "=== [1/3] 生成云端语料分片与检索索引 ==="
 if [ ! -d "node_modules" ]; then
   npm ci
 fi
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=6144}"
 npx tsx scripts/build_cloud_corpus_shards.ts
 
 echo "=== [2/3] 构建 Cloudflare Pages 正式版前端包 (dist/) ==="
@@ -43,8 +44,17 @@ VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" \
 VITE_HF_TTS_API_URL="${HF_TTS_API_URL}" \
 npm run build
 
-# 二次确保移除任何超过 Cloudflare Pages 25 MiB 限制的未压缩单文件（保留 .json.gz 及 HF CDN 后备）
-find dist -type f -size +24M -delete || true
+# 移除 dist/corpus/ 中已有 .json.gz 孪生文件的冗余未压缩 .json 分片（保留 manifest.json）；绝不静默删除 dist/assets/ JS 分片！
+for f in dist/corpus/*.json; do
+  if [ -f "${f}" ] && [ -f "${f}.gz" ] && [ "$(basename "${f}")" != "manifest.json" ]; then
+    rm -f "${f}"
+  fi
+done
+if find dist/assets -type f -size +24M | grep -q .; then
+  echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 25 MiB 单文件上限！"
+  find dist/assets -type f -size +24M -ls
+  exit 1
+fi
 
 echo "=== [3/3] 推送正式版至 Cloudflare Pages (${CF_PROJECT_NAME}) ==="
 npx --yes wrangler pages project create "${CF_PROJECT_NAME}" --production-branch=production 2>/dev/null || true

@@ -39,6 +39,7 @@ import {
 import {
   classifyDharaniEntryKind,
   filterEntriesInDatabaseDirectory,
+  normalizeLiteralSearchText,
 } from '../../core/search/searchEngine';
 import { filterCatalog } from '../../services/canon/canonLibraryService';
 import {
@@ -169,8 +170,13 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   const [smartTagSearchQuery, setSmartTagSearchQuery] = useState<string>('');
   const [loadedMeritIndex, setLoadedMeritIndex] = useState<MeritsIndexPayload | null>(null);
   const [verseFilterQuery, setVerseFilterQuery] = useState<string>('');
+  const [outlineVerseLimit, setOutlineVerseLimit] = useState<number>(120);
   const [extraBefore, setExtraBefore] = useState<number>(0);
   const [extraAfter, setExtraAfter] = useState<number>(0);
+
+  useEffect(() => {
+    setOutlineVerseLimit(120);
+  }, [selectedId, verseFilterQuery]);
 
   const catalogListRef = useRef<HTMLDivElement>(null);
   const smartFilterSectionRef = useRef<HTMLDivElement>(null);
@@ -474,9 +480,11 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       return;
     }
     if (!selectedId) return;
-    const activeEl = container.querySelector<HTMLElement>(
-      `[data-entry-id="${CSS.escape ? CSS.escape(selectedId) : selectedId}"]`
-    );
+    const escapedId =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(selectedId)
+        : selectedId.replace(/["\\]/g, '\\$&');
+    const activeEl = container.querySelector<HTMLElement>(`[data-entry-id="${escapedId}"]`);
     if (!activeEl) return;
     const cRect = container.getBoundingClientRect();
     const eRect = activeEl.getBoundingClientRect();
@@ -529,9 +537,8 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     activeDatabaseId === 'all' ? null : getDatabaseMeta(activeDatabaseId);
 
   const totalNonDynamicEntries = useMemo(
-    () =>
-      allEntries.filter((e) => !e.id.startsWith('canon-scripture-')).length + canonCatalog.length,
-    [allEntries, canonCatalog.length]
+    () => allEntries.filter((e) => !e.id.startsWith('canon-scripture-')).length,
+    [allEntries]
   );
 
   const smartHeading = SMART_KIND_HEADINGS[activeFacetKind] || '按经典筛选';
@@ -1179,34 +1186,52 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                       />
                     </div>
                     <div className="sidebar-outline-verse-list">
-                      {resolvedCurrentEntry.verses
-                        .map((v, arrIdx) => ({ v, arrIdx }))
-                        .filter(({ v }) => {
-                          const q = verseFilterQuery.trim().toLowerCase();
-                          if (!q) return true;
-                          return `${v.index} ${v.classicalTranslitZh || ''} ${v.iast || ''}`
-                            .toLowerCase()
-                            .includes(q);
-                        })
-                        .slice(0, 120)
-                        .map(({ v, arrIdx }) => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            className="sidebar-outline-verse-btn"
-                            onClick={() => {
-                              onJumpToVerse?.(arrIdx);
-                              onCloseMobile?.();
-                            }}
-                          >
-                            <span className="sidebar-outline-verse-idx">
-                              第 {String(v.index).padStart(2, '0')} 句
-                            </span>
-                            <span className="sidebar-outline-verse-text">
-                              {v.classicalTranslitZh || v.iast}
-                            </span>
-                          </button>
-                        ))}
+                      {(() => {
+                        const rawQ = verseFilterQuery.trim();
+                        const normQ = rawQ ? normalizeLiteralSearchText(rawQ).replace(/\s+/g, ' ').trim() : '';
+                        const matched = resolvedCurrentEntry.verses
+                          .map((v, arrIdx) => ({ v, arrIdx }))
+                          .filter(({ v }) => {
+                            if (!rawQ) return true;
+                            const rawHay = `${v.index} ${v.classicalTranslitZh || ''} ${v.iast || ''} ${v.modernPhoneticZh || ''}`;
+                            if (rawHay.toLowerCase().includes(rawQ.toLowerCase())) return true;
+                            return Boolean(normQ && normalizeLiteralSearchText(rawHay).includes(normQ));
+                          });
+                        const shown = matched.slice(0, outlineVerseLimit);
+                        const remaining = matched.length - shown.length;
+                        return (
+                          <>
+                            {shown.map(({ v, arrIdx }) => (
+                              <button
+                                key={v.id}
+                                type="button"
+                                className="sidebar-outline-verse-btn"
+                                onClick={() => {
+                                  onJumpToVerse?.(arrIdx);
+                                  onCloseMobile?.();
+                                }}
+                              >
+                                <span className="sidebar-outline-verse-idx">
+                                  第 {String(v.index).padStart(2, '0')} 句
+                                </span>
+                                <span className="sidebar-outline-verse-text">
+                                  {v.classicalTranslitZh || v.iast}
+                                </span>
+                              </button>
+                            ))}
+                            {remaining > 0 && (
+                              <button
+                                type="button"
+                                className="sidebar-window-more-btn"
+                                onClick={() => setOutlineVerseLimit((n) => n + 120)}
+                              >
+                                <ChevronDown size={13} />
+                                <span>展开更多句段（已显示 {shown.length} / {matched.length} 句）</span>
+                              </button>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </>
                 )}

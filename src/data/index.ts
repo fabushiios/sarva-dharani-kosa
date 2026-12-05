@@ -9,7 +9,6 @@ import { TIER5_TIBETAN_ADAPTED_DHARANIS } from './kosa-corpus/tier5-tibetan-adap
 import { TIER5_SILKROAD_PALI_ADAPTED_DHARANIS } from './kosa-corpus/tier5-silkroad-pali-adapter';
 import { CAT5_DEEP_EXPANSION_ADAPTED_DHARANIS } from './kosa-corpus/category5-deep-expansion-adapter';
 import { AUTHORITATIVE_CBETA_RECORDS } from './kosa-generated/cbetaAuthRecords';
-import { ALL_GRETIL_MANTRA_RECORDS } from './kosa-generated/gretilAllMantras';
 import {
   TAISHO_MIKKYO_FILE_INDEX,
   TOTAL_TAISHO_MIKKYO_DHARANI_BLOCKS,
@@ -135,7 +134,7 @@ export const CORPUS_AUTHORITATIVE_STATS = {
     (sum, r) => sum + r.interlinearTokens.length,
     0
   ),
-  gretilDownloadedManuscriptsCount: ALL_GRETIL_MANTRA_RECORDS.length,
+  gretilDownloadedManuscriptsCount: GRETIL_CANONICAL_DHARANIS.length,
   taishoMikkyoIndexedScripturesCount: TAISHO_MIKKYO_FILE_INDEX.length,
   taishoMikkyoTotalDharaniBlocks: TOTAL_TAISHO_MIKKYO_DHARANI_BLOCKS,
   cbetaSiddhamGaijiTotalMapped: 2240,

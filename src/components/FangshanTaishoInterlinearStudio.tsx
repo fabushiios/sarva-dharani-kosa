@@ -7,11 +7,32 @@ import {
   GRETIL_AUTH_RECORDS,
   TAISHO_MIKKYO_INDEX,
 } from '../data/unifiedCorpusRegistry';
-import { sanskritAudioEngine, speakSanskrit } from '../services/sanskritAudioEngine';
+import { sanskritAudioEngine } from '../services/audio/sanskritAudioEngine';
 import { iastToSiddham } from '../core/sanskrit/transliterator';
 import { resolveMixedIastStringSegments } from '../core/provenance/fieldProvenance';
 import { normalizeSearchText } from '../core/search/searchEngine';
 import { ProvenanceBadge } from './common/ProvenanceBadge';
+
+function playFangshanIast(iastText: string): void {
+  const clean = iastText.trim();
+  if (!clean) return;
+  void sanskritAudioEngine.playVerses(
+    [
+      {
+        id: 'fangshan-preview-v1',
+        index: 1,
+        iast: clean,
+        classicalTranslitZh: '',
+        modernPhoneticZh: '',
+        meaningZh: '',
+        meaningEn: '',
+        words: [],
+      },
+    ],
+    0,
+    true
+  );
+}
 
 export function FangshanTaishoInterlinearStudio() {
   const [subMode, setSubMode] = useState<'fangshan' | 't54' | 'cbeta_tt' | 'taisho_gretil'>('fangshan');
@@ -117,6 +138,13 @@ export function FangshanTaishoInterlinearStudio() {
             >
               大正藏密教部 ({TAISHO_MIKKYO_INDEX.length} 部) & GRETIL ({GRETIL_AUTH_RECORDS.length} 部)
             </button>
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() => sanskritAudioEngine.stop()}
+            >
+              ■ 停止梵音
+            </button>
           </div>
         </div>
       </div>
@@ -178,20 +206,16 @@ export function FangshanTaishoInterlinearStudio() {
                       <button
                         type="button"
                         className="primary-btn"
-                        onClick={() =>
-                          void sanskritAudioEngine.speakText(selectedFangshan.reconstructedIast || '')
-                        }
+                        onClick={() => playFangshanIast(selectedFangshan.reconstructedIast || '')}
                       >
                         🔊 48kHz 神經模型吟誦
                       </button>
                       <button
                         type="button"
                         className="pill-btn"
-                        onClick={() =>
-                          speakSanskrit(selectedFangshan.reconstructedIast || '', { mode: 'synth' })
-                        }
+                        onClick={() => sanskritAudioEngine.stop()}
                       >
-                        播放擬音合成 (136.1 Hz)
+                        ■ 停止
                       </button>
                     </div>
                   )}
@@ -378,7 +402,7 @@ export function FangshanTaishoInterlinearStudio() {
                   <button
                     type="button"
                     className="chip-btn"
-                    onClick={() => void sanskritAudioEngine.speakText(entry.iast)}
+                    onClick={() => void sanskritAudioEngine.playSingleSyllable(entry.iast)}
                   >
                     🔊 48kHz 發音
                   </button>
@@ -413,9 +437,7 @@ export function FangshanTaishoInterlinearStudio() {
                     <button
                       type="button"
                       className="chip-btn"
-                      onClick={() =>
-                        void sanskritAudioEngine.speakText(rec.dharaniBlocks[0].iastReconstruction)
-                      }
+                      onClick={() => playFangshanIast(rec.dharaniBlocks[0].iastReconstruction)}
                     >
                       🔊 48kHz 吟誦
                     </button>
@@ -514,15 +536,22 @@ export function FangshanTaishoInterlinearStudio() {
                     </div>
                   </div>
                   {selectedGretil.extractedMantras[0] && (
-                    <button
-                      type="button"
-                      className="primary-btn"
-                      onClick={() =>
-                        void sanskritAudioEngine.speakText(selectedGretil.extractedMantras[0])
-                      }
-                    >
-                      🔊 48kHz 吟誦摘錄真言
-                    </button>
+                    <div className="pill-group">
+                      <button
+                        type="button"
+                        className="primary-btn"
+                        onClick={() => playFangshanIast(selectedGretil.extractedMantras[0])}
+                      >
+                        🔊 48kHz 吟誦摘錄真言
+                      </button>
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        onClick={() => sanskritAudioEngine.stop()}
+                      >
+                        ■ 停止
+                      </button>
+                    </div>
                   )}
                 </div>
                 <pre className="json-preview">{selectedGretil.fullTextExcerpt}</pre>

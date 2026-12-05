@@ -108,6 +108,19 @@ function createConstantPeakBandpass(
   };
 }
 
+function sanitizeFinitePcm(input: Float32Array): Float32Array {
+  for (let i = 0; i < input.length; i++) {
+    if (!Number.isFinite(input[i])) {
+      const clean = new Float32Array(input.length);
+      for (let j = 0; j < input.length; j++) {
+        clean[j] = Number.isFinite(input[j]) ? input[j] : 0;
+      }
+      return clean;
+    }
+  }
+  return input;
+}
+
 /**
  * Estimates frame-level voicing and fundamental frequency `f0` on 48,000 Hz speech
  * using 3x anti-aliased decimation (16,000 Hz) + YIN cumulative mean normalized difference,
@@ -115,10 +128,11 @@ function createConstantPeakBandpass(
  * are never misclassified as voiced vowel nuclei.
  */
 export function estimatePitchTrack48k(
-  dry: Float32Array,
+  dryInput: Float32Array,
   sampleRate = 48000,
   voice: 'male' | 'female' = 'male'
 ): PitchTrack48k {
+  const dry = sanitizeFinitePcm(dryInput);
   const hopSamples = Math.max(60, Math.round(0.005 * sampleRate)); // 5ms (240 samples @ 48kHz)
   const n = dry.length;
   const numFrames = Math.max(1, Math.ceil(n / hopSamples));
@@ -158,7 +172,16 @@ export function estimatePitchTrack48k(
     };
   }
 
-  const winDec = Math.min(Math.round(0.02 * srDec), Math.max(32, nDec - tauMax - 2));
+  const maxWinDec = nDec - tauMax - 2;
+  const winDec = Math.min(Math.round(0.02 * srDec), maxWinDec);
+  if (winDec < 16) {
+    return {
+      hopSamples,
+      voiced,
+      f0Hz,
+      medianVoicedHz: voice === 'female' ? 204.15 : COSMIC_SA_HZ,
+    };
+  }
   const halfWin48 = Math.round(0.01 * sampleRate);
   const diff = new Float64Array(tauMax + 1);
   const cmndf = new Float64Array(tauMax + 1);
@@ -404,12 +427,13 @@ function computeSvaraContourHz(
  * transients and original vocal tract formants (F1/F2/F3/F4).
  */
 export function applyVoicedTdPsola48k(
-  dry: Float32Array,
+  dryInput: Float32Array,
   sampleRate = 48000,
   voice: 'male' | 'female' = 'male',
   timings?: ResonanceSyllableSpan[],
   pitchTrackOverride?: PitchTrack48k
 ): { pcm: Float32Array; tonicHz: number } {
+  const dry = sanitizeFinitePcm(dryInput);
   const n = dry.length;
   const out = new Float32Array(dry);
   const track = pitchTrackOverride ?? estimatePitchTrack48k(dry, sampleRate, voice);
@@ -552,8 +576,9 @@ export function applyVoicedTdPsola48k(
 
         for (let i = firstM; i <= lastM; i++) {
           const bufIdx = i - islandLeft;
-          const denom = Math.max(1.0, psolaWeight[bufIdx]);
-          const shiftedSample = psolaSum[bufIdx] / denom;
+          const wSum = psolaWeight[bufIdx];
+          // True unity-gain OLA normalization (pitching down has overlapping Hann sum ~0.47-0.75)
+          const shiftedSample = wSum > 1e-3 ? psolaSum[bufIdx] / wSum : dry[i];
 
           let alpha = 1.0;
           if (fadeLen > 1) {
@@ -582,9 +607,10 @@ export function applyVoicedTdPsola48k(
  *   pitch locking onto the `136.1 Hz` harmonic scale.
  */
 export function renderNeuralResonanceStereoPcm(
-  dryMonoPcm: Float32Array,
+  dryMonoPcmInput: Float32Array,
   options: NeuralResonanceOptions
 ): NeuralResonanceOutput {
+  const dryMonoPcm = sanitizeFinitePcm(dryMonoPcmInput);
   const sampleRate = options.sampleRate || 48000;
   const { voice, variant, timings, includeOpeningBell = true } = options;
   const tailSec = Math.max(0, options.tailSec ?? 0.22);
@@ -684,7 +710,8 @@ export function renderNeuralResonanceStereoPcm(
 
   for (let n = 0; n < totalSamples; n++) {
     const t = n / sampleRate;
-    const x = n < dryLen ? vocalBase[n] : 0;
+    const rawX = n < dryLen ? vocalBase[n] : 0;
+    const x = Number.isFinite(rawX) ? rawX : 0;
 
     // Advance active syllable pointer for Guru/Nasal warmth weighting
     while (sylCursor + 1 < sylSpans.length && t > sylSpans[sylCursor].endSec) {
@@ -841,6 +868,9 @@ export function renderNeuralResonanceStereoPcm(
 }
 
 function softLimitSample(v: number): number {
+  if (!Number.isFinite(v)) {
+    return 0;
+  }
   const absV = Math.abs(v);
   if (absV <= 0.80) {
     return v;

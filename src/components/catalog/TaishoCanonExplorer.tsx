@@ -23,9 +23,14 @@ import {
 } from '../../data/kosa-generated/taishoMikkyoIndex';
 import {
   fetchAndParseCbetaXmlLive,
+  parseCbetaXml,
   type LiveParsedCbetaSutra,
   type LiveParsedDharaniBlock,
 } from '../../services/cbeta/cbetaLiveService';
+import { loadCanonText } from '../../services/canon/canonLibraryService';
+import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
+import type { MeritWikiLink } from '../../core/links/meritWikiLinkEngine';
+import type { MeritEvidenceQuote } from '../../services/corpus/meritsService';
 import {
   sanskritAudioEngine,
   type PlaybackState,
@@ -44,6 +49,7 @@ import {
 interface TaishoCanonExplorerProps {
   initialScriptureId?: string | null;
   allEntries: DharaniEntry[];
+  canonCatalog?: CanonCatalogItem[];
   scriptConfig: ScriptVisibilityConfig;
   onScriptConfigChange: (updated: ScriptVisibilityConfig) => void;
   bookmarkedIds: Set<string>;
@@ -51,11 +57,17 @@ interface TaishoCanonExplorerProps {
   playbackState: PlaybackState;
   onNavigateTab?: (tab: ActiveWorkspaceTab) => void;
   onActiveEntryChange?: (entry: DharaniEntry) => void;
+  onAskBuddhistAi?: (entry: DharaniEntry) => void;
+  onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
+  onOpenWikiLinkCanon?: (item: CanonCatalogItem) => void;
+  onOpenWikiLinkMeritTarget?: (link: MeritWikiLink) => void;
+  onOpenWikiLinkMeritQuote?: (link: MeritWikiLink, quote: MeritEvidenceQuote) => void;
 }
 
 export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
   initialScriptureId,
   allEntries,
+  canonCatalog = [],
   scriptConfig,
   onScriptConfigChange,
   bookmarkedIds,
@@ -63,6 +75,11 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
   playbackState,
   onNavigateTab,
   onActiveEntryChange,
+  onAskBuddhistAi,
+  onOpenWikiLinkEntry,
+  onOpenWikiLinkCanon,
+  onOpenWikiLinkMeritTarget,
+  onOpenWikiLinkMeritQuote,
 }) => {
   const [selectedVol, setSelectedVol] = useState<'ALL' | 'T18' | 'T19' | 'T20' | 'T21'>('ALL');
   const [query, setQuery] = useState('');
@@ -117,9 +134,84 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
 
   useEffect(() => {
     let cancelled = false;
+    setLiveSutra(null);
     setLoading(true);
     setError(null);
-    fetchAndParseCbetaXmlLive(selectedFile.id, selectedFile.vol, selectedFile.rawXmlUrl)
+
+    const loadScriptureWithFallbacks = async (): Promise<LiveParsedCbetaSutra> => {
+      // 1. Prefer CDN/same-origin prebuilt CBETA canon shard (fast & China-accessible via /hf-cdn/canon/)
+      try {
+        const canonFile = await loadCanonText({ id: selectedFile.id, collection: 'T' });
+        if (canonFile && Array.isArray(canonFile.paragraphs) && canonFile.paragraphs.length > 0) {
+          const dharaniBlocks: LiveParsedDharaniBlock[] = [];
+          let lastHeading: string | undefined;
+          const fullParagraphs = canonFile.paragraphs.map(([k, txt]) => {
+            const kind: 'head' | 'dharani' | 'text' =
+              k === 'h' ? 'head' : k === 'd' ? 'dharani' : 'text';
+            if (kind === 'head' && txt.trim().length <= 42) {
+              lastHeading = txt.trim();
+            } else if (kind === 'dharani' && txt.trim()) {
+              const clauses = txt
+                .split(/[。！？；\n]+/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+              dharaniBlocks.push({
+                index: dharaniBlocks.length + 1,
+                blockTitleZh: lastHeading,
+                text: txt.trim(),
+                clauses: clauses.length > 0 ? clauses : [txt.trim()],
+                tangNotes: [],
+              });
+            }
+            return { kind, text: txt };
+          });
+          const bodyPreviewText = fullParagraphs
+            .filter((p) => p.kind === 'text')
+            .slice(0, 6)
+            .map((p) => p.text)
+            .join('\n')
+            .slice(0, 520);
+          return {
+            id: selectedFile.id,
+            vol: selectedFile.vol,
+            titleZh: canonFile.title || selectedFile.titleZh,
+            translator: canonFile.byline || selectedFile.translator,
+            cbetaOnlineUrl: `https://cbetaonline.dila.edu.tw/zh/${selectedFile.id}`,
+            rawXmlUrl: selectedFile.rawXmlUrl,
+            dharaniBlocks,
+            fullParagraphs,
+            bodyPreviewText,
+            rawXmlSnippet: fullParagraphs.slice(0, 6).map((p) => p.text).join('\n'),
+          };
+        }
+      } catch {
+        // Fall through to XML proxy / direct GitHub XML
+      }
+
+      // 2. Try same-origin /source-proxy/ before direct GitHub raw URL
+      try {
+        const proxyResp = await fetch(
+          `/source-proxy/?url=${encodeURIComponent(selectedFile.rawXmlUrl)}`
+        );
+        if (proxyResp.ok) {
+          const xmlText = await proxyResp.text();
+          if (xmlText && !/^\s*<!doctype\s+html/i.test(xmlText)) {
+            return parseCbetaXml(
+              selectedFile.id,
+              selectedFile.vol,
+              xmlText,
+              selectedFile.rawXmlUrl
+            );
+          }
+        }
+      } catch {
+        // Fall through to direct GitHub raw fetch
+      }
+
+      return fetchAndParseCbetaXmlLive(selectedFile.id, selectedFile.vol, selectedFile.rawXmlUrl);
+    };
+
+    loadScriptureWithFallbacks()
       .then((res) => {
         if (!cancelled) {
           setLiveSutra(res);
@@ -419,7 +511,7 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
                   className={`source-chip-btn ${selectedVol === vol ? 'active' : ''}`}
                   onClick={() => setSelectedVol(vol)}
                 >
-                  {vol === 'ALL' ? `全部 (${filteredFiles.length})` : `${vol} 册`}
+                  {vol === 'ALL' ? `全部 (${TAISHO_MIKKYO_FILE_INDEX.length})` : `${vol} 册`}
                 </button>
               ))}
             </div>
@@ -567,6 +659,8 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
 
           <DharaniReader
             entry={unifiedTaishoEntry}
+            allEntries={allEntries}
+            canonCatalog={canonCatalog}
             scriptConfig={scriptConfig}
             onScriptConfigChange={onScriptConfigChange}
             isBookmarked={bookmarkedIds.has(unifiedTaishoEntry.id)}
@@ -584,6 +678,11 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
             }
             onNavigateTab={onNavigateTab}
             navigationRequest={navRequest}
+            onAskBuddhistAi={onAskBuddhistAi}
+            onOpenWikiLinkEntry={onOpenWikiLinkEntry}
+            onOpenWikiLinkCanon={onOpenWikiLinkCanon}
+            onOpenWikiLinkMeritTarget={onOpenWikiLinkMeritTarget}
+            onOpenWikiLinkMeritQuote={onOpenWikiLinkMeritQuote}
           />
         </div>
       </div>

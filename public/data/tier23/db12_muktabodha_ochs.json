@@ -140,7 +140,7 @@
       "charCount": 199417,
       "textExcerptIast": "śrīḥ || mātṛkācakravivekaḥ | svatantrānandanātha viracitaḥ prathamaḥ khaṇḍaḥ | jāgratsuṣuptikṛtadakṣiṇavāmabhāgāṃ svapnasvabhāvaparikḷptajaghanyabhāgām | iha khalu paramaśivabhaṭṭārakasya prāṇabhūtayā vidyāvidyobhayacamatkāramayyā svarasavāhinyā vimarśaśaktyā samunmīlitāsu bāhyābhyantaravividhavicitrasiddhāntavipratipattiṣu viluṭhato lokasyānugrahāya śivaprayuktaḥ svatantānandanāmā mahāsiddhaḥ svarasiddhatayā nikhilavāṅmayanidānatayā ca mahāpramāṇasya mātṛkāmahāmantrasyārthopadeśena nikhilasaṃśayanirāsanirākulaṃ paramārthasvarūpaṃ nirūpayitukāma ādau mahāmantrārtharūpiṇīṃ bhagavato mahādevasya mahāśaktiṃ granthasya pāramparyapravṛttirūpābhīṣṭasiddhaye parāmṛśati-jāgradityādi | suptinivṛttau ghaṭapaṭādīnāṃ",
       "extractedSeedDefinitions": [
-        "api) tu māyāparyāyaviparyayajñānanibandhana ityabhiprāyaḥ",
+        "api tu māyāparyāyaviparyayajñānanibandhana ityabhiprāyaḥ",
         "stimitasvabhāvā | idaṃ ca viśeṣeṇa bījatvasamarthakam | bījaṃ hi niścalaṃ tiṣṭhati",
         "sūtratātparyam | caityacityoriti | caityaśabdasya pūrvanipātena māyāprābalyāt",
         "māyābalātprathamabhāsi jaḍasvabhāvaṃ",
@@ -1477,7 +1477,7 @@
       "bijaIast": "oṃ",
       "bijaSlp1": "oM",
       "bijaDevanagari": "ॐ",
-      "bijaSiddham": "𑖌𑖼",
+      "bijaSiddham": "𑖌𑖽",
       "tangChinese": "唵",
       "phonemicBreakdown": [
         "a (akāra / Vairocana)",
@@ -1530,7 +1530,7 @@
         {
           "dbId": "db6_sarit",
           "workTitle": "Caryāmelāpakapradīpa (SARIT CMP03)",
-          "verbatimQuote": "oṃkāreṇa praveśo वै āḥkāreṇa sthitiḥ smṛtā hūṃkāreṇa निर्gamaḥ proktaḥ"
+          "verbatimQuote": "oṃkāreṇa praveśo vai āḥkāreṇa sthitiḥ smṛtā hūṃkāreṇa nirgamaḥ proktaḥ"
         },
         {
           "dbId": "db12_muktabodha_ochs",
@@ -1543,7 +1543,7 @@
       "bijaIast": "hūṃ",
       "bijaSlp1": "hUM",
       "bijaDevanagari": "हूं",
-      "bijaSiddham": "𑖮𑖳𑖼",
+      "bijaSiddham": "𑖮𑖳𑖽",
       "tangChinese": "吽",
       "phonemicBreakdown": [
         "ha (vyomāsya / hetu)",
@@ -1611,7 +1611,7 @@
       "bijaIast": "hrīṃ",
       "bijaSlp1": "hrIM",
       "bijaDevanagari": "ह्रीं",
-      "bijaSiddham": "𑖮𑖿𑖨𑖱𑖼",
+      "bijaSiddham": "𑖮𑖿𑖨𑖱𑖽",
       "tangChinese": "紇哩",
       "phonemicBreakdown": [
         "ha (vyomāsya / śiva)",
@@ -1639,7 +1639,7 @@
       "bijaIast": "krīṃ",
       "bijaSlp1": "krIM",
       "bijaDevanagari": "क्रीं",
-      "bijaSiddham": "𑖎𑖿𑖨𑖱𑖼",
+      "bijaSiddham": "𑖎𑖿𑖨𑖱𑖽",
       "tangChinese": "訖哩",
       "phonemicBreakdown": [
         "ka (krodhīśa / kālī)",
@@ -1669,7 +1669,7 @@
       "bijaIast": "aiṃ",
       "bijaSlp1": "EM",
       "bijaDevanagari": "ऐं",
-      "bijaSiddham": "𑖋𑖼",
+      "bijaSiddham": "𑖋𑖽",
       "tangChinese": "藹",
       "phonemicBreakdown": [
         "ai (ugrabhairavī / vāgbhava)",
@@ -1697,7 +1697,7 @@
       "bijaIast": "klīṃ",
       "bijaSlp1": "klIM",
       "bijaDevanagari": "क्लीं",
-      "bijaSiddham": "𑖎𑖿𑖩𑖱𑖼",
+      "bijaSiddham": "𑖎𑖿𑖩𑖱𑖽",
       "tangChinese": "吉哩",
       "phonemicBreakdown": [
         "ka (kāmadeva)",
@@ -1717,7 +1717,7 @@
         {
           "dbId": "db12_muktabodha_ochs",
           "workTitle": "Uddhārakośa (Muktabodha M00247, §3)",
-          "verbatimQuote": "kāmabījaṃ जगत्क्षोभकरं क्लीं मदनात्मकम्"
+          "verbatimQuote": "kāmabījaṃ jagatkṣobhakaraṃ klīṃ madanātmakam"
         }
       ]
     },
@@ -1725,7 +1725,7 @@
       "bijaIast": "śrīṃ",
       "bijaSlp1": "SrIM",
       "bijaDevanagari": "श्रीं",
-      "bijaSiddham": "𑖫𑖿𑖨𑖱𑖼",
+      "bijaSiddham": "𑖫𑖿𑖨𑖱𑖽",
       "tangChinese": "室哩",
       "phonemicBreakdown": [
         "śa (mahālakṣmī)",
@@ -1745,7 +1745,7 @@
         {
           "dbId": "db12_muktabodha_ochs",
           "workTitle": "Uddhārakośa (Muktabodha M00247, §1)",
-          "verbatimQuote": "śrībījaṃ sarvasampattidāyakaṃ śrīṃ प्रकीर्तितम्"
+          "verbatimQuote": "śrībījaṃ sarvasampattidāyakaṃ śrīṃ prakīrtitam"
         }
       ]
     },
@@ -1753,7 +1753,7 @@
       "bijaIast": "strīṃ",
       "bijaSlp1": "strIM",
       "bijaDevanagari": "स्त्रीं",
-      "bijaSiddham": "𑖭𑖿𑖝𑖿𑖨𑖱𑖼",
+      "bijaSiddham": "𑖭𑖿𑖝𑖿𑖨𑖱𑖽",
       "tangChinese": "悉底哩",
       "phonemicBreakdown": [
         "sa (śānti)",
@@ -1773,7 +1773,7 @@
         {
           "dbId": "db12_muktabodha_ochs",
           "workTitle": "Mantrakaumudī (Muktabodha M00229)",
-          "verbatimQuote": "tārābījaṃ वधूबीजं स्त्रींकारं तारकं परम्"
+          "verbatimQuote": "tārābījaṃ vadhūbījaṃ strīṃkāraṃ tārakaṃ param"
         }
       ]
     },
@@ -1781,7 +1781,7 @@
       "bijaIast": "bhrūṃ",
       "bijaSlp1": "BrUM",
       "bijaDevanagari": "भ्रूं",
-      "bijaSiddham": "𑖥𑖿𑖨𑖳𑖼",
+      "bijaSiddham": "𑖥𑖿𑖨𑖳𑖽",
       "tangChinese": "勃籠",
       "phonemicBreakdown": [
         "bha (bhaga / bhūmi)",
@@ -1808,7 +1808,7 @@
       "bijaIast": "trāṃ",
       "bijaSlp1": "trAM",
       "bijaDevanagari": "त्रां",
-      "bijaSiddham": "𑖝𑖿𑖨𑖯𑖼",
+      "bijaSiddham": "𑖝𑖿𑖨𑖯𑖽",
       "tangChinese": "呾洛",
       "phonemicBreakdown": [
         "ta (tathatā)",
@@ -1878,7 +1878,7 @@
         {
           "dbId": "db12_muktabodha_ochs",
           "workTitle": "Uddhārakośa (Muktabodha M00247)",
-          "verbatimQuote": "svāhā vahnisundarī śāntikapauṣṭikakarmasu प्रयुज्यते"
+          "verbatimQuote": "svāhā vahnisundarī śāntikapauṣṭikakarmasu prayujyate"
         }
       ]
     }

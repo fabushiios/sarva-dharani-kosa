@@ -28,21 +28,20 @@ export const DEVA_TO_SLP1: Record<string, string> = {
   'त': 't', 'थ': 'T', 'द': 'd', 'ध': 'D', 'न': 'n',
   'प': 'p', 'फ': 'P', 'ब': 'b', 'भ': 'B', 'म': 'm',
   'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v',
-  'श': 'S', 'ष': 'z', 'स': 's', 'ह': 'h', 'ळ': 'L',
-  // Precomposed Nukta Consonants
-  'क़': 'k', 'ख़': 'K', 'ग़': 'g', 'ज़': 'j', 'ड़': 'q', 'ढ़': 'Q', 'फ़': 'P'
+  'श': 'S', 'ष': 'z', 'स': 's', 'ह': 'h', 'ळ': 'L'
 };
 
 const DEVA_CONSONANTS = new Set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ'.split(''));
 const DEVA_MATRAS = new Set('ािीुूृॄॢॣेैोौ'.split(''));
-const DEVA_IGNORE = new Set(['\u0951', '\u0952', '\u0953', '\u0954', '\u200c', '\u200d']);
 
 export function devanagariToSlp1(text: string): string {
-  const norm = text.normalize('NFC');
+  // Strip Vedic accents (U+0951..U+0954) & ZWJ/ZWNJ before lookahead so `क\u0951ा` -> `kA`
+  const norm = text
+    .normalize('NFC')
+    .replace(/[\u0951-\u0954\u200c\u200d]/g, '');
   let out = '';
   for (let i = 0; i < norm.length; i++) {
     const ch = norm[i];
-    if (DEVA_IGNORE.has(ch)) continue;
     const next = norm[i + 1];
     if (DEVA_CONSONANTS.has(ch)) {
       out += DEVA_TO_SLP1[ch];
@@ -52,7 +51,7 @@ export function devanagariToSlp1(text: string): string {
         out += DEVA_TO_SLP1[next];
         i++;
       } else if (next === '़') {
-        // Combining Nukta followed by optional Virāma or Matra
+        // Combining Nukta (NFC decomposes U+0958..U+095F into base + U+093C)
         i++;
         const afterNukta = norm[i + 1];
         if (afterNukta === '्') {
@@ -125,7 +124,7 @@ export function iastToSlp1(chunk: string, mode: InputMode = 'strict'): string {
   }
   // In Sanskrit phonotactics (Pāṇini 6.1.77), vocalic `ḷ` (ऌ) never precedes a vowel;
   // `ḷ` immediately before a vowel is Vedic retroflex lateral `ळ` (`L` in SLP1).
-  s = s.replace(/ḷ(?=[aāiīuūṛṝeaoēō])/g, 'ḻ');
+  s = s.replace(/ḷ(?=[aāiīuūṛṝeoēō])/g, 'ḻ');
   // Normalize non-IAST Latin loan chars BEFORE SLP1 substitution so 'f','w','z','q','x' never collide with SLP1 codes
   s = s
     .replace(/ö/g, 'o')
@@ -237,10 +236,12 @@ const SIDDHAM_MOD_TO_SLP1: Record<string, string> = {
 };
 
 export function slp1ToSiddhamUnicode(slp: string): string {
+  const prepped = slp.replace(/\|{1,2}\s*\d+\s*\|{1,2}/g, ' || ');
   let out = '';
-  for (let i = 0; i < slp.length; i++) {
-    const ch = slp[i];
-    const next = slp[i + 1];
+  const hasCarrier = () => out.length > 0 && !/[\s\u{115C2}\u{115C3}]$/u.test(out);
+  for (let i = 0; i < prepped.length; i++) {
+    const ch = prepped[i];
+    const next = prepped[i + 1];
     if (SLP1_CONS_TO_SIDDHAM[ch]) {
       out += SLP1_CONS_TO_SIDDHAM[ch];
       if (SLP1_MATRA_TO_SIDDHAM[next] !== undefined) {
@@ -252,18 +253,22 @@ export function slp1ToSiddhamUnicode(slp: string): string {
     } else if (SLP1_VOWEL_TO_SIDDHAM[ch]) {
       out += SLP1_VOWEL_TO_SIDDHAM[ch];
     } else if (ch === 'M') {
-      out += '\u{115BD}';
+      if (hasCarrier()) out += '\u{115BD}';
     } else if (ch === 'H') {
-      out += '\u{115BE}';
+      if (hasCarrier()) out += '\u{115BE}';
     } else if (ch === '~') {
-      out += '\u{115BC}';
+      if (hasCarrier()) out += '\u{115BC}';
     } else if ((ch === '|' && next === '|') || (ch === '/' && next === '/')) {
       out += '\u{115C3}';
       i++;
     } else if (ch === '|' || ch === '/') {
       out += '\u{115C2}';
     } else if (ch === "'" || ch === '’') {
-      // Avagraha is silent/unwritten in classical Siddhaṃ orthography
+      // Avagraha is silent/unwritten in classical Siddhaṃ orthography;
+      // if elided `a` directly precedes a combining modifier after whitespace, restore `𑖀` carrier
+      if (!hasCarrier() && (next === 'M' || next === 'H' || next === '~')) {
+        out += '\u{11580}';
+      }
     } else if (/[\s\-–—.,;:!?()[\]]/.test(ch)) {
       out += ' ';
     } else {
@@ -285,31 +290,52 @@ export function siddhamUnicodeToSlp1(siddhamText: string): string {
   let out = '';
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
+    const cp = ch.codePointAt(0) ?? 0;
+    // Skip Siddhaṃ Nukta (U+115C0), Siddham auspicious opening sign (U+115C1 𑗁),
+    // section/repetition marks (U+115C4..U+115D7), and stray Virāma (U+115BF)
+    if (
+      cp === 0x115c0 ||
+      cp === 0x115c1 ||
+      (cp >= 0x115c4 && cp <= 0x115d7) ||
+      cp === 0x115bf
+    ) {
+      continue;
+    }
     const next = chars[i + 1];
     if (SIDDHAM_CONS_TO_SLP1[ch]) {
       out += SIDDHAM_CONS_TO_SLP1[ch];
+      // Skip optional combining Nukta U+115C0 before Virāma / Matra
+      let lookIdx = i + 1;
+      if (chars[lookIdx] === '\u{115C0}') {
+        lookIdx++;
+      }
+      const nextEff = chars[lookIdx];
       // Check for post-consonantal vocalic l/ll sequence: virāma + la + vocalic r/rr sign
       if (
-        next === '\u{115BF}' &&
-        chars[i + 2] === '\u{115A9}' &&
-        (chars[i + 3] === '\u{115B4}' || chars[i + 3] === '\u{115B5}')
+        nextEff === '\u{115BF}' &&
+        chars[lookIdx + 1] === '\u{115A9}' &&
+        (chars[lookIdx + 2] === '\u{115B4}' || chars[lookIdx + 2] === '\u{115B5}')
       ) {
-        out += chars[i + 3] === '\u{115B4}' ? 'x' : 'X';
-        i += 3;
+        out += chars[lookIdx + 2] === '\u{115B4}' ? 'x' : 'X';
+        i = lookIdx + 2;
         continue;
       }
-      if (next === '\u{115BF}') {
-        i++; // Virāma
-      } else if (next && SIDDHAM_MATRA_TO_SLP1[next]) {
-        out += SIDDHAM_MATRA_TO_SLP1[next];
-        i++;
+      if (nextEff === '\u{115BF}') {
+        i = lookIdx; // Virāma
+      } else if (nextEff && SIDDHAM_MATRA_TO_SLP1[nextEff]) {
+        out += SIDDHAM_MATRA_TO_SLP1[nextEff];
+        i = lookIdx;
       } else {
         out += 'a';
+        if (lookIdx > i + 1) i = lookIdx - 1;
       }
     } else if (SIDDHAM_VOWEL_TO_SLP1[ch]) {
       out += SIDDHAM_VOWEL_TO_SLP1[ch];
     } else if (SIDDHAM_MOD_TO_SLP1[ch]) {
       out += SIDDHAM_MOD_TO_SLP1[ch];
+    } else if (cp >= 0x11580 && cp <= 0x115ff) {
+      // Ignore any other unmapped Siddhaṃ symbol instead of leaking into SLP1
+      continue;
     } else {
       out += ch;
     }
@@ -347,7 +373,7 @@ const IAST_DIGRAPH_RE = /(?:kh|gh|ch|jh|th|dh|ph|bh|sh|ai|au|aa|ee|oo|dz)/i;
  * Deterministically resolves an arbitrary single syllable or mantra string (which may be
  * case-sensitive SLP1 such as `'CO'`, `'kf'`, `'Paw'`, `'BrUM'`, `'DIH'`, `'wa'`, `'qa'`, `'za'`, `'x'`,
  * or IAST such as `'chau'`, `'kṛ'`, `'phaṭ'`, `'bhrūṃ'`, `'am\u0310'`, `'ḷa'`, or Devanāgarī / Siddhaṃ)
- * into canonical SLP1 without corrupting uppercase SLP1 phonemes or lowercase SLP1 `f/x/w/q/z`.
+ * into canonical SLP1 without corrupting uppercase SLP1 phonemes or Title-Case IAST words.
  */
 export function resolveSlp1OrIastToSlp1(raw: string): string {
   const norm = (raw || '').normalize('NFC').trim();
@@ -376,6 +402,19 @@ export function resolveSlp1OrIastToSlp1(raw: string): string {
       }
       // In SLP1, vocalic f/F/x/X never precede another vowel; `sfuta` (`f` + `u`) is foreign Latin for `sphuṭa`
       if (/[fx][aiueo]/i.test(tok)) {
+        return iastToSlp1(tok, 'smart');
+      }
+      // Standard Title-Case IAST/ASCII word (e.g. 'Namo', 'Padma', 'Deva', 'Sutra', 'Tara', 'Sarva', 'Avalokita'):
+      // Only initial capital followed by >= 2 lowercase non-SLP1-exclusive letters, NOT a Siddhaṃ nasal/conjunct cell
+      const hasSlp1Exclusive = /[fFxXwWqQz~]/.test(tok) || /[A-Z]/.test(tok.slice(1));
+      const isSlp1NasalCluster = /^(?:N[kg]|Y[cj]|R[wqtdn])/.test(tok);
+      const isSlp1ConjunctCell = /^[KGCJTDPBSL][yrlvmn][aiueo]$/.test(tok);
+      if (
+        !hasSlp1Exclusive &&
+        !isSlp1NasalCluster &&
+        !isSlp1ConjunctCell &&
+        /^[A-Z][a-z]{2,}$/.test(tok)
+      ) {
         return iastToSlp1(tok, 'smart');
       }
       if (VALID_SLP1_TOKEN_RE.test(tok)) {
@@ -429,11 +468,11 @@ export function slp1ToIast(slp: string): string {
 export function slp1ToDevanagari(slp: string): string {
   let out = '';
   for (let i = 0; i < slp.length; i++) {
-    if (
-      slp.slice(i, i + 2) === 'oM' &&
-      (i === 0 || !SLP1_CONS_TO_DEVA[slp[i - 1]]) &&
-      !SLP1_VOWEL_TO_DEVA[slp[i + 2]]
-    ) {
+    const prev = i === 0 ? '' : slp[i - 1];
+    const afterOm = slp[i + 2];
+    const prevIsLetter = Boolean(SLP1_CONS_TO_DEVA[prev] || SLP1_VOWEL_TO_DEVA[prev]);
+    const nextIsLetter = Boolean(SLP1_CONS_TO_DEVA[afterOm] || SLP1_VOWEL_TO_DEVA[afterOm]);
+    if (slp.slice(i, i + 2) === 'oM' && !prevIsLetter && !nextIsLetter) {
       out += 'ॐ';
       i++;
       continue;
@@ -475,6 +514,7 @@ const EWTS_SYLLABLE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/sat\+?wa/g, 'sattva'],
   [/sar\+?ba/g, 'sarva'],
   [/sar\+?wa/g, 'sarva'],
+  [/\bsa\s+rba\b/g, 'sarva'],
   [/swA/g, 'svā'],
   [/swa/g, 'sva'],
   [/ts\+tsh/g, 'cch'],
@@ -499,12 +539,14 @@ const EWTS_SYLLABLE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/Sh/g, 'ṣ'],
   [/SH/g, 'ṣ'],
   [/sh/g, 'ś'],
+  [/~n/g, 'ñ'],
   [/ny/g, 'ñ'],
   [/ng/g, 'ṅ'],
   [/r-i/g, 'ṛ'],
   [/r-I/g, 'ṝ'],
   [/l-i/g, 'ḷ'],
   [/l-I/g, 'ḹ'],
+  [/~M`/g, 'm\u0310'],
   [/~M/g, 'ṃ'],
   [/~m/g, 'ṃ'],
   [/M/g, 'ṃ'],
@@ -559,6 +601,15 @@ const EWTS_MULTI_SYLLABLE_COALESCENCE: Array<[RegExp, string]> = [
   [/(?<=^|\s)ma\s+ntra(?=\s|$)/gi, 'mantra'],
   [/(?<=^|\s)man\s+tra(?=\s|$)/gi, 'mantra'],
   [/(?<=^|\s)vi\s+dyā(?=\s|$)/gi, 'vidyā'],
+  [/(?<=^|\s)bi\s+dyā(?=\s|$)/gi, 'vidyā'],
+  [/(?<=^|\s)bi\s+ja\s+ya(?=\s|$)/gi, 'vijaya'],
+  [/(?<=^|\s)bi\s+ja\s+yā(?=\s|$)/gi, 'vijayā'],
+  [/(?<=^|\s)bi\s+ja\s+yā\s+yai(?=\s|$)/gi, 'vijayāyai'],
+  [/(?<=^|\s)bā\s+rā\s+hī(?=\s|$)/gi, 'vārāhī'],
+  [/(?<=^|\s)bi\s+dā\s+ra\s+ṇa(?=\s|$)/gi, 'vidāraṇa'],
+  [/(?<=^|\s)bi\s+ma\s+la(?=\s|$)/gi, 'vimala'],
+  [/(?<=^|\s)bi\s+ma\s+le(?=\s|$)/gi, 'vimale'],
+  [/(?<=^|\s)a\s+ba\s+lo\s+ki\s+te(?=\s|$)/gi, 'avalokite'],
   [/(?<=^|\s)sū\s+tra(?=\s|$)/gi, 'sūtra'],
   [/(?<=^|\s)nā\s+ma(?=\s|$)/gi, 'nāma'],
   [/(?<=^|\s)sar\s+va(?=\s|$)/gi, 'sarva'],

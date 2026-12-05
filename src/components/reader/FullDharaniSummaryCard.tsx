@@ -329,10 +329,34 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     provSummary.byField,
   ]);
 
-  const handleCopy = (key: string, text: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
+  const handleCopy = async (key: string, text: string) => {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    }
   };
 
   const renderVerseNumberMarker = (
@@ -345,11 +369,23 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       <span className={`summary-verse-num-wrap${isLast ? ' is-last' : ''}`}>
         {'\u00A0'}
         <span
+          role={onPlayVerse ? 'button' : undefined}
+          tabIndex={onPlayVerse ? 0 : undefined}
           className={`summary-verse-num${isPlayingThis ? ' is-active' : ''}${
             onPlayVerse ? ' is-playable' : ''
           }`}
           data-verse-index={verseIndex}
           onClick={onPlayVerse ? () => onPlayVerse(verseArrayIdx) : undefined}
+          onKeyDown={
+            onPlayVerse
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onPlayVerse(verseArrayIdx);
+                  }
+                }
+              : undefined
+          }
           title={onPlayVerse ? `第 ${verseIndex} 句（点击跟诵本句）` : `第 ${verseIndex} 句`}
         >
           {verseIndex}
@@ -366,6 +402,8 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       return (
         <React.Fragment key={item.verseId}>
           <span
+            role={onPlayVerse ? 'button' : undefined}
+            tabIndex={onPlayVerse ? 0 : undefined}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
               onPlayVerse ? ' is-playable' : ''
             }`}
@@ -375,6 +413,16 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                 : undefined
             }
             onClick={onPlayVerse ? () => onPlayVerse(item.verseArrayIdx) : undefined}
+            onKeyDown={
+              onPlayVerse
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onPlayVerse(item.verseArrayIdx);
+                    }
+                  }
+                : undefined
+            }
           >
             {isPhoneticZh ? <PhoneticText text={item.text} /> : item.text}
           </span>
@@ -1004,6 +1052,7 @@ export const FullDharaniSummaryCard = React.memo(
     prev.config === next.config &&
     prev.activeVerseIndex === next.activeVerseIndex &&
     prev.sanskritLinks === next.sanskritLinks &&
+    prev.onOpenWikiLinkEntry === next.onOpenWikiLinkEntry &&
     Boolean(prev.onPlayVerse) === Boolean(next.onPlayVerse) &&
     Boolean(prev.onOpenInterlinearTab) === Boolean(next.onOpenInterlinearTab) &&
     Boolean(prev.onToggleHideDerivedReference) === Boolean(next.onToggleHideDerivedReference)

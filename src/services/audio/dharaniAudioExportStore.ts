@@ -13,10 +13,15 @@ import {
   type AudioExportProgress,
   type ExportedDharaniAudio,
 } from './audioExportEncoder';
-import { sanskritAudioEngine } from './sanskritAudioEngine';
+import {
+  sanskritAudioEngine,
+  type AudioEngineMode,
+  type SanskritVoiceGender,
+} from './sanskritAudioEngine';
 
 export interface ActiveAudioExportJob {
   entryId: string;
+  signature: string;
   dharaniTitle: string;
   format: AudioExportFormat;
   progress: AudioExportProgress;
@@ -166,16 +171,16 @@ class DharaniAudioExportStore {
       return updatedCached;
     }
 
-    // Ignore duplicate click on the exact same in-flight job
+    // Ignore duplicate click on the exact same in-flight job (matching full signature & format)
     if (
       this.activeJob &&
-      this.activeJob.entryId === params.entryId &&
+      this.activeJob.signature === signature &&
       this.activeJob.format === format
     ) {
       return null;
     }
 
-    // Cancel any stale job from another entry/format
+    // Cancel any stale job from another entry/signature/format
     if (this.activeAbortController) {
       this.activeAbortController.abort();
       this.activeAbortController = null;
@@ -186,6 +191,7 @@ class DharaniAudioExportStore {
     this.errorByEntryId.delete(params.entryId);
     this.activeJob = {
       entryId: params.entryId,
+      signature,
       dharaniTitle: params.dharaniTitle,
       format,
       progress: {
@@ -197,16 +203,21 @@ class DharaniAudioExportStore {
     };
     this.notify();
 
+    const safeVoice: SanskritVoiceGender = params.voice === 'female' ? 'female' : 'male';
+    const safeMode = params.mode as AudioEngineMode;
+
     try {
       const exported = await sanskritAudioEngine.exportDharaniAudio({
         verses: params.verses,
         dharaniTitle: params.dharaniTitle,
         format,
         rate: params.rate,
+        voice: safeVoice,
+        mode: safeMode,
         signal: ctrl?.signal,
         onProgress: (progress) => {
           if (ctrl?.signal.aborted) return;
-          if (this.activeJob && this.activeJob.entryId === params.entryId) {
+          if (this.activeAbortController === ctrl && this.activeJob?.signature === signature) {
             this.activeJob = {
               ...this.activeJob,
               progress,
@@ -216,7 +227,18 @@ class DharaniAudioExportStore {
         },
       });
 
-      if (ctrl?.signal.aborted) {
+      if (ctrl?.signal.aborted || this.activeAbortController !== ctrl) {
+        if (
+          exported.url &&
+          typeof URL !== 'undefined' &&
+          typeof URL.revokeObjectURL === 'function'
+        ) {
+          try {
+            URL.revokeObjectURL(exported.url);
+          } catch {
+            // ignore revoke error
+          }
+        }
         return null;
       }
 
@@ -230,18 +252,23 @@ class DharaniAudioExportStore {
       return exported;
     } catch (err) {
       if (ctrl?.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        if (this.activeAbortController === ctrl) {
+          this.activeJob = null;
+          this.activeAbortController = null;
+          this.notify();
+        }
         return null;
       }
       const message =
         err instanceof Error && err.message
           ? err.message
           : '梵音合成服务暂时繁忙，请稍后重试';
-      this.errorByEntryId.set(params.entryId, `音频导出未完成：${message}`);
-      if (this.activeJob?.entryId === params.entryId) {
+      if (this.activeAbortController === ctrl) {
+        this.errorByEntryId.set(params.entryId, `音频导出未完成：${message}`);
         this.activeJob = null;
         this.activeAbortController = null;
+        this.notify();
       }
-      this.notify();
       return null;
     }
   }

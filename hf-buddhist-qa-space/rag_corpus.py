@@ -226,7 +226,7 @@ class ServerCorpusRagIndex:
         if not isinstance(data, dict):
             return ""
         paragraphs = data.get("paragraphs") or []
-        best_paras: list[str] = []
+        best_paras: list[tuple[int, str]] = []
         for item in paragraphs:
             if not isinstance(item, list) or len(item) < 2:
                 continue

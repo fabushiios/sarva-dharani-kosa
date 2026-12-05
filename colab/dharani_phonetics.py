@@ -149,8 +149,15 @@ _IAST_FOLD_TRANS = str.maketrans({
 })
 
 
+_MANUSCRIPT_REPEAT2_RE = re.compile(
+    r"(?<![A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff-])"
+    r"([A-Za-z\u00c0-\u024f\u1e00-\u1eff][A-Za-z\u00c0-\u024f\u1e00-\u1eff-]*)\s+2"
+    r"(?![A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff-])"
+)
+
+
 def normalize_iast(text: str) -> str:
-    """Normalize IAST text to NFC, fold non-standard macrons/candrabindu/dashes, unify anusvāra (`ṁ`→`ṃ`), and strip noise."""
+    """Normalize IAST text to NFC, fold non-standard macrons/candrabindu/dashes, unify anusvāra (`ṁ`→`ṃ`), expand manuscript `2` repeats, and strip noise."""
     s = unicodedata.normalize("NFC", text or "")
     s = re.sub(r"[mMnN]\u0310", "ṃ", s)
     s = s.replace("\u0310", "ṃ")
@@ -160,6 +167,8 @@ def normalize_iast(text: str) -> str:
     s = _PUNCT_CLEAN_RE.sub(" ", s)
     s = re.sub(r"[,;:.!?()\[\]{}]+", " ", s)
     s = re.sub(r"(?:^|\s)-+|-+(?=\s|$)", " ", s)
+    # Expand Nepalese/Sanskrit manuscript repetition shorthand (e.g. `muni 2` -> `muni muni`, `phaṭ 2` -> `phaṭ phaṭ`)
+    s = _MANUSCRIPT_REPEAT2_RE.sub(r"\1 \1", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -1359,6 +1368,37 @@ def _split_curated_sub_mantras(iast: str, zh: str) -> list[tuple[str, str]]:
     return paired
 
 
+_BOILERPLATE_PREFIX_ZH_RE = re.compile(
+    r"^(?:"
+    r"(?:南無|曩無|那無|南莫|曩莫)?(?:三滿多|三曼多|薩嚩|薩婆)?(?:沒陀|佛陀|勃陀|怛他孽多|嚩日羅|金剛)(?:(?:冒|冐)地薩怛嚩|菩提薩埵)?(?:南|喃|赧|拿|拏|𧹞|藥)?"
+    r"|(?:南無|曩無|那無)(?:喝羅怛那哆羅夜耶|羅怛曩怛羅夜耶|佛陀耶南無達摩耶南無僧伽耶|阿利耶嚩盧枳帝爍波羅耶)"
+    r"|(?:怛姪他|怛你也他|怛地耶他|唵)"
+    r")+"
+)
+_BOILERPLATE_SUFFIX_ZH_RE = re.compile(
+    r"(?:娑嚩訶|娑婆訶|莎嚩訶|莎訶|娑訶|吽泮吒|吽|泮吒)+$"
+)
+
+
+def _strip_boilerplate_mantra_zh(zh_fold: str) -> str:
+    """Strip common opening salutations and closing svāhā/hūṃ/phaṭ formulas to isolate mantra core."""
+    s = _BOILERPLATE_PREFIX_ZH_RE.sub("", zh_fold or "")
+    s = _BOILERPLATE_SUFFIX_ZH_RE.sub("", s)
+    return s
+
+
+def _is_boilerplate_salutation_only(zh_fold: str) -> bool:
+    """Return True if a single-verse entry consists solely of a generic opening salutation."""
+    if not zh_fold:
+        return True
+    core = _strip_boilerplate_mantra_zh(zh_fold)
+    return len(core) < 3
+
+
+def _unescape_ts_single_quoted(raw: str) -> str:
+    return (raw or "").replace("\\'", "'").replace("\\\\", "\\")
+
+
 def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
     """Index authoritative Sanskrit IAST dhāraṇīs from `src/data/corpus/*.ts` and `public/corpus/shard-*.json`."""
     by_cbeta: dict[str, list[dict[str, Any]]] = {}
@@ -1378,6 +1418,7 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
         primary_cbeta: str = "",
     ) -> dict[str, Any]:
         zh_fold = _cjk_clean(zh, fold=True)
+        zh_core = _strip_boilerplate_mantra_zh(zh_fold)
         return {
             "id": entry_id,
             "priority": priority,
@@ -1385,12 +1426,21 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
             "sylls": _estimate_iast_syllables(iast),
             "zh": zh,
             "zh_fold": zh_fold,
+            "zh_core": zh_core,
+            "zh_core_bg": _cjk_bigrams(zh_core),
             "zh_bg": _cjk_bigrams(zh_fold),
             "source": source,
             "primary_cbeta": primary_cbeta,
         }
 
-    def add_entry(cids: Any, tnums: Any, title_zh: str, entry: dict[str, Any]) -> None:
+    def add_entry(
+        cids: Any,
+        tnums: Any,
+        title_zh: str,
+        entry: dict[str, Any],
+        *,
+        allow_global_bigram: bool = True,
+    ) -> None:
         for cid in cids:
             if cid:
                 by_cbeta.setdefault(cid, []).append(entry)
@@ -1406,7 +1456,7 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
         tk = _norm_title_key(title_zh)
         if len(tk) >= 4:
             by_title.setdefault(tk, []).append(entry)
-        if len(entry["zh_fold"]) >= 6 and entry["zh_bg"]:
+        if allow_global_bigram and len(entry["zh_fold"]) >= 6 and entry["zh_bg"]:
             eidx = len(zh_entries)
             zh_entries.append(entry)
             for bg in entry["zh_bg"]:
@@ -1423,17 +1473,24 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
                 if not id_m:
                     continue
                 eid = id_m.group(1)
-                t_m = re.search(r"titleZh:\s*'([^']+)'", blk)
-                title_zh = t_m.group(1) if t_m else ""
+                t_m = re.search(r"titleZh:\s*'((?:[^'\\]|\\.)+)'", blk)
+                title_zh = _unescape_ts_single_quoted(t_m.group(1)) if t_m else ""
                 prim_m = re.search(r"taishoId:\s*'([^']+)'", blk) or re.search(r"cbetaXmlId:\s*'([^']+)'", blk)
                 primary_cbeta = prim_m.group(1) if prim_m else ""
                 cids = set(re.findall(r"\b[TFXJ]\d{2}n\d{4}[A-Za-z]?\b", blk))
                 tnums = {_extract_taisho_num(c) for c in cids if _extract_taisho_num(c)}
-                verses_m = re.findall(r"makeVerse\(\s*(\d+),\s*'[^']*',\s*'([^']+)',\s*'([^']*)'", blk)
+                verses_m = re.findall(
+                    r"makeVerse\(\s*(\d+),\s*'(?:[^'\\]|\\.)*',\s*'((?:[^'\\]|\\.)+)',\s*'((?:[^'\\]|\\.)*)'",
+                    blk,
+                )
                 if not verses_m:
                     continue
-                full_iast = normalize_iast(" ".join(v[1] for v in verses_m))
-                full_zh = "".join(v[2] for v in verses_m)
+                unescaped_verses = [
+                    (v[0], _unescape_ts_single_quoted(v[1]), _unescape_ts_single_quoted(v[2]))
+                    for v in verses_m
+                ]
+                full_iast = normalize_iast(" ".join(v[1] for v in unescaped_verses))
+                full_zh = "".join(v[2] for v in unescaped_verses)
                 if not full_iast:
                     continue
                 entry = _make_entry(
@@ -1446,9 +1503,9 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
                 )
                 add_entry(cids, tnums, title_zh, entry)
 
-                # Index individual verses for multi-verse curated entries
-                if len(verses_m) > 1:
-                    for v_num, v_iast_raw, v_zh in verses_m:
+                # Index individual verses for multi-verse curated entries (skip boilerplate-only salutations in global index)
+                if len(unescaped_verses) > 1:
+                    for v_num, v_iast_raw, v_zh in unescaped_verses:
                         v_iast = normalize_iast(v_iast_raw)
                         if len(v_iast) >= 6:
                             v_entry = _make_entry(
@@ -1459,10 +1516,17 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
                                 source="curated",
                                 primary_cbeta=primary_cbeta,
                             )
-                            add_entry(cids, tnums, title_zh, v_entry)
+                            is_sal_only = _is_boilerplate_salutation_only(v_entry["zh_fold"])
+                            add_entry(
+                                cids,
+                                tnums,
+                                title_zh,
+                                v_entry,
+                                allow_global_bigram=not is_sal_only,
+                            )
 
                 # Index validated pipe-delimited sub-mantras (e.g. Cintāmaṇicakra Fundamental / Heart / Upahṛdaya)
-                for v_num, v_iast_raw, v_zh in verses_m:
+                for v_num, v_iast_raw, v_zh in unescaped_verses:
                     sub_mantras = _split_curated_sub_mantras(v_iast_raw, v_zh)
                     for m_idx, (m_iast, m_zh) in enumerate(sub_mantras, start=1):
                         m_entry = _make_entry(
@@ -1531,14 +1595,17 @@ def build_sanskrit_dharani_index(repo_dir: pathlib.Path) -> dict[str, Any]:
             )
             add_entry(cids, tnums, title_zh, entry)
 
-            # Index individual paired (iast, zh) verses in multi-verse shard entries
+            # Index individual paired (iast, zh) verses in multi-verse shard entries,
+            # NEVER indexing boilerplate-salutation-only `:vN` slices (e.g. `namaḥ samantabuddhānāṃ`)
+            # into the global cross-sutra bigram index (prevents truncating full mantras to salutations!).
             if len(verses) > 1:
                 for v_idx, v in enumerate(verses, start=1):
                     if not isinstance(v, dict):
                         continue
                     v_iast = normalize_iast(str(v.get("iast") or ""))
                     v_zh = str(v.get("classicalTranslitZh") or v.get("tangChinese") or "")
-                    if len(v_iast) >= 10 and len(_cjk_clean(v_zh)) >= 6:
+                    v_zh_fold = _cjk_clean(v_zh, fold=True)
+                    if len(v_iast) >= 10 and len(v_zh_fold) >= 6 and not _is_boilerplate_salutation_only(v_zh_fold):
                         v_entry = _make_entry(
                             entry_id=f"{base_id}:v{v_idx}",
                             priority=max(1, prio - 1),
@@ -1571,8 +1638,9 @@ def _match_dharani_scored(
 ) -> tuple[dict[str, str] | None, float]:
     """
     Internal scored matcher returning `(match_dict, score)`.
-    Uses CJK character-bigram Jaccard + exact Sanskrit vowel-nucleus syllable parity +
-    cross-sutra bigram fallback (`>= 0.45`) with optional per-sutra 1-to-1 exclusion set.
+    Uses CJK character-bigram Jaccard + boilerplate-stripped core verification +
+    exact Sanskrit vowel-nucleus syllable parity + cross-sutra bigram fallback (`>= 0.45`)
+    with optional per-sutra 1-to-1 exclusion set.
     """
     latin_cnt = len(_LATIN_LETTER_RE.findall(para_text or ""))
     cjk_clean = _cjk_clean(para_text, fold=False)
@@ -1625,6 +1693,8 @@ def _match_dharani_scored(
             _add_pool(index.get("by_title", {}).get(tk, []), 0.0)
 
     p_fold = _cjk_clean(para_text, fold=True)
+    p_core = _strip_boilerplate_mantra_zh(p_fold)
+    p_core_bg = _cjk_bigrams(p_core)
     p_bg = _cjk_bigrams(p_fold)
     p_len = max(1, len(p_fold))
 
@@ -1654,13 +1724,32 @@ def _match_dharani_scored(
             )
             if not accepted:
                 continue
+            # On multi-mantra sutras (e.g. T18n0850 Twelve Devas), when a long boilerplate salutation/suffix
+            # (>=6 chars, e.g. `曩莫三滿多沒馱喃...娑嚩賀`) was stripped, verify the actual mantra core too!
+            if unique_d > 1 and len(p_core) >= 1 and (len(p_fold) - len(p_core)) >= 6:
+                c_core = c.get("zh_core")
+                if c_core is None:
+                    c_core = _strip_boilerplate_mantra_zh(c_zh_fold)
+                c_core_bg = c.get("zh_core_bg")
+                if c_core_bg is None:
+                    c_core_bg = _cjk_bigrams(c_core)
+                if len(c_core) < 1:
+                    continue
+                core_j = _bigram_jaccard(p_core_bg, c_core_bg)
+                core_len_rat = min(len(p_core), len(c_core)) / max(len(p_core), len(c_core))
+                if len(p_core) <= 6:
+                    if core_len_rat < 0.60 or core_j < 0.65:
+                        continue
+                elif core_len_rat < 0.45 or core_j < 0.25:
+                    continue
             score = float(c["priority"]) + tier_bonus + bi_j * 80.0 + ratio * 25.0
             zh_ver = bi_j >= 0.18 or (p_len <= 18 and bi_j >= 0.14 and ratio >= 0.75)
         else:
-            # Pure-Sanskrit candidate without Chinese transliteration
-            if ratio < 0.55:
+            # Pure-Sanskrit candidate without Chinese transliteration:
+            # ONLY allow on single-mantra sutras with exact primary_cbeta match (never blind ratio guess on multi-mantra sutras!)
+            if unique_d > 1 or c.get("primary_cbeta") != canon_id:
                 continue
-            if unique_d > 3 and ratio < 0.75:
+            if ratio < 0.65:
                 continue
             score = float(c["priority"]) + tier_bonus + ratio * 20.0 - 25.0
             zh_ver = False
@@ -1671,7 +1760,7 @@ def _match_dharani_scored(
             best_source = c["source"]
             best_zh_verified = zh_ver
 
-    # Cross-sutra CJK character-bigram Jaccard fallback (>= 0.45)
+    # Cross-sutra CJK character-bigram Jaccard fallback (>= 0.45) WITH boilerplate-stripped core check
     zh_entries = index.get("zh_entries") or []
     bigram_inv = index.get("bigram_inv") or {}
     if len(p_fold) >= 6 and p_bg and zh_entries and (best is None or not best_zh_verified):
@@ -1696,6 +1785,26 @@ def _match_dharani_scored(
                 continue
             if p_len < 12 and (bi_j < 0.55 or ratio < 0.65):
                 continue
+            # Core-body verification: when >=6 chars of boilerplate prefix/suffix were stripped
+            # (e.g. `namaḥ samantabuddhānāṃ ... svāhā`), require the actual mantra core to match
+            # so distinct deity mantras (Rudra vs Candra, Hrīḥ vs Mārīcī, Vajrakavaca vs Vajralepa) never collide!
+            e_core = e.get("zh_core")
+            if e_core is None:
+                e_core = _strip_boilerplate_mantra_zh(e.get("zh_fold", ""))
+            e_core_bg = e.get("zh_core_bg")
+            if e_core_bg is None:
+                e_core_bg = _cjk_bigrams(e_core)
+            if len(p_core) >= 1 and (len(p_fold) - len(p_core)) >= 6:
+                if len(e_core) < 1:
+                    continue
+                core_j = _bigram_jaccard(p_core_bg, e_core_bg)
+                core_len_rat = min(len(p_core), len(e_core)) / max(len(p_core), len(e_core))
+                if len(p_core) <= 6:
+                    if core_len_rat < 0.60 or core_j < 0.65:
+                        continue
+                else:
+                    if core_len_rat < 0.45 or core_j < 0.30:
+                        continue
             score = float(e["priority"]) + bi_j * 95.0 + ratio * 25.0
             if score > best_score:
                 best_score = score
@@ -1787,7 +1896,8 @@ def build_dharani_phonetics_for_doc(
     Build `{str(paraIndex): {paraIndex, source, matchedEntryId, sanskritIast, ipa, localScript, localLabel}}`
     for all dhāraṇī paragraphs in a scripture without touching `paragraphs`.
     Enforces 1-to-1 per-sutra entry uniqueness across distinct mantra clusters while allowing
-    identical repeated copies of the same mantra (e.g. `T19n0936`, `T19n1005A p[2]/p[41]`) to share their match.
+    identical or orthographically variant repeated copies of the same dhāraṇī (e.g. `T19n0936`,
+    `T19n0967 p[21]/p[38]/p[39]`, `T19n1005A p[2]/p[41]`) to share their authoritative match.
     """
     d_indices = [
         pidx
@@ -1803,6 +1913,8 @@ def build_dharani_phonetics_for_doc(
     for pidx in d_indices:
         text = paragraphs[pidx][1]
         fold = _cjk_clean(text, fold=True)
+        core = _strip_boilerplate_mantra_zh(fold)
+        core_bg = _cjk_bigrams(core)
         bg = _cjk_bigrams(fold)
         latin_cnt = len(_LATIN_LETTER_RE.findall(text or ""))
         is_embedded = latin_cnt >= 12 and latin_cnt >= len(_cjk_clean(text, fold=False))
@@ -1817,9 +1929,19 @@ def build_dharani_phonetics_for_doc(
                     cl["indices"].append(pidx)
                     assigned = True
                     break
-                if min(len(fold), len(c_fold)) >= 12:
-                    len_rat = min(len(fold), len(c_fold)) / max(len(fold), len(c_fold))
-                    if len_rat >= 0.75 and _bigram_jaccard(bg, c_bg) >= 0.65:
+                min_len = min(len(fold), len(c_fold))
+                if min_len >= 12:
+                    len_rat = min_len / max(len(fold), len(c_fold))
+                    bj = _bigram_jaccard(bg, c_bg)
+                    if (len_rat >= 0.75 and bj >= 0.65) or (min_len >= 40 and len_rat >= 0.70 and bj >= 0.42):
+                        # Guard against clustering two distinct short deity mantras that only share >=6-char boilerplate prefix/suffix
+                        if len(core) >= 1 and (len(fold) - len(core)) >= 6 and len(core) <= 8:
+                            c_core = cl["core"]
+                            if len(c_core) < 1:
+                                continue
+                            c_len_rat = min(len(core), len(c_core)) / max(len(core), len(c_core))
+                            if c_len_rat < 0.65 or _bigram_jaccard(core_bg, cl["core_bg"]) < 0.65:
+                                continue
                         cl["indices"].append(pidx)
                         assigned = True
                         break
@@ -1829,6 +1951,8 @@ def build_dharani_phonetics_for_doc(
                     "rep_idx": pidx,
                     "rep_text": text,
                     "fold": fold,
+                    "core": core,
+                    "core_bg": core_bg,
                     "bg": bg,
                     "is_embedded": is_embedded,
                     "indices": [pidx],

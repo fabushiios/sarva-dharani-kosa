@@ -87,7 +87,7 @@ function resolveBracketCompositions(str: string): string {
     .replace(/\[由\/日\]/g, '冑')
     .replace(/\[仁-二\+\(尼-尸\+ㄕ\)\]/g, '儞')
     .replace(/\[跎-匕\+\(一\/少\/貝\)\]/g, '跢')
-    .replace(/\[[^\]]+\]/g, (comp) => {
+    .replace(/\[[^\]]*[*+\-/][^\]]*\]/g, (comp) => {
       if (comp.includes('薩')) return '薩';
       if (comp.includes('泮')) return '泮';
       if (comp.includes('曩')) return '曩';
@@ -100,7 +100,7 @@ function resolveBracketCompositions(str: string): string {
       if (comp.includes('吽')) return '吽';
       if (comp.includes('隸')) return '隸';
       if (comp.includes('母')) return '母';
-      return '吒';
+      return comp;
     });
 }
 

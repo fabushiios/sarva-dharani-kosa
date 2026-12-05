@@ -28,25 +28,44 @@ const QA_API_URL =
 const HF_TOKEN = process.env.HF_TOKEN || '';
 const authHeaders = HF_TOKEN ? { Authorization: `Bearer ${HF_TOKEN}` } : {};
 
-async function pingEndpoint(label, url, method = 'GET', extraHeaders = {}, body = undefined) {
+const DEFAULT_TIMEOUT_MS = Number(process.env.KEEPALIVE_TIMEOUT_MS || 20_000);
+
+async function pingEndpoint(
+  label,
+  url,
+  method = 'GET',
+  extraHeaders = {},
+  body = undefined,
+  options = {}
+) {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, keepBody = false } = options;
   const start = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       method,
       headers: {
-        'User-Agent': 'Sarva-Dharani-Kosa-KeepAlive/2.1',
+        'User-Agent': 'Sarva-Dharani-Kosa-KeepAlive/2.2',
         ...extraHeaders,
       },
       body,
       redirect: 'follow',
+      signal: controller.signal,
     });
     const elapsedMs = Date.now() - start;
-    console.log(`[KEEPALIVE] ✓ ${label} -> HTTP ${res.status} (${elapsedMs}ms) [${url}]`);
-    return { ok: res.ok, status: res.status, res };
+    if (!keepBody) {
+      await res.body?.cancel?.().catch(() => {});
+    }
+    const statusIcon = res.ok ? '✓' : '!';
+    console.log(`[KEEPALIVE] ${statusIcon} ${label} -> HTTP ${res.status} (${elapsedMs}ms) [${url}]`);
+    return { ok: res.ok, status: res.status, res: keepBody ? res : null };
   } catch (err) {
     const elapsedMs = Date.now() - start;
     console.warn(`[KEEPALIVE] ! ${label} -> FAILED (${elapsedMs}ms): ${err.message}`);
     return { ok: false, status: 0, res: null };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -62,7 +81,9 @@ async function checkAndAutoWakeSpace(spaceId, label) {
     `${label} Hub Runtime Status`,
     `https://huggingface.co/api/spaces/${spaceId}`,
     'GET',
-    authHeaders
+    authHeaders,
+    undefined,
+    { keepBody: true }
   );
 
   if (apiRes.ok && apiRes.res) {
@@ -100,6 +121,12 @@ async function checkAndWakeAll() {
   console.log(
     `=== Sarva-Dhāraṇī-Kośa Hugging Face Auto Keep-Alive (${new Date().toISOString()}) ===`
   );
+  const criticalFailures = [];
+  const checkCritical = (name, result) => {
+    if (!result.ok) {
+      criticalFailures.push(`${name} (HTTP ${result.status})`);
+    }
+  };
 
   // 1. Check & auto-wake MITRA-Qwen3.5 Buddhist Sutra Q&A Space + Neural TTS Space + Static Space
   const qaExists = await checkAndAutoWakeSpace(
@@ -112,7 +139,8 @@ async function checkAndWakeAll() {
   // 2. Ping MITRA-Qwen3.5 Buddhist Q&A Space 0-GPU-cost health & RAG search warmup endpoints
   if (qaExists) {
     await pingEndpoint('Buddhist Q&A Root', `${QA_API_URL}/`, 'GET');
-    await pingEndpoint('Buddhist Q&A /api/qa/health', `${QA_API_URL}/api/qa/health`, 'GET');
+    const qaHealth = await pingEndpoint('Buddhist Q&A /api/qa/health', `${QA_API_URL}/api/qa/health`, 'GET');
+    checkCritical('Buddhist Q&A /api/qa/health', qaHealth);
     await pingEndpoint(
       'Buddhist Q&A Corpus RAG Index Warmup',
       `${QA_API_URL}/api/qa/search?q=${encodeURIComponent('金刚经')}&top_k=2`,
@@ -122,16 +150,23 @@ async function checkAndWakeAll() {
 
   // 3. Ping & warm up the Live 48kHz Classical Sanskrit Neural VITS API ZeroGPU Space
   await pingEndpoint('Neural TTS API Root', `${TTS_API_URL}/`, 'GET');
-  await pingEndpoint('Neural TTS API /api/health', `${TTS_API_URL}/api/health`, 'GET');
+  const ttsHealth = await pingEndpoint('Neural TTS API /api/health', `${TTS_API_URL}/api/health`, 'GET');
+  checkCritical('Neural TTS API /api/health', ttsHealth);
   await pingEndpoint(
     'Neural TTS Warmup Syllable oṃ (male)',
     `${TTS_API_URL}/api/syllable/oM?voice=male&format=json`,
-    'GET'
+    'GET',
+    {},
+    undefined,
+    { timeoutMs: 45_000 }
   );
   await pingEndpoint(
     'Neural TTS Warmup Syllable oṃ (female)',
     `${TTS_API_URL}/api/syllable/oM?voice=female&format=json`,
-    'GET'
+    'GET',
+    {},
+    undefined,
+    { timeoutMs: 45_000 }
   );
   await pingEndpoint(
     'Neural TTS Warmup Verse /api/tts',
@@ -144,11 +179,13 @@ async function checkAndWakeAll() {
       voice: 'male',
       rate: 1.0,
       response_format: 'json',
-    })
+    }),
+    { timeoutMs: 45_000 }
   );
 
   // 4. Ping Live Static Web App & Standalone Phonetic Engine
-  await pingEndpoint('Live Web App (index.html)', `${SPACE_LIVE_URL}/index.html`, 'GET');
+  const liveWeb = await pingEndpoint('Live Web App (index.html)', `${SPACE_LIVE_URL}/index.html`, 'GET');
+  checkCritical('Live Web App (index.html)', liveWeb);
   await pingEndpoint(
     'Standalone Phonetic Engine v3.0',
     `${SPACE_LIVE_URL}/sanskrit_phonetic_engine.html`,
@@ -157,8 +194,10 @@ async function checkAndWakeAll() {
 
   // 5. Warm up 48kHz Sanskrit Neural VITS ONNX Model + Cloud Corpus Search Index CDN endpoints
   const modelBase = `https://huggingface.co/${MODEL_ID}/resolve/main`;
-  await pingEndpoint('TTS Vocab JSON', `${modelBase}/vocabs.json`, 'GET');
-  await pingEndpoint('Cloud Corpus Manifest', `${modelBase}/corpus/manifest.json`, 'GET');
+  const vocabRes = await pingEndpoint('TTS Vocab JSON', `${modelBase}/vocabs.json`, 'GET');
+  checkCritical('TTS Vocab JSON', vocabRes);
+  const manifestRes = await pingEndpoint('Cloud Corpus Manifest', `${modelBase}/corpus/manifest.json`, 'GET');
+  checkCritical('Cloud Corpus Manifest', manifestRes);
   await pingEndpoint(
     'Cloud Search Index Gzip Shard',
     `${modelBase}/corpus/search-index-v1.json.gz`,
@@ -184,6 +223,12 @@ async function checkAndWakeAll() {
     'GET',
     authHeaders
   );
+
+  if (criticalFailures.length > 0) {
+    console.error(`[KEEPALIVE] ✗ Critical endpoint outages detected: ${criticalFailures.join(', ')}`);
+    process.exitCode = 1;
+    return;
+  }
 
   console.log('=== Keep-Alive Completed Successfully ===');
 }

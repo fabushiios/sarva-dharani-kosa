@@ -112,13 +112,12 @@ export const TIER1_TESTS = [
         }
       }
 
-      // Compute exact coverage against shard-12db-p0..p3.json.gz
+      // Compute exact coverage against shard-tier4.json.gz (Tier-4 DB13–DB16 shard)
       const dbCounts = new Map();
       const dbPresent = new Map();
       const targetDbs = new Set(Object.keys(TIER4_DB_SAMPLES));
-      for (let i = 0; i < 4; i++) {
-        const shardPath = path.join(CORPUS_DIR, `shard-12db-p${i}.json.gz`);
-        if (!fs.existsSync(shardPath)) continue;
+      const shardPath = path.join(CORPUS_DIR, 'shard-tier4.json.gz');
+      if (fs.existsSync(shardPath)) {
         const rows = readGzipJson(shardPath);
         for (const row of rows) {
           const dbId = row?.provenance?.databaseId;
@@ -132,7 +131,7 @@ export const TIER1_TESTS = [
       for (const dbId of targetDbs) {
         const total = dbCounts.get(dbId) || 0;
         const found = dbPresent.get(dbId) || 0;
-        assert.ok(total > 0, `Could not read shard-12db entries for ${dbId}`);
+        assert.ok(total > 0, `Could not read shard-tier4 entries for ${dbId}`);
         const ratio = found / total;
         assert.ok(
           ratio >= 0.95,

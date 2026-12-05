@@ -13,35 +13,53 @@ jobs:
     timeout-minutes: 70
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
       - name: Install dependencies
         run: |
           npm ci
-          pip install -U -q "huggingface_hub>=0.26.0"
+          pip install -U -q "huggingface_hub>=0.26.0" pytest
+
+      - name: Verify before deploy (type-check, vitest, Python syntax & unit checks)
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: |
+          npx tsc --noEmit -p .
+          python3 -m py_compile backend/tts_server.py backend/sanskrit_tts_engine.py backend/hf_space_app.py hf-buddhist-qa-space/app.py hf-buddhist-qa-space/rag_corpus.py
+          python3 - <<'PY'
+          import ast, pathlib
+          for p in ("hf-buddhist-qa-space/app.py", "hf-buddhist-qa-space/rag_corpus.py", "backend/tts_server.py"):
+              src = pathlib.Path(p).read_text(encoding="utf-8")
+              tree = ast.parse(src, filename=p)
+              imported = set()
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      for a in node.names:
+                          imported.add(a.asname or a.name.split(".")[0])
+                  elif isinstance(node, ast.ImportFrom):
+                      for a in node.names:
+                          imported.add(a.asname or a.name)
+              if "re." in src and "re" not in imported:
+                  raise SystemExit(f"Missing `import re` in {p}")
+          print("Python static import verification passed.")
+          PY
+          npx vitest run --no-file-parallelism --maxWorkers=1 --testTimeout=180000
 
       - name: Deploy MITRA-Qwen3.5 Buddhist Sutra Q&A Space to Hugging Face
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python3 hf-buddhist-qa-space/deploy_to_hf.py
-
-      - name: Verify before deploy (type-check, all tests incl. citation check & search invariants)
-        env:
-          NODE_OPTIONS: '--max-old-space-size=6144'
-        run: |
-          npx tsc --noEmit -p .
-          npx vitest run --no-file-parallelism --maxWorkers=1 --testTimeout=180000
 
       - name: Deploy Staging Static Space, 48kHz Neural TTS API & Cloud Corpus to Hugging Face
         env:

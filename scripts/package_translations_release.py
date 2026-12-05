@@ -456,7 +456,7 @@ def build_manifest_from_dir(
             "pure direct root layout required!"
         )
 
-    models_by_lang: dict[str, str] = {}
+    model_counts_by_lang: dict[str, dict[str, int]] = {}
     scriptures: dict[str, list[str]] = {}
     counts: dict[str, int] = {}
 
@@ -497,14 +497,18 @@ def build_manifest_from_dir(
                 model_name = doc.get("model")
                 if not isinstance(model_name, str) or not model_name.strip():
                     raise ValueError(f"Missing non-empty 'model' in {fpath}")
-                if lang not in models_by_lang:
-                    models_by_lang[lang] = model_name.strip()
+                clean_model = model_name.strip()
+                mcounts = model_counts_by_lang.setdefault(lang, {})
+                mcounts[clean_model] = mcounts.get(clean_model, 0) + 1
                 scriptures.setdefault(canon_id, []).append(lang)
                 counts[lang] = counts.get(lang, 0) + 1
 
-    # Canonical deterministic ordering
+    # Canonical deterministic ordering (majority model per language with lexicographic tie-break)
     ordered_languages = sorted(counts.keys(), key=lambda c: STATIC_DB_LANG_ORDER.get(c, 999))
-    ordered_models = {lang: models_by_lang[lang] for lang in ordered_languages}
+    ordered_models = {
+        lang: sorted(model_counts_by_lang[lang].items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        for lang in ordered_languages
+    }
     ordered_counts = {lang: counts[lang] for lang in ordered_languages}
     ordered_scriptures = {
         cid: sorted(langs, key=lambda c: STATIC_DB_LANG_ORDER.get(c, 999))

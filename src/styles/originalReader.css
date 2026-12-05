@@ -3363,12 +3363,19 @@ mark.google-suggest-mark {
 
 .scripture-translated-body[dir='rtl'],
 .scripture-bilingual-col[dir='rtl'],
-.orig-trans-header[dir='rtl'] {
+.orig-trans-header[dir='rtl'],
+.canon-text-head h3[dir='rtl'],
+.fulltext-modal-card h3[dir='rtl'] {
   direction: rtl;
   text-align: right;
   unicode-bidi: isolate;
   font-family: 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Amiri', system-ui, sans-serif;
   line-height: 2.02;
+}
+
+.canon-text-head h3[dir='rtl'],
+.fulltext-modal-card h3[dir='rtl'] {
+  line-height: 1.5;
 }
 
 [dir='rtl'] .inline-orig-p,
@@ -3552,11 +3559,13 @@ mark.google-suggest-mark {
     border-bottom: 1px dotted var(--border-subtle);
   }
 
-  .scripture-lang-popover,
-  .scripture-lang-popover.is-align-right {
-    left: 0;
-    right: auto;
+  .scripture-lang-popover {
     width: min(340px, calc(100vw - 1.5rem));
+  }
+
+  .scripture-lang-popover.is-align-right {
+    left: auto;
+    right: 0;
   }
 }
 

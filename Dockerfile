@@ -52,4 +52,7 @@ RUN mkdir -p /app/public/audio/cache /tmp/sarva-tts-cache && \
 USER 1000
 EXPOSE 7860
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD python3 -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"7860\")}/api/health', timeout=4).read()" || exit 1
+
 CMD ["sh", "-c", "uvicorn backend.tts_server:app --host ${HOST:-0.0.0.0} --port ${PORT:-7860}"]

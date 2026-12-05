@@ -113,7 +113,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
         ['二合', '引'],
         [
           makeWord('oṃ', '唵', '三身無上法界體性種子字', 'Sacred Praṇava seed syllable', 'oṃ', 'Bīja'),
-          makeWord('sarvarabhaye', '薩皤囉罰曳', '於一切怖畏中', 'in all fears / perils', 'sarva-bhaya-', 'Loc. Sg.'),
+          makeWord('sarvarabhaye', '薩皤囉罰曳', '於一切怖畏中（註：通行梵擬本，唐譯「薩皤囉罰曳 數怛那怛寫」對應古梵本 sarva-bhaya-trāṇa-karasya / sarva-bhayeṣu trāṇa-karasya）', 'in all fears / perils (popular reconstruction; critical parallel: sarva-bhaya-trāṇa-karasya)', 'sarva-bhaya-', 'Loc. Sg.'),
           makeWord('namaskṛtvā', '南無悉吉慄埵', '頂禮已', 'having paid homage', 'namas-√kṛ-', 'Absolutive (絕對分詞)', '二合'),
           makeWord('nīlakaṇṭha', '那囉謹墀', '青頸尊（吞飲世間苦毒化成青頸）', 'the Blue-Necked One', 'nīla-kaṇṭha-', 'Voc./Stem')
         ]
@@ -180,7 +180,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '第一會・毘盧真法會（五部如來與諸聖眾歸命）',
-        'namaḥ sarva-buddha-bodhisattvebhyaḥ | namaḥ saptānāṃ samyaksaṃbuddha-koṭīnāṃ sa-śrāvaka-saṃghānām | namo loke \'rhatāṃ | namaḥ srotāpannānāṃ | namaḥ sakṛdāgāmināṃ | namo \'nāgāminām | namo bhagavate tathāgata-kulāya | namo padma-kulāya | namo vajra-kulāya | namo maṇi-kulāya | namo gaja-kulāya |',
+        'namaḥ sarva-buddha-bodhisattvebhyaḥ | namaḥ saptānāṃ samyaksaṃbuddha-koṭīnāṃ sa-śrāvaka-saṃghānām | namo loke \'rhatāṃ | namaḥ srotāpannānāṃ | namaḥ sakṛdāgāmināṃ | namo \'nāgāminām | namo bhagavate tathāgata-kulāya | namaḥ padma-kulāya | namo vajra-kulāya | namo maṇi-kulāya | namo gaja-kulāya |',
         '南無薩怛他蘇伽多耶。阿囉訶帝。三藐三菩陀寫。薩怛他佛陀俱胝瑟尼釤。南無薩婆勃陀勃地薩蕀鞞弊。南無薩多南。三藐三勃陀俱知喃。娑舍囉婆迦僧伽喃。南無盧雞阿羅漢哆喃。南無蘇盧多波那喃。南無婆伽婆帝多他伽跢俱囉耶。南無般頭摩俱囉耶。南無跋闍羅俱囉耶。南無摩尼俱囉耶。南無伽闍俱囉耶。',
         '歸命一切諸佛菩薩！歸命七俱胝正等正覺暨聲聞僧伽！歸命世間諸阿羅漢、須陀洹、斯陀含、阿那含！歸命佛部、蓮華部、金剛部、寶部、羯磨部五部聖眾！',
         'Homage to all Buddhas and Bodhisattvas! Homage to the seven koṭis of Perfectly Awakened Buddhas together with the Saṃgha of Śrāvakas! Homage to the Arhats, Stream-enterers, Once-returners, Non-returners, and the Five Families (Tathāgata, Padma, Vajra, Maṇi, Gaja)!',
@@ -250,7 +250,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
         6,
         '第五會・文殊弘傳會（十二由旬結界與大佛頂根本咒心）',
         'dvādaśayojanābhyantareṇa dig-bandhaṃ karomi | tadyathā oṃ anale anale viśade viśade vīra vajradhare bandha bandhani vajrapāṇi phaṭ hūṃ trūṃ phaṭ svāhā |',
-        '農俱囉俱囉。羯囉俱囉。十二由旬內結界護持。怛姪他。唵。阿那隸。毘舍提。鞞囉跋闍囉陀唎。槃陀槃陀你。跋闍囉謗尼泮。虎信都嚧甕泮。莎訶。',
+        '突瑟吒質多。阿末怛唎質多。烏闍訶囉。伽婆訶囉。嚕地囉訶囉。婆娑訶囉。摩闍訶囉。闍多訶囉。視比多訶囉。跋略夜訶囉。乾陀訶囉。布史波訶囉。頗囉訶囉。婆寫訶囉。怛姪他。唵。阿那隸。毘舍提。鞞囉跋闍囉陀唎。槃陀槃陀你。跋闍囉謗尼泮。虎信都嚧甕泮。莎訶。',
         '於十二由旬內結金剛界，一切諸惡鬼神不得侵入！即說咒心曰：唵！光明熾盛、光明熾盛，清淨無垢、清淨無垢，大勇猛持金剛者，結縛、結縛彼魔障，金剛手摧破！吽！敕嚕姆！泮！圓滿成就！',
         'Within twelve yojanas I establish the directional boundary! Namely: Oṃ! O Fiery Radiance, O Pure Clarity, O Heroic Holder of the Vajra! Bind, bind! O Vajrapāṇi, shatter (phaṭ)! Hūṃ! Trūṃ! Phaṭ! Svāhā!',
         ['二合', '引', '破障音'],
@@ -377,7 +377,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
     translator: '唐・不空三藏 (Amoghavajra) / 元・沙囉巴 (Śāntibhadra) 譯',
     period: '盛唐至元代 (8th–14th Century CE)',
     summaryZh:
-      '從釋迦牟尼如來無見頂相化現之大白傘蓋佛母根本大迴遮法，梵本完存於尼泊尔 DSBC (20/222) 及 GRETIL (bsu004_u.htm)，德格版甘珠爾 Toh 591/983 亦有精密對勘。',
+      '從釋迦牟尼如來無見頂相化現之大白傘蓋佛母根本大迴遮法，梵本完存於尼泊爾 DSBC (20/222) 及 GRETIL (bsu004_u.htm)，德格版甘珠爾 Toh 591/983 亦有精密對勘。',
     ritualBenefits:
       '迴遮八萬四千災障、惡星變怪、非時橫死及一切怨敵厭禱咒詛，護國息災最極威猛。',
     gretilRecordId: 'gretil-bsu004',
@@ -433,7 +433,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       sanskritEditionCitation:
         'Ngawang Samten & Janardan Pandey (2002), DSBC Sutra no. 4 (bsu004_u.htm) & 84000 Toh 591/983',
       tangPhoneticNotes: ['二合', '三合', '引'],
-      rawExcerpt: 'oṃ sarvatathāgatoṣṇīṣasitātapatre hūṃ druṃ hrīḥ ṣṭauṃ',
+      rawExcerpt: 'tadyathā om anane 2 khakhane 2 vīṣama 2 vīre 2 maunya 2 śānte 2 dānte 2 vajradhara bandhabandhani vajrapāṇe phaṭ',
       crossRefs: {
         taishoIds: ['T19n0976', 'T19n0977', 'T19n0945'],
         fangshanIds: ['F27n1048', 'F27n1063'],

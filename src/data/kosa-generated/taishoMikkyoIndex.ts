@@ -1159,7 +1159,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0852b",
     "titleTrad": "大毘盧舍那成佛神變加持經蓮華胎藏悲生曼荼羅廣大成就儀軌",
     "titleZh": "大毘卢舍那成佛神变加持经莲华胎藏悲生曼荼罗广大成就仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 238,
     "sampleDharanis": [
       "唵[引][一] 曩莫 萨嚩 怛他[引]蘖多[二] 迦[引]野嚩[引]吃 质[二合]多[三] 嚩日罗[二合] 娜满娜南 迦噜弭[四]",
@@ -1691,7 +1691,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "sampleDharanis": [],
     "blockTitles": [
       "hBASICX.BAT(00/01/05)No.854胎藏梵字真言上卷洒净真言：",
-      "\ude56持地真言曰：",
+      "持地真言曰：",
       "7A\">持香水真言曰（押纸：已下经二，具缘品）：",
       "g>持香水真言曰（押纸：已下经二，具缘品）：略奉持护摩真言曰。",
       "#SD-A440\">大力大护明妃真言曰：",
@@ -1795,7 +1795,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "SD-CFC9\">白伞盖佛顶真言曰：胜佛顶真言曰：最胜佛顶真言曰：光聚佛顶真言：",
       "/>白伞盖佛顶真言曰：胜佛顶真言曰：最胜佛顶真言曰：光聚佛顶真言：除障佛顶真言：",
       "27\"ed=\"T\"/>最胜佛顶真言曰：光聚佛顶真言：除障佛顶真言：世明妃真言曰：",
-      "\udfc4光聚佛顶真言：除障佛顶真言：世明妃真言曰：无能胜真言曰：",
+      "光聚佛顶真言：除障佛顶真言：世明妃真言曰：无能胜真言曰：",
       "201\">除障佛顶真言：世明妃真言曰：无能胜真言曰：地神真言曰：",
       "世明妃真言曰：无能胜真言曰：地神真言曰：计设尼真言曰：",
       "\"#SD-A5BF\">无能胜真言曰：地神真言曰：计设尼真言曰：乌婆计设尼真言曰：",
@@ -1843,11 +1843,11 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "501\">无能害力明妃真言曰：置字句：",
       "8024\"n=\"0168024\"/>置字句：已下第四卷。胎藏梵字真言下卷力三昧：",
       "gref=\"#SD-E040\">已下第四卷。胎藏梵字真言下卷力三昧：法界生：",
-      "\uddf0法界生：法轮：",
+      "法界生：法轮：",
       "ref=\"#SD-A6A9\">法界生：法轮：大惠刀：",
       "法螺：",
       "_0169002\"n=\"0169002\"/>法螺：莲花：",
-      "\uddcf法螺：莲花：金刚大惠：",
+      "法螺：莲花：金刚大惠：",
       "/>法螺：莲花：金刚大惠：如来顶：",
       "69a10\"ed=\"T\"/>莲花：金刚大惠：如来顶：毫相：",
       "\"#SD-E17A\">金刚大惠：如来顶：毫相：大钵：",
@@ -1940,8 +1940,8 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "arani\"xml:id=\"pT18p0171c0401\">短呼皆上声，此一转。",
       "6E\">短呼皆上声，此一转。",
       "anchorxml:id=\"end0171020\"/>。",
-      "\udfc4",
-      "\udc40",
+      "",
+      "",
       "长呼也，此去声，右此一转。",
       "\"T\"/>长呼也，此去声，右此一转。",
       "ni\"xml:id=\"pT18p0171c1101\">长呼也，此去声，右此一转。",
@@ -1954,11 +1954,11 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "arani\"xml:id=\"pT18p0171c1801\">第一转皆带右此一转。",
       "6C\">第一转皆带右此一转。",
       "anchorxml:id=\"end0171022\"/>。",
-      "\udfc4",
-      "\udc40",
-      "\uddb4声呼皆入右一转。",
-      "\udccd声呼皆入右一转。",
-      "\udfc4声呼皆入右一转。",
+      "",
+      "",
+      "声呼皆入右一转。",
+      "声呼皆入右一转。",
+      "声呼皆入右一转。",
       "8p0171c2601\">声呼皆入右一转。大真言王：",
       "大真言王：",
       "大真言王：",
@@ -1985,7 +1985,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0855",
     "titleTrad": "青龍寺軌記",
     "titleZh": "青龙寺轨记",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 惠果系青龙寺仪轨（佚名录）",
     "dharaniBlockCount": 5,
     "sampleDharanis": [
       "曩莫萨嚩没驮冒地萨怛嚩 喃怛儞也他唵左𭋺苏𭋺准胝娑嚩贺",
@@ -2059,7 +2059,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0858",
     "titleTrad": "大毘盧遮那略要速疾門五支念誦法",
     "titleZh": "大毘卢遮那略要速疾门五支念诵法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 11,
     "sampleDharanis": [
       "吽[引]吽[引]吽[引]",
@@ -2089,7 +2089,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0859",
     "titleTrad": "供養儀式",
     "titleZh": "供养仪式",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 19,
     "sampleDharanis": [
       "南么三曼多勃驮喃诃」",
@@ -2127,7 +2127,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0860",
     "titleTrad": "大日經持誦次第儀軌",
     "titleZh": "大日经持诵次第仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 45,
     "sampleDharanis": [
       "唵曩么萨婆怛他(去)蘖哆(去)迦野 嚩(去)枳质(二合)跢播那伴陀喃迦路 弭」",
@@ -2226,7 +2226,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0862",
     "titleTrad": "阿闍梨大曼荼攞灌頂儀軌",
     "titleZh": "阿阇梨大曼荼攞灌顶仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 18,
     "sampleDharanis": [
       "「（一）唵摩诃[引]嚩日啰迦嚩遮嚩日哩俱噜 嚩日啰嚩日啰憾」",
@@ -2281,7 +2281,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0864A",
     "titleTrad": "大日如來劍印",
     "titleZh": "大日如来剑印",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 77,
     "sampleDharanis": [
       "娜莫三满多母驮(引)南(引)恶(引)尾(引) 罗吽(引)欠」",
@@ -2795,7 +2795,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "百千事，印如金刚界，真言者当知，一切难胜者，应用此印明。复次金刚剑，密语应当知：",
       "合吽引「能坏无智城，能生诸佛慧，印同妙吉祥，羯磨三昧耶。复次金刚轮，密语应当听：",
       "漫拏罗，自身一切支，悉成诸佛聚，无比不思议，更无过上味。复次四摄明，密语应当说：",
-      "\udd57怛他引誐担句始吽引惹入声",
+      "怛他引誐担句始吽引惹入声",
       "-B7A3\">嚩怛他引誐多播舍吽引吽引",
       ":t>他引誐多引娑普二合致吽鑁",
       "本幖帜。次诵八供养，及以四摄明，即成大圆坛。次诵本尊句，八供及四摄，密言次当说：",
@@ -3546,7 +3546,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "7A3\">右耳：左耳：",
       "5FD\">左耳：顶后：",
       "顶后：顶上：北：",
-      "\udfa3顶上：北：右肩上：",
+      "顶上：北：右肩上：",
       "325b08\"ed=\"T\"/>右肩上：右跨上：",
       "T\"/>右肩上：右跨上：置心上：",
       "25b14\"ed=\"T\"/>置心上：散□外四：",
@@ -3557,14 +3557,14 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "57\">三昧耶：戏嬉：",
       "\">戏嬉：萨埵三昧：",
       "萨埵三昧：羯磨三昧：",
-      "\uddaa羯磨三昧：达磨三昧：",
+      "羯磨三昧：达磨三昧：",
       "达磨三昧：宝幢三昧：",
       "宝幢三昧：□香身契：",
       "\">□香身契：羯磨：",
       "羯磨：鬪胜精进契：",
       "鬪胜精进契：三摩地：",
       "\">三摩地：遍照尊：",
-      "\ude7a遍照尊：胜上三摩地：",
+      "遍照尊：胜上三摩地：",
       "胜上三摩地：合指爪：",
       "\">合指爪：金刚拳：",
       "合指爪：金刚拳：三昧耶：",
@@ -3824,7 +3824,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0881",
     "titleTrad": "賢劫十六尊",
     "titleZh": "贤劫十六尊",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 37,
     "sampleDharanis": [
       "唵每去怛隶(二合)夜野娑嚩贺阿」",
@@ -3839,7 +3839,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "\">戌迦怛母儞㗚伽二合多摩多曳娑嚩贺暗」",
       "tt>娑嚩贺暗」「唵誐驮贺引悉多二合儞娑嚩贺虐」",
       "ng=\"zh-Hant\">悉多二合儞娑嚩贺虐」「唵秫罗又野引娑嚩贺尾」",
-      "\ude58尾」「唵誐誐曩彦惹引野娑嚩贺恶」",
+      "尾」「唵誐誐曩彦惹引野娑嚩贺恶」",
       "嚩贺恶」「唵枳娘二合曩计都昧娑嚩贺怛蓝二合」",
       "b27\"ed=\"T\"/>「唵阿弥多钵罗二合婆野娑嚩贺特鑁二合」",
       "027\"n=\"0339027\"/>特鑁二合」「唵跋捺罗二合播逻野娑嚩贺钵里二合」",
@@ -3863,7 +3863,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "lang=\"zh-Hant\">唵缚日罗二合难拏」「唵缚日罗二合母娑罗」",
       "lang=\"zh-Hant\">唵缚日罗二合母娑罗」「唵缚日罗二合缚始」",
       "/>罗」「唵缚日罗二合缚始」「唵曩誐缚日罗二合」",
-      "\ude65始」「唵曩誐缚日罗二合」「唵缚日罗二合钵罗二合婆」",
+      "始」「唵曩誐缚日罗二合」「唵缚日罗二合钵罗二合婆」",
       "i>日罗二合」「唵缚日罗二合钵罗二合婆」「唵缚日罗二合儞罗」",
       "cb:tt>婆」「唵缚日罗二合儞罗」「唵缚日罗二合矩舍」",
       "cb:tt>罗」「唵缚日罗二合矩舍」「唵缚日罗二合惹野」",
@@ -6405,7 +6405,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0898",
     "titleTrad": "佛說毘奈耶經",
     "titleZh": "佛说毘奈耶经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 12,
     "sampleDharanis": [
       "唵[一]跋折罗[二]跛(引)势[三]诃唎(二合引)[四]",
@@ -6436,7 +6436,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0899",
     "titleTrad": "清淨法身毘盧遮那心地法門成就一切陀羅尼三種悉地",
     "titleZh": "清净法身毘卢遮那心地法门成就一切陀罗尼三种悉地",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 4,
     "sampleDharanis": [
       "「唵苏底瑟咤缚折罗」",
@@ -7099,7 +7099,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0910",
     "titleTrad": "梵天擇地法",
     "titleZh": "梵天择地法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 0,
     "sampleDharanis": [],
     "blockTitles": []
@@ -7170,9 +7170,9 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "sizeBytes": 98331,
     "rawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T18/T18n0913.xml",
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0913",
-    "titleTrad": "T18n0913",
-    "titleZh": "T18n0913",
-    "translator": "唐宋三藏法师译",
+    "titleTrad": "火𤙖供養儀軌",
+    "titleZh": "火𤙖供養儀軌",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "唵阿𤙖密㗚(二合)多𤙖㧊咤半音」",
@@ -7192,7 +7192,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0914",
     "titleTrad": "火吽軌別錄",
     "titleZh": "火吽轨别录",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 35,
     "sampleDharanis": [
       "曩么三曼跢勃驮喃唵伊去 舍曩(去)曳娑嚩(二合引)诃引三七遍」",
@@ -7270,7 +7270,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T18n0916",
     "titleTrad": "受五戒八戒文",
     "titleZh": "受五戒八戒文",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 0,
     "sampleDharanis": [],
     "blockTitles": []
@@ -7567,7 +7567,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0924C",
     "titleTrad": "藥師儀軌一具",
     "titleZh": "药师仪轨一具",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 52,
     "sampleDharanis": [
       "「唵微莾罗莎缚贺」",
@@ -7716,7 +7716,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0929",
     "titleTrad": "淨瑠璃淨土摽",
     "titleZh": "净瑠璃净土摽",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 0,
     "sampleDharanis": [],
     "blockTitles": []
@@ -8017,7 +8017,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0938",
     "titleTrad": "釋迦文尼佛金剛一乘修行儀軌法品",
     "titleZh": "释迦文尼佛金刚一乘修行仪轨法品",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 6,
     "sampleDharanis": [
       "娜莫三曼多勃驮南唵路迦播罗地耻多驮 罗野驮罗野[药可反]摩诃那皤[引]嚩勃驮播怛罗 [二合]莎诃",
@@ -8154,7 +8154,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0941",
     "titleTrad": "釋迦牟尼佛成道在菩提樹降魔讚",
     "titleZh": "释迦牟尼佛成道在菩提树降魔赞",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "尔[而以反]多[平音]么[引]罗迦𠻱[一] 惹誐祢[引]迦虞𭋳 [二] 素啰药乞叉[二合]么护[引]啰誐祢[引][三] 儞也[二合] 曩顿[四] 拶覩娑𮂥[丁烈反]素祢[引][五]",
@@ -8232,7 +8232,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0944B",
     "titleTrad": "大佛頂大陀羅尼",
     "titleZh": "大佛顶大陀罗尼",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [],
     "blockTitles": [
@@ -8268,7 +8268,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0946",
     "titleTrad": "大佛頂廣聚陀羅尼經",
     "titleZh": "大佛顶广聚陀罗尼经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 80,
     "sampleDharanis": [
       "「南谟悉底哩耶[一] 地尾[二合]迦[引]喃[二] 萨嚩怛他 议[去引]多喃[三] 唵[四] 阿牟伽摩尼[五] 什嚩罗什嚩 罗[六] 摩诃波头牟[二合]瑟腻沙[七] 醯利[二合]陀耶 [八] 尸佉利[九] 摩尼摩尼[十] 摩诃摩尼[十一] 乌瑟腻 [二合]沙[十二] 罗底沙[二合]那[十三] 摩尼帝[十四] 都噜 都噜[十五] 摩诃罗审弭[二合][十六] 散儞帝[十七] 微迦𮃀 陀[十八] 婆头摩[二合]嚩唎[十九] 𮃀噜𮃀噜[二十] ",
@@ -8367,7 +8367,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0947",
     "titleTrad": "大佛頂如來放光悉怛多般怛羅大神力都攝一切呪王陀羅尼經大威德最勝金輪三昧呪品",
     "titleZh": "大佛顶如来放光悉怛多般怛罗大神力都摄一切呪王陀罗尼经大威德最胜金轮三昧呪品",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 般剌蜜帝／不空系（佚名录）",
     "dharaniBlockCount": 86,
     "sampleDharanis": [
       "「唵[一] 萨婆怛他揭多曼嘌帝[二] 钵罗伐帝揭多 婆曳[三] 唵[四] 奢摩演都么么[某甲]写萨婆跛闭瓢 [五] 莎悉底[二合]婆罗跛都[六] 牟支牟支[七] 毘牟支 毘牟支[八] 遮利遮利儞[九] 揭底[十] 婆耶奇啰嬭 [十一][乃解反] 步地步地[十二] 步陀步陀耶[十三] 勃地利 勃地利[十四] 勃陀临[十五] 萨婆怛他揭多颉嘌陀 耶[十六] 树瑟𪘨[二合][十七][竹皆反] 莎诃」",
@@ -8505,7 +8505,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0949",
     "titleTrad": "奇特最勝金輪佛頂念誦儀軌法要",
     "titleZh": "奇特最胜金轮佛顶念诵仪轨法要",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 15,
     "sampleDharanis": [
       "唵[一] 萨嚩[二合]婆[去]嚩秫[诗律反]度唅",
@@ -8937,7 +8937,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0954B",
     "titleTrad": "一字頂輪王念誦儀軌",
     "titleZh": "一字顶轮王念诵仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 41,
     "sampleDharanis": [
       "「唵[引][一] 迩那匿[而翼切][二]」",
@@ -9079,7 +9079,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0959",
     "titleTrad": "頂輪王大曼荼羅灌頂儀軌",
     "titleZh": "顶轮王大曼荼罗灌顶仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 辩弘集",
     "dharaniBlockCount": 4,
     "sampleDharanis": [
       "唵[引]速乞洒[二合]摩嚩日啰二合。此云细，细如金刚。此陀罗尼能令所观 成就",
@@ -9491,7 +9491,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0974B",
     "titleTrad": "佛頂尊勝陀羅尼",
     "titleZh": "佛顶尊胜陀罗尼",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 佛陀波利／不空传本（佚名录）",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "曩谟(引)婆誐缚帝(引)[归命世尊]怛(二合、引)路 枳也(二合)[三世，亦云三界]钵罗(二合)底尾始瑟咤(二合、引) 野[最殊胜也]没驮野[大觉]婆誐缚帝[世尊。已上第一归敬尊德门] 怛儞也(二合)他[所谓之义，即说之义]唵[三身无见顶相义。已上第二影表法身门] 尾戍(引)驮野尾戍驮野[清净]娑(上) 么娑么三(去)满跢(去引)缚婆萨[普遍照曜] 婆颇(二合)罗(转舌呼)拏(鼻)[舒遍]誐底誐贺曩[六种稠林] 娑缚(二合)婆(去引)缚"
@@ -9547,7 +9547,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0974E",
     "titleTrad": "佛頂尊勝陀羅尼真言",
     "titleZh": "佛顶尊胜陀罗尼真言",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 73,
     "sampleDharanis": [
       "那[上]慕薄誐嚩[无我反]帝[一] 怛𡃤[力界反二合，弹舌]路迦吉耶 反钵啰[二合弹舌]底[丁以反，下同]尾始瑟咤[二合]耶[二] 母驮 耶[三] 薄誐嚩帝[四] 怛儞野[二合]他[五] 唵[引][六] 尾戍 驮耶[七] 娑[上]么娑[上]漫多[八] 嚩婆[去]娑[九] 塞颇[二合] 罗拏[十] 誐底誐诃那[十一] 娑嚩婆嚩尾秫提[十二] 阿鼻诜[去]者𤚥[牟含反][十三] 素誐多嚩啰嚩者那[引][十四] 阿蜜哩二合弹多鼻晒罽[十五] ",
@@ -9653,7 +9653,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n0975",
     "titleTrad": "白傘蓋大佛頂王最勝無比大威德金剛無礙大道場陀羅尼念誦法要",
     "titleZh": "白伞盖大佛顶王最胜无比大威德金刚无碍大道场陀罗尼念诵法要",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 18,
     "sampleDharanis": [
       "曩莫萨缚没驮冒[引]地萨怛缚[二合]唵秫[入]殿努 戍[引]驮曩野娑缚[二合]贺",
@@ -10802,7 +10802,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n1005B",
     "titleTrad": "寶樓閣經梵字真言",
     "titleZh": "宝楼阁经梵字真言",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 56,
     "sampleDharanis": [],
     "blockTitles": [
@@ -10848,7 +10848,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "#SD-A5D9\">法供养护摩：我今悉皆礼：普遍光明如来心：",
       "D-E046\">我今悉皆礼：普遍光明如来心：一切如来心印：",
       "\">普遍光明如来心：一切如来心印：一切如来普遍大宝三昧耶：",
-      "\udd4d一切如来心印：一切如来普遍大宝三昧耶：一切如来庄严大宝光：",
+      "一切如来心印：一切如来普遍大宝三昧耶：一切如来庄严大宝光：",
       "一切如来普遍大宝三昧耶：一切如来庄严大宝光：金刚师子座：",
       "9C3\">一切如来庄严大宝光：金刚师子座：大宝出生灌顶：",
       "E5\">金刚师子座：大宝出生灌顶：摧魔炽然法轮神通加持：",
@@ -11336,7 +11336,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n1021",
     "titleTrad": "華嚴經心陀羅尼",
     "titleZh": "华严经心陀罗尼",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 实叉难陀译",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "唵枳那枳那怛他伽头踟婆陛珊隐底婆啰底 乌陀慕陀迷唵萨陛梯萨嚩[二合]诃"
@@ -11605,7 +11605,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T19n1029",
     "titleTrad": "佛說安宅陀羅尼呪經",
     "titleZh": "佛说安宅陀罗尼呪经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「多跌他 波罗殊隷 殊隷 殊隷隷沙摩鞮 摩诃娑摩鞮 娑慢帝 摩诃娑慢帝 娑隷 娑罗隷 莎呵」"
@@ -12654,7 +12654,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1062B",
     "titleTrad": "世尊聖者千眼千首千足千舌千臂觀自在菩提薩埵怛嚩廣大圓滿無礙大悲心陀羅尼",
     "titleZh": "世尊圣者千眼千首千足千舌千臂观自在菩提萨埵怛嚩广大圆满无碍大悲心陀罗尼",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [],
     "blockTitles": [
@@ -12670,7 +12670,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1063",
     "titleTrad": "番大悲神呪",
     "titleZh": "番大悲神呪",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "捺么啰得捺[二合]得啰[二合]牙[引]牙𭡠么阿㗚牙 [二合]哑斡卢鸡帝说啰[引]牙布提萨咄[引]牙么曷 [引]萨咄[引]牙么曷[引]葛[引]噜祢葛[引]牙怛爹塔唵 萨㗚斡[二合]板塔捺妻达纳葛啰[引]牙萨㗚斡二 合巴[引]钹萨么度噜[二合]束摄纳葛啰[引]牙萨㗚 斡[二合]月[引]提不啰[二合]摄麻捺葛啰[二合]牙萨 㗚斡[二合]咿帝乌巴特啰[二合]斡月捺[引]摄捺葛 啰[引]牙萨㗚斡[二合]杷宜熟[舌腭]得啰[二合引]𭡠舌腭 引牙怛薛"
@@ -13197,7 +13197,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1072B",
     "titleTrad": "馬頭觀音心陀羅尼",
     "titleZh": "马头观音心陀罗尼",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [],
     "blockTitles": [
@@ -13213,7 +13213,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1073",
     "titleTrad": "何耶揭唎婆像法",
     "titleZh": "何耶揭唎婆像法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 7,
     "sampleDharanis": [
       "贺耶揭哩婆疗病印二手内缚，竖二中指头相合，并屈二大指，各以二头指屈 握二大指甲根，头指甲皆背相著",
@@ -13239,7 +13239,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1074",
     "titleTrad": "何耶揭唎婆觀世音菩薩受法壇",
     "titleZh": "何耶揭唎婆观世音菩萨受法坛",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 11,
     "sampleDharanis": [
       "唵阇[去音]耶毘阇[去音]耶[二] 阿瑟咤[二合]那[去声]伽 罗阇耶[三] 阿罗阐都[四] 莎诃[五]",
@@ -13715,7 +13715,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1088",
     "titleTrad": "如意輪菩薩觀門義注祕訣",
     "titleZh": "如意轮菩萨观门义注秘诀",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 3,
     "sampleDharanis": [
       "曩谟[归命义]啰怛曩宝义怛啰(二合)夜野三义所谓归命三宝敬 曩莫[稽首义]阿哩野(二合)嚩路枳谛 湿嚩啰耶[圣观自在]地萨怛嚩(二合)野[菩萨] 摩诃萨怛嚩(二合)野大菩萨摩贺迦噜抳 迦野[大慈悲者]怛儞也(二合)他[所谓开如来藏说真言]",
@@ -14342,7 +14342,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "勃地惹隷㫊暮伽勃陀𤙖」「取衣著衣真言：「唵㫊暮伽嚩悉窒㘑撦娜野𤙖」「梳发髻真言：",
       "衣真言：「唵㫊暮伽嚩悉窒㘑撦娜野𤙖」「梳发髻真言：「唵㫊暮伽么抳𤙖」「护身真言：",
       "髻真言：「唵㫊暮伽么抳𤙖」「护身真言：「唵㫊暮伽𡀩讫沙拏缚啰娜𤙖」「护同伴真言：",
-      "\ude56」「护同伴真言：「唵萨嚩萨埵嚩𡀩讫沙抳㫊暮伽邓瑟咤㘑𤙖」「入坛真言：",
+      "」「护同伴真言：「唵萨嚩萨埵嚩𡀩讫沙抳㫊暮伽邓瑟咤㘑𤙖」「入坛真言：",
       "嚩𡀩讫沙抳㫊暮伽邓瑟咤㘑𤙖」「入坛真言：「唵㫊暮伽跛啰弭舍步嚩泥𤙖」「礼拜真言：",
       "入坛真言：「唵㫊暮伽跛啰弭舍步嚩泥𤙖」「礼拜真言：「唵㫊暮伽嚩底𤙖」「行道真言：",
       "泥𤙖」「礼拜真言：「唵㫊暮伽嚩底𤙖」「行道真言：「唵㫊暮伽斫羯㘑𤙖」「受法真言：",
@@ -14998,7 +14998,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1108B",
     "titleTrad": "救度佛母二十一種禮讚經",
     "titleZh": "救度佛母二十一种礼赞经",
-    "translator": "唐宋三藏法师译",
+    "translator": "元 安藏译系（佚名录）",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "纳摩阿[阿喇]鸦答[阿]喇叶"
@@ -15246,7 +15246,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
       "ng=\"sa-Sidd\">穆佉耶此是山海惠菩萨，手把金钩。娑婆诃婆摩诃悉陀夜",
       "g=\"sa-Sidd\">诃悉陀夜娑婆诃者吉啰阿悉陀夜此是药王菩萨本身行魔。",
       "=\"zh-Hant\">夜娑婆诃者吉啰阿悉陀夜此是药王菩萨本身行魔。娑婆诃",
-      "\ude7c悉陀夜此是药王菩萨本身行魔。娑婆诃婆摩羯悉哆夜是药上菩萨本身行魔痛。",
+      "悉陀夜此是药王菩萨本身行魔。娑婆诃婆摩羯悉哆夜是药上菩萨本身行魔痛。",
       "01\">此是药王菩萨本身行魔。娑婆诃婆摩羯悉哆夜是药上菩萨本身行魔痛。娑婆诃"
     ]
   },
@@ -15275,9 +15275,9 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "sizeBytes": 24002,
     "rawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1115.xml",
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1115",
-    "titleTrad": "T20n1115",
-    "titleZh": "T20n1115",
-    "translator": "唐宋三藏法师译",
+    "titleTrad": "觀自在菩薩阿麼𪘨法",
+    "titleZh": "觀自在菩薩阿麼𪘨法",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「曩谟啰怛曩怛啰夜野曩莫阿哩野嚩路枳帝 湿嚩啰野地萨怛嚩野摩贺萨怛嚩[二合] 野摩贺迦噜抳迦野怛儞也他阿么𪘨钵啰么 𪘨尾么𪘨多啰𪘨三钵啰比野𪘨伊里宁只里 宁吉里宁阿噜贺宁儞噜贺宁驮啰宁驮罗 宁驮跛宁阿嚩多啰宁萨嚩多啰宁跛宁阿 跛宁曩颇曩颇曩颇宁曩拏曩拏曩拏宁住 [拏户反]住[准上]宁娑密栗殿覩铭阿舍么曩跛啰 布哩驮宁演曩莫阿哩也嚩路枳帝湿嚩啰野 娑嚩二合贺」"
@@ -15502,7 +15502,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1121",
     "titleTrad": "金剛頂普賢瑜伽大教王經大樂不空金剛薩埵一切時方成就儀",
     "titleZh": "金刚顶普贤瑜伽大教王经大乐不空金刚萨埵一切时方成就仪",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "唵萨嚩喻誐质多母答跛[二合]那夜弭"
@@ -16912,7 +16912,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1156B",
     "titleTrad": "宗叡僧正於唐國師所口受",
     "titleZh": "宗叡僧正于唐国师所口受",
-    "translator": "唐宋三藏法师译",
+    "translator": "日 宗叡传",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "阿尾罗吽欠"
@@ -16973,7 +16973,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1159A",
     "titleTrad": "大道驅策軌",
     "titleZh": "大道驱策轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「南谟那罗三婆陀耶俱留婆摩糁都满[三] 娑婆 诃[四]」"
@@ -16991,7 +16991,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1159B",
     "titleTrad": "佛說地藏菩薩陀羅尼經",
     "titleZh": "佛说地藏菩萨陀罗尼经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「阎浮[一] 阎阎浮[二] 阿舍阎浮[三] 婆迦啰阎浮[四] 庵 婆阎浮[五] 毘罗阎浮[六] 婆阇罗阎浮[七] 阿卢伽 阎浮[八] 达摩阎浮[九] 婆咤摩阎浮[十] 婆帝耶尼 梨阿罗阎浮[十一] 鞞婆婆卢伽反摩阎浮[十二] 忧 婆舍摩阎浮[十三] 忧波舍摩阎浮[十四] 那那那阎 浮[十五] 阇那婆牟致啰那阎浮[十六] 毘尸梨夜那 阎浮[十七] 奢多婆阎浮[十八] 婆遮修𨂤摩醯利 [十九] 陀弥[二十] 县弥[二十一] 遮迦啰斯[二十二"
@@ -17009,7 +17009,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1160",
     "titleTrad": "日光菩薩月光菩薩陀羅尼",
     "titleZh": "日光菩萨月光菩萨陀罗尼",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "「南无勃陀瞿[上声]那[上声]迷[一] 南无达摩莫诃 低[二] 南无僧伽多夜泥[三] 底[丁以反]哩部毕[四] 萨 [僧没切]咄[登没切]担纳摩[五] 娑婆[二合]诃[六]」",
@@ -17218,7 +17218,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1168B",
     "titleTrad": "八曼荼羅經",
     "titleZh": "八曼荼罗经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 0,
     "sampleDharanis": [],
     "blockTitles": []
@@ -17801,7 +17801,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1178",
     "titleTrad": "文殊菩薩獻佛陀羅尼名烏蘇吒",
     "titleZh": "文殊菩萨献佛陀罗尼名乌苏咤",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「句利句利帝那忧拙忧拙帝那度呼度呼帝 那究咤究咤帝那若蜜都若蜜都帝那究咤 呼究咤呼帝那忧守忧守帝那耶蜜若耶蜜若 帝那度呼咤究咤多萨嚩二合诃」"
@@ -17819,7 +17819,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T20n1179",
     "titleTrad": "文殊師利菩薩六字呪功能法經",
     "titleZh": "文殊师利菩萨六字呪功能法经",
-    "translator": "唐宋三藏法师译",
+    "translator": "宋 法贤译",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「暗婆计陀那[上]摩」"
@@ -18920,7 +18920,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1203",
     "titleTrad": "聖無動尊安鎮家國等法",
     "titleZh": "圣无动尊安镇家国等法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 9,
     "sampleDharanis": [
       "唵因捺罗(二合)野泥嚩地婆多曳 吽发咤娑嚩(二合)贺」",
@@ -19009,7 +19009,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1206",
     "titleTrad": "佛說俱利伽羅大龍勝外道伏陀羅尼經",
     "titleZh": "佛说俱利伽罗大龙胜外道伏陀罗尼经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "「曩谟悉底[二合]悉底[二合]苏悉底[下同]悉底伽罗 罗耶俱琰参摩摩悉利[二合]阿阇么悉底娑婆 呵」"
@@ -19027,7 +19027,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1207",
     "titleTrad": "說矩里迦龍王像法",
     "titleZh": "说矩里迦龙王像法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "「曩莫三漫多勃驮喃唵[一] 布祇[二] 步醯布伽跛 底吽莎诃[上音][四]」",
@@ -19382,7 +19382,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1215",
     "titleTrad": "大乘方廣曼殊室利菩薩華嚴本教閻曼德迦忿怒王真言大威德儀軌品",
     "titleZh": "大乘方广曼殊室利菩萨华严本教阎曼德迦忿怒王真言大威德仪轨品",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 不空译",
     "dharaniBlockCount": 0,
     "sampleDharanis": [],
     "blockTitles": []
@@ -19396,7 +19396,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1216",
     "titleTrad": "大方廣曼殊室利童真菩薩華嚴本教讚閻曼德迦忿怒王真言阿毘遮嚕迦儀軌品",
     "titleZh": "大方广曼殊室利童真菩萨华严本教赞阎曼德迦忿怒王真言阿毘遮噜迦仪轨品",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 不空译",
     "dharaniBlockCount": 0,
     "sampleDharanis": [],
     "blockTitles": []
@@ -19696,7 +19696,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1224",
     "titleTrad": "金剛童子持念經",
     "titleZh": "金刚童子持念经",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 29,
     "sampleDharanis": [
       "「唵秫弟[引]䅶戍[引]驮曩[引]野娑嚩[二合引]贺[引]」",
@@ -19951,7 +19951,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1231",
     "titleTrad": "大輪金剛修行悉地成就及供養法",
     "titleZh": "大轮金刚修行悉地成就及供养法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 28,
     "sampleDharanis": [
       "「唵[引]萨嚩[转舌呼]幡[引]跛尾[入]娑普[二合]咤娜贺娜 嚩日啰[二合]野[引]娑嚩[二合]贺[引]」",
@@ -19998,7 +19998,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1232",
     "titleTrad": "播般曩結使波金剛念誦儀",
     "titleZh": "播般曩结使波金刚念诵仪",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 14,
     "sampleDharanis": [
       "「唵[一] 缬哩二合儒𡄦[二合][三]」",
@@ -20143,8 +20143,8 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "sizeBytes": 355776,
     "rawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1238.xml",
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1238",
-    "titleTrad": "T21n1238",
-    "titleZh": "T21n1238",
+    "titleTrad": "阿吒婆𤘽鬼神大將上佛陀羅尼經",
+    "titleZh": "阿吒婆𤘽鬼神大將上佛陀羅尼經",
     "translator": "失译",
     "dharaniBlockCount": 29,
     "sampleDharanis": [
@@ -20242,9 +20242,9 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "sizeBytes": 14313,
     "rawXmlUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T21/T21n1240.xml",
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1240",
-    "titleTrad": "T21n1240",
-    "titleZh": "T21n1240",
-    "translator": "唐宋三藏法师译",
+    "titleTrad": "阿吒薄𤘽付囑呪",
+    "titleZh": "阿吒薄𤘽付囑呪",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "南无阿咤薄𤘽摩俱咤耶 摩诃药叉那耶 摩醯首罗耶泮毘摩质多罗耶泮 那咤鸠 伐罗泮呵呵呵呵泮泮泮唅[引] 曳咤曳咤 曳咤曳咤 尼蓝婆耶干驮婆耶毘舍阇耶 莎诃南无薄伽梵跋折罗军荼利耶泮 跋 折唎薄悉陀耶泮 薄伽跋帝阿咤婆拘耶泮 毘 沙门那泮波波咤咤耶耶泮泮 因陀罗药叉赖 耶泮毘卢释迦耶泮 毘卢博刍药叉那泮婆罗 摩泮速速去去馺婆诃 摩诃药叉馺婆诃伽伽 伽伽罗罗泮泮泮泮 摩尼跋陀罗泮那罗 延都泮 摩诃迦罗泮阿耨陀耶泮瓯婆难陀泮 苏耆罗耶泮 南单那"
@@ -20262,7 +20262,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1241",
     "titleTrad": "伽馱金剛真言",
     "titleZh": "伽驮金刚真言",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "那慕 啰怛那 怛啰夜野 那莫 失旃荼 嚩日啰[二合] 跛拏曳 摩诃㖿乞叉 细那 跛哆曳 那谟 皤哦嚩底 阿哩也嚩日啰 [二合] 哦驮哩 阿祢笴 啰思弥[二合] 娑哆 娑贺萨啰[二合] 钵啰合 日啰[二合] 哩哆 地钵哆[二合] 底惹者细 呜哦啰[二合] 毘 摩皤耶儞笴曳 喻耆曳 毘沙么[二合] 皤 耆儞曳 沙母佉曳 驮嚩[二合] 驮舍祢 怛啰[二合]曳 尾计㗚那[二合] 计死曳 阿祢 笴 尾尾驮 噜跛 吠娑驮啰 儞曳伊 翳醯呬 皤哦嚩底"
@@ -21103,7 +21103,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1259",
     "titleTrad": "摩利支天一印法",
     "titleZh": "摩利支天一印法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "唵(引)摩利支娑嚩诃",
@@ -21683,7 +21683,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1279",
     "titleTrad": "摩醯首羅天法要",
     "titleZh": "摩醯首罗天法要",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "「曩谟欝尔洒摩毘药[二合]尸佉地毘也[二合]钵啰 [二合]钵底[丁以反]野式伽罗者僧[去]林僧[去]林但儞 也[二合]他湿嚩[二合]诺底兼跋啰么诺哩儞吽泮 咤[半音]」",
@@ -21703,7 +21703,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1280",
     "titleTrad": "摩醯首羅大自在天王神通化生伎藝天女念誦法",
     "titleZh": "摩醯首罗大自在天王神通化生伎艺天女念诵法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 2,
     "sampleDharanis": [
       "「曩谟[引]榅支摩貌施佉地尾钵罗[二合]钵地野 [二合引]试[引]迦啰者噜啉[二合]怛儞野[二合]他[去引]湿 嚩[二合]惹底㘑吠啰摩惹哩儞吽[引]发咤[半音]娑 嚩[二合引]贺[引]」",
@@ -21737,7 +21737,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1282",
     "titleTrad": "寶藏天女陀羅尼法",
     "titleZh": "宝藏天女陀罗尼法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 9,
     "sampleDharanis": [
       "「唵咤罗佉咤罗佉毘多罗儞莎嚩诃」",
@@ -22096,7 +22096,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1292",
     "titleTrad": "法華十羅剎法",
     "titleZh": "法华十罗刹法",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 20,
     "sampleDharanis": [
       "萨嚩达摩奔荼梨伽安尔曼尔",
@@ -22226,7 +22226,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1296",
     "titleTrad": "十天儀軌",
     "titleZh": "十天仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 16,
     "sampleDharanis": [
       "曩么三曼跢勃驮南唵伊[去]舍曩[去]曳娑嚩诃",
@@ -22275,7 +22275,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1298",
     "titleTrad": "十二天供儀軌",
     "titleZh": "十二天供仪轨",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 14,
     "sampleDharanis": [
       "曩莫三曼 多没驮南因捺罗耶娑嚩[二合]贺。",
@@ -22804,7 +22804,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1320",
     "titleTrad": "瑜伽集要焰口施食儀",
     "titleZh": "瑜伽集要焰口施食仪",
-    "translator": "唐宋三藏法师译",
+    "translator": "唐 不空译",
     "dharaniBlockCount": 35,
     "sampleDharanis": [
       "唵哑穆渴拶辣弥麻迎苏噜苏 噜莎诃",
@@ -25111,7 +25111,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1406",
     "titleTrad": "佛說辟除賊害呪經",
     "titleZh": "佛说辟除贼害呪经",
-    "translator": "唐宋三藏法师译",
+    "translator": "宋 法贤译",
     "dharaniBlockCount": 1,
     "sampleDharanis": [
       "安檀尼 阎摩尼 𤺦摩尼 无呵尼 安 檀尼 令贼目盲 无诃尼 令贼住 𤺦 摩尼 令贼坐 无呵尼 令贼愚痴 痴如 是 沤罗利 无罗利 坛坻遮 波头摩 遮迦利 当使贼 口齿噤 至解缕 乃得 脱"
@@ -25409,7 +25409,7 @@ export const TAISHO_MIKKYO_FILE_INDEX: TaishoMikkyoFileEntry[] = [
     "cbetaOnlineUrl": "https://cbetaonline.dila.edu.tw/zh/T21n1420",
     "titleTrad": "龍樹五明論",
     "titleZh": "龙树五明论",
-    "translator": "唐宋三藏法师译",
+    "translator": "失译／佚名",
     "dharaniBlockCount": 32,
     "sampleDharanis": [
       "「归依天帝释！风神来济众生，火神来起光明， 雨神来百谷熟成，宝神来钱财集，地神来安 稳众生。为某甲为某事，令使今年皆悉称。急 急 如律令」",

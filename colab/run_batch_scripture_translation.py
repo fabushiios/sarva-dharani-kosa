@@ -3738,6 +3738,15 @@ def build_world_lang_messages(
 # 5. Pure-Stdlib OpenAI-Compatible HTTP Client & llama-server Lifecycle
 # ==============================================================================
 
+class CompletionTruncatedError(RuntimeError):
+    """Raised when llama-server stops with `finish_reason == 'length'` (output hit max_tokens)."""
+
+    def __init__(self, message: str, *, partial_content: str = "", max_tokens: int = 0) -> None:
+        super().__init__(message)
+        self.partial_content = partial_content
+        self.max_tokens = max_tokens
+
+
 def call_chat_completion(
     *,
     api_base: str,
@@ -3752,6 +3761,7 @@ def call_chat_completion(
     top_k: int = 40,
     repeat_last_n: int = 128,
     timeout_sec: float = 420.0,
+    raise_on_length: bool = True,
 ) -> str:
     """Thread-safe pure-stdlib POST to OpenAI-compatible `/v1/chat/completions`."""
     url = api_base.rstrip("/") + "/chat/completions"
@@ -3783,10 +3793,18 @@ def call_chat_completion(
     choices = payload.get("choices") or []
     if not choices:
         raise RuntimeError(f"Empty choices from {url}: {payload!r}")
-    msg = choices[0].get("message") or {}
+    choice0 = choices[0]
+    msg = choice0.get("message") or {}
     content = msg.get("content")
     if not isinstance(content, str):
-        raise RuntimeError(f"Missing string content in response: {choices[0]!r}")
+        raise RuntimeError(f"Missing string content in response: {choice0!r}")
+    finish_reason = str(choice0.get("finish_reason") or "").strip().lower()
+    if raise_on_length and finish_reason == "length":
+        raise CompletionTruncatedError(
+            f"Completion truncated at max_tokens={max_tokens} (finish_reason='length', chars={len(content)})",
+            partial_content=content,
+            max_tokens=max_tokens,
+        )
     return content
 
 
@@ -4723,6 +4741,42 @@ def _score_soft_defects(
     return score
 
 
+_ULTRA_HIGH_EXPANSION_LANGS: frozenset[str] = frozenset({"bo", "km", "lo", "my", "si"})
+_ULTRA_HIGH_EXPANSION_SPLIT_CHARS = 340
+
+
+def _split_lzh_text_two_halves(src_lzh: str) -> tuple[str, str] | None:
+    """Split a long Classical Chinese paragraph near its midpoint on a clean sentence boundary (`。！？；`)."""
+    n = len(src_lzh)
+    if n < 120:
+        return None
+    mid = n // 2
+    best_pos = -1
+    best_dist = n
+    for m in re.finditer(r"[。！？；][」』”）\"'’”]*", src_lzh):
+        pos = m.end()
+        if 40 <= pos <= n - 40:
+            dist = abs(pos - mid)
+            if dist < best_dist:
+                best_dist = dist
+                best_pos = pos
+    if best_pos < 0:
+        for m in re.finditer(r"[，、：]", src_lzh):
+            pos = m.end()
+            if 40 <= pos <= n - 40:
+                dist = abs(pos - mid)
+                if dist < best_dist:
+                    best_dist = dist
+                    best_pos = pos
+    if best_pos < 0:
+        return None
+    left = src_lzh[:best_pos].strip()
+    right = src_lzh[best_pos:].strip()
+    if len(left) < 30 or len(right) < 30:
+        return None
+    return left, right
+
+
 def translate_single_unit_with_retry(
     *,
     api_base: str,
@@ -4739,12 +4793,58 @@ def translate_single_unit_with_retry(
     context_card: dict[str, Any] | None = None,
     initial_reason: str = "",
     initial_fallback: str | None = None,
+    _split_depth: int = 0,
 ) -> tuple[bool, str, str]:
     """
     Translate a single paragraph/sub-chunk/title/byline with publication-grade inline QA,
-    dynamic `per_slot_ctx` clamping, targeted corrective retry, and best-candidate defect-severity
-    selection across retries (while remaining strictly fail-closed on hard errors).
+    dynamic `per_slot_ctx` clamping, `finish_reason=='length'` truncation rejection & auto-split,
+    targeted corrective retry, and best-candidate defect-severity selection across retries
+    (while remaining strictly fail-closed on hard errors).
     """
+    # Proactively split long prose paragraphs on sentence boundaries for ultra-high-expansion scripts
+    # (bo/km/lo/my/si consume 8-15 BPE tokens per CJK char in Qwen/Hy-MT3 tokenizers!)
+    if (
+        _split_depth < 2
+        and not is_meta
+        and kind == "t"
+        and not is_gatha
+        and lang in _ULTRA_HIGH_EXPANSION_LANGS
+        and len(src_lzh) > _ULTRA_HIGH_EXPANSION_SPLIT_CHARS
+    ):
+        halves = _split_lzh_text_two_halves(src_lzh)
+        if halves is not None:
+            left_src, right_src = halves
+            ok1, out1, err1 = translate_single_unit_with_retry(
+                api_base=api_base,
+                cfg=cfg,
+                lang=lang,
+                src_lzh=left_src,
+                kind=kind,
+                is_gatha=is_gatha,
+                prev_context=prev_context,
+                is_meta=False,
+                max_retries=max_retries,
+                context_card=context_card,
+                _split_depth=_split_depth + 1,
+            )
+            if ok1:
+                ok2, out2, err2 = translate_single_unit_with_retry(
+                    api_base=api_base,
+                    cfg=cfg,
+                    lang=lang,
+                    src_lzh=right_src,
+                    kind=kind,
+                    is_gatha=is_gatha,
+                    prev_context=left_src[-120:],
+                    is_meta=False,
+                    max_retries=max_retries,
+                    context_card=context_card,
+                    _split_depth=_split_depth + 1,
+                )
+                if ok2:
+                    sep = " " if lang in ("bo", "si", "lo") else ""
+                    return True, f"{out1.rstrip()}{sep}{out2.lstrip()}".strip(), ""
+
     corrective = _build_corrective_instruction(lang, initial_reason) if initial_reason else ""
     last_err = initial_reason or "unknown"
     best_hard_valid: str | None = None
@@ -4761,12 +4861,15 @@ def translate_single_unit_with_retry(
             first_reason=initial_reason,
         )
 
-    # Tightened max_tok on titles/headings; expanded headroom for high-expansion scripts
+    # Tightened max_tok on titles/headings; expanded headroom for BPE-inflated Brahmic/Tibetan scripts
     if is_meta or kind == "h":
-        max_tok = min(320, max(64, int(len(src_lzh) * 5.0) + 48))
+        max_tok = min(480, max(96, int(len(src_lzh) * 7.0) + 64))
+    elif lang in _ULTRA_HIGH_EXPANSION_LANGS:
+        max_tok = min(4600, max(512, int(len(src_lzh) * 12.0) + 320))
+    elif lang in HIGH_EXPANSION_OUTPUT_LANGS:
+        max_tok = min(3800, max(384, int(len(src_lzh) * 8.0) + 240))
     else:
-        mult = 6.0 if lang in HIGH_EXPANSION_OUTPUT_LANGS else 4.5
-        max_tok = min(3200, max(256, int(len(src_lzh) * mult) + 180))
+        max_tok = min(3200, max(256, int(len(src_lzh) * 4.8) + 180))
 
     use_mitra = lang == "en" or "mitra" in cfg.model_label.lower()
 
@@ -4808,7 +4911,8 @@ def translate_single_unit_with_retry(
             )
 
         est_in = sum(_estimate_prompt_tokens(m.get("content", "")) for m in msgs) + 64
-        req_max_tok = min(max_tok, max(96 if (is_meta or kind == "h") else 128, cfg.per_slot_ctx - est_in))
+        ctx_headroom = max(96 if (is_meta or kind == "h") else 256, cfg.per_slot_ctx - est_in)
+        req_max_tok = min(max_tok, ctx_headroom)
 
         try:
             raw = call_chat_completion(
@@ -4820,6 +4924,7 @@ def translate_single_unit_with_retry(
                 top_p=cfg.top_p,
                 repeat_penalty=rep_pen,
                 max_tokens=req_max_tok,
+                raise_on_length=True,
             )
             cleaned = sanitize_model_output(raw, lang=lang)
             ok_strict, reason = fast_inline_qa_check(
@@ -4850,6 +4955,47 @@ def translate_single_unit_with_retry(
                     best_hard_severity = sev
             last_err = reason
             corrective = _build_corrective_instruction(lang, reason)
+        except CompletionTruncatedError as exc:
+            last_err = f"finish_reason_length:max_tok={exc.max_tokens}"
+            # Escalate max_tok up to slot headroom; if already near ceiling, split source paragraph cleanly
+            if max_tok < ctx_headroom:
+                max_tok = min(ctx_headroom, int(max_tok * 1.6) + 256)
+                continue
+            if _split_depth < 2 and not is_meta and kind == "t" and not is_gatha:
+                halves = _split_lzh_text_two_halves(src_lzh)
+                if halves is not None:
+                    left_src, right_src = halves
+                    ok1, out1, _ = translate_single_unit_with_retry(
+                        api_base=api_base,
+                        cfg=cfg,
+                        lang=lang,
+                        src_lzh=left_src,
+                        kind=kind,
+                        is_gatha=is_gatha,
+                        prev_context=prev_context,
+                        is_meta=False,
+                        max_retries=max(2, max_retries - 1),
+                        context_card=context_card,
+                        _split_depth=_split_depth + 1,
+                    )
+                    if ok1:
+                        ok2, out2, _ = translate_single_unit_with_retry(
+                            api_base=api_base,
+                            cfg=cfg,
+                            lang=lang,
+                            src_lzh=right_src,
+                            kind=kind,
+                            is_gatha=is_gatha,
+                            prev_context=left_src[-120:],
+                            is_meta=False,
+                            max_retries=max(2, max_retries - 1),
+                            context_card=context_card,
+                            _split_depth=_split_depth + 1,
+                        )
+                        if ok2:
+                            sep = " " if lang not in ("zh-modern", "ja", "th", "km", "my") else ""
+                            return True, f"{out1.rstrip()}{sep}{out2.lstrip()}".strip(), ""
+            corrective = _build_corrective_instruction(lang, "abrupt_truncation")
         except Exception as exc:
             last_err = f"http_err:{type(exc).__name__}:{exc}"
             time.sleep(0.5 * (attempt + 1))

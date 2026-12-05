@@ -331,11 +331,11 @@ const CV_TANG_MATRIX: Record<string, EightRow> = {
   gh: ['伽', '祇', '具', '伽哩', '诣', '慨', '瞿', '豪'],
   ṅ:  ['仰', '儗', '隅', '仰哩', '倪', '捱', '悟', '敖'],
 
-  c:  ['者', '只', '主', '室哩', '制', '斋', '祖', '昭'],
+  c:  ['者', '只', '主', '者哩', '制', '斋', '祖', '昭'],
   ch: ['车', '齿', '刍', '痴哩', '掣', '差', '初', '抄'],
   j:  ['惹', '自', '儒', '日哩', '逝', '惹', '树', '招'],
   jh: ['社', '时', '殊', '社哩', '誓', '寨', '祚', '召'],
-  ñ:  ['若', '你', '柔', '若哩', '泥', '乃', '尿', '饶'],
+  ñ:  ['若', '你', '柔', '若哩', '泥', '乃', '若', '饶'],
 
   ṭ:  ['吒', '置', '都', '致哩', '致', '斋', '都', '嘲'],
   ṭh: ['侘', '耻', '偷', '耻哩', '体', '泰', '侘', '滔'],
@@ -779,13 +779,20 @@ function renderCodaConsonant(
   // Rule B1: Abhinidhāna & Varṇakrama — Homorganic stop closure or identical geminate absorption
   // within the same word (e.g., bud-dhā -> 布+达, sat-tvā -> 萨+₍特₎瓦, sarv-va -> 萨₍尔₎+瓦, āry-ya -> 阿₍哩₎+呀)
   if (sameSubwordNext && nextOnsetFirst) {
+    if (c === nextOnsetFirst) {
+      return { modern: '', tang: c === 'l' ? '攞' : '' };
+    }
     const g1 = getStopPlaceGroup(c);
     const g2 = getStopPlaceGroup(nextOnsetFirst);
     if (g1 && g1 === g2) {
-      return { modern: '', tang: c === 'd' || c === 'b' ? '没' : '怛' };
-    }
-    if (c === nextOnsetFirst) {
-      return { modern: '', tang: c === 'l' ? '攞' : '' };
+      const tangByPlace: Record<string, string> = {
+        k: '羯', kh: '羯', g: '伽', gh: '伽',
+        c: '遮', ch: '遮', j: '日', jh: '日',
+        'ṭ': '吒', 'ṭh': '吒', 'ḍ': '荼', 'ḍh': '荼',
+        t: '怛', th: '怛', d: '讷', dh: '讷',
+        p: '钵', ph: '钵', b: '没', bh: '没',
+      };
+      return { modern: '', tang: tangByPlace[c] ?? '怛' };
     }
   }
 
@@ -1443,7 +1450,7 @@ export function formatModernPhoneticWithIastOption(
     return '';
   }
 
-  const iastBracketChars = "a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\\u0310\\s'-";
+  const iastBracketChars = "a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\\u0310\\s'’/-";
   const hasExistingBrackets = new RegExp(`\\([${iastBracketChars}]+\\)`).test(trimmedRaw);
 
   if (!showIastBracket) {

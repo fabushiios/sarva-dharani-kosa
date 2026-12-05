@@ -256,11 +256,27 @@ class SanskritAudioEngine {
   };
 
   private listeners: Set<EngineStateListener> = new Set();
+  private speakGeneration = 0;
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      (window as unknown as Record<string, unknown>).sarvaAudioEngine = this;
+    // Compatibility shim only: NEVER overwrite `window.sarvaAudioEngine`, which belongs to
+    // the primary unified engine (`src/services/audio/sanskritAudioEngine.ts`).
+  }
+
+  private isConstrainedMobileClient(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) return true;
+    const ua = nav.userAgent || '';
+    return /Android|iPhone|iPad|iPod|Mobile|MicroMessenger|MQQBrowser|UCBrowser/i.test(ua);
+  }
+
+  private cacheSyllableBuffer(key: string, buf: AudioBuffer): void {
+    if (this.syllableBufferCache.size >= 256) {
+      const oldest = this.syllableBufferCache.keys().next().value;
+      if (oldest) this.syllableBufferCache.delete(oldest);
     }
+    this.syllableBufferCache.set(key, buf);
   }
 
   public subscribe(listener: EngineStateListener): () => void {
@@ -294,6 +310,12 @@ class SanskritAudioEngine {
     ).replace(/\/+$/, '');
   }
 
+  private isCloudflareProxyOrigin(): boolean {
+    if (typeof window === 'undefined' || !window.location?.hostname) return false;
+    const host = window.location.hostname.toLowerCase();
+    return !host.endsWith('.static.hf.space') && host !== 'localhost' && host !== '127.0.0.1';
+  }
+
   private getOrderedApiBases(): string[] {
     const bases: string[] = [];
     const localBase = this.getApiBaseUrl();
@@ -301,7 +323,7 @@ class SanskritAudioEngine {
       typeof window !== 'undefined' &&
       Boolean(window.location) &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    if (this.localApiOnline || localBase || isLocalHost) {
+    if (this.localApiOnline || localBase || isLocalHost || this.isCloudflareProxyOrigin()) {
       bases.push(localBase);
     }
     if (HF_TTS_API_BASE_URL && !bases.includes(HF_TTS_API_BASE_URL)) {
@@ -313,9 +335,13 @@ class SanskritAudioEngine {
   private async performInit(): Promise<void> {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
 
-    // 1. Keep Hugging Face Neural TTS Space warm & start background ONNX caching immediately on first visit
+    // 1. Keep Hugging Face Neural TTS Space warm & skip eager mobile WASM allocation
     sendHfKeepAliveBeacon();
-    if (typeof document !== 'undefined' && Boolean(document.head)) {
+    if (
+      typeof document !== 'undefined' &&
+      Boolean(document.head) &&
+      !this.isConstrainedMobileClient()
+    ) {
       const onnxVoice: 'male' | 'female' = this.currentVoice === 'female' ? 'female' : 'male';
       void warmupBrowserOnnxVits(onnxVoice);
     }
@@ -326,7 +352,7 @@ class SanskritAudioEngine {
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
     const probeLocal = async (): Promise<void> => {
-      if (!localBase && !isLocalHost) return;
+      if (!localBase && !isLocalHost && !this.isCloudflareProxyOrigin()) return;
       try {
         const healthRes = await fetch(`${localBase}/api/health`);
         const ct = healthRes.headers?.get?.('content-type') || 'application/json';
@@ -350,7 +376,7 @@ class SanskritAudioEngine {
     };
 
     const probeHfCloud = async (): Promise<void> => {
-      if (!HF_TTS_API_BASE_URL) return;
+      if (!HF_TTS_API_BASE_URL || this.isCloudflareProxyOrigin()) return;
       try {
         const res = await fetch(`${HF_TTS_API_BASE_URL}/api/health`, { mode: 'cors' });
         const ct = res.headers?.get?.('content-type') || 'application/json';
@@ -400,7 +426,11 @@ class SanskritAudioEngine {
 
   public setVoice(voice: NeuralVoice): void {
     this.currentVoice = voice;
-    if (typeof document !== 'undefined' && Boolean(document.head)) {
+    if (
+      typeof document !== 'undefined' &&
+      Boolean(document.head) &&
+      !this.isConstrainedMobileClient()
+    ) {
       const onnxVoice: 'male' | 'female' = voice === 'female' ? 'female' : 'male';
       void warmupBrowserOnnxVits(onnxVoice);
     }
@@ -445,6 +475,12 @@ class SanskritAudioEngine {
           this.droneSubOsc.disconnect();
         } catch {}
         this.droneSubOsc = null;
+      }
+      if (this.droneGain) {
+        try {
+          this.droneGain.disconnect();
+        } catch {}
+        this.droneGain = null;
       }
       this.droneActive = false;
       this.notify();
@@ -498,7 +534,12 @@ class SanskritAudioEngine {
     return this.lastSpokenTitle;
   }
 
+  public registerHighlightTimer(timerId: number): void {
+    this.highlightTimers.push(timerId);
+  }
+
   public stop(): void {
+    this.speakGeneration++;
     if (typeof window !== 'undefined') {
       for (const timer of this.highlightTimers) {
         window.clearTimeout(timer);
@@ -508,6 +549,7 @@ class SanskritAudioEngine {
 
     for (const src of this.activeSources) {
       try {
+        src.onended = null;
         src.stop();
         src.disconnect();
       } catch {
@@ -589,8 +631,8 @@ class SanskritAudioEngine {
       const isDomBrowser = typeof document !== 'undefined' && Boolean(document.head);
       const onnxReady = isDomBrowser && isBrowserOnnxReady(onnxVoice);
 
-      if (isDomBrowser && !onnxReady) {
-        // Cache ONNX model in background on first entry
+      if (isDomBrowser && !onnxReady && !this.isConstrainedMobileClient()) {
+        // Cache ONNX model in background on desktop only
         void warmupBrowserOnnxVits(onnxVoice);
       }
 
@@ -614,7 +656,7 @@ class SanskritAudioEngine {
               }
               const wavBuf = await res.arrayBuffer();
               const buf = await ctx.decodeAudioData(wavBuf.slice(0));
-              this.syllableBufferCache.set(cacheKey, buf);
+              this.cacheSyllableBuffer(cacheKey, buf);
               return buf;
             }
           } catch {
@@ -636,7 +678,7 @@ class SanskritAudioEngine {
             true,
             'high'
           );
-          this.syllableBufferCache.set(cacheKey, wasmOut.audioBuffer);
+          this.cacheSyllableBuffer(cacheKey, wasmOut.audioBuffer);
           return wasmOut.audioBuffer;
         } catch {
           return undefined;
@@ -734,13 +776,15 @@ class SanskritAudioEngine {
       }
     }
 
+    const gen = this.speakGeneration;
+
     // Plan 1: Native Classical Sanskrit Neural VITS TTS (HF Cloud API on first visit + Browser ONNX once cached)
     if (mode === 'neural-auto' || mode === 'neural-tts') {
       if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
         const isDomBrowser = typeof document !== 'undefined' && Boolean(document.head);
         const onnxReady = isDomBrowser && isBrowserOnnxReady(onnxVoice);
-        if (isDomBrowser && !onnxReady) {
-          // Cache ONNX model assets in background on first visit
+        if (isDomBrowser && !onnxReady && !this.isConstrainedMobileClient()) {
+          // Cache ONNX model assets in background on desktop only
           void warmupBrowserOnnxVits(onnxVoice);
         }
 
@@ -748,6 +792,7 @@ class SanskritAudioEngine {
           const ctx = getBrowserAudioContext();
           if (!ctx) return null;
           for (const base of this.getOrderedApiBases()) {
+            if (gen !== this.speakGeneration) return null;
             try {
               const response = await fetch(`${base}/api/tts`, {
                 method: 'POST',
@@ -761,6 +806,7 @@ class SanskritAudioEngine {
                   response_format: 'json',
                 }),
               });
+              if (gen !== this.speakGeneration) return null;
 
               const ct = response.headers?.get?.('content-type') || 'application/json';
               if (response.ok && ct.includes('application/json')) {
@@ -769,6 +815,7 @@ class SanskritAudioEngine {
                   this.hfApiOnline = true;
                 }
                 const data = await response.json();
+                if (gen !== this.speakGeneration) return null;
                 if (!data || typeof data.audioBase64Wav !== 'string' || !data.audioBase64Wav) {
                   continue;
                 }
@@ -785,6 +832,7 @@ class SanskritAudioEngine {
                 }
 
                 const audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+                if (gen !== this.speakGeneration) return null;
                 const source = ctx.createBufferSource();
                 source.buffer = audioBuffer;
                 source.connect(ctx.destination);
@@ -792,6 +840,7 @@ class SanskritAudioEngine {
 
                 for (const t of timings) {
                   const timerId = window.setTimeout(() => {
+                    if (gen !== this.speakGeneration) return;
                     this.activeSyllableIndex = t.index;
                     this.notify();
                     options.onSyllableHighlight?.(t.index, t);
@@ -800,6 +849,7 @@ class SanskritAudioEngine {
                 }
 
                 const endTimerId = window.setTimeout(() => {
+                  if (gen !== this.speakGeneration) return;
                   this.isPlayingState = false;
                   this.activeSyllableIndex = -1;
                   this.notify();
@@ -809,6 +859,12 @@ class SanskritAudioEngine {
                 this.highlightTimers.push(endTimerId);
 
                 source.onended = () => {
+                  source.onended = null;
+                  try {
+                    source.disconnect();
+                  } catch {
+                    // ignore
+                  }
                   this.activeSources.delete(source);
                 };
 
@@ -1177,9 +1233,10 @@ export function speakSanskrit(
         durationMs: durMs,
       });
       if (onSyllableIndex && typeof window !== 'undefined') {
-        setTimeout(() => {
+        const timerId = window.setTimeout(() => {
           onSyllableIndex(idx);
         }, startMs);
+        sanskritAudioEngine.registerHighlightTimer(timerId);
       }
       offset += dur + 0.05;
     });

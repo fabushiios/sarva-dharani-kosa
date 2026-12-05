@@ -13,7 +13,6 @@ import {
   slp1ToIast,
   slp1ToSiddhamUnicode,
 } from '../core/transliterator';
-import { playSingleSyllable, speakSanskrit } from '../services/sanskritAudioEngine';
 import { sanskritAudioEngine as primaryAudioEngine } from '../services/audio/sanskritAudioEngine';
 
 const VOWEL_COLS = [
@@ -71,6 +70,10 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
     void primaryAudioEngine.playSingleSyllable(iastText);
   };
 
+  const handleStopAudio = () => {
+    primaryAudioEngine.stop();
+  };
+
   return (
     <div className="workbench-container">
       <div className="workbench-card">
@@ -95,15 +98,9 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
               <button
                 type="button"
                 className="pill-btn"
-                onClick={() => {
-                  if (deciphered.entries.length > 1) {
-                    void speakSanskrit(activeSequenceIast, { mode: 'synth' });
-                  } else {
-                    void playSingleSyllable(activeSequenceIast, { mode: 'synth' });
-                  }
-                }}
+                onClick={handleStopAudio}
               >
-                播放種子字 136.1 Hz 共振音 ({activeSequenceIast})
+                ⏹ 停止播放
               </button>
             </div>
           )}
@@ -190,12 +187,12 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
         </div>
       </div>
 
-      {/* Interactive 14 Svaras + 34x8 Consonant Siddham Matrix (SanskritPhoneticsAcademy) */}
+      {/* Interactive 14 Svaras (+ aṃ/aḥ = 16) + 34x8 Consonant Siddham Matrix */}
       <div className="workbench-card">
         <div className="workbench-header-row">
           <div>
             <h3 className="section-heading" style={{ marginBottom: '0.2rem' }}>
-              悉曇五十音全表 · 14 摩多 (Svaras) 與 34×8 體文雙軌音韻矩陣 (點擊任意字格即時播放 48kHz / 136.1Hz 梵音)
+              悉曇五十音全表 · 14 摩多元音（含空點/涅槃點合 16 摩多）與 34×8 體文雙軌音韻矩陣 (點擊任意字格即時播放 48kHz 梵音)
             </h3>
             <p className="workbench-subtitle">
               每一格同步呈現：Unicode 悉曇體 · 天城體 · IAST · 現代聽感近似音 (今) · 盛唐長安對音 (唐)
@@ -264,7 +261,16 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
                     return (
                       <td
                         key={sylSlp}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`試聽 ${sylIast}`}
                         onClick={() => handlePlaySyllable(sylIast)}
+                        onKeyDown={(ev) => {
+                          if (ev.key === 'Enter' || ev.key === ' ') {
+                            ev.preventDefault();
+                            handlePlaySyllable(sylIast);
+                          }
+                        }}
                         title={`點擊試聽 ${sylIast}`}
                       >
                         <span className="siddham-script" style={{ fontSize: '1.15rem' }}>
@@ -287,8 +293,8 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
       <div className="two-col-grid">
         <div className="workbench-card">
           <h3 className="section-heading">
-            悉曇十八章 (`十八章` / 18 Siddhaṃ Parivartas, 共{' '}
-            {DB2_TAISHO_EXT_CORPUS.siddhamRegistryStats.totalChapterCells.toLocaleString()} 字格)
+            悉曇十八章（十八章 / 18 Siddhaṃ Parivartas, 共{' '}
+            {DB2_TAISHO_EXT_CORPUS.siddhamRegistryStats.totalChapterCells.toLocaleString()} 字格）
           </h3>
           <div className="search-controls">
             <select
@@ -327,7 +333,7 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
 
         <div className="workbench-card">
           <h3 className="section-heading">
-            大正藏第 84 冊悉曇部 (`T84n2701–2711`) 與 Muktabodha / OCHS 密續字書 (`DB12`)
+            大正藏第 84 冊悉曇部（T84n2701–2711）與 Muktabodha / OCHS 密續字書（DB12）
           </h3>
           <div className="search-results-list">
             {DB2_TAISHO_EXT_CORPUS.siddhamTreatises.slice(0, 6).map((tr) => (

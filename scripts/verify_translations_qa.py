@@ -58,6 +58,7 @@ import pathlib
 import re
 import sys
 import time
+import unicodedata
 import zlib
 from typing import Any
 
@@ -907,6 +908,70 @@ _IPA_FOREIGN_SCRIPT_RE: re.Pattern[str] = re.compile(
     "[" + "".join(rng for blk, rng in _UNRELATED_INDIC_BLOCKS.items() if blk != "greek") + "]"
 )
 
+# Positive per-language Unicode script allowlist (defense-in-depth alongside the 31-block regex:
+# catches Samaritan U+0802, Syriac, Thaana, Cherokee, UCAS, Tai Tham, Balinese, Yi, etc. with 0 blind spots).
+_ALLOWED_UNICODE_SCRIPT_PREFIXES: dict[str, frozenset[str]] = {
+    "zh-modern": frozenset({"CJK", "IDEOGRAPHIC", "FULLWIDTH", "HALFWIDTH", "KANGXI", "LATIN"}),
+    "ja": frozenset({"CJK", "HIRAGANA", "KATAKANA", "KATAKANA-HIRAGANA", "IDEOGRAPHIC", "FULLWIDTH", "HALFWIDTH", "LATIN"}),
+    "ko": frozenset({"HANGUL", "CJK", "IDEOGRAPHIC", "FULLWIDTH", "LATIN"}),
+    "en": frozenset({"LATIN"}),
+    "fr": frozenset({"LATIN"}),
+    "de": frozenset({"LATIN"}),
+    "es": frozenset({"LATIN"}),
+    "pt": frozenset({"LATIN"}),
+    "it": frozenset({"LATIN"}),
+    "vi": frozenset({"LATIN"}),
+    "id": frozenset({"LATIN"}),
+    "ms": frozenset({"LATIN"}),
+    "nl": frozenset({"LATIN"}),
+    "pl": frozenset({"LATIN"}),
+    "tr": frozenset({"LATIN"}),
+    "ru": frozenset({"CYRILLIC", "LATIN"}),
+    "uk": frozenset({"CYRILLIC", "LATIN"}),
+    "mn": frozenset({"CYRILLIC", "LATIN"}),
+    "ar": frozenset({"ARABIC", "LATIN"}),
+    "th": frozenset({"THAI", "LATIN"}),
+    "lo": frozenset({"LAO", "LATIN"}),
+    "bo": frozenset({"TIBETAN", "LATIN"}),
+    "my": frozenset({"MYANMAR", "LATIN"}),
+    "si": frozenset({"SINHALA", "LATIN"}),
+    "km": frozenset({"KHMER", "LATIN"}),
+    "hi": frozenset({"DEVANAGARI", "LATIN"}),
+    "ne": frozenset({"DEVANAGARI", "LATIN"}),
+    "ta": frozenset({"TAMIL", "LATIN"}),
+}
+
+
+def find_foreign_script_codepoint(text: str, lang: str) -> str | None:
+    """
+    Return the first forbidden foreign-script codepoint (e.g. `'U+0802'`) using BOTH the
+    compiled 31-block regex and a positive per-language Unicode script allowlist.
+    Latin letters in pure non-Latin scripts are handled separately by `STRAY_LATIN_IN_NONLATIN`.
+    """
+    foreign_re = FOREIGN_SCRIPT_CONTAM_BY_LANG.get(lang)
+    if foreign_re is not None:
+        m = foreign_re.search(text)
+        if m:
+            return f"U+{ord(m.group(0)):04X}"
+    allowed = _ALLOWED_UNICODE_SCRIPT_PREFIXES.get(lang)
+    if allowed is None:
+        return None
+    for ch in text:
+        if ord(ch) < 0x0370:
+            continue
+        cat = unicodedata.category(ch)
+        if not cat.startswith(("L", "M")):
+            continue
+        name = unicodedata.name(ch, "")
+        if not name:
+            continue
+        if cat == "Mn" and name.startswith("COMBINING "):
+            continue
+        first_tok = name.split()[0]
+        if first_tok not in allowed:
+            return f"U+{ord(ch):04X}"
+    return None
+
 # Letter-counting regex across all target & foreign scripts (excludes digits & punctuation)
 ANY_LETTER_RE = re.compile(
     r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff"
@@ -1684,6 +1749,22 @@ def _is_matched_closing_quote(t_strip: str) -> bool:
     return False
 
 
+_DANGLING_VIRAMA_OR_PREVOWEL_RE = re.compile(
+    r"[\u094d\u0bcd\u0dca\u1039\u17d2\u0e40-\u0e44\u0ec0-\u0ec4]\s*$"
+)
+_HARD_SCRIPT_TERMINAL_END_BY_LANG: dict[str, re.Pattern[str]] = {
+    "bo": re.compile(r"[།༎?!\"'”’“‘»）)\]]\s*$"),
+    "my": re.compile(r"[။?!\"'”’“‘）)\]]\s*$"),
+    "km": re.compile(r"[។៕?!\"'”’“‘）)\]:;—–]\s*$"),
+    "hi": re.compile(r"[।॥.!?\"'”’“‘）)\]:;—–-]\s*$"),
+    "ne": re.compile(r"[।॥.!?\"'”’“‘）)\]:;—–-]\s*$"),
+    "si": re.compile(r"[.!?\"'”’“‘）)\]:;—–]\s*$"),
+    "ta": re.compile(r"[.!?\"'”’“‘）)\]:;—–]\s*$"),
+    "ar": re.compile(r"[.!?؟؛:»\"'”’“‘）)\]\u06d4—–]\s*$"),
+    "mn": re.compile(r"[.!?…»\"'”’“‘）)\]:;—–]\s*$"),
+}
+
+
 def _check_abrupt_truncation(s_strip: str, t_strip: str, lang: str, s_len: int) -> tuple[str | None, bool]:
     """
     28-script-safe abrupt mid-sentence truncation detector.
@@ -1697,6 +1778,8 @@ def _check_abrupt_truncation(s_strip: str, t_strip: str, lang: str, s_len: int) 
         return f"trailing_open_delim({last_ch!r})", True
     if last_ch in _DANGLING_CLAUSE_PUNCT_SET:
         return f"dangling_clause_punct({last_ch!r})", True
+    if _DANGLING_VIRAMA_OR_PREVOWEL_RE.search(t_strip):
+        return f"dangling_virama_or_prevowel({t_strip[-4:]!r})", True
     for open_c, close_c in (("(", ")"), ("（", "）"), ("[", "]")):
         if (
             s_strip.count(open_c) == s_strip.count(close_c)
@@ -1707,6 +1790,14 @@ def _check_abrupt_truncation(s_strip: str, t_strip: str, lang: str, s_len: int) 
             return f"unclosed_trailing_bracket({open_c!r})", True
     if lang == "bo" and t_strip.endswith("་"):
         return "trailing_tibetan_tsheg", True
+    hard_term_re = _HARD_SCRIPT_TERMINAL_END_BY_LANG.get(lang)
+    if hard_term_re is not None and not hard_term_re.search(t_strip) and not matched_closing_quote:
+        return f"missing_script_terminal_punct({t_strip[-12:]!r})", True
+    # For Lao (`lo`), traditional prose may omit periods, but mid-word max_tokens cutoffs
+    # drop the ratio well below Lao's natural ~5.2x expansion while lacking sentence-end punctuation.
+    if lang == "lo" and s_len >= 60 and not re.search(r"[.!?ຯ\"'”’“‘）)\]:;—–]\s*$", t_strip):
+        if (len(t_strip) / max(1, s_len)) < 3.4:
+            return f"lao_underlength_truncation({t_strip[-12:]!r})", True
     if last_ch not in _TERMINAL_END_SET and not matched_closing_quote:
         tail_re = _DANGLING_TAIL_WORD_RE.get(lang)
         if tail_re is not None:
@@ -1735,7 +1826,11 @@ ABRAHAMIC_STANDARD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
         ),
         re.compile(r"(?<!\w)God(?:'s|’s)?(?!\w)"),
     ],
-    "ja": [re.compile(r"(?:神様|唯一神|全能の神|主なる神|原罪|霊魂|天使|教会|洗礼|聖書|福音書|十戒|牧師|神父)")],
+    "ja": [
+        re.compile(
+            r"(?:神様|唯一神|全能の神|主なる神|原罪|霊魂|天使|教会|洗礼|聖書|福音書|(?<![一二三四五六七八九百千〇零０-９0-9])十戒|牧師|神父)"
+        )
+    ],
     "ko": [re.compile(r"(?:영혼|천사|원죄|교회|성당|세례|침례|성경|성서|복음서|십계명|목사|신부님|기독교)")],
     "vi": [
         re.compile(
@@ -1856,10 +1951,10 @@ ABRAHAMIC_STANDARD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     ],
     "tr": [
         re.compile(
-            r"(?<!\w)(?:günah[a-zçğıöşü]*|ölümsüz\s+ruh|melek(?:ler\w*)?|kilise\w*|vaftiz\w*|İncil\w*|Tevrat\w*|On\s+Emir|papaz\w*)(?!\w)",
+            r"(?<!\w)(?:günah[a-zçğıöşü]*|ölümsüz\s+ruh|melek(?:ler\w*)?|kilise\w*|vaftiz\w*|Tevrat\w*|On\s+Emir|papaz\w*)(?!\w)",
             re.I,
         ),
-        re.compile(r"(?<!\w)Tanrı(?:'(?:n[ıi]|y[aı]|d[ae]n?))?(?!\w)"),
+        re.compile(r"(?<!\w)(?:Tanrı(?:'(?:n[ıi]|y[aı]|d[ae]n?))?|İncil(?:'(?:in|i|e|de|den))?)(?!\w)"),
     ],
     "uk": [
         re.compile(
@@ -3097,21 +3192,24 @@ def verify_single_translation(
             hard_errors.append(f"CJK_PUNCT_LEAK_IN_{fld_tag}")
         if expected_lang == "bo" and DEPRECATED_TIBETAN_NFC_RE.search(fld_strip):
             hard_errors.append(f"DEPRECATED_TIBETAN_NFC_IN_{fld_tag}")
-        if foreign_script_re is not None and foreign_script_re.search(fld_strip):
-            hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_IN_{fld_tag}")
-        if expected_lang == "ar" and AR_PERSIAN_URDU_RE.search(fld_strip) and ar_persian_deduction < 8.0:
-            ar_persian_deduction = min(8.0, ar_persian_deduction + 2.0)
-            warnings.append(f"AR_PERSIAN_URDU_CHAR_IN_{fld_tag}")
+        bad_meta_cp = find_foreign_script_codepoint(fld_strip, expected_lang)
+        if bad_meta_cp is not None:
+            hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_IN_{fld_tag}: {bad_meta_cp}")
+        if expected_lang == "ar" and AR_PERSIAN_URDU_RE.search(fld_strip):
+            hard_errors.append(f"AR_PERSIAN_URDU_CHAR_IN_{fld_tag}")
+            if ar_persian_deduction < 8.0:
+                ar_persian_deduction = min(8.0, ar_persian_deduction + 2.0)
+                warnings.append(f"AR_PERSIAN_URDU_CHAR_IN_{fld_tag}")
 
-        # Zero-CJK in non-CJK & stray Latin in pure non-Latin
+        # Zero-CJK in non-CJK & stray Latin in pure non-Latin (>=1 stray Latin char after benign CBETA/Roman exemptions)
         fld_cjk = count_cjk_chars(fld_strip)
         if expected_lang not in CJK_ALLOWED_LANGS and fld_cjk >= 1:
             hard_errors.append(f"CJK_LEAK_IN_{fld_tag}: cjk={fld_cjk}")
         if expected_lang in PURE_NON_LATIN_LANGS:
             src_fld_lat = count_stray_latin_in_nonlatin(src_fld)
             stray_lat = count_stray_latin_in_nonlatin(fld_strip)
-            if (src_fld_lat == 0 and stray_lat >= 4) or (
-                src_fld_lat > 0 and stray_lat >= max(6, src_fld_lat * 2 + 4)
+            if (src_fld_lat == 0 and stray_lat >= 1) or (
+                src_fld_lat > 0 and stray_lat >= max(4, src_fld_lat * 2 + 2)
             ):
                 hard_errors.append(f"STRAY_LATIN_IN_NONLATIN_IN_{fld_tag}: latin={stray_lat}")
 
@@ -3182,6 +3280,7 @@ def verify_single_translation(
     all_prose_trans_parts: list[str] = []
     all_prose_src_parts: list[str] = []
     prose_seq_for_shift: list[tuple[str, str, bool]] = []
+    prose_para_ratios: list[tuple[int, int, int, float]] = []
     length_outlier_deduction = 0.0
     flattened_gatha_deduction = 0.0
     dropped_note_deduction = 0.0
@@ -3358,14 +3457,14 @@ def verify_single_translation(
             hard_errors.append(f"CJK_PUNCT_LEAK_AT_{i}")
         if expected_lang == "bo" and DEPRECATED_TIBETAN_NFC_RE.search(t_strip):
             hard_errors.append(f"DEPRECATED_TIBETAN_NFC_AT_{i}")
-        if foreign_script_re is not None:
-            bad_m = foreign_script_re.search(t_strip)
-            if bad_m:
-                cp = f"U+{ord(bad_m.group(0)):04X}"
-                hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_AT_{i}: {cp}")
-        if expected_lang == "ar" and AR_PERSIAN_URDU_RE.search(t_strip) and ar_persian_deduction < 8.0:
-            ar_persian_deduction = min(8.0, ar_persian_deduction + 2.0)
-            warnings.append(f"AR_PERSIAN_URDU_CHAR_AT_{i}")
+        bad_cp = find_foreign_script_codepoint(t_strip, expected_lang)
+        if bad_cp is not None:
+            hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_AT_{i}: {bad_cp}")
+        if expected_lang == "ar" and AR_PERSIAN_URDU_RE.search(t_strip):
+            hard_errors.append(f"AR_PERSIAN_URDU_CHAR_AT_{i}")
+            if ar_persian_deduction < 8.0:
+                ar_persian_deduction = min(8.0, ar_persian_deduction + 2.0)
+                warnings.append(f"AR_PERSIAN_URDU_CHAR_AT_{i}")
 
         src_cjk = count_cjk_chars(s_strip)
         trans_cjk = count_cjk_chars(t_strip)
@@ -3380,10 +3479,16 @@ def verify_single_translation(
             if expected_lang in PURE_NON_LATIN_LANGS:
                 src_lat = count_stray_latin_in_nonlatin(s_strip)
                 stray_lat = count_stray_latin_in_nonlatin(t_strip)
-                if (src_lat == 0 and stray_lat >= 4) or (
-                    src_lat > 0 and stray_lat >= max(6, src_lat * 2 + 4)
+                if (src_lat == 0 and stray_lat >= 1) or (
+                    src_lat > 0 and stray_lat >= max(4, src_lat * 2 + 2)
                 ):
                     hard_errors.append(f"STRAY_LATIN_IN_NONLATIN_AT_{i}: latin={stray_lat}")
+            elif expected_lang != "en" and re.search(
+                r"\b(?:World[- ]Honou?red\s+One|Thus\s+have\s+I\s+heard)\b",
+                t_strip,
+                re.I,
+            ):
+                hard_errors.append(f"PARA_EN_PHRASE_BLEED_AT_{i}")
         elif expected_lang == "ja":
             if skind == "t" and (s_len >= 25 or t_len >= 30):
                 kana_cnt = len(KANA_RE.findall(t_strip))
@@ -3452,6 +3557,8 @@ def verify_single_translation(
             total_non_pt_src_chars += s_len
             total_non_pt_trans_chars += t_len
             ratio = t_len / max(1, s_len)
+            if skind == "t" and s_len >= 24:
+                prose_para_ratios.append((i, s_len, t_len, ratio))
             t_soft_min, t_soft_max, t_hard_min, t_hard_max = _length_bounds_for_tier(expected_lang, s_len)
             if ratio < t_hard_min or ratio > t_hard_max:
                 hard_errors.append(
@@ -3601,6 +3708,18 @@ def verify_single_translation(
             hard_errors.append(
                 f"AGGREGATE_LENGTH_OUTLIER: ratio={agg_ratio:.2f} outside [{agg_hard_min}, {agg_hard_max}]"
             )
+
+    # Per-scripture median-relative over-length context-bleed gate (catches merged/re-translated
+    # previous paragraphs like Heart Sutra p[11] in th/si, T20n1077 p[9,14], T12n0389 p[15])
+    if len(prose_para_ratios) >= 4:
+        sorted_ratios = sorted(r for _, _, _, r in prose_para_ratios)
+        med_r = sorted_ratios[len(sorted_ratios) // 2]
+        if med_r > 0:
+            for pidx, p_slen, p_tlen, p_ratio in prose_para_ratios:
+                if p_tlen >= 250 and p_ratio > med_r * 2.25:
+                    hard_errors.append(
+                        f"CONTEXT_BLEED_OVERLENGTH_AT_{pidx}: ratio={p_ratio:.2f} > 2.25*med({med_r:.2f}) (s_len={p_slen}, t_len={p_tlen})"
+                    )
 
     # Scripture-wide language-identity verification
     if joined_prose_trans:

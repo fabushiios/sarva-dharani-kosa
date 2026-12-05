@@ -2713,7 +2713,10 @@ export function buildDirectorySmartFacets(params: {
   // Compute primary display tag per entry (strictly preferring 'sutra' > 'family' > 'collection', highest priority/specificity)
   for (const [entryId, rawTags] of tagsByEntryId.entries()) {
     const valid = rawTags.filter((t) => activeTagSet.has(t.id));
-    if (valid.length === 0) continue;
+    if (valid.length === 0) {
+      tagsByEntryId.delete(entryId);
+      continue;
+    }
     valid.sort((a, b) => {
       if (a.kind !== b.kind) return kindOrder[a.kind] - kindOrder[b.kind];
       if (b.priority !== a.priority) return b.priority - a.priority;
@@ -2906,7 +2909,10 @@ export function buildCanonCatalogSmartFacets(
 
   for (const [synthId, arr] of tagsByEntryId.entries()) {
     const valid = arr.filter((t) => activeSet.has(t.id));
-    if (valid.length === 0) continue;
+    if (valid.length === 0) {
+      tagsByEntryId.delete(synthId);
+      continue;
+    }
     valid.sort((a, b) => {
       const pref = (k: SmartFacetKind) => (k === 'sutra' ? 0 : k === 'family' ? 1 : 2);
       if (pref(a.kind) !== pref(b.kind)) return pref(a.kind) - pref(b.kind);

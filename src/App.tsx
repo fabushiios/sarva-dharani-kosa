@@ -70,6 +70,7 @@ import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { CbetaSearchResultsView } from './components/search/CbetaSearchResultsView';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
 import { DharaniShareModal } from './components/share/DharaniShareModal';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import {
   parseShareDeepLinkFromSearch,
   synthesizeEntryFromCustomDeepLink,
@@ -401,17 +402,17 @@ export const App: React.FC = () => {
       customEntries.find((e) => e.id === pendingDeepLink.entryId);
 
     if (!matched) {
-      if (corpusHydrated) {
-        const canonIdMatch = pendingDeepLink.entryId.match(/^canon-scripture-(.+)$/);
-        if (canonIdMatch && canonCatalog.length > 0) {
-          const foundCanon = canonCatalog.find((c) => c.id === canonIdMatch[1]);
-          if (foundCanon) {
-            handledDeepLinkRef.current = true;
-            handleOpenCanonScriptureInReader(foundCanon);
-            setPendingDeepLink(null);
-            return;
-          }
+      const canonIdMatch = pendingDeepLink.entryId.match(/^canon-scripture-(.+)$/);
+      if (canonIdMatch && canonCatalog.length > 0) {
+        const foundCanon = canonCatalog.find((c) => c.id === canonIdMatch[1]);
+        if (foundCanon) {
+          handledDeepLinkRef.current = true;
+          handleOpenCanonScriptureInReader(foundCanon);
+          setPendingDeepLink(null);
+          return;
         }
+      }
+      if (corpusHydrated) {
         handledDeepLinkRef.current = true;
         setPendingDeepLink(null);
       }
@@ -928,19 +929,6 @@ export const App: React.FC = () => {
     scrollReaderToTop('smooth');
   }, []);
 
-  const handleHeaderOpenCanonText = useCallback(
-    (id: string | null) => {
-      sanskritAudioEngine.stop();
-      setSearchResultsViewOpen(false);
-      setCanonTextId(id);
-      setCanonQuery(id ? '' : searchQuery);
-      setCanonNonce((n) => n + 1);
-      setActiveTab('canon-library');
-      scrollReaderToTop('smooth');
-    },
-    [searchQuery]
-  );
-
   const isUnifiedReaderTab =
     activeTab === 'canon-reader' ||
     activeTab === 'hub' ||
@@ -1054,18 +1042,24 @@ export const App: React.FC = () => {
         onSearchChange={handleHeaderSearchChange}
         onSubmitSearch={handleSubmitFullSearch}
         allEntries={allEntries}
+        canonCatalogCount={canonCatalog.length}
         onSelectSuggestion={handleSelectSuggestion}
         activeTab={activeTab}
         onTabChange={handleTabChange}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        onSelectCanonScripture={handleOpenCanonScriptureInReader}
-        onAskAiWithQuery={handleHeaderAskAi}
-        onOpenCanonText={handleHeaderOpenCanonText}
       />
 
       <div id={APP_SCROLL_CONTAINER_ID} className="app-scroll-main">
         <div className="workspace-container">
+          <ErrorBoundary
+            resetKey={`${activeTab}:${activeEntry?.id ?? ''}:${searchResultsViewOpen ? '1' : '0'}`}
+            scopeLabel="当前工作区"
+            onReset={() => {
+              setSearchResultsViewOpen(false);
+              setActiveTab('canon-reader');
+            }}
+          >
           {pendingDeepLink && !corpusHydrated && (
             <div className="qr-listen-landing-banner" role="status">
               <div className="qr-listen-banner-main">
@@ -1152,28 +1146,33 @@ export const App: React.FC = () => {
             )}
 
           {activeTab === 'buddhist-ai' && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载佛经 AI 问答工作台…</div>}>
-              <BuddhistAiQaStudio
-                allEntries={allEntries}
-                canonCatalog={canonCatalog}
-                activeEntry={activeEntry || null}
-                initialPrompt={aiInitialPrompt}
-                onConsumeInitialPrompt={() => setAiInitialPrompt('')}
-                onOpenEntryInReader={handleOpenEntryFromAi}
-                onOpenCanonScriptureInReader={handleOpenCanonScriptureInReader}
-              />
-            </Suspense>
+            <ErrorBoundary resetKey="buddhist-ai" scopeLabel="佛经 AI 问答工作台">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载佛经 AI 问答工作台…</div>}>
+                <BuddhistAiQaStudio
+                  allEntries={allEntries}
+                  canonCatalog={canonCatalog}
+                  activeEntry={activeEntry || null}
+                  initialPrompt={aiInitialPrompt}
+                  onConsumeInitialPrompt={() => setAiInitialPrompt('')}
+                  onOpenEntryInReader={handleOpenEntryFromAi}
+                  onOpenCanonScriptureInReader={handleOpenCanonScriptureInReader}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'hub' && !searchResultsViewOpen && (
-            <Suspense fallback={<div style={{ padding: '1rem', textAlign: 'center' }}>正在加载全球 30 大国际佛典数据库导航…</div>}>
-              <div style={{ marginBottom: '1rem' }}>
-                <DatabaseHubExplorer
-                  activeAdapterDbId={activeDatabaseId}
-                  onSelectAdapterDbId={handleSelectAdapterDbId}
-                />
-              </div>
-            </Suspense>
+            <ErrorBoundary resetKey="hub" scopeLabel="全球 30 大数据库导航">
+              <Suspense fallback={<div style={{ padding: '1rem', textAlign: 'center' }}>正在加载全球 30 大国际佛典数据库导航…</div>}>
+                <div style={{ marginBottom: '1rem' }}>
+                  <DatabaseHubExplorer
+                    activeAdapterDbId={activeDatabaseId}
+                    onSelectAdapterDbId={handleSelectAdapterDbId}
+                    allEntries={allEntries}
+                  />
+                </div>
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {/* Google-Style Full Search Results Workspace Grouped by Database */}
@@ -1347,108 +1346,129 @@ export const App: React.FC = () => {
           )}
 
           {activeTab === 'interlinear' && !searchResultsViewOpen && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载房山石经与 T54 对音语料库…</div>}>
-              <details style={{ marginTop: '1.25rem' }}>
-                <summary
-                  className="btn-scholarly"
-                  style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
-                >
-                  展开 / 收起：房山石经与 T54《悉昙字记》声母摩多对勘附表
-                </summary>
-                <FangshanTaishoInterlinearStudio />
-              </details>
-            </Suspense>
+            <ErrorBoundary resetKey="interlinear" scopeLabel="房山石经与 T54 对音台">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载房山石经与 T54 对音语料库…</div>}>
+                <details style={{ marginTop: '1.25rem' }}>
+                  <summary
+                    className="btn-scholarly"
+                    style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
+                  >
+                    展开 / 收起：房山石经与 T54《悉昙字记》声母摩多对勘附表
+                  </summary>
+                  <FangshanTaishoInterlinearStudio />
+                </details>
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'concordance' && !searchResultsViewOpen && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载多本同源对勘台…</div>}>
-              <details style={{ marginTop: '1.25rem' }}>
-                <summary
-                  className="btn-scholarly"
-                  style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
-                >
-                  展开 / 收起：多译本平行分栏对勘总表
-                </summary>
-                <ConcordanceParallelStudio />
-              </details>
-            </Suspense>
+            <ErrorBoundary resetKey="concordance" scopeLabel="多译本平行对勘台">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载多本同源对勘台…</div>}>
+                <details style={{ marginTop: '1.25rem' }}>
+                  <summary
+                    className="btn-scholarly"
+                    style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
+                  >
+                    展开 / 收起：多译本平行分栏对勘总表
+                  </summary>
+                  <ConcordanceParallelStudio />
+                </details>
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'cudl' && !searchResultsViewOpen && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载剑桥大学 CUDL 梵文贝叶经写本馆…</div>}>
-              <details style={{ marginTop: '1.25rem' }}>
-                <summary
-                  className="btn-scholarly"
-                  style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
-                >
-                  展开 / 收起：剑桥大学图书馆 CUDL 高清贝叶经 IIIF 图版检视器
-                </summary>
-                <CudlPalmLeafViewer />
-              </details>
-            </Suspense>
+            <ErrorBoundary resetKey="cudl" scopeLabel="剑桥 CUDL 贝叶经写本馆">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载剑桥大学 CUDL 梵文贝叶经写本馆…</div>}>
+                <details style={{ marginTop: '1.25rem' }}>
+                  <summary
+                    className="btn-scholarly"
+                    style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
+                  >
+                    展开 / 收起：剑桥大学图书馆 CUDL 高清贝叶经 IIIF 图版检视器
+                  </summary>
+                  <CudlPalmLeafViewer />
+                </details>
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'taisho-explorer' && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载大正藏密教部…</div>}>
-              <TaishoCanonExplorer
-                initialScriptureId={selectedTaishoScriptureId}
-                allEntries={allEntries}
-                scriptConfig={scriptConfig}
-                onScriptConfigChange={handleScriptConfigChange}
-                bookmarkedIds={bookmarkedIds}
-                onToggleBookmark={handleToggleBookmark}
-                playbackState={playbackState}
-                onNavigateTab={handleTabChange}
-                onActiveEntryChange={setTaishoActiveEntry}
-              />
-            </Suspense>
+            <ErrorBoundary resetKey="taisho-explorer" scopeLabel="大正藏密教部浏览器">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载大正藏密教部…</div>}>
+                <TaishoCanonExplorer
+                  initialScriptureId={selectedTaishoScriptureId}
+                  allEntries={allEntries}
+                  canonCatalog={canonCatalog}
+                  scriptConfig={scriptConfig}
+                  onScriptConfigChange={handleScriptConfigChange}
+                  bookmarkedIds={bookmarkedIds}
+                  onToggleBookmark={handleToggleBookmark}
+                  playbackState={playbackState}
+                  onNavigateTab={handleTabChange}
+                  onActiveEntryChange={setTaishoActiveEntry}
+                  onAskBuddhistAi={handleAskBuddhistAiFromReader}
+                  onOpenWikiLinkEntry={handleOpenWikiLinkEntry}
+                  onOpenWikiLinkCanon={handleOpenWikiLinkCanon}
+                  onOpenWikiLinkMeritTarget={handleOpenWikiLinkMeritTarget}
+                  onOpenWikiLinkMeritQuote={handleOpenWikiLinkMeritQuote}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'canon-library' && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载全部藏经全文库…</div>}>
-              <CanonLibrary
-                key={canonNonce}
-                initialTextId={canonTextId}
-                initialQuery={canonQuery}
-                allEntries={allEntries}
-                onOpenEntry={(e) => {
-                  setActiveTab('canon-reader');
-                  setActiveDatabaseId(resolveEntryDatabaseId(e));
-                  handleSelectEntry(e.id);
-                }}
-                onOpenCanonInReader={(item) => {
-                  handleOpenCanonScriptureInReader(item);
-                }}
-              />
-            </Suspense>
+            <ErrorBoundary resetKey={`canon-library:${canonNonce}`} scopeLabel="全部藏经全文库">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载全部藏经全文库…</div>}>
+                <CanonLibrary
+                  key={canonNonce}
+                  initialTextId={canonTextId}
+                  initialQuery={canonQuery}
+                  allEntries={allEntries}
+                  onOpenEntry={(e) => {
+                    setActiveTab('canon-reader');
+                    setActiveDatabaseId(resolveEntryDatabaseId(e));
+                    handleSelectEntry(e.id);
+                  }}
+                  onOpenCanonInReader={(item) => {
+                    handleOpenCanonScriptureInReader(item);
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'phonetics-academy' && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载悉昙十八章与牛津 OCHS 种子字辞典…</div>}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
-                <SiddhamBijaAcademy onPlaySyllable={handlePlaySingleSyllable} />
-                <SanskritPhoneticsAcademy onPlaySyllable={handlePlaySingleSyllable} />
-              </div>
-            </Suspense>
+            <ErrorBoundary resetKey="phonetics-academy" scopeLabel="悉昙十八章与种子字辞典">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载悉昙十八章与牛津 OCHS 种子字辞典…</div>}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
+                  <SiddhamBijaAcademy onPlaySyllable={handlePlaySingleSyllable} />
+                  <SanskritPhoneticsAcademy onPlaySyllable={handlePlaySingleSyllable} />
+                </div>
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'custom-compiler' && (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载梵音编译器…</div>}>
-              <CustomDharaniCompiler
-                customEntries={customEntries}
-                onAddCustomEntry={handleAddCustomEntry}
-                onDeleteCustomEntry={handleDeleteCustomEntry}
-                onClearAllCustomEntries={handleClearAllCustomEntries}
-                playbackState={playbackState}
-                onPlayVerses={(verses, startIdx = 0, singleOnly = false) =>
-                  sanskritAudioEngine.playVerses(verses, startIdx, singleOnly)
-                }
-                onStopPlayback={handleStopPlayback}
-                onPlaySyllable={handlePlaySingleSyllable}
-                onLiveEntryChange={setCompilerLiveEntry}
-              />
-            </Suspense>
+            <ErrorBoundary resetKey="custom-compiler" scopeLabel="梵音编译器">
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载梵音编译器…</div>}>
+                <CustomDharaniCompiler
+                  customEntries={customEntries}
+                  onAddCustomEntry={handleAddCustomEntry}
+                  onDeleteCustomEntry={handleDeleteCustomEntry}
+                  onClearAllCustomEntries={handleClearAllCustomEntries}
+                  playbackState={playbackState}
+                  onPlayVerses={(verses, startIdx = 0, singleOnly = false) =>
+                    sanskritAudioEngine.playVerses(verses, startIdx, singleOnly)
+                  }
+                  onStopPlayback={handleStopPlayback}
+                  onPlaySyllable={handlePlaySingleSyllable}
+                  onLiveEntryChange={setCompilerLiveEntry}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
+          </ErrorBoundary>
         </div>
       </div>
 

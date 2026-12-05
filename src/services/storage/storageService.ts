@@ -64,9 +64,12 @@ export const DEFAULT_SCRIPT_CONFIG: ScriptVisibilityConfig = {
 
 export function loadBookmarks(): Set<string> {
   try {
-    const raw = localStorage.getItem(BOOKMARKS_KEY);
+    const storage = getLocalStorageSafe();
+    const raw = storage?.getItem(BOOKMARKS_KEY);
     if (!raw) return new Set();
-    return new Set(JSON.parse(raw));
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === 'string' && item.length > 0));
   } catch {
     return new Set();
   }
@@ -74,17 +77,33 @@ export function loadBookmarks(): Set<string> {
 
 export function saveBookmarks(ids: Set<string>): void {
   try {
-    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify([...ids]));
+    getLocalStorageSafe()?.setItem(BOOKMARKS_KEY, JSON.stringify([...ids]));
   } catch {
     // ignore storage errors
   }
 }
 
+function isValidStoredDharaniEntry(item: unknown): item is DharaniEntry {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const rec = item as Partial<DharaniEntry>;
+  return (
+    typeof rec.id === 'string' &&
+    rec.id.trim().length > 0 &&
+    typeof rec.titleZh === 'string' &&
+    Array.isArray(rec.verses) &&
+    rec.provenance !== null &&
+    typeof rec.provenance === 'object'
+  );
+}
+
 export function loadCustomDharanis(): DharaniEntry[] {
   try {
-    const raw = localStorage.getItem(CUSTOM_DHARANIS_KEY);
+    const storage = getLocalStorageSafe();
+    const raw = storage?.getItem(CUSTOM_DHARANIS_KEY);
     if (!raw) return [];
-    return JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidStoredDharaniEntry);
   } catch {
     return [];
   }
@@ -92,7 +111,7 @@ export function loadCustomDharanis(): DharaniEntry[] {
 
 export function saveCustomDharanis(entries: DharaniEntry[]): void {
   try {
-    localStorage.setItem(CUSTOM_DHARANIS_KEY, JSON.stringify(entries));
+    getLocalStorageSafe()?.setItem(CUSTOM_DHARANIS_KEY, JSON.stringify(entries));
   } catch {
     // ignore
   }
@@ -100,9 +119,21 @@ export function saveCustomDharanis(entries: DharaniEntry[]): void {
 
 export function loadScriptConfig(): ScriptVisibilityConfig {
   try {
-    const raw = localStorage.getItem(SCRIPT_CONFIG_KEY);
+    const storage = getLocalStorageSafe();
+    const raw = storage?.getItem(SCRIPT_CONFIG_KEY);
     if (!raw) return DEFAULT_SCRIPT_CONFIG;
-    return { ...DEFAULT_SCRIPT_CONFIG, ...JSON.parse(raw) };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return DEFAULT_SCRIPT_CONFIG;
+    }
+    const merged: ScriptVisibilityConfig = { ...DEFAULT_SCRIPT_CONFIG };
+    const src = parsed as Record<string, unknown>;
+    for (const key of Object.keys(DEFAULT_SCRIPT_CONFIG) as Array<keyof ScriptVisibilityConfig>) {
+      if (typeof src[key] === 'boolean') {
+        merged[key] = src[key] as boolean;
+      }
+    }
+    return merged;
   } catch {
     return DEFAULT_SCRIPT_CONFIG;
   }
@@ -110,7 +141,7 @@ export function loadScriptConfig(): ScriptVisibilityConfig {
 
 export function saveScriptConfig(config: ScriptVisibilityConfig): void {
   try {
-    localStorage.setItem(SCRIPT_CONFIG_KEY, JSON.stringify(config));
+    getLocalStorageSafe()?.setItem(SCRIPT_CONFIG_KEY, JSON.stringify(config));
   } catch {
     // ignore
   }

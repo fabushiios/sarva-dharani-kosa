@@ -1,7 +1,7 @@
 import React from 'react';
 import { Sparkles, Volume2 } from 'lucide-react';
 import type { CbetaInterlinearToken } from '../../data/kosa-generated/cbetaAuthRecords';
-import { iastToSiddham } from '../../core/sanskrit/transliterator';
+import { iastToSiddham, siddhamToIast } from '../../core/sanskrit/transliterator';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 
 interface CbetaSiddhamInterlinearViewProps {
@@ -52,35 +52,49 @@ export const CbetaSiddhamInterlinearView: React.FC<CbetaSiddhamInterlinearViewPr
 
       <div className="interlinear-tokens-grid">
         {tokens.map((tok, idx) => {
-          const hasOriginalSiddham = Boolean(tok.siddham && tok.siddham.trim().length > 0);
+          const sdRefs = Array.isArray(tok.sdRefs) ? tok.sdRefs : [];
+          const rawSiddham = (tok.siddham || '').trim();
+          const rawIast = (tok.iast || '').trim();
+          const isPartialMapping = (() => {
+            if (!rawSiddham || !rawIast || sdRefs.length < 2) return false;
+            const cleanIast = rawIast.toLowerCase().replace(/[^a-zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ]/g, '');
+            const backIast = siddhamToIast(rawSiddham)
+              .toLowerCase()
+              .replace(/[^a-zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ]/g, '');
+            // E.g. T20n1113B `kuru` (`SD-A444,SD-A642`) where SD-A642 was unmapped -> `rawSiddham` only encodes `ku`
+            return cleanIast.length >= 4 && backIast.length > 0 && backIast.length <= cleanIast.length - 2;
+          })();
+          const hasOriginalSiddham = Boolean(rawSiddham.length > 0 && !isPartialMapping);
           const displaySiddham =
-            (hasOriginalSiddham ? tok.siddham : tok.iast ? iastToSiddham(tok.iast) : '') || '𑖀';
+            (hasOriginalSiddham ? rawSiddham : rawIast ? iastToSiddham(rawIast) : rawSiddham) || '𑖀';
+          const canSpeak = Boolean(rawIast);
           return (
             <button
               key={`${cbetaId}-tt-${idx}`}
               type="button"
+              disabled={!canSpeak}
               className="interlinear-token-card"
               style={
                 hasOriginalSiddham
                   ? { borderLeft: '3px solid var(--accent-vermilion)' }
                   : { borderStyle: 'dashed' }
               }
-              onClick={() => tok.iast && onPlaySyllable(tok.iast)}
-              title={`CBETA 字码: ${tok.sdRefs.join(', ')} (${
-                hasOriginalSiddham ? '原典 #SD-* 悉昙字形' : '据 IAST 转写参考字形'
-              }) | 点击听取 ${tok.iast || tok.zh} 发音`}
+              onClick={() => canSpeak && onPlaySyllable(rawIast)}
+              title={`CBETA 字码: ${sdRefs.join(', ') || 'SD'} (${
+                hasOriginalSiddham ? '原典 #SD-* 悉昙字形' : '据 IAST 转写补全参考字形'
+              })${canSpeak ? ` | 点击听取 ${rawIast} 发音` : ''}`}
             >
-              <span className="it-index">#{idx + 1} · {tok.sdRefs[0] || 'SD'}</span>
+              <span className="it-index">#{idx + 1} · {sdRefs[0] || 'SD'}</span>
               <span className="it-siddham">{displaySiddham}</span>
               {!hasOriginalSiddham && (
                 <ProvenanceBadge
                   state="derived-reference"
                   compact
                   customLabel="◇ 字形参考"
-                  customTooltip="原字码未直接映射 Unicode 悉昙字符，此字形由系统据 IAST 自动转写生成，仅供参考。"
+                  customTooltip="原字码未完整映射 Unicode 悉昙字符，此字形由系统据 IAST 自动转写补全，仅供参考。"
                 />
               )}
-              <span className="it-iast">{tok.iast || '—'}</span>
+              <span className="it-iast">{rawIast || '—'}</span>
               <span className="it-zh">{tok.zh || '（梵符）'}</span>
               {tok.tangPronunciationNote && (
                 <span className="it-note">唐注：{tok.tangPronunciationNote}</span>
@@ -88,7 +102,7 @@ export const CbetaSiddhamInterlinearView: React.FC<CbetaSiddhamInterlinearViewPr
               {tok.tangMeaningGloss && (
                 <span className="it-gloss">{tok.tangMeaningGloss}</span>
               )}
-              {tok.iast && (
+              {canSpeak && (
                 <span style={{ fontSize: '0.62rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
                   <Volume2 size={10} /> 发音
                 </span>

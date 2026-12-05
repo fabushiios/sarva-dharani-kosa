@@ -1,6 +1,27 @@
 import React, { useState, useMemo } from 'react';
 import { DB7_CUDL_HIDAS_CORPUS } from '../data/unifiedCorpusRegistry';
-import { speakSanskrit } from '../services/sanskritAudioEngine';
+import { sanskritAudioEngine } from '../services/audio/sanskritAudioEngine';
+
+function playIastExcerpt(iastText: string): void {
+  const clean = iastText.trim();
+  if (!clean) return;
+  void sanskritAudioEngine.playVerses(
+    [
+      {
+        id: 'cudl-preview-v1',
+        index: 1,
+        iast: clean,
+        classicalTranslitZh: '',
+        modernPhoneticZh: '',
+        meaningZh: '',
+        meaningEn: '',
+        words: [],
+      },
+    ],
+    0,
+    true
+  );
+}
 
 export function CudlPalmLeafViewer() {
   const [selectedMsId, setSelectedMsId] = useState<string>('MS-ADD-01326');
@@ -39,12 +60,23 @@ export function CudlPalmLeafViewer() {
   return (
     <div className="workbench-container">
       <div className="workbench-card">
-        <h2 className="workbench-title">
-          劍橋大學數字圖書館 (CUDL) 梵文貝葉經 IIIF 影印與 Hidas 校勘本工作台
-        </h2>
-        <p className="workbench-subtitle">
-          收錄劍橋大學 {DB7_CUDL_HIDAS_CORPUS.manuscripts.length} 部梵文陀羅尼貝葉經與紙本寫本（MS-ADD-01326 458 頁《陀羅尼集》、MS-ADD-01680 12–13 世紀貝葉經、PR-FG-00870 770 CE 百萬塔陀羅尼）及 Gergely Hidas {DB7_CUDL_HIDAS_CORPUS.hidasCriticalEditions.length} 部精校本
-        </p>
+        <div className="workbench-header-row">
+          <div>
+            <h2 className="workbench-title">
+              劍橋大學數字圖書館 (CUDL) 梵文貝葉經 IIIF 影印與 Hidas 校勘本工作台
+            </h2>
+            <p className="workbench-subtitle">
+              收錄劍橋大學 {DB7_CUDL_HIDAS_CORPUS.manuscripts.length} 部梵文陀羅尼貝葉經與紙本寫本（MS-ADD-01326 458 頁《陀羅尼集》、MS-ADD-01680 12–13 世紀貝葉經、PR-FG-00870 770 CE 百萬塔陀羅尼）及 Gergely Hidas {DB7_CUDL_HIDAS_CORPUS.hidasCriticalEditions.length} 部精校本
+            </p>
+          </div>
+          <button
+            type="button"
+            className="pill-btn"
+            onClick={() => sanskritAudioEngine.stop()}
+          >
+            ■ 停止梵音
+          </button>
+        </div>
 
         <div className="preset-chips">
           {[
@@ -158,13 +190,22 @@ export function CudlPalmLeafViewer() {
                   <h4 className="workbench-title">{selectedHidas.titleSanskrit}</h4>
                   <div className="hit-subtitle">{selectedHidas.editorCitation}</div>
                 </div>
-                <button
-                  type="button"
-                  className="primary-btn"
-                  onClick={() => speakSanskrit(selectedHidas.extractedMantraIast, { mode: 'synth' })}
-                >
-                  播放梵音合成
-                </button>
+                <div className="pill-group">
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    onClick={() => playIastExcerpt(selectedHidas.extractedMantraIast)}
+                  >
+                    🔊 播放 48kHz 梵音
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    onClick={() => sanskritAudioEngine.stop()}
+                  >
+                    ■ 停止
+                  </button>
+                </div>
               </div>
               <div className="hit-subtitle" style={{ marginTop: '0.4rem' }}>
                 藏文對勘: {selectedHidas.tibetanParallelRef} · 底本寫本:{' '}

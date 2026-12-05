@@ -210,7 +210,7 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     order: 19,
     labelZh: 'DB18 · 尼泊尔-德国 NGMCP 写本库',
     shortLabelZh: 'DB18 NGMCP写本',
-    descriptionZh: '汉堡大学 NGMCP 15,834 份 CC0 写本叙录与 Solr 佛教陀罗尼古写本库',
+    descriptionZh: '汉堡大学 NGMCP 12,033 份 CC0 写本叙录与 Solr 佛教陀罗尼古写本库',
     primaryLanguage: 'sanskrit',
   },
   {
@@ -266,7 +266,7 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
     order: 26,
     labelZh: 'DB25 · 高丽大藏经（东国大学 KABC）',
     shortLabelZh: 'DB25 高丽大藏经',
-    descriptionZh: '海印寺再雕高丽大藏经 260 部密教陀罗尼木刻原典、夹注音韵与 Lancaster 跨藏对勘',
+    descriptionZh: '海印寺再雕高丽大藏经 355 部密教陀罗尼木刻原典、夹注音韵与 Lancaster 跨藏对勘',
     primaryLanguage: 'chinese',
   },
   {
@@ -311,6 +311,324 @@ export const DATABASE_CATALOG_LIST: DatabaseCatalogMeta[] = [
   },
 ];
 
+export interface LightweightDatabaseHubSummary {
+  id: DatabaseGroupId;
+  number: number;
+  priorityTier: 1 | 2 | 3 | 4 | 5;
+  nameZh: string;
+  institution: string;
+  totalRecordsCount: number;
+  mantraOrDharaniCount: number;
+  scriptsAvailable: string[];
+}
+
+/**
+ * Zero-dependency static metadata for all 30 international databases (DB1–DB30),
+ * allowing `DatabaseHubExplorer` to render without bundling the 69 MB `unifiedCorpusRegistry`.
+ */
+export const LIGHTWEIGHT_DATABASE_HUB_SUMMARIES: readonly LightweightDatabaseHubSummary[] = [
+  {
+    id: 'db1_fangshan',
+    number: 1,
+    priorityTier: 1,
+    nameZh: 'CBETA《房山石經》陀羅尼專集（《釋教最上乘秘密藏陀羅尼集》30卷及遼宋密咒）',
+    institution: 'CBETA (Chinese Buddhist Electronic Text Association) / 房山雲居寺石經 (F/F28/F28n1071.xml)',
+    totalRecordsCount: 739,
+    mantraOrDharaniCount: 739,
+    scriptsAvailable: ['Chinese', 'Siddham', 'IAST'],
+  },
+  {
+    id: 'db2_taisho_ext',
+    number: 2,
+    priorityTier: 1,
+    nameZh: 'CBETA《大正藏》悉曇聲明部（T84）、梵漢字書部（T54）與古譯陀羅尼全集（T08–T21）',
+    institution: 'CBETA / Kanripo bkkbooks (KR6t0412–0422) / Siddhaṃ Registry (18 Chapters)',
+    totalRecordsCount: 1162,
+    mantraOrDharaniCount: 540,
+    scriptsAvailable: ['Siddham', 'Chinese', 'IAST', 'Devanagari'],
+  },
+  {
+    id: 'db3_dsbc_gretil',
+    number: 3,
+    priorityTier: 1,
+    nameZh: '尼泊爾「數位化梵文佛典總集」全庫（DSBC Dhāraṇī Saṃgraha）與 GRETIL 佛教梵文全集',
+    institution: 'University of the West / Nagarjuna Institute (dsbcproject.org) & University of Göttingen (GRETIL-mirror)',
+    totalRecordsCount: 238,
+    mantraOrDharaniCount: 223,
+    scriptsAvailable: ['IAST', 'Devanagari'],
+  },
+  {
+    id: 'db4_84000',
+    number: 4,
+    priorityTier: 1,
+    nameZh: '84000 佛典翻譯工程開源 TEI 語料庫（《事續部》Toh 502–808 與《陀羅尼集部》gzungs ’dus Toh 846–1095）',
+    institution: '84000: Translating the Words of the Buddha (github.com/84000/data-tei, data-tm-alignments, data-rdf)',
+    totalRecordsCount: 426,
+    mantraOrDharaniCount: 2377,
+    scriptsAvailable: ['IAST', 'Tibetan-Unicode', 'Tibetan-EWTS', 'English'],
+  },
+  {
+    id: 'db5_buddhanexus',
+    number: 5,
+    priorityTier: 1,
+    nameZh: 'BuddhaNexus 全量梵文分句對齊庫（K12* 甘珠爾密續、T01/T02 陀羅尼集與 DharmaMitra API）',
+    institution: 'BuddhaNexus / DharmaMitra (github.com/BuddhaNexus/segmented-sanskrit & dharmamitra.org)',
+    totalRecordsCount: 3548,
+    mantraOrDharaniCount: 542,
+    scriptsAvailable: ['IAST'],
+  },
+  {
+    id: 'db6_sarit',
+    number: 6,
+    priorityTier: 1,
+    nameZh: 'SARIT 印度學電子文本庫（聖天《行合集燈論》Caryāmelāpakapradīpa 語遠離真言品及22+部梵文原典）',
+    institution: 'SARIT: Search and Retrieval of Indic Texts (github.com/sarit/SARIT-corpus)',
+    totalRecordsCount: 27,
+    mantraOrDharaniCount: 161,
+    scriptsAvailable: ['IAST', 'Devanagari'],
+  },
+  {
+    id: 'db7_cudl_hidas',
+    number: 7,
+    priorityTier: 2,
+    nameZh: '剑桥大学《陀罗尼集》(Dhāraṇīsaṃgraha) 贝叶写本校勘库 (CUDL & Gergely Hidas)',
+    institution: 'Cambridge University Library (CUDL) & Gergely Hidas (ERC / 84000 / DharmaMitra)',
+    totalRecordsCount: 78,
+    mantraOrDharaniCount: 17,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham', 'English'],
+  },
+  {
+    id: 'db8_polyglotta',
+    number: 8,
+    priorityTier: 2,
+    nameZh: '奥斯陆大学「佛教文献宝库」多语对勘库 (Bibliotheca Polyglotta / TLB)',
+    institution: 'University of Oslo (Norwegian Institute of Palaeography and Historical Philology, Ed. Jens Braarvig)',
+    totalRecordsCount: 184,
+    mantraOrDharaniCount: 184,
+    scriptsAvailable: ['IAST', 'Tibetan-EWTS', 'Tibetan-Unicode', 'Chinese', 'English'],
+  },
+  {
+    id: 'db9_rkts',
+    number: 9,
+    priorityTier: 2,
+    nameZh: '维也纳大学甘珠尔与丹珠尔研究资源库 (rKTs & 德格版《陀罗尼集》Zungdu)',
+    institution: 'University of Vienna (Department of South Asian, Tibetan and Buddhist Studies)',
+    totalRecordsCount: 16179,
+    mantraOrDharaniCount: 265,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Tibetan-EWTS', 'Tibetan-Unicode', 'English'],
+  },
+  {
+    id: 'db10_all_nibs',
+    number: 10,
+    priorityTier: 3,
+    nameZh: '亚洲遗产图书馆 × 尼泊尔龙树学院「陀罗尼保护工程」 (ALL-NIBS & NIBS/DSBC)',
+    institution: 'Asian Legacy Library (ALL) & Nagarjuna Institute of Buddhist Studies (NIBS, Kathmandu)',
+    totalRecordsCount: 141,
+    mantraOrDharaniCount: 51,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Tibetan-EWTS', 'English'],
+  },
+  {
+    id: 'db11_idp_dunhuang',
+    number: 11,
+    priorityTier: 3,
+    nameZh: '国际敦煌项目 (IDP Berlin)、法国国家图书馆 (BnF Pelliot Sanskrit / CEToM) 与 CBETA 敦煌写卷 (T85 & ZW)',
+    institution: 'Berlin-Brandenburg Academy of Sciences (IDP), University of Vienna (CEToM), BnF & CBETA',
+    totalRecordsCount: 85,
+    mantraOrDharaniCount: 56,
+    scriptsAvailable: ['Brahmi', 'Khotanese', 'IAST', 'Tibetan-EWTS', 'Chinese', 'English'],
+  },
+  {
+    id: 'db12_muktabodha_ochs',
+    number: 12,
+    priorityTier: 3,
+    nameZh: '慕克塔博达数字图书馆 (Muktabodha)、ERC DHARMA 校勘本与牛津印度写本库 (OCHS)',
+    institution: 'Muktabodha Indological Research Institute, ERC DHARMA & Oxford Centre for Hindu Studies (OCHS)',
+    totalRecordsCount: 505,
+    mantraOrDharaniCount: 2052,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham', 'SLP1', 'Chinese', 'English'],
+  },
+  {
+    id: 'db13_jp_mikkyo_siddham',
+    number: 13,
+    priorityTier: 4,
+    nameZh: 'DB13 · 日本密教典籍与大正藏全藏悉昙库',
+    institution: 'University of Tokyo SAT / Kanripo (bkkbooks KR6t) / CBETA XML-P5',
+    totalRecordsCount: 284,
+    mantraOrDharaniCount: 281,
+    scriptsAvailable: ['Siddham', 'IAST', 'Chinese'],
+  },
+  {
+    id: 'db14_utokyo_skt',
+    number: 14,
+    priorityTier: 4,
+    nameZh: 'DB14 · 东京大学综合图书馆梵文写本库',
+    institution: 'General Library, The University of Tokyo (Kawaguchi Ekai & Takakusu Junjirō Collections)',
+    totalRecordsCount: 525,
+    mantraOrDharaniCount: 104,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham'],
+  },
+  {
+    id: 'db15_shingon_visiblemantra',
+    number: 15,
+    priorityTier: 4,
+    nameZh: 'DB15 · 日本真言宗悉昙真言与 Visible Mantra 库',
+    institution: 'Visible Mantra (visiblemantra.org) / Shingon & Tendai Siddhaṃ Tradition / CBETA Taishō Concordance',
+    totalRecordsCount: 62,
+    mantraOrDharaniCount: 121,
+    scriptsAvailable: ['Siddham', 'IAST', 'Devanagari', 'Chinese'],
+  },
+  {
+    id: 'db16_sanskrit_tantra_ext',
+    number: 16,
+    priorityTier: 4,
+    nameZh: 'DB16 · 国际梵本密续·成就法·陀罗尼扩充库',
+    institution: 'Nepal DSBC / Göttingen GRETIL TEI / DharmaMitra (Yuyama, Hidas, Tanemura, Sugiki)',
+    totalRecordsCount: 71,
+    mantraOrDharaniCount: 763,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham'],
+  },
+  {
+    id: 'db17_sadhanamala',
+    number: 17,
+    priorityTier: 5,
+    nameZh: '成就法鬘全 312 种密续真言专集 (Sādhanamālā)',
+    institution: 'Gaekwad Oriental Series / DharmaMitra / ALL-NIBS Cross-Ref',
+    totalRecordsCount: 312,
+    mantraOrDharaniCount: 265,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham'],
+  },
+  {
+    id: 'db18_ngmcp',
+    number: 18,
+    priorityTier: 5,
+    nameZh: 'NGMCP 尼泊尔-德国写本编目库（CC0 详目 + 汉堡 Solr）',
+    institution: 'Universität Hamburg (AAI) & National Archives Kathmandu',
+    totalRecordsCount: 12033,
+    mantraOrDharaniCount: 838,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham'],
+  },
+  {
+    id: 'db19_titus_cetom',
+    number: 19,
+    priorityTier: 5,
+    nameZh: 'TITUS 印欧语中亚佛典库 + CEToM 吐火罗语乙库',
+    institution: 'Goethe-Universität Frankfurt (TITUS) & Universität Wien (CEToM)',
+    totalRecordsCount: 8594,
+    mantraOrDharaniCount: 13,
+    scriptsAvailable: ['IAST', 'Brahmi', 'Khotanese', 'Siddham'],
+  },
+  {
+    id: 'db20_sanskrit_lexicons',
+    number: 20,
+    priorityTier: 5,
+    nameZh: 'DCS 梵文语料库 + 科隆辞典群 (BHS/MW) + 汉堡 ITLR 印藏语汇库',
+    institution: 'Universität zu Köln (CDSL), Universität Hamburg (ITLR) & Oliver Hellwig (DCS)',
+    totalRecordsCount: 32381,
+    mantraOrDharaniCount: 13,
+    scriptsAvailable: ['IAST', 'Tibetan-Unicode', 'English'],
+  },
+  {
+    id: 'db21_gandhari',
+    number: 21,
+    priorityTier: 5,
+    nameZh: 'Gandhari.org 犍陀罗语早期佛典与佉卢文铭文库',
+    institution: 'LMU Munich & University of Washington (Stefan Baums & Andrew Glass)',
+    totalRecordsCount: 31,
+    mantraOrDharaniCount: 0,
+    scriptsAvailable: ['Kharosthi', 'IAST', 'English'],
+  },
+  {
+    id: 'db22_sanskritdocuments',
+    number: 22,
+    priorityTier: 5,
+    nameZh: 'SanskritDocuments.org 佛教赞颂与真言仪轨专区',
+    institution: 'SanskritDocuments.org Volunteer Archive',
+    totalRecordsCount: 10,
+    mantraOrDharaniCount: 10,
+    scriptsAvailable: ['IAST', 'Devanagari', 'Siddham'],
+  },
+  {
+    id: 'db23_sat_iconography_hbg',
+    number: 23,
+    priorityTier: 5,
+    nameZh: 'DB23 · SAT 大正图像标注库・法宝义林 TEI 与 INBUDS 索引',
+    institution: 'University of Tokyo SAT / Digital Hōbōgirin (EFEO-SAT) / JAIBS INBUDS',
+    totalRecordsCount: 25685,
+    mantraOrDharaniCount: 1285,
+    scriptsAvailable: ['Japanese', 'Chinese', 'Siddham'],
+  },
+  {
+    id: 'db24_jp_iiif_manuscripts',
+    number: 24,
+    priorityTier: 5,
+    nameZh: 'DB24 · 日本古写本与珍稀佛典 IIIF 联合库（国书DB・京大RMDA・东洋文库・龙谷大谷）',
+    institution: 'NIJL / Kyoto University Library / Toyo Bunko & NII DSR / Ryukoku University Library',
+    totalRecordsCount: 3438,
+    mantraOrDharaniCount: 1681,
+    scriptsAvailable: ['Japanese', 'Chinese', 'Siddham'],
+  },
+  {
+    id: 'db25_koryo_tripitaka',
+    number: 25,
+    priorityTier: 5,
+    nameZh: 'DB25 · 高丽大藏经再雕本密教与陀罗尼原典库（东国大学 KABC + Lancaster）',
+    institution: 'Dongguk University Academy of Buddhist Studies (KABC) / Lewis Lancaster Descriptive Catalogue',
+    totalRecordsCount: 355,
+    mantraOrDharaniCount: 355,
+    scriptsAvailable: ['Chinese', 'Korean'],
+  },
+  {
+    id: 'db26_bdrc_openpecha',
+    number: 26,
+    priorityTier: 5,
+    nameZh: 'BDRC/BUDA 与 OpenPecha/Esukhia 德格丹珠尔及宁玛十万续库',
+    institution: 'Buddhist Digital Resource Center (BDRC) · OpenPecha · Esukhia',
+    totalRecordsCount: 3230,
+    mantraOrDharaniCount: 2734,
+    scriptsAvailable: ['Tibetan-Unicode', 'Tibetan-EWTS', 'IAST'],
+  },
+  {
+    id: 'db27_otdo_dunhuang',
+    number: 27,
+    priorityTier: 5,
+    nameZh: 'OTDO 敦煌古藏文写本与 IIIF 数据库',
+    institution: 'Research Institute for Languages and Cultures of Asia and Africa (ILCAA), TUFS',
+    totalRecordsCount: 438,
+    mantraOrDharaniCount: 56,
+    scriptsAvailable: ['Tibetan-Unicode', 'Tibetan-EWTS', 'IAST'],
+  },
+  {
+    id: 'db28_lotsawa_house',
+    number: 28,
+    priorityTier: 5,
+    nameZh: 'Lotsawa House 藏英梵仪轨、礼赞与陀罗尼库',
+    institution: 'Lotsawa House (CC BY-NC 4.0) · WeBuddhist/LotsawaHouseData Mirror',
+    totalRecordsCount: 963,
+    mantraOrDharaniCount: 398,
+    scriptsAvailable: ['Tibetan-Unicode', 'IAST', 'English', 'Siddham'],
+  },
+  {
+    id: 'db29_turfan_silkroad',
+    number: 29,
+    priorityTier: 5,
+    nameZh: 'DB29 · 絲路吐魯番梵文寫本與中亞殘卷庫（SuttaCentral SF · GRETIL 吐魯番 · BBAW/SWTF）',
+    institution: 'SuttaCentral (CC0) · SUB Göttingen GRETIL (Klaus Wille / Turfanforschung) · BBAW / NAWG / TCDH Trier',
+    totalRecordsCount: 107,
+    mantraOrDharaniCount: 4738,
+    scriptsAvailable: ['Brahmi', 'IAST', 'Siddham'],
+  },
+  {
+    id: 'db30_suttacentral_paritta',
+    number: 30,
+    priorityTier: 5,
+    nameZh: 'DB30 · SuttaCentral 巴利三藏《護衛經（Paritta）》二十八部全集',
+    institution: 'SuttaCentral (bilara-data CC0 & sc-data · Mahāsaṅgīti Tipiṭaka + Bhikkhu Sujato)',
+    totalRecordsCount: 28,
+    mantraOrDharaniCount: 623,
+    scriptsAvailable: ['Pali', 'IAST', 'English', 'Chinese'],
+  },
+];
+
 export const DATABASE_CATALOG_MAP: Record<DatabaseGroupId, DatabaseCatalogMeta> =
   DATABASE_CATALOG_LIST.reduce((acc, item) => {
     acc[item.id] = item;
@@ -328,12 +646,25 @@ export function normalizeDatabaseGroupId(rawId?: string): DatabaseGroupId | null
   return null;
 }
 
+export function isCustomCompiledEntry(entry: DharaniEntry): boolean {
+  return (
+    entry.categoryId === 'custom' ||
+    entry.provenance?.sourceType === 'LOCAL-USER-DRAFT' ||
+    entry.id.startsWith('local-draft-') ||
+    entry.id.startsWith('custom-')
+  );
+}
+
 export function resolveEntryDatabaseId(entry: DharaniEntry): DatabaseGroupId {
   const cached = ENTRY_DB_ID_CACHE.get(entry);
   if (cached) return cached;
 
   let resolved: DatabaseGroupId = 'gretil_canon';
-  if (entry.id.startsWith('canon-scripture-')) {
+  if (
+    entry.id.startsWith('canon-scripture-') ||
+    entry.id.startsWith('taisho-live-') ||
+    entry.provenance?.sourceType === 'CBETA-XML-P5'
+  ) {
     resolved = 'cbeta_canon';
   } else {
     const provDb = normalizeDatabaseGroupId(entry.provenance?.databaseId);
@@ -341,6 +672,8 @@ export function resolveEntryDatabaseId(entry: DharaniEntry): DatabaseGroupId {
       resolved = provDb;
     } else if (entry.categoryId === 'gretil-canonical' || entry.id.startsWith('gretil-')) {
       resolved = 'gretil_canon';
+    } else if (entry.provenance?.cbetaId && !entry.provenance?.gretilFile) {
+      resolved = 'cbeta_canon';
     } else {
       resolved = 'gretil_canon';
     }
@@ -355,6 +688,9 @@ export function getDatabaseMeta(dbId: DatabaseGroupId): DatabaseCatalogMeta {
 }
 
 export function getEntryDatabaseLabel(entry: DharaniEntry, short = false): string {
+  if (isCustomCompiledEntry(entry)) {
+    return short ? '自定义梵咒' : '自定义梵咒编译器';
+  }
   const meta = getDatabaseMeta(resolveEntryDatabaseId(entry));
   return short ? meta.shortLabelZh : meta.labelZh;
 }

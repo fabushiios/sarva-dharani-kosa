@@ -545,8 +545,10 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
   const siddhamUnicode = slp1ToSiddhamUnicode(slp1Full);
 
   const rawWords = slp1Full.replace(/-/g, ' ').split(/\s+/).filter(Boolean);
-  const words = rawWords.map((w) => {
+  const wordMeta = rawWords.map((w) => {
+    const isDanda = /^\|+$/.test(w);
     const parsedSyls = parseAndTransliterateWord(w, { assimilate, longMarkSymbol });
+    const rawTokens = syllabifySlp1Word(w);
     const syllables: SyllableAnalysis[] = parsedSyls
       .filter((s) => !s.isSymbol)
       .map((s) => ({
@@ -570,14 +572,45 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
       TRAD_WORD_REPLACEMENTS[w] ?? syllables.map((s) => s.tangReconstruction).join('');
 
     return {
-      wordIast: slp1ToIast(w),
-      wordDevanagari: slp1ToDevanagari(w),
-      wordSiddham: slp1ToSiddhamUnicode(w),
-      wordModernPhonetic,
-      wordTangReconstruction,
-      syllables
+      isDanda,
+      rawTokens,
+      word: {
+        wordIast: slp1ToIast(w),
+        wordDevanagari: slp1ToDevanagari(w),
+        wordSiddham: slp1ToSiddhamUnicode(w),
+        wordModernPhonetic,
+        wordTangReconstruction,
+        syllables
+      }
     };
   });
+
+  // Cross-word Pāṇinian Chandas prosody pass (stopping at daṇḍa boundaries):
+  // 1) saṃyoge guru (Pāṇini 1.4.11): word-final open short vowel before word-initial conjunct -> Guru (e.g. bodhi svāhā)
+  // 2) single word-final consonant resyllabification before word-initial vowel -> Laghu (e.g. punar api, tad eva)
+  for (let i = 0; i < wordMeta.length - 1; i++) {
+    const cur = wordMeta[i];
+    const nxt = wordMeta[i + 1];
+    if (cur.isDanda || nxt.isDanda) continue;
+    if (cur.word.syllables.length === 0 || nxt.word.syllables.length === 0) continue;
+    const lastTok = cur.rawTokens[cur.rawTokens.length - 1];
+    const nextTok = nxt.rawTokens[0];
+    if (!lastTok || !nextTok || !lastTok.vowel) continue;
+    const lastSyl = cur.word.syllables[cur.word.syllables.length - 1];
+    const isShortOpen = !LONG_VOWELS.has(lastTok.vowel) && !lastTok.mod;
+    const lastCodaLen = (lastTok.coda || '').length;
+    const nextOnsetLen = (nextTok.onset || '').length;
+
+    if (isShortOpen && lastCodaLen === 0 && nextOnsetLen >= 2) {
+      lastSyl.weight = 'Guru';
+      lastSyl.meterSymbol = '—';
+    } else if (isShortOpen && lastCodaLen === 1 && nextOnsetLen === 0) {
+      lastSyl.weight = 'Laghu';
+      lastSyl.meterSymbol = '⏑';
+    }
+  }
+
+  const words = wordMeta.map((m) => m.word);
 
   return {
     originalText: text,

@@ -59,6 +59,7 @@ import {
 import {
   buildDisplayedScriptureCopyText,
   detectDharaniHtmlLang,
+  ensureScriptFontLoaded,
   formatDatasetVersionBadge,
   formatDharaniPhoneticLabel,
   formatSanskritIastLabel,
@@ -95,6 +96,7 @@ interface CanonLibraryProps {
 }
 
 const PAGE = 200;
+const CANON_INITIAL_PARA_LIMIT = 240;
 
 function entriesFromText(all: DharaniEntry[], id: string): DharaniEntry[] {
   return all.filter((e) => e.provenance?.cbetaId === id || e.taishoNo.startsWith(id));
@@ -117,18 +119,33 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
   const [onlyWithMerits, setOnlyWithMerits] = useState<boolean>(false);
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<CanonCatalogItem | null>(null);
-  const [bodyHits, setBodyHits] = useState<CanonFullTextHit[]>([]);
+  const [rawBodyHits, setRawBodyHits] = useState<CanonFullTextHit[]>([]);
 
   useEffect(() => {
+    if (initialQuery !== undefined) {
+      setQuery(initialQuery);
+    }
+  }, [initialQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
     loadCanonCatalog()
       .then((c) => {
+        if (cancelled) return;
         setCatalog(c);
         if (initialTextId) setOpen(c.find((x) => x.id === initialTextId) ?? null);
       })
-      .catch((e) => setError(String(e?.message || e)));
+      .catch((e) => {
+        if (!cancelled) setError(String(e?.message || e));
+      });
     loadMeritsCatalogPatch()
-      .then((p) => setMeritsPatch(p))
+      .then((p) => {
+        if (!cancelled) setMeritsPatch(p);
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [initialTextId]);
 
   const collections = useMemo(() => {
@@ -174,28 +191,46 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
 
   useEffect(() => setLimit(PAGE), [query, collection, dharaniMode, meritTagFilter, onlyWithMerits]);
 
+  // Debounced body-text search decoupled from merit/collection filters; clears stale hits immediately on query change
   useEffect(() => {
-    if (!catalog || query.trim().length < 2) {
-      setBodyHits([]);
+    const trimmed = query.trim();
+    setRawBodyHits([]);
+    if (!catalog || trimmed.length < 2) {
       return;
     }
     let alive = true;
-    searchCanonFullText(query, catalog, 12)
-      .then((hits) => {
-        if (!alive) return;
-        const filtered = hits.filter((h) => {
-          if (collection && h.item.collection !== collection) return false;
-          if (dharaniMode === 'with-dharani' && h.item.dharani <= 0) return false;
-          if (dharaniMode === 'without-dharani' && h.item.dharani > 0) return false;
-          return !results.slice(0, 30).some((r) => r.id === h.item.id);
+    const timer = window.setTimeout(() => {
+      searchCanonFullText(trimmed, catalog, 24)
+        .then((hits) => {
+          if (alive) setRawBodyHits(hits);
+        })
+        .catch(() => {
+          if (alive) setRawBodyHits([]);
         });
-        setBodyHits(filtered);
-      })
-      .catch(() => {});
+    }, 180);
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
-  }, [catalog, query, collection, dharaniMode, results]);
+  }, [catalog, query]);
+
+  const bodyHits = useMemo(() => {
+    if (rawBodyHits.length === 0) return [];
+    const topResultIds = new Set(results.slice(0, 30).map((r) => r.id));
+    return rawBodyHits
+      .filter((h) => {
+        if (collection && h.item.collection !== collection) return false;
+        if (dharaniMode === 'with-dharani' && h.item.dharani <= 0) return false;
+        if (dharaniMode === 'without-dharani' && h.item.dharani > 0) return false;
+        if (onlyWithMerits || meritTagFilter) {
+          const m = lookupCatalogMerit(meritsPatch, h.item.id);
+          if (onlyWithMerits && (!m || !m.s)) return false;
+          if (meritTagFilter && (!m || !m.t.includes(meritTagFilter))) return false;
+        }
+        return !topResultIds.has(h.item.id);
+      })
+      .slice(0, 12);
+  }, [rawBodyHits, collection, dharaniMode, onlyWithMerits, meritTagFilter, meritsPatch, results]);
 
   const totals = useMemo(() => {
     const total = catalog?.length ?? 0;
@@ -246,7 +281,7 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
           </label>
 
           <select value={collection} onChange={(e) => setCollection(e.target.value)}>
-            <option value="">全部 27 部类藏经</option>
+            <option value="">全部 {collections.length || Object.keys(CBETA_COLLECTION_ZH).length} 部类藏经</option>
             {collections.map(([c, n]) => (
               <option key={c} value={c}>
                 {c} {CBETA_COLLECTION_ZH[c] ?? ''}（{n}）
@@ -630,15 +665,21 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
   const [meritCursor, setMeritCursor] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [inModalQuery, setInModalQuery] = useState('');
+  const [paraLimit, setParaLimit] = useState<number>(CANON_INITIAL_PARA_LIMIT);
   const [copied, setCopied] = useState<boolean>(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const jumpTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
+      }
+      if (jumpTimerRef.current !== null) {
+        window.clearTimeout(jumpTimerRef.current);
+        jumpTimerRef.current = null;
       }
     };
   }, []);
@@ -675,6 +716,11 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
       ? `${initialTranslationResult.data.id}::${initialTranslationResult.data.lang}`
       : null
   );
+
+  // Lazy-load non-Latin Noto script font stylesheet on demand
+  useEffect(() => {
+    ensureScriptFontLoaded(selectedLang);
+  }, [selectedLang]);
 
   // Keep language & bilingual toggles synced across simultaneous reader/modal views
   useEffect(() => {
@@ -718,6 +764,8 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     let cancelled = false;
     setText(null);
     setError(null);
+    setInModalQuery('');
+    setParaLimit(CANON_INITIAL_PARA_LIMIT);
     setHighlightedPara(null);
     setFocusedMeritTarget(null);
     setMeritCursor(0);
@@ -951,24 +999,54 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
 
   const primaryVerifiedSent = meritMatches?.sentences[0] ?? null;
 
-  const jumpToDharani = (k: number) =>
-    bodyRef.current
-      ?.querySelector(`[data-dharani="${k}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const jumpToDharani = (k: number) => {
+    let targetParaIdx = -1;
+    if (text) {
+      let dIdx = 0;
+      for (let i = 0; i < text.paragraphs.length; i++) {
+        if (text.paragraphs[i][0] === 'd') {
+          if (dIdx === k) {
+            targetParaIdx = i;
+            break;
+          }
+          dIdx++;
+        }
+      }
+    }
+    if (targetParaIdx >= paraLimit) {
+      setParaLimit(targetParaIdx + 80);
+    }
+    if (jumpTimerRef.current !== null) {
+      window.clearTimeout(jumpTimerRef.current);
+    }
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = null;
+      bodyRef.current
+        ?.querySelector(`[data-dharani="${k}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, targetParaIdx >= paraLimit ? 40 : 0);
+  };
 
   const jumpToPara = (paraIdx: number, start?: number, end?: number) => {
     setInModalQuery('');
     setShowMeritMarks(true);
     setHighlightedPara(paraIdx);
     setFocusedMeritTarget({ paraIndex: paraIdx, start, end });
-    window.setTimeout(() => {
+    if (paraIdx >= paraLimit) {
+      setParaLimit(paraIdx + 80);
+    }
+    if (jumpTimerRef.current !== null) {
+      window.clearTimeout(jumpTimerRef.current);
+    }
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = null;
       const spanEl =
         typeof start === 'number'
           ? bodyRef.current?.querySelector(`[data-merit-span="${paraIdx}-${start}"]`)
           : null;
       const paraEl = bodyRef.current?.querySelector(`[data-para-idx="${paraIdx}"]`);
       (spanEl || paraEl)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 30);
+    }, 40);
   };
 
   const stepMeritPara = (delta: 1 | -1) => {
@@ -1145,7 +1223,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
               lang={isShowingTranslation ? activeLangMeta.htmlLang : isShowingSimplified ? 'zh-Hans' : 'zh-Hant'}
               dir={isShowingTranslation ? activeLangMeta.dir : 'ltr'}
             >
-              {displayedTitle} <small dir="ltr">({item.id})</small>
+              {displayedTitle} <small><bdi dir="ltr">({item.id})</bdi></small>
             </h3>
             {isShowingTranslation && activeTranslation && activeTranslation.title !== item.title && (
               <div className="canon-text-orig-title-sub" dir="ltr">
@@ -1180,7 +1258,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
             <a
               href={`https://cbetaonline.dila.edu.tw/zh/${item.id}`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
               CBETA Online <ExternalLink size={14} />
             </a>
@@ -1200,6 +1278,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
             scriptureId={item.id}
             availableLanguages={availableLanguages}
             manifestLoading={manifestLoading}
+            manifestUnavailable={manifestSettled && !manifestLoading && manifest === null}
             translationLoading={translationState.status === 'loading'}
             isClassicalChineseSource={true}
             align="left"
@@ -1589,7 +1668,8 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                   未在当前{isShowingTranslation ? '译文' : '原文'}中找到匹配「{qRaw}」的段落。
                 </div>
               ) : (
-                filteredParagraphIndices.map((i) => {
+                <>
+                  {filteredParagraphIndices.slice(0, paraLimit).map((i) => {
                   const [kind, origText] = text.paragraphs[i];
                   const hlClass = highlightedPara === i ? ' orig-merit-para-focus' : '';
                   const mSpans = meritMatches?.spansByPara.get(i);
@@ -1831,7 +1911,31 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                           )}
                     </p>
                   );
-                })
+                })}
+                  {filteredParagraphIndices.length > paraLimit && (
+                    <div
+                      className="canon-para-pagination"
+                      style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.75rem', flexWrap: 'wrap' }}
+                      dir="ltr"
+                    >
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        onClick={() => setParaLimit((n) => n + CANON_INITIAL_PARA_LIMIT)}
+                      >
+                        继续展开 {CANON_INITIAL_PARA_LIMIT} 段（剩余{' '}
+                        {filteredParagraphIndices.length - paraLimit} 段）
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        onClick={() => setParaLimit(filteredParagraphIndices.length)}
+                      >
+                        展开全部 ({filteredParagraphIndices.length} 段)
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

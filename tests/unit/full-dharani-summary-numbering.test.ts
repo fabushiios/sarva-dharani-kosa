@@ -71,7 +71,7 @@ describe('FullDharaniSummaryCard — Share-Poster Style Clause Number Separators
       expect(nums, `Row "${label}" should have exact verse numbers 1..256`).toEqual(expectedAll256);
       // Every marker is glued to the preceding clause via a non-breaking space wrapper to prevent line-start orphans
       expect(rowHtml).toContain('summary-verse-num-wrap');
-      expect(rowHtml).toContain('\u00A0<span class="summary-verse-num');
+      expect(rowHtml).toMatch(/\u00A0<span\b[^>]*class="summary-verse-num/);
     }
 
     // Mixed provenance highlights remain intact on Siddhaṃ row

@@ -145,7 +145,8 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
               ) : (
                 <>
                   <Download size={14} />
-                  <span>{exportedMp3 ? '保存 MP3' : '下载音频 (MP3)'}</span>
+                  <span className="audio-label-full">{exportedMp3 ? '保存 MP3' : '下载音频 (MP3)'}</span>
+                  <span className="audio-label-short">{exportedMp3 ? 'MP3' : 'MP3'}</span>
                 </>
               )}
             </button>
@@ -209,6 +210,21 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 }}
               >
                 ▶ 音频已就绪，请轻触页面或点击「同步跟诵」开始播放
+              </div>
+            ) : (playbackState as PlaybackState & { error?: string | null }).error ? (
+              <div
+                role="alert"
+                style={{
+                  fontSize: '0.78rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+                title={(playbackState as PlaybackState & { error?: string | null }).error || ''}
+              >
+                ⚠️ {(playbackState as PlaybackState & { error?: string | null }).error}
               </div>
             ) : playbackState.isLoadingAudio ? (
               <div

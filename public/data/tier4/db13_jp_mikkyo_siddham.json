@@ -388,12 +388,12 @@
       "lb": "0179a06",
       "tokenCount": 30,
       "iastClauses": [
-        "na maḥ sa rva ta thā ga te bhyaḥ vi śva mu khkhe bhyaḥ",
+        "na maḥ sa rva ta thā ga te bhyaḥ vi śva mu khe bhyaḥ",
         "sa rva thā khaṃ dga te spho ra he māṃ ga ga na kaṃ",
         "svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖪𑖰 𑖫𑖿𑖪 𑖦𑖲 𑖏𑖿𑖏𑖸 𑖥𑖿𑖧𑖾",
+        "𑖡 𑖦𑖾 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖪𑖰 𑖫𑖿𑖪 𑖦𑖲 𑖏𑖸 𑖥𑖿𑖧𑖾",
         "𑖭 𑖨𑖿𑖪 𑖞𑖯 𑖏𑖽 𑖟𑖿𑖐 𑖝𑖸 𑖭𑖿𑖣𑖺 𑖨 𑖮𑖸 𑖦𑖯𑖽 𑖐 𑖐 𑖡 𑖎𑖽",
         "𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
@@ -503,8 +503,8 @@
           "sdRefs": [
             "SD-E07D"
           ],
-          "siddham": "𑖏𑖿𑖏𑖸",
-          "iast": "khkhe",
+          "siddham": "𑖏𑖸",
+          "iast": "khe",
           "zh": "契"
         },
         {
@@ -1162,11 +1162,11 @@
       "lb": "0178c02",
       "tokenCount": 26,
       "iastClauses": [
-        "na maḥ sa rva ta thā ga te bhyaḥ vi śva mu khkhe bhyaḥ",
+        "na maḥ sa rva ta thā ga te bhyaḥ vi śva mu khe bhyaḥ",
         "oṃ a sa me tri sa me sa ma ye svā hā"
       ],
       "siddhamClauses": [
-        "𑖡 𑖦𑖾 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖪𑖰 𑖫𑖿𑖪 𑖦𑖲 𑖏𑖿𑖏𑖸 𑖥𑖿𑖧𑖾",
+        "𑖡 𑖦𑖾 𑖭 𑖨𑖿𑖪 𑖝 𑖞𑖯 𑖐 𑖝𑖸 𑖥𑖿𑖧𑖾 𑖪𑖰 𑖫𑖿𑖪 𑖦𑖲 𑖏𑖸 𑖥𑖿𑖧𑖾",
         "𑖌𑖽 𑖀 𑖭 𑖦𑖸 𑖝𑖿𑖨𑖰 𑖭 𑖦𑖸 𑖭 𑖦 𑖧𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯"
       ],
       "zhClauses": [
@@ -1274,8 +1274,8 @@
           "sdRefs": [
             "SD-E07D"
           ],
-          "siddham": "𑖏𑖿𑖏𑖸",
-          "iast": "khkhe",
+          "siddham": "𑖏𑖸",
+          "iast": "khe",
           "zh": "契"
         },
         {

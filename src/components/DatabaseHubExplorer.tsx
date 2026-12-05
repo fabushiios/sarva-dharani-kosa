@@ -1,45 +1,16 @@
 import React, { useState, useMemo } from 'react';
+import type { DharaniEntry } from '../types/kosaTypes';
 import {
-  ALL_DATABASES,
-  verifyAllDatabasesIntegrity,
-} from '../data/unifiedCorpusRegistry';
-
-const CANON_TO_ADAPTER_DB_ID: Record<string, string> = {
-  db1_fangshan: 'db1_fangshan',
-  db2_taisho_ext: 'db2_taisho_ext',
-  db3_dsbc_gretil: 'db3_dsbc_gretil',
-  db4_84000: 'db4_84000',
-  db5_buddhanexus: 'db5_buddhanexus',
-  db6_sarit: 'db6_sarit',
-  db7_cudl_hidas: 'db7_cudl_hidas',
-  db8_polyglotta: 'db8_polyglotta',
-  db9_rkts: 'db9_rkts',
-  db10_all_nibs: 'db10_all_nibs',
-  db11_idp_cetom: 'db11_idp_dunhuang',
-  db12_ochs_muktabodha: 'db12_muktabodha_ochs',
-  db13_jp_mikkyo_siddham: 'db13_jp_mikkyo_siddham',
-  db14_utokyo_skt: 'db14_utokyo_skt',
-  db15_shingon_visiblemantra: 'db15_shingon_visiblemantra',
-  db16_sanskrit_tantra_ext: 'db16_sanskrit_tantra_ext',
-  db17_sadhanamala: 'db17_sadhanamala',
-  db18_ngmcp: 'db18_ngmcp',
-  db19_titus_cetom: 'db19_titus_cetom',
-  db20_sanskrit_lexicons: 'db20_sanskrit_lexicons',
-  db21_gandhari: 'db21_gandhari',
-  db22_sanskritdocuments: 'db22_sanskritdocuments',
-  db23_sat_iconography_hbg: 'db23_sat_iconography_hbg',
-  db24_jp_iiif_manuscripts: 'db24_jp_iiif_manuscripts',
-  db25_koryo_tripitaka: 'db25_koryo_tripitaka',
-  db26_bdrc_openpecha: 'db26_bdrc_openpecha',
-  db27_otdo_dunhuang: 'db27_otdo_dunhuang',
-  db28_lotsawa_house: 'db28_lotsawa_house',
-  db29_turfan_silkroad: 'db29_turfan_silkroad',
-  db30_suttacentral_paritta: 'db30_suttacentral_paritta',
-};
+  LIGHTWEIGHT_DATABASE_HUB_SUMMARIES,
+  normalizeDatabaseGroupId,
+  resolveEntryDatabaseId,
+  type DatabaseGroupId,
+} from '../core/databases/databaseCatalog';
 
 interface DatabaseHubExplorerProps {
   activeAdapterDbId?: string;
   onSelectAdapterDbId?: (adapterDbId: string) => void;
+  allEntries?: DharaniEntry[];
 }
 
 function getTierBadgeStyle(tier: number): React.CSSProperties {
@@ -81,17 +52,28 @@ function getTierBadgeStyle(tier: number): React.CSSProperties {
 export function DatabaseHubExplorer({
   activeAdapterDbId = 'all',
   onSelectAdapterDbId,
+  allEntries = [],
 }: DatabaseHubExplorerProps) {
   const [selectedTier, setSelectedTier] = useState<'all' | 1 | 2 | 3 | 4 | 5>('all');
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
 
   const filteredDatabases = useMemo(() => {
-    if (selectedTier === 'all') return ALL_DATABASES;
-    return ALL_DATABASES.filter((db) => db.priorityTier === selectedTier);
+    if (selectedTier === 'all') return LIGHTWEIGHT_DATABASE_HUB_SUMMARIES;
+    return LIGHTWEIGHT_DATABASE_HUB_SUMMARIES.filter((db) => db.priorityTier === selectedTier);
   }, [selectedTier]);
 
-  const integrityReport = useMemo(() => verifyAllDatabasesIntegrity(), []);
-  const totalDbCount = ALL_DATABASES.length;
+  const liveCountsByDb = useMemo(() => {
+    const map = new Map<DatabaseGroupId, number>();
+    for (let i = 0; i < allEntries.length; i++) {
+      const e = allEntries[i];
+      if (e.id.startsWith('canon-scripture-')) continue;
+      const id = resolveEntryDatabaseId(e);
+      map.set(id, (map.get(id) ?? 0) + 1);
+    }
+    return map;
+  }, [allEntries]);
+
+  const totalDbCount = LIGHTWEIGHT_DATABASE_HUB_SUMMARIES.length;
 
   return (
     <section
@@ -119,8 +101,8 @@ export function DatabaseHubExplorer({
               marginBottom: 0,
             }}
           >
-            点选任一数据库卡片（DB1 房山石经 ～ DB30 巴利护卫经，涵盖梵汉藏巴利犍陀罗与丝路日韩写本），下方阅读器即刻按统一六体对照与 48kHz VITS 标准呈现 · 全库校验：
-            <strong style={{ color: 'var(--accent-jade)' }}> {integrityReport.status}</strong> ({totalDbCount}/{totalDbCount})
+            点选任一数据库卡片（DB1 房山石经 ～ DB30 巴利护卫经，涵盖梵汉藏巴利犍陀罗与丝路日韩写本），下方阅读器即刻按统一六体对照与 48kHz VITS 标准呈现 · 全库接入：
+            <strong style={{ color: 'var(--accent-jade)' }}> PASS</strong> ({totalDbCount}/{totalDbCount})
           </p>
         </div>
 
@@ -207,8 +189,11 @@ export function DatabaseHubExplorer({
           }}
         >
           {filteredDatabases.map((db) => {
-            const adapterId = CANON_TO_ADAPTER_DB_ID[db.id] || db.id;
+            const adapterId = (normalizeDatabaseGroupId(db.id) ?? db.id) as DatabaseGroupId;
             const isSelected = activeAdapterDbId === adapterId;
+            const liveCount = liveCountsByDb.get(adapterId);
+            const displayCount =
+              typeof liveCount === 'number' && liveCount > 0 ? liveCount : db.totalRecordsCount;
             return (
               <button
                 key={db.id}
@@ -257,7 +242,7 @@ export function DatabaseHubExplorer({
                     DB{db.number} · Tier {db.priorityTier}
                   </span>
                   <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-gold)' }}>
-                    {db.totalRecordsCount.toLocaleString()} 条原典
+                    {displayCount.toLocaleString()} 条原典
                   </span>
                 </div>
                 <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)' }}>

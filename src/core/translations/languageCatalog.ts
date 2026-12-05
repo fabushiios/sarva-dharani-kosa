@@ -524,7 +524,7 @@ export function getScriptureLanguageMetaOrDefault(code: unknown): ScriptureLangM
 // ── Lean Client-Side Traditional -> Simplified Buddhist Classical Chinese ────
 
 /**
- * 17 common CBETA Taishō historical orthographic variants left unconverted by
+ * 35 common CBETA Taishō historical orthographic variants left unconverted by
  * standard OpenCC `TSCharacters` (strictly 1-to-1 BMP replacements).
  */
 const CBETA_BUDDHIST_T2S_OVERRIDES: ReadonlyArray<readonly [string, string]> = [
@@ -545,13 +545,67 @@ const CBETA_BUDDHIST_T2S_OVERRIDES: ReadonlyArray<readonly [string, string]> = [
   ['恠', '怪'],
   ['刼', '劫'],
   ['寚', '宝'],
+  // Additional high-frequency CBETA historical variants verified across Taishō sutras
+  ['婬', '淫'],
+  ['勅', '敕'],
+  ['勑', '敕'],
+  ['瑠', '琉'],
+  ['菓', '果'],
+  ['竝', '并'],
+  ['挍', '校'],
+  ['陁', '陀'],
+  ['懴', '忏'],
+  ['襍', '杂'],
+  ['癈', '废'],
+  ['粧', '妆'],
+  ['燄', '焰'],
+  ['敍', '叙'],
+  ['尠', '鲜'],
+  ['嬾', '懒'],
+  ['皷', '鼓'],
+  ['詶', '酬'],
 ];
+
+/**
+ * Context-aware Buddhist proper-noun `乾` (*qián*) restoration: protects
+ * `摩訶目乾連`/`大目乾連` (Maudgalyāyana), `乾闥`/`乾𭔞` (Gandharva), `尼乾他`/`尼乾陀`/`尼乾子`
+ * (Nirgrantha), `乾陀羅`/`乾提羅`/`乾基羅`/`乾陀鬼`, and cosmological `乾維`/`乘乾`/`乾坤`/`乾元`
+ * from being collapsed to `干` (*gān*, "dry") while keeping genuine `乾燥`/`乾枯`/`陰乾`/`乾薑`
+ * simplified to `干`. Strictly preserves 1:1 Unicode code-point and UTF-16 lengths.
+ */
+const BUDDHIST_QIAN_AFTER_RE = /^(?:闥|𭔞|陀|提|基|維|坤|元|隆|城)/u;
+
+function restoreBuddhistQianFromSource(orig: string, converted: string): string {
+  if (!orig.includes('乾') || !converted.includes('干')) return converted;
+  const origCps = Array.from(orig);
+  const convCps = Array.from(converted);
+  if (origCps.length !== convCps.length) return converted;
+
+  let changed = false;
+  for (let i = 0; i < origCps.length; i++) {
+    if (origCps[i] !== '乾' || convCps[i] !== '干') continue;
+    const prevCp = i > 0 ? origCps[i - 1] : '';
+    const nextCp = i + 1 < origCps.length ? origCps[i + 1] : '';
+    const next2 = origCps.slice(i + 1, i + 3).join('');
+    const isProtectedQian =
+      (prevCp === '目' && (nextCp === '連' || nextCp === '连')) ||
+      BUDDHIST_QIAN_AFTER_RE.test(next2) ||
+      (prevCp === '尼' && (nextCp === '他' || nextCp === '陀' || nextCp === '子')) ||
+      prevCp === '乘';
+    if (isProtectedQian) {
+      convCps[i] = '乾';
+      changed = true;
+    }
+  }
+  return changed ? convCps.join('') : converted;
+}
 
 let cachedTradToSimp: ((text: string) => string) | null = null;
 
 /**
  * Convert Traditional Classical Chinese (`lzh` / CBETA) to accurate Simplified Chinese
- * (`lzh-Hans`) using lazy-initialized OpenCC `t2s` + CBETA Taishō orthographic overrides.
+ * (`lzh-Hans`) using lazy-initialized OpenCC `t2s` + CBETA Taishō orthographic overrides
+ * + Buddhist proper-noun `乾` protection.
  * Never uses destructive search-folding variants (`foldCjkVariant`).
  */
 export function convertTradToSimp(text: string): string {
@@ -562,7 +616,7 @@ export function convertTradToSimp(text: string): string {
       [dictTSPhrases, dictTSChars]
     );
   }
-  return cachedTradToSimp(text);
+  return restoreBuddhistQianFromSource(text, cachedTradToSimp(text));
 }
 
 export const toSimplifiedClassicalChinese = convertTradToSimp;

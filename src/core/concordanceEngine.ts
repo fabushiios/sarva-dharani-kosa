@@ -138,7 +138,7 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
         recordId: 'T19n1022A',
         label: 'CBETA Taishō T19n1022A (Amoghavajra 不空譯 寶篋印陀羅尼, 40 <cb:tt> pairs)',
         script: 'Siddham',
-        sampleMantraOrIncipit: '나谟 悉底哩野地尾迦南 薩婆怛他孽多南 唵 部尾婆嚩娜嚩㘑 ... (T19n1022A)',
+        sampleMantraOrIncipit: '那謨 悉底哩野地尾迦南 薩婆怛他孽多南 唵 部尾婆嚩娜嚩㘑 ... (T19n1022A)',
         url: 'https://github.com/cbeta-org/xml-p5/blob/master/T/T19/T19n1022A.xml',
       },
       {
@@ -680,7 +680,7 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
         recordId: '483&cid=456868',
         label: 'Oslo Bibliotheca Polyglotta vid=483&cid=456868 (Kern-Nanjio Sanskrit, Kumārajīva T09n0262, Tibetan Parallel)',
         script: 'IAST',
-        sampleMantraOrIncipit: 'tadyathā anye manye mane mamane citte carite śame śamitāvi śānte mukte muktatame same aviṣame samasame jaye kṣaye akṣīṇe śānte samite dhāraṇī ālokabhāṣe pratyavekṣaṇi nidhiru abhyantaraviśuddhe utkule mutkule araḍe paraḍe sukāṅkṣi asamasame बुद्धvilokite dharmaparīkṣite saṃghanirghoṣaṇi nirghoṣaṇi bhayābhayaviśodhani mantre mantrākṣayate rute rutakauśalye akṣaye akṣayavanatāye vakkule valoḍa amanyanatāye svāhā',
+        sampleMantraOrIncipit: 'tadyathā anye manye mane mamane citte carite śame śamitāvi śānte mukte muktatame same aviṣame samasame jaye kṣaye akṣīṇe śānte samite dhāraṇī ālokabhāṣe pratyavekṣaṇi nidhiru abhyantaraviśuddhe utkule mutkule araḍe paraḍe sukāṅkṣi asamasame buddhavilokite dharmaparīkṣite saṃghanirghoṣaṇi nirghoṣaṇi bhayābhayaviśodhani mantre mantrākṣayate rute rutakauśalye akṣaye akṣayavanatāye vakkule valoḍa amanyanatāye svāhā',
         url: 'https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=483&cid=456868',
       },
       {

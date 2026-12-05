@@ -56,6 +56,28 @@ export interface LiveParsedCbetaSutra {
 }
 
 const liveCache = new Map<string, LiveParsedCbetaSutra>();
+const LIVE_CACHE_MAX = 48;
+
+function getLiveCache(id: string): LiveParsedCbetaSutra | undefined {
+  const hit = liveCache.get(id);
+  if (hit) {
+    liveCache.delete(id);
+    liveCache.set(id, hit);
+  }
+  return hit;
+}
+
+function setLiveCache(id: string, value: LiveParsedCbetaSutra): void {
+  if (liveCache.has(id)) {
+    liveCache.delete(id);
+  } else if (liveCache.size >= LIVE_CACHE_MAX) {
+    const oldestKey = liveCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      liveCache.delete(oldestKey);
+    }
+  }
+  liveCache.set(id, value);
+}
 
 const TANG_PHRASE_IAST_LIST: Array<[RegExp, string]> = [
   [/南無薩嚩怛他蘗多嚩盧枳帝/g, ' namaḥ sarvatathāgatāvalokite '],
@@ -113,7 +135,7 @@ export function reconstructIastFromChineseTranslit(zhClause: string): string {
     .replace(/（[^）]*）|\([^)]*\)|\[[^\]]*\]/g, ' ')
     .replace(/[。，、；：！？「」『』《》｜|]/g, ' ')
     .trim();
-  if (!working) return 'oṃ vajradharma svāhā';
+  if (!working) return '';
 
   for (const [re, rep] of TANG_PHRASE_IAST_LIST) {
     working = working.replace(re, rep);
@@ -149,7 +171,7 @@ export function reconstructIastFromChineseTranslit(zhClause: string): string {
   }
 
   const joined = outTokens.join(' ').replace(/\s+/g, ' ').trim();
-  return joined.length >= 2 ? joined : 'oṃ vajradharma svāhā';
+  return joined.length >= 2 ? joined : '';
 }
 
 /**
@@ -210,7 +232,7 @@ export async function fetchAndParseCbetaXmlLive(
   vol: string,
   rawXmlUrl: string
 ): Promise<LiveParsedCbetaSutra> {
-  const cached = liveCache.get(id);
+  const cached = getLiveCache(id);
   if (cached) return cached;
 
   const res = await fetch(rawXmlUrl);
@@ -218,17 +240,12 @@ export async function fetchAndParseCbetaXmlLive(
     throw new Error(`无法拉取 CBETA 原典 XML (${res.status}): ${id}`);
   }
   const parsed = parseCbetaXml(id, vol, await res.text(), rawXmlUrl);
-  liveCache.set(id, parsed);
+  setLiveCache(id, parsed);
   return parsed;
 }
 
 /** Parses one CBETA TEI-P5 XML file (pure; shared by the UI and the build scripts). */
 export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: string): LiveParsedCbetaSutra {
-  const titleMatch = xml.match(/<title level="m" xml:lang="zh-Hant">([^<]+)<\/title>/);
-  const authorMatch = xml.match(/<author>([^<]+)<\/author>|<byline[^>]*>([^<]+)<\/byline>/);
-  const titleZh = titleMatch ? titleMatch[1].trim() : id;
-  const translator = authorMatch ? (authorMatch[1] || authorMatch[2] || '').trim() : '失译 / 阙名';
-
   const CB_FALLBACK_OVERRIDES: Record<string, string> = {
     CB00155: '冐', CB00560: '𡀔', CB00576: '𩕳', CB00754: '櫱', CB01060: '叱',
     CB01211: '𠸪', CB01418: '隸', CB01454: '吒', CB01655: '薩', CB01811: '𡀔',
@@ -321,7 +338,31 @@ export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: s
   const resolveGaijiTags = (fragment: string): string =>
     fragment
       .replace(/<g\s+ref="#([^"]+)"[^>]*\/>/g, (_, gid: string) => cbCharMap[gid] || '')
-      .replace(/<g\s+ref="#([^"]+)"[^>]*>[\s\S]*?<\/g>/g, (_, gid: string) => cbCharMap[gid] || '');
+      .replace(/<g\s+ref="#([^"]+)"[^>]*>([\s\S]*?)<\/g>/g, (_, gid: string, inner: string) => {
+        if (cbCharMap[gid]) return cbCharMap[gid];
+        const fallback = stripPua(inner.replace(/<[^>]+>/g, '')).trim();
+        return fallback;
+      });
+
+  const cleanHeaderMeta = (fragment: string): string =>
+    stripPua(
+      resolveGaijiTags(fragment.replace(/<note\b[^>]*>[\s\S]*?<\/note>/g, ''))
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, ' ')
+    ).trim();
+
+  const titleMatch =
+    xml.match(/<title\b[^>]*level="m"[^>]*xml:lang="zh-Hant"[^>]*>([\s\S]*?)<\/title>/) ||
+    xml.match(/<title\b[^>]*xml:lang="zh-Hant"[^>]*level="m"[^>]*>([\s\S]*?)<\/title>/);
+  const authorMatch = xml.match(
+    /<author\b[^>]*>([\s\S]*?)<\/author>|<byline\b[^>]*>([\s\S]*?)<\/byline>/
+  );
+  const resolvedTitle = titleMatch ? cleanHeaderMeta(titleMatch[1]) : '';
+  const titleZh = resolvedTitle || id;
+  const resolvedTranslator = authorMatch
+    ? cleanHeaderMeta(authorMatch[1] || authorMatch[2] || '')
+    : '';
+  const translator = resolvedTranslator || '失译 / 阙名';
 
   const dharaniBlocks: LiveParsedDharaniBlock[] = [];
   const pRegex = /<p[^>]*cb:type="dharani"[^>]*>([\s\S]*?)<\/p>/g;

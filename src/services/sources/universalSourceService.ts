@@ -22,6 +22,7 @@ import { toProxiedSourceUrl, type EntrySourceRef } from '../../core/sources/entr
 import { htmlToText } from '../../core/sources/htmlText';
 import {
   fetchAndParseCbetaXmlLive,
+  parseCbetaXml,
   type CbetaFullParagraph,
   type CbetaParagraphTtToken,
 } from '../cbeta/cbetaLiveService';
@@ -47,6 +48,7 @@ export interface UniversalLoadedSource {
   folios?: FolioPreviewItem[];
 }
 
+const MAX_SOURCE_MEM_CACHE_ENTRIES = 48;
 const sourceMemCache = new Map<string, Promise<UniversalLoadedSource>>();
 const jsonShardMemCache = new Map<string, Promise<unknown>>();
 const iiifFoliosMemCache = new Map<string, Promise<FolioPreviewItem[]>>();
@@ -91,7 +93,13 @@ async function fetchJsonOnce<T>(url: string): Promise<T | null> {
         if (ct.includes('text/html')) return null;
         return (await r.json()) as unknown;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then((res) => {
+        if (res === null && jsonShardMemCache.get(url) === p) {
+          jsonShardMemCache.delete(url);
+        }
+        return res;
+      });
     jsonShardMemCache.set(url, p);
   }
   return (await p) as T | null;
@@ -292,8 +300,15 @@ async function loadIiifManifestFolios(
       try {
         const text = await fetchTextWithProxyFallback(manifestUrl);
         const parsed = JSON.parse(text) as unknown;
-        return parseIiifManifestFolios(parsed, viewerUrl, maxFolios);
+        const folios = parseIiifManifestFolios(parsed, viewerUrl, maxFolios);
+        if (folios.length === 0 && iiifFoliosMemCache.get(cacheKey) === p) {
+          iiifFoliosMemCache.delete(cacheKey);
+        }
+        return folios;
       } catch {
+        if (iiifFoliosMemCache.get(cacheKey) === p) {
+          iiifFoliosMemCache.delete(cacheKey);
+        }
         return [];
       }
     })();
@@ -324,7 +339,8 @@ type SatZuzoIndex = SatZuzoTreatiseIndex;
 
 async function loadSatZuzoAnnotationIndex(): Promise<SatZuzoTreatiseIndex | null> {
   if (!satZuzoIndexPromise) {
-    satZuzoIndexPromise = (async () => {
+    let p: Promise<SatZuzoIndex | null> | null = null;
+    p = (async () => {
       const parts = await Promise.all([
         fetchJsonOnce<{ treatises?: Array<{ id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>; annotations?: SatZuzoAnnRecord[] }>('/data/tier5/db23_sat_zuzo_p1.json'),
         fetchJsonOnce<{ treatises?: Array<{ id: string; vol: string; label: string; canvasCount: number; annotatedCanvases: number }>; annotations?: SatZuzoAnnRecord[] }>('/data/tier5/db23_sat_zuzo_p2.json'),
@@ -349,8 +365,13 @@ async function loadSatZuzoAnnotationIndex(): Promise<SatZuzoTreatiseIndex | null
           bucket.push(ann);
         }
       }
-      return totalLoaded > 0 ? { byTreatise, treatiseMeta } : null;
+      if (totalLoaded === 0) {
+        if (satZuzoIndexPromise === p) satZuzoIndexPromise = null;
+        return null;
+      }
+      return { byTreatise, treatiseMeta };
     })();
+    satZuzoIndexPromise = p;
   }
   return satZuzoIndexPromise;
 }
@@ -432,15 +453,20 @@ function buildWitnessFallbackParagraphs(entry: DharaniEntry): CbetaFullParagraph
   return paras;
 }
 
-function decodeXmlEntities(s: string): string {
+function safeXmlCodePoint(cp: number, fallback: string): string {
+  if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff) return fallback;
+  return String.fromCodePoint(cp);
+}
+
+export function decodeXmlEntities(s: string): string {
   return s
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(parseInt(d, 10)));
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, h: string) => safeXmlCodePoint(parseInt(h, 16), m))
+    .replace(/&#(\d+);/g, (m, d: string) => safeXmlCodePoint(parseInt(d, 10), m))
+    .replace(/&amp;/g, '&');
 }
 
 function parseTei84000XmlToParagraphs(xml: string, fallbackTitle: string): UniversalLoadedSource {
@@ -772,7 +798,6 @@ async function loadCbetaOrCanonSource(
     const vol = (ref.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
     try {
       const xmlText = await fetchTextWithProxyFallback(ref.url);
-      const { parseCbetaXml } = await import('../cbeta/cbetaLiveService');
       const parsed = parseCbetaXml(ref.id, vol, xmlText, ref.url);
       return {
         title: `${parsed.titleZh} (${parsed.id})`,
@@ -2314,10 +2339,26 @@ export function loadUniversalOriginalSource(
 ): Promise<UniversalLoadedSource> {
   const cacheKey = `${ref.kind}|${ref.id}|${ref.url}|${entry.id}`;
   let p = sourceMemCache.get(cacheKey);
-  if (!p) {
-    p = loadSpecificSource(ref, entry);
-    p.catch(() => sourceMemCache.delete(cacheKey));
+  if (p) {
+    // Refresh LRU recency
+    sourceMemCache.delete(cacheKey);
     sourceMemCache.set(cacheKey, p);
+    return p;
+  }
+  p = loadSpecificSource(ref, entry);
+  p.catch(() => {
+    if (sourceMemCache.get(cacheKey) === p) {
+      sourceMemCache.delete(cacheKey);
+    }
+  });
+  sourceMemCache.set(cacheKey, p);
+  while (sourceMemCache.size > MAX_SOURCE_MEM_CACHE_ENTRIES) {
+    const oldestKey = sourceMemCache.keys().next().value;
+    if (typeof oldestKey === 'string') {
+      sourceMemCache.delete(oldestKey);
+    } else {
+      break;
+    }
   }
   return p;
 }

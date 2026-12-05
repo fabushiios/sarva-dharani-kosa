@@ -27,7 +27,11 @@ import {
   type PhoneticRichSegment,
 } from '../../core/sanskrit/phoneticMapper';
 import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/transliterator';
-import { encodeQrMatrix, renderQrToCanvas } from '../../core/share/qrCodeEncoder';
+import {
+  drawRoundedRectPath,
+  encodeQrMatrix,
+  renderQrToCanvas,
+} from '../../core/share/qrCodeEncoder';
 import { sanitizePosterFileBaseName } from '../../core/share/filenameSanitizer';
 
 export { sanitizePosterFileBaseName };
@@ -2515,13 +2519,13 @@ function drawFirstPageHeader(
 
       ctx.fillStyle = palette.sealBg;
       ctx.beginPath();
-      ctx.roundRect(sx, sy, sealSize, sealSize, 12);
+      drawRoundedRectPath(ctx, sx, sy, sealSize, sealSize, 12);
       ctx.fill();
 
       ctx.strokeStyle = 'rgba(255, 248, 238, 0.55)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(sx + 5, sy + 5, sealSize - 10, sealSize - 10, 8);
+      drawRoundedRectPath(ctx, sx + 5, sy + 5, sealSize - 10, sealSize - 10, 8);
       ctx.stroke();
 
       ctx.fillStyle = palette.sealText;
@@ -2569,7 +2573,7 @@ function drawFirstPageHeader(
 
     ctx.fillStyle = palette.vermilionSoft;
     ctx.beginPath();
-    ctx.roundRect(padX, curY, bw, 35, 8);
+    drawRoundedRectPath(ctx, padX, curY, bw, 35, 8);
     ctx.fill();
     ctx.strokeStyle = palette.borderInner;
     ctx.lineWidth = 1;
@@ -2584,7 +2588,7 @@ function drawFirstPageHeader(
       const px = padX + bw + 10;
       ctx.fillStyle = palette.goldSoft;
       ctx.beginPath();
-      ctx.roundRect(px, curY, pagePillW, 35, 8);
+      drawRoundedRectPath(ctx, px, curY, pagePillW, 35, 8);
       ctx.fill();
       ctx.strokeStyle = palette.borderOuter;
       ctx.lineWidth = 1;
@@ -2631,13 +2635,13 @@ function drawFirstPageHeader(
     ctx.save();
     ctx.fillStyle = palette.sealBg;
     ctx.beginPath();
-    ctx.roundRect(sx, sy, sealSize, sealSize, 16);
+    drawRoundedRectPath(ctx, sx, sy, sealSize, sealSize, 16);
     ctx.fill();
 
     ctx.strokeStyle = 'rgba(255, 248, 238, 0.55)';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.roundRect(sx + 7, sy + 7, sealSize - 14, sealSize - 14, 10);
+    drawRoundedRectPath(ctx, sx + 7, sy + 7, sealSize - 14, sealSize - 14, 10);
     ctx.stroke();
 
     ctx.fillStyle = palette.sealText;
@@ -2735,7 +2739,7 @@ function drawContinuationHeader(
 
   ctx.fillStyle = palette.vermilion;
   ctx.beginPath();
-  ctx.roundRect(pillX, pillY, pillW, pillH, 20);
+  drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, 20);
   ctx.fill();
 
   ctx.fillStyle = '#fff8ee';
@@ -2809,14 +2813,19 @@ function drawFooter(
   const qrX = padX + innerWidth - qrSize;
   const qrY = footerY + Math.round((footer.height - qrSize) / 2) + 3;
 
-  const qrMatrix = encodeQrMatrix(page.qrUrl);
+  let qrMatrix;
+  try {
+    qrMatrix = encodeQrMatrix(page.qrUrl);
+  } catch {
+    qrMatrix = encodeQrMatrix(OFFICIAL_WEBSITE_URL);
+  }
   renderQrToCanvas(ctx, qrMatrix, {
     x: qrX,
     y: qrY,
     size: qrSize,
     darkColor: palette.qrDark,
     lightColor: '#ffffff',
-    quietZoneModules: 2,
+    quietZoneModules: 4,
     cornerRadius: 8,
   });
 
@@ -2824,7 +2833,7 @@ function drawFooter(
   ctx.strokeStyle = palette.borderInner;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(qrX, qrY, qrSize, qrSize, 8);
+  drawRoundedRectPath(ctx, qrX, qrY, qrSize, qrSize, 8);
   ctx.stroke();
 
   // Quiet small-print official website & explanation on the left (does not distract from reading)
@@ -2875,7 +2884,7 @@ function drawFooter(
   ctx.font = `500 ${fsFootnote}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
-    `${scopeText} · 十二大梵典库精校 · 仅供修学持诵参考`,
+    `${scopeText} · 全球三十大国际梵典库精校 · 仅供修学持诵参考`,
     leftX,
     line3Y,
     leftMaxW
@@ -3074,12 +3083,22 @@ function drawCompactInterlinearBands(
   }
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('读取 PNG 预览数据失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /**
  * Renders one exact-aspect-ratio page from a precomputed `SharePosterPlan` to a PNG Blob & data URL.
  */
 export async function renderPlannedPosterPage(
   plan: SharePosterPlan,
-  pageIndex: number
+  pageIndex: number,
+  renderOptions?: { skipDataUrl?: boolean }
 ): Promise<RenderedSharePoster> {
   if (typeof document !== 'undefined' && 'fonts' in document) {
     try {
@@ -3135,7 +3154,7 @@ export async function renderPlannedPosterPage(
         ctx.save();
         ctx.fillStyle = palette.cardBg;
         ctx.beginPath();
-        ctx.roundRect(tx, ty, tileW, tileH, 14);
+        drawRoundedRectPath(ctx, tx, ty, tileW, tileH, 14);
         ctx.fill();
         ctx.strokeStyle = palette.borderInner;
         ctx.lineWidth = 1.4;
@@ -3218,7 +3237,7 @@ export async function renderPlannedPosterPage(
         ctx.save();
         ctx.fillStyle = palette.cardBg;
         ctx.beginPath();
-        ctx.roundRect(padX, bodyY, innerWidth, card.totalHeight, 16);
+        drawRoundedRectPath(ctx, padX, bodyY, innerWidth, card.totalHeight, 16);
         ctx.fill();
         ctx.strokeStyle = palette.borderInner;
         ctx.lineWidth = 1.4;
@@ -3253,7 +3272,7 @@ export async function renderPlannedPosterPage(
             const boxH = r.richLines.length * r.lineHeight + Math.round(14 * scale);
             ctx.fillStyle = r.bg;
             ctx.beginPath();
-            ctx.roundRect(rx, ry, rowInnerW, boxH, 8);
+            drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
             ctx.fill();
             ctx.fillStyle = r.accentColor;
             ctx.fillRect(rx, ry, 4, boxH);
@@ -3278,7 +3297,7 @@ export async function renderPlannedPosterPage(
             const boxH = r.lines.length * r.lineHeight + Math.round(14 * scale);
             ctx.fillStyle = r.bg;
             ctx.beginPath();
-            ctx.roundRect(rx, ry, rowInnerW, boxH, 8);
+            drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
             ctx.fill();
             if (r.accentColor) {
               ctx.fillStyle = r.accentColor;
@@ -3315,7 +3334,7 @@ export async function renderPlannedPosterPage(
       ctx.save();
       ctx.fillStyle = palette.cardBg;
       ctx.beginPath();
-      ctx.roundRect(padX, bodyY + 40, innerWidth, 160, 16);
+      drawRoundedRectPath(ctx, padX, bodyY + 40, innerWidth, 160, 16);
       ctx.fill();
       ctx.strokeStyle = palette.borderInner;
       ctx.lineWidth = 1.4;
@@ -3336,13 +3355,18 @@ export async function renderPlannedPosterPage(
     // 3. Bottom Compact Corner QR & Official Site Footer
     drawFooter(ctx, plan, page);
 
-    const dataUrl = canvas.toDataURL('image/png');
+    // Single-pass PNG encode via `toBlob` (avoids encoding 1080x1920 PNG twice with `toDataURL` + `toBlob`)
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => {
         if (b) resolve(b);
         else reject(new Error('生成 PNG 图像数据失败'));
       }, 'image/png');
     });
+    const dataUrl = renderOptions?.skipDataUrl
+      ? ''
+      : typeof FileReader !== 'undefined'
+        ? await blobToDataUrl(blob)
+        : canvas.toDataURL('image/png');
 
     return {
       blob,

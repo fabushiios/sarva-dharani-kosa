@@ -6,71 +6,99 @@
  */
 const DEFAULT_QA_SPACE_ID = 'bhrum108/sarva-dharani-kosa-buddhist-qa';
 const DEFAULT_UPSTREAM = `https://${DEFAULT_QA_SPACE_ID.replace(/\//g, '-').toLowerCase()}.hf.space`;
+const UPSTREAM_TIMEOUT_MS = 95_000;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Accept',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization',
 };
 
 export async function onRequest(context) {
   const { request, env } = context;
+  const method = String(request.method || 'GET').toUpperCase();
 
-  if (request.method === 'OPTIONS') {
+  if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
+  if (method !== 'GET' && method !== 'POST' && method !== 'HEAD') {
+    return new Response(JSON.stringify({ error: `Method not allowed: ${method}` }), {
+      status: 405,
+      headers: {
+        ...CORS_HEADERS,
+        Allow: 'GET, POST, HEAD, OPTIONS',
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+    });
+  }
+
   const incomingUrl = new URL(request.url);
-  const strippedPath = incomingUrl.pathname.replace(/^\/qa-api/, '') || '/';
+  const rawStripped = incomingUrl.pathname.replace(/^\/qa-api/, '') || '/';
+  const strippedPath = rawStripped.startsWith('/') ? rawStripped : `/${rawStripped}`;
   const upstreamBase = (
     env && env.HF_QA_UPSTREAM ? String(env.HF_QA_UPSTREAM) : DEFAULT_UPSTREAM
   ).replace(/\/+$/, '');
   const upstreamUrl = `${upstreamBase}${strippedPath}${incomingUrl.search}`;
 
   const headers = new Headers();
-  for (const key of ['content-type', 'accept']) {
-    const val = request.headers.get(key);
+  for (const key of ['content-type', 'accept', 'authorization']) {
+    const val = request.headers?.get?.(key);
     if (val) headers.set(key, val);
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS) : null;
+
   const init = {
-    method: request.method,
+    method,
     headers,
     redirect: 'follow',
+    signal: controller?.signal,
   };
 
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  if (method === 'POST') {
     init.body = request.body;
   }
 
   try {
     const upstreamResp = await fetch(upstreamUrl, init);
     const respHeaders = new Headers(upstreamResp.headers);
+    respHeaders.delete('set-cookie');
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       respHeaders.set(k, v);
     }
+    respHeaders.set('X-Content-Type-Options', 'nosniff');
     const ct = (respHeaders.get('content-type') || '').toLowerCase();
     if (ct.includes('text/event-stream')) {
       respHeaders.set('Cache-Control', 'no-cache, no-transform');
+      respHeaders.set('X-Accel-Buffering', 'no');
     }
-    return new Response(upstreamResp.body, {
+
+    const respBody =
+      method === 'HEAD' || upstreamResp.status === 204 || upstreamResp.status === 304
+        ? null
+        : upstreamResp.body;
+
+    return new Response(respBody, {
       status: upstreamResp.status,
       headers: respHeaders,
     });
-  } catch (err) {
+  } catch {
     return new Response(
       JSON.stringify({
         error: 'Upstream Buddhist Q&A Space unreachable',
-        upstream: upstreamBase,
-        detail: String(err),
       }),
       {
         status: 502,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
           ...CORS_HEADERS,
         },
       }
     );
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }

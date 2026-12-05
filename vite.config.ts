@@ -474,18 +474,32 @@ function serveTranslationsAsset(
   );
 }
 
-function attachApiMiddleware(middlewares: {
-  use: (
-    fn: (
-      req: http.IncomingMessage,
-      res: http.ServerResponse,
-      next: (err?: unknown) => void
-    ) => void
-  ) => void;
-}) {
-  ensurePythonTtsServerRunning();
-  const watchdog = setInterval(ensurePythonTtsServerRunning, 5000);
-  watchdog.unref?.();
+function isPathInsideRoot(rootDir: string, candidatePath: string): boolean {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedCandidate = path.resolve(candidatePath);
+  return (
+    resolvedCandidate === resolvedRoot ||
+    resolvedCandidate.startsWith(`${resolvedRoot}${path.sep}`)
+  );
+}
+
+function attachApiMiddleware(
+  middlewares: {
+    use: (
+      fn: (
+        req: http.IncomingMessage,
+        res: http.ServerResponse,
+        next: (err?: unknown) => void
+      ) => void
+    ) => void;
+  },
+  options: { spawnPythonTts: boolean } = { spawnPythonTts: true }
+) {
+  if (options.spawnPythonTts) {
+    ensurePythonTtsServerRunning();
+    const watchdog = setInterval(ensurePythonTtsServerRunning, 5000);
+    watchdog.unref?.();
+  }
 
   middlewares.use((req, res, next) => {
     const rawUrl = req.url || '';
@@ -522,51 +536,109 @@ function attachApiMiddleware(middlewares: {
         serveTranslationsAsset(rel.slice('translations/'.length), search, req, res);
         return;
       }
-      const localBuildCanon = rel.startsWith('canon/')
-        ? path.join(process.cwd(), 'build', rel)
+      const method = (req.method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+        return;
+      }
+      const safeRel = sanitizeRelativeAssetPath(rel);
+      if (!safeRel) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Invalid /hf-cdn asset path' }));
+        return;
+      }
+      const buildRoot = path.join(process.cwd(), 'build');
+      const publicRoot = path.join(process.cwd(), 'public');
+      const localBuildCanon = safeRel.startsWith('canon/')
+        ? path.resolve(buildRoot, safeRel)
         : '';
-      const localPublic = path.join(process.cwd(), 'public', rel);
+      const localPublic = path.resolve(publicRoot, safeRel);
       const chosenLocal =
-        localBuildCanon && fs.existsSync(localBuildCanon)
+        localBuildCanon &&
+        isPathInsideRoot(buildRoot, localBuildCanon) &&
+        fs.existsSync(localBuildCanon)
           ? localBuildCanon
-          : fs.existsSync(localPublic)
+          : isPathInsideRoot(publicRoot, localPublic) && fs.existsSync(localPublic)
           ? localPublic
           : '';
       if (chosenLocal && fs.statSync(chosenLocal).isFile()) {
+        const buf = fs.readFileSync(chosenLocal);
         res.statusCode = 200;
         res.setHeader(
           'Content-Type',
           chosenLocal.endsWith('.gz') ? 'application/gzip' : 'application/json; charset=utf-8'
         );
         res.setHeader('Access-Control-Allow-Origin', '*');
-        res.end(fs.readFileSync(chosenLocal));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Length', String(buf.length));
+        res.end(method === 'HEAD' ? undefined : buf);
         return;
       }
-      void pipeRemoteUrlToResponse(`${HF_UPSTREAM_BASE}/${rel}${search}`, res);
+      const encodedRel = safeRel
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+      void pipeRemoteUrlToResponse(
+        `${HF_UPSTREAM_BASE}/${encodedRel}${search}`,
+        res,
+        undefined,
+        method === 'HEAD' ? 'HEAD' : 'GET'
+      );
       return;
     }
 
     // 2. /canon/* dev/preview proxy (serves local build/canon or proxies HF Hub canon/)
     if (pathname.startsWith('/canon/')) {
-      const rel = pathname.slice('/canon/'.length);
-      const localBuild = path.join(process.cwd(), 'build', 'canon', rel);
-      const localPublic = path.join(process.cwd(), 'public', 'canon', rel);
-      const chosen = fs.existsSync(localBuild)
-        ? localBuild
-        : fs.existsSync(localPublic)
-        ? localPublic
-        : '';
+      const method = (req.method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+        return;
+      }
+      const safeRel = sanitizeRelativeAssetPath(pathname.slice('/canon/'.length));
+      if (!safeRel) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Invalid /canon asset path' }));
+        return;
+      }
+      const buildCanonRoot = path.join(process.cwd(), 'build', 'canon');
+      const publicCanonRoot = path.join(process.cwd(), 'public', 'canon');
+      const localBuild = path.resolve(buildCanonRoot, safeRel);
+      const localPublic = path.resolve(publicCanonRoot, safeRel);
+      const chosen =
+        isPathInsideRoot(buildCanonRoot, localBuild) && fs.existsSync(localBuild)
+          ? localBuild
+          : isPathInsideRoot(publicCanonRoot, localPublic) && fs.existsSync(localPublic)
+          ? localPublic
+          : '';
       if (chosen && fs.statSync(chosen).isFile()) {
+        const buf = fs.readFileSync(chosen);
         res.statusCode = 200;
         res.setHeader(
           'Content-Type',
           chosen.endsWith('.gz') ? 'application/gzip' : 'application/json; charset=utf-8'
         );
         res.setHeader('Access-Control-Allow-Origin', '*');
-        res.end(fs.readFileSync(chosen));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Length', String(buf.length));
+        res.end(method === 'HEAD' ? undefined : buf);
         return;
       }
-      void pipeRemoteUrlToResponse(`${HF_UPSTREAM_BASE}/canon/${rel}${search}`, res);
+      const encodedRel = safeRel
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+      void pipeRemoteUrlToResponse(
+        `${HF_UPSTREAM_BASE}/canon/${encodedRel}${search}`,
+        res,
+        undefined,
+        method === 'HEAD' ? 'HEAD' : 'GET'
+      );
       return;
     }
 
@@ -578,6 +650,13 @@ function attachApiMiddleware(middlewares: {
 
     // 3. /source-proxy/* allowlisted external database CORS & HTTP->HTTPS gateway
     if (pathname.startsWith('/source-proxy/')) {
+      const method = (req.method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+        return;
+      }
       const targetParam = searchParams.get('url');
       let targetUrlStr = targetParam || '';
       if (!targetUrlStr) {
@@ -589,13 +668,33 @@ function attachApiMiddleware(middlewares: {
       }
       try {
         const targetParsed = new URL(targetUrlStr);
-        if (!ALLOWED_SOURCE_PROXY_HOSTS.has(targetParsed.hostname.toLowerCase())) {
+        const isHttpProto =
+          targetParsed.protocol === 'http:' || targetParsed.protocol === 'https:';
+        const isStdPort =
+          !targetParsed.port ||
+          (targetParsed.protocol === 'http:' && targetParsed.port === '80') ||
+          (targetParsed.protocol === 'https:' && targetParsed.port === '443');
+        if (
+          !isHttpProto ||
+          targetParsed.username ||
+          targetParsed.password ||
+          !isStdPort ||
+          !ALLOWED_SOURCE_PROXY_HOSTS.has(targetParsed.hostname.toLowerCase())
+        ) {
           res.statusCode = 403;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ error: `Host not in allowlist: ${targetParsed.hostname}` }));
+          res.end(JSON.stringify({ error: `Target URL not allowed: ${targetParsed.hostname}` }));
           return;
         }
-        void pipeRemoteUrlToResponse(targetParsed.toString(), res);
+        void pipeRemoteUrlToResponse(
+          targetParsed.toString(),
+          res,
+          {
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            'X-Content-Type-Options': 'nosniff',
+          },
+          method === 'HEAD' ? 'HEAD' : 'GET'
+        );
       } catch {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -764,6 +863,7 @@ function attachApiMiddleware(middlewares: {
       ) {
         const gz = zlib.gzipSync(fullBuf);
         res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
         res.setHeader('Content-Length', String(gz.length));
         return origEnd(gz);
       }
@@ -785,10 +885,16 @@ export default defineConfig({
     {
       name: 'sanskrit-48khz-vits-api-and-gzip',
       configureServer(server) {
-        attachApiMiddleware(server.middlewares);
+        attachApiMiddleware(server.middlewares, {
+          spawnPythonTts: process.env.SARVA_SKIP_PYTHON_TTS !== '1',
+        });
       },
       configurePreviewServer(server) {
-        attachApiMiddleware(server.middlewares);
+        // Avoid spawning orphaned detached Python TTS daemons during `vite preview` / E2E tests
+        // unless explicitly opted in via SARVA_PREVIEW_SPAWN_TTS=1.
+        attachApiMiddleware(server.middlewares, {
+          spawnPythonTts: process.env.SARVA_PREVIEW_SPAWN_TTS === '1',
+        });
       },
       closeBundle() {
         const distCorpusDir = path.join(process.cwd(), 'dist', 'corpus');
@@ -815,6 +921,13 @@ export default defineConfig({
         const distDir = path.join(process.cwd(), 'dist');
         if (fs.existsSync(distDir)) {
           const headersContent = [
+            '/*',
+            '  X-Content-Type-Options: nosniff',
+            '  Referrer-Policy: strict-origin-when-cross-origin',
+            '/',
+            '  Cache-Control: public, max-age=0, must-revalidate',
+            '/index.html',
+            '  Cache-Control: public, max-age=0, must-revalidate',
             '/assets/*',
             '  Cache-Control: public, max-age=31536000, immutable',
             '/fonts/*',
@@ -847,40 +960,51 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) {
+          const normId = id.replace(/\\/g, '/');
+          if (normId.includes('/node_modules/')) {
             return 'vendor';
           }
-          if (id.includes('tier1Databases')) {
+          // Pin core Sanskrit runtime modules into their own lightweight chunk so Rollup
+          // NEVER hoists `transliterator.ts` / `prosody.ts` / `phoneticMapper.ts` into any
+          // 8-16 MB `corpus-*` data chunk on initial page load.
+          if (normId.includes('/src/core/sanskrit/')) {
+            return 'core-sanskrit';
+          }
+          const isDataModule = normId.includes('/src/data/');
+          if (!isDataModule) {
+            return undefined;
+          }
+          if (normId.includes('tier1Databases')) {
             return 'corpus-tier1';
           }
-          if (id.includes('tier23Databases')) {
+          if (normId.includes('tier23Databases')) {
             return 'corpus-tier23';
           }
-          if (id.includes('tier4Databases')) {
+          if (normId.includes('tier4Databases')) {
             return 'corpus-tier4';
           }
-          if (id.includes('category5Db') || id.includes('category5-deep-expansion')) {
+          if (normId.includes('category5Db') || normId.includes('category5-deep-expansion')) {
             return 'corpus-cat5';
           }
-          if (id.includes('tier5Sanskrit') || id.includes('tier5-sanskrit')) {
+          if (normId.includes('tier5Sanskrit') || normId.includes('tier5-sanskrit')) {
             return 'corpus-tier5-sanskrit';
           }
-          if (id.includes('tier5EastAsia') || id.includes('tier5-eastasia')) {
+          if (normId.includes('tier5EastAsia') || normId.includes('tier5-eastasia')) {
             return 'corpus-tier5-eastasia';
           }
-          if (id.includes('tier5Tibetan') || id.includes('tier5-tibetan')) {
+          if (normId.includes('tier5Tibetan') || normId.includes('tier5-tibetan')) {
             return 'corpus-tier5-tibetan';
           }
-          if (id.includes('tier5SilkRoadPali') || id.includes('tier5-silkroad-pali')) {
+          if (normId.includes('tier5SilkRoadPali') || normId.includes('tier5-silkroad-pali')) {
             return 'corpus-tier5-silkroad-pali';
           }
-          if (id.includes('cbetaAuthRecords')) {
+          if (normId.includes('cbetaAuthRecords')) {
             return 'corpus-cbeta';
           }
-          if (id.includes('gretilAllMantras') || id.includes('gretilAuthRecords')) {
+          if (normId.includes('gretilAllMantras') || normId.includes('gretilAuthRecords')) {
             return 'corpus-gretil';
           }
-          if (id.includes('taishoMikkyoIndex')) {
+          if (normId.includes('taishoMikkyoIndex')) {
             return 'corpus-taisho';
           }
         },

@@ -957,27 +957,12 @@ async function repairTier23() {
   const db11 = JSON.parse(await fs.readFile(db11Path, 'utf-8'));
   const db12 = JSON.parse(await fs.readFile(db12Path, 'utf-8'));
 
-  const protectedCudlIds = new Set([
-    'MS-ADD-01326',
-    'MS-ADD-01680-00008-00001',
-    'MS-ADD-01680-00008-00002',
-    'MS-ADD-01680-00008-00003',
-    'MS-ADD-01702',
-    'MS-OR-00138',
-    'PR-FG-00870',
-  ]);
-
-  let updatedMsCount = 0;
-  for (const ms of db7.manuscripts || []) {
-    if (protectedCudlIds.has(ms.cudlId)) continue;
-    if (!ms.transcribedRubricsAndExcerpts || ms.transcribedRubricsAndExcerpts.length === 0) {
-      ms.transcribedRubricsAndExcerpts = getCudlManuscriptExcerpts(ms.title, ms.cudlId);
-      updatedMsCount++;
-    }
-  }
+  // STRICT PROVENANCE POLICY: Never inject synthetic template mantras into catalog-only CUDL manuscripts
+  // that lack genuine diplomatic transcriptions; keep their transcribedRubricsAndExcerpts empty.
+  const updatedMsCount = 0;
 
   await fs.writeFile(db7Path, JSON.stringify(db7, null, 2), 'utf-8');
-  console.log(`DB7 repaired: populated excerpts for ${updatedMsCount} CUDL manuscripts.`);
+  console.log(`DB7 verified (zero synthetic templates injected; updated=${updatedMsCount}).`);
 
   const ts23Content = `/**
  * src/data/generated/tier23Databases.ts

@@ -476,6 +476,7 @@ api.upload_folder(
     path_in_repo="translations",
     repo_id=model_id,
     repo_type="model",
+    delete_patterns=["*"],
     commit_message=f"Sync pre-baked academic scripture translations (v{target_version})",
 )
 print(
@@ -550,6 +551,9 @@ ffmpeg
 PKG_EOF
 
 cat > "${TTS_STAGE_DIR}/requirements.txt" <<'REQ_EOF'
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.6.0
 onnxruntime>=1.17.0
 numpy>=1.24.0
 scipy>=1.11.0
@@ -612,6 +616,7 @@ echo "=== [3/5] 编译全量世界梵文真言陀罗尼云端分片与检索索�
 if [ ! -d "node_modules" ]; then
   npm ci
 fi
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=6144}"
 npx tsx scripts/build_cloud_corpus_shards.ts
 
 python3 - "${MODEL_ID}" <<'EOF'
@@ -731,7 +736,7 @@ ignore_patterns = [
     "corpus/sanskrit-lexicon-v1.json",
 ]
 
-# 计算本次 dist/ 拟保留文件的 SHA-256 集合，精准回收 Space 上所有历史孤立 LFS 对象（解决 1 GB 配额 403 问题）
+# Compute SHA-256 of files retained in the new dist/ for post-upload orphaned LFS pruning
 dist_root = Path("dist")
 local_sha256s = set()
 for p in dist_root.rglob("*"):
@@ -746,50 +751,61 @@ for p in dist_root.rglob("*"):
             h.update(chunk)
     local_sha256s.add(h.hexdigest())
 
-try:
-    all_lfs = list(api.list_lfs_files(repo_id=space_id, repo_type="space"))
-    stale_lfs = [
-        item for item in all_lfs
-        if item.oid not in local_sha256s and item.file_oid not in local_sha256s
-    ]
-    if stale_lfs:
-        reclaim_mb = sum(getattr(i, "size", 0) or 0 for i in stale_lfs) / (1024 * 1024)
-        print(f"🧹 清理 Space 历史孤立 LFS 对象: {len(stale_lfs)}/{len(all_lfs)} 个（释放约 {reclaim_mb:.1f} MiB）...")
-        api.permanently_delete_lfs_files(
-            repo_id=space_id,
-            lfs_files=stale_lfs,
-            rewrite_history=True,
-            repo_type="space",
-        )
-        time.sleep(2)
-    else:
-        print(f"ℹ️ Space LFS 对象已整洁（共 {len(all_lfs)} 个，无孤立旧文件）")
-except Exception as lfs_err:
-    print(f"⚠️ 清理 Space LFS 对象时出现提示: {lfs_err}")
 
-try:
-    api.super_squash_history(
+def _prune_orphaned_lfs(stage_label: str) -> None:
+    try:
+        all_lfs = list(api.list_lfs_files(repo_id=space_id, repo_type="space"))
+        stale_lfs = [
+            item for item in all_lfs
+            if item.oid not in local_sha256s and item.file_oid not in local_sha256s
+        ]
+        if stale_lfs:
+            reclaim_mb = sum(getattr(i, "size", 0) or 0 for i in stale_lfs) / (1024 * 1024)
+            print(f"🧹 [{stage_label}] 清理 Space 历史孤立 LFS 对象: {len(stale_lfs)}/{len(all_lfs)} 个（释放约 {reclaim_mb:.1f} MiB）...")
+            api.permanently_delete_lfs_files(
+                repo_id=space_id,
+                lfs_files=stale_lfs,
+                rewrite_history=True,
+                repo_type="space",
+            )
+            time.sleep(2)
+        else:
+            print(f"ℹ️ [{stage_label}] Space LFS 对象已整洁（共 {len(all_lfs)} 个，无孤立旧文件）")
+    except Exception as lfs_err:
+        print(f"⚠️ [{stage_label}] 清理 Space LFS 对象时出现提示: {lfs_err}")
+
+
+def _upload_dist() -> None:
+    api.upload_folder(
+        folder_path="dist",
         repo_id=space_id,
         repo_type="space",
-        commit_message="Squash staging Space history before deployment",
+        ignore_patterns=ignore_patterns,
+        delete_patterns=[
+            "assets/*",
+            "corpus/shard-12db.json",
+            "corpus/shard-*.json",
+            "corpus/search-index-v1.json",
+            "corpus/sanskrit-lexicon-v1.json",
+            "corpus/shard-curated.json.gz",
+        ],
+        commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
     )
-except Exception as squash_err:
-    print(f"ℹ️ 预压缩 Space 历史跳过: {squash_err}")
 
-api.upload_folder(
-    folder_path="dist",
-    repo_id=space_id,
-    repo_type="space",
-    ignore_patterns=ignore_patterns,
-    delete_patterns=[
-        "assets/*",
-        "corpus/shard-*.json",
-        "corpus/search-index-v1.json",
-        "corpus/sanskrit-lexicon-v1.json",
-        "corpus/shard-curated.json.gz",
-    ],
-    commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
-)
+
+# Upload the new dist/ FIRST so the live Static Space never experiences a 404 window where
+# HEAD references LFS objects that were already deleted. If HF reports a 1 GiB quota error,
+# prune historical orphaned LFS objects and retry once.
+try:
+    _upload_dist()
+except Exception as upload_err:
+    err_str = str(upload_err).lower()
+    if "403" in err_str or "quota" in err_str or "storage" in err_str or "limit" in err_str:
+        print(f"⚠️ 首次上传触发配额限制 ({upload_err})，回收孤立 LFS 对象后重试...")
+        _prune_orphaned_lfs("quota-recovery")
+        _upload_dist()
+    else:
+        raise
 
 try:
     api.super_squash_history(
@@ -799,6 +815,9 @@ try:
     )
 except Exception as squash_err:
     print(f"ℹ️ 部署后压缩 Space 历史跳过: {squash_err}")
+
+# Now that HEAD points exclusively to the newly uploaded dist/, safely reclaim old LFS objects
+_prune_orphaned_lfs("post-upload")
 print(f"✅ 成功部署至 https://huggingface.co/spaces/{space_id}")
 EOF
 
@@ -816,9 +835,19 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   exit 0
 fi
 
-find dist -type f -size +24M -delete || true
-npx --yes wrangler pages project create "${CF_PROJECT_NAME}" --production-branch=main 2>/dev/null || true
-npx --yes wrangler pages deploy dist --project-name="${CF_PROJECT_NAME}" --branch=main --commit-dirty=true
+# Only prune redundant uncompressed corpus .json shards that have a .json.gz twin; never delete active JS chunks!
+for f in dist/corpus/*.json; do
+  if [ -f "${f}" ] && [ -f "${f}.gz" ] && [ "$(basename "${f}")" != "manifest.json" ]; then
+    rm -f "${f}"
+  fi
+done
+if find dist/assets -type f -size +24M | grep -q .; then
+  echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 单文件上限！"
+  exit 1
+fi
+CF_BRANCH="${CF_PAGES_BRANCH:-production}"
+npx --yes wrangler pages project create "${CF_PROJECT_NAME}" --production-branch="${CF_BRANCH}" 2>/dev/null || true
+npx --yes wrangler pages deploy dist --project-name="${CF_PROJECT_NAME}" --branch="${CF_BRANCH}" --commit-dirty=true
 
 echo "🎉 部署全部完成！"
 echo "  • Hugging Face 48kHz 梵文神经 API: ${HF_TTS_API_URL}"

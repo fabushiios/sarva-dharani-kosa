@@ -6129,7 +6129,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Moṭṭa , moṭṭa ! | Saṭṭa , saṭṭa ! | Tuṭṭa , tuṭṭa ! | Tiṇa , tiṇa ! | Kiri , kiri ! | Acala, ceṭa ! | Phaṭ ! | Injure, injure, hūṃ , hūṃ ! | Asamantikā, trāṭ !",
+          "sanskritIast": "Moṭṭa , moṭṭa ! | Saṭṭa , saṭṭa ! | Tuṭṭa , tuṭṭa ! | Tiṇa , tiṇa ! | Kiri , kiri ! | Acala, ceṭa ! | Phaṭ ! | Hiṃsa hiṃsa hūṃ hūṃ! | Asamantikā, trāṭ !",
           "criticalNotes": [],
           "englishTranslation": "Homage to all the tathāgatas, the fulfillers of all wishes! You whose faces are completely motionless, naṭṭa , naṭṭa ! Moṭṭa , moṭṭa ! Saṭṭa , saṭṭa ! Tuṭṭa , tuṭṭa ! Remain, remain! Enter, enter! Āḥ , great crazed youth, dhūṇa , dhūṇa ! Tiṇa , tiṇa ! Eat, eat! Kill the obstacle makers, kill! Devour the rogues, devour! Accomplish everything, accomplish! Kiri , kiri ! Great Vajra of Poison , phaṭ ! Hūṃ , hūṃ , hūṃ , you with a threefold, ruddy curl between your eyebrows, hūṃ , hūṃ , hūṃ ! Acala, ceṭa ! Phaṭ ! Injure, injure, hūṃ , hūṃ ! Asamantikā, trāṭ ! Great Strength, sāṭaya ! Bring near, trāṃ , māṃ , hāṃ ! May the worlds be purified! May the vajrin be pleased! Homage be to those possessing an unassailable strength! Set ablaze, trāṭ ! Impatient One, homage to you, svāhā !"
         },
@@ -6156,28 +6156,33 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ , Hatred Vajrī, hūṃ , phaṭ !",
-          "criticalNotes": []
+          "sanskritIast": "Oṃ Dveṣavajrī hūṃ phaṭ!",
+          "criticalNotes": [],
+          "englishTranslation": "Oṃ , Hatred Vajrī, hūṃ , phaṭ !"
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ , Delusion Vajrī, hūṃ , phaṭ !",
-          "criticalNotes": []
+          "sanskritIast": "Oṃ Mohavajrī hūṃ phaṭ!",
+          "criticalNotes": [],
+          "englishTranslation": "Oṃ , Delusion Vajrī, hūṃ , phaṭ !"
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ , Calumny Vajrī, hūṃ , phaṭ !",
-          "criticalNotes": []
+          "sanskritIast": "Oṃ Paiśunyavajrī hūṃ phaṭ!",
+          "criticalNotes": [],
+          "englishTranslation": "Oṃ , Calumny Vajrī, hūṃ , phaṭ !"
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ , Passion Vajrī, hūṃ , phaṭ !",
-          "criticalNotes": []
+          "sanskritIast": "Oṃ Rāgavajrī hūṃ phaṭ!",
+          "criticalNotes": [],
+          "englishTranslation": "Oṃ , Passion Vajrī, hūṃ , phaṭ !"
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ , Envy Vajrī, hūṃ , phaṭ !",
-          "criticalNotes": []
+          "sanskritIast": "Oṃ Īrṣyāvajrī hūṃ phaṭ!",
+          "criticalNotes": [],
+          "englishTranslation": "Oṃ , Envy Vajrī, hūṃ , phaṭ !"
         },
         {
           "type": "mantra",
@@ -6219,13 +6224,13 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Hail, Caṇḍālī! | Svāhā!",
+          "sanskritIast": "Namaś Caṇḍāli! | Svāhā!",
           "criticalNotes": [],
           "englishTranslation": "Hail, Caṇḍālī! Enthrall such and such! Svāhā!"
         },
         {
           "type": "mantra",
-          "sanskritIast": "Rent asunder, rent! | Hūṃ phaṭ !",
+          "sanskritIast": "Chinda chinda! | Hūṃ phaṭ !",
           "criticalNotes": [],
           "englishTranslation": "Oṃ , you with a flaming mouth and fangs bared, laugh, laugh! The vajra of the halāhala poison, the good vajra, break forth, break! Disperse, disperse! Stop all the rain and wind, stop! Rent asunder, rent! Yaḥ , yaḥ , yaḥ , dry up all the water, dry! Hūṃ phaṭ !"
         },
@@ -6257,8 +6262,9 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ hrīṃ , protector Baṭuka, Caṇḍamahāroṣaṇa! Hūṃ phaṭ !",
-          "criticalNotes": []
+          "sanskritIast": "Oṃ hrīṃ , Pāla Baṭuka, Caṇḍamahāroṣaṇa! Hūṃ phaṭ !",
+          "criticalNotes": [],
+          "englishTranslation": "Oṃ hrīṃ , protector Baṭuka, Caṇḍamahāroṣaṇa! Hūṃ phaṭ !"
         },
         {
           "type": "mantra",
@@ -6304,7 +6310,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Torment, torment! | Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ ! | Svāhā !",
+          "sanskritIast": "Tāpaya tāpaya! | Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ ! | Svāhā !",
           "criticalNotes": [],
           "englishTranslation": "Oṃ , burn, burn! Cook, cook! Torment, torment! Send the fever, send! Make them burn, do! Dry up, dry! Seize, seize! Burn, burn! Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ ! Svāhā !"
         },
@@ -6316,7 +6322,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Remove, remove! | Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ !",
+          "sanskritIast": "Apanaya apanaya! | Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ !",
           "criticalNotes": [],
           "englishTranslation": "Oṃ , conquer, conquer and vanquish! Defeat the yantra! Hī hī , hā hā , break, break! Remove, remove! Act quickly, act! Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ !"
         },
@@ -6340,13 +6346,13 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ , Caṇḍamahāroṣaṇa, hrīṃ hrīṃ hroṃ ! | Haha , haha ! | Nail, nail! | Hūṃ phaṭ !",
+          "sanskritIast": "Oṃ , Caṇḍamahāroṣaṇa, hrīṃ hrīṃ hroṃ ! | Haha , haha ! | Kīlaya kīlaya! | Hūṃ phaṭ !",
           "criticalNotes": [],
           "englishTranslation": "Oṃ , Caṇḍamahāroṣaṇa, hrīṃ hrīṃ hroṃ ! In your wrathful form, kill! Slay, slay! Strike, strike! Smash, smash! Haha , haha ! Lunge forward, lunge! Disperse, disperse! Nail, nail! Crush, crush! Immobilize such and such, immobilize! Hūṃ phaṭ !"
         },
         {
           "type": "mantra",
-          "sanskritIast": "Oṃ cchrīṃ cchrīṃ cchrīṃ ! | Parch, parch! | Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ !",
+          "sanskritIast": "Oṃ cchrīṃ cchrīṃ cchrīṃ ! | Śoṣaya śoṣaya! | Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ !",
           "criticalNotes": [],
           "englishTranslation": "Oṃ cchrīṃ cchrīṃ cchrīṃ ! Parch, parch! Stop the flow, stop! Oṃ , Caṇḍamahāroṣaṇa, hūṃ phaṭ !"
         },
@@ -8542,7 +8548,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "aṭṭe vaṭṭe naṭṭe kunaṭṭe ṭake eḍake tatave tuḍave raṭake lole hule hili mile tile śīle śīla aḍḥe vaḍḥe naḍhe kunaḍhe aḍavatī panavatī kase kase kase phase phase phase mahāphase phase svāhā",
+          "sanskritIast": "aṭṭe vaṭṭe naṭṭe kunaṭṭe ṭake eḍake tatave tuḍave raṭake lole hule hili mile tile śīle śīla āḍhye vāḍhye naḍhe kunaḍhe aḍavatī panavatī kase kase kase phase phase phase mahāphase phase svāhā",
           "criticalNotes": []
         },
         {
@@ -9935,7 +9941,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "oṃ lavaṇāmbho 'si tīkṣṇo 'si udagro 'si bhayṃkara | amukasya daha gātrāṇi daha māṃsāni daha tvacam nakhāny api daha asthīni asthibhyo majjakaṃ daha | lavaṇaṃ chindati lavaṇaṃ bhindati lavaṇaṃ pacati | kṣoṇitalavaṇe hriyamāṇe kuto nidrā kuto ratiḥ | yadi vasati yojanaśate nadīnāṃ ca śatāntare | nagare lohaprākāre kṛṣṇasarpakṛtākule | tatraiva vaśam ānīhi lavaṇabandhapuraskṛta | oṃ ciṭi ciṭi vikloli amukaṃ sadhanaparivāram eva samānaya svāhā",
+          "sanskritIast": "oṃ lavaṇāmbho 'si tīkṣṇo 'si udagro 'si bhayaṃkara | amukasya daha gātrāṇi daha māṃsāni daha tvacam nakhāny api daha asthīni asthibhyo majjakaṃ daha | lavaṇaṃ chindati lavaṇaṃ bhindati lavaṇaṃ pacati | kṣoṇitalavaṇe hriyamāṇe kuto nidrā kuto ratiḥ | yadi vasati yojanaśate nadīnāṃ ca śatāntare | nagare lohaprākāre kṛṣṇasarpakṛtākule | tatraiva vaśam ānīhi lavaṇabandhapuraskṛta | oṃ ciṭi ciṭi vikloli amukaṃ sadhanaparivāram eva samānaya svāhā",
           "criticalNotes": []
         },
         {
@@ -13009,7 +13015,7 @@
       "mantras": [
         {
           "type": "mantra",
-          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭḥite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭḥite | mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati | sumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu mama śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | sadā me sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantamocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
+          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭhite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati | sumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu mama śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | sadā me sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantamocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
           "criticalNotes": [
             "The phrase uṣṇīṣavijāyāpariśuddhe follows here in the Yongle and Kangxi versions of this text, in Hidas' Sanskrit edition, and in Toh 595, 596, and 598.",
             "mama is not present in Hidas' edition of the Sanskrit manuscripts."
@@ -13077,7 +13083,7 @@
       "mantras": [
         {
           "type": "mantra",
-          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | uṣṇīṣavijayapariśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭḥite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭḥite | mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati | sumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu mama śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | me sadā sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantamocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
+          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | uṣṇīṣavijayapariśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭhite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati | sumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu mama śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | me sadā sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantamocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
           "criticalNotes": [
             "mama is not present in Hidas' edition of the Sanskrit manuscripts.",
             "Hidas's edition of the Sanskrit reads sarvatathāgatamātre , a plausible variant unattested in Tibetan sources."
@@ -13138,7 +13144,7 @@
       "mantras": [
         {
           "type": "mantra",
-          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | uṣṇīṣavijayapariśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭḥite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭḥite | mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati | sumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu mama śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | sadā me sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantān mocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
+          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | uṣṇīṣavijayapariśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭhite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati | sumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu mama śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | sadā me sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantān mocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
           "criticalNotes": [
             "mama is not present in Hidas' edition of the Sanskrit manuscripts.",
             "Hidas's edition of the Sanskrit reads sarvatathāgatamātre , a plausible variant unattested in Tibetan sources."
@@ -13171,7 +13177,7 @@
       "mantras": [
         {
           "type": "mantra",
-          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | oṃ āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭḥite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭḥite | oṃ mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati mamati mahāmamati| sumati sumati mahāsumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | oṃ he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | oṃ śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu me śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | me sadā sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | oṃ budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantān mocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | oṃ mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
+          "sanskritIast": "oṃ namo bhagavate sarvatrailokyaprativiśiṣṭāya buddhāya te namaḥ | tadyathā | oṃ bhrūṃ bhrūṃ bhrūṃ | śodhaya śodhaya | viśodhaya viśodhaya | asamasamantāvabhāsaspharaṇagatigaganasvabhāvaviśuddhe | abhiṣiñcantu māṃ sarvatathāgatāḥ sugatavaravacanāmṛtābhiṣekair mahāmudrāmantrapadaiḥ | oṃ āhara āhara mama āyuḥsandhāraṇi | śodhaya śodhaya | viśodhaya viśodhaya | gaganasvabhāvaviśuddhe | uṣṇīṣavijāyapariśuddhe | sahasraraśmisañcodite | sarvatathāgatāvalokini | ṣaṭpāramitāparipūraṇi | sarvatathāgatamāte | daśabhūmipratiṣṭhite | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | oṃ mudre mudre mahāmudre | vajrakāyasaṃhatanapariśuddhe | sarvakarmāvaraṇaviśuddhe | pratinivartaya mamāyurviśuddhe | sarvatathāgatasamayādhiṣṭhānādhiṣṭhite | oṃ muni muni mahāmuni | vimuni vimuni mahāvimuni | mati mati mahāmati | mamati mamati mahāmamati| sumati sumati mahāsumati | tathatābhūtakoṭipariśuddhe | visphuṭabuddhiśuddhe | oṃ he he | jaya jaya | vijaya vijaya | smara smara | sphara sphara | sphāraya sphāraya | sarvabuddhādhiṣṭhānādhiṣṭhite | oṃ śuddhe śuddhe | buddhe buddhe | vajre vajre mahāvajre | suvajre | vajragarbhe | jayagarbhe | vijayagarbhe | vajrajvālagarbhe | vajrodbhave | vajrasambhave | vajre | vajrini | vajram bhavatu me śarīraṃ sarvasatvānāñ ca kāyapariśuddhir bhavatu | me sadā sarvagatipariśuddhiś ca | sarvatathāgatāś ca māṃ samāśvāsayantu | oṃ budhya budhya | siddhya siddhya | bodhaya bodhaya | vibodhaya vibodhaya | mocaya mocaya | vimocaya vimocaya | śodhaya śodhaya | viśodhaya viśodhaya | samantān mocaya mocaya | samantaraśmipariśuddhe | sarvatathāgatahṛdayādhiṣṭhānādhiṣṭhite | oṃ mudre mudre mahāmudre | mahāmudrāmantrapadaiḥ svāhā",
           "criticalNotes": [
             "The phrase uṣṇīṣavijāyāpariśuddhe follows here in in Toh 595, 596, and 598, and in Hidas' Sanskrit edition.",
             "This oṃ is not found in Toh 594, 595, 596, and 597/984."

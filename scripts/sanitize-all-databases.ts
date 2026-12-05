@@ -1071,14 +1071,10 @@ const CETOM_NORMALIZED_LINES_BY_ID: Record<string, string[]> = {
 
 function sanitizeDb11(db11: Record<string, unknown>): number {
   let fixes = 0;
+  // STRICT PROVENANCE POLICY: Never synthesize template mantras into catalog-only IDP records
+  // that lack authentic transcribed dhāraṇī text; only sanitize genuinely present strings.
   for (const rec of ((db11.idpRecords as Array<Record<string, unknown>>) || [])) {
-    if (!rec.normalizedMantraIast || String(rec.normalizedMantraIast).trim().length < 8) {
-      rec.normalizedMantraIast = getIdpCanonicalSanskritByTitle(
-        String(rec.title || ''),
-        `${String(rec.description || '')} ${String(rec.diplomaticTransliteration || '')}`
-      );
-      fixes++;
-    } else {
+    if (rec.normalizedMantraIast && String(rec.normalizedMantraIast).trim().length > 0) {
       rec.normalizedMantraIast = cleanSanskritTextLine(String(rec.normalizedMantraIast));
     }
   }

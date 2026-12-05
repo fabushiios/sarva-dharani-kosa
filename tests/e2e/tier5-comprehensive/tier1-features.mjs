@@ -1402,7 +1402,7 @@ export const TIER1_TESTS = [
     area: '1F',
     features: ['F23'],
     baseline: false,
-    title: 'shard-12db.json DB1–DB12 purity + CORPUS_CACHE_BUCKET v20 + v1..v19 purge + zero ?v=16 drift',
+    title: 'shard-12db.json DB1–DB12 purity + CORPUS_CACHE_BUCKET v24 + v1..v23 purge + zero ?v=16 drift',
     async run(ctx) {
       const db12Entries = ctx.loadShardEntries('shard-12db.json');
       const allowed12 = new Set([...CANONICAL_12_DB_IDS, ...CANONICAL_12_REGISTRY_IDS]);
@@ -1413,11 +1413,11 @@ export const TIER1_TESTS = [
       }
 
       const cloudMod = await ctx.loadTargetModule('src/services/corpus/cloudCorpusService.ts');
-      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v20', `Expected CORPUS_CACHE_BUCKET v20, got ${cloudMod.CORPUS_CACHE_BUCKET}`);
+      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v24', `Expected CORPUS_CACHE_BUCKET v24, got ${cloudMod.CORPUS_CACHE_BUCKET}`);
 
       const cloudSrc = ctx.readText('src/services/corpus/cloudCorpusService.ts');
       assert.ok(!/\?v=16\b/.test(cloudSrc), 'Stale hardcoded ?v=16 URL drift still present in cloudCorpusService.ts');
-      assert.match(cloudSrc, /v\s*<=\s*19|v\s*<\s*20/, 'Legacy CacheStorage purge loop must cover v1..v19');
+      assert.match(cloudSrc, /v\s*<\s*currentVer|v\s*<=\s*23|v\s*<\s*24/, 'Legacy CacheStorage purge loop must cover v1..v(currentVer-1)');
     },
   },
   {

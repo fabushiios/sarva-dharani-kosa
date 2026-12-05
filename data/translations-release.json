@@ -1,11 +1,11 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "bundles": [
     {
-      "name": "translations-v1.1.0-core.tar.gz",
-      "url": "https://raw.githubusercontent.com/fabushiios/sarva-dharani-kosa/cdn-translations-v1/translations-v1.1.0-core.tar.gz",
-      "sha256": "b281f3bf1b579caf7fcbf0393db099f08a5db15293db028b819af51cc2143666",
-      "sizeBytes": 4069672
+      "name": "translations-v1.1.1-core.tar.gz",
+      "url": "https://raw.githubusercontent.com/fabushiios/sarva-dharani-kosa/cdn-translations-v1/translations-v1.1.1-core.tar.gz",
+      "sha256": "e8d3ee1c38a81365b1446b4d05a48c91511ec67ea4bbf9f0b37a012d6b839468",
+      "sizeBytes": 3722867
     }
   ]
 }

@@ -2295,7 +2295,9 @@
   "SD-A642": {
     "char": "冰",
     "romanized": "ru",
-    "pua": "U+104642"
+    "pua": "U+104642",
+    "uni_composed": "&#x115A8;&#x115B2;",
+    "uni_composed_char": "𑖨𑖲"
   },
   "SD-A643": {
     "char": "列",
@@ -6588,7 +6590,9 @@
   "SD-CA6E": {
     "char": "刡",
     "romanized": "nda",
-    "pua": "U+106A6E"
+    "pua": "U+106A6E",
+    "uni_composed": "&#x115A1;&#x115BF;&#x1159F;",
+    "uni_composed_char": "𑖡𑖿𑖟"
   },
   "SD-CA6F": {
     "char": "劭",

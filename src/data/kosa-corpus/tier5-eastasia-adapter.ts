@@ -374,9 +374,48 @@ function buildDb23Entries(): DharaniEntry[] {
     partial: '【法宝义林部分梵题】',
   };
 
+  const canonicalizeTaishoId = (raw?: string): string | undefined => {
+    if (!raw) return undefined;
+    if (/^T\d{2}n\d{4}[A-Za-z]?$/.test(raw)) return raw;
+    const m = raw.match(/^T0*(\d+)([A-Za-z]?)$/);
+    if (!m) return undefined;
+    const num = Number(m[1]);
+    const suf = m[2] || '';
+    const volRanges: Array<[number, number, number]> = [
+      [1, 1, 99], [2, 100, 151], [3, 152, 191], [4, 192, 219], [5, 220, 220],
+      [6, 220, 220], [7, 220, 220], [8, 221, 261], [9, 262, 278], [10, 279, 309],
+      [11, 310, 320], [12, 321, 396], [13, 397, 424], [14, 425, 584], [15, 585, 655],
+      [16, 656, 720], [17, 721, 847], [18, 848, 917], [19, 918, 1029], [20, 1030, 1198],
+      [21, 1199, 1420], [22, 1421, 1434], [23, 1435, 1447], [24, 1448, 1504],
+      [25, 1505, 1509], [26, 1510, 1544], [27, 1545, 1545], [28, 1546, 1557],
+      [29, 1558, 1563], [30, 1564, 1584], [31, 1585, 1627], [32, 1628, 1692],
+      [33, 1693, 1717], [34, 1718, 1730], [35, 1731, 1735], [36, 1736, 1743],
+      [37, 1744, 1764], [38, 1765, 1782], [39, 1783, 1803], [40, 1804, 1820],
+      [41, 1821, 1823], [42, 1824, 1828], [43, 1829, 1834], [44, 1835, 1851],
+      [45, 1852, 1910], [46, 1911, 1956], [47, 1957, 2000], [48, 2001, 2025],
+      [49, 2026, 2039], [50, 2040, 2065], [51, 2066, 2101], [52, 2102, 2120],
+      [53, 2121, 2122], [54, 2123, 2144], [55, 2145, 2184], [56, 2185, 2200],
+      [57, 2201, 2210], [58, 2211, 2215], [59, 2216, 2217], [60, 2218, 2220],
+      [61, 2221, 2245], [62, 2246, 2248], [63, 2249, 2254], [64, 2255, 2260],
+      [65, 2261, 2262], [66, 2263, 2265], [67, 2266, 2269], [68, 2270, 2284],
+      [69, 2285, 2295], [70, 2296, 2308], [71, 2309, 2325], [72, 2326, 2340],
+      [73, 2341, 2355], [74, 2356, 2384], [75, 2385, 2408], [76, 2409, 2410],
+      [77, 2411, 2460], [78, 2461, 2509], [79, 2510, 2542], [80, 2543, 2561],
+      [81, 2562, 2579], [82, 2580, 2607], [83, 2608, 2679], [84, 2680, 2731],
+      [85, 2732, 2920],
+    ];
+    for (const [v, lo, hi] of volRanges) {
+      if (num >= lo && num <= hi) {
+        return `T${String(v).padStart(2, '0')}n${String(num).padStart(4, '0')}${suf}`;
+      }
+    }
+    return undefined;
+  };
+
   for (const rec of DB23_HOBOGIRIN_CORPUS.records) {
     if (!rec.isEsotericCore) continue;
     const statusBadge = rec.sanskritStatus ? hbgStatusBadge[rec.sanskritStatus] || '' : '';
+    const canonCbetaId = canonicalizeTaishoId(rec.cbetaId) || canonicalizeTaishoId(rec.id);
     const translatorStr =
       rec.translators.length > 0
         ? rec.translators
@@ -384,7 +423,7 @@ function buildDb23Entries(): DharaniEntry[] {
             .join('；')
         : '法宝义林编目未署译者';
     const concParts = [
-      rec.cbetaId ? `Taishō ${rec.cbetaId}` : `Taishō ${rec.id}`,
+      canonCbetaId ? `Taishō ${canonCbetaId}` : `Taishō ${rec.id}`,
       rec.nanjoNo || '',
       rec.koryoNo || '',
       rec.manjiRef || '',
@@ -400,7 +439,7 @@ function buildDb23Entries(): DharaniEntry[] {
 
     const rawSnippet = cleanText(
       [
-        `【数字法宝义林 TEI P5】${rec.id} (${rec.cbetaId}) · ${titleCleanZh}`,
+        `【数字法宝义林 TEI P5】${rec.id} (${canonCbetaId || rec.cbetaId}) · ${titleCleanZh}`,
         rec.titleJaLatn ? `日文读音：${rec.titleJaLatn}` : '',
         rec.titleZhLatn ? `汉语拼音：${rec.titleZhLatn}` : '',
         rec.sanskritTitleClean
@@ -422,12 +461,12 @@ function buildDb23Entries(): DharaniEntry[] {
       titleSanskritIast,
       titleEnglish: cleanText(titleEn),
       categoryId: 'global-12db-canon',
-      taishoNo: rec.cbetaId || rec.id,
+      taishoNo: canonCbetaId || rec.cbetaId || rec.id,
       translatorZh: cleanText(translatorStr),
       sutraSourceZh: `数字《法宝义林》(Digital Hōbōgirin TEI P5 · ${rec.id})`,
       deityZh: rec.isDharani ? '陀罗尼与密教经典书目权威对勘' : '大正藏密教/悉昙典籍权威对勘',
       meritsAndSummaryZh: cleanText(
-        `法国远东学院与东京大学数字《法宝义林》TEI P5 权威规范档（${rec.id} / ${rec.cbetaId}）${statusBadge ? `，${statusBadge}` : ''}；完整收录汉译题名、日/汉读音、译者年代及 ${concParts.join(' / ')} 多藏编号对勘。`
+        `法国远东学院与东京大学数字《法宝义林》TEI P5 权威规范档（${rec.id} / ${canonCbetaId || rec.cbetaId}）${statusBadge ? `，${statusBadge}` : ''}；完整收录汉译题名、日/汉读音、译者年代及 ${concParts.join(' / ')} 多藏编号对勘。`
       ),
       recitationTipsZh:
         '本条目为《法宝义林》汉-日-法-梵书目规范档（CC BY-SA 4.0），所载梵题多属学术拟构（±/*），严格不作陀罗尼真言诵持行。',
@@ -435,12 +474,12 @@ function buildDb23Entries(): DharaniEntry[] {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db23_sat_iconography_hbg',
         databaseBadgeZh: 'DB23 · 数字法宝义林 TEI 规范档',
-        cbetaId: rec.cbetaId || undefined,
+        cbetaId: canonCbetaId,
         cbetaOnlineUrl: `https://tripitaka.l.u-tokyo.ac.jp/hbgrn/Scriptures#${rec.id}`,
         gretilRawUrl: 'https://tripitaka.l.u-tokyo.ac.jp/hbgrn/hobotei.xml',
         editionCitation: `Digital Hōbōgirin TEI P5 (${rec.id}), Demiéville / Durt / SAT, CC BY-SA 4.0`,
         manuscriptNotesZh: cleanText(
-          `${statusBadge || '【法宝义林权威编目】'} 对照：${concParts.join(' · ')}；全库共 3,018 条主 <bibl> 规范记录（已剔除 <person> 内 4,060 条重复引用并解析 <choice><corr> 校改字）。`
+          `${statusBadge || '【法宝义林权威编目】'} 对照：${concParts.join(' · ')}；全库共 3,018 条主文献规范记录（已剔除人名节点内 4,060 条重复引用并解析 TEI 校改异文）。`
         ),
         rawSnippet: rawSnippet.slice(0, 1400),
       },
@@ -832,6 +871,7 @@ function buildDb24Entries(): DharaniEntry[] {
 
   // 6. F11b-4: Toyo Bunko ERNEST WEKO3 Institutional Repository
   for (const rec of DB24_JP_IIIF_MANUSCRIPTS_CORPUS.toyoBunkoRepoRecords) {
+    const safePdfUrl = rec.pdfUrl ? rec.pdfUrl.replace(/ /g, '%20') : undefined;
     entries.push({
       id: `db24-tb-repo-${rec.recordId}`,
       titleZh: cleanText(`${rec.titleJa}（东洋文库 ERNEST）`),
@@ -843,7 +883,7 @@ function buildDb24Entries(): DharaniEntry[] {
       sutraSourceZh: '东洋文库 ERNEST 开放获取学术库（WEKO3 / OAI-PMH）',
       deityZh: '梵文写本编目与悉昙/藏经研究文献',
       meritsAndSummaryZh: cleanText(
-        `东洋文库 ERNEST 学术机构库（WEKO3）收录佛典/梵文写本/悉昙研究文献《${rec.titleJa}》${rec.creators.length ? `（著者：${rec.creators.join('、')}）` : ''}${rec.pdfUrl ? '，附官方开放 PDF 链接' : ''}。`
+        `东洋文库 ERNEST 学术机构库（WEKO3）收录佛典/梵文写本/悉昙研究文献《${rec.titleJa}》${rec.creators.length ? `（著者：${rec.creators.join('、')}）` : ''}${safePdfUrl ? '，附官方开放 PDF 链接' : ''}。`
       ),
       recitationTipsZh: '本条目为学术编目与开放论文档案，无拟构梵文诵持行。',
       provenance: {
@@ -851,15 +891,15 @@ function buildDb24Entries(): DharaniEntry[] {
         databaseId: 'db24_jp_iiif_manuscripts',
         databaseBadgeZh: 'DB24 · 东洋文库 ERNEST 机构库',
         cbetaOnlineUrl: rec.recordUrl,
-        gretilRawUrl: rec.pdfUrl,
+        gretilRawUrl: safePdfUrl,
         editionCitation: `Toyo Bunko ERNEST WEKO3 record #${rec.recordId}${rec.oaiId ? ` (${rec.oaiId})` : ''}`,
         manuscriptNotesZh: cleanText(
-          [rec.oaiId ? `OAI-PMH: ${rec.oaiId}` : '', rec.citation || '', rec.pdfUrl ? `PDF: ${rec.pdfUrl}` : '']
+          [rec.oaiId ? `OAI-PMH: ${rec.oaiId}` : '', rec.citation || '', safePdfUrl ? `PDF: ${safePdfUrl}` : '']
             .filter(Boolean)
             .join('；')
         ),
         rawSnippet: cleanText(
-          `${rec.titleJa}${rec.titleEn ? `\n${rec.titleEn}` : ''}\nCreators: ${rec.creators.join(', ')}\nURL: ${rec.recordUrl}${rec.pdfUrl ? `\nPDF: ${rec.pdfUrl}` : ''}`
+          `${rec.titleJa}${rec.titleEn ? `\n${rec.titleEn}` : ''}\nCreators: ${rec.creators.join(', ')}\nURL: ${rec.recordUrl}${safePdfUrl ? `\nPDF: ${safePdfUrl}` : ''}`
         ),
       },
       verses: [],
@@ -1018,7 +1058,19 @@ function buildDb25Entries(): DharaniEntry[] {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db25_koryo_tripitaka',
         databaseBadgeZh: `DB25 · 高丽大藏经 ${rec.kId}`,
-        cbetaId: primaryTaisho || undefined,
+        cbetaId: primaryTaisho
+          ? (/^T\d{2}n\d{4}[A-Za-z]?$/.test(primaryTaisho)
+              ? primaryTaisho
+              : primaryTaisho === 'T1967'
+                ? 'T47n1967'
+                : primaryTaisho === 'T1683'
+                  ? 'T32n1683'
+                  : primaryTaisho === 'T1665'
+                    ? 'T32n1665'
+                    : primaryTaisho === 'T1658'
+                      ? 'T32n1658'
+                      : undefined)
+          : undefined,
         cbetaOnlineUrl: rec.kabcViewUrl,
         gretilRawUrl: rec.woodblockViewerUrl,
         editionCitation: `Tripitaka Koreana (Dongguk KABC ${rec.kId}${primaryTaisho ? ` = ${primaryTaisho}` : ''}; Lancaster Catalogue ${rec.lancasterUrl})`,

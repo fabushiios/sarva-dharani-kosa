@@ -10,15 +10,11 @@ import {
   inputToSlp1,
   slp1ToDevanagari,
   slp1ToIast,
-  slp1ToIpa,
   slp1ToSiddhamUnicode,
 } from '../core/transliterator';
-import {
-  computeSyllableAcousticProfile,
-  sanskritAudioEngine,
-  speakSanskrit,
-  stopSpeaking,
-} from '../services/sanskritAudioEngine';
+import { iastToIpa as canonicalIastToIpa } from '../core/sanskrit/transliterator';
+import { computeSyllableAcousticProfile } from '../services/sanskritAudioEngine';
+import { sanskritAudioEngine as primaryAudioEngine } from '../services/audio/sanskritAudioEngine';
 import { AuthoritativeSourceModal } from './AuthoritativeSourceModal';
 import {
   analyzeSanskritWord,
@@ -102,7 +98,7 @@ export function MultiScriptDharaniReader() {
       slp1: slp,
       devanagari: slp1ToDevanagari(slp),
       siddham: slp1ToSiddhamUnicode(slp),
-      ipa: slp1ToIpa(slp),
+      ipa: canonicalIastToIpa(slp1ToIast(slp)),
     };
   }, [ewtsInput]);
 
@@ -214,21 +210,14 @@ export function MultiScriptDharaniReader() {
             <button
               type="button"
               className="primary-btn"
-              onClick={() => void sanskritAudioEngine.speakText(phoneticsInput)}
+              onClick={() => void primaryAudioEngine.playSingleSyllable(phoneticsInput)}
             >
-              🔊 48kHz 梵文神經模型吟誦 (/api/tts)
+              🔊 48kHz 梵文神經模型吟誦
             </button>
             <button
               type="button"
               className="pill-btn"
-              onClick={() => speakSanskrit(phoneticsInput, { mode: 'synth' })}
-            >
-              播放 136.1 Hz 梵音合成 (Speak Sanskrit)
-            </button>
-            <button
-              type="button"
-              className="pill-btn"
-              onClick={() => stopSpeaking()}
+              onClick={() => primaryAudioEngine.stop()}
             >
               停止 (Stop)
             </button>
@@ -344,7 +333,7 @@ export function MultiScriptDharaniReader() {
                 type="button"
                 className="syllable-card"
                 onClick={() => {
-                  void sanskritAudioEngine.playSyllable(syl.rawIast || syl.slp1);
+                  void primaryAudioEngine.playSingleSyllable(syl.rawIast || syl.slp1);
                 }}
               >
                 <div className="siddham-script">{syl.siddhamUnicode}</div>
@@ -447,7 +436,7 @@ export function MultiScriptDharaniReader() {
                 type="button"
                 className="primary-btn"
                 onClick={() =>
-                  void sanskritAudioEngine.speakText(
+                  void primaryAudioEngine.playSingleSyllable(
                     selectedDharani.verses.map((v) => v.iast).join(' ')
                   )
                 }
@@ -457,14 +446,9 @@ export function MultiScriptDharaniReader() {
               <button
                 type="button"
                 className="pill-btn"
-                onClick={() =>
-                  speakSanskrit(
-                    selectedDharani.verses.map((v) => v.iast).join(' '),
-                    { mode: 'synth' }
-                  )
-                }
+                onClick={() => primaryAudioEngine.stop()}
               >
-                播放全咒梵音 (136.1 Hz)
+                ⏹ 停止
               </button>
             </div>
           </div>
@@ -499,7 +483,7 @@ export function MultiScriptDharaniReader() {
                     <button
                       type="button"
                       className="chip-btn"
-                      onClick={() => void sanskritAudioEngine.speakText(v.iast)}
+                      onClick={() => void primaryAudioEngine.playSingleSyllable(v.iast)}
                     >
                       🔊 48kHz 本頌發音
                     </button>

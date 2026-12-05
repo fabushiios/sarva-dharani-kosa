@@ -123,30 +123,49 @@ function getCandidateApiBases(customBaseUrl = ''): string[] {
 }
 
 let qaKeepAliveStarted = false;
+let qaKeepAliveCustomBase = '';
 
 export function startBuddhistQaKeepAliveBeacon(customBaseUrl = ''): void {
+  qaKeepAliveCustomBase = customBaseUrl;
   if (qaKeepAliveStarted || typeof window === 'undefined' || typeof fetch === 'undefined') {
     return;
   }
   qaKeepAliveStarted = true;
 
-  const fire = () => {
+  const fire = async () => {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+      return;
+    }
     const ts = Date.now();
-    for (const base of getCandidateApiBases(customBaseUrl)) {
-      void fetch(`${base}/api/qa/health?keepalive=${ts}`, {
-        method: 'GET',
-        mode: 'cors',
-        cache: 'no-store',
-      }).catch(() => {});
+    // Ping candidates sequentially and stop once the primary same-origin /qa-api proxy responds,
+    // avoiding noisy blocked direct *.hf.space console errors in mainland China.
+    for (const base of getCandidateApiBases(qaKeepAliveCustomBase)) {
+      try {
+        const resp = await fetch(`${base}/api/qa/health?keepalive=${ts}`, {
+          method: 'GET',
+          mode: 'cors',
+          cache: 'no-store',
+        });
+        if (resp.ok) {
+          return;
+        }
+      } catch {
+        // try next candidate
+      }
     }
   };
 
-  setTimeout(fire, 500);
+  const bootTimer = setTimeout(() => {
+    void fire().catch(() => {});
+  }, 500);
+  if (typeof (bootTimer as unknown as { unref?: () => void })?.unref === 'function') {
+    (bootTimer as unknown as { unref: () => void }).unref();
+  }
   const timer = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;
     }
-    fire();
+    void fire().catch(() => {});
   }, 20 * 60 * 1000);
 
   if (typeof (timer as unknown as { unref?: () => void })?.unref === 'function') {
@@ -160,16 +179,20 @@ export async function checkBuddhistQaHealth(customBaseUrl = ''): Promise<QaSpace
 
   for (const base of bases) {
     const t0 = Date.now();
+    let timer: ReturnType<typeof setTimeout> | null = null;
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8500);
+      timer = setTimeout(() => controller.abort(), 8500);
       const resp = await fetch(`${base}/api/qa/health?t=${t0}`, {
         method: 'GET',
         mode: 'cors',
         cache: 'no-store',
         signal: controller.signal,
       });
-      clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
       if (!resp.ok) {
         lastError = `HTTP ${resp.status}`;
         continue;
@@ -196,6 +219,8 @@ export async function checkBuddhistQaHealth(customBaseUrl = ''): Promise<QaSpace
       }
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -215,7 +240,7 @@ function buildLocalCorpusFallbackAnswer(
 ): string {
   const lines: string[] = [];
   lines.push(
-    '【提示】远端 Hugging Face 微调佛经模型推理服务尚未完成首次部署或正在唤醒。已先为您从本网站数据库（CBETA 27 部类全藏经 + 全球 12 大国际梵典库）完成实时检索：'
+    '【提示】远端 Hugging Face 微调佛经模型推理服务当前正在冷启动唤醒或暂时不可达。已先为您从本网站数据库（CBETA 全藏经与全球多语种权威梵典库）完成实时检索：'
   );
   lines.push('');
 
@@ -236,11 +261,11 @@ function buildLocalCorpusFallbackAnswer(
     });
     lines.push('');
     lines.push(
-      '点击下方任意引用卡片的「在阅读器中打开」即可直看原卷全文。运行 `npm run deploy:qa-hf` 将 `hf-buddhist-qa-space/` 部署到 Hugging Face Spaces 后，即可开启 `buddhist-nlp/mitra-qwen35-it` 佛经大模型的流式义理深度解答。'
+      '点击下方任意引用卡片的「在阅读器中打开」即可直看原卷全文；请稍候片刻重试或点击右上角刷新状态以重新连接 `buddhist-nlp/mitra-qwen35-it` 佛经大模型。'
     );
   } else {
     lines.push(
-      `未在当前本地分片中直接命中「${question}」。您可以尝试输入具体经名（如《金刚经》《心经》《大悲咒》）、经号（如 T08n0235、F28n1071）或梵文词根，或在右上角「HF API 配置」中填写已部署的 Hugging Face Space。`
+      `未在当前本地分片中直接命中「${question}」。您可以尝试输入具体经名（如《金刚经》《心经》《大悲咒》）、经号（如 T08n0235、F28n1071）或梵文词根，或在右上角「HF API 配置」中填写自定义 Hugging Face Space 地址。`
     );
   }
   return lines.join('\n');
@@ -254,12 +279,55 @@ export interface StreamBuddhistQaParams {
   customApiBaseUrl?: string;
   signal?: AbortSignal;
   onToken: (delta: string, fullSoFar: string) => void;
-  onMeta?: (modelId: string) => void;
+  onMeta?: (modelId: string, citations?: RagRetrievedPassage[]) => void;
+  onCitations?: (citations: RagRetrievedPassage[]) => void;
+}
+
+class QaRemoteStreamError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QaRemoteStreamError';
+  }
+}
+
+function normalizeServerCitations(raw: unknown): RagRetrievedPassage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RagRetrievedPassage[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+    const snippet = typeof rec.snippet === 'string' ? rec.snippet.trim() : '';
+    if (!title && !snippet) continue;
+    const sourceKindRaw = typeof rec.sourceKind === 'string' ? rec.sourceKind : 'kosa-entry';
+    const sourceKind: RagRetrievedPassage['sourceKind'] =
+      sourceKindRaw === 'active-reader' || sourceKindRaw === 'canon-scripture'
+        ? sourceKindRaw
+        : 'kosa-entry';
+    out.push({
+      id: `srv-cit-${i}-${String(rec.canonId || rec.entryId || i)}`,
+      sourceKind,
+      entryId: typeof rec.entryId === 'string' ? rec.entryId : undefined,
+      canonId: typeof rec.canonId === 'string' ? rec.canonId : undefined,
+      title: title || String(rec.canonId || '原典引用'),
+      badge: typeof rec.badge === 'string' && rec.badge ? rec.badge : '网站原典库',
+      translator: typeof rec.translator === 'string' ? rec.translator : '',
+      snippet,
+      url: typeof rec.url === 'string' ? rec.url : undefined,
+    });
+  }
+  return out;
 }
 
 export async function streamBuddhistQaChat(
   params: StreamBuddhistQaParams
-): Promise<{ content: string; model: string; isOfflineFallback: boolean }> {
+): Promise<{
+  content: string;
+  model: string;
+  isOfflineFallback: boolean;
+  serverCitations?: RagRetrievedPassage[];
+}> {
   const {
     history,
     passages,
@@ -269,6 +337,7 @@ export async function streamBuddhistQaChat(
     signal,
     onToken,
     onMeta,
+    onCitations,
   } = params;
 
   const bases = getCandidateApiBases(customApiBaseUrl);
@@ -281,6 +350,8 @@ export async function streamBuddhistQaChat(
     snippet: p.snippet,
     url: p.url || '',
   }));
+
+  let lastRemoteStreamError: Error | null = null;
 
   for (const base of bases) {
     try {
@@ -309,15 +380,24 @@ export async function streamBuddhistQaChat(
       if (ct.includes('text/html')) continue;
 
       if (ct.includes('application/json')) {
-        const json = (await resp.json()) as { answer?: string; model?: string };
+        const json = (await resp.json()) as {
+          answer?: string;
+          model?: string;
+          citations?: unknown;
+        };
         const ans = (json.answer || '').trim();
+        const serverCitations = normalizeServerCitations(json.citations);
         if (ans) {
-          onMeta?.(json.model || 'buddhist-nlp/mitra-qwen35-it');
+          onMeta?.(json.model || 'buddhist-nlp/mitra-qwen35-it', serverCitations);
+          if (serverCitations.length > 0) {
+            onCitations?.(serverCitations);
+          }
           onToken(ans, ans);
           return {
             content: ans,
             model: json.model || 'buddhist-nlp/mitra-qwen35-it',
             isOfflineFallback: false,
+            ...(serverCitations.length > 0 ? { serverCitations } : {}),
           };
         }
         continue;
@@ -330,41 +410,63 @@ export async function streamBuddhistQaChat(
       let buffer = '';
       let accumulated = '';
       let activeModel = 'buddhist-nlp/mitra-qwen35-it';
+      let serverCitations: RagRetrievedPassage[] = [];
+
+      const processRawEventBlock = (rawEv: string) => {
+        for (const line of rawEv.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const dataStr = trimmed.slice(5).trim();
+          if (!dataStr || dataStr === '[DONE]') continue;
+          let ev: {
+            type?: string;
+            model?: string;
+            content?: string;
+            error?: string;
+            citations?: unknown;
+          };
+          try {
+            ev = JSON.parse(dataStr);
+          } catch {
+            // Ignore malformed or partial JSON frame
+            continue;
+          }
+          if (ev.type === 'meta') {
+            if (ev.model) {
+              activeModel = ev.model;
+            }
+            const parsedCitations = normalizeServerCitations(ev.citations);
+            if (parsedCitations.length > 0) {
+              serverCitations = parsedCitations;
+              onCitations?.(parsedCitations);
+            }
+            onMeta?.(activeModel, serverCitations.length > 0 ? serverCitations : undefined);
+          } else if (ev.type === 'delta' && ev.content) {
+            accumulated += ev.content;
+            onToken(ev.content, accumulated);
+          } else if (ev.type === 'error' && ev.error) {
+            throw new QaRemoteStreamError(ev.error);
+          }
+        }
+      };
 
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-
-        for (const rawEv of events) {
-          for (const line of rawEv.split('\n')) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith('data:')) continue;
-            const dataStr = trimmed.slice(5).trim();
-            if (!dataStr || dataStr === '[DONE]') continue;
-            try {
-              const ev = JSON.parse(dataStr) as {
-                type?: string;
-                model?: string;
-                content?: string;
-                error?: string;
-              };
-              if (ev.type === 'meta' && ev.model) {
-                activeModel = ev.model;
-                onMeta?.(activeModel);
-              } else if (ev.type === 'delta' && ev.content) {
-                accumulated += ev.content;
-                onToken(ev.content, accumulated);
-              } else if (ev.type === 'error' && ev.error) {
-                throw new Error(ev.error);
-              }
-            } catch {
-              // ignore partial frame
-            }
-          }
+        if (done) {
+          buffer += decoder.decode();
+          break;
         }
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() || '';
+        for (const rawEv of events) {
+          processRawEventBlock(rawEv);
+        }
+      }
+
+      // Flush any trailing SSE frame that ended at EOF without a final blank line
+      if (buffer.trim()) {
+        processRawEventBlock(buffer);
       }
 
       if (accumulated.trim()) {
@@ -372,13 +474,22 @@ export async function streamBuddhistQaChat(
           content: accumulated.trim(),
           model: activeModel,
           isOfflineFallback: false,
+          ...(serverCitations.length > 0 ? { serverCitations } : {}),
         };
       }
     } catch (err) {
       if (signal?.aborted) {
         throw err;
       }
+      if (err instanceof QaRemoteStreamError) {
+        lastRemoteStreamError = err;
+        break;
+      }
     }
+  }
+
+  if (lastRemoteStreamError) {
+    throw lastRemoteStreamError;
   }
 
   const latestUserQuestion =

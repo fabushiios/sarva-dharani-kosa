@@ -95,6 +95,7 @@ export interface PlaybackState {
   isPlaying: boolean;
   isLoadingAudio?: boolean;
   autoplayBlocked?: boolean;
+  error?: string | null;
   currentVerseIndex: number | null;
   currentSyllableIndex: number | null;
   currentSyllableInfo: SyllableAnalysis | null;
@@ -287,6 +288,7 @@ class SanskritAudioEngine {
   private activeSourceNode: AudioBufferSourceNode | null = null;
   private scheduledStreamingSources: Set<AudioBufferSourceNode> = new Set();
   private activeSingleSyllableSource: AudioBufferSourceNode | null = null;
+  private singleSyllableAbortController: AbortController | null = null;
   private singleSyllableRequestId = 0;
   private singleSyllableCache: Map<string, AudioBuffer> = new Map();
   private rafId: number | null = null;
@@ -296,9 +298,13 @@ class SanskritAudioEngine {
   private lastPrewarmSignature = '';
   private pendingPrewarmVerses: DharaniVerse[] = [];
   private droneGainNode: GainNode | null = null;
+  private droneSubGains: GainNode[] = [];
   private droneOscillators: OscillatorNode[] = [];
   private neuralVerseCache: Map<string, CachedNeuralVerse> = new Map();
-  private neuralInflightRequests: Map<string, Promise<CachedNeuralVerse>> = new Map();
+  private neuralInflightRequests: Map<
+    string,
+    { promise: Promise<CachedNeuralVerse>; signal?: AbortSignal }
+  > = new Map();
   private exportedPcmCache: Map<
     string,
     {
@@ -320,6 +326,19 @@ class SanskritAudioEngine {
       sendHfKeepAliveBeacon();
       this.probeBackendHealth();
     }
+  }
+
+  private isStaticHfHost(): boolean {
+    if (typeof window === 'undefined') return false;
+    const host = (window.location?.hostname || '').toLowerCase();
+    return host.endsWith('.static.hf.space');
+  }
+
+  private isCloudflareProxyEligibleOrigin(): boolean {
+    if (typeof window === 'undefined') return false;
+    const host = (window.location?.hostname || '').toLowerCase();
+    if (!host) return false;
+    return !this.isStaticHfHost() && host !== 'localhost' && host !== '127.0.0.1';
   }
 
   /**
@@ -373,6 +392,7 @@ class SanskritAudioEngine {
     isPlaying: false,
     isLoadingAudio: false,
     autoplayBlocked: false,
+    error: null,
     currentVerseIndex: null,
     currentSyllableIndex: null,
     currentSyllableInfo: null,
@@ -397,6 +417,8 @@ class SanskritAudioEngine {
     const isLocalHost =
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const canProbeSameOriginProxy =
+      isLocalHost || Boolean(TTS_API_BASE_URL) || this.isCloudflareProxyEligibleOrigin();
 
     // Note: We intentionally do NOT eagerly download/compile the ~380 MB ONNX Runtime Web
     // WASM model on passive page load. Readers who only browse text pay 0 MB WASM RAM,
@@ -404,12 +426,12 @@ class SanskritAudioEngine {
     // desktop clients warm up local ONNX in the background on first audio interaction.
 
     const probeLocalPromise = (async () => {
-      if (!isLocalHost && !TTS_API_BASE_URL) {
+      if (!canProbeSameOriginProxy) {
         return false;
       }
       try {
         const ctrl = new AbortController();
-        const timeoutId = setTimeout(() => ctrl.abort(), 1400);
+        const timeoutId = setTimeout(() => ctrl.abort(), isLocalHost ? 1400 : 4500);
         let res: Response;
         try {
           res = await fetch(AUDIO_API_ENDPOINTS.health, { signal: ctrl.signal });
@@ -427,14 +449,14 @@ class SanskritAudioEngine {
           }
         }
       } catch {
-        // Local FastAPI server not running
+        // Local FastAPI / Cloudflare /api proxy not reachable
       }
       return false;
     })();
 
     const probeHfCloudPromise = (async () => {
-      if (!HF_TTS_API_BASE_URL) {
-        return false;
+      if (!HF_TTS_API_BASE_URL || this.isCloudflareProxyEligibleOrigin()) {
+        return true;
       }
       try {
         const ctrl = new AbortController();
@@ -461,7 +483,7 @@ class SanskritAudioEngine {
 
     const [localOk, hfOk] = await Promise.all([probeLocalPromise, probeHfCloudPromise]);
     this.pythonBackendAvailable = localOk;
-    this.hfCloudApiAvailable = hfOk;
+    this.hfCloudApiAvailable = localOk || hfOk;
     this.healthProbed = true;
     this.state.backendOnline = true;
     this.notify();
@@ -492,8 +514,15 @@ class SanskritAudioEngine {
     if (!this.audioCtx) {
       const AudioCtx =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.audioCtx = new AudioCtx({ sampleRate: SAMPLE_RATE });
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) {
+        throw new Error('Web Audio API unavailable');
+      }
+      try {
+        this.audioCtx = new AudioCtx({ sampleRate: SAMPLE_RATE });
+      } catch {
+        this.audioCtx = new AudioCtx();
+      }
     }
     if (this.audioCtx.state === 'suspended') {
       try {
@@ -761,6 +790,7 @@ class SanskritAudioEngine {
     ];
 
     const oscs: OscillatorNode[] = [];
+    const subGains: GainNode[] = [];
     for (const f of freqs) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
@@ -771,9 +801,11 @@ class SanskritAudioEngine {
       g.connect(masterGain);
       osc.start();
       oscs.push(osc);
+      subGains.push(g);
     }
 
     this.droneGainNode = masterGain;
+    this.droneSubGains = subGains;
     this.droneOscillators = oscs;
     this.state.omDroneActive = true;
     this.notify();
@@ -781,13 +813,17 @@ class SanskritAudioEngine {
   }
 
   public stopOmDrone() {
-    if (this.droneGainNode && this.audioCtx) {
+    const masterGainToDisconnect = this.droneGainNode;
+    const subGainsToDisconnect = [...this.droneSubGains];
+    const oscsToStop = [...this.droneOscillators];
+
+    if (masterGainToDisconnect && this.audioCtx) {
       try {
-        this.droneGainNode.gain.setValueAtTime(
-          Math.max(0.001, this.droneGainNode.gain.value),
+        masterGainToDisconnect.gain.setValueAtTime(
+          Math.max(0.001, masterGainToDisconnect.gain.value),
           this.audioCtx.currentTime
         );
-        this.droneGainNode.gain.exponentialRampToValueAtTime(
+        masterGainToDisconnect.gain.exponentialRampToValueAtTime(
           0.0001,
           this.audioCtx.currentTime + 0.25
         );
@@ -795,7 +831,6 @@ class SanskritAudioEngine {
         // ignore
       }
     }
-    const oscsToStop = [...this.droneOscillators];
     setTimeout(() => {
       for (const osc of oscsToStop) {
         try {
@@ -805,16 +840,36 @@ class SanskritAudioEngine {
           // ignore
         }
       }
+      for (const g of subGainsToDisconnect) {
+        try {
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      }
+      if (masterGainToDisconnect) {
+        try {
+          masterGainToDisconnect.disconnect();
+        } catch {
+          // ignore
+        }
+      }
     }, 260);
     this.droneOscillators = [];
+    this.droneSubGains = [];
     this.droneGainNode = null;
     this.state.omDroneActive = false;
     this.notify();
   }
 
   private stopSingleSyllableSource() {
+    if (this.singleSyllableAbortController) {
+      this.singleSyllableAbortController.abort();
+      this.singleSyllableAbortController = null;
+    }
     if (this.activeSingleSyllableSource) {
       try {
+        this.activeSingleSyllableSource.onended = null;
         this.activeSingleSyllableSource.stop();
         this.activeSingleSyllableSource.disconnect();
       } catch {
@@ -831,6 +886,12 @@ class SanskritAudioEngine {
     src.connect(ctx.destination);
     this.activeSingleSyllableSource = src;
     src.onended = () => {
+      src.onended = null;
+      try {
+        src.disconnect();
+      } catch {
+        // ignore
+      }
       if (this.activeSingleSyllableSource === src) {
         this.activeSingleSyllableSource = null;
       }
@@ -846,7 +907,7 @@ class SanskritAudioEngine {
     this.singleSyllableCache.set(key, buffer);
   }
 
-  public stop() {
+  public stop(preserveError: string | null = null) {
     this.clearAutoplayUnlockListener();
     this.singleSyllableRequestId++;
     this.stopSingleSyllableSource();
@@ -856,6 +917,7 @@ class SanskritAudioEngine {
     }
     if (this.activeSourceNode) {
       try {
+        this.activeSourceNode.onended = null;
         this.activeSourceNode.stop();
         this.activeSourceNode.disconnect();
       } catch {
@@ -866,6 +928,7 @@ class SanskritAudioEngine {
     if (this.scheduledStreamingSources.size > 0) {
       for (const src of this.scheduledStreamingSources) {
         try {
+          src.onended = null;
           src.stop();
           src.disconnect();
         } catch {
@@ -884,6 +947,7 @@ class SanskritAudioEngine {
     this.state.isPlaying = false;
     this.state.isLoadingAudio = false;
     this.state.autoplayBlocked = false;
+    this.state.error = preserveError;
     this.state.currentVerseIndex = null;
     this.state.currentSyllableIndex = null;
     this.state.currentSyllableInfo = null;
@@ -913,6 +977,7 @@ class SanskritAudioEngine {
       isStreamingSegment?: boolean;
       segIndex?: number;
       segCount?: number;
+      voiceOverride?: SanskritVoiceGender;
     }
   ): { buffer: AudioBuffer; durationSec: number } {
     const dryBuf = this.materializeAudioBuffer(ctx, entry);
@@ -927,21 +992,23 @@ class SanskritAudioEngine {
     }
 
     const dryPcm = dryBuf.getChannelData(0);
+    const bufSampleRate = dryBuf.sampleRate || SAMPLE_RATE;
+    const effVoice = options?.voiceOverride ?? this.state.voice;
     const includeOpeningBell = isStreamingSeg ? (options?.segIndex ?? 0) === 0 : true;
     const isFinalSeg =
       !isStreamingSeg || (options?.segIndex ?? 0) >= Math.max(1, options?.segCount ?? 1) - 1;
-    const tailSec = isFinalSeg ? 0.22 : 0;
+    const tailSec = isFinalSeg ? 0.22 : 0.08;
 
     const rendered = renderNeuralResonanceStereoPcm(dryPcm, {
-      sampleRate: SAMPLE_RATE,
-      voice: this.state.voice,
+      sampleRate: bufSampleRate,
+      voice: effVoice,
       variant,
       timings: entry.timings,
       includeOpeningBell,
       tailSec,
     });
 
-    const stereoBuf = ctx.createBuffer(2, Math.max(480, rendered.left.length), SAMPLE_RATE);
+    const stereoBuf = ctx.createBuffer(2, Math.max(480, rendered.left.length), bufSampleRate);
     stereoBuf.getChannelData(0).set(rendered.left);
     stereoBuf.getChannelData(1).set(rendered.right);
 
@@ -958,23 +1025,25 @@ class SanskritAudioEngine {
   private renderSingleSyllableModeBuffer(
     ctx: AudioContext,
     dryBuf: AudioBuffer,
-    syllables: SyllableAnalysis[]
+    syllables: SyllableAnalysis[],
+    voiceOverride?: SanskritVoiceGender
   ): AudioBuffer {
     const variant = getNeuralResonanceVariant(this.state.mode);
     if (!variant) {
       return dryBuf;
     }
     const dryPcm = dryBuf.getChannelData(0);
+    const bufSampleRate = dryBuf.sampleRate || SAMPLE_RATE;
     const timings = this.buildProportionalTimings(syllables, dryBuf.duration);
     const rendered = renderNeuralResonanceStereoPcm(dryPcm, {
-      sampleRate: SAMPLE_RATE,
-      voice: this.state.voice,
+      sampleRate: bufSampleRate,
+      voice: voiceOverride ?? this.state.voice,
       variant,
       timings,
       includeOpeningBell: false,
       tailSec: 0.14,
     });
-    const stereoBuf = ctx.createBuffer(2, Math.max(480, rendered.left.length), SAMPLE_RATE);
+    const stereoBuf = ctx.createBuffer(2, Math.max(480, rendered.left.length), bufSampleRate);
     stereoBuf.getChannelData(0).set(rendered.left);
     stereoBuf.getChannelData(1).set(rendered.right);
     return stereoBuf;
@@ -1175,7 +1244,10 @@ class SanskritAudioEngine {
     isLocal: boolean;
   }> {
     const list: Array<{ tts: string; syllable: string; isLocal: boolean }> = [];
-    if (this.pythonBackendAvailable) {
+    const preferSameOriginProxy =
+      this.pythonBackendAvailable ||
+      (!this.healthProbed && this.isCloudflareProxyEligibleOrigin());
+    if (preferSameOriginProxy) {
       list.push({
         tts: AUDIO_API_ENDPOINTS.tts,
         syllable: AUDIO_API_ENDPOINTS.syllable,
@@ -1235,7 +1307,9 @@ class SanskritAudioEngine {
         if (res.ok && ct.includes('application/json')) {
           const json = (await res.json()) as Record<string, unknown>;
           if (typeof json.audioBase64Wav === 'string' && json.audioBase64Wav.length > 100) {
-            if (!ep.isLocal) {
+            if (ep.isLocal) {
+              this.pythonBackendAvailable = true;
+            } else {
               this.hfCloudApiAvailable = true;
             }
             return json;
@@ -1267,13 +1341,34 @@ class SanskritAudioEngine {
     ctx: AudioContext,
     sylIast: string,
     voice: SanskritVoiceGender,
-    rate: number
+    rate: number,
+    signal?: AbortSignal,
+    timeoutMs = 15_000
   ): Promise<{ buffer: AudioBuffer; model: string } | null> {
     const endpoints = this.getOrderedNeuralApiEndpoints();
     for (const ep of endpoints) {
+      const reqCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const onOuterAbort = () => reqCtrl?.abort();
+      if (signal && reqCtrl) {
+        if (signal.aborted) {
+          reqCtrl.abort();
+        } else {
+          signal.addEventListener('abort', onOuterAbort, { once: true });
+        }
+      }
+      const timeoutId =
+        reqCtrl && timeoutMs > 0
+          ? setTimeout(() => {
+              reqCtrl.abort();
+            }, timeoutMs)
+          : null;
+
       try {
         const url = `${ep.syllable}${encodeURIComponent(sylIast)}?voice=${voice}&rate=${rate}&format=wav`;
-        const res = await fetch(url, { mode: 'cors' });
+        const res = await fetch(url, {
+          mode: 'cors',
+          signal: reqCtrl ? reqCtrl.signal : signal,
+        });
         if (!res.ok) {
           if (ep.isLocal) this.pythonBackendAvailable = false;
           continue;
@@ -1298,16 +1393,18 @@ class SanskritAudioEngine {
         }
 
         if (wavArr && wavArr.byteLength > 44) {
-          if (!ep.isLocal) {
+          if (ep.isLocal) {
+            this.pythonBackendAvailable = true;
+          } else {
             this.hfCloudApiAvailable = true;
           }
           const fastWav = this.decode16BitPcmWavToFloat32(wavArr);
           if (fastWav) {
-            const trimmed = trimSilenceAndShiftTimings(fastWav.pcm, SAMPLE_RATE, []);
+            const trimmed = trimSilenceAndShiftTimings(fastWav.pcm, fastWav.sampleRate || SAMPLE_RATE, []);
             const outBuf = ctx.createBuffer(
               1,
               Math.max(480, trimmed.pcm.length),
-              SAMPLE_RATE
+              fastWav.sampleRate || SAMPLE_RATE
             );
             outBuf.getChannelData(0).set(trimmed.pcm);
             return { buffer: outBuf, model: apiModel };
@@ -1315,11 +1412,19 @@ class SanskritAudioEngine {
           const decoded = await ctx.decodeAudioData(wavArr.slice(0));
           return { buffer: decoded, model: apiModel };
         }
-      } catch {
+      } catch (err) {
+        if (signal?.aborted) throw err;
         if (ep.isLocal) {
           this.pythonBackendAvailable = false;
         } else {
           this.hfCloudApiAvailable = false;
+        }
+      } finally {
+        if (timeoutId !== null) {
+          clearTimeout(timeoutId);
+        }
+        if (signal && reqCtrl) {
+          signal.removeEventListener('abort', onOuterAbort);
         }
       }
     }
@@ -1340,6 +1445,13 @@ class SanskritAudioEngine {
 
     const reqId = ++this.singleSyllableRequestId;
     this.stopSingleSyllableSource();
+    if (this.state.error) {
+      this.state.error = null;
+      this.notify();
+    }
+
+    const singleCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    this.singleSyllableAbortController = singleCtrl;
 
     const prosody = analyzeSanskritProsody(cleanText);
     const syl =
@@ -1367,7 +1479,7 @@ class SanskritAudioEngine {
       return;
     }
 
-    if (this.state.mode === 'indic-devanagari-tts' && this.hasIndicVoice()) {
+    if (this.state.mode === 'indic-devanagari-tts') {
       this.speakUtteranceOnce(
         prosody.length > 1 ? iastToDevanagari(cleanText) : syl.devanagari,
         'hi-IN'
@@ -1375,9 +1487,24 @@ class SanskritAudioEngine {
       return;
     }
 
-    const ctx = this.getAudioContext();
+    let ctx: AudioContext;
+    try {
+      ctx = this.getAudioContext();
+    } catch {
+      this.state.error = '当前浏览器不支持 Web Audio 音频播放';
+      this.notify();
+      return;
+    }
+
     const voice = this.state.voice;
     const rate = this.state.rate;
+
+    const playSingleAfterResume = async (buf: AudioBuffer) => {
+      if (reqId !== this.singleSyllableRequestId) return;
+      await this.ensureAudioContextRunning(ctx, singleCtrl?.signal);
+      if (reqId !== this.singleSyllableRequestId) return;
+      this.playTrackedSingleSource(ctx, buf);
+    };
 
     if (isNeuralEngineMode(this.state.mode)) {
       const targetSyllaList = prosody.length > 0 ? prosody : [syl];
@@ -1385,15 +1512,15 @@ class SanskritAudioEngine {
       const singleKey = `${cleanText}|${voice}|${rate.toFixed(2)}|${this.state.mode}`;
       const cachedBuf = this.singleSyllableCache.get(singleKey);
       if (cachedBuf) {
-        this.playTrackedSingleSource(ctx, cachedBuf);
+        await playSingleAfterResume(cachedBuf);
         return;
       }
 
       const cachedDryBuf = this.singleSyllableCache.get(dryKey);
       if (cachedDryBuf) {
-        const modeBuf = this.renderSingleSyllableModeBuffer(ctx, cachedDryBuf, targetSyllaList);
+        const modeBuf = this.renderSingleSyllableModeBuffer(ctx, cachedDryBuf, targetSyllaList, voice);
         this.cacheSingleSyllableBuffer(singleKey, modeBuf);
-        this.playTrackedSingleSource(ctx, modeBuf);
+        await playSingleAfterResume(modeBuf);
         return;
       }
 
@@ -1412,14 +1539,22 @@ class SanskritAudioEngine {
       try {
         // Multi-syllable word/phrase: delegate to fetchNeuralVitsVerseBuffer (HF API first if !onnxReady, Worker ONNX if ready)
         if (prosody.length > 1) {
-          const neural = await this.fetchNeuralVitsVerseBuffer(ctx, cleanText, prosody);
+          const neural = await this.fetchNeuralVitsVerseBuffer(
+            ctx,
+            cleanText,
+            prosody,
+            singleCtrl?.signal,
+            'high',
+            rate,
+            voice
+          );
           if (reqId !== this.singleSyllableRequestId) return;
           this.state.activeModel = this.formatActiveNeuralModelLabel(neural.model, this.state.mode);
           const dryBuf = this.materializeAudioBuffer(ctx, neural);
           this.cacheSingleSyllableBuffer(dryKey, dryBuf);
-          const modeBuf = this.renderSingleSyllableModeBuffer(ctx, dryBuf, targetSyllaList);
+          const modeBuf = this.renderSingleSyllableModeBuffer(ctx, dryBuf, targetSyllaList, voice);
           this.cacheSingleSyllableBuffer(singleKey, modeBuf);
-          this.playTrackedSingleSource(ctx, modeBuf);
+          await playSingleAfterResume(modeBuf);
           return;
         }
 
@@ -1430,9 +1565,18 @@ class SanskritAudioEngine {
           ? `अ${rawDevaKey}`
           : rawDevaKey;
 
-        const preferApi = this.pythonBackendAvailable || !onnxReadyNow;
+        const preferApi =
+          this.pythonBackendAvailable ||
+          this.isCloudflareProxyEligibleOrigin() ||
+          !onnxReadyNow;
         if (preferApi) {
-          const apiOut = await this.requestNeuralSyllableBufferFromApi(ctx, apiQueryKey, voice, rate);
+          const apiOut = await this.requestNeuralSyllableBufferFromApi(
+            ctx,
+            apiQueryKey,
+            voice,
+            rate,
+            singleCtrl?.signal
+          );
           if (apiOut) {
             if (reqId !== this.singleSyllableRequestId) return;
             this.state.activeModel = this.formatActiveNeuralModelLabel(
@@ -1440,9 +1584,14 @@ class SanskritAudioEngine {
               this.state.mode
             );
             this.cacheSingleSyllableBuffer(dryKey, apiOut.buffer);
-            const modeBuf = this.renderSingleSyllableModeBuffer(ctx, apiOut.buffer, targetSyllaList);
+            const modeBuf = this.renderSingleSyllableModeBuffer(
+              ctx,
+              apiOut.buffer,
+              targetSyllaList,
+              voice
+            );
             this.cacheSingleSyllableBuffer(singleKey, modeBuf);
-            this.playTrackedSingleSource(ctx, modeBuf);
+            await playSingleAfterResume(modeBuf);
             return;
           }
         }
@@ -1453,7 +1602,8 @@ class SanskritAudioEngine {
           voice,
           rate,
           true,
-          'high'
+          'high',
+          singleCtrl?.signal
         );
         if (reqId !== this.singleSyllableRequestId) return;
         this.state.activeModel = this.formatActiveNeuralModelLabel(wasmOut.model, this.state.mode);
@@ -1465,11 +1615,14 @@ class SanskritAudioEngine {
         );
         outBuf.getChannelData(0).set(trimmedSingle.pcm);
         this.cacheSingleSyllableBuffer(dryKey, outBuf);
-        const modeBuf = this.renderSingleSyllableModeBuffer(ctx, outBuf, targetSyllaList);
+        const modeBuf = this.renderSingleSyllableModeBuffer(ctx, outBuf, targetSyllaList, voice);
         this.cacheSingleSyllableBuffer(singleKey, modeBuf);
-        this.playTrackedSingleSource(ctx, modeBuf);
+        await playSingleAfterResume(modeBuf);
         return;
       } catch {
+        if (singleCtrl?.signal.aborted || reqId !== this.singleSyllableRequestId) {
+          return;
+        }
         // If local ONNX failed unexpectedly, attempt cloud HF Neural API before giving up
         try {
           const fallbackDeva = /[\u0900-\u097F]/.test(cleanText)
@@ -1482,7 +1635,8 @@ class SanskritAudioEngine {
             ctx,
             fallbackApiKey,
             voice,
-            rate
+            rate,
+            singleCtrl?.signal
           );
           if (backupApi && reqId === this.singleSyllableRequestId) {
             this.state.activeModel = this.formatActiveNeuralModelLabel(
@@ -1493,16 +1647,26 @@ class SanskritAudioEngine {
             const modeBuf = this.renderSingleSyllableModeBuffer(
               ctx,
               backupApi.buffer,
-              targetSyllaList
+              targetSyllaList,
+              voice
             );
             this.cacheSingleSyllableBuffer(singleKey, modeBuf);
-            this.playTrackedSingleSource(ctx, modeBuf);
+            await playSingleAfterResume(modeBuf);
+          } else if (reqId === this.singleSyllableRequestId) {
+            this.state.error = '单音节神经发音暂不可用，请稍后重试';
+            this.notify();
           }
         } catch {
-          // Do not fall back to non-neural formant synthesizer in neural modes
+          if (reqId === this.singleSyllableRequestId && !singleCtrl?.signal.aborted) {
+            this.state.error = '单音节神经发音暂不可用，请稍后重试';
+            this.notify();
+          }
         }
       } finally {
-        if (showedLoading && !this.state.isPlaying) {
+        if (this.singleSyllableAbortController === singleCtrl) {
+          this.singleSyllableAbortController = null;
+        }
+        if (showedLoading && reqId === this.singleSyllableRequestId && !this.state.isPlaying) {
           this.state.isLoadingAudio = false;
           this.notify();
         }
@@ -1517,7 +1681,7 @@ class SanskritAudioEngine {
       1.0,
       false
     );
-    this.playTrackedSingleSource(ctx, audioBuffer);
+    await playSingleAfterResume(audioBuffer);
   }
 
   /**
@@ -1562,6 +1726,10 @@ class SanskritAudioEngine {
     const firstTarget = verses[startVerseArrayIdx];
     if (firstTarget && isNeuralEngineMode(this.state.mode)) {
       const firstKey = `${firstTarget.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+      const existingInflight = this.neuralInflightRequests.get(firstKey);
+      if (existingInflight?.signal?.aborted) {
+        this.neuralInflightRequests.delete(firstKey);
+      }
       if (!this.neuralVerseCache.has(firstKey) && !this.neuralInflightRequests.has(firstKey)) {
         cancelLowPriorityBrowserOnnxTasks();
       }
@@ -1571,6 +1739,7 @@ class SanskritAudioEngine {
     this.abortController = controller;
     this.state.isPlaying = true;
     this.state.autoplayBlocked = false;
+    this.state.error = null;
     this.notify();
 
     // During QR-code autoplay fetch/warmup, attach a lightweight passive pre-unlock listener so
@@ -1606,6 +1775,7 @@ class SanskritAudioEngine {
     }
 
     let blockedAtIdx: number | null = null;
+    let playbackErrorMsg: string | null = null;
 
     try {
       let idx = startVerseArrayIdx;
@@ -1662,8 +1832,12 @@ class SanskritAudioEngine {
         const foundIdx =
           curVerseNum !== null ? verses.findIndex((v) => v.index === curVerseNum) : -1;
         blockedAtIdx = foundIdx >= 0 ? foundIdx : startVerseArrayIdx;
+      } else if (
+        !controller.signal.aborted &&
+        !(err instanceof Error && (err.name === 'AbortError' || err.message === 'Aborted'))
+      ) {
+        playbackErrorMsg = '梵音神经合成服务暂不可用，请检查网络或稍后重试';
       }
-      // Otherwise aborted or synthesis unavailable
     } finally {
       earlyPreUnlockCleanup?.();
       earlyPreUnlockCleanup = null;
@@ -1673,13 +1847,14 @@ class SanskritAudioEngine {
           this.state.isPlaying = false;
           this.state.isLoadingAudio = false;
           this.state.autoplayBlocked = true;
+          this.state.error = null;
           this.state.currentVerseIndex = verses[blockedAtIdx]?.index ?? null;
           this.state.syllableProgress = 0;
           this.state.verseProgress = 0;
           this.notify();
           this.registerAutoplayUnlockListener(verses, blockedAtIdx, singleVerseOnly);
         } else {
-          this.stop();
+          this.stop(playbackErrorMsg);
         }
       }
     }
@@ -1895,9 +2070,10 @@ class SanskritAudioEngine {
     syllables: SyllableAnalysis[],
     signal?: AbortSignal,
     priority: 'high' | 'low' = 'high',
-    rateOverride?: number
+    rateOverride?: number,
+    voiceOverride?: SanskritVoiceGender
   ): Promise<CachedNeuralVerse> {
-    const voice = this.state.voice;
+    const voice = voiceOverride ?? this.state.voice;
     const rate = typeof rateOverride === 'number' && rateOverride > 0 ? rateOverride : this.state.rate;
     const cacheKey = `${iastText.trim()}|${voice}|${rate.toFixed(2)}`;
 
@@ -1908,7 +2084,42 @@ class SanskritAudioEngine {
 
     const inflight = this.neuralInflightRequests.get(cacheKey);
     if (inflight) {
-      return inflight;
+      if (inflight.signal?.aborted) {
+        // Evict doomed aborted prewarm/stale request immediately so Play starts fresh!
+        this.neuralInflightRequests.delete(cacheKey);
+      } else {
+        try {
+          if (!signal) {
+            return await inflight.promise;
+          }
+          return await new Promise<CachedNeuralVerse>((resolve, reject) => {
+            if (signal.aborted) {
+              reject(new Error('Aborted'));
+              return;
+            }
+            const onCallerAbort = () => reject(new Error('Aborted'));
+            signal.addEventListener('abort', onCallerAbort, { once: true });
+            inflight.promise.then(
+              (val) => {
+                signal.removeEventListener('abort', onCallerAbort);
+                resolve(val);
+              },
+              (err) => {
+                signal.removeEventListener('abort', onCallerAbort);
+                reject(err);
+              }
+            );
+          });
+        } catch (err) {
+          if (signal?.aborted) {
+            throw err;
+          }
+          // Shared prewarm request was aborted or failed while our caller is still active: fall through to fresh fetch
+          if (this.neuralInflightRequests.get(cacheKey) === inflight) {
+            this.neuralInflightRequests.delete(cacheKey);
+          }
+        }
+      }
     }
 
     const promise = (async (): Promise<CachedNeuralVerse> => {
@@ -1925,7 +2136,10 @@ class SanskritAudioEngine {
       let wasmChunkSpans: AcousticChunkSpan[] | undefined;
       let modelOverride: string | null = null;
 
-      const preferApiFirst = this.pythonBackendAvailable || !onnxReadyNow;
+      const preferApiFirst =
+        this.pythonBackendAvailable ||
+        (!this.healthProbed && this.isCloudflareProxyEligibleOrigin()) ||
+        !onnxReadyNow;
       if (preferApiFirst) {
         data = await this.requestNeuralTtsJsonFromApi(iastText, voice, rate, signal);
       }
@@ -1962,7 +2176,7 @@ class SanskritAudioEngine {
         const fastWav = this.decode16BitPcmWavToFloat32(wavArrayBuffer);
         if (fastWav) {
           rawPcm48k = fastWav.pcm;
-          rawDurationSec = rawPcm48k.length / SAMPLE_RATE;
+          rawDurationSec = rawPcm48k.length / (fastWav.sampleRate || SAMPLE_RATE);
         } else {
           const targetCtx = ctx || this.getAudioContext();
           decodedBuffer = await targetCtx.decodeAudioData(wavArrayBuffer.slice(0));
@@ -2077,11 +2291,14 @@ class SanskritAudioEngine {
       return entry;
     })();
 
-    this.neuralInflightRequests.set(cacheKey, promise);
+    const inflightEntry = { promise, signal };
+    this.neuralInflightRequests.set(cacheKey, inflightEntry);
     try {
       return await promise;
     } finally {
-      this.neuralInflightRequests.delete(cacheKey);
+      if (this.neuralInflightRequests.get(cacheKey) === inflightEntry) {
+        this.neuralInflightRequests.delete(cacheKey);
+      }
     }
   }
 
@@ -2107,7 +2324,9 @@ class SanskritAudioEngine {
       return;
     }
 
-    const onnxReady = isBrowserOnnxReady(this.state.voice);
+    const voice = this.state.voice;
+    const rate = this.state.rate;
+    const onnxReady = isBrowserOnnxReady(voice);
     const targets =
       this.pythonBackendAvailable || onnxReady
         ? upcomingVerses
@@ -2120,7 +2339,7 @@ class SanskritAudioEngine {
         while (cursor < targets.length) {
           if (signal?.aborted || !this.state.isPlaying) break;
           const nextVerse = targets[cursor++];
-          const fullKey = `${nextVerse.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+          const fullKey = `${nextVerse.iast.trim()}|${voice}|${rate.toFixed(2)}`;
           if (this.neuralVerseCache.has(fullKey) || this.neuralInflightRequests.has(fullKey)) {
             continue;
           }
@@ -2132,7 +2351,9 @@ class SanskritAudioEngine {
               nextVerse.iast,
               nextSyls,
               signal,
-              'low'
+              'low',
+              rate,
+              voice
             );
           } catch {
             if (signal?.aborted) break;
@@ -2161,6 +2382,11 @@ class SanskritAudioEngine {
     signal: AbortSignal,
     upcomingVerses: DharaniVerse[]
   ): Promise<void> {
+    // Snapshot voice & rate across all segments of this verse so mid-verse UI toggles
+    // never stitch male + female segments into a corrupted cached entry.
+    const streamVoice = this.state.voice;
+    const streamRate = this.state.rate;
+
     this.state.isLoadingAudio = true;
     this.notify();
 
@@ -2171,7 +2397,9 @@ class SanskritAudioEngine {
         segments[0].text,
         segments[0].syllables,
         signal,
-        'high'
+        'high',
+        streamRate,
+        streamVoice
       );
     } catch (err) {
       this.state.isLoadingAudio = false;
@@ -2214,7 +2442,7 @@ class SanskritAudioEngine {
       const liveTimings: PlaybackSyllableTiming[] = [];
       const initialCtxTime = ctx.currentTime;
       const verseStartTime = initialCtxTime + 0.006;
-      const interSegGapSec = 0.06 / this.state.rate;
+      const interSegGapSec = 0.06 / streamRate;
       let nextHardwareStartSec = verseStartTime;
       let liveTotalDurationSec = Math.max(
         firstSeg.totalDurationSec * segments.length * 0.85,
@@ -2230,6 +2458,7 @@ class SanskritAudioEngine {
             isStreamingSegment: true,
             segIndex: segIdx,
             segCount: segments.length,
+            voiceOverride: streamVoice,
           }
         );
         const src = ctx.createBufferSource();
@@ -2251,10 +2480,16 @@ class SanskritAudioEngine {
         resolvedSegments.push({ entry: segEntry, offsetSec: offsetFromVerseStart });
 
         const effectiveSegPlayDur = Math.max(buf.duration || 0, segPlayDurSec);
-        finalEndHardwareTime = segStart + effectiveSegPlayDur;
-        nextHardwareStartSec = segStart + Math.max(segEntry.totalDurationSec, buf.duration || 0) + interSegGapSec;
+        finalEndHardwareTime = Math.max(finalEndHardwareTime, segStart + effectiveSegPlayDur);
+        nextHardwareStartSec = segStart + segEntry.totalDurationSec + interSegGapSec;
 
         src.onended = () => {
+          src.onended = null;
+          try {
+            src.disconnect();
+          } catch {
+            // ignore
+          }
           this.scheduledStreamingSources.delete(src);
           if (this.activeSourceNode === src) {
             this.activeSourceNode = null;
@@ -2291,6 +2526,7 @@ class SanskritAudioEngine {
             cleanup();
             for (const s of this.scheduledStreamingSources) {
               try {
+                s.onended = null;
                 s.stop();
                 s.disconnect();
               } catch {
@@ -2305,7 +2541,7 @@ class SanskritAudioEngine {
 
       const cacheFullStitchedVerse = () => {
         if (resolvedSegments.length !== segments.length) return;
-        const fullKey = `${verse.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+        const fullKey = `${verse.iast.trim()}|${streamVoice}|${streamRate.toFixed(2)}`;
         if (this.neuralVerseCache.has(fullKey)) return;
 
         // Stitch segments tightly with uniform interSegGapSec so cached replays never bake in network stalls
@@ -2363,6 +2599,7 @@ class SanskritAudioEngine {
         cleanup();
         for (const s of this.scheduledStreamingSources) {
           try {
+            s.onended = null;
             s.stop();
             s.disconnect();
           } catch {
@@ -2400,7 +2637,9 @@ class SanskritAudioEngine {
                 segments[i].text,
                 segments[i].syllables,
                 signal,
-                'high'
+                'high',
+                streamRate,
+                streamVoice
               );
               break;
             } catch {
@@ -2516,7 +2755,8 @@ class SanskritAudioEngine {
     if (cachedVerse) {
       const { buffer: buf, durationSec: playDurSec } = this.materializeVersePlaybackBuffer(
         ctx,
-        cachedVerse
+        cachedVerse,
+        { voiceOverride: voice }
       );
       this.state.isLoadingAudio = false;
       this.state.activeModel = this.formatActiveNeuralModelLabel(
@@ -2544,10 +2784,16 @@ class SanskritAudioEngine {
       void this.maybeWarmupBrowserOnnx(voice);
     }
 
-    // 3. Use First-Clause Instant Streaming when local Worker ONNX is ready (or on extra-long verses > 32 syllables)
+    // 3. Use First-Clause Instant Streaming when local Worker ONNX is ready (or on extra-long verses > 32 syllables).
+    // In resonance modes (Hall / Vedic Chant), prefer single continuous verse render up to 48 syllables so the
+    // FDN reverb and Tanpura bed never reset mid-verse.
+    const isResonanceMode = getNeuralResonanceVariant(this.state.mode) !== null;
     if (!this.neuralInflightRequests.has(cacheKey)) {
       const segments = this.splitVerseIntoStreamingSegments(verse.iast, syllables);
-      if (segments.length > 1 && (onnxReadyNow || syllables.length > 32)) {
+      const shouldStream = isResonanceMode
+        ? segments.length > 1 && syllables.length > 48
+        : segments.length > 1 && (onnxReadyNow || syllables.length > 32);
+      if (shouldStream) {
         return this.playVerseNeuralStreaming(ctx, verse, segments, signal, upcomingVerses);
       }
     }
@@ -2565,9 +2811,13 @@ class SanskritAudioEngine {
         verse.iast,
         syllables,
         signal,
-        'high'
+        'high',
+        rate,
+        voice
       );
-      const materialized = this.materializeVersePlaybackBuffer(ctx, neural);
+      const materialized = this.materializeVersePlaybackBuffer(ctx, neural, {
+        voiceOverride: voice,
+      });
       audioBuffer = materialized.buffer;
       timings = neural.timings;
       totalDurationSec = materialized.durationSec;
@@ -2668,6 +2918,12 @@ class SanskritAudioEngine {
         if (settled) return;
         settled = true;
         clearAllTimers();
+        source.onended = null;
+        try {
+          source.disconnect();
+        } catch {
+          // ignore
+        }
         if (this.activeSourceNode === source) {
           this.activeSourceNode = null;
         }
@@ -2690,6 +2946,7 @@ class SanskritAudioEngine {
           if (ctx.currentTime <= startTime + 0.001) {
             settled = true;
             clearAllTimers();
+            source.onended = null;
             try {
               source.stop();
               source.disconnect();
@@ -2765,6 +3022,7 @@ class SanskritAudioEngine {
         if (settled) return;
         settled = true;
         clearAllTimers();
+        source.onended = null;
         try {
           source.stop();
           source.disconnect();
@@ -2926,7 +3184,8 @@ class SanskritAudioEngine {
         } else if (p < 0.65) {
           glottal = Math.cos(((Math.PI * (p - 0.45)) / 0.2) * 0.5);
         }
-        glottal -= 0.32; // remove DC offset
+        // Exact analytical mean over [0, 1]: 0.5*0.45 + 0.2*(2/pi) = 0.3523239544735163
+        glottal -= 0.352324; // remove exact DC offset
 
         // Consonant sibilant / aspiration noise during first 15% of syllable
         let consonantNoise = 0;
@@ -3015,7 +3274,9 @@ class SanskritAudioEngine {
     verses: DharaniVerse[],
     rate = 1.0,
     onProgress?: (progress: AudioExportProgress) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    voiceOverride?: SanskritVoiceGender,
+    modeOverride?: AudioEngineMode
   ): Promise<{
     channels: Float32Array[];
     sampleRate: number;
@@ -3023,9 +3284,10 @@ class SanskritAudioEngine {
     model: string;
   }> {
     const effRate = Math.max(0.5, Math.min(2.0, rate || this.state.rate || 1.0));
-    const voice = this.state.voice;
-    const useFormantChant = this.state.mode === 'studio-vocal-chant';
-    const resonanceVariant = getNeuralResonanceVariant(this.state.mode);
+    const voice = voiceOverride ?? this.state.voice;
+    const effMode = modeOverride ?? this.state.mode;
+    const useFormantChant = effMode === 'studio-vocal-chant';
+    const resonanceVariant = getNeuralResonanceVariant(effMode);
     const modeBucket = useFormantChant
       ? 'chant'
       : resonanceVariant === 'hall'
@@ -3148,7 +3410,8 @@ class SanskritAudioEngine {
           task.syllables,
           signal,
           'high',
-          effRate
+          effRate,
+          voice
         );
         const pcmSlice =
           cachedVerse.pcm48k ??
@@ -3235,7 +3498,7 @@ class SanskritAudioEngine {
         channels: [stereoRes.left, stereoRes.right],
         sampleRate: SAMPLE_RATE,
         durationSec: stereoRes.durationSec,
-        model: this.formatActiveNeuralModelLabel(resolvedModel, this.state.mode),
+        model: this.formatActiveNeuralModelLabel(resolvedModel, effMode),
       };
     } else {
       res = {
@@ -3292,17 +3555,23 @@ class SanskritAudioEngine {
     dharaniTitle: string;
     format?: AudioExportFormat;
     rate?: number;
+    voice?: SanskritVoiceGender;
+    mode?: AudioEngineMode;
     onProgress?: (progress: AudioExportProgress) => void;
     signal?: AbortSignal;
   }): Promise<ExportedDharaniAudio> {
     const format: AudioExportFormat = options.format === 'wav' ? 'wav' : 'mp3';
     const effRate = options.rate ?? this.state.rate ?? 1.0;
+    const effVoice = options.voice ?? this.state.voice;
+    const effMode = options.mode ?? this.state.mode;
 
     const pcmRes = await this.synthesizeVersesPcmChannels(
       options.verses,
       effRate,
       options.onProgress,
-      options.signal
+      options.signal,
+      effVoice,
+      effMode
     );
 
     if (options.signal?.aborted) {
@@ -3331,7 +3600,8 @@ class SanskritAudioEngine {
             totalChunks: 1,
             percent: Math.min(99, 92 + Math.round(ratio * 7)),
           });
-        }
+        },
+        options.signal
       );
       mimeType = 'audio/mpeg';
     } else {
@@ -3432,34 +3702,81 @@ class SanskritAudioEngine {
     const right = numChannels > 1 ? buffer.getChannelData(1) : left;
     let offset = 44;
     for (let i = 0; i < numFrames; i++) {
-      const sL = Math.max(-1, Math.min(1, left[i]));
-      const sR = Math.max(-1, Math.min(1, right[i]));
-      view.setInt16(offset, sL < 0 ? sL * 0x8000 : sL * 0x7fff, true);
+      const sL = Math.max(-1, Math.min(1, Number.isFinite(left[i]) ? left[i] : 0));
+      const sR = Math.max(-1, Math.min(1, Number.isFinite(right[i]) ? right[i] : 0));
+      view.setInt16(offset, sL < 0 ? Math.round(sL * 0x8000) : Math.round(sL * 0x7fff), true);
       offset += 2;
       if (numChannels > 1) {
-        view.setInt16(offset, sR < 0 ? sR * 0x8000 : sR * 0x7fff, true);
+        view.setInt16(offset, sR < 0 ? Math.round(sR * 0x8000) : Math.round(sR * 0x7fff), true);
         offset += 2;
       }
     }
     return arrayBuffer;
   }
 
-  private hasIndicVoice(): boolean {
+  public hasIndicVoice(): boolean {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
     const voices = window.speechSynthesis.getVoices();
-    return voices.some((v) => v.lang.startsWith('sa') || v.lang.startsWith('hi'));
+    return voices.some(
+      (v) => v.lang.toLowerCase().startsWith('sa') || v.lang.toLowerCase().startsWith('hi')
+    );
   }
 
-  private speakUtteranceOnce(text: string, langPrefix: 'zh-CN' | 'hi-IN') {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  private speakUtteranceOnce(
+    text: string,
+    langPrefix: 'zh-CN' | 'hi-IN',
+    signal?: AbortSignal,
+    maxWaitMs?: number
+  ): Promise<void> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return Promise.resolve();
+    }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
-    const matched = voices.find((v) => v.lang.startsWith(langPrefix.slice(0, 2)));
+    const matched =
+      langPrefix === 'hi-IN'
+        ? voices.find((v) => v.lang.toLowerCase().startsWith('sa')) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
+          voices.find((v) => v.lang.toUpperCase().includes('-IN'))
+        : voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
     if (matched) utter.voice = matched;
     utter.lang = matched?.lang || langPrefix;
     utter.rate = this.state.rate * 0.88;
-    window.speechSynthesis.speak(utter);
+
+    return new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new Error('Aborted'));
+        return;
+      }
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+        reject(new Error('Aborted'));
+      };
+      const timer =
+        typeof maxWaitMs === 'number' && maxWaitMs > 0
+          ? setTimeout(done, maxWaitMs)
+          : null;
+      signal?.addEventListener('abort', onAbort, { once: true });
+      utter.onend = done;
+      utter.onerror = done;
+      window.speechSynthesis.speak(utter);
+    });
   }
 
   private async playVerseSpeechSynced(
@@ -3471,7 +3788,7 @@ class SanskritAudioEngine {
     if (syllables.length === 0) return;
     const enriched = enrichSyllablesWithPhonetics(syllables);
 
-    // Speak syllable-by-phrase with full Sandhi context for exact visual sync
+    // Speak syllable-by-phrase waiting for utterance end (capped so silent/unsupported voices never hang)
     for (let i = 0; i < enriched.length; i++) {
       if (signal.aborted) break;
       const syl = enriched[i];
@@ -3489,10 +3806,14 @@ class SanskritAudioEngine {
           ? syl.modernZh.replace(/[—₍₎]/g, '')
           : syl.devanagari;
 
-      this.speakUtteranceOnce(textToSpeak, langMode);
-
-      const waitMs = (syl.weight === 'guru' ? 560 : 380) / this.state.rate;
-      await this.sleep(waitMs, signal);
+      const minStepMs = (syl.weight === 'guru' ? 280 : 190) / this.state.rate;
+      const maxCapMs = Math.max(900, (syl.weight === 'guru' ? 1600 : 1200) / this.state.rate);
+      const t0 = Date.now();
+      await this.speakUtteranceOnce(textToSpeak, langMode, signal, maxCapMs);
+      const elapsed = Date.now() - t0;
+      if (!signal.aborted && elapsed < minStepMs) {
+        await this.sleep(minStepMs - elapsed, signal);
+      }
     }
   }
 

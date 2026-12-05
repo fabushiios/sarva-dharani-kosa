@@ -6,7 +6,8 @@
  */
 import type { DharaniEntry } from '../../types/kosaTypes';
 
-export const CANON_ID_RE = /(?<![A-Za-z0-9])([A-Z]{1,2})(\d{2,3})n(\d{4})([A-Za-z]?)(?![A-Za-z0-9])/g;
+export const CANON_ID_RE =
+  /(?<![A-Za-z0-9])([A-Z]{1,3})(\d{2,3})n([A-Za-z]?\d{3,4}[A-Za-z]?)(?![A-Za-z0-9])/g;
 
 export function parseCanonIds(...texts: Array<string | undefined>): string[] {
   const out: string[] = [];
@@ -17,7 +18,7 @@ export function parseCanonIds(...texts: Array<string | undefined>): string[] {
 }
 
 export function cbetaXmlUrl(id: string): string {
-  const m = id.match(/^([A-Z]{1,2})(\d{2,3})n/);
+  const m = id.match(/^([A-Z]{1,3})(\d{2,3})n/);
   if (!m) return '';
   return `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${m[1]}/${m[1]}${m[2]}/${id}.xml`;
 }

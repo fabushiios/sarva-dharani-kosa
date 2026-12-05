@@ -175,7 +175,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/amoghapu.htm',
       sanskritEditionCitation: 'Amoghavajra Siddhaṃ Edition (T19n1002, 23 <cb:tt> pairs) & Amoghapāśahṛdaya (amoghapu.htm)',
       tangPhoneticNotes: ['二合', '引'],
-      rawExcerpt: '<cb:tt><cb:t xml:lang="sa-Sidd"><g ref="#SD-CFC5"/></cb:t><cb:t xml:lang="zh-Hant">唵</cb:t></cb:tt>',
+      rawExcerpt: '<cb:tt><cb:t xml:lang="sa-Sidd"><g ref="#SD-E074"/></cb:t><cb:t xml:lang="zh-Hant">唵</cb:t></cb:tt>',
       crossRefs: {
         taishoIds: ['T19n1002', 'T20n1092'],
         fangshanIds: ['F28n1071'],
@@ -229,7 +229,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/ekmuhr_u.htm',
       sanskritEditionCitation: 'Nalinaksha Dutt, Gilgit Manuscripts Vol. I, pp. 35–40 (ekmuhr_u.htm) & DSBC 15/207',
       tangPhoneticNotes: ['玄奘音譯', '不空音譯'],
-      rawExcerpt: 'tadyathā oṃ dhara dhara dhiri dhiri dhuru dhuru iṭṭe vaṭṭe cale cale pracale pracale kusume kusumavare',
+      rawExcerpt: 'oṃ namaḥ sarvabuddhabodhisattvebhyaḥ',
       crossRefs: {
         taishoIds: ['T20n1069', 'T20n1070', 'T20n1071'],
         fangshanIds: ['F28n1071'],
@@ -278,8 +278,8 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       )
     ],
     authoritativeSource: {
-      cbetaXmlId: 'T20n1060',
-      cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1060.xml',
+      cbetaXmlId: 'T20n1050',
+      cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1050.xml',
       taishoLocation: 'T20, no. 1050, p. 62b',
       gretilId: 'bsu019_u.htm',
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu019_u.htm',
@@ -309,10 +309,10 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
     category: 'buddhas-bodhisattvas',
     deity: '大智文殊師利童真菩薩 (Mañjuśrī Jñānasattva)',
     taishoId: 'T20n1173',
-    translator: '唐・不空三藏 (Amoghavajra) / 宋・釋智吉祥 譯',
+    translator: '唐・金剛智 (Vajrabodhi) 譯 (T20n1173) / 唐・不空 (Amoghavajra) 譯 (T20n1172) / 宋・釋智吉祥 譯',
     period: '盛唐至北宋 (8th–10th Century CE)',
     summaryZh:
-      '融合《金剛頂經瑜伽文殊師利菩薩法》（T20n1173）、《大方廣佛華嚴經》四十二字門首五字（a-ra-pa-ca-na，T10n0293）與無上瑜伽部《文殊真實名經》（*Mañjuśrīnāmasaṃgīti*，GRETIL `manjn1pu.htm`）之智慧總持。',
+      '融合《金剛頂經曼殊室利菩薩五字心陀羅尼品》（金剛智譯 T20n1173）、《金剛頂超勝三界經說文殊五字真言勝相》（不空譯 T20n1172）、《大方廣佛華嚴經》四十二字門首五字（a-ra-pa-ca-na，T10n0293）與無上瑜伽部《文殊真實名經》（*Mañjuśrīnāmasaṃgīti*，GRETIL `manjn1pu.htm`）之智慧總持。',
     ritualBenefits:
       '破除愚癡暗障，速得總持不忘、利根智慧、無礙辯才，通達一切三藏般若法門。',
     gretilRecordId: 'gretil-manjn1pu',
@@ -338,14 +338,14 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
     authoritativeSource: {
       cbetaXmlId: 'T20n1173',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1173.xml',
-      taishoLocation: 'T20, no. 1173, p. 710b; T20, no. 1187',
+      taishoLocation: 'T20, no. 1173, p. 710b; T20, no. 1172; T20, no. 1187',
       gretilId: 'manjn1pu.htm',
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/manjn1pu.htm',
       sanskritEditionCitation: 'Ronald M. Davidson (1981), Mañjuśrīnāmasaṃgīti (manjn1pu.htm) & T10n0293 Arapacana',
       tangPhoneticNotes: ['五字門', '引'],
       rawExcerpt: 'oṃ sarvadharmābhāvasvabhāvaviśuddha vajra a ā aṃ aḥ',
       crossRefs: {
-        taishoIds: ['T20n1173', 'T20n1187', 'T10n0293'],
+        taishoIds: ['T20n1173', 'T20n1172', 'T20n1187', 'T10n0293'],
         fangshanIds: ['F28n1071'],
         tohokuIds: ['Toh 360'],
         rktsIds: ['K360', 'D360'],
@@ -370,7 +370,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
     translator: '唐・不空三藏 (Amoghavajra) / 元・安藏 譯',
     period: '盛唐至元代 (8th–13th Century CE)',
     summaryZh:
-      '觀音菩薩悲淚化現之聖救度佛母根本十字真言。梵本《聖度母百八名讚》（`tarb108u.htm`）存於 GRETIL，而《二十一度母禮讚經》梵藏漢英四語逐句對勘本收於奧斯陸大學 Bibliotheca Polyglotta (`vid=1134`)。',
+      '觀音菩薩悲淚化現之聖救度佛母根本十字真言（出《金剛頂經多羅菩薩念誦法》T20n1102）。梵本《聖度母百八名讚》（`tarb108u.htm`）存於 GRETIL，而《二十一度母禮讚經》梵藏漢英四語逐句對勘本收於奧斯陸大學 Bibliotheca Polyglotta (`vid=1134`)。',
     ritualBenefits:
       '速疾救度八難十六怖畏（獅難、象難、火難、蛇難、盜賊、牢獄、水溺、非人等），滿願除障最極神速。',
     gretilRecordId: 'gretil-tarb108u',
@@ -401,7 +401,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       sanskritEditionCitation:
         'Godefroy de Blonay (1895), Tārābhaṭṭārikānāmāṣṭottaraśatakastotra (tarb108u.htm) & Oslo Polyglotta vid=1134',
       tangPhoneticNotes: ['二合', '引'],
-      rawExcerpt: 'oṃ tāre tuttāre ture svāhā',
+      rawExcerpt: 'oṃ namaḥ śrīmadāryatārāyai śrīmatpotalake ramye nānādhātuvirājite',
       crossRefs: {
         taishoIds: ['T20n1102', 'T20n1108A'],
         fangshanIds: ['F28n1071'],
@@ -572,7 +572,7 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mmayuvru.htm',
       sanskritEditionCitation: 'Shūyo Takubo (1972), Ārya-Mahā-Māyūrī Vidyā-Rājñī (mmayuvru.htm) & Pañcarakṣā (psarkdhu.htm)',
       tangPhoneticNotes: ['二合', '引'],
-      rawExcerpt: 'siddhe susiddhe mocani mokṣaṇi mukte vimukte amale vimale nirmale',
+      rawExcerpt: 'siddhe susuddhe, mocani mokṣani, mukte vimukte, amale vimale nirmale',
       crossRefs: {
         taishoIds: ['T19n0982', 'T19n0984', 'T19n0985'],
         fangshanIds: ['F28n1071'],
@@ -655,38 +655,39 @@ export const BUDDHAS_BODHISATTVAS_DHARANIS: DharaniItem[] = [
     category: 'buddhas-bodhisattvas',
     deity: '馬頭觀音・馬頭金剛明王 (Hayagrīva Vidyārāja)',
     taishoId: 'T20n1072A',
-    translator: '唐・智通 / 唐・不空三藏 (Amoghavajra) 譯',
+    translator: '唐・不空三藏 (Amoghavajra) 譯 (T20n1072A) / 房山石經行琳集 (F28n1071)',
     period: '盛唐 (7th–8th Century CE)',
     summaryZh:
-      '觀自在菩薩教令輪身（獅子無畏相）。吉爾吉特（Gilgit）出土6世紀樺樹皮梵本（N. Dutt 校勘）完存於 GRETIL (`bsu017_u.htm`)、DSBC (`16/208`) 及 BuddhaNexus (`K12Xbsu017_u`)。',
+      '觀自在菩薩教令輪身（獅子無畏相）。巴基斯坦吉爾吉特（Gilgit）出土6世紀樺樹皮梵本《馬頭明王陀羅尼》（*Hayagrīvavidyā*，N. Dutt 校勘）完存於 GRETIL (`bsu017_u.htm`)、DSBC (`16/208`) 及 BuddhaNexus (`K12Xbsu017_u`)，並與房山石經 F28n1071 卷十「聖觀自在菩薩大力威德馬首明王根本陁羅尼」高度互證。',
     ritualBenefits:
-      '猶如轉輪聖王寶馬巡行四洲，於一念頃噉盡一切無明魔障、病苦與非人毒害。',
+      '猶如轉輪聖王寶馬巡行四洲，於一念頃噉盡一切無明魔障、邪咒毒害與惡星鬼魅。',
     gretilRecordId: 'gretil-bsu017',
     verses: [
       makeVerse(
         1,
-        '吉爾吉特梵本馬頭明王甘露破障真言',
-        'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā oṃ amṛtodbhave amṛtasambhave amṛtagarbhe amṛtasiddhe amṛtateje amṛtavihāriṇe amṛtavikrāntagāmini gagana-kīrti-kare sarva-kleśa-kṣayaṃ-kari svāhā | oṃ hūṃ hrīḥ phaṭ |',
-        '南無喝囉怛那多囉夜耶。南無阿唎耶嚩盧枳帝濕嚩囉耶。怛姪他。唵。阿蜜慄都納婆吠。阿蜜慄多三婆吠。阿蜜慄多蘗陛。阿蜜慄多悉第。阿蜜慄多帝際。阿蜜慄多尾訖磷多誐弭儞。誐誐曩計慄底迦隸。薩嚩吉隸舍乞灑央迦隸。娑嚩訶。唵。吽。紇哩。發吒。',
-        '歸命三寶！歸命大悲聖觀自在菩薩摩訶薩！即說咒曰：唵！甘露所生、甘露正生、甘露胎藏、甘露成就、甘露威光、甘露安住、甘露神力遍行、虛空廣稱、滅盡一切煩惱尊，娑嚩訶！唵，吽，紇哩，發吒！',
-        'Homage to the Triple Gem! Homage to the Greatly Compassionate Noble Avalokiteśvara! Namely: Oṃ! O Ambrosia-Born, Ambrosia-Arisen, Ambrosia-Womb, Ambrosia-Accomplished, Ambrosia-Blazing, Ambrosia-Abiding, Ambrosia-Striding, Maker of Sky-Vast Renown, Destroyer of all afflictions, svāhā! Oṃ hūṃ hrīḥ phaṭ!',
+        '吉爾吉特梵本馬頭明王根本破障大陀羅尼 (Gilgit Hayagrīvavidyā)',
+        'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā oṃ tarula tarula vitarula vitarula sarvaviṣaghātaka jvalitavisphuliṅgāṭṭahāsa vajrakhuranirghātaka budhya budhya dhāva dhāva bhagavan hayagrīva khāda khāda paramantrān rakṣa rakṣa māṃ | hayagrīvāya phaṭ | vajrakhurāya phaṭ | vajradaṃṣṭrāya phaṭ | paramantravināśakāya phaṭ | sidhyantu mama mantrapadāḥ svāhā |',
+        '南無喝囉怛那哆囉夜耶。南無阿唎耶嚩路枳帝濕嚩囉耶。菩提薩埵耶。摩訶薩埵耶。摩訶迦嚕尼迦耶。怛姪他。唵。多嚕攞多嚕攞。尾多嚕攞尾多嚕攞。薩嚩尾灑伽多迦。入嚩理多尾娑普陵誐吒賀娑。嚩日囉齲囉捏伽多迦。沒地也沒地也。馱嚩馱嚩。婆伽梵賀也屹哩嚩。佉娜佉娜。跛囉滿怛囉。囉乞叉囉乞叉𤚥。賀也屹哩嚩也癹吒。嚩日囉齲囉也癹吒。嚩日囉能瑟吒囉也癹吒。跛囉滿怛囉尾曩捨迦也癹吒。悉殿都麼麼滿怛囉跛娜。娑嚩賀。',
+        '歸命三寶！歸命大悲聖觀自在菩薩摩訶薩！即說咒曰：唵！迅疾摧破、普皆震懾，滅盡一切諸毒、熾燃火星大笑威震、金剛寶蹄雷霆摧破者！覺悟、奔馳救護！世尊馬頭明王，吞啖一切外道惡咒，護持於我！向馬頭明王、向金剛蹄、向金剛牙、向摧滅他方惡咒者，癹吒！願我真言句悉皆成就，娑嚩訶！',
+        'Homage to the Triple Gem! Homage to Noble Avalokiteśvara, the Greatly Compassionate One! Namely: Oṃ! Swift Destroyer of all poisons, Whose thunderous laugh blazes with sparks, Striker with Vajra-hooves! Awaken, run forth, O Blessed Hayagrīva, devour all hostile spells, protect me! To Hayagrīva, phaṭ! To the Vajra-hooves, phaṭ! To the Vajra-fangs, phaṭ! To the Destroyer of hostile spells, phaṭ! May my mantra words succeed, svāhā!',
         ['吉爾吉特梵本', '二合'],
         [
-          makeWord('amṛtagarbhe', '阿蜜慄多蘗陛', '甘露胎藏尊', 'O Ambrosial Womb', 'amṛta-garbhā-', 'Voc. Sg. Fem.', '二合'),
-          makeWord('amṛtateje', '阿蜜慄多帝際', '甘露威光熾盛尊', 'O Ambrosial Radiance', 'amṛta-tejas-', 'Voc. Sg.'),
-          makeWord('oṃ hūṃ hrīḥ phaṭ', '唵吽紇哩發吒', '馬頭明王四字破障心印', 'Oṃ Hūṃ Hrīḥ Phaṭ (Hayagrīva Heart)', 'hūṃ-hrīḥ-phaṭ', 'Bīja-mantra')
+          makeWord('sarvaviṣaghātaka', '薩嚩尾灑伽多迦', '滅盡一切諸毒者', 'Destroyer of all poisons', 'sarva-viṣa-ghātaka-', 'Voc. Sg. Masc.', '二合'),
+          makeWord('vajrakhuranirghātaka', '嚩日囉齲囉捏伽多迦', '以金剛馬蹄雷霆摧破者', 'Striker with Vajra-hooves', 'vajra-khura-nirghātaka-', 'Voc. Sg. Masc.', '二合'),
+          makeWord('hayagrīva khāda khāda', '賀也屹哩嚩佉娜佉娜', '馬頭明王尊，吞啖一切魔障', 'O Hayagrīva, devour, devour!', 'hayagrīva- + √khād-', 'Voc. + 2nd Sg. Impv.'),
+          makeWord('hayagrīvāya phaṭ', '賀也屹哩嚩也癹吒', '敬禮馬頭明王摧破印', 'To Hayagrīva, shatter (phaṭ)!', 'hayagrīva- + phaṭ', 'Dat. Sg. Masc. + Astramantra')
         ]
       )
     ],
     authoritativeSource: {
-      cbetaXmlId: 'T20n1060',
+      cbetaXmlId: 'T20n1072A',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1072A.xml',
-      taishoLocation: 'T20, no. 1072A, p. 166a',
+      taishoLocation: 'T20, no. 1072A, p. 166a; F28, no. 1071, p. 85a',
       gretilId: 'bsu017_u.htm',
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu017_u.htm',
-      sanskritEditionCitation: 'Nalinaksha Dutt, Gilgit Manuscripts Vol. I (bsu017_u.htm) & DSBC 16/208',
+      sanskritEditionCitation: 'Nalinaksha Dutt, Gilgit Manuscripts Vol. I, pp. 41–46 (bsu017_u.htm) & DSBC 16/208',
       tangPhoneticNotes: ['二合', '引'],
-      rawExcerpt: 'tadyathā oṃ amṛtodbhave amṛtasambhave amṛtagarbhe amṛtasiddhe amṛtateje',
+      rawExcerpt: 'tadyathā om tarula tarula vitarula vitarula sarvaviṣaghātaka jvalitavisphuliṅgāṭṭahāsa',
       crossRefs: {
         taishoIds: ['T20n1072A', 'T20n1072B'],
         fangshanIds: ['F28n1071'],
@@ -903,8 +904,8 @@ export const CURATED_SEED_SYLLABLES: SeedSyllable[] = [
     slp1: 'klIM',
     devanagari: slp1ToDevanagari('klIM'),
     siddham: slp1ToSiddhamUnicode('klIM'),
-    tangChinese: '訖哩',
-    modernPhonetic: '克里姆',
+    tangChinese: '訖陵',
+    modernPhonetic: '克林姆',
     ipa: '/kliːm/',
     deity: '愛染明王・作明佛母 (Rāgarāja / Kurukullā)',
     buddhaFamily: 'Vajra-rāga / Padma-ākarṣaṇa (敬愛鉤召部)',

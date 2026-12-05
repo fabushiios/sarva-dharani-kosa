@@ -37,6 +37,8 @@ export interface ScriptureLanguageSwitcherProps {
   /** Static-DB languages confirmed present for `scriptureId` in `manifest.json.gz` */
   availableLanguages: ReadonlyArray<string>;
   manifestLoading?: boolean;
+  /** True when the static translation manifest failed to load (offline / CDN error) */
+  manifestUnavailable?: boolean;
   translationLoading?: boolean;
   /** True when the active original text is Classical Chinese (`zh-Hant` / `lzh`) */
   isClassicalChineseSource?: boolean;
@@ -57,6 +59,7 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
   scriptureId = null,
   availableLanguages,
   manifestLoading = false,
+  manifestUnavailable = false,
   translationLoading = false,
   isClassicalChineseSource = true,
   align = 'left',
@@ -67,6 +70,7 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
   const [query, setQuery] = useState<string>('');
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [resolvedAlign, setResolvedAlign] = useState<'left' | 'right'>(align);
+  const [popoverShiftX, setPopoverShiftX] = useState<number>(0);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -112,36 +116,52 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
   }, [open, query, selectedLang, filteredLanguages]);
 
-  // Viewport-aware alignment check when opening so popover never clips off left or right edge
+  // Viewport-aware alignment & horizontal clamping on open and resize so popover never clips off mobile/desktop edges
   useEffect(() => {
     if (!open) {
       setResolvedAlign(align);
+      setPopoverShiftX(0);
       return;
     }
     if (typeof window === 'undefined' || !triggerRef.current) {
       setResolvedAlign(align);
+      setPopoverShiftX(0);
       return;
     }
-    const rect = triggerRef.current.getBoundingClientRect();
-    const popoverWidth = Math.min(370, Math.max(240, window.innerWidth - 24));
-    if (align === 'right') {
-      // Flip to left-aligned if right-anchoring would overflow past the left edge
+    const computePosition = () => {
+      if (!triggerRef.current) return;
+      const rect = triggerRef.current.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const maxW = vw <= 768 ? 340 : 370;
+      const popoverWidth = Math.min(maxW, Math.max(220, vw - 24));
+      const pad = 12;
+
+      let nextAlign: 'left' | 'right' = align;
+      const spaceToRight = vw - rect.left;
       const spaceToLeft = rect.right;
-      const spaceToRight = window.innerWidth - rect.left;
-      if (spaceToLeft < popoverWidth && spaceToRight >= spaceToLeft) {
-        setResolvedAlign('left');
+      if (align === 'right') {
+        nextAlign = spaceToLeft < popoverWidth && spaceToRight >= spaceToLeft ? 'left' : 'right';
       } else {
-        setResolvedAlign('right');
+        nextAlign = spaceToRight < popoverWidth && spaceToLeft > spaceToRight ? 'right' : 'left';
       }
-    } else {
-      const spaceToRight = window.innerWidth - rect.left;
-      const spaceToLeft = rect.right;
-      if (spaceToRight < popoverWidth && spaceToLeft > spaceToRight) {
-        setResolvedAlign('right');
-      } else {
-        setResolvedAlign('left');
+      setResolvedAlign(nextAlign);
+
+      // Compute final left/right box edges and clamp horizontally within [pad, vw - pad]
+      const boxLeft = nextAlign === 'left' ? rect.left : rect.right - popoverWidth;
+      const boxRight = boxLeft + popoverWidth;
+      let shift = 0;
+      if (boxRight > vw - pad) {
+        shift -= boxRight - (vw - pad);
       }
-    }
+      if (boxLeft + shift < pad) {
+        shift += pad - (boxLeft + shift);
+      }
+      setPopoverShiftX(Math.round(shift));
+    };
+
+    computePosition();
+    window.addEventListener('resize', computePosition);
+    return () => window.removeEventListener('resize', computePosition);
   }, [open, align]);
 
   // Auto-focus search input when popover opens
@@ -267,6 +287,9 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
     if (scriptureId && manifestLoading) {
       return { status: 'loading', label: '检测中…' };
     }
+    if (scriptureId && manifestUnavailable) {
+      return { status: 'unavailable', label: '索引未加载' };
+    }
     return { status: 'unavailable', label: '未收录' };
   };
 
@@ -325,6 +348,7 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
           className={`scripture-lang-popover ${resolvedAlign === 'right' ? 'is-align-right' : ''}`}
           data-scripture-lang-popover="1"
           dir="ltr"
+          style={popoverShiftX !== 0 ? { transform: `translateX(${popoverShiftX}px)` } : undefined}
           onKeyDown={handlePopoverKeyDown}
         >
           <div className="scripture-lang-search-wrap">
@@ -332,6 +356,9 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
             <input
               ref={searchInputRef}
               type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={open}
               className="scripture-lang-search-input"
               aria-label="搜索经文语言"
               aria-controls={listboxId}
@@ -362,7 +389,9 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
                   ? `${scriptureId} 已收录 ${availableSet.size} 种静态译本`
                   : manifestLoading
                     ? `${scriptureId} 正在检查静态译本库索引…`
-                    : `${scriptureId} 静态译本库索引`
+                    : manifestUnavailable
+                      ? `${scriptureId} 静态译本索引未加载（仍可尝试读取本地缓存）`
+                      : `${scriptureId} 静态译本库索引`
                 : '当前非 CBETA 汉文原典，仅支持原典模式'}
             </span>
           </div>

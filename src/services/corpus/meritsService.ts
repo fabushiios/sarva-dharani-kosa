@@ -309,9 +309,27 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
     }
     return JSON.parse(rawStr) as T;
   }
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream unavailable for gzip merits payload');
+  }
   const ds = new DecompressionStream('gzip');
   const stream = new Blob([buf]).stream().pipeThrough(ds);
   return JSON.parse(await new Response(stream).text()) as T;
+}
+
+const MERITS_FETCH_TIMEOUT_MS = 12000;
+
+async function fetchWithTimeout(url: string, timeoutMs = MERITS_FETCH_TIMEOUT_MS): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchMeritsShard<T>(
@@ -352,7 +370,7 @@ async function fetchMeritsShard<T>(
   ];
   for (const url of urls) {
     try {
-      const resp = await fetch(url);
+      const resp = await fetchWithTimeout(url);
       if (!resp.ok) continue;
       let cloneForCache: Response | null = null;
       if (useCache && cache && typeof resp.clone === 'function') {
@@ -389,31 +407,54 @@ export function resetMeritsServiceState(): void {
 }
 
 export function loadMeritsCatalogPatch(): Promise<Record<string, MeritCatalogPatchItem>> {
-  patchPromise ??= fetchMeritsShard<unknown>(MERITS_CATALOG_PATCH_FILENAME, {
-    useCache: true,
-    validate: isValidCatalogPatchPayload,
-  })
-    .then((d) => unwrapCatalogPatch(d))
-    .catch(() => Object.create(null) as Record<string, MeritCatalogPatchItem>);
+  if (!patchPromise) {
+    const p = fetchMeritsShard<unknown>(MERITS_CATALOG_PATCH_FILENAME, {
+      useCache: true,
+      validate: isValidCatalogPatchPayload,
+    })
+      .then((d) => {
+        const unwrapped = unwrapCatalogPatch(d);
+        if (!d || Object.keys(unwrapped).length === 0) {
+          if (patchPromise === p) patchPromise = null;
+        }
+        return unwrapped;
+      })
+      .catch(() => {
+        if (patchPromise === p) patchPromise = null;
+        return Object.create(null) as Record<string, MeritCatalogPatchItem>;
+      });
+    patchPromise = p;
+  }
   return patchPromise;
 }
 
 export function loadMeritsFullIndex(): Promise<MeritsIndexPayload | null> {
-  fullIndexPromise ??= (async () => {
-    const v2Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V2_FILENAME, {
-      useCache: true,
-      validate: isValidMeritsIndexPayload,
-    });
-    const v2 = normalizeMeritsIndexPayload(v2Raw);
-    if (v2) return v2;
+  if (!fullIndexPromise) {
+    let p: Promise<MeritsIndexPayload | null> | null = null;
+    p = (async () => {
+      const v2Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V2_FILENAME, {
+        useCache: true,
+        validate: isValidMeritsIndexPayload,
+      });
+      const v2 = normalizeMeritsIndexPayload(v2Raw);
+      if (v2) return v2;
 
-    // Non-poisoning fallback to v1 when v2 is unavailable (NEVER stored in v2 CacheStorage)
-    const v1Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V1_FILENAME, {
-      useCache: false,
-      validate: isValidMeritsIndexPayload,
+      // Non-poisoning fallback to v1 when v2 is unavailable (NEVER stored in v2 CacheStorage)
+      const v1Raw = await fetchMeritsShard<MeritsIndexPayload>(MERITS_INDEX_V1_FILENAME, {
+        useCache: false,
+        validate: isValidMeritsIndexPayload,
+      });
+      const v1 = normalizeMeritsIndexPayload(v1Raw);
+      if (!v1 && fullIndexPromise === p) {
+        fullIndexPromise = null;
+      }
+      return v1;
+    })().catch(() => {
+      if (fullIndexPromise === p) fullIndexPromise = null;
+      return null;
     });
-    return normalizeMeritsIndexPayload(v1Raw);
-  })().catch(() => null);
+    fullIndexPromise = p;
+  }
   return fullIndexPromise;
 }
 

@@ -4,7 +4,7 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!api/|audio/|assets/|sanskrit_phonetic_engine\\.html).*)",
+      "source": "/((?!api/|audio/|assets/|corpus/|data/|fonts/|hf-cdn/|ort-cdn/|qa-api/|source-proxy/|translations/|canon/|favicon\\.svg|sanskrit_phonetic_engine\\.html).*)",
       "destination": "/index.html"
     }
   ]

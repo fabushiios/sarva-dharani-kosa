@@ -638,8 +638,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       </span>
                     )}
                     <span
+                      role="button"
+                      tabIndex={0}
                       className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                       onClick={() => onPlaySyllable(sw.iast)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPlaySyllable(sw.iast);
+                        }
+                      }}
                     >
                       {isMultiSegSid && swSidSegs
                         ? renderMixedSegments(swSidSegs, `${verse.id}-sid-sw-${sw.key}`)
@@ -675,8 +683,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 return (
                   <span
                     key={`${verse.id}-sid-orig-tok-${tIdx}`}
+                    role="button"
+                    tabIndex={0}
                     className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlaySyllable(tok.iastToSpeak);
+                      }
+                    }}
                   >
                     {tok.text}
                   </span>
@@ -728,8 +744,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       </span>
                     )}
                     <span
+                      role="button"
+                      tabIndex={0}
                       className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                       onClick={() => onPlaySyllable(sw.iast)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPlaySyllable(sw.iast);
+                        }
+                      }}
                     >
                       {isMultiSegDev && swDevSegs
                         ? renderMixedSegments(swDevSegs, `${verse.id}-deva-sw-${sw.key}`)
@@ -765,8 +789,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 return (
                   <span
                     key={`${verse.id}-deva-orig-tok-${tIdx}`}
+                    role="button"
+                    tabIndex={0}
                     className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlaySyllable(tok.iastToSpeak);
+                      }
+                    }}
                   >
                     {tok.text}
                   </span>
@@ -824,8 +856,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                   <span
                     key={`${verse.id}-iast-${syl.index}`}
                     ref={isSpoken ? activeInlineIastRef : null}
+                    role="button"
+                    tabIndex={0}
                     className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                     onClick={() => onPlaySyllable(syl.iast)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlaySyllable(syl.iast);
+                      }
+                    }}
                   >
                     {syl.iast}
                   </span>
@@ -856,8 +896,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                   <React.Fragment key={`${verse.id}-mod-${syl.index}`}>
                     <span
                       ref={isSpoken ? activeInlinePhoneticRef : null}
+                      role="button"
+                      tabIndex={0}
                       className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                       onClick={() => onPlaySyllable(syl.iast)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPlaySyllable(syl.iast);
+                        }
+                      }}
                     >
                       <PhoneticText
                         text={config.showPhoneticIastBracket ? `${syl.modernZh}(${syl.iast})` : syl.modernZh}
@@ -892,8 +940,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                   <span
                     key={`${verse.id}-mod-fb-tok-${tIdx}`}
                     ref={isSpoken ? activeInlinePhoneticRef : null}
+                    role="button"
+                    tabIndex={0}
                     className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlaySyllable(tok.iastToSpeak);
+                      }
+                    }}
                   >
                     <PhoneticText text={tok.text} />
                   </span>
@@ -938,8 +994,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                   <span
                     key={`${verse.id}-cls-tok-${tIdx}`}
                     ref={isSpoken ? activeInlineClassicalRef : null}
+                    role="button"
+                    tabIndex={0}
                     className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlaySyllable(tok.iastToSpeak);
+                      }
+                    }}
                   >
                     {tok.text}
                   </span>
@@ -1015,8 +1079,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
           {wordsResult.words.map((w, idx) => (
             <div
               key={`${verse.id}-w-${idx}`}
+              role="button"
+              tabIndex={0}
               className={`word-gloss-card ${w.origin === 'db-original' ? 'is-original-card' : 'is-reference-card'}`}
               onClick={() => onPlaySyllable(w.iast)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onPlaySyllable(w.iast);
+                }
+              }}
               style={{ cursor: 'pointer' }}
             >
               <div className="wg-top">

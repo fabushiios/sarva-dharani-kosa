@@ -8,12 +8,15 @@ import './styles/components.css';
 import './styles/originalReader.css';
 import './styles/buddhistAiQa.css';
 import App from './App';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
   createRoot(rootEl).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary scopeLabel="梵音宝典应用">
+        <App />
+      </ErrorBoundary>
     </StrictMode>
   );
 }

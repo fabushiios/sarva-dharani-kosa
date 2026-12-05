@@ -47,7 +47,15 @@ export function getDefaultShareBaseUrl(): string {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
-export function buildDharaniShareUrl(params: {
+export const MAX_QR_SHARE_URL_BYTES = 340;
+
+const utf8ByteLength = (str: string): number => new TextEncoder().encode(str).length;
+
+function sliceCodePoints(str: string, maxCp: number): string {
+  return Array.from(str).slice(0, Math.max(0, maxCp)).join('');
+}
+
+export interface ShareUrlBuildParams {
   baseUrl?: string;
   entry: DharaniEntry;
   listen?: boolean;
@@ -55,7 +63,16 @@ export function buildDharaniShareUrl(params: {
   singleVerse?: boolean;
   voice?: SanskritVoiceGender;
   mode?: AudioEngineMode;
-}): string {
+}
+
+export interface ShareUrlFitResult {
+  url: string;
+  urlByteLength: number;
+  embeddedCustomIast: boolean;
+  isLocalDraftTooLongForQr: boolean;
+}
+
+export function analyzeCustomShareUrlFit(params: ShareUrlBuildParams): ShareUrlFitResult {
   const rawBase = (params.baseUrl || getDefaultShareBaseUrl()).trim();
   let urlObj: URL;
   try {
@@ -97,20 +114,50 @@ export function buildDharaniShareUrl(params: {
     urlObj.searchParams.set('mode', params.mode);
   }
 
-  // If sharing a local user-compiled custom mantra, embed compact IAST so anyone scanning
-  // the QR code on another phone can still view and listen to the mantra immediately.
+  let embeddedCustomIast = false;
+  let isLocalDraftTooLongForQr = false;
+
+  // If sharing a local user-compiled custom mantra, embed compact IAST strictly within the
+  // UTF-8 QR byte budget so scanning on another device always works without overflowing QR capacity.
   if (params.entry.categoryId === 'custom' && params.entry.verses.length > 0) {
     const joinedIast = params.entry.verses
       .map((v) => v.iast.trim())
       .filter(Boolean)
       .join(' | ');
-    if (joinedIast.length > 0 && joinedIast.length <= 150) {
-      urlObj.searchParams.set('ct', params.entry.titleZh.slice(0, 28));
+    if (joinedIast.length > 0) {
       urlObj.searchParams.set('ci', joinedIast);
+      if (utf8ByteLength(urlObj.toString()) <= MAX_QR_SHARE_URL_BYTES) {
+        embeddedCustomIast = true;
+        // Fit as much of the title (`ct`) as stays cleanly within MAX_QR_SHARE_URL_BYTES
+        const cleanTitle = params.entry.titleZh.trim();
+        for (const maxCp of [28, 18, 12, 8, 5]) {
+          const candidateTitle = sliceCodePoints(cleanTitle, maxCp);
+          if (!candidateTitle) break;
+          urlObj.searchParams.set('ct', candidateTitle);
+          if (utf8ByteLength(urlObj.toString()) <= MAX_QR_SHARE_URL_BYTES) {
+            break;
+          }
+          urlObj.searchParams.delete('ct');
+        }
+      } else {
+        urlObj.searchParams.delete('ci');
+        urlObj.searchParams.delete('ct');
+        isLocalDraftTooLongForQr = true;
+      }
     }
   }
 
-  return urlObj.toString();
+  const url = urlObj.toString();
+  return {
+    url,
+    urlByteLength: utf8ByteLength(url),
+    embeddedCustomIast,
+    isLocalDraftTooLongForQr,
+  };
+}
+
+export function buildDharaniShareUrl(params: ShareUrlBuildParams): string {
+  return analyzeCustomShareUrlFit(params).url;
 }
 
 export function parseShareDeepLinkFromSearch(search: string): ShareDeepLinkPayload | null {

@@ -134,6 +134,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
           <button
             type="button"
             className={`preset-mode-pill ${activePreset === 'chanting' ? 'active' : ''}`}
+            aria-pressed={activePreset === 'chanting'}
             onClick={() => applyPreset('chanting')}
             title="精简专注视图：悉昙 + IAST + 梵音拼读 + 古汉语音译 + 汉文意译"
           >
@@ -142,6 +143,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
           <button
             type="button"
             className={`preset-mode-pill ${activePreset === 'standard' ? 'active' : ''}`}
+            aria-pressed={activePreset === 'standard'}
             onClick={() => applyPreset('standard')}
             title="标准修学视图：四体梵文 + 拼读/古音 + 轻重音律点读"
           >
@@ -150,6 +152,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
           <button
             type="button"
             className={`preset-mode-pill ${activePreset === 'scholarly' ? 'active' : ''}`}
+            aria-pressed={activePreset === 'scholarly'}
             onClick={() => applyPreset('scholarly')}
             title="学术全览视图：开启全部 12 项转写、国际音标与逐词词根语法解析"
           >
@@ -161,6 +164,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
           <button
             type="button"
             className="mobile-layer-drawer-btn"
+            aria-expanded={mobileLayersOpen}
             onClick={() => setMobileLayersOpen((v) => !v)}
           >
             <SlidersHorizontal size={13} />
@@ -177,6 +181,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
                 id="reader-submode-verses"
                 type="button"
                 className={`reader-mode-btn ${readerSubMode === 'verses' ? 'active' : ''}`}
+                aria-pressed={readerSubMode === 'verses'}
                 onClick={() => onReaderSubModeChange('verses')}
               >
                 <Layers size={13} style={{ marginRight: '4px', verticalAlign: '-2px' }} />
@@ -186,6 +191,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
                 id="reader-submode-cbeta-interlinear"
                 type="button"
                 className={`reader-mode-btn ${readerSubMode === 'cbeta-interlinear' ? 'active' : ''}`}
+                aria-pressed={readerSubMode === 'cbeta-interlinear'}
                 onClick={() => onReaderSubModeChange('cbeta-interlinear')}
               >
                 <Sparkles size={13} style={{ marginRight: '4px', verticalAlign: '-2px' }} />
@@ -221,6 +227,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
             id={`toggle-script-${item.key}`}
             type="button"
             className={`script-toggle-pill ${config[item.key] ? 'on' : ''}`}
+            aria-pressed={Boolean(config[item.key])}
             onClick={() => toggleKey(item.key)}
           >
             <span>{item.label}</span>
@@ -231,6 +238,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
           id="toggle-script-hideDerivedReference"
           type="button"
           className={`script-toggle-pill ${config.hideDerivedReference ? 'on' : ''}`}
+          aria-pressed={Boolean(config.hideDerivedReference)}
           style={
             config.hideDerivedReference
               ? {

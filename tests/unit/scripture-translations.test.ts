@@ -3300,7 +3300,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
       expect(resp.headers.get('Access-Control-Allow-Origin')).toBe('*');
       expect(calls).toHaveLength(1);
       expect(calls[0].url).toBe(tc.expectedUpstream);
-      expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 300 });
+      expect(calls[0].init?.cf).toEqual({
+        cacheEverything: true,
+        cacheTtl: 300,
+        cacheTtlByStatus: { '200-299': 300, '404': 0, '500-599': 0 },
+      });
     }
   });
 
@@ -3325,7 +3329,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
     expect(calls[0].url).toBe(
       'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/translations/en/T/T20n1153.json.gz?v=1.1.0'
     );
-    expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 604800 });
+    expect(calls[0].init?.cf).toEqual({
+      cacheEverything: true,
+      cacheTtl: 604800,
+      cacheTtlByStatus: { '200-299': 604800, '404': 0, '500-599': 0 },
+    });
   });
 
   it('serves unversioned or blank-version translation shards with 3600s non-immutable TTL', async () => {
@@ -3352,7 +3360,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
       expect(resp.status).toBe(200);
       expect(resp.headers.get('Cache-Control')).toBe('public, max-age=3600, stale-while-revalidate=86400');
       expect(resp.headers.get('Cache-Control')).not.toContain('immutable');
-      expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 3600 });
+      expect(calls[0].init?.cf).toEqual({
+        cacheEverything: true,
+        cacheTtl: 3600,
+        cacheTtlByStatus: { '200-299': 3600, '404': 0, '500-599': 0 },
+      });
     }
   });
 
@@ -3378,7 +3390,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
       });
       expect(resp.status).toBe(200);
       expect(resp.headers.get('Cache-Control')).toBe('public, max-age=604800, immutable');
-      expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 604800 });
+      expect(calls[0].init?.cf).toEqual({
+        cacheEverything: true,
+        cacheTtl: 604800,
+        cacheTtlByStatus: { '200-299': 604800, '404': 0, '500-599': 0 },
+      });
     }
   });
 
@@ -3443,7 +3459,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
       expect(resp.status).toBe(200);
       expect(resp.headers.get('Cache-Control')).toBe('public, max-age=300, stale-while-revalidate=600');
       expect(resp.headers.get('Cache-Control')).not.toContain('immutable');
-      expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 300 });
+      expect(calls[0].init?.cf).toEqual({
+        cacheEverything: true,
+        cacheTtl: 300,
+        cacheTtlByStatus: { '200-299': 300, '404': 0, '500-599': 0 },
+      });
     }
 
     // 2. C1-5: Leading '..' manifest re-entry AND arbitrary HF repo SSRF MUST return HTTP 400 with ZERO upstream fetches
@@ -3478,7 +3498,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
     expect(calls[0].url).toBe(
       'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/translations/manifest.json.gz'
     );
-    expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 300 });
+    expect(calls[0].init?.cf).toEqual({
+      cacheEverything: true,
+      cacheTtl: 300,
+      cacheTtlByStatus: { '200-299': 300, '404': 0, '500-599': 0 },
+    });
 
     calls.length = 0;
     const bsShard = await mod.onRequest({
@@ -3491,7 +3515,11 @@ describe('5. Cloudflare Pages Edge Function Version-Aware TTL (functions/hf-cdn/
     expect(calls[0].url).toBe(
       'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/translations/en/T/T20n1153.json.gz'
     );
-    expect(calls[0].init?.cf).toEqual({ cacheEverything: true, cacheTtl: 3600 });
+    expect(calls[0].init?.cf).toEqual({
+      cacheEverything: true,
+      cacheTtl: 3600,
+      cacheTtlByStatus: { '200-299': 3600, '404': 0, '500-599': 0 },
+    });
 
     // Empty params.path: [] falls back cleanly to incomingUrl.pathname
     calls.length = 0;

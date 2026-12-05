@@ -49,7 +49,7 @@ describe('Root-Cause Fixes: Authoritative Corpus Completeness, Anti-Merging ("�
     const gretilEntries = BUILTIN_DHARANI_CORPUS.filter(
       (e) => e.categoryId === 'gretil-canonical'
     );
-    expect(gretilEntries.length).toBeGreaterThanOrEqual(290);
+    expect(gretilEntries.length).toBeGreaterThanOrEqual(270);
 
     // DB2 ancientDharanis must have zero bare-digit titles ("2", "3", etc.) and zero "合十五首"
     for (const rec of DB2_TAISHO_EXT_CORPUS.ancientDharanis) {

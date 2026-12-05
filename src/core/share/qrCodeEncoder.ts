@@ -12,8 +12,10 @@ export interface QrMatrix {
   modules: boolean[][];
 }
 
-interface VersionSpecM {
+interface VersionSpec {
   version: number;
+  ecLevel: 'M' | 'L';
+  ecIndicator: number; // ISO/IEC 18004 Table 12: M = 0b00, L = 0b01
   totalCodewords: number;
   ecPerBlock: number;
   g1Blocks: number;
@@ -23,22 +25,29 @@ interface VersionSpecM {
   alignmentCoords: number[];
 }
 
-// ISO/IEC 18004 Table 9 & Annex E specifications for Error Correction Level M (15% recovery)
-const VERSION_SPECS_M: VersionSpecM[] = [
-  { version: 1, totalCodewords: 26, ecPerBlock: 10, g1Blocks: 1, g1DataCodewords: 16, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [] },
-  { version: 2, totalCodewords: 44, ecPerBlock: 16, g1Blocks: 1, g1DataCodewords: 28, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 18] },
-  { version: 3, totalCodewords: 70, ecPerBlock: 26, g1Blocks: 1, g1DataCodewords: 44, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 22] },
-  { version: 4, totalCodewords: 100, ecPerBlock: 18, g1Blocks: 2, g1DataCodewords: 32, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 26] },
-  { version: 5, totalCodewords: 134, ecPerBlock: 24, g1Blocks: 2, g1DataCodewords: 43, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 30] },
-  { version: 6, totalCodewords: 172, ecPerBlock: 16, g1Blocks: 4, g1DataCodewords: 27, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 34] },
-  { version: 7, totalCodewords: 196, ecPerBlock: 18, g1Blocks: 4, g1DataCodewords: 31, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 22, 38] },
-  { version: 8, totalCodewords: 242, ecPerBlock: 22, g1Blocks: 2, g1DataCodewords: 38, g2Blocks: 2, g2DataCodewords: 39, alignmentCoords: [6, 24, 42] },
-  { version: 9, totalCodewords: 292, ecPerBlock: 22, g1Blocks: 3, g1DataCodewords: 36, g2Blocks: 2, g2DataCodewords: 37, alignmentCoords: [6, 26, 46] },
-  { version: 10, totalCodewords: 346, ecPerBlock: 26, g1Blocks: 4, g1DataCodewords: 43, g2Blocks: 1, g2DataCodewords: 44, alignmentCoords: [6, 28, 50] },
-  { version: 11, totalCodewords: 404, ecPerBlock: 30, g1Blocks: 1, g1DataCodewords: 50, g2Blocks: 4, g2DataCodewords: 51, alignmentCoords: [6, 30, 54] },
-  { version: 12, totalCodewords: 466, ecPerBlock: 22, g1Blocks: 6, g1DataCodewords: 36, g2Blocks: 2, g2DataCodewords: 37, alignmentCoords: [6, 32, 58] },
-  { version: 13, totalCodewords: 532, ecPerBlock: 22, g1Blocks: 8, g1DataCodewords: 37, g2Blocks: 1, g2DataCodewords: 38, alignmentCoords: [6, 34, 62] },
-  { version: 14, totalCodewords: 581, ecPerBlock: 24, g1Blocks: 4, g1DataCodewords: 40, g2Blocks: 5, g2DataCodewords: 41, alignmentCoords: [6, 26, 46, 66] },
+// ISO/IEC 18004 Table 9 & Annex E specifications:
+// Primary: Versions 1–14 at ECC Level M (15% recovery, up to 362 UTF-8 bytes)
+// Overflow fallback: Versions 14–18 at ECC Level L (7% recovery, up to 718 UTF-8 bytes)
+const VERSION_SPECS: VersionSpec[] = [
+  { version: 1, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 26, ecPerBlock: 10, g1Blocks: 1, g1DataCodewords: 16, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [] },
+  { version: 2, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 44, ecPerBlock: 16, g1Blocks: 1, g1DataCodewords: 28, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 18] },
+  { version: 3, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 70, ecPerBlock: 26, g1Blocks: 1, g1DataCodewords: 44, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 22] },
+  { version: 4, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 100, ecPerBlock: 18, g1Blocks: 2, g1DataCodewords: 32, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 26] },
+  { version: 5, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 134, ecPerBlock: 24, g1Blocks: 2, g1DataCodewords: 43, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 30] },
+  { version: 6, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 172, ecPerBlock: 16, g1Blocks: 4, g1DataCodewords: 27, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 34] },
+  { version: 7, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 196, ecPerBlock: 18, g1Blocks: 4, g1DataCodewords: 31, g2Blocks: 0, g2DataCodewords: 0, alignmentCoords: [6, 22, 38] },
+  { version: 8, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 242, ecPerBlock: 22, g1Blocks: 2, g1DataCodewords: 38, g2Blocks: 2, g2DataCodewords: 39, alignmentCoords: [6, 24, 42] },
+  { version: 9, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 292, ecPerBlock: 22, g1Blocks: 3, g1DataCodewords: 36, g2Blocks: 2, g2DataCodewords: 37, alignmentCoords: [6, 26, 46] },
+  { version: 10, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 346, ecPerBlock: 26, g1Blocks: 4, g1DataCodewords: 43, g2Blocks: 1, g2DataCodewords: 44, alignmentCoords: [6, 28, 50] },
+  { version: 11, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 404, ecPerBlock: 30, g1Blocks: 1, g1DataCodewords: 50, g2Blocks: 4, g2DataCodewords: 51, alignmentCoords: [6, 30, 54] },
+  { version: 12, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 466, ecPerBlock: 22, g1Blocks: 6, g1DataCodewords: 36, g2Blocks: 2, g2DataCodewords: 37, alignmentCoords: [6, 32, 58] },
+  { version: 13, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 532, ecPerBlock: 22, g1Blocks: 8, g1DataCodewords: 37, g2Blocks: 1, g2DataCodewords: 38, alignmentCoords: [6, 34, 62] },
+  { version: 14, ecLevel: 'M', ecIndicator: 0b00, totalCodewords: 581, ecPerBlock: 24, g1Blocks: 4, g1DataCodewords: 40, g2Blocks: 5, g2DataCodewords: 41, alignmentCoords: [6, 26, 46, 66] },
+  { version: 14, ecLevel: 'L', ecIndicator: 0b01, totalCodewords: 581, ecPerBlock: 30, g1Blocks: 3, g1DataCodewords: 115, g2Blocks: 1, g2DataCodewords: 116, alignmentCoords: [6, 26, 46, 66] },
+  { version: 15, ecLevel: 'L', ecIndicator: 0b01, totalCodewords: 655, ecPerBlock: 22, g1Blocks: 5, g1DataCodewords: 87, g2Blocks: 1, g2DataCodewords: 88, alignmentCoords: [6, 26, 48, 70] },
+  { version: 16, ecLevel: 'L', ecIndicator: 0b01, totalCodewords: 733, ecPerBlock: 24, g1Blocks: 5, g1DataCodewords: 98, g2Blocks: 1, g2DataCodewords: 99, alignmentCoords: [6, 26, 50, 74] },
+  { version: 17, ecLevel: 'L', ecIndicator: 0b01, totalCodewords: 815, ecPerBlock: 28, g1Blocks: 1, g1DataCodewords: 107, g2Blocks: 5, g2DataCodewords: 108, alignmentCoords: [6, 30, 54, 78] },
+  { version: 18, ecLevel: 'L', ecIndicator: 0b01, totalCodewords: 901, ecPerBlock: 30, g1Blocks: 5, g1DataCodewords: 120, g2Blocks: 1, g2DataCodewords: 121, alignmentCoords: [6, 30, 56, 82] },
 ];
 
 // GF(256) lookup tables with primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11D)
@@ -101,8 +110,8 @@ function appendBits(bits: number[], val: number, bitLen: number): void {
   }
 }
 
-function selectSpecForPayload(byteLen: number): VersionSpecM {
-  for (const spec of VERSION_SPECS_M) {
+function selectSpecForPayload(byteLen: number): VersionSpec {
+  for (const spec of VERSION_SPECS) {
     const dataCapacityBytes =
       spec.g1Blocks * spec.g1DataCodewords + spec.g2Blocks * spec.g2DataCodewords;
     const countIndicatorBits = spec.version <= 9 ? 8 : 16;
@@ -114,9 +123,8 @@ function selectSpecForPayload(byteLen: number): VersionSpecM {
   throw new Error(`二维码链接长度超出上限 (${byteLen} bytes)`);
 }
 
-function computeFormatBitsM(maskPattern: number): number {
-  // ECC Level M format indicator is 00
-  const data = (0b00 << 3) | (maskPattern & 0x07);
+function computeFormatBits(ecIndicator: number, maskPattern: number): number {
+  const data = ((ecIndicator & 0x03) << 3) | (maskPattern & 0x07);
   let rem = data << 10;
   for (let i = 14; i >= 10; i--) {
     if ((rem >>> i) & 1) {
@@ -163,9 +171,10 @@ function drawFormatBits(
   modules: boolean[][],
   isFunction: boolean[][],
   size: number,
+  ecIndicator: number,
   maskPattern: number
 ): void {
-  const bits = computeFormatBitsM(maskPattern);
+  const bits = computeFormatBits(ecIndicator, maskPattern);
 
   // Top-left copy (bits 14..0)
   const tlCoords: Array<[number, number]> = [
@@ -447,7 +456,7 @@ export function encodeQrMatrix(text: string): QrMatrix {
   }
 
   // Reserve format info strips & dark module
-  drawFormatBits(baseModules, isFunction, size, 0);
+  drawFormatBits(baseModules, isFunction, size, spec.ecIndicator, 0);
 
   // Version info blocks (for version >= 7)
   if (spec.version >= 7) {
@@ -497,7 +506,7 @@ export function encodeQrMatrix(text: string): QrMatrix {
         !isFunction[r][c] && shouldInvertForMask(mask, r, c) ? !val : val
       )
     );
-    drawFormatBits(candidate, isFunction, size, mask);
+    drawFormatBits(candidate, isFunction, size, spec.ecIndicator, mask);
     const penalty = computePenaltyScore(candidate);
     if (penalty < bestPenalty) {
       bestPenalty = penalty;
@@ -506,13 +515,42 @@ export function encodeQrMatrix(text: string): QrMatrix {
     }
   }
 
-  drawFormatBits(bestGrid, isFunction, size, bestMask);
+  drawFormatBits(bestGrid, isFunction, size, spec.ecIndicator, bestMask);
 
   return {
     version: spec.version,
     size,
     modules: bestGrid,
   };
+}
+
+/**
+ * Safari < 15.4 / older WeChat WebView safe rounded-rectangle path helper.
+ * Uses native `ctx.roundRect` when available, falling back to standard `arcTo`.
+ */
+export function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+): void {
+  const r = Math.max(0, Math.min(radius, Math.abs(w) / 2, Math.abs(h) / 2));
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
 }
 
 export function renderQrToCanvas(
@@ -528,14 +566,14 @@ export function renderQrToCanvas(
     cornerRadius?: number;
   }
 ): void {
-  const quiet = opts.quietZoneModules ?? 3;
+  const quiet = opts.quietZoneModules ?? 4;
   const darkColor = opts.darkColor ?? '#1a1410';
   const lightColor = opts.lightColor ?? '#ffffff';
   const radius = opts.cornerRadius ?? 14;
 
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(opts.x, opts.y, opts.size, opts.size, radius);
+  drawRoundedRectPath(ctx, opts.x, opts.y, opts.size, opts.size, radius);
   ctx.fillStyle = lightColor;
   ctx.fill();
 

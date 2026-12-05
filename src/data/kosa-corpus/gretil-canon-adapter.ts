@@ -194,6 +194,8 @@ function buildVersesFromExpandedGretil(record: GretilExpandedMantraRecord): Dhar
 
 const primaryFilesSet = new Set(AUTHORITATIVE_GRETIL_RECORDS.map((r) => r.file));
 
+const STRICT_CBETA_ID_RE = /^[A-Z]{1,3}\d{2,3}n[A-Za-z]?\d{3,4}[A-Za-z]?$/;
+
 const PRIMARY_GRETIL_DHARANIS: DharaniEntry[] = AUTHORITATIVE_GRETIL_RECORDS.map((record) => {
   const firstHeaderLine =
     record.headerCitation
@@ -202,6 +204,8 @@ const PRIMARY_GRETIL_DHARANIS: DharaniEntry[] = AUTHORITATIVE_GRETIL_RECORDS.map
       .find((s) => s.length > 4 && !s.startsWith('(')) || record.titleSanskrit;
 
   const verses = buildVersesFromGretilRecord(record);
+  const rawCbetaToken = (record.taishoNo || '').split(/\s+/)[0] || '';
+  const validCbetaId = STRICT_CBETA_ID_RE.test(rawCbetaToken) ? rawCbetaToken : undefined;
 
   return {
     id: `canonical-${record.id}`,
@@ -213,12 +217,16 @@ const PRIMARY_GRETIL_DHARANIS: DharaniEntry[] = AUTHORITATIVE_GRETIL_RECORDS.map
     translatorZh: `哥廷根大学 GRETIL / 尼泊尔 DSBC 梵文贝叶经校勘本 (${firstHeaderLine})`,
     sutraSourceZh: `GRETIL 梵文佛典库 (${record.file}) · 汉译对勘：${record.taishoNo}`,
     deityZh: record.deityZh,
-    meritsAndSummaryZh: `本条目直接构建自德国哥廷根大学 GRETIL 梵语原典档案「${record.file}」（共 ${record.totalLinesInSource} 行，完整提取核心真言与经句共 ${verses.length} 句）。系统已自动将其原始 IAST 梵文实时转写为天城文、唐代悉昙梵字、唐宋古汉语音译、现代梵音拼读参考、国际音标 (IPA) 及摩多轻重音律。`,
-    recitationTipsZh: `此为学术校勘梵文写本原貌，每一句均配备「梵音拼读参考」与「唐宋古汉语音译」平行对照，且每个音节胶囊内均同时展示梵文、古汉语与现代拼读。`,
+    meritsAndSummaryZh: `本条目直接构建自德国哥廷根大学 GRETIL 梵语原典档案「${record.file}」（共 ${record.totalLinesInSource} 行，完整提取核心真言与经句共 ${verses.length} 句）。系统已将原始 IAST 梵文实时转写为天城文、唐代悉昙梵字、现代梵音拼读参考、国际音标 (IPA) 及摩多轻重音律（原典未载古汉语音译，严格遵循原载原则不作反推）。`,
+    recitationTipsZh: `此为学术校勘梵文写本原貌，每一句均配备「梵音拼读参考」与悉昙/天城文平行对照，每个音节胶囊内均同时展示梵文与现代拼读（原典无古汉音译，不作合成反推）。`,
     provenance: {
       sourceType: 'GRETIL/DSBC',
-      cbetaId: record.taishoNo.split(' ')[0],
-      cbetaOnlineUrl: `https://cbetaonline.dila.edu.tw/zh/${record.taishoNo.split(' ')[0]}`,
+      ...(validCbetaId
+        ? {
+            cbetaId: validCbetaId,
+            cbetaOnlineUrl: `https://cbetaonline.dila.edu.tw/zh/${validCbetaId}`,
+          }
+        : {}),
       gretilFile: record.file,
       gretilRawUrl: record.gretilRawUrl,
       editionCitation: record.headerCitation.split('\n').slice(0, 6).join(' | '),
@@ -229,40 +237,80 @@ const PRIMARY_GRETIL_DHARANIS: DharaniEntry[] = AUTHORITATIVE_GRETIL_RECORDS.map
   };
 });
 
-const EXPANDED_GRETIL_DHARANIS: DharaniEntry[] = ALL_GRETIL_MANTRA_RECORDS.filter(
-  (r) => !primaryFilesSet.has(r.file)
-).map((record) => {
-  const recExt = record as GretilExpandedMantraRecord & {
-    deityZh?: string;
-    traditionLabelZh?: string;
-    subcorpusPath?: string;
-  };
-  const verses = buildVersesFromExpandedGretil(record);
-  const subPath = recExt.subcorpusPath || `1_sanskr/4_rellit/buddh/${record.file}`;
-  const traditionZh = recExt.traditionLabelZh || '佛教梵文文献库';
-  return {
-    id: record.id,
-    titleZh: `【梵本】${record.titleZh}`,
-    titleSanskritIast: record.titleSanskrit,
-    titleEnglish: `GRETIL Sanskrit Canonical Text (${record.file})`,
-    categoryId: 'gretil-canonical',
-    taishoNo: `GRETIL ${record.file}`,
-    translatorZh: `德国哥廷根大学 GRETIL 梵文电子校勘库（${traditionZh}）`,
-    sutraSourceZh: `GRETIL ${subPath}（共 ${record.totalLines} 行）`,
-    deityZh: recExt.deityZh || '十方三世诸尊 · 梵本原典总持',
-    meritsAndSummaryZh: `直接抽取自德国哥廷根大学 GRETIL ${traditionZh}「${record.file}」（原书共 ${record.totalLines} 行，共提取 ${verses.length} 句核心梵文真言与礼赞颂），支持天城文、悉昙体、梵音拼读参考与唐宋古汉语音译六体对照。`,
-    recitationTipsZh: '每一句梵文原典均已自动生成「梵音拼读参考」与「古汉语音译」，点击即可播放合成梵音或导出 WAV 音频。',
-    provenance: {
-      sourceType: 'GRETIL/DSBC',
-      gretilFile: record.file,
-      gretilRawUrl: record.gretilUrl,
-      editionCitation: `Göttingen Register of Electronic Texts in Indian Languages (GRETIL): ${record.file}`,
-      manuscriptNotesZh: `源自哥廷根大学 GRETIL ${traditionZh}（共 ${record.totalLines} 行），抽取 ${verses.length} 句核心真言与礼赞句。`,
-      rawSnippet: record.mantraVerses.join('\n'),
-    },
-    verses,
-  };
-});
+function gretilMirrorPriority(file: string): number {
+  const lower = file.toLowerCase();
+  if (lower.endsWith('pu.htm')) return 0; // Plain Unicode canonical preferred over analytic/pada twin
+  if (lower.endsWith('au.htm')) return 1;
+  if (lower.endsWith('tu.htm')) return 2;
+  return 0;
+}
+
+function gretilVerseFingerprint(verses: DharaniVerse[]): string {
+  return verses
+    .map((v) => v.iast.toLowerCase().replace(/[^a-zāīūṛṝḷḹeēoōṃḥṅñṭḍṇśṣ]/g, ''))
+    .filter(Boolean)
+    .join('|');
+}
+
+const EXPANDED_GRETIL_DHARANIS: DharaniEntry[] = (() => {
+  const candidates = ALL_GRETIL_MANTRA_RECORDS.filter(
+    (r) => !primaryFilesSet.has(r.file)
+  )
+    .slice()
+    .sort((a, b) => gretilMirrorPriority(a.file) - gretilMirrorPriority(b.file))
+    .map((record) => {
+      const recExt = record as GretilExpandedMantraRecord & {
+        deityZh?: string;
+        traditionLabelZh?: string;
+        subcorpusPath?: string;
+      };
+      const verses = buildVersesFromExpandedGretil(record);
+      const subPath = recExt.subcorpusPath || `1_sanskr/4_rellit/buddh/${record.file}`;
+      const traditionZh = recExt.traditionLabelZh || '佛教梵文文献库';
+      return {
+        record,
+        entry: {
+          id: record.id,
+          titleZh: `【梵本】${record.titleZh}`,
+          titleSanskritIast: record.titleSanskrit,
+          titleEnglish: `GRETIL Sanskrit Canonical Text (${record.file})`,
+          categoryId: 'gretil-canonical' as const,
+          taishoNo: `GRETIL ${record.file}`,
+          translatorZh: `德国哥廷根大学 GRETIL 梵文电子校勘库（${traditionZh}）`,
+          sutraSourceZh: `GRETIL ${subPath}（共 ${record.totalLines} 行）`,
+          deityZh: recExt.deityZh || '十方三世诸尊 · 梵本原典总持',
+          meritsAndSummaryZh: `直接抽取自德国哥廷根大学 GRETIL ${traditionZh}「${record.file}」（原书共 ${record.totalLines} 行，共提取 ${verses.length} 句核心梵文真言与礼赞颂），支持天城文、悉昙体、梵音拼读参考与国际音标多体对照（原典无古汉音译，不作合成反推）。`,
+          recitationTipsZh: '每一句梵文原典均已自动生成「梵音拼读参考」与悉昙/天城文对照，点击即可播放合成梵音或导出 WAV/MP3 音频。',
+          provenance: {
+            sourceType: 'GRETIL/DSBC' as const,
+            gretilFile: record.file,
+            gretilRawUrl: record.gretilUrl,
+            editionCitation: `Göttingen Register of Electronic Texts in Indian Languages (GRETIL): ${record.file}`,
+            manuscriptNotesZh: `源自哥廷根大学 GRETIL ${traditionZh}（共 ${record.totalLines} 行），抽取 ${verses.length} 句核心真言与礼赞句。`,
+            rawSnippet: record.mantraVerses.join('\n'),
+          },
+          verses,
+        },
+      };
+    });
+
+  // Deduplicate GRETIL analytic/plain/pada mirror pairs (e.g. *au.htm vs *pu.htm vs *tu.htm) with identical extracted verses
+  const seenByStemFp = new Map<string, DharaniEntry>();
+  const deduped: DharaniEntry[] = [];
+  for (const { record, entry } of candidates) {
+    const fp = gretilVerseFingerprint(entry.verses);
+    const stem = record.file.toLowerCase().replace(/(?:[_-]?(?:au|pu|tu|cbu|cpu))\.htm$/, '');
+    const dedupKey = fp.length >= 25 ? `${stem}::${fp}` : `${record.file}`;
+    const existing = seenByStemFp.get(dedupKey);
+    if (existing) {
+      existing.provenance.manuscriptNotesZh = `${existing.provenance.manuscriptNotesZh}（同本异式镜像 ${record.file} 已并轨去重）`;
+      continue;
+    }
+    seenByStemFp.set(dedupKey, entry);
+    deduped.push(entry);
+  }
+  return deduped;
+})();
 
 export const GRETIL_CANONICAL_DHARANIS: DharaniEntry[] = [
   ...PRIMARY_GRETIL_DHARANIS,

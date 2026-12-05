@@ -75,7 +75,7 @@ const TRAILING_PUNCT_RE = /[।॥|.,;:!?'"()[\]{}—–-]+$/u;
  * Precomputed 8-pair (16-tap odd branch / 31-tap full) symmetric Kaiser-windowed (beta = 7.0)
  * half-band polyphase 2x FIR interpolation weights for 24,000 Hz -> 48,000 Hz upsampling.
  */
-const HALFBAND_ODD_WEIGHTS: Float64Array = (() => {
+export const HALFBAND_ODD_WEIGHTS: Float64Array = (() => {
   const M = 8;
   const beta = 7.0;
   const besselI0 = (x: number): number => {
@@ -94,11 +94,11 @@ const HALFBAND_ODD_WEIGHTS: Float64Array = (() => {
   let total = 0;
   for (let k = 0; k < M; k++) {
     const d = k + 0.5;
+    // Math.sin(Math.PI * (k + 0.5)) is already (-1)^k, giving alternating half-band taps
     const sinc = Math.sin(Math.PI * d) / (Math.PI * d);
     const ratio = d / M;
     const win = besselI0(beta * Math.sqrt(Math.max(0, 1 - ratio * ratio))) / denom;
-    // Alternate sign for midpoint interpolation at n + 0.5: cos(pi * k) = (-1)^k
-    const val = (k % 2 === 0 ? 1 : -1) * sinc * win;
+    const val = sinc * win;
     w[k] = val;
     total += 2 * val;
   }
@@ -286,7 +286,37 @@ function buildCandidateUrls(url: string): string[] {
   return [url];
 }
 
+const ONNX_MIN_VALID_BYTES = 1_000_000;
+
+function isValidCachedResponseForUrl(url: string, resp: Response): boolean {
+  if (!resp || !resp.ok) return false;
+  const ct = (resp.headers?.get?.('content-type') || '').toLowerCase();
+  if (ct.includes('text/html')) return false;
+  const isOnnx = url.endsWith('.onnx');
+  if (isOnnx) {
+    if (ct.includes('application/json') || ct.includes('text/plain')) return false;
+    const clHeader = resp.headers?.get?.('content-length');
+    if (clHeader) {
+      const cl = Number(clHeader);
+      if (Number.isFinite(cl) && cl < ONNX_MIN_VALID_BYTES) return false;
+    }
+  }
+  return true;
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl && timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, { mode: 'cors', signal: ctrl?.signal });
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
 async function fetchWithPersistentCache(url: string): Promise<Response> {
+  const isOnnx = url.endsWith('.onnx');
+  const timeoutMs = isOnnx ? 45_000 : 12_000;
   const cache =
     typeof window !== 'undefined' && 'caches' in window
       ? await window.caches.open(CACHE_BUCKET).catch(() => null)
@@ -295,8 +325,11 @@ async function fetchWithPersistentCache(url: string): Promise<Response> {
   if (cache) {
     try {
       const cached = await cache.match(url);
-      if (cached && cached.ok) {
+      if (cached && isValidCachedResponseForUrl(url, cached)) {
         return cached;
+      }
+      if (cached) {
+        await cache.delete(url).catch(() => {});
       }
     } catch {
       // ignore cache match error
@@ -306,10 +339,16 @@ async function fetchWithPersistentCache(url: string): Promise<Response> {
   let lastErr: unknown = null;
   for (const candidateUrl of buildCandidateUrls(url)) {
     try {
-      const fresh = await fetch(candidateUrl, { mode: 'cors' });
-      if (!fresh.ok) continue;
-      const ct = (fresh.headers.get('content-type') || '').toLowerCase();
-      if (ct.includes('text/html')) continue;
+      const fresh = await fetchWithTimeout(candidateUrl, timeoutMs);
+      if (!isValidCachedResponseForUrl(url, fresh)) continue;
+      if (url.endsWith('.json')) {
+        try {
+          const parsed = (await fresh.clone().json()) as { languages?: { sa?: unknown } };
+          if (!parsed || typeof parsed !== 'object' || !parsed.languages?.sa) continue;
+        } catch {
+          continue;
+        }
+      }
       if (cache) {
         await cache.put(url, fresh.clone()).catch(() => {});
       }
@@ -320,7 +359,7 @@ async function fetchWithPersistentCache(url: string): Promise<Response> {
   }
 
   if (lastErr) throw lastErr;
-  return fetch(url, { mode: 'cors' });
+  return fetchWithTimeout(url, timeoutMs);
 }
 
 interface WorkerInferResponse {
@@ -368,6 +407,7 @@ const HOP_24K = 256;
 const ONSET_PAD_24K = 240;
 const PEAK_TARGET = 0.8912509381337456;
 const MAX_NORM_GAIN = 14.0;
+const ONNX_MIN_VALID_BYTES = ${ONNX_MIN_VALID_BYTES};
 const INHERENT_A_CH = String.fromCharCode(0x200a);
 const VIRAMA_CH = String.fromCharCode(0x094d);
 
@@ -385,22 +425,49 @@ function getCandidates(url) {
   return [url];
 }
 
+function isValidResp(url, resp) {
+  if (!resp || !resp.ok) return false;
+  const ct = (resp.headers && resp.headers.get("content-type") || "").toLowerCase();
+  if (ct.indexOf("text/html") !== -1) return false;
+  if (url.endsWith(".onnx")) {
+    if (ct.indexOf("application/json") !== -1 || ct.indexOf("text/plain") !== -1) return false;
+    const clRaw = resp.headers && resp.headers.get("content-length");
+    if (clRaw) {
+      const cl = Number(clRaw);
+      if (Number.isFinite(cl) && cl < ONNX_MIN_VALID_BYTES) return false;
+    }
+  }
+  return true;
+}
+
+async function fetchTimed(url, timeoutMs) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl && timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, { mode: "cors", signal: ctrl ? ctrl.signal : undefined });
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
 async function fetchCached(url) {
+  const timeoutMs = url.endsWith(".onnx") ? 45000 : 12000;
   let cache = null;
   if (typeof caches !== "undefined") {
     try {
       cache = await caches.open(CACHE_BUCKET);
       const hit = await cache.match(url);
-      if (hit && hit.ok) return hit;
+      if (hit && isValidResp(url, hit)) return hit;
+      if (hit) {
+        try { await cache.delete(url); } catch (_) {}
+      }
     } catch (_) {}
   }
   let lastErr = null;
   for (const cand of getCandidates(url)) {
     try {
-      const net = await fetch(cand, { mode: "cors" });
-      if (!net.ok) continue;
-      const ct = (net.headers.get("content-type") || "").toLowerCase();
-      if (ct.indexOf("text/html") !== -1) continue;
+      const net = await fetchTimed(cand, timeoutMs);
+      if (!isValidResp(url, net)) continue;
       if (cache) {
         try { await cache.put(url, net.clone()); } catch (_) {}
       }
@@ -410,7 +477,7 @@ async function fetchCached(url) {
     }
   }
   if (lastErr) throw lastErr;
-  return fetch(url, { mode: "cors" });
+  return fetchTimed(url, timeoutMs);
 }
 
 async function ensureOrt() {
@@ -461,6 +528,15 @@ async function fetchModelBytes(voice) {
     throw new Error("Failed to load ONNX model " + chosenRel + " (" + resp.status + ")");
   }
   const buf = await resp.arrayBuffer();
+  if (buf.byteLength < ONNX_MIN_VALID_BYTES) {
+    if (typeof caches !== "undefined") {
+      try {
+        const c = await caches.open(CACHE_BUCKET);
+        await c.delete(HF_BASE + "/" + chosenRel);
+      } catch (_) {}
+    }
+    throw new Error("Truncated ONNX model " + chosenRel + " (" + buf.byteLength + " bytes)");
+  }
   return { buf, modelId: "bhrum108/sarva-dharani-kosa-tts:" + chosenRel };
 }
 
@@ -531,8 +607,19 @@ function shapeWav24k(rawWav24k, chars, rawDurs, effRate, isBareVirama, coreCharC
     const coreEndBlankIdx = 2 * coreCharCount;
     const coreLastCh = curChars[coreCharCount - 1];
     const maxTrail = coreLastCh === INHERENT_A_CH ? 4 : 16;
-    const trailFrames = Math.min(durs[coreEndBlankIdx], maxTrail);
-    const cutFrame = prefix[coreEndBlankIdx] + trailFrames;
+    let trailFrames = Math.min(durs[coreEndBlankIdx], maxTrail);
+    let cutFrame = prefix[coreEndBlankIdx] + trailFrames;
+    if (coreLastCh !== INHERENT_A_CH && coreLastCh !== VIRAMA_CH && cutFrame < 14) {
+      let nxtIdx = coreEndBlankIdx + 1;
+      while (nxtIdx < expectedLen - 2 && cutFrame < 14) {
+        const segR = segmentRms(wav, prefix[nxtIdx] * HOP_24K, prefix[nxtIdx + 1] * HOP_24K);
+        if (segR < 0.055) break;
+        const extra = Math.min(durs[nxtIdx], 14 - cutFrame);
+        trailFrames += extra;
+        cutFrame += extra;
+        nxtIdx++;
+      }
+    }
     const cutSamples = Math.min(wav.length, cutFrame * HOP_24K);
     const sliced = wav.slice(0, cutSamples);
     const fadeSamples = Math.min(cutSamples, 2 * HOP_24K);
@@ -547,8 +634,8 @@ function shapeWav24k(rawWav24k, chars, rawDurs, effRate, isBareVirama, coreCharC
   }
 
   // Svara carrier: discard the unstable lone-vowel onset repetitions, keep the steady middle repetition.
-  if (!isBareVirama && headCharCount > 0 && headCharCount < curChars.length) {
-    const startSamples = Math.min(wav.length - 1, prefix[2 * headCharCount + 1] * HOP_24K);
+  if (!isBareVirama && headCharCount > 0 && headCharCount < curChars.length && wav.length > 0) {
+    const startSamples = Math.max(0, Math.min(wav.length - 1, prefix[2 * headCharCount + 1] * HOP_24K));
     const headed = wav.slice(startSamples);
     const fadeIn = Math.min(headed.length, 2 * HOP_24K);
     for (let i = 0; i < fadeIn; i++) headed[i] *= 0.5 * (1 - Math.cos((Math.PI * i) / Math.max(1, fadeIn - 1)));
@@ -728,6 +815,20 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
     const blob = new Blob([buildWorkerSource()], { type: 'application/javascript' });
     const blobUrl = URL.createObjectURL(blob);
     const worker = new Worker(blobUrl);
+    let blobUrlRevoked = false;
+    const revokeBlobUrlOnce = () => {
+      if (blobUrlRevoked) return;
+      blobUrlRevoked = true;
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        // ignore
+      }
+    };
+    const revokeTimer = setTimeout(revokeBlobUrlOnce, 10_000);
+    if (typeof (revokeTimer as unknown as { unref?: () => void })?.unref === 'function') {
+      (revokeTimer as unknown as { unref: () => void }).unref();
+    }
     let nextMsgId = 1;
     const pending = new Map<
       number,
@@ -735,6 +836,7 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
     >();
 
     worker.onmessage = (ev: MessageEvent) => {
+      revokeBlobUrlOnce();
       const data = ev.data as {
         id: number;
         ok: boolean;
@@ -771,10 +873,10 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
       pending.clear();
       try {
         worker.terminate();
-        URL.revokeObjectURL(blobUrl);
       } catch {
         // ignore
       }
+      revokeBlobUrlOnce();
     };
 
     workerClient = {
@@ -926,7 +1028,19 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
         if (!res.ok) {
           throw new Error(`Failed to download ONNX model ${chosenRel} (${res.status})`);
         }
-        return { buf: await res.arrayBuffer(), chosenRel };
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < ONNX_MIN_VALID_BYTES) {
+          if (typeof window !== 'undefined' && 'caches' in window) {
+            try {
+              const c = await window.caches.open(CACHE_BUCKET);
+              await c.delete(`${HF_MODEL_CDN_BASE}/${chosenRel}`);
+            } catch {
+              // ignore cache cleanup error
+            }
+          }
+          throw new Error(`Truncated ONNX model ${chosenRel} (${buf.byteLength} bytes)`);
+        }
+        return { buf, chosenRel };
       })();
 
       const [ort, loadedModel] = await Promise.all([
@@ -984,37 +1098,55 @@ export function sendHfKeepAliveBeacon(): void {
   }
   keepAliveSent = true;
 
-  const fireKeepAlive = () => {
+  const fireKeepAlive = async () => {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+      return;
+    }
     const ts = Date.now();
-    void fetch(`${HF_TTS_API_BASE_URL}/api/health?keepalive=${ts}`, {
-      method: 'GET',
-      mode: 'cors',
-      cache: 'no-store',
-    }).catch(() => {});
-    void fetch(`${HF_MODEL_CDN_BASE}/vocabs.json?keepalive=${ts}`, {
-      method: 'HEAD',
-      mode: 'no-cors',
-      cache: 'no-store',
-    }).catch(() => {});
-    void fetch(
-      `https://bhrum108-sarva-dharani-kosa.static.hf.space/index.html?keepalive=${ts}`,
-      {
-        method: 'HEAD',
-        mode: 'no-cors',
-        cache: 'no-store',
+    const host = window.location?.hostname || '';
+    const origin = window.location?.origin || '';
+    const isStaticHf = host.endsWith('.static.hf.space');
+    const isLocal = host === 'localhost' || host === '127.0.0.1';
+
+    // On Cloudflare Pages origins (e.g. sarvakosa.com), warm the HF TTS Space via same-origin
+    // /api/health so mainland China users never trigger blocked direct *.hf.space console errors.
+    if (origin && !isStaticHf && !isLocal) {
+      try {
+        const proxyResp = await fetch(`${origin}/api/health?keepalive=${ts}`, {
+          method: 'GET',
+          cache: 'no-store',
+        });
+        if (proxyResp.ok) {
+          return;
+        }
+      } catch {
+        // fall through to direct HF ping
       }
-    ).catch(() => {});
+    }
+
+    if (isStaticHf) {
+      void fetch(`${HF_TTS_API_BASE_URL}/api/health?keepalive=${ts}`, {
+        method: 'GET',
+        mode: 'cors',
+        cache: 'no-store',
+      }).catch(() => {});
+    }
   };
 
   // Immediate warmup ping on first entry so HF Neural TTS API Space is hot before user clicks Play
-  setTimeout(fireKeepAlive, 120);
+  const bootTimer = setTimeout(() => {
+    void fireKeepAlive().catch(() => {});
+  }, 120);
+  if (typeof (bootTimer as unknown as { unref?: () => void })?.unref === 'function') {
+    (bootTimer as unknown as { unref: () => void }).unref();
+  }
 
   // Periodic 20-minute keep-alive while the user keeps the study page open
   const timer = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;
     }
-    fireKeepAlive();
+    void fireKeepAlive().catch(() => {});
   }, 20 * 60 * 1000);
 
   if (typeof (timer as unknown as { unref?: () => void })?.unref === 'function') {
@@ -1456,8 +1588,11 @@ export function shapeVitsWaveform24kWithDurations(
   }
 
   // Svara carrier: discard the unstable lone-vowel onset repetitions, keep the steady middle repetition.
-  if (!isBareVirama && headCharCount > 0 && headCharCount < curChars.length) {
-    const startSamples = Math.min(wav.length - 1, prefixFrames[2 * headCharCount + 1] * VITS_HOP_LENGTH_24K);
+  if (!isBareVirama && headCharCount > 0 && headCharCount < curChars.length && wav.length > 0) {
+    const startSamples = Math.max(
+      0,
+      Math.min(wav.length - 1, prefixFrames[2 * headCharCount + 1] * VITS_HOP_LENGTH_24K)
+    );
     const headed = wav.slice(startSamples);
     const fadeIn = Math.min(headed.length, 2 * VITS_HOP_LENGTH_24K);
     for (let i = 0; i < fadeIn; i++) {

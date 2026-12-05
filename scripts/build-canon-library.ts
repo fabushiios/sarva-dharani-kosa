@@ -2,7 +2,7 @@
  * scripts/build-canon-library.ts
  *
  * 藏经全文库与全藏正文分桶检索引擎构建器：
- * 将完整 CBETA XML-P5 全藏（全部 27 个部类：T, X, J, F, A, K, L, N, ZW…，含无陀罗尼经典与含陀罗尼经典）编译为：
+ * 将完整 CBETA XML-P5 全藏（全部部类：T, X, J, F, A, K, L, N, ZW…，含无陀罗尼经典与含陀罗尼经典）编译为：
  * 1. build/canon/cbeta/<collection>/<id>.json.gz — 单经完整原文与陀罗尼块（按需加载）
  * 2. build/canon/catalog.json.gz — 全藏目录（经号、部类、卷册、经名、译者、字数、陀罗尼数）
  * 3. build/canon/search-buckets/bucket-<00..3f>.json.gz — 64 桶归一化全文检索分片，
@@ -21,6 +21,7 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const XML_DIR = path.resolve(ROOT, process.env.CBETA_XML_DIR || 'data/raw/cbeta/xml-p5');
 const OUT_DIR = path.resolve(ROOT, process.env.CANON_OUT_DIR || 'build/canon');
 const BUCKET_COUNT = 64;
+const MAX_BUCKETS_PER_SUTRA = 28;
 
 export interface CanonSearchBucketDoc {
   id: string;
@@ -33,7 +34,7 @@ export interface CanonSearchBucketDoc {
   sample: string;
 }
 
-function hashGramToBucket(gram: string): number {
+export function hashGramToBucket(gram: string): number {
   let h = 2166136261;
   for (let i = 0; i < gram.length; i++) {
     h ^= gram.charCodeAt(i);
@@ -42,11 +43,57 @@ function hashGramToBucket(gram: string): number {
   return (h >>> 0) % BUCKET_COUNT;
 }
 
+/**
+ * Collect bucket indices from BOTH normalized title bigrams AND representative
+ * body-clause bigrams so body-phrase queries (e.g. `色即是空`, `應無所住而生其心`,
+ * `極樂世界`, `觀自在菩薩`) resolve reliably in `searchCanonFullText()`.
+ */
+export function collectSearchBucketIds(title: string, bodyJoined: string): number[] {
+  const assigned = new Set<number>();
+
+  // 1. All title bigrams first (guarantees title recall)
+  const titleNorm = normalizeSearchText(title).replace(/\s+/g, '');
+  const titleChars = Array.from(titleNorm);
+  for (let i = 0; i + 1 < titleChars.length && assigned.size < 8; i++) {
+    assigned.add(hashGramToBucket(titleChars[i] + titleChars[i + 1]));
+  }
+  if (assigned.size === 0 && titleChars.length > 0) {
+    assigned.add(hashGramToBucket(titleChars[0]));
+  }
+
+  // 2. Clause-initial bigrams across the opening/core scripture body
+  const rawClauses = bodyJoined
+    .slice(0, 4000)
+    .split(/[。！？；：，、\s「」『』（）()]+/)
+    .map((c) => normalizeSearchText(c).replace(/\s+/g, ''))
+    .filter((c) => c.length >= 2);
+
+  for (const clause of rawClauses) {
+    if (assigned.size >= MAX_BUCKETS_PER_SUTRA) break;
+    const cChars = Array.from(clause);
+    if (cChars.length >= 2) {
+      assigned.add(hashGramToBucket(cChars[0] + cChars[1]));
+    }
+  }
+
+  // 3. Fill remaining budget with sliding body bigrams from opening scripture prose
+  if (assigned.size < MAX_BUCKETS_PER_SUTRA) {
+    const bodyNorm = normalizeSearchText(bodyJoined.slice(0, 1200)).replace(/\s+/g, '');
+    const bChars = Array.from(bodyNorm);
+    const step = bChars.length > 200 ? 2 : 1;
+    for (let i = 0; i + 1 < bChars.length && assigned.size < MAX_BUCKETS_PER_SUTRA; i += step) {
+      assigned.add(hashGramToBucket(bChars[i] + bChars[i + 1]));
+    }
+  }
+
+  return [...assigned];
+}
+
 function* xmlFiles(dir: string): Generator<string> {
   for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, d.name);
     if (d.isDirectory()) yield* xmlFiles(p);
-    else if (/^[A-Z]{1,2}\d{2,3}n[0-9A-Za-z_]+\.xml$/.test(d.name)) yield p;
+    else if (/^[A-Z]{1,3}\d{2,3}n[0-9A-Za-z_]+\.xml$/.test(d.name)) yield p;
   }
 }
 
@@ -54,7 +101,7 @@ const KIND = { head: 'h', text: 't', dharani: 'd' } as const;
 
 export function buildText(file: string): { item: CanonCatalogItem; text: CanonTextFile } {
   const id = path.basename(file, '.xml');
-  const vol = (id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
+  const vol = (id.match(/^([A-Z]{1,3}\d{2,3})n/) || ['', ''])[1];
   const collection = (vol.match(/^[A-Z]+/) || [''])[0];
   const url = `https://raw.githubusercontent.com/cbeta-org/xml-p5/master/${collection}/${vol}/${id}.xml`;
   const s = parseCbetaXml(id, vol, fs.readFileSync(file, 'utf8'), url);
@@ -88,7 +135,7 @@ function main() {
     fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(text), { level: 9 }));
     catalog.push(item);
 
-    // Index headings + opening/key paragraphs into 64 hash buckets by normalized 2-char CJK bigrams
+    // Index headings + opening/key paragraphs into 64 hash buckets by title & body bigrams
     const bodyJoined = text.paragraphs
       .map(([, p]) => p)
       .join(' ')
@@ -104,15 +151,7 @@ function main() {
       sample: bodyJoined.replace(/\s+/g, ' ').slice(0, 140),
     };
 
-    const assignedBuckets = new Set<number>();
-    const titleNorm = normalizeSearchText(item.title).replace(/\s+/g, '');
-    const chars = Array.from(titleNorm);
-    for (let i = 0; i + 1 < chars.length && assignedBuckets.size < 6; i++) {
-      assignedBuckets.add(hashGramToBucket(chars[i] + chars[i + 1]));
-    }
-    if (assignedBuckets.size === 0 && chars.length > 0) {
-      assignedBuckets.add(hashGramToBucket(chars[0]));
-    }
+    const assignedBuckets = collectSearchBucketIds(item.title, bodyJoined);
     for (const bIdx of assignedBuckets) {
       buckets[bIdx].push(docEntry);
     }
@@ -134,11 +173,12 @@ function main() {
     );
   });
 
+  const collectionCount = new Set(catalog.map((c) => c.collection)).size;
   const withDharani = catalog.filter((c) => c.dharani > 0).length;
   const withoutDharani = catalog.length - withDharani;
   const dharani = catalog.reduce((s, c) => s + c.dharani, 0);
   console.log(
-    `CBETA library built: ${catalog.length} total scriptures (${withDharani} with dhāraṇīs [${dharani} blocks], ${withoutDharani} pure sutras/śāstras) + ${BUCKET_COUNT} search buckets.`
+    `CBETA library built: ${catalog.length} total scriptures across ${collectionCount} collections (${withDharani} with dhāraṇīs [${dharani} blocks], ${withoutDharani} pure sutras/śāstras) + ${BUCKET_COUNT} search buckets.`
   );
 }
 

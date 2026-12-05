@@ -32,6 +32,8 @@ export interface ExportedDharaniAudio {
 const MAX_UTF8_BASENAME_BYTES = 248;
 const MP3_FRAME_SAMPLES = 1152;
 
+const WINDOWS_RESERVED_FILENAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+
 /**
  * Sanitizes a Dharani title so it matches the exact displayed Dharani name
  * while remaining 100% legal on Windows, macOS, Linux, iOS, and Android filesystems.
@@ -49,7 +51,8 @@ export function sanitizeDharaniFileBaseName(
     .trim()
     .replace(/^[.\s]+|[.\s]+$/g, '');
 
-  const base = candidate || fallbackTitle;
+  const rawBase = candidate || fallbackTitle;
+  const base = WINDOWS_RESERVED_FILENAME_RE.test(rawBase) ? `${rawBase}_audio` : rawBase;
 
   if (typeof TextEncoder === 'undefined') {
     return Array.from(base).slice(0, 80).join('');
@@ -70,7 +73,8 @@ export function sanitizeDharaniFileBaseName(
     acc += cp;
     usedBytes += cpBytes;
   }
-  return acc.trim().replace(/[.\s]+$/g, '') || fallbackTitle;
+  const truncated = acc.trim().replace(/[.\s]+$/g, '') || fallbackTitle;
+  return WINDOWS_RESERVED_FILENAME_RE.test(truncated) ? `${truncated}_audio` : truncated;
 }
 
 /**
@@ -159,7 +163,8 @@ export function float32ToInt16Pcm(floatSamples: Float32Array): Int16Array {
   const len = floatSamples.length;
   const out = new Int16Array(len);
   for (let i = 0; i < len; i++) {
-    const clamped = Math.max(-1, Math.min(1, floatSamples[i]));
+    const raw = Number.isFinite(floatSamples[i]) ? floatSamples[i] : 0;
+    const clamped = Math.max(-1, Math.min(1, raw));
     out[i] = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
   }
   return out;
@@ -209,17 +214,28 @@ export function encodePcmToWavBytes(
 
   let offset = 44;
   for (let i = 0; i < numFrames; i++) {
-    const sL = Math.max(-1, Math.min(1, left[i]));
-    view.setInt16(offset, sL < 0 ? sL * 0x8000 : sL * 0x7fff, true);
+    const rawL = Number.isFinite(left[i]) ? left[i] : 0;
+    const sL = Math.max(-1, Math.min(1, rawL));
+    view.setInt16(offset, sL < 0 ? Math.round(sL * 0x8000) : Math.round(sL * 0x7fff), true);
     offset += 2;
     if (numChannels > 1) {
-      const sR = Math.max(-1, Math.min(1, right[i] ?? sL));
-      view.setInt16(offset, sR < 0 ? sR * 0x8000 : sR * 0x7fff, true);
+      const rawR = Number.isFinite(right[i]) ? right[i] : sL;
+      const sR = Math.max(-1, Math.min(1, rawR));
+      view.setInt16(offset, sR < 0 ? Math.round(sR * 0x8000) : Math.round(sR * 0x7fff), true);
       offset += 2;
     }
   }
 
   return new Uint8Array(arrayBuffer);
+}
+
+function createExportAbortError(): Error {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('Audio export aborted', 'AbortError');
+  }
+  const err = new Error('Audio export aborted');
+  err.name = 'AbortError';
+  return err;
 }
 
 /**
@@ -230,14 +246,23 @@ export async function encodePcmToMp3Bytes(
   channels: Float32Array[],
   sampleRate = 48000,
   kbps = 192,
-  onProgress?: (ratio: number) => void
+  onProgress?: (ratio: number) => void,
+  signal?: AbortSignal
 ): Promise<Uint8Array> {
+  if (signal?.aborted) {
+    throw createExportAbortError();
+  }
+
   const safeChannels =
     channels.length > 0 && channels[0].length > 0
       ? channels
       : [new Float32Array(Math.max(480, Math.round(sampleRate * 0.05)))];
 
   const lameModule = await import('@breezystack/lamejs');
+  if (signal?.aborted) {
+    throw createExportAbortError();
+  }
+
   const Mp3EncoderCtor =
     lameModule.Mp3Encoder ||
     (lameModule as unknown as { default?: { Mp3Encoder?: typeof lameModule.Mp3Encoder } })
@@ -257,6 +282,9 @@ export async function encodePcmToMp3Bytes(
   let frameCounter = 0;
 
   for (let i = 0; i < totalSamples; i += MP3_FRAME_SAMPLES) {
+    if (signal?.aborted) {
+      throw createExportAbortError();
+    }
     const leftChunk = leftInt16.subarray(i, i + MP3_FRAME_SAMPLES);
     const encoded =
       numChannels > 1 && rightInt16
@@ -273,7 +301,14 @@ export async function encodePcmToMp3Bytes(
       if (typeof window !== 'undefined') {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
+      if (signal?.aborted) {
+        throw createExportAbortError();
+      }
     }
+  }
+
+  if (signal?.aborted) {
+    throw createExportAbortError();
   }
 
   const flushed = encoder.flush();

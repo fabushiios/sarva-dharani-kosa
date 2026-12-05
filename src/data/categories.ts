@@ -62,15 +62,15 @@ export const DHARANI_CATEGORIES: CategoryMeta[] = [
     bijaSiddham: '𑖤𑖿𑖨𑖳𑖼',
     bijaIast: 'bhrūṃ',
     descriptionZh:
-      '全量整合全球 12 大权威梵文陀罗尼数据库：房山石经 F28n1071 全30卷740品无截断真言、大正藏悉昙/字书、尼泊尔 DSBC 陀罗尼集、84000 甘珠尔 166 部经续 2,377 则真言、BuddhaNexus、SARIT 密续、剑桥 CUDL 贝叶经与 Hidas 校勘本、奥斯陆 Polyglotta 16本对勘、维也纳 rKTs 德格版陀罗尼集、ALL-NIBS 尼瓦尔梵本、IDP/CEToM 丝路梵本、牛津 OCHS 种子字辞典。',
+      '全量整合全球 12 大权威梵文陀罗尼数据库：房山石经 F28n1071 等全30卷739品无截断真言、大正藏悉昙/字书、尼泊尔 DSBC 陀罗尼集、84000 甘珠尔 166 部经续、BuddhaNexus、SARIT 密续、剑桥 CUDL 贝叶经与 Hidas 校勘本、奥斯陆 Polyglotta 16本对勘、维也纳 rKTs 德格版陀罗尼集、ALL-NIBS 尼瓦尔梵本、IDP/CEToM 丝路梵本、牛津 OCHS 种子字辞典。',
   },
   {
     id: 'gretil-canonical',
-    nameZh: 'GRETIL 世界梵文原典库 (297部)',
+    nameZh: 'GRETIL 世界梵文原典库',
     nameSanskrit: 'GRETIL-Viśva-Saṃskṛta-Kośa',
     bijaSiddham: '𑖭𑖿𑖪𑖯',
     bijaIast: 'svā',
     descriptionZh:
-      '全量收录德国哥廷根大学 GRETIL 与尼泊尔 DSBC 共 297 部含真言陀罗尼之梵文原典（193部大乘显密梵本 + 104部四吠陀、奥义书、湿婆阿笈摩、毗湿奴五夜教、往世书与耆那教原典），无句数截断完整呈现。',
+      '全量收录德国哥廷根大学 GRETIL 与尼泊尔 DSBC 含真言陀罗尼之佛教显密与世界梵文原典（已对同本异式镜像去重并轨），无句数截断完整呈现。',
   },
 ];

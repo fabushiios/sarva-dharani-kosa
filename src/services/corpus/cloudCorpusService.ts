@@ -5,7 +5,7 @@
  *
  * Architecture:
  * 1. Zero-Wait First Screen (< 80ms):
- *    - Boots immediately with `FIRST_SCREEN_CORPUS` (29 flagship entries covering all categories & DB1–DB12).
+ *    - Boots immediately with `FIRST_SCREEN_CORPUS` (36 flagship entries covering all categories & DB1–DB30).
  * 2. Cloud Shards on Hugging Face Hub CDN + Same-Origin `/corpus/` + `/api/search`:
  *    - Hosts compressed `.json.gz` & `.json` shards on Hugging Face Hub CDN
  *      (`https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus/...`)
@@ -34,9 +34,9 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v23';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v24';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '23';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '24';
 
 interface ManifestEntryShardDescriptor {
   id: string;
@@ -108,19 +108,52 @@ async function openCorpusCache(): Promise<Cache | null> {
   }
 }
 
-async function decompressGzipResponseToJson<T>(resp: Response): Promise<T> {
-  if (typeof DecompressionStream !== 'undefined' && resp.body) {
-    const ds = new DecompressionStream('gzip');
-    const decompressedStream = resp.body.pipeThrough(ds);
-    const decompressedResp = new Response(decompressedStream);
-    return (await decompressedResp.json()) as T;
+const SHARD_FETCH_TIMEOUT_MS = 12000;
+
+async function fetchShardWithTimeout(url: string, timeoutMs = SHARD_FETCH_TIMEOUT_MS): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, { mode: 'cors' });
   }
-  return (await resp.json()) as T;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { mode: 'cors', signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function parseJsonOrGzipBuffer<T>(buf: Uint8Array): Promise<{ data: T; wasGzip: boolean }> {
+  if (buf.length < 2) {
+    throw new Error('Empty shard payload');
+  }
+  const isGzipMagic = buf[0] === 0x1f && buf[1] === 0x8b;
+  if (!isGzipMagic) {
+    const rawStr = new TextDecoder().decode(buf);
+    if (rawStr.trimStart().startsWith('<')) {
+      throw new Error('HTML fallback instead of JSON shard');
+    }
+    return { data: JSON.parse(rawStr) as T, wasGzip: false };
+  }
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream unavailable for gzip shard');
+  }
+  const ds = new DecompressionStream('gzip');
+  const decompressedStream = new Blob([buf as BlobPart]).stream().pipeThrough(ds);
+  const text = await new Response(decompressedStream).text();
+  return { data: JSON.parse(text) as T, wasGzip: true };
+}
+
+async function decompressGzipResponseToJson<T>(resp: Response): Promise<T> {
+  const buf = new Uint8Array(await resp.arrayBuffer());
+  const { data } = await parseJsonOrGzipBuffer<T>(buf);
+  return data;
 }
 
 /**
  * Fetches a corpus JSON shard with compressed CacheStorage persistence and `.json.gz` stream decompression.
- * Caches the raw `.json.gz` Response via `resp.clone()` so `JSON.stringify` never doubles peak RAM.
+ * Detects gzip strictly via magic bytes (`0x1f 0x8b`) so cross-origin responses without exposed
+ * `Content-Encoding` headers are never double-decompressed.
  */
 export async function fetchCachedJsonShard<T>(
   fileName: string,
@@ -140,7 +173,7 @@ export async function fetchCachedJsonShard<T>(
       }
       const cachedPlainResp = await cache.match(plainCacheKeyUrl);
       if (cachedPlainResp && cachedPlainResp.ok) {
-        const data = (await cachedPlainResp.json()) as T;
+        const data = await decompressGzipResponseToJson<T>(cachedPlainResp);
         return { data, fromCache: true, source: 'cache-storage' };
       }
     } catch {
@@ -180,7 +213,7 @@ export async function fetchCachedJsonShard<T>(
   let lastErr: unknown = null;
   for (const candidate of candidateSources) {
     try {
-      const resp = await fetch(candidate.url, { mode: 'cors' });
+      const resp = await fetchShardWithTimeout(candidate.url);
       if (!resp.ok) continue;
 
       const contentType = (resp.headers.get('content-type') || '').toLowerCase();
@@ -189,26 +222,18 @@ export async function fetchCachedJsonShard<T>(
         continue;
       }
 
-      const contentEncoding = (resp.headers.get('content-encoding') || '').toLowerCase();
-      const isRawGzipBody =
-        candidate.isGz && !contentEncoding.includes('gzip') && !contentEncoding.includes('br');
+      const rawBuf = new Uint8Array(await resp.arrayBuffer());
+      const { data, wasGzip } = await parseJsonOrGzipBuffer<T>(rawBuf);
 
-      let respForCache: Response | null = null;
-      if (cache && typeof resp.clone === 'function' && (isRawGzipBody || normalizedBase !== 'shard-12db.json')) {
-        try {
-          respForCache = resp.clone();
-        } catch {
-          respForCache = null;
-        }
-      }
-
-      const data = isRawGzipBody
-        ? await decompressGzipResponseToJson<T>(resp)
-        : ((await resp.json()) as T);
-
-      if (cache && respForCache && data) {
-        const targetKey = isRawGzipBody ? gzCacheKeyUrl : plainCacheKeyUrl;
-        void cache.put(targetKey, respForCache).catch(() => {
+      if (cache && data && (wasGzip || normalizedBase !== 'shard-12db.json')) {
+        const targetKey = wasGzip ? gzCacheKeyUrl : plainCacheKeyUrl;
+        const cachedResp = new Response(rawBuf as BodyInit, {
+          status: 200,
+          headers: {
+            'Content-Type': wasGzip ? 'application/gzip' : 'application/json; charset=utf-8',
+          },
+        });
+        void cache.put(targetKey, cachedResp).catch(() => {
           // Ignore quota errors
         });
       }
@@ -281,6 +306,106 @@ async function loadEntryShardDescriptor(
   };
 }
 
+export const FALLBACK_ENTRY_SHARD_DESCRIPTORS: ReadonlyArray<ManifestEntryShardDescriptor> = [
+  {
+    id: 'global12db',
+    file: 'shard-12db.json',
+    gzFile: 'shard-12db.json.gz',
+    parts: [
+      'shard-12db-p0.json.gz',
+      'shard-12db-p1.json.gz',
+      'shard-12db-p2.json.gz',
+      'shard-12db-p3.json.gz',
+      'shard-12db-p4.json.gz',
+    ],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'tier4',
+    file: 'shard-tier4.json',
+    gzFile: 'shard-tier4.json.gz',
+    parts: [],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'cat5-expansion-a',
+    file: 'shard-cat5-expansion-a.json',
+    gzFile: 'shard-cat5-expansion-a.json.gz',
+    parts: [
+      'shard-cat5-expansion-a-p0.json.gz',
+      'shard-cat5-expansion-a-p1.json.gz',
+      'shard-cat5-expansion-a-p2.json.gz',
+      'shard-cat5-expansion-a-p3.json.gz',
+    ],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'cat5-expansion-b',
+    file: 'shard-cat5-expansion-b.json',
+    gzFile: 'shard-cat5-expansion-b.json.gz',
+    parts: ['shard-cat5-expansion-b-p0.json.gz', 'shard-cat5-expansion-b-p1.json.gz'],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'tier5-sanskrit',
+    file: 'shard-tier5-sanskrit.json',
+    gzFile: 'shard-tier5-sanskrit.json.gz',
+    parts: ['shard-tier5-sanskrit-p0.json.gz', 'shard-tier5-sanskrit-p1.json.gz'],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'tier5-eastasia',
+    file: 'shard-tier5-eastasia.json',
+    gzFile: 'shard-tier5-eastasia.json.gz',
+    parts: ['shard-tier5-eastasia-p0.json.gz', 'shard-tier5-eastasia-p1.json.gz'],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'tier5-tibetan-a',
+    file: 'shard-tier5-tibetan-a.json',
+    gzFile: 'shard-tier5-tibetan-a.json.gz',
+    parts: [
+      'shard-tier5-tibetan-a-p0.json.gz',
+      'shard-tier5-tibetan-a-p1.json.gz',
+      'shard-tier5-tibetan-a-p2.json.gz',
+      'shard-tier5-tibetan-a-p3.json.gz',
+    ],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'tier5-tibetan-b',
+    file: 'shard-tier5-tibetan-b.json',
+    gzFile: 'shard-tier5-tibetan-b.json.gz',
+    parts: [],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+  {
+    id: 'tier5-silkroad-pali',
+    file: 'shard-tier5-silkroad-pali.json',
+    gzFile: 'shard-tier5-silkroad-pali.json.gz',
+    parts: [],
+    count: 0,
+    rawBytes: 0,
+    gzBytes: 0,
+  },
+];
+
 /**
  * Loads all 30 international databases + curated + GRETIL + Taishō index + Sanskrit lexicon
  * asynchronously via Manifest v2.0.0 `entryShards` with <= 12 MiB mobile sub-shard streaming
@@ -300,7 +425,8 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   };
   notifyListeners();
 
-  hydrationPromise = (async () => {
+  let runPromise: Promise<DharaniEntry[]> | null = null;
+  runPromise = (async () => {
     try {
       // Stage 0: Manifest v2.0.0 discovery (non-fatal fallback to static shard list)
       let manifestShards: ManifestEntryShardDescriptor[] | null = null;
@@ -376,25 +502,9 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
       await yieldToMain(80);
 
       // Stage 5+: Stream all remaining entry shards in manifest order
-      const remainingDescriptors: ManifestEntryShardDescriptor[] = manifestShards
+      const remainingDescriptors: ReadonlyArray<ManifestEntryShardDescriptor> = manifestShards
         ? manifestShards.filter((s) => s.file !== 'shard-gretil.json' && s.file !== 'shard-curated.json')
-        : [
-            {
-              id: 'global12db',
-              file: 'shard-12db.json',
-              gzFile: 'shard-12db.json.gz',
-              parts: ['shard-12db-p0.json.gz', 'shard-12db-p1.json.gz', 'shard-12db-p2.json.gz', 'shard-12db-p3.json.gz'],
-              count: 0,
-              rawBytes: 0,
-              gzBytes: 0,
-            },
-            { id: 'tier4', file: 'shard-tier4.json', gzFile: 'shard-tier4.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
-            { id: 'cat5-expansion', file: 'shard-cat5-expansion.json', gzFile: 'shard-cat5-expansion.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
-            { id: 'tier5-sanskrit', file: 'shard-tier5-sanskrit.json', gzFile: 'shard-tier5-sanskrit.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
-            { id: 'tier5-eastasia', file: 'shard-tier5-eastasia.json', gzFile: 'shard-tier5-eastasia.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
-            { id: 'tier5-tibetan', file: 'shard-tier5-tibetan.json', gzFile: 'shard-tier5-tibetan.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
-            { id: 'tier5-silkroad-pali', file: 'shard-tier5-silkroad-pali.json', gzFile: 'shard-tier5-silkroad-pali.json.gz', count: 0, rawBytes: 0, gzBytes: 0 },
-          ];
+        : FALLBACK_ENTRY_SHARD_DESCRIPTORS;
 
       const fullCorpus: DharaniEntry[] = [...gretilEntries];
       let allFromCache = gretilRes.fromCache;
@@ -430,6 +540,7 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
       return fullCorpus;
     } catch {
       // Fallback for offline/unit-test environments without static shard serving
+      let recovered = false;
       try {
         const mod = await import('../../data/index');
         if (Array.isArray(mod.BUILTIN_DHARANI_CORPUS) && mod.BUILTIN_DHARANI_CORPUS.length > 0) {
@@ -441,16 +552,28 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
             searchIndexReady: true,
             source: 'memory',
           };
+          recovered = true;
           notifyListeners();
         }
       } catch {
-        // Keep FIRST_SCREEN_CORPUS
+        // Keep FIRST_SCREEN_CORPUS and allow future retry
+      }
+      if (!recovered) {
+        currentStatus = {
+          ...currentStatus,
+          phase: 'first-screen',
+        };
+        if (hydrationPromise === runPromise) {
+          hydrationPromise = null;
+        }
+        notifyListeners();
       }
       return currentEntries;
     }
   })();
 
-  return hydrationPromise;
+  hydrationPromise = runPromise;
+  return runPromise;
 }
 
 export function getCloudCorpusSnapshot(): {

@@ -6,35 +6,39 @@
     <title>梵音宝典 · Sarva-Dhāraṇī-Kośa | 权威梵文陀罗尼全集与悉昙音义对照系统</title>
     <meta
       name="description"
-      content="基于德国哥廷根大学 GRETIL、数字化梵文佛典库 DSBC 与 CBETA 官方大藏经 XML-P5 语料库的模块化梵文陀罗尼全集网页应用。支持 IAST、天城文、悉昙梵字、国际音标四体对照，全咒六体合一汇总、音节轻重律（Guru/Laghu）分析、梵音合成跟读及唐代原典对音核验。"
+      content="融合全球 30 大国际佛典数据库与 CBETA 大藏经（5,017 部）的权威梵文陀罗尼全集与多体音义对照系统。支持悉昙梵字、天城文、IAST、现代拼读与古汉语音译对照，48kHz 古典梵语神经语音同步跟诵、功德双链及开源佛学 AI 原典检索。"
     />
+    <meta name="theme-color" content="#f8f4eb" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="梵音宝典 · Sarva-Dhāraṇī-Kośa" />
+    <meta property="og:title" content="梵音宝典 · Sarva-Dhāraṇī-Kośa | 权威梵文陀罗尼全集与悉昙音义对照系统" />
+    <meta
+      property="og:description"
+      content="融合全球 30 大国际佛典数据库与 CBETA 全藏经的梵文陀罗尼全集：悉昙/天城/IAST 四体精校、48kHz 古典梵语神经发声跟诵与跨库文献双链核验。"
+    />
+    <meta property="og:url" content="https://sarvakosa.com/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="梵音宝典 · Sarva-Dhāraṇī-Kośa" />
+    <meta
+      name="twitter:description"
+      content="全球 30 大国际梵典库与 CBETA 全藏经多体对照、48kHz 古典梵语神经跟诵与文献双链系统。"
+    />
+    <script>
+      try {
+        if (localStorage.getItem('sarva_dharani_theme_v1') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_e) {}
+    </script>
     <link rel="preload" href="/fonts/NotoSansSiddham-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/SarvaRareHan-Ext.woff2" as="font" type="font/woff2" crossorigin />
     <style>
-      @font-face {
-        font-family: 'Noto Sans Siddham';
-        src: url('/fonts/NotoSansSiddham-Regular.woff2') format('woff2');
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-      }
-      @font-face {
-        font-family: 'Sarva Rare Han';
-        src: url('/fonts/SarvaRareHan-Ext.woff2') format('woff2');
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-        unicode-range: U+2E80-2FDF, U+31C0-31EF, U+3400-4DBF, U+9FA0-9FFF, U+F900-FAFF, U+20000-323AF;
-      }
-      @font-face {
-        font-family: 'Sarva Rare Han';
-        src: url('/fonts/SarvaRareHan-BMP.woff2') format('woff2');
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-        unicode-range: U+4E00-9F9F;
-      }
       /* Neutral pre-mount skeleton (replaced by React on first render) */
+      html[data-theme='dark'] body {
+        background: #14110e;
+        color: #ede6da;
+      }
       .shell-skeleton-line {
         display: block;
         height: 12px;
@@ -63,11 +67,6 @@
       media="print"
       onload="this.media='all'"
     />
-    <link rel="stylesheet" href="/src/styles/tokens.css" />
-    <link rel="stylesheet" href="/src/styles/base.css" />
-    <link rel="stylesheet" href="/src/styles/layout.css" />
-    <link rel="stylesheet" href="/src/styles/reader.css" />
-    <link rel="stylesheet" href="/src/styles/components.css" />
   </head>
   <body>
     <div id="root">
@@ -75,46 +74,27 @@
         <header class="app-header">
           <div class="header-top-row">
             <div class="brand-group">
-              <div class="brand-seal siddham-glyph" title="Siddhaṃ Bīja Oṃ">𑖌𑖼</div>
+              <div class="brand-seal siddham-glyph" aria-hidden="true">𑖌𑖼</div>
               <div class="brand-titles">
                 <div class="brand-title-zh">
                   <span>梵音宝典</span>
                   <span class="brand-title-en-inline">· Sarva-Dhāraṇī-Kośa</span>
-                  <span class="brand-badge-auth">12大梵典库 · 48kHz VITS</span>
-                </div>
-                <div class="brand-subtitle">
-                  Sarva-Dhāraṇī-Kośa · 12大国际梵典库 (DB1–DB12) · 悉昙/天城/IAST多体精校与神经梵音
                 </div>
               </div>
             </div>
-            <div class="header-search-wrap">
+            <div class="google-header-search-box">
               <input
                 id="global-dharani-search-input"
                 type="search"
                 autocomplete="off"
-                class="header-search-input"
-                placeholder="搜咒名/俗称(大悲/楞严/尊胜)、12大库(房山/CUDL/TOH)或梵文..."
+                class="google-header-input"
+                placeholder="搜索全库：经名、陀罗尼、咒句、房山石经、梵文 IAST 或经号（如：不空、大白伞盖、大悲咒）"
                 value=""
               />
             </div>
             <div class="header-utility-actions">
-              <button type="button" class="theme-toggle-btn">
-                <span class="header-util-label-desktop">紫金写经</span>
-              </button>
-            </div>
-          </div>
-          <div class="header-nav-bar">
-            <div class="header-nav-inner">
-              <nav class="header-nav-tabs" aria-label="主工作区导航">
-                <button type="button" class="nav-tab-btn active"><span>陀罗尼总持典</span><span class="nav-tab-count">2051</span></button>
-                <button type="button" class="nav-tab-btn"><span>全球12大数据库</span><span class="nav-tab-count">DB1–12</span></button>
-                <button type="button" class="nav-tab-btn"><span>房山石经与T54对音</span><span class="nav-tab-count">741</span></button>
-                <button type="button" class="nav-tab-btn"><span>多本同源对勘</span><span class="nav-tab-count">16本</span></button>
-                <button type="button" class="nav-tab-btn"><span>剑桥CUDL贝叶经</span><span class="nav-tab-count">69</span></button>
-                <button type="button" class="nav-tab-btn"><span>悉昙十八章与种子字</span></button>
-                <button type="button" class="nav-tab-btn"><span>大正藏密教部</span><span class="nav-tab-count">614经</span></button>
-                <button type="button" class="nav-tab-btn"><span>四行谱引擎与编译器</span></button>
-              </nav>
+              <span class="header-util-btn" aria-hidden="true">AI 问答</span>
+              <span class="header-util-btn" aria-hidden="true">专题库</span>
             </div>
           </div>
         </header>

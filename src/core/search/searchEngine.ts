@@ -16,8 +16,7 @@ import {
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
 } from '../provenance/fieldProvenance';
-import { stripDiacritics } from '../sanskrit/transliterator';
-import { devanagariToSlp1, siddhamUnicodeToSlp1, slp1ToIast } from '../transliterator';
+import { devanagariToIast, siddhamToIast, stripDiacritics } from '../sanskrit/transliterator';
 import { foldCjkPhonetic, foldCjkVariant } from './cjkFold';
 import {
   extractCanonicalIds,
@@ -162,9 +161,18 @@ const DB_BADGE_MAP: Record<string, { labelZh: string; tab: ActiveWorkspaceTab }>
   db30_suttacentral_paritta: { labelZh: 'DB30 · SuttaCentral 巴利护卫经全集', tab: 'hub' },
 };
 
-function precleanCommon(raw: string): string {
-  const base = stripDiacritics(raw.normalize('NFKC'))
-    .replace(/[(（[【〔〈<][\p{Script=Han}]{1,4}[)）\]】〕〉>]/gu, '')
+const TANG_INLINE_NOTE_RE =
+  /[(（[【〔〈<](?:[一二三四五六七八九十百千万〇]+句?|(?:(?:[去上入平]|引)?(?:二|三|四)合(?:[、,，]?[去上入平]?[声聲]?引?)?)|[去上入平](?:[声聲音]?引?)|引(?:[声聲去上入平]|二合)?|[長长][声聲]?|[重輕轻紧緊]呼?|[半鼻]音?|彈舌|弹舌|轉舌|转舌|切身(?:[、,，]?下同)?|下同|同上(?:二合|音)?|同前|反|切|反切|音[^()（）\[\]【】]{1,2}|[^()（）\[\]【】]{1,2}[反切])[)）\]】〕〉>]/gu;
+
+const BRACKET_PUNCT_RE = /[()（）\[\]【】〔〕〈〉《》「」『』]/g;
+
+function precleanCommon(raw: string, stripTangInlineNotes = true): string {
+  let cleaned = stripDiacritics(raw.normalize('NFKC'));
+  if (stripTangInlineNotes) {
+    cleaned = cleaned.replace(TANG_INLINE_NOTE_RE, '');
+  }
+  const base = cleaned
+    .replace(BRACKET_PUNCT_RE, '')
     .replace(/\u3000/g, ' ')
     .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '');
   return base
@@ -180,29 +188,29 @@ function precleanSearchInput(input: string): string {
   let raw = (input || '').replace(/[₍₎]/g, '');
   if (/[\u0900-\u097F]/.test(raw)) {
     try {
-      raw += ' ' + slp1ToIast(devanagariToSlp1(raw));
+      raw += ' ' + devanagariToIast(raw);
     } catch {
       // keep raw
     }
   }
   if (/[\u{11580}-\u{115FF}]/u.test(raw)) {
     try {
-      raw += ' ' + slp1ToIast(siddhamUnicodeToSlp1(raw));
+      raw += ' ' + siddhamToIast(raw);
     } catch {
       // keep raw
     }
   }
-  return precleanCommon(raw);
+  return precleanCommon(raw, true);
 }
 
 /**
- * Fast corpus-document normalizer: skips Devanagari/Siddhaṃ -> SLP1 -> IAST transcoding
+ * Fast corpus-document normalizer: skips Devanagari/Siddhaṃ -> IAST transcoding
  * because indexed corpus entries already include `v.iast` alongside original Indic glyphs,
  * while user queries in Devanagari/Siddhaṃ are transcoded via `precleanSearchInput`.
  */
 function normalizeIndexedLiteralText(input: string): string {
   if (!input) return '';
-  return foldCjkVariant(precleanCommon(input.replace(/[₍₎]/g, '')));
+  return foldCjkVariant(precleanCommon(input.replace(/[₍₎]/g, ''), true));
 }
 
 export function normalizeLiteralSearchText(input: string): string {
@@ -1250,7 +1258,7 @@ export function filterDharanis(
       if (!entry.provenance.gretilFile && !entry.provenance.gretilRawUrl) return false;
     }
 
-    if (!plan.q) return true;
+    if (!plan.q) return !options.query.trim();
 
     const doc = getIndexedEntryDoc(entry);
     if (options.scope === 'notes') {
@@ -1310,7 +1318,7 @@ export function filterEntriesInDatabaseDirectory(
   const trimmed = rawQuery.trim();
   if (!trimmed) return entries;
   const plan = resolveQueryPlan(entries, trimmed, []);
-  if (!plan.q) return entries;
+  if (!plan.q) return [];
 
   const out: DharaniEntry[] = [];
   for (let i = 0; i < entries.length; i++) {
@@ -1358,6 +1366,15 @@ export function searchAllByDatabase(
 
   const plan = resolveQueryPlan(entries, trimmed, canonList);
   const q = plan.q;
+  if (!q) {
+    return {
+      allHits: [],
+      byDatabase: emptyMap,
+      databaseCounts: [],
+      totalCount: 0,
+      mode: 'literal',
+    };
+  }
   const tokens = plan.tokens;
   const rawLower = trimmed.toLowerCase();
   const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>();
@@ -1591,6 +1608,7 @@ export function searchEntriesByTab(
   if (!trimmed) return [];
 
   const plan = resolveQueryPlan(entries, trimmed);
+  if (!plan.q) return [];
   const out: ScopedEntryHit[] = [];
 
   for (const entry of entries) {
@@ -1755,6 +1773,7 @@ export function getSearchSuggestions(
   const tokens = plan.tokens;
 
   if (!q) {
+    if (trimmed) return [];
     const classicPicks = entries
       .filter((e) => !e.id.startsWith('canon-scripture-') && !e.provenance.databaseId && matchesEntryInScope(e, scope))
       .slice(0, 6)

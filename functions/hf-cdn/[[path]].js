@@ -165,11 +165,24 @@ function resolveCachePolicy(policyPath, incomingUrl) {
   };
 }
 
+const UPSTREAM_TIMEOUT_MS = 30_000;
+
 export async function onRequest(context) {
   const { request, params } = context;
+  const method = String(request.method || 'GET').toUpperCase();
 
-  if (request.method === 'OPTIONS') {
+  if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    return new Response('Method Not Allowed', {
+      status: 405,
+      headers: {
+        ...CORS_HEADERS,
+        Allow: 'GET, HEAD, OPTIONS',
+      },
+    });
   }
 
   const incomingUrl = new URL(request.url);
@@ -178,33 +191,60 @@ export async function onRequest(context) {
   if (!resolved) {
     return new Response('Invalid path', {
       status: 400,
-      headers: CORS_HEADERS,
+      headers: {
+        ...CORS_HEADERS,
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
   }
 
   const { upstreamUrl, policyPath } = resolved;
   const { cacheTtl, cacheControl } = resolveCachePolicy(policyPath, incomingUrl);
 
+  const forwardHeaders = new Headers();
+  for (const key of ['range', 'if-none-match', 'if-modified-since']) {
+    const val = request.headers?.get?.(key);
+    if (val) forwardHeaders.set(key, val);
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS) : null;
+
   try {
-    const upstreamResp = await fetch(upstreamUrl, {
-      method: request.method,
+    const upstreamInit = {
+      method,
       redirect: 'follow',
+      signal: controller?.signal,
       cf: {
         cacheEverything: true,
         cacheTtl,
+        cacheTtlByStatus: {
+          '200-299': cacheTtl,
+          '404': 0,
+          '500-599': 0,
+        },
       },
-    });
+    };
+    if (forwardHeaders.has('range') || forwardHeaders.has('if-none-match') || forwardHeaders.has('if-modified-since')) {
+      upstreamInit.headers = forwardHeaders;
+    }
+
+    const upstreamResp = await fetch(upstreamUrl, upstreamInit);
 
     const respHeaders = new Headers(upstreamResp.headers);
+    respHeaders.delete('set-cookie');
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       respHeaders.set(k, v);
     }
+    respHeaders.set('X-Content-Type-Options', 'nosniff');
     if (upstreamResp.ok || upstreamResp.status === 304) {
       respHeaders.set('Cache-Control', cacheControl);
     }
 
     const respBody =
-      upstreamResp.status === 204 || upstreamResp.status === 304 ? null : upstreamResp.body;
+      method === 'HEAD' || upstreamResp.status === 204 || upstreamResp.status === 304
+        ? null
+        : upstreamResp.body;
 
     return new Response(respBody, {
       status: upstreamResp.status,
@@ -213,8 +253,13 @@ export async function onRequest(context) {
   } catch (err) {
     return new Response(`HF CDN Proxy Error: ${String(err)}`, {
       status: 502,
-      headers: CORS_HEADERS,
+      headers: {
+        ...CORS_HEADERS,
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 

@@ -18,7 +18,7 @@ export interface AlignedTranslitToken {
 }
 
 const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥，。、；：！？「」『』《》〈〉【】·•]+$/u;
-const INLINE_NOTE_RE = /^(?:（[^）]{1,24}）|\([^)]{1,24}\))/u;
+const INLINE_NOTE_RE = /^(?:（(?:[^（）]|（[^（）]*）){1,160}）|\((?:[^()]|\([^()]*\)){1,160}\))/u;
 const CONJUNCT_ONSET_OR_CODA_RE =
   /(?:kṣ|jñ|pr|phr|tr|thr|dr|dhr|kr|khr|gr|ghr|br|bhr|śr|ṣṭ|st|sp|sk|sv|tv|dv|dhv|nv|sm|sn|sy|ty|dy|dhy|vy|py|my|ny|ry|ly|hy|bhy|kṣm|str|ndr|nt|nd|mb|mp|ṅg|ṅk|ñc|ñj|ṇṭ|ṇḍ|rk|rg|rt|rd|rp|rb|rm|rv|rś|rṣ|rs)/i;
 
@@ -53,7 +53,11 @@ function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
       const noteText = noteMatch[0];
       const noteLen = Array.from(noteText).length;
       const last = atoms[atoms.length - 1];
-      if (last && last.kind === 'phonetic') {
+      // Long editorial/colophon notes (>24 chars without phonetic 二合/三合/引 markers) belong as separators,
+      // never expanding into fake Sanskrit phonetic glyphs
+      const isLongColophonNote =
+        noteLen > 24 && !/(?:二合|三合|四合|引|去聲|上聲|入聲|彈舌|轉舌|切身)/.test(noteText);
+      if (last && last.kind === 'phonetic' && !isLongColophonNote) {
         last.text += noteText;
         const combineCount = detectCombineNoteCount(noteText);
         if (combineCount) {
@@ -88,13 +92,15 @@ function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
 /**
  * Coalesces explicit `二合`/`三合`/`四合` annotated character groups into single phonetic
  * atoms when doing so preserves at least `minTargetGroups` phonetic atoms.
+ * Supports standard CBETA suffix notation (`娑嚩（二合）`) AND prefix-char notation (`娑（二合）嚩`).
  */
 function coalesceExplicitCombineAtoms(atoms: ClassicalAtom[], minTargetGroups: number): ClassicalAtom[] {
   let phoneticCount = atoms.filter((a) => a.kind === 'phonetic').length;
   if (phoneticCount <= minTargetGroups) return atoms;
 
   const out: ClassicalAtom[] = [];
-  for (const atom of atoms) {
+  for (let idx = 0; idx < atoms.length; idx++) {
+    const atom = atoms[idx];
     if (
       atom.kind === 'phonetic' &&
       atom.explicitCombineCount &&
@@ -121,6 +127,30 @@ function coalesceExplicitCombineAtoms(atoms: ClassicalAtom[], minTargetGroups: n
           explicitCombineCount: atom.explicitCombineCount,
         });
         phoneticCount -= actualMerge;
+        continue;
+      }
+      // If nothing precedes (start of line or right after separator: e.g. `娑（二合）嚩訶`), merge forward!
+      let forwardMerge = 0;
+      while (
+        forwardMerge < canMerge &&
+        idx + 1 + forwardMerge < atoms.length &&
+        atoms[idx + 1 + forwardMerge].kind === 'phonetic' &&
+        !atoms[idx + 1 + forwardMerge].explicitCombineCount
+      ) {
+        forwardMerge++;
+      }
+      if (forwardMerge > 0) {
+        let combinedText = atom.text;
+        for (let k = 1; k <= forwardMerge; k++) {
+          combinedText += atoms[idx + k].text;
+        }
+        out.push({
+          kind: 'phonetic',
+          text: combinedText,
+          explicitCombineCount: atom.explicitCombineCount,
+        });
+        phoneticCount -= forwardMerge;
+        idx += forwardMerge;
         continue;
       }
     }
@@ -160,6 +190,9 @@ function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): { score: numbe
   const raw = (syl.iast || '').toLowerCase();
   const cleanAlpha = raw.replace(/[^a-zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ\u0310]/g, '');
   const { onsetLen, codaLen, hasModifier } = getSyllableStructureCounts(syl);
+  const startsWithTrillR = Array.isArray(syl.onset)
+    ? syl.onset[0] === 'r'
+    : cleanAlpha.startsWith('r');
 
   let score = 0;
   if (onsetLen >= 2) {
@@ -168,6 +201,10 @@ function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): { score: numbe
   if (codaLen >= 1) {
     // Closed codas (e.g. `rat` -> 喝囉怛, `sat` -> 薩怛, `phaṭ` -> 泮吒) routinely span 2+ Chinese chars
     score += 2.4 + (codaLen - 1) * 1.5;
+    if (startsWithTrillR) {
+      // Initial trilled `r-` + stop coda (`rat` -> 喝囉怛, `rak` -> 喝囉叉) uses 2 chars for `r-` + 1 for coda = 3 chars
+      score += 1.6;
+    }
   }
   if (CONJUNCT_ONSET_OR_CODA_RE.test(cleanAlpha) && onsetLen < 2 && codaLen < 1) {
     score += 1.5;
@@ -180,7 +217,12 @@ function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): { score: numbe
     score += 0.35;
   }
 
-  const naturalMax = 1 + Math.max(0, onsetLen - 1) + codaLen + (hasModifier ? 1 : 0);
+  const naturalMax =
+    1 +
+    Math.max(0, onsetLen - 1) +
+    codaLen +
+    (hasModifier ? 1 : 0) +
+    (startsWithTrillR && codaLen >= 1 ? 1 : 0);
   return { score, naturalMax };
 }
 
@@ -337,11 +379,19 @@ export function alignWhitespaceTokensToSyllables(
   const trimmed = (rawText || '').trim();
   if (!trimmed || syllables.length === 0) return [];
 
-  // Split by whitespace or middot/danda separators while preserving separators
-  const parts = trimmed.split(/(\s+·\s+|\s+\|\|?\s+|\s+｜\s+|\s+।+\s+|\s+)/u).filter(Boolean);
+  // Keep space-containing parenthesized Latin/IAST annotations (e.g. verse-level fallback
+  // `拿摩 布达呀 (namo buddhāya)`) intact as a single separator atom rather than splitting into fake spoken words,
+  // and split on BOTH spaced and unspaced daṇḍa/middot separators (`布达呀||拿摩`).
+  const PAREN_IAST_SEP_RE =
+    /^\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)\s*$/;
+  const parts = trimmed
+    .split(
+      /(\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)|\s*(?:·|\|\||\|+|｜|।+|॥+)\s*|\s+)/u
+    )
+    .filter(Boolean);
   const wordPartIndices: number[] = [];
   parts.forEach((p, idx) => {
-    if (!SEPARATORS_RE.test(p)) {
+    if (!SEPARATORS_RE.test(p) && !PAREN_IAST_SEP_RE.test(p)) {
       wordPartIndices.push(idx);
     }
   });

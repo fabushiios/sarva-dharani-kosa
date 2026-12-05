@@ -92,18 +92,18 @@ export const SanskritPhoneticsAcademy: React.FC<SanskritPhoneticsAcademyProps> =
         </div>
       </section>
 
-      {/* 14 Vowels (Svara /摩多) */}
+      {/* 16 Svara/Mātṛkā (+ Candrabindu) */}
       <section className="section-panel">
         <h3 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
           <BookOpen size={18} color="var(--accent-gold)" />
-          <span>第一部：悉昙摩多韵母表（Svara · 十四音 / 十六摩多）</span>
+          <span>第一部：悉昙摩多韵母表（Svara · 14 元音 + 空点/涅槃点合 16 摩多，附仰月点）</span>
         </h3>
         <div className="varnamala-grid">
           {SIDDHAM_VARNAMALA_VOWELS.map(renderLetterCard)}
         </div>
       </section>
 
-      {/* 33 Consonants (Vyañjana / 体文) grouped by Varga */}
+      {/* 34 Consonants (Vyañjana / 体文, including canonical 50th letter kṣa) grouped by Varga */}
       {SIDDHAM_CONSONANT_VARGAS.map((varga) => (
         <section key={varga.vargaNameSanskrit} className="section-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '0.5rem' }}>
