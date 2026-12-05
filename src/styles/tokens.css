@@ -46,6 +46,11 @@
   --wikilink-blue-hover: rgba(26, 95, 180, 0.14);
   --wikilink-blue-border: rgba(26, 95, 180, 0.3);
 
+  /* 全咒汇总句号数字分隔符（与分享海报 compactVerseNum 视觉统一） */
+  --summary-verse-num: #cf2929;
+  --summary-verse-num-bg: rgba(207, 41, 41, 0.09);
+  --summary-verse-num-border: rgba(207, 41, 41, 0.28);
+
   --border-subtle: #e2d6c1;
   --border-strong: #c7b394;
   --focus-ring: 0 0 0 3px rgba(158, 42, 43, 0.22);
@@ -99,6 +104,10 @@
   --wikilink-blue-soft: rgba(108, 180, 255, 0.12);
   --wikilink-blue-hover: rgba(108, 180, 255, 0.2);
   --wikilink-blue-border: rgba(108, 180, 255, 0.36);
+
+  --summary-verse-num: #f27068;
+  --summary-verse-num-bg: rgba(242, 112, 104, 0.16);
+  --summary-verse-num-border: rgba(242, 112, 104, 0.36);
 
   --border-subtle: #332b23;
   --border-strong: #4b3f33;

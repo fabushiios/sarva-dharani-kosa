@@ -694,6 +694,74 @@
   min-width: 0;
 }
 
+/* Full Dharani Summary — Clause Number Separators (matching Share Poster Image-2 style) */
+.summary-verse-text {
+  display: inline;
+}
+
+.summary-verse-text.is-playable {
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.12s ease;
+}
+
+.summary-verse-text.is-playable:hover:not(.active-spoken) {
+  background: var(--accent-gold-soft);
+}
+
+.summary-verse-num-wrap {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  word-spacing: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.58rem;
+  vertical-align: baseline;
+  text-decoration: none;
+}
+
+.summary-verse-num-wrap.is-last {
+  margin-right: 0;
+}
+
+.script-content-ipa .summary-verse-num-wrap,
+.summary-meaning-content .summary-verse-num-wrap {
+  font-size: 0.72rem;
+  margin-right: 0.48rem;
+}
+
+.script-content-ipa .summary-verse-num-wrap.is-last,
+.summary-meaning-content .summary-verse-num-wrap.is-last {
+  margin-right: 0;
+}
+
+.summary-verse-num {
+  display: inline;
+  color: var(--summary-verse-num);
+  font-weight: 700;
+  padding: 0.03rem 0.2rem;
+  border-radius: 3px;
+  text-decoration: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.summary-verse-num.is-playable {
+  cursor: pointer;
+}
+
+.summary-verse-num.is-playable:hover {
+  background: var(--summary-verse-num-bg);
+}
+
+.summary-verse-num.is-active {
+  background: var(--summary-verse-num);
+  color: #ffffff;
+  padding: 0.06rem 0.3rem;
+}
+
 /* Interactive Syllable Prosody Strip (Guru / Laghu + Phonetics + Classical Zh) */
 .prosody-syllables-strip {
   display: flex;
