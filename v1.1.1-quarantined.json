@@ -1,0 +1,564 @@
+{
+  "count": 46,
+  "files": [
+    {
+      "lang": "bo",
+      "id": "T08n0251",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_2: missing_script_terminal_punct('ས་འདི་ནི་ཤིན')",
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('ད་ཅིག་མ་གཅིག')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T12n0366",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('ལ་བདེ་བ་ཅན་ཞ')",
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('་ཏན་གྱི་རྒྱན')",
+        "ABRUPT_TRUNCATION_AT_9: missing_script_terminal_punct('། དགེ་འདུན་ར')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ུའི་ཡོན་ཏན་ག')",
+        "ABRUPT_TRUNCATION_AT_14: missing_script_terminal_punct('་ལ་བསྔགས་པ་ས')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('ད་པ། སངས་རྒྱ')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct('མས་ཅད་ཀྱིས་ར')",
+        "ABRUPT_TRUNCATION_AT_17: missing_script_terminal_punct('དི་ལ་དད་པར་ག')",
+        "ABRUPT_TRUNCATION_AT_18: missing_script_terminal_punct('སྟོང་གསུམ་གྱ')",
+        "ABRUPT_TRUNCATION_AT_21: missing_script_terminal_punct('ི་ཆོས་འདི་བས')",
+        "ABRUPT_TRUNCATION_AT_28: missing_script_terminal_punct('ར་མི་འགྱུར་ལ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T12n0368",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('ར་བྱའོ། །” ཞ')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('་པར་བྱ་བའི་ཕ')",
+        "ABRUPT_TRUNCATION_AT_9: missing_script_terminal_punct('ྱུང་པོ་ངན་པས')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T12n0389",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('་བསྲུང་ན། དེ')",
+        "ABRUPT_TRUNCATION_AT_4: missing_script_terminal_punct('བསྡུས་ཏེ་བསྡ')",
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('ུ་བྱུང་ནས་ལམ')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ང་བ་དང་ལྡན་པ')",
+        "ABRUPT_TRUNCATION_AT_12: missing_script_terminal_punct('དབེན་པ་ཞེས་བ')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('ང་ངེ་འཛིན་ཞེ')",
+        "ABRUPT_TRUNCATION_AT_18: missing_script_terminal_punct('སྔལ་ལ་སོགས་པ')",
+        "ABRUPT_TRUNCATION_AT_20: missing_script_terminal_punct('ལས་བརྒལ་བ་རྣ')",
+        "ABRUPT_TRUNCATION_AT_22: missing_script_terminal_punct('བཏགས་པ་ཙམ་དུ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T17n0784",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('ཅིང་ཕན་པ་མྱོ')",
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('་ཞུགས་པ་ནི་ལ')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('ུར་རོ། །\"ཞེས')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('ྲ་ལ་ལན་འདེབས')",
+        "ABRUPT_TRUNCATION_AT_12: missing_script_terminal_punct('ཉིད་ཕུང་བར་བ')",
+        "ABRUPT_TRUNCATION_AT_13: missing_script_terminal_punct('ས་ཀྱི་རྣམ་པར')",
+        "ABRUPT_TRUNCATION_AT_21: missing_script_terminal_punct('མས་དང་དམ་པའི')",
+        "ABRUPT_TRUNCATION_AT_27: missing_script_terminal_punct('ིས་ཀྱི་དུས་ས')",
+        "ABRUPT_TRUNCATION_AT_32: missing_script_terminal_punct('་པས་དེ་ཉིད་ད')",
+        "ABRUPT_TRUNCATION_AT_33: missing_script_terminal_punct('། །ཞེས་གསུངས')",
+        "ABRUPT_TRUNCATION_AT_35: missing_script_terminal_punct('་ན་ཡིན་པས། ད')",
+        "ABRUPT_TRUNCATION_AT_37: missing_script_terminal_punct('་སོ། །\"ཞེས་ག')",
+        "ABRUPT_TRUNCATION_AT_40: missing_script_terminal_punct('པ་མ་ལུས་པ་ཟད')",
+        "ABRUPT_TRUNCATION_AT_43: missing_script_terminal_punct('་པར་འགྱུར་རོ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('ས་ན་དར་ཁྱབ་ཏ')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('ཉན་ཐོས་ཀྱི་འ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T19n0974B",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('ན་རས་གཟིགས་ཀ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T19n0976",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('་ཏ་ཐཱ་ག་ཏཱ་ཡ')",
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('་པའི་འཇིགས་པ')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('ས་དང་། ཀུན་ཏ')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct(' །རིག་སྔགས་ཀ')",
+        "ABRUPT_TRUNCATION_AT_19: missing_script_terminal_punct('སུ་ཟད་ཅིང་འབ')",
+        "ABRUPT_TRUNCATION_AT_21: missing_script_terminal_punct('་བཅོམ་པ་ལ་སོ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T19n1002",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('་འབྱུང་པོས་ག')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T19n1022A",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('་བདག་གི་ཁྱིམ')",
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('ས་སུ་གང་བས་ར')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('ས་གྲུབ་པར་འག')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('ཅད་དུ་རྫུ་འཕ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T20n1077",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('པ་ཞིག་ལ་དེ་ལ')",
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('་བོར་བ་ཉི་ཤུ')",
+        "ABRUPT_TRUNCATION_AT_13: missing_script_terminal_punct('བསྟན་པ་ཐོབ་པ')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('་ཁྲིད་པར་འགྱ')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct('འི་གཟུངས་ཆེན')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T20n1081",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ང་དང་ཡང་དུ་བ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T20n1100",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('ར་མཛད་དོ། །འ')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('་འདི་དག་བཞེས')",
+        "ABRUPT_TRUNCATION_AT_73: missing_script_terminal_punct('ལ་ཏེ་རྒྱལ་པོ')",
+        "ABRUPT_TRUNCATION_AT_75: missing_script_terminal_punct('་བར་ཞི་བར་འག')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "bo",
+      "id": "T21n1252a",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ས་དད་པས་ཡོངས')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T08n0251",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_2: missing_script_terminal_punct('ន្ទ ការជ្រើស')",
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('អុលតែទៅកាន់ច')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T12n0366",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('តប្រាំពីរជាន')",
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('ម្រេចបានការល')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('្រះ)។ លុះដល់')",
+        "ABRUPT_TRUNCATION_AT_9: missing_script_terminal_punct('ុងដែនដីព្រះព')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('រិបុត្រ! ព្រ')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('ងទីតែមួយជាមួ')",
+        "ABRUPT_TRUNCATION_AT_12: missing_script_terminal_punct('ញផលប្រយោជន៍ន')",
+        "ABRUPT_TRUNCATION_AT_13: missing_script_terminal_punct('កស្សៈទាំងមូល')",
+        "ABRUPT_TRUNCATION_AT_14: missing_script_terminal_punct(' ជាសត្វមានជី')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('ួរជឿសូត្រនេះ')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct('នជីវិត គួរជឿ')",
+        "ABRUPT_TRUNCATION_AT_17: dangling_virama_or_prevowel('សូត្')",
+        "ABRUPT_TRUNCATION_AT_18: missing_script_terminal_punct('លើសូត្រនេះ ដ')",
+        "ABRUPT_TRUNCATION_AT_19: missing_script_terminal_punct('ោធិ)។ ហេតុនេ')",
+        "ABRUPT_TRUNCATION_AT_20: missing_script_terminal_punct('្អ និងបណ្ឌិត')",
+        "ABRUPT_TRUNCATION_AT_21: missing_script_terminal_punct('នេះ គឺសម្រេច')",
+        "ABRUPT_TRUNCATION_AT_22: missing_script_terminal_punct('បង្គំ ហើយចាក')",
+        "ABRUPT_TRUNCATION_AT_28: missing_script_terminal_punct('ពើអាក្រក់ដប់')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T12n0368",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_4: missing_script_terminal_punct('្លាប់ នឹងទៅក')",
+        "ABRUPT_TRUNCATION_AT_6: dangling_virama_or_prevowel('ើយផ្')",
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('់ ដោយគិតជាសរ')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('គ្រូចាន់មានភ')",
+        "ABRUPT_TRUNCATION_AT_9: missing_script_terminal_punct('យដង ក្នុងគ្រ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T12n0389",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('គោរពតម្លៃ និ')",
+        "STRAY_LATIN_IN_NONLATIN_AT_17: latin=2",
+        "STRAY_LATIN_IN_NONLATIN_AT_18: latin=2"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T17n0784",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "STRAY_LATIN_IN_NONLATIN_AT_12: latin=3",
+        "ABRUPT_TRUNCATION_AT_17: missing_script_terminal_punct('លំបាកបំផុត។»')",
+        "ABRUPT_TRUNCATION_AT_33: missing_script_terminal_punct('ឹមត្រូវឡើយ។»')",
+        "ABRUPT_TRUNCATION_AT_35: missing_script_terminal_punct('ស់ខ្លួនឡើយ។»')",
+        "ABRUPT_TRUNCATION_AT_42: missing_script_terminal_punct('្រេចបានឡើយ។»')",
+        "ABRUPT_TRUNCATION_AT_43: missing_script_terminal_punct('វអកុសលកម្ម។»')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('ាស់ និងពេញលេ')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('នព្រះភាគ ទ្រ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T19n0974B",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('ពេញលេញ\\u200bតាម\\u200bអ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T19n0976",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('ោះ មហាហស្តកូ')",
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('នាសភពអាក្រក់')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('យា ពួកស្កន្ទ')",
+        "ABRUPT_TRUNCATION_AT_12: missing_script_terminal_punct('ត រមែងត្រូវក')",
+        "ABRUPT_TRUNCATION_AT_14: missing_script_terminal_punct('កម្រងផ្កា ជា')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('ុមវិញ្ញាណលិប')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct('រស្លាប់ភ្លាម')",
+        "ABRUPT_TRUNCATION_AT_18: missing_script_terminal_punct('ជននោះនឹងបានប')",
+        "ABRUPT_TRUNCATION_AT_19: missing_script_terminal_punct('បរាធាគណៈទាំង')",
+        "ABRUPT_TRUNCATION_AT_21: missing_script_terminal_punct('ដោយចិត្តគោរព')"
+      ],
+      "warnings": [
+        "FLATTENED_GATHA_AT_7: lines=1/22"
+      ]
+    },
+    {
+      "lang": "km",
+      "id": "T19n1002",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct('អភិវាសខ្សែពណ')",
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('ឋានៈខ្ពង់ខ្ព')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T20n1081",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('មាត់ នឹងទទួល')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T20n1100",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('្ឋ និង\\u200bជួយ\\u200bស')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('បណ្ណាសវរី អវ')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('ថ្វាយការបូជា')",
+        "ABRUPT_TRUNCATION_AT_73: dangling_virama_or_prevowel('ិសត្')",
+        "ABRUPT_TRUNCATION_AT_74: missing_script_terminal_punct('នឯងបីជុំ រួច')",
+        "ABRUPT_TRUNCATION_AT_75: missing_script_terminal_punct('តរាយទាំងអស់ន')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "km",
+      "id": "T21n1252a",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('រភា មហាមង្គល')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ោះត្រង់\\u200bឧទ្ទ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "lo",
+      "id": "T08n0251",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: lao_underlength_truncation('ຖາຄົດນີ້ ປຽບ')",
+        "ABRUPT_TRUNCATION_AT_10: lao_underlength_truncation('ຍ ແລະ ມະຕາຣະ')",
+        "ABRUPT_TRUNCATION_AT_11: lao_underlength_truncation('ຣັຊນະປາຣາມິຕ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "lo",
+      "id": "T12n0366",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_4: lao_underlength_truncation('ພະບໍດິສັດໃຫຍ')",
+        "ABRUPT_TRUNCATION_AT_7: dangling_virama_or_prevowel('ອອກແ')",
+        "ABRUPT_TRUNCATION_AT_8: lao_underlength_truncation('່ພະພຸດທະສາດຮ')",
+        "FOREIGN_SCRIPT_CONTAM_AT_9: U+0802",
+        "ABRUPT_TRUNCATION_AT_9: lao_underlength_truncation('ຊື່ຂອງສາມໂລກ')",
+        "ABRUPT_TRUNCATION_AT_10: lao_underlength_truncation('ຕຣ໌! ນັບແຕ່ພ')",
+        "ABRUPT_TRUNCATION_AT_12: lao_underlength_truncation('ນ. ເມື່ອຜູ້ນ')",
+        "ABRUPT_TRUNCATION_AT_13: lao_underlength_truncation('ພັນສາມພັນທັງ')",
+        "ABRUPT_TRUNCATION_AT_14: lao_underlength_truncation('າງຍາວ ເພື່ອປ')",
+        "ABRUPT_TRUNCATION_AT_15: lao_underlength_truncation('ຍາວກວ້າງ ປົກ')",
+        "ABRUPT_TRUNCATION_AT_16: dangling_virama_or_prevowel('າງ ໄ')",
+        "ABRUPT_TRUNCATION_AT_17: lao_underlength_truncation('ນ ໄດ້ຍື່ນພາບ')",
+        "ABRUPT_TRUNCATION_AT_19: lao_underlength_truncation('ົກປ້ອງ ແລະ ຮ')",
+        "ABRUPT_TRUNCATION_AT_20: lao_underlength_truncation('ໃນອະນາຄົດ. ດ')",
+        "ABRUPT_TRUNCATION_AT_21: lao_underlength_truncation(', ແລະ ຄວາມເປ')",
+        "ABRUPT_TRUNCATION_AT_28: lao_underlength_truncation(' ຢາງ, ຈູດ ທູ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "lo",
+      "id": "T12n0368",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_6: lao_underlength_truncation('່ງຊີເຮ ແລະ ອ')",
+        "ABRUPT_TRUNCATION_AT_9: lao_underlength_truncation('ວິທີມັນຕຣານີ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "lo",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: lao_underlength_truncation(', ດວງດາວ ແລະ')",
+        "ABRUPT_TRUNCATION_AT_8: lao_underlength_truncation(' ຈະປ່ຽນໄພໃຫ້')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "lo",
+      "id": "T19n0974B",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: dangling_virama_or_prevowel('ແປ ແ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "lo",
+      "id": "T19n1002",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: lao_underlength_truncation('ກຜີປີສາດລົບກ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "my",
+      "id": "T12n0366",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('် ထိုတိုင်းပ')",
+        "ABRUPT_TRUNCATION_AT_7: missing_script_terminal_punct('င့်၏။ ၎င်းကြ')",
+        "ABRUPT_TRUNCATION_AT_9: missing_script_terminal_punct('က်စေကုန်၏။ ဥ')",
+        "ABRUPT_TRUNCATION_AT_10: dangling_virama_or_prevowel('ိသတ္')",
+        "ABRUPT_TRUNCATION_AT_13: missing_script_terminal_punct('က် သစ္စာစကား')",
+        "ABRUPT_TRUNCATION_AT_14: missing_script_terminal_punct('်မေ့ခြင်းကို')",
+        "ABRUPT_TRUNCATION_AT_15: missing_script_terminal_punct('ြင်းကို ခံယူ')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct('ားရှင်အားလုံ')",
+        "ABRUPT_TRUNCATION_AT_18: missing_script_terminal_punct('ေ့ခြင်းကို ခ')",
+        "ABRUPT_TRUNCATION_AT_20: missing_script_terminal_punct('နိုင်ငံတော်သ')",
+        "ABRUPT_TRUNCATION_AT_22: missing_script_terminal_punct('ထွက်ခွာသွားက')",
+        "ABRUPT_TRUNCATION_AT_28: missing_script_terminal_punct('ားမှုများ၊ င')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "my",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('းမှ အဝေးသို့')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "my",
+      "id": "T20n1100",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('အကျဉ်းချခြင်')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ု ခုနစ်ကြိမ်')",
+        "ABRUPT_TRUNCATION_AT_73: dangling_virama_or_prevowel('ာယက္')",
+        "ABRUPT_TRUNCATION_AT_75: missing_script_terminal_punct('ယူ၍ ခုနစ်ရက်')",
+        "ABRUPT_TRUNCATION_AT_81: missing_script_terminal_punct('အတားအဆီးနှင့')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "my",
+      "id": "T21n1252a",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('့သည် ဘုရားရှ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "ne",
+      "id": "T08n0251",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_2: missing_script_terminal_punct(' उत्पन्न शून')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "ne",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('्रस्तावना ले')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "ne",
+      "id": "T20n1081",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('रूका लागि नै')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "si",
+      "id": "T12n0366",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ම්පූර්ණ වී ඇ')",
+        "ABRUPT_TRUNCATION_AT_13: missing_script_terminal_punct(' මෙය යැයි වි')",
+        "ABRUPT_TRUNCATION_AT_18: missing_script_terminal_punct('විශ්වාස කළ ය')",
+        "ABRUPT_TRUNCATION_AT_28: missing_script_terminal_punct('ී සියලු මාරක')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "si",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('ියන්ට ප්\\u200dරයෝ')",
+        "ABRUPT_TRUNCATION_AT_8: missing_script_terminal_punct('ඔවුන්ගේ ආපදා')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "si",
+      "id": "T19n0976",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_6: missing_script_terminal_punct('මට ද හැකියාව')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('ය, පංචධාන්\\u200dය')",
+        "ABRUPT_TRUNCATION_AT_12: missing_script_terminal_punct('්මාණය කරන ලද')",
+        "ABRUPT_TRUNCATION_AT_14: missing_script_terminal_punct(' ගන්නා අය, ප')",
+        "ABRUPT_TRUNCATION_AT_16: missing_script_terminal_punct('ක යනාදීහු—ජී')",
+        "ABRUPT_TRUNCATION_AT_21: missing_script_terminal_punct('රී හානි හා ආ')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "si",
+      "id": "T19n1002",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_5: missing_script_terminal_punct(' සාදා, එය ලක')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "si",
+      "id": "T20n1100",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('රණීය වූ ඔබ ව')",
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('්ත්\\u200dර වාක්\\u200dය')",
+        "ABRUPT_TRUNCATION_AT_11: missing_script_terminal_punct('වාදය ලබා, තම')",
+        "ABRUPT_TRUNCATION_AT_73: missing_script_terminal_punct('ා කරමින්, සැ')",
+        "ABRUPT_TRUNCATION_AT_74: missing_script_terminal_punct('ීම්, සහ ග්\\u200dර')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "ta",
+      "id": "T19n0963",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_3: missing_script_terminal_punct('் ஆண்டு, ரென')"
+      ],
+      "warnings": []
+    },
+    {
+      "lang": "ta",
+      "id": "T20n1081",
+      "qaScore": 49.0,
+      "hardErrors": [
+        "ABRUPT_TRUNCATION_AT_10: missing_script_terminal_punct('ுந்து காப்பா')"
+      ],
+      "warnings": []
+    }
+  ]
+}
