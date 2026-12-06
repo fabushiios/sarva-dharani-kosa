@@ -72,7 +72,7 @@ describe('Siddhaṃ 18 Chapters & Bīja Syllable Pronunciation Accuracy', () => 
       ['छौ', 'CO', 'छौ'],
       ['चौ', 'cO', 'चौ'],
       ['क्', 'k', 'क्'],
-      ['𑖌𑖼', 'o~', 'ओँ'],
+      ['𑖌𑖼', 'o~', 'ॐ'],
       ['𑖌𑖽', 'oM', 'ॐ'],
       ['𑖮𑖿𑖨𑖱𑖾', 'hrIH', 'ह्रीः'],
       ['om', 'oM', 'ॐ'],
@@ -92,7 +92,7 @@ describe('Siddhaṃ 18 Chapters & Bīja Syllable Pronunciation Accuracy', () => 
     expect(slp1ToDevanagari(iastToSlp1('ḷa ḷā ḷi ḷū ḷṛ ḷe ḷau'))).toBe('ळ ळा ळि ळू ळृ ळे ळौ');
     expect(iastToDevanagari('ḷa ḷā ḷi ḷū ḷṛ ḷe ḷau')).toBe('ळ ळा ळि ळू ळृ ळे ळौ');
     expect(iastToDevanagari('agnim īḷe purohitam')).toBe('अग्निम् ईळे पुरोहितम्');
-    expect(slp1ToIast('La')).toBe('ḷa');
+    expect(slp1ToIast('La')).toBe('ḻa');
 
     // True vocalic ḷ before consonants or word-finally remains vocalic ऌ / ॢ
     expect(slp1ToDevanagari(iastToSlp1('kḷpta'))).toBe('कॢप्त');

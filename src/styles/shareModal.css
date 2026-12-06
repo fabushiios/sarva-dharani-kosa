@@ -462,7 +462,7 @@
   position: relative;
   overflow: hidden;
   border-radius: 12px;
-  background: #f6f1e7;
+  background: var(--bg-elevated, #f6f1e7);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -499,14 +499,14 @@
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  color: #52453a;
+  color: var(--text-secondary, #52453a);
   font-size: 0.78rem;
   text-align: center;
 }
 
 .share-poster-error {
   padding: 1.2rem;
-  color: #9e2a2b;
+  color: var(--accent-vermilion, #9e2a2b);
   font-size: 0.78rem;
   text-align: center;
 }

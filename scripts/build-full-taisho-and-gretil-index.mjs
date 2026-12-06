@@ -67,10 +67,18 @@ async function main() {
       while ((pm = pRegex.exec(xml)) !== null) {
         dharaniCount++;
         // Heading of this block = tail of the plain text immediately preceding it (e.g. 「地天真言曰」).
-        const before = xml
-          .slice(Math.max(0, pm.index - 1500), pm.index)
+        // Slice may start mid-tag or mid-</note>, so strip any leading orphaned tag tail / closing </note> first.
+        let beforeRaw = xml.slice(Math.max(0, pm.index - 1500), pm.index);
+        beforeRaw = beforeRaw.replace(/^[^<]*>/, '');
+        const firstNoteOpen = beforeRaw.indexOf('<note');
+        const firstNoteClose = beforeRaw.indexOf('</note>');
+        if (firstNoteClose !== -1 && (firstNoteOpen === -1 || firstNoteClose < firstNoteOpen)) {
+          beforeRaw = beforeRaw.slice(firstNoteClose + '</note>'.length);
+        }
+        const before = beforeRaw
           .replace(/<note[\s\S]*?<\/note>/g, '')
           .replace(/<[^>]+>/g, '')
+          .replace(/<[^>]*$/, '')
           .replace(/[\uE000-\uF8FF]|[\u{F0000}-\u{10FFFF}]/gu, '')
           .replace(/\s+/g, '');
         const heading = Array.from(before).slice(-40).join('').trim();

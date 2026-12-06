@@ -64,6 +64,8 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   'bhrūṃ': ['一字顶轮王与尊胜佛顶最上心印', 'Uṣṇīṣa-cakravartin & Vijayā crown seed syllable', 'Bīja · 佛顶种子字'],
   'drūṃ': ['佛顶庄严结界心印', 'adamantine Uṣṇīṣa protection seed syllable', 'Bīja · 佛顶种子字'],
   'ṭrūṃ': ['金刚顶护身结界心印', 'vajra-armor protection seed syllable', 'Bīja · 结界种子字'],
+  'trāṃ': ['宝生如来宝部灌顶种子字', 'Ratnasaṃbhava jewel-family seed syllable Trāṃ', 'Bīja · 宝部种子字'],
+  'trāḥ': ['宝生如来与虚空藏菩萨宝部种子字', 'Ratnasaṃbhava & Ākāśagarbha jewel-family seed syllable Trāḥ', 'Bīja · 宝部种子字'],
   'vaṃ': ['金刚界大日智法身水轮甘露种子', 'Vajradhātu Mahāvairocana ambrosia seed syllable', 'Bīja · 智法身种子'],
   'raṃ': ['火大清净智火种子（焚尽罪垢）', 'Agni wisdom-fire purifying seed syllable', 'Bīja · 火大种子'],
   'laṃ': ['地大金刚坚固种子（出生万德）', 'Pṛthivī earth-mandala stability seed syllable', 'Bīja · 地大种子'],
@@ -233,7 +235,7 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   'saṃmanta': ['普皆周遍（samanta）', 'all-pervading, universal', 'Adj./Adv. · 普周义'],
   'āha': ['如是宣说、佛言', 'spoke, declared thus', 'Perf. 3rd Sg. · 过去完成式'],
   'punaḥ': ['复次、再三', 'again, furthermore', 'Adv. · 副词'],
-  'svāter': ['昴宿/善行吉祥星宿之', 'of the auspicious Svātī constellation', 'Gen. Sg. · 属格单数'],
+  'svāter': ['亢宿/善行吉祥星宿之', 'of the auspicious Svātī constellation (Arcturus)', 'Gen. Sg. · 属格单数'],
   'bhañja': ['摧碎破除一切魔障', 'shatter and break all obstacles!', 'Impv. 2nd Sg. · 祈使式'],
   'ciṭi': ['觉知警策妙音（唧置）', 'awakening mindfulness mantra-pada', 'Mantra-pada · 陀罗尼密语'],
   'bhagavāṃ': ['世尊、薄伽梵（具六德尊）', 'the Blessed One, Bhagavān', 'Nom. Sg. · 主格单数'],
@@ -268,6 +270,7 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   bhūr: ['地界（初禅大地光明）', 'Earth realm (Bhūr-loka)', 'Vyāhṛti · 三界圣音'],
   'bhuvaḥ': ['空界（中空生命气息）', 'Atmosphere realm (Bhuvar-loka)', 'Vyāhṛti · 三界圣音'],
   svar: ['天界（光明智慧天界）', 'Heavenly light realm (Svar-loka)', 'Vyāhṛti · 三界圣音'],
+  'svaḥ': ['天界（光明智慧天界）', 'Heavenly light realm (Svar-loka)', 'Vyāhṛti · 三界圣音'],
   'suvaḥ': ['大光明界', 'Celestial realm of light', 'Vyāhṛti · 圣音'],
   'savituḥ': ['大日生主光明尊之', 'of Savitṛ, the divine Solar Creator', 'Gen. Sg. · 属格单数'],
   vareṇyam: ['最胜堪受礼赞之', 'most supreme and adorable', 'Adj. Acc. · 形容词'],
@@ -315,7 +318,7 @@ const AKSARA_MUKHA_CONSONANTS: Record<string, { gateZh: string; dharmaZh: string
   gh: { gateZh: '伽字门', dharmaZh: '破暗合集（ghana）', dharmaEn: 'dissolving dense ignorance (ghana)' },
   'ṅ': { gateZh: '仰字门', dharmaZh: '支分寂静（aṅga）', dharmaEn: 'quiescence of perceptual limbs (aṅga)' },
   c: { gateZh: '左字门', dharmaZh: '妙行迁变空（caryā）', dharmaEn: 'awakened conduct beyond flux (caryā)' },
-  ch: { gateZh: '侘字门', dharmaZh: '离覆障清凉（chāyā）', dharmaEn: 'coolness free of obscuration (chāyā)' },
+  ch: { gateZh: '车字门', dharmaZh: '离覆障清凉（chāyā）', dharmaEn: 'coolness free of obscuration (chāyā)' },
   j: { gateZh: '惹字门', dharmaZh: '生起不可得·尊胜（jāti/jaya）', dharmaEn: 'transcending birth & victorious (jaya)' },
   jh: { gateZh: '酇字门', dharmaZh: '除灭灾患（jhamara）', dharmaEn: 'quelling calamity & affliction' },
   'ñ': { gateZh: '孃字门', dharmaZh: '圣智通达（jñāna）', dharmaEn: 'non-dual wisdom awareness (jñāna)' },
@@ -423,7 +426,7 @@ const SANSKRIT_DHATU_MORPHEMES: Array<[string, string, string]> = [
   ['ucc', '高显超胜', 'exalting'],
   ['mah', '广大殊胜', 'great'],
   ['śubh', '清净吉祥', 'auspicious'],
-  ['suk', '安乐妙善', 'blissful'],
+  ['sukh', '安乐妙善', 'blissful'],
   ['śrī', '吉祥庄严', 'glorious'],
   ['hrī', '清净惭愧', 'modest purity'],
   ['dhī', '禅智观照', 'meditative wisdom'],
@@ -444,7 +447,7 @@ function initializeBaseLexicon(): void {
     unifiedLexiconMap.set(k, v);
   }
 
-  // In Node.js (CLI corpus build & Vitest unit tests), synchronously load the extended 35,245-stem JSON
+  // In Node.js (CLI corpus build & Vitest unit tests), synchronously load the extended 37,000+ stem JSON
   // via Node 24's built-in `process.getBuiltinModule` with zero bundler-visible `node:fs` imports.
   try {
     const proc = (globalThis as unknown as {
@@ -463,8 +466,9 @@ function initializeBaseLexicon(): void {
       if (fsMod && fsMod.existsSync(extPath)) {
         const parsed = JSON.parse(fsMod.readFileSync(extPath, 'utf-8')) as Record<string, LexiconTuple>;
         for (const [k, v] of Object.entries(parsed)) {
-          if (!unifiedLexiconMap.has(k)) {
-            unifiedLexiconMap.set(k, v);
+          const normKey = k.replace(/-/g, '');
+          if (normKey && !unifiedLexiconMap.has(normKey)) {
+            unifiedLexiconMap.set(normKey, v);
           }
         }
       }
@@ -480,15 +484,16 @@ const wordAnalysisCache = new Map<string, SanskritWordAnalysis>();
 const verseTranslationCache = new Map<string, VerseSemanticTranslation>();
 
 /**
- * Hydrates the extended 35,245-stem Sanskrit-Chinese-English dictionary in browser runtime.
+ * Hydrates the extended 37,000+ stem Sanskrit-Chinese-English dictionary in browser runtime.
  */
 export function hydrateExtendedSanskritLexicon(
   extDict: Record<string, [string, string?, string?]>
 ): void {
   let added = 0;
   for (const [k, v] of Object.entries(extDict)) {
-    if (!unifiedLexiconMap.has(k)) {
-      unifiedLexiconMap.set(k, v);
+    const normKey = k.replace(/-/g, '');
+    if (normKey && !unifiedLexiconMap.has(normKey)) {
+      unifiedLexiconMap.set(normKey, v);
       added++;
     }
   }
@@ -513,7 +518,7 @@ export function normalizeSanskritToken(raw: string): string {
     .replace(/[ṁ]/g, 'ṃ')
     .replace(/^'+/, 'a') // Initial avagraha ('mitābhāya -> amitābhāya)
     .replace(/'/g, 'a')
-    .replace(/[^a-zāīūṛṝḷḹṅñṭḍṇśṣṃḥ]/g, '');
+    .replace(/[^a-zāīūṛṝḷḹḻṅñṭḍṇśṣṃḥ]/g, '');
 
   if (!s) return '';
 
@@ -652,6 +657,20 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `of ${e}`,
   },
   {
+    suffix: 'īṇām',
+    addBack: ['i', 'ī', 'in'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+  },
+  {
+    suffix: 'īṇāṃ',
+    addBack: ['i', 'ī', 'in'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+  },
+  {
     suffix: 'ūnām',
     addBack: ['u', 'ū'],
     grammar: 'Gen. Pl. · 属格复数',
@@ -661,6 +680,34 @@ const INFLECTION_RULES: InflectionRule[] = [
   {
     suffix: 'ūnāṃ',
     addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+  },
+  {
+    suffix: 'ūṇām',
+    addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+  },
+  {
+    suffix: 'ūṇāṃ',
+    addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+  },
+  {
+    suffix: 'ṝṇām',
+    addBack: ['ṛ', 'ṝ'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+  },
+  {
+    suffix: 'ṝṇāṃ',
+    addBack: ['ṛ', 'ṝ'],
     grammar: 'Gen. Pl. · 属格复数',
     formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
     formatEn: (e) => `of ${e}`,
@@ -1434,7 +1481,7 @@ function analyzeInflectedSingleStemSimple(
 // ============================================================================
 
 const ALLOWED_SHORT_PREFIX_STEMS = new Set([
-  'su', 'vi', 'ni', 'sa', 'ku', 'om', 'oṃ', 'na', 'mā', 'go', 'bhū', 'khā', 'dhī', 'śrī', 'hrī',
+  'su', 'vi', 'ni', 'sa', 'ku', 'om', 'oṃ', 'na', 'mā', 'go', 'bhū', 'kha', 'khā', 'dhī', 'śrī', 'hrī',
   'so', 'te', 'ko', 'yo', 'no', 'me', 'tu', 'ca', 'vā', 'hi',
 ]);
 
@@ -1502,6 +1549,13 @@ function headGlossZh(rawZh: string): string {
 function headGlossEn(rawEn: string): string {
   if (!rawEn) return '';
   const stripped = rawEn.replace(/\([^()]*\)/g, '').trim();
+  // Preserve leading prepositional slash-templates (e.g. `to/for king, sovereign`, `by/with sin, evil`)
+  // so final inflected compound heads are never truncated down to just `"to"` or `"by"`.
+  const prepPrefix = stripped.match(/^(to\/for|to\/from|by\/through|with\/by|by\/with|among\/in)\s+(.+)$/i);
+  if (prepPrefix) {
+    const headRest = firstTopLevelSegment(prepPrefix[2], ',;/');
+    return headRest ? `${prepPrefix[1]} ${headRest}` : prepPrefix[1];
+  }
   return firstTopLevelSegment(stripped, ',;/');
 }
 
@@ -1808,10 +1862,12 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
     const v = vowels[0] || 'a';
     const vInfo = AKSARA_VOWEL_NUANCE[v] || AKSARA_VOWEL_NUANCE.a;
     const clusterKey = consonants.join('');
-    const leadCons =
-      AKSARA_MUKHA_CONSONANTS[clusterKey] ||
-      (consonants.length > 0 ? AKSARA_MUKHA_CONSONANTS[consonants[consonants.length - 1]] : undefined) ||
-      (consonants.length > 0 ? AKSARA_MUKHA_CONSONANTS[consonants[0]] : undefined);
+    // In Siddhaṃ Akṣara-mukha analysis, recognized conjunct gates (`kṣ`, `jñ`) take precedence,
+    // followed by the primary root consonant (`consonants[0]`, mūlākṣara) so `stem` and `leadCons` always agree.
+    const leadKey = AKSARA_MUKHA_CONSONANTS[clusterKey]
+      ? clusterKey
+      : consonants.find((c) => Boolean(AKSARA_MUKHA_CONSONANTS[c])) || '';
+    const leadCons = leadKey ? AKSARA_MUKHA_CONSONANTS[leadKey] : undefined;
 
     const modZh = hasBindu
       ? '·大空菩提点摄持'
@@ -1839,7 +1895,7 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
     return {
       surface,
       normalized: norm,
-      stem: `${consonants[0] || ''}a`,
+      stem: `${leadKey}a`,
       grammar: hasBindu || hasVisarga ? 'Bīja-mantra · 悉昙种子字' : `Akṣara-mukha · ${leadCons.gateZh}`,
       meaningZh: `${leadCons.gateZh}（${leadCons.dharmaZh}·${vInfo.zh}${modZh}）`,
       meaningEn: `${leadCons.dharmaEn} — ${vInfo.en}${modEn}`,
@@ -2079,7 +2135,7 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
   const tokens = cleaned
     .split(/[\s\-—–,.;!?/()[\]:]+/)
     .map((t) => t.trim())
-    .filter((t) => t.length > 0 && /[a-zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ]/i.test(t));
+    .filter((t) => t.length > 0 && /[a-zāīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥ]/i.test(t));
 
   if (tokens.length === 0) {
     return { meaningZh: '', meaningEn: '' };
@@ -2087,33 +2143,61 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
 
   const analyses = tokens.map((tok) => analyzeSanskritWord(tok));
 
-  // Detect pure Siddhaṃ Mātṛkā / Arapacana alphabet rows OR syllable-spaced DB13 <cb:tt> mantra rows
-  // (>= 5 tokens where >= 75% are 1-syllable Akṣara-mukha tokens -> avoid verbose per-syllable gate spam!)
-  const singleSylBijaCount = analyses.filter(
-    (a) => a.sourceLayer === 'bija_aksara' && a.normalized.length <= 4
+  const isSingleSylAksara = (norm: string): boolean => {
+    if (!norm || norm.length > 5) return false;
+    return tokenizeWordPhonemes(norm).filter((p) => p.type === 'V').length <= 1;
+  };
+
+  // Detect pure Siddhaṃ Mātṛkā / Arapacana alphabet rows (including Mañjuśrī `oṃ a ra pa ca na dhīḥ`)
+  // OR syllable-spaced DB13 <cb:tt> mantra rows (>= 5 tokens where >= 75% are 1-syllable Akṣara/Bīja tokens).
+  const singleSylAksaraCount = analyses.filter(
+    (a) =>
+      (a.sourceLayer === 'bija_aksara' && a.normalized.length <= 4) ||
+      (isSingleSylAksara(a.normalized) &&
+        (/Bīja|Praṇava|Akṣara/i.test(a.grammar) ||
+          /^(?:a|ā|i|ī|u|ū|ṛ|ṝ|ḷ|ḹ|e|ai|o|au|ca|na|va|ra|pa|la|ya|ha|sa|ta|da|ma|ga|ka|ja|ba|śa|ṣa)$/.test(
+            a.normalized
+          )))
   ).length;
+  const isArapacanaSequence =
+    analyses.length >= 5 &&
+    /(?:^|\s)a\s+ra\s+pa\s+ca\s+na(?:\s|$)/.test(analyses.map((a) => a.normalized).join(' '));
   if (
     analyses.length >= 5 &&
-    (singleSylBijaCount === analyses.length ||
-      singleSylBijaCount / analyses.length >= 0.75)
+    (isArapacanaSequence ||
+      singleSylAksaraCount === analyses.length ||
+      singleSylAksaraCount / analyses.length >= 0.75)
   ) {
-    // Try coalesced word-level translation first if this is a syllable-spaced Sanskrit mantra (e.g. DB13 `ma hā mu drā`)
     const maxItems = 12;
     const shown = analyses.slice(0, maxItems);
     const itemsZh = shown.map((a) => {
-      if (a.sourceLayer !== 'bija_aksara') {
-        return `${a.surface}(${conciseGlossZh(a.meaningZh)})`;
+      // In Arapacana / Mātṛkā sequences, render grammatical homographs (`ca`, `na`, `va`, etc.)
+      // via their esoteric Siddhaṃ Akṣara-mukha gates rather than prose `"以及"` / `"不、非、无"`.
+      const effective =
+        a.sourceLayer !== 'bija_aksara' &&
+        !/Bīja|Praṇava/i.test(a.grammar) &&
+        isSingleSylAksara(a.normalized)
+          ? decipherBijaOrMantraPada(a.surface, a.normalized)
+          : a;
+      if (effective.sourceLayer !== 'bija_aksara') {
+        return `${effective.surface}(${conciseGlossZh(effective.meaningZh)})`;
       }
       const shortGate = balanceParensZh(
-        a.meaningZh
+        effective.meaningZh
           .replace(/^悉昙「[^」]+」韵字门：/, '')
           .replace(/^[^（]+（([^·）]+).*$/, '$1')
       );
-      return `${a.surface}(${shortGate})`;
+      return `${effective.surface}(${shortGate})`;
     });
-    const itemsEn = shown.map(
-      (a) => `${a.surface} (${conciseGlossEn(a.meaningEn, a.surface).split('—')[0].trim()})`
-    );
+    const itemsEn = shown.map((a) => {
+      const effective =
+        a.sourceLayer !== 'bija_aksara' &&
+        !/Bīja|Praṇava/i.test(a.grammar) &&
+        isSingleSylAksara(a.normalized)
+          ? decipherBijaOrMantraPada(a.surface, a.normalized)
+          : a;
+      return `${effective.surface} (${conciseGlossEn(effective.meaningEn, effective.surface).split('—')[0].trim()})`;
+    });
     const suffixZh = analyses.length > maxItems ? ` 等共 ${analyses.length} 悉昙音节` : '';
     const suffixEn = analyses.length > maxItems ? ` ... (${analyses.length} syllables total)` : '';
     return {
@@ -2281,6 +2365,7 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
     .join(', ')
     .replace(/:\s*,\s*/g, ': ')
     .replace(/!\s*,\s*/g, '! ')
+    .replace(/\bhomage to,\s*to(?:\/for)?\s+/gi, 'homage to ')
     .replace(/\bhomage to,\s*/g, 'homage to ')
     .replace(/\band,\s*/g, 'and ');
 

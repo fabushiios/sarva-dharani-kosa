@@ -92,11 +92,11 @@ describe('Tier 4 Universal Expansion: Japanese Mikkyō/Siddhaṃ & Extended Inte
     expect(hasEntryCompleteOriginalSanskrit(db13Kr)).toBe(false);
     expect(isClassicalChineseOnlyEntry(db13Kr)).toBe(true);
 
-    // DB13C: SAT Taishō Zuzō Vol. 1 -> strictly Chinese-only iconographic catalog
+    // DB13C: SAT Taishō Zuzō Vol. 1 -> IIIF catalog entry with strictly empty verses (zero fabricated Sanskrit!)
     const db13Sat = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db13-sat-zuzo-vol-01')!;
     expect(db13Sat).toBeDefined();
     expect(hasEntryCompleteOriginalSanskrit(db13Sat)).toBe(false);
-    expect(isClassicalChineseOnlyEntry(db13Sat)).toBe(true);
+    expect(db13Sat.verses).toEqual([]);
 
     // DB14: University of Tokyo Sanskrit Manuscript -> complete original Sanskrit
     const db14Ms = BUILTIN_DHARANI_CORPUS.find((e) => e.provenance.databaseId === 'db14_utokyo_skt')!;

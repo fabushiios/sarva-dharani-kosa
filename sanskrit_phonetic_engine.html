@@ -414,7 +414,7 @@
     <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl max-w-6xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="p-4 md:p-5 border-b border-[var(--border)] flex items-center justify-between">
         <div>
-          <h3 class="text-base md:text-lg font-bold text-[var(--foreground)]">📜 梵文悉昙五十音 · 16 摩多元音 + 28 种子字 + 34 辅音 × 14 元音全表（48kHz 神经采样点读）</h3>
+          <h3 class="text-base md:text-lg font-bold text-[var(--foreground)]">📜 梵文悉昙五十音 · 16 摩多元音 + 30 种子字 + 34 辅音 × 14 元音全表（48kHz 神经采样点读）</h3>
           <p class="text-xs text-[var(--muted-foreground)]">涵盖五组发音部位（喉、颚、卷舌、齿、唇）、半元音、擦音、吠陀卷舌边音及纯辅音去元音符（Virāma），点击任意单元格即可 0 延迟播放 48,000 Hz 梵音采样</p>
         </div>
         <button onclick="toggleMatrixModal(false)" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer">
@@ -758,7 +758,7 @@ const SLP1_TO_IAST = {
   'M':'ṃ','H':'ḥ','~':'m\u0310',"'":"'",
   'k':'k','K':'kh','g':'g','G':'gh','N':'ṅ','c':'c','C':'ch','j':'j','J':'jh','Y':'ñ',
   'w':'ṭ','W':'ṭh','q':'ḍ','Q':'ḍh','R':'ṇ','t':'t','T':'th','d':'d','D':'dh','n':'n',
-  'p':'p','P':'ph','b':'b','B':'bh','m':'m','y':'y','r':'r','l':'l','v':'v','S':'ś','z':'ṣ','s':'s','h':'h','L':'ḷ'
+  'p':'p','P':'ph','b':'b','B':'bh','m':'m','y':'y','r':'r','l':'l','v':'v','S':'ś','z':'ṣ','s':'s','h':'h','L':'ḻ'
 };
 
 const SLP1_VOWEL_TO_DEVA = {'a':'अ','A':'आ','i':'इ','I':'ई','u':'उ','U':'ऊ','f':'ऋ','F':'ॠ','x':'ऌ','X':'ॡ','e':'ए','E':'ऐ','o':'ओ','O':'औ'};
@@ -883,7 +883,8 @@ function slp1ToDevanagari(slp) {
     const afterOm = s[i + 2];
     const prevIsLetter = Boolean(SLP1_CONS_TO_DEVA[prev] || SLP1_VOWEL_TO_DEVA[prev]);
     const nextIsLetter = Boolean(SLP1_CONS_TO_DEVA[afterOm] || SLP1_VOWEL_TO_DEVA[afterOm]);
-    if (s.slice(i, i + 2) === 'oM' && !prevIsLetter && !nextIsLetter) {
+    const pair = s.slice(i, i + 2);
+    if ((pair === 'oM' || pair === 'o~') && !prevIsLetter && !nextIsLetter) {
       out += 'ॐ';
       i++;
       continue;
@@ -949,9 +950,9 @@ function slp1ToSiddham(slp) {
       }
     } else if (ch === '|' && next === '|') { out += '\u{115C3}'; i++; }
     else if (ch === '|') out += '\u{115C2}';
-    else out += ch;
+    else if (/[\s\-—–,;!?()[\]]/.test(ch)) out += ' ';
   }
-  return out;
+  return out.replace(/ {2,}/g, ' ').trim();
 }
 
 /**
@@ -973,15 +974,15 @@ const CONS_MATRIX = {
   // 喉音 (Ka-varga / Velars)
   'k': { varga:'喉音 (Velar)', bare:['克','克'], m:['嘎','基','古','克日','给','该','果','高'], t:['迦','吉','俱','讫哩','计','皆','拘','憍'], note:'喉清不送气 (听感如 g)' },
   'K': { varga:'喉音 (Velar)', bare:['可','佉'], m:['卡','奇','库','克日','开','凯','阔','考'], t:['佉','弃','区','企哩','契','楷','寇','考'], note:'喉清送气 (kh)' },
-  'g': { varga:'喉音 (Velar)', bare:['格','伽'], m:['噶','吉','古','格日','给','改','果','高'], t:['伽','祇','具','吃哩','艺','盖','瞿','豪'], note:'喉浊不送气 (g)' },
+  'g': { varga:'喉音 (Velar)', bare:['格','伽'], m:['噶','吉','古','格日','给','改','果','高'], t:['伽','祇','具','屹哩','艺','盖','瞿','豪'], note:'喉浊不送气 (g)' },
   'G': { varga:'喉音 (Velar)', bare:['格','伽'], m:['嘎','吉','古','格日','给','改','果','高'], t:['伽','祇','具','伽哩','诣','慨','瞿','豪'], note:'喉浊送气 (gh)' },
   'N': { varga:'喉音 (Velar)', bare:['昂','仰'], m:['昂阿','昂伊','昂乌','昂日','昂诶','昂爱','昂欧','昂奥'], t:['仰','儗','隅','仰哩','倪','捱','悟','敖'], note:'喉鼻音 (ṅ / ng)' },
 
   // 颚音 (Ca-varga / Palatals)
-  'c': { varga:'颚音 (Palatal)', bare:['奇','遮'], m:['佳','吉','主','奇日','杰','斋','卓','招'], t:['遮','支','主','者哩','制','斋','祖','昭'], note:'颚清不送气 (听感如 j/zh)' },
+  'c': { varga:'颚音 (Palatal)', bare:['吉','遮'], m:['佳','吉','主','吉日','杰','斋','卓','招'], t:['遮','支','主','者哩','制','斋','祖','昭'], note:'颚清不送气 (听感如 j/zh)' },
   'C': { varga:'颚音 (Palatal)', bare:['奇','车'], m:['恰','奇','楚','奇日','切','拆','绰','超'], t:['车','齿','刍','痴哩','掣','差','初','抄'], note:'颚清送气 (ch/q)' },
-  'j': { varga:'颚音 (Palatal)', bare:['吉','阇'], m:['佳','吉','居','吉日','杰','宅','卓','焦'], t:['阇','尔','殊','日哩','逝','惹','助','招'], note:'颚浊不送气 (j)' },
-  'J': { varga:'颚音 (Palatal)', bare:['吉','社'], m:['佳','吉','居','吉日','杰','宅','卓','焦'], t:['社','时','殊','社哩','誓','寨','祚','召'], note:'颚浊送气 (jh)' },
+  'j': { varga:'颚音 (Palatal)', bare:['吉','阇'], m:['佳','吉','居','吉日','杰','斋','卓','焦'], t:['阇','尔','殊','日哩','逝','惹','助','招'], note:'颚浊不送气 (j)' },
+  'J': { varga:'颚音 (Palatal)', bare:['吉','社'], m:['佳','吉','居','吉日','杰','斋','卓','焦'], t:['社','时','殊','社哩','誓','寨','祚','召'], note:'颚浊送气 (jh)' },
   'Y': { varga:'颚音 (Palatal)', bare:['尼','若'], m:['尼亚','尼','纽','尼日','涅','尼爱','尼欧','尼奥'], t:['若','你','柔','若哩','泥','乃','若','饶'], note:'颚鼻音 (ñ / ny)' },
 
   // 卷舌音 (Ṭa-varga / Retroflexes)
@@ -1013,15 +1014,15 @@ const CONS_MATRIX = {
   'S': { varga:'擦音 (Sibilant)', bare:['希','奢'], m:['沙','希','舒','希日','谢','晒','硕','烧'], t:['奢','尸','输','室哩','世','晒','戍','烧'], note:'颚擦音 (ś / sh)' },
   'z': { varga:'擦音 (Sibilant)', bare:['师','沙'], m:['沙','师','舒','师日','奢','筛','硕','稍'], t:['沙','史','刍','瑟哩','势','晒','疏','梢'], note:'卷舌擦音 (ṣ)' },
   's': { varga:'擦音 (Sibilant)', bare:['斯','娑'], m:['萨','悉','苏','斯日','塞','赛','索','扫'], t:['娑','悉','苏','悉哩','细','赛','素','扫'], note:'齿擦音 (s)' },
-  'h': { varga:'气音 (Aspirate)', bare:['赫','诃'], m:['哈','希','呼','赫日','嘿','嗨','霍','豪'], t:['诃','醯','虎','紇哩','醯','海','呼','豪'], note:'声门浊擦音 (h)' },
-  'L': { varga:'吠陀音 (Vedic)', bare:['勒','罗'], m:['啦','里','卢','里','雷','赖','洛','牢'], t:['罗','离','路','哩','隶','赖', '路','劳'], note:'吠陀卷舌边音 (ḷ)' }
+  'h': { varga:'气音 (Aspirate)', bare:['赫','诃'], m:['哈','希','呼','赫日','嘿','嗨','霍','豪'], t:['诃','醯','虎','纥哩','醯','海','呼','豪'], note:'声门浊擦音 (h)' },
+  'L': { varga:'吠陀音 (Vedic)', bare:['勒','罗'], m:['啦','里','卢','里','雷','赖','洛','牢'], t:['罗','离','路','哩','隶','赖','路','劳'], note:'吠陀卷舌边音 (ḻ)' }
 };
 
 const VOWEL_INDEX = {'a':0,'A':0,'i':1,'I':1,'u':2,'U':2,'f':3,'F':3,'x':3,'X':3,'e':4,'E':5,'o':6,'O':7};
 const LONG_VOWELS = new Set(['A','I','U','F','X','e','E','o','O']);
 const INHERENT_LONG_VOWELS = new Set(['A','I','U','F','X']);
 
-// 特殊二合辅音与高频陀罗尼音节库 (28项)
+// 特殊二合辅音与高频陀罗尼音节库 (30项，与 src/data/siddhamMatrix.ts 完全同步)
 const SYLLABLE_OVERRIDES = {
   'oM':   { m: '嗡',   t: '唵',   note: '神圣种子字 (oṃ)' },
   'hUM':  { m: '轰',   t: '吽',   note: '圆满种子字 (hūṃ)' },
@@ -1030,6 +1031,8 @@ const SYLLABLE_OVERRIDES = {
   'hrIM': { m: '赫林', t: '纥哩', note: '种子字 (hrīṃ)' },
   'SrIM': { m: '希林', t: '室哩', note: '吉祥种子字 (śrīṃ)' },
   'klIM': { m: '克林', t: '吉利', note: '钩召种子字 (klīṃ)' },
+  'krIM': { m: '克林', t: '讫哩', note: '愤怒明王种子字 (krīṃ)' },
+  'EM':   { m: '爱姆', t: '蔼',   note: '语自在种子字 (aiṃ)' },
   'DIH':  { m: '迪希', t: '谛',   note: '文殊智慧种子字 (dhīḥ)' },
   'BrUM': { m: '部隆', t: '勃笼', note: '佛顶尊胜种子字 (bhrūṃ)' },
   'svA':  { m: '斯瓦', t: '娑婆', note: '吉祥圆满词根 (svā)' },
@@ -1074,6 +1077,8 @@ const TRAD_WORD_REPLACEMENTS = {
   'tuttAre': '都怛多隶',
   'ture': '都隶',
   'BrUM': '勃笼',
+  'BEzajye': '鞞杀逝',
+  'mahABEzajye': '摩诃鞞杀逝',
   'Bezajye': '鞞杀逝',
   'mahABezajye': '摩诃鞞杀逝',
   'samudgate': '三没揭帝'
@@ -1151,7 +1156,7 @@ function syllabifySlp1Word(slpWord) {
     }
     if (cur.onset && !cur.vowel && !cur.mod && merged.length > 0) {
       const prev = merged[merged.length - 1];
-      if (prev && prev.vowel && !prev.mod && !prev.isOm) {
+      if (prev && prev.vowel && (!prev.mod || prev.mod === 'M' || prev.mod === '~') && !prev.isOm) {
         prev.coda += cur.onset;
         continue;
       }
@@ -1180,8 +1185,13 @@ function syllabifySlp1Word(slpWord) {
           cur.onset = c2;
         }
       } else if (cluster.length >= 3) {
-        if (cluster === 'kzm' || cluster === 'kzR' || cluster === 'kzy' || cluster === 'kzv') {
-          // 保持 kṣm / kṣṇ / kṣy / kṣv 合体复辅音不被拆裂为 k + ṣm
+        if (
+          cluster.length === 3 &&
+          (cluster.startsWith('kz') ||
+            cluster.startsWith('jY') ||
+            (VALID_ONSET_PAIRS.has(cluster.slice(0, 2)) && 'yrvl'.includes(cluster[2])))
+        ) {
+          // 保持 kṣm / jñy / try / stry 等不可拆分合体复辅音完整
           continue;
         } else if (cluster[0] === 'r' && 'tkpws'.includes(cluster[1]) && cluster.length >= 4) {
           prev.coda = cluster.slice(0, 2);
@@ -1609,7 +1619,7 @@ const ORT_WEB_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 const VITS_HS = '\u200a';
 const ASCII_WS_RE = /[ \t\r\n\f\v\u00a0\u3000]+/;
 const ASCII_TRIM_RE = /^[ \t\r\n\f\v\u00a0\u3000]+|[ \t\r\n\f\v\u00a0\u3000]+$/g;
-const DEVA_CONS_SET = new Set(Array.from('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळक़ख़ग़ज़ड़ढ़फ़य़'));
+const DEVA_CONS_SET = new Set(Array.from('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ\u0958\u0959\u095a\u095b\u095c\u095d\u095e\u095f'));
 let _ortWebPromise = null;
 let _saVocabPromise = null;
 const _saSessionMap = new Map();
@@ -2211,7 +2221,7 @@ async function speakSanskrit(fromButton = false) {
       const cards = Array.from(document.querySelectorAll('.syllable-card[data-raw]'));
       const weights = cards.map(c => {
         const r = c.getAttribute('data-raw') || '';
-        return /[AIFXEO]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(r) ? 1.75 : 1.0;
+        return /[AIUFXeEoO]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(r) ? 1.75 : 1.0;
       });
       const wSum = weights.reduce((a, b) => a + b, 0) || 1;
       let curMs = 15;
@@ -2364,7 +2374,7 @@ const SAMPLES = [
   "kārtsnyena śrī-bhagavān uvāca",
   "oṃ tāre tuttāre ture svāhā",
   "oṃ a ra pa ca na dhīḥ",
-  "namo bhagavate bhaiṣajyaguru vaidūryaprabharājāya tathāgatāya arhate samyaksaṃbuddhāya tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye rājasamudgate svāhā",
+  "namo bhagavate bhaiṣajyaguru vaiḍūryaprabharājāya tathāgatāya arhate samyaksaṃbuddhāya tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye rājasamudgate svāhā",
   "om mani padme hum | om shanti shanti shantih"
 ];
 
@@ -2379,7 +2389,7 @@ const SAMPLE_TITLES = [
   "六字大明咒与寂静真言"
 ];
 
-const IAST_QUICK_CHARS = ['ā','ī','ū','ṛ','ṝ','ḷ','ṅ','ñ','ṭ','ḍ','ṇ','ś','ṣ','ṃ','ḥ','ॐ','।','ऽ'];
+const IAST_QUICK_CHARS = ['ā','ī','ū','ṛ','ṝ','ḷ','ḹ','ḻ','ṅ','ñ','ṭ','ḍ','ṇ','ś','ṣ','ṃ','m\u0310','ḥ','ॐ','।','ऽ'];
 
 let lastSyllableList = [];
 let lastParsedWordBlocks = [];
@@ -2522,8 +2532,44 @@ function processInput() {
   let guruCount = 0;
   let laghuCount = 0;
 
-  for (const w of rawWords) {
-    const parsed = parseAndTransliterateWord(w, { assimilate, longMarkSymbol, sep: sylSep });
+  // Pre-parse words so cross-word Pāṇinian Chandas prosody (saṃyoge guru & vowel-initial resyllabification)
+  // applies cleanly across word boundaries while stopping at daṇḍa / punctuation pauses and avagraha.
+  const wordMeta = rawWords.map((w) => ({
+    w,
+    isPauseWord: /^[|,;!?।॥]+$/.test(w),
+    hasTrailingPause: /[,;!?|।॥]+$/.test(w),
+    rawTokens: syllabifySlp1Word(w),
+    parsed: parseAndTransliterateWord(w, { assimilate, longMarkSymbol, sep: sylSep })
+  }));
+
+  for (let wi = 0; wi < wordMeta.length - 1; wi++) {
+    const cur = wordMeta[wi];
+    const nxt = wordMeta[wi + 1];
+    if (cur.isPauseWord || cur.hasTrailingPause || nxt.isPauseWord) continue;
+    const curSyls = cur.parsed.syllables.filter(s => !s.isSymbol);
+    const nxtSyls = nxt.parsed.syllables.filter(s => !s.isSymbol);
+    if (curSyls.length === 0 || nxtSyls.length === 0) continue;
+    const lastTok = cur.rawTokens[cur.rawTokens.length - 1];
+    const nextTok = nxt.rawTokens[0];
+    if (!lastTok || !nextTok || lastTok.symbol || nextTok.symbol || !lastTok.vowel || !nextTok.vowel) continue;
+    const lastSyl = curSyls[curSyls.length - 1];
+    const isShortOpen = !LONG_VOWELS.has(lastTok.vowel) && !lastTok.mod;
+    const lastCodaLen = (lastTok.coda || '').length;
+    const nextOnsetLen = (nextTok.onset || '').length;
+
+    if (isShortOpen && lastCodaLen === 0 && nextOnsetLen >= 2) {
+      lastSyl.meter = '—';
+      lastSyl.note = lastSyl.note ? `${lastSyl.note} · 跨词位置重音 (Saṃyoge Guru)` : '跨词位置重音 (Saṃyoge Guru)';
+      cur.parsed.meterWord = curSyls.map(s => s.meter).filter(Boolean).join('');
+    } else if (isShortOpen && lastCodaLen === 1 && nextOnsetLen === 0) {
+      lastSyl.meter = '⏑';
+      lastSyl.note = (lastSyl.note || '').replace(/\s*·\s*重音节\(Guru\)/g, '').trim();
+      lastSyl.note = lastSyl.note ? `${lastSyl.note} · 跨词元音连读轻化 (Laghu)` : '跨词元音连读轻化 (Laghu)';
+      cur.parsed.meterWord = curSyls.map(s => s.meter).filter(Boolean).join('');
+    }
+  }
+
+  for (const { w, parsed } of wordMeta) {
     const syls = parsed.syllables;
 
     if (syls.length === 1 && syls[0].isSymbol) {
@@ -2672,7 +2718,7 @@ function buildPhonemeMatrixModal() {
     const sid = slp1ToSiddham(vk);
     let m = '', t = '';
     if (vk === 'aM') {
-      m = '阿姆'; t = '唵/暗';
+      m = '阿姆'; t = '暗';
     } else if (vk === 'aH') {
       m = '阿哈'; t = '阿诃';
     } else {
@@ -2750,7 +2796,7 @@ function buildPhonemeMatrixModal() {
       <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">${vowelCards}</div>
     </div>
     <div class="space-y-2">
-      <h4 class="font-bold text-sm text-[var(--foreground)]">二、28 神圣种子字与高频二合音 (Bīja &amp; Conjuncts · 48kHz 点击试听)</h4>
+      <h4 class="font-bold text-sm text-[var(--foreground)]">二、30 神圣种子字与高频二合音 (Bīja &amp; Conjuncts · 48kHz 点击试听)</h4>
       <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">${overrideCards}</div>
     </div>
     <div class="space-y-2">
@@ -3449,9 +3495,24 @@ async function renderSharePoster() {
     drawRoundedRect(ctx, sealX + 7, cursorY + 7, sealSize - 14, sealSize - 14, 12);
     ctx.stroke();
 
+    const sidCps = Array.from(firstSid.trim());
+    let sealGlyph = '';
+    if (sidCps.length > 0) {
+      let endIdx = 1;
+      while (endIdx < sidCps.length && endIdx < 8) {
+        const cp = sidCps[endIdx].codePointAt(0) || 0;
+        const prevCp = sidCps[endIdx - 1].codePointAt(0) || 0;
+        if ((cp >= 0x115AF && cp <= 0x115C0) || (cp >= 0x115DC && cp <= 0x115DD) || prevCp === 0x115BF) {
+          endIdx++;
+        } else {
+          break;
+        }
+      }
+      sealGlyph = sidCps.slice(0, endIdx).join('');
+    }
     ctx.fillStyle = palette.sealText;
     ctx.font = `700 46px ${fontSid}`;
-    ctx.fillText(firstSid.slice(0, 4), W / 2, cursorY + 63);
+    ctx.fillText(sealGlyph || '\u{1158C}\u{115BD}', W / 2, cursorY + 63);
     cursorY += sealSize + 36;
   } else {
     cursorY += 18;

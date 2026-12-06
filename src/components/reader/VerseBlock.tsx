@@ -574,7 +574,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 </div>
               </div>
               <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-gold)' }}>
-                {activeSyl.weight === 'guru' ? '— Guru 重音' : '⌣ Laghu 轻音'}
+                {activeSyl.weight === 'guru' ? '— Guru 重音' : '⏑ Laghu 轻音'}
               </span>
             </div>
           )}
@@ -1039,7 +1039,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 className={`syllable-pill ${syl.weight} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                 onClick={() => onPlaySyllable(syl.iast)}
               >
-                <span className="syl-meter">{syl.weight === 'guru' ? '—' : '⌣'}</span>
+                <span className="syl-meter">{syl.weight === 'guru' ? '—' : '⏑'}</span>
                 <span className="syl-iast">{syl.iast}</span>
                 <span className="syl-modern-zh"><PhoneticText text={syl.modernZh} /></span>
                 <span className="syl-ipa">[{syl.ipa}]</span>

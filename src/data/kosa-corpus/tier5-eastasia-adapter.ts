@@ -366,7 +366,7 @@ function buildDb23Entries(): DharaniEntry[] {
     });
   }
 
-  // 3. F8: Digital Hōbōgirin TEI P5 Authority DB (all 868 esotericCore records)
+  // 3. F8: Digital Hōbōgirin TEI P5 Authority DB (all 893 esotericCore records)
   const hbgStatusBadge: Record<string, string> = {
     attested: '【法宝义林实证梵题】',
     reconstructed: '【法宝义林拟构梵题 ±】',
@@ -376,8 +376,8 @@ function buildDb23Entries(): DharaniEntry[] {
 
   const canonicalizeTaishoId = (raw?: string): string | undefined => {
     if (!raw) return undefined;
-    if (/^T\d{2}n\d{4}[A-Za-z]?$/.test(raw)) return raw;
-    const m = raw.match(/^T0*(\d+)([A-Za-z]?)$/);
+    if (/^T\d{2}n\d{4}(?:[A-Za-z]|app)?$/.test(raw)) return raw;
+    const m = raw.match(/^T0*(\d+)([A-Za-z]|app)?$/);
     if (!m) return undefined;
     const num = Number(m[1]);
     const suf = m[2] || '';
@@ -1061,15 +1061,13 @@ function buildDb25Entries(): DharaniEntry[] {
         cbetaId: primaryTaisho
           ? (/^T\d{2}n\d{4}[A-Za-z]?$/.test(primaryTaisho)
               ? primaryTaisho
-              : primaryTaisho === 'T1967'
-                ? 'T47n1967'
-                : primaryTaisho === 'T1683'
-                  ? 'T32n1683'
-                  : primaryTaisho === 'T1665'
-                    ? 'T32n1665'
-                    : primaryTaisho === 'T1658'
-                      ? 'T32n1658'
-                      : undefined)
+              : primaryTaisho === 'T1683'
+                ? 'T32n1683'
+                : primaryTaisho === 'T1665'
+                  ? 'T32n1665'
+                  : primaryTaisho === 'T1658'
+                    ? 'T32n1658'
+                    : undefined)
           : undefined,
         cbetaOnlineUrl: rec.kabcViewUrl,
         gretilRawUrl: rec.woodblockViewerUrl,

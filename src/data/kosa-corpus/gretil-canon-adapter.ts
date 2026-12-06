@@ -149,11 +149,7 @@ function buildVersesFromGretilRecord(record: GretilSanskritRecord): DharaniVerse
           .map((l) => cleanAndExpandSanskritMantraIast(l))
           .filter((l) => l.length > 8);
 
-  const usedFallback = baseLines.length === 0;
-  const sourceLines = expandGretilLines(
-    !usedFallback ? baseLines : [`oṃ namo bhagavate ${record.titleSanskrit} svāhā`],
-    12
-  );
+  const sourceLines = baseLines.length > 0 ? expandGretilLines(baseLines, 12) : [];
 
   return sourceLines.map((line, idx) => {
     const cleanLine = line.replace(/\s+/g, ' ').trim();
@@ -162,7 +158,7 @@ function buildVersesFromGretilRecord(record: GretilSanskritRecord): DharaniVerse
       id: `${record.id}-v${idx + 1}`,
       index: idx + 1,
       iast: cleanLine,
-      iastOrigin: usedFallback ? 'derived-reference' : 'db-original',
+      iastOrigin: 'db-original',
       meaningZh: sem.meaningZh,
       meaningEn: sem.meaningEn,
       tangNoteZh: `GRETIL 梵本档案：${record.file}（原典总行数：${record.totalLinesInSource} 行 · 对勘大正藏 ${record.taishoNo}）`,
@@ -171,12 +167,7 @@ function buildVersesFromGretilRecord(record: GretilSanskritRecord): DharaniVerse
 }
 
 function buildVersesFromExpandedGretil(record: GretilExpandedMantraRecord): DharaniVerse[] {
-  const expandedLines = expandGretilLines(record.mantraVerses, 12);
-  const usedFallback = expandedLines.length === 0;
-  const safeLines =
-    !usedFallback
-      ? expandedLines
-      : expandGretilLines([`namo bhagavate | ${record.titleSanskrit} svāhā`], 12);
+  const safeLines = expandGretilLines(record.mantraVerses, 12);
   return safeLines.map((line, idx) => {
     const cleanLine = line.replace(/\s+/g, ' ').trim();
     const sem = translateSanskritVerse(cleanLine);
@@ -184,7 +175,7 @@ function buildVersesFromExpandedGretil(record: GretilExpandedMantraRecord): Dhar
       id: `${record.id}-v${idx + 1}`,
       index: idx + 1,
       iast: cleanLine,
-      iastOrigin: usedFallback ? 'derived-reference' : 'db-original',
+      iastOrigin: 'db-original',
       meaningZh: sem.meaningZh,
       meaningEn: sem.meaningEn,
       tangNoteZh: `GRETIL 梵文原典档案：${record.file}（全书共 ${record.totalLines} 行）`,
@@ -245,11 +236,12 @@ function gretilMirrorPriority(file: string): number {
   return 0;
 }
 
-function gretilVerseFingerprint(verses: DharaniVerse[]): string {
-  return verses
-    .map((v) => v.iast.toLowerCase().replace(/[^a-zāīūṛṝḷḹeēoōṃḥṅñṭḍṇśṣ]/g, ''))
-    .filter(Boolean)
-    .join('|');
+const GRETIL_TWIN_SUFFIX_RE = /(?:[_-]?(?:au|pu|tu|cbu|cpu))\.htm$/i;
+
+function extractGretilTwinStem(file: string): string | null {
+  const lower = file.toLowerCase();
+  if (!GRETIL_TWIN_SUFFIX_RE.test(lower)) return null;
+  return lower.replace(GRETIL_TWIN_SUFFIX_RE, '');
 }
 
 const EXPANDED_GRETIL_DHARANIS: DharaniEntry[] = (() => {
@@ -294,19 +286,26 @@ const EXPANDED_GRETIL_DHARANIS: DharaniEntry[] = (() => {
       };
     });
 
-  // Deduplicate GRETIL analytic/plain/pada mirror pairs (e.g. *au.htm vs *pu.htm vs *tu.htm) with identical extracted verses
-  const seenByStemFp = new Map<string, DharaniEntry>();
+  // Deduplicate GRETIL analytic/plain/pada twin files (e.g. *au.htm vs *pu.htm vs *tu.htm)
+  // including against PRIMARY_GRETIL_DHARANIS (e.g. manjn1pu.htm vs manjn1au.htm)
+  const seenByTwinStem = new Map<string, DharaniEntry>();
+  for (const primary of PRIMARY_GRETIL_DHARANIS) {
+    const stem = extractGretilTwinStem(primary.provenance.gretilFile || '');
+    if (stem && !seenByTwinStem.has(stem)) {
+      seenByTwinStem.set(stem, primary);
+    }
+  }
   const deduped: DharaniEntry[] = [];
   for (const { record, entry } of candidates) {
-    const fp = gretilVerseFingerprint(entry.verses);
-    const stem = record.file.toLowerCase().replace(/(?:[_-]?(?:au|pu|tu|cbu|cpu))\.htm$/, '');
-    const dedupKey = fp.length >= 25 ? `${stem}::${fp}` : `${record.file}`;
-    const existing = seenByStemFp.get(dedupKey);
-    if (existing) {
-      existing.provenance.manuscriptNotesZh = `${existing.provenance.manuscriptNotesZh}（同本异式镜像 ${record.file} 已并轨去重）`;
-      continue;
+    const twinStem = extractGretilTwinStem(record.file);
+    if (twinStem) {
+      const existing = seenByTwinStem.get(twinStem);
+      if (existing) {
+        existing.provenance.manuscriptNotesZh = `${existing.provenance.manuscriptNotesZh}（同本异式镜像 ${record.file} 已并轨去重）`;
+        continue;
+      }
+      seenByTwinStem.set(twinStem, entry);
     }
-    seenByStemFp.set(dedupKey, entry);
     deduped.push(entry);
   }
   return deduped;

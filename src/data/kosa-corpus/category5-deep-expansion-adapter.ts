@@ -68,16 +68,17 @@ export interface Cat5ExpansionSummary {
 // 1. Shared Hygiene & Bounded Lazy-Getter Helpers
 // ============================================================================
 
+// 12 BMP CJK Unified Ideographs inside U+F900–U+FAFF that NFKC leaves untouched (synced with tier5-eastasia-adapter.ts).
 const NON_NFKC_CJK_COMPAT_MAP: Record<string, string> = {
-  '\uFA0E': '﨎'.normalize('NFKC') === '\uFA0E' ? '犓' : '\uFA0E'.normalize('NFKC'),
-  '\uFA0F': '嗀',
-  '\uFA11': '﨑',
-  '\uFA13': '德',
-  '\uFA14': '怘',
+  '\uFA0E': '娀',
+  '\uFA0F': '祐',
+  '\uFA11': '崎',
+  '\uFA13': '槇',
+  '\uFA14': '欅',
   '\uFA1F': '臈',
-  '\uFA21': '羗',
-  '\uFA23': '﨣',
-  '\uFA24': '﨤',
+  '\uFA21': '德',
+  '\uFA23': '埆',
+  '\uFA24': '枩',
   '\uFA27': '鍄',
   '\uFA28': '鈩',
   '\uFA29': '鮗',
@@ -99,16 +100,25 @@ function cleanText(raw: string | undefined | null): string {
     .replace(/[\uE000-\uF8FF]|[\u{F0000}-\u{10FFFF}]/gu, '')
     .replace(/[\uFEFF\u00AD\u200B-\u200D]/g, '')
     .replace(/#(?:CB|SD|RJ)-?[0-9A-Za-z]+|\[(?:CB|SD|RJ)[0-9A-Za-z-]+\]/g, '')
-    .replace(/[\uF900-\uFAFF]/g, (c) => {
-      const mapped = NON_NFKC_CJK_COMPAT_MAP[c];
-      if (mapped && !/[\uF900-\uFAFF]/.test(mapped)) return mapped;
-      const nfkc = c.normalize('NFKC');
-      return /[\uF900-\uFAFF]/.test(nfkc) ? '' : nfkc;
-    })
+    .replace(/[\uF900-\uFAFF]/g, (c) => NON_NFKC_CJK_COMPAT_MAP[c] || c.normalize('NFKC'))
     .normalize('NFC')
-    .replace(/[\uF900-\uFAFF]/g, '')
+    .replace(/[\uF900-\uFAFF]/g, (c) => NON_NFKC_CJK_COMPAT_MAP[c] || c.normalize('NFKC'))
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function cleanCat5SanskritIast(raw: string | undefined | null, normalizePhat = true): string {
+  let s = cleanText(raw)
+    .replace(/([hśkṭg])ṛī/gi, '$1rī')
+    .replace(/śrīī/gi, 'śrī')
+    .replace(/hrīṃṃ/gi, 'hrīṃ')
+    .replace(/vaṃṃ/gi, 'vaṃ')
+    .replace(/hūṃṃ/gi, 'hūṃ')
+    .replace(/phūḥḥ/gi, 'phūḥ');
+  if (normalizePhat) {
+    s = s.replace(/(?<![\p{L}\p{M}])phat(?![\p{L}\p{M}])/giu, 'phaṭ');
+  }
+  return s;
 }
 
 function cleanClassicalZh(raw: string | undefined | null): string {
@@ -125,9 +135,9 @@ function sanitizeIdPart(raw: string): string {
 
 function inferBijaIast(iast: string | undefined): string {
   if (!iast) return 'oṃ';
-  if (/\bhūṃ\b/i.test(iast)) return 'hūṃ';
-  if (/\bhrīḥ\b/i.test(iast)) return 'hrīḥ';
-  if (/\bvaṃ\b/i.test(iast)) return 'vaṃ';
+  if (/(?<![\p{L}\p{M}])hūṃ(?![\p{L}\p{M}])/iu.test(iast)) return 'hūṃ';
+  if (/(?<![\p{L}\p{M}])hrīḥ(?![\p{L}\p{M}])/iu.test(iast)) return 'hrīḥ';
+  if (/(?<![\p{L}\p{M}])vaṃ(?![\p{L}\p{M}])/iu.test(iast)) return 'vaṃ';
   return 'oṃ';
 }
 
@@ -484,7 +494,7 @@ function adaptCat5Db16Record(rec: Cat5Db16Record): DharaniEntry {
     createCat5SanskritLazyVerse({
       id: `db16-t5-${idSuffix}-v${idx + 1}`,
       index: idx + 1,
-      iast: m.iast,
+      iast: cleanCat5SanskritIast(m.iast, true),
       tangNoteZh: cleanText(
         `${subLabelZh} ${rec.sourceWorkId}${m.chapterOrPageRef ? ` (${m.chapterOrPageRef})` : ''}`
       ),
@@ -558,7 +568,7 @@ function adaptCat5Db14Record(rec: Cat5Db14Record): DharaniEntry {
     return createCat5SanskritLazyVerse({
       id: `db14-t5-${sanitizeIdPart(rec.slug)}-v${idx + 1}`,
       index: idx + 1,
-      iast: rv.iast,
+      iast: cleanCat5SanskritIast(rv.iast, false),
       tangNoteZh: cleanText(
         `东大松涛目录 ${matsunamiLabel} · ${itemTag}${fieldLabelZh}${rec.script ? `（${cleanText(rec.script)}）` : ''}`
       ),

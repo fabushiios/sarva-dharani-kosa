@@ -18,12 +18,16 @@ import {
   CORPUS_AUTHORITATIVE_STATS,
 } from '../src/data/index';
 import { TAISHO_MIKKYO_FILE_INDEX } from '../src/data/kosa-generated/taishoMikkyoIndex';
-import { normalizeSearchText } from '../src/core/search/searchEngine';
+import {
+  normalizeLiteralSearchText,
+  normalizeSearchText,
+} from '../src/core/search/searchEngine';
 import {
   CANONICAL_DATABASE_IDS,
   UNIFIED_QUADRILINGUAL_GLOSSARY,
 } from '../src/data/unifiedCorpusRegistry';
-import { searchAllDatabases } from '../src/core/searchEngine';
+import { enumerateAllTier1Records } from '../src/services/tier1CorpusService';
+import { enumerateAllTier23Records } from '../src/services/tier23CorpusService';
 import type { DharaniEntry, DharaniVerse } from '../src/types/kosaTypes';
 
 const ROOT_DIR = process.cwd();
@@ -269,7 +273,7 @@ function cleanStaleGeneratedShards() {
   if (!fs.existsSync(OUT_CORPUS_DIR)) return;
   for (const name of fs.readdirSync(OUT_CORPUS_DIR)) {
     if (
-      /^shard-(?:curated|tier4|cat5-expansion|tier5-[a-z-]+)(?:-[a-z]|-p\d+)?\.json(?:\.gz)?$/.test(name) ||
+      /^shard-(?:curated|tier4|cat5-expansion|tier5-[a-z-]+)(?:-[a-z])?(?:-p\d+)?\.json(?:\.gz)?$/.test(name) ||
       /^shard-12db-p\d+\.json\.gz$/.test(name)
     ) {
       fs.unlinkSync(path.join(OUT_CORPUS_DIR, name));
@@ -460,7 +464,6 @@ function main() {
     ),
   }));
 
-  const PROBE_SEEDS = ['', 'a', 'i', 'u', 'e', 'o', 'T', '1', '经', '咒'];
   const seenSpecializedKeys = new Set<string>();
   const specialized12DbRecords: Array<{
     id: string;
@@ -474,32 +477,33 @@ function main() {
     snippet: string;
     canonicalRefs?: string[];
     normHay: string;
+    litHay: string;
   }> = [];
 
-  for (const dbId of CANONICAL_DATABASE_IDS) {
-    for (const seed of PROBE_SEEDS) {
-      const hits = searchAllDatabases(seed, { dbId, limit: 500 });
-      for (const h of hits) {
-        const uniq = `${h.dbId}:${h.id}`;
-        if (seenSpecializedKeys.has(uniq)) continue;
-        seenSpecializedKeys.add(uniq);
-        specialized12DbRecords.push({
-          id: h.id,
-          dbId: h.dbId,
-          databaseNumber: h.databaseNumber,
-          title: h.title,
-          subtitle: h.subtitle,
-          sanskritIast: h.sanskritIast,
-          chineseText: h.chineseText,
-          tibetanText: h.tibetanText,
-          snippet: h.snippet,
-          canonicalRefs: h.canonicalRefs,
-          normHay: normalizeSearchText(
-            `${h.id} ${h.title} ${h.subtitle} ${h.sanskritIast || ''} ${h.chineseText || ''} ${h.tibetanText || ''} ${h.snippet} ${(h.canonicalRefs || []).join(' ')}`
-          ),
-        });
-      }
-    }
+  const allSpecializedHits = [
+    ...enumerateAllTier1Records(),
+    ...enumerateAllTier23Records(),
+  ];
+  for (const h of allSpecializedHits) {
+    const dbId = h.sourceDb;
+    const uniq = `${dbId}:${h.id}`;
+    if (seenSpecializedKeys.has(uniq)) continue;
+    seenSpecializedKeys.add(uniq);
+    const combinedText = `${h.id} ${h.title} ${h.subtitle} ${h.sanskritIast || ''} ${h.chineseText || ''} ${h.tibetanText || ''} ${h.snippet} ${(h.canonicalRefs || []).join(' ')}`;
+    specialized12DbRecords.push({
+      id: h.id,
+      dbId,
+      databaseNumber: h.databaseNumber,
+      title: h.title,
+      subtitle: h.subtitle,
+      sanskritIast: h.sanskritIast,
+      chineseText: h.chineseText,
+      tibetanText: h.tibetanText,
+      snippet: h.snippet,
+      canonicalRefs: h.canonicalRefs,
+      normHay: normalizeSearchText(combinedText),
+      litHay: normalizeLiteralSearchText(combinedText),
+    });
   }
 
   let prebuiltEntryIndex = buildCompactPrebuiltSearchIndex(BUILTIN_DHARANI_CORPUS, 16, 1200);

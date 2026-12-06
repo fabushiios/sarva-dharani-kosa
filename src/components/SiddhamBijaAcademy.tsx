@@ -137,8 +137,8 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
         </div>
 
         <div className="search-results-list">
-          {deciphered.entries.map((e) => (
-            <div key={e.bijaIast} className="search-hit-item">
+          {deciphered.entries.map((e, idx) => (
+            <div key={`${e.bijaIast}-${idx}`} className="search-hit-item">
               <div className="search-hit-header">
                 <span className="siddham-script" style={{ fontSize: '1.8rem' }}>
                   {e.bijaSiddham}
@@ -172,7 +172,7 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
                 </div>
                 {e.kukaiT84Note && (
                   <div>
-                    <strong>空海《T84n2701》釋義:</strong> {e.kukaiT84Note}
+                    <strong>傳統密教字書釋義:</strong> {e.kukaiT84Note}
                   </div>
                 )}
               </div>
@@ -187,12 +187,12 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
         </div>
       </div>
 
-      {/* Interactive 14 Svaras (+ aṃ/aḥ = 16) + 34x8 Consonant Siddham Matrix */}
+      {/* Interactive 14 Svaras (+ aṃ/aḥ in Siddhaṃ 16 Mātṛkā) + 34x8 Consonant Siddham Matrix */}
       <div className="workbench-card">
         <div className="workbench-header-row">
           <div>
             <h3 className="section-heading" style={{ marginBottom: '0.2rem' }}>
-              悉曇五十音全表 · 14 摩多元音（含空點/涅槃點合 16 摩多）與 34×8 體文雙軌音韻矩陣 (點擊任意字格即時播放 48kHz 梵音)
+              悉曇五十音全表 · 14 摩多元音矩陣（傳統連同空點 ṃ / 涅槃點 ḥ 合稱 16 摩多）與 34×8 體文雙軌音韻矩陣 (點擊任意字格即時播放 48kHz 梵音)
             </h3>
             <p className="workbench-subtitle">
               每一格同步呈現：Unicode 悉曇體 · 天城體 · IAST · 現代聽感近似音 (今) · 盛唐長安對音 (唐)
@@ -333,10 +333,10 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
 
         <div className="workbench-card">
           <h3 className="section-heading">
-            大正藏第 84 冊悉曇部（T84n2701–2711）與 Muktabodha / OCHS 密續字書（DB12）
+            大正藏第 84 冊悉曇部（T84n2701–2711 · 共 {DB2_TAISHO_EXT_CORPUS.siddhamTreatises.length} 部）與 Muktabodha / OCHS 密續字書（DB12）
           </h3>
           <div className="search-results-list">
-            {DB2_TAISHO_EXT_CORPUS.siddhamTreatises.slice(0, 6).map((tr) => (
+            {DB2_TAISHO_EXT_CORPUS.siddhamTreatises.map((tr) => (
               <div key={tr.taishoId} className="search-hit-item">
                 <div className="search-hit-header">
                   <span className="db-badge">

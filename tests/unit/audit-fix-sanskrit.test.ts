@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
+  cleanEditorialIast,
   devanagariToIast,
   iastToDevanagari,
   iastToIpa,
@@ -17,14 +18,16 @@ import {
 import {
   devanagariToSlp1,
   ewtsToIast,
+  iastToSlp1,
   resolveSlp1OrIastToSlp1,
   siddhamUnicodeToSlp1,
   slp1ToDevanagari,
   slp1ToIast,
+  slp1ToIpa,
   slp1ToSiddhamUnicode,
 } from '../../src/core/transliterator';
 import { analyzeSanskritProsody } from '../../src/core/sanskrit/prosody';
-import { analyzeSanskritLine } from '../../src/core/prosody';
+import { analyzeSanskritLine, syllabifySlp1Word } from '../../src/core/prosody';
 import {
   formatModernPhoneticWithIastOption,
   generateVerseChinesePhonetics,
@@ -365,7 +368,7 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(dhih.ipa).toContain('d̪');
       expect(dhih.tangChinese).toContain('諦');
       const om = decipherBijaSyllable('oṃ').entry!;
-      expect(om.buddhistMeaning).toContain('trikāya');
+      expect(om.buddhistMeaning).toMatch(/trikāya/i);
       expect(om.tangChinese).not.toMatch(/唵\s*\/\s*唵/);
 
       // Every bīja entry has populated ipa & modernChinese
@@ -456,17 +459,183 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
 
       expect(Object.keys(e.CONS_MATRIX)).toHaveLength(34);
       expect(Object.keys(e.VOWEL_MAP)).toHaveLength(14);
-      expect(Object.keys(e.SYLLABLE_OVERRIDES)).toHaveLength(28);
+      expect(Object.keys(e.SYLLABLE_OVERRIDES)).toHaveLength(30);
 
       // Siddhaṃ input round-trips cleanly
       const sidSlp = e.inputToSlp1('𑖌𑖽 𑖦𑖜𑖰 𑖢𑖟𑖿𑖦𑖸 𑖮𑖳𑖽', 'strict');
       expect(e.slp1ToIast(sidSlp)).toBe('oṃ maṇi padme hūṃ');
-      // Candrabindu, vocalic ḷ, Vedic ळ, Burmese-free kaṃca, non-prajñā pravartaya
+      // Candrabindu, vocalic ḷ, Vedic ळ, Burmese-free kaṃca, non-prajñā pravartaya, hyphen-free Siddhaṃ
       expect(e.slp1ToIast(e.inputToSlp1('am\u0310', 'strict'))).toBe('am\u0310');
       expect(e.slp1ToSiddham(e.inputToSlp1('kḷpta', 'strict'))).toBe('𑖎𑖿𑖩𑖴𑖢𑖿𑖝');
       expect(e.slp1ToDevanagari(e.inputToSlp1('kāḷī', 'strict'))).toBe('काळी');
+      expect(e.slp1ToSiddham(e.inputToSlp1('śrī-bhagavān', 'strict'))).not.toContain('-');
       expect(e.parseAndTransliterateWord(e.inputToSlp1('kaṃca', 'strict')).tradWord).toBe('迦若遮');
       expect(e.parseAndTransliterateWord(e.inputToSlp1('pravartaya', 'strict')).tradWord).toBe('钵啰嚩啰多耶');
+      expect(e.parseAndTransliterateWord(e.inputToSlp1('bhaiṣajye', 'strict')).tradWord).toBe('鞞杀逝');
+      expect(rootHtml).toContain('vaiḍūryaprabharājāya');
+      expect(rootHtml).not.toContain("t = '唵/暗'");
+      expect(rootHtml).not.toContain('firstSid.slice(0, 4)');
+      expect(rootHtml).toContain('/[AIUFXeEoO]/'.slice(0, 12));
+    });
+  });
+
+  describe('8. Phase 2A Deep Sanskrit Audit Regressions (Lexicon, Engine, Bīja, Translit/IPA, Prosody, Phonetics, Alignment)', () => {
+    it('scrubs remaining lexicon MT traps, non-BMP glyphs, dead hyphenated keys, and restores authoritative Buddhist terms', () => {
+      const extPath = path.join(ROOT, 'public/corpus/sanskrit-lexicon-v1.json');
+      const extLex = JSON.parse(fs.readFileSync(extPath, 'utf-8')) as Record<string, [string, string?, string?]>;
+      const allEntries = [...Object.entries(SANSKRIT_CORE_LEXICON), ...Object.entries(extLex)];
+
+      const phase2BadZh = /潜水夫病|艾滋病|经费观众|寒喧语|极种类|缺乏方面|截止截至|画儿|演技|邮件|故障|脱销|未婚女孩子|瘪螺痧|抢劫案/;
+      const phase2Foreign = /\b(?:offrande|le temps que|la paix sur toi|das Bilden|dem Bauche|Griff am Messer|Ebenbild)\b/i;
+
+      for (const [k, [zh, en]] of allEntries) {
+        expect(k.includes('-'), `Unreachable hyphenated key "${k}"`).toBe(false);
+        for (const ch of zh) {
+          expect(ch.codePointAt(0)!, `Non-BMP char in lexicon key "${k}"`).toBeLessThanOrEqual(0xffff);
+        }
+        expect(phase2BadZh.test(zh), `Residual MT trap in "${k}": ${zh}`).toBe(false);
+        if (en) {
+          expect(phase2Foreign.test(en), `French/German leak in "${k}": ${en}`).toBe(false);
+        }
+      }
+
+      expect(analyzeSanskritWord('tripiṭaka').meaningZh).toContain('三藏');
+      expect(analyzeSanskritWord('triratna').meaningZh).toContain('三宝');
+      expect(analyzeSanskritWord('śramaṇa').meaningZh).toContain('沙门');
+      expect(analyzeSanskritWord('praṇamati').meaningZh).toContain('顶礼');
+      expect(analyzeSanskritWord('araṇa').meaningZh).toContain('无诤');
+      expect(analyzeSanskritWord('apraṇihita').meaningZh).toContain('无愿');
+      expect(analyzeSanskritWord('akṛtaka').meaningZh).toContain('无为');
+      expect(analyzeSanskritWord('svaḥ').meaningZh).toContain('天界');
+      expect(analyzeSanskritWord('trāḥ').meaningZh).toContain('宝部种子');
+      expect(analyzeSanskritWord('svāter').meaningZh).toContain('亢宿');
+    });
+
+    it('fixes sanskritLexicon.ts compound headGlossEn, ṇatva genitives, Arapacana, and double homage-to', () => {
+      const vai = analyzeSanskritWord('vaiḍūryaprabharājāya');
+      expect(vai.meaningEn).toMatch(/to\/for\b/i);
+      expect(vai.meaningEn).toMatch(/king|sovereign/i);
+      expect(vai.meaningEn).not.toMatch(/\+\s*to$/i);
+
+      const matrinam = analyzeSanskritWord('mātṝṇām');
+      expect(matrinam.grammar).toContain('Gen. Pl.');
+
+      const arapacana = translateSanskritVerse('oṃ a ra pa ca na dhīḥ');
+      expect(arapacana.meaningZh).toContain('悉昙字门总持');
+      expect(arapacana.meaningZh).not.toContain('以及');
+      expect(arapacana.meaningZh).not.toContain('不、非、无');
+
+      const homage = translateSanskritVerse('oṃ namo bhagavate');
+      expect(homage.meaningEn).not.toMatch(/homage to\s+to\b/i);
+    });
+
+    it('fixes translitPlaybackAlign.ts medial 三合 merge, colophon separator G===0, and Siddhaṃ/numeric separators', () => {
+      const striSyls = analyzeSanskritProsody('strīṃ hūṃ');
+      const aligned = alignClassicalTranslitToSyllables('悉底（三合）哩吽', striSyls);
+      const tokens = aligned.filter((t) => t.kind === 'token');
+      expect(tokens).toHaveLength(2);
+      expect(tokens[0].text).toBe('悉底（三合）哩');
+      expect(tokens[1].text).toBe('吽');
+
+      const colophonOnly = alignClassicalTranslitToSyllables(
+        '（此咒出自大藏经密教部唐不空三藏奉诏译本全文凡一百零八句）',
+        analyzeSanskritProsody('oṃ')
+      );
+      expect(colophonOnly.every((t) => t.kind === 'separator')).toBe(true);
+
+      const sidAligned = alignWhitespaceTokensToSyllables(
+        '1. 𑖌𑖽 𑖮𑖳𑖽 𑗂 （三身）',
+        analyzeSanskritProsody('oṃ hūṃ')
+      );
+      const sidToks = sidAligned.filter((t) => t.kind === 'token');
+      expect(sidToks.map((t) => t.text)).toEqual(['𑖌𑖽', '𑖮𑖳𑖽']);
+    });
+
+    it('fixes bijaLexiconEngine.ts attributions, hrīḥ/hrīṃ separation, exact matching, and full-sequence prosody', () => {
+      const ram = UNIFIED_BIJA_LEXICON.find((e) => e.bijaIast === 'raṃ')!;
+      expect(ram.deity).not.toMatch(/Rāgarāja|Ratnasaṃbhava/);
+
+      const ah = UNIFIED_BIJA_LEXICON.find((e) => e.bijaIast === 'āḥ')!;
+      expect(ah.buddhistMeaning).toContain('sthiti');
+      expect(ah.buddhistMeaning).not.toContain('exhalation');
+      expect(ah.tangChinese).not.toMatch(/噁\s*\(阿\)\s*\/\s*阿/);
+
+      const hrih = UNIFIED_BIJA_LEXICON.find((e) => e.bijaIast === 'hrīḥ')!;
+      const hrim = UNIFIED_BIJA_LEXICON.find((e) => e.bijaIast === 'hrīṃ')!;
+      expect(hrih.uddharaCodeNames).not.toContain('māyābīja');
+      expect(hrim.uddharaCodeNames).not.toContain('hrīḥ');
+      expect(hrim.uddharaCodeNames).not.toContain('hriH');
+
+      const krim = UNIFIED_BIJA_LEXICON.find((e) => e.bijaIast === 'krīṃ')!;
+      expect(krim.uddharaCodeNames).not.toContain('bīja');
+
+      for (const e of UNIFIED_BIJA_LEXICON) {
+        expect(e.modernChinese || '').not.toMatch(/[₍₎]/);
+      }
+
+      expect(decipherBijaSyllable('/').status).toBe('not_found');
+      expect(decipherBijaSyllable('aḥ').status).toBe('not_found');
+      expect(decipherBijaSyllable('阿').entry?.bijaIast).toBe('a');
+
+      const maniRes = decipherBijaSyllable('oṃ maṇi padme hūṃ');
+      expect(maniRes.prosodyAnalysis.words).toHaveLength(4);
+    });
+
+    it('unifies IPA across both transliterators and fixes SLP1 L->ḻ, o~->ॐ, Title-Case 3-letter words, EWTS, and cleanEditorialIast 2 ||', () => {
+      expect(slp1ToIast('La')).toBe('ḻa');
+      expect(slp1ToDevanagari('o~')).toBe('ॐ');
+      expect(resolveSlp1OrIastToSlp1('Pra')).toBe('pra');
+      expect(resolveSlp1OrIastToSlp1('Sva')).toBe('sva');
+      expect(resolveSlp1OrIastToSlp1('Jna')).toBe('jna');
+      expect(resolveSlp1OrIastToSlp1('Jña')).toBe('jYa');
+      expect(devanagariToIast('ऩऱऴ')).toBe('naraḻa');
+      expect(devanagariToSlp1('क॰')).toBe('ka');
+      expect(ewtsToIast("b+wa ka'a 'a bau ShaT")).toBe('va kā a vauṣaṭ');
+      expect(cleanEditorialIast('oṃ svāhā 2 ||')).toBe('oṃ svāhā 2 ||');
+
+      // 100% IPA parity between primary sanskrit/transliterator and legacy core/transliterator
+      const ipaPairs = ['buddha', 'pañca', 'citta', 'guru', 'rāja', 'hūṃ', 'oṃ maṇi padme hūṃ'];
+      for (const w of ipaPairs) {
+        expect(iastToIpa(w)).toBe(slp1ToIpa(iastToSlp1(w, 'strict')));
+      }
+      expect(slp1ToIpa('a||b')).toBe('ɐ‖b');
+
+      // Varṇamālā philology fixes
+      expect(SIDDHAM_CONSONANT_VARGAS[1].vargaNameZh).toBe('硬腭部 (遮字门)');
+      expect(SIDDHAM_CONSONANT_VARGAS[2].letters[3].tangTranslitZh).toBe('荼');
+      expect(SIDDHAM_CONSONANT_VARGAS[5].letters[1].articulationPlaceZh).toContain('顶音');
+      expect(SIDDHAM_CONSONANT_VARGAS[5].letters[5].bijaMeaningZh).toContain('Ṣaṇḍha');
+    });
+
+    it('fixes prosody pause boundaries, halanta matraCount=0, oMkAra, sattvāṃś, phaṭ \'pi, and bare halanta phoneticMapper', () => {
+      const commaProsody = analyzeSanskritProsody('bodhi, svāhā');
+      expect(commaProsody[1].iast).toBe('dhi');
+      expect(commaProsody[1].weight).toBe('laghu');
+
+      const bareHalanta = analyzeSanskritProsody('ṭ');
+      expect(bareHalanta[0].matraCount).toBe(0);
+
+      expect(syllabifySlp1Word('oMkAra')[0].isOm).toBeFalsy();
+      const sattvams = syllabifySlp1Word('sattvAMS');
+      expect(sattvams).toHaveLength(2);
+      expect(sattvams[1].coda).toBe('S');
+
+      const phatPi = analyzeSanskritLine("phaṭ 'pi", { mode: 'strict' });
+      expect(phatPi.words[0].syllables[0].weight).toBe('Guru');
+
+      // Bare halanta never fabricates inherent 'a'
+      expect(mapSyllableToChinesePhonetics('ṭ')).toEqual({ modernZh: '₍特₎', classicalZh: '吒' });
+      expect(mapSyllableToChinesePhonetics('k')).toEqual({ modernZh: '₍克₎', classicalZh: '羯' });
+      // oḥ visarga + post-consonantal candrabindu + matrix fixes
+      expect(mapSyllableToChinesePhonetics('namoḥ'.slice(2)).modernZh).toBe('摩₍豁₎');
+      expect(mapSyllableToChinesePhonetics('hoḥ').modernZh).toBe('霍₍豁₎');
+      expect(mapSyllableToChinesePhonetics('tāl\u0310').modernZh).toBe('达₍尔恩₎');
+      expect(mapSyllableToChinesePhonetics('gṛ').classicalZh).toBe('屹哩');
+      expect(mapSyllableToChinesePhonetics('jo').modernZh).toBe('卓');
+      expect(mapSyllableToChinesePhonetics('klīṃ').classicalZh).toBe('吉哩');
+      expect(mapSyllableToChinesePhonetics('hrīṃ').classicalZh).toBe('纥林');
+      expect(SYLLABLE_OVERRIDES['BrUM'].t).toBe('勃笼');
+      expect(TRAD_WORD_REPLACEMENTS['BEzajye']).toBe('鞞杀逝');
     });
   });
 });

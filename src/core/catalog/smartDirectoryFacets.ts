@@ -244,7 +244,7 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     shortLabelZh: '佛母度母',
     subLabel: 'Tārā · 准提/孔雀/大随求/五护',
     zhKeywords: ['度母', '多罗', '救度佛母', '准提', '七俱胝佛母', '大随求', '随求', '孔雀明王', '大孔雀', '五护', '大寒林', '守护大千', '大护明', '雨宝', '持世', '财源天母', '摩利支', '穰麌梨', '大吉祥天女', '大辩才天女', '作明佛母', '咕噜咕咧', '金刚瑜伽母', '金刚亥母', '圣曜母', '胜幢臂印', '般若佛母'],
-    sktKeywords: ['^tara', 'aryatara', 'syamatara', 'sitatara', 'vajratara', 'cundi', 'cunda', 'mahapratisara', 'pratisara', 'mahamayuri', 'pancaraksa', 'sitavati', 'sahasrapramardani', 'mantranusarini', 'vasudhara', 'marici', 'janguli', 'srimahadevi', 'sarasvati', 'kurukulla', 'vajrayogini', 'vajravarahi', 'grahamatrka', 'dhvajagrakeyura', 'pratisara'],
+    sktKeywords: ['^tara', 'aryatara', 'syamatara', 'sitatara', 'vajratara', 'cundi', 'cunda', 'mahapratisara', 'pratisara', 'mahamayuri', 'pancaraksa', 'sitavati', 'sahasrapramardani', 'mantranusarini', 'vasudhara', 'marici', 'janguli', 'srimahadevi', 'sarasvati', 'kurukulla', 'vajrayogini', 'vajravarahi', 'grahamatrka', 'dhvajagrakeyura'],
     tibKeywords: ['སྒྲོལ་མ', 'འོད་ཟེར་ཅན་མ', 'ནོར་རྒྱུན་མ', 'རྨ་བྱ་ཆེན་མོ', 'སོ་སོར་འབྲང་མ'],
     priority: 90,
   },
@@ -321,7 +321,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T20n1092 · Amoghapāśa',
     familyId: 'avalokitesvara',
     canonIds: ['T20n1092', 'T20n1093', 'T20n1094', 'T20n1095', 'T20n1096', 'T20n1097', 'T20n1098', 'T19n1002'],
-    tohIds: ['TOH686', 'TOH687', 'TOH688', 'TOH689', 'TOH690', 'TOH691'],
+    tohIds: ['TOH686', 'TOH687', 'TOH689'],
     zhKeywords: [
       '不空羂索', '不空神变真言', '不空大灌顶光', '大灌顶光真言', '光明真言',
       '不空摩尼供养', '不空摩尼宝', '不空悉地王', '不空大奋怒王', '最上不空奋怒王',
@@ -340,6 +340,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T20n1060 · Nīlakaṇṭha',
     familyId: 'avalokitesvara',
     canonIds: ['T20n1057a', 'T20n1057b', 'T20n1058', 'T20n1059', 'T20n1060', 'T20n1061', 'T20n1062A', 'T20n1062B', 'T20n1064', 'T20n1066', 'T20n1113A', 'T20n1113B', 'F24n0761', 'F27n1050', 'F27n1064'],
+    tohIds: ['TOH690', 'TOH691', 'TOH723'],
     zhKeywords: ['大悲心陀罗尼', '大悲心大陀罗尼', '大悲根本陀罗尼', '大悲咒', '大悲神咒', '青颈观自在', '青颈大悲', '千手千眼观自在', '千手千眼大悲', '千臂千眼', '千眼千臂'],
     sktKeywords: ['nilakantha', 'nilakanthaka', 'mahakarunadharani', 'mahakaruna'],
     aliasesZh: ['大悲咒', '青颈观音经', '千手观音经'],
@@ -673,9 +674,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'ekajata',
     labelZh: '一髻尊陀罗尼经',
     shortLabelZh: '一髻尊经',
-    subLabel: 'T20n1107 · Ekajaṭā',
+    subLabel: 'T20n1110 · Ekajaṭā',
     familyId: 'avalokitesvara',
-    canonIds: ['T20n1107'],
+    canonIds: ['T20n1110'],
     zhKeywords: ['一髻尊', '一髻大罗刹尊', '一髻罗刹'],
     sktKeywords: ['ekajata'],
     priority: 88,
@@ -1292,9 +1293,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'ratnolka',
     labelZh: '大方广总持宝光明经 (宝炬陀罗尼)',
     shortLabelZh: '宝炬陀罗尼经',
-    subLabel: 'T10n0299 · T21n1341 · Ratnolkā',
+    subLabel: 'T10n0299 · Ratnolkā',
     familyId: 'prajna_mahayana',
-    canonIds: ['T10n0299', 'T21n1341'],
+    canonIds: ['T10n0299'],
     tohIds: ['TOH145', 'TOH847'],
     zhKeywords: ['总持宝光明', '宝炬陀罗尼'],
     sktKeywords: ['ratnolka'],
@@ -1339,7 +1340,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T21n1397 · Jñānolkā',
     familyId: 'tathagata',
     canonIds: ['T21n1397'],
-    tohIds: ['TOH695', 'TOH848'],
+    tohIds: ['TOH522', 'TOH848'],
     zhKeywords: ['智炬陀罗尼', '智炬心陀罗尼', '智炬随心', '智炬如来破地狱'],
     sktKeywords: ['jnanolka'],
     priority: 88,
@@ -1410,7 +1411,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T21n1287 · Toh 440 · Mahākāla',
     familyId: 'dharmapala_deva',
     canonIds: ['T21n1287'],
-    tohIds: ['TOH439', 'TOH440'],
+    tohIds: ['TOH440'],
     zhKeywords: ['大黑天', '摩诃迦罗'],
     sktKeywords: ['mahakala'],
     tibKeywords: ['ནག་པོ་ཆེན་པོ', 'མགོན་པོ'],
@@ -1886,7 +1887,7 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
         return [makeCollectionTag('db23-hbg', '法宝义林 (Hōbōgirin)', '法宝义林', 'TEI 佛学辞典对勘', 65)];
       }
       if (/图像部|Zuzō/i.test(src + ' ' + tno)) {
-        return [makeCollectionTag('db23-zuzo', 'SAT 大正图像部', 'SAT图像部', '20,786 坐标标注', 64)];
+        return [makeCollectionTag('db23-zuzo', 'SAT 大正图像部', 'SAT图像部', '20,691 坐标标注', 64)];
       }
       if (/酉蓮社|嘉興蔵|嘉兴藏/.test(src)) {
         return [makeCollectionTag('db23-jiaxing', '酉莲社万历版嘉兴藏善本', '嘉兴藏善本', 'Omeka S', 62)];
@@ -1915,7 +1916,10 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
       if (/宁玛十万续|རྙིང་མ་རྒྱུད་འབུམ/.test(deity + ' ' + src + ' ' + title)) {
         return [makeCollectionTag('db26-nyingma', '宁玛十万续 (P000806)', '宁玛十万续', 'rNying ma rgyud ’bum', 64)];
       }
-      return [makeCollectionTag('db26-tengyur', '德格丹珠尔密续释部', '德格丹珠尔', 'D1108–D3785', 60)];
+      if (/甘珠尔|Toh\s*1108\b|\bD1108\b/i.test(src + ' ' + tno + ' ' + title)) {
+        return [makeCollectionTag('db26-kangyur-1108', '德格甘珠尔吉祥赞 (Toh 1108)', '甘珠尔D1108', 'Derge Kangyur D1108', 61)];
+      }
+      return [makeCollectionTag('db26-tengyur', '德格丹珠尔密续释部', '德格丹珠尔', 'D1109–D3785', 60)];
     }
     case 'db27_otdo_dunhuang': {
       if (/直录梵咒|陀罗尼/.test(deity)) {
@@ -1989,6 +1993,9 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
       }
       if (/增支部|AN/i.test(src + ' ' + tno)) {
         return [makeCollectionTag('db30-an', '增支部 (Aṅguttara)', '增支部 AN', '慈心功德等', 61)];
+      }
+      if (/本生|JA\d/i.test(src + ' ' + tno + ' ' + title)) {
+        return [makeCollectionTag('db30-ja', '本生经护卫 (Jātaka)', '本生经 JA', '巴利小部本生', 61)];
       }
       if (/長部|中部|DN|MN/i.test(src + ' ' + tno)) {
         return [makeCollectionTag('db30-dnmn', '长部/中部护卫经', '长部/中部', 'DN / MN', 60)];
@@ -2763,9 +2770,12 @@ const CANON_BULEI_FAMILY_META: Record<string, { labelZh: string; shortLabelZh: s
   agama: { labelZh: '阿含与本缘部', shortLabelZh: '阿含部', priority: 83 },
   chan: { labelZh: '禅宗语录部', shortLabelZh: '禅宗部', priority: 82 },
   yogacara: { labelZh: '中观唯识论部', shortLabelZh: '唯识中观', priority: 81 },
+  abhidharma: { labelZh: '阿毗达磨/毗昙论部', shortLabelZh: '毗昙论部', priority: 80.5 },
+  'sastra-samnipata': { labelZh: '释经论与诸论集部', shortLabelZh: '诸论部', priority: 80.2 },
   vinaya: { labelZh: '律部与戒本', shortLabelZh: '律部', priority: 80 },
   encyclopedia: { labelZh: '悉昙字书与事汇部', shortLabelZh: '悉昙事汇', priority: 79 },
   history: { labelZh: '史传与目录部', shortLabelZh: '史传部', priority: 78 },
+  'dunhuang-extra': { labelZh: '敦煌古逸与藏外文献', shortLabelZh: '敦煌古逸', priority: 77 },
 };
 
 function classifyCanonItem(item: CanonCatalogItem): { sutraIds: string[]; buleiFamilyId: string } {
@@ -2789,9 +2799,8 @@ function classifyCanonItem(item: CanonCatalogItem): { sutraIds: string[]; buleiF
 
   let bulei = resolveCanonItemBulei(item);
   if (bulei === 'jataka') bulei = 'agama';
-  if (bulei === 'madhyamaka' || bulei === 'abhidharma' || bulei === 'sutra-sastra' || bulei === 'sastra-samnipata') {
-    bulei = 'yogacara';
-  }
+  if (bulei === 'madhyamaka') bulei = 'yogacara';
+  if (bulei === 'sutra-sastra') bulei = 'sastra-samnipata';
   const buleiFamilyId = CANON_BULEI_FAMILY_META[bulei] ? bulei : 'sutra-samnipata';
 
   const res = { sutraIds, buleiFamilyId };

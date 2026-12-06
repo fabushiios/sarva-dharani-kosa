@@ -48,7 +48,7 @@ export const AuthoritativeSourceModal: React.FC<AuthoritativeSourceModalProps> =
               {src.cbetaXmlId} {src.taishoLocation ? `(${src.taishoLocation})` : ''}
             </code>
             <div style={{ marginTop: '0.35rem' }}>
-              <a href={src.cbetaRawUrl} target="_blank" rel="noreferrer">
+              <a href={src.cbetaRawUrl} target="_blank" rel="noopener noreferrer">
                 開啟 CBETA GitHub TEI-P5 原始 XML ↗
               </a>
             </div>
@@ -60,7 +60,7 @@ export const AuthoritativeSourceModal: React.FC<AuthoritativeSourceModalProps> =
             <div className="hit-subtitle">{src.sanskritEditionCitation}</div>
             {src.gretilRawUrl && (
               <div style={{ marginTop: '0.35rem' }}>
-                <a href={src.gretilRawUrl} target="_blank" rel="noreferrer">
+                <a href={src.gretilRawUrl} target="_blank" rel="noopener noreferrer">
                   開啟 GRETIL 梵文校勘本 ↗
                 </a>
               </div>
@@ -90,7 +90,7 @@ export const AuthoritativeSourceModal: React.FC<AuthoritativeSourceModalProps> =
         </div>
 
         <div style={{ marginTop: '0.9rem' }}>
-          <h4 className="section-heading">3. 跨十二大國際佛典語料庫平行文獻參照 (Cross-Corpus Concordance)</h4>
+          <h4 className="section-heading">3. 跨全球 30 大國際佛典語料庫平行文獻參照 (Cross-Corpus Concordance)</h4>
           <div className="preset-chips">
             {crossRefEntries.map(([key, val]) => (
               <span key={key} className="script-tag">

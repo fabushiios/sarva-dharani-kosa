@@ -1151,11 +1151,14 @@ print(json.dumps(res, ensure_ascii=False))
         `F06 Tibetan bug: sarva must use canonical stacked སརྦ/སརྭ, got ${d.bo}`,
       );
 
-      // 11. Modern Chinese: cunde -> 准爹/春爹 (not 出恩爹), distinct ki vs ke
-      assert.ok(!d.zh_cunde.includes('出恩爹'), `F06 Chinese bug: cunde split as 出恩爹 in ${d.zh_cunde}`);
+      // 11. Modern Chinese: cunde -> 准德/春德 (not 准爹/出恩德/出恩爹), distinct ki vs ke
       assert.ok(
-        d.zh_cunde.includes('准爹') || d.zh_cunde.includes('春爹'),
-        `F06 Chinese bug: cunde must merge nasal coda naturally: ${d.zh_cunde}`,
+        !d.zh_cunde.includes('出恩德') && !d.zh_cunde.includes('出恩爹') && !d.zh_cunde.includes('准爹'),
+        `F06 Chinese bug: cunde split or uses 爹 in ${d.zh_cunde}`,
+      );
+      assert.ok(
+        d.zh_cunde.includes('准德') || d.zh_cunde.includes('春德'),
+        `F06 Chinese bug: cunde must merge nasal coda naturally as 准德/春德: ${d.zh_cunde}`,
       );
       assert.notEqual(
         d.zh_ki.slice(0, 1),

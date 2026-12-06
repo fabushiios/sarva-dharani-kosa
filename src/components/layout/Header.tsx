@@ -384,7 +384,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={isPopupVisible}
-            aria-controls={isPopupVisible ? 'global-search-listbox' : undefined}
+            aria-controls={isPopupVisible && suggestions.length > 0 ? 'global-search-listbox' : undefined}
             aria-activedescendant={activeOptionId}
             autoComplete="off"
             spellCheck={false}
@@ -550,6 +550,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
             className="theme-toggle-btn"
             onClick={onToggleTheme}
             title={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
+            aria-label={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
           >
             {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
           </button>

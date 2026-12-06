@@ -27,6 +27,20 @@ export const CJK_VARIANT_FOLD: Map<string, string> = (() => {
     const rep = chars[0];
     for (const ch of chars) map.set(ch, rep);
   }
+  // Buddhist stone-carving & Japanese shinjitai variants absent from Unihan kSimplifiedVariant/kZVariant
+  const extraPairs: ReadonlyArray<readonly [string, string]> = [
+    ['蔵', '藏'],
+    ['徳', '德'],
+    ['錄', '录'],
+    ['罥', '羂'],
+  ];
+  for (const [variant, target] of extraPairs) {
+    const rep = map.get(target) ?? target;
+    map.set(variant, rep);
+    if (!map.has(target)) {
+      map.set(target, rep);
+    }
+  }
   return map;
 })();
 

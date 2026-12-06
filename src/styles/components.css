@@ -1029,26 +1029,26 @@
 .canon-library-sub { margin: 0.35rem 0 0.75rem; opacity: 0.8; font-size: 0.9rem; }
 .canon-library-controls { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
 .canon-search { display: flex; align-items: center; gap: 0.4rem; flex: 1 1 260px; padding: 0.45rem 0.7rem;
-  border: 1px solid var(--border-color, #d6cfc2); border-radius: 8px; background: var(--bg-card, #fff); }
+  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); }
 .canon-search input { border: 0; outline: 0; flex: 1; background: transparent; font-size: 0.95rem; color: inherit; }
-.canon-library-controls select { padding: 0.45rem; border-radius: 8px; border: 1px solid var(--border-color, #d6cfc2);
-  background: var(--bg-card, #fff); color: inherit; max-width: 100%; }
+.canon-library-controls select { padding: 0.45rem; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--bg-surface); color: var(--text-primary); max-width: 100%; }
 .canon-toggle { display: flex; align-items: center; gap: 0.3rem; font-size: 0.9rem; }
 .canon-count { font-size: 0.85rem; opacity: 0.7; }
 .canon-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .canon-item { width: 100%; display: grid; grid-template-columns: 7.5rem 1fr auto auto; gap: 0.6rem; align-items: baseline;
   text-align: left; padding: 0.5rem 0.65rem; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.canon-item:hover { background: var(--bg-hover, rgba(160, 120, 60, 0.08)); }
+.canon-item:hover { background: var(--bg-elevated); }
 .canon-item-id { font-family: ui-monospace, monospace; font-size: 0.8rem; opacity: 0.7; }
 .canon-item-title { font-weight: 600; }
 .canon-item-byline { font-size: 0.8rem; opacity: 0.7; }
-.canon-item-badge { font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: rgba(176, 106, 32, 0.15); color: #9a5a14; white-space: nowrap; }
-.canon-more { align-self: center; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--border-color, #d6cfc2); background: transparent; color: inherit; cursor: pointer; }
+.canon-item-badge { font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--accent-gold-soft); color: var(--accent-gold); white-space: nowrap; }
+.canon-more { align-self: center; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; color: inherit; cursor: pointer; }
 .canon-error, .canon-loading { display: flex; gap: 0.4rem; align-items: center; padding: 0.75rem; }
-.canon-error { color: #b3261e; }
+.canon-error { color: var(--accent-vermilion); }
 .canon-text-modal { width: min(960px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
 .canon-text-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; padding-bottom: 0.6rem;
-  border-bottom: 1px solid var(--border-color, #e5ded2); }
+  border-bottom: 1px solid var(--border-subtle); }
 .canon-text-head h3 { margin: 0; }
 .canon-text-head small { font-weight: 400; opacity: 0.7; }
 .canon-text-byline { font-size: 0.85rem; opacity: 0.75; margin-top: 0.2rem; }
@@ -1056,7 +1056,7 @@
 .canon-text-actions a { display: inline-flex; gap: 0.25rem; align-items: center; font-size: 0.85rem; }
 .canon-text-actions button { border: 0; background: transparent; cursor: pointer; color: inherit; }
 .canon-dharani-index { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem 0; font-size: 0.85rem;
-  border-bottom: 1px solid var(--border-color, #e5ded2); max-height: 28vh; overflow: auto; }
+  border-bottom: 1px solid var(--border-subtle); max-height: 28vh; overflow: auto; }
 .canon-dharani-index button { margin: 0.15rem 0.3rem 0.15rem 0; padding: 0.15rem 0.5rem; border-radius: 6px;
   border: 1px solid rgba(176, 106, 32, 0.4); background: transparent; color: inherit; cursor: pointer; font-size: 0.8rem; }
 .canon-text-body { overflow: auto; padding: 0.8rem 0.2rem; line-height: 1.9; font-size: 1.02rem; }
@@ -1128,9 +1128,9 @@
   line-height: 1.3;
   padding: 0.08rem 0.42rem;
   border-radius: 999px;
-  background: rgba(176, 106, 32, 0.13);
-  color: #8f4e12;
-  border: 1px solid rgba(176, 106, 32, 0.26);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  border: 1px solid var(--accent-gold-border);
   white-space: nowrap;
 }
 .canon-merit-text {
@@ -1151,16 +1151,16 @@
   font-size: 0.72rem;
   padding: 0.1rem 0.45rem;
   border-radius: 999px;
-  background: rgba(63, 143, 90, 0.12);
-  color: #2f7246;
-  border: 1px solid rgba(63, 143, 90, 0.25);
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+  border: 1px solid var(--accent-jade-border);
   white-space: nowrap;
 }
 .canon-modal-merit-card {
   margin: 0.65rem 0 0.2rem;
   padding: 0.75rem 0.9rem;
   border-radius: 8px;
-  border: 1px solid rgba(176, 106, 32, 0.28);
+  border: 1px solid var(--accent-gold-border);
   border-left: 4px solid var(--accent-gold, #b06a20);
   background: var(--bg-elevated, rgba(176, 106, 32, 0.06));
   display: flex;
@@ -1215,16 +1215,16 @@
 .canon-merit-jump-btn {
   padding: 0.16rem 0.5rem;
   border-radius: 6px;
-  border: 1px solid rgba(176, 106, 32, 0.4);
-  background: rgba(176, 106, 32, 0.1);
-  color: #8f4e12;
+  border: 1px solid var(--accent-gold-border);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
   font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 .canon-merit-jump-btn:hover {
-  background: rgba(176, 106, 32, 0.2);
+  background: rgba(176, 106, 32, 0.22);
 }
 .canon-para-highlight {
   background: rgba(214, 160, 40, 0.24) !important;
@@ -1379,8 +1379,8 @@
   transform: translateY(-1px);
 }
 .merit-by-object-card.is-active {
-  border-color: #2b7a4b;
-  box-shadow: 0 0 0 2px rgba(45, 138, 86, 0.18);
+  border-color: var(--accent-jade);
+  box-shadow: 0 0 0 2px var(--accent-jade-soft);
 }
 .merit-by-object-card-head {
   display: flex;
@@ -1465,17 +1465,22 @@
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .merit-subentity-pill:hover {
-  border-color: #9a5b13;
+  border-color: var(--accent-gold);
 }
 .merit-subentity-pill.active {
   background: #3d2f1f;
   border-color: #3d2f1f;
   color: #fff;
 }
+[data-theme='dark'] .merit-subentity-pill.active {
+  background: var(--accent-gold);
+  border-color: var(--accent-gold);
+  color: var(--text-on-accent);
+}
 
 .orig-merit-para-focus {
   background: rgba(45, 138, 86, 0.1) !important;
-  border-left: 3px solid #2b7a4b;
+  border-left: 3px solid var(--accent-jade);
   padding: 0.35rem 0.65rem;
   border-radius: 6px;
   transition: background-color 0.3s ease;
@@ -1485,8 +1490,8 @@
 .merit-quotes-agg-card {
   padding: 0.9rem 1.05rem;
   border-radius: var(--radius-sm, 8px);
-  border: 1px solid rgba(45, 138, 86, 0.28);
-  border-left: 4px solid #2b7a4b;
+  border: 1px solid var(--accent-jade-border);
+  border-left: 4px solid var(--accent-jade);
   background: var(--bg-surface, #fffcf6);
   display: flex;
   flex-direction: column;
@@ -1507,7 +1512,7 @@
   gap: 0.35rem;
   font-size: 0.92rem;
   font-weight: 700;
-  color: #23633d;
+  color: var(--accent-jade);
 }
 .merit-quotes-agg-hint {
   font-size: 0.76rem;
@@ -1545,13 +1550,13 @@
   transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
 }
 .merit-quote-agg-item:hover {
-  border-color: rgba(45, 138, 86, 0.55);
-  background: rgba(45, 138, 86, 0.08);
+  border-color: var(--accent-jade-border);
+  background: var(--accent-jade-soft);
   transform: translateY(-1px);
 }
 .merit-quote-agg-item.is-verified {
-  border-color: rgba(45, 138, 86, 0.42);
-  background: rgba(45, 138, 86, 0.06);
+  border-color: var(--accent-jade-border);
+  background: var(--accent-jade-soft);
 }
 .merit-quote-agg-meta {
   display: flex;
@@ -1563,7 +1568,7 @@
 .merit-quote-agg-num {
   font-family: ui-monospace, monospace;
   font-weight: 700;
-  color: #2b7a4b;
+  color: var(--accent-jade);
 }
 .merit-quote-agg-badge {
   font-size: 0.69rem;
@@ -1580,7 +1585,7 @@
   margin-left: auto;
   font-size: 0.74rem;
   font-weight: 600;
-  color: #8f4e12;
+  color: var(--accent-gold);
   white-space: nowrap;
 }
 .merit-quote-agg-text {
@@ -1595,7 +1600,7 @@
 .canon-modal-merit-sentences summary {
   cursor: pointer;
   font-weight: 600;
-  color: #23633d;
+  color: var(--accent-jade);
   padding: 0.2rem 0;
 }
 .canon-modal-merit-sentences .merit-quotes-agg-list {
@@ -1964,9 +1969,9 @@
     grid-column: 1 / -1;
   }
 }
-.search-canon-hits { border-bottom: 1px solid var(--border-color, #e5ded2); padding-bottom: 0.3rem; margin-bottom: 0.3rem; }
+.search-canon-hits { border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.3rem; margin-bottom: 0.3rem; }
 .search-canon-hits-label { font-size: 0.75rem; opacity: 0.7; padding: 0.35rem 0.8rem; }
-.search-canon-more { width: 100%; text-align: left; padding: 0.4rem 0.8rem; border: 0; background: transparent; color: #9a5a14; cursor: pointer; font-size: 0.82rem; }
+.search-canon-more { width: 100%; text-align: left; padding: 0.4rem 0.8rem; border: 0; background: transparent; color: var(--accent-gold); cursor: pointer; font-size: 0.82rem; }
 
 /* ==========================================================================
    High-Res IIIF Iconography & Manuscript Folio Gallery + Lightbox Modal
@@ -2031,7 +2036,7 @@
   aspect-ratio: 4 / 3;
   border-radius: 5px;
   overflow: hidden;
-  background: #f3ece0;
+  background: var(--bg-elevated, #f3ece0);
   display: flex;
   align-items: center;
   justify-content: center;

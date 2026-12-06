@@ -44,6 +44,9 @@ export interface CompiledCanonicalCluster {
   highlightTerms: string[];
 }
 
+const TANG_INLINE_NOTE_RE =
+  /[(（][一二三四五六七八九十上下平去入輕重長短引彈舌轉合切反音讀正古舊呼]{1,4}[)）]/g;
+
 /**
  * Normalizer identical to searchEngine.normalizeLiteralSearchText for Latin & CJK strings
  * (kept self-contained here to prevent any circular import with searchEngine.ts).
@@ -51,7 +54,8 @@ export interface CompiledCanonicalCluster {
 export function normalizeConcordanceLiteral(input: string): string {
   if (!input) return '';
   const base = stripDiacritics(input.replace(/[₍₎]/g, '').normalize('NFKC'))
-    .replace(/[(（[【〔〈<][\p{Script=Han}]{1,4}[)）\]】〕〉>]/gu, '')
+    .replace(TANG_INLINE_NOTE_RE, '')
+    .replace(/[《》〈〉「」『』【】〔〕()（）[\]]/g, ' ')
     .replace(/\u3000/g, ' ')
     .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '');
   const latin = base
@@ -60,7 +64,7 @@ export function normalizeConcordanceLiteral(input: string): string {
     .replace(/w/g, 'v')
     .replace(/ee/g, 'i')
     .replace(/oo/g, 'u')
-    .replace(/([a-z])\1+/g, '$1');
+    .replace(/([a-z])\1+/g, (m, ch: string) => (m.length === 2 ? ch : m));
   return foldCjkVariant(latin).replace(/\s+/g, ' ').trim();
 }
 
@@ -96,7 +100,6 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
     entryIds: [
       'canonical-gretil-sitatapatra',
       'db1-fangshan-F28n1071_pF28p0006a1401',
-      'db1-fangshan-F28n1071_pF28p0006a1301',
       'db1-fangshan-F28n1071_pF28p0003a0901',
       'db1-fangshan-F28n1071_pF28p0014b1701',
     ],
@@ -254,7 +257,7 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
     id: 'saptabuddha_miezui',
     displayTerms: ['七佛滅罪真言', '大方等陀羅尼經'],
     aliases: ['七佛灭罪真言', '七佛灭罪咒', '七佛灭罪', '灭罪真言'],
-    canonIds: ['T21n1339', 'T24n1492'],
+    canonIds: ['T21n1339'],
     zhTitleTerms: ['七佛灭罪', '大方等陀罗尼'],
     sktTitleTerms: [],
   },
@@ -783,7 +786,7 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
     id: 'vajravidarana',
     displayTerms: ['金剛摧碎陀羅尼', '壞相金剛', 'Vajravidāraṇa'],
     aliases: ['金刚摧碎陀罗尼', '金刚摧碎咒', '摧碎金刚咒', '坏相金刚咒', '坏相金刚', '金刚摧破', 'vajravidarana'],
-    canonIds: ['T21n1222a', 'T21n1222b'],
+    canonIds: ['T21n1417'],
     zhTitleTerms: ['金刚摧碎', '坏相金刚', '金刚摧破'],
     sktTitleTerms: ['vajravidarana'],
   },
@@ -827,7 +830,7 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
     id: 'kurukulla',
     displayTerms: ['作明佛母', '咕嚕咕咧佛母', 'Kurukullā'],
     aliases: ['作明佛母心咒', '作明佛母咒', '作明佛母', '咕噜咕咧心咒', '咕噜咕咧佛母', 'kurukulla'],
-    canonIds: ['T18n0892'],
+    canonIds: [],
     zhTitleTerms: ['作明佛母', '咕噜咕咧'],
     sktTitleTerms: ['kurukulla'],
   },
@@ -951,11 +954,15 @@ export const CANONICAL_SEARCH_CLUSTERS: CanonicalSearchCluster[] = [
   },
   {
     id: 'paritta_pali',
-    displayTerms: ['巴利護衛經', '慈經', '寶經', '吉祥經', 'Paritta'],
-    aliases: ['护卫经', '巴利护卫经', '慈经', '宝经', '吉祥经', '大吉祥经', '阿吒那胝经', 'paritta'],
+    displayTerms: ['巴利護衛經', '慈經', '應作慈愛經', '寶經', '吉祥經', 'Paritta', 'Karaṇīyametta'],
+    aliases: [
+      '护卫经', '巴利护卫经', '慈经', '慈爱经', '应作慈爱经', '宝经', '吉祥经', '大吉祥经', '阿吒那胝经',
+      'paritta', 'karaniyametta', 'karaniyamettasutta', 'mettasutta',
+    ],
     canonIds: [],
-    zhTitleTerms: ['护卫经', '慈经', '宝经', '吉祥经', '阿吒那胝'],
-    sktTitleTerms: ['paritta', 'metta', 'ratana', 'mangala', 'atanatiya'],
+    entryIds: ['db30-sc-kp9', 'db30-sc-snp1_8'],
+    zhTitleTerms: ['护卫经', '慈经', '慈爱经', '宝经', '吉祥经', '阿吒那胝'],
+    sktTitleTerms: ['paritta', 'metta', 'ratana', 'mangala', 'atanatiya', 'karaniyametta'],
   },
 ];
 

@@ -1031,6 +1031,13 @@ export function resolveVerseMixedSegments(
   }
 
   // origin === 'mixed'
+  // Non-Brahmi/IAST fields (classicalTranslitZh, modernPhoneticZh, meaningZh, meaningEn) cannot be
+  // akṣara-split via Sanskrit token flags; preserve their `'db-original'` attestation instead of
+  // silently downgrading mixed text to `'derived-reference'`.
+  if (field !== 'iast' && field !== 'siddham' && field !== 'devanagari') {
+    return [{ text, origin: 'db-original' }];
+  }
+
   const origTokens = extractVerseOriginalIastTokens(verse);
   const { pieces, aksharaIndices, aksharaFlags } = matchIastOriginalAksharaFlags(
     eff.iastText,
@@ -1090,7 +1097,7 @@ export function resolveVerseMixedSegments(
     );
   }
 
-  return [{ text, origin: 'derived-reference' }];
+  return [{ text, origin: 'db-original' }];
 }
 
 /**
@@ -1262,7 +1269,7 @@ export function getFieldProvenanceTooltip(
     case 'prosody':
       return '【处理参考】逐音节轻重拍与三体跟读卡由系统按摩多律（Guru/Laghu）自动切分推导，仅供参考。';
     case 'meaningZh':
-      return '【拟译参考】原数据库未载汉文译文，此项由系统调用《翻译名义大集》等 4.1 万词梵汉辞典自动拟译，仅供参考。';
+      return '【拟译参考】原数据库未载汉文译文，此项由系统调用《翻译名义大集》等 4.4 万词梵汉辞典自动拟译，仅供参考。';
     case 'meaningEn':
       return '【拟译参考】原数据库未载英文译文，此项由系统调用梵英学术辞典自动拟译，仅供参考 (Derived Lexicon Reference)。';
     case 'words':
@@ -1335,7 +1342,7 @@ export function isClassicalChineseOnlyEntry(entry: DharaniEntry): boolean {
 /**
  * True for DB1 Fangshan Stone Canon (`db1_fangshan`) dhāraṇī entries (excluding prose preface F28n1072)
  * that lack 100% stone-carved `<cb:tt>` on every syllable yet carry Lin Guangming 6-step reconstructed
- * Sanskrit (anchored on F28n1071's 8,297 stone `<cb:tt>` glyphs + 35,000-entry Sanskrit lexicon).
+ * Sanskrit (anchored on F28n1071's 8,297 stone `<cb:tt>` glyphs + 44,000-entry Sanskrit lexicon).
  * Enables full dual-color reading (`● 原典实刻` vs `◇ 林氏法拟构参考`), 48kHz full chanting,
  * and 1-click toggle to strict original-only (`hideDerivedReference`).
  *

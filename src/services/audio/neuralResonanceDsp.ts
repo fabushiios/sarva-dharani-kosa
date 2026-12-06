@@ -476,9 +476,16 @@ export function applyVoicedTdPsola48k(
       }
       const polarity = maxNeg > maxPos * 1.15 ? -1 : 1;
 
-      // Extract pitch-synchronous glottal epoch marks
+      // Extract pitch-synchronous glottal epoch marks (period bounds scaled to sampleRate)
+      const srScale = sampleRate / 48000;
+      const minPeriodSamps = Math.max(16, Math.round(80 * srScale));
+      const maxPeriodSamps = Math.max(minPeriodSamps + 16, Math.round(640 * srScale));
+      const minSearchStep = Math.max(10, Math.round(50 * srScale));
       const marks: number[] = [];
-      const pInit = Math.max(80, Math.min(640, Math.round(sampleRate / sampleF0At(iStart))));
+      const pInit = Math.max(
+        minPeriodSamps,
+        Math.min(maxPeriodSamps, Math.round(sampleRate / sampleF0At(iStart)))
+      );
       const firstSearchEnd = Math.min(iEnd, iStart + pInit);
       let m0 = iStart;
       let bestPeak = -Infinity;
@@ -495,11 +502,11 @@ export function applyVoicedTdPsola48k(
       let maxPeriod = pInit;
       while (curMark < iEnd) {
         const localPeriod = Math.max(
-          80,
-          Math.min(640, Math.round(sampleRate / sampleF0At(curMark)))
+          minPeriodSamps,
+          Math.min(maxPeriodSamps, Math.round(sampleRate / sampleF0At(curMark)))
         );
         if (localPeriod > maxPeriod) maxPeriod = localPeriod;
-        const searchL = curMark + Math.max(50, Math.round(0.72 * localPeriod));
+        const searchL = curMark + Math.max(minSearchStep, Math.round(0.72 * localPeriod));
         const searchR = Math.min(iEnd, curMark + Math.round(1.28 * localPeriod));
         if (searchL >= iEnd || searchR <= searchL) break;
 
@@ -546,7 +553,7 @@ export function applyVoicedTdPsola48k(
               : anaIdx > 0
                 ? marks[anaIdx] - marks[anaIdx - 1]
                 : marks[1] - marks[0];
-          const safeAnaP = Math.max(80, Math.min(640, anaPeriod));
+          const safeAnaP = Math.max(minPeriodSamps, Math.min(maxPeriodSamps, anaPeriod));
 
           const srcHz = sampleRate / safeAnaP;
           const svaraHz = computeSvaraContourHz(synPos / sampleRate, tonicHz, timings);
@@ -721,7 +728,7 @@ export function renderNeuralResonanceStereoPcm(
     if (sylSpans.length > 0) {
       const sp = sylSpans[sylCursor];
       if (t >= sp.startSec && t <= sp.endSec) {
-        const hasNasal = /[ṃṁmnṇñṅ]/.test(sp.syl.iast);
+        const hasNasal = /[ṃṁmnṇñṅ]/i.test(sp.syl.iast);
         if (hasNasal) {
           resonanceBoost = 1.32;
         } else if (sp.syl.weight === 'guru') {

@@ -28,7 +28,7 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
     canonicalTitleTibetan: 'bcom ldan \'das ma shes rab kyi pha rol tu phyin pa\'i snying po (ཤེས་རབ་སྙིང་པོ།)',
     canonicalTitleEn: 'The Heart of the Perfection of Wisdom Sūtra (16-Witness Pan-Asian Concordance)',
     crossRefs: {
-      taishoIds: ['T0250', 'T0251', 'T0252', 'T0253', 'T0254', 'T0255', 'T0257', 'T08n0250', 'T08n0251', 'T08n0252', 'T08n0253', 'T08n0254', 'T08n0255', 'T08n0257', 'T19n0901'],
+      taishoIds: ['T0250', 'T0251', 'T0252', 'T0253', 'T0254', 'T0255', 'T0257', 'T08n0250', 'T08n0251', 'T08n0252', 'T08n0253', 'T08n0254', 'T08n0255', 'T08n0257', 'T18n0901'],
       fangshanIds: ['F27n1056', 'F28n1071'],
       tohokuIds: ['Toh 21', 'Toh 531', 'toh21', 'toh531'],
       rktsIds: ['K21', 'D21', 'D531', 'K531'],
@@ -179,7 +179,6 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
       tohokuIds: ['Toh 594', 'Toh 597', 'Toh 984'],
       rktsIds: ['K597', 'D597', 'D984'],
       dsbcIds: ['820/2949', '824/2953'],
-      gretilIds: ['usnvijdhu.htm'],
       buddhaNexusIds: ['K12n2949u', 'SA_K12_n2949u'],
       cudlMsIds: ['MS-ADD-01680-00008-00001', 'MS-ADD-01326', 'MS-ADD-01447', 'PR-FG-00870'],
       allNibsIds: ['nibs_newar_usnisavijaya'],
@@ -238,8 +237,8 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
     crossRefs: {
       taishoIds: ['T20n1162', 'T20n1163'],
       fangshanIds: ['F28n1071'],
-      tohokuIds: ['Toh 662', 'Toh 959'],
-      rktsIds: ['K662', 'D662', 'D959'],
+      tohokuIds: ['Toh 662'],
+      rktsIds: ['K656', 'D662'],
       dsbcIds: ['21/223', '820/2949'],
       gretilIds: ['vadhdhdu.htm'],
       buddhaNexusIds: ['K12vadhdhdu', 'K12n2949u'],
@@ -275,7 +274,7 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
       {
         dbId: 'db4_84000',
         recordId: 'Toh 662',
-        label: '84000 Open TEI Toh 662 & Toh 959 (Āryavasudhārānāmadhāraṇī)',
+        label: '84000 Open TEI Toh 662 (Āryavasudhārānāmadhāraṇī)',
         script: 'IAST',
         sampleMantraOrIncipit: 'tadyathā oṃ surūpe bhadre bhadravati maṅgale acale capale ughātani udbhedini sasyavati dhānyavati dhanavati śrīmati prabhāvati amale vimale rucire surucire',
         url: 'https://read.84000.co/translation/toh662.html',
@@ -392,10 +391,10 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
     canonicalTitleTibetan: '\'phags pa spyan ras gzigs dbang phyug mgrin pa sngon po can',
     canonicalTitleEn: 'The Great Compassion (Nīlakaṇṭha Lokeśvara) Dhāraṇī Across Silk Road, Stone & Nepalese Witnesses',
     crossRefs: {
-      taishoIds: ['T20n1060', 'T20n1064', 'T20n1057B'],
+      taishoIds: ['T20n1060', 'T20n1064', 'T20n1057b'],
       fangshanIds: ['F24n0761', 'F27n1050', 'F27n1064', 'F28n1071'],
-      tohokuIds: ['Toh 686', 'Toh 701', 'Toh 723', 'Toh 926'],
-      rktsIds: ['K701', 'D701', 'D926'],
+      tohokuIds: ['Toh 691', 'Toh 723'],
+      rktsIds: ['K685', 'D691', 'K717', 'D723'],
       dsbcIds: ['820/2949'],
       cudlMsIds: ['MS-ADD-01326'],
       allNibsIds: ['nibs_newar_nilakantha'],
@@ -433,7 +432,7 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
         recordId: 'nibs_newar_nilakantha',
         label: 'ALL-NIBS Kathmandu Newar Witness & DSBC 820/2949 Nīlakaṇṭha Section',
         script: 'IAST',
-        sampleMantraOrIncipit: 'oṃ sarvarabhayaśodhanāya svāhā | nīlakaṇṭhāya svāhā (Toh 686 / Toh 723)',
+        sampleMantraOrIncipit: 'oṃ sarvarabhayaśodhanāya svāhā | nīlakaṇṭhāya svāhā (Toh 691 / Toh 723)',
         url: 'https://www.dsbcproject.org/canon-text/content/820/2949',
       },
     ],
@@ -531,10 +530,10 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
     canonicalTitleTibetan: '\'phags pa \'od zer can zhes bya ba\'i gzungs',
     canonicalTitleEn: 'The Noble Mārīcī (Goddess of Dawn Radiance) Dhāraṇī',
     crossRefs: {
-      taishoIds: ['T21n1257', 'T21n1255B'],
+      taishoIds: ['T21n1257', 'T21n1255b'],
       fangshanIds: ['F28n1071'],
-      tohokuIds: ['Toh 564', 'Toh 965'],
-      rktsIds: ['D564', 'D965'],
+      tohokuIds: ['Toh 564', 'Toh 988'],
+      rktsIds: ['D564', 'D988'],
       dsbcIds: ['820/2949'],
       gretilIds: ['maricdhu.htm'],
       cudlMsIds: ['MS-ADD-01680-00008-00003', 'MS-ADD-01326'],
@@ -604,8 +603,8 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
     crossRefs: {
       taishoIds: ['T20n1153', 'T19n0982'],
       fangshanIds: ['F27n1050', 'F28n1071'],
-      tohokuIds: ['Toh 558', 'Toh 559', 'Toh 560', 'Toh 561', 'Toh 562'],
-      rktsIds: ['D558', 'D559', 'D560', 'D561', 'D562'],
+      tohokuIds: ['Toh 558', 'Toh 559', 'Toh 561', 'Toh 562', 'Toh 563'],
+      rktsIds: ['D558', 'D559', 'D561', 'D562', 'D563'],
       gretilIds: ['mahpratu.htm', 'psarkdhu.htm', 'mmayuvru.htm'],
       buddhaNexusIds: ['K12mahpratu', 'T02psarkdhu', 'SA_K12_Āgama_Mahādaṇḍadhāraṇīśītavatī_Hidas'],
       cudlMsIds: ['MS-ADD-01325', 'MS-ADD-01326', 'MS-ADD-01680-00008-00002', 'PR-FG-00870'],
@@ -646,15 +645,15 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
     crossRefs: {
       taishoIds: ['T21n1397', 'T21n1398'],
       fangshanIds: ['F28n1071'],
-      tohokuIds: ['Toh 521', 'Toh 848', 'toh848'],
-      rktsIds: ['K521', 'D848', 'D846', 'K846', '521'],
+      tohokuIds: ['Toh 522', 'Toh 848', 'toh522', 'toh848'],
+      rktsIds: ['K521', 'D522', 'D848'],
     },
     databasesPresent: ['db1_fangshan', 'db4_84000', 'db9_rkts'],
     witnessSummary: [
       {
         dbId: 'db9_rkts',
         recordId: 'D848',
-        label: 'Vienna rKTs D848 ↔ K521 (Derge Zungdu 1D/100.txt ye shes ta la la)',
+        label: 'Vienna rKTs D522 / D848 ↔ K521 (Derge Zungdu 1D/100.txt ye shes ta la la)',
         script: 'Tibetan-EWTS',
         sampleMantraOrIncipit: 'rgya gar skad du / A rya dz+nyA no lka nA ma d+hA ra NI sarba ga ti pa ri sho d+ha nI / bod skad du / \'phags pa ye shes ta la la zhes bya ba\'i gzungs',
         url: 'http://www.rkts.org/rkts1/data/collections/D/D.xml',
@@ -718,7 +717,7 @@ export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
       {
         dbId: 'db2_taisho_ext',
         recordId: 'T16n0665',
-        label: 'CBETA Taishō T16n0665 合部金光明經 (132 inline fanqie/phonetic notes)',
+        label: 'CBETA Taishō T16n0665 金光明最勝王經 (Yijing translation; cf. T16n0664 合部金光明經)',
         script: 'Chinese',
         sampleMantraOrIncipit: '怛姪他 戍嚕帝 司蜜栗帝 毘闍耶 娑婆訶 (T16n0665)',
         url: 'https://github.com/cbeta-org/xml-p5/blob/master/T/T16/T16n0665.xml',
@@ -805,14 +804,20 @@ function normalizeIdToken(s: string): string {
     .trim();
 }
 
+function escapeConcordanceRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function clusterMatchesQuery(cluster: CanonicalConcordanceCluster, rawQuery: string, normQuery: string): boolean {
   const idTok = normalizeIdToken(rawQuery);
-  const allRefs = [
-    cluster.clusterId,
-    cluster.canonicalTitleSanskrit,
-    cluster.canonicalTitleZh,
-    cluster.canonicalTitleTibetan,
-    cluster.canonicalTitleEn,
+  const isAsciiOnly = /^[\x00-\x7F]+$/.test(rawQuery);
+  const cpLen = Array.from(rawQuery).length;
+  // Guard against degenerate 1-char / ultra-short ASCII queries (e.g. "a", "1") matching all 17 clusters
+  if (cpLen < 2 || (isAsciiOnly && normQuery.length < 3 && !/^[a-z]\d/i.test(idTok))) {
+    return false;
+  }
+
+  const exactIdRefs = [
     ...(cluster.crossRefs.taishoIds || []),
     ...(cluster.crossRefs.fangshanIds || []),
     ...(cluster.crossRefs.tohokuIds || []),
@@ -827,17 +832,39 @@ function clusterMatchesQuery(cluster: CanonicalConcordanceCluster, rawQuery: str
     ...(cluster.crossRefs.idpOrCetomIds || []),
     ...(cluster.crossRefs.muktabodhaOrOchsIds || []),
     cluster.crossRefs.bdrcWorkId || '',
+  ].filter(Boolean);
+
+  for (const ref of exactIdRefs) {
+    const rId = normalizeIdToken(ref);
+    if (idTok.length >= 2 && rId === idTok) {
+      return true;
+    }
+  }
+
+  // If the query looks like a pure canonical/numeric ID (e.g. "T18n0901", "Toh 522", "D521"), require exact/boundary match
+  const isCanonIdQuery = /^(?:[a-z]{1,3}\d{2,3}n\d{3,4}[a-z]?|(?:toh|d|k|t|f)\s*\d{1,4}[a-z]?|vid=\d+|\d{3,4}[a-z]?)$/i.test(rawQuery);
+  if (isCanonIdQuery) {
+    const boundaryRe = new RegExp(`(?<![a-z0-9])${escapeConcordanceRe(normQuery)}(?![a-z0-9])`, 'i');
+    for (const ref of exactIdRefs) {
+      if (boundaryRe.test(normalizeDiacritics(ref))) return true;
+    }
+    return false;
+  }
+
+  const allRefs = [
+    cluster.clusterId,
+    cluster.canonicalTitleSanskrit,
+    cluster.canonicalTitleZh,
+    cluster.canonicalTitleTibetan,
+    cluster.canonicalTitleEn,
+    ...exactIdRefs,
     ...cluster.witnessSummary.flatMap((w) => [w.recordId, w.label, w.sampleMantraOrIncipit]),
   ].filter(Boolean);
 
+  const rawLow = rawQuery.toLowerCase();
   for (const ref of allRefs) {
     const rNorm = normalizeDiacritics(ref);
-    const rId = normalizeIdToken(ref);
-    if (
-      ref.toLowerCase().includes(rawQuery.toLowerCase()) ||
-      rNorm.includes(normQuery) ||
-      (idTok.length >= 2 && rId === idTok)
-    ) {
+    if (ref.toLowerCase().includes(rawLow) || rNorm.includes(normQuery)) {
       return true;
     }
   }
@@ -851,7 +878,11 @@ function clusterMatchesQuery(cluster: CanonicalConcordanceCluster, rawQuery: str
  */
 export function resolveCanonicalConcordance(idOrTitle: string) {
   const rawQuery = String(idOrTitle ?? '').trim();
-  if (!rawQuery) {
+  const normQuery = normalizeDiacritics(rawQuery);
+  const idTok = normalizeIdToken(rawQuery);
+  const isAsciiOnly = /^[\x00-\x7F]+$/.test(rawQuery);
+  const cpLen = Array.from(rawQuery).length;
+  if (!rawQuery || cpLen < 2 || (isAsciiOnly && normQuery.length < 3 && !/^[a-z]\d/i.test(idTok))) {
     return {
       query: rawQuery,
       status: 'not_found' as const,
@@ -861,11 +892,10 @@ export function resolveCanonicalConcordance(idOrTitle: string) {
       parallels: [],
       witnesses: [],
       results: [],
-      message: 'Empty concordance query',
+      message: !rawQuery ? 'Empty concordance query' : `Query too short for concordance lookup: "${rawQuery}"`,
     };
   }
 
-  const normQuery = normalizeDiacritics(rawQuery);
   const matchedClusters = CONCORDANCE_CLUSTERS.filter((c) => clusterMatchesQuery(c, rawQuery, normQuery));
 
   // If no static cluster matched, dynamically inspect baseline curated dhāraṇīs, rKTs, 84000, Polyglotta, and CUDL

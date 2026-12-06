@@ -28,6 +28,43 @@ import {
   siddhamUnicodeToSlp1,
   slp1ToIast,
 } from './transliterator';
+import { foldCjkVariant } from './search/cjkFold';
+import { CJK_VARIANT_GROUPS } from './search/generated/cjkVariantFold';
+
+// Common Simplified -> Traditional Buddhist mapping for expanding queries against Traditional-script DB1-DB12 corpora
+const SIMP_TO_TRAD_COMMON: Record<string, string> = {
+  观: '觀', 经: '經', 咒: '呪', 罗: '羅', 严: '嚴', 宝: '寶', 药: '藥', 师: '師',
+  胜: '勝', 寿: '壽', 弥: '彌', 萨: '薩', 坛: '壇', 护: '護', 莲: '蓮', 证: '證',
+  释: '釋', 准: '準', 毗: '毘', 万: '萬', 无: '無', 净: '淨', 圆: '圓', 广: '廣',
+  灭: '滅', 龙: '龍', 轮: '輪', 灯: '燈', 禅: '禪', 语: '語', 录: '錄', 仪: '儀',
+  轨: '軌', 华: '華', 盖: '蓋', 伞: '傘', 箧: '篋', 续: '續', 昙: '曇', 顶: '頂',
+  圣: '聖', 众: '眾', 说: '說', 诸: '諸', 业: '業', 国: '國', 随: '隨', 头: '頭',
+  马: '馬', 欢: '歡', 秽: '穢', 迹: '跡', 坚: '堅', 藏: '藏', 碍: '礙', 满: '滿',
+  总: '總', 刚: '剛', 门: '門', 开: '開', 闻: '聞', 声: '聲', 义: '義', 诵: '誦',
+  忏: '懺', 愿: '願', 济: '濟', 灾: '災', 难: '難', 离: '離', 恶: '惡', 狱: '獄',
+  虚: '虛', 现: '現', 觉: '覺', 辩: '辯', 贤: '賢', 势: '勢', 际: '際', 达: '達',
+};
+
+const SIMP_TO_TRAD_MAP: Map<string, string> = (() => {
+  const map = new Map<string, string>(Object.entries(SIMP_TO_TRAD_COMMON));
+  for (const line of CJK_VARIANT_GROUPS.split('\n')) {
+    if (!line) continue;
+    const chars = Array.from(line);
+    if (chars.length === 2 && !map.has(chars[0])) {
+      map.set(chars[0], chars[1]);
+    }
+  }
+  return map;
+})();
+
+function toTraditionalExpansion(text: string): string {
+  if (!/[\u4E00-\u9FFF]/.test(text)) return text;
+  let out = '';
+  for (const ch of Array.from(text)) {
+    out += SIMP_TO_TRAD_MAP.get(ch) ?? ch;
+  }
+  return out;
+}
 
 export interface EnrichedUnifiedSearchHit extends UnifiedSearchHit {
   dbId: DatabaseId | 'baseline';
@@ -49,11 +86,19 @@ function toEnrichedHit(hit: UnifiedSearchHit): EnrichedUnifiedSearchHit {
 }
 
 /**
- * Expands a query across scripts (Devanāgarī → IAST, Siddhaṃ → IAST,
+ * Expands a query across scripts (Devanāgarī → IAST, Siddhaṃ → IAST, Simplified ↔ Traditional CJK,
  * and quadrilingual glossary terms like 般若 / shes rab ↔ prajñā) for cross-script retrieval.
  */
 function expandCrossScriptQueries(rawQuery: string): string[] {
   const queries = new Set<string>([rawQuery]);
+  const foldedZh = foldCjkVariant(rawQuery);
+  if (foldedZh && foldedZh !== rawQuery) {
+    queries.add(foldedZh);
+  }
+  const tradZh = toTraditionalExpansion(foldedZh);
+  if (tradZh && tradZh !== rawQuery) {
+    queries.add(tradZh);
+  }
   const norm = normalizeDiacritics(rawQuery);
 
   // Devanāgarī range U+0900..U+097F
@@ -76,7 +121,7 @@ function expandCrossScriptQueries(rawQuery: string): string[] {
   if (rawQuery === 'प्रज्ञा' || rawQuery === '般若' || norm === 'shes rab' || norm === 'prajna') {
     queries.add('prajñā');
   }
-  if (rawQuery === 'धारणी' || rawQuery === '陀羅尼' || rawQuery === '總持' || norm === 'gzungs') {
+  if (rawQuery === 'धारणी' || foldedZh === '陀罗尼' || foldedZh === '总持' || norm === 'gzungs') {
     queries.add('dhāraṇī');
   }
   if (norm === 'svaha') {
@@ -92,6 +137,16 @@ function expandCrossScriptQueries(rawQuery: string): string[] {
   }
 
   return Array.from(queries);
+}
+
+function matchesWithCjkFold(combined: string, rawQuery: string, normQuery: string): boolean {
+  const foldedQ = foldCjkVariant(rawQuery.toLowerCase());
+  const foldedCombined = foldCjkVariant(combined.toLowerCase());
+  if (foldedCombined.includes(foldedQ)) return true;
+  if (normQuery.length >= 2 && foldCjkVariant(normalizeDiacritics(combined)).includes(foldCjkVariant(normQuery))) {
+    return true;
+  }
+  return false;
 }
 
 function searchBaselineAndGlossary(
@@ -118,10 +173,7 @@ function searchBaselineAndGlossary(
     ]
       .filter(Boolean)
       .join(' ');
-    if (
-      combined.toLowerCase().includes(rawQuery.toLowerCase()) ||
-      (normQuery.length >= 2 && normalizeDiacritics(combined).includes(normQuery))
-    ) {
+    if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
       const dbNum = g.sourceDb === 'db2_taisho_ext' ? 2 : g.sourceDb === 'db4_84000' ? 4 : 8;
       hits.push({
         id: `glossary_${g.id}`,
@@ -148,10 +200,7 @@ function searchBaselineAndGlossary(
     for (const d of BASELINE_CURATED_DHARANIS) {
       const verseText = d.verses.map((v) => `${v.iast} ${v.tangChinese} ${v.meaningZh} ${v.meaningEn}`).join(' ');
       const combined = `${d.id} ${d.titleZh} ${d.shortTitleZh} ${d.titleSanskrit} ${d.titleEn} ${d.taishoId} ${d.deity} ${verseText}`;
-      if (
-        combined.toLowerCase().includes(rawQuery.toLowerCase()) ||
-        (normQuery.length >= 2 && normalizeDiacritics(combined).includes(normQuery))
-      ) {
+      if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
         hits.push({
           id: `baseline_dharani_${d.id}`,
           sourceDb: 'baseline',
@@ -173,10 +222,7 @@ function searchBaselineAndGlossary(
 
     for (const cb of CBETA_AUTH_RECORDS) {
       const combined = `${cb.taishoId} ${cb.title} ${cb.translator} ${cb.dharaniBlocks.map((b) => `${b.iastReconstruction} ${b.chineseText}`).join(' ')}`;
-      if (
-        combined.toLowerCase().includes(rawQuery.toLowerCase()) ||
-        (normQuery.length >= 2 && normalizeDiacritics(combined).includes(normQuery))
-      ) {
+      if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
         const firstBlock = cb.dharaniBlocks[0];
         hits.push({
           id: `baseline_cbeta_${cb.taishoId}`,
@@ -199,10 +245,7 @@ function searchBaselineAndGlossary(
 
     for (const gr of GRETIL_AUTH_RECORDS) {
       const combined = `${gr.id} ${gr.filename} ${gr.titleSanskrit} ${gr.extractedMantras.join(' ')} ${gr.fullTextExcerpt}`;
-      if (
-        combined.toLowerCase().includes(rawQuery.toLowerCase()) ||
-        (normQuery.length >= 2 && normalizeDiacritics(combined).includes(normQuery))
-      ) {
+      if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
         hits.push({
           id: `baseline_gretil_${gr.id}`,
           sourceDb: 'baseline',

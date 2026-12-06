@@ -133,7 +133,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = (props) => {
                   type="button"
                   onClick={() => handlePlaySingleSyl(item.slp1)}
                   style={{
-                    background: isActive ? 'var(--accent-cinnabar)' : 'rgba(255,255,255,0.1)',
+                    background: isActive ? 'var(--accent-vermilion)' : 'rgba(255,255,255,0.1)',
                     color: '#fff',
                     border: '1px solid rgba(212,168,83,0.4)',
                     borderRadius: '4px',

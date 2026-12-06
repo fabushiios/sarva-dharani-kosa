@@ -16,7 +16,7 @@ import { analyzeSanskritLine } from './prosody';
 import { devanagariToSlp1, siddhamUnicodeToSlp1, slp1ToIast } from './transliterator';
 import { iastToIpa } from './sanskrit/transliterator';
 import { analyzeSanskritProsody } from './sanskrit/prosody';
-import { generateVerseChinesePhonetics } from './sanskrit/phoneticMapper';
+import { generateVerseChinesePhonetics, stripPhoneticSubscriptMarkers } from './sanskrit/phoneticMapper';
 
 export interface EnrichedBijaLexiconEntry extends BijaLexiconEntry {
   modernChinese?: string;
@@ -30,6 +30,24 @@ export interface EnrichedBijaLexiconEntry extends BijaLexiconEntry {
   meterSymbol: string;
 }
 
+function extractTangLabelTokens(tangChinese: string): string[] {
+  const tokens: string[] = [];
+  for (const seg of tangChinese.split(/\s*\/\s*/)) {
+    const clean = seg.trim();
+    if (!clean) continue;
+    tokens.push(clean);
+    const bare = clean.replace(/\s*[（(][^）)]*[）)]/g, '').trim();
+    if (bare && bare !== clean) tokens.push(bare);
+    for (const m of clean.matchAll(/[（(]([^）)]+)[）)]/g)) {
+      for (const inner of m[1].split(/\s*[/、,，]\s*/)) {
+        const t = inner.trim();
+        if (t) tokens.push(t);
+      }
+    }
+  }
+  return tokens;
+}
+
 function mergeUniqueSlashLabels(...parts: Array<string | undefined>): string {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -38,11 +56,14 @@ function mergeUniqueSlashLabels(...parts: Array<string | undefined>): string {
     for (const seg of part.split(/\s*\/\s*/)) {
       const clean = seg.trim();
       if (!clean) continue;
-      // Deduplicate identical labels (including parenthetical gloss duplicates)
-      const normKey = clean.replace(/\s*\([^)]*\)/g, '').trim();
+      // Deduplicate identical labels AND inner parenthetical equivalents (e.g. `噁 (阿)` already contains `阿`)
+      const normKey = clean.replace(/\s*[（(][^）)]*[）)]/g, '').trim();
       if (!seen.has(clean) && !seen.has(normKey)) {
         seen.add(clean);
         seen.add(normKey);
+        for (const innerTok of extractTangLabelTokens(clean)) {
+          seen.add(innerTok);
+        }
         out.push(clean);
       }
     }
@@ -157,8 +178,8 @@ const SUPPLEMENTAL_BIJA_ENTRIES: EnrichedBijaLexiconEntry[] = [
     tangChinese: '囕 / 囉',
     modernChinese: '朗 / 讓',
     ipa: '/ɾɐm/',
-    deity: 'Agni / Rāgarāja / Ratnasaṃbhava',
-    buddhaFamily: 'Ratna / Agni-cakra',
+    deity: 'Agni (火天)',
+    buddhaFamily: 'Agni-cakra (火大輪)',
     phonemicBreakdown: ['r (rajas / dustless)', 'a (anutpāda)', 'ṃ (bindu)'],
     uddharaCodeNames: ['agnibīja', 'vahnibīja', 'analabīja', 'rakāra'],
     buddhistMeaning: 'Fire element (agni-cakra) seed syllable; consumes all karmic defilements (rajas-apagata).',
@@ -252,15 +273,15 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
 
   // 1. Seed from DB12_MUKTABODHA_OCHS_CORPUS.bijaLexicon (14 core entries)
   for (const b of DB12_MUKTABODHA_OCHS_CORPUS.bijaLexicon) {
-    const seedMatch: SeedSyllable | undefined = CURATED_SEED_SYLLABLES.find(
-      (s) => foldDiacritics(s.iast) === foldDiacritics(b.bijaIast)
-    );
+    const seedMatch: SeedSyllable | undefined =
+      CURATED_SEED_SYLLABLES.find((s) => s.iast.toLowerCase() === b.bijaIast.toLowerCase()) ||
+      CURATED_SEED_SYLLABLES.find((s) => foldDiacritics(s.iast) === foldDiacritics(b.bijaIast));
 
-    // Enrich Tang/Modern Chinese cleanly without redundant duplicate labels
+    // Enrich Tang/Modern Chinese cleanly without redundant duplicate labels or raw subscript delimiters
     let tangZh = b.tangChinese;
     let modernZh =
       seedMatch?.modernPhonetic ||
-      generateVerseChinesePhonetics(b.bijaIast, false).modernPhoneticZh;
+      stripPhoneticSubscriptMarkers(generateVerseChinesePhonetics(b.bijaIast, false).modernPhoneticZh);
     const codeNames = b.uddharaCodeNames.map((cn) => cn.replace(/три/g, 'tri'));
     let buddhistMeaning = b.buddhistMeaning.replace(/Wrathfulḍākinī/g, 'Wrathful ḍākinī');
     const tantricMeaning = b.tantricNighantuMeaning.replace(/unitingākāśa/g, 'uniting ākāśa');
@@ -269,26 +290,42 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
       tangZh = mergeUniqueSlashLabels(tangZh, '唵');
       modernZh = '嗡 / 唵';
       if (!codeNames.includes('praṇava')) codeNames.push('praṇava', 'tāra', 'setu');
-      buddhistMeaning = `${buddhistMeaning} (T84n2701 Kūkai praṇava trikāya synthesis)`;
+      if (!/trikāya/i.test(buddhistMeaning)) {
+        buddhistMeaning = `${buddhistMeaning} (T84n2701 Kūkai praṇava trikāya synthesis)`;
+      }
     } else if (b.bijaIast === 'āḥ') {
       tangZh = mergeUniqueSlashLabels(tangZh, '阿');
-      if (!buddhistMeaning.includes('Vāgvajra')) buddhistMeaning += ' (Vāgvajra speech vajra)';
+      // Caryāmelāpakapradīpa Ch. 3 explicitly states `āḥkāreṇa sthitiḥ smṛtā` (abiding/retention),
+      // while `hūṃ` is `nirgama` (exhalation) — correct the upstream "exhalation" contradiction.
+      buddhistMeaning = buddhistMeaning.replace(
+        /represents exhalation and speech purification/i,
+        'represents abiding/retention (sthiti) and speech purification'
+      );
+      if (!/vāgvajra/i.test(buddhistMeaning)) buddhistMeaning += ' (Vāgvajra speech vajra)';
     } else if (b.bijaIast === 'hūṃ') {
       tangZh = mergeUniqueSlashLabels(tangZh, '吽');
       for (const cn of ['krodha', 'krodhabīja', 'vyomāsya', 'vidārī', 'kūrca', 'nādabindu']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
       if (!buddhistMeaning.includes('Vajra')) buddhistMeaning += ' (Vajra / Akṣobhya)';
-    } else if (b.bijaIast === 'hrīḥ' || b.bijaIast === 'hrīṃ') {
+    } else if (b.bijaIast === 'hrīḥ') {
       tangZh = mergeUniqueSlashLabels('紇哩', tangZh.replace(/\s*\([^)]*\)/g, ''));
-      modernZh = b.bijaIast === 'hrīḥ' ? '赫里希' : '赫林';
-      for (const cn of ['māyābīja', 'hrīḥ', 'hriH']) {
+      modernZh = '赫里希';
+      for (const cn of ['padmabīja', 'hrīḥ', 'hriH']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
-      buddhistMeaning = `${buddhistMeaning} (Amitābha & Avalokiteśvara Padma-family seed syllable)`;
+      if (!/Amitābha/i.test(buddhistMeaning)) {
+        buddhistMeaning = `${buddhistMeaning} (Amitābha & Avalokiteśvara Padma-family seed syllable)`;
+      }
+    } else if (b.bijaIast === 'hrīṃ') {
+      tangZh = mergeUniqueSlashLabels('紇哩', tangZh.replace(/\s*\([^)]*\)/g, ''));
+      modernZh = '赫林';
+      for (const cn of ['māyābīja', 'hrīṃ', 'hriM']) {
+        if (!codeNames.includes(cn)) codeNames.push(cn);
+      }
     } else if (b.bijaIast === 'krīṃ') {
       tangZh = mergeUniqueSlashLabels(tangZh, '訖哩');
-      for (const cn of ['Kālī', 'pitṛbhūvāsinī', 'bīja']) {
+      for (const cn of ['Kālī', 'pitṛbhūvāsinī']) {
         if (!codeNames.includes(cn)) codeNames.push(cn);
       }
     } else if (b.bijaIast === 'aiṃ') {
@@ -300,7 +337,9 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
       if (!buddhistMeaning.includes('Vasudhārā')) buddhistMeaning += ' (Lakṣmī & Vasudhārā abundance seed syllable)';
     } else if (b.bijaIast === 'bhrūṃ') {
       tangZh = mergeUniqueSlashLabels(tangZh, '勃籠');
-      buddhistMeaning = `${buddhistMeaning} (Uṣṇīṣavijayā & Ekākṣara-uṣṇīṣacakra cakravartin syllable)`;
+      if (!/Uṣṇīṣavijayā/i.test(buddhistMeaning)) {
+        buddhistMeaning = `${buddhistMeaning} (Uṣṇīṣavijayā & Ekākṣara-uṣṇīṣacakra cakravartin syllable)`;
+      }
     } else if (b.bijaIast === 'phaṭ') {
       tangZh = mergeUniqueSlashLabels('發吒', '泮吒');
       modernZh = '帕特';
@@ -320,7 +359,7 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
       uddharaCodeNames: codeNames,
       buddhistMeaning,
       tantricNighantuMeaning: tantricMeaning,
-      ipa: seedMatch?.ipa || computedIpa,
+      ipa: computedIpa,
       deity: seedMatch?.deity,
       buddhaFamily: seedMatch?.buddhaFamily,
       aksaraMukhaMeaning: seedMatch?.aksaraMukhaMeaning,
@@ -335,9 +374,9 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
   // merging matching CURATED_SEED_SYLLABLES metadata where present.
   for (const sup of SUPPLEMENTAL_BIJA_ENTRIES) {
     if (!byIast.has(sup.bijaIast)) {
-      const seedMatch = CURATED_SEED_SYLLABLES.find(
-        (s) => foldDiacritics(s.iast) === foldDiacritics(sup.bijaIast)
-      );
+      const seedMatch =
+        CURATED_SEED_SYLLABLES.find((s) => s.iast.toLowerCase() === sup.bijaIast.toLowerCase()) ||
+        CURATED_SEED_SYLLABLES.find((s) => foldDiacritics(s.iast) === foldDiacritics(sup.bijaIast));
       const prosody = computeBijaProsody(sup.bijaIast);
       byIast.set(sup.bijaIast, {
         ...sup,
@@ -345,7 +384,7 @@ function buildUnifiedBijaLexicon(): EnrichedBijaLexiconEntry[] {
           ? mergeUniqueSlashLabels(seedMatch.tangChinese, sup.tangChinese)
           : sup.tangChinese,
         modernChinese: seedMatch?.modernPhonetic || sup.modernChinese,
-        ipa: seedMatch?.ipa || sup.ipa || `/${iastToIpa(sup.bijaIast)}/`,
+        ipa: `/${iastToIpa(sup.bijaIast)}/`,
         deity: sup.deity || seedMatch?.deity,
         buddhaFamily: sup.buddhaFamily || seedMatch?.buddhaFamily,
         aksaraMukhaMeaning: sup.aksaraMukhaMeaning || seedMatch?.aksaraMukhaMeaning,
@@ -376,9 +415,10 @@ const SINGLE_TOKEN_ALIASES: Record<string, string> = {
   '嗡': 'oṃ',
   ah: 'āḥ',
   aah: 'āḥ',
-  'aḥ': 'āḥ',
   'āḥ': 'āḥ',
   'आः': 'āḥ',
+  '噁': 'āḥ',
+  '阿': 'a',
   hum: 'hūṃ',
   huum: 'hūṃ',
   'hūṃ': 'hūṃ',
@@ -459,6 +499,7 @@ function matchSingleBijaToken(rawToken: string): EnrichedBijaLexiconEntry | unde
   if (!clean) return undefined;
   const lower = clean.toLowerCase();
   const folded = foldDiacritics(clean);
+  const hasSanskritDiacritics = /[āīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻ]/i.test(clean);
 
   let scriptConvertedIast = '';
   if (/[\u0900-\u097F]/.test(clean)) {
@@ -470,20 +511,35 @@ function matchSingleBijaToken(rawToken: string): EnrichedBijaLexiconEntry | unde
   const canonicalKey =
     SINGLE_TOKEN_ALIASES[clean] ||
     SINGLE_TOKEN_ALIASES[lower] ||
-    SINGLE_TOKEN_ALIASES[folded] ||
+    (!hasSanskritDiacritics ? SINGLE_TOKEN_ALIASES[folded] : undefined) ||
     SINGLE_TOKEN_ALIASES[scriptConvertedIast] ||
-    lower;
+    (scriptConvertedIast || lower);
 
-  return UNIFIED_BIJA_LEXICON.find(
+  // Pass 1a: Exact canonical IAST match (honors SINGLE_TOKEN_ALIASES such as `'阿' -> 'a'` vs `'噁' -> 'āḥ'`)
+  const byCanonicalIast = UNIFIED_BIJA_LEXICON.find(
+    (entry) => entry.bijaIast.toLowerCase() === canonicalKey
+  );
+  if (byCanonicalIast) return byCanonicalIast;
+
+  // Pass 1b: Direct script / SLP1 / exact Tang label / Uddhāra code match
+  const exact = UNIFIED_BIJA_LEXICON.find(
     (entry) =>
-      entry.bijaIast.toLowerCase() === canonicalKey ||
-      foldDiacritics(entry.bijaIast) === foldDiacritics(canonicalKey) ||
       entry.bijaDevanagari === clean ||
       entry.bijaSiddham === clean ||
       entry.bijaSlp1 === clean ||
-      entry.tangChinese.includes(clean) ||
+      extractTangLabelTokens(entry.tangChinese).includes(clean) ||
       entry.uddharaCodeNames.some((c) => foldDiacritics(c) === folded)
   );
+  if (exact) return exact;
+
+  // Pass 2: Diacritic-folded fallback ONLY for plain ASCII inputs (so distinct diacritic syllables
+  // like short `aḥ` vs long `āḥ` are never silently collapsed into the wrong bīja).
+  if (!hasSanskritDiacritics && folded) {
+    return UNIFIED_BIJA_LEXICON.find(
+      (entry) => foldDiacritics(entry.bijaIast) === foldDiacritics(canonicalKey)
+    );
+  }
+  return undefined;
 }
 
 export interface BijaDeciphermentResult {
@@ -593,7 +649,12 @@ export function decipherBijaSyllable(syllableOrSequence: string): BijaDecipherme
     };
   }
 
-  const lineTarget = entries.map((e) => e.bijaIast).join(' ');
+  // Analyze the FULL input token sequence (preserving duplicates & intervening mantra words such as
+  // `oṃ maṇi padme hūṃ` or `oṃ oṃ hūṃ hūṃ`) instead of deduplicated `entries` only.
+  const lineTarget =
+    syllables.length > 0
+      ? syllables.map((s) => (s.matchedEntry ? s.matchedEntry.bijaIast : s.token)).join(' ')
+      : entries.map((e) => e.bijaIast).join(' ');
   const prosodyAnalysis = analyzeSanskritLine(lineTarget, { mode: 'smart', assimilate: true });
 
   return {

@@ -87,13 +87,19 @@ export function normalizeRareCharsForOsFilename(
   for (const ch of Array.from(rawText)) {
     const cp = ch.codePointAt(0) ?? 0;
 
-    // Strip unpaired UTF-16 surrogates, U+FFFD replacement char, Private Use Area, and control chars
+    // Strip unpaired UTF-16 surrogates, U+FFFD replacement char, Private Use Area,
+    // ASCII/C1 control chars, and BiDi directional override/isolate spoofing controls
     if (
       (cp >= 0xd800 && cp <= 0xdfff) ||
       (cp >= 0xe000 && cp <= 0xf8ff) ||
       cp === 0xfffd ||
       cp < 0x20 ||
-      cp === 0x7f
+      (cp >= 0x7f && cp <= 0x9f) ||
+      cp === 0x061c ||
+      cp === 0x200e ||
+      cp === 0x200f ||
+      (cp >= 0x202a && cp <= 0x202e) ||
+      (cp >= 0x2066 && cp <= 0x2069)
     ) {
       continue;
     }
@@ -146,9 +152,12 @@ export function normalizeRareCharsForOsFilename(
   return out.join('');
 }
 
+const WINDOWS_RESERVED_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
+
 /**
  * Builds a clean, codepoint-safe, OS-portable base filename for exported share poster PNGs & ZIPs.
- * Never emits `?`, boxed missing-glyph tofu, unpaired UTF-16 surrogates, or illegal path characters.
+ * Never emits `?`, boxed missing-glyph tofu, unpaired UTF-16 surrogates, BiDi controls,
+ * Windows reserved device names, or illegal path characters.
  */
 export function sanitizePosterFileBaseName(
   rawTitle: string | undefined | null,
@@ -169,5 +178,9 @@ export function sanitizePosterFileBaseName(
     .join('')
     .replace(/[._]+$/g, '');
 
-  return sliced || fallback;
+  if (!sliced) return fallback;
+  if (WINDOWS_RESERVED_DEVICE_RE.test(sliced)) {
+    return `${sliced}_`;
+  }
+  return sliced;
 }

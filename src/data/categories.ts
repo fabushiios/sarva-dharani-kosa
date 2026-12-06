@@ -59,7 +59,7 @@ export const DHARANI_CATEGORIES: CategoryMeta[] = [
     id: 'global-12db-canon',
     nameZh: '全球12大权威数据库梵本专集 (DB1–DB12)',
     nameSanskrit: 'Viśva-Dvādaśa-Kośa-Dhāraṇī',
-    bijaSiddham: '𑖤𑖿𑖨𑖳𑖼',
+    bijaSiddham: '𑖥𑖿𑖨𑖳𑖼',
     bijaIast: 'bhrūṃ',
     descriptionZh:
       '全量整合全球 12 大权威梵文陀罗尼数据库：房山石经 F28n1071 等全30卷739品无截断真言、大正藏悉昙/字书、尼泊尔 DSBC 陀罗尼集、84000 甘珠尔 166 部经续、BuddhaNexus、SARIT 密续、剑桥 CUDL 贝叶经与 Hidas 校勘本、奥斯陆 Polyglotta 16本对勘、维也纳 rKTs 德格版陀罗尼集、ALL-NIBS 尼瓦尔梵本、IDP/CEToM 丝路梵本、牛津 OCHS 种子字辞典。',

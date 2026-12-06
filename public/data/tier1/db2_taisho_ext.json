@@ -5389,7 +5389,7 @@
       "workTitle": "梵語雜名",
       "author": "唐 龜茲沙門 禮言 集 (1,232 3-way 梵汉对音, 6,668 #SD-*)",
       "headwordZh": "頂",
-      "phoneticZh": "秫遮",
+      "phoneticZh": "秫遮",
       "yinNotes": [],
       "siddhamRefs": [
         "#SD-A666",
@@ -6883,7 +6883,7 @@
       "siddhamUnicode": "",
       "iast": "",
       "devanagari": "",
-      "fanqieOrCommentary": "暉貴反說文草之總名也從屮從草今從三十作卉訛也屮音丑列反",
+      "fanqieOrCommentary": "暉貴反說文草之總名也從屮從草今從三十作卉訛也屮音丑列反",
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T54/T54n2128.xml"
     },
     {
@@ -7317,7 +7317,7 @@
       "siddhamUnicode": "",
       "iast": "",
       "devanagari": "",
-      "fanqieOrCommentary": "上下皆薑佉反舊云迦蘭陀或云迦闌鐸迦皆梵音訛轉也正云羯嬾馱迦此譯云好聲鳥謂 王舍城側有大竹林此鳥多棲此大林中因以為名即說此理趣般若處也",
+      "fanqieOrCommentary": "上下皆薑佉反舊云迦蘭陀或云迦闌鐸迦皆梵音訛轉也正云羯嬾馱迦此譯云好聲鳥謂 王舍城側有大竹林此鳥多棲此大林中因以為名即說此理趣般若處也",
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T54/T54n2129.xml"
     },
     {
@@ -8292,7 +8292,7 @@
       "siddhamUnicode": "",
       "iast": "",
       "devanagari": "",
-      "fanqieOrCommentary": "俗齒五十八法﨟四十九",
+      "fanqieOrCommentary": "俗齒五十八法臈四十九",
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T54/T54n2130.xml"
     },
     {
@@ -20316,7 +20316,7 @@
       "dharaniTextZh": "南謨喝𡃤怛娜怛喇夜也 ｜ 怛姪他 ｜ 君睇 ｜ 君睇 ｜ 矩折囇 ｜ 矩折囇 ｜ 壹窒哩 ｜ 蜜窒哩 ｜ 莎訶",
       "inlineNotes": [],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "namo haraitadata rayāya | tadyathā | kuṃte | kuṃte | kucale | kucale | itriri | mitriri | svāhā ||"
+      "reconstructedIast": "namo ratnatrayāya | tadyathā | kuṃte | kuṃte | kucale | kucale | itriri | mitriri | svāhā ||"
     },
     {
       "id": "T16n0665_012",
@@ -20505,7 +20505,7 @@
         "丁里反"
       ],
       "sourceUrl": "https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml",
-      "reconstructedIast": "tadyathā | sukṛ ṛte | kṛ ṛtekṛ ṛtekamatali | śannukaradhe | hakaradhe | indharajarini | śakaraṃdhe | paśadyale | avatikase | kedakutukutu | kakabhile | kabhilekabhilekavi ramati | śiramatinatidhuramatiri | pavadhibhanṭile | śileśilesatisithite svāhā ||"
+      "reconstructedIast": "tadyathā | sukṛte | kṛte kṛte kamatali | śannukaradhe | hakaradhe | indharajarini | śakaraṃdhe | paśadyale | avatikase | kedakutukutu | kakabhile | kabhilekabhilekavi ramati | śiramatinatidhuramatiri | pavadhibhanṭile | śileśilesatisithite svāhā ||"
     },
     {
       "id": "T16n0665_027",
@@ -20589,7 +20589,7 @@
       "workId": "T16n0665",
       "workTitle": "金光明最勝王經",
       "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 梵汉对音)",
-      "dharaniTitle": "金光明最勝王經大吉祥天女增長財 物品第十七",
+      "dharaniTitle": "金光明最勝王經大吉祥天女增長財物品第十七",
       "juan": 1,
       "dharaniTextZh": "南謨室唎莫訶天女 ｜ 怛姪他 ｜ 鉢唎脯𠷈拏折囇 ｜ 三曼䫂 ｜ 達喇設泥莫訶毘訶囉揭諦 ｜ 三曼哆毘曇末泥 ｜ 莫訶迦哩也 ｜ 鉢喇底瑟侘鉢泥 ｜ 薩婆頞 ｜ 他娑彈泥 ｜ 蘇鉢喇底晡囇 ｜ 㢌耶娜達摩多莫訶毘俱比諦 ｜ 莫訶迷咄嚕 ｜ 鄔波僧呬羝 ｜ 莫訶頡唎使 ｜ 蘇僧近哩呬羝 ｜ 三曼多頞他 ｜ 阿奴波喇泥 ｜ 莎訶",
       "inlineNotes": [
@@ -20647,7 +20647,7 @@
       "workId": "T16n0665",
       "workTitle": "金光明最勝王經",
       "translator": "唐 義淨 譯 (10卷, 38處陀羅尼 + 92處 梵汉对音)",
-      "dharaniTitle": "金光明最勝王經僧慎爾耶藥叉大將 品第十九",
+      "dharaniTitle": "金光明最勝王經僧慎爾耶藥叉大將品第十九",
       "juan": 1,
       "dharaniTextZh": "南謨佛陀也 ｜ 南謨達摩也 ｜ 南謨僧伽也 ｜ 南謨跋囉蚶摩也 ｜ 南謨因達囉也 ｜ 南謨折咄喃 ｜ 莫喝囉闍喃 ｜ 怛姪他 ｜ 呬哩呬哩 ｜ 弭哩弭哩 ｜ 瞿哩 ｜ 莫訶瞿哩 ｜ 健陀哩 ｜ 莫訶健陀哩 ｜ 達羅弭雉 ｜ 莫訶達羅弭雉 ｜ 單茶曲勸第訶訶訶訶訶 ｜ 呬呬呬呬呬 ｜ 呼呼呼呼呼 ｜ 漢魯曇謎瞿曇謎 ｜ 者者者者 ｜ 只只只只主主主主栴茶攝 ｜ 鉢攞 ｜ 尸揭囉尸揭囉 ｜ 嗢底瑟咤呬 ｜ 薄伽梵 ｜ 僧慎爾耶 ｜ 莎訶",
       "inlineNotes": [
@@ -22136,7 +22136,7 @@
       "id": "T09n0262_001",
       "workId": "T09n0262",
       "workTitle": "妙法蓮華經",
-      "translator": "姚秦 鳩摩羅什 譯 (陀羅尼品第二十六 + 132 梵汉对音 + 14 <cb:fan> 反切)",
+      "translator": "姚秦 鳩摩羅什 譯 (陀羅尼品第二十六・普賢菩薩勸發品第二十八，132 梵漢對音・14 反切)",
       "dharaniTitle": "妙法蓮華經普賢菩薩勸發品第二十八",
       "juan": 1,
       "dharaniTextZh": "阿檀地檀陀婆地 ｜ 檀陀婆帝 ｜ 檀陀鳩舍隷 ｜ 檀陀修陀隷 ｜ 修陀隷 ｜ 修陀羅婆底 ｜ 佛馱波羶禰 ｜ 薩婆陀羅尼阿婆多尼 ｜ 薩婆婆沙阿婆多尼 ｜ 修阿婆多尼 ｜ 僧伽婆履叉尼 ｜ 僧伽涅伽陀尼 ｜ 阿僧祇 ｜ 僧伽波伽地 ｜ 帝隷阿惰僧伽兜略阿羅帝婆羅帝 ｜ 薩婆僧伽三摩地伽蘭地 ｜ 薩婆達磨修波利剎帝 ｜ 薩婆薩埵樓馱憍舍略阿㝹伽地 ｜ 辛阿毘吉利地帝",

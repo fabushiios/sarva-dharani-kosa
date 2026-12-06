@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Check, Layers, Sparkles, Link2, ArrowUpRight } from 'lucide-react';
 import type { DharaniEntry, DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import {
@@ -125,10 +125,20 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setShowAllStoneTokens(false);
   }, [entry.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const chineseOnlyEntry = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const isFangshanReconstructed = useMemo(
@@ -355,7 +365,13 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
     }
     if (ok) {
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 1800);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopiedKey(null);
+      }, 1800);
     }
   };
 
@@ -764,6 +780,8 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
       return (
         <React.Fragment key={`${v.id}-${field}`}>
           <span
+            role={onPlayVerse ? 'button' : undefined}
+            tabIndex={onPlayVerse ? 0 : undefined}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
               onPlayVerse ? ' is-playable' : ''
             }`}
@@ -773,6 +791,16 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                 : undefined
             }
             onClick={onPlayVerse ? () => onPlayVerse(idx) : undefined}
+            onKeyDown={
+              onPlayVerse
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onPlayVerse(idx);
+                    }
+                  }
+                : undefined
+            }
           >
             {segments.map((seg, sIdx) => (
               <span
@@ -866,10 +894,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 
       {isFangshanReconstructed && (
         <div className="fangshan-dual-legend" role="note">
-          <span>
-            <strong className="prov-seg-orig">● 实色深字</strong> = CBETA 房山石经原碑实刻 &lt;cb:tt&gt; 悉昙（{fullViewStoneCount}字）
-          </span>
-          <span aria-hidden="true">·</span>
+          {fullViewStoneCount > 0 && (
+            <>
+              <span>
+                <strong className="prov-seg-orig">● 实色深字</strong> = CBETA 房山石经原碑实刻 &lt;cb:tt&gt; 悉昙（{fullViewStoneCount}字）
+              </span>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <span>
             <span className="prov-seg-ref">◇ 浅色字</span> = 依林光明六步法（8,297原碑锚点＋《房山二十一点通则》＋3.5万词梵汉词典）拟构补全，支持整咒 48kHz 跟诵
           </span>

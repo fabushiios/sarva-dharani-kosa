@@ -92,6 +92,7 @@ export function normalizeNewarToStandardSanskrit(diplomaticText: string): {
       .replace(/deba/gi, 'deva')
       .replace(/bhagab/gi, 'bhagav')
       .replace(/satb/gi, 'sattv')
+      .replace(/\bpūrb/gi, 'pūrv')
       .replace(/barṇ/gi, 'varṇ')
       .replace(/nibār/gi, 'nivār')
       .replace(/kṛtbā/gi, 'kṛtvā')
@@ -471,10 +472,20 @@ function qUpperNum(q: string): string {
  * 4. Multi-Script & Diacritic-Insensitive Search (`searchTier23Databases`)
  * ========================================================================== */
 
+const MATCH_ALL_SENTINEL = '\0__SARVA_MATCH_ALL__\0';
+
 function matchesQuery(haystack: string | undefined, qRaw: string, qFold: string): boolean {
   if (!haystack) return false;
+  if (qRaw === MATCH_ALL_SENTINEL) return true;
   if (haystack.toLowerCase().includes(qRaw.toLowerCase())) return true;
   return foldDiacritics(haystack).includes(qFold);
+}
+
+/**
+ * Losslessly enumerates 100% of Category II/III (DB #7–#12) searchable records without seed sampling or limit caps.
+ */
+export function enumerateAllTier23Records(): UnifiedSearchHit[] {
+  return searchTier23Databases(MATCH_ALL_SENTINEL, { limit: Number.MAX_SAFE_INTEGER });
 }
 
 export function searchTier23Databases(

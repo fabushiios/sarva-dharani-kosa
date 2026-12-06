@@ -682,7 +682,7 @@ export const TIER4_TESTS = [
       const manifest = ctx.loadManifest();
       assert.equal(manifest.version, '2.0.0');
       assert.equal(entries.length, manifest.stats?.totalCuratedAndCanonicalEntries);
-      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v24');
+      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v25');
       assert.equal(proxy.identical, true);
       for (const rel of ctx.walkFiles('public/corpus')) {
         const size = ctx.statBytes(rel);

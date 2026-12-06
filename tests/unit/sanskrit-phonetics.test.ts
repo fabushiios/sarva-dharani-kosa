@@ -442,6 +442,13 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
         for (const syl of enriched) {
           checkedSyllables++;
           const fullCharsOnly = syl.modernZh.replace(/₍[^₎]*₎/g, '');
+          if (!syl.vowel) {
+            expect(
+              syl.modernZh,
+              `Expected vowelless halanta "${syl.iast}" in ${entry.id} to render in subscript, got "${syl.modernZh}"`
+            ).toMatch(/^₍[^₎]+₎$/);
+            continue;
+          }
           expect(
             [...fullCharsOnly].length,
             `Expected exact 1 full-sized char for Akṣara "${syl.iast}" in ${entry.id}, got "${syl.modernZh}"`
@@ -451,11 +458,11 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     }
     expect(checkedSyllables).toBeGreaterThan(3000);
 
-    // 3. Full Śikṣā vowel-colored Visarga (a/ā/o -> ₍赫₎, i/ī/ai -> ₍希₎, e -> ₍嘿₎, u/ū/au -> ₍忽₎)
+    // 3. Full Śikṣā vowel-colored Visarga (a/ā -> ₍赫₎, i/ī/ai -> ₍希₎, e -> ₍嘿₎, u/ū/au -> ₍忽₎, o -> ₍豁₎)
     expect(
       generateVerseChinesePhonetics('namaḥ śāntiḥ devaiḥ hareḥ āyuḥ gauḥ hoḥ', false)
         .modernPhoneticZh
-    ).toBe('拿玛₍赫₎ 善帝₍希₎ 叠歪₍希₎ 哈雷₍嘿₎ 阿尤₍忽₎ 高₍忽₎ 霍₍赫₎');
+    ).toBe('拿玛₍赫₎ 善帝₍希₎ 叠歪₍希₎ 哈雷₍嘿₎ 阿尤₍忽₎ 高₍忽₎ 霍₍豁₎');
 
     // 4. Unaspirated vs aspirated stops, kho vs khau, monophonic chan, and sibilant śuṃ/ṣuṃ
     expect(mapSyllableToChinesePhonetics('pe').modernZh).toBe('贝');

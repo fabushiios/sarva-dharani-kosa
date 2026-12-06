@@ -17,7 +17,7 @@ export interface AlignedTranslitToken {
   iastToSpeak: string;
 }
 
-const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥，。、；：！？「」『』《》〈〉【】·•]+$/u;
+const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥\u{115C1}-\u{115D7}，。、；：！？「」『』《》〈〉【】·•]+$/u;
 const INLINE_NOTE_RE = /^(?:（(?:[^（）]|（[^（）]*）){1,160}）|\((?:[^()]|\([^()]*\)){1,160}\))/u;
 const CONJUNCT_ONSET_OR_CODA_RE =
   /(?:kṣ|jñ|pr|phr|tr|thr|dr|dhr|kr|khr|gr|ghr|br|bhr|śr|ṣṭ|st|sp|sk|sv|tv|dv|dhv|nv|sm|sn|sy|ty|dy|dhy|vy|py|my|ny|ry|ly|hy|bhy|kṣm|str|ndr|nt|nd|mb|mp|ṅg|ṅk|ñc|ñj|ṇṭ|ṇḍ|rk|rg|rt|rd|rp|rb|rm|rv|rś|rṣ|rs)/i;
@@ -92,7 +92,8 @@ function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
 /**
  * Coalesces explicit `二合`/`三合`/`四合` annotated character groups into single phonetic
  * atoms when doing so preserves at least `minTargetGroups` phonetic atoms.
- * Supports standard CBETA suffix notation (`娑嚩（二合）`) AND prefix-char notation (`娑（二合）嚩`).
+ * Supports standard CBETA suffix notation (`娑嚩（二合）`), prefix-char notation (`娑（二合）嚩`),
+ * and medial notation (`悉底（三合）哩`).
  */
 function coalesceExplicitCombineAtoms(atoms: ClassicalAtom[], minTargetGroups: number): ClassicalAtom[] {
   let phoneticCount = atoms.filter((a) => a.kind === 'phonetic').length;
@@ -118,29 +119,21 @@ function coalesceExplicitCombineAtoms(atoms: ClassicalAtom[], minTargetGroups: n
       ) {
         actualMerge++;
       }
-      if (actualMerge > 0) {
-        const mergedParts = out.splice(out.length - actualMerge, actualMerge);
-        const combinedText = mergedParts.map((p) => p.text).join('') + atom.text;
-        out.push({
-          kind: 'phonetic',
-          text: combinedText,
-          explicitCombineCount: atom.explicitCombineCount,
-        });
-        phoneticCount -= actualMerge;
-        continue;
-      }
-      // If nothing precedes (start of line or right after separator: e.g. `娑（二合）嚩訶`), merge forward!
+      // If fewer than `canMerge` preceded (e.g. start of line `娑（二合）嚩` or medial `悉底（三合）哩`),
+      // merge the remaining `canMerge - actualMerge` contiguous following phonetic atoms forward!
+      const remMerge = canMerge - actualMerge;
       let forwardMerge = 0;
       while (
-        forwardMerge < canMerge &&
+        forwardMerge < remMerge &&
         idx + 1 + forwardMerge < atoms.length &&
         atoms[idx + 1 + forwardMerge].kind === 'phonetic' &&
         !atoms[idx + 1 + forwardMerge].explicitCombineCount
       ) {
         forwardMerge++;
       }
-      if (forwardMerge > 0) {
-        let combinedText = atom.text;
+      if (actualMerge > 0 || forwardMerge > 0) {
+        const mergedParts = actualMerge > 0 ? out.splice(out.length - actualMerge, actualMerge) : [];
+        let combinedText = mergedParts.map((p) => p.text).join('') + atom.text;
         for (let k = 1; k <= forwardMerge; k++) {
           combinedText += atoms[idx + k].text;
         }
@@ -149,7 +142,7 @@ function coalesceExplicitCombineAtoms(atoms: ClassicalAtom[], minTargetGroups: n
           text: combinedText,
           explicitCombineCount: atom.explicitCombineCount,
         });
-        phoneticCount -= forwardMerge;
+        phoneticCount -= actualMerge + forwardMerge;
         idx += forwardMerge;
         continue;
       }
@@ -247,6 +240,15 @@ export function alignClassicalTranslitToSyllables(
 
   const G = phoneticIndices.length;
   if (G === 0) {
+    if (atoms.length > 0 && atoms.every((a) => a.kind === 'separator')) {
+      return atoms.map((a) => ({
+        kind: 'separator' as const,
+        text: a.text,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        iastToSpeak: '',
+      }));
+    }
     return [
       {
         kind: 'token',
@@ -381,17 +383,20 @@ export function alignWhitespaceTokensToSyllables(
 
   // Keep space-containing parenthesized Latin/IAST annotations (e.g. verse-level fallback
   // `拿摩 布达呀 (namo buddhāya)`) intact as a single separator atom rather than splitting into fake spoken words,
-  // and split on BOTH spaced and unspaced daṇḍa/middot separators (`布达呀||拿摩`).
+  // treat standalone verse numbers (`1.`, `(123)`, `१`) & spaced fullwidth Chinese parentheticals (`（三身）`)
+  // as non-spoken separators, and split on BOTH spaced and unspaced daṇḍa/Siddhaṃ/middot separators.
   const PAREN_IAST_SEP_RE =
     /^\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)\s*$/;
+  const NUMERIC_OR_NOTE_SEP_RE =
+    /^\s*(?:[\d\u0966-\u096F]+[.)、。]?|\(\s*[\d\u0966-\u096F]+\s*\)|（[^（）]*）)\s*$/u;
   const parts = trimmed
     .split(
-      /(\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)|\s*(?:·|\|\||\|+|｜|।+|॥+)\s*|\s+)/u
+      /(\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)|\s*(?:·|\|\||\|+|｜|।+|॥+|[\u{115C1}-\u{115D7}]+)\s*|\s+)/u
     )
     .filter(Boolean);
   const wordPartIndices: number[] = [];
   parts.forEach((p, idx) => {
-    if (!SEPARATORS_RE.test(p) && !PAREN_IAST_SEP_RE.test(p)) {
+    if (!SEPARATORS_RE.test(p) && !PAREN_IAST_SEP_RE.test(p) && !NUMERIC_OR_NOTE_SEP_RE.test(p)) {
       wordPartIndices.push(idx);
     }
   });

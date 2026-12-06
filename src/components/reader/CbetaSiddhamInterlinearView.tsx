@@ -34,7 +34,7 @@ export const CbetaSiddhamInterlinearView: React.FC<CbetaSiddhamInterlinearViewPr
           <h3 style={{ fontSize: '1.08rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             <Sparkles size={17} color="var(--accent-vermilion)" />
             <span>
-              CBETA 权威原典《{cbetaId} · {titleZh}》悉昙梵字与汉文逐字对音矩阵（共 {tokens.length} 字元）
+              CBETA 权威原典《{cbetaId ? `${cbetaId} · ${titleZh}` : titleZh}》悉昙梵字与汉文逐字对音矩阵（共 {tokens.length} 字元）
             </span>
             <ProvenanceBadge
               state="db-original"
@@ -66,7 +66,7 @@ export const CbetaSiddhamInterlinearView: React.FC<CbetaSiddhamInterlinearViewPr
           })();
           const hasOriginalSiddham = Boolean(rawSiddham.length > 0 && !isPartialMapping);
           const displaySiddham =
-            (hasOriginalSiddham ? rawSiddham : rawIast ? iastToSiddham(rawIast) : rawSiddham) || '𑖀';
+            (hasOriginalSiddham ? rawSiddham : rawIast ? iastToSiddham(rawIast) : rawSiddham) || '◌';
           const canSpeak = Boolean(rawIast);
           return (
             <button

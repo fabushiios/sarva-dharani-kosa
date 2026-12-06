@@ -10,7 +10,7 @@ RUN npm ci
 COPY tsconfig.json vite.config.ts index.html sanskrit_phonetic_engine.html ./
 COPY public ./public
 COPY src ./src
-RUN npm run build
+RUN NODE_OPTIONS='--max-old-space-size=6144' npm run build
 
 # ==============================================================================
 # Stage 2: Production 48kHz Classical Sanskrit Neural VITS API + Web Server

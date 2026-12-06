@@ -39,45 +39,46 @@ import { foldCjkPhonetic, foldCjkVariant } from '../search/cjkFold';
  * alignment or title/cluster alignment!
  */
 const ANTHOLOGY_CANON_IDS = new Set<string>([
-  'F28n1071',
-  'T21n1336',
-  'T18n0901',
-  'T18n0899',
-  'T18n0900',
-  'T21n1298',
+  'f28n1071',
+  't21n1336',
+  't18n0901',
+  't18n0899',
+  't18n0900',
+  't21n1298',
 ]);
 
 function isAnthologyCanonId(id: string | undefined): boolean {
-  return Boolean(id && ANTHOLOGY_CANON_IDS.has(id));
+  return Boolean(id && ANTHOLOGY_CANON_IDS.has(id.toLowerCase()));
 }
 
 const MANTRA_CONCORDANCE_SEEDS: Array<{
   clusterId: string;
   taishoIds: string[];
   zhKeywords: string[];
+  zhPatterns?: RegExp[];
   sktKeywords: string[];
 }> = [
   {
     clusterId: 'heart_sutra',
-    taishoIds: ['T08n0250', 'T08n0251', 'T08n0252', 'T08n0253', 'T08n0254', 'T08n0255', 'T08n0257', 'F27n1056', 'F27n1060'],
-    zhKeywords: ['般若波罗蜜多心经', '般若心经', '心经'],
+    taishoIds: ['T08n0250', 'T08n0251', 'T08n0252', 'T08n0253', 'T08n0254', 'T08n0255', 'T08n0256', 'T08n0257', 'F27n1056', 'F27n1060'],
+    zhKeywords: ['般若波罗蜜多心经', '般若心经', '摩诃般若波罗蜜大明咒'],
     sktKeywords: ['prajnaparamitahrdaya'],
   },
   {
     clusterId: 'nilakantha_great_compassion',
-    taishoIds: ['T20n1057', 'T20n1058', 'T20n1059', 'T20n1060', 'T20n1061', 'T20n1062', 'T20n1064', 'T20n1113B', 'F24n0761', 'F27n1050', 'F27n1064'],
+    taishoIds: ['T20n1057a', 'T20n1057b', 'T20n1058', 'T20n1059', 'T20n1060', 'T20n1061', 'T20n1062A', 'T20n1062B', 'T20n1064', 'T20n1113B', 'F24n0761', 'F27n1050', 'F27n1064'],
     zhKeywords: ['大悲心陀罗尼', '大悲咒', '千手千眼', '青颈观自在'],
     sktKeywords: ['nilakantha', 'mahakaruna'],
   },
   {
     clusterId: 'sitatapatra_surangama',
-    taishoIds: ['T19n0944A', 'T19n0944B', 'T19n0945', 'T19n0947', 'T19n0976', 'T19n0977', 'F27n1048', 'F27n1063'],
+    taishoIds: ['T19n0944A', 'T19n0944B', 'T19n0945', 'T19n0947', 'T19n0975', 'T19n0976', 'T19n0977', 'F27n1048', 'F27n1063'],
     zhKeywords: ['大白伞盖', '白伞盖', '首楞严', '楞严咒', '悉怛多钵怛啰', '悉怛多般怛啰'],
     sktKeywords: ['sitatapatra', 'surangama', 'shurangama'],
   },
   {
     clusterId: 'usnisavijaya',
-    taishoIds: ['T19n0967', 'T19n0968', 'T19n0969', 'T19n0970', 'T19n0971', 'T19n0973', 'T19n0974A', 'T19n0974B', 'T19n0974E', 'F27n1062'],
+    taishoIds: ['T19n0967', 'T19n0968', 'T19n0969', 'T19n0970', 'T19n0971', 'T19n0972', 'T19n0973', 'T19n0974A', 'T19n0974B', 'T19n0974E', 'F27n1062'],
     zhKeywords: ['佛顶尊胜', '尊胜陀罗尼', '尊胜咒'],
     sktKeywords: ['usnisavijaya'],
   },
@@ -137,20 +138,21 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   {
     clusterId: 'marici',
-    taishoIds: ['T21n1254', 'T21n1255A', 'T21n1256', 'T21n1257'],
+    taishoIds: ['T21n1254', 'T21n1255a', 'T21n1255b', 'T21n1256', 'T21n1257'],
     zhKeywords: ['摩利支天', '摩里支提婆'],
     sktKeywords: ['marici'],
   },
   {
     clusterId: 'vajravidarana',
-    taishoIds: ['T21n1222A', 'T21n1222B'],
-    zhKeywords: ['坏相金刚', '金刚摧破'],
+    taishoIds: ['T21n1416', 'T21n1417'],
+    zhKeywords: ['坏相金刚', '金刚摧碎', '金刚摧破'],
     sktKeywords: ['vajravidarana'],
   },
   {
     clusterId: 'prthivi_earth_deva',
     taishoIds: ['T21n1286'],
-    zhKeywords: ['坚牢地天', '坚牢地神', '地天仪轨', '地天真言', '地天'],
+    zhKeywords: ['坚牢地天', '坚牢地神', '地天仪轨', '地天真言'],
+    zhPatterns: [/(?:^|[\s·・:：【《(（])地天(?=$|[\s·・:：】》)）(（])|十二天[^\n]{0,12}地天/],
     sktKeywords: ['drdhaprthivi', 'prthividevata'],
   },
   {
@@ -185,7 +187,7 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   {
     clusterId: 'ekadasamukha',
-    taishoIds: ['T20n1070', 'T20n1071'],
+    taishoIds: ['T20n1069', 'T20n1070', 'T20n1071'],
     zhKeywords: ['十一面神咒', '十一面观自在', '十一面观音'],
     sktKeywords: ['ekadasamukha'],
   },
@@ -221,9 +223,15 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   {
     clusterId: 'tara_21',
-    taishoIds: ['T20n1108A', 'T20n1108B', 'T20n1101'],
-    zhKeywords: ['二十一度母', '圣救度佛母', '绿度母', '白度母'],
-    sktKeywords: ['tarastotra', 'syamatara', 'sitatara'],
+    taishoIds: ['T20n1108A', 'T20n1108B', 'T20n1101', 'T20n1103a'],
+    zhKeywords: ['二十一度母', '圣救度佛母', '绿度母', '白度母', '多罗菩萨'],
+    sktKeywords: ['tarastotra', 'tarasadhana', 'syamatara', 'sitatara'],
+  },
+  {
+    clusterId: 'kurukulla',
+    taishoIds: [],
+    zhKeywords: ['作明佛母', '咕噜咕咧'],
+    sktKeywords: ['kurukulla'],
   },
   {
     clusterId: 'sahasravarta',
@@ -269,34 +277,16 @@ const MANTRA_CONCORDANCE_SEEDS: Array<{
   },
   // Tier 5 Global Cross-Database Concordance Clusters (DB17–DB30)
   {
-    clusterId: 'sadhanamala_tara_kurukulla',
-    taishoIds: ['T20n1101', 'T20n1108A', 'T20n1108B', 'T20n1103A'],
-    zhKeywords: ['成就法鬘', '作明佛母', '咕噜咕咧', '多罗菩萨'],
-    sktKeywords: ['sadhanamala', 'kurukulla', 'khagarbha', 'tarasadhana'],
-  },
-  {
-    clusterId: 'sadhanamala_marici_vasudhara',
-    taishoIds: ['T21n1254', 'T21n1255A', 'T21n1257', 'T20n1162', 'T20n1163'],
-    zhKeywords: ['摩利支天', '持世陀罗尼', '雨宝陀罗尼'],
-    sktKeywords: ['marici', 'vasudhara', 'sadhanamala'],
-  },
-  {
     clusterId: 'arapacana_gandhari',
-    taishoIds: ['T08n0220', 'T08n0223', 'T20n1171', 'T20n1172', 'T20n1173'],
+    taishoIds: ['T05n0220', 'T06n0220', 'T07n0220', 'T08n0223', 'T20n1171', 'T20n1172', 'T20n1173'],
     zhKeywords: ['四十二字门', '阿罗波遮那', '文殊师利字门', '犍陀罗'],
     sktKeywords: ['arapacana', 'aksaramukha', 'gandhari'],
   },
   {
     clusterId: 'paritta_pali_protective',
-    taishoIds: ['T01n0001', 'T02n0099', 'T21n1336'],
-    zhKeywords: ['护卫经', '慈经', '宝经', '吉祥经', '孔雀护卫', '阿吒那胝'],
-    sktKeywords: ['paritta', 'metta', 'ratana', 'mangala', 'atanatiya', 'mora'],
-  },
-  {
-    clusterId: 'koryo_esoteric_parallels',
-    taishoIds: ['T19n0967', 'T20n1060', 'T19n0945', 'T20n1113A'],
-    zhKeywords: ['高丽大藏经', '海印寺', '大悲心陀罗尼', '佛顶尊胜'],
-    sktKeywords: ['koryo', 'nilakantha', 'usnisavijaya'],
+    taishoIds: ['N26n0008'],
+    zhKeywords: ['护卫经', '应作慈爱经', '大吉祥经', '三宝经', '孔雀护卫经', '阿吒那胝经'],
+    sktKeywords: ['paritta', 'mettasutta', 'ratanasutta', 'mangalasutta', 'atanatiya', 'moraparitta'],
   },
 ];
 
@@ -419,23 +409,6 @@ function extractHanPhonetic(raw: string): string {
  * so two completely unrelated mantras sharing only a standard homage opening (such as T21n1286
  * 堅牢地天儀軌 vs 安土地真言) NEVER falsely cross-link via 4-gram overlap!
  */
-const STOCK_MANTRA_FRAMING_PATTERNS: RegExp[] = [
-  /南莫三曼多母陀南/g,
-  /南莫三曼多巴折罗南/g,
-  /南莫三曼多巴日罗南/g,
-  /南莫三曼多巴折罗赦/g,
-  /南莫萨巴达他揭多/g,
-  /南莫喝罗达那多罗夜耶/g,
-  /南莫罗达那达罗夜耶/g,
-  /南莫巴伽巴帝/g,
-  /归命一切诸佛/g,
-  /达姪他/g,
-  /达你也他/g,
-  /娑巴诃$/g,
-  /萨巴诃$/g,
-  /莎诃$/g,
-];
-
 const FOLDED_STOCK_FRAMING_PATTERNS: RegExp[] = [
   '曩莫三曼多母馱南',
   '南無三滿哆母馱喃',
@@ -460,9 +433,6 @@ function extractDistinctiveMantraPhonetic(raw: string): string {
   if (!full || full.length <= 8) return full;
   let core = full;
   for (const re of FOLDED_STOCK_FRAMING_PATTERNS) {
-    core = core.replace(re, '');
-  }
-  for (const re of STOCK_MANTRA_FRAMING_PATTERNS) {
     core = core.replace(re, '');
   }
   // Strip leading standalone oṃ (`唵` / `嗡`) if substantial distinctive body remains
@@ -517,6 +487,8 @@ function extractDistinctGrams(phon: string, n = GRAM_N): Set<string> {
 
 function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> {
   const out = new Set<string>();
+  const lowCanonIds = new Set<string>();
+  for (const cid of canonIds) lowCanonIds.add(cid.toLowerCase());
   const lowBlob = foldCjkVariant(textBlob).toLowerCase();
   const blobAscii = lowBlob
     .normalize('NFD')
@@ -526,7 +498,7 @@ function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> 
   for (const cl of MANTRA_CONCORDANCE_SEEDS) {
     let hit = false;
     for (const tid of cl.taishoIds) {
-      if (canonIds.has(tid)) {
+      if (lowCanonIds.has(tid.toLowerCase())) {
         hit = true;
         break;
       }
@@ -534,6 +506,14 @@ function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> 
     if (!hit) {
       for (const kw of cl.zhKeywords) {
         if (lowBlob.includes(kw)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit && cl.zhPatterns) {
+      for (const re of cl.zhPatterns) {
+        if (re.test(lowBlob)) {
           hit = true;
           break;
         }
@@ -576,7 +556,7 @@ function getOrBuildSanskritLinkIndex(allEntries: DharaniEntry[]): SanskritLinkIn
     const dbId = resolveEntryDatabaseId(entry);
     const dbPriority = DB_LINK_PRIORITY[dbId] ?? 50;
     const canonIdList = citedCanonIds(entry);
-    const canonIds = new Set<string>(canonIdList);
+    const canonIds = new Set<string>(canonIdList.map((c) => c.toLowerCase()));
 
     // Collect concrete classical Chinese transliteration (avoid invoking lazy getters!)
     const zhPieces: string[] = [];
@@ -703,8 +683,9 @@ export function findSanskritLinksForParagraph(params: FindParagraphLinksParams):
       const idfRatio = totalQueryIdf > 0 ? stat.weight / totalQueryIdf : 0;
 
       const isAnthology = isAnthologyCanonId(sourceCbetaId);
+      const sourceCbetaLow = sourceCbetaId?.toLowerCase();
       const sameCanonBonus =
-        !isAnthology && sourceCbetaId && target.canonIds.has(sourceCbetaId) ? 45 : 0;
+        !isAnthology && sourceCbetaLow && target.canonIds.has(sourceCbetaLow) ? 45 : 0;
 
       // Require genuine length-balanced mantra alignment (prevents 4,500-char dharanis from
       // matching tiny 20-char unrelated mantras that merely share a stock opening homage!)
@@ -757,7 +738,7 @@ export function findSanskritLinksForParagraph(params: FindParagraphLinksParams):
   // Secondary check B: Direct canonical CBETA ID match for non-anthology sutras
   // (covers GRETIL/DB3/DB4 Sanskrit editions that don't embed Chinese text, e.g., T08n0251 -> prajnhsu.htm, T20n1092 -> amoghapu.htm)
   if (sourceCbetaId && !isAnthology) {
-    const canonMatches = index.byCanonId.get(sourceCbetaId) || [];
+    const canonMatches = index.byCanonId.get(sourceCbetaId.toLowerCase()) || [];
     const headingNorm = extractLitNorm(`${headingAbove} ${sourceTitle}`);
 
     for (const tIdx of canonMatches) {
@@ -862,7 +843,7 @@ export function findSanskritLinksForEntry(
   // 2. Supplement with direct canonical CBETA ID matches ONLY for non-anthology sutras
   // (e.g., T20n1092 -> 不空羂索心王母陀罗尼 & 光明真言; NEVER blind-match all 730 dharanis in F28n1071!)
   if (cbetaId && !isAnthology && out.length < limit) {
-    const canonMatches = (index.byCanonId.get(cbetaId) || [])
+    const canonMatches = (index.byCanonId.get(cbetaId.toLowerCase()) || [])
       .map((tIdx) => index.targets[tIdx])
       .filter((t) => !seenIds.has(t.entry.id))
       .sort((a, b) => b.dbPriority - a.dbPriority);
@@ -929,14 +910,16 @@ export function findBacklinksForSanskritEntry(
 
   const out: MantraBacklink[] = [];
   const seen = new Set<string>([entry.id]);
-  const canonIds = new Set<string>(citedCanonIds(entry));
+  const nonAnthologyCanonIds = citedCanonIds(entry).filter((id) => !isAnthologyCanonId(id));
+  const canonIds = new Set<string>(nonAnthologyCanonIds);
+  const canonIdsLow = new Set<string>(nonAnthologyCanonIds.map((c) => c.toLowerCase()));
   const clusters = detectClusterIds(
     `${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`,
     canonIds
   );
 
   // 1. Direct CBETA Canon Sutras citing the same canon ID or belonging to the same concordance cluster
-  const catalogCanonIds = new Set<string>(canonIds);
+  const catalogCanonIds = new Set<string>(nonAnthologyCanonIds);
   for (const seed of MANTRA_CONCORDANCE_SEEDS) {
     if (clusters.has(seed.clusterId)) {
       for (const tid of seed.taishoIds) {
@@ -949,7 +932,8 @@ export function findBacklinksForSanskritEntry(
   if (canonCatalog.length > 0 && catalogCanonIds.size > 0) {
     for (const cid of catalogCanonIds) {
       if (out.length >= limit) break;
-      const found = canonCatalog.find((c) => c.id === cid);
+      const cidLow = cid.toLowerCase();
+      const found = canonCatalog.find((c) => c.id.toLowerCase() === cidLow);
       if (found && !seen.has(`canon-${found.id}`)) {
         seen.add(`canon-${found.id}`);
         out.push({
@@ -959,7 +943,7 @@ export function findBacklinksForSanskritEntry(
           codeId: found.id,
           dbId: 'cbeta_canon',
           dbLabel: 'CBETA 藏经',
-          reason: canonIds.has(cid) ? '汉译原典经文' : '同源汉译异译经本',
+          reason: canonIdsLow.has(cidLow) ? '汉译原典经文' : '同源汉译异译经本',
           canonItem: found,
         });
       }
@@ -976,11 +960,13 @@ export function findBacklinksForSanskritEntry(
     const otherDbId = resolveEntryDatabaseId(other);
     if (otherDbId === myDbId) continue;
 
-    const otherCanonIds = new Set<string>(citedCanonIds(other));
+    const otherNonAnthology = citedCanonIds(other).filter((id) => !isAnthologyCanonId(id));
+    const otherCanonIds = new Set<string>(otherNonAnthology);
+    const otherCanonIdsLow = new Set<string>(otherNonAnthology.map((c) => c.toLowerCase()));
     let matchedReason = '';
 
-    for (const cid of canonIds) {
-      if (otherCanonIds.has(cid)) {
+    for (const cid of nonAnthologyCanonIds) {
+      if (otherCanonIdsLow.has(cid.toLowerCase())) {
         matchedReason = `同源经号 ${cid}`;
         break;
       }

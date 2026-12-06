@@ -145,13 +145,13 @@ export function CudlPalmLeafViewer() {
               <div className="script-summary-box">
                 <div>
                   <strong>IIIF Manifest URL: </strong>
-                  <a href={selectedMs.iiifManifestUrl} target="_blank" rel="noreferrer">
+                  <a href={selectedMs.iiifManifestUrl} target="_blank" rel="noopener noreferrer">
                     {selectedMs.iiifManifestUrl}
                   </a>
                 </div>
                 <div>
                   <strong>CUDL TEI-XML URL: </strong>
-                  <a href={selectedMs.metadataTeiUrl} target="_blank" rel="noreferrer">
+                  <a href={selectedMs.metadataTeiUrl} target="_blank" rel="noopener noreferrer">
                     {selectedMs.metadataTeiUrl}
                   </a>
                 </div>

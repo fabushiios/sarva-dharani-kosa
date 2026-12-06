@@ -3115,9 +3115,9 @@ class SanskritAudioEngine {
       const startSample = Math.floor(startSec * SAMPLE_RATE);
       const endSample = Math.min(totalSamples - 1, Math.floor(endSec * SAMPLE_RATE));
 
-      const hasSibilant = /[śṣs]/.test(syl.iast);
-      const hasAspiration = /(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh|h|ḥ)/.test(syl.iast);
-      const hasNasal = /[ṃṁmnṇñṅ]/.test(syl.iast);
+      const hasSibilant = /[śṣs]/i.test(syl.iast);
+      const hasAspiration = /(?:kh|gh|ch|jh|ṭh|ḍh|th|dh|ph|bh|h|ḥ)/i.test(syl.iast);
+      const hasNasal = /[ṃṁmnṇñṅ]/i.test(syl.iast);
 
       // Vedic chanting pitch contour:
       // Male: Guru 148 Hz -> 137.5 Hz, Laghu SA_FUNDAMENTAL_HZ -> 134.5 Hz
@@ -3397,10 +3397,36 @@ class SanskritAudioEngine {
     }>(totalChunks);
     let nextTaskIndex = 0;
 
+    const createExportAbortError = (): Error => {
+      if (typeof DOMException !== 'undefined') {
+        return new DOMException('Audio export aborted', 'AbortError');
+      }
+      const err = new Error('Audio export aborted');
+      err.name = 'AbortError';
+      return err;
+    };
+
+    const resampleMonoTo48k = (src: Float32Array, srcRate: number): Float32Array => {
+      if (!srcRate || srcRate === SAMPLE_RATE || src.length === 0) {
+        return new Float32Array(src);
+      }
+      const ratio = srcRate / SAMPLE_RATE;
+      const outLen = Math.max(1, Math.round(src.length / ratio));
+      const out = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const pos = i * ratio;
+        const idx0 = Math.floor(pos);
+        const idx1 = Math.min(src.length - 1, idx0 + 1);
+        const frac = pos - idx0;
+        out[i] = src[idx0] * (1 - frac) + src[idx1] * frac;
+      }
+      return out;
+    };
+
     const runWorkerSlot = async () => {
       while (nextTaskIndex < totalChunks) {
         if (signal?.aborted) {
-          throw new DOMException('Audio export aborted', 'AbortError');
+          throw createExportAbortError();
         }
         const currentIdx = nextTaskIndex++;
         const task = tasks[currentIdx];
@@ -3416,7 +3442,10 @@ class SanskritAudioEngine {
         const pcmSlice =
           cachedVerse.pcm48k ??
           (cachedVerse.audioBuffer
-            ? new Float32Array(cachedVerse.audioBuffer.getChannelData(0))
+            ? resampleMonoTo48k(
+                cachedVerse.audioBuffer.getChannelData(0),
+                cachedVerse.audioBuffer.sampleRate || SAMPLE_RATE
+              )
             : new Float32Array(480));
 
         chunkResults[currentIdx] = {
@@ -3575,7 +3604,12 @@ class SanskritAudioEngine {
     );
 
     if (options.signal?.aborted) {
-      throw new DOMException('Audio export aborted', 'AbortError');
+      if (typeof DOMException !== 'undefined') {
+        throw new DOMException('Audio export aborted', 'AbortError');
+      }
+      const err = new Error('Audio export aborted');
+      err.name = 'AbortError';
+      throw err;
     }
 
     options.onProgress?.({

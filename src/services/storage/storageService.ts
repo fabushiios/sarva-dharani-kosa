@@ -149,7 +149,7 @@ export function saveScriptConfig(config: ScriptVisibilityConfig): void {
 
 export function loadTheme(): 'light' | 'dark' {
   try {
-    const val = localStorage.getItem(THEME_KEY);
+    const val = getLocalStorageSafe()?.getItem(THEME_KEY);
     return val === 'dark' ? 'dark' : 'light';
   } catch {
     return 'light';
@@ -158,7 +158,7 @@ export function loadTheme(): 'light' | 'dark' {
 
 export function saveTheme(theme: 'light' | 'dark'): void {
   try {
-    localStorage.setItem(THEME_KEY, theme);
+    getLocalStorageSafe()?.setItem(THEME_KEY, theme);
   } catch {
     // ignore
   }

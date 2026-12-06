@@ -46,6 +46,40 @@ function encodeDosDateTime(date: Date): { dosTime: number; dosDate: number } {
   return { dosTime, dosDate };
 }
 
+function sanitizeZipEntryPath(rawName: string): string {
+  const normalized = String(rawName ?? '')
+    .replace(/\\/g, '/')
+    .replace(/[\u0000-\u001f\u007f]/g, '');
+  const parts = normalized
+    .split('/')
+    .map((seg) => seg.trim())
+    .filter((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+  return parts.length > 0 ? parts.join('/') : 'file.bin';
+}
+
+function deduplicateZipEntryPath(pathStr: string, seen: Set<string>): string {
+  const lowerKey = pathStr.toLowerCase();
+  if (!seen.has(lowerKey)) {
+    seen.add(lowerKey);
+    return pathStr;
+  }
+  const slashIdx = pathStr.lastIndexOf('/');
+  const dir = slashIdx >= 0 ? pathStr.slice(0, slashIdx + 1) : '';
+  const base = slashIdx >= 0 ? pathStr.slice(slashIdx + 1) : pathStr;
+  const dotIdx = base.lastIndexOf('.');
+  const stem = dotIdx > 0 ? base.slice(0, dotIdx) : base;
+  const ext = dotIdx > 0 ? base.slice(dotIdx) : '';
+  let counter = 2;
+  while (true) {
+    const candidate = `${dir}${stem}_${counter}${ext}`;
+    if (!seen.has(candidate.toLowerCase())) {
+      seen.add(candidate.toLowerCase());
+      return candidate;
+    }
+    counter++;
+  }
+}
+
 /**
  * Builds an uncompressed (STORE) PKZIP archive with UTF-8 filenames (EFS bit 11).
  */
@@ -63,13 +97,18 @@ export function buildStoreZip(files: ZipInputFile[]): Uint8Array {
   }
 
   const entries: PreparedEntry[] = [];
+  const seenPaths = new Set<string>();
   let localSectionSize = 0;
   let centralSectionSize = 0;
 
   for (const f of files) {
-    const cleanName = f.name.replace(/^\/+/, '');
+    const cleanName = deduplicateZipEntryPath(sanitizeZipEntryPath(f.name), seenPaths);
     const nameBytes = encoder.encode(cleanName);
-    const { dosTime, dosDate } = encodeDosDateTime(f.lastModified ?? now);
+    const dateVal =
+      f.lastModified instanceof Date && !Number.isNaN(f.lastModified.getTime())
+        ? f.lastModified
+        : now;
+    const { dosTime, dosDate } = encodeDosDateTime(dateVal);
     const crc32 = computeCrc32(f.data);
 
     entries.push({

@@ -68,11 +68,27 @@ class DharaniAudioExportStore {
     this.listeners.forEach((fn) => fn(snap));
   }
 
+  private hashVersesContent(verses?: DharaniVerse[]): string {
+    if (!verses || verses.length === 0) return '';
+    let h = 2166136261;
+    for (let i = 0; i < verses.length; i++) {
+      const s = verses[i]?.iast || '';
+      for (let j = 0; j < s.length; j++) {
+        h ^= s.charCodeAt(j);
+        h = Math.imul(h, 16777619);
+      }
+      h ^= 0x7c;
+      h = Math.imul(h, 16777619);
+    }
+    return `|v${verses.length}_${(h >>> 0).toString(36)}`;
+  }
+
   public buildSignature(params: {
     entryId: string;
     voice: string;
     rate: number;
     mode: string;
+    verses?: DharaniVerse[];
   }): string {
     const modeBucket =
       params.mode === 'studio-vocal-chant'
@@ -82,7 +98,23 @@ class DharaniAudioExportStore {
           : params.mode === 'neural-vedic-chant'
             ? 'neural-vedic'
             : 'neural';
-    return `${params.entryId}|${params.voice}|${params.rate.toFixed(2)}|${modeBucket}`;
+    const verseTag = this.hashVersesContent(params.verses);
+    return `${params.entryId}|${params.voice}|${params.rate.toFixed(2)}|${modeBucket}${verseTag}`;
+  }
+
+  private scheduleRevokeObjectUrl(url: string | undefined): void {
+    if (!url || typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') return;
+    // Defer revocation so any in-progress browser download or audio element still finishes cleanly
+    const timer = setTimeout(() => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    }, 60_000);
+    if (typeof (timer as unknown as { unref?: () => void })?.unref === 'function') {
+      (timer as unknown as { unref: () => void }).unref();
+    }
   }
 
   public getCachedExports(signature: string): {
@@ -115,25 +147,29 @@ class DharaniAudioExportStore {
 
   private storeExportedAudio(signature: string, exported: ExportedDharaniAudio) {
     if (!this.cacheBySignature.has(signature) && this.cacheBySignature.size >= 8) {
-      const oldestKey = this.cacheBySignature.keys().next().value;
+      let oldestKey: string | undefined;
+      for (const key of this.cacheBySignature.keys()) {
+        if (!this.activeJob || !key.startsWith(`${this.activeJob.entryId}|`)) {
+          oldestKey = key;
+          break;
+        }
+      }
+      if (!oldestKey) {
+        oldestKey = this.cacheBySignature.keys().next().value;
+      }
       if (oldestKey) {
         const evicted = this.cacheBySignature.get(oldestKey);
-        if (evicted && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-          if (evicted.mp3?.url) URL.revokeObjectURL(evicted.mp3.url);
-          if (evicted.wav?.url) URL.revokeObjectURL(evicted.wav.url);
+        if (evicted) {
+          this.scheduleRevokeObjectUrl(evicted.mp3?.url);
+          this.scheduleRevokeObjectUrl(evicted.wav?.url);
         }
         this.cacheBySignature.delete(oldestKey);
       }
     }
     const existing = this.cacheBySignature.get(signature) ?? {};
     const prevSameFmt = existing[exported.format];
-    if (
-      prevSameFmt?.url &&
-      prevSameFmt.url !== exported.url &&
-      typeof URL !== 'undefined' &&
-      typeof URL.revokeObjectURL === 'function'
-    ) {
-      URL.revokeObjectURL(prevSameFmt.url);
+    if (prevSameFmt?.url && prevSameFmt.url !== exported.url) {
+      this.scheduleRevokeObjectUrl(prevSameFmt.url);
     }
     existing[exported.format] = exported;
     this.cacheBySignature.set(signature, existing);

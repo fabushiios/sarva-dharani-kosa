@@ -97,8 +97,11 @@ function resolveUpstreamAndPolicyPath(rawPath, incomingUrl) {
   }
   const normalizedRaw = normalizeRawRelativePath(rawPath);
   const rawSegments = normalizedRaw ? normalizedRaw.split('/').filter(Boolean) : [];
+  if (rawSegments.length === 0) {
+    return null;
+  }
   const rawResolved = resolveNoEscape(rawSegments);
-  if (rawResolved === null) {
+  if (rawResolved === null || rawResolved.length === 0) {
     return null;
   }
 
@@ -129,7 +132,7 @@ function resolveUpstreamAndPolicyPath(rawPath, incomingUrl) {
   }
 
   const policyResolved = resolveNoEscape(decodedParts);
-  if (policyResolved === null) {
+  if (policyResolved === null || policyResolved.length === 0) {
     return null;
   }
 
@@ -139,11 +142,34 @@ function resolveUpstreamAndPolicyPath(rawPath, incomingUrl) {
   };
 }
 
+const CORPUS_MANIFEST_CACHE_CONTROL = 'public, max-age=300, must-revalidate';
+
+const MUTABLE_CORPUS_MANIFEST_PATHS = new Set([
+  'translations/manifest.json',
+  'corpus/manifest.json',
+  'corpus/manifest.json.gz',
+  'canon/catalog.json',
+  'canon/catalog.json.gz',
+]);
+
+function isMutableCorpusManifestOrIndexPath(policyPath) {
+  if (MUTABLE_CORPUS_MANIFEST_PATHS.has(policyPath)) {
+    return true;
+  }
+  return /^corpus\/merits-[^/]+\.json(?:\.gz)?$/.test(policyPath);
+}
+
 function resolveCachePolicy(policyPath, incomingUrl) {
   if (policyPath === 'translations/manifest.json.gz') {
     return {
       cacheTtl: MANIFEST_CACHE_TTL_SEC,
       cacheControl: MANIFEST_CACHE_CONTROL,
+    };
+  }
+  if (isMutableCorpusManifestOrIndexPath(policyPath)) {
+    return {
+      cacheTtl: MANIFEST_CACHE_TTL_SEC,
+      cacheControl: CORPUS_MANIFEST_CACHE_CONTROL,
     };
   }
   if (policyPath.startsWith('translations/')) {
@@ -250,8 +276,8 @@ export async function onRequest(context) {
       status: upstreamResp.status,
       headers: respHeaders,
     });
-  } catch (err) {
-    return new Response(`HF CDN Proxy Error: ${String(err)}`, {
+  } catch {
+    return new Response('HF CDN upstream unavailable', {
       status: 502,
       headers: {
         ...CORS_HEADERS,

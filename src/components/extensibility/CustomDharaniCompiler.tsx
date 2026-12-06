@@ -82,9 +82,9 @@ const PRESET_TEMPLATES: Array<{
   meaningZh: string;
 }> = [
   {
-    label: '绿度母增福慧随心咒',
-    titleZh: '圣救度佛母增福慧随心真言',
-    deityZh: '圣救度佛母 (Ārya-Tārā)',
+    label: '白度母增寿福慧心咒',
+    titleZh: '圣救度白度母增寿福慧心真言',
+    deityZh: '圣救度白度母 (Sitatārā)',
     iast: 'oṃ tāre tuttāre ture mama āyuḥpuṇyajñānapuṣṭiṃ kuru svāhā ||',
     translitZh: '唵 多隶 咄多隶 都隶 摩摩 阿瑜布尼耶枳娘曩补瑟徴 俱噜 娑嚩诃 ||',
     meaningZh: '嗡！度母、救苦度母、疾速母！祈请令我之寿命、福德与智慧皆得增长广大，圆满成就！',
@@ -358,6 +358,23 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const topPanelRef = useRef<HTMLDivElement | null>(null);
+  const savedNoticeTimerRef = useRef<number | null>(null);
+  const autoPlayTimerRef = useRef<number | null>(null);
+  const copiedSheetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedNoticeTimerRef.current !== null) {
+        window.clearTimeout(savedNoticeTimerRef.current);
+      }
+      if (autoPlayTimerRef.current !== null) {
+        window.clearTimeout(autoPlayTimerRef.current);
+      }
+      if (copiedSheetTimerRef.current !== null) {
+        window.clearTimeout(copiedSheetTimerRef.current);
+      }
+    };
+  }, []);
 
   const compiledEntry = useMemo(
     () =>
@@ -516,7 +533,13 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
 
     onAddCustomEntry(draftEntry);
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2600);
+    if (savedNoticeTimerRef.current !== null) {
+      window.clearTimeout(savedNoticeTimerRef.current);
+    }
+    savedNoticeTimerRef.current = window.setTimeout(() => {
+      savedNoticeTimerRef.current = null;
+      setSavedNotice(false);
+    }, 2600);
   };
 
   const handleLoadDraftIntoEditor = (draft: DharaniEntry, autoPlay = false) => {
@@ -542,13 +565,17 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
     }
 
     if (autoPlay && draft.verses.length > 0) {
-      setTimeout(() => {
+      if (autoPlayTimerRef.current !== null) {
+        window.clearTimeout(autoPlayTimerRef.current);
+      }
+      autoPlayTimerRef.current = window.setTimeout(() => {
+        autoPlayTimerRef.current = null;
         onPlayVerses(draft.verses, 0, false);
       }, 60);
     }
   };
 
-  const handleCopyFormattedSheet = () => {
+  const handleCopyFormattedSheet = async () => {
     if (verseModels.length === 0) return;
     const lines: string[] = [
       `【${compiledEntry.titleZh}】`,
@@ -574,16 +601,39 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
       lines.push('');
     });
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard
-        .writeText(lines.join('\n'))
-        .then(() => {
-          setCopiedSheet(true);
-          setTimeout(() => setCopiedSheet(false), 2200);
-        })
-        .catch(() => {
-          // Ignore clipboard denial cleanly
-        });
+    const text = lines.join('\n');
+    let ok = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopiedSheet(true);
+      if (copiedSheetTimerRef.current !== null) {
+        window.clearTimeout(copiedSheetTimerRef.current);
+      }
+      copiedSheetTimerRef.current = window.setTimeout(() => {
+        copiedSheetTimerRef.current = null;
+        setCopiedSheet(false);
+      }, 2200);
     }
   };
 
@@ -1128,7 +1178,7 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                           {playbackState.currentSyllableInfo.iast}
                         </span>
                         <span className="spotlight-token-chip" style={{ color: 'var(--accent-jade)', fontWeight: 700 }}>
-                          {playbackState.currentSyllableModernZh}
+                          <PhoneticText text={playbackState.currentSyllableModernZh} />
                         </span>
                       </div>
                     </div>
@@ -1354,7 +1404,7 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                             className={`syllable-pill ${syl.weight} ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
                             onClick={() => onPlaySyllable(syl.iast)}
                           >
-                            <span className="syl-meter">{syl.weight === 'guru' ? '—' : '⌣'}</span>
+                            <span className="syl-meter">{syl.weight === 'guru' ? '—' : '⏑'}</span>
                             <span className="syl-iast">{syl.iast}</span>
                             <span className="syl-modern-zh">
                               <PhoneticText text={syl.modernZh} />
@@ -1400,17 +1450,26 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
               </button>
               {onClearAllCustomEntries && (
                 confirmClearAll ? (
-                  <button
-                    type="button"
-                    className="btn-scholarly primary"
-                    onClick={() => {
-                      onClearAllCustomEntries();
-                      setConfirmClearAll(false);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span>确认清空全部？</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn-scholarly primary"
+                      onClick={() => {
+                        onClearAllCustomEntries();
+                        setConfirmClearAll(false);
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      <span>确认清空全部？</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-scholarly"
+                      onClick={() => setConfirmClearAll(false)}
+                    >
+                      <span>取消</span>
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -1479,6 +1538,7 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
                   type="button"
                   onClick={() => onDeleteCustomEntry(ce.id)}
                   title="删除此条本地草稿"
+                  aria-label={`删除本地草稿：${ce.titleZh}`}
                 >
                   <Trash2 size={14} color="var(--text-muted)" />
                 </button>

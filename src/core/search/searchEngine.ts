@@ -181,26 +181,40 @@ function precleanCommon(raw: string, stripTangInlineNotes = true): string {
     .replace(/w/g, 'v')
     .replace(/ee/g, 'i')
     .replace(/oo/g, 'u')
-    .replace(/([a-z])\1+/g, '$1');
+    // Collapse genuine doubled letters (e.g. buddha->budha, sutta->suta) without collapsing degenerate runs like "aaaa..." to "a"
+    .replace(/([a-z])\1+/g, (m, ch: string) => (m.length === 2 ? ch : m));
+}
+
+const DEVANAGARI_SPAN_RE = /[\u0900-\u097F]+/g;
+const SIDDHAM_SPAN_RE = /[\u{11580}-\u{115FF}]+/gu;
+
+function transcodeIndicSpansToIast(input: string): string {
+  let out = input;
+  if (/[\u0900-\u097F]/.test(out)) {
+    out = out.replace(DEVANAGARI_SPAN_RE, (span) => {
+      try {
+        return devanagariToIast(span) || span;
+      } catch {
+        return span;
+      }
+    });
+  }
+  if (/[\u{11580}-\u{115FF}]/u.test(out)) {
+    out = out.replace(SIDDHAM_SPAN_RE, (span) => {
+      try {
+        return siddhamToIast(span) || span;
+      } catch {
+        return span;
+      }
+    });
+  }
+  return out;
 }
 
 function precleanSearchInput(input: string): string {
-  let raw = (input || '').replace(/[₍₎]/g, '');
-  if (/[\u0900-\u097F]/.test(raw)) {
-    try {
-      raw += ' ' + devanagariToIast(raw);
-    } catch {
-      // keep raw
-    }
-  }
-  if (/[\u{11580}-\u{115FF}]/u.test(raw)) {
-    try {
-      raw += ' ' + siddhamToIast(raw);
-    } catch {
-      // keep raw
-    }
-  }
-  return precleanCommon(raw, true);
+  const raw = (input || '').replace(/[₍₎]/g, '');
+  const transcoded = transcodeIndicSpansToIast(raw);
+  return precleanCommon(transcoded, true);
 }
 
 /**
@@ -224,39 +238,97 @@ export function normalizeSearchText(input: string): string {
 /**
  * Tokenizes a user search query BEFORE Han-space collapsing so Google-style multi-keyword
  * queries like "房山石经 大白伞盖" stay 2 distinct AND-tokens ["房山石经", "大白伞盖"]!
+ * For Devanāgarī / Siddhaṃ tokens, produces OR-alternatives `[iastToken, nativeToken]` so
+ * native-script queries match both IAST-indexed entries and native-script entries!
  */
-function parseUserQueryLiteral(trimmed: string): { q: string; tokens: string[] } {
+function parseUserQueryLiteral(trimmed: string): {
+  q: string;
+  tokens: string[];
+  tokenAlts?: string[][];
+} {
+  const hasIndic = /[\u0900-\u097F]/.test(trimmed) || /[\u{11580}-\u{115FF}]/u.test(trimmed);
   const rawParts = trimmed.split(/[\s\u3000]+/).filter(Boolean);
   if (rawParts.length <= 1) {
     const q = normalizeLiteralSearchText(trimmed).replace(/\s+/g, ' ').trim();
-    return { q, tokens: q ? q.split(/\s+/).filter(Boolean) : [] };
+    const tokens = q ? Array.from(new Set(q.split(/\s+/).filter(Boolean))) : [];
+    if (hasIndic && tokens.length > 0) {
+      const nativeNorm = normalizeIndexedLiteralText(trimmed).replace(/\s+/g, ' ').trim();
+      if (nativeNorm && nativeNorm !== q && tokens.length === 1) {
+        return { q, tokens, tokenAlts: [[tokens[0], nativeNorm]] };
+      }
+    }
+    return { q, tokens };
   }
+  const allNormTokens: string[] = [];
   const tokens: string[] = [];
-  for (const part of rawParts) {
-    const normPart = normalizeLiteralSearchText(part).replace(/\s+/g, ' ').trim();
-    if (!normPart) continue;
-    for (const sub of normPart.split(/\s+/)) {
-      if (sub) tokens.push(sub);
+  const seenTokens = new Set<string>();
+  const tokenAlts: string[][] = [];
+  const seenAltKeys = new Set<string>();
+  const partCache = new Map<string, { subs: string[]; partHasIndic: boolean; nativeNorm: string }>();
+  let anyAlt = false;
+
+  for (let pi = 0; pi < rawParts.length; pi++) {
+    const part = rawParts[pi];
+    let parsed = partCache.get(part);
+    if (!parsed) {
+      const normPart = normalizeLiteralSearchText(part).replace(/\s+/g, ' ').trim();
+      const subs = normPart ? normPart.split(/\s+/).filter(Boolean) : [];
+      const partHasIndic = hasIndic && (/[\u0900-\u097F]/.test(part) || /[\u{11580}-\u{115FF}]/u.test(part));
+      const nativeNorm = partHasIndic ? normalizeIndexedLiteralText(part).replace(/\s+/g, ' ').trim() : '';
+      parsed = { subs, partHasIndic, nativeNorm };
+      partCache.set(part, parsed);
+    }
+    const { subs, partHasIndic, nativeNorm } = parsed;
+    for (let si = 0; si < subs.length; si++) {
+      const sub = subs[si];
+      allNormTokens.push(sub);
+      if (!seenTokens.has(sub)) {
+        seenTokens.add(sub);
+        tokens.push(sub);
+      }
+      const alts =
+        partHasIndic && subs.length === 1 && nativeNorm && nativeNorm !== sub
+          ? [sub, nativeNorm]
+          : [sub];
+      if (alts.length > 1) anyAlt = true;
+      const altKey = alts.length > 1 ? `${alts[0]}\0${alts[1]}` : alts[0];
+      if (!seenAltKeys.has(altKey)) {
+        seenAltKeys.add(altKey);
+        tokenAlts.push(alts);
+      }
     }
   }
-  return { q: tokens.join(' '), tokens };
+  return { q: allNormTokens.join(' '), tokens, tokenAlts: anyAlt ? tokenAlts : undefined };
 }
 
 function parseUserQueryPhonetic(trimmed: string): { q: string; tokens: string[] } {
   const rawParts = trimmed.split(/[\s\u3000]+/).filter(Boolean);
   if (rawParts.length <= 1) {
     const q = normalizeSearchText(trimmed).replace(/\s+/g, ' ').trim();
-    return { q, tokens: q ? q.split(/\s+/).filter(Boolean) : [] };
+    return { q, tokens: q ? Array.from(new Set(q.split(/\s+/).filter(Boolean))) : [] };
   }
+  const allNormTokens: string[] = [];
   const tokens: string[] = [];
-  for (const part of rawParts) {
-    const normPart = normalizeSearchText(part).replace(/\s+/g, ' ').trim();
-    if (!normPart) continue;
-    for (const sub of normPart.split(/\s+/)) {
-      if (sub) tokens.push(sub);
+  const seenTokens = new Set<string>();
+  const partCache = new Map<string, string[]>();
+  for (let pi = 0; pi < rawParts.length; pi++) {
+    const part = rawParts[pi];
+    let subs = partCache.get(part);
+    if (!subs) {
+      const normPart = normalizeSearchText(part).replace(/\s+/g, ' ').trim();
+      subs = normPart ? normPart.split(/\s+/).filter(Boolean) : [];
+      partCache.set(part, subs);
+    }
+    for (let si = 0; si < subs.length; si++) {
+      const sub = subs[si];
+      allNormTokens.push(sub);
+      if (!seenTokens.has(sub)) {
+        seenTokens.add(sub);
+        tokens.push(sub);
+      }
     }
   }
-  return { q: tokens.join(' '), tokens };
+  return { q: allNormTokens.join(' '), tokens };
 }
 
 export function relaxedCjkQueries(normQuery: string): string[] {
@@ -284,6 +356,7 @@ interface IndexedLiteralDoc {
   litCore: string;
   litFull: string;
   canonIds: Set<string>;
+  shortCanonAliases: string[];
   hasSubstantiveContent: boolean;
   contentChars: number;
   litVerses?: string[];
@@ -360,6 +433,7 @@ export interface Specialized12DbSearchRecord {
   snippet: string;
   canonicalRefs?: string[];
   normHay: string;
+  litHay?: string;
 }
 
 export interface CloudSearchIndexPayload {
@@ -413,6 +487,25 @@ function getRawVerseTextForIndex(entry: DharaniEntry, v: DharaniEntry['verses'][
   return `${v.iast} ${v.siddhamOriginal || ''} ${v.devanagariOriginal || ''} ${v.diplomaticOriginal || ''} ${classicalStr} ${modernStr} ${v.meaningZh || ''}`;
 }
 
+function deriveShortCanonAliases(canonIds: Set<string>): string[] {
+  const aliases = new Set<string>();
+  for (const cid of canonIds) {
+    const m = cid.match(/^([a-z]{1,2})\d{2,3}n([0-9]+)([a-z]?)$/i);
+    if (!m) continue;
+    const col = m[1].toLowerCase();
+    const padded = m[2];
+    const shortNum = padded.replace(/^0+/, '') || padded;
+    const suf = (m[3] || '').toLowerCase();
+    aliases.add(`${col}${padded}${suf}`);
+    aliases.add(`${col}${shortNum}${suf}`);
+    if (suf) {
+      aliases.add(`${col}${padded}`);
+      aliases.add(`${col}${shortNum}`);
+    }
+  }
+  return Array.from(aliases);
+}
+
 function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const cached = ENTRY_INDEX_CACHE.get(entry);
   if (cached) return cached;
@@ -420,6 +513,9 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const dbId = resolveEntryDatabaseId(entry);
   const dbMeta = getDatabaseMeta(dbId);
   const chineseOnly = isClassicalChineseOnlyEntry(entry);
+
+  const canonIds = extractCanonicalIds(entry.taishoNo, entry.provenance.cbetaId);
+  const shortCanonAliases = deriveShortCanonAliases(canonIds);
 
   const sktTitle = chineseOnly ? '' : entry.titleSanskritIast || '';
   const compactSktTitle =
@@ -430,7 +526,7 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
       ? sktTitle.replace(/\s+/g, '')
       : '';
   const rawTitle = `${entry.titleZh} ${sktTitle} ${compactSktTitle} ${entry.titleEnglish}`;
-  const rawDbAndNo = `${dbMeta.labelZh} ${dbMeta.shortLabelZh} ${entry.taishoNo} ${entry.provenance.cbetaId || ''} ${entry.provenance.gretilFile || ''} ${entry.provenance.databaseId || ''} ${entry.provenance.databaseBadgeZh || ''}`;
+  const rawDbAndNo = `${dbMeta.labelZh} ${dbMeta.shortLabelZh} ${entry.taishoNo} ${entry.provenance.cbetaId || ''} ${shortCanonAliases.join(' ')} ${entry.provenance.gretilFile || ''} ${entry.provenance.databaseId || ''} ${entry.provenance.databaseBadgeZh || ''}`;
   const rawDeity = `${entry.deityZh} ${entry.translatorZh} ${entry.sutraSourceZh}`;
   const rawNotes = `${entry.provenance.manuscriptNotesZh || ''} ${entry.provenance.editionCitation || ''}`;
 
@@ -456,7 +552,6 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const litVerseBlob = verseChunks.length > 0 ? normalizeIndexedLiteralText(verseChunks.join(' ')) : '';
   const litCore = `${litTitle} ${litDbAndNo} ${litDeity} ${litVerseBlob}`;
   const litFull = `${litCore} ${litNotes}`;
-  const canonIds = extractCanonicalIds(entry.taishoNo, entry.provenance.cbetaId);
   const hasSubstantiveContent = entry.verses.length > 0 || contentChars >= 12;
 
   const doc: IndexedLiteralDoc = {
@@ -470,6 +565,7 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
     litCore,
     litFull,
     canonIds,
+    shortCanonAliases,
     hasSubstantiveContent,
     contentChars,
   };
@@ -557,19 +653,107 @@ export function scheduleIdleSearchIndexWarmup(entries: DharaniEntry[]): void {
 }
 
 function tokensOf(q: string): string[] {
-  return q.split(/\s+/).filter(Boolean);
+  const raw = q.split(/\s+/).filter(Boolean);
+  return raw.length <= 1 ? raw : Array.from(new Set(raw));
 }
 
-function matchesHay(hay: string, q: string, tokens: string[]): boolean {
+const DIGIT_BOUNDARY_TOKEN_RE = /^(?:[a-z]{1,3}\d{2,4}[a-z]?|\d{2,4})$/;
+const DIGIT_BOUNDARY_RE_CACHE = new Map<string, RegExp>();
+
+interface TokensScanPlan {
+  orderedTokens: string[];
+  orderedRegexes: Array<RegExp | null> | null;
+  hasDigitBoundary: boolean;
+}
+
+/** Cached per-tokens-array scan & boundary regex plan: computed ONCE per query! */
+const TOKENS_SCAN_PLAN_CACHE = new WeakMap<string[], TokensScanPlan>();
+
+function getDigitBoundaryRegex(tk: string): RegExp {
+  let re = DIGIT_BOUNDARY_RE_CACHE.get(tk);
+  if (!re) {
+    const escaped = tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    re = /^\d+$/.test(tk)
+      ? new RegExp(`(?<![1-9])${escaped}(?![0-9])`)
+      : new RegExp(`(?<![a-z0-9])${escaped}(?![0-9])`);
+    if (DIGIT_BOUNDARY_RE_CACHE.size > 512) DIGIT_BOUNDARY_RE_CACHE.clear();
+    DIGIT_BOUNDARY_RE_CACHE.set(tk, re);
+  }
+  return re;
+}
+
+function getTokensScanPlan(tokens: string[]): TokensScanPlan {
+  let cached = TOKENS_SCAN_PLAN_CACHE.get(tokens);
+  if (cached) return cached;
+  // Scan longest (most selective) tokens first so non-matching haystacks fail on the first check
+  const orderedTokens =
+    tokens.length > 1 ? [...tokens].sort((a, b) => b.length - a.length) : tokens;
+  let hasDigitBoundary = false;
+  let orderedRegexes: Array<RegExp | null> | null = null;
+  for (let i = 0; i < orderedTokens.length; i++) {
+    const tk = orderedTokens[i];
+    if (DIGIT_BOUNDARY_TOKEN_RE.test(tk)) {
+      if (!orderedRegexes) orderedRegexes = new Array<RegExp | null>(orderedTokens.length).fill(null);
+      orderedRegexes[i] = getDigitBoundaryRegex(tk);
+      hasDigitBoundary = true;
+    }
+  }
+  cached = { orderedTokens, orderedRegexes, hasDigitBoundary };
+  TOKENS_SCAN_PLAN_CACHE.set(tokens, cached);
+  return cached;
+}
+
+function tokenMatchesHay(hay: string, tk: string): boolean {
+  if (!tk) return true;
+  if (!hay.includes(tk)) return false;
+  if (DIGIT_BOUNDARY_TOKEN_RE.test(tk)) {
+    return getDigitBoundaryRegex(tk).test(hay);
+  }
+  return true;
+}
+
+function matchesHay(hay: string, q: string, tokens: string[], tokenAlts?: string[][]): boolean {
   if (!q) return true;
-  if (hay.includes(q)) return true;
-  return tokens.length > 1 && tokens.every((tk) => hay.includes(tk));
+  const plan = getTokensScanPlan(tokens);
+  if (tokenAlts && tokenAlts.length > 0) {
+    for (let i = 0; i < tokenAlts.length; i++) {
+      const alts = tokenAlts[i];
+      let matched = false;
+      for (let j = 0; j < alts.length; j++) {
+        const a = alts[j];
+        if (!hay.includes(a)) continue;
+        if (plan.hasDigitBoundary && DIGIT_BOUNDARY_TOKEN_RE.test(a) && !getDigitBoundaryRegex(a).test(hay)) {
+          continue;
+        }
+        matched = true;
+        break;
+      }
+      if (!matched) return false;
+    }
+    return true;
+  }
+  const ordered = plan.orderedTokens;
+  if (ordered.length === 0) return hay.includes(q);
+  const regexes = plan.orderedRegexes;
+  if (!regexes) {
+    for (let i = 0; i < ordered.length; i++) {
+      if (!hay.includes(ordered[i])) return false;
+    }
+    return true;
+  }
+  for (let i = 0; i < ordered.length; i++) {
+    if (!hay.includes(ordered[i])) return false;
+    const re = regexes[i];
+    if (re && !re.test(hay)) return false;
+  }
+  return true;
 }
 
 function taishoLitHay(ts: TaishoMikkyoFileEntry & { litHay?: string }): string {
   if (!ts.litHay) {
+    const shortAlias = ts.id.replace(/^(T)\d{2}n0*/i, '$1').toLowerCase();
     ts.litHay = normalizeLiteralSearchText(
-      `${ts.id} ${ts.titleZh} ${ts.titleTrad} ${ts.translator} ${(ts.blockTitles || []).join(' ')} ${ts.sampleDharanis.join(' ')}`
+      `${ts.id} ${shortAlias} ${ts.titleZh} ${ts.titleTrad} ${ts.translator} ${(ts.blockTitles || []).join(' ')} ${ts.sampleDharanis.join(' ')}`
     );
   }
   return ts.litHay;
@@ -588,6 +772,7 @@ interface ResolvedQueryPlan {
   mode: 'literal' | 'phonetic';
   q: string;
   tokens: string[];
+  tokenAlts?: string[][];
   clusters: CompiledCanonicalCluster[];
   tokenClusters: CompiledCanonicalCluster[][];
   hasTokenClusters: boolean;
@@ -688,8 +873,9 @@ function matchEntryAgainstPlan(
     };
   }
 
-  const directCore = matchesHay(doc.litCore, plan.q, plan.tokens);
-  const directFull = directCore || matchesHay(doc.litFull, plan.q, plan.tokens);
+  const directCore = matchesHay(doc.litCore, plan.q, plan.tokens, plan.tokenAlts);
+  const directFull =
+    directCore || (doc.litNotes ? matchesHay(doc.litFull, plan.q, plan.tokens, plan.tokenAlts) : false);
   const noteOnly = !directCore && directFull;
 
   let clusterTier: 'exact-id' | 'title' | 'deity' | null = null;
@@ -700,7 +886,8 @@ function matchEntryAgainstPlan(
     let bestTokenTier: 'exact-id' | 'title' | 'deity' | null = null;
     for (let ti = 0; ti < plan.tokens.length; ti++) {
       const tk = plan.tokens[ti];
-      const litHit = doc.litCore.includes(tk);
+      const alts = plan.tokenAlts?.[ti];
+      const litHit = alts ? alts.some((a) => tokenMatchesHay(doc.litCore, a)) : tokenMatchesHay(doc.litCore, tk);
       const tClusters = plan.tokenClusters[ti];
       let tier: 'exact-id' | 'title' | 'deity' | null = null;
       if (tClusters && tClusters.length > 0) {
@@ -709,7 +896,8 @@ function matchEntryAgainstPlan(
           bestTokenTier = tier;
         }
       }
-      if (litHit || tier || doc.litNotes.includes(tk)) continue;
+      const noteHit = alts ? alts.some((a) => tokenMatchesHay(doc.litNotes, a)) : tokenMatchesHay(doc.litNotes, tk);
+      if (litHit || tier || noteHit) continue;
       allTokensMatch = false;
       break;
     }
@@ -749,7 +937,11 @@ function matchCanonItemAgainstPlan(
     return { directLiteral: false, clusterTier: null, relaxedStemHit: false, phoneticMatch: true };
   }
 
-  const directLiteral = matchesHay(c.litHay, plan.q, plan.tokens) || c.normId.includes(rawLower);
+  const directLiteral =
+    matchesHay(c.litHay, plan.q, plan.tokens, plan.tokenAlts) ||
+    (rawLower.length <= 16 && DIGIT_BOUNDARY_TOKEN_RE.test(rawLower)
+      ? tokenMatchesHay(c.normId, rawLower)
+      : rawLower.length <= 32 && c.normId.includes(rawLower));
 
   let clusterTier: 'exact-id' | 'title' | null = null;
   if (plan.clusters.length > 0) {
@@ -759,7 +951,8 @@ function matchCanonItemAgainstPlan(
     let bestTokenTier: 'exact-id' | 'title' | null = null;
     for (let ti = 0; ti < plan.tokens.length; ti++) {
       const tk = plan.tokens[ti];
-      const litHit = c.litHay.includes(tk);
+      const alts = plan.tokenAlts?.[ti];
+      const litHit = alts ? alts.some((a) => tokenMatchesHay(c.litHay, a)) : tokenMatchesHay(c.litHay, tk);
       const tClusters = plan.tokenClusters[ti];
       let tier: 'exact-id' | 'title' | null = null;
       if (tClusters && tClusters.length > 0) {
@@ -797,7 +990,7 @@ function matchTaishoAgainstPlan(
     return matchesHay(taishoPhonHay(ts), plan.q, plan.tokens);
   }
   const litH = taishoLitHay(ts);
-  if (matchesHay(litH, plan.q, plan.tokens)) return true;
+  if (matchesHay(litH, plan.q, plan.tokens, plan.tokenAlts)) return true;
   if (plan.clusters.length > 0) {
     const normId = ts.id.toLowerCase();
     const litTitle = normalizeLiteralSearchText(`${ts.titleZh} ${ts.titleTrad || ''}`);
@@ -878,7 +1071,7 @@ function resolveQueryPlan(
   const trimmed = rawQuery.trim();
   if (!trimmed) return EMPTY_QUERY_PLAN;
 
-  const { q: litQ, tokens: litTokens } = parseUserQueryLiteral(trimmed);
+  const { q: litQ, tokens: litTokens, tokenAlts: litTokenAlts } = parseUserQueryLiteral(trimmed);
   if (!litQ) return EMPTY_QUERY_PLAN;
 
   // 1. Check canonical sutra / dhāraṇī concordance clusters (O(1) lookup)
@@ -895,6 +1088,7 @@ function resolveQueryPlan(
       mode: 'literal',
       q: litQ,
       tokens: litTokens,
+      tokenAlts: litTokenAlts,
       clusters,
       tokenClusters: [],
       hasTokenClusters: false,
@@ -912,6 +1106,7 @@ function resolveQueryPlan(
       mode: 'literal',
       q: litQ,
       tokens: litTokens,
+      tokenAlts: litTokenAlts,
       clusters: [],
       tokenClusters,
       hasTokenClusters: true,
@@ -930,22 +1125,25 @@ function resolveQueryPlan(
 
   for (let i = 0; i < entries.length; i++) {
     const doc = getIndexedEntryDoc(entries[i]);
-    if (matchesHay(doc.litCore, litQ, litTokens)) {
+    if (matchesHay(doc.litCore, litQ, litTokens, litTokenAlts)) {
       anySubstantiveHit = true;
-      if (matchesHay(doc.litTitle, litQ, litTokens) || matchesHay(doc.litDbAndNo, litQ, litTokens)) {
+      if (
+        matchesHay(doc.litTitle, litQ, litTokens, litTokenAlts) ||
+        matchesHay(doc.litDbAndNo, litQ, litTokens, litTokenAlts)
+      ) {
         substantiveTitleHits++;
         if (substantiveTitleHits >= 3) break;
       }
-    } else if (!anyNoteOnlyHit && matchesHay(doc.litNotes, litQ, litTokens)) {
+    } else if (!anyNoteOnlyHit && matchesHay(doc.litNotes, litQ, litTokens, litTokenAlts)) {
       anyNoteOnlyHit = true;
     }
   }
 
   if (substantiveTitleHits < 3) {
     for (let i = 0; i < canonList.length; i++) {
-      if (matchesHay(canonList[i].litHay, litQ, litTokens)) {
+      if (matchesHay(canonList[i].litHay, litQ, litTokens, litTokenAlts)) {
         anySubstantiveHit = true;
-        if (matchesHay(canonList[i].litTitle, litQ, litTokens)) {
+        if (matchesHay(canonList[i].litTitle, litQ, litTokens, litTokenAlts)) {
           substantiveTitleHits++;
           if (substantiveTitleHits >= 3) break;
         }
@@ -955,7 +1153,7 @@ function resolveQueryPlan(
 
   if (!anySubstantiveHit) {
     for (let i = 0; i < loadedTaishoIndex.length; i++) {
-      if (matchesHay(taishoLitHay(loadedTaishoIndex[i]), litQ, litTokens)) {
+      if (matchesHay(taishoLitHay(loadedTaishoIndex[i]), litQ, litTokens, litTokenAlts)) {
         anySubstantiveHit = true;
         break;
       }
@@ -996,6 +1194,7 @@ function resolveQueryPlan(
           mode: 'literal',
           q: litQ,
           tokens: litTokens,
+          tokenAlts: litTokenAlts,
           clusters: [],
           tokenClusters: [],
           hasTokenClusters: false,
@@ -1013,6 +1212,7 @@ function resolveQueryPlan(
       mode: 'literal',
       q: litQ,
       tokens: litTokens,
+      tokenAlts: litTokenAlts,
       clusters: [],
       tokenClusters: [],
       hasTokenClusters: false,
@@ -1398,13 +1598,14 @@ export function searchAllByDatabase(
     const dbHay = plan.mode === 'literal' ? doc.litDbAndNo : ensurePhonDoc(entry, doc).phonDbAndNo;
     const deityHay = plan.mode === 'literal' ? doc.litDeity : ensurePhonDoc(entry, doc).phonDeity;
 
-    const titleMatch = matchesHay(titleHay, q, tokens);
-    const dbMatch = matchesHay(dbHay, q, tokens);
-    const deityMatch = deityHay.includes(q);
+    const titleMatch = matchesHay(titleHay, q, tokens, plan.tokenAlts);
+    const dbMatch = matchesHay(dbHay, q, tokens, plan.tokenAlts);
+    const deityMatch = matchesHay(deityHay, q, tokens, plan.tokenAlts);
     const codeNorm = (entry.taishoNo || '').toLowerCase();
     const exactCodeMatch =
       codeNorm === rawLower ||
-      (entry.provenance.cbetaId && entry.provenance.cbetaId.toLowerCase() === rawLower);
+      (entry.provenance.cbetaId && entry.provenance.cbetaId.toLowerCase() === rawLower) ||
+      doc.shortCanonAliases.includes(rawLower);
 
     const kind = classifyDharaniEntryKind(entry);
     let score = 20;
@@ -1413,7 +1614,7 @@ export function searchAllByDatabase(
       score = doc.hasSubstantiveContent ? 16 : 8;
     } else {
       const directMultiTokenDbTitle =
-        tokens.length > 1 && !titleMatch && matchesHay(`${dbHay} ${titleHay}`, q, tokens);
+        tokens.length > 1 && !titleMatch && matchesHay(`${dbHay} ${titleHay}`, q, tokens, plan.tokenAlts);
       const hasDirectTitle = titleMatch || directMultiTokenDbTitle;
 
       if (exactCodeMatch) score += 220;
@@ -1453,14 +1654,14 @@ export function searchAllByDatabase(
 
     const verseBlobHit =
       plan.mode === 'literal'
-        ? matchesHay(doc.litVerseBlob, q, tokens)
+        ? matchesHay(doc.litVerseBlob, q, tokens, plan.tokenAlts)
         : match.phoneticMatch;
 
     if (verseBlobHit && entry.verses.length > 0) {
       const versesHay =
         plan.mode === 'literal' ? ensureLitVerses(entry, doc) : ensurePhonVerses(entry, doc);
       for (let vi = 0; vi < versesHay.length; vi++) {
-        if (matchesHay(versesHay[vi], q, tokens)) {
+        if (matchesHay(versesHay[vi], q, tokens, plan.tokenAlts)) {
           hitCount += 1;
           if (matchedVerseIndex === undefined) matchedVerseIndex = vi;
           if (matchedSnippets.length < 2) {
@@ -1840,12 +2041,18 @@ export function getSearchSuggestions(
       const dbHay = plan.mode === 'literal' ? doc.litDbAndNo : ensurePhonDoc(entry, doc).phonDbAndNo;
       const deityHay = plan.mode === 'literal' ? doc.litDeity : ensurePhonDoc(entry, doc).phonDeity;
 
-      const titleMatch = matchesHay(titleHay, q, tokens);
-      const dbOrNoMatch = matchesHay(dbHay, q, tokens);
-      const deityMatch = deityHay.includes(q);
+      const titleMatch = matchesHay(titleHay, q, tokens, plan.tokenAlts);
+      const dbOrNoMatch = matchesHay(dbHay, q, tokens, plan.tokenAlts);
+      const deityMatch = matchesHay(deityHay, q, tokens, plan.tokenAlts);
+      const codeNorm = (entry.taishoNo || '').toLowerCase();
+      const exactCodeMatch =
+        codeNorm === rawLower ||
+        (entry.provenance.cbetaId && entry.provenance.cbetaId.toLowerCase() === rawLower) ||
+        doc.shortCanonAliases.includes(rawLower);
       if (
         scope === 'sutra-title' &&
         !titleMatch &&
+        !exactCodeMatch &&
         match.clusterTier !== 'exact-id' &&
         match.clusterTier !== 'title' &&
         match.relaxedStemHit !== 'title'
@@ -1861,7 +2068,7 @@ export function getSearchSuggestions(
         !match.relaxedStemHit &&
         !match.noteOnly &&
         entry.verses.length > 0 &&
-        (plan.mode === 'literal' ? matchesHay(doc.litVerseBlob, q, tokens) : true);
+        (plan.mode === 'literal' ? matchesHay(doc.litVerseBlob, q, tokens, plan.tokenAlts) : true);
 
       const kind = classifyDharaniEntryKind(entry);
       let score = 20;
@@ -1869,9 +2076,10 @@ export function getSearchSuggestions(
         score = doc.hasSubstantiveContent ? 14 : 6;
       } else {
         const directMultiTokenDbTitle =
-          tokens.length > 1 && !titleMatch && matchesHay(`${dbHay} ${titleHay}`, q, tokens);
+          tokens.length > 1 && !titleMatch && matchesHay(`${dbHay} ${titleHay}`, q, tokens, plan.tokenAlts);
         const hasDirectTitle = titleMatch || directMultiTokenDbTitle;
 
+        if (exactCodeMatch) score += 200;
         if (titleHay === q) score += 165;
         else if (titleHay.startsWith(q)) score += 125;
         else if (titleHay.includes(q)) score += 96;
@@ -1906,16 +2114,19 @@ export function getSearchSuggestions(
       }
 
       const weakNoteOnly = match.noteOnly && !match.clusterTier && !match.relaxedStemHit;
+      // Deprioritize empty-verse iconography/catalog pointers (e.g. SAT-Zuzō / Hōbōgirin) behind real verse-bearing dhāraṇīs
+      const emptyVersePointer =
+        entry.verses.length === 0 && !exactCodeMatch && match.clusterTier !== 'exact-id';
       unifiedScored.push({
-        score,
+        score: emptyVersePointer ? score - 25 : score,
         codeId: entry.taishoNo || entry.id,
-        tier: weakNoteOnly ? 2 : 0,
+        tier: weakNoteOnly ? 2 : emptyVersePointer ? 1 : 0,
         build: () => {
           let matchedVerse: DharaniEntry['verses'][number] | undefined;
           if (verseBlobHit) {
             const versesHay =
               plan.mode === 'literal' ? ensureLitVerses(entry, doc) : ensurePhonVerses(entry, doc);
-            const vIdx = versesHay.findIndex((vStr) => matchesHay(vStr, q, tokens));
+            const vIdx = versesHay.findIndex((vStr) => matchesHay(vStr, q, tokens, plan.tokenAlts));
             if (vIdx >= 0) matchedVerse = entry.verses[vIdx];
           }
           return toCanonSuggestionItem(entry, matchedVerse);
@@ -1986,12 +2197,19 @@ export function getSearchSuggestions(
   // 3. Specialized 12DB records (only if room remains)
   if (results.length < limit && (scope === 'all' || scope === 'dharani' || scope === 'dharani-sanskrit')) {
     const existingTitles = new Set(results.map((r) => normalizeLiteralSearchText(r.titleZh)));
+    const specPhonFallback = plan.mode === 'literal' ? parseUserQueryPhonetic(trimmed) : null;
     let added12Db = 0;
     for (const hit of loadedSpecialized12DbRecords) {
       if (results.length >= limit || added12Db >= 3) break;
       if (hit.dbId === 'baseline') continue;
       if (scope === 'dharani-sanskrit' && !hit.sanskritIast) continue;
-      if (!matchesHay(hit.normHay, q, tokens)) continue;
+      const specHit =
+        plan.mode === 'literal'
+          ? hit.litHay
+            ? matchesHay(hit.litHay, q, tokens, plan.tokenAlts)
+            : Boolean(specPhonFallback?.q && matchesHay(hit.normHay, specPhonFallback.q, specPhonFallback.tokens))
+          : matchesHay(hit.normHay, q, tokens);
+      if (!specHit) continue;
 
       const normHitTitle = normalizeLiteralSearchText(hit.title);
       if (existingTitles.has(normHitTitle)) continue;

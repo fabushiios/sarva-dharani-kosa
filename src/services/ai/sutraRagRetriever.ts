@@ -67,8 +67,9 @@ export function extractRagSubQueries(userQuestion: string): string[] {
     candidates.push(m[1].trim());
   }
 
-  // 2. Canonical IDs (T08n0235, F28n1071, Toh 597, DB1..DB12, MS-ADD-1346)
-  const idRe = /\b(?:[TXJFABCDGKLMNPSUZW]{1,2}\d{2,3}n\d{4}[a-z]?|Toh[- ]?\d+|DB\d{1,2}|MS[- ]?ADD[- ]?\d+)\b/gi;
+  // 2. Canonical IDs (T08n0235, F28n1071, Toh 597, DB1..DB30, MS-ADD-1346, Pt_0366, IOL_Tib_J_321, K0321, DN32/MN/SN/AN/KP/Snp)
+  const idRe =
+    /\b(?:[TXJFABCDGKLMNPSUZW]{1,2}\d{2,3}n\d{4}[a-z]?|Toh[- ]?\d+|DB\d{1,2}|MS[- ]?ADD[- ]?\d+|Pt[_ -]?\d+|IOL[_ ]?Tib[_ ]?J[_ ]?\d+|K\d{4}[a-z]?|CKM[_ ]?\d+|MW\d+|SF\d+|(?:DN|MN|SN|AN|KP|Snp)\d+(?:\.\d+)?)\b/gi;
   while ((m = idRe.exec(raw)) !== null) {
     candidates.push(m[0].trim());
   }
@@ -314,15 +315,23 @@ export async function retrieveWebsiteCorpusForQa(
           candidateCanonItems.push({ item: ch });
         }
       }
-      if (sq.length >= 2 && candidateCanonItems.length < 4) {
-        const bodyHits = await searchCanonFullText(sq, canonCatalog, 3).catch(() => []);
+      if (candidateCanonItems.length >= 4) break;
+    }
+
+    if (candidateCanonItems.length < 4) {
+      const bodyQueries = subQueries.filter((sq) => sq.length >= 2).slice(0, 4);
+      const bodyHitLists = await Promise.all(
+        bodyQueries.map((sq) => searchCanonFullText(sq, canonCatalog, 3).catch(() => []))
+      );
+      for (const bodyHits of bodyHitLists) {
         for (const bh of bodyHits) {
           if (!candidateCanonItems.some((x) => x.item.id === bh.item.id)) {
             candidateCanonItems.push({ item: bh.item, bucketSnippet: bh.snippet });
           }
+          if (candidateCanonItems.length >= 4) break;
         }
+        if (candidateCanonItems.length >= 4) break;
       }
-      if (candidateCanonItems.length >= 4) break;
     }
 
     const topCanon = candidateCanonItems.slice(0, 3);

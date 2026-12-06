@@ -151,24 +151,32 @@ _IAST_FOLD_TRANS = str.maketrans({
 
 _MANUSCRIPT_REPEAT2_RE = re.compile(
     r"(?<![A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff-])"
-    r"([A-Za-z\u00c0-\u024f\u1e00-\u1eff][A-Za-z\u00c0-\u024f\u1e00-\u1eff-]*)\s+2"
+    r"([A-Za-z\u00c0-\u024f\u1e00-\u1eff][A-Za-z\u00c0-\u024f\u1e00-\u1eff-]*)\s*2"
     r"(?![A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff-])"
+)
+_MANUSCRIPT_REPEAT2_JOINED_RE = re.compile(
+    r"(?<![A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff-])"
+    r"([A-Za-z\u00c0-\u024f\u1e00-\u1eff]{2,})\s+2(?=[A-Za-z\u00c0-\u024f\u1e00-\u1eff])"
 )
 
 
 def normalize_iast(text: str) -> str:
     """Normalize IAST text to NFC, fold non-standard macrons/candrabindu/dashes, unify anusvāra (`ṁ`→`ṃ`), expand manuscript `2` repeats, and strip noise."""
     s = unicodedata.normalize("NFC", text or "")
-    s = re.sub(r"[mMnN]\u0310", "ṃ", s)
-    s = s.replace("\u0310", "ṃ")
+    if "\u0310" in s:
+        s = re.sub(r"[mMnN]\u0310", "ṃ", s)
+        s = s.replace("\u0310", "ṃ")
     s = s.translate(_IAST_FOLD_TRANS)
     s = _NOISE_STRIP_RE.sub("", s)
     # Replace pipe/danda verse separators cleanly with single spaces
     s = _PUNCT_CLEAN_RE.sub(" ", s)
     s = re.sub(r"[,;:.!?()\[\]{}]+", " ", s)
-    s = re.sub(r"(?:^|\s)-+|-+(?=\s|$)", " ", s)
-    # Expand Nepalese/Sanskrit manuscript repetition shorthand (e.g. `muni 2` -> `muni muni`, `phaṭ 2` -> `phaṭ phaṭ`)
-    s = _MANUSCRIPT_REPEAT2_RE.sub(r"\1 \1", s)
+    if "-" in s:
+        s = re.sub(r"(?:^|\s)-+|-+(?=\s|$)", " ", s)
+    # Expand Nepalese/Sanskrit manuscript repetition shorthand (`muni 2`, `ciṭi2`, `muci 2s`)
+    if "2" in s:
+        s = _MANUSCRIPT_REPEAT2_RE.sub(r"\1 \1", s)
+        s = _MANUSCRIPT_REPEAT2_JOINED_RE.sub(r"\1 \1 ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -328,7 +336,7 @@ _BRAHMIC_TABLES: dict[str, dict[str, Any]] = {
         },
     },
     "ta": {
-        "om": "ஓம்", "virama": "்", "anusvara": "ம்", "visarga": "ஹ",
+        "om": "ஓம்", "virama": "்", "anusvara": "ம்", "visarga": "ஃ",
         "indep": {"a": "அ", "ā": "ஆ", "i": "இ", "ī": "ஈ", "u": "உ", "ū": "ஊ", "ṛ": "ரு", "ṝ": "ரூ", "ḷ": "லு", "ḹ": "லூ", "e": "ஏ", "ai": "ஐ", "o": "ஓ", "au": "ஔ"},
         "matra": {"a": "", "ā": "ா", "i": "ி", "ī": "ீ", "u": "ு", "ū": "ூ", "ṛ": "்ரு", "ṝ": "்ரூ", "ḷ": "்லு", "ḹ": "்லூ", "e": "ே", "ai": "ை", "o": "ோ", "au": "ௌ"},
         "cons": {
@@ -450,7 +458,10 @@ def _render_brahmic(iast: str, table_key: str) -> str:
                 buf.append(tb["anusvara"])
                 i += 1
             elif t == "ḥ":
-                buf.append(tb["visarga"])
+                if table_key in ("th", "lo") and i > 0 and toks[i - 1] in _VOWEL_SET and toks[i - 1] != "a":
+                    buf.append("ห์" if table_key == "th" else "ຫ໌")
+                else:
+                    buf.append(tb["visarga"])
                 i += 1
             else:
                 buf.append(t)
@@ -880,7 +891,7 @@ _AR_BASE: dict[str, str] = {
     "e": "ي", "ai": "اي", "o": "و", "au": "او",
     "k": "ك", "kh": "كه", "g": "غ", "gh": "غه", "ṅ": "نغ", "c": "تش", "ch": "تشه", "j": "ج", "jh": "جه", "ñ": "ني",
     "ṭ": "ط", "ṭh": "طه", "ḍ": "ض", "ḍh": "ضه", "ṇ": "ن", "t": "ت", "th": "ته", "d": "د", "dh": "ده", "n": "ن",
-    "p": "ب", "ph": "به", "b": "ب", "bh": "به", "m": "م", "y": "ي", "r": "ر", "l": "ل", "v": "ف",
+    "p": "ب", "ph": "به", "b": "ب", "bh": "به", "m": "م", "y": "ي", "r": "ر", "l": "ل", "v": "و",
     "ś": "ش", "ṣ": "ش", "s": "س", "h": "ه", "ṃ": "م", "ḥ": "ه",
 }
 
@@ -996,18 +1007,18 @@ def iast_to_arabic(iast: str) -> str:
 # ==============================================================================
 
 _LATIN_RULES: dict[str, dict[str, str]] = {
-    "en": {"ā": "aa", "ī": "ee", "ū": "oo", "au": "ow", "c": "ch", "ch": "chh", "ph": "p-h", "th": "t-h", "ś": "sh", "ṣ": "sh", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "t-h", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "ree", "ḷ": "li", "ḹ": "lee", "ṃ": "m", "ḥ": "h"},
-    "fr": {"ā": "â", "ī": "î", "ū": "ou", "u": "ou", "c": "tch", "ch": "tch", "j": "dj", "ś": "ch", "ṣ": "ch", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rî", "ḷ": "li", "ḹ": "lî", "ṃ": "m", "ḥ": "h"},
-    "de": {"ā": "aa", "ī": "ie", "ū": "uh", "c": "tsch", "ch": "tsch", "j": "dsch", "ś": "sch", "ṣ": "sch", "y": "j", "v": "w", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rie", "ḷ": "li", "ḹ": "lie", "ṃ": "m", "ḥ": "h"},
-    "es": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ch", "ch": "ch", "j": "y", "ś": "sh", "ṣ": "sh", "ñ": "ñ", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
-    "pt": {"ā": "á", "ī": "í", "ū": "ú", "c": "tch", "ch": "tch", "ś": "x", "ṣ": "x", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rí", "ḷ": "li", "ḹ": "lí", "ṃ": "m", "ḥ": "h"},
-    "it": {"ā": "aa", "ī": "ii", "ū": "uu", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
-    "pl": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "cz", "ch": "cz", "j": "dż", "ś": "sz", "ṣ": "sz", "y": "j", "v": "w", "ñ": "ń", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
-    "tr": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ç", "ch": "ç", "j": "c", "ś": "ş", "ṣ": "ş", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
-    "nl": {"ā": "aa", "ī": "ie", "ū": "oe", "u": "oe", "c": "tsj", "ch": "tsj", "j": "dzj", "ś": "sj", "ṣ": "sj", "y": "j", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rie", "ḷ": "li", "ḹ": "lie", "ṃ": "m", "ḥ": "h"},
-    "id": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
-    "ms": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
-    "vi": {"ā": "a", "ī": "i", "ū": "u", "c": "ch", "j": "gi", "ś": "x", "ṣ": "s", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "đ", "ḍh": "đh", "ṇ": "n", "ṛ": "ri", "ṝ": "ri", "ḷ": "li", "ḹ": "li", "ṃ": "m", "ḥ": "h"},
+    "en": {"ā": "aa", "ī": "ee", "ū": "oo", "au": "ow", "c": "ch", "ch": "chh", "jh": "jh", "ph": "p-h", "th": "t-h", "ś": "sh", "ṣ": "sh", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "t-h", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "ree", "ḷ": "li", "ḹ": "lee", "ṃ": "m", "ḥ": "h"},
+    "fr": {"ā": "â", "ī": "î", "ū": "ou", "u": "ou", "c": "tch", "ch": "tch", "j": "dj", "jh": "djh", "ś": "ch", "ṣ": "ch", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rî", "ḷ": "li", "ḹ": "lî", "ṃ": "m", "ḥ": "h"},
+    "de": {"ā": "aa", "ī": "ie", "ū": "uh", "c": "tsch", "ch": "tsch", "j": "dsch", "jh": "dschh", "ś": "sch", "ṣ": "sch", "y": "j", "v": "w", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rie", "ḷ": "li", "ḹ": "lie", "ṃ": "m", "ḥ": "h"},
+    "es": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ch", "ch": "ch", "j": "y", "jh": "yh", "ś": "sh", "ṣ": "sh", "ñ": "ñ", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "pt": {"ā": "á", "ī": "í", "ū": "ú", "c": "tch", "ch": "tch", "jh": "jh", "ś": "x", "ṣ": "x", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rí", "ḷ": "li", "ḹ": "lí", "ṃ": "m", "ḥ": "h"},
+    "it": {"ā": "aa", "ī": "ii", "ū": "uu", "jh": "jh", "ñ": "gn", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "pl": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "cz", "ch": "cz", "j": "dż", "jh": "dżh", "ś": "sz", "ṣ": "sz", "y": "j", "v": "w", "ñ": "ń", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "tr": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "ç", "ch": "ç", "j": "c", "jh": "ch", "ś": "ş", "ṣ": "ş", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "nl": {"ā": "aa", "ī": "ie", "ū": "oe", "u": "oe", "c": "tsj", "ch": "tsj", "j": "dzj", "jh": "dzjh", "ś": "sj", "ṣ": "sj", "y": "j", "ñ": "nj", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rie", "ḷ": "li", "ḹ": "lie", "ṃ": "m", "ḥ": "h"},
+    "id": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "jh": "jh", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "ms": {"ā": "aa", "ī": "ii", "ū": "uu", "c": "c", "j": "j", "jh": "jh", "ś": "sy", "ṣ": "sy", "ñ": "ny", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṇ": "n", "ṛ": "ri", "ṝ": "rii", "ḷ": "li", "ḹ": "lii", "ṃ": "m", "ḥ": "h"},
+    "vi": {"ā": "a", "ī": "i", "ū": "u", "c": "ch", "j": "gi", "jh": "gih", "ś": "x", "ṣ": "s", "ñ": "nh", "ṅ": "ng", "ṭ": "t", "ṭh": "th", "ḍ": "đ", "ḍh": "đh", "ṇ": "n", "ṛ": "ri", "ṝ": "ri", "ḷ": "li", "ḹ": "li", "ṃ": "m", "ḥ": "h"},
 }
 
 
@@ -1039,6 +1050,15 @@ def _render_latin_approx(norm_iast: str, lang: str) -> str:
                     buf.append("sci" if back_v else ("sc" if front_v else "sh"))
                 else:
                     buf.append(mp.get(t, t))
+            elif lang == "vi" and t in ("j", "jh"):
+                # Context-sensitive Vietnamese j/jh: avoid spurious extra `i` in `vajra` -> `vadra`, `jvāla` -> `dvala`, `jina` -> `gina`
+                asp = "h" if t == "jh" else ""
+                if nxt in ("i", "ī"):
+                    buf.append("g" + asp)
+                elif nxt in _VOWEL_SET:
+                    buf.append("gi" + asp)
+                else:
+                    buf.append("d" + asp)
             else:
                 buf.append(mp.get(t, t))
         words.append("".join(buf))
@@ -1055,10 +1075,10 @@ _ZH_SYLL: dict[str, str] = {
     "ca": "查", "cā": "查", "ci": "奇", "cu": "出", "ce": "切", "co": "乔", "cai": "才", "cau": "超", "cṛ": "奇里",
     "ja": "佳", "jā": "佳", "ji": "吉", "ju": "朱", "je": "杰", "jo": "乔", "jai": "杰", "jau": "焦", "jṛ": "吉里",
     "ña": "尼亚", "ñā": "尼亚", "ñi": "尼", "ñu": "纽", "ñe": "涅", "ño": "纽", "ñai": "乃", "ñau": "闹",
-    "ta": "达", "tā": "达", "ti": "迪", "tī": "迪", "tu": "度", "te": "爹", "to": "多", "tai": "泰", "tau": "陶", "tṛ": "特里",
+    "ta": "达", "tā": "达", "ti": "迪", "tī": "迪", "tu": "度", "te": "迭", "to": "多", "tai": "泰", "tau": "陶", "tṛ": "特里",
     "tha": "他", "thā": "他", "thi": "提", "thu": "图", "the": "太", "tho": "托", "thai": "泰", "thau": "陶",
-    "da": "达", "dā": "达", "di": "迪", "du": "度", "de": "爹", "do": "多", "dai": "代", "dau": "道", "dṛ": "德里",
-    "dha": "达", "dhā": "达", "dhi": "迪", "dhu": "度", "dhe": "爹", "dho": "多", "dhai": "代", "dhau": "道",
+    "da": "达", "dā": "达", "di": "迪", "du": "度", "de": "德", "do": "多", "dai": "代", "dau": "道", "dṛ": "德里",
+    "dha": "达", "dhā": "达", "dhi": "迪", "dhu": "度", "dhe": "德", "dho": "多", "dhai": "代", "dhau": "道",
     "na": "那", "nā": "那", "ni": "尼", "nī": "尼", "nu": "努", "ne": "内", "no": "诺", "nai": "乃", "nau": "脑", "nṛ": "尼里",
     "pa": "巴", "pā": "巴", "pi": "比", "pu": "布", "pe": "贝", "po": "波", "pai": "派", "pau": "保", "pṛ": "普里",
     "pha": "帕", "phā": "帕", "phi": "皮", "phu": "普", "phe": "佩", "pho": "颇", "phai": "派", "phau": "泡",
@@ -1370,29 +1390,57 @@ def _split_curated_sub_mantras(iast: str, zh: str) -> list[tuple[str, str]]:
 
 _BOILERPLATE_PREFIX_ZH_RE = re.compile(
     r"^(?:"
-    r"(?:南無|曩無|那無|南莫|曩莫)?(?:三滿多|三曼多|薩嚩|薩婆)?(?:沒陀|佛陀|勃陀|怛他孽多|嚩日羅|金剛)(?:(?:冒|冐)地薩怛嚩|菩提薩埵)?(?:南|喃|赧|拿|拏|𧹞|藥)?"
-    r"|(?:南無|曩無|那無)(?:喝羅怛那哆羅夜耶|羅怛曩怛羅夜耶|佛陀耶南無達摩耶南無僧伽耶|阿利耶嚩盧枳帝爍波羅耶)"
-    r"|(?:怛姪他|怛你也他|怛地耶他|唵)"
+    r"(?:南無|曩無|那無|南莫|曩莫)?(?:三滿多|三曼多|三漫多|薩嚩|薩婆)?(?:沒陀|佛陀|勃陀|菩陀|怛他孽多|嚩日羅|金剛)(?:(?:冒|冐)地薩怛嚩|菩提薩埵)?(?:南|喃|赧|拿|拏|𧹞|藥)?(?:阿鉢羅底訶多舍娑那南)?"
+    r"|(?:南無|曩無|那無)(?:喝羅怛那哆羅夜耶|羅怛曩怛羅耶耶|羅怛曩怛羅夜耶|佛陀耶南無達摩耶南無僧伽耶|阿利耶嚩盧枳帝爍波羅耶)"
+    r"|(?:怛姪他|怛尼耶他|怛你也他|怛地耶他|但姪他|唵)"
     r")+"
 )
+_TADYATHA_SPLIT_ZH_RE = re.compile(r"(?:怛姪他|怛尼耶他|怛你也他|怛地耶他|但姪他)")
 _BOILERPLATE_SUFFIX_ZH_RE = re.compile(
     r"(?:娑嚩訶|娑婆訶|莎嚩訶|莎訶|娑訶|吽泮吒|吽|泮吒)+$"
 )
+_ZH_STARTS_NAMO_RE = re.compile(r"^(?:南無|曩無|那無)")
+_ZH_STARTS_SAMANTA_RE = re.compile(r"^(?:南無|曩無|那無)?(?:三滿多|三曼多|三漫多)")
+_ZH_ENDS_SVAHA_RE = re.compile(r"(?:娑嚩訶|娑婆訶|莎嚩訶|莎訶|娑訶)$")
+_IAST_HAS_NAMO_HEAD_RE = re.compile(r"^(?:namo|namaḥ|namas|nama\b)", re.I)
+_IAST_HAS_SAMANTA_RE = re.compile(r"samanta", re.I)
+_IAST_HAS_SVAHA_RE = re.compile(r"sv[āa]\s*h[āa]", re.I)
+
+
+def _has_dharani_formula_mismatch(zh_fold: str, cand_iast: str) -> bool:
+    """Reject candidate Sanskrit IAST that contradicts explicit opening/closing formulas in the Chinese source."""
+    if not zh_fold or not cand_iast:
+        return False
+    iast_s = cand_iast.strip()
+    if _ZH_STARTS_SAMANTA_RE.search(zh_fold) and not _IAST_HAS_SAMANTA_RE.search(iast_s[:48]):
+        return True
+    if _ZH_STARTS_NAMO_RE.search(zh_fold) and not _IAST_HAS_NAMO_HEAD_RE.search(iast_s[:16]):
+        return True
+    if _ZH_ENDS_SVAHA_RE.search(zh_fold) and not _IAST_HAS_SVAHA_RE.search(iast_s[-24:]):
+        return True
+    return False
 
 
 def _strip_boilerplate_mantra_zh(zh_fold: str) -> str:
-    """Strip common opening salutations and closing svāhā/hūṃ/phaṭ formulas to isolate mantra core."""
+    """Strip common opening salutations and closing svāhā/hūṃ/phaṭ formulas without erasing bīja-only cores."""
     s = _BOILERPLATE_PREFIX_ZH_RE.sub("", zh_fold or "")
-    s = _BOILERPLATE_SUFFIX_ZH_RE.sub("", s)
-    return s
+    m_tad = _TADYATHA_SPLIT_ZH_RE.search(s)
+    if m_tad and m_tad.end() <= int(len(s) * 0.85) and (len(s) - m_tad.end()) >= 4:
+        s = s[m_tad.end() :]
+    if not s:
+        return ""
+    s_nosuf = _BOILERPLATE_SUFFIX_ZH_RE.sub("", s)
+    # Never erase the entire remaining mantra core (e.g. seed-syllable `吽吽` in `namaḥ samantabuddhānāṃ hūṃ hūṃ`)!
+    return s_nosuf if s_nosuf else s
 
 
 def _is_boilerplate_salutation_only(zh_fold: str) -> bool:
     """Return True if a single-verse entry consists solely of a generic opening salutation."""
     if not zh_fold:
         return True
-    core = _strip_boilerplate_mantra_zh(zh_fold)
-    return len(core) < 3
+    s = _BOILERPLATE_PREFIX_ZH_RE.sub("", zh_fold)
+    s = _BOILERPLATE_SUFFIX_ZH_RE.sub("", s)
+    return len(s) < 3
 
 
 def _unescape_ts_single_quoted(raw: str) -> str:
@@ -1717,6 +1765,8 @@ def _match_dharani_scored(
             bi_j = _bigram_jaccard(p_bg, c_zh_bg)
             if ratio < 0.45:
                 continue
+            if _has_dharani_formula_mismatch(p_fold, c.get("iast", "")):
+                continue
             accepted = (
                 bi_j >= 0.18
                 or (p_len <= 18 and bi_j >= 0.14 and ratio >= 0.75)
@@ -1724,24 +1774,28 @@ def _match_dharani_scored(
             )
             if not accepted:
                 continue
-            # On multi-mantra sutras (e.g. T18n0850 Twelve Devas), when a long boilerplate salutation/suffix
-            # (>=6 chars, e.g. `曩莫三滿多沒馱喃...娑嚩賀`) was stripped, verify the actual mantra core too!
-            if unique_d > 1 and len(p_core) >= 1 and (len(p_fold) - len(p_core)) >= 6:
+            # On multi-mantra sutras (e.g. T18n0850 Twelve Devas, T19n0953, T20n1069), when a long boilerplate
+            # salutation/suffix (>=6 chars) was stripped, strictly verify the actual mantra core too!
+            if unique_d > 1 and (len(p_fold) - len(p_core)) >= 6:
                 c_core = c.get("zh_core")
                 if c_core is None:
                     c_core = _strip_boilerplate_mantra_zh(c_zh_fold)
                 c_core_bg = c.get("zh_core_bg")
                 if c_core_bg is None:
                     c_core_bg = _cjk_bigrams(c_core)
-                if len(c_core) < 1:
-                    continue
-                core_j = _bigram_jaccard(p_core_bg, c_core_bg)
-                core_len_rat = min(len(p_core), len(c_core)) / max(len(p_core), len(c_core))
-                if len(p_core) <= 6:
-                    if core_len_rat < 0.60 or core_j < 0.65:
+                if len(p_core) == 0:
+                    if p_fold != c_zh_fold:
                         continue
-                elif core_len_rat < 0.45 or core_j < 0.25:
-                    continue
+                else:
+                    if len(c_core) < 1:
+                        continue
+                    core_j = _bigram_jaccard(p_core_bg, c_core_bg)
+                    core_len_rat = min(len(p_core), len(c_core)) / max(len(p_core), len(c_core))
+                    if len(p_core) <= 6:
+                        if core_len_rat < 0.60 or core_j < 0.65:
+                            continue
+                    elif core_len_rat < 0.45 or core_j < 0.25:
+                        continue
             score = float(c["priority"]) + tier_bonus + bi_j * 80.0 + ratio * 25.0
             zh_ver = bi_j >= 0.18 or (p_len <= 18 and bi_j >= 0.14 and ratio >= 0.75)
         else:
@@ -1750,6 +1804,8 @@ def _match_dharani_scored(
             if unique_d > 1 or c.get("primary_cbeta") != canon_id:
                 continue
             if ratio < 0.65:
+                continue
+            if _has_dharani_formula_mismatch(p_fold, c.get("iast", "")):
                 continue
             score = float(c["priority"]) + tier_bonus + ratio * 20.0 - 25.0
             zh_ver = False
@@ -1785,26 +1841,34 @@ def _match_dharani_scored(
                 continue
             if p_len < 12 and (bi_j < 0.55 or ratio < 0.65):
                 continue
+            if p_len <= 30 and ratio < 0.60:
+                continue
+            if _has_dharani_formula_mismatch(p_fold, e.get("iast", "")):
+                continue
             # Core-body verification: when >=6 chars of boilerplate prefix/suffix were stripped
-            # (e.g. `namaḥ samantabuddhānāṃ ... svāhā`), require the actual mantra core to match
-            # so distinct deity mantras (Rudra vs Candra, Hrīḥ vs Mārīcī, Vajrakavaca vs Vajralepa) never collide!
+            # (e.g. `namaḥ samantabuddhānāṃ ... svāhā` or `namo ratnatrayāya ... tadyathā`), require the
+            # actual mantra core to match so distinct deity mantras never collide!
             e_core = e.get("zh_core")
             if e_core is None:
                 e_core = _strip_boilerplate_mantra_zh(e.get("zh_fold", ""))
             e_core_bg = e.get("zh_core_bg")
             if e_core_bg is None:
                 e_core_bg = _cjk_bigrams(e_core)
-            if len(p_core) >= 1 and (len(p_fold) - len(p_core)) >= 6:
-                if len(e_core) < 1:
-                    continue
-                core_j = _bigram_jaccard(p_core_bg, e_core_bg)
-                core_len_rat = min(len(p_core), len(e_core)) / max(len(p_core), len(e_core))
-                if len(p_core) <= 6:
-                    if core_len_rat < 0.60 or core_j < 0.65:
+            if (len(p_fold) - len(p_core)) >= 6:
+                if len(p_core) == 0:
+                    if p_fold != e.get("zh_fold", ""):
                         continue
                 else:
-                    if core_len_rat < 0.45 or core_j < 0.30:
+                    if len(e_core) < 1:
                         continue
+                    core_j = _bigram_jaccard(p_core_bg, e_core_bg)
+                    core_len_rat = min(len(p_core), len(e_core)) / max(len(p_core), len(e_core))
+                    if len(p_core) <= 6:
+                        if core_len_rat < 0.60 or core_j < 0.65:
+                            continue
+                    else:
+                        if core_len_rat < 0.45 or core_j < 0.30:
+                            continue
             score = float(e["priority"]) + bi_j * 95.0 + ratio * 25.0
             if score > best_score:
                 best_score = score
@@ -1934,14 +1998,24 @@ def build_dharani_phonetics_for_doc(
                     len_rat = min_len / max(len(fold), len(c_fold))
                     bj = _bigram_jaccard(bg, c_bg)
                     if (len_rat >= 0.75 and bj >= 0.65) or (min_len >= 40 and len_rat >= 0.70 and bj >= 0.42):
-                        # Guard against clustering two distinct short deity mantras that only share >=6-char boilerplate prefix/suffix
-                        if len(core) >= 1 and (len(fold) - len(core)) >= 6 and len(core) <= 8:
+                        # Guard against clustering two distinct mantras that only share >=6-char boilerplate prefix/suffix
+                        # (applies to ALL core lengths, e.g. T20n1069 p[9] vs p[60] sharing a 38-char Avalokiteśvara homage!)
+                        if (len(fold) - len(core)) >= 6:
                             c_core = cl["core"]
-                            if len(c_core) < 1:
-                                continue
-                            c_len_rat = min(len(core), len(c_core)) / max(len(core), len(c_core))
-                            if c_len_rat < 0.65 or _bigram_jaccard(core_bg, cl["core_bg"]) < 0.65:
-                                continue
+                            if len(core) == 0:
+                                if fold != c_fold:
+                                    continue
+                            else:
+                                if len(c_core) < 1:
+                                    continue
+                                c_len_rat = min(len(core), len(c_core)) / max(len(core), len(c_core))
+                                core_j = _bigram_jaccard(core_bg, cl["core_bg"])
+                                if len(core) <= 8:
+                                    if c_len_rat < 0.65 or core_j < 0.65:
+                                        continue
+                                else:
+                                    if c_len_rat < 0.55 or core_j < 0.35:
+                                        continue
                         cl["indices"].append(pidx)
                         assigned = True
                         break

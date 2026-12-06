@@ -77,10 +77,10 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     category: 'ten-small-dharanis',
     deity: '如意輪觀自在菩薩 (Cintāmaṇicakra Avalokiteśvara)',
     taishoId: 'T20n1080',
-    translator: '唐・菩提流志 (Bodhiruci) / 唐・義淨 (Yijing) 譯',
+    translator: '唐・菩提流志 (Bodhiruci) 譯（T20n1080）；參校唐・義淨 (Yijing) 譯本（T20n1081）',
     period: '唐景龍三年 (709 CE)',
     summaryZh:
-      '十小咒之首。出自《如意輪陀羅尼經》（T20n1080），全經附有89組唐代 `<cb:tt>` 悉曇梵漢對音，包含根本陀羅尼、大心陀羅尼（`oṃ padma cintāmaṇi jvala hūṃ`）與隨心陀羅尼（`oṃ varada padme hūṃ`）。',
+      '十小咒之首。出自菩提流志譯《如意輪陀羅尼經》（T20n1080，附89組唐代 `<cb:tt>` 悉曇梵漢對音），包含根本陀羅尼、大心陀羅尼（`oṃ padma cintāmaṇi jvala hūṃ`）與隨心陀羅尼（`oṃ varada padme hūṃ`）。通行課誦本首段將歸命句譯為漢語意譯，此處依 T20n1080 對勘「嚕嚕」「嚩囉娜」等字音。',
     ritualBenefits:
       '如摩尼寶珠與轉輪聖王寶輪，能滿一切有情世出世間善願，消除病苦災厄，獲大智慧辯才。',
     cbetaInterlinearXmlId: 'T20n1080',
@@ -88,8 +88,8 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '根本咒・大心咒・隨心咒合誦',
-        'namo buddhāya namo dharmāya namaḥ saṃghāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā oṃ cakra-vartin cintāmaṇi mahāpadme ruru ruru tiṣṭha jvala ākarṣaya hūṃ phaṭ svāhā | oṃ padma cintāmaṇi jvala hūṃ | oṃ varada padme hūṃ |',
-        '南無佛馱耶。南無達摩耶。南無僧伽耶。南無觀自在菩薩摩訶薩。具大悲心者。怛姪他。唵。斫羯囉伐底。震多末尼。摩訶鉢蹬謎。嚕嚕嚕嚕。底瑟吒。入嚩囉阿羯利沙也。吽。癹吒。娑嚩訶。唵。鉢蹋摩。震多末尼。入嚩囉吽。唵。跋陀。鉢亶謎。吽。',
+        'namo buddhāya namo dharmāya namaḥ saṃghāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | tadyathā oṃ cakra-vartin cintāmaṇi mahāpadme ruru tiṣṭha jvala ākarṣaya hūṃ phaṭ svāhā | oṃ padma cintāmaṇi jvala hūṃ | oṃ varada padme hūṃ |',
+        '南無佛馱耶。南無達摩耶。南無僧伽耶。南無觀自在菩薩摩訶薩。具大悲心者。怛姪他。唵。斫羯囉伐底。震多末尼。摩訶鉢蹬謎。嚕嚕。底瑟吒。入嚩囉阿羯利沙也。吽。癹吒。娑嚩訶。唵。鉢蹋摩。震多末尼。入嚩囉吽。唵。嚩囉娜。鉢亶謎。吽。',
         '歸命佛、法、僧！歸命大悲聖觀自在菩薩摩訶薩！即說咒曰：唵！轉法輪王、如意寶珠、大蓮花尊，光明安住、熾燃攝召，吽！泮！莎訶！唵，蓮花如意寶珠放光，吽！唵，施願蓮花尊，吽！',
         'Homage to the Buddha, Dharma, and Saṃgha! Homage to the Greatly Compassionate Noble Avalokiteśvara! Namely: Oṃ! O Wheel-Turner, Wish-Fulfilling Gem, Great Lotus! Shine, abide, blaze, draw near, hūṃ phaṭ svāhā! Oṃ Lotus Wish-Fulfilling Gem blaze hūṃ! Oṃ Boon-Granting Lotus hūṃ!',
         ['二合', '引'],
@@ -98,7 +98,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
           makeWord('cintāmaṇi', '震多末尼', '如意寶珠', 'O Wish-Fulfilling Gem', 'cintā-maṇi-', 'Voc. Sg.'),
           makeWord('mahāpadme', '摩訶鉢蹬謎', '大蓮花尊', 'O Great Lotus', 'mahā-padmā-', 'Voc. Sg. Fem.', '二合'),
           makeWord('jvala ākarṣaya', '入嚩囉阿羯利沙也', '放光熾盛、鉤召攝引', 'Blaze and attract!', '√jval- + ā-√kṛṣ-', 'Imperative', '二合'),
-          makeWord('varada', '跋陀', '施願尊、與願者', 'O Bestower of Boons', 'vara-da-', 'Voc. Sg.')
+          makeWord('varada', '嚩囉娜', '施願尊、與願者（T20n1080 原譯作嚩囉娜，明清課誦本訛作「跋陀」）', 'O Bestower of Boons', 'vara-da-', 'Voc. Sg.')
         ]
       )
     ],
@@ -110,7 +110,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       tangPhoneticNotes: ['二合', '引'],
       rawExcerpt: '<cb:tt><cb:t xml:lang="sa-Sidd"><g ref="#SD-A5A9"/></cb:t><cb:t xml:lang="zh-Hant">曩</cb:t></cb:tt>',
       crossRefs: {
-        taishoIds: ['T20n1080', 'T20n1082', 'T20n1083'],
+        taishoIds: ['T20n1080', 'T20n1081', 'T20n1082', 'T20n1083'],
         fangshanIds: ['F28n1071'],
         tohokuIds: ['Toh 692'],
         rktsIds: ['K692', 'D692'],
@@ -133,7 +133,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     translator: '唐・不空三藏 (Amoghavajra) 譯',
     period: '盛唐 (8th Century CE)',
     summaryZh:
-      '十小咒之二。出自不空三藏譯《佛說熾盛光大威德消災吉祥陀羅尼經》（T19n0963）及宋慈賢譯房山石經《大威德熾盛光如來陀羅尼經》（F28n1071）。',
+      '十小咒之二。出自不空三藏譯《佛說熾盛光大威德消災吉祥陀羅尼經》（T19n0963）及房山石經《釋教最上乘秘密藏陀羅尼集》（F28n1071）。',
     ritualBenefits:
       '息滅日月薄蝕、五星廿八宿凌逼本命宿之災厄，轉一切不祥為大吉祥。',
     verses: [
@@ -178,10 +178,10 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     category: 'ten-small-dharanis',
     deity: '十方三寶暨大悲圓滿諸尊 (Triratna & Siddha-Vidyā)',
     taishoId: 'T46n1956',
-    translator: '唐宋密藏傳承（收於《密咒圓因往生集》T46n1956）',
-    period: '唐宋 (8th–12th Century CE)',
+    translator: '西夏・智廣等集《密咒圓因往生集》（T46n1956）',
+    period: '西夏 (c. 1200 CE)',
     summaryZh:
-      '十小咒之三。源出《大集經》與《密咒圓因往生集》（T46n1956），讚歎三寶無量功德猶如須彌寶山，持誦一返同禮大佛名經四萬五千四百遍。',
+      '十小咒之三。見錄於西夏智廣等集《密咒圓因往生集》（T46n1956），讚歎三寶無量功德猶如須彌寶山，持誦一返同禮大佛名經四萬五千四百遍。',
     ritualBenefits:
       '縱造重罪，臨命終時任持此咒，不墮阿鼻地獄，決定往生西方極樂世界。',
     verses: [
@@ -189,7 +189,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
         1,
         '功德寶山神咒全文',
         'namo buddhāya namo dharmāya namaḥ saṃghāya | oṃ siddhe huru huru siddhūru kṛpā-kṛpā siddhāṇi puruṇi svāhā |',
-        '南無佛耶。南無達摩耶。南無僧伽耶。唵。悉帝護嚧嚕。悉都嚧。只利波。吉利婆。悉達哩。布嚧哩。娑嚩訶。',
+        '南無佛馱耶。南無達摩耶。南無僧伽耶。唵。悉帝護嚧嚕。悉都嚧。只利波。吉利婆。悉達哩。布嚧哩。娑嚩訶。',
         '歸命佛、法、僧三寶！唵！妙成就尊，速疾成就，具大悲心、大慈愍心，令一切悉地圓滿遍滿，娑嚩訶！',
         'Homage to the Buddha, Dharma, and Saṃgha! Oṃ! O Accomplished One, swiftly accomplish through great compassion (kṛpā-kṛpā), fulfill all siddhis completely, svāhā!',
         ['二合', '引'],
@@ -205,7 +205,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       cbetaXmlId: 'T46n1956',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T46/T46n1956.xml',
       taishoLocation: 'T46, no. 1956, p. 1009b',
-      sanskritEditionCitation: 'Xixia/Song Esoteric Compendium《密咒圓因往生集》(T46n1956) & Fangshan F28n1071',
+      sanskritEditionCitation: 'Western Xia Esoteric Compendium《密咒圓因往生集》(T46n1956, Zhiguang et al., c. 1200 CE) & Fangshan F28n1071',
       tangPhoneticNotes: ['二合'],
       rawExcerpt: '南無佛馱耶南無達摩耶南無僧伽耶唵悉帝護嚧嚕悉都嚧只利波吉利婆悉達哩布嚧哩娑嚩訶',
       crossRefs: {
@@ -226,19 +226,18 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     category: 'ten-small-dharanis',
     deity: '七俱胝佛母準提觀音 (Mahācundī Bhagavatī)',
     taishoId: 'T20n1075',
-    translator: '唐・金剛智 (Vajrabodhi) / 地婆訶羅 (Divākara) / 不空 (Amoghavajra) 譯',
+    translator: '唐・金剛智 (Vajrabodhi, T20n1075) / 不空 (Amoghavajra, T20n1076) / 地婆訶羅 (Divākara, T20n1077) 譯',
     period: '盛唐開元十一年 (723 CE)',
     summaryZh:
-      '十小咒之四。唐密「開元三大士」（善無畏、金剛智、不空）共譯之大法，不問在家出家、飲酒食肉、有妻子否，但至心持誦，使短命眾生增壽無量，所求悉地速得成就。',
+      '十小咒之四。唐代地婆訶羅（T20n1077）、金剛智（T20n1075）、不空（T20n1076）先後重譯，漢傳課誦多於咒前加讚偈「稽首皈依蘇悉帝，頭面頂禮七俱胝，我今稱讚大準提，唯願慈悲垂加護」，不問在家出家，但至心持誦，所求悉地速得成就。',
     ritualBenefits:
       '滅十惡五逆一切重罪，成就一切白法功德，與一字金輪佛頂咒（`oṃ bhrūṃ`）合誦如日月交輝。',
-    cbetaInterlinearXmlId: 'T20n1075',
     verses: [
       makeVerse(
         1,
         '七俱胝佛母準提根本真言暨一字金輪心印',
         'namaḥ saptānāṃ samyaksaṃbuddha-koṭīnām | tadyathā oṃ cale cule cunde svāhā | oṃ bhrūṃ |',
-        '稽首皈依蘇悉帝，頭面頂禮七俱胝，我今稱讚大準提，唯願慈悲垂加護。南無颯哆喃。三藐三菩陀。俱胝喃。怛姪他。唵。折戾主戾。準提。娑婆訶。唵。部林。',
+        '南無颯哆喃。三藐三菩陀。俱胝喃。怛姪他。唵。折戾主戾。準提。娑婆訶。唵。部林。',
         '歸命七千萬億正遍知佛陀！即說咒曰：唵！遊行覺動尊、清淨升起尊、大清淨準提佛母，娑婆訶！唵，部林（一字金輪）！',
         'Homage to the seven koṭis of Perfectly Awakened Buddhas! Namely: Oṃ! O Moving One (cale), Rising One (cule), Pure Cundā (Voc. cunde), svāhā! Oṃ bhrūṃ!',
         ['二合', '引'],
@@ -256,12 +255,12 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T20/T20n1075.xml',
       taishoLocation: 'T20, no. 1075, p. 173a–178c',
       sanskritEditionCitation:
-        'Vajrabodhi (T20n1075), Amoghavajra (T20n1077), 84000 Toh 613/989 & CUDL MS Add. 1680.8',
+        'Vajrabodhi (T20n1075), Amoghavajra (T20n1076), Divākara (T20n1077), 84000 Toh 613/989 & CUDL MS Add. 1680.8',
       tangPhoneticNotes: ['二合', '引'],
       rawExcerpt: '南無颯哆喃三藐三菩陀俱胝喃怛姪他唵折戾主戾準提娑婆訶',
       crossRefs: {
         taishoIds: ['T20n1075', 'T20n1076', 'T20n1077'],
-        fangshanIds: ['F28n1071', 'F27n1060'],
+        fangshanIds: ['F28n1071'],
         tohokuIds: ['Toh 613', 'Toh 989'],
         rktsIds: ['K613', 'D613', 'D989'],
         dsbcIds: ['820/2949'],
@@ -280,11 +279,11 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     titleEn: 'Noble Aparimitāyur-jñāna Suviniścita-tejorāja (Infinite Life and Wisdom) Dhāraṇī',
     category: 'ten-small-dharanis',
     deity: '聖無量壽決定光明王如來 (Aparimitāyur-jñāna Tathāgata / Amitāyus)',
-    taishoId: 'T19n0936',
-    translator: '唐・法成 (Chos grub) / 宋・法天 (Dharmadeva) 譯',
-    period: '晚唐敦煌時期 (9th Century CE)',
+    taishoId: 'T19n0937',
+    translator: '宋・法天 (Dharmadeva) 譯《佛說大乘聖無量壽決定光明王如來陀羅尼經》（T19n0937）；參校唐・法成 (Chos grub) 譯《大乘無量壽經》（T19n0936）',
+    period: '北宋開寶年間 (c. 973 CE) / 晚唐敦煌時期 (856 CE)',
     summaryZh:
-      '十小咒之五。梵本完存於 GRETIL (bsu003_u.htm) 及尼泊爾 DSBC，敦煌大譯師法成自梵藏譯出《大乘聖無量壽決定光明王如來陀羅尼經》（T19n0936），於西域、敦煌（IDP Pelliot / Stein 寫卷）流傳極廣。',
+      '十小咒之五。梵本完存於 GRETIL (bsu003_u.htm) 及尼泊爾 DSBC。宋・法天譯出《佛說大乘聖無量壽決定光明王如來陀羅尼經》（T19n0937），敦煌譯師法成另譯《大乘無量壽經》（T19n0936，咒文起首作「南謨薄伽勃底 阿波唎蜜哆…」，不含 puṇye 句）；十小咒課誦音譯則採明清藏傳音系對音。',
     ritualBenefits:
       '若人短壽，至心持誦或書寫供養此陀羅尼，即得增延百歲無量壽命，臨終往生無量壽佛極樂剎土。',
     gretilRecordId: 'gretil-bsu003',
@@ -306,16 +305,16 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       )
     ],
     authoritativeSource: {
-      cbetaXmlId: 'T19n0936',
-      cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T19/T19n0936.xml',
-      taishoLocation: 'T19, no. 936, p. 81c–82c',
+      cbetaXmlId: 'T19n0937',
+      cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T19/T19n0937.xml',
+      taishoLocation: 'T19, no. 937, p. 85a–86c; cf. T19, no. 936, p. 82a–84c',
       gretilId: 'bsu003_u.htm',
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu003_u.htm',
-      sanskritEditionCitation: 'DSBC Sutra no. 3 (bsu003_u.htm) & 84000 Toh 674/675/849',
+      sanskritEditionCitation: 'DSBC Sutra no. 3 (bsu003_u.htm), Dharmadeva (T19n0937), Chos grub (T19n0936) & 84000 Toh 674/675/849',
       tangPhoneticNotes: ['二合', '引'],
       rawExcerpt: 'oṃ namo bhagavate aparimitāyurjñānasuviniścitatejorājāya tathāgatāyārhate samyaksaṃbuddhāya',
       crossRefs: {
-        taishoIds: ['T19n0936', 'T19n0937'],
+        taishoIds: ['T19n0937', 'T19n0936'],
         fangshanIds: ['F28n1071'],
         tohokuIds: ['Toh 674', 'Toh 675', 'Toh 849'],
         rktsIds: ['K674', 'D674', 'D849'],
@@ -338,27 +337,26 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     category: 'ten-small-dharanis',
     deity: '東方淨琉璃世界藥師琉璃光如來 (Bhaiṣajyaguru Vaiḍūryaprabharāja)',
     taishoId: 'T14n0450',
-    translator: '唐・玄奘三藏 (Xuanzang) / 唐・義淨三藏 (Yijing) 譯',
-    period: '唐永徽元年 (650 CE)',
+    translator: '唐・玄奘三藏 (Xuanzang, T14n0450 大正藏校勘附註) / 唐・義淨三藏 (Yijing, T14n0451 經文正載) 譯',
+    period: '唐永徽元年 (650 CE) / 神龍三年 (707 CE)',
     summaryZh:
-      '十小咒之六。出自《藥師琉璃光如來本願功德經》（T14n0450）及《藥師琉璃光七佛本願功德經》（T14n0451）。吉爾吉特（Gilgit）樺樹皮寫本梵本完整保存於 GRETIL (bsu012_u.htm)，奧斯陸大學 Polyglotta (vid=1020) 具梵漢藏逐句對勘。',
+      '十小咒之六。玄奘譯《藥師琉璃光如來本願功德經》（T14n0450）大正藏本於 p. 405a04 校勘附註載此咒（不含 mahābhaiṣajye），義淨譯《藥師琉璃光七佛本願功德經》（T14n0451）經文正載。吉爾吉特（Gilgit）梵本（bsu012_u.htm）及 Polyglotta (vid=1020) 完整保存經文散文段（本身不含本真言，故梵文咒文係據藏譯與漢譯本對勘）。',
     ritualBenefits:
       '拔除一切眾生身心病苦，水火刀兵、橫病厄難皆得消散，現世安樂，臨終八大菩薩接引生淨琉璃世界。',
-    gretilRecordId: 'gretil-bsu012',
     verses: [
       makeVerse(
         1,
         '藥師琉璃光如來灌頂真言',
         'namo bhagavate bhaiṣajyaguru-vaiḍūrya-prabha-rājāya tathāgatāyārhate samyaksaṃbuddhāya | tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye bhaiṣajya-samudgate svāhā |',
-        '南謨薄伽伐帝。鞞殺社窶嚕。薜琉璃。鉢喇婆。喝囉闍也。怛他揭多耶。阿囉喝帝。三藐三勃陀耶。怛姪他。唵。鞞殺逝。鞞殺逝。鞞殺社。三沒揭帝。莎訶。',
-        '歸命世尊・藥師琉璃光王如來・應供・正遍知！即說咒曰：唵！妙藥尊、妙藥尊、大法藥尊，令一切眾生由法藥普皆升進解脫，莎訶！',
+        '南謨薄伽伐帝。鞞殺社窶嚕。薜琉璃。鉢喇婆。喝囉闍也。怛他揭多耶。阿囉喝帝。三藐三勃陀耶。怛姪他。唵。鞞殺逝。鞞殺逝。摩訶鞞殺逝。鞞殺社。三沒揭帝。莎訶。',
+        '歸命世尊・藥師琉璃光王如來・應供・正遍知！即說咒曰：唵！妙藥尊、妙藥尊、大法藥尊，令一切眾生由法藥普皆升進解脫，莎訶！（註：T14n0450 校勘附註作「鞞殺逝 鞞殺逝 鞞殺社 三沒揭帝 莎訶」，省「摩訶鞞殺逝」）',
         'Homage to the Blessed One, Bhaiṣajyaguru Vaiḍūryaprabharāja, Tathāgata, Arhat, Perfectly Awakened One! Namely: Oṃ! O Healing Medicine, Healing Medicine, Great Medicine, Risen to Supreme Healing, svāhā!',
         ['二合', '引'],
         [
           makeWord('bhaiṣajyaguru', '鞞殺社窶嚕', '藥師尊', 'Medicine Master / Guru', 'bhaiṣajya-guru-', 'Stem'),
           makeWord('vaiḍūrya-prabha-rājāya', '薜琉璃鉢喇婆喝囉闍也', '琉璃光王', 'to the King of Lapis Lazuli Light', 'vaiḍūrya-prabha-rāja-', 'Dat. Sg. Masc.', '二合'),
           makeWord('bhaiṣajye', '鞞殺逝', '妙藥、療癒法藥', 'O Healing Remedy', 'bhaiṣajya-', 'Loc./Voc. Sg.'),
-          makeWord('mahābhaiṣajye', '摩訶鞞殺逝', '大法藥', 'O Great Remedy', 'mahā-bhaiṣajya-', 'Loc./Voc. Sg.'),
+          makeWord('mahābhaiṣajye', '摩訶鞞殺逝', '大法藥（見藏譯與通行梵本）', 'O Great Remedy', 'mahā-bhaiṣajya-', 'Loc./Voc. Sg.'),
           makeWord('samudgate', '三沒揭帝', '普皆升起、究竟解脫', 'O One risen to transcendence', 'sam-ud-gata-', 'Voc. Sg.')
         ]
       )
@@ -366,21 +364,17 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     authoritativeSource: {
       cbetaXmlId: 'T14n0450',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml',
-      taishoLocation: 'T14, no. 450, p. 406c',
-      gretilId: 'bsu012_u.htm',
-      gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu012_u.htm',
+      taishoLocation: 'T14, no. 450, p. 405a04 (大正藏校勘附註); T14, no. 451, p. 415a',
       sanskritEditionCitation:
-        'P.L. Vaidya (1961), Bhaiṣajyaguruvaidūryaprabharājasūtra (BST 17, bsu012_u.htm) & Oslo Polyglotta vid=1020',
+        'T14n0450 apparatus note (p. 405a04), Yijing T14n0451, Tibetan Kangyur Toh 504/862 (Note: Gilgit MS bsu012_u.htm preserves the sūtra prose without the mantra)',
       tangPhoneticNotes: ['二合'],
-      rawExcerpt: 'namo bhagavate bhaiṣajyaguruvaidūryaprabharājāya tathāgatāyārhate samyaksaṃbuddhāya',
+      rawExcerpt: '南無薄伽伐帝鞞殺社窶嚕薜瑠璃鉢喇婆喝囉闍也怛陀揭多邪阿囉喝帝三藐三勃陀邪怛姪陀唵鞞殺逝鞞殺逝鞞殺社三沒揭帝莎訶',
       crossRefs: {
         taishoIds: ['T14n0450', 'T14n0451'],
         fangshanIds: ['F28n1071'],
         tohokuIds: ['Toh 504', 'Toh 862'],
         rktsIds: ['K504', 'D504', 'D862'],
         dsbcIds: ['12'],
-        gretilIds: ['bsu012_u.htm'],
-        buddhaNexusIds: ['K12bsu012_u'],
         polyglottaVids: ['vid=1020']
       }
     }
@@ -396,20 +390,20 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     category: 'ten-small-dharanis',
     deity: '聖觀自在菩薩 (Ārya-Avalokiteśvara)',
     taishoId: 'T20n1050',
-    translator: '唐宋密教課誦傳承（首句出宋・天息災譯《佛說大乘莊嚴寶王經》T20n1050）',
-    period: '唐宋 (8th–12th Century CE)',
+    translator: '元明漢傳課誦傳承（首句六字大明出宋・天息災譯《佛說大乘莊嚴寶王經》T20n1050）',
+    period: '元明課誦本（首句出北宋 980–1000 CE）',
     summaryZh:
-      '十小咒之七。首句即六字大明咒（`oṃ maṇi padme hūṃ`，出 T20n1050），次讚觀音菩薩發大智菩提心、一念應現無量神通事業，結歸世間自在王（`namo lokeśvarāya svāhā`）。',
+      '十小咒之七。首句即六字大明咒（`oṃ maṇi padme hūṃ`，出 T20n1050），次段為元明以來漢傳課誦所傳音譯（中段梵文屬現代擬構參考），結歸世間自在王（`namo lokeśvarāya svāhā`）。',
     ritualBenefits:
       '至心持誦，觀音菩薩即時尋聲救苦，有求必應，解除急難恐怖。',
     verses: [
       makeVerse(
         1,
         '觀音靈感真言全文',
-        'oṃ maṇi padme hūṃ | mahājñāna-cittotpāda-citta-kṣaṇa-vitarka sarvārtha-bhūri-siddhaka-nāma-purāṇa bhūri-uttama | namo lokeśvarāya svāhā |',
+        'oṃ maṇi padme hūṃ | mahājñāna-cittotpāda-citta-kṣaṇa-vitarka sarvārtha-bhūri-siddhaka na-pūrṇa nābhūri-utpanna | namo lokeśvarāya svāhā |',
         '唵。嘛呢叭咪吽。麻曷倪牙納。積都特巴達。積特些納。微達哩葛。薩而斡而塔。卜哩悉塔葛。納補囉納。納卜哩。丟忒班納。捺麻嚧吉。說囉耶。娑訶。',
-        '唵！蓮花寶珠，吽！發起大智菩提心、一剎那心遍思惟，廣大成就一切義利、圓滿究竟最勝尊！歸命世間自在王，娑訶！',
-        'Oṃ maṇi padme hūṃ! O Generation of the Mind of Great Wisdom, discerning in a single moment of thought, vast accomplisher of all aims, supreme and complete! Homage to Lokeśvara, svāhā!',
+        '唵！蓮花寶珠，吽！發起大智菩提心、一剎那心遍思惟，廣大成就一切義利、圓滿究竟生起！歸命世間自在王，娑訶！（註：中段「麻曷倪牙納」以下係元明課誦傳承，梵文為擬構參考）',
+        'Oṃ maṇi padme hūṃ! O Generation of the Mind of Great Wisdom, discerning in a single moment of thought, vast accomplisher of all aims, completely arisen! Homage to Lokeśvara, svāhā! (Middle clause Sanskrit is a provisional liturgical reconstruction.)',
         ['二合'],
         [
           makeWord('oṃ maṇi padme hūṃ', '唵嘛呢叭咪吽', '六字大明心咒（蓮花寶珠尊）', 'Oṃ! O Jewel in the Lotus, Hūṃ!', 'maṇi-padma-', 'Voc. Sg.'),
@@ -425,7 +419,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       taishoLocation: 'T20, no. 1050, p. 62b',
       gretilId: 'bsu019_u.htm',
       gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu019_u.htm',
-      sanskritEditionCitation: 'Kāraṇḍavyūhasūtra (bsu019_u.htm) & Chinese Buddhist Liturgical Recension',
+      sanskritEditionCitation: 'Kāraṇḍavyūhasūtra (bsu019_u.htm) & Yuan/Ming Chinese Buddhist Liturgical Recension',
       tangPhoneticNotes: ['二合'],
       rawExcerpt: 'oṃ maṇipadme hūṃ',
       crossRefs: {
@@ -439,9 +433,9 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     id: 'sapta-atitabuddha-karasaniya-dharani',
     titleZh: '七佛滅罪真言',
     shortTitleZh: '七佛滅罪咒',
-    titleSanskrit: 'Saptātītabuddha-karasaniya-dhāraṇī',
-    titleDevanagari: slp1ToDevanagari(iastToSlp1('Saptātītabuddha-karasaniya-dhāraṇī', 'strict')),
-    titleSiddham: slp1ToSiddhamUnicode(iastToSlp1('Saptātītabuddha-karasaniya-dhāraṇī', 'strict')),
+    titleSanskrit: 'Saptātītabuddha-pāpa-kṣayaṃkara-dhāraṇī',
+    titleDevanagari: slp1ToDevanagari(iastToSlp1('Saptātītabuddha-pāpa-kṣayaṃkara-dhāraṇī', 'strict')),
+    titleSiddham: slp1ToSiddhamUnicode(iastToSlp1('Saptātītabuddha-pāpa-kṣayaṃkara-dhāraṇī', 'strict')),
     titleTibetan: 'སངས་རྒྱས་བདུན་གྱི་སྡིག་སྦྱོང་གི་གཟུངས།',
     titleEn: 'Karma-Purifying Dhāraṇī of the Seven Past Buddhas',
     category: 'ten-small-dharanis',
@@ -450,21 +444,23 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     translator: '北涼・法眾 (Fazhong) 譯《大方等陀羅尼經》T21n1339 / 失譯《陀羅尼雜集》T21n1336',
     period: '南北朝 (5th–6th Century CE)',
     summaryZh:
-      '十小咒之八。出自北涼法眾譯《大方等陀羅尼經》卷四（T21n1339）及《陀羅尼雜集》（T21n1336），為過去七佛為消滅眾生四重五逆重罪所共同宣說之古陀羅尼。',
+      '十小咒之八。出自北涼法眾譯《大方等陀羅尼經》卷四（T21n1339）及《陀羅尼雜集》（T21n1336），為過去七佛為消滅眾生四重五逆重罪所共同宣說之古陀羅尼（古印度俗語／佛教混合梵語音譯系統）。',
     ritualBenefits:
       '至心誦持，能滅四重五逆重罪，令身心清淨，得大自在。',
     verses: [
       makeVerse(
         1,
         '七佛滅罪真言全文',
-        'lipā lipāte kuha kuhate tralīte nijagalīte vimalīte mahāgate jecantī svāhā |',
+        'lipā lipāte kuha kuhate dhāraṇīte niharīte vimalīte mahāgate jecantī svāhā |',
         '離婆離婆帝。求訶求訶帝。陀羅尼帝。尼訶囉帝。毘黎你帝。摩訶伽帝。真陵乾帝。莎婆訶。',
-        '離垢染、究竟離垢染，破除覆藏、究竟破除幽暗，總持不失，永離熱惱，清淨無垢，趣入大乘究竟彼岸，寂靜涅槃，莎婆訶！',
-        'Free from stain, utterly free from stain! Dispelling darkness, holding fast, removing defilements, stainless, gone to the Great Path, abiding in serene peace, svāhā!',
+        '離垢染、究竟離垢染，破除覆藏、究竟破除幽暗，總持不失（dhāraṇīte），永離熱惱（niharīte），清淨無垢，趣入大乘究竟彼岸，寂靜涅槃，莎婆訶！',
+        'Free from stain, utterly free from stain! Dispelling darkness, holding fast (dhāraṇīte), removing defilements (niharīte), stainless, gone to the Great Path, abiding in serene peace, svāhā!',
         ['古音譯'],
         [
           makeWord('lipā lipāte', '離婆離婆帝', '離諸染污垢障', 'Free from smear and defilement', '√lip-', 'Voc./Loc. Sg.'),
           makeWord('kuha kuhate', '求訶求訶帝', '破除幽暗覆藏', 'Dispelling hidden faults', 'kuha-', 'Voc./Loc. Sg.'),
+          makeWord('dhāraṇīte', '陀羅尼帝', '總持不失尊', 'O One endowed with dhāraṇī-retention', 'dhāraṇīta-', 'Voc. Sg. Fem.'),
+          makeWord('niharīte', '尼訶囉帝', '永除煩惱熱惱尊', 'O Remover of afflictions', 'ni-√hṛ-', 'Voc. Sg. Fem.'),
           makeWord('vimalīte', '毘黎你帝', '清淨離垢尊', 'O Stainless One', 'vimalita-', 'Voc. Sg. Fem.'),
           makeWord('mahāgate', '摩訶伽帝', '趣向大道、大解脫行', 'O One gone to the Great Path', 'mahā-gati-', 'Voc. Sg. Fem.'),
           makeWord('jecantī', '真陵乾帝', '勝伏寂靜尊', 'Victorious and Peaceful', '√ji- / śānti-', 'Nom./Voc. Sg. Fem.')
@@ -496,18 +492,17 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     category: 'ten-small-dharanis',
     deity: '西方極樂世界阿彌陀佛 (Amitābha / Amitāyus Tathāgata)',
     taishoId: 'T12n0368',
-    translator: '劉宋・求那跋陀羅 (Guṇabhadra) / 唐・不空 (Amoghavajra) 譯',
+    translator: '劉宋・求那跋陀羅 (Guṇabhadra) 重譯（T12n0368）；參校梁・失譯《阿彌陀鼓音聲王陀羅尼經》（T12n0370）',
     period: '劉宋元嘉年間 (435–443 CE)',
     summaryZh:
-      '十小咒之九。出自劉宋求那跋陀羅譯《拔一切業障根本得生淨土神咒》（T12n0368），又見於不空三藏譯《阿彌陀鼓音聲王陀羅尼經》系統，為淨土宗與密教共修之甘露法門。',
+      '十小咒之九。出自劉宋求那跋陀羅重譯《拔一切業障根本得生淨土神咒》（T12n0368），又與梁代失譯《阿彌陀鼓音聲王陀羅尼經》（T12n0370）及甘珠爾 Toh 676 同系，為淨土宗與密教共修之甘露法門。',
     ritualBenefits:
       '拔除一切業障根本，阿彌陀佛常住其頂日夜擁護，不為冤家所害，現世安隱，臨終任運往生極樂。',
-    cbetaInterlinearXmlId: 'T12n0368',
     verses: [
       makeVerse(
         1,
         '拔一切業障根本得生淨土神咒',
-        'namo \'mitābhāya tathāgatāya | tadyathā amṛtodbhave amṛta-siddhaṃbhave amṛta-vikrānte amṛta-vikrānta-gāmini gagana-kīrti-kare svāhā |',
+        'namo \'mitābhāya tathāgatāya | tadyathā amṛtodbhave amṛta-siddha-saṃbhave amṛta-vikrānte amṛta-vikrānta-gāmini gagana-kīrti-kare svāhā |',
         '南無阿彌多婆夜。哆他伽多夜。哆地夜他。阿彌利都婆毘。阿彌利哆。悉耽婆毘。阿彌利哆。毘迦蘭帝。阿彌利哆。毘迦蘭多。伽彌膩。伽伽那。枳多迦利。娑婆訶。',
         '歸命無量光如來！即說咒曰：甘露所生尊、甘露圓滿成就尊、甘露神通無礙尊、甘露無礙遍行尊、如虛空廣作法音名稱尊，娑婆訶！',
         'Homage to Amitābha Tathāgata! Namely: O Ambrosia-Born One, Producer of Ambrosial Siddhi, Ambrosia-Striding One, Coursing with Ambrosial Power, Maker of Sky-Vast Renown, svāhā!',
@@ -516,7 +511,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
           makeWord('namo \'mitābhāya', '南無阿彌多婆夜', '歸命無量光佛', 'Homage to Amitābha', 'amita-ābha-', 'Dat. Sg. Masc.'),
           makeWord('tathāgatāya', '哆他伽多夜', '如來', 'to the Tathāgata', 'tathāgata-', 'Dat. Sg. Masc.'),
           makeWord('amṛtodbhave', '阿彌利都婆毘', '甘露出生尊', 'O Ambrosia-Born One', 'amṛta-udbhavā-', 'Voc. Sg. Fem.'),
-          makeWord('amṛta-siddhaṃbhave', '阿彌利哆悉耽婆毘', '成就甘露悉地尊', 'O Producer of Ambrosial Accomplishment', 'amṛta-siddha-bhavā-', 'Voc. Sg. Fem.'),
+          makeWord('amṛta-siddha-saṃbhave', '阿彌利哆悉耽婆毘', '成就甘露悉地尊', 'O Producer of Ambrosial Accomplishment', 'amṛta-siddha-saṃbhavā-', 'Voc. Sg. Fem.'),
           makeWord('amṛta-vikrānta-gāmini', '阿彌利哆毘迦蘭多伽彌膩', '甘露神力無礙遍行尊', 'O One coursing with ambrosial valor', 'amṛta-vikrānta-gāminī-', 'Voc. Sg. Fem.'),
           makeWord('gagana-kīrti-kare', '伽伽那枳多迦利', '如虛空廣播名稱功德尊', 'O Maker of sky-vast renown', 'gagana-kīrti-karā-', 'Voc. Sg. Fem.')
         ]
@@ -526,11 +521,11 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       cbetaXmlId: 'T12n0368',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0368.xml',
       taishoLocation: 'T12, no. 368, p. 351c',
-      sanskritEditionCitation: 'Guṇabhadra (T12n0368) & Amṛtadundubhisvararāja-dhāraṇī (Toh 676)',
+      sanskritEditionCitation: 'Guṇabhadra (T12n0368), Anonymous Liang T12n0370 & Amṛtadundubhisvararāja-dhāraṇī (Toh 676)',
       tangPhoneticNotes: ['古音譯', '二合'],
       rawExcerpt: '南無阿彌多婆夜哆他伽多夜哆地夜他阿彌利都婆毘',
       crossRefs: {
-        taishoIds: ['T12n0368'],
+        taishoIds: ['T12n0368', 'T12n0370'],
         fangshanIds: ['F28n1071'],
         tohokuIds: ['Toh 676'],
         rktsIds: ['K676', 'D676']
@@ -539,24 +534,22 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
   },
   {
     id: 'sri-mahadevi-dharani',
-    titleZh: '善女天咒（大吉祥天女十二名號陀羅尼）',
+    titleZh: '善女天咒（金光明最勝王經大吉祥天女陀羅尼）',
     shortTitleZh: '大吉祥天女咒',
-    titleSanskrit: 'Ārya-śrīmahādevī-vyākaraṇa-dhāraṇī',
-    titleDevanagari: slp1ToDevanagari(iastToSlp1('Ārya-śrīmahādevī-vyākaraṇa-dhāraṇī', 'strict')),
-    titleSiddham: slp1ToSiddhamUnicode(iastToSlp1('Ārya-śrīmahādevī-vyākaraṇa-dhāraṇī', 'strict')),
-    titleTibetan: 'འཕགས་པ་དཔལ་ལྷ་མོ་ཆེན་མོའི་མཚན་བཅུ་གཉིས་པ།',
-    titleEn: 'Noble Śrī-Mahādevī (Great Auspicious Goddess) Dhāraṇī',
+    titleSanskrit: 'Śrīmahādevī-dhāraṇī (Suvarṇaprabhāsottama-sūtra)',
+    titleDevanagari: slp1ToDevanagari(iastToSlp1('Śrīmahādevī-dhāraṇī', 'strict')),
+    titleSiddham: slp1ToSiddhamUnicode(iastToSlp1('Śrīmahādevī-dhāraṇī', 'strict')),
+    titleTibetan: 'དཔལ་ལྷ་མོ་ཆེན་མོའི་གཟུངས།',
+    titleEn: 'Noble Śrī-Mahādevī (Great Auspicious Goddess) Dhāraṇī from the Suvarṇaprabhāsottama-sūtra',
     category: 'ten-small-dharanis',
     deity: '大吉祥天女（功德天）(Śrī-Mahādevī / Mahālakṣmī)',
     taishoId: 'T16n0665',
-    translator: '唐・義淨三藏 (Yijing) / 北涼・曇無讖 (Dharmakṣema) / 唐・不空 譯',
+    translator: '唐・義淨三藏 (Yijing) 譯《金光明最勝王經》（T16n0665）',
     period: '唐長安三年 (703 CE)',
     summaryZh:
-      '十小咒之十。出自《金光明最勝王經・大吉祥天女增長財物品》（T16n0665，梵本 `bsu035_u.htm`），相關名號經梵本《大吉祥天女十二名號經》存於 GRETIL (`bsu007_u.htm`) 及 Gergely Hidas 劍橋貝葉本精校本 (`SA_K12_Āgama_Mahāśrīnāmadvādaśaka_Hidas`)。',
+      '十小咒之十。專出唐・義淨三藏譯《金光明最勝王經・大吉祥天女增長財物品第十七》（T16n0665；北涼曇無讖譯本 T16n0663 與 Bagchi 校訂之短本 `bsu035_u.htm` 均無此咒）。另不空譯《佛說大吉祥天女十二名號經》（T21n1252a/b，對應 `bsu007_u.htm`）與《大吉祥天女十二契一百八名無垢大乘經》（T21n1253）屬同尊異咒經典，宜加區分。',
     ritualBenefits:
       '消除貧窮厄難，資財寶穀豐足，成就一切福德資糧與修道順緣。',
-    cbetaInterlinearXmlId: 'T16n0665',
-    gretilRecordId: 'gretil-bsu007',
     verses: [
       makeVerse(
         1,
@@ -578,22 +571,16 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
     authoritativeSource: {
       cbetaXmlId: 'T16n0665',
       cbetaRawUrl: 'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0665.xml',
-      taishoLocation: 'T16, no. 665, p. 439c; T21, no. 1252',
-      gretilId: 'bsu007_u.htm',
-      gretilRawUrl: 'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/bsu007_u.htm',
+      taishoLocation: 'T16, no. 665, p. 439c (大吉祥天女增長財物品第十七)',
       sanskritEditionCitation:
-        'Bagchi Suvarṇaprabhāsasūtra (bsu035_u.htm), N. Dutt Gilgit MSS (bsu007_u.htm) & Gergely Hidas (CUL Add. 1326)',
+        'Yijing《金光明最勝王經》(T16n0665, Ch. 17) & Tibetan Suvarṇaprabhāsottama Toh 555/556 (cf. distinct twelve-name text T21n1252a / bsu007_u.htm)',
       tangPhoneticNotes: ['二合', '梵本夾注'],
-      rawExcerpt: 'namaḥ sarvabuddhabodhisattvebhyaḥ // evaṃ mayā śrutamekasamaye bhagavān sukhāvatyāṃ viharati sma',
+      rawExcerpt: '南無佛陀南無達摩南無僧伽南無室利摩訶提鼻耶怛你也他波利富樓那遮利',
       crossRefs: {
-        taishoIds: ['T16n0665', 'T16n0663', 'T21n1252'],
+        taishoIds: ['T16n0665', 'T21n1252a', 'T21n1253'],
         fangshanIds: ['F28n1071'],
-        tohokuIds: ['Toh 556', 'Toh 740'],
-        rktsIds: ['K556', 'D556', 'D740'],
-        dsbcIds: ['7/199'],
-        gretilIds: ['bsu035_u.htm', 'bsu007_u.htm'],
-        buddhaNexusIds: ['SA_K12_Āgama_Mahāśrīnāmadvādaśaka_Hidas', 'K12bsu007_u'],
-        cudlMsIds: ['MS-ADD-01326']
+        tohokuIds: ['Toh 555', 'Toh 556'],
+        rktsIds: ['K556', 'D556']
       }
     }
   }

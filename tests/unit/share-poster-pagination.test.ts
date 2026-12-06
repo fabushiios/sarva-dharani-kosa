@@ -498,9 +498,9 @@ describe('Share Poster Automatic Multi-Page Phone-Ratio Pagination', () => {
           ctx
         );
 
-        expect(plan.footer.qrSize).toBeLessThanOrEqual(112);
-        expect(plan.footer.qrSize).toBeGreaterThanOrEqual(96);
-        expect(plan.footer.height).toBeLessThanOrEqual(124);
+        expect(plan.footer.qrSize).toBeGreaterThanOrEqual(136);
+        expect(plan.footer.qrSize).toBeLessThanOrEqual(152);
+        expect(plan.footer.height).toBeLessThanOrEqual(160);
       }
     }
   });

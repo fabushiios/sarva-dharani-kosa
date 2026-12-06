@@ -227,6 +227,10 @@ const DEVANAGARI_TO_IAST_CONSONANTS: Record<string, string> = {
     Object.entries(DEVANAGARI_CONSONANTS).map(([iast, deva]) => [deva, iast])
   ),
   ळ: 'ḻ',
+  // Precomposed NFC Devanāgarī nukta consonants (U+0929, U+0931, U+0934 do not decompose under NFC)
+  ऩ: 'n',
+  ऱ: 'r',
+  ऴ: 'ḻ',
 };
 
 const SIDDHAM_TO_IAST_VOWELS: Record<string, string> = {
@@ -481,8 +485,9 @@ export function cleanEditorialIast(raw: string): string {
     .replace(/\{([^}]*)\}/g, '')
     .replace(/<([^>]*)>/g, '$1')
     .replace(
-      /(^|[^|/\d\s]\s+|\s+)([a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ'\u0310]{2,})\s+2(?=\s*(?:[|/,;.]|$|\s+[a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ]))/g,
-      '$1$2 $2'
+      /(^|[^|/\d\s]\s+|\s+)([a-zA-ZāīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸḺĒŌṂṀḤṄÑṬḌṆŚṢ'\u0310]{2,})\s+2(?!\s*\|\|)(?=\s*(?:[|/,;.]|$|\s+[a-zA-ZāīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸḺĒŌṂṀḤṄÑṬḌṆŚṢ]))/g,
+      (match, lead: string, word: string) =>
+        /^(?:svāhā|svaha|namaḥ|namo|oṃ|hūṃ|phaṭ|vauṣaṭ)$/i.test(word) ? match : `${lead}${word} ${word}`
     )
     .replace(/[@#*+$^&%=_\\§"“”«»]/g, ' ')
     .replace(/[ōŌ]/g, 'o')
@@ -955,7 +960,7 @@ export function stripDiacritics(str: string): string {
 }
 
 /**
- * Sanskrit & Siddhaṃ Varṇamālā (50-Letter Canonical Alphabet Matrix)
+ * Sanskrit & Siddhaṃ Varṇamālā (51-Letter Canonical Alphabet Matrix: 17 Vowels/Modifiers + 34 Consonants)
  * Used in the Phonetics & Siddhaṃ Academy module
  */
 export interface VarnamalaLetter {
@@ -1010,7 +1015,7 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
     ],
   },
   {
-    vargaNameZh: '齿龈硬腭部 (遮字门)',
+    vargaNameZh: '硬腭部 (遮字门)',
     vargaNameSanskrit: 'Ca-varga (Tālavya)',
     placeZh: '舌面抵硬腭 (Palatal)',
     letters: [
@@ -1029,7 +1034,7 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
       { iast: 'ṭa', devanagari: 'ट', siddham: '𑖘', ipa: 'ʈɐ', tangTranslitZh: '吒', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌清不送气', bijaMeaningZh: '一切法慢不可得 (Ṭaṅka)' },
       { iast: 'ṭha', devanagari: 'ठ', siddham: '𑖙', ipa: 'ʈʰɐ', tangTranslitZh: '侘', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌清送气', bijaMeaningZh: '一切法长养不可得 (Viṭhapana)' },
       { iast: 'ḍa', devanagari: 'ड', siddham: '𑖚', ipa: 'ɖɐ', tangTranslitZh: '荼/拏', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌浊不送气', bijaMeaningZh: '一切法怨对不可得 (Ḍamara)' },
-      { iast: 'ḍha', devanagari: 'ढ', siddham: '𑖛', ipa: 'ɖʱɐ', tangTranslitZh: '茶', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌浊送气', bijaMeaningZh: '一切法执持不可得' },
+      { iast: 'ḍha', devanagari: 'ढ', siddham: '𑖛', ipa: 'ɖʱɐ', tangTranslitZh: '荼', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌浊送气', bijaMeaningZh: '一切法执持不可得' },
       { iast: 'ṇa', devanagari: 'ण', siddham: '𑖜', ipa: 'ɳɐ', tangTranslitZh: '拏 (鼻)', articulationPlaceZh: '上颚顶', articulationMethodZh: '卷舌鼻音', bijaMeaningZh: '一切法诤不可得 (Raṇa)' },
     ],
   },
@@ -1063,11 +1068,11 @@ export const SIDDHAM_CONSONANT_VARGAS: VargaRow[] = [
     placeZh: '硬腭 · 卷舌 · 齿 · 唇齿 · 声门 · 复辅音终结字',
     letters: [
       { iast: 'ya', devanagari: 'य', siddham: '𑖧', ipa: 'jɐ', tangTranslitZh: '野/耶', articulationPlaceZh: '硬腭', articulationMethodZh: '半元音 (Antaḥstha)', bijaMeaningZh: '一切法乘不可得 (Yāna)' },
-      { iast: 'ra', devanagari: 'र', siddham: '𑖨', ipa: 'ɾɐ', tangTranslitZh: '啰 (弹舌)', articulationPlaceZh: '上颚闪音', articulationMethodZh: '半元音 · 唐注「转舌呼」', bijaMeaningZh: '一切法离诸尘染 (Rajas)' },
+      { iast: 'ra', devanagari: 'र', siddham: '𑖨', ipa: 'ɾɐ', tangTranslitZh: '啰 (弹舌)', articulationPlaceZh: '顶音/卷舌', articulationMethodZh: '半元音闪音 · 唐注「转舌呼」', bijaMeaningZh: '一切法离诸尘染 (Rajas)' },
       { iast: 'la', devanagari: 'ल', siddham: '𑖩', ipa: 'lɐ', tangTranslitZh: '逻', articulationPlaceZh: '齿边音', articulationMethodZh: '半元音', bijaMeaningZh: '一切法相不可得 (Lakṣaṇa)' },
       { iast: 'va', devanagari: 'व', siddham: '𑖪', ipa: 'ʋɐ', tangTranslitZh: '嚩 (无可反)', articulationPlaceZh: '唇齿近音', articulationMethodZh: '半元音', bijaMeaningZh: '一切法语言道断 (Vāc)' },
       { iast: 'śa', devanagari: 'श', siddham: '𑖫', ipa: 'ɕɐ', tangTranslitZh: '奢/舍', articulationPlaceZh: '硬腭擦音', articulationMethodZh: '舌面清擦音 (似汉语 x)', bijaMeaningZh: '一切法本性寂静 (Śānti)' },
-      { iast: 'ṣa', devanagari: 'ष', siddham: '𑖬', ipa: 'ʂɐ', tangTranslitZh: '沙/瑟', articulationPlaceZh: '卷舌擦音', articulationMethodZh: '卷舌清擦音 (似汉语 sh)', bijaMeaningZh: '一切法性钝无执 (Ṣaḍ)' },
+      { iast: 'ṣa', devanagari: 'ष', siddham: '𑖬', ipa: 'ʂɐ', tangTranslitZh: '沙/瑟', articulationPlaceZh: '卷舌擦音', articulationMethodZh: '卷舌清擦音 (似汉语 sh)', bijaMeaningZh: '一切法性钝无执 (Ṣaṇḍha)' },
       { iast: 'sa', devanagari: 'स', siddham: '𑖭', ipa: 'sɐ', tangTranslitZh: '娑/萨', articulationPlaceZh: '齿擦音', articulationMethodZh: '舌尖清擦音 (似汉语 s)', bijaMeaningZh: '一切法一切谛不可得 (Satya)' },
       { iast: 'ha', devanagari: 'ह', siddham: '𑖮', ipa: 'ɦɐ', tangTranslitZh: '贺/诃', articulationPlaceZh: '喉浊擦音', articulationMethodZh: '带音喉擦音', bijaMeaningZh: '一切法因不可得 (Hetu)' },
       { iast: 'kṣa', devanagari: 'क्ष', siddham: '𑖎𑖿𑖬', ipa: 'kʂɐ', tangTranslitZh: '乞洒/叉', articulationPlaceZh: '喉+卷舌复辅音', articulationMethodZh: '合体终结字母 (50音末字)', bijaMeaningZh: '一切法尽诸漏障究竟寂灭 (Kṣaya)' },

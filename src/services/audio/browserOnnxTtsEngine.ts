@@ -65,7 +65,7 @@ const MAX_WORDS_PER_VITS_CHUNK = 5;
 const MAX_CHARS_PER_VITS_CHUNK = 48;
 
 export const DEVA_CONSONANTS = new Set(
-  Array.from('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळक़ख़ग़ज़ड़ढ़फ़य़')
+  Array.from('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ\u0958\u0959\u095a\u095b\u095c\u095d\u095e\u095f')
 );
 
 const BARE_VIRAMA_SYLLABLE_RE = /^(?:[\u0915-\u0939\u0958-\u095f]\u093c?\u094d)+$/;
@@ -117,6 +117,7 @@ interface StudioVocabSpec {
 interface OrtTensor {
   data: Float32Array | BigInt64Array | Int32Array;
   dims: readonly number[];
+  dispose?: () => void;
 }
 
 interface OrtSession {
@@ -380,6 +381,7 @@ interface OnnxWorkerClient {
     coreCharCount?: number;
     headCharCount?: number;
   }): Promise<WorkerInferResponse>;
+  terminate(): void;
 }
 
 let workerClient: OnnxWorkerClient | null = null;
@@ -710,11 +712,12 @@ function upsampleAndMaster(pcm24k) {
   const nRaw = pcm24k.length;
   if (nRaw === 0) return new Float32Array(0);
   const clean24 = new Float32Array(ONSET_PAD_24K + nRaw);
-  let prevX = pcm24k[0];
+  let prevX = Number.isFinite(pcm24k[0]) ? pcm24k[0] : 0;
   let prevY = 0;
   let sum = 0;
   for (let i = 0; i < nRaw; i++) {
-    const x = pcm24k[i];
+    const rawX = pcm24k[i];
+    const x = Number.isFinite(rawX) ? rawX : 0;
     const y = x - prevX + 0.995 * prevY;
     prevX = x;
     prevY = y;
@@ -751,7 +754,7 @@ function upsampleAndMaster(pcm24k) {
     const a = Math.abs(out[i]);
     if (a > peak) peak = a;
   }
-  if (peak > 1e-5) {
+  if (Number.isFinite(peak) && peak > 1e-5) {
     const scale = peak >= 0.065 ? (PEAK_TARGET / peak) : Math.min(PEAK_TARGET / peak, MAX_NORM_GAIN);
     for (let i = 0; i < n48; i++) out[i] *= scale;
   }
@@ -772,24 +775,38 @@ self.onmessage = async (ev) => {
       const ids = new BigInt64Array(msg.interleavedBuffer);
       const lenScale = typeof msg.lengthScale === "number" && msg.lengthScale > 0 ? msg.lengthScale : (1.0 / msg.effRate);
       const scales = new Float32Array([lenScale, 0.25, 0.0]);
-      const outputs = await session.run({
-        input_ids: new ort.Tensor("int64", ids, [1, ids.length]),
-        scales: new ort.Tensor("float32", scales, [3])
-      });
-      const wavName = session.outputNames[0] || "waveform";
-      const durName = session.outputNames[1] || "durations";
-      const wavOut = outputs[wavName].data;
-      const durTensor = outputs[durName];
-      const rawDurs = durTensor && durTensor.data ? Array.from(durTensor.data, (v) => Number(v)) : [];
-      const shaped = shapeWav24k(
-        wavOut,
-        msg.validChars,
-        rawDurs,
-        msg.effRate,
-        Boolean(msg.isBareVirama),
-        Number(msg.coreCharCount || 0),
-        Number(msg.headCharCount || 0)
-      );
+      const inputIdsTensor = new ort.Tensor("int64", ids, [1, ids.length]);
+      const scalesTensor = new ort.Tensor("float32", scales, [3]);
+      let outputs = null;
+      let shaped;
+      try {
+        outputs = await session.run({
+          input_ids: inputIdsTensor,
+          scales: scalesTensor
+        });
+        const wavName = session.outputNames[0] || "waveform";
+        const durName = session.outputNames[1] || "durations";
+        const wavOut = outputs[wavName].data;
+        const durTensor = outputs[durName];
+        const rawDurs = durTensor && durTensor.data ? Array.from(durTensor.data, (v) => Number(v)) : [];
+        shaped = shapeWav24k(
+          wavOut,
+          msg.validChars,
+          rawDurs,
+          msg.effRate,
+          Boolean(msg.isBareVirama),
+          Number(msg.coreCharCount || 0),
+          Number(msg.headCharCount || 0)
+        );
+      } finally {
+        try { inputIdsTensor.dispose && inputIdsTensor.dispose(); } catch {}
+        try { scalesTensor.dispose && scalesTensor.dispose(); } catch {}
+        if (outputs) {
+          for (const k of Object.keys(outputs)) {
+            try { outputs[k] && outputs[k].dispose && outputs[k].dispose(); } catch {}
+          }
+        }
+      }
       const clause48k = upsampleAndMaster(shaped.wav24k);
       self.postMessage(
         { id, ok: true, pcm48kBuffer: clause48k.buffer, shapedDurs: shaped.durs, modelId },
@@ -835,6 +852,30 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
       { resolve: (val: unknown) => void; reject: (err: Error) => void }
     >();
 
+    const teardownWorker = (reason: string, permanentFailure: boolean) => {
+      if (permanentFailure) {
+        workerFailed = true;
+      }
+      if (workerClient && workerClient.terminate === terminate) {
+        workerClient = null;
+      }
+      workerVoiceInitPromises.clear();
+      for (const [, p] of pending) {
+        p.reject(new Error(reason));
+      }
+      pending.clear();
+      try {
+        worker.terminate();
+      } catch {
+        // ignore
+      }
+      revokeBlobUrlOnce();
+    };
+
+    const terminate = () => {
+      teardownWorker('Worker terminated', false);
+    };
+
     worker.onmessage = (ev: MessageEvent) => {
       revokeBlobUrlOnce();
       const data = ev.data as {
@@ -864,19 +905,7 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
     };
 
     worker.onerror = (err) => {
-      workerFailed = true;
-      workerClient = null;
-      workerVoiceInitPromises.clear();
-      for (const [, p] of pending) {
-        p.reject(new Error(err.message || 'Worker crashed'));
-      }
-      pending.clear();
-      try {
-        worker.terminate();
-      } catch {
-        // ignore
-      }
-      revokeBlobUrlOnce();
+      teardownWorker(err.message || 'Worker crashed', true);
     };
 
     workerClient = {
@@ -933,6 +962,7 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
           );
         });
       },
+      terminate,
     };
     return workerClient;
   } catch {
@@ -1098,6 +1128,35 @@ export function sendHfKeepAliveBeacon(): void {
   }
   keepAliveSent = true;
 
+  const isValidHealthJson = async (resp: Response): Promise<boolean> => {
+    if (!resp.ok) return false;
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('application/json')) return false;
+    try {
+      const body = (await resp.json()) as { status?: string };
+      return body?.status === 'ok' || body?.status === 'starting';
+    } catch {
+      return false;
+    }
+  };
+
+  const fetchHealthWithTimeout = async (
+    url: string,
+    extraInit?: RequestInit,
+    timeoutMs = 10_000
+  ): Promise<Response> => {
+    if (typeof AbortController === 'undefined') {
+      return fetch(url, { method: 'GET', cache: 'no-store', ...extraInit });
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, { method: 'GET', cache: 'no-store', ...extraInit, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const fireKeepAlive = async () => {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') {
       return;
@@ -1112,11 +1171,8 @@ export function sendHfKeepAliveBeacon(): void {
     // /api/health so mainland China users never trigger blocked direct *.hf.space console errors.
     if (origin && !isStaticHf && !isLocal) {
       try {
-        const proxyResp = await fetch(`${origin}/api/health?keepalive=${ts}`, {
-          method: 'GET',
-          cache: 'no-store',
-        });
-        if (proxyResp.ok) {
+        const proxyResp = await fetchHealthWithTimeout(`${origin}/api/health?keepalive=${ts}`);
+        if (await isValidHealthJson(proxyResp)) {
           return;
         }
       } catch {
@@ -1125,10 +1181,8 @@ export function sendHfKeepAliveBeacon(): void {
     }
 
     if (isStaticHf) {
-      void fetch(`${HF_TTS_API_BASE_URL}/api/health?keepalive=${ts}`, {
-        method: 'GET',
+      void fetchHealthWithTimeout(`${HF_TTS_API_BASE_URL}/api/health?keepalive=${ts}`, {
         mode: 'cors',
-        cache: 'no-store',
       }).catch(() => {});
     }
   };
@@ -1168,8 +1222,8 @@ export async function warmupBrowserOnnxVits(voice: 'male' | 'female' = 'male'): 
         await Promise.all([getSanskritVocab(), wc.warmup(voice)]);
         return true;
       } catch {
-        workerFailed = true;
-        workerClient = null;
+        // Transient network/CDN error should fall back without leaking or permanently killing worker
+        wc.terminate();
       }
     }
     await Promise.all([getSanskritVocab(), getOrLoadSession(voice)]);
@@ -1700,11 +1754,12 @@ export function upsample24kTo48kAndMaster(pcm24k: Float32Array): Float32Array {
 
   // 1. DC blocker at 24kHz: y[n] = x[n] - x[n-1] + 0.995 * y[n-1]
   const clean24 = new Float32Array(ONSET_PAD_SAMPLES_24K + nRaw);
-  let prevX = pcm24k[0];
+  let prevX = Number.isFinite(pcm24k[0]) ? pcm24k[0] : 0;
   let prevY = 0;
   let sum = 0;
   for (let i = 0; i < nRaw; i++) {
-    const x = pcm24k[i];
+    const rawX = pcm24k[i];
+    const x = Number.isFinite(rawX) ? rawX : 0;
     const y = x - prevX + 0.995 * prevY;
     prevX = x;
     prevY = y;
@@ -1750,7 +1805,7 @@ export function upsample24kTo48kAndMaster(pcm24k: Float32Array): Float32Array {
     const a = Math.abs(out[i]);
     if (a > peak) peak = a;
   }
-  if (peak > 1e-5) {
+  if (Number.isFinite(peak) && peak > 1e-5) {
     const scale =
       peak >= 0.065 ? PEAK_TARGET_LINEAR / peak : Math.min(PEAK_TARGET_LINEAR / peak, 14.0);
     for (let i = 0; i < n48; i++) {
@@ -1872,8 +1927,7 @@ export async function synthesizePcmWithBrowserOnnxVits(
       vocab = v;
       resolvedModelId = mId;
     } catch {
-      workerFailed = true;
-      workerClient = null;
+      wc.terminate();
       wc = null;
       const [ort, v, loaded] = await Promise.all([
         ensureOrtLoaded(),
@@ -1990,8 +2044,7 @@ export async function synthesizePcmWithBrowserOnnxVits(
               shapedDurs: workerOut.shapedDurs,
             };
           } catch {
-            workerFailed = true;
-            workerClient = null;
+            wc.terminate();
             wc = null;
           }
         }
@@ -2007,28 +2060,53 @@ export async function synthesizePcmWithBrowserOnnxVits(
         }
 
         const scales = new Float32Array([effectiveLengthScale, 0.25, 0.0]);
+        const inputIdsTensor = new fallbackOrt.Tensor('int64', interleaved, [1, interleaved.length]);
+        const scalesTensor = new fallbackOrt.Tensor('float32', scales, [3]);
         const feeds: Record<string, OrtTensor> = {
-          input_ids: new fallbackOrt.Tensor('int64', interleaved, [1, interleaved.length]),
-          scales: new fallbackOrt.Tensor('float32', scales, [3]),
+          input_ids: inputIdsTensor,
+          scales: scalesTensor,
         };
-        const outputs = await fallbackSession.run(feeds);
-        const wavName = fallbackSession.outputNames[0] || 'waveform';
-        const durName = fallbackSession.outputNames[1] || 'durations';
-        const wavOut = outputs[wavName].data as Float32Array;
-        const rawDurs = parseDurationsTensor(outputs[durName]);
-        const { wav24k, durs } = shapeVitsWaveform24kWithDurations(
-          wavOut,
-          validChars,
-          rawDurs,
-          effRate,
-          Boolean(cl.isBareVirama),
-          coreCharCount,
-          headCharCount
-        );
-        return {
-          clause48k: upsample24kTo48kAndMaster(wav24k),
-          shapedDurs: durs,
-        };
+        let outputs: Record<string, OrtTensor> | null = null;
+        try {
+          outputs = await fallbackSession.run(feeds);
+          const wavName = fallbackSession.outputNames[0] || 'waveform';
+          const durName = fallbackSession.outputNames[1] || 'durations';
+          const wavOut = outputs[wavName].data as Float32Array;
+          const rawDurs = parseDurationsTensor(outputs[durName]);
+          const { wav24k, durs } = shapeVitsWaveform24kWithDurations(
+            wavOut,
+            validChars,
+            rawDurs,
+            effRate,
+            Boolean(cl.isBareVirama),
+            coreCharCount,
+            headCharCount
+          );
+          return {
+            clause48k: upsample24kTo48kAndMaster(wav24k),
+            shapedDurs: durs,
+          };
+        } finally {
+          try {
+            inputIdsTensor.dispose?.();
+          } catch {
+            // ignore
+          }
+          try {
+            scalesTensor.dispose?.();
+          } catch {
+            // ignore
+          }
+          if (outputs) {
+            for (const key of Object.keys(outputs)) {
+              try {
+                outputs[key]?.dispose?.();
+              } catch {
+                // ignore
+              }
+            }
+          }
+        }
       },
       priority,
       signal

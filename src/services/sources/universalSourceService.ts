@@ -49,9 +49,35 @@ export interface UniversalLoadedSource {
 }
 
 const MAX_SOURCE_MEM_CACHE_ENTRIES = 48;
+const MAX_JSON_SHARD_MEM_CACHE_ENTRIES = 12;
+const MAX_IIIF_FOLIOS_MEM_CACHE_ENTRIES = 32;
+const SOURCE_FETCH_TIMEOUT_MS = 15_000;
 const sourceMemCache = new Map<string, Promise<UniversalLoadedSource>>();
 const jsonShardMemCache = new Map<string, Promise<unknown>>();
 const iiifFoliosMemCache = new Map<string, Promise<FolioPreviewItem[]>>();
+
+function setBoundedMap<K, V>(map: Map<K, V>, key: K, val: V, maxSize: number): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+    else break;
+  }
+}
+
+async function fetchWithTimeout(url: string, timeoutMs = SOURCE_FETCH_TIMEOUT_MS): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const CORS_FRIENDLY_HOSTS = [
   'raw.githubusercontent.com',
@@ -85,8 +111,11 @@ function isSpaIndexHtmlFallback(text: string): boolean {
 
 async function fetchJsonOnce<T>(url: string): Promise<T | null> {
   let p = jsonShardMemCache.get(url);
-  if (!p) {
-    p = fetch(url)
+  if (p) {
+    jsonShardMemCache.delete(url);
+    jsonShardMemCache.set(url, p);
+  } else {
+    p = fetchWithTimeout(url)
       .then(async (r) => {
         if (!r.ok) return null;
         const ct = (r.headers.get('content-type') || '').toLowerCase();
@@ -100,7 +129,7 @@ async function fetchJsonOnce<T>(url: string): Promise<T | null> {
         }
         return res;
       });
-    jsonShardMemCache.set(url, p);
+    setBoundedMap(jsonShardMemCache, url, p, MAX_JSON_SHARD_MEM_CACHE_ENTRIES);
   }
   return (await p) as T | null;
 }
@@ -116,7 +145,7 @@ async function fetchTextWithProxyFallback(rawUrl: string): Promise<string> {
   let lastErr: unknown;
   for (const candidate of candidates) {
     try {
-      const resp = await fetch(candidate);
+      const resp = await fetchWithTimeout(candidate);
       if (!resp.ok) {
         lastErr = new Error(`HTTP ${resp.status}`);
         continue;
@@ -295,7 +324,10 @@ async function loadIiifManifestFolios(
   if (!manifestUrl || !/^https?:\/\//i.test(manifestUrl)) return [];
   const cacheKey = `${manifestUrl}|${maxFolios}`;
   let p = iiifFoliosMemCache.get(cacheKey);
-  if (!p) {
+  if (p) {
+    iiifFoliosMemCache.delete(cacheKey);
+    iiifFoliosMemCache.set(cacheKey, p);
+  } else {
     p = (async () => {
       try {
         const text = await fetchTextWithProxyFallback(manifestUrl);
@@ -312,7 +344,7 @@ async function loadIiifManifestFolios(
         return [];
       }
     })();
-    iiifFoliosMemCache.set(cacheKey, p);
+    setBoundedMap(iiifFoliosMemCache, cacheKey, p, MAX_IIIF_FOLIOS_MEM_CACHE_ENTRIES);
   }
   return p;
 }
@@ -795,7 +827,7 @@ async function loadCbetaOrCanonSource(
       paragraphs: enrichedParagraphs,
     };
   } catch {
-    const vol = (ref.id.match(/^([A-Z]{1,2}\d{2,3})n/) || ['', ''])[1];
+    const vol = (ref.id.match(/^([A-Z]{1,3}\d{2,3})n/) || ['', ''])[1];
     try {
       const xmlText = await fetchTextWithProxyFallback(ref.url);
       const parsed = parseCbetaXml(ref.id, vol, xmlText, ref.url);
@@ -807,15 +839,19 @@ async function loadCbetaOrCanonSource(
         paragraphs: parsed.fullParagraphs,
       };
     } catch {
-      const live = await fetchAndParseCbetaXmlLive(ref.id, vol, ref.url);
-      if (live.fullParagraphs.length > 0) {
-        return {
-          title: `${live.titleZh} (${live.id})`,
-          byline: live.translator,
-          sourceBadgeZh: ref.sourceBadgeZh || `CBETA (${live.id})`,
-          lang: 'zh-Hant',
-          paragraphs: live.fullParagraphs,
-        };
+      try {
+        const live = await fetchAndParseCbetaXmlLive(ref.id, vol, ref.url);
+        if (live.fullParagraphs.length > 0) {
+          return {
+            title: `${live.titleZh} (${live.id})`,
+            byline: live.translator,
+            sourceBadgeZh: ref.sourceBadgeZh || `CBETA (${live.id})`,
+            lang: 'zh-Hant',
+            paragraphs: live.fullParagraphs,
+          };
+        }
+      } catch {
+        // Fall through cleanly to local witness fallback paragraphs
       }
       return {
         title: entry.titleZh,

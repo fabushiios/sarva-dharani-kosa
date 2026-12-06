@@ -2,7 +2,7 @@
  * src/components/catalog/CanonLibrary.tsx
  *
  * 全部藏经全文库：
- * - 支持检索与阅读全部 27 个 CBETA 藏经部类中的所有经典（包含无陀罗尼纯经文与含陀罗尼经典）
+ * - 支持检索与阅读全部 26 个 CBETA 藏经部类中的所有经典（包含无陀罗尼纯经文与含陀罗尼经典）
  * - 支持繁简异体/同音归一化检索与经文内文语句检索（searchCanonFullText）
  * - 支持在弹窗内直读全文，或一键切入主阅读器（含陀罗尼经典自动呈现「原文+陀罗尼」，无陀罗尼经典呈现纯净原文）
  */
@@ -98,8 +98,21 @@ interface CanonLibraryProps {
 const PAGE = 200;
 const CANON_INITIAL_PARA_LIMIT = 240;
 
-function entriesFromText(all: DharaniEntry[], id: string): DharaniEntry[] {
-  return all.filter((e) => e.provenance?.cbetaId === id || e.taishoNo.startsWith(id));
+function truncateCodePoints(str: string, maxCp: number, addEllipsis = true): string {
+  const cps = Array.from(str);
+  if (cps.length <= maxCp) return str;
+  return `${cps.slice(0, maxCp).join('')}${addEllipsis ? '…' : ''}`;
+}
+
+export function entriesFromText(all: DharaniEntry[], id: string): DharaniEntry[] {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const exactRe = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i');
+  const upper = id.toUpperCase();
+  return all.filter(
+    (e) =>
+      (e.provenance?.cbetaId || '').toUpperCase() === upper ||
+      exactRe.test(e.taishoNo || '')
+  );
 }
 
 export const CanonLibrary: React.FC<CanonLibraryProps> = ({
@@ -376,7 +389,7 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
                   const merit = lookupCatalogMerit(meritsPatch, bh.item.id);
                   return (
                     <li key={`body-${bh.item.id}`} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                      <button className="canon-item canon-item-with-merits" style={{ flex: 1 }} onClick={() => setOpen(bh.item)}>
+                      <button type="button" className="canon-item canon-item-with-merits" style={{ flex: 1 }} onClick={() => setOpen(bh.item)}>
                         <span className="canon-item-id">{bh.item.id}</span>
                         <span className="canon-item-title">
                           {bh.item.title}
@@ -438,7 +451,7 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
               const merit = lookupCatalogMerit(meritsPatch, c.id);
               return (
                 <li key={c.id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                  <button className="canon-item canon-item-with-merits" style={{ flex: 1 }} onClick={() => setOpen(c)}>
+                  <button type="button" className="canon-item canon-item-with-merits" style={{ flex: 1 }} onClick={() => setOpen(c)}>
                     <span className="canon-item-id">{c.id}</span>
                     <span className="canon-item-title">{c.title}</span>
                     <span className="canon-item-merit" title={merit?.s || ''}>
@@ -485,7 +498,7 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
             })}
           </ul>
           {results.length > limit && (
-            <button className="canon-more" onClick={() => setLimit((l) => l + PAGE)}>
+            <button type="button" className="canon-more" onClick={() => setLimit((l) => l + PAGE)}>
               显示更多（还有 {(results.length - limit).toLocaleString()} 部）
             </button>
           )}
@@ -1114,7 +1127,18 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
   const bodyDirAttr = isShowingTranslation && !bilingual ? activeLangMeta.dir : 'ltr';
   const datasetVersionBadge = formatDatasetVersionBadge(manifest?.version);
 
-  const handleCopyDisplayedText = () => {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const handleCopyDisplayedText = async () => {
     if (!text) return;
     const copyText = buildDisplayedScriptureCopyText({
       title: isShowingTranslation && activeTranslation ? activeTranslation.title : undefined,
@@ -1135,14 +1159,30 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
         return { idx, kind, originalText: origText, displayText };
       }),
     });
+    let copiedOk = false;
     try {
-      const writePromise = navigator.clipboard?.writeText(copyText);
-      if (writePromise && typeof writePromise.catch === 'function') {
-        writePromise.catch(() => {});
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(copyText);
+        copiedOk = true;
       }
     } catch {
-      // Ignore restricted clipboard errors
+      copiedOk = false;
     }
+    if (!copiedOk && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = copyText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copiedOk = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copiedOk = false;
+      }
+    }
+    if (!copiedOk) return;
     setCopied(true);
     if (copiedTimerRef.current !== null) {
       window.clearTimeout(copiedTimerRef.current);
@@ -1209,12 +1249,6 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
       tabIndex={-1}
       aria-label={`${item.title} 原文全文`}
       onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onClose();
-        }
-      }}
     >
       <div className="modal-content canon-text-modal" onClick={(e) => e.stopPropagation()}>
         <div className="canon-text-head">
@@ -1262,7 +1296,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
             >
               CBETA Online <ExternalLink size={14} />
             </a>
-            <button onClick={onClose} aria-label="关闭">
+            <button type="button" onClick={onClose} aria-label="关闭">
               <X size={18} />
             </button>
           </div>
@@ -1472,12 +1506,12 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                           )}
                           <span className="merit-quote-agg-loc">
                             第 {sent.paraIndex + 1} 段
-                            {sent.sectionHeading ? ` · ${sent.sectionHeading.slice(0, 22)}` : ''}
+                            {sent.sectionHeading ? ` · ${truncateCodePoints(sent.sectionHeading, 22, false)}` : ''}
                           </span>
                           <span className="merit-quote-agg-jump">定位高亮 →</span>
                         </div>
                         <div className="merit-quote-agg-text">
-                          「{sent.text.length > 220 ? `${sent.text.slice(0, 220)}…` : sent.text}」
+                          「{truncateCodePoints(sent.text, 220)}」
                         </div>
                       </button>
                     </li>
@@ -1514,7 +1548,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
               <div className="canon-entries">
                 本经陀罗尼多体精校：
                 {entries.map((e) => (
-                  <button key={e.id} onClick={() => onOpenEntry?.(e)}>
+                  <button key={e.id} type="button" onClick={() => onOpenEntry?.(e)}>
                     {e.titleZh}
                   </button>
                 ))}
@@ -1524,7 +1558,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
               <div className="canon-dharani-jumps">
                 定位原文咒段：
                 {text.dharani.map((d, k) => (
-                  <button key={k} onClick={() => jumpToDharani(k)}>
+                  <button key={k} type="button" onClick={() => jumpToDharani(k)}>
                     {d.title || `第 ${k + 1} 段`}
                   </button>
                 ))}

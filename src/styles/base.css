@@ -136,3 +136,42 @@ a:hover {
   white-space: nowrap;
   border: 0;
 }
+
+@media print {
+  html,
+  body,
+  #root,
+  .app-shell,
+  #app-scroll-container {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .app-header,
+  .sidebar-panel,
+  .sidebar-collapsed-rail,
+  .mobile-drawer-backdrop,
+  .mobile-catalog-bar,
+  .audio-player-bar,
+  .qr-listen-landing-banner,
+  .obsidian-return-banner,
+  .reader-clean-actions,
+  .reader-parallel-tabs,
+  .inline-original-toolbar {
+    display: none !important;
+  }
+
+  .canon-reader-grid {
+    display: block !important;
+  }
+
+  .reader-unified-window,
+  .verse-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
+

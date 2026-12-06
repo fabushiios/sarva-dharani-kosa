@@ -357,6 +357,8 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     setShowAllLinkedMeritQuotes(false);
   }, [selectedLinkedMeritIdx]);
 
+  const [meritOrigRetryNonce, setMeritOrigRetryNonce] = useState<number>(0);
+
   useEffect(() => {
     if (
       activeParallelTab !== 'merits' ||
@@ -386,7 +388,14 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeParallelTab, firstReadableSource, meritProfile?.hasMerits, meritOrigSource, entry]);
+  }, [
+    activeParallelTab,
+    firstReadableSource,
+    meritProfile?.hasMerits,
+    meritOrigSource,
+    entry,
+    meritOrigRetryNonce,
+  ]);
 
   const activeMeritSourceId = firstReadableSource?.id ?? entry.provenance.cbetaId ?? entry.id;
   const activeMeritSourceLang =
@@ -1891,6 +1900,32 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                         </button>
                       )}
                     </>
+                  ) : meritOrigLoadStatus === 'error' ? (
+                    <div
+                      className="merit-quotes-agg-empty"
+                      role="alert"
+                      style={{
+                        padding: '0.6rem 0.78rem',
+                        borderRadius: '6px',
+                        background: 'var(--accent-vermilion-soft)',
+                        border: '1px solid var(--accent-vermilion-border)',
+                        color: 'var(--text-primary)',
+                        lineHeight: 1.6,
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <span>原典全文暂时未能加载，当前无法核验功德原句。请检查网络连接后重试。</span>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ fontSize: '0.78rem', padding: '0.25rem 0.6rem' }}
+                        onClick={() => setMeritOrigRetryNonce((n) => n + 1)}
+                      >
+                        重新加载原典
+                      </button>
+                    </div>
                   ) : (
                     <div
                       className="merit-quotes-agg-empty"

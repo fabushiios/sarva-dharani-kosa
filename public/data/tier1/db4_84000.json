@@ -1335,7 +1335,7 @@
         "ཨོཾ་ཤྲཱི་མ་ཧཱ་ཀཱ་ལ་ག་ཎ་གུ་ཏི་སྭཱ་ཧཱ། ན་མཿཤྲཱི་མ་ཧཱ་ཀཱ་ལ་ག་ཎེ་གུ་ཏི་ཤཱ་ཡ། ན་མོ་ཡོ་གི་ན་ཎཱི་ན།",
         "ཏདྱ་ཐཱ། ཨོཾ་ཧི་ལི་ཧི་ལེ། ཀི་ཏེ་ཀི་ཏེ་ནི། ཙི་དེ་ཙི་དེ་ནི་སྭཱ་ཧཱ། འདི་བཏོན་པས་ནད་ཐམས་ཅད་དང་། རིམས་ཐམས་ཅད་དང་། གདོན་ཐམས་ཅད་དང་། མི་ངས་ཐམས་ཅད་དང་། འབྱུང་པོ་ཐམས་ཅད་དང་། ཉེས་པར་བགོམས་པ་ཐམས་ཅད་དང་། ཉེས་པར་བལྟས་པ་རྣམས་སྟེང་དུ་གཞན་འཕྲུལ་དབང་བྱེད་ལ་ཐུག་པ་མན་ཆད་བཅིང་ངོ་། ། འོག་ཏུ་ནི་སེམས་ཅན་དམྱལ་བ་ལ་ཐུག་པ་ཡན་ཆད་བཅིང་ངོ་། ། ཐད་ཀ་ཁོ་ར་ཁོར་ཡུག་ཏུ་ནི་རི་ལ་ཐུག་པ་ཚུན་ཆད་བཅིང་ངོ་། །",
         "གཞན་ཡང་གཙུག་ལག་ཁང་དང་དཀྱིལ་འཁོར་གྱི་སྲུང་མ། དུག་གསུམ་ནད་ཀྱི་སྨན་པ། རིག་འཛིན་ཡོངས་ཀྱི་སྲོག་ཤིང་། རྣལ་འབྱོར་ཀུན་གྱི་དགྲ་བླ། བདུད་འདུལ་རྣམས་ཀྱི་དབང་ཕྱུག །སྲིན་པོ་ལང་ཀ་པུ་རིའི་གྲོང་ཁྱེར་གཏན་ནས་རློག་པ། གནོད་སྦྱིན་གྱི་བུ་མོ་ནམ་མཁའི་གློག་མ་སྲིན་རྡུལ་དུ་རློག་པ། དཀོན་མཆོག་གསུམ་གྱི་བསྟན་པ་བསྲུང་བར་ཁས་བླངས་ཤིང་དམ་བཅས་བའོ། །",
-        "།འཕགས་པ་དཔལ་མགོན་པོ་ནག་པོ་ཞེས་བྱ་བའི་གཟུངས་རྫོགས་སོ།​།"
+        "།འཕགས་པ་དཔལ་མགོན་པོ་ནག་པོ་ཞེས་བྱ་བའི་གཟུངས་རྫོགས་སོ།།"
       ],
       "englishAlignedLines": [
         "The Noble Dhāraṇī of Glorious Mahākāla",
@@ -6500,7 +6500,7 @@
         "saLtnLong": "Kurukullākalpa",
         "boLtn": "’phags ma sgrol ma ku ru kul+le’i rtog pa",
         "boUnicode": "འཕགས་མ་སྒྲོལ་མ་ཀུ་རུ་ཀུལླེའི་རྟོག་པ།",
-        "en": "The Practice Manual of Noble ​Tārā​ Kurukullā​"
+        "en": "The Practice Manual of Noble Tārā Kurukullā"
       },
       "biblScopes": [
         {
@@ -6647,7 +6647,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "oṃ hī kaṃ hūṃ kīla kīla mahānādākārālavikarālakṣīgṛīhaḥ daha daha paca paca siddhidākāya svāhā",
+          "sanskritIast": "oṃ hī kaṃ hūṃ kīla kīla mahānādākārālavikarālakṣīgṛhaḥ daha daha paca paca siddhidākāya svāhā",
           "criticalNotes": []
         },
         {
@@ -6845,7 +6845,7 @@
         },
         {
           "type": "syllable",
-          "sanskritIast": "hṛīḥ",
+          "sanskritIast": "hrīḥ",
           "criticalNotes": []
         },
         {
@@ -6969,7 +6969,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "oṃ joṃ insert woman's name kāmadevī insert man's name in genitive hāḥ haḥ haḥ phaṭ svāhā",
+          "sanskritIast": "oṃ joṃ kāmadevī hāḥ haḥ haḥ phaṭ svāhā",
           "criticalNotes": []
         },
         {
@@ -7087,7 +7087,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "oṃ hṛīḥ hūṃ pataṅga nucchedaya kṣiḥ phaṭ",
+          "sanskritIast": "oṃ hrīḥ hūṃ pataṅga nucchedaya kṣiḥ phaṭ",
           "criticalNotes": [
             "D and S read ts+tshe daM yak+Shi . F reads tsh+tsha da ya kShi . N D 44-5 and RAS H 47 read cchādaya cchādaya kṣīṃ . UT M 288 reads cchādaya cchādaya kṣī . UT M 286 reads cchādamaya cchādamaya kṣīṃ . BnF S 84 reads cchādaya cchādaya kṣi phaṭ . The transliteration of this term is informed by the Sanskrit witnesses. Otherwise, the mantra follows D."
           ]
@@ -8239,7 +8239,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "tadyathā aghu maghu taraghu mamaghu ghure hā hū he mra mra mra mra dzu dzuri dzuri svāhā",
+          "sanskritIast": "tadyathā aghu maghu taraghu mamaghu ghure hā hū he mra mra mra mra ju juri juri svāhā",
           "criticalNotes": []
         },
         {
@@ -10553,7 +10553,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "tadyathā | siddhe susiddhe mocani mokṣani mukte vimukte amale vimale damale māṅgale hiraṇyagarbhe ratnagarbhe samantabhadre sarvārtha sādhana manasi mahāmanasi adbhute atyadbhute araje viraje ucyute amṛte araje viraje brahme brahma sārwpūraṇi pūraṇa manorathe svāhā",
+          "sanskritIast": "tadyathā | siddhe susiddhe mocani mokṣani mukte vimukte amale vimale damale māṅgale hiraṇyagarbhe ratnagarbhe samantabhadre sarvārtha sādhana manasi mahāmanasi adbhute atyadbhute araje viraje ucyute amṛte araje viraje brahme brahma sarvapūraṇi pūraṇa manorathe svāhā",
           "criticalNotes": []
         },
         {
@@ -11616,7 +11616,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "tadyathā vīmude vītide picarite pigarite karaṭi karavīra swāri madhuraghoṣe śatahanita bhaṣitaghe akke nakke vika ḍitā vikuṭite viraje vighaṣṭavāte",
+          "sanskritIast": "tadyathā vīmude vītide picarite pigarite karaṭi karavīra svāri madhuraghoṣe śatahanita bhaṣitaghe akke nakke vika ḍitā vikuṭite viraje vighaṣṭavāte",
           "criticalNotes": []
         },
         {
@@ -13876,7 +13876,7 @@
         },
         {
           "type": "syllable",
-          "sanskritIast": "hṛīḥ",
+          "sanskritIast": "hrīḥ",
           "criticalNotes": []
         },
         {
@@ -17022,7 +17022,7 @@
         },
         {
           "type": "mantra",
-          "sanskritIast": "tadyathā |oṃ hrīḥ kulu yulu nīlakaṇṭha hulu hulu tiṣṭha tiṣṭha bandha bandha māraya māraya hā hā hā hā vajrakrodha hayagrīva hṛīḥ hūṃ phaṭ",
+          "sanskritIast": "tadyathā |oṃ hrīḥ kulu yulu nīlakaṇṭha hulu hulu tiṣṭha tiṣṭha bandha bandha māraya māraya hā hā hā hā vajrakrodha hayagrīva hrīḥ hūṃ phaṭ",
           "criticalNotes": []
         },
         {
@@ -19546,7 +19546,7 @@
       "tibetanWylie": "sprul pa’i sku",
       "tibetanUnicode": "སྤྲུལ་པའི་སྐུ།",
       "english": "body of emanation",
-      "definition": "The visible and usually physical manifestation of fully enlightened beings which arises spontaneously from the expanse of the body of reality, whenever appropriate‌, in accordance with the diverse dispositions of sentien",
+      "definition": "The visible and usually physical manifestation of fully enlightened beings which arises spontaneously from the expanse of the body of reality, whenever appropriate, in accordance with the diverse dispositions of sentien",
       "sourceDb": "db4_84000",
       "sourceRef": "toh507,toh883"
     },

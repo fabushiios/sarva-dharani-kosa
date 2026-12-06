@@ -1797,6 +1797,24 @@ _CANONICAL_GLOSSARY_SPECS: tuple[tuple[tuple[str, ...], str, str, dict[str, str]
         "நயுதம்", "наюта", "наюта", "наюта", "نايوتا",
         _eu("nayuta", de="Nayuta", pl="najuta"),
     )),
+    (("大白傘蓋",), "大白伞盖", "Mahāsitātapatrā", _g(
+        "大白傘蓋", "대백산개", "Đại Bạch Tán Cái", "གདུགས་དཀར་མོ", "มหาสิตาตปัตรา", "မဟာသိတာတပတြာ",
+        "මහාසිතාතපත්‍රා", "មហាសិតាតបត្រា", "ມະຫາສິຕາຕະປັດຕະຣາ", "महासितातपत्रा", "महासितातपत्रा",
+        "மகாசிதாதபத்ரா", "Цагаан шүхэрт", "Махаситатапатра", "Магасітатапатра", "ماهاسيتاتاباترا",
+        _eu("Mahāsitātapatrā", pl="Mahasitatapatra", id="Mahasitatapatra", ms="Mahasitatapatra"),
+    )),
+    (("般囉當雞囉", "般囉(二合)當雞囉"), "般啰当鸡啰", "Pratyaṅgirā", _g(
+        "般囉当鶏囉", "프라탸응기라", "Bàn-la-đương-kê-la", "ཕྱིར་ཟློག་མ", "ปรัตยังคิรา", "ပတျင်္ဂိရာ",
+        "ප්‍රත්‍යංගිරා", "ប្រត្យង្គិរា", "ປະຕະຍັງຄິຣາ", "प्रत्यङ्गिरा", "प्रत्यङ्गिरा",
+        "ப்ரத்யங்கிரா", "Пратьянгира", "Пратьянгира", "Пратьянґіра", "براتيانغيرا",
+        _eu("Pratyaṅgirā", pl="Pratjangira", id="Pratyangira", ms="Pratyangira"),
+    )),
+    (("沙囉巴", "沙羅巴"), "沙啰巴", "Śaraba", _g(
+        "沙囉巴", "사라바", "Sa-la-ba", "ཤེས་རབ་དཔལ", "ศารภะ", "သာရဘ",
+        "ශරබ", "សារប", "ສາຣະບະ", "शरब", "शरब",
+        "சரப", "Шараба", "Шараба", "Шараба", "شارابا",
+        _eu("Śaraba", pl="Szaraba", id="Saraba", ms="Saraba"),
+    )),
 )
 
 BUDDHIST_GLOSSARY: tuple[tuple[str, str, str, dict[str, str]], ...] = tuple(
@@ -2198,7 +2216,7 @@ SPECIAL_TOKEN_RE = re.compile(
     re.I,
 )
 BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
-ENCODING_ARTIFACT_RE = re.compile(r"[\ufffd\ue000-\uf8ff]")
+ENCODING_ARTIFACT_RE = re.compile(r"[\ufffd\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]")
 _GAIJI_CJK_CLASS = r"\u2e80-\u2fff\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U000323af"
 CBETA_GAIJI_RE = re.compile(
     rf"\[(?=[^\[\]\n]{{3,48}}\])"
@@ -2209,9 +2227,159 @@ CBETA_GAIJI_RE = re.compile(
     rf"[{_GAIJI_CJK_CLASS}()\-+*/@?]{{0,45}}\]"
 )
 CJK_PUNCT_NON_CJK_RE = re.compile(r"[《》「」『』【】、。，；：！？]")
-DEPRECATED_TIBETAN_NFC_RE = re.compile(r"[གྷབྷདྷཌྷཛྷ]")
-_TIBETAN_NFC_DECOMP = str.maketrans({"གྷ": "གྷ", "ཌྷ": "ཌྷ", "དྷ": "དྷ", "བྷ": "བྷ", "ཛྷ": "ཛྷ"})
-PERSIAN_IN_AR_RE = re.compile(r"[ڤچپژگ]")
+# All Unicode §13.4 deprecated precomposed Tibetan NFC codepoints (Contract 2B parity with verify_translations_qa.py)
+DEPRECATED_TIBETAN_NFC_RE = re.compile(
+    r"[\u0f43\u0f4d\u0f52\u0f57\u0f5c\u0f69\u0f73\u0f75-\u0f79\u0f81\u0f93\u0f9d\u0fa2\u0fa7\u0fac\u0fb9]"
+)
+_TIBETAN_NFC_DECOMP = str.maketrans({
+    "\u0f43": "\u0f42\u0fb7",  # གྷ -> གྷ
+    "\u0f4d": "\u0f4c\u0fb7",  # ཌྷ -> ཌྷ
+    "\u0f52": "\u0f51\u0fb7",  # དྷ -> དྷ
+    "\u0f57": "\u0f56\u0fb7",  # བྷ -> བྷ
+    "\u0f5c": "\u0f5b\u0fb7",  # ཛྷ -> ཛྷ
+    "\u0f69": "\u0f40\u0fb5",  # ཀྵ -> ཀྵ
+    "\u0f73": "\u0f71\u0f72",  # ཱི -> ཱི
+    "\u0f75": "\u0f71\u0f74",  # ཱུ -> ཱུ
+    "\u0f76": "\u0fb2\u0f80",  # ྲྀ -> ྲྀ
+    "\u0f77": "\u0fb2\u0f71\u0f80",  # ཷ -> ྲཱྀ
+    "\u0f78": "\u0fb3\u0f80",  # ླྀ -> ླྀ
+    "\u0f79": "\u0fb3\u0f71\u0f80",  # ཹ -> ླཱྀ
+    "\u0f81": "\u0f71\u0f80",  # ཱྀ -> ཱྀ
+    "\u0f93": "\u0f92\u0fb7",  # ྒྷ -> ྒྷ
+    "\u0f9d": "\u0f9c\u0fb7",  # ྜྷ -> ྜྷ
+    "\u0fa2": "\u0fa1\u0fb7",  # ྡྷ -> ྡྷ
+    "\u0fa7": "\u0fa6\u0fb7",  # ྦྷ -> ྦྷ
+    "\u0fac": "\u0fab\u0fb7",  # ྫྷ -> ྫྷ
+    "\u0fb9": "\u0f90\u0fb5",  # ྐྵ -> ྐྵ
+})
+# All 14 Persian/Urdu-only Arabic-block codepoints (Contract 2B parity with verify_translations_qa.py)
+PERSIAN_IN_AR_RE = re.compile(r"[\u0679\u067e\u0686\u0688\u0691\u0698\u06a4\u06a9\u06af\u06ba\u06be\u06c1\u06cc\u06d2]")
+
+# Invalid Brahmic/Tibetan combining-sequence guards (Contract 2B parity with verify_translations_qa.py)
+SI_BAD_VOWEL_RE = re.compile(r"(?<![\u0d9a-\u0dc6])[\u0dca-\u0ddf\u0df2\u0df3]")
+KM_BAD_COENG_RE = re.compile(r"\u17d2(?![\u1780-\u17b3])")
+DEV_BAD_MATRA_RE = re.compile(r"(?<![\u0915-\u0939\u093c\u0958-\u095f\u0978-\u097f])[\u093e-\u094d]")
+MY_BAD_VIRAMA_RE = re.compile(r"\u1039(?![\u1000-\u1021])")
+BO_BAD_SUB_RE = re.compile(r"(?<![\u0f40-\u0f6c\u0f90-\u0fbc])[\u0f90-\u0fbc]")
+
+
+def find_invalid_brahmic_sequence(text: str, lang: str) -> str | None:
+    """Detect malformed Brahmic/Tibetan combining sequences that render as dotted-circle tofu."""
+    if not text:
+        return None
+    if lang == "si":
+        norm = unicodedata.normalize("NFC", text)
+        m = SI_BAD_VOWEL_RE.search(norm)
+        if m:
+            return f"si_bad_vowel(U+{ord(m.group(0)):04X})"
+    elif lang == "km":
+        m = KM_BAD_COENG_RE.search(text)
+        if m:
+            return "km_dangling_coeng(U+17D2)"
+    elif lang in ("hi", "ne"):
+        m = DEV_BAD_MATRA_RE.search(text)
+        if m:
+            return f"dev_bad_matra(U+{ord(m.group(0)):04X})"
+    elif lang == "my":
+        m = MY_BAD_VIRAMA_RE.search(text)
+        if m:
+            return "my_dangling_virama(U+1039)"
+    elif lang == "bo":
+        m = BO_BAD_SUB_RE.search(text)
+        if m:
+            return f"bo_orphan_subjoined(U+{ord(m.group(0)):04X})"
+    return None
+
+
+_META_DUP_SPACED_RE = re.compile(r"(?<!\w)([^\s,.;:!?()（）\[\]—–-]{4,})\s+\1(?!\w)", re.I)
+_META_DUP_UNSPACED_RE = re.compile(r"([\u0e00-\u0e7f\u0e80-\u0eff\u0f40-\u0fbc\u1000-\u109f\u1780-\u17ff]{6,})\1")
+_META_DUP_LO_PHA_RE = re.compile(r"ພະພະ")
+
+
+def find_meta_duplicate_token(text: str, lang: str) -> str | None:
+    s = (text or "").strip()
+    if not s:
+        return None
+    m = _META_DUP_SPACED_RE.search(s)
+    if m:
+        return m.group(0)
+    if lang in ("th", "lo", "bo", "my", "km"):
+        m2 = _META_DUP_UNSPACED_RE.search(s)
+        if m2:
+            return m2.group(0)
+        if lang == "lo" and _META_DUP_LO_PHA_RE.search(s):
+            return "ພະພະ"
+    return None
+
+
+_SRC_NUM_42_RE = re.compile(r"四十二")
+_SRC_NUM_42_EXEMPT_RE = re.compile(r"二十四|八十四|四十(?![一二三四五六七八九])")
+_SRC_NUM_108_RE = re.compile(r"一百(?:零)?八(?!十)")
+_SRC_NUM_180_RE = re.compile(r"一百八十")
+_SRC_NUM_1080_RE = re.compile(r"一千(?:零)?八十")
+_SRC_NUM_1800_RE = re.compile(r"一千八百")
+_SRC_NUM_1250_RE = re.compile(r"千二百五十")
+_SRC_NUM_1250_EXEMPT_RE = re.compile(r"千二百七十一|十萬|十万")
+
+_BAD_42_BY_LANG: dict[str, re.Pattern[str]] = {
+    "de": re.compile(r"\bvierundzwanzig\b", re.I),
+    "nl": re.compile(r"\bvierentwintig\b", re.I),
+    "my": re.compile(r"လေးဆယ်(?!\s*နှစ်)"),
+    "si": re.compile(r"සතරස්සීති"),
+    "hi": re.compile(r"चत्वारिंशत्यधिक"),
+    "ne": re.compile(r"चत्वारिंशत्यधिक"),
+}
+_BAD_108_BY_LANG: dict[str, re.Pattern[str]] = {
+    "it": re.compile(r"\bcento?ottanta\b", re.I),
+    "nl": re.compile(r"\bhonderd(?:t)?achtig(?:maal)?\b", re.I),
+    "pt": re.compile(r"\bcento\s+e\s+oitenta\b", re.I),
+    "es": re.compile(r"\bciento\s+ochenta\b", re.I),
+    "ar": re.compile(r"مائة\s+وثمان(?:ين|ون)|مائة\s+وثمانية\s+وثمان(?:ين|ون)"),
+    "uk": re.compile(r"\bстовби\s+разів\b", re.I),
+}
+_BAD_1080_BY_LANG: dict[str, re.Pattern[str]] = {
+    "es": re.compile(r"\bmil\s+ochocient[ao]s\b", re.I),
+    "it": re.compile(r"\bmilleottocento\b", re.I),
+    "pt": re.compile(r"\bmil\s+(?:e\s+)?oitocent[ao]s\b|\bcento\s+e\s+oitenta\b", re.I),
+    "nl": re.compile(r"\bhonderd(?:t)?achtig(?:maal)?\b|\bduizend\s*achthonderd\b", re.I),
+    "ar": re.compile(r"مائة\s+وثمان(?:ين|ون)|ألف\s+وثمانمائة"),
+}
+_BAD_1250_BY_LANG: dict[str, re.Pattern[str]] = {
+    "hi": re.compile(r"एकसप्तति"),
+    "ne": re.compile(r"एकसप्तति"),
+    "si": re.compile(r"එක්ලක්ෂ"),
+}
+
+
+def check_canonical_numeral_parity(src: str, trans: str, lang: str) -> str | None:
+    if not src or not trans:
+        return None
+    if _SRC_NUM_42_RE.search(src) and not _SRC_NUM_42_EXEMPT_RE.search(src):
+        pat = _BAD_42_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num42_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b(?:24|40|84)\b", trans) and not re.search(r"\b42\b", trans):
+            return "num42_digit_corrupt"
+    if _SRC_NUM_108_RE.search(src) and not _SRC_NUM_180_RE.search(src):
+        pat = _BAD_108_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num108_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b(?:180|188)\b", trans) and not re.search(r"\b108\b", trans):
+            return "num108_digit_corrupt"
+    if _SRC_NUM_1080_RE.search(src) and not _SRC_NUM_1800_RE.search(src) and not _SRC_NUM_180_RE.search(src):
+        pat = _BAD_1080_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num1080_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b1,?800\b", trans) and not re.search(r"\b1,?080\b", trans):
+            return "num1080_digit_corrupt"
+    if _SRC_NUM_1250_RE.search(src) and not _SRC_NUM_1250_EXEMPT_RE.search(src):
+        pat = _BAD_1250_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num1250_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b(?:1,?271|100,?250)\b", trans) and not re.search(r"\b1,?250\b", trans):
+            return "num1250_digit_corrupt"
+    return None
+
 
 REFUSAL_STUB_RE = re.compile(
     r"(?-i:\b(?:TODO|TBD|FIXME|PLACEHOLDER)\b)"
@@ -2227,7 +2395,8 @@ PROMPT_META_LEAK_RE = re.compile(
     r"|Whole-Scripture\s+Context\s*&\s*Unified\s+Glossary"
     r"|DO\s+NOT\s+translate\s+this\s+(?:header|context)"
     r"|Read-only\s+(?:reference|preceding\s+context)"
-    r"|Output\s+ONLY\s+the\s+[A-Za-z ]+\s+translation",
+    r"|Output\s+ONLY\s+the\s+[A-Za-z ]+\s+translation"
+    r"|ကျမ်းခေါင်းစဉ်",
     re.I,
 )
 EDITORIAL_NOTE_IN_TITLE_RE = re.compile(
@@ -2248,12 +2417,25 @@ PREAMBLE_STRIP_RE = re.compile(
     re.I,
 )
 
-CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ebef]")
+CJK_RE = re.compile(r"[\u2f00-\u2fdf\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ebef\U00030000-\U000323af]")
 KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff]")
-HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
+HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff]")
 CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
-ARABIC_RE = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]")
+ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 LATIN_RE = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
+_BENIGN_LATIN_IN_NONLATIN_RE = re.compile(
+    r"(?<![A-Za-z\u00c0-\u024f\u1e00-\u1eff])(?:"
+    r"CBETA|[A-Z]{1,3}\d{2,3}n[A-Za-z]?\d{3,4}[A-Za-z]?"
+    r"|Nos?\.(?=\s*\d)|cf\.(?=\s*No)"
+    r"|[IVX]{1,4}(?=[\s.,;:)\]）]|$)"
+    r")(?![A-Za-z\u00c0-\u024f\u1e00-\u1eff])"
+)
+
+
+def _count_stray_latin_in_nonlatin(text: str) -> int:
+    return len(LATIN_RE.findall(_BENIGN_LATIN_IN_NONLATIN_RE.sub("", text or "")))
+
+
 TRAD_MONGOLIAN_RE = re.compile(r"[\u1800-\u18af]")
 UK_SPECIFIC_RE = re.compile(r"[іїєґІЇЄҐ]")
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
@@ -2268,6 +2450,17 @@ HI_STOPWORDS_RE = re.compile(
 )
 HI_ONLY_RE = re.compile(rf"(?<!{_DEV_W})(?:है|हैं|में|और|होता|होती|होते|किया|गया|था|थे|थी)(?!{_DEV_W})")
 NE_ONLY_RE = re.compile(rf"(?<!{_DEV_W})(?:छ|छन्|छैन|छैनन्|पनि|गर्दछ|गर्दछन्|हुन्छ|हुन्छन्|गरेमा|गरिन्छ|थियो|भनी|सबै|जसले)(?!{_DEV_W})")
+SKT_IN_DEV_RE = re.compile(
+    rf"(?<!{_DEV_W})(?:"
+    r"अस्ति|सन्ति|आसन्|आसीत्|भवति|भवन्ति|भविष्यति|धारयति|पठति|शृणोति|श्रृणोति|"
+    r"उवाच|अवोचत्|गच्छति|तिष्ठति|करोति|कुर्वन्ति|प्राप्नोति|ददाति|जानाति|वदति|"
+    r"सिध्यति|सिद्धयति|पालयति|आचरति|नाशयति|लभते|प्रवदति|भाषते|नमस्करोति|"
+    r"प्रवक्ति|उपाविशत्|अवदन्|कुरुवन्तु|प्राप्तवन्तः|वक्ष्यते|विद्यते|नास्ति|"
+    r"तर्हि|चेत्|इमम्|इमं|अयम्|अयं|तस्य|तस्याः|तेषाम्|तेषां|सः|ते\s+सर्वे|"
+    r"विद्यमानाः|महासंघेन|भिक्षुणाम्|भिक्षुणां|एकस्मिन्\s+समये|तस्मिन्\s+समये|"
+    r"अपि\s+च|यतः|अत\s+एव|एवम्\s+मया\s+श्रुतम्|किमपि|सनिधेः|उत्थाय"
+    rf")(?!{_DEV_W})"
+)
 MAJOR_INDIC_TERM_SRC_RE = re.compile(
     r"(?:釋迦牟尼|觀世音|觀自在|陀羅尼|如來|三摩地|阿耨多羅|窣堵波|曼荼羅|波羅蜜|菩薩摩訶薩)"
 )
@@ -2275,7 +2468,8 @@ IAST_DIACRITIC_RE = re.compile(r"[āīūṛṝḷṃṁḥṅñṭḍṇśṣĀ�
 SUBSTANTIAL_INLINE_NOTE_RE = re.compile(r"[(（]([^()（）]{12,})[)）]")
 _OUT_INLINE_NOTE_RE = re.compile(r"(?:\([^()\n]{4,}\)|（[^（）\n]{4,}）|\[[^\[\]\n]{4,}\]|【[^【】\n]{4,}】)")
 
-# 1,301 verified strictly Traditional-only characters (0 valid Simplified chars, 1:1 T2S mapping table)
+# 1,318 verified strictly Traditional-only characters (0 valid Simplified chars — omits `麽`;
+# includes all 35 `languageCatalog.ts` CBETA Buddhist overrides, 1:1 T2S mapping table)
 _TRAD_ONLY_SRC: str = (
     "丟亂亞佈來侶係俠倉個們倖倫偉側偵偽傑傘備傭傳債傷傾僅僉僑僕僥價儀億儉儔儘償優儲儷儼"
     "兌兒內兩冊凜凱別刪刼則剋剎剛剝剮創剷劇劉劊劍劑動務勝勞勢勵勸匯匱區協卹卻卽厭厲叅叢"
@@ -2307,8 +2501,9 @@ _TRAD_ONLY_SRC: str = (
     "隸隻雖雙雛雜雞離難雲電霧靂靈靜靨鞏韋韌韓韻響頁頂頃項順須頌預頑頒頓頗領頜頡頤頭頰頸頻"
     "顆題額顎顏願顛類顧顫顯風颯颱颶飄飛飢飯飲飼飽飾餃餅養餌餒餓餘餚餛餡館饋饑饒馬馭馮馱馳"
     "馴駁駐駒駕駛駝駟驕驗驚驛驟驢驥骯體髮鬆鬍鬚鬥鬧鬪鬱魎魘魚魯鮮鯉鯨鱷鳥鳳鳴鴉鴨鴻鵝鶴鷹"
-    "鸚鹽麗麤麥麵麼麽黃點黨齊齋齒齡龍龜"
+    "鸚鹽麗麤麥麵麼黃點黨齊齋齒齡龍龜"
     "裏佔兇啓嚮豔喫註遶峯竪屍旣汙託箇菴闇圖尋層庫夾奧曇藹"
+    "婬勅勑瑠菓竝挍陁懴襍癈粧燄敍尠嬾皷詶"
 )
 _TRAD_ONLY_DST: str = (
     "丢乱亚布来侣系侠仓个们幸伦伟侧侦伪杰伞备佣传债伤倾仅佥侨仆侥价仪亿俭俦尽偿优储俪俨"
@@ -2341,8 +2536,9 @@ _TRAD_ONLY_DST: str = (
     "隶只虽双雏杂鸡离难云电雾雳灵静靥巩韦韧韩韵响页顶顷项顺须颂预顽颁顿颇领颌颉颐头颊颈频"
     "颗题额颚颜愿颠类顾颤显风飒台飓飘飞饥饭饮饲饱饰饺饼养饵馁饿余肴馄馅馆馈饥饶马驭冯驮驰"
     "驯驳驻驹驾驶驼驷骄验惊驿骤驴骥肮体发松胡须斗闹斗郁魉魇鱼鲁鲜鲤鲸鳄鸟凤鸣鸦鸭鸿鹅鹤鹰"
-    "鹦盐丽粗麦面么么黄点党齐斋齿龄龙龟"
+    "鹦盐丽粗麦面么黄点党齐斋齿龄龙龟"
     "里占凶启向艳吃注绕峰竖尸既污托个庵暗图寻层库夹奥昙蔼"
+    "淫敕敕琉果并校陀忏杂废妆焰叙鲜懒鼓酬"
 )
 TRADITIONAL_ONLY_CHARS: frozenset[str] = frozenset(_TRAD_ONLY_SRC)
 _T2S_ECHO_FOLD_TABLE = str.maketrans(_TRAD_ONLY_SRC + "於乾覆著藉", _TRAD_ONLY_DST + "于干复着借")
@@ -2350,7 +2546,7 @@ _T2S_ECHO_FOLD_TABLE = str.maketrans(_TRAD_ONLY_SRC + "於乾覆著藉", _TRAD_O
 SCRIPT_REGEX_BY_LANG: dict[str, re.Pattern[str]] = {
     "th": re.compile(r"[\u0e00-\u0e7f]"),
     "bo": re.compile(r"[\u0f00-\u0fff]"),
-    "my": re.compile(r"[\u1000-\u109f\uaa60-\uaa7f]"),
+    "my": re.compile(r"[\u1000-\u109f]"),
     "si": re.compile(r"[\u0d80-\u0dff]"),
     "km": re.compile(r"[\u1780-\u17ff\u19e0-\u19ff]"),
     "lo": re.compile(r"[\u0e80-\u0eff]"),
@@ -2359,7 +2555,8 @@ SCRIPT_REGEX_BY_LANG: dict[str, re.Pattern[str]] = {
     "ta": re.compile(r"[\u0b80-\u0bff]"),
 }
 
-# Unrelated Indic/SE-Asian/Tibetan/Vertical-Mongolian/Global script contamination guard
+# Unrelated Indic/SE-Asian/Tibetan/Vertical-Mongolian/Global script contamination guard (Contract 2B parity)
+# Extended blocks (`myanmar_ext`, `hangul_compat_jamo`, `cyrillic_ext`, `arabic_ext`) are forbidden for ALL langs!
 _UNRELATED_INDIC_BLOCKS: dict[str, str] = {
     "devanagari": r"\u0900-\u097f",
     "bengali": r"\u0980-\u09ff",
@@ -2374,7 +2571,8 @@ _UNRELATED_INDIC_BLOCKS: dict[str, str] = {
     "thai": r"\u0e00-\u0e7f",
     "lao": r"\u0e80-\u0eff",
     "tibetan": r"\u0f00-\u0fff",
-    "myanmar": r"\u1000-\u109f\uaa60-\uaa7f",
+    "myanmar": r"\u1000-\u109f",
+    "myanmar_ext": r"\uaa60-\uaa7f",
     "khmer": r"\u1780-\u17ff",
     "mongolian_trad": r"\u1800-\u18af",
     "greek": r"\u0370-\u03ff",
@@ -2385,9 +2583,12 @@ _UNRELATED_INDIC_BLOCKS: dict[str, str] = {
     "bopomofo": r"\u3100-\u312f",
     "halfwidth_kana": r"\uff65-\uff9f",
     "kana": r"\u3040-\u30ff",
-    "hangul": r"\uac00-\ud7af\u3130-\u318f",
-    "cyrillic": r"\u0400-\u04ff\u0500-\u052f",
-    "arabic": r"\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff",
+    "hangul": r"\uac00-\ud7af",
+    "hangul_compat_jamo": r"\u3130-\u318f",
+    "cyrillic": r"\u0400-\u04ff",
+    "cyrillic_ext": r"\u0500-\u052f",
+    "arabic": r"\u0600-\u06ff",
+    "arabic_ext": r"\u0750-\u077f\u08a0-\u08ff",
 }
 _OWN_INDIC_BLOCK: dict[str, str] = {
     "hi": "devanagari",
@@ -2452,7 +2653,7 @@ ABRAHAMIC_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     "ar": [re.compile(r"(?:الله|خطيئة|الخطايا|روح\s+خالدة|التكريس|تكريس|الملائكة|جهنم|الشيطان|المسيح|يسوع|المعمودية)")],
     "id": [re.compile(r"\b(?:Tuhan|dosa\s+asal|Allah|Yesus|Kristus|Iblis|Setan|baptis)\b")],
     "ms": [re.compile(r"\b(?:Tuhan|dosa\s+asal|Allah|Yesus|Kristus|Iblis|Syaitan|baptis)\b")],
-    "nl": [re.compile(r"\b(?:zonden?|zondaars?|zielen?|jezus|christus|satan|doopsel)\b", re.I), re.compile(r"(?<!\w)God(?!\w)")],
+    "nl": [re.compile(r"\b(?:zonden?|zondaars?|ziel(?:en)?|engel(?:en)?|kerk(?:en)?|jezus|christus|satan|doopsel)\b", re.I), re.compile(r"(?<!\w)God(?!\w)")],
     "pl": [re.compile(r"\b(?:grzech[a-złąćęńóśźż]*|dusz[aeyąę]|jezus[a-z]*|chrystus[a-z]*|szatan[a-z]*|chrzest)\b", re.I), re.compile(r"(?<!\w)Bóg(?!\w)")],
     "tr": [re.compile(r"\b(?:günah[a-zçğıöşü]*|şeytan|vaftiz|isa\s+mesih)\b", re.I), re.compile(r"(?<!\w)Allah(?!\w)")],
 }
@@ -2726,9 +2927,25 @@ def fast_inline_qa_check(
         if not SUBSTANTIAL_INLINE_NOTE_RE.search(src_text) and "注" not in src_text and "註" not in src_text:
             return False, "unsolicited_editorial_note_in_title"
 
-    # Hard check: deprecated Tibetan NFC characters (གྷ/བྷ/དྷ/ཌྷ/ཛྷ)
+    # Hard check: deprecated Tibetan NFC characters (all 19 Unicode §13.4 codepoints)
     if lang == "bo" and DEPRECATED_TIBETAN_NFC_RE.search(cleaned):
         return False, "deprecated_tibetan_nfc"
+    # Hard check: Persian/Urdu-only codepoints in Arabic (all 14 codepoints, Contract 2B parity)
+    if lang == "ar" and PERSIAN_IN_AR_RE.search(cleaned):
+        return False, "persian_letter_in_arabic"
+    # Hard check: invalid Brahmic/Tibetan combining sequences (dotted-circle tofu / visual-order bugs)
+    bad_brahmic = find_invalid_brahmic_sequence(cleaned, lang)
+    if bad_brahmic is not None:
+        return False, f"invalid_brahmic_seq({bad_brahmic})"
+    # Hard check: duplicated adjacent tokens in titles & bylines
+    if is_meta:
+        meta_dup = find_meta_duplicate_token(cleaned, lang)
+        if meta_dup is not None:
+            return False, f"meta_duplicate_token({meta_dup})"
+    # Hard check: canonical Buddhist numeral parity (`四十二`, `一百八`, `一千八十`, `千二百五十`)
+    num_err = check_canonical_numeral_parity(src_text, cleaned, lang)
+    if num_err is not None:
+        return False, f"numeral_parity_error({num_err})"
 
     src_cjk = len(CJK_RE.findall(src_text))
     out_cjk = len(CJK_RE.findall(cleaned))
@@ -2739,6 +2956,15 @@ def fast_inline_qa_check(
             return False, f"cjk_leak({out_cjk})"
         if CJK_PUNCT_NON_CJK_RE.search(cleaned):
             return False, "cjk_punct_in_non_cjk"
+
+    # Hard check: stray Latin inside all 13 pure non-Latin scripts (>=1 char after benign CBETA/Roman exemptions, incl. title/byline)
+    if lang in PURE_NON_LATIN_LANGS:
+        src_lat_stray = _count_stray_latin_in_nonlatin(src_text)
+        out_lat_stray = _count_stray_latin_in_nonlatin(cleaned)
+        if (src_lat_stray == 0 and out_lat_stray >= 1) or (
+            src_lat_stray > 0 and out_lat_stray >= max(4, src_lat_stray * 2 + 2)
+        ):
+            return False, f"stray_latin_in_nonlatin({out_lat_stray})"
 
     # Check vertical Mongolian BEFORE FOREIGN_SCRIPT_CONTAM_BY_LANG so `mn` emits explicit reason!
     if lang == "mn" and TRAD_MONGOLIAN_RE.search(cleaned):
@@ -2785,6 +3011,15 @@ def fast_inline_qa_check(
             if lat_cnt < 3:
                 return False, f"missing_latin_{lang}"
 
+    # Hard check: Sanskrit-grammar drift in Devanāgarī Hindi/Nepali (`hi`/`ne`, Contract 2B parity)
+    if lang in ("hi", "ne") and not is_meta and kind == "t":
+        dev_cnt_h = len(DEVANAGARI_RE.findall(cleaned))
+        if dev_cnt_h >= 60:
+            skt_h = len(SKT_IN_DEV_RE.findall(cleaned))
+            own_h = len(HI_ONLY_RE.findall(cleaned)) if lang == "hi" else len(NE_STOPWORDS_RE.findall(cleaned))
+            if skt_h >= 3 and (own_h == 0 or skt_h >= own_h):
+                return False, f"{lang}_sanskrit_drift(skt={skt_h},{lang}={own_h})"
+
     # Hard length-ratio guard on medium/long prose paragraphs
     s_strip = src_text.strip()
     if not is_meta and kind == "t" and len(s_strip) >= 60:
@@ -2799,24 +3034,24 @@ def fast_inline_qa_check(
             if ratio < 0.70 or ratio > 18.0:
                 return False, f"ratio_out_of_bounds({ratio:.2f})"
 
-    # Hard check for `zh-modern`: reject verbatim/T2S-folded Classical echo & heavy Traditional residue
-    if lang == "zh-modern" and not is_meta and kind == "t" and len(s_strip) >= 40:
-        if _is_zh_verbatim_classical_echo(s_strip, cleaned):
-            return False, "verbatim_classical_echo"
-        if out_cjk >= 30:
-            trad_cnt = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
-            if trad_cnt / max(1, out_cjk) > 0.12:
-                return False, f"excessive_traditional_residue({trad_cnt}/{out_cjk})"
+    # Hard check for `zh-modern`: reject verbatim/T2S-folded Classical echo & Traditional residue across ALL headings/prose
+    if lang == "zh-modern" and out_cjk >= 1:
+        if not is_meta and kind == "t" and len(s_strip) >= 40:
+            if _is_zh_verbatim_classical_echo(s_strip, cleaned):
+                return False, "verbatim_classical_echo"
+        trad_cnt_h = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
+        if trad_cnt_h >= 1:
+            if not is_meta and kind == "t" and out_cjk >= 25:
+                if trad_cnt_h / out_cjk > 0.12:
+                    return False, f"excessive_traditional_residue({trad_cnt_h}/{out_cjk})"
+            else:
+                if trad_cnt_h >= 2 or (trad_cnt_h / out_cjk) > 0.05:
+                    return False, f"excessive_traditional_residue({trad_cnt_h}/{out_cjk})"
 
     if not strict_soft:
         return True, ""
 
     # ── Publication-Grade Soft Excellence Gates (drive automatic corrective retries!) ──
-    # 0. Stray English/Latin word bleed inside all 13 pure non-Latin Buddhist scripts
-    if lang in PURE_NON_LATIN_LANGS and not is_meta:
-        if len(LATIN_RE.findall(s_strip)) == 0 and len(LATIN_RE.findall(cleaned)) >= 4:
-            return False, "soft:stray_latin_in_nonlatin"
-
     # 1. Flattened gāthā check (threshold lowered to >= 20 chars + verse line-count ratio)
     if is_gatha and not is_meta and kind == "t" and len(s_strip) >= 20:
         if "\n" not in cleaned:
@@ -2826,14 +3061,12 @@ def fast_inline_qa_check(
         if src_segs >= 6 and t_lines < max(2, src_segs // 3):
             return False, "soft:flattened_gatha"
 
-    # 2. Abrahamic distortion check across ALL 28 languages + Persian letters in Arabic + severe doctrinal checks
+    # 2. Abrahamic distortion check across ALL 28 languages + severe doctrinal checks
     if lang in ABRAHAMIC_PATTERNS:
         for pat in ABRAHAMIC_PATTERNS[lang]:
             m = pat.search(cleaned)
             if m:
                 return False, f"soft:abrahamic_term({m.group(0)})"
-    if lang == "ar" and PERSIAN_IN_AR_RE.search(cleaned):
-        return False, "soft:persian_letter_in_arabic"
     if "三昧耶" in s_strip:
         low_clean = cleaned.lower()
         if any(tok in low_clean for tok in ("samādhi", "samadhi", "самадхи", "самадгі")) and not any(
@@ -2855,14 +3088,14 @@ def fast_inline_qa_check(
 
     # 4. `zh-modern` strict simplified, vernacular expansion & anti-semi-classical check
     if lang == "zh-modern":
-        if is_meta and out_cjk >= 4:
+        if (is_meta or kind == "h") and out_cjk >= 1:
             trad_cnt = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
             if trad_cnt >= 1:
                 return False, f"soft:zh_trad_residue({trad_cnt}/{out_cjk})"
         elif not is_meta and kind == "t":
-            if out_cjk >= 25:
+            if out_cjk >= 1:
                 trad_cnt = sum(1 for ch in cleaned if ch in TRADITIONAL_ONLY_CHARS)
-                if trad_cnt / max(1, out_cjk) > 0.03:
+                if (out_cjk >= 25 and trad_cnt / max(1, out_cjk) > 0.03) or (out_cjk < 25 and trad_cnt >= 1):
                     return False, f"soft:zh_trad_residue({trad_cnt}/{out_cjk})"
             if len(s_strip) >= 60:
                 ratio = len(cleaned) / max(1, len(s_strip))
@@ -4173,6 +4406,14 @@ def _classify_doc_defects(
             return True, True, f"editorial_note_in_title_{fld}"
         if lang == "bo" and DEPRECATED_TIBETAN_NFC_RE.search(txt):
             return True, True, f"deprecated_tibetan_nfc_{fld}"
+        if lang == "ar" and PERSIAN_IN_AR_RE.search(txt):
+            return True, True, f"persian_letter_in_arabic_{fld}"
+        if find_invalid_brahmic_sequence(txt, lang) is not None:
+            return True, True, f"invalid_brahmic_seq_{fld}"
+        if find_meta_duplicate_token(txt, lang) is not None:
+            return True, True, f"meta_duplicate_token_{fld}"
+        if check_canonical_numeral_parity(src_fld, txt, lang) is not None:
+            return True, True, f"numeral_parity_error_{fld}"
         if lang == "mn" and TRAD_MONGOLIAN_RE.search(txt):
             return True, True, f"foreign_script_{fld}"
         if foreign_re is not None and foreign_re.search(txt):
@@ -4185,7 +4426,7 @@ def _classify_doc_defects(
         if not soft_reason:
             if _has_markdown_emphasis(txt):
                 soft_reason = f"markdown_leak_{fld}"
-            elif lang == "zh-modern" and len(CJK_RE.findall(txt)) >= 4 and any(ch in TRADITIONAL_ONLY_CHARS for ch in txt):
+            elif lang == "zh-modern" and len(CJK_RE.findall(txt)) >= 1 and any(ch in TRADITIONAL_ONLY_CHARS for ch in txt):
                 soft_reason = f"zh_trad_residue_{fld}"
             elif lang in ABRAHAMIC_PATTERNS and any(pat.search(txt) for pat in ABRAHAMIC_PATTERNS[lang]):
                 soft_reason = f"abrahamic_{fld}"
@@ -4233,6 +4474,17 @@ def _classify_doc_defects(
                 return True, True, f"editorial_note_in_title_p{i}"
         if lang == "bo" and DEPRECATED_TIBETAN_NFC_RE.search(text):
             return True, True, f"deprecated_tibetan_nfc_p{i}"
+        if lang == "ar" and PERSIAN_IN_AR_RE.search(text):
+            return True, True, f"persian_letter_in_arabic_p{i}"
+        if find_invalid_brahmic_sequence(text, lang) is not None:
+            return True, True, f"invalid_brahmic_seq_p{i}"
+        if check_canonical_numeral_parity(src_t, text, lang) is not None:
+            return True, True, f"numeral_parity_error_p{i}"
+        if lang in ("hi", "ne") and kind == "t" and len(DEVANAGARI_RE.findall(text)) >= 60:
+            skt_h = len(SKT_IN_DEV_RE.findall(text))
+            own_h = len(HI_ONLY_RE.findall(text)) if lang == "hi" else len(NE_STOPWORDS_RE.findall(text))
+            if skt_h >= 3 and (own_h == 0 or skt_h >= own_h):
+                return True, True, f"{lang}_sanskrit_drift_p{i}"
         if lang == "mn" and TRAD_MONGOLIAN_RE.search(text):
             return True, True, f"foreign_script_p{i}"
         if foreign_re is not None and foreign_re.search(text):
@@ -4645,6 +4897,16 @@ def _build_corrective_instruction(lang: str, reason: str) -> str:
         if lang == "zh-modern":
             return "重要修正：译文偏短或疑似省略/半文言直抄！请将原文每一分句与列举项彻底展开译为清晰完整的现代简体汉语白话文。"
         return "CRITICAL: Translate every clause completely without summarizing, omitting, or repeating."
+    if "invalid_brahmic_seq" in reason:
+        return f"CRITICAL: Previous output contained malformed Unicode combining sequences ({reason}). Output clean, properly ordered {target_name} Unicode text."
+    if "meta_duplicate_token" in reason:
+        return f"CRITICAL: Do NOT duplicate or stutter words in the title/byline ({reason}). Output one clean, concise {target_name} string."
+    if "numeral_parity_error" in reason:
+        return f"CRITICAL: Translate all numerals accurately ({reason}) — e.g. 42 (not 24/40/84), 108 (not 180/188), 1080 (not 1800/180), 1250 (not 1271/100250)."
+    if "hi_sanskrit_drift" in reason:
+        return "CRITICAL: Output MUST be modern HINDI (using Hindi grammar and verbs like है/हैं/था/करता है/होता है), NOT Classical Sanskrit (do NOT write अस्ति/सन्ति/आसन्/भवति/धारयति/तर्हि/तस्मिन् समये)."
+    if "ne_sanskrit_drift" in reason:
+        return "CRITICAL: Output MUST be modern NEPALI (using Nepali grammar and verbs like छ/छन्/गर्दछ/हुन्छ/थियो), NOT Classical Sanskrit (do NOT write अस्ति/सन्ति/आसन्/भवति/धारयति/तर्हि/तस्मिन् समये)."
     if "uk_missing_native_letters" in reason:
         return "CRITICAL: Output MUST be authentic UKRAINIAN (with Ukrainian grammar and letters і/ї/є/ґ), NOT Russian."
     if "ne_hindi_drift" in reason:
@@ -4814,6 +5076,12 @@ def translate_single_unit_with_retry(
         halves = _split_lzh_text_two_halves(src_lzh)
         if halves is not None:
             left_src, right_src = halves
+            n_src = max(1, len(src_lzh))
+            left_len = len(left_src)
+            zh_left = _slice_ref_for_subchunk(zh_modern_ref, 0, 2, start_char=0, end_char=left_len, full_para_chars=n_src)
+            zh_right = _slice_ref_for_subchunk(zh_modern_ref, 1, 2, start_char=left_len, end_char=n_src, full_para_chars=n_src)
+            en_left = _slice_ref_for_subchunk(en_anchor_ref, 0, 2, start_char=0, end_char=left_len, full_para_chars=n_src)
+            en_right = _slice_ref_for_subchunk(en_anchor_ref, 1, 2, start_char=left_len, end_char=n_src, full_para_chars=n_src)
             ok1, out1, err1 = translate_single_unit_with_retry(
                 api_base=api_base,
                 cfg=cfg,
@@ -4821,6 +5089,8 @@ def translate_single_unit_with_retry(
                 src_lzh=left_src,
                 kind=kind,
                 is_gatha=is_gatha,
+                zh_modern_ref=zh_left,
+                en_anchor_ref=en_left,
                 prev_context=prev_context,
                 is_meta=False,
                 max_retries=max_retries,
@@ -4835,6 +5105,8 @@ def translate_single_unit_with_retry(
                     src_lzh=right_src,
                     kind=kind,
                     is_gatha=is_gatha,
+                    zh_modern_ref=zh_right,
+                    en_anchor_ref=en_right,
                     prev_context=left_src[-120:],
                     is_meta=False,
                     max_retries=max_retries,
@@ -4842,8 +5114,13 @@ def translate_single_unit_with_retry(
                     _split_depth=_split_depth + 1,
                 )
                 if ok2:
-                    sep = " " if lang in ("bo", "si", "lo") else ""
-                    return True, f"{out1.rstrip()}{sep}{out2.lstrip()}".strip(), ""
+                    sep = "" if lang in NO_SPACE_JOIN_LANGS else " "
+                    combined = f"{out1.rstrip()}{sep}{out2.lstrip()}".strip()
+                    comb_ok, _comb_err = fast_inline_qa_check(
+                        src_lzh, combined, lang=lang, kind=kind, is_meta=False, is_gatha=is_gatha, strict_soft=False
+                    )
+                    if comb_ok:
+                        return True, combined, ""
 
     corrective = _build_corrective_instruction(lang, initial_reason) if initial_reason else ""
     last_err = initial_reason or "unknown"
@@ -4965,6 +5242,12 @@ def translate_single_unit_with_retry(
                 halves = _split_lzh_text_two_halves(src_lzh)
                 if halves is not None:
                     left_src, right_src = halves
+                    n_src = max(1, len(src_lzh))
+                    left_len = len(left_src)
+                    zh_left = _slice_ref_for_subchunk(zh_modern_ref, 0, 2, start_char=0, end_char=left_len, full_para_chars=n_src)
+                    zh_right = _slice_ref_for_subchunk(zh_modern_ref, 1, 2, start_char=left_len, end_char=n_src, full_para_chars=n_src)
+                    en_left = _slice_ref_for_subchunk(en_anchor_ref, 0, 2, start_char=0, end_char=left_len, full_para_chars=n_src)
+                    en_right = _slice_ref_for_subchunk(en_anchor_ref, 1, 2, start_char=left_len, end_char=n_src, full_para_chars=n_src)
                     ok1, out1, _ = translate_single_unit_with_retry(
                         api_base=api_base,
                         cfg=cfg,
@@ -4972,6 +5255,8 @@ def translate_single_unit_with_retry(
                         src_lzh=left_src,
                         kind=kind,
                         is_gatha=is_gatha,
+                        zh_modern_ref=zh_left,
+                        en_anchor_ref=en_left,
                         prev_context=prev_context,
                         is_meta=False,
                         max_retries=max(2, max_retries - 1),
@@ -4986,6 +5271,8 @@ def translate_single_unit_with_retry(
                             src_lzh=right_src,
                             kind=kind,
                             is_gatha=is_gatha,
+                            zh_modern_ref=zh_right,
+                            en_anchor_ref=en_right,
                             prev_context=left_src[-120:],
                             is_meta=False,
                             max_retries=max(2, max_retries - 1),
@@ -4993,8 +5280,14 @@ def translate_single_unit_with_retry(
                             _split_depth=_split_depth + 1,
                         )
                         if ok2:
-                            sep = " " if lang not in ("zh-modern", "ja", "th", "km", "my") else ""
-                            return True, f"{out1.rstrip()}{sep}{out2.lstrip()}".strip(), ""
+                            sep = "" if lang in NO_SPACE_JOIN_LANGS else " "
+                            combined = f"{out1.rstrip()}{sep}{out2.lstrip()}".strip()
+                            comb_ok, comb_err = fast_inline_qa_check(
+                                src_lzh, combined, lang=lang, kind=kind, is_meta=False, is_gatha=is_gatha, strict_soft=False
+                            )
+                            if comb_ok:
+                                return True, combined, ""
+                            last_err = f"split_reassembly_qa_failed:{comb_err}"
             corrective = _build_corrective_instruction(lang, "abrupt_truncation")
         except Exception as exc:
             last_err = f"http_err:{type(exc).__name__}:{exc}"
@@ -5688,7 +5981,7 @@ def translate_scripture(
                             local_meta["title"] = batch_title_cand
                             _record_ckpt("meta", "title", local_meta["title"], expected_meta_shas["title"])
                         else:
-                            ok_t, t_val, _ = translate_single_unit_with_retry(
+                            ok_t, t_val, err_t = translate_single_unit_with_retry(
                                 api_base=api_base,
                                 cfg=cfg,
                                 lang="zh-modern",
@@ -5704,7 +5997,7 @@ def translate_scripture(
                                 local_meta["title"] = t_val
                                 _record_ckpt("meta", "title", local_meta["title"], expected_meta_shas["title"])
                             else:
-                                local_meta["title"] = record["title"]
+                                local_errs.append(f"title:{err_t or 'meta_translation_failed'}")
 
                     if "byline" not in restored_meta and (record.get("byline") or "").strip():
                         b_ok, b_reason = (
@@ -5723,7 +6016,7 @@ def translate_scripture(
                             local_meta["byline"] = batch_byline_cand
                             _record_ckpt("meta", "byline", local_meta["byline"], expected_meta_shas["byline"])
                         else:
-                            ok_b, b_val, _ = translate_single_unit_with_retry(
+                            ok_b, b_val, err_b = translate_single_unit_with_retry(
                                 api_base=api_base,
                                 cfg=cfg,
                                 lang="zh-modern",
@@ -5739,7 +6032,7 @@ def translate_scripture(
                                 local_meta["byline"] = b_val
                                 _record_ckpt("meta", "byline", local_meta["byline"], expected_meta_shas["byline"])
                             else:
-                                local_meta["byline"] = record.get("byline") or ""
+                                local_errs.append(f"byline:{err_b or 'meta_translation_failed'}")
 
                 return local_units, local_meta, local_errs
 
@@ -5752,13 +6045,13 @@ def translate_scripture(
                     errors.extend(le)
 
             # Handle edge case where a sutra had 0 translatable chunks (all passthrough):
-            # still translate `title` & `byline` into Simplified `zh-modern` via single-unit retry.
+            # still translate `title` & `byline` into Simplified `zh-modern` via single-unit retry (fail closed!).
             if not chunk_jobs:
                 if "title" not in restored_meta and (record.get("title") or "").strip():
                     if deadline is not None and time.time() >= deadline:
                         errors.append("title:deadline_exceeded")
                     else:
-                        ok_t, t_val, _ = translate_single_unit_with_retry(
+                        ok_t, t_val, err_t = translate_single_unit_with_retry(
                             api_base=api_base,
                             cfg=cfg,
                             lang="zh-modern",
@@ -5771,11 +6064,13 @@ def translate_scripture(
                         if ok_t:
                             meta_results["title"] = t_val
                             _record_ckpt("meta", "title", t_val, expected_meta_shas["title"])
+                        else:
+                            errors.append(f"title:{err_t or 'meta_translation_failed'}")
                 if "byline" not in restored_meta and (record.get("byline") or "").strip():
                     if deadline is not None and time.time() >= deadline:
                         errors.append("byline:deadline_exceeded")
                     else:
-                        ok_b, b_val, _ = translate_single_unit_with_retry(
+                        ok_b, b_val, err_b = translate_single_unit_with_retry(
                             api_base=api_base,
                             cfg=cfg,
                             lang="zh-modern",
@@ -5788,8 +6083,8 @@ def translate_scripture(
                         if ok_b:
                             meta_results["byline"] = b_val
                             _record_ckpt("meta", "byline", b_val, expected_meta_shas["byline"])
-                meta_results.setdefault("title", record["title"])
-                meta_results.setdefault("byline", record.get("byline") or "")
+                        else:
+                            errors.append(f"byline:{err_b or 'meta_translation_failed'}")
 
         # ── Track 2 (`en` & Mitra Extra Langs) & Track 3 (World Languages): Single-Unit Parallel ──
         else:
@@ -5881,18 +6176,14 @@ def translate_scripture(
                             if ok:
                                 meta_results["title"] = val
                                 _record_ckpt("meta", "title", val, expected_meta_shas["title"])
-                            elif err == "deadline_exceeded":
-                                errors.append("title:deadline_exceeded")
                             else:
-                                meta_results["title"] = (en_doc or {}).get("title") or record["title"]
+                                errors.append(f"title:{err or 'meta_translation_failed'}")
                         elif ttype == "meta_byline":
                             if ok:
                                 meta_results["byline"] = val
                                 _record_ckpt("meta", "byline", val, expected_meta_shas["byline"])
-                            elif err == "deadline_exceeded":
-                                errors.append("byline:deadline_exceeded")
                             else:
-                                meta_results["byline"] = (en_doc or {}).get("byline") or (record.get("byline") or "")
+                                errors.append(f"byline:{err or 'meta_translation_failed'}")
                         else:
                             if ok:
                                 translated_units[key] = val
@@ -5967,9 +6258,12 @@ def translate_scripture(
 # 7. Incremental Manifest Builder & Checkpoint Snapshot Packer
 # ==============================================================================
 
+_STRICT_CBETA_CANON_ID_RE = re.compile(r"^([A-Z]{1,3})(\d{2,3})n([A-Za-z]?\d{3,4}[A-Za-z]?)$")
+
+
 def rebuild_manifest_atomic(out_dir: pathlib.Path, version: str) -> dict[str, Any]:
     """Scan all completed `<out_dir>/<lang>/<col>/<canonId>.json.gz` and write `manifest.json.gz`."""
-    models_by_lang: dict[str, str] = {}
+    model_counts_by_lang: dict[str, dict[str, int]] = {}
     scriptures: dict[str, list[str]] = {}
     counts: dict[str, int] = {}
 
@@ -5978,24 +6272,41 @@ def rebuild_manifest_atomic(out_dir: pathlib.Path, version: str) -> dict[str, An
         if not lang_dir.is_dir():
             continue
         for fpath in sorted(lang_dir.rglob("*.json.gz")):
-            canon_id = fpath.name[:-8]
+            rel_parts = fpath.relative_to(lang_dir).parts
+            if len(rel_parts) != 2:
+                continue
+            col_dir, fname = rel_parts
+            canon_id = fname[:-8]
+            m_id = _STRICT_CBETA_CANON_ID_RE.match(canon_id)
+            if not m_id or m_id.group(1) != col_dir:
+                continue
             try:
                 with gzip.open(fpath, "rt", encoding="utf-8") as gz:
                     doc = json.load(gz)
                 if doc.get("id") != canon_id or doc.get("lang") != lang:
                     continue
-                if lang not in models_by_lang and isinstance(doc.get("model"), str):
-                    models_by_lang[lang] = doc["model"]
+                m_val = doc.get("model")
+                if isinstance(m_val, str) and m_val.strip():
+                    mc = model_counts_by_lang.setdefault(lang, {})
+                    mc[m_val.strip()] = mc.get(m_val.strip(), 0) + 1
                 scriptures.setdefault(canon_id, []).append(lang)
                 counts[lang] = counts.get(lang, 0) + 1
             except Exception:
                 continue
 
     ordered_langs = sorted(counts.keys(), key=lambda c: STATIC_DB_LANG_ORDER.get(c, 999))
+    models_by_lang: dict[str, str] = {}
+    for l in ordered_langs:
+        mc = model_counts_by_lang.get(l) or {}
+        if mc:
+            # Deterministic majority model per language (tie-break lexicographically)
+            models_by_lang[l] = sorted(mc.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        else:
+            models_by_lang[l] = "unknown"
     manifest = {
         "version": version,
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "models": {l: models_by_lang.get(l, "unknown") for l in ordered_langs},
+        "models": models_by_lang,
         "languages": ordered_langs,
         "scriptures": {
             cid: sorted(langs, key=lambda c: STATIC_DB_LANG_ORDER.get(c, 999))

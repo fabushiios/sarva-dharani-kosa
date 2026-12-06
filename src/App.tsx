@@ -161,6 +161,8 @@ export const App: React.FC = () => {
 
   // Obsidian-style bidirectional wiki-link return stack
   const [wikiLinkHistory, setWikiLinkHistory] = useState<WikiLinkHistoryRecord[]>([]);
+  const wikiLinkHistoryRef = useRef<WikiLinkHistoryRecord[]>(wikiLinkHistory);
+  wikiLinkHistoryRef.current = wikiLinkHistory;
 
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => loadBookmarks());
   const [customEntries, setCustomEntries] = useState<DharaniEntry[]>(() => loadCustomDharanis());
@@ -172,6 +174,7 @@ export const App: React.FC = () => {
   const [corpusHydrated, setCorpusHydrated] = useState<boolean>(false);
 
   const [canonCatalog, setCanonCatalog] = useState<CanonCatalogItem[]>([]);
+  const [canonCatalogSettled, setCanonCatalogSettled] = useState<boolean>(false);
   const [dynamicCanonEntries, setDynamicCanonEntries] = useState<Map<string, DharaniEntry>>(
     () => new Map()
   );
@@ -211,7 +214,10 @@ export const App: React.FC = () => {
         setCanonCatalog(cat);
         hydrateCanonCatalogForSearch(cat);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        setCanonCatalogSettled(true);
+      });
     return unsub;
   }, []);
 
@@ -260,9 +266,6 @@ export const App: React.FC = () => {
     initialDeepLink?.entryId || FIRST_SCREEN_CORPUS[0]?.id || ''
   );
 
-  const [canonTextId, setCanonTextId] = useState<string | null>(null);
-  const [canonQuery, setCanonQuery] = useState('');
-  const [canonNonce, setCanonNonce] = useState(0);
   const [taishoActiveEntry, setTaishoActiveEntry] = useState<DharaniEntry | null>(null);
   const [compilerLiveEntry, setCompilerLiveEntry] = useState<DharaniEntry | null>(null);
 
@@ -322,6 +325,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.content = theme === 'dark' ? '#12100e' : '#9e2a2b';
+    }
     saveTheme(theme);
   }, [theme]);
 
@@ -403,14 +410,21 @@ export const App: React.FC = () => {
 
     if (!matched) {
       const canonIdMatch = pendingDeepLink.entryId.match(/^canon-scripture-(.+)$/);
-      if (canonIdMatch && canonCatalog.length > 0) {
-        const foundCanon = canonCatalog.find((c) => c.id === canonIdMatch[1]);
-        if (foundCanon) {
-          handledDeepLinkRef.current = true;
-          handleOpenCanonScriptureInReader(foundCanon);
-          setPendingDeepLink(null);
-          return;
+      if (canonIdMatch) {
+        if (canonCatalog.length > 0) {
+          const foundCanon = canonCatalog.find((c) => c.id === canonIdMatch[1]);
+          if (foundCanon) {
+            handledDeepLinkRef.current = true;
+            handleOpenCanonScriptureInReader(foundCanon);
+            setPendingDeepLink(null);
+            return;
+          }
         }
+        if (canonCatalogSettled && corpusHydrated) {
+          handledDeepLinkRef.current = true;
+          setPendingDeepLink(null);
+        }
+        return;
       }
       if (corpusHydrated) {
         handledDeepLinkRef.current = true;
@@ -474,7 +488,7 @@ export const App: React.FC = () => {
         { fromAutoplay: true }
       );
     }
-  }, [pendingDeepLink, allEntries, customEntries, corpusHydrated, canonCatalog, handleOpenCanonScriptureInReader, nextNavNonce]);
+  }, [pendingDeepLink, allEntries, customEntries, corpusHydrated, canonCatalog, canonCatalogSettled, handleOpenCanonScriptureInReader, nextNavNonce]);
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -790,37 +804,38 @@ export const App: React.FC = () => {
   );
 
   const handleReturnFromWikiLink = useCallback(() => {
-    setWikiLinkHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      const rest = prev.slice(0, -1);
-      sanskritAudioEngine.stop();
-      setSearchResultsViewOpen(false);
-      setActiveTab('canon-reader');
-      skipNextAutoHeroScrollRef.current = true;
-      if (last.kind === 'canon' && last.canonItem) {
-        const synthesized = buildReaderEntryFromCanonItem(last.canonItem, null);
-        setDynamicCanonEntries((m) => {
-          const next = new Map(m);
-          next.set(synthesized.id, synthesized);
-          return next;
-        });
-        setActiveDatabaseId('cbeta_canon');
-        setSelectedEntryId(synthesized.id);
-        setReaderNavRequest({
-          target: last.returnTab === 'merits' ? 'merits' : 'original',
-          nonce: nextNavNonce(),
-        });
-      } else {
-        setActiveDatabaseId(last.dbId);
-        setSelectedEntryId(last.entryId);
-        setReaderNavRequest({
-          target: last.returnTab === 'merits' ? 'merits' : 'hero',
-          nonce: nextNavNonce(),
-        });
-      }
-      return rest;
-    });
+    const prev = wikiLinkHistoryRef.current;
+    if (prev.length === 0) return;
+    const last = prev[prev.length - 1];
+    const rest = prev.slice(0, -1);
+    wikiLinkHistoryRef.current = rest;
+    setWikiLinkHistory(rest);
+
+    sanskritAudioEngine.stop();
+    setSearchResultsViewOpen(false);
+    setActiveTab('canon-reader');
+    skipNextAutoHeroScrollRef.current = true;
+    if (last.kind === 'canon' && last.canonItem) {
+      const synthesized = buildReaderEntryFromCanonItem(last.canonItem, null);
+      setDynamicCanonEntries((m) => {
+        const next = new Map(m);
+        next.set(synthesized.id, synthesized);
+        return next;
+      });
+      setActiveDatabaseId('cbeta_canon');
+      setSelectedEntryId(synthesized.id);
+      setReaderNavRequest({
+        target: last.returnTab === 'merits' ? 'merits' : 'original',
+        nonce: nextNavNonce(),
+      });
+    } else {
+      setActiveDatabaseId(last.dbId);
+      setSelectedEntryId(last.entryId);
+      setReaderNavRequest({
+        target: last.returnTab === 'merits' ? 'merits' : 'hero',
+        nonce: nextNavNonce(),
+      });
+    }
   }, [nextNavNonce]);
 
   const currentWikiReturnTarget = useMemo<WikiLinkReturnTarget | null>(() => {
@@ -1353,7 +1368,7 @@ export const App: React.FC = () => {
                     className="btn-scholarly"
                     style={{ cursor: 'pointer', display: 'inline-flex', marginBottom: '0.75rem' }}
                   >
-                    展开 / 收起：房山石经与 T54《悉昙字记》声母摩多对勘附表
+                    展开 / 收起：房山石经与 T54 梵汉对音辞书工作台附表
                   </summary>
                   <FangshanTaishoInterlinearStudio />
                 </details>
@@ -1418,12 +1433,9 @@ export const App: React.FC = () => {
           )}
 
           {activeTab === 'canon-library' && (
-            <ErrorBoundary resetKey={`canon-library:${canonNonce}`} scopeLabel="全部藏经全文库">
+            <ErrorBoundary resetKey="canon-library" scopeLabel="全部藏经全文库">
               <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载全部藏经全文库…</div>}>
                 <CanonLibrary
-                  key={canonNonce}
-                  initialTextId={canonTextId}
-                  initialQuery={canonQuery}
                   allEntries={allEntries}
                   onOpenEntry={(e) => {
                     setActiveTab('canon-reader');

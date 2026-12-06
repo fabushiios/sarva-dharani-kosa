@@ -66,6 +66,7 @@ export const TRANSLATIONS_CACHE_BUCKET = 'sarva-scripture-translations-v1';
 const TRANSLATIONS_CACHE_KEY_PREFIX = '/_translations_cache_v1/';
 const MANIFEST_CACHE_KEY = `${TRANSLATIONS_CACHE_KEY_PREFIX}manifest.json.gz`;
 const MAX_MEMORY_CACHE_ENTRIES = 60;
+export const TRANSLATION_FETCH_TIMEOUT_MS = 12_000;
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -345,10 +346,44 @@ const translationInFlight = new Map<string, Promise<ScriptureTranslationLoadResu
 
 export interface LoadTranslationManifestOptions {
   forceRefresh?: boolean;
+  /** Optional per-mirror fetch timeout in ms (default: `TRANSLATION_FETCH_TIMEOUT_MS`). */
+  timeoutMs?: number;
 }
 
 export interface LoadScriptureTranslationOptions {
   version?: string | null;
+  /** Optional per-mirror fetch timeout in ms (default: `TRANSLATION_FETCH_TIMEOUT_MS`). */
+  timeoutMs?: number;
+}
+
+function resolveFetchTimeoutMs(raw?: number): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw;
+  }
+  return TRANSLATION_FETCH_TIMEOUT_MS;
+}
+
+/**
+ * Bound every mirror `fetch()` with an `AbortController` timeout so a stalled proxy/CDN
+ * mirror reliably fails over to the next mirror instead of hanging indefinitely.
+ */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  if (typeof AbortController !== 'function') {
+    return init ? await fetch(url, init) : await fetch(url);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await fetch(url, init ? { ...init, signal: controller.signal } : { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function normalizeManifestVersion(version: string | null | undefined): string | null {
@@ -637,6 +672,7 @@ export function loadTranslationManifest(
 
   const reqSeq = ++manifestRequestSeq;
   const startClearSeq = manifestClearSeq;
+  const timeoutMs = resolveFetchTimeoutMs(options?.timeoutMs);
   const isLatest = (): boolean => reqSeq === manifestRequestSeq;
 
   const work = (async (): Promise<TranslationManifest | null> => {
@@ -646,7 +682,7 @@ export function loadTranslationManifest(
     for (const base of TRANSLATION_BASES) {
       const url = `${base}/manifest.json.gz`;
       try {
-        const resp = await fetch(url, { cache: 'no-cache' });
+        const resp = await fetchWithTimeout(url, { cache: 'no-cache' }, timeoutMs);
         if (!resp.ok) continue;
 
         let cloneForCache: Response | null = null;
@@ -962,13 +998,15 @@ export function loadScriptureTranslation(
     let authoritativeHardError = false;
     let lastError = '';
 
+    const timeoutMs = resolveFetchTimeoutMs(options?.timeoutMs);
+
     for (let i = 0; i < TRANSLATION_BASES.length; i++) {
       const base = TRANSLATION_BASES[i];
       const isAuthoritative = i === TRANSLATION_BASES.length - 1;
       const url = buildTranslationShardUrl(base, relPath, resolvedVersion);
 
       try {
-        const resp = await fetch(url);
+        const resp = await fetchWithTimeout(url, undefined, timeoutMs);
         if (resp.status === 404) {
           sawNotFound = true;
           if (isAuthoritative) authoritativeNotFound = true;
@@ -1240,15 +1278,21 @@ export function buildDisplayedScriptureCopyText(options: BuildScriptureCopyOptio
   for (let i = 0; i < paragraphs.length; i++) {
     const { idx, kind, originalText, displayText, siddhamLine, cbetaIastLine } = paragraphs[i];
     const parts: string[] = [];
-    if (isShowingTranslation && bilingual && kind !== 'd') {
+    const ph =
+      isShowingTranslation && dharaniPhonetics
+        ? getDharaniPhoneticEntry(dharaniPhonetics, idx)
+        : null;
+    const isVerbatimDharani =
+      kind === 'd' ||
+      (ph !== null && originalText.trim() !== '' && originalText.trim() === displayText.trim());
+    if (isShowingTranslation && bilingual && !isVerbatimDharani) {
       parts.push(`【原文】${originalText}`);
       parts.push(`【${langLabelZh || langCode}】${displayText}`);
     } else {
       parts.push(displayText);
     }
 
-    if (isShowingTranslation && dharaniPhonetics) {
-      const ph = getDharaniPhoneticEntry(dharaniPhonetics, idx);
+    if (ph) {
       const phLines = formatDharaniPhoneticsForCopy(ph, langCode);
       for (let j = 0; j < phLines.length; j++) {
         parts.push(phLines[j]);

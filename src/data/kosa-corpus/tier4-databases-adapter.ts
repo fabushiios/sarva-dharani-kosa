@@ -331,31 +331,35 @@ const DB13_KANRIPO_ENTRIES: DharaniEntry[] = DB13_JP_MIKKYO_SIDDHAM_CORPUS.kanri
         ? extractedZh.slice(0, 12)
         : [normalizeClassicalZhLine(Array.from(rec.excerptText || '').slice(0, 160).join(''))];
 
-    // Chinese-only Japanese Mikkyō/Shōmyō treatise: keep `iast: 'derived-reference'` & `classicalTranslitZh: 'db-original'`
-    // so `isClassicalChineseOnlyEntry` is strictly TRUE (zero fabricated Sanskrit displayed!) while preserving
-    // canonical reference tokens for corpus-wide schema & Siddhaṃ invariants.
-    const refIastSeed = isShomyoOrSiddham
-      ? 'a ā i ī u ū ṛ ṝ ḷ ḹ e ai o au aṃ aḥ'
-      : 'oṃ a vi ra hūṃ khaṃ';
-
-    const verses = zhClauses.map((zh, idx) =>
-      createTier4LazyVerse({
-        id: `db13-kr-${rec.taishoId}-v${idx + 1}`,
-        index: idx + 1,
-        iast: refIastSeed,
-        customClassicalZh: zh,
-        tangNoteZh: `日本 ${rec.school}《${normalizeCleanTitleZh(rec.title)}》(${rec.taishoId} / ${rec.krId}) 原典录文`,
-        fieldSources: {
-          iast: 'derived-reference',
-          siddham: 'derived-reference',
-          devanagari: 'derived-reference',
-          classicalTranslitZh: 'db-original',
-        },
-      })
-    );
-
     const cleanTitle = normalizeCleanTitleZh(rec.title);
     const cleanAuthor = normalizeCleanTitleZh(rec.author);
+
+    // Strictly Chinese-only Japanese Mikkyō/Shōmyō treatise: ZERO fabricated Sanskrit or unrelated auto-translations!
+    const chineseOnlyFieldSources: VerseFieldSources = {
+      iast: 'derived-reference',
+      siddham: 'derived-reference',
+      devanagari: 'derived-reference',
+      classicalTranslitZh: 'db-original',
+      modernPhoneticZh: 'derived-reference',
+      ipa: 'derived-reference',
+      prosody: 'derived-reference',
+      meaningZh: 'derived-reference',
+      meaningEn: 'derived-reference',
+      words: 'derived-reference',
+    };
+
+    const verses: DharaniVerse[] = zhClauses.map((zh, idx) => ({
+      id: `db13-kr-${rec.taishoId}-v${idx + 1}`,
+      index: idx + 1,
+      iast: '',
+      classicalTranslitZh: zh,
+      modernPhoneticZh: '',
+      meaningZh: `日本${rec.school}《${cleanTitle}》（${rec.taishoId} / ${rec.krId}）古汉文真言/仪轨原典录文（本典未附梵文母本，谨依原卷汉译示现，零伪造梵文）。`,
+      meaningEn: `Classical Chinese esoteric mantra/liturgical excerpt from Japanese Taishō ${rec.taishoId} (${cleanTitle}, ${rec.krId}); no Sanskrit witness attached.`,
+      tangNoteZh: `日本 ${rec.school}《${cleanTitle}》(${rec.taishoId} / ${rec.krId}) 原典录文`,
+      words: [],
+      fieldSources: chineseOnlyFieldSources,
+    }));
 
     return {
       id: `db13-kanripo-${rec.taishoId}`,
@@ -396,22 +400,6 @@ const DB13_SAT_ZUZO_ENTRIES: DharaniEntry[] = DB13_JP_MIKKYO_SIDDHAM_CORPUS.satZ
       .map((t) => normalizeCleanTitleZh(t.label))
       .join('、');
 
-    const verses = [
-      createTier4LazyVerse({
-        id: `db13-sat-zuzo-v${vol.vol}-1`,
-        index: 1,
-        iast: 'oṃ vajradhātu vaṃ',
-        customClassicalZh: `大正新修大藏经图像部第${vol.vol}卷：收录${topTreatises}等共${vol.treatiseCount}种日本东密台密诸尊图像种子真言典籍（全卷${vol.totalCanvases}页，含${vol.annotatedCanvases}页诸尊标注）。`,
-        tangNoteZh: `东京大学 SAT 大正图像部 IIIF 卷${vol.vol}（${vol.treatiseCount} 种典籍）`,
-        fieldSources: {
-          iast: 'derived-reference',
-          siddham: 'derived-reference',
-          devanagari: 'derived-reference',
-          classicalTranslitZh: 'db-original',
-        },
-      }),
-    ];
-
     return {
       id: `db13-sat-zuzo-vol-${vol.vol}`,
       titleZh: `【DB13·SAT图像部】大正新修大藏经图像部第 ${vol.vol} 卷（${vol.treatiseCount} 种密教图录）`,
@@ -424,7 +412,7 @@ const DB13_SAT_ZUZO_ENTRIES: DharaniEntry[] = DB13_JP_MIKKYO_SIDDHAM_CORPUS.satZ
       deityZh: '密教诸尊曼荼罗・种子・印契・真言图录',
       bijaIast: 'vaṃ',
       meritsAndSummaryZh: `源自东京大学人文信息学研究所 SAT 大正新修大藏经图像数据库（Vol.${vol.vol}），实时读取官方 IIIF Manifest，涵括《${topTreatises}》等共 ${vol.treatiseCount} 种日本古写密教图录（全卷 ${vol.totalCanvases} 页，已标注诸尊图像 ${vol.annotatedCanvases} 页）。`,
-      recitationTipsZh: `点击「原典对照」可查阅本卷完整 ${vol.treatiseCount} 种密教图像典籍目录，并直达东京大学 SAT IIIF 高清图卷浏览器查阅原卷悉昙种子与真言写本。`,
+      recitationTipsZh: `本条为东京大学 SAT 大正图像部 IIIF 馆藏目录档案（不含独立梵咒诵持行，严格遵循零伪造原则，verses: []）；点击「原典对照」可查阅本卷完整 ${vol.treatiseCount} 种密教图像典籍目录与高清图卷浏览器。`,
       provenance: {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db13_jp_mikkyo_siddham',
@@ -435,7 +423,7 @@ const DB13_SAT_ZUZO_ENTRIES: DharaniEntry[] = DB13_JP_MIKKYO_SIDDHAM_CORPUS.satZ
         manuscriptNotesZh: `日本密教研究核心图像真言总汇（含《别尊杂记》《觉禅钞》《阿娑缚抄》《白宝口抄》等）。`,
         rawSnippet: treatiseList,
       },
-      verses,
+      verses: [],
     };
   }
 );

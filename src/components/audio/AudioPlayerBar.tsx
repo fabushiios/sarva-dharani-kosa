@@ -146,7 +146,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 <>
                   <Download size={14} />
                   <span className="audio-label-full">{exportedMp3 ? '保存 MP3' : '下载音频 (MP3)'}</span>
-                  <span className="audio-label-short">{exportedMp3 ? 'MP3' : 'MP3'}</span>
+                  <span className="audio-label-short">{exportedMp3 ? '存MP3' : 'MP3'}</span>
                 </>
               )}
             </button>
@@ -295,7 +295,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                     flexShrink: 0,
                   }}
                 >
-                  {syl.weight === 'guru' ? '— 重2拍' : '⌣ 轻1拍'}
+                  {syl.weight === 'guru' ? '— 重2拍' : '⏑ 轻1拍'}
                 </span>
               </div>
             ) : exportError ? (
@@ -359,6 +359,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             <button
               id="audio-bar-loop-btn"
               type="button"
+              aria-pressed={playbackState.loopVerse}
               className={`audio-icon-btn ${playbackState.loopVerse ? 'active' : ''}`}
               onClick={onToggleLoop}
               title="单句循环持诵模式"
@@ -370,6 +371,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             <button
               id="audio-bar-autoscroll-btn"
               type="button"
+              aria-pressed={playbackState.autoScroll}
               className={`audio-icon-btn ${playbackState.autoScroll ? 'active' : ''}`}
               onClick={onToggleAutoScroll}
               title="吟诵时自动平滑滚动定位到当前发音音节"
@@ -381,6 +383,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             <button
               id="audio-bar-voice-btn"
               type="button"
+              aria-pressed={playbackState.voice === 'female'}
               className="audio-icon-btn"
               onClick={() =>
                 sanskritAudioEngine.setVoice(
@@ -395,9 +398,10 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             <button
               id="audio-bar-drone-btn"
               type="button"
+              aria-pressed={playbackState.omDroneActive}
               className={`audio-icon-btn ${playbackState.omDroneActive ? 'active' : ''}`}
               onClick={() => sanskritAudioEngine.toggleOmDrone()}
-              title="开启或关闭 136.1Hz Sadja (Om) 持续共振背景场"
+              title="开启或关闭 136.1Hz Ṣaḍja (Oṃ) 持续共振背景场"
             >
               <span>{playbackState.omDroneActive ? '\u{1F514} Om开' : '\u{1F515} Om共振'}</span>
             </button>

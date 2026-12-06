@@ -41,6 +41,7 @@ import {
   filterEntriesInDatabaseDirectory,
   normalizeLiteralSearchText,
 } from '../../core/search/searchEngine';
+import { canChantDharaniEntry } from '../../core/provenance/fieldProvenance';
 import { filterCatalog } from '../../services/canon/canonLibraryService';
 import {
   loadMeritsFullIndex,
@@ -635,7 +636,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
               <div className="sidebar-db-switcher-row">
                 <div
                   className="sidebar-db-picker-wrap"
-                  title={activeDbMeta?.descriptionZh || '全部 32 个权威佛典数据库合览'}
+                  title={
+                    activeDbMeta?.descriptionZh ||
+                    '全部 30 大国际佛典库 + GRETIL / CBETA 藏经合览（共 32 个数据源）'
+                  }
                 >
                   <Database size={14} className="sidebar-db-picker-icon" aria-hidden="true" />
                   <select
@@ -1135,7 +1139,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   <button
                     type="button"
                     className="sidebar-outline-action-btn"
-                    onClick={() => onJumpToSection?.('hero')}
+                    onClick={() => {
+                      onJumpToSection?.('hero');
+                      onCloseMobile?.();
+                    }}
                   >
                     <Crosshair size={13} />
                     <span>跳至顶部</span>
@@ -1143,7 +1150,10 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   <button
                     type="button"
                     className="sidebar-outline-action-btn"
-                    onClick={() => onJumpToSection?.('original')}
+                    onClick={() => {
+                      onJumpToSection?.('original');
+                      onCloseMobile?.();
+                    }}
                   >
                     <BookOpen size={13} />
                     <span>查看数据库原文</span>
@@ -1160,7 +1170,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   )}
                   {currentVerseCount > 0 &&
                     !isPlaying &&
-                    classifyDharaniEntryKind(resolvedCurrentEntry) === 'dharani-sanskrit' &&
+                    canChantDharaniEntry(resolvedCurrentEntry) &&
                     onPlayAllVerses && (
                       <button
                         type="button"

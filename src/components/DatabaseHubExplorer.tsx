@@ -37,9 +37,9 @@ function getTierBadgeStyle(tier: number): React.CSSProperties {
   }
   if (tier === 5) {
     return {
-      background: 'rgba(124, 58, 237, 0.12)',
-      color: '#7c3aed',
-      border: '1px solid rgba(124, 58, 237, 0.35)',
+      background: 'var(--accent-violet-soft)',
+      color: 'var(--accent-violet)',
+      border: '1px solid var(--accent-violet-border)',
     };
   }
   return {

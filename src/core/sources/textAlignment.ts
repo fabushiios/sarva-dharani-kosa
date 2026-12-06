@@ -11,10 +11,12 @@ import { foldCjkPhonetic } from '../search/cjkFold';
 
 const HAN = /\p{Script=Han}/u;
 
-/** Comparable units of a text (`keys`) and each unit's offset in the original string (`pos`). */
+/** Comparable units of a text (`keys`) and each unit's offset in the original string (`pos`, `endPos`). */
 export interface AlignUnits {
   keys: string[];
   pos: number[];
+  /** Exclusive UTF-16 end offset of each unit (2 code units for astral CJK Ext-B–I characters). */
+  endPos?: number[];
 }
 
 /**
@@ -31,31 +33,35 @@ export function stripShortHanAnnotations(text: string): string {
 export function hanUnits(text: string): AlignUnits {
   const keys: string[] = [];
   const pos: number[] = [];
+  const endPos: number[] = [];
   let p = 0;
   for (const ch of text || '') {
     if (HAN.test(ch)) {
       keys.push(foldCjkPhonetic(ch));
       pos.push(p);
+      endPos.push(p + ch.length);
     }
     p += ch.length;
   }
-  return { keys, pos };
+  return { keys, pos, endPos };
 }
 
 /** Latin letters, lower-cased and stripped of diacritics, with original offsets. */
 export function latinUnits(text: string): AlignUnits {
   const keys: string[] = [];
   const pos: number[] = [];
+  const endPos: number[] = [];
   let p = 0;
   for (const ch of text || '') {
     const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     if (/^[a-z]$/.test(base)) {
       keys.push(base);
       pos.push(p);
+      endPos.push(p + ch.length);
     }
     p += ch.length;
   }
-  return { keys, pos };
+  return { keys, pos, endPos };
 }
 
 export function nGrams(keys: string[], n: number): Set<string> {
@@ -137,10 +143,11 @@ export function locateSpan(query: AlignUnits, target: AlignUnits, n: number): Sp
   const s = locateUnitSpan(query.keys, target.keys, n);
   if (!s) return null;
   if (s.endUnit <= s.startUnit) return { coverage: 0, start: 0, end: 0 };
+  const lastIdx = s.endUnit - 1;
   return {
     coverage: s.coverage,
     start: target.pos[s.startUnit],
-    end: target.pos[s.endUnit - 1] + 1,
+    end: target.endPos ? target.endPos[lastIdx] : target.pos[lastIdx] + 1,
   };
 }
 

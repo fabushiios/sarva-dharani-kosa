@@ -921,7 +921,7 @@ class SanskritAudioEngine {
             }
             const totalMs = Math.max(80, Math.round(audioBuffer.duration * 1000));
             const weights = allSyllables.map((rawSyl) =>
-              /[AIFXEO]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(rawSyl) ? 1.75 : 1.0
+              /[AIFXEOeo]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(rawSyl) ? 1.75 : 1.0
             );
             const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
             let cursorMs = 6;
@@ -942,6 +942,7 @@ class SanskritAudioEngine {
               return item;
             });
 
+            if (gen !== this.speakGeneration) return null;
             this.activeTimings = wasmTimings;
             const source = ctx.createBufferSource();
             source.buffer = audioBuffer;
@@ -950,6 +951,7 @@ class SanskritAudioEngine {
 
             for (const t of wasmTimings) {
               const timerId = window.setTimeout(() => {
+                if (gen !== this.speakGeneration) return;
                 this.activeSyllableIndex = t.index;
                 this.notify();
                 options.onSyllableHighlight?.(t.index, t);
@@ -958,6 +960,7 @@ class SanskritAudioEngine {
             }
 
             const endTimerId = window.setTimeout(() => {
+              if (gen !== this.speakGeneration) return;
               this.isPlayingState = false;
               this.activeSyllableIndex = -1;
               this.notify();
@@ -993,6 +996,15 @@ class SanskritAudioEngine {
         }
       }
 
+      if (gen !== this.speakGeneration) {
+        return {
+          mode: 'neural-tts',
+          sampleRate: 48000,
+          durationSec: 0,
+          syllableTimings: [],
+        };
+      }
+
       // Neural recitation never falls back to the 136.1 Hz formant synthesizer
       this.isPlayingState = false;
       this.activeSyllableIndex = -1;
@@ -1014,7 +1026,7 @@ class SanskritAudioEngine {
       const dur = synthesizeSyllableAudio(rawSyl, offset, rate);
       const startMs = Math.round(offset * 1000);
       const durMs = Math.round(dur * 1000);
-      const isGuru = /[AIFXEO]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(rawSyl);
+      const isGuru = /[AIFXEOeo]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(rawSyl);
       const timingItem: SyllableTimingItem = {
         index: idx,
         slp1: rawSyl,
@@ -1029,6 +1041,7 @@ class SanskritAudioEngine {
 
       if (typeof window !== 'undefined') {
         const timerId = window.setTimeout(() => {
+          if (gen !== this.speakGeneration) return;
           this.activeSyllableIndex = idx;
           this.notify();
           options.onSyllableHighlight?.(idx, timingItem);
@@ -1043,6 +1056,7 @@ class SanskritAudioEngine {
 
     if (typeof window !== 'undefined') {
       const endTimerId = window.setTimeout(() => {
+        if (gen !== this.speakGeneration) return;
         this.isPlayingState = false;
         this.activeSyllableIndex = -1;
         this.notify();
@@ -1221,7 +1235,7 @@ export function speakSanskrit(
       const dur = synthesizeSyllableAudio(rawSyl, offset, rate);
       const startMs = Math.round(offset * 1000);
       const durMs = Math.round(dur * 1000);
-      const isGuru = /[AIFXEO]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(rawSyl);
+      const isGuru = /[AIFXEOeo]|[MH~]$|[kKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshL]$/.test(rawSyl);
       synthTimings.push({
         index: idx,
         slp1: rawSyl,

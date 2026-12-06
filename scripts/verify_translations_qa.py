@@ -23,18 +23,21 @@ Verifies (strict superset of inline QA in `colab/run_batch_scripture_translation
      HTML/Markdown-heading/code-fence/link/literal-escape corruption, and O(N) repetition-loop
      detection across periods `1..200`.
   6. Zero-CJK tolerance (`>= 1` Hanzi hard fail) in non-CJK languages, stray-Latin guard
-     (`>= 4` Latin letters when source has 0 Latin) in all 13 pure non-Latin scripts, 31-block
-     foreign-script contamination guard (incl. vertical Mongolian `\u1800-\u18af`, Greek,
-     Hebrew, Armenian, Georgian, Ethiopic, Bopomofo, Halfwidth Katakana, Hangul Compat Jamo,
-     Extended Myanmar/Arabic/Cyrillic), global Bidi-override guard across all 28 languages,
-     `U+FFFD` / PUA / CBETA gaiji / CJK-punct / Unicode §13.4 deprecated Tibetan NFC guards.
+     (`>= 1` Latin letter when source has 0 Latin, after benign CBETA/Roman exemptions) in all
+     13 pure non-Latin scripts, 31-block foreign-script contamination guard (incl. vertical
+     Mongolian `\u1800-\u18af`, Greek, Hebrew, Armenian, Georgian, Ethiopic, Bopomofo, Halfwidth
+     Katakana, Hangul Compat Jamo, Extended Myanmar/Arabic/Cyrillic), global Bidi-override guard
+     across all 28 languages, `U+FFFD` / PUA / CBETA gaiji / CJK-punct / Unicode §13.4 deprecated
+     Tibetan NFC / Arabic Persian-Urdu / Brahmic invalid-combining-sequence guards.
   7. `zh-modern` vernacular purity powered by a compact stdlib OpenCC+CBETA T2S folding table
-     (2,987 pairs / 2,971 verified Traditional-only chars): T2S-folded verbatim/near-verbatim
-     classical echo detection, boundary-hardened `ZH_SEMICLASSICAL_MARKER_RE`, tightened
-     Traditional residue & vernacular density thresholds, straight single-quote linter.
+     (including all 35 `languageCatalog.ts` CBETA Buddhist overrides): T2S-folded verbatim/near-verbatim
+     classical echo detection, boundary-hardened `ZH_SEMICLASSICAL_MARKER_RE`, Traditional residue
+     checked across all headings and prose (`trans_cjk >= 1`), straight single/double quote linter.
   8. Full 28-language target script & language-identity checks: danda-safe Devanagari
-     word-bounded `ne` vs `hi`, IAST-`ñ`-safe `es` vs `pt`, KBBI vs Kamus Dewan `id` vs `ms`,
-     target-vs-English bleed ratio, Cyrillic `uk`/`ru`/`mn`, and per-paragraph language switch.
+     word-bounded `ne` vs `hi` + Sanskrit-grammar drift & minimum Hindi/Nepali density gate,
+     IAST-`ñ`-safe `es` vs `pt`, KBBI vs Kamus Dewan `id` vs `ms`, target-vs-English bleed ratio,
+     Cyrillic `uk`/`ru`/`mn`, per-paragraph language switch, meta duplicate-token & canonical
+     Buddhist numeral-parity guards.
   9. Calibrated multi-tier length bounds (`s_len >= 20`) across all 6 script families,
      28-script-safe abrupt truncation detector, O(N) sub-chunk seam duplication detector
      (`s_len > 750`), gāthā newline & verse line-count ratio check (`s_len >= 20`), and
@@ -459,7 +462,8 @@ PROMPT_META_LEAK_RE = re.compile(
     r"|readOnlyPrevContextDoNotTranslate"
     r"|【全经宏观语境与统一术语卡"
     r"|上文语境（仅作参考"
-    r"|本段规范佛学术语对照",
+    r"|本段规范佛学术语对照"
+    r"|ကျမ်းခေါင်းစဉ်",
     re.I,
 )
 
@@ -579,8 +583,138 @@ CJK_PUNCT_LEAK_RE = re.compile(r"[《》「」『』、。，；：！？【】�
 DEPRECATED_TIBETAN_NFC_RE = re.compile(
     r"[\u0f43\u0f4d\u0f52\u0f57\u0f5c\u0f69\u0f73\u0f75-\u0f79\u0f81\u0f93\u0f9d\u0fa2\u0fa7\u0fac\u0fb9]"
 )
-# Soft warning for Persian/Urdu-only codepoints in Arabic (Contract 2B superset of inline PERSIAN_IN_AR_RE [ڤچپژگ])
+# Hard error for Persian/Urdu-only codepoints in Arabic (Contract 2B parity with inline PERSIAN_IN_AR_RE)
 AR_PERSIAN_URDU_RE = re.compile(r"[\u0679\u067e\u0686\u0688\u0691\u0698\u06a4\u06a9\u06af\u06ba\u06be\u06c1\u06cc\u06d2]")
+
+# Invalid Brahmic / Tibetan combining-sequence guards (Contract 2B parity; catches dotted-circle tofu & visual-order bugs)
+# Note: SI_BAD_VOWEL_RE is evaluated on NFC-normalized text so canonical NFD `ෙ+ා` (`ො`) passes while visual-order `ූ+ෙ` fails.
+SI_BAD_VOWEL_RE = re.compile(r"(?<![\u0d9a-\u0dc6])[\u0dca-\u0ddf\u0df2\u0df3]")
+KM_BAD_COENG_RE = re.compile(r"\u17d2(?![\u1780-\u17b3])")
+DEV_BAD_MATRA_RE = re.compile(r"(?<![\u0915-\u0939\u093c\u0958-\u095f\u0978-\u097f])[\u093e-\u094d]")
+MY_BAD_VIRAMA_RE = re.compile(r"\u1039(?![\u1000-\u1021])")
+BO_BAD_SUB_RE = re.compile(r"(?<![\u0f40-\u0f6c\u0f90-\u0fbc])[\u0f90-\u0fbc]")
+
+
+def find_invalid_brahmic_sequence(text: str, lang: str) -> str | None:
+    """Detect malformed Brahmic/Tibetan combining sequences that render as dotted-circle tofu."""
+    if not text:
+        return None
+    if lang == "si":
+        norm = unicodedata.normalize("NFC", text)
+        m = SI_BAD_VOWEL_RE.search(norm)
+        if m:
+            return f"si_bad_vowel(U+{ord(m.group(0)):04X})"
+    elif lang == "km":
+        m = KM_BAD_COENG_RE.search(text)
+        if m:
+            return "km_dangling_coeng(U+17D2)"
+    elif lang in ("hi", "ne"):
+        m = DEV_BAD_MATRA_RE.search(text)
+        if m:
+            return f"dev_bad_matra(U+{ord(m.group(0)):04X})"
+    elif lang == "my":
+        m = MY_BAD_VIRAMA_RE.search(text)
+        if m:
+            return "my_dangling_virama(U+1039)"
+    elif lang == "bo":
+        m = BO_BAD_SUB_RE.search(text)
+        if m:
+            return f"bo_orphan_subjoined(U+{ord(m.group(0)):04X})"
+    return None
+
+
+# Duplicated adjacent token detector for titles & bylines (e.g. `දේවපාල දේවපාල`, `အမောဃပါသအမောဃပါသ`, `ພະພະ`)
+_META_DUP_SPACED_RE = re.compile(r"(?<!\w)([^\s,.;:!?()（）\[\]—–-]{4,})\s+\1(?!\w)", re.I)
+_META_DUP_UNSPACED_RE = re.compile(r"([\u0e00-\u0e7f\u0e80-\u0eff\u0f40-\u0fbc\u1000-\u109f\u1780-\u17ff]{6,})\1")
+_META_DUP_LO_PHA_RE = re.compile(r"ພະພະ")
+
+
+def find_meta_duplicate_token(text: str, lang: str) -> str | None:
+    """Detect stuttered/duplicated adjacent words or proper-noun stems in titles and bylines."""
+    s = (text or "").strip()
+    if not s:
+        return None
+    m = _META_DUP_SPACED_RE.search(s)
+    if m:
+        return m.group(0)
+    if lang in ("th", "lo", "bo", "my", "km"):
+        m2 = _META_DUP_UNSPACED_RE.search(s)
+        if m2:
+            return m2.group(0)
+        if lang == "lo" and _META_DUP_LO_PHA_RE.search(s):
+            return "ພະພະ"
+    return None
+
+
+# Canonical Buddhist numeral-parity guards (`四十二`=42, `一百八`=108, `一千八十`=1080, `千二百五十`=1250)
+_SRC_NUM_42_RE = re.compile(r"四十二")
+_SRC_NUM_42_EXEMPT_RE = re.compile(r"二十四|八十四|四十(?![一二三四五六七八九])")
+_SRC_NUM_108_RE = re.compile(r"一百(?:零)?八(?!十)")
+_SRC_NUM_180_RE = re.compile(r"一百八十")
+_SRC_NUM_1080_RE = re.compile(r"一千(?:零)?八十")
+_SRC_NUM_1800_RE = re.compile(r"一千八百")
+_SRC_NUM_1250_RE = re.compile(r"千二百五十")
+_SRC_NUM_1250_EXEMPT_RE = re.compile(r"千二百七十一|十萬|十万")
+
+_BAD_42_BY_LANG: dict[str, re.Pattern[str]] = {
+    "de": re.compile(r"\bvierundzwanzig\b", re.I),
+    "nl": re.compile(r"\bvierentwintig\b", re.I),
+    "my": re.compile(r"လေးဆယ်(?!\s*နှစ်)"),
+    "si": re.compile(r"සතරස්සීති"),
+    "hi": re.compile(r"चत्वारिंशत्यधिक"),
+    "ne": re.compile(r"चत्वारिंशत्यधिक"),
+}
+_BAD_108_BY_LANG: dict[str, re.Pattern[str]] = {
+    "it": re.compile(r"\bcento?ottanta\b", re.I),
+    "nl": re.compile(r"\bhonderd(?:t)?achtig(?:maal)?\b", re.I),
+    "pt": re.compile(r"\bcento\s+e\s+oitenta\b", re.I),
+    "es": re.compile(r"\bciento\s+ochenta\b", re.I),
+    "ar": re.compile(r"مائة\s+وثمان(?:ين|ون)|مائة\s+وثمانية\s+وثمان(?:ين|ون)"),
+    "uk": re.compile(r"\bстовби\s+разів\b", re.I),
+}
+_BAD_1080_BY_LANG: dict[str, re.Pattern[str]] = {
+    "es": re.compile(r"\bmil\s+ochocient[ao]s\b", re.I),
+    "it": re.compile(r"\bmilleottocento\b", re.I),
+    "pt": re.compile(r"\bmil\s+(?:e\s+)?oitocent[ao]s\b|\bcento\s+e\s+oitenta\b", re.I),
+    "nl": re.compile(r"\bhonderd(?:t)?achtig(?:maal)?\b|\bduizend\s*achthonderd\b", re.I),
+    "ar": re.compile(r"مائة\s+وثمان(?:ين|ون)|ألف\s+وثمانمائة"),
+}
+_BAD_1250_BY_LANG: dict[str, re.Pattern[str]] = {
+    "hi": re.compile(r"एकसप्तति"),
+    "ne": re.compile(r"एकसप्तति"),
+    "si": re.compile(r"එක්ලක්ෂ"),
+}
+
+
+def check_canonical_numeral_parity(src: str, trans: str, lang: str) -> str | None:
+    """Catch classic LLM digit-reversal/magnitude errors on canonical Buddhist numerals (42, 108, 1080, 1250)."""
+    if not src or not trans:
+        return None
+    if _SRC_NUM_42_RE.search(src) and not _SRC_NUM_42_EXEMPT_RE.search(src):
+        pat = _BAD_42_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num42_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b(?:24|40|84)\b", trans) and not re.search(r"\b42\b", trans):
+            return "num42_digit_corrupt"
+    if _SRC_NUM_108_RE.search(src) and not _SRC_NUM_180_RE.search(src):
+        pat = _BAD_108_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num108_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b(?:180|188)\b", trans) and not re.search(r"\b108\b", trans):
+            return "num108_digit_corrupt"
+    if _SRC_NUM_1080_RE.search(src) and not _SRC_NUM_1800_RE.search(src) and not _SRC_NUM_180_RE.search(src):
+        pat = _BAD_1080_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num1080_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b1,?800\b", trans) and not re.search(r"\b1,?080\b", trans):
+            return "num1080_digit_corrupt"
+    if _SRC_NUM_1250_RE.search(src) and not _SRC_NUM_1250_EXEMPT_RE.search(src):
+        pat = _BAD_1250_BY_LANG.get(lang)
+        if pat and pat.search(trans):
+            return f"num1250_corrupt({pat.search(trans).group(0)})"  # type: ignore[union-attr]
+        if re.search(r"\b(?:1,?271|100,?250)\b", trans) and not re.search(r"\b1,?250\b", trans):
+            return "num1250_digit_corrupt"
+    return None
 
 _LOOP_CONTENT_RE = re.compile(
     r"[A-Za-z0-9\u00c0-\u02af\u1e00-\u1eff\u0400-\u052f\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff"
@@ -732,10 +866,10 @@ def detect_repetition_loop(text: str) -> str | None:
 
 
 def _source_has_local_repeat(
-    src: str, seam_pos: int, window: int = 160, seed_len: int = 5, max_gap: int = 40
+    src: str, seam_pos: int, window: int = 160, seed_len: int = 4, max_gap: int = 80
 ) -> bool:
     """
-    Return True if the source text itself locally repeats any >=seed_len-char CJK span (within <=40 CJK chars)
+    Return True if the source text itself locally repeats any >=seed_len-char CJK span (within <=max_gap CJK chars)
     inside `[seam_pos - window, seam_pos + window]` (legitimate liturgical refrain suppression).
     """
     frag = src[max(0, seam_pos - window) : min(len(src), seam_pos + window)]
@@ -783,7 +917,7 @@ def detect_seam_duplication(
     # Cap both windows to O(1) proportional to a single sub-chunk so total work across all seams is O(N);
     # tighten source refrain window around the actual seam to prevent distant proper-name repeats from masking seam bugs.
     half_win = min(2000, max(420, int(t_len / max(2, len(spans)) * 1.2)))
-    src_half_win = min(160, max(110, int(s_len / max(2, len(spans)) * 0.22)))
+    src_half_win = min(220, max(120, int(s_len / max(2, len(spans)) * 0.28)))
 
     for _, seam_end in spans[:-1]:
         est = int(t_len * (seam_end / max(1, s_len)))
@@ -834,8 +968,8 @@ def detect_seam_duplication(
                 k = find(key, k + 1, search_end)
         if best_len >= min_span:
             is_hard_hit = best_len >= hard_span and best_gap <= 10
-            req_src_seed = 6 if is_hard_hit else 5
-            if _source_has_local_repeat(src, seam_end, window=src_half_win, seed_len=req_src_seed):
+            req_src_seed = 6 if is_hard_hit else 4
+            if _source_has_local_repeat(src, seam_end, window=src_half_win, seed_len=req_src_seed, max_gap=80):
                 continue
             return f"len={best_len},gap={best_gap}({best_snip!r})", is_hard_hit
     return None, False
@@ -1045,6 +1179,18 @@ HI_STOPWORDS_RE = re.compile(
     r"तो|भी|नहीं|द्वारा|होता|होती|होते|होगा|होगी|होंगे|करता|करती|करते|करने|करके|"
     r"किया|गया|गई|गए|हुआ|हुई|हुए|सभी|कोई|क्योंकि|इसलिए|जिसके|जिससे|"
     r"सकता|सकती|सकते|रहा|रही|रहे|लिए|साथ|कहा|जाता|जाती|जाते"
+    rf")(?!{_DEV_W})"
+)
+# Unmistakably inflected Sanskrit verbs/pronouns/case-forms absent from natural Hindi/Nepali prose
+SKT_IN_DEV_RE = re.compile(
+    rf"(?<!{_DEV_W})(?:"
+    r"अस्ति|सन्ति|आसन्|आसीत्|भवति|भवन्ति|भविष्यति|धारयति|पठति|शृणोति|श्रृणोति|"
+    r"उवाच|अवोचत्|गच्छति|तिष्ठति|करोति|कुर्वन्ति|प्राप्नोति|ददाति|जानाति|वदति|"
+    r"सिध्यति|सिद्धयति|पालयति|आचरति|नाशयति|लभते|प्रवदति|भाषते|नमस्करोति|"
+    r"प्रवक्ति|उपाविशत्|अवदन्|कुरुवन्तु|प्राप्तवन्तः|वक्ष्यते|विद्यते|नास्ति|"
+    r"तर्हि|चेत्|इमम्|इमं|अयम्|अयं|तस्य|तस्याः|तेषाम्|तेषां|सः|ते\s+सर्वे|"
+    r"विद्यमानाः|महासंघेन|भिक्षुणाम्|भिक्षुणां|एकस्मिन्\s+समये|तस्मिन्\s+समये|"
+    r"अपि\s+च|यतः|अत\s+एव|एवम्\s+मया\s+श्रुतम्|किमपि|सनिधेः|उत्थाय"
     rf")(?!{_DEV_W})"
 )
 # Strictly Hindi-only markers (omits `का/की/को/के/पर/कहा/द्वारा` which can appear standalone in formal Nepali)
@@ -1483,16 +1629,43 @@ _BASE64_ZLIB_T2S_PAIRS: str = (
 _T2S_SIMP_VALID_EXCLUSIONS: frozenset[str] = frozenset("乾吒夥徵拚捱摺於榘菸薹袷醣麴麽昇")
 
 
+# 18 CBETA Buddhist Traditional variants from `languageCatalog.ts` (`CBETA_BUDDHIST_T2S_OVERRIDES`)
+# plus `緫` (`总`) that do not appear in stock OpenCC TSCharacters — synced 1:1 with TS & inline QA!
+_CBETA_BUDDHIST_T2S_EXTRAS: dict[str, str] = {
+    "婬": "淫",
+    "勅": "敕",
+    "勑": "敕",
+    "瑠": "琉",
+    "菓": "果",
+    "竝": "并",
+    "挍": "校",
+    "陁": "陀",
+    "懴": "忏",
+    "襍": "杂",
+    "癈": "废",
+    "粧": "妆",
+    "燄": "焰",
+    "敍": "叙",
+    "尠": "鲜",
+    "嬾": "懒",
+    "皷": "鼓",
+    "詶": "酬",
+    "緫": "总",
+}
+
+
 def _load_t2s_map() -> dict[str, str]:
     raw = zlib.decompress(base64.b64decode(_BASE64_ZLIB_T2S_PAIRS)).decode("utf-8")
-    return {raw[i]: raw[i + 1] for i in range(0, len(raw) - 1, 2)}
+    mp = {raw[i]: raw[i + 1] for i in range(0, len(raw) - 1, 2)}
+    mp.update(_CBETA_BUDDHIST_T2S_EXTRAS)
+    return mp
 
 
 _T2S_MAP: dict[str, str] = _load_t2s_map()
 _T2S_TRANS_TABLE: dict[int, int] = str.maketrans(_T2S_MAP)
 
-# 2,971 strictly Traditional-only characters (ZERO Simplified-valid leakage; preserves all
-# 157 original chars + all 33 survey_1 chars + `後`; 0 overlap w/ BUDDHIST_GLOSSARY & phonetics).
+# 2,990 strictly Traditional-only characters (ZERO Simplified-valid leakage; preserves all
+# 157 original chars + all 33 survey_1 chars + all 35 languageCatalog.ts CBETA overrides + `後`).
 TRADITIONAL_ONLY_CHARS: frozenset[str] = frozenset(
     k for k in _T2S_MAP if k not in _T2S_SIMP_VALID_EXCLUSIONS
 )
@@ -1524,6 +1697,7 @@ ZH_SEMICLASSICAL_MARKER_RE = re.compile(
     r")"
 )
 ZH_STRAIGHT_SINGLE_QUOTE_RE = re.compile(r"'[\u4e00-\u9fff][^'\n]{0,120}'")
+ZH_STRAIGHT_DOUBLE_QUOTE_RE = re.compile(r'"[\u4e00-\u9fff][^"\n]{0,200}"')
 
 _ZH_ECHO_PUNCT_RE = re.compile(
     r"[\s\u3000，。、；：！？「」『』《》〈〉（）()\[\]【】“”‘’\"',.!?;:—…·]"
@@ -1937,7 +2111,7 @@ ABRAHAMIC_STANDARD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     ],
     "nl": [
         re.compile(
-            r"\b(?:zonden?|zondaars?|zondig\w*|zielen?|engelen?|kerken?|doopsel|tien\s+geboden|evangeli[eë]n?|messias|hellevuur)\b",
+            r"\b(?:zonden?|zondaars?|zondig\w*|ziel(?:en)?|engel(?:en)?|kerk(?:en)?|doopsel|tien\s+geboden|evangeli[eë]n?|messias|hellevuur)\b",
             re.I,
         ),
         re.compile(r"(?<!\w)Gods?(?!\w)"),
@@ -3000,16 +3174,22 @@ def _check_per_para_lang_switch(
         if dev_n >= 60:
             ne_h = len(NE_STOPWORDS_RE.findall(t_strip))
             hi_h = len(HI_ONLY_STOPWORDS_RE.findall(t_strip))
+            skt_h = len(SKT_IN_DEV_RE.findall(t_strip))
             if hi_h >= 3 and (ne_h == 0 or hi_h >= ne_h * 3):
                 return f"ne_to_hi: hi={hi_h},ne={ne_h}"
+            if skt_h >= 3 and (ne_h == 0 or skt_h >= ne_h):
+                return f"ne_to_sa: skt={skt_h},ne={ne_h}"
 
     elif expected_lang == "hi":
         dev_n = len(DEVANAGARI_RE.findall(t_strip))
         if dev_n >= 60:
             hi_h = len(HI_ONLY_STOPWORDS_RE.findall(t_strip))
             ne_h = len(NE_STOPWORDS_RE.findall(t_strip))
+            skt_h = len(SKT_IN_DEV_RE.findall(t_strip))
             if ne_h >= 3 and (hi_h == 0 or ne_h >= hi_h * 3):
                 return f"hi_to_ne: ne={ne_h},hi={hi_h}"
+            if skt_h >= 3 and (hi_h == 0 or skt_h >= hi_h):
+                return f"hi_to_sa: skt={skt_h},hi={hi_h}"
 
     elif expected_lang == "ja":
         kana_n = len(KANA_RE.findall(t_strip))
@@ -3197,9 +3377,15 @@ def verify_single_translation(
             hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_IN_{fld_tag}: {bad_meta_cp}")
         if expected_lang == "ar" and AR_PERSIAN_URDU_RE.search(fld_strip):
             hard_errors.append(f"AR_PERSIAN_URDU_CHAR_IN_{fld_tag}")
-            if ar_persian_deduction < 8.0:
-                ar_persian_deduction = min(8.0, ar_persian_deduction + 2.0)
-                warnings.append(f"AR_PERSIAN_URDU_CHAR_IN_{fld_tag}")
+        bad_meta_brahmic = find_invalid_brahmic_sequence(fld_strip, expected_lang)
+        if bad_meta_brahmic is not None:
+            hard_errors.append(f"INVALID_BRAHMIC_SEQ_IN_{fld_tag}: {bad_meta_brahmic}")
+        meta_dup = find_meta_duplicate_token(fld_strip, expected_lang)
+        if meta_dup is not None:
+            hard_errors.append(f"META_DUPLICATE_TOKEN_IN_{fld_tag}: {meta_dup!r}")
+        meta_num_err = check_canonical_numeral_parity(src_fld, fld_strip, expected_lang)
+        if meta_num_err is not None:
+            hard_errors.append(f"NUMERAL_PARITY_ERROR_IN_{fld_tag}: {meta_num_err}")
 
         # Zero-CJK in non-CJK & stray Latin in pure non-Latin (>=1 stray Latin char after benign CBETA/Roman exemptions)
         fld_cjk = count_cjk_chars(fld_strip)
@@ -3462,9 +3648,12 @@ def verify_single_translation(
             hard_errors.append(f"FOREIGN_SCRIPT_CONTAM_AT_{i}: {bad_cp}")
         if expected_lang == "ar" and AR_PERSIAN_URDU_RE.search(t_strip):
             hard_errors.append(f"AR_PERSIAN_URDU_CHAR_AT_{i}")
-            if ar_persian_deduction < 8.0:
-                ar_persian_deduction = min(8.0, ar_persian_deduction + 2.0)
-                warnings.append(f"AR_PERSIAN_URDU_CHAR_AT_{i}")
+        bad_para_brahmic = find_invalid_brahmic_sequence(t_strip, expected_lang)
+        if bad_para_brahmic is not None:
+            hard_errors.append(f"INVALID_BRAHMIC_SEQ_AT_{i}: {bad_para_brahmic}")
+        para_num_err = check_canonical_numeral_parity(s_strip, t_strip, expected_lang)
+        if para_num_err is not None:
+            hard_errors.append(f"NUMERAL_PARITY_ERROR_AT_{i}: {para_num_err}")
 
         src_cjk = count_cjk_chars(s_strip)
         trans_cjk = count_cjk_chars(t_strip)
@@ -3524,19 +3713,31 @@ def verify_single_translation(
                         zh_semiclassical_deduction += delta
                         warnings.append(f"ZH_SEMICLASSICAL_AT_{i}: {semi_hits[:3]}")
 
-            if skind == "t" and trans_cjk >= 25:
+            if skind in ("h", "t") and trans_cjk >= 1:
                 para_trad_cnt = sum(1 for ch in t_strip if ch in TRADITIONAL_ONLY_CHARS)
-                para_trad_ratio = para_trad_cnt / trans_cjk
-                if para_trad_ratio > 0.12:
-                    hard_errors.append(f"EXCESSIVE_TRADITIONAL_RESIDUE_AT_{i}: {para_trad_ratio:.3f} > 0.12")
-                elif para_trad_ratio > 0.03 and trad_deduction < 10.0:
-                    delta = min(2.0, 10.0 - trad_deduction)
-                    trad_deduction += delta
-                    warnings.append(f"TRADITIONAL_RESIDUE_AT_{i}: {para_trad_ratio:.3f}")
+                if para_trad_cnt >= 1:
+                    para_trad_ratio = para_trad_cnt / trans_cjk
+                    if skind == "t" and trans_cjk >= 25:
+                        if para_trad_ratio > 0.12:
+                            hard_errors.append(f"EXCESSIVE_TRADITIONAL_RESIDUE_AT_{i}: {para_trad_ratio:.3f} > 0.12")
+                        elif para_trad_ratio > 0.03 and trad_deduction < 10.0:
+                            delta = min(2.0, 10.0 - trad_deduction)
+                            trad_deduction += delta
+                            warnings.append(f"TRADITIONAL_RESIDUE_AT_{i}: {para_trad_ratio:.3f}")
+                    else:
+                        if para_trad_cnt >= 2 or para_trad_ratio > 0.05:
+                            hard_errors.append(f"EXCESSIVE_TRADITIONAL_RESIDUE_AT_{i}: {para_trad_cnt}/{trans_cjk}")
+                        elif trad_deduction < 10.0:
+                            delta = min(2.0, 10.0 - trad_deduction)
+                            trad_deduction += delta
+                            warnings.append(f"TRADITIONAL_RESIDUE_AT_{i}: {para_trad_cnt}/{trans_cjk}")
 
             if ZH_STRAIGHT_SINGLE_QUOTE_RE.search(t_strip) and zh_single_quote_deduction < 4.0:
                 zh_single_quote_deduction = min(4.0, zh_single_quote_deduction + 1.0)
                 warnings.append(f"ZH_STRAIGHT_SINGLE_QUOTE_AT_{i}")
+            if ZH_STRAIGHT_DOUBLE_QUOTE_RE.search(t_strip) and zh_single_quote_deduction < 4.0:
+                zh_single_quote_deduction = min(4.0, zh_single_quote_deduction + 1.0)
+                warnings.append(f"ZH_STRAIGHT_DOUBLE_QUOTE_AT_{i}")
 
         # 6. Per-paragraph target script Unicode family check (benign CBETA/Roman stripped for pure non-Latin)
         para_eff_letters, script_ratio = _target_script_ratio_for_check(t_strip, expected_lang, target_script_re)
@@ -3832,9 +4033,19 @@ def verify_single_translation(
             if dev_n >= 80:
                 ne_hits = len(NE_STOPWORDS_RE.findall(joined_prose_trans))
                 hi_only_hits = len(HI_ONLY_STOPWORDS_RE.findall(joined_prose_trans))
+                skt_hits = len(SKT_IN_DEV_RE.findall(joined_prose_trans))
+                ne_density = ne_hits * 1000.0 / max(1, dev_n)
                 if (ne_hits == 0 and hi_only_hits >= 3) or (hi_only_hits >= 5 and hi_only_hits >= ne_hits * 3):
                     hard_errors.append(
                         f"NE_IDENTITY_MISMATCH: Hindi markers={hi_only_hits}, Nepali={ne_hits}"
+                    )
+                if (
+                    (skt_hits >= 4 and (ne_hits == 0 or skt_hits * 3 >= ne_hits))
+                    or (dev_n >= 500 and ne_density < 10.0 and skt_hits >= 2)
+                    or (dev_n >= 300 and ne_hits == 0 and hi_only_hits == 0)
+                ):
+                    hard_errors.append(
+                        f"NE_SANSKRIT_DRIFT: skt={skt_hits}, ne={ne_hits} ({ne_density:.1f}/1k)"
                     )
 
         elif expected_lang == "hi":
@@ -3842,9 +4053,19 @@ def verify_single_translation(
             if dev_n >= 80:
                 hi_hits = len(HI_ONLY_STOPWORDS_RE.findall(joined_prose_trans))
                 ne_only_hits = len(NE_STOPWORDS_RE.findall(joined_prose_trans))
+                skt_hits = len(SKT_IN_DEV_RE.findall(joined_prose_trans))
+                hi_density = hi_hits * 1000.0 / max(1, dev_n)
                 if (hi_hits == 0 and ne_only_hits >= 3) or (ne_only_hits >= 5 and ne_only_hits >= hi_hits * 3):
                     hard_errors.append(
                         f"HI_IDENTITY_MISMATCH: Nepali markers={ne_only_hits}, Hindi={hi_hits}"
+                    )
+                if (
+                    (skt_hits >= 4 and (hi_hits == 0 or skt_hits * 3 >= hi_hits))
+                    or (dev_n >= 500 and hi_density < 15.0 and skt_hits >= 2)
+                    or (dev_n >= 300 and hi_hits == 0 and ne_only_hits == 0)
+                ):
+                    hard_errors.append(
+                        f"HI_SANSKRIT_DRIFT: skt={skt_hits}, hi={hi_hits} ({hi_density:.1f}/1k)"
                     )
 
         elif expected_lang in LATIN_LANG_FINGERPRINTS:

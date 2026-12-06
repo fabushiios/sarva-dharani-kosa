@@ -1,6 +1,7 @@
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from './canonLibraryTypes';
 import { getCanonicalDisplaySuggestions } from '../search/canonicalConcordance';
+import { foldCjkVariant } from '../search/cjkFold';
 
 export type CbetaBuleiId =
   | 'mikkyo'
@@ -42,18 +43,18 @@ export const CBETA_BULEI_LIST: CbetaBuleiMeta[] = [
   { id: 'nirvana', labelTrad: '涅槃部類', labelZh: '涅槃部类', shortZh: '涅槃部', taishoRangeNote: 'T12b · 大般涅槃经系' },
   { id: 'mahasamghata', labelTrad: '大集部類', labelZh: '大集部类', shortZh: '大集部', taishoRangeNote: 'T13 · 大方等大集经系' },
   { id: 'sutra-samnipata', labelTrad: '經集部類', labelZh: '经集部类', shortZh: '经集部', taishoRangeNote: 'T14–T17 · 诸大乘显教经集' },
-  { id: 'pureland', labelTrad: '淨土宗部類', labelZh: '净土宗部类', shortZh: '净土部', taishoRangeNote: '净土群经与历代注疏' },
+  { id: 'pureland', labelTrad: '淨土宗部類', labelZh: '净土宗部类', shortZh: '净土部', taishoRangeNote: 'T12 · T47 · T83 · 净土群经与历代注疏' },
   { id: 'agama', labelTrad: '阿含部類', labelZh: '阿含部类', shortZh: '阿含部', taishoRangeNote: 'T01–T02 · 四阿含与南传尼柯耶' },
   { id: 'jataka', labelTrad: '本緣部類', labelZh: '本缘部类', shortZh: '本缘部', taishoRangeNote: 'T03–T04 · 本生与佛传' },
   { id: 'vinaya', labelTrad: '律部類', labelZh: '律部类', shortZh: '律部', taishoRangeNote: 'T22–T24 · 戒本与广律' },
-  { id: 'sutra-sastra', labelTrad: '釋經論部類', labelZh: '释经论部类', shortZh: '释经论', taishoRangeNote: 'T25–T26a · 大智度论等' },
+  { id: 'sutra-sastra', labelTrad: '釋經論部類', labelZh: '释经论部类', shortZh: '释经论', taishoRangeNote: 'T25–T26a · 大智度论与经疏' },
   { id: 'abhidharma', labelTrad: '毘曇部類', labelZh: '毗昙部类', shortZh: '毗昙部', taishoRangeNote: 'T26b–T29 · 俱舍与婆沙' },
   { id: 'madhyamaka', labelTrad: '中觀部類', labelZh: '中观部类', shortZh: '中观部', taishoRangeNote: 'T30a · 中论与三论' },
   { id: 'yogacara', labelTrad: '瑜伽部類', labelZh: '瑜伽部类', shortZh: '瑜伽部', taishoRangeNote: 'T30b–T31 · 瑜伽唯识诸论' },
   { id: 'sastra-samnipata', labelTrad: '論集部類', labelZh: '论集部类', shortZh: '论集部', taishoRangeNote: 'T32 · 起信论等诸论' },
-  { id: 'chan', labelTrad: '禪宗部類', labelZh: '禅宗部类', shortZh: '禅宗部', taishoRangeNote: 'T47–T48 · 禅门语录灯史' },
-  { id: 'history', labelTrad: '史傳部類', labelZh: '史传部类', shortZh: '史传部', taishoRangeNote: 'T49–T52 · 僧传与寺志' },
-  { id: 'encyclopedia', labelTrad: '事彙部類', labelZh: '事汇部类', shortZh: '事汇·悉昙', taishoRangeNote: 'T53–T54 · T84 悉昙字书与辞书' },
+  { id: 'chan', labelTrad: '禪宗部類', labelZh: '禅宗部类', shortZh: '禅宗部', taishoRangeNote: 'T47–T48 · T80–T82 · 禅门语录灯史' },
+  { id: 'history', labelTrad: '史傳目錄部類', labelZh: '史传与目录部类', shortZh: '史传目录', taishoRangeNote: 'T49–T52 · T55 · 僧传寺志与藏经目录' },
+  { id: 'encyclopedia', labelTrad: '事彙部類', labelZh: '事汇部类', shortZh: '事汇·悉昙', taishoRangeNote: 'T53–T54 · T84n2701–2731 悉昙字书与辞书' },
   { id: 'dunhuang-extra', labelTrad: '新編部類', labelZh: '新编与古逸部类', shortZh: '古逸·新编', taishoRangeNote: 'T85 敦煌古逸 · 丝路梵本与外典' },
 ];
 
@@ -62,62 +63,64 @@ export const CBETA_BULEI_MAP: Record<CbetaBuleiId, CbetaBuleiMeta> = Object.from
 ) as Record<CbetaBuleiId, CbetaBuleiMeta>;
 
 function inferBuleiByTitle(title: string, col = ''): CbetaBuleiId {
-  if (col === 'CC' || col === 'J' || /語錄|禪師|宗鏡|傳燈|公案|拈古|頌古|五燈|碧巖|無門關|壇經/.test(title)) {
-    if (!/陀羅尼|陁羅尼|儀軌|真言/.test(title)) return 'chan';
+  // Fold Traditional / Simplified / Japanese shinjitai variants once so all regexes match both scripts
+  const t = foldCjkVariant(title);
+  if (col === 'CC' || col === 'J' || /语录|禅师|宗镜|传灯|公案|拈古|颂古|五灯|碧岩|无门关|坛经|正法眼藏|兴禅护国/.test(t)) {
+    if (!/陀罗尼|仪轨|真言/.test(t)) return 'chan';
   }
-  if (col === 'GA' || col === 'GB' || col === 'ZS' || /高僧傳|寺志|山志|佛祖統紀|開元釋教錄|出三藏記/.test(title)) {
+  if (col === 'GA' || col === 'GB' || col === 'ZS' || /高僧传|寺志|山志|佛祖统纪|开元释教录|出三藏记|众经目录|大唐内典录|阅藏知津/.test(t)) {
     return 'history';
   }
   if (col === 'N') return 'agama';
-  if (/悉曇|字記|梵語|翻譯名義|一切經音義|法苑珠林|經律異相|種子字|Bīja|Varṇa|Siddham/i.test(title)) {
+  if (/悉昙|字记|梵语|翻译名义|一切经音义|法苑珠林|经律异相|种子字|Bīja|Varṇa|Siddham/i.test(t)) {
     return 'encyclopedia';
   }
-  if (/般若|金剛般若|心經|Prajñāpāramitā|Vajracchedikā/i.test(title)) {
+  if (/般若|金刚般若|金刚经|能断金刚|心经|仁王经|大品经|大慧度|Prajñāpāramitā|Prajnaparamita|Vajracchedikā|Vajracchedika/i.test(t)) {
     return 'prajna';
   }
-  if (/法華|蓮華經|無量義經|觀普賢菩薩行法|Saddharmapuṇḍarīka/i.test(title)) {
+  if (/法华|莲华经|无量义经|观普贤菩萨行法|摩诃止观|法华玄义|法华文句|天台四教|Saddharmapuṇḍarīka|Saddharmapundarika/i.test(t)) {
     return 'lotus';
   }
-  if (/華嚴|十地經|入法界品|普賢行願|Gaṇḍavyūha|Bhadracarī|Daśabhūmika/i.test(title)) {
+  if (/华严|十地经|入法界品|普贤行愿|Gaṇḍavyūha|Gandavyuha|Bhadracarī|Bhadracari|Daśabhūmika|Dasabhumika/i.test(t)) {
     return 'avatamsaka';
   }
-  if (/阿彌陀|無量壽|觀無量壽|淨土|往生論|西方合論|Sukhāvatī/i.test(title) && !/陀羅尼|真言|儀軌/.test(title)) {
+  if (/阿弥陀|无量寿|观无量寿|净土|往生论|往生要集|西方合论|选择本愿|教行信证|Sukhāvatī|Sukhavati/i.test(t) && !/陀罗尼|真言|仪轨/.test(t)) {
     return 'pureland';
   }
-  if (/寶積|勝鬘|維摩詰/.test(title) && /寶積/.test(title)) {
+  if (/宝积|胜鬘|Ratnakūṭa|Ratnakuta/i.test(t)) {
     return 'ratnakuta';
   }
-  if (/涅槃|泥洹/.test(title) && !/阿含/.test(title)) {
+  if (/涅槃|泥洹/.test(t) && !/阿含/.test(t)) {
     return 'nirvana';
   }
-  if (/大集經|虛空藏|十輪經/.test(title) && !/陀羅尼|真言|儀軌/.test(title)) {
+  if (/大集经|虚空藏|十轮经/.test(t) && !/陀罗尼|真言|仪轨/.test(t)) {
     return 'mahasamghata';
   }
-  if (/戒本|比丘戒|四分律|五分律|十誦律|梵網|菩薩戒|羯磨|行事鈔/.test(title)) {
+  if (/戒本|比丘戒|四分律|五分律|十诵律|梵网|菩萨戒|羯磨|行事钞|戒坛/.test(t)) {
     return 'vinaya';
   }
-  if (/俱舍|婆沙|阿毘達磨|阿毗達磨|發智論|識身足/.test(title)) {
+  if (/俱舍|婆沙|阿毗达磨|发智论|识身足|Abhidharma/i.test(t)) {
     return 'abhidharma';
   }
-  if (/中論|百論|十二門論|掌珍論|中觀/.test(title)) {
+  if (/中论|百论|十二门论|掌珍论|中观|三论玄义|肇论|Madhyamaka/i.test(t)) {
     return 'madhyamaka';
   }
-  if (/瑜伽師地|唯識|攝大乘|辨中邊|二十唯識|三十唯識|因明/.test(title)) {
+  if (/瑜伽师地|唯识|摄大乘|辨中边|二十唯识|三十唯识|八识规矩|因明|Yogācāra|Yogacara/i.test(t)) {
     return 'yogacara';
   }
-  if (/大智度論/.test(title)) {
+  if (/大智度论|十住毗婆沙|金刚般若论|法华经论/.test(t)) {
     return 'sutra-sastra';
   }
-  if (/起信論|寶性論|集論/.test(title)) {
+  if (/起信论|宝性论|集论|大乘义章|菩提行|入菩萨行|Bodhicaryāvatāra|Bodhicaryavatara/i.test(t)) {
     return 'sastra-samnipata';
   }
-  if (/阿含|大樓炭|起世經|大三摩惹/.test(title)) {
+  if (/阿含|尼柯耶|大楼炭|起世经|大三摩惹|Āgama|Agama|Nikāya|Nikaya/i.test(t)) {
     return 'agama';
   }
-  if (/本生|譬喻|法句|佛本行|佛所行讚/.test(title)) {
+  if (/本生|譬喻|法句|佛本行|佛所行赞|Jātaka|Jataka|Dhammapada/i.test(t)) {
     return 'jataka';
   }
-  if (/陀羅尼|陁羅尼|真言|神咒|神呪|儀軌|曼荼羅|金剛頂|大日經|蘇悉地|明王|佛頂|準提|准提|大悲|楞嚴|尊勝|度母|Dhāraṇī|Mantra|Tantra|Sādhana/i.test(title)) {
+  if (/陀罗尼|真言|神咒|仪轨|曼荼罗|金刚顶|大日经|苏悉地|明王|佛顶|准提|大悲|楞严|尊胜|度母|成就法|密续|Dhāraṇī|Dharani|Mantra|Tantra|Sādhana|Sadhana|gzungs/i.test(t)) {
     return 'mikkyo';
   }
   if (col === 'F') return 'mikkyo';
@@ -139,7 +142,7 @@ export function resolveCanonIdBulei(canonId: string, title = ''): CbetaBuleiId {
     if (num >= 262 && num <= 277) return 'lotus';
     if (num >= 278 && num <= 309) return 'avatamsaka';
     if (num >= 310 && num <= 373) {
-      if (num >= 360 && num <= 370) return 'pureland';
+      if ((num >= 360 && num <= 370) || num === 373) return 'pureland';
       return 'ratnakuta';
     }
     if (num >= 374 && num <= 396) return 'nirvana';
@@ -152,13 +155,82 @@ export function resolveCanonIdBulei(canonId: string, title = ''): CbetaBuleiId {
     if (num >= 1564 && num <= 1578) return 'madhyamaka';
     if (num >= 1579 && num <= 1627) return 'yogacara';
     if (num >= 1628 && num <= 1692) return 'sastra-samnipata';
+    // T33–T39: 經疏部 (infer specific sutra lineage from title; fallback to sutra-sastra)
+    if (vol >= 33 && vol <= 39) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'sutra-sastra';
+    }
+    // T40: 律疏部 (1804–1815) & 論疏部 (1816–1820)
+    if (vol === 40) {
+      if (num <= 1815) return 'vinaya';
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'sastra-samnipata';
+    }
+    // T41–T44 (1821–1851): 論疏部 & 大乘義章
+    if (num >= 1821 && num <= 1823) return 'abhidharma';
+    if (num >= 1824 && num <= 1827) return 'madhyamaka';
+    if (num >= 1828 && num <= 1834) return 'yogacara';
+    if (num >= 1835 && num <= 1851) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'sastra-samnipata';
+    }
+    // T45–T46 (1852–1956): 諸宗部
+    if (num >= 1852 && num <= 1857) return 'madhyamaka';
+    if (num >= 1858 && num <= 1865) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'yogacara';
+    }
+    if (num >= 1866 && num <= 1891) return 'avatamsaka';
+    if (num >= 1892 && num <= 1908) return 'vinaya';
+    if (num >= 1909 && num <= 1910) return 'sutra-samnipata';
+    if (num >= 1911 && num <= 1954) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'lotus';
+    }
+    if (num === 1955 || num === 1956) return 'mikkyo';
     if (vol === 47 || vol === 48) {
       if (num >= 1957 && num <= 1984) return 'pureland';
       return 'chan';
     }
     if (vol >= 49 && vol <= 52) return 'history';
-    if ((vol >= 53 && vol <= 55) || vol === 84) return 'encyclopedia';
+    if (vol === 53 || vol === 54) return 'encyclopedia';
+    if (vol === 55) return 'history'; // 目錄部 (出三藏記集 / 開元釋教錄)
+    // T56–T61: 續經疏部
+    if (vol >= 56 && vol <= 61) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'sutra-sastra';
+    }
+    if (vol === 62) return 'vinaya'; // 續律疏部
+    // T63–T70: 續論疏部
+    if (vol >= 63 && vol <= 70) {
+      if (num <= 2254) return 'abhidharma';
+      if (num <= 2260) return 'madhyamaka';
+      if (num <= 2270) return 'yogacara';
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'sastra-samnipata';
+    }
+    // T71–T74: 續諸宗部 (法相 / 律・華嚴 / 天台)
+    if (vol === 71) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'yogacara';
+    }
+    if (vol === 72 || vol === 73) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'avatamsaka';
+    }
+    if (vol === 74) {
+      const inferred = inferBuleiByTitle(title, 'T');
+      return inferred !== 'sutra-samnipata' ? inferred : 'lotus';
+    }
     if (vol >= 75 && vol <= 79) return 'mikkyo';
+    if (vol >= 80 && vol <= 82) return 'chan'; // 日本禪宗
+    if (vol === 83) return 'pureland'; // 日本淨土宗 / 淨土真宗
+    if (vol === 84) {
+      // T84n2680–2687: 融通念佛 / 往生要集 / 淨土; T84n2688–2700: 日蓮宗; T84n2701–2731: 悉曇部 & 聲明
+      if (num >= 2701) return 'encyclopedia';
+      if (num >= 2688) return 'lotus';
+      return 'pureland';
+    }
     if (vol === 85) return 'dunhuang-extra';
     return inferBuleiByTitle(title, 'T');
   }
@@ -186,11 +258,20 @@ export function resolveEntryBulei(entry: DharaniEntry): CbetaBuleiId {
   let res: CbetaBuleiId;
   if (entry.categoryId === 'vedic-tantra-siddhanta') {
     res = 'dunhuang-extra';
+  } else if (
+    entry.provenance.databaseId === 'db30_suttacentral_paritta' ||
+    /^Pali-(?:DN|MN|SN|AN|KP|SNP|JA|DHP|UD|ITI)/i.test(entry.taishoNo || '')
+  ) {
+    // DB30 SuttaCentral Pāli Paritta: Jātaka (ja35/ja159) -> jataka; all other 26 Nikāya suttas -> agama
+    res =
+      /^Pali-JA\d+/i.test(entry.taishoNo || '') || /^db30-sc-ja\d+/i.test(entry.id || '')
+        ? 'jataka'
+        : 'agama';
   } else if (entry.provenance.databaseId === 'db11_idp_dunhuang') {
     res = 'dunhuang-extra';
   } else if (entry.provenance.databaseId === 'db12_muktabodha_ochs' && /bīja|nighaṇṭu|kośa|种子字/i.test(entry.titleZh + ' ' + entry.titleSanskritIast)) {
     res = 'encyclopedia';
-  } else if (entry.provenance.databaseId === 'db8_polyglotta' && /心经|Prajñāpāramitā/i.test(entry.titleZh + ' ' + entry.titleSanskritIast)) {
+  } else if (entry.provenance.databaseId === 'db8_polyglotta' && /心经|心經|Prajñāpāramitā/i.test(entry.titleZh + ' ' + entry.titleSanskritIast)) {
     res = 'prajna';
   } else {
     const cbetaId =
@@ -199,7 +280,11 @@ export function resolveEntryBulei(entry: DharaniEntry): CbetaBuleiId {
     if (cbetaId) {
       res = resolveCanonIdBulei(cbetaId, entry.titleZh);
     } else {
-      res = inferBuleiByTitle(`${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`);
+      const byTitle = inferBuleiByTitle(`${entry.titleZh} ${entry.titleSanskritIast}`);
+      res =
+        byTitle !== 'sutra-samnipata'
+          ? byTitle
+          : inferBuleiByTitle(`${entry.titleZh} ${entry.titleSanskritIast} ${entry.sutraSourceZh}`);
     }
   }
 

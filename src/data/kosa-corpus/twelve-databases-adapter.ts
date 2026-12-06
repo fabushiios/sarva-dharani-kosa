@@ -43,7 +43,8 @@ function healRuntimeConjunctSpaces(str: string): string {
     .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])\s+\d+[abrv]\d+\s+([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])/g, '$1$2')
     .replace(/\(\d+[rvab]\d*\)\(?/gi, '')
     .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])\)([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])/g, '$1$2')
-    .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])-\s+r([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])/g, '$1r $2')
+    // Separate hyphenated word breaks cleanly (`namas- ratna` -> `namas ratna`, NEVER `namasr atna`!)
+    .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])-\s+([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])/g, '$1 $2')
     .replace(/([aāiīuūṛṝḷḹeēoō])\s+([ṃḥ])(?=\s|$|[|.,;:])/gi, '$1$2')
     .replace(/\bsaṃ\s+skṛt/gi, 'saṃskṛt')
     .replace(/\bsi\s*ṃ\s*h\s*ā\s*san/gi, 'siṃhāsan')
@@ -51,8 +52,14 @@ function healRuntimeConjunctSpaces(str: string): string {
     .replace(/\bdārid\s+ry\s+ābhi/gi, 'dāridryābhi')
     .replace(/\b(ga|pra|pari|praṇi)\s+(ṇamya|ṇapati|ṇapate|ṇay[aāe]|ṇidh[aāi])/gi, '$1$2')
     .replace(/\bgha\s+(ṭākār[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]*)/gi, 'gha$1')
-    .replace(/\b(bāleṃ|sudhāviṃ|binduṃ|śāṃtirnaṃ)\s+(duś|duḥ|dī)\b/gi, '$1$2')
-    .replace(/\b(āryy?ā)\s+(valokiteśvar[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]*)/gi, '$1$2')
+    .replace(
+      /(?<![\p{L}\p{M}])(bāleṃ|sudhāviṃ|binduṃ|śāṃtirnaṃ)\s+(duś|duḥ|dī)(?![\p{L}\p{M}])/giu,
+      '$1$2'
+    )
+    .replace(
+      /(?<![\p{L}\p{M}])(āryy?ā)\s+(valokiteśvar[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ]*)/giu,
+      '$1$2'
+    )
     .replace(/([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])-i\b/g, '$1i');
 
   for (let pass = 0; pass < 2; pass++) {
@@ -61,7 +68,7 @@ function healRuntimeConjunctSpaces(str: string): string {
       '$1$2'
     );
     s = s.replace(
-      /(?<!\bṇi)([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ][aāiīuūṛṝḷḹeēoō])\s+(ṇ(?:i|ī|āṃ|ām|aṃ|am|ena|e|aīva|aiva|o|āya|ānāṃ|ānām))\b/g,
+      /(?<![\p{L}\p{M}]ṇi)([a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ][aāiīuūṛṝḷḹeēoō])\s+(ṇ(?:i|ī|āṃ|ām|aṃ|am|ena|e|aīva|aiva|o|āya|ānāṃ|ānām))(?![\p{L}\p{M}])/gu,
       '$1$2'
     );
     s = s.replace(
@@ -69,7 +76,7 @@ function healRuntimeConjunctSpaces(str: string): string {
       '$1$2'
     );
     s = s.replace(
-      /([aāiīuūṛṝḷḹeēoō])\s+(ṣṭ(?:iṃ|im|otka|atīrthāni))\b/g,
+      /([aāiīuūṛṝḷḹeēoō])\s+(ṣṭ(?:iṃ|im|otka|atīrthāni))(?![\p{L}\p{M}])/gu,
       '$1$2'
     );
   }
@@ -83,7 +90,7 @@ export function cleanAndExpandSanskritMantraIast(rawIast: string): string {
   }
   let text = healRuntimeConjunctSpaces(
     rawIast
-      .replace(/[\u00AD\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ')
+      .replace(/[\u00AD\u200B-\u200D\uFEFF\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ')
       .replace(/[•·∙●▪◦]/g, ' ')
       .replace(/r\u0325\u0304[\u0300\u0301]?/g, 'ṝ')
       .replace(/R\u0325\u0304[\u0300\u0301]?/g, 'Ṝ')
@@ -157,11 +164,13 @@ export function cleanAndExpandSanskritMantraIast(rawIast: string): string {
     .replace(/\b\d+,\d+\)\d+:/g, ' ')
     .replace(/(?:^|\s|\|)\d+[ab]?\)(?=\s|$|\|)/g, ' ')
     .replace(/\b(?:ab|cd)\d*:\d+\b/g, ' ')
+    .replace(/^(?:[a-d]{1,2}\s*:\s*)+/i, '')
     .replace(/\b[Vr]\d+\b/g, ' ')
-    .replace(/\bñ\d+(?:\.\d+)+\b/g, ' ')
+    .replace(/(?<![\p{L}\p{M}])ñ\d+(?:\.\d+)+(?![\p{L}\p{M}])/gu, ' ')
     .replace(/\bC\.\d+(?:\.\d+)*\.?/g, ' ')
     .replace(/(?:^|\s|\|)\.[0-9]+[a-z]*\b/g, ' ')
     .replace(/(?<=\s|^)\.([a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣ])/g, '$1')
+    .replace(/(?<=[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])\.(?=[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])/g, ' ')
     .replace(/(?<=[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])0\b/g, '')
     .replace(/\bvāra\s*\d+\b/gi, 'vāra')
     .replace(/(?<=[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ])\d+(?=[a-zA-Zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ'\s|.,;!?()-]|$)/g, '')
@@ -174,6 +183,11 @@ export function cleanAndExpandSanskritMantraIast(rawIast: string): string {
     .replace(/\s+\b(?:MS|MSS|R)\b(?=\s*(?:\||$))/g, ' ')
     .replace(/\b[IVXLC]{2,}\.(?=\s|$)/g, ' ')
     .replace(/\[\s*(?:siddham|mantra|my|insert\s+name|the\s+rest\s+is\s+lost|\?+[^\]]*)\s*\]/gi, ' ')
+    .replace(/\binsert\s+(?:woman's|man's)\s+name(?:\s+in\s+genitive)?\b/gi, ' ')
+    .replace(/\bexplicit\b\.?\s*$/gi, '')
+    .replace(/\bcrux\b/gi, ' ')
+    .replace(/\bkṣipe\s+com\b/gi, 'kṣipe')
+    .replace(/\bcom\s*\.\s*/gi, ' ')
     .replace(/\\\s*addition\s+given\s+within[^|/]*\/?/gi, ' ')
     .replace(/\(\s*!\s*\)/g, ' ')
     .replace(/\(=[^)]*\)/g, ' ')
@@ -212,7 +226,8 @@ export function cleanAndExpandSanskritMantraIast(rawIast: string): string {
     .replace(/\b(?:May\s+whatever|Grant\s+peace|Pacify\s+every)[^|]*?(?=\||$)/gi, ' ')
     .replace(/\bThus\s*:\s*/gi, ' | ')
     .replace(/\bS\s+Subject\(s\):[\s\S]*$/i, '')
-    .replace(/ṛī/g, 'ṛ');
+    .replace(/([hśkṭg])ṛī/gi, '$1rī')
+    .replace(/ṛī/g, 'rī');
 
   if (/[\u0900-\u097F]/.test(text)) {
     text = text.replace(/[\u0900-\u097F\u200c\u200d]+/g, (m) => devanagariToIast(m));
@@ -294,6 +309,9 @@ function partitionStandaloneMantraGroups<T extends { iast: string }>(items: T[])
             ...prev,
             iast: `${prev.iast.trim()} ${singleWord}`,
           };
+        } else {
+          // Preserve single-word bījas/mantras (e.g. hrīḥ, bhrūṃ, oṃ, vaṣaṭ) instead of dropping!
+          current.push(item);
         }
         continue;
       }
@@ -335,10 +353,8 @@ function partitionStandaloneMantraGroups<T extends { iast: string }>(items: T[])
 function splitIastIntoVerseLines(rawIast: string, maxWordsPerLine = 12): string[] {
   const cleaned = cleanAndExpandSanskritMantraIast(rawIast);
   if (!cleaned) {
-    return [
-      'namaḥ sarvabuddhabodhisattvebhyaḥ',
-      'tadyathā — oṃ vajradharma sarvārthasādhana svāhā',
-    ];
+    // Strictly zero fabricated placeholder Sanskrit when no authentic IAST exists!
+    return [];
   }
 
   const rawClauses = cleaned
@@ -365,7 +381,9 @@ function splitIastIntoVerseLines(rawIast: string, maxWordsPerLine = 12): string[
 
   if (expandedLines.length === 1) {
     const single = expandedLines[0];
-    const pivotMatch = single.match(/^(.{8,}?)\s+\b(tadyathā|oṃ)\b\s+(.{6,})$/i);
+    const pivotMatch = single.match(
+      /^(.{8,}?)\s+(?<![\p{L}\p{M}])(tadyathā|oṃ)(?![\p{L}\p{M}])\s+(.{6,})$/iu
+    );
     if (pivotMatch) {
       return [pivotMatch[1].trim(), `${pivotMatch[2]} ${pivotMatch[3]}`.trim()];
     }
@@ -641,7 +659,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
   const iastText =
     rec.reconstructedIast && rec.reconstructedIast.trim().length >= 2
       ? rec.reconstructedIast
-      : tokenIastJoined || 'namaḥ sarvabuddhabodhisattvebhyaḥ | oṃ sarva-tathāgata-hṛdaya-dhāraṇī svāhā';
+      : tokenIastJoined;
 
   const rawAlignedIastClauses = (rec.reconstructedIast || '')
     .split('|')
@@ -678,7 +696,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
   );
 
   const cbetaTokens: CbetaInterlinearToken[] = cbTtTokens.map((t) => ({
-    sdRefs: (t.siddhamRef || '#SD-A5A9').split('+').filter(Boolean),
+    sdRefs: (t.siddhamRef || '').split('+').filter(Boolean),
     siddham: t.siddhamUnicode || (t.iast ? iastToSiddham(t.iast) : ''),
     iast: t.iast || '',
     zh: t.textZh,
@@ -943,7 +961,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
       cbetaRawXmlUrl: rec.sourceUrl,
       cbetaOnlineUrl: `https://cbetaonline.dila.edu.tw/zh/${rec.workId}`,
       editionCitation: `CBETA XML-P5 ${rec.workId} (${rec.workTitle}, Roll ${rec.juan}, xml:id=${rec.xmlId})`,
-      manuscriptNotesZh: `房山云居寺石经唐·行琳集《释教最上乘秘密藏陀罗尼集》第 ${rec.juan} 卷原典对音数据。`,
+      manuscriptNotesZh: `房山云居寺石经${rec.compilerOrTranslator}《${rec.workTitle}》(${rec.workId}) 第 ${rec.juan} 卷原典对音数据。`,
       rawSnippet: rec.plainChineseText,
       cbetaInterlinearTokens: cbetaTokens.length > 0 ? cbetaTokens : undefined,
     },
@@ -994,7 +1012,7 @@ const DB2_ENTRIES: DharaniEntry[] = [
         ? recExt.reconstructedIast
         : hasRealTtSiddham
           ? rec.ttAlignments!.map((t) => t.iast).join(' ')
-          : 'namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ vajradharma sarvārthasādhana svāhā';
+          : '';
 
     const iastLines = splitIastIntoVerseLines(reconstructedIast, 10);
     const ARAPACANA_42_ZH_MAP: Record<string, string> = {
@@ -1319,7 +1337,7 @@ const DB3_ENTRIES: DharaniEntry[] = [
       titleEnglish: `DSBC Dhāraṇī Saṃgraha Section ${sec.sectionNumber}: ${sec.titleIast}`,
       categoryId: 'global-12db-canon',
       taishoNo: `DSBC 820/2949 §${sec.sectionNumber}`,
-      translatorZh: '尼泊尔阿闿黎传本 · 路易斯维尔大学/那烂陀研究所 (DSBC)',
+      translatorZh: '尼泊尔阿闍梨传本 · 美国西来大学 (UWest) / 尼泊尔龙树佛学研究所 (NIBS · DSBC)',
       sutraSourceZh: `Digital Sanskrit Buddhist Canon (DSBC) Dhāraṇī Saṃgraha §${sec.sectionNumber}`,
       deityZh: sec.titleDevanagari || sec.titleIast,
       bijaIast: 'oṃ',
@@ -1331,7 +1349,7 @@ const DB3_ENTRIES: DharaniEntry[] = [
         databaseBadgeZh: `DB3 · DSBC §${sec.sectionNumber}`,
         gretilRawUrl: sec.sourceUrlIast,
         editionCitation: `DSBC Canon Text 820/2949${hasDualDevanagariWitness ? ' & 824/2953' : ''}, Section ${sec.sectionNumber} (${sec.titleIast})`,
-        manuscriptNotesZh: `尼泊尔那烂陀佛学研究所 (NIBS) 数字化梵文陀罗尼集双本对勘数据。`,
+        manuscriptNotesZh: `尼泊尔龙树佛学研究所 (NIBS) 与美国西来大学 (UWest) 数字化梵文陀罗尼集双本对勘数据。`,
         rawSnippet: sec.paragraphsIast.join('\n\n'),
       },
       verses: buildStandardVerses(
@@ -1357,7 +1375,7 @@ const DB3_ENTRIES: DharaniEntry[] = [
     );
     const rawMantra = hasExplicitMantras
       ? bk.extractedMantras!.join(' | ')
-      : bk.fullTextExcerptIast || `oṃ namo bhagavate ${bk.titleIast} svāhā`;
+      : bk.fullTextExcerptIast || '';
     return {
       id: `db3-dsbc-book-${bk.bookId}`,
       titleZh: `【DB3·DSBC专书】《${bk.titleIast}》(Book #${bk.bookId})`,
@@ -1489,14 +1507,10 @@ const DB4_ENTRIES: DharaniEntry[] = [
         });
       }
 
-      const usedTitleFallback = cleanedRawItems.length === 0;
-      if (usedTitleFallback) {
-        cleanedRawItems.push({
-          iast: `oṃ namo bhagavate ${cleanAndExpandSanskritMantraIast(rec.titles.saLtn || '') || 'sarvatathāgatāya'} svāhā`,
-          englishTranslation: rec.mantras[0]?.englishTranslation || rec.mantras[0]?.sanskritIast,
-          criticalNotes: rec.mantras[0]?.criticalNotes,
-        });
+      if (cleanedRawItems.length === 0) {
+        return [];
       }
+      const usedTitleFallback = false;
 
       const rawGroups = partitionStandaloneMantraGroups(cleanedRawItems);
       // Deduplicate identical ritual repetitions inside the same 84000 sutra (e.g. Aparimitāyurjñāna repeated 58x)
@@ -1640,10 +1654,9 @@ const DB5_ENTRIES: DharaniEntry[] = DB5_BUDDHANEXUS_CORPUS.records.map((rec): Dh
   const rawLines =
     segLines.length >= 2
       ? segLines
-      : splitIastIntoVerseLines(
-          segLines[0] || 'namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ vajradharma sarvārthasādhana svāhā',
-          11
-        );
+      : segLines[0]
+        ? splitIastIntoVerseLines(segLines[0], 11)
+        : [];
 
   return {
     id: `db5-buddhanexus-${rec.fileId}`,
@@ -1911,9 +1924,7 @@ const DB8_ENTRIES: DharaniEntry[] = DB8_POLYGLOTTA_CORPUS.volumes.map((vol): Dha
   }
 
   if (validRows.length === 0 && vol.alignedRows.length > 0) {
-    const kanjurLines = KANJUR_PRAJNAPARAMITA_RECONSTRUCTED_MANTRAS[vol.vid] || [
-      'tadyathā oṃ gate gate pāragate pārasaṃgate bodhi svāhā',
-    ];
+    const kanjurLines = KANJUR_PRAJNAPARAMITA_RECONSTRUCTED_MANTRAS[vol.vid] || [];
     kanjurLines.forEach((reconstructedLine, kIdx) => {
       const matchedRow = vol.alignedRows[Math.min(kIdx, vol.alignedRows.length - 1)];
       validRows.push({
@@ -1976,12 +1987,17 @@ const DB8_ENTRIES: DharaniEntry[] = DB8_POLYGLOTTA_CORPUS.volumes.map((vol): Dha
     });
   });
 
+  const db8NoiseCellRe = /Permanent\s+link\s+http|\$\(\s*["']#|\bfunction\s*\(|HF\s+Admin\s+Pages/i;
   const fullAlignedSnippet = vol.alignedRows
-    .map(
-      (r) =>
+    .map((r) => {
+      const cleanCells = r.cells.filter((c) => !db8NoiseCellRe.test(c.text || ''));
+      if (cleanCells.length === 0) return '';
+      return (
         `[${r.sectionRef || `#${r.rowIndex}`}]\n` +
-        r.cells.map((c) => `  [${c.lang} · ${c.witnessLabel}] ${c.text}`).join('\n')
-    )
+        cleanCells.map((c) => `  [${c.lang} · ${c.witnessLabel}] ${c.text}`).join('\n')
+      );
+    })
+    .filter(Boolean)
     .join('\n\n');
 
   return {
@@ -2028,34 +2044,34 @@ function normalizeTibetanEwtsDerivedIast(rawIast: string, entryId: string): stri
     .replace(/bidara/gi, 'vidāra')
     .replace(/bijay/gi, 'vijay')
     .replace(/bhagabate/gi, 'bhagavate')
-    .replace(/bhagabāna\b/gi, 'bhagavān')
+    .replace(/bhagabāna(?![\p{L}\p{M}])/giu, 'bhagavān')
     .replace(/śrīdeb/gi, 'śrīdev')
-    .replace(/nidebi\b/gi, 'ni devi')
-    .replace(/\bdeb([aāiīe])\b/gi, 'dev$1')
+    .replace(/nidebi(?![\p{L}\p{M}])/giu, 'ni devi')
+    .replace(/(?<![\p{L}\p{M}])deb([aāiīe])(?![\p{L}\p{M}])/giu, 'dev$1')
     .replace(/prajñā\s*bardha\s*nī/gi, 'prajñāvardhanī')
     .replace(/prajñā\s*bartta\s*ni/gi, 'prajñāvartani')
     .replace(/hetupra\s*bhabā/gi, 'hetuprabhavā')
     .replace(/(?:barṇṇ?a|varṇṇla)/gi, 'varṇa')
     .replace(/āryā\s*balokite/gi, 'āryāvalokite')
     .replace(/kāyabāgamana/gi, 'kāyavāṅmana')
-    .replace(/\bdhāba\b/gi, 'dhāva')
+    .replace(/(?<![\p{L}\p{M}])dhāba(?![\p{L}\p{M}])/giu, 'dhāva')
     .replace(/ubaśama/gi, 'upaśama')
     .replace(/bratihana/gi, 'pratihana')
     .replace(/brasuru/gi, 'prasuru')
     .replace(/(?:da)?śabhūmibra\s*tiṣṭhi\s*te/gi, 'daśabhūmipratiṣṭhite')
     .replace(/biṣaṣṭī\s*ya/gi, 'viśiṣṭāya')
     .replace(/s[ao]ṃ\s*myaksaṃ\s*[bp]uddha/gi, 'samyaksaṃbuddha')
-    .replace(/\bna\s+maḥ\b/gi, 'namaḥ')
-    .replace(/\bna\s+mo\b/gi, 'namo')
-    .replace(/\btadya\s+thā\b/gi, 'tadyathā')
-    .replace(/\b(?:svā\s+hā|swāhā|svāha)\b/gi, 'svāhā')
-    .replace(/\bphat\b/gi, 'phaṭ')
-    .replace(/\b(tathāgatā|buddhā|satvā|sattvā)\s+(nāṃ|nām)\b/gi, '$1$2')
-    .replace(/\barha\s+te\b/gi, 'arhate')
-    .replace(/([a-zāīūṛṝḷḹeēoōṃḥ])(svāhā)\b/gi, '$1 $2')
-    .replace(/\b(namaḥ)(sarva|śrī|sa)/gi, '$1 $2')
-    .replace(/bhyaḥphaṭ\b/gi, 'bhyaḥ phaṭ')
-    .replace(/\bāḥhūṃ\b/gi, 'āḥ hūṃ')
+    .replace(/(?<![\p{L}\p{M}])na\s+maḥ(?![\p{L}\p{M}])/giu, 'namaḥ')
+    .replace(/(?<![\p{L}\p{M}])na\s+mo(?![\p{L}\p{M}])/giu, 'namo')
+    .replace(/(?<![\p{L}\p{M}])tadya\s+thā(?![\p{L}\p{M}])/giu, 'tadyathā')
+    .replace(/(?<![\p{L}\p{M}])(?:svā\s+hā|swāhā|svāha)(?![\p{L}\p{M}])/giu, 'svāhā')
+    .replace(/(?<![\p{L}\p{M}])phat(?![\p{L}\p{M}])/giu, 'phaṭ')
+    .replace(/(?<![\p{L}\p{M}])(tathāgatā|buddhā|satvā|sattvā)\s+(nāṃ|nām)(?![\p{L}\p{M}])/giu, '$1$2')
+    .replace(/(?<![\p{L}\p{M}])arha\s+te(?![\p{L}\p{M}])/giu, 'arhate')
+    .replace(/([a-zāīūṛṝḷḹeēoōṃḥ])(svāhā)(?![\p{L}\p{M}])/giu, '$1 $2')
+    .replace(/(?<![\p{L}\p{M}])(namaḥ)(sarva|śrī|sa)/giu, '$1 $2')
+    .replace(/bhyaḥphaṭ(?![\p{L}\p{M}])/giu, 'bhyaḥ phaṭ')
+    .replace(/(?<![\p{L}\p{M}])āḥhūṃ(?![\p{L}\p{M}])/giu, 'āḥ hūṃ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -2143,7 +2159,7 @@ const DB10_ENTRIES: DharaniEntry[] = [
       titleEnglish: `ALL-NIBS Newar Sanskrit Witness: ${nw.titleNormalizedIast}`,
       categoryId: 'global-12db-canon',
       taishoNo: `ALL-NIBS ${nw.id}`,
-      translatorZh: '尼泊尔那烂陀佛学研究所 (NIBS) · 阿夏档案馆尼瓦尔写本对勘',
+      translatorZh: '尼泊尔龙树佛学研究所 (NIBS) · 阿夏档案馆尼瓦尔写本对勘',
       sutraSourceZh: `ALL-NIBS Newar Manuscript Witness (${nw.titleDiplomaticNewar})`,
       deityZh: nw.titleNormalizedIast,
       bijaIast: 'svāhā',
@@ -2240,7 +2256,7 @@ const DB10_ENTRIES: DharaniEntry[] = [
         ? ms.extractedMantras.join(' | ')
         : ms.normalizedIastExcerpt || ms.extractedMantras?.[0] || '';
     const hasNibsText = Boolean(cleanAndExpandSanskritMantraIast(rawNibsCandidate));
-    const iastText = rawNibsCandidate || 'namaḥ sarvabuddhabodhisattvebhyaḥ | oṃ vajradharma svāhā';
+    const iastText = rawNibsCandidate;
 
     return [
       {
@@ -2358,11 +2374,9 @@ const DB11_ENTRIES: DharaniEntry[] = [
     const iastLines =
       rawLines.length >= 2
         ? rawLines
-        : splitIastIntoVerseLines(
-            rawLines[0] ||
-              'namo ratnatrayāya | nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya',
-            8
-          );
+        : rawLines[0]
+          ? splitIastIntoVerseLines(rawLines[0], 8)
+          : [];
 
     const D = cet.diplomaticLines.length;
     const V = iastLines.length;
@@ -2487,28 +2501,32 @@ const DB11_ENTRIES: DharaniEntry[] = [
         rawSnippet: excerpts.join('\n') || rec.inlineNotes.join('\n') || `《${rec.title}》(${rec.xmlId})`,
       },
       verses: hasDharanis
-        ? (() => {
-            const refIast = 'namaḥ sarvabuddhabodhisattvebhyaḥ | tadyathā oṃ vajradharma svāhā';
-            const sem = translateSanskritVerse(refIast);
-            return excerpts.map((zhText, idx) =>
-              createLazyVerse({
-                id: `${entryId}-v${idx + 1}`,
-                index: idx + 1,
-                iast: refIast,
-                customClassicalZh: zhText,
-                meaningZh: sem.meaningZh,
-                meaningEn: sem.meaningEn,
-                tangNoteZh:
-                  rec.inlineNotes[idx] ||
-                  rec.inlineNotes[0] ||
-                  `敦煌写本《${rec.title}》(${rec.xmlId})：${rec.manuscriptWitnesses.join('、')}`,
-                fieldSources: {
-                  iast: 'derived-reference',
-                  classicalTranslitZh: 'db-original',
-                },
-              })
-            );
-          })()
+        ? excerpts.map((zhText, idx) => ({
+            id: `${entryId}-v${idx + 1}`,
+            index: idx + 1,
+            iast: '',
+            classicalTranslitZh: zhText,
+            modernPhoneticZh: '',
+            meaningZh: `CBETA 敦煌/藏外写本《${rec.title}》（${rec.xmlId}）古汉语音译陀罗尼原载（本典未附梵文母本，谨依原卷汉译示现，零伪造梵文）。`,
+            meaningEn: `Classical Chinese phonetic dhāraṇī from CBETA Dunhuang manuscript ${rec.xmlId} (${rec.title}); no Sanskrit witness attached.`,
+            tangNoteZh:
+              rec.inlineNotes[idx] ||
+              rec.inlineNotes[0] ||
+              `敦煌写本《${rec.title}》(${rec.xmlId})：${rec.manuscriptWitnesses.join('、')}`,
+            words: [],
+            fieldSources: {
+              iast: 'derived-reference' as const,
+              siddham: 'derived-reference' as const,
+              devanagari: 'derived-reference' as const,
+              classicalTranslitZh: 'db-original' as const,
+              modernPhoneticZh: 'derived-reference' as const,
+              ipa: 'derived-reference' as const,
+              prosody: 'derived-reference' as const,
+              meaningZh: 'derived-reference' as const,
+              meaningEn: 'derived-reference' as const,
+              words: 'derived-reference' as const,
+            },
+          }))
         : [],
     };
   }),
@@ -2520,7 +2538,7 @@ const DB11_ENTRIES: DharaniEntry[] = [
 const DB12_ENTRIES: DharaniEntry[] = [
   ...DB12_MUKTABODHA_OCHS_CORPUS.dharmaEditions.flatMap((ed): DharaniEntry[] => {
     const narrativeProseRe =
-      /\b(?:evam\s+āha|āsur\s+iti|sthāpayet|sthāpyaḥ|māvartayet|abhiṣiktaḥ|aibhiṣiktaḥ)\b/i;
+      /(?<![\p{L}\p{M}])(?:evam\s+āha|āsur\s+iti|sthāpayet|sthāpyaḥ|māvartayet|abhiṣiktaḥ|aibhiṣiktaḥ)(?![\p{L}\p{M}])/iu;
     const seenNormalized = new Set<string>();
     const standaloneMantras: string[] = [];
 
@@ -2532,7 +2550,7 @@ const DB12_ENTRIES: DharaniEntry[] = [
         .replace(/\s+\biti\s*$/i, '')
         .trim();
       if (!stripped || narrativeProseRe.test(stripped)) continue;
-      if (!/^(?:oṃ|om|namo|namaḥ|nama)\b/i.test(stripped)) continue;
+      if (!/^(?:oṃ|om|namo|namaḥ|nama)(?![\p{L}\p{M}])/iu.test(stripped)) continue;
       const clean = cleanAndExpandSanskritMantraIast(stripped);
       if (!clean) continue;
       const key = clean.toLowerCase();
@@ -2545,9 +2563,11 @@ const DB12_ENTRIES: DharaniEntry[] = [
       const fallbackRaw = [ed.extractedMantrasIast?.[0], ed.textExcerptIast]
         .filter(Boolean)
         .join(' | ');
-      standaloneMantras.push(fallbackRaw);
+      const cleanedFallback = cleanAndExpandSanskritMantraIast(fallbackRaw);
+      if (cleanedFallback) standaloneMantras.push(cleanedFallback);
     }
 
+    const isStts = ed.id === 'stts_crited';
     const total = standaloneMantras.length;
     return standaloneMantras.map((mantraText, mIdx): DharaniEntry => {
       const entryId =
@@ -2561,13 +2581,19 @@ const DB12_ENTRIES: DharaniEntry[] = [
         titleSanskritIast: `${ed.titleSanskrit}${total > 1 ? ` [${mIdx + 1}/${total}]` : ''}`,
         titleEnglish: `ERC DHARMA Critical Edition: ${ed.titleSanskrit}${total > 1 ? ` (Mantra ${mIdx + 1}/${total})` : ''}`,
         categoryId: 'global-12db-canon',
-        taishoNo: `DHARMA ${ed.id} · 对勘 T18n0865/0866`,
+        taishoNo: isStts
+          ? `DHARMA ${ed.id} · 对勘 T18n0865/0866`
+          : `DHARMA ${ed.id} · 阿难陀蘖婆曼荼罗仪轨`,
         translatorZh: `ERC DHARMA 校勘本 (${ed.editors})`,
         sutraSourceZh: `ERC DHARMA Tantric Critical Editions (${ed.titleSanskrit})`,
-        deityZh: '金刚界大曼荼罗五部如来总持',
+        deityZh: isStts ? '金刚界大曼荼罗五部如来总持' : '一切金刚出现曼荼罗仪轨诸尊总持',
         bijaIast: 'hūṃ',
-        meritsAndSummaryZh: `源自全球第 12 大数据库「ERC DHARMA 密续校勘库」《${ed.titleSanskrit}》（校勘学者：${ed.editors}，全本 ${ed.charCount.toLocaleString()} 字符）。其中《一切如来真实摄大乘现证三昧大教王经 (Sarvatathāgatatattvasaṅgraha, STTS)》即唐代不空、金刚智所译《金刚顶经》之完整梵文母本！${total > 1 ? `此为本经第 ${mIdx + 1}/${total} 则独立心印真言（一咒一篇严格分立）。` : ''}`,
-        recitationTipsZh: '此为瑜伽部根本大教王《金刚顶经 (STTS)》及《一切金刚出现曼荼罗仪轨》之梵文原典心印真言，可直接在页面内调阅全书梵文校勘母本。',
+        meritsAndSummaryZh: isStts
+          ? `源自全球第 12 大数据库「ERC DHARMA 密续校勘库」《${ed.titleSanskrit}》（校勘学者：${ed.editors}，全本 ${ed.charCount.toLocaleString()} 字符）。《一切如来真实摄大乘现证三昧大教王经 (Sarvatathāgatatattvasaṅgraha, STTS)》即唐代不空、金刚智所译《金刚顶经》(T18n0865/0866) 之核心梵文母本。${total > 1 ? `此为本经第 ${mIdx + 1}/${total} 则独立心印真言（一咒一篇严格分立）。` : ''}`
+          : `源自全球第 12 大数据库「ERC DHARMA 密续校勘库」《${ed.titleSanskrit}》（阿难陀蘖婆 Ānandagarbha 撰，校勘学者：${ed.editors}，全本 ${ed.charCount.toLocaleString()} 字符），为瑜伽部金刚界大曼荼罗修法仪轨权威梵文校勘本。${total > 1 ? `此为本仪轨第 ${mIdx + 1}/${total} 则独立心印真言（一咒一篇严格分立）。` : ''}`,
+        recitationTipsZh: isStts
+          ? '此为瑜伽部根本大教王《金刚顶经 (STTS)》梵文原典心印真言，可直接在页面内调阅全书梵文校勘母本。'
+          : '此为阿难陀蘖婆《一切金刚出现曼荼罗仪轨 (Sarvavajrodayā)》梵文原典心印真言，可直接在页面内调阅全书梵文校勘母本。',
         provenance: {
           sourceType: 'GLOBAL-12DB',
           databaseId: 'db12_muktabodha_ochs',
@@ -2600,7 +2626,6 @@ const DB12_ENTRIES: DharaniEntry[] = [
         cleanLine: cleanAndExpandSanskritMantraIast(v.sanskritIast),
       }))
       .filter((x) => Boolean(x.cleanLine));
-    const iastLines = validOchsVerses.map((x) => x.raw.sanskritIast);
     return {
       id: `db12-ochs-${ochs.slug}`,
       titleZh: `【DB12·牛津OCHS辞典】《${ochs.titleSanskrit}》(OCHS #${ochs.ochsNumber} · 种子字隐语辞书全本 ${validOchsVerses.length} 颂)`,
@@ -2652,9 +2677,12 @@ const DB12_ENTRIES: DharaniEntry[] = [
         : [mb.extractedSeedDefinitions?.[0], mb.textExcerptIast].filter(Boolean).join(' | ');
     const hasMbText = Boolean(cleanAndExpandSanskritMantraIast(rawMb));
     const iastLines = splitIastIntoVerseLines(rawMb, 11);
+    const isBuddhistMb = mb.tradition === 'Vajrayāna-Buddhist';
+    const isSaivaMb = mb.tradition === 'Śaiva-Siddhānta';
+    const mbBija = isBuddhistMb ? 'hūṃ' : isSaivaMb ? 'oṃ' : 'krīṃ';
     return {
       id: `db12-muktabodha-${mb.catalogNo}`,
-      titleZh: `【DB12·Muktabodha密续】《${mb.uniformTitle}》(${mb.catalogNo} · ${mb.author || '古印阿闿黎'})`,
+      titleZh: `【DB12·Muktabodha密续】《${mb.uniformTitle}》(${mb.catalogNo} · ${mb.author || '古印阿闍梨'})`,
       titleSanskritIast: `${mb.uniformTitle} (${mb.mainTitle})`,
       titleEnglish: `Muktabodha Digital Library ${mb.catalogNo}: ${mb.uniformTitle}`,
       categoryId: 'global-12db-canon',
@@ -2662,9 +2690,11 @@ const DB12_ENTRIES: DharaniEntry[] = [
       translatorZh: `${mb.author || '古印度密续论师'} 撰 · Muktabodha 数字化`,
       sutraSourceZh: `Muktabodha Indological Research Institute (${mb.catalogNo} · ${mb.tradition})`,
       deityZh: mb.uniformTitle,
-      bijaIast: 'krīṃ',
-      meritsAndSummaryZh: `源自全球第 12 大数据库「Muktabodha 密续电子文献库（共 499 部）」馆藏编号 ${mb.catalogNo}《${mb.uniformTitle}》（传承：${mb.tradition}，共 ${mb.charCount.toLocaleString()} 字符）。`,
-      recitationTipsZh: '此为古印度金刚乘与密续传统之真言宝库（Mantrakoṣa / Uddhārakośa / Advayavajrasaṃgraha）原典，支持直接查阅全本梵文原文。',
+      bijaIast: mbBija,
+      meritsAndSummaryZh: `源自全球第 12 大数据库「Muktabodha 密续电子文献库（外部总目 499 部，本库精选全文收录 10 部）」馆藏编号 ${mb.catalogNo}《${mb.uniformTitle}》（传承：${mb.tradition}，共 ${mb.charCount.toLocaleString()} 字符）。`,
+      recitationTipsZh: isBuddhistMb
+        ? '此为古印度佛教金刚乘原典（Advayavajrasaṃgraha），支持直接查阅全本梵文原文。'
+        : '此为古印度比较密续传统（湿婆派 / 性力派 / 种子字辞典，供语音与种子字比较考证）原典，支持直接查阅全本梵文原文。',
       provenance: {
         sourceType: 'GLOBAL-12DB',
         databaseId: 'db12_muktabodha_ochs',

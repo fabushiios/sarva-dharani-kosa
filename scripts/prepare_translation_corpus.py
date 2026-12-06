@@ -116,7 +116,7 @@ P1A_2_MAX_PROSE_CHARS = 35_000
 # 2. Deterministic Structural Classifiers (Passthrough, Gāthā, Long-Para Split)
 # ==============================================================================
 
-CJK_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ebef]")
+CJK_CHAR_RE = re.compile(r"[\u2f00-\u2fdf\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002ebef\U00030000-\U000323af]")
 LATIN_LETTER_RE = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
 
 CATALOG_REF_RE = re.compile(r"^\s*(?:No\.|cf\.\s*No\.)\s*\d+", re.I)

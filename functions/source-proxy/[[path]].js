@@ -195,6 +195,9 @@ export async function onRequest(context) {
         break;
       }
 
+      // Drain/cancel redirect body before opening the next hop connection
+      await upstreamResp.body?.cancel?.().catch(() => {});
+
       if (hop === MAX_REDIRECT_HOPS) {
         return new Response(JSON.stringify({ error: 'Too many upstream redirects' }), {
           status: 502,

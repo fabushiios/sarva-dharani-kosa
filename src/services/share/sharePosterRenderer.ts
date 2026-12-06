@@ -1808,11 +1808,12 @@ export function planDharaniSharePosterPages(
   const padX = isCompactInterlinear ? 54 : 68;
   const innerWidth = canvasWidth - padX * 2; // 972px in compact mode, 944px in card/grid modes
 
-  // Uniformly shrunk corner QR footer across ALL layout styles & ratios — quiet & non-intrusive
+  // Uniform compact corner QR footer across ALL layout styles & ratios — >= 136px for reliable
+  // >= 2px integer QR modules even on long share URLs after social JPEG recompression
   const footer =
     opts.ratio === '3:4'
-      ? { height: 112, bottomMargin: 42, qrSize: 100 }
-      : { height: 120, bottomMargin: 44, qrSize: 108 };
+      ? { height: 148, bottomMargin: 40, qrSize: 136 }
+      : { height: 156, bottomMargin: 42, qrSize: 144 };
 
   let ownedMeasureCanvas: HTMLCanvasElement | null = null;
   let mCtx: TextMeasureContext | null = externalMeasureCtx ?? null;
@@ -2846,11 +2847,11 @@ function drawFooter(
   ctx.textBaseline = 'alphabetic';
 
   // Line 1: Brand + Official Website URL
-  const fsSite = isRatio34 ? 18 : 19;
+  const fsSite = isRatio34 ? 19 : 20;
   const brandPrefix = '梵音宝典 · 官网 ';
   const brandFont = `600 ${fsSite}px ${FONT_STACK_ZH_SANS}`;
   const urlFont = `700 ${fsSite}px ${FONT_STACK_MONO}`;
-  const line1Y = footerY + (isRatio34 ? 32 : 35);
+  const line1Y = footerY + (isRatio34 ? 44 : 48);
 
   ctx.font = brandFont;
   const prefixW = ctx.measureText(brandPrefix).width;
@@ -2864,8 +2865,8 @@ function drawFooter(
   }
 
   // Line 2: Small-print QR listening note
-  const fsExplain = isRatio34 ? 15 : 16;
-  const line2Y = footerY + (isRatio34 ? 61 : 67);
+  const fsExplain = isRatio34 ? 16 : 17;
+  const line2Y = footerY + (isRatio34 ? 78 : 84);
   ctx.font = `500 ${fsExplain}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
@@ -2882,8 +2883,8 @@ function drawFooter(
       : opts.selectedVerseIndices.length === 1
         ? `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句梵音跟读`
         : `共 ${opts.selectedVerseIndices.length} 句同步跟诵`;
-  const fsFootnote = isRatio34 ? 14 : 15;
-  const line3Y = footerY + (isRatio34 ? 88 : 96);
+  const fsFootnote = isRatio34 ? 15 : 16;
+  const line3Y = footerY + (isRatio34 ? 110 : 118);
   ctx.font = `500 ${fsFootnote}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
@@ -3202,19 +3203,49 @@ export async function renderPlannedPosterPage(
         if (opts.layers.showModernPhoneticZh && blk.modernZh) {
           const fs = Math.round(26 * scale);
           const richLines = wrapPhoneticRichLines(ctx, blk.modernZh, fs, maxTileTextW);
-          if (richLines[0]) {
+          if (richLines.length === 1 && richLines[0]) {
             const totalLineW = richLines[0].reduce((s, a) => s + a.width, 0);
+            const drawW = Math.min(totalLineW, maxTileTextW);
             ctx.textAlign = 'left';
             ctx.textBaseline = 'alphabetic';
             drawPhoneticRichLine(
               ctx,
               richLines[0],
-              centerX - totalLineW / 2,
+              centerX - drawW / 2,
               innerY + Math.round(26 * scale),
               fs,
               palette.jade,
-              palette.textSecondary
+              palette.textSecondary,
+              maxTileTextW
             );
+            ctx.textAlign = 'center';
+          } else if (richLines.length > 1) {
+            const multiFs = Math.max(14, Math.round(18 * scale));
+            const compactRichLines = wrapPhoneticRichLines(ctx, blk.modernZh, multiFs, maxTileTextW);
+            const linesToDraw = compactRichLines.slice(0, 2);
+            if (compactRichLines.length > 2) {
+              // Merge overflow tail into line 2 and let drawPhoneticRichLine scale to maxTileTextW
+              linesToDraw[1] = [
+                ...linesToDraw[1],
+                ...compactRichLines.slice(2).flat(),
+              ];
+            }
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+            linesToDraw.forEach((rLine, li) => {
+              const lw = rLine.reduce((s, a) => s + a.width, 0);
+              const drawW = Math.min(lw, maxTileTextW);
+              drawPhoneticRichLine(
+                ctx,
+                rLine,
+                centerX - drawW / 2,
+                innerY + Math.round((15 + li * 20) * scale),
+                multiFs,
+                palette.jade,
+                palette.textSecondary,
+                maxTileTextW
+              );
+            });
             ctx.textAlign = 'center';
           }
           innerY += Math.round(40 * scale);
@@ -3265,7 +3296,7 @@ export async function renderPlannedPosterPage(
           ctx.fillStyle = palette.vermilion;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
-          ctx.fillText(badgeLabel, rx, ry + Math.round(16 * scale));
+          ctx.fillText(badgeLabel, rx, ry + Math.round(16 * scale), rowInnerW);
           ry += Math.round(34 * scale);
         }
 
@@ -3274,7 +3305,7 @@ export async function renderPlannedPosterPage(
           ctx.fillStyle = palette.textMuted;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
-          ctx.fillText(r.label, rx, ry + Math.round(14 * scale));
+          ctx.fillText(r.label, rx, ry + Math.round(14 * scale), rowInnerW);
           ry += Math.round(20 * scale);
 
           if (r.kind === 'phonetic') {
@@ -3295,7 +3326,8 @@ export async function renderPlannedPosterPage(
                 lineBaseY,
                 r.fontSize,
                 r.color,
-                r.subColor
+                r.subColor,
+                rowInnerW - 22
               );
               lineBaseY += r.lineHeight;
             }
@@ -3317,7 +3349,7 @@ export async function renderPlannedPosterPage(
             ctx.fillStyle = r.color;
             let lineBaseY = ry + Math.round(fPx * 1.14);
             for (const line of r.lines) {
-              ctx.fillText(line, rx + 14, lineBaseY);
+              ctx.fillText(line, rx + 14, lineBaseY, rowInnerW - 22);
               lineBaseY += r.lineHeight;
             }
             ry += boxH + Math.round(10 * scale);
@@ -3328,7 +3360,7 @@ export async function renderPlannedPosterPage(
             ctx.fillStyle = r.color;
             let lineBaseY = ry + Math.round(fPx * 1.06);
             for (const line of r.lines) {
-              ctx.fillText(line, rx, lineBaseY);
+              ctx.fillText(line, rx, lineBaseY, rowInnerW);
               lineBaseY += r.lineHeight;
             }
             ry += r.lines.length * r.lineHeight + Math.round(10 * scale);
@@ -3397,11 +3429,29 @@ export async function renderPlannedPosterPage(
 }
 
 /**
- * Convenience helper: plans & renders page 0 (kept for API compatibility).
+ * Font-ready-safe async planner: awaits `document.fonts.ready` before measuring Siddhaṃ/Rare-Han
+ * text widths so first-render pagination always matches the drawn webfont glyph metrics.
+ */
+export async function planDharaniSharePosterPagesAsync(
+  opts: RenderSharePosterOptions,
+  externalMeasureCtx?: TextMeasureContext
+): Promise<SharePosterPlan> {
+  if (!externalMeasureCtx && typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Proceed cleanly with fallback fonts
+    }
+  }
+  return planDharaniSharePosterPages(opts, externalMeasureCtx);
+}
+
+/**
+ * Convenience helper: waits for webfonts, plans & renders page 0 (kept for API compatibility).
  */
 export async function renderDharaniSharePoster(
   opts: RenderSharePosterOptions
 ): Promise<RenderedSharePoster> {
-  const plan = planDharaniSharePosterPages(opts);
+  const plan = await planDharaniSharePosterPagesAsync(opts);
   return renderPlannedPosterPage(plan, 0);
 }

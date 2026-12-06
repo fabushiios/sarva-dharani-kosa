@@ -59,7 +59,7 @@ export const SanskritPhoneticsAcademy: React.FC<SanskritPhoneticsAcademyProps> =
             <span>梵文声明学（Śikṣā）与唐密悉昙五十字母（Varṇamālā）发音及字门义理教室</span>
           </h2>
           <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-            依据《大毗卢遮那成佛神变加持经·百字生品》、不空三藏《大孔雀明王经·学念梵音法》及智广《悉昙字记》构建。点击任意悉昙梵字即可触发声学共振峰发音。
+            依据《大毗卢遮那成佛神变加持经·百字生品》（T18n0848）、不空三藏译《瑜伽金刚顶经释字母品》（T18n0880）及智广《悉昙字记》（T54n2132）构建。点击任意悉昙梵字即可触发 48kHz 神经梵语语音（VITS）发音。
           </p>
         </div>
 
@@ -86,7 +86,7 @@ export const SanskritPhoneticsAcademy: React.FC<SanskritPhoneticsAcademyProps> =
           <div className="meta-box">
             <div className="meta-box-label">四、空点（ṃ / m̐）与涅槃点小字止声（ḥ）</div>
             <div>
-              悉昙字顶圆点 <strong>𑖽 (ṃ, Anusvāra 空点)</strong> 与仰月点 <strong>𑖼 (m̐, Candrabindu)</strong> 收于同部位鼻腔共鸣；字侧双点 <strong>𑖾 (ḥ, Visarga 涅槃点)</strong> 于元音末轻送清气音，依前元音色彩标为小字下标（<strong>āḥ → 阿<sub className="phon-sub">赫</sub>、raḥ → 啦<sub className="phon-sub">赫</sub>、śāntiḥ → 善帝<sub className="phon-sub">希</sub>、āyuḥ → 阿尤<sub className="phon-sub">忽</sub></strong>）。
+              悉昙字顶圆点 <strong className="siddham-glyph">𑖀𑖽</strong> <strong>(ṃ, Anusvāra 空点)</strong> 与仰月点 <strong className="siddham-glyph">𑖀𑖼</strong> <strong>(m̐, Candrabindu)</strong> 收于同部位鼻腔共鸣；字侧双点 <strong className="siddham-glyph">𑖀𑖾</strong> <strong>(ḥ, Visarga 涅槃点)</strong> 于元音末轻送清气音，依前元音色彩标为小字下标（<strong>āḥ → 阿<sub className="phon-sub">赫</sub>、raḥ → 啦<sub className="phon-sub">赫</sub>、śāntiḥ → 善帝<sub className="phon-sub">希</sub>、āyuḥ → 阿尤<sub className="phon-sub">忽</sub></strong>）。
             </div>
           </div>
         </div>

@@ -233,12 +233,20 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   } | null>(null);
 
   const pageCacheRef = useRef<Map<number, RenderedSharePoster>>(new Map());
+  const isMountedRef = useRef<boolean>(true);
   const batchCancelledRef = useRef<boolean>(false);
+  const copiedTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       batchCancelledRef.current = true;
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -562,7 +570,9 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
           name: buildPosterPageFileName(posterPlan, i),
           data: new Uint8Array(buf),
         });
-        setBatchProgress({ done: i + 1, total: posterPlan.totalPages, mode: 'zip' });
+        if (isMountedRef.current && !batchCancelledRef.current) {
+          setBatchProgress({ done: i + 1, total: posterPlan.totalPages, mode: 'zip' });
+        }
         if ((i + 1) % 2 === 0) {
           await yieldToMainThread();
         }
@@ -572,11 +582,11 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       const zipBlob = buildStoreZipBlob(zipFiles);
       triggerBlobDownload(zipBlob, buildPosterZipFileName(posterPlan));
     } catch (err: unknown) {
-      if (!batchCancelledRef.current) {
+      if (isMountedRef.current && !batchCancelledRef.current) {
         setRenderError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!batchCancelledRef.current) {
+      if (isMountedRef.current) {
         setBatchProgress(null);
       }
     }
@@ -593,21 +603,32 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     if (posterPlan.totalPages > 1 && posterPlan.totalPages <= MAX_MULTI_NATIVE_SHARE_FILES) {
       batchCancelledRef.current = false;
       setBatchProgress({ done: 0, total: posterPlan.totalPages, mode: 'share' });
+      let cancelledByUser = false;
       try {
         const pngFiles: File[] = [];
         for (let i = 0; i < posterPlan.totalPages; i++) {
-          if (batchCancelledRef.current) return;
+          if (batchCancelledRef.current) {
+            cancelledByUser = true;
+            return;
+          }
           const cached = pageCacheRef.current.get(i);
           const pagePoster = cached ?? (await renderPlannedPosterPage(posterPlan, i));
           putPageInCache(i, pagePoster);
           pngFiles.push(
             new File([pagePoster.blob], pagePoster.fileName, { type: 'image/png' })
           );
-          setBatchProgress({ done: i + 1, total: posterPlan.totalPages, mode: 'share' });
+          if (isMountedRef.current && !batchCancelledRef.current) {
+            setBatchProgress({ done: i + 1, total: posterPlan.totalPages, mode: 'share' });
+          }
           await yieldToMainThread();
         }
-        setBatchProgress(null);
-        if (batchCancelledRef.current) return;
+        if (batchCancelledRef.current) {
+          cancelledByUser = true;
+          return;
+        }
+        if (isMountedRef.current) {
+          setBatchProgress(null);
+        }
 
         if (navigator.canShare && navigator.canShare({ files: pngFiles })) {
           await navigator.share({
@@ -618,10 +639,14 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
           return;
         }
       } catch (err: unknown) {
-        setBatchProgress(null);
         if (isUserAbortError(err)) return;
         // Fall through to single-page share / download below
+      } finally {
+        if (isMountedRef.current) {
+          setBatchProgress(null);
+        }
       }
+      if (cancelledByUser) return;
     }
 
     try {
@@ -650,6 +675,16 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     }
   };
 
+  const scheduleClearCopiedAction = () => {
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      if (isMountedRef.current) setCopiedAction(null);
+    }, 2000);
+  };
+
   const handleCopyImage = async () => {
     if (!renderedPoster || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
       handleDownloadCurrentPng();
@@ -659,8 +694,10 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': renderedPoster.blob }),
       ]);
-      setCopiedAction('image');
-      window.setTimeout(() => setCopiedAction(null), 2000);
+      if (isMountedRef.current) {
+        setCopiedAction('image');
+        scheduleClearCopiedAction();
+      }
     } catch {
       handleDownloadCurrentPng();
     }
@@ -691,9 +728,9 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
         ok = false;
       }
     }
-    if (ok) {
+    if (ok && isMountedRef.current) {
       setCopiedAction('link');
-      window.setTimeout(() => setCopiedAction(null), 2000);
+      scheduleClearCopiedAction();
     }
   };
 
@@ -725,7 +762,13 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   const isBusy = isPlanning || isRenderingPage;
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      className="modal-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`生成手机分享海报 · ${entry.titleZh}`}
+    >
       <div className="modal-card share-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
@@ -949,6 +992,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                     <button
                       key={item.key}
                       type="button"
+                      aria-pressed={isOn}
                       className={`share-layer-check ${isOn ? 'checked' : ''}`}
                       onClick={() => toggleLayer(item.key)}
                     >
@@ -1019,6 +1063,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                     <button
                       key={v.id}
                       type="button"
+                      aria-pressed={checked}
                       className={`share-verse-row ${checked ? 'checked' : ''}`}
                       onClick={() => toggleVerse(idx)}
                     >
@@ -1086,6 +1131,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                           <button
                             key={blk.id}
                             type="button"
+                            aria-pressed={isSelected}
                             className={`share-siddham-chip ${isSelected ? 'checked' : ''}`}
                             onClick={() => toggleSingleBlock(blk.id)}
                             title={`点击勾选或取消该字块：${blk.iast}`}

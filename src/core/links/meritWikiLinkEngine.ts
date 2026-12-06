@@ -118,6 +118,8 @@ interface MeritConcordanceCluster {
   excludeSktKeywords?: string[];
   /** Optional sub-entity narrowing hints when pointing into a multi-dhāraṇī sūtra */
   subEntityHints?: string[];
+  /** When true, only emit a link if an explicit/hinted sub-entity matches (prevents multi-deity tantra bleed) */
+  requireSubEntityMatch?: boolean;
 }
 
 const SHORT_ASCII_BOUNDARY_THRESHOLD = 7;
@@ -265,7 +267,7 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
       T20n1064: '千手千眼觀世音菩薩大悲心陀羅尼',
       T20n1066: '大悲心陀羅尼修行念誦略儀',
       T20n1057a: '千眼千臂觀世音菩薩陀羅尼神呪經',
-      T20n1113B: '青頸觀自在菩薩心陀羅尼經',
+      T20n1113B: '大慈大悲救苦觀世音自在王菩薩廣大圓滿無礙自在青頸大悲心陀羅尼',
     },
     zhKeywords: ['大悲心陀罗尼', '大悲神咒', '大悲咒', '青颈观自在', '青颈大悲', '千手千眼观自在', '千手千眼大悲'],
     sktKeywords: ['nilakantha', 'nilakanthaka', 'mahakarunadharani', 'mahakaruna'],
@@ -278,7 +280,7 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
       T19n0967: '佛頂尊勝陀羅尼經',
       T19n0970: '最勝佛頂陀羅尼淨除業障呪經',
       T19n0973: '尊勝佛頂脩瑜伽法軌儀',
-      T19n0971: '佛頂尊勝陀羅尼經',
+      T19n0971: '佛說佛頂尊勝陀羅尼經',
       T19n0968: '佛頂尊勝陀羅尼經',
       T19n0969: '佛頂最勝陀羅尼經',
       T19n0974E: '佛頂尊勝陀羅尼真言',
@@ -330,7 +332,7 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     fallbackTitles: {
       T19n1022B: '一切如來心祕密全身舍利寶篋印陀羅尼經',
       T19n1022A: '一切如來心祕密全身舍利寶篋印陀羅尼經',
-      T19n1023: '一切如來心祕密全身舍利寶篋印陀羅尼經',
+      T19n1023: '一切如來正法祕密篋印心陀羅尼經',
     },
     zhKeywords: ['宝箧印', '一切如来心秘密全身舍利'],
     sktKeywords: ['karandamudra', 'guhyadhatu'],
@@ -372,7 +374,7 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     fallbackTitles: {
       T19n0982: '佛母大孔雀明王經',
       T19n0984: '孔雀王呪經',
-      T19n0985: '佛說大金色孔雀王呪經',
+      T19n0985: '佛說大孔雀呪王經',
     },
     zhKeywords: ['孔雀明王', '大孔雀明王', '孔雀王咒', '大孔雀王'],
     sktKeywords: ['mahamayuri', 'mahamayurividyarajni'],
@@ -429,8 +431,8 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
       T20n1080: '如意輪陀羅尼經',
       T20n1082: '觀世音菩薩祕密藏如意輪陀羅尼神呪經',
       T20n1085: '觀自在菩薩如意輪念誦儀軌',
-      T20n1081: '觀自在菩薩如意心陀羅尼呪經',
-      T20n1083: '觀自在菩薩如意輪瑜伽',
+      T20n1081: '佛說觀自在菩薩如意心陀羅尼呪經',
+      T20n1083: '觀世音菩薩如意摩尼陀羅尼經',
     },
     zhKeywords: ['如意轮', '如意宝轮王'],
     sktKeywords: ['cintamanicakra'],
@@ -489,8 +491,8 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     fallbackTitles: {
       T19n1018: '出生無邊門陀羅尼經',
       T19n1009: '出生無邊門陀羅尼經',
-      T19n1011: '佛說無邊門微密持經',
-      T19n1012: '阿難陀目佉尼呵離陀經',
+      T19n1011: '佛說無量門微密持經',
+      T19n1012: '佛說出生無量門持經',
     },
     zhKeywords: ['出生无边门', '无边门陀罗尼', '阿难陀目佉尼呵离'],
     sktKeywords: ['anantamukhanirhara', 'anantamukha'],
@@ -529,10 +531,9 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
   },
   {
     id: 'hayagriva',
-    canonIds: ['T20n1072A', 'T20n1072B', 'T18n0901'],
+    canonIds: ['T20n1072A', 'T18n0901'],
     fallbackTitles: {
-      T20n1072A: '聖賀野紇哩嚩大威怒王立成大神驗供養念誦儀軌法品',
-      T20n1072B: '馬頭觀音心陀羅尼',
+      T20n1072A: '聖賀野紇哩縛大威怒王立成大神驗供養念誦儀軌法品',
       T18n0901: '陀羅尼集經',
     },
     zhKeywords: ['马头明王', '马头观自在', '马头观音', '贺野纥哩嚩'],
@@ -583,8 +584,8 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     id: 'tara_21_praises',
     canonIds: ['T20n1108B', 'T20n1108A', 'T20n1105', 'T20n1102'],
     fallbackTitles: {
-      T20n1108B: '聖救度佛母二十一種禮讚經',
-      T20n1108A: '佛說聖多羅菩薩梵讚',
+      T20n1108B: '救度佛母二十一種禮讚經',
+      T20n1108A: '聖救度佛母二十一種禮讚經',
       T20n1105: '聖多羅菩薩一百八名陀羅尼經',
       T20n1102: '金剛頂經多羅菩薩念誦法',
     },
@@ -603,11 +604,11 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     canonIds: ['T20n1105', 'T20n1108B', 'T20n1102', 'T20n1103b', 'T20n1103a', 'T20n1108A'],
     fallbackTitles: {
       T20n1105: '聖多羅菩薩一百八名陀羅尼經',
-      T20n1108B: '聖救度佛母二十一種禮讚經',
+      T20n1108B: '救度佛母二十一種禮讚經',
       T20n1102: '金剛頂經多羅菩薩念誦法',
       T20n1103b: '觀自在菩薩怛嚩多唎隨心陀羅尼經',
       T20n1103a: '觀自在菩薩隨心呪經',
-      T20n1108A: '佛說聖多羅菩薩梵讚',
+      T20n1108A: '聖救度佛母二十一種禮讚經',
     },
     zhKeywords: ['圣救度佛母', '救度佛母', '绿度母', '白度母', '多罗菩萨', '阿唎多罗', '怛嚩多唎'],
     sktKeywords: [
@@ -792,7 +793,7 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     canonIds: ['T21n1248', 'T21n1246', 'T21n1245', 'T21n1247'],
     fallbackTitles: {
       T21n1248: '北方毘沙門天王隨軍護法真言',
-      T21n1246: '佛說阿吒那胝經',
+      T21n1246: '摩訶吠室囉末那野提婆喝囉闍陀羅尼儀軌',
       T21n1245: '佛說毘沙門天王經',
       T21n1247: '北方毘沙門天王隨軍護法儀軌',
     },
@@ -957,10 +958,9 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
   },
   {
     id: 'ratnolka',
-    canonIds: ['T10n0299', 'T21n1341'],
+    canonIds: ['T10n0299'],
     fallbackTitles: {
       T10n0299: '大方廣總持寶光明經',
-      T21n1341: '大威德陀羅尼經',
     },
     zhKeywords: ['总持宝光明', '宝炬陀罗尼'],
     sktKeywords: ['ratnolka', 'ratnolkadharani'],
@@ -1075,6 +1075,8 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     fallbackTitles: { T18n0892: '佛說大悲空智金剛大教王儀軌經' },
     zhKeywords: ['作明佛母', '咕噜咕咧'],
     sktKeywords: ['kurukulla'],
+    subEntityHints: ['作明', '咕噜咕咧', '俱噜俱黎'],
+    requireSubEntityMatch: true,
   },
   {
     id: 'vajracchedika',
@@ -1152,20 +1154,19 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
   },
   {
     id: 'pali_metta_paritta',
-    canonIds: ['N05n0003', 'N26n0011'],
+    canonIds: ['N05n0003', 'N26n0008'],
     fallbackTitles: {
       N05n0003: '增支部經典（慈心十一功德）',
-      N26n0011: '小部經典（應作慈愛經）',
+      N26n0008: '小部經典（小誦・應作慈愛經）',
     },
     zhKeywords: ['慈心十一功德经', '应作慈爱经', '慈爱经'],
     sktKeywords: ['mettasutta'],
   },
   {
     id: 'pali_ratana_mangala_paritta',
-    canonIds: ['N26n0008', 'N26n0009'],
+    canonIds: ['N26n0008'],
     fallbackTitles: {
       N26n0008: '小部經典（小誦・寶經・大吉祥經）',
-      N26n0009: '小部經典（經集）',
     },
     zhKeywords: ['大吉祥经', '三宝经', '宝经（小诵6）'],
     sktKeywords: ['ratanasutta', 'mangalasutta'],
@@ -1554,7 +1555,8 @@ function buildVerbatimSubEntitySummary(
 ): string {
   const nameLabel = matchedNames.slice(0, 2).join('、');
   const firstQuote = quotes[0]?.quote?.trim() || '';
-  const excerpt = firstQuote.length > 76 ? `${firstQuote.slice(0, 76)}…` : firstQuote;
+  const cps = Array.from(firstQuote);
+  const excerpt = cps.length > 76 ? `${cps.slice(0, 76).join('')}…` : firstQuote;
   if (excerpt) {
     return `《${targetTitleZh}》专载「${nameLabel}」持诵功德：「${excerpt}」`;
   }
@@ -1575,6 +1577,7 @@ function buildScopedMeritLink(params: {
   fullProfile: ScriptureMeritProfile;
   explicitSubEntityNames?: string[];
   subEntityHints?: string[];
+  requireSubEntityMatch?: boolean;
   matchReason: string;
   baseScore: number;
 }): MeritWikiLink | null {
@@ -1592,6 +1595,7 @@ function buildScopedMeritLink(params: {
     fullProfile,
     explicitSubEntityNames = [],
     subEntityHints = [],
+    requireSubEntityMatch = false,
     matchReason,
     baseScore,
   } = params;
@@ -1646,6 +1650,7 @@ function buildScopedMeritLink(params: {
     if (
       subQuotes.length > 0 &&
       (isAnthologyTarget ||
+        requireSubEntityMatch ||
         (totalDistinctDharaniNames >= 2 && subQuotes.length < dharaniQuotes.length))
     ) {
       // Narrowed strictly to the specific matching dhāraṇī sub-entity inside this sūtra!
@@ -1664,7 +1669,7 @@ function buildScopedMeritLink(params: {
         !isAnthologyTarget && allValidQuotes.length > 0 && subQuotes.length >= allValidQuotes.length * 0.7;
       scopedBulletPointsZh = coversMajorityOfSutra ? scopedBulletPointsZh : [];
       if (!coversMajorityOfSutra) practiceConditionZh = undefined;
-    } else if (!isAnthologyTarget) {
+    } else if (!isAnthologyTarget && !requireSubEntityMatch) {
       // Sūtra distinguishes DHARANI merits vs SUTRA merits -> strictly scope to DHARANI!
       scope = 'dharani-object';
       targetObjectFilter = 'DHARANI';
@@ -1684,10 +1689,10 @@ function buildScopedMeritLink(params: {
         practiceConditionZh = undefined;
       }
     } else {
-      // Never blindly link an anthology without a concrete sub-entity match
+      // Never blindly link an anthology or sub-entity-scoped multi-deity tantra without a concrete sub-entity match
       return null;
     }
-  } else if (isAnthologyTarget) {
+  } else if (isAnthologyTarget || requireSubEntityMatch) {
     return null;
   }
 
@@ -1734,6 +1739,7 @@ interface CandidateMatch {
   reason: string;
   explicitSubEntityNames: Set<string>;
   subEntityHints: Set<string>;
+  requireSubEntityMatch: boolean;
 }
 
 /**
@@ -1831,6 +1837,13 @@ function getOrBuildPeerMeritPhoneticIndex(
   const hanDf = new Map<string, number>();
   const iastByGram = new Map<string, number[]>();
   const iastDf = new Map<string, number>();
+  const canonMeritIdByLower = new Map<string, string>();
+  for (const [k, prof] of Object.entries(meritIndex.entries)) {
+    if (k.startsWith('canon:') && prof?.hasMerits) {
+      const bare = k.slice(6);
+      if (bare) canonMeritIdByLower.set(bare.toLowerCase(), bare);
+    }
+  }
 
   for (const e of allEntries) {
     if (e.id.startsWith('canon-scripture-')) continue;
@@ -1839,10 +1852,16 @@ function getOrBuildPeerMeritPhoneticIndex(
     const cids = citedCanonIds(e).filter(
       (id) => !isAnthologyId(id) && getCanonAuthorityRank(id).isPrimary
     );
-    const validCanonId =
-      cids.length >= 1 && cids.length <= 2
-        ? cids.find((cid) => Boolean(meritIndex.entries[`canon:${cid}`]?.hasMerits))
-        : undefined;
+    let validCanonId: string | undefined;
+    if (cids.length >= 1 && cids.length <= 2) {
+      for (const cid of cids) {
+        const canonical = canonMeritIdByLower.get(cid.toLowerCase());
+        if (canonical) {
+          validCanonId = canonical;
+          break;
+        }
+      }
+    }
     if (!hasOwnMerit && !validCanonId) continue;
 
     const zhPieces: string[] = [];
@@ -1927,7 +1946,8 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
     score: number,
     reason: string,
     subNames?: string[],
-    hints?: string[]
+    hints?: string[],
+    requireSubEntityMatch = false
   ) => {
     const canonId = idx.canonIdByLower.get(rawCanonId.toLowerCase());
     if (!canonId || canonId === selfCanonId) return;
@@ -1940,6 +1960,7 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
       }
       if (subNames) for (const n of subNames) prev.explicitSubEntityNames.add(n);
       if (hints) for (const h of hints) prev.subEntityHints.add(h);
+      if (!requireSubEntityMatch) prev.requireSubEntityMatch = false;
     } else {
       candidates.set(canonId, {
         canonId,
@@ -1947,6 +1968,7 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
         reason,
         explicitSubEntityNames: new Set(subNames || []),
         subEntityHints: new Set(hints || []),
+        requireSubEntityMatch,
       });
     }
   };
@@ -2058,7 +2080,8 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
         116 - Math.min(28, orderIdx * 5),
         '跨语种同源经本智能双链',
         undefined,
-        cl.subEntityHints
+        cl.subEntityHints,
+        Boolean(cl.raw.requireSubEntityMatch)
       );
     });
   }
@@ -2257,6 +2280,7 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
       fullProfile: profile,
       explicitSubEntityNames: Array.from(cand.explicitSubEntityNames),
       subEntityHints: Array.from(cand.subEntityHints),
+      requireSubEntityMatch: cand.requireSubEntityMatch,
       matchReason: cand.reason,
       baseScore: cand.baseScore,
     });

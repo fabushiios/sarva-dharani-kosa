@@ -1019,17 +1019,6 @@
           ]
         },
         {
-          "rowIndex": 15,
-          "sectionRef": "§15",
-          "cells": [
-            {
-              "lang": "English",
-              "witnessLabel": "Eng: Conze (1973) 140 -",
-              "text": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=189e5a23-a1f4-11ec-92a0-005056a97067 Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });"
-            }
-          ]
-        },
-        {
           "rowIndex": 16,
           "sectionRef": "Mantra",
           "cells": [
@@ -1096,7 +1085,7 @@
         "Tib: Kg, rgyud, ca",
         "Chi: T.1108A"
       ],
-      "totalRows": 31,
+      "totalRows": 30,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -1727,17 +1716,6 @@
               "text": "根本十字真言： 唵 多(引) 哩 咄(入) 多 哩 都 哩 莎(引) 訶(引)。救度八難真言： 唵 多(引) 哩 咄 多 哩 都 哩 薩 哩嚩(二合) 琶 耶 那(引) 舍 儞 薩 哩嚩(二合) 覩(入) 枯(入) 多(引) 哩 禰 莎(引) 訶(引)"
             }
           ]
-        },
-        {
-          "rowIndex": 31,
-          "sectionRef": "§31",
-          "cells": [
-            {
-              "lang": "Chinese",
-              "witnessLabel": "Chi: T.1108A",
-              "text": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=dc56641e-935a-11e8-8a71-0050569f23b2 Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });"
-            }
-          ]
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=1134",
@@ -1770,7 +1748,7 @@
         "Kj D 1a1-1b2 - 6a7-6b1",
         "Dun Ch 1r1 - 1r133"
       ],
-      "totalRows": 20,
+      "totalRows": 19,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -2078,7 +2056,7 @@
             {
               "lang": "Chinese",
               "witnessLabel": "Dun Ch 1r1 - 1r133",
-              "text": "善男子!此中菩薩摩​​訶薩，於一切種智上，起於如是分別。"
+              "text": "善男子!此中菩薩摩訶薩，於一切種智上，起於如是分別。"
             }
           ]
         },
@@ -2165,11 +2143,6 @@
               "text": "入無分別總持經一卷"
             }
           ]
-        },
-        {
-          "rowIndex": 20,
-          "sectionRef": "§20",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=727",
@@ -2195,7 +2168,7 @@
         "tib Kg gzuṅs ’du e 273b4 - 275a7-276a1",
         "eng"
       ],
-      "totalRows": 34,
+      "totalRows": 33,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -2754,17 +2727,6 @@
               "text": "Completed is the Drāmiḍā Vidyārājā."
             }
           ]
-        },
-        {
-          "rowIndex": 34,
-          "sectionRef": "§34",
-          "cells": [
-            {
-              "lang": "English",
-              "witnessLabel": "eng",
-              "text": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=276742fe-bded-11e1-b349-001cc4ddf0f4 Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });"
-            }
-          ]
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=207",
@@ -2787,7 +2749,7 @@
         "T. 449 404c13-401a26 - 401b20-24",
         "T. 450 404c13 - 405a01"
       ],
-      "totalRows": 6,
+      "totalRows": 5,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -2913,17 +2875,6 @@
               "text": "(405a01)佛告曼殊室利：「東方去此過十殑伽沙等佛土，有世界名淨琉璃，"
             }
           ]
-        },
-        {
-          "rowIndex": 6,
-          "sectionRef": "§6",
-          "cells": [
-            {
-              "lang": "Chinese",
-              "witnessLabel": "T. 450 404c13 - 405a01",
-              "text": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=cb57335a-88f2-11e7-8793-0050569f23b2 Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });"
-            }
-          ]
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=1020&cid=771369",
@@ -2957,7 +2908,7 @@
         "Klasanova (2025)",
         "Liland (2025)"
       ],
-      "totalRows": 7,
+      "totalRows": 6,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -3106,7 +3057,7 @@
             {
               "lang": "English",
               "witnessLabel": "Klasanova (2025)",
-              "text": "“Goddess, goddess, great delight, Secret and extremely hard to find, The most sublime essence of all essences, Eloquently expressed by all the buddhas‍—"
+              "text": "“Goddess, goddess, great delight, Secret and extremely hard to find, The most sublime essence of all essences, Eloquently expressed by all the buddhas—"
             },
             {
               "lang": "Sanskrit",
@@ -3114,11 +3065,6 @@
               "text": "O gudinne, gudinne, for en nytelse! En ytterst sjelden hemmelighet. Den ypperste essesielle essens så vakkert beskrevet av alle buddhaer"
             }
           ]
-        },
-        {
-          "rowIndex": 7,
-          "sectionRef": "§7",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=1264&cid=949190",
@@ -3145,7 +3091,7 @@
         "1100 A.D.? Kj mdo sde ja 16a7",
         "Kern (1884)"
       ],
-      "totalRows": 28,
+      "totalRows": 27,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -3983,11 +3929,6 @@
               "text": "."
             }
           ]
-        },
-        {
-          "rowIndex": 28,
-          "sectionRef": "§28",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=483&cid=456868",
@@ -4019,7 +3960,7 @@
         "Eng Gb: Braarvig (2010)",
         "Tib:"
       ],
-      "totalRows": 14,
+      "totalRows": 13,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -4293,17 +4234,6 @@
               "text": "佛嚴成圓滿; 佛身色現成圓滿"
             }
           ]
-        },
-        {
-          "rowIndex": 14,
-          "sectionRef": "§14",
-          "cells": [
-            {
-              "lang": "Tibetan",
-              "witnessLabel": "Tib:",
-              "text": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=03398e80-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });"
-            }
-          ]
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=263&cid=335411",
@@ -4332,7 +4262,7 @@
         "Eng Gb: Braarvig (2010)",
         "Tib:"
       ],
-      "totalRows": 154,
+      "totalRows": 140,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -7395,7 +7325,7 @@
       "witnesses": [
         "17. Prajñāpāraṃitānayaśatapañcāśatikā; śer rab sna tshogs ka"
       ],
-      "totalRows": 5,
+      "totalRows": 4,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -8265,11 +8195,6 @@
               "text": "’phags pa śes rab kyi pha rol tu phyin pa’i tshul brgya lṅa [(6)] bcu pa rdzogs so ||"
             }
           ]
-        },
-        {
-          "rowIndex": 5,
-          "sectionRef": "§5",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=691",
@@ -8295,7 +8220,7 @@
       "witnesses": [
         "19. Kauśikaprajñāpāramitā; śer rab sna tshogs ka"
       ],
-      "totalRows": 4,
+      "totalRows": 3,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -8329,11 +8254,6 @@
               "text": "’phags pa śes rab kyi pha (5) rol tu phyin pa kau śi ka źes bya ba rdzogs so ||"
             }
           ]
-        },
-        {
-          "rowIndex": 4,
-          "sectionRef": "§4",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=689",
@@ -8359,7 +8279,7 @@
       "witnesses": [
         "20. Pañcaviṅśatikāprajñāpāramitāmukha; śer rab sna tshogs ka"
       ],
-      "totalRows": 4,
+      "totalRows": 3,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -8538,11 +8458,6 @@
               "text": "’phags pa śes rab kyi pha rol tu phyin pa’i sgo ñi śu rtsa lṅa pa źes bya ba theg pa chen po’i mdo rdzogs so || || skad gsar chad kyis (6) bcos nas gtan la phab pa ||"
             }
           ]
-        },
-        {
-          "rowIndex": 4,
-          "sectionRef": "§4",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=688",
@@ -8565,7 +8480,7 @@
       "witnesses": [
         "21. Bhagavatī Prajñāpāramitāhṛidayā; śer rab sna tshogs ka"
       ],
-      "totalRows": 3,
+      "totalRows": 2,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -8713,11 +8628,6 @@
               "text": "dpal bsam yas lhun gyis grub pa’i gtsug lag gi dge rgyas bye ma gliṅ gi rtsig ṅos la bris pa (3) ṅaṅ źu dag legs par bgyis so ||"
             }
           ]
-        },
-        {
-          "rowIndex": 3,
-          "sectionRef": "§3",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=697",
@@ -8740,7 +8650,7 @@
       "witnesses": [
         "22. Svalpākṣaraprajñāpāramitā; śer rab sna tshogs ka"
       ],
-      "totalRows": 4,
+      "totalRows": 3,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -8919,11 +8829,6 @@
               "text": "’phags pa śes rab kyi pha rol tu phyin pa yi ge ñuṅ ṅu źes bya ba theg pa chen po’i mdo rdzogs so ||"
             }
           ]
-        },
-        {
-          "rowIndex": 4,
-          "sectionRef": "§4",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=686",
@@ -8949,7 +8854,7 @@
       "witnesses": [
         "23. Ekākṣarīmātānāmasarvatathāgataprajñāpāramitā; śer rab sna tshogs ka"
       ],
-      "totalRows": 4,
+      "totalRows": 3,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -8998,11 +8903,6 @@
               "text": "de bźin gśegs pa thams cad kyi yum śes rab kyi pha rol tu phyin ma yi ge gcig ma źes bya ba rdzogs so || ||"
             }
           ]
-        },
-        {
-          "rowIndex": 4,
-          "sectionRef": "§4",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=685",
@@ -9024,7 +8924,7 @@
       "witnesses": [
         "25. Prajñāpāramitānāmāṣṭaśataka; śer rab sna tshogs ka"
       ],
-      "totalRows": 7,
+      "totalRows": 6,
       "alignedRows": [
         {
           "rowIndex": 1,
@@ -9146,11 +9046,6 @@
               "text": "’phags pa śes rab kyi pha rol tu phyin pa mtshan brgya rtsa brgyad pa rdzogs so ||"
             }
           ]
-        },
-        {
-          "rowIndex": 7,
-          "sectionRef": "§7",
-          "cells": []
         }
       ],
       "sourceUrl": "https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=683",
@@ -9295,15 +9190,6 @@
       "english": "buddhakāyavarṇapariniṣpattyabhinirhārā",
       "sourceDb": "db8_polyglotta",
       "sourceRef": "Mvy §25 (cid=335411) row 13"
-    },
-    {
-      "id": "mvy_25_14",
-      "category": "bodhisattva-dharani",
-      "sanskritIast": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=03398e80-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });",
-      "tibetanWylie": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=03398e80-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });",
-      "english": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=03398e80-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });",
-      "sourceDb": "db8_polyglotta",
-      "sourceRef": "Mvy §25 (cid=335411) row 14"
     },
     {
       "id": "mvy_198_1",
@@ -10853,15 +10739,6 @@
       "english": "kīlaḥ",
       "sourceDb": "db8_polyglotta",
       "sourceRef": "Mvy §198 (cid=338889) row 153"
-    },
-    {
-      "id": "mvy_198_154",
-      "category": "mantranaya",
-      "sanskritIast": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=0c029d40-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });",
-      "tibetanWylie": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=0c029d40-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });",
-      "english": "Permanent link http://www2.hf.uio.no/common/apps/permlink/permlink.php?app=polyglotta&context=ctext&uid=0c029d40-afa6-11df-b371-001cc4df1abe Go to Wiki Documentation Enhet: Det humanistiske fakultet Utviklet av: IT-seksjonen ved HF Admin Pages $(\"#tr_IA\").click(function() { if ($(\"#toggle_container_IA\").is(':hidden')) $(\"#toggle_container_IA\").show(); else { $(\"#toggle_container_IA\").hide(); } return false; }); $(\"#tr_lang\").click(function() { if ($(\"#toggle_container_lan\").is(':hidden')) $(\"#toggle_container_lan\").show(); else { $(\"#toggle_container_lan\").hide(); } return false; }); $(\"#tr_img\").click(function() { if ($(\"#toggle_container_img\").is(':hidden')) $(\"#toggle_container_img\").show(); else { $(\"#toggle_container_img\").hide(); } return false; }); $(\"#diac2button\").click(function() { if ($(\"#ex3a\").is(':hidden')) { $(\"#ex3a\").show(); $(\"#diac2button\").html(\"Hide&#32Diacritica-help\"); } else { $(\"#ex3a\").hide(); $(\"#diac2button\").html(\"Diacritica-help\"); } return false; }); $(\"#diacbutton\").click(function() { if ($(\"#diacritical_sign\").is(':hidden')) { $(\"#diacritical_sign\").show(); $(\"#diacbutton\").html(\"Hide&#32diacritica\"); } else { $(\"#diacritical_sign\").hide(); $(\"#diacbutton\").html(\"Diacritica\"); } return false; }); $('#toggle_container_IA').click(function(e) { e.stopPropagation(); }); $('#toggle_container_lan').click(function(e) { e.stopPropagation(); }); $('#toggle_container_img').click(function(e) { e.stopPropagation(); }); $('#ex3a').click(function(e) { e.stopPropagation(); }); $('#diacritical_sign').click(function(e) { e.stopPropagation(); }); //Kode for å sette inn diakritiske tegn $('#diacritical > tbody > tr > td').click(function() { //alert('red'); $(\"#sokeboks\").val($(\"#sokeboks\").val() + $(this).text()); }); $('.diac2button').text(($('.diacbutton').text() == 'Diacritica-help') ? 'Hide Diacritica-help' : 'Diacritica-help'); //Lukker alle åpnede pop'uper ved klikk på siden $(document).click(function() { $('#toggle_container_IA').hide(); $('#toggle_container_lan').hide(); $('#toggle_container_img').hide(); $('#diacritical_sign').hide(); $(\"#diacbutton\").html(\"Diacritica\"); $('#ex3a').hide(); $(\"#diac2button\").html(\"Diacritica-help\"); });",
-      "sourceDb": "db8_polyglotta",
-      "sourceRef": "Mvy §198 (cid=338889) row 154"
     }
   ]
 }

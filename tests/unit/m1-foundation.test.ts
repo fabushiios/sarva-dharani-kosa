@@ -105,7 +105,7 @@ describe('M1 Foundation: Multi-Script Transliteration Engine (src/core/translite
 
   it('generates accurate IPA with context-sensitive Anusvāra assimilation', () => {
     expect(slp1ToIpa('saMgate')).toContain('ŋɡ');
-    expect(slp1ToIpa('paYca')).toContain('ɲtɕ');
+    expect(slp1ToIpa('paYca')).toContain('ɲt͡ɕ');
     expect(iastToIpa('oṃ')).toBe('oːm');
   });
 });
@@ -126,7 +126,7 @@ describe('M1 Foundation: 34×14 Dual-Track Phonetic Matrix (src/data/siddhamMatr
     }
 
     expect(SYLLABLE_OVERRIDES['oM'].t).toBe('唵');
-    expect(SYLLABLE_OVERRIDES['BrUM'].t).toBe('勃');
+    expect(SYLLABLE_OVERRIDES['BrUM'].t).toBe('勃笼');
     expect(TRAD_WORD_REPLACEMENTS['pArasaMgate']).toBe('波罗僧揭谛');
   });
 });

@@ -151,16 +151,26 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
             if (kind === 'head' && txt.trim().length <= 42) {
               lastHeading = txt.trim();
             } else if (kind === 'dharani' && txt.trim()) {
-              const clauses = txt
+              const trimmed = txt.trim();
+              const clauses = trimmed
                 .split(/[。！？；\n]+/)
                 .map((s) => s.trim())
                 .filter(Boolean);
+              const extractedNotes = Array.from(
+                new Set(
+                  (
+                    trimmed.match(
+                      /[（(](?:二合|三合|引|轉舌|转舌|彈舌|弹舌|上|去|入|重|輕|轻|長|长|短|反|切|音[^）)]{0,6})[）)]/g
+                    ) || []
+                  ).map((n) => n.slice(1, -1))
+                )
+              );
               dharaniBlocks.push({
                 index: dharaniBlocks.length + 1,
                 blockTitleZh: lastHeading,
-                text: txt.trim(),
-                clauses: clauses.length > 0 ? clauses : [txt.trim()],
-                tangNotes: [],
+                text: trimmed,
+                clauses: clauses.length > 0 ? clauses : [trimmed],
+                tangNotes: extractedNotes,
               });
             }
             return { kind, text: txt };
@@ -230,12 +240,19 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
   }, [selectedFile]);
 
   const standaloneTaishoEntries = useMemo<DharaniEntry[]>(() => {
-    const exactIdRe = new RegExp(`\\b${selectedFile.id}\\b`);
+    const escapedId = selectedFile.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exactIdRe = new RegExp(`(?<![A-Za-z0-9])${escapedId}(?![A-Za-z0-9])`, 'i');
+    const targetUpper = selectedFile.id.toUpperCase();
+    // Strictly require real verse content (`verses.length > 0`) and exclude DB23 Hōbōgirin
+    // empty-verse pointer records so curated matching never hijacks CBETA dhāraṇī blocks.
     const exactCuratedEntries = allEntries.filter(
       (e) =>
-        (e.provenance.cbetaId === selectedFile.id || exactIdRe.test(e.taishoNo)) &&
-        isSoleScriptureEntry(e, selectedFile.id) &&
-        e.provenance.databaseId !== 'db2_taisho_ext'
+        e.verses.length > 0 &&
+        e.provenance.databaseId !== 'db2_taisho_ext' &&
+        e.provenance.databaseId !== 'db23_sat_iconography_hbg' &&
+        ((e.provenance.cbetaId || '').toUpperCase() === targetUpper ||
+          exactIdRe.test(e.taishoNo)) &&
+        isSoleScriptureEntry(e, selectedFile.id)
     );
 
     const blocks: LiveParsedDharaniBlock[] =
@@ -270,16 +287,29 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
             .map((s) => s.trim())
             .filter(Boolean)
         : [];
+      const rawSiddhamClauses = hasDbSiddham
+        ? blk
+            .siddhamText!.split(/\s*(?:𑗃|𑗂|\|\|?|\n)+\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
 
       const verses: DharaniVerse[] = clauses.map((clauseZh, cIdx) => {
         const clauseHasDbIast =
           hasDbIast && (rawIastClauses.length === clauses.length || clauses.length === 1);
-        const clauseHasDbSiddham = hasDbSiddham && clauses.length === 1;
+        const clauseHasDbSiddham =
+          hasDbSiddham &&
+          (clauses.length === 1 || rawSiddhamClauses.length === clauses.length);
         const matchedIast = clauseHasDbIast
           ? rawIastClauses.length === clauses.length
             ? rawIastClauses[cIdx]
             : blk.iastText!.trim()
           : '';
+        const matchedSiddham = clauseHasDbSiddham
+          ? rawSiddhamClauses.length === clauses.length
+            ? rawSiddhamClauses[cIdx]
+            : blk.siddhamText!.trim()
+          : undefined;
         const phonetics = matchedIast ? generateVerseChinesePhonetics(matchedIast) : null;
         const sem = matchedIast ? translateSanskritVerse(matchedIast) : null;
 
@@ -287,7 +317,7 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
           id: `${selectedFile.id}-b${blk.index}-v${cIdx + 1}`,
           index: cIdx + 1,
           iast: matchedIast,
-          siddhamOriginal: clauseHasDbSiddham ? blk.siddhamText!.trim() : undefined,
+          siddhamOriginal: matchedSiddham,
           classicalTranslitZh: clauseZh || phonetics?.classicalTranslitZh || '',
           modernPhoneticZh: phonetics?.modernPhoneticZh || '',
           meaningZh: sem?.meaningZh || '',
@@ -298,8 +328,7 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
               : `《${selectedFile.titleZh}》第 ${blk.index} 则真言 · 第 ${cIdx + 1}/${clauses.length} 句（${selectedFile.translator}）`,
           words: matchedIast ? buildWordGlossesFromIast(matchedIast) : [],
           fieldSources: {
-            siddham:
-              hasDbSiddham && clauses.length === 1 ? 'db-original' : 'derived-reference',
+            siddham: clauseHasDbSiddham ? 'db-original' : 'derived-reference',
             devanagari: 'derived-reference',
             iast: clauseHasDbIast ? 'db-original' : 'derived-reference',
             modernPhoneticZh: 'derived-reference',
@@ -349,9 +378,20 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
       const perBlockEntries = blocks.map((blk) =>
         buildStandaloneBlockEntry(blk, blocks.length)
       );
-      return exactCuratedEntries.length > 0
-        ? [...exactCuratedEntries, ...perBlockEntries]
-        : perBlockEntries;
+      if (exactCuratedEntries.length === 0) {
+        return perBlockEntries;
+      }
+      const normKey = (s: string) =>
+        s.replace(/[\s，。、；：！？（）()\[\]「」『』《》〈〉·]/g, '').slice(0, 24);
+      const curatedTextKeys = exactCuratedEntries
+        .map((e) => normKey(e.verses.map((v) => v.classicalTranslitZh).join('')))
+        .filter((k) => k.length >= 6);
+      const dedupedBlocks = perBlockEntries.filter((blkEntry) => {
+        const blkKey = normKey(blkEntry.verses.map((v) => v.classicalTranslitZh).join(''));
+        if (blkKey.length < 6) return true;
+        return !curatedTextKeys.some((ck) => ck.includes(blkKey) || blkKey.includes(ck));
+      });
+      return [...exactCuratedEntries, ...dedupedBlocks];
     }
 
     // Pure Chinese ritual scripture without <p cb:type="dharani">: pass `verses: []` so DharaniReader

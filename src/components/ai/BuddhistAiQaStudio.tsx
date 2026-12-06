@@ -2,7 +2,7 @@
  * src/components/ai/BuddhistAiQaStudio.tsx
  *
  * Dedicated Fine-Tuned Buddhist Sutra Q&A Workspace (`buddhist-nlp/mitra-qwen35-it`):
- *   - Connects conversational AI directly to ALL website data (CBETA 27 Collections + 12 International Databases + 2,482 Dhāraṇīs)
+ *   - Connects conversational AI directly to ALL website data (CBETA 26 Collections + 30 International Databases + Full Corpus)
  *   - Displays retrieved canonical scripture evidences with 1-click jump into the unified Sutra/Dhāraṇī Reader
  *   - Streams tokens from the Hugging Face Space API (with automatic 20-min keep-alive & customizable Space endpoint)
  */
@@ -55,7 +55,7 @@ const STARTER_PROMPTS: Array<{ tag: string; q: string }> = [
     q: '检索本库《金刚般若波罗蜜经》中“应无所住而生其心”的上下文原文，并结合梵文名相解析其核心义理。',
   },
   {
-    tag: '十二大库对勘 · 房山石经',
+    tag: '30 大梵典库对勘 · 房山石经',
     q: '查找本库 DB1 房山石经与大正藏中《大悲心陀罗尼》或《尊胜陀罗尼》的梵汉对音与版本特点。',
   },
   {
@@ -105,13 +105,30 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const healthReqIdRef = useRef<number>(0);
+  const isMountedRef = useRef<boolean>(true);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const refreshHealth = useCallback(async (overrideUrl?: string) => {
+    const reqId = ++healthReqIdRef.current;
     setHealth((prev) => ({ ...prev, checking: true }));
     const res = await checkBuddhistQaHealth(
       overrideUrl !== undefined ? overrideUrl : settings.customApiBaseUrl
     );
-    setHealth(res);
+    if (isMountedRef.current && reqId === healthReqIdRef.current) {
+      setHealth(res);
+    }
   }, [settings.customApiBaseUrl]);
 
   useEffect(() => {
@@ -171,7 +188,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
         let activePayload = null;
 
         if (settings.enableWebsiteRag) {
-          setRetrievingStage('正在联合检索 CBETA 全藏经（27部类）与全球 30 大国际梵典库原典段落...');
+          setRetrievingStage('正在联合检索 CBETA 全藏经（26部类）与全球 30 大国际梵典库原典段落...');
           const ragRes = await retrieveWebsiteCorpusForQa({
             query: q,
             allEntries,
@@ -337,9 +354,15 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
         ok = false;
       }
     }
-    if (ok) {
+    if (ok && isMountedRef.current) {
       setCopiedMsgId(msg.id);
-      setTimeout(() => setCopiedMsgId(null), 1800);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        if (isMountedRef.current) setCopiedMsgId(null);
+      }, 1800);
     }
   };
 

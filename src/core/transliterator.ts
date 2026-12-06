@@ -28,17 +28,19 @@ export const DEVA_TO_SLP1: Record<string, string> = {
   'त': 't', 'थ': 'T', 'द': 'd', 'ध': 'D', 'न': 'n',
   'प': 'p', 'फ': 'P', 'ब': 'b', 'भ': 'B', 'म': 'm',
   'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v',
-  'श': 'S', 'ष': 'z', 'स': 's', 'ह': 'h', 'ळ': 'L'
+  'श': 'S', 'ष': 'z', 'स': 's', 'ह': 'h', 'ळ': 'L',
+  // Precomposed NFC Devanāgarī nukta consonants
+  'ऩ': 'n', 'ऱ': 'r', 'ऴ': 'L'
 };
 
-const DEVA_CONSONANTS = new Set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ'.split(''));
+const DEVA_CONSONANTS = new Set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळऩऱऴ'.split(''));
 const DEVA_MATRAS = new Set('ािीुूृॄॢॣेैोौ'.split(''));
 
 export function devanagariToSlp1(text: string): string {
-  // Strip Vedic accents (U+0951..U+0954) & ZWJ/ZWNJ before lookahead so `क\u0951ा` -> `kA`
+  // Strip Vedic accents (U+0951..U+0954), abbreviation sign (U+0970), & ZWJ/ZWNJ before lookahead so `क\u0951ा` -> `kA`
   const norm = text
     .normalize('NFC')
-    .replace(/[\u0951-\u0954\u200c\u200d]/g, '');
+    .replace(/[\u0951-\u0954\u0970\u200c\u200d]/g, '');
   let out = '';
   for (let i = 0; i < norm.length; i++) {
     const ch = norm[i];
@@ -67,7 +69,7 @@ export function devanagariToSlp1(text: string): string {
       }
     } else if (DEVA_TO_SLP1[ch] !== undefined) {
       out += DEVA_TO_SLP1[ch];
-    } else {
+    } else if (ch !== '्' && ch !== '़') {
       out += ch;
     }
   }
@@ -86,9 +88,9 @@ export const IAST_TO_SLP1_RULES: Array<[string, string]> = [
 ];
 
 export const ROUGH_ENGLISH_WORD_MAP: Record<string, string> = {
-  'om': 'oṃ', 'aum': 'oṃ', 'hum': 'hūṃ', 'hrim': 'hrīṃ', 'hreem': 'hrīṃ',
+  'om': 'oṃ', 'aum': 'oṃ', 'hum': 'hūṃ', 'hrim': 'hrīṃ', 'hreem': 'hrīṃ', 'hrih': 'hrīḥ',
   'shrim': 'śrīṃ', 'shreem': 'śrīṃ', 'srim': 'śrīṃ', 'klim': 'klīṃ', 'kleem': 'klīṃ',
-  'aim': 'aiṃ', 'krim': 'krīṃ', 'kreem': 'krīṃ', 'strim': 'strīṃ',
+  'aim': 'aiṃ', 'krim': 'krīṃ', 'kreem': 'krīṃ', 'strim': 'strīṃ', 'bhrum': 'bhrūṃ', 'tram': 'trāṃ',
   'svaha': 'svāhā', 'swaha': 'svāhā', 'namah': 'namaḥ', 'namaha': 'namaḥ',
   'phat': 'phaṭ', 'vashat': 'vaṣaṭ', 'vasat': 'vaṣaṭ', 'vaushat': 'vauṣaṭ',
   'shanti': 'śāntiḥ', 'shantih': 'śāntiḥ', 'santi': 'śāntiḥ',
@@ -99,7 +101,7 @@ export const ROUGH_ENGLISH_WORD_MAP: Record<string, string> = {
   'vasudevaya': 'vāsudevāya', 'narayanaya': 'nārāyaṇāya', 'ganeshaya': 'gaṇeśāya',
   'shri': 'śrī', 'sri': 'śrī', 'hridaya': 'hṛdaya', 'amrita': 'amṛta',
   'prajna': 'prajñā', 'paramita': 'pāramitā', 'avalokiteshvara': 'avalokiteśvara',
-  'gate': 'gate', 'paragate': 'pāragate', 'parasamgate': 'pārasaṃgate'
+  'gate': 'gate', 'paragate': 'pāragate', 'parasamgate': 'pārasaṃgate', 'trayaya': 'trayāya'
 };
 
 export function iastToSlp1(chunk: string, mode: InputMode = 'strict'): string {
@@ -404,15 +406,13 @@ export function resolveSlp1OrIastToSlp1(raw: string): string {
       if (/[fx][aiueo]/i.test(tok)) {
         return iastToSlp1(tok, 'smart');
       }
-      // Standard Title-Case IAST/ASCII word (e.g. 'Namo', 'Padma', 'Deva', 'Sutra', 'Tara', 'Sarva', 'Avalokita'):
-      // Only initial capital followed by >= 2 lowercase non-SLP1-exclusive letters, NOT a Siddhaṃ nasal/conjunct cell
+      // Standard Title-Case IAST/ASCII word (e.g. 'Namo', 'Padma', 'Deva', 'Sutra', 'Tara', 'Pra', 'Jna', 'Sva', 'Avalokita'):
+      // Only initial capital followed by >= 2 lowercase non-SLP1-exclusive letters, NOT a Siddhaṃ nasal cluster cell
       const hasSlp1Exclusive = /[fFxXwWqQz~]/.test(tok) || /[A-Z]/.test(tok.slice(1));
       const isSlp1NasalCluster = /^(?:N[kg]|Y[cj]|R[wqtdn])/.test(tok);
-      const isSlp1ConjunctCell = /^[KGCJTDPBSL][yrlvmn][aiueo]$/.test(tok);
       if (
         !hasSlp1Exclusive &&
         !isSlp1NasalCluster &&
-        !isSlp1ConjunctCell &&
         /^[A-Z][a-z]{2,}$/.test(tok)
       ) {
         return iastToSlp1(tok, 'smart');
@@ -435,7 +435,7 @@ const SLP1_TO_IAST: Record<string, string> = {
   't': 't', 'T': 'th', 'd': 'd', 'D': 'dh', 'n': 'n',
   'p': 'p', 'P': 'ph', 'b': 'b', 'B': 'bh', 'm': 'm',
   'y': 'y', 'r': 'r', 'l': 'l', 'v': 'v',
-  'S': 'ś', 'z': 'ṣ', 's': 's', 'h': 'h', 'L': 'ḷ'
+  'S': 'ś', 'z': 'ṣ', 's': 's', 'h': 'h', 'L': 'ḻ'
 };
 
 const SLP1_VOWEL_TO_DEVA: Record<string, string> = {
@@ -472,7 +472,8 @@ export function slp1ToDevanagari(slp: string): string {
     const afterOm = slp[i + 2];
     const prevIsLetter = Boolean(SLP1_CONS_TO_DEVA[prev] || SLP1_VOWEL_TO_DEVA[prev]);
     const nextIsLetter = Boolean(SLP1_CONS_TO_DEVA[afterOm] || SLP1_VOWEL_TO_DEVA[afterOm]);
-    if (slp.slice(i, i + 2) === 'oM' && !prevIsLetter && !nextIsLetter) {
+    const pair = slp.slice(i, i + 2);
+    if ((pair === 'oM' || pair === 'o~') && !prevIsLetter && !nextIsLetter) {
       out += 'ॐ';
       i++;
       continue;
@@ -515,6 +516,7 @@ const EWTS_SYLLABLE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/sar\+?ba/g, 'sarva'],
   [/sar\+?wa/g, 'sarva'],
   [/\bsa\s+rba\b/g, 'sarva'],
+  [/b\+?w/g, 'v'],
   [/swA/g, 'svā'],
   [/swa/g, 'sva'],
   [/ts\+tsh/g, 'cch'],
@@ -561,7 +563,12 @@ const EWTS_SYLLABLE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/O/g, 'au'],
   [/a'i/g, 'ai'],
   [/a'u/g, 'au'],
-  [/'a/g, 'ā'],
+  [/a'a/g, 'ā'],
+  [/i'i/g, 'ī'],
+  [/u'u/g, 'ū'],
+  [/(^|\s)'a/g, '$1a'],
+  [/([kgṅcjñṭḍṇtdnpbmyrlvśṣsh])'a/g, '$1ā'],
+  [/'a/g, 'a'],
   [/'i/g, 'ī'],
   [/'u/g, 'ū'],
   [/\+/g, ''],
@@ -610,6 +617,7 @@ const EWTS_MULTI_SYLLABLE_COALESCENCE: Array<[RegExp, string]> = [
   [/(?<=^|\s)bi\s+ma\s+la(?=\s|$)/gi, 'vimala'],
   [/(?<=^|\s)bi\s+ma\s+le(?=\s|$)/gi, 'vimale'],
   [/(?<=^|\s)a\s+ba\s+lo\s+ki\s+te(?=\s|$)/gi, 'avalokite'],
+  [/(?<=^|\s)bau\s+ṣaṭ(?=\s|$)/gi, 'vauṣaṭ'],
   [/(?<=^|\s)sū\s+tra(?=\s|$)/gi, 'sūtra'],
   [/(?<=^|\s)nā\s+ma(?=\s|$)/gi, 'nāma'],
   [/(?<=^|\s)sar\s+va(?=\s|$)/gi, 'sarva'],
@@ -689,6 +697,9 @@ export function slp1ToIpa(slp: string): string {
     } else if (ch === "'") {
       // Avagraha marks silent elision of initial 'a' after e/o (e/o already emit 'eː'/'oː')
       continue;
+    } else if (ch === '|' && next === '|') {
+      out += '‖';
+      i++;
     } else {
       out += ch;
     }

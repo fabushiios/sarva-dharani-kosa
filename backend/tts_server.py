@@ -92,6 +92,7 @@ class TTSRequest(BaseModel):
 
 _MEM_TTS_CACHE: dict[str, dict[str, Any]] = {}
 _MEM_SYL_CACHE: dict[str, dict[str, Any]] = {}
+_MEM_CACHE_LOCK = threading.Lock()
 _SYNTH_LOCK = threading.Lock()
 _CACHE_IO_LOCK = threading.Lock()
 _PRELOAD_LOCK = threading.Lock()
@@ -270,8 +271,10 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
     wav_cache_path = CACHE_DIR / f"{sha}.wav"
     meta_cache_path = CACHE_DIR / f"{sha}.json"
 
-    if sha in _MEM_TTS_CACHE and wav_cache_path.exists():
-        return _MEM_TTS_CACHE[sha]
+    with _MEM_CACHE_LOCK:
+        cached_entry = _MEM_TTS_CACHE.get(sha)
+    if cached_entry is not None and wav_cache_path.exists():
+        return cached_entry
 
     if wav_cache_path.exists() and meta_cache_path.exists():
         try:
@@ -283,7 +286,10 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
                 "wavPath": wav_cache_path,
                 "sha256": sha,
             }
-            _MEM_TTS_CACHE[sha] = entry
+            with _MEM_CACHE_LOCK:
+                if len(_MEM_TTS_CACHE) >= 256 and sha not in _MEM_TTS_CACHE:
+                    _MEM_TTS_CACHE.pop(next(iter(_MEM_TTS_CACHE)))
+                _MEM_TTS_CACHE[sha] = entry
             return entry
         except Exception:
             pass
@@ -323,9 +329,10 @@ def _run_cached_tts(text: str, script: str, voice: str, rate: float) -> dict[str
         "wavPath": wav_cache_path,
         "sha256": sha,
     }
-    if len(_MEM_TTS_CACHE) >= 256:
-        _MEM_TTS_CACHE.pop(next(iter(_MEM_TTS_CACHE)))
-    _MEM_TTS_CACHE[sha] = entry
+    with _MEM_CACHE_LOCK:
+        if len(_MEM_TTS_CACHE) >= 256 and sha not in _MEM_TTS_CACHE:
+            _MEM_TTS_CACHE.pop(next(iter(_MEM_TTS_CACHE)))
+        _MEM_TTS_CACHE[sha] = entry
     return entry
 
 
@@ -339,10 +346,11 @@ def _startup_preload() -> None:
     for warm_voice in ("male", "female"):
         try:
             synth = engine.synthesize_single_syllable("oM", voice=warm_voice, rate=1.0)
-            _MEM_SYL_CACHE[f"v3_plan1|oM|{warm_voice}|1.000"] = {
-                **synth,
-                "source": "neural-tts",
-            }
+            with _MEM_CACHE_LOCK:
+                _MEM_SYL_CACHE[f"v3_plan1|oM|{warm_voice}|1.000"] = {
+                    **synth,
+                    "source": "neural-tts",
+                }
         except Exception:
             pass
 
@@ -521,8 +529,10 @@ def get_syllable(
         norm_voice = "male"
 
     cache_key = f"v3_plan1|{norm_key}|{norm_voice}|{eff_rate:.3f}"
-    if cache_key in _MEM_SYL_CACHE:
-        res = _MEM_SYL_CACHE[cache_key]
+    with _MEM_CACHE_LOCK:
+        cached_syl = _MEM_SYL_CACHE.get(cache_key)
+    if cached_syl is not None:
+        res = cached_syl
     else:
         with _SYNTH_LOCK:
             engine = get_tts_engine()
@@ -531,9 +541,10 @@ def get_syllable(
             **synth,
             "source": "neural-tts",
         }
-        if len(_MEM_SYL_CACHE) >= 512:
-            _MEM_SYL_CACHE.pop(next(iter(_MEM_SYL_CACHE)))
-        _MEM_SYL_CACHE[cache_key] = res
+        with _MEM_CACHE_LOCK:
+            if len(_MEM_SYL_CACHE) >= 512 and cache_key not in _MEM_SYL_CACHE:
+                _MEM_SYL_CACHE.pop(next(iter(_MEM_SYL_CACHE)))
+            _MEM_SYL_CACHE[cache_key] = res
 
     dur_ms = int(round(res["durationSec"] * 1000.0))
     timings = [
@@ -615,6 +626,13 @@ def _load_json_or_gz(base_path: Path, default: Any) -> Any:
     return default
 
 
+def _fold_search_query(raw: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", raw or "").strip())
+    stripped = "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
+    stripped = stripped.replace("sh", "s").replace("w", "v").replace("ee", "i").replace("oo", "u")
+    return re.sub(r"([a-z])\1+", r"\1", stripped)
+
+
 def _get_corpus_index_cache() -> dict[str, Any]:
     global _CORPUS_INDEX_CACHE
     if _CORPUS_INDEX_CACHE is not None:
@@ -644,11 +662,31 @@ def _get_corpus_index_cache() -> dict[str, Any]:
                     if isinstance(item, dict) and "id" in item:
                         entries_by_id[item["id"]] = item
 
+        indexed_entries: list[tuple[str, str, str]] = []
+        for rec in search_idx.get("entries", []):
+            eid = rec.get("id")
+            if not eid:
+                continue
+            full_hay = f"{eid} {rec.get('t', '')} {rec.get('d', '')} {rec.get('m', '')} {' '.join(rec.get('v', []))}".lower()
+            indexed_entries.append((eid, full_hay, _fold_search_query(full_hay)))
+
         taisho_list = _load_json_or_gz(PUBLIC_CORPUS_DIR / "shard-taisho-index.json", [])
+        indexed_taisho: list[tuple[dict[str, Any], str, str]] = []
+        for ts in taisho_list if isinstance(taisho_list, list) else []:
+            if not isinstance(ts, dict):
+                continue
+            raw_hay = str(
+                ts.get("normHay")
+                or f"{ts.get('id', '')} {ts.get('vol', '')} {ts.get('titleZh', '')} {ts.get('translator', '')} {' '.join(ts.get('sampleDharanis') or [])}"
+            ).lower()
+            indexed_taisho.append((ts, raw_hay, _fold_search_query(raw_hay)))
+
         _CORPUS_INDEX_CACHE = {
             "search_idx": search_idx,
+            "indexed_entries": indexed_entries,
             "entries_by_id": entries_by_id,
             "taisho_list": taisho_list,
+            "indexed_taisho": indexed_taisho,
         }
         return _CORPUS_INDEX_CACHE
 
@@ -660,21 +698,23 @@ def get_corpus_shard(filename: str) -> Response:
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail=f"Corpus shard not found: {safe_name}")
     media_type = "application/gzip" if safe_name.endswith(".gz") else "application/json; charset=utf-8"
+    is_mutable_manifest = safe_name.lower() in (
+        "manifest.json",
+        "manifest.json.gz",
+    ) or safe_name.lower().startswith("merits-")
+    cache_control = (
+        "public, max-age=300, must-revalidate"
+        if is_mutable_manifest
+        else "public, max-age=86400"
+    )
     return FileResponse(
         str(target),
         media_type=media_type,
         headers={
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": cache_control,
             "Access-Control-Allow-Origin": "*",
         },
     )
-
-
-def _fold_search_query(raw: str) -> str:
-    nfkd = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", raw or "").strip())
-    stripped = "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
-    stripped = stripped.replace("sh", "s").replace("w", "v").replace("ee", "i").replace("oo", "u")
-    return re.sub(r"([a-z])\1+", r"\1", stripped)
 
 
 @app.get("/api/search")
@@ -683,9 +723,9 @@ def search_corpus_api(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> JSONResponse:
     cache = _get_corpus_index_cache()
-    search_idx = cache["search_idx"]
+    indexed_entries = cache["indexed_entries"]
     entries_by_id = cache["entries_by_id"]
-    taisho_list = cache["taisho_list"]
+    indexed_taisho = cache["indexed_taisho"]
 
     norm_q = unicodedata.normalize("NFKC", q or "").strip().lower()
     folded_q = _fold_search_query(q)
@@ -694,17 +734,18 @@ def search_corpus_api(
     results: list[dict[str, Any]] = []
     matched_ids: list[str] = []
 
-    for rec in search_idx.get("entries", []):
-        full_hay = f"{rec.get('id', '')} {rec.get('t', '')} {rec.get('d', '')} {rec.get('m', '')} {' '.join(rec.get('v', []))}".lower()
+    for eid, full_hay, folded_hay in indexed_entries:
         hit = (
             not norm_q
             or norm_q in full_hay
-            or (folded_q and folded_q in full_hay)
+            or (folded_q and (folded_q in full_hay or folded_q in folded_hay))
             or (len(tokens) > 1 and all(tk in full_hay for tk in tokens))
-            or (len(folded_tokens) > 1 and all(tk in full_hay for tk in folded_tokens))
+            or (
+                len(folded_tokens) > 1
+                and all((tk in full_hay or tk in folded_hay) for tk in folded_tokens)
+            )
         )
         if hit:
-            eid = rec["id"]
             matched_ids.append(eid)
             if len(results) < limit and eid in entries_by_id:
                 entry = entries_by_id[eid]
@@ -722,10 +763,19 @@ def search_corpus_api(
                 )
 
     if norm_q and len(results) < limit:
-        for ts in taisho_list:
+        for ts, raw_hay, folded_hay in indexed_taisho:
             if len(results) >= limit:
                 break
-            if norm_q in ts.get("normHay", ""):
+            ts_hit = (
+                norm_q in raw_hay
+                or (folded_q and (folded_q in raw_hay or folded_q in folded_hay))
+                or (len(tokens) > 1 and all(tk in raw_hay for tk in tokens))
+                or (
+                    len(folded_tokens) > 1
+                    and all((tk in raw_hay or tk in folded_hay) for tk in folded_tokens)
+                )
+            )
+            if ts_hit:
                 results.append(
                     {
                         "kind": "taisho-scripture",

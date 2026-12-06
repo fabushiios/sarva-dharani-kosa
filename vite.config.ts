@@ -117,31 +117,126 @@ function ensurePythonTtsServerRunning() {
   }
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_DEV_PROXY_REDIRECTS = 5;
+
+function validateDevSourceProxyUrl(
+  rawUrl: string,
+  allowedHosts: Set<string>
+): { ok: true; url: URL } | { ok: false; status: number; error: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid target URL' };
+  }
+  const isHttpProto = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  if (!isHttpProto) {
+    return { ok: false, status: 400, error: 'Unsupported protocol' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, status: 400, error: 'Credentials not permitted' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')) {
+    return { ok: false, status: 403, error: 'Direct IP addresses are not allowed' };
+  }
+  const isStdPort =
+    !parsed.port ||
+    (parsed.protocol === 'http:' && parsed.port === '80') ||
+    (parsed.protocol === 'https:' && parsed.port === '443');
+  if (!isStdPort) {
+    return { ok: false, status: 403, error: 'Non-standard ports are not allowed' };
+  }
+  if (!allowedHosts.has(host)) {
+    return { ok: false, status: 403, error: `Host not allowed: ${host}` };
+  }
+  return { ok: true, url: parsed };
+}
+
 async function pipeRemoteUrlToResponse(
   upstreamUrl: string,
   res: http.ServerResponse,
-  extraHeaders?: Record<string, string>,
-  method: 'GET' | 'HEAD' = 'GET'
+  extraResponseHeaders?: Record<string, string>,
+  method: 'GET' | 'HEAD' = 'GET',
+  allowedRedirectHosts?: Set<string>
 ) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
-    const upstreamResp = await fetch(upstreamUrl, {
-      method,
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        Accept: 'text/html,application/xhtml+xml,application/xml,application/json,text/plain,*/*',
-        ...extraHeaders,
-      },
-    });
-    clearTimeout(timer);
+    let currentUrl = upstreamUrl;
+    let upstreamResp: Response | null = null;
+
+    if (allowedRedirectHosts) {
+      for (let hop = 0; hop <= MAX_DEV_PROXY_REDIRECTS; hop++) {
+        upstreamResp = await fetch(currentUrl, {
+          method,
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            Accept: 'text/html,application/xhtml+xml,application/xml,application/json,text/plain,*/*',
+          },
+        });
+        if (!REDIRECT_STATUSES.has(upstreamResp.status)) {
+          break;
+        }
+        const location = upstreamResp.headers.get('location');
+        if (!location) {
+          break;
+        }
+        await upstreamResp.body?.cancel?.().catch(() => {});
+        if (hop === MAX_DEV_PROXY_REDIRECTS) {
+          res.statusCode = 502;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Too many upstream redirects' }));
+          return;
+        }
+        let nextResolved: string;
+        try {
+          nextResolved = new URL(location, currentUrl).toString();
+        } catch {
+          res.statusCode = 502;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Invalid upstream redirect location' }));
+          return;
+        }
+        const hopCheck = validateDevSourceProxyUrl(nextResolved, allowedRedirectHosts);
+        if (!hopCheck.ok) {
+          res.statusCode = hopCheck.status;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: `Redirect target blocked: ${hopCheck.error}` }));
+          return;
+        }
+        currentUrl = hopCheck.url.toString();
+      }
+    } else {
+      upstreamResp = await fetch(currentUrl, {
+        method,
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,application/xml,application/json,text/plain,*/*',
+        },
+      });
+    }
+
+    if (!upstreamResp) {
+      throw new Error('No upstream response');
+    }
 
     res.statusCode = upstreamResp.status;
     res.setHeader('Access-Control-Allow-Origin', '*');
     const ct = upstreamResp.headers.get('content-type');
     if (ct) {
       res.setHeader('Content-Type', ct);
+    }
+    if (extraResponseHeaders) {
+      for (const [hdrKey, hdrVal] of Object.entries(extraResponseHeaders)) {
+        res.setHeader(hdrKey, hdrVal);
+      }
     }
     if (upstreamResp.ok) {
       res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -156,11 +251,13 @@ async function pipeRemoteUrlToResponse(
     }
     const buf = Buffer.from(await upstreamResp.arrayBuffer());
     res.end(buf);
-  } catch (err) {
+  } catch {
     res.statusCode = 502;
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ error: `Upstream proxy failed: ${String(err)}` }));
+    res.end(JSON.stringify({ error: 'Upstream proxy failed' }));
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -666,40 +763,23 @@ function attachApiMiddleware(
           targetUrlStr = `${matchProto[1].toLowerCase()}://${matchProto[2]}${search}`;
         }
       }
-      try {
-        const targetParsed = new URL(targetUrlStr);
-        const isHttpProto =
-          targetParsed.protocol === 'http:' || targetParsed.protocol === 'https:';
-        const isStdPort =
-          !targetParsed.port ||
-          (targetParsed.protocol === 'http:' && targetParsed.port === '80') ||
-          (targetParsed.protocol === 'https:' && targetParsed.port === '443');
-        if (
-          !isHttpProto ||
-          targetParsed.username ||
-          targetParsed.password ||
-          !isStdPort ||
-          !ALLOWED_SOURCE_PROXY_HOSTS.has(targetParsed.hostname.toLowerCase())
-        ) {
-          res.statusCode = 403;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ error: `Target URL not allowed: ${targetParsed.hostname}` }));
-          return;
-        }
-        void pipeRemoteUrlToResponse(
-          targetParsed.toString(),
-          res,
-          {
-            'Content-Security-Policy': "default-src 'none'; sandbox",
-            'X-Content-Type-Options': 'nosniff',
-          },
-          method === 'HEAD' ? 'HEAD' : 'GET'
-        );
-      } catch {
-        res.statusCode = 400;
+      const initialCheck = validateDevSourceProxyUrl(targetUrlStr, ALLOWED_SOURCE_PROXY_HOSTS);
+      if (!initialCheck.ok) {
+        res.statusCode = initialCheck.status;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ error: 'Invalid target URL for /source-proxy' }));
+        res.end(JSON.stringify({ error: initialCheck.error }));
+        return;
       }
+      void pipeRemoteUrlToResponse(
+        initialCheck.url.toString(),
+        res,
+        {
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+          'X-Content-Type-Options': 'nosniff',
+        },
+        method === 'HEAD' ? 'HEAD' : 'GET',
+        ALLOWED_SOURCE_PROXY_HOSTS
+      );
       return;
     }
 
@@ -938,6 +1018,12 @@ export default defineConfig({
             '  Access-Control-Allow-Origin: *',
             '/corpus/*.json',
             '  Cache-Control: public, max-age=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/manifest.json',
+            '  Cache-Control: public, max-age=300, must-revalidate',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/manifest.json.gz',
+            '  Cache-Control: public, max-age=300, must-revalidate',
             '  Access-Control-Allow-Origin: *',
             '/data/*',
             '  Cache-Control: public, max-age=86400',

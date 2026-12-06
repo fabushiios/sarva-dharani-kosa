@@ -264,7 +264,8 @@ def test_deploy_script_static_space_delete_patterns_and_merits_v2_preservation()
     assert "corpus/shard-12db.json" in matched
     assert "corpus/shard-curated.json" in matched
     assert "corpus/shard-curated.json.gz" in matched
-    assert "corpus/shard-12db.json.gz" not in matched
+    # Phase 2A (#24): Static Space prunes stale corpus/shard-*.json.gz before atomically uploading fresh dist/corpus/*.json.gz
+    assert "corpus/shard-12db.json.gz" in matched
     assert "corpus/merits-index-v2.json.gz" not in matched
     assert "corpus/merits-catalog-patch.json.gz" not in matched
     assert "README.md" not in matched

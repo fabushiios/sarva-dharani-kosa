@@ -10,7 +10,7 @@
 
   --text-primary: #1d1712;
   --text-secondary: #52453a;
-  --text-muted: #7b6b5d;
+  --text-muted: #6f5f52;
   --text-on-accent: #fffcf7;
 
   /* 朱砂印泥、泥金、青金石与青瓷点缀 */
@@ -30,6 +30,10 @@
   --accent-jade: #236142;
   --accent-jade-soft: rgba(35, 97, 66, 0.1);
   --accent-jade-border: rgba(35, 97, 66, 0.26);
+
+  --accent-violet: #6d28d9;
+  --accent-violet-soft: rgba(109, 40, 217, 0.1);
+  --accent-violet-border: rgba(109, 40, 217, 0.3);
 
   /* 混合溯源双色语义令牌（徽章「原载 / 参考」词色与对应正文内容色严格 1:1 一致） */
   --prov-orig-ink: #9e2a2b;
@@ -72,7 +76,7 @@
 
   --text-primary: #f2eadc;
   --text-secondary: #c7b8a3;
-  --text-muted: #928270;
+  --text-muted: #9d8d7b;
   --text-on-accent: #18130e;
 
   --accent-vermilion: #e05d56;
@@ -91,6 +95,10 @@
   --accent-jade: #5ec090;
   --accent-jade-soft: rgba(94, 192, 144, 0.14);
   --accent-jade-border: rgba(94, 192, 144, 0.32);
+
+  --accent-violet: #c4b5fd;
+  --accent-violet-soft: rgba(196, 181, 253, 0.16);
+  --accent-violet-border: rgba(196, 181, 253, 0.38);
 
   --prov-orig-ink: #f2665e;
   --prov-orig-bg: rgba(242, 102, 94, 0.17);

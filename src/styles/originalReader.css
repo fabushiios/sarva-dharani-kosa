@@ -2456,7 +2456,7 @@ mark.google-suggest-mark {
   display: flex;
   flex-direction: column;
   gap: 0.34rem;
-  font-family: var(--font-sans, system-ui, sans-serif);
+  font-family: var(--font-zh-sans);
   line-height: 1.55;
 }
 
@@ -3345,6 +3345,12 @@ mark.google-suggest-mark {
   line-height: 1.82;
 }
 
+.scripture-bilingual-col.is-trans:not([lang^='zh']):not([lang='ja']):not([lang='ko']) {
+  font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Tibetan', 'Noto Sans Thai',
+    'Noto Sans Myanmar', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao',
+    'Noto Sans Devanagari', 'Noto Sans Tamil', var(--font-zh-sans), system-ui, sans-serif;
+}
+
 .scripture-bilingual-dharani-full {
   margin: 0.5rem 0;
 }
@@ -3355,6 +3361,44 @@ mark.google-suggest-mark {
   font-family: var(--font-zh-sans), 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Tibetan',
     'Noto Sans Thai', 'Noto Sans Myanmar', 'Noto Sans Sinhala', 'Noto Sans Khmer',
     'Noto Sans Lao', 'Noto Sans Devanagari', 'Noto Sans Tamil', system-ui, sans-serif;
+}
+
+.scripture-translated-body[data-scripture-lang]:not([data-scripture-lang='original']):not([data-scripture-lang='lzh-Hans']):not([data-scripture-lang='zh-modern']):not([data-scripture-lang='ja']):not([data-scripture-lang='ko']) {
+  font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans Tibetan', 'Noto Sans Thai',
+    'Noto Sans Myanmar', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao',
+    'Noto Sans Devanagari', 'Noto Sans Tamil', var(--font-zh-sans), system-ui, sans-serif;
+}
+
+/* ── Dark-Mode WCAG AA Contrast Overrides for Search Tabs, Links & Pills ── */
+[data-theme='dark'] .cbeta-search-tab:hover,
+[data-theme='dark'] .cbeta-search-tab.active,
+[data-theme='dark'] .cbeta-synonym-link,
+[data-theme='dark'] .cbeta-preview-all-bar,
+[data-theme='dark'] .cbeta-result-bulei-link,
+[data-theme='dark'] .cbeta-bulei-badge,
+[data-theme='dark'] .sidebar-bulei-item.active,
+[data-theme='dark'] .cbeta-open-icon-btn:hover,
+[data-theme='dark'] .orig-link-btn {
+  color: var(--wikilink-blue);
+}
+
+[data-theme='dark'] .cbeta-search-tab.active {
+  border-bottom-color: var(--wikilink-blue);
+}
+
+[data-theme='dark'] .cbeta-synonym-link:hover {
+  color: var(--wikilink-blue-deep);
+}
+
+[data-theme='dark'] .entry-kind-pill.is-sanskrit,
+[data-theme='dark'] .catalog-kind-tag.is-skt {
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+}
+
+[data-theme='dark'] .entry-kind-pill.is-phonetic {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
 }
 
 .scripture-translated-body p {

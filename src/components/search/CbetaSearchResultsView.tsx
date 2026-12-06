@@ -252,9 +252,15 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
   const [meritsPatch, setMeritsPatch] = useState<Record<string, MeritCatalogPatchItem>>({});
 
   useEffect(() => {
+    let cancelled = false;
     loadMeritsCatalogPatch()
-      .then(setMeritsPatch)
+      .then((patch) => {
+        if (!cancelled) setMeritsPatch(patch);
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Reset pagination & filter when query changes
@@ -570,7 +576,23 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                   : getDatabaseMeta(selectedDbTab).labelZh}
               </span>
               <span>
-                约 <strong>{activeHits.length}</strong> 条
+                {(() => {
+                  const tabTotal =
+                    selectedDbTab === 'all'
+                      ? mergedResult.totalCount
+                      : (mergedResult.databaseCounts.find((d) => d.dbId === selectedDbTab)?.count ??
+                        activeHits.length);
+                  return tabTotal > activeHits.length ? (
+                    <>
+                      显示前 <strong>{activeHits.length}</strong> 条（共命中约{' '}
+                      <strong>{tabTotal}</strong> 条）
+                    </>
+                  ) : (
+                    <>
+                      约 <strong>{activeHits.length}</strong> 条
+                    </>
+                  );
+                })()}
                 {mergedResult.mode === 'phonetic'
                   ? '（已自动启用古今异体与近音匹配）'
                   : mergedResult.expandedTerms && mergedResult.expandedTerms.length > 0
@@ -694,6 +716,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                           className="cbeta-open-icon-btn"
                           onClick={() => openHit(hit)}
                           title="打开并自动定位到该数据库目录"
+                          aria-label={`打开并定位到 ${hit.titleText}`}
                         >
                           <ExternalLink size={14} />
                         </button>

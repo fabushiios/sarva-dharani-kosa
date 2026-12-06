@@ -644,8 +644,13 @@ api.upload_folder(
     path_in_repo="corpus",
     repo_id=model_id,
     repo_type="model",
-    delete_patterns=["shard-curated.json", "shard-curated.json.gz"],
-    commit_message="Upload Untruncated World Sanskrit Mantra & Dharani Cloud Corpus Shards (14,825 Authoritative Entries + GRETIL + 30 Global DBs + Category V Deep Expansions)",
+    delete_patterns=[
+        "shard-curated.json",
+        "shard-curated.json.gz",
+        "shard-*.json",
+        "shard-*.json.gz",
+    ],
+    commit_message="Upload Untruncated World Sanskrit Mantra & Dharani Cloud Corpus Shards (Curated + GRETIL + 30 Global DBs + Category V Deep Expansions)",
 )
 print(f"✅ 模型与云端语料检索分片已同步至 https://huggingface.co/{model_id}")
 EOF
@@ -785,6 +790,7 @@ def _upload_dist() -> None:
             "assets/*",
             "corpus/shard-12db.json",
             "corpus/shard-*.json",
+            "corpus/shard-*.json.gz",
             "corpus/search-index-v1.json",
             "corpus/sanskrit-lexicon-v1.json",
             "corpus/shard-curated.json.gz",

@@ -64,7 +64,7 @@ export function stripPhoneticSubscriptMarkers(text: string): string {
 }
 
 const IAST_PAREN_TOKEN_RE =
-  /^\([a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ'\u0310\s.|/-]+\)/;
+  /^\([a-zA-ZāīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸḺĒŌṂṀḤṄÑṬḌṆŚṢ'\u0310\s.|/-]+\)/;
 
 /**
  * Parses a phonetic display string into coalesced rich typographic segments:
@@ -283,8 +283,8 @@ const CV_MODERN_MATRIX: Record<string, EightRow> = {
   // Ca-varga (Palatals 颚音)
   c:  ['佳', '吉', '主', '₍吉₎日', '杰', '斋', '卓', '招'],
   ch: ['恰', '奇', '楚', '₍奇₎日', '切', '拆', '绰', '超'],
-  j:  ['佳', '吉', '居', '₍吉₎日', '杰', '斋', '久', '焦'],
-  jh: ['佳', '吉', '居', '₍吉₎日', '杰', '斋', '久', '焦'],
+  j:  ['佳', '吉', '居', '₍吉₎日', '杰', '斋', '卓', '焦'],
+  jh: ['佳', '吉', '居', '₍吉₎日', '杰', '斋', '卓', '焦'],
   ñ:  ['₍尼₎亚', '尼', '纽', '₍尼₎日', '涅', '₍尼₎崖', '₍尼₎优', '₍尼₎妖'],
 
   // Ṭa-varga (Retroflexes 卷舌顶音)
@@ -327,7 +327,7 @@ const CV_MODERN_MATRIX: Record<string, EightRow> = {
 const CV_TANG_MATRIX: Record<string, EightRow> = {
   k:  ['迦', '枳', '矩', '讫哩', '计', '皆', '俱', '憍'],
   kh: ['佉', '企', '区', '企哩', '契', '楷', '寇', '考'],
-  g:  ['誐', '拟', '具', '吃哩', '诣', '盖', '瞿', '豪'],
+  g:  ['誐', '拟', '具', '屹哩', '诣', '盖', '瞿', '豪'],
   gh: ['伽', '祇', '具', '伽哩', '诣', '慨', '瞿', '豪'],
   ṅ:  ['仰', '儗', '隅', '仰哩', '倪', '捱', '悟', '敖'],
 
@@ -339,7 +339,7 @@ const CV_TANG_MATRIX: Record<string, EightRow> = {
 
   ṭ:  ['吒', '置', '都', '致哩', '致', '斋', '都', '嘲'],
   ṭh: ['侘', '耻', '偷', '耻哩', '体', '泰', '侘', '滔'],
-  ḍ:  ['拏', '腻', '度', '荼哩', '提', '代', '度', '陶'],
+  ḍ:  ['荼', '腻', '度', '荼哩', '提', '代', '度', '陶'],
   ḍh: ['茶', '腻', '度', '荼哩', '提', '代', '度', '陶'],
   ṇ:  ['拏', '抳', '怒', '拏哩', '宁', '乃', '诺', '闹'],
 
@@ -358,7 +358,7 @@ const CV_TANG_MATRIX: Record<string, EightRow> = {
   y:  ['耶', '以', '庾', '拽哩', '曳', '耶', '瑜', '要'],
   r:  ['啰', '哩', '噜', '哩',   '隶', '来', '嚧', '牢'],
   l:  ['攞', '里', '噜', '嚧',   '隶', '赖', '路', '劳'],
-  v:  ['嚩', '尾', '嚩', '嚩哩', '吠', '吠', '嚩', '嚩'],
+  v:  ['嚩', '尾', '无', '嚩哩', '吠', '吠', '务', '嚩奥'],
   ś:  ['舍', '室', '戍', '室哩', '势', '晒', '戍', '烧'],
   ṣ:  ['洒', '瑟', '刍', '瑟哩', '晒', '晒', '疏', '梢'],
   s:  ['萨', '悉', '苏', '悉哩', '细', '赛', '苏', '扫'],
@@ -571,19 +571,19 @@ const UNIVERSAL_AKSARA_OVERRIDES: Record<string, { modern: string; tang: string 
   huṃ: { modern: '吽', tang: '吽' },
   khūṃ: { modern: '空', tang: '空' },
   hrīḥ: { modern: '₍赫₎里₍希₎', tang: '纥哩' },
-  hrīṃ: { modern: '₍赫₎林', tang: '纥哩' },
+  hrīṃ: { modern: '₍赫₎林', tang: '纥林' },
   dhīḥ: { modern: '迪₍希₎', tang: '地' },
   bhrūṃ: { modern: '₍部₎隆', tang: '勃笼' },
   trūṃ: { modern: '₍特₎隆', tang: '都嚧瓮' },
   ṭrūṃ: { modern: '₍特₎隆', tang: '吒嚧瓮' },
   śrīṃ: { modern: '₍希₎林', tang: '室哩' },
   śrī: { modern: '₍希₎里', tang: '室利' },
-  klīṃ: { modern: '₍克₎林', tang: '讫哩' },
+  klīṃ: { modern: '₍克₎林', tang: '吉哩' },
   krīṃ: { modern: '₍克₎林', tang: '讫哩' },
   phaṭ: { modern: '帕₍特₎', tang: '泮吒' },
   svā: { modern: '₍斯₎瓦', tang: '娑嚩' },
   pad: { modern: '巴₍德₎', tang: '钵讷' },
-  hoḥ: { modern: '霍₍赫₎', tang: '斛' },
+  hoḥ: { modern: '霍₍豁₎', tang: '斛' },
   jaḥ: { modern: '佳₍赫₎', tang: '弱' },
   tsa: { modern: '杂', tang: '縒' },
   tsā: { modern: '杂', tang: '縒(引)' },
@@ -756,7 +756,8 @@ function renderOpenCore(mainC: string, vowel: string): { modern: string; tang: s
  * - High-front & palatal offglide (`i, ī, ai`): palatal breath `[ç / hʲ]` -> `希` (Tang `醯`)
  * - Mid-front (`e`): mid-front breath `[eːh]` -> `嘿` (Tang `醯`)
  * - Rounded back & labial offglide (`u, ū, au`): labial-velar breath `[hʷ / xʷ]` -> `忽` (Tang `虎`)
- * - Open/central/mid-back (`a, ā, ṛ, ṝ, ḷ, ḹ, o`): glottal breath `[h]` -> `赫` (Tang `入`)
+ * - Mid-back rounded (`o`): rounded back breath `[hᵒ]` -> `豁` (Tang `呼`)
+ * - Open/central (`a, ā, ṛ, ṝ, ḷ, ḹ`): glottal breath `[h]` -> `赫` (Tang `诃`)
  */
 function renderVisargaTail(vowel: string): { modern: string; tang: string } {
   if (vowel === 'i' || vowel === 'ī' || vowel === 'ai') {
@@ -767,6 +768,9 @@ function renderVisargaTail(vowel: string): { modern: string; tang: string } {
   }
   if (vowel === 'u' || vowel === 'ū' || vowel === 'au') {
     return { modern: '忽', tang: '虎' };
+  }
+  if (vowel === 'o') {
+    return { modern: '豁', tang: '呼' };
   }
   return { modern: '赫', tang: '诃' };
 }
@@ -803,14 +807,16 @@ function renderCodaConsonant(
     }
     return { modern: '尔', tang: '哩' };
   }
-  if (c === 'l') return { modern: '尔', tang: '攞' };
+  if (c === 'l' || c === 'ḻ') return { modern: '尔', tang: '攞' };
   if (c === 'k' || c === 'kh') return { modern: '克', tang: '羯' };
   if (c === 'g' || c === 'gh') return { modern: '格', tang: '伽' };
   if (c === 'c') return { modern: '吉', tang: '遮' };
   if (c === 'ch') return { modern: '奇', tang: '遮' };
   if (c === 'j' || c === 'jh') return { modern: '吉', tang: '日' };
-  if (c === 'ṭ' || c === 'ṭh' || c === 't' || c === 'th') return { modern: '特', tang: '怛' };
-  if (c === 'ḍ' || c === 'ḍh' || c === 'd' || c === 'dh') return { modern: '德', tang: '讷' };
+  if (c === 'ṭ' || c === 'ṭh') return { modern: '特', tang: '吒' };
+  if (c === 't' || c === 'th') return { modern: '特', tang: '怛' };
+  if (c === 'ḍ' || c === 'ḍh') return { modern: '德', tang: '荼' };
+  if (c === 'd' || c === 'dh') return { modern: '德', tang: '讷' };
   if (c === 'p' || c === 'ph') return { modern: '普', tang: '钵' };
   if (c === 'b' || c === 'bh') return { modern: '布', tang: '跋' };
   if (c === 'ś') return { modern: '希', tang: '室' };
@@ -833,7 +839,7 @@ function parseStandaloneSyllableStructure(cleanSyl: string): {
   const onset: string[] = [];
   const modifiers: string[] = [];
   const coda: string[] = [];
-  let vowel = 'a';
+  let vowel = '';
   let idx = 0;
 
   while (idx < tokens.length && tokens[idx].type === 'C') {
@@ -850,6 +856,7 @@ function parseStandaloneSyllableStructure(cleanSyl: string): {
   }
   while (idx < tokens.length) {
     if (tokens[idx].type === 'C') coda.push(tokens[idx].val);
+    else if (tokens[idx].type === 'M') modifiers.push(tokens[idx].val);
     idx++;
   }
   return { onset, vowel, modifiers, coda };
@@ -900,7 +907,7 @@ export function mapSyllableToChinesePhonetics(
   }
 
   const parsed =
-    context?.onset && context?.vowel
+    context?.onset !== undefined && context?.vowel !== undefined
       ? {
           onset: context.onset,
           vowel: context.vowel,
@@ -911,7 +918,31 @@ export function mapSyllableToChinesePhonetics(
 
   const { onset, vowel, modifiers, coda } = parsed;
   const hasAnusvara = modifiers.includes('ṃ') || modifiers.includes('m\u0310');
+  const hasPostConsCandrabindu = modifiers.includes('\u0310');
   const hasVisarga = modifiers.includes('ḥ');
+
+  // Bare vowelless halanta consonant(s) (e.g. `k`, `ṭ`, `y̐`, `v̐`): NEVER fabricate inherent vowel `'a'`!
+  if (!vowel && onset.length > 0) {
+    let bareModern = '';
+    let bareTang = '';
+    for (const c of onset) {
+      const mapped = renderCodaConsonant(c, '', false);
+      bareModern += mapped.modern || CLUSTER_PREFIX_MINIMAL[c]?.modern || '';
+      bareTang += mapped.tang || CLUSTER_PREFIX_MINIMAL[c]?.tang || '';
+    }
+    if (hasPostConsCandrabindu || hasAnusvara) {
+      bareModern += '恩';
+      bareTang += '喃';
+    }
+    if (hasVisarga) {
+      bareModern += '赫';
+      bareTang += '诃';
+    }
+    return {
+      classicalZh: bareTang,
+      modernZh: wrapSubscriptPhonetic(bareModern),
+    };
+  }
 
   // Build onset cluster prefix + main consonant
   let prefixModern = '';
@@ -1085,6 +1116,12 @@ export function mapSyllableToChinesePhonetics(
     );
     codaModern += mappedCoda.modern;
     codaTang += mappedCoda.tang;
+  }
+
+  // Post-consonantal anunāsika / candrabindu (e.g., Vedic/BHS `tāl̐`) adds nasalized coda tail
+  if (hasPostConsCandrabindu && remainingCoda.length > 0) {
+    codaModern += '恩';
+    codaTang += '喃';
   }
 
   // Special traditional Tang single-character readings for closed syllables (e.g. bud -> 没, dhar -> 达哩, sar -> 萨哩)

@@ -77,8 +77,8 @@ export function syllabifySlp1Word(slpWord: string): RawSyllableToken[] {
   while (i < n) {
     if (
       slpWord.slice(i, i + 2) === 'oM' &&
-      (i === 0 || !CONS_SET.has(slpWord[i - 1])) &&
-      (i + 2 === n || !VOWEL_SET.has(slpWord[i + 2]))
+      (i === 0 || (!CONS_SET.has(slpWord[i - 1]) && !VOWEL_SET.has(slpWord[i - 1]))) &&
+      (i + 2 === n || (!CONS_SET.has(slpWord[i + 2]) && !VOWEL_SET.has(slpWord[i + 2])))
     ) {
       rawTokens.push({ onset: '', vowel: 'o', mod: 'M', coda: '', isOm: true });
       i += 2;
@@ -114,6 +114,7 @@ export function syllabifySlp1Word(slpWord: string): RawSyllableToken[] {
   }
 
   // Pass 2: Merge word-final vowelless consonant clusters into preceding syllable's coda
+  // (including sandhi codas after anusvāra/candrabindu such as `sattvāṃś` -> `sat` + `tvāṃś`).
   const merged: RawSyllableToken[] = [];
   for (let idx = 0; idx < rawTokens.length; idx++) {
     const cur = rawTokens[idx];
@@ -123,7 +124,7 @@ export function syllabifySlp1Word(slpWord: string): RawSyllableToken[] {
     }
     if (cur.onset && !cur.vowel && !cur.mod && merged.length > 0) {
       const prev = merged[merged.length - 1];
-      if (prev && prev.vowel && !prev.mod && !prev.isOm) {
+      if (prev && prev.vowel && (!prev.mod || prev.mod === 'M' || prev.mod === '~') && !prev.isOm) {
         prev.coda = (prev.coda || '') + cur.onset;
         continue;
       }
@@ -546,7 +547,8 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
 
   const rawWords = slp1Full.replace(/-/g, ' ').split(/\s+/).filter(Boolean);
   const wordMeta = rawWords.map((w) => {
-    const isDanda = /^\|+$/.test(w);
+    const isPauseWord = /^[|,;!?।॥]+$/.test(w);
+    const hasTrailingPause = /[,;!?|।॥]+$/.test(w);
     const parsedSyls = parseAndTransliterateWord(w, { assimilate, longMarkSymbol });
     const rawTokens = syllabifySlp1Word(w);
     const syllables: SyllableAnalysis[] = parsedSyls
@@ -560,7 +562,7 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
         tangReconstruction: s.t,
         ipa: slp1ToIpa(s.raw),
         weight: s.meter === '—' ? 'Guru' : 'Laghu',
-        meterSymbol: s.meter === '—' ? '—' : '⏑',
+        meterSymbol: s.meter === '—' ? '—' : s.meter === '⏑' ? '⏑' : undefined,
         varga: s.varga,
         acousticNote: s.note,
         sandhiNotes: s.sandhiNotes,
@@ -572,7 +574,8 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
       TRAD_WORD_REPLACEMENTS[w] ?? syllables.map((s) => s.tangReconstruction).join('');
 
     return {
-      isDanda,
+      isPauseWord,
+      hasTrailingPause,
       rawTokens,
       word: {
         wordIast: slp1ToIast(w),
@@ -585,17 +588,21 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
     };
   });
 
-  // Cross-word Pāṇinian Chandas prosody pass (stopping at daṇḍa boundaries):
+  // Cross-word Pāṇinian Chandas prosody pass (stopping at daṇḍa & punctuation pause boundaries):
   // 1) saṃyoge guru (Pāṇini 1.4.11): word-final open short vowel before word-initial conjunct -> Guru (e.g. bodhi svāhā)
   // 2) single word-final consonant resyllabification before word-initial vowel -> Laghu (e.g. punar api, tad eva)
   for (let i = 0; i < wordMeta.length - 1; i++) {
     const cur = wordMeta[i];
     const nxt = wordMeta[i + 1];
-    if (cur.isDanda || nxt.isDanda) continue;
+    if (cur.isPauseWord || cur.hasTrailingPause || nxt.isPauseWord) continue;
     if (cur.word.syllables.length === 0 || nxt.word.syllables.length === 0) continue;
     const lastTok = cur.rawTokens[cur.rawTokens.length - 1];
     const nextTok = nxt.rawTokens[0];
-    if (!lastTok || !nextTok || !lastTok.vowel) continue;
+    // Require non-symbol vowel-bearing tokens on both sides so leading avagraha (`phaṭ 'pi`)
+    // or stray punctuation symbols never trigger false vowel-initial resyllabification.
+    if (!lastTok || !nextTok || lastTok.symbol || nextTok.symbol || !lastTok.vowel || !nextTok.vowel) {
+      continue;
+    }
     const lastSyl = cur.word.syllables[cur.word.syllables.length - 1];
     const isShortOpen = !LONG_VOWELS.has(lastTok.vowel) && !lastTok.mod;
     const lastCodaLen = (lastTok.coda || '').length;
@@ -604,9 +611,22 @@ export function analyzeSanskritLine(text: string, options: ProsodyOptions = {}):
     if (isShortOpen && lastCodaLen === 0 && nextOnsetLen >= 2) {
       lastSyl.weight = 'Guru';
       lastSyl.meterSymbol = '—';
+      const noteTag = '跨词位置重音 (Saṃyoge Guru)';
+      if (!lastSyl.sandhiNotes.includes(noteTag)) lastSyl.sandhiNotes.push(noteTag);
+      lastSyl.acousticNote = lastSyl.acousticNote
+        ? `${lastSyl.acousticNote} · ${noteTag}`
+        : noteTag;
     } else if (isShortOpen && lastCodaLen === 1 && nextOnsetLen === 0) {
       lastSyl.weight = 'Laghu';
       lastSyl.meterSymbol = '⏑';
+      const noteTag = '跨词元音连读轻化 (Resyllabified Laghu)';
+      if (!lastSyl.sandhiNotes.includes(noteTag)) lastSyl.sandhiNotes.push(noteTag);
+      lastSyl.acousticNote = (lastSyl.acousticNote || '')
+        .replace(/\s*·\s*重音节\(Guru\)/g, '')
+        .trim();
+      lastSyl.acousticNote = lastSyl.acousticNote
+        ? `${lastSyl.acousticNote} · ${noteTag}`
+        : noteTag;
     }
   }
 

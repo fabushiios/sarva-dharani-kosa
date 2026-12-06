@@ -8,7 +8,13 @@
  * detects phonetic articulation features, and computes acoustic formant targets.
  */
 
-import { cleanEditorialIast, iastToDevanagari, iastToIpa, iastToSiddham } from './transliterator';
+import {
+  cleanEditorialIast,
+  iastToDevanagari,
+  iastToIpa,
+  iastToSiddham,
+  normalizeForeignSanskritLoans,
+} from './transliterator';
 
 export type ProsodicWeight = 'guru' | 'laghu';
 
@@ -26,7 +32,7 @@ export interface SyllableAnalysis {
   ipa: string;
   vowel: string;
   weight: ProsodicWeight;
-  matraCount: 1 | 2;
+  matraCount: 0 | 1 | 2;
   weightReasonZh: string;
   features: PhoneticFeatureBadge[];
   formantHz: { f1: number; f2: number };
@@ -151,12 +157,9 @@ interface PhonemeToken {
 }
 
 export function tokenizeWordPhonemes(word: string): PhonemeToken[] {
-  const s = word
-    .toLowerCase()
-    .trim()
+  const s = normalizeForeignSanskritLoans(word.normalize('NFC').toLowerCase().trim())
     .replace(/ē/g, 'e')
-    .replace(/ō/g, 'o')
-    .replace(/ḷ(?=[aāiīuūṛṝeoēō])/g, 'ḻ');
+    .replace(/ō/g, 'o');
   const tokens: PhonemeToken[] = [];
   let i = 0;
 
@@ -224,6 +227,7 @@ export interface RawSyllable {
   hyphenBefore: boolean;
   dandaBefore?: '|' | '||';
   dandaAfter?: '|' | '||';
+  pauseAfter?: boolean;
 }
 
 function syllabifySingleSubword(
@@ -378,6 +382,12 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
       }
       continue;
     }
+    if (/^[,;!?]+$/.test(trimmed)) {
+      if (rawSyllables.length > 0) {
+        rawSyllables[rawSyllables.length - 1].pauseAfter = true;
+      }
+      continue;
+    }
 
     // Check leading or trailing danda attached to word token
     let tokCore = trimmed;
@@ -399,6 +409,7 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
       attachedAfter = '|';
       tokCore = tokCore.replace(/(?:\||\/|।)+$/, '');
     }
+    const hasTrailingPause = /[,;!?]+$/.test(tokCore);
 
     // Strip editorial digits/brackets/punctuation; strip word-internal avagraha so attached sandhi
     // like `śiro'rtiṃ` or `so'ham` syllabifies naturally (`śi-ror-tiṃ`, `so-ham`), while keeping `-` as subword hyphen.
@@ -410,6 +421,9 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     if (!cleanWordDisplay) {
       if (attachedAfter && rawSyllables.length > 0) {
         rawSyllables[rawSyllables.length - 1].dandaAfter = attachedAfter;
+      }
+      if (hasTrailingPause && rawSyllables.length > 0) {
+        rawSyllables[rawSyllables.length - 1].pauseAfter = true;
       }
       continue;
     }
@@ -455,13 +469,16 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
       if (attachedAfter) {
         rawSyllables[rawSyllables.length - 1].dandaAfter = attachedAfter;
       }
+      if (hasTrailingPause) {
+        rawSyllables[rawSyllables.length - 1].pauseAfter = true;
+      }
     }
   }
 
   return rawSyllables.map((syl, idx) => {
     const nextSyl = rawSyllables[idx + 1];
-    // Positional Guru (saṃyogapūrva) applies within words and across continuous sandhi (unless separated by danda pause)
-    const acrossPause = Boolean(syl.dandaAfter || nextSyl?.dandaBefore);
+    // Positional Guru (saṃyogapūrva) applies within words and across continuous sandhi (unless separated by danda or punctuation pause)
+    const acrossPause = Boolean(syl.dandaAfter || syl.pauseAfter || nextSyl?.dandaBefore);
     const nextOnsetCount = !acrossPause && nextSyl ? nextSyl.onset.length : 0;
 
     const hasPostCodaAnunasika = syl.coda.length > 0 && syl.modifiers.includes('\u0310');
@@ -489,6 +506,7 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
           )
         : iastToIpa(iastSyl);
 
+    const isVowelless = !syl.vowel;
     const isLongVowel = LONG_VOWELS.has(syl.vowel);
     const hasModifier = syl.modifiers.length > 0;
     // In Pāṇinian Chandas (1.4.10–11), a short-vowel syllable ending in a single word-final
@@ -503,19 +521,28 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
     const beforeConjunct = nextOnsetCount >= 2;
 
     let weight: ProsodicWeight = 'laghu';
+    let matraCount: 0 | 1 | 2 = 1;
     let weightReasonZh = '短元音开音节 · 轻音 (Laghu, 1拍)';
 
-    if (isLongVowel) {
+    if (isVowelless) {
+      weight = 'laghu';
+      matraCount = 0;
+      weightReasonZh = '纯辅音止韵 (Halanta · 无独立元音，0拍)';
+    } else if (isLongVowel) {
       weight = 'guru';
+      matraCount = 2;
       weightReasonZh = `含自然长元音 "${syl.vowel}" · 重音 (Dīrgha Guru, 2拍)`;
     } else if (hasModifier) {
       weight = 'guru';
+      matraCount = 2;
       weightReasonZh = `含随韵/止韵 (${syl.modifiers.join('')}) · 重音 (Guru, 2拍)`;
     } else if (hasCoda) {
       weight = 'guru';
+      matraCount = 2;
       weightReasonZh = `闭音节收尾 (-${syl.coda.join('')}) · 重音 (Guru, 2拍)`;
     } else if (beforeConjunct) {
       weight = 'guru';
+      matraCount = 2;
       weightReasonZh = `后接双辅音丛 (${nextSyl!.onset.join('')}-) · 位置重音 (Saṃyogapūrva Guru, 2拍)`;
     }
 
@@ -590,7 +617,7 @@ export function analyzeSanskritProsody(rawIast: string): SyllableAnalysis[] {
       ipa: ipaRaw,
       vowel: syl.vowel,
       weight,
-      matraCount: weight === 'guru' ? 2 : 1,
+      matraCount,
       weightReasonZh,
       features,
       formantHz: VOWEL_FORMANTS[syl.vowel] || { f1: 650, f2: 1200 },

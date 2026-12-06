@@ -798,6 +798,79 @@ MASTER_BUDDHIST_LEXICON: dict[str, tuple[str, str, str]] = {
     "aṣṭavat": ("具八、八重庄严", "eightfold, having eight stories", "Adj. · 具八"),
     "arhati": ("应当、堪任、应受供养", "ought, is worthy of, deserves", "Verb · 应当堪任"),
     "asate": ("受食、享用", "eats, partakes", "Verb · 受食"),
+    # Authoritative Buddhist Canon & Sanskrit Lexicon Audit Overrides (Phase 2A)
+    "tripiṭaka": ("三藏（经藏、律藏、论藏）", "Tripiṭaka, the Three Baskets of the Buddhist Canon (Sūtra, Vinaya, Abhidharma)", "Noun · 三藏"),
+    "triratna": ("三宝（佛宝、法宝、僧宝）", "Triratna, the Three Jewels (Buddha, Dharma, Saṃgha)", "Samāsa · 三宝"),
+    "śramaṇa": ("沙门、出家修行者", "Śramaṇa, Buddhist monastic renunciant, ascetic", "Noun · 沙门"),
+    "ānanda": ("阿难尊者、欢喜、大乐", "Ānanda (the Buddha's chief attendant); bliss, joy", "Noun/Prop.Noun · 阿难/欢喜"),
+    "ananda": ("欢喜、无忧（或阿难）", "bliss, joy (variant of ānanda)", "Noun · 欢喜"),
+    "anāthapiṇḍada": ("给孤独长者（须达多居士）", "Anāthapiṇḍada, lay benefactor (Feeder of the Destitute)", "Prop.Noun · 给孤独长者"),
+    "anāthapiṇḍadasyārāma": ("给孤独园（祇树给孤独园精舍）", "Anāthapiṇḍada's Park (Jetavana monastery)", "Prop.Noun · 给孤独园"),
+    "praṇamati": ("顶礼、稽首敬礼、合掌礼拜", "bows down in homage, salutes reverently", "Verb · 顶礼"),
+    "praṇāmayati": ("令敬礼、俯首致敬", "causes to bow down, inclines reverently", "Verb Caus. · 致敬"),
+    "abhinirnāmayati": ("回向、倾心趋向、俯身致敬", "inclines, directs the mind toward, bends down", "Verb · 回向趋向"),
+    "abhināmayati": ("倾心引导、令趣向、回向", "bends, inclines, directs toward", "Verb · 引导回向"),
+    "nirṇāmayati": ("俯倾、回向导引", "bends, inclines toward", "Verb · 俯倾"),
+    "araṇa": ("无诤、离染清净、无烦恼", "free from conflict and defilement, passionless peace (araṇa)", "Noun/Adj. · 无诤"),
+    "apraṇihita": ("无愿（三解脱门之一）、无作愿", "wishless, free from craving/aspiration (apraṇihita-samādhi)", "Adj. · 无愿三昧"),
+    "akṛtaka": ("无为、非造作、本自天然", "uncreated, unconditioned, natural, immaterial", "Adj. · 无为非造作"),
+    "ap": ("水、净水（水大）", "water (ap-dhātu)", "Noun · 水大"),
+    "apas": ("事业、圣业、净行", "sacred work, action, ritual deed", "Noun · 事业"),
+    "bhagavant": ("世尊、薄伽梵（具六德圣尊）", "Bhagavān, the Blessed World-Honored One", "Noun · 世尊"),
+    "dharmanetra": ("法眼、正法眼藏", "Dharma-eye (dharmanetra), eye of true insight", "Samāsa · 法眼"),
+    "adatta": ("不与、未施与（如不与取戒）", "not given (as in adattādāna, taking what is not given)", "Adj. · 不与"),
+    "adinna": ("不与、未施与（巴利/俗语 adatta）", "not given (Pāli/Prakrit for adatta)", "Adj. · 不与"),
+    "karma": ("业、羯磨、身语意造作", "karma, volitional action, deed, ritual act", "Noun · 业/羯磨"),
+    "saṃsāra": ("生死轮回、流转三界", "saṃsāra, cycle of rebirth and transmigration", "Noun · 生死轮回"),
+    "bhāvanā": ("修习、禅观、观想修持", "meditative cultivation, contemplation, mental development (bhāvanā)", "Noun · 修习观想"),
+    "aditya": ("阿底提耶、日天光明（通 āditya）", "Āditya, solar deity, the Sun", "Noun · 日天"),
+    "agha": ("罪垢、恶障、苦厄", "sin, evil, impurity, affliction", "Noun · 罪垢"),
+    "aloka": ("非世间、出世间", "non-world, beyond the world", "Noun · 非世间"),
+    "aiśa": ("自在天之、尊主所属", "belonging to Īśa (the Sovereign Lord)", "Adj. · 自在尊属"),
+    "aiśvarya": ("大自在、主宰威德、八自在", "sovereignty, supremacy, spiritual mastery (aiśvarya)", "Noun · 大自在"),
+    "aiśi": ("自在天之子（湿婆之子）", "son of Īśa (Śiva)", "Noun · 天神之子"),
+    "dānava": ("檀那婆、阿修罗鬼神（达努之子）", "Dānava, titan/asura (offspring of Danu)", "Noun · 阿修罗"),
+    "bhārata": ("婆罗多族、印度古圣裔", "Bhārata, descendant of Bharata; India", "Prop.Noun · 婆罗多"),
+    "bhautika": ("四大所造、物质、部多鬼神所属", "elemental, material (pertaining to the bhūtas)", "Adj. · 四大所造"),
+    "bhadracari": ("普贤行愿、贤善胜行（Bhadracarī）", "Bhadracarī, the Excellent Course of Bodhisattva Conduct", "Noun · 普贤行愿"),
+    "bhadracarī": ("普贤行愿、贤善胜行", "Bhadracarī, the Excellent Course of Bodhisattva Conduct", "Noun · 普贤行愿"),
+    "oṃkāra": ("唵字圣音、三身总持种子音", "the sacred syllable Oṃ (Praṇava)", "Noun · 唵字圣音"),
+    "svaḥ": ("天界、大光明界（三界圣音 Svar-loka）", "Heavenly light realm (Svar-loka, third Vyāhṛti)", "Vyāhṛti · 三界圣音"),
+    "trāḥ": ("宝生如来与虚空藏菩萨宝部种子字", "Ratnasaṃbhava & Ākāśagarbha jewel-family seed syllable Trāḥ", "Bīja · 宝部种子"),
+    "buddhaḥ": ("佛陀、觉者（主格单数）", "Buddha, the Awakened One (Nom.Sg.)", "Noun · 佛号"),
+    "buddhānām": ("诸佛之（属格复数）", "of all Buddhas (Gen.Pl.)", "Gen.Pl. · 诸佛"),
+    "buddhānāṃ": ("诸佛之（属格复数）", "of all Buddhas (Gen.Pl.)", "Gen.Pl. · 诸佛"),
+    "abhisambuddha": ("现等觉、究竟正觉者", "completely awakened, fully enlightened Buddha", "Part. · 现等觉"),
+    "abhisaṃbuddha": ("现等觉、究竟正觉者", "completely awakened, fully enlightened Buddha", "Part. · 现等觉"),
+    "atiprasanna": ("极净信、极清净欢喜", "exceedingly serene, deeply devoted and clear-minded", "Adj. · 极净信"),
+    "matkuṇa": ("臭虫、壁虱", "bedbug", "Noun · 虫名"),
+    "dvār": ("门户、法门入口", "gate, door, entrance, portal", "Noun · 门户"),
+    "duvāra": ("门户、法门（俗语 dvāra）", "door, gate, entrance (Prakrit for dvāra)", "Noun · 门户"),
+    "apara": ("其余、他方、后世、无上", "other, another, subsequent, western", "Adj. · 其余/他方"),
+    "aj": ("驱策、前行、推动", "to drive, impel, propel forward", "Root · 驱策"),
+    "av": ("护佑、慈护、喜爱、满愿", "to protect, favour, assist, gladden", "Root · 护佑"),
+    "avas": ("护佑、加持、慈护、安乐", "protection, favour, assistance, relief", "Noun · 护佑加持"),
+    "ad": ("受食、食用、吞噬", "to eat, consume, partake of food", "Root · 受食"),
+    "aṃsatra": ("铠甲、护身甲胄", "coat of mail, body armor", "Noun · 甲胄"),
+    "kaṅkaṭa": ("铠甲、甲胄", "coat of mail, armor", "Noun · 甲胄"),
+    "varman": ("铠甲、护身甲胄、覆护", "armor, coat of mail, protective shield", "Noun · 甲胄护身"),
+    "mit": ("支柱、标柱", "post, pillar, upright column", "Noun · 支柱"),
+    "dṛṣṭiprasāda": ("慈眼垂视、赐予瞻仰", "grace of a glance, granting an audience", "Noun · 慈视瞻仰"),
+    "abhinirhāraka": ("能成办者、奉侍者", "one who accomplishes, produces, or serves", "Noun · 能成办者"),
+    "parikarati": ("奉侍、助益、承事", "aids, assists, attends upon, serves", "Verb · 奉侍助益"),
+    "pariviṣati": ("供膳、奉侍、周遍承事", "serves food, attends upon, waits on", "Verb · 供膳奉侍"),
+    "kūṇ": ("收缩、闭合", "to contract, shrink, close", "Root · 收缩闭合"),
+    "niryāṇam": ("出离、趋向解脱、前进", "going forth, departure, spiritual deliverance", "Noun · 出离"),
+    "trikā": ("三支、三叉、三事聚", "triad, threefold group, three-pronged", "Noun · 三支"),
+    "śaktiḥ": ("力量、威能、短矛", "power, potency, energy; spear, lance", "Noun · 威能/短矛"),
+    "kuntaḥ": ("长矛、标枪", "spear, lance", "Noun · 长矛"),
+    "kuntapalaka": ("矛尖、枪锋", "spearhead, lance-point", "Noun · 矛尖"),
+    "kuntapalakaḥ": ("矛尖、枪锋", "spearhead, lance-point", "Noun · 矛尖"),
+    "prāsa": ("投枪、标矛", "dart, javelin, spear", "Noun · 投枪"),
+    "prāsaḥ": ("投枪、标矛", "dart, javelin, spear", "Noun · 投枪"),
+    "abahumāna": ("轻慢、不敬、漠视", "disesteem, lack of respect, disregard", "Noun · 轻慢"),
+    "anuruddha": ("阿那律尊者（天眼第一）", "Anuruddha (chief disciple foremost in divine vision)", "Prop.Noun · 阿那律尊者"),
+    "dharaṇīdhara": ("持地菩萨、持地尊", "Dharaṇīdhara (Earth-Holding Bodhisattva); sustainer of the earth", "Prop.Noun · 持地尊"),
 }
 
 
@@ -1018,11 +1091,11 @@ def build_dictionaries_and_repair():
         "star": "星宿", "mountain": "宝山", "ocean": "大海", "sea": "大海", "river": "江河", "tree": "宝树", "flower": "妙花",
         "lotus": "莲华", "jewel": "摩尼宝", "gem": "珍宝", "gold": "黄金", "silver": "白银", "diamond": "金刚",
         "king": "大王", "queen": "王妃", "lord": "自在主", "master": "尊主", "god": "天神", "goddess": "天女",
-        "sage": "圣仙", "hero": "勇猛大士", "enemy": "怨敌", "foe": "仇敌", "friend": "善友", "mother": "佛母/慈母",
-        "father": "慈父", "son": "佛子", "daughter": "圣女", "child": "童子", "maiden": "童女", "family": "部族",
+        "sage": "圣仙", "hero": "勇猛大士", "enemy": "怨敌", "foe": "仇敌", "friend": "善友", "mother": "慈母",
+        "father": "慈父", "son": "子嗣", "daughter": "女子", "child": "童子", "maiden": "童女", "family": "部族",
         "race": "种姓", "multitude": "海众", "host": "圣众", "assembly": "法会大众", "world": "世间", "three worlds": "三界",
-        "body": "尊身", "head": "顶首", "face": "尊颜", "mouth": "口门", "eye": "慧眼", "ear": "耳根", "nose": "鼻根",
-        "tongue": "广长舌", "tooth": "齿相", "neck": "颈喉", "throat": "喉轮", "arm": "尊臂", "hand": "尊手", "foot": "尊足",
+        "body": "身躯", "head": "顶首", "face": "容颜", "mouth": "口门", "eye": "眼目", "ear": "耳根", "nose": "鼻根",
+        "tongue": "广长舌", "tooth": "齿相", "neck": "颈喉", "throat": "喉轮", "arm": "手臂", "hand": "手掌", "foot": "足",
         "heart": "心髓", "mind": "心识", "soul": "自性", "self": "自我", "life": "寿命", "death": "死厄",
         "knowledge": "圣智", "wisdom": "般若妙慧", "intelligence": "聪慧", "truth": "真实谛", "virtue": "功德",
         "power": "威神力", "strength": "大力", "energy": "精进力", "peace": "寂静安隐", "bliss": "大乐", "joy": "欢喜",
@@ -1381,6 +1454,16 @@ def build_dictionaries_and_repair():
                     if iast_norm.endswith("aḥ") and len(iast_norm) > 3:
                         t54_skt.setdefault(iast_norm[:-1], zh_hw)
 
+        def _clean_trunc(text: str, limit: int = 140) -> str:
+            if len(text) <= limit:
+                return text
+            cut = text[:limit]
+            for sep in (";", ",", " "):
+                pos = cut.rfind(sep)
+                if pos >= 40:
+                    return cut[:pos].rstrip(" ,;:.—-")
+            return cut.rstrip(" ,;:.—-")
+
         txt_cae = (TMP / "cae.txt").read_text(encoding="utf-8")
         for m in re.finditer(r"<L>[^<]*<pc>[^<]*<k1>([^<]+)<k2>[^\n]*\n(.*?)<LEND>", txt_cae, re.S):
             k1 = slp1_to_iast(m.group(1).strip()).lower()
@@ -1391,7 +1474,7 @@ def build_dictionaries_and_repair():
             if k1 and len(k1) >= 2 and body and k1 not in cae_skt:
                 parts = [p.strip() for p in re.split(r"[;.]", body) if len(p.strip()) >= 2]
                 if parts:
-                    cae_skt[k1] = "; ".join(parts[:2])[:85]
+                    cae_skt[k1] = _clean_trunc("; ".join(parts[:2]))
 
         txt_bhs = (TMP / "bhs.txt").read_text(encoding="utf-8")
         for m in re.finditer(r"<L>[^<]*<pc>[^<]*<k1>([^<]+)<k2>[^\n]*\n(.*?)<LEND>", txt_bhs, re.S):
@@ -1405,7 +1488,7 @@ def build_dictionaries_and_repair():
                 if len(g) >= 2 and not g.lower().startswith(("see ", "q.v", "id.", "sc.", "lit.", "i.e."))
             ]
             if k1 and len(k1) >= 2 and glosses and k1 not in bhs_skt:
-                bhs_skt[k1] = "; ".join(glosses[:2])[:85]
+                bhs_skt[k1] = _clean_trunc("; ".join(glosses[:2]))
     else:
         print("[3/5] /tmp/skt_dict absent -> seeding from compiled baseline lexicons for offline DB20 enrichment...")
         if EXT_JSON_OUT.exists():
@@ -1592,8 +1675,26 @@ def build_dictionaries_and_repair():
             s = s.replace(")", "", close_en - open_en).strip(" 、/,;；")
         return s
 
+    FOREIGN_GLOSS_RE = re.compile(
+        r"\b(?:offrande|nourriture|le temps que|la paix sur toi|imprégnation|"
+        r"les appétits|qui tient un bassin|sans vitalité|une faute grave|"
+        r"simplement,\s*sans|das Bilden|um weiter|Augen auf den|dem Bauche|"
+        r"das Geneigtmachen|Erscheinung/Ursache|Verfertiger von|von den Vorgängern|"
+        r"das Umlegen|Griff am Messer|Ebenbild,\s*Gegenstück)\b",
+        re.I,
+    )
+    DANGLING_EN_END_RE = re.compile(
+        r"(?:,\s*|\s+)(?:the|a|an|of|to|in|for|with|and|or|by|from|as|is|be|on|at|not|who|which|that|"
+        r"also|see|cf|patr|concr|abstr|pref|interrog|ad|subst|adj|caus|pass|desid|intens|denom|"
+        r"nom|acc|gen|dat|abl|loc|inst|voc|pl|sg|du)$",
+        re.I,
+    )
+    EN_TRUNC_85_RE = re.compile(r"\s+\S+$")
+
     def clean_en_gloss(raw_en_val: str) -> str:
-        s = html.unescape(re.sub(r"<[^>]+>", " ", str(raw_en_val or ""))).strip()
+        raw_str = str(raw_en_val or "")
+        was_hard_85 = len(raw_str.strip()) == 85
+        s = html.unescape(re.sub(r"<[^>]+>", " ", raw_str)).strip()
         s = re.sub(r"&(?:amp|quot|lt|gt|apos|#x?[0-9a-fA-F]+);", "", s, flags=re.I)
         # Resolve complete CDSL correction tags {{old->new||...}} -> new
         s = re.sub(r"\{\{[^}>]*->([^}|]+)(?:\|[^}]*)?\}\}", r"\1", s)
@@ -1607,10 +1708,20 @@ def build_dictionaries_and_repair():
         s = re.sub(r"\b(?:AnnaRybakova\S*|Jim\s+Funderburk\S*|github[.;]?\s*com/\S*)", "", s, flags=re.I)
         s = re.sub(r"\[Page[^\]]*\]", " ", s, flags=re.I)
         s = re.sub(r"\[Page\b.*$", "", s, flags=re.I)
-        # Strip stray leading punctuation/unmatched closing brackets & ditto markers
-        s = re.sub(r"^[\s),;:\-±=+]+", "", s)
+        # Strip French/German segments from semicolon-delimited multi-source glosses
+        if FOREIGN_GLOSS_RE.search(s):
+            kept_segs = [seg.strip() for seg in s.split(";") if seg.strip() and not FOREIGN_GLOSS_RE.search(seg)]
+            s = "; ".join(kept_segs)
+        # Strip stray editorial daggers, asterisks, empty/uncertain '(?)', and ditto markers
+        s = re.sub(r"[†*]+", "", s)
+        s = re.sub(r"\(\s*\?\s*\)", "", s)
+        s = re.sub(r"\s*,\s*also\s*=\s*$", "", s, flags=re.I)
+        s = re.sub(r"\s*(?:;|,|\s)\s*(?:also|or)?\s*=\s*$", "", s, flags=re.I)
+        s = re.sub(r"\s*;\s*see\s*$", "", s, flags=re.I)
+        s = re.sub(r"\s*&\s*$", "", s)
+        s = re.sub(r"^[\s),;:\-±=+?]+", "", s)
         s = re.sub(r"^(?:the\s+same\b[\s,;:.—-]*)+", "", s, flags=re.I)
-        s = re.sub(r"^[\s),;:\-±=+]+", "", s)
+        s = re.sub(r"^[\s),;:\-±=+?]+", "", s)
         # Remove unmatched trailing brackets/quotes from truncated strings
         while s.endswith("]") and s.count("[") < s.count("]"):
             s = s[:-1].rstrip(" ,;:.—-")
@@ -1629,12 +1740,30 @@ def build_dictionaries_and_repair():
             s = re.sub(r"\s*\)\s*", " ", s)
         if "]" in s and "[" not in s:
             s = re.sub(r"\s*\]\s*", " ", s)
-        # Clean stray trailing connectors/prepositions when truncated near length cap
-        s = re.sub(r"\s+", " ", s).strip(" ,;:.—-")
-        if len(s) >= 60:
-            s = re.sub(r"(?:,\s*|\s+)(?:the|a|an|of|to|in|for|with|and|or|by|from|as|is|be|on|at|not|who|which|that)$", "", s, flags=re.I).strip(" ,;:.—-")
-        # Strip pure cross-references
-        if re.match(r"^(?:see\b|q\.v\.|id\.|cf\.|wrong reading|read\s+)", s, re.I):
+        # If raw string was hard-sliced at 85 chars mid-word, step back to the last complete clause/word
+        s = re.sub(r"\s+", " ", s).strip(" ,;:.—-=?")
+        if was_hard_85 and len(s) >= 75:
+            last_semi = s.rfind(";")
+            last_comma = s.rfind(",")
+            if last_semi >= 30:
+                s = s[:last_semi].rstrip(" ,;:.—-=?")
+            elif last_comma >= 30:
+                s = s[:last_comma].rstrip(" ,;:.—-=?")
+            elif EN_TRUNC_85_RE.search(s):
+                s = EN_TRUNC_85_RE.sub("", s).rstrip(" ,;:.—-=?")
+        # Expand standalone scholarly abbreviations and fix hyphen-cut fragments
+        if re.fullmatch(r"patr\.?", s, re.I):
+            return "patronymic"
+        s = re.sub(r";\s*not-see$", "", s)
+        s = re.sub(r";\s*daughter-in$", "; daughter-in-law", s)
+        # Clean stray trailing connectors/prepositions/abbreviations (iteratively in case of "to , or")
+        for _ in range(4):
+            next_s = DANGLING_EN_END_RE.sub("", s).strip(" ,;:.—-=?&")
+            if next_s == s:
+                break
+            s = next_s
+        # Drop single-word preposition/abbrev stubs (e.g. "to", "of", "abstr") or pure cross-references
+        if re.match(r"^(?:see\b|q\.v\.|id\.|cf\.|wrong reading|read\s+|(?:to|of|in|for|with|from|by|as|and|or|the|a|an|abstr|concr|pref|ad)$)", s, re.I):
             return ""
         return s
 
@@ -1645,7 +1774,12 @@ def build_dictionaries_and_repair():
         r"点子|牛饮|磕磕绊绊|做买卖|裂解|分离器|瓜分|开放空气|不端行为|红眼病|嘴馋|懒散|嘴子|"
         r"笑眯眯|打道回府|落荒而逃|飞奔|抖瑟|中古|水箱|漏洞|坑洞|鸿毛|楼房|包袱|蛇盘身|黑蜂|"
         r"插杵|钻木|铁锹|钱铲|推车|内科医生|内衣|程序|申请|配件|流氓|屁股|放屁|耳根软|汽车|"
-        r"律师|公司|警察|一样|我身|种类|一块|不是|不加|需要|来讲|那么|乃是|就是|事关|一同|截至"
+        r"律师|公司|警察|一样|我身|种类|一块|不是|不加|需要|来讲|那么|乃是|就是|事关|一同|截至|"
+        r"潜水夫病|艾滋病|经费观众|寒喧语|极种类|缺乏方面|截止截至|也他|画儿|照片|演技|性关系|"
+        r"疾病突发|邮件|故障|脱销|住房|若衍底|遗嘱|州长|值日生护卫|尺子|帐户|账户|翻版|饲料|"
+        r"人情|本刹|超人|眼帘|部长|助理|省份|圈子|资料|没用|郎当|败絮|醉醺醺|眼红|霉运|牢骚|"
+        r"不适当|不结果|贤内助|未婚女孩子|当遊希罕|抢劫案|主任|企业|工资|蛋糕|瘪螺痧|检控官|"
+        r"趣往之后|趣往以上|漫无目的|善哉经过|揭帝"
     )
     rev_en2zh: dict[str, str] = {}
     for _k, (_z, _e, _p) in unified.items():
@@ -1678,6 +1812,9 @@ def build_dictionaries_and_repair():
 
     # Contextual / universal Chinese MT-trap repairs (preserving Buddhist scholarly register)
     DIRECT_ZH_MT_SUBS: list[tuple[str, str]] = [
+        # Non-BMP CJK Ext-B/E -> BMP standard equivalents (zero tofu)
+        ("𬬰", "矛"),
+        ("𣎑", "叉"),
         ("淫媒罪", "成办"),
         ("驱逐舰", "摧灭者"),
         ("丁字裤", "系带"),
@@ -1761,6 +1898,159 @@ def build_dictionaries_and_repair():
         ("车把式", "御者"),
         ("拖鞋脚下", "着履"),
         ("拖鞋", "履鞋"),
+        # Phase 2A comprehensive MT-trap & calque scrub
+        ("潜水夫病", "俯倾敬礼"),
+        ("艾滋病", "助益奉侍"),
+        ("经费观众", "赐予瞻仰"),
+        ("寒喧语", "敬礼问候"),
+        ("极种类", "极净信"),
+        ("极及早", "极早"),
+        ("缺乏方面", "轻慢不敬"),
+        ("截止截至", "比邻近处"),
+        ("也他宝山", "如山不动"),
+        ("也他一样", "如同"),
+        ("也他善友", "如善友"),
+        ("也他世间", "如世间"),
+        ("也他看待", "如是看待"),
+        ("趣往之后", "随行追随"),
+        ("趣往以上", "超越逾越"),
+        ("画儿一起", "摄聚收拢"),
+        ("画儿后面", "摄回收敛"),
+        ("画儿自身", "摄引"),
+        ("画儿马车", "拉车"),
+        ("画儿圈子", "画圆坛"),
+        ("画儿事关", "摄引吸引"),
+        ("照片", "画像"),
+        ("演技缓缓", "缓行迟延"),
+        ("方式演技", "行事仪轨"),
+        ("能力演技", "行作之力"),
+        ("演技敞口", "自在行事"),
+        ("演技即是", "如是行事"),
+        ("演技何为", "如何行事"),
+        ("演技泉井", "善行"),
+        ("非演技", "无造作"),
+        ("演技", "行作"),
+        ("违禁性关系", "非梵行"),
+        ("社会性关系", "社交往来"),
+        ("性关系", "交接往来"),
+        ("褂子盔甲", "铠甲"),
+        ("褂子邮件", "铠甲"),
+        ("僧那、邮件", "铠甲"),
+        ("邮件、僧那", "铠甲"),
+        ("邮件绳子", "系象柱绳"),
+        ("部多邮件", "立如标柱"),
+        ("此邮件", "此标柱"),
+        ("故障生意", "事业失利"),
+        ("脱销肢体", "肢体残缺"),
+        ("脱销大力", "力弱"),
+        ("非脱销", "无缺"),
+        ("脱销", "缺损"),
+        ("住房尊身", "住于身中"),
+        ("住房比邻", "近住"),
+        ("住房", "安住"),
+        ("揭帝透过", "随行遍历"),
+        ("揭帝向下", "下行堕落"),
+        ("揭帝、门户", "门户"),
+        ("门户、揭帝", "门户"),
+        ("揭帝、死鬼", "回返离去"),
+        ("遗嘱遵从", "当随顺"),
+        ("非遗嘱", "无自主"),
+        ("遗嘱理智", "意志智慧"),
+        ("州长城邑", "城主"),
+        ("州长堡寨", "寨主"),
+        ("州长、尺子", "治主、统御者"),
+        ("州长", "治主"),
+        ("值日生护卫", "城邑守官"),
+        ("帐户", "记述"),
+        ("账户", "记述"),
+        ("翻版", "仿效"),
+        ("饲料事关", "食受"),
+        ("饲料", "滋养"),
+        ("人情模样", "慈颜垂视"),
+        ("人情", "慈护"),
+        ("本刹目的", "为此义故"),
+        ("本刹条件", "此境况"),
+        ("了知本刹", "知此"),
+        ("本刹那个", "彼此"),
+        ("超人女性", "天女"),
+        ("无超人", "非人"),
+        ("超人", "超凡"),
+        ("之前眼帘", "现前亲见"),
+        ("疾病眼帘", "眼疾"),
+        ("轰隆眼帘", "转目"),
+        ("活动眼帘", "目动"),
+        ("低沉眼帘", "垂目"),
+        ("眼帘", "眼目"),
+        ("部长政治", "政臣"),
+        ("上首部长", "大臣首领"),
+        ("部长", "大臣"),
+        ("助理", "辅佐"),
+        ("非省份", "非境"),
+        ("省份", "境域"),
+        ("圈子", "轮围"),
+        ("资料尊身", "色身"),
+        ("资料织物", "布料"),
+        ("当遊希罕", "大益"),
+        ("抢劫案", "盗劫"),
+        ("主任", "主事"),
+        ("企业", "勤作"),
+        ("工资", "雇佣资"),
+        ("扁平蛋糕", "扁饼"),
+        ("施予蛋糕、座儿", "施饼供养者"),
+        ("蛋糕", "饼食"),
+        ("瘪螺痧", "霍乱"),
+        ("检控官", "诉者"),
+        ("未婚女孩子", "未婚女"),
+        ("没用", "无益"),
+        ("郎当", "无益"),
+        ("败絮", "破败"),
+        ("醉醺醺", "沉醉"),
+        ("眼红", "嫉妒"),
+        ("霉运", "厄运"),
+        ("牢骚", "不满"),
+        ("不适当", "不当"),
+        ("不结果", "无果"),
+        ("贤内助", "贤妻"),
+        ("模样", "相貌"),
+        ("漫无目的", "无愿"),
+        ("善哉经过", "普贤行愿"),
+        ("有形、非作者", "无为、非造作"),
+        ("解脱自在、贪欲", "无诤、离欲"),
+        ("非老化", "不老"),
+        ("非马车", "无车"),
+        ("非财物", "贫乏"),
+        ("非境界", "无对境"),
+        ("非较少", "不减"),
+        ("非聪利", "不慧"),
+        ("非开始", "无始"),
+        ("非对手", "无敌"),
+        ("非毒素", "无毒"),
+        ("非微细", "广大"),
+        ("非根本", "无根"),
+        ("非人间", "非人"),
+        ("非规定", "非法度"),
+        ("非简约", "广博"),
+        ("非懈怠", "精勤"),
+        ("非矬陋", "聪慧"),
+        ("非了知", "无知"),
+        ("非作者", "无作者"),
+        ("非成就", "未证"),
+        ("非一心", "散乱"),
+        ("非救度者", "无依怙"),
+        ("非奸滑", "正直"),
+        ("非贫苦", "富足"),
+        ("非佛子", "无子"),
+        ("一些佛子", "幼子"),
+        ("此种类", "此类"),
+        ("任何种类", "诸类"),
+        ("领军事关", "前导"),
+        ("急促事关", "疾趋"),
+        ("动人事关", "运转"),
+        ("结缚事关", "系缚"),
+        ("赶赴事关", "疾趋"),
+        ("活生生事关", "存命"),
+        ("胁士事关", "随侍"),
+        ("倾斜事关", "依附"),
     ]
 
     CANONICAL_REDUPLICATED_ZH = ("不可说不可说", "无等等", "康达康达")
@@ -1779,6 +2069,32 @@ def build_dictionaries_and_repair():
                 z = z.replace(bad, good)
 
         # Context-sensitive MT repairs
+        if "邮件" in z:
+            z = z.replace("邮件", "铠甲" if any(w in en_low for w in ("mail", "armour", "armor")) else "支柱")
+        if "故障" in z:
+            z = z.replace("故障", "臭虫" if "bug" in en_low else "失利")
+        if "画儿" in z:
+            z = z.replace("画儿", "绘画" if any(w in en_low for w in ("paint", "picture")) else "牵引")
+        if "资料" in z:
+            z = z.replace("资料", "告示" if any(w in en_low for w in ("inform", "statement")) else "实质")
+        if "疾病突发" in z:
+            z = z.replace("疾病突发", "痉挛" if "convulsion" in en_low else "摄持")
+        if "遗嘱" in z and not any(w in en_low for w in ("testament", "bequest")):
+            z = z.replace("遗嘱", "意志")
+        if "尺子" in z and any(w in en_low for w in ("ruler", "governor", "king", "lord")):
+            z = z.replace("尺子", "统御者")
+        if "精神" in z and any(w in en_low for w in ("drive", "impel", "vigor")):
+            z = z.replace("精神", "驱策" if "drive" in en_low else "精力")
+        if "揭帝" in z and key not in ("gate", "pāragate", "pārasaṃgate", "samudgate"):
+            z = z.replace("揭帝", "门户" if "gate" in en_low and "door" in en_low else "已去")
+        if "若衍底" in z and "jayant" not in key:
+            z = z.replace("若衍底", "胜越")
+        if "本刹" in z:
+            z = z.replace("本刹", "此")
+        if "佛子" in z and not any(w in key for w in ("buddha", "jina", "śākya", "sugata", "tathāgata")) and not any(w in en_low for w in ("buddha", "bodhisattva", "jina")):
+            z = z.replace("佛子", "子嗣")
+        if "尊足" in z and not any(w in key for w in ("buddha", "pāda", "caraṇa")):
+            z = z.replace("尊足", "足")
         if "猪头" in z and not any(w in en_low for w in ("pig", "boar", "hog", "swine")) and "sūkara" not in key:
             z = z.replace("猪头", "震动")
         if "银行" in z and any(w in en_low for w in ("bank", "shore", "river", "slope", "water")):
@@ -1819,10 +2135,13 @@ def build_dictionaries_and_repair():
             s = seg.strip(" 、，,;；")
             if not s:
                 continue
-            # Drop Cappeller ditto '一样' and meaningless calque fragments
-            if s in ("一样", "我身", "乃是", "就是", "之后", "从中", "往外", "事关", "一同", "截至", "来讲", "那么", "以及", "由于", "根据", "种类"):
+            # Drop Cappeller ditto '一样' and meaningless calque fragments (including bare '也他')
+            if s in ("一样", "我身", "乃是", "就是", "之后", "从中", "往外", "事关", "一同", "截至", "来讲", "那么", "以及", "由于", "根据", "种类", "也他"):
                 continue
             # Fix mechanical English->Chinese calque prefixes/suffixes
+            s = re.sub(r"^也他([\u4e00-\u9fff]{1,6})$", r"如\1", s)
+            s = re.sub(r"^([\u4e00-\u9fff]{1,6})也他$", r"\1", s)
+            s = re.sub(r"^([\u4e00-\u9fff]{1,6})事关$", r"\1", s)
             s = re.sub(r"^一样([\u4e00-\u9fff]{1,6})$", r"如\1", s)
             s = re.sub(r"^这样([\u4e00-\u9fff]{1,6})$", r"此\1", s)
             s = re.sub(r"^非一样$", "无比", s)
@@ -1847,9 +2166,16 @@ def build_dictionaries_and_repair():
 
     scrubbed: dict[str, tuple[str, str, str]] = {}
     scrub_stats = Counter()
-    for raw_k, (raw_zh, raw_en, raw_pos) in unified.items():
-        k = raw_k.strip().lower().replace("ṁ", "ṃ")
-        if not k or len(k) < 1 or not valid_lex_key_re.match(k):
+    # Process non-hyphenated keys before hyphenated keys so canonical unhyphenated forms take precedence on merge
+    sorted_items = sorted(unified.items(), key=lambda kv: ("-" in kv[0], kv[0]))
+    for raw_k, (raw_zh, raw_en, raw_pos) in sorted_items:
+        k_raw = raw_k.strip().lower().replace("ṁ", "ṃ")
+        if not k_raw or len(k_raw) < 1 or not valid_lex_key_re.match(k_raw):
+            scrub_stats["dropped_invalid_key"] += 1
+            continue
+        # Strip hyphens so all 245 previously unreachable hyphenated stems match normalizeSanskritToken()
+        k = k_raw.replace("-", "")
+        if not k:
             scrub_stats["dropped_invalid_key"] += 1
             continue
         en = clean_en_gloss(raw_en)
@@ -1883,6 +2209,15 @@ def build_dictionaries_and_repair():
             en = ""
             scrub_stats["cleared_noisy_en"] += 1
 
+        if k in scrubbed:
+            # Preserve existing unhyphenated entry, only backfilling missing EN gloss
+            ex_zh, ex_en, ex_pos = scrubbed[k]
+            if not ex_en and en:
+                scrubbed[k] = (ex_zh, en, ex_pos or pos)
+            scrub_stats["merged_hyphen_key"] += 1
+            continue
+        if "-" in k_raw:
+            scrub_stats["recovered_hyphen_key"] += 1
         scrubbed[k] = (zh, en, pos)
 
     unified = scrubbed

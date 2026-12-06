@@ -113,7 +113,7 @@ def test_m2_04_window_globals_and_v2_modules_preserved() -> None:
     """)
     assert res["consCount"] == 34
     assert res["vowelCount"] == 14
-    assert res["overrideCount"] == 28
+    assert res["overrideCount"] == 30
     assert res["samplesCount"] == 8
     for key in [
         "hasInputToSlp1",

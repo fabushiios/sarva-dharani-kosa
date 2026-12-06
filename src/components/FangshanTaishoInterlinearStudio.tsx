@@ -38,11 +38,14 @@ export function FangshanTaishoInterlinearStudio() {
   const [subMode, setSubMode] = useState<'fangshan' | 't54' | 'cbeta_tt' | 'taisho_gretil'>('fangshan');
   const [workFilter, setWorkFilter] = useState<string>('ALL');
   const [searchFilter, setSearchFilter] = useState<string>('');
+  const [fangshanLimit, setFangshanLimit] = useState<number>(80);
   const [selectedRecordId, setSelectedRecordId] = useState<string>(
     DB1_FANGSHAN_CORPUS.records[0]?.id || ''
   );
   const [taishoVolFilter, setTaishoVolFilter] = useState<string>('ALL');
   const [taishoQuery, setTaishoQuery] = useState<string>('');
+  const [taishoLimit, setTaishoLimit] = useState<number>(80);
+  const [t54Limit, setT54Limit] = useState<number>(40);
   const [selectedGretilId, setSelectedGretilId] = useState<string>(
     GRETIL_AUTH_RECORDS[0]?.id || ''
   );
@@ -56,16 +59,19 @@ export function FangshanTaishoInterlinearStudio() {
 
   const filteredFangshanRecords = useMemo(() => {
     const q = normalizeSearchText(searchFilter);
-    return DB1_FANGSHAN_CORPUS.records
-      .filter((r) => {
-        if (workFilter !== 'ALL' && r.workId !== workFilter) return false;
-        if (!q) return true;
-        return normalizeSearchText(
-          `${r.id} ${r.xmlId} ${r.dharaniTitle} ${r.plainChineseText}`
-        ).includes(q);
-      })
-      .slice(0, 80);
+    return DB1_FANGSHAN_CORPUS.records.filter((r) => {
+      if (workFilter !== 'ALL' && r.workId !== workFilter) return false;
+      if (!q) return true;
+      return normalizeSearchText(
+        `${r.id} ${r.xmlId} ${r.dharaniTitle} ${r.plainChineseText}`
+      ).includes(q);
+    });
   }, [workFilter, searchFilter]);
+
+  const visibleFangshanRecords = useMemo(
+    () => filteredFangshanRecords.slice(0, fangshanLimit),
+    [filteredFangshanRecords, fangshanLimit]
+  );
 
   const selectedFangshan = useMemo(
     () =>
@@ -81,8 +87,18 @@ export function FangshanTaishoInterlinearStudio() {
       if (taishoVolFilter !== 'ALL' && item.vol !== taishoVolFilter) return false;
       if (!q) return true;
       return normalizeSearchText(`${item.xmlId} ${item.title} ${item.byline}`).includes(q);
-    }).slice(0, 80);
+    });
   }, [taishoVolFilter, taishoQuery]);
+
+  const visibleTaishoMikkyo = useMemo(
+    () => filteredTaishoMikkyo.slice(0, taishoLimit),
+    [filteredTaishoMikkyo, taishoLimit]
+  );
+
+  const cbetaTtCount = useMemo(
+    () => CBETA_AUTH_RECORDS.filter((r) => r.ttAlignmentsCount > 0).length,
+    []
+  );
 
   const selectedGretil = useMemo(
     () =>
@@ -129,7 +145,7 @@ export function FangshanTaishoInterlinearStudio() {
               className={`pill-btn ${subMode === 'cbeta_tt' ? 'active' : ''}`}
               onClick={() => setSubMode('cbeta_tt')}
             >
-              基準唐代密教梵漢對音 ({CBETA_AUTH_RECORDS.length} 部)
+              基準漢譯經咒對勘 ({CBETA_AUTH_RECORDS.length} 部)
             </button>
             <button
               type="button"
@@ -152,11 +168,16 @@ export function FangshanTaishoInterlinearStudio() {
       {subMode === 'fangshan' && (
         <div className="two-col-grid">
           <aside className="workbench-card">
-            <h3 className="section-heading">房山石經陀羅尼檢索 ({filteredFangshanRecords.length})</h3>
+            <h3 className="section-heading">
+              房山石經陀羅尼檢索（顯示 {visibleFangshanRecords.length} / {filteredFangshanRecords.length} 首）
+            </h3>
             <div className="search-controls">
               <select
                 value={workFilter}
-                onChange={(e) => setWorkFilter(e.target.value)}
+                onChange={(e) => {
+                  setWorkFilter(e.target.value);
+                  setFangshanLimit(80);
+                }}
                 className="select-input"
               >
                 {workIds.map((wid) => (
@@ -168,13 +189,16 @@ export function FangshanTaishoInterlinearStudio() {
               <input
                 type="text"
                 value={searchFilter}
-                onChange={(e) => setSearchFilter(e.target.value)}
+                onChange={(e) => {
+                  setSearchFilter(e.target.value);
+                  setFangshanLimit(80);
+                }}
                 placeholder="搜尋咒名或段落 ID (如 金色寶光妙行成就如來, pF28p0038a0301)..."
                 className="text-input"
               />
             </div>
             <div className="sidebar-list">
-              {filteredFangshanRecords.map((rec) => (
+              {visibleFangshanRecords.map((rec) => (
                 <button
                   key={rec.id}
                   type="button"
@@ -187,6 +211,24 @@ export function FangshanTaishoInterlinearStudio() {
                   </div>
                 </button>
               ))}
+              {filteredFangshanRecords.length > fangshanLimit && (
+                <div style={{ display: 'flex', gap: '0.45rem', padding: '0.5rem 0.25rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => setFangshanLimit((n) => n + 100)}
+                  >
+                    顯示更多 (+100)
+                  </button>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => setFangshanLimit(filteredFangshanRecords.length)}
+                  >
+                    展開全部 ({filteredFangshanRecords.length})
+                  </button>
+                </div>
+              )}
             </div>
           </aside>
 
@@ -351,7 +393,7 @@ export function FangshanTaishoInterlinearStudio() {
                                 }
                               >
                                 <div className="siddham-script">
-                                  {(hasSiddhamGlyph ? rawSid : resolvedIast ? iastToSiddham(resolvedIast) : '') || '𑖀'}
+                                  {(hasSiddhamGlyph ? rawSid : resolvedIast ? iastToSiddham(resolvedIast) : '') || '◌'}
                                 </div>
                                 {!hasSiddhamGlyph && (
                                   <ProvenanceBadge
@@ -389,10 +431,12 @@ export function FangshanTaishoInterlinearStudio() {
       {subMode === 't54' && (
         <div className="workbench-card">
           <h3 className="section-heading">
-            大正藏第 54 冊 (T54n2128–2136) 梵漢對音辭書與反切音義
+            大正藏第 54 冊 (T54n2128–2136) 梵漢對音辭書與反切音義（顯示{' '}
+            {Math.min(t54Limit, DB2_TAISHO_EXT_CORPUS.lexiconEntries.length)} /{' '}
+            {DB2_TAISHO_EXT_CORPUS.lexiconEntries.length} 條）
           </h3>
           <div className="search-results-list">
-            {DB2_TAISHO_EXT_CORPUS.lexiconEntries.slice(0, 40).map((entry) => (
+            {DB2_TAISHO_EXT_CORPUS.lexiconEntries.slice(0, t54Limit).map((entry) => (
               <div key={entry.id} className="search-hit-item">
                 <div className="search-hit-header">
                   <span className="db-badge">{entry.workId}</span>
@@ -419,13 +463,32 @@ export function FangshanTaishoInterlinearStudio() {
               </div>
             ))}
           </div>
+          {DB2_TAISHO_EXT_CORPUS.lexiconEntries.length > t54Limit && (
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="chip-btn"
+                onClick={() => setT54Limit((n) => n + 80)}
+              >
+                顯示更多 (+80)
+              </button>
+              <button
+                type="button"
+                className="chip-btn"
+                onClick={() => setT54Limit(DB2_TAISHO_EXT_CORPUS.lexiconEntries.length)}
+              >
+                展開全部 ({DB2_TAISHO_EXT_CORPUS.lexiconEntries.length} 條)
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {subMode === 'cbeta_tt' && (
         <div className="workbench-card">
           <h3 className="section-heading">
-            基準唐代密教經軌 (T18–T21) <code>&lt;cb:tt&gt;</code> 梵漢對音 ({CBETA_AUTH_RECORDS.length} 部)
+            基準漢譯經咒對勘（共 {CBETA_AUTH_RECORDS.length} 部，其中 {cbetaTtCount} 部含{' '}
+            <code>&lt;cb:tt&gt;</code> 悉曇梵漢對音）
           </h3>
           <div className="search-results-list">
             {CBETA_AUTH_RECORDS.map((rec) => (
@@ -449,8 +512,8 @@ export function FangshanTaishoInterlinearStudio() {
                 {rec.dharaniBlocks[0] && (
                   <div className="hit-snippet">
                     <div className="siddham-script">
-                      {iastToSiddham(rec.dharaniBlocks[0].iastReconstruction) ||
-                        rec.dharaniBlocks[0].siddhamUnicodeText}
+                      {rec.dharaniBlocks[0].siddhamUnicodeText ||
+                        iastToSiddham(rec.dharaniBlocks[0].iastReconstruction)}
                     </div>
                     <div>IAST: {rec.dharaniBlocks[0].iastReconstruction}</div>
                     <div>漢音: {rec.dharaniBlocks[0].chineseText}</div>
@@ -466,12 +529,16 @@ export function FangshanTaishoInterlinearStudio() {
         <div className="two-col-grid">
           <div className="workbench-card">
             <h3 className="section-heading">
-              大正新脩大藏經・密教部 (T18–T21 共 {TAISHO_MIKKYO_INDEX.length} 部經軌總目)
+              大正新脩大藏經・密教部 (T18–T21 顯示 {visibleTaishoMikkyo.length} /{' '}
+              {filteredTaishoMikkyo.length} 部 · 總目 {TAISHO_MIKKYO_INDEX.length} 部)
             </h3>
             <div className="search-controls">
               <select
                 value={taishoVolFilter}
-                onChange={(e) => setTaishoVolFilter(e.target.value)}
+                onChange={(e) => {
+                  setTaishoVolFilter(e.target.value);
+                  setTaishoLimit(80);
+                }}
                 className="select-input"
               >
                 <option value="ALL">全部冊別 (T18–T21)</option>
@@ -483,13 +550,16 @@ export function FangshanTaishoInterlinearStudio() {
               <input
                 type="text"
                 value={taishoQuery}
-                onChange={(e) => setTaishoQuery(e.target.value)}
+                onChange={(e) => {
+                  setTaishoQuery(e.target.value);
+                  setTaishoLimit(80);
+                }}
                 placeholder="搜尋經號、經名或譯者 (如 不空, T19n0944A, 大日經)..."
                 className="text-input"
               />
             </div>
             <div className="search-results-list">
-              {filteredTaishoMikkyo.map((work) => (
+              {visibleTaishoMikkyo.map((work) => (
                 <div key={work.xmlId} className="search-hit-item">
                   <div className="search-hit-header">
                     <span className="db-badge">{work.xmlId}</span>
@@ -500,13 +570,31 @@ export function FangshanTaishoInterlinearStudio() {
                     {work.byline} · {work.juans} 卷 · {work.categoryLabel}
                   </div>
                   <div className="hit-refs">
-                    <a href={work.rawXmlUrl} target="_blank" rel="noreferrer">
+                    <a href={work.rawXmlUrl} target="_blank" rel="noopener noreferrer">
                       CBETA TEI-P5 原文 XML ↗
                     </a>
                   </div>
                 </div>
               ))}
             </div>
+            {filteredTaishoMikkyo.length > taishoLimit && (
+              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => setTaishoLimit((n) => n + 100)}
+                >
+                  顯示更多 (+100)
+                </button>
+                <button
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => setTaishoLimit(filteredTaishoMikkyo.length)}
+                >
+                  展開全部 ({filteredTaishoMikkyo.length} 部)
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="workbench-card">

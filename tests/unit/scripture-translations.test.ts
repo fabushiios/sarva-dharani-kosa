@@ -758,7 +758,8 @@ describe('2. Pure Static Translation Database Client (scriptureTranslationServic
       expect(seenCalls).toHaveLength(1);
       expect(seenCalls[0].url).toBe('/hf-cdn/translations/manifest.json.gz');
       expect(seenCalls[0].url).not.toContain('?');
-      expect(seenCalls[0].init).toEqual({ cache: 'no-cache' });
+      expect(seenCalls[0].init).toMatchObject({ cache: 'no-cache' });
+      expect(seenCalls[0].init?.signal).toBeInstanceOf(AbortSignal);
 
       const store = buckets.get(TRANSLATIONS_CACHE_BUCKET)!;
       // Persisted manifest & active 1.1.0 shard MUST survive
@@ -3707,7 +3708,14 @@ describe('6. F17 Heirloom Reader Helpers, Unmarked Phonetics Parity, Search/Copy
         { idx: 3, kind: 't', originalText: '爾時世尊讚言', displayText: 'その時世尊は讃嘆された' },
       ],
     });
-    expect(copiedBilingual).toContain('【原文】安爾曼爾摩禰摩摩禰');
+    // Unmarked verbatim dhāraṇī (`kind === 't'` with identical original/display text + phonetics)
+    // is emitted once without redundant `【原文】`/`【日语】` duplication, followed by its phonetics
+    expect(copiedBilingual).toContain('安爾曼爾摩禰摩摩禰');
+    expect(copiedBilingual).not.toContain('【原文】安爾曼爾摩禰摩摩禰');
+    expect(copiedBilingual).not.toContain('【日语】安爾曼爾摩禰摩摩禰');
+    // Regular translated prose still renders full bilingual pair
+    expect(copiedBilingual).toContain('【原文】爾時世尊讚言');
+    expect(copiedBilingual).toContain('【日语】その時世尊は讃嘆された');
     expect(copiedBilingual).toContain('カタカナ音写: アニェー マニェー マネー ママネー');
     expect(copiedBilingual).toContain('Sanskrit IAST: anye manye mane mamane');
     expect(copiedBilingual).toContain('IPA: ɐn̪jeː mɐn̪jeː mɐn̪eː mɐmɐn̪eː');

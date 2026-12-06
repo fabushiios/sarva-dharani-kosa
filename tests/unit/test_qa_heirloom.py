@@ -2846,13 +2846,14 @@ class TestIteration2HardeningAndContract2BParity:
         d_m["paragraphs"][2][1] = "This great dhāraṇī of the mother is the heart seal of all Tathāgatas and extinguishes every karmic obscuration."
         assert any("DOCTRINAL_MATRIKA_MISTRANSLATION_AT_2" in e for e in qa.verify_single_translation(d_m, src_mat, "en", "T08n0251", "T")["hardErrors"])
 
-        # Persian letters `چ`/`ژ`/`گ`/`ڤ`/`پ` in Arabic trigger warning
+        # Persian letters `چ`/`ژ`/`گ`/`ڤ`/`پ` in Arabic trigger HARD FAIL (without duplicate soft warning)
         src = _make_src()
         for p_ch in ("چ", "ژ", "گ", "ڤ", "پ"):
             d_ar = _golden_doc("ar")
             d_ar["paragraphs"][2][1] += f" {p_ch}"
             res_ar = qa.verify_single_translation(d_ar, src, "ar", "T08n0251", "T")
-            assert any("AR_PERSIAN_URDU_CHAR_AT_2" in w for w in res_ar["warnings"])
+            assert any("AR_PERSIAN_URDU_CHAR_AT_2" in e for e in res_ar["hardErrors"])
+            assert not any("AR_PERSIAN_URDU_CHAR_AT_2" in w for w in res_ar["warnings"])
 
     def test_item17_confusable_languages_cross_latin_switches_and_padded_en_ru_ne(self) -> None:
         src = _make_src()
@@ -3264,5 +3265,139 @@ class TestIteration3HardeningAndZeroFalsePositives:
             with pytest.raises(SystemExit) as exc_info:
                 qa.parse_args(["--translations-dir", ".", "--min-score", bad_ms])
             assert exc_info.value.code == 2
+
+
+class TestAuditPhase2ARegressions:
+    def test_sanskrit_grammar_drift_hard_fails_hi_and_ne(self) -> None:
+        src = _make_src()
+        skt_para = (
+            "यतः न किमपि ग्राह्यम् अस्ति, अतः बोधिसत्त्वः प्रज्ञापारमितायाः आश्रयेण मनसि न किमपि आवरणं धारयति; "
+            "यतः आवरणं नास्ति, अतः भयं न विद्यते, त्रिलोककालानां बुद्धाः अनुत्तरां संबोधिं प्राप्तवन्तः।"
+        )
+        for lg in ("hi", "ne"):
+            doc = _golden_doc(lg)
+            doc["paragraphs"][2][1] = skt_para
+            res = qa.verify_single_translation(doc, src, lg, "T08n0251", "T")
+            assert res["status"] == "FAIL", f"{lg} Sanskrit drift should FAIL: {res}"
+            assert any(
+                "PARA_LANG_SWITCH_AT_2" in e or f"{lg.upper()}_SANSKRIT_DRIFT" in e
+                for e in res["hardErrors"]
+            ), res["hardErrors"]
+            # Clean golden doc must still pass 100%
+            res_ok = qa.verify_single_translation(_golden_doc(lg), src, lg, "T08n0251", "T")
+            assert res_ok["status"] == "PASS" and res_ok["hardErrors"] == [], res_ok
+
+    def test_dutch_singular_abrahamic_regex_catches_ziel_engel_kerk(self) -> None:
+        src = _make_src()
+        for word in ("ziel", "engel", "kerk", "zielen", "engelen", "kerken"):
+            doc = _golden_doc("nl")
+            doc["paragraphs"][2][1] += f" De zuivere {word} bereikt verlichting."
+            res = qa.verify_single_translation(doc, src, "nl", "T08n0251", "T")
+            assert any("ABRAHAMIC_TERM_AT_2" in w for w in res["warnings"]), (word, res)
+
+    def test_canonical_buddhist_numeral_parity_guard(self) -> None:
+        # 42 reversed to 24 in de/nl, 40 in my, 84 in si
+        src42 = _make_src(title="四十二章經")
+        for lg, bad_title in (
+            ("de", "Sūtra der vierundzwanzig Kapitel"),
+            ("nl", "De Soetra in vierentwintig hoofdstukken"),
+            ("my", "အပိုဒ်လေးဆယ်ပါသော သုတ်တော်"),
+            ("si", "සතරස්සීති අංගික සූත්‍රය"),
+            ("ne", "चत्वारिंशत्यधिक-अध्याय-सूत्र"),
+        ):
+            d = _golden_doc(lg)
+            d["title"] = bad_title
+            res = qa.verify_single_translation(d, src42, lg, "T08n0251", "T")
+            assert any("NUMERAL_PARITY_ERROR_IN_TITLE" in e for e in res["hardErrors"]), (lg, res)
+
+        # 108 -> 180 in it/nl/ar; 1080 -> 1800 in es; 1250 -> 1271/100250 in ne/si
+        src108 = _make_src(
+            paragraphs=DEFAULT_SRC_PARAGRAPHS[:2]
+            + [["t", "以是真言加持土沙一百八遍，復於病者前每日高聲誦此真言一千八十遍，與大比丘眾千二百五十人俱。"]]
+            + DEFAULT_SRC_PARAGRAPHS[3:]
+        )
+        for lg, bad_snippet in (
+            ("it", " consacrare la sabbia centottanta volte."),
+            ("nl", " men dient dit honderdtachtigmaal te reciteren."),
+            ("es", " recitar este mantra mil ochocientas veces diariamente."),
+            ("ar", " بمعدل مائة وثمانين مرة يومياً."),
+            ("ne", " बारहसय एकसप्तति भिक्षुहरूसँग।"),
+            ("si", " එක්ලක්ෂ දෙසිය පනහක් භික්ෂූන් සමඟ."),
+        ):
+            d = _golden_doc(lg)
+            d["paragraphs"][2][1] += bad_snippet
+            res = qa.verify_single_translation(d, src108, lg, "T08n0251", "T")
+            assert any("NUMERAL_PARITY_ERROR_AT_2" in e for e in res["hardErrors"]), (lg, res)
+
+    def test_brahmic_invalid_combining_sequences_and_nfd_sinhala_positive_control(self) -> None:
+        src = _make_src()
+        # Visual-order Sinhala `ඇසූෙමි` -> HARD FAIL, while valid decomposed `විඳින්නොක්` -> PASS!
+        d_si_bad = _golden_doc("si")
+        d_si_bad["paragraphs"][2][1] = "එසේ ඇසූෙමි: " + d_si_bad["paragraphs"][2][1]
+        assert any(
+            "INVALID_BRAHMIC_SEQ_AT_2" in e
+            for e in qa.verify_single_translation(d_si_bad, src, "si", "T08n0251", "T")["hardErrors"]
+        )
+        d_si_ok = _golden_doc("si")
+        d_si_ok["paragraphs"][2][1] = "විඳින්නොක් " + d_si_ok["paragraphs"][2][1]
+        assert not any(
+            "INVALID_BRAHMIC_SEQ" in e
+            for e in qa.verify_single_translation(d_si_ok, src, "si", "T08n0251", "T")["hardErrors"]
+        )
+        # Valid Khmer Unicode §16.4 COENG + independent vowel `មាត្ឫកា` (U+17D2+U+17AB) -> PASS!
+        d_km_ok = _golden_doc("km")
+        d_km_ok["paragraphs"][2][1] = "មាត្ឫកា " + d_km_ok["paragraphs"][2][1]
+        assert not any(
+            "INVALID_BRAHMIC_SEQ" in e
+            for e in qa.verify_single_translation(d_km_ok, src, "km", "T08n0251", "T")["hardErrors"]
+        )
+        # Khmer dangling coeng before dependent vowels (U+17BC `ស្ូត្រ`, U+17BB `មន្ុ`), Devanagari double matra, Burmese dangling virama, Tibetan orphan subjoined
+        for lg, bad_frag in (
+            ("km", " ប្រសិនបើស្ូត្រធារណី"),
+            ("km", " មន្ុស្សទាំងឡាយ"),
+            ("hi", " मृत्युानन्तरं यह सूत्र धारण करता है।"),
+            ("ne", " परीिक्रमा गर्नुभयो।"),
+            ("my", " ဓမ္\u1039 ဗုဒ္ဓ"),
+            ("bo", " བོད \u0fb7"),
+        ):
+            d = _golden_doc(lg)
+            d["paragraphs"][2][1] += bad_frag
+            res = qa.verify_single_translation(d, src, lg, "T08n0251", "T")
+            assert any("INVALID_BRAHMIC_SEQ_AT_2" in e for e in res["hardErrors"]), (lg, res)
+
+    def test_meta_duplicate_tokens_burmese_meta_leak_and_short_zh_trad_and_double_quotes(self) -> None:
+        src = _make_src()
+        # Stuttered title/byline & Burmese prompt meta-leak
+        d_si = _golden_doc("si")
+        d_si["byline"] = "තං රාජ්‍ය යුගයේදී දේවපාල දේවපාල විසින් පරිවර්තනය"
+        assert any("META_DUPLICATE_TOKEN_IN_BYLINE" in e for e in qa.verify_single_translation(d_si, src, "si", "T08n0251", "T")["hardErrors"])
+
+        d_my = _golden_doc("my")
+        d_my["byline"] = "ထန်မင်းဆက် ဓမ္မသေန ဘာသာပြန်ဆိုသည့် ကျမ်းခေါင်းစဉ်"
+        assert any("PROMPT_META_LEAK_IN_BYLINE" in e for e in qa.verify_single_translation(d_my, src, "my", "T08n0251", "T")["hardErrors"])
+
+        d_my2 = _golden_doc("my")
+        d_my2["title"] = "အမောဃပါသအမောဃပါသဝေရောစန"
+        assert any("META_DUPLICATE_TOKEN_IN_TITLE" in e for e in qa.verify_single_translation(d_my2, src, "my", "T08n0251", "T")["hardErrors"])
+
+        # All 18 languageCatalog.ts CBETA overrides are in TRADITIONAL_ONLY_CHARS
+        cbeta_18 = set("婬勅勑瑠菓竝挍陁懴襍癈粧燄敍尠嬾皷詶")
+        assert cbeta_18.issubset(qa.TRADITIONAL_ONLY_CHARS)
+
+        # Short zh-modern heading & short para (<25 chars) with Traditional chars now HARD FAIL
+        d_zh = _golden_doc("zh-modern")
+        d_zh["paragraphs"][1][1] = "御製佛頂尊勝總持經呪序"
+        res_h = qa.verify_single_translation(d_zh, src, "zh-modern", "T08n0251", "T")
+        assert any("EXCESSIVE_TRADITIONAL_RESIDUE_AT_1" in e for e in res_h["hardErrors"]), res_h
+
+        # Straight ASCII double quotes wrapping Chinese warn in zh-modern
+        d_zh_q = _golden_doc("zh-modern")
+        d_zh_q["paragraphs"][2][1] = '佛陀告诉舍利子："五蕴本质上都是空性，所有痛苦与灾厄都会彻底消除。"'
+        res_q = qa.verify_single_translation(d_zh_q, src, "zh-modern", "T08n0251", "T")
+        assert any("ZH_STRAIGHT_DOUBLE_QUOTE_AT_2" in w for w in res_q["warnings"]), res_q
+
+        # 4-char CJK source refrain (`佛天之地`) suppresses soft seam-duplication FP
+        assert qa._source_has_local_repeat("妄念升天入佛天之地。夫佛天之地未嘗渺茫。", 10, window=50, seed_len=4, max_gap=80) is True
+
 
 

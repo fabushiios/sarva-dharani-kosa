@@ -107,22 +107,22 @@ const TANG_PHRASE_IAST_LIST: Array<[RegExp, string]> = [
 ];
 
 const TANG_CHAR_IAST_MAP: Record<string, string> = {
-  唵: 'oṃ', 嗡: 'oṃ', '𑖼': 'oṃ', 吽: 'hūṃ', '𤚥': 'hūṃ', 紇哩: 'hrīḥ',
+  唵: 'oṃ', 嗡: 'oṃ', 吽: 'hūṃ', '𤚥': 'hūṃ', 紇哩: 'hrīḥ', 室哩: 'śrī',
   阿: 'a', 噁: 'aḥ', 伊: 'i', 揖: 'i', 烏: 'u', 鄔: 'u', 翳: 'e', 噎: 'e', 污: 'o', 奧: 'au',
-  迦: 'ka', 佉: 'kha', 伽: 'ga', 誐: 'ga', 具: 'gha', 仰: 'ṅa',
+  迦: 'ka', 佉: 'kha', 伽: 'ga', 誐: 'ga', 具: 'gu', 仰: 'ṅa',
   遮: 'ca', 左: 'ca', 車: 'cha', 磋: 'cha', 闍: 'ja', 惹: 'ja', 社: 'jha', 若: 'ña', 孃: 'ña',
-  吒: 'ṭa', 侘: 'ṭha', 拏: 'ḍa', 茶: 'ḍa', 荼: 'ḍha', 喃: 'naṃ', 尼: 'ṇi', 曩: 'na',
-  多: 'ta', 怛: 'ta', 哆: 'ta', 他: 'tha', 陀: 'da', 娜: 'da', 馱: 'dha', 駄: 'dha', 達: 'dha', 那: 'na', 難: 'nan',
-  波: 'pa', 跛: 'pa', 鉢: 'pa', 頗: 'pha', 婆: 'ba', 麼: 'ma', 摩: 'ma', 莽: 'ma', 滿: 'man', 漫: 'man',
+  吒: 'ṭa', 侘: 'ṭha', 拏: 'ṇa', 茶: 'ḍa', 荼: 'ḍha', 喃: 'naṃ', 尼: 'ni', 曩: 'na',
+  多: 'ta', 怛: 'ta', 哆: 'ta', 他: 'tha', 陀: 'da', 娜: 'da', 馱: 'dha', 駄: 'dha', 達: 'da', 那: 'na', 難: 'nan',
+  波: 'pa', 跛: 'pa', 鉢: 'pa', 頗: 'pha', 婆: 'bha', 麼: 'ma', 摩: 'ma', 莽: 'ma', 滿: 'man', 漫: 'man',
   耶: 'ya', 也: 'ya', 夜: 'yā', 囉: 'ra', 羅: 'ra', 攞: 'la', 邏: 'la', 唎: 'ri', 哩: 'ri', 盧: 'lo', 路: 'lo', 嚕: 'ru',
-  嚩: 'va', 和: 'va', 伐: 'va', 奢: 'śa', 捨: 'śa', 設: 'śa', 爍: 'śva', 濕: 'ś', 室: 'śri',
+  嚩: 'va', 和: 'va', 伐: 'va', 奢: 'śa', 捨: 'śa', 設: 'śa', 爍: 'śva', 濕: 'ś', 室: 'śi',
   沙: 'ṣa', 灑: 'ṣa', 娑: 'sa', 薩: 'sa', 蘇: 'su', 素: 'su', 悉: 'si', 訶: 'ha', 賀: 'hā', 喝: 'ha', 醯: 'he', 虎: 'hu', 呼: 'hu',
   叉: 'kṣa', 乞: 'k', 羯: 'ka', 羯磨: 'karma', 地: 'dhi', 提: 'dhi', 帝: 'te', 底: 'ti', 覩: 'tu', 都: 'tu', 度: 'du',
   菩: 'bo', 冒: 'bo', 勃: 'bu', 佛: 'bud', 沒: 'bud', 埵: 'tva', 跢: 'tā', 怛嚩: 'tva',
   枳: 'ki', 吉: 'ki', 雞: 'ke', 計: 'ke', 俱: 'ku', 鳩: 'ku',
   毘: 'vi', 毗: 'vi', 微: 'vi', 尾: 'vi', 吠: 'vai', 毘藥: 'bhyaḥ',
   三: 'saṃ', 僧: 'saṃ', 糝: 'saṃ', 散: 'san', 珊: 'san',
-  摩尼: 'maṇi', 寶: 'ratna', 蓮: 'padma', 心: 'hṛdaya',
+  摩尼: 'maṇi',
 };
 
 /**
@@ -164,10 +164,10 @@ export function reconstructIastFromChineseTranslit(zhClause: string): string {
     }
     if (TANG_CHAR_IAST_MAP[ch]) {
       outTokens.push(TANG_CHAR_IAST_MAP[ch]);
-    } else if (/[\u4E00-\u9FFF]/.test(ch)) {
-      outTokens.push('a');
     }
-    i++;
+    // Skip unmapped characters instead of fabricating bogus 'a' tokens; handle surrogate pairs cleanly
+    const cp = working.codePointAt(i);
+    i += cp !== undefined && cp > 0xffff ? 2 : 1;
   }
 
   const joined = outTokens.join(' ').replace(/\s+/g, ' ').trim();
@@ -227,6 +227,40 @@ function splitCbetaDharaniBlockClauses(cleanWithClauseBreaks: string): string[] 
   return balanced.length > 0 ? balanced : [single];
 }
 
+const CBETA_XML_FETCH_TIMEOUT_MS = 15_000;
+
+async function fetchCbetaXmlTextWithFallback(rawXmlUrl: string): Promise<string> {
+  const candidates = /^https?:\/\//i.test(rawXmlUrl)
+    ? [rawXmlUrl, `/source-proxy/?url=${encodeURIComponent(rawXmlUrl)}`]
+    : [rawXmlUrl];
+  let lastStatus = 0;
+  let lastErr: unknown = null;
+  for (const url of candidates) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), CBETA_XML_FETCH_TIMEOUT_MS) : null;
+    try {
+      const res = await fetch(url, { signal: ctrl?.signal });
+      if (!res.ok) {
+        lastStatus = res.status;
+        continue;
+      }
+      const text = await res.text();
+      if (!text || /^\s*<!doctype\s+html/i.test(text)) {
+        continue;
+      }
+      return text;
+    } catch (err) {
+      lastErr = err;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+  if (lastStatus) {
+    throw new Error(`无法拉取 CBETA 原典 XML (${lastStatus})`);
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('无法拉取 CBETA 原典 XML');
+}
+
 export async function fetchAndParseCbetaXmlLive(
   id: string,
   vol: string,
@@ -235,11 +269,8 @@ export async function fetchAndParseCbetaXmlLive(
   const cached = getLiveCache(id);
   if (cached) return cached;
 
-  const res = await fetch(rawXmlUrl);
-  if (!res.ok) {
-    throw new Error(`无法拉取 CBETA 原典 XML (${res.status}): ${id}`);
-  }
-  const parsed = parseCbetaXml(id, vol, await res.text(), rawXmlUrl);
+  const xmlText = await fetchCbetaXmlTextWithFallback(rawXmlUrl);
+  const parsed = parseCbetaXml(id, vol, xmlText, rawXmlUrl);
   setLiveCache(id, parsed);
   return parsed;
 }

@@ -93,10 +93,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    (SPACE_DIR / "requirements.txt").write_text(REQUIREMENTS_TXT, encoding="utf-8")
-    (SPACE_DIR / "README.md").write_text(SPACE_README_MD, encoding="utf-8")
-
     if args.write_local_only:
+        (SPACE_DIR / "requirements.txt").write_text(REQUIREMENTS_TXT, encoding="utf-8")
+        (SPACE_DIR / "README.md").write_text(SPACE_README_MD, encoding="utf-8")
         print(f"Generated local README.md and requirements.txt in {SPACE_DIR}")
         return
 

@@ -264,6 +264,7 @@ export const ScriptureLanguageSwitcher: React.FC<ScriptureLanguageSwitcherProps>
       return;
     }
     if (e.key === 'Enter') {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       const targetMeta = filteredLanguages[activeIndex];
       if (targetMeta && (isSearchFocused || (e.target as HTMLElement | null)?.getAttribute('role') === 'option')) {
         e.preventDefault();

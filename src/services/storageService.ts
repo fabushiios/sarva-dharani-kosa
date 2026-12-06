@@ -35,66 +35,102 @@ export const DEFAULT_DISPLAY_LAYERS: DisplayLayerSettings = {
   showProsodyMeter: true
 };
 
+const DEFAULT_FAVORITES = ['nilakantha-dharani', 'usnisavijaya-dharani', 'prajnaparamita-hrdaya-sutra'];
+
+function getLocalStorageSafe(): Storage | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function loadFavorites(): string[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return ['nilakantha-dharani', 'usnisavijaya-dharani', 'prajnaparamita-hrdaya-sutra'];
+  const storage = getLocalStorageSafe();
+  if (!storage) {
+    return [...DEFAULT_FAVORITES];
   }
   try {
-    const raw = window.localStorage.getItem(FAVORITES_KEY);
-    return raw
-      ? JSON.parse(raw)
-      : ['nilakantha-dharani', 'usnisavijaya-dharani', 'prajnaparamita-hrdaya-sutra'];
+    const raw = storage.getItem(FAVORITES_KEY);
+    if (!raw) return [...DEFAULT_FAVORITES];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_FAVORITES];
+    return parsed.filter((id): id is string => typeof id === 'string');
   } catch {
-    return ['nilakantha-dharani', 'usnisavijaya-dharani', 'prajnaparamita-hrdaya-sutra'];
+    return [...DEFAULT_FAVORITES];
   }
 }
 
 export function saveFavorites(ids: string[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  const storage = getLocalStorageSafe();
+  if (!storage) return;
   try {
-    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
+    storage.setItem(FAVORITES_KEY, JSON.stringify(ids));
   } catch {
     // ignore storage errors
   }
 }
 
 export function loadDisplayLayers(): DisplayLayerSettings {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return DEFAULT_DISPLAY_LAYERS;
+  const storage = getLocalStorageSafe();
+  if (!storage) {
+    return { ...DEFAULT_DISPLAY_LAYERS };
   }
   try {
-    const raw = window.localStorage.getItem(LAYERS_KEY);
-    return raw ? { ...DEFAULT_DISPLAY_LAYERS, ...JSON.parse(raw) } : DEFAULT_DISPLAY_LAYERS;
+    const raw = storage.getItem(LAYERS_KEY);
+    if (!raw) return { ...DEFAULT_DISPLAY_LAYERS };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_DISPLAY_LAYERS };
+    }
+    const obj = parsed as Record<string, unknown>;
+    const merged: DisplayLayerSettings = { ...DEFAULT_DISPLAY_LAYERS };
+    for (const key of Object.keys(DEFAULT_DISPLAY_LAYERS) as Array<keyof DisplayLayerSettings>) {
+      if (typeof obj[key] === 'boolean') {
+        merged[key] = obj[key] as boolean;
+      }
+    }
+    return merged;
   } catch {
-    return DEFAULT_DISPLAY_LAYERS;
+    return { ...DEFAULT_DISPLAY_LAYERS };
   }
 }
 
 export function saveDisplayLayers(layers: DisplayLayerSettings): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  const storage = getLocalStorageSafe();
+  if (!storage) return;
   try {
-    window.localStorage.setItem(LAYERS_KEY, JSON.stringify(layers));
+    storage.setItem(LAYERS_KEY, JSON.stringify(layers));
   } catch {
     // ignore
   }
 }
 
 export function loadCustomDharanis(): DharaniItem[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  const storage = getLocalStorageSafe();
+  if (!storage) {
     return [];
   }
   try {
-    const raw = window.localStorage.getItem(CUSTOM_DHARANIS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = storage.getItem(CUSTOM_DHARANIS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is DharaniItem =>
+        Boolean(item && typeof item === 'object' && !Array.isArray(item) && typeof (item as DharaniItem).id === 'string')
+    );
   } catch {
     return [];
   }
 }
 
 export function saveCustomDharanis(entries: DharaniItem[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  const storage = getLocalStorageSafe();
+  if (!storage) return;
   try {
-    window.localStorage.setItem(CUSTOM_DHARANIS_KEY, JSON.stringify(entries));
+    storage.setItem(CUSTOM_DHARANIS_KEY, JSON.stringify(entries));
   } catch {
     // ignore
   }

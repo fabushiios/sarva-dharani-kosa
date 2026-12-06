@@ -54,12 +54,21 @@ const BOILERPLATE_RE =
   /\b(?:Based on|Input by|COPYRIGHT|Creative Commons|Final Rubric|Subject\(s\):|miniature|This text has been|All rights reserved|Permanent link)\b|https?:\/\/|\bfunction\s*\(|\$\(\s*["']/i;
 const GENERIC_FALLBACK_RE =
   /sarva-tathāgata-hṛdaya-dhāraṇī svāhā|munimuni mahāmuni śākyamuni|oṃ namo bhagavate svāhā/i;
-const TIBETAN_EWTS_LEAK_RE = /\bye\s+ṅharmā\b|\bsarba|\bbidyā|\bbadzra|\boM\b|hU~M/;
+const TIBETAN_EWTS_LEAK_RE = /(?<![\p{L}\p{M}])(?:ye\s+ṅharmā|sarba|bidyā|badzra|oM)(?![\p{L}\p{M}])|hU~M/u;
 const YAHKSA_ARTIFACT_RE = /yaḥkṣa/i;
 const PUA_RE = /[\uE000-\uF8FF]|[\u{F0000}-\u{10FFFF}]/u;
 const BMP_COMPAT_RE = /[\uF900-\uFAFF]/;
 const LONE_SURROGATE_RE =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function safeEncodeUrl(url: string): string {
+  if (!url || !/[^\x20-\x7E]/.test(url)) return url;
+  try {
+    return encodeURI(url);
+  } catch {
+    return url;
+  }
+}
 
 function cleanSafeStr(raw: string | undefined): string {
   if (!raw) return '';
@@ -85,7 +94,9 @@ function isStrictVerifiedSanskritIast(raw: string): string {
     .replace(/\u02B0/g, 'h')
     .replace(/ṁ/g, 'ṃ')
     .replace(/Ṁ/g, 'Ṃ')
-    .replace(/\b[A-ZĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ]{2,}\b/g, (t) => t.toLowerCase())
+    .replace(/ṃṃ+/g, 'ṃ')
+    .replace(/ḥḥ+/g, 'ḥ')
+    .replace(/(?<![\p{L}\p{M}])[A-ZĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ]{2,}(?![\p{L}\p{M}])/gu, (t) => t.toLowerCase())
     .replace(/\s+/g, ' ')
     .trim();
   if (!s || s.length < 3) return '';
@@ -884,8 +895,8 @@ const DB21_ENTRIES: DharaniEntry[] = DB21_GANDHARI_CORPUS.records.map((rec) => (
     sourceType: 'GLOBAL-12DB',
     databaseId: 'db21_gandhari',
     databaseBadgeZh: `DB21 · 犍陀罗 ${rec.catalogId}`,
-    gretilRawUrl: rec.viewerUrl,
-    cbetaOnlineUrl: rec.catalogUrl,
+    gretilRawUrl: safeEncodeUrl(rec.viewerUrl),
+    cbetaOnlineUrl: safeEncodeUrl(rec.catalogUrl),
     editionCitation: cleanSafeStr(
       `Gandhari.org (Baums & Glass), ${rec.catalogId} (txtID=${rec.txtID}, ednID=${rec.ednID}; ${rec.sourceCitation})`
     ),

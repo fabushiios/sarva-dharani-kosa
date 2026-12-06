@@ -109,9 +109,10 @@ function sanitizeIdPart(raw: string): string {
 }
 
 function inferBijaIast(iast: string): string {
-  if (/\bhūṃ\b/i.test(iast)) return 'hūṃ';
-  if (/\bhrīḥ\b/i.test(iast)) return 'hrīḥ';
-  if (/\boṃ\b/i.test(iast)) return 'oṃ';
+  if (/(?<![\p{L}\p{M}])hūṃ(?![\p{L}\p{M}])/iu.test(iast)) return 'hūṃ';
+  if (/(?<![\p{L}\p{M}])hrīḥ(?![\p{L}\p{M}])/iu.test(iast)) return 'hrīḥ';
+  if (/(?<![\p{L}\p{M}])vaṃ(?![\p{L}\p{M}])/iu.test(iast)) return 'vaṃ';
+  if (/(?<![\p{L}\p{M}])oṃ(?![\p{L}\p{M}])/iu.test(iast)) return 'oṃ';
   return 'oṃ';
 }
 
@@ -294,14 +295,14 @@ function createTier5TibetanLazyVerse(params: {
 function normalizeDb26TibetanDerivedIast(rawIast: string): string {
   if (!rawIast) return rawIast;
   return rawIast
-    .replace(/\bha\s+bya\s+ka\s+bya\s+ba\s+ha\s+nā\s+ya\b/gi, 'havya kavya vāhanāya')
-    .replace(/\bā\s+dī\s+bya\b/gi, 'ādivya')
-    .replace(/\bde\s+byā\b/gi, 'devyā')
-    .replace(/\bdi\s+byā\b/gi, 'divyā')
-    .replace(/\bā\s+bi\s+śa\b/gi, 'āviśa')
-    .replace(/\bbi\s+śā\b/gi, 'viśā')
-    .replace(/\bbi\s+śa\b/gi, 'viśa')
-    .replace(/\bpra\s+ba\s+ra\b/gi, 'pravara')
+    .replace(/(?<![\p{L}\p{M}])ha\s+bya\s+ka\s+bya\s+ba\s+ha\s+nā\s+ya(?![\p{L}\p{M}])/giu, 'havya kavya vāhanāya')
+    .replace(/(?<![\p{L}\p{M}])ā\s+dī\s+bya(?![\p{L}\p{M}])/giu, 'ādivya')
+    .replace(/(?<![\p{L}\p{M}])de\s+byā(?![\p{L}\p{M}])/giu, 'devyā')
+    .replace(/(?<![\p{L}\p{M}])di\s+byā(?![\p{L}\p{M}])/giu, 'divyā')
+    .replace(/(?<![\p{L}\p{M}])ā\s+bi\s+śa(?![\p{L}\p{M}])/giu, 'āviśa')
+    .replace(/(?<![\p{L}\p{M}])bi\s+śā(?![\p{L}\p{M}])/giu, 'viśā')
+    .replace(/(?<![\p{L}\p{M}])bi\s+śa(?![\p{L}\p{M}])/giu, 'viśa')
+    .replace(/(?<![\p{L}\p{M}])pra\s+ba\s+ra(?![\p{L}\p{M}])/giu, 'pravara')
     .replace(/badzra|bajr/gi, 'vajr')
     .replace(/sarba/gi, 'sarva')
     .replace(/khakhkh/gi, 'khakh')
@@ -312,8 +313,11 @@ function normalizeDb26TibetanDerivedIast(rawIast: string): string {
 
 function adaptDb26TengyurWork(rec: Db26TengyurWorkRecord): DharaniEntry {
   const tohNum = rec.id.replace(/^D/, '');
+  const isKangyur = rec.section === 'kangyur-toh1108';
+  const canonLabelZh = isKangyur ? '德格甘珠尔' : '德格丹珠尔';
+  const canonLabelEn = isKangyur ? 'Derge Kangyur' : 'Derge Tengyur';
   const sectionLabelZh =
-    rec.section === 'kangyur-toh1108'
+    isKangyur
       ? '甘珠尔吉祥赞 (Toh 1108)'
       : rec.section === 'tengyur-stotra'
         ? '丹珠尔赞颂部 (བསྟོད་ཚོགས།)'
@@ -333,7 +337,7 @@ function adaptDb26TengyurWork(rec: Db26TengyurWorkRecord): DharaniEntry {
             index: idx + 1,
             iast: normalizeDb26TibetanDerivedIast(m.iast),
             diplomaticOriginal: m.tibetan,
-            tangNoteZh: `德格丹珠尔 Toh ${tohNum} (${rec.id}) 第 ${rec.volStart} 函藏文转写梵咒原貌`,
+            tangNoteZh: `${canonLabelZh} Toh ${tohNum} (${rec.id}) 第 ${rec.volStart} 函藏文转写梵咒原貌`,
             fieldSources: {
               iast: 'derived-reference',
               siddham: 'derived-reference',
@@ -359,17 +363,17 @@ function adaptDb26TengyurWork(rec: Db26TengyurWorkRecord): DharaniEntry {
 
   return {
     id: `db26-tengyur-${rec.id}`,
-    titleZh: sanitizeCleanText(`【DB26·德格丹珠尔 ${rec.id}】${primaryTitleLabel}`),
+    titleZh: sanitizeCleanText(`【DB26·${canonLabelZh} ${rec.id}】${primaryTitleLabel}`),
     titleSanskritIast: sanitizeCleanText(rec.titleSanskritIast || rec.titleWylie || `Derge ${rec.id}`),
     titleEnglish: sanitizeCleanText(
-      `Derge Tengyur Toh ${tohNum} (${rec.id}) — ${rec.titleSanskritIast || rec.titleWylie || sectionLabelZh}`
+      `${canonLabelEn} Toh ${tohNum} (${rec.id}) — ${rec.titleSanskritIast || rec.titleWylie || sectionLabelZh}`
     ),
     categoryId: 'global-12db-canon',
     taishoNo: `Toh ${tohNum} / ${rec.id}`,
     translatorZh: sanitizeCleanText(
       rec.translatorEwts
         ? `德格版 · BDRC/Esukhia · 译师: ${rec.translatorEwts}`
-        : '德格版丹珠尔 · BDRC / Esukhia / tibetan-corpus (CC0)'
+        : `${canonLabelZh} · BDRC / Esukhia / tibetan-corpus (CC0)`
     ),
     sutraSourceZh: sanitizeCleanText(
       `${sectionLabelZh} · 第 ${rec.volStart} 函 (${rec.letter || 'derge'}) · ${rec.titleTib || rec.id}`
@@ -631,8 +635,8 @@ function adaptDb27OtdoWitness(rec: OtdoWitnessRecord): DharaniEntry {
       sourceType: 'GLOBAL-12DB',
       databaseId: 'db27_otdo_dunhuang',
       databaseBadgeZh: 'DB27 · OTDO 敦煌古藏文写本与 IIIF 库',
-      cbetaOnlineUrl: rec.iiifViewerUrl || rec.latinUrl,
-      gretilRawUrl: rec.iiifManifestUrl || rec.iiifExternalUrl || rec.tibetanUrl,
+      cbetaOnlineUrl: (rec.iiifViewerUrl || rec.latinUrl).replace(/'/g, '%27'),
+      gretilRawUrl: (rec.iiifManifestUrl || rec.iiifExternalUrl || rec.tibetanUrl).replace(/'/g, '%27'),
       editionCitation: sanitizeCleanText(
         `Old Tibetan Documents Online (OTDO, ILCAA, Tokyo University of Foreign Studies), MS ${rec.id} (${rec.latinUrl})${rec.iiifManifestUrl ? `; BnF Gallica IIIF ${rec.iiifManifestUrl}` : rec.iiifExternalUrl ? `; BL IDP IIIF ${rec.iiifExternalUrl}` : ''}.`
       ),

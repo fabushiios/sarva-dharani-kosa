@@ -10,12 +10,7 @@ import type {
   AudioEngineMode,
   SanskritVoiceGender,
 } from '../../services/audio/sanskritAudioEngine';
-import {
-  iastToDevanagari,
-  iastToSiddham,
-} from '../sanskrit/transliterator';
-import { analyzeSanskritProsody } from '../sanskrit/prosody';
-import { enrichSyllablesWithPhonetics } from '../sanskrit/phoneticMapper';
+import { generateVerseChinesePhonetics } from '../sanskrit/phoneticMapper';
 
 export interface ShareDeepLinkPayload {
   entryId: string;
@@ -44,6 +39,10 @@ export function getDefaultShareBaseUrl(): string {
   if (typeof window === 'undefined') {
     return OFFICIAL_SITE_BASE_URL;
   }
+  const proto = window.location?.protocol;
+  if (proto !== 'http:' && proto !== 'https:') {
+    return OFFICIAL_SITE_BASE_URL;
+  }
   return `${window.location.origin}${window.location.pathname}`;
 }
 
@@ -53,6 +52,18 @@ const utf8ByteLength = (str: string): number => new TextEncoder().encode(str).le
 
 function sliceCodePoints(str: string, maxCp: number): string {
   return Array.from(str).slice(0, Math.max(0, maxCp)).join('');
+}
+
+function parseSafeHttpBaseUrl(rawBase: string): URL {
+  try {
+    const candidate = new URL(rawBase);
+    if (candidate.protocol === 'http:' || candidate.protocol === 'https:') {
+      return candidate;
+    }
+  } catch {
+    // Fall through to safe default base URL
+  }
+  return new URL(getDefaultShareBaseUrl());
 }
 
 export interface ShareUrlBuildParams {
@@ -74,12 +85,7 @@ export interface ShareUrlFitResult {
 
 export function analyzeCustomShareUrlFit(params: ShareUrlBuildParams): ShareUrlFitResult {
   const rawBase = (params.baseUrl || getDefaultShareBaseUrl()).trim();
-  let urlObj: URL;
-  try {
-    urlObj = new URL(rawBase);
-  } catch {
-    urlObj = new URL(getDefaultShareBaseUrl());
-  }
+  const urlObj = parseSafeHttpBaseUrl(rawBase);
 
   // Clear stale share parameters before encoding
   urlObj.searchParams.delete('dharani');
@@ -119,11 +125,12 @@ export function analyzeCustomShareUrlFit(params: ShareUrlBuildParams): ShareUrlF
 
   // If sharing a local user-compiled custom mantra, embed compact IAST strictly within the
   // UTF-8 QR byte budget so scanning on another device always works without overflowing QR capacity.
+  // Use `\n` between verses so internal single daṇḍas (`|`) never split a verse on decode.
   if (params.entry.categoryId === 'custom' && params.entry.verses.length > 0) {
     const joinedIast = params.entry.verses
       .map((v) => v.iast.trim())
       .filter(Boolean)
-      .join(' | ');
+      .join('\n');
     if (joinedIast.length > 0) {
       urlObj.searchParams.set('ci', joinedIast);
       if (utf8ByteLength(urlObj.toString()) <= MAX_QR_SHARE_URL_BYTES) {
@@ -209,28 +216,44 @@ export function synthesizeEntryFromCustomDeepLink(
 ): DharaniEntry | null {
   if (!payload.customIast) return null;
 
-  const rawLines = payload.customIast
-    .split(/\s*\|\s*(?=[a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ])/g)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  // Prefer unambiguous newline-delimited verses (new links), preserving internal single daṇḍas `|`.
+  // Fall back to legacy `|` splitting ONLY when no newline delimiter is present.
+  const rawLines = /[\r\n]/.test(payload.customIast)
+    ? payload.customIast
+        .split(/\r?\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : payload.customIast
+        .split(/\s*\|\s*(?=[a-zA-ZāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂṀḤṄÑṬḌṆŚṢ])/g)
+        .map((s) => s.trim())
+        .filter(Boolean);
 
   const lines = rawLines.length > 0 ? rawLines : [payload.customIast];
 
   const verses: DharaniVerse[] = lines.map((lineIast, idx) => {
-    const syls = enrichSyllablesWithPhonetics(analyzeSanskritProsody(lineIast));
-    const modernPhoneticZh = syls.map((s) => s.modernZh).join(' ');
+    const modernPhoneticZh = generateVerseChinesePhonetics(lineIast, false).modernPhoneticZh;
     const classicalTranslitZh = '';
     return {
       id: `${payload.entryId}-v-${idx + 1}`,
       index: idx + 1,
       iast: lineIast,
-      siddhamOriginal: iastToSiddham(lineIast),
-      devanagariOriginal: iastToDevanagari(lineIast),
       classicalTranslitZh,
       modernPhoneticZh,
       meaningZh: '扫码分享自订编译陀罗尼真言',
       meaningEn: 'Shared Sanskrit Dhāraṇī Mantra',
       words: [],
+      fieldSources: {
+        siddham: 'derived-reference',
+        devanagari: 'derived-reference',
+        iast: 'derived-reference',
+        modernPhoneticZh: 'derived-reference',
+        classicalTranslitZh: 'derived-reference',
+        ipa: 'derived-reference',
+        prosody: 'derived-reference',
+        meaningZh: 'derived-reference',
+        meaningEn: 'derived-reference',
+        words: 'derived-reference',
+      },
     };
   });
 

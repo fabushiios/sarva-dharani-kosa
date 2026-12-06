@@ -129,7 +129,7 @@ async function checkAndWakeAll() {
   };
 
   // 1. Check & auto-wake MITRA-Qwen3.5 Buddhist Sutra Q&A Space + Neural TTS Space + Static Space
-  const qaExists = await checkAndAutoWakeSpace(
+  await checkAndAutoWakeSpace(
     QA_SPACE_ID,
     'MITRA-Qwen3.5 Buddhist Sutra Q&A Space'
   );
@@ -137,16 +137,15 @@ async function checkAndWakeAll() {
   await checkAndAutoWakeSpace(SPACE_ID, 'Static Web App Space');
 
   // 2. Ping MITRA-Qwen3.5 Buddhist Q&A Space 0-GPU-cost health & RAG search warmup endpoints
-  if (qaExists) {
-    await pingEndpoint('Buddhist Q&A Root', `${QA_API_URL}/`, 'GET');
-    const qaHealth = await pingEndpoint('Buddhist Q&A /api/qa/health', `${QA_API_URL}/api/qa/health`, 'GET');
-    checkCritical('Buddhist Q&A /api/qa/health', qaHealth);
-    await pingEndpoint(
-      'Buddhist Q&A Corpus RAG Index Warmup',
-      `${QA_API_URL}/api/qa/search?q=${encodeURIComponent('金刚经')}&top_k=2`,
-      'GET'
-    );
-  }
+  // Always execute critical health check even if the Hub metadata API call above transiently failed.
+  await pingEndpoint('Buddhist Q&A Root', `${QA_API_URL}/`, 'GET');
+  const qaHealth = await pingEndpoint('Buddhist Q&A /api/qa/health', `${QA_API_URL}/api/qa/health`, 'GET');
+  checkCritical('Buddhist Q&A /api/qa/health', qaHealth);
+  await pingEndpoint(
+    'Buddhist Q&A Corpus RAG Index Warmup',
+    `${QA_API_URL}/api/qa/search?q=${encodeURIComponent('金刚经')}&top_k=2`,
+    'GET'
+  );
 
   // 3. Ping & warm up the Live 48kHz Classical Sanskrit Neural VITS API ZeroGPU Space
   await pingEndpoint('Neural TTS API Root', `${TTS_API_URL}/`, 'GET');

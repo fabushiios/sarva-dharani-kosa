@@ -640,9 +640,21 @@ def test_dharani_phonetics_engine_and_strict_matching() -> None:
     it = dp.transliterate_iast_for_lang("cinta śiva cale", "it")
     assert "cii" not in it and "scii" not in it and "ciale" in it
     # Strict mismatch guard rejects unrelated short mantra in a curated sutra
-    idx = dp.build_sanskrit_dharani_index(REPO_ROOT)
+    idx = _get_cached_dharani_index()
     assert dp.match_dharani_sanskrit_iast("T19n1002", "唵阿謨伽尾盧左曩摩賀母捺囉麼抳缽納麼入嚩攞缽囉韈哆野吽", idx) is not None
     assert dp.match_dharani_sanskrit_iast("T19n1002", "唵啞吽", idx) is None
+
+
+_CACHED_DHARANI_INDEX: dict[str, Any] | None = None
+
+
+def _get_cached_dharani_index() -> dict[str, Any]:
+    global _CACHED_DHARANI_INDEX
+    if _CACHED_DHARANI_INDEX is None:
+        import dharani_phonetics as dp
+
+        _CACHED_DHARANI_INDEX = dp.build_sanskrit_dharani_index(REPO_ROOT)
+    return _CACHED_DHARANI_INDEX
 
 
 # ==============================================================================
@@ -977,7 +989,7 @@ def test_f04_proportional_sentence_snapped_ref_slicing() -> None:
 def test_f05_dharani_index_silkroad_bigram_and_uniqueness() -> None:
     import dharani_phonetics as dp
 
-    idx = dp.build_sanskrit_dharani_index(REPO_ROOT)
+    idx = _get_cached_dharani_index()
     # 1. shard-tier5-silkroad-pali indexed
     sr_entries = [e for lst in idx["by_title"].values() for e in lst if e["source"] == "shard-tier5-silkroad-pali"]
     assert len(sr_entries) >= 50
@@ -1099,9 +1111,9 @@ def test_f06_all_11_transliterator_bug_regressions() -> None:
     bo = dp.transliterate_iast_for_lang("oṃ rta sarva", "bo")
     assert "ཨོཾ་རྟ" in bo and "སརྭ" in bo and "ས་རྭ" not in bo
 
-    # Bug 11: Modern Chinese nasal fusion + ki vs ke distinction
+    # Bug 11: Modern Chinese nasal fusion + ki vs ke distinction (de -> 德, never 爹)
     zh = dp.transliterate_iast_for_lang("cunde kīrti kevala", "zh-modern")
-    assert "准爹" in zh and "出恩爹" not in zh
+    assert "准德" in zh and "准爹" not in zh and "出恩德" not in zh
     assert "基" in dp.iast_to_zh_approx("kīrti") and "给" in dp.iast_to_zh_approx("kevala")
 
 
@@ -1483,7 +1495,8 @@ def test_f11_zh_modern_purity_quote_norm_and_contract_2b_qa_parity() -> None:
     assert run_mod.fast_inline_qa_check("世尊", "The Buddha said。", lang="en", kind="t") == (False, "cjk_punct_in_non_cjk")
     assert run_mod.fast_inline_qa_check("灌頂", "Велике Помазання Будди Вайрочани", lang="uk", kind="t", strict_soft=True)[1].startswith("soft:abrahamic_term")
     assert run_mod.fast_inline_qa_check("灌頂", "التكريس العظيم للنور البوذي", lang="ar", kind="t", strict_soft=True)[1].startswith("soft:abrahamic_term")
-    assert run_mod.fast_inline_qa_check("世尊", "البوذا پريتا", lang="ar", kind="t", strict_soft=True) == (False, "soft:persian_letter_in_arabic")
+    assert run_mod.fast_inline_qa_check("世尊", "البوذا پريتا", lang="ar", kind="t", strict_soft=True) == (False, "persian_letter_in_arabic")
+    assert run_mod.fast_inline_qa_check("世尊", "البوذا پريتا", lang="ar", kind="t", strict_soft=False) == (False, "persian_letter_in_arabic")
     assert run_mod.fast_inline_qa_check("我今說隨求，愍念諸有情。此大陀羅尼，能摧難調者。", "Now I proclaim the Mahāpratisarā dhāraṇī for all beings.", lang="en", kind="t", is_gatha=True, strict_soft=True) == (False, "soft:flattened_gatha")
     src_two_notes = "佛言（原注：此處另有古本詳述因緣十二字）又云（原注：第二條古本異文詳述十二字）"
     assert run_mod.fast_inline_qa_check(src_two_notes, "The Buddha spoke (Note: ancient variant) and spoke again.", lang="en", kind="t", strict_soft=True)[1].startswith("soft:dropped_inline_note")
@@ -2046,7 +2059,7 @@ def test_r3_i2_c2_d1_d2_d3_phonetics_macrons_embedded_cjk_and_iast_guard() -> No
     assert dp.normalize_iast("dhulamētha vēlu śuklaviśōdhani Ōm — om\u0310 hūm\u0310 ā\u0310 hrīḥ\u0310") == (
         "dhulametha velu śuklaviśodhani Om oṃ hūṃ āṃ hrīḥṃ"
     )
-    idx = dp.build_sanskrit_dharani_index(REPO_ROOT)
+    idx = _get_cached_dharani_index()
     target_ids = {"db4-84000-UT22084-088-016", "canonical-gretil-amoghapasa-hrdaya", "db16-dsbc-ext-78"}
     found_entries: dict[str, dict[str, Any]] = {}
     for pool_name in ("by_cbeta", "by_tnum", "by_title", "zh_entries"):
@@ -2276,3 +2289,136 @@ def test_r3_i3_zh_modern_all_passthrough_translates_title_and_byline(
     assert doc["paragraphs"] == rec["paragraphs"]
     res = qa_mod.verify_single_translation(doc, rec, "zh-modern", "T19n9997")
     assert res["status"] == "PASS" and not res["hardErrors"], res
+
+
+def test_audit_phase2a_dharani_phonetics_transliteration_and_matcher_fixes() -> None:
+    import dharani_phonetics as dp
+
+    # 1. All 28-lang transliteration fixes
+    assert "سواها" in dp.transliterate_iast_for_lang("svāhā", "ar")
+    assert "سفاها" not in dp.transliterate_iast_for_lang("svāhā", "ar")
+    assert "vadra" in dp.transliterate_iast_for_lang("vajra", "vi")
+    assert "vagira" not in dp.transliterate_iast_for_lang("vajra", "vi")
+    assert "dvala" in dp.transliterate_iast_for_lang("jvāla", "vi")
+    assert "gina" in dp.transliterate_iast_for_lang("jina", "vi") and "giina" not in dp.transliterate_iast_for_lang("jina", "vi")
+    assert "ஹ்ரீஃ" in dp.transliterate_iast_for_lang("hrīḥ", "ta") and "ஹ்ரீஹ" not in dp.transliterate_iast_for_lang("hrīḥ", "ta")
+    assert "หฺรีห์" in dp.transliterate_iast_for_lang("hrīḥ", "th") and "ีะ" not in dp.transliterate_iast_for_lang("hrīḥ", "th")
+    assert "ຫ຺ຣີຫ໌" in dp.transliterate_iast_for_lang("hrīḥ", "lo") and "ີະ" not in dp.transliterate_iast_for_lang("hrīḥ", "lo")
+    assert "นมะ" in dp.transliterate_iast_for_lang("namaḥ", "th")
+    zh_gate = dp.transliterate_iast_for_lang("gate gate pāragate cunde buddhe", "zh-modern")
+    assert "嘎迭" in zh_gate and "准德" in zh_gate and "爹" not in zh_gate
+    assert dp.normalize_iast("vicale ciṭi2 viti") == "vicale ciṭi ciṭi viti"
+    assert dp.normalize_iast("piṅgali muci 2s umu") == "piṅgali muci muci s umu"
+    for lg, prefix in (("fr", "djh"), ("de", "dschh"), ("es", "yh"), ("pl", "dżh"), ("tr", "ch"), ("nl", "dzjh"), ("vi", "gih")):
+        approx = dp.transliterate_iast_for_lang("jhaṭiti", lg).split("[", 1)[1].rstrip("]")
+        assert approx.startswith(prefix), (lg, approx)
+
+    # 2. Matcher & clustering regression tests against real index
+    idx = _get_cached_dharani_index()
+    p9 = "「曩謨囉怛曩(二合)怛囉(二合)夜(引)也曩莫阿(引) 哩夜(二合)嚩路枳帝濕嚩(二合)囉也冐地薩怛嚩(二合)也摩訶薩怛嚩(二合)也摩訶迦嚕抳迦 (引)也怛儞也(二合)他訶訶訶訶壹里弭里止里尾里企隷徙隷娑嚩(二合)訶」"
+    p60 = "「曩謨囉怛曩(二合)怛囉(二合)夜(引)也曩莫阿哩也(二合)嚩路枳帝濕嚩(二合)囉也冐地薩怛嚩 (引二合)也摩訶薩怛嚩(二合) 也怛儞也(二合)他惹隷摩訶惹隷娑囉跛底娑嚩(二合)訶(引)」"
+    ph_1069 = dp.build_dharani_phonetics_for_doc("T20n1069", [["d", p9], ["d", p60]], "en", idx)
+    assert ph_1069["0"]["source"] == "unmatched_chinese_only"
+    assert ph_1069["1"]["source"] == "unmatched_chinese_only"
+
+    # T18n0850 p[103] (hūṃ hūṃ must not match `a`), p[236], p[275], p[400]
+    p103 = "（三一）曩莫三滿多沒馱(引)喃(一) 吽吽"
+    p236 = "（八三）曩莫三滿多沒馱喃(一) 係嚩囉娜嚩囉(二) 鉢囉(二合)波多(二合)(三) 娑嚩(二合)賀"
+    p275 = "（一〇〇）曩莫三滿多嚩日囉(二合)赧(一) 嚩(入)嚩日囉(二合)播尼(二) 戰拏摩賀路灑拏(三) 吽娑嚩(二合)賀"
+    p400 = "（一五七）曩莫三滿多沒馱喃(一) 吠(尾曳反)室囉(二合)嚩拏野(二) 娑嚩(二合)賀"
+    ph_850 = dp.build_dharani_phonetics_for_doc("T18n0850", [["d", p103], ["d", p236], ["d", p275], ["d", p400]], "en", idx)
+    for k in ("0", "1", "2", "3"):
+        assert ph_850[k]["source"] == "unmatched_chinese_only", (k, ph_850[k])
+
+    # T19n0953 p[74] (`oṃ cakravarti oṃ hūṃ` must not match `oṃ bhrūṃ`)
+    p74 = "「南莫三漫多勃馱南阿鉢囉(二合)底訶多舍娑那南唵斫羯囉(二合)靺㗚底(二合)唵吽」"
+    ph_953 = dp.build_dharani_phonetics_for_doc("T19n0953", [["d", p74], ["d", "「唵勃嚕姆」"]], "en", idx)
+    assert ph_953["0"]["matchedEntryId"] != "curated:ekaksara-usnisacakra-mantra"
+
+    # T16n0665 p[262] must not match truncated `tarayā...`
+    p262 = "「南謨曷喇怛娜怛喇夜野(引)南謨薜室囉末拏(引)也"
+    ph_665 = dp.build_dharani_phonetics_for_doc("T16n0665", [["d", p262], ["d", "「莫訶囉闍也莎訶」"]], "en", idx)
+    assert not ph_665["0"]["sanskritIast"].startswith("tarayā")
+
+
+def test_audit_phase2a_contract2b_inline_parity_fail_closed_and_notebook_sync(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1. Contract 2B parity between verify_translations_qa.py, run_batch_scripture_translation.py, prepare_translation_corpus.py
+    assert run_mod.DEPRECATED_TIBETAN_NFC_RE.pattern == qa_mod.DEPRECATED_TIBETAN_NFC_RE.pattern
+    assert run_mod.PERSIAN_IN_AR_RE.pattern == qa_mod.AR_PERSIAN_URDU_RE.pattern
+    assert run_mod.CJK_RE.pattern == qa_mod.CJK_CHAR_RE.pattern == prep_mod.CJK_CHAR_RE.pattern
+    assert "麽" not in run_mod.TRADITIONAL_ONLY_CHARS
+    assert set("婬勅勑瑠菓竝挍陁懴襍癈粧燄敍尠嬾皷詶").issubset(run_mod.TRADITIONAL_ONLY_CHARS)
+    # Full Tibetan NFC sanitizer decomposes all 19 codepoints
+    all_19_bo = "\u0f43\u0f4d\u0f52\u0f57\u0f5c\u0f69\u0f73\u0f75\u0f76\u0f77\u0f78\u0f79\u0f81\u0f93\u0f9d\u0fa2\u0fa7\u0fac\u0fb9"
+    cleaned_bo = run_mod.sanitize_model_output(all_19_bo, lang="bo")
+    assert not qa_mod.DEPRECATED_TIBETAN_NFC_RE.search(cleaned_bo)
+    # Dutch singular ziel/engel/kerk caught by inline QA
+    for w in ("ziel", "engel", "kerk"):
+        ok_nl, r_nl = run_mod.fast_inline_qa_check("爾時世尊", f"De zuivere {w} bereikt verlichting.", lang="nl", kind="t", strict_soft=True)
+        assert not ok_nl and r_nl.startswith("soft:abrahamic_term"), (w, r_nl)
+    # Sanskrit drift hard-fails inline QA for hi & ne
+    skt = "यतः न किमपि ग्राह्यम् अस्ति, अतः बोधिसत्त्वः प्रज्ञापारमितायाः आश्रयेण मनसि आवरणं धारयति; भयं न विद्यते।"
+    assert run_mod.fast_inline_qa_check("以無所得故", skt, lang="hi", kind="t", strict_soft=False)[0] is False
+    assert run_mod.fast_inline_qa_check("以無所得故", skt, lang="ne", kind="t", strict_soft=False)[0] is False
+    # Extended script blocks forbidden for own language (parity with qa)
+    assert run_mod.fast_inline_qa_check("世尊", "ဗုဒ္ဓ \uaa60", lang="my", kind="t")[0] is False
+    assert run_mod.fast_inline_qa_check("世尊", "부처님 ㄱ", lang="ko", kind="t")[0] is False
+    assert run_mod.fast_inline_qa_check("世尊", "Будда \u0500", lang="ru", kind="t")[0] is False
+    assert run_mod.fast_inline_qa_check("世尊", "بوذا \u0750", lang="ar", kind="t")[0] is False
+    # New Sitātapatrā glossary entries present and pure across 28 langs
+    gmap = {t[0]: t for t in run_mod.BUDDHIST_GLOSSARY}
+    for term in ("大白傘蓋", "般囉當雞囉", "沙囉巴"):
+        assert term in gmap
+
+    # 2. translate_scripture fails closed when title translation fails (NEVER silently falls back to English/Classical Chinese)
+    rec = prep_mod.build_scripture_input_record(
+        canon_id="T19n9996",
+        tier="P1a",
+        tier_band="P1a-1",
+        priority_rank=1,
+        selection_reasons=["test"],
+        canon_data={
+            "id": "T19n9996",
+            "vol": "T19",
+            "title": "佛頂大白傘蓋陀羅尼經",
+            "byline": "元 沙囉巴譯",
+            "paragraphs": [["d", "唵嘛呢叭咪吽"]],
+        },
+    )
+    monkeypatch.setattr(run_mod, "call_chat_completion", lambda **kwargs: "TODO placeholder")
+    ok_fc, doc_fc, err_fc = run_mod.translate_scripture(
+        record=rec,
+        lang="fr",
+        api_base="http://127.0.0.1:1/v1",
+        cfg=run_mod.select_model_plan(40.0)["world26"],
+        max_workers=1,
+        checkpoint_dir=tmp_path / ".partial_fc",
+    )
+    assert ok_fc is False and doc_fc is None and "title:" in err_fc
+
+    # 3. rebuild_manifest_atomic picks majority model and ignores invalid paths/IDs
+    out_m = tmp_path / "m_out"
+    for cid, mod_name in (("T08n0251", "model-old"), ("T12n0366", "model-new"), ("T12n0368", "model-new")):
+        p = out_m / "en" / "T" / f"{cid}.json.gz"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(p, "wt", encoding="utf-8") as fh:
+            json.dump({"id": cid, "lang": "en", "model": mod_name}, fh)
+    # Bogus collection folder mismatch must be ignored
+    bad_p = out_m / "en" / "X" / "T99n9999.json.gz"
+    bad_p.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(bad_p, "wt", encoding="utf-8") as fh:
+        json.dump({"id": "T99n9999", "lang": "en", "model": "bad"}, fh)
+    man = run_mod.rebuild_manifest_atomic(out_m, "1.1.1")
+    assert man["models"]["en"] == "model-new"
+    assert man["counts"]["en"] == 3 and "T99n9999" not in man["scriptures"]
+
+    # 4. Colab notebook is valid JSON, matches data/translations-release.json version, and enforces SHA-256 + symlink guard
+    rel_ver = json.loads((REPO_ROOT / "data" / "translations-release.json").read_text(encoding="utf-8"))["version"]
+    nb_obj = json.loads((REPO_ROOT / "colab" / "sarva_dharani_translations_batch.ipynb").read_text(encoding="utf-8"))
+    nb_code = "\n".join("".join(c.get("source", [])) for c in nb_obj.get("cells", []))
+    assert f'RELEASE_VERSION = "{rel_ver}"' in nb_code
+    assert "hashlib.sha256()" in nb_code
+    assert "m.isreg() or m.isdir()" in nb_code
+

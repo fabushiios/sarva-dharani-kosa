@@ -258,7 +258,7 @@ const CORE_QUADRILINGUAL_ENTRIES: TrilingualGlossaryEntry[] = [
     tibetanWylie: 'gzungs / gzungs sngags',
     tibetanUnicode: 'གཟུངས།',
     chinese: '總持 / 陀羅尼 / 能持能遮',
-    siddhamUnicode: '𑖠𑖯𑖨𑖜𑖰',
+    siddhamUnicode: '𑖠𑖯𑖨𑖜𑖱',
     english: 'mnemonic retention formula; dhāraṇī incantation',
     definition:
       'Quadrilingual canonical term (84000 + Mahāvyutpatti §25/§198 + T54n2135): Sanskrit dhāraṇī ↔ Tibetan gzungs ↔ Chinese 總持 / 陀羅尼.',
@@ -430,7 +430,7 @@ export function inspectDatabaseRecords(
     ? inspectTier1Record(dbId, rawQuery || undefined)
     : inspectTier23Record(dbId, rawQuery || undefined);
 
-  // Special enrichment for db2_taisho_ext T09n0262 (Lotus Ch. 21 + Golden Light T16n0665 fanqie pair)
+  // Special enrichment for db2_taisho_ext T09n0262 (Lotus Ch. 26 + Golden Light T16n0665 pair)
   if (dbId === 'db2_taisho_ext' && /^t09n0?262$/i.test(rawQuery) && rawResult && typeof rawResult === 'object') {
     const rObj = rawResult as Record<string, unknown>;
     const lotusAndSuvarna = DB2_TAISHO_EXT_CORPUS.ancientDharanis.filter(
@@ -439,8 +439,8 @@ export function inspectDatabaseRecords(
     rObj.ancientDharanis = lotusAndSuvarna;
     rObj.matchedCount = lotusAndSuvarna.length;
     rObj.fanqieStats = {
-      T09n0262: { workTitle: '妙法蓮華經陀羅尼品', fanqieNoteCount: 92 },
-      T16n0665: { workTitle: '合部金光明經', fanqieNoteCount: 132 },
+      T09n0262: { workTitle: '妙法蓮華經陀羅尼品第二十六', fanqieNoteCount: 14, ttAlignmentCount: 132 },
+      T16n0665: { workTitle: '金光明最勝王經', fanqieNoteCount: 92 },
     };
   }
 

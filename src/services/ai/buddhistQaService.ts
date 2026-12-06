@@ -16,16 +16,35 @@ import type {
 export const DEFAULT_HF_QA_SPACE_ID = 'bhrum108/sarva-dharani-kosa-buddhist-qa';
 
 export function normalizeSpaceInputToBaseUrl(rawInput: string): string {
-  const trimmed = rawInput.trim().replace(/\/+$/, '');
+  const trimmed = String(rawInput || '').trim().replace(/\/+$/, '');
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.href.replace(/\/+$/, '');
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+  // Reject dangerous or non-HTTP schemes like javascript:, data:, file:, ftp:
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return '';
   }
   if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(trimmed)) {
     const slug = trimmed.replace(/\//g, '-').toLowerCase();
     return `https://${slug}.hf.space`;
   }
-  return trimmed;
+  // Bare domain (e.g. my-space.hf.space or localhost:7860) -> safely normalize to https/http
+  if (/^(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/.*)?$/i.test(trimmed)) {
+    return `http://${trimmed}`;
+  }
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?:\/.*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return '';
 }
 
 function resolveDefaultHfQaUrl(): string {
@@ -34,7 +53,7 @@ function resolveDefaultHfQaUrl(): string {
       ? (import.meta as unknown as { env?: Record<string, string> }).env
       : undefined;
   if (envObj?.VITE_HF_QA_API_URL) {
-    return envObj.VITE_HF_QA_API_URL.replace(/\/+$/, '');
+    return normalizeSpaceInputToBaseUrl(envObj.VITE_HF_QA_API_URL);
   }
   const spaceId = envObj?.VITE_HF_QA_SPACE_ID || DEFAULT_HF_QA_SPACE_ID;
   return normalizeSpaceInputToBaseUrl(spaceId);
@@ -137,20 +156,29 @@ export function startBuddhistQaKeepAliveBeacon(customBaseUrl = ''): void {
       return;
     }
     const ts = Date.now();
-    // Ping candidates sequentially and stop once the primary same-origin /qa-api proxy responds,
-    // avoiding noisy blocked direct *.hf.space console errors in mainland China.
+    // Ping candidates sequentially and stop only when a genuine JSON health response confirms status === 'ok'
+    // (avoiding false-positive 200 HTML SPA fallback on static mirrors).
     for (const base of getCandidateApiBases(qaKeepAliveCustomBase)) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 10_000) : null;
       try {
         const resp = await fetch(`${base}/api/qa/health?keepalive=${ts}`, {
           method: 'GET',
           mode: 'cors',
           cache: 'no-store',
+          signal: ctrl?.signal,
         });
-        if (resp.ok) {
+        if (!resp.ok) continue;
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json')) continue;
+        const data = (await resp.json()) as { status?: string };
+        if (data?.status === 'ok') {
           return;
         }
       } catch {
         // try next candidate
+      } finally {
+        if (timer !== null) clearTimeout(timer);
       }
     }
   };

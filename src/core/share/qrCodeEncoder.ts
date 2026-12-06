@@ -578,20 +578,38 @@ export function renderQrToCanvas(
   ctx.fill();
 
   const totalUnits = matrix.size + quiet * 2;
-  // Snap module size to crisp subpixel-free coordinates where possible
-  const modulePx = opts.size / totalUnits;
-  const startX = opts.x + quiet * modulePx;
-  const startY = opts.y + quiet * modulePx;
+  // Snap module size to uniform integer pixels (eliminating 1px/2px jitter that breaks mobile scanners)
+  const intModulePx = Math.floor(opts.size / totalUnits);
 
   ctx.fillStyle = darkColor;
-  for (let r = 0; r < matrix.size; r++) {
-    for (let c = 0; c < matrix.size; c++) {
-      if (!matrix.modules[r][c]) continue;
-      const mx = Math.round(startX + c * modulePx);
-      const my = Math.round(startY + r * modulePx);
-      const mxEnd = Math.round(startX + (c + 1) * modulePx);
-      const myEnd = Math.round(startY + (r + 1) * modulePx);
-      ctx.fillRect(mx, my, Math.max(1, mxEnd - mx), Math.max(1, myEnd - my));
+  if (intModulePx >= 2) {
+    const qrSpanPx = matrix.size * intModulePx;
+    const startX = Math.round(opts.x + (opts.size - qrSpanPx) / 2);
+    const startY = Math.round(opts.y + (opts.size - qrSpanPx) / 2);
+    for (let r = 0; r < matrix.size; r++) {
+      for (let c = 0; c < matrix.size; c++) {
+        if (!matrix.modules[r][c]) continue;
+        ctx.fillRect(
+          startX + c * intModulePx,
+          startY + r * intModulePx,
+          intModulePx,
+          intModulePx
+        );
+      }
+    }
+  } else {
+    const modulePx = opts.size / totalUnits;
+    const startX = opts.x + quiet * modulePx;
+    const startY = opts.y + quiet * modulePx;
+    for (let r = 0; r < matrix.size; r++) {
+      for (let c = 0; c < matrix.size; c++) {
+        if (!matrix.modules[r][c]) continue;
+        const mx = Math.round(startX + c * modulePx);
+        const my = Math.round(startY + r * modulePx);
+        const mxEnd = Math.round(startX + (c + 1) * modulePx);
+        const myEnd = Math.round(startY + (r + 1) * modulePx);
+        ctx.fillRect(mx, my, Math.max(1, mxEnd - mx), Math.max(1, myEnd - my));
+      }
     }
   }
   ctx.restore();

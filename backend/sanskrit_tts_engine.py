@@ -196,16 +196,16 @@ ROUGH_ENGLISH_WORD_MAP: dict[str, str] = {
     "shrim": "śrīṃ", "shreem": "śrīṃ", "srim": "śrīṃ", "klim": "klīṃ", "kleem": "klīṃ",
     "aim": "aiṃ", "krim": "krīṃ", "kreem": "krīṃ", "strim": "strīṃ",
     "svaha": "svāhā", "swaha": "svāhā", "namah": "namaḥ", "namaha": "namaḥ",
-    "phat": "phaṭ", "vashat": "vaṣaṭ", "vasat": "vaṣaṭ", "vaushat": "vauṣaṭ",
-    "shanti": "śāntiḥ", "shantih": "śāntiḥ", "santi": "śāntiḥ",
+    "phat": "phaṭ", "vashat": "vaṣaṭ", "vaushat": "vauṣaṭ",
+    "shanti": "śāntiḥ", "shantih": "śāntiḥ",
     "mani": "maṇi", "padme": "padme", "tare": "tāre", "tuttare": "tuttāre", "ture": "ture",
-    "shiva": "śiva", "shivaya": "śivāya", "krishna": "kṛṣṇa", "rama": "rāma",
+    "shiva": "śiva", "shivaya": "śivāya", "krishna": "kṛṣṇa",
     "gayatri": "gāyatrī", "mantra": "mantra", "dharma": "dharma", "karma": "karma",
     "buddha": "buddha", "bodhi": "bodhi", "sattva": "sattva", "bhagavate": "bhagavate",
     "vasudevaya": "vāsudevāya", "narayanaya": "nārāyaṇāya", "ganeshaya": "gaṇeśāya",
     "trayaya": "trayāya",
     "shri": "śrī", "sri": "śrī", "hridaya": "hṛdaya", "amrita": "amṛta",
-    "prajna": "prajñā", "paramita": "pāramitā", "avalokiteshvara": "avalokiteśvara",
+    "paramita": "pāramitā", "avalokiteshvara": "avalokiteśvara",
     "gate": "gate", "paragate": "pāragate", "parasamgate": "pārasaṃgate",
 }
 
@@ -732,7 +732,7 @@ def resolve_modifiers(
                 notes.append("随韵ṃ遇喉音同化为[ŋ]")
             elif next_onset_char in "cCjJYSy":
                 m_mod += "恩"
-                t_mod += "ဉ"
+                t_mod += "若"
                 notes.append("随韵ṃ遇颚音同化为[ɲ]")
             elif next_onset_char in "wWqQRtTdDnsz":
                 m_mod += "恩"
@@ -1144,9 +1144,9 @@ def condition_single_syllable_slp1(slp1_key: str) -> dict[str, Any]:
     iast = slp1_to_iast(key)
     meter = get_syllable_meter(key)
 
-    # Category 1: Bare Virāma consonant (e.g., 'k', 'K', ..., 'L')
+    # Category 1: Bare Virāma consonant (e.g., 'k', 'K', ..., 'L', 'kz', 'str')
     if meter == "" and all(ch in CONS_SET for ch in key):
-        base_deva = "".join(SLP1_CONS_TO_DEVA[ch] for ch in key[:-1]) + "्" if len(key) > 1 else ""
+        base_deva = "".join(SLP1_CONS_TO_DEVA[ch] + "्" for ch in key[:-1]) if len(key) > 1 else ""
         last_deva = SLP1_CONS_TO_DEVA[key[-1]]
         vits_query = base_deva + last_deva + VITS_INHERENT_A_MARKER
         return {
@@ -1287,11 +1287,12 @@ def apply_dc_blocker(pcm: np.ndarray, r: float = 0.9965) -> np.ndarray:
     arr = np.asarray(pcm, dtype=np.float32).reshape(-1)
     if len(arr) == 0:
         return arr
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32, copy=False)
     b = np.array([1.0, -1.0], dtype=np.float32)
     a = np.array([1.0, -float(r)], dtype=np.float32)
     filtered = scipy.signal.lfilter(b, a, arr)
     filtered = filtered - np.mean(filtered)
-    return filtered.astype(np.float32)
+    return np.nan_to_num(filtered, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
 
 
 def upsample_to_48k(pcm: np.ndarray, src_sr: int) -> np.ndarray:
@@ -1299,6 +1300,7 @@ def upsample_to_48k(pcm: np.ndarray, src_sr: int) -> np.ndarray:
     arr = np.asarray(pcm, dtype=np.float32).reshape(-1)
     if len(arr) == 0:
         return arr
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32, copy=False)
     if src_sr == 48000:
         return arr
     elif src_sr == 24000:
@@ -1308,6 +1310,27 @@ def upsample_to_48k(pcm: np.ndarray, src_sr: int) -> np.ndarray:
     else:
         g = math.gcd(TARGET_SAMPLE_RATE, src_sr)
         return scipy.signal.resample_poly(arr, up=TARGET_SAMPLE_RATE // g, down=src_sr // g).astype(np.float32)
+
+
+def apply_edge_taper_48k(
+    pcm_48k: np.ndarray,
+    fade_in_ms: float = 6.0,
+    fade_out_ms: float = 14.0,
+) -> np.ndarray:
+    """Apply click-free raised-cosine attack/release fades without DC-filter stacking or per-chunk gain boost."""
+    arr = np.nan_to_num(np.asarray(pcm_48k, dtype=np.float32).reshape(-1), nan=0.0, posinf=0.0, neginf=0.0).copy()
+    n = len(arr)
+    if n == 0:
+        return arr
+    fade_in_samps = min(int(round(fade_in_ms * TARGET_SAMPLE_RATE / 1000.0)), n // 3)
+    fade_out_samps = min(int(round(fade_out_ms * TARGET_SAMPLE_RATE / 1000.0)), n // 2)
+    if fade_in_samps > 1:
+        w_in = 0.5 * (1.0 - np.cos(np.pi * np.arange(fade_in_samps, dtype=np.float32) / float(fade_in_samps - 1)))
+        arr[:fade_in_samps] *= w_in
+    if fade_out_samps > 1:
+        w_out = 0.5 * (1.0 + np.cos(np.pi * np.arange(fade_out_samps, dtype=np.float32) / float(fade_out_samps - 1)))
+        arr[-fade_out_samps:] *= w_out
+    return arr
 
 
 def apply_mastering_envelope_48k(
@@ -1333,7 +1356,7 @@ def apply_mastering_envelope_48k(
         arr[-fade_out_samps:] *= w_out
 
     peak = float(np.max(np.abs(arr)))
-    if peak > 1e-5:
+    if math.isfinite(peak) and peak > 1e-5:
         gain = (peak_target / peak) if peak >= 0.05 else min(peak_target / peak, 14.0)
         arr = (arr * gain).astype(np.float32)
     return arr
@@ -1714,7 +1737,7 @@ class SanskritTTSEngine:
         cond = condition_single_syllable_slp1(slp1_key)
         eff_rate = max(0.5, min(2.0, float(rate)))
         is_guru = cond["meter"] == "—"
-        base_len_scale = (1.35 if is_guru else 0.90) / eff_rate
+        base_len_scale = (1.15 if is_guru else 0.95) / eff_rate
 
         if cond["engine"] == "mms_16k" and voice == "male":
             wav_48k, _ = self.synthesize_mms_16k_to_48k(cond["vitsQuery"], length_scale=base_len_scale)
@@ -1722,7 +1745,7 @@ class SanskritTTSEngine:
         else:
             query = cond["vitsQuery"]
             is_virama = cond["category"] == "virama"
-            studio_len_scale = (1.35 if is_guru else (1.08 if cond["category"] == "svara" else 0.90)) / eff_rate
+            studio_len_scale = (1.15 if is_guru else (1.08 if cond["category"] == "svara" else 0.95)) / eff_rate
             head_char_count = 0
             if not is_virama:
                 _, _, core_cleaned = studio_text_to_ids(query, lang="sa")
@@ -1907,7 +1930,8 @@ class SanskritTTSEngine:
                         is_bare_virama=False,
                         prepend_onset_pad=(sc_idx == 0),
                     )
-                    sc_wav = apply_mastering_envelope_48k(sc_wav, fade_in_ms=6.0, fade_out_ms=14.0)
+                    # Gentle click-free splice taper only (single DC-block & peak master runs once at utterance end)
+                    sc_wav = apply_edge_taper_48k(sc_wav, fade_in_ms=6.0, fade_out_ms=14.0)
                     sub_pcms.append(sc_wav)
                     if sc_idx < len(sub_chunks) - 1:
                         sub_pcms.append(sub_gap)
@@ -1924,7 +1948,8 @@ class SanskritTTSEngine:
                             durs_list.extend(sc_durs)
                 wav_48k = np.concatenate(sub_pcms) if sub_pcms else np.zeros(480, dtype=np.float32)
 
-            wav_48k = apply_mastering_envelope_48k(wav_48k, fade_in_ms=8.0, fade_out_ms=20.0)
+            if len(clauses) > 1:
+                wav_48k = apply_edge_taper_48k(wav_48k, fade_in_ms=6.0, fade_out_ms=14.0)
             clause_dur_ms = (len(wav_48k) / float(TARGET_SAMPLE_RATE)) * 1000.0
 
             # Compute per-character frame weights from VITS `durations`

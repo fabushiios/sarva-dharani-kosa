@@ -68,7 +68,7 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
   return JSON.parse(await new Response(stream).text()) as T;
 }
 
-async function fetchGz<T>(rel: string): Promise<T> {
+async function fetchGz<T>(rel: string, networkFirst = false): Promise<T> {
   const cacheReqPath = `/_canon_cache_v3/${rel}`;
   let cache: Cache | null = null;
   if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
@@ -78,9 +78,15 @@ async function fetchGz<T>(rel: string): Promise<T> {
         caches.delete('sarva-canon-library-v2').catch(() => {});
       }
       cache = await caches.open(CANON_CACHE_NAME);
-      const hit = await cache.match(cacheReqPath);
-      if (hit) {
-        return await gunzipJson<T>(hit);
+      if (!networkFirst) {
+        const hit = await cache.match(cacheReqPath);
+        if (hit) {
+          try {
+            return await gunzipJson<T>(hit);
+          } catch {
+            await cache.delete(cacheReqPath).catch(() => {});
+          }
+        }
       }
     } catch {
       // ignore CacheStorage error
@@ -89,8 +95,13 @@ async function fetchGz<T>(rel: string): Promise<T> {
 
   let lastErr: unknown;
   for (const base of BASES) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 15_000) : null;
     try {
-      const r = await fetch(`${base}/${rel}`);
+      const r = await fetch(`${base}/${rel}`, {
+        ...(networkFirst ? { cache: 'no-cache' as RequestCache } : {}),
+        signal: ctrl?.signal,
+      });
       if (!r.ok) {
         lastErr = new Error(`${r.status} ${base}/${rel}`);
         continue;
@@ -112,6 +123,19 @@ async function fetchGz<T>(rel: string): Promise<T> {
       return parsed;
     } catch (e) {
       lastErr = e;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  if (networkFirst && cache) {
+    try {
+      const hit = await cache.match(cacheReqPath);
+      if (hit) {
+        return await gunzipJson<T>(hit);
+      }
+    } catch {
+      // ignore offline cache failure
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
@@ -125,7 +149,7 @@ export function getLoadedCanonCatalogSnapshot(): CanonCatalogItem[] | null {
 }
 
 export function loadCanonCatalog(): Promise<CanonCatalogItem[]> {
-  catalogPromise ??= fetchGz<CanonCatalogItem[]>('catalog.json.gz')
+  catalogPromise ??= fetchGz<CanonCatalogItem[]>('catalog.json.gz', true)
     .then((cat) => {
       resolvedCatalogSnapshot = cat;
       return cat;
@@ -137,13 +161,35 @@ export function loadCanonCatalog(): Promise<CanonCatalogItem[]> {
   return catalogPromise;
 }
 
+const MAX_TEXT_CACHE_ENTRIES = 32;
 const textCache = new Map<string, Promise<CanonTextFile>>();
 const loadedTextsSync = new Map<string, CanonTextFile>();
+
+function setBoundedCanonTextCache(id: string, p: Promise<CanonTextFile>): void {
+  if (textCache.has(id)) {
+    textCache.delete(id);
+  }
+  textCache.set(id, p);
+  while (textCache.size > MAX_TEXT_CACHE_ENTRIES) {
+    const oldest = textCache.keys().next().value;
+    if (typeof oldest === 'string') {
+      textCache.delete(oldest);
+      loadedTextsSync.delete(oldest);
+    } else {
+      break;
+    }
+  }
+}
 
 export function loadCanonText(
   item: Pick<CanonCatalogItem, 'id' | 'collection'>
 ): Promise<CanonTextFile> {
   let p = textCache.get(item.id);
+  if (p) {
+    // Refresh LRU recency
+    textCache.delete(item.id);
+    textCache.set(item.id, p);
+  }
   if (!p) {
     const col = item.collection || (item.id.match(/^[A-Z]+/) || ['T'])[0];
     p = fetchGz<CanonTextFile>(`cbeta/${col}/${item.id}.json.gz`)
@@ -169,11 +215,17 @@ export function loadCanonText(
         } satisfies CanonTextFile;
       })
       .then((t) => {
+        if (loadedTextsSync.has(item.id)) loadedTextsSync.delete(item.id);
         loadedTextsSync.set(item.id, t);
+        while (loadedTextsSync.size > MAX_TEXT_CACHE_ENTRIES) {
+          const oldest = loadedTextsSync.keys().next().value;
+          if (typeof oldest === 'string') loadedTextsSync.delete(oldest);
+          else break;
+        }
         return t;
       });
     p.catch(() => textCache.delete(item.id));
-    textCache.set(item.id, p);
+    setBoundedCanonTextCache(item.id, p);
   }
   return p;
 }
@@ -375,8 +427,16 @@ export async function searchCanonFullText(
 ): Promise<CanonFullTextHit[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
-  const litQ = normalizeLiteralSearchText(trimmed).replace(/\s+/g, '');
-  const normQ = normalizeSearchText(trimmed).replace(/\s+/g, '');
+  const rawTerms = trimmed.split(/\s+/).filter((t) => t.length > 0);
+  const isMultiTerm = rawTerms.length > 1;
+  const litTerms = rawTerms
+    .map((t) => normalizeLiteralSearchText(t).replace(/\s+/g, ''))
+    .filter(Boolean);
+  const normTerms = rawTerms
+    .map((t) => normalizeSearchText(t).replace(/\s+/g, ''))
+    .filter(Boolean);
+  const litQ = litTerms.join('');
+  const normQ = normTerms.join('');
   if (!normQ) return [];
 
   const catalogById = new Map(catalog.map((c) => [c.id, c]));
@@ -391,15 +451,36 @@ export async function searchCanonFullText(
 
     let hitCount = 0;
     let firstSnippet = '';
+    const matchedTermsInDoc = new Set<number>();
     for (const [, pText] of textFile.paragraphs) {
-      if (pText.includes(trimmed) || (litQ && normalizeLiteralSearchText(pText).includes(litQ))) {
+      const litP = normalizeLiteralSearchText(pText);
+      if (
+        pText.includes(trimmed) ||
+        (litQ && litP.includes(litQ)) ||
+        (isMultiTerm && litTerms.every((tk) => litP.includes(tk)))
+      ) {
         hitCount += 1;
         if (!firstSnippet) {
-          const idx = pText.indexOf(trimmed);
+          const anchor = pText.includes(trimmed) ? trimmed : rawTerms[0];
+          const idx = pText.indexOf(anchor);
           const start = idx >= 0 ? Math.max(0, idx - 34) : 0;
           firstSnippet = pText.slice(start, start + 140);
         }
+      } else if (isMultiTerm) {
+        for (let ti = 0; ti < litTerms.length; ti++) {
+          if (litP.includes(litTerms[ti])) {
+            matchedTermsInDoc.add(ti);
+            if (!firstSnippet) {
+              const idx = pText.indexOf(rawTerms[ti]);
+              const start = idx >= 0 ? Math.max(0, idx - 34) : 0;
+              firstSnippet = pText.slice(start, start + 140);
+            }
+          }
+        }
       }
+    }
+    if (hitCount === 0 && isMultiTerm && matchedTermsInDoc.size === litTerms.length) {
+      hitCount = 1;
     }
     if (hitCount > 0) {
       seen.add(id);
@@ -408,7 +489,10 @@ export async function searchCanonFullText(
     if (hits.length >= limit) return hits;
   }
 
-  const chars = Array.from(normQ);
+  // Pick bucket bigram from the longest multi-char term so multi-word queries locate matching docs cleanly
+  const primaryNormTerm =
+    normTerms.reduce((best, cur) => (cur.length > best.length ? cur : best), normTerms[0] || normQ);
+  const chars = Array.from(primaryNormTerm);
   const gram = chars.length >= 2 ? chars[0] + chars[1] : chars[0];
   if (gram) {
     const hex = hashGramToBucket(gram).toString(16).padStart(2, '0');
@@ -425,7 +509,10 @@ export async function searchCanonFullText(
 
       for (const d of docs) {
         if (seen.has(d.id)) continue;
-        if (!d.norm.includes(normQ)) continue;
+        const matchesNorm = isMultiTerm
+          ? normTerms.every((tk) => d.norm.includes(tk))
+          : d.norm.includes(normQ);
+        if (!matchesNorm) continue;
         const catItem =
           catalogById.get(d.id) || {
             id: d.id,
@@ -439,10 +526,12 @@ export async function searchCanonFullText(
         const buleiId = resolveCanonItemBulei(catItem);
         if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) continue;
 
-        const isLiteralHit =
-          d.sample.includes(trimmed) ||
-          d.title.includes(trimmed) ||
-          (litQ.length > 0 && normalizeLiteralSearchText(`${d.title} ${d.sample}`).includes(litQ));
+        const litTitleSample = normalizeLiteralSearchText(`${d.title} ${d.sample}`);
+        const isLiteralHit = isMultiTerm
+          ? litTerms.every((tk) => litTitleSample.includes(tk))
+          : d.sample.includes(trimmed) ||
+            d.title.includes(trimmed) ||
+            (litQ.length > 0 && litTitleSample.includes(litQ));
 
         const entryHit: CanonFullTextHit = {
           item: catItem,
@@ -455,7 +544,10 @@ export async function searchCanonFullText(
         else fallbackBucketDocs.push(entryHit);
       }
 
-      const chosen = literalBucketDocs.length > 0 ? literalBucketDocs : fallbackBucketDocs.slice(0, Math.min(8, limit));
+      const chosen =
+        literalBucketDocs.length > 0
+          ? literalBucketDocs
+          : fallbackBucketDocs.slice(0, Math.min(8, limit));
       for (const h of chosen) {
         if (hits.length >= limit) break;
         seen.add(h.item.id);

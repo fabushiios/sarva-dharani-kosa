@@ -34,9 +34,9 @@ import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexi
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v24';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v25';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '24';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '25';
 
 interface ManifestEntryShardDescriptor {
   id: string;
@@ -97,7 +97,7 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      const currentVer = Number(CORPUS_QUERY_VERSION) || 23;
+      const currentVer = Number(CORPUS_QUERY_VERSION) || 25;
       for (let v = 1; v < currentVer; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
@@ -110,14 +110,19 @@ async function openCorpusCache(): Promise<Cache | null> {
 
 const SHARD_FETCH_TIMEOUT_MS = 12000;
 
-async function fetchShardWithTimeout(url: string, timeoutMs = SHARD_FETCH_TIMEOUT_MS): Promise<Response> {
+async function fetchShardWithTimeout(
+  url: string,
+  timeoutMs = SHARD_FETCH_TIMEOUT_MS,
+  cacheMode?: RequestCache
+): Promise<Response> {
+  const fetchInit: RequestInit = { mode: 'cors', ...(cacheMode ? { cache: cacheMode } : {}) };
   if (typeof AbortController === 'undefined') {
-    return fetch(url, { mode: 'cors' });
+    return fetch(url, fetchInit);
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    return await fetch(url, { mode: 'cors', signal: ctrl.signal });
+    return await fetch(url, { ...fetchInit, signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -150,6 +155,32 @@ async function decompressGzipResponseToJson<T>(resp: Response): Promise<T> {
   return data;
 }
 
+async function readShardFromCacheOrEvict<T>(
+  cache: Cache | null,
+  gzCacheKeyUrl: string,
+  plainCacheKeyUrl: string
+): Promise<T | null> {
+  if (!cache) return null;
+  for (const keyUrl of [gzCacheKeyUrl, plainCacheKeyUrl]) {
+    try {
+      const hit = await cache.match(keyUrl);
+      if (hit && hit.ok) {
+        try {
+          return await decompressGzipResponseToJson<T>(hit);
+        } catch {
+          // Evict corrupted or truncated CacheStorage entry immediately
+          await cache.delete(keyUrl).catch(() => {});
+        }
+      } else if (hit) {
+        await cache.delete(keyUrl).catch(() => {});
+      }
+    } catch {
+      // Ignore individual cache read failure
+    }
+  }
+  return null;
+}
+
 /**
  * Fetches a corpus JSON shard with compressed CacheStorage persistence and `.json.gz` stream decompression.
  * Detects gzip strictly via magic bytes (`0x1f 0x8b`) so cross-origin responses without exposed
@@ -157,27 +188,17 @@ async function decompressGzipResponseToJson<T>(resp: Response): Promise<T> {
  */
 export async function fetchCachedJsonShard<T>(
   fileName: string,
-  options?: { gzOnly?: boolean }
+  options?: { gzOnly?: boolean; networkFirst?: boolean }
 ): Promise<{ data: T; fromCache: boolean; source: 'cache-storage' | 'cloud-cdn' | 'local-shard' }> {
   const normalizedBase = fileName.endsWith('.gz') ? fileName.slice(0, -3) : fileName;
   const gzCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus-gz/${normalizedBase}.gz`;
   const plainCacheKeyUrl = `https://sarva-dharani-kosa.local/corpus/${normalizedBase}`;
   const cache = await openCorpusCache();
 
-  if (cache) {
-    try {
-      const cachedGzResp = await cache.match(gzCacheKeyUrl);
-      if (cachedGzResp && cachedGzResp.ok) {
-        const data = await decompressGzipResponseToJson<T>(cachedGzResp);
-        return { data, fromCache: true, source: 'cache-storage' };
-      }
-      const cachedPlainResp = await cache.match(plainCacheKeyUrl);
-      if (cachedPlainResp && cachedPlainResp.ok) {
-        const data = await decompressGzipResponseToJson<T>(cachedPlainResp);
-        return { data, fromCache: true, source: 'cache-storage' };
-      }
-    } catch {
-      // Ignore cache read error and proceed to network fetch
+  if (!options?.networkFirst) {
+    const cachedData = await readShardFromCacheOrEvict<T>(cache, gzCacheKeyUrl, plainCacheKeyUrl);
+    if (cachedData !== null) {
+      return { data: cachedData, fromCache: true, source: 'cache-storage' };
     }
   }
 
@@ -213,7 +234,11 @@ export async function fetchCachedJsonShard<T>(
   let lastErr: unknown = null;
   for (const candidate of candidateSources) {
     try {
-      const resp = await fetchShardWithTimeout(candidate.url);
+      const resp = await fetchShardWithTimeout(
+        candidate.url,
+        SHARD_FETCH_TIMEOUT_MS,
+        options?.networkFirst ? 'no-cache' : undefined
+      );
       if (!resp.ok) continue;
 
       const contentType = (resp.headers.get('content-type') || '').toLowerCase();
@@ -227,20 +252,35 @@ export async function fetchCachedJsonShard<T>(
 
       if (cache && data && (wasGzip || normalizedBase !== 'shard-12db.json')) {
         const targetKey = wasGzip ? gzCacheKeyUrl : plainCacheKeyUrl;
+        const staleOtherKey = wasGzip ? plainCacheKeyUrl : gzCacheKeyUrl;
         const cachedResp = new Response(rawBuf as BodyInit, {
           status: 200,
           headers: {
             'Content-Type': wasGzip ? 'application/gzip' : 'application/json; charset=utf-8',
           },
         });
-        void cache.put(targetKey, cachedResp).catch(() => {
-          // Ignore quota errors
-        });
+        void cache
+          .put(targetKey, cachedResp)
+          .then(() => cache.delete(staleOtherKey).catch(() => {}))
+          .catch(() => {
+            // Ignore quota errors
+          });
       }
 
       return { data, fromCache: false, source: candidate.source };
     } catch (err) {
       lastErr = err;
+    }
+  }
+
+  if (options?.networkFirst) {
+    const offlineCached = await readShardFromCacheOrEvict<T>(
+      cache,
+      gzCacheKeyUrl,
+      plainCacheKeyUrl
+    );
+    if (offlineCached !== null) {
+      return { data: offlineCached, fromCache: true, source: 'cache-storage' };
     }
   }
 
@@ -285,6 +325,9 @@ async function loadEntryShardDescriptor(
       let lastSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = 'cache-storage';
       for (const partGz of desc.parts) {
         const res = await fetchCachedJsonShard<DharaniEntry[]>(partGz, { gzOnly: true });
+        if (!Array.isArray(res.data)) {
+          throw new Error(`Invalid split-shard array in ${partGz}`);
+        }
         const hydrated = attachLazyWordsToEntries(res.data);
         for (let i = 0; i < hydrated.length; i++) combined.push(hydrated[i]);
         if (!res.fromCache) {
@@ -292,6 +335,11 @@ async function loadEntryShardDescriptor(
           lastSource = res.source;
         }
         await yieldToMain(80);
+      }
+      if (typeof desc.count === 'number' && desc.count > 0 && combined.length !== desc.count) {
+        throw new Error(
+          `Split-shard count mismatch for ${desc.id}: got ${combined.length}, expected ${desc.count}`
+        );
       }
       return { entries: combined, fromCache: allFromCache, source: lastSource };
     } catch {
@@ -428,10 +476,12 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   let runPromise: Promise<DharaniEntry[]> | null = null;
   runPromise = (async () => {
     try {
-      // Stage 0: Manifest v2.0.0 discovery (non-fatal fallback to static shard list)
+      // Stage 0: Manifest v2.0.0 discovery (network-first with offline CacheStorage fallback)
       let manifestShards: ManifestEntryShardDescriptor[] | null = null;
       try {
-        const manRes = await fetchCachedJsonShard<CloudCorpusManifestV2>('manifest.json');
+        const manRes = await fetchCachedJsonShard<CloudCorpusManifestV2>('manifest.json', {
+          networkFirst: true,
+        });
         if (Array.isArray(manRes.data?.entryShards) && manRes.data.entryShards.length > 0) {
           manifestShards = manRes.data.entryShards;
         }
@@ -449,14 +499,25 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         return [...loadedEntries, ...pendingSeeds];
       };
 
-      // Stage 1: GRETIL Authoritative Sanskrit Canon (298 entries, ~1.2 MiB .gz)
-      const gretilRes = await fetchCachedJsonShard<DharaniEntry[]>('shard-gretil.json');
-      const gretilEntries = attachLazyWordsToEntries(gretilRes.data);
+      // Stage 1: Resolve primary GRETIL / first manifest shard dynamically from manifestShards
+      const primaryDesc: ManifestEntryShardDescriptor =
+        manifestShards?.find((s) => s.id === 'gretil' || s.file === 'shard-gretil.json') ??
+        manifestShards?.[0] ?? {
+          id: 'gretil',
+          file: 'shard-gretil.json',
+          gzFile: 'shard-gretil.json.gz',
+          parts: [],
+          count: 0,
+          rawBytes: 0,
+          gzBytes: 0,
+        };
+      const primaryLoaded = await loadEntryShardDescriptor(primaryDesc);
+      const gretilEntries = primaryLoaded.entries;
       currentEntries = mergeWithFirstScreenFallback(gretilEntries);
       currentStatus = {
         ...currentStatus,
         loadedCount: currentEntries.length,
-        source: gretilRes.fromCache ? 'cache-storage' : gretilRes.source,
+        source: primaryLoaded.fromCache ? 'cache-storage' : primaryLoaded.source,
       };
       notifyListeners();
       await yieldToMain(40);
@@ -503,12 +564,17 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
 
       // Stage 5+: Stream all remaining entry shards in manifest order
       const remainingDescriptors: ReadonlyArray<ManifestEntryShardDescriptor> = manifestShards
-        ? manifestShards.filter((s) => s.file !== 'shard-gretil.json' && s.file !== 'shard-curated.json')
+        ? manifestShards.filter(
+            (s) =>
+              s.id !== primaryDesc.id &&
+              s.file !== primaryDesc.file &&
+              s.file !== 'shard-curated.json'
+          )
         : FALLBACK_ENTRY_SHARD_DESCRIPTORS;
 
       const fullCorpus: DharaniEntry[] = [...gretilEntries];
-      let allFromCache = gretilRes.fromCache;
-      let finalSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = gretilRes.source;
+      let allFromCache = primaryLoaded.fromCache;
+      let finalSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = primaryLoaded.source;
 
       for (const desc of remainingDescriptors) {
         const loaded = await loadEntryShardDescriptor(desc);

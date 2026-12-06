@@ -66,7 +66,7 @@ WORLD_LANGS = "ALL"  #@param {type:"string"}
 MAX_WALL_HOURS = 5.0  #@param {type:"number"}
 ZH_BUDGET_HOURS = 1.5  #@param {type:"number"}
 EN_BUDGET_HOURS = 1.0  #@param {type:"number"}
-RELEASE_VERSION = "1.1.0"  #@param {type:"string"}
+RELEASE_VERSION = "1.1.2"  #@param {type:"string"}
 ENABLE_WHOLE_SUTRA_CONTEXT = True  #@param {type:"boolean"}
 ENABLE_DHARANI_PHONETICS = True  #@param {type:"boolean"}
 ALLOW_LLM_DHARANI_FALLBACK = True  #@param {type:"boolean"}
@@ -136,7 +136,7 @@ print(f"持久化根目录 : {WORK_ROOT} (Google Drive 已挂载={DRIVE_MOUNTED}
     _code(
         """
 #@title 3. 拉取最新仓库代码、依赖与最新已发布翻译基线
-import gzip, json, pathlib, subprocess, sys, tarfile, urllib.request
+import gzip, hashlib, json, pathlib, subprocess, sys, tarfile, urllib.request
 
 REPO_URL = "https://github.com/fabushiios/sarva-dharani-kosa.git"
 if not (REPO_DIR / ".git").is_dir():
@@ -153,17 +153,47 @@ print(f"[deps] huggingface_hub {huggingface_hub.__version__} 已就绪")
 
 manifest_path = OUT_DIR / "manifest.json.gz"
 desc_path = REPO_DIR / "data" / "translations-release.json"
-if SEED_FROM_RELEASE and not manifest_path.is_file() and desc_path.is_file():
+if desc_path.is_file():
     desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    desc_ver = str(desc.get("version") or "").strip()
+    def _semver_key(v: str):
+        return tuple(int(p) for p in v.split(".") if p.isdigit())
+    if desc_ver and (not RELEASE_VERSION.strip() or _semver_key(RELEASE_VERSION) < _semver_key(desc_ver)):
+        print(f"[version] 自动同步 RELEASE_VERSION: {RELEASE_VERSION!r} -> {desc_ver!r} (来自 translations-release.json)")
+        RELEASE_VERSION = desc_ver
+else:
+    desc = {}
+
+if SEED_FROM_RELEASE and not manifest_path.is_file() and desc:
     for b in desc.get("bundles") or []:
         tmp_tar = pathlib.Path("/content") / b["name"]
         print(f"[seed] 导入基线包 {b['name']} ({b['url']}) ...")
         urllib.request.urlretrieve(b["url"], tmp_tar)
+        actual_size = tmp_tar.stat().st_size
+        expected_size = b.get("sizeBytes")
+        if expected_size is not None and actual_size != int(expected_size):
+            tmp_tar.unlink(missing_ok=True)
+            raise ValueError(f"Bundle size mismatch for {b['name']}: got {actual_size}, expected {expected_size}")
+        expected_sha = str(b.get("sha256") or "").strip().lower()
+        if expected_sha:
+            h = hashlib.sha256()
+            with tmp_tar.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(chunk)
+            actual_sha = h.hexdigest().lower()
+            if actual_sha != expected_sha:
+                tmp_tar.unlink(missing_ok=True)
+                raise ValueError(f"Bundle SHA-256 mismatch for {b['name']}: got {actual_sha}, expected {expected_sha}")
         with tarfile.open(tmp_tar, "r:gz") as tf:
+            safe_members = []
             for m in tf.getmembers():
-                if m.name.startswith("/") or ".." in pathlib.Path(m.name).parts:
-                    raise ValueError(f"Unsafe tar member: {m.name}")
-            tf.extractall(OUT_DIR)
+                if not (m.isreg() or m.isdir()):
+                    raise ValueError(f"Unsafe non-regular tar member (symlink/hardlink/device): {m.name}")
+                parts = pathlib.PurePosixPath(m.name).parts
+                if m.name.startswith("/") or "\\" in m.name or ".." in parts or (parts and ":" in parts[0]):
+                    raise ValueError(f"Unsafe tar member path: {m.name}")
+                safe_members.append(m)
+            tf.extractall(OUT_DIR, members=safe_members)
         tmp_tar.unlink(missing_ok=True)
 
 if manifest_path.is_file():

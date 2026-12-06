@@ -398,4 +398,288 @@ describe('Audit Wave 2A — Frontend, Search, Share/QR, Compiler, Mobile & Stora
       expect(readerSrc).toContain('meritProfile={meritProfile}');
     });
   });
+
+  describe('7. Phase 2A Frontend Audit Fixes — CSS Tokens, Dark Contrast, Share/ZIP/Filename Security, Scholarly Copy & Component Invariants', () => {
+    it('eliminates all undefined CSS vars (--bg-card, --border-color, --bg-hover, --font-sans, --accent-cinnabar) and adds @media print & non-CJK Noto Sans rules', () => {
+      const cssFiles = [
+        'src/styles/tokens.css',
+        'src/styles/base.css',
+        'src/styles/components.css',
+        'src/styles/originalReader.css',
+        'src/styles/shareModal.css',
+      ];
+      const combinedCss = cssFiles
+        .map((rel) => fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'))
+        .join('\n');
+
+      expect(combinedCss).not.toContain('var(--bg-card');
+      expect(combinedCss).not.toContain('var(--border-color');
+      expect(combinedCss).not.toContain('var(--bg-hover');
+      expect(combinedCss).not.toContain('var(--font-sans');
+      expect(combinedCss).toContain('@media print');
+      expect(combinedCss).toContain('--accent-violet:');
+      expect(combinedCss).toContain("[data-theme='dark'] .cbeta-search-tab.active");
+      expect(combinedCss).toContain(
+        ".scripture-translated-body[data-scripture-lang]:not([data-scripture-lang='original'])"
+      );
+
+      const legacyAudioSrc = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/AudioPlayerBar.tsx'),
+        'utf8'
+      );
+      expect(legacyAudioSrc).not.toContain('--accent-cinnabar');
+
+      const hubSrc = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/DatabaseHubExplorer.tsx'),
+        'utf8'
+      );
+      expect(hubSrc).toContain('var(--accent-violet)');
+      expect(hubSrc).not.toContain("'#7c3aed'");
+    });
+
+    it('blocks javascript: protocol injection, preserves internal danda verses via newline delimiter, and marks derived share fields accurately in shareUrlCodec', async () => {
+      const {
+        parseShareDeepLinkFromSearch,
+        synthesizeEntryFromCustomDeepLink,
+        OFFICIAL_SITE_BASE_URL,
+      } = await import('../../src/core/share/shareUrlCodec');
+
+      const multiVerseEntry: DharaniEntry = {
+        id: 'local-draft-multi',
+        categoryId: 'custom',
+        titleZh: '双句测试咒',
+        titleSanskritIast: 'tadyathā | oṃ gate gate ||',
+        taishoNo: 'LOCAL',
+        sutraSourceZh: '自订',
+        translatorZh: '本地',
+        deityZh: '自订本尊',
+        meritsAndSummaryZh: '',
+        recitationTipsZh: '',
+        provenance: {
+          sourceType: 'LOCAL-USER-DRAFT',
+          editionCitation: 'Local',
+          manuscriptNotesZh: '',
+        },
+        verses: [
+          {
+            id: 'v1',
+            index: 1,
+            iast: 'tadyathā | oṃ gate gate ||',
+            classicalTranslitZh: '',
+            modernPhoneticZh: '',
+            meaningZh: '',
+            meaningEn: '',
+            words: [],
+          },
+          {
+            id: 'v2',
+            index: 2,
+            iast: 'pāragate svāhā ||',
+            classicalTranslitZh: '',
+            modernPhoneticZh: '',
+            meaningZh: '',
+            meaningEn: '',
+            words: [],
+          },
+        ],
+      };
+
+      // Rejects javascript: base URLs and falls back to safe https base
+      const blocked = analyzeCustomShareUrlFit({
+        baseUrl: 'javascript:alert(1)',
+        entry: multiVerseEntry,
+      });
+      expect(blocked.url.startsWith(OFFICIAL_SITE_BASE_URL)).toBe(true);
+      expect(blocked.url.toLowerCase()).not.toContain('javascript:');
+
+      // Round-trips 2 verses with internal `|` without splitting into 3 verses
+      const fit = analyzeCustomShareUrlFit({
+        baseUrl: 'https://sarvakosa.com/',
+        entry: multiVerseEntry,
+      });
+      const parsed = parseShareDeepLinkFromSearch(new URL(fit.url).search);
+      expect(parsed).not.toBeNull();
+      const synth = synthesizeEntryFromCustomDeepLink(parsed!);
+      expect(synth?.verses).toHaveLength(2);
+      expect(synth?.verses[0].iast).toBe('tadyathā | oṃ gate gate ||');
+      expect(synth?.verses[1].iast).toBe('pāragate svāhā ||');
+      expect(synth?.verses[0].siddhamOriginal).toBeUndefined();
+      expect(synth?.verses[0].fieldSources?.siddham).toBe('derived-reference');
+      expect(synth?.verses[0].fieldSources?.devanagari).toBe('derived-reference');
+
+      // Backwards-compatible decoding for legacy pipe-delimited links
+      const legacyParsed = parseShareDeepLinkFromSearch(
+        '?dharani=legacy-1&ci=o%E1%B9%83+ma%E1%B9%87i+%7C+padme+h%C5%AB%E1%B9%83'
+      );
+      const legacySynth = synthesizeEntryFromCustomDeepLink(legacyParsed!);
+      expect(legacySynth?.verses).toHaveLength(2);
+      expect(legacySynth?.verses[0].iast).toBe('oṃ maṇi');
+      expect(legacySynth?.verses[1].iast).toBe('padme hūṃ');
+    });
+
+    it('sanitizes path traversal & deduplicates entries in zipArchive, and strips BiDi spoofing & guards Windows reserved names in filenameSanitizer', async () => {
+      const { buildStoreZip } = await import('../../src/core/share/zipArchive');
+      const { sanitizePosterFileBaseName } = await import('../../src/core/share/filenameSanitizer');
+
+      const zipBytes = buildStoreZip([
+        { name: '../evil/../../poster.png', data: new Uint8Array([1, 2, 3]) },
+        { name: 'evil/poster.png', data: new Uint8Array([4, 5, 6]) },
+        { name: '/../../', data: new Uint8Array([7]) },
+      ]);
+      const decoded = new TextDecoder().decode(zipBytes);
+      expect(decoded).not.toContain('../');
+      expect(decoded).toContain('evil/poster.png');
+      expect(decoded).toContain('evil/poster_2.png');
+      expect(decoded).toContain('file.bin');
+
+      expect(sanitizePosterFileBaseName('test\u202Egpj.exe')).toBe('testgpj.exe');
+      expect(sanitizePosterFileBaseName('CON')).toBe('CON_');
+      expect(sanitizePosterFileBaseName('nul.txt')).toBe('nul.txt_');
+    });
+
+    it('derives dynamic institution link labels in AuthoritativeSourceModal instead of hardcoding CBETA/GRETIL', async () => {
+      const { formatProvenanceExternalLinkLabel } = await import(
+        '../../src/components/reader/AuthoritativeSourceModal'
+      );
+
+      expect(
+        formatProvenanceExternalLinkLabel('https://cudl.lib.cam.ac.uk/view/MS-ADD-01326/1', 'online')
+      ).toContain('CUDL');
+      expect(
+        formatProvenanceExternalLinkLabel('https://cudl.lib.cam.ac.uk/view/MS-ADD-01326/1', 'online')
+      ).not.toContain('CBETA');
+      expect(
+        formatProvenanceExternalLinkLabel('https://suttacentral.net/dn32', 'raw')
+      ).toContain('SuttaCentral');
+      expect(
+        formatProvenanceExternalLinkLabel('https://suttacentral.net/dn32', 'raw')
+      ).not.toContain('GRETIL');
+      expect(
+        formatProvenanceExternalLinkLabel('https://cbetaonline.dila.edu.tw/zh/T20n1060', 'online', {
+          cbetaId: 'T20n1060',
+        })
+      ).toContain('CBETA Online');
+    });
+
+    it('matches exact Taisho IDs in CanonLibrary entriesFromText without prefix collision (T19n0974 vs T19n0974A)', async () => {
+      const { entriesFromText } = await import('../../src/components/catalog/CanonLibrary');
+      const mk = (id: string, cbetaId: string, taishoNo: string): DharaniEntry => ({
+        ...FIRST_SCREEN_CORPUS[0],
+        id,
+        taishoNo,
+        provenance: { ...FIRST_SCREEN_CORPUS[0].provenance, cbetaId },
+      });
+      const pool = [
+        mk('e-974', 'T19n0974', 'T19n0974'),
+        mk('e-974a', 'T19n0974A', 'T19n0974A'),
+        mk('e-974b', 'T19n0974B', 'T19n0974B'),
+      ];
+      expect(entriesFromText(pool, 'T19n0974').map((e) => e.id)).toEqual(['e-974']);
+      expect(entriesFromText(pool, 'T19n0974A').map((e) => e.id)).toEqual(['e-974a']);
+    });
+
+    it('renders CustomDharaniCompiler spotlight modernZh via PhoneticText without raw subscript parentheses and fixes White Tara label', () => {
+      const html = renderToStaticMarkup(
+        React.createElement(CustomDharaniCompiler, {
+          customEntries: [],
+          onAddCustomEntry: () => {},
+          onDeleteCustomEntry: () => {},
+          onClearAllCustomEntries: () => {},
+          playbackState: makePlaybackState({
+            isPlaying: true,
+            currentVerseIndex: 1,
+            currentSyllableIndex: 0,
+            currentSyllableModernZh: '阿₍赫₎',
+            currentSyllableInfo: {
+              index: 0,
+              iast: 'āḥ',
+              siddham: '𑖁𑖾',
+              devanagari: 'आः',
+              ipa: 'ɑːh',
+              weight: 'guru',
+              modernZh: '阿₍赫₎',
+            } as unknown as PlaybackState['currentSyllableInfo'],
+          }),
+          onPlayVerses: () => {},
+          onStopPlayback: () => {},
+          onPlaySyllable: () => {},
+        })
+      );
+
+      expect(html).toContain('<sub class="phon-sub">赫</sub>');
+      expect(html).not.toContain('阿₍赫₎');
+      expect(html).toContain('白度母增寿福慧心咒');
+      expect(html).not.toContain('⌣');
+    });
+
+    it('enforces scholarly copy, provenance, modal cancel, lightbox dedup, and StrictMode purity invariants across components', () => {
+      const phonAcademy = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/guide/SanskritPhoneticsAcademy.tsx'),
+        'utf8'
+      );
+      expect(phonAcademy).toContain('T18n0880');
+      expect(phonAcademy).not.toContain('大孔雀明王经·学念梵音法');
+      expect(phonAcademy).not.toContain('声学共振峰发音');
+
+      const bijaAcademy = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/SiddhamBijaAcademy.tsx'),
+        'utf8'
+      );
+      expect(bijaAcademy).toContain('傳統密教字書釋義');
+      expect(bijaAcademy).not.toContain('空海《T84n2701》釋義');
+      expect(bijaAcademy).not.toContain('siddhamTreatises.slice(0, 6)');
+
+      const fangshanStudio = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/FangshanTaishoInterlinearStudio.tsx'),
+        'utf8'
+      );
+      expect(fangshanStudio).not.toContain("|| '𑖀'");
+      const cbetaView = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/reader/CbetaSiddhamInterlinearView.tsx'),
+        'utf8'
+      );
+      expect(cbetaView).not.toContain("|| '𑖀'");
+
+      const shareModal = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/share/DharaniShareModal.tsx'),
+        'utf8'
+      );
+      expect(shareModal).toContain('isMountedRef');
+      expect(shareModal).not.toContain('if (!batchCancelledRef.current) {\n        setBatchProgress(null);');
+
+      const inlinePanel = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/reader/InlineOriginalTextPanel.tsx'),
+        'utf8'
+      );
+      expect(inlinePanel.match(/window\.addEventListener\('keydown'/g)).toHaveLength(1);
+      expect(inlinePanel).toContain('setLightboxFailedUrls({})');
+
+      const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
+      expect(appSrc).toContain('canonCatalogSettled');
+      expect(appSrc).toContain('wikiLinkHistoryRef');
+      expect(appSrc).not.toContain('const [canonTextId');
+      expect(appSrc).toContain('meta[name="theme-color"]');
+
+      const taishoSrc = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/catalog/TaishoCanonExplorer.tsx'),
+        'utf8'
+      );
+      expect(taishoSrc).toContain('e.verses.length > 0');
+      expect(taishoSrc).toContain("e.provenance.databaseId !== 'db23_sat_iconography_hbg'");
+
+      const sidebarSrc = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/layout/SidebarFilter.tsx'),
+        'utf8'
+      );
+      expect(sidebarSrc).toContain('canChantDharaniEntry(resolvedCurrentEntry)');
+
+      const qaSrc = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/ai/BuddhistAiQaStudio.tsx'),
+        'utf8'
+      );
+      expect(qaSrc).not.toContain('十二大库对勘');
+      expect(qaSrc).not.toContain('27部类');
+      expect(qaSrc).toContain('healthReqIdRef');
+    });
+  });
 });

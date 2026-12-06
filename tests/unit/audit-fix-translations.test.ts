@@ -6,7 +6,8 @@
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { gzipSync } from 'node:zlib';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { CANON_ID_RE, cbetaXmlUrl, parseCanonIds } from '../../src/core/sources/citationCheck';
 import { collectEntrySources } from '../../src/core/sources/entrySources';
 import { buildReaderEntryFromCanonItem } from '../../src/services/canon/canonLibraryService';
@@ -15,12 +16,21 @@ import {
   reconstructIastFromChineseTranslit,
 } from '../../src/services/cbeta/cbetaLiveService';
 import {
+  SCRIPTURE_LANGUAGE_CATALOG,
   convertTradToSimp,
   mapUtf16SpanAcrossConvertedText,
 } from '../../src/core/translations/languageCatalog';
 import {
+  TRANSLATION_FETCH_TIMEOUT_MS,
   __resetScriptFontLoaderForTests,
+  buildDisplayedScriptureCopyText,
   ensureScriptFontLoaded,
+  loadScriptureTranslation,
+  loadTranslationManifest,
+  resetTranslationServiceState,
+  type DharaniPhoneticEntry,
+  type ScriptureTranslationFile,
+  type TranslationManifest,
 } from '../../src/services/translations/scriptureTranslationService';
 import {
   collectSearchBucketIds,
@@ -232,3 +242,166 @@ describe('Wave 2A audit regression: Lazy non-Latin script font loader & UI compo
     expect(html).toContain('般若波羅蜜多心經');
   });
 });
+
+function makeAuditGzipResponse(payload: unknown, status = 200): Response {
+  const bytes = gzipSync(Buffer.from(JSON.stringify(payload), 'utf-8'));
+  return new Response(new Uint8Array(bytes), {
+    status,
+    headers: { 'content-type': 'application/gzip' },
+  });
+}
+
+describe('Audit Phase 2A — Translation Client Timeout, Bilingual Copy Deduplication & Catalog Parity', () => {
+  beforeEach(() => {
+    resetTranslationServiceState();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    resetTranslationServiceState();
+  });
+
+  it('exports a bounded 12,000ms default per-mirror fetch timeout', () => {
+    expect(TRANSLATION_FETCH_TIMEOUT_MS).toBe(12_000);
+  });
+
+  it('loadTranslationManifest aborts a stalled mirror after timeoutMs and fails over to the next mirror', async () => {
+    const manifest: TranslationManifest = {
+      version: '1.1.1',
+      generatedAt: '2026-12-05T21:30:25Z',
+      models: { en: 'Mitra-Translate-Qwen3.5-9.0B-Q8_0' },
+      languages: ['en'],
+      scriptures: { T08n0251: ['en'] },
+      counts: { en: 1 },
+    };
+
+    const seenUrls: string[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url.startsWith('/hf-cdn/translations/')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new Error('Mirror timed out'));
+          });
+        });
+      }
+      if (url.startsWith('/translations/')) {
+        return Promise.resolve(makeAuditGzipResponse(manifest));
+      }
+      return Promise.resolve(new Response('Not found', { status: 404 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loaded = await loadTranslationManifest({ forceRefresh: true, timeoutMs: 25 });
+    expect(loaded).not.toBeNull();
+    expect(loaded?.version).toBe('1.1.1');
+    expect(seenUrls).toHaveLength(2);
+    expect(seenUrls[0]).toContain('/hf-cdn/translations/manifest.json.gz');
+    expect(seenUrls[1]).toContain('/translations/manifest.json.gz');
+  });
+
+  it('loadScriptureTranslation aborts a stalled mirror after timeoutMs and fails over cleanly', async () => {
+    const filePayload: ScriptureTranslationFile = {
+      id: 'T08n0251',
+      lang: 'en',
+      title: 'Heart Sūtra',
+      byline: 'Translated by Xuanzang',
+      model: 'Mitra-Translate-Qwen3.5-9.0B-Q8_0',
+      standard: 'academic-v1',
+      generatedAt: '2026-12-05T21:30:25Z',
+      qaScore: 100,
+      paragraphs: [
+        ['h', 'Heart Sūtra'],
+        ['t', 'Avalokiteśvara perceived that the five aggregates are empty.'],
+        ['d', '揭帝揭帝般羅揭帝般羅僧揭帝菩提莎婆訶'],
+      ],
+    };
+
+    const seenUrls: string[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url.startsWith('/hf-cdn/translations/')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new Error('Shard mirror timed out'));
+          });
+        });
+      }
+      if (url.startsWith('/translations/')) {
+        return Promise.resolve(makeAuditGzipResponse(filePayload));
+      }
+      return Promise.resolve(new Response('Not found', { status: 404 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await loadScriptureTranslation('T08n0251', 'en', {
+      version: '1.1.1',
+      timeoutMs: 25,
+    });
+    expect(res.status).toBe('ready');
+    if (res.status === 'ready') {
+      expect(res.data.id).toBe('T08n0251');
+      expect(res.data.title).toBe('Heart Sūtra');
+    }
+    expect(seenUrls).toHaveLength(2);
+    expect(seenUrls[0]).toContain('/hf-cdn/translations/en/T/T08n0251.json.gz');
+    expect(seenUrls[1]).toContain('/translations/en/T/T08n0251.json.gz');
+  });
+
+  it('buildDisplayedScriptureCopyText avoids duplicating verbatim unmarked kind==="t" dharanis in bilingual mode', () => {
+    const phonetics: Record<string, DharaniPhoneticEntry> = {
+      '0': {
+        paraIndex: 0,
+        source: 'shard-cbeta-embedded',
+        matchedEntryId: 'embedded:T20n1153',
+        sanskritIast: 'oṃ muni muni muni vare svāhā',
+        ipa: 'oːm mun̪i mun̪i mun̪i ʋɐreː sʋɑːhɑː',
+        localScript: 'oṃ muni muni muni vare svāhā [om muni muni muni vare svaahaa]',
+        localLabel: 'English Pronunciation Guide',
+      },
+    };
+
+    const copied = buildDisplayedScriptureCopyText({
+      title: 'Mahāpratisarā Dhāraṇī',
+      langCode: 'en',
+      langLabelZh: '英语',
+      bilingual: true,
+      isShowingTranslation: true,
+      dharaniPhonetics: phonetics,
+      paragraphs: [
+        {
+          idx: 0,
+          kind: 't',
+          originalText: 'Oṃ muni muni muni vare svāhā',
+          displayText: 'Oṃ muni muni muni vare svāhā',
+        },
+        {
+          idx: 1,
+          kind: 't',
+          originalText: '爾時世尊告大梵言。',
+          displayText: 'At that time, the Blessed One addressed Mahābrahmā.',
+        },
+      ],
+    });
+
+    expect(copied).toContain('Oṃ muni muni muni vare svāhā');
+    expect(copied).not.toContain('【原文】Oṃ muni muni muni vare svāhā');
+    expect(copied).not.toContain('【英语】Oṃ muni muni muni vare svāhā');
+    expect(copied).toContain('English Pronunciation Guide:');
+    expect(copied).toContain('【原文】爾時世尊告大梵言。');
+    expect(copied).toContain('【英语】At that time, the Blessed One addressed Mahābrahmā.');
+  });
+
+  it('keeps 30 language catalog modes (2 instant + 28 static DB) and all 18 CBETA Buddhist T2S overrides clean', () => {
+    expect(SCRIPTURE_LANGUAGE_CATALOG).toHaveLength(30);
+    expect(SCRIPTURE_LANGUAGE_CATALOG.filter((m) => m.source === 'static-db')).toHaveLength(28);
+    expect(SCRIPTURE_LANGUAGE_CATALOG.filter((m) => m.dir === 'rtl').map((m) => m.code)).toEqual(['ar']);
+    expect(convertTradToSimp('婬勅勑瑠菓竝挍陁懴襍癈粧燄敍尠嬾皷詶')).toBe(
+      '淫敕敕琉果并校陀忏杂废妆焰叙鲜懒鼓酬'
+    );
+  });
+});
+

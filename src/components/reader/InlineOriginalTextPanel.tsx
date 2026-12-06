@@ -670,6 +670,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const markRef = useRef<HTMLElement | null>(null);
   const lastJumpMeritNonceRef = useRef<number>(0);
   const meritScrollTimerRef = useRef<number | null>(null);
+  const matchScrollTimerRef = useRef<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const translationReqIdRef = useRef<number>(0);
   const skipFirstSourceLoadRef = useRef<boolean>(Boolean(initialLoadedSource));
@@ -686,6 +687,10 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       if (meritScrollTimerRef.current !== null) {
         window.clearTimeout(meritScrollTimerRef.current);
         meritScrollTimerRef.current = null;
+      }
+      if (matchScrollTimerRef.current !== null) {
+        window.clearTimeout(matchScrollTimerRef.current);
+        matchScrollTimerRef.current = null;
       }
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
@@ -766,9 +771,15 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
   useEffect(() => {
     if (externalMeritProfile !== undefined && externalMeritIndex !== undefined) return;
+    let cancelled = false;
     loadMeritsFullIndex()
-      .then(setLocalMeritIndex)
+      .then((idx) => {
+        if (!cancelled) setLocalMeritIndex(idx);
+      })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [externalMeritProfile, externalMeritIndex]);
 
   const effectiveMeritIndex = externalMeritIndex ?? localMeritIndex;
@@ -793,26 +804,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     setLightboxZoomed(false);
     setShowAllFolios(false);
     setFailedFolioUrls({});
+    setLightboxFailedUrls({});
   }, [entry.id, firstReadable, entry.verses.length]);
-
-  useEffect(() => {
-    if (lightboxIndex === null || !loaded?.folios?.length) return;
-    const total = loaded.folios.length;
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        setLightboxIndex(null);
-        setLightboxZoomed(false);
-      } else if (ev.key === 'ArrowRight') {
-        setLightboxIndex((i) => (i === null ? null : (i + 1) % total));
-        setLightboxZoomed(false);
-      } else if (ev.key === 'ArrowLeft') {
-        setLightboxIndex((i) => (i === null ? null : (i - 1 + total) % total));
-        setLightboxZoomed(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex, loaded?.folios]);
   const hasDharani = entry.verses.length > 0;
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const entryHasOwnSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
@@ -1059,10 +1052,12 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
         setLightboxZoomed(false);
       } else if (e.key === 'ArrowLeft' && total > 1) {
         e.preventDefault();
+        e.stopPropagation();
         setLightboxIndex((prev) => (prev === null ? null : (prev - 1 + total) % total));
         setLightboxZoomed(false);
       } else if (e.key === 'ArrowRight' && total > 1) {
         e.preventDefault();
+        e.stopPropagation();
         setLightboxIndex((prev) => (prev === null ? null : (prev + 1) % total));
         setLightboxZoomed(false);
       }
@@ -1143,7 +1138,11 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     if (effectiveScope === 'full' && located && located.firstPara >= paraLimit) {
       setParaLimit(located.firstPara + 80);
     }
-    window.setTimeout(() => {
+    if (matchScrollTimerRef.current !== null) {
+      window.clearTimeout(matchScrollTimerRef.current);
+    }
+    matchScrollTimerRef.current = window.setTimeout(() => {
+      matchScrollTimerRef.current = null;
       markRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 35);
   };
@@ -1387,7 +1386,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     );
   };
 
-  const handleCopyDisplayedText = () => {
+  const handleCopyDisplayedText = async () => {
     if (!loaded) return;
     const targetList = buildDisplayedScriptureCopyText({
       title: isShowingTranslation && activeTranslation ? activeTranslation.title : undefined,
@@ -1415,14 +1414,30 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
         };
       }),
     });
+    let copiedOk = false;
     try {
-      const writePromise = navigator.clipboard?.writeText(targetList);
-      if (writePromise && typeof writePromise.catch === 'function') {
-        writePromise.catch(() => {});
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(targetList);
+        copiedOk = true;
       }
     } catch {
-      // Ignore restricted clipboard errors
+      copiedOk = false;
     }
+    if (!copiedOk && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = targetList;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copiedOk = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copiedOk = false;
+      }
+    }
+    if (!copiedOk) return;
     setCopied(true);
     if (copiedTimerRef.current !== null) {
       window.clearTimeout(copiedTimerRef.current);

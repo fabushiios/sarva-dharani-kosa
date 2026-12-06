@@ -91,8 +91,11 @@ export function normalizeDiacritics(input: string): string {
     .trim();
 }
 
+const MATCH_ALL_SENTINEL = '\0__SARVA_MATCH_ALL__\0';
+
 function matchesQuery(haystack: string | undefined | null, rawQuery: string, normQuery: string): boolean {
   if (!haystack || !rawQuery) return false;
+  if (rawQuery === MATCH_ALL_SENTINEL) return true;
   const hLower = haystack.normalize('NFC').toLowerCase();
   if (hLower.includes(rawQuery.normalize('NFC').toLowerCase())) return true;
   if (haystack.normalize('NFKC').toLowerCase().includes(rawQuery.normalize('NFKC').toLowerCase())) return true;
@@ -848,18 +851,20 @@ export async function fetchDharmaMitraTextParallelsLive(
   }
   lastDharmaMitraCallMs = Date.now();
 
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 12_000) : null;
   try {
     const res = await fetch('https://dharmamitra.org/api-db/text-view/text-parallels/', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'Mozilla/5.0 (Sarva-Dharani-Kosa/1.0)',
       },
       body: JSON.stringify({
         filename: apiId,
         page,
         filters: { par_length: 1000, score: 100, languages: ['sa'] },
       }),
+      signal: ctrl?.signal,
     });
     if (res.ok) {
       const data = (await res.json()) as unknown;
@@ -882,6 +887,8 @@ export async function fetchDharmaMitraTextParallelsLive(
     }
   } catch {
     // Fall back to local pre-bundled corpus below
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 
   const localMatch = DB5_BUDDHANEXUS_CORPUS.records.find(
@@ -900,4 +907,11 @@ export async function fetchDharmaMitraTextParallelsLive(
   }
 
   return { filename, resolvedApiId: apiId, page, source: 'not_found', segments: [] };
+}
+
+/**
+ * Losslessly enumerates 100% of Category I (DB #1–#6) searchable records without seed sampling or limit caps.
+ */
+export function enumerateAllTier1Records(): UnifiedSearchHit[] {
+  return searchTier1Databases(MATCH_ALL_SENTINEL, { limit: Number.MAX_SAFE_INTEGER });
 }
