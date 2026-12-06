@@ -256,9 +256,23 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(CONS_MATRIX['B'].m.join('')).not.toContain('(重)');
       expect(CONS_MATRIX['D'].m.join('')).not.toContain('哈');
       expect(CONS_MATRIX['K'].m.join('')).not.toContain('尻');
+      expect(CONS_MATRIX['s'].m[7]).toBe('扫');
+      expect(CONS_MATRIX['s'].t[7]).toBe('扫');
+      expect(CONS_MATRIX['s'].m.join('') + CONS_MATRIX['s'].t.join('')).not.toContain('骚');
 
       expect(mapSyllableToChinesePhonetics('ño').classicalZh).not.toContain('尿');
       expect(mapSyllableToChinesePhonetics('cṛ').classicalZh).not.toBe('室哩');
+      expect(mapSyllableToChinesePhonetics('sau')).toEqual({ classicalZh: '扫', modernZh: '扫' });
+      expect(generateVerseChinesePhonetics('mahāsau vyavadhana', false).modernPhoneticZh).toBe(
+        '玛哈扫 ₍维₎呀瓦达拿'
+      );
+      expect(generateVerseChinesePhonetics('saumye saumye', false).modernPhoneticZh).toBe(
+        '扫₍姆₎耶 扫₍姆₎耶'
+      );
+      expect(generateVerseChinesePhonetics('sauḥ', false).modernPhoneticZh).toBe('扫₍忽₎');
+
+      const backendEngineSrc = fs.readFileSync(path.join(ROOT, 'backend/sanskrit_tts_engine.py'), 'utf8');
+      expect(backendEngineSrc).not.toContain('"骚"');
 
       // Tang homorganic codas by place of articulation (never labial 没 for dental d, never double/triple 怛)
       expect(generateVerseChinesePhonetics('siddha', false).classicalTranslitZh).toBe('悉讷驮');
@@ -416,6 +430,7 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(rootHtml).toBe(pubHtml);
       expect(rootHtml.includes('\u1009')).toBe(false);
       expect(rootHtml).not.toContain("'尿'");
+      expect(rootHtml).not.toContain("'骚'");
       expect(rootHtml).toMatch(/id="sharePosterPreviewImg"[^>]*src="data:image\/gif;base64,/);
 
       const scriptMatch = rootHtml.match(/<script>([\s\S]*?)<\/script>/);

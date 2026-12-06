@@ -472,6 +472,10 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     expect(mapSyllableToChinesePhonetics('chan').modernZh).toBe('产');
     expect(mapSyllableToChinesePhonetics('śuṃ').modernZh).toBe('顺');
     expect(mapSyllableToChinesePhonetics('ṣuṃ').modernZh).toBe('顺');
+    expect(mapSyllableToChinesePhonetics('sau')).toEqual({ classicalZh: '扫', modernZh: '扫' });
+    expect(generateVerseChinesePhonetics('mahāsau vyavadhana', false).modernPhoneticZh).toBe(
+      '玛哈扫 ₍维₎呀瓦达拿'
+    );
 
     // 5. Subscript-transparent search normalization (no NFKC '(' / ')' decomposition)
     expect(normalizeSearchText('拿玛₍赫₎ 萨₍尔₎瓦')).toBe(normalizeSearchText('拿玛赫萨尔瓦'));
