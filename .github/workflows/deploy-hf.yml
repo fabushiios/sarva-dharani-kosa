@@ -58,7 +58,13 @@ jobs:
                   elif isinstance(node, ast.ImportFrom):
                       for a in node.names:
                           imported.add(a.asname or a.name)
-              if "re." in src and "re" not in imported:
+              uses_re = any(
+                  isinstance(node, ast.Attribute)
+                  and isinstance(node.value, ast.Name)
+                  and node.value.id == "re"
+                  for node in ast.walk(tree)
+              )
+              if uses_re and "re" not in imported:
                   raise SystemExit(f"Missing `import re` in {p}")
           print(f"Python compile & static import verification passed ({len(py_files)} files).")
           PY
