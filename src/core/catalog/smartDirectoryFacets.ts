@@ -5,21 +5,22 @@
  *
  * Intelligently identifies the canonical source scripture (`出自经典`), deity/practice lineage
  * (`本尊/法系`), and sub-collection (`原典子集`) for every dhāraṇī / scripture record across ALL
- * 32 databases (GRETIL, CBETA 5,017 sutras, DB1–DB30, and All-DB unified view), using a 4-stage
- * deterministic, zero-hallucination, WeakMap-cached pipeline:
+ * 32 databases (GRETIL, CBETA 5,017 sutras, DB1–DB30, and All-DB unified view), using a strict
+ * zero-hallucination, WeakMap-cached pipeline:
  *
  *   Stage 1: Authoritative provenance & structural sutra-block attribution
- *            - Non-anthology CBETA/Taishō IDs & Tohoku Kangyur IDs
+ *            - Non-anthology CBETA/Taishō IDs & Tohoku Kangyur IDs (with database-aware guards)
  *            - Scholarly verified F28n1071 (DB1 房山石经 30卷) contiguous sutra-block line spans
- *              (so sub-mantras like `一字真言..十字真言`, `六波罗蜜多真言`, `吉祥莲花`, `不思议观`,
- *              `根本莲花顶`, `清净莲花明王央俱舍`, `明王加持` accurately join 《不空羂索神变真言经》!)
+ *              (individually cross-checked against Taishō/CBETA primary texts — e.g. splitting
+ *              T19n0946 《大佛顶广聚陀罗尼经》 `0141a23`–`0142a06` cleanly out of T20n1092
+ *              《不空羂索神变真言经》, distinguishing T21n1333 from T21n1332, T19n1027b from
+ *              T19n0989, T21n1244 from T21n1252, T21n1283/1284 from T21n1285, etc.)
  *            - Native source-work extraction (`《...》`, Sanskrit/Tibetan work headings in DB2/DB4/DB13/DB14/DB16/DB18/DB26)
- *   Stage 2: Pan-Buddhist cross-lingual canonical sutra concordance (~80+ classic scriptures & tantra cycles
- *            matching Chinese + Buddhist stone-carving variants + Sanskrit IAST + Tibetan + Pali + English)
- *   Stage 3: Optional MERIT-SPEC v3.0 (`merits-index-v2.json.gz`) live `DHARANI.targetNameZh` enrichment
- *            for long-tail CBETA source sutra attribution
- *   Stage 4: Universal deity/dharma family classification + dynamic in-database similarity clustering
- *            (`>= 2` recurring work/title stems automatically form clean peer clusters in ANY database)
+ *   Stage 2: Pan-Buddhist cross-lingual canonical sutra concordance (~86+ classic scriptures & tantra cycles
+ *            matching Chinese + Buddhist stone-carving variants + boundary-safe Sanskrit IAST + Tibetan + English)
+ *   Stage 3: Universal deity/dharma family classification (excluding non-Buddhist Vedic/Hindu/Jain works)
+ *   Stage 4: Sub-collection facets + clean in-database similarity clustering
+ *            (`>= 2` recurring work/title stems with human-readable unfolded labels, rejecting gaiji placeholders)
  */
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../canon/canonLibraryTypes';
@@ -98,6 +99,8 @@ interface DeityFamilyRule {
   zhKeywords: string[];
   sktKeywords?: string[];
   tibKeywords?: string[];
+  excludeZhKeywords?: string[];
+  excludeSktKeywords?: string[];
   priority: number;
 }
 
@@ -107,6 +110,8 @@ interface CompiledFamilyRule {
   sktLong: string[];
   sktExactRegexes: RegExp[];
   tibKeywords: string[];
+  excludeZhKeywords: string[];
+  excludeSktCompact: string[];
   searchHaystack: string;
 }
 
@@ -126,6 +131,7 @@ interface CachedEntryBaseClassification {
   collectionTags: TagDescriptor[];
   nativeWorkCandidate: { key: string; labelZh: string; shortLabelZh: string; subLabel?: string; searchHaystack: string } | null;
   coreStem: string;
+  displayStemZh: string;
   hasExplicitSutra: boolean;
 }
 
@@ -147,6 +153,31 @@ const BUDDHIST_ORTHO_PAIRS: Array<[RegExp, string]> = [
   [/毘/g, '毗'],
   [/祕/g, '秘'],
   [/蔵/g, '藏'],
+  [/経/g, '经'],
+  [/徳/g, '德'],
+  [/観/g, '观'],
+  [/仏/g, '佛'],
+  [/薬/g, '药'],
+  [/霊/g, '灵'],
+  [/広/g, '广'],
+  [/円/g, '圆'],
+  [/満/g, '满'],
+  [/伝/g, '传'],
+  [/釈/g, '释'],
+  [/雑/g, '杂'],
+  [/総/g, '总'],
+  [/実/g, '实'],
+  [/浄/g, '净'],
+  [/変/g, '变'],
+  [/顕/g, '显'],
+  [/厳/g, '严'],
+  [/荘/g, '庄'],
+  [/帰/g, '归'],
+  [/続/g, '续'],
+  [/録/g, '录'],
+  [/図/g, '图'],
+  [/両/g, '两'],
+  [/礼/g, '礼'],
   [/𦯧衣/g, '叶衣'],
   [/閻𭦟德迦|阎𭦟德迦/g, '阎曼德迦'],
   [/𭦟殊室利|曼殊室利/g, '文殊师利'],
@@ -155,15 +186,15 @@ const BUDDHIST_ORTHO_PAIRS: Array<[RegExp, string]> = [
   [/觀世音|观世音/g, '观自在'],
   [/毗俱知/g, '毗俱胝'],
   [/末利支|摩里支/g, '摩利支'],
-  [/烏芻澁麼|乌刍涩么|烏樞瑟摩|乌枢瑟摩|烏蒭澁麼|乌蒭涩么|烏蒭澁摩|乌蒭涩摩|烏𱽧澁麼|乌𱽧涩么|烏𱽧澁摩/g, '乌枢沙摩'],
+  [/烏芻澁麼|乌刍涩么|乌刍瑟摩|烏樞瑟摩|乌枢瑟摩|烏蒭澁麼|乌蒭涩么|烏蒭澁摩|乌蒭涩摩|烏𱽧澁麼|乌𱽧涩么|烏𱽧澁摩|乌𱽧涩摩/g, '乌枢沙摩'],
   [/阿吒婆𤘽|阿吒婆拘/g, '阿吒薄俱'],
   [/頻那夜迦|频那夜迦/g, '毗那夜迦'],
   [/蘘麌哩曳|常瞿利/g, '穰麌梨'],
   [/訶利底母|诃利底母/g, '诃利帝母'],
   [/藥义|药义/g, '药叉'],
-  [/悉怛多般怛[羅罗囉啰]|悉怛多鉢怛[羅罗囉啰]|薩怛多般怛[羅罗囉啰]|萨怛多般怛[羅罗囉啰]/g, '悉怛多钵怛啰'],
+  [/悉怛多[般鉢钵]怛[羅罗囉啰]|薩怛多[般鉢钵]怛[羅罗囉啰]|萨怛多[般鉢钵]怛[羅罗囉啰]/g, '悉怛多钵怛啰'],
   [/瑠璃/g, '琉璃'],
-  [/蓮花/g, '莲华'],
+  [/蓮花|莲花/g, '莲华'],
   [/溥遍/g, '普遍'],
   [/準提|准提/g, '准提'],
   [/𡇪/g, '地藏'],
@@ -191,7 +222,9 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const SHORT_ASCII_BOUNDARY = 7;
+// Require word boundaries on space-preserved Latin text for keywords shorter than 9 chars
+// so English word boundaries like "the vajra" never falsely trigger Sanskrit terms like "hevajra".
+const SHORT_ASCII_BOUNDARY = 9;
 
 // ============================================================================
 // 2. Deity / Dharma Family Taxonomy (`本尊/法系`)
@@ -212,9 +245,9 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     id: 'usnisa',
     labelZh: '佛顶诸尊系',
     shortLabelZh: '佛顶系',
-    subLabel: 'Uṣṇīṣa · 尊胜/楞严/轮王',
-    zhKeywords: ['佛顶', '顶轮', '轮王佛顶', '尊胜', '白伞盖', '首楞严', '炽盛光', '无垢净光', '宝箧印', '悉怛多钵怛啰', '佛眼'],
-    sktKeywords: ['usnisa', 'ushnisha', 'sitatapatra', 'surangama', 'usnisavijaya', 'tejorasi', 'buddhalocana', 'vimalosnisa', 'karandamudra'],
+    subLabel: 'Uṣṇīṣa · 尊胜/楞严/轮王/广聚',
+    zhKeywords: ['佛顶', '顶轮', '轮王佛顶', '尊胜', '白伞盖', '首楞严', '炽盛光', '无垢净光', '宝箧印', '悉怛多钵怛啰', '佛眼', '无垢宝莲华顶'],
+    sktKeywords: ['usnisa', 'ushnisha', 'sitatapatra', 'surangama', 'usnisavijaya', 'tejorasi', 'buddhalocana', 'vimalosnisa', 'karandamudra', 'padmosnisa'],
     tibKeywords: ['གཙུག་ཏོར', 'གདུགས་དཀར', 'རྣམ་པར་རྒྱལ་མ'],
     priority: 94,
   },
@@ -233,9 +266,22 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     labelZh: '明王忿怒尊系',
     shortLabelZh: '明王忿怒',
     subLabel: 'Vidyārāja · 不动/军吒利/秽迹/大威德',
-    zhKeywords: ['明王', '忿怒王', '威怒王', '不动明王', '无动尊', '甘露军吒利', '军吒利', '乌枢沙摩', '秽迹金刚', '阎曼德迦', '大威德', '降三世', '爱染明王', '爱染王', '大轮金刚', '金刚童子', '圣迦抳', '步掷金刚', '阿吒薄俱', '无能胜明王', '大青面金刚', '金刚商羯罗', '金刚鏁', '坏相金刚'],
-    sktKeywords: ['vidyaraja', 'acala', 'candamaharosa', 'kundali', 'amrtakundali', 'ucchusma', 'yamantaka', 'yamari', 'vajrabhairava', 'trailokyavijaya', 'ragaraja', 'vajrakumara', 'vajrakilaya', 'kilaya', 'atavaka', 'aparajita', 'vajravidarana', 'mahacakra'],
-    tibKeywords: ['རྡོ་རྗེ་འཇིགས་བྱེད', 'གཤིན་རྗེ་གཤེད', 'མི་གཡོ་བ', 'རྡོ་རྗེ་ཕུར་པ', 'རྡོ་རྗེ་རྣམ་པར་འཇོམས'],
+    zhKeywords: [
+      '忿怒王', '威怒王', '大奋怒王', '不动明王', '无动尊', '甘露军吒利', '军吒利明王',
+      '乌枢沙摩', '秽迹金刚', '阎曼德迦', '大威德明王', '降三世', '爱染明王', '爱染王',
+      '大轮金刚', '金刚童子', '圣迦抳', '步掷金刚', '阿吒薄俱', '无能胜明王',
+      '大青面金刚', '金刚商羯罗', '金刚鏁', '坏相金刚', '马头明王',
+    ],
+    sktKeywords: [
+      'vidyaraja', 'acala', 'candamaharosa', 'amrtakundali', 'ucchusma', 'yamantaka',
+      'yamari', 'vajrabhairava', 'trailokyavijaya', 'ragaraja', 'vajrakumara',
+      'vajrakilaya', 'vajrakila', 'kilaya', 'atavaka', 'aparajita', 'vajravidarana', 'mahacakra',
+    ],
+    tibKeywords: [
+      'རྡོ་རྗེ་འཇིགས་བྱེད', 'གཤིན་རྗེ་གཤེད', 'ཁྲོ་བོ་མི་གཡོ་བ', 'འཕགས་པ་མི་གཡོ་བ',
+      'དཔལ་མི་གཡོ་བ', 'རྡོ་རྗེ་ཕུར་པ', 'རྡོ་རྗེ་རྣམ་པར་འཇོམས',
+    ],
+    excludeSktKeywords: ['ucchusmajambhala'],
     priority: 91,
   },
   {
@@ -243,8 +289,19 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     labelZh: '佛母度母系',
     shortLabelZh: '佛母度母',
     subLabel: 'Tārā · 准提/孔雀/大随求/五护',
-    zhKeywords: ['度母', '多罗', '救度佛母', '准提', '七俱胝佛母', '大随求', '随求', '孔雀明王', '大孔雀', '五护', '大寒林', '守护大千', '大护明', '雨宝', '持世', '财源天母', '摩利支', '穰麌梨', '大吉祥天女', '大辩才天女', '作明佛母', '咕噜咕咧', '金刚瑜伽母', '金刚亥母', '圣曜母', '胜幢臂印', '般若佛母'],
-    sktKeywords: ['^tara', 'aryatara', 'syamatara', 'sitatara', 'vajratara', 'cundi', 'cunda', 'mahapratisara', 'pratisara', 'mahamayuri', 'pancaraksa', 'sitavati', 'sahasrapramardani', 'mantranusarini', 'vasudhara', 'marici', 'janguli', 'srimahadevi', 'sarasvati', 'kurukulla', 'vajrayogini', 'vajravarahi', 'grahamatrka', 'dhvajagrakeyura'],
+    zhKeywords: [
+      '度母', '多罗菩萨', '多罗观自在', '多罗佛母', '多罗无能胜', '圣多罗', '阿唎多罗', '怛嚩多唎',
+      '救度佛母', '准提', '七俱胝佛母', '大随求', '随求即得', '孔雀明王', '大孔雀', '五护',
+      '大寒林', '守护大千', '大护明', '雨宝', '持世', '财源天母', '摩利支', '穰麌梨',
+      '大吉祥天女', '大辩才天女', '作明佛母', '咕噜咕咧', '金刚瑜伽母', '金刚亥母', '圣曜母', '胜幢臂印',
+    ],
+    sktKeywords: [
+      'tara', 'aryatara', 'syamatara', 'sitatara', 'vajratara', 'tarastotra', 'tarasadhana',
+      'taratantra', 'tarabhattarika', 'khadiravani', 'cundi', 'chundi', 'cundidharani',
+      'mahapratisara', 'pratisara', 'mahamayuri', 'pancaraksa', 'sitavati',
+      'sahasrapramardani', 'mantranusarini', 'vasudhara', 'marici', 'janguli',
+      'srimahadevi', 'sarasvati', 'kurukulla', 'vajrayogini', 'vajravarahi', 'grahamatrka', 'dhvajagrakeyura',
+    ],
     tibKeywords: ['སྒྲོལ་མ', 'འོད་ཟེར་ཅན་མ', 'ནོར་རྒྱུན་མ', 'རྨ་བྱ་ཆེན་མོ', 'སོ་སོར་འབྲང་མ'],
     priority: 90,
   },
@@ -253,8 +310,8 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     labelZh: '文殊师利系',
     shortLabelZh: '文殊系',
     subLabel: 'Mañjuśrī · 智慧本尊',
-    zhKeywords: ['文殊', '妙吉祥', '阿罗波遮那', '四十二字门', '千钵', '五字真言', '八字陀罗尼', '真实名经'],
-    sktKeywords: ['manjusri', 'manjughosa', 'manjuvajra', 'arapacana', 'namasamgiti', 'siddhaikavira'],
+    zhKeywords: ['文殊', '妙吉祥', '千钵', '文殊五字', '文殊八字', '妙吉祥八字', '真实名经'],
+    sktKeywords: ['manjusri', 'manjughosa', 'manjuvajra', 'namasamgiti', 'namasangiti', 'siddhaikavira'],
     tibKeywords: ['འཇམ་དཔལ', 'འཇམ་དབྱངས'],
     priority: 88,
   },
@@ -263,9 +320,21 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     labelZh: '金刚部与无上密续',
     shortLabelZh: '金刚部/密续',
     subLabel: 'Vajra · 金刚顶/密集/胜乐/喜金刚/时轮',
-    zhKeywords: ['金刚顶', '金刚萨埵', '金刚手', '百字明', '密集', '喜金刚', '胜乐', '上乐', '时轮', '桑布扎', '大悲空智', '瑜祇经', '理趣经', '大乐金刚', '降伏一切部多', '宁玛十万续', '大圆满', '莲花生'],
-    sktKeywords: ['vajrasattva', 'vajrapani', 'vajrasekhara', 'tattvasamgraha', 'guhyasamaja', 'hevajra', 'cakrasamvara', 'samvara', 'heruka', 'kalacakra', 'samputa', 'bhutadamara', 'mahamudra', 'dzogchen', 'padmasambhava', 'gururinpoche', 'nyingma', 'abhidhanottara', 'yoginitantra'],
-    tibKeywords: ['གསང་བ་འདུས་པ', 'འཁོར་ལོ་སྡོམ་པ', 'དགྱེས་པ་རྡོ་རྗེ', 'དུས་ཀྱི་འཁོར་ལོ', 'རྡོ་རྗེ་སེམས་དཔའ', 'ཕྱག་ན་རྡོ་རྗེ', 'རྙིང་མ་རྒྱུད་འབུམ', 'ཡང་དག་པར་སྦྱོར་བ', 'རྫོགས་པ་ཆེན་པོ'],
+    zhKeywords: [
+      '金刚顶', '金刚萨埵', '金刚手', '百字明', '密集', '喜金刚', '胜乐', '上乐',
+      '时轮', '桑布扎', '大悲空智', '瑜祇经', '理趣经', '大乐金刚', '降伏一切部多',
+      '宁玛十万续', '大圆满续', '大圆满心髓', '龙钦心髓', '莲花生',
+    ],
+    sktKeywords: [
+      'vajrasattva', 'vajrapani', 'vajrasekhara', 'sarvatathagatatattvasamgraha',
+      'guhyasamaja', 'hevajra', 'hevajratantra', 'cakrasamvara', 'laghusamvara', 'samvara',
+      'herukabhidhana', 'kalacakra', 'samputa', 'samputodbhava', 'bhutadamara',
+      'mahamudra', 'dzogchen', 'padmasambhava', 'gururinpoche', 'nyingma', 'abhidhanottara', 'yoginitantra',
+    ],
+    tibKeywords: [
+      'གསང་བ་འདུས་པ', 'འཁོར་ལོ་སྡོམ་པ', 'དགྱེས་པ་རྡོ་རྗེ', 'དུས་ཀྱི་འཁོར་ལོ',
+      'རྡོ་རྗེ་སེམས་དཔའ', 'ཕྱག་ན་རྡོ་རྗེ', 'རྙིང་མ་རྒྱུད་འབུམ', 'ཡང་དག་པར་སྦྱོར་བ', 'རྫོགས་པ་ཆེན་པོ',
+    ],
     priority: 87,
   },
   {
@@ -273,9 +342,22 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     labelZh: '般若与大乘显教经系',
     shortLabelZh: '般若/大乘经',
     subLabel: 'Prajñāpāramitā · 心经/法华/华严/金光明',
-    zhKeywords: ['般若', '心经', '法华', '华严', '普贤', '金光明', '大宝积', '大集经', '涅槃经', '楞伽', '维摩诘', '僧伽吒', '悲华经', '月灯三昧', '无量义', '解深密', '入菩萨行', '菩提行经', '十波罗蜜', '弥勒', '虚空藏', '地藏', '大势至', '除盖障', '药王菩萨'],
-    sktKeywords: ['prajnaparamita', 'vajracchedika', 'astasahasrika', 'satasahasrika', 'saddharmapundarika', 'gandavyuha', 'avatamsaka', 'bhadracari', 'suvarnaprabhasa', 'ratnakuta', 'lankavatara', 'vimalakirti', 'sanghata', 'bodhicaryavatara', 'samadhiraja', 'lalitavistara', 'karunapundarika', 'samantabhadra', 'maitreya', 'akasagarbha', 'ksitigarbha', 'mahasthamaprapta'],
-    tibKeywords: ['ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ', 'སྙིང་པོ', 'ཀུན་ཏུ་བཟང་པོ', 'བྱམས་པ', 'ནམ་མཁའི་སྙིང་པོ', 'སའི་སྙིང་པོ'],
+    zhKeywords: [
+      '般若', '般若心经', '法华', '华严', '普贤', '金光明', '大宝积', '大集经',
+      '涅槃经', '楞伽', '维摩诘', '僧伽吒', '悲华经', '月灯三昧', '无量义', '解深密',
+      '入菩萨行', '十波罗蜜', '弥勒', '虚空藏', '地藏', '大势至', '除盖障', '药王菩萨',
+    ],
+    sktKeywords: [
+      'prajnaparamita', 'vajracchedika', 'astasahasrika', 'satasahasrika', 'saddharmapundarika',
+      'gandavyuha', 'avatamsaka', 'bhadracari', 'suvarnaprabhasa', 'ratnakuta', 'lankavatara',
+      'vimalakirti', 'sanghata', 'bodhicaryavatara', 'samadhiraja', 'lalitavistara',
+      'karunapundarika', 'samantabhadra', 'maitreya', 'akasagarbha',
+      'ksitigarbhasutra', 'ksitigarbhadharani', 'ksitigarbhasadhana', 'dasacakraksitigarbha',
+      'mahasthamaprapta',
+    ],
+    tibKeywords: [
+      'ཤེས་རབ་ཀྱི་ཕ་རོལ་ཏུ་ཕྱིན་པ', 'ཀུན་ཏུ་བཟང་པོ', 'བྱམས་པ', 'ནམ་མཁའི་སྙིང་པོ', 'སའི་སྙིང་པོ',
+    ],
     priority: 85,
   },
   {
@@ -283,8 +365,18 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     labelZh: '诸天护法与药叉系',
     shortLabelZh: '天部护法',
     subLabel: 'Dharmapāla · 毗沙门/欢喜天/大黑天/地天',
-    zhKeywords: ['毗沙门', '多闻天王', '四天王', '欢喜天', '毗那夜迦', '大黑天', '摩诃迦罗', '坚牢地天', '地天', '地神', '诃利帝母', '鬼子母', '宝贤', '满贤', '帝释天', '梵天王', '大自在天', '十二天', '北斗七星', '七曜', '九曜', '宿曜', '龙王', '大云轮请雨', '请雨', '止雨', '施饿鬼', '焰口', '金翅鸟', '櫱噜拏', '那吒', '持国天王'],
-    sktKeywords: ['vaisravana', 'jambhala', 'mahakala', 'ganapati', 'vinayaka', 'prthivi', 'hariti', 'manibhadra', 'purnabhadra', 'navagraha', 'saptagraha', 'garuda', 'naga', 'meghasutra', 'indra', 'brahma', 'mahesvara', 'dharmapala', 'lokapala', 'atanatiya'],
+    zhKeywords: [
+      '毗沙门', '多闻天王', '四天王', '欢喜天', '大黑天', '摩诃迦罗', '坚牢地天',
+      '地天仪轨', '地天真言', '地天陀罗尼', '地神', '诃利帝母', '鬼子母', '宝贤', '满贤', '宝藏神',
+      '帝释天', '梵天王', '大自在天', '十二天', '北斗七星', '七曜', '九曜', '宿曜', '龙王',
+      '大云轮请雨', '请雨经', '止风雨陀罗尼', '止恶风雹雨', '施饿鬼', '焰口', '金翅鸟', '櫱噜拏', '那吒', '持国天王',
+    ],
+    sktKeywords: [
+      'vaisravana', 'jambhala', 'mahakala', 'ganapati', 'vinayaka', 'drdhaprthivi',
+      'prthividevata', 'prthividharani', 'hariti', 'manibhadra', 'purnabhadra',
+      'navagraha', 'saptagraha', 'garuda', 'naga', 'meghasutra', 'indra', 'brahma',
+      'mahesvara', 'dharmapala', 'lokapala', 'atanatiya',
+    ],
     tibKeywords: ['ནག་པོ་ཆེན་པོ', 'རྣམ་ཐོས་སྲས', 'ཛམ་བྷ་ལ', 'ཚོགས་བདག', 'གནོད་སྦྱིན'],
     priority: 83,
   },
@@ -294,7 +386,7 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     shortLabelZh: '悉昙/词库',
     subLabel: 'Siddhaṃ · 声明字记/种子字/辞典',
     zhKeywords: ['悉昙', '字记', '种子字', '梵语千字文', '梵语杂名', '梵唐消息', '音义', '辞典', '词典', '术语', '字门', '摩多', '体文', '十八章'],
-    sktKeywords: ['siddham', 'bija', 'bijanighantu', 'nighantu', 'uddharakosa', 'lexicon', 'dictionary', 'abhidharmakosa', 'pramanavarttika', 'nyaya'],
+    sktKeywords: ['siddham', 'bija', 'bijanighantu', 'nighantu', 'uddharakosa', 'lexicon', 'dictionary'],
     priority: 75,
   },
   {
@@ -303,13 +395,19 @@ const DEITY_FAMILY_RULES: DeityFamilyRule[] = [
     shortLabelZh: '阿含/巴利护卫',
     subLabel: 'Āgama · Pāli Paritta',
     zhKeywords: ['护卫经', '巴利', '阿含', '小诵', '经集', '慈经', '慈爱经', '宝经', '大吉祥经', '七觉支', '央掘魔罗', '吐鲁番阿含'],
-    sktKeywords: ['paritta', 'mettasutta', 'ratanasutta', 'mangalasutta', 'khuddakapatha', 'suttanipata', 'samyutta', 'anguttara', 'digha', 'majjhima', 'agama', 'udana', 'dharmapada', 'gandhari'],
+    sktKeywords: [
+      'paritta', 'mettasutta', 'ratanasutta', 'mangalasutta', 'khuddakapatha',
+      'suttanipata', 'samyutta', 'anguttara', 'digha', 'majjhima',
+      'samyuktagama', 'dirghagama', 'madhyamagama', 'ekottarikagama', 'ekottaragama',
+      'udana', 'dharmapada',
+    ],
+    excludeSktKeywords: ['vajragandhari'],
     priority: 74,
   },
 ];
 
 // ============================================================================
-// 3. Authoritative Canonical Sutra & Classic Registry (~82 Verified Classics)
+// 3. Authoritative Canonical Sutra & Classic Registry (~87 Verified Classics)
 // ============================================================================
 
 const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
@@ -320,7 +418,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     shortLabelZh: '不空羂索经',
     subLabel: 'T20n1092 · Amoghapāśa',
     familyId: 'avalokitesvara',
-    canonIds: ['T20n1092', 'T20n1093', 'T20n1094', 'T20n1095', 'T20n1096', 'T20n1097', 'T20n1098', 'T19n1002'],
+    canonIds: ['T20n1092', 'T20n1093', 'T20n1094', 'T20n1095', 'T20n1096', 'T20n1097', 'T20n1098', 'T20n1099', 'T19n1002'],
     tohIds: ['TOH686', 'TOH687', 'TOH689'],
     zhKeywords: [
       '不空羂索', '不空神变真言', '不空大灌顶光', '大灌顶光真言', '光明真言',
@@ -330,6 +428,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     ],
     sktKeywords: ['amoghapasa', 'amoghapasha', 'amoghapasakalparaja'],
     tibKeywords: ['དོན་ཡོད་པའི་ཞགས་པ'],
+    excludeZhKeywords: ['广聚光明', '无垢宝莲华顶', '大佛顶广聚'],
     aliasesZh: ['不空神变真言经', '不空羂索经', '不空羂索心经', '光明真言经', '大灌顶光'],
     priority: 100,
   },
@@ -339,10 +438,10 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     shortLabelZh: '大悲心经',
     subLabel: 'T20n1060 · Nīlakaṇṭha',
     familyId: 'avalokitesvara',
-    canonIds: ['T20n1057a', 'T20n1057b', 'T20n1058', 'T20n1059', 'T20n1060', 'T20n1061', 'T20n1062A', 'T20n1062B', 'T20n1064', 'T20n1066', 'T20n1113A', 'T20n1113B', 'F24n0761', 'F27n1050', 'F27n1064'],
+    canonIds: ['T20n1056', 'T20n1057a', 'T20n1057b', 'T20n1058', 'T20n1059', 'T20n1060', 'T20n1061', 'T20n1062A', 'T20n1062B', 'T20n1064', 'T20n1066', 'T20n1111', 'T20n1112', 'T20n1113A', 'T20n1113B', 'F24n0761', 'F27n1050', 'F27n1064'],
     tohIds: ['TOH690', 'TOH691', 'TOH723'],
     zhKeywords: ['大悲心陀罗尼', '大悲心大陀罗尼', '大悲根本陀罗尼', '大悲咒', '大悲神咒', '青颈观自在', '青颈大悲', '千手千眼观自在', '千手千眼大悲', '千臂千眼', '千眼千臂'],
-    sktKeywords: ['nilakantha', 'nilakanthaka', 'mahakarunadharani', 'mahakaruna'],
+    sktKeywords: ['nilakantha', 'nilakanthaka', 'mahakarunadharani', 'mahakarunikadharani'],
     aliasesZh: ['大悲咒', '青颈观音经', '千手观音经'],
     priority: 99,
   },
@@ -370,9 +469,10 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'usnisa',
     canonIds: ['T19n0967', 'T19n0968', 'T19n0969', 'T19n0970', 'T19n0971', 'T19n0973', 'T19n0974A', 'T19n0974B', 'T19n0974C', 'T19n0974E', 'T19n0974F', 'F27n1062'],
     tohIds: ['TOH594', 'TOH595', 'TOH596', 'TOH597', 'TOH598'],
-    zhKeywords: ['佛顶尊胜', '尊胜佛顶', '尊胜陀罗尼', '最胜佛顶', '尊胜咒', '净除一切恶道佛顶'],
+    zhKeywords: ['佛顶尊胜', '尊胜佛顶', '尊胜陀罗尼', '最胜佛顶陀罗尼净除', '尊胜咒', '净除一切恶道佛顶'],
     sktKeywords: ['usnisavijaya', 'ushnishavijaya'],
     tibKeywords: ['གཙུག་ཏོར་རྣམ་པར་རྒྱལ་མ'],
+    excludeZhKeywords: ['碎地狱'],
     aliasesZh: ['尊胜咒', '尊胜经'],
     priority: 98,
   },
@@ -383,9 +483,22 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T19n0951 · T19n0950 · T19n0952',
     familyId: 'usnisa',
     canonIds: ['T19n0949', 'T19n0950', 'T19n0951', 'T19n0952', 'T19n0953', 'T19n0954A', 'T19n0954B'],
-    zhKeywords: ['一字佛顶', '一字顶轮', '一字金轮', '轮王佛顶', '五佛顶', '光聚佛顶', '高佛顶', '胜佛顶', '办事佛顶', '摧坏佛顶', '摧毁佛顶', '无能胜佛顶', '遍照佛顶', '顶轮经'],
+    zhKeywords: ['一字佛顶', '一字顶轮', '一字金轮', '轮王佛顶', '五佛顶', '光聚佛顶', '高佛顶', '胜佛顶王', '办事佛顶', '摧坏佛顶', '摧毁佛顶', '无能胜佛顶', '遍照佛顶', '顶轮经'],
     sktKeywords: ['ekaksarosnisa', 'usnisacakravartin', 'pancausnisa'],
+    excludeZhKeywords: ['尊胜佛顶', '最胜佛顶', '佛顶尊胜', '碎地狱'],
     aliasesZh: ['五佛顶经', '菩提场所说一字顶轮王经', '一字奇特佛顶经'],
+    priority: 96,
+  },
+  {
+    id: 'guangju_usnisa',
+    labelZh: '大佛顶广聚陀罗尼经',
+    shortLabelZh: '广聚陀罗尼经',
+    subLabel: 'T19n0946 · 大佛顶广聚光明',
+    familyId: 'usnisa',
+    canonIds: ['T19n0946'],
+    zhKeywords: ['大佛顶广聚', '广聚光明', '广聚陀罗尼', '无垢宝莲华顶'],
+    sktKeywords: ['padmosnisa'],
+    aliasesZh: ['广聚经', '一切如来秘密心广聚光明', '无垢宝莲花顶'],
     priority: 96,
   },
   {
@@ -394,11 +507,12 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     shortLabelZh: '大随求经',
     subLabel: 'T20n1153 · Mahāpratisarā',
     familyId: 'tara_devi',
-    canonIds: ['T20n1153', 'T20n1154', 'T20n1155', 'F27n1061'],
+    canonIds: ['T20n1153', 'T20n1154', 'T20n1155', 'T20n1156A', 'F27n1061'],
     tohIds: ['TOH561'],
     zhKeywords: ['大随求', '随求即得', '普遍光明清净炽盛', '随求大护明王'],
     sktKeywords: ['mahapratisara', 'pratisara'],
     tibKeywords: ['སོ་སོར་འབྲང་མ'],
+    excludeSktKeywords: ['mahamantranusarini', 'mahasitavati', 'mahasahasrapramardani'],
     aliasesZh: ['随求咒', '大随求咒'],
     priority: 97,
   },
@@ -507,7 +621,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'tara_devi',
     canonIds: ['T20n1075', 'T20n1076', 'T20n1077', 'T20n1078', 'T20n1079'],
     zhKeywords: ['准提', '七俱胝佛母', '七俱胝独部', '七俱胝准提'],
-    sktKeywords: ['cundidharani', 'cundi', 'cunda', 'chundi'],
+    sktKeywords: ['cundidharani', 'cundi', 'chundi'],
     aliasesZh: ['准提咒', '准提经'],
     priority: 96,
   },
@@ -553,14 +667,15 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'sukhavati_amitabha',
     labelZh: '无量寿/阿弥陀陀罗尼经',
     shortLabelZh: '阿弥陀/往生经',
-    subLabel: 'T12n0366–0368 · T19n0930 · Amitābha',
+    subLabel: 'T12n0366–0370 · T19n0930 · Amitābha',
     familyId: 'tathagata',
-    canonIds: ['T12n0360', 'T12n0365', 'T12n0366', 'T12n0367', 'T12n0368', 'T19n0930', 'T19n0931', 'T19n0932', 'T19n0933'],
+    canonIds: ['T12n0360', 'T12n0365', 'T12n0366', 'T12n0367', 'T12n0368', 'T12n0370', 'T19n0930', 'T19n0931', 'T19n0932', 'T19n0933'],
     tohIds: ['TOH49', 'TOH115'],
     zhKeywords: ['拔一切业障根本得生净土', '往生咒', '无量寿如来', '无量光如来', '阿弥陀佛', '阿弥陀经', '无量寿经'],
     sktKeywords: ['sukhavativyuha', 'amitabhadharani', 'amitabha', 'amitayusdharani'],
-    tibKeywords: ['འོད་དཔག་མེད', 'བདེ་བ་ཅན'],
-    excludeZhKeywords: ['决定光明王'],
+    tibKeywords: ['འོད་དཔག་མེད'],
+    excludeZhKeywords: ['决定光明王', '大乘无量寿经'],
+    excludeSktKeywords: ['aparimitayur', 'aparimitayuh', 'aparimitayus'],
     aliasesZh: ['往生咒', '净土经', '弥陀经'],
     priority: 94,
   },
@@ -575,6 +690,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     zhKeywords: ['无量寿决定光明王', '无量决定寿命如来', '长寿佛心咒', '长寿佛'],
     sktKeywords: ['aparimitayur', 'aparimitayuh', 'aparimitayus', 'aparimitanamadharani'],
     tibKeywords: ['ཚེ་དང་ཡེ་ཤེས་དཔག་ཏུ་མེད་པ'],
+    excludeZhKeywords: ['鼓音声王'],
     priority: 93,
   },
   {
@@ -594,11 +710,11 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
   },
   {
     id: 'hayagriva',
-    labelZh: '圣贺野纥哩嚩马头明王仪轨',
-    shortLabelZh: '马头明王仪轨',
-    subLabel: 'T20n1072 · Hayagrīva',
+    labelZh: '马头明王陀罗尼经轨',
+    shortLabelZh: '马头明王经轨',
+    subLabel: 'T20n1072 · T20n1073 · Hayagrīva',
     familyId: 'avalokitesvara',
-    canonIds: ['T20n1072A', 'T20n1072B'],
+    canonIds: ['T20n1072A', 'T20n1072B', 'T20n1073'],
     tohIds: ['TOH733'],
     zhKeywords: ['马头明王', '马头观自在', '马头观音', '贺野纥哩嚩'],
     sktKeywords: ['hayagriva'],
@@ -621,9 +737,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'parnasavari',
     labelZh: '叶衣观自在菩萨经',
     shortLabelZh: '叶衣观音经',
-    subLabel: 'T20n1100 · Parṇaśavarī',
+    subLabel: 'T20n1100 · T21n1384 · Parṇaśavarī',
     familyId: 'avalokitesvara',
-    canonIds: ['T20n1100'],
+    canonIds: ['T20n1100', 'T21n1384'],
     tohIds: ['TOH735', 'TOH736'],
     zhKeywords: ['叶衣观自在', '叶衣佛母', '叶衣陀罗尼'],
     sktKeywords: ['parnasavari', 'parnashavari'],
@@ -689,8 +805,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'avalokitesvara',
     canonIds: ['T20n1050'],
     tohIds: ['TOH116'],
-    zhKeywords: ['大乘庄严宝王经', '六字大明', '六字真言'],
+    zhKeywords: ['大乘庄严宝王经', '六字大明'],
     sktKeywords: ['karandavyuha', 'sadaksari', 'manipadme'],
+    excludeZhKeywords: ['圣六字大明王', '六字大明王陀罗尼经'],
     priority: 92,
   },
   // ---- Tantra Root Scriptures ----
@@ -702,9 +819,10 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'tathagata',
     canonIds: ['T18n0848', 'T18n0849', 'T18n0850', 'T18n0851', 'T18n0852a', 'T18n0852b', 'T18n0853'],
     tohIds: ['TOH494'],
-    zhKeywords: ['大毗卢遮那成佛神变加持', '大毗卢遮那佛说要略念诵', '大日经', '胎藏界', '毗卢遮那如来'],
+    zhKeywords: ['大毗卢遮那成佛神变加持', '大毗卢遮那佛说要略念诵', '大毗卢遮那成佛经', '大日经'],
     sktKeywords: ['mahavairocanabhisambodhi', 'mahavairocanatantra', 'vairocanabhisambodhi'],
     tibKeywords: ['རྣམ་པར་སྣང་མཛད་མངོན་པར་རྫོགས་པར་བྱང་ཆུབ'],
+    excludeZhKeywords: ['金刚界', '灌顶真言'],
     aliasesZh: ['大日经', '胎藏界大日经'],
     priority: 96,
   },
@@ -717,8 +835,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T18n0865', 'T18n0866', 'T18n0874', 'T18n0882'],
     tohIds: ['TOH479'],
     zhKeywords: ['金刚顶一切如来真实摄', '金刚顶瑜伽中略出', '金刚顶经', '百字明', '金刚界曼荼罗', '金刚界毗卢遮那'],
-    sktKeywords: ['sarvatathagatatattvasamgraha', 'tattvasamgraha', 'vajrasekhara', 'sataksara'],
-    tibKeywords: ['དེ་ཁོ་ན་ཉིད་བསྡུས་པ'],
+    sktKeywords: ['sarvatathagatatattvasamgraha', 'vajrasekhara', 'sataksara'],
+    tibKeywords: ['དེ་བཞིན་གཤེགས་པ་ཐམས་ཅད་ཀྱི་དེ་ཁོ་ན་ཉིད་བསྡུས་པ'],
+    excludeZhKeywords: ['一字顶轮王', '多罗菩萨', '文殊师利', '观自在王如来', '光明真言'],
     aliasesZh: ['金刚顶经', '真实摄经', '百字明'],
     priority: 96,
   },
@@ -778,7 +897,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'vajra_tantra',
     tohIds: ['TOH368', 'TOH369', 'TOH370'],
     zhKeywords: ['胜乐轮', '胜乐金刚', '上乐金刚'],
-    sktKeywords: ['cakrasamvara', 'laghusamvara', 'abhidhanottara', 'heruka', 'samvarodaya'],
+    sktKeywords: ['cakrasamvara', 'laghusamvara', 'abhidhanottara', 'herukabhidhana', 'samvarodaya'],
     tibKeywords: ['འཁོར་ལོ་སྡོམ་པ', 'བདེ་མཆོག'],
     priority: 93,
   },
@@ -791,7 +910,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T18n0892'],
     tohIds: ['TOH417', 'TOH418'],
     zhKeywords: ['大悲空智金刚', '喜金刚'],
-    sktKeywords: ['hevajra'],
+    sktKeywords: ['hevajra', 'hevajratantra', 'srihevajra'],
     tibKeywords: ['དགྱེས་པ་རྡོ་རྗེ', 'ཀྱེའི་རྡོ་རྗེ'],
     priority: 93,
   },
@@ -803,7 +922,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'vajra_tantra',
     tohIds: ['TOH362'],
     zhKeywords: ['时轮金刚', '时轮续'],
-    sktKeywords: ['kalacakra', 'vimalaprabha'],
+    sktKeywords: ['kalacakra', 'kalacakratantra'],
     tibKeywords: ['དུས་ཀྱི་འཁོར་ལོ'],
     priority: 92,
   },
@@ -829,7 +948,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T21n1199', 'T21n1200', 'T21n1201', 'T21n1202', 'T21n1203', 'T21n1204', 'T21n1205'],
     zhKeywords: ['不动明王', '圣无动尊', '圣者无动', '无动尊', '不动尊', '不动使者', '底哩三昧耶不动', '慈救咒', '火界咒'],
     sktKeywords: ['acalavidyaraja', 'acalanatha', 'candamaharosa', 'candamaharosana'],
-    tibKeywords: ['མི་གཡོ་བ'],
+    tibKeywords: ['ཁྲོ་བོ་མི་གཡོ་བ', 'འཕགས་པ་མི་གཡོ་བ', 'དཔལ་མི་གཡོ་བ'],
     priority: 94,
   },
   {
@@ -841,6 +960,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T21n1211', 'T21n1212'],
     zhKeywords: ['甘露军吒利', '军吒利明王', '阿蜜哩多军吒利', '军吒利'],
     sktKeywords: ['amrtakundali', 'kundali'],
+    excludeZhKeywords: ['者微军吒利', '炽盛佛顶'],
     priority: 93,
   },
   {
@@ -852,6 +972,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T21n1225', 'T21n1226', 'T21n1227', 'T21n1228', 'T21n1229'],
     zhKeywords: ['乌枢沙摩', '秽迹金刚', '火头金刚', '大力金刚根本', '大力金刚心'],
     sktKeywords: ['ucchusma', 'ucchushma'],
+    excludeSktKeywords: ['jambhala', 'ucchusmajambhala'],
     aliasesZh: ['秽迹金刚经', '乌枢沙摩明王经'],
     priority: 93,
   },
@@ -866,6 +987,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     zhKeywords: ['阎曼德迦', '大威德明王', '大威德金刚', '降阎魔尊', '六足尊'],
     sktKeywords: ['yamantaka', 'vajrabhairava', 'krsnayamari', 'raktayamari', 'yamari'],
     tibKeywords: ['རྡོ་རྗེ་འཇིགས་བྱེད', 'གཤིན་རྗེ་གཤེད'],
+    excludeZhKeywords: ['白伞盖', '炽盛光', '首楞严', '大佛顶'],
     priority: 93,
   },
   {
@@ -877,6 +999,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T21n1209', 'T21n1210'],
     zhKeywords: ['降三世明王', '降三世大明王', '降三世忿怒'],
     sktKeywords: ['trailokyavijaya'],
+    excludeZhKeywords: ['文殊', '曼殊'],
     priority: 90,
   },
   {
@@ -886,17 +1009,29 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T21n1233 · T21n1234 · Aparājita',
     familyId: 'vidyaraja',
     canonIds: ['T21n1233', 'T21n1234'],
-    zhKeywords: ['无能胜明王', '大无能胜陀罗尼', '七佛无能胜', '宝肆无能胜'],
+    zhKeywords: ['无能胜明王', '无能胜大明王', '无能胜大明陀罗尼'],
     sktKeywords: ['aparajitadharani', 'aparajitamahavidya'],
+    excludeZhKeywords: ['大随求', '随求'],
+    priority: 88,
+  },
+  {
+    id: 'aparajitadhvaja',
+    labelZh: '无能胜幡王如来庄严陀罗尼经',
+    shortLabelZh: '无能胜幡王经',
+    subLabel: 'T19n0943 · Aparājitadhvaja',
+    familyId: 'tathagata',
+    canonIds: ['T19n0943'],
+    zhKeywords: ['无能胜幡王'],
+    sktKeywords: ['aparajitadhvaja'],
     priority: 88,
   },
   {
     id: 'mahacakra_vajra',
     labelZh: '大轮金刚总持陀罗尼经',
     shortLabelZh: '大轮金刚经',
-    subLabel: 'T21n1230 · Mahācakravajra',
+    subLabel: 'T21n1230 · T21n1231 · Mahācakravajra',
     familyId: 'vidyaraja',
-    canonIds: ['T21n1230'],
+    canonIds: ['T21n1230', 'T21n1231'],
     zhKeywords: ['大轮金刚'],
     sktKeywords: ['mahacakravajra'],
     priority: 89,
@@ -929,9 +1064,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'vajravidarana',
     labelZh: '坏相金刚陀罗尼经',
     shortLabelZh: '坏相金刚经',
-    subLabel: 'T21n1417 · Vajravidāraṇa',
+    subLabel: 'T21n1416 · T21n1417 · Vajravidāraṇa',
     familyId: 'vidyaraja',
-    canonIds: ['T21n1417'],
+    canonIds: ['T21n1416', 'T21n1417'],
     tohIds: ['TOH750'],
     zhKeywords: ['坏相金刚', '金刚摧碎', '金刚摧破'],
     sktKeywords: ['vajravidarana'],
@@ -953,14 +1088,18 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
   {
     id: 'manjusri_canon',
     labelZh: '文殊师利根本仪轨/五字八字经',
-    shortLabelZh: '文殊根本经系',
+    shortLabelZh: '文殊密教经轨',
     subLabel: 'T20n1191 · T20n1171–1185 · Mañjuśrī',
     familyId: 'manjusri',
     canonIds: ['T20n1171', 'T20n1172', 'T20n1173', 'T20n1174', 'T20n1175', 'T20n1176', 'T20n1177A', 'T20n1177B', 'T20n1184', 'T20n1185A', 'T20n1185B', 'T20n1191'],
     tohIds: ['TOH543'],
-    zhKeywords: ['文殊师利根本仪轨', '大方广菩萨藏文殊师利', '文殊师利', '文殊五字', '文殊八字', '文殊心咒', '千钵', '四十二字门', '阿罗波遮那'],
-    sktKeywords: ['manjusrimulakalpa', 'arapacana', 'manjusrisadhana'],
-    excludeZhKeywords: ['真实名', '最胜名义', '金翅鸟'],
+    zhKeywords: [
+      '文殊师利根本仪轨', '大方广菩萨藏文殊师利', '文殊师利法宝藏', '文殊师利宝藏陀罗尼',
+      '文殊五字', '文殊八字', '妙吉祥八字', '文殊心咒', '千钵文殊',
+      '文殊师利一千八名', '文殊师利一百八名', '文殊师利菩萨六字咒',
+    ],
+    sktKeywords: ['manjusrimulakalpa', 'manjusriyomulakalpa', 'manjusrisadhana', 'arapacanamanjusri'],
+    excludeZhKeywords: ['真实名', '最胜名义', '金翅鸟', '般若', '问经', '所说摩诃般若', '净律', '师利问'],
     priority: 94,
   },
   {
@@ -972,7 +1111,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T20n1187', 'T20n1188', 'T20n1189', 'T20n1190'],
     tohIds: ['TOH360'],
     zhKeywords: ['圣妙吉祥真实名', '文殊真实名', '文殊所说最胜名义', '文殊菩萨最胜真实名义'],
-    sktKeywords: ['manjusrinamasamgiti', 'namasamgiti'],
+    sktKeywords: ['manjusrinamasamgiti', 'namasamgiti', 'namasangiti'],
     tibKeywords: ['འཇམ་དཔལ་མཚན་བརྗོད', 'འཇམ་དཔལ་གྱི་མཚན་ཡང་དག་པར་བརྗོད'],
     priority: 95,
   },
@@ -990,24 +1129,26 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
   },
   {
     id: 'akasagarbha',
-    labelZh: '虚空藏菩萨求闻持法/陀罗尼经',
+    labelZh: '虚空藏菩萨求闻持法/经',
     shortLabelZh: '虚空藏求闻持经',
-    subLabel: 'T20n1145–1147 · Ākāśagarbha',
+    subLabel: 'T20n1145–1147 · T13n0407 · Ākāśagarbha',
     familyId: 'prajna_mahayana',
-    canonIds: ['T20n1145', 'T20n1146', 'T20n1147', 'T20n1148', 'T20n1149'],
-    zhKeywords: ['虚空藏求闻持', '求闻持法', '求闻持咒', '虚空藏菩萨'],
+    canonIds: ['T13n0407', 'T20n1145', 'T20n1146', 'T20n1147', 'T20n1148', 'T20n1149'],
+    zhKeywords: ['虚空藏求闻持', '求闻持法', '求闻持咒', '虚空藏菩萨经', '虚空藏菩萨能满诸愿', '虚空藏菩萨神咒经', '虚空藏陀罗尼'],
     sktKeywords: ['akasagarbha'],
+    excludeZhKeywords: ['问七佛', '大集'],
     priority: 91,
   },
   {
     id: 'ksitigarbha',
-    labelZh: '大乘大集地藏十轮经/地藏经系',
-    shortLabelZh: '地藏经系',
+    labelZh: '大乘大集地藏十轮经/地藏经轨',
+    shortLabelZh: '地藏经轨',
     subLabel: 'T13n0411 · T13n0412 · Kṣitigarbha',
     familyId: 'prajna_mahayana',
     canonIds: ['T13n0411', 'T13n0412', 'T20n1158', 'T20n1159A', 'T20n1159B'],
     zhKeywords: ['地藏十轮', '地藏菩萨', '灭定业真言', '地藏心咒'],
-    sktKeywords: ['ksitigarbha', 'kshitigarbha'],
+    sktKeywords: ['ksitigarbhasutra', 'ksitigarbhadharani', 'ksitigarbhasadhana', 'dasacakraksitigarbha', 'kshitigarbha'],
+    excludeSktKeywords: ['dasatattvasamgraha'],
     priority: 92,
   },
   // ---- Major Mahāyāna Sutras Containing Dhāraṇīs ----
@@ -1017,7 +1158,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     shortLabelZh: '妙法莲华经',
     subLabel: 'T09n0262 · Saddharmapuṇḍarīka',
     familyId: 'prajna_mahayana',
-    canonIds: ['T09n0262', 'T09n0263', 'T09n0264'],
+    canonIds: ['T09n0262', 'T09n0263', 'T09n0264', 'T19n1000'],
     tohIds: ['TOH113'],
     zhKeywords: ['妙法莲华经', '正法华经', '添品妙法莲华', '法华经'],
     sktKeywords: ['saddharmapundarika'],
@@ -1031,7 +1172,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'prajna_mahayana',
     canonIds: ['T16n0663', 'T16n0664', 'T16n0665'],
     tohIds: ['TOH555', 'TOH556', 'TOH557'],
-    zhKeywords: ['金光明最胜王经', '合部金光明经', '金光明经', '大辩才天女'],
+    zhKeywords: ['金光明最胜王经', '合部金光明经', '金光明经'],
     sktKeywords: ['suvarnaprabhasa', 'suvarnaprabhasottama'],
     priority: 95,
   },
@@ -1066,18 +1207,20 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     tohIds: ['TOH44'],
     zhKeywords: ['大方广佛华严经', '华严经', '普贤行愿品', '普贤菩萨行海愿海'],
     sktKeywords: ['gandavyuha', 'bhadracari', 'avatamsaka', 'dasabhumika'],
+    excludeZhKeywords: ['文殊师利', '菩萨藏'],
+    excludeSktKeywords: ['manjusrimulakalpa', 'manjusriyomulakalpa', 'bodhisattvapitaka'],
     priority: 94,
   },
   {
     id: 'prajnaparamita_sutra',
     labelZh: '大般若/金刚般若经系',
     shortLabelZh: '大般若/金刚经',
-    subLabel: 'T05–T08 · Prajñāpāramitā',
+    subLabel: 'T05–T08 · T19n0994–0996 · Prajñāpāramitā',
     familyId: 'prajna_mahayana',
-    canonIds: ['T05n0220', 'T06n0220', 'T07n0220', 'T08n0223', 'T08n0227', 'T08n0235', 'T08n0245', 'T08n0246'],
+    canonIds: ['T05n0220', 'T06n0220', 'T07n0220', 'T08n0223', 'T08n0227', 'T08n0235', 'T08n0245', 'T08n0246', 'T19n0994', 'T19n0995', 'T19n0996', 'T20n1151'],
     zhKeywords: ['大般若波罗蜜多', '金刚般若波罗蜜', '能断金刚般若', '仁王般若', '仁王护国般若', '小品般若', '八千颂般若', '十万颂般若', '般若无尽藏', '般若闻持'],
     sktKeywords: ['vajracchedika', 'astasahasrika', 'satasahasrika', 'pancavimsatisahasrika', 'prajnaparamitastotra'],
-    excludeZhKeywords: ['心经'],
+    excludeZhKeywords: ['心经', '顶轮经', '般若大心'],
     priority: 92,
   },
   {
@@ -1113,6 +1256,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T32n1662'],
     zhKeywords: ['入菩萨行论', '菩提行经'],
     sktKeywords: ['bodhicaryavatara', 'bodhisattvacaryavatara'],
+    excludeZhKeywords: ['宝授菩萨'],
     priority: 89,
   },
   // ---- Important Dhāraṇī Sutras & Compendiums ----
@@ -1159,7 +1303,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T19n0918 · T19n0920',
     familyId: 'tathagata',
     canonIds: ['T19n0918', 'T19n0919', 'T19n0920'],
-    zhKeywords: ['佛心经品亦通大随求', '诸佛心陀罗尼', '诸佛心能令一切众生安乐', '佛心陀罗尼'],
+    zhKeywords: ['佛心经品亦通大随求', '诸佛心陀罗尼'],
     priority: 88,
   },
   {
@@ -1170,6 +1314,18 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'tathagata',
     canonIds: ['T21n1332'],
     zhKeywords: ['七佛八菩萨所说', '七佛世尊毗婆尸佛'],
+    priority: 91,
+  },
+  {
+    id: 'akasagarbha_saptabuddha',
+    labelZh: '虚空藏菩萨问七佛陀罗尼咒经',
+    shortLabelZh: '虚空藏问七佛经',
+    subLabel: 'T21n1333 · T21n1334 · Toh 270',
+    familyId: 'tathagata',
+    canonIds: ['T21n1333', 'T21n1334'],
+    tohIds: ['TOH270', 'TOH512', 'TOH852'],
+    zhKeywords: ['虚空藏菩萨问七佛', '如来方便善巧咒经'],
+    sktKeywords: ['saptabuddhaka'],
     priority: 91,
   },
   {
@@ -1196,9 +1352,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'vasudhara',
     labelZh: '雨宝/持世陀罗尼经',
     shortLabelZh: '雨宝/持世经',
-    subLabel: 'T20n1162 · T20n1163 · Vasudhārā',
+    subLabel: 'T20n1162–1165 · Vasudhārā',
     familyId: 'tara_devi',
-    canonIds: ['T20n1162', 'T20n1163'],
+    canonIds: ['T20n1162', 'T20n1163', 'T20n1164', 'T20n1165'],
     tohIds: ['TOH662'],
     zhKeywords: ['雨宝陀罗尼', '持世陀罗尼', '持世大陀罗尼', '持世心陀罗尼', '持世小心', '持世随心', '财源天母'],
     sktKeywords: ['vasudhara', 'vasundhara'],
@@ -1236,8 +1392,8 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T21n1252 · T21n1253 · Śrīmahādevī',
     familyId: 'tara_devi',
     canonIds: ['T21n1252a', 'T21n1252b', 'T21n1253'],
-    tohIds: ['TOH739', 'TOH740'],
-    zhKeywords: ['大吉祥天女', '大吉祥天秘密', '大吉祥天敬爱', '大吉祥天除一切', '大吉祥天与一切愿', '善女天'],
+    tohIds: ['TOH739', 'TOH740', 'TOH741'],
+    zhKeywords: ['大吉祥天女十二名号', '大吉祥天女十二契', '大吉祥天女一百八名', '大吉祥天女百八名', '大吉祥天女经', '善女天经'],
     sktKeywords: ['srimahadevi', 'mahasridevi', 'mahasrinamadvadasaka'],
     priority: 92,
   },
@@ -1245,9 +1401,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'grahamatrka',
     labelZh: '佛说圣曜母陀罗尼经',
     shortLabelZh: '圣曜母经',
-    subLabel: 'T21n1303 · Grahamātṛkā',
+    subLabel: 'T21n1302 · T21n1303 · Grahamātṛkā',
     familyId: 'tara_devi',
-    canonIds: ['T21n1303'],
+    canonIds: ['T21n1302', 'T21n1303'],
     tohIds: ['TOH660', 'TOH661'],
     zhKeywords: ['圣曜母', '诸星母'],
     sktKeywords: ['grahamatrka', 'grahamatrika'],
@@ -1259,7 +1415,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     shortLabelZh: '胜幢臂印经',
     subLabel: 'T21n1363 · Dhvajagrakeyūrā',
     familyId: 'tara_devi',
-    canonIds: ['T21n1363'],
+    canonIds: ['T21n1363', 'T21n1399', 'T21n1410'],
     tohIds: ['TOH612'],
     zhKeywords: ['胜幢臂印', '尊胜幢臂印'],
     sktKeywords: ['dhvajagrakeyura'],
@@ -1275,6 +1431,8 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     tohIds: ['TOH483', 'TOH485'],
     zhKeywords: ['净诸恶趣', '净除一切恶趣', '灭一切恶趣王', '一切如来乌瑟腻沙最胜总持'],
     sktKeywords: ['durgatiparisodhana', 'sarvadurgatiparisodhana'],
+    excludeZhKeywords: ['佛顶尊胜', '尊胜佛顶', '尊胜陀罗尼'],
+    excludeSktKeywords: ['usnisavijaya', 'ushnishavijaya'],
     priority: 90,
   },
   {
@@ -1286,7 +1444,17 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T19n0989', 'T19n0990', 'T19n0991', 'T19n0992', 'T19n0993'],
     tohIds: ['TOH657'],
     zhKeywords: ['大云轮请雨', '大方等大云经请雨', '大云经请雨'],
-    sktKeywords: ['meghasutra', 'mahameghasutra'],
+    sktKeywords: ['meghasutra', 'mahameghasutra', 'mahameghamahayanasutra'],
+    priority: 89,
+  },
+  {
+    id: 'vajrajvala_zhifengyu',
+    labelZh: '金刚光焰止风雨陀罗尼经',
+    shortLabelZh: '止风雨陀罗尼经',
+    subLabel: 'T19n1027a · T19n1027b',
+    familyId: 'dharmapala_deva',
+    canonIds: ['T19n1027a', 'T19n1027b'],
+    zhKeywords: ['金刚光焰止风雨', '止风雨陀罗尼', '止恶风雹雨'],
     priority: 89,
   },
   {
@@ -1337,9 +1505,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'zhiju_dharani',
     labelZh: '智炬陀罗尼经',
     shortLabelZh: '智炬陀罗尼经',
-    subLabel: 'T21n1397 · Jñānolkā',
+    subLabel: 'T21n1397 · T21n1398 · Jñānolkā',
     familyId: 'tathagata',
-    canonIds: ['T21n1397'],
+    canonIds: ['T21n1397', 'T21n1398'],
     tohIds: ['TOH522', 'TOH848'],
     zhKeywords: ['智炬陀罗尼', '智炬心陀罗尼', '智炬随心', '智炬如来破地狱'],
     sktKeywords: ['jnanolka'],
@@ -1361,13 +1529,26 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     id: 'vaisravana',
     labelZh: '北方毗沙门天王护法经轨',
     shortLabelZh: '毗沙门天王经',
-    subLabel: 'T21n1245–1249 · Vaiśravaṇa',
+    subLabel: 'T21n1244–1250 · Vaiśravaṇa',
     familyId: 'dharmapala_deva',
-    canonIds: ['T21n1245', 'T21n1246', 'T21n1247', 'T21n1248', 'T21n1249', 'T21n1250'],
-    zhKeywords: ['毗沙门天王', '多闻天王', '阿吒那胝'],
-    sktKeywords: ['vaisravana', 'jambhala', 'atanatiya'],
-    tibKeywords: ['རྣམ་ཐོས་སྲས', 'ཛམ་བྷ་ལ'],
+    canonIds: ['T21n1244', 'T21n1245', 'T21n1246', 'T21n1247', 'T21n1248', 'T21n1249', 'T21n1250'],
+    zhKeywords: ['毗沙门天王', '多闻天王'],
+    sktKeywords: ['vaisravana'],
+    tibKeywords: ['རྣམ་ཐོས་སྲས'],
+    excludeZhKeywords: ['妙法莲华', '法华经'],
     priority: 92,
+  },
+  {
+    id: 'jambhala_baozangshen',
+    labelZh: '宝藏神大明曼拏罗仪轨经 (藏巴拉)',
+    shortLabelZh: '宝藏神/藏巴拉经',
+    subLabel: 'T21n1283 · T21n1284 · Jambhala',
+    familyId: 'dharmapala_deva',
+    canonIds: ['T21n1283', 'T21n1284'],
+    zhKeywords: ['宝藏神大明', '宝藏天女', '圣宝藏神', '黄财神', '黑财神', '藏巴拉', '赞巴拉'],
+    sktKeywords: ['jambhala', 'jambhalasadhana', 'jambhalastotra', 'jambhalajalendra', 'krsnajambhala', 'krishnajambhala', 'sitajambhala', 'ucchusmajambhala'],
+    tibKeywords: ['ཛམ་བྷ་ལ', 'ནོར་ལྷ'],
+    priority: 90,
   },
   {
     id: 'manibhadra',
@@ -1377,20 +1558,22 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     familyId: 'dharmapala_deva',
     canonIds: ['T21n1285'],
     tohIds: ['TOH764'],
-    zhKeywords: ['宝贤大将', '宝贤药叉', '宝贤陀罗尼', '满贤大将', '水自在菩萨'],
+    zhKeywords: ['宝贤大将', '宝贤药叉', '宝贤陀罗尼', '满贤大将'],
     sktKeywords: ['manibhadra'],
+    excludeZhKeywords: ['宝藏神'],
     priority: 89,
   },
   {
     id: 'ganapati',
     labelZh: '大圣欢喜天毗那夜迦法',
     shortLabelZh: '欢喜天/毗那夜迦',
-    subLabel: 'T21n1270–1275 · Gaṇapati / Vināyaka',
+    subLabel: 'T21n1266–1275 · Gaṇapati / Vināyaka',
     familyId: 'dharmapala_deva',
-    canonIds: ['T21n1267', 'T21n1268', 'T21n1269', 'T21n1270', 'T21n1271', 'T21n1272', 'T21n1273', 'T21n1274', 'T21n1275'],
+    canonIds: ['T21n1266', 'T21n1267', 'T21n1268', 'T21n1269', 'T21n1270', 'T21n1271', 'T21n1272', 'T21n1273', 'T21n1274', 'T21n1275'],
     zhKeywords: ['欢喜天', '大圣欢喜', '毗那夜迦', '佛伽那钵底'],
     sktKeywords: ['ganapati', 'vinayaka'],
     tibKeywords: ['ཚོགས་བདག'],
+    excludeZhKeywords: ['缚障者', '辟除毗那夜迦', '除毗那夜迦', '降伏毗那夜迦'],
     priority: 91,
   },
   {
@@ -1402,6 +1585,8 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     canonIds: ['T21n1260', 'T21n1261', 'T21n1262'],
     zhKeywords: ['诃利帝母', '鬼子母', '大药叉女欢喜母'],
     sktKeywords: ['hariti'],
+    excludeZhKeywords: ['妙法莲华', '法华经'],
+    excludeSktKeywords: ['saddharmapundarika'],
     priority: 89,
   },
   {
@@ -1414,7 +1599,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     tohIds: ['TOH440'],
     zhKeywords: ['大黑天', '摩诃迦罗'],
     sktKeywords: ['mahakala'],
-    tibKeywords: ['ནག་པོ་ཆེན་པོ', 'མགོན་པོ'],
+    tibKeywords: ['ནག་པོ་ཆེན་པོ'],
     priority: 92,
   },
   {
@@ -1424,8 +1609,9 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T21n1286 · Pṛthivī',
     familyId: 'dharmapala_deva',
     canonIds: ['T21n1286'],
-    zhKeywords: ['坚牢地天', '坚牢地神', '地天仪轨', '地天真言', '地天陀罗尼'],
-    sktKeywords: ['drdhaprthivi', 'prthividevata', 'prthivi'],
+    zhKeywords: ['坚牢地天', '坚牢地神仪轨', '地天仪轨', '地天真言'],
+    sktKeywords: ['drdhaprthivi', 'prthividevata'],
+    excludeZhKeywords: ['金光明', '胎藏界'],
     priority: 90,
   },
   {
@@ -1435,7 +1621,7 @@ const CANONICAL_SUTRA_RULES: CanonicalSutraRule[] = [
     subLabel: 'T21n1276 · Garuḍa',
     familyId: 'dharmapala_deva',
     canonIds: ['T21n1276'],
-    zhKeywords: ['金翅鸟王', '櫱噜拏王', '迦楼罗王'],
+    zhKeywords: ['文殊师利菩萨根本大教王金翅鸟王', '金翅鸟王经', '迦楼罗王经'],
     sktKeywords: ['garudaraja', 'garudatantra'],
     priority: 87,
   },
@@ -1548,38 +1734,43 @@ const FANGSHAN_F28N1071_SUTRA_SPANS: FangshanSutraSpan[] = [
   // 卷2: 炽盛光 (#22) & 爱染王 (#24)
   span('0016b05', '0016b05', 'tejorasi_xiaozai'),
   span('0018a20', '0018a20', 'ragaraja'),
-  // 卷3: 佛顶尊胜 (#25–29), 佛心经 (#30–33, 37, 39–40), 菩提场庄严 (#34–36), 宝箧印 (#38)
-  span('0019a13', '0021a04', 'usnisavijaya'),
-  span('0021a08', '0024a08', 'fo_xin_jing'),
+  // 卷3: 佛顶尊胜 (verified T19n0967–0974; excluding 0021a04 最胜佛顶碎地狱), 佛心经 (0021a08 verified T19n0918/0919), 菩提场庄严, 宝箧印
+  span('0019a13', '0020a08', 'usnisavijaya'),
+  span('0021a08', '0021a08', 'fo_xin_jing'),
   span('0024a12', '0024b18', 'bodhimandalamkara'),
-  span('0024b20', '0024b20', 'fo_xin_jing'),
   span('0025a02', '0025a02', 'karandamudra'),
-  span('0025b14', '0027b07', 'fo_xin_jing'),
-  // 卷4: 毗卢遮那 (#41–47), 阿閦 (#56–58), 无量光/阿弥陀 (#60–66), 无量决定寿命 (#67)
-  span('0029b01', '0029b19', 'mahavairocana'),
+  // 卷4: 金刚界毗卢遮那 (0029b01 verified T18n0874), 胎藏界大日经 (0029b03–0029b12 verified T18n0848/0850/0853), 阿閦, 无量光/阿弥陀, 无量决定寿命
+  span('0029b01', '0029b01', 'vajrasekhara'),
+  span('0029b03', '0029b12', 'mahavairocana'),
   span('0031b05', '0031b16', 'aksobhya'),
   span('0031b20', '0033a18', 'sukhavati_amitabha'),
   span('0033a19', '0033a19', 'aparimitayur'),
   // 卷5: 药师琉璃光 (#84–86)
   span('0036a10', '0036b08', 'bhaisajyaguru'),
-  // 卷6: 大般若/金刚/仁王般若 (#114–121), 准提 (#136–137), 佛母大孔雀明王 (#138–142)
-  span('0042a20', '0043a26', 'prajnaparamita_sutra'),
+  // 卷6: 大般若/金刚/仁王般若 (splitting out 0043a02 般若心经 & 0043a14 顶轮经般若 T19n0950), 准提, 佛母大孔雀明王
+  span('0042a20', '0042b12', 'prajnaparamita_sutra'),
+  span('0043a02', '0043a02', 'heart_sutra'),
+  span('0043a07', '0043a07', 'prajnaparamita_sutra'),
+  span('0043a14', '0043a14', 'ekaksara_usnisa'),
+  span('0043a17', '0043a26', 'prajnaparamita_sutra'),
   span('0044b24', '0045a02', 'cundi'),
   span('0046b02', '0049a13', 'mahamayuri'),
   // 卷7: 大宝积经 (#145–146)
   span('0050a06', '0051a04', 'ratnakuta'),
-  // 卷8: 出生无边门 (#147), 广大宝楼阁 (#148–150), 大随求 (#151–159), 七佛八菩萨 (#160–167)
+  // 卷8: 出生无边门, 广大宝楼阁, 大随求, 虚空藏菩萨问七佛陀罗尼咒经 (T21n1333 / T20n1147)
   span('0052a14', '0052a14', 'anantamukhanirhara'),
   span('0053a04', '0053a14', 'mahamanivipulavimana'),
   span('0053a17', '0059b11', 'mahapratisara'),
-  span('0062a04', '0063b05', 'qifo_bapusa'),
+  span('0062a04', '0063b05', 'akasagarbha_saptabuddha'),
   // 卷9: 无垢净光 (#168–173), 智炬 (#174–176), 持世/雨宝 (#178–181), 胜幢臂印 (#183)
   span('0064a15', '0065a22', 'vimalosnisa'),
   span('0065b05', '0067a13', 'zhiju_dharani'),
   span('0067b04', '0068a22', 'vasudhara'),
   span('0068b13', '0068b13', 'dhvajagrakeyura'),
-  // 卷10: 文殊师利 (#185–213)
-  span('0076b06', '0081b04', 'manjusri_canon'),
+  // 卷10: 文殊师利密教经轨 (splitting out 0081a11 菩提场庄严 T19n1008)
+  span('0076b06', '0081a04', 'manjusri_canon'),
+  span('0081a11', '0081a11', 'bodhimandalamkara'),
+  span('0081a16', '0081b04', 'manjusri_canon'),
   // 卷11: 千臂千眼大悲 (#227–239, #260), 马头明王 (#240–255), 十一面 (#261)
   span('0084b01', '0085a18', 'nilakantha_great_compassion'),
   span('0085a21', '0089b09', 'hayagriva'),
@@ -1598,27 +1789,33 @@ const FANGSHAN_F28N1071_SUTRA_SPANS: FangshanSutraSpan[] = [
   // 卷15: 请观自在 (#336–338), 叶衣观自在 (#340–345)
   span('0119a19', '0119b21', 'qing_guanyin'),
   span('0120b08', '0122a02', 'parnasavari'),
-  // 卷16–19: 不空羂索神变真言经全组 (#353–409, verified against T20n1092 dharani targets & opening signature!)
-  span('0125a14', '0150a25', 'amoghapasa'),
+  // 卷16–19: 不空羂索神变真言经 (T20n1092: 0125a14–0141a20 & 0142a09–0150a25),
+  // splitting out the 4 verbatim T19n0946 《大佛顶广聚陀罗尼经》 dhāraṇīs inserted at 0141a23–0142a06!
+  span('0125a14', '0141a20', 'amoghapasa'),
+  span('0141a23', '0142a06', 'guangju_usnisa'),
+  span('0142a09', '0150a25', 'amoghapasa'),
   // 卷19: 观自在说一髻大罗刹尊 (#410–413)
   span('0150b02', '0150b25', 'ekajata'),
   // 卷21: 虚空藏求闻持 (#481–489), 地藏十轮 (#490–493)
   span('0163b13', '0165a02', 'akasagarbha'),
   span('0165a12', '0166a16', 'ksitigarbha'),
-  // 卷22: 大集月藏 (#504), 六门 (#505), 入楞伽 (#508–509), 大云轮请雨 (#512–515)
+  // 卷22: 大集月藏, 六门, 入楞伽, 大云轮请雨 (0169b18–0170b05), 金刚光焰止风雨陀罗尼经 (0177a18)
   span('0168a20', '0168a20', 'mahasamghata'),
   span('0168b13', '0168b13', 'sanmukhi'),
   span('0168b30', '0169a13', 'lankavatara'),
-  span('0169b18', '0177a18', 'meghasutra'),
+  span('0169b18', '0170b05', 'meghasutra'),
+  span('0177a18', '0177a18', 'vajrajvala_zhifengyu'),
   // 卷23: 善夜经 (#526–527), 七曜宿曜 (#532–533), 疗痔病经 (#536–538), 妙法莲华经陀罗尼品 (#540–545)
   span('0178b25', '0179a12', 'shanye_sutra'),
   span('0180a22', '0180a29', 'navagraha_hokuto'),
   span('0180b09', '0180b16', 'arshas_liaozhi'),
   span('0180b27', '0181b04', 'saddharmapundarika'),
-  // 卷24: 大轮金刚 (#547), 圣无动尊不动明王 (#549–565), 无能胜明王 (#566–571)
+  // 卷24: 大轮金刚, 圣无动尊不动明王, 无能胜明王 (0185a18), 顶轮经无能胜 (0185a21–0186a10 T19n0950), 无能胜幡王 (0186b04 T19n0943)
   span('0182a24', '0182a24', 'mahacakra_vajra'),
   span('0182b06', '0185a11', 'acala_vidyaraja'),
-  span('0185a18', '0187b24', 'aparajita_vidyaraja'),
+  span('0185a18', '0185a18', 'aparajita_vidyaraja'),
+  span('0185a21', '0186a10', 'ekaksara_usnisa'),
+  span('0186b04', '0186b04', 'aparajitadhvaja'),
   // 卷25: 圣阎曼德迦大威德 (#572–576), 降三世明王 (#578–580)
   span('0190a19', '0190b20', 'yamantaka'),
   span('0192a05', '0192a15', 'trailokyavijaya'),
@@ -1626,27 +1823,26 @@ const FANGSHAN_F28N1071_SUTRA_SPANS: FangshanSutraSpan[] = [
   span('0200a27', '0212b10', 'kundali'),
   // 卷27: 大力乌枢瑟摩明王/秽迹金刚 (#617–630)
   span('0214a22', '0217a25', 'ucchusma'),
-  // 卷28: 金翅鸟王 (#639–642), 圣迦抳金刚童子 (#645–647), 阿吒薄俱 (#649–652)
-  span('0229b14', '0230a02', 'garuda_king'),
+  // 卷28: 止风雨经 (0228a04 T19n1027b), 金翅鸟王 (0229b14 verified T21n1276), 圣迦抳金刚童子, 阿吒薄俱
+  span('0228a04', '0228a04', 'vajrajvala_zhifengyu'),
+  span('0229b14', '0229b14', 'garuda_king'),
   span('0230b17', '0230b24', 'vajrakumara'),
   span('0231b13', '0233b06', 'atavaka'),
-  // 卷29: 穰麌梨童女 (#655–659), 摩利支天 (#660–663), 大吉祥天女 (#664–675), 金光明大辩才天女 (#676), 欢喜天 (#677)
+  // 卷29: 穰麌梨童女, 摩利支天, 大吉祥天女十二名号/百八名经 (0237b11–0237b16), 金光明大辩才天女 (0243b17 T16n0665), 欢喜天 (0244b10)
   span('0236a27', '0237a07', 'janguli'),
   span('0237a11', '0237b05', 'marici'),
-  span('0237b11', '0243a08', 'srimahadevi'),
+  span('0237b11', '0237b16', 'srimahadevi'),
   span('0243b17', '0243b17', 'suvarnaprabhasa'),
   span('0244b10', '0244b10', 'ganapati'),
-  // 卷30: 金光明四天王 (#682–684), 毗沙门天王 (#685–686, #688–694), 大吉祥天女 (#687), 宝贤大将 (#696–704, #706–709), 地天 (#710), 诃利帝母 (#717–720), 大圣欢喜天 (#721–728)
-  span('0245b22', '0246a16', 'suvarnaprabhasa'),
-  span('0246a18', '0246b13', 'vaisravana'),
-  span('0246b21', '0246b21', 'srimahadevi'),
-  span('0247a12', '0248a02', 'vaisravana'),
-  span('0248a16', '0248b06', 'manibhadra'),
-  span('0248b08', '0248b08', 'vaisravana'),
-  span('0248b10', '0248b16', 'manibhadra'),
-  span('0248b18', '0248b18', 'prthivi'),
+  // 卷30: 金光明四天王 (0245b22 T16n0665), 毗沙门天王 (0246a18–0247b25 incl. 0246b21 T21n1244),
+  // 宝藏神/藏巴拉八大药叉 (0248a02 & 0248a16–0248b16 T21n1283/1284), 宝贤大将 (0248a05 T21n1285), 诃利帝母, 大圣欢喜天 (0250a14–0250b06 T21n1266)
+  span('0245b22', '0245b22', 'suvarnaprabhasa'),
+  span('0246a18', '0247b25', 'vaisravana'),
+  span('0248a02', '0248a02', 'jambhala_baozangshen'),
+  span('0248a05', '0248a05', 'manibhadra'),
+  span('0248a16', '0248b16', 'jambhala_baozangshen'),
   span('0249b13', '0250a10', 'hariti'),
-  span('0250a14', '0250b08', 'ganapati'),
+  span('0250a14', '0250b06', 'ganapati'),
 ];
 
 function lookupFangshanSpanSutraId(entry: DharaniEntry): string | null {
@@ -1760,6 +1956,12 @@ const COMPILED_FAMILY_RULES: CompiledFamilyRule[] = DEITY_FAMILY_RULES.map((raw)
   );
   const { sktLong, sktExactRegexes } = compileLatinMatcher(raw.sktKeywords);
   const tibKeywords = (raw.tibKeywords || []).filter(Boolean);
+  const excludeZhKeywords = (raw.excludeZhKeywords || [])
+    .map((k) => foldFacetZh(k).replace(/\s+/g, ''))
+    .filter(Boolean);
+  const excludeSktCompact = (raw.excludeSktKeywords || [])
+    .map((k) => foldFacetLatin(k).replace(/[^a-z]/g, ''))
+    .filter(Boolean);
   const haystackParts = [
     raw.labelZh,
     raw.shortLabelZh,
@@ -1773,6 +1975,8 @@ const COMPILED_FAMILY_RULES: CompiledFamilyRule[] = DEITY_FAMILY_RULES.map((raw)
     sktLong,
     sktExactRegexes,
     tibKeywords,
+    excludeZhKeywords,
+    excludeSktCompact,
     searchHaystack: `${foldFacetZh(haystackParts.join(' '))} ${foldFacetLatin(haystackParts.join(' '))}`.toLowerCase(),
   };
 });
@@ -1780,6 +1984,28 @@ const COMPILED_FAMILY_RULES: CompiledFamilyRule[] = DEITY_FAMILY_RULES.map((raw)
 const FAMILY_RULE_BY_ID = new Map<string, CompiledFamilyRule>(
   COMPILED_FAMILY_RULES.map((r) => [r.raw.id, r])
 );
+
+// Known upstream corpus records whose metadata cites a wrong CBETA Taishō ID
+const UPSTREAM_BAD_CANON_IDS_BY_ENTRY_ID: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['db16-dsbc-ext-730', new Set(['t19n0967'])], // Sarvadurgatipariśodhanatantra (NOT Uṣṇīṣavijayā)
+  ['db16-dm-ext-SA_K12__gama_Vajravid_ra__dh_ra__', new Set(['t21n1222a'])], // Vajravidāraṇā (NOT Vajrakumāra)
+  ['canonical-gretil-mahamantranusarini', new Set(['t20n1155'])], // Mahāmantrānusāriṇī (NOT Mahāpratisarā)
+  ['canonical-gretil-mahasitavati', new Set(['t20n1156a'])], // Mahāśītavatī (NOT Mahāpratisarā)
+  ['canonical-gretil-srimahadevi', new Set(['t16n0665'])], // Mahāśrīsūtra T21n1252 (NOT Suvarṇaprabhāsa)
+]);
+
+function isGretilNonBuddhistEntry(entry: DharaniEntry): boolean {
+  if (entry.categoryId === 'vedic-tantra-siddhanta') return true;
+  const src = entry.sutraSourceZh || '';
+  if (/1_sanskr\/(?:1_veda|2_epic|3_purana|4_rellit\/(?:saiva|vaisn|jaina|sakta))/i.test(src)) {
+    return true;
+  }
+  const meta = `${entry.deityZh || ''} ${entry.titleZh || ''}`;
+  if (/湿婆|毗湿奴|吠陀|奥义书|耆那教|往世书|Śaiva|Vaiṣṇava|Jaina-Āgama|Parabrahman|Upaniṣad/i.test(meta)) {
+    return true;
+  }
+  return false;
+}
 
 // ============================================================================
 // 6. Database-Specific Sub-Collection Extraction (Stage 4a)
@@ -1811,11 +2037,8 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
 
   switch (dbId) {
     case 'gretil_canon': {
-      if (
-        entry.categoryId === 'vedic-tantra-siddhanta' ||
-        /湿婆|毗湿奴|吠陀|奥义书|Śiva|Viṣṇu|Parabrahman/i.test(deity + ' ' + title)
-      ) {
-        return [makeCollectionTag('gretil-vedic', '吠陀与印度古典赞颂', '印度古典', 'Vedic / Classical Sanskrit', 58)];
+      if (isGretilNonBuddhistEntry(entry)) {
+        return [makeCollectionTag('gretil-vedic', '吠陀与印度古典文献', '印度古典', 'Vedic / Śaiva / Vaiṣṇava / Jaina', 58)];
       }
       return [makeCollectionTag('gretil-buddhist', '佛教梵文校勘原典', '佛教梵本', 'GRETIL Buddhist Sanskrit', 62)];
     }
@@ -1823,7 +2046,13 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
       if (/bst-108u/i.test(src)) {
         return [makeCollectionTag('db3-bst108', 'GRETIL 佛典赞颂集 (108篇)', '佛典赞颂集', 'bst-108u.htm', 62)];
       }
-      return [makeCollectionTag('db3-dsbc-dh', 'DSBC《陀罗尼集》', 'DSBC陀罗尼集', 'DSBC 820/2949', 64)];
+      if (/GRETIL/i.test(`${src} ${entry.id}`)) {
+        return [makeCollectionTag('db3-gretil', 'GRETIL 佛教梵文补编', 'GRETIL梵典', 'Göttingen GRETIL', 63)];
+      }
+      if (/DSBC/i.test(`${src} ${entry.id}`)) {
+        return [makeCollectionTag('db3-dsbc-dh', 'DSBC《陀罗尼集》', 'DSBC陀罗尼集', 'DSBC 820/2949', 64)];
+      }
+      return [];
     }
     case 'db13_jp_mikkyo_siddham': {
       if (/SAT|图像部/i.test(src + ' ' + title)) {
@@ -1919,7 +2148,7 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
       if (/甘珠尔|Toh\s*1108\b|\bD1108\b/i.test(src + ' ' + tno + ' ' + title)) {
         return [makeCollectionTag('db26-kangyur-1108', '德格甘珠尔吉祥赞 (Toh 1108)', '甘珠尔D1108', 'Derge Kangyur D1108', 61)];
       }
-      return [makeCollectionTag('db26-tengyur', '德格丹珠尔密续释部', '德格丹珠尔', 'D1109–D3785', 60)];
+      return [makeCollectionTag('db26-tengyur', '德格丹珠尔 (赞颂/密续释部)', '德格丹珠尔', 'D1109–D3785', 60)];
     }
     case 'db27_otdo_dunhuang': {
       if (/直录梵咒|陀罗尼/.test(deity)) {
@@ -1970,7 +2199,16 @@ function extractDatabaseCollectionTags(entry: DharaniEntry, dbId: DatabaseGroupI
       if (/Khotanese|于阗/i.test(deity + ' ' + src + ' ' + title)) {
         return [makeCollectionTag('db19-khotanese', 'TITUS 于阗塞语佛典', '于阗语佛典', 'Khotanese Saka', 63)];
       }
-      return [makeCollectionTag('db19-cetom', '维也纳 CEToM 吐火罗语语料', 'CEToM吐火罗', 'CEToM Vienna', 62)];
+      if (/Tocharian\s*A|吐火罗语甲|焉耆语|tocha\d/i.test(`${entry.id} ${deity} ${src} ${title}`)) {
+        return [makeCollectionTag('db19-tocha', 'TITUS 吐火罗语甲 (焉耆语)', '吐火罗语甲', 'TITUS Tocharian A', 62.5)];
+      }
+      if (/db19-titus-skt|TITUS/i.test(`${entry.id} ${src}`) && !/CEToM/i.test(`${src} ${entry.id}`)) {
+        return [makeCollectionTag('db19-titus-skt', 'TITUS 佛教梵文校勘本', 'TITUS梵本', 'TITUS Frankfurt Sanskrit', 64.5)];
+      }
+      if (/CEToM/i.test(`${entry.id} ${src} ${title}`)) {
+        return [makeCollectionTag('db19-cetom', '维也纳 CEToM 吐火罗语乙语料', 'CEToM吐火罗', 'CEToM Vienna Tocharian B', 62)];
+      }
+      return [];
     }
     case 'db21_gandhari': {
       if (/Bajaur|巴焦尔/i.test(title + ' ' + src)) {
@@ -2027,9 +2265,109 @@ const GENERIC_CLUSTER_STEM_IGNORE = new Set<string>(
     '护身', '结界', '供养', '灌顶', '辟除', '奉请', '发遣', '回向', '忏悔', '赞叹',
     '请召', '奉送', '护摩', '加持', '使者', '秘密', '无上', '广大', '清净', '神通',
     '圣观自在菩萨除', '圣观自在菩萨治', '佛说', '又说', '第二', '其一', '其二',
-    'bauddha', 'bauddhatantra', 'tantra', 'sutra', 'dharani', 'mantra', 'stotra', 'sadhana',
+    '陀罗尼', '真言', '大威德', '大吉祥',
+    '残卷', '残叶', '残片', '断简', '无题', '不明', '杂钞',
+    '女训孝', '女训孝经', '女训孝経', '弁庆状',
+    'bauddha', 'bauddhatantra', 'bauddhastotra', 'bauddhakathasamgraha',
+    'dharanisamgraha', 'dharinisangraha', 'tantra', 'sutra', 'dharani', 'mantra', 'stotra', 'sadhana',
+    'fragment', 'fragments', 'unidentified', 'unknown', 'miscellaneous',
   ].map((s) => foldFacetZh(s).toLowerCase())
 );
+
+const GENERIC_TIBETAN_WORK_IGNORE = new Set<string>([
+  'སྒྲུབ་ཐབས',
+  'སྒྲུབ་པའི་ཐབས',
+  'གཏོར་མ',
+  'གཏོར་མའི་ཆོ་ག',
+  'བསྟོད་པ',
+  'དཀྱིལ་འཁོར་གྱི་ཆོ་ག',
+  'མཎྜལ་གྱི་ཆོ་ག',
+  'སྦྱིན་སྲེག་གི་ཆོ་ག',
+  'རབ་ཏུ་གནས་པའི་ཆོ་ག',
+  'སྤྱན་དབྱེ་བའི་ཆོ་ག',
+  'རོ་སྲེག་པའི་ཆོ་ག',
+  'བཀྲ་ཤིས',
+  'སྨོན་ལམ',
+  'ཚོགས་ཀྱི་འཁོར་ལོ',
+  'ཚོགས་ཀྱི་འཁོར་ལོའི་ཆོ་ག',
+  'གདམས་ངག་གི་ཁྱད་པར',
+  'རྡོ་རྗེའི་གླུ',
+  'གཞན་ཡང་བཤད་པ',
+]);
+
+const DISPLAY_CORRUPT_RE = /[◆◇□■?？\uFFFD/\\]/;
+const DISPLAY_ORTHO_PAIRS: Array<[RegExp, string]> = [
+  [/陁/g, '陀'],
+  [/𡰱/g, '尼'],
+  [/𦙘/g, '胝'],
+  [/罥/g, '羂'],
+  [/𢙣/g, '惡'],
+  [/㝵/g, '礙'],
+  [/尒/g, '爾'],
+  [/塲/g, '場'],
+  [/摠/g, '總'],
+  [/呪/g, '咒'],
+  [/毘/g, '毗'],
+  [/祕/g, '秘'],
+  [/蔵/g, '藏'],
+  [/経/g, '經'],
+  [/徳/g, '德'],
+  [/観/g, '觀'],
+  [/仏/g, '佛'],
+  [/薬/g, '藥'],
+  [/霊/g, '靈'],
+  [/広/g, '廣'],
+  [/円/g, '圓'],
+  [/満/g, '滿'],
+  [/伝/g, '傳'],
+  [/釈/g, '釋'],
+  [/雑/g, '雜'],
+  [/総/g, '總'],
+  [/実/g, '實'],
+  [/浄/g, '淨'],
+  [/変/g, '變'],
+  [/顕/g, '顯'],
+  [/厳/g, '嚴'],
+  [/荘/g, '莊'],
+  [/続/g, '續'],
+  [/録/g, '錄'],
+  [/図/g, '圖'],
+  [/両/g, '兩'],
+  [/𦯧衣/g, '葉衣'],
+];
+const DISPLAY_WRAPPER_PREFIX_RE =
+  /^(?:佛[說说]|[聖圣]|大[乘乗]|[別别][譯译]|重[譯译]|又|唐|宋|隋|元|明|清)+/;
+const DISPLAY_TRANSLATOR_SUFFIX_RE = /(?:三藏[^譯译]*[譯译]|奉[詔诏][譯译]|沙[門门][^譯译]*[譯译]|法[師师][^譯译]*[譯译])$/;
+const DISPLAY_GENRE_SUFFIX_RE =
+  /(?:大陀[羅罗]尼[經经]|[總总]持陀[羅罗]尼[經经]|陀[羅罗]尼神咒[經经]|陀[羅罗]尼咒[經经]|陀[羅罗]尼[經经]|神咒心[經经]|神咒[經经]|真言[經经]|念[誦诵][儀仪][軌轨]法|念[誦诵][儀仪][軌轨]|修行[儀仪][軌轨]|成就[儀仪][軌轨]|[儀仪][軌轨][經经]|念[誦诵]法|[儀仪][軌轨]|大陀[羅罗]尼|根本陀[羅罗]尼|[隨随]心陀[羅罗]尼|大心陀[羅罗]尼|小心陀[羅罗]尼|心陀[羅罗]尼|陀[羅罗]尼咒|陀[羅罗]尼|根本真言|[隨随]心真言|大心真言|心真言|大真言|真言王|真言|大神咒|大明咒|神咒|大心咒|心咒|大咒|明咒|咒王|咒心|咒|大明妃|明妃|大明|法要|[經经])$/;
+
+/**
+ * Extracts a human-readable, UNFOLDED Chinese display stem for Stage 4 peer clustering
+ * (avoiding Unihan variant-fold artifacts like 子->只, 四->肆, 八->捌, and rejecting
+ * gaiji/missing-glyph placeholders like ◆ / □).
+ */
+function extractDisplayStemZh(cleanTitleZh: string): string {
+  if (!cleanTitleZh) return '';
+  let s = cleanTitleZh
+    .normalize('NFKC')
+    .replace(/【[^】]+】/g, '')
+    .replace(/^[A-Z]{1,2}\d{2,3}n[0-9A-Za-z]+\s*/g, '')
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/[《》「」『』〈〉·・\s\-—:：,，。；;、]+/g, '');
+  if (!s || DISPLAY_CORRUPT_RE.test(s)) return '';
+  for (let i = 0; i < DISPLAY_ORTHO_PAIRS.length; i++) {
+    s = s.replace(DISPLAY_ORTHO_PAIRS[i][0], DISPLAY_ORTHO_PAIRS[i][1]);
+  }
+  s = s.replace(/(?:吐[鲁魯]番|敦煌)?梵本(?:[残殘]卷)?$/, '');
+  s = s.replace(DISPLAY_TRANSLATOR_SUFFIX_RE, '');
+  s = s.replace(DISPLAY_WRAPPER_PREFIX_RE, '');
+  for (let i = 0; i < 2; i++) {
+    const next = s.replace(DISPLAY_GENRE_SUFFIX_RE, '');
+    if (next === s || Array.from(next).length < 2) break;
+    s = next;
+  }
+  return Array.from(s).length >= 2 ? s : '';
+}
 
 function shortenLabel(label: string, maxChars = 14): string {
   const chars = Array.from(label.trim());
@@ -2051,7 +2389,11 @@ function extractNativeSourceWork(
     if (m) {
       const bookTitle = m[1].trim();
       const folded = foldFacetZh(bookTitle);
-      if (!GENERIC_NATIVE_BOOK_IGNORE.has(folded) && !/^Taish/i.test(bookTitle)) {
+      if (
+        !DISPLAY_CORRUPT_RE.test(bookTitle) &&
+        !GENERIC_NATIVE_BOOK_IGNORE.has(folded) &&
+        !/^Taish/i.test(bookTitle)
+      ) {
         const cidMatch = (entry.provenance?.cbetaId || tno || src).match(/([A-Z]{1,2}\d{2,3}n[0-9A-Za-z]+)/);
         const cid = cidMatch?.[1];
         return {
@@ -2065,20 +2407,23 @@ function extractNativeSourceWork(
     }
   }
 
-  // (b) DB4 84000 Kangyur work title (`Amoghapāśakalparāja · དོན་ཡོད་...` + TOHxxx)
+  // (b) DB4 84000 Kangyur work title (use authoritative titleEnglish + TOHxxx, never scraped glossary deityZh)
   if (dbId === 'db4_84000') {
-    const sktPart = deity.split('·')[0]?.trim() || '';
+    const enTitle = (entry.titleEnglish || '')
+      .replace(/\s*[—–-]\s*Standalone Mantra\s*\d+\/\d+/i, '')
+      .replace(/\s*\(TOH[^)]*\)\s*/gi, '')
+      .trim();
     const tohMatch = (tno + ' ' + src).match(/TOH\s*0*(\d+[a-z]?)/i);
-    if (sktPart && sktPart.length >= 4 && !/dhāraṇīsaṃgraha/i.test(sktPart)) {
-      const normKey = foldFacetLatin(sktPart).replace(/[^a-z0-9]/g, '');
+    if (enTitle && enTitle.length >= 4 && !/dhāraṇīsaṃgraha/i.test(enTitle)) {
+      const normKey = foldFacetLatin(enTitle).replace(/[^a-z0-9]/g, '');
       if (normKey.length >= 4 && !GENERIC_CLUSTER_STEM_IGNORE.has(normKey)) {
         const tohLabel = tohMatch ? `TOH ${tohMatch[1]}` : undefined;
         return {
           key: `work:skt:${normKey}`,
-          labelZh: shortenLabel(sktPart, 26),
-          shortLabelZh: shortenLabel(sktPart, 16),
+          labelZh: shortenLabel(enTitle, 26),
+          shortLabelZh: shortenLabel(enTitle, 16),
           subLabel: tohLabel,
-          searchHaystack: `${foldFacetLatin(sktPart)} ${tohLabel ? tohLabel.toLowerCase() : ''} ${deity}`,
+          searchHaystack: `${foldFacetLatin(enTitle)} ${tohLabel ? tohLabel.toLowerCase() : ''} ${src}`,
         };
       }
     }
@@ -2096,6 +2441,8 @@ function extractNativeSourceWork(
       .replace(/（[^）]*）/g, '')
       .replace(/\([^)]*\)/g, '')
       .replace(/·.*$/, '')
+      .replace(/^[\[#*\s]+/, '')
+      .replace(/[\]\s]+$/, '')
       .trim();
     if (!rawWork && dbId === 'db16_sanskrit_tantra_ext') {
       const bm = src.match(/《([^》]{4,48})》/);
@@ -2105,7 +2452,10 @@ function extractNativeSourceWork(
       rawWork &&
       rawWork.length >= 4 &&
       rawWork.length <= 52 &&
-      !/^(?:尼泊尔|东京|梵文|佛教|成就法|写本)/.test(rawWork)
+      !DISPLAY_CORRUPT_RE.test(rawWork) &&
+      !/^[A-Z]{1,3}\s*\d[\d\s-]*$/i.test(rawWork) &&
+      !/^(?:尼泊尔|东京|梵文|佛教|成就法|写本)/.test(rawWork) &&
+      !/\b(?:fragments?|unidentified|unknown|misc(?:ellaneous)?)\b/i.test(rawWork)
     ) {
       const normKey = foldFacetLatin(rawWork).replace(/[^a-z0-9]/g, '');
       if (normKey.length >= 4 && !GENERIC_CLUSTER_STEM_IGNORE.has(normKey)) {
@@ -2125,7 +2475,12 @@ function extractNativeSourceWork(
     const tibTitle = parts[2] || '';
     if (tibTitle && tibTitle.length >= 6) {
       const cleanTib = tibTitle.replace(/[།\s]+$/g, '').trim();
-      if (cleanTib.length >= 5) {
+      const coreTib = cleanTib.replace(/ཞེས་བྱ་བ$/, '').trim();
+      if (
+        cleanTib.length >= 5 &&
+        !GENERIC_TIBETAN_WORK_IGNORE.has(cleanTib) &&
+        !GENERIC_TIBETAN_WORK_IGNORE.has(coreTib)
+      ) {
         return {
           key: `work:tib:${cleanTib}`,
           labelZh: shortenLabel(cleanTib, 22),
@@ -2212,6 +2567,17 @@ function matchesCompiledFamilyRule(
   latinCompact: string,
   rawTibBlob: string
 ): boolean {
+  if (foldedZhBlob && rule.excludeZhKeywords.length > 0) {
+    for (let i = 0; i < rule.excludeZhKeywords.length; i++) {
+      if (foldedZhBlob.includes(rule.excludeZhKeywords[i])) return false;
+    }
+  }
+  if (latinCompact.length >= 4 && rule.excludeSktCompact.length > 0) {
+    for (let i = 0; i < rule.excludeSktCompact.length; i++) {
+      if (latinCompact.includes(rule.excludeSktCompact[i])) return false;
+    }
+  }
+
   if (foldedZhBlob) {
     for (let i = 0; i < rule.zhKeywords.length; i++) {
       if (foldedZhBlob.includes(rule.zhKeywords[i])) return true;
@@ -2240,14 +2606,75 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   if (cached) return cached;
 
   const dbId = resolveEntryDatabaseId(entry);
+  const collectionTags = extractDatabaseCollectionTags(entry, dbId);
+
+  // Non-Buddhist GRETIL works (Vedic Samhitā/Upaniṣad, Śaiva, Vaiṣṇava, Jaina, Purāṇa):
+  // keep ONLY the collection facet — never apply Buddhist sutra or deity-family rules!
+  if (dbId === 'gretil_canon' && isGretilNonBuddhistEntry(entry)) {
+    const nonBuddhist: CachedEntryBaseClassification = {
+      sutraTagIds: [],
+      familyTagIds: [],
+      collectionTags,
+      nativeWorkCandidate: null,
+      coreStem: '',
+      displayStemZh: '',
+      hasExplicitSutra: false,
+    };
+    ENTRY_BASE_CACHE.set(entry, nonBuddhist);
+    return nonBuddhist;
+  }
+
   const sutraSet = new Set<string>();
   const familySet = new Set<string>();
 
-  const cleanTitleZh = (entry.titleZh || '').replace(/^【[^】]+】\s*/, '');
-  const rawZhCandidate =
-    dbId === 'db1_fangshan'
-      ? cleanTitleZh
-      : `${cleanTitleZh} ${entry.sutraSourceZh || ''} ${entry.deityZh || ''}`;
+  let cleanTitleZh = (entry.titleZh || '').replace(/^【[^】]+】\s*/, '');
+  let cleanTitleEn = entry.titleEnglish || '';
+  let cleanTitleSkt = entry.titleSanskritIast || '';
+  let cleanSourceZh = entry.sutraSourceZh || '';
+  let cleanDeityZh = entry.deityZh || '';
+
+  // Upstream record gretil-bsu054-u-htm has a mislabeled Chinese title ("圣大护明陀罗尼经")
+  // while its actual Sanskrit text & titleSanskritIast are Prajñāpāramitāhṛdayasūtra (Heart Sutra).
+  if (entry.id === 'gretil-bsu054-u-htm') {
+    cleanTitleZh = '';
+  }
+
+  // Database-specific metadata hygiene to eliminate upstream cross-reference/filename noise
+  if (dbId === 'db16_sanskrit_tantra_ext') {
+    // Strip DharmaMitra folder/filename prefixes like `(SA_K12_Āgama_...)` and `K08 (Ratnakūṭa)`
+    cleanTitleEn = cleanTitleEn.replace(/\(\s*SA_K\d+_[^)]*\)/gi, '').trim();
+    cleanSourceZh = cleanSourceZh.replace(/K\d+\s*\([^)]+\)/g, '').trim();
+  } else if (dbId === 'db24_jp_iiif_manuscripts') {
+    // Strip bound-with ("合綴:") secondary work colophons so a manuscript doesn't inherit unrelated bound titles
+    cleanTitleZh = cleanTitleZh.replace(/合[綴缀][\s\S]*/, '').trim();
+    cleanTitleEn = cleanTitleEn.replace(/合[綴缀][\s\S]*/, '').trim();
+    cleanSourceZh = cleanSourceZh.replace(/合[綴缀][\s\S]*/, '').trim();
+  } else if (dbId === 'db29_turfan_silkroad') {
+    // Avoid dumping all 98 Turfan Āgama fragments into family:tathagata via boilerplate deityZh
+    if (/釋迦牟尼佛（絲路吐魯番阿含梵本）/.test(cleanDeityZh)) {
+      cleanDeityZh = '';
+    }
+  } else if (dbId === 'db30_suttacentral_paritta') {
+    // Pāli Nikāya commentary notes in sutraSourceZh/deityZh cite Chinese Mahāyāna parallels
+    // (e.g. JA159 noting 孔雀明王经, DN32 noting T1245 毗沙门天王经) — strip them from matching.
+    cleanSourceZh = '';
+    if (/釋迦牟尼佛與佛法僧三寶/.test(cleanDeityZh)) {
+      cleanDeityZh = '';
+    }
+  }
+
+  let rawZhCandidate: string;
+  if (dbId === 'db1_fangshan') {
+    rawZhCandidate = cleanTitleZh;
+  } else if (dbId === 'db4_84000') {
+    // DB4 has occasional scraped glossary titles in titleZh/deityZh/titleSanskritIast; trust cleanSourceZh only for Han
+    rawZhCandidate = cleanSourceZh;
+  } else if (dbId === 'db30_suttacentral_paritta') {
+    rawZhCandidate = cleanTitleZh;
+  } else {
+    rawZhCandidate = `${cleanTitleZh} ${cleanSourceZh} ${cleanDeityZh}`;
+  }
+
   const hasHanInTitle = HAS_HAN_RE.test(cleanTitleZh);
   const hasHanInBlob = hasHanInTitle || HAS_HAN_RE.test(rawZhCandidate);
   const titleOnlyZh = hasHanInTitle ? foldFacetZh(cleanTitleZh).replace(/\s+/g, '') : '';
@@ -2257,84 +2684,124 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
       : foldFacetZh(rawZhCandidate).replace(/\s+/g, '')
     : '';
 
-  const latinSource = `${entry.titleSanskritIast || ''} ${entry.titleEnglish || ''} ${cleanTitleZh} ${entry.deityZh || ''} ${
-    dbId === 'db4_84000' || dbId === 'db16_sanskrit_tantra_ext' ? entry.sutraSourceZh || '' : ''
-  }`;
+  let latinSource: string;
+  if (dbId === 'db1_fangshan') {
+    latinSource = '';
+  } else if (dbId === 'db4_84000') {
+    // Trust authoritative 84000 English title + Derge Kangyur source line, never scraped Tengyur glossary titles
+    latinSource = `${cleanTitleEn} ${cleanSourceZh}`;
+  } else if (dbId === 'db30_suttacentral_paritta') {
+    latinSource = `${cleanTitleSkt} ${cleanTitleEn}`;
+  } else {
+    latinSource = `${cleanTitleSkt} ${cleanTitleEn} ${cleanTitleZh} ${cleanDeityZh} ${
+      dbId === 'db16_sanskrit_tantra_ext' ? cleanSourceZh : ''
+    }`;
+  }
   const latinBlob = foldFacetLatin(latinSource);
   const latinCompact = latinBlob ? latinBlob.replace(/[^a-z]/g, '') : '';
-  const tibSource = `${cleanTitleZh} ${entry.deityZh || ''} ${entry.sutraSourceZh || ''}`;
+
+  const tibSource =
+    dbId === 'db4_84000'
+      ? cleanSourceZh
+      : `${cleanTitleZh} ${cleanDeityZh} ${cleanSourceZh}`;
   const rawTibBlob = HAS_TIBETAN_RE.test(tibSource) ? tibSource : '';
 
   // ---- Stage 1a: DB1 Fangshan verified contiguous sutra-block attribution ----
   const fangshanSpanSutra = lookupFangshanSpanSutraId(entry);
+  let hasAuthoritativeSingleSutra = false;
   if (fangshanSpanSutra) {
     sutraSet.add(fangshanSpanSutra);
+    hasAuthoritativeSingleSutra = true;
   }
 
   // ---- Stage 1b: Explicit CBETA / Taishō & Tohoku IDs ----
-  const cids = citedCanonIds(entry);
-  for (let i = 0; i < cids.length; i++) {
-    const low = cids[i].toLowerCase();
-    // For anthology IDs (T21n1336, T18n0901), allow tagging the anthology itself ONLY in DB2 where it's a real sub-book
-    if (ANTHOLOGY_CANON_ID_SET.has(low)) {
-      if (dbId === 'db2_taisho_ext' && low === 't21n1336') {
-        sutraSet.add('dharani_zaji');
-      } else if (dbId === 'db2_taisho_ext' && low === 't18n0901') {
-        sutraSet.add('dharani_jijing');
+  // Skip comparative "参校 T..." citations in DB15 Visible Mantra (e.g. Kurukullā citing T18n0892)
+  const skipDb15ComparativeCid =
+    dbId === 'db15_shingon_visiblemantra' && /参校|參校/.test(entry.sutraSourceZh || '');
+  if (dbId !== 'db30_suttacentral_paritta') {
+    const ignoredBadCids = UPSTREAM_BAD_CANON_IDS_BY_ENTRY_ID.get(entry.id);
+    const cids = skipDb15ComparativeCid ? [] : citedCanonIds(entry);
+    for (let i = 0; i < cids.length; i++) {
+      const low = cids[i].toLowerCase();
+      if (ignoredBadCids?.has(low)) continue;
+      // For anthology IDs (T21n1336, T18n0901), allow tagging the anthology itself ONLY in DB2 where it's a real sub-book
+      if (ANTHOLOGY_CANON_ID_SET.has(low)) {
+        if (dbId === 'db2_taisho_ext' && low === 't21n1336') {
+          sutraSet.add('dharani_zaji');
+        } else if (dbId === 'db2_taisho_ext' && low === 't18n0901') {
+          sutraSet.add('dharani_jijing');
+        }
+        continue;
       }
-      continue;
+      const rule = SUTRA_RULE_BY_CANON_ID.get(low);
+      if (rule) {
+        sutraSet.add(rule.raw.id);
+        hasAuthoritativeSingleSutra = true;
+      }
     }
-    const rule = SUTRA_RULE_BY_CANON_ID.get(low);
-    if (rule) {
-      sutraSet.add(rule.raw.id);
-    }
-  }
 
-  const tohMatches = `${entry.taishoNo || ''} ${entry.sutraSourceZh || ''} ${entry.titleZh || ''}`.match(
-    /TOH\s*0*\d+[a-z]?/gi
-  );
-  if (tohMatches) {
-    for (let i = 0; i < tohMatches.length; i++) {
-      const normToh = tohMatches[i].replace(/\s+/g, '').toUpperCase().replace(/^TOH0+/, 'TOH');
-      const rule = SUTRA_RULE_BY_TOH_ID.get(normToh);
-      if (rule) sutraSet.add(rule.raw.id);
-    }
-  }
-
-  // ---- Stage 2: Pan-Buddhist Cross-Lingual Canonical Sutra Concordance ----
-  // Skip dictionary headwords in DB20 from spurious sutra matching
-  if (dbId !== 'db20_sanskrit_lexicons') {
-    const zhTarget = fangshanSpanSutra ? titleOnlyZh : zhForSutraMatch;
-    for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
-      const rule = COMPILED_SUTRA_RULES[i];
-      if (sutraSet.has(rule.raw.id)) continue;
-      if (matchesCompiledSutraRule(rule, zhTarget, latinBlob, latinCompact, rawTibBlob)) {
-        if (!fangshanSpanSutra || sutraSet.size < 2) {
-          sutraSet.add(rule.raw.id);
+    // Skip Toh regex scan on DB28 Lotsawa House (modern notes cite related Kangyur Toh numbers of other works)
+    if (dbId !== 'db28_lotsawa_house') {
+      const tohSource =
+        dbId === 'db4_84000'
+          ? `${entry.taishoNo || ''} ${cleanSourceZh}`
+          : `${entry.taishoNo || ''} ${cleanSourceZh} ${cleanTitleZh}`;
+      const tohMatches = tohSource.match(/TOH\s*0*\d+[a-z]?/gi);
+      if (tohMatches) {
+        for (let i = 0; i < tohMatches.length; i++) {
+          const normToh = tohMatches[i].replace(/\s+/g, '').toUpperCase().replace(/^TOH0+/, 'TOH');
+          const rule = SUTRA_RULE_BY_TOH_ID.get(normToh);
+          if (rule) {
+            sutraSet.add(rule.raw.id);
+            hasAuthoritativeSingleSutra = true;
+          }
         }
       }
     }
   }
 
-  // ---- Derive Deity/Dharma Families from matched sutras + direct keywords ----
+  // ---- Stage 2: Pan-Buddhist Cross-Lingual Canonical Sutra Concordance ----
+  // Skip when an authoritative single canonical scripture was already resolved in Stage 1,
+  // and skip dictionary headwords (DB20) and Theravāda Pāli Paritta suttas (DB30).
+  if (
+    !hasAuthoritativeSingleSutra &&
+    dbId !== 'db20_sanskrit_lexicons' &&
+    dbId !== 'db30_suttacentral_paritta'
+  ) {
+    for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
+      const rule = COMPILED_SUTRA_RULES[i];
+      if (sutraSet.has(rule.raw.id)) continue;
+      if (matchesCompiledSutraRule(rule, zhForSutraMatch, latinBlob, latinCompact, rawTibBlob)) {
+        sutraSet.add(rule.raw.id);
+      }
+    }
+  }
+
+  // ---- Stage 3: Derive Deity/Dharma Families from matched sutras + direct keywords ----
   for (const sid of sutraSet) {
     const rule = SUTRA_RULE_BY_ID.get(sid);
     if (rule?.raw.familyId) {
       familySet.add(rule.raw.familyId);
     }
   }
-  for (let i = 0; i < COMPILED_FAMILY_RULES.length; i++) {
-    const fRule = COMPILED_FAMILY_RULES[i];
-    if (familySet.has(fRule.raw.id)) continue;
-    if (matchesCompiledFamilyRule(fRule, zhForSutraMatch, latinBlob, latinCompact, rawTibBlob)) {
-      familySet.add(fRule.raw.id);
+  if (dbId === 'db30_suttacentral_paritta') {
+    familySet.add('agama_paritta');
+  } else {
+    for (let i = 0; i < COMPILED_FAMILY_RULES.length; i++) {
+      const fRule = COMPILED_FAMILY_RULES[i];
+      if (familySet.has(fRule.raw.id)) continue;
+      if (matchesCompiledFamilyRule(fRule, zhForSutraMatch, latinBlob, latinCompact, rawTibBlob)) {
+        familySet.add(fRule.raw.id);
+      }
     }
   }
 
-  const collectionTags = extractDatabaseCollectionTags(entry, dbId);
   const nativeWorkCandidate = extractNativeSourceWork(entry, dbId);
+  const displayStemZh = hasHanInTitle ? extractDisplayStemZh(cleanTitleZh) : '';
   const coreStem = hasHanInTitle
-    ? normalizeMeritCoreStem(cleanTitleZh).replace(/(?:吐鲁番|敦煌)?梵本(?:残卷)?$/, '')
+    ? foldFacetZh(
+        normalizeMeritCoreStem(displayStemZh || cleanTitleZh).replace(/(?:吐鲁番|敦煌)?梵本(?:残卷)?$/, '')
+      )
     : '';
 
   const result: CachedEntryBaseClassification = {
@@ -2343,6 +2810,7 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
     collectionTags,
     nativeWorkCandidate,
     coreStem,
+    displayStemZh,
     hasExplicitSutra: sutraSet.size > 0,
   };
 
@@ -2351,99 +2819,7 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
 }
 
 // ============================================================================
-// 9. Stage 3: MERIT-SPEC v3.0 Live Long-Tail Sutra Attribution Index
-// ============================================================================
-
-interface CompiledMeritSutraStemIndex {
-  byExactStem: Map<string, { canonId: string; titleZh: string }>;
-}
-
-const MERIT_STEM_INDEX_CACHE = new WeakMap<
-  MeritsIndexPayload,
-  { catalogLen: number; index: CompiledMeritSutraStemIndex }
->();
-
-function isPrimaryCanonId(canonId: string): boolean {
-  const m = canonId.match(/^([A-Z]+)(\d+)/);
-  if (!m) return false;
-  const col = m[1];
-  const vol = parseInt(m[2], 10);
-  if (col === 'T') return vol >= 1 && vol <= 21;
-  return col === 'F' || col === 'N';
-}
-
-function getOrBuildMeritSutraStemIndex(
-  meritIndex: MeritsIndexPayload | null | undefined,
-  canonCatalog: CanonCatalogItem[]
-): CompiledMeritSutraStemIndex | null {
-  if (!meritIndex?.entries) return null;
-  const cached = MERIT_STEM_INDEX_CACHE.get(meritIndex);
-  if (cached && cached.catalogLen === canonCatalog.length) {
-    return cached.index;
-  }
-
-  const catalogTitleById = new Map<string, string>();
-  for (let i = 0; i < canonCatalog.length; i++) {
-    catalogTitleById.set(canonCatalog[i].id, canonCatalog[i].title);
-  }
-
-  const stemToSutras = new Map<string, Array<{ canonId: string; titleZh: string }>>();
-
-  for (const [rawKey, prof] of Object.entries(meritIndex.entries)) {
-    if (!rawKey.startsWith('canon:') || !prof?.hasMerits) continue;
-    const canonId = rawKey.slice(6);
-    if (!canonId || ANTHOLOGY_CANON_ID_SET.has(canonId.toLowerCase()) || !isPrimaryCanonId(canonId)) {
-      continue;
-    }
-    const titleZh =
-      catalogTitleById.get(canonId) ||
-      prof.meritsByObject?.SUTRA?.targetNamesZh?.find((n) => Array.from(n.trim()).length >= 4) ||
-      '';
-    if (!titleZh) continue;
-
-    const names = new Set<string>();
-    const mbo = prof.meritsByObject;
-    if (mbo?.DHARANI?.targetNamesZh) {
-      for (const nm of mbo.DHARANI.targetNamesZh) names.add(nm);
-    }
-    if (Array.isArray(prof.evidenceQuotes)) {
-      for (const q of prof.evidenceQuotes) {
-        if (q?.targetObject === 'DHARANI' && q.targetNameZh) {
-          names.add(q.targetNameZh);
-        }
-      }
-    }
-
-    for (const nm of names) {
-      const stem = normalizeMeritCoreStem(nm);
-      const cpLen = Array.from(stem).length;
-      if (cpLen < 4 || GENERIC_CLUSTER_STEM_IGNORE.has(stem)) continue;
-      let arr = stemToSutras.get(stem);
-      if (!arr) {
-        arr = [];
-        stemToSutras.set(stem, arr);
-      }
-      if (!arr.some((x) => x.canonId === canonId)) {
-        arr.push({ canonId, titleZh });
-      }
-    }
-  }
-
-  // Only keep unambiguous stems (1–2 primary sutras) so long-tail attribution stays razor sharp!
-  const byExactStem = new Map<string, { canonId: string; titleZh: string }>();
-  for (const [stem, list] of stemToSutras.entries()) {
-    if (list.length >= 1 && list.length <= 2) {
-      byExactStem.set(stem, list[0]);
-    }
-  }
-
-  const index: CompiledMeritSutraStemIndex = { byExactStem };
-  MERIT_STEM_INDEX_CACHE.set(meritIndex, { catalogLen: canonCatalog.length, index });
-  return index;
-}
-
-// ============================================================================
-// 10. Main Builder: Smart Facets for Any DharaniEntry[] Database Pool
+// 9. Main Builder: Smart Facets for Any DharaniEntry[] Database Pool
 // ============================================================================
 
 export function buildDirectorySmartFacets(params: {
@@ -2452,7 +2828,7 @@ export function buildDirectorySmartFacets(params: {
   canonCatalog?: CanonCatalogItem[];
   meritIndex?: MeritsIndexPayload | null;
 }): DirectorySmartFacetsResult {
-  const { entries, activeDatabaseId, canonCatalog = [], meritIndex = null } = params;
+  const { entries, activeDatabaseId } = params;
   const tagMap = new Map<string, SmartFacetTag>();
   const entryIdsByTag = new Map<string, Set<string>>();
   const tagsByEntryId = new Map<string, SmartFacetTag[]>();
@@ -2468,8 +2844,6 @@ export function buildDirectorySmartFacets(params: {
       kindCounts: { sutra: 0, family: 0, collection: 0 },
     };
   }
-
-  const meritStemIndex = getOrBuildMeritSutraStemIndex(meritIndex, canonCatalog);
 
   const registerTagHit = (entryId: string, desc: TagDescriptor) => {
     let tag = tagMap.get(desc.id);
@@ -2506,7 +2880,10 @@ export function buildDirectorySmartFacets(params: {
   // Pass 1: Collect base classifications & count dynamic native-work / recurring-stem frequencies
   const baseList: CachedEntryBaseClassification[] = new Array(entries.length);
   const nativeWorkFreq = new Map<string, { desc: TagDescriptor; entryIds: string[] }>();
-  const recurringStemFreq = new Map<string, { labelZh: string; entryIds: string[] }>();
+  const recurringStemFreq = new Map<
+    string,
+    { displayCounts: Map<string, number>; entryIds: string[] }
+  >();
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -2528,37 +2905,7 @@ export function buildDirectorySmartFacets(params: {
       });
     }
 
-    // Stage 3: MERIT-SPEC v3.0 live attribution for entries without an explicit sutra yet
-    let hasSutra = base.sutraTagIds.length > 0;
-    if (!hasSutra && meritStemIndex && base.coreStem && Array.from(base.coreStem).length >= 4) {
-      const hit = meritStemIndex.byExactStem.get(base.coreStem);
-      if (hit) {
-        const mappedRule = SUTRA_RULE_BY_CANON_ID.get(hit.canonId.toLowerCase());
-        if (mappedRule) {
-          registerTagHit(entry.id, {
-            id: `sutra:${mappedRule.raw.id}`,
-            labelZh: mappedRule.raw.labelZh,
-            shortLabelZh: mappedRule.raw.shortLabelZh,
-            subLabel: mappedRule.raw.subLabel,
-            kind: 'sutra',
-            searchHaystack: mappedRule.searchHaystack,
-            priority: mappedRule.priority,
-          });
-        } else {
-          const cleanTitle = hit.titleZh.replace(/^佛說/, '').trim() || hit.titleZh;
-          registerTagHit(entry.id, {
-            id: `sutra:cbeta:${hit.canonId}`,
-            labelZh: cleanTitle,
-            shortLabelZh: shortenLabel(cleanTitle, 11),
-            subLabel: hit.canonId,
-            kind: 'sutra',
-            searchHaystack: `${foldFacetZh(hit.titleZh)} ${hit.canonId.toLowerCase()}`,
-            priority: 82,
-          });
-        }
-        hasSutra = true;
-      }
-    }
+    const hasSutra = base.sutraTagIds.length > 0;
 
     // Track native source works (for DB2/DB4/DB10/DB13/DB14/DB16/DB17/DB18/DB26/DB28)
     if (!hasSutra && base.nativeWorkCandidate) {
@@ -2616,16 +2963,21 @@ export function buildDirectorySmartFacets(params: {
       }
     }
 
-    // Track recurring Chinese dhāraṇī stems for unattributed entries (Stage 4 dynamic clustering!)
-    if (!hasSutra && !base.nativeWorkCandidate && base.coreStem) {
+    // Track recurring Chinese dhāraṇī stems for unattributed entries (Stage 4 dynamic clustering)
+    // Folded `coreStem` is used strictly as grouping key; human-readable unfolded `displayStemZh` is used for display!
+    if (!hasSutra && !base.nativeWorkCandidate && base.coreStem && base.displayStemZh) {
       const stem = base.coreStem;
-      const cpLen = Array.from(stem).length;
+      const cpLen = Array.from(base.displayStemZh).length;
       if (cpLen >= 3 && cpLen <= 10 && !GENERIC_CLUSTER_STEM_IGNORE.has(stem)) {
         let bucket = recurringStemFreq.get(stem);
         if (!bucket) {
-          bucket = { labelZh: stem, entryIds: [] };
+          bucket = { displayCounts: new Map<string, number>(), entryIds: [] };
           recurringStemFreq.set(stem, bucket);
         }
+        bucket.displayCounts.set(
+          base.displayStemZh,
+          (bucket.displayCounts.get(base.displayStemZh) || 0) + 1
+        );
         bucket.entryIds.push(entry.id);
       }
     }
@@ -2666,16 +3018,25 @@ export function buildDirectorySmartFacets(params: {
   const minPeerClusterCount = entries.length >= 250 ? 3 : 2;
   for (const [stem, bucket] of recurringStemFreq.entries()) {
     if (bucket.entryIds.length >= minPeerClusterCount) {
-      const isHan = HAS_HAN_RE.test(bucket.labelZh);
+      let bestDisplay = '';
+      let bestCount = -1;
+      for (const [disp, cnt] of bucket.displayCounts.entries()) {
+        if (cnt > bestCount || (cnt === bestCount && disp.length < bestDisplay.length)) {
+          bestDisplay = disp;
+          bestCount = cnt;
+        }
+      }
+      if (!bestDisplay || DISPLAY_CORRUPT_RE.test(bestDisplay)) continue;
+      const isHan = HAS_HAN_RE.test(bestDisplay);
       const label =
-        isHan && !/[经论集系]$/.test(bucket.labelZh) ? `${bucket.labelZh}系` : bucket.labelZh;
+        isHan && !/[经經论論集系]$/.test(bestDisplay) ? `${bestDisplay}系` : bestDisplay;
       const desc: TagDescriptor = {
         id: `sutra:peer:${stem}`,
         labelZh: label,
-        shortLabelZh: shortenLabel(bucket.labelZh, 9),
+        shortLabelZh: shortenLabel(bestDisplay, 9),
         subLabel: '智能识别同类陀罗尼',
         kind: 'sutra',
-        searchHaystack: foldFacetZh(bucket.labelZh).toLowerCase(),
+        searchHaystack: `${foldFacetZh(bestDisplay).toLowerCase()} ${bestDisplay.toLowerCase()}`,
         priority: 76,
       };
       for (let i = 0; i < bucket.entryIds.length; i++) {
@@ -2749,7 +3110,7 @@ export function buildDirectorySmartFacets(params: {
 }
 
 // ============================================================================
-// 11. Smart Facets for CBETA 5,017-Sutra Full Canon (`cbeta_canon`)
+// 10. Smart Facets for CBETA 5,017-Sutra Full Canon (`cbeta_canon`)
 // ============================================================================
 
 const CANON_ITEM_CLASS_CACHE = new WeakMap<
@@ -2785,15 +3146,17 @@ function classifyCanonItem(item: CanonCatalogItem): { sutraIds: string[]; buleiF
   const sutraIds: string[] = [];
   const lowId = item.id.toLowerCase();
   const byId = SUTRA_RULE_BY_CANON_ID.get(lowId);
-  if (byId) sutraIds.push(byId.raw.id);
-
-  const foldedTitle = foldFacetZh(item.title || '').replace(/\s+/g, '');
-  for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
-    const rule = COMPILED_SUTRA_RULES[i];
-    if (sutraIds.includes(rule.raw.id)) continue;
-    if (matchesCompiledSutraRule(rule, foldedTitle, '', '', '')) {
-      sutraIds.push(rule.raw.id);
-      if (sutraIds.length >= 2) break;
+  if (byId) {
+    sutraIds.push(byId.raw.id);
+  } else {
+    const foldedTitle = foldFacetZh(item.title || '').replace(/\s+/g, '');
+    for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
+      const rule = COMPILED_SUTRA_RULES[i];
+      if (sutraIds.includes(rule.raw.id)) continue;
+      if (matchesCompiledSutraRule(rule, foldedTitle, '', '', '')) {
+        sutraIds.push(rule.raw.id);
+        if (sutraIds.length >= 2) break;
+      }
     }
   }
 
@@ -2872,9 +3235,12 @@ export function buildCanonCatalogSmartFacets(
     for (let s = 0; s < cls.sutraIds.length; s++) {
       const rule = SUTRA_RULE_BY_ID.get(cls.sutraIds[s]);
       if (!rule) continue;
+      const canonLabel = rule.raw.shortLabelZh.endsWith('系')
+        ? rule.raw.shortLabelZh
+        : `${rule.raw.shortLabelZh}系`;
       register(synthId, {
         id: `sutra:${rule.raw.id}`,
-        labelZh: `${rule.raw.shortLabelZh}系`,
+        labelZh: canonLabel,
         shortLabelZh: rule.raw.shortLabelZh,
         subLabel: rule.raw.subLabel,
         kind: 'sutra',
