@@ -250,7 +250,10 @@ const FONT_STACK_SIDDHAM =
   "'Noto Sans Siddham', 'Noto Serif Devanagari', 'Sarva Rare Han', serif";
 const FONT_STACK_DEVANAGARI =
   "'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Kohinoor Devanagari', serif";
-const FONT_STACK_IAST = "'Gentium Plus', 'Charis SIL', 'Cambria', Georgia, serif";
+const FONT_STACK_IAST =
+  "'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Cambria', 'Lucida Grande', 'Segoe UI', 'DejaVu Sans', Georgia, serif";
+const FONT_STACK_IPA =
+  "'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Lucida Grande', 'Segoe UI', 'DejaVu Sans', 'Noto Sans', Georgia, serif";
 const FONT_STACK_MONO = "'JetBrains Mono', 'Fira Code', monospace";
 
 const BIJA_SEAL_MAP: Record<string, { siddham: string; iast: string }> = {
@@ -981,7 +984,7 @@ function buildPreparedVerseCards(
 
     if (opts.layers.showIpa && ipaStr.trim()) {
       const fSize = Math.round(23 * scale);
-      const font = `500 ${fSize}px ${FONT_STACK_MONO}`;
+      const font = `400 ${fSize}px ${FONT_STACK_IPA}`;
       const lines = wrapPlainTextLines(ctx, `/${ipaStr}/`, font, textWrapW);
       if (lines.length > 0) {
         rows.push({
@@ -1358,7 +1361,7 @@ function buildCompactInterlinearBands(
   const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
   const iastFont = `600 ${typo.iastFs}px ${FONT_STACK_IAST}`;
   const classicalFont = `600 ${typo.classicalFs}px ${FONT_STACK_ZH_SERIF}`;
-  const ipaFont = `500 ${typo.ipaFs}px ${FONT_STACK_MONO}`;
+  const ipaFont = `400 ${typo.ipaFs}px ${FONT_STACK_IPA}`;
   const meaningZhFont = `500 ${typo.meaningZhFs}px ${FONT_STACK_ZH_SANS}`;
   const meaningEnFont = `400 italic ${typo.meaningEnFs}px ${FONT_STACK_IAST}`;
   const numFont = `700 ${typo.numFs}px ${FONT_STACK_MONO}`;
@@ -2910,7 +2913,7 @@ function drawCompactInterlinearBands(
   const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
   const iastFont = `600 ${typo.iastFs}px ${FONT_STACK_IAST}`;
   const classicalFont = `600 ${typo.classicalFs}px ${FONT_STACK_ZH_SERIF}`;
-  const ipaFont = `500 ${typo.ipaFs}px ${FONT_STACK_MONO}`;
+  const ipaFont = `400 ${typo.ipaFs}px ${FONT_STACK_IPA}`;
   const meaningZhFont = `500 ${typo.meaningZhFs}px ${FONT_STACK_ZH_SANS}`;
   const meaningEnFont = `400 italic ${typo.meaningEnFs}px ${FONT_STACK_IAST}`;
   const numFont = `700 ${typo.numFs}px ${FONT_STACK_MONO}`;
@@ -3102,6 +3105,12 @@ export async function renderPlannedPosterPage(
 ): Promise<RenderedSharePoster> {
   if (typeof document !== 'undefined' && 'fonts' in document) {
     try {
+      if (typeof document.fonts.load === 'function') {
+        await Promise.allSettled([
+          document.fonts.load("400 20px 'Gentium Plus'"),
+          document.fonts.load("700 20px 'Gentium Plus'"),
+        ]);
+      }
       await document.fonts.ready;
     } catch {
       // Proceed cleanly with fallback fonts
@@ -3222,7 +3231,7 @@ export async function renderPlannedPosterPage(
 
         if (opts.layers.showIpa && blk.ipa) {
           const fs = Math.round(19 * scale);
-          ctx.font = `500 ${fs}px ${FONT_STACK_MONO}`;
+          ctx.font = `400 ${fs}px ${FONT_STACK_IPA}`;
           ctx.fillStyle = palette.textMuted;
           ctx.textBaseline = 'middle';
           ctx.fillText(`[${blk.ipa}]`, centerX, innerY + Math.round(13 * scale), maxTileTextW);

@@ -320,6 +320,12 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
       try {
         if (typeof document !== 'undefined' && 'fonts' in document) {
           try {
+            if (typeof document.fonts.load === 'function') {
+              await Promise.allSettled([
+                document.fonts.load("400 20px 'Gentium Plus'"),
+                document.fonts.load("700 20px 'Gentium Plus'"),
+              ]);
+            }
             await document.fonts.ready;
           } catch {
             // Proceed with fallback fonts

@@ -1016,7 +1016,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
         </div>
       )}
 
-      {shouldShowLayer(config.showIpa, effective.ipaOrigin) && (
+      {shouldShowLayer(config.showIpa, effective.ipaOrigin) && effective.ipaText.trim().length > 0 && (
         <div className="script-row is-reference-row">
           <span className="script-label">
             <span>国际音标</span>

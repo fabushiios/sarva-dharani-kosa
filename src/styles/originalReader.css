@@ -3451,9 +3451,9 @@ mark.google-suggest-mark {
 }
 
 .scripture-dharani-phonetic-row.is-ipa .scripture-dharani-phonetic-val {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   color: var(--text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-iast);
 }
 
 /* ── Merit-Marked Translated Paragraph Cards (Zero Char-Offset Slicing) ─── */

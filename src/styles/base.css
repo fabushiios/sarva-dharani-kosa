@@ -1,6 +1,6 @@
 @import './tokens.css';
 
-/* Canonical @font-face rules for 'Noto Sans Siddham' and 'Sarva Rare Han' live in ../index.css */
+/* Canonical @font-face rules for 'Gentium Plus', 'Noto Sans Siddham', and 'Sarva Rare Han' live in ../index.css */
 
 *,
 *::before,
@@ -118,6 +118,10 @@ a:hover {
 }
 
 .ipa-text {
+  font-family: var(--font-iast);
+}
+
+.verse-ipa {
   font-family: var(--font-iast);
 }
 
