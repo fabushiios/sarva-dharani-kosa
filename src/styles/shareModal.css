@@ -121,6 +121,23 @@
   color: #fff8ee;
 }
 
+.preset-mode-pill.share-rainbow-toggle-pill.active {
+  background: linear-gradient(
+    90deg,
+    var(--rainbow-line-0) 0%,
+    var(--rainbow-line-2) 34%,
+    var(--rainbow-line-3) 68%,
+    var(--rainbow-line-4) 100%
+  );
+  border-color: var(--accent-gold-border);
+  color: var(--text-primary);
+}
+
+.preset-mode-pill.share-rainbow-toggle-pill.active:hover {
+  border-color: var(--accent-vermilion);
+  color: var(--accent-vermilion);
+}
+
 .share-modal-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 396px;

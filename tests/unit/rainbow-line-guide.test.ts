@@ -9,8 +9,14 @@ import {
 } from '../../src/core/dom/visualLineMeasure';
 import { FullDharaniSummaryCard } from '../../src/components/reader/FullDharaniSummaryCard';
 import { ScriptControlBar } from '../../src/components/reader/ScriptControlBar';
+import { DharaniShareModal } from '../../src/components/share/DharaniShareModal';
 import { DEFAULT_SCRIPT_CONFIG } from '../../src/services/storage/storageService';
 import { TWELVE_DATABASES_ADAPTED_DHARANIS } from '../../src/data/kosa-corpus/twelve-databases-adapter';
+import {
+  buildDefaultPosterLayers,
+  POSTER_RAINBOW_CYCLE_LENGTH,
+  resolvePosterRainbowColors,
+} from '../../src/services/share/sharePosterRenderer';
 import type { ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 
 function makeRect(top: number, height: number, left = 10, width = 80): RawRectBox {
@@ -195,5 +201,85 @@ describe('Rainbow Line Guide UI & Config Integration', () => {
     );
     expect(html).toContain('id="toggle-script-showRainbowLineGuide"');
     expect(html).toContain('彩虹防串行');
+  });
+
+  it('enables rainbow poster backgrounds by default and guarantees 6 distinct hues across both themes', () => {
+    expect(buildDefaultPosterLayers(false).showRainbowLineGuide).toBe(true);
+    expect(buildDefaultPosterLayers(true).showRainbowLineGuide).toBe(true);
+    expect(POSTER_RAINBOW_CYCLE_LENGTH).toBe(6);
+
+    for (const theme of ['xuan-light', 'sutra-dark'] as const) {
+      const fills = new Set<string>();
+      const edges = new Set<string>();
+      for (let i = 0; i < 18; i++) {
+        const c = resolvePosterRainbowColors(theme, i);
+        expect(c.colorIndex).toBe(i % POSTER_RAINBOW_CYCLE_LENGTH);
+        if (i < POSTER_RAINBOW_CYCLE_LENGTH) {
+          fills.add(c.fill);
+          edges.add(c.edge);
+        }
+        if (i > 0) {
+          const prev = resolvePosterRainbowColors(theme, i - 1);
+          expect(c.fill).not.toBe(prev.fill);
+          expect(c.edge).not.toBe(prev.edge);
+        }
+        if (i > 0 && i < 17) {
+          const prev = resolvePosterRainbowColors(theme, i - 1);
+          const next = resolvePosterRainbowColors(theme, i + 1);
+          expect(new Set([prev.fill, c.fill, next.fill]).size).toBe(3);
+        }
+      }
+      expect(fills.size).toBe(POSTER_RAINBOW_CYCLE_LENGTH);
+      expect(edges.size).toBe(POSTER_RAINBOW_CYCLE_LENGTH);
+    }
+  });
+
+  it('renders rainbow toggle control in DharaniShareModal inheriting reader config', () => {
+    const entry = TWELVE_DATABASES_ADAPTED_DHARANIS.find((e) =>
+      e.id.includes('pF28p0113a1901')
+    );
+    expect(entry).toBeDefined();
+
+    const idlePlayback = {
+      isPlaying: false,
+      currentVerseIndex: null,
+      currentSyllableIndex: null,
+      currentSyllableInfo: null,
+      currentSyllableClassicalZh: '',
+      currentSyllableModernZh: '',
+      syllableProgress: 0,
+      verseProgress: 0,
+      rate: 1,
+      loopVerse: false,
+      autoScroll: true,
+      mode: 'neural-vits-48k' as const,
+      voice: 'male' as const,
+      omDroneActive: false,
+      backendOnline: true,
+    };
+
+    const htmlOn = renderToStaticMarkup(
+      React.createElement(DharaniShareModal, {
+        entry: entry!,
+        scriptConfig: { ...baseConfig, showRainbowLineGuide: true },
+        playbackState: idlePlayback,
+        theme: 'light',
+        onClose: () => {},
+      })
+    );
+    expect(htmlOn).toContain('id="share-toggle-rainbow-lines-btn"');
+    expect(htmlOn).toContain('彩虹防串行：开');
+
+    const htmlOff = renderToStaticMarkup(
+      React.createElement(DharaniShareModal, {
+        entry: entry!,
+        scriptConfig: { ...baseConfig, showRainbowLineGuide: false },
+        playbackState: idlePlayback,
+        theme: 'light',
+        onClose: () => {},
+      })
+    );
+    expect(htmlOff).toContain('id="share-toggle-rainbow-lines-btn"');
+    expect(htmlOff).toContain('彩虹防串行：关');
   });
 });

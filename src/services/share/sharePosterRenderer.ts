@@ -69,10 +69,12 @@ export interface PosterLayerSelection {
   showIpa: boolean;
   showBijaSeal: boolean;
   showHeaderMeta: boolean;
+  showRainbowLineGuide?: boolean;
 }
 
 export const DEFAULT_POSTER_LAYOUT_STYLE: PosterLayoutStyle = 'compact-interlinear';
 export const DEFAULT_POSTER_THEME: PosterThemeId = 'xuan-light';
+export const POSTER_RAINBOW_CYCLE_LENGTH = 6;
 
 /**
  * Default content layers aligned with the compact interlinear chanting folio style:
@@ -93,6 +95,7 @@ export function buildDefaultPosterLayers(isStrictChineseOnly: boolean): PosterLa
       showIpa: false,
       showBijaSeal: false,
       showHeaderMeta: true,
+      showRainbowLineGuide: true,
     };
   }
   return {
@@ -107,6 +110,7 @@ export function buildDefaultPosterLayers(isStrictChineseOnly: boolean): PosterLa
     showIpa: false,
     showBijaSeal: false,
     showHeaderMeta: true,
+    showRainbowLineGuide: true,
   };
 }
 
@@ -181,6 +185,8 @@ interface ThemePalette {
   compactMeaning: string;
   compactVerseNum: string;
   compactRule: string;
+  rainbowFills: readonly [string, string, string, string, string, string];
+  rainbowEdges: readonly [string, string, string, string, string, string];
 }
 
 const PALETTES: Record<PosterThemeId, ThemePalette> = {
@@ -211,6 +217,22 @@ const PALETTES: Record<PosterThemeId, ThemePalette> = {
     compactMeaning: '#1a7d47',
     compactVerseNum: '#cf2929',
     compactRule: 'rgba(30, 122, 72, 0.34)',
+    rainbowFills: [
+      'rgba(253, 229, 234, 0.94)',
+      'rgba(254, 236, 214, 0.94)',
+      'rgba(252, 245, 200, 0.94)',
+      'rgba(222, 246, 230, 0.94)',
+      'rgba(222, 239, 253, 0.94)',
+      'rgba(238, 228, 253, 0.94)',
+    ],
+    rainbowEdges: [
+      'rgba(220, 62, 88, 0.80)',
+      'rgba(228, 112, 18, 0.82)',
+      'rgba(202, 170, 8, 0.84)',
+      'rgba(28, 156, 80, 0.80)',
+      'rgba(26, 126, 212, 0.80)',
+      'rgba(128, 68, 214, 0.76)',
+    ],
   },
   'sutra-dark': {
     bgTop: '#16120f',
@@ -239,8 +261,65 @@ const PALETTES: Record<PosterThemeId, ThemePalette> = {
     compactMeaning: '#6ed49e',
     compactVerseNum: '#f27068',
     compactRule: 'rgba(116, 198, 152, 0.28)',
+    rainbowFills: [
+      'rgba(116, 36, 58, 0.56)',
+      'rgba(118, 64, 22, 0.56)',
+      'rgba(104, 90, 22, 0.54)',
+      'rgba(24, 92, 58, 0.54)',
+      'rgba(26, 74, 118, 0.56)',
+      'rgba(76, 48, 122, 0.56)',
+    ],
+    rainbowEdges: [
+      'rgba(246, 86, 132, 0.86)',
+      'rgba(250, 152, 58, 0.86)',
+      'rgba(238, 210, 62, 0.86)',
+      'rgba(64, 210, 134, 0.84)',
+      'rgba(76, 178, 252, 0.86)',
+      'rgba(176, 130, 250, 0.82)',
+    ],
   },
 };
+
+export function resolvePosterRainbowColors(
+  theme: PosterThemeId,
+  lineIndex: number
+): { colorIndex: number; fill: string; edge: string } {
+  const palette = PALETTES[theme];
+  const colorIndex =
+    ((lineIndex % POSTER_RAINBOW_CYCLE_LENGTH) + POSTER_RAINBOW_CYCLE_LENGTH) %
+    POSTER_RAINBOW_CYCLE_LENGTH;
+  return {
+    colorIndex,
+    fill: palette.rainbowFills[colorIndex],
+    edge: palette.rainbowEdges[colorIndex],
+  };
+}
+
+function drawRainbowBandBackdrop(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  edgeWidth: number,
+  fill: string,
+  edge: string
+): void {
+  if (w <= 0 || h <= 0) return;
+  const r = Math.min(radius, h / 2, w / 2);
+  ctx.save();
+  ctx.beginPath();
+  drawRoundedRectPath(ctx, x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (edgeWidth > 0) {
+    ctx.clip();
+    ctx.fillStyle = edge;
+    ctx.fillRect(x, y, edgeWidth, h);
+  }
+  ctx.restore();
+}
 
 const FONT_STACK_ZH_SERIF =
   "'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', 'STSong', 'Sarva Rare Han', serif";
@@ -2908,7 +2987,11 @@ function drawCompactInterlinearBands(
   page: PlannedPosterPage,
   startY: number
 ): void {
-  const { palette, padX, innerWidth, scale, compactTypography: typo } = plan;
+  const { opts, palette, padX, innerWidth, scale, compactTypography: typo } = plan;
+  const useRainbow = opts.layers.showRainbowLineGuide !== false;
+  const gapAdjust = page.compactBandGapAdjust ?? 0;
+  const bandBoxX = padX - 10;
+  const bandBoxW = innerWidth + 18;
 
   const siddhamFont = `400 ${typo.siddhamFs}px ${FONT_STACK_SIDDHAM}`;
   const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
@@ -2921,8 +3004,11 @@ function drawCompactInterlinearBands(
   const numPadX = Math.round(4 * scale);
 
   let y = startY;
+  let visualRowIdx = 0;
 
-  for (const band of page.compactBands) {
+  for (let bandIdx = 0; bandIdx < page.compactBands.length; bandIdx++) {
+    const band = page.compactBands[bandIdx];
+    const isLastBand = bandIdx === page.compactBands.length - 1;
     const bandTop = y;
     let rowY = bandTop + typo.padTop;
 
@@ -2931,6 +3017,19 @@ function drawCompactInterlinearBands(
     ctx.textBaseline = 'alphabetic';
 
     const wrappedLines = band.tokens[0]?.wrappedPlainLines;
+    const isMultiLineWrappedPlain = Boolean(
+      band.wrappedPlainLineCount > 1 && band.tokens.length === 1 && wrappedLines
+    );
+
+    if (useRainbow && !isMultiLineWrappedPlain) {
+      const { fill, edge } = resolvePosterRainbowColors(opts.theme, visualRowIdx++);
+      const bandBoxH = Math.max(
+        12,
+        isLastBand ? band.bandHeight - 3 : band.bandHeight + gapAdjust - 4
+      );
+      drawRainbowBandBackdrop(ctx, bandBoxX, bandTop + 1, bandBoxW, bandBoxH, 8, 5, fill, edge);
+    }
+
     if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && wrappedLines) {
       const tok = band.tokens[0];
       const kind = band.wrappedPlainColorKind ?? 'classical';
@@ -2949,10 +3048,24 @@ function drawCompactInterlinearBands(
             ? typo.meaningZhLineH
             : typo.classicalSlot;
 
-      ctx.font = font;
-      ctx.fillStyle = color;
       const lines = wrappedLines;
       for (let i = 0; i < lines.length; i++) {
+        if (useRainbow && isMultiLineWrappedPlain) {
+          const { fill, edge } = resolvePosterRainbowColors(opts.theme, visualRowIdx++);
+          drawRainbowBandBackdrop(
+            ctx,
+            bandBoxX,
+            rowY - 1,
+            bandBoxW,
+            Math.max(10, lh - 2),
+            6,
+            4.5,
+            fill,
+            edge
+          );
+        }
+        ctx.font = font;
+        ctx.fillStyle = color;
         const baseY = rowY + Math.round(lh * 0.78);
         ctx.fillText(lines[i], padX, baseY, tok.contentWidth);
         if (i === lines.length - 1 && tok.showVerseNum) {
@@ -2960,8 +3073,6 @@ function drawCompactInterlinearBands(
           ctx.font = numFont;
           ctx.fillStyle = palette.compactVerseNum;
           ctx.fillText(String(tok.verseNumber), padX + lineW + numPadX, baseY);
-          ctx.font = font;
-          ctx.fillStyle = color;
         }
         rowY += lh;
       }
@@ -3054,9 +3165,23 @@ function drawCompactInterlinearBands(
 
     if (band.meaningZhLines.length > 0) {
       rowY += 2;
-      ctx.font = meaningZhFont;
-      ctx.fillStyle = palette.compactMeaning;
       for (const mLine of band.meaningZhLines) {
+        if (useRainbow && isMultiLineWrappedPlain) {
+          const { fill, edge } = resolvePosterRainbowColors(opts.theme, visualRowIdx++);
+          drawRainbowBandBackdrop(
+            ctx,
+            bandBoxX,
+            rowY - 1,
+            bandBoxW,
+            Math.max(10, typo.meaningZhLineH - 2),
+            6,
+            4.5,
+            fill,
+            edge
+          );
+        }
+        ctx.font = meaningZhFont;
+        ctx.fillStyle = palette.compactMeaning;
         ctx.fillText(mLine, padX, rowY + Math.round(typo.meaningZhLineH * 0.78), innerWidth);
         rowY += typo.meaningZhLineH;
       }
@@ -3064,26 +3189,42 @@ function drawCompactInterlinearBands(
 
     if (band.meaningEnLines.length > 0) {
       rowY += 2;
-      ctx.font = meaningEnFont;
-      ctx.fillStyle = palette.textSecondary;
       for (const eLine of band.meaningEnLines) {
+        if (useRainbow && isMultiLineWrappedPlain) {
+          const { fill, edge } = resolvePosterRainbowColors(opts.theme, visualRowIdx++);
+          drawRainbowBandBackdrop(
+            ctx,
+            bandBoxX,
+            rowY - 1,
+            bandBoxW,
+            Math.max(10, typo.meaningEnLineH - 2),
+            6,
+            4.5,
+            fill,
+            edge
+          );
+        }
+        ctx.font = meaningEnFont;
+        ctx.fillStyle = palette.textSecondary;
         ctx.fillText(eLine, padX, rowY + Math.round(typo.meaningEnLineH * 0.78), innerWidth);
         rowY += typo.meaningEnLineH;
       }
     }
 
-    // Fine horizontal hairline divider under every interlinear band (Image-2 signature rhythm)
-    // (kept centred within the gap when the page planner squeezes/stretches inter-band spacing)
-    const ruleY = bandTop + band.bandHeight - 2 + Math.round((page.compactBandGapAdjust ?? 0) / 2);
-    ctx.strokeStyle = palette.compactRule;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(padX, ruleY);
-    ctx.lineTo(padX + innerWidth, ruleY);
-    ctx.stroke();
+    // Fine horizontal hairline divider under every interlinear band when plain paper mode is used
+    // (in rainbow mode, the rounded 6-color bands themselves establish clean visual separation)
+    if (!useRainbow) {
+      const ruleY = bandTop + band.bandHeight - 2 + Math.round(gapAdjust / 2);
+      ctx.strokeStyle = palette.compactRule;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(padX, ruleY);
+      ctx.lineTo(padX + innerWidth, ruleY);
+      ctx.stroke();
+    }
 
     ctx.restore();
-    y += band.bandHeight + (page.compactBandGapAdjust ?? 0);
+    y += band.bandHeight + gapAdjust;
   }
 }
 
@@ -3122,6 +3263,7 @@ export async function renderPlannedPosterPage(
   const page = plan.pages[safePageIdx];
   const { opts, isCompactInterlinear, canvasWidth, canvasHeight, padX, innerWidth, palette, scale } =
     plan;
+  const useRainbow = opts.layers.showRainbowLineGuide !== false;
 
   const canvas = document.createElement('canvas');
   canvas.width = canvasWidth;
@@ -3162,12 +3304,19 @@ export async function renderPlannedPosterPage(
         const ty = bodyY + row * (tileH + gap);
 
         ctx.save();
-        ctx.fillStyle = palette.cardBg;
+        if (useRainbow) {
+          const { fill, edge } = resolvePosterRainbowColors(opts.theme, row);
+          drawRainbowBandBackdrop(ctx, tx, ty, tileW, tileH, 14, 5, fill, edge);
+        } else {
+          ctx.fillStyle = palette.cardBg;
+          ctx.beginPath();
+          drawRoundedRectPath(ctx, tx, ty, tileW, tileH, 14);
+          ctx.fill();
+        }
         ctx.beginPath();
         drawRoundedRectPath(ctx, tx, ty, tileW, tileH, 14);
-        ctx.fill();
         ctx.strokeStyle = palette.borderInner;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3;
         ctx.stroke();
 
         // Top global index tag
@@ -3273,12 +3422,34 @@ export async function renderPlannedPosterPage(
     } else if (page.verseCards.length > 0) {
       const gap = Math.round(18 * scale);
 
-      for (const card of page.verseCards) {
+      for (let cardIdx = 0; cardIdx < page.verseCards.length; cardIdx++) {
+        const card = page.verseCards[cardIdx];
+        const hasMultiLineRow = card.rows.some((r) =>
+          r.kind === 'phonetic' ? r.richLines.length >= 2 : r.lines.length >= 2
+        );
+
         ctx.save();
-        ctx.fillStyle = palette.cardBg;
+        if (useRainbow && page.verseCards.length >= 2) {
+          const cardRainbow = resolvePosterRainbowColors(opts.theme, cardIdx);
+          drawRainbowBandBackdrop(
+            ctx,
+            padX,
+            bodyY,
+            innerWidth,
+            card.totalHeight,
+            16,
+            6,
+            hasMultiLineRow ? palette.cardBg : cardRainbow.fill,
+            cardRainbow.edge
+          );
+        } else {
+          ctx.fillStyle = palette.cardBg;
+          ctx.beginPath();
+          drawRoundedRectPath(ctx, padX, bodyY, innerWidth, card.totalHeight, 16);
+          ctx.fill();
+        }
         ctx.beginPath();
         drawRoundedRectPath(ctx, padX, bodyY, innerWidth, card.totalHeight, 16);
-        ctx.fill();
         ctx.strokeStyle = palette.borderInner;
         ctx.lineWidth = 1.4;
         ctx.stroke();
@@ -3310,18 +3481,35 @@ export async function renderPlannedPosterPage(
 
           if (r.kind === 'phonetic') {
             const boxH = r.richLines.length * r.lineHeight + Math.round(14 * scale);
-            ctx.fillStyle = r.bg;
-            ctx.beginPath();
-            drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
-            ctx.fill();
-            ctx.fillStyle = r.accentColor;
-            ctx.fillRect(rx, ry, 4, boxH);
+            const usePerLineRainbow = useRainbow && r.richLines.length >= 2;
+            if (!usePerLineRainbow) {
+              ctx.fillStyle = r.bg;
+              ctx.beginPath();
+              drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
+              ctx.fill();
+              ctx.fillStyle = r.accentColor;
+              ctx.fillRect(rx, ry, 4, boxH);
+            }
 
             let lineBaseY = ry + Math.round(r.fontSize * 1.12);
-            for (const rLine of r.richLines) {
+            for (let li = 0; li < r.richLines.length; li++) {
+              if (usePerLineRainbow) {
+                const { fill, edge } = resolvePosterRainbowColors(opts.theme, li);
+                drawRainbowBandBackdrop(
+                  ctx,
+                  rx,
+                  ry + 4 + li * r.lineHeight,
+                  rowInnerW,
+                  Math.max(10, r.lineHeight - 3),
+                  6,
+                  4.5,
+                  fill,
+                  edge
+                );
+              }
               drawPhoneticRichLine(
                 ctx,
-                rLine,
+                r.richLines[li],
                 rx + 14,
                 lineBaseY,
                 r.fontSize,
@@ -3336,31 +3524,63 @@ export async function renderPlannedPosterPage(
             const fMatch = r.font.match(/(\d+)px/);
             const fPx = fMatch ? Number(fMatch[1]) : Math.round(26 * scale);
             const boxH = r.lines.length * r.lineHeight + Math.round(14 * scale);
-            ctx.fillStyle = r.bg;
-            ctx.beginPath();
-            drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
-            ctx.fill();
-            if (r.accentColor) {
-              ctx.fillStyle = r.accentColor;
-              ctx.fillRect(rx, ry, 4, boxH);
+            const usePerLineRainbow = useRainbow && r.lines.length >= 2;
+            if (!usePerLineRainbow) {
+              ctx.fillStyle = r.bg;
+              ctx.beginPath();
+              drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
+              ctx.fill();
+              if (r.accentColor) {
+                ctx.fillStyle = r.accentColor;
+                ctx.fillRect(rx, ry, 4, boxH);
+              }
             }
 
-            ctx.font = r.font;
-            ctx.fillStyle = r.color;
             let lineBaseY = ry + Math.round(fPx * 1.14);
-            for (const line of r.lines) {
-              ctx.fillText(line, rx + 14, lineBaseY, rowInnerW - 22);
+            for (let li = 0; li < r.lines.length; li++) {
+              if (usePerLineRainbow) {
+                const { fill, edge } = resolvePosterRainbowColors(opts.theme, li);
+                drawRainbowBandBackdrop(
+                  ctx,
+                  rx,
+                  ry + 4 + li * r.lineHeight,
+                  rowInnerW,
+                  Math.max(10, r.lineHeight - 3),
+                  6,
+                  4.5,
+                  fill,
+                  edge
+                );
+              }
+              ctx.font = r.font;
+              ctx.fillStyle = r.color;
+              ctx.fillText(r.lines[li], rx + 14, lineBaseY, rowInnerW - 22);
               lineBaseY += r.lineHeight;
             }
             ry += boxH + Math.round(10 * scale);
           } else {
             const fMatch = r.font.match(/(\d+)px/);
             const fPx = fMatch ? Number(fMatch[1]) : Math.round(32 * scale);
-            ctx.font = r.font;
-            ctx.fillStyle = r.color;
+            const usePerLineRainbow = useRainbow && r.lines.length >= 2;
             let lineBaseY = ry + Math.round(fPx * 1.06);
-            for (const line of r.lines) {
-              ctx.fillText(line, rx, lineBaseY, rowInnerW);
+            for (let li = 0; li < r.lines.length; li++) {
+              if (usePerLineRainbow) {
+                const { fill, edge } = resolvePosterRainbowColors(opts.theme, li);
+                drawRainbowBandBackdrop(
+                  ctx,
+                  rx - 10,
+                  ry + 1 + li * r.lineHeight,
+                  rowInnerW + 18,
+                  Math.max(10, r.lineHeight - 3),
+                  6,
+                  4.5,
+                  fill,
+                  edge
+                );
+              }
+              ctx.font = r.font;
+              ctx.fillStyle = r.color;
+              ctx.fillText(r.lines[li], rx, lineBaseY, rowInnerW);
               lineBaseY += r.lineHeight;
             }
             ry += r.lines.length * r.lineHeight + Math.round(10 * scale);

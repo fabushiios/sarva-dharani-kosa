@@ -113,11 +113,12 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
   );
 
   // Default to the compact interlinear chanting-folio content (Siddhaṃ + IAST + Modern Phonetics)
-  const [layers, setLayers] = useState<PosterLayerSelection>(() =>
-    buildDefaultPosterLayers(
+  const [layers, setLayers] = useState<PosterLayerSelection>(() => ({
+    ...buildDefaultPosterLayers(
       isClassicalChineseOnlyEntry(entry) && !isFangshanReconstructedChantableEntry(entry)
-    )
-  );
+    ),
+    showRainbowLineGuide: scriptConfig.showRainbowLineGuide !== false,
+  }));
 
   // Initialize selected verses: single verse if launched from a VerseBlock, otherwise full mantra
   // (compact interlinear layout fits dozens of clauses cleanly per phone page).
@@ -470,7 +471,10 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
 
   const applyLayerPreset = (preset: 'core3' | 'siddham-only' | 'chanting' | 'sync-reader') => {
     if (preset === 'core3') {
-      setLayers(buildDefaultPosterLayers(false));
+      setLayers((p) => ({
+        ...buildDefaultPosterLayers(false),
+        showRainbowLineGuide: p.showRainbowLineGuide,
+      }));
     } else if (preset === 'siddham-only') {
       setLayers((p) => ({
         ...p,
@@ -507,6 +511,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
         showMeaningZh: scriptConfig.showMeaningZh,
         showMeaningEn: scriptConfig.showMeaningEn,
         showIpa: scriptConfig.showIpa,
+        showRainbowLineGuide: scriptConfig.showRainbowLineGuide !== false,
       }));
     }
   };
@@ -880,6 +885,24 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                     onClick={() => setPosterTheme('sutra-dark')}
                   >
                     紫金写经（深色）
+                  </button>
+                  <button
+                    id="share-toggle-rainbow-lines-btn"
+                    type="button"
+                    className={`preset-mode-pill share-rainbow-toggle-pill ${
+                      layers.showRainbowLineGuide !== false ? 'active' : ''
+                    }`}
+                    aria-pressed={layers.showRainbowLineGuide !== false}
+                    onClick={() =>
+                      setLayers((prev) => ({
+                        ...prev,
+                        showRainbowLineGuide: prev.showRainbowLineGuide === false,
+                      }))
+                    }
+                    title="开启后分享图片每行自动带 6 色柔和彩虹底纹，念诵长咒不串行"
+                  >
+                    <span className="rainbow-swatch-icon" aria-hidden="true" />
+                    <span>彩虹防串行：{layers.showRainbowLineGuide !== false ? '开' : '关'}</span>
                   </button>
                 </div>
 
