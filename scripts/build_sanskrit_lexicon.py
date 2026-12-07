@@ -75,6 +75,7 @@ MASTER_BUDDHIST_LEXICON: dict[str, tuple[str, str, str]] = {
     "dhīḥ": ("般若智慧种子字（文殊菩萨甚深妙智）", "prajñā wisdom seed syllable Dhīḥ (Mañjuśrī)", "Bīja · 般若种子"),
     "bhrūṃ": ("一字顶轮王与尊胜佛顶最上心印", "cakravartin crown-victory seed syllable Bhrūṃ", "Bīja · 佛顶种子"),
     "ṭrūṃ": ("大白伞盖佛顶金刚摧破护身种子字", "Sitātapatrā vajra-protection seed syllable Ṭrūṃ", "Bīja · 佛顶护身印"),
+    "trūṃ": ("大白伞盖佛顶金刚结界心印", "Sitātapatrā Uṣṇīṣa vajra-protection seed syllable Trūṃ", "Bīja · 佛顶种子字"),
     "drūṃ": ("佛顶金刚结界成就种子字", "crown-vajra accomplishment seed syllable Drūṃ", "Bīja · 佛顶结界印"),
     "trāṃ": ("宝生如来宝部灌顶种子字", "Ratnasaṃbhava jewel-family seed syllable Trāṃ", "Bīja · 宝部种子"),
     "śrīṃ": ("大吉祥功德天与财源佛母丰饶种子字", "auspicious abundance seed syllable Śrīṃ (Lakṣmī/Vasudhārā)", "Bīja · 吉祥种子"),

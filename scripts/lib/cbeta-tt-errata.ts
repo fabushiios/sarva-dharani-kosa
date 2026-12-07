@@ -165,6 +165,98 @@ export const CBETA_TT_CORRECTIONS: readonly CbetaTtErratum[] = [
     category: 'consonant-mismatch',
     noteZh: '原刻误作 #SD-A5CD(ba)，据汉音「鄔娜囉戍藍」及梵本 udaraśūlaṃ 订正为 u',
   },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 49,
+    zh: '屈𱽧',
+    siddhamRef: '#SD-A6B4',
+    stoneIast: 'kṣa',
+    correctedIast: 'kṣo',
+    category: 'vowel-mismatch',
+    noteZh: '石经原刻作 #SD-A6B4(kṣa)，漏刻元音符；据汉音「屈𱽧(二合)」及梵本 akṣobhyāya（阿閦佛/不动如来）订正为 kṣo',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 72,
+    zh: '儗',
+    siddhamRef: '#SD-C965',
+    stoneIast: 'ṅki',
+    correctedIast: 'ṅgi',
+    category: 'consonant-mismatch',
+    noteZh: '石经原刻误作清音 #SD-C965(ṅki)，据汉音「儗」及同咒第177/349/462句 pratyaṅgirā 订正为浊音 ṅgi',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 86,
+    zh: '咄嚕',
+    siddhamRef: '#SD-AA63',
+    stoneIast: 'trū',
+    correctedIast: 'tru',
+    category: 'vowel-mismatch',
+    noteZh: '石经原刻误作长音 #SD-AA63(trū)，据汉音「設咄嚕(二合)」无引注及梵本 sarvaśatru 订正为短音 tru',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 175,
+    zh: '跢',
+    siddhamRef: '#SD-A557',
+    stoneIast: 'ta',
+    correctedIast: 'tā',
+    correctedSiddhamRef: '#SD-A558',
+    category: 'missing-vowel-length',
+    noteZh: '石经原刻作短音 #SD-A557(ta)，据同咒第71句「悉跢(#SD-A558=tā)多鉢怛𫬠」及梵本 sitātapatra 补回长音 tā',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 247,
+    zh: '拏',
+    siddhamRef: '#SD-C9FD',
+    stoneIast: 'ṇḍa',
+    correctedIast: 'ṇa',
+    category: 'consonant-mismatch',
+    noteZh: '石经原刻误作 #SD-C9FD(ṇḍa)，据汉音「曩囉演拏」及梵本 nārāyaṇa（那罗延天）订正为 ṇa',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 278,
+    zh: '麼',
+    siddhamRef: '#SD-A5CD',
+    stoneIast: 'ba',
+    correctedIast: 'ma',
+    correctedSiddhamRef: '#SD-A5E5',
+    category: 'consonant-mismatch',
+    noteZh: '石经原刻作 #SD-A5CD(ba)（对应尼泊尔梵本异文 śravaṇa 之 m/v/b 互通），据汉音「室囉麼拏」及标准梵本 śramaṇa 订正为 ma',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 343,
+    zh: '毗藥',
+    siddhamRef: '#SD-A879',
+    stoneIast: 'bhyā',
+    correctedIast: 'bhyaḥ',
+    category: 'vowel-mismatch',
+    noteZh: '石经原刻作 #SD-A879(bhyā) 漏止声符 visarga，据汉音「毗藥(二合)」及同段其余28处复数与格 -ebhyaḥ phaṭ 订正为 bhyaḥ',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 404,
+    zh: '難',
+    siddhamRef: '#SD-A5A9',
+    stoneIast: 'na',
+    correctedIast: 'nan',
+    category: 'swallowed-syllable',
+    noteZh: '石经原刻 #SD-A5A9(na)+#SD-A571(di) 省去鼻音，据汉音「滿怛囉難(上)你迦」及梵本 mantranandikagraha 补回鼻音 nan',
+  },
+  {
+    xmlId: 'pF28p0006a1401',
+    clauseIndex: 429,
+    zh: '囉濕嚩',
+    siddhamRef: '#SD-C1A5',
+    stoneIast: 'rṣva',
+    correctedIast: 'rśva',
+    category: 'consonant-mismatch',
+    noteZh: '石经原刻误作卷舌音 #SD-C1A5(rṣva)，据汉音「播囉濕嚩(三合)戍藍」及梵本 pārśvaśūlaṃ（胁痛）订正为腭音 rśva',
+  },
 
   // === Systemic `穆/木 -> #SD-A5E5(ma)` Omitted u-mātrā (14 more occurrences across F28n1071) & `印 -> #SD-CFC8(ī)` (2 more) ===
   {
@@ -1400,6 +1492,16 @@ export const CBETA_TT_CORRECTIONS: readonly CbetaTtErratum[] = [
     noteZh: '原刻误作 #SD-A55B(tu)，据「禁畔拏」(kumbhāṇḍa) 订正为 ku',
   },
   {
+    xmlId: 'pF28p0034a0501',
+    clauseIndex: 0,
+    zh: '毗喻',
+    siddhamRef: '#SD-B771',
+    stoneIast: 'ryo',
+    correctedIast: 'bhyo',
+    category: 'consonant-mismatch',
+    noteZh: '原刻误作 #SD-B771(ryo)，据汉音「曩莫薩嚩怛他櫱帝毗喻(二合、引)」(namaḥ sarvatathāgatebhyo) 订正为 bhyo',
+  },
+  {
     xmlId: 'pF28p0207b1701',
     clauseIndex: 22,
     zh: '唧',
@@ -1498,6 +1600,7 @@ export function lookupCbetaTtErratum(
     if (exact) return exact;
     const near = hits.find((h) => Math.abs(h.clauseIndex - clauseIndex) <= 3);
     if (near) return near;
+    return undefined;
   }
   return hits.length === 1 ? hits[0] : undefined;
 }

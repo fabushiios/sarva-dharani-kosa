@@ -343,7 +343,7 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(fs14.verses[7].iast).toBe('namaḥ sakṛdāgāmināṃ');
     expect(fs14.verses[8].iast).toBe('namaḥ anāgāmināṃ');
     expect(fs14.verses[128].classicalTranslitZh).toBe('薩吠囉乞鏟䓛㗚挽覩麼麼');
-    expect(fs14.verses[128].iast).toBe('save rakṣaṃ kurvantu mama');
+    expect(fs14.verses[128].iast).toBe('sarve rakṣaṃ kurvantu mama');
     expect(fs14.verses[133].classicalTranslitZh).toBe('吽');
     expect(fs14.verses[133].iast).toBe('hūṃ');
     expect(fs14.verses[134].classicalTranslitZh).toBe('豽嚕唵');
