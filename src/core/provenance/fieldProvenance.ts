@@ -497,13 +497,20 @@ export function splitIastIntoAksharaPieces(iast: string): IastAksharaPiece[] {
  */
 export function matchIastOriginalAksharaFlags(
   iastText: string,
-  originalTokens: string[]
+  originalTokens: string[],
+  options?: {
+    strictVerbatim?: boolean;
+    tokenRelHints?: Array<number | undefined>;
+  }
 ): {
   pieces: IastAksharaPiece[];
   aksharaIndices: number[];
   aksharaFlags: boolean[];
   matchedTokenIndices: number[];
+  matchedAksharaByToken: Map<number, number>;
 } {
+  const strictVerbatim = Boolean(options?.strictVerbatim);
+  const tokenRelHints = options?.tokenRelHints;
   const pieces = splitIastIntoAksharaPieces(iastText);
   const aksharaIndices: number[] = [];
   for (let i = 0; i < pieces.length; i++) {
@@ -512,10 +519,46 @@ export function matchIastOriginalAksharaFlags(
   const A = aksharaIndices.length;
   const aksharaFlags = new Array<boolean>(A).fill(false);
   const matchedTokenIndices: number[] = [];
+  const matchedAksharaByToken = new Map<number, number>();
 
   if (A === 0 || !originalTokens || originalTokens.length === 0) {
-    return { pieces, aksharaIndices, aksharaFlags, matchedTokenIndices };
+    return { pieces, aksharaIndices, aksharaFlags, matchedTokenIndices, matchedAksharaByToken };
   }
+
+  const isPositionCompatible = (akIdx: number, hint: number | undefined): boolean => {
+    if (hint === undefined || A < 4) return true;
+    const akRel = akIdx / Math.max(1, A - 1);
+    return Math.abs(akRel - hint) <= 0.42;
+  };
+
+  const pickBestAkshara = (
+    predicate: (a: number) => boolean,
+    hint: number | undefined,
+    minIdx = 0,
+    maxExclusive = A
+  ): number => {
+    if (hint !== undefined && A >= 4) {
+      let bestA = -1;
+      let bestDist = Infinity;
+      for (let a = minIdx; a < maxExclusive; a++) {
+        if (!predicate(a)) continue;
+        const dist = Math.abs(a / Math.max(1, A - 1) - hint);
+        if (dist <= 0.42 && (dist < bestDist || (dist === bestDist && a >= seqCursor && bestA < seqCursor))) {
+          bestDist = dist;
+          bestA = a;
+        }
+      }
+      return bestA;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const startA = pass === 0 ? Math.max(minIdx, seqCursor) : minIdx;
+      const endA = pass === 0 ? maxExclusive : Math.min(maxExclusive, seqCursor);
+      for (let a = startA; a < endA; a++) {
+        if (predicate(a)) return a;
+      }
+    }
+    return -1;
+  };
 
   // Precompute character spans on concatenated exact & skeleton streams for multi-akṣara stem matching
   let exactStream = '';
@@ -550,6 +593,7 @@ export function matchIastOriginalAksharaFlags(
     if (!rawTok) continue;
     const tokAk = splitIastIntoAksharaPieces(rawTok).filter((p) => p.isAkshara);
     if (tokAk.length === 0) continue;
+    const relHint = tokenRelHints?.[tIdx];
 
     let matchedAt = -1;
     let matchedEnd = -1;
@@ -567,53 +611,45 @@ export function matchIastOriginalAksharaFlags(
         if (nextAk.length === 1 && nextAk[0].vowelRelOffset === -1 && nextAk[0].normExact) {
           const fusedExact = targetExact + nextAk[0].normExact;
           const fusedSkel = normalizeSkeletonIast(fusedExact);
-          for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-            const startA = pass === 0 ? seqCursor : 0;
-            const endA = pass === 0 ? A : seqCursor;
-            for (let a = startA; a < endA; a++) {
-              const cand = pieces[aksharaIndices[a]];
-              if (
-                !aksharaFlags[a] &&
-                (cand.normExact === fusedExact || (fusedSkel && cand.normSkel === fusedSkel))
-              ) {
-                aksharaFlags[a] = true;
-                matchedTokenIndices.push(tIdx, tIdx + 1);
-                seqCursor = a + 1;
-                tIdx++;
-                matchedAt = a;
-                matchedEnd = a + 1;
-                break;
-              }
-            }
+          const foundFused = pickBestAkshara((a) => {
+            const cand = pieces[aksharaIndices[a]];
+            return (
+              !aksharaFlags[a] &&
+              (cand.normExact === fusedExact ||
+                (!strictVerbatim && Boolean(fusedSkel) && cand.normSkel === fusedSkel))
+            );
+          }, relHint);
+          if (foundFused >= 0) {
+            aksharaFlags[foundFused] = true;
+            matchedTokenIndices.push(tIdx, tIdx + 1);
+            matchedAksharaByToken.set(tIdx, foundFused);
+            matchedAksharaByToken.set(tIdx + 1, foundFused);
+            seqCursor = foundFused + 1;
+            tIdx++;
+            continue;
           }
-          if (matchedAt >= 0) continue;
         }
       }
 
-      // 1. Exact akṣara match from sequential cursor, then fallback from 0 (preferring unmatched)
-      for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-        const startA = pass === 0 ? seqCursor : 0;
-        const endA = pass === 0 ? A : seqCursor;
-        for (let a = startA; a < endA; a++) {
-          if (!aksharaFlags[a] && pieces[aksharaIndices[a]].normExact === targetExact) {
-            matchedAt = a;
-            matchedEnd = a + 1;
-            break;
-          }
-        }
+      // 1. Exact akṣara match from sequential cursor (honoring Chinese positional hint when available)
+      const exactHit = pickBestAkshara(
+        (a) => !aksharaFlags[a] && pieces[aksharaIndices[a]].normExact === targetExact,
+        relHint
+      );
+      if (exactHit >= 0) {
+        matchedAt = exactHit;
+        matchedEnd = exactHit + 1;
       }
-      // 2. Phonetic skeleton match on full akṣara boundary (e.g. lā vs la, ksaṃ vs kṣaṃ, rmma vs rma)
-      if (matchedAt < 0 && targetSkel.length > 0) {
-        for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-          const startA = pass === 0 ? seqCursor : 0;
-          const endA = pass === 0 ? A : seqCursor;
-          for (let a = startA; a < endA; a++) {
-            if (!aksharaFlags[a] && pieces[aksharaIndices[a]].normSkel === targetSkel) {
-              matchedAt = a;
-              matchedEnd = a + 1;
-              break;
-            }
-          }
+      // 2. Phonetic skeleton match on full akṣara boundary (skipped under strictVerbatim so non-verbatim
+      //    stone errata like rṣva→rśva, ttaṃ→tāṃ, trū→tru, ī→i are flagged as 原刻异文, never db-original)
+      if (!strictVerbatim && matchedAt < 0 && targetSkel.length > 0) {
+        const skelHit = pickBestAkshara(
+          (a) => !aksharaFlags[a] && pieces[aksharaIndices[a]].normSkel === targetSkel,
+          relHint
+        );
+        if (skelHit >= 0) {
+          matchedAt = skelHit;
+          matchedEnd = skelHit + 1;
         }
       }
       // 2b. Pāṇinian homorganic anusvāra assimilation (e.g. stone <cb:tt> "saṃ" + "ṅghe" -> "saṅghe",
@@ -622,125 +658,124 @@ export function matchIastOriginalAksharaFlags(
         if (targetExact.endsWith('ṃ')) {
           const openExact = targetExact.slice(0, -1);
           const openSkel = normalizeSkeletonIast(openExact);
-          for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-            const startA = pass === 0 ? seqCursor : 0;
-            const endA = pass === 0 ? A - 1 : Math.min(seqCursor, A - 1);
-            for (let a = startA; a < endA; a++) {
-              if (aksharaFlags[a]) continue;
+          const hit2b = pickBestAkshara(
+            (a) => {
+              if (aksharaFlags[a]) return false;
               const cand = pieces[aksharaIndices[a]];
               const nextCand = pieces[aksharaIndices[a + 1]];
-              if (
-                (cand.normExact === openExact || (openSkel && cand.normSkel === openSkel)) &&
+              return (
+                (cand.normExact === openExact ||
+                  (!strictVerbatim && Boolean(openSkel) && cand.normSkel === openSkel)) &&
                 /^[ṅñṇnm][kgcjṭḍtdnpbmśṣshvyr]/.test(nextCand.normExact)
-              ) {
-                matchedAt = a;
-                matchedEnd = a + 1;
-                break;
-              }
-            }
+              );
+            },
+            relHint,
+            0,
+            A - 1
+          );
+          if (hit2b >= 0) {
+            matchedAt = hit2b;
+            matchedEnd = hit2b + 1;
           }
         } else if (/[kgṅcjñṭḍṇtdnpbmrlvśṣsh]$/.test(targetExact)) {
-          for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-            const startA = pass === 0 ? seqCursor : 0;
-            const endA = pass === 0 ? A : seqCursor;
-            for (let a = startA; a < endA; a++) {
-              if (!aksharaFlags[a] && exactStream.startsWith(targetExact, exactSpans[a].start)) {
-                matchedAt = a;
-                matchedEnd = a + 1;
-                break;
-              }
-            }
+          const hit2bClosed = pickBestAkshara(
+            (a) => !aksharaFlags[a] && exactStream.startsWith(targetExact, exactSpans[a].start),
+            relHint
+          );
+          if (hit2bClosed >= 0) {
+            matchedAt = hit2bClosed;
+            matchedEnd = hit2bClosed + 1;
           }
         } else if (/[aāiīuūṛṝḷḹeēoō]$/.test(targetExact)) {
           // 2c. Open-vowel stone <cb:tt> (e.g. "ma" for 莫) followed by a word-final Pāṇinian sandhi coda
           //     in reconstructed Sanskrit (e.g. "mas" in "namas tryadhvikānāṃ", "maḥ" in "namaḥ", "maś" in "namaś")
-          for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-            const startA = pass === 0 ? seqCursor : 0;
-            const endA = pass === 0 ? A : seqCursor;
-            for (let a = startA; a < endA; a++) {
-              if (aksharaFlags[a]) continue;
-              const nextPieceIdx = aksharaIndices[a] + 1;
-              const isWordEnd = nextPieceIdx >= pieces.length || !pieces[nextPieceIdx].isAkshara;
-              if (!isWordEnd) continue;
-              const cand = pieces[aksharaIndices[a]];
-              const remExact = cand.normExact.startsWith(targetExact)
-                ? cand.normExact.slice(targetExact.length)
+          const hit2c = pickBestAkshara((a) => {
+            if (aksharaFlags[a]) return false;
+            const nextPieceIdx = aksharaIndices[a] + 1;
+            const isWordEnd = nextPieceIdx >= pieces.length || !pieces[nextPieceIdx].isAkshara;
+            if (!isWordEnd) return false;
+            const cand = pieces[aksharaIndices[a]];
+            const remExact = cand.normExact.startsWith(targetExact)
+              ? cand.normExact.slice(targetExact.length)
+              : '';
+            const remSkel =
+              !strictVerbatim && targetSkel && cand.normSkel.startsWith(targetSkel)
+                ? cand.normSkel.slice(targetSkel.length)
                 : '';
-              const remSkel =
-                targetSkel && cand.normSkel.startsWith(targetSkel)
-                  ? cand.normSkel.slice(targetSkel.length)
-                  : '';
-              if (
-                (remExact.length === 1 && /^[sśṣḥṃmnrt]$/.test(remExact)) ||
-                (remSkel.length === 1 &&
-                  /^[snrt]$/.test(remSkel) &&
-                  /[sśṣḥṃmnrt]$/.test(cand.normExact))
-              ) {
-                matchedAt = a;
-                matchedEnd = a + 1;
-                break;
-              }
-            }
+            return (
+              (remExact.length === 1 && /^[sśṣḥṃmnrt]$/.test(remExact)) ||
+              (remSkel.length === 1 &&
+                /^[snrt]$/.test(remSkel) &&
+                /[sśṣḥṃmnrt]$/.test(cand.normExact))
+            );
+          }, relHint);
+          if (hit2c >= 0) {
+            matchedAt = hit2c;
+            matchedEnd = hit2c + 1;
           }
         }
       }
       // 3. Standalone consonant-only virāma coda <cb:tt> (e.g. "ṭ" on "traṭ"/"phaṭ", "k" on "dhṛk")
       if (matchedAt < 0 && tokAk[0].vowelRelOffset === -1 && targetExact.length > 0) {
-        for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-          const startA = pass === 0 ? seqCursor : 0;
-          const endA = pass === 0 ? A : seqCursor;
-          for (let a = startA; a < endA; a++) {
-            const cand = pieces[aksharaIndices[a]];
-            if (
-              cand.normExact.endsWith(targetExact) ||
-              (targetSkel && cand.normSkel.endsWith(targetSkel)) ||
-              (a + 1 < A &&
-                /[aāiīuūṛṝḷḹeēoō]$/.test(cand.normExact) &&
-                pieces[aksharaIndices[a + 1]].normExact.startsWith(targetExact))
-            ) {
-              matchedAt = a;
-              matchedEnd = a + 1;
-              break;
-            }
-          }
+        const hit3 = pickBestAkshara((a) => {
+          const cand = pieces[aksharaIndices[a]];
+          return (
+            cand.normExact.endsWith(targetExact) ||
+            (!strictVerbatim && Boolean(targetSkel) && cand.normSkel.endsWith(targetSkel)) ||
+            (a + 1 < A &&
+              /[aāiīuūṛṝḷḹeēoō]$/.test(cand.normExact) &&
+              pieces[aksharaIndices[a + 1]].normExact.startsWith(targetExact))
+          );
+        }, relHint);
+        if (hit3 >= 0) {
+          matchedAt = hit3;
+          matchedEnd = hit3 + 1;
         }
       }
       // 4. Medial nasal/liquid coda absorbed across syllable boundary (e.g. ca+nḍa for ḍa, sa+rrva for rva, ṣ+ṇu;
       //    restricted strictly so oral stops/palatal sibilants like padma/raśmi never false-match)
       if (matchedAt < 0 && tokAk[0].vowelRelOffset >= 0 && targetExact.length >= 2) {
-        for (let pass = 0; pass < 2 && matchedAt < 0; pass++) {
-          const startA = Math.max(1, pass === 0 ? seqCursor : 1);
-          const endA = pass === 0 ? A : seqCursor;
-          for (let a = startA; a < endA; a++) {
-            if (aksharaFlags[a]) continue;
+        const hit4 = pickBestAkshara(
+          (a) => {
+            if (aksharaFlags[a]) return false;
             const prevPiece = pieces[aksharaIndices[a - 1]];
             const cand = pieces[aksharaIndices[a]];
-            if (
-              /[aāiīuūṛṝḷḹeēoō]$/.test(prevPiece.normExact) &&
-              (cand.normExact.endsWith(targetExact) || (targetSkel && cand.normSkel.endsWith(targetSkel)))
-            ) {
-              const leadLen = cand.normExact.endsWith(targetExact)
-                ? cand.normExact.length - targetExact.length
-                : cand.normSkel.length - targetSkel.length;
-              const lead = cand.normExact.endsWith(targetExact)
-                ? cand.normExact.slice(0, leadLen)
-                : cand.normSkel.slice(0, leadLen);
-              if (
-                lead.length > 0 &&
-                (/^[ṅñṇnmr]+$/.test(lead) || (lead === 'ṣ' && /^ṇ/.test(targetExact)))
-              ) {
-                matchedAt = a;
-                matchedEnd = a + 1;
-                break;
-              }
+            const exactSuffix = cand.normExact.endsWith(targetExact);
+            const skelSuffix = !strictVerbatim && Boolean(targetSkel) && cand.normSkel.endsWith(targetSkel);
+            if (!/[aāiīuūṛṝḷḹeēoō]$/.test(prevPiece.normExact) || (!exactSuffix && !skelSuffix)) {
+              return false;
             }
-          }
+            const leadLen = exactSuffix
+              ? cand.normExact.length - targetExact.length
+              : cand.normSkel.length - targetSkel.length;
+            const lead = exactSuffix
+              ? cand.normExact.slice(0, leadLen)
+              : cand.normSkel.slice(0, leadLen);
+            return (
+              lead.length > 0 &&
+              (/^[ṅñṇnmr]+$/.test(lead) || (lead === 'ṣ' && /^ṇ/.test(targetExact)))
+            );
+          },
+          relHint,
+          1,
+          A
+        );
+        if (hit4 >= 0) {
+          matchedAt = hit4;
+          matchedEnd = hit4 + 1;
         }
 
         // Step 5: Clause-initial external-sandhi Siddhaṃ ligature (e.g. stone <cb:tt> "ṅka", "rvi",
         // "rgha", "nta", "nde", "nda" where the sandhi nasal/repha belongs to the preceding clause's
         // final -ṃ/-ḥ while the base akṣara begins this clause at a === 0)
-        if (matchedAt < 0 && A > 0 && !aksharaFlags[0]) {
+        if (
+          matchedAt < 0 &&
+          tIdx === 0 &&
+          seqCursor === 0 &&
+          A > 0 &&
+          !aksharaFlags[0] &&
+          isPositionCompatible(0, relHint)
+        ) {
           const extSandhi = targetExact.match(/^[ṅñṇnmr]([kgcjṭḍtdnpbmyvlśṣsh].*)$/);
           if (extSandhi) {
             const strippedExact = extSandhi[1];
@@ -791,7 +826,7 @@ export function matchIastOriginalAksharaFlags(
       const hit =
         tryStreamMatch(exactStream, exactSpans, targetExact, seqCursor, A) ||
         tryStreamMatch(exactStream, exactSpans, targetExact, 0, seqCursor) ||
-        (targetSkel.length >= 3
+        (!strictVerbatim && targetSkel.length >= 3
           ? tryStreamMatch(skelStream, skelSpans, targetSkel, seqCursor, A) ||
             tryStreamMatch(skelStream, skelSpans, targetSkel, 0, seqCursor)
           : null);
@@ -808,10 +843,11 @@ export function matchIastOriginalAksharaFlags(
       }
       seqCursor = matchedEnd;
       matchedTokenIndices.push(tIdx);
+      matchedAksharaByToken.set(tIdx, matchedAt);
     }
   }
 
-  return { pieces, aksharaIndices, aksharaFlags, matchedTokenIndices };
+  return { pieces, aksharaIndices, aksharaFlags, matchedTokenIndices, matchedAksharaByToken };
 }
 
 /**
@@ -868,7 +904,8 @@ export function extractVerseOriginalIastTokens(verse: DharaniVerse): string[] {
   if (verse.tangNoteZh) {
     const m = verse.tangNoteZh.match(/石经原刻悉昙对音：(.+?)(?:\s*｜\s*|$)/);
     if (m) {
-      const parsed = [...m[1].matchAll(/\(([^=)]+)=/g)]
+      const parsed = [...m[1].matchAll(/\(([^=)]+)=([^)]*)\)/g)]
+        .filter((x) => !x[2].includes('原刻异文'))
         .map((x) => x[1].trim())
         .filter(Boolean);
       if (parsed.length > 0) return parsed;

@@ -226,8 +226,8 @@ def normalize_query_variants(raw: str) -> list[str]:
     return variants
 
 
-_SANSKRIT_DIACRITIC_RE = re.compile(r"[āīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥĀĪŪṚṜḶḸḺṄÑṬḌṆŚṢṂṀḤ]")
-_SANSKRIT_TOKEN_RE = re.compile(r"[A-Za-zāīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥĀĪŪṚṜḶḸḺṄÑṬḌṆŚṢṂṀḤ]{2,}")
+_SANSKRIT_DIACRITIC_RE = re.compile(r"[āīūṛṝḷḹḻēōṅñṭḍṇśṣṃṁḥĀĪŪṚṜḶḸḺĒŌṄÑṬḌṆŚṢṂṀḤ\u0310]")
+_SANSKRIT_TOKEN_RE = re.compile(r"[A-Za-zāīūṛṝḷḹḻēōṅñṭḍṇśṣṃṁḥĀĪŪṚṜḶḸḺĒŌṄÑṬḌṆŚṢṂṀḤ\u0310]{2,}")
 _SHORT_BIJA_WHITELIST = {"om", "ah", "hu", "ka", "ra", "pa", "ca", "na", "sa", "va", "ha", "ya"}
 
 

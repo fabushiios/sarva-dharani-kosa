@@ -171,10 +171,14 @@ IAST_TO_SLP1_RULES: list[tuple[str, str]] = [
 SIDDHAM_VOWEL_TO_SLP1: dict[str, str] = {
     "𑖀": "a", "𑖁": "A", "𑖂": "i", "𑖃": "I", "𑖄": "u", "𑖅": "U",
     "𑖆": "f", "𑖇": "F", "𑖈": "x", "𑖉": "X", "𑖊": "e", "𑖋": "E", "𑖌": "o", "𑖍": "O",
+    # Unicode 8.0 Siddhaṃ alternate independent vowels (U+115D8..U+115DB)
+    "\U000115d8": "i", "\U000115d9": "i", "\U000115da": "I", "\U000115db": "u",
 }
 SIDDHAM_MATRA_TO_SLP1: dict[str, str] = {
     "𑖯": "A", "𑖰": "i", "𑖱": "I", "𑖲": "u", "𑖳": "U",
-    "𑖴": "f", "𑖵": "F", "𑖶": "x", "𑖷": "X", "𑖸": "e", "𑖹": "E", "𑖺": "o", "𑖻": "O",
+    "𑖴": "f", "𑖵": "F", "𑖸": "e", "𑖹": "E", "𑖺": "o", "𑖻": "O",
+    # Unicode 8.0 Siddhaṃ alternate vowel signs (U+115DC..U+115DD, attested in Fangshan DB1)
+    "\U000115dc": "u", "\U000115dd": "U",
 }
 SIDDHAM_CONS_TO_SLP1: dict[str, str] = {
     "𑖎": "k", "𑖏": "K", "𑖐": "g", "𑖑": "G", "𑖒": "N",
@@ -186,7 +190,7 @@ SIDDHAM_CONS_TO_SLP1: dict[str, str] = {
     "𑖫": "S", "𑖬": "z", "𑖭": "s", "𑖮": "h",
 }
 SIDDHAM_MOD_TO_SLP1: dict[str, str] = {
-    "𑖼": "~", "𑖽": "M", "𑖾": "H", "𑗂": "|", "𑗃": "||", "𑗉": "||",
+    "𑖼": "~", "𑖽": "M", "𑖾": "H", "𑗂": "|", "𑗃": "||", "𑗄": " ", "𑗅": " ", "𑗉": "||",
 }
 SIDDHAM_VIRAMA_CH = "𑖿"
 SIDDHAM_NUKTA_CH = "𑗀"
@@ -219,7 +223,7 @@ SLP1_TO_IAST: dict[str, str] = {
     "t": "t", "T": "th", "d": "d", "D": "dh", "n": "n",
     "p": "p", "P": "ph", "b": "b", "B": "bh", "m": "m",
     "y": "y", "r": "r", "l": "l", "v": "v",
-    "S": "ś", "z": "ṣ", "s": "s", "h": "h", "L": "ḷ",
+    "S": "ś", "z": "ṣ", "s": "s", "h": "h", "L": "ḻ",
 }
 
 SLP1_VOWEL_TO_DEVA: dict[str, str] = {
@@ -405,8 +409,10 @@ MOD_SET: set[str] = {"M", "H", "~"}
 
 VALID_ONSET_PAIRS: set[str] = {
     "pr", "br", "tr", "dr", "kr", "gr", "Sr", "zr", "sr", "Pl", "kl", "gl", "Sl",
-    "sv", "tv", "dv", "kv", "gv", "zv", "Sv",
+    "Br", "Dr", "Gr", "Kr", "Tr", "Pr", "mr", "vr", "hr", "jr", "cr",
+    "sv", "tv", "dv", "kv", "gv", "zv", "Sv", "Dv", "Tv", "jv", "hv",
     "ky", "gy", "py", "by", "vy", "ty", "Dy", "Sy", "zy", "sy", "hy", "jy", "cy",
+    "By", "Cy", "Gy", "Jy", "Ky", "Py", "Ty", "ny", "ly",
     "kz", "jY", "zw", "zW", "st", "sT", "sp", "sP", "sk", "sK", "sm", "sn",
 }
 
@@ -496,10 +502,44 @@ def siddham_chunk_to_slp1(text: str) -> str:
             i += 1
         elif ch in (SIDDHAM_VIRAMA_CH, SIDDHAM_NUKTA_CH):
             i += 1
+        elif 0x115C1 <= ord(ch) <= 0x115D7:
+            # Siddhaṃ head/repetition/section marks (U+115C1, U+115C6..U+115D7): skip cleanly
+            i += 1
         else:
             out.append(ch)
             i += 1
     return "".join(out)
+
+
+_AMBIGUOUS_ROUGH_WORDS: set[str] = {"mani", "tare", "tuttare"}
+_ROUGH_ENGLISH_CO_CUES: set[str] = {
+    "om", "aum", "hum", "hrim", "hreem", "shrim", "shreem", "srim", "klim", "kleem",
+    "aim", "krim", "kreem", "strim", "svaha", "swaha", "namah", "namaha", "phat",
+    "vashat", "vaushat", "shanti", "shantih", "padme", "tuttare", "ture", "shiva",
+    "shivaya", "krishna", "gayatri", "shri", "sri", "hridaya", "amrita", "paramita",
+    "avalokiteshvara", "vasudevaya", "narayanaya", "ganeshaya", "trayaya",
+}
+
+
+def _normalize_foreign_sanskrit_loans(s: str) -> str:
+    # Normalize DSBC/Tibetan loanword orthography before SLP1 mapping (e.g. 'sfuṭa' -> 'sphuṭa', never 'sṛuṭa')
+    s = re.sub(r"sf", "sph", s)
+    s = re.sub(r"dz", "j", s)
+    s = (
+        s.replace("ö", "o")
+        .replace("ä", "ā")
+        .replace("ü", "u")
+        .replace("ï", "i")
+        .replace("ù", "u")
+        .replace("ź", "j")
+        .replace("ń", "ñ")
+        .replace("f", "ph")
+        .replace("w", "v")
+        .replace("z", "s")
+        .replace("q", "k")
+        .replace("x", "ks")
+    )
+    return s
 
 
 def latin_chunk_to_slp1(chunk: str, mode: str = "smart") -> str:
@@ -508,10 +548,19 @@ def latin_chunk_to_slp1(chunk: str, mode: str = "smart") -> str:
     s = unicodedata.normalize("NFC", chunk).lower()
     # Vedic retroflex lateral ḷ before vowels ('ḷa..ḷau', 'īḷe') -> 'ḻ' ('L' = 'ळ')
     s = re.sub(r"ḷ(?=[aāiīuūṛṝeaoēō])", "ḻ", s)
-    if mode == "smart":
+    has_chunk_iast_diacritics = bool(re.search(r"[āīūṛṝḷḹḻēōṅñṭḍṇśṣṃṁḥ\u0310]", s))
+    if mode == "smart" and not has_chunk_iast_diacritics:
+        words_in_chunk = re.findall(r"[a-z']+", s)
+        has_rough_co_cue = any(
+            (w in _ROUGH_ENGLISH_CO_CUES or bool(re.search(r"(?:shh|ksh|sh|aa|ee|oo)", w)))
+            for w in words_in_chunk
+        )
+
         def _repl_word(m: re.Match[str]) -> str:
             word = m.group(0)
             if word in ROUGH_ENGLISH_WORD_MAP:
+                if word in _AMBIGUOUS_ROUGH_WORDS and not has_rough_co_cue:
+                    return word
                 return ROUGH_ENGLISH_WORD_MAP[word]
             if not re.search(r"[āīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥ\u0310]", word):
                 w = (
@@ -526,6 +575,7 @@ def latin_chunk_to_slp1(chunk: str, mode: str = "smart") -> str:
             return word
 
         s = re.sub(r"[a-zāīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥ\u0310']+", _repl_word, s)
+    s = _normalize_foreign_sanskrit_loans(s)
     for iast, slp in IAST_TO_SLP1_RULES:
         s = s.replace(iast, slp)
     return s
@@ -564,12 +614,22 @@ def resolve_slp1_or_iast_to_slp1(raw: str) -> str:
         return input_to_slp1(trimmed, mode="strict").strip()
     if trimmed in STANDALONE_SVARAS or trimmed in SYLLABLE_OVERRIDES or trimmed == "a~":
         return trimmed
-    if re.search(r"[āīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢ\u0310ँ]", trimmed):
+    if re.search(r"[āīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸĒŌṂḤṄÑṬḌṆŚṢöäüïùźń\u0310ँ]", trimmed):
         return input_to_slp1(trimmed, mode="smart").strip()
     lower = trimmed.lower()
-    if lower in ROUGH_ENGLISH_WORD_MAP:
+    if lower in ROUGH_ENGLISH_WORD_MAP and lower not in _AMBIGUOUS_ROUGH_WORDS:
         return input_to_slp1(trimmed, mode="smart").strip()
-    if re.search(r"(?:kh|gh|ch|jh|th|dh|ph|bh|sh|ai|au)", lower):
+    if re.match(r"^[MH~]", trimmed) or re.search(r"(?:kh|gh|ch|jh|th|dh|ph|bh|sh|ai|au|aa|ee|oo|dz)", lower):
+        return input_to_slp1(trimmed, mode="smart").strip()
+    # In SLP1, vocalic f/F/x/X never precede another vowel; `sfuta` is foreign Latin for `sphuṭa`
+    if re.search(r"[fx][aiueo]", trimmed, re.I):
+        return input_to_slp1(trimmed, mode="smart").strip()
+    # Title-Case IAST/ASCII word (e.g. 'Namo', 'Sarva', 'Padma', 'Dharma', 'Tara') and ALL-CAPS 4+ ASCII words ('TARA', 'NAMA', 'KALI')
+    has_slp1_exclusive = bool(re.search(r"[fFxXwWqQz~]", trimmed)) or bool(re.search(r"[A-Z]", trimmed[1:]))
+    is_slp1_nasal_cluster = bool(re.match(r"^(?:N[kg]|Y[cj]|R[wqtdn])", trimmed))
+    if not has_slp1_exclusive and not is_slp1_nasal_cluster and re.fullmatch(r"[A-Z][a-z]{2,}", trimmed):
+        return input_to_slp1(trimmed, mode="smart").strip()
+    if re.fullmatch(r"[A-Z]{4,}", trimmed):
         return input_to_slp1(trimmed, mode="smart").strip()
     valid_slp = CONS_SET | VOWEL_SET | MOD_SET | {"'"}
     if " " not in trimmed and all(ch in valid_slp for ch in trimmed):
@@ -585,12 +645,11 @@ def slp1_to_devanagari(slp: str) -> str:
     out: list[str] = []
     i = 0
     n = len(slp)
+    letter_set = SLP1_CONS_TO_DEVA.keys() | SLP1_VOWEL_TO_DEVA.keys() | MOD_SET
     while i < n:
-        if (
-            slp[i : i + 2] == "oM"
-            and (i == 0 or slp[i - 1] not in SLP1_CONS_TO_DEVA)
-            and (i + 2 >= n or slp[i + 2] not in SLP1_VOWEL_TO_DEVA)
-        ):
+        prev_is_letter = i > 0 and slp[i - 1] in letter_set
+        next_is_letter = i + 2 < n and slp[i + 2] in letter_set
+        if slp[i : i + 2] == "oM" and not prev_is_letter and not next_is_letter:
             out.append("ॐ")
             i += 2
             continue
@@ -706,6 +765,10 @@ def syllabify_slp1_word(slp_word: str) -> list[dict[str, Any]]:
                     cur["onset"] = c2
             elif len(cluster) >= 3:
                 if cluster[0] == "r" and cluster[1] in "tkpws" and len(cluster) >= 4:
+                    prev["coda"] = cluster[:2]
+                    cur["onset"] = cluster[2:]
+                elif len(cluster) == 3 and cluster[-2] == cluster[-1]:
+                    # Never leave a geminate consonant in syllable onset (e.g. `śirortti` -> `śi-rort-ti`)
                     prev["coda"] = cluster[:2]
                     cur["onset"] = cluster[2:]
                 else:

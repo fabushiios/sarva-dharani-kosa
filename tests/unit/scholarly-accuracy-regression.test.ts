@@ -23,10 +23,14 @@ import {
 } from '../../src/core/sanskrit/phoneticMapper';
 import { alignClassicalTranslitToSyllables } from '../../src/core/sanskrit/translitPlaybackAlign';
 import {
+  matchIastOriginalAksharaFlags,
   resolveEffectiveVerseFields,
   resolveVerseMixedSegments,
 } from '../../src/core/provenance/fieldProvenance';
-import { analyzeSanskritWord } from '../../src/core/sanskrit/sanskritLexicon';
+import {
+  analyzeSanskritWord,
+  hydrateExtendedSanskritLexicon,
+} from '../../src/core/sanskrit/sanskritLexicon';
 import {
   cleanAndExpandSanskritMantraIast,
   TWELVE_DATABASES_ADAPTED_DHARANIS,
@@ -37,8 +41,11 @@ import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import { ALL_GRETIL_MANTRA_RECORDS } from '../../src/data/kosa-generated/gretilAllMantras';
 import { AUTHORITATIVE_GRETIL_RECORDS } from '../../src/data/kosa-generated/gretilAuthRecords';
 import { CORPUS_CACHE_BUCKET } from '../../src/services/corpus/cloudCorpusService';
-import { lookupCbetaTtErratum } from '../../scripts/lib/cbeta-tt-errata';
-import type { DharaniVerse } from '../../src/types/kosaTypes';
+import {
+  CBETA_TT_CORRECTIONS,
+  lookupCbetaTtErratum,
+} from '../../scripts/lib/cbeta-tt-errata';
+import type { DharaniEntry, DharaniVerse } from '../../src/types/kosaTypes';
 
 const ROOT = process.cwd();
 
@@ -199,30 +206,30 @@ describe('1. User-Reported Flagship Cases — DB1 Fangshan Sitātapatrā (F28n10
 
   it('Fangshan Shurangama root-cause fixes: Tang phonology, 9 stone <cb:tt> errata, trūṃ lexicon, DP segmentation & errata clauseIndex isolation', () => {
     // 1. Systemic Tang char/erhe/sanhe & contextual rules
-    expect(iastClauses[27]).toBe('adhimuktaka śmaśānavasine'); // c028
+    expect(iastClauses[27]).toBe('adhimuktaka śmaśānavāsine'); // c028
     expect(iastClauses[68]).toBe('teṣāṃ namaskṛtvā'); // c069 釤 -> ṣaṃ
     expect(iastClauses[69]).toMatch(/tathāgatoṣṇīṣaṃ$/); // c070
-    expect(iastClauses[71]).toBe('nāmāparājitaṃ'); // c072 曩麼跛囉尒擔 (never namaḥ parājitaṃ!)
-    expect(iastClauses[87]).toBe('ghoraṃ duḥsvapnanāṃ ca nāśanīṃ'); // c088
+    expect(iastClauses[71]).toBe('nāmāparājitāṃ'); // c072 曩麼跛囉尒擔 (never namaḥ parājitaṃ!)
+    expect(iastClauses[87]).toBe('ghoraṃ duḥsvapnānāṃ ca nāśanīṃ'); // c088
     expect(iastClauses[89]).toBe('aparājitaṃ mahāghorāṃ'); // c090 具𫬠 -> ghorāṃ
     expect(iastClauses[105]).toBe('vajrādaṇḍīṃ'); // c106 難膩 -> daṇḍī
     expect(iastClauses[128]).toBe('sarve rakṣaṃ kurvantu mama'); // c129 薩吠 -> sarve (not save)
     expect(iastClauses[231]).toBe('teṣāṃ sarveṣāṃ'); // c232
-    expect(iastClauses[269]).toMatch(/^caturbhagini\b/); // c270 拶咄 -> catur
+    expect(iastClauses[269]).toMatch(/^caturbhaginī(?=\s|$)/); // c270 拶咄 -> catur
     expect(iastClauses[297]).toBe('stathāgatoṣṇīṣaṃ'); // c298
     expect(iastClauses[302]).toBe('vikasitātapatre'); // c303
     expect(iastClauses[330]).toBe('sarva piśācebhyaḥ phaṭ'); // c331 際 -> ce (not je)
     expect(iastClauses[356]).toBe('agniye phaṭ'); // c357 屹𩕳 -> gni (not ghni)
     expect(iastClauses[358]).toBe('kālādaṇḍīye phaṭ'); // c359
     expect(iastClauses[360]).toBe('raudriye phaṭ'); // c361 嘮 -> rau (not lau)
-    expect(iastClauses[364]).toBe('adhimuktaka śmaśanavāsiniye phaṭ'); // c365
+    expect(iastClauses[364]).toBe('adhimuktaka śmaśānavāsinīye phaṭ'); // c365
     expect(iastClauses[365]).toBe('ye kecit sattva mama'); // c366 kecit (never citta)
     expect(iastClauses[366]).toBe('duṣṭacitta'); // c367
     expect(iastClauses[367]).toBe('pāpacittā'); // c368
     expect(iastClauses[368]).toBe('raudracittā'); // c369
     expect(iastClauses[370]).toBe('amaitracitta'); // c371
     expect(iastClauses[383]).toBe('gandhāhārā'); // c384 彥 -> gan (not yan)
-    expect(iastClauses[387]).toBe('pāpacitta'); // c388
+    expect(iastClauses[387]).toBe('pāpacittā'); // c388 (honors explicit <note>引</note>)
     expect(iastClauses[388]).toBe('duṣṭacittā'); // c389
     expect(iastClauses[389]).toBe('raudracitta'); // c390
     expect(iastClauses[417]).toBe('śirortti'); // c418
@@ -240,10 +247,10 @@ describe('1. User-Reported Flagship Cases — DB1 Fangshan Sitātapatrā (F28n10
     expect(iastClauses[72]).toBe('pratyaṅgirāṃ'); // c073 儗 #SD-C965 ṅki->ṅgi
     expect(iastClauses[86]).toBe('sarvaśatrunivāraṇīṃ'); // c087 咄嚕 #SD-AA63 trū->tru
     expect(iastClauses[175]).toBe('sitātapatra mahā vajroṣṇīṣa'); // c176 跢 #SD-A557 ta->tā
-    expect(iastClauses[247]).toBe('narāyaṇa paṃcamahāmudra'); // c248 拏 #SD-C9FD ṇḍa->ṇa
+    expect(iastClauses[247]).toBe('nārāyaṇa pañcamahāmudrā'); // c248 拏 #SD-C9FD ṇḍa->ṇa
     expect(iastClauses[278]).toBe('nagna śramaṇa'); // c279 麼 #SD-A5CD ba->ma
     expect(iastClauses[343]).toBe('sarvārthasādhakebhyaḥ phaṭ'); // c344 毗藥 #SD-A879 bhyā->bhyaḥ
-    expect(iastClauses[404]).toBe('mantranandikagraha'); // c405 難 #SD-A5A9 na->nan
+    expect(iastClauses[404]).toBe('mantranandika graha'); // c405 難 #SD-A5A9 na->nan
     expect(iastClauses[429]).toBe('pārśvaśūlaṃ'); // c430 囉濕嚩 #SD-C1A5 rṣva->rśva
 
     // 3. All 12 豽嚕唵 clauses unified to trūṃ (matching stone #SD-E4FA) & lexicon entry resolves cleanly
@@ -256,17 +263,17 @@ describe('1. User-Reported Flagship Cases — DB1 Fangshan Sitātapatrā (F28n10
     expect(trumGloss.meaningZh).toMatch(/大白伞盖|佛顶|结界/);
     expect(trumGloss.meaningZh).not.toMatch(/字门/);
 
-    // 4. All 10 訖㗚擔尾你琰 clauses unified to long vidyāṃ
+    // 4. All 10 訖㗚擔尾你琰 clauses unified to feminine accusative kṛtāṃ vidyāṃ
     for (const idx of [252, 257, 261, 266, 270, 275, 279, 283, 287, 292]) {
-      expect(iastClauses[idx]).toBe('kṛtaṃ vidyāṃ');
+      expect(iastClauses[idx]).toBe('kṛtāṃ vidyāṃ');
     }
 
-    // 5. DP word segmentation fixes (never split mid-word across Sitātapatrā compounds)
-    expect(iastClauses[218]).toBe('kaṇṭhakamini grahā'); // c219
-    expect(iastClauses[322]).toBe('sarva garudebhyaḥ phaṭ'); // c323
-    expect(iastClauses[400]).toBe('ḍākaḍakinī graha'); // c401
-    expect(iastClauses[448]).toBe('paravera kāntāra'); // c449
-    expect(iastClauses[457]).toBe('svaparajiva'); // c458
+    // 5. DP word segmentation & Wave-2 canonical fixes (never split mid-word across Sitātapatrā compounds)
+    expect(iastClauses[218]).toBe('kaṇṭhakāminī grahā'); // c219
+    expect(iastClauses[322]).toBe('sarva garuḍebhyaḥ phaṭ'); // c323 (#16 妳 de->ḍe)
+    expect(iastClauses[400]).toBe('ḍākaḍākinī graha'); // c401
+    expect(iastClauses[448]).toBe('paravaira kāntāra'); // c449
+    expect(iastClauses[457]).toBe('svaparajīva'); // c458
 
     // 6. lookupCbetaTtErratum strict clauseIndex scoping: errata at c247/c278 must NEVER leak onto distant clauses
     expect(lookupCbetaTtErratum('pF28p0006a1401', '拏', '#SD-C9FD', 247)?.correctedIast).toBe('ṇa');
@@ -277,7 +284,7 @@ describe('1. User-Reported Flagship Cases — DB1 Fangshan Sitātapatrā (F28n10
     expect(iastClauses[90]).toBe('mahābalāṃ'); // c091
     expect(iastClauses[97]).toBe('pāṇḍaravāsinī'); // c098
     expect(iastClauses[198]).toBe('rāja daṇḍa bhayā'); // c199
-    expect(iastClauses[209]).toBe('kuṃbhāṇḍagrahā'); // c210
+    expect(iastClauses[209]).toBe('kumbhāṇḍa grahā'); // c210
     expect(iastClauses[395]).toMatch(/kumbhāṇḍa/i); // c396
   });
 });
@@ -978,3 +985,263 @@ describe('4. Frontend Linguistic, IPA, Transliteration, Alignment, Provenance & 
     expect(leaked).toEqual([]);
   });
 });
+
+/* ============================================================================
+ * 5. Wave-2 Root-Cause Scholarly Regression Invariants
+ * ========================================================================== */
+describe('5. Wave-2 Root-Cause Scholarly Regression Invariants (Errata, Reconstruction, Provenance, Align, Lexicon, Curated & DB15)', () => {
+  it('W2-ERRATA & DB1 RECONSTRUCTION: locks in >=219 CBETA <cb:tt> errata, <=1 clause isolation, Shurangama phonology/segmentation, zero samyaksa regressions & F27 clause parity', () => {
+    expect(CBETA_TT_CORRECTIONS.length).toBeGreaterThanOrEqual(219);
+
+    // c25 tripura (底哩 #SD-CBE3 tṛ->tri) MUST NOT bleed onto c28 mātṛgaṇa (|28-25|=3)
+    expect(lookupCbetaTtErratum('pF28p0006a1401', '底哩', '#SD-CBE3', 25)?.correctedIast).toBe('tri');
+    expect(lookupCbetaTtErratum('pF28p0006a1401', '底哩', '#SD-CBE3', 28)).toBeUndefined();
+
+    // pF28p0111b1601 c12 noteZh documents fanqie 蒲憾反 -> śubhaṃ
+    const f111Erratum = lookupCbetaTtErratum('pF28p0111b1601', '戍', '#SD-A5DD', 12);
+    expect(f111Erratum?.noteZh || '').toContain('蒲憾反');
+
+    const db1 = readJson<{ records: Db1Record[] }>('public/data/tier1/db1_fangshan.json');
+    const byId = new Map(db1.records.map((r) => [r.id, r]));
+
+    // F28 Shurangama (487 clauses): Wave-2 errata & phonology/segmentation fixes
+    const sita = byId.get('F28n1071_pF28p0006a1401')!;
+    const zh487 = splitZhClauses(sita.plainChineseText);
+    const iast487 = splitIastClauses(sita.reconstructedIast || '');
+    expect(zh487.length).toBe(487);
+    expect(iast487.length).toBe(487);
+
+    expect(iast487[2]).toBe('samyaksaṃbuddha'); // v3 (never samyaksabuddha)
+    expect(iast487[5]).toBe('namo loke arhatāṃ'); // v6 (never namo lokerhattāṃ)
+    expect(iast487[25]).toBe('tripura nagara'); // v26 (#16 tṛ->tri)
+    expect(iast487[26]).toBe('vidrāpaṇakarāya'); // v27 (#16 ṇā->ṇa)
+    expect(iast487[28]).toBe('mātṛgaṇa'); // v29 (non-bleed from v26)
+    expect(iast487[39]).toBe('gajakulāya'); // v40 (#16 jja->ja)
+    expect(iast487[47]).toBe('samyaksaṃbuddhāya'); // v48
+    expect(iast487[75]).toBe('akālaṃ mṛtyuparitrāṇakarīṃ'); // v76 (#16 ṇā->ṇa)
+    expect(iast487[91]).toBe('mahā caṇḍāṃ'); // v92 (<note>引</note>)
+    expect(iast487[126]).toBe('śaśiprabhāṃ ityete'); // v127 (蒲憾反)
+    expect(iast487[131]).toBe('ṛṣigaṇa praśastāya'); // v132 (#16 ṇā->ṇa + #24)
+    expect(iast487[147]).toBe('paravidyā saṃbhakṣaṇakara'); // v148 (#16 ṇā->ṇa)
+    expect(iast487[179]).toBe('koṭī śatasahasra netre'); // v180 (甯怛𡃤->netre)
+    expect(iast487[182]).toBe('tribhuvana maṇḍala'); // v183 (#16 tṛ->tri)
+    expect(iast487[222]).toBe('jīvitāhāriṇyā'); // v223
+    expect(iast487[223]).toBe('rudhirāhāriṇyā'); // v224
+    expect(iast487[256]).toBe('mātṛgaṇa sahīyāya'); // v257 (#16 ṇā->ṇa)
+    expect(iast487[322]).toBe('sarva garuḍebhyaḥ phaṭ'); // v323 (#16 de->ḍe)
+    expect(iast487[323]).toBe('sarva gandharvebhyaḥ phaṭ'); // v324 (巘達吠->gandharve)
+    expect(iast487[331]).toBe('sarva kumbhāṇḍebhyaḥ phaṭ'); // v332 (#16 mbha->mbhā)
+    expect(iast487[345]).toBe('caturbhaginībhyaḥ phaṭ'); // v346 (#16 gni->ginī)
+    expect(iast487[379]).toBe('majjāhārā'); // v380 (#16 rja->jjā)
+    expect(iast487[435]).toBe('jaṅghāśūlaṃ'); // v436 (#16 jā->ja, ṅgha->ṅghā)
+    expect(iast487[462]).toBe('yāvaddvādaśayojanābhyantareṇa'); // v463 (#16 ḍa->ṇa)
+    expect(iast487[463]).toBe('sīmābandhaṃ karomi'); // v464
+    expect(iast487[464]).toBe('diśābandhaṃ karomi'); // v465
+    expect(iast487[466]).toBe('tejobandhaṃ karomi'); // v467
+    expect(iast487[474]).toBe('vera vajradhare'); // v475 (#16 dhā->dha)
+    expect(iast487[484]).toBe('samyaksaṃbuddhāya'); // v485
+    expect(iast487[485]).toBe('siddhyantu mantrapadā'); // v486
+
+    // Zero DB1-wide samyaksa (missing ṃ) regressions across all 739 records
+    const samyaksaRegressions = db1.records
+      .filter((r) => /samyaksa(?:\s|buddh)/i.test(r.reconstructedIast || ''))
+      .map((r) => r.id);
+    expect(samyaksaRegressions).toEqual([]);
+
+    // Non-F28 DB1 exact 1:1 clause parity: F27n1048 (476:476), F27n1050 (95:95), F27n1064 (71:71)
+    const f1048 = byId.get('F27n1048_pF27p0390a2801')!;
+    expect(splitZhClauses(f1048.plainChineseText).length).toBe(476);
+    expect(splitIastClauses(f1048.reconstructedIast || '').length).toBe(476);
+
+    const f1050 = byId.get('F27n1050_pF27p0400a0401')!;
+    expect(splitZhClauses(f1050.plainChineseText).length).toBe(95);
+    expect(splitIastClauses(f1050.reconstructedIast || '').length).toBe(95);
+    expect(f1050.reconstructedIast).toContain('mahālakuṭadharāya');
+    expect(f1050.reconstructedIast).toContain('dharaṇīndreśvara');
+
+    const f1064 = byId.get('F27n1064_pF27p0507a0301')!;
+    expect(splitZhClauses(f1064.plainChineseText).length).toBe(71);
+    expect(splitIastClauses(f1064.reconstructedIast || '').length).toBe(71);
+    expect(f1064.reconstructedIast).toContain('mahālakuṭadharāya svāhā');
+  });
+
+  it('W2-PROVENANCE & ALIGNMENT: 0 false-green erratum provenance, 原刻异文 preserved on all-erratum verses, Unicode 8.0 stone glyphs preserved, and sarva / C+ṛ / bhyaḥ phaṭ alignment', () => {
+    const sitaAdapted = TWELVE_DATABASES_ADAPTED_DHARANIS.find(
+      (e) => e.id === 'db1-fangshan-F28n1071_pF28p0006a1401'
+    )!;
+    expect(sitaAdapted).toBeDefined();
+
+    // All-erratum derived verses (v86, v223, v363, v432, v440) explicitly record 原刻异文 in tangNoteZh
+    for (const vNum of [86, 223, 363, 432, 440]) {
+      const v = sitaAdapted.verses[vNum - 1];
+      expect(v.tangNoteZh || '', `Missing 原刻异文 on v${vNum}`).toContain('原刻异文');
+    }
+
+    // Unicode 8.0 stone Siddhaṃ alt glyphs (𑗜/𑗝/𑖼) preserved in siddhamOriginal on mixed verses
+    const altGlyphCount = sitaAdapted.verses.filter((v) =>
+      /[\u{115DC}\u{115DD}\u{115BC}]/u.test(v.siddhamOriginal || '')
+    ).length;
+    expect(altGlyphCount).toBeGreaterThanOrEqual(15);
+
+    // Mid-clause token must never jump back to akṣara 0 under strictVerbatim matching (v7 nna guard)
+    const v7Strict = matchIastOriginalAksharaFlags('namaḥ srotāpannānāṃ', ['sro', 'pa', 'nna'], {
+      strictVerbatim: true,
+    });
+    expect(v7Strict.aksharaFlags[0]).toBe(false);
+    expect(v7Strict.matchedAksharaByToken.get(2)).toBeUndefined();
+
+    // translitPlaybackAlign: sarva (1-char sar), bhyaḥ phaṭ (non-split), and C+ṛ (2-char vocalic liquid)
+    const alignMap = (zh: string, iast: string) => {
+      const syls = analyzeSanskritProsody(iast);
+      const aligned = alignClassicalTranslitToSyllables(zh, syls).filter((t) => t.kind === 'token');
+      const bySyl = new Map<number, string>();
+      for (const tok of aligned) {
+        bySyl.set(tok.firstSylIndex, (bySyl.get(tok.firstSylIndex) || '') + tok.text);
+      }
+      return syls.map((s) => `${s.iast}:${bySyl.get(s.index) || ''}`);
+    };
+    expect(alignMap('薩嚩提吠毗藥癹吒', 'sarva devebhyaḥ phaṭ')).toEqual([
+      'sar:薩',
+      'va:嚩',
+      'de:提',
+      've:吠',
+      'bhyaḥ:毗藥',
+      'phaṭ:癹吒',
+    ]);
+    expect(alignMap('訖㗚擔尾你琰', 'kṛtāṃ vidyāṃ')).toEqual([
+      'kṛ:訖㗚',
+      'tāṃ:擔',
+      'vi:尾',
+      'dyāṃ:你琰',
+    ]);
+    expect(alignMap('薩嚩櫱嚕妳毗藥癹吒', 'sarva garuḍebhyaḥ phaṭ')).toEqual([
+      'sar:薩',
+      'va:嚩',
+      'ga:櫱',
+      'ru:嚕',
+      'ḍe:妳',
+      'bhyaḥ:毗藥',
+      'phaṭ:癹吒',
+    ]);
+  });
+
+  it('W2-LEXICON 487-VERSE SHARD GATE: 0 MT traps, 0 dhatu_mantra fallbacks, 0 empty EN/ZH across all 487 live Shurangama verses in shard-12db.json', () => {
+    const extLex = readJson<Record<string, [string, string?, string?]>>(
+      'public/corpus/sanskrit-lexicon-v1.json'
+    );
+    hydrateExtendedSanskritLexicon(extLex);
+
+    const shard12 = readJson<DharaniEntry[]>('public/corpus/shard-12db.json');
+    const shur = shard12.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0006a1401')!;
+    expect(shur).toBeDefined();
+    expect(shur.verses.length).toBe(487);
+
+    const mtTrapRe =
+      /字门|种子字音节|活期|权利|出租|活该|忍不住|喳喳|粗放|报刊|猥亵性暴露|微细坦克|巨无霸|短暂裤子|佛口婆心|军队亲们|油光光|宝衣羊毛|停车|转载|成办次品|腕级|脆弱文字|公平面色|服务天神|絮叨|尸吊|发现物|紧恶|恶障慧眼|酒席|花样|楼阁|饮料|极微|正彼|正·彼|尊尊/;
+    const badVerses: string[] = [];
+    const dhatuTokens: string[] = [];
+
+    for (const v of shur.verses) {
+      const zh = String(v.meaningZh || '').trim();
+      const en = String(v.meaningEn || '').trim();
+      if (!zh || !en || mtTrapRe.test(zh)) {
+        badVerses.push(`v${v.index} [${v.iast}] => ${zh} | ${en}`);
+      }
+      for (const tok of String(v.iast || '').split(/\s+/).filter(Boolean)) {
+        const a = analyzeSanskritWord(tok);
+        if (a.sourceLayer === 'dhatu_mantra' || !a.meaningEn || !a.meaningZh) {
+          dhatuTokens.push(`v${v.index}:${tok} (${a.sourceLayer}) => ${a.meaningZh} | ${a.meaningEn}`);
+        }
+      }
+    }
+
+    expect(badVerses).toEqual([]);
+    expect(dhatuTokens).toEqual([]);
+
+    // Spot-check flagship Wave-2 semantic glosses
+    expect(shur.verses[181].meaningZh).toContain('金刚广大崇高尊'); // v182 vajrodāra
+    expect(shur.verses[376].meaningZh).toContain('食胎'); // v377 garbhāhāra (not 藏楼阁)
+    expect(shur.verses[398].meaningZh).toContain('影魅'); // v399 cchāya graha
+  });
+
+  it('W2-DB2, CURATED & DB15: Xuanzang 去(二合) kṣ-, T09n0262_001 20:20 saṅga, 0 divāaḥ, curated non-mixup, DB15 T19n0937 & v27 cache bust', () => {
+    const db2 = readJson<{
+      ancientDharanis: Db2AncientDharani[];
+      lexiconEntries: Db2LexiconEntry[];
+    }>('public/data/tier1/db2_taisho_ext.json');
+    const byId2 = new Map(db2.ancientDharanis.map((r) => [r.id, r]));
+
+    // T09n0262_001 Lotus Sūtra: exact 20:20 parity & canonical saṅga readings
+    const t09 = byId2.get('T09n0262_001')!;
+    expect(splitZhClauses(t09.dharaniTextZh).length).toBe(20);
+    expect(splitIastClauses(t09.reconstructedIast || '').length).toBe(20);
+    expect(t09.reconstructedIast).toContain('suāvartani');
+    expect(t09.reconstructedIast).toContain('saṅgāpagate');
+    expect(t09.reconstructedIast).toContain('tryadhvasaṅgatulye arate prāpte');
+    expect(t09.reconstructedIast).toContain('sarvasaṅgasamatikrānte');
+
+    // Xuanzang 去(二合) kṣ- preservation & boundary-guarded svāhā in T11n0310
+    expect(byId2.get('T11n0310_010')?.reconstructedIast).toContain('arakṣasa');
+    expect(byId2.get('T11n0310_010')?.reconstructedIast).toContain('sahasra netra');
+    expect(byId2.get('T11n0310_015')?.reconstructedIast).toContain('akṣara');
+    expect(byId2.get('T11n0310_015')?.reconstructedIast).toContain('rakṣana');
+
+    // Zero divāaḥ across DB1 & DB2; T54n2133A_0008 & T54n2134_0019 clean divāḥ
+    const lexById = new Map(db2.lexiconEntries.map((l) => [l.id, l]));
+    expect(lexById.get('T54n2133A_0008')?.iast).toBe('divāḥ');
+    expect(lexById.get('T54n2134_0019')?.iast).toBe('divāḥ');
+    expect(fs.readFileSync(path.join(ROOT, 'public/data/tier1/db1_fangshan.json'), 'utf8')).not.toContain('divāaḥ');
+    expect(fs.readFileSync(path.join(ROOT, 'public/data/tier1/db2_taisho_ext.json'), 'utf8')).not.toContain('divāaḥ');
+
+    // Curated flagships: Uṣṇīṣavijayā / Guhyadhātukaraṇḍa non-mixup + Nīlakaṇṭha / Śūraṅgama / Small Dhāraṇīs
+    const curatedById = new Map(BASELINE_CURATED_DHARANIS.map((d) => [d.id, d]));
+
+    const usnisa = curatedById.get('usnisavijaya-dharani')!;
+    const usnisaV2 = usnisa.verses[1].iast;
+    expect(usnisaV2).toContain('vajra-garbhe');
+    expect(usnisaV2).toContain('oṃ bhrūṃ svāhā');
+    expect(usnisaV2).not.toContain('amṛtodbhave');
+
+    const guhya = curatedById.get('guhyadhatukaranda-dharani')!;
+    const guhyaV2 = guhya.verses[1].iast;
+    expect(guhyaV2).toContain('supratiṣṭhita-stūpe');
+    expect(guhyaV2).toContain('sarva-tathāgatoṣṇīṣa-dhātu-mudrāṇi');
+    expect(guhyaV2).not.toContain('budhya budhya siddhya siddhya');
+
+    const nila = curatedById.get('nilakantha-dharani')!;
+    const nilaAll = nila.verses.map((v) => v.iast).join(' ');
+    expect(nilaAll).toContain('sarva-bhayeṣu trāṇa-karāya');
+    expect(nilaAll).toContain('viṣa viṣaṃ praṇāśaya');
+    expect(nilaAll).toContain('darśanena prahlādaya manaḥ');
+    expect(nilaAll).not.toContain('vaṣa vaṣaṃ');
+
+    const shurCur = curatedById.get('surangama-dharani')!;
+    expect(shurCur.verses.map((v) => v.iast).join(' ')).toContain('abhedye jvalita-ṭaṃkāri');
+    expect(shurCur.authoritativeSource?.rawExcerpt || '').toContain('跋闍囉陀唎槃陀');
+
+    const sri = curatedById.get('sri-mahadevi-dharani')!;
+    expect(sri.verses.map((v) => v.iast).join(' ')).toContain('mahā-vikopite');
+    const jvala = curatedById.get('jvala-mahaugra-dharani')!;
+    expect(jvala.verses.map((v) => v.iast).join(' ')).toContain('kha kha khāhi khāhi');
+    expect(jvala.verses.map((v) => v.iast).join(' ')).not.toContain('khā khā khāhi khāhi');
+
+    // DB15 VisibleMantra fixes: T19n0937 attribution & Sanskrit orthography
+    const db15 = readJson<{
+      visibleMantraRecords: Array<{ id: string; cbetaId?: string; mantrasIast?: string[] }>;
+    }>('public/data/tier4/db15_shingon_visiblemantra.json');
+    const vmById = new Map(db15.visibleMantraRecords.map((r) => [r.id, r]));
+    expect(vmById.get('vm-infinite-life-dharani')?.cbetaId).toBe('T19n0937');
+    expect((vmById.get('vm-avalokitesvara')?.mantrasIast || []).join(' ')).toContain('amaraṇi');
+    expect((vmById.get('vm-avalokitesvara')?.mantrasIast || []).join(' ')).not.toContain('amāraṇi');
+    expect((vmById.get('vm-ksitigarbha')?.mantrasIast || []).join(' ')).toContain('bo dhi sa ttvā ya');
+    expect((vmById.get('vm-ksitigarbha')?.mantrasIast || []).join(' ')).not.toContain('bodhisattvayaḥ');
+    expect((vmById.get('vm-vairocana')?.mantrasIast || []).join(' ')).toContain('a vi ra hūṃ khaṃ');
+    expect((vmById.get('vm-akasagarbha')?.mantrasIast || []).join(' ')).toContain('ga rbhā ya');
+    expect((vmById.get('vm-padmasambhava')?.mantrasIast || []).join(' ')).toContain('siddhiphala');
+
+    // CacheStorage bucket bumped to >= v27
+    const ver = Number(CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] || '0');
+    expect(ver).toBeGreaterThanOrEqual(27);
+  });
+});
+

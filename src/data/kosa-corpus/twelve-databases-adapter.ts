@@ -25,6 +25,7 @@ import {
   devanagariToIast,
   iastToDevanagari,
   iastToSiddham,
+  siddhamToIast,
 } from '../../core/sanskrit/transliterator';
 import {
   extractDiplomaticSanskritCandidates,
@@ -651,6 +652,75 @@ function formatStoneTtItem(
   return `${sid}(${t.iast || ''}=${zhPart})`;
 }
 
+const DB1_SIDDHAM_AKSHARA_RE =
+  /[\u{11580}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?)*(?:\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]))?[\u{115AF}-\u{115BE}\u{115C0}\u{115DC}-\u{115DD}]*(?:[\u{1158E}-\u{115AE}]\u{115C0}?\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]))*/gu;
+
+const DB1_STONE_ALT_GLYPH_RE = /[\u{115BC}\u{115D8}-\u{115DD}]/u;
+
+function computeTokenZhRelHints(
+  pairs: Array<{ tok: { textZh?: string } }>,
+  verseZhLine: string
+): Array<number | undefined> {
+  const zhChars = Array.from((verseZhLine || '').replace(/\s+/g, ''));
+  if (zhChars.length < 4 || pairs.length === 0) {
+    return pairs.map(() => undefined);
+  }
+  const cleanZh = zhChars.join('');
+  return pairs.map(({ tok }) => {
+    const raw = (tok.textZh || '').replace(/\s+/g, '');
+    if (!raw) return undefined;
+    const first = cleanZh.indexOf(raw);
+    if (first < 0) return undefined;
+    const last = cleanZh.lastIndexOf(raw);
+    if (first !== last) return undefined;
+    const prefixLen = Array.from(cleanZh.slice(0, first)).length;
+    const tokLen = Array.from(raw).length;
+    const denom = Math.max(1, zhChars.length - tokLen);
+    return prefixLen / denom;
+  });
+}
+
+function spliceStoneSiddhamGlyphs(
+  cleanVerseIast: string,
+  pairs: Array<{ tok: { iast?: string; siddhamUnicode?: string } }>,
+  matchedAksharaByToken: Map<number, number>,
+  expectedAksharaCount: number
+): string {
+  const derivedSid = iastToSiddham(cleanVerseIast);
+  if (matchedAksharaByToken.size === 0) return derivedSid;
+
+  const sidMatches = [...derivedSid.matchAll(DB1_SIDDHAM_AKSHARA_RE)];
+  if (sidMatches.length !== expectedAksharaCount) return derivedSid;
+
+  const replacements = new Map<number, string>();
+  for (const [tIdx, akIdx] of matchedAksharaByToken.entries()) {
+    const stoneSid = pairs[tIdx]?.tok.siddhamUnicode;
+    if (!stoneSid || !DB1_STONE_ALT_GLYPH_RE.test(stoneSid)) continue;
+    if (akIdx < 0 || akIdx >= sidMatches.length) continue;
+    const stoneMatches = [...stoneSid.matchAll(DB1_SIDDHAM_AKSHARA_RE)];
+    if (stoneMatches.length !== 1 || stoneMatches[0][0] !== stoneSid) continue;
+    const targetText = sidMatches[akIdx][0];
+    if (normStrictDb1Iast(siddhamToIast(stoneSid)) === normStrictDb1Iast(siddhamToIast(targetText))) {
+      replacements.set(akIdx, stoneSid);
+    }
+  }
+
+  if (replacements.size === 0) return derivedSid;
+
+  let out = '';
+  let cursor = 0;
+  for (let i = 0; i < sidMatches.length; i++) {
+    const m = sidMatches[i];
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    out += derivedSid.slice(cursor, start);
+    out += replacements.get(i) ?? m[0];
+    cursor = end;
+  }
+  out += derivedSid.slice(cursor);
+  return out;
+}
+
 const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): DharaniEntry => {
   const tokenIastJoined = rec.tokens
     .filter((t) => t.iast)
@@ -768,6 +838,7 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
     let verseOrigin: 'db-original' | 'mixed' | 'derived-reference' = rawVerseOrigin;
     let verifiedPairs: Array<{ idx: number; tok: (typeof cbTtTokens)[number] }> = candidatePairs;
     let matchedIdxSet = new Set<number>(candidatePairs.map((_, i) => i));
+    let partialMatchedIdxSet = new Set<number>();
     let stoneOriginalOverride: string | undefined;
 
     if (rawVerseOrigin === 'db-original') {
@@ -792,10 +863,13 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
           }
         }
         if (strictMatchedCandidateIndices.length > 0) {
-          const strictTokens = strictMatchedCandidateIndices.map(
-            (ci) => candidatePairs[ci].tok.iast || ''
-          );
-          const strictMatchRes = matchIastOriginalAksharaFlags(cleanVerseIast, strictTokens);
+          const strictPairs = strictMatchedCandidateIndices.map((ci) => candidatePairs[ci]);
+          const strictTokens = strictPairs.map((p) => p.tok.iast || '');
+          const strictHints = computeTokenZhRelHints(strictPairs, verseZhLine);
+          const strictMatchRes = matchIastOriginalAksharaFlags(cleanVerseIast, strictTokens, {
+            strictVerbatim: true,
+            tokenRelHints: strictHints,
+          });
           const allFlagged =
             strictMatchRes.aksharaFlags.length > 0 && strictMatchRes.aksharaFlags.every(Boolean);
           if (strictMatchRes.matchedTokenIndices.length > 0 && !allFlagged) {
@@ -805,7 +879,12 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
             matchedIdxSet = new Set(matchedOriginalCis);
             verifiedPairs = matchedOriginalCis.map((ci) => candidatePairs[ci]);
             verseOrigin = 'mixed';
-            stoneOriginalOverride = iastToSiddham(cleanVerseIast);
+            stoneOriginalOverride = spliceStoneSiddhamGlyphs(
+              cleanVerseIast,
+              strictPairs,
+              strictMatchRes.matchedAksharaByToken,
+              strictMatchRes.aksharaFlags.length
+            );
           } else {
             matchedIdxSet = new Set();
             verifiedPairs = [];
@@ -822,9 +901,11 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
         verseOrigin = 'derived-reference';
       }
     } else if (rawVerseOrigin === 'mixed') {
+      const candidateHints = computeTokenZhRelHints(candidatePairs, verseZhLine);
       let matchRes = matchIastOriginalAksharaFlags(
         cleanVerseIast,
-        candidatePairs.map((p) => p.tok.iast || '')
+        candidatePairs.map((p) => p.tok.iast || ''),
+        { strictVerbatim: true, tokenRelHints: candidateHints }
       );
 
       if (matchRes.matchedTokenIndices.length === 0 && C !== V) {
@@ -839,9 +920,11 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
           }
         }
         if (windowPairs.length > 0) {
+          const winHints = computeTokenZhRelHints(windowPairs, verseZhLine);
           const winRes = matchIastOriginalAksharaFlags(
             cleanVerseIast,
-            windowPairs.map((p) => p.tok.iast || '')
+            windowPairs.map((p) => p.tok.iast || ''),
+            { strictVerbatim: true, tokenRelHints: winHints }
           );
           if (winRes.matchedTokenIndices.length > 0) {
             candidatePairs = windowPairs;
@@ -876,12 +959,18 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
             // Single-akṣara partial-coda witness (e.g. `吒=ṭ` on `phaṭ`/`traṭ`): cannot split 1 akṣara
             // into red+blue and must NEVER falsely badge `癹=pha` as db-original -> honest derived-reference
             // with full stone witness preserved in `tangNoteZh` & `originalSiddhamTokens`.
+            partialMatchedIdxSet = new Set(matchRes.matchedTokenIndices);
             verseOrigin = 'derived-reference';
             verifiedPairs = [];
           }
         } else {
           verseOrigin = 'mixed';
-          stoneOriginalOverride = iastToSiddham(cleanVerseIast);
+          stoneOriginalOverride = spliceStoneSiddhamGlyphs(
+            cleanVerseIast,
+            candidatePairs,
+            matchRes.matchedAksharaByToken,
+            matchRes.aksharaFlags.length
+          );
         }
       } else {
         matchedIdxSet = new Set();
@@ -927,11 +1016,11 @@ const DB1_ENTRIES: DharaniEntry[] = DB1_FANGSHAN_CORPUS.records.map((rec): Dhara
         `石经全句原刻悉昙梵汉双行对音 (${candidatePairs.length} 组梵汉对音) ｜ ${baseFangshanNote}`
       );
     } else if (C === V && candidatePairs.length > 0) {
-      // Unmatched/emended stone <cb:tt> variants (e.g. `吻=u/娑=tsa/曩=da`, `體=tha`, `吒=ṭ`, `sva+ha`):
-      // transparently surface ALL stone glyphs in `tangNoteZh` (never censor them!)
+      // Unmatched/emended stone <cb:tt> variants (e.g. `吻=u/娑=tsa/曩=da`, `尒=je`, `底唎=tṛ`, `鄔=ba`):
+      // transparently mark `·原刻异文` on non-verbatim errata (while keeping genuine partial-coda witnesses like `吒=ṭ` unmarked).
       perVerseOriginalIastTokens.push(undefined);
       const ttSummary = candidatePairs
-        .map(({ tok: t }) => formatStoneTtItem(t, false))
+        .map(({ tok: t }, idx) => formatStoneTtItem(t, !partialMatchedIdxSet.has(idx)))
         .join(' · ');
       perVerseTangNoteZh.push(`石经原刻悉昙对音（原刻参照）：${ttSummary} ｜ ${baseFangshanNote}`);
     } else {
@@ -1018,9 +1107,9 @@ const DB2_ENTRIES: DharaniEntry[] = [
     const ARAPACANA_42_ZH_MAP: Record<string, string> = {
       a: '阿', ra: '羅', pa: '波', ca: '遮', na: '那', la: '邏', da: '柁', ba: '婆', ḍa: '茶', ṣa: '沙',
       va: '嚩', ta: '多', ya: '也', ṣṭa: '吒', ka: '迦', sa: '娑', ma: '麼', ga: '伽', tha: '他', ja: '闍',
-      śva: '鏁', dha: '陀', śa: '奢', kha: '佉', kṣa: '叉', sta: '娑多', jña: '壤', rtha: '曷攞多',
-      bha: '婆', cha: '車', sma: '娑麼', hva: '訶嚩', tsa: '縒', gha: '伽', ṭha: '吒', ṇa: '拏',
-      pha: '頗', ska: '娑迦', ysa: '也娑', śca: '室者', ṭa: '侘', ḍha: '荼',
+      śva: '鏁', dha: '陀', śa: '奢', kha: '佉', kṣa: '叉', sta: '娑多', jña: '壤', rtha: '曷攞多', jñartha: '壤曷攞多',
+      bha: '婆', cha: '車', sma: '娑麼', hva: '訶嚩', tsa: '縒', gha: '伽', ṭha: '侘', ṇa: '拏',
+      pha: '頗', ska: '娑迦', ysa: '也娑', śca: '室者', ṭa: '吒', ḍha: '荼',
     };
     const zhLines =
       rec.id === 'T10n0293_arapacana_42'

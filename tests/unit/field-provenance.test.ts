@@ -189,17 +189,32 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       ).length
     ).toBe(18);
 
-    //    (b) 100% <cb:tt> Fangshan entry F28n1071_pF28p0003a0201:
-    //        stone-carved siddham & classicalTranslitZh are pure db-original,
-    //        while Latin IAST is CBETA <charDecl> #SD-* table Romanization ('derived-reference')
+    //    (b) 100% <cb:tt> Fangshan entries:
+    //        - F28n1071_pF28p0003a0201 carries 100% <cb:tt> stone glyphs, where v1 (`namaḥ samantabuddhānāṃ`)
+    //          has stone `#SD-D9F9` carved as short `ddha` alongside `<note>引</note>` — so Wave-2 strict
+    //          verbatim provenance honestly marks v1 as 'mixed' (with `原刻异文`) and v2 (`bhrūṃ`) as 'db-original'!
+    //        - F28n1071_pF28p0099a1501 has 0 stone variants, so siddham & classicalTranslitZh are pure 'db-original'
+    //          while Latin IAST remains CBETA <charDecl> #SD-* table Romanization ('derived-reference').
     const fangshan003 = BUILTIN_DHARANI_CORPUS.find(
       (e) => e.id === 'db1-fangshan-F28n1071_pF28p0003a0201'
     )!;
     expect(fangshan003).toBeDefined();
     const f003Summary = summarizeEntryFieldProvenance(fangshan003);
-    expect(f003Summary.byField.siddham).toBe('db-original');
+    expect(f003Summary.byField.siddham).toBe('mixed');
+    expect(resolveVerseFieldOrigin(fangshan003.verses[0], 'siddham')).toBe('mixed');
+    expect(fangshan003.verses[0].tangNoteZh).toContain('原刻异文');
+    expect(resolveVerseFieldOrigin(fangshan003.verses[1], 'siddham')).toBe('db-original');
     expect(f003Summary.byField.iast).toBe('derived-reference');
     expect(f003Summary.byField.classicalTranslitZh).toBe('db-original');
+
+    const fangshan099 = BUILTIN_DHARANI_CORPUS.find(
+      (e) => e.id === 'db1-fangshan-F28n1071_pF28p0099a1501'
+    )!;
+    expect(fangshan099).toBeDefined();
+    const f099Summary = summarizeEntryFieldProvenance(fangshan099);
+    expect(f099Summary.byField.siddham).toBe('db-original');
+    expect(f099Summary.byField.iast).toBe('derived-reference');
+    expect(f099Summary.byField.classicalTranslitZh).toBe('db-original');
 
     //    (c) Chinese-only Fangshan entry (no <cb:tt> in CBETA F-canon): siddham & iast are derived-reference
     const fangshanChineseOnly = BUILTIN_DHARANI_CORPUS.find(
@@ -582,7 +597,9 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       }
     }
 
-    expect(db1MixedTtTotal).toBeGreaterThan(7500);
+    // Wave-2 added 76 stone <cb:tt> errata + strict verbatim provenance, removing ~100+
+    // non-verbatim stone erratum/mātrā-variant tokens from originalIastTokens while maintaining 100% alignment.
+    expect(db1MixedTtTotal).toBeGreaterThan(7400);
     expect(db1MixedTtMatched).toBe(db1MixedTtTotal);
   });
 });

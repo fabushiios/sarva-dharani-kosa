@@ -312,7 +312,7 @@ export function devanagariToIast(text: string): string {
     } else if (ch === 'ः') {
       out += 'ḥ';
     } else if (ch === 'ँ') {
-      out += 'm\u0310';
+      out += i > 0 && norm[i - 1] === DEVANAGARI_VIRAMA ? '\u0310' : 'm\u0310';
     } else if (ch === 'ऽ') {
       out += "'";
     } else if (ch === 'ॐ') {
@@ -336,30 +336,36 @@ export function siddhamToIast(text: string): string {
   let out = '';
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
-    const next = chars[i + 1];
     if (SIDDHAM_TO_IAST_CONSONANTS[ch]) {
       out += SIDDHAM_TO_IAST_CONSONANTS[ch];
+      // Skip optional combining Nukta U+115C0 before Virāma / Matra
+      let lookIdx = i + 1;
+      if (chars[lookIdx] === '\u{115C0}') {
+        lookIdx++;
+      }
+      const next = chars[lookIdx];
       if (
         next === SIDDHAM_VIRAMA &&
-        chars[i + 2] === '𑖩' &&
-        (chars[i + 3] === '𑖴' || chars[i + 3] === '𑖵')
+        chars[lookIdx + 1] === '𑖩' &&
+        (chars[lookIdx + 2] === '𑖴' || chars[lookIdx + 2] === '𑖵')
       ) {
-        out += chars[i + 3] === '𑖴' ? 'ḷ' : 'ḹ';
-        i += 3;
+        out += chars[lookIdx + 2] === '𑖴' ? 'ḷ' : 'ḹ';
+        i = lookIdx + 2;
         continue;
       }
       if (next === SIDDHAM_VIRAMA) {
-        i++;
+        i = lookIdx;
       } else if (next && SIDDHAM_TO_IAST_MATRAS[next]) {
         out += SIDDHAM_TO_IAST_MATRAS[next];
-        i++;
+        i = lookIdx;
       } else {
         out += 'a';
+        if (lookIdx > i + 1) i = lookIdx - 1;
       }
     } else if (SIDDHAM_TO_IAST_VOWELS[ch]) {
       out += SIDDHAM_TO_IAST_VOWELS[ch];
     } else if (ch === '𑖼') {
-      out += 'm\u0310';
+      out += i > 0 && chars[i - 1] === SIDDHAM_VIRAMA ? '\u0310' : 'm\u0310';
     } else if (ch === '𑖽') {
       out += 'ṃ';
     } else if (ch === '𑖾') {
@@ -368,6 +374,8 @@ export function siddhamToIast(text: string): string {
       out += ' || ';
     } else if (ch === '𑗂') {
       out += ' | ';
+    } else if (ch === '\u{115C4}' || ch === '\u{115C5}') {
+      out += ' ';
     } else {
       const cp = ch.codePointAt(0) ?? 0;
       if (cp < 0x11580 || cp > 0x115ff) {
@@ -433,7 +441,7 @@ const IPA_MAP: Record<string, string> = {
 };
 
 function appendIpaNasalization(out: string): string {
-  if (!out) return '\u0303';
+  if (!out || /[\s|‖]$/.test(out)) return `${out}ɐ\u0303`;
   if (out.endsWith('ː')) {
     return `${out.slice(0, -1)}\u0303ː`;
   }

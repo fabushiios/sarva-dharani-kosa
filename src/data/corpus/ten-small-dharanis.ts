@@ -140,7 +140,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '熾盛光消災吉祥根本真言',
-        'namaḥ samanta-buddhānām apratihata-śāsanānām | tadyathā oṃ khā khā khāhi khāhi hūṃ hūṃ jvala jvala prajvala prajvala tiṣṭha tiṣṭha ṣṭri ṣṭri sphoṭa sphoṭa śāntika śrīye svāhā |',
+        'namaḥ samanta-buddhānām apratihata-śāsanānām | tadyathā oṃ kha kha khāhi khāhi hūṃ hūṃ jvala jvala prajvala prajvala tiṣṭha tiṣṭha ṣṭri ṣṭri sphoṭa sphoṭa śāntika śrīye svāhā |',
         '曩謨三滿多母馱喃。阿鉢囉底賀多舍娑曩喃。怛姪他。唵。佉佉。佉呬佉呬。吽吽。入嚩囉入嚩囉。鉢囉入嚩囉鉢囉入嚩囉。底瑟姹底瑟姹。瑟致哩瑟致哩。娑癹吒娑癹吒。扇底迦。室哩曳。娑嚩訶。',
         '歸命普遍諸佛、無礙教令輪者！即說咒曰：唵！虛空等持，吞啖一切災障！吽、吽！放光熾燃、極大熾燃，堅固安住，摧裂一切星曜惡障，成就息災（扇底迦）與大吉祥（室哩曳），娑嚩訶！',
         'Homage to the Universal Buddhas whose teachings are unobstructed! Namely: Oṃ! Devour, devour all calamities! Hūṃ hūṃ! Blaze, blaze, blaze forth! Abide firm! Shatter, shatter! For pacification (śāntika) and auspiciousness (śrīye), svāhā!',
@@ -554,7 +554,7 @@ export const TEN_SMALL_DHARANIS: DharaniItem[] = [
       makeVerse(
         1,
         '大吉祥天女根本真言',
-        'namo buddhāya | namo dharmāya | namaḥ saṃghāya | namaḥ śrī-mahādevyai | tadyathā paripūrṇa-care samanta-darśane mahā-vihāragate samanta-vidamane mahā-kārya-pratiṣṭhāpane sarvārtha-sādhane supratipūrṇe āyāna-dharmate mahā-vikurvite mahā-maitry-upasaṃhite hitaiṣi susaṃgṛhīte samantārthānupālane svāhā |',
+        'namo buddhāya | namo dharmāya | namaḥ saṃghāya | namaḥ śrī-mahādevyai | tadyathā paripūrṇa-care samanta-darśane mahā-vihāragate samanta-vidamane mahā-kārya-pratiṣṭhāpane sarvārtha-sādhane supratipūrṇe āyāna-dharmate mahā-vikopite mahā-maitry-upasaṃhite hitaiṣi susaṃgṛhīte samantārthānupālane svāhā |',
         '南無佛陀。南無達摩。南無僧伽。南無室利摩訶提鼻耶。怛你也他。波利富樓那遮利。三曼陀達舍尼。摩訶毘訶羅伽帝。三曼陀毘尼伽帝。摩訶迦利野。波禰。波囉。波禰。薩利嚩栗他。三曼陀。修鉢黎帝。富隸那。阿利那。達摩帝。摩訶毘鼓畢帝。摩訶彌勒帝。婁簸僧祇帝。醯帝簁。僧祇醯帝。三曼陀。阿他阿奴。婆羅尼。娑嚩訶。',
         '歸命佛、法、僧！歸命大吉祥天女！即說咒曰：圓滿妙行尊、普遍照見尊、住大自在住處尊、普遍調伏尊、安立大事業尊、能成辦一切義利、善滿所願、具大慈心、常懷利樂眾生心（hitaiṣi）、善攝一切眾生、普遍護持一切義利者，娑嚩訶！',
         'Homage to the Buddha, Dharma, and Saṃgha! Homage to Śrī-Mahādevī! Namely: O One of completely fulfilled conduct, Universal Vision, Abiding in the Great Vihāra, Establishing Great Deeds, Accomplisher of all aims, Endowed with Great Benevolence, Well-Wisher (hitaiṣi), Protector of universal welfare, svāhā!',

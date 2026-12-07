@@ -179,32 +179,88 @@ function getSyllableStructureCounts(syl: SyllableAnalysis): {
   };
 }
 
-function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): { score: number; naturalMax: number } {
+function scoreSyllableMultiCharPropensity(
+  syl: SyllableAnalysis,
+  nextSyl?: SyllableAnalysis
+): { score: number; naturalMax: number } {
   const raw = (syl.iast || '').toLowerCase();
   const cleanAlpha = raw.replace(/[^a-zāīūṛṝḷḹēōṃṁḥṅñṭḍṇśṣ\u0310]/g, '');
   const { onsetLen, codaLen, hasModifier } = getSyllableStructureCounts(syl);
-  const startsWithTrillR = Array.isArray(syl.onset)
-    ? syl.onset[0] === 'r'
-    : cleanAlpha.startsWith('r');
+  const onsetArr = Array.isArray(syl.onset) ? syl.onset : [];
+  const codaArr = Array.isArray(syl.coda) ? syl.coda : [];
+  const vowel = (syl.vowel || '').toLowerCase();
+  const startsWithTrillR = onsetArr.length > 0 ? onsetArr[0] === 'r' : cleanAlpha.startsWith('r');
+  const hasVocalicLiquid = /[ṛṝḷḹ]/.test(vowel || cleanAlpha) && onsetLen >= 1;
+  const isHomorganicGeminateOnset =
+    onsetArr.length === 2 &&
+    onsetArr[0].replace(/h$/, '') === onsetArr[1].replace(/h$/, '');
 
   let score = 0;
   if (onsetLen >= 2) {
-    score += 3.0 + (onsetLen - 2) * 1.8;
+    if (isHomorganicGeminateOnset) {
+      // Geminate / homorganic aspirate onsets (e.g. `cchā` -> 蹉) are usually 1 Chinese glyph in Tang translit
+      score += 1.0;
+    } else {
+      score += 3.2 + (onsetLen - 2) * 1.8;
+    }
+  }
+  if (hasVocalicLiquid) {
+    // Vocalic `C+ṛ/ṝ/ḷ/ḹ` (e.g. `tṛ` -> 底哩, `kṛ` -> 訖㗚, `mṛ` -> 沒㗚, `bhṛ` -> 勃哩) takes 2 glyphs in Tang translit
+    score += 3.15;
   }
   if (codaLen >= 1) {
-    // Closed codas (e.g. `rat` -> 喝囉怛, `sat` -> 薩怛, `phaṭ` -> 泮吒) routinely span 2+ Chinese chars
-    score += 2.4 + (codaLen - 1) * 1.5;
-    if (startsWithTrillR) {
-      // Initial trilled `r-` + stop coda (`rat` -> 喝囉怛, `rak` -> 喝囉叉) uses 2 chars for `r-` + 1 for coda = 3 chars
-      score += 1.6;
+    const firstCoda = codaArr[0] || '';
+    const nextOnsetFirst = nextSyl?.onset?.[0] || '';
+    const isNasalCoda = codaLen === 1 && /^[nṇñṅm]$/.test(firstCoda);
+    const isSarBeforeV =
+      codaLen === 1 &&
+      firstCoda === 'r' &&
+      onsetArr.length === 1 &&
+      onsetArr[0] === 's' &&
+      vowel === 'a' &&
+      nextOnsetFirst === 'v';
+    const isEnteringHomorganicStop =
+      codaLen === 1 &&
+      !syl.isWordEnd &&
+      ((firstCoda === 't' && (nextOnsetFirst === 't' || nextOnsetFirst === 'th' || (onsetArr.length === 0 && vowel === 'u'))) ||
+        (firstCoda === 'd' && (nextOnsetFirst === 'd' || nextOnsetFirst === 'dh')));
+    const isWordFinalStop =
+      Boolean(syl.isWordEnd) && codaLen === 1 && /^[ṭḍtdkpgb]$/.test(firstCoda);
+
+    if (isSarBeforeV) {
+      // Middle Chinese entering-tone `薩` carries `sar` in 1 glyph before `嚩/婆` (`va`)
+      score += 0.5;
+    } else if (isNasalCoda) {
+      // Native Chinese nasal finals (`滿/巘/禁/緊/善`) carry nasal codas in 1 glyph
+      score += 0.65;
+    } else if (isEnteringHomorganicStop) {
+      // Entering-tone `沒/悉/薩/嗢` absorb homorganic stop codas (`bud-dha`, `sid-dha`, `sat-tva`, `ut-mā`) in 1 glyph
+      score += 0.75;
+    } else if (isWordFinalStop) {
+      // Word-final unassimilated stop codas (`phaṭ` -> 癹吒, `vaṣaṭ` -> 嚩灑吒) take 2 glyphs
+      score += 3.3;
+    } else if (codaLen === 1 && firstCoda === 'r') {
+      // General medial `-r` coda (`pār/tur/gar`) expands less often than heterorganic onsets, `C+ṛ`, or `phaṭ`
+      score += 1.35;
+    } else {
+      // Other obstruent/sibilant codas (`rat` -> 喝囉怛, `duṣ` -> 訥瑟, `svap` -> 娑嚩鉢) span 2+ glyphs
+      score += 2.45 + (codaLen - 1) * 1.5;
+      if (startsWithTrillR) {
+        // Initial trilled `r-` + stop coda (`rat` -> 喝囉怛) uses 2 chars for `r-` + 1 for coda = 3 chars
+        score += 1.75;
+      }
     }
   }
   if (CONJUNCT_ONSET_OR_CODA_RE.test(cleanAlpha) && onsetLen < 2 && codaLen < 1) {
     score += 1.5;
   }
   if (hasModifier) {
-    // Nasal/visarga codas (e.g. `rīṃ` -> 哩寅, `bhyaḥ` -> 毗藥) frequently take a second char in Tang translit
-    score += 1.6;
+    const isHighLongNasal =
+      (vowel === 'ī' || vowel === 'ū') &&
+      Boolean(syl.modifiers?.some((m) => m === 'ṃ' || m === 'm\u0310' || m === '\u0310'));
+    // High long nasals (`rīṃ` -> 哩寅, `ṇīṃ` -> 抳滛, `trūṃ` -> 豽嚕唵) routinely take a 2nd glyph in Tang translit;
+    // plain `-aṃ/-āṃ/-ḥ` (`莫/𫬠/難/藍/釤`) usually fit in 1 glyph unless paired with a conjunct onset (`bhyaḥ` -> 毗藥)
+    score += isHighLongNasal ? 2.65 : 1.2;
   }
   if (syl.weight === 'guru') {
     score += 0.35;
@@ -213,6 +269,7 @@ function scoreSyllableMultiCharPropensity(syl: SyllableAnalysis): { score: numbe
   const naturalMax =
     1 +
     Math.max(0, onsetLen - 1) +
+    (hasVocalicLiquid ? 1 : 0) +
     codaLen +
     (hasModifier ? 1 : 0) +
     (startsWithTrillR && codaLen >= 1 ? 1 : 0);
@@ -268,7 +325,7 @@ export function alignClassicalTranslitToSyllables(
     if (extra > 0) {
       // Score each syllable's conjunct/coda/modifier propensity so clusters like `dhvaṃ` (`特吻`),
       // `rīṃ` (`哩寅`), `śrā` (`室囉`), `rat` (`喝囉怛`), and `bhyaḥ` (`毗藥`) receive extra glyphs accurately.
-      const props = syllables.map((s) => scoreSyllableMultiCharPropensity(s));
+      const props = syllables.map((s, idx) => scoreSyllableMultiCharPropensity(s, syllables[idx + 1]));
       while (extra > 0) {
         let bestIdx = 0;
         let bestScore = -Infinity;

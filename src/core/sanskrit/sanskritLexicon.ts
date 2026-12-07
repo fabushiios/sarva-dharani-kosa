@@ -82,10 +82,10 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   'jaḥ': ['金刚钩召摄引入坛种子', 'Vajra-hook summoning seed syllable (ākarṣaṇa)', 'Bīja · 四摄种子'],
   'hoḥ': ['金刚欢喜三昧耶融摄种子', 'Vajra-joy samaya-union seed syllable', 'Bīja · 四摄种子'],
   'hiḥ': ['威神遣除破障声印', 'wrathful dispelling seed exclamation', 'Bīja · 遣障音'],
-  he: ['呼唤圣尊叹词（咄！圣者！）', 'O! Hail! Vocative invocation particle', 'Interj. · 呼请叹词'],
-  ho: ['呼请垂听叹词', 'Ho! O Blessed One!', 'Interj. · 呼请叹词'],
-  bho: ['呼请仁者圣众叹词', 'O Venerable Ones!', 'Interj. · 呼请叹词'],
-  'bhoḥ': ['呼请圣者垂鉴叹词', 'O Noble Ones!', 'Interj. · 呼请叹词'],
+  he: ['咄！圣尊！', 'O! Hail!', 'Interj. · 呼请叹词'],
+  ho: ['呼请垂听！', 'Ho! O Blessed One!', 'Interj. · 呼请叹词'],
+  bho: ['仁者圣众！', 'O Venerable Ones!', 'Interj. · 呼请叹词'],
+  'bhoḥ': ['圣者垂鉴！', 'O Noble Ones!', 'Interj. · 呼请叹词'],
 
   // Canonical Sitātapatrā / Fangshan Shurangama Terms (eliminates noisy compound splits like sarveṣāṃ->湖相)
   'sarveṣāṃ': ['一切之、彼等一切众生之', 'of all, for all', 'Pron.Gen.Pl. · 一切属格复数'],
@@ -195,10 +195,10 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   'utsādana': ['拔除、荡除恶障', 'uprooting and eradicating hindrances', 'Noun Neut. · 拔除除障'],
   'karī': ['能作尊', 'accomplisher, maker (fem.)', 'Noun Fem. · 能作末支'],
   'karīṃ': ['能作尊', 'her who accomplishes (fem. acc.)', 'Acc. Fem. · 业格阴性'],
-  'kara': ['能作尊', 'maker, accomplisher', 'Noun/Suffix · 能作末支'],
+  'kara': ['能作者', 'maker, accomplisher', 'Noun/Suffix · 能作末支'],
   'karaṇī': ['能作尊', 'enactor, accomplisher (fem.)', 'Noun Fem. · 能作末支'],
   'nāśanī': ['能灭除者', 'destroyer, dispeller (fem.)', 'Noun Fem. · 能灭除尊'],
-  'nivāraṇī': ['能遮止除灭者', 'averter, warder-off (fem.)', 'Noun Fem. · 能遮止尊'],
+  'nivāraṇī': ['能遮止者', 'averter, warder-off (fem.)', 'Noun Fem. · 能遮止尊'],
   'mokṣaṇī': ['能解脱者', 'liberator (fem.)', 'Noun Fem. · 能解脱尊'],
   'chedanī': ['能斩断破除者', 'severer, cutter (fem.)', 'Noun Fem. · 能斩断尊'],
   'paritrāṇa': ['救护、救度', 'protection, rescue, deliverance', 'Noun Neut. · 救护'],
@@ -330,6 +330,392 @@ const SUPPLEMENTAL_DHARANI_LEXICON: Record<string, LexiconTuple> = {
   uvajjhāyāṇaṃ: ['一切亲教师和尚', 'to the Upādhyāya scripture preceptors', 'Prakrit Gen. Pl. · 亲教师'],
   loe: ['于一切世间中（俗语 loke）', 'in the entire cosmos (loke)', 'Prakrit Loc. · 世间处格'],
   savvasāhūṇaṃ: ['一切清净修行沙门圣僧', 'to all pure Sādhus and mendicants', 'Prakrit Gen. Pl. · 一切贤圣'],
+
+  // Wave-2A Authoritative Sitātapatrā / Śūraṅgama, Heart Sūtra & Top-55 Overrides
+  bhagavate: ['向世尊（薄伽梵）', 'to the Blessed One (Bhagavān)', 'Dat.Sg. · 世尊为格'],
+  bhagavata: ['世尊（薄伽梵）', 'Blessed One (Bhagavān)', 'Noun · 世尊'],
+  'bhagavatā': ['由世尊（薄伽梵）', 'by the Blessed One (Bhagavān)', 'Inst.Sg. · 世尊具格'],
+  'bhagavaṃstathāgatoṣṇīṣa': ['世尊如来大佛顶', 'O Blessed Tathāgata-Uṣṇīṣa', 'Samāsa · 佛顶尊号'],
+  'stathāgatoṣṇīṣaṃ': ['如来大佛顶', 'the Tathāgata-Uṣṇīṣa', 'Samāsa · 佛顶尊号'],
+  'tathāgatāyārhate': ['向如来、应供（阿罗汉）', 'to the Tathāgata, the Worthy One (Arhat)', 'Sandhi · 佛号为格'],
+  'sugatāyārhate': ['向善逝、应供（阿罗汉）', 'to the Well-Gone One (Sugata), the Worthy One (Arhat)', 'Sandhi · 佛号为格'],
+  'saptānāṃ': ['七（俱胝）之', 'of seven', 'Num.Gen.Pl. · 数词属格'],
+  loke: ['于世间', 'in the world', 'Loc.Sg. · 处格单数'],
+  sarve: ['一切诸尊', 'all (of them)', 'Pron.Nom.Pl. · 主格复数'],
+  'arhatāṃ': ['诸阿罗汉（应供圣者）之', 'of the Arhats (Worthy Ones)', 'Gen.Pl. · 阿罗汉属格'],
+  arhanta: ['阿罗汉（应供者）', 'Arhat, Worthy One', 'Noun · 阿罗汉'],
+  'srotāpannānāṃ': ['诸须陀洹（预流圣者）之', 'of the Stream-Enterers (Srotāpannas)', 'Gen.Pl. · 预流果'],
+  'sakṛdāgāmināṃ': ['诸斯陀含（一来圣者）之', 'of the Once-Returners (Sakṛdāgāmins)', 'Gen.Pl. · 一来果'],
+  'anāgāmināṃ': ['诸阿那含（不还圣者）之', 'of the Non-Returners (Anāgāmins)', 'Gen.Pl. · 不还果'],
+  'samyaggatānāṃ': ['诸正行正至圣者之', 'of those who have gone rightly', 'Gen.Pl. · 正至圣众'],
+  'samyakpratipannānāṃ': ['诸正行正入圣者之', 'of those who have entered the right path', 'Gen.Pl. · 正行圣众'],
+  samyak: ['正、如理、究竟圆满', 'right, proper, completely, rightly', 'Adv./Adj. · 如理正行'],
+  srotas: ['水流、溪流、圣道法流', 'stream, current, river, spiritual stream', 'Noun · 法流'],
+  'devarṣiṇāṃ': ['诸天仙圣者之', 'of the divine ṛṣis (seers)', 'Gen.Pl. · 天仙属格'],
+  'siddhavidyādhārarṣiṇāṃ': ['诸成就持明仙人之', 'of the accomplished vidyādhara ṛṣis', 'Gen.Pl. · 持明仙众'],
+  'śāpānugraha': ['咒诅与摄益（奖惩自在）', 'cursing and bestowing grace', 'Samāsa · 咒摄'],
+  'samarthanāṃ': ['堪能自在者之', 'of those capable and empowered', 'Gen.Pl. · 堪能属格'],
+  'samarthānāṃ': ['堪能自在者之', 'of those capable and empowered', 'Gen.Pl. · 堪能属格'],
+  'brahmaṇe': ['向大梵天王', 'to Brahmā', 'Dat.Sg. · 大梵天'],
+  indraya: ['向帝释天主（因陀罗）', 'to Indra, King of the Gods', 'Dat.Sg. · 帝释天'],
+  'indrāya': ['向帝释天主（因陀罗）', 'to Indra, King of the Gods', 'Dat.Sg. · 帝释天'],
+  rudra: ['噜捺罗天（暴恶大自在天）', 'Rudra (Śiva, fierce storm deity)', 'Prop.Noun · 暴恶天'],
+  'rudrāya': ['向噜捺罗天（暴恶大自在天）', 'to Rudra (Śiva)', 'Dat.Sg. · 暴恶天'],
+  'umāpati': ['乌摩天主（大自在天）', 'Umāpati (Lord of Umā, Śiva)', 'Prop.Noun · 大自在天'],
+  'nārayaṇāya': ['向那罗延天（遍入天）', 'to Nārāyaṇa (Viṣṇu)', 'Dat.Sg. · 那罗延天'],
+  'nārāyaṇāya': ['向那罗延天（遍入天）', 'to Nārāyaṇa (Viṣṇu)', 'Dat.Sg. · 那罗延天'],
+  'pañcamahāmudrā': ['五大手印', 'five great mudrās (pañcamahāmudrā)', 'Samāsa · 五大手印'],
+  'namaskṛtāya': ['向为诸尊所顶礼敬奉者', 'to the one revered and worshiped', 'Dat.Sg. · 敬礼为格'],
+  'kāla': ['大黑天（迦罗）、时、青黑', 'Kāla (Mahākāla); time; dark-blue', 'Noun · 迦罗/时'],
+  'kalāya': ['向大黑天（迦罗天）', 'to Kāla (Mahākāla)', 'Dat.Sg. · 大黑天'],
+  'kālāya': ['向大黑天（迦罗天）', 'to Kāla (Mahākāla)', 'Dat.Sg. · 大黑天'],
+  'tṛpura': ['三城（底哩补罗魔城）', 'Tripura (the Triple City)', 'Prop.Noun · 三城'],
+  tripura: ['三城（底哩补罗魔城）', 'Tripura (the Triple City)', 'Prop.Noun · 三城'],
+  'vidrapaṇā': ['摧破驱散', 'routing, putting to flight (vidrāpaṇa)', 'Noun · 摧破驱散'],
+  'vidrāpaṇa': ['摧破驱散', 'routing, putting to flight', 'Noun · 摧破驱散'],
+  vidrapaka: ['能摧破驱散者', 'router, one who puts to flight (vidrāpaka)', 'Agent · 能驱散者'],
+  'vidrāpaka': ['能摧破驱散者', 'router, one who puts to flight', 'Agent · 能驱散者'],
+  'matṛgaṇa': ['诸天母众（摩怛里伽拏）', 'host of Mātṛkā goddesses (mātṛgaṇa)', 'Samāsa · 天母众'],
+  'matṛgaṇā': ['诸天母众（摩怛里伽拏）', 'host of Mātṛkā goddesses (mātṛgaṇa)', 'Samāsa · 天母众'],
+  'mātṛgaṇa': ['诸天母众（摩怛里伽拏）', 'host of Mātṛkā goddesses', 'Samāsa · 天母众'],
+  'kulāya': ['向部族（圣尊部众）', 'to the sacred family/lineage (kula)', 'Dat.Sg. · 部族为格'],
+  'gajjakulāya': ['向象部（伽惹部族）', 'to the Elephant family (Gajakula)', 'Dat.Sg. · 象部为格'],
+  'gajakulāya': ['向象部（伽惹部族）', 'to the Elephant family (Gajakula)', 'Dat.Sg. · 象部为格'],
+  'śūrasena': ['勇猛军众', 'heroic host, valiant army', 'Samāsa · 勇猛军'],
+  'rājaya': ['向王（法王）', 'to/for king, sovereign', 'Dat.Sg. · 王为格'],
+  'bhaiṣajyaguruvaiḍūrya': ['药师琉璃光', 'Bhaiṣajyaguru Vaiḍūrya (Medicine Master of Lapis Lazuli)', 'Prop.Noun · 药师佛号'],
+  prabha: ['光明、清净毫光', 'light, radiance, splendor', 'Noun · 光明'],
+  salendra: ['娑罗树王', 'King of the Śāla Trees (Śālendra)', 'Prop.Noun · 娑罗树王'],
+  'sālendra': ['娑罗树王', 'King of the Śāla Trees (Śālendra)', 'Prop.Noun · 娑罗树王'],
+  'śālendra': ['娑罗树王', 'King of the Śāla Trees (Śālendra)', 'Prop.Noun · 娑罗树王'],
+  'imāṃbhagavatastathāgatoṣṇīṣaṃ': ['此世尊如来大佛顶', 'this Tathāgata-Uṣṇīṣa of the Blessed One', 'Clause · 佛顶咒体'],
+  'nāmāparājitaṃ': ['名号无能胜', 'named the Invincible (Aparājita)', 'Sandhi · 名无能胜'],
+  'nāmāparājitāṃ': ['名号无能胜母', 'named the Invincible Goddess (Aparājitā)', 'Sandhi · 名无能胜母'],
+  'sarvabhūta': ['一切部多鬼神（及诸生类）', 'all bhūtas (spirits and living beings)', 'Samāsa · 一切部多'],
+  'paravidyācchedanīṃ': ['能斩断他方恶咒者', 'severer of hostile spells (paravidyā)', 'Acc.Sg.F. · 断恶咒母'],
+  'mṛtyuparitrāṇākarīṃ': ['能救护令离死厄者', 'protector and rescuer from death', 'Acc.Sg.F. · 救死母'],
+  'mṛtyuparitrāṇakarīṃ': ['能救护令离死厄者', 'protector and rescuer from death', 'Acc.Sg.F. · 救死母'],
+  'caturaśītīnāṃ': ['诸八十四之', 'of eighty-four', 'Num.Gen.Pl. · 八十四'],
+  'caturāśītīnāṃ': ['诸八十四之', 'of eighty-four', 'Num.Gen.Pl. · 八十四'],
+  'grahasahasraṇāṃ': ['诸千类曜执鬼魅之', 'of thousands of seizing spirits (grahas)', 'Gen.Pl. · 千曜执'],
+  'grahasahasrāṇāṃ': ['诸千类曜执鬼魅之', 'of thousands of seizing spirits (grahas)', 'Gen.Pl. · 千曜执'],
+  'aṣṭanāṃ': ['诸八之', 'of eight', 'Num.Gen.Pl. · 八'],
+  'aṣṭānāṃ': ['诸八之', 'of eight', 'Num.Gen.Pl. · 八'],
+  'mahāgrahāṇāṃ': ['诸大曜执（八大恶星曜）之', 'of the great planetary grahas', 'Gen.Pl. · 大曜执'],
+  'uttaraṇīṃ': ['能救渡令脱（灾难）者', 'rescuer, deliverer (fem.)', 'Acc.Sg.F. · 救渡母'],
+  teja: ['威光、炽盛光明', 'splendor, radiance, fiery spiritual energy', 'Noun · 威光'],
+  'āryatārā': ['圣救度佛母（圣多罗菩萨）', 'Noble Tārā, Saviouress Bodhisattva', 'Prop.Noun · 圣度母'],
+  'āryatāra': ['圣救度佛母（圣多罗）', 'Noble Tārā', 'Prop.Noun · 圣度母'],
+  vajramaleti: ['名号为“金刚鬘”', 'known as Vajramālā (Vajra-Garland)', 'Sandhi · 金刚鬘名'],
+  'vajramāleti': ['名号为“金刚鬘”', 'known as Vajramālā (Vajra-Garland)', 'Sandhi · 金刚鬘名'],
+  'padmāṃkaṃ': ['莲华标帜相（具莲华印记者）', 'marked with the lotus emblem (Padmāṅkā)', 'Acc.Sg. · 莲华印记'],
+  'padmāṅkaṃ': ['莲华标帜相（具莲华印记者）', 'marked with the lotus emblem (Padmāṅkā)', 'Acc.Sg. · 莲华印记'],
+  'caśantavai': ['且寂静安稳', 'and truly peaceful (ca śāntā vai)', 'Sandhi · 寂静安稳'],
+  'saumyarūpāṃ': ['寂静慈柔妙相尊', 'of gentle, serene appearance', 'Acc.Sg.F. · 寂静相'],
+  'śaṅkalā': ['宝锁链（商羯罗）', 'sacred chain (śṛṅkhalā)', 'Noun · 宝锁链'],
+  'vajraśaṅkalāya': ['向金刚锁链母', 'to Vajraśṛṅkhalā (Vajra-Chain Goddess)', 'Dat.Sg. · 金刚锁链'],
+  'śrāvaka': ['声闻（闻法圣弟子）', 'Śrāvaka, hearer/disciple of the Buddha', 'Noun · 声闻'],
+  'saśrāvaka': ['兼及声闻众', 'together with the śrāvakas', 'Samāsa · 兼及声闻'],
+  'pañcama': ['第五、第五位', 'fifth', 'Num.Ord. · 第五'],
+  caturbhagini: ['四姊妹天女', 'the Four Sisters (Caturbhaginī)', 'Samāsa · 四姊妹'],
+  'mṛtyubhayā': ['横死怖畏（死难怖畏）', 'fear or peril of death', 'Samāsa · 死难怖畏'],
+  'grahanigrahakaraṇīṃ': ['能制伏曜执鬼魅者', 'subduer of seizing spirits (grahas)', 'Acc.Sg.F. · 制伏曜执母'],
+  phala: ['果实、圣果', 'fruit, result, karmic fruition', 'Noun · 果实'],
+  'vajrakaumārikulāndharī': ['金刚童女持族母', 'Vajrakaumārī, upholder of the vajra lineage', 'Prop.Noun · 金刚童女母'],
+  'vajrakaumārikulandhari': ['金刚童女持族母尊', 'O Vajrakaumārī, upholder of the vajra lineage', 'Voc.F. · 金刚童女母'],
+  'vajrakaumārī': ['金刚童女母（金刚娇摩哩）', 'Vajrakaumārī (Vajra-Maiden Goddess)', 'Prop.Noun · 金刚童女母'],
+  'kulandharī': ['持族母（护持佛部种姓者）', 'upholder of the sacred lineage (kulandharī)', 'Noun · 持族母'],
+  'vajrahastāca': ['以及持金刚手母', 'and Vajrahastā (Vajra-in-Hand Goddess)', 'Sandhi · 金刚手母'],
+  'vajrahastā': ['持金刚手母', 'Vajrahastā (Vajra-in-Hand Goddess)', 'Prop.Noun · 金刚手母'],
+  'kāṃcanamālikā': ['真金宝鬘母（金鬘明妃）', 'Kāñcanamālikā (Golden-Garland Goddess)', 'Prop.Noun · 金鬘母'],
+  'kāñcanamālikā': ['真金宝鬘母（金鬘明妃）', 'Kāñcanamālikā (Golden-Garland Goddess)', 'Prop.Noun · 金鬘母'],
+  'kusuṃbhāratnacaiva': ['以及红花珍宝母', 'and indeed Kusumbharatnā (Safflower-Jewel Goddess)', 'Sandhi · 红花宝母'],
+  'kusumbharatnā': ['红花珍宝母（俱逊婆宝母）', 'Kusumbharatnā (Safflower-Jewel Goddess)', 'Prop.Noun · 红花宝母'],
+  'verocanā': ['毗卢遮那（大日遍照佛母）', 'Vairocana / Vairocanā (Illuminator)', 'Prop.Noun · 毗卢遮那'],
+  'vairocanā': ['毗卢遮那（大日遍照佛母）', 'Vairocanā (Illuminator Goddess)', 'Prop.Noun · 毗卢遮那'],
+  'kulārthadāṃ': ['赐予部族义利者', 'bestower of the fulfillment of the Buddha-family', 'Acc.Sg.F. · 赐部利母'],
+  'vijṛṃbhamāṇāca': ['以及奋迅示现母', 'and Vijṛmbhamāṇā (dynamically manifesting goddess)', 'Sandhi · 奋迅母'],
+  'vijṛmbhamāṇā': ['奋迅示现母（毗日啉婆摩拏）', 'Vijṛmbhamāṇā (dynamically manifesting goddess)', 'Prop.Noun · 奋迅母'],
+  savajra: ['具金刚、持金刚', 'endowed with the vajra', 'Bahuvrīhi · 具金刚'],
+  'vajrātuṇḍīṃca': ['以及金刚喙母（金刚顿腻母）', 'and Vajratuṇḍī (Vajra-Beak/Navel Goddess)', 'Sandhi · 金刚喙母'],
+  'vajratuṇḍī': ['金刚喙母（金刚顿腻母）', 'Vajratuṇḍī (Vajra-Beak/Navel Goddess)', 'Prop.Noun · 金刚喙母'],
+  'śvetāca': ['以及大白清净母', 'and Śvetā (the Pure White Goddess)', 'Sandhi · 大白母'],
+  'śaśī': ['皎月、清凉月轮', 'moon, lunar radiance (śaśin)', 'Noun · 月轮'],
+  'śaśiprabhāṃ': ['皎月光明母', 'Moon-Radiant Goddess (Śaśiprabhā)', 'Acc.Sg.F. · 月光母'],
+  ityete: ['如是此等（诸尊）', 'thus these (iti + ete)', 'Sandhi · 如是此等'],
+  'nāṃca': ['（属格复数）以及', 'of … and (-ānāṃ ca)', 'Suffix · 属格连词'],
+  'praśasta': ['所赞叹、称扬殊胜', 'praised, extolled, lauded', 'Part. · 赞叹'],
+  'jaṃbhanakara': ['能摧伏镇压（魔怨）者', 'destroyer and crusher of obstacles', 'Agent · 摧伏者'],
+  jambhanakara: ['能摧伏镇压（魔怨）者', 'destroyer and crusher of obstacles', 'Agent · 摧伏者'],
+  'staṃbhanakara': ['能定住禁制（恶障）者', 'paralyzer and immobilizer of evil forces', 'Agent · 定住者'],
+  stambhanakara: ['能定住禁制（恶障）者', 'paralyzer and immobilizer of evil forces', 'Agent · 定住者'],
+  mohana: ['迷闷昏伏（魔怨）', 'bewildering and subduing hostile forces', 'Noun · 迷闷伏魔'],
+  marthanakara: ['能磨碎摧灭（魔障）者', 'crusher and pulverizer of obstacles', 'Agent · 磨碎者'],
+  mathanakara: ['能磨碎摧灭（魔障）者', 'crusher and pulverizer of obstacles', 'Agent · 磨碎者'],
+  vidya: ['明咒、真言明术', 'sacred spell, vidyā (var. of vidyā)', 'Noun · 明咒'],
+  'saṃbhakṣaṇa': ['吞噬消融（他方恶咒）', 'devouring, consuming (hostile spells)', 'Noun · 吞噬消融'],
+  'rakṣarakṣamāṃ': ['祈请再三守护于我！', 'protect, protect me!', 'Clause · 祈请守护'],
+  'koṭī': ['俱胝（千万/亿数）', 'ten million, myriad (koṭi)', 'Num. · 俱胝'],
+  'śatasahasra': ['百千（十万）', 'a hundred thousand', 'Num. · 百千'],
+  netrai: ['慧眼、千眼尊', 'O One with eyes (netre)', 'Voc.F. · 慧眼尊'],
+  netre: ['慧眼、千眼尊', 'O One with eyes (netre)', 'Voc.F. · 慧眼尊'],
+  abhede: ['不可破坏、金刚不坏尊', 'O Indestructible One (abhedye)', 'Voc.F. · 不坏尊'],
+  abhedye: ['不可破坏、金刚不坏尊', 'O Indestructible One (abhedye)', 'Voc.F. · 不坏尊'],
+  'taṭaka': ['庄严炽盛标帜相', 'blazing ornaments and features (taṭaṅka/naṭanaka)', 'Noun · 炽盛标帜'],
+  'vajrodāra': ['金刚广大崇高尊', 'exalted and noble vajra (vajra + udāra)', 'Samāsa · 金刚广大'],
+  'tṛbhuvana': ['三界（欲色无色三有）', 'the three worlds (tribhuvana)', 'Samāsa · 三界'],
+  svastirbhavatu: ['愿悉吉祥安隐成就！', 'may auspiciousness and well-being prevail!', 'Clause · 吉祥愿句'],
+  'māṃmama': ['于我及我所属', 'to me and mine', 'Pron. · 我及所属'],
+  'bhayā': ['怖畏、灾厄危难', 'fear, peril, danger (bhaya)', 'Noun · 怖畏灾厄'],
+  'durbhikṣa': ['饥馑、荒年灾厄', 'famine, dearth', 'Noun · 饥馑'],
+  'aśani': ['霹雳雷电、雷击', 'thunderbolt, lightning strike', 'Noun · 霹雳'],
+  'dhāraṇi': ['大地（或总持）', 'earth (dharaṇī) / Dhāraṇī', 'Noun · 大地/总持'],
+  'bhūmikaṃpābhayā': ['大地震动怖畏', 'peril of earthquakes', 'Samāsa · 地震怖畏'],
+  'bhūmikampā': ['大地震动', 'earthquake', 'Samāsa · 地震'],
+  'ulkāpāta': ['星坠（流星陨落灾变）', 'falling meteors, celestial omens', 'Samāsa · 星坠'],
+  'suparṇi': ['金翅鸟（妙翅迦楼罗）', 'Suparṇa (Garuḍa, golden-winged bird)', 'Noun · 金翅鸟'],
+  'vidyurbhayā': ['闪电霹雳怖畏', 'peril of lightning strikes (vidyud-bhaya)', 'Samāsa · 闪电怖畏'],
+  'kuṃbhāṇḍagrahā': ['鸠槃荼（瓮形鬼）执魅', 'Kumbhāṇḍa seizing spirits', 'Samāsa · 鸠槃荼执'],
+  'kumbhāṇḍa': ['鸠槃荼（瓮形鬼）', 'Kumbhāṇḍa (pot-bellied spirit)', 'Noun · 鸠槃荼'],
+  'pūtana': ['富单那（热病臭饿鬼）', 'Pūtana (fever-causing spirit)', 'Noun · 富单那'],
+  'kaṭapūtana': ['迦吒富单那（奇臭饿鬼）', 'Kaṭapūtana (fierce pestilential spirit)', 'Noun · 迦吒富单那'],
+  skanda: ['塞建陀（童子魅鬼）', 'Skanda (child-afflicting seizing spirit)', 'Noun · 塞建陀'],
+  'apasmāra': ['阿波娑摩罗（癫痫失念鬼）', 'Apasmāra (epilepsy-causing spirit)', 'Noun · 癫痫鬼'],
+  'utmādagrahā': ['温怛摩陀（狂乱鬼）执魅', 'Unmāda (madness-causing) seizing spirits', 'Samāsa · 狂乱鬼执'],
+  'utmādagraha': ['温怛摩陀（狂乱鬼）执魅', 'Unmāda (madness-causing) seizing spirit', 'Samāsa · 狂乱鬼执'],
+  'utmādebhyaḥ': ['向诸狂乱鬼魅（温怛摩陀）', 'to all Unmāda (madness-causing) spirits', 'Dat.Pl. · 狂乱鬼'],
+  'cchāyā': ['影魅（遮影作祟鬼）', 'Chāyā (shadow-spirit)', 'Noun · 影魅'],
+  cchaya: ['影魅（遮影作祟鬼）', 'Chāyā (shadow-spirit)', 'Noun · 影魅'],
+  'revātigrahā': ['离婆底（害童星曜鬼母）执魅', 'Revatī seizing spirits', 'Samāsa · 离婆底执'],
+  revatigraha: ['离婆底（害童星曜鬼母）执魅', 'Revatī seizing spirit', 'Samāsa · 离婆底执'],
+  'revatī': ['离婆底（害童星曜鬼母）', 'Revatī (child-afflicting yakṣiṇī)', 'Prop.Noun · 离婆底母'],
+  'jamikagrahā': ['惹弭迦（夜叉女鬼魅）执魅', 'Jāmikā seizing spirits', 'Samāsa · 惹弭迦执'],
+  jamikagraha: ['惹弭迦（夜叉女鬼魅）执魅', 'Jāmikā seizing spirit', 'Samāsa · 惹弭迦执'],
+  'kaṇṭhakamini': ['建姹迦弭尼（喉魅女鬼）', 'Kaṇṭhakāminī (throat-afflicting demoness)', 'Prop.Noun · 喉魅女鬼'],
+  'kaṇṭhakāminī': ['建姹迦弭尼（喉魅女鬼）', 'Kaṇṭhakāminī (throat-afflicting demoness)', 'Prop.Noun · 喉魅女鬼'],
+  'hariṇya': ['夺取精气鬼母（食…者）', 'spirit-stealer, devourer (hāriṇī, pl.)', 'Noun.Pl.F. · 夺精鬼母'],
+  'ujāhariṇya': ['夺精气鬼母（食威光精气者）', 'vitality-stealing demonesses (ojohāriṇī)', 'Samāsa · 夺精鬼母'],
+  'ojohāriṇyā': ['夺精气鬼母（食威光精气者）', 'vitality-stealing demonesses (ojohāriṇī)', 'Samāsa · 夺精鬼母'],
+  'garbhāhariṇyā': ['食胎鬼母', 'fetus-consuming demonesses (garbhāhāriṇī)', 'Samāsa · 食胎鬼母'],
+  'garbhāhāriṇyā': ['食胎鬼母', 'fetus-consuming demonesses (garbhāhāriṇī)', 'Samāsa · 食胎鬼母'],
+  'jātāhariṇyā': ['食初生儿鬼母', 'newborn-consuming demonesses (jātāhāriṇī)', 'Samāsa · 食初生鬼母'],
+  'jātāhāriṇyā': ['食初生儿鬼母', 'newborn-consuming demonesses (jātāhāriṇī)', 'Samāsa · 食初生鬼母'],
+  'jīvitāhāriṇyā': ['夺寿命鬼母', 'life-stealing demonesses (jīvitāhāriṇī)', 'Samāsa · 夺寿鬼母'],
+  'rudhirāhāriṇyā': ['饮血鬼母', 'blood-drinking demonesses (rudhirāhāriṇī)', 'Samāsa · 饮血鬼母'],
+  'vasāhāriṇya': ['食脂膏鬼母', 'fat-consuming demonesses (vasāhāriṇī)', 'Samāsa · 食膏鬼母'],
+  'vasāhāriṇyā': ['食脂膏鬼母', 'fat-consuming demonesses (vasāhāriṇī)', 'Samāsa · 食膏鬼母'],
+  'māṃsahariṇyā': ['食肉鬼母', 'flesh-consuming demonesses (māṃsāhāriṇī)', 'Samāsa · 食肉鬼母'],
+  'māṃsāhāriṇyā': ['食肉鬼母', 'flesh-consuming demonesses (māṃsāhāriṇī)', 'Samāsa · 食肉鬼母'],
+  'medāhariṇya': ['食脂肪鬼母', 'grease-consuming demonesses (medohāriṇī)', 'Samāsa · 食脂鬼母'],
+  'medāhāriṇyā': ['食脂肪鬼母', 'grease-consuming demonesses (medohāriṇī)', 'Samāsa · 食脂鬼母'],
+  'majjahariṇyā': ['食骨髓鬼母', 'marrow-consuming demonesses (majjāhāriṇī)', 'Samāsa · 食髓鬼母'],
+  'majjāhāriṇyā': ['食骨髓鬼母', 'marrow-consuming demonesses (majjāhāriṇī)', 'Samāsa · 食髓鬼母'],
+  'vantahariṇyā': ['食吐物鬼母', 'vomit-consuming demonesses (vāntāhāriṇī)', 'Samāsa · 食吐鬼母'],
+  'vāntāhāriṇyā': ['食吐物鬼母', 'vomit-consuming demonesses (vāntāhāriṇī)', 'Samāsa · 食吐鬼母'],
+  'aśucyahariṇyā': ['食不净物鬼母', 'filth-consuming demonesses (aśucyāhāriṇī)', 'Samāsa · 食不净鬼母'],
+  'aśucyāhāriṇyā': ['食不净物鬼母', 'filth-consuming demonesses (aśucyāhāriṇī)', 'Samāsa · 食不净鬼母'],
+  'ciccahariṇyā': ['夺心识鬼母', 'mind-stealing demonesses (cittahāriṇī)', 'Samāsa · 夺心鬼母'],
+  'ciccāhāriṇyā': ['夺心识鬼母', 'mind-stealing demonesses (cittahāriṇī)', 'Samāsa · 夺心鬼母'],
+  'cittāhāriṇyā': ['夺心识鬼母', 'mind-stealing demonesses (cittahāriṇī)', 'Samāsa · 夺心鬼母'],
+  'vidyāṃcchindayāmi': ['我今斩断其恶咒', 'I sever their hostile spell', 'Clause · 断恶咒'],
+  'paribrajāka': ['游方外道行者（波哩没啰惹迦）', 'wandering mendicant ascetic (parivrājaka)', 'Noun · 游方外道'],
+  'parivrājaka': ['游方外道行者（波哩没啰惹迦）', 'wandering mendicant ascetic (parivrājaka)', 'Noun · 游方外道'],
+  'kṛtāṃ': ['所作（之恶咒）', 'performed, made (fem. acc. of kṛta)', 'Part.Acc.F. · 所作'],
+  'ḍākaḍākīnī': ['荼迦与荼吉尼（男女空行鬼魅）', 'Ḍākas and Ḍākinīs', 'Samāsa · 荼迦空行众'],
+  'paśupati': ['兽主大自在天（帕舒帕蒂）', 'Paśupati (Lord of Creatures, Śiva)', 'Prop.Noun · 兽主天'],
+  'tatvagaruḍa': ['真实大鹏金翅鸟', 'the True Garuḍa (Tattvagaruḍa)', 'Prop.Noun · 真金翅鸟'],
+  'kāpālika': ['骷髅外道（迦波理迦持髑髅师）', 'Kāpālika (skull-bearing ascetic)', 'Noun · 骷髅外道'],
+  jayakara: ['胜作神（惹野迦罗天）', 'Jayakara (victory-making spell-deity)', 'Prop.Noun · 胜作神'],
+  madhukara: ['蜜作神（摩度迦罗天）', 'Madhukara (honey-making spell-deity)', 'Prop.Noun · 蜜作神'],
+  'bhratṛ': ['兄长（兄弟）', 'brother (bhrātṛ)', 'Noun · 兄长'],
+  'bhrātṛ': ['兄长（兄弟）', 'brother (bhrātṛ)', 'Noun · 兄长'],
+  'bhṛṅgiriṭika': ['勃陵儗哩致迦（大自在天侍从神）', 'Bhṛṅgiriṭi (attendant deity of Śiva)', 'Prop.Noun · 侍从神'],
+  'nandikeśvara': ['欢喜自在天（难提计湿伐罗）', 'Nandikeśvara (lord of Śiva’s attendants)', 'Prop.Noun · 欢喜自在天'],
+  'gaṇapati': ['大圣欢喜天（象头神伽那钵底）', 'Gaṇapati (Gaṇeśa, Lord of Hosts)', 'Prop.Noun · 欢喜天'],
+  'guhyakādhipati': ['秘密主（密迹金刚主）', 'Lord of the Guhyakas (Guhyakādhipati)', 'Prop.Noun · 秘密主'],
+  stute: ['愿归于汝（astu te）', 'be to Thee (astu te)', 'Sandhi · 归敬于汝'],
+  asita: ['威猛黑曜（阿枲跢）', 'dark, fierce, irresistible (asita)', 'Adj. · 威猛'],
+  nalarka: ['劫火与烈日（analārka）', 'fire and sun (anala + arka)', 'Samāsa · 火日'],
+  'asitānalārka': ['威猛炽盛如劫火与烈日', 'fierce and blazing like fire and the sun', 'Samāsa · 火日炽耀'],
+  'vikasitātapatre': ['广博舒展之大白伞盖佛母尊', 'O widely unfurled White Parasol Goddess', 'Voc.F. · 广舒白伞盖'],
+  dhaka: ['焚毁烧除（一切恶障）！', 'burn and consume (obstacles)! (var. of daha)', 'Impv. · 焚毁'],
+  vidhaka: ['彻底焚灭（一切魔障）！', 'utterly burn and destroy! (var. of vidaha)', 'Impv. · 彻底焚灭'],
+  dara: ['撕裂摧破（一切魔障）！', 'tear apart, rend asunder!', 'Impv. · 撕裂摧破'],
+  vidara: ['彻底撕裂粉碎！', 'utterly rend and shatter!', 'Impv. · 彻底撕裂'],
+  'dāra': ['劈裂、摧破', 'rending, cleaving, splitting', 'Noun · 劈裂'],
+  'gāndhavebhyaḥ': ['向诸乾闼婆（香神乐神众）', 'to all Gandharvas (celestial musicians)', 'Dat.Pl. · 乾闼婆'],
+  'gandharvebhyaḥ': ['向诸乾闼婆（香神乐神众）', 'to all Gandharvas (celestial musicians)', 'Dat.Pl. · 乾闼婆'],
+  'sarvakindarebhyaḥ': ['向一切紧那罗（歌神众）', 'to all Kinnaras (celestial song-spirits)', 'Dat.Pl. · 紧那罗'],
+  'kindarebhyaḥ': ['向诸紧那罗（歌神众）', 'to all Kinnaras (celestial song-spirits)', 'Dat.Pl. · 紧那罗'],
+  'manuṣa': ['人类、人众', 'human being, mankind', 'Noun · 人类'],
+  'amanuṣebhyaḥ': ['向诸非人鬼神众', 'to all non-human beings', 'Dat.Pl. · 非人众'],
+  'kumbhaṇḍebhyaḥ': ['向诸鸠槃荼（瓮形鬼众）', 'to all Kumbhāṇḍas', 'Dat.Pl. · 鸠槃荼'],
+  'kumbhāṇḍebhyaḥ': ['向诸鸠槃荼（瓮形鬼众）', 'to all Kumbhāṇḍas', 'Dat.Pl. · 鸠槃荼'],
+  'durlaṅghita': ['违越侵犯（恶咒障难）', 'hostile violation, transgression, attack', 'Noun · 违越障难'],
+  'duṣprekṣita': ['恶眼邪视（邪视灾障）', 'evil eye, malevolent gaze', 'Noun · 恶眼邪视'],
+  jvara: ['热病、疟疾', 'fever, febrile illness', 'Noun · 热病'],
+  'tirthikebhyaḥ': ['向诸外道邪师众', 'to all rival non-Buddhist sects (tīrthikas)', 'Dat.Pl. · 外道众'],
+  'tīrthikebhyaḥ': ['向诸外道邪师众', 'to all rival non-Buddhist sects (tīrthikas)', 'Dat.Pl. · 外道众'],
+  'vidyācaryebhyaḥ': ['向诸明咒阿阇梨（持明咒师众）', 'to all spell-masters (vidyācāryas)', 'Dat.Pl. · 持明咒师'],
+  'vidyācāryebhyaḥ': ['向诸明咒阿阇梨（持明咒师众）', 'to all spell-masters (vidyācāryas)', 'Dat.Pl. · 持明咒师'],
+  'caturbhagnībhyaḥ': ['向四姊妹天女众', 'to the Four Sisters (Caturbhaginīs)', 'Dat.Pl. · 四姊妹'],
+  'caturbhaginībhyaḥ': ['向四姊妹天女众', 'to the Four Sisters (Caturbhaginīs)', 'Dat.Pl. · 四姊妹'],
+  'vidyārajebhyo': ['向诸明王众（明咒王）', 'to all Kings of Spells (Vidyārājas)', 'Dat.Pl. · 明王众'],
+  'vidyārājebhyo': ['向诸明王众（明咒王）', 'to all Kings of Spells (Vidyārājas)', 'Dat.Pl. · 明王众'],
+  'mahāpratyaṅgirebhyaḥ': ['向诸大回遮母众', 'to all Great Averting Deities (Mahāpratyaṅgirās)', 'Dat.Pl. · 大回遮母'],
+  'mahāpratyaṅgirarājāya': ['向大回遮明王尊', 'to the Great Averting King (Mahāpratyaṅgirārāja)', 'Dat.Sg. · 大回遮王'],
+  'mahāpratyaṅgirārājāya': ['向大回遮明王尊', 'to the Great Averting King (Mahāpratyaṅgirārāja)', 'Dat.Sg. · 大回遮王'],
+  'veṣṇuvīye': ['向毗湿奴天女（遍入天母）', 'to Vaiṣṇavī (consort of Viṣṇu)', 'Dat.Sg.F. · 遍入天母'],
+  'vaiṣṇavīye': ['向毗湿奴天女（遍入天母）', 'to Vaiṣṇavī (consort of Viṣṇu)', 'Dat.Sg.F. · 遍入天母'],
+  'brahmaṇiye': ['向大梵天女（梵天母）', 'to Brahmāṇī (consort of Brahmā)', 'Dat.Sg.F. · 大梵天母'],
+  'brahmāṇīye': ['向大梵天女（梵天母）', 'to Brahmāṇī (consort of Brahmā)', 'Dat.Sg.F. · 大梵天母'],
+  'kālīye': ['向大黑天女（迦利天母）', 'to Kālī (fierce protective goddess)', 'Dat.Sg.F. · 大黑天母'],
+  indriye: ['向帝释天女（因陀罗天母）', 'to Aindrī (Indra’s consort)', 'Dat.Sg.F. · 帝释天母'],
+  'cāmuṇḍīye': ['向遮文荼天女（降魔天母）', 'to Cāmuṇḍī (fierce mātṛkā goddess)', 'Dat.Sg.F. · 遮文荼母'],
+  'kālarātrīye': ['向黑夜天女（迦罗啰底唎母）', 'to Kālarātrī (Dark-Night Goddess)', 'Dat.Sg.F. · 黑夜天母'],
+  'kāpālīye': ['向持骷髅天女（迦波利母）', 'to Kāpālī (Skull-Bearing Goddess)', 'Dat.Sg.F. · 骷髅天母'],
+  'śmaśānavāsinīye': ['向住尸林天母', 'to the charnel-ground dwelling goddess', 'Dat.Sg.F. · 尸林住母'],
+  'śmaśānavāsine': ['向住尸林者（寒林修行尊）', 'to the charnel-ground dweller', 'Dat.Sg. · 住尸林者'],
+  'duṣṭacitta': ['怀毒恶心者', 'wicked-minded, malicious', 'Bahuvrīhi · 毒恶心'],
+  raudracitta: ['怀暴恶残害心者', 'fierce-minded, wrathful', 'Bahuvrīhi · 暴恶心'],
+  amaitracitta: ['无慈心者（不具慈爱之心）', 'devoid of loving-kindness, unfriendly-minded', 'Bahuvrīhi · 无慈心'],
+  'vidveṣa': ['怨憎瞋恨', 'hatred, malice, hostility', 'Noun · 怨憎'],
+  'utpādayanti': ['起心动念造作（恶害）', 'they generate/produce (harmful intent)', 'Pres.3.Pl. · 起造'],
+  'kīlayaṃti': ['施作钉镇厌魅', 'they cast pinning/binding spells', 'Pres.3.Pl. · 钉镇'],
+  'kīlayanti': ['施作钉镇厌魅', 'they cast pinning/binding spells', 'Pres.3.Pl. · 钉镇'],
+  'mantrayaṃti': ['诵作恶咒诅术', 'they utter hostile incantations', 'Pres.3.Pl. · 诵恶咒'],
+  mantrayanti: ['诵作恶咒诅术', 'they utter hostile incantations', 'Pres.3.Pl. · 诵恶咒'],
+  japanti: ['默念咒诅（诵恶明术）', 'they mutter hostile spells', 'Pres.3.Pl. · 默诵'],
+  japa: ['持诵、默念真言', 'recitation, muttered prayer/mantra', 'Noun · 持诵'],
+  'ūjohāra': ['夺精气鬼（食威光精气者）', 'vitality-stealing spirit (ojohāra)', 'Samāsa · 夺精鬼'],
+  'ojohāra': ['夺精气鬼（食威光精气者）', 'vitality-stealing spirit (ojohāra)', 'Samāsa · 夺精鬼'],
+  'garbhāhārā': ['食胎鬼', 'fetus-devouring spirit', 'Samāsa · 食胎鬼'],
+  'rudhirāhārā': ['饮血鬼', 'blood-drinking spirit', 'Samāsa · 饮血鬼'],
+  'vasāhārā': ['食脂膏鬼', 'fat-devouring spirit', 'Samāsa · 食膏鬼'],
+  'majjāhārā': ['食骨髓鬼', 'marrow-devouring spirit', 'Samāsa · 食髓鬼'],
+  'jātāhārā': ['食初生儿鬼', 'newborn-devouring spirit', 'Samāsa · 食初生鬼'],
+  'jīvitāhārā': ['夺寿命鬼', 'life-stealing spirit', 'Samāsa · 夺寿鬼'],
+  'mālyāhārā': ['食花鬘鬼', 'garland-devouring spirit', 'Samāsa · 食花鬘鬼'],
+  'puṣpāhārā': ['食妙华鬼', 'flower-devouring spirit', 'Samāsa · 食华鬼'],
+  'phalāhārā': ['食果鬼', 'fruit-devouring spirit', 'Samāsa · 食果鬼'],
+  'sasyāhārā': ['食五谷鬼', 'grain-devouring spirit', 'Samāsa · 食谷鬼'],
+  'hāra': ['夺取者、食（精气）鬼魅', 'taker, stealer, devourer (in dhāraṇīs)', 'Agent · 夺取食者'],
+  'śakunigraha': ['烁矩尼（鸟形鬼魅）执魅', 'Śakuni (bird-shaped seizing spirit)', 'Samāsa · 鸟形鬼魅'],
+  mantranandikagraha: ['满怛啰难提迦（母欢喜鬼魅）执魅', 'Mantranandika / Mātṛnandika seizing spirit', 'Samāsa · 欢喜鬼魅'],
+  lamvikagraha: ['蓝尾迦（垂腹女鬼）执魅', 'Lambikā seizing spirit', 'Samāsa · 垂腹鬼魅'],
+  'pāṇigraha': ['执手鬼魅（执颌喉手诸魅）', 'hand-seizing spirit (in dhāraṇī graha lists)', 'Samāsa · 执手鬼魅'],
+  dvetiyaka: ['隔日疟（二日热病）', 'tertian fever (recurring every second day)', 'Adj. · 隔日疟'],
+  'dvaitīyaka': ['隔日疟（二日热病）', 'tertian fever (recurring every second day)', 'Adj. · 隔日疟'],
+  'straitīyaka': ['三日疟（隔二日热病）', 'fever recurring every third day (traitīyaka)', 'Adj. · 三日疟'],
+  'traitīyaka': ['三日疟（隔二日热病）', 'fever recurring every third day (traitīyaka)', 'Adj. · 三日疟'],
+  nityajvara: ['恒常热病（日日发热）', 'continuous/chronic fever', 'Samāsa · 常热病'],
+  'viṣamajvara': ['不定时热病（间歇恶疟）', 'irregular/intermittent fever', 'Samāsa · 间歇热病'],
+  'vatikā': ['风病热（风大失调热病）', 'wind-induced (vāta) fever', 'Adj. · 风热病'],
+  'vātika': ['风病热（风大失调热病）', 'wind-induced (vāta) fever', 'Adj. · 风热病'],
+  paitika: ['胆病热（胆火失调热病）', 'bile-induced (pitta) fever', 'Adj. · 胆热病'],
+  paittika: ['胆病热（胆火失调热病）', 'bile-induced (pitta) fever', 'Adj. · 胆热病'],
+  'śreṣmika': ['痰病热（痰饮失调热病）', 'phlegm-induced (śleṣman/kapha) fever', 'Adj. · 痰热病'],
+  'ślaiṣmika': ['痰病热（痰饮失调热病）', 'phlegm-induced (śleṣman/kapha) fever', 'Adj. · 痰热病'],
+  'sānnipātika': ['三合热病（风胆痰并发之热病）', 'fever from combined disturbance of all three humors', 'Adj. · 三合热病'],
+  sanni: ['三合并发（sānnipātika 前部）', 'combined three humors (sānnipātika)', 'Medical · 三合病'],
+  patika: ['并发热病（sānnipātika 后部）', 'pertaining to combined-humor fever (sānnipātika)', 'Medical · 三合热病'],
+  'śirortti': ['头痛（头部剧痛疾）', 'headache, head affliction (śirorti)', 'Samāsa · 头痛'],
+  'śirorti': ['头痛（头部剧痛疾）', 'headache, head affliction', 'Samāsa · 头痛'],
+  ardhavabhedaka: ['偏头痛（半头痛疾）', 'migraine, unilateral splitting headache', 'Noun · 偏头痛'],
+  'ardhāvabhedaka': ['偏头痛（半头痛疾）', 'migraine, unilateral splitting headache', 'Noun · 偏头痛'],
+  arocaka: ['厌食症（不思饮食）', 'loss of appetite, aversion to food', 'Noun · 厌食症'],
+  'nasarogaṃ': ['鼻病（鼻疾）', 'disease of the nose (nāsāroga)', 'Samāsa · 鼻疾'],
+  'nāsārogaṃ': ['鼻病（鼻疾）', 'disease of the nose (nāsāroga)', 'Samāsa · 鼻疾'],
+  'hṛdrogaṃ': ['心疾（心脏病痛）', 'heart disease', 'Samāsa · 心疾'],
+  'hṛd': ['心、心脏', 'heart', 'Noun · 心'],
+  'karṇa': ['耳、耳根', 'ear', 'Noun · 耳'],
+  'pārśva': ['胁肋、体侧', 'side, flank, ribs', 'Noun · 胁肋'],
+  'pṛṣṭha': ['背部、脊背', 'back, spine', 'Noun · 背部'],
+  'kaṇṭīśūlaṃ': ['腰胯刺痛', 'pain in the waist/hips (kaṭīśūla)', 'Samāsa · 腰胯痛'],
+  'kaṭīśūlaṃ': ['腰胯刺痛', 'pain in the waist/hips (kaṭīśūla)', 'Samāsa · 腰胯痛'],
+  vasti: ['膀胱、下腹', 'bladder, lower abdomen', 'Noun · 膀胱'],
+  'jāṅgha': ['小腿、胫部', 'calf, shin (jaṅghā)', 'Noun · 小腿'],
+  'jaṅghā': ['小腿、胫部', 'calf, shin', 'Noun · 小腿'],
+  'jaṅghāśūlaṃ': ['小腿（胫部）刺痛', 'calf / shin pain', 'Samāsa · 胫痛'],
+  'śulaṃ': ['刺痛、剧痛（śūlaṃ）', 'sharp pain, ache (śūlam)', 'Noun · 刺痛'],
+  'vetāḍa': ['起尸鬼（毗陀罗鬼）', 'vetāla (corpse-animating spirit)', 'Noun · 起尸鬼'],
+  dadru: ['癣疮（皮肤癣病）', 'ringworm, herpes skin eruption (dadru)', 'Noun · 癣疮'],
+  'kāṇḍu': ['疥痒、皮肤瘙痒', 'pruritus, itching skin disease (kaṇḍū)', 'Noun · 疥痒'],
+  'kaṇḍū': ['疥痒、皮肤瘙痒', 'pruritus, itching skin disease', 'Noun · 疥痒'],
+  'kiṭibha': ['顽癣疮（疥癣皮肤病）', 'scaly skin disease, psoriasis (kiṭibha)', 'Noun · 顽癣'],
+  'lūtavai': ['毒蛛疮（及丹毒前音）', 'spider-bite sores (lūtā) & (vai-sarpa)', 'Medical · 毒蛛疮'],
+  'lūtā': ['毒蛛疮（毒蜘蛛咬疮）', 'spider, spider-bite skin sore (lūtā)', 'Noun · 毒蛛疮'],
+  'sarpaluhāliṅga': ['丹毒流火疮与赤毒大痈', 'erysipelas (vaisarpa) and carbuncles (lohaliṅga)', 'Medical · 丹毒赤痈'],
+  vaisarpa: ['丹毒流火疮', 'erysipelas (spreading skin inflammation)', 'Noun · 丹毒'],
+  'lohaliṅga': ['赤毒大痈（罗诃陵伽）', 'carbuncle, blood-boil ulcer (lohaliṅga)', 'Noun · 赤毒痈'],
+  'luhāliṅga': ['赤毒大痈（罗诃陵伽）', 'carbuncle, blood-boil ulcer (lohaliṅga)', 'Noun · 赤毒痈'],
+  'śūṣatra': ['消瘦痨瘵（及惊怖前音）', 'emaciation/consumption (śoṣa) & terror (trāsa)', 'Medical · 痨瘵'],
+  'śoṣa': ['消瘦痨瘵（肺痨枯竭）', 'emaciation, consumption, wasting disease', 'Noun · 痨瘵'],
+  'trāsa': ['惊悸怖畏', 'terror, alarm, fright', 'Noun · 惊怖'],
+  sagara: ['蛊毒、合毒（及惊怖）', 'compounded poison (gara / sagara)', 'Noun · 蛊毒'],
+  gara: ['蛊毒、合成毒药', 'artificial/compounded poison, toxic brew', 'Noun · 蛊毒'],
+  paravera: ['怨敌仇害（paravaira）', 'enemy hostility (paravaira)', 'Samāsa · 怨敌仇害'],
+  paravaira: ['怨敌仇害', 'enemy hostility, enmity of adversaries', 'Samāsa · 怨敌仇害'],
+  traibuka: ['毒蝇（怛囒穆迦毒虫）', 'Tryambuka venomous fly/insect', 'Noun · 毒蝇'],
+  'trailaṭaka': ['毒虫（怛囒攞吒迦毒蝇）', 'Trailāṭaka venomous insect', 'Noun · 毒虫'],
+  sarpa: ['毒蛇、蛇类', 'snake, serpent', 'Noun · 毒蛇'],
+  nakula: ['鼬鼠、獴', 'mongoose (ichneumon)', 'Noun · 鼬鼠'],
+  'siṃghavyāghra': ['狮子与猛虎', 'lions and tigers (siṃha-vyāghra)', 'Dvandva · 狮虎'],
+  'rikṣa': ['熊、熊罴（ṛkṣa）', 'bear (ṛkṣa)', 'Noun · 熊'],
+  'ṛkṣa': ['熊、熊罴', 'bear', 'Noun · 熊'],
+  'tarakṣu': ['豺狼、鬣狗', 'hyena, wolf', 'Noun · 豺狼'],
+  svaparajiva: ['自他众生命（夺命诸恶兽）', 'one’s own and others’ lives (sva-para-jīva)', 'Samāsa · 自他命'],
+  'svaparajīva': ['自他众生命（夺命诸恶兽）', 'one’s own and others’ lives', 'Samāsa · 自他命'],
+  'pratyaṃgiraṃ': ['大回遮母（般罗底扬吉罗）', 'Pratyaṅgirā (invincible averting goddess)', 'Prop.Noun · 回遮母'],
+  'pratyaṅgiraṃ': ['大回遮母（般罗底扬吉罗）', 'Pratyaṅgirā (invincible averting goddess)', 'Prop.Noun · 回遮母'],
+  'yāvadvadaśayojānabhyantareḍa': ['乃至十二由旬范围之内', 'within a perimeter of twelve yojanas', 'Clause · 十二由旬内'],
+  'yāvaddvādaśayojanābhyantareṇa': ['乃至十二由旬范围之内', 'within a perimeter of twelve yojanas', 'Clause · 十二由旬内'],
+  'simābandhaṅkaromi': ['我今作界限结界', 'I establish the boundary-seal (sīmābandha)', 'Clause · 结界'],
+  'sīmābandhaṃ': ['界限结界（结大界）', 'boundary-seal (sīmābandha)', 'Samāsa · 结大界'],
+  'diśabandhaṅkaromi': ['我今作十方结界', 'I seal all directions (diśābandha)', 'Clause · 结十方界'],
+  'diśābandhaṃ': ['十方结界', 'sealing all directions (diśābandha)', 'Samāsa · 十方结界'],
+  'tejobandhaṃkarumi': ['我今作威光结界', 'I establish the radiance-seal (tejobandha)', 'Clause · 结威光界'],
+  'tejobandhaṃ': ['威光结界（结缚恶威势）', 'radiance-seal / binding energy (tejobandha)', 'Samāsa · 威光结界'],
+  karomi: ['我今作（成办结界）', 'I perform / enact (1st sg. pres. √kṛ)', 'Pres.1.Sg. · 我今作'],
+  'viśada': ['清净明澈、无垢皎洁', 'pure, clear, spotless, bright', 'Adj. · 清净明澈'],
+  vera: ['大勇猛尊（vīra / vaira）', 'O Heroic One (vīra)', 'Adj. · 勇猛'],
+  vajradhare: ['金刚总持佛母尊', 'O Vajra-Bearer (Vajradhara/Vajradharī)', 'Voc. · 金刚持尊'],
+  'vajradhāre': ['金刚总持佛母尊', 'O Vajra-Bearer (Vajradhara/Vajradharī)', 'Voc. · 金刚持尊'],
+  bandhani: ['能结界缚魔母尊', 'O Binder (of all obstacles, fem. voc.)', 'Voc.F. · 缚魔母'],
+  'chāriputra': ['舍利子（舍利弗尊者）', 'O Śāriputra', 'Prop.Noun · 舍利子'],
+  'śrāvastyāṃ': ['于舍卫国（室罗伐悉底城）', 'in Śrāvastī', 'Loc.Sg. · 舍卫国'],
+  'mahatā': ['以广大威德（大）', 'by/with great, mighty', 'Inst.Sg. · 广大具格'],
+  'vajrapāṇe': ['金刚手菩萨尊', 'O Vajrapāṇi', 'Voc.Sg. · 金刚手'],
+  'āvāhayāmi': ['我今至心奉请（召请）', 'I invoke, I summon', 'Pres.1.Sg. · 奉请'],
+  'pāra': ['他方、彼岸', 'other side, beyond; other/hostile (var. of para)', 'Noun/Adj. · 彼岸/他方'],
+  // Wave-2B live Shurangama post-#19 follow-up overrides
+  bhagavatas: ['世尊之（薄伽梵之）', 'of the Blessed One (Bhagavān, Gen.Sg.)', 'Gen.Sg. · 世尊属格'],
+  'bhagavaṃs': ['世尊（薄伽梵）', 'O Blessed One (Bhagavān, Sandhi)', 'Voc./Nom. · 世尊'],
+  'kusumbhāratna': ['红花珍宝母（俱逊婆宝明妃）', 'Kusumbharatnā (Safflower-Jewel Goddess)', 'Prop.Noun · 红花宝母'],
+  'vajrātuṇḍīṃ': ['金刚喙母（金刚顿腻母）', 'Vajratuṇḍī (Vajra-Beak/Navel Goddess, Acc.Sg.)', 'Acc.Sg.F. · 金刚喙母'],
+  'ujāhāriṇyā': ['夺精气鬼母（食威光精气者）', 'vitality-stealing demonesses (ojohāriṇī)', 'Samāsa · 夺精鬼母'],
+  'jīvitahariṇya': ['夺寿命鬼母', 'life-stealing demonesses (jīvitāhāriṇī)', 'Samāsa · 夺寿鬼母'],
+  'rudhirāhariṇya': ['饮血鬼母', 'blood-drinking demonesses (rudhirāhāriṇī)', 'Samāsa · 饮血鬼母'],
+  'cchindayāmi': ['我今断除、斩断（一切恶咒）', 'I sever, I cut off (cchindayāmi)', 'Pres.1.Sg. · 断除结界'],
+  'cchāya': ['影魅（遮影作祟鬼）', 'Chāyā (shadow-spirit)', 'Noun · 影魅'],
+  lamvika: ['蓝毗迦（垂腹女鬼魅）', 'Lambika / Lambikā (afflicting spirit)', 'Prop.Noun · 蓝毗迦鬼'],
+  lambika: ['蓝毗迦（垂腹女鬼魅）', 'Lambika / Lambikā (afflicting spirit)', 'Prop.Noun · 蓝毗迦鬼'],
+  mantranandika: ['满怛啰难提迦（母欢喜鬼魅）', 'Mantranandika / Mātṛnandika (afflicting spirit)', 'Prop.Noun · 欢喜鬼魅'],
+  'śakuni': ['沙孤尼（恶鸟形鬼魅）', 'Śakuni (bird-shaped child-afflicting graha)', 'Noun · 鸟形鬼魅'],
+  vai: ['诚然、实为（强调助词）', 'verily, indeed (emphatic particle)', 'Indecl. · 强调助词'],
+  'āhāra': ['食物、资粮、啖食精气者', 'food, nourishment; devourer, consumer (in dhāraṇīs)', 'Noun · 资粮/食者'],
+  'garbhāhāra': ['食胎鬼（啖胎精气鬼神）', 'fetus-devouring spirit (garbhāhāra)', 'Samāsa · 食胎鬼'],
+  'rudhirāhāra': ['饮血鬼（啖血精气鬼神）', 'blood-drinking spirit (rudhirāhāra)', 'Samāsa · 饮血鬼'],
+  'vasāhāra': ['食脂膏鬼（啖膏精气鬼神）', 'fat-devouring spirit (vasāhāra)', 'Samāsa · 食膏鬼'],
+  'majjāhāra': ['食骨髓鬼（啖髓精气鬼神）', 'marrow-devouring spirit (majjāhāra)', 'Samāsa · 食髓鬼'],
+  'jātāhāra': ['食初生儿鬼（啖生精气鬼神）', 'newborn-devouring spirit (jātāhāra)', 'Samāsa · 食初生鬼'],
+  'jīvitāhāra': ['夺寿命鬼（夺命精气鬼神）', 'life-stealing spirit (jīvitāhāra)', 'Samāsa · 夺寿鬼'],
+  'mālyāhāra': ['食花鬘鬼（啖鬘精气鬼神）', 'garland-devouring spirit (mālyāhāra)', 'Samāsa · 食花鬘鬼'],
+  'puṣpāhāra': ['食妙华鬼（啖华精气鬼神）', 'flower-devouring spirit (puṣpāhāra)', 'Samāsa · 食华鬼'],
+  'phalāhāra': ['食果鬼（啖果精气鬼神）', 'fruit-devouring spirit (phalāhāra)', 'Samāsa · 食果鬼'],
+  'sasyāhāra': ['食五谷鬼（啖谷精气鬼神）', 'grain-devouring spirit (sasyāhāra)', 'Samāsa · 食谷鬼'],
+  'gandhāhāra': ['食香鬼（啖香精气鬼神）', 'fragrance-eating spirit (gandhāhāra)', 'Samāsa · 食香鬼'],
+  'paravidyā': ['他方恶咒（外道明术）', 'hostile spells, spells of adversaries (paravidyā)', 'Samāsa · 他方恶咒'],
 };
 
 /**
@@ -562,13 +948,47 @@ export function normalizeSanskritToken(raw: string): string {
   return s;
 }
 
+function expandHomorganicNasals(s: string): string {
+  return s
+    .replace(/ṃ(?=[kg])/g, 'ṅ')
+    .replace(/ṃ(?=[cj])/g, 'ñ')
+    .replace(/ṃ(?=[ṭḍ])/g, 'ṇ')
+    .replace(/ṃ(?=[td])/g, 'n')
+    .replace(/ṃ(?=[pb])/g, 'm');
+}
+
+function collapseHomorganicNasals(s: string): string {
+  return s
+    .replace(/ṅ(?=[kg])/g, 'ṃ')
+    .replace(/ñ(?=[cj])/g, 'ṃ')
+    .replace(/ṇ(?=[ṭḍ])/g, 'ṃ')
+    .replace(/m(?=[pb])/g, 'ṃ');
+}
+
 function lookupStemVariants(
   base: string,
-  allowTrailingRStrip = true
+  allowTrailingRStrip = true,
+  allowTrailingOToA = true
 ): { key: string; tuple: LexiconTuple } | null {
   if (!base) return null;
   const direct = unifiedLexiconMap.get(base);
   if (direct) return { key: base, tuple: direct };
+
+  // Manuscript anusvāra <-> homorganic class nasal equivalence (ṃp<->mp, ṃc<->ñc, ṃg<->ṅg, ṃt<->nt, ṃbh<->mbh)
+  if (base.includes('ṃ')) {
+    const exp = expandHomorganicNasals(base);
+    if (exp !== base) {
+      const hit = unifiedLexiconMap.get(exp);
+      if (hit) return { key: exp, tuple: hit };
+    }
+  }
+  if (/[ṅñṇm][kgcjṭḍpb]/.test(base)) {
+    const col = collapseHomorganicNasals(base);
+    if (col !== base) {
+      const hit = unifiedLexiconMap.get(col);
+      if (hit) return { key: col, tuple: hit };
+    }
+  }
 
   // Manuscript ttv <-> tv equivalence (satva <-> sattva, tatva <-> tattva)
   if (base.includes('tv') && !base.includes('ttv')) {
@@ -591,7 +1011,10 @@ function lookupStemVariants(
     if (mHit) return { key: base.slice(0, -1) + 'm', tuple: mHit };
   }
   if (base.endsWith('o') && base.length > 2) {
-    for (const alt of [base.slice(0, -1) + 'aḥ', base.slice(0, -1) + 'as', base.slice(0, -1) + 'a']) {
+    const alts = allowTrailingOToA
+      ? [base.slice(0, -1) + 'aḥ', base.slice(0, -1) + 'as', base.slice(0, -1) + 'a']
+      : [base.slice(0, -1) + 'aḥ', base.slice(0, -1) + 'as'];
+    for (const alt of alts) {
       const h = unifiedLexiconMap.get(alt);
       if (h) return { key: alt, tuple: h };
     }
@@ -626,7 +1049,14 @@ const INFLECTION_RULES: InflectionRule[] = [
   // Dative Plural & Dual
   {
     suffix: 'ebhyaḥ',
-    addBack: ['a', ''],
+    addBack: ['a', 'ā', 'ī', ''],
+    grammar: 'Dat./Abl. Pl. · 为格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
+    formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
+  },
+  {
+    suffix: 'ebhyo',
+    addBack: ['a', 'ā', 'ī', ''],
     grammar: 'Dat./Abl. Pl. · 为格复数',
     formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
     formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
@@ -634,6 +1064,20 @@ const INFLECTION_RULES: InflectionRule[] = [
   {
     suffix: 'ābhyaḥ',
     addBack: ['ā', 'a'],
+    grammar: 'Dat./Abl. Pl. · 为格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
+    formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
+  },
+  {
+    suffix: 'ībhyaḥ',
+    addBack: ['ī', 'i', 'inī'],
+    grammar: 'Dat./Abl. Pl. Fem. · 为格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
+    formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
+  },
+  {
+    suffix: 'ibhyaḥ',
+    addBack: ['i', 'ī', 'inī'],
     grammar: 'Dat./Abl. Pl. · 为格复数',
     formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
     formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
@@ -696,6 +1140,38 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `of ${e}`,
   },
   {
+    suffix: 'inām',
+    addBack: ['in', 'i', 'ī'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ināṃ',
+    addBack: ['in', 'i', 'ī'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'iṇām',
+    addBack: ['in', 'i', 'ī'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'iṇāṃ',
+    addBack: ['in', 'i', 'ī'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
     suffix: 'ūnām',
     addBack: ['u', 'ū'],
     grammar: 'Gen. Pl. · 属格复数',
@@ -751,6 +1227,40 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
     formatEn: (e) => `of ${e}`,
   },
+  {
+    suffix: 'atām',
+    addBack: ['at', 'ant'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'atāṃ',
+    addBack: ['at', 'ant'],
+    grammar: 'Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'anāṃ',
+    addBack: ['a', 'an'],
+    grammar: 'BHS Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+    guard: (norm) => !lookupStemVariants(norm.slice(0, -1) + 'a', false),
+  },
+  {
+    suffix: 'aṇāṃ',
+    addBack: ['a', 'an'],
+    grammar: 'BHS Gen. Pl. · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+    guard: (norm) => !lookupStemVariants(norm.slice(0, -1) + 'a', false),
+  },
   // Dative Singular
   {
     suffix: 'āya',
@@ -793,6 +1303,38 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Dat. Sg. Fem. · 为格阴性',
     formatZh: (z) => `向${z}`,
     formatEn: (e) => `to ${e}`,
+  },
+  {
+    suffix: 'īye',
+    addBack: ['ī', 'i', 'a', 'ā'],
+    grammar: 'BHS Dat. Sg. Fem. · 佛母为格单数',
+    formatZh: (z) => `向${z}`,
+    formatEn: (e) => `to ${e}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'iye',
+    addBack: ['ī', 'i', 'inī', 'a', 'ā'],
+    grammar: 'BHS Dat. Sg. Fem. · 佛母为格单数',
+    formatZh: (z) => `向${z}`,
+    formatEn: (e) => `to ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'aṇe',
+    addBack: ['an'],
+    grammar: 'Dat. Sg. · 辅音词干为格',
+    formatZh: (z) => `向${z}`,
+    formatEn: (e) => `to ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ane',
+    addBack: ['an'],
+    grammar: 'Dat. Sg. · 辅音词干为格',
+    formatZh: (z) => `向${z}`,
+    formatEn: (e) => `to ${e}`,
+    minRootLen: 3,
   },
   // Genitive Singular
   {
@@ -867,6 +1409,8 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Inst. Sg. Fem. · 具格阴性',
     formatZh: (z) => `以${z}`,
     formatEn: (e) => `with/by ${e}`,
+    minRootLen: 3,
+    guard: (norm) => !lookupStemVariants(norm.slice(0, -1) + 'a', false),
   },
   {
     suffix: 'yā',
@@ -942,6 +1486,14 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `in ${e}`,
   },
   {
+    suffix: 'su',
+    addBack: ['n', 'an', ''],
+    grammar: 'Loc. Pl. · 处格复数',
+    formatZh: (z) => `于诸${z}中`,
+    formatEn: (e) => `among/in ${e}`,
+    minRootLen: 4,
+  },
+  {
     suffix: 'āyām',
     addBack: ['ā', 'a'],
     grammar: 'Loc. Sg. Fem. · 处格阴性',
@@ -987,6 +1539,20 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatZh: (z) => `祈请${z}`,
     formatEn: (e) => `may You ${e}!`,
     minRootLen: 3,
+    guard: (_norm, hit) => {
+      const pos = hit.tuple[2] || '';
+      if (/\b(?:Noun|Prop\.Noun|Adj\.|Samāsa)\b/i.test(pos)) return false;
+      return true;
+    },
+  },
+  {
+    suffix: 'aya',
+    addBack: ['a'],
+    grammar: 'BHS Dat. Sg. · 为格单数',
+    formatZh: (z) => `向${z}`,
+    formatEn: (e) => `to/for ${e}`,
+    minRootLen: 3,
+    guard: (_norm, hit) => /\b(?:Noun|Prop\.Noun|Samāsa)\b/i.test(hit.tuple[2] || ''),
   },
   {
     suffix: 'antu',
@@ -1024,10 +1590,33 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `we ${e}`,
   },
   {
+    suffix: 'ayanti',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Pres. 3rd Pl. · 现在式复数',
+    formatZh: (z) => `${z}`,
+    formatEn: (e) => `they ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ayaṃti',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Pres. 3rd Pl. · 现在式复数',
+    formatZh: (z) => `${z}`,
+    formatEn: (e) => `they ${e}`,
+    minRootLen: 3,
+  },
+  {
     suffix: 'anti',
     addBack: ['a', ''],
     grammar: 'Pres. 3rd Pl. · 现在式复数',
-    formatZh: (z) => `诸尊${z}`,
+    formatZh: (z) => `${z}`,
+    formatEn: (e) => `they ${e}`,
+  },
+  {
+    suffix: 'aṃti',
+    addBack: ['a', ''],
+    grammar: 'Pres. 3rd Pl. · 现在式复数',
+    formatZh: (z) => `${z}`,
     formatEn: (e) => `they ${e}`,
   },
   {
@@ -1089,6 +1678,20 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Voc. Fem. · 能摧灭尊',
     formatZh: (z) => `能灭除${z}尊`,
     formatEn: (e) => `O destroyer of ${e}`,
+  },
+  {
+    suffix: 'vidāriṇī',
+    addBack: ['a', ''],
+    grammar: 'Fem. Agent · 能撕裂破除尊',
+    formatZh: (z) => `能摧破${z}尊`,
+    formatEn: (e) => `cleaver and destroyer of ${e}`,
+  },
+  {
+    suffix: 'vidāriṇi',
+    addBack: ['a', ''],
+    grammar: 'Voc. Fem. · 能撕裂破除尊',
+    formatZh: (z) => `能摧破${z}尊`,
+    formatEn: (e) => `O cleaver and destroyer of ${e}`,
   },
   {
     suffix: 'nivāraṇī',
@@ -1163,9 +1766,9 @@ const INFLECTION_RULES: InflectionRule[] = [
   {
     suffix: 'kara',
     addBack: ['a', ''],
-    grammar: 'Agent · 能作生起',
-    formatZh: (z) => `能生${z}`,
-    formatEn: (e) => `causing ${e}`,
+    grammar: 'Agent · 能作者',
+    formatZh: (z) => `能作${z}者`,
+    formatEn: (e) => `accomplisher of ${e}`,
   },
   {
     suffix: 'vatī',
@@ -1361,7 +1964,7 @@ const INFLECTION_RULES: InflectionRule[] = [
     suffix: 'e',
     addBack: ['a', 'ā', 'ī'],
     grammar: 'Voc. Fem. / Loc. Sg. · 呼格佛母/处格',
-    formatZh: (z) => `${z}尊`,
+    formatZh: (z) => (z.endsWith('尊') ? z : `${z}尊`),
     formatEn: (e) => `O ${e} / in ${e}`,
     minRootLen: 2,
   },
@@ -1369,7 +1972,7 @@ const INFLECTION_RULES: InflectionRule[] = [
     suffix: 'i',
     addBack: ['ī', 'in', 'a'],
     grammar: 'Voc. Fem. / Loc. · 呼格/处格',
-    formatZh: (z) => `${z}尊`,
+    formatZh: (z) => (z.endsWith('尊') ? z : `${z}尊`),
     formatEn: (e) => `O ${e}`,
     minRootLen: 3,
   },
@@ -1383,29 +1986,68 @@ const INFLECTION_RULES: InflectionRule[] = [
   },
   {
     suffix: 'ī',
-    addBack: ['a', 'in'],
+    addBack: ['in'],
+    grammar: 'Nom. Sg. Masc. · -in 词干主格',
+    formatZh: (z) => z,
+    formatEn: (e) => e,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ī',
+    addBack: ['a'],
     grammar: 'Nom. Sg. Fem. · 阴性尊号',
-    formatZh: (z) => `${z}佛母`,
+    formatZh: (z) => (z.endsWith('母') ? z : `${z}佛母`),
     formatEn: (e) => `${e} (feminine)`,
     minRootLen: 3,
   },
 ];
 
+const INHERENT_CA_ENDING_WORDS = new Set([
+  'marīca', 'piśāca', 'kaca', 'vāca', 'pañca', 'prāca', 'avāca', 'apāca', 'arvāca', 'sañca', 'muñca', 'siñca', 'kāca', 'pāca', 'vaca', 'yāca', 'roca', 'śoca',
+]);
+
+function applyPrivativeWrapper(
+  restZh: string,
+  restEn: string,
+  prefixZh: '无' | '非',
+  prefixEn: 'un-' | 'non-'
+): { meaningZh: string; meaningEn: string } {
+  // Keep grammatical case prepositions OUTSIDE the negation (`向诸非人` / `to all non-human`, never `无向诸那罗`!)
+  const zhCase = restZh.match(/^(向诸|向|以诸|以|于诸|于|从|由)(.+)$/);
+  const cleanZh = zhCase
+    ? `${zhCase[1]}${prefixZh}${zhCase[2].replace(/尊$/, '')}`
+    : `${prefixZh}${restZh.replace(/尊$/, '')}`;
+
+  let cleanEn = '';
+  if (restEn) {
+    const enCase = restEn.match(/^(to\/for|to\/from|to all|to|of all|of|by\/through|with\/by|by\/with|among\/in|with|by|in|from)\s+(.+)$/i);
+    cleanEn = enCase ? `${enCase[1]} ${prefixEn}${enCase[2]}` : `${prefixEn}${restEn}`;
+  } else {
+    cleanEn = prefixEn === 'un-' ? 'unobstructed / non-' : 'free from';
+  }
+  return { meaningZh: cleanZh, meaningEn: cleanEn };
+}
+
 function analyzeInflectedSingleStem(norm: string): SanskritWordAnalysis | null {
-  // Handle enclitic -ca / -śca / -eva / -api attached via Sandhi (e.g., buddhaśca, sarvasattvānāṃca)
-  for (const [enc, encZh, encEn] of [
-    ['śca', '及', 'and'],
-    ['ṣca', '及', 'and'],
-    ['sca', '及', 'and'],
+  // Handle enclitic -ca / -śca / -ṃca / -caiva attached via Sandhi (e.g., buddhaśca, śvetāca, vajrātuṇḍīṃca)
+  for (const [enc, restore, encZh, encEn] of [
+    ['caiva', '', '以及', 'and indeed'],
+    ['śca', 'ḥ', '及', 'and'],
+    ['ṣca', 'ḥ', '及', 'and'],
+    ['sca', 'ḥ', '及', 'and'],
+    ['ṃca', 'ṃ', '以及', 'and'],
+    ['ca', '', '以及', 'and'],
   ] as const) {
+    if (enc === 'ca' && (norm.length < 6 || INHERENT_CA_ENDING_WORDS.has(norm))) continue;
     if (norm.endsWith(enc) && norm.length > enc.length + 2) {
-      const baseRes = analyzeSanskritWordInternal(norm.slice(0, -enc.length) + 'ḥ', norm.slice(0, -enc.length) + 'ḥ');
-      if (baseRes.sourceLayer !== 'dhatu_mantra') {
+      const baseStr = norm.slice(0, -enc.length) + restore;
+      const baseRes = analyzeSanskritWordInternal(baseStr, baseStr);
+      if (baseRes.sourceLayer !== 'dhatu_mantra' && baseRes.sourceLayer !== 'bija_aksara') {
         return {
           surface: norm,
           normalized: norm,
           stem: baseRes.stem,
-          grammar: `${baseRes.grammar} + ca`,
+          grammar: `${baseRes.grammar} + ${enc === 'caiva' ? 'caiva' : 'ca'}`,
           meaningZh: `${baseRes.meaningZh}${encZh}`,
           meaningEn: `${baseRes.meaningEn} ${encEn}`,
           sourceLayer: 'inflected',
@@ -1437,30 +2079,40 @@ function analyzeInflectedSingleStem(norm: string): SanskritWordAnalysis | null {
     }
   }
 
-  // Privative prefix a- / an- + stem or inflected form (e.g., aparājite -> a + parājite, akālamṛtyu)
+  // Privative prefix a- / an- + stem or inflected form (e.g., aparājite -> a + parājite, amanuṣebhyaḥ -> 向诸非人)
   if (norm.startsWith('an') && norm.length >= 6 && 'aāiīuūṛṝeo'.includes(norm[2])) {
     const restHit = analyzeInflectedSingleStemSimple(norm.slice(2));
     if (restHit) {
+      const wrapped = applyPrivativeWrapper(restHit.meaningZh, restHit.meaningEn, '无', 'un-');
       return {
         surface: norm,
         normalized: norm,
         stem: `an-${restHit.stem}`,
         grammar: `Nañ-Tatpuruṣa · 否定复合词 (${restHit.grammar})`,
-        meaningZh: `无${restHit.meaningZh.replace(/^向|^诸/, '')}`,
-        meaningEn: restHit.meaningEn ? `un-${restHit.meaningEn}` : 'unobstructed / non-',
+        meaningZh: wrapped.meaningZh,
+        meaningEn: wrapped.meaningEn,
         sourceLayer: 'inflected',
       };
     }
   } else if (norm.startsWith('a') && norm.length >= 6 && !'aāiīuūṛṝeo'.includes(norm[1])) {
     const restHit = analyzeInflectedSingleStemSimple(norm.slice(1));
-    if (restHit && !norm.startsWith('ava') && !norm.startsWith('anu') && !norm.startsWith('abhi') && !norm.startsWith('adhi')) {
+    if (
+      restHit &&
+      !norm.startsWith('ava') &&
+      !norm.startsWith('anu') &&
+      !norm.startsWith('abhi') &&
+      !norm.startsWith('adhi') &&
+      !norm.startsWith('asura')
+    ) {
+      const isBeing = /人|天|修罗|神/.test(restHit.meaningZh);
+      const wrapped = applyPrivativeWrapper(restHit.meaningZh, restHit.meaningEn, isBeing ? '非' : '无', 'non-');
       return {
         surface: norm,
         normalized: norm,
         stem: `a-${restHit.stem}`,
         grammar: `Nañ-Tatpuruṣa · 否定复合词`,
-        meaningZh: `无${restHit.meaningZh.replace(/尊$/, '')}`,
-        meaningEn: restHit.meaningEn ? `non-${restHit.meaningEn}` : 'free from',
+        meaningZh: wrapped.meaningZh,
+        meaningEn: wrapped.meaningEn,
         sourceLayer: 'inflected',
       };
     }
@@ -1510,11 +2162,35 @@ const ALLOWED_SHORT_PREFIX_STEMS = new Set([
   'so', 'te', 'ko', 'yo', 'no', 'me', 'tu', 'ca', 'vā', 'hi',
 ]);
 
+// Noisy short stems, bare verbal roots, and Cappeller homographs that must NEVER serve as compound pieces
+const COMPOUND_BANNED_INTERNAL_STEMS = new Set([
+  'aka', 'iya', 'ibhya', 'vika', 'reva', 'śrāva', 'maha', 'dāra', 'sala', 'īti', 'ala',
+  'pad', 'kam', 'arh', 'vata', 'taṭ', 'vidh', 'rap', 'lam', 'tṛp', 'ura', 'svap', 'parava',
+  'īra', 'anā', 'aga', 'amina', 'raja', 'sahas', 'raṇa', 'vid', 'yaka', 'dva', 'iḍa',
+  'bhyas', 'āya', 'can', 'kal', 'cur', 'man', 'grah', 'bhañj', 'tāṃ', 'avi', 'bha', 'gha',
+  'ina', 'asu', 'oḍa', 'proti', 'pratha', 'ruma', 'sarpi', 'kela', 'tva', 'pāṇa', 'cha',
+  'styā', 'atas', 'rudh', 'irā',
+]);
+
+// Canonical Sanskrit upasarga / Bahuvrīhi prefixes inside compounds (so `saśrāvaka` -> `具声闻`, `suyodhana` -> `善妙作战`)
+const COMPOUND_PREFIX_GLOSSES: Record<string, [string, string]> = {
+  sa: ['具', 'with'],
+  su: ['善妙', 'auspicious'],
+  vi: ['极', 'thoroughly'],
+  pra: ['胜', 'supreme'],
+  ni: ['深', 'deeply'],
+  ku: ['恶', 'ill'],
+  dur: ['恶', 'ill'],
+  'duḥ': ['恶', 'ill'],
+  'duṣ': ['恶', 'ill'],
+};
+
 interface CompoundPiece {
   stem: string;
   meaningZh: string;
   meaningEn: string;
   grammar?: string;
+  penalty?: number;
 }
 
 /**
@@ -1584,14 +2260,26 @@ function headGlossEn(rawEn: string): string {
   return firstTopLevelSegment(stripped, ',;/');
 }
 
+function isBannedCompoundStem(key: string, tuple: LexiconTuple): boolean {
+  if (COMPOUND_BANNED_INTERNAL_STEMS.has(key)) return true;
+  const pos = tuple[2] || '';
+  if (key.length <= 4 && /\b(?:VERB|Root)\b/i.test(pos)) return true;
+  return false;
+}
+
 function matchFinalSegment(seg: string): CompoundPiece | null {
   if (seg.length < 2) return null;
+  if (COMPOUND_BANNED_INTERNAL_STEMS.has(seg)) return null;
   if (seg.length === 2 && !ALLOWED_SHORT_PREFIX_STEMS.has(seg)) {
     const exact2 = unifiedLexiconMap.get(seg);
     if (!exact2 || !SUPPLEMENTAL_DHARANI_LEXICON[seg]) return null;
   }
   const direct = lookupStemVariants(seg);
-  if (direct && (seg.length > 3 || direct.tuple[2] || SUPPLEMENTAL_DHARANI_LEXICON[seg])) {
+  if (
+    direct &&
+    !isBannedCompoundStem(direct.key, direct.tuple) &&
+    (seg.length > 3 || direct.tuple[2] || SUPPLEMENTAL_DHARANI_LEXICON[seg])
+  ) {
     return {
       stem: direct.key,
       meaningZh: headGlossZh(direct.tuple[0]),
@@ -1600,7 +2288,7 @@ function matchFinalSegment(seg: string): CompoundPiece | null {
     };
   }
   const infl = analyzeInflectedSingleStemSimple(seg);
-  if (infl) {
+  if (infl && !COMPOUND_BANNED_INTERNAL_STEMS.has(infl.stem)) {
     return {
       stem: infl.stem,
       meaningZh: headGlossZh(infl.meaningZh),
@@ -1608,7 +2296,7 @@ function matchFinalSegment(seg: string): CompoundPiece | null {
       grammar: infl.grammar,
     };
   }
-  if (direct) {
+  if (direct && !isBannedCompoundStem(direct.key, direct.tuple)) {
     return {
       stem: direct.key,
       meaningZh: headGlossZh(direct.tuple[0]),
@@ -1619,23 +2307,35 @@ function matchFinalSegment(seg: string): CompoundPiece | null {
   return null;
 }
 
-function matchInternalStem(seg: string): CompoundPiece | null {
+function matchInternalStem(seg: string, isInitial = false): CompoundPiece | null {
   if (seg.length < 2) return null;
-  if (seg.length === 2 && !ALLOWED_SHORT_PREFIX_STEMS.has(seg)) return null;
-  // Never append 'a' to a consonant-truncated segment (an a-stem keeps its -a before consonants and only coalesces in Sandhi rules!)
-  const candidates = [seg];
-  if (!'aāiīuūṛṝeo'.includes(seg[seg.length - 1]) && seg.length >= 3) {
-    candidates.push(seg + 'as', seg + 'at', seg + 'an');
+  if (COMPOUND_BANNED_INTERNAL_STEMS.has(seg)) return null;
+  if (isInitial && COMPOUND_PREFIX_GLOSSES[seg]) {
+    const [pZh, pEn] = COMPOUND_PREFIX_GLOSSES[seg];
+    return { stem: seg, meaningZh: pZh, meaningEn: pEn };
   }
-  for (const c of candidates) {
-    // Disallow blind trailing-r stripping in internal stems so `-prabha-rāja` never steals `r` from `rāja`!
-    const hit = lookupStemVariants(c, false);
-    if (hit) {
-      return {
-        stem: hit.key,
-        meaningZh: headGlossZh(hit.tuple[0]),
-        meaningEn: headGlossEn(hit.tuple[1] || ''),
-      };
+  if (seg.length === 2 && !ALLOWED_SHORT_PREFIX_STEMS.has(seg)) return null;
+  // Direct lookup first: disallow trailing-r stripping AND disallow blind `-o -> -a` (which drops `u-` in `vajrodāra`!)
+  const directHit = lookupStemVariants(seg, false, false);
+  if (directHit && !isBannedCompoundStem(directHit.key, directHit.tuple)) {
+    return {
+      stem: directHit.key,
+      meaningZh: headGlossZh(directHit.tuple[0]),
+      meaningEn: headGlossEn(directHit.tuple[1] || ''),
+    };
+  }
+  // Penalized consonant-stem fallback (`+as/+at/+an`) so `para-vidyā` never becomes `paras + avidyā`
+  if (!'aāiīuūṛṝeo'.includes(seg[seg.length - 1]) && seg.length >= 4) {
+    for (const c of [seg + 'as', seg + 'at', seg + 'an']) {
+      const hit = lookupStemVariants(c, false, false);
+      if (hit && !isBannedCompoundStem(hit.key, hit.tuple)) {
+        return {
+          stem: hit.key,
+          meaningZh: headGlossZh(hit.tuple[0]),
+          meaningEn: headGlossEn(hit.tuple[1] || ''),
+          penalty: 4.5,
+        };
+      }
     }
   }
   return null;
@@ -1691,15 +2391,16 @@ export function decomposeSanskritCompound(norm: string): SanskritWordAnalysis | 
       const realSpan = consumedInNorm - idx;
 
       const edges: Edge[] = [];
+      const isInitial = idx === 0 && vPrefix === '';
 
       // 1. Direct boundary without vowel coalescence
-      const directLeft = matchInternalStem(rawLeft);
+      const directLeft = matchInternalStem(rawLeft, isInitial);
       if (directLeft) {
         edges.push({
           nextIdx: consumedInNorm,
           virtualPrefixForNext: '',
           piece: directLeft,
-          score: Math.pow(realSpan, 2.1) + 1.5,
+          score: Math.pow(realSpan, 2.1) + 1.5 - (directLeft.penalty || 0),
         });
       }
 
@@ -1709,14 +2410,14 @@ export function decomposeSanskritCompound(norm: string): SanskritWordAnalysis | 
       if (stemBase.length >= 2) {
         if (lastCh === 'ā') {
           for (const lEnd of ['a', 'ā']) {
-            const pLeft = matchInternalStem(stemBase + lEnd);
+            const pLeft = matchInternalStem(stemBase + lEnd, isInitial);
             if (pLeft) {
               for (const rStart of ['ā', 'a']) {
                 edges.push({
                   nextIdx: consumedInNorm,
                   virtualPrefixForNext: rStart,
                   piece: pLeft,
-                  score: Math.pow(realSpan, 2.08),
+                  score: Math.pow(realSpan, 2.08) - (pLeft.penalty || 0),
                 });
               }
               break;
@@ -1724,61 +2425,61 @@ export function decomposeSanskritCompound(norm: string): SanskritWordAnalysis | 
           }
         } else if (lastCh === 'e') {
           for (const lEnd of ['a', 'ā']) {
-            const pLeft = matchInternalStem(stemBase + lEnd);
+            const pLeft = matchInternalStem(stemBase + lEnd, isInitial);
             if (pLeft) {
               for (const rStart of ['ī', 'i']) {
                 edges.push({
                   nextIdx: consumedInNorm,
                   virtualPrefixForNext: rStart,
                   piece: pLeft,
-                  score: Math.pow(realSpan, 2.08),
+                  score: Math.pow(realSpan, 2.08) - (pLeft.penalty || 0),
                 });
               }
               break;
             }
           }
         } else if (lastCh === 'o') {
-          const pAs = matchInternalStem(stemBase + 'as') || matchInternalStem(stemBase + 'aḥ');
+          const pAs = matchInternalStem(stemBase + 'as', isInitial) || matchInternalStem(stemBase + 'aḥ', isInitial);
           if (pAs) {
             edges.push({
               nextIdx: consumedInNorm,
               virtualPrefixForNext: '',
               piece: pAs,
-              score: Math.pow(realSpan, 2.1) + 1.0,
+              score: Math.pow(realSpan, 2.1) + 1.0 - (pAs.penalty || 0),
             });
           }
           for (const lEnd of ['a', 'ā']) {
-            const pLeft = matchInternalStem(stemBase + lEnd);
+            const pLeft = matchInternalStem(stemBase + lEnd, isInitial);
             if (pLeft) {
               for (const rStart of ['u', 'ū']) {
                 edges.push({
                   nextIdx: consumedInNorm,
                   virtualPrefixForNext: rStart,
                   piece: pLeft,
-                  score: Math.pow(realSpan, 2.06),
+                  score: Math.pow(realSpan, 2.06) - (pLeft.penalty || 0),
                 });
               }
               break;
             }
           }
         } else if (lastCh === 'ī') {
-          const pLeft = matchInternalStem(stemBase + 'i') || matchInternalStem(stemBase + 'ī');
+          const pLeft = matchInternalStem(stemBase + 'i', isInitial) || matchInternalStem(stemBase + 'ī', isInitial);
           if (pLeft) {
             edges.push({
               nextIdx: consumedInNorm,
               virtualPrefixForNext: 'i',
               piece: pLeft,
-              score: Math.pow(realSpan, 2.05),
+              score: Math.pow(realSpan, 2.05) - (pLeft.penalty || 0),
             });
           }
         } else if (lastCh === 'ū') {
-          const pLeft = matchInternalStem(stemBase + 'u') || matchInternalStem(stemBase + 'ū');
+          const pLeft = matchInternalStem(stemBase + 'u', isInitial) || matchInternalStem(stemBase + 'ū', isInitial);
           if (pLeft) {
             edges.push({
               nextIdx: consumedInNorm,
               virtualPrefixForNext: 'u',
               piece: pLeft,
-              score: Math.pow(realSpan, 2.05),
+              score: Math.pow(realSpan, 2.05) - (pLeft.penalty || 0),
             });
           }
         }
@@ -1786,13 +2487,13 @@ export function decomposeSanskritCompound(norm: string): SanskritWordAnalysis | 
 
       // 3. Consonant Sandhi: `cch` -> left + `ch` (e.g., vidyācchedanī -> vidyā + chedanī)
       if (rawLeft.endsWith('c') && norm.slice(consumedInNorm).startsWith('ch')) {
-        const pLeft = matchInternalStem(rawLeft.slice(0, -1));
+        const pLeft = matchInternalStem(rawLeft.slice(0, -1), isInitial);
         if (pLeft) {
           edges.push({
             nextIdx: consumedInNorm,
             virtualPrefixForNext: '',
             piece: pLeft,
-            score: Math.pow(realSpan, 2.08),
+            score: Math.pow(realSpan, 2.08) - (pLeft.penalty || 0),
           });
         }
       }
@@ -1814,6 +2515,8 @@ export function decomposeSanskritCompound(norm: string): SanskritWordAnalysis | 
 
   const res = solve(0, '', 0);
   if (!res || res.pieces.length < 2) return null;
+  // Reject over-fragmented low-confidence splits dominated by tiny 2-3 char chunks
+  if (res.pieces.length >= 4 && norm.length / res.pieces.length < 3.6) return null;
 
   const stems = res.pieces.map((p) => p.stem);
   const zhParts = res.pieces.map((p) => p.meaningZh);
@@ -1928,24 +2631,30 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
     };
   }
 
-  // Case B: Multi-syllable Mantra-Pada — extract embedded Dhātu roots + Akṣara-mukha synthesis
+  // Case B: Multi-syllable Mantra-Pada — extract embedded Dhātu roots (only at onset boundaries with >=45% coverage!) + Akṣara-mukha synthesis
   const matchedRootsZh: string[] = [];
   const matchedRootsEn: string[] = [];
   const matchedStems: string[] = [];
+  let matchedChars = 0;
 
   let cursor = 0;
   while (cursor < norm.length && matchedRootsZh.length < 3) {
     let found = false;
-    for (const [dhatu, dzh, den] of SANSKRIT_DHATU_MORPHEMES) {
-      if (norm.startsWith(dhatu, cursor)) {
-        if (!matchedRootsZh.includes(dzh)) {
-          matchedRootsZh.push(dzh);
-          matchedRootsEn.push(den);
-          matchedStems.push(`√${dhatu}`);
+    const prevCh = cursor > 0 ? norm[cursor - 1] : '';
+    const atOnsetBoundary = cursor === 0 || 'aāiīuūṛṝḷḹeoṃḥ'.includes(prevCh);
+    if (atOnsetBoundary) {
+      for (const [dhatu, dzh, den] of SANSKRIT_DHATU_MORPHEMES) {
+        if (norm.startsWith(dhatu, cursor)) {
+          if (!matchedRootsZh.includes(dzh)) {
+            matchedRootsZh.push(dzh);
+            matchedRootsEn.push(den);
+            matchedStems.push(`√${dhatu}`);
+          }
+          matchedChars += dhatu.length;
+          cursor += dhatu.length;
+          found = true;
+          break;
         }
-        cursor += dhatu.length;
-        found = true;
-        break;
       }
     }
     if (!found) cursor++;
@@ -1976,7 +2685,7 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
     endingRoleZh = '（威神力用）';
     endingRoleEn = ' (by spiritual power)';
     grammarTag = 'Mantra Inst. · 真言具格句';
-  } else if (/(?:e|i)$/.test(norm)) {
+  } else if (/(?:e|i)$/.test(norm) && !/(?:mi|nti|ṃti|ati|iti)$/.test(norm)) {
     endingRoleZh = '（呼请加持）';
     endingRoleEn = ' (vocative invocation)';
     grammarTag = 'Mantra Voc. · 真言呼请句';
@@ -1986,7 +2695,7 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
     grammarTag = 'Mantra Impv. · 真言警策句';
   }
 
-  if (matchedRootsZh.length > 0) {
+  if (matchedRootsZh.length > 0 && matchedChars >= Math.ceil(norm.length * 0.45)) {
     const combinedZh = `${matchedRootsZh.join('·')}${endingRoleZh}`;
     const combinedEn = matchedRootsEn.join(', ') + endingRoleEn;
     return {
@@ -2084,14 +2793,19 @@ function analyzeSanskritWordInternal(surface: string, norm: string): SanskritWor
     };
   }
 
-  // 4. Pāṇinian Inflectional Stemmer
-  const inflected = analyzeInflectedSingleStem(norm);
+  // 4. Pāṇinian Inflectional Stemmer (try both raw form and homorganic-nasal normalized form)
+  const nasalExpanded = norm.includes('ṃ') ? expandHomorganicNasals(norm) : norm;
+  const inflected =
+    analyzeInflectedSingleStem(norm) ||
+    (nasalExpanded !== norm ? analyzeInflectedSingleStem(nasalExpanded) : null);
   if (inflected) {
     return { ...inflected, surface };
   }
 
   // 5. Dynamic-Programming Samāsa & Sandhi Compound Decomposer
-  const compound = decomposeSanskritCompound(norm);
+  const compound =
+    decomposeSanskritCompound(norm) ||
+    (nasalExpanded !== norm ? decomposeSanskritCompound(nasalExpanded) : null);
   if (compound) {
     return { ...compound, surface };
   }
@@ -2252,6 +2966,12 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
     /^(?:namo|namaḥ|namas|nama)$/.test(grouped[0].analysis.normalized) &&
     !grouped.some((g) => g.analysis.normalized === 'oṃ' || g.analysis.normalized === 'svāhā' || g.analysis.normalized === 'tadyathā')
   ) {
+    if (grouped.length === 2 && grouped[1].analysis.normalized === 'stute') {
+      return {
+        meaningZh: '归命敬礼于汝！',
+        meaningEn: 'Homage be to Thee!',
+      };
+    }
     const targetsZh: string[] = [];
     const targetsEn: string[] = [];
     for (let i = 1; i < grouped.length; i++) {
@@ -2268,6 +2988,7 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
         .replace(/^诸(?=一切)/, '')
         .replace(/^向诸/, '一切')
         .replace(/^向/, '')
+        .replace(/致敬$/, '')
         .replace(/之$/, '');
       const cleanTargetEn = conciseGlossEn(g.analysis.meaningEn, g.analysis.surface)
         .replace(/^(?:to\/for|to\/from|to all|to|of all|of)\s+/i, '')
@@ -2325,6 +3046,82 @@ function translateSingleClause(rawClause: string): VerseSemanticTranslation {
         enOut.push('homage to');
       }
       continue;
+    }
+
+    // Coalesce `sarva` + Dat.Pl. (`sarva devebhyaḥ` -> `向一切诸天人…`)
+    if (n === 'sarva' && count === 1 && nextItem) {
+      const nextZhRaw = conciseGlossZh(nextItem.analysis.meaningZh);
+      const nextEnRaw = conciseGlossEn(nextItem.analysis.meaningEn, nextItem.analysis.surface);
+      if (/^向诸/.test(nextZhRaw)) {
+        zhOut.push(nextZhRaw.replace(/^向诸/, '向一切诸'));
+        enOut.push(/^to\s+all\b/i.test(nextEnRaw) ? nextEnRaw : nextEnRaw.replace(/^to\s+/i, 'to all '));
+        i++;
+        continue;
+      }
+    }
+
+    // Canonical Sitātapatrā / Ayurvedic 2-token idioms
+    if (nextItem && count === 1 && nextItem.count === 1) {
+      const nn = nextItem.analysis.normalized;
+      if (n === 'gala' && (nn === 'grahaṃ' || nn === 'graham')) {
+        zhOut.push('喉痹（咽喉肿塞症）');
+        enOut.push('throat constriction, laryngitis (galagraha)');
+        i++;
+        continue;
+      }
+      if (n === 'sanni' && nn === 'patika') {
+        zhOut.push('三合热病（风胆痰并发热病）');
+        enOut.push('fever from combined three humors (sānnipātika)');
+        i++;
+        continue;
+      }
+      if ((n === 'pāra' || n === 'para') && (nn === 'vidyā' || nn === 'vidya')) {
+        zhOut.push('他方恶咒（明术）');
+        enOut.push('hostile spells (paravidyā)');
+        i++;
+        continue;
+      }
+      if (n === 'rāja' && nn === 'daṇḍa') {
+        zhOut.push('王法刑罚');
+        enOut.push('royal punishment, legal penalty');
+        i++;
+        continue;
+      }
+      if (n === 'viṣa' && nn === 'yoga') {
+        zhOut.push('毒药方术（诸毒和合）');
+        enOut.push('poisoning, toxic concoctions (viṣayoga)');
+        i++;
+        continue;
+      }
+      if ((nn === 'hāra' || nn === 'hārā') && /^(?:garbhā|rudhirā|vasā|marjā|jātā|jīvitā|mālyā|puṣpā|phalā|sasya)$/.test(n)) {
+        const haraMap: Record<string, [string, string]> = {
+          'garbhā': ['食胎鬼（啖胎精气鬼神）', 'fetus-devouring spirit (garbhāhāra)'],
+          'rudhirā': ['饮血鬼（啖血精气鬼神）', 'blood-drinking spirit (rudhirāhāra)'],
+          'vasā': ['食脂膏鬼（啖膏精气鬼神）', 'fat-devouring spirit (vasāhāra)'],
+          'marjā': ['食骨髓鬼（啖髓精气鬼神）', 'marrow-devouring spirit (majjāhāra)'],
+          'jātā': ['食初生儿鬼（啖生精气鬼神）', 'newborn-devouring spirit (jātāhāra)'],
+          'jīvitā': ['夺寿命鬼（夺命精气鬼神）', 'life-stealing spirit (jīvitāhāra)'],
+          'mālyā': ['食花鬘鬼（啖鬘精气鬼神）', 'garland-devouring spirit (mālyāhāra)'],
+          'puṣpā': ['食妙华鬼（啖华精气鬼神）', 'flower-devouring spirit (puṣpāhāra)'],
+          'phalā': ['食果鬼（啖果精气鬼神）', 'fruit-devouring spirit (phalāhāra)'],
+          sasya: ['食五谷鬼（啖谷精气鬼神）', 'grain-devouring spirit (sasyāhāra)'],
+        };
+        const pair = haraMap[n];
+        if (pair) {
+          zhOut.push(pair[0]);
+          enOut.push(pair[1]);
+          i++;
+          continue;
+        }
+      }
+      if (nn === 'nāṃca') {
+        const stemZh = conciseGlossZh(a.meaningZh);
+        const stemEn = conciseGlossEn(a.meaningEn, a.surface);
+        zhOut.push(`以及${stemZh}之`);
+        enOut.push(`and of ${stemEn}`);
+        i++;
+        continue;
+      }
     }
 
     // Instrumental + `paṭu` idiom (`suśrutena paṭu`, `tena paṭu`, `vijñānena paṭu`)

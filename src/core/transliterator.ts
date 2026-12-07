@@ -284,7 +284,11 @@ export function slp1ToSiddhamUnicode(slp: string): string {
 }
 
 export function iastToSiddhamUnicode(iast: string): string {
-  return slp1ToSiddhamUnicode(inputToSlp1(iast, 'strict'));
+  const canonical = (iast || '').replace(
+    /(^|[\s|/.,;!—–\-(\[:"'‘“])om(?=[\s|/.,;!—–\-)\]:"'’”]|$)/gi,
+    '$1oṃ'
+  );
+  return slp1ToSiddhamUnicode(inputToSlp1(canonical, 'strict'));
 }
 
 export function siddhamUnicodeToSlp1(siddhamText: string): string {
@@ -293,12 +297,16 @@ export function siddhamUnicodeToSlp1(siddhamText: string): string {
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
     const cp = ch.codePointAt(0) ?? 0;
+    if (cp === 0x115c4 || cp === 0x115c5) {
+      out += ' ';
+      continue;
+    }
     // Skip Siddhaṃ Nukta (U+115C0), Siddham auspicious opening sign (U+115C1 𑗁),
-    // section/repetition marks (U+115C4..U+115D7), and stray Virāma (U+115BF)
+    // section/repetition marks (U+115C6..U+115D7), and stray Virāma (U+115BF)
     if (
       cp === 0x115c0 ||
       cp === 0x115c1 ||
-      (cp >= 0x115c4 && cp <= 0x115d7) ||
+      (cp >= 0x115c6 && cp <= 0x115d7) ||
       cp === 0x115bf
     ) {
       continue;
@@ -411,9 +419,10 @@ export function resolveSlp1OrIastToSlp1(raw: string): string {
       const hasSlp1Exclusive = /[fFxXwWqQz~]/.test(tok) || /[A-Z]/.test(tok.slice(1));
       const isSlp1NasalCluster = /^(?:N[kg]|Y[cj]|R[wqtdn])/.test(tok);
       if (
-        !hasSlp1Exclusive &&
-        !isSlp1NasalCluster &&
-        /^[A-Z][a-z]{2,}$/.test(tok)
+        (!hasSlp1Exclusive &&
+          !isSlp1NasalCluster &&
+          /^[A-Z][a-z]{2,}$/.test(tok)) ||
+        /^[A-Z]{4,}$/.test(tok)
       ) {
         return iastToSlp1(tok, 'smart');
       }
@@ -470,8 +479,16 @@ export function slp1ToDevanagari(slp: string): string {
   for (let i = 0; i < slp.length; i++) {
     const prev = i === 0 ? '' : slp[i - 1];
     const afterOm = slp[i + 2];
-    const prevIsLetter = Boolean(SLP1_CONS_TO_DEVA[prev] || SLP1_VOWEL_TO_DEVA[prev]);
-    const nextIsLetter = Boolean(SLP1_CONS_TO_DEVA[afterOm] || SLP1_VOWEL_TO_DEVA[afterOm]);
+    const prevIsLetter = Boolean(
+      SLP1_CONS_TO_DEVA[prev] || SLP1_VOWEL_TO_DEVA[prev] || prev === 'M' || prev === 'H' || prev === '~'
+    );
+    const nextIsLetter = Boolean(
+      SLP1_CONS_TO_DEVA[afterOm] ||
+        SLP1_VOWEL_TO_DEVA[afterOm] ||
+        afterOm === 'M' ||
+        afterOm === 'H' ||
+        afterOm === '~'
+    );
     const pair = slp.slice(i, i + 2);
     if ((pair === 'oM' || pair === 'o~') && !prevIsLetter && !nextIsLetter) {
       out += 'ॐ';
@@ -654,7 +671,7 @@ export function ewtsToIast(ewtsText: string): string {
  * ========================================================================== */
 
 function appendSlpIpaNasal(out: string): string {
-  if (!out) return '\u0303';
+  if (!out || /[\s|‖]$/.test(out)) return `${out}ɐ\u0303`;
   if (out.endsWith('ː')) {
     return `${out.slice(0, -1)}\u0303ː`;
   }
@@ -697,14 +714,16 @@ export function slp1ToIpa(slp: string): string {
     } else if (ch === "'") {
       // Avagraha marks silent elision of initial 'a' after e/o (e/o already emit 'eː'/'oː')
       continue;
-    } else if (ch === '|' && next === '|') {
+    } else if ((ch === '|' && next === '|') || (ch === '/' && next === '/')) {
       out += '‖';
       i++;
+    } else if (ch === '/') {
+      out += '|';
     } else {
       out += ch;
     }
   }
-  return out;
+  return out.replace(/\s+/g, ' ').trim();
 }
 
 export function iastToIpa(iast: string): string {

@@ -311,14 +311,22 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(bhrumPara!.cbetaIastLine).toContain('bhrūṃ');
     expect(bhrumPara!.cbetaIastLine).toContain('na maḥ');
 
-    // On DB1 F28n1071_pF28p0003a0201 (輪王佛頂一字陁羅尼), Siddhaṃ & Classical Chinese are 原典原载,
-    // while Latin IAST honestly displays 悉昙字表转写 (derived-reference) instead of stone-carved 原典原载!
+    // On DB1 F28n1071_pF28p0003a0201 (輪王佛頂一字陁羅尼), v1 (`namaḥ samantabuddhānāṃ`) transparently marks
+    // its 1 stone `<note>引</note>` variant (`#SD-D9F9 ddha` -> `ddhā`) as mixed/原刻异文 while v2 (`bhrūṃ`)
+    // is pure db-original, and Latin IAST honestly displays 悉昙字表转写/原刻字表+林氏法拟构!
+    // Meanwhile 100%-verbatim stone entry F28n1071_pF28p0099a1501 satisfies hasEntryCompleteOriginalSanskrit === true.
     const fs003 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0003a0201')!;
     expect(fs003).toBeDefined();
-    expect(hasEntryCompleteOriginalSanskrit(fs003)).toBe(true);
+    expect(fs003.verses[0].iast).toBe('namaḥ samantabuddhānāṃ');
+    expect(fs003.verses[0].tangNoteZh).toContain('原刻异文');
+    expect(fs003.verses[1].fieldSources?.siddham).toBe('db-original');
+
+    const fs099 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0099a1501')!;
+    expect(fs099).toBeDefined();
+    expect(hasEntryCompleteOriginalSanskrit(fs099)).toBe(true);
     const summaryHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
-        entry: fs003,
+        entry: fs099,
         config: DEFAULT_SCRIPT_CFG,
         onToggleBracketIast: () => {},
       })
@@ -360,7 +368,7 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(fs0036.verses[5].iast).toBe('bhaiṣajye bhaiṣajye');
     const fs0102 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0102a0601')!;
     expect(fs0102.verses[5].iast).toBe('namaḥ sarvabhavasamudra śoṣaṇa karāya');
-    expect(fs0102.verses[8].iast).toBe('namaḥ sarva bandhana chedana karāya');
+    expect(fs0102.verses[8].iast).toBe('namaḥ sarva bandhana cchedana karāya');
     const fs0248 = BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0248b1801')!;
     expect(fs0248.verses[2].iast).toBe('pṛthivyai');
     const fsProse = BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('pF28p0245a0401'));

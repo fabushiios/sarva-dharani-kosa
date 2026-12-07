@@ -45,13 +45,25 @@ describe('CBETA 部類、陀羅尼梵文/梵音嚴格區分與純古文零反推
     expect(hasEntryCompleteOriginalSanskrit(prthiviEntry!)).toBe(false);
     expect(classifyDharaniEntryKind(prthiviEntry!)).toBe('dharani-phonetic');
 
-    const roll1Complete = TWELVE_DATABASES_ADAPTED_DHARANIS.find((e) =>
+    // 100%-verbatim stone <cb:tt> Fangshan entry (0 stone variants) classifies as complete original Sanskrit
+    const pureComplete = TWELVE_DATABASES_ADAPTED_DHARANIS.find((e) =>
+      e.id.includes('pF28p0099a1501')
+    );
+    expect(pureComplete).toBeDefined();
+    expect(hasEntryCompleteOriginalSanskrit(pureComplete!)).toBe(true);
+    expect(isClassicalChineseOnlyEntry(pureComplete!)).toBe(false);
+    expect(classifyDharaniEntryKind(pureComplete!)).toBe('dharani-sanskrit');
+
+    // pF28p0003a0201 carries 100% <cb:tt> glyphs where v1 (`namaḥ samantabuddhānāṃ`) restores <note>引</note>
+    // on `#SD-D9F9 ddha` -> `ddhā`, so strict verbatim provenance honestly marks v1 mixed (原刻异文) & v2 db-original
+    const roll1Emended = TWELVE_DATABASES_ADAPTED_DHARANIS.find((e) =>
       e.id.includes('pF28p0003a0201')
     );
-    expect(roll1Complete).toBeDefined();
-    expect(hasEntryCompleteOriginalSanskrit(roll1Complete!)).toBe(true);
-    expect(isClassicalChineseOnlyEntry(roll1Complete!)).toBe(false);
-    expect(classifyDharaniEntryKind(roll1Complete!)).toBe('dharani-sanskrit');
+    expect(roll1Emended).toBeDefined();
+    expect(roll1Emended!.verses[0].iast).toBe('namaḥ samantabuddhānāṃ');
+    expect(roll1Emended!.verses[0].fieldSources?.siddham).toBe('mixed');
+    expect(roll1Emended!.verses[0].tangNoteZh).toContain('原刻异文');
+    expect(roll1Emended!.verses[1].fieldSources?.siddham).toBe('db-original');
 
     const summaryHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {

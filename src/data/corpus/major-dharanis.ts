@@ -105,15 +105,15 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       ),
       makeVerse(
         2,
-        '二段・青頸觀音本尊禮讚（T20n1060 節錄）(Nīlakaṇṭha Invocation)',
-        'oṃ sarvarabhaye sudhanadasya namaskṛtvā imaṃ āryāvalokiteśvara-stavaṃ nīlakaṇṭha-nāma-hṛdayaṃ vartayiṣyāmi |',
+        '二段・青頸觀音本尊禮讚（T20n1060 參校不空本節錄）(Nīlakaṇṭha Invocation)',
+        'oṃ sarva-bhayeṣu trāṇa-karāya tasmai namaskṛtvā imam āryāvalokiteśvara-stavaṃ nīlakaṇṭha-nāma-hṛdayam āvartayiṣyāmi |',
         '唵。薩皤囉罰曳。數怛那怛寫。南無悉吉慄埵伊蒙阿唎耶。婆盧吉帝室佛囉楞馱婆。南無那囉謹墀。',
-        '唵！於一切怖畏中善施安樂者，我頂禮彼已，今當宣說聖觀自在禮讚名曰青頸大悲心咒！（註：此處為核心節錄，銜接下段根本咒心）',
-        'Oṃ! Having bowed to Him who grants safety in all fears, I shall now recite this hymn of Noble Avalokiteśvara called the Blue-Necked Heart Dhāraṇī! (Core excerpt transitioning to the heart mantra.)',
+        '唵！於一切怖畏中作救護者，我頂禮彼已，今當宣說聖觀自在禮讚名曰青頸大悲心咒！（註：依 Lokesh Chandra 1988 暨不空譯本/房山石經 F27n1050 校訂 sarva-bhayeṣu trāṇa-karāya tasmai 及 āvartayiṣyāmi，對應 T20n1060 音譯「薩皤囉罰曳 數怛那怛寫」；中段 sarvārthasādhanaṃ 至 bhavamārgaviśodhakam 從略，銜接下段根本咒心）',
+        'Oṃ! Having bowed to Him who grants protection in all fears (sarva-bhayeṣu trāṇa-karāya tasmai), I shall now recite this hymn of Noble Avalokiteśvara called the Blue-Necked Heart Dhāraṇī! (Critically collated after Lokesh Chandra 1988 & Amoghavajra F27n1050.)',
         ['二合', '引'],
         [
           makeWord('oṃ', '唵', '三身無上法界體性種子字', 'Sacred Praṇava seed syllable', 'oṃ', 'Bīja'),
-          makeWord('sarvarabhaye', '薩皤囉罰曳', '於一切怖畏中（註：通行梵擬本，唐譯「薩皤囉罰曳 數怛那怛寫」對應古梵本 sarva-bhaya-trāṇa-karasya / sarva-bhayeṣu trāṇa-karasya）', 'in all fears / perils (popular reconstruction; critical parallel: sarva-bhaya-trāṇa-karasya)', 'sarva-bhaya-', 'Loc. Sg.'),
+          makeWord('sarva-bhayeṣu trāṇa-karāya tasmai', '薩皤囉罰曳數怛那怛寫', '於一切怖畏中作救護者，歸命彼尊（依 Lokesh Chandra 1988 暨不空本「薩嚩婆曳數怛囉拏迦囉野怛寫銘」校訂，對應 T20n1060 略譯「薩皤囉罰曳數怛那怛寫」）', 'to Him who grants protection in all fears (critical Lokesh Chandra / Amoghavajra reading)', 'sarva-bhaya- + trāṇa-kara- + tad-', 'Loc. Pl. + Dat. Sg.'),
           makeWord('namaskṛtvā', '南無悉吉慄埵', '頂禮已', 'having paid homage', 'namas-√kṛ-', 'Absolutive (絕對分詞)', '二合'),
           makeWord('nīlakaṇṭha', '那囉謹墀', '青頸尊（吞飲世間苦毒化成青頸）', 'the Blue-Necked One', 'nīla-kaṇṭha-', 'Voc./Stem')
         ]
@@ -121,10 +121,10 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       makeVerse(
         3,
         '三段・大悲根本咒心（伽梵達摩 T20n1060 核心節錄，Hṛdaya Mantra）',
-        'tadyathā oṃ avaloka lokātīta kālātīta ehy ehi mahābodhisattva sarva sarva mala mala mahā-mala kuru kuru karma dhuru dhuru vijayate mahāvijayate dhara dhara dharaṇī-īśvarāya cala cala mama vimala-mūrte ehy ehi śina śina ārṣaṃ pracali vaṣa vaṣaṃ praśaya hulu hulu malla hulu hulu hrīḥ sāra sāra siri siri suru suru bodhiya bodhiya bodhaya bodhaya maitreya nīlakaṇṭha dhṛṣṇina bhayamanaḥ svāhā siddhāya svāhā mahāsiddhāya svāhā siddha-yogeśvarāya svāhā nīlakaṇṭhāya svāhā |',
+        'tadyathā oṃ avaloka lokātīta kālātīta ehy ehi mahābodhisattva sarva sarva mala mala mahā-mala kuru kuru karma dhuru dhuru vijayate mahāvijayate dhara dhara dharaṇī-īśvarāya cala cala mama vimala-mūrte ehy ehi śina śina ārṣaṃ pracali viṣa viṣaṃ praṇāśaya hulu hulu malla hulu hulu hrīḥ sāra sāra siri siri suru suru bodhiya bodhiya bodhaya bodhaya maitreya nīlakaṇṭha darśanena prahlādaya manaḥ svāhā siddhāya svāhā mahāsiddhāya svāhā siddha-yogeśvarāya svāhā nīlakaṇṭhāya svāhā |',
         '怛姪他。唵。阿婆盧醯。盧迦帝。迦羅帝。夷醯唎。摩訶菩提薩埵。薩婆薩婆。摩囉摩囉。摩訶摩囉。俱盧俱盧羯蒙。度盧度盧罰闍耶帝。摩訶罰闍耶帝。陀囉陀囉。地唎尼。室佛囉耶。遮囉遮囉。摩麼罰摩囉。穆帝隸。伊醯伊醯。室那室那。阿囉嘇佛囉舍利。罰沙罰嘇。佛囉舍耶。呼嚧呼嚧摩囉。呼嚧呼嚧醯利。娑囉娑囉。悉唎悉唎。蘇嚧蘇嚧。菩提夜菩提夜。菩馱夜菩馱夜。彌帝唎夜。那囉謹墀。地利瑟尼那。波夜摩那。娑婆訶。悉陀夜。娑婆訶。摩訶悉陀夜。娑婆訶。悉陀喻藝。室皤囉耶。娑婆訶。那囉謹墀。娑婆訶。',
-        '即說咒曰：唵！觀照世間、超越世間與時劫者！善來善來，大菩薩！淨除一切塵垢，作持事業，得大尊勝，持地自在尊，離垢清淨身，摧滅諸毒與煩惱，令發菩提、令覺菩提，大慈青頸尊，堅忍無畏令心歡喜，圓滿成就，娑婆訶！（節錄至第58句，原84句通行本末段從略）',
-        'Namely: Oṃ! O Observer who transcends the world and time! Come, come, Great Bodhisattva! Perform the action, triumph, hold fast O Lord of the Earth, stainless form, quell afflictions, awaken bodhi, O benevolent Blue-Necked One, svāhā! To the accomplished one, to the Lord of Siddha-Yoga, to the Blue-Necked One, svāhā! (Core excerpt of the 84-clause T20n1060 recension.)',
+        '即說咒曰：唵！觀照世間、超越世間與時劫者！善來善來，大菩薩！淨除一切塵垢，作持事業，得大尊勝，持地自在尊，離垢清淨身，摧滅一切三毒煩惱（viṣa viṣaṃ praṇāśaya），令發菩提、令覺菩提，大慈青頸尊，願以現見慈容令心歡喜（darśanena prahlādaya manaḥ），圓滿成就，娑婆訶！向成就者、大成就者、悉地瑜伽自在尊、青頸尊，娑婆訶！（節錄至第58句；全本末段含不空本/Lokesh Chandra 校訂之 mahālakuṭa-dharāya svāhā「執大金剛棒者」等讚禮句）',
+        'Namely: Oṃ! O Observer who transcends the world and time! Come, come, Great Bodhisattva! Perform the action, triumph, hold fast O Lord of the Earth, stainless form, destroy all poisons (viṣa viṣaṃ praṇāśaya), awaken bodhi, O benevolent Blue-Necked One, gladden my mind by Thy vision (darśanena prahlādaya manaḥ), svāhā! To the accomplished one, to the Lord of Siddha-Yoga, to the Blue-Necked One, svāhā! (Core excerpt of the 84-clause T20n1060 recension.)',
         ['二合', '引', '彈舌呼'],
         [
           makeWord('tadyathā', '怛姪他', '即說咒曰、所謂', 'namely, thus', 'tad-yathā', 'Indecl.'),
@@ -133,9 +133,11 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
           makeWord('kālātīta', '迦羅帝', '超越時劫者', 'O Transcender of Time', 'kāla-atīta-', 'Voc. Sg. Masc.'),
           makeWord('ehy ehi', '伊醯伊醯', '善來、善來（召請）', 'Come, come!', 'ā-√i-', '2nd Sg. Imperative'),
           makeWord('kuru kuru karma', '俱盧俱盧羯蒙', '作持、作持事業', 'Perform, perform the action!', '√kṛ- + karman-', 'Imperative + Acc. Sg.'),
-          makeWord('dharaṇī-īśvarāya', '地唎尼室佛囉耶', '持地自在尊', 'to the Lord of the Earth', 'dharaṇī-īśvara-', 'Dat. Sg. Masc.'),
+          makeWord('dharaṇī-īśvarāya', '地唎尼室佛囉耶', '持地自在尊（析詞記為 dharaṇī-īśvarāya 以對應 T20n1060「地唎尼。室佛囉耶」句讀，合音作 dharaṇīśvarāya；不空本/Lokesh Chandra 作 dharaṇīndhareśvara）', 'to the Lord of the Earth (sandhi: dharaṇīśvarāya; Amoghavajra/Lokesh Chandra: dharaṇīndhareśvara)', 'dharaṇī-īśvara-', 'Dat. Sg. Masc.'),
+          makeWord('viṣa viṣaṃ praṇāśaya', '罰沙罰嘇佛囉舍耶', '摧滅一切煩惱諸毒（依 Lokesh Chandra 1988 校訂，對應不空本貪瞋癡三毒 vināśaya）', 'Destroy, utterly destroy all poisons!', 'viṣa- + pra-√naś- (caus.)', 'Acc. Sg. + 2nd Sg. Imperative'),
           makeWord('bodhaya bodhaya', '菩馱夜菩馱夜', '令覺悟、令開敷菩提', 'Awaken, awaken!', '√budh- (caus.)', '2nd Sg. Imperative'),
           makeWord('maitreya', '彌帝唎夜', '具大慈心者', 'O Benevolent One', 'maitreya-', 'Voc. Sg. Masc.'),
+          makeWord('darśanena prahlādaya manaḥ', '地利瑟尼那波夜摩那', '願以示現慈容令我心生歡喜（依 Lokesh Chandra 1988 校訂；不空本 F27n1050 作 kāmasya darśanaṃ prahlādaya manaḥ）', 'Gladden my mind by Thy vision!', 'darśana- + pra-√hlād- + manas-', 'Inst. Sg. + 2nd Sg. Impv. + Acc. Sg.'),
           makeWord('svāhā', '娑婆訶', '圓滿吉祥成就', 'Hail! May it be accomplished!', 'svāhā', 'Indecl. Mantra Terminus')
         ]
       )
@@ -226,13 +228,14 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       makeVerse(
         4,
         '第三會・觀音合同會（千臂大迴遮母與金剛劍橛斬咒・節錄）',
-        'bhagavan sarva-tathāgatoṣṇīṣa pratyaṅgire mahā-sahasra-bhuje sahasra-śīrṣe koṭi-sahasra-netre abhedya-jvalita-naṭanaka mahā-vajrodhara tribhuvana-maṇḍala oṃ svastir bhavatu mama | vidyāṃ chindayāmy asinā kīlayāmi vajreṇa |',
+        'bhagavan sarva-tathāgatoṣṇīṣa pratyaṅgire mahā-sahasra-bhuje sahasra-śīrṣe koṭi-sahasra-netre abhedye jvalita-ṭaṃkāri mahā-vajrodhara tribhuvana-maṇḍala oṃ svastir bhavatu mama | vidyāṃ chindayāmy asinā kīlayāmi vajreṇa |',
         '婆伽梵。薩怛他伽都瑟尼釤。波囉點闍吉唎。摩訶娑訶薩囉勃樹。娑訶薩囉室唎沙。俱知娑訶薩泥帝㘑。阿弊提視婆唎多。吒吒甖迦。摩訶跋闍嚧陀囉。帝唎菩婆那曼茶囉。烏𤙖。莎悉帝薄婆都。麼麼。毘陀耶叱陀你阿悉那。枳攞野弭嚩日禮拏。',
-        '世尊一切如來佛頂大迴遮母，千臂、千頭、百千萬億眼，不可破壞熾焰威耀，大持金剛三界曼荼羅尊！唵！願我恒得吉祥安樂！我今以智慧利劍斬斷一切惡咒（chindayāmy asinā），以金剛橛釘伏邪術（kīlayāmi vajreṇa）！',
-        'O Blessed One, Uṣṇīṣa of All Tathāgatas, Pratyaṅgirā of a thousand arms, a thousand heads, and koṭis of thousands of eyes, indestructible blazing Mahāvajrodhara, Maṇḍala of the Three Worlds: Oṃ, may well-being be mine! I sever hostile spells with the wisdom-sword (chindayāmy asinā) and pin them down with the Vajra-peg (kīlayāmi vajreṇa)!',
+        '世尊一切如來佛頂大迴遮母，千臂、千頭、百千萬億眼，不可破壞熾焰雷震（abhedye jvalita-ṭaṃkāri），大持金剛三界曼荼羅尊！唵！願我恒得吉祥安樂！我今以智慧利劍斬斷一切惡咒（chindayāmy asinā），以金剛橛釘伏邪術（kīlayāmi vajreṇa）！',
+        'O Blessed One, Uṣṇīṣa of All Tathāgatas, Pratyaṅgirā of a thousand arms, a thousand heads, and koṭis of thousands of eyes, indestructible blazing thunderbolt-sounder (abhedye jvalita-ṭaṃkāri), Mahāvajrodhara, Maṇḍala of the Three Worlds: Oṃ, may well-being be mine! I sever hostile spells with the wisdom-sword (chindayāmy asinā) and pin them down with the Vajra-peg (kīlayāmi vajreṇa)!',
         ['二合', '引'],
         [
           makeWord('bhagavan', '婆伽梵', '世尊、薄伽梵', 'O Blessed One', 'bhagavat-', 'Voc. Sg. Masc.'),
+          makeWord('abhedye jvalita-ṭaṃkāri', '阿弊提視婆唎多', '不可破壞熾焰威耀（參校 GRETIL bsu004_u.htm: abhedye jvalitaṭaṃkāri，對應 T19n0945「阿弊提視婆唎多 吒吒甖迦」）', 'O Indestructible One, Blazing Thunderbolt-Sounder (collated w/ bsu004_u.htm)', 'abhedya- + jvalita-ṭaṃkārī-', 'Voc. Sg. Fem.'),
           makeWord('tribhuvana-maṇḍala', '帝唎菩婆那曼茶囉', '三界大曼荼羅', 'Maṇḍala of the Three Worlds', 'tri-bhuvana-maṇḍala-', 'Voc./Stem'),
           makeWord('vidyāṃ chindayāmy asinā', '毘陀耶叱陀你阿悉那', '以智慧劍斬斷彼惡咒（參校 bsu004_u.htm）', 'I sever the spell with a sword', 'vidyā- + √chid- + asi-', '1st Sg. Pres. + Inst. Sg.'),
           makeWord('kīlayāmi vajreṇa', '枳攞野弭嚩日禮拏', '以金剛橛釘伏（參校 bsu004_u.htm）', 'I nail down with a vajra-peg', '√kīl- + vajra-', '1st Sg. Pres. + Inst. Sg.')
@@ -253,11 +256,11 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       ),
       makeVerse(
         6,
-        '第五會・文殊弘傳會（十二由旬結界與大佛頂根本咒心・節錄）',
+        '第五會・文殊弘傳會（十二由旬結界與大佛頂根本咒心・參校 F28n1071 節錄）',
         'dvādaśayojanābhyantareṇa dig-bandhaṃ karomi | tadyathā oṃ anale anale viśade viśade vīra vajradhare bandha bandhani vajrapāṇi phaṭ hūṃ trūṃ phaṭ svāhā |',
-        '度嚩娜舍諭惹曩毗演多隸拏。提伽槃陀。迦嚕弭。怛姪他。唵。阿那隸。毘舍提。鞞囉跋闍囉陀唎。槃陀槃陀你。跋闍囉謗尼泮。虎信都嚧甕泮。莎訶。',
-        '於十二由旬內結金剛界，一切諸惡鬼神不得侵入！即說咒心曰：唵！光明熾盛、光明熾盛，清淨無垢、清淨無垢，大勇猛持金剛者，結縛、結縛彼魔障，金剛手摧破！吽！敕嚕姆！泮！圓滿成就！',
-        'Within twelve yojanas I establish the directional boundary! Namely: Oṃ! O Fiery Radiance, O Pure Clarity, O Heroic Holder of the Vajra! Bind, bind! O Vajrapāṇi, shatter (phaṭ)! Hūṃ! Trūṃ! Phaṭ! Svāhā!',
+        '度嚩娜舍諭惹曩毗演多隸拏。提伽槃陀。迦嚕弭。怛姪他。唵。阿那隸阿那隸。毘舍提毘舍提。鞞囉跋闍囉陀唎。槃陀槃陀你。跋闍囉謗尼泮。虎信都嚧甕泮。莎訶。',
+        '於十二由旬內結金剛界，一切諸惡鬼神不得侵入！即說咒心曰：唵！光明熾盛、光明熾盛，清淨無垢、清淨無垢，大勇猛持金剛者，結縛、結縛彼魔障，金剛手摧破！吽！敕嚕姆！泮！圓滿成就！（註：前導十二由旬結界句與雙疊「阿那隸阿那隸 毘舍提毘舍提」參校唐・不空系白傘蓋本 F28n1071 / T19n0976；T19n0945 原文單作「跢姪他 唵 阿那隸 毘舍提」）',
+        'Within twelve yojanas I establish the directional boundary! Namely: Oṃ! O Fiery Radiance, O Pure Clarity, O Heroic Holder of the Vajra! Bind, bind! O Vajrapāṇi, shatter (phaṭ)! Hūṃ! Trūṃ! Phaṭ! Svāhā! (Introductory 12-yojana boundary & doubled anale/viśade collated with Tang Sitātapatrā F28n1071/T19n0976; T19n0945 reads single anale viśade.)',
         ['二合', '引', '破障音'],
         [
           makeWord('tadyathā', '怛姪他', '即說咒曰', 'namely, thus', 'tad-yathā', 'Indecl.'),
@@ -284,7 +287,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       sanskritEditionCitation:
         'Ngawang Samten & Janardan Pandey (2002), Āryatathāgatoṣṇīṣasitātapatrāparājitāmahāpratyaṅgirāparamasiddhanāmadhāraṇī',
       tangPhoneticNotes: ['二合', '三合', '引'],
-      rawExcerpt: '怛姪他唵阿那隸毘舍提鞞囉跋闍囉陀槃陀槃陀你跋闍囉謗尼泮虎信都嚧甕泮莎訶',
+      rawExcerpt: '怛姪他唵阿那隸毘舍提鞞囉跋闍囉陀唎槃陀槃陀你跋闍囉謗尼泮虎信都嚧甕泮莎訶',
       crossRefs: {
         taishoIds: ['T19n0945', 'T19n0975', 'T19n0976', 'T19n0977'],
         fangshanIds: ['F27n1048', 'F27n1063', 'F28n1071'],
@@ -335,17 +338,17 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       ),
       makeVerse(
         2,
-        '二段・甘露淨障與尊勝佛頂附誦心印（節錄接續心咒，Amṛta & Bhrūṃ Hṛdaya）',
-        'oṃ amṛte amṛtodbhave amṛtavikrānte amṛtagāmini gagana-kīrti-kare sarva-kleśa-kṣayaṃ-kari svāhā | oṃ bhrūṃ svāhā | oṃ amṛtāyur-dade svāhā |',
-        '唵。阿蜜慄帝。阿蜜慄妒納婆吠。阿蜜慄多尾訖磷帝。阿蜜慄多誐弭你。誐誐曩計慄底迦隸。薩嚩吉隸舍乞灑央迦隸。娑嚩訶。唵。勃籠。娑嚩訶。唵。阿蜜慄多欲娜泥。娑嚩訶。',
-        '唵！甘露尊、甘露所生尊、甘露神通無礙尊、甘露遍行尊、虛空廣大稱揚尊、滅盡一切煩惱尊，娑嚩訶！唵，勃籠（佛頂金輪種子），娑嚩訶！唵，施甘露無量壽尊，娑嚩訶！',
-        'Oṃ! O Ambrosia, Ambrosia-born, Ambrosia-striding, Ambrosia-going, Maker of sky-vast renown, Destroyer of all afflictions, svāhā! Oṃ bhrūṃ svāhā! Oṃ Giver of ambrosial longevity, svāhā!',
+        '二段・末段金剛堅固淨身與大印結願（T19n0974B / T19n0967 末段暨佛頂心印）',
+        'vajre vajra-garbhe vajraṃ bhavatu mama śarīraṃ sarva-sattvānāṃ ca kāya-pari-viśuddhe | sarva-gati-pariśuddhe | sarva-tathāgatāś ca me samāśvāsayantu | sarva-tathāgata-samāśvāsādhiṣṭhite budhya budhya vibudhya vibudhya bodhaya bodhaya vibodhaya vibodhaya samanta-pariśuddhe sarva-tathāgata-hṛdayādhiṣṭhānādhiṣṭhita-mahāmudre svāhā | oṃ bhrūṃ svāhā |',
+        '嚩日哩。嚩日囉蘖陛。嚩日囕。婆嚩覩麼麼舍哩囕。薩嚩薩怛嚩難左迦野跛哩尾戍第。薩嚩誐底跛哩戍第。薩嚩怛他蘖多室者銘三麼濕嚩娑演覩。薩嚩怛他蘖多三麼濕嚩娑地瑟恥帝。沒地野沒地野。尾沒地野尾沒地野。冒馱野冒馱野。尾冒馱野尾冒馱野。三滿多跛哩戍第。薩嚩怛他蘖多紇哩娜野地瑟姹曩地瑟恥多摩賀母捺隸。娑嚩賀。唵。勃籠。娑嚩賀。',
+        '金剛尊、金剛胎藏尊！願我身及一切有情之身皆成金剛堅固、究竟清淨！一切諸趣遍清淨尊！願一切如來悉皆安慰於我！一切如來安慰加持所加持者，覺悟、普遍覺悟，令開悟、令普遍開悟，普遍清淨尊，一切如來心加持所加持之大契印尊，娑嚩賀！唵，勃籠（附誦尊勝一字佛頂心印），娑嚩賀！',
+        'O Vajra, Vajra-Womb! May my body and the bodies of all sentient beings become like a vajra, completely purified! O Purifier of all destinies! May all Tathāgatas console me! Blessed by the consolation of all Tathāgatas: awaken, fully awaken, enlighten, thoroughly enlighten! O Universally Pure Great Seal empowered by the heart-blessing of all Tathāgatas, svāhā! Oṃ bhrūṃ svāhā!',
         ['二合', '三合', '引'],
         [
-          makeWord('amṛte', '阿蜜慄帝', '甘露不死尊', 'O Immortal Ambrosia', 'amṛtā-', 'Voc. Sg. Fem.', '二合'),
-          makeWord('amṛtodbhave', '阿蜜慄妒納婆吠', '甘露出生尊', 'O Ambrosia-Born One', 'amṛta-udbhavā-', 'Voc. Sg. Fem.', '二合'),
-          makeWord('gagana-kīrti-kare', '誐誐曩計慄底迦隸', '如虛空廣作法音名稱者', 'O Maker of sky-vast renown', 'gagana-kīrti-karā-', 'Voc. Sg. Fem.', '二合'),
-          makeWord('sarva-kleśa-kṣayaṃ-kari', '薩嚩吉隸舍乞灑央迦隸', '能滅盡一切煩惱者', 'O Destroyer of all kleśas', 'sarva-kleśa-kṣayaṃkarī-', 'Voc. Sg. Fem.', '二合'),
+          makeWord('vajra-garbhe', '嚩日囉蘖陛', '金剛胎藏尊', 'O Vajra-Womb', 'vajra-garbhā-', 'Voc. Sg. Fem.', '二合'),
+          makeWord('sarva-gati-pariśuddhe', '薩嚩誐底跛哩戍第', '一切六趣惡道遍清淨尊', 'O Complete Purifier of all destinies', 'sarva-gati-pariśuddhā-', 'Voc. Sg. Fem.', '二合'),
+          makeWord('samāśvāsayantu', '三麼濕嚩娑演覩', '願悉皆慰喻加持', 'May they console and reassure!', 'sam-ā-√śvas- (caus.)', '3rd Pl. Imperative', '二合'),
+          makeWord('sarva-tathāgata-hṛdayādhiṣṭhānādhiṣṭhita-mahāmudre', '薩嚩怛他蘖多紇哩娜野地瑟姹曩地瑟恥多摩賀母捺隸', '一切如來心加持所加持大契印尊', 'O Great Seal empowered by the heart-blessing of all Tathāgatas', 'sarva-tathāgata-hṛdaya-adhiṣṭhāna-adhiṣṭhita-mahāmudrā-', 'Voc. Sg. Fem.', '二合'),
           makeWord('bhrūṃ', '勃籠', '一字金輪尊勝佛頂種子字', 'Uṣṇīṣavijayā / Ekākṣara seed syllable Bhrūṃ', 'bhrūṃ', 'Bīja', '二合、引')
         ]
       )
@@ -553,7 +556,7 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
         '初段・三世如來歸命與法輪莊嚴句（初段節錄，Tryadhvika-Tathāgata Homage）',
         'namas tryadhvikānāṃ sarva-tathāgatānām | oṃ bhuvi bhavanavare vacare | caṭa caṭa culu culu | dhara dhara sarva-tathāgata-dhātu-dhare padmaṃ bhavati jaya-vare mucule smara tathāgata-dharmacakra-pravartana vajra-bodhi-maṇḍalālaṃkārālaṃkṛte sarva-tathāgatādhiṣṭhite bodhaya bodhaya bodhi bodhi budhya budhya saṃbodhani saṃbodhaya |',
         '那莫悉怛哩野地尾迦南。薩嚩怛他蘗多南。唵。部尾婆嚩娜嚩隸。嚩者𠼝。左吒左吒。祖嚕祖嚕。馱囉馱囉。薩嚩怛他蘗多馱睹馱隸。鉢納𤚥婆嚩底。惹也嚩隸。畝祖犁。娑摩囉。怛他蘗多達磨斫迦囉鉢囉嚩栗多娜。嚩日囉冒地曼拏楞迦囉楞訖慄帝。薩嚩怛他蘗多地瑟恥帝。冒馱也冒馱也。冒地冒地。沒馱沒馱。參冒馱儞參冒馱也。',
-        '歸命三世一切如來！唵！於大地勝妙宮殿中、勝妙行處，震動顯現，總持一切如來舍利法界者！蓮花開敷、最勝尊、解脫母（mucule），憶念如來轉妙法輪，金剛菩提道場嚴飾莊嚴，一切如來威神加持，令覺悟、令開敷正覺！（中段 cala cala 至 guhya-dhāraṇī-mudre 從略）',
+        '歸命三世一切如來！唵！於大地勝妙宮殿中、勝妙行處，震動顯現，總持一切如來舍利法界者！蓮花開敷、最勝尊、解脫母（mucule），憶念如來轉妙法輪，金剛菩提道場嚴飾莊嚴，一切如來威神加持，令覺悟、令開敷正覺！（中段 cala cala 至 sarva-tathāgata-hṛdaya-vajriṇi 從略，銜接下段末段）',
         'Homage to all Tathāgatas of the three times! Oṃ! In the supreme abode on earth, vacare, caṭa caṭa culu culu, dhara dhara, O Holder of the relics of all Tathāgatas! Padmaṃ bhavati jayavare mucule, remember the turning of the Dharma-wheel of the Tathāgatas, adorned with the ornaments of the vajra bodhimaṇḍa, blessed by all Tathāgatas: awaken, awaken, enlighten, enlighten! (Middle section abridged.)',
         ['二合', '三合', '引'],
         [
@@ -567,17 +570,17 @@ export const MAJOR_DHARANIS: DharaniItem[] = [
       ),
       makeVerse(
         2,
-        '末段・大印總持結願句（節錄接續末段，Mahāmudrā Siddhi）',
-        'budhya budhya siddhya siddhya bodhaya bodhaya vibodhaya vibodhaya mocaya mocaya vimocaya vimocaya śodhaya śodhaya viśodhaya viśodhaya samantān mocaya samanta-raśmi-pariśuddhe sarva-tathāgata-hṛdayādhiṣṭhānādhiṣṭhite mudre mudre mahāmudre mahā-mantra-padāni svāhā |',
-        '沒馱沒馱。悉馱悉馱。冒馱也冒馱也。尾冒馱也尾冒馱也。謨左也謨左也。尾謨左也尾謨左也。戌馱也戌馱也。尾戌馱也尾戌馱也。三曼多謨左也。三曼多囉濕彌鉢哩戌第。薩嚩怛他蘗多紇慄乃野地瑟姹娜地瑟恥帝。畝捺隸畝捺隸。摩訶畝捺隸。摩訶曼怛囉跛娜儞。娑嚩訶。',
-        '覺悟、成就、開悟、普遍開悟、解脫、究竟解脫、清淨、究竟清淨！普遍解脫一切，普放光明遍淨無垢者，一切如來心加持所加持者，印、印、大契印，大真言句義，圓滿成就，娑嚩訶！',
-        'Awaken, accomplish, enlighten, fully enlighten, liberate, fully liberate, purify, thoroughly purify! Liberate universally, O One completely pure with universal rays, blessed with the heart-blessing of all Tathāgatas! O Seal, Seal, Great Seal, Great Mantra-words, svāhā!',
+        '末段・如來秘密舍利印與寶塔莊嚴結願（T19n1022A / Toh 507 末段，Guhyadhātu-Stūpa Mudrā）',
+        'saṃbhara saṃbhara sarva-tathāgata-guhya-dhāraṇī-mudre | buddhe subuddhe | sarva-tathāgatādhiṣṭhita-dhātu-garbhe svāhā | samayādhiṣṭhite svāhā | sarva-tathāgata-hṛdaya-dhātu-mudre svāhā | supratiṣṭhita-stūpe tathāgatādhiṣṭhite huru huru hūṃ hūṃ svāhā | oṃ sarva-tathāgatoṣṇīṣa-dhātu-mudrāṇi sarva-tathāgataṃ sa-dhātu-vibhūṣitādhiṣṭhite hūṃ hūṃ svāhā |',
+        '參婆囉參婆囉。薩嚩怛他蘖多麌呬野馱囉抳畝涅犁。沒悌蘇沒悌。薩嚩怛他蘖多地瑟恥多馱覩蘖陛。娑嚩訶。參摩耶地瑟恥帝。娑嚩訶。薩嚩怛他蘖多紇哩那野馱覩畝捺𠼝。娑嚩訶。蘇鉢囉底瑟恥多薩覩閉。怛他蘖多地瑟恥帝。戶嚕戶嚕。吽吽。娑嚩訶。唵。薩嚩怛他蘖多塢瑟抳沙馱都畝捺囉尼。薩嚩怛他蘖單。娑馱都尾部使多地瑟恥帝。吽吽。娑嚩訶。',
+        '積集資糧、積集資糧，一切如來秘密總持契印尊！覺者、善覺者！一切如來加持舍利胎藏尊，娑嚩訶！三昧耶加持尊，娑嚩訶！一切如來心舍利契印尊，娑嚩訶！善安立寶塔、如來威神加持尊，疾速成就，吽、吽，娑嚩訶！唵！一切如來頂髻舍利契印，一切如來全身舍利莊嚴加持尊，吽、吽，娑嚩訶！',
+        'Accumulate, accumulate, O Seal of the Secret Dhāraṇī of All Tathāgatas! O Awakened, Well-Awakened One! O Relic-Womb blessed by all Tathāgatas, svāhā! O Blessed by the Samaya, svāhā! O Heart-Relic Seal of All Tathāgatas, svāhā! O Well-Established Stūpa blessed by the Tathāgatas, huru huru hūṃ hūṃ svāhā! Oṃ! O Uṣṇīṣa-Relic Seals of All Tathāgatas, blessed and adorned with the relics of all Tathāgatas, hūṃ hūṃ svāhā!',
         ['二合', '引'],
         [
-          makeWord('mocaya mocaya', '謨左也謨左也', '令解脫、令解脫', 'Liberate, liberate!', '√muc- (caus.)', '2nd Sg. Imperative'),
-          makeWord('viśodhaya viśodhaya', '尾戌馱也尾戌馱也', '令極清淨', 'Thoroughly purify!', 'vi-√śudh- (caus.)', '2nd Sg. Imperative'),
-          makeWord('samanta-raśmi-pariśuddhe', '三曼多囉濕彌鉢哩戌第', '普遍光明遍清淨尊', 'O One completely pure with universal light-rays', 'samanta-raśmi-pariśuddhā-', 'Voc. Sg. Fem.', '二合'),
-          makeWord('mudre mudre mahāmudre', '畝捺隸畝捺隸摩訶畝捺隸', '契印、契印、大契印尊', 'O Seal, Seal, Great Seal!', 'mudrā- / mahāmudrā-', 'Voc. Sg. Fem.', '二合')
+          makeWord('sarva-tathāgata-guhya-dhāraṇī-mudre', '薩嚩怛他蘖多麌呬野馱囉抳畝涅犁', '一切如來秘密陀羅尼契印尊', 'O Seal of the Secret Dhāraṇī of All Tathāgatas', 'sarva-tathāgata-guhya-dhāraṇī-mudrā-', 'Voc. Sg. Fem.', '二合'),
+          makeWord('dhātu-garbhe', '馱覩蘖陛', '舍利胎藏尊', 'O Relic-Womb', 'dhātu-garbhā-', 'Voc. Sg. Fem.', '二合'),
+          makeWord('supratiṣṭhita-stūpe', '蘇鉢囉底瑟恥多薩覩閉', '善安立全身舍利寶塔尊', 'O Well-Established Stūpa', 'supratiṣṭhita-stūpa-', 'Loc./Voc. Sg.', '二合'),
+          makeWord('sa-dhātu-vibhūṣitādhiṣṭhite', '娑馱都尾部使多地瑟恥帝', '具足全身舍利莊嚴加持尊', 'O One adorned and blessed with relics', 'sa-dhātu-vibhūṣita-adhiṣṭhitā-', 'Voc. Sg. Fem.', '二合')
         ]
       )
     ],

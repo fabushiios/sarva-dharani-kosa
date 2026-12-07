@@ -32,7 +32,7 @@
       "cbetaId": "T21n1200",
       "bijaIast": "hāṃ",
       "mantrasIast": [
-        "na maḥ sa maṃ ta va jrā nāṃ ca ṇḍa ma hā ro ṣa ṇa spho ṭa ya hūṃ traṭ hāṃ māṃ",
+        "na maḥ sa ma nta va jrā ṇāṃ ca ṇḍa ma hā ro ṣa ṇa spho ṭa ya hūṃ traṭ hāṃ māṃ",
         "namaḥ samantavajrānāṃ caṇḍa-mahāroṣaṇa-sphoṭaya hūṃ traṭ hāṃ māṃ"
       ],
       "sourceUrl": "https://visiblemantra.org/acala-fudo.html"
@@ -47,7 +47,7 @@
       "mantrasIast": [
         "vai ro ca na",
         "oṃ vai ro ca na hūṃ",
-        "a vi ra hūṃ kha",
+        "a vi ra hūṃ khaṃ",
         "oṃ a mo gha vai ro ca na ma hā mu drā ma ṇi pa dma jvā la pra va rta ya hūṃ"
       ],
       "sourceUrl": "https://visiblemantra.org/vairocana.html"
@@ -71,14 +71,14 @@
     {
       "id": "vm-avalokitesvara",
       "slug": "avalokitesvara",
-      "titleZh": "观世音菩萨六字大明咒与圣观音真言",
+      "titleZh": "观世音菩萨六字大明咒与阿弥陀/无量寿随诵真言",
       "deityZh": "圣观自在菩萨 (Avalokiteśvara)",
       "cbetaId": "T20n1050",
       "bijaIast": "hrīḥ",
       "mantrasIast": [
         "oṃ ma ṇi pa dme hūṃ",
         "oṃ amideva hrīḥ",
-        "oṃ amāraṇi jīvantīye svāhā",
+        "oṃ amaraṇi jīvantīye svāhā",
         "oṃ maṇipadme hūṃ"
       ],
       "sourceUrl": "https://visiblemantra.org/avalokitesvara.html"
@@ -91,7 +91,7 @@
       "cbetaId": "T20n1158",
       "bijaIast": "ha",
       "mantrasIast": [
-        "oṃ kṣi ti ga rbha bo dhi sa ttva yaḥ"
+        "oṃ kṣi ti ga rbha bo dhi sa ttvā ya"
       ],
       "sourceUrl": "https://visiblemantra.org/ksitigarbha.html"
     },
@@ -118,7 +118,7 @@
       "bijaIast": "trāḥ",
       "mantrasIast": [
         "oṃ va jra ra tna oṃ trāḥ svā hā",
-        "na mo ā kā śa ga rbha ya oṃ ā rya ka ma ri mau li svā hā"
+        "na mo ā kā śa ga rbhā ya oṃ ā rya ka ma ri mau li svā hā"
       ],
       "sourceUrl": "https://visiblemantra.org/akasagarbha.html"
     },
@@ -275,9 +275,9 @@
     {
       "id": "vm-infinite-life-dharani",
       "slug": "infinite-life-dharani",
-      "titleZh": "无量寿如来根本陀罗尼（往生咒）",
-      "deityZh": "无量寿如来 (Amitāyus)",
-      "cbetaId": "T12n0368",
+      "titleZh": "圣无量寿决定光明王如来陀罗尼（Aparimitāyus）",
+      "deityZh": "圣无量寿决定光明王如来 (Aparimitāyurjñāna / Amitāyus)",
+      "cbetaId": "T19n0937",
       "bijaIast": "hrīḥ",
       "mantrasIast": [
         "oṃ namo bhagavate aparimitāyurjñāna-suviniścita-tejorājāya tathāgatāyārhate samyaksaṃbuddhāya",
@@ -393,7 +393,7 @@
       "bijaIast": "hrīḥ",
       "mantrasIast": [
         "oṃ āḥ hūṃ va jra gu ru pa dma si ddhi hūṃ",
-        "oṃ āḥ hūṃ vajraguru pema thothrengtsal vajrasamaya jāḥ siddhiphāla hūṃ āḥ",
+        "oṃ āḥ hūṃ vajraguru pema thothrengtsal vajrasamaya jāḥ siddhiphala hūṃ āḥ",
         "gu ru padma siddhi hūṃ |"
       ],
       "sourceUrl": "https://visiblemantra.org/padmasambhava.html"

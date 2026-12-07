@@ -845,7 +845,7 @@ const VISIBLE_MANTRA_PAGES = [
   { slug: 'acala-fudo', titleZh: '不动明王真言（慈救咒 / 一字心咒）', deityZh: '不动明王 (Acala / Fudō Myōō)', cbetaId: 'T21n1200', bija: 'hāṃ' },
   { slug: 'vairocana', titleZh: '大日如来真言（胎藏界五字明 / 金刚界五字明 / 光明真言）', deityZh: '大日如来 (Mahāvairocana)', cbetaId: 'T18n0848', bija: 'a' },
   { slug: 'amitabha', titleZh: '阿弥陀佛心咒与无量寿真言', deityZh: '阿弥陀如来 (Amitābha)', cbetaId: 'T19n0930', bija: 'hrīḥ' },
-  { slug: 'avalokitesvara', titleZh: '观世音菩萨六字大明咒与圣观音真言', deityZh: '圣观自在菩萨 (Avalokiteśvara)', cbetaId: 'T20n1050', bija: 'hrīḥ' },
+  { slug: 'avalokitesvara', titleZh: '观世音菩萨六字大明咒与阿弥陀/无量寿随诵真言', deityZh: '圣观自在菩萨 (Avalokiteśvara)', cbetaId: 'T20n1050', bija: 'hrīḥ' },
   { slug: 'ksitigarbha', titleZh: '地藏菩萨真言（胎藏界与灭定业）', deityZh: '地藏菩萨 (Kṣitigarbha)', cbetaId: 'T20n1158', bija: 'ha' },
   { slug: 'manjusri', titleZh: '文殊师利菩萨五字真言', deityZh: '文殊菩萨 (Mañjuśrī)', cbetaId: 'T20n1185A', bija: 'dhīḥ' },
   { slug: 'akasagarbha', titleZh: '虚空藏菩萨求闻持真言与心咒', deityZh: '虚空藏菩萨 (Ākāśagarbha)', cbetaId: 'T20n1145', bija: 'trāḥ' },
@@ -861,7 +861,7 @@ const VISIBLE_MANTRA_PAGES = [
   { slug: 'heartsutra', titleZh: '般若波罗蜜多心经咒（悉昙梵本）', deityZh: '般若波罗蜜多心经', cbetaId: 'T08n0251', bija: 'a' },
   { slug: 'karandamudra', titleZh: '一切如来心秘密全身舍利宝箧印陀罗尼', deityZh: '宝箧印陀罗尼', cbetaId: 'T19n1022A', bija: 'oṃ' },
   { slug: 'nilakantha-dharani', titleZh: '青颈观自在菩萨大悲心陀罗尼（悉昙）', deityZh: '青颈观音 (Nīlakaṇṭha)', cbetaId: 'T20n1113B', bija: 'hrīḥ' },
-  { slug: 'infinite-life-dharani', titleZh: '无量寿如来根本陀罗尼（往生咒）', deityZh: '无量寿如来 (Amitāyus)', cbetaId: 'T12n0368', bija: 'hrīḥ' },
+  { slug: 'infinite-life-dharani', titleZh: '圣无量寿决定光明王如来陀罗尼（Aparimitāyus）', deityZh: '圣无量寿决定光明王如来 (Aparimitāyurjñāna / Amitāyus)', cbetaId: 'T19n0937', bija: 'hrīḥ' },
   { slug: 'shakyamuni', titleZh: '释迦牟尼佛心咒与真言', deityZh: '释迦牟尼佛 (Śākyamuni)', cbetaId: 'T18n0848', bija: 'bhaḥ' },
   { slug: 'aksobhya', titleZh: '阿閦如来（不动佛）真言', deityZh: '阿閦如来 (Akṣobhya)', cbetaId: 'T18n0865', bija: 'hūṃ' },
   { slug: 'ratnasambhava', titleZh: '宝生如来真言', deityZh: '宝生如来 (Ratnasaṃbhava)', cbetaId: 'T18n0865', bija: 'trāḥ' },
@@ -1360,11 +1360,27 @@ async function buildDb15ShingonVisibleMantra() {
   console.log('\n[DB #15] Building Visible Mantra (visiblemantra.org) & Complete Japanese Shingon/Tendai Mantra Cycles...');
 
   // Part A: Live scrape Visible Mantra
+  const VM_IAST_FIXUPS = [
+    ['na maḥ sa maṃ ta va jrā nāṃ', 'na maḥ sa ma nta va jrā ṇāṃ'],
+    ['a vi ra hūṃ kha', 'a vi ra hūṃ khaṃ'],
+    ['oṃ amāraṇi jīvantīye svāhā', 'oṃ amaraṇi jīvantīye svāhā'],
+    ['oṃ kṣi ti ga rbha bo dhi sa ttva yaḥ', 'oṃ kṣi ti ga rbha bo dhi sa ttvā ya'],
+    ['na mo ā kā śa ga rbha ya ', 'na mo ā kā śa ga rbhā ya '],
+    ['siddhiphāla', 'siddhiphala'],
+  ];
+  const normalizeVmMantra = (s) => {
+    let out = s;
+    for (const [from, to] of VM_IAST_FIXUPS) {
+      if (out === from) out = to;
+      else if (out.includes(from) && from !== 'a vi ra hūṃ kha') out = out.replace(from, to);
+    }
+    return out;
+  };
   const visibleMantraRecords = (
     await mapConcurrent(VISIBLE_MANTRA_PAGES, 6, async (spec) => {
       const url = `https://visiblemantra.org/${spec.slug}.html`;
       const html = await fetchCachedText(url, `visiblemantra/${spec.slug}.html`);
-      const mantras = extractVisibleMantraContent(html);
+      const mantras = extractVisibleMantraContent(html).map(normalizeVmMantra);
       if (mantras.length === 0) return null;
       return {
         id: `vm-${spec.slug}`,
