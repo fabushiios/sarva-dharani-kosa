@@ -144,6 +144,7 @@ const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: str
   { key: 'showWordGloss', label: '逐词词根解析' },
   { key: 'showIpa', label: '国际音标 IPA' },
   { key: 'hideDerivedReference', label: '仅显示数据库原有内容' },
+  { key: 'showRainbowLineGuide', label: '彩虹防串行行底色' },
 ];
 
 function truncateCodePoints(text: string, maxCp: number, withEllipsis = true): string {
@@ -913,7 +914,10 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                     <div className="reader-more-section-title">显示文字层级</div>
                     <div className="reader-more-checks-grid">
                       {SCRIPT_LAYER_CHECKS.map((item) => {
-                        const checked = Boolean(scriptConfig[item.key]);
+                        const checked =
+                          item.key === 'showRainbowLineGuide'
+                            ? scriptConfig.showRainbowLineGuide !== false
+                            : Boolean(scriptConfig[item.key]);
                         return (
                           <label key={item.key} className="reader-more-check-item">
                             <input
@@ -2042,6 +2046,12 @@ export const DharaniReader: React.FC<DharaniReaderProps> = ({
                   onScriptConfigChange({
                     ...scriptConfig,
                     hideDerivedReference: !scriptConfig.hideDerivedReference,
+                  })
+                }
+                onToggleRainbowLineGuide={() =>
+                  onScriptConfigChange({
+                    ...scriptConfig,
+                    showRainbowLineGuide: scriptConfig.showRainbowLineGuide === false,
                   })
                 }
                 sanskritLinks={chineseEntrySanskritLinks}

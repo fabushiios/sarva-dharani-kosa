@@ -16,6 +16,7 @@ import {
 import type { MantraWikiLink } from '../../core/links/mantraWikiLinkEngine';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
+import { RainbowLineGuide } from '../common/RainbowLineGuide';
 
 interface FullDharaniSummaryCardProps {
   entry: DharaniEntry;
@@ -26,6 +27,7 @@ interface FullDharaniSummaryCardProps {
   onOpenInterlinearTab?: () => void;
   onToggleBracketIast: () => void;
   onToggleHideDerivedReference?: () => void;
+  onToggleRainbowLineGuide?: () => void;
   sanskritLinks?: MantraWikiLink[];
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
 }
@@ -120,6 +122,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   onOpenInterlinearTab,
   onToggleBracketIast,
   onToggleHideDerivedReference,
+  onToggleRainbowLineGuide,
   sanskritLinks = [],
   onOpenWikiLinkEntry,
 }) => {
@@ -149,6 +152,8 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   // so every syllable is continuous and playable; toggling `hideDerivedReference` switches to strict-original mode.
   const showStrictChineseOnlyView =
     chineseOnlyEntry && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
+  const rainbowEnabled = config.showRainbowLineGuide !== false;
+  const summaryMeasureKey = `${entry.id}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}|${activeVerseIndex ?? ''}`;
   const provSummary = useMemo(() => summarizeEntryFieldProvenance(entry), [entry]);
 
   const combined = useMemo(() => {
@@ -516,6 +521,19 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                 <span>悉昙逐字对音矩阵 ({stoneTokens.length}字)</span>
               </button>
             )}
+            {onToggleRainbowLineGuide && (
+              <button
+                id="summary-toggle-rainbow-lines-btn"
+                type="button"
+                className={`btn-scholarly rainbow-guide-toggle-btn ${rainbowEnabled ? 'is-active' : ''}`}
+                aria-pressed={rainbowEnabled}
+                onClick={onToggleRainbowLineGuide}
+                title="每行自动显示不同彩虹色底纹（6色循环），防止长咒念诵时串行找错下一行"
+              >
+                <span className="rainbow-swatch-icon" aria-hidden="true" />
+                <span>彩虹防串行：{rainbowEnabled ? '开' : '关'}</span>
+              </button>
+            )}
             <button
               id="copy-all-six-summary-btn"
               type="button"
@@ -543,7 +561,12 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                     customTooltip={`【库藏原文】本条 CBETA XML-P5 原典共实载 ${stoneTokens.length} 组 <cb:tt> #SD-* 石刻悉昙梵字；未刻悉昙处不作臆造补全。`}
                   />
                 </span>
-                <div className="script-content-siddham" style={{ lineHeight: 1.85 }}>
+                <RainbowLineGuide
+                  enabled={rainbowEnabled}
+                  className="script-content-siddham"
+                  style={{ lineHeight: 1.85 }}
+                  measureKey={`strict-sid|${summaryMeasureKey}`}
+                >
                   {useNumberedStoneSiddham
                     ? renderItemSegmentedRow(visibleStrictStoneItems)
                     : siddhamOnlyLine}
@@ -559,7 +582,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
                       /{stoneTokens.length} 字）
                     </span>
                   )}
-                </div>
+                </RainbowLineGuide>
               </div>
             )}
 
@@ -618,12 +641,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>古汉语音译</span>
             <ProvenanceBadge state="db-original" field="classicalTranslitZh" compact />
           </span>
-          <div
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
             className="script-content-classical-zh"
             style={{ lineHeight: 1.9, fontSize: '1.14rem', fontWeight: 500 }}
+            measureKey={`strict-cls|${summaryMeasureKey}`}
           >
             {renderItemSegmentedRow(combined.classicalZhItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
 
         {/* Obsidian-style smart wiki-links to authentic Sanskrit dhāraṇīs in other databases */}
@@ -870,6 +895,19 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
               <span>悉昙逐字对音矩阵 ({fullViewStoneCount}字)</span>
             </button>
           )}
+          {onToggleRainbowLineGuide && (
+            <button
+              id="summary-toggle-rainbow-lines-btn"
+              type="button"
+              className={`btn-scholarly rainbow-guide-toggle-btn ${rainbowEnabled ? 'is-active' : ''}`}
+              aria-pressed={rainbowEnabled}
+              onClick={onToggleRainbowLineGuide}
+              title="每行自动显示不同彩虹色底纹（6色循环），防止长咒念诵时串行找错下一行"
+            >
+              <span className="rainbow-swatch-icon" aria-hidden="true" />
+              <span>彩虹防串行：{rainbowEnabled ? '开' : '关'}</span>
+            </button>
+          )}
           <button
             id="summary-toggle-bracket-iast-btn"
             type="button"
@@ -925,9 +963,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
               }
             />
           </span>
-          <div className="script-content-siddham" style={{ lineHeight: 1.85 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
+            className="script-content-siddham"
+            style={{ lineHeight: rainbowEnabled ? 1.94 : 1.85 }}
+            measureKey={`sid|${summaryMeasureKey}`}
+          >
             {renderSummaryFieldContent('siddham', provSummary.byField.siddham, combined.siddhamItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -937,9 +980,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>梵音拼读</span>
             <ProvenanceBadge state={provSummary.byField.modernPhoneticZh} field="modernPhoneticZh" compact />
           </span>
-          <div className="script-content-phonetic-zh" style={{ lineHeight: 1.75 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
+            className="script-content-phonetic-zh"
+            style={{ lineHeight: rainbowEnabled ? 1.9 : 1.75 }}
+            measureKey={`mod|${summaryMeasureKey}`}
+          >
             {renderSummaryFieldContent('modernPhoneticZh', provSummary.byField.modernPhoneticZh, combined.modernPhoneticItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -949,9 +997,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>天城梵文</span>
             <ProvenanceBadge state={provSummary.byField.devanagari} field="devanagari" compact />
           </span>
-          <div className="script-content-devanagari" style={{ lineHeight: 1.75 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
+            className="script-content-devanagari"
+            style={{ lineHeight: rainbowEnabled ? 1.88 : 1.75 }}
+            measureKey={`deva|${summaryMeasureKey}`}
+          >
             {renderSummaryFieldContent('devanagari', provSummary.byField.devanagari, combined.devanagariItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -981,9 +1034,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
               <ProvenanceBadge state={provSummary.byField.iast} field="iast" compact />
             )}
           </span>
-          <div className="script-content-iast" style={{ lineHeight: 1.65 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
+            className="script-content-iast"
+            style={{ lineHeight: rainbowEnabled ? 1.8 : 1.65 }}
+            measureKey={`iast|${summaryMeasureKey}`}
+          >
             {renderSummaryFieldContent('iast', provSummary.byField.iast, combined.iastItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -995,9 +1053,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>古汉语音译</span>
             <ProvenanceBadge state={provSummary.byField.classicalTranslitZh} field="classicalTranslitZh" compact />
           </span>
-          <div className="script-content-classical-zh" style={{ lineHeight: 1.75 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
+            className="script-content-classical-zh"
+            style={{ lineHeight: rainbowEnabled ? 1.88 : 1.75 }}
+            measureKey={`cls|${summaryMeasureKey}`}
+          >
             {renderSummaryFieldContent('classicalTranslitZh', provSummary.byField.classicalTranslitZh, combined.classicalZhItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -1007,11 +1070,16 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>国际音标</span>
             <ProvenanceBadge state={provSummary.byField.ipa} field="ipa" compact />
           </span>
-          <div className="script-content-ipa" style={{ lineHeight: 1.7 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
+            className="script-content-ipa"
+            style={{ lineHeight: rainbowEnabled ? 1.82 : 1.7 }}
+            measureKey={`ipa|${summaryMeasureKey}`}
+          >
             <span>/</span>
             {renderItemSegmentedRow(combined.ipaItems)}
             <span>/</span>
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -1021,12 +1089,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>汉文释义</span>
             <ProvenanceBadge state={provSummary.byField.meaningZh} field="meaningZh" compact />
           </span>
-          <div
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
             className="summary-meaning-content"
-            style={{ fontSize: '0.88rem', color: 'var(--text-primary)', lineHeight: 1.75 }}
+            style={{ fontSize: '0.88rem', color: 'var(--text-primary)', lineHeight: rainbowEnabled ? 1.85 : 1.75 }}
+            measureKey={`mzh|${summaryMeasureKey}`}
           >
             {renderItemSegmentedRow(combined.meaningZhItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -1036,12 +1106,14 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             <span>英文释义</span>
             <ProvenanceBadge state={provSummary.byField.meaningEn} field="meaningEn" compact />
           </span>
-          <div
+          <RainbowLineGuide
+            enabled={rainbowEnabled}
             className="summary-meaning-content"
-            style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.7 }}
+            style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: rainbowEnabled ? 1.8 : 1.7 }}
+            measureKey={`men|${summaryMeasureKey}`}
           >
             {renderItemSegmentedRow(combined.meaningEnItems)}
-          </div>
+          </RainbowLineGuide>
         </div>
       )}
 
@@ -1087,5 +1159,6 @@ export const FullDharaniSummaryCard = React.memo(
     prev.onOpenWikiLinkEntry === next.onOpenWikiLinkEntry &&
     Boolean(prev.onPlayVerse) === Boolean(next.onPlayVerse) &&
     Boolean(prev.onOpenInterlinearTab) === Boolean(next.onOpenInterlinearTab) &&
-    Boolean(prev.onToggleHideDerivedReference) === Boolean(next.onToggleHideDerivedReference)
+    Boolean(prev.onToggleHideDerivedReference) === Boolean(next.onToggleHideDerivedReference) &&
+    Boolean(prev.onToggleRainbowLineGuide) === Boolean(next.onToggleRainbowLineGuide)
 );

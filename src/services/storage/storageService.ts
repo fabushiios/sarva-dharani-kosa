@@ -60,6 +60,7 @@ export const DEFAULT_SCRIPT_CONFIG: ScriptVisibilityConfig = {
   showMeaningEn: true,
   showWordGloss: true,
   hideDerivedReference: false,
+  showRainbowLineGuide: true,
 };
 
 export function loadBookmarks(): Set<string> {

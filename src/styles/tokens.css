@@ -55,6 +55,21 @@
   --summary-verse-num-bg: rgba(207, 41, 41, 0.09);
   --summary-verse-num-border: rgba(207, 41, 41, 0.28);
 
+  /* 念诵彩虹防串行行底色（6 色循环：红→橙→黄→绿→蓝→紫，相邻行与隔行皆清晰区隔） */
+  --rainbow-line-0: rgba(236, 78, 104, 0.13);
+  --rainbow-line-1: rgba(246, 130, 32, 0.16);
+  --rainbow-line-2: rgba(230, 206, 16, 0.21);
+  --rainbow-line-3: rgba(38, 184, 98, 0.145);
+  --rainbow-line-4: rgba(34, 146, 236, 0.145);
+  --rainbow-line-5: rgba(146, 84, 234, 0.13);
+
+  --rainbow-edge-0: rgba(220, 62, 88, 0.74);
+  --rainbow-edge-1: rgba(228, 112, 18, 0.76);
+  --rainbow-edge-2: rgba(202, 170, 8, 0.80);
+  --rainbow-edge-3: rgba(28, 156, 80, 0.74);
+  --rainbow-edge-4: rgba(26, 126, 212, 0.74);
+  --rainbow-edge-5: rgba(128, 68, 214, 0.70);
+
   --border-subtle: #e2d6c1;
   --border-strong: #c7b394;
   --focus-ring: 0 0 0 3px rgba(158, 42, 43, 0.22);
@@ -116,6 +131,21 @@
   --summary-verse-num: #f27068;
   --summary-verse-num-bg: rgba(242, 112, 104, 0.16);
   --summary-verse-num-border: rgba(242, 112, 104, 0.36);
+
+  /* 深色写经主题：柔和宝石色 6 色彩虹防串行行底色 */
+  --rainbow-line-0: rgba(244, 72, 118, 0.17);
+  --rainbow-line-1: rgba(250, 142, 42, 0.175);
+  --rainbow-line-2: rgba(236, 208, 46, 0.175);
+  --rainbow-line-3: rgba(52, 202, 122, 0.165);
+  --rainbow-line-4: rgba(58, 164, 248, 0.17);
+  --rainbow-line-5: rgba(164, 112, 248, 0.165);
+
+  --rainbow-edge-0: rgba(246, 86, 132, 0.84);
+  --rainbow-edge-1: rgba(250, 152, 58, 0.84);
+  --rainbow-edge-2: rgba(238, 210, 62, 0.84);
+  --rainbow-edge-3: rgba(64, 210, 134, 0.80);
+  --rainbow-edge-4: rgba(76, 178, 252, 0.82);
+  --rainbow-edge-5: rgba(176, 130, 250, 0.78);
 
   --border-subtle: #332b23;
   --border-strong: #4b3f33;

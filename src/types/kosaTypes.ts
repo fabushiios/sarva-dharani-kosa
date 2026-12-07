@@ -123,6 +123,7 @@ export interface ScriptVisibilityConfig {
   showMeaningEn: boolean;
   showWordGloss: boolean;
   hideDerivedReference?: boolean; // 仅显示数据库原有内容（隐藏系统处理生成的参考层）
+  showRainbowLineGuide?: boolean; // 彩虹防串行行底色（每行不同柔和彩底，相邻行与隔行清晰区隔）
 }
 
 export type ActiveWorkspaceTab =

@@ -30,6 +30,7 @@ import {
 } from '../../core/dom/scrollUtils';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
+import { RainbowLineGuide } from '../common/RainbowLineGuide';
 
 interface VerseBlockProps {
   verse: DharaniVerse;
@@ -65,6 +66,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   // toggling `hideDerivedReference` switches cleanly to strict stone-only view.
   const showStrictChineseOnly =
     isChineseOnly && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
+  const rainbowEnabled = config.showRainbowLineGuide !== false;
 
   const effective = useMemo(
     () =>
@@ -441,9 +443,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>原典古汉音</span>
             <ProvenanceBadge state="db-original" field="classicalTranslitZh" compact />
           </span>
-          <div className="script-content-classical-zh" style={{ fontSize: '1.08rem', lineHeight: 1.8 }}>
+          <RainbowLineGuide
+            enabled={rainbowEnabled && verse.classicalTranslitZh.length >= 32}
+            className="script-content-classical-zh"
+            style={{ fontSize: '1.08rem', lineHeight: 1.85 }}
+            measureKey={`vb-strict-cls|${verse.id}|${verse.classicalTranslitZh.length}`}
+          >
             {verse.classicalTranslitZh}
-          </div>
+          </RainbowLineGuide>
         </div>
 
         {authenticStoneTokens.length > 0 && (
@@ -700,9 +707,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               })}
             </div>
           ) : (
-            <div className="script-content-siddham">
+            <RainbowLineGuide
+              enabled={rainbowEnabled && effective.siddhamText.length >= 32}
+              className="script-content-siddham"
+              measureKey={`vb-sid|${verse.id}|${effective.siddhamText.length}`}
+            >
               {mixedSiddhamSegments ? renderMixedSegments(mixedSiddhamSegments, `${verse.id}-sid-mix`) : effective.siddhamText}
-            </div>
+            </RainbowLineGuide>
           )}
         </div>
       )}
@@ -806,9 +817,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               })}
             </div>
           ) : (
-            <div className="script-content-devanagari">
+            <RainbowLineGuide
+              enabled={rainbowEnabled && effective.devanagariText.length >= 32}
+              className="script-content-devanagari"
+              measureKey={`vb-deva|${verse.id}|${effective.devanagariText.length}`}
+            >
               {mixedDevanagariSegments ? renderMixedSegments(mixedDevanagariSegments, `${verse.id}-deva-mix`) : effective.devanagariText}
-            </div>
+            </RainbowLineGuide>
           )}
         </div>
       )}
@@ -873,9 +888,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               })}
             </div>
           ) : (
-            <div className="script-content-iast">
+            <RainbowLineGuide
+              enabled={rainbowEnabled && effective.iastText.length >= 58}
+              className="script-content-iast"
+              measureKey={`vb-iast|${verse.id}|${effective.iastText.length}`}
+            >
               {mixedIastSegments ? renderMixedSegments(mixedIastSegments, `${verse.id}-iast-mix`) : effective.iastText}
-            </div>
+            </RainbowLineGuide>
           )}
         </div>
       )}
@@ -957,9 +976,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               })}
             </div>
           ) : (
-            <div className="script-content-phonetic-zh">
+            <RainbowLineGuide
+              enabled={rainbowEnabled && effective.modernPhoneticZh.length >= 32}
+              className="script-content-phonetic-zh"
+              measureKey={`vb-mod|${verse.id}|${effective.modernPhoneticZh.length}|${config.showPhoneticIastBracket ? 1 : 0}`}
+            >
               <PhoneticText text={effective.modernPhoneticZh} />
-            </div>
+            </RainbowLineGuide>
           )}
         </div>
       )}
@@ -1011,7 +1034,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               })}
             </div>
           ) : (
-            <div className="script-content-classical-zh">{effective.classicalTranslitZh}</div>
+            <RainbowLineGuide
+              enabled={rainbowEnabled && effective.classicalTranslitZh.length >= 32}
+              className="script-content-classical-zh"
+              measureKey={`vb-cls|${verse.id}|${effective.classicalTranslitZh.length}`}
+            >
+              {effective.classicalTranslitZh}
+            </RainbowLineGuide>
           )}
         </div>
       )}
@@ -1022,7 +1051,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>国际音标</span>
             <ProvenanceBadge state={effective.ipaOrigin} field="ipa" compact />
           </span>
-          <div className="script-content-ipa">/{effective.ipaText}/</div>
+          <RainbowLineGuide
+            enabled={rainbowEnabled && effective.ipaText.length >= 58}
+            className="script-content-ipa"
+            measureKey={`vb-ipa|${verse.id}|${effective.ipaText.length}`}
+          >
+            /{effective.ipaText}/
+          </RainbowLineGuide>
         </div>
       )}
 

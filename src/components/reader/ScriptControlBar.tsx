@@ -28,7 +28,10 @@ const TOGGLE_ITEMS: { key: keyof ScriptVisibilityConfig; label: string }[] = [
 
 type ReadingPresetId = 'chanting' | 'standard' | 'scholarly';
 
-const PRESET_CONFIGS: Record<ReadingPresetId, Omit<ScriptVisibilityConfig, 'hideDerivedReference'>> = {
+const PRESET_CONFIGS: Record<
+  ReadingPresetId,
+  Omit<ScriptVisibilityConfig, 'hideDerivedReference' | 'showRainbowLineGuide'>
+> = {
   chanting: {
     showFullCombinedSummary: true,
     showSiddham: true,
@@ -84,9 +87,11 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
   const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
 
   const toggleKey = (key: keyof ScriptVisibilityConfig) => {
+    const current =
+      key === 'showRainbowLineGuide' ? config.showRainbowLineGuide !== false : Boolean(config[key]);
     onChange({
       ...config,
-      [key]: !config[key],
+      [key]: !current,
     });
   };
 
@@ -94,6 +99,7 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
     onChange({
       ...PRESET_CONFIGS[presetId],
       hideDerivedReference: config.hideDerivedReference,
+      showRainbowLineGuide: config.showRainbowLineGuide,
     });
   };
 
@@ -233,6 +239,18 @@ export const ScriptControlBar: React.FC<ScriptControlBarProps> = ({
             <span>{item.label}</span>
           </button>
         ))}
+
+        <button
+          id="toggle-script-showRainbowLineGuide"
+          type="button"
+          className={`script-toggle-pill ${config.showRainbowLineGuide !== false ? 'on' : ''}`}
+          aria-pressed={config.showRainbowLineGuide !== false}
+          onClick={() => toggleKey('showRainbowLineGuide')}
+          title="开启后每行自动显示不同柔和彩虹底色（6色循环），防止长咒念诵串行"
+        >
+          <span className="rainbow-swatch-icon" aria-hidden="true" />
+          <span>彩虹防串行</span>
+        </button>
 
         <button
           id="toggle-script-hideDerivedReference"

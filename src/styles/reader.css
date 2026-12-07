@@ -762,6 +762,133 @@
   padding: 0.06rem 0.3rem;
 }
 
+/* ==========================================================================
+   Chanting Rainbow Line Guide (Anti-Line-Confusion 6-Color Visual Line Bands)
+   ========================================================================== */
+.rainbow-guide-host {
+  position: relative;
+  min-width: 0;
+}
+
+.rainbow-guide-host.is-rainbow-enabled,
+.script-row .rainbow-guide-host.is-rainbow-enabled,
+.script-row.is-original-row .rainbow-guide-host.is-rainbow-enabled,
+.script-row.is-reference-row .rainbow-guide-host.is-rainbow-enabled,
+.script-row.is-mixed-row .rainbow-guide-host.is-rainbow-enabled {
+  padding: 0.38rem 0.74rem 0.38rem 0.9rem;
+  border-radius: var(--radius-xs);
+}
+
+.script-row .rainbow-guide-host.has-rainbow-lines,
+.script-row.is-original-row .rainbow-guide-host.has-rainbow-lines,
+.script-row.is-reference-row .rainbow-guide-host.has-rainbow-lines,
+.script-row.is-mixed-row .rainbow-guide-host.has-rainbow-lines {
+  background: var(--bg-surface);
+}
+
+.rainbow-lines-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  contain: layout style paint;
+}
+
+.rainbow-lines-content {
+  position: relative;
+  z-index: 1;
+}
+
+.rainbow-line-band {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: 4px;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-left: 3.5px solid transparent;
+}
+
+.rainbow-band-0 {
+  background: var(--rainbow-line-0);
+  border-left-color: var(--rainbow-edge-0);
+}
+
+.rainbow-band-1 {
+  background: var(--rainbow-line-1);
+  border-left-color: var(--rainbow-edge-1);
+}
+
+.rainbow-band-2 {
+  background: var(--rainbow-line-2);
+  border-left-color: var(--rainbow-edge-2);
+}
+
+.rainbow-band-3 {
+  background: var(--rainbow-line-3);
+  border-left-color: var(--rainbow-edge-3);
+}
+
+.rainbow-band-4 {
+  background: var(--rainbow-line-4);
+  border-left-color: var(--rainbow-edge-4);
+}
+
+.rainbow-band-5 {
+  background: var(--rainbow-line-5);
+  border-left-color: var(--rainbow-edge-5);
+}
+
+.rainbow-guide-host.has-rainbow-lines .summary-verse-text.is-playable:hover:not(.active-spoken) {
+  background: rgba(176, 126, 36, 0.2);
+  box-shadow: inset 0 -1.5px 0 var(--accent-gold);
+}
+
+.rainbow-swatch-icon {
+  display: inline-flex;
+  flex-direction: column;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  background: linear-gradient(
+    180deg,
+    #e85a72 0%,
+    #e85a72 16.6%,
+    #f3932e 16.6%,
+    #f3932e 33.3%,
+    #e3c61e 33.3%,
+    #e3c61e 50%,
+    #32b86a 50%,
+    #32b86a 66.6%,
+    #2f96ea 66.6%,
+    #2f96ea 83.3%,
+    #965ae6 83.3%,
+    #965ae6 100%
+  );
+}
+
+.btn-scholarly.rainbow-guide-toggle-btn.is-active {
+  background: linear-gradient(
+    90deg,
+    var(--rainbow-line-0) 0%,
+    var(--rainbow-line-2) 34%,
+    var(--rainbow-line-3) 68%,
+    var(--rainbow-line-4) 100%
+  );
+  border-color: var(--accent-gold-border);
+  color: var(--text-primary);
+}
+
+.btn-scholarly.rainbow-guide-toggle-btn.is-active:hover {
+  border-color: var(--accent-vermilion);
+  color: var(--accent-vermilion);
+}
+
 /* Interactive Syllable Prosody Strip (Guru / Laghu + Phonetics + Classical Zh) */
 .prosody-syllables-strip {
   display: flex;
