@@ -683,7 +683,9 @@ print("OK")
           params: { path: segs },
         });
         expect(res.status).toBe(200);
-        expect(res.headers.get('cache-control')).toBe('public, max-age=300, must-revalidate');
+        expect(res.headers.get('cache-control')).toBe(
+          'public, max-age=300, stale-while-revalidate=86400'
+        );
         expect(res.headers.get('cache-control')).not.toContain('immutable');
       }
 

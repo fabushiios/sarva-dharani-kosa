@@ -28,7 +28,11 @@ import {
 } from '../src/data/unifiedCorpusRegistry';
 import { enumerateAllTier1Records } from '../src/services/tier1CorpusService';
 import { enumerateAllTier23Records } from '../src/services/tier23CorpusService';
-import type { DharaniEntry, DharaniVerse } from '../src/types/kosaTypes';
+import type { DharaniEntry, DharaniVerse, VerseFieldSources } from '../src/types/kosaTypes';
+import type {
+  CatalogIndexV1Payload,
+  CompactCatalogEntryRow,
+} from '../src/core/corpus/catalogIndexTypes';
 
 const ROOT_DIR = process.cwd();
 const OUT_CORPUS_DIR = path.join(ROOT_DIR, 'public', 'corpus');
@@ -180,23 +184,31 @@ function writeRawJsonStrGzipOnly(
   return { rawBytes: rawBuf.length, gzBytes: gzBuf.length };
 }
 
+interface SerializedEntryItem {
+  id: string;
+  json: string;
+}
+
 /**
- * Packs pre-serialized entry JSON strings into chunks whose JSON array byte length never exceeds `maxBytes`.
+ * Packs pre-serialized entry JSON items into chunks whose JSON array byte length never exceeds `maxBytes`.
  */
-function packJsonStringsByBytes(itemStrings: string[], maxBytes: number): string[][] {
-  const chunks: string[][] = [];
-  let current: string[] = [];
+function packJsonItemsByBytes(
+  items: SerializedEntryItem[],
+  maxBytes: number
+): SerializedEntryItem[][] {
+  const chunks: SerializedEntryItem[][] = [];
+  let current: SerializedEntryItem[] = [];
   let currentBytes = 2; // "[]"
 
-  for (const s of itemStrings) {
-    const itemBytes = Buffer.byteLength(s, 'utf8');
+  for (const item of items) {
+    const itemBytes = Buffer.byteLength(item.json, 'utf8');
     const addedBytes = current.length === 0 ? itemBytes : itemBytes + 1; // comma
     if (current.length > 0 && currentBytes + addedBytes > maxBytes) {
       chunks.push(current);
-      current = [s];
+      current = [item];
       currentBytes = 2 + itemBytes;
     } else {
-      current.push(s);
+      current.push(item);
       currentBytes += addedBytes;
     }
   }
@@ -208,43 +220,51 @@ function packJsonStringsByBytes(itemStrings: string[], maxBytes: number): string
  * Emits a bounded entry shard family:
  * - Auto-splits monolithic `.json` into `-a.json`, `-b.json`, ... if raw JSON exceeds `RAW_SHARD_AUTO_SPLIT_MAX` (35 MiB)
  * - Emits `<= 12 MiB` mobile `.json.gz` sub-shards (`-p0.json.gz`, `-p1.json.gz`, ...) whenever a shard exceeds 10 MiB (or `forceMobileParts`)
+ * - Records each entry's exact `.json.gz` file (part or shard) in `entryShardFileMap` for `catalog-index-v1.json.gz`.
  */
 function emitBoundedEntryShard(
   baseId: string,
   baseStem: string,
   entries: DharaniEntry[],
+  entryShardFileMap: Map<string, string>,
   options: { allowSplit?: boolean; forceMobileParts?: boolean } = {}
 ): EntryShardManifestRecord[] {
   const allowSplit = options.allowSplit !== false;
-  const itemStrings = entries.map((e) => JSON.stringify(e));
+  const serializedItems: SerializedEntryItem[] = entries.map((e) => ({
+    id: e.id,
+    json: JSON.stringify(e),
+  }));
   const totalBytes =
     2 +
-    itemStrings.reduce((acc, s, idx) => acc + Buffer.byteLength(s, 'utf8') + (idx > 0 ? 1 : 0), 0);
+    serializedItems.reduce(
+      (acc, item, idx) => acc + Buffer.byteLength(item.json, 'utf8') + (idx > 0 ? 1 : 0),
+      0
+    );
 
   const shardChunks =
     allowSplit && totalBytes > RAW_SHARD_AUTO_SPLIT_MAX
-      ? packJsonStringsByBytes(itemStrings, RAW_SHARD_AUTO_SPLIT_MAX)
-      : [itemStrings];
+      ? packJsonItemsByBytes(serializedItems, RAW_SHARD_AUTO_SPLIT_MAX)
+      : [serializedItems];
 
   const out: EntryShardManifestRecord[] = [];
   const multi = shardChunks.length > 1;
 
   for (let i = 0; i < shardChunks.length; i++) {
-    const chunkStrings = shardChunks[i];
+    const chunkItems = shardChunks[i];
     const suffix = multi ? `-${String.fromCharCode(97 + i)}` : ''; // -a, -b, -c...
     const shardId = `${baseId}${suffix}`;
     const stem = `${baseStem}${suffix}`;
     const file = `${stem}.json`;
     const gzFile = `${stem}.json.gz`;
-    const jsonStr = `[${chunkStrings.join(',')}]`;
+    const jsonStr = `[${chunkItems.map((it) => it.json).join(',')}]`;
     const { rawBytes, gzBytes } = writeRawJsonStrAndGzip(path.join(OUT_CORPUS_DIR, file), jsonStr);
 
     const parts: string[] = [];
     if (options.forceMobileParts || rawBytes > MOBILE_PART_TARGET_BYTES) {
-      const mobileChunks = packJsonStringsByBytes(chunkStrings, MOBILE_PART_TARGET_BYTES);
+      const mobileChunks = packJsonItemsByBytes(chunkItems, MOBILE_PART_TARGET_BYTES);
       for (let p = 0; p < mobileChunks.length; p++) {
         const partName = `${stem}-p${p}.json.gz`;
-        const partJsonStr = `[${mobileChunks[p].join(',')}]`;
+        const partJsonStr = `[${mobileChunks[p].map((it) => it.json).join(',')}]`;
         const res = writeRawJsonStrGzipOnly(path.join(OUT_CORPUS_DIR, partName), partJsonStr);
         if (res.rawBytes > MOBILE_PART_HARD_MAX) {
           throw new Error(
@@ -252,6 +272,13 @@ function emitBoundedEntryShard(
           );
         }
         parts.push(partName);
+        for (const item of mobileChunks[p]) {
+          entryShardFileMap.set(item.id, partName);
+        }
+      }
+    } else {
+      for (const item of chunkItems) {
+        entryShardFileMap.set(item.id, gzFile);
       }
     }
 
@@ -260,7 +287,7 @@ function emitBoundedEntryShard(
       file,
       gzFile,
       parts,
-      count: chunkStrings.length,
+      count: chunkItems.length,
       rawBytes,
       gzBytes,
     });
@@ -536,23 +563,147 @@ function main() {
   }
 
   console.log('[3/5] Writing bounded cloud shards (.json, .json.gz, and <=12 MiB mobile sub-shards)...');
+  const entryShardFileMap = new Map<string, string>();
   const entryShards: EntryShardManifestRecord[] = [
-    ...emitBoundedEntryShard('gretil', 'shard-gretil', gretilEntries, { allowSplit: false }),
-    ...emitBoundedEntryShard('global12db', 'shard-12db', global12DbEntries, {
+    ...emitBoundedEntryShard('gretil', 'shard-gretil', gretilEntries, entryShardFileMap, {
+      allowSplit: false,
+    }),
+    ...emitBoundedEntryShard('global12db', 'shard-12db', global12DbEntries, entryShardFileMap, {
       allowSplit: false,
       forceMobileParts: true,
     }),
-    ...emitBoundedEntryShard('tier4', 'shard-tier4', tier4Entries),
-    ...emitBoundedEntryShard('cat5-expansion', 'shard-cat5-expansion', cat5Entries),
-    ...emitBoundedEntryShard('tier5-sanskrit', 'shard-tier5-sanskrit', tier5SanskritEntries),
-    ...emitBoundedEntryShard('tier5-eastasia', 'shard-tier5-eastasia', tier5EastAsiaEntries),
-    ...emitBoundedEntryShard('tier5-tibetan', 'shard-tier5-tibetan', tier5TibetanEntries),
+    ...emitBoundedEntryShard('tier4', 'shard-tier4', tier4Entries, entryShardFileMap),
+    ...emitBoundedEntryShard(
+      'cat5-expansion',
+      'shard-cat5-expansion',
+      cat5Entries,
+      entryShardFileMap
+    ),
+    ...emitBoundedEntryShard(
+      'tier5-sanskrit',
+      'shard-tier5-sanskrit',
+      tier5SanskritEntries,
+      entryShardFileMap
+    ),
+    ...emitBoundedEntryShard(
+      'tier5-eastasia',
+      'shard-tier5-eastasia',
+      tier5EastAsiaEntries,
+      entryShardFileMap
+    ),
+    ...emitBoundedEntryShard(
+      'tier5-tibetan',
+      'shard-tier5-tibetan',
+      tier5TibetanEntries,
+      entryShardFileMap
+    ),
     ...emitBoundedEntryShard(
       'tier5-silkroad-pali',
       'shard-tier5-silkroad-pali',
-      tier5SilkRoadPaliEntries
+      tier5SilkRoadPaliEntries,
+      entryShardFileMap
     ),
   ];
+
+  // Build ultra-compact catalog-index-v1.json.gz covering all 14,522 entries in manifest shard order
+  const orderedAllEntries: DharaniEntry[] = [
+    ...gretilEntries,
+    ...global12DbEntries,
+    ...tier4Entries,
+    ...cat5Entries,
+    ...tier5SanskritEntries,
+    ...tier5EastAsiaEntries,
+    ...tier5TibetanEntries,
+    ...tier5SilkRoadPaliEntries,
+  ];
+  const makeInternTable = () => {
+    const list: string[] = [];
+    const map = new Map<string, number>();
+    return {
+      list,
+      intern(val: string | undefined): number {
+        if (!val) return -1;
+        let idx = map.get(val);
+        if (idx === undefined) {
+          idx = list.length;
+          list.push(val);
+          map.set(val, idx);
+        }
+        return idx;
+      },
+    };
+  };
+  const catTbl = makeInternTable();
+  const stTbl = makeInternTable();
+  const dbTbl = makeInternTable();
+  const badgeTbl = makeInternTable();
+  const trTbl = makeInternTable();
+  const srcTbl = makeInternTable();
+  const deTbl = makeInternTable();
+  const shardTbl = makeInternTable();
+
+  const catalogRows: CompactCatalogEntryRow[] = orderedAllEntries.map((e) => {
+    const prov = e.provenance;
+    const hasChantable = e.verses.some((v) => Boolean(v.iast && v.iast.trim()));
+    const rawSnip =
+      (e.verses[0]?.iast && e.verses[0].iast.trim()) ||
+      (e.meritsAndSummaryZh && e.meritsAndSummaryZh.trim()) ||
+      (prov.rawSnippet && prov.rawSnippet.trim()) ||
+      '';
+    const compactSnip = rawSnip ? Array.from(rawSnip).slice(0, 96).join('') : '';
+    const pTuple: CompactCatalogEntryRow['p'] = [
+      stTbl.intern(prov.sourceType),
+      dbTbl.intern(prov.databaseId),
+      badgeTbl.intern(prov.databaseBadgeZh),
+    ];
+    if (prov.cbetaId) {
+      pTuple[3] = prov.cbetaId;
+    }
+    if (prov.gretilFile) {
+      if (pTuple.length < 4) pTuple[3] = undefined;
+      pTuple[4] = prov.gretilFile;
+    }
+    const row: CompactCatalogEntryRow = {
+      i: e.id,
+      t: e.titleZh,
+      ...(e.titleSanskritIast ? { s: e.titleSanskritIast } : {}),
+      ...(e.titleEnglish ? { e: e.titleEnglish } : {}),
+      cat: catTbl.intern(e.categoryId),
+      ...(e.taishoNo ? { no: e.taishoNo } : {}),
+      tr: trTbl.intern(e.translatorZh),
+      src: srcTbl.intern(e.sutraSourceZh),
+      de: deTbl.intern(e.deityZh),
+      ...(e.bijaIast ? { bj: e.bijaIast } : {}),
+      p: pTuple,
+      vc: e.verses.length,
+      ch: hasChantable ? 1 : 0,
+      sh: shardTbl.intern(entryShardFileMap.get(e.id) || ''),
+      ...(compactSnip ? { sn: compactSnip } : {}),
+    };
+    return row;
+  });
+
+  const generatedAtIso = new Date().toISOString();
+  const catalogPayload: CatalogIndexV1Payload = {
+    version: '2.0.0',
+    generatedAt: generatedAtIso,
+    totalEntries: catalogRows.length,
+    tables: {
+      categories: catTbl.list,
+      sourceTypes: stTbl.list,
+      dbIds: dbTbl.list,
+      badges: badgeTbl.list,
+      translators: trTbl.list,
+      sutraSources: srcTbl.list,
+      deities: deTbl.list,
+      shardFiles: shardTbl.list,
+    },
+    entries: catalogRows,
+  };
+  const sCatalog = writeGzipOnly(
+    path.join(OUT_CORPUS_DIR, 'catalog-index-v1.json.gz'),
+    catalogPayload
+  );
 
   const sGretil = entryShards.find((s) => s.id === 'gretil')!;
   const s12Db = entryShards.find((s) => s.id === 'global12db')!;
@@ -579,7 +730,7 @@ function main() {
 
   const manifest = {
     version: '2.0.0',
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAtIso,
     stats: CORPUS_AUTHORITATIVE_STATS,
     entryShards,
     shards: {
@@ -596,6 +747,12 @@ function main() {
         count: s12Db.count,
         rawBytes: s12Db.rawBytes,
         gzBytes: s12Db.gzBytes,
+      },
+      catalogIndex: {
+        file: 'catalog-index-v1.json',
+        gzFile: 'catalog-index-v1.json.gz',
+        count: catalogRows.length,
+        ...sCatalog,
       },
       taishoIndex: {
         file: 'shard-taisho-index.json',
@@ -631,6 +788,9 @@ function main() {
       `  [shard] ${s.file}: ${s.count} entries | ${(s.rawBytes / MIB).toFixed(2)} MiB raw | ${(s.gzBytes / MIB).toFixed(2)} MiB .gz | parts=${s.parts.length}`
     );
   }
+  console.log(
+    `  [catalog] catalog-index-v1.json.gz: ${catalogRows.length} entries | ${(sCatalog.rawBytes / MIB).toFixed(2)} MiB raw -> ${(sCatalog.gzBytes / 1024).toFixed(1)} KiB .gz`
+  );
   console.log(
     `  [index] search-index-v1.json: ${prebuiltEntryIndex.length} entries | ${(sSearch.rawBytes / MIB).toFixed(2)} MiB raw | ${(sSearch.gzBytes / MIB).toFixed(2)} MiB .gz`
   );
@@ -668,7 +828,7 @@ export const CORPUS_AUTHORITATIVE_STATS = ${JSON.stringify(CORPUS_AUTHORITATIVE_
     fastBootEntries.push(cloned);
   };
 
-  // Seed primary landing entry first: DB1 Fangshan Śūraṅgama Dhāraṇī (F28n1071 · 卷2 0006a14, 486 verses + 571 stone Siddhaṃ tokens)
+  // Seed primary landing entry first: DB1 Fangshan Śūraṅgama Dhāraṇī (F28n1071 · 卷2 0006a14, 487 verses + 575 stone Siddhaṃ tokens)
   const DEFAULT_FIRST_SCREEN_ENTRY_ID = 'db1-fangshan-F28n1071_pF28p0006a1401';
   const primaryFirstEntry = global12DbEntries.find(
     (e) => e.id === DEFAULT_FIRST_SCREEN_ENTRY_ID
@@ -704,7 +864,63 @@ export const CORPUS_AUTHORITATIVE_STATS = ${JSON.stringify(CORPUS_AUTHORITATIVE_
     }
   }
 
-  const firstScreenCode = `import type { DharaniEntry, DharaniVerse } from '../types/kosaTypes';
+  // Palette-encode repeated verse.fieldSources & tuple-pack cbetaInterlinearTokens
+  // (eliminates ~155 KiB of duplicated fieldSources + ~50 KiB of repeated token keys in index-*.js!)
+  const fsPalette: VerseFieldSources[] = [];
+  const fsPaletteIndex = new Map<string, number>();
+  const packFieldSources = (fsObj: VerseFieldSources | undefined): number | undefined => {
+    if (!fsObj) return undefined;
+    const key = [
+      fsObj.siddham || '',
+      fsObj.devanagari || '',
+      fsObj.iast || '',
+      fsObj.modernPhoneticZh || '',
+      fsObj.classicalTranslitZh || '',
+      fsObj.ipa || '',
+      fsObj.prosody || '',
+      fsObj.meaningZh || '',
+      fsObj.meaningEn || '',
+      fsObj.words || '',
+    ].join('|');
+    let idx = fsPaletteIndex.get(key);
+    if (idx === undefined) {
+      idx = fsPalette.length;
+      fsPalette.push(fsObj);
+      fsPaletteIndex.set(key, idx);
+    }
+    return idx;
+  };
+
+  const packedFirstScreenEntries = fastBootEntries.map((entry) => {
+    const provCopy: Record<string, unknown> = { ...entry.provenance };
+    if (Array.isArray(entry.provenance.cbetaInterlinearTokens)) {
+      provCopy.__tt = entry.provenance.cbetaInterlinearTokens.map((t) => [
+        t.sdRefs || [],
+        t.siddham || '',
+        t.iast || '',
+        t.zh || '',
+        t.tangPronunciationNote || '',
+        t.tangMeaningGloss || '',
+      ]);
+      delete provCopy.cbetaInterlinearTokens;
+    }
+    const packedVerses = entry.verses.map((v) => {
+      const vc: Record<string, unknown> = { ...v };
+      const fsIdx = packFieldSources(v.fieldSources);
+      if (fsIdx !== undefined) {
+        vc.__fs = fsIdx;
+        delete vc.fieldSources;
+      }
+      return vc;
+    });
+    return {
+      ...entry,
+      provenance: provCopy,
+      verses: packedVerses,
+    };
+  });
+
+  const firstScreenCode = `import type { DharaniEntry, DharaniVerse, VerseFieldSources } from '../types/kosaTypes';
 import {
   buildWordGlossesFromIast,
   generateVerseChinesePhonetics,
@@ -716,13 +932,37 @@ interface LazyVerseMemo {
 }
 
 const LAZY_VERSE_CACHE = new WeakMap<DharaniVerse, LazyVerseMemo>();
-const FIELD_SOURCES_INTERN_POOL = new Map<string, NonNullable<DharaniVerse['fieldSources']>>();
+const FIELD_SOURCES_INTERN_POOL = new Map<string, Readonly<VerseFieldSources>>();
+
+function fieldSourcesKey(fsObj: VerseFieldSources): string {
+  return (
+    (fsObj.siddham || '') +
+    '|' +
+    (fsObj.devanagari || '') +
+    '|' +
+    (fsObj.iast || '') +
+    '|' +
+    (fsObj.modernPhoneticZh || '') +
+    '|' +
+    (fsObj.classicalTranslitZh || '') +
+    '|' +
+    (fsObj.ipa || '') +
+    '|' +
+    (fsObj.prosody || '') +
+    '|' +
+    (fsObj.meaningZh || '') +
+    '|' +
+    (fsObj.meaningEn || '') +
+    '|' +
+    (fsObj.words || '')
+  );
+}
 
 function internFieldSources(
   fsObj: DharaniVerse['fieldSources']
 ): DharaniVerse['fieldSources'] {
   if (!fsObj) return fsObj;
-  const key = JSON.stringify(fsObj);
+  const key = fieldSourcesKey(fsObj);
   let cached = FIELD_SOURCES_INTERN_POOL.get(key);
   if (!cached) {
     cached = Object.freeze(fsObj);
@@ -811,11 +1051,62 @@ export function attachLazyWordsToEntries(entries: DharaniEntry[]): DharaniEntry[
   return entries;
 }
 
-const RAW_FIRST_SCREEN_ENTRIES = (${JSON.stringify(fastBootEntries)} as unknown) as DharaniEntry[];
+interface PackedFirstScreenVerse extends DharaniVerse {
+  __fs?: number;
+}
 
-export const FIRST_SCREEN_CORPUS: DharaniEntry[] = attachLazyWordsToEntries(RAW_FIRST_SCREEN_ENTRIES);
+interface PackedFirstScreenEntry extends Omit<DharaniEntry, 'provenance' | 'verses'> {
+  provenance: DharaniEntry['provenance'] & {
+    __tt?: Array<[string[], string, string, string, string, string]>;
+  };
+  verses: PackedFirstScreenVerse[];
+}
+
+function decodeFirstScreenBundle(
+  paletteRaw: VerseFieldSources[],
+  entries: PackedFirstScreenEntry[]
+): DharaniEntry[] {
+  const palette = paletteRaw.map((fs) => internFieldSources(fs));
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const tt = entry.provenance.__tt;
+    if (Array.isArray(tt)) {
+      entry.provenance.cbetaInterlinearTokens = tt.map((t) => ({
+        sdRefs: Array.isArray(t[0]) ? t[0] : [],
+        siddham: String(t[1] || ''),
+        iast: String(t[2] || ''),
+        zh: String(t[3] || ''),
+        tangPronunciationNote: String(t[4] || ''),
+        tangMeaningGloss: String(t[5] || ''),
+      }));
+      delete entry.provenance.__tt;
+    }
+    for (let j = 0; j < entry.verses.length; j++) {
+      const v = entry.verses[j];
+      if (typeof v.__fs === 'number') {
+        v.fieldSources = palette[v.__fs];
+        delete v.__fs;
+      }
+      attachLazyWordsToVerse(v);
+    }
+  }
+  return entries as unknown as DharaniEntry[];
+}
+
+const FIRST_SCREEN_PALETTE: VerseFieldSources[] = ${JSON.stringify(fsPalette)};
+
+const RAW_FIRST_SCREEN_ENTRIES = (${JSON.stringify(packedFirstScreenEntries)} as unknown) as PackedFirstScreenEntry[];
+
+export const FIRST_SCREEN_CORPUS: DharaniEntry[] = decodeFirstScreenBundle(
+  FIRST_SCREEN_PALETTE,
+  RAW_FIRST_SCREEN_ENTRIES
+);
 `;
-  fs.writeFileSync(path.join(ROOT_DIR, 'src', 'data', 'firstScreenCorpus.ts'), firstScreenCode, 'utf8');
+  const firstScreenPath = path.join(ROOT_DIR, 'src', 'data', 'firstScreenCorpus.ts');
+  fs.writeFileSync(firstScreenPath, firstScreenCode, 'utf8');
+  console.log(
+    `  [first-screen] src/data/firstScreenCorpus.ts: ${fastBootEntries.length} entries | ${(fs.statSync(firstScreenPath).size / 1024).toFixed(1)} KiB`
+  );
 }
 
 main();

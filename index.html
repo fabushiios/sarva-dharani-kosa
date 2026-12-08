@@ -33,7 +33,6 @@
     </script>
     <link rel="preload" href="/fonts/GentiumPlus-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/NotoSansSiddham-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/SarvaRareHan-Ext.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       /* Neutral pre-mount skeleton (replaced by React on first render) */
       html[data-theme='dark'] body {
@@ -139,5 +138,17 @@
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if (
+        'serviceWorker' in navigator &&
+        location.protocol === 'https:' &&
+        location.hostname !== 'localhost' &&
+        location.hostname !== '127.0.0.1'
+      ) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>

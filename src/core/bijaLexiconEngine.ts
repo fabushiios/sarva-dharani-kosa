@@ -7,10 +7,8 @@
 
 import type { BijaLexiconEntry } from '../types/corpus';
 import type { LineAnalysis, SeedSyllable } from '../types/dharani';
-import {
-  CURATED_SEED_SYLLABLES,
-  DB12_MUKTABODHA_OCHS_CORPUS,
-} from '../data/unifiedCorpusRegistry';
+import { CURATED_SEED_SYLLABLES } from '../data/corpus/index';
+import { DB12_MUKTABODHA_OCHS_CORPUS } from '../data/generated/tier23Databases';
 import { foldDiacritics } from '../services/tier23CorpusService';
 import { analyzeSanskritLine } from './prosody';
 import { devanagariToSlp1, siddhamUnicodeToSlp1, slp1ToIast } from './transliterator';

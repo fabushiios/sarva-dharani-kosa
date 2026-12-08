@@ -216,6 +216,16 @@ export function areVisualLineBandsEqual(
  * nodes inside `contentEl`, avoiding outer wrapper boxes and active-highlight
  * padding distortion.
  */
+function hasNonWhitespaceChar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code > 32 && code !== 160 && code !== 0x200b && code !== 0xfeff) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function collectContentTextRects(contentEl: HTMLElement): RawRectBox[] {
   if (typeof document === 'undefined' || !contentEl) return [];
   const rects: RawRectBox[] = [];
@@ -225,7 +235,7 @@ export function collectContentTextRects(contentEl: HTMLElement): RawRectBox[] {
   let node: Node | null = walker.nextNode();
   while (node) {
     const text = node.nodeValue;
-    if (text && text.trim().length > 0) {
+    if (text && text.length > 0 && hasNonWhitespaceChar(text)) {
       range.selectNodeContents(node);
       const clientRects = range.getClientRects();
       for (let i = 0; i < clientRects.length; i++) {

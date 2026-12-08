@@ -8,7 +8,7 @@
  * - Clean Google-style result cards with database breadcrumb, highlighted title & authentic
  *   database-original snippet, paginated rendering (30 per page) for 0ms lag
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Database, ExternalLink, Loader2, Sparkles, X } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
@@ -233,7 +233,104 @@ function highlightQueryMatches(
   return out;
 }
 
-export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
+const SearchResultCard: React.FC<{
+  hit: UnifiedDatabaseSearchHit;
+  merit: MeritCatalogPatchItem | null | undefined;
+  query: string;
+  highlightTerms?: string[];
+  onFilterDb: (dbId: DatabaseGroupId) => void;
+  onOpenHit: (hit: UnifiedDatabaseSearchHit) => void;
+}> = React.memo(({ hit, merit, query, highlightTerms, onFilterDb, onOpenHit }) => {
+  const highlightedTitle = useMemo(
+    () => highlightQueryMatches(hit.titleText, query, highlightTerms),
+    [hit.titleText, query, highlightTerms]
+  );
+  const highlightedMerit = useMemo(
+    () => (merit?.s ? highlightQueryMatches(merit.s, query, highlightTerms) : null),
+    [merit?.s, query, highlightTerms]
+  );
+  const highlightedSnippets = useMemo(
+    () => hit.snippets.map((snip) => highlightQueryMatches(snip, query, highlightTerms)),
+    [hit.snippets, query, highlightTerms]
+  );
+
+  return (
+    <article className="cbeta-result-item google-result-card">
+      <div className="google-result-breadcrumb">
+        <button
+          type="button"
+          className="google-result-db-badge"
+          onClick={() => onFilterDb(hit.dbId)}
+          title={`仅查看 ${hit.dbLabelZh} 中的结果`}
+        >
+          {hit.dbLabelZh}
+        </button>
+        <span className="google-breadcrumb-sep">›</span>
+        <span className="google-result-code">{hit.codeId}</span>
+        {hit.bylineText && (
+          <>
+            <span className="google-breadcrumb-sep">·</span>
+            <span className="cbeta-result-byline">{hit.bylineText}</span>
+          </>
+        )}
+      </div>
+
+      <div className="cbeta-result-title-line">
+        <button
+          type="button"
+          className="cbeta-result-title-btn google-result-title-btn"
+          onClick={() => onOpenHit(hit)}
+        >
+          {highlightedTitle}
+        </button>
+        {hit.hitCount > 1 && (
+          <span className="cbeta-result-hit-count">命中 {hit.hitCount} 处</span>
+        )}
+      </div>
+
+      {merit?.s && merit.p !== 'none' && merit.p !== 'rule-non-merit-genre' && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '0.3rem',
+            margin: '0.25rem 0 0.35rem',
+            fontSize: '0.79rem',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: 'var(--accent-vermilion, #9a4418)' }}>
+            <Sparkles size={12} /> 功德利益：
+          </span>
+          {(merit.t || []).slice(0, 2).map((tg) => (
+            <span key={tg} className="canon-merit-tag">{tg}</span>
+          ))}
+          <span>{highlightedMerit}</span>
+        </div>
+      )}
+
+      <div className="cbeta-result-snippets">
+        {highlightedSnippets.map((renderedSnip, sIdx) => (
+          <div key={sIdx} className="cbeta-result-snippet-row">
+            <div className="cbeta-snippet-text">{renderedSnip}</div>
+            <button
+              type="button"
+              className="cbeta-open-icon-btn"
+              onClick={() => onOpenHit(hit)}
+              title="打开并自动定位到该数据库目录"
+              aria-label={`打开并定位到 ${hit.titleText}`}
+            >
+              <ExternalLink size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </article>
+  );
+});
+
+const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
   query,
   allEntries,
   canonCatalog,
@@ -243,6 +340,7 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
   onOpenCanonItem,
   onAskAi,
 }) => {
+  const deferredQuery = useDeferredValue(query);
   const [selectedDbTab, setSelectedDbTab] = useState<DatabaseGroupId | 'all'>('all');
   const [sortOrder, setSortOrder] = useState<'relevance' | 'id'>('relevance');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
@@ -301,8 +399,8 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
 
   // Synchronous ultra-fast search across all loaded databases
   const baseGrouped = useMemo(
-    () => searchAllByDatabase(allEntries, canonCatalog, query, 250),
-    [allEntries, canonCatalog, query]
+    () => searchAllByDatabase(allEntries, canonCatalog, deferredQuery, 250),
+    [allEntries, canonCatalog, deferredQuery]
   );
 
   // Merge async CBETA full-text body hits cleanly into the `cbeta_canon` database bucket
@@ -407,18 +505,26 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
     [activeHits, visibleLimit]
   );
 
-  const openHit = (hit: UnifiedDatabaseSearchHit) => {
-    if (hit.kind === 'canon-scripture' && hit.canonItem) {
-      onOpenCanonItem(hit.canonItem);
-      return;
-    }
-    if (hit.entry) {
-      onOpenEntry(hit.entry, {
-        openOriginalTab: false,
-        verseArrayIndex: hit.matchedVerseIndex,
-      });
-    }
-  };
+  const openHit = useCallback(
+    (hit: UnifiedDatabaseSearchHit) => {
+      if (hit.kind === 'canon-scripture' && hit.canonItem) {
+        onOpenCanonItem(hit.canonItem);
+        return;
+      }
+      if (hit.entry) {
+        onOpenEntry(hit.entry, {
+          openOriginalTab: false,
+          verseArrayIndex: hit.matchedVerseIndex,
+        });
+      }
+    },
+    [onOpenCanonItem, onOpenEntry]
+  );
+
+  const handleFilterDb = useCallback((dbId: DatabaseGroupId) => {
+    setSelectedDbTab(dbId);
+    setVisibleLimit(PAGE_SIZE);
+  }, []);
 
   return (
     <div className="cbeta-search-page google-search-page" aria-label="全库按数据库分组搜索结果">
@@ -644,86 +750,15 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
                   hit.entry?.provenance?.cbetaId ?? hit.canonItem?.id
                 );
                 return (
-                <article key={hit.key} className="cbeta-result-item google-result-card">
-                  {/* Google-style Source Database Breadcrumb Line */}
-                  <div className="google-result-breadcrumb">
-                    <button
-                      type="button"
-                      className="google-result-db-badge"
-                      onClick={() => {
-                        setSelectedDbTab(hit.dbId);
-                        setVisibleLimit(PAGE_SIZE);
-                      }}
-                      title={`仅查看 ${hit.dbLabelZh} 中的结果`}
-                    >
-                      {hit.dbLabelZh}
-                    </button>
-                    <span className="google-breadcrumb-sep">›</span>
-                    <span className="google-result-code">{hit.codeId}</span>
-                    {hit.bylineText && (
-                      <>
-                        <span className="google-breadcrumb-sep">·</span>
-                        <span className="cbeta-result-byline">{hit.bylineText}</span>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Clean Clickable Result Title */}
-                  <div className="cbeta-result-title-line">
-                    <button
-                      type="button"
-                      className="cbeta-result-title-btn google-result-title-btn"
-                      onClick={() => openHit(hit)}
-                    >
-                      {highlightQueryMatches(hit.titleText, query, mergedResult.highlightTerms)}
-                    </button>
-                    {hit.hitCount > 1 && (
-                      <span className="cbeta-result-hit-count">命中 {hit.hitCount} 处</span>
-                    )}
-                  </div>
-
-                  {merit?.s && merit.p !== 'none' && merit.p !== 'rule-non-merit-genre' && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        gap: '0.3rem',
-                        margin: '0.25rem 0 0.35rem',
-                        fontSize: '0.79rem',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: 'var(--accent-vermilion, #9a4418)' }}>
-                        <Sparkles size={12} /> 功德利益：
-                      </span>
-                      {(merit.t || []).slice(0, 2).map((tg) => (
-                        <span key={tg} className="canon-merit-tag">{tg}</span>
-                      ))}
-                      <span>{highlightQueryMatches(merit.s, query, mergedResult.highlightTerms)}</span>
-                    </div>
-                  )}
-
-                  {/* Authentic Original Content Snippets from THIS Database */}
-                  <div className="cbeta-result-snippets">
-                    {hit.snippets.map((snip, sIdx) => (
-                      <div key={sIdx} className="cbeta-result-snippet-row">
-                        <div className="cbeta-snippet-text">
-                          {highlightQueryMatches(snip, query, mergedResult.highlightTerms)}
-                        </div>
-                        <button
-                          type="button"
-                          className="cbeta-open-icon-btn"
-                          onClick={() => openHit(hit)}
-                          title="打开并自动定位到该数据库目录"
-                          aria-label={`打开并定位到 ${hit.titleText}`}
-                        >
-                          <ExternalLink size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </article>
+                  <SearchResultCard
+                    key={hit.key}
+                    hit={hit}
+                    merit={merit}
+                    query={deferredQuery}
+                    highlightTerms={mergedResult.highlightTerms}
+                    onFilterDb={handleFilterDb}
+                    onOpenHit={openHit}
+                  />
                 );
               })}
 
@@ -745,3 +780,8 @@ export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = ({
     </div>
   );
 };
+
+export const CbetaSearchResultsView: React.FC<CbetaSearchResultsViewProps> = React.memo(
+  CbetaSearchResultsViewInner
+);
+export default CbetaSearchResultsView;

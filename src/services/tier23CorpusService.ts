@@ -29,6 +29,7 @@ import {
 } from '../data/generated/tier23Databases';
 
 import { devanagariToSlp1, slp1ToIast } from '../core/transliterator';
+import { InvertedGramIndex, LruCache, unionSortedLists, type PostingList } from '../core/search/invertedIndex';
 
 export const ALL_PUBLIC_API_ENDPOINT = 'https://publicapi.asianlegacylibrary.org';
 export const ALL_PUBLIC_API_BEARER_TOKEN = 'byang-chub-kyi-sems';
@@ -481,6 +482,399 @@ function matchesQuery(haystack: string | undefined, qRaw: string, qFold: string)
   return foldDiacritics(haystack).includes(qFold);
 }
 
+interface Tier23IndexedDoc {
+  rawLower: string;
+  foldHay: string;
+  buildHit: (qRaw: string, qFold: string) => UnifiedSearchHit;
+}
+
+interface Tier23DbIndex {
+  docs: Tier23IndexedDoc[];
+  gramIndex: InvertedGramIndex | null;
+}
+
+const TIER23_DB_ORDER: Tier23DatabaseId[] = [
+  'db7_cudl_hidas',
+  'db8_polyglotta',
+  'db9_rkts',
+  'db10_all_nibs',
+  'db11_idp_dunhuang',
+  'db12_muktabodha_ochs',
+];
+
+const tier23DbIndexCache = new Map<Tier23DatabaseId, Tier23DbIndex>();
+const tier23SearchLru = new LruCache<string, UnifiedSearchHit[]>(128);
+
+function makeTier23Doc(
+  combined: string,
+  buildHit: (qRaw: string, qFold: string) => UnifiedSearchHit
+): Tier23IndexedDoc {
+  return {
+    rawLower: combined.toLowerCase(),
+    foldHay: foldDiacritics(combined),
+    buildHit,
+  };
+}
+
+function getTier23DbIndex(dbId: Tier23DatabaseId): Tier23DbIndex {
+  const cached = tier23DbIndexCache.get(dbId);
+  if (cached) return cached;
+
+  const docs: Tier23IndexedDoc[] = [];
+
+  if (dbId === 'db7_cudl_hidas') {
+    for (const ms of DB7_CUDL_HIDAS_CORPUS.manuscripts) {
+      const combined = [
+        ms.cudlId,
+        ms.shelfLocator,
+        ms.title,
+        ms.dateDisplay,
+        ms.abstractShort,
+        ...ms.transcribedRubricsAndExcerpts,
+        ...ms.sectionTitlesIast,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db7_${ms.cudlId}`,
+        sourceDb: 'db7_cudl_hidas',
+        databaseNumber: 7,
+        title: `${ms.shelfLocator} — ${ms.title}`,
+        subtitle: ms.dateDisplay,
+        matchedField: 'manuscript',
+        snippet: [ms.abstractShort, ...ms.transcribedRubricsAndExcerpts].join(' | ').slice(0, 260),
+        sanskritIast: ms.sectionTitlesIast.join(', '),
+        canonicalRefs: [ms.cudlId, ...(ms.crossRefs?.cudlMsIds || [])],
+        sourceUrl: ms.viewerUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const h of DB7_CUDL_HIDAS_CORPUS.hidasCriticalEditions) {
+      const combined = [h.id, h.titleSanskrit, h.editorCitation, h.tibetanParallelRef, h.extractedMantraIast].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db7_${h.id}`,
+        sourceDb: 'db7_cudl_hidas',
+        databaseNumber: 7,
+        title: `${h.titleSanskrit} (${h.id})`,
+        subtitle: h.editorCitation,
+        matchedField: 'hidasCriticalEdition',
+        snippet: h.extractedMantraIast.slice(0, 260),
+        sanskritIast: h.extractedMantraIast,
+        canonicalRefs: [h.id, h.tibetanParallelRef, ...h.manuscriptWitnesses],
+        sourceUrl: 'https://dharmamitra.org/api-db/text-view/text-parallels/',
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db8_polyglotta') {
+    for (const vol of DB8_POLYGLOTTA_CORPUS.volumes) {
+      const volHeader = `vid=${vol.vid}${vol.cid ? `&cid=${vol.cid}` : ''} ${vol.titleSanskrit} ${vol.titleZh} ${vol.titleEn} ${vol.witnesses.join(' ')}`;
+      const rowsText = vol.alignedRows
+        .map((r) => r.cells.map((c) => `${c.witnessLabel} ${c.text}`).join(' '))
+        .join(' ');
+      const combined = `${volHeader} ${rowsText}`;
+      docs.push(
+        makeTier23Doc(combined, (qRaw, qFold) => {
+          const matchedRow =
+            qRaw === MATCH_ALL_SENTINEL
+              ? vol.alignedRows[0]
+              : vol.alignedRows.find((r) =>
+                  r.cells.some((c) => matchesQuery(c.text, qRaw, qFold) || matchesQuery(c.witnessLabel, qRaw, qFold))
+                );
+          const rowCells = matchedRow || vol.alignedRows[0];
+          const saCell = rowCells?.cells.find((c) => c.lang === 'Sanskrit');
+          const zhCell = rowCells?.cells.find((c) => c.lang === 'Chinese');
+          const boCell = rowCells?.cells.find((c) => c.lang === 'Tibetan');
+          return {
+            id: `db8_vid_${vol.vid}${vol.cid ? `_${vol.cid}` : ''}`,
+            sourceDb: 'db8_polyglotta',
+            databaseNumber: 8,
+            title: `${vol.titleSanskrit} (vid=${vol.vid}${vol.cid ? `&cid=${vol.cid}` : ''})`,
+            subtitle: vol.titleZh,
+            matchedField: matchedRow ? 'alignedRow' : 'volume',
+            snippet: rowCells ? rowCells.cells.map((c) => `[${c.witnessLabel}] ${c.text}`).join(' | ').slice(0, 280) : vol.titleEn,
+            sanskritIast: saCell?.text,
+            chineseText: zhCell?.text,
+            tibetanText: boCell?.text,
+            canonicalRefs: [`vid=${vol.vid}`, ...(vol.cid ? [`cid=${vol.cid}`] : []), ...(vol.crossRefs?.taishoIds || [])],
+            sourceUrl: vol.sourceUrl,
+          };
+        })
+      );
+    }
+    for (const g of DB8_POLYGLOTTA_CORPUS.mahavyutpattiEsotericGlossary) {
+      const combined = [g.sanskritIast, g.tibetanWylie, g.chinese, g.english, g.definition, g.sourceRef].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db8_${g.id}`,
+        sourceDb: 'db8_polyglotta',
+        databaseNumber: 8,
+        title: `Mahāvyutpatti: ${g.sanskritIast}`,
+        subtitle: g.sourceRef,
+        matchedField: 'mahavyutpattiGlossary',
+        snippet: `SA: ${g.sanskritIast} | BO: ${g.tibetanWylie || ''} | ZH: ${g.chinese || ''} | EN: ${g.english}`,
+        sanskritIast: g.sanskritIast,
+        chineseText: g.chinese,
+        tibetanText: g.tibetanWylie,
+        canonicalRefs: [g.sourceRef],
+        sourceUrl: 'https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=263&cid=338889',
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db9_rkts') {
+    for (const e of DB9_RKTS_CORPUS.zungduEtextEntries) {
+      const combined = [
+        e.id,
+        e.dergeRef,
+        e.folioLine,
+        e.rgyaGarSkadDuEwts,
+        e.sanskritTitleIast,
+        e.bodSkadDuEwts,
+        e.extractedMantraEwts,
+        e.extractedMantraIast,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db9_${e.id}`,
+        sourceDb: 'db9_rkts',
+        databaseNumber: 9,
+        title: `${e.dergeRef || e.volumeFile} (${e.folioLine}) — ${e.sanskritTitleIast}`,
+        subtitle: `EWTS: ${e.rgyaGarSkadDuEwts}`,
+        matchedField: 'zungduEtext',
+        snippet: `EWTS: ${e.extractedMantraEwts} | IAST: ${e.extractedMantraIast}`.slice(0, 280),
+        sanskritIast: e.extractedMantraIast,
+        tibetanText: e.extractedMantraTibetan,
+        canonicalRefs: [e.dergeRef || e.volumeFile, e.folioLine],
+        sourceUrl: e.sourceUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const z of DB9_RKTS_CORPUS.dergeZungduCatalog) {
+      const combined = [z.dergeRef, z.rktsId, z.tibetanTitleWylie, z.sanskritTitleStandard].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db9_cat_${z.dergeRef}`,
+        sourceDb: 'db9_rkts',
+        databaseNumber: 9,
+        title: `${z.dergeRef} (${z.rktsId}) — ${z.sanskritTitleStandard || z.tibetanTitleWylie}`,
+        subtitle: `Derge Zungdu (${z.section}) Vol. ${z.bdrcVolume}, ${z.folioLocation}`,
+        matchedField: 'dergeZungduCatalog',
+        snippet: `${z.dergeRef} ↔ ${z.rktsId}: ${z.tibetanTitleWylie} (${z.sanskritTitleStandard || ''})`,
+        sanskritIast: z.sanskritTitleStandard,
+        tibetanText: z.tibetanTitleWylie,
+        canonicalRefs: [z.dergeRef, z.rktsId],
+        sourceUrl: 'http://www.rkts.org/rkts1/data/collections/D/D.xml',
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db10_all_nibs') {
+    for (const ms of DB10_ALL_NIBS_CORPUS.manuscripts) {
+      const combined = [
+        ms.resourceId,
+        ms.catalogCode,
+        ms.titleIast,
+        ms.sourceInstitution,
+        ms.diplomaticFolioExcerpt,
+        ms.normalizedIastExcerpt,
+        ...ms.extractedMantras,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db10_${ms.resourceId}`,
+        sourceDb: 'db10_all_nibs',
+        databaseNumber: 10,
+        title: `${ms.resourceId}${ms.catalogCode ? ` (${ms.catalogCode})` : ''} — ${ms.titleIast}`,
+        subtitle: ms.sourceInstitution,
+        matchedField: 'manuscript',
+        snippet: ms.diplomaticFolioExcerpt.slice(0, 280),
+        sanskritIast: ms.normalizedIastExcerpt.slice(0, 240),
+        canonicalRefs: [ms.resourceId, ...(ms.catalogCode ? [ms.catalogCode] : [])],
+        sourceUrl: ms.apiUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const nw of DB10_ALL_NIBS_CORPUS.newarDharaniWitnesses) {
+      const combined = [
+        nw.id,
+        nw.titleDiplomaticNewar,
+        nw.titleNormalizedIast,
+        nw.diplomaticMantraNewar,
+        nw.normalizedMantraIast,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db10_${nw.id}`,
+        sourceDb: 'db10_all_nibs',
+        databaseNumber: 10,
+        title: `${nw.titleNormalizedIast} (Newar Witness)`,
+        subtitle: nw.titleDiplomaticNewar,
+        matchedField: 'newarDharaniWitness',
+        snippet: `Diplomatic: ${nw.diplomaticMantraNewar} | Normalized: ${nw.normalizedMantraIast}`.slice(0, 280),
+        sanskritIast: nw.normalizedMantraIast,
+        canonicalRefs: [nw.id, ...(nw.crossRefs?.dsbcIds || [])],
+        sourceUrl: nw.sourceUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db11_idp_dunhuang') {
+    for (const r of DB11_IDP_DUNHUANG_CORPUS.idpRecords) {
+      const combined = [
+        r.id,
+        r.pressmark,
+        r.catalogShortref,
+        r.title,
+        r.description,
+        r.diplomaticTransliteration,
+        r.normalizedMantraIast,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db11_idp_${r.id}`,
+        sourceDb: 'db11_idp_dunhuang',
+        databaseNumber: 11,
+        title: `${r.pressmark} (${r.catalogShortref}) — ${r.title}`,
+        subtitle: `${r.collectionSite} · ${r.scriptAndLanguage}`,
+        matchedField: 'idpRecord',
+        snippet: `${r.diplomaticTransliteration || ''} ${r.description}`.trim().slice(0, 280),
+        sanskritIast: r.normalizedMantraIast || r.diplomaticTransliteration,
+        canonicalRefs: [r.pressmark, r.catalogShortref],
+        sourceUrl: r.sourceXmlUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const c of DB11_IDP_DUNHUANG_CORPUS.cetomRecords) {
+      const linesText = c.diplomaticLines.map((l) => `${l.lineNum}: ${l.transliteration}`).join(' ');
+      const combined = [c.cetomId, c.shelfmark, c.findspot, c.genreAndSubject, c.script, linesText].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db11_cetom_${c.cetomId}`,
+        sourceDb: 'db11_idp_dunhuang',
+        databaseNumber: 11,
+        title: `${c.shelfmark} (${c.cetomId})`,
+        subtitle: `${c.findspot} · ${c.genreAndSubject}`,
+        matchedField: 'cetomRecord',
+        snippet: linesText.slice(0, 280),
+        sanskritIast: linesText.slice(0, 240),
+        canonicalRefs: [c.cetomId, c.shelfmark],
+        sourceUrl: c.sourceUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const cb of DB11_IDP_DUNHUANG_CORPUS.cbetaDunhuangRecords) {
+      const combined = [cb.xmlId, cb.title, ...cb.manuscriptWitnesses, ...cb.dharaniExcerptsZh].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db11_cbeta_${cb.xmlId}`,
+        sourceDb: 'db11_idp_dunhuang',
+        databaseNumber: 11,
+        title: `${cb.xmlId} 《${cb.title}》`,
+        subtitle: `${cb.collection} (${cb.manuscriptWitnesses.join(', ')})`,
+        matchedField: 'cbetaDunhuangRecord',
+        snippet: cb.dharaniExcerptsZh.join(' | ').slice(0, 280),
+        chineseText: cb.dharaniExcerptsZh[0],
+        canonicalRefs: [cb.xmlId, ...cb.manuscriptWitnesses],
+        sourceUrl: cb.sourceUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db12_muktabodha_ochs') {
+    for (const m of DB12_MUKTABODHA_OCHS_CORPUS.muktabodhaTexts) {
+      const combined = [
+        m.catalogNo,
+        m.uniformTitle,
+        m.mainTitle,
+        m.author,
+        m.textExcerptIast,
+        ...(m.extractedSeedDefinitions || []),
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db12_mb_${m.catalogNo}`,
+        sourceDb: 'db12_muktabodha_ochs',
+        databaseNumber: 12,
+        title: `${m.catalogNo} — ${m.uniformTitle} (${m.mainTitle})`,
+        subtitle: `Muktabodha (499 Tantric Works) · ${m.author || m.tradition}`,
+        matchedField: 'muktabodhaText',
+        snippet: `${m.uniformTitle} (${m.catalogNo}, 499 catalog works): ${m.textExcerptIast}`.slice(0, 280),
+        sanskritIast: m.textExcerptIast.slice(0, 240),
+        canonicalRefs: [m.catalogNo, m.uniformTitle],
+        sourceUrl: m.rawTextUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const d of DB12_MUKTABODHA_OCHS_CORPUS.dharmaEditions) {
+      const combined = [d.id, d.titleSanskrit, d.editors, ...d.extractedMantrasIast, d.textExcerptIast].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db12_dharma_${d.id}`,
+        sourceDb: 'db12_muktabodha_ochs',
+        databaseNumber: 12,
+        title: `${d.titleSanskrit} (${d.id})`,
+        subtitle: d.editors,
+        matchedField: 'dharmaEdition',
+        snippet: d.extractedMantrasIast.join(' | ').slice(0, 280),
+        sanskritIast: d.extractedMantrasIast[0],
+        canonicalRefs: [d.id, ...(d.crossRefs.taishoIds || []), ...(d.crossRefs.rktsIds || [])],
+        sourceUrl: d.rawTextUrl,
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+    for (const o of DB12_MUKTABODHA_OCHS_CORPUS.ochsLexiconManuscripts) {
+      const combined = `${o.slug} ${o.titleSanskrit} ${o.ochsNumber} ${o.verses.map((v) => v.sanskritIast).join(' ')}`;
+      docs.push(
+        makeTier23Doc(combined, (qRaw, qFold) => {
+          const matchingVerse =
+            qRaw === MATCH_ALL_SENTINEL
+              ? o.verses[0]
+              : o.verses.find((v) => matchesQuery(v.sanskritIast, qRaw, qFold));
+          const v = matchingVerse || o.verses[0];
+          return {
+            id: `db12_ochs_${o.slug}`,
+            sourceDb: 'db12_muktabodha_ochs',
+            databaseNumber: 12,
+            title: `${o.titleSanskrit} (${o.slug})`,
+            subtitle: `Oxford OCHS #${o.ochsNumber} (${o.totalVerses} verses)`,
+            matchedField: 'ochsLexicon',
+            snippet: v ? `Verse ${v.verseNumber}: ${v.sanskritIast}` : o.titleSanskrit,
+            sanskritIast: v?.sanskritIast,
+            canonicalRefs: [o.slug, `OCHS #${o.ochsNumber}`],
+            sourceUrl: o.sourceUrl,
+          };
+        })
+      );
+    }
+    for (const b of DB12_MUKTABODHA_OCHS_CORPUS.bijaLexicon) {
+      const combined = [
+        b.bijaIast,
+        b.bijaDevanagari,
+        b.bijaSiddham,
+        b.tangChinese,
+        ...b.uddharaCodeNames,
+        b.buddhistMeaning,
+        b.tantricNighantuMeaning,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `db12_bija_${b.bijaSlp1}`,
+        sourceDb: 'db12_muktabodha_ochs',
+        databaseNumber: 12,
+        title: `Bīja ${b.bijaIast} (${b.bijaDevanagari} / ${b.bijaSiddham} / ${b.tangChinese})`,
+        subtitle: `Code-names: ${b.uddharaCodeNames.join(', ')}`,
+        matchedField: 'bijaLexicon',
+        snippet: `${b.buddhistMeaning} | ${b.tantricNighantuMeaning}`.slice(0, 280),
+        sanskritIast: b.bijaIast,
+        siddhamUnicode: b.bijaSiddham,
+        chineseText: b.tangChinese,
+        canonicalRefs: b.uddharaCodeNames,
+        sourceUrl: 'https://ochs-database.netlify.app/manuscripts/ochs_000_000_030_bijanighantu/',
+      };
+      docs.push(makeTier23Doc(combined, () => staticHit));
+    }
+  }
+
+  let gramIndex: InvertedGramIndex | null = null;
+  if (docs.length >= 64) {
+    gramIndex = new InvertedGramIndex(docs.length, 600, 500);
+    for (let i = 0; i < docs.length; i++) {
+      gramIndex.addText(i, docs[i].foldHay, true);
+      if (docs[i].rawLower !== docs[i].foldHay) {
+        gramIndex.addText(i, docs[i].rawLower, true);
+      }
+    }
+    gramIndex.finalize();
+  }
+
+  const built: Tier23DbIndex = { docs, gramIndex };
+  tier23DbIndexCache.set(dbId, built);
+  return built;
+}
+
 /**
  * Losslessly enumerates 100% of Category II/III (DB #7–#12) searchable records without seed sampling or limit caps.
  */
@@ -494,362 +888,64 @@ export function searchTier23Databases(
 ): UnifiedSearchHit[] {
   const qRaw = String(query || '').trim();
   if (!qRaw) return [];
-  const qFold = foldDiacritics(qRaw);
   const targetDb = options?.dbId ? resolveTier23DatabaseId(options.dbId) : null;
+  if (options?.dbId && !targetDb) return [];
   const limit = options?.limit ?? 50;
+
+  if (qRaw !== MATCH_ALL_SENTINEL) {
+    const cacheKey = `${targetDb || 'all'}\0${limit}\0${qRaw}`;
+    const cached = tier23SearchLru.get(cacheKey);
+    if (cached) return cached;
+  }
+
+  const isMatchAll = qRaw === MATCH_ALL_SENTINEL;
+  const qLower = isMatchAll ? '' : qRaw.toLowerCase();
+  const qFold = isMatchAll ? '' : foldDiacritics(qRaw);
+  const dbs = targetDb ? [targetDb] : TIER23_DB_ORDER;
   const hits: UnifiedSearchHit[] = [];
 
-  // Search DB #7: CUDL & Hidas
-  if (!targetDb || targetDb === 'db7_cudl_hidas') {
-    for (const ms of DB7_CUDL_HIDAS_CORPUS.manuscripts) {
-      const combined = [
-        ms.cudlId,
-        ms.shelfLocator,
-        ms.title,
-        ms.dateDisplay,
-        ms.abstractShort,
-        ...ms.transcribedRubricsAndExcerpts,
-        ...ms.sectionTitlesIast,
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db7_${ms.cudlId}`,
-          sourceDb: 'db7_cudl_hidas',
-          databaseNumber: 7,
-          title: `${ms.shelfLocator} — ${ms.title}`,
-          subtitle: ms.dateDisplay,
-          matchedField: 'manuscript',
-          snippet: [ms.abstractShort, ...ms.transcribedRubricsAndExcerpts].join(' | ').slice(0, 260),
-          sanskritIast: ms.sectionTitlesIast.join(', '),
-          canonicalRefs: [ms.cudlId, ...(ms.crossRefs?.cudlMsIds || [])],
-          sourceUrl: ms.viewerUrl,
-        });
+  for (let di = 0; di < dbs.length && hits.length < limit; di++) {
+    const idx = getTier23DbIndex(dbs[di]);
+    const docs = idx.docs;
+
+    if (isMatchAll) {
+      for (let i = 0; i < docs.length && hits.length < limit; i++) {
+        hits.push(docs[i].buildHit(qRaw, qFold));
+      }
+      continue;
+    }
+
+    let cand: PostingList | null = null;
+    if (idx.gramIndex) {
+      const c1 = idx.gramIndex.querySubstring(qLower);
+      const c2 = qFold && qFold !== qLower ? idx.gramIndex.querySubstring(qFold) : [];
+      if (c1 !== null && c2 !== null) {
+        cand = c1.length === 0 ? c2 : c2.length === 0 ? c1 : unionSortedLists([c1, c2]);
       }
     }
-    for (const h of DB7_CUDL_HIDAS_CORPUS.hidasCriticalEditions) {
-      const combined = [h.id, h.titleSanskrit, h.editorCitation, h.tibetanParallelRef, h.extractedMantraIast].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db7_${h.id}`,
-          sourceDb: 'db7_cudl_hidas',
-          databaseNumber: 7,
-          title: `${h.titleSanskrit} (${h.id})`,
-          subtitle: h.editorCitation,
-          matchedField: 'hidasCriticalEdition',
-          snippet: h.extractedMantraIast.slice(0, 260),
-          sanskritIast: h.extractedMantraIast,
-          canonicalRefs: [h.id, h.tibetanParallelRef, ...h.manuscriptWitnesses],
-          sourceUrl: 'https://dharmamitra.org/api-db/text-view/text-parallels/',
-        });
+
+    if (cand !== null) {
+      for (let ci = 0; ci < cand.length && hits.length < limit; ci++) {
+        const doc = docs[cand[ci]];
+        if (doc.rawLower.includes(qLower) || (qFold && doc.foldHay.includes(qFold))) {
+          hits.push(doc.buildHit(qRaw, qFold));
+        }
+      }
+    } else {
+      for (let i = 0; i < docs.length && hits.length < limit; i++) {
+        const doc = docs[i];
+        if (doc.rawLower.includes(qLower) || (qFold && doc.foldHay.includes(qFold))) {
+          hits.push(doc.buildHit(qRaw, qFold));
+        }
       }
     }
   }
 
-  // Search DB #8: Oslo Bibliotheca Polyglotta
-  if (!targetDb || targetDb === 'db8_polyglotta') {
-    for (const vol of DB8_POLYGLOTTA_CORPUS.volumes) {
-      const volHeader = `vid=${vol.vid}${vol.cid ? `&cid=${vol.cid}` : ''} ${vol.titleSanskrit} ${vol.titleZh} ${vol.titleEn} ${vol.witnesses.join(' ')}`;
-      const matchedRow = vol.alignedRows.find((r) =>
-        r.cells.some((c) => matchesQuery(c.text, qRaw, qFold) || matchesQuery(c.witnessLabel, qRaw, qFold))
-      );
-      if (matchesQuery(volHeader, qRaw, qFold) || matchedRow) {
-        const rowCells = matchedRow || vol.alignedRows[0];
-        const saCell = rowCells?.cells.find((c) => c.lang === 'Sanskrit');
-        const zhCell = rowCells?.cells.find((c) => c.lang === 'Chinese');
-        const boCell = rowCells?.cells.find((c) => c.lang === 'Tibetan');
-        hits.push({
-          id: `db8_vid_${vol.vid}${vol.cid ? `_${vol.cid}` : ''}`,
-          sourceDb: 'db8_polyglotta',
-          databaseNumber: 8,
-          title: `${vol.titleSanskrit} (vid=${vol.vid}${vol.cid ? `&cid=${vol.cid}` : ''})`,
-          subtitle: vol.titleZh,
-          matchedField: matchedRow ? 'alignedRow' : 'volume',
-          snippet: rowCells ? rowCells.cells.map((c) => `[${c.witnessLabel}] ${c.text}`).join(' | ').slice(0, 280) : vol.titleEn,
-          sanskritIast: saCell?.text,
-          chineseText: zhCell?.text,
-          tibetanText: boCell?.text,
-          canonicalRefs: [`vid=${vol.vid}`, ...(vol.cid ? [`cid=${vol.cid}`] : []), ...(vol.crossRefs?.taishoIds || [])],
-          sourceUrl: vol.sourceUrl,
-        });
-      }
-    }
-    for (const g of DB8_POLYGLOTTA_CORPUS.mahavyutpattiEsotericGlossary) {
-      const combined = [g.sanskritIast, g.tibetanWylie, g.chinese, g.english, g.definition, g.sourceRef].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db8_${g.id}`,
-          sourceDb: 'db8_polyglotta',
-          databaseNumber: 8,
-          title: `Mahāvyutpatti: ${g.sanskritIast}`,
-          subtitle: g.sourceRef,
-          matchedField: 'mahavyutpattiGlossary',
-          snippet: `SA: ${g.sanskritIast} | BO: ${g.tibetanWylie || ''} | ZH: ${g.chinese || ''} | EN: ${g.english}`,
-          sanskritIast: g.sanskritIast,
-          chineseText: g.chinese,
-          tibetanText: g.tibetanWylie,
-          canonicalRefs: [g.sourceRef],
-          sourceUrl: 'https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=263&cid=338889',
-        });
-      }
-    }
+  if (!isMatchAll) {
+    const cacheKey = `${targetDb || 'all'}\0${limit}\0${qRaw}`;
+    tier23SearchLru.set(cacheKey, hits);
   }
-
-  // Search DB #9: Vienna rKTs & Derge Zungdu
-  if (!targetDb || targetDb === 'db9_rkts') {
-    for (const e of DB9_RKTS_CORPUS.zungduEtextEntries) {
-      const combined = [
-        e.id,
-        e.dergeRef,
-        e.folioLine,
-        e.rgyaGarSkadDuEwts,
-        e.sanskritTitleIast,
-        e.bodSkadDuEwts,
-        e.extractedMantraEwts,
-        e.extractedMantraIast,
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db9_${e.id}`,
-          sourceDb: 'db9_rkts',
-          databaseNumber: 9,
-          title: `${e.dergeRef || e.volumeFile} (${e.folioLine}) — ${e.sanskritTitleIast}`,
-          subtitle: `EWTS: ${e.rgyaGarSkadDuEwts}`,
-          matchedField: 'zungduEtext',
-          snippet: `EWTS: ${e.extractedMantraEwts} | IAST: ${e.extractedMantraIast}`.slice(0, 280),
-          sanskritIast: e.extractedMantraIast,
-          tibetanText: e.extractedMantraTibetan,
-          canonicalRefs: [e.dergeRef || e.volumeFile, e.folioLine],
-          sourceUrl: e.sourceUrl,
-        });
-      }
-    }
-    for (const z of DB9_RKTS_CORPUS.dergeZungduCatalog) {
-      const combined = [z.dergeRef, z.rktsId, z.tibetanTitleWylie, z.sanskritTitleStandard].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db9_cat_${z.dergeRef}`,
-          sourceDb: 'db9_rkts',
-          databaseNumber: 9,
-          title: `${z.dergeRef} (${z.rktsId}) — ${z.sanskritTitleStandard || z.tibetanTitleWylie}`,
-          subtitle: `Derge Zungdu (${z.section}) Vol. ${z.bdrcVolume}, ${z.folioLocation}`,
-          matchedField: 'dergeZungduCatalog',
-          snippet: `${z.dergeRef} ↔ ${z.rktsId}: ${z.tibetanTitleWylie} (${z.sanskritTitleStandard || ''})`,
-          sanskritIast: z.sanskritTitleStandard,
-          tibetanText: z.tibetanTitleWylie,
-          canonicalRefs: [z.dergeRef, z.rktsId],
-          sourceUrl: 'http://www.rkts.org/rkts1/data/collections/D/D.xml',
-        });
-      }
-    }
-  }
-
-  // Search DB #10: ALL-NIBS
-  if (!targetDb || targetDb === 'db10_all_nibs') {
-    for (const ms of DB10_ALL_NIBS_CORPUS.manuscripts) {
-      const combined = [
-        ms.resourceId,
-        ms.catalogCode,
-        ms.titleIast,
-        ms.sourceInstitution,
-        ms.diplomaticFolioExcerpt,
-        ms.normalizedIastExcerpt,
-        ...ms.extractedMantras,
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db10_${ms.resourceId}`,
-          sourceDb: 'db10_all_nibs',
-          databaseNumber: 10,
-          title: `${ms.resourceId}${ms.catalogCode ? ` (${ms.catalogCode})` : ''} — ${ms.titleIast}`,
-          subtitle: ms.sourceInstitution,
-          matchedField: 'manuscript',
-          snippet: ms.diplomaticFolioExcerpt.slice(0, 280),
-          sanskritIast: ms.normalizedIastExcerpt.slice(0, 240),
-          canonicalRefs: [ms.resourceId, ...(ms.catalogCode ? [ms.catalogCode] : [])],
-          sourceUrl: ms.apiUrl,
-        });
-      }
-    }
-    for (const nw of DB10_ALL_NIBS_CORPUS.newarDharaniWitnesses) {
-      const combined = [
-        nw.id,
-        nw.titleDiplomaticNewar,
-        nw.titleNormalizedIast,
-        nw.diplomaticMantraNewar,
-        nw.normalizedMantraIast,
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db10_${nw.id}`,
-          sourceDb: 'db10_all_nibs',
-          databaseNumber: 10,
-          title: `${nw.titleNormalizedIast} (Newar Witness)`,
-          subtitle: nw.titleDiplomaticNewar,
-          matchedField: 'newarDharaniWitness',
-          snippet: `Diplomatic: ${nw.diplomaticMantraNewar} | Normalized: ${nw.normalizedMantraIast}`.slice(0, 280),
-          sanskritIast: nw.normalizedMantraIast,
-          canonicalRefs: [nw.id, ...(nw.crossRefs?.dsbcIds || [])],
-          sourceUrl: nw.sourceUrl,
-        });
-      }
-    }
-  }
-
-  // Search DB #11: IDP Berlin, CEToM & CBETA Dunhuang
-  if (!targetDb || targetDb === 'db11_idp_dunhuang') {
-    for (const r of DB11_IDP_DUNHUANG_CORPUS.idpRecords) {
-      const combined = [
-        r.id,
-        r.pressmark,
-        r.catalogShortref,
-        r.title,
-        r.description,
-        r.diplomaticTransliteration,
-        r.normalizedMantraIast,
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db11_idp_${r.id}`,
-          sourceDb: 'db11_idp_dunhuang',
-          databaseNumber: 11,
-          title: `${r.pressmark} (${r.catalogShortref}) — ${r.title}`,
-          subtitle: `${r.collectionSite} · ${r.scriptAndLanguage}`,
-          matchedField: 'idpRecord',
-          snippet: `${r.diplomaticTransliteration || ''} ${r.description}`.trim().slice(0, 280),
-          sanskritIast: r.normalizedMantraIast || r.diplomaticTransliteration,
-          canonicalRefs: [r.pressmark, r.catalogShortref],
-          sourceUrl: r.sourceXmlUrl,
-        });
-      }
-    }
-    for (const c of DB11_IDP_DUNHUANG_CORPUS.cetomRecords) {
-      const linesText = c.diplomaticLines.map((l) => `${l.lineNum}: ${l.transliteration}`).join(' ');
-      const combined = [c.cetomId, c.shelfmark, c.findspot, c.genreAndSubject, c.script, linesText].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db11_cetom_${c.cetomId}`,
-          sourceDb: 'db11_idp_dunhuang',
-          databaseNumber: 11,
-          title: `${c.shelfmark} (${c.cetomId})`,
-          subtitle: `${c.findspot} · ${c.genreAndSubject}`,
-          matchedField: 'cetomRecord',
-          snippet: linesText.slice(0, 280),
-          sanskritIast: linesText.slice(0, 240),
-          canonicalRefs: [c.cetomId, c.shelfmark],
-          sourceUrl: c.sourceUrl,
-        });
-      }
-    }
-    for (const cb of DB11_IDP_DUNHUANG_CORPUS.cbetaDunhuangRecords) {
-      const combined = [cb.xmlId, cb.title, ...cb.manuscriptWitnesses, ...cb.dharaniExcerptsZh].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db11_cbeta_${cb.xmlId}`,
-          sourceDb: 'db11_idp_dunhuang',
-          databaseNumber: 11,
-          title: `${cb.xmlId} 《${cb.title}》`,
-          subtitle: `${cb.collection} (${cb.manuscriptWitnesses.join(', ')})`,
-          matchedField: 'cbetaDunhuangRecord',
-          snippet: cb.dharaniExcerptsZh.join(' | ').slice(0, 280),
-          chineseText: cb.dharaniExcerptsZh[0],
-          canonicalRefs: [cb.xmlId, ...cb.manuscriptWitnesses],
-          sourceUrl: cb.sourceUrl,
-        });
-      }
-    }
-  }
-
-  // Search DB #12: Muktabodha, ERC DHARMA & Oxford OCHS
-  if (!targetDb || targetDb === 'db12_muktabodha_ochs') {
-    for (const m of DB12_MUKTABODHA_OCHS_CORPUS.muktabodhaTexts) {
-      const combined = [
-        m.catalogNo,
-        m.uniformTitle,
-        m.mainTitle,
-        m.author,
-        m.textExcerptIast,
-        ...(m.extractedSeedDefinitions || []),
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db12_mb_${m.catalogNo}`,
-          sourceDb: 'db12_muktabodha_ochs',
-          databaseNumber: 12,
-          title: `${m.catalogNo} — ${m.uniformTitle} (${m.mainTitle})`,
-          subtitle: `Muktabodha (499 Tantric Works) · ${m.author || m.tradition}`,
-          matchedField: 'muktabodhaText',
-          snippet: `${m.uniformTitle} (${m.catalogNo}, 499 catalog works): ${m.textExcerptIast}`.slice(0, 280),
-          sanskritIast: m.textExcerptIast.slice(0, 240),
-          canonicalRefs: [m.catalogNo, m.uniformTitle],
-          sourceUrl: m.rawTextUrl,
-        });
-      }
-    }
-    for (const d of DB12_MUKTABODHA_OCHS_CORPUS.dharmaEditions) {
-      const combined = [d.id, d.titleSanskrit, d.editors, ...d.extractedMantrasIast, d.textExcerptIast].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db12_dharma_${d.id}`,
-          sourceDb: 'db12_muktabodha_ochs',
-          databaseNumber: 12,
-          title: `${d.titleSanskrit} (${d.id})`,
-          subtitle: d.editors,
-          matchedField: 'dharmaEdition',
-          snippet: d.extractedMantrasIast.join(' | ').slice(0, 280),
-          sanskritIast: d.extractedMantrasIast[0],
-          canonicalRefs: [d.id, ...(d.crossRefs.taishoIds || []), ...(d.crossRefs.rktsIds || [])],
-          sourceUrl: d.rawTextUrl,
-        });
-      }
-    }
-    for (const o of DB12_MUKTABODHA_OCHS_CORPUS.ochsLexiconManuscripts) {
-      const matchingVerse = o.verses.find((v) => matchesQuery(v.sanskritIast, qRaw, qFold));
-      if (matchesQuery(`${o.slug} ${o.titleSanskrit} ${o.ochsNumber}`, qRaw, qFold) || matchingVerse) {
-        const v = matchingVerse || o.verses[0];
-        hits.push({
-          id: `db12_ochs_${o.slug}`,
-          sourceDb: 'db12_muktabodha_ochs',
-          databaseNumber: 12,
-          title: `${o.titleSanskrit} (${o.slug})`,
-          subtitle: `Oxford OCHS #${o.ochsNumber} (${o.totalVerses} verses)`,
-          matchedField: 'ochsLexicon',
-          snippet: v ? `Verse ${v.verseNumber}: ${v.sanskritIast}` : o.titleSanskrit,
-          sanskritIast: v?.sanskritIast,
-          canonicalRefs: [o.slug, `OCHS #${o.ochsNumber}`],
-          sourceUrl: o.sourceUrl,
-        });
-      }
-    }
-    for (const b of DB12_MUKTABODHA_OCHS_CORPUS.bijaLexicon) {
-      const combined = [
-        b.bijaIast,
-        b.bijaDevanagari,
-        b.bijaSiddham,
-        b.tangChinese,
-        ...b.uddharaCodeNames,
-        b.buddhistMeaning,
-        b.tantricNighantuMeaning,
-      ].join(' ');
-      if (matchesQuery(combined, qRaw, qFold)) {
-        hits.push({
-          id: `db12_bija_${b.bijaSlp1}`,
-          sourceDb: 'db12_muktabodha_ochs',
-          databaseNumber: 12,
-          title: `Bīja ${b.bijaIast} (${b.bijaDevanagari} / ${b.bijaSiddham} / ${b.tangChinese})`,
-          subtitle: `Code-names: ${b.uddharaCodeNames.join(', ')}`,
-          matchedField: 'bijaLexicon',
-          snippet: `${b.buddhistMeaning} | ${b.tantricNighantuMeaning}`.slice(0, 280),
-          sanskritIast: b.bijaIast,
-          siddhamUnicode: b.bijaSiddham,
-          chineseText: b.tangChinese,
-          canonicalRefs: b.uddharaCodeNames,
-          sourceUrl: 'https://ochs-database.netlify.app/manuscripts/ochs_000_000_030_bijanighantu/',
-        });
-      }
-    }
-  }
-
-  return hits.slice(0, limit);
+  return hits;
 }
 
 export function searchTier23Corpora(query: string, dbId?: Tier23DatabaseId | DatabaseId | number | string): UnifiedSearchHit[] {

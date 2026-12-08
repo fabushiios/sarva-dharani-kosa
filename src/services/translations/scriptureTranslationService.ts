@@ -62,6 +62,25 @@ export const TRANSLATION_BASES = [
   TRANSLATIONS_CDN_BASE,
 ] as const;
 
+function isStaticHfSpaceHost(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.location?.hostname === 'string' &&
+      /\.static\.hf\.space$/i.test(window.location.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getRuntimeTranslationBases(): readonly string[] {
+  if (isStaticHfSpaceHost()) {
+    return [TRANSLATIONS_CDN_BASE];
+  }
+  return TRANSLATION_BASES;
+}
+
 export const TRANSLATIONS_CACHE_BUCKET = 'sarva-scripture-translations-v1';
 const TRANSLATIONS_CACHE_KEY_PREFIX = '/_translations_cache_v1/';
 const MANIFEST_CACHE_KEY = `${TRANSLATIONS_CACHE_KEY_PREFIX}manifest.json.gz`;
@@ -679,7 +698,7 @@ export function loadTranslationManifest(
     let openBucketDeleteSeq = manifestBucketDeleteSeq;
     let cache = await openTranslationsCacheSafe();
 
-    for (const base of TRANSLATION_BASES) {
+    for (const base of getRuntimeTranslationBases()) {
       const url = `${base}/manifest.json.gz`;
       try {
         const resp = await fetchWithTimeout(url, { cache: 'no-cache' }, timeoutMs);
@@ -1000,9 +1019,10 @@ export function loadScriptureTranslation(
 
     const timeoutMs = resolveFetchTimeoutMs(options?.timeoutMs);
 
-    for (let i = 0; i < TRANSLATION_BASES.length; i++) {
-      const base = TRANSLATION_BASES[i];
-      const isAuthoritative = i === TRANSLATION_BASES.length - 1;
+    const bases = getRuntimeTranslationBases();
+    for (let i = 0; i < bases.length; i++) {
+      const base = bases[i];
+      const isAuthoritative = base === TRANSLATIONS_CDN_BASE || i === bases.length - 1;
       const url = buildTranslationShardUrl(base, relPath, resolvedVersion);
 
       try {

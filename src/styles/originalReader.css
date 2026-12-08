@@ -3619,3 +3619,17 @@ mark.google-suggest-mark {
   }
 }
 
+/* Rendering containment for long CBETA / GRETIL scripture full-text paragraphs */
+.inline-orig-p,
+.scripture-bilingual-pair {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.inline-orig-p.inline-orig-located,
+.inline-orig-p.orig-merit-para-focus,
+.scripture-bilingual-pair.orig-merit-para-focus {
+  content-visibility: visible;
+}
+
+

@@ -1,0 +1,192 @@
+name: Deploy Beta / Staging (测试版) to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - beta
+      - staging
+  workflow_dispatch:
+    inputs:
+      branch_alias:
+        description: 'Cloudflare Pages Preview Branch Alias (never production/main)'
+        required: false
+        default: 'beta'
+      project_name:
+        description: 'Cloudflare Pages 项目名称 (CF_PAGES_PROJECT)'
+        required: false
+        default: 'sarva-dharani-kosa'
+
+concurrency:
+  group: cf-pages-beta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-cloudflare-beta:
+    name: Build & Deploy Beta Preview (测试版) to Cloudflare Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Guard against overwriting production branch
+        env:
+          INPUT_ALIAS: ${{ github.event.inputs.branch_alias || '' }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "${REF_TYPE}" = "tag" ]; then
+            echo "❌ Refusing to run Beta preview deploy on a git tag (${REF_NAME}); tags belong to production releases." >&2
+            exit 1
+          fi
+          BETA_BRANCH="${INPUT_ALIAS:-${REF_NAME}}"
+          BETA_BRANCH="$(printf '%s' "${BETA_BRANCH}" | tr -d '[:space:]')"
+          if [ -z "${BETA_BRANCH}" ]; then
+            BETA_BRANCH="beta"
+          fi
+          LOWER_BRANCH="$(printf '%s' "${BETA_BRANCH}" | tr '[:upper:]' '[:lower:]')"
+          case "${LOWER_BRANCH}" in
+            production|prod|main|master|release|release/*|v[0-9]*)
+              echo "❌ Refusing to deploy beta preview to protected/production alias: ${BETA_BRANCH}" >&2
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "${BETA_BRANCH}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$'; then
+            echo "❌ Invalid Cloudflare Pages preview branch alias: ${BETA_BRANCH}" >&2
+            exit 1
+          fi
+          echo "BETA_BRANCH=${BETA_BRANCH}" >> "${GITHUB_ENV}"
+          echo "✅ Target Cloudflare Pages preview branch alias: ${BETA_BRANCH}"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check & verify core invariants
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: |
+          npx tsc --noEmit -p .
+          npx vitest run --no-file-parallelism --maxWorkers=1 --testTimeout=180000 \
+            tests/unit/scripture-translations.test.ts \
+            tests/unit/merits-column.test.ts \
+            tests/unit/tier5-platform-integration.test.ts \
+            tests/unit/neural-api-first-visit.test.ts \
+            tests/unit/audit-fix-audio-infra.test.ts \
+            tests/unit/audit-fix-frontend.test.ts \
+            tests/unit/rainbow-line-guide.test.ts \
+            tests/unit/full-dharani-summary-numbering.test.ts \
+            tests/unit/sidebar-navigation.test.ts \
+            tests/unit/default-landing-and-badge-layout.test.ts \
+            tests/unit/canonical-search-recall.test.ts \
+            tests/unit/smart-directory-facets.test.ts \
+            tests/unit/canon-library.test.ts
+
+      - name: Generate cloud corpus shards, merits buckets & build Beta bundle
+        env:
+          NODE_OPTIONS: '--max-old-space-size=6144'
+          VITE_HF_MODEL_BASE_URL: https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main
+          VITE_HF_TTS_API_URL: https://bhrum108-sarva-dharani-kosa-tts-api.hf.space
+        run: |
+          npx tsx scripts/build_cloud_corpus_shards.ts
+          if [ -f "scripts/build_merits_shards.ts" ]; then
+            npx tsx scripts/build_merits_shards.ts
+          fi
+          npm run build
+
+          # Prune ONLY unreferenced build/test-only files in dist/data/ (-53.81 MiB) while strictly
+          # preserving the 20 runtime-fetched /data/tier*/*.json files used by universalSourceService.ts.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          keep = {
+              "data/tier1/db1_fangshan.json",
+              "data/tier1/db3_dsbc_gretil.json",
+              "data/tier23/db7_cudl_hidas.json",
+              "data/tier23/db8_polyglotta.json",
+              "data/tier23/db10_all_nibs.json",
+              "data/tier23/db11_idp_dunhuang.json",
+              "data/tier23/db12_muktabodha_ochs.json",
+              "data/tier4/db13_jp_mikkyo_siddham.json",
+              "data/tier4/db14_utokyo_skt.json",
+              "data/tier4/db15_shingon_visiblemantra.json",
+              "data/tier4/db16_sanskrit_tantra_ext.json",
+              "data/tier5/cat5_db14_utokyo_ext.json",
+              "data/tier5/db18_ngmcp.json",
+              "data/tier5/db23_hobogirin.json",
+              "data/tier5/db23_sat_zuzo_p1.json",
+              "data/tier5/db23_sat_zuzo_p2.json",
+              "data/tier5/db23_sat_zuzo_p3.json",
+              "data/tier5/db23_sat_zuzo_p4.json",
+              "data/tier5/db25_koryo_tripitaka.json",
+              "data/tier5/db27_otdo_dunhuang.json",
+          }
+          dist = Path("dist")
+          data_dir = dist / "data"
+          removed = 0
+          if data_dir.is_dir():
+              for p in sorted(data_dir.rglob("*")):
+                  if p.is_file():
+                      rel = p.relative_to(dist).as_posix()
+                      if rel not in keep:
+                          p.unlink()
+                          removed += 1
+              for d in sorted(data_dir.rglob("*"), reverse=True):
+                  if d.is_dir() and not any(d.iterdir()):
+                      d.rmdir()
+          missing = sorted(rel for rel in keep if not (dist / rel).is_file())
+          if missing:
+              raise SystemExit(f"❌ Missing runtime-required dist/data files: {missing}")
+          print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(keep)} runtime files.")
+          PY
+
+          # Prune redundant uncompressed dist/corpus/*.json twins that already have a .json.gz counterpart (preserve manifest.json).
+          for f in dist/corpus/*.json; do
+            if [ -f "${f}" ] && [ -f "${f}.gz" ] && [ "$(basename "${f}")" != "manifest.json" ]; then
+              rm -f "${f}"
+            fi
+          done
+
+          # Hard-fail if any active JS/CSS asset or required .gz/dist file exceeds Cloudflare Pages'
+          # 25 MiB single-file limit (checked at 24 MiB threshold) — never silently delete bundles!
+          if find dist/assets -type f -size +24M | grep -q .; then
+            echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 25 MiB 单文件上限！" >&2
+            find dist/assets -type f -size +24M -ls >&2
+            exit 1
+          fi
+          if find dist -type f -size +24M | grep -q .; then
+            echo "❌ dist/ 中存在超过 24 MiB 的文件（已清理 dist/data/ 与冗余 .json 孪生），超过 Cloudflare Pages 25 MiB 单文件上限！" >&2
+            find dist -type f -size +24M -ls >&2
+            exit 1
+          fi
+
+          echo "=== Beta dist/ size breakdown ==="
+          du -sh dist dist/* | sort -hr
+
+      - name: Deploy Beta Preview to Cloudflare Pages (isolated preview branch)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PROJECT_NAME: ${{ github.event.inputs.project_name || 'sarva-dharani-kosa' }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "❌ CLOUDFLARE_API_TOKEN secret is not configured." >&2
+            exit 1
+          fi
+          npx --yes wrangler pages deploy dist \
+            --project-name="${CF_PROJECT_NAME}" \
+            --branch="${BETA_BRANCH}" \
+            --commit-dirty=true
+          {
+            echo "## 🚀 Cloudflare Pages Beta Preview Deployed"
+            echo ""
+            echo "- **Preview Branch Alias**: \`${BETA_BRANCH}\`"
+            echo "- **Beta URL**: https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev"
+            echo "- **Edge Functions & Headers**: Active (\`functions/**\`, \`dist/_headers\`, \`sw.js\`)"
+            echo "- **Production Isolation**: \`sarvakosa.com\` (\`--branch=production\`) & shared HF CDN untouched"
+          } >> "${GITHUB_STEP_SUMMARY}"

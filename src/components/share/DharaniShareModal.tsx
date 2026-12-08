@@ -87,6 +87,7 @@ const LAYER_OPTIONS: Array<{ key: keyof PosterLayerSelection; label: string }> =
 ];
 
 const MAX_CACHED_PAGES = 10;
+const INITIAL_VERSE_PICKER_LIMIT = 80;
 const INITIAL_BLOCK_PICKER_LIMIT = 120;
 const MAX_MULTI_NATIVE_SHARE_FILES = 9;
 
@@ -94,7 +95,7 @@ function yieldToMainThread(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
-export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
+const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   entry,
   scriptConfig,
   playbackState,
@@ -133,14 +134,21 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     return new Set(Array.from({ length: entry.verses.length }, (_, i) => i));
   });
 
+  const [verseRenderLimit, setVerseRenderLimit] = useState<number>(() =>
+    typeof initialVerseIndex === 'number' && initialVerseIndex >= INITIAL_VERSE_PICKER_LIMIT
+      ? Math.min(entry.verses.length, initialVerseIndex + 40)
+      : INITIAL_VERSE_PICKER_LIMIT
+  );
+
   const sortedVerseIndices = useMemo(
     () => Array.from(selectedVerseSet).sort((a, b) => a - b),
     [selectedVerseSet]
   );
 
-  const versePreviewItems = useMemo(
+  // Only transliterate visible picker rows on demand (avoids 1,479× eager iastToSiddham on modal open!)
+  const visibleVersePreviewItems = useMemo(
     () =>
-      entry.verses.map((v) => {
+      entry.verses.slice(0, verseRenderLimit).map((v) => {
         const previewSid = v.siddhamOriginal?.trim() || iastToSiddham(v.iast);
         return {
           id: v.id,
@@ -149,7 +157,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
           subText: v.iast || v.classicalTranslitZh,
         };
       }),
-    [entry]
+    [entry, verseRenderLimit]
   );
 
   // Extract individual Siddham orthographic blocks for all selected verses
@@ -1080,7 +1088,7 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
               </div>
 
               <div className="share-verse-list">
-                {versePreviewItems.map((v, idx) => {
+                {visibleVersePreviewItems.map((v, idx) => {
                   const checked = selectedVerseSet.has(idx);
                   return (
                     <button
@@ -1101,6 +1109,33 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
                     </button>
                   );
                 })}
+                {entry.verses.length > verseRenderLimit && (
+                  <div className="share-block-more-bar">
+                    <span className="share-section-hint">
+                      当前显示前 {verseRenderLimit} / {entry.verses.length} 句（全量已参与分页）
+                    </span>
+                    <div className="share-option-pills">
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
+                        onClick={() =>
+                          setVerseRenderLimit((n) => Math.min(entry.verses.length, n + 100))
+                        }
+                      >
+                        展开更多 (+100)
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
+                        onClick={() => setVerseRenderLimit(entry.verses.length)}
+                      >
+                        全部显示
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1528,3 +1563,15 @@ export const DharaniShareModal: React.FC<DharaniShareModalProps> = ({
     </div>
   );
 };
+
+export const DharaniShareModal: React.FC<DharaniShareModalProps> = React.memo(
+  DharaniShareModalInner,
+  (prev, next) =>
+    prev.entry === next.entry &&
+    prev.scriptConfig === next.scriptConfig &&
+    prev.initialVerseIndex === next.initialVerseIndex &&
+    prev.theme === next.theme &&
+    prev.onClose === next.onClose &&
+    prev.playbackState.voice === next.playbackState.voice &&
+    prev.playbackState.mode === next.playbackState.mode
+);

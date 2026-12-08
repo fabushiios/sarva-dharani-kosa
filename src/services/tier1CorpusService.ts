@@ -31,6 +31,7 @@ import {
   TIER1_DATABASES_BY_ID,
   TIER1_DATABASE_SUMMARIES,
 } from '../data/generated/tier1Databases';
+import { InvertedGramIndex, LruCache, unionSortedLists, type PostingList } from '../core/search/invertedIndex';
 
 export type Tier1DatabaseId = keyof typeof TIER1_DATABASES_BY_ID;
 
@@ -93,13 +94,54 @@ export function normalizeDiacritics(input: string): string {
 
 const MATCH_ALL_SENTINEL = '\0__SARVA_MATCH_ALL__\0';
 
+// Fast pre-normalized query helper (computes NFC/NFKC/normQuery ONCE per query instead of per field!)
+interface PreparedTier1Query {
+  raw: string;
+  rawNfcLower: string;
+  rawNfkcLower: string;
+  norm: string;
+  isMatchAll: boolean;
+}
+
+function prepareTier1Query(rawQuery: string, normQuery: string): PreparedTier1Query {
+  if (rawQuery === MATCH_ALL_SENTINEL) {
+    return { raw: rawQuery, rawNfcLower: '', rawNfkcLower: '', norm: '', isMatchAll: true };
+  }
+  return {
+    raw: rawQuery,
+    rawNfcLower: rawQuery.normalize('NFC').toLowerCase(),
+    rawNfkcLower: rawQuery.normalize('NFKC').toLowerCase(),
+    norm: normQuery,
+    isMatchAll: false,
+  };
+}
+
+function matchesPreparedText(haystack: string | undefined | null, pq: PreparedTier1Query): boolean {
+  if (!haystack || !pq.raw) return false;
+  if (pq.isMatchAll) return true;
+  if (haystack.normalize('NFC').toLowerCase().includes(pq.rawNfcLower)) return true;
+  if (haystack.normalize('NFKC').toLowerCase().includes(pq.rawNfkcLower)) return true;
+  if (pq.norm.length >= 2 && normalizeDiacritics(haystack).includes(pq.norm)) return true;
+  return false;
+}
+
 function matchesQuery(haystack: string | undefined | null, rawQuery: string, normQuery: string): boolean {
   if (!haystack || !rawQuery) return false;
   if (rawQuery === MATCH_ALL_SENTINEL) return true;
-  const hLower = haystack.normalize('NFC').toLowerCase();
-  if (hLower.includes(rawQuery.normalize('NFC').toLowerCase())) return true;
+  if (haystack.normalize('NFC').toLowerCase().includes(rawQuery.normalize('NFC').toLowerCase())) return true;
   if (haystack.normalize('NFKC').toLowerCase().includes(rawQuery.normalize('NFKC').toLowerCase())) return true;
   if (normQuery.length >= 2 && normalizeDiacritics(haystack).includes(normQuery)) return true;
+  return false;
+}
+
+function matchesIndexedBlob(
+  rec: { rawNfcLower: string; rawNfkcLower: string; normHay: string },
+  pq: PreparedTier1Query
+): boolean {
+  if (pq.isMatchAll) return true;
+  if (rec.rawNfcLower.includes(pq.rawNfcLower)) return true;
+  if (rec.rawNfkcLower.includes(pq.rawNfkcLower)) return true;
+  if (pq.norm.length >= 2 && rec.normHay.includes(pq.norm)) return true;
   return false;
 }
 
@@ -467,6 +509,374 @@ export function inspectTier1Record(dbIdOrNumber: string | number, recordId?: str
   }
 }
 
+interface Tier1IndexedDoc {
+  rawNfcLower: string;
+  rawNfkcLower: string;
+  normHay: string;
+  buildHit: (pq: PreparedTier1Query) => UnifiedSearchHit;
+}
+
+interface Tier1DbIndex {
+  docs: Tier1IndexedDoc[];
+  gramIndex: InvertedGramIndex | null;
+}
+
+const TIER1_DB_ORDER: Tier1DatabaseId[] = [
+  'db1_fangshan',
+  'db2_taisho_ext',
+  'db3_dsbc_gretil',
+  'db4_84000',
+  'db5_buddhanexus',
+  'db6_sarit',
+];
+
+const tier1DbIndexCache = new Map<Tier1DatabaseId, Tier1DbIndex>();
+const tier1SearchLru = new LruCache<string, UnifiedSearchHit[]>(128);
+
+function makeTier1Doc(
+  combined: string,
+  buildHit: (pq: PreparedTier1Query) => UnifiedSearchHit
+): Tier1IndexedDoc {
+  const nfcLower = combined.normalize('NFC').toLowerCase();
+  const nfkcLower = combined.normalize('NFKC').toLowerCase();
+  const normHay = normalizeDiacritics(combined);
+  return {
+    rawNfcLower: nfcLower,
+    rawNfkcLower: nfkcLower,
+    normHay,
+    buildHit,
+  };
+}
+
+function getTier1DbIndex(dbId: Tier1DatabaseId): Tier1DbIndex {
+  const cached = tier1DbIndexCache.get(dbId);
+  if (cached) return cached;
+
+  const docs: Tier1IndexedDoc[] = [];
+
+  if (dbId === 'db1_fangshan') {
+    for (const r of DB1_FANGSHAN_CORPUS.records) {
+      const tokParts: string[] = [];
+      for (let ti = 0; ti < r.tokens.length; ti++) {
+        const t = r.tokens[ti];
+        if (t.textZh) tokParts.push(t.textZh);
+        if (t.siddhamRef) tokParts.push(t.siddhamRef);
+        if (t.cbGaijiRef) tokParts.push(t.cbGaijiRef);
+        if (t.siddhamUnicode) tokParts.push(t.siddhamUnicode);
+        if (t.iast) tokParts.push(t.iast);
+      }
+      const combined = [
+        r.id,
+        r.workId,
+        r.xmlId,
+        r.dharaniTitle,
+        r.workTitle,
+        r.compilerOrTranslator,
+        r.plainChineseText,
+        r.reconstructedIast || '',
+        tokParts.join(' '),
+      ].join(' ');
+      docs.push(
+        makeTier1Doc(combined, (pq) => {
+          const tokenMatch = pq.isMatchAll
+            ? r.tokens[0]
+            : r.tokens.find(
+                (t) =>
+                  matchesPreparedText(t.textZh, pq) ||
+                  matchesPreparedText(t.siddhamRef, pq) ||
+                  matchesPreparedText(t.cbGaijiRef, pq) ||
+                  matchesPreparedText(t.siddhamUnicode, pq) ||
+                  matchesPreparedText(t.iast, pq)
+              );
+          return {
+            id: r.id,
+            sourceDb: 'db1_fangshan',
+            databaseNumber: 1,
+            title: `${r.dharaniTitle} (${r.workId} 卷${r.juan})`,
+            subtitle: `${r.workTitle} · ${r.compilerOrTranslator}`,
+            matchedField: tokenMatch ? 'tokens' : 'dharaniTitle / plainChineseText',
+            snippet: r.plainChineseText,
+            sanskritIast: r.reconstructedIast || tokenMatch?.iast,
+            siddhamUnicode: tokenMatch?.siddhamUnicode,
+            chineseText: r.plainChineseText,
+            canonicalRefs: [r.workId, r.xmlId],
+            sourceUrl: r.sourceUrl,
+          };
+        })
+      );
+    }
+  } else if (dbId === 'db2_taisho_ext') {
+    for (const l of DB2_TAISHO_EXT_CORPUS.lexiconEntries) {
+      const combined = [
+        l.workId,
+        l.workTitle,
+        l.author,
+        l.headwordZh,
+        l.phoneticZh,
+        l.siddhamUnicode,
+        l.iast,
+        l.devanagari || '',
+        l.fanqieOrCommentary || '',
+        ...l.siddhamRefs,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: l.id,
+        sourceDb: 'db2_taisho_ext',
+        databaseNumber: 2,
+        title: `${l.workTitle} (${l.workId}): ${l.headwordZh}`,
+        subtitle: `${l.author} · 音譯: ${l.phoneticZh}`,
+        matchedField: 'lexiconEntries',
+        snippet: `${l.headwordZh} / ${l.phoneticZh} → ${l.siddhamUnicode} (${l.iast}) ${l.fanqieOrCommentary || ''}`.trim(),
+        sanskritIast: l.iast,
+        siddhamUnicode: l.siddhamUnicode,
+        chineseText: `${l.headwordZh} (${l.phoneticZh})`,
+        canonicalRefs: [l.workId, ...l.siddhamRefs],
+        sourceUrl: l.sourceUrl,
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+    for (const t of DB2_TAISHO_EXT_CORPUS.siddhamTreatises) {
+      const combined = [t.taishoId, t.bkkbooksRepoId, t.title, t.author, t.excerptText, ...t.keyTopics].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: t.taishoId,
+        sourceDb: 'db2_taisho_ext',
+        databaseNumber: 2,
+        title: `${t.title} (${t.taishoId} / ${t.bkkbooksRepoId})`,
+        subtitle: `${t.author} (${t.rolls}卷)`,
+        matchedField: 'siddhamTreatises',
+        snippet: t.excerptText,
+        chineseText: t.excerptText,
+        canonicalRefs: [t.taishoId, t.bkkbooksRepoId],
+        sourceUrl: t.sourceUrl,
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+    for (const d of DB2_TAISHO_EXT_CORPUS.ancientDharanis) {
+      const combined = [d.id, d.workId, d.workTitle, d.translator, d.dharaniTitle, d.dharaniTextZh, ...d.inlineNotes].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: d.id,
+        sourceDb: 'db2_taisho_ext',
+        databaseNumber: 2,
+        title: `${d.dharaniTitle} (${d.workId} 卷${d.juan})`,
+        subtitle: `${d.workTitle} · ${d.translator}`,
+        matchedField: 'ancientDharanis',
+        snippet: d.dharaniTextZh,
+        chineseText: d.dharaniTextZh,
+        canonicalRefs: [d.workId, d.id],
+        sourceUrl: d.sourceUrl,
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db3_dsbc_gretil') {
+    for (const s of DB3_DSBC_GRETIL_CORPUS.dharaniSamgrahaSections) {
+      const combined = [
+        s.titleIast,
+        s.titleDevanagari || '',
+        s.colophonIast || '',
+        ...s.paragraphsIast,
+        ...(s.paragraphsDevanagari || []),
+        ...s.extractedMantras,
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `dsbc_820_2949_sec_${s.sectionNumber}`,
+        sourceDb: 'db3_dsbc_gretil',
+        databaseNumber: 3,
+        title: s.titleIast,
+        subtitle: s.titleDevanagari || `DSBC Dhāraṇī Saṃgraha Section (${s.sectionNumber})`,
+        matchedField: 'dharaniSamgrahaSections',
+        snippet: s.extractedMantras[0] || s.paragraphsIast[0] || s.titleIast,
+        sanskritIast: s.extractedMantras[0] || s.paragraphsIast[0],
+        canonicalRefs: ['DSBC 820/2949', 'DSBC 824/2953', `Section (${s.sectionNumber})`],
+        sourceUrl: s.sourceUrlIast,
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+    for (const b of DB3_DSBC_GRETIL_CORPUS.dsbcBooks) {
+      const combined = [
+        String(b.bookId),
+        b.titleIast,
+        b.titleDevanagari || '',
+        b.fullTextExcerptIast || '',
+        ...(b.extractedMantras || []),
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: `dsbc_book_${b.bookId}`,
+        sourceDb: 'db3_dsbc_gretil',
+        databaseNumber: 3,
+        title: b.titleIast,
+        subtitle: b.titleDevanagari || `DSBC Book #${b.bookId} (${b.category})`,
+        matchedField: 'dsbcBooks',
+        snippet: b.fullTextExcerptIast || b.titleIast,
+        sanskritIast: (b.extractedMantras || [])[0] || b.fullTextExcerptIast,
+        canonicalRefs: [`DSBC book/${b.bookId}`],
+        sourceUrl: b.sourceUrl,
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+    for (const g of DB3_DSBC_GRETIL_CORPUS.gretilExpandedRecords) {
+      const combined = [g.id, g.filename, g.titleSanskrit, g.textExcerptIast, ...g.extractedMantras].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: g.id,
+        sourceDb: 'db3_dsbc_gretil',
+        databaseNumber: 3,
+        title: g.titleSanskrit,
+        subtitle: `${g.filename} · ${g.editorOrSource}`,
+        matchedField: 'gretilExpandedRecords',
+        snippet: g.textExcerptIast,
+        sanskritIast: g.extractedMantras[0] || g.textExcerptIast,
+        canonicalRefs: [g.id, g.filename],
+        sourceUrl: g.sourceUrl,
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db4_84000') {
+    for (const r of DB4_84000_CORPUS.records) {
+      const tohAlts = r.tohokuIds.flatMap((t) => [t, t.replace(/^toh/i, '')]);
+      const mantraText = r.mantras.map((m) => `${m.sanskritIast} ${m.englishTranslation || ''}`).join(' ');
+      const combined = [
+        r.utId,
+        ...tohAlts,
+        r.titles.saLtn,
+        r.titles.saLtnLong || '',
+        r.titles.boLtn,
+        r.titles.boUnicode,
+        r.titles.en,
+        mantraText,
+      ].join(' ');
+      docs.push(
+        makeTier1Doc(combined, (pq) => {
+          const mantraHit = pq.isMatchAll
+            ? r.mantras[0]
+            : r.mantras.find(
+                (m) =>
+                  matchesPreparedText(m.sanskritIast, pq) ||
+                  matchesPreparedText(m.englishTranslation, pq)
+              );
+          const firstMantra = mantraHit || r.mantras[0];
+          return {
+            id: r.utId,
+            sourceDb: 'db4_84000',
+            databaseNumber: 4,
+            title: `${r.titles.en} (${r.tohokuIds.join(', ')})`,
+            subtitle: `${r.titles.saLtn} · ${r.titles.boUnicode}`,
+            matchedField: mantraHit ? 'mantras' : 'titles / tohokuIds',
+            snippet: firstMantra ? firstMantra.sanskritIast : r.titles.en,
+            sanskritIast: firstMantra?.sanskritIast || r.titles.saLtn,
+            tibetanText: r.titles.boUnicode || r.titles.boLtn,
+            canonicalRefs: [r.utId, ...r.tohokuIds],
+            sourceUrl: r.sourceUrl,
+          };
+        })
+      );
+    }
+    for (const g of DB4_84000_CORPUS.glossary) {
+      const combined = [
+        g.sanskritIast,
+        g.tibetanWylie || '',
+        g.tibetanUnicode || '',
+        g.english,
+        g.definition || '',
+      ].join(' ');
+      const staticHit: UnifiedSearchHit = {
+        id: g.id,
+        sourceDb: 'db4_84000',
+        databaseNumber: 4,
+        title: `84000 Glossary: ${g.sanskritIast} → ${g.english}`,
+        subtitle: `${g.tibetanUnicode || ''} (${g.tibetanWylie || ''}) [${g.sourceRef}]`,
+        matchedField: 'glossary',
+        snippet: `${g.sanskritIast} | ${g.tibetanWylie || ''} | ${g.english}: ${g.definition || ''}`.trim(),
+        sanskritIast: g.sanskritIast,
+        tibetanText: g.tibetanUnicode || g.tibetanWylie,
+        canonicalRefs: [g.sourceRef],
+        sourceUrl: 'https://github.com/84000/data-tei',
+      };
+      docs.push(makeTier1Doc(combined, () => staticHit));
+    }
+  } else if (dbId === 'db5_buddhanexus') {
+    for (const r of DB5_BUDDHANEXUS_CORPUS.records) {
+      const combined = [
+        r.fileId,
+        r.dharmaMitraApiId,
+        r.displayName,
+        r.sourceCitation || '',
+        ...r.sampleSegments.map((s) => s.text),
+        ...(r.colophonsExtracted || []),
+      ].join(' ');
+      docs.push(
+        makeTier1Doc(combined, (pq) => {
+          const segHit = pq.isMatchAll
+            ? r.sampleSegments[0]
+            : r.sampleSegments.find((s) => matchesPreparedText(s.text, pq));
+          const colHit = pq.isMatchAll
+            ? (r.colophonsExtracted || [])[0]
+            : (r.colophonsExtracted || []).find((c) => matchesPreparedText(c, pq));
+          const snippet = colHit || segHit?.text || r.sampleSegments[0]?.text || r.displayName;
+          return {
+            id: r.fileId,
+            sourceDb: 'db5_buddhanexus',
+            databaseNumber: 5,
+            title: `${r.displayName} (${r.fileId} / ${r.dharmaMitraApiId})`,
+            subtitle: `Category ${r.category} · ${r.totalSegments} segments`,
+            matchedField: colHit ? 'colophonsExtracted' : segHit ? 'sampleSegments' : 'displayName',
+            snippet,
+            sanskritIast: snippet,
+            canonicalRefs: [r.fileId, r.dharmaMitraApiId],
+            sourceUrl: r.rawJsonUrl || 'https://dharmamitra.org/api-db/text-view/text-parallels/',
+          };
+        })
+      );
+    }
+  } else if (dbId === 'db6_sarit') {
+    for (const r of DB6_SARIT_CORPUS.records) {
+      const unitsText = r.featuredUnits
+        .map((u) => `${u.unitId} ${u.cleanSanskritIast} ${u.criticalApparatus.join(' ')}`)
+        .join(' ');
+      const combined = [r.xmlId, r.filename, r.titleSanskrit, r.author, r.editor, unitsText].join(' ');
+      docs.push(
+        makeTier1Doc(combined, (pq) => {
+          const unitHit = pq.isMatchAll
+            ? r.featuredUnits[0]
+            : r.featuredUnits.find(
+                (u) =>
+                  matchesPreparedText(u.unitId, pq) ||
+                  matchesPreparedText(u.cleanSanskritIast, pq) ||
+                  u.criticalApparatus.some((a) => matchesPreparedText(a, pq))
+              );
+          const firstUnit = unitHit || r.featuredUnits[0];
+          return {
+            id: r.xmlId,
+            sourceDb: 'db6_sarit',
+            databaseNumber: 6,
+            title: `${r.titleSanskrit} (${r.filename})`,
+            subtitle: `${r.author} · ed. ${r.editor} [${r.scriptEncoding}]`,
+            matchedField: unitHit ? `featuredUnits (${unitHit.unitId})` : 'titleSanskrit / metadata',
+            snippet: firstUnit ? firstUnit.cleanSanskritIast : r.titleSanskrit,
+            sanskritIast: firstUnit?.cleanSanskritIast,
+            canonicalRefs: [r.xmlId, r.filename, ...(firstUnit ? [firstUnit.unitId] : [])],
+            sourceUrl: r.sourceUrl,
+          };
+        })
+      );
+    }
+  }
+
+  let gramIndex: InvertedGramIndex | null = null;
+  if (docs.length >= 64) {
+    gramIndex = new InvertedGramIndex(docs.length, 600, 500);
+    for (let i = 0; i < docs.length; i++) {
+      gramIndex.addText(i, docs[i].normHay, true);
+      if (docs[i].rawNfcLower !== docs[i].normHay) {
+        gramIndex.addText(i, docs[i].rawNfcLower, true);
+      }
+    }
+    gramIndex.finalize();
+  }
+
+  const built: Tier1DbIndex = { docs, gramIndex };
+  tier1DbIndexCache.set(dbId, built);
+  return built;
+}
+
 /**
  * Unified diacritic-insensitive, multi-script search across all 6 Category I databases (DB #1–#6).
  */
@@ -476,348 +886,63 @@ export function searchTier1Databases(
 ): UnifiedSearchHit[] {
   const rawQuery = String(query ?? '').trim();
   if (!rawQuery) return [];
-  const normQuery = normalizeDiacritics(rawQuery);
   const limit = options?.limit ?? 50;
   const targetDb = options?.dbId ? resolveTier1DatabaseId(options.dbId) : null;
   if (options?.dbId && !targetDb) return [];
 
+  const isMatchAll = rawQuery === MATCH_ALL_SENTINEL;
+  if (!isMatchAll) {
+    const cacheKey = `${targetDb || 'all'}\0${limit}\0${rawQuery}`;
+    const cached = tier1SearchLru.get(cacheKey);
+    if (cached) return cached;
+  }
+
+  const normQuery = isMatchAll ? '' : normalizeDiacritics(rawQuery);
+  const pq = prepareTier1Query(rawQuery, normQuery);
+  const dbs = targetDb ? [targetDb] : TIER1_DB_ORDER;
   const hits: UnifiedSearchHit[] = [];
-  const pushHit = (hit: UnifiedSearchHit) => {
-    if (hits.length < limit) {
-      hits.push(hit);
-    }
-  };
 
-  // 1. Search DB #1: CBETA Fangshan Stone Canon
-  if (!targetDb || targetDb === 'db1_fangshan') {
-    for (const r of DB1_FANGSHAN_CORPUS.records) {
-      if (hits.length >= limit) break;
-      const tokenMatch = r.tokens.find(
-        (t) =>
-          matchesQuery(t.textZh, rawQuery, normQuery) ||
-          matchesQuery(t.siddhamRef, rawQuery, normQuery) ||
-          matchesQuery(t.cbGaijiRef, rawQuery, normQuery) ||
-          matchesQuery(t.siddhamUnicode, rawQuery, normQuery) ||
-          matchesQuery(t.iast, rawQuery, normQuery)
-      );
-      if (
-        matchesQuery(r.id, rawQuery, normQuery) ||
-        matchesQuery(r.workId, rawQuery, normQuery) ||
-        matchesQuery(r.xmlId, rawQuery, normQuery) ||
-        matchesQuery(r.dharaniTitle, rawQuery, normQuery) ||
-        matchesQuery(r.workTitle, rawQuery, normQuery) ||
-        matchesQuery(r.compilerOrTranslator, rawQuery, normQuery) ||
-        matchesQuery(r.plainChineseText, rawQuery, normQuery) ||
-        matchesQuery(r.reconstructedIast, rawQuery, normQuery) ||
-        Boolean(tokenMatch)
-      ) {
-        pushHit({
-          id: r.id,
-          sourceDb: 'db1_fangshan',
-          databaseNumber: 1,
-          title: `${r.dharaniTitle} (${r.workId} 卷${r.juan})`,
-          subtitle: `${r.workTitle} · ${r.compilerOrTranslator}`,
-          matchedField: tokenMatch ? 'tokens' : 'dharaniTitle / plainChineseText',
-          snippet: r.plainChineseText,
-          sanskritIast: r.reconstructedIast || tokenMatch?.iast,
-          siddhamUnicode: tokenMatch?.siddhamUnicode,
-          chineseText: r.plainChineseText,
-          canonicalRefs: [r.workId, r.xmlId],
-          sourceUrl: r.sourceUrl,
-        });
+  for (let di = 0; di < dbs.length && hits.length < limit; di++) {
+    const idx = getTier1DbIndex(dbs[di]);
+    const docs = idx.docs;
+
+    if (isMatchAll) {
+      for (let i = 0; i < docs.length && hits.length < limit; i++) {
+        hits.push(docs[i].buildHit(pq));
+      }
+      continue;
+    }
+
+    let cand: PostingList | null = null;
+    if (idx.gramIndex) {
+      const c1 = idx.gramIndex.querySubstring(pq.rawNfcLower);
+      const c2 = pq.norm.length >= 2 && pq.norm !== pq.rawNfcLower ? idx.gramIndex.querySubstring(pq.norm) : [];
+      if (c1 !== null && c2 !== null) {
+        cand = c1.length === 0 ? c2 : c2.length === 0 ? c1 : unionSortedLists([c1, c2]);
+      }
+    }
+
+    if (cand !== null) {
+      for (let ci = 0; ci < cand.length && hits.length < limit; ci++) {
+        const doc = docs[cand[ci]];
+        if (matchesIndexedBlob(doc, pq)) {
+          hits.push(doc.buildHit(pq));
+        }
+      }
+    } else {
+      for (let i = 0; i < docs.length && hits.length < limit; i++) {
+        const doc = docs[i];
+        if (matchesIndexedBlob(doc, pq)) {
+          hits.push(doc.buildHit(pq));
+        }
       }
     }
   }
 
-  // 2. Search DB #2: CBETA Taishō T54, T84 & Ancient Dhāraṇīs
-  if (!targetDb || targetDb === 'db2_taisho_ext') {
-    for (const l of DB2_TAISHO_EXT_CORPUS.lexiconEntries) {
-      if (hits.length >= limit) break;
-      if (
-        matchesQuery(l.workId, rawQuery, normQuery) ||
-        matchesQuery(l.workTitle, rawQuery, normQuery) ||
-        matchesQuery(l.author, rawQuery, normQuery) ||
-        matchesQuery(l.headwordZh, rawQuery, normQuery) ||
-        matchesQuery(l.phoneticZh, rawQuery, normQuery) ||
-        matchesQuery(l.siddhamUnicode, rawQuery, normQuery) ||
-        matchesQuery(l.iast, rawQuery, normQuery) ||
-        matchesQuery(l.devanagari, rawQuery, normQuery) ||
-        matchesQuery(l.fanqieOrCommentary, rawQuery, normQuery) ||
-        l.siddhamRefs.some((ref) => matchesQuery(ref, rawQuery, normQuery))
-      ) {
-        pushHit({
-          id: l.id,
-          sourceDb: 'db2_taisho_ext',
-          databaseNumber: 2,
-          title: `${l.workTitle} (${l.workId}): ${l.headwordZh}`,
-          subtitle: `${l.author} · 音譯: ${l.phoneticZh}`,
-          matchedField: 'lexiconEntries',
-          snippet: `${l.headwordZh} / ${l.phoneticZh} → ${l.siddhamUnicode} (${l.iast}) ${l.fanqieOrCommentary || ''}`.trim(),
-          sanskritIast: l.iast,
-          siddhamUnicode: l.siddhamUnicode,
-          chineseText: `${l.headwordZh} (${l.phoneticZh})`,
-          canonicalRefs: [l.workId, ...l.siddhamRefs],
-          sourceUrl: l.sourceUrl,
-        });
-      }
-    }
-
-    for (const t of DB2_TAISHO_EXT_CORPUS.siddhamTreatises) {
-      if (hits.length >= limit) break;
-      if (
-        matchesQuery(t.taishoId, rawQuery, normQuery) ||
-        matchesQuery(t.bkkbooksRepoId, rawQuery, normQuery) ||
-        matchesQuery(t.title, rawQuery, normQuery) ||
-        matchesQuery(t.author, rawQuery, normQuery) ||
-        matchesQuery(t.excerptText, rawQuery, normQuery) ||
-        t.keyTopics.some((k) => matchesQuery(k, rawQuery, normQuery))
-      ) {
-        pushHit({
-          id: t.taishoId,
-          sourceDb: 'db2_taisho_ext',
-          databaseNumber: 2,
-          title: `${t.title} (${t.taishoId} / ${t.bkkbooksRepoId})`,
-          subtitle: `${t.author} (${t.rolls}卷)`,
-          matchedField: 'siddhamTreatises',
-          snippet: t.excerptText,
-          chineseText: t.excerptText,
-          canonicalRefs: [t.taishoId, t.bkkbooksRepoId],
-          sourceUrl: t.sourceUrl,
-        });
-      }
-    }
-
-    for (const d of DB2_TAISHO_EXT_CORPUS.ancientDharanis) {
-      if (hits.length >= limit) break;
-      if (
-        matchesQuery(d.id, rawQuery, normQuery) ||
-        matchesQuery(d.workId, rawQuery, normQuery) ||
-        matchesQuery(d.workTitle, rawQuery, normQuery) ||
-        matchesQuery(d.translator, rawQuery, normQuery) ||
-        matchesQuery(d.dharaniTitle, rawQuery, normQuery) ||
-        matchesQuery(d.dharaniTextZh, rawQuery, normQuery) ||
-        d.inlineNotes.some((n) => matchesQuery(n, rawQuery, normQuery))
-      ) {
-        pushHit({
-          id: d.id,
-          sourceDb: 'db2_taisho_ext',
-          databaseNumber: 2,
-          title: `${d.dharaniTitle} (${d.workId} 卷${d.juan})`,
-          subtitle: `${d.workTitle} · ${d.translator}`,
-          matchedField: 'ancientDharanis',
-          snippet: d.dharaniTextZh,
-          chineseText: d.dharaniTextZh,
-          canonicalRefs: [d.workId, d.id],
-          sourceUrl: d.sourceUrl,
-        });
-      }
-    }
+  if (!isMatchAll) {
+    const cacheKey = `${targetDb || 'all'}\0${limit}\0${rawQuery}`;
+    tier1SearchLru.set(cacheKey, hits);
   }
-
-  // 3. Search DB #3: Nepal DSBC & GRETIL Expansion
-  if (!targetDb || targetDb === 'db3_dsbc_gretil') {
-    for (const s of DB3_DSBC_GRETIL_CORPUS.dharaniSamgrahaSections) {
-      if (hits.length >= limit) break;
-      if (
-        matchesQuery(s.titleIast, rawQuery, normQuery) ||
-        matchesQuery(s.titleDevanagari, rawQuery, normQuery) ||
-        matchesQuery(s.colophonIast, rawQuery, normQuery) ||
-        s.paragraphsIast.some((p) => matchesQuery(p, rawQuery, normQuery)) ||
-        (s.paragraphsDevanagari || []).some((p) => matchesQuery(p, rawQuery, normQuery)) ||
-        s.extractedMantras.some((m) => matchesQuery(m, rawQuery, normQuery))
-      ) {
-        pushHit({
-          id: `dsbc_820_2949_sec_${s.sectionNumber}`,
-          sourceDb: 'db3_dsbc_gretil',
-          databaseNumber: 3,
-          title: s.titleIast,
-          subtitle: s.titleDevanagari || `DSBC Dhāraṇī Saṃgraha Section (${s.sectionNumber})`,
-          matchedField: 'dharaniSamgrahaSections',
-          snippet: s.extractedMantras[0] || s.paragraphsIast[0] || s.titleIast,
-          sanskritIast: s.extractedMantras[0] || s.paragraphsIast[0],
-          canonicalRefs: ['DSBC 820/2949', 'DSBC 824/2953', `Section (${s.sectionNumber})`],
-          sourceUrl: s.sourceUrlIast,
-        });
-      }
-    }
-
-    for (const b of DB3_DSBC_GRETIL_CORPUS.dsbcBooks) {
-      if (hits.length >= limit) break;
-      if (
-        String(b.bookId) === rawQuery ||
-        matchesQuery(b.titleIast, rawQuery, normQuery) ||
-        matchesQuery(b.titleDevanagari, rawQuery, normQuery) ||
-        matchesQuery(b.fullTextExcerptIast, rawQuery, normQuery) ||
-        (b.extractedMantras || []).some((m) => matchesQuery(m, rawQuery, normQuery))
-      ) {
-        pushHit({
-          id: `dsbc_book_${b.bookId}`,
-          sourceDb: 'db3_dsbc_gretil',
-          databaseNumber: 3,
-          title: b.titleIast,
-          subtitle: b.titleDevanagari || `DSBC Book #${b.bookId} (${b.category})`,
-          matchedField: 'dsbcBooks',
-          snippet: b.fullTextExcerptIast || b.titleIast,
-          sanskritIast: (b.extractedMantras || [])[0] || b.fullTextExcerptIast,
-          canonicalRefs: [`DSBC book/${b.bookId}`],
-          sourceUrl: b.sourceUrl,
-        });
-      }
-    }
-
-    for (const g of DB3_DSBC_GRETIL_CORPUS.gretilExpandedRecords) {
-      if (hits.length >= limit) break;
-      if (
-        matchesQuery(g.id, rawQuery, normQuery) ||
-        matchesQuery(g.filename, rawQuery, normQuery) ||
-        matchesQuery(g.titleSanskrit, rawQuery, normQuery) ||
-        matchesQuery(g.textExcerptIast, rawQuery, normQuery) ||
-        g.extractedMantras.some((m) => matchesQuery(m, rawQuery, normQuery))
-      ) {
-        pushHit({
-          id: g.id,
-          sourceDb: 'db3_dsbc_gretil',
-          databaseNumber: 3,
-          title: g.titleSanskrit,
-          subtitle: `${g.filename} · ${g.editorOrSource}`,
-          matchedField: 'gretilExpandedRecords',
-          snippet: g.textExcerptIast,
-          sanskritIast: g.extractedMantras[0] || g.textExcerptIast,
-          canonicalRefs: [g.id, g.filename],
-          sourceUrl: g.sourceUrl,
-        });
-      }
-    }
-  }
-
-  // 4. Search DB #4: 84000 Open TEI & Trilingual Glossary
-  if (!targetDb || targetDb === 'db4_84000') {
-    for (const r of DB4_84000_CORPUS.records) {
-      if (hits.length >= limit) break;
-      const mantraHit = r.mantras.find(
-        (m) =>
-          matchesQuery(m.sanskritIast, rawQuery, normQuery) ||
-          matchesQuery(m.englishTranslation, rawQuery, normQuery)
-      );
-      if (
-        matchesQuery(r.utId, rawQuery, normQuery) ||
-        r.tohokuIds.some((t) => matchesQuery(t, rawQuery, normQuery) || matchesQuery(t.replace(/^toh/i, ''), rawQuery, normQuery)) ||
-        matchesQuery(r.titles.saLtn, rawQuery, normQuery) ||
-        matchesQuery(r.titles.saLtnLong, rawQuery, normQuery) ||
-        matchesQuery(r.titles.boLtn, rawQuery, normQuery) ||
-        matchesQuery(r.titles.boUnicode, rawQuery, normQuery) ||
-        matchesQuery(r.titles.en, rawQuery, normQuery) ||
-        Boolean(mantraHit)
-      ) {
-        const firstMantra = mantraHit || r.mantras[0];
-        pushHit({
-          id: r.utId,
-          sourceDb: 'db4_84000',
-          databaseNumber: 4,
-          title: `${r.titles.en} (${r.tohokuIds.join(', ')})`,
-          subtitle: `${r.titles.saLtn} · ${r.titles.boUnicode}`,
-          matchedField: mantraHit ? 'mantras' : 'titles / tohokuIds',
-          snippet: firstMantra ? firstMantra.sanskritIast : r.titles.en,
-          sanskritIast: firstMantra?.sanskritIast || r.titles.saLtn,
-          tibetanText: r.titles.boUnicode || r.titles.boLtn,
-          canonicalRefs: [r.utId, ...r.tohokuIds],
-          sourceUrl: r.sourceUrl,
-        });
-      }
-    }
-
-    for (const g of DB4_84000_CORPUS.glossary) {
-      if (hits.length >= limit) break;
-      if (
-        matchesQuery(g.sanskritIast, rawQuery, normQuery) ||
-        matchesQuery(g.tibetanWylie, rawQuery, normQuery) ||
-        matchesQuery(g.tibetanUnicode, rawQuery, normQuery) ||
-        matchesQuery(g.english, rawQuery, normQuery) ||
-        matchesQuery(g.definition, rawQuery, normQuery)
-      ) {
-        pushHit({
-          id: g.id,
-          sourceDb: 'db4_84000',
-          databaseNumber: 4,
-          title: `84000 Glossary: ${g.sanskritIast} → ${g.english}`,
-          subtitle: `${g.tibetanUnicode || ''} (${g.tibetanWylie || ''}) [${g.sourceRef}]`,
-          matchedField: 'glossary',
-          snippet: `${g.sanskritIast} | ${g.tibetanWylie || ''} | ${g.english}: ${g.definition || ''}`.trim(),
-          sanskritIast: g.sanskritIast,
-          tibetanText: g.tibetanUnicode || g.tibetanWylie,
-          canonicalRefs: [g.sourceRef],
-          sourceUrl: 'https://github.com/84000/data-tei',
-        });
-      }
-    }
-  }
-
-  // 5. Search DB #5: BuddhaNexus Segmented Sanskrit & DharmaMitra
-  if (!targetDb || targetDb === 'db5_buddhanexus') {
-    for (const r of DB5_BUDDHANEXUS_CORPUS.records) {
-      if (hits.length >= limit) break;
-      const segHit = r.sampleSegments.find((s) => matchesQuery(s.text, rawQuery, normQuery));
-      const colHit = (r.colophonsExtracted || []).find((c) => matchesQuery(c, rawQuery, normQuery));
-      if (
-        matchesQuery(r.fileId, rawQuery, normQuery) ||
-        matchesQuery(r.dharmaMitraApiId, rawQuery, normQuery) ||
-        matchesQuery(r.displayName, rawQuery, normQuery) ||
-        matchesQuery(r.sourceCitation, rawQuery, normQuery) ||
-        Boolean(segHit) ||
-        Boolean(colHit)
-      ) {
-        const snippet = colHit || segHit?.text || r.sampleSegments[0]?.text || r.displayName;
-        pushHit({
-          id: r.fileId,
-          sourceDb: 'db5_buddhanexus',
-          databaseNumber: 5,
-          title: `${r.displayName} (${r.fileId} / ${r.dharmaMitraApiId})`,
-          subtitle: `Category ${r.category} · ${r.totalSegments} segments`,
-          matchedField: colHit ? 'colophonsExtracted' : segHit ? 'sampleSegments' : 'displayName',
-          snippet,
-          sanskritIast: snippet,
-          canonicalRefs: [r.fileId, r.dharmaMitraApiId],
-          sourceUrl: r.rawJsonUrl || 'https://dharmamitra.org/api-db/text-view/text-parallels/',
-        });
-      }
-    }
-  }
-
-  // 6. Search DB #6: SARIT Indology TEI-P5 Corpus
-  if (!targetDb || targetDb === 'db6_sarit') {
-    for (const r of DB6_SARIT_CORPUS.records) {
-      if (hits.length >= limit) break;
-      const unitHit = r.featuredUnits.find(
-        (u) =>
-          matchesQuery(u.unitId, rawQuery, normQuery) ||
-          matchesQuery(u.cleanSanskritIast, rawQuery, normQuery) ||
-          u.criticalApparatus.some((a) => matchesQuery(a, rawQuery, normQuery))
-      );
-      if (
-        matchesQuery(r.xmlId, rawQuery, normQuery) ||
-        matchesQuery(r.filename, rawQuery, normQuery) ||
-        matchesQuery(r.titleSanskrit, rawQuery, normQuery) ||
-        matchesQuery(r.author, rawQuery, normQuery) ||
-        matchesQuery(r.editor, rawQuery, normQuery) ||
-        Boolean(unitHit)
-      ) {
-        const firstUnit = unitHit || r.featuredUnits[0];
-        pushHit({
-          id: r.xmlId,
-          sourceDb: 'db6_sarit',
-          databaseNumber: 6,
-          title: `${r.titleSanskrit} (${r.filename})`,
-          subtitle: `${r.author} · ed. ${r.editor} [${r.scriptEncoding}]`,
-          matchedField: unitHit ? `featuredUnits (${unitHit.unitId})` : 'titleSanskrit / metadata',
-          snippet: firstUnit ? firstUnit.cleanSanskritIast : r.titleSanskrit,
-          sanskritIast: firstUnit?.cleanSanskritIast,
-          canonicalRefs: [r.xmlId, r.filename, ...(firstUnit ? [firstUnit.unitId] : [])],
-          sourceUrl: r.sourceUrl,
-        });
-      }
-    }
-  }
-
   return hits;
 }
 

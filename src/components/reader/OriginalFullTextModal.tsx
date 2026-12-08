@@ -5,6 +5,9 @@
  * CBETA Full Canon, GRETIL/DSBC) shares the exact same multi-protocol original full-text reader.
  */
 import React, { useCallback, useEffect, useId, useState } from 'react';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/originalReader.css');
+}
 import { X, BookOpen } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { MeritsIndexPayload, ScriptureMeritProfile } from '../../services/corpus/meritsService';

@@ -39,6 +39,7 @@ import {
 import { citedCanonIds } from '../sources/citationCheck';
 import { stripShortHanAnnotations } from '../sources/textAlignment';
 import { foldCjkPhonetic, foldCjkVariant } from '../search/cjkFold';
+import { InvertedGramIndex, unionSortedLists, type PostingList } from '../search/invertedIndex';
 import {
   ANTHOLOGY_CANON_ID_SET,
   normalizeConcordanceLiteral,
@@ -139,37 +140,101 @@ function normalizeMeritLatin(raw: string): string {
  * Buddhist stone-carving / woodblock / variant orthography normalizations beyond Unihan_Variants
  * (especially Fangshan F28n1071 stone variants & traditional dhāraṇī translation synonyms).
  */
-const BUDDHIST_ORTHO_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/陁/g, '陀'],
-  [/𡰱/g, '尼'],
-  [/𦙘/g, '胝'],
-  [/𢙣/g, '恶'],
-  [/㝵/g, '碍'],
-  [/尒/g, '尔'],
-  [/塲/g, '场'],
-  [/摠/g, '总'],
-  [/呪/g, '咒'],
-  [/毘/g, '毗'],
-  [/祕/g, '秘'],
-  [/藏|蔵/g, '藏'],
-  [/軍茶利|军茶利/g, '军吒利'],
-  [/馬首|马首/g, '马头'],
-  [/觀世音|观世音/g, '观自在'],
-  [/毗俱知/g, '毗俱胝'],
-  [/末利支|摩里支/g, '摩利支'],
-  [/烏芻澁麼|乌刍涩么|烏樞瑟摩|乌枢瑟摩/g, '乌枢沙摩'],
-  [/阿吒婆𤘽|阿吒婆拘/g, '阿吒薄俱'],
-  [/頻那夜迦|频那夜迦/g, '毗那夜迦'],
-  [/蘘麌哩曳|常瞿利/g, '穰麌梨'],
-  [/曼殊室利/g, '文殊师利'],
-  [/悉怛多般怛[羅罗囉啰]|悉怛多鉢怛[羅罗囉啰]|薩怛多般怛[羅罗囉啰]|萨怛多般怛[羅罗囉啰]/g, '悉怛多钵怛啰'],
-];
+const MERIT_SINGLE_CHAR_BMP = new Uint16Array(65536);
+const MERIT_SINGLE_CHAR_ASTRAL = new Map<number, string>();
+for (const [from, to] of [
+  ['陁', '陀'],
+  ['𡰱', '尼'],
+  ['𦙘', '胝'],
+  ['𢙣', '恶'],
+  ['㝵', '碍'],
+  ['尒', '尔'],
+  ['塲', '场'],
+  ['摠', '总'],
+  ['呪', '咒'],
+  ['毘', '毗'],
+  ['祕', '秘'],
+  ['蔵', '藏'],
+] as ReadonlyArray<readonly [string, string]>) {
+  const cp = from.codePointAt(0)!;
+  const toCp = to.codePointAt(0)!;
+  if (cp <= 0xffff && toCp <= 0xffff) MERIT_SINGLE_CHAR_BMP[cp] = toCp;
+  else MERIT_SINGLE_CHAR_ASTRAL.set(cp, to);
+}
+
+const MERIT_PHRASE_MAP: Record<string, string> = {
+  '軍茶利': '军吒利',
+  '军茶利': '军吒利',
+  '馬首': '马头',
+  '马首': '马头',
+  '觀世音': '观自在',
+  '观世音': '观自在',
+  '毗俱知': '毗俱胝',
+  '末利支': '摩利支',
+  '摩里支': '摩利支',
+  '烏芻澁麼': '乌枢沙摩',
+  '乌刍涩么': '乌枢沙摩',
+  '烏樞瑟摩': '乌枢沙摩',
+  '乌枢瑟摩': '乌枢沙摩',
+  '阿吒婆𤘽': '阿吒薄俱',
+  '阿吒婆拘': '阿吒薄俱',
+  '頻那夜迦': '毗那夜迦',
+  '频那夜迦': '毗那夜迦',
+  '蘘麌哩曳': '穰麌梨',
+  '常瞿利': '穰麌梨',
+  '曼殊室利': '文殊师利',
+};
+
+const MERIT_PHRASE_RE = new RegExp(
+  `${Object.keys(MERIT_PHRASE_MAP)
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|')}|悉怛多般怛[羅罗囉啰]|悉怛多鉢怛[羅罗囉啰]|薩怛多般怛[羅罗囉啰]|萨怛多般怛[羅罗囉啰]`,
+  'gu'
+);
+
+const MERIT_NEEDS_NFKC_RE = /[\u2000-\u2FFF\u3200-\u33FF\uF900-\uFFFF]/;
 
 function foldBuddhistZh(raw: string): string {
   if (!raw) return '';
-  let s = foldCjkVariant(raw.normalize('NFKC'));
-  for (let i = 0; i < BUDDHIST_ORTHO_REPLACEMENTS.length; i++) {
-    s = s.replace(BUDDHIST_ORTHO_REPLACEMENTS[i][0], BUDDHIST_ORTHO_REPLACEMENTS[i][1]);
+  let s = foldCjkVariant(MERIT_NEEDS_NFKC_RE.test(raw) ? raw.normalize('NFKC') : raw);
+  const len = s.length;
+  let firstDiff = -1;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+      if (MERIT_SINGLE_CHAR_ASTRAL.has(s.codePointAt(i)!)) {
+        firstDiff = i;
+        break;
+      }
+      i++;
+      continue;
+    }
+    if (MERIT_SINGLE_CHAR_BMP[c] !== 0) {
+      firstDiff = i;
+      break;
+    }
+  }
+  if (firstDiff !== -1) {
+    let out = firstDiff > 0 ? s.slice(0, firstDiff) : '';
+    for (let i = firstDiff; i < len; ) {
+      const c = s.charCodeAt(i);
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+        const rep = MERIT_SINGLE_CHAR_ASTRAL.get(s.codePointAt(i)!);
+        out += rep !== undefined ? rep : s.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      const m = MERIT_SINGLE_CHAR_BMP[c];
+      out += m !== 0 ? String.fromCharCode(m) : s[i];
+      i++;
+    }
+    s = out;
+  }
+  if (MERIT_PHRASE_RE.test(s)) {
+    MERIT_PHRASE_RE.lastIndex = 0;
+    s = s.replace(MERIT_PHRASE_RE, (m) => MERIT_PHRASE_MAP[m] ?? '悉怛多钵怛啰');
+  } else {
+    MERIT_PHRASE_RE.lastIndex = 0;
   }
   return s;
 }
@@ -1258,8 +1323,12 @@ interface CompiledMeritLinkIndex {
   catalogMap: Map<string, CanonCatalogItem>;
   dharaniByExactStem: Map<string, IndexedDharaniTargetName[]>;
   dharaniLongNames: IndexedDharaniTargetName[];
+  dharaniLongGramIndex: InvertedGramIndex | null;
+  dharaniLongByFirst2: Map<number, number[]>;
   sutraTitleByStem: Map<string, string[]>;
   longSutraTitleStems: Array<{ stem: string; cids: string[] }>;
+  longSutraGramIndex: InvertedGramIndex | null;
+  longSutraByFirst2: Map<number, number[]>;
   canonTitleById: Map<string, string>;
 }
 
@@ -1403,14 +1472,53 @@ function getOrBuildMeritLinkIndex(
     }
   }
 
+  // Build fast CJK-only 2-gram & first-2-char indexes over dharaniLongNames and longSutraTitleStems (0 ASCII slots!)
+  const dharaniLongByFirst2 = new Map<number, number[]>();
+  const dharaniLongGramIndex =
+    dharaniLongNames.length >= 64
+      ? new InvertedGramIndex(dharaniLongNames.length, 600, 500, false, false)
+      : null;
+  for (let i = 0; i < dharaniLongNames.length; i++) {
+    const st = dharaniLongNames[i].stem;
+    if (dharaniLongGramIndex) dharaniLongGramIndex.addText(i, st, false);
+    if (st.length >= 2) {
+      const k = st.charCodeAt(0) * 65536 + st.charCodeAt(1);
+      const arr = dharaniLongByFirst2.get(k);
+      if (arr) arr.push(i);
+      else dharaniLongByFirst2.set(k, [i]);
+    }
+  }
+  if (dharaniLongGramIndex) dharaniLongGramIndex.finalize();
+
+  const longSutraByFirst2 = new Map<number, number[]>();
+  const longSutraGramIndex =
+    longSutraTitleStems.length >= 64
+      ? new InvertedGramIndex(longSutraTitleStems.length, 600, 500, false, false)
+      : null;
+  for (let i = 0; i < longSutraTitleStems.length; i++) {
+    const st = longSutraTitleStems[i].stem;
+    if (longSutraGramIndex) longSutraGramIndex.addText(i, st, false);
+    if (st.length >= 2) {
+      const k = st.charCodeAt(0) * 65536 + st.charCodeAt(1);
+      const arr = longSutraByFirst2.get(k);
+      if (arr) arr.push(i);
+      else longSutraByFirst2.set(k, [i]);
+    }
+  }
+  if (longSutraGramIndex) longSutraGramIndex.finalize();
+
   const compiled: CompiledMeritLinkIndex = {
     canonProfiles,
     canonIdByLower,
     catalogMap,
     dharaniByExactStem,
     dharaniLongNames,
+    dharaniLongGramIndex,
+    dharaniLongByFirst2,
     sutraTitleByStem,
     longSutraTitleStems,
+    longSutraGramIndex,
+    longSutraByFirst2,
     canonTitleById,
   };
   MERIT_INDEX_CACHE.set(meritIndex, { catalogLen: catLen, catalogRef: canonCatalog, compiled });
@@ -1912,6 +2020,40 @@ function getOrBuildPeerMeritPhoneticIndex(
   return built;
 }
 
+interface MeritWikiLinkCacheSlot {
+  canonCatalogRef: CanonCatalogItem[] | undefined;
+  canonCatalogLen: number;
+  allEntriesRef: DharaniEntry[] | undefined;
+  allEntriesLen: number;
+  limit: number;
+  result: MeritWikiLink[];
+}
+
+const MERIT_WIKILINK_RESULT_CACHE = new WeakMap<
+  MeritsIndexPayload,
+  WeakMap<DharaniEntry, MeritWikiLinkCacheSlot>
+>();
+
+function gatherSubstringContainmentCandidates(
+  entryStem: string,
+  gramIndex: InvertedGramIndex | null,
+  byFirst2: Map<number, number[]>
+): PostingList | null {
+  if (!gramIndex) return null;
+  const lists: PostingList[] = [];
+  const superCand = gramIndex.querySubstring(entryStem);
+  if (superCand === null) return null;
+  if (superCand.length > 0) lists.push(superCand);
+
+  for (let i = 0; i + 1 < entryStem.length; i++) {
+    const k = entryStem.charCodeAt(i) * 65536 + entryStem.charCodeAt(i + 1);
+    const subCand = byFirst2.get(k);
+    if (subCand && subCand.length > 0) lists.push(subCand);
+  }
+  if (lists.length === 0) return [];
+  return lists.length === 1 ? lists[0] : unionSortedLists(lists);
+}
+
 /**
  * Resolves smart cross-database merit wiki-links for any entry lacking its own merit profile.
  * Returns ranked `MeritWikiLink[]` with DHARANI sub-entity & object precision.
@@ -1920,11 +2062,40 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
   const { entry, meritIndex, canonCatalog = [], allEntries = [], limit = 6 } = params;
   if (!entry || !meritIndex || !meritIndex.entries) return [];
 
+  let byEntryCache = MERIT_WIKILINK_RESULT_CACHE.get(meritIndex);
+  const memo = byEntryCache?.get(entry);
+  if (
+    memo &&
+    memo.limit === limit &&
+    memo.canonCatalogLen === canonCatalog.length &&
+    (canonCatalog.length === 0 || memo.canonCatalogRef === canonCatalog) &&
+    memo.allEntriesLen === allEntries.length &&
+    (allEntries.length === 0 || memo.allEntriesRef === allEntries)
+  ) {
+    return memo.result;
+  }
+
+  const saveAndReturn = (res: MeritWikiLink[]): MeritWikiLink[] => {
+    if (!byEntryCache) {
+      byEntryCache = new WeakMap();
+      MERIT_WIKILINK_RESULT_CACHE.set(meritIndex, byEntryCache);
+    }
+    byEntryCache.set(entry, {
+      canonCatalogRef: canonCatalog,
+      canonCatalogLen: canonCatalog.length,
+      allEntriesRef: allEntries,
+      allEntriesLen: allEntries.length,
+      limit,
+      result: res,
+    });
+    return res;
+  };
+
   const dbId = resolveEntryDatabaseId(entry);
-  if (!isEligibleForMeritWikiLinking(entry, dbId)) return [];
+  if (!isEligibleForMeritWikiLinking(entry, dbId)) return saveAndReturn([]);
 
   const idx = getOrBuildMeritLinkIndex(meritIndex, canonCatalog);
-  if (idx.canonProfiles.size === 0) return [];
+  if (idx.canonProfiles.size === 0) return saveAndReturn([]);
 
   const catalogMap = idx.catalogMap;
 
@@ -1990,12 +2161,17 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
       }
     }
 
-    // Sub-stem containment on distinctive >= 4-char Buddhist dhāraṇī names (pre-filtered list!)
+    // Indexed sub-stem containment on distinctive >= 4-char Buddhist dhāraṇī names!
     if (entryStemCp >= 4) {
       const longList = idx.dharaniLongNames;
-      for (let i = 0; i < longList.length; i++) {
+      const candIdxs = gatherSubstringContainmentCandidates(
+        entryStem,
+        idx.dharaniLongGramIndex,
+        idx.dharaniLongByFirst2
+      );
+      const checkLong = (i: number) => {
         const h = longList[i];
-        if (h.stem === entryStem) continue;
+        if (h.stem === entryStem) return;
         const hLen = h.stemCpLen;
         const minLen = entryStemCp < hLen ? entryStemCp : hLen;
         const maxLen = entryStemCp > hLen ? entryStemCp : hLen;
@@ -2010,12 +2186,22 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
             [h.targetNameZh]
           );
         }
+      };
+      if (candIdxs !== null) {
+        for (let k = 0; k < candIdxs.length; k++) checkLong(candIdxs[k]);
+      } else {
+        for (let i = 0; i < longList.length; i++) checkLong(i);
       }
     }
   }
 
   // ── Tier 3: Pan-Buddhist Cross-Lingual Canonical Concordance ──────────────
   const matchedClusters: CompiledMeritCluster[] = [];
+  const nonAnthologyCidsLow =
+    nonAnthologyCids.length >= 1 && nonAnthologyCids.length <= 3
+      ? nonAnthologyCids.map((c) => c.toLowerCase())
+      : null;
+
   for (let i = 0; i < COMPILED_MERIT_CLUSTERS.length; i++) {
     const cl = COMPILED_MERIT_CLUSTERS[i];
     let excluded = false;
@@ -2062,9 +2248,10 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
         }
       }
     }
-    if (!matched && nonAnthologyCids.length >= 1 && nonAnthologyCids.length <= 3) {
-      for (const cid of nonAnthologyCids) {
-        if (cl.raw.canonIds.some((c) => c.toLowerCase() === cid.toLowerCase())) {
+    if (!matched && nonAnthologyCidsLow) {
+      for (let ci = 0; ci < nonAnthologyCidsLow.length; ci++) {
+        const cidLow = nonAnthologyCidsLow[ci];
+        if (cl.raw.canonIds.some((c) => c.toLowerCase() === cidLow)) {
           matched = true;
           break;
         }
@@ -2108,16 +2295,26 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
     }
   }
 
-  // Clean containment on pre-filtered long distinctive sūtra title stems (>= 5 chars)
+  // Indexed containment on pre-filtered long distinctive sūtra title stems (>= 5 chars)
   if (candidates.size === 0 && entryStemCp >= 5 && !GENERIC_MERIT_STEM_STOPWORDS.has(entryStem)) {
     const longSutras = idx.longSutraTitleStems;
-    for (let i = 0; i < longSutras.length; i++) {
+    const candIdxs = gatherSubstringContainmentCandidates(
+      entryStem,
+      idx.longSutraGramIndex,
+      idx.longSutraByFirst2
+    );
+    const checkLongSutra = (i: number) => {
       const { stem: sutraStem, cids } = longSutras[i];
       if (entryStem.includes(sutraStem) || sutraStem.includes(entryStem)) {
         for (const cid of cids) {
           addCandidate(cid, 86, '同源经典题名智能双链');
         }
       }
+    };
+    if (candIdxs !== null) {
+      for (let k = 0; k < candIdxs.length; k++) checkLongSutra(candIdxs[k]);
+    } else {
+      for (let i = 0; i < longSutras.length; i++) checkLongSutra(i);
     }
   }
 
@@ -2293,7 +2490,7 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
     }
   }
 
-  if (resolved.length === 0) return [];
+  if (resolved.length === 0) return saveAndReturn([]);
 
   // Primary-scripture authority guard: if ANY primary canon sūtra matched, drop commentary (`X`/`T33+`) hits
   const hasPrimaryCanon = resolved.some(
@@ -2310,5 +2507,5 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
       a.targetCodeId.localeCompare(b.targetCodeId)
   );
 
-  return filtered.slice(0, limit);
+  return saveAndReturn(filtered.slice(0, limit));
 }

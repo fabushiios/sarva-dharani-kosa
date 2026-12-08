@@ -893,6 +893,7 @@ initializeBaseLexicon();
 
 const wordAnalysisCache = new Map<string, SanskritWordAnalysis>();
 const verseTranslationCache = new Map<string, VerseSemanticTranslation>();
+let lexiconPrefixIndexDirty = true;
 
 /**
  * Hydrates the extended 37,000+ stem Sanskrit-Chinese-English dictionary in browser runtime.
@@ -909,6 +910,7 @@ export function hydrateExtendedSanskritLexicon(
     }
   }
   if (added > 0) {
+    lexiconPrefixIndexDirty = true;
     wordAnalysisCache.clear();
     verseTranslationCache.clear();
   }
@@ -922,6 +924,9 @@ export function getLoadedSanskritLexiconSize(): number {
 // Layer 1: Orthographic & Manuscript Normalization
 // ============================================================================
 
+const GEMINATE_AFTER_R_RE = /r(?:vv|mm|ṇṇ|tt|ddh|gg|jj|bb|yy)/;
+const COLLAPSE_HOMORGANIC_RE = /[ṅñṇm][kgcjṭḍpb]/;
+
 export function normalizeSanskritToken(raw: string): string {
   let s = raw
     .toLowerCase()
@@ -934,16 +939,18 @@ export function normalizeSanskritToken(raw: string): string {
   if (!s) return '';
 
   // Normalize Buddhist/Nepalese manuscript gemination after r (sarvva -> sarva, dharmma -> dharma)
-  s = s
-    .replace(/rvv/g, 'rv')
-    .replace(/rmm/g, 'rm')
-    .replace(/rṇṇ/g, 'rṇ')
-    .replace(/rtt/g, 'rt')
-    .replace(/rddh/g, 'rdh')
-    .replace(/rgg/g, 'rg')
-    .replace(/rjj/g, 'rj')
-    .replace(/rbb/g, 'rb')
-    .replace(/ryy/g, 'ry');
+  if (s.indexOf('r') !== -1 && GEMINATE_AFTER_R_RE.test(s)) {
+    s = s
+      .replace(/rvv/g, 'rv')
+      .replace(/rmm/g, 'rm')
+      .replace(/rṇṇ/g, 'rṇ')
+      .replace(/rtt/g, 'rt')
+      .replace(/rddh/g, 'rdh')
+      .replace(/rgg/g, 'rg')
+      .replace(/rjj/g, 'rj')
+      .replace(/rbb/g, 'rb')
+      .replace(/ryy/g, 'ry');
+  }
 
   return s;
 }
@@ -968,64 +975,81 @@ function collapseHomorganicNasals(s: string): string {
 function lookupStemVariants(
   base: string,
   allowTrailingRStrip = true,
-  allowTrailingOToA = true
+  allowTrailingOToA = true,
+  variantMask = 7
 ): { key: string; tuple: LexiconTuple } | null {
-  if (!base) return null;
+  const len = base.length;
+  if (len === 0) return null;
   const direct = unifiedLexiconMap.get(base);
   if (direct) return { key: base, tuple: direct };
 
-  // Manuscript anusvāra <-> homorganic class nasal equivalence (ṃp<->mp, ṃc<->ñc, ṃg<->ṅg, ṃt<->nt, ṃbh<->mbh)
-  if (base.includes('ṃ')) {
-    const exp = expandHomorganicNasals(base);
-    if (exp !== base) {
-      const hit = unifiedLexiconMap.get(exp);
-      if (hit) return { key: exp, tuple: hit };
+  if (variantMask !== 0) {
+    // Manuscript anusvāra <-> homorganic class nasal equivalence (ṃp<->mp, ṃc<->ñc, ṃg<->ṅg, ṃt<->nt, ṃbh<->mbh)
+    if ((variantMask & 1) !== 0 && base.indexOf('ṃ') !== -1) {
+      const exp = expandHomorganicNasals(base);
+      if (exp !== base) {
+        const hit = unifiedLexiconMap.get(exp);
+        if (hit) return { key: exp, tuple: hit };
+      }
     }
-  }
-  if (/[ṅñṇm][kgcjṭḍpb]/.test(base)) {
-    const col = collapseHomorganicNasals(base);
-    if (col !== base) {
-      const hit = unifiedLexiconMap.get(col);
-      if (hit) return { key: col, tuple: hit };
+    if ((variantMask & 2) !== 0 && COLLAPSE_HOMORGANIC_RE.test(base)) {
+      const col = collapseHomorganicNasals(base);
+      if (col !== base) {
+        const hit = unifiedLexiconMap.get(col);
+        if (hit) return { key: col, tuple: hit };
+      }
     }
-  }
 
-  // Manuscript ttv <-> tv equivalence (satva <-> sattva, tatva <-> tattva)
-  if (base.includes('tv') && !base.includes('ttv')) {
-    const gem = base.replace(/tv/g, 'ttv');
-    const hit = unifiedLexiconMap.get(gem);
-    if (hit) return { key: gem, tuple: hit };
-  } else if (base.includes('ttv')) {
-    const simp = base.replace(/ttv/g, 'tv');
-    const hit = unifiedLexiconMap.get(simp);
-    if (hit) return { key: simp, tuple: hit };
+    // Manuscript ttv <-> tv equivalence (satva <-> sattva, tatva <-> tattva)
+    if ((variantMask & 4) !== 0 && base.indexOf('tv') !== -1) {
+      if (base.indexOf('ttv') === -1) {
+        const gem = base.replace(/tv/g, 'ttv');
+        const hit = unifiedLexiconMap.get(gem);
+        if (hit) return { key: gem, tuple: hit };
+      } else {
+        const simp = base.replace(/ttv/g, 'tv');
+        const hit = unifiedLexiconMap.get(simp);
+        if (hit) return { key: simp, tuple: hit };
+      }
+    }
   }
 
   // Final anusvāra / m / n / visarga / s equivalences
-  if (base.endsWith('m') && base.length > 2) {
-    const mHit = unifiedLexiconMap.get(base.slice(0, -1) + 'ṃ');
-    if (mHit) return { key: base.slice(0, -1) + 'ṃ', tuple: mHit };
-  }
-  if (base.endsWith('ṃ') && base.length > 2) {
-    const mHit = unifiedLexiconMap.get(base.slice(0, -1) + 'm');
-    if (mHit) return { key: base.slice(0, -1) + 'm', tuple: mHit };
-  }
-  if (base.endsWith('o') && base.length > 2) {
-    const alts = allowTrailingOToA
-      ? [base.slice(0, -1) + 'aḥ', base.slice(0, -1) + 'as', base.slice(0, -1) + 'a']
-      : [base.slice(0, -1) + 'aḥ', base.slice(0, -1) + 'as'];
-    for (const alt of alts) {
-      const h = unifiedLexiconMap.get(alt);
-      if (h) return { key: alt, tuple: h };
-    }
-  }
-  if (base.endsWith('r') && base.length > 3) {
-    const alts = allowTrailingRStrip
-      ? [base.slice(0, -1) + 'ḥ', base.slice(0, -1) + 's', base.slice(0, -1)]
-      : [base.slice(0, -1) + 'ḥ', base.slice(0, -1) + 's'];
-    for (const alt of alts) {
-      const h = unifiedLexiconMap.get(alt);
-      if (h) return { key: alt, tuple: h };
+  if (len > 2) {
+    const lastCode = base.charCodeAt(len - 1);
+    if (lastCode === 109 /* 'm' */) {
+      const k = base.slice(0, -1) + 'ṃ';
+      const mHit = unifiedLexiconMap.get(k);
+      if (mHit) return { key: k, tuple: mHit };
+    } else if (lastCode === 0x1e43 /* 'ṃ' */) {
+      const k = base.slice(0, -1) + 'm';
+      const mHit = unifiedLexiconMap.get(k);
+      if (mHit) return { key: k, tuple: mHit };
+    } else if (lastCode === 111 /* 'o' */) {
+      const stem = base.slice(0, -1);
+      let k = stem + 'aḥ';
+      let h = unifiedLexiconMap.get(k);
+      if (h) return { key: k, tuple: h };
+      k = stem + 'as';
+      h = unifiedLexiconMap.get(k);
+      if (h) return { key: k, tuple: h };
+      if (allowTrailingOToA) {
+        k = stem + 'a';
+        h = unifiedLexiconMap.get(k);
+        if (h) return { key: k, tuple: h };
+      }
+    } else if (lastCode === 114 /* 'r' */ && len > 3) {
+      const stem = base.slice(0, -1);
+      let k = stem + 'ḥ';
+      let h = unifiedLexiconMap.get(k);
+      if (h) return { key: k, tuple: h };
+      k = stem + 's';
+      h = unifiedLexiconMap.get(k);
+      if (h) return { key: k, tuple: h };
+      if (allowTrailingRStrip) {
+        h = unifiedLexiconMap.get(stem);
+        if (h) return { key: stem, tuple: h };
+      }
     }
   }
   return null;
@@ -2002,9 +2026,110 @@ const INFLECTION_RULES: InflectionRule[] = [
   },
 ];
 
+// Bucket INFLECTION_RULES by trailing 1-2 chars while preserving 100% exact rule priority order.
+// All 2+-char suffix rules precede the 5 trailing 1-char suffix rules in INFLECTION_RULES;
+// verify at module init and fall back to priority-merged buckets if order ever changes.
+const INFLECTION_RULES_BY_2CHAR = new Map<string, InflectionRule[]>();
+const INFLECTION_RULES_BY_1CHAR = new Map<string, InflectionRule[]>();
+let allSingleCharRulesAtEnd = true;
+{
+  let seenSingleChar = false;
+  for (let i = 0; i < INFLECTION_RULES.length; i++) {
+    const rule = INFLECTION_RULES[i];
+    if (rule.suffix.length === 1) {
+      seenSingleChar = true;
+      let b1 = INFLECTION_RULES_BY_1CHAR.get(rule.suffix);
+      if (!b1) {
+        b1 = [];
+        INFLECTION_RULES_BY_1CHAR.set(rule.suffix, b1);
+      }
+      b1.push(rule);
+    } else {
+      if (seenSingleChar) allSingleCharRulesAtEnd = false;
+      const tail2 = rule.suffix.slice(-2);
+      let b2 = INFLECTION_RULES_BY_2CHAR.get(tail2);
+      if (!b2) {
+        b2 = [];
+        INFLECTION_RULES_BY_2CHAR.set(tail2, b2);
+      }
+      b2.push(rule);
+    }
+  }
+}
+
+function matchInflectionRuleBucketed(
+  norm: string
+): { rule: InflectionRule; hit: { key: string; tuple: LexiconTuple } } | null {
+  const len = norm.length;
+  if (len < 3) return null;
+
+  if (!allSingleCharRulesAtEnd) {
+    for (let i = 0; i < INFLECTION_RULES.length; i++) {
+      const rule = INFLECTION_RULES[i];
+      const minRoot = rule.minRootLen ?? 2;
+      if (len - rule.suffix.length >= minRoot && norm.endsWith(rule.suffix)) {
+        const rootPart = norm.slice(0, len - rule.suffix.length);
+        for (let a = 0; a < rule.addBack.length; a++) {
+          const hit = lookupStemVariants(rootPart + rule.addBack[a]);
+          if (hit && (!rule.guard || rule.guard(norm, hit))) {
+            return { rule, hit };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  const b2 = INFLECTION_RULES_BY_2CHAR.get(norm.slice(len - 2));
+  if (b2) {
+    for (let i = 0; i < b2.length; i++) {
+      const rule = b2[i];
+      const sLen = rule.suffix.length;
+      const minRoot = rule.minRootLen ?? 2;
+      if (len - sLen >= minRoot && norm.endsWith(rule.suffix)) {
+        const rootPart = norm.slice(0, len - sLen);
+        for (let a = 0; a < rule.addBack.length; a++) {
+          const hit = lookupStemVariants(rootPart + rule.addBack[a]);
+          if (hit && (!rule.guard || rule.guard(norm, hit))) {
+            return { rule, hit };
+          }
+        }
+      }
+    }
+  }
+
+  const b1 = INFLECTION_RULES_BY_1CHAR.get(norm[len - 1]);
+  if (b1) {
+    for (let i = 0; i < b1.length; i++) {
+      const rule = b1[i];
+      const minRoot = rule.minRootLen ?? 2;
+      if (len - 1 >= minRoot) {
+        const rootPart = norm.slice(0, len - 1);
+        for (let a = 0; a < rule.addBack.length; a++) {
+          const hit = lookupStemVariants(rootPart + rule.addBack[a]);
+          if (hit && (!rule.guard || rule.guard(norm, hit))) {
+            return { rule, hit };
+          }
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 const INHERENT_CA_ENDING_WORDS = new Set([
   'marīca', 'piśāca', 'kaca', 'vāca', 'pañca', 'prāca', 'avāca', 'apāca', 'arvāca', 'sañca', 'muñca', 'siñca', 'kāca', 'pāca', 'vaca', 'yāca', 'roca', 'śoca',
 ]);
+
+const ENCLITIC_CA_RULES = [
+  ['caiva', '', '以及', 'and indeed'],
+  ['śca', 'ḥ', '及', 'and'],
+  ['ṣca', 'ḥ', '及', 'and'],
+  ['sca', 'ḥ', '及', 'and'],
+  ['ṃca', 'ṃ', '以及', 'and'],
+  ['ca', '', '以及', 'and'],
+] as const;
 
 function applyPrivativeWrapper(
   restZh: string,
@@ -2030,53 +2155,41 @@ function applyPrivativeWrapper(
 
 function analyzeInflectedSingleStem(norm: string): SanskritWordAnalysis | null {
   // Handle enclitic -ca / -śca / -ṃca / -caiva attached via Sandhi (e.g., buddhaśca, śvetāca, vajrātuṇḍīṃca)
-  for (const [enc, restore, encZh, encEn] of [
-    ['caiva', '', '以及', 'and indeed'],
-    ['śca', 'ḥ', '及', 'and'],
-    ['ṣca', 'ḥ', '及', 'and'],
-    ['sca', 'ḥ', '及', 'and'],
-    ['ṃca', 'ṃ', '以及', 'and'],
-    ['ca', '', '以及', 'and'],
-  ] as const) {
-    if (enc === 'ca' && (norm.length < 6 || INHERENT_CA_ENDING_WORDS.has(norm))) continue;
-    if (norm.endsWith(enc) && norm.length > enc.length + 2) {
-      const baseStr = norm.slice(0, -enc.length) + restore;
-      const baseRes = analyzeSanskritWordInternal(baseStr, baseStr);
-      if (baseRes.sourceLayer !== 'dhatu_mantra' && baseRes.sourceLayer !== 'bija_aksara') {
-        return {
-          surface: norm,
-          normalized: norm,
-          stem: baseRes.stem,
-          grammar: `${baseRes.grammar} + ${enc === 'caiva' ? 'caiva' : 'ca'}`,
-          meaningZh: `${baseRes.meaningZh}${encZh}`,
-          meaningEn: `${baseRes.meaningEn} ${encEn}`,
-          sourceLayer: 'inflected',
-        };
-      }
-    }
-  }
-
-  for (const rule of INFLECTION_RULES) {
-    const minRoot = rule.minRootLen ?? 2;
-    if (norm.endsWith(rule.suffix) && norm.length - rule.suffix.length >= minRoot) {
-      const rootPart = norm.slice(0, norm.length - rule.suffix.length);
-      for (const add of rule.addBack) {
-        const cand = rootPart + add;
-        const hit = lookupStemVariants(cand);
-        if (hit && (!rule.guard || rule.guard(norm, hit))) {
-          const [zh, en = '', pos = ''] = hit.tuple;
+  if (norm.endsWith('a')) {
+    for (let i = 0; i < ENCLITIC_CA_RULES.length; i++) {
+      const [enc, restore, encZh, encEn] = ENCLITIC_CA_RULES[i];
+      if (enc === 'ca' && (norm.length < 6 || INHERENT_CA_ENDING_WORDS.has(norm))) continue;
+      if (norm.endsWith(enc) && norm.length > enc.length + 2) {
+        const baseStr = norm.slice(0, -enc.length) + restore;
+        const baseRes = analyzeSanskritWordInternal(baseStr, baseStr);
+        if (baseRes.sourceLayer !== 'dhatu_mantra' && baseRes.sourceLayer !== 'bija_aksara') {
           return {
             surface: norm,
             normalized: norm,
-            stem: hit.key,
-            grammar: pos ? `${pos} · ${rule.grammar}` : rule.grammar,
-            meaningZh: rule.formatZh(zh),
-            meaningEn: en ? rule.formatEn(en) : '',
+            stem: baseRes.stem,
+            grammar: `${baseRes.grammar} + ${enc === 'caiva' ? 'caiva' : 'ca'}`,
+            meaningZh: `${baseRes.meaningZh}${encZh}`,
+            meaningEn: `${baseRes.meaningEn} ${encEn}`,
             sourceLayer: 'inflected',
           };
         }
       }
     }
+  }
+
+  const matchedRule = matchInflectionRuleBucketed(norm);
+  if (matchedRule) {
+    const { rule, hit } = matchedRule;
+    const [zh, en = '', pos = ''] = hit.tuple;
+    return {
+      surface: norm,
+      normalized: norm,
+      stem: hit.key,
+      grammar: pos ? `${pos} · ${rule.grammar}` : rule.grammar,
+      meaningZh: rule.formatZh(zh),
+      meaningEn: en ? rule.formatEn(en) : '',
+      sourceLayer: 'inflected',
+    };
   }
 
   // Privative prefix a- / an- + stem or inflected form (e.g., aparājite -> a + parājite, amanuṣebhyaḥ -> 向诸非人)
@@ -2122,9 +2235,10 @@ function analyzeInflectedSingleStem(norm: string): SanskritWordAnalysis | null {
 }
 
 function analyzeInflectedSingleStemSimple(
-  norm: string
+  norm: string,
+  precomputedDirect?: { key: string; tuple: LexiconTuple } | null
 ): { stem: string; grammar: string; meaningZh: string; meaningEn: string } | null {
-  const direct = lookupStemVariants(norm);
+  const direct = precomputedDirect !== undefined ? precomputedDirect : lookupStemVariants(norm);
   if (direct) {
     return {
       stem: direct.key,
@@ -2133,22 +2247,15 @@ function analyzeInflectedSingleStemSimple(
       meaningEn: direct.tuple[1] || '',
     };
   }
-  for (const rule of INFLECTION_RULES) {
-    const minRoot = rule.minRootLen ?? 2;
-    if (norm.endsWith(rule.suffix) && norm.length - rule.suffix.length >= minRoot) {
-      const rootPart = norm.slice(0, norm.length - rule.suffix.length);
-      for (const add of rule.addBack) {
-        const hit = lookupStemVariants(rootPart + add);
-        if (hit && (!rule.guard || rule.guard(norm, hit))) {
-          return {
-            stem: hit.key,
-            grammar: rule.grammar,
-            meaningZh: rule.formatZh(hit.tuple[0]),
-            meaningEn: hit.tuple[1] ? rule.formatEn(hit.tuple[1]) : '',
-          };
-        }
-      }
-    }
+  const matchedRule = matchInflectionRuleBucketed(norm);
+  if (matchedRule) {
+    const { rule, hit } = matchedRule;
+    return {
+      stem: hit.key,
+      grammar: rule.grammar,
+      meaningZh: rule.formatZh(hit.tuple[0]),
+      meaningEn: hit.tuple[1] ? rule.formatEn(hit.tuple[1]) : '',
+    };
   }
   return null;
 }
@@ -2267,14 +2374,134 @@ function isBannedCompoundStem(key: string, tuple: LexiconTuple): boolean {
   return false;
 }
 
-function matchFinalSegment(seg: string): CompoundPiece | null {
+// Lazy integer-keyed 2-char & 4-char prefix max-length tables + consonant-stem fallback map.
+// Built on first `decomposeSanskritCompound` call (~6ms) and rebuilt only if `hydrateExtendedSanskritLexicon` adds stems.
+const prefix2MaxLen = new Map<number, number>();
+const prefix4MaxLen = new Map<string, number>();
+const consonantStemFallbackMap = new Map<string, { key: string; tuple: LexiconTuple }>();
+const CLASS_NASAL_CODES = [0x1e45, 0x00f1, 0x1e47, 110, 109] as const; // ṅ, ñ, ṇ, n, m
+
+function isClassNasalCode(c: number): boolean {
+  return c === 0x1e45 || c === 0x00f1 || c === 0x1e47 || c === 110 || c === 109;
+}
+
+function recordMaxInt(code: number, val: number): void {
+  const prev = prefix2MaxLen.get(code);
+  if (prev === undefined || val > prev) {
+    prefix2MaxLen.set(code, val);
+  }
+}
+
+function recordStemPrefixes(k: string): void {
+  const kLen = k.length;
+  if (kLen < 2) return;
+  // +1 covers `cch` (`rawLeft.slice(0, -1)`), +2 covers `ttv -> tv` simplification in `lookupStemVariants`
+  const maxRawLen = Math.min(20, kLen + 1 + (k.indexOf('tv') !== -1 ? 2 : 0));
+
+  const c0 = k.charCodeAt(0);
+  const c1 = k.charCodeAt(1);
+  recordMaxInt((c0 << 16) | c1, maxRawLen);
+
+  if (c1 === 0x1e43 /* 'ṃ' */) {
+    const hi = c0 << 16;
+    for (let j = 0; j < 5; j++) recordMaxInt(hi | CLASS_NASAL_CODES[j], maxRawLen);
+  } else if (isClassNasalCode(c1)) {
+    recordMaxInt((c0 << 16) | 0x1e43, maxRawLen);
+  }
+  if (c0 === 0x1e43 /* 'ṃ' */) {
+    for (let j = 0; j < 5; j++) recordMaxInt((CLASS_NASAL_CODES[j] << 16) | c1, maxRawLen);
+  } else if (isClassNasalCode(c0)) {
+    recordMaxInt((0x1e43 << 16) | c1, maxRawLen);
+  }
+  if (c0 === 116 /* 't' */ && c1 === 118 /* 'v' */) {
+    recordMaxInt((116 << 16) | 116, maxRawLen); // 'tt'
+  } else if (kLen >= 3 && c0 === 116 && c1 === 116 && k.charCodeAt(2) === 118) {
+    recordMaxInt((116 << 16) | 118, maxRawLen); // 'tv'
+  }
+
+  if (kLen >= 4) {
+    const p4 = k.slice(0, 4);
+    const prev4 = prefix4MaxLen.get(p4);
+    if (prev4 === undefined || maxRawLen > prev4) {
+      prefix4MaxLen.set(p4, maxRawLen);
+    }
+  }
+}
+
+function ensureLexiconPrefixIndex(): void {
+  if (!lexiconPrefixIndexDirty) return;
+  lexiconPrefixIndexDirty = false;
+  prefix2MaxLen.clear();
+  prefix4MaxLen.clear();
+  consonantStemFallbackMap.clear();
+
+  // Record stems + precompute consonant-stem (+as/+at/+an) fallback map in priority order as > at > an
+  const atCandidates: Array<{ base: string; key: string; tuple: LexiconTuple }> = [];
+  const anCandidates: Array<{ base: string; key: string; tuple: LexiconTuple }> = [];
+
+  unifiedLexiconMap.forEach((tuple, k) => {
+    const kLen = k.length;
+    if (kLen < 2) return;
+    recordStemPrefixes(k);
+    if (kLen >= 6 && k.charCodeAt(kLen - 2) === 97 /* 'a' */) {
+      const last = k.charCodeAt(kLen - 1);
+      if (last === 115 /* 's' */ || last === 116 /* 't' */ || last === 110 /* 'n' */) {
+        // kLen >= 6 so isBannedCompoundStem simplifies to COMPOUND_BANNED_INTERNAL_STEMS.has(k)
+        if (!COMPOUND_BANNED_INTERNAL_STEMS.has(k)) {
+          const base = k.slice(0, kLen - 2);
+          if (last === 115) {
+            consonantStemFallbackMap.set(base, { key: k, tuple });
+          } else if (last === 116) {
+            atCandidates.push({ base, key: k, tuple });
+          } else {
+            anCandidates.push({ base, key: k, tuple });
+          }
+        }
+      }
+    }
+  });
+  for (let i = 0; i < atCandidates.length; i++) {
+    const item = atCandidates[i];
+    if (!consonantStemFallbackMap.has(item.base)) {
+      consonantStemFallbackMap.set(item.base, { key: item.key, tuple: item.tuple });
+    }
+  }
+  for (let i = 0; i < anCandidates.length; i++) {
+    const item = anCandidates[i];
+    if (!consonantStemFallbackMap.has(item.base)) {
+      consonantStemFallbackMap.set(item.base, { key: item.key, tuple: item.tuple });
+    }
+  }
+  for (const k of Object.keys(COMPOUND_PREFIX_GLOSSES)) {
+    recordStemPrefixes(k);
+  }
+}
+
+const PREFIX4_UNSAFE_RE = /[ṃ]|[ṅñṇnm][kgcjṭḍtdpb]|tv|tt/;
+
+const VPREFIX_STR = ['', 'a', 'ā', 'i', 'ī', 'u', 'ū'] as const;
+// VPrefix IDs: 0='', 1='a', 2='ā', 3='i', 4='ī', 5='u', 6='ū'
+const POW_215 = new Float64Array(70);
+const POW_210 = new Float64Array(70);
+const POW_208 = new Float64Array(70);
+const POW_206 = new Float64Array(70);
+const POW_205 = new Float64Array(70);
+for (let i = 0; i < 70; i++) {
+  POW_215[i] = Math.pow(i, 2.15);
+  POW_210[i] = Math.pow(i, 2.1);
+  POW_208[i] = Math.pow(i, 2.08);
+  POW_206[i] = Math.pow(i, 2.06);
+  POW_205[i] = Math.pow(i, 2.05);
+}
+
+function matchFinalSegment(seg: string, variantMask = 7): CompoundPiece | null {
   if (seg.length < 2) return null;
   if (COMPOUND_BANNED_INTERNAL_STEMS.has(seg)) return null;
   if (seg.length === 2 && !ALLOWED_SHORT_PREFIX_STEMS.has(seg)) {
     const exact2 = unifiedLexiconMap.get(seg);
     if (!exact2 || !SUPPLEMENTAL_DHARANI_LEXICON[seg]) return null;
   }
-  const direct = lookupStemVariants(seg);
+  const direct = lookupStemVariants(seg, true, true, variantMask);
   if (
     direct &&
     !isBannedCompoundStem(direct.key, direct.tuple) &&
@@ -2287,7 +2514,7 @@ function matchFinalSegment(seg: string): CompoundPiece | null {
       grammar: direct.tuple[2] || 'Samāsa · 复合词末支',
     };
   }
-  const infl = analyzeInflectedSingleStemSimple(seg);
+  const infl = analyzeInflectedSingleStemSimple(seg, direct);
   if (infl && !COMPOUND_BANNED_INTERNAL_STEMS.has(infl.stem)) {
     return {
       stem: infl.stem,
@@ -2307,16 +2534,36 @@ function matchFinalSegment(seg: string): CompoundPiece | null {
   return null;
 }
 
-function matchInternalStem(seg: string, isInitial = false): CompoundPiece | null {
-  if (seg.length < 2) return null;
+function isVowelEndingCode(c: number): boolean {
+  return (
+    c === 97 /* a */ ||
+    c === 0x0101 /* ā */ ||
+    c === 105 /* i */ ||
+    c === 0x012b /* ī */ ||
+    c === 117 /* u */ ||
+    c === 0x016b /* ū */ ||
+    c === 0x1e5b /* ṛ */ ||
+    c === 0x1e5d /* ṝ */ ||
+    c === 101 /* e */ ||
+    c === 111 /* o */
+  );
+}
+
+function matchInternalStem(
+  seg: string,
+  isInitial = false,
+  variantMask = 7
+): CompoundPiece | null {
+  const segLen = seg.length;
+  if (segLen < 2) return null;
   if (COMPOUND_BANNED_INTERNAL_STEMS.has(seg)) return null;
   if (isInitial && COMPOUND_PREFIX_GLOSSES[seg]) {
     const [pZh, pEn] = COMPOUND_PREFIX_GLOSSES[seg];
     return { stem: seg, meaningZh: pZh, meaningEn: pEn };
   }
-  if (seg.length === 2 && !ALLOWED_SHORT_PREFIX_STEMS.has(seg)) return null;
+  if (segLen === 2 && !ALLOWED_SHORT_PREFIX_STEMS.has(seg)) return null;
   // Direct lookup first: disallow trailing-r stripping AND disallow blind `-o -> -a` (which drops `u-` in `vajrodāra`!)
-  const directHit = lookupStemVariants(seg, false, false);
+  const directHit = lookupStemVariants(seg, false, false, variantMask);
   if (directHit && !isBannedCompoundStem(directHit.key, directHit.tuple)) {
     return {
       stem: directHit.key,
@@ -2325,16 +2572,32 @@ function matchInternalStem(seg: string, isInitial = false): CompoundPiece | null
     };
   }
   // Penalized consonant-stem fallback (`+as/+at/+an`) so `para-vidyā` never becomes `paras + avidyā`
-  if (!'aāiīuūṛṝeo'.includes(seg[seg.length - 1]) && seg.length >= 4) {
-    for (const c of [seg + 'as', seg + 'at', seg + 'an']) {
-      const hit = lookupStemVariants(c, false, false);
-      if (hit && !isBannedCompoundStem(hit.key, hit.tuple)) {
-        return {
-          stem: hit.key,
-          meaningZh: headGlossZh(hit.tuple[0]),
-          meaningEn: headGlossEn(hit.tuple[1] || ''),
-          penalty: 4.5,
-        };
+  if (segLen >= 4 && !isVowelEndingCode(seg.charCodeAt(segLen - 1))) {
+    const fastConsHit = consonantStemFallbackMap.get(seg);
+    if (fastConsHit) {
+      return {
+        stem: fastConsHit.key,
+        meaningZh: headGlossZh(fastConsHit.tuple[0]),
+        meaningEn: headGlossEn(fastConsHit.tuple[1] || ''),
+        penalty: 4.5,
+      };
+    }
+    if (
+      variantMask !== 0 &&
+      (((variantMask & 1) !== 0 && seg.indexOf('ṃ') !== -1) ||
+        ((variantMask & 4) !== 0 && seg.indexOf('tv') !== -1) ||
+        ((variantMask & 2) !== 0 && COLLAPSE_HOMORGANIC_RE.test(seg)))
+    ) {
+      for (const suf of ['as', 'at', 'an'] as const) {
+        const hit = lookupStemVariants(seg + suf, false, false, variantMask);
+        if (hit && !isBannedCompoundStem(hit.key, hit.tuple)) {
+          return {
+            stem: hit.key,
+            meaningZh: headGlossZh(hit.tuple[0]),
+            meaningEn: headGlossEn(hit.tuple[1] || ''),
+            penalty: 4.5,
+          };
+        }
       }
     }
   }
@@ -2346,174 +2609,198 @@ function matchInternalStem(seg: string, isInitial = false): CompoundPiece | null
  * with Sandhi vowel coalescence & visarga/consonant restoration (`ā -> a+a/ā`, `e -> a+i`, `o -> a+u / as+...`).
  */
 export function decomposeSanskritCompound(norm: string): SanskritWordAnalysis | null {
-  if (norm.length < 5 || norm.length > 68) return null;
-
-  interface Edge {
-    nextIdx: number;
-    virtualPrefixForNext: string;
-    piece: CompoundPiece;
-    score: number;
-  }
-
   const n = norm.length;
-  const memo = new Map<string, { score: number; pieces: CompoundPiece[] } | null>();
+  if (n < 5 || n > 68) return null;
 
-  function solve(idx: number, vPrefix: string, depth: number): { score: number; pieces: CompoundPiece[] } | null {
+  ensureLexiconPrefixIndex();
+
+  const variantMask =
+    (norm.indexOf('ṃ') !== -1 ? 1 : 0) |
+    (COLLAPSE_HOMORGANIC_RE.test(norm) ? 2 : 0) |
+    (norm.indexOf('tv') !== -1 ? 4 : 0);
+
+  type SolveResult = { score: number; pieces: CompoundPiece[] } | null;
+  const memo = new Array<SolveResult | undefined>((n + 1) * 8);
+
+  function solve(idx: number, vPrefixId: number, depth: number): SolveResult {
     if (depth > 9) return null;
-    const stateKey = `${idx}:${vPrefix}`;
-    if (memo.has(stateKey)) return memo.get(stateKey)!;
+    const stateIdx = (idx << 3) | vPrefixId;
+    const cached = memo[stateIdx];
+    if (cached !== undefined) return cached;
 
-    const effective = vPrefix + norm.slice(idx);
-    if (!effective) {
-      const empty = { score: 0, pieces: [] };
-      memo.set(stateKey, empty);
+    const vPrefix = VPREFIX_STR[vPrefixId];
+    const effective = vPrefixId === 0 ? norm.slice(idx) : vPrefix + norm.slice(idx);
+    const effLen = effective.length;
+    if (effLen === 0) {
+      const empty: SolveResult = { score: 0, pieces: [] };
+      memo[stateIdx] = empty;
       return empty;
     }
 
-    let best: { score: number; pieces: CompoundPiece[] } | null = null;
+    // O(1) integer-keyed 2-char prefix pruning: if no lexicon stem/variant starts with effective[0..2), prune immediately!
+    const p2Max =
+      effLen >= 2
+        ? (prefix2MaxLen.get((effective.charCodeAt(0) << 16) | effective.charCodeAt(1)) ?? 0)
+        : 0;
+    if (p2Max === 0) {
+      memo[stateIdx] = null;
+      return null;
+    }
+
+    let best: SolveResult = null;
     const realRemainingLen = n - idx;
 
     // Option A: Entire remaining substring is the final (possibly inflected) member of the compound
     if (depth >= 1) {
-      const fin = matchFinalSegment(effective);
+      const fin = matchFinalSegment(effective, variantMask);
       if (fin) {
-        const sc = Math.pow(realRemainingLen, 2.15) + 4;
-        best = { score: sc, pieces: [fin] };
+        best = { score: POW_215[realRemainingLen] + 4, pieces: [fin] };
       }
     }
 
     // Option B: Split at length L within `effective`
-    const maxL = Math.min(20, effective.length - 2);
+    let maxL = Math.min(20, effLen - 2, p2Max);
+    if (maxL >= 5 && effLen >= 5) {
+      const head5 = effective.slice(0, 5);
+      if (!PREFIX4_UNSAFE_RE.test(head5)) {
+        const p4Max = prefix4MaxLen.get(head5.slice(0, 4)) ?? 0;
+        const clamped = p4Max < 4 ? 4 : p4Max;
+        if (clamped < maxL) maxL = clamped;
+      }
+    }
+
+    const isInitial = idx === 0 && vPrefixId === 0;
+    const vPrefixLen = vPrefix.length;
+
+    const considerEdge = (
+      nextIdx: number,
+      nextVPrefixId: number,
+      piece: CompoundPiece,
+      edgeScore: number
+    ) => {
+      const tail = solve(nextIdx, nextVPrefixId, depth + 1);
+      if (tail) {
+        const total = edgeScore + tail.score - 2.5;
+        if (!best || total > best.score) {
+          best = { score: total, pieces: [piece, ...tail.pieces] };
+        }
+      }
+    };
+
     for (let len = maxL; len >= 2; len--) {
-      const rawLeft = effective.slice(0, len);
-      const consumedInNorm = idx + len - vPrefix.length;
+      const consumedInNorm = idx + len - vPrefixLen;
       if (consumedInNorm <= idx || consumedInNorm >= n) continue;
       const realSpan = consumedInNorm - idx;
-
-      const edges: Edge[] = [];
-      const isInitial = idx === 0 && vPrefix === '';
+      const rawLeft = effective.slice(0, len);
 
       // 1. Direct boundary without vowel coalescence
-      const directLeft = matchInternalStem(rawLeft, isInitial);
+      const directLeft = matchInternalStem(rawLeft, isInitial, variantMask);
       if (directLeft) {
-        edges.push({
-          nextIdx: consumedInNorm,
-          virtualPrefixForNext: '',
-          piece: directLeft,
-          score: Math.pow(realSpan, 2.1) + 1.5 - (directLeft.penalty || 0),
-        });
+        considerEdge(
+          consumedInNorm,
+          0,
+          directLeft,
+          POW_210[realSpan] + 1.5 - (directLeft.penalty || 0)
+        );
       }
 
       // 2. Vowel & Visarga Sandhi splits at the end of `rawLeft`
-      const lastCh = rawLeft[rawLeft.length - 1];
-      const stemBase = rawLeft.slice(0, -1);
-      if (stemBase.length >= 2) {
-        if (lastCh === 'ā') {
-          for (const lEnd of ['a', 'ā']) {
-            const pLeft = matchInternalStem(stemBase + lEnd, isInitial);
-            if (pLeft) {
-              for (const rStart of ['ā', 'a']) {
-                edges.push({
-                  nextIdx: consumedInNorm,
-                  virtualPrefixForNext: rStart,
-                  piece: pLeft,
-                  score: Math.pow(realSpan, 2.08) - (pLeft.penalty || 0),
-                });
-              }
-              break;
-            }
+      if (len >= 3) {
+        const lastCode = rawLeft.charCodeAt(len - 1);
+        if (lastCode === 0x0101 /* 'ā' */) {
+          const stemBase = rawLeft.slice(0, -1);
+          const pLeft =
+            matchInternalStem(stemBase + 'a', isInitial, variantMask) ||
+            matchInternalStem(stemBase + 'ā', isInitial, variantMask);
+          if (pLeft) {
+            const sc = POW_208[realSpan] - (pLeft.penalty || 0);
+            considerEdge(consumedInNorm, 2 /* 'ā' */, pLeft, sc);
+            considerEdge(consumedInNorm, 1 /* 'a' */, pLeft, sc);
           }
-        } else if (lastCh === 'e') {
-          for (const lEnd of ['a', 'ā']) {
-            const pLeft = matchInternalStem(stemBase + lEnd, isInitial);
-            if (pLeft) {
-              for (const rStart of ['ī', 'i']) {
-                edges.push({
-                  nextIdx: consumedInNorm,
-                  virtualPrefixForNext: rStart,
-                  piece: pLeft,
-                  score: Math.pow(realSpan, 2.08) - (pLeft.penalty || 0),
-                });
-              }
-              break;
-            }
+        } else if (lastCode === 101 /* 'e' */) {
+          const stemBase = rawLeft.slice(0, -1);
+          const pLeft =
+            matchInternalStem(stemBase + 'a', isInitial, variantMask) ||
+            matchInternalStem(stemBase + 'ā', isInitial, variantMask);
+          if (pLeft) {
+            const sc = POW_208[realSpan] - (pLeft.penalty || 0);
+            considerEdge(consumedInNorm, 4 /* 'ī' */, pLeft, sc);
+            considerEdge(consumedInNorm, 3 /* 'i' */, pLeft, sc);
           }
-        } else if (lastCh === 'o') {
-          const pAs = matchInternalStem(stemBase + 'as', isInitial) || matchInternalStem(stemBase + 'aḥ', isInitial);
+        } else if (lastCode === 111 /* 'o' */) {
+          const stemBase = rawLeft.slice(0, -1);
+          const pAs =
+            matchInternalStem(stemBase + 'as', isInitial, variantMask) ||
+            matchInternalStem(stemBase + 'aḥ', isInitial, variantMask);
           if (pAs) {
-            edges.push({
-              nextIdx: consumedInNorm,
-              virtualPrefixForNext: '',
-              piece: pAs,
-              score: Math.pow(realSpan, 2.1) + 1.0 - (pAs.penalty || 0),
-            });
+            considerEdge(
+              consumedInNorm,
+              0,
+              pAs,
+              POW_210[realSpan] + 1.0 - (pAs.penalty || 0)
+            );
           }
-          for (const lEnd of ['a', 'ā']) {
-            const pLeft = matchInternalStem(stemBase + lEnd, isInitial);
-            if (pLeft) {
-              for (const rStart of ['u', 'ū']) {
-                edges.push({
-                  nextIdx: consumedInNorm,
-                  virtualPrefixForNext: rStart,
-                  piece: pLeft,
-                  score: Math.pow(realSpan, 2.06) - (pLeft.penalty || 0),
-                });
-              }
-              break;
-            }
-          }
-        } else if (lastCh === 'ī') {
-          const pLeft = matchInternalStem(stemBase + 'i', isInitial) || matchInternalStem(stemBase + 'ī', isInitial);
+          const pLeft =
+            matchInternalStem(stemBase + 'a', isInitial, variantMask) ||
+            matchInternalStem(stemBase + 'ā', isInitial, variantMask);
           if (pLeft) {
-            edges.push({
-              nextIdx: consumedInNorm,
-              virtualPrefixForNext: 'i',
-              piece: pLeft,
-              score: Math.pow(realSpan, 2.05) - (pLeft.penalty || 0),
-            });
+            const sc = POW_206[realSpan] - (pLeft.penalty || 0);
+            considerEdge(consumedInNorm, 5 /* 'u' */, pLeft, sc);
+            considerEdge(consumedInNorm, 6 /* 'ū' */, pLeft, sc);
           }
-        } else if (lastCh === 'ū') {
-          const pLeft = matchInternalStem(stemBase + 'u', isInitial) || matchInternalStem(stemBase + 'ū', isInitial);
+        } else if (lastCode === 0x012b /* 'ī' */) {
+          const stemBase = rawLeft.slice(0, -1);
+          const pLeft =
+            matchInternalStem(stemBase + 'i', isInitial, variantMask) ||
+            matchInternalStem(stemBase + 'ī', isInitial, variantMask);
           if (pLeft) {
-            edges.push({
-              nextIdx: consumedInNorm,
-              virtualPrefixForNext: 'u',
-              piece: pLeft,
-              score: Math.pow(realSpan, 2.05) - (pLeft.penalty || 0),
-            });
+            considerEdge(
+              consumedInNorm,
+              3 /* 'i' */,
+              pLeft,
+              POW_205[realSpan] - (pLeft.penalty || 0)
+            );
+          }
+        } else if (lastCode === 0x016b /* 'ū' */) {
+          const stemBase = rawLeft.slice(0, -1);
+          const pLeft =
+            matchInternalStem(stemBase + 'u', isInitial, variantMask) ||
+            matchInternalStem(stemBase + 'ū', isInitial, variantMask);
+          if (pLeft) {
+            considerEdge(
+              consumedInNorm,
+              5 /* 'u' */,
+              pLeft,
+              POW_205[realSpan] - (pLeft.penalty || 0)
+            );
           }
         }
       }
 
       // 3. Consonant Sandhi: `cch` -> left + `ch` (e.g., vidyācchedanī -> vidyā + chedanī)
-      if (rawLeft.endsWith('c') && norm.slice(consumedInNorm).startsWith('ch')) {
-        const pLeft = matchInternalStem(rawLeft.slice(0, -1), isInitial);
+      if (
+        rawLeft.charCodeAt(len - 1) === 99 /* 'c' */ &&
+        consumedInNorm + 1 < n &&
+        norm.charCodeAt(consumedInNorm) === 99 /* 'c' */ &&
+        norm.charCodeAt(consumedInNorm + 1) === 104 /* 'h' */
+      ) {
+        const pLeft = matchInternalStem(rawLeft.slice(0, -1), isInitial, variantMask);
         if (pLeft) {
-          edges.push({
-            nextIdx: consumedInNorm,
-            virtualPrefixForNext: '',
-            piece: pLeft,
-            score: Math.pow(realSpan, 2.08) - (pLeft.penalty || 0),
-          });
-        }
-      }
-
-      for (const edge of edges) {
-        const tail = solve(edge.nextIdx, edge.virtualPrefixForNext, depth + 1);
-        if (tail) {
-          const total = edge.score + tail.score - 2.5;
-          if (!best || total > best.score) {
-            best = { score: total, pieces: [edge.piece, ...tail.pieces] };
-          }
+          considerEdge(
+            consumedInNorm,
+            0,
+            pLeft,
+            POW_208[realSpan] - (pLeft.penalty || 0)
+          );
         }
       }
     }
 
-    memo.set(stateKey, best);
+    memo[stateIdx] = best;
     return best;
   }
 
-  const res = solve(0, '', 0);
+  const res = solve(0, 0, 0);
   if (!res || res.pieces.length < 2) return null;
   // Reject over-fragmented low-confidence splits dominated by tiny 2-3 char chunks
   if (res.pieces.length >= 4 && norm.length / res.pieces.length < 3.6) return null;

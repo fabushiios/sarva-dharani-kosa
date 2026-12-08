@@ -18,7 +18,8 @@ export interface AlignedTranslitToken {
 }
 
 const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥\u{115C1}-\u{115D7}，。、；：！？「」『』《》〈〉【】·•]+$/u;
-const INLINE_NOTE_RE = /^(?:（(?:[^（）]|（[^（）]*）){1,160}）|\((?:[^()]|\([^()]*\)){1,160}\))/u;
+const INLINE_NOTE_STICKY_RE = /(?:（(?:[^（）]|（[^（）]*）){1,160}）|\((?:[^()]|\([^()]*\)){1,160}\))/uy;
+const PHONETIC_NOTE_MARKER_RE = /(?:二合|三合|四合|引|去聲|上聲|入聲|彈舌|轉舌|切身)/;
 const CONJUNCT_ONSET_OR_CODA_RE =
   /(?:kṣ|jñ|pr|phr|tr|thr|dr|dhr|kr|khr|gr|ghr|br|bhr|śr|ṣṭ|st|sp|sk|sv|tv|dv|dhv|nv|sm|sn|sy|ty|dy|dhy|vy|py|my|ny|ry|ly|hy|bhy|kṣm|str|ndr|nt|nd|mb|mp|ṅg|ṅk|ñc|ñj|ṇṭ|ṇḍ|rk|rg|rt|rd|rp|rb|rm|rv|rś|rṣ|rs)/i;
 
@@ -29,10 +30,20 @@ interface ClassicalAtom {
 }
 
 function detectCombineNoteCount(noteText: string): number | undefined {
-  if (/四合/.test(noteText)) return 4;
-  if (/三合/.test(noteText)) return 3;
-  if (/二合/.test(noteText)) return 2;
+  if (noteText.indexOf('四合') !== -1) return 4;
+  if (noteText.indexOf('三合') !== -1) return 3;
+  if (noteText.indexOf('二合') !== -1) return 2;
   return undefined;
+}
+
+function countCodePoints(str: string): number {
+  let count = 0;
+  for (let i = 0; i < str.length; ) {
+    const cp = str.codePointAt(i) ?? 0;
+    i += cp > 0xffff ? 2 : 1;
+    count++;
+  }
+  return count;
 }
 
 /**
@@ -43,34 +54,39 @@ function detectCombineNoteCount(noteText: string): number | undefined {
  */
 function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
   const atoms: ClassicalAtom[] = [];
-  const chars = Array.from(classicalZh);
+  const len = classicalZh.length;
   let i = 0;
 
-  while (i < chars.length) {
-    const rest = chars.slice(i).join('');
-    const noteMatch = rest.match(INLINE_NOTE_RE);
-    if (noteMatch) {
-      const noteText = noteMatch[0];
-      const noteLen = Array.from(noteText).length;
-      const last = atoms[atoms.length - 1];
-      // Long editorial/colophon notes (>24 chars without phonetic 二合/三合/引 markers) belong as separators,
-      // never expanding into fake Sanskrit phonetic glyphs
-      const isLongColophonNote =
-        noteLen > 24 && !/(?:二合|三合|四合|引|去聲|上聲|入聲|彈舌|轉舌|切身)/.test(noteText);
-      if (last && last.kind === 'phonetic' && !isLongColophonNote) {
-        last.text += noteText;
-        const combineCount = detectCombineNoteCount(noteText);
-        if (combineCount) {
-          last.explicitCombineCount = combineCount;
+  while (i < len) {
+    const code = classicalZh.charCodeAt(i);
+    if (code === 0xff08 /* '（' */ || code === 40 /* '(' */) {
+      INLINE_NOTE_STICKY_RE.lastIndex = i;
+      const noteMatch = INLINE_NOTE_STICKY_RE.exec(classicalZh);
+      if (noteMatch) {
+        const noteText = noteMatch[0];
+        const noteCpLen = countCodePoints(noteText);
+        const last = atoms[atoms.length - 1];
+        // Long editorial/colophon notes (>24 chars without phonetic 二合/三合/引 markers) belong as separators,
+        // never expanding into fake Sanskrit phonetic glyphs
+        const isLongColophonNote =
+          noteCpLen > 24 && !PHONETIC_NOTE_MARKER_RE.test(noteText);
+        if (last && last.kind === 'phonetic' && !isLongColophonNote) {
+          last.text += noteText;
+          const combineCount = detectCombineNoteCount(noteText);
+          if (combineCount) {
+            last.explicitCombineCount = combineCount;
+          }
+        } else {
+          atoms.push({ kind: 'separator', text: noteText });
         }
-      } else {
-        atoms.push({ kind: 'separator', text: noteText });
+        i += noteText.length;
+        continue;
       }
-      i += noteLen;
-      continue;
     }
 
-    const ch = chars[i];
+    const cp = classicalZh.codePointAt(i) ?? 0;
+    const step = cp > 0xffff ? 2 : 1;
+    const ch = step === 2 ? classicalZh.slice(i, i + 2) : classicalZh[i];
     if (SEPARATORS_RE.test(ch)) {
       const last = atoms[atoms.length - 1];
       if (last && last.kind === 'separator') {
@@ -78,12 +94,12 @@ function tokenizeClassicalTranslit(classicalZh: string): ClassicalAtom[] {
       } else {
         atoms.push({ kind: 'separator', text: ch });
       }
-      i++;
+      i += step;
       continue;
     }
 
     atoms.push({ kind: 'phonetic', text: ch });
-    i++;
+    i += step;
   }
 
   return atoms;
@@ -426,6 +442,13 @@ export function alignClassicalTranslitToSyllables(
   });
 }
 
+const PAREN_IAST_SEP_RE =
+  /^\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)\s*$/;
+const NUMERIC_OR_NOTE_SEP_RE =
+  /^\s*(?:[\d\u0966-\u096F]+[.)、。]?|\(\s*[\d\u0966-\u096F]+\s*\)|（[^（）]*）)\s*$/u;
+const WS_TOKEN_SPLIT_RE =
+  /(\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)|\s*(?:·|\|\||\|+|｜|।+|॥+|[\u{115C1}-\u{115D7}]+)\s*|\s+)/u;
+
 /**
  * Aligns an arbitrary whitespace/word-separated transliteration or script string
  * (such as curated `modernPhoneticZh`, `db-original` Siddhaṃ, or `db-original` Devanāgarī)
@@ -442,15 +465,7 @@ export function alignWhitespaceTokensToSyllables(
   // `拿摩 布达呀 (namo buddhāya)`) intact as a single separator atom rather than splitting into fake spoken words,
   // treat standalone verse numbers (`1.`, `(123)`, `१`) & spaced fullwidth Chinese parentheticals (`（三身）`)
   // as non-spoken separators, and split on BOTH spaced and unspaced daṇḍa/Siddhaṃ/middot separators.
-  const PAREN_IAST_SEP_RE =
-    /^\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)\s*$/;
-  const NUMERIC_OR_NOTE_SEP_RE =
-    /^\s*(?:[\d\u0966-\u096F]+[.)、。]?|\(\s*[\d\u0966-\u096F]+\s*\)|（[^（）]*）)\s*$/u;
-  const parts = trimmed
-    .split(
-      /(\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’|/.,;-]+\)|\s*(?:·|\|\||\|+|｜|।+|॥+|[\u{115C1}-\u{115D7}]+)\s*|\s+)/u
-    )
-    .filter(Boolean);
+  const parts = trimmed.split(WS_TOKEN_SPLIT_RE).filter(Boolean);
   const wordPartIndices: number[] = [];
   parts.forEach((p, idx) => {
     if (!SEPARATORS_RE.test(p) && !PAREN_IAST_SEP_RE.test(p) && !NUMERIC_OR_NOTE_SEP_RE.test(p)) {

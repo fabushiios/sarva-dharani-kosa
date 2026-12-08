@@ -1,5 +1,5 @@
 import { isSoleScriptureEntry } from '../../core/taishoEntryMatch';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
 import {
   Library,
   Search,
@@ -9,6 +9,8 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   ActiveWorkspaceTab,
@@ -16,11 +18,8 @@ import type {
   DharaniVerse,
   ScriptVisibilityConfig,
 } from '../../types/kosaTypes';
-import {
-  TAISHO_MIKKYO_FILE_INDEX,
-  TOTAL_TAISHO_MIKKYO_DHARANI_BLOCKS,
-  type TaishoMikkyoFileEntry,
-} from '../../data/kosa-generated/taishoMikkyoIndex';
+import type { TaishoMikkyoFileEntry } from '../../data/kosa-generated/taishoMikkyoIndex';
+import * as cloudCorpusService from '../../services/corpus/cloudCorpusService';
 import {
   fetchAndParseCbetaXmlLive,
   parseCbetaXml,
@@ -46,6 +45,60 @@ import {
   type ReaderNavigationRequest,
 } from '../reader/DharaniReader';
 
+const DEFAULT_TAISHO_SEED_FILE: TaishoMikkyoFileEntry = {
+  id: 'T19n0974B',
+  vol: 'T19',
+  fileName: 'T19n0974B.xml',
+  sizeBytes: 18420,
+  titleZh: '佛顶尊胜陀罗尼经',
+  titleTrad: '佛頂尊勝陀羅尼經',
+  translator: '唐 佛陀波利译',
+  dharaniBlockCount: 1,
+  blockTitles: ['佛顶尊胜陀罗尼'],
+  sampleDharanis: ['曩谟薄伽伐帝 怛喇路枳也 钵啰底尾始瑟吒耶 勃陀耶 薄伽伐帝'],
+  rawXmlUrl:
+    'https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T19/T19n0974B.xml',
+  cbetaOnlineUrl: 'https://cbetaonline.dila.edu.tw/zh/T19n0974B',
+};
+
+const TAISHO_WINDOW_HALF = 40;
+const TAISHO_WINDOW_STEP = 60;
+
+type CloudCorpusWithTaisho = typeof cloudCorpusService & {
+  loadTaishoIndexShard?: () => Promise<TaishoMikkyoFileEntry[]>;
+};
+
+let cachedTaishoFileIndex: TaishoMikkyoFileEntry[] | null = null;
+let taishoFileIndexPromise: Promise<TaishoMikkyoFileEntry[]> | null = null;
+
+function loadTaishoFileIndexAsync(): Promise<TaishoMikkyoFileEntry[]> {
+  if (cachedTaishoFileIndex) return Promise.resolve(cachedTaishoFileIndex);
+  if (taishoFileIndexPromise) return taishoFileIndexPromise;
+  const svc = cloudCorpusService as CloudCorpusWithTaisho;
+  taishoFileIndexPromise = (async () => {
+    try {
+      if (typeof svc.loadTaishoIndexShard === 'function') {
+        const list = await svc.loadTaishoIndexShard();
+        if (Array.isArray(list) && list.length > 0) {
+          cachedTaishoFileIndex = list;
+          return list;
+        }
+      }
+      const res = await cloudCorpusService.fetchCachedJsonShard<TaishoMikkyoFileEntry[]>(
+        'shard-taisho-index.json'
+      );
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        cachedTaishoFileIndex = res.data;
+        return res.data;
+      }
+    } catch {
+      // Fallback to seed item if offline and uncached
+    }
+    return [DEFAULT_TAISHO_SEED_FILE];
+  })();
+  return taishoFileIndexPromise;
+}
+
 interface TaishoCanonExplorerProps {
   initialScriptureId?: string | null;
   allEntries: DharaniEntry[];
@@ -64,7 +117,7 @@ interface TaishoCanonExplorerProps {
   onOpenWikiLinkMeritQuote?: (link: MeritWikiLink, quote: MeritEvidenceQuote) => void;
 }
 
-export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
+const TaishoCanonExplorerInner: React.FC<TaishoCanonExplorerProps> = ({
   initialScriptureId,
   allEntries,
   canonCatalog = [],
@@ -81,19 +134,23 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
   onOpenWikiLinkMeritTarget,
   onOpenWikiLinkMeritQuote,
 }) => {
+  const [taishoFileIndex, setTaishoFileIndex] = useState<TaishoMikkyoFileEntry[]>(
+    () => cachedTaishoFileIndex ?? [DEFAULT_TAISHO_SEED_FILE]
+  );
   const [selectedVol, setSelectedVol] = useState<'ALL' | 'T18' | 'T19' | 'T20' | 'T21'>('ALL');
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const [extraBefore, setExtraBefore] = useState(0);
+  const [extraAfter, setExtraAfter] = useState(0);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [navRequest, setNavRequest] = useState<ReaderNavigationRequest | null>(null);
   const [selectedFile, setSelectedFile] = useState<TaishoMikkyoFileEntry>(() => {
+    const initialList = cachedTaishoFileIndex ?? [DEFAULT_TAISHO_SEED_FILE];
     if (initialScriptureId) {
-      const found = TAISHO_MIKKYO_FILE_INDEX.find((f) => f.id === initialScriptureId);
+      const found = initialList.find((f) => f.id === initialScriptureId);
       if (found) return found;
     }
-    return (
-      TAISHO_MIKKYO_FILE_INDEX.find((f) => f.id === 'T19n0974B') ||
-      TAISHO_MIKKYO_FILE_INDEX[0]
-    );
+    return initialList.find((f) => f.id === 'T19n0974B') || initialList[0];
   });
   const [selectedMantraIdx, setSelectedMantraIdx] = useState(0);
   const [liveSutra, setLiveSutra] = useState<LiveParsedCbetaSutra | null>(null);
@@ -101,36 +158,88 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    loadTaishoFileIndexAsync()
+      .then((list) => {
+        if (cancelled || list.length === 0) return;
+        setTaishoFileIndex(list);
+        setSelectedFile((prev) => {
+          const targetId = initialScriptureId || prev.id;
+          return (
+            list.find((f) => f.id === targetId) ||
+            list.find((f) => f.id === 'T19n0974B') ||
+            list[0]
+          );
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialScriptureId]);
+
+  useEffect(() => {
     if (initialScriptureId) {
-      const found = TAISHO_MIKKYO_FILE_INDEX.find((f) => f.id === initialScriptureId);
+      const found = taishoFileIndex.find((f) => f.id === initialScriptureId);
       if (found) {
         setSelectedFile(found);
         setSelectedMantraIdx(0);
         setNavRequest({ target: 'hero', nonce: Date.now() });
       }
     }
-  }, [initialScriptureId]);
+  }, [initialScriptureId, taishoFileIndex]);
 
   useEffect(() => {
     setSelectedMantraIdx(0);
   }, [selectedFile.id]);
 
+  useEffect(() => {
+    setExtraBefore(0);
+    setExtraAfter(0);
+  }, [selectedVol, deferredQuery]);
+
+  const totalDharaniBlocks = useMemo(
+    () =>
+      taishoFileIndex.length > 1
+        ? taishoFileIndex.reduce((acc, item) => acc + (item.dharaniBlockCount || 0), 0)
+        : 14485,
+    [taishoFileIndex]
+  );
+
   const filteredFiles = useMemo(() => {
-    const q = normalizeLiteralSearchText(query);
-    return TAISHO_MIKKYO_FILE_INDEX.filter((item) => {
+    const q = normalizeLiteralSearchText(deferredQuery);
+    return taishoFileIndex.filter((item) => {
       if (selectedVol !== 'ALL' && item.vol !== selectedVol) return false;
       if (!q) return true;
       const hay = normalizeLiteralSearchText(
-        `${item.id} ${item.titleZh} ${item.titleTrad} ${item.translator} ${(item.blockTitles || []).join(' ')} ${item.sampleDharanis.join(' ')}`
+        `${item.id} ${item.titleZh} ${item.titleTrad} ${item.translator} ${(item.blockTitles || []).join(' ')} ${(item.sampleDharanis || []).join(' ')}`
       );
       return hay.includes(q);
     });
-  }, [selectedVol, query]);
+  }, [taishoFileIndex, selectedVol, deferredQuery]);
 
   const currentFileIdx = useMemo(
     () => filteredFiles.findIndex((f) => f.id === selectedFile.id),
     [filteredFiles, selectedFile.id]
   );
+
+  const { windowStart, windowEnd, visibleFiles } = useMemo(() => {
+    const total = filteredFiles.length;
+    if (total === 0) {
+      return { windowStart: 0, windowEnd: 0, visibleFiles: [] as TaishoMikkyoFileEntry[] };
+    }
+    const anchor = currentFileIdx >= 0 ? currentFileIdx : 0;
+    const start = Math.max(0, anchor - TAISHO_WINDOW_HALF - extraBefore);
+    const end = Math.min(
+      total,
+      Math.max(anchor + TAISHO_WINDOW_HALF, TAISHO_WINDOW_HALF * 2) + extraAfter
+    );
+    return {
+      windowStart: start,
+      windowEnd: end,
+      visibleFiles: filteredFiles.slice(start, end),
+    };
+  }, [filteredFiles, currentFileIdx, extraBefore, extraAfter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -439,8 +548,8 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
             <h2 style={{ fontSize: '1.14rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <Library size={19} color="var(--accent-vermilion)" style={{ flexShrink: 0 }} />
               <span>
-                大正新修大藏经·密教部全集（T18–T21 共 {TAISHO_MIKKYO_FILE_INDEX.length} 经 ·{' '}
-                {TOTAL_TAISHO_MIKKYO_DHARANI_BLOCKS.toLocaleString()} 段真言）
+                大正新修大藏经·密教部全集（T18–T21 共 {taishoFileIndex.length > 1 ? taishoFileIndex.length : 614} 经 ·{' '}
+                {totalDharaniBlocks.toLocaleString()} 段真言）
               </span>
             </h2>
             <p style={{ fontSize: '0.81rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
@@ -540,7 +649,9 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
           <div className="sidebar-section">
             <div className="sidebar-section-header">
               <span>大正藏密教部册别筛选</span>
-              <span className="sidebar-count-pill">{filteredFiles.length} / 614 经</span>
+              <span className="sidebar-count-pill">
+                {filteredFiles.length} / {taishoFileIndex.length > 1 ? taishoFileIndex.length : 614} 经
+              </span>
             </div>
             <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
               {(['ALL', 'T18', 'T19', 'T20', 'T21'] as const).map((vol) => (
@@ -551,7 +662,9 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
                   className={`source-chip-btn ${selectedVol === vol ? 'active' : ''}`}
                   onClick={() => setSelectedVol(vol)}
                 >
-                  {vol === 'ALL' ? `全部 (${TAISHO_MIKKYO_FILE_INDEX.length})` : `${vol} 册`}
+                  {vol === 'ALL'
+                    ? `全部 (${taishoFileIndex.length > 1 ? taishoFileIndex.length : 614})`
+                    : `${vol} 册`}
                 </button>
               ))}
             </div>
@@ -573,7 +686,19 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
           </div>
 
           <div className="catalog-entry-list">
-            {filteredFiles.map((item) => {
+            {windowStart > 0 && (
+              <div className="sidebar-window-more-wrap">
+                <button
+                  type="button"
+                  className="sidebar-window-more-btn"
+                  onClick={() => setExtraBefore((n) => n + TAISHO_WINDOW_STEP)}
+                >
+                  <ChevronUp size={13} />
+                  <span>向上展开更早经目（前有 {windowStart} 经）</span>
+                </button>
+              </div>
+            )}
+            {visibleFiles.map((item) => {
               const active = item.id === selectedFile.id;
               return (
                 <button
@@ -613,6 +738,18 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
                 </button>
               );
             })}
+            {windowEnd < filteredFiles.length && (
+              <div className="sidebar-window-more-wrap">
+                <button
+                  type="button"
+                  className="sidebar-window-more-btn"
+                  onClick={() => setExtraAfter((n) => n + TAISHO_WINDOW_STEP)}
+                >
+                  <ChevronDown size={13} />
+                  <span>向下加载更多（剩余 {filteredFiles.length - windowEnd} 经）</span>
+                </button>
+              </div>
+            )}
           </div>
         </aside>
 
@@ -729,3 +866,5 @@ export const TaishoCanonExplorer: React.FC<TaishoCanonExplorerProps> = ({
     </div>
   );
 };
+
+export const TaishoCanonExplorer = React.memo(TaishoCanonExplorerInner);

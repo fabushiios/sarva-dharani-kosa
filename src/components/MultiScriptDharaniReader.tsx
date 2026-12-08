@@ -3,7 +3,7 @@ import type { DharaniCategory, DharaniItem, ScriptDisplayLayer } from '../types/
 import {
   BASELINE_CURATED_DHARANIS,
   DHARANI_CATEGORIES,
-} from '../data/unifiedCorpusRegistry';
+} from '../data/corpus/index';
 import { analyzeSanskritLine } from '../core/prosody';
 import {
   ewtsToIast,

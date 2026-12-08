@@ -31,6 +31,7 @@ import {
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { RainbowLineGuide } from '../common/RainbowLineGuide';
+import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
 
 interface VerseBlockProps {
   verse: DharaniVerse;
@@ -38,12 +39,52 @@ interface VerseBlockProps {
   isVersePlaying: boolean;
   isLoadingAudio?: boolean;
   activeSyllableIndex: number | null;
-  verseProgress: number;
+  verseProgress?: number;
   autoScroll: boolean;
   onPlayVerse: () => void;
   onPlaySyllable: (iastSyl: string) => void;
   onShareVerse?: () => void;
 }
+
+const VerseLiveProgressBar: React.FC<{
+  verseIndex: number;
+  fallbackProgress: number;
+}> = React.memo(({ verseIndex, fallbackProgress }) => {
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  usePlaybackProgressBar(fillRef, {
+    active: true,
+    verseIndex,
+    minFraction: 0.04,
+    fallbackFraction: fallbackProgress,
+  });
+
+  const initialScale = Math.min(1, Math.max(0.04, fallbackProgress || 0.04));
+
+  return (
+    <div
+      style={{
+        height: '4px',
+        width: '100%',
+        background: 'var(--bg-subtle)',
+        borderRadius: '999px',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        ref={fillRef}
+        className="verse-live-progress-fill"
+        style={{
+          height: '100%',
+          width: '100%',
+          background: 'linear-gradient(90deg, #b91c1c 0%, #d97706 100%)',
+          transformOrigin: 'left center',
+          transform: `scaleX(${initialScale})`,
+          willChange: 'transform',
+        }}
+      />
+    </div>
+  );
+});
 
 const VerseBlockInner: React.FC<VerseBlockProps> = ({
   verse,
@@ -51,7 +92,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   isVersePlaying,
   isLoadingAudio = false,
   activeSyllableIndex,
-  verseProgress,
+  verseProgress = 0,
   autoScroll,
   onPlayVerse,
   onPlaySyllable,
@@ -76,13 +117,17 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     [verse, showStrictChineseOnly, config.showPhoneticIastBracket]
   );
 
+  // Only run prosody + syllable enrichment when playing OR when prosody meter pills are visible
+  const needsSyllableAnalysis = !showStrictChineseOnly && (isVersePlaying || config.showProsodyMeter);
+
   const syllables = useMemo(
-    () => (showStrictChineseOnly ? [] : analyzeSanskritProsody(verse.iast)),
-    [verse.iast, showStrictChineseOnly]
+    () => (needsSyllableAnalysis ? analyzeSanskritProsody(verse.iast) : []),
+    [verse.iast, needsSyllableAnalysis]
   );
 
+  // Only needed during active playback to choose inline syllable-by-syllable vs token highlight
   const canUseInlineModernSyllables = useMemo(() => {
-    if (showStrictChineseOnly) return false;
+    if (showStrictChineseOnly || !isVersePlaying) return false;
     const concrete = (verse.modernPhoneticZh || '').trim();
     if (!concrete) return true;
     // Strip stored `(iast)` brackets & ` · ` separators before comparing so DB1 Fangshan & GRETIL
@@ -94,7 +139,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       .modernPhoneticZh.replace(/\s+/g, ' ')
       .trim();
     return normalizedConcrete === autoPlain;
-  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly]);
+  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly, isVersePlaying]);
 
   const rowClassForOrigin = (origin: EntryFieldOriginState): string =>
     origin === 'db-original' ? 'is-original-row' : origin === 'mixed' ? 'is-mixed-row' : 'is-reference-row';
@@ -117,12 +162,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     enabled && (!config.hideDerivedReference || origin !== 'derived-reference');
 
   const enrichedSyllables = useMemo(
-    () => (showStrictChineseOnly ? [] : enrichSyllablesWithPhonetics(syllables)),
-    [syllables, showStrictChineseOnly]
+    () => (needsSyllableAnalysis ? enrichSyllablesWithPhonetics(syllables) : []),
+    [syllables, needsSyllableAnalysis]
   );
 
+  // Only needed during active playback for inline Siddhaṃ & Devanāgarī subword highlighting
   const enrichedSubwords = useMemo(() => {
-    if (showStrictChineseOnly) return [];
+    if (showStrictChineseOnly || !isVersePlaying) return [];
     const groups: Array<{
       key: number;
       iast: string;
@@ -161,7 +207,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       g.devanagari = iastToDevanagari(g.iast);
     }
     return groups;
-  }, [enrichedSyllables, showStrictChineseOnly]);
+  }, [enrichedSyllables, showStrictChineseOnly, isVersePlaying]);
 
   const alignedClassicalTokens = useMemo(
     () =>
@@ -534,16 +580,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
 
       {isVersePlaying && (
         <>
-          <div style={{ height: '4px', width: '100%', background: 'var(--bg-subtle)', borderRadius: '999px', overflow: 'hidden' }}>
-            <div
-              style={{
-                height: '100%',
-                width: `${Math.max(4, Math.round(verseProgress * 100))}%`,
-                background: 'linear-gradient(90deg, #b91c1c 0%, #d97706 100%)',
-                transition: 'width 0.06s linear',
-              }}
-            />
-          </div>
+          <VerseLiveProgressBar verseIndex={verse.index} fallbackProgress={verseProgress} />
 
           {activeSyl && (
             <div className="live-reading-spotlight" role="status" aria-live="polite">
@@ -1153,6 +1190,5 @@ export const VerseBlock: React.FC<VerseBlockProps> = React.memo(
     Boolean(prev.onShareVerse) === Boolean(next.onShareVerse) &&
     (!next.isVersePlaying ||
       (prev.isLoadingAudio === next.isLoadingAudio &&
-        prev.activeSyllableIndex === next.activeSyllableIndex &&
-        prev.verseProgress === next.verseProgress))
+        prev.activeSyllableIndex === next.activeSyllableIndex))
 );

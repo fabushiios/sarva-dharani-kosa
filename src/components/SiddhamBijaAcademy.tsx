@@ -1,12 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useDeferredValue } from 'react';
 import {
   decipherBijaSyllable,
   getAllBijaLexiconEntries,
 } from '../core/bijaLexiconEngine';
-import {
-  DB2_TAISHO_EXT_CORPUS,
-  DB12_MUKTABODHA_OCHS_CORPUS,
-} from '../data/unifiedCorpusRegistry';
+import { DB2_TAISHO_EXT_CORPUS } from '../data/generated/tier1Databases';
+import { DB12_MUKTABODHA_OCHS_CORPUS } from '../data/generated/tier23Databases';
 import { CONS_MATRIX, VOWEL_IPA_MAP, VOWEL_MAP } from '../data/siddhamMatrix';
 import {
   slp1ToDevanagari,
@@ -30,13 +28,14 @@ export interface SiddhamBijaAcademyProps {
   onPlaySyllable?: (iastSyllable: string) => void;
 }
 
-export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps = {}) {
+function SiddhamBijaAcademyInner({ onPlaySyllable }: SiddhamBijaAcademyProps = {}) {
   const [bijaInput, setBijaInput] = useState<string>('hūṃ');
+  const deferredBijaInput = useDeferredValue(bijaInput);
   const [selectedChapNum, setSelectedChapNum] = useState<number>(1);
   const [selectedVarga, setSelectedVarga] = useState<string>('ALL');
 
   const allBijaEntries = useMemo(() => getAllBijaLexiconEntries(), []);
-  const deciphered = useMemo(() => decipherBijaSyllable(bijaInput), [bijaInput]);
+  const deciphered = useMemo(() => decipherBijaSyllable(deferredBijaInput), [deferredBijaInput]);
   const activeSequenceIast = useMemo(() => {
     if (deciphered.entries.length > 1) {
       return deciphered.entries.map((e) => e.bijaIast).join(' ');
@@ -365,4 +364,5 @@ export function SiddhamBijaAcademy({ onPlaySyllable }: SiddhamBijaAcademyProps =
     </div>
   );
 }
+export const SiddhamBijaAcademy = React.memo(SiddhamBijaAcademyInner);
 export default SiddhamBijaAcademy;

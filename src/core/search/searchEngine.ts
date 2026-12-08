@@ -17,7 +17,14 @@ import {
   isClassicalChineseOnlyEntry,
 } from '../provenance/fieldProvenance';
 import { devanagariToIast, siddhamToIast, stripDiacritics } from '../sanskrit/transliterator';
-import { foldCjkPhonetic, foldCjkVariant } from './cjkFold';
+import { foldCjkPhonetic, foldCjkVariant, getCjkVariantFoldBmp } from './cjkFold';
+import {
+  InvertedGramIndex,
+  LruCache,
+  intersectSortedLists,
+  unionSortedLists,
+  type PostingList,
+} from './invertedIndex';
 import {
   extractCanonicalIds,
   lookupCanonicalClustersForQuery,
@@ -165,8 +172,170 @@ const TANG_INLINE_NOTE_RE =
   /[(（[【〔〈<](?:[一二三四五六七八九十百千万〇]+句?|(?:(?:[去上入平]|引)?(?:二|三|四)合(?:[、,，]?[去上入平]?[声聲]?引?)?)|[去上入平](?:[声聲音]?引?)|引(?:[声聲去上入平]|二合)?|[長长][声聲]?|[重輕轻紧緊]呼?|[半鼻]音?|彈舌|弹舌|轉舌|转舌|切身(?:[、,，]?下同)?|下同|同上(?:二合|音)?|同前|反|切|反切|音[^()（）\[\]【】]{1,2}|[^()（）\[\]【】]{1,2}[反切])[)）\]】〕〉>]/gu;
 
 const BRACKET_PUNCT_RE = /[()（）\[\]【】〔〕〈〉《》「」『』]/g;
+const HAS_CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 
-function precleanCommon(raw: string, stripTangInlineNotes = true): string {
+// Sentinels in BMP_LIT_NORM_TABLE:
+const NORM_DELETE = 0xfffe;
+const NORM_FALLBACK = 0xffff;
+
+let bmpLitNormTable: Uint16Array | null = null;
+let bmpIsHanTable: Uint8Array | null = null;
+
+function ensureBmpNormTables(): { normTbl: Uint16Array; hanTbl: Uint8Array } {
+  if (bmpLitNormTable && bmpIsHanTable) {
+    return { normTbl: bmpLitNormTable, hanTbl: bmpIsHanTable };
+  }
+  const variantBmp = getCjkVariantFoldBmp();
+  const normTbl = new Uint16Array(65536);
+  const hanTbl = new Uint8Array(65536);
+
+  // Default identity for all BMP chars; special-case ranges below
+  for (let c = 0; c < 65536; c++) normTbl[c] = c;
+
+  // ASCII A-Z -> a-z, w/W -> v, brackets deleted
+  for (let c = 65; c <= 90; c++) normTbl[c] = c + 32;
+  normTbl[87] = 118; // W -> v
+  normTbl[119] = 118; // w -> v
+  normTbl[40] = NORM_DELETE; // (
+  normTbl[41] = NORM_DELETE; // )
+  normTbl[91] = NORM_DELETE; // [
+  normTbl[93] = NORM_DELETE; // ]
+
+  // Combining diacritical marks deleted
+  for (let c = 0x0300; c <= 0x036f; c++) normTbl[c] = NORM_DELETE;
+
+  // Subscripts ₍ ₎ deleted, ideographic space -> ASCII space
+  normTbl[0x208d] = NORM_DELETE;
+  normTbl[0x208e] = NORM_DELETE;
+  normTbl[0x3000] = 32;
+  normTbl[0x00a0] = 32;
+
+  // CJK brackets deleted
+  const delChars = '（）【】〔〕〈〉《》「」『』';
+  for (let i = 0; i < delChars.length; i++) {
+    normTbl[delChars.charCodeAt(i)] = NORM_DELETE;
+  }
+
+  // Latin-1 Supplement, Latin Ext-A/B, Latin Ext Additional (all IAST diacritics!)
+  const latinRanges: ReadonlyArray<readonly [number, number]> = [
+    [0x0080, 0x02ff],
+    [0x1e00, 0x1eff],
+  ];
+  for (const [lo, hi] of latinRanges) {
+    for (let c = lo; c <= hi; c++) {
+      if (c === 0x00a0) continue;
+      const s = String.fromCharCode(c)
+        .normalize('NFKC')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      if (s.length === 0) {
+        normTbl[c] = NORM_DELETE;
+      } else if (s.length === 1) {
+        const ch = s.charCodeAt(0);
+        normTbl[c] = ch === 119 ? 118 : ch; // w -> v
+      } else {
+        normTbl[c] = NORM_FALLBACK;
+      }
+    }
+  }
+
+  // Mark Unicode compatibility/NFKC-sensitive blocks as NORM_FALLBACK (rare in corpus)
+  const fallbackRanges: ReadonlyArray<readonly [number, number]> = [
+    [0x2000, 0x2fff], // superscripts/subscripts/enclosed/symbols (except ₍₎ already handled)
+    [0x3200, 0x33ff], // enclosed CJK
+    [0xf900, 0xffff], // CJK compat, presentation forms, fullwidth ASCII/punct
+  ];
+  for (const [lo, hi] of fallbackRanges) {
+    for (let c = lo; c <= hi; c++) {
+      if (normTbl[c] === NORM_DELETE) continue;
+      const nfkc = String.fromCharCode(c).normalize('NFKC');
+      if (nfkc.length === 1) {
+        const nc = nfkc.charCodeAt(0);
+        if (nc === c && c < 0xf900) continue;
+        // Single-char NFKC mapping (e.g. fullwidth ASCII, CJK compat ideographs)
+        const stripped = nfkc
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+        if (stripped.length === 0) {
+          normTbl[c] = NORM_DELETE;
+        } else if (stripped.length === 1) {
+          let sc = stripped.charCodeAt(0);
+          if (sc === 119) sc = 118;
+          else if (sc === 40 || sc === 41 || sc === 91 || sc === 93) sc = NORM_DELETE;
+          else if (sc >= 0x2e80) sc = variantBmp[sc] || sc;
+          normTbl[c] = sc;
+        } else {
+          normTbl[c] = NORM_FALLBACK;
+        }
+      } else {
+        normTbl[c] = NORM_FALLBACK;
+      }
+    }
+  }
+
+  // CJK Unified Ideographs (0x3400..0x9FFF): NFKC & NFD are 100% identity! Apply variant fold directly.
+  for (let c = 0x3400; c <= 0x9fff; c++) {
+    const m = variantBmp[c];
+    if (m) normTbl[c] = m;
+    if (c <= 0x4dbf || c >= 0x4e00) {
+      hanTbl[c] = 1;
+    }
+  }
+  // CJK Radicals / Kangxi / 〇
+  hanTbl[0x3007] = 1;
+  for (let c = 0x2e80; c <= 0x2fdf; c++) {
+    const m = variantBmp[c];
+    if (m) normTbl[c] = m;
+  }
+  for (let c = 0xf900; c <= 0xfaff; c++) {
+    hanTbl[c] = 1;
+  }
+  // Mark Hangul precomposed syllables & surrogates as fallback for 100% NFD/astral equivalence
+  for (let c = 0xac00; c <= 0xd7a3; c++) {
+    normTbl[c] = NORM_FALLBACK;
+  }
+  for (let c = 0xd800; c <= 0xdfff; c++) {
+    normTbl[c] = NORM_FALLBACK;
+  }
+
+  bmpLitNormTable = normTbl;
+  bmpIsHanTable = hanTbl;
+  return { normTbl, hanTbl };
+}
+
+function isWhitespaceCode(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 13 || c === 12 || c === 11;
+}
+
+// Reusable scratch buffer for single-pass fused normalizer (avoids GC churn on 25M chars)
+let normScratch = new Uint16Array(16384);
+const EMIT_CHUNK = 4096;
+const EMIT_ARR = new Array<number>(EMIT_CHUNK);
+
+function emitUint16Slice(buf: Uint16Array, len: number): string {
+  if (len === 0) return '';
+  if (len <= EMIT_CHUNK) {
+    for (let i = 0; i < len; i++) EMIT_ARR[i] = buf[i];
+    EMIT_ARR.length = len;
+    const out = String.fromCharCode.apply(null, EMIT_ARR);
+    EMIT_ARR.length = EMIT_CHUNK;
+    return out;
+  }
+  let out = '';
+  for (let start = 0; start < len; start += EMIT_CHUNK) {
+    const end = start + EMIT_CHUNK < len ? start + EMIT_CHUNK : len;
+    const sz = end - start;
+    for (let j = 0; j < sz; j++) EMIT_ARR[j] = buf[start + j];
+    EMIT_ARR.length = sz;
+    out += String.fromCharCode.apply(null, EMIT_ARR);
+  }
+  EMIT_ARR.length = EMIT_CHUNK;
+  return out;
+}
+
+function precleanCommonSlow(raw: string, stripTangInlineNotes = true): string {
   let cleaned = stripDiacritics(raw.normalize('NFKC'));
   if (stripTangInlineNotes) {
     cleaned = cleaned.replace(TANG_INLINE_NOTE_RE, '');
@@ -185,10 +354,268 @@ function precleanCommon(raw: string, stripTangInlineNotes = true): string {
     .replace(/([a-z])\1+/g, (m, ch: string) => (m.length === 2 ? ch : m));
 }
 
+const fallbackCharExpansionCache = new Map<number, Uint16Array>();
+
+function getFallbackCharExpansion(rawCode: number): Uint16Array {
+  const hit = fallbackCharExpansionCache.get(rawCode);
+  if (hit) return hit;
+  const s = foldCjkVariant(
+    stripDiacritics(String.fromCharCode(rawCode).normalize('NFKC'))
+      .replace(BRACKET_PUNCT_RE, '')
+      .replace(/\u3000/g, ' ')
+      .toLowerCase()
+      .replace(/w/g, 'v')
+  );
+  const arr = new Uint16Array(s.length);
+  for (let i = 0; i < s.length; i++) arr[i] = s.charCodeAt(i);
+  fallbackCharExpansionCache.set(rawCode, arr);
+  return arr;
+}
+
+function ensureNormScratch(needed: number): Uint16Array {
+  if (normScratch.length < needed) {
+    let cap = normScratch.length;
+    while (cap < needed) cap *= 2;
+    const next = new Uint16Array(cap);
+    next.set(normScratch);
+    normScratch = next;
+  }
+  return normScratch;
+}
+
+/**
+ * Single-pass fused equivalent of `foldCjkVariant(precleanCommon(raw.replace(/[₍₎]/g, ''), stripTangInlineNotes))`.
+ * Uses flat `Uint16Array(65536)` lookup + inline per-char fallback expansion + inline Han-space collapse
+ * + in-place ASCII digraph/double collapse. ZERO whole-string fallbacks!
+ */
+function fastNormalizeLiteral(raw: string, stripTangInlineNotes = true): string {
+  if (!raw) return '';
+  const { normTbl, hanTbl } = ensureBmpNormTables();
+
+  // Ultra-fast 1-char BMP path (eliminates scratch buffer & closure overhead on char loops!)
+  if (raw.length === 1) {
+    const c = raw.charCodeAt(0);
+    const m = normTbl[c];
+    if (m === NORM_DELETE) return '';
+    if (m !== NORM_FALLBACK) return m === c ? raw : String.fromCharCode(m);
+    const exp = getFallbackCharExpansion(c);
+    if (exp.length === 0) return '';
+    if (exp.length === 1) return String.fromCharCode(exp[0]);
+    let s = '';
+    for (let k = 0; k < exp.length; k++) s += String.fromCharCode(exp[k]);
+    return s;
+  }
+
+  let src = raw;
+
+  // Quick check: TANG_INLINE_NOTE_RE can only match if string has len >= 3 and a bracket opener
+  if (stripTangInlineNotes && src.length >= 3) {
+    const slen = src.length;
+    let hasOpener = false;
+    for (let i = 0; i < slen; i++) {
+      const c = src.charCodeAt(i);
+      if (
+        c === 40 || // (
+        c === 91 || // [
+        c === 60 || // <
+        c === 0xff08 || // （
+        c === 0x3010 || // 【
+        c === 0x3014 || // 〔
+        c === 0x3008 // 〈
+      ) {
+        hasOpener = true;
+        break;
+      }
+    }
+    if (hasOpener) {
+      if (TANG_INLINE_NOTE_RE.test(src)) {
+        TANG_INLINE_NOTE_RE.lastIndex = 0;
+        src = src.replace(TANG_INLINE_NOTE_RE, '');
+      } else {
+        TANG_INLINE_NOTE_RE.lastIndex = 0;
+      }
+    }
+  }
+
+  const len = src.length;
+  if (len === 0) return '';
+
+  let buf = normScratch.length >= len + 32 ? normScratch : ensureNormScratch(len + 32);
+
+  let outLen = 0;
+  let lastWasHan = false;
+  let wsStartOut = -1; // >= 0 when buffering whitespace immediately after a Han char
+  let prevOut = 0;
+  let needsLatinPass = false;
+
+  for (let i = 0; i < len; i++) {
+    const rawCode = src.charCodeAt(i);
+    const mapped = normTbl[rawCode];
+    if (mapped === NORM_DELETE) continue;
+
+    if (mapped === NORM_FALLBACK) {
+      // Surrogate pair (Siddhaṃ U+11580..U+115FF, astral CJK Ext-B..I U+20000..U+323AF, etc.)
+      if (rawCode >= 0xd800 && rawCode <= 0xdbff && i + 1 < len) {
+        const lo = src.charCodeAt(i + 1);
+        if (lo >= 0xdc00 && lo <= 0xdfff) {
+          const cp = ((rawCode - 0xd800) << 10) + (lo - 0xdc00) + 0x10000;
+          const isAstralHan = cp >= 0x20000 && cp <= 0x323af;
+          if (outLen + 2 > buf.length) buf = ensureNormScratch(outLen + 64);
+          if (wsStartOut !== -1) {
+            if (isAstralHan) {
+              outLen = wsStartOut;
+            }
+            wsStartOut = -1;
+          }
+          buf[outLen++] = rawCode;
+          buf[outLen++] = lo;
+          prevOut = lo;
+          lastWasHan = isAstralHan;
+          i++;
+          continue;
+        }
+      }
+      // Rare BMP multi-char NFKC/Hangul expansion (cached per codepoint, inline without closure!)
+      const exp = getFallbackCharExpansion(rawCode);
+      if (outLen + exp.length + 2 > buf.length) buf = ensureNormScratch(outLen + exp.length + 64);
+      for (let k = 0; k < exp.length; k++) {
+        const ec = exp[k];
+        if (isWhitespaceCode(ec)) {
+          if (lastWasHan && wsStartOut === -1) wsStartOut = outLen;
+          buf[outLen++] = ec;
+          prevOut = ec;
+        } else {
+          const isHanExp = hanTbl[ec] === 1;
+          if (wsStartOut !== -1) {
+            if (isHanExp) {
+              outLen = wsStartOut;
+              prevOut = outLen > 0 ? buf[outLen - 1] : 0;
+            }
+            wsStartOut = -1;
+          }
+          if (
+            !needsLatinPass &&
+            ec >= 97 &&
+            ec <= 122 &&
+            ((prevOut === 115 && ec === 104) || prevOut === ec)
+          ) {
+            needsLatinPass = true;
+          }
+          buf[outLen++] = ec;
+          prevOut = ec;
+          lastWasHan = isHanExp;
+        }
+      }
+      continue;
+    }
+
+    if (isWhitespaceCode(mapped)) {
+      if (lastWasHan && wsStartOut === -1) {
+        wsStartOut = outLen;
+      }
+      if (outLen + 1 > buf.length) buf = ensureNormScratch(outLen + 64);
+      buf[outLen++] = mapped;
+      prevOut = mapped;
+      continue;
+    }
+
+    const isHan = hanTbl[mapped] === 1;
+    if (wsStartOut !== -1) {
+      if (isHan) {
+        outLen = wsStartOut;
+        prevOut = outLen > 0 ? buf[outLen - 1] : 0;
+      }
+      wsStartOut = -1;
+    }
+
+    if (
+      !needsLatinPass &&
+      mapped >= 97 &&
+      mapped <= 122 &&
+      ((prevOut === 115 && mapped === 104) || prevOut === mapped)
+    ) {
+      needsLatinPass = true;
+    }
+
+    if (outLen + 1 > buf.length) buf = ensureNormScratch(outLen + 64);
+    buf[outLen++] = mapped;
+    prevOut = mapped;
+    lastWasHan = isHan;
+  }
+
+  // Apply Latin digraphs (sh->s, ee->i, oo->u) and exact-2 repeat collapse ONLY when triggered
+  if (needsLatinPass && outLen >= 2) {
+    // Pass 1: sh -> s
+    let w = 0;
+    for (let r = 0; r < outLen; r++) {
+      const c = buf[r];
+      if (c === 115 /* s */ && r + 1 < outLen && buf[r + 1] === 104 /* h */) {
+        buf[w++] = 115;
+        r++;
+      } else {
+        buf[w++] = c;
+      }
+    }
+    outLen = w;
+
+    // Pass 2: ee -> i, oo -> u (left-to-right non-overlapping, identical to .replace(/ee/g,'i').replace(/oo/g,'u'))
+    w = 0;
+    for (let r = 0; r < outLen; r++) {
+      const c = buf[r];
+      if (c === 101 /* e */ && r + 1 < outLen && buf[r + 1] === 101) {
+        buf[w++] = 105; // i
+        r++;
+      } else if (c === 111 /* o */ && r + 1 < outLen && buf[r + 1] === 111) {
+        buf[w++] = 117; // u
+        r++;
+      } else {
+        buf[w++] = c;
+      }
+    }
+    outLen = w;
+
+    // Pass 3: exact-2 repeated ASCII lowercase letters -> single letter (matches /([a-z])\1+/g with len===2)
+    w = 0;
+    let r = 0;
+    while (r < outLen) {
+      const c = buf[r];
+      if (c >= 97 && c <= 122 && r + 1 < outLen && buf[r + 1] === c) {
+        let runEnd = r + 2;
+        while (runEnd < outLen && buf[runEnd] === c) runEnd++;
+        if (runEnd - r === 2) {
+          buf[w++] = c;
+        } else {
+          for (let k = r; k < runEnd; k++) buf[w++] = c;
+        }
+        r = runEnd;
+      } else {
+        buf[w++] = c;
+        r++;
+      }
+    }
+    outLen = w;
+  }
+
+  return emitUint16Slice(buf, outLen);
+}
+
 const DEVANAGARI_SPAN_RE = /[\u0900-\u097F]+/g;
 const SIDDHAM_SPAN_RE = /[\u{11580}-\u{115FF}]+/gu;
 
+function hasIndicScript(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0x0900 && c <= 0x097f) return true;
+    if (c === 0xd805 && i + 1 < s.length) {
+      const lo = s.charCodeAt(i + 1);
+      if (lo >= 0xdd80 && lo <= 0xddff) return true;
+    }
+  }
+  return false;
+}
+
 function transcodeIndicSpansToIast(input: string): string {
+  if (!hasIndicScript(input)) return input;
   let out = input;
   if (/[\u0900-\u097F]/.test(out)) {
     out = out.replace(DEVANAGARI_SPAN_RE, (span) => {
@@ -211,28 +638,26 @@ function transcodeIndicSpansToIast(input: string): string {
   return out;
 }
 
-function precleanSearchInput(input: string): string {
-  const raw = (input || '').replace(/[₍₎]/g, '');
-  const transcoded = transcodeIndicSpansToIast(raw);
-  return precleanCommon(transcoded, true);
-}
-
 /**
  * Fast corpus-document normalizer: skips Devanagari/Siddhaṃ -> IAST transcoding
  * because indexed corpus entries already include `v.iast` alongside original Indic glyphs,
- * while user queries in Devanagari/Siddhaṃ are transcoded via `precleanSearchInput`.
+ * while user queries in Devanagari/Siddhaṃ are transcoded via `normalizeLiteralSearchText`.
  */
 function normalizeIndexedLiteralText(input: string): string {
   if (!input) return '';
-  return foldCjkVariant(precleanCommon(input.replace(/[₍₎]/g, ''), true));
+  return fastNormalizeLiteral(input, true);
 }
 
 export function normalizeLiteralSearchText(input: string): string {
-  return foldCjkVariant(precleanSearchInput(input));
+  if (!input) return '';
+  const transcoded = transcodeIndicSpansToIast(input);
+  return fastNormalizeLiteral(transcoded, true);
 }
 
 export function normalizeSearchText(input: string): string {
-  return foldCjkPhonetic(precleanSearchInput(input));
+  if (!input) return '';
+  const transcoded = transcodeIndicSpansToIast(input);
+  return foldCjkPhonetic(fastNormalizeLiteral(transcoded, true));
 }
 
 /**
@@ -341,8 +766,9 @@ export function relaxedCjkQueries(normQuery: string): string[] {
 
 /**
  * Lightweight literal search doc built first (2-3x faster & smaller than eager phonetic folding).
- * Phonetic fields (`phon*`) and per-verse arrays (`litVerses` / `phonVerses`) are computed lazily
- * ONLY when needed!
+ * Keeps `litMeta`, `litVerseBlob`, and `litNotes` separate (eliminates 60+ MB of duplicated `litCore`/`litFull`
+ * string concatenations!). Phonetic fields (`phon*`) and per-verse arrays (`litVerses` / `phonVerses`) are
+ * computed lazily ONLY when needed!
  */
 interface IndexedLiteralDoc {
   entryId: string;
@@ -350,11 +776,10 @@ interface IndexedLiteralDoc {
   litTitle: string;
   litDbAndNo: string;
   litDeity: string;
+  /** Compact metadata haystack (`litTitle + litDbAndNo + litDeity`, ~150 chars) */
+  litMeta: string;
   litNotes: string;
   litVerseBlob: string;
-  /** Substantive searchable fields excluding peripheral manuscriptNotesZh/editionCitation */
-  litCore: string;
-  litFull: string;
   canonIds: Set<string>;
   shortCanonAliases: string[];
   hasSubstantiveContent: boolean;
@@ -363,8 +788,11 @@ interface IndexedLiteralDoc {
   phonTitle?: string;
   phonDbAndNo?: string;
   phonDeity?: string;
-  phonFull?: string;
+  phonMeta?: string;
+  phonVerseBlob?: string;
   phonVerses?: string[];
+  /** Cached normalized manuscriptNotesZh for fast searchDharaniNotes */
+  litManuscriptNotes?: string;
 }
 
 interface IndexedCanonItem {
@@ -391,6 +819,15 @@ const CANON_COLLECTION_SEARCH_TAGS: Record<string, string> = {
   A: 'cbeta 藏经 赵城金藏',
 };
 
+const CANON_COLLECTION_SEARCH_TAGS_NORM: Record<string, string> = (() => {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(CANON_COLLECTION_SEARCH_TAGS)) {
+    out[k] = normalizeIndexedLiteralText(v);
+  }
+  return out;
+})();
+const DEFAULT_CANON_COL_TAG_NORM = normalizeIndexedLiteralText('cbeta 藏经');
+
 function getIndexedCanonItem(raw: CanonCatalogItem): IndexedCanonItem {
   const cached = CANON_ITEM_INDEX_CACHE.get(raw);
   if (cached) return cached;
@@ -399,9 +836,9 @@ function getIndexedCanonItem(raw: CanonCatalogItem): IndexedCanonItem {
   const shortNum = paddedNum.replace(/^0+/, '') || paddedNum;
   const colLower = (raw.collection || '').toLowerCase();
   const shortAliases = colLower ? Array.from(new Set([`${colLower}${paddedNum}`, `${colLower}${shortNum}`])) : [];
-  const litTitle = normalizeLiteralSearchText(raw.title);
-  const litByline = normalizeLiteralSearchText(raw.byline || '');
-  const colTags = normalizeLiteralSearchText(CANON_COLLECTION_SEARCH_TAGS[raw.collection] || 'cbeta 藏经');
+  const litTitle = normalizeIndexedLiteralText(raw.title);
+  const litByline = raw.byline ? normalizeIndexedLiteralText(raw.byline) : '';
+  const colTags = CANON_COLLECTION_SEARCH_TAGS_NORM[raw.collection] || DEFAULT_CANON_COL_TAG_NORM;
   const item: IndexedCanonItem = {
     raw,
     normId,
@@ -442,49 +879,92 @@ export interface CloudSearchIndexPayload {
   specialized12DbRecords?: Specialized12DbSearchRecord[];
 }
 
-let loadedTaishoIndex: Array<TaishoMikkyoFileEntry & { normHay?: string; litHay?: string }> = [];
+type TaishoSearchItem = TaishoMikkyoFileEntry & {
+  normHay?: string;
+  litHay?: string;
+  litTitle?: string;
+};
+
+let globalSearchEpoch = 1;
+let loadedTaishoIndex: TaishoSearchItem[] = [];
+let taishoLitGramIndex: InvertedGramIndex | null = null;
+let taishoPhonGramIndex: InvertedGramIndex | null = null;
+
 let loadedSpecialized12DbRecords: Specialized12DbSearchRecord[] = [];
+let spec12LitGramIndex: InvertedGramIndex | null = null;
+let spec12PhonGramIndex: InvertedGramIndex | null = null;
+
+let loadedCanonCatalogRaw: CanonCatalogItem[] = [];
 let loadedCanonCatalogIndex: IndexedCanonItem[] = [];
 
 export function hydrateCloudSearchIndex(payload: CloudSearchIndexPayload): void {
   if (Array.isArray(payload.specialized12DbRecords)) {
     loadedSpecialized12DbRecords = payload.specialized12DbRecords;
+    spec12LitGramIndex = null;
+    spec12PhonGramIndex = null;
+    globalSearchEpoch++;
   }
 }
 
-export function hydrateTaishoSearchIndex(
-  items: Array<TaishoMikkyoFileEntry & { normHay?: string; litHay?: string }>
-): void {
+export function hydrateTaishoSearchIndex(items: TaishoSearchItem[]): void {
   if (Array.isArray(items)) {
     loadedTaishoIndex = items;
+    taishoLitGramIndex = null;
+    taishoPhonGramIndex = null;
+    globalSearchEpoch++;
   }
 }
 
 export function hydrateCanonCatalogForSearch(items: CanonCatalogItem[]): void {
   if (!Array.isArray(items) || items.length === 0) return;
-  loadedCanonCatalogIndex = items.map(getIndexedCanonItem);
+  loadedCanonCatalogRaw = items;
+  loadedCanonCatalogIndex = getOrBuildCanonSearchIndex(items).items;
+  globalSearchEpoch++;
 }
 
 function getCanonPhon(item: IndexedCanonItem): { phonTitle: string; phonHay: string } {
   if (item.phonHay === undefined || item.phonTitle === undefined) {
     const shortNum = item.raw.id.replace(/^[A-Z]+\d+n0*/i, '').toLowerCase();
-    item.phonTitle = normalizeSearchText(item.raw.title);
-    const phonByline = normalizeSearchText(item.raw.byline || '');
+    item.phonTitle = foldCjkPhonetic(item.litTitle);
+    const phonByline = item.raw.byline ? normalizeSearchText(item.raw.byline) : '';
     item.phonHay = `${item.normId} ${shortNum} ${item.phonTitle} ${phonByline}`;
   }
   return { phonTitle: item.phonTitle, phonHay: item.phonHay };
 }
 
-function getRawVerseTextForIndex(entry: DharaniEntry, v: DharaniEntry['verses'][number], chineseOnly: boolean): string {
-  const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
-  const classicalStr =
-    classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
-  if (chineseOnly) {
-    return `${classicalStr} ${v.tangNoteZh || ''}`;
+function countNonWsChars(s: string): number {
+  let count = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 32 && c !== 0x3000 && c !== 0xa0) count++;
   }
-  const modernDesc = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
-  const modernStr = modernDesc && 'value' in modernDesc ? String(modernDesc.value || '') : '';
-  return `${v.iast} ${v.siddhamOriginal || ''} ${v.devanagariOriginal || ''} ${v.diplomaticOriginal || ''} ${classicalStr} ${modernStr} ${v.meaningZh || ''}`;
+  return count;
+}
+
+function getRawVerseTextForIndex(
+  v: DharaniEntry['verses'][number],
+  chineseOnly: boolean,
+  classicalStr: string,
+  hasLazyGetters: boolean
+): string {
+  if (chineseOnly) {
+    return v.tangNoteZh ? `${classicalStr} ${v.tangNoteZh}` : classicalStr;
+  }
+  let modernStr = '';
+  if (hasLazyGetters) {
+    const modernDesc = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
+    modernStr = modernDesc && 'value' in modernDesc ? String(modernDesc.value || '') : '';
+  } else {
+    modernStr = v.modernPhoneticZh || '';
+  }
+  let s = v.iast || '';
+  if (v.siddhamOriginal) s = s ? `${s} ${v.siddhamOriginal}` : v.siddhamOriginal;
+  if (v.devanagariOriginal) s = s ? `${s} ${v.devanagariOriginal}` : v.devanagariOriginal;
+  if (v.diplomaticOriginal) s = s ? `${s} ${v.diplomaticOriginal}` : v.diplomaticOriginal;
+  if (classicalStr) s = s ? `${s} ${classicalStr}` : classicalStr;
+  if (modernStr) s = s ? `${s} ${modernStr}` : modernStr;
+  if (v.meaningZh) s = s ? `${s} ${v.meaningZh}` : v.meaningZh;
+  return s;
 }
 
 function deriveShortCanonAliases(canonIds: Set<string>): string[] {
@@ -506,6 +986,9 @@ function deriveShortCanonAliases(canonIds: Set<string>): string[] {
   return Array.from(aliases);
 }
 
+const COMPACT_SKT_SYL_RE =
+  /(?:^|\s)[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}\s+[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}\s+[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}(?:\s|$)/i;
+
 function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const cached = ENTRY_INDEX_CACHE.get(entry);
   if (cached) return cached;
@@ -519,40 +1002,61 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
 
   const sktTitle = chineseOnly ? '' : entry.titleSanskritIast || '';
   const compactSktTitle =
-    sktTitle &&
-    /(?:^|\s)[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}\s+[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}\s+[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]{1,3}(?:\s|$)/i.test(
-      sktTitle
-    )
-      ? sktTitle.replace(/\s+/g, '')
-      : '';
+    sktTitle && COMPACT_SKT_SYL_RE.test(sktTitle) ? sktTitle.replace(/\s+/g, '') : '';
   const rawTitle = `${entry.titleZh} ${sktTitle} ${compactSktTitle} ${entry.titleEnglish}`;
   const rawDbAndNo = `${dbMeta.labelZh} ${dbMeta.shortLabelZh} ${entry.taishoNo} ${entry.provenance.cbetaId || ''} ${shortCanonAliases.join(' ')} ${entry.provenance.gretilFile || ''} ${entry.provenance.databaseId || ''} ${entry.provenance.databaseBadgeZh || ''}`;
   const rawDeity = `${entry.deityZh} ${entry.translatorZh} ${entry.sutraSourceZh}`;
   const rawNotes = `${entry.provenance.manuscriptNotesZh || ''} ${entry.provenance.editionCitation || ''}`;
 
   let contentChars = 0;
-  const verseChunks: string[] = [];
-  for (let i = 0; i < entry.verses.length; i++) {
-    const v = entry.verses[i];
-    const rawV = getRawVerseTextForIndex(entry, v, chineseOnly);
-    const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
-    const classicalStr =
-      classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
-    const primaryText = chineseOnly
-      ? classicalStr.replace(/[（(][^）)]*[）)]|[｜|\s]/g, '')
-      : (v.iast || v.diplomaticOriginal || classicalStr).replace(/\s+/g, '');
-    contentChars += primaryText.length;
-    verseChunks.push(rawV);
+  const verses = entry.verses;
+  const vLen = verses.length;
+  // Detect lazy ES getters ONCE per entry (avoids 246k+ slow Object.getOwnPropertyDescriptor calls on plain JSON shards!)
+  const hasLazyGetters =
+    vLen > 0 &&
+    (typeof Object.getOwnPropertyDescriptor(verses[0], 'classicalTranslitZh')?.get === 'function' ||
+      typeof Object.getOwnPropertyDescriptor(verses[0], 'modernPhoneticZh')?.get === 'function');
+
+  let rawVerseJoined = '';
+  if (vLen === 1) {
+    const v = verses[0];
+    let classicalStr = '';
+    if (hasLazyGetters) {
+      const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+      classicalStr = classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
+    } else {
+      classicalStr = v.classicalTranslitZh || '';
+    }
+    contentChars = chineseOnly
+      ? classicalStr.replace(/[（(][^）)]*[）)]|[｜|\s]/g, '').length
+      : countNonWsChars(v.iast || v.diplomaticOriginal || classicalStr);
+    rawVerseJoined = getRawVerseTextForIndex(v, chineseOnly, classicalStr, hasLazyGetters);
+  } else if (vLen > 1) {
+    const verseChunks = new Array<string>(vLen);
+    for (let i = 0; i < vLen; i++) {
+      const v = verses[i];
+      let classicalStr = '';
+      if (hasLazyGetters) {
+        const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+        classicalStr = classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
+      } else {
+        classicalStr = v.classicalTranslitZh || '';
+      }
+      contentChars += chineseOnly
+        ? classicalStr.replace(/[（(][^）)]*[）)]|[｜|\s]/g, '').length
+        : countNonWsChars(v.iast || v.diplomaticOriginal || classicalStr);
+      verseChunks[i] = getRawVerseTextForIndex(v, chineseOnly, classicalStr, hasLazyGetters);
+    }
+    rawVerseJoined = verseChunks.join(' ');
   }
 
   const litTitle = normalizeIndexedLiteralText(rawTitle);
   const litDbAndNo = normalizeIndexedLiteralText(rawDbAndNo);
   const litDeity = normalizeIndexedLiteralText(rawDeity);
-  const litNotes = normalizeIndexedLiteralText(rawNotes);
-  const litVerseBlob = verseChunks.length > 0 ? normalizeIndexedLiteralText(verseChunks.join(' ')) : '';
-  const litCore = `${litTitle} ${litDbAndNo} ${litDeity} ${litVerseBlob}`;
-  const litFull = `${litCore} ${litNotes}`;
-  const hasSubstantiveContent = entry.verses.length > 0 || contentChars >= 12;
+  const litMeta = `${litTitle} ${litDbAndNo} ${litDeity}`;
+  const litNotes = rawNotes.trim() ? normalizeIndexedLiteralText(rawNotes) : '';
+  const litVerseBlob = rawVerseJoined ? normalizeIndexedLiteralText(rawVerseJoined) : '';
+  const hasSubstantiveContent = vLen > 0 || contentChars >= 12;
 
   const doc: IndexedLiteralDoc = {
     entryId: entry.id,
@@ -560,10 +1064,9 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
     litTitle,
     litDbAndNo,
     litDeity,
+    litMeta,
     litNotes,
     litVerseBlob,
-    litCore,
-    litFull,
     canonIds,
     shortCanonAliases,
     hasSubstantiveContent,
@@ -575,32 +1078,64 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
 
 function ensureLitVerses(entry: DharaniEntry, doc: IndexedLiteralDoc): string[] {
   if (!doc.litVerses) {
-    const chineseOnly = isClassicalChineseOnlyEntry(entry);
-    doc.litVerses = entry.verses.map((v) =>
-      normalizeIndexedLiteralText(getRawVerseTextForIndex(entry, v, chineseOnly))
-    );
+    const verses = entry.verses;
+    const vLen = verses.length;
+    if (vLen === 0) {
+      doc.litVerses = [];
+    } else if (vLen === 1) {
+      // Single-verse entry: doc.litVerseBlob IS ALREADY the exact normalized verse[0]!
+      doc.litVerses = [doc.litVerseBlob];
+    } else {
+      const chineseOnly = isClassicalChineseOnlyEntry(entry);
+      const hasLazyGetters =
+        typeof Object.getOwnPropertyDescriptor(verses[0], 'classicalTranslitZh')?.get === 'function' ||
+        typeof Object.getOwnPropertyDescriptor(verses[0], 'modernPhoneticZh')?.get === 'function';
+      const out = new Array<string>(vLen);
+      for (let i = 0; i < vLen; i++) {
+        const v = verses[i];
+        let classicalStr = '';
+        if (hasLazyGetters) {
+          const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+          classicalStr = classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
+        } else {
+          classicalStr = v.classicalTranslitZh || '';
+        }
+        out[i] = normalizeIndexedLiteralText(
+          getRawVerseTextForIndex(v, chineseOnly, classicalStr, hasLazyGetters)
+        );
+      }
+      doc.litVerses = out;
+    }
   }
   return doc.litVerses;
 }
 
-function ensurePhonDoc(entry: DharaniEntry, doc: IndexedLiteralDoc): {
+function ensurePhonDoc(
+  _entry: DharaniEntry,
+  doc: IndexedLiteralDoc
+): {
   phonTitle: string;
   phonDbAndNo: string;
   phonDeity: string;
-  phonFull: string;
+  phonMeta: string;
+  phonVerseBlob: string;
 } {
-  if (doc.phonFull === undefined) {
-    doc.phonTitle = foldCjkPhonetic(doc.litTitle);
-    doc.phonDbAndNo = foldCjkPhonetic(doc.litDbAndNo);
-    doc.phonDeity = foldCjkPhonetic(doc.litDeity);
-    const phonVerseBlob = foldCjkPhonetic(doc.litVerseBlob);
-    doc.phonFull = `${doc.phonTitle} ${doc.phonDbAndNo} ${doc.phonDeity} ${phonVerseBlob}`;
+  if (doc.phonMeta === undefined) {
+    doc.phonTitle = HAS_CJK_RE.test(doc.litTitle) ? foldCjkPhonetic(doc.litTitle) : doc.litTitle;
+    doc.phonDbAndNo = HAS_CJK_RE.test(doc.litDbAndNo) ? foldCjkPhonetic(doc.litDbAndNo) : doc.litDbAndNo;
+    doc.phonDeity = HAS_CJK_RE.test(doc.litDeity) ? foldCjkPhonetic(doc.litDeity) : doc.litDeity;
+    doc.phonMeta = `${doc.phonTitle} ${doc.phonDbAndNo} ${doc.phonDeity}`;
+    doc.phonVerseBlob =
+      doc.litVerseBlob && HAS_CJK_RE.test(doc.litVerseBlob)
+        ? foldCjkPhonetic(doc.litVerseBlob)
+        : doc.litVerseBlob;
   }
   return {
     phonTitle: doc.phonTitle!,
     phonDbAndNo: doc.phonDbAndNo!,
     phonDeity: doc.phonDeity!,
-    phonFull: doc.phonFull,
+    phonMeta: doc.phonMeta,
+    phonVerseBlob: doc.phonVerseBlob!,
   };
 }
 
@@ -610,6 +1145,356 @@ function ensurePhonVerses(entry: DharaniEntry, doc: IndexedLiteralDoc): string[]
     doc.phonVerses = litV.map((s) => foldCjkPhonetic(s));
   }
   return doc.phonVerses;
+}
+
+// ============================================================================
+// Corpus & Canon Hybrid Inverted Indexes (WeakMap-cached per array reference)
+// ============================================================================
+
+const INVERTED_INDEX_MIN_DOCS = 200;
+let nextCanonArrayTag = 1;
+const CANON_ARRAY_TAG = new WeakMap<CanonCatalogItem[], number>();
+
+function getCanonArrayTag(canonCatalog: CanonCatalogItem[]): number {
+  if (canonCatalog.length === 0) return 0;
+  let tag = CANON_ARRAY_TAG.get(canonCatalog);
+  if (!tag) {
+    tag = nextCanonArrayTag++;
+    CANON_ARRAY_TAG.set(canonCatalog, tag);
+  }
+  return tag;
+}
+
+interface CorpusSearchIndex {
+  entries: DharaniEntry[];
+  docs: IndexedLiteralDoc[];
+  useInverted: boolean;
+  entryById: Map<string, DharaniEntry>;
+  docIdByEntryId: Map<string, number>;
+  canonIdToDocs: Map<string, number[]>;
+  litCoreIndex: InvertedGramIndex | null;
+  litTitleIndex: InvertedGramIndex | null;
+  litNotesIndex: InvertedGramIndex | null;
+  phonIndex: InvertedGramIndex | null;
+  clusterDocsCache: Map<string, number[]>;
+  allByDbCache: LruCache<string, DatabaseGroupedSearchResult>;
+  suggestionsCache: LruCache<string, SearchSuggestionItem[]>;
+  dirFilterCache: LruCache<string, DharaniEntry[]>;
+  /** Prefix-narrowing cache for incremental live typing (e.g. "大" -> "大悲" -> "大悲咒") */
+  prefixLitCache: LruCache<string, number[]>;
+}
+
+interface CanonSearchIndex {
+  items: IndexedCanonItem[];
+  useInverted: boolean;
+  canonIdToIdxs: Map<string, number[]>;
+  litIndex: InvertedGramIndex | null;
+  litTitleIndex: InvertedGramIndex | null;
+  phonIndex: InvertedGramIndex | null;
+  clusterItemsCache: Map<string, number[]>;
+}
+
+const CORPUS_SEARCH_INDEX_CACHE = new WeakMap<DharaniEntry[], CorpusSearchIndex>();
+const CANON_SEARCH_INDEX_CACHE = new WeakMap<CanonCatalogItem[], CanonSearchIndex>();
+
+function pushMapArr(map: Map<string, number[]>, key: string, id: number): void {
+  const arr = map.get(key);
+  if (arr) {
+    if (arr[arr.length - 1] !== id) arr.push(id);
+  } else {
+    map.set(key, [id]);
+  }
+}
+
+function getOrBuildCorpusSearchIndex(entries: DharaniEntry[]): CorpusSearchIndex {
+  const cached = CORPUS_SEARCH_INDEX_CACHE.get(entries);
+  if (cached) return cached;
+
+  const n = entries.length;
+  const useInverted = n >= INVERTED_INDEX_MIN_DOCS;
+  const docs = new Array<IndexedLiteralDoc>(n);
+  const entryById = new Map<string, DharaniEntry>();
+  const docIdByEntryId = new Map<string, number>();
+  const canonIdToDocs = new Map<string, number[]>();
+
+  const litCoreIndex = useInverted ? new InvertedGramIndex(n, 1200, 1200, false) : null;
+  const litTitleIndex = useInverted ? new InvertedGramIndex(n, 1500, 1500, true) : null;
+  const litNotesIndex = useInverted ? new InvertedGramIndex(n, 1200, 1200, false) : null;
+
+  for (let i = 0; i < n; i++) {
+    const e = entries[i];
+    const doc = getIndexedEntryDoc(e);
+    docs[i] = doc;
+    entryById.set(e.id, e);
+    docIdByEntryId.set(e.id, i);
+
+    if (useInverted) {
+      for (const cid of doc.canonIds) {
+        pushMapArr(canonIdToDocs, cid, i);
+        const base = cid.replace(/[a-z]$/, '');
+        if (base !== cid) pushMapArr(canonIdToDocs, base, i);
+      }
+      for (let a = 0; a < doc.shortCanonAliases.length; a++) {
+        pushMapArr(canonIdToDocs, doc.shortCanonAliases[a], i);
+      }
+
+      // Title/DB index keeps 1-char CJK for fast title-hit probes; body/notes indexes use 2/3-grams only
+      litTitleIndex!.addText(i, doc.litTitle, true);
+      litTitleIndex!.addText(i, doc.litDbAndNo, true);
+
+      litCoreIndex!.addText(i, doc.litMeta, false);
+      if (doc.litVerseBlob) {
+        litCoreIndex!.addText(i, doc.litVerseBlob, false);
+      }
+      if (doc.litNotes) {
+        litNotesIndex!.addText(i, doc.litNotes, false);
+      }
+    }
+  }
+
+  if (useInverted) {
+    litCoreIndex!.finalize();
+    litTitleIndex!.finalize();
+    litNotesIndex!.finalize();
+  }
+
+  const built: CorpusSearchIndex = {
+    entries,
+    docs,
+    useInverted,
+    entryById,
+    docIdByEntryId,
+    canonIdToDocs,
+    litCoreIndex,
+    litTitleIndex,
+    litNotesIndex,
+    phonIndex: null,
+    clusterDocsCache: new Map(),
+    allByDbCache: new LruCache(256),
+    suggestionsCache: new LruCache(256),
+    dirFilterCache: new LruCache(128),
+    prefixLitCache: new LruCache(64),
+  };
+  CORPUS_SEARCH_INDEX_CACHE.set(entries, built);
+  return built;
+}
+
+// Phonetic fallback ONLY runs on CJK misses & pasted transliterations (never ASCII!).
+// Avoiding a 2.0s / 120MB duplicate 400k-bucket phonetic inverted index keeps 1st CJK miss ~350ms
+// and subsequent uncached CJK misses ~10ms via fast CJK-guarded native String.includes scans!
+function ensureCorpusPhonIndex(_idx: CorpusSearchIndex): InvertedGramIndex | null {
+  return null;
+}
+
+function getOrBuildCanonSearchIndex(canonCatalog: CanonCatalogItem[]): CanonSearchIndex {
+  const cached = CANON_SEARCH_INDEX_CACHE.get(canonCatalog);
+  if (cached) return cached;
+
+  const n = canonCatalog.length;
+  const useInverted = n >= INVERTED_INDEX_MIN_DOCS;
+  const items = new Array<IndexedCanonItem>(n);
+  const canonIdToIdxs = new Map<string, number[]>();
+  const litIndex = useInverted ? new InvertedGramIndex(n, 1500, 1400, false, true) : null;
+  const litTitleIndex = useInverted ? new InvertedGramIndex(n, 1500, 1400, true, false) : null;
+
+  for (let i = 0; i < n; i++) {
+    const item = getIndexedCanonItem(canonCatalog[i]);
+    items[i] = item;
+    if (useInverted) {
+      pushMapArr(canonIdToIdxs, item.normId, i);
+      const base = item.normId.replace(/[a-z]$/, '');
+      if (base !== item.normId) pushMapArr(canonIdToIdxs, base, i);
+      for (let a = 0; a < item.shortAliases.length; a++) {
+        pushMapArr(canonIdToIdxs, item.shortAliases[a], i);
+      }
+      litIndex!.addText(i, item.litHay, false);
+      litTitleIndex!.addText(i, item.litTitle, true);
+    }
+  }
+
+  if (useInverted) {
+    litIndex!.finalize();
+    litTitleIndex!.finalize();
+  }
+
+  const built: CanonSearchIndex = {
+    items,
+    useInverted,
+    canonIdToIdxs,
+    litIndex,
+    litTitleIndex,
+    phonIndex: null,
+    clusterItemsCache: new Map(),
+  };
+  CANON_SEARCH_INDEX_CACHE.set(canonCatalog, built);
+  return built;
+}
+
+function ensureCanonPhonIndex(_idx: CanonSearchIndex): InvertedGramIndex | null {
+  return null;
+}
+
+// Taishō (614 items) and Spec12DB (3,524 items, early-exiting after 3 hits) scan linearly in <0.5ms;
+// avoiding 500ms/285ms eager inverted index builds keeps first-miss latency sub-millisecond!
+function getTaishoLitGramIndex(): InvertedGramIndex | null {
+  return taishoLitGramIndex;
+}
+
+function getTaishoPhonGramIndex(): InvertedGramIndex | null {
+  return taishoPhonGramIndex;
+}
+
+function getSpec12LitGramIndex(): InvertedGramIndex | null {
+  return spec12LitGramIndex;
+}
+
+function getSpec12PhonGramIndex(): InvertedGramIndex | null {
+  return spec12PhonGramIndex;
+}
+
+/**
+ * Resolves and caches the exact sorted `docId[]` in `idx` that match a single `CompiledCanonicalCluster`.
+ * Uses O(1) canonId/entryId lookups + inverted posting lists for title/deity terms (falls back to scan
+ * only if a cluster term is saturated), then caches the exact matched docIds for <0.01ms future lookups!
+ */
+function getClusterMatchedDocIds(idx: CorpusSearchIndex, cl: CompiledCanonicalCluster): number[] {
+  const hit = idx.clusterDocsCache.get(cl.id);
+  if (hit) return hit;
+
+  if (!idx.useInverted || !idx.litCoreIndex) {
+    const out: number[] = [];
+    for (let i = 0; i < idx.docs.length; i++) {
+      if (matchesClusterAgainstEntry(cl, idx.docs[i])) out.push(i);
+    }
+    idx.clusterDocsCache.set(cl.id, out);
+    return out;
+  }
+
+  // Collect candidate docIds via canonIds, entryIds, and all cluster title/skt keywords
+  const candidateLists: PostingList[] = [];
+  let needFullScan = false;
+
+  const directIds: number[] = [];
+  for (const cid of cl.canonIdSet) {
+    const arr = idx.canonIdToDocs.get(cid);
+    if (arr) candidateLists.push(arr);
+  }
+  for (const bcid of cl.canonBaseIdSet) {
+    const arr = idx.canonIdToDocs.get(bcid);
+    if (arr) candidateLists.push(arr);
+  }
+  for (const eid of cl.entryIdSet) {
+    const did = idx.docIdByEntryId.get(eid);
+    if (did !== undefined) directIds.push(did);
+  }
+  if (directIds.length > 0) {
+    directIds.sort((a, b) => a - b);
+    candidateLists.push(directIds);
+  }
+
+  for (let i = 0; i < cl.zhTitleTerms.length; i++) {
+    const cand = idx.litCoreIndex.querySubstring(cl.zhTitleTerms[i]);
+    if (cand === null) {
+      needFullScan = true;
+      break;
+    }
+    if (cand.length > 0) candidateLists.push(cand);
+  }
+
+  if (!needFullScan) {
+    for (let i = 0; i < cl.sktLongSubstrings.length; i++) {
+      const cand = idx.litCoreIndex.querySubstring(cl.sktLongSubstrings[i]);
+      if (cand === null) {
+        needFullScan = true;
+        break;
+      }
+      if (cand.length > 0) candidateLists.push(cand);
+    }
+  }
+
+  if (!needFullScan && cl.sktExactRegexes.length > 0) {
+    for (let i = 0; i < cl.sktExactRegexes.length; i++) {
+      // Extract the literal stem from `(?<![a-z])stem(?![a-z])`
+      const src = cl.sktExactRegexes[i].source;
+      const m = src.match(/^\(\?<!\[a-z\]\)([a-z0-9]+)\(\?!\[a-z\]\)$/);
+      if (!m) {
+        needFullScan = true;
+        break;
+      }
+      const cand = idx.litCoreIndex.querySubstring(m[1]);
+      if (cand === null) {
+        needFullScan = true;
+        break;
+      }
+      if (cand.length > 0) candidateLists.push(cand);
+    }
+  }
+
+  const verified: number[] = [];
+  if (needFullScan) {
+    for (let i = 0; i < idx.docs.length; i++) {
+      if (matchesClusterAgainstEntry(cl, idx.docs[i])) verified.push(i);
+    }
+  } else {
+    const unioned = unionSortedLists(candidateLists);
+    for (let i = 0; i < unioned.length; i++) {
+      const docId = unioned[i];
+      if (matchesClusterAgainstEntry(cl, idx.docs[docId])) verified.push(docId);
+    }
+  }
+
+  idx.clusterDocsCache.set(cl.id, verified);
+  return verified;
+}
+
+function getClusterMatchedCanonIdxs(idx: CanonSearchIndex, cl: CompiledCanonicalCluster): number[] {
+  const hit = idx.clusterItemsCache.get(cl.id);
+  if (hit) return hit;
+
+  if (!idx.useInverted || !idx.litTitleIndex) {
+    const out: number[] = [];
+    for (let i = 0; i < idx.items.length; i++) {
+      if (matchesClusterAgainstCanonItem(cl, idx.items[i])) out.push(i);
+    }
+    idx.clusterItemsCache.set(cl.id, out);
+    return out;
+  }
+
+  const candidateLists: PostingList[] = [];
+  let needFullScan = false;
+
+  for (const cid of cl.canonIdSet) {
+    const arr = idx.canonIdToIdxs.get(cid);
+    if (arr) candidateLists.push(arr);
+  }
+  for (const bcid of cl.canonBaseIdSet) {
+    const arr = idx.canonIdToIdxs.get(bcid);
+    if (arr) candidateLists.push(arr);
+  }
+  for (let i = 0; i < cl.zhTitleTerms.length; i++) {
+    const cand = idx.litTitleIndex.querySubstring(cl.zhTitleTerms[i]);
+    if (cand === null) {
+      needFullScan = true;
+      break;
+    }
+    if (cand.length > 0) candidateLists.push(cand);
+  }
+
+  const verified: number[] = [];
+  if (needFullScan) {
+    for (let i = 0; i < idx.items.length; i++) {
+      if (matchesClusterAgainstCanonItem(cl, idx.items[i])) verified.push(i);
+    }
+  } else {
+    const unioned = unionSortedLists(candidateLists);
+    for (let i = 0; i < unioned.length; i++) {
+      const ci = unioned[i];
+      if (matchesClusterAgainstCanonItem(cl, idx.items[ci])) verified.push(ci);
+    }
+  }
+
+  idx.clusterItemsCache.set(cl.id, verified);
+  return verified;
 }
 
 /**
@@ -628,7 +1513,7 @@ export function scheduleIdleSearchIndexWarmup(entries: DharaniEntry[]): void {
   let cursor = 0;
   let cancelled = false;
   let timerId: number | null = null;
-  const CHUNK_SIZE = 220;
+  const CHUNK_SIZE = 450;
 
   const step = () => {
     if (cancelled) return;
@@ -641,7 +1526,12 @@ export function scheduleIdleSearchIndexWarmup(entries: DharaniEntry[]): void {
       }
     }
     if (cursor < entries.length) {
-      timerId = window.setTimeout(step, 24);
+      timerId = window.setTimeout(step, 16);
+    } else if (!CORPUS_SEARCH_INDEX_CACHE.has(entries)) {
+      // All docs are already warm in ENTRY_INDEX_CACHE; finalize inverted posting index in next tick
+      timerId = window.setTimeout(() => {
+        if (!cancelled) getOrBuildCorpusSearchIndex(entries);
+      }, 16);
     }
   };
 
@@ -714,6 +1604,7 @@ function tokenMatchesHay(hay: string, tk: string): boolean {
 
 function matchesHay(hay: string, q: string, tokens: string[], tokenAlts?: string[][]): boolean {
   if (!q) return true;
+  if (!hay) return false;
   const plan = getTokensScanPlan(tokens);
   if (tokenAlts && tokenAlts.length > 0) {
     for (let i = 0; i < tokenAlts.length; i++) {
@@ -749,23 +1640,164 @@ function matchesHay(hay: string, q: string, tokens: string[], tokenAlts?: string
   return true;
 }
 
-function taishoLitHay(ts: TaishoMikkyoFileEntry & { litHay?: string }): string {
+/**
+ * Checks whether ALL tokens (or tokenAlts) match across the union of `h1` and `h2`
+ * (zero-allocation exact equivalent of `matchesHay(`${h1} ${h2}`, q, tokens, tokenAlts)`!).
+ */
+function matchesPairHay(
+  h1: string,
+  h2: string,
+  q: string,
+  tokens: string[],
+  tokenAlts?: string[][]
+): boolean {
+  if (!q) return true;
+  if (!h2) return matchesHay(h1, q, tokens, tokenAlts);
+  if (!h1) return matchesHay(h2, q, tokens, tokenAlts);
+  const plan = getTokensScanPlan(tokens);
+  if (tokenAlts && tokenAlts.length > 0) {
+    for (let i = 0; i < tokenAlts.length; i++) {
+      const alts = tokenAlts[i];
+      let matched = false;
+      for (let j = 0; j < alts.length; j++) {
+        const a = alts[j];
+        const in1 = h1.includes(a) && (!plan.hasDigitBoundary || !DIGIT_BOUNDARY_TOKEN_RE.test(a) || getDigitBoundaryRegex(a).test(h1));
+        if (in1) {
+          matched = true;
+          break;
+        }
+        const in2 = h2.includes(a) && (!plan.hasDigitBoundary || !DIGIT_BOUNDARY_TOKEN_RE.test(a) || getDigitBoundaryRegex(a).test(h2));
+        if (in2) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) return false;
+    }
+    return true;
+  }
+  const ordered = plan.orderedTokens;
+  if (ordered.length === 0) return h1.includes(q) || h2.includes(q);
+  const regexes = plan.orderedRegexes;
+  if (!regexes) {
+    for (let i = 0; i < ordered.length; i++) {
+      const tk = ordered[i];
+      if (!h1.includes(tk) && !h2.includes(tk)) return false;
+    }
+    return true;
+  }
+  for (let i = 0; i < ordered.length; i++) {
+    const tk = ordered[i];
+    const re = regexes[i];
+    const ok1 = h1.includes(tk) && (!re || re.test(h1));
+    if (ok1) continue;
+    const ok2 = h2.includes(tk) && (!re || re.test(h2));
+    if (!ok2) return false;
+  }
+  return true;
+}
+
+function matchesDocCore(
+  doc: IndexedLiteralDoc,
+  q: string,
+  tokens: string[],
+  tokenAlts?: string[][]
+): boolean {
+  return matchesPairHay(doc.litMeta, doc.litVerseBlob, q, tokens, tokenAlts);
+}
+
+function matchesDocFull(
+  doc: IndexedLiteralDoc,
+  q: string,
+  tokens: string[],
+  tokenAlts?: string[][]
+): boolean {
+  if (!doc.litNotes) return matchesDocCore(doc, q, tokens, tokenAlts);
+  if (matchesDocCore(doc, q, tokens, tokenAlts)) return true;
+  const plan = getTokensScanPlan(tokens);
+  if (tokenAlts && tokenAlts.length > 0) {
+    for (let i = 0; i < tokenAlts.length; i++) {
+      const alts = tokenAlts[i];
+      let matched = false;
+      for (let j = 0; j < alts.length; j++) {
+        const a = alts[j];
+        if (
+          tokenMatchesHay(doc.litMeta, a) ||
+          (doc.litVerseBlob && tokenMatchesHay(doc.litVerseBlob, a)) ||
+          tokenMatchesHay(doc.litNotes, a)
+        ) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) return false;
+    }
+    return true;
+  }
+  const ordered = plan.orderedTokens;
+  if (ordered.length === 0) {
+    return doc.litMeta.includes(q) || doc.litVerseBlob.includes(q) || doc.litNotes.includes(q);
+  }
+  const regexes = plan.orderedRegexes;
+  for (let i = 0; i < ordered.length; i++) {
+    const tk = ordered[i];
+    const re = regexes?.[i];
+    if (doc.litMeta.includes(tk) && (!re || re.test(doc.litMeta))) continue;
+    if (doc.litVerseBlob && doc.litVerseBlob.includes(tk) && (!re || re.test(doc.litVerseBlob))) continue;
+    if (doc.litNotes.includes(tk) && (!re || re.test(doc.litNotes))) continue;
+    return false;
+  }
+  return true;
+}
+
+function docCoreIncludes(doc: IndexedLiteralDoc, needle: string): boolean {
+  return doc.litMeta.includes(needle) || (doc.litVerseBlob.length > 0 && doc.litVerseBlob.includes(needle));
+}
+
+function matchesDocPhon(
+  entry: DharaniEntry,
+  doc: IndexedLiteralDoc,
+  q: string,
+  tokens: string[]
+): boolean {
+  const p = ensurePhonDoc(entry, doc);
+  return matchesPairHay(p.phonMeta, p.phonVerseBlob, q, tokens);
+}
+
+/**
+ * Fast ASCII case-insensitive comparator (~40x faster than `String.prototype.localeCompare` on 15k hits).
+ */
+function compareCodeIds(a: string, b: string): number {
+  if (a === b) return 0;
+  const al = a.toLowerCase();
+  const bl = b.toLowerCase();
+  if (al < bl) return -1;
+  if (al > bl) return 1;
+  return a < b ? -1 : 1;
+}
+
+function taishoLitTitle(ts: TaishoSearchItem): string {
+  if (ts.litTitle === undefined) {
+    ts.litTitle = normalizeIndexedLiteralText(`${ts.titleZh} ${ts.titleTrad || ''}`);
+  }
+  return ts.litTitle;
+}
+
+function taishoLitHay(ts: TaishoSearchItem): string {
   if (!ts.litHay) {
     const shortAlias = ts.id.replace(/^(T)\d{2}n0*/i, '$1').toLowerCase();
-    ts.litHay = normalizeLiteralSearchText(
+    ts.litHay = normalizeIndexedLiteralText(
       `${ts.id} ${shortAlias} ${ts.titleZh} ${ts.titleTrad} ${ts.translator} ${(ts.blockTitles || []).join(' ')} ${ts.sampleDharanis.join(' ')}`
     );
   }
   return ts.litHay;
 }
 
-function taishoPhonHay(ts: TaishoMikkyoFileEntry & { normHay?: string }): string {
-  return (
-    ts.normHay ||
-    normalizeSearchText(
-      `${ts.id} ${ts.titleZh} ${ts.titleTrad} ${ts.translator} ${(ts.blockTitles || []).join(' ')} ${ts.sampleDharanis.join(' ')}`
-    )
-  );
+function taishoPhonHay(ts: TaishoSearchItem): string {
+  if (!ts.normHay) {
+    ts.normHay = foldCjkPhonetic(taishoLitHay(ts));
+  }
+  return ts.normHay;
 }
 
 interface ResolvedQueryPlan {
@@ -862,7 +1894,7 @@ function matchEntryAgainstPlan(
   }
 
   if (plan.mode === 'phonetic') {
-    const phonHit = matchesHay(ensurePhonDoc(entry, doc).phonFull, plan.q, plan.tokens);
+    const phonHit = matchesDocPhon(entry, doc, plan.q, plan.tokens);
     if (!phonHit) return null;
     return {
       directLiteral: false,
@@ -873,9 +1905,9 @@ function matchEntryAgainstPlan(
     };
   }
 
-  const directCore = matchesHay(doc.litCore, plan.q, plan.tokens, plan.tokenAlts);
+  const directCore = matchesDocCore(doc, plan.q, plan.tokens, plan.tokenAlts);
   const directFull =
-    directCore || (doc.litNotes ? matchesHay(doc.litFull, plan.q, plan.tokens, plan.tokenAlts) : false);
+    directCore || (doc.litNotes ? matchesDocFull(doc, plan.q, plan.tokens, plan.tokenAlts) : false);
   const noteOnly = !directCore && directFull;
 
   let clusterTier: 'exact-id' | 'title' | 'deity' | null = null;
@@ -887,7 +1919,14 @@ function matchEntryAgainstPlan(
     for (let ti = 0; ti < plan.tokens.length; ti++) {
       const tk = plan.tokens[ti];
       const alts = plan.tokenAlts?.[ti];
-      const litHit = alts ? alts.some((a) => tokenMatchesHay(doc.litCore, a)) : tokenMatchesHay(doc.litCore, tk);
+      const litHit = alts
+        ? alts.some(
+            (a) =>
+              tokenMatchesHay(doc.litMeta, a) ||
+              (doc.litVerseBlob.length > 0 && tokenMatchesHay(doc.litVerseBlob, a))
+          )
+        : tokenMatchesHay(doc.litMeta, tk) ||
+          (doc.litVerseBlob.length > 0 && tokenMatchesHay(doc.litVerseBlob, tk));
       const tClusters = plan.tokenClusters[ti];
       let tier: 'exact-id' | 'title' | 'deity' | null = null;
       if (tClusters && tClusters.length > 0) {
@@ -896,7 +1935,11 @@ function matchEntryAgainstPlan(
           bestTokenTier = tier;
         }
       }
-      const noteHit = alts ? alts.some((a) => tokenMatchesHay(doc.litNotes, a)) : tokenMatchesHay(doc.litNotes, tk);
+      const noteHit = doc.litNotes
+        ? alts
+          ? alts.some((a) => tokenMatchesHay(doc.litNotes, a))
+          : tokenMatchesHay(doc.litNotes, tk)
+        : false;
       if (litHit || tier || noteHit) continue;
       allTokensMatch = false;
       break;
@@ -909,7 +1952,7 @@ function matchEntryAgainstPlan(
   let relaxedStemHit: 'title' | 'core' | null = null;
   if (plan.relaxedLitStem) {
     if (doc.litTitle.includes(plan.relaxedLitStem)) relaxedStemHit = 'title';
-    else if (doc.litCore.includes(plan.relaxedLitStem)) relaxedStemHit = 'core';
+    else if (docCoreIncludes(doc, plan.relaxedLitStem)) relaxedStemHit = 'core';
   }
 
   if (!directFull && !clusterTier && !relaxedStemHit) return null;
@@ -982,7 +2025,7 @@ function matchCanonItemAgainstPlan(
 }
 
 function matchTaishoAgainstPlan(
-  ts: TaishoMikkyoFileEntry & { normHay?: string; litHay?: string },
+  ts: TaishoSearchItem,
   plan: ResolvedQueryPlan
 ): boolean {
   if (!plan.q) return true;
@@ -993,7 +2036,7 @@ function matchTaishoAgainstPlan(
   if (matchesHay(litH, plan.q, plan.tokens, plan.tokenAlts)) return true;
   if (plan.clusters.length > 0) {
     const normId = ts.id.toLowerCase();
-    const litTitle = normalizeLiteralSearchText(`${ts.titleZh} ${ts.titleTrad || ''}`);
+    const litTitle = taishoLitTitle(ts);
     for (let i = 0; i < plan.clusters.length; i++) {
       if (matchesClusterAgainstCanonItem(plan.clusters[i], { normId, litTitle })) return true;
     }
@@ -1061,13 +2104,243 @@ function collectClusterDisplayAndHighlights(
   };
 }
 
+/**
+ * Lossless candidate docId generator for `CorpusSearchIndex` across `litCore` + `litNotes`.
+ * Returns `null` only if the query cannot be narrowed without risking false negatives.
+ */
+function queryCorpusDirectFullCandidates(
+  idx: CorpusSearchIndex,
+  q: string,
+  tokens: string[],
+  tokenAlts?: string[][]
+): PostingList | null {
+  if (!idx.useInverted || !idx.litCoreIndex || !idx.litNotesIndex) return null;
+
+  const coreIdx = idx.litCoreIndex;
+  const notesIdx = idx.litNotesIndex;
+
+  if (tokenAlts && tokenAlts.length > 0) {
+    const perToken: PostingList[] = [];
+    for (let ti = 0; ti < tokenAlts.length; ti++) {
+      const alts = tokenAlts[ti];
+      const altLists: PostingList[] = [];
+      let unconstrained = false;
+      for (let ai = 0; ai < alts.length; ai++) {
+        const c1 = coreIdx.querySubstring(alts[ai]);
+        const c2 = notesIdx.querySubstring(alts[ai]);
+        if (c1 === null || c2 === null) {
+          unconstrained = true;
+          break;
+        }
+        if (c1.length > 0) altLists.push(c1);
+        if (c2.length > 0) altLists.push(c2);
+      }
+      if (unconstrained) continue;
+      if (altLists.length === 0) return [];
+      perToken.push(altLists.length === 1 ? altLists[0] : unionSortedLists(altLists));
+    }
+    if (perToken.length === 0) return null;
+    perToken.sort((a, b) => a.length - b.length);
+    let acc = perToken[0];
+    for (let i = 1; i < perToken.length; i++) {
+      acc = intersectSortedLists(acc, perToken[i]);
+      if (acc.length === 0) return [];
+    }
+    return acc;
+  }
+
+  const src = tokens.length > 1 ? tokens : [q];
+  const perToken: PostingList[] = [];
+  for (let ti = 0; ti < src.length; ti++) {
+    const c1 = coreIdx.querySubstring(src[ti]);
+    const c2 = notesIdx.querySubstring(src[ti]);
+    if (c1 === null || c2 === null) continue;
+    if (c1.length === 0 && c2.length === 0) return [];
+    if (c1.length === 0) perToken.push(c2);
+    else if (c2.length === 0) perToken.push(c1);
+    else perToken.push(unionSortedLists([c1, c2]));
+  }
+  if (perToken.length === 0) return null;
+  if (perToken.length === 1) return perToken[0];
+  perToken.sort((a, b) => a.length - b.length);
+  let acc = perToken[0];
+  for (let i = 1; i < perToken.length; i++) {
+    acc = intersectSortedLists(acc, perToken[i]);
+    if (acc.length === 0) return [];
+  }
+  return acc;
+}
+
+/**
+ * Lossless candidate docId generator for ANY `ResolvedQueryPlan` on `CorpusSearchIndex`.
+ */
+function getCandidateDocIdsForPlan(
+  idx: CorpusSearchIndex,
+  plan: ResolvedQueryPlan
+): PostingList | null {
+  if (!plan.q || !idx.useInverted || !idx.litCoreIndex) return null;
+
+  if (plan.mode === 'phonetic') {
+    const phonIdx = ensureCorpusPhonIndex(idx);
+    return phonIdx ? phonIdx.queryTokens(plan.q, plan.tokens) : null;
+  }
+
+  const isPureSingleLiteral =
+    plan.tokens.length === 1 &&
+    !plan.tokenAlts &&
+    plan.clusters.length === 0 &&
+    !plan.hasTokenClusters &&
+    !plan.relaxedLitStem;
+
+  const branchLists: PostingList[] = [];
+
+  const directCand = queryCorpusDirectFullCandidates(idx, plan.q, plan.tokens, plan.tokenAlts);
+  if (directCand === null) {
+    if (isPureSingleLiteral && plan.q.length >= 2) {
+      for (let len = plan.q.length - 1; len >= 1; len--) {
+        const pref = idx.prefixLitCache.get(plan.q.slice(0, len));
+        if (pref) return pref;
+      }
+    }
+    return null;
+  }
+  if (directCand.length > 0) branchLists.push(directCand);
+
+  if (plan.clusters.length > 0) {
+    for (let i = 0; i < plan.clusters.length; i++) {
+      const clDocs = getClusterMatchedDocIds(idx, plan.clusters[i]);
+      if (clDocs.length > 0) branchLists.push(clDocs);
+    }
+  } else if (plan.hasTokenClusters && plan.tokens.length > 1) {
+    const perToken: PostingList[] = [];
+    for (let ti = 0; ti < plan.tokens.length; ti++) {
+      const tk = plan.tokens[ti];
+      const alts = plan.tokenAlts?.[ti];
+      const litCand = queryCorpusDirectFullCandidates(idx, tk, [tk], alts ? [alts] : undefined);
+      if (litCand === null) continue;
+      const lists: PostingList[] = [];
+      if (litCand.length > 0) lists.push(litCand);
+      const tClusters = plan.tokenClusters[ti];
+      if (tClusters) {
+        for (let ci = 0; ci < tClusters.length; ci++) {
+          const clDocs = getClusterMatchedDocIds(idx, tClusters[ci]);
+          if (clDocs.length > 0) lists.push(clDocs);
+        }
+      }
+      if (lists.length === 0) {
+        perToken.push([]);
+        break;
+      }
+      perToken.push(lists.length === 1 ? lists[0] : unionSortedLists(lists));
+    }
+    if (perToken.length === 0) return null;
+    perToken.sort((a, b) => a.length - b.length);
+    let acc = perToken[0];
+    for (let i = 1; i < perToken.length && acc.length > 0; i++) {
+      acc = intersectSortedLists(acc, perToken[i]);
+    }
+    if (acc.length > 0) branchLists.push(acc);
+  }
+
+  if (plan.relaxedLitStem) {
+    const stemCand = idx.litCoreIndex.querySubstring(plan.relaxedLitStem);
+    if (stemCand === null) return null;
+    if (stemCand.length > 0) branchLists.push(stemCand);
+  }
+
+  if (branchLists.length === 0) return [];
+  if (branchLists.length === 1) return branchLists[0];
+  return unionSortedLists(branchLists);
+}
+
+/**
+ * Lossless candidate index generator for `CanonSearchIndex`.
+ */
+function getCandidateCanonIdxsForPlan(
+  canonIdx: CanonSearchIndex | null,
+  plan: ResolvedQueryPlan,
+  rawLower: string
+): PostingList | null {
+  if (!canonIdx || !plan.q || !canonIdx.useInverted || !canonIdx.litIndex || !canonIdx.litTitleIndex) {
+    return null;
+  }
+
+  if (plan.mode === 'phonetic') {
+    const phonIdx = ensureCanonPhonIndex(canonIdx);
+    return phonIdx ? phonIdx.queryTokens(plan.q, plan.tokens) : null;
+  }
+
+  const branchLists: PostingList[] = [];
+
+  const exactIdHits = canonIdx.canonIdToIdxs.get(rawLower);
+  if (exactIdHits && exactIdHits.length > 0) branchLists.push(exactIdHits);
+
+  // If rawLower differs from folded plan.q (e.g. `cc01` / `zw01` where `cc`->`c` or `w`->`v`),
+  // also query the raw normId substring directly against litIndex (which contains raw normId!).
+  if (rawLower.length <= 32 && rawLower !== plan.q && /^[a-z0-9]+$/.test(rawLower)) {
+    const rawIdCand = canonIdx.litIndex.querySubstring(rawLower);
+    if (rawIdCand === null) return null;
+    if (rawIdCand.length > 0) branchLists.push(rawIdCand);
+  }
+
+  const directCand = canonIdx.litIndex.queryTokens(plan.q, plan.tokens, plan.tokenAlts);
+  if (directCand === null) return null;
+  if (directCand.length > 0) branchLists.push(directCand);
+
+  if (plan.clusters.length > 0) {
+    for (let i = 0; i < plan.clusters.length; i++) {
+      const clIdxs = getClusterMatchedCanonIdxs(canonIdx, plan.clusters[i]);
+      if (clIdxs.length > 0) branchLists.push(clIdxs);
+    }
+  } else if (plan.hasTokenClusters && plan.tokens.length > 1) {
+    const perToken: PostingList[] = [];
+    for (let ti = 0; ti < plan.tokens.length; ti++) {
+      const tk = plan.tokens[ti];
+      const alts = plan.tokenAlts?.[ti];
+      const litCand = canonIdx.litIndex.queryTokens(tk, [tk], alts ? [alts] : undefined);
+      if (litCand === null) continue;
+      const lists: PostingList[] = [];
+      if (litCand.length > 0) lists.push(litCand);
+      const tClusters = plan.tokenClusters[ti];
+      if (tClusters) {
+        for (let ci = 0; ci < tClusters.length; ci++) {
+          const clIdxs = getClusterMatchedCanonIdxs(canonIdx, tClusters[ci]);
+          if (clIdxs.length > 0) lists.push(clIdxs);
+        }
+      }
+      if (lists.length === 0) {
+        perToken.push([]);
+        break;
+      }
+      perToken.push(lists.length === 1 ? lists[0] : unionSortedLists(lists));
+    }
+    if (perToken.length === 0) return null;
+    perToken.sort((a, b) => a.length - b.length);
+    let acc = perToken[0];
+    for (let i = 1; i < perToken.length && acc.length > 0; i++) {
+      acc = intersectSortedLists(acc, perToken[i]);
+    }
+    if (acc.length > 0) branchLists.push(acc);
+  }
+
+  if (plan.relaxedLitStem) {
+    const stemCand = canonIdx.litTitleIndex.querySubstring(plan.relaxedLitStem);
+    if (stemCand === null) return null;
+    if (stemCand.length > 0) branchLists.push(stemCand);
+  }
+
+  if (branchLists.length === 0) return [];
+  if (branchLists.length === 1) return branchLists[0];
+  return unionSortedLists(branchLists);
+}
+
 function resolveQueryPlan(
   rawEntries: DharaniEntry[],
   rawQuery: string,
-  canonListOverride?: IndexedCanonItem[]
+  canonIdxOverride?: CanonSearchIndex | null,
+  corpusIdxOverride?: CorpusSearchIndex
 ): ResolvedQueryPlan {
   const entries = Array.isArray(rawEntries) ? rawEntries : [];
-  const canonList = canonListOverride ?? loadedCanonCatalogIndex;
   const trimmed = rawQuery.trim();
   if (!trimmed) return EMPTY_QUERY_PLAN;
 
@@ -1117,75 +2390,190 @@ function resolveQueryPlan(
     };
   }
 
-  // 2. Scan substantive literal hits (ignoring note-only matches on verse-less pointer records
-  //    so a single copyright/bibliography note can NEVER lock out suffix or phonetic fallback!)
+  const corpusIdx = corpusIdxOverride ?? getOrBuildCorpusSearchIndex(entries);
+  const canonIdx =
+    canonIdxOverride !== undefined
+      ? canonIdxOverride
+      : loadedCanonCatalogRaw.length > 0
+        ? getOrBuildCanonSearchIndex(loadedCanonCatalogRaw)
+        : null;
+  const canonList = canonIdx ? canonIdx.items : loadedCanonCatalogIndex;
+
+  // 2. Probe substantive literal hits via InvertedGramIndex
   let substantiveTitleHits = 0;
   let anySubstantiveHit = false;
   let anyNoteOnlyHit = false;
 
-  for (let i = 0; i < entries.length; i++) {
-    const doc = getIndexedEntryDoc(entries[i]);
-    if (matchesHay(doc.litCore, litQ, litTokens, litTokenAlts)) {
-      anySubstantiveHit = true;
+  const titleCand =
+    corpusIdx.useInverted && corpusIdx.litTitleIndex
+      ? corpusIdx.litTitleIndex.queryTokens(litQ, litTokens, litTokenAlts)
+      : null;
+
+  if (titleCand !== null) {
+    for (let i = 0; i < titleCand.length; i++) {
+      const doc = corpusIdx.docs[titleCand[i]];
       if (
         matchesHay(doc.litTitle, litQ, litTokens, litTokenAlts) ||
         matchesHay(doc.litDbAndNo, litQ, litTokens, litTokenAlts)
       ) {
+        anySubstantiveHit = true;
         substantiveTitleHits++;
         if (substantiveTitleHits >= 3) break;
       }
-    } else if (!anyNoteOnlyHit && matchesHay(doc.litNotes, litQ, litTokens, litTokenAlts)) {
-      anyNoteOnlyHit = true;
     }
   }
 
-  if (substantiveTitleHits < 3) {
-    for (let i = 0; i < canonList.length; i++) {
-      if (matchesHay(canonList[i].litHay, litQ, litTokens, litTokenAlts)) {
-        anySubstantiveHit = true;
-        if (matchesHay(canonList[i].litTitle, litQ, litTokens, litTokenAlts)) {
-          substantiveTitleHits++;
-          if (substantiveTitleHits >= 3) break;
+  if (titleCand === null || !anySubstantiveHit) {
+    const coreCand =
+      corpusIdx.useInverted && corpusIdx.litCoreIndex
+        ? corpusIdx.litCoreIndex.queryTokens(litQ, litTokens, litTokenAlts)
+        : null;
+    if (coreCand !== null) {
+      for (let i = 0; i < coreCand.length; i++) {
+        const doc = corpusIdx.docs[coreCand[i]];
+        if (matchesDocCore(doc, litQ, litTokens, litTokenAlts)) {
+          anySubstantiveHit = true;
+          if (
+            titleCand === null &&
+            (matchesHay(doc.litTitle, litQ, litTokens, litTokenAlts) ||
+              matchesHay(doc.litDbAndNo, litQ, litTokens, litTokenAlts))
+          ) {
+            substantiveTitleHits++;
+            if (substantiveTitleHits >= 3) break;
+          } else if (titleCand !== null) {
+            break;
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < corpusIdx.docs.length; i++) {
+        const doc = corpusIdx.docs[i];
+        if (matchesDocCore(doc, litQ, litTokens, litTokenAlts)) {
+          anySubstantiveHit = true;
+          if (
+            matchesHay(doc.litTitle, litQ, litTokens, litTokenAlts) ||
+            matchesHay(doc.litDbAndNo, litQ, litTokens, litTokenAlts)
+          ) {
+            substantiveTitleHits++;
+            if (substantiveTitleHits >= 3) break;
+          }
+        } else if (!anyNoteOnlyHit && doc.litNotes && matchesHay(doc.litNotes, litQ, litTokens, litTokenAlts)) {
+          anyNoteOnlyHit = true;
         }
       }
     }
   }
 
-  if (!anySubstantiveHit) {
-    for (let i = 0; i < loadedTaishoIndex.length; i++) {
-      if (matchesHay(taishoLitHay(loadedTaishoIndex[i]), litQ, litTokens, litTokenAlts)) {
-        anySubstantiveHit = true;
-        break;
+  if (substantiveTitleHits < 3 && canonList.length > 0) {
+    const canonCand =
+      canonIdx && canonIdx.useInverted && canonIdx.litIndex
+        ? canonIdx.litIndex.queryTokens(litQ, litTokens, litTokenAlts)
+        : null;
+    if (canonCand !== null) {
+      for (let i = 0; i < canonCand.length; i++) {
+        const c = canonList[canonCand[i]];
+        if (matchesHay(c.litHay, litQ, litTokens, litTokenAlts)) {
+          anySubstantiveHit = true;
+          if (matchesHay(c.litTitle, litQ, litTokens, litTokenAlts)) {
+            substantiveTitleHits++;
+            if (substantiveTitleHits >= 3) break;
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < canonList.length; i++) {
+        if (matchesHay(canonList[i].litHay, litQ, litTokens, litTokenAlts)) {
+          anySubstantiveHit = true;
+          if (matchesHay(canonList[i].litTitle, litQ, litTokens, litTokenAlts)) {
+            substantiveTitleHits++;
+            if (substantiveTitleHits >= 3) break;
+          }
+        }
+      }
+    }
+  }
+
+  if (!anySubstantiveHit && loadedTaishoIndex.length > 0) {
+    const tsIdx = getTaishoLitGramIndex();
+    const tsCand = tsIdx ? tsIdx.queryTokens(litQ, litTokens, litTokenAlts) : null;
+    if (tsCand !== null) {
+      for (let i = 0; i < tsCand.length; i++) {
+        if (matchesHay(taishoLitHay(loadedTaishoIndex[tsCand[i]]), litQ, litTokens, litTokenAlts)) {
+          anySubstantiveHit = true;
+          break;
+        }
+      }
+    } else {
+      for (let i = 0; i < loadedTaishoIndex.length; i++) {
+        if (matchesHay(taishoLitHay(loadedTaishoIndex[i]), litQ, litTokens, litTokenAlts)) {
+          anySubstantiveHit = true;
+          break;
+        }
       }
     }
   }
 
   // 3. Generic Buddhist genre-suffix literal relaxation for long-tail queries (e.g. "深沙大将咒" -> "深沙大将")
-  //    Triggered when literal title hits are absent or sparse (< 3), staying in pure LITERAL mode
-  //    (Traditional/Simplified variant-folded, ZERO homophone false positives!).
   if (litTokens.length === 1 && substantiveTitleHits < 3) {
     const stripped = stripBuddhistGenreSuffix(litQ);
     if (stripped) {
       let stemMatches = false;
-      for (let i = 0; i < entries.length; i++) {
-        if (getIndexedEntryDoc(entries[i]).litCore.includes(stripped.stem)) {
-          stemMatches = true;
-          break;
+      const stemCoreCand =
+        corpusIdx.useInverted && corpusIdx.litCoreIndex
+          ? corpusIdx.litCoreIndex.querySubstring(stripped.stem)
+          : null;
+      if (stemCoreCand !== null) {
+        for (let i = 0; i < stemCoreCand.length; i++) {
+          if (docCoreIncludes(corpusIdx.docs[stemCoreCand[i]], stripped.stem)) {
+            stemMatches = true;
+            break;
+          }
         }
-      }
-      if (!stemMatches) {
-        for (let i = 0; i < canonList.length; i++) {
-          if (canonList[i].litTitle.includes(stripped.stem)) {
+      } else {
+        for (let i = 0; i < corpusIdx.docs.length; i++) {
+          if (docCoreIncludes(corpusIdx.docs[i], stripped.stem)) {
             stemMatches = true;
             break;
           }
         }
       }
-      if (!stemMatches) {
-        for (let i = 0; i < loadedTaishoIndex.length; i++) {
-          if (taishoLitHay(loadedTaishoIndex[i]).includes(stripped.stem)) {
-            stemMatches = true;
-            break;
+      if (!stemMatches && canonList.length > 0) {
+        const stemCanonCand =
+          canonIdx && canonIdx.useInverted && canonIdx.litTitleIndex
+            ? canonIdx.litTitleIndex.querySubstring(stripped.stem)
+            : null;
+        if (stemCanonCand !== null) {
+          for (let i = 0; i < stemCanonCand.length; i++) {
+            if (canonList[stemCanonCand[i]].litTitle.includes(stripped.stem)) {
+              stemMatches = true;
+              break;
+            }
+          }
+        } else {
+          for (let i = 0; i < canonList.length; i++) {
+            if (canonList[i].litTitle.includes(stripped.stem)) {
+              stemMatches = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!stemMatches && loadedTaishoIndex.length > 0) {
+        const tsIdx = getTaishoLitGramIndex();
+        const tsCand = tsIdx ? tsIdx.querySubstring(stripped.stem) : null;
+        if (tsCand !== null) {
+          for (let i = 0; i < tsCand.length; i++) {
+            if (taishoLitHay(loadedTaishoIndex[tsCand[i]]).includes(stripped.stem)) {
+              stemMatches = true;
+              break;
+            }
+          }
+        } else {
+          for (let i = 0; i < loadedTaishoIndex.length; i++) {
+            if (taishoLitHay(loadedTaishoIndex[i]).includes(stripped.stem)) {
+              stemMatches = true;
+              break;
+            }
           }
         }
       }
@@ -1223,162 +2611,351 @@ function resolveQueryPlan(
     };
   }
 
-  // 4. Full-length phonetic match FIRST (critical for pasted ancient Chinese dhāraṇī transliterations!)
-  const parsedPhon = parseUserQueryPhonetic(trimmed);
-  if (parsedPhon.q) {
-    const pq = parsedPhon.q;
-    const pTokens = parsedPhon.tokens;
-    for (let i = 0; i < entries.length; i++) {
-      const doc = getIndexedEntryDoc(entries[i]);
-      if (matchesHay(ensurePhonDoc(entries[i], doc).phonFull, pq, pTokens)) {
-        return {
-          mode: 'phonetic',
-          q: pq,
-          tokens: pTokens,
-          clusters: [],
-          tokenClusters: [],
-          hasTokenClusters: false,
-          relaxedLitStem: null,
-          relaxedSuffixKind: null,
-          expandedTerms: [],
-          highlightTerms: [],
-        };
-      }
-    }
-    for (let i = 0; i < canonList.length; i++) {
-      if (matchesHay(getCanonPhon(canonList[i]).phonHay, pq, pTokens)) {
-        return {
-          mode: 'phonetic',
-          q: pq,
-          tokens: pTokens,
-          clusters: [],
-          tokenClusters: [],
-          hasTokenClusters: false,
-          relaxedLitStem: null,
-          relaxedSuffixKind: null,
-          expandedTerms: [],
-          highlightTerms: [],
-        };
-      }
-    }
-    for (let i = 0; i < loadedTaishoIndex.length; i++) {
-      if (matchesHay(taishoPhonHay(loadedTaishoIndex[i]), pq, pTokens)) {
-        return {
-          mode: 'phonetic',
-          q: pq,
-          tokens: pTokens,
-          clusters: [],
-          tokenClusters: [],
-          hasTokenClusters: false,
-          relaxedLitStem: null,
-          relaxedSuffixKind: null,
-          expandedTerms: [],
-          highlightTerms: [],
-        };
-      }
-    }
-  }
-
-  // 5. Short CJK query literal prefix relaxation BEFORE noisy phonetic prefix relaxation
-  if (litTokens.length === 1 && Array.from(litQ).length <= 8) {
-    for (const rq of relaxedCjkQueries(litQ)) {
-      let found = false;
-      for (let i = 0; i < entries.length; i++) {
-        if (getIndexedEntryDoc(entries[i]).litCore.includes(rq)) {
-          found = true;
-          break;
+  // CRITICAL P0 GUARD: Phonetic CJK folding & CJK prefix relaxation are mathematical no-ops
+  // when the query has ZERO CJK characters (e.g. ASCII/IAST/Indic typos like "xyznotfound99").
+  if (HAS_CJK_RE.test(trimmed)) {
+    // 4. Full-length phonetic match FIRST (critical for pasted ancient Chinese dhāraṇī transliterations!)
+    const parsedPhon = parseUserQueryPhonetic(trimmed);
+    if (parsedPhon.q) {
+      const pq = parsedPhon.q;
+      const pTokens = parsedPhon.tokens;
+      const phonIdx = ensureCorpusPhonIndex(corpusIdx);
+      const pCand = phonIdx ? phonIdx.queryTokens(pq, pTokens) : null;
+      if (pCand !== null) {
+        for (let i = 0; i < pCand.length; i++) {
+          const di = pCand[i];
+          if (matchesDocPhon(entries[di], corpusIdx.docs[di], pq, pTokens)) {
+            return {
+              mode: 'phonetic',
+              q: pq,
+              tokens: pTokens,
+              clusters: [],
+              tokenClusters: [],
+              hasTokenClusters: false,
+              relaxedLitStem: null,
+              relaxedSuffixKind: null,
+              expandedTerms: [],
+              highlightTerms: [],
+            };
+          }
         }
-      }
-      if (!found) {
-        for (let i = 0; i < canonList.length; i++) {
-          if (canonList[i].litTitle.includes(rq)) {
-            found = true;
-            break;
+      } else {
+        for (let i = 0; i < entries.length; i++) {
+          if (matchesDocPhon(entries[i], corpusIdx.docs[i], pq, pTokens)) {
+            return {
+              mode: 'phonetic',
+              q: pq,
+              tokens: pTokens,
+              clusters: [],
+              tokenClusters: [],
+              hasTokenClusters: false,
+              relaxedLitStem: null,
+              relaxedSuffixKind: null,
+              expandedTerms: [],
+              highlightTerms: [],
+            };
           }
         }
       }
-      if (!found) {
-        for (let i = 0; i < loadedTaishoIndex.length; i++) {
-          if (taishoLitHay(loadedTaishoIndex[i]).includes(rq)) {
-            found = true;
-            break;
+
+      if (canonList.length > 0) {
+        const cPhonIdx = canonIdx ? ensureCanonPhonIndex(canonIdx) : null;
+        const cCand = cPhonIdx ? cPhonIdx.queryTokens(pq, pTokens) : null;
+        if (cCand !== null) {
+          for (let i = 0; i < cCand.length; i++) {
+            if (matchesHay(getCanonPhon(canonList[cCand[i]]).phonHay, pq, pTokens)) {
+              return {
+                mode: 'phonetic',
+                q: pq,
+                tokens: pTokens,
+                clusters: [],
+                tokenClusters: [],
+                hasTokenClusters: false,
+                relaxedLitStem: null,
+                relaxedSuffixKind: null,
+                expandedTerms: [],
+                highlightTerms: [],
+              };
+            }
+          }
+        } else {
+          for (let i = 0; i < canonList.length; i++) {
+            if (matchesHay(getCanonPhon(canonList[i]).phonHay, pq, pTokens)) {
+              return {
+                mode: 'phonetic',
+                q: pq,
+                tokens: pTokens,
+                clusters: [],
+                tokenClusters: [],
+                hasTokenClusters: false,
+                relaxedLitStem: null,
+                relaxedSuffixKind: null,
+                expandedTerms: [],
+                highlightTerms: [],
+              };
+            }
           }
         }
       }
-      if (found) {
-        return {
-          mode: 'literal',
-          q: litQ,
-          tokens: litTokens,
-          clusters: [],
-          tokenClusters: [],
-          hasTokenClusters: false,
-          relaxedLitStem: rq,
-          relaxedSuffixKind: null,
-          expandedTerms: [rq],
-          highlightTerms: [rq],
-        };
+
+      if (loadedTaishoIndex.length > 0) {
+        const tsPhonIdx = getTaishoPhonGramIndex();
+        const tsCand = tsPhonIdx ? tsPhonIdx.queryTokens(pq, pTokens) : null;
+        if (tsCand !== null) {
+          for (let i = 0; i < tsCand.length; i++) {
+            if (matchesHay(taishoPhonHay(loadedTaishoIndex[tsCand[i]]), pq, pTokens)) {
+              return {
+                mode: 'phonetic',
+                q: pq,
+                tokens: pTokens,
+                clusters: [],
+                tokenClusters: [],
+                hasTokenClusters: false,
+                relaxedLitStem: null,
+                relaxedSuffixKind: null,
+                expandedTerms: [],
+                highlightTerms: [],
+              };
+            }
+          }
+        } else {
+          for (let i = 0; i < loadedTaishoIndex.length; i++) {
+            if (matchesHay(taishoPhonHay(loadedTaishoIndex[i]), pq, pTokens)) {
+              return {
+                mode: 'phonetic',
+                q: pq,
+                tokens: pTokens,
+                clusters: [],
+                tokenClusters: [],
+                hasTokenClusters: false,
+                relaxedLitStem: null,
+                relaxedSuffixKind: null,
+                expandedTerms: [],
+                highlightTerms: [],
+              };
+            }
+          }
+        }
       }
     }
-  }
 
-  // 6. Phonetic prefix relaxation (last resort for archaic homophone variants)
-  if (parsedPhon.tokens.length <= 1 && parsedPhon.q) {
-    for (const rq of relaxedCjkQueries(parsedPhon.q)) {
-      const pTokens = tokensOf(rq);
-      for (let i = 0; i < entries.length; i++) {
-        const doc = getIndexedEntryDoc(entries[i]);
-        if (matchesHay(ensurePhonDoc(entries[i], doc).phonFull, rq, pTokens)) {
+    // 5. Short CJK query literal prefix relaxation BEFORE noisy phonetic prefix relaxation
+    if (litTokens.length === 1 && Array.from(litQ).length <= 8) {
+      for (const rq of relaxedCjkQueries(litQ)) {
+        let found = false;
+        const rCand =
+          corpusIdx.useInverted && corpusIdx.litCoreIndex
+            ? corpusIdx.litCoreIndex.querySubstring(rq)
+            : null;
+        if (rCand !== null) {
+          for (let i = 0; i < rCand.length; i++) {
+            if (docCoreIncludes(corpusIdx.docs[rCand[i]], rq)) {
+              found = true;
+              break;
+            }
+          }
+        } else {
+          for (let i = 0; i < corpusIdx.docs.length; i++) {
+            if (docCoreIncludes(corpusIdx.docs[i], rq)) {
+              found = true;
+              break;
+            }
+          }
+        }
+        if (!found && canonList.length > 0) {
+          const rcCand =
+            canonIdx && canonIdx.useInverted && canonIdx.litTitleIndex
+              ? canonIdx.litTitleIndex.querySubstring(rq)
+              : null;
+          if (rcCand !== null) {
+            for (let i = 0; i < rcCand.length; i++) {
+              if (canonList[rcCand[i]].litTitle.includes(rq)) {
+                found = true;
+                break;
+              }
+            }
+          } else {
+            for (let i = 0; i < canonList.length; i++) {
+              if (canonList[i].litTitle.includes(rq)) {
+                found = true;
+                break;
+              }
+            }
+          }
+        }
+        if (!found && loadedTaishoIndex.length > 0) {
+          const tsIdx = getTaishoLitGramIndex();
+          const tsCand = tsIdx ? tsIdx.querySubstring(rq) : null;
+          if (tsCand !== null) {
+            for (let i = 0; i < tsCand.length; i++) {
+              if (taishoLitHay(loadedTaishoIndex[tsCand[i]]).includes(rq)) {
+                found = true;
+                break;
+              }
+            }
+          } else {
+            for (let i = 0; i < loadedTaishoIndex.length; i++) {
+              if (taishoLitHay(loadedTaishoIndex[i]).includes(rq)) {
+                found = true;
+                break;
+              }
+            }
+          }
+        }
+        if (found) {
           return {
-            mode: 'phonetic',
-            q: rq,
-            tokens: pTokens,
+            mode: 'literal',
+            q: litQ,
+            tokens: litTokens,
             clusters: [],
             tokenClusters: [],
             hasTokenClusters: false,
-            relaxedLitStem: null,
+            relaxedLitStem: rq,
             relaxedSuffixKind: null,
-            expandedTerms: [],
-            highlightTerms: [],
+            expandedTerms: [rq],
+            highlightTerms: [rq],
           };
         }
       }
-      for (let i = 0; i < canonList.length; i++) {
-        if (matchesHay(getCanonPhon(canonList[i]).phonHay, rq, pTokens)) {
-          return {
-            mode: 'phonetic',
-            q: rq,
-            tokens: pTokens,
-            clusters: [],
-            tokenClusters: [],
-            hasTokenClusters: false,
-            relaxedLitStem: null,
-            relaxedSuffixKind: null,
-            expandedTerms: [],
-            highlightTerms: [],
-          };
+    }
+
+    // 6. Phonetic prefix relaxation (last resort for archaic homophone variants)
+    if (parsedPhon.tokens.length <= 1 && parsedPhon.q) {
+      const phonIdx = ensureCorpusPhonIndex(corpusIdx);
+      const cPhonIdx = canonIdx ? ensureCanonPhonIndex(canonIdx) : null;
+      const tsPhonIdx = getTaishoPhonGramIndex();
+      for (const rq of relaxedCjkQueries(parsedPhon.q)) {
+        const pTokens = tokensOf(rq);
+        const pCand = phonIdx ? phonIdx.queryTokens(rq, pTokens) : null;
+        if (pCand !== null) {
+          for (let i = 0; i < pCand.length; i++) {
+            const di = pCand[i];
+            if (matchesDocPhon(entries[di], corpusIdx.docs[di], rq, pTokens)) {
+              return {
+                mode: 'phonetic',
+                q: rq,
+                tokens: pTokens,
+                clusters: [],
+                tokenClusters: [],
+                hasTokenClusters: false,
+                relaxedLitStem: null,
+                relaxedSuffixKind: null,
+                expandedTerms: [],
+                highlightTerms: [],
+              };
+            }
+          }
+        } else {
+          for (let i = 0; i < entries.length; i++) {
+            if (matchesDocPhon(entries[i], corpusIdx.docs[i], rq, pTokens)) {
+              return {
+                mode: 'phonetic',
+                q: rq,
+                tokens: pTokens,
+                clusters: [],
+                tokenClusters: [],
+                hasTokenClusters: false,
+                relaxedLitStem: null,
+                relaxedSuffixKind: null,
+                expandedTerms: [],
+                highlightTerms: [],
+              };
+            }
+          }
         }
-      }
-      for (let i = 0; i < loadedTaishoIndex.length; i++) {
-        if (matchesHay(taishoPhonHay(loadedTaishoIndex[i]), rq, pTokens)) {
-          return {
-            mode: 'phonetic',
-            q: rq,
-            tokens: pTokens,
-            clusters: [],
-            tokenClusters: [],
-            hasTokenClusters: false,
-            relaxedLitStem: null,
-            relaxedSuffixKind: null,
-            expandedTerms: [],
-            highlightTerms: [],
-          };
+        if (canonList.length > 0) {
+          const cCand = cPhonIdx ? cPhonIdx.queryTokens(rq, pTokens) : null;
+          if (cCand !== null) {
+            for (let i = 0; i < cCand.length; i++) {
+              if (matchesHay(getCanonPhon(canonList[cCand[i]]).phonHay, rq, pTokens)) {
+                return {
+                  mode: 'phonetic',
+                  q: rq,
+                  tokens: pTokens,
+                  clusters: [],
+                  tokenClusters: [],
+                  hasTokenClusters: false,
+                  relaxedLitStem: null,
+                  relaxedSuffixKind: null,
+                  expandedTerms: [],
+                  highlightTerms: [],
+                };
+              }
+            }
+          } else {
+            for (let i = 0; i < canonList.length; i++) {
+              if (matchesHay(getCanonPhon(canonList[i]).phonHay, rq, pTokens)) {
+                return {
+                  mode: 'phonetic',
+                  q: rq,
+                  tokens: pTokens,
+                  clusters: [],
+                  tokenClusters: [],
+                  hasTokenClusters: false,
+                  relaxedLitStem: null,
+                  relaxedSuffixKind: null,
+                  expandedTerms: [],
+                  highlightTerms: [],
+                };
+              }
+            }
+          }
+        }
+        if (loadedTaishoIndex.length > 0) {
+          const tsCand = tsPhonIdx ? tsPhonIdx.queryTokens(rq, pTokens) : null;
+          if (tsCand !== null) {
+            for (let i = 0; i < tsCand.length; i++) {
+              if (matchesHay(taishoPhonHay(loadedTaishoIndex[tsCand[i]]), rq, pTokens)) {
+                return {
+                  mode: 'phonetic',
+                  q: rq,
+                  tokens: pTokens,
+                  clusters: [],
+                  tokenClusters: [],
+                  hasTokenClusters: false,
+                  relaxedLitStem: null,
+                  relaxedSuffixKind: null,
+                  expandedTerms: [],
+                  highlightTerms: [],
+                };
+              }
+            }
+          } else {
+            for (let i = 0; i < loadedTaishoIndex.length; i++) {
+              if (matchesHay(taishoPhonHay(loadedTaishoIndex[i]), rq, pTokens)) {
+                return {
+                  mode: 'phonetic',
+                  q: rq,
+                  tokens: pTokens,
+                  clusters: [],
+                  tokenClusters: [],
+                  hasTokenClusters: false,
+                  relaxedLitStem: null,
+                  relaxedSuffixKind: null,
+                  expandedTerms: [],
+                  highlightTerms: [],
+                };
+              }
+            }
+          }
         }
       }
     }
   }
 
   // 7. Preserve note-only hits if nothing else matched
+  if (!anyNoteOnlyHit && corpusIdx.useInverted && corpusIdx.litNotesIndex) {
+    const notesCand = corpusIdx.litNotesIndex.queryTokens(litQ, litTokens, litTokenAlts);
+    if (notesCand !== null) {
+      for (let i = 0; i < notesCand.length; i++) {
+        if (matchesHay(corpusIdx.docs[notesCand[i]].litNotes, litQ, litTokens, litTokenAlts)) {
+          anyNoteOnlyHit = true;
+          break;
+        }
+      }
+    }
+  }
+
   if (anyNoteOnlyHit) {
     return {
       mode: 'literal',
@@ -1431,9 +3008,13 @@ export function filterDharanis(
   entries: DharaniEntry[],
   options: SearchFilterOptions
 ): DharaniEntry[] {
-  const plan = resolveQueryPlan(entries, options.query);
+  const trimmed = options.query.trim();
+  const corpusIdx = trimmed ? getOrBuildCorpusSearchIndex(entries) : null;
+  const plan = trimmed ? resolveQueryPlan(entries, trimmed, undefined, corpusIdx!) : EMPTY_QUERY_PLAN;
 
-  return entries.filter((entry) => {
+  if (trimmed && !plan.q) return [];
+
+  const passesStaticFilters = (entry: DharaniEntry): boolean => {
     if (!matchesEntryInScope(entry, options.scope)) return false;
     if (options.categoryId !== 'all' && entry.categoryId !== options.categoryId) return false;
     if (options.buleiId && options.buleiId !== 'all') {
@@ -1457,35 +3038,73 @@ export function filterDharanis(
     } else if (options.sourceFilter === 'gretil-sanskrit') {
       if (!entry.provenance.gretilFile && !entry.provenance.gretilRawUrl) return false;
     }
+    return true;
+  };
 
-    if (!plan.q) return !options.query.trim();
+  if (!trimmed) {
+    return entries.filter(passesStaticFilters);
+  }
 
-    const doc = getIndexedEntryDoc(entry);
+  const candIds =
+    options.scope === 'notes'
+      ? corpusIdx!.useInverted && corpusIdx!.litNotesIndex
+        ? corpusIdx!.litNotesIndex.queryTokens(plan.q, plan.tokens)
+        : null
+      : getCandidateDocIdsForPlan(corpusIdx!, plan);
+
+  const out: DharaniEntry[] = [];
+  const checkEntry = (idx: number) => {
+    const entry = entries[idx];
+    if (!passesStaticFilters(entry)) return;
+    const doc = corpusIdx!.docs[idx];
     if (options.scope === 'notes') {
-      return matchesHay(doc.litNotes, plan.q, plan.tokens);
+      if (matchesHay(doc.litNotes, plan.q, plan.tokens)) out.push(entry);
+      return;
     }
     const match = matchEntryAgainstPlan(entry, doc, plan);
-    if (!match) return false;
+    if (!match) return;
     if (options.scope === 'sutra-title') {
       if (plan.mode === 'phonetic') {
-        return matchesHay(ensurePhonDoc(entry, doc).phonTitle, plan.q, plan.tokens);
+        if (matchesHay(ensurePhonDoc(entry, doc).phonTitle, plan.q, plan.tokens)) out.push(entry);
+        return;
       }
-      return (
+      if (
         matchesHay(doc.litTitle, plan.q, plan.tokens) ||
         match.clusterTier === 'exact-id' ||
         match.clusterTier === 'title' ||
         match.relaxedStemHit === 'title'
-      );
+      ) {
+        out.push(entry);
+      }
+      return;
     }
-    return true;
-  });
+    out.push(entry);
+  };
+
+  if (candIds !== null) {
+    for (let i = 0; i < candIds.length; i++) checkEntry(candIds[i]);
+  } else {
+    for (let i = 0; i < entries.length; i++) checkEntry(i);
+  }
+  return out;
 }
 
+/**
+ * O(maxCodePoints) surrogate-pair-safe prefix truncation (avoids allocating `Array.from(text)` on long strings!).
+ */
 function sliceCp(text: string | undefined | null, maxCodePoints: number): string {
   if (!text) return '';
-  const arr = Array.from(text);
-  if (arr.length <= maxCodePoints) return text;
-  return `${arr.slice(0, maxCodePoints).join('')}…`;
+  const len = text.length;
+  if (len <= maxCodePoints) return text;
+  let cpCount = 0;
+  let i = 0;
+  while (i < len && cpCount < maxCodePoints) {
+    const cu = text.charCodeAt(i);
+    i += cu >= 0xd800 && cu <= 0xdbff && i + 1 < len ? 2 : 1;
+    cpCount++;
+  }
+  if (i >= len) return text;
+  return `${text.slice(0, i)}…`;
 }
 
 function buildAuthenticEntrySnippet(
@@ -1517,17 +3136,38 @@ export function filterEntriesInDatabaseDirectory(
 ): DharaniEntry[] {
   const trimmed = rawQuery.trim();
   if (!trimmed) return entries;
-  const plan = resolveQueryPlan(entries, trimmed, []);
-  if (!plan.q) return [];
 
+  const corpusIdx = getOrBuildCorpusSearchIndex(entries);
+  const cacheKey = `${globalSearchEpoch}\0${trimmed}`;
+  const cached = corpusIdx.dirFilterCache.get(cacheKey);
+  if (cached) return cached;
+
+  const plan = resolveQueryPlan(entries, trimmed, null, corpusIdx);
+  if (!plan.q) {
+    corpusIdx.dirFilterCache.set(cacheKey, []);
+    return [];
+  }
+
+  const candIds = getCandidateDocIdsForPlan(corpusIdx, plan);
   const out: DharaniEntry[] = [];
-  for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
-    const doc = getIndexedEntryDoc(e);
-    if (matchEntryAgainstPlan(e, doc, plan)) {
-      out.push(e);
+  if (candIds !== null) {
+    for (let i = 0; i < candIds.length; i++) {
+      const idx = candIds[i];
+      const e = entries[idx];
+      if (matchEntryAgainstPlan(e, corpusIdx.docs[idx], plan)) {
+        out.push(e);
+      }
+    }
+  } else {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (matchEntryAgainstPlan(e, corpusIdx.docs[i], plan)) {
+        out.push(e);
+      }
     }
   }
+
+  corpusIdx.dirFilterCache.set(cacheKey, out);
   return out;
 }
 
@@ -1559,44 +3199,90 @@ export function searchAllByDatabase(
     };
   }
 
-  const canonList =
+  const corpusIdx = getOrBuildCorpusSearchIndex(entries);
+  const canonIdx =
     canonCatalog.length > 0
-      ? canonCatalog.map(getIndexedCanonItem)
-      : loadedCanonCatalogIndex;
+      ? getOrBuildCanonSearchIndex(canonCatalog)
+      : loadedCanonCatalogRaw.length > 0
+        ? getOrBuildCanonSearchIndex(loadedCanonCatalogRaw)
+        : null;
+  const canonList = canonIdx ? canonIdx.items : loadedCanonCatalogIndex;
+  const canonTag = canonCatalog.length > 0 ? getCanonArrayTag(canonCatalog) : 0;
 
-  const plan = resolveQueryPlan(entries, trimmed, canonList);
+  const cacheKey = `${globalSearchEpoch}\0${canonTag}\0${limitPerDb}\0${trimmed}`;
+  const cachedResult = corpusIdx.allByDbCache.get(cacheKey);
+  if (cachedResult) return cachedResult;
+
+  const plan = resolveQueryPlan(entries, trimmed, canonIdx, corpusIdx);
   const q = plan.q;
   if (!q) {
-    return {
+    const emptyRes: DatabaseGroupedSearchResult = {
       allHits: [],
       byDatabase: emptyMap,
       databaseCounts: [],
       totalCount: 0,
       mode: 'literal',
     };
+    corpusIdx.allByDbCache.set(cacheKey, emptyRes);
+    return emptyRes;
   }
+
   const tokens = plan.tokens;
   const rawLower = trimmed.toLowerCase();
-  const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>();
 
-  const pushHit = (hit: UnifiedDatabaseSearchHit) => {
-    const arr = byDatabase.get(hit.dbId);
-    if (arr) arr.push(hit);
-    else byDatabase.set(hit.dbId, [hit]);
+  // Single-char or non-CJK single-token queries cannot span across spaces inserted between verses,
+  // so `verseBlobHit` mathematically guarantees `matchedVerseIndex !== undefined`. Deferring
+  // `ensureLitVerses` & `buildAuthenticEntrySnippet` until after per-DB top-K avoids normalizing
+  // 100k+ verses on broad 1-char typing queries like "大"!
+  const canDeferVerseScan =
+    plan.mode === 'literal' &&
+    tokens.length <= 1 &&
+    !plan.tokenAlts &&
+    (q.length === 1 || !HAS_CJK_RE.test(q));
+
+  interface PendingDbHit {
+    dbId: DatabaseGroupId;
+    score: number;
+    codeId: string;
+    materialize: () => UnifiedDatabaseSearchHit;
+  }
+
+  const pendingByDb = new Map<DatabaseGroupId, PendingDbHit[]>();
+  const pushPending = (item: PendingDbHit) => {
+    const arr = pendingByDb.get(item.dbId);
+    if (arr) arr.push(item);
+    else pendingByDb.set(item.dbId, [item]);
   };
 
-  // 1. Search all corpus entries (skip dynamic canon-scripture-* which are covered by canonCatalog)
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i];
-    if (entry.id.startsWith('canon-scripture-')) continue;
+  // Track pure single-token literal matches for incremental prefix narrowing
+  const shouldSavePrefix =
+    corpusIdx.useInverted &&
+    plan.mode === 'literal' &&
+    tokens.length === 1 &&
+    !plan.tokenAlts &&
+    plan.clusters.length === 0 &&
+    !plan.hasTokenClusters &&
+    !plan.relaxedLitStem &&
+    q.length <= 4;
+  const matchedDocIdsForPrefix: number[] | null = shouldSavePrefix ? [] : null;
 
-    const doc = getIndexedEntryDoc(entry);
+  // 1. Search candidate corpus entries (skip dynamic canon-scripture-* which are covered by canonCatalog)
+  const entryCand = getCandidateDocIdsForPlan(corpusIdx, plan);
+
+  const scoreEntryDoc = (docIdx: number) => {
+    const entry = entries[docIdx];
+    if (entry.id.startsWith('canon-scripture-')) return;
+
+    const doc = corpusIdx.docs[docIdx];
     const match = matchEntryAgainstPlan(entry, doc, plan);
-    if (!match) continue;
+    if (!match) return;
 
-    const titleHay = plan.mode === 'literal' ? doc.litTitle : ensurePhonDoc(entry, doc).phonTitle;
-    const dbHay = plan.mode === 'literal' ? doc.litDbAndNo : ensurePhonDoc(entry, doc).phonDbAndNo;
-    const deityHay = plan.mode === 'literal' ? doc.litDeity : ensurePhonDoc(entry, doc).phonDeity;
+    if (matchedDocIdsForPrefix) matchedDocIdsForPrefix.push(docIdx);
+
+    const phon = plan.mode === 'phonetic' ? ensurePhonDoc(entry, doc) : null;
+    const titleHay = phon ? phon.phonTitle : doc.litTitle;
+    const dbHay = phon ? phon.phonDbAndNo : doc.litDbAndNo;
+    const deityHay = phon ? phon.phonDeity : doc.litDeity;
 
     const titleMatch = matchesHay(titleHay, q, tokens, plan.tokenAlts);
     const dbMatch = matchesHay(dbHay, q, tokens, plan.tokenAlts);
@@ -1610,11 +3296,10 @@ export function searchAllByDatabase(
     const kind = classifyDharaniEntryKind(entry);
     let score = 20;
     if (match.noteOnly && !match.clusterTier && !match.relaxedStemHit) {
-      // Peripheral note-only match (e.g. copyright/external pointer list with verses: [])
       score = doc.hasSubstantiveContent ? 16 : 8;
     } else {
       const directMultiTokenDbTitle =
-        tokens.length > 1 && !titleMatch && matchesHay(`${dbHay} ${titleHay}`, q, tokens, plan.tokenAlts);
+        tokens.length > 1 && !titleMatch && matchesPairHay(dbHay, titleHay, q, tokens, plan.tokenAlts);
       const hasDirectTitle = titleMatch || directMultiTokenDbTitle;
 
       if (exactCodeMatch) score += 220;
@@ -1626,9 +3311,6 @@ export function searchAllByDatabase(
       if (dbMatch) score += 72;
       if (deityMatch) score += 45;
 
-      // Canonical concordance scoring (strictly monotonic: direct literal title/DB matches
-      // ALWAYS outrank synonym-expanded matches of the same clusterTier, while authoritative
-      // primary scriptures decisively outrank peripheral texts and late commentaries)
       if (match.clusterTier === 'exact-id') {
         score += hasDirectTitle ? 120 : 186;
       } else if (match.clusterTier === 'title') {
@@ -1637,7 +3319,6 @@ export function searchAllByDatabase(
         score += hasDirectTitle ? 24 : 68;
       }
 
-      // Generic literal Buddhist suffix stem match (e.g. "深沙大将咒" -> "深沙大将")
       if (!hasDirectTitle && !match.clusterTier && match.relaxedStemHit) {
         if (match.relaxedStemHit === 'title') {
           score += 88 + genreAffinityBonus(doc.litTitle, plan.relaxedSuffixKind);
@@ -1647,38 +3328,36 @@ export function searchAllByDatabase(
       }
     }
 
-    // Check verse match lazily only when verse blob actually matches!
-    let matchedVerseIndex: number | undefined;
-    let hitCount = titleMatch || match.clusterTier || match.relaxedStemHit === 'title' ? 1 : 0;
-    const matchedSnippets: string[] = [];
-
+    const baseHitCount = titleMatch || match.clusterTier || match.relaxedStemHit === 'title' ? 1 : 0;
     const verseBlobHit =
       plan.mode === 'literal'
-        ? matchesHay(doc.litVerseBlob, q, tokens, plan.tokenAlts)
+        ? doc.litVerseBlob.length > 0 && matchesHay(doc.litVerseBlob, q, tokens, plan.tokenAlts)
         : match.phoneticMatch;
 
+    let eagerVerseIdx: number | undefined;
+    let eagerHitCount = baseHitCount;
+    let eagerVerseIndicesForSnippets: number[] | null = null;
+    let needsDeferredVerseScan = false;
+
     if (verseBlobHit && entry.verses.length > 0) {
-      const versesHay =
-        plan.mode === 'literal' ? ensureLitVerses(entry, doc) : ensurePhonVerses(entry, doc);
-      for (let vi = 0; vi < versesHay.length; vi++) {
-        if (matchesHay(versesHay[vi], q, tokens, plan.tokenAlts)) {
-          hitCount += 1;
-          if (matchedVerseIndex === undefined) matchedVerseIndex = vi;
-          if (matchedSnippets.length < 2) {
-            matchedSnippets.push(buildAuthenticEntrySnippet(entry, entry.verses[vi]));
+      if (canDeferVerseScan) {
+        score += 52;
+        needsDeferredVerseScan = true;
+      } else {
+        const versesHay =
+          plan.mode === 'literal' ? ensureLitVerses(entry, doc) : ensurePhonVerses(entry, doc);
+        for (let vi = 0; vi < versesHay.length; vi++) {
+          if (matchesHay(versesHay[vi], q, tokens, plan.tokenAlts)) {
+            eagerHitCount += 1;
+            if (eagerVerseIdx === undefined) eagerVerseIdx = vi;
+            if (!eagerVerseIndicesForSnippets) eagerVerseIndicesForSnippets = [vi];
+            else if (eagerVerseIndicesForSnippets.length < 2) eagerVerseIndicesForSnippets.push(vi);
           }
         }
+        if (eagerVerseIdx !== undefined) score += 52;
       }
-      if (matchedVerseIndex !== undefined) score += 52;
     }
 
-    if (matchedSnippets.length === 0) {
-      matchedSnippets.push(buildAuthenticEntrySnippet(entry));
-    }
-
-    // Richness & authentic-witness tie-breaker: full complete dharani records with original
-    // Sanskrit/Siddhaṃ (e.g. F28n1071 0006a14, 4,537 chars + 571 <cb:tt> Siddhaṃ tokens)
-    // outrank Chinese-only editions (F27n1048), 1-line homage fragments (0006a13), and pointer notes!
     if (!match.noteOnly || match.clusterTier || match.relaxedStemHit) {
       if (doc.contentChars >= 2000) score += 24;
       else if (doc.contentChars >= 800) score += 21;
@@ -1695,31 +3374,120 @@ export function searchAllByDatabase(
       if (doc.dbId === 'gretil_canon') score += 6;
     }
 
+    const codeId = entry.taishoNo || entry.id;
+    const finalScore = score;
     const dbMeta = getDatabaseMeta(doc.dbId);
 
-    pushHit({
-      key: `entry-${entry.id}`,
+    pushPending({
       dbId: doc.dbId,
-      dbLabelZh: dbMeta.labelZh,
-      codeId: entry.taishoNo || entry.id,
-      titleText: entry.titleZh,
-      bylineText: entry.translatorZh || entry.sutraSourceZh,
-      snippets: matchedSnippets,
-      hitCount: Math.max(1, hitCount),
-      score,
-      kind: 'entry',
-      entry,
-      matchedVerseIndex,
-      hasCompleteSanskrit: kind === 'dharani-sanskrit',
+      score: finalScore,
+      codeId,
+      materialize: () => {
+        let matchedVerseIndex = eagerVerseIdx;
+        let hitCount = eagerHitCount;
+        const matchedSnippets: string[] = [];
+
+        if (needsDeferredVerseScan) {
+          if (!doc.litVerses && entry.verses.length > 1 && q.length === 1 && HAS_CJK_RE.test(q)) {
+            // Single-char CJK fast path: skip normalizing IAST/Siddham/Devanagari/Diplomatic fields
+            // (non-CJK scripts can never match a CJK character — 100% lossless!)
+            const verses = entry.verses;
+            const chineseOnly = isClassicalChineseOnlyEntry(entry);
+            const hasLazyGetters =
+              typeof Object.getOwnPropertyDescriptor(verses[0], 'classicalTranslitZh')?.get === 'function' ||
+              typeof Object.getOwnPropertyDescriptor(verses[0], 'modernPhoneticZh')?.get === 'function';
+            for (let vi = 0; vi < verses.length; vi++) {
+              const v = verses[vi];
+              let cjkRaw = '';
+              if (hasLazyGetters) {
+                const cd = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
+                if (cd && 'value' in cd && cd.value) cjkRaw = String(cd.value);
+                if (!chineseOnly) {
+                  const md = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
+                  if (md && 'value' in md && md.value) cjkRaw = cjkRaw ? `${cjkRaw} ${md.value}` : String(md.value);
+                }
+              } else {
+                if (v.classicalTranslitZh) cjkRaw = v.classicalTranslitZh;
+                if (!chineseOnly && v.modernPhoneticZh) {
+                  cjkRaw = cjkRaw ? `${cjkRaw} ${v.modernPhoneticZh}` : v.modernPhoneticZh;
+                }
+              }
+              if (chineseOnly) {
+                if (v.tangNoteZh) cjkRaw = cjkRaw ? `${cjkRaw} ${v.tangNoteZh}` : v.tangNoteZh;
+              } else if (v.meaningZh) {
+                cjkRaw = cjkRaw ? `${cjkRaw} ${v.meaningZh}` : v.meaningZh;
+              }
+              if (!cjkRaw) continue;
+              const foldedCjk = /[(\[（【〔〈<]/.test(cjkRaw)
+                ? normalizeIndexedLiteralText(cjkRaw)
+                : foldCjkVariant(cjkRaw);
+              if (foldedCjk.includes(q)) {
+                hitCount += 1;
+                if (matchedVerseIndex === undefined) matchedVerseIndex = vi;
+                if (matchedSnippets.length < 2) {
+                  matchedSnippets.push(buildAuthenticEntrySnippet(entry, v));
+                }
+              }
+            }
+          } else {
+            const versesHay = ensureLitVerses(entry, doc);
+            for (let vi = 0; vi < versesHay.length; vi++) {
+              if (matchesHay(versesHay[vi], q, tokens, plan.tokenAlts)) {
+                hitCount += 1;
+                if (matchedVerseIndex === undefined) matchedVerseIndex = vi;
+                if (matchedSnippets.length < 2) {
+                  matchedSnippets.push(buildAuthenticEntrySnippet(entry, entry.verses[vi]));
+                }
+              }
+            }
+          }
+        } else if (eagerVerseIndicesForSnippets) {
+          for (let k = 0; k < eagerVerseIndicesForSnippets.length; k++) {
+            matchedSnippets.push(buildAuthenticEntrySnippet(entry, entry.verses[eagerVerseIndicesForSnippets[k]]));
+          }
+        }
+
+        if (matchedSnippets.length === 0) {
+          matchedSnippets.push(buildAuthenticEntrySnippet(entry));
+        }
+
+        return {
+          key: `entry-${entry.id}`,
+          dbId: doc.dbId,
+          dbLabelZh: dbMeta.labelZh,
+          codeId,
+          titleText: entry.titleZh,
+          bylineText: entry.translatorZh || entry.sutraSourceZh,
+          snippets: matchedSnippets,
+          hitCount: Math.max(1, hitCount),
+          score: finalScore,
+          kind: 'entry',
+          entry,
+          matchedVerseIndex,
+          hasCompleteSanskrit: kind === 'dharani-sanskrit',
+        };
+      },
     });
+  };
+
+  if (entryCand !== null) {
+    for (let i = 0; i < entryCand.length; i++) scoreEntryDoc(entryCand[i]);
+  } else {
+    for (let i = 0; i < entries.length; i++) scoreEntryDoc(i);
+  }
+
+  if (matchedDocIdsForPrefix && matchedDocIdsForPrefix.length > 0 && matchedDocIdsForPrefix.length <= 16000) {
+    corpusIdx.prefixLitCache.set(q, matchedDocIdsForPrefix);
   }
 
   // 2. Search CBETA Full Canon Catalog (5,017 sutras) -> `cbeta_canon` database bucket
   const cbetaMeta = getDatabaseMeta('cbeta_canon');
-  for (let i = 0; i < canonList.length; i++) {
-    const c = canonList[i];
+  const canonCand = getCandidateCanonIdxsForPlan(canonIdx, plan, rawLower);
+
+  const scoreCanonIdx = (ci: number) => {
+    const c = canonList[ci];
     const match = matchCanonItemAgainstPlan(c, plan, rawLower);
-    if (!match) continue;
+    if (!match) return;
 
     const titleH = plan.mode === 'literal' ? c.litTitle : getCanonPhon(c).phonTitle;
 
@@ -1743,51 +3511,68 @@ export function searchAllByDatabase(
       score += 8;
     }
 
+    const finalScore = score;
     const hasDh = c.raw.dharani > 0;
-    pushHit({
-      key: `canon-${c.raw.id}`,
+
+    pushPending({
       dbId: 'cbeta_canon',
-      dbLabelZh: cbetaMeta.labelZh,
+      score: finalScore,
       codeId: c.raw.id,
-      titleText: `《${c.raw.title}》`,
-      bylineText: `${c.raw.byline || 'CBETA 藏经原典'} · 全文 ${(c.raw.chars || 0).toLocaleString()} 字`,
-      snippets: [
-        hasDh
-          ? `CBETA 原典经文（含 ${c.raw.dharani} 段古汉咒语 · 点击直读全经并自动双链梵文陀罗尼）`
-          : `CBETA 藏经原典全文（${c.raw.id} · ${c.raw.byline || '历代译经'}）`,
-      ],
-      hitCount: 1,
-      score,
-      kind: 'canon-scripture',
-      canonItem: c.raw,
-      hasCompleteSanskrit: false,
+      materialize: () => ({
+        key: `canon-${c.raw.id}`,
+        dbId: 'cbeta_canon',
+        dbLabelZh: cbetaMeta.labelZh,
+        codeId: c.raw.id,
+        titleText: `《${c.raw.title}》`,
+        bylineText: `${c.raw.byline || 'CBETA 藏经原典'} · 全文 ${(c.raw.chars || 0).toLocaleString()} 字`,
+        snippets: [
+          hasDh
+            ? `CBETA 原典经文（含 ${c.raw.dharani} 段古汉咒语 · 点击直读全经并自动双链梵文陀罗尼）`
+            : `CBETA 藏经原典全文（${c.raw.id} · ${c.raw.byline || '历代译经'}）`,
+        ],
+        hitCount: 1,
+        score: finalScore,
+        kind: 'canon-scripture',
+        canonItem: c.raw,
+        hasCompleteSanskrit: false,
+      }),
     });
+  };
+
+  if (canonCand !== null) {
+    for (let i = 0; i < canonCand.length; i++) scoreCanonIdx(canonCand[i]);
+  } else {
+    for (let i = 0; i < canonList.length; i++) scoreCanonIdx(i);
   }
 
-  // Sort inside each database & build unified allHits sorted purely by relevance (Google-style!)
+  // Sort inside each database with fast ASCII comparator & materialize ONLY top `limitPerDb` winners!
+  const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>();
   const allHits: UnifiedDatabaseSearchHit[] = [];
   const databaseCounts: DatabaseGroupedSearchResult['databaseCounts'] = [];
 
   for (const dbMeta of DATABASE_CATALOG_LIST) {
-    const list = byDatabase.get(dbMeta.id);
-    if (!list || list.length === 0) continue;
-    list.sort((a, b) => b.score - a.score || a.codeId.localeCompare(b.codeId));
-    const capped = list.slice(0, limitPerDb);
+    const pending = pendingByDb.get(dbMeta.id);
+    if (!pending || pending.length === 0) continue;
+    pending.sort((a, b) => b.score - a.score || compareCodeIds(a.codeId, b.codeId));
+    const cap = Math.min(pending.length, limitPerDb);
+    const capped = new Array<UnifiedDatabaseSearchHit>(cap);
+    for (let i = 0; i < cap; i++) {
+      const hit = pending[i].materialize();
+      capped[i] = hit;
+      allHits.push(hit);
+    }
     byDatabase.set(dbMeta.id, capped);
     databaseCounts.push({
       dbId: dbMeta.id,
       labelZh: dbMeta.labelZh,
       shortLabelZh: dbMeta.shortLabelZh,
-      count: list.length,
+      count: pending.length,
     });
-    for (let i = 0; i < capped.length; i++) {
-      allHits.push(capped[i]);
-    }
   }
 
-  allHits.sort((a, b) => b.score - a.score || a.codeId.localeCompare(b.codeId));
+  allHits.sort((a, b) => b.score - a.score || compareCodeIds(a.codeId, b.codeId));
 
-  return {
+  const result: DatabaseGroupedSearchResult = {
     allHits,
     byDatabase,
     databaseCounts,
@@ -1796,6 +3581,9 @@ export function searchAllByDatabase(
     ...(plan.expandedTerms.length > 0 ? { expandedTerms: plan.expandedTerms } : {}),
     ...(plan.highlightTerms.length > 0 ? { highlightTerms: plan.highlightTerms } : {}),
   };
+
+  corpusIdx.allByDbCache.set(cacheKey, result);
+  return result;
 }
 
 export function searchEntriesByTab(
@@ -1808,22 +3596,25 @@ export function searchEntriesByTab(
   const trimmed = rawQuery.trim();
   if (!trimmed) return [];
 
-  const plan = resolveQueryPlan(entries, trimmed);
+  const corpusIdx = getOrBuildCorpusSearchIndex(entries);
+  const plan = resolveQueryPlan(entries, trimmed, undefined, corpusIdx);
   if (!plan.q) return [];
+  const candIds = getCandidateDocIdsForPlan(corpusIdx, plan);
   const out: ScopedEntryHit[] = [];
 
-  for (const entry of entries) {
-    if (entry.id.startsWith('canon-scripture-')) continue;
+  const inspectDoc = (docIdx: number) => {
+    const entry = entries[docIdx];
+    if (entry.id.startsWith('canon-scripture-')) return;
     const kind = classifyDharaniEntryKind(entry);
-    if (tab === 'dharani-sanskrit' && kind !== 'dharani-sanskrit') continue;
-    if (tab === 'dharani-phonetic' && kind !== 'dharani-phonetic') continue;
+    if (tab === 'dharani-sanskrit' && kind !== 'dharani-sanskrit') return;
+    if (tab === 'dharani-phonetic' && kind !== 'dharani-phonetic') return;
 
     const buleiId = resolveEntryBulei(entry);
-    if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) continue;
+    if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) return;
 
-    const doc = getIndexedEntryDoc(entry);
+    const doc = corpusIdx.docs[docIdx];
     const match = matchEntryAgainstPlan(entry, doc, plan);
-    if (!match) continue;
+    if (!match) return;
 
     const titleHay = plan.mode === 'literal' ? doc.litTitle : ensurePhonDoc(entry, doc).phonTitle;
     const titleMatch = matchesHay(titleHay, plan.q, plan.tokens);
@@ -1835,7 +3626,7 @@ export function searchEntriesByTab(
       match.clusterTier !== 'title' &&
       match.relaxedStemHit !== 'title'
     ) {
-      continue;
+      return;
     }
 
     let score = match.noteOnly && !match.clusterTier && !match.relaxedStemHit ? 8 : 20;
@@ -1880,6 +3671,12 @@ export function searchEntriesByTab(
       matchedVerseIndex: firstMatchedVerseIdx,
       score,
     });
+  };
+
+  if (candIds !== null) {
+    for (let i = 0; i < candIds.length; i++) inspectDoc(candIds[i]);
+  } else {
+    for (let i = 0; i < entries.length; i++) inspectDoc(i);
   }
 
   out.sort((a, b) => b.score - a.score);
@@ -1898,17 +3695,22 @@ export function searchDharaniNotes(
   const tokens = tokensOf(litQ);
   if (!litQ) return [];
 
+  const corpusIdx = getOrBuildCorpusSearchIndex(entries);
+  const candIds = queryCorpusDirectFullCandidates(corpusIdx, litQ, tokens);
   const hits: DharaniNoteSearchHit[] = [];
-  for (const entry of entries) {
-    const doc = getIndexedEntryDoc(entry);
-    if (!matchesHay(doc.litFull, litQ, tokens)) continue;
+
+  const checkDoc = (docIdx: number): boolean => {
+    const entry = entries[docIdx];
+    const doc = corpusIdx.docs[docIdx];
+    if (!matchesDocFull(doc, litQ, tokens)) return false;
     const buleiId = resolveEntryBulei(entry);
-    if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) continue;
+    if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) return false;
 
     let matchedNote = '';
     let noteLabel = '';
-    for (const v of entry.verses) {
-      if (v.tangNoteZh && matchesHay(normalizeLiteralSearchText(v.tangNoteZh), litQ, tokens)) {
+    for (let vi = 0; vi < entry.verses.length; vi++) {
+      const v = entry.verses[vi];
+      if (v.tangNoteZh && matchesHay(normalizeIndexedLiteralText(v.tangNoteZh), litQ, tokens)) {
         matchedNote = `${v.classicalTranslitZh ? `${v.classicalTranslitZh} — ` : ''}夹注：${v.tangNoteZh}`;
         noteLabel = `第 ${v.index} 句原典夹注`;
         break;
@@ -1916,7 +3718,10 @@ export function searchDharaniNotes(
     }
 
     if (!matchedNote && entry.provenance.manuscriptNotesZh) {
-      if (matchesHay(normalizeLiteralSearchText(entry.provenance.manuscriptNotesZh), litQ, tokens)) {
+      if (doc.litManuscriptNotes === undefined) {
+        doc.litManuscriptNotes = normalizeIndexedLiteralText(entry.provenance.manuscriptNotesZh);
+      }
+      if (matchesHay(doc.litManuscriptNotes, litQ, tokens)) {
         matchedNote = entry.provenance.manuscriptNotesZh;
         noteLabel = '校勘题记';
       }
@@ -1924,7 +3729,18 @@ export function searchDharaniNotes(
 
     if (matchedNote) {
       hits.push({ entry, buleiId, noteSourceLabel: noteLabel, snippet: matchedNote });
-      if (hits.length >= limit) break;
+      if (hits.length >= limit) return true;
+    }
+    return false;
+  };
+
+  if (candIds !== null) {
+    for (let i = 0; i < candIds.length; i++) {
+      if (checkDoc(candIds[i])) break;
+    }
+  } else {
+    for (let i = 0; i < entries.length; i++) {
+      if (checkDoc(i)) break;
     }
   }
   return hits;
@@ -1969,12 +3785,8 @@ export function getSearchSuggestions(
 ): SearchSuggestionItem[] {
   const preferDharaniDb = options.preferDharaniDatabase === true;
   const trimmed = rawQuery.trim();
-  const plan = trimmed ? resolveQueryPlan(entries, trimmed) : EMPTY_QUERY_PLAN;
-  const q = plan.q;
-  const tokens = plan.tokens;
 
-  if (!q) {
-    if (trimmed) return [];
+  if (!trimmed) {
     const classicPicks = entries
       .filter((e) => !e.id.startsWith('canon-scripture-') && !e.provenance.databaseId && matchesEntryInScope(e, scope))
       .slice(0, 6)
@@ -2017,29 +3829,47 @@ export function getSearchSuggestions(
     ).slice(0, limit);
   }
 
+  const corpusIdx = getOrBuildCorpusSearchIndex(entries);
+  const sugCacheKey = `${globalSearchEpoch}\0${scope}\0${limit}\0${preferDharaniDb ? 1 : 0}\0${trimmed}`;
+  const cachedSugs = corpusIdx.suggestionsCache.get(sugCacheKey);
+  if (cachedSugs) return cachedSugs;
+
+  const canonIdx =
+    loadedCanonCatalogRaw.length > 0 ? getOrBuildCanonSearchIndex(loadedCanonCatalogRaw) : null;
+  const plan = resolveQueryPlan(entries, trimmed, canonIdx, corpusIdx);
+  const q = plan.q;
+  const tokens = plan.tokens;
+
+  if (!q) {
+    corpusIdx.suggestionsCache.set(sugCacheKey, []);
+    return [];
+  }
+
   const rawLower = trimmed.toLowerCase();
   const unifiedScored: Array<{
     score: number;
     codeId: string;
-    /** Preview priority tier (only used when `preferDharaniDatabase`): 0 = dharani DB / exact canon ID, 1 = canon, 2 = weak note-only DB hit */
     tier: number;
     build: () => SearchSuggestionItem;
   }> = [];
 
-  // 1. Corpus entries (all databases, cleanly ranked by relevance, zero random interleaving!)
+  // 1. Corpus entries via inverted candidate list
   if (scope !== 'sutra' && scope !== 'sutra-text') {
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (entry.id.startsWith('canon-scripture-')) continue;
-      if (!matchesEntryInScope(entry, scope)) continue;
+    const entryCand = getCandidateDocIdsForPlan(corpusIdx, plan);
 
-      const doc = getIndexedEntryDoc(entry);
+    const scoreSuggestionDoc = (docIdx: number) => {
+      const entry = entries[docIdx];
+      if (entry.id.startsWith('canon-scripture-')) return;
+      if (!matchesEntryInScope(entry, scope)) return;
+
+      const doc = corpusIdx.docs[docIdx];
       const match = matchEntryAgainstPlan(entry, doc, plan);
-      if (!match) continue;
+      if (!match) return;
 
-      const titleHay = plan.mode === 'literal' ? doc.litTitle : ensurePhonDoc(entry, doc).phonTitle;
-      const dbHay = plan.mode === 'literal' ? doc.litDbAndNo : ensurePhonDoc(entry, doc).phonDbAndNo;
-      const deityHay = plan.mode === 'literal' ? doc.litDeity : ensurePhonDoc(entry, doc).phonDeity;
+      const phon = plan.mode === 'phonetic' ? ensurePhonDoc(entry, doc) : null;
+      const titleHay = phon ? phon.phonTitle : doc.litTitle;
+      const dbHay = phon ? phon.phonDbAndNo : doc.litDbAndNo;
+      const deityHay = phon ? phon.phonDeity : doc.litDeity;
 
       const titleMatch = matchesHay(titleHay, q, tokens, plan.tokenAlts);
       const dbOrNoMatch = matchesHay(dbHay, q, tokens, plan.tokenAlts);
@@ -2057,7 +3887,7 @@ export function getSearchSuggestions(
         match.clusterTier !== 'title' &&
         match.relaxedStemHit !== 'title'
       ) {
-        continue;
+        return;
       }
 
       const verseBlobHit =
@@ -2068,7 +3898,7 @@ export function getSearchSuggestions(
         !match.relaxedStemHit &&
         !match.noteOnly &&
         entry.verses.length > 0 &&
-        (plan.mode === 'literal' ? matchesHay(doc.litVerseBlob, q, tokens, plan.tokenAlts) : true);
+        (plan.mode === 'literal' ? doc.litVerseBlob.length > 0 && matchesHay(doc.litVerseBlob, q, tokens, plan.tokenAlts) : true);
 
       const kind = classifyDharaniEntryKind(entry);
       let score = 20;
@@ -2076,7 +3906,7 @@ export function getSearchSuggestions(
         score = doc.hasSubstantiveContent ? 14 : 6;
       } else {
         const directMultiTokenDbTitle =
-          tokens.length > 1 && !titleMatch && matchesHay(`${dbHay} ${titleHay}`, q, tokens, plan.tokenAlts);
+          tokens.length > 1 && !titleMatch && matchesPairHay(dbHay, titleHay, q, tokens, plan.tokenAlts);
         const hasDirectTitle = titleMatch || directMultiTokenDbTitle;
 
         if (exactCodeMatch) score += 200;
@@ -2114,7 +3944,6 @@ export function getSearchSuggestions(
       }
 
       const weakNoteOnly = match.noteOnly && !match.clusterTier && !match.relaxedStemHit;
-      // Deprioritize empty-verse iconography/catalog pointers (e.g. SAT-Zuzō / Hōbōgirin) behind real verse-bearing dhāraṇīs
       const emptyVersePointer =
         entry.verses.length === 0 && !exactCodeMatch && match.clusterTier !== 'exact-id';
       unifiedScored.push({
@@ -2132,15 +3961,22 @@ export function getSearchSuggestions(
           return toCanonSuggestionItem(entry, matchedVerse);
         },
       });
+    };
+
+    if (entryCand !== null) {
+      for (let i = 0; i < entryCand.length; i++) scoreSuggestionDoc(entryCand[i]);
+    } else {
+      for (let i = 0; i < entries.length; i++) scoreSuggestionDoc(i);
     }
   }
 
-  // 2. CBETA Full Canon scriptures
+  // 2. CBETA Full Canon scriptures via inverted candidate list
   if (scope === 'all' || scope === 'sutra' || scope === 'sutra-text' || scope === 'sutra-title') {
-    for (let i = 0; i < loadedCanonCatalogIndex.length; i++) {
-      const c = loadedCanonCatalogIndex[i];
+    const canonCand = getCandidateCanonIdxsForPlan(canonIdx, plan, rawLower);
+    const scoreCanonSug = (ci: number) => {
+      const c = loadedCanonCatalogIndex[ci];
       const match = matchCanonItemAgainstPlan(c, plan, rawLower);
-      if (!match) continue;
+      if (!match) return;
 
       const titleH = plan.mode === 'literal' ? c.litTitle : getCanonPhon(c).phonTitle;
 
@@ -2178,6 +4014,12 @@ export function getSearchSuggestions(
           snippetSecondary: hasDh ? `含 ${c.raw.dharani} 段古汉咒语` : '纯经文原典',
         }),
       });
+    };
+
+    if (canonCand !== null) {
+      for (let i = 0; i < canonCand.length; i++) scoreCanonSug(canonCand[i]);
+    } else {
+      for (let i = 0; i < loadedCanonCatalogIndex.length; i++) scoreCanonSug(i);
     }
   }
 
@@ -2185,7 +4027,7 @@ export function getSearchSuggestions(
     (a, b) =>
       (preferDharaniDb ? a.tier - b.tier : 0) ||
       b.score - a.score ||
-      a.codeId.localeCompare(b.codeId)
+      compareCodeIds(a.codeId, b.codeId)
   );
 
   const results: SearchSuggestionItem[] = [];
@@ -2194,25 +4036,42 @@ export function getSearchSuggestions(
     results.push(unifiedScored[i].build());
   }
 
-  // 3. Specialized 12DB records (only if room remains)
-  if (results.length < limit && (scope === 'all' || scope === 'dharani' || scope === 'dharani-sanskrit')) {
+  // 3. Specialized 12DB records (only if room remains; uses InvertedGramIndex + O(1) entry lookup!)
+  if (results.length < limit && (scope === 'all' || scope === 'dharani' || scope === 'dharani-sanskrit') && loadedSpecialized12DbRecords.length > 0) {
     const existingTitles = new Set(results.map((r) => normalizeLiteralSearchText(r.titleZh)));
     const specPhonFallback = plan.mode === 'literal' ? parseUserQueryPhonetic(trimmed) : null;
     let added12Db = 0;
-    for (const hit of loadedSpecialized12DbRecords) {
-      if (results.length >= limit || added12Db >= 3) break;
-      if (hit.dbId === 'baseline') continue;
-      if (scope === 'dharani-sanskrit' && !hit.sanskritIast) continue;
+
+    // Gather lossless candidate indices from spec12 inverted index
+    let specCand: PostingList | null = null;
+    if (plan.mode === 'literal') {
+      const litIdx = getSpec12LitGramIndex();
+      const phonIdx = getSpec12PhonGramIndex();
+      const c1 = litIdx ? litIdx.queryTokens(q, tokens, plan.tokenAlts) : null;
+      const c2 = phonIdx && specPhonFallback?.q ? phonIdx.queryTokens(specPhonFallback.q, specPhonFallback.tokens) : [];
+      if (c1 !== null && c2 !== null) {
+        specCand = c1.length === 0 ? c2 : c2.length === 0 ? c1 : unionSortedLists([c1, c2]);
+      }
+    } else {
+      const phonIdx = getSpec12PhonGramIndex();
+      specCand = phonIdx ? phonIdx.queryTokens(q, tokens) : null;
+    }
+
+    const inspectSpecRec = (ri: number): boolean => {
+      if (results.length >= limit || added12Db >= 3) return true;
+      const hit = loadedSpecialized12DbRecords[ri];
+      if (hit.dbId === 'baseline') return false;
+      if (scope === 'dharani-sanskrit' && !hit.sanskritIast) return false;
       const specHit =
         plan.mode === 'literal'
           ? hit.litHay
             ? matchesHay(hit.litHay, q, tokens, plan.tokenAlts)
             : Boolean(specPhonFallback?.q && matchesHay(hit.normHay, specPhonFallback.q, specPhonFallback.tokens))
           : matchesHay(hit.normHay, q, tokens);
-      if (!specHit) continue;
+      if (!specHit) return false;
 
-      const normHitTitle = normalizeLiteralSearchText(hit.title);
-      if (existingTitles.has(normHitTitle)) continue;
+      const normHitTitle = normalizeIndexedLiteralText(hit.title);
+      if (existingTitles.has(normHitTitle)) return false;
       existingTitles.add(normHitTitle);
 
       const dbMeta = DB_BADGE_MAP[hit.dbId] || {
@@ -2220,11 +4079,25 @@ export function getSearchSuggestions(
         tab: 'hub' as ActiveWorkspaceTab,
       };
       const dbGroupId = normalizeDatabaseGroupId(hit.dbId) || undefined;
-      const linkedEntry = entries.find(
-        (e) =>
-          e.id.includes(hit.id) ||
-          (hit.canonicalRefs && hit.canonicalRefs.some((ref) => e.taishoNo.includes(ref)))
-      );
+      // Fast O(1) exact entryId / canonId lookup before narrow fallback
+      let linkedEntry = corpusIdx.entryById.get(hit.id);
+      if (!linkedEntry && hit.canonicalRefs) {
+        for (let ci = 0; ci < hit.canonicalRefs.length; ci++) {
+          const refLow = hit.canonicalRefs[ci].toLowerCase();
+          const docIds = corpusIdx.canonIdToDocs.get(refLow);
+          if (docIds && docIds.length > 0) {
+            linkedEntry = entries[docIds[0]];
+            break;
+          }
+        }
+      }
+      if (!linkedEntry) {
+        linkedEntry = entries.find(
+          (e) =>
+            e.id.includes(hit.id) ||
+            (hit.canonicalRefs && hit.canonicalRefs.some((ref) => e.taishoNo.includes(ref)))
+        );
+      }
 
       results.push({
         kind: linkedEntry ? 'canon-entry' : 'global-12db-hit',
@@ -2239,11 +4112,21 @@ export function getSearchSuggestions(
         snippetSecondary: `${hit.subtitle} · ${hit.chineseText || hit.tibetanText || sliceCp(hit.snippet, 48)}`,
       });
       added12Db++;
+      return results.length >= limit || added12Db >= 3;
+    };
+
+    if (specCand !== null) {
+      for (let i = 0; i < specCand.length; i++) {
+        if (inspectSpecRec(specCand[i])) break;
+      }
+    } else {
+      for (let i = 0; i < loadedSpecialized12DbRecords.length; i++) {
+        if (inspectSpecRec(i)) break;
+      }
     }
   }
 
-  // 4. Taishō Mikkyō index hits (preserves full-text dharani paste matching for T18–T21,
-  //    while deduplicating canon IDs already surfaced by CBETA catalog above!)
+  // 4. Taishō Mikkyō index hits (uses Taishō inverted index + cached taishoLitTitle!)
   if (
     loadedTaishoIndex.length > 0 &&
     (scope === 'all' || scope === 'sutra' || scope === 'sutra-text' || scope === 'sutra-title')
@@ -2252,23 +4135,34 @@ export function getSearchSuggestions(
     for (const r of results) {
       if (r.canonItem?.id) existingCanonIds.add(r.canonItem.id.toLowerCase());
     }
+    const normTrimmedLit = normalizeLiteralSearchText(trimmed);
+
+    // Narrow Taishō candidates via inverted index when no cluster expansion requires checking IDs separately
+    let tsCand: PostingList | null = null;
+    if (plan.mode === 'phonetic') {
+      const tsPhonIdx = getTaishoPhonGramIndex();
+      tsCand = tsPhonIdx ? tsPhonIdx.queryTokens(q, tokens) : null;
+    } else if (plan.clusters.length === 0) {
+      const tsLitIdx = getTaishoLitGramIndex();
+      if (tsLitIdx) {
+        const c1 = tsLitIdx.queryTokens(q, tokens, plan.tokenAlts);
+        const c2 = plan.relaxedLitStem ? tsLitIdx.querySubstring(plan.relaxedLitStem) : [];
+        if (c1 !== null && c2 !== null) {
+          tsCand = c1.length === 0 ? c2 : c2.length === 0 ? c1 : unionSortedLists([c1, c2]);
+        }
+      }
+    }
+
     const taishoHits: Array<{ titleHit: boolean; item: SearchSuggestionItem }> = [];
-    for (let i = 0; i < loadedTaishoIndex.length; i++) {
-      const ts = loadedTaishoIndex[i];
-      if (existingCanonIds.has(ts.id.toLowerCase())) continue;
-      if (!matchTaishoAgainstPlan(ts, plan)) continue;
+    const inspectTaisho = (ti: number) => {
+      const ts = loadedTaishoIndex[ti];
+      const normId = ts.id.toLowerCase();
+      if (existingCanonIds.has(normId)) return;
+      if (!matchTaishoAgainstPlan(ts, plan)) return;
+      const litTitle = taishoLitTitle(ts);
       const titleHit =
-        normalizeLiteralSearchText(`${ts.titleZh} ${ts.titleTrad || ''}`).includes(
-          normalizeLiteralSearchText(trimmed)
-        ) ||
-        plan.clusters.some((cl) =>
-          Boolean(
-            matchesClusterAgainstCanonItem(cl, {
-              normId: ts.id.toLowerCase(),
-              litTitle: normalizeLiteralSearchText(`${ts.titleZh} ${ts.titleTrad || ''}`),
-            })
-          )
-        );
+        litTitle.includes(normTrimmedLit) ||
+        plan.clusters.some((cl) => Boolean(matchesClusterAgainstCanonItem(cl, { normId, litTitle })));
       taishoHits.push({
         titleHit,
         item: {
@@ -2285,14 +4179,25 @@ export function getSearchSuggestions(
             : `CBETA 经号 ${ts.id}.xml 原文全文`,
         },
       });
+    };
+
+    if (tsCand !== null) {
+      for (let i = 0; i < tsCand.length; i++) inspectTaisho(tsCand[i]);
+    } else {
+      for (let i = 0; i < loadedTaishoIndex.length; i++) inspectTaisho(i);
     }
+
     if (taishoHits.length > 0) {
       taishoHits.sort((a, b) => Number(b.titleHit) - Number(a.titleHit));
       const reserved = Math.min(taishoHits.length, Math.max(2, Math.floor(limit / 4)));
       const head = results.slice(0, Math.max(0, limit - reserved));
-      return [...head, ...taishoHits.slice(0, limit - head.length).map((h) => h.item)];
+      const finalOut = [...head, ...taishoHits.slice(0, limit - head.length).map((h) => h.item)];
+      corpusIdx.suggestionsCache.set(sugCacheKey, finalOut);
+      return finalOut;
     }
   }
 
-  return results.slice(0, limit);
+  const finalResults = results.slice(0, limit);
+  corpusIdx.suggestionsCache.set(sugCacheKey, finalResults);
+  return finalResults;
 }

@@ -22,10 +22,35 @@ import {
 } from '../../core/sanskrit/phoneticMapper';
 import { translateSanskritVerse } from '../../core/sanskrit/sanskritLexicon';
 
+import {
+  idbGet,
+  idbSet,
+} from '../../core/corpus/idbCache';
+
 export const CANON_CDN_BASE = HF_CORPUS_CDN_BASE.replace(/\/corpus$/, '/canon');
 const BASES = ['/hf-cdn/canon', '/canon', CANON_CDN_BASE];
 const CANON_CACHE_NAME = 'sarva-canon-library-v3';
+const CANON_IDB_PREFIX = 'canon:v3:';
 let didPurgeLegacyCanonCache = false;
+
+function isStaticHfSpaceHost(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.location?.hostname === 'string' &&
+      /\.static\.hf\.space$/i.test(window.location.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getCanonBases(): readonly string[] {
+  if (isStaticHfSpaceHost()) {
+    return [CANON_CDN_BASE, '/hf-cdn/canon', '/canon'];
+  }
+  return BASES;
+}
 
 export interface CanonFullTextHit {
   item: CanonCatalogItem;
@@ -68,38 +93,20 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
   return JSON.parse(await new Response(stream).text()) as T;
 }
 
-async function fetchGz<T>(rel: string, networkFirst = false): Promise<T> {
-  const cacheReqPath = `/_canon_cache_v3/${rel}`;
-  let cache: Cache | null = null;
-  if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
-    try {
-      if (!didPurgeLegacyCanonCache) {
-        didPurgeLegacyCanonCache = true;
-        caches.delete('sarva-canon-library-v2').catch(() => {});
-      }
-      cache = await caches.open(CANON_CACHE_NAME);
-      if (!networkFirst) {
-        const hit = await cache.match(cacheReqPath);
-        if (hit) {
-          try {
-            return await gunzipJson<T>(hit);
-          } catch {
-            await cache.delete(cacheReqPath).catch(() => {});
-          }
-        }
-      }
-    } catch {
-      // ignore CacheStorage error
-    }
-  }
-
+async function fetchFromNetworkAndStore<T>(
+  rel: string,
+  cache: Cache | null,
+  cacheReqPath: string,
+  idbKey: string,
+  noCache: boolean
+): Promise<T> {
   let lastErr: unknown;
-  for (const base of BASES) {
+  for (const base of getCanonBases()) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 15_000) : null;
     try {
       const r = await fetch(`${base}/${rel}`, {
-        ...(networkFirst ? { cache: 'no-cache' as RequestCache } : {}),
+        ...(noCache ? { cache: 'no-cache' as RequestCache } : {}),
         signal: ctrl?.signal,
       });
       if (!r.ok) {
@@ -120,6 +127,7 @@ async function fetchGz<T>(rel: string, networkFirst = false): Promise<T> {
           // ignore quota error
         });
       }
+      void idbSet(idbKey, parsed).catch(() => {});
       return parsed;
     } catch (e) {
       lastErr = e;
@@ -127,18 +135,79 @@ async function fetchGz<T>(rel: string, networkFirst = false): Promise<T> {
       if (timer !== null) clearTimeout(timer);
     }
   }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
 
-  if (networkFirst && cache) {
+async function fetchGz<T>(
+  rel: string,
+  options: { staleWhileRevalidate?: boolean; networkFirst?: boolean } = {}
+): Promise<T> {
+  const { staleWhileRevalidate = false, networkFirst = false } = options;
+  const cacheReqPath = `/_canon_cache_v3/${rel}`;
+  const idbKey = `${CANON_IDB_PREFIX}${rel}`;
+  let cache: Cache | null = null;
+
+  if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
     try {
-      const hit = await cache.match(cacheReqPath);
-      if (hit) {
-        return await gunzipJson<T>(hit);
+      if (!didPurgeLegacyCanonCache) {
+        didPurgeLegacyCanonCache = true;
+        caches.delete('sarva-canon-library-v2').catch(() => {});
       }
+      cache = await caches.open(CANON_CACHE_NAME);
     } catch {
-      // ignore offline cache failure
+      cache = null;
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+
+  // Fast path: IndexedDB structured-clone cache (0ms gunzip, 0ms JSON.parse!)
+  if (!networkFirst) {
+    const idbHit = await idbGet<T>(idbKey);
+    if (idbHit !== null) {
+      if (staleWhileRevalidate) {
+        void fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, true).catch(() => {});
+      }
+      return idbHit;
+    }
+    if (cache) {
+      try {
+        const hit = await cache.match(cacheReqPath);
+        if (hit) {
+          try {
+            const parsed = await gunzipJson<T>(hit);
+            void idbSet(idbKey, parsed).catch(() => {});
+            if (staleWhileRevalidate) {
+              void fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, true).catch(() => {});
+            }
+            return parsed;
+          } catch {
+            await cache.delete(cacheReqPath).catch(() => {});
+          }
+        }
+      } catch {
+        // ignore CacheStorage read error
+      }
+    }
+  }
+
+  try {
+    return await fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, networkFirst);
+  } catch (netErr) {
+    if (networkFirst) {
+      const idbFallback = await idbGet<T>(idbKey);
+      if (idbFallback !== null) return idbFallback;
+      if (cache) {
+        try {
+          const hit = await cache.match(cacheReqPath);
+          if (hit) {
+            return await gunzipJson<T>(hit);
+          }
+        } catch {
+          // ignore offline cache failure
+        }
+      }
+    }
+    throw netErr;
+  }
 }
 
 let catalogPromise: Promise<CanonCatalogItem[]> | null = null;
@@ -149,7 +218,9 @@ export function getLoadedCanonCatalogSnapshot(): CanonCatalogItem[] | null {
 }
 
 export function loadCanonCatalog(): Promise<CanonCatalogItem[]> {
-  catalogPromise ??= fetchGz<CanonCatalogItem[]>('catalog.json.gz', true)
+  catalogPromise ??= fetchGz<CanonCatalogItem[]>('catalog.json.gz', {
+    staleWhileRevalidate: true,
+  })
     .then((cat) => {
       resolvedCatalogSnapshot = cat;
       return cat;
@@ -259,14 +330,19 @@ export const CBETA_COLLECTION_ZH: Record<string, string> = {
   YP: '演培法師全集',
 };
 
-const CATALOG_NORM_CACHE = new WeakMap<
-  CanonCatalogItem,
-  { normId: string; litTitle: string; litHay: string; normHay: string; rawCompact: string }
->();
+interface CatalogNormEntry {
+  normId: string;
+  litTitle: string;
+  litHay: string;
+  rawCompact: string;
+  readonly normHay: string;
+  _rawHay: string;
+  _normHay?: string;
+}
 
-function getCatalogNorm(
-  c: CanonCatalogItem
-): { normId: string; litTitle: string; litHay: string; normHay: string; rawCompact: string } {
+const CATALOG_NORM_CACHE = new WeakMap<CanonCatalogItem, CatalogNormEntry>();
+
+function getCatalogNorm(c: CanonCatalogItem): CatalogNormEntry {
   const hit = CATALOG_NORM_CACHE.get(c);
   if (hit) return hit;
   const normId = c.id.toLowerCase();
@@ -274,14 +350,30 @@ function getCatalogNorm(
   const shortNum = paddedNum.replace(/^0+/, '') || paddedNum;
   const colLower = (c.collection || '').toLowerCase();
   const shortAliasStr = colLower ? `${colLower}${paddedNum} ${colLower}${shortNum}` : '';
-  const rawCompact = `${c.id}${shortAliasStr.replace(/\s+/g, '')}${shortNum}${c.title}${c.byline}`.replace(/\s+/g, '').toLowerCase();
+  const rawCompact = `${c.id}${shortAliasStr.replace(/\s+/g, '')}${shortNum}${c.title}${c.byline}`
+    .replace(/\s+/g, '')
+    .toLowerCase();
+  const rawHay = `${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`;
   const litTitle = normalizeLiteralSearchText(c.title);
-  const litHay = normalizeLiteralSearchText(`${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`);
-  const normHay = normalizeSearchText(`${c.id} ${shortAliasStr} ${shortNum} ${c.title} ${c.byline}`);
-  const val = { normId, litTitle, litHay, normHay, rawCompact };
+  const litHay = normalizeLiteralSearchText(rawHay);
+  const val: CatalogNormEntry = {
+    normId,
+    litTitle,
+    litHay,
+    rawCompact,
+    _rawHay: rawHay,
+    get normHay(): string {
+      if (this._normHay === undefined) {
+        this._normHay = normalizeSearchText(this._rawHay);
+      }
+      return this._normHay;
+    },
+  };
   CATALOG_NORM_CACHE.set(c, val);
   return val;
 }
+
+const HAS_CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 
 export interface FilterCatalogOptions {
   collection?: string;
@@ -300,7 +392,6 @@ export function filterCatalog(
   const trimmed = query.trim();
   const rawCompactQ = trimmed.replace(/\s+/g, '').toLowerCase();
   const litQ = trimmed ? normalizeLiteralSearchText(trimmed).replace(/\s+/g, ' ').trim() : '';
-  const normQ = trimmed ? normalizeSearchText(trimmed).replace(/\s+/g, ' ').trim() : '';
 
   const basePool = items.filter((c) => {
     if (opts.collection && c.collection !== opts.collection) return false;
@@ -376,7 +467,9 @@ export function filterCatalog(
       const stripped = stripBuddhistGenreSuffix(litQ);
       if (stripped) {
         const seen = new Set(litMatched.map((c) => c.id));
-        const stemMatched = basePool.filter((c) => !seen.has(c.id) && getCatalogNorm(c).litTitle.includes(stripped.stem));
+        const stemMatched = basePool.filter(
+          (c) => !seen.has(c.id) && getCatalogNorm(c).litTitle.includes(stripped.stem)
+        );
         if (stemMatched.length > 0) {
           return [...litMatched, ...stemMatched];
         }
@@ -394,6 +487,12 @@ export function filterCatalog(
     }
   }
 
+  // Phonetic fallback is only meaningful when query contains CJK characters
+  if (!HAS_CJK_RE.test(trimmed)) {
+    return [];
+  }
+
+  const normQ = normalizeSearchText(trimmed).replace(/\s+/g, ' ').trim();
   for (const activeNormQ of [normQ, ...relaxedCjkQueries(normQ)]) {
     if (!activeNormQ) continue;
     const tokens = activeNormQ.split(/\s+/).filter(Boolean);
@@ -418,6 +517,43 @@ function hashGramToBucket(gram: string): number {
 }
 
 const bucketCache = new Map<string, Promise<CanonSearchBucketDoc[]>>();
+const CATALOG_BY_ID_CACHE = new WeakMap<CanonCatalogItem[], Map<string, CanonCatalogItem>>();
+const NORMALIZED_PARAGRAPHS_CACHE = new WeakMap<CanonTextFile, string[]>();
+const BUCKET_DOC_LIT_CACHE = new WeakMap<CanonSearchBucketDoc, string>();
+
+function getCatalogByIdMap(catalog: CanonCatalogItem[]): Map<string, CanonCatalogItem> {
+  let map = CATALOG_BY_ID_CACHE.get(catalog);
+  if (!map) {
+    map = new Map<string, CanonCatalogItem>();
+    for (let i = 0; i < catalog.length; i++) {
+      map.set(catalog[i].id, catalog[i]);
+    }
+    CATALOG_BY_ID_CACHE.set(catalog, map);
+  }
+  return map;
+}
+
+function getNormalizedParagraphs(textFile: CanonTextFile): string[] {
+  let arr = NORMALIZED_PARAGRAPHS_CACHE.get(textFile);
+  if (!arr) {
+    const paras = textFile.paragraphs;
+    arr = new Array<string>(paras.length);
+    for (let i = 0; i < paras.length; i++) {
+      arr[i] = normalizeLiteralSearchText(paras[i][1]);
+    }
+    NORMALIZED_PARAGRAPHS_CACHE.set(textFile, arr);
+  }
+  return arr;
+}
+
+function getBucketDocLiteral(doc: CanonSearchBucketDoc): string {
+  let lit = BUCKET_DOC_LIT_CACHE.get(doc);
+  if (lit === undefined) {
+    lit = normalizeLiteralSearchText(`${doc.title} ${doc.sample}`);
+    BUCKET_DOC_LIT_CACHE.set(doc, lit);
+  }
+  return lit;
+}
 
 export async function searchCanonFullText(
   query: string,
@@ -439,7 +575,7 @@ export async function searchCanonFullText(
   const normQ = normTerms.join('');
   if (!normQ) return [];
 
-  const catalogById = new Map(catalog.map((c) => [c.id, c]));
+  const catalogById = getCatalogByIdMap(catalog);
   const hits: CanonFullTextHit[] = [];
   const seen = new Set<string>();
 
@@ -452,8 +588,10 @@ export async function searchCanonFullText(
     let hitCount = 0;
     let firstSnippet = '';
     const matchedTermsInDoc = new Set<number>();
-    for (const [, pText] of textFile.paragraphs) {
-      const litP = normalizeLiteralSearchText(pText);
+    const normParas = getNormalizedParagraphs(textFile);
+    for (let pi = 0; pi < textFile.paragraphs.length; pi++) {
+      const pText = textFile.paragraphs[pi][1];
+      const litP = normParas[pi];
       if (
         pText.includes(trimmed) ||
         (litQ && litP.includes(litQ)) ||
@@ -526,7 +664,7 @@ export async function searchCanonFullText(
         const buleiId = resolveCanonItemBulei(catItem);
         if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) continue;
 
-        const litTitleSample = normalizeLiteralSearchText(`${d.title} ${d.sample}`);
+        const litTitleSample = getBucketDocLiteral(d);
         const isLiteralHit = isMultiTerm
           ? litTerms.every((tk) => litTitleSample.includes(tk))
           : d.sample.includes(trimmed) ||

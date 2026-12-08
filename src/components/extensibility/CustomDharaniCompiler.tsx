@@ -327,7 +327,7 @@ interface CompiledVerseRenderModel {
   }>;
 }
 
-export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
+const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
   customEntries,
   onAddCustomEntry,
   onDeleteCustomEntry,
@@ -356,6 +356,13 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
+  const deferredTitleZh = React.useDeferredValue(titleZh);
+  const deferredDeityZh = React.useDeferredValue(deityZh);
+  const deferredRawInput = React.useDeferredValue(rawInput);
+  const deferredModernPhoneticInput = React.useDeferredValue(modernPhoneticInput);
+  const deferredTranslitZh = React.useDeferredValue(translitZh);
+  const deferredMeaningZh = React.useDeferredValue(meaningZh);
+
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const topPanelRef = useRef<HTMLDivElement | null>(null);
   const savedNoticeTimerRef = useRef<number | null>(null);
@@ -379,15 +386,23 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
   const compiledEntry = useMemo(
     () =>
       buildCompiledDharaniEntry({
-        titleZh,
-        deityZh,
-        rawInput,
+        titleZh: deferredTitleZh,
+        deityZh: deferredDeityZh,
+        rawInput: deferredRawInput,
         inputMode,
-        modernPhoneticInput,
-        translitZhInput: translitZh,
-        meaningZhInput: meaningZh,
+        modernPhoneticInput: deferredModernPhoneticInput,
+        translitZhInput: deferredTranslitZh,
+        meaningZhInput: deferredMeaningZh,
       }),
-    [titleZh, deityZh, rawInput, inputMode, modernPhoneticInput, translitZh, meaningZh]
+    [
+      deferredTitleZh,
+      deferredDeityZh,
+      deferredRawInput,
+      inputMode,
+      deferredModernPhoneticInput,
+      deferredTranslitZh,
+      deferredMeaningZh,
+    ]
   );
 
   const compiledVerses = compiledEntry.verses;
@@ -398,18 +413,18 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
   }, [compiledEntry, onLiveEntryChange]);
 
   const verseModels = useMemo<CompiledVerseRenderModel[]>(() => {
-    const modernLines = modernPhoneticInput.split(/\r?\n/).map((s) => s.trim());
-    const classicalLines = translitZh.split(/\r?\n/).map((s) => s.trim());
+    const modernLines = deferredModernPhoneticInput.split(/\r?\n/).map((s) => s.trim());
+    const classicalLines = deferredTranslitZh.split(/\r?\n/).map((s) => s.trim());
 
     return compiledVerses.map((verse, idx) => {
       const prosody = analyzeSanskritProsody(verse.iast);
       const enrichedSyllables = enrichSyllablesWithPhonetics(prosody);
       const customModern =
         compiledVerses.length === 1
-          ? modernPhoneticInput.trim()
+          ? deferredModernPhoneticInput.trim()
           : modernLines[idx] || '';
       const customClassical =
-        compiledVerses.length === 1 ? translitZh.trim() : classicalLines[idx] || '';
+        compiledVerses.length === 1 ? deferredTranslitZh.trim() : classicalLines[idx] || '';
 
       const displayModernPhoneticZh = customModern
         ? formatModernPhoneticWithIastOption(customModern, verse.iast, showBracketIast)
@@ -453,7 +468,7 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
         subwordGroups,
       };
     });
-  }, [compiledVerses, modernPhoneticInput, translitZh, showBracketIast]);
+  }, [compiledVerses, deferredModernPhoneticInput, deferredTranslitZh, showBracketIast]);
 
   const totalSyllableCount = useMemo(
     () => verseModels.reduce((acc, m) => acc + m.enrichedSyllables.length, 0),
@@ -1550,3 +1565,7 @@ export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = ({
     </div>
   );
 };
+
+export const CustomDharaniCompiler: React.FC<CustomDharaniCompilerProps> = React.memo(
+  CustomDharaniCompilerInner
+);

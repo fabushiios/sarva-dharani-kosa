@@ -7,9 +7,37 @@
  * full original text). No per-entry data: Chinese is compared by sound via the Unihan
  * phonetic fold, Latin by diacritic-free letters.
  */
-import { foldCjkPhonetic } from '../search/cjkFold';
+import { foldCjkPhoneticChar } from '../search/cjkFold';
 
 const HAN = /\p{Script=Han}/u;
+
+// Fast BMP Latin diacritic -> lowercase ASCII a-z table (0 = not a single Latin letter)
+let latinBmpTable: Uint8Array | null = null;
+function getLatinBmpTable(): Uint8Array {
+  if (latinBmpTable) return latinBmpTable;
+  const tbl = new Uint8Array(0x2000);
+  for (let c = 65; c <= 90; c++) tbl[c] = c + 32;
+  for (let c = 97; c <= 122; c++) tbl[c] = c;
+  // Populate Latin-1 Supplement, Latin Extended-A/B, and Latin Extended Additional (IAST)
+  const ranges: ReadonlyArray<readonly [number, number]> = [
+    [0x00c0, 0x024f],
+    [0x1e00, 0x1eff],
+  ];
+  for (const [lo, hi] of ranges) {
+    for (let cp = lo; cp <= hi; cp++) {
+      const base = String.fromCharCode(cp)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      if (base.length === 1) {
+        const b = base.charCodeAt(0);
+        if (b >= 97 && b <= 122) tbl[cp] = b;
+      }
+    }
+  }
+  latinBmpTable = tbl;
+  return tbl;
+}
 
 /** Comparable units of a text (`keys`) and each unit's offset in the original string (`pos`, `endPos`). */
 export interface AlignUnits {
@@ -29,19 +57,44 @@ export function stripShortHanAnnotations(text: string): string {
   return (text || '').replace(SHORT_HAN_ANNOTATION, (m) => ' '.repeat(m.length));
 }
 
+function isBmpHan(c: number): boolean {
+  return (
+    (c >= 0x4e00 && c <= 0x9fff) ||
+    (c >= 0x3400 && c <= 0x4dbf) ||
+    (c >= 0xf900 && c <= 0xfaff) ||
+    c === 0x3007
+  );
+}
+
 /** Han characters, folded by Mandarin reading, with original offsets. */
 export function hanUnits(text: string): AlignUnits {
   const keys: string[] = [];
   const pos: number[] = [];
   const endPos: number[] = [];
-  let p = 0;
-  for (const ch of text || '') {
-    if (HAN.test(ch)) {
-      keys.push(foldCjkPhonetic(ch));
-      pos.push(p);
-      endPos.push(p + ch.length);
+  if (!text) return { keys, pos, endPos };
+  const len = text.length;
+  for (let p = 0; p < len; ) {
+    const cu = text.charCodeAt(p);
+    if (cu < 0x2e80) {
+      p++;
+      continue;
     }
-    p += ch.length;
+    if (cu >= 0xd800 && cu <= 0xdbff && p + 1 < len) {
+      const ch = text.slice(p, p + 2);
+      if (HAN.test(ch)) {
+        keys.push(foldCjkPhoneticChar(ch));
+        pos.push(p);
+        endPos.push(p + 2);
+      }
+      p += 2;
+      continue;
+    }
+    if (isBmpHan(cu) || (cu >= 0x2e80 && cu <= 0x303f && HAN.test(text[p]))) {
+      keys.push(foldCjkPhoneticChar(text[p]));
+      pos.push(p);
+      endPos.push(p + 1);
+    }
+    p++;
   }
   return { keys, pos, endPos };
 }
@@ -51,15 +104,31 @@ export function latinUnits(text: string): AlignUnits {
   const keys: string[] = [];
   const pos: number[] = [];
   const endPos: number[] = [];
-  let p = 0;
-  for (const ch of text || '') {
-    const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    if (/^[a-z]$/.test(base)) {
-      keys.push(base);
-      pos.push(p);
-      endPos.push(p + ch.length);
+  if (!text) return { keys, pos, endPos };
+  const tbl = getLatinBmpTable();
+  const len = text.length;
+  for (let p = 0; p < len; ) {
+    const cu = text.charCodeAt(p);
+    if (cu < 0x2000) {
+      const mapped = tbl[cu];
+      if (mapped !== 0) {
+        keys.push(String.fromCharCode(mapped));
+        pos.push(p);
+        endPos.push(p + 1);
+      }
+      p++;
+      continue;
     }
-    p += ch.length;
+    const step = cu >= 0xd800 && cu <= 0xdbff && p + 1 < len ? 2 : 1;
+    if (step === 1 && cu >= 0xff21 && cu <= 0xff5a) {
+      const base = text[p].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (base.length === 1 && base >= 'a' && base <= 'z') {
+        keys.push(base);
+        pos.push(p);
+        endPos.push(p + 1);
+      }
+    }
+    p += step;
   }
   return { keys, pos, endPos };
 }

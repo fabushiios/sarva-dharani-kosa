@@ -977,28 +977,103 @@ export default defineConfig({
         });
       },
       closeBundle() {
-        const distCorpusDir = path.join(process.cwd(), 'dist', 'corpus');
-        const cfMaxBytes = 24 * 1024 * 1024;
+        if (process.env.VITEST) return;
+        const distDir = path.join(process.cwd(), 'dist');
+
+        // 1. Prune unreferenced non-tier5 build/test-only files from dist/data/ (public/data/ stays intact on disk).
+        //    Keep:
+        //      - The 11 runtime-fetched tier1/tier23/tier4 JSON files used by universalSourceService.ts
+        //      - All tier5/*.json files (includes the 9 runtime-fetched tier5 JSON files + satisfies
+        //        tests/e2e/tier5-comprehensive/tier3-cross-feature.mjs:1306-1309; deploy scripts further
+        //        filter uploads to the exact 20 runtime files).
+        const RUNTIME_NON_TIER5_DATA_KEEP = new Set<string>([
+          'tier1/db1_fangshan.json',
+          'tier1/db3_dsbc_gretil.json',
+          'tier23/db7_cudl_hidas.json',
+          'tier23/db8_polyglotta.json',
+          'tier23/db10_all_nibs.json',
+          'tier23/db11_idp_dunhuang.json',
+          'tier23/db12_muktabodha_ochs.json',
+          'tier4/db13_jp_mikkyo_siddham.json',
+          'tier4/db14_utokyo_skt.json',
+          'tier4/db15_shingon_visiblemantra.json',
+          'tier4/db16_sanskrit_tantra_ext.json',
+        ]);
+        const distDataDir = path.join(distDir, 'data');
+        if (fs.existsSync(distDataDir)) {
+          let prunedDataCount = 0;
+          let prunedDataBytes = 0;
+          const pruneDataWalk = (dir: string) => {
+            for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, ent.name);
+              if (ent.isDirectory()) {
+                pruneDataWalk(full);
+                try {
+                  if (fs.readdirSync(full).length === 0) {
+                    fs.rmdirSync(full);
+                  }
+                } catch {
+                  // ignore rmdir error
+                }
+              } else if (ent.isFile()) {
+                const rel = path.relative(distDataDir, full).replace(/\\/g, '/');
+                const keep =
+                  RUNTIME_NON_TIER5_DATA_KEEP.has(rel) ||
+                  (rel.startsWith('tier5/') && rel.endsWith('.json'));
+                if (!keep) {
+                  try {
+                    const sz = fs.statSync(full).size;
+                    fs.unlinkSync(full);
+                    prunedDataCount += 1;
+                    prunedDataBytes += sz;
+                  } catch {
+                    // ignore unlink error
+                  }
+                }
+              }
+            }
+          };
+          try {
+            pruneDataWalk(distDataDir);
+            if (prunedDataCount > 0) {
+              console.log(
+                `[bundle-opt] Pruned ${prunedDataCount} unreferenced non-tier5 dist/data/ files (${(prunedDataBytes / 1024 / 1024).toFixed(2)} MiB saved); kept runtime tier1/23/4 + tier5/*.json.`
+              );
+            }
+          } catch {
+            // ignore prune error
+          }
+        }
+
+        // 2. Prune redundant uncompressed dist/corpus/*.json files whenever a .json.gz twin exists
+        //    (keep manifest.json uncompressed for direct inspection & legacy fallback)
+        const distCorpusDir = path.join(distDir, 'corpus');
         if (fs.existsSync(distCorpusDir)) {
+          let prunedCount = 0;
+          let prunedBytes = 0;
           for (const entry of fs.readdirSync(distCorpusDir)) {
-            if (!entry.endsWith('.json')) continue;
+            if (!entry.endsWith('.json') || entry === 'manifest.json') continue;
             const fullPath = path.join(distCorpusDir, entry);
             const gzTwin = `${fullPath}.gz`;
             try {
-              const stat = fs.statSync(fullPath);
-              if (stat.size > cfMaxBytes && fs.existsSync(gzTwin)) {
+              if (fs.existsSync(gzTwin)) {
+                const stat = fs.statSync(fullPath);
                 fs.unlinkSync(fullPath);
-                console.log(
-                  `[cloudflare-pages] Pruned oversized uncompressed shard dist/corpus/${entry} (${(stat.size / 1024 / 1024).toFixed(1)} MiB); keeping ${entry}.gz + HF CDN fallback.`
-                );
+                prunedCount += 1;
+                prunedBytes += stat.size;
               }
             } catch {
               // ignore stat/unlink error
             }
           }
+          if (prunedCount > 0) {
+            console.log(
+              `[bundle-opt] Pruned ${prunedCount} redundant uncompressed dist/corpus/*.json twins (${(prunedBytes / 1024 / 1024).toFixed(1)} MiB saved); keeping .json.gz + manifest.json.`
+            );
+          }
         }
 
-        const distDir = path.join(process.cwd(), 'dist');
+        // 3. Emit Cloudflare Pages _headers with aggressive immutable edge caching + SWR manifests
         if (fs.existsSync(distDir)) {
           const headersContent = [
             '/*',
@@ -1008,25 +1083,42 @@ export default defineConfig({
             '  Cache-Control: public, max-age=0, must-revalidate',
             '/index.html',
             '  Cache-Control: public, max-age=0, must-revalidate',
+            '/sw.js',
+            '  Cache-Control: public, max-age=0, must-revalidate',
             '/assets/*',
             '  Cache-Control: public, max-age=31536000, immutable',
             '/fonts/*',
             '  Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '/corpus/*.gz',
-            '  Cache-Control: public, max-age=86400',
+            '  Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '/corpus/*.json',
-            '  Cache-Control: public, max-age=86400',
+            '  Cache-Control: public, max-age=31536000, immutable',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/merits-buckets/*.gz',
+            '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '/corpus/manifest.json',
-            '  Cache-Control: public, max-age=300, must-revalidate',
+            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '/corpus/manifest.json.gz',
-            '  Cache-Control: public, max-age=300, must-revalidate',
+            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/merits-index-v2.json.gz',
+            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/merits-catalog-patch.json.gz',
+            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/merits-meta-v2.json.gz',
+            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/corpus/merits-stems-v2.json.gz',
+            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '/data/*',
-            '  Cache-Control: public, max-age=86400',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
             '  Access-Control-Allow-Origin: *',
             '',
           ].join('\n');
@@ -1047,6 +1139,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           const normId = id.replace(/\\/g, '/');
+          if (normId.includes('/node_modules/@breezystack/lamejs/')) {
+            return 'vendor-lamejs';
+          }
           if (normId.includes('/node_modules/')) {
             return 'vendor';
           }

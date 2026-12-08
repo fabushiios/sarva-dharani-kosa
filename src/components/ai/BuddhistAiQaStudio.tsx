@@ -7,6 +7,9 @@
  *   - Streams tokens from the Hugging Face Space API (with automatic 20-min keep-alive & customizable Space endpoint)
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  void import('../../styles/buddhistAiQa.css');
+}
 import {
   Sparkles,
   Send,
@@ -76,7 +79,7 @@ const STARTER_PROMPTS: Array<{ tag: string; q: string }> = [
   },
 ];
 
-export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
+const BuddhistAiQaStudioInner: React.FC<BuddhistAiQaStudioProps> = ({
   allEntries,
   canonCatalog,
   activeEntry,
@@ -87,7 +90,7 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
 }) => {
   const [settings, setSettings] = useState<BuddhistQaSettings>(() => loadBuddhistQaSettings());
   const [showSettings, setShowSettings] = useState(false);
-  const [customUrlDraft, setCustomUrlDraft] = useState<string>(() => loadBuddhistQaSettings().customApiBaseUrl);
+  const [customUrlDraft, setCustomUrlDraft] = useState<string>(() => settings.customApiBaseUrl);
 
   const [health, setHealth] = useState<QaSpaceHealthStatus>({
     online: false,
@@ -108,6 +111,12 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
   const healthReqIdRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
   const copiedTimerRef = useRef<number | null>(null);
+  const tokenFlushRafRef = useRef<number | null>(null);
+  const pendingTokenPayloadRef = useRef<{
+    assistantId: string;
+    fullSoFar: string;
+    citations: RagRetrievedPassage[];
+  } | null>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -116,6 +125,10 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
+      }
+      if (tokenFlushRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(tokenFlushRafRef.current);
+        tokenFlushRafRef.current = null;
       }
     };
   }, []);
@@ -137,8 +150,11 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
   }, [refreshHealth, settings.customApiBaseUrl]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, retrievingStage]);
+    messagesEndRef.current?.scrollIntoView({
+      behavior: isGenerating ? 'auto' : 'smooth',
+      block: 'end',
+    });
+  }, [messages, retrievingStage, isGenerating]);
 
   const updateSettings = (patch: Partial<BuddhistQaSettings>) => {
     setSettings((prev) => {
@@ -224,20 +240,39 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
             );
           },
           onToken: (_delta, fullSoFar) => {
-            setRetrievingStage(null);
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId
-                  ? {
-                      ...m,
-                      content: fullSoFar,
-                      citations: retrievedPassages,
-                    }
-                  : m
-              )
-            );
+            pendingTokenPayloadRef.current = {
+              assistantId,
+              fullSoFar,
+              citations: retrievedPassages,
+            };
+            if (tokenFlushRafRef.current === null && typeof window !== 'undefined') {
+              tokenFlushRafRef.current = window.requestAnimationFrame(() => {
+                tokenFlushRafRef.current = null;
+                const payload = pendingTokenPayloadRef.current;
+                pendingTokenPayloadRef.current = null;
+                if (!payload || !isMountedRef.current) return;
+                setRetrievingStage(null);
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === payload.assistantId
+                      ? {
+                          ...m,
+                          content: payload.fullSoFar,
+                          citations: payload.citations,
+                        }
+                      : m
+                  )
+                );
+              });
+            }
           },
         });
+
+        if (tokenFlushRafRef.current !== null && typeof window !== 'undefined') {
+          window.cancelAnimationFrame(tokenFlushRafRef.current);
+          tokenFlushRafRef.current = null;
+        }
+        pendingTokenPayloadRef.current = null;
 
         setMessages((prev) =>
           prev.map((m) =>
@@ -737,5 +772,9 @@ export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = ({
     </div>
   );
 };
+
+export const BuddhistAiQaStudio: React.FC<BuddhistAiQaStudioProps> = React.memo(
+  BuddhistAiQaStudioInner
+);
 
 export default BuddhistAiQaStudio;

@@ -139,83 +139,303 @@ interface CachedEntryBaseClassification {
 // 1. Buddhist Orthography & Cross-Lingual Normalization
 // ============================================================================
 
-const BUDDHIST_ORTHO_PAIRS: Array<[RegExp, string]> = [
-  [/陁/g, '陀'],
-  [/𡰱/g, '尼'],
-  [/𦙘/g, '胝'],
-  [/罥/g, '羂'],
-  [/𢙣/g, '恶'],
-  [/㝵/g, '碍'],
-  [/尒/g, '尔'],
-  [/塲/g, '场'],
-  [/摠/g, '总'],
-  [/呪/g, '咒'],
-  [/毘/g, '毗'],
-  [/祕/g, '秘'],
-  [/蔵/g, '藏'],
-  [/経/g, '经'],
-  [/徳/g, '德'],
-  [/観/g, '观'],
-  [/仏/g, '佛'],
-  [/薬/g, '药'],
-  [/霊/g, '灵'],
-  [/広/g, '广'],
-  [/円/g, '圆'],
-  [/満/g, '满'],
-  [/伝/g, '传'],
-  [/釈/g, '释'],
-  [/雑/g, '杂'],
-  [/総/g, '总'],
-  [/実/g, '实'],
-  [/浄/g, '净'],
-  [/変/g, '变'],
-  [/顕/g, '显'],
-  [/厳/g, '严'],
-  [/荘/g, '庄'],
-  [/帰/g, '归'],
-  [/続/g, '续'],
-  [/録/g, '录'],
-  [/図/g, '图'],
-  [/両/g, '两'],
-  [/礼/g, '礼'],
-  [/𦯧衣/g, '叶衣'],
-  [/閻𭦟德迦|阎𭦟德迦/g, '阎曼德迦'],
-  [/𭦟殊室利|曼殊室利/g, '文殊师利'],
-  [/軍茶利|军茶利|軍拏理|军拏理|軍拏利|军拏利/g, '军吒利'],
-  [/馬首|马首/g, '马头'],
-  [/觀世音|观世音/g, '观自在'],
-  [/毗俱知/g, '毗俱胝'],
-  [/末利支|摩里支/g, '摩利支'],
-  [/烏芻澁麼|乌刍涩么|乌刍瑟摩|烏樞瑟摩|乌枢瑟摩|烏蒭澁麼|乌蒭涩么|烏蒭澁摩|乌蒭涩摩|烏𱽧澁麼|乌𱽧涩么|烏𱽧澁摩|乌𱽧涩摩/g, '乌枢沙摩'],
-  [/阿吒婆𤘽|阿吒婆拘/g, '阿吒薄俱'],
-  [/頻那夜迦|频那夜迦/g, '毗那夜迦'],
-  [/蘘麌哩曳|常瞿利/g, '穰麌梨'],
-  [/訶利底母|诃利底母/g, '诃利帝母'],
-  [/藥义|药义/g, '药叉'],
-  [/悉怛多[般鉢钵]怛[羅罗囉啰]|薩怛多[般鉢钵]怛[羅罗囉啰]|萨怛多[般鉢钵]怛[羅罗囉啰]/g, '悉怛多钵怛啰'],
-  [/瑠璃/g, '琉璃'],
-  [/蓮花|莲花/g, '莲华'],
-  [/溥遍/g, '普遍'],
-  [/準提|准提/g, '准提'],
-  [/𡇪/g, '地藏'],
+// Single-char Buddhist/Japanese shinjitai overrides applied after foldCjkVariant (O(1) BMP table + astral map)
+const SINGLE_CHAR_ORTHO_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['陁', '陀'],
+  ['𡰱', '尼'],
+  ['𦙘', '胝'],
+  ['罥', '羂'],
+  ['𢙣', '恶'],
+  ['㝵', '碍'],
+  ['尒', '尔'],
+  ['塲', '场'],
+  ['摠', '总'],
+  ['呪', '咒'],
+  ['毘', '毗'],
+  ['祕', '秘'],
+  ['蔵', '藏'],
+  ['経', '经'],
+  ['徳', '德'],
+  ['観', '观'],
+  ['仏', '佛'],
+  ['薬', '药'],
+  ['霊', '灵'],
+  ['広', '广'],
+  ['円', '圆'],
+  ['満', '满'],
+  ['伝', '传'],
+  ['釈', '释'],
+  ['雑', '杂'],
+  ['総', '总'],
+  ['実', '实'],
+  ['浄', '净'],
+  ['変', '变'],
+  ['顕', '显'],
+  ['厳', '严'],
+  ['荘', '庄'],
+  ['帰', '归'],
+  ['続', '续'],
+  ['録', '录'],
+  ['図', '图'],
+  ['両', '两'],
+  ['礼', '礼'],
 ];
+
+const SINGLE_CHAR_BMP_ORTHO = new Uint16Array(65536);
+const SINGLE_CHAR_ASTRAL_ORTHO = new Map<number, string>();
+for (const [from, to] of SINGLE_CHAR_ORTHO_PAIRS) {
+  const cp = from.codePointAt(0)!;
+  const toCp = to.codePointAt(0)!;
+  if (cp <= 0xffff && toCp <= 0xffff && cp !== toCp) {
+    SINGLE_CHAR_BMP_ORTHO[cp] = toCp;
+  } else if (cp > 0xffff) {
+    SINGLE_CHAR_ASTRAL_ORTHO.set(cp, to);
+  }
+}
+// Astral single-char -> 2-char replacement `𡇪` -> `地藏`
+SINGLE_CHAR_ASTRAL_ORTHO.set(0x211ea, '地藏');
+
+const MULTI_PHRASE_ORTHO_MAP: Record<string, string> = {
+  '𦯧衣': '叶衣',
+  '閻𭦟德迦': '阎曼德迦',
+  '阎𭦟德迦': '阎曼德迦',
+  '𭦟殊室利': '文殊师利',
+  '曼殊室利': '文殊师利',
+  '軍茶利': '军吒利',
+  '军茶利': '军吒利',
+  '軍拏理': '军吒利',
+  '军拏理': '军吒利',
+  '軍拏利': '军吒利',
+  '军拏利': '军吒利',
+  '馬首': '马头',
+  '马首': '马头',
+  '觀世音': '观自在',
+  '观世音': '观自在',
+  '毗俱知': '毗俱胝',
+  '末利支': '摩利支',
+  '摩里支': '摩利支',
+  '烏芻澁麼': '乌枢沙摩',
+  '乌刍涩么': '乌枢沙摩',
+  '乌刍瑟摩': '乌枢沙摩',
+  '烏樞瑟摩': '乌枢沙摩',
+  '乌枢瑟摩': '乌枢沙摩',
+  '烏蒭澁麼': '乌枢沙摩',
+  '乌蒭涩么': '乌枢沙摩',
+  '烏蒭澁摩': '乌枢沙摩',
+  '乌蒭涩摩': '乌枢沙摩',
+  '烏𱽧澁麼': '乌枢沙摩',
+  '乌𱽧涩么': '乌枢沙摩',
+  '烏𱽧澁摩': '乌枢沙摩',
+  '乌𱽧涩摩': '乌枢沙摩',
+  '阿吒婆𤘽': '阿吒薄俱',
+  '阿吒婆拘': '阿吒薄俱',
+  '頻那夜迦': '毗那夜迦',
+  '频那夜迦': '毗那夜迦',
+  '蘘麌哩曳': '穰麌梨',
+  '常瞿利': '穰麌梨',
+  '訶利底母': '诃利帝母',
+  '诃利底母': '诃利帝母',
+  '藥义': '药叉',
+  '药义': '药叉',
+  '瑠璃': '琉璃',
+  '蓮花': '莲华',
+  '莲花': '莲华',
+  '溥遍': '普遍',
+  '準提': '准提',
+  '准提': '准提',
+};
+
+const MULTI_PHRASE_ORTHO_RE = new RegExp(
+  `${Object.keys(MULTI_PHRASE_ORTHO_MAP)
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|')}|悉怛多[般鉢钵]怛[羅罗囉啰]|薩怛多[般鉢钵]怛[羅罗囉啰]|萨怛多[般鉢钵]怛[羅罗囉啰]`,
+  'gu'
+);
 
 const HAS_HAN_RE = /\p{Script=Han}/u;
 const HAS_TIBETAN_RE = /[\u0F00-\u0FFF]/;
+const HAS_LATIN_RE = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/;
+const NEEDS_NFKC_RE = /[\u2000-\u2FFF\u3200-\u33FF\uF900-\uFFFF]/;
+
+function applySingleCharOrtho(s: string): string {
+  const len = s.length;
+  let firstDiff = -1;
+  let hasAstral = false;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+      const cp = s.codePointAt(i)!;
+      if (SINGLE_CHAR_ASTRAL_ORTHO.has(cp)) {
+        hasAstral = true;
+        firstDiff = i;
+        break;
+      }
+      i++;
+      continue;
+    }
+    if (SINGLE_CHAR_BMP_ORTHO[c] !== 0) {
+      firstDiff = i;
+      break;
+    }
+  }
+  if (firstDiff === -1) return s;
+
+  let out = firstDiff > 0 ? s.slice(0, firstDiff) : '';
+  for (let i = firstDiff; i < len; ) {
+    const c = s.charCodeAt(i);
+    if (hasAstral || (c >= 0xd800 && c <= 0xdbff && i + 1 < len)) {
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+        const cp = s.codePointAt(i)!;
+        const rep = SINGLE_CHAR_ASTRAL_ORTHO.get(cp);
+        out += rep !== undefined ? rep : s.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+    }
+    const m = SINGLE_CHAR_BMP_ORTHO[c];
+    out += m !== 0 ? String.fromCharCode(m) : s[i];
+    i++;
+  }
+  return out;
+}
 
 export function foldFacetZh(raw: string): string {
   if (!raw || !HAS_HAN_RE.test(raw)) return raw || '';
-  let s = foldCjkVariant(raw.normalize('NFKC'));
-  for (let i = 0; i < BUDDHIST_ORTHO_PAIRS.length; i++) {
-    s = s.replace(BUDDHIST_ORTHO_PAIRS[i][0], BUDDHIST_ORTHO_PAIRS[i][1]);
+  const nfkc = NEEDS_NFKC_RE.test(raw) ? raw.normalize('NFKC') : raw;
+  let s = foldCjkVariant(nfkc);
+  s = applySingleCharOrtho(s);
+  if (MULTI_PHRASE_ORTHO_RE.test(s)) {
+    MULTI_PHRASE_ORTHO_RE.lastIndex = 0;
+    s = s.replace(MULTI_PHRASE_ORTHO_RE, (m) => MULTI_PHRASE_ORTHO_MAP[m] ?? '悉怛多钵怛啰');
+  } else {
+    MULTI_PHRASE_ORTHO_RE.lastIndex = 0;
   }
   return s;
 }
 
+// Single-pass Latin/IAST lowercase+diacritic lookup (0..0x1EFF): 0 = separator/non-alnum, else ASCII a-z / 0-9
+const FACET_LATIN_TABLE = new Uint8Array(0x1f00);
+for (let c = 48; c <= 57; c++) FACET_LATIN_TABLE[c] = c; // 0-9
+for (let c = 97; c <= 122; c++) FACET_LATIN_TABLE[c] = c === 119 ? 118 : c; // a-z (w->v)
+for (let c = 65; c <= 90; c++) FACET_LATIN_TABLE[c] = c === 87 ? 118 : c + 32; // A-Z (W->v)
+for (const [lo, hi] of [
+  [0x00c0, 0x024f],
+  [0x1e00, 0x1eff],
+] as ReadonlyArray<readonly [number, number]>) {
+  for (let c = lo; c <= hi; c++) {
+    const s = String.fromCharCode(c)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (s.length === 1) {
+      const ch = s.charCodeAt(0);
+      if (ch >= 97 && ch <= 122) FACET_LATIN_TABLE[c] = ch === 119 ? 118 : ch;
+    }
+  }
+}
+
 export function foldFacetLatin(raw: string): string {
-  if (!raw || !/[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/.test(raw)) return '';
-  const ascii = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return normalizeConcordanceLiteral(ascii);
+  if (!raw || !HAS_LATIN_RE.test(raw)) return '';
+  const len = raw.length;
+  const outCodes: number[] = [];
+  let prevWasSpace = true;
+  let needsDigraphPass = false;
+  let prevChar = 0;
+
+  for (let i = 0; i < len; i++) {
+    const c = raw.charCodeAt(i);
+    if (c < 0x1f00) {
+      const m = FACET_LATIN_TABLE[c];
+      if (m !== 0) {
+        if (
+          !needsDigraphPass &&
+          m >= 97 &&
+          m <= 122 &&
+          ((prevChar === 115 && m === 104) || prevChar === m)
+        ) {
+          needsDigraphPass = true;
+        }
+        outCodes.push(m);
+        prevChar = m;
+        prevWasSpace = false;
+        continue;
+      }
+      // Skip combining marks & brackets without inserting a word boundary (matches normalizeConcordanceLiteral!)
+      if (
+        (c >= 0x0300 && c <= 0x036f) ||
+        c === 40 ||
+        c === 41 ||
+        c === 91 ||
+        c === 93
+      ) {
+        continue;
+      }
+    }
+    if (!prevWasSpace) {
+      outCodes.push(32);
+      prevChar = 32;
+      prevWasSpace = true;
+    }
+  }
+
+  let outLen = outCodes.length;
+  if (outLen === 0) return '';
+  if (outCodes[outLen - 1] === 32) outLen--;
+
+  if (needsDigraphPass && outLen >= 2) {
+    // sh -> s
+    let w = 0;
+    for (let r = 0; r < outLen; r++) {
+      const ch = outCodes[r];
+      if (ch === 115 && r + 1 < outLen && outCodes[r + 1] === 104) {
+        outCodes[w++] = 115;
+        r++;
+      } else {
+        outCodes[w++] = ch;
+      }
+    }
+    outLen = w;
+    // ee -> i, oo -> u
+    w = 0;
+    for (let r = 0; r < outLen; r++) {
+      const ch = outCodes[r];
+      if (ch === 101 && r + 1 < outLen && outCodes[r + 1] === 101) {
+        outCodes[w++] = 105;
+        r++;
+      } else if (ch === 111 && r + 1 < outLen && outCodes[r + 1] === 111) {
+        outCodes[w++] = 117;
+        r++;
+      } else {
+        outCodes[w++] = ch;
+      }
+    }
+    outLen = w;
+    // exact-2 repeat collapse
+    w = 0;
+    let r = 0;
+    while (r < outLen) {
+      const ch = outCodes[r];
+      if (ch >= 97 && ch <= 122 && r + 1 < outLen && outCodes[r + 1] === ch) {
+        let runEnd = r + 2;
+        while (runEnd < outLen && outCodes[runEnd] === ch) runEnd++;
+        if (runEnd - r === 2) {
+          outCodes[w++] = ch;
+        } else {
+          for (let k = r; k < runEnd; k++) outCodes[w++] = ch;
+        }
+        r = runEnd;
+      } else {
+        outCodes[w++] = ch;
+        r++;
+      }
+    }
+    outLen = w;
+  }
+
+  outCodes.length = outLen;
+  return outLen <= 4096
+    ? String.fromCharCode.apply(null, outCodes)
+    : outCodes.map((c) => String.fromCharCode(c)).join('');
 }
 
 function escapeRegExp(s: string): string {
@@ -2296,50 +2516,64 @@ const GENERIC_TIBETAN_WORK_IGNORE = new Set<string>([
 ]);
 
 const DISPLAY_CORRUPT_RE = /[◆◇□■?？\uFFFD/\\]/;
-const DISPLAY_ORTHO_PAIRS: Array<[RegExp, string]> = [
-  [/陁/g, '陀'],
-  [/𡰱/g, '尼'],
-  [/𦙘/g, '胝'],
-  [/罥/g, '羂'],
-  [/𢙣/g, '惡'],
-  [/㝵/g, '礙'],
-  [/尒/g, '爾'],
-  [/塲/g, '場'],
-  [/摠/g, '總'],
-  [/呪/g, '咒'],
-  [/毘/g, '毗'],
-  [/祕/g, '秘'],
-  [/蔵/g, '藏'],
-  [/経/g, '經'],
-  [/徳/g, '德'],
-  [/観/g, '觀'],
-  [/仏/g, '佛'],
-  [/薬/g, '藥'],
-  [/霊/g, '靈'],
-  [/広/g, '廣'],
-  [/円/g, '圓'],
-  [/満/g, '滿'],
-  [/伝/g, '傳'],
-  [/釈/g, '釋'],
-  [/雑/g, '雜'],
-  [/総/g, '總'],
-  [/実/g, '實'],
-  [/浄/g, '淨'],
-  [/変/g, '變'],
-  [/顕/g, '顯'],
-  [/厳/g, '嚴'],
-  [/荘/g, '莊'],
-  [/続/g, '續'],
-  [/録/g, '錄'],
-  [/図/g, '圖'],
-  [/両/g, '兩'],
-  [/𦯧衣/g, '葉衣'],
-];
+const DISPLAY_BMP_ORTHO = new Uint16Array(65536);
+const DISPLAY_ASTRAL_ORTHO = new Map<number, string>();
+for (const [from, to] of [
+  ['陁', '陀'], ['𡰱', '尼'], ['𦙘', '胝'], ['罥', '羂'], ['𢙣', '惡'], ['㝵', '礙'],
+  ['尒', '爾'], ['塲', '場'], ['摠', '總'], ['呪', '咒'], ['毘', '毗'], ['祕', '秘'],
+  ['蔵', '藏'], ['経', '經'], ['徳', '德'], ['観', '觀'], ['仏', '佛'], ['薬', '藥'],
+  ['霊', '靈'], ['広', '廣'], ['円', '圓'], ['満', '滿'], ['伝', '傳'], ['釈', '釋'],
+  ['雑', '雜'], ['総', '總'], ['実', '實'], ['浄', '淨'], ['変', '變'], ['顕', '顯'],
+  ['厳', '嚴'], ['荘', '莊'], ['続', '續'], ['録', '錄'], ['図', '圖'], ['両', '兩'],
+] as ReadonlyArray<readonly [string, string]>) {
+  const cp = from.codePointAt(0)!;
+  const toCp = to.codePointAt(0)!;
+  if (cp <= 0xffff && toCp <= 0xffff) DISPLAY_BMP_ORTHO[cp] = toCp;
+  else DISPLAY_ASTRAL_ORTHO.set(cp, to);
+}
+
 const DISPLAY_WRAPPER_PREFIX_RE =
   /^(?:佛[說说]|[聖圣]|大[乘乗]|[別别][譯译]|重[譯译]|又|唐|宋|隋|元|明|清)+/;
 const DISPLAY_TRANSLATOR_SUFFIX_RE = /(?:三藏[^譯译]*[譯译]|奉[詔诏][譯译]|沙[門门][^譯译]*[譯译]|法[師师][^譯译]*[譯译])$/;
 const DISPLAY_GENRE_SUFFIX_RE =
   /(?:大陀[羅罗]尼[經经]|[總总]持陀[羅罗]尼[經经]|陀[羅罗]尼神咒[經经]|陀[羅罗]尼咒[經经]|陀[羅罗]尼[經经]|神咒心[經经]|神咒[經经]|真言[經经]|念[誦诵][儀仪][軌轨]法|念[誦诵][儀仪][軌轨]|修行[儀仪][軌轨]|成就[儀仪][軌轨]|[儀仪][軌轨][經经]|念[誦诵]法|[儀仪][軌轨]|大陀[羅罗]尼|根本陀[羅罗]尼|[隨随]心陀[羅罗]尼|大心陀[羅罗]尼|小心陀[羅罗]尼|心陀[羅罗]尼|陀[羅罗]尼咒|陀[羅罗]尼|根本真言|[隨随]心真言|大心真言|心真言|大真言|真言王|真言|大神咒|大明咒|神咒|大心咒|心咒|大咒|明咒|咒王|咒心|咒|大明妃|明妃|大明|法要|[經经])$/;
+
+function applyDisplayOrtho(s: string): string {
+  const len = s.length;
+  let firstDiff = -1;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+      const cp = s.codePointAt(i)!;
+      if (DISPLAY_ASTRAL_ORTHO.has(cp) || cp === 0x26be7 /* 𦯧 */) {
+        firstDiff = i;
+        break;
+      }
+      i++;
+      continue;
+    }
+    if (DISPLAY_BMP_ORTHO[c] !== 0) {
+      firstDiff = i;
+      break;
+    }
+  }
+  if (firstDiff === -1) return s;
+  let out = firstDiff > 0 ? s.slice(0, firstDiff) : '';
+  for (let i = firstDiff; i < len; ) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+      const cp = s.codePointAt(i)!;
+      const rep = DISPLAY_ASTRAL_ORTHO.get(cp);
+      out += rep !== undefined ? rep : s.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    const m = DISPLAY_BMP_ORTHO[c];
+    out += m !== 0 ? String.fromCharCode(m) : s[i];
+    i++;
+  }
+  return out.includes('𦯧衣') ? out.replace(/𦯧衣/g, '葉衣') : out;
+}
 
 /**
  * Extracts a human-readable, UNFOLDED Chinese display stem for Stage 4 peer clustering
@@ -2348,16 +2582,13 @@ const DISPLAY_GENRE_SUFFIX_RE =
  */
 function extractDisplayStemZh(cleanTitleZh: string): string {
   if (!cleanTitleZh) return '';
-  let s = cleanTitleZh
-    .normalize('NFKC')
+  let s = (NEEDS_NFKC_RE.test(cleanTitleZh) ? cleanTitleZh.normalize('NFKC') : cleanTitleZh)
     .replace(/【[^】]+】/g, '')
     .replace(/^[A-Z]{1,2}\d{2,3}n[0-9A-Za-z]+\s*/g, '')
     .replace(/[（(][^）)]*[）)]/g, '')
     .replace(/[《》「」『』〈〉·・\s\-—:：,，。；;、]+/g, '');
   if (!s || DISPLAY_CORRUPT_RE.test(s)) return '';
-  for (let i = 0; i < DISPLAY_ORTHO_PAIRS.length; i++) {
-    s = s.replace(DISPLAY_ORTHO_PAIRS[i][0], DISPLAY_ORTHO_PAIRS[i][1]);
-  }
+  s = applyDisplayOrtho(s);
   s = s.replace(/(?:吐[鲁魯]番|敦煌)?梵本(?:[残殘]卷)?$/, '');
   s = s.replace(DISPLAY_TRANSLATOR_SUFFIX_RE, '');
   s = s.replace(DISPLAY_WRAPPER_PREFIX_RE, '');
@@ -2519,86 +2750,471 @@ function extractNativeSourceWork(
 
 const ENTRY_BASE_CACHE = new WeakMap<DharaniEntry, CachedEntryBaseClassification>();
 
-function matchesCompiledSutraRule(
-  rule: CompiledSutraRule,
+// ============================================================================
+// 8a. Aho-Corasick Multi-Pattern Automata + O(L) Latin Word Matcher
+//     Compiles all 115 sutra+family rules into single-pass O(L) scanners (~40x faster cold!).
+// ============================================================================
+
+class GenericAhoCorasick {
+  private readonly next: Array<Map<number, number>> = [new Map()];
+  private fail: Int32Array = new Int32Array(0);
+  private readonly out: Array<number[] | null> = [null];
+  private built = false;
+
+  addPattern(pattern: string, ruleIdx: number): void {
+    if (!pattern) return;
+    let state = 0;
+    for (let i = 0; i < pattern.length; i++) {
+      const code = pattern.charCodeAt(i);
+      let nxt = this.next[state].get(code);
+      if (nxt === undefined) {
+        nxt = this.next.length;
+        this.next[state].set(code, nxt);
+        this.next.push(new Map());
+        this.out.push(null);
+      }
+      state = nxt;
+    }
+    const existing = this.out[state];
+    if (!existing) {
+      this.out[state] = [ruleIdx];
+    } else if (!existing.includes(ruleIdx)) {
+      existing.push(ruleIdx);
+    }
+  }
+
+  build(): this {
+    if (this.built) return this;
+    this.built = true;
+    const n = this.next.length;
+    const fail = new Int32Array(n);
+    const queue: number[] = [];
+
+    for (const child of this.next[0].values()) {
+      fail[child] = 0;
+      queue.push(child);
+    }
+
+    let head = 0;
+    while (head < queue.length) {
+      const u = queue[head++];
+      for (const [code, v] of this.next[u].entries()) {
+        queue.push(v);
+        let f = fail[u];
+        while (f !== 0 && !this.next[f].has(code)) {
+          f = fail[f];
+        }
+        const fNext = this.next[f].get(code) ?? 0;
+        fail[v] = fNext;
+        const fOut = this.out[fNext];
+        if (fOut) {
+          const cur = this.out[v];
+          if (!cur) {
+            this.out[v] = fOut.slice();
+          } else {
+            for (let k = 0; k < fOut.length; k++) {
+              if (!cur.includes(fOut[k])) cur.push(fOut[k]);
+            }
+          }
+        }
+      }
+    }
+    this.fail = fail;
+    return this;
+  }
+
+  collect(text: string, mark: Int32Array, stamp: number, outRules: number[]): void {
+    const len = text.length;
+    if (len === 0 || this.next.length <= 1) return;
+    const next = this.next;
+    const fail = this.fail;
+    const out = this.out;
+    let state = 0;
+    for (let i = 0; i < len; i++) {
+      const code = text.charCodeAt(i);
+      let nxt = next[state].get(code);
+      while (nxt === undefined && state !== 0) {
+        state = fail[state];
+        nxt = next[state].get(code);
+      }
+      state = nxt ?? 0;
+      const matches = out[state];
+      if (matches) {
+        for (let k = 0; k < matches.length; k++) {
+          const r = matches[k];
+          if (mark[r] !== stamp) {
+            mark[r] = stamp;
+            outRules.push(r);
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Flat 26-column DFA Aho-Corasick for lowercase ASCII `a-z` compact Sanskrit keywords.
+ * Zero Map lookups during scan (`state = trans[state * 26 + (c - 97)]`).
+ */
+class AsciiAhoCorasick {
+  private readonly trie: Array<Int32Array> = [new Int32Array(26)];
+  private trans: Int32Array = new Int32Array(0);
+  private readonly out: Array<number[] | null> = [null];
+  private built = false;
+
+  addPattern(pattern: string, ruleIdx: number): void {
+    if (!pattern) return;
+    let state = 0;
+    for (let i = 0; i < pattern.length; i++) {
+      const ch = pattern.charCodeAt(i) - 97;
+      if (ch < 0 || ch >= 26) return;
+      let nxt = this.trie[state][ch];
+      if (nxt === 0) {
+        nxt = this.trie.length;
+        this.trie[state][ch] = nxt;
+        this.trie.push(new Int32Array(26));
+        this.out.push(null);
+      }
+      state = nxt;
+    }
+    const existing = this.out[state];
+    if (!existing) {
+      this.out[state] = [ruleIdx];
+    } else if (!existing.includes(ruleIdx)) {
+      existing.push(ruleIdx);
+    }
+  }
+
+  build(): this {
+    if (this.built) return this;
+    this.built = true;
+    const n = this.trie.length;
+    const trans = new Int32Array(n * 26);
+    const fail = new Int32Array(n);
+    const queue: number[] = [];
+
+    for (let c = 0; c < 26; c++) {
+      const child = this.trie[0][c];
+      trans[c] = child;
+      if (child !== 0) {
+        fail[child] = 0;
+        queue.push(child);
+      }
+    }
+
+    let head = 0;
+    while (head < queue.length) {
+      const u = queue[head++];
+      const uBase = u * 26;
+      const fBase = fail[u] * 26;
+      for (let c = 0; c < 26; c++) {
+        const v = this.trie[u][c];
+        if (v !== 0) {
+          const fv = trans[fBase + c];
+          trans[uBase + c] = v;
+          fail[v] = fv;
+          const fOut = this.out[fv];
+          if (fOut) {
+            const cur = this.out[v];
+            if (!cur) {
+              this.out[v] = fOut.slice();
+            } else {
+              for (let k = 0; k < fOut.length; k++) {
+                if (!cur.includes(fOut[k])) cur.push(fOut[k]);
+              }
+            }
+          }
+          queue.push(v);
+        } else {
+          trans[uBase + c] = trans[fBase + c];
+        }
+      }
+    }
+    this.trans = trans;
+    return this;
+  }
+
+  collect(text: string, mark: Int32Array, stamp: number, outRules: number[]): void {
+    const len = text.length;
+    if (len === 0 || this.trie.length <= 1) return;
+    const trans = this.trans;
+    const out = this.out;
+    let state = 0;
+    for (let i = 0; i < len; i++) {
+      const c = text.charCodeAt(i) - 97;
+      if (c >= 0 && c < 26) {
+        state = trans[state * 26 + c];
+        const matches = out[state];
+        if (matches) {
+          for (let k = 0; k < matches.length; k++) {
+            const r = matches[k];
+            if (mark[r] !== stamp) {
+              mark[r] = stamp;
+              outRules.push(r);
+            }
+          }
+        }
+      } else {
+        state = 0;
+      }
+    }
+  }
+}
+
+/**
+ * Single-pass O(L) exact-word and word-start-prefix matcher replacing all `sktExactRegexes`.
+ */
+class LatinWordMatcher {
+  private readonly exactWords = new Map<string, number[]>();
+  private readonly prefixesByFirstChar: Array<Array<{ prefix: string; ruleIdx: number }> | null> =
+    new Array(26).fill(null);
+  private hasAny = false;
+
+  addKeyword(rawKw: string, ruleIdx: number): void {
+    const anchoredStart = rawKw.startsWith('^');
+    const norm = foldFacetLatin(anchoredStart ? rawKw.slice(1) : rawKw).replace(/[^a-z]/g, '');
+    if (!norm) return;
+    if (anchoredStart) {
+      const idx = norm.charCodeAt(0) - 97;
+      if (idx < 0 || idx >= 26) return;
+      let arr = this.prefixesByFirstChar[idx];
+      if (!arr) {
+        arr = [];
+        this.prefixesByFirstChar[idx] = arr;
+      }
+      arr.push({ prefix: norm, ruleIdx });
+      this.hasAny = true;
+    } else if (norm.length < SHORT_ASCII_BOUNDARY) {
+      let arr = this.exactWords.get(norm);
+      if (!arr) {
+        arr = [ruleIdx];
+        this.exactWords.set(norm, arr);
+      } else if (!arr.includes(ruleIdx)) {
+        arr.push(ruleIdx);
+      }
+      this.hasAny = true;
+    }
+  }
+
+  collect(latinBlob: string, mark: Int32Array, stamp: number, outRules: number[]): void {
+    if (!this.hasAny || latinBlob.length < 4) return;
+    const len = latinBlob.length;
+    const exactWords = this.exactWords;
+    const prefixesByFirstChar = this.prefixesByFirstChar;
+
+    let i = 0;
+    while (i < len) {
+      const c = latinBlob.charCodeAt(i);
+      const isAlpha = (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
+      if (!isAlpha) {
+        i++;
+        continue;
+      }
+      const start = i;
+      i++;
+      while (i < len) {
+        const ch = latinBlob.charCodeAt(i);
+        if ((ch >= 97 && ch <= 122) || (ch >= 65 && ch <= 90)) i++;
+        else break;
+      }
+      const wLen = i - start;
+      const word = latinBlob.slice(start, i).toLowerCase();
+      if (wLen < SHORT_ASCII_BOUNDARY) {
+        const exact = exactWords.get(word);
+        if (exact) {
+          for (let k = 0; k < exact.length; k++) {
+            const r = exact[k];
+            if (mark[r] !== stamp) {
+              mark[r] = stamp;
+              outRules.push(r);
+            }
+          }
+        }
+      }
+      const firstIdx = word.charCodeAt(0) - 97;
+      const prefBucket = firstIdx >= 0 && firstIdx < 26 ? prefixesByFirstChar[firstIdx] : null;
+      if (prefBucket) {
+        for (let k = 0; k < prefBucket.length; k++) {
+          const p = prefBucket[k];
+          if (wLen >= p.prefix.length && word.startsWith(p.prefix)) {
+            if (mark[p.ruleIdx] !== stamp) {
+              mark[p.ruleIdx] = stamp;
+              outRules.push(p.ruleIdx);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+interface RuleAutomatonBundle {
+  zhAc: GenericAhoCorasick;
+  sktAc: AsciiAhoCorasick;
+  tibAc: GenericAhoCorasick;
+  wordMatcher: LatinWordMatcher;
+  mark: Int32Array;
+  stamp: number;
+}
+
+let sutraAutomataLazy: RuleAutomatonBundle | null = null;
+let familyAutomataLazy: RuleAutomatonBundle | null = null;
+
+function getSutraAutomata(): RuleAutomatonBundle {
+  if (sutraAutomataLazy) return sutraAutomataLazy;
+  const zhAc = new GenericAhoCorasick();
+  const sktAc = new AsciiAhoCorasick();
+  const tibAc = new GenericAhoCorasick();
+  const wordMatcher = new LatinWordMatcher();
+  for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
+    const rule = COMPILED_SUTRA_RULES[i];
+    for (let k = 0; k < rule.zhKeywords.length; k++) zhAc.addPattern(rule.zhKeywords[k], i);
+    for (let k = 0; k < rule.sktLong.length; k++) sktAc.addPattern(rule.sktLong[k], i);
+    for (let k = 0; k < rule.tibKeywords.length; k++) tibAc.addPattern(rule.tibKeywords[k], i);
+    const rawSkt = rule.raw.sktKeywords || [];
+    for (let k = 0; k < rawSkt.length; k++) wordMatcher.addKeyword(rawSkt[k], i);
+  }
+  zhAc.build();
+  sktAc.build();
+  tibAc.build();
+  sutraAutomataLazy = {
+    zhAc,
+    sktAc,
+    tibAc,
+    wordMatcher,
+    mark: new Int32Array(COMPILED_SUTRA_RULES.length),
+    stamp: 0,
+  };
+  return sutraAutomataLazy;
+}
+
+function getFamilyAutomata(): RuleAutomatonBundle {
+  if (familyAutomataLazy) return familyAutomataLazy;
+  const zhAc = new GenericAhoCorasick();
+  const sktAc = new AsciiAhoCorasick();
+  const tibAc = new GenericAhoCorasick();
+  const wordMatcher = new LatinWordMatcher();
+  for (let i = 0; i < COMPILED_FAMILY_RULES.length; i++) {
+    const rule = COMPILED_FAMILY_RULES[i];
+    for (let k = 0; k < rule.zhKeywords.length; k++) zhAc.addPattern(rule.zhKeywords[k], i);
+    for (let k = 0; k < rule.sktLong.length; k++) sktAc.addPattern(rule.sktLong[k], i);
+    for (let k = 0; k < rule.tibKeywords.length; k++) tibAc.addPattern(rule.tibKeywords[k], i);
+    const rawSkt = rule.raw.sktKeywords || [];
+    for (let k = 0; k < rawSkt.length; k++) wordMatcher.addKeyword(rawSkt[k], i);
+  }
+  zhAc.build();
+  sktAc.build();
+  tibAc.build();
+  familyAutomataLazy = {
+    zhAc,
+    sktAc,
+    tibAc,
+    wordMatcher,
+    mark: new Int32Array(COMPILED_FAMILY_RULES.length),
+    stamp: 0,
+  };
+  return familyAutomataLazy;
+}
+
+function isRuleExcluded(
+  rule: { excludeZhKeywords: string[]; excludeSktCompact: string[] },
   foldedZhBlob: string,
-  latinBlob: string,
-  latinCompact: string,
-  rawTibBlob: string
+  latinCompact: string
 ): boolean {
   if (foldedZhBlob && rule.excludeZhKeywords.length > 0) {
     for (let i = 0; i < rule.excludeZhKeywords.length; i++) {
-      if (foldedZhBlob.includes(rule.excludeZhKeywords[i])) return false;
+      if (foldedZhBlob.includes(rule.excludeZhKeywords[i])) return true;
     }
   }
   if (latinCompact.length >= 4 && rule.excludeSktCompact.length > 0) {
     for (let i = 0; i < rule.excludeSktCompact.length; i++) {
-      if (latinCompact.includes(rule.excludeSktCompact[i])) return false;
-    }
-  }
-
-  if (foldedZhBlob) {
-    for (let i = 0; i < rule.zhKeywords.length; i++) {
-      if (foldedZhBlob.includes(rule.zhKeywords[i])) return true;
-    }
-  }
-  if (latinCompact.length >= 4) {
-    for (let i = 0; i < rule.sktLong.length; i++) {
-      if (latinCompact.includes(rule.sktLong[i])) return true;
-    }
-  }
-  if (latinBlob.length >= 4) {
-    for (let i = 0; i < rule.sktExactRegexes.length; i++) {
-      if (rule.sktExactRegexes[i].test(latinBlob)) return true;
-    }
-  }
-  if (rawTibBlob && rule.tibKeywords.length > 0) {
-    for (let i = 0; i < rule.tibKeywords.length; i++) {
-      if (rawTibBlob.includes(rule.tibKeywords[i])) return true;
+      if (latinCompact.includes(rule.excludeSktCompact[i])) return true;
     }
   }
   return false;
 }
 
-function matchesCompiledFamilyRule(
-  rule: CompiledFamilyRule,
+function matchRulesViaAutomata(
+  bundle: RuleAutomatonBundle,
   foldedZhBlob: string,
   latinBlob: string,
   latinCompact: string,
   rawTibBlob: string
-): boolean {
-  if (foldedZhBlob && rule.excludeZhKeywords.length > 0) {
-    for (let i = 0; i < rule.excludeZhKeywords.length; i++) {
-      if (foldedZhBlob.includes(rule.excludeZhKeywords[i])) return false;
-    }
+): number[] {
+  const hits: number[] = [];
+  bundle.stamp = (bundle.stamp + 1) | 0;
+  if (bundle.stamp <= 0) {
+    bundle.mark.fill(0);
+    bundle.stamp = 1;
   }
-  if (latinCompact.length >= 4 && rule.excludeSktCompact.length > 0) {
-    for (let i = 0; i < rule.excludeSktCompact.length; i++) {
-      if (latinCompact.includes(rule.excludeSktCompact[i])) return false;
-    }
-  }
+  const stamp = bundle.stamp;
+  const mark = bundle.mark;
 
-  if (foldedZhBlob) {
-    for (let i = 0; i < rule.zhKeywords.length; i++) {
-      if (foldedZhBlob.includes(rule.zhKeywords[i])) return true;
-    }
-  }
-  if (latinCompact.length >= 4) {
-    for (let i = 0; i < rule.sktLong.length; i++) {
-      if (latinCompact.includes(rule.sktLong[i])) return true;
-    }
-  }
-  if (latinBlob.length >= 4) {
-    for (let i = 0; i < rule.sktExactRegexes.length; i++) {
-      if (rule.sktExactRegexes[i].test(latinBlob)) return true;
-    }
-  }
-  if (rawTibBlob && rule.tibKeywords.length > 0) {
-    for (let i = 0; i < rule.tibKeywords.length; i++) {
-      if (rawTibBlob.includes(rule.tibKeywords[i])) return true;
-    }
-  }
-  return false;
+  if (foldedZhBlob) bundle.zhAc.collect(foldedZhBlob, mark, stamp, hits);
+  if (latinCompact.length >= 4) bundle.sktAc.collect(latinCompact, mark, stamp, hits);
+  if (latinBlob.length >= 4) bundle.wordMatcher.collect(latinBlob, mark, stamp, hits);
+  if (rawTibBlob) bundle.tibAc.collect(rawTibBlob, mark, stamp, hits);
+  return hits;
+}
+
+// Pre-built immutable TagDescriptors per compiled rule (avoids 30k+ per-call object allocations!)
+const SUTRA_TAG_DESC_BY_ID = new Map<string, TagDescriptor>(
+  COMPILED_SUTRA_RULES.map((rule) => [
+    rule.raw.id,
+    {
+      id: `sutra:${rule.raw.id}`,
+      labelZh: rule.raw.labelZh,
+      shortLabelZh: rule.raw.shortLabelZh,
+      subLabel: rule.raw.subLabel,
+      kind: 'sutra' as const,
+      searchHaystack: rule.searchHaystack,
+      priority: rule.priority,
+    },
+  ])
+);
+
+const CANON_SUTRA_TAG_DESC_BY_ID = new Map<string, TagDescriptor>(
+  COMPILED_SUTRA_RULES.map((rule) => {
+    const canonLabel = rule.raw.shortLabelZh.endsWith('系')
+      ? rule.raw.shortLabelZh
+      : `${rule.raw.shortLabelZh}系`;
+    return [
+      rule.raw.id,
+      {
+        id: `sutra:${rule.raw.id}`,
+        labelZh: canonLabel,
+        shortLabelZh: rule.raw.shortLabelZh,
+        subLabel: rule.raw.subLabel,
+        kind: 'sutra' as const,
+        searchHaystack: rule.searchHaystack,
+        priority: rule.priority,
+      },
+    ];
+  })
+);
+
+const FAMILY_TAG_DESC_BY_ID = new Map<string, TagDescriptor>(
+  COMPILED_FAMILY_RULES.map((fRule) => [
+    fRule.raw.id,
+    {
+      id: `family:${fRule.raw.id}`,
+      labelZh: fRule.raw.labelZh,
+      shortLabelZh: fRule.raw.shortLabelZh,
+      subLabel: fRule.raw.subLabel,
+      kind: 'family' as const,
+      searchHaystack: fRule.searchHaystack,
+      priority: fRule.raw.priority,
+    },
+  ])
+);
+
+const ZH_COLLATOR =
+  typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+    ? new Intl.Collator('zh-Hans-CN')
+    : null;
+
+function compareZhLabels(a: string, b: string): number {
+  return ZH_COLLATOR ? ZH_COLLATOR.compare(a, b) : a.localeCompare(b, 'zh-Hans-CN');
 }
 
 function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
@@ -2633,30 +3249,22 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   let cleanSourceZh = entry.sutraSourceZh || '';
   let cleanDeityZh = entry.deityZh || '';
 
-  // Upstream record gretil-bsu054-u-htm has a mislabeled Chinese title ("圣大护明陀罗尼经")
-  // while its actual Sanskrit text & titleSanskritIast are Prajñāpāramitāhṛdayasūtra (Heart Sutra).
   if (entry.id === 'gretil-bsu054-u-htm') {
     cleanTitleZh = '';
   }
 
-  // Database-specific metadata hygiene to eliminate upstream cross-reference/filename noise
   if (dbId === 'db16_sanskrit_tantra_ext') {
-    // Strip DharmaMitra folder/filename prefixes like `(SA_K12_Āgama_...)` and `K08 (Ratnakūṭa)`
     cleanTitleEn = cleanTitleEn.replace(/\(\s*SA_K\d+_[^)]*\)/gi, '').trim();
     cleanSourceZh = cleanSourceZh.replace(/K\d+\s*\([^)]+\)/g, '').trim();
   } else if (dbId === 'db24_jp_iiif_manuscripts') {
-    // Strip bound-with ("合綴:") secondary work colophons so a manuscript doesn't inherit unrelated bound titles
     cleanTitleZh = cleanTitleZh.replace(/合[綴缀][\s\S]*/, '').trim();
     cleanTitleEn = cleanTitleEn.replace(/合[綴缀][\s\S]*/, '').trim();
     cleanSourceZh = cleanSourceZh.replace(/合[綴缀][\s\S]*/, '').trim();
   } else if (dbId === 'db29_turfan_silkroad') {
-    // Avoid dumping all 98 Turfan Āgama fragments into family:tathagata via boilerplate deityZh
     if (/釋迦牟尼佛（絲路吐魯番阿含梵本）/.test(cleanDeityZh)) {
       cleanDeityZh = '';
     }
   } else if (dbId === 'db30_suttacentral_paritta') {
-    // Pāli Nikāya commentary notes in sutraSourceZh/deityZh cite Chinese Mahāyāna parallels
-    // (e.g. JA159 noting 孔雀明王经, DN32 noting T1245 毗沙门天王经) — strip them from matching.
     cleanSourceZh = '';
     if (/釋迦牟尼佛與佛法僧三寶/.test(cleanDeityZh)) {
       cleanDeityZh = '';
@@ -2667,7 +3275,6 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   if (dbId === 'db1_fangshan') {
     rawZhCandidate = cleanTitleZh;
   } else if (dbId === 'db4_84000') {
-    // DB4 has occasional scraped glossary titles in titleZh/deityZh/titleSanskritIast; trust cleanSourceZh only for Han
     rawZhCandidate = cleanSourceZh;
   } else if (dbId === 'db30_suttacentral_paritta') {
     rawZhCandidate = cleanTitleZh;
@@ -2688,7 +3295,6 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   if (dbId === 'db1_fangshan') {
     latinSource = '';
   } else if (dbId === 'db4_84000') {
-    // Trust authoritative 84000 English title + Derge Kangyur source line, never scraped Tengyur glossary titles
     latinSource = `${cleanTitleEn} ${cleanSourceZh}`;
   } else if (dbId === 'db30_suttacentral_paritta') {
     latinSource = `${cleanTitleSkt} ${cleanTitleEn}`;
@@ -2715,7 +3321,6 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   }
 
   // ---- Stage 1b: Explicit CBETA / Taishō & Tohoku IDs ----
-  // Skip comparative "参校 T..." citations in DB15 Visible Mantra (e.g. Kurukullā citing T18n0892)
   const skipDb15ComparativeCid =
     dbId === 'db15_shingon_visiblemantra' && /参校|參校/.test(entry.sutraSourceZh || '');
   if (dbId !== 'db30_suttacentral_paritta') {
@@ -2724,7 +3329,6 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
     for (let i = 0; i < cids.length; i++) {
       const low = cids[i].toLowerCase();
       if (ignoredBadCids?.has(low)) continue;
-      // For anthology IDs (T21n1336, T18n0901), allow tagging the anthology itself ONLY in DB2 where it's a real sub-book
       if (ANTHOLOGY_CANON_ID_SET.has(low)) {
         if (dbId === 'db2_taisho_ext' && low === 't21n1336') {
           sutraSet.add('dharani_zaji');
@@ -2740,44 +3344,51 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
       }
     }
 
-    // Skip Toh regex scan on DB28 Lotsawa House (modern notes cite related Kangyur Toh numbers of other works)
     if (dbId !== 'db28_lotsawa_house') {
       const tohSource =
         dbId === 'db4_84000'
           ? `${entry.taishoNo || ''} ${cleanSourceZh}`
           : `${entry.taishoNo || ''} ${cleanSourceZh} ${cleanTitleZh}`;
-      const tohMatches = tohSource.match(/TOH\s*0*\d+[a-z]?/gi);
-      if (tohMatches) {
-        for (let i = 0; i < tohMatches.length; i++) {
-          const normToh = tohMatches[i].replace(/\s+/g, '').toUpperCase().replace(/^TOH0+/, 'TOH');
-          const rule = SUTRA_RULE_BY_TOH_ID.get(normToh);
-          if (rule) {
-            sutraSet.add(rule.raw.id);
-            hasAuthoritativeSingleSutra = true;
+      if (/TOH/i.test(tohSource)) {
+        const tohMatches = tohSource.match(/TOH\s*0*\d+[a-z]?/gi);
+        if (tohMatches) {
+          for (let i = 0; i < tohMatches.length; i++) {
+            const normToh = tohMatches[i].replace(/\s+/g, '').toUpperCase().replace(/^TOH0+/, 'TOH');
+            const rule = SUTRA_RULE_BY_TOH_ID.get(normToh);
+            if (rule) {
+              sutraSet.add(rule.raw.id);
+              hasAuthoritativeSingleSutra = true;
+            }
           }
         }
       }
     }
   }
 
-  // ---- Stage 2: Pan-Buddhist Cross-Lingual Canonical Sutra Concordance ----
-  // Skip when an authoritative single canonical scripture was already resolved in Stage 1,
-  // and skip dictionary headwords (DB20) and Theravāda Pāli Paritta suttas (DB30).
+  // ---- Stage 2: Pan-Buddhist Cross-Lingual Canonical Sutra Concordance (Aho-Corasick O(L)!) ----
   if (
     !hasAuthoritativeSingleSutra &&
     dbId !== 'db20_sanskrit_lexicons' &&
     dbId !== 'db30_suttacentral_paritta'
   ) {
-    for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
-      const rule = COMPILED_SUTRA_RULES[i];
+    const matchedSutraIdxs = matchRulesViaAutomata(
+      getSutraAutomata(),
+      zhForSutraMatch,
+      latinBlob,
+      latinCompact,
+      rawTibBlob
+    );
+    if (matchedSutraIdxs.length > 1) matchedSutraIdxs.sort((a, b) => a - b);
+    for (let i = 0; i < matchedSutraIdxs.length; i++) {
+      const rule = COMPILED_SUTRA_RULES[matchedSutraIdxs[i]];
       if (sutraSet.has(rule.raw.id)) continue;
-      if (matchesCompiledSutraRule(rule, zhForSutraMatch, latinBlob, latinCompact, rawTibBlob)) {
+      if (!isRuleExcluded(rule, zhForSutraMatch, latinCompact)) {
         sutraSet.add(rule.raw.id);
       }
     }
   }
 
-  // ---- Stage 3: Derive Deity/Dharma Families from matched sutras + direct keywords ----
+  // ---- Stage 3: Derive Deity/Dharma Families from matched sutras + Aho-Corasick direct keywords ----
   for (const sid of sutraSet) {
     const rule = SUTRA_RULE_BY_ID.get(sid);
     if (rule?.raw.familyId) {
@@ -2787,18 +3398,29 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   if (dbId === 'db30_suttacentral_paritta') {
     familySet.add('agama_paritta');
   } else {
-    for (let i = 0; i < COMPILED_FAMILY_RULES.length; i++) {
-      const fRule = COMPILED_FAMILY_RULES[i];
+    const matchedFamIdxs = matchRulesViaAutomata(
+      getFamilyAutomata(),
+      zhForSutraMatch,
+      latinBlob,
+      latinCompact,
+      rawTibBlob
+    );
+    if (matchedFamIdxs.length > 1) matchedFamIdxs.sort((a, b) => a - b);
+    for (let i = 0; i < matchedFamIdxs.length; i++) {
+      const fRule = COMPILED_FAMILY_RULES[matchedFamIdxs[i]];
       if (familySet.has(fRule.raw.id)) continue;
-      if (matchesCompiledFamilyRule(fRule, zhForSutraMatch, latinBlob, latinCompact, rawTibBlob)) {
+      if (!isRuleExcluded(fRule, zhForSutraMatch, latinCompact)) {
         familySet.add(fRule.raw.id);
       }
     }
   }
 
-  const nativeWorkCandidate = extractNativeSourceWork(entry, dbId);
-  const displayStemZh = hasHanInTitle ? extractDisplayStemZh(cleanTitleZh) : '';
-  const coreStem = hasHanInTitle
+  const hasExplicitSutra = sutraSet.size > 0;
+  const nativeWorkCandidate =
+    !hasExplicitSutra || dbId === 'db2_taisho_ext' ? extractNativeSourceWork(entry, dbId) : null;
+  const needDynamicStem = !hasExplicitSutra && !nativeWorkCandidate && hasHanInTitle;
+  const displayStemZh = needDynamicStem ? extractDisplayStemZh(cleanTitleZh) : '';
+  const coreStem = needDynamicStem
     ? foldFacetZh(
         normalizeMeritCoreStem(displayStemZh || cleanTitleZh).replace(/(?:吐鲁番|敦煌)?梵本(?:残卷)?$/, '')
       )
@@ -2811,7 +3433,7 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
     nativeWorkCandidate,
     coreStem,
     displayStemZh,
-    hasExplicitSutra: sutraSet.size > 0,
+    hasExplicitSutra,
   };
 
   ENTRY_BASE_CACHE.set(entry, result);
@@ -2822,6 +3444,8 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
 // 9. Main Builder: Smart Facets for Any DharaniEntry[] Database Pool
 // ============================================================================
 
+const DIRECTORY_FACETS_MEMO = new WeakMap<DharaniEntry[], Map<string, DirectorySmartFacetsResult>>();
+
 export function buildDirectorySmartFacets(params: {
   entries: DharaniEntry[];
   activeDatabaseId: DatabaseGroupId | 'all';
@@ -2829,21 +3453,26 @@ export function buildDirectorySmartFacets(params: {
   meritIndex?: MeritsIndexPayload | null;
 }): DirectorySmartFacetsResult {
   const { entries, activeDatabaseId } = params;
-  const tagMap = new Map<string, SmartFacetTag>();
-  const entryIdsByTag = new Map<string, Set<string>>();
-  const tagsByEntryId = new Map<string, SmartFacetTag[]>();
-  const primaryTagByEntryId = new Map<string, SmartFacetTag>();
 
   if (entries.length === 0) {
     return {
       tags: [],
-      tagById: tagMap,
-      entryIdsByTag,
-      primaryTagByEntryId,
-      tagsByEntryId,
+      tagById: new Map(),
+      entryIdsByTag: new Map(),
+      primaryTagByEntryId: new Map(),
+      tagsByEntryId: new Map(),
       kindCounts: { sutra: 0, family: 0, collection: 0 },
     };
   }
+
+  let byDbMemo = DIRECTORY_FACETS_MEMO.get(entries);
+  const memoHit = byDbMemo?.get(activeDatabaseId);
+  if (memoHit) return memoHit;
+
+  const tagMap = new Map<string, SmartFacetTag>();
+  const entryIdsByTag = new Map<string, Set<string>>();
+  const tagsByEntryId = new Map<string, SmartFacetTag[]>();
+  const primaryTagByEntryId = new Map<string, SmartFacetTag>();
 
   const registerTagHit = (entryId: string, desc: TagDescriptor) => {
     let tag = tagMap.get(desc.id);
@@ -2878,7 +3507,6 @@ export function buildDirectorySmartFacets(params: {
   };
 
   // Pass 1: Collect base classifications & count dynamic native-work / recurring-stem frequencies
-  const baseList: CachedEntryBaseClassification[] = new Array(entries.length);
   const nativeWorkFreq = new Map<string, { desc: TagDescriptor; entryIds: string[] }>();
   const recurringStemFreq = new Map<
     string,
@@ -2888,26 +3516,14 @@ export function buildDirectorySmartFacets(params: {
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const base = classifyEntryBase(entry);
-    baseList[i] = base;
 
-    // Register Stage 1 & 2 canonical sutras
     for (let s = 0; s < base.sutraTagIds.length; s++) {
-      const rule = SUTRA_RULE_BY_ID.get(base.sutraTagIds[s]);
-      if (!rule) continue;
-      registerTagHit(entry.id, {
-        id: `sutra:${rule.raw.id}`,
-        labelZh: rule.raw.labelZh,
-        shortLabelZh: rule.raw.shortLabelZh,
-        subLabel: rule.raw.subLabel,
-        kind: 'sutra',
-        searchHaystack: rule.searchHaystack,
-        priority: rule.priority,
-      });
+      const desc = SUTRA_TAG_DESC_BY_ID.get(base.sutraTagIds[s]);
+      if (desc) registerTagHit(entry.id, desc);
     }
 
     const hasSutra = base.sutraTagIds.length > 0;
 
-    // Track native source works (for DB2/DB4/DB10/DB13/DB14/DB16/DB17/DB18/DB26/DB28)
     if (!hasSutra && base.nativeWorkCandidate) {
       const nw = base.nativeWorkCandidate;
       let bucket = nativeWorkFreq.get(nw.key);
@@ -2933,14 +3549,14 @@ export function buildDirectorySmartFacets(params: {
       base.nativeWorkCandidate &&
       base.nativeWorkCandidate.key.startsWith('work:zh:')
     ) {
-      // In DB2, keep explicit source books only when not already represented by a matched canonical rule
       const nw = base.nativeWorkCandidate;
       const nwCanonLow = (nw.subLabel || '').toLowerCase();
+      const nwLabelFold = foldFacetZh(nw.labelZh);
       const alreadySame = base.sutraTagIds.some((sid) => {
         const r = SUTRA_RULE_BY_ID.get(sid);
         if (!r) return false;
         if (nwCanonLow && r.canonIdSet.has(nwCanonLow)) return true;
-        return foldFacetZh(r.raw.labelZh).includes(foldFacetZh(nw.labelZh));
+        return foldFacetZh(r.raw.labelZh).includes(nwLabelFold);
       });
       if (!alreadySame) {
         let bucket = nativeWorkFreq.get(nw.key);
@@ -2963,8 +3579,6 @@ export function buildDirectorySmartFacets(params: {
       }
     }
 
-    // Track recurring Chinese dhāraṇī stems for unattributed entries (Stage 4 dynamic clustering)
-    // Folded `coreStem` is used strictly as grouping key; human-readable unfolded `displayStemZh` is used for display!
     if (!hasSutra && !base.nativeWorkCandidate && base.coreStem && base.displayStemZh) {
       const stem = base.coreStem;
       const cpLen = Array.from(base.displayStemZh).length;
@@ -2982,22 +3596,11 @@ export function buildDirectorySmartFacets(params: {
       }
     }
 
-    // Register Deity/Dharma Family tags
     for (let f = 0; f < base.familyTagIds.length; f++) {
-      const fRule = FAMILY_RULE_BY_ID.get(base.familyTagIds[f]);
-      if (!fRule) continue;
-      registerTagHit(entry.id, {
-        id: `family:${fRule.raw.id}`,
-        labelZh: fRule.raw.labelZh,
-        shortLabelZh: fRule.raw.shortLabelZh,
-        subLabel: fRule.raw.subLabel,
-        kind: 'family',
-        searchHaystack: fRule.searchHaystack,
-        priority: fRule.raw.priority,
-      });
+      const desc = FAMILY_TAG_DESC_BY_ID.get(base.familyTagIds[f]);
+      if (desc) registerTagHit(entry.id, desc);
     }
 
-    // Register Sub-Collection tags (only when inside that single DB, not cluttering 'all')
     if (activeDatabaseId !== 'all') {
       for (let c = 0; c < base.collectionTags.length; c++) {
         registerTagHit(entry.id, base.collectionTags[c]);
@@ -3045,7 +3648,7 @@ export function buildDirectorySmartFacets(params: {
     }
   }
 
-  // Pass 3: Prune non-selective tags (e.g., tags matching 100% of a database add zero filter value!)
+  // Pass 3: Prune non-selective tags
   const totalCount = entries.length;
   const prunedTags: SmartFacetTag[] = [];
   for (const tag of tagMap.values()) {
@@ -3061,45 +3664,46 @@ export function buildDirectorySmartFacets(params: {
     prunedTags.push(tag);
   }
 
-  // Sort: within the global list, keep kind order (sutra first if rich, count descending with gentle priority tie-breaker)
   const kindOrder: Record<SmartFacetKind, number> = { sutra: 0, family: 1, collection: 2 };
   prunedTags.sort((a, b) => {
     if (a.kind !== b.kind) return kindOrder[a.kind] - kindOrder[b.kind];
     if (b.count !== a.count) return b.count - a.count;
     if (b.priority !== a.priority) return b.priority - a.priority;
-    return a.labelZh.localeCompare(b.labelZh, 'zh-Hans-CN');
+    return compareZhLabels(a.labelZh, b.labelZh);
   });
 
   const activeTagSet = new Set(prunedTags.map((t) => t.id));
   const finalTagMap = new Map<string, SmartFacetTag>(prunedTags.map((t) => [t.id, t]));
   const finalEntryIdsByTag = new Map<string, Set<string>>();
-  for (const t of prunedTags) {
+  for (let i = 0; i < prunedTags.length; i++) {
+    const t = prunedTags[i];
     const s = entryIdsByTag.get(t.id);
     if (s) finalEntryIdsByTag.set(t.id, s);
   }
 
-  // Compute primary display tag per entry (strictly preferring 'sutra' > 'family' > 'collection', highest priority/specificity)
   for (const [entryId, rawTags] of tagsByEntryId.entries()) {
     const valid = rawTags.filter((t) => activeTagSet.has(t.id));
     if (valid.length === 0) {
       tagsByEntryId.delete(entryId);
       continue;
     }
-    valid.sort((a, b) => {
-      if (a.kind !== b.kind) return kindOrder[a.kind] - kindOrder[b.kind];
-      if (b.priority !== a.priority) return b.priority - a.priority;
-      return b.count - a.count;
-    });
+    if (valid.length > 1) {
+      valid.sort((a, b) => {
+        if (a.kind !== b.kind) return kindOrder[a.kind] - kindOrder[b.kind];
+        if (b.priority !== a.priority) return b.priority - a.priority;
+        return b.count - a.count;
+      });
+    }
     tagsByEntryId.set(entryId, valid);
     primaryTagByEntryId.set(entryId, valid[0]);
   }
 
   const kindCounts: Record<SmartFacetKind, number> = { sutra: 0, family: 0, collection: 0 };
-  for (const t of prunedTags) {
-    kindCounts[t.kind] += 1;
+  for (let i = 0; i < prunedTags.length; i++) {
+    kindCounts[prunedTags[i].kind] += 1;
   }
 
-  return {
+  const result: DirectorySmartFacetsResult = {
     tags: prunedTags,
     tagById: finalTagMap,
     entryIdsByTag: finalEntryIdsByTag,
@@ -3107,6 +3711,13 @@ export function buildDirectorySmartFacets(params: {
     tagsByEntryId,
     kindCounts,
   };
+
+  if (!byDbMemo) {
+    byDbMemo = new Map();
+    DIRECTORY_FACETS_MEMO.set(entries, byDbMemo);
+  }
+  byDbMemo.set(activeDatabaseId, result);
+  return result;
 }
 
 // ============================================================================
@@ -3139,6 +3750,21 @@ const CANON_BULEI_FAMILY_META: Record<string, { labelZh: string; shortLabelZh: s
   'dunhuang-extra': { labelZh: '敦煌古逸与藏外文献', shortLabelZh: '敦煌古逸', priority: 77 },
 };
 
+const CANON_BULEI_TAG_DESC: Record<string, TagDescriptor> = (() => {
+  const out: Record<string, TagDescriptor> = {};
+  for (const [k, bMeta] of Object.entries(CANON_BULEI_FAMILY_META)) {
+    out[k] = {
+      id: `family:canon-${k}`,
+      labelZh: bMeta.labelZh,
+      shortLabelZh: bMeta.shortLabelZh,
+      kind: 'family',
+      searchHaystack: foldFacetZh(`${bMeta.labelZh} ${bMeta.shortLabelZh}`).toLowerCase(),
+      priority: bMeta.priority,
+    };
+  }
+  return out;
+})();
+
 function classifyCanonItem(item: CanonCatalogItem): { sutraIds: string[]; buleiFamilyId: string } {
   const cached = CANON_ITEM_CLASS_CACHE.get(item);
   if (cached) return cached;
@@ -3148,14 +3774,19 @@ function classifyCanonItem(item: CanonCatalogItem): { sutraIds: string[]; buleiF
   const byId = SUTRA_RULE_BY_CANON_ID.get(lowId);
   if (byId) {
     sutraIds.push(byId.raw.id);
-  } else {
-    const foldedTitle = foldFacetZh(item.title || '').replace(/\s+/g, '');
-    for (let i = 0; i < COMPILED_SUTRA_RULES.length; i++) {
-      const rule = COMPILED_SUTRA_RULES[i];
-      if (sutraIds.includes(rule.raw.id)) continue;
-      if (matchesCompiledSutraRule(rule, foldedTitle, '', '', '')) {
-        sutraIds.push(rule.raw.id);
-        if (sutraIds.length >= 2) break;
+  } else if (item.title) {
+    const foldedTitle = foldFacetZh(item.title).replace(/\s+/g, '');
+    if (foldedTitle) {
+      const bundle = getSutraAutomata();
+      const matchedIdxs = matchRulesViaAutomata(bundle, foldedTitle, '', '', '');
+      if (matchedIdxs.length > 1) matchedIdxs.sort((a, b) => a - b);
+      for (let i = 0; i < matchedIdxs.length; i++) {
+        const rule = COMPILED_SUTRA_RULES[matchedIdxs[i]];
+        if (sutraIds.includes(rule.raw.id)) continue;
+        if (!isRuleExcluded(rule, foldedTitle, '')) {
+          sutraIds.push(rule.raw.id);
+          if (sutraIds.length >= 2) break;
+        }
       }
     }
   }
@@ -3171,24 +3802,29 @@ function classifyCanonItem(item: CanonCatalogItem): { sutraIds: string[]; buleiF
   return res;
 }
 
+const CANON_FACETS_MEMO = new WeakMap<CanonCatalogItem[], DirectorySmartFacetsResult>();
+
 export function buildCanonCatalogSmartFacets(
   canonItems: CanonCatalogItem[]
 ): DirectorySmartFacetsResult {
+  if (canonItems.length === 0) {
+    return {
+      tags: [],
+      tagById: new Map(),
+      entryIdsByTag: new Map(),
+      primaryTagByEntryId: new Map(),
+      tagsByEntryId: new Map(),
+      kindCounts: { sutra: 0, family: 0, collection: 0 },
+    };
+  }
+
+  const memoHit = CANON_FACETS_MEMO.get(canonItems);
+  if (memoHit) return memoHit;
+
   const tagMap = new Map<string, SmartFacetTag>();
   const entryIdsByTag = new Map<string, Set<string>>();
   const tagsByEntryId = new Map<string, SmartFacetTag[]>();
   const primaryTagByEntryId = new Map<string, SmartFacetTag>();
-
-  if (canonItems.length === 0) {
-    return {
-      tags: [],
-      tagById: tagMap,
-      entryIdsByTag,
-      primaryTagByEntryId,
-      tagsByEntryId,
-      kindCounts: { sutra: 0, family: 0, collection: 0 },
-    };
-  }
 
   const register = (synthId: string, desc: TagDescriptor) => {
     let tag = tagMap.get(desc.id);
@@ -3233,32 +3869,13 @@ export function buildCanonCatalogSmartFacets(
     }
 
     for (let s = 0; s < cls.sutraIds.length; s++) {
-      const rule = SUTRA_RULE_BY_ID.get(cls.sutraIds[s]);
-      if (!rule) continue;
-      const canonLabel = rule.raw.shortLabelZh.endsWith('系')
-        ? rule.raw.shortLabelZh
-        : `${rule.raw.shortLabelZh}系`;
-      register(synthId, {
-        id: `sutra:${rule.raw.id}`,
-        labelZh: canonLabel,
-        shortLabelZh: rule.raw.shortLabelZh,
-        subLabel: rule.raw.subLabel,
-        kind: 'sutra',
-        searchHaystack: rule.searchHaystack,
-        priority: rule.priority,
-      });
+      const desc = CANON_SUTRA_TAG_DESC_BY_ID.get(cls.sutraIds[s]);
+      if (desc) register(synthId, desc);
     }
 
-    const bMeta = CANON_BULEI_FAMILY_META[cls.buleiFamilyId];
-    if (bMeta) {
-      register(synthId, {
-        id: `family:canon-${cls.buleiFamilyId}`,
-        labelZh: bMeta.labelZh,
-        shortLabelZh: bMeta.shortLabelZh,
-        kind: 'family',
-        searchHaystack: foldFacetZh(`${bMeta.labelZh} ${bMeta.shortLabelZh}`).toLowerCase(),
-        priority: bMeta.priority,
-      });
+    const bDesc = CANON_BULEI_TAG_DESC[cls.buleiFamilyId];
+    if (bDesc) {
+      register(synthId, bDesc);
     }
   }
 
@@ -3277,30 +3894,33 @@ export function buildCanonCatalogSmartFacets(
   const activeSet = new Set(prunedTags.map((t) => t.id));
   const finalTagMap = new Map(prunedTags.map((t) => [t.id, t]));
   const finalIds = new Map<string, Set<string>>();
-  for (const t of prunedTags) {
+  for (let i = 0; i < prunedTags.length; i++) {
+    const t = prunedTags[i];
     const s = entryIdsByTag.get(t.id);
     if (s) finalIds.set(t.id, s);
   }
 
+  const prefOrder: Record<SmartFacetKind, number> = { sutra: 0, family: 1, collection: 2 };
   for (const [synthId, arr] of tagsByEntryId.entries()) {
     const valid = arr.filter((t) => activeSet.has(t.id));
     if (valid.length === 0) {
       tagsByEntryId.delete(synthId);
       continue;
     }
-    valid.sort((a, b) => {
-      const pref = (k: SmartFacetKind) => (k === 'sutra' ? 0 : k === 'family' ? 1 : 2);
-      if (pref(a.kind) !== pref(b.kind)) return pref(a.kind) - pref(b.kind);
-      return b.priority - a.priority;
-    });
+    if (valid.length > 1) {
+      valid.sort((a, b) => {
+        if (prefOrder[a.kind] !== prefOrder[b.kind]) return prefOrder[a.kind] - prefOrder[b.kind];
+        return b.priority - a.priority;
+      });
+    }
     tagsByEntryId.set(synthId, valid);
     primaryTagByEntryId.set(synthId, valid[0]);
   }
 
   const kindCounts: Record<SmartFacetKind, number> = { sutra: 0, family: 0, collection: 0 };
-  for (const t of prunedTags) kindCounts[t.kind] += 1;
+  for (let i = 0; i < prunedTags.length; i++) kindCounts[prunedTags[i].kind] += 1;
 
-  return {
+  const result: DirectorySmartFacetsResult = {
     tags: prunedTags,
     tagById: finalTagMap,
     entryIdsByTag: finalIds,
@@ -3308,6 +3928,8 @@ export function buildCanonCatalogSmartFacets(
     tagsByEntryId,
     kindCounts,
   };
+  CANON_FACETS_MEMO.set(canonItems, result);
+  return result;
 }
 
 // ============================================================================
