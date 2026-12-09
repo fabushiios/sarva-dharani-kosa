@@ -618,6 +618,9 @@ if [ ! -d "node_modules" ]; then
 fi
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=6144}"
 npx tsx scripts/build_cloud_corpus_shards.ts
+if [ -f "scripts/build_merits_shards.ts" ]; then
+  npx tsx scripts/build_merits_shards.ts
+fi
 
 python3 - "${MODEL_ID}" <<'EOF'
 import os, sys
@@ -734,15 +737,66 @@ pinned: true
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa (一切陀罗尼全书)
 """, encoding="utf-8")
 
+RUNTIME_DATA_ALLOWLIST = {
+    "data/tier1/db1_fangshan.json",
+    "data/tier1/db3_dsbc_gretil.json",
+    "data/tier23/db7_cudl_hidas.json",
+    "data/tier23/db8_polyglotta.json",
+    "data/tier23/db10_all_nibs.json",
+    "data/tier23/db11_idp_dunhuang.json",
+    "data/tier23/db12_muktabodha_ochs.json",
+    "data/tier4/db13_jp_mikkyo_siddham.json",
+    "data/tier4/db14_utokyo_skt.json",
+    "data/tier4/db15_shingon_visiblemantra.json",
+    "data/tier4/db16_sanskrit_tantra_ext.json",
+    "data/tier5/cat5_db14_utokyo_ext.json",
+    "data/tier5/db18_ngmcp.json",
+    "data/tier5/db23_hobogirin.json",
+    "data/tier5/db23_sat_zuzo_p1.json",
+    "data/tier5/db23_sat_zuzo_p2.json",
+    "data/tier5/db23_sat_zuzo_p3.json",
+    "data/tier5/db23_sat_zuzo_p4.json",
+    "data/tier5/db25_koryo_tripitaka.json",
+    "data/tier5/db27_otdo_dunhuang.json",
+}
+
 ignore_patterns = [
     "audio/cache/**",
+    "data/baseline/**",
     "corpus/shard-*.json",
     "corpus/search-index-v1.json",
     "corpus/sanskrit-lexicon-v1.json",
+    "corpus/sanskrit-core-lexicon-v1.json",
+    "corpus/catalog-index-v1.json",
+    "corpus/merits-*.json",
 ]
 
-# Compute SHA-256 of files retained in the new dist/ for post-upload orphaned LFS pruning
+# Ignore non-runtime dist/data/* files (preserve the exact 20 runtime-fetched /data/tier*/*.json files)
+# and any uncompressed dist/corpus/*.json with a .json.gz twin (strictly preserve corpus/manifest.json)
 dist_root = Path("dist")
+dist_data_dir = dist_root / "data"
+if dist_data_dir.is_dir():
+    for data_file in sorted(dist_data_dir.rglob("*")):
+        if not data_file.is_file():
+            continue
+        rel_data = data_file.relative_to(dist_root).as_posix()
+        if rel_data not in RUNTIME_DATA_ALLOWLIST and not any(fnmatch.fnmatch(rel_data, pat) for pat in ignore_patterns):
+            ignore_patterns.append(rel_data)
+missing_runtime_data = sorted(rel for rel in RUNTIME_DATA_ALLOWLIST if not (dist_root / rel).is_file())
+if missing_runtime_data:
+    raise SystemExit(f"❌ Missing runtime-required dist/data files for HF Static Space upload: {missing_runtime_data}")
+
+dist_corpus_dir = dist_root / "corpus"
+if dist_corpus_dir.is_dir():
+    for json_file in sorted(dist_corpus_dir.glob("*.json")):
+        if json_file.name == "manifest.json":
+            continue
+        if (dist_corpus_dir / f"{json_file.name}.gz").is_file():
+            rel_json = json_file.relative_to(dist_root).as_posix()
+            if not any(fnmatch.fnmatch(rel_json, pat) for pat in ignore_patterns):
+                ignore_patterns.append(rel_json)
+
+# Compute SHA-256 of files retained in the new dist/ for post-upload orphaned LFS pruning
 local_sha256s = set()
 for p in dist_root.rglob("*"):
     if not p.is_file():
@@ -788,11 +842,14 @@ def _upload_dist() -> None:
         ignore_patterns=ignore_patterns,
         delete_patterns=[
             "assets/*",
+            "data/**",
             "corpus/shard-12db.json",
             "corpus/shard-*.json",
             "corpus/shard-*.json.gz",
             "corpus/search-index-v1.json",
             "corpus/sanskrit-lexicon-v1.json",
+            "corpus/sanskrit-core-lexicon-v1.json",
+            "corpus/catalog-index-v1.json",
             "corpus/shard-curated.json.gz",
         ],
         commit_message="Deploy Sarva-Dharani-Kosa production static web bundle with Cloud HF Neural TTS API + Background ONNX Caching",
@@ -841,7 +898,50 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   exit 0
 fi
 
-# Only prune redundant uncompressed corpus .json shards that have a .json.gz twin; never delete active JS chunks!
+# Prune ONLY unreferenced build/test-only files in dist/data/ (-53.81 MiB) while strictly preserving the 20 runtime-fetched /data/tier*/*.json files; never delete active JS chunks!
+python3 - <<'EOF'
+from pathlib import Path
+
+keep = {
+    "data/tier1/db1_fangshan.json",
+    "data/tier1/db3_dsbc_gretil.json",
+    "data/tier23/db7_cudl_hidas.json",
+    "data/tier23/db8_polyglotta.json",
+    "data/tier23/db10_all_nibs.json",
+    "data/tier23/db11_idp_dunhuang.json",
+    "data/tier23/db12_muktabodha_ochs.json",
+    "data/tier4/db13_jp_mikkyo_siddham.json",
+    "data/tier4/db14_utokyo_skt.json",
+    "data/tier4/db15_shingon_visiblemantra.json",
+    "data/tier4/db16_sanskrit_tantra_ext.json",
+    "data/tier5/cat5_db14_utokyo_ext.json",
+    "data/tier5/db18_ngmcp.json",
+    "data/tier5/db23_hobogirin.json",
+    "data/tier5/db23_sat_zuzo_p1.json",
+    "data/tier5/db23_sat_zuzo_p2.json",
+    "data/tier5/db23_sat_zuzo_p3.json",
+    "data/tier5/db23_sat_zuzo_p4.json",
+    "data/tier5/db25_koryo_tripitaka.json",
+    "data/tier5/db27_otdo_dunhuang.json",
+}
+dist = Path("dist")
+data_dir = dist / "data"
+removed = 0
+if data_dir.is_dir():
+    for p in sorted(data_dir.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(dist).as_posix()
+            if rel not in keep:
+                p.unlink()
+                removed += 1
+    for d in sorted(data_dir.rglob("*"), reverse=True):
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+missing = sorted(rel for rel in keep if not (dist / rel).is_file())
+if missing:
+    raise SystemExit(f"❌ Missing runtime-required dist/data files: {missing}")
+print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(keep)} runtime files.")
+EOF
 for f in dist/corpus/*.json; do
   if [ -f "${f}" ] && [ -f "${f}.gz" ] && [ "$(basename "${f}")" != "manifest.json" ]; then
     rm -f "${f}"
@@ -849,6 +949,12 @@ for f in dist/corpus/*.json; do
 done
 if find dist/assets -type f -size +24M | grep -q .; then
   echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 单文件上限！"
+  find dist/assets -type f -size +24M -ls
+  exit 1
+fi
+if find dist -type f -size +24M | grep -q .; then
+  echo "❌ dist/ 中存在超过 24 MiB 的文件，超过 Cloudflare Pages 25 MiB 单文件上限！"
+  find dist -type f -size +24M -ls
   exit 1
 fi
 CF_BRANCH="${CF_PAGES_BRANCH:-production}"

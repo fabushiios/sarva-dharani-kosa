@@ -142,12 +142,13 @@ function resolveUpstreamAndPolicyPath(rawPath, incomingUrl) {
   };
 }
 
-const CORPUS_MANIFEST_CACHE_CONTROL = 'public, max-age=300, must-revalidate';
+const CORPUS_MANIFEST_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=86400';
 
 const MUTABLE_CORPUS_MANIFEST_PATHS = new Set([
   'translations/manifest.json',
   'corpus/manifest.json',
   'corpus/manifest.json.gz',
+  'corpus/merits-buckets/manifest.json.gz',
   'canon/catalog.json',
   'canon/catalog.json.gz',
 ]);

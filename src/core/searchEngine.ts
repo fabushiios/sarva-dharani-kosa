@@ -30,6 +30,7 @@ import {
 } from './transliterator';
 import { foldCjkVariant } from './search/cjkFold';
 import { CJK_VARIANT_GROUPS } from './search/generated/cjkVariantFold';
+import { InvertedGramIndex, LruCache, unionSortedLists, type PostingList } from './search/invertedIndex';
 
 // Common Simplified -> Traditional Buddhist mapping for expanding queries against Traditional-script DB1-DB12 corpora
 const SIMP_TO_TRAD_COMMON: Record<string, string> = {
@@ -45,23 +46,33 @@ const SIMP_TO_TRAD_COMMON: Record<string, string> = {
   虚: '虛', 现: '現', 觉: '覺', 辩: '辯', 贤: '賢', 势: '勢', 际: '際', 达: '達',
 };
 
-const SIMP_TO_TRAD_MAP: Map<string, string> = (() => {
+let simpToTradMapLazy: Map<string, string> | null = null;
+function getSimpToTradMap(): Map<string, string> {
+  if (simpToTradMapLazy) return simpToTradMapLazy;
   const map = new Map<string, string>(Object.entries(SIMP_TO_TRAD_COMMON));
-  for (const line of CJK_VARIANT_GROUPS.split('\n')) {
-    if (!line) continue;
-    const chars = Array.from(line);
-    if (chars.length === 2 && !map.has(chars[0])) {
-      map.set(chars[0], chars[1]);
+  const src = CJK_VARIANT_GROUPS;
+  let i = 0;
+  const len = src.length;
+  while (i < len) {
+    let lineEnd = src.indexOf('\n', i);
+    if (lineEnd === -1) lineEnd = len;
+    if (lineEnd - i === 2) {
+      const k = src[i];
+      if (!map.has(k)) map.set(k, src[i + 1]);
     }
+    i = lineEnd + 1;
   }
+  simpToTradMapLazy = map;
   return map;
-})();
+}
 
 function toTraditionalExpansion(text: string): string {
   if (!/[\u4E00-\u9FFF]/.test(text)) return text;
+  const map = getSimpToTradMap();
   let out = '';
-  for (const ch of Array.from(text)) {
-    out += SIMP_TO_TRAD_MAP.get(ch) ?? ch;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    out += map.get(ch) ?? ch;
   }
   return out;
 }
@@ -139,28 +150,26 @@ function expandCrossScriptQueries(rawQuery: string): string[] {
   return Array.from(queries);
 }
 
-function matchesWithCjkFold(combined: string, rawQuery: string, normQuery: string): boolean {
-  const foldedQ = foldCjkVariant(rawQuery.toLowerCase());
-  const foldedCombined = foldCjkVariant(combined.toLowerCase());
-  if (foldedCombined.includes(foldedQ)) return true;
-  if (normQuery.length >= 2 && foldCjkVariant(normalizeDiacritics(combined)).includes(foldCjkVariant(normQuery))) {
-    return true;
-  }
-  return false;
+interface BaselineIndexedDoc {
+  isGlossary: boolean;
+  sourceDb: DatabaseId | 'baseline';
+  foldedLower: string;
+  foldedNorm: string;
+  hit: EnrichedUnifiedSearchHit;
 }
 
-function searchBaselineAndGlossary(
-  rawQuery: string,
-  normQuery: string,
-  targetDb: DatabaseId | 'baseline' | null
-): EnrichedUnifiedSearchHit[] {
-  const hits: EnrichedUnifiedSearchHit[] = [];
+interface BaselineSearchIndex {
+  docs: BaselineIndexedDoc[];
+  gramIndex: InvertedGramIndex;
+}
 
-  // 1. Search Unified Quadrilingual Glossary
+let baselineIndexLazy: BaselineSearchIndex | null = null;
+
+function getBaselineSearchIndex(): BaselineSearchIndex {
+  if (baselineIndexLazy) return baselineIndexLazy;
+  const docs: BaselineIndexedDoc[] = [];
+
   for (const g of UNIFIED_QUADRILINGUAL_GLOSSARY) {
-    if (targetDb && targetDb !== 'baseline' && g.sourceDb !== targetDb) {
-      continue;
-    }
     const combined = [
       g.sanskritIast,
       g.tibetanWylie,
@@ -173,9 +182,13 @@ function searchBaselineAndGlossary(
     ]
       .filter(Boolean)
       .join(' ');
-    if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
-      const dbNum = g.sourceDb === 'db2_taisho_ext' ? 2 : g.sourceDb === 'db4_84000' ? 4 : 8;
-      hits.push({
+    const dbNum = g.sourceDb === 'db2_taisho_ext' ? 2 : g.sourceDb === 'db4_84000' ? 4 : 8;
+    docs.push({
+      isGlossary: true,
+      sourceDb: g.sourceDb,
+      foldedLower: foldCjkVariant(combined.toLowerCase()),
+      foldedNorm: foldCjkVariant(normalizeDiacritics(combined)),
+      hit: {
         id: `glossary_${g.id}`,
         sourceDb: g.sourceDb,
         dbId: g.sourceDb,
@@ -191,81 +204,150 @@ function searchBaselineAndGlossary(
         tibetanText: g.tibetanWylie || g.tibetanUnicode,
         canonicalRefs: [g.sourceRef],
         sourceUrl: 'https://polyglotta.uio.no/index.php?page=fulltext&view=fulltext&vid=263',
-      });
-    }
+      },
+    });
   }
 
-  // 2. If not restricted to a single database (or restricted to 'baseline'), also search Baseline Curated Dhāraṇīs, CBETA & GRETIL
-  if (!targetDb || targetDb === 'baseline') {
-    for (const d of BASELINE_CURATED_DHARANIS) {
-      const verseText = d.verses.map((v) => `${v.iast} ${v.tangChinese} ${v.meaningZh} ${v.meaningEn}`).join(' ');
-      const combined = `${d.id} ${d.titleZh} ${d.shortTitleZh} ${d.titleSanskrit} ${d.titleEn} ${d.taishoId} ${d.deity} ${verseText}`;
-      if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
-        hits.push({
-          id: `baseline_dharani_${d.id}`,
-          sourceDb: 'baseline',
-          dbId: 'baseline',
-          databaseId: 'baseline',
-          databaseNumber: 0,
-          title: `${d.titleZh} (${d.titleSanskrit} · ${d.taishoId})`,
-          subtitle: `${d.translator} · ${d.deity}`,
-          matchedField: 'baselineCuratedDharani',
-          snippet: `${d.verses[0]?.iast || ''} | ${d.verses[0]?.tangChinese || ''}`.trim(),
-          sanskritIast: d.verses[0]?.iast,
-          siddhamUnicode: d.verses[0]?.siddham,
-          chineseText: d.verses[0]?.tangChinese,
-          canonicalRefs: [d.taishoId, ...(d.authoritativeSource.crossRefs?.tohokuIds || [])],
-          sourceUrl: d.authoritativeSource.cbetaRawUrl || 'https://cbetaonline.dila.edu.tw',
-        });
-      }
-    }
-
-    for (const cb of CBETA_AUTH_RECORDS) {
-      const combined = `${cb.taishoId} ${cb.title} ${cb.translator} ${cb.dharaniBlocks.map((b) => `${b.iastReconstruction} ${b.chineseText}`).join(' ')}`;
-      if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
-        const firstBlock = cb.dharaniBlocks[0];
-        hits.push({
-          id: `baseline_cbeta_${cb.taishoId}`,
-          sourceDb: 'baseline',
-          dbId: 'baseline',
-          databaseId: 'baseline',
-          databaseNumber: 0,
-          title: `${cb.title} (${cb.taishoId})`,
-          subtitle: `${cb.translator} · ${cb.ttAlignmentsCount} <cb:tt> pairs`,
-          matchedField: 'cbetaAuthRecord',
-          snippet: firstBlock ? `${firstBlock.iastReconstruction} | ${firstBlock.chineseText}` : cb.title,
-          sanskritIast: firstBlock?.iastReconstruction,
-          siddhamUnicode: firstBlock?.siddhamUnicodeText,
-          chineseText: firstBlock?.chineseText,
-          canonicalRefs: [cb.taishoId],
-          sourceUrl: cb.sourceUrl,
-        });
-      }
-    }
-
-    for (const gr of GRETIL_AUTH_RECORDS) {
-      const combined = `${gr.id} ${gr.filename} ${gr.titleSanskrit} ${gr.extractedMantras.join(' ')} ${gr.fullTextExcerpt}`;
-      if (matchesWithCjkFold(combined, rawQuery, normQuery)) {
-        hits.push({
-          id: `baseline_gretil_${gr.id}`,
-          sourceDb: 'baseline',
-          dbId: 'baseline',
-          databaseId: 'baseline',
-          databaseNumber: 0,
-          title: `${gr.titleSanskrit} (${gr.filename})`,
-          subtitle: gr.editionCitation,
-          matchedField: 'gretilAuthRecord',
-          snippet: gr.extractedMantras[0] || gr.fullTextExcerpt,
-          sanskritIast: gr.extractedMantras[0] || gr.fullTextExcerpt,
-          canonicalRefs: [gr.filename, gr.id],
-          sourceUrl: gr.sourceUrl,
-        });
-      }
-    }
+  for (const d of BASELINE_CURATED_DHARANIS) {
+    const verseText = d.verses.map((v) => `${v.iast} ${v.tangChinese} ${v.meaningZh} ${v.meaningEn}`).join(' ');
+    const combined = `${d.id} ${d.titleZh} ${d.shortTitleZh} ${d.titleSanskrit} ${d.titleEn} ${d.taishoId} ${d.deity} ${verseText}`;
+    docs.push({
+      isGlossary: false,
+      sourceDb: 'baseline',
+      foldedLower: foldCjkVariant(combined.toLowerCase()),
+      foldedNorm: foldCjkVariant(normalizeDiacritics(combined)),
+      hit: {
+        id: `baseline_dharani_${d.id}`,
+        sourceDb: 'baseline',
+        dbId: 'baseline',
+        databaseId: 'baseline',
+        databaseNumber: 0,
+        title: `${d.titleZh} (${d.titleSanskrit} · ${d.taishoId})`,
+        subtitle: `${d.translator} · ${d.deity}`,
+        matchedField: 'baselineCuratedDharani',
+        snippet: `${d.verses[0]?.iast || ''} | ${d.verses[0]?.tangChinese || ''}`.trim(),
+        sanskritIast: d.verses[0]?.iast,
+        siddhamUnicode: d.verses[0]?.siddham,
+        chineseText: d.verses[0]?.tangChinese,
+        canonicalRefs: [d.taishoId, ...(d.authoritativeSource.crossRefs?.tohokuIds || [])],
+        sourceUrl: d.authoritativeSource.cbetaRawUrl || 'https://cbetaonline.dila.edu.tw',
+      },
+    });
   }
 
+  for (const cb of CBETA_AUTH_RECORDS) {
+    const combined = `${cb.taishoId} ${cb.title} ${cb.translator} ${cb.dharaniBlocks.map((b) => `${b.iastReconstruction} ${b.chineseText}`).join(' ')}`;
+    const firstBlock = cb.dharaniBlocks[0];
+    docs.push({
+      isGlossary: false,
+      sourceDb: 'baseline',
+      foldedLower: foldCjkVariant(combined.toLowerCase()),
+      foldedNorm: foldCjkVariant(normalizeDiacritics(combined)),
+      hit: {
+        id: `baseline_cbeta_${cb.taishoId}`,
+        sourceDb: 'baseline',
+        dbId: 'baseline',
+        databaseId: 'baseline',
+        databaseNumber: 0,
+        title: `${cb.title} (${cb.taishoId})`,
+        subtitle: `${cb.translator} · ${cb.ttAlignmentsCount} <cb:tt> pairs`,
+        matchedField: 'cbetaAuthRecord',
+        snippet: firstBlock ? `${firstBlock.iastReconstruction} | ${firstBlock.chineseText}` : cb.title,
+        sanskritIast: firstBlock?.iastReconstruction,
+        siddhamUnicode: firstBlock?.siddhamUnicodeText,
+        chineseText: firstBlock?.chineseText,
+        canonicalRefs: [cb.taishoId],
+        sourceUrl: cb.sourceUrl,
+      },
+    });
+  }
+
+  for (const gr of GRETIL_AUTH_RECORDS) {
+    const combined = `${gr.id} ${gr.filename} ${gr.titleSanskrit} ${gr.extractedMantras.join(' ')} ${gr.fullTextExcerpt}`;
+    docs.push({
+      isGlossary: false,
+      sourceDb: 'baseline',
+      foldedLower: foldCjkVariant(combined.toLowerCase()),
+      foldedNorm: foldCjkVariant(normalizeDiacritics(combined)),
+      hit: {
+        id: `baseline_gretil_${gr.id}`,
+        sourceDb: 'baseline',
+        dbId: 'baseline',
+        databaseId: 'baseline',
+        databaseNumber: 0,
+        title: `${gr.titleSanskrit} (${gr.filename})`,
+        subtitle: gr.editionCitation,
+        matchedField: 'gretilAuthRecord',
+        snippet: gr.extractedMantras[0] || gr.fullTextExcerpt,
+        sanskritIast: gr.extractedMantras[0] || gr.fullTextExcerpt,
+        canonicalRefs: [gr.filename, gr.id],
+        sourceUrl: gr.sourceUrl,
+      },
+    });
+  }
+
+  const gramIndex = new InvertedGramIndex(docs.length, 400, 350);
+  for (let i = 0; i < docs.length; i++) {
+    gramIndex.addText(i, docs[i].foldedNorm, true);
+    if (docs[i].foldedLower !== docs[i].foldedNorm) {
+      gramIndex.addText(i, docs[i].foldedLower, true);
+    }
+  }
+  gramIndex.finalize();
+  baselineIndexLazy = { docs, gramIndex };
+  return baselineIndexLazy;
+}
+
+function searchBaselineAndGlossary(
+  rawQuery: string,
+  normQuery: string,
+  targetDb: DatabaseId | 'baseline' | null
+): EnrichedUnifiedSearchHit[] {
+  const idx = getBaselineSearchIndex();
+  const foldedQ = foldCjkVariant(rawQuery.toLowerCase());
+  const foldedNormQ = foldCjkVariant(normQuery);
+
+  let cand: PostingList | null = null;
+  const c1 = idx.gramIndex.querySubstring(foldedQ);
+  const c2 = foldedNormQ.length >= 2 && foldedNormQ !== foldedQ ? idx.gramIndex.querySubstring(foldedNormQ) : [];
+  if (c1 !== null && c2 !== null) {
+    cand = c1.length === 0 ? c2 : c2.length === 0 ? c1 : unionSortedLists([c1, c2]);
+  }
+
+  const hits: EnrichedUnifiedSearchHit[] = [];
+  const checkDoc = (i: number) => {
+    const doc = idx.docs[i];
+    if (targetDb === 'baseline') {
+      if (doc.isGlossary) return;
+    } else if (targetDb) {
+      if (!doc.isGlossary || doc.sourceDb !== targetDb) return;
+    }
+    if (
+      doc.foldedLower.includes(foldedQ) ||
+      (foldedNormQ.length >= 2 && doc.foldedNorm.includes(foldedNormQ))
+    ) {
+      hits.push(doc.hit);
+    }
+  };
+
+  if (cand !== null) {
+    for (let i = 0; i < cand.length; i++) checkDoc(cand[i]);
+  } else {
+    for (let i = 0; i < idx.docs.length; i++) checkDoc(i);
+  }
   return hits;
 }
+
+const TIER1_DB_SET = new Set<string>([
+  'db1_fangshan',
+  'db2_taisho_ext',
+  'db3_dsbc_gretil',
+  'db4_84000',
+  'db5_buddhanexus',
+  'db6_sarit',
+]);
+
+const unifiedSearchLru = new LruCache<string, EnrichedUnifiedSearchHit[]>(256);
 
 /**
  * Searches across all 12 databases + baseline + quadrilingual glossary with
@@ -294,6 +376,10 @@ export function searchAllDatabases(
     }
   }
 
+  const cacheKey = `${targetDb || 'all'}\0${limit}\0${rawQuery}`;
+  const cached = unifiedSearchLru.get(cacheKey);
+  if (cached) return cached;
+
   const expandedQueries = expandCrossScriptQueries(rawQuery);
   const seenIds = new Set<string>();
   const finalHits: EnrichedUnifiedSearchHit[] = [];
@@ -308,7 +394,7 @@ export function searchAllDatabases(
 
   // Case 1: Strict single-database scoped search (--db specified)
   if (targetDb && targetDb !== 'baseline') {
-    const isTier1 = ['db1_fangshan', 'db2_taisho_ext', 'db3_dsbc_gretil', 'db4_84000', 'db5_buddhanexus', 'db6_sarit'].includes(targetDb);
+    const isTier1 = TIER1_DB_SET.has(targetDb);
     for (const q of expandedQueries) {
       const dbHits = isTier1
         ? searchTier1Databases(q, { dbId: targetDb, limit })
@@ -322,6 +408,7 @@ export function searchAllDatabases(
         });
       }
     }
+    unifiedSearchLru.set(cacheKey, finalHits);
     return finalHits;
   }
 
@@ -332,18 +419,17 @@ export function searchAllDatabases(
         if (h.dbId === 'baseline') pushUnique(h);
       }
     }
+    unifiedSearchLru.set(cacheKey, finalHits);
     return finalHits;
   }
 
   // Case 2: Unfiltered search across all 12 databases + baseline + quadrilingual glossary
-  // Collect balanced hits per database first so large DBs never starve db9..db12, then fill remaining capacity
   const perDbCap = Math.max(2, Math.floor(limit / 13));
   const overflowHits: EnrichedUnifiedSearchHit[] = [];
 
   for (const q of expandedQueries) {
     const normQ = normalizeDiacritics(q);
 
-    // First include quadrilingual glossary & baseline hits (capped to keep room for all 12 DBs)
     const glossAndBase = searchBaselineAndGlossary(q, normQ, null);
     for (const gh of glossAndBase.slice(0, 4)) {
       pushUnique(gh);
@@ -352,9 +438,8 @@ export function searchAllDatabases(
       overflowHits.push(gh);
     }
 
-    // Query each of the 12 canonical databases with balanced perDbCap + overflow buffer
     for (const dbId of CANONICAL_DATABASE_IDS) {
-      const isTier1 = ['db1_fangshan', 'db2_taisho_ext', 'db3_dsbc_gretil', 'db4_84000', 'db5_buddhanexus', 'db6_sarit'].includes(dbId);
+      const isTier1 = TIER1_DB_SET.has(dbId);
       const fetchLimit = Math.max(perDbCap, Math.ceil(limit / 6));
       const dbHits = isTier1
         ? searchTier1Databases(q, { dbId, limit: fetchLimit })
@@ -373,6 +458,7 @@ export function searchAllDatabases(
     pushUnique(h);
   }
 
+  unifiedSearchLru.set(cacheKey, finalHits);
   return finalHits;
 }
 

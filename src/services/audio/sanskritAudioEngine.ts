@@ -25,7 +25,11 @@
  *      so users can play it in a native `<audio>` tag or send/save the audio file to their phone.
  */
 
-import { analyzeSanskritProsody, type SyllableAnalysis } from '../../core/sanskrit/prosody';
+import {
+  analyzeProsodyLight,
+  analyzeSanskritProsody,
+  type SyllableAnalysis,
+} from '../../core/sanskrit/prosody';
 import { iastToDevanagari } from '../../core/sanskrit/transliterator';
 import {
   enrichSyllablesWithPhonetics,
@@ -91,11 +95,19 @@ export interface PlaybackSyllableTiming {
   endSec: number;
 }
 
+export interface PlaybackProgressSnapshot {
+  verseProgress: number;
+  syllableProgress: number;
+  currentVerseIndex: number;
+  currentEntryId: string | null;
+}
+
 export interface PlaybackState {
   isPlaying: boolean;
   isLoadingAudio?: boolean;
   autoplayBlocked?: boolean;
   error?: string | null;
+  currentEntryId?: string | null;
   currentVerseIndex: number | null;
   currentSyllableIndex: number | null;
   currentSyllableInfo: SyllableAnalysis | null;
@@ -115,9 +127,122 @@ export interface PlaybackState {
 }
 
 type StateListener = (state: PlaybackState) => void;
+type MetaListener = () => void;
+type ProgressListener = (progress: PlaybackProgressSnapshot) => void;
 
 const SAMPLE_RATE = 48000;
 const SA_FUNDAMENTAL_HZ = 136 + 0.1;
+const PERSISTENT_TTS_CACHE_BUCKET = 'sarva-dharani-tts-audio-v1';
+const PERSISTENT_TTS_CACHE_MAX_ENTRIES = 160;
+const PERSISTENT_TTS_URL_PREFIX = 'https://sarva-tts-cache.local/v1/';
+
+let persistentTtsEncoder: TextEncoder | null = null;
+let persistentTtsDecoder: TextDecoder | null = null;
+
+function buildPersistentTtsCacheUrl(cacheKey: string): string {
+  // Dual 32-bit FNV-1a hash + length suffix (verified by exact cacheKey match inside payload)
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < cacheKey.length; i++) {
+    const c = cacheKey.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + ((i & 0xff) << 3);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${PERSISTENT_TTS_URL_PREFIX}${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${cacheKey.length}`;
+}
+
+function packNeuralVerseBinary(
+  cacheKey: string,
+  pcm48k: Float32Array,
+  timings: PlaybackSyllableTiming[],
+  totalDurationSec: number,
+  model: string
+): Uint8Array | null {
+  if (typeof TextEncoder === 'undefined' || pcm48k.length === 0) return null;
+  if (!persistentTtsEncoder) persistentTtsEncoder = new TextEncoder();
+
+  const spans: Array<[number, number]> = new Array(timings.length);
+  for (let i = 0; i < timings.length; i++) {
+    spans[i] = [timings[i].startSec, timings[i].endSec];
+  }
+  const metaBytes = persistentTtsEncoder.encode(
+    JSON.stringify({
+      k: cacheKey,
+      sr: SAMPLE_RATE,
+      d: totalDurationSec,
+      m: model,
+      s: spans,
+    })
+  );
+  const metaLen = metaBytes.byteLength;
+  const pcmByteOffset = (4 + metaLen + 1) & ~1; // 2-byte align for Int16Array
+  const totalBytes = pcmByteOffset + pcm48k.length * 2;
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, metaLen, true);
+  out.set(metaBytes, 4);
+
+  const int16 = new Int16Array(out.buffer, pcmByteOffset, pcm48k.length);
+  for (let i = 0; i < pcm48k.length; i++) {
+    const v = pcm48k[i];
+    const clamped = v >= 1 ? 1 : v <= -1 ? -1 : v;
+    int16[i] = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+  }
+  return out;
+}
+
+function unpackNeuralVerseBinary(
+  cacheKey: string,
+  buf: ArrayBuffer
+): {
+  pcm48k: Float32Array;
+  spans: Array<[number, number]>;
+  totalDurationSec: number;
+  model: string;
+} | null {
+  if (typeof TextDecoder === 'undefined' || buf.byteLength < 12) return null;
+  if (!persistentTtsDecoder) persistentTtsDecoder = new TextDecoder();
+
+  const view = new DataView(buf);
+  const metaLen = view.getUint32(0, true);
+  if (metaLen === 0 || 4 + metaLen >= buf.byteLength) return null;
+  const pcmByteOffset = (4 + metaLen + 1) & ~1;
+  if (pcmByteOffset >= buf.byteLength) return null;
+
+  try {
+    const metaJson = persistentTtsDecoder.decode(new Uint8Array(buf, 4, metaLen));
+    const meta = JSON.parse(metaJson) as {
+      k?: string;
+      sr?: number;
+      d?: number;
+      m?: string;
+      s?: Array<[number, number]>;
+    };
+    if (meta.k !== cacheKey || meta.sr !== SAMPLE_RATE || !Array.isArray(meta.s)) {
+      return null;
+    }
+    const sampleCount = Math.floor((buf.byteLength - pcmByteOffset) / 2);
+    if (sampleCount < 480) return null;
+    const int16 = new Int16Array(buf, pcmByteOffset, sampleCount);
+    const pcm48k = new Float32Array(sampleCount);
+    const inv = 1 / 32768;
+    for (let i = 0; i < sampleCount; i++) {
+      pcm48k[i] = int16[i] * inv;
+    }
+    return {
+      pcm48k,
+      spans: meta.s,
+      totalDurationSec:
+        typeof meta.d === 'number' && meta.d > 0 ? meta.d : sampleCount / SAMPLE_RATE,
+      model: typeof meta.m === 'string' && meta.m ? meta.m : 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+    };
+  } catch {
+    return null;
+  }
+}
+
 const TTS_API_BASE_URL = (
   (typeof import.meta !== 'undefined' &&
     (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_TTS_API_BASE_URL) ||
@@ -393,6 +518,7 @@ class SanskritAudioEngine {
     isLoadingAudio: false,
     autoplayBlocked: false,
     error: null,
+    currentEntryId: null,
     currentVerseIndex: null,
     currentSyllableIndex: null,
     currentSyllableInfo: null,
@@ -412,6 +538,145 @@ class SanskritAudioEngine {
   };
 
   private listeners: Set<StateListener> = new Set();
+  private metaListeners: Set<MetaListener> = new Set();
+  private progressListeners: Set<ProgressListener> = new Set();
+  private metaSnapshot: PlaybackState = { ...this.state };
+  private progressSnapshot: PlaybackProgressSnapshot = {
+    verseProgress: 0,
+    syllableProgress: 0,
+    currentVerseIndex: -1,
+    currentEntryId: null,
+  };
+  private persistentCacheHost: unknown = null;
+  private persistentCachePromise: Promise<Cache | null> | null = null;
+
+  private openPersistentTtsCache(): Promise<Cache | null> {
+    if (typeof caches === 'undefined' || typeof Response === 'undefined') {
+      return Promise.resolve(null);
+    }
+    if (this.persistentCachePromise && this.persistentCacheHost === caches) {
+      return this.persistentCachePromise;
+    }
+    this.persistentCacheHost = caches;
+    this.persistentCachePromise = caches
+      .open(PERSISTENT_TTS_CACHE_BUCKET)
+      .catch(() => null);
+    return this.persistentCachePromise;
+  }
+
+  private async readPersistentNeuralVerseCache(
+    ctx: AudioContext | null,
+    cacheKey: string,
+    syllables: SyllableAnalysis[]
+  ): Promise<CachedNeuralVerse | null> {
+    if (typeof caches === 'undefined' || typeof Response === 'undefined') {
+      return null;
+    }
+    try {
+      const cache = await this.openPersistentTtsCache();
+      if (!cache) return null;
+      const url = buildPersistentTtsCacheUrl(cacheKey);
+      const res = await cache.match(url);
+      if (!res) return null;
+      const ab = await res.arrayBuffer();
+      const unpacked = unpackNeuralVerseBinary(cacheKey, ab);
+      if (!unpacked) return null;
+
+      let timings: PlaybackSyllableTiming[];
+      const enriched = enrichSyllablesWithPhonetics(syllables);
+      if (unpacked.spans.length === enriched.length && enriched.length > 0) {
+        timings = new Array<PlaybackSyllableTiming>(enriched.length);
+        for (let i = 0; i < enriched.length; i++) {
+          const syl = enriched[i];
+          const [startSec, endSec] = unpacked.spans[i];
+          timings[i] = {
+            syl,
+            classicalZh: syl.classicalZh,
+            modernZh: syl.modernZh,
+            startSec,
+            endSec,
+          };
+        }
+      } else {
+        timings = this.buildProportionalTimings(syllables, unpacked.totalDurationSec);
+      }
+
+      let audioBuffer: AudioBuffer | undefined;
+      let pcm48k: Float32Array | undefined = unpacked.pcm48k;
+      if (ctx) {
+        audioBuffer = ctx.createBuffer(1, Math.max(480, unpacked.pcm48k.length), SAMPLE_RATE);
+        audioBuffer.getChannelData(0).set(unpacked.pcm48k);
+        pcm48k = undefined;
+      }
+
+      const entry: CachedNeuralVerse = {
+        audioBuffer,
+        pcm48k,
+        timings,
+        totalDurationSec: unpacked.totalDurationSec,
+        model: unpacked.model,
+      };
+      this.storeInNeuralVerseCache(cacheKey, entry);
+      return entry;
+    } catch {
+      return null;
+    }
+  }
+
+  private async writePersistentNeuralVerseCache(
+    cacheKey: string,
+    pcm48k: Float32Array | null | undefined,
+    entry: CachedNeuralVerse
+  ): Promise<void> {
+    if (typeof caches === 'undefined' || typeof Response === 'undefined') {
+      return;
+    }
+    try {
+      const sourcePcm =
+        pcm48k ??
+        entry.pcm48k ??
+        (entry.audioBuffer && entry.audioBuffer.sampleRate === SAMPLE_RATE
+          ? entry.audioBuffer.getChannelData(0)
+          : null);
+      if (!sourcePcm || sourcePcm.length < 480) return;
+
+      const packed = packNeuralVerseBinary(
+        cacheKey,
+        sourcePcm,
+        entry.timings,
+        entry.totalDurationSec,
+        entry.model
+      );
+      if (!packed) return;
+
+      const cache = await this.openPersistentTtsCache();
+      if (!cache) return;
+      const url = buildPersistentTtsCacheUrl(cacheKey);
+      const body = packed.buffer.slice(
+        packed.byteOffset,
+        packed.byteOffset + packed.byteLength
+      ) as ArrayBuffer;
+      await cache.put(
+        url,
+        new Response(body, {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        })
+      );
+
+      // Trim oldest persisted entries asynchronously when exceeding cap
+      if (typeof cache.keys === 'function') {
+        const allKeys = await cache.keys();
+        if (allKeys.length > PERSISTENT_TTS_CACHE_MAX_ENTRIES) {
+          const excess = allKeys.length - PERSISTENT_TTS_CACHE_MAX_ENTRIES;
+          for (let i = 0; i < excess; i++) {
+            await cache.delete(allKeys[i]);
+          }
+        }
+      }
+    } catch {
+      // Ignore quota / private-mode storage errors
+    }
+  }
 
   private async probeBackendHealth() {
     const isLocalHost =
@@ -505,9 +770,118 @@ class SanskritAudioEngine {
     };
   }
 
+  /**
+   * Subscribe ONLY to non-progress playback metadata changes (safe for React `useSyncExternalStore`).
+   * Never fires on 50ms `verseProgress` / `syllableProgress` ticks!
+   */
+  public subscribePlaybackMeta(listener: MetaListener): () => void {
+    this.metaListeners.add(listener);
+    return () => {
+      this.metaListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Referentially stable `PlaybackState` snapshot updated ONLY when non-progress metadata changes.
+   */
+  public getPlaybackMetaSnapshot(): PlaybackState {
+    return this.metaSnapshot;
+  }
+
+  /**
+   * Subscribe to continuous playback progress ticks (`verseProgress`, `syllableProgress`,
+   * `currentVerseIndex`, `currentEntryId`) for direct DOM progress-bar updates without React commits.
+   */
+  public subscribePlaybackProgress(listener: ProgressListener): () => void {
+    this.progressListeners.add(listener);
+    return () => {
+      this.progressListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Current continuous playback progress snapshot.
+   */
+  public getPlaybackProgress(): PlaybackProgressSnapshot {
+    return this.progressSnapshot;
+  }
+
+  public setCurrentEntryId(entryId: string | null): void {
+    if (this.state.currentEntryId !== entryId) {
+      this.state.currentEntryId = entryId;
+      this.notify();
+    }
+  }
+
+  private hasMetaChanged(): boolean {
+    const a = this.metaSnapshot;
+    const b = this.state;
+    return (
+      a.isPlaying !== b.isPlaying ||
+      a.isLoadingAudio !== b.isLoadingAudio ||
+      a.autoplayBlocked !== b.autoplayBlocked ||
+      a.error !== b.error ||
+      a.currentEntryId !== b.currentEntryId ||
+      a.currentVerseIndex !== b.currentVerseIndex ||
+      a.currentSyllableIndex !== b.currentSyllableIndex ||
+      a.currentSyllableInfo !== b.currentSyllableInfo ||
+      a.currentSyllableClassicalZh !== b.currentSyllableClassicalZh ||
+      a.currentSyllableModernZh !== b.currentSyllableModernZh ||
+      a.rate !== b.rate ||
+      a.loopVerse !== b.loopVerse ||
+      a.autoScroll !== b.autoScroll ||
+      a.mode !== b.mode ||
+      a.voice !== b.voice ||
+      a.omDroneActive !== b.omDroneActive ||
+      a.backendOnline !== b.backendOnline ||
+      a.spriteCount !== b.spriteCount ||
+      a.activeModel !== b.activeModel
+    );
+  }
+
+  private syncAndEmitProgress(): void {
+    const nextVerseIdx = this.state.currentVerseIndex ?? -1;
+    const nextEntryId = this.state.currentEntryId ?? null;
+    const prev = this.progressSnapshot;
+    if (
+      prev.verseProgress !== this.state.verseProgress ||
+      prev.syllableProgress !== this.state.syllableProgress ||
+      prev.currentVerseIndex !== nextVerseIdx ||
+      prev.currentEntryId !== nextEntryId
+    ) {
+      this.progressSnapshot = {
+        verseProgress: this.state.verseProgress,
+        syllableProgress: this.state.syllableProgress,
+        currentVerseIndex: nextVerseIdx,
+        currentEntryId: nextEntryId,
+      };
+      if (this.progressListeners.size > 0) {
+        const snap = this.progressSnapshot;
+        this.progressListeners.forEach((l) => l(snap));
+      }
+    }
+  }
+
   private notify() {
-    const snapshot = { ...this.state };
-    this.listeners.forEach((l) => l(snapshot));
+    if (this.hasMetaChanged()) {
+      this.metaSnapshot = { ...this.state };
+      if (this.metaListeners.size > 0) {
+        this.metaListeners.forEach((l) => l());
+      }
+    }
+    this.syncAndEmitProgress();
+    if (this.listeners.size > 0) {
+      const snapshot = { ...this.state };
+      this.listeners.forEach((l) => l(snapshot));
+    }
+  }
+
+  private notifyProgress() {
+    this.syncAndEmitProgress();
+    if (this.listeners.size > 0) {
+      const snapshot = { ...this.state };
+      this.listeners.forEach((l) => l(snapshot));
+    }
   }
 
   private getAudioContext(): AudioContext {
@@ -948,6 +1322,7 @@ class SanskritAudioEngine {
     this.state.isLoadingAudio = false;
     this.state.autoplayBlocked = false;
     this.state.error = preserveError;
+    this.state.currentEntryId = null;
     this.state.currentVerseIndex = null;
     this.state.currentSyllableIndex = null;
     this.state.currentSyllableInfo = null;
@@ -1134,6 +1509,7 @@ class SanskritAudioEngine {
       verses.length === 0 ||
       (!this.hasUserAudioInteraction &&
         !this.pythonBackendAvailable &&
+        !this.hfCloudApiAvailable &&
         !isBrowserOnnxReady(this.state.voice))
     ) {
       return;
@@ -1177,29 +1553,35 @@ class SanskritAudioEngine {
 
   private triggerPrewarmQueue(verses: DharaniVerse[], maxCount: number) {
     const onnxReady = isBrowserOnnxReady(this.state.voice);
-    if (!this.pythonBackendAvailable && !onnxReady && !this.hasUserAudioInteraction) {
-      return;
-    }
     if (!this.pythonBackendAvailable && !onnxReady) {
       // Only warm up browser ONNX in background after explicit user interaction (desktop clients)
-      void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
-        if (ok && !this.state.isPlaying && this.pendingPrewarmVerses === verses) {
-          this.triggerPrewarmQueue(verses, maxCount);
-        }
-      });
+      if (this.hasUserAudioInteraction) {
+        void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+          if (ok && !this.state.isPlaying && this.pendingPrewarmVerses === verses) {
+            this.triggerPrewarmQueue(verses, maxCount);
+          }
+        });
+      }
       if (!this.hfCloudApiAvailable) {
         return;
       }
     }
 
-    // While local ONNX is still caching on first visit, prewarm first 2 verses via HF Neural API;
-    // once local ONNX is ready (or local FastAPI is active), prewarm full maxCount verses.
+    // Before first user audio interaction, prewarm ONLY verse 0's lightweight network fetch
+    // (never touching AudioContext or allocating ONNX WASM) so first click plays in <5ms.
+    // Once interacted / local ONNX / local FastAPI is active, prewarm up to maxCount verses.
     const effectiveCount =
-      this.pythonBackendAvailable || onnxReady ? maxCount : Math.min(maxCount, 2);
+      this.pythonBackendAvailable || onnxReady
+        ? maxCount
+        : this.hasUserAudioInteraction
+          ? Math.min(maxCount, 2)
+          : Math.min(maxCount, 1);
     const slice = verses.slice(0, effectiveCount);
     if (slice.length === 0) return;
 
-    const sig = `${slice.map((v) => v.iast.trim()).join('||')}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+    const voice = this.state.voice;
+    const rate = this.state.rate;
+    const sig = `${slice.map((v) => v.iast.trim()).join('||')}|${voice}|${rate.toFixed(2)}`;
     if (sig === this.lastPrewarmSignature) {
       return;
     }
@@ -1213,28 +1595,36 @@ class SanskritAudioEngine {
     const ctrl = new AbortController();
     this.prewarmAbortController = ctrl;
 
+    const concurrency = Math.min(2, slice.length);
     void (async () => {
-      for (const v of slice) {
-        if (ctrl.signal.aborted || this.state.isPlaying) break;
-        const key = `${v.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
-        if (this.neuralVerseCache.has(key)) continue;
-        const syls = analyzeSanskritProsody(v.iast);
-        if (syls.length === 0) continue;
-        try {
-          const entry = await this.fetchNeuralVitsVerseBuffer(
-            this.audioCtx,
-            v.iast,
-            syls,
-            ctrl.signal,
-            'low'
-          );
-          if (!this.state.isPlaying && entry.model) {
-            this.state.activeModel = entry.model;
+      let cursor = 0;
+      const runSlot = async () => {
+        while (cursor < slice.length) {
+          if (ctrl.signal.aborted || this.state.isPlaying) break;
+          const v = slice[cursor++];
+          const key = `${v.iast.trim()}|${voice}|${rate.toFixed(2)}`;
+          if (this.neuralVerseCache.has(key) || this.neuralInflightRequests.has(key)) continue;
+          const syls = analyzeSanskritProsody(v.iast);
+          if (syls.length === 0) continue;
+          try {
+            const entry = await this.fetchNeuralVitsVerseBuffer(
+              this.audioCtx,
+              v.iast,
+              syls,
+              ctrl.signal,
+              'low',
+              rate,
+              voice
+            );
+            if (!this.state.isPlaying && entry.model) {
+              this.state.activeModel = entry.model;
+            }
+          } catch {
+            if (ctrl.signal.aborted) break;
           }
-        } catch {
-          if (ctrl.signal.aborted) break;
         }
-      }
+      };
+      await Promise.all(Array.from({ length: concurrency }, () => runSlot()));
     })();
   }
 
@@ -1694,7 +2084,7 @@ class SanskritAudioEngine {
     verses: DharaniVerse[],
     startVerseArrayIdx = 0,
     singleVerseOnly = false,
-    options?: { fromAutoplay?: boolean }
+    options?: { fromAutoplay?: boolean; entryId?: string | null }
   ) {
     if (!options?.fromAutoplay) {
       this.hasUserAudioInteraction = true;
@@ -1740,6 +2130,7 @@ class SanskritAudioEngine {
     this.state.isPlaying = true;
     this.state.autoplayBlocked = false;
     this.state.error = null;
+    this.state.currentEntryId = options?.entryId ?? null;
     this.notify();
 
     // During QR-code autoplay fetch/warmup, attach a lightweight passive pre-unlock listener so
@@ -2017,7 +2408,7 @@ class SanskritAudioEngine {
 
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
-      const tokSylLen = analyzeSanskritProsody(tok).length;
+      const tokSylLen = analyzeProsodyLight(tok).length;
       const isFirstSegment = segments.length === 0;
       const maxWords = isFirstSegment ? 2 : 4;
       const maxSyls = isFirstSegment ? 5 : 10;
@@ -2123,6 +2514,15 @@ class SanskritAudioEngine {
     }
 
     const promise = (async (): Promise<CachedNeuralVerse> => {
+      // Check persistent CacheStorage (survives page reloads with <2ms latency, 0 network/ONNX cost)
+      const persisted = await this.readPersistentNeuralVerseCache(ctx, cacheKey, syllables);
+      if (persisted) {
+        return persisted;
+      }
+      if (signal?.aborted) {
+        throw new Error('Aborted');
+      }
+
       const onnxReadyNow = isBrowserOnnxReady(voice);
       if (!onnxReadyNow && !this.pythonBackendAvailable) {
         void this.maybeWarmupBrowserOnnx(voice);
@@ -2264,6 +2664,7 @@ class SanskritAudioEngine {
         timings = this.buildProportionalTimings(syllables, totalDurationSec);
       }
 
+      const pcmForPersistence = finalPcm48k;
       let audioBuffer = decodedBuffer;
       if (!audioBuffer && ctx && finalPcm48k) {
         audioBuffer = ctx.createBuffer(1, Math.max(480, finalPcm48k.length), SAMPLE_RATE);
@@ -2288,6 +2689,7 @@ class SanskritAudioEngine {
       };
 
       this.storeInNeuralVerseCache(cacheKey, entry);
+      void this.writePersistentNeuralVerseCache(cacheKey, pcmForPersistence, entry);
       return entry;
     })();
 
@@ -2577,12 +2979,14 @@ class SanskritAudioEngine {
             });
           }
         }
-        this.storeInNeuralVerseCache(fullKey, {
+        const stitchedEntry: CachedNeuralVerse = {
           audioBuffer: stitchedBuf,
           timings: stitchedTimings,
           totalDurationSec: totalFrames / SAMPLE_RATE,
           model: firstSeg.model,
-        });
+        };
+        this.storeInNeuralVerseCache(fullKey, stitchedEntry);
+        void this.writePersistentNeuralVerseCache(fullKey, dst, stitchedEntry);
       };
 
       const finishCleanly = () => {
@@ -2590,6 +2994,8 @@ class SanskritAudioEngine {
         settled = true;
         cleanup();
         cacheFullStitchedVerse();
+        this.state.verseProgress = 1;
+        this.notifyProgress();
         resolve();
       };
 
@@ -2625,32 +3031,57 @@ class SanskritAudioEngine {
         this.notify();
       }
 
-      // Pipeline Segments 1..K sequentially at high priority (with 1 retry), then prefetch upcoming verses
+      // Pipeline Segments 1..K with concurrency=2 (with 1 retry) while scheduling strictly in order 1..K
       void (async () => {
-        for (let i = 1; i < segments.length; i++) {
-          if (settled || signal.aborted) return;
-          let seg: CachedNeuralVerse | null = null;
-          for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-              seg = await this.fetchNeuralVitsVerseBuffer(
-                ctx,
-                segments[i].text,
-                segments[i].syllables,
-                signal,
-                'high',
-                streamRate,
-                streamVoice
-              );
-              break;
-            } catch {
-              if (settled || signal.aborted) return;
+        const remainingCount = segments.length - 1;
+        if (remainingCount > 0) {
+          const concurrency = Math.min(2, remainingCount);
+          const readySegs = new Map<number, CachedNeuralVerse | null>();
+          let nextToFetch = 1;
+          let nextToSchedule = 1;
+
+          const flushReadyInOrder = () => {
+            while (!settled && !signal.aborted && readySegs.has(nextToSchedule)) {
+              const segIdx = nextToSchedule++;
+              const seg = readySegs.get(segIdx) ?? null;
+              readySegs.delete(segIdx);
+              if (!seg) continue;
+              scheduleSegment(seg, segIdx);
+              const doneFrac = (segIdx + 1) / segments.length;
+              const currentSpan = finalEndHardwareTime - verseStartTime;
+              liveTotalDurationSec = Math.max(currentSpan, currentSpan / doneFrac);
             }
-          }
-          if (!seg || settled || signal.aborted) continue;
-          scheduleSegment(seg, i);
-          const doneFrac = (i + 1) / segments.length;
-          const currentSpan = finalEndHardwareTime - verseStartTime;
-          liveTotalDurationSec = Math.max(currentSpan, currentSpan / doneFrac);
+          };
+
+          const runSlot = async () => {
+            while (!settled && !signal.aborted) {
+              const segIdx = nextToFetch++;
+              if (segIdx >= segments.length) break;
+              let seg: CachedNeuralVerse | null = null;
+              for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                  seg = await this.fetchNeuralVitsVerseBuffer(
+                    ctx,
+                    segments[segIdx].text,
+                    segments[segIdx].syllables,
+                    signal,
+                    'high',
+                    streamRate,
+                    streamVoice
+                  );
+                  break;
+                } catch {
+                  if (settled || signal.aborted) return;
+                }
+              }
+              if (settled || signal.aborted) return;
+              readySegs.set(segIdx, seg);
+              flushReadyInOrder();
+            }
+          };
+
+          await Promise.all(Array.from({ length: concurrency }, () => runSlot()));
+          flushReadyInOrder();
         }
         if (settled || signal.aborted) return;
         allSegmentsScheduled = true;
@@ -2668,19 +3099,27 @@ class SanskritAudioEngine {
       })();
 
       let lastNotifyElapsed = -1;
+      let timingCursor = 0;
       const updateFrame = () => {
         if (settled || signal.aborted) return;
         const elapsed = Math.max(0, ctx.currentTime - verseStartTime);
         const verseProg = Math.min(1, Math.max(0, elapsed / Math.max(0.1, liveTotalDurationSec)));
 
-        let activeTiming = liveTimings[0];
-        for (const t of liveTimings) {
-          if (elapsed >= t.startSec && elapsed <= t.endSec) {
-            activeTiming = t;
-            break;
-          } else if (elapsed > t.endSec) {
-            activeTiming = t;
+        // O(1) amortized advancing cursor over monotonically sorted liveTimings
+        const tLen = liveTimings.length;
+        let activeTiming: PlaybackSyllableTiming | undefined;
+        if (tLen > 0) {
+          if (timingCursor >= tLen) timingCursor = tLen - 1;
+          while (timingCursor > 0 && elapsed < liveTimings[timingCursor].startSec) {
+            timingCursor--;
           }
+          while (timingCursor + 1 < tLen && elapsed > liveTimings[timingCursor].endSec) {
+            if (elapsed < liveTimings[timingCursor + 1].startSec) {
+              break;
+            }
+            timingCursor++;
+          }
+          activeTiming = liveTimings[timingCursor];
         }
 
         if (activeTiming) {
@@ -2695,9 +3134,12 @@ class SanskritAudioEngine {
           this.state.syllableProgress = sylProg;
           this.state.verseProgress = verseProg;
 
-          if (changedSyl || elapsed - lastNotifyElapsed >= 0.05) {
+          if (changedSyl) {
             lastNotifyElapsed = elapsed;
             this.notify();
+          } else if (elapsed - lastNotifyElapsed >= 0.05) {
+            lastNotifyElapsed = elapsed;
+            this.notifyProgress();
           }
         }
 
@@ -2750,8 +3192,13 @@ class SanskritAudioEngine {
     const rate = this.state.rate;
     const cacheKey = `${verse.iast.trim()}|${voice}|${rate.toFixed(2)}`;
 
-    // 1. Instant < 2ms playback if full verse is already cached in RAM (from HF API prewarm or Worker prefetch!)
-    const cachedVerse = this.neuralVerseCache.get(cacheKey);
+    // 1. Instant < 2ms playback if full verse is already cached in RAM or persistent CacheStorage
+    const cachedVerse =
+      this.neuralVerseCache.get(cacheKey) ??
+      (await this.readPersistentNeuralVerseCache(ctx, cacheKey, syllables));
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
     if (cachedVerse) {
       const { buffer: buf, durationSec: playDurSec } = this.materializeVersePlaybackBuffer(
         ctx,
@@ -2899,6 +3346,7 @@ class SanskritAudioEngine {
 
       const startTime = ctx.currentTime;
       let lastNotifyElapsed = -1;
+      let timingCursor = 0;
       let stallWatchdog: ReturnType<typeof setTimeout> | null = null;
 
       const clearAllTimers = () => {
@@ -2928,6 +3376,7 @@ class SanskritAudioEngine {
           this.activeSourceNode = null;
         }
         this.state.verseProgress = 1;
+        this.notifyProgress();
         resolve();
       };
 
@@ -2977,15 +3426,21 @@ class SanskritAudioEngine {
         const elapsed = Math.max(0, ctx.currentTime - startTime);
         const verseProg = Math.min(1, Math.max(0, elapsed / effectiveDurationSec));
 
-        // Find active syllable at exact hardware timestamp
-        let activeTiming = timings[0];
-        for (const t of timings) {
-          if (elapsed >= t.startSec && elapsed <= t.endSec) {
-            activeTiming = t;
-            break;
-          } else if (elapsed > t.endSec) {
-            activeTiming = t;
+        // O(1) amortized advancing cursor over monotonically sorted timings
+        const tLen = timings.length;
+        let activeTiming: PlaybackSyllableTiming | undefined;
+        if (tLen > 0) {
+          if (timingCursor >= tLen) timingCursor = tLen - 1;
+          while (timingCursor > 0 && elapsed < timings[timingCursor].startSec) {
+            timingCursor--;
           }
+          while (timingCursor + 1 < tLen && elapsed > timings[timingCursor].endSec) {
+            if (elapsed < timings[timingCursor + 1].startSec) {
+              break;
+            }
+            timingCursor++;
+          }
+          activeTiming = timings[timingCursor];
         }
 
         if (activeTiming) {
@@ -3000,9 +3455,12 @@ class SanskritAudioEngine {
           this.state.syllableProgress = sylProg;
           this.state.verseProgress = verseProg;
 
-          if (changedSyl || elapsed - lastNotifyElapsed >= 0.05) {
+          if (changedSyl) {
             lastNotifyElapsed = elapsed;
             this.notify();
+          } else if (elapsed - lastNotifyElapsed >= 0.05) {
+            lastNotifyElapsed = elapsed;
+            this.notifyProgress();
           }
         }
 

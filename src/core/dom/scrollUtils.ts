@@ -10,17 +10,62 @@
 
 export const APP_SCROLL_CONTAINER_ID = 'app-scroll-container';
 
+let cachedScrollContainerEl: HTMLElement | null = null;
+let scrollContainerCacheValid = false;
+let scrollCacheListenersBound = false;
+
+function invalidateScrollContainerCache(): void {
+  scrollContainerCacheValid = false;
+  cachedScrollContainerEl = null;
+}
+
+function bindScrollCacheInvalidationListeners(): boolean {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return false;
+  }
+  if (scrollCacheListenersBound) return true;
+  scrollCacheListenersBound = true;
+  window.addEventListener('resize', invalidateScrollContainerCache, { passive: true });
+  window.addEventListener('orientationchange', invalidateScrollContainerCache, { passive: true });
+  if (typeof window.matchMedia === 'function') {
+    try {
+      const mq = window.matchMedia('(max-width: 960px), (pointer: coarse)');
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', invalidateScrollContainerCache);
+      }
+    } catch {
+      // Ignore matchMedia listener errors in restricted test environments
+    }
+  }
+  return true;
+}
+
 export function getActiveScrollContainer(): HTMLElement | null {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return null;
   }
-  const el = document.getElementById(APP_SCROLL_CONTAINER_ID);
-  if (!el) return null;
-  const overflowY = window.getComputedStyle(el).overflowY;
-  if (overflowY === 'auto' || overflowY === 'scroll') {
-    return el;
+  const canCache = bindScrollCacheInvalidationListeners();
+  if (canCache && scrollContainerCacheValid) {
+    if (cachedScrollContainerEl === null || cachedScrollContainerEl.isConnected) {
+      return cachedScrollContainerEl;
+    }
+    scrollContainerCacheValid = false;
   }
-  return null;
+  const el = document.getElementById(APP_SCROLL_CONTAINER_ID);
+  if (!el) {
+    if (canCache) {
+      cachedScrollContainerEl = null;
+      scrollContainerCacheValid = true;
+    }
+    return null;
+  }
+  const overflowY = window.getComputedStyle(el).overflowY;
+  const resolved = overflowY === 'auto' || overflowY === 'scroll' ? el : null;
+  if (canCache) {
+    cachedScrollContainerEl = resolved;
+    scrollContainerCacheValid = true;
+  }
+  return resolved;
 }
 
 export interface ReadingViewportBounds {
@@ -126,8 +171,13 @@ export function scrollToReaderElement(
 
   if (highlight) {
     el.classList.remove('is-jump-highlighted');
-    void el.offsetWidth;
-    el.classList.add('is-jump-highlighted');
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        el.classList.add('is-jump-highlighted');
+      });
+    } else {
+      el.classList.add('is-jump-highlighted');
+    }
     window.setTimeout(() => {
       el.classList.remove('is-jump-highlighted');
     }, 1700);

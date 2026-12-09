@@ -9,7 +9,9 @@ import {
   MERITS_INDEX_V2_FILENAME,
   MERIT_TAGS,
   formatMeritProvenanceLabel,
+  hashMeritKeyToBucketHex,
   loadMeritsCatalogPatch,
+  loadMeritsEntry,
   loadMeritsFullIndex,
   lookupCatalogMerit,
   lookupFullMerit,
@@ -2078,6 +2080,82 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(loaded?.entries['db2-taisho-T13n0397_001'].evidenceQuotes).toBe(
       loaded?.entries['canon:T13n0397'].evidenceQuotes
     );
+    vi.unstubAllGlobals();
+    resetMeritsServiceState();
+  });
+
+  it('7b. On-demand 64-way bucket loadMeritsEntry resolves cross-bucket quotesAliasOf without downloading monolithic index', async () => {
+    const mirrorKey = 'db2-taisho-T13n0397_001';
+    const targetKey = 'canon:T13n0397';
+    const mirrorHex = hashMeritKeyToBucketHex(mirrorKey);
+    const targetHex = hashMeritKeyToBucketHex(targetKey);
+    expect(mirrorHex).not.toBe(targetHex);
+
+    const bucketPayloads: Record<string, Record<string, ScriptureMeritProfile>> = {
+      [mirrorHex]: {
+        [mirrorKey]: {
+          hasMerits: true,
+          summaryZh: '大方等大集经护持正法功德无量',
+          tags: ['息灾护身', '增长福慧'],
+          bulletPointsZh: ['受持大集经获龙天护持'],
+          evidenceQuotes: [],
+          quotesAliasOf: targetKey,
+          provenance: 'llm-grounded',
+          model: 'Qwen4-35B-A3B-UD-Q8_K_XL',
+          specVersion: '4.0',
+        },
+      },
+      [targetHex]: {
+        [targetKey]: {
+          hasMerits: true,
+          summaryZh: '大方等大集经护持正法功德无量',
+          tags: ['息灾护身', '增长福慧'],
+          bulletPointsZh: ['受持大集经获龙天护持'],
+          evidenceQuotes: [
+            {
+              paraIndex: 10,
+              quote: '若有善男子受持讀誦此大集經，一切天龍八部常隨擁護。',
+              verified: true,
+              sourceRef: 'T13n0397',
+              sourceLang: 'lzh',
+              archetype: 'PROTECTION_VOW',
+              targetObject: 'SUTRA',
+            },
+          ],
+          provenance: 'llm-grounded',
+          model: 'Qwen4-35B-A3B-UD-Q8_K_XL',
+          specVersion: '4.0',
+        },
+      },
+    };
+
+    const fetchedUrls: string[] = [];
+    resetMeritsServiceState();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        fetchedUrls.push(String(url));
+        const m = String(url).match(/merits-buckets\/bucket-([0-9a-f]{2})\.json\.gz$/);
+        if (m && bucketPayloads[m[1]]) {
+          return makeGzipResponse({
+            version: '4.0.0',
+            specVersion: '4.0',
+            bucket: m[1],
+            entries: bucketPayloads[m[1]],
+          });
+        }
+        return new Response('not found', { status: 404 });
+      })
+    );
+
+    const profile = await loadMeritsEntry(mirrorKey);
+    expect(profile?.hasMerits).toBe(true);
+    expect(profile?.evidenceQuotes).toHaveLength(1);
+    expect(profile?.evidenceQuotes[0].quote).toContain('大集經');
+    expect(fetchedUrls.some((u) => u.includes(`bucket-${mirrorHex}.json.gz`))).toBe(true);
+    expect(fetchedUrls.some((u) => u.includes(`bucket-${targetHex}.json.gz`))).toBe(true);
+    expect(fetchedUrls.some((u) => u.includes(MERITS_INDEX_V2_FILENAME))).toBe(false);
+
     vi.unstubAllGlobals();
     resetMeritsServiceState();
   });

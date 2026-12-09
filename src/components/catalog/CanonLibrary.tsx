@@ -6,7 +6,7 @@
  * - 支持繁简异体/同音归一化检索与经文内文语句检索（searchCanonFullText）
  * - 支持在弹窗内直读全文，或一键切入主阅读器（含陀罗尼经典自动呈现「原文+陀罗尼」，无陀罗尼经典呈现纯净原文）
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Library,
   Search,
@@ -95,7 +95,7 @@ interface CanonLibraryProps {
   initialQuery?: string;
 }
 
-const PAGE = 200;
+const PAGE = 120;
 const CANON_INITIAL_PARA_LIMIT = 240;
 
 function truncateCodePoints(str: string, maxCp: number, addEllipsis = true): string {
@@ -115,7 +115,7 @@ export function entriesFromText(all: DharaniEntry[], id: string): DharaniEntry[]
   );
 }
 
-export const CanonLibrary: React.FC<CanonLibraryProps> = ({
+const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
   allEntries,
   onOpenEntry,
   onOpenCanonInReader,
@@ -126,6 +126,7 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
   const [meritsPatch, setMeritsPatch] = useState<Record<string, MeritCatalogPatchItem>>({});
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(initialQuery ?? '');
+  const deferredQuery = useDeferredValue(query);
   const [collection, setCollection] = useState('');
   const [dharaniMode, setDharaniMode] = useState<'all' | 'with-dharani' | 'without-dharani'>('all');
   const [meritTagFilter, setMeritTagFilter] = useState<string>('');
@@ -133,6 +134,11 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<CanonCatalogItem | null>(null);
   const [rawBodyHits, setRawBodyHits] = useState<CanonFullTextHit[]>([]);
+
+  const openEntries = useMemo(
+    () => (open ? entriesFromText(allEntries, open.id) : []),
+    [allEntries, open]
+  );
 
   useEffect(() => {
     if (initialQuery !== undefined) {
@@ -169,8 +175,8 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
 
   const results = useMemo(() => {
     if (!catalog) return [];
-    const base = filterCatalog(catalog, query, { collection, dharaniMode });
-    const qTrim = query.trim().toLowerCase();
+    const base = filterCatalog(catalog, deferredQuery, { collection, dharaniMode });
+    const qTrim = deferredQuery.trim().toLowerCase();
 
     // Also include sutras whose extracted merit summary or tags match the query
     let merged = base;
@@ -200,9 +206,9 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
       if (meritTagFilter && (!m || !m.t.includes(meritTagFilter))) return false;
       return true;
     });
-  }, [catalog, query, collection, dharaniMode, meritsPatch, meritTagFilter, onlyWithMerits]);
+  }, [catalog, deferredQuery, collection, dharaniMode, meritsPatch, meritTagFilter, onlyWithMerits]);
 
-  useEffect(() => setLimit(PAGE), [query, collection, dharaniMode, meritTagFilter, onlyWithMerits]);
+  useEffect(() => setLimit(PAGE), [deferredQuery, collection, dharaniMode, meritTagFilter, onlyWithMerits]);
 
   // Debounced body-text search decoupled from merit/collection filters; clears stale hits immediately on query change
   useEffect(() => {
@@ -508,7 +514,7 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
       {open && (
         <CanonTextView
           item={open}
-          entries={entriesFromText(allEntries, open.id)}
+          entries={openEntries}
           onOpenEntry={onOpenEntry}
           onOpenCanonInReader={onOpenCanonInReader}
           onClose={() => setOpen(null)}
@@ -517,6 +523,8 @@ export const CanonLibrary: React.FC<CanonLibraryProps> = ({
     </div>
   );
 };
+
+export const CanonLibrary: React.FC<CanonLibraryProps> = React.memo(CanonLibraryInner);
 
 interface MappedCanonMeritSpan extends MeritHighlightSpan {
   canonicalStart?: number;

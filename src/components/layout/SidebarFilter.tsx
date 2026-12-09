@@ -9,7 +9,14 @@
  * - Centered windowed rendering around the selected entry (< 80 DOM nodes) for 0ms lag
  * - Wrapped in React.memo & accepts boolean `isPlaying` so 60fps audio ticks never re-render sidebar
  */
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  useCallback,
+  useDeferredValue,
+} from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -37,16 +44,12 @@ import {
   type DatabaseGroupId,
 } from '../../core/databases/databaseCatalog';
 import {
-  classifyDharaniEntryKind,
   filterEntriesInDatabaseDirectory,
   normalizeLiteralSearchText,
 } from '../../core/search/searchEngine';
 import { canChantDharaniEntry } from '../../core/provenance/fieldProvenance';
 import { filterCatalog } from '../../services/canon/canonLibraryService';
-import {
-  loadMeritsFullIndex,
-  type MeritsIndexPayload,
-} from '../../services/corpus/meritsService';
+import type { MeritsIndexPayload } from '../../services/corpus/meritsService';
 import {
   buildCanonCatalogSmartFacets,
   buildDirectorySmartFacets,
@@ -63,6 +66,8 @@ export interface SidebarFilterProps {
   allEntries: DharaniEntry[];
   /** Full CBETA Canon catalog (5,017 sutras) */
   canonCatalog?: CanonCatalogItem[];
+  /** Optional pre-computed per-database counts shared from App to avoid duplicate O(N) scans */
+  dbCounts?: ReadonlyMap<DatabaseGroupId, number>;
   /** Optional pre-loaded MERIT-SPEC v3.0 index for long-tail canonical sutra attribution */
   meritIndex?: MeritsIndexPayload | null;
   /** Currently active database shown in the left directory pane */
@@ -95,7 +100,6 @@ interface UnifiedDirectoryRow {
   titleZh: string;
   codeTag: string;
   subInfo: string;
-  isBookmarked: boolean;
   kind: 'entry' | 'canon';
   entry?: DharaniEntry;
   canonItem?: CanonCatalogItem;
@@ -123,6 +127,7 @@ const SMART_KIND_HEADINGS: Record<SmartFacetKind, string> = {
 };
 
 const SMART_RAIL_LIMIT = 14;
+const SMART_DRAWER_PAGE = 80;
 const WINDOW_HALF = 40;
 const WINDOW_STEP = 60;
 
@@ -139,6 +144,7 @@ function formatPillDisplayLabel(tag: SmartFacetTag): string {
 const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   allEntries,
   canonCatalog = [],
+  dbCounts: externalDbCounts,
   meritIndex: externalMeritIndex,
   activeDatabaseId,
   onSelectDatabaseId,
@@ -164,20 +170,27 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 }) => {
   const [internalMode, setInternalMode] = useState<SidebarViewMode>('catalog');
   const [dirSearchQuery, setDirSearchQuery] = useState<string>('');
+  const deferredDirSearchQuery = useDeferredValue(dirSearchQuery);
   const [cbetaCollectionFilter, setCbetaCollectionFilter] = useState<string>('all');
   const [activeSmartTagId, setActiveSmartTagId] = useState<string | null>(null);
   const [selectedFacetKind, setSelectedFacetKind] = useState<SmartFacetKind | null>(null);
   const [smartTagsExpanded, setSmartTagsExpanded] = useState<boolean>(false);
   const [smartTagSearchQuery, setSmartTagSearchQuery] = useState<string>('');
-  const [loadedMeritIndex, setLoadedMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  const deferredSmartTagSearchQuery = useDeferredValue(smartTagSearchQuery);
+  const [drawerTagLimit, setDrawerTagLimit] = useState<number>(SMART_DRAWER_PAGE);
   const [verseFilterQuery, setVerseFilterQuery] = useState<string>('');
+  const deferredVerseFilterQuery = useDeferredValue(verseFilterQuery);
   const [outlineVerseLimit, setOutlineVerseLimit] = useState<number>(120);
   const [extraBefore, setExtraBefore] = useState<number>(0);
   const [extraAfter, setExtraAfter] = useState<number>(0);
 
   useEffect(() => {
     setOutlineVerseLimit(120);
-  }, [selectedId, verseFilterQuery]);
+  }, [selectedId, deferredVerseFilterQuery]);
+
+  useEffect(() => {
+    setDrawerTagLimit(SMART_DRAWER_PAGE);
+  }, [smartTagsExpanded, deferredSmartTagSearchQuery, selectedFacetKind, activeDatabaseId]);
 
   const catalogListRef = useRef<HTMLDivElement>(null);
   const smartFilterSectionRef = useRef<HTMLDivElement>(null);
@@ -203,21 +216,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     };
   }, [smartTagsExpanded]);
 
-  const meritIndex = externalMeritIndex !== undefined ? externalMeritIndex : loadedMeritIndex;
-
-  // Hydrate shared MERIT-SPEC v3.0 singleton index on client (zero extra network requests)
-  useEffect(() => {
-    if (externalMeritIndex !== undefined) return;
-    let cancelled = false;
-    loadMeritsFullIndex()
-      .then((idx) => {
-        if (!cancelled && idx) setLoadedMeritIndex(idx);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [externalMeritIndex]);
+  const meritIndex = externalMeritIndex ?? null;
 
   const sidebarMode = controlledMode ?? internalMode;
   const setSidebarMode = useCallback(
@@ -247,14 +246,15 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     setExtraAfter(0);
   }, [
     activeDatabaseId,
-    dirSearchQuery,
+    deferredDirSearchQuery,
     cbetaCollectionFilter,
     activeSmartTagId,
     onlyBookmarked,
   ]);
 
-  // Pre-compute live entry counts per database for the Database Switcher dropdown
-  const dbCounts = useMemo(() => {
+  // Reuse App's pre-computed per-database counts when passed, falling back to local computation
+  const dbCounts = useMemo<ReadonlyMap<DatabaseGroupId, number>>(() => {
+    if (externalDbCounts) return externalDbCounts;
     const counts = new Map<DatabaseGroupId, number>();
     for (const db of DATABASE_CATALOG_LIST) counts.set(db.id, 0);
     counts.set('cbeta_canon', canonCatalog.length);
@@ -265,7 +265,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       counts.set(dbId, (counts.get(dbId) || 0) + 1);
     }
     return counts;
-  }, [allEntries, canonCatalog.length]);
+  }, [externalDbCounts, allEntries, canonCatalog.length]);
 
   // Base pool for the active database (respecting bookmark toggle & CBETA collection filter,
   // independent of dirSearchQuery / activeSmartTagId so smart facets stay stable while filtering!)
@@ -347,13 +347,13 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   }, [smartFacets.tags, activeFacetKind]);
 
   const drawerFilteredTags = useMemo<SmartFacetTag[]>(() => {
-    const q = smartTagSearchQuery.trim();
+    const q = deferredSmartTagSearchQuery.trim();
     if (q) {
       // Search across ALL facet kinds when user types a tag query so any classic/deity/collection is found immediately
       return filterSmartFacetTags(smartFacets.tags, q);
     }
     return tagsForActiveKind;
-  }, [smartTagSearchQuery, smartFacets.tags, tagsForActiveKind]);
+  }, [deferredSmartTagSearchQuery, smartFacets.tags, tagsForActiveKind]);
 
   const railSmartTags = useMemo<SmartFacetTag[]>(() => {
     const rest = tagsForActiveKind
@@ -384,15 +384,17 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   }, []);
 
   // Sequential directory items strictly for the active database (preserving canonical roll/line order!)
+  // Bookmark membership is read O(1) at render time on visibleRows so toggling a bookmark NEVER rebuilds 5,017 rows!
   const directoryRows = useMemo<UnifiedDirectoryRow[]>(() => {
     const activeTagIdSet = activeSmartTag ? smartFacets.entryIdsByTag.get(activeSmartTag.id) : undefined;
+    const trimmedSearch = deferredDirSearchQuery.trim();
 
     if (activeDatabaseId === 'cbeta_canon') {
       const tagScopedCanon = activeTagIdSet
         ? activeCanonBaseItems.filter((c) => activeTagIdSet.has(`canon-scripture-${c.id}`))
         : activeCanonBaseItems;
-      const searchedCanon = dirSearchQuery.trim()
-        ? filterCatalog(tagScopedCanon, dirSearchQuery)
+      const searchedCanon = trimmedSearch
+        ? filterCatalog(tagScopedCanon, trimmedSearch)
         : tagScopedCanon;
 
       const rows: UnifiedDirectoryRow[] = [];
@@ -408,7 +410,6 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
             c.dharani > 0
               ? `${c.byline || '藏经'} · 含咒 ${c.dharani} 段`
               : c.byline || '藏经原典',
-          isBookmarked: bookmarkedIds.has(synthId),
           kind: 'canon',
           canonItem: c,
           smartTag: pTag && pTag.kind === 'sutra' ? pTag : undefined,
@@ -421,8 +422,8 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       ? activeDbBaseEntries.filter((e) => activeTagIdSet.has(e.id))
       : activeDbBaseEntries;
 
-    const filtered = dirSearchQuery.trim()
-      ? filterEntriesInDatabaseDirectory(tagScopedEntries, dirSearchQuery)
+    const filtered = trimmedSearch
+      ? filterEntriesInDatabaseDirectory(tagScopedEntries, trimmedSearch)
       : tagScopedEntries;
 
     return filtered.map((e) => {
@@ -435,7 +436,6 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
           activeDatabaseId === 'all'
             ? getDatabaseMeta(resolveEntryDatabaseId(e)).shortLabelZh
             : e.translatorZh || e.deityZh || '',
-        isBookmarked: bookmarkedIds.has(e.id),
         kind: 'entry',
         entry: e,
         smartTag: pTag,
@@ -447,8 +447,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     activeDbBaseEntries,
     activeSmartTag,
     smartFacets,
-    dirSearchQuery,
-    bookmarkedIds,
+    deferredDirSearchQuery,
   ]);
 
   const selectedIdx = useMemo(
@@ -471,6 +470,29 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
       visibleRows: directoryRows.slice(start, end),
     };
   }, [directoryRows, selectedIdx, extraBefore, extraAfter]);
+
+  const outlineMatchedVerses = useMemo(() => {
+    if (!activeEntry || activeEntry.verses.length <= 1) return [];
+    const rawQ = deferredVerseFilterQuery.trim();
+    const normQ = rawQ ? normalizeLiteralSearchText(rawQ).replace(/\s+/g, ' ').trim() : '';
+    const rawQLower = rawQ.toLowerCase();
+    const out: Array<{ v: DharaniEntry['verses'][number]; arrIdx: number }> = [];
+    for (let arrIdx = 0; arrIdx < activeEntry.verses.length; arrIdx++) {
+      const v = activeEntry.verses[arrIdx];
+      if (!rawQ) {
+        out.push({ v, arrIdx });
+        continue;
+      }
+      const rawHay = `${v.index} ${v.classicalTranslitZh || ''} ${v.iast || ''} ${v.modernPhoneticZh || ''}`;
+      if (
+        rawHay.toLowerCase().includes(rawQLower) ||
+        Boolean(normQ && normalizeLiteralSearchText(rawHay).includes(normQ))
+      ) {
+        out.push({ v, arrIdx });
+      }
+    }
+    return out;
+  }, [activeEntry, deferredVerseFilterQuery]);
 
   // Auto-scroll active item cleanly into view inside the sidebar container (or to top when a filter excludes it)
   useEffect(() => {
@@ -876,45 +898,59 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                             未找到匹配的经典或同类标签
                           </div>
                         ) : (
-                          drawerFilteredTags.map((tag) => {
-                            const isActive = activeSmartTag?.id === tag.id;
-                            const isCurrentEntryMatch =
-                              !isActive && currentEntryPrimaryTag?.id === tag.id;
-                            return (
-                              <button
-                                key={tag.id}
-                                type="button"
-                                role="option"
-                                aria-selected={isActive}
-                                className={`sidebar-smart-drawer-row ${isActive ? 'active' : ''} ${
-                                  isCurrentEntryMatch ? 'is-current-match' : ''
-                                }`}
-                                onClick={() => handleToggleSmartTag(tag.id)}
-                                title={
-                                  tag.subLabel
-                                    ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
-                                    : `${tag.labelZh} · ${tag.count} 条`
-                                }
-                              >
-                                <span className="sidebar-smart-drawer-row-main">
-                                  <span className="sidebar-smart-drawer-row-title">
-                                    {tag.labelZh}
-                                  </span>
-                                  {tag.subLabel && (
-                                    <span className="sidebar-smart-drawer-row-sub">
-                                      {tag.subLabel}
+                          <>
+                            {drawerFilteredTags.slice(0, drawerTagLimit).map((tag) => {
+                              const isActive = activeSmartTag?.id === tag.id;
+                              const isCurrentEntryMatch =
+                                !isActive && currentEntryPrimaryTag?.id === tag.id;
+                              return (
+                                <button
+                                  key={tag.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isActive}
+                                  className={`sidebar-smart-drawer-row ${isActive ? 'active' : ''} ${
+                                    isCurrentEntryMatch ? 'is-current-match' : ''
+                                  }`}
+                                  onClick={() => handleToggleSmartTag(tag.id)}
+                                  title={
+                                    tag.subLabel
+                                      ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
+                                      : `${tag.labelZh} · ${tag.count} 条`
+                                  }
+                                >
+                                  <span className="sidebar-smart-drawer-row-main">
+                                    <span className="sidebar-smart-drawer-row-title">
+                                      {tag.labelZh}
                                     </span>
-                                  )}
-                                </span>
-                                <span className="sidebar-smart-drawer-row-right">
-                                  <span className="sidebar-smart-drawer-row-count">
-                                    {tag.count}
+                                    {tag.subLabel && (
+                                      <span className="sidebar-smart-drawer-row-sub">
+                                        {tag.subLabel}
+                                      </span>
+                                    )}
                                   </span>
-                                  {isActive && <Check size={13} aria-hidden="true" />}
+                                  <span className="sidebar-smart-drawer-row-right">
+                                    <span className="sidebar-smart-drawer-row-count">
+                                      {tag.count}
+                                    </span>
+                                    {isActive && <Check size={13} aria-hidden="true" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                            {drawerFilteredTags.length > drawerTagLimit && (
+                              <button
+                                type="button"
+                                className="sidebar-window-more-btn"
+                                onClick={() => setDrawerTagLimit((n) => n + SMART_DRAWER_PAGE)}
+                              >
+                                <ChevronDown size={13} />
+                                <span>
+                                  显示更多标签（已显示 {drawerTagLimit} / {drawerFilteredTags.length}）
                                 </span>
                               </button>
-                            );
-                          })
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1007,6 +1043,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   {visibleRows.map((row, localIdx) => {
                     const globalNum = windowStart + localIdx + 1;
                     const isSelected = row.id === selectedId;
+                    const isRowBookmarked = bookmarkedIds.has(row.id);
                     const showRowSmartPill =
                       Boolean(row.smartTag) &&
                       row.smartTag!.id !== activeSmartTag?.id &&
@@ -1055,17 +1092,17 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                           <div className="catalog-entry-actions">
                             <button
                               type="button"
-                              className={`catalog-fav-btn ${row.isBookmarked ? 'is-bookmarked' : ''}`}
+                              className={`catalog-fav-btn ${isRowBookmarked ? 'is-bookmarked' : ''}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onToggleBookmark(row.id);
                               }}
-                              title={row.isBookmarked ? '取消收藏' : '加入收藏'}
+                              title={isRowBookmarked ? '取消收藏' : '加入收藏'}
                               aria-label="收藏"
                             >
                               <Bookmark
                                 size={13}
-                                fill={row.isBookmarked ? 'currentColor' : 'none'}
+                                fill={isRowBookmarked ? 'currentColor' : 'none'}
                               />
                             </button>
                           </div>
@@ -1196,52 +1233,37 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                       />
                     </div>
                     <div className="sidebar-outline-verse-list">
-                      {(() => {
-                        const rawQ = verseFilterQuery.trim();
-                        const normQ = rawQ ? normalizeLiteralSearchText(rawQ).replace(/\s+/g, ' ').trim() : '';
-                        const matched = resolvedCurrentEntry.verses
-                          .map((v, arrIdx) => ({ v, arrIdx }))
-                          .filter(({ v }) => {
-                            if (!rawQ) return true;
-                            const rawHay = `${v.index} ${v.classicalTranslitZh || ''} ${v.iast || ''} ${v.modernPhoneticZh || ''}`;
-                            if (rawHay.toLowerCase().includes(rawQ.toLowerCase())) return true;
-                            return Boolean(normQ && normalizeLiteralSearchText(rawHay).includes(normQ));
-                          });
-                        const shown = matched.slice(0, outlineVerseLimit);
-                        const remaining = matched.length - shown.length;
-                        return (
-                          <>
-                            {shown.map(({ v, arrIdx }) => (
-                              <button
-                                key={v.id}
-                                type="button"
-                                className="sidebar-outline-verse-btn"
-                                onClick={() => {
-                                  onJumpToVerse?.(arrIdx);
-                                  onCloseMobile?.();
-                                }}
-                              >
-                                <span className="sidebar-outline-verse-idx">
-                                  第 {String(v.index).padStart(2, '0')} 句
-                                </span>
-                                <span className="sidebar-outline-verse-text">
-                                  {v.classicalTranslitZh || v.iast}
-                                </span>
-                              </button>
-                            ))}
-                            {remaining > 0 && (
-                              <button
-                                type="button"
-                                className="sidebar-window-more-btn"
-                                onClick={() => setOutlineVerseLimit((n) => n + 120)}
-                              >
-                                <ChevronDown size={13} />
-                                <span>展开更多句段（已显示 {shown.length} / {matched.length} 句）</span>
-                              </button>
-                            )}
-                          </>
-                        );
-                      })()}
+                      {outlineMatchedVerses.slice(0, outlineVerseLimit).map(({ v, arrIdx }) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          className="sidebar-outline-verse-btn"
+                          onClick={() => {
+                            onJumpToVerse?.(arrIdx);
+                            onCloseMobile?.();
+                          }}
+                        >
+                          <span className="sidebar-outline-verse-idx">
+                            第 {String(v.index).padStart(2, '0')} 句
+                          </span>
+                          <span className="sidebar-outline-verse-text">
+                            {v.classicalTranslitZh || v.iast}
+                          </span>
+                        </button>
+                      ))}
+                      {outlineMatchedVerses.length > outlineVerseLimit && (
+                        <button
+                          type="button"
+                          className="sidebar-window-more-btn"
+                          onClick={() => setOutlineVerseLimit((n) => n + 120)}
+                        >
+                          <ChevronDown size={13} />
+                          <span>
+                            展开更多句段（已显示 {Math.min(outlineVerseLimit, outlineMatchedVerses.length)} /{' '}
+                            {outlineMatchedVerses.length} 句）
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </>
                 )}

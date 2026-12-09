@@ -1,19 +1,20 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useDeferredValue } from 'react';
 import {
   CONCORDANCE_CLUSTERS,
   getUnifiedMultilingualGlossary,
   resolveCanonicalConcordance,
 } from '../core/concordanceEngine';
+import { DB4_84000_CORPUS } from '../data/generated/tier1Databases';
 import {
-  DB4_84000_CORPUS,
   DB8_POLYGLOTTA_CORPUS,
   DB9_RKTS_CORPUS,
-} from '../data/unifiedCorpusRegistry';
+} from '../data/generated/tier23Databases';
 
 const polyVolumeKey = (v: { vid: number; cid?: number }) => `${v.vid}:${v.cid ?? 0}`;
 
-export function ConcordanceParallelStudio() {
+function ConcordanceParallelStudioInner() {
   const [concordanceQuery, setConcordanceQuery] = useState<string>('Prajñāpāramitāhṛdaya');
+  const deferredConcordanceQuery = useDeferredValue(concordanceQuery);
   const [selectedPolyKey, setSelectedPolyKey] = useState<string>(() => {
     const preferred =
       DB8_POLYGLOTTA_CORPUS.volumes.find((v) => v.vid === 1175) ||
@@ -21,10 +22,11 @@ export function ConcordanceParallelStudio() {
     return preferred ? polyVolumeKey(preferred) : '1175:0';
   });
   const [glossaryQuery, setGlossaryQuery] = useState<string>('dhāraṇī');
+  const deferredGlossaryQuery = useDeferredValue(glossaryQuery);
 
   const concordanceResult = useMemo(
-    () => resolveCanonicalConcordance(concordanceQuery),
-    [concordanceQuery]
+    () => resolveCanonicalConcordance(deferredConcordanceQuery),
+    [deferredConcordanceQuery]
   );
 
   const selectedPolyVolume = useMemo(
@@ -35,8 +37,8 @@ export function ConcordanceParallelStudio() {
   );
 
   const glossaryHits = useMemo(
-    () => getUnifiedMultilingualGlossary(glossaryQuery).slice(0, 30),
-    [glossaryQuery]
+    () => getUnifiedMultilingualGlossary(deferredGlossaryQuery).slice(0, 30),
+    [deferredGlossaryQuery]
   );
 
   return (
@@ -205,4 +207,5 @@ export function ConcordanceParallelStudio() {
     </div>
   );
 }
+export const ConcordanceParallelStudio = React.memo(ConcordanceParallelStudioInner);
 export default ConcordanceParallelStudio;

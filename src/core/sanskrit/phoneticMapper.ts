@@ -23,7 +23,7 @@
 
 import { cleanEditorialIast } from './transliterator';
 import {
-  analyzeSanskritProsody,
+  analyzeProsodyLight,
   tokenizeWordPhonemes,
   type SyllableAnalysis,
 } from './prosody';
@@ -42,7 +42,10 @@ export interface PhoneticRichSegment {
  */
 export function wrapSubscriptPhonetic(text: string): string {
   if (!text) return '';
-  const clean = text.replace(/[₍₎]/g, '');
+  const clean =
+    text.indexOf(PHONETIC_SUB_OPEN) !== -1 || text.indexOf(PHONETIC_SUB_CLOSE) !== -1
+      ? text.replace(/[₍₎]/g, '')
+      : text;
   return clean ? `${PHONETIC_SUB_OPEN}${clean}${PHONETIC_SUB_CLOSE}` : '';
 }
 
@@ -51,7 +54,7 @@ export function wrapSubscriptPhonetic(text: string): string {
  * (e.g., `₍特₎₍哩₎呀` -> `₍特哩₎呀`, `₍吉₎₍尼₎亚` -> `₍吉尼₎亚`).
  */
 export function coalesceSubscriptRuns(text: string): string {
-  if (!text) return '';
+  if (!text || text.indexOf('₎₍') === -1) return text || '';
   return text.replace(/₎₍/g, '');
 }
 
@@ -60,11 +63,17 @@ export function coalesceSubscriptRuns(text: string): string {
  */
 export function stripPhoneticSubscriptMarkers(text: string): string {
   if (!text) return '';
+  if (text.indexOf(PHONETIC_SUB_OPEN) === -1 && text.indexOf(PHONETIC_SUB_CLOSE) === -1) {
+    return text;
+  }
   return text.replace(/[₍₎]/g, '');
 }
 
-const IAST_PAREN_TOKEN_RE =
-  /^\([a-zA-ZāīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸḺĒŌṂṀḤṄÑṬḌṆŚṢ'\u0310\s.|/-]+\)/;
+const IAST_PAREN_TOKEN_STICKY_RE =
+  /\([a-zA-ZāīūṛṝḷḹḻēōṃṁḥṅñṭḍṇśṣĀĪŪṚṜḶḸḺĒŌṂṀḤṄÑṬḌṆŚṢ'\u0310\s.|/-]+\)/y;
+
+const RICH_SEGMENTS_LRU_MAX = 2048;
+const richSegmentsCache = new Map<string, PhoneticRichSegment[]>();
 
 /**
  * Parses a phonetic display string into coalesced rich typographic segments:
@@ -74,7 +83,10 @@ const IAST_PAREN_TOKEN_RE =
  */
 export function parsePhoneticRichSegments(text: string): PhoneticRichSegment[] {
   if (!text) return [];
-  const merged = text.replace(/₎₍/g, '');
+  const cached = richSegmentsCache.get(text);
+  if (cached !== undefined) return cached;
+
+  const merged = text.indexOf('₎₍') !== -1 ? text.replace(/₎₍/g, '') : text;
   const segments: PhoneticRichSegment[] = [];
   let i = 0;
 
@@ -106,7 +118,8 @@ export function parsePhoneticRichSegments(text: string): PhoneticRichSegment[] {
       continue;
     }
     if (ch === '(') {
-      const iastMatch = merged.slice(i).match(IAST_PAREN_TOKEN_RE);
+      IAST_PAREN_TOKEN_STICKY_RE.lastIndex = i;
+      const iastMatch = IAST_PAREN_TOKEN_STICKY_RE.exec(merged);
       if (iastMatch) {
         pushSeg('iast', iastMatch[0]);
         i += iastMatch[0].length;
@@ -126,6 +139,13 @@ export function parsePhoneticRichSegments(text: string): PhoneticRichSegment[] {
     i = nextSpecial;
   }
 
+  if (text.length <= 8192) {
+    if (richSegmentsCache.size >= RICH_SEGMENTS_LRU_MAX) {
+      const oldest = richSegmentsCache.keys().next().value;
+      if (oldest !== undefined) richSegmentsCache.delete(oldest);
+    }
+    richSegmentsCache.set(text, segments);
+  }
   return segments;
 }
 
@@ -139,6 +159,7 @@ export interface SyllablePhoneticContext {
   sameSubwordNext?: boolean;
   acrossPauseNext?: boolean;
   nextOnset?: string[];
+  isCleaned?: boolean;
 }
 
 export interface EnrichedPhoneticSyllable extends SyllableAnalysis {
@@ -775,6 +796,22 @@ function renderVisargaTail(vowel: string): { modern: string; tang: string } {
   return { modern: '赫', tang: '诃' };
 }
 
+const TANG_STOP_BY_PLACE: Record<string, string> = {
+  k: '羯', kh: '羯', g: '伽', gh: '伽',
+  c: '遮', ch: '遮', j: '日', jh: '日',
+  'ṭ': '吒', 'ṭh': '吒', 'ḍ': '荼', 'ḍh': '荼',
+  t: '怛', th: '怛', d: '讷', dh: '讷',
+  p: '钵', ph: '钵', b: '没', bh: '没',
+};
+
+const DENTAL_STOP_SET = new Set(['t', 'th', 'd', 'dh']);
+const VELAR_CONS_SET = new Set(['k', 'kh', 'g', 'gh', 'ṅ']);
+const CORONAL_CONS_SET = new Set([
+  'c', 'ch', 'j', 'jh', 'ñ', 'ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ', 't', 'th', 'd', 'dh', 'n',
+]);
+const LABIAL_CONS_SET = new Set(['p', 'ph', 'b', 'bh', 'm']);
+const SYL_STRIP_PUNCT_RE = /[|/\s.,;!?—–-]+/g;
+
 function renderCodaConsonant(
   c: string,
   nextOnsetFirst: string,
@@ -789,14 +826,7 @@ function renderCodaConsonant(
     const g1 = getStopPlaceGroup(c);
     const g2 = getStopPlaceGroup(nextOnsetFirst);
     if (g1 && g1 === g2) {
-      const tangByPlace: Record<string, string> = {
-        k: '羯', kh: '羯', g: '伽', gh: '伽',
-        c: '遮', ch: '遮', j: '日', jh: '日',
-        'ṭ': '吒', 'ṭh': '吒', 'ḍ': '荼', 'ḍh': '荼',
-        t: '怛', th: '怛', d: '讷', dh: '讷',
-        p: '钵', ph: '钵', b: '没', bh: '没',
-      };
-      return { modern: '', tang: tangByPlace[c] ?? '怛' };
+      return { modern: '', tang: TANG_STOP_BY_PLACE[c] ?? '怛' };
     }
   }
 
@@ -873,37 +903,43 @@ export function mapSyllableToChinesePhonetics(
   classicalZh: string;
   modernZh: string;
 } {
-  const s = cleanEditorialIast(rawSyl)
-    .toLowerCase()
-    .replace(/[|/\s.,;!?—–-]+/g, '')
-    .trim();
+  const s = context?.isCleaned
+    ? rawSyl
+    : cleanEditorialIast(rawSyl)
+        .toLowerCase()
+        .replace(SYL_STRIP_PUNCT_RE, '')
+        .trim();
 
   if (!s) {
     return { classicalZh: '', modernZh: '' };
   }
 
-  const nextOnset = context?.nextOnset || [];
-  const nextFirst = nextOnset[0] || '';
+  const nextOnset = context?.nextOnset;
+  const nextFirst = nextOnset && nextOnset.length > 0 ? nextOnset[0] : '';
   const sameSubwordNext = Boolean(context?.sameSubwordNext);
   const isStandaloneSyllable =
     context === undefined || Boolean(context.isWordStart && context.isWordEnd);
 
-  const lookupKey = s.replace(/m\u0310/g, 'ṃ');
+  const lookupKey = s.indexOf('\u0310') !== -1 ? s.replace(/m\u0310/g, 'ṃ') : s;
 
+  const univHit = UNIVERSAL_AKSARA_OVERRIDES[lookupKey];
   if (
-    UNIVERSAL_AKSARA_OVERRIDES[lookupKey] &&
-    !(lookupKey === 'pad' && sameSubwordNext && ['t', 'th', 'd', 'dh'].includes(nextFirst))
+    univHit &&
+    !(lookupKey === 'pad' && sameSubwordNext && DENTAL_STOP_SET.has(nextFirst))
   ) {
     return {
-      classicalZh: UNIVERSAL_AKSARA_OVERRIDES[lookupKey].tang,
-      modernZh: UNIVERSAL_AKSARA_OVERRIDES[lookupKey].modern,
+      classicalZh: univHit.tang,
+      modernZh: univHit.modern,
     };
   }
-  if (isStandaloneSyllable && STANDALONE_BIJA_OVERRIDES[lookupKey]) {
-    return {
-      classicalZh: STANDALONE_BIJA_OVERRIDES[lookupKey].tang,
-      modernZh: STANDALONE_BIJA_OVERRIDES[lookupKey].modern,
-    };
+  if (isStandaloneSyllable) {
+    const bijaHit = STANDALONE_BIJA_OVERRIDES[lookupKey];
+    if (bijaHit) {
+      return {
+        classicalZh: bijaHit.tang,
+        modernZh: bijaHit.modern,
+      };
+    }
   }
 
   const parsed =
@@ -917,15 +953,22 @@ export function mapSyllableToChinesePhonetics(
       : parseStandaloneSyllableStructure(s);
 
   const { onset, vowel, modifiers, coda } = parsed;
-  const hasAnusvara = modifiers.includes('ṃ') || modifiers.includes('m\u0310');
-  const hasPostConsCandrabindu = modifiers.includes('\u0310');
-  const hasVisarga = modifiers.includes('ḥ');
+  let hasAnusvara = false;
+  let hasPostConsCandrabindu = false;
+  let hasVisarga = false;
+  for (let mIdx = 0; mIdx < modifiers.length; mIdx++) {
+    const mod = modifiers[mIdx];
+    if (mod === 'ṃ' || mod === 'm\u0310') hasAnusvara = true;
+    else if (mod === '\u0310') hasPostConsCandrabindu = true;
+    else if (mod === 'ḥ') hasVisarga = true;
+  }
 
   // Bare vowelless halanta consonant(s) (e.g. `k`, `ṭ`, `y̐`, `v̐`): NEVER fabricate inherent vowel `'a'`!
   if (!vowel && onset.length > 0) {
     let bareModern = '';
     let bareTang = '';
-    for (const c of onset) {
+    for (let oIdx = 0; oIdx < onset.length; oIdx++) {
+      const c = onset[oIdx];
       const mapped = renderCodaConsonant(c, '', false);
       bareModern += mapped.modern || CLUSTER_PREFIX_MINIMAL[c]?.modern || '';
       bareTang += mapped.tang || CLUSTER_PREFIX_MINIMAL[c]?.tang || '';
@@ -949,12 +992,15 @@ export function mapSyllableToChinesePhonetics(
   let prefixTang = '';
   let mainC = '';
 
-  if (onset.length > 0) {
+  if (onset.length === 1) {
+    mainC = onset[0];
+  } else if (onset.length > 1) {
     const joinedOnset = onset.join('');
 
     // Special Sanskrit conjuncts with dedicated phonetic realizations
     if (joinedOnset.endsWith('kṣ')) {
-      for (const pre of onset.slice(0, -2)) {
+      for (let p = 0; p < onset.length - 2; p++) {
+        const pre = onset[p];
         prefixModern += CLUSTER_PREFIX_MINIMAL[pre]?.modern || '';
         prefixTang += CLUSTER_PREFIX_MINIMAL[pre]?.tang || '';
       }
@@ -962,7 +1008,8 @@ export function mapSyllableToChinesePhonetics(
       prefixTang += '乞';
       mainC = 'ṣ';
     } else if (joinedOnset.endsWith('jñ')) {
-      for (const pre of onset.slice(0, -2)) {
+      for (let p = 0; p < onset.length - 2; p++) {
+        const pre = onset[p];
         prefixModern += CLUSTER_PREFIX_MINIMAL[pre]?.modern || '';
         prefixTang += CLUSTER_PREFIX_MINIMAL[pre]?.tang || '';
       }
@@ -975,9 +1022,9 @@ export function mapSyllableToChinesePhonetics(
       mainC = 'v';
     } else {
       mainC = onset[onset.length - 1];
-      const prefixList = onset.slice(0, -1);
-      for (let pIdx = 0; pIdx < prefixList.length; pIdx++) {
-        const pre = prefixList[pIdx];
+      const prefixCount = onset.length - 1;
+      for (let pIdx = 0; pIdx < prefixCount; pIdx++) {
+        const pre = onset[pIdx];
         const nextInOnset = onset[pIdx + 1];
         // Absorb geminate or homorganic stop inside onset cluster (e.g. subword-initial `ttva` -> `₍特₎瓦`)
         const gPre = getStopPlaceGroup(pre);
@@ -995,16 +1042,17 @@ export function mapSyllableToChinesePhonetics(
 
   // Rule B6: Subword-final external `yaṇ-sandhi` coda (`-Cy` from `-Ci`, `-Cv` from `-Cu`,
   // e.g. `ity evaṃ` -> `伊₍帝₎`, `koṭy-uṣṇīṣaṃ` -> `果₍蒂₎`, `agny-udaka` -> `阿₍格尼₎`, `ehy ehi` -> `诶₍嘿₎`)
-  let remainingCoda = [...coda];
+  let codaStart = 0;
+  let codaEnd = coda.length;
   let yanSandhiTailModern = '';
   let yanSandhiTailTang = '';
 
-  if (!sameSubwordNext && remainingCoda.length >= 2) {
-    const lastC = remainingCoda[remainingCoda.length - 1];
-    const penultC = remainingCoda[remainingCoda.length - 2];
+  if (!sameSubwordNext && codaEnd >= 2) {
+    const lastC = coda[codaEnd - 1];
+    const penultC = coda[codaEnd - 2];
     if (lastC === 'y' || lastC === 'v') {
       const targetVowel = lastC === 'y' ? 'i' : 'u';
-      remainingCoda.splice(remainingCoda.length - 2, 2);
+      codaEnd -= 2;
       const yanMapped = renderOpenCore(penultC, targetVowel);
       yanSandhiTailModern = yanMapped.modern;
       yanSandhiTailTang = yanMapped.tang;
@@ -1021,23 +1069,18 @@ export function mapSyllableToChinesePhonetics(
     // Context-sensitive Anusvāra (Pāṇini 8.4.58 parasavarṇa within the same word/syllable;
     // word-final `-ṃ` per 8.4.59 maintains consistent resonant reading across whitespace boundaries)
     const effNext =
-      remainingCoda.length > 0
-        ? remainingCoda[0]
+      codaEnd > codaStart
+        ? coda[codaStart]
         : sameSubwordNext
           ? nextFirst
           : '';
-    if (effNext && ['k', 'kh', 'g', 'gh', 'ṅ'].includes(effNext)) {
+    if (effNext && VELAR_CONS_SET.has(effNext)) {
       nasalMode = 'ng';
       tangNasalSuffix = mainC === 's' && vowel === 'a' ? '' : '僧';
-    } else if (
-      effNext &&
-      ['c', 'ch', 'j', 'jh', 'ñ', 'ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ', 't', 'th', 'd', 'dh', 'n'].includes(
-        effNext
-      )
-    ) {
+    } else if (effNext && CORONAL_CONS_SET.has(effNext)) {
       nasalMode = 'n';
       tangNasalSuffix = '喃';
-    } else if (effNext && ['p', 'ph', 'b', 'bh', 'm'].includes(effNext)) {
+    } else if (effNext && LABIAL_CONS_SET.has(effNext)) {
       // Traditional Chinese Sanskrit mantra convention: saṃbuddha -> 桑布达, saṃbhava -> 桑巴瓦, siddhaṃbhave -> 悉当巴威
       nasalMode = 'ng';
       tangNasalSuffix = '三';
@@ -1046,8 +1089,8 @@ export function mapSyllableToChinesePhonetics(
       nasalMode = vowel === 'i' || vowel === 'ī' ? 'n' : 'ng';
       tangNasalSuffix = '喃';
     }
-  } else if (remainingCoda.length > 0 && isNasalConsonant(remainingCoda[0])) {
-    const nasalC = remainingCoda.shift()!;
+  } else if (codaEnd > codaStart && isNasalConsonant(coda[codaStart])) {
+    const nasalC = coda[codaStart++];
     if (nasalC === 'm' && sameSubwordNext && nextFirst === 'y') {
       // e.g. sam-yak -> 萨₍姆₎-呀₍克₎ (keep labial [m] distinct before [j])
       explicitLabialMu = true;
@@ -1059,7 +1102,7 @@ export function mapSyllableToChinesePhonetics(
     } else if (nasalC === 'ṅ') {
       nasalMode = 'ng';
       tangNasalSuffix = '仰';
-    } else if (nasalC === 'm' && !sameSubwordNext && remainingCoda.length === 0 && !yanSandhiTailModern) {
+    } else if (nasalC === 'm' && !sameSubwordNext && codaEnd === codaStart && !yanSandhiTailModern) {
       // Word-final -am / -ām / -im / -um (e.g. śubham -> 舒邦, imam -> 伊芒, samantabuddhānām -> 萨曼达布达南)
       nasalMode = mainC === 'n' || mainC === 'ṇ' || vowel === 'i' || vowel === 'ī' ? 'n' : 'ng';
       tangNasalSuffix = '喃';
@@ -1075,7 +1118,8 @@ export function mapSyllableToChinesePhonetics(
 
   if (nasalMode) {
     // Special classical Tang overrides for common nasal syllables
-    const rawNoRestCoda = onset.join('') + vowel + (hasAnusvara ? 'ṃ' : 'n');
+    const rawNoRestCoda =
+      (onset.length === 1 ? onset[0] : onset.join('')) + vowel + (hasAnusvara ? 'ṃ' : 'n');
     const cvBaseKey = mainC + vowel;
     coreModern = renderNasalizedCore(mainC, vowel, nasalMode);
     if (
@@ -1094,24 +1138,26 @@ export function mapSyllableToChinesePhonetics(
       coreTang = TANG_NASAL_CORE_OVERRIDES[cvBaseKey];
     } else {
       const openCore = renderOpenCore(mainC, vowel);
-      const baseTangNoYin = openCore.tang.replace(/\(引\)$/g, '');
+      const baseTangNoYin = openCore.tang.endsWith('(引)')
+        ? openCore.tang.slice(0, -3)
+        : openCore.tang;
       coreTang = baseTangNoYin + (tangNasalSuffix || '喃');
     }
   } else {
     const openCore = renderOpenCore(mainC, vowel);
-    coreModern = openCore.modern + (explicitLabialMu ? wrapSubscriptPhonetic('姆') : '');
+    coreModern = openCore.modern + (explicitLabialMu ? '₍姆₎' : '');
     coreTang = openCore.tang + (explicitLabialMu ? tangNasalSuffix : '');
   }
 
   // Process any remaining non-nasal coda consonants
   let codaModern = '';
   let codaTang = '';
-  for (let cIdx = 0; cIdx < remainingCoda.length; cIdx++) {
-    const c = remainingCoda[cIdx];
-    const isLastCoda = cIdx === remainingCoda.length - 1;
+  for (let cIdx = codaStart; cIdx < codaEnd; cIdx++) {
+    const c = coda[cIdx];
+    const isLastCoda = cIdx === codaEnd - 1;
     const mappedCoda = renderCodaConsonant(
       c,
-      isLastCoda ? (yanSandhiTailModern ? '' : nextFirst) : remainingCoda[cIdx + 1],
+      isLastCoda ? (yanSandhiTailModern ? '' : nextFirst) : coda[cIdx + 1],
       isLastCoda ? (yanSandhiTailModern ? false : sameSubwordNext) : true
     );
     codaModern += mappedCoda.modern;
@@ -1119,7 +1165,7 @@ export function mapSyllableToChinesePhonetics(
   }
 
   // Post-consonantal anunāsika / candrabindu (e.g., Vedic/BHS `tāl̐`) adds nasalized coda tail
-  if (hasPostConsCandrabindu && remainingCoda.length > 0) {
+  if (hasPostConsCandrabindu && codaEnd > codaStart) {
     codaModern += '恩';
     codaTang += '喃';
   }
@@ -1145,16 +1191,16 @@ export function mapSyllableToChinesePhonetics(
     visargaTang = vTail.tang;
   }
 
-  const modernSyllable = coalesceSubscriptRuns(
-    wrapSubscriptPhonetic(prefixModern) +
-      coreModern +
-      wrapSubscriptPhonetic(codaModern) +
-      wrapSubscriptPhonetic(yanSandhiTailModern) +
-      wrapSubscriptPhonetic(visargaModern)
-  );
+  const rawModern =
+    (prefixModern ? wrapSubscriptPhonetic(prefixModern) : '') +
+    coreModern +
+    (codaModern ? wrapSubscriptPhonetic(codaModern) : '') +
+    (yanSandhiTailModern ? wrapSubscriptPhonetic(yanSandhiTailModern) : '') +
+    (visargaModern ? wrapSubscriptPhonetic(visargaModern) : '');
+  const modernSyllable = rawModern.indexOf('₎₍') !== -1 ? rawModern.replace(/₎₍/g, '') : rawModern;
 
   let classicalOut = prefixTang + coreTang + codaTang + yanSandhiTailTang + visargaTang;
-  if (hasVisarga && remainingCoda.length === 0 && !nasalMode) {
+  if (hasVisarga && codaEnd === codaStart && !nasalMode) {
     if (lookupKey === 'bhyaḥ') {
       classicalOut = '毗药';
     } else if (lookupKey === 'maḥ') {
@@ -1294,6 +1340,31 @@ function computeSubwordStemHyphens(subSyls: SyllableAnalysis[]): Set<number> {
   return breakIndices;
 }
 
+const CLEAN_SYL_FAST_RE = /^[a-zāīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥ\u0310]+$/;
+const WORD_IAST_CLEAN_RE = /[|.,;!?—–]+/g;
+const TRAILING_DANDA_RE = /\s+\|\|?\s*$/;
+
+const IAST_BRACKET_TEST_RE =
+  /\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’/-]+\)/;
+const IAST_BRACKET_STRIP_RE =
+  /\s*\([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310\s'’/-]+\)/g;
+const DANDA_TOKEN_RE = /^(?:\|\||\|+|｜|।|॥)$/;
+const DANDA_PAD_ZH_RE = /\s*(\|\||\|+|｜|।|॥)\s*/g;
+const DANDA_PAD_IAST_RE = /\s*(\|\||\|+|।|॥)\s*/g;
+const TRAIL_IAST_DANDA_RE = /\s*(?:\|\||\|+|।|॥)\s*$/;
+
+const VERSE_PHON_LRU_MAX = 4096;
+const VERSE_PHON_LRU_REFRESH = 3072;
+const VERSE_PHON_LRU_MAX_KEY = 16384;
+const versePhoneticsBracketsCache = new Map<
+  string,
+  { classicalTranslitZh: string; modernPhoneticZh: string }
+>();
+const versePhoneticsPlainCache = new Map<
+  string,
+  { classicalTranslitZh: string; modernPhoneticZh: string }
+>();
+
 /**
  * Enrich an array of prosodic syllables from `analyzeSanskritProsody` with full
  * inter-syllable Sandhi, coarticulation, and Samāsa compound hyphenation metadata.
@@ -1301,29 +1372,43 @@ function computeSubwordStemHyphens(subSyls: SyllableAnalysis[]): Set<number> {
 export function enrichSyllablesWithPhonetics(
   syllables: SyllableAnalysis[]
 ): EnrichedPhoneticSyllable[] {
-  if (syllables.length === 0) return [];
+  const len = syllables.length;
+  if (len === 0) return [];
 
-  // Precompute morphological compound hyphen breaks per subword
+  // Precompute morphological compound hyphen breaks per subword (only allocate Set if any subword has >= 5 syllables)
   const subwordGroups = new Map<number, SyllableAnalysis[]>();
-  for (const syl of syllables) {
+  let hasLongSubword = false;
+  for (let i = 0; i < len; i++) {
+    const syl = syllables[i];
     const sw = syl.subwordIndex ?? syl.wordIndex ?? 0;
-    const list = subwordGroups.get(sw) || [];
-    list.push(syl);
-    subwordGroups.set(sw, list);
+    let list = subwordGroups.get(sw);
+    if (!list) {
+      list = [syl];
+      subwordGroups.set(sw, list);
+    } else {
+      list.push(syl);
+      if (list.length === 5) hasLongSubword = true;
+    }
   }
 
-  const autoHyphenSylIndices = new Set<number>();
-  for (const group of subwordGroups.values()) {
-    const localBreaks = computeSubwordStemHyphens(group);
-    for (const bIdx of localBreaks) {
-      if (group[bIdx]) {
-        autoHyphenSylIndices.add(group[bIdx].index);
+  let autoHyphenSylIndices: Set<number> | null = null;
+  if (hasLongSubword) {
+    autoHyphenSylIndices = new Set<number>();
+    for (const group of subwordGroups.values()) {
+      if (group.length < 5) continue;
+      const localBreaks = computeSubwordStemHyphens(group);
+      for (const bIdx of localBreaks) {
+        if (group[bIdx]) {
+          autoHyphenSylIndices.add(group[bIdx].index);
+        }
       }
     }
   }
 
-  return syllables.map((syl, idx) => {
-    const nextSyl = syllables[idx + 1];
+  const out = new Array<EnrichedPhoneticSyllable>(len);
+  for (let idx = 0; idx < len; idx++) {
+    const syl = syllables[idx];
+    const nextSyl = idx + 1 < len ? syllables[idx + 1] : undefined;
     const sameSubwordNext = Boolean(
       nextSyl &&
         syl.subwordIndex !== undefined &&
@@ -1341,17 +1426,22 @@ export function enrichSyllablesWithPhonetics(
       sameSubwordNext,
       acrossPauseNext,
       nextOnset: nextSyl?.onset,
+      isCleaned:
+        syl.onset !== undefined &&
+        syl.vowel !== undefined &&
+        CLEAN_SYL_FAST_RE.test(syl.iast),
     });
 
-    return {
+    out[idx] = {
       ...syl,
       classicalZh: mapped.classicalZh,
       modernZh: mapped.modernZh,
       compoundHyphenBefore: Boolean(
-        syl.hyphenBefore || autoHyphenSylIndices.has(syl.index)
+        syl.hyphenBefore || (autoHyphenSylIndices !== null && autoHyphenSylIndices.has(syl.index))
       ),
     };
-  });
+  }
+  return out;
 }
 
 /**
@@ -1368,9 +1458,31 @@ export function generateVerseChinesePhonetics(
   classicalTranslitZh: string;
   modernPhoneticZh: string;
 } {
-  const syllables = analyzeSanskritProsody(iastVerse);
-  if (syllables.length === 0) {
+  if (!iastVerse) {
     return { classicalTranslitZh: '', modernPhoneticZh: '' };
+  }
+
+  const cache = includeIastBrackets ? versePhoneticsBracketsCache : versePhoneticsPlainCache;
+  const cached = cache.get(iastVerse);
+  if (cached !== undefined) {
+    if (cache.size > VERSE_PHON_LRU_REFRESH) {
+      cache.delete(iastVerse);
+      cache.set(iastVerse, cached);
+    }
+    return cached;
+  }
+
+  const syllables = analyzeProsodyLight(iastVerse);
+  if (syllables.length === 0) {
+    const empty = { classicalTranslitZh: '', modernPhoneticZh: '' };
+    if (iastVerse.length <= VERSE_PHON_LRU_MAX_KEY) {
+      if (cache.size >= VERSE_PHON_LRU_MAX) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(iastVerse, empty);
+    }
+    return empty;
   }
 
   const enriched = enrichSyllablesWithPhonetics(syllables);
@@ -1378,27 +1490,34 @@ export function generateVerseChinesePhonetics(
   // Group enriched syllables by wordIndex
   const wordsMap = new Map<number, EnrichedPhoneticSyllable[]>();
   const wordOrder: number[] = [];
-  for (const syl of enriched) {
+  for (let i = 0; i < enriched.length; i++) {
+    const syl = enriched[i];
     const wIdx = syl.wordIndex ?? 0;
-    if (!wordsMap.has(wIdx)) {
-      wordsMap.set(wIdx, []);
+    let bucket = wordsMap.get(wIdx);
+    if (!bucket) {
+      bucket = [syl];
+      wordsMap.set(wIdx, bucket);
       wordOrder.push(wIdx);
+    } else {
+      bucket.push(syl);
     }
-    wordsMap.get(wIdx)!.push(syl);
   }
 
   const classicalPieces: string[] = [];
   const modernPieces: Array<{ text: string; isDanda: boolean }> = [];
 
-  for (const wIdx of wordOrder) {
-    const wSyls = wordsMap.get(wIdx)!;
+  for (let wi = 0; wi < wordOrder.length; wi++) {
+    const wSyls = wordsMap.get(wordOrder[wi])!;
     const first = wSyls[0];
     const last = wSyls[wSyls.length - 1];
-    const wordIast = (first.wordIast || wSyls.map((s) => s.iast).join('')).replace(
-      /[|.,;!?—–]+/g,
-      ''
-    );
-    const dictKey = wordIast.replace(/-/g, '').replace(/m\u0310/g, 'ṃ');
+    const rawWordIast = first.wordIast || wSyls.map((s) => s.iast).join('');
+    const wordIast = WORD_IAST_CLEAN_RE.test(rawWordIast)
+      ? rawWordIast.replace(WORD_IAST_CLEAN_RE, '')
+      : rawWordIast;
+    WORD_IAST_CLEAN_RE.lastIndex = 0;
+    let dictKey = wordIast;
+    if (dictKey.indexOf('-') !== -1) dictKey = dictKey.replace(/-/g, '');
+    if (dictKey.indexOf('\u0310') !== -1) dictKey = dictKey.replace(/m\u0310/g, 'ṃ');
 
     if (first.dandaBefore) {
       classicalPieces.push(first.dandaBefore);
@@ -1424,9 +1543,14 @@ export function generateVerseChinesePhonetics(
     // Build classical Tang word (use whole-word sutra transliteration if in dictionary, else join syllables)
     const dictHit = WORD_CLASSICAL_DICTIONARY[dictKey];
     if (dictHit) {
-      classicalPieces.push(dictHit.classicalZh.split('/')[0].trim());
+      const slashIdx = dictHit.classicalZh.indexOf('/');
+      classicalPieces.push(
+        slashIdx === -1 ? dictHit.classicalZh : dictHit.classicalZh.slice(0, slashIdx).trim()
+      );
     } else {
-      classicalPieces.push(wSyls.map((s) => s.classicalZh).join(''));
+      let cls = '';
+      for (let i = 0; i < wSyls.length; i++) cls += wSyls[i].classicalZh;
+      classicalPieces.push(cls);
     }
 
     if (last.dandaAfter) {
@@ -1454,12 +1578,22 @@ export function generateVerseChinesePhonetics(
 
   // Trim trailing single/double danda on modernPhoneticZh only when brackets are off?
   // Keeping trailing danda stripped or clean matches curated reading flow (`拿摩 布达呀 | ... 玛哈-嘎鲁尼嘎呀`)
-  modernOut = modernOut.replace(/\s+\|\|?\s*$/, '').trim();
+  modernOut = modernOut.replace(TRAILING_DANDA_RE, '').trim();
 
-  return {
+  const result = {
     classicalTranslitZh: classicalPieces.join(' '),
     modernPhoneticZh: modernOut,
   };
+
+  if (iastVerse.length <= VERSE_PHON_LRU_MAX_KEY) {
+    if (cache.size >= VERSE_PHON_LRU_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(iastVerse, result);
+  }
+
+  return result;
 }
 
 /**
@@ -1487,13 +1621,13 @@ export function formatModernPhoneticWithIastOption(
     return '';
   }
 
-  const iastBracketChars = "a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\\u0310\\s'’/-";
-  const hasExistingBrackets = new RegExp(`\\([${iastBracketChars}]+\\)`).test(trimmedRaw);
+  const hasExistingBrackets =
+    trimmedRaw.indexOf('(') !== -1 && IAST_BRACKET_TEST_RE.test(trimmedRaw);
 
   if (!showIastBracket) {
     if (!hasExistingBrackets) return trimmedRaw;
     return trimmedRaw
-      .replace(new RegExp(`\\s*\\([${iastBracketChars}]+\\)`, 'g'), '')
+      .replace(IAST_BRACKET_STRIP_RE, '')
       .replace(/\s+·\s+/g, ' ')
       .replace(/\s{2,}/g, ' ')
       .trim();
@@ -1504,25 +1638,24 @@ export function formatModernPhoneticWithIastOption(
     return trimmedRaw;
   }
 
-  const dandaRe = /^(?:\|\||\|+|｜|।|॥)$/;
   const rawTokens = trimmedRaw
-    .replace(/\s*(\|\||\|+|｜|।|॥)\s*/g, ' $1 ')
+    .replace(DANDA_PAD_ZH_RE, ' $1 ')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  const zhWordTokens = rawTokens.filter((t) => !dandaRe.test(t));
+  const zhWordTokens = rawTokens.filter((t) => !DANDA_TOKEN_RE.test(t));
 
-  const cleanedIast = cleanEditorialIast(iastVerse).replace(/\s*(?:\|\||\|+|।|॥)\s*$/, '').trim();
+  const cleanedIast = cleanEditorialIast(iastVerse).replace(TRAIL_IAST_DANDA_RE, '').trim();
   const iastTokens = cleanedIast
-    .replace(/\s*(\|\||\|+|।|॥)\s*/g, ' $1 ')
+    .replace(DANDA_PAD_IAST_RE, ' $1 ')
     .trim()
     .split(/\s+/)
-    .filter((t) => Boolean(t) && !dandaRe.test(t));
+    .filter((t) => Boolean(t) && !DANDA_TOKEN_RE.test(t));
 
   if (zhWordTokens.length > 0 && zhWordTokens.length === iastTokens.length) {
     let wordIdx = 0;
     const pieces: Array<{ text: string; isDanda: boolean }> = rawTokens.map((tok) => {
-      if (dandaRe.test(tok)) {
+      if (DANDA_TOKEN_RE.test(tok)) {
         return { text: tok, isDanda: true };
       }
       const pairedIast = iastTokens[wordIdx++];

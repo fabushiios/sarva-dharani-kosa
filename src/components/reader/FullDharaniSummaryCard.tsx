@@ -128,10 +128,12 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
+  const [xmlDetailsOpen, setXmlDetailsOpen] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setShowAllStoneTokens(false);
+    setXmlDetailsOpen(false);
   }, [entry.id]);
 
   useEffect(() => {
@@ -153,7 +155,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   const showStrictChineseOnlyView =
     chineseOnlyEntry && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
   const rainbowEnabled = config.showRainbowLineGuide !== false;
-  const summaryMeasureKey = `${entry.id}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}|${activeVerseIndex ?? ''}`;
+  const summaryMeasureKey = `${entry.id}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}`;
   const provSummary = useMemo(() => summarizeEntryFieldProvenance(entry), [entry]);
 
   const combined = useMemo(() => {
@@ -430,7 +432,11 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             }`}
             style={
               isPlayingThis
-                ? { padding: '0.1rem 0.42rem', borderRadius: '5px', display: 'inline' }
+                ? {
+                    borderRadius: '4px',
+                    boxShadow: '0 0 0 2px var(--accent-vermilion-soft)',
+                    display: 'inline',
+                  }
                 : undefined
             }
             onClick={onPlayVerse ? () => onPlayVerse(item.verseArrayIdx) : undefined}
@@ -680,40 +686,46 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           </div>
         )}
 
-        {/* Collapsible raw #SD-* XML code reference */}
+        {/* Collapsible raw #SD-* XML code reference (lazy-mounted on expand) */}
         {hasStoneTokens && (
-          <details className="cbeta-sd-xml-details">
+          <details
+            className="cbeta-sd-xml-details"
+            open={xmlDetailsOpen}
+            onToggle={(e) => setXmlDetailsOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
             <summary>
               查看 CBETA XML-P5 原始外字编码表（&lt;cb:tt&gt; #SD-* · 共 {stoneTokens.length} 字）
             </summary>
-            <div className="cbeta-sd-xml-body">
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                {visibleStoneTokens.map((tok, i) => (
-                  <span
-                    key={i}
-                    className="authentic-stone-token-pill"
-                    title={`CBETA XML-P5 ${tok.sdRefs?.join(', ') || '#SD-*'}`}
-                  >
-                    {tok.siddham && (
-                      <span className="siddham-glyph" style={{ fontSize: '1.05rem', color: 'var(--accent-vermilion)' }}>
-                        {tok.siddham}
-                      </span>
-                    )}
-                    {tok.iast && (
-                      <span className="iast-text" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                        ({tok.iast})
-                      </span>
-                    )}
-                    <strong style={{ fontSize: '0.84rem' }}>＝ {tok.zh}</strong>
-                    {tok.sdRefs?.[0] && (
-                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                        {tok.sdRefs[0]}
-                      </span>
-                    )}
-                  </span>
-                ))}
+            {xmlDetailsOpen && (
+              <div className="cbeta-sd-xml-body">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  {visibleStoneTokens.map((tok, i) => (
+                    <span
+                      key={i}
+                      className="authentic-stone-token-pill"
+                      title={`CBETA XML-P5 ${tok.sdRefs?.join(', ') || '#SD-*'}`}
+                    >
+                      {tok.siddham && (
+                        <span className="siddham-glyph" style={{ fontSize: '1.05rem', color: 'var(--accent-vermilion)' }}>
+                          {tok.siddham}
+                        </span>
+                      )}
+                      {tok.iast && (
+                        <span className="iast-text" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          ({tok.iast})
+                        </span>
+                      )}
+                      <strong style={{ fontSize: '0.84rem' }}>＝ {tok.zh}</strong>
+                      {tok.sdRefs?.[0] && (
+                        <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                          {tok.sdRefs[0]}
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </details>
         )}
       </section>
@@ -812,7 +824,11 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
             }`}
             style={
               isPlayingThis
-                ? { padding: '0.1rem 0.42rem', borderRadius: '5px', display: 'inline' }
+                ? {
+                    borderRadius: '4px',
+                    boxShadow: '0 0 0 2px var(--accent-vermilion-soft)',
+                    display: 'inline',
+                  }
                 : undefined
             }
             onClick={onPlayVerse ? () => onPlayVerse(idx) : undefined}

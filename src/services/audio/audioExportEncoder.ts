@@ -33,6 +33,15 @@ const MAX_UTF8_BASENAME_BYTES = 248;
 const MP3_FRAME_SAMPLES = 1152;
 
 const WINDOWS_RESERVED_FILENAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+let sharedUtf8Encoder: TextEncoder | null = null;
+
+function getSharedUtf8Encoder(): TextEncoder | null {
+  if (typeof TextEncoder === 'undefined') return null;
+  if (!sharedUtf8Encoder) {
+    sharedUtf8Encoder = new TextEncoder();
+  }
+  return sharedUtf8Encoder;
+}
 
 /**
  * Sanitizes a Dharani title so it matches the exact displayed Dharani name
@@ -54,11 +63,11 @@ export function sanitizeDharaniFileBaseName(
   const rawBase = candidate || fallbackTitle;
   const base = WINDOWS_RESERVED_FILENAME_RE.test(rawBase) ? `${rawBase}_audio` : rawBase;
 
-  if (typeof TextEncoder === 'undefined') {
+  const encoder = getSharedUtf8Encoder();
+  if (!encoder) {
     return Array.from(base).slice(0, 80).join('');
   }
 
-  const encoder = new TextEncoder();
   if (encoder.encode(base).byteLength <= MAX_UTF8_BASENAME_BYTES) {
     return base;
   }
@@ -66,7 +75,8 @@ export function sanitizeDharaniFileBaseName(
   let acc = '';
   let usedBytes = 0;
   for (const cp of base) {
-    const cpBytes = encoder.encode(cp).byteLength;
+    const code = cp.codePointAt(0) ?? 0;
+    const cpBytes = code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
     if (usedBytes + cpBytes > MAX_UTF8_BASENAME_BYTES) {
       break;
     }

@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { DB7_CUDL_HIDAS_CORPUS } from '../data/unifiedCorpusRegistry';
+import React, { useState, useMemo, useDeferredValue } from 'react';
+import { DB7_CUDL_HIDAS_CORPUS } from '../data/generated/tier23Databases';
 import { sanskritAudioEngine } from '../services/audio/sanskritAudioEngine';
 
 function playIastExcerpt(iastText: string): void {
@@ -23,15 +23,16 @@ function playIastExcerpt(iastText: string): void {
   );
 }
 
-export function CudlPalmLeafViewer() {
+function CudlPalmLeafViewerInner() {
   const [selectedMsId, setSelectedMsId] = useState<string>('MS-ADD-01326');
   const [msFilter, setMsFilter] = useState<string>('');
+  const deferredMsFilter = useDeferredValue(msFilter);
   const [selectedHidasId, setSelectedHidasId] = useState<string>(
     DB7_CUDL_HIDAS_CORPUS.hidasCriticalEditions[0]?.id || ''
   );
 
   const filteredManuscripts = useMemo(() => {
-    const q = msFilter.trim().toLowerCase();
+    const q = deferredMsFilter.trim().toLowerCase();
     if (!q) return DB7_CUDL_HIDAS_CORPUS.manuscripts;
     return DB7_CUDL_HIDAS_CORPUS.manuscripts.filter(
       (m) =>
@@ -40,7 +41,7 @@ export function CudlPalmLeafViewer() {
         m.title.toLowerCase().includes(q) ||
         m.abstractShort.toLowerCase().includes(q)
     );
-  }, [msFilter]);
+  }, [deferredMsFilter]);
 
   const selectedMs = useMemo(
     () =>
@@ -229,4 +230,5 @@ export function CudlPalmLeafViewer() {
     </div>
   );
 }
+export const CudlPalmLeafViewer = React.memo(CudlPalmLeafViewerInner);
 export default CudlPalmLeafViewer;

@@ -206,6 +206,42 @@ function highlightInline(text: string, query: string): React.ReactNode {
   return out;
 }
 
+const HeaderSuggestionRow: React.FC<{
+  item: SearchSuggestionItem;
+  idx: number;
+  isHighlighted: boolean;
+  query: string;
+  setOptionRef: (idx: number, el: HTMLButtonElement | null) => void;
+  onHover: (idx: number) => void;
+  onPick: (item: SearchSuggestionItem) => void;
+}> = React.memo(({ item, idx, isHighlighted, query, setOptionRef, onHover, onPick }) => {
+  const highlightedTitle = useMemo(() => highlightInline(item.titleZh, query), [item.titleZh, query]);
+  const highlightedSnippet = useMemo(
+    () => highlightInline(item.snippetPrimary, query),
+    [item.snippetPrimary, query]
+  );
+
+  return (
+    <button
+      ref={(el) => setOptionRef(idx, el)}
+      id={`search-suggestion-item-${idx}`}
+      type="button"
+      role="option"
+      aria-selected={isHighlighted}
+      className={`google-suggest-row ${isHighlighted ? 'highlighted' : ''}`}
+      onMouseEnter={() => onHover(idx)}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => onPick(item)}
+    >
+      <div className="google-suggest-top">
+        <span className="google-suggest-title">{highlightedTitle}</span>
+        <span className="google-suggest-db-pill">{item.dbLabelZh || item.matchTypeLabel}</span>
+      </div>
+      <div className="google-suggest-snippet">{highlightedSnippet}</div>
+    </button>
+  );
+});
+
 const HeaderInner: React.FC<HeaderProps> = ({
   searchQuery,
   onSearchChange,
@@ -346,6 +382,19 @@ const HeaderInner: React.FC<HeaderProps> = ({
     }
   };
 
+  const setOptionRef = React.useCallback((idx: number, el: HTMLButtonElement | null) => {
+    optionRefs.current[idx] = el;
+  }, []);
+
+  const handlePickSuggestion = React.useCallback(
+    (item: SearchSuggestionItem) => {
+      setDropdownOpen(false);
+      onSelectSuggestion(item);
+      searchInputRef.current?.blur();
+    },
+    [onSelectSuggestion]
+  );
+
   const isPopupVisible = Boolean(dropdownOpen && draftQuery.trim());
   const activeOptionId =
     isPopupVisible && highlightIndex >= 0 && suggestions[highlightIndex]
@@ -460,36 +509,16 @@ const HeaderInner: React.FC<HeaderProps> = ({
               ) : (
                 <div id="global-search-listbox" role="listbox" aria-label="全库即时搜索建议">
                   {suggestions.map((item, idx) => (
-                    <button
+                    <HeaderSuggestionRow
                       key={`${item.kind}-${item.taishoNo}-${idx}`}
-                      ref={(el) => {
-                        optionRefs.current[idx] = el;
-                      }}
-                      id={`search-suggestion-item-${idx}`}
-                      type="button"
-                      role="option"
-                      aria-selected={idx === highlightIndex}
-                      className={`google-suggest-row ${idx === highlightIndex ? 'highlighted' : ''}`}
-                      onMouseEnter={() => setHighlightIndex(idx)}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setDropdownOpen(false);
-                        onSelectSuggestion(item);
-                        searchInputRef.current?.blur();
-                    }}
-                  >
-                    <div className="google-suggest-top">
-                      <span className="google-suggest-title">
-                        {highlightInline(item.titleZh, draftQuery)}
-                      </span>
-                      <span className="google-suggest-db-pill">
-                        {item.dbLabelZh || item.matchTypeLabel}
-                      </span>
-                    </div>
-                    <div className="google-suggest-snippet">
-                      {highlightInline(item.snippetPrimary, draftQuery)}
-                    </div>
-                  </button>
+                      item={item}
+                      idx={idx}
+                      isHighlighted={idx === highlightIndex}
+                      query={deferredQuery}
+                      setOptionRef={setOptionRef}
+                      onHover={setHighlightIndex}
+                      onPick={handlePickSuggestion}
+                    />
                   ))}
                 </div>
               )}

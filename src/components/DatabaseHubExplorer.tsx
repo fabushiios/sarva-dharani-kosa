@@ -11,6 +11,8 @@ interface DatabaseHubExplorerProps {
   activeAdapterDbId?: string;
   onSelectAdapterDbId?: (adapterDbId: string) => void;
   allEntries?: DharaniEntry[];
+  /** Optional shared per-database entry counts precomputed once in App */
+  dbCounts?: ReadonlyMap<DatabaseGroupId, number>;
 }
 
 function getTierBadgeStyle(tier: number): React.CSSProperties {
@@ -49,10 +51,11 @@ function getTierBadgeStyle(tier: number): React.CSSProperties {
   };
 }
 
-export function DatabaseHubExplorer({
+function DatabaseHubExplorerInner({
   activeAdapterDbId = 'all',
   onSelectAdapterDbId,
   allEntries = [],
+  dbCounts: externalDbCounts,
 }: DatabaseHubExplorerProps) {
   const [selectedTier, setSelectedTier] = useState<'all' | 1 | 2 | 3 | 4 | 5>('all');
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
@@ -63,6 +66,7 @@ export function DatabaseHubExplorer({
   }, [selectedTier]);
 
   const liveCountsByDb = useMemo(() => {
+    if (externalDbCounts) return externalDbCounts;
     const map = new Map<DatabaseGroupId, number>();
     for (let i = 0; i < allEntries.length; i++) {
       const e = allEntries[i];
@@ -71,7 +75,7 @@ export function DatabaseHubExplorer({
       map.set(id, (map.get(id) ?? 0) + 1);
     }
     return map;
-  }, [allEntries]);
+  }, [externalDbCounts, allEntries]);
 
   const totalDbCount = LIGHTWEIGHT_DATABASE_HUB_SUMMARIES.length;
 
@@ -276,4 +280,5 @@ export function DatabaseHubExplorer({
     </section>
   );
 }
+export const DatabaseHubExplorer = React.memo(DatabaseHubExplorerInner);
 export default DatabaseHubExplorer;

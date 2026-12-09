@@ -8,17 +8,95 @@ import type {
   CanonicalConcordanceCluster,
   TrilingualGlossaryEntry,
 } from '../types/corpus';
+import { BASELINE_CURATED_DHARANIS } from '../data/corpus/index';
 import {
-  BASELINE_CURATED_DHARANIS,
+  DB2_TAISHO_EXT_CORPUS,
   DB4_84000_CORPUS,
+} from '../data/generated/tier1Databases';
+import {
   DB7_CUDL_HIDAS_CORPUS,
   DB8_POLYGLOTTA_CORPUS,
   DB9_RKTS_CORPUS,
-  UNIFIED_QUADRILINGUAL_GLOSSARY,
-} from '../data/unifiedCorpusRegistry';
+} from '../data/generated/tier23Databases';
 import { normalizeDiacritics } from '../services/tier1CorpusService';
 
-export { UNIFIED_QUADRILINGUAL_GLOSSARY };
+const CORE_QUADRILINGUAL_ENTRIES: TrilingualGlossaryEntry[] = [
+  {
+    id: 'quad_core_dharani',
+    category: 'mantranaya',
+    sanskritIast: 'dhāraṇī (धारणी)',
+    tibetanWylie: 'gzungs / gzungs sngags',
+    tibetanUnicode: 'གཟུངས།',
+    chinese: '總持 / 陀羅尼 / 能持能遮',
+    siddhamUnicode: '𑖠𑖯𑖨𑖜𑖱',
+    english: 'mnemonic retention formula; dhāraṇī incantation',
+    definition:
+      'Quadrilingual canonical term (84000 + Mahāvyutpatti §25/§198 + T54n2135): Sanskrit dhāraṇī ↔ Tibetan gzungs ↔ Chinese 總持 / 陀羅尼.',
+    sourceDb: 'db8_polyglotta',
+    sourceRef: 'Mvy §25 (cid=335411) & §198 (cid=338889) / 84000 / T54n2135',
+  },
+  {
+    id: 'quad_core_prajna',
+    category: 'term',
+    sanskritIast: 'prajñā (प्रज्ञा)',
+    tibetanWylie: 'shes rab',
+    tibetanUnicode: 'ཤེས་རབ།',
+    chinese: '般若 / 智慧 / 鉢囉若',
+    siddhamUnicode: '𑖢𑖿𑖨𑖕𑖿𑖗𑖯',
+    english: 'transcendent wisdom; prajñā',
+    definition:
+      'Quadrilingual canonical equivalence: Sanskrit prajñā (प्रज्ञा) ↔ Tibetan shes rab (ཤེས་རབ།) ↔ Chinese 般若 / 智慧.',
+    sourceDb: 'db8_polyglotta',
+    sourceRef: 'Mvy / vid=1175 Prajñāpāramitāhṛdaya / T54n2135',
+  },
+  {
+    id: 'quad_core_adhisthana',
+    category: 'mantranaya',
+    sanskritIast: 'adhiṣṭhāna (अधिष्ठान)',
+    tibetanWylie: 'byin gyis brlabs / byin rlabs',
+    tibetanUnicode: 'བྱིན་གྱིས་བརླབས།',
+    chinese: '加持 / 攝持 / 阿地瑟姹那',
+    siddhamUnicode: '𑖀𑖠𑖰𑖬𑖿𑖙𑖯𑖡',
+    english: 'blessing; empowerment; sacred sustaining power',
+    definition:
+      'Esoteric Buddhist empowerment (adhiṣṭhāna) across 84000 Toh 507/883, Mahāvyutpatti §198 (4235–4337), and Tang Siddhaṃ lexicons.',
+    sourceDb: 'db4_84000',
+    sourceRef: 'Toh 507,883 / Mvy §198',
+  },
+  {
+    id: 'quad_core_vidyarajni',
+    category: 'mantranaya',
+    sanskritIast: 'vidyārājñī (विद्याराज्ञी)',
+    tibetanWylie: 'rig sngags kyi rgyal mo',
+    tibetanUnicode: 'རིག་སྔགས་ཀྱི་རྒྱལ་མོ།',
+    chinese: '明王妃 / 明妃 / 大明王',
+    siddhamUnicode: '𑖪𑖰𑖟𑖿𑖧𑖯𑖨𑖯𑖕𑖿𑖗𑖱',
+    english: 'Queen of Vidyās / Sovereign Vidyā Mantra Deity',
+    definition:
+      'Mahāvyutpatti §198 (4236) Mantranayāvanirgatāni: vidyārājñī ↔ rig sngags kyi rgyal mo ↔ 明王妃.',
+    sourceDb: 'db8_polyglotta',
+    sourceRef: 'Mvy §198 #4236 (vid=263&cid=338889)',
+  },
+];
+
+export const UNIFIED_QUADRILINGUAL_GLOSSARY: TrilingualGlossaryEntry[] = [
+  ...CORE_QUADRILINGUAL_ENTRIES,
+  ...DB4_84000_CORPUS.glossary,
+  ...DB8_POLYGLOTTA_CORPUS.mahavyutpattiEsotericGlossary,
+  ...DB2_TAISHO_EXT_CORPUS.lexiconEntries.map(
+    (entry): TrilingualGlossaryEntry => ({
+      id: `t54_${entry.id}`,
+      category: 't54-lexicon',
+      sanskritIast: entry.iast,
+      chinese: `${entry.headwordZh} (${entry.phoneticZh})`,
+      siddhamUnicode: entry.siddhamUnicode,
+      english: `${entry.headwordZh} — ${entry.workTitle} (${entry.workId})`,
+      definition: entry.fanqieOrCommentary || `${entry.workTitle} (${entry.author}): ${entry.phoneticZh}`,
+      sourceDb: 'db2_taisho_ext',
+      sourceRef: entry.workId,
+    })
+  ),
+];
 
 export const CONCORDANCE_CLUSTERS: CanonicalConcordanceCluster[] = [
   {

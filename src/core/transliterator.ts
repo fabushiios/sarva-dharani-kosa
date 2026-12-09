@@ -104,11 +104,179 @@ export const ROUGH_ENGLISH_WORD_MAP: Record<string, string> = {
   'gate': 'gate', 'paragate': 'pāragate', 'parasamgate': 'pārasaṃgate', 'trayaya': 'trayāya'
 };
 
+const CORE_LRU_MAX = 4096;
+const CORE_LRU_REFRESH_THRESHOLD = 3072;
+const CORE_LRU_MAX_KEY_LEN = 16384;
+
+function coreLruGet(cache: Map<string, string>, key: string): string | undefined {
+  const hit = cache.get(key);
+  if (hit !== undefined) {
+    if (cache.size > CORE_LRU_REFRESH_THRESHOLD) {
+      cache.delete(key);
+      cache.set(key, hit);
+    }
+    return hit;
+  }
+  return undefined;
+}
+
+function coreLruSet(cache: Map<string, string>, key: string, value: string): void {
+  if (key.length > CORE_LRU_MAX_KEY_LEN) return;
+  if (cache.size >= CORE_LRU_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
+
+const slp1StrictCache = new Map<string, string>();
+const slp1SmartCache = new Map<string, string>();
+
+const CORE_FOREIGN_LOAN_RE = /[ḷöäùźńfwzqx]/;
+
+// O(1) charCode -> single-char SLP1 code unit for IAST_TO_SLP1_RULES (BMP <= 0x1E70)
+const SLP1_SINGLE_U16 = new Uint16Array(0x1e70);
+const SLP1_SINGLE_PAIRS: Array<[number, number]> = [
+  [0x1e5d, 70],  // ṝ -> F
+  [0x1e39, 88],  // ḹ -> X
+  [0x0101, 65],  // ā -> A
+  [0x012b, 73],  // ī -> I
+  [0x016b, 85],  // ū -> U
+  [0x1e5b, 102], // ṛ -> f
+  [0x1e37, 120], // ḷ -> x
+  [0x0113, 101], // ē -> e
+  [0x014d, 111], // ō -> o
+  [0x1e45, 78],  // ṅ -> N
+  [0x00f1, 89],  // ñ -> Y
+  [0x1e6d, 119], // ṭ -> w
+  [0x1e0d, 113], // ḍ -> q
+  [0x1e47, 82],  // ṇ -> R
+  [0x015b, 83],  // ś -> S
+  [0x1e63, 122], // ṣ -> z
+  [0x1e3b, 76],  // ḻ -> L
+  [0x0310, 126], // combining candrabindu -> ~
+  [0x1e43, 77],  // ṃ -> M
+  [0x1e41, 77],  // ṁ -> M
+  [0x1e25, 72],  // ḥ -> H
+  [0x0901, 126], // ँ -> ~
+];
+for (const [src, dst] of SLP1_SINGLE_PAIRS) {
+  SLP1_SINGLE_U16[src] = dst;
+}
+
+let slp1Scratch = new Uint16Array(4096);
+function scanIastToSlp1SinglePass(s: string): string {
+  const len = s.length;
+  if (slp1Scratch.length < len) {
+    slp1Scratch = new Uint16Array(Math.max(len, slp1Scratch.length * 2));
+  }
+  const buf = slp1Scratch;
+  let outLen = 0;
+  let i = 0;
+  while (i < len) {
+    const c0 = s.charCodeAt(i);
+    const c1 = i + 1 < len ? s.charCodeAt(i + 1) : 0;
+
+    if (c0 === 97 /* 'a' */) {
+      if (c1 === 105 /* 'i' */) {
+        buf[outLen++] = 69; // E
+        i += 2;
+        continue;
+      }
+      if (c1 === 117 /* 'u' */) {
+        buf[outLen++] = 79; // O
+        i += 2;
+        continue;
+      }
+      buf[outLen++] = 97;
+      i += 1;
+      continue;
+    }
+
+    if (c1 === 104 /* 'h' */) {
+      switch (c0) {
+        case 107: buf[outLen++] = 75; i += 2; continue; // kh -> K
+        case 103: buf[outLen++] = 71; i += 2; continue; // gh -> G
+        case 99: buf[outLen++] = 67; i += 2; continue;  // ch -> C
+        case 106: buf[outLen++] = 74; i += 2; continue; // jh -> J
+        case 0x1e6d: buf[outLen++] = 87; i += 2; continue; // ṭh -> W
+        case 0x1e0d: buf[outLen++] = 81; i += 2; continue; // ḍh -> Q
+        case 116: buf[outLen++] = 84; i += 2; continue; // th -> T
+        case 100: buf[outLen++] = 68; i += 2; continue; // dh -> D
+        case 112: buf[outLen++] = 80; i += 2; continue; // ph -> P
+        case 98: buf[outLen++] = 66; i += 2; continue;  // bh -> B
+      }
+    }
+
+    if (c1 === 0x0310 && (c0 === 109 /* 'm' */ || c0 === 0x1e43 /* 'ṃ' */ || c0 === 0x1e41 /* 'ṁ' */)) {
+      buf[outLen++] = 126; // ~
+      i += 2;
+      continue;
+    }
+
+    if (c0 >= 128 && c0 < 0x1e70) {
+      const mapped = SLP1_SINGLE_U16[c0];
+      if (mapped !== 0) {
+        buf[outLen++] = mapped;
+        i += 1;
+        continue;
+      }
+    }
+
+    buf[outLen++] = c0;
+    i += 1;
+  }
+  if (outLen <= 4096) {
+    return String.fromCharCode.apply(null, buf.subarray(0, outLen) as unknown as number[]);
+  }
+  let out = '';
+  for (let off = 0; off < outLen; off += 4096) {
+    const end = off + 4096 < outLen ? off + 4096 : outLen;
+    out += String.fromCharCode.apply(null, buf.subarray(off, end) as unknown as number[]);
+  }
+  return out;
+}
+
+// Fast check: returns 0 if already NFC & lowercase, bit 1 if needs NFC, bit 2 if needs toLowerCase
+function scanCaseAndNfcFlags(s: string): number {
+  let flags = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 128) {
+      if (c >= 65 && c <= 90) flags |= 2;
+    } else {
+      if (c >= 0x0300 && c <= 0x036f) {
+        flags |= 1;
+      } else if (c >= 0x0900 && c <= 0x097f) {
+        flags |= 1;
+      } else if (c >= 0xd800 && c <= 0xdfff) {
+        flags |= 1;
+      } else if (c < 0x2000) {
+        // Check if it's an uppercase Latin / IAST character (safe over-approximation: check if not in known lowercase IAST)
+        if (SLP1_SINGLE_U16[c] === 0) {
+          flags |= 3; // could be uppercase or non-NFC Latin
+        }
+      }
+    }
+  }
+  return flags;
+}
+
 export function iastToSlp1(chunk: string, mode: InputMode = 'strict'): string {
   if (mode === 'slp1') {
     return chunk;
   }
-  let s = chunk.normalize('NFC').toLowerCase();
+  if (!chunk) return '';
+
+  const cache = mode === 'strict' ? slp1StrictCache : slp1SmartCache;
+  const cached = coreLruGet(cache, chunk);
+  if (cached !== undefined) return cached;
+
+  const flags = scanCaseAndNfcFlags(chunk);
+  let s = (flags & 1) !== 0 ? chunk.normalize('NFC') : chunk;
+  if ((flags & 2) !== 0) {
+    s = s.toLowerCase();
+  }
   if (mode === 'smart') {
     s = s.replace(/[a-zāīūṛṝḷḹḻṅñṭḍṇśṣṃṁḥ']+/g, (word) => {
       if (ROUGH_ENGLISH_WORD_MAP[word]) return ROUGH_ENGLISH_WORD_MAP[word];
@@ -124,26 +292,27 @@ export function iastToSlp1(chunk: string, mode: InputMode = 'strict'): string {
       return word;
     });
   }
-  // In Sanskrit phonotactics (Pāṇini 6.1.77), vocalic `ḷ` (ऌ) never precedes a vowel;
-  // `ḷ` immediately before a vowel is Vedic retroflex lateral `ळ` (`L` in SLP1).
-  s = s.replace(/ḷ(?=[aāiīuūṛṝeoēō])/g, 'ḻ');
-  // Normalize non-IAST Latin loan chars BEFORE SLP1 substitution so 'f','w','z','q','x' never collide with SLP1 codes
-  s = s
-    .replace(/ö/g, 'o')
-    .replace(/ä/g, 'a')
-    .replace(/ù/g, 'u')
-    .replace(/ź/g, 'ś')
-    .replace(/ń/g, 'ṅ')
-    .replace(/dz/g, 'j')
-    .replace(/f/g, 'ph')
-    .replace(/w/g, 'v')
-    .replace(/z/g, 'j')
-    .replace(/q/g, 'k')
-    .replace(/x/g, 'kṣ');
-  for (const [iast, slp] of IAST_TO_SLP1_RULES) {
-    s = s.split(iast).join(slp);
+  if (CORE_FOREIGN_LOAN_RE.test(s)) {
+    // In Sanskrit phonotactics (Pāṇini 6.1.77), vocalic `ḷ` (ऌ) never precedes a vowel;
+    // `ḷ` immediately before a vowel is Vedic retroflex lateral `ळ` (`L` in SLP1).
+    s = s
+      .replace(/ḷ(?=[aāiīuūṛṝeoēō])/g, 'ḻ')
+      // Normalize non-IAST Latin loan chars BEFORE SLP1 substitution so 'f','w','z','q','x' never collide with SLP1 codes
+      .replace(/ö/g, 'o')
+      .replace(/ä/g, 'a')
+      .replace(/ù/g, 'u')
+      .replace(/ź/g, 'ś')
+      .replace(/ń/g, 'ṅ')
+      .replace(/dz/g, 'j')
+      .replace(/f/g, 'ph')
+      .replace(/w/g, 'v')
+      .replace(/z/g, 'j')
+      .replace(/q/g, 'k')
+      .replace(/x/g, 'kṣ');
   }
-  return s;
+  const result = scanIastToSlp1SinglePass(s);
+  coreLruSet(cache, chunk, result);
+  return result;
 }
 
 /* ============================================================================
@@ -468,10 +637,12 @@ const SLP1_CONS_TO_DEVA: Record<string, string> = {
 };
 
 export function slp1ToIast(slp: string): string {
-  return slp
-    .split('')
-    .map((c) => SLP1_TO_IAST[c] ?? c)
-    .join('');
+  let out = '';
+  for (let i = 0; i < slp.length; i++) {
+    const c = slp[i];
+    out += SLP1_TO_IAST[c] ?? c;
+  }
+  return out;
 }
 
 export function slp1ToDevanagari(slp: string): string {
@@ -489,14 +660,13 @@ export function slp1ToDevanagari(slp: string): string {
         afterOm === 'H' ||
         afterOm === '~'
     );
-    const pair = slp.slice(i, i + 2);
-    if ((pair === 'oM' || pair === 'o~') && !prevIsLetter && !nextIsLetter) {
+    const ch = slp[i];
+    const next = slp[i + 1];
+    if (ch === 'o' && (next === 'M' || next === '~') && !prevIsLetter && !nextIsLetter) {
       out += 'ॐ';
       i++;
       continue;
     }
-    const ch = slp[i];
-    const next = slp[i + 1];
     if (SLP1_CONS_TO_DEVA[ch]) {
       out += SLP1_CONS_TO_DEVA[ch];
       if (SLP1_MATRA_TO_DEVA[next] !== undefined) {
@@ -524,60 +694,10 @@ export function slp1ToDevanagari(slp: string): string {
  * Tibetan Extended Wylie (EWTS) / rKTs Sanskrit → IAST (`ewtsToIast`)
  * ========================================================================== */
 
-const EWTS_SYLLABLE_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/badz\+?ra/g, 'vajra'],
-  [/badz\+?r/g, 'vajr'],
-  [/pad\+ma/g, 'padma'],
-  [/rat\+na/g, 'ratna'],
-  [/sat\+?wa/g, 'sattva'],
-  [/sar\+?ba/g, 'sarva'],
-  [/sar\+?wa/g, 'sarva'],
-  [/\bsa\s+rba\b/g, 'sarva'],
-  [/b\+?w/g, 'v'],
-  [/swA/g, 'svā'],
-  [/swa/g, 'sva'],
-  [/ts\+tsh/g, 'cch'],
-  [/ts\+ts/g, 'cc'],
-  [/dz\+dz/g, 'jj'],
-  [/dz\+ny/g, 'jñ'],
-  [/j\+ny/g, 'jñ'],
-  [/b\+h/g, 'bh'],
-  [/d\+h/g, 'dh'],
-  [/g\+h/g, 'gh'],
-  [/dz\+h/g, 'jh'],
-  [/j\+h/g, 'jh'],
-  [/D\+h/g, 'ḍh'],
-  [/Dh/g, 'ḍh'],
-  [/T\+h/g, 'ṭh'],
-  [/Th/g, 'ṭh'],
-  [/k\+Sh/g, 'kṣ'],
-  [/k\+SH/g, 'kṣ'],
-  [/tsh/g, 'ch'],
-  [/ts/g, 'c'],
-  [/dz/g, 'j'],
-  [/Sh/g, 'ṣ'],
-  [/SH/g, 'ṣ'],
-  [/sh/g, 'ś'],
-  [/~n/g, 'ñ'],
-  [/ny/g, 'ñ'],
-  [/ng/g, 'ṅ'],
-  [/r-i/g, 'ṛ'],
-  [/r-I/g, 'ṝ'],
-  [/l-i/g, 'ḷ'],
-  [/l-I/g, 'ḹ'],
-  [/~M`/g, 'm\u0310'],
-  [/~M/g, 'ṃ'],
-  [/~m/g, 'ṃ'],
-  [/M/g, 'ṃ'],
-  [/H/g, 'ḥ'],
-  [/T/g, 'ṭ'],
-  [/D/g, 'ḍ'],
-  [/N/g, 'ṇ'],
-  [/A/g, 'ā'],
-  [/I/g, 'ī'],
-  [/U/g, 'ū'],
-  [/E/g, 'ai'],
-  [/O/g, 'au'],
+const ewtsToIastCache = new Map<string, string>();
+const coreIpaCache = new Map<string, string>();
+
+const EWTS_APOSTROPHE_RULES: Array<[RegExp, string]> = [
   [/a'i/g, 'ai'],
   [/a'u/g, 'au'],
   [/a'a/g, 'ā'],
@@ -588,82 +708,600 @@ const EWTS_SYLLABLE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/'a/g, 'a'],
   [/'i/g, 'ī'],
   [/'u/g, 'ū'],
-  [/\+/g, ''],
-  [/w/g, 'v']
 ];
 
-const EWTS_MULTI_SYLLABLE_COALESCENCE: Array<[RegExp, string]> = [
-  [/(?<=^|\s)bho\s+dha\s+ra(?=\s|$)/gi, 'bhodhara'],
-  [/(?<=^|\s)u\s+cchuṣma(?=\s|$)/gi, 'ucchuṣma'],
-  [/(?<=^|\s)kro\s+dha(?=\s|$)/gi, 'krodha'],
-  [/(?<=^|\s)svā\s+hā(?=\s|$)/gi, 'svāhā'],
-  [/(?<=^|\s)ma\s+hā(?=\s|$)/gi, 'mahā'],
-  [/(?<=^|\s)me\s+ru(?=\s|$)/gi, 'meru'],
-  [/(?<=^|\s)śi\s+khar(?=\s|$)/gi, 'śikhar'],
-  [/(?<=^|\s)śi\s+kha\s+ra(?=\s|$)/gi, 'śikhara'],
-  [/(?<=^|\s)kū\s+ṭa\s+gā\s+ra(?=\s|$)/gi, 'kūṭagāra'],
-  [/(?<=^|\s)dhā\s+ra\s+ṇī(?=\s|$)/gi, 'dhāraṇī'],
-  [/(?<=^|\s)ta\s+dya\s+thā(?=\s|$)/gi, 'tadyathā'],
-  [/(?<=^|\s)bha\s+ga\s+va\s+te(?=\s|$)/gi, 'bhagavate'],
-  [/(?<=^|\s)bha\s+ga\s+vā\s+n(?=\s|$)/gi, 'bhagavān'],
-  [/(?<=^|\s)ta\s+thā\s+ga\s+ta(?=\s|$)/gi, 'tathāgata'],
-  [/(?<=^|\s)bo\s+dhi\s+sa\s+ttva(?=\s|$)/gi, 'bodhisattva'],
-  [/(?<=^|\s)bo\s+dhi\s+sattva(?=\s|$)/gi, 'bodhisattva'],
-  [/(?<=^|\s)bo\s+dhi(?=\s|$)/gi, 'bodhi'],
-  [/(?<=^|\s)na\s+mo(?=\s|$)/gi, 'namo'],
-  [/(?<=^|\s)na\s+maḥ(?=\s|$)/gi, 'namaḥ'],
-  [/(?<=^|\s)sa\s+man\s+ta(?=\s|$)/gi, 'samanta'],
-  [/(?<=^|\s)a\s+mo\s+gha(?=\s|$)/gi, 'amogha'],
-  [/(?<=^|\s)u\s*ṣṇī\s*ṣa(?=\s|$)/gi, 'uṣṇīṣa'],
-  [/(?<=^|\s)uṣ\s*ṇī\s*ṣa(?=\s|$)/gi, 'uṣṇīṣa'],
-  [/(?<=^|\s)pa\s+dma(?=\s|$)/gi, 'padma'],
-  [/(?<=^|\s)pad\s+ma(?=\s|$)/gi, 'padma'],
-  [/(?<=^|\s)pa\s+dme(?=\s|$)/gi, 'padme'],
-  [/(?<=^|\s)pad\s+me(?=\s|$)/gi, 'padme'],
-  [/(?<=^|\s)ma\s+ṇi(?=\s|$)/gi, 'maṇi'],
-  [/(?<=^|\s)hṛ\s+da\s+ya(?=\s|$)/gi, 'hṛdaya'],
-  [/(?<=^|\s)ma\s+ntra(?=\s|$)/gi, 'mantra'],
-  [/(?<=^|\s)man\s+tra(?=\s|$)/gi, 'mantra'],
-  [/(?<=^|\s)vi\s+dyā(?=\s|$)/gi, 'vidyā'],
-  [/(?<=^|\s)bi\s+dyā(?=\s|$)/gi, 'vidyā'],
-  [/(?<=^|\s)bi\s+ja\s+ya(?=\s|$)/gi, 'vijaya'],
-  [/(?<=^|\s)bi\s+ja\s+yā(?=\s|$)/gi, 'vijayā'],
-  [/(?<=^|\s)bi\s+ja\s+yā\s+yai(?=\s|$)/gi, 'vijayāyai'],
-  [/(?<=^|\s)bā\s+rā\s+hī(?=\s|$)/gi, 'vārāhī'],
-  [/(?<=^|\s)bi\s+dā\s+ra\s+ṇa(?=\s|$)/gi, 'vidāraṇa'],
-  [/(?<=^|\s)bi\s+ma\s+la(?=\s|$)/gi, 'vimala'],
-  [/(?<=^|\s)bi\s+ma\s+le(?=\s|$)/gi, 'vimale'],
-  [/(?<=^|\s)a\s+ba\s+lo\s+ki\s+te(?=\s|$)/gi, 'avalokite'],
-  [/(?<=^|\s)bau\s+ṣaṭ(?=\s|$)/gi, 'vauṣaṭ'],
-  [/(?<=^|\s)sū\s+tra(?=\s|$)/gi, 'sūtra'],
-  [/(?<=^|\s)nā\s+ma(?=\s|$)/gi, 'nāma'],
-  [/(?<=^|\s)sar\s+va(?=\s|$)/gi, 'sarva'],
-  [/(?<=^|\s)vaj\s+ra(?=\s|$)/gi, 'vajra']
+const EWTS_COALESCE_ENTRIES: Array<[string[], string]> = [
+  [['bho', 'dha', 'ra'], 'bhodhara'],
+  [['u', 'cchuṣma'], 'ucchuṣma'],
+  [['kro', 'dha'], 'krodha'],
+  [['svā', 'hā'], 'svāhā'],
+  [['ma', 'hā'], 'mahā'],
+  [['me', 'ru'], 'meru'],
+  [['śi', 'khar'], 'śikhar'],
+  [['śi', 'kha', 'ra'], 'śikhara'],
+  [['kū', 'ṭa', 'gā', 'ra'], 'kūṭagāra'],
+  [['dhā', 'ra', 'ṇī'], 'dhāraṇī'],
+  [['ta', 'dya', 'thā'], 'tadyathā'],
+  [['bha', 'ga', 'va', 'te'], 'bhagavate'],
+  [['bha', 'ga', 'vā', 'n'], 'bhagavān'],
+  [['ta', 'thā', 'ga', 'ta'], 'tathāgata'],
+  [['bo', 'dhi', 'sa', 'ttva'], 'bodhisattva'],
+  [['bo', 'dhi', 'sattva'], 'bodhisattva'],
+  [['bo', 'dhi'], 'bodhi'],
+  [['na', 'mo'], 'namo'],
+  [['na', 'maḥ'], 'namaḥ'],
+  [['sa', 'man', 'ta'], 'samanta'],
+  [['a', 'mo', 'gha'], 'amogha'],
+  // u\s*ṣṇī\s*ṣa and uṣ\s*ṇī\s*ṣa tokenizations
+  [['u', 'ṣṇī', 'ṣa'], 'uṣṇīṣa'],
+  [['u', 'ṣṇīṣa'], 'uṣṇīṣa'],
+  [['uṣṇī', 'ṣa'], 'uṣṇīṣa'],
+  [['uṣṇīṣa'], 'uṣṇīṣa'],
+  [['uṣ', 'ṇī', 'ṣa'], 'uṣṇīṣa'],
+  [['uṣ', 'ṇīṣa'], 'uṣṇīṣa'],
+  [['pa', 'dma'], 'padma'],
+  [['pad', 'ma'], 'padma'],
+  [['pa', 'dme'], 'padme'],
+  [['pad', 'me'], 'padme'],
+  [['ma', 'ṇi'], 'maṇi'],
+  [['hṛ', 'da', 'ya'], 'hṛdaya'],
+  [['ma', 'ntra'], 'mantra'],
+  [['man', 'tra'], 'mantra'],
+  [['vi', 'dyā'], 'vidyā'],
+  [['bi', 'dyā'], 'vidyā'],
+  [['bi', 'ja', 'ya'], 'vijaya'],
+  [['bi', 'ja', 'yā'], 'vijayā'],
+  [['bi', 'ja', 'yā', 'yai'], 'vijayāyai'],
+  [['bā', 'rā', 'hī'], 'vārāhī'],
+  [['bi', 'dā', 'ra', 'ṇa'], 'vidāraṇa'],
+  [['bi', 'ma', 'la'], 'vimala'],
+  [['bi', 'ma', 'le'], 'vimale'],
+  [['a', 'ba', 'lo', 'ki', 'te'], 'avalokite'],
+  [['bau', 'ṣaṭ'], 'vauṣaṭ'],
+  [['sū', 'tra'], 'sūtra'],
+  [['nā', 'ma'], 'nāma'],
+  [['sar', 'va'], 'sarva'],
+  [['vaj', 'ra'], 'vajra'],
 ];
+
+const EWTS_COALESCE_BY_FIRST = new Map<string, Array<{ seq: string[]; out: string }>>();
+for (const [seq, out] of EWTS_COALESCE_ENTRIES) {
+  const first = seq[0];
+  let list = EWTS_COALESCE_BY_FIRST.get(first);
+  if (!list) {
+    list = [];
+    EWTS_COALESCE_BY_FIRST.set(first, list);
+  }
+  list.push({ seq, out });
+}
+
+function isAsciiWordChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function isAsciiSpace(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11;
+}
+
+function scanEwtsSyllablesSinglePass(s: string, stripPlusAndMapW: boolean): string {
+  const len = s.length;
+  let out = '';
+  let i = 0;
+
+  while (i < len) {
+    const c0 = s.charCodeAt(i);
+    const c1 = i + 1 < len ? s.charCodeAt(i + 1) : 0;
+
+    switch (c0) {
+      case 98: { // 'b'
+        if (c1 === 97 /* 'a' */ && i + 4 < len && s.charCodeAt(i + 2) === 100 && s.charCodeAt(i + 3) === 122) {
+          // badz+?ra or badz+?r
+          let p = i + 4;
+          if (p < len && s.charCodeAt(p) === 43 /* '+' */) p++;
+          if (p < len && s.charCodeAt(p) === 114 /* 'r' */) {
+            if (p + 1 < len && s.charCodeAt(p + 1) === 97 /* 'a' */) {
+              out += 'vajra';
+              i = p + 2;
+              continue;
+            }
+            if (p + 2 < len && s.charCodeAt(p + 1) === 45 /* '-' */) {
+              const v = s.charCodeAt(p + 2);
+              if (v === 105 /* 'i' */) {
+                out += 'vajṛ';
+                i = p + 3;
+                continue;
+              }
+              if (v === 73 /* 'I' */) {
+                out += 'vajṝ';
+                i = p + 3;
+                continue;
+              }
+            }
+            out += 'vajr';
+            i = p + 1;
+            continue;
+          }
+        }
+        if (c1 === 119 /* 'w' */) {
+          out += 'v';
+          i += 2;
+          continue;
+        }
+        if (c1 === 43 /* '+' */ && i + 2 < len) {
+          const c2 = s.charCodeAt(i + 2);
+          if (c2 === 119 /* 'w' */) {
+            out += 'v';
+            i += 3;
+            continue;
+          }
+          if (c2 === 104 /* 'h' */) {
+            out += 'bh';
+            i += 3;
+            continue;
+          }
+        }
+        out += 'b';
+        i += 1;
+        continue;
+      }
+
+      case 112: { // 'p'
+        if (
+          c1 === 97 /* 'a' */ &&
+          i + 5 < len &&
+          s.charCodeAt(i + 2) === 100 /* 'd' */ &&
+          s.charCodeAt(i + 3) === 43 /* '+' */ &&
+          s.charCodeAt(i + 4) === 109 /* 'm' */ &&
+          s.charCodeAt(i + 5) === 97 /* 'a' */
+        ) {
+          out += 'padma';
+          i += 6;
+          continue;
+        }
+        out += 'p';
+        i += 1;
+        continue;
+      }
+
+      case 114: { // 'r'
+        if (
+          c1 === 97 /* 'a' */ &&
+          i + 5 < len &&
+          s.charCodeAt(i + 2) === 116 /* 't' */ &&
+          s.charCodeAt(i + 3) === 43 /* '+' */ &&
+          s.charCodeAt(i + 4) === 110 /* 'n' */ &&
+          s.charCodeAt(i + 5) === 97 /* 'a' */
+        ) {
+          out += 'ratna';
+          i += 6;
+          continue;
+        }
+        if (c1 === 45 /* '-' */ && i + 2 < len) {
+          const c2 = s.charCodeAt(i + 2);
+          if (c2 === 105 /* 'i' */) {
+            out += 'ṛ';
+            i += 3;
+            continue;
+          }
+          if (c2 === 73 /* 'I' */) {
+            out += 'ṝ';
+            i += 3;
+            continue;
+          }
+        }
+        out += 'r';
+        i += 1;
+        continue;
+      }
+
+      case 108: { // 'l'
+        if (c1 === 45 /* '-' */ && i + 2 < len) {
+          const c2 = s.charCodeAt(i + 2);
+          if (c2 === 105 /* 'i' */) {
+            out += 'ḷ';
+            i += 3;
+            continue;
+          }
+          if (c2 === 73 /* 'I' */) {
+            out += 'ḹ';
+            i += 3;
+            continue;
+          }
+        }
+        out += 'l';
+        i += 1;
+        continue;
+      }
+
+      case 115: { // 's'
+        if (c1 === 97 /* 'a' */) {
+          const c2 = i + 2 < len ? s.charCodeAt(i + 2) : 0;
+          if (c2 === 116 /* 't' */) {
+            let p = i + 3;
+            if (p < len && s.charCodeAt(p) === 43 /* '+' */) p++;
+            if (p + 1 < len && s.charCodeAt(p) === 119 /* 'w' */ && s.charCodeAt(p + 1) === 97 /* 'a' */) {
+              out += 'sattva';
+              i = p + 2;
+              continue;
+            }
+          } else if (c2 === 114 /* 'r' */) {
+            let p = i + 3;
+            if (p < len && s.charCodeAt(p) === 43 /* '+' */) p++;
+            if (
+              p + 1 < len &&
+              (s.charCodeAt(p) === 98 /* 'b' */ || s.charCodeAt(p) === 119 /* 'w' */) &&
+              s.charCodeAt(p + 1) === 97 /* 'a' */
+            ) {
+              out += 'sarva';
+              i = p + 2;
+              continue;
+            }
+          } else if (
+            isAsciiSpace(c2) &&
+            (i === 0 || !isAsciiWordChar(s.charCodeAt(i - 1)))
+          ) {
+            let p = i + 2;
+            while (p < len && isAsciiSpace(s.charCodeAt(p))) p++;
+            if (
+              p + 2 < len &&
+              s.charCodeAt(p) === 114 /* 'r' */ &&
+              s.charCodeAt(p + 1) === 98 /* 'b' */ &&
+              s.charCodeAt(p + 2) === 97 /* 'a' */ &&
+              (p + 3 >= len || !isAsciiWordChar(s.charCodeAt(p + 3)))
+            ) {
+              out += 'sarva';
+              i = p + 3;
+              continue;
+            }
+          }
+        } else if (c1 === 119 /* 'w' */ && i + 2 < len) {
+          const c2 = s.charCodeAt(i + 2);
+          if (c2 === 65 /* 'A' */) {
+            out += 'svā';
+            i += 3;
+            continue;
+          }
+          if (c2 === 97 /* 'a' */) {
+            out += 'sva';
+            i += 3;
+            continue;
+          }
+        } else if (c1 === 104 /* 'h' */) {
+          out += 'ś';
+          i += 2;
+          continue;
+        }
+        out += 's';
+        i += 1;
+        continue;
+      }
+
+      case 116: { // 't'
+        if (c1 === 115 /* 's' */) {
+          const c2 = i + 2 < len ? s.charCodeAt(i + 2) : 0;
+          if (
+            c2 === 43 /* '+' */ &&
+            i + 4 < len &&
+            s.charCodeAt(i + 3) === 116 /* 't' */ &&
+            s.charCodeAt(i + 4) === 115 /* 's' */
+          ) {
+            if (i + 5 < len && s.charCodeAt(i + 5) === 104 /* 'h' */) {
+              out += 'cch';
+              i += 6;
+              continue;
+            }
+            out += 'cc';
+            i += 5;
+            continue;
+          }
+          if (c2 === 104 /* 'h' */) {
+            out += 'ch';
+            i += 3;
+            continue;
+          }
+          out += 'c';
+          i += 2;
+          continue;
+        }
+        out += 't';
+        i += 1;
+        continue;
+      }
+
+      case 100: { // 'd'
+        if (c1 === 122 /* 'z' */) {
+          if (i + 2 < len && s.charCodeAt(i + 2) === 43 /* '+' */) {
+            const c3 = i + 3 < len ? s.charCodeAt(i + 3) : 0;
+            if (c3 === 100 /* 'd' */ && i + 4 < len && s.charCodeAt(i + 4) === 122 /* 'z' */) {
+              out += 'jj';
+              i += 5;
+              continue;
+            }
+            if (c3 === 110 /* 'n' */ && i + 4 < len && s.charCodeAt(i + 4) === 121 /* 'y' */) {
+              out += 'jñ';
+              i += 5;
+              continue;
+            }
+            if (c3 === 104 /* 'h' */) {
+              out += 'jh';
+              i += 4;
+              continue;
+            }
+          }
+          out += 'j';
+          i += 2;
+          continue;
+        }
+        if (c1 === 43 /* '+' */ && i + 2 < len && s.charCodeAt(i + 2) === 104 /* 'h' */) {
+          out += 'dh';
+          i += 3;
+          continue;
+        }
+        out += 'd';
+        i += 1;
+        continue;
+      }
+
+      case 106: { // 'j'
+        if (c1 === 43 /* '+' */ && i + 2 < len) {
+          const c2 = s.charCodeAt(i + 2);
+          if (c2 === 110 /* 'n' */ && i + 3 < len && s.charCodeAt(i + 3) === 121 /* 'y' */) {
+            out += 'jñ';
+            i += 4;
+            continue;
+          }
+          if (c2 === 104 /* 'h' */) {
+            out += 'jh';
+            i += 3;
+            continue;
+          }
+        }
+        out += 'j';
+        i += 1;
+        continue;
+      }
+
+      case 103: { // 'g'
+        if (c1 === 43 /* '+' */ && i + 2 < len && s.charCodeAt(i + 2) === 104 /* 'h' */) {
+          out += 'gh';
+          i += 3;
+          continue;
+        }
+        out += 'g';
+        i += 1;
+        continue;
+      }
+
+      case 68: { // 'D'
+        if (c1 === 43 /* '+' */ && i + 2 < len && s.charCodeAt(i + 2) === 104 /* 'h' */) {
+          out += 'ḍh';
+          i += 3;
+          continue;
+        }
+        if (c1 === 104 /* 'h' */) {
+          out += 'ḍh';
+          i += 2;
+          continue;
+        }
+        out += 'ḍ';
+        i += 1;
+        continue;
+      }
+
+      case 84: { // 'T'
+        if (c1 === 43 /* '+' */ && i + 2 < len && s.charCodeAt(i + 2) === 104 /* 'h' */) {
+          out += 'ṭh';
+          i += 3;
+          continue;
+        }
+        if (c1 === 104 /* 'h' */) {
+          out += 'ṭh';
+          i += 2;
+          continue;
+        }
+        out += 'ṭ';
+        i += 1;
+        continue;
+      }
+
+      case 107: { // 'k'
+        if (
+          c1 === 43 /* '+' */ &&
+          i + 3 < len &&
+          s.charCodeAt(i + 2) === 83 /* 'S' */ &&
+          (s.charCodeAt(i + 3) === 104 /* 'h' */ || s.charCodeAt(i + 3) === 72 /* 'H' */)
+        ) {
+          out += 'kṣ';
+          i += 4;
+          continue;
+        }
+        out += 'k';
+        i += 1;
+        continue;
+      }
+
+      case 83: { // 'S'
+        if (c1 === 104 /* 'h' */ || c1 === 72 /* 'H' */) {
+          out += 'ṣ';
+          i += 2;
+          continue;
+        }
+        out += 'S';
+        i += 1;
+        continue;
+      }
+
+      case 126: { // '~'
+        if (c1 === 110 /* 'n' */) {
+          out += 'ñ';
+          i += 2;
+          continue;
+        }
+        if (c1 === 77 /* 'M' */) {
+          if (i + 2 < len && s.charCodeAt(i + 2) === 96 /* '`' */) {
+            out += 'm\u0310';
+            i += 3;
+            continue;
+          }
+          out += 'ṃ';
+          i += 2;
+          continue;
+        }
+        if (c1 === 109 /* 'm' */) {
+          out += 'ṃ';
+          i += 2;
+          continue;
+        }
+        out += '~';
+        i += 1;
+        continue;
+      }
+
+      case 110: { // 'n'
+        if (c1 === 121 /* 'y' */) {
+          out += 'ñ';
+          i += 2;
+          continue;
+        }
+        if (c1 === 103 /* 'g' */) {
+          out += 'ṅ';
+          i += 2;
+          continue;
+        }
+        out += 'n';
+        i += 1;
+        continue;
+      }
+
+      case 77: out += 'ṃ'; i += 1; continue; // M
+      case 72: out += 'ḥ'; i += 1; continue; // H
+      case 78: out += 'ṇ'; i += 1; continue; // N
+      case 65: out += 'ā'; i += 1; continue; // A
+      case 73: out += 'ī'; i += 1; continue; // I
+      case 85: out += 'ū'; i += 1; continue; // U
+      case 69: out += 'ai'; i += 1; continue; // E
+      case 79: out += 'au'; i += 1; continue; // O
+      case 43: // '+'
+        if (!stripPlusAndMapW) out += '+';
+        i += 1;
+        continue;
+      case 119: // 'w'
+        out += stripPlusAndMapW ? 'v' : 'w';
+        i += 1;
+        continue;
+      default:
+        out += s[i];
+        i += 1;
+        continue;
+    }
+  }
+  return out;
+}
+
+function coalesceEwtsMultiSyllables(s: string): string {
+  if (!s) return '';
+  const words = s.split(' ');
+  const wLen = words.length;
+  let lowerWords: string[] | null = null;
+  let outWords: string[] | null = null;
+
+  for (let i = 0; i < wLen; i++) {
+    const wLower = lowerWords ? lowerWords[i] : words[i].toLowerCase();
+    const candidates = EWTS_COALESCE_BY_FIRST.get(wLower);
+    let matchedSeqLen = 0;
+    let matchedOut = '';
+    if (candidates) {
+      for (let c = 0; c < candidates.length; c++) {
+        const rule = candidates[c];
+        const rLen = rule.seq.length;
+        if (i + rLen > wLen) continue;
+        let ok = true;
+        for (let k = 1; k < rLen; k++) {
+          const wk = lowerWords ? lowerWords[i + k] : words[i + k].toLowerCase();
+          if (wk !== rule.seq[k]) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          matchedSeqLen = rLen;
+          matchedOut = rule.out;
+          break;
+        }
+      }
+    }
+    if (matchedSeqLen > 0) {
+      if (!outWords) {
+        outWords = words.slice(0, i);
+        if (!lowerWords) {
+          lowerWords = words.map((w) => w.toLowerCase());
+        }
+      }
+      outWords.push(matchedOut);
+      i += matchedSeqLen - 1;
+    } else if (outWords) {
+      outWords.push(words[i]);
+    }
+  }
+
+  return outWords ? outWords.join(' ') : s;
+}
 
 export function ewtsToIast(ewtsText: string): string {
-  // Step 1: Strip folio/line headers, @#*/ markers, rgya gar skad du/, and shads
-  let s = ewtsText
-    .replace(/^\d+'?[ab]\d+\([^)]*\):\s*/g, '')
-    .replace(/^[@#*!\s/]+/g, '')
-    .replace(/^rgya\s+gar\s+skad\s+du\s*\/?\s*/i, '')
-    .replace(/\/+/g, ' ')
-    .trim();
+  if (!ewtsText) return '';
+  const cached = coreLruGet(ewtsToIastCache, ewtsText);
+  if (cached !== undefined) return cached;
 
-  // Step 2: Apply syllable-level EWTS → IAST rules
-  for (const [pattern, replacement] of EWTS_SYLLABLE_REPLACEMENTS) {
-    s = s.replace(pattern, replacement);
+  // Step 1: Strip folio/line headers, @#*/ markers, rgya gar skad du/, and shads
+  let s = ewtsText;
+  const firstCode = s.charCodeAt(0);
+  if (firstCode >= 48 && firstCode <= 57) {
+    s = s.replace(/^\d+'?[ab]\d+\([^)]*\):\s*/g, '');
   }
-  // Strip any remaining leading apostrophe (a-chung before initial vowel)
-  s = s.replace(/(^|\s)'([aiuāīūṛṝḷḹeao])/g, '$1$2');
+  const cAfterHeader = s.charCodeAt(0);
+  if (
+    cAfterHeader === 64 ||
+    cAfterHeader === 35 ||
+    cAfterHeader === 42 ||
+    cAfterHeader === 33 ||
+    cAfterHeader === 47 ||
+    isAsciiSpace(cAfterHeader)
+  ) {
+    s = s.replace(/^[@#*!\s/]+/g, '');
+  }
+  if (s.length >= 14 && (s.charCodeAt(0) === 114 || s.charCodeAt(0) === 82)) {
+    s = s.replace(/^rgya\s+gar\s+skad\s+du\s*\/?\s*/i, '');
+  }
+  if (s.indexOf('/') !== -1) {
+    s = s.replace(/\/+/g, ' ');
+  }
+  s = s.trim();
+
+  // Step 2: Apply syllable-level EWTS → IAST rules in a single O(L) pass
+  const hasApostrophe = s.indexOf("'") !== -1;
+  s = scanEwtsSyllablesSinglePass(s, !hasApostrophe);
+  if (hasApostrophe) {
+    for (const [pattern, replacement] of EWTS_APOSTROPHE_RULES) {
+      s = s.replace(pattern, replacement);
+    }
+    if (s.indexOf('+') !== -1) s = s.replace(/\+/g, '');
+    if (s.indexOf('w') !== -1) s = s.replace(/w/g, 'v');
+    if (s.indexOf("'") !== -1) {
+      s = s.replace(/(^|\s)'([aiuāīūṛṝḷḹeao])/g, '$1$2');
+    }
+  }
 
   // Step 3: Coalesce multi-syllable Sanskrit words separated by Tibetan tsheg spaces
   s = s.replace(/\s+/g, ' ').trim();
-  for (const [pattern, replacement] of EWTS_MULTI_SYLLABLE_COALESCENCE) {
-    s = s.replace(pattern, replacement);
-  }
+  s = coalesceEwtsMultiSyllables(s);
 
-  return s.replace(/\s+/g, ' ').trim();
+  coreLruSet(ewtsToIastCache, ewtsText, s);
+  return s;
 }
 
 /* ============================================================================
@@ -671,12 +1309,20 @@ export function ewtsToIast(ewtsText: string): string {
  * ========================================================================== */
 
 function appendSlpIpaNasal(out: string): string {
-  if (!out || /[\s|‖]$/.test(out)) return `${out}ɐ\u0303`;
-  if (out.endsWith('ː')) {
+  const len = out.length;
+  if (len === 0) return 'ɐ\u0303';
+  const last = out.charCodeAt(len - 1);
+  if (last === 32 || last === 9 || last === 10 || last === 13 || last === 124 || last === 0x2016) {
+    return `${out}ɐ\u0303`;
+  }
+  if (last === 0x02d0) {
     return `${out.slice(0, -1)}\u0303ː`;
   }
-  if (out.endsWith('i̯') || out.endsWith('u̯')) {
-    return `${out.slice(0, -2)}\u0303${out.slice(-2)}`;
+  if (len >= 2 && last === 0x032f) {
+    const prev = out.charCodeAt(len - 2);
+    if (prev === 105 || prev === 117) {
+      return `${out.slice(0, -2)}\u0303${out.slice(-2)}`;
+    }
   }
   return `${out}\u0303`;
 }
@@ -727,5 +1373,10 @@ export function slp1ToIpa(slp: string): string {
 }
 
 export function iastToIpa(iast: string): string {
-  return slp1ToIpa(iastToSlp1(iast, 'strict'));
+  if (!iast) return '';
+  const cached = coreLruGet(coreIpaCache, iast);
+  if (cached !== undefined) return cached;
+  const result = slp1ToIpa(iastToSlp1(iast, 'strict'));
+  coreLruSet(coreIpaCache, iast, result);
+  return result;
 }

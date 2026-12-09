@@ -32,17 +32,74 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   exit 1
 fi
 
-echo "=== [1/3] 生成云端语料分片与检索索引 ==="
+echo "=== [1/3] 生成云端语料分片、功德 64 路分桶与检索索引 ==="
 if [ ! -d "node_modules" ]; then
   npm ci
 fi
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=6144}"
 npx tsx scripts/build_cloud_corpus_shards.ts
+if [ -f "scripts/build_merits_shards.ts" ]; then
+  npx tsx scripts/build_merits_shards.ts
+fi
 
 echo "=== [2/3] 构建 Cloudflare Pages 正式版前端包 (dist/) ==="
 VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" \
 VITE_HF_TTS_API_URL="${HF_TTS_API_URL}" \
 npm run build
+
+# Prune ONLY unreferenced build/test-only files in dist/data/ while strictly preserving
+# the exact 20 runtime-fetched /data/tier*/*.json files; fail loudly if any is missing!
+python3 - <<'EOF'
+from pathlib import Path
+
+keep = {
+    "data/tier1/db1_fangshan.json",
+    "data/tier1/db3_dsbc_gretil.json",
+    "data/tier23/db7_cudl_hidas.json",
+    "data/tier23/db8_polyglotta.json",
+    "data/tier23/db10_all_nibs.json",
+    "data/tier23/db11_idp_dunhuang.json",
+    "data/tier23/db12_muktabodha_ochs.json",
+    "data/tier4/db13_jp_mikkyo_siddham.json",
+    "data/tier4/db14_utokyo_skt.json",
+    "data/tier4/db15_shingon_visiblemantra.json",
+    "data/tier4/db16_sanskrit_tantra_ext.json",
+    "data/tier5/cat5_db14_utokyo_ext.json",
+    "data/tier5/db18_ngmcp.json",
+    "data/tier5/db23_hobogirin.json",
+    "data/tier5/db23_sat_zuzo_p1.json",
+    "data/tier5/db23_sat_zuzo_p2.json",
+    "data/tier5/db23_sat_zuzo_p3.json",
+    "data/tier5/db23_sat_zuzo_p4.json",
+    "data/tier5/db25_koryo_tripitaka.json",
+    "data/tier5/db27_otdo_dunhuang.json",
+}
+dist = Path("dist")
+data_dir = dist / "data"
+removed = 0
+if data_dir.is_dir():
+    for p in sorted(data_dir.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(dist).as_posix()
+            if rel not in keep:
+                p.unlink()
+                removed += 1
+    for d in sorted(data_dir.rglob("*"), reverse=True):
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+missing = sorted(rel for rel in keep if not (dist / rel).is_file())
+if missing:
+    raise SystemExit(f"❌ Missing runtime-required dist/data files: {missing}")
+print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(keep)} runtime files.")
+EOF
+
+# 校验 SEO 核心静态文件 (robots.txt & sitemap.xml) 完好无损
+for seo_file in dist/robots.txt dist/sitemap.xml; do
+  if [ ! -s "${seo_file}" ]; then
+    echo "❌ 缺少正式版 SEO 必需文件: ${seo_file}"
+    exit 1
+  fi
+done
 
 # 移除 dist/corpus/ 中已有 .json.gz 孪生文件的冗余未压缩 .json 分片（保留 manifest.json）；绝不静默删除 dist/assets/ JS 分片！
 for f in dist/corpus/*.json; do
@@ -53,6 +110,11 @@ done
 if find dist/assets -type f -size +24M | grep -q .; then
   echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 25 MiB 单文件上限！"
   find dist/assets -type f -size +24M -ls
+  exit 1
+fi
+if find dist -type f -size +24M | grep -q .; then
+  echo "❌ dist/ 中存在超过 24 MiB 的文件，超过 Cloudflare Pages 25 MiB 单文件上限！"
+  find dist -type f -size +24M -ls
   exit 1
 fi
 

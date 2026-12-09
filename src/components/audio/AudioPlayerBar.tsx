@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Play,
   Square,
@@ -22,6 +22,7 @@ import {
 } from '../../services/audio/sanskritAudioEngine';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { PhoneticText } from '../common/PhoneticText';
+import { usePlaybackProgressBar } from './usePlaybackSelector';
 
 interface AudioPlayerBarProps {
   entryId?: string;
@@ -39,7 +40,42 @@ interface AudioPlayerBarProps {
 
 const EMPTY_VERSES: DharaniVerse[] = [];
 
-export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
+const AudioBarProgressTrack: React.FC<{
+  isPlaying: boolean;
+  isExporting: boolean;
+  fallbackProgress: number;
+  exportPercent: number;
+}> = React.memo(({ isPlaying, isExporting, fallbackProgress, exportPercent }) => {
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const idleFraction = isExporting ? Math.min(1, Math.max(0.04, exportPercent / 100)) : 0;
+
+  usePlaybackProgressBar(fillRef, {
+    active: isPlaying,
+    minFraction: 0.04,
+    fallbackFraction: isPlaying ? fallbackProgress : idleFraction,
+  });
+
+  const initialScale = isPlaying
+    ? Math.min(1, Math.max(0.04, fallbackProgress || 0.04))
+    : idleFraction;
+
+  return (
+    <div className="audio-bar-progress-track" aria-hidden="true">
+      <div
+        ref={fillRef}
+        className="audio-bar-progress-fill"
+        style={{
+          width: '100%',
+          transformOrigin: 'left center',
+          transform: `scaleX(${initialScale})`,
+          willChange: 'transform',
+        }}
+      />
+    </div>
+  );
+});
+
+const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
   entryId,
   dharaniTitleZh,
   verses = EMPTY_VERSES,
@@ -75,20 +111,14 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
     mode: playbackState.mode,
   });
 
-  const progressPct = playbackState.isPlaying
-    ? Math.min(100, Math.max(4, Math.round(playbackState.verseProgress * 100)))
-    : isExporting
-    ? Math.min(100, Math.max(4, exportProgress?.percent ?? 5))
-    : 0;
-
   return (
     <footer className="audio-player-bar" aria-label="梵音摩多轻重律吟诵控制台">
-      <div className="audio-bar-progress-track" aria-hidden="true">
-        <div
-          className="audio-bar-progress-fill"
-          style={{ width: `${progressPct}%` }}
-        />
-      </div>
+      <AudioBarProgressTrack
+        isPlaying={playbackState.isPlaying}
+        isExporting={isExporting}
+        fallbackProgress={playbackState.verseProgress}
+        exportPercent={exportProgress?.percent ?? 5}
+      />
 
       <div className="audio-bar-inner">
         <div className="audio-primary-row">
@@ -463,3 +493,5 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
     </footer>
   );
 };
+
+export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = React.memo(AudioPlayerBarInner);

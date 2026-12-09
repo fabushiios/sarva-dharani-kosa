@@ -1,17 +1,33 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import {
   CBETA_AUTH_RECORDS,
   CBETA_GAIJI_MAP,
+} from '../data/generated/cbetaAuthRecords';
+import {
   DB1_FANGSHAN_CORPUS,
   DB2_TAISHO_EXT_CORPUS,
-  GRETIL_AUTH_RECORDS,
-  TAISHO_MIKKYO_INDEX,
-} from '../data/unifiedCorpusRegistry';
+} from '../data/generated/tier1Databases';
+import { GRETIL_AUTH_RECORDS } from '../data/generated/gretilAuthRecords';
+import { loadTaishoIndexShard } from '../services/corpus/cloudCorpusService';
 import { sanskritAudioEngine } from '../services/audio/sanskritAudioEngine';
 import { iastToSiddham } from '../core/sanskrit/transliterator';
 import { resolveMixedIastStringSegments } from '../core/provenance/fieldProvenance';
 import { normalizeSearchText } from '../core/search/searchEngine';
 import { ProvenanceBadge } from './common/ProvenanceBadge';
+
+interface TaishoStudioWorkItem {
+  xmlId: string;
+  vol: string;
+  title: string;
+  byline: string;
+  hasSiddhamTt: boolean;
+  categoryLabel: string;
+  rawXmlUrl: string;
+}
+
+const CBETA_TT_ID_SET = new Set(
+  CBETA_AUTH_RECORDS.filter((r) => r.ttAlignmentsCount > 0).map((r) => r.xmlId)
+);
 
 function playFangshanIast(iastText: string): void {
   const clean = iastText.trim();
@@ -34,21 +50,51 @@ function playFangshanIast(iastText: string): void {
   );
 }
 
-export function FangshanTaishoInterlinearStudio() {
+function FangshanTaishoInterlinearStudioInner() {
   const [subMode, setSubMode] = useState<'fangshan' | 't54' | 'cbeta_tt' | 'taisho_gretil'>('fangshan');
   const [workFilter, setWorkFilter] = useState<string>('ALL');
   const [searchFilter, setSearchFilter] = useState<string>('');
+  const deferredSearchFilter = useDeferredValue(searchFilter);
   const [fangshanLimit, setFangshanLimit] = useState<number>(80);
   const [selectedRecordId, setSelectedRecordId] = useState<string>(
     DB1_FANGSHAN_CORPUS.records[0]?.id || ''
   );
   const [taishoVolFilter, setTaishoVolFilter] = useState<string>('ALL');
   const [taishoQuery, setTaishoQuery] = useState<string>('');
+  const deferredTaishoQuery = useDeferredValue(taishoQuery);
   const [taishoLimit, setTaishoLimit] = useState<number>(80);
+  const [taishoWorks, setTaishoWorks] = useState<TaishoStudioWorkItem[]>([]);
   const [t54Limit, setT54Limit] = useState<number>(40);
   const [selectedGretilId, setSelectedGretilId] = useState<string>(
     GRETIL_AUTH_RECORDS[0]?.id || ''
   );
+
+  useEffect(() => {
+    if (subMode !== 'taisho_gretil' || taishoWorks.length > 0) return;
+    let cancelled = false;
+    loadTaishoIndexShard()
+      .then((entries) => {
+        if (cancelled || !Array.isArray(entries)) return;
+        setTaishoWorks(
+          entries.map((e) => ({
+            xmlId: e.id,
+            vol: e.vol,
+            title: e.titleTrad || e.titleZh,
+            byline: e.translator || '大正藏密教部',
+            hasSiddhamTt: CBETA_TT_ID_SET.has(e.id),
+            categoryLabel:
+              e.dharaniBlockCount > 0
+                ? `密教部 · 含真言 ${e.dharaniBlockCount} 段`
+                : '密教部儀軌',
+            rawXmlUrl: e.rawXmlUrl,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [subMode, taishoWorks.length]);
 
   const stats = DB1_FANGSHAN_CORPUS.f28n1071Stats;
 
@@ -58,7 +104,7 @@ export function FangshanTaishoInterlinearStudio() {
   }, []);
 
   const filteredFangshanRecords = useMemo(() => {
-    const q = normalizeSearchText(searchFilter);
+    const q = normalizeSearchText(deferredSearchFilter);
     return DB1_FANGSHAN_CORPUS.records.filter((r) => {
       if (workFilter !== 'ALL' && r.workId !== workFilter) return false;
       if (!q) return true;
@@ -66,7 +112,7 @@ export function FangshanTaishoInterlinearStudio() {
         `${r.id} ${r.xmlId} ${r.dharaniTitle} ${r.plainChineseText}`
       ).includes(q);
     });
-  }, [workFilter, searchFilter]);
+  }, [workFilter, deferredSearchFilter]);
 
   const visibleFangshanRecords = useMemo(
     () => filteredFangshanRecords.slice(0, fangshanLimit),
@@ -82,13 +128,13 @@ export function FangshanTaishoInterlinearStudio() {
   );
 
   const filteredTaishoMikkyo = useMemo(() => {
-    const q = normalizeSearchText(taishoQuery);
-    return TAISHO_MIKKYO_INDEX.filter((item) => {
+    const q = normalizeSearchText(deferredTaishoQuery);
+    return taishoWorks.filter((item) => {
       if (taishoVolFilter !== 'ALL' && item.vol !== taishoVolFilter) return false;
       if (!q) return true;
       return normalizeSearchText(`${item.xmlId} ${item.title} ${item.byline}`).includes(q);
     });
-  }, [taishoVolFilter, taishoQuery]);
+  }, [taishoWorks, taishoVolFilter, deferredTaishoQuery]);
 
   const visibleTaishoMikkyo = useMemo(
     () => filteredTaishoMikkyo.slice(0, taishoLimit),
@@ -106,6 +152,8 @@ export function FangshanTaishoInterlinearStudio() {
       GRETIL_AUTH_RECORDS[0],
     [selectedGretilId]
   );
+
+  const totalTaishoDisplayCount = taishoWorks.length > 0 ? taishoWorks.length : 614;
 
   return (
     <div className="workbench-container">
@@ -152,7 +200,7 @@ export function FangshanTaishoInterlinearStudio() {
               className={`pill-btn ${subMode === 'taisho_gretil' ? 'active' : ''}`}
               onClick={() => setSubMode('taisho_gretil')}
             >
-              大正藏密教部 ({TAISHO_MIKKYO_INDEX.length} 部) & GRETIL ({GRETIL_AUTH_RECORDS.length} 部)
+              大正藏密教部 ({totalTaishoDisplayCount} 部) & GRETIL ({GRETIL_AUTH_RECORDS.length} 部)
             </button>
             <button
               type="button"
@@ -530,7 +578,7 @@ export function FangshanTaishoInterlinearStudio() {
           <div className="workbench-card">
             <h3 className="section-heading">
               大正新脩大藏經・密教部 (T18–T21 顯示 {visibleTaishoMikkyo.length} /{' '}
-              {filteredTaishoMikkyo.length} 部 · 總目 {TAISHO_MIKKYO_INDEX.length} 部)
+              {filteredTaishoMikkyo.length} 部 · 總目 {totalTaishoDisplayCount} 部)
             </h3>
             <div className="search-controls">
               <select
@@ -567,7 +615,7 @@ export function FangshanTaishoInterlinearStudio() {
                     {work.hasSiddhamTt && <span className="script-tag">含悉曇對音</span>}
                   </div>
                   <div className="hit-subtitle">
-                    {work.byline} · {work.juans} 卷 · {work.categoryLabel}
+                    {work.byline} · {work.categoryLabel}
                   </div>
                   <div className="hit-refs">
                     <a href={work.rawXmlUrl} target="_blank" rel="noopener noreferrer">
@@ -651,4 +699,5 @@ export function FangshanTaishoInterlinearStudio() {
     </div>
   );
 }
+export const FangshanTaishoInterlinearStudio = React.memo(FangshanTaishoInterlinearStudioInner);
 export default FangshanTaishoInterlinearStudio;

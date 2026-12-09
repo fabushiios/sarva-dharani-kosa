@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ExternalLink,
   Loader2,
@@ -131,6 +131,55 @@ export interface InlineOriginalTextPanelProps {
 }
 
 const INITIAL_PARA_LIMIT = 240;
+const URL_TEST_RE = /https?:\/\/[^\s)）\]】》」"']+/i;
+const URL_SPLIT_RE = /(https?:\/\/[^\s)）\]】》」"']+)/gi;
+
+const LazyCbetaTtDetails: React.FC<{
+  paraIdx: number;
+  ttTokens: NonNullable<CbetaFullParagraph['ttTokens']>;
+}> = React.memo(({ paraIdx, ttTokens }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="orig-cbeta-tt-details"
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary>
+        展开 {ttTokens.length} 组 CBETA &lt;charDecl&gt; #SD-* 逐字对音
+      </summary>
+      {open && (
+        <div className="orig-cbeta-tt-tokens">
+          {ttTokens.map((tok, tIdx) => (
+            <span
+              key={`${paraIdx}-tt-${tIdx}`}
+              className="orig-cbeta-tt-chip"
+              title={tok.siddhamRef || undefined}
+            >
+              {tok.siddhamUnicode && (
+                <span className="siddham-glyph orig-tt-chip-sid">
+                  {tok.siddhamUnicode}
+                </span>
+              )}
+              {tok.zh && <span className="orig-tt-chip-zh">{tok.zh}</span>}
+              {tok.phoneticTags && tok.phoneticTags.length > 0 && (
+                <span className="orig-tt-chip-tag">
+                  ({tok.phoneticTags.join('、')})
+                </span>
+              )}
+              {tok.cbetaIast && (
+                <span className="orig-tt-chip-iast">{tok.cbetaIast}</span>
+              )}
+              {tok.siddhamRef && (
+                <code className="orig-tt-chip-ref">{tok.siddhamRef}</code>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+    </details>
+  );
+});
 
 interface LocatedSectionInfo {
   match: SpanMatch | null;
@@ -296,16 +345,28 @@ function locateEntrySectionInParagraphs(
   return { match: null, ranges: new Map(), firstPara: -1, sectionStart: 0, sectionEnd: paragraphs.length };
 }
 
-function renderTextWithQueryHighlight(text: string, query: string): React.ReactNode {
-  const urlRe = /(https?:\/\/[^\s)）\]】》」"']+)/gi;
+function buildQueryRegex(query: string): RegExp | null {
+  const q = query.trim();
+  if (!q) return null;
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(${escaped})`, 'gi');
+}
+
+function renderTextWithQueryHighlight(
+  text: string,
+  query: string,
+  precompiledQueryRe?: RegExp | null
+): React.ReactNode {
+  const q = query.trim();
+  const qLower = q ? q.toLowerCase() : '';
+  const queryRe = q ? (precompiledQueryRe ?? buildQueryRegex(q)) : null;
+
   const renderPlain = (seg: string, keyPrefix: string): React.ReactNode => {
-    const q = query.trim();
-    if (!q) return seg;
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const parts = seg.split(new RegExp(`(${escaped})`, 'gi'));
+    if (!q || !queryRe) return seg;
+    const parts = seg.split(queryRe);
     if (parts.length <= 1) return seg;
     return parts.map((part, idx) =>
-      part.toLowerCase() === q.toLowerCase() ? (
+      part.toLowerCase() === qLower ? (
         <mark key={`${keyPrefix}-${idx}`} className="orig-query-mark">
           {part}
         </mark>
@@ -315,11 +376,10 @@ function renderTextWithQueryHighlight(text: string, query: string): React.ReactN
     );
   };
 
-  if (!urlRe.test(text)) {
+  if (!URL_TEST_RE.test(text)) {
     return renderPlain(text, 'p');
   }
-  urlRe.lastIndex = 0;
-  const chunks = text.split(urlRe);
+  const chunks = text.split(URL_SPLIT_RE);
   return chunks.map((chunk, idx) => {
     if (/^https?:\/\//i.test(chunk)) {
       const display = chunk.length > 64 ? `${chunk.slice(0, 56)}…` : chunk;
@@ -579,7 +639,7 @@ function buildInitialTranslationState(
   return { status: 'idle' };
 }
 
-export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = ({
+const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
   entry,
   mode = 'inline',
   onOpenModal,
@@ -609,6 +669,11 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
   const [loading, setLoading] = useState<boolean>(false);
   const [scopeMode, setScopeMode] = useState<'section' | 'full'>('section');
   const [inTextQuery, setInTextQuery] = useState<string>('');
+  const deferredInTextQuery = useDeferredValue(inTextQuery);
+  const compiledQueryRe = useMemo(
+    () => buildQueryRegex(deferredInTextQuery),
+    [deferredInTextQuery]
+  );
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
   const [paraLimit, setParaLimit] = useState<number>(
     entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT
@@ -1071,10 +1136,20 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     return alignScriptureParagraphs(loaded.paragraphs, activeTranslation.paragraphs);
   }, [loaded, isShowingTranslation, activeTranslation]);
 
-  const simplifiedParagraphs = useMemo(() => {
-    if (!loaded || !isShowingSimplified) return null;
-    return loaded.paragraphs.map((p) => convertTradToSimp(p.text));
-  }, [loaded, isShowingSimplified]);
+  // Lazy per-paragraph traditional->simplified cache: converts ONLY rendered/searched paragraphs on demand
+  const simplifiedCache = useMemo(
+    () => (loaded && isShowingSimplified ? new Map<number, string>() : null),
+    [loaded, isShowingSimplified]
+  );
+
+  const getSimplifiedParaText = (idx: number, rawText: string): string => {
+    if (!simplifiedCache) return rawText;
+    const hit = simplifiedCache.get(idx);
+    if (hit !== undefined) return hit;
+    const conv = convertTradToSimp(rawText);
+    simplifiedCache.set(idx, conv);
+    return conv;
+  };
 
   const located = useMemo(
     () => (loaded && ref ? locateEntrySectionInParagraphs(entry, ref, loaded.paragraphs) : null),
@@ -1126,7 +1201,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
       located.sectionEnd - located.sectionStart < loaded.paragraphs.length
   );
 
-  const effectiveScope = canUseSectionSlice && !inTextQuery.trim() ? scopeMode : 'full';
+  const effectiveScope = canUseSectionSlice && !deferredInTextQuery.trim() ? scopeMode : 'full';
 
   useEffect(() => {
     if (effectiveScope === 'full' && located && located.firstPara >= paraLimit) {
@@ -1206,7 +1281,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
 
   const filteredIndexedParagraphs = useMemo(() => {
     if (!loaded) return [];
-    const q = inTextQuery.trim().toLowerCase();
+    const q = deferredInTextQuery.trim().toLowerCase();
     const qLit = q ? normalizeLiteralSearchText(q) : '';
     const out: Array<{ p: CbetaFullParagraph; idx: number }> = [];
 
@@ -1229,8 +1304,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
         if (alignedParagraphs) {
           const transText = alignedParagraphs[idx]?.displayText ?? p.text;
           hay = bilingual ? `${transText} ${p.text} ${extra}` : `${transText} ${extra}`;
-        } else if (simplifiedParagraphs) {
-          hay = `${simplifiedParagraphs[idx] ?? p.text} ${p.text} ${extra}`;
+        } else if (simplifiedCache) {
+          hay = `${getSimplifiedParaText(idx, p.text)} ${p.text} ${extra}`;
         } else {
           hay = `${p.text} ${extra}`;
         }
@@ -1248,9 +1323,9 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     loaded,
     located,
     effectiveScope,
-    inTextQuery,
+    deferredInTextQuery,
     alignedParagraphs,
-    simplifiedParagraphs,
+    simplifiedCache,
     bilingual,
     activeTranslation,
   ]);
@@ -1401,8 +1476,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
           p.kind === 'head' ? 'h' : p.kind === 'dharani' ? 'd' : 't';
         const displayText = alignedParagraphs
           ? (alignedParagraphs[idx]?.displayText ?? p.text)
-          : simplifiedParagraphs
-            ? (simplifiedParagraphs[idx] ?? p.text)
+          : simplifiedCache
+            ? getSimplifiedParaText(idx, p.text)
             : p.text;
         return {
           idx,
@@ -2113,7 +2188,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
               const meritSummaryTooltip =
                 resolvedMeritProfile?.shortSummaryZh || resolvedMeritProfile?.summaryZh;
               const aligned = alignedParagraphs ? alignedParagraphs[idx] : null;
-              const simpText = simplifiedParagraphs ? simplifiedParagraphs[idx] : null;
+              const simpText = simplifiedCache ? getSimplifiedParaText(idx, p.text) : null;
 
               const inlineLinkStrip =
                 paraLinks && paraLinks.length > 0 && onOpenWikiLinkEntry ? (
@@ -2160,7 +2235,7 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                       .join(' ')} …（共 ${p.ttTokens.length} 字，下方可展开全表）`
                   : p.siddhamLine;
               const iastPreview =
-                p.ttTokens && p.ttTokens.length > 90 && !inTextQuery.trim()
+                p.ttTokens && p.ttTokens.length > 90 && !deferredInTextQuery.trim()
                   ? `${p.ttTokens
                       .slice(0, 90)
                       .map((t) => t.cbetaIast)
@@ -2193,43 +2268,16 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
                       <div className="orig-cbeta-tt-row">
                         <span className="orig-cbeta-tt-label">字表转写</span>
                         <span className="orig-cbeta-tt-iast">
-                          {renderTextWithQueryHighlight(iastPreview, inTextQuery)}
+                          {renderTextWithQueryHighlight(
+                            iastPreview,
+                            deferredInTextQuery,
+                            compiledQueryRe
+                          )}
                         </span>
                       </div>
                     )}
                     {p.ttTokens && p.ttTokens.length > 0 && (
-                      <details className="orig-cbeta-tt-details">
-                        <summary>
-                          展开 {p.ttTokens.length} 组 CBETA &lt;charDecl&gt; #SD-* 逐字对音
-                        </summary>
-                        <div className="orig-cbeta-tt-tokens">
-                          {p.ttTokens.map((tok, tIdx) => (
-                            <span
-                              key={`${idx}-tt-${tIdx}`}
-                              className="orig-cbeta-tt-chip"
-                              title={tok.siddhamRef || undefined}
-                            >
-                              {tok.siddhamUnicode && (
-                                <span className="siddham-glyph orig-tt-chip-sid">
-                                  {tok.siddhamUnicode}
-                                </span>
-                              )}
-                              {tok.zh && <span className="orig-tt-chip-zh">{tok.zh}</span>}
-                              {tok.phoneticTags && tok.phoneticTags.length > 0 && (
-                                <span className="orig-tt-chip-tag">
-                                  ({tok.phoneticTags.join('、')})
-                                </span>
-                              )}
-                              {tok.cbetaIast && (
-                                <span className="orig-tt-chip-iast">{tok.cbetaIast}</span>
-                              )}
-                              {tok.siddhamRef && (
-                                <code className="orig-tt-chip-ref">{tok.siddhamRef}</code>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      </details>
+                      <LazyCbetaTtDetails paraIdx={idx} ttTokens={p.ttTokens} />
                     )}
                   </div>
                 ) : null;
@@ -2603,3 +2651,8 @@ export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = (
     </section>
   );
 };
+
+export const InlineOriginalTextPanel: React.FC<InlineOriginalTextPanelProps> = React.memo(
+  InlineOriginalTextPanelInner
+);
+export default InlineOriginalTextPanel;

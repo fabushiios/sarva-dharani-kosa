@@ -12,6 +12,7 @@
  * imperial prefaces (`御製序`), dedication verses (`回向偈`), dhāraṇī blocks (`d`), and curses.
  */
 import { normalizeLiteralSearchText } from '../search/searchEngine';
+import { getCjkVariantFoldBmp } from '../search/cjkFold';
 import type {
   MeritArchetype,
   MeritSourceLang,
@@ -382,11 +383,115 @@ const CBETA_INLINE_EDITORIAL_GLOSS_RE =
   /[（(](?:[一二三四五六七八九十百]+|(?:二|三|四)合(?:[去上入平]?引?)?|引|去|上|入|平|去引|上引|入引|平引|長|重|輕|鼻音|反|切|反切|音[^()（）]{1,2}|音[^()（）]{1,3}[反切])[)）]/g;
 
 function sliceCodePoints(text: string, start: number, end?: number): string {
-  return Array.from(text).slice(start, end).join('');
+  const len = text.length;
+  if (len === 0) return '';
+  // Fast BMP check: if no surrogates exist, UTF-16 indices equal codepoint indices!
+  let hasSurrogate = false;
+  for (let i = 0; i < len; i++) {
+    const cu = text.charCodeAt(i);
+    if (cu >= 0xd800 && cu <= 0xdfff) {
+      hasSurrogate = true;
+      break;
+    }
+  }
+  if (!hasSurrogate) {
+    return text.slice(start, end);
+  }
+  const cpLen = codePointLength(text);
+  const s = start < 0 ? Math.max(0, cpLen + start) : Math.min(cpLen, start);
+  const e =
+    end === undefined
+      ? cpLen
+      : end < 0
+        ? Math.max(0, cpLen + end)
+        : Math.min(cpLen, end);
+  if (e <= s) return '';
+  let cpIdx = 0;
+  let uStart = 0;
+  let uEnd = len;
+  for (let i = 0; i < len; ) {
+    if (cpIdx === s) uStart = i;
+    if (cpIdx === e) {
+      uEnd = i;
+      break;
+    }
+    const cu = text.charCodeAt(i);
+    i += cu >= 0xd800 && cu <= 0xdbff && i + 1 < len ? 2 : 1;
+    cpIdx++;
+  }
+  return text.slice(uStart, uEnd);
 }
 
 function codePointLength(text: string): number {
-  return Array.from(text).length;
+  const len = text.length;
+  let count = 0;
+  for (let i = 0; i < len; i++) {
+    const cu = text.charCodeAt(i);
+    if (cu >= 0xd800 && cu <= 0xdbff && i + 1 < len) {
+      const lo = text.charCodeAt(i + 1);
+      if (lo >= 0xdc00 && lo <= 0xdfff) i++;
+    }
+    count++;
+  }
+  return count;
+}
+
+interface NormalizedIndexMap {
+  norm: string;
+  toRawStart: number[];
+  toRawEnd: number[];
+}
+
+// Fast ASCII 0..127 single-char merit fold table (0 = ignorable punct/space, else output ASCII code)
+let meritAsciiTable: Uint8Array | null = null;
+const meritRareBmpCharCache = new Map<number, string>();
+
+function getMeritAsciiTable(): Uint8Array {
+  if (meritAsciiTable) return meritAsciiTable;
+  const tbl = new Uint8Array(128);
+  for (let c = 0; c < 128; c++) {
+    const ch = String.fromCharCode(c);
+    if (IGNORABLE_PUNCT_RE.test(ch)) {
+      tbl[c] = 0;
+    } else {
+      const f = normalizeLiteralSearchText(ch).replace(/\s+/g, '');
+      tbl[c] = f.length === 1 ? f.charCodeAt(0) : 0;
+    }
+  }
+  meritAsciiTable = tbl;
+  return tbl;
+}
+
+function foldRareBmpChar(cp: number): string {
+  const hit = meritRareBmpCharCache.get(cp);
+  if (hit !== undefined) return hit;
+  const ch = String.fromCharCode(cp);
+  const folded = IGNORABLE_PUNCT_RE.test(ch) ? '' : normalizeLiteralSearchText(ch).replace(/\s+/g, '');
+  if (meritRareBmpCharCache.size < 8192) {
+    meritRareBmpCharCache.set(cp, folded);
+  }
+  return folded;
+}
+
+const MERIT_EMIT_CHUNK = 4096;
+const MERIT_EMIT_ARR = new Array<number>(MERIT_EMIT_CHUNK);
+
+function emitMeritCodes(codes: number[]): string {
+  const len = codes.length;
+  if (len === 0) return '';
+  if (len <= MERIT_EMIT_CHUNK) {
+    return String.fromCharCode.apply(null, codes);
+  }
+  let out = '';
+  for (let start = 0; start < len; start += MERIT_EMIT_CHUNK) {
+    const end = start + MERIT_EMIT_CHUNK < len ? start + MERIT_EMIT_CHUNK : len;
+    const sz = end - start;
+    for (let j = 0; j < sz; j++) MERIT_EMIT_ARR[j] = codes[start + j];
+    MERIT_EMIT_ARR.length = sz;
+    out += String.fromCharCode.apply(null, MERIT_EMIT_ARR);
+  }
+  MERIT_EMIT_ARR.length = MERIT_EMIT_CHUNK;
+  return out;
 }
 
 /**
@@ -397,11 +502,7 @@ function codePointLength(text: string): number {
 function buildNormalizedIndexMap(
   rawText: string,
   options?: { stripInlineGloss?: boolean }
-): {
-  norm: string;
-  toRawStart: number[];
-  toRawEnd: number[];
-} {
+): NormalizedIndexMap {
   let skipRanges: Array<[number, number]> | null = null;
   if (options?.stripInlineGloss && /[（(]/.test(rawText)) {
     CBETA_INLINE_EDITORIAL_GLOSS_RE.lastIndex = 0;
@@ -412,12 +513,15 @@ function buildNormalizedIndexMap(
     }
   }
 
-  let norm = '';
+  const variantBmp = getCjkVariantFoldBmp();
+  const asciiTbl = getMeritAsciiTable();
+  const codes: number[] = [];
   const toRawStart: number[] = [];
   const toRawEnd: number[] = [];
   let rangeIdx = 0;
+  const rawLen = rawText.length;
 
-  for (let i = 0; i < rawText.length; ) {
+  for (let i = 0; i < rawLen; ) {
     if (skipRanges) {
       while (rangeIdx < skipRanges.length && skipRanges[rangeIdx][1] <= i) {
         rangeIdx++;
@@ -432,20 +536,55 @@ function buildNormalizedIndexMap(
       }
     }
 
-    const cp = rawText.codePointAt(i)!;
-    const ch = String.fromCodePoint(cp);
-    const step = ch.length;
-    if (!IGNORABLE_PUNCT_RE.test(ch)) {
-      const folded = normalizeLiteralSearchText(ch).replace(/\s+/g, '');
-      for (let k = 0; k < folded.length; k++) {
-        norm += folded[k];
-        toRawStart.push(i);
-        toRawEnd.push(i + step);
-      }
+    const cu = rawText.charCodeAt(i);
+    // Fast path 1: BMP CJK Unified Ideographs (95%+ of CBETA prose — never ignorable punct/space)
+    if (cu >= 0x3400 && cu <= 0x9fff) {
+      const mapped = variantBmp[cu];
+      codes.push(mapped || cu);
+      toRawStart.push(i);
+      toRawEnd.push(i + 1);
+      i++;
+      continue;
     }
-    i += step;
+
+    // Fast path 2: ASCII 0..127
+    if (cu < 128) {
+      const mapped = asciiTbl[cu];
+      if (mapped !== 0) {
+        codes.push(mapped);
+        toRawStart.push(i);
+        toRawEnd.push(i + 1);
+      }
+      i++;
+      continue;
+    }
+
+    // Fast path 3: Surrogate pairs (astral CJK Ext-B..I / Siddhaṃ)
+    if (cu >= 0xd800 && cu <= 0xdbff && i + 1 < rawLen) {
+      const ch = rawText.slice(i, i + 2);
+      if (!IGNORABLE_PUNCT_RE.test(ch)) {
+        const folded = normalizeLiteralSearchText(ch).replace(/\s+/g, '');
+        for (let k = 0; k < folded.length; k++) {
+          codes.push(folded.charCodeAt(k));
+          toRawStart.push(i);
+          toRawEnd.push(i + 2);
+        }
+      }
+      i += 2;
+      continue;
+    }
+
+    // Fast path 4: Other BMP chars (CJK punct 3000..303F, fullwidth, IAST diacritics) via memo cache
+    const folded = foldRareBmpChar(cu);
+    for (let k = 0; k < folded.length; k++) {
+      codes.push(folded.charCodeAt(k));
+      toRawStart.push(i);
+      toRawEnd.push(i + 1);
+    }
+    i++;
   }
-  return { norm, toRawStart, toRawEnd };
+
+  return { norm: emitMeritCodes(codes), toRawStart, toRawEnd };
 }
 
 function locateQuoteSpanInNormalizedMap(
@@ -711,6 +850,43 @@ export function findMeritMatchesInParagraphs(
 
   const candidates: MatchedCandidate[] = [];
 
+  // Per-call caches eliminate O(Q * (2R+1)) redundant paragraph normalizations & script detections!
+  const paraScriptCache = new Map<number, DominantScript>();
+  const paraPrimaryMapCache = new Map<number, NormalizedIndexMap>();
+  const paraGlossFreeMapCache = new Map<number, NormalizedIndexMap | null>();
+
+  const getParaScript = (idx: number, text: string): DominantScript => {
+    let sc = paraScriptCache.get(idx);
+    if (sc === undefined) {
+      sc = detectDominantScript(text);
+      paraScriptCache.set(idx, sc);
+    }
+    return sc;
+  };
+
+  const getParaPrimaryMap = (idx: number, text: string): NormalizedIndexMap => {
+    let mp = paraPrimaryMapCache.get(idx);
+    if (!mp) {
+      mp = buildNormalizedIndexMap(text);
+      paraPrimaryMapCache.set(idx, mp);
+    }
+    return mp;
+  };
+
+  const getParaGlossFreeMap = (idx: number, text: string, primaryLen: number): NormalizedIndexMap | null => {
+    if (paraGlossFreeMapCache.has(idx)) return paraGlossFreeMapCache.get(idx)!;
+    let res: NormalizedIndexMap | null = null;
+    if (/[（(]/.test(text)) {
+      CBETA_INLINE_EDITORIAL_GLOSS_RE.lastIndex = 0;
+      if (CBETA_INLINE_EDITORIAL_GLOSS_RE.test(text)) {
+        const gf = buildNormalizedIndexMap(text, { stripInlineGloss: true });
+        if (gf.norm.length !== primaryLen) res = gf;
+      }
+    }
+    paraGlossFreeMapCache.set(idx, res);
+    return res;
+  };
+
   for (const ev of meritProfile.evidenceQuotes) {
     // Stage 2: strict quote eligibility (verified === true, non-negative integer paraIndex, non-empty quote)
     if (!ev || ev.verified !== true) continue;
@@ -741,14 +917,26 @@ export function findMeritMatchesInParagraphs(
     if (evLang && !isScriptCompatibleWithLang(quoteScript, evLang)) continue;
     if (activeLang && !isScriptCompatibleWithLang(quoteScript, activeLang)) continue;
 
+    // Pre-build quote NormalizedIndexMap ONCE instead of up to 17 times across fallback paragraphs!
+    const qMap = buildNormalizedIndexMap(ev.quote);
+    const qCpLen = codePointLength(qMap.norm);
+    if (qCpLen < 6) continue;
+
     // Stage 5: canonical prose exact paraIndex match -> bounded nearby prose fallback -> else SKIP
     const tryMatchAt = (idx: number): [number, number] | null => {
       if (idx < 0 || idx >= paragraphs.length) return null;
       const p = paragraphs[idx];
-      if (!p || !isCanonicalProseKind(p.kind)) return null;
-      const paraScript = detectDominantScript(p.text);
+      if (!p || !p.text || !isCanonicalProseKind(p.kind)) return null;
+      const paraScript = getParaScript(idx, p.text);
       if (!areScriptsCompatible(quoteScript, paraScript)) return null;
-      return locateQuoteSpanInText(p.text, ev.quote);
+      const primaryMap = getParaPrimaryMap(idx, p.text);
+      const primaryHit = locateQuoteSpanInNormalizedMap(p.text, ev.quote, qMap, qCpLen, primaryMap);
+      if (primaryHit) return primaryHit;
+      const glossFreeMap = getParaGlossFreeMap(idx, p.text, primaryMap.norm.length);
+      if (glossFreeMap) {
+        return locateQuoteSpanInNormalizedMap(p.text, ev.quote, qMap, qCpLen, glossFreeMap);
+      }
+      return null;
     };
 
     let matchedIdx: number | null = null;
