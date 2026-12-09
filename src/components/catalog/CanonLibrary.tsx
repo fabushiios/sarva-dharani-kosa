@@ -7,9 +7,6 @@
  * - 支持在弹窗内直读全文，或一键切入主阅读器（含陀罗尼经典自动呈现「原文+陀罗尼」，无陀罗尼经典呈现纯净原文）
  */
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  void import('../../styles/originalReader.css');
-}
 import {
   Library,
   Search,

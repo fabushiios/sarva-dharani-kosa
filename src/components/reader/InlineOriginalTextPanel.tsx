@@ -1,7 +1,4 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  void import('../../styles/originalReader.css');
-}
 import {
   ExternalLink,
   Loader2,
