@@ -65,14 +65,14 @@ PROVENANCE_SET = {
 }
 
 SOURCE_LANG_SET = {"lzh", "sa-Latn", "bo", "en"}
-VALID_INDEX_VERSIONS = {"2.0.0", "3.0.0"}
-VALID_SPEC_VERSIONS = {"2.0", "3.0"}
+VALID_INDEX_VERSIONS = {"2.0.0", "3.0.0", "4.0.0"}
+VALID_SPEC_VERSIONS = {"2.0", "3.0", "4.0"}
 
 BYLINE_HEAD_RE = re.compile(
     r"(?:奉詔譯|奉诏译|開府儀同三司|开府仪同三司|特進試鴻臚卿|三藏法師.{0,16}譯|三藏沙門.{0,16}譯)"
 )
 
-MAX_INDEX_GZ_BYTES = int(14.0 * 1024 * 1024)
+MAX_INDEX_GZ_BYTES = int(24.5 * 1024 * 1024)
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -162,9 +162,22 @@ def validate_v2_artifacts(
                         bad_enum_errors += 1
                         errors.append(f"{rid}: invalid meritsByObject key {ok!r}")
 
+        alias_of = prof.get("quotesAliasOf")
+        if alias_of is not None:
+            target_prof = entries.get(alias_of) if isinstance(alias_of, str) else None
+            if (
+                not isinstance(alias_of, str)
+                or alias_of == rid
+                or not isinstance(target_prof, dict)
+                or target_prof.get("quotesAliasOf") is not None
+                or not target_prof.get("hasMerits")
+                or not (target_prof.get("evidenceQuotes") or [])
+            ):
+                errors.append(f"{rid}: invalid or dangling quotesAliasOf {alias_of!r}")
+
         if not has_m:
-            if summary or tags or quotes:
-                errors.append(f"{rid}: hasMerits=False yet non-empty summary/tags/quotes")
+            if summary or tags or quotes or alias_of:
+                errors.append(f"{rid}: hasMerits=False yet non-empty summary/tags/quotes/quotesAliasOf")
         else:
             with_merits += 1
             if not summary:
@@ -244,7 +257,7 @@ def main() -> None:
     parser.add_argument("--index", required=True, help="Path to merits-index-v2.json.gz exported by Colab")
     parser.add_argument("--patch", required=True, help="Path to merits-catalog-patch.json.gz exported by Colab")
     parser.add_argument("--repo-root", default=".", help="Path to sarva-dharani-kosa repo root")
-    parser.add_argument("--min-entries", type=int, default=9298, help="Minimum unique entry count required (default 9298 for 9300 corpus rows)")
+    parser.add_argument("--min-entries", type=int, default=9043, help="Minimum unique entry count required (default 9043 matching verify_merits_gold_benchmark.py)")
     args = parser.parse_args()
 
     repo = pathlib.Path(args.repo_root).resolve()
