@@ -153,10 +153,68 @@ def split_paragraph_sentences(
         else:
             refined.append((s, e))
 
+    # Sub-split still-overlong unpunctuated or comma-only spans (e.g. Buddha-name rolls like T14n0440/0443
+    # or unpunctuated B/D/G woodblock editions up to 127k chars!) while preserving exact offsets.
+    hard_trigger = max(max_sent_chars, 360)
+    final_spans: list[tuple[int, int]] = []
+    comma_re = re.compile(r"[，,、：:]+[」』”’）)\]]*")
+    for s, e in refined:
+        seg_len = e - s
+        if seg_len <= hard_trigger:
+            final_spans.append((s, e))
+            continue
+        seg = raw_text[s:e]
+        if is_zh:
+            # First group comma/colon clauses up to max_sent_chars
+            clause_ends = [m.end() for m in comma_re.finditer(seg)]
+            if clause_ends:
+                c_start = 0
+                last_good = 0
+                for c_end in clause_ends:
+                    if c_end - c_start > max_sent_chars and last_good > c_start:
+                        final_spans.append((s + c_start, s + last_good))
+                        c_start = last_good
+                    # If a single comma-less stretch itself exceeds hard_trigger, slice it cleanly
+                    while c_end - c_start > hard_trigger:
+                        final_spans.append((s + c_start, s + c_start + max_sent_chars))
+                        c_start += max_sent_chars
+                    last_good = c_end
+                if c_start < seg_len:
+                    rem = seg_len - c_start
+                    if rem > hard_trigger and last_good > c_start:
+                        final_spans.append((s + c_start, s + last_good))
+                        c_start = last_good
+                    while seg_len - c_start > hard_trigger:
+                        final_spans.append((s + c_start, s + c_start + max_sent_chars))
+                        c_start += max_sent_chars
+                    if c_start < seg_len:
+                        final_spans.append((s + c_start, e))
+            else:
+                # Zero punctuation at all: fixed lossless slices of max_sent_chars
+                pos = 0
+                while pos < seg_len:
+                    nxt = min(seg_len, pos + max_sent_chars)
+                    final_spans.append((s + pos, s + nxt))
+                    pos = nxt
+        else:
+            # Non-Chinese (Sanskrit): split on whitespace near max_sent_chars
+            pos = 0
+            while pos < seg_len:
+                if seg_len - pos <= hard_trigger:
+                    final_spans.append((s + pos, e))
+                    break
+                cut = seg.rfind(" ", pos + max_sent_chars // 2, min(seg_len, pos + max_sent_chars + 1))
+                if cut <= pos:
+                    cut = min(seg_len, pos + max_sent_chars)
+                final_spans.append((s + pos, s + cut))
+                pos = cut
+                while pos < seg_len and seg[pos].isspace():
+                    pos += 1
+
     # Trim leading/trailing pure whitespace per span while preserving exact offsets,
     # and merge tiny dangling punctuation-only fragments (<= 3 chars) into previous sentence.
     sentences: list[dict[str, Any]] = []
-    for s, e in refined:
+    for s, e in final_spans:
         while s < e and raw_text[s].isspace():
             s += 1
         while e > s and raw_text[e - 1].isspace():

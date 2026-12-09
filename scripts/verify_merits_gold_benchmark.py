@@ -148,8 +148,8 @@ MERIT_TARGET_OBJECT_ENUM_V3: frozenset[str] = frozenset({
     "GENERAL_DHARMA",
 })
 
-VALID_VERSIONS = {"2.0.0", "3.0.0"}
-VALID_SPEC_VERSIONS = {"2.0", "3.0"}
+VALID_VERSIONS = {"2.0.0", "3.0.0", "4.0.0"}
+VALID_SPEC_VERSIONS = {"2.0", "3.0", "4.0"}
 
 MIXED_CONTROL_SPECS: dict[str, dict[str, Any]] = {
     "canon:T12n0366": {
@@ -225,6 +225,7 @@ def verify_index(
             "gate2_goldPositiveRecall": {"pass": True, "failures": [], "details": {}},
             "gate3_curatedCbetaParity": {"pass": True, "failures": [], "details": {}},
             "gate4_wholeIndexInvariants": {"pass": True, "failures": [], "stats": {}},
+            "gate5_v4SentenceCompleteness": {"pass": True, "failures": [], "details": {}},
         },
     }
 
@@ -232,14 +233,16 @@ def verify_index(
     g2 = report["gates"]["gate2_goldPositiveRecall"]
     g3 = report["gates"]["gate3_curatedCbetaParity"]
     g4 = report["gates"]["gate4_wholeIndexInvariants"]
+    g5 = report["gates"]["gate5_v4SentenceCompleteness"]
 
     # ------------------------------------------------------------------
-    # GATE 1 & GATE 2: 7 Gold Scriptures (+ A114n1504 in v3) + T12n0366 + 3 Genre Controls
+    # GATE 1 & GATE 2: 7 Gold Scriptures (+ A114n1504 in v3/v4) + T12n0366 + 3 Genre Controls
     # ------------------------------------------------------------------
-    is_v3_index = data.get("specVersion") == "3.0"
+    is_v3_plus = data.get("specVersion") in ("3.0", "4.0")
+    is_v4_index = data.get("specVersion") == "4.0"
     active_gold_specs: dict[str, dict[str, Any]] = dict(GOLD_SPECS)
     for eid, spec in V3_EXTRA_GOLD_SPECS.items():
-        if is_v3_index or (eid in entries and entries[eid].get("specVersion") == "3.0"):
+        if is_v3_plus or (eid in entries and entries[eid].get("specVersion") in ("3.0", "4.0")):
             active_gold_specs[eid] = spec
 
     total_gold_quotes = 0
@@ -259,7 +262,7 @@ def verify_index(
         # Gate 1: Zero forbidden leakage
         forb_paras = (
             spec["v3ForbiddenParas"]
-            if (is_v3_index or prof.get("specVersion") == "3.0") and "v3ForbiddenParas" in spec
+            if (is_v3_plus or prof.get("specVersion") in ("3.0", "4.0")) and "v3ForbiddenParas" in spec
             else spec["forbiddenParas"]
         )
         for q in quotes:
@@ -296,7 +299,7 @@ def verify_index(
             mh = sorted(para_set & spec["mustHitSet"])
             if len(mh) < spec.get("minMustHits", 1):
                 g2["failures"].append(f"{eid}: mustHitSet hits={mh} < required {spec['minMustHits']} from {sorted(spec['mustHitSet'])}")
-        if spec.get("expectedTargetObjects") and prof.get("specVersion") == "3.0":
+        if spec.get("expectedTargetObjects") and prof.get("specVersion") in ("3.0", "4.0"):
             present_objs = {q.get("targetObject") for q in verified_q if q.get("targetObject")}
             missing_objs = sorted(spec["expectedTargetObjects"] - present_objs)
             if missing_objs:
@@ -311,7 +314,7 @@ def verify_index(
         quotes = prof.get("evidenceQuotes") or []
         verified_q = [q for q in quotes if q.get("verified") is True]
         para_set = {q.get("paraIndex") for q in verified_q if isinstance(q.get("paraIndex"), int)}
-        use_v3_rules = (is_v3_index or prof.get("specVersion") == "3.0") and "v3AllowedParas" in spec
+        use_v3_rules = (is_v3_plus or prof.get("specVersion") in ("3.0", "4.0")) and "v3AllowedParas" in spec
         allowed_p = spec["v3AllowedParas"] if use_v3_rules else spec["allowedParas"]
         forb_p = spec["v3ForbiddenParas"] if use_v3_rules else spec["forbiddenParas"]
         for q in quotes:
@@ -350,7 +353,7 @@ def verify_index(
         t1153_spec = GOLD_SPECS["canon:T20n1153"]
         t1153_forb = (
             t1153_spec["v3ForbiddenParas"]
-            if (is_v3_index or mp.get("specVersion") == "3.0") and "v3ForbiddenParas" in t1153_spec
+            if (is_v3_plus or mp.get("specVersion") in ("3.0", "4.0")) and "v3ForbiddenParas" in t1153_spec
             else t1153_spec["forbiddenParas"]
         )
         g3["details"][maha_id] = {
@@ -395,6 +398,8 @@ def verify_index(
     byline_heading_leaks = 0
     bad_enum_cnt = 0
     unsorted_cnt = 0
+    bad_alias_cnt = 0
+    alias_mirror_cnt = 0
 
     for rid, prof in entries.items():
         if prof.get("specVersion") not in VALID_SPEC_VERSIONS:
@@ -406,6 +411,21 @@ def verify_index(
         for t in prof.get("tags") or []:
             if t not in rdm.MERIT_TAG_ENUM:
                 bad_enum_cnt += 1
+        alias_of = prof.get("quotesAliasOf")
+        if alias_of is not None:
+            alias_mirror_cnt += 1
+            target_prof = entries.get(alias_of) if isinstance(alias_of, str) else None
+            if (
+                not isinstance(alias_of, str)
+                or alias_of == rid
+                or not isinstance(target_prof, dict)
+                or target_prof.get("quotesAliasOf") is not None
+                or not target_prof.get("hasMerits")
+                or not (target_prof.get("evidenceQuotes") or [])
+            ):
+                bad_alias_cnt += 1
+                if len(g4["failures"]) < 20:
+                    g4["failures"].append(f"{rid}: invalid or dangling quotesAliasOf={alias_of!r}")
 
         prev_pidx = -1
         for q in prof.get("evidenceQuotes") or []:
@@ -478,6 +498,8 @@ def verify_index(
         g4["failures"].append(f"Found {bad_enum_cnt} Contract 1 enum/specVersion violations")
     if unsorted_cnt > 0:
         g4["failures"].append(f"Found {unsorted_cnt} out-of-order paraIndex quotes")
+    if bad_alias_cnt > 0:
+        g4["failures"].append(f"Found {bad_alias_cnt} invalid or dangling quotesAliasOf pointers")
 
     # Full mode: catalog patch parity & v1 untouched check
     if not pilot_mode and patch_path is not None:
@@ -523,9 +545,126 @@ def verify_index(
         "bylineHeadingLeaks": byline_heading_leaks,
         "badEnumCount": bad_enum_cnt,
         "unsortedQuotes": unsorted_cnt,
+        "quotesAliasMirrors": alias_mirror_cnt,
+        "badAliasCount": bad_alias_cnt,
         "goldTotalVerifiedQuotes": total_gold_quotes,
         "goldCoreHits": f"{total_core_hits}/{total_core_possible}",
     }
+
+    # ------------------------------------------------------------------
+    # GATE 5: MERIT-SPEC v4.0 Sentence-Level Completeness & Regression Gate
+    #         (enforced whenever top-level specVersion == "4.0")
+    # ------------------------------------------------------------------
+    if is_v4_index:
+        def _joined_para(eid: str, pidx: int) -> str:
+            prof = entries.get(eid) or {}
+            return " ".join(
+                q.get("quote", "") for q in (prof.get("evidenceQuotes") or [])
+                if q.get("verified") is True and q.get("paraIndex") == pidx
+            )
+
+        def _joined_all(eid: str) -> str:
+            prof = entries.get(eid) or {}
+            return " ".join(
+                q.get("quote", "") for q in (prof.get("evidenceQuotes") or [])
+                if q.get("verified") is True
+            )
+
+        # 5a. T20n1060: 15 evil deaths (p=50), 15 good births (p=51), 6-direction verse (p=40)
+        if "canon:T20n1060" in entries:
+            p50 = _joined_para("canon:T20n1060", 50)
+            p51 = _joined_para("canon:T20n1060", 51)
+            p40 = _joined_para("canon:T20n1060", 40)
+            for tok in ("一者", "五者", "十者", "十五者"):
+                if tok not in p50:
+                    g5["failures"].append(f"canon:T20n1060 p=50 missing enumerated item '{tok}' (15 evil deaths truncated)")
+                if tok not in p51:
+                    g5["failures"].append(f"canon:T20n1060 p=51 missing enumerated item '{tok}' (15 good births truncated)")
+            if "刀山自摧折" not in p40 or "地獄自枯竭" not in p40:
+                g5["failures"].append("canon:T20n1060 p=40 missing 6-direction efficacy verse (六向偈)")
+            g5["details"]["canon:T20n1060"] = {"p50_len": len(p50), "p51_len": len(p51), "p40_len": len(p40)}
+
+        # 5b. T14n0450: 12 Great Vows (p=8..19 >= 10/12), p=22, and tail completeness on p=24/25/26/29
+        if "canon:T14n0450" in entries:
+            vow_hits = sum(1 for p in range(8, 20) if _joined_para("canon:T14n0450", p))
+            if vow_hits < 10:
+                g5["failures"].append(f"canon:T14n0450 12 Great Vows coverage={vow_hits}/12 < required 10")
+            p22 = _joined_para("canon:T14n0450", 22)
+            p24 = _joined_para("canon:T14n0450", 24)
+            p25 = _joined_para("canon:T14n0450", 25)
+            p26 = _joined_para("canon:T14n0450", 26)
+            p29 = _joined_para("canon:T14n0450", 29)
+            if "曾得暫聞藥師琉璃光如來名故" not in p22:
+                g5["failures"].append("canon:T14n0450 p=22 missed (恶趣闻名还生人中)")
+            if "以佛神力" not in p24:
+                g5["failures"].append("canon:T14n0450 p=24 tail missed (以佛神力众苦解脱)")
+            if "一切展轉皆起慈心" not in p25:
+                g5["failures"].append("canon:T14n0450 p=25 tail missed (一切展转皆起慈心)")
+            if "天上壽盡" not in p26:
+                g5["failures"].append("canon:T14n0450 p=26 tail missed (天上寿尽还生人间)")
+            if "所生之子" not in p29:
+                g5["failures"].append("canon:T14n0450 p=29 tail missed (所生之子身分具足)")
+            g5["details"]["canon:T14n0450"] = {"vow_hits": f"{vow_hits}/12", "p22": bool(p22), "p24_tail": "以佛神力" in p24, "p25_tail": "一切展轉皆起慈心" in p25, "p26_tail": "天上壽盡" in p26, "p29_tail": "所生之子" in p29}
+
+        # 5c. T09n0262: Pumenpin p=496 all 7 calamities (incl. bandit/merchant rescue) + p=505
+        if "canon:T09n0262" in entries:
+            p496 = _joined_para("canon:T09n0262", 496)
+            p505 = _joined_para("canon:T09n0262", 505)
+            for tok in ("火不能燒", "即得淺處", "羅剎之難", "刀杖尋段段壞", "杻械", "怨賊", "南無觀世音菩薩"):
+                if tok not in p496:
+                    g5["failures"].append(f"canon:T09n0262 p=496 missing calamity/rescue token '{tok}'")
+            if "能施無畏" not in p505:
+                g5["failures"].append("canon:T09n0262 p=505 missing 施无畏 praise")
+            g5["details"]["canon:T09n0262"] = {"p496_len": len(p496), "p505_len": len(p505)}
+
+        # 5d. T12n0360: 48 Vows of Amitabha (p=32..79, require >= 42/48)
+        if "canon:T12n0360" in entries:
+            v48_hits = sum(
+                1 for q in (entries["canon:T12n0360"].get("evidenceQuotes") or [])
+                if q.get("verified") is True and "設我得佛" in (q.get("quote") or "")
+            )
+            if v48_hits < 42:
+                g5["failures"].append(f"canon:T12n0360 48 Vows coverage={v48_hits}/48 < required 42")
+            g5["details"]["canon:T12n0360"] = {"vows_48_hits": f"{v48_hits}/48"}
+
+        # 5e. T20n1153: p=33 hell-fire extinguishing gatha
+        if "canon:T20n1153" in entries:
+            p33 = _joined_para("canon:T20n1153", 33)
+            if "猛火聚消滅" not in p33:
+                g5["failures"].append("canon:T20n1153 p=33 missing hell-fire extinguishing verse (猛火聚消滅)")
+            g5["details"]["canon:T20n1153"] = {"p33_len": len(p33)}
+
+        # 5f. T19n0945: Surangama mantra merit core p=384..395 (>= 11/12)
+        if "canon:T19n0945" in entries:
+            s_hits = sum(1 for p in range(384, 396) if _joined_para("canon:T19n0945", p))
+            if s_hits < 11:
+                g5["failures"].append(f"canon:T19n0945 Surangama mantra merits p=384..395 hits={s_hits}/12 < 11")
+            g5["details"]["canon:T19n0945"] = {"p384_395_hits": f"{s_hits}/12"}
+
+        # 5g. T08n0251: Heart Sutra 大神咒/大神呪 classified as DHARANI
+        if "canon:T08n0251" in entries:
+            q251 = entries["canon:T08n0251"].get("evidenceQuotes") or []
+            has_dh = any(
+                q.get("targetObject") == "DHARANI"
+                and ("大神呪" in (q.get("quote") or "") or "大神咒" in (q.get("quote") or ""))
+                for q in q251
+            )
+            if not has_dh:
+                g5["failures"].append("canon:T08n0251 Heart Sutra '是大神咒/是大神呪' should be classified as DHARANI")
+            g5["details"]["canon:T08n0251"] = {"dharani_classified": has_dh}
+
+        # 5h. Zero duplicate quotes within any entry & zero 僧伽吒 leakage in non-Sanghata sutras
+        dup_entries = 0
+        for rid, prof in entries.items():
+            seen_qt: set[str] = set()
+            for q in prof.get("evidenceQuotes") or []:
+                qt = (q.get("quote") or "").strip()
+                if qt in seen_qt:
+                    dup_entries += 1
+                    break
+                seen_qt.add(qt)
+        if dup_entries > 0:
+            g5["failures"].append(f"Found {dup_entries} entries with duplicate verbatim quotes")
 
     for g in report["gates"].values():
         g["pass"] = len(g["failures"]) == 0

@@ -302,6 +302,19 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
     subEntityHints: ['一字顶轮王', '一字佛顶轮王', '一字轮王佛顶', '轮王佛顶', '轮王真言'],
   },
   {
+    id: 'tejorasi_usnisa',
+    canonIds: ['T19n0952', 'T19n0950', 'T19n0951', 'T19n0953'],
+    fallbackTitles: {
+      T19n0952: '五佛頂三昧陀羅尼經',
+      T19n0950: '菩提場所說一字頂輪王經',
+      T19n0951: '一字佛頂輪王經',
+      T19n0953: '一字奇特佛頂經',
+    },
+    zhKeywords: ['光聚佛顶', '大光聚咒', '光聚顶王'],
+    sktKeywords: ['tejorasiusnisa'],
+    subEntityHints: ['光聚'],
+  },
+  {
     id: 'panca_usnisa',
     canonIds: ['T19n0951', 'T19n0950', 'T19n0952', 'T19n0953'],
     fallbackTitles: {
@@ -311,9 +324,9 @@ const MERIT_CONCORDANCE_CLUSTERS: MeritConcordanceCluster[] = [
       T19n0953: '一字奇特佛頂經',
     },
     zhKeywords: [
-      '五佛顶', '光聚佛顶', '高佛顶', '胜佛顶', '办事佛顶', '摧坏佛顶', '摧毁佛顶', '无能胜佛顶', '遍照佛顶',
+      '五佛顶', '高佛顶', '胜佛顶', '办事佛顶', '摧坏佛顶', '摧毁佛顶', '无能胜佛顶', '遍照佛顶',
     ],
-    sktKeywords: ['pancausnisa', 'tejorasiusnisa'],
+    sktKeywords: ['pancausnisa'],
   },
   {
     id: 'buddhalocana',
@@ -1278,13 +1291,13 @@ function getCanonAuthorityRank(canonId: string): { isPrimary: boolean; bonus: nu
   const col = m[1];
   const vol = parseInt(m[2], 10);
   if (col === 'T') {
-    if (vol >= 1 && vol <= 21) return { isPrimary: true, bonus: 42 };
+    if (vol >= 1 && vol <= 21) return { isPrimary: true, bonus: 58 };
     if (vol >= 22 && vol <= 32) return { isPrimary: true, bonus: 14 };
     return { isPrimary: false, bonus: -35 };
   }
   if (col === 'F' || col === 'N') return { isPrimary: true, bonus: 32 };
   if (col === 'A' || col === 'K' || col === 'L' || col === 'P' || col === 'C') {
-    return { isPrimary: true, bonus: 20 };
+    return { isPrimary: true, bonus: 14 };
   }
   return { isPrimary: false, bonus: -35 };
 }
@@ -1458,9 +1471,16 @@ function getValidVerifiedQuotes(profile: ScriptureMeritProfile): MeritEvidenceQu
 }
 
 function isDharaniLikeEntry(entry: DharaniEntry): boolean {
-  if ((entry.verses?.length ?? 0) > 0) return true;
   const title = foldBuddhistZh(`${entry.titleZh} ${entry.titleSanskritIast}`).toLowerCase();
-  return /陀罗尼|真言|神咒|心咒|大咒|明咒|咒王|咒心|dharani|mantra|vidya/.test(title);
+  if (/陀罗尼|真言|神咒|心咒|大咒|明咒|咒王|咒心|dharani|mantra|vidya/.test(title)) {
+    return true;
+  }
+  // Praise stotras / liturgy hymns without explicit dhāraṇī markers (e.g. Twenty-One Praises of Tārā)
+  // should not penalize canonical BUDDHA_NAME/PRACTICE_OFFERING stotra matches in favor of unrelated spells.
+  if (/礼赞经|礼赞|赞颂|stotra|namaskara/.test(title)) {
+    return false;
+  }
+  return (entry.verses?.length ?? 0) > 0;
 }
 
 function isEligibleForMeritWikiLinking(entry: DharaniEntry, dbId: DatabaseGroupId): boolean {
@@ -2001,7 +2021,8 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
         const maxLen = entryStemCp > hLen ? entryStemCp : hLen;
         if (
           (entryStem.includes(h.stem) && (hLen >= 5 || hLen / maxLen >= 0.5)) ||
-          (h.stem.includes(entryStem) && (entryStemCp >= 5 || entryStemCp / maxLen >= 0.5))
+          (h.stem.includes(entryStem) &&
+            (entryStemCp >= 5 || entryStemCp / maxLen >= 0.5 || h.stem.startsWith(entryStem)))
         ) {
           addCandidate(
             h.canonId,

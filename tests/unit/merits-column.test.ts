@@ -1579,8 +1579,8 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(buckets.get(MERITS_CACHE_BUCKET)?.size ?? 0).toBe(0);
   });
 
-  it('4c. stores index in sarva-dharani-merits-v3 CacheStorage and reuses cached response with 0 fetch calls', async () => {
-    expect(MERITS_CACHE_BUCKET).toBe('sarva-dharani-merits-v3');
+  it('4c. stores index in sarva-dharani-merits-v4 CacheStorage and reuses cached response with 0 fetch calls', async () => {
+    expect(MERITS_CACHE_BUCKET).toBe('sarva-dharani-merits-v4');
     const { cachesMock, buckets, opened, putCalls } = createMockCacheStorage();
     vi.stubGlobal('window', { caches: cachesMock });
     vi.stubGlobal('caches', cachesMock);
@@ -1596,15 +1596,15 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     const first = await loadMeritsFullIndex();
     expect(first?.version).toBe('2.0.0');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(opened).toContain('sarva-dharani-merits-v3');
+    expect(opened).toContain('sarva-dharani-merits-v4');
     expect(putCalls).toEqual([
       {
-        bucket: 'sarva-dharani-merits-v3',
-        key: `/_merits_cache_v3/${MERITS_INDEX_V2_FILENAME}`,
+        bucket: 'sarva-dharani-merits-v4',
+        key: `/_merits_cache_v4/${MERITS_INDEX_V2_FILENAME}`,
       },
     ]);
     expect(
-      buckets.get('sarva-dharani-merits-v3')?.has(`/_merits_cache_v3/${MERITS_INDEX_V2_FILENAME}`)
+      buckets.get('sarva-dharani-merits-v4')?.has(`/_merits_cache_v4/${MERITS_INDEX_V2_FILENAME}`)
     ).toBe(true);
 
     // Reset in-memory promise and verify second call is served 100% from CacheStorage with 0 fetch calls
@@ -1615,18 +1615,23 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(fetchMock).toHaveBeenCalledTimes(0);
   });
 
-  it('4d. proactively evicts legacy sarva-dharani-merits-v1 and v2 CacheStorage buckets on first load', async () => {
+  it('4d. proactively evicts legacy sarva-dharani-merits-v1, v2 and v3 CacheStorage buckets on first load', async () => {
     expect(LEGACY_MERITS_CACHE_BUCKETS).toContain('sarva-dharani-merits-v1');
     expect(LEGACY_MERITS_CACHE_BUCKETS).toContain('sarva-dharani-merits-v2');
+    expect(LEGACY_MERITS_CACHE_BUCKETS).toContain('sarva-dharani-merits-v3');
     const staleStoreV1 = new Map<string, Response>([
       ['/_merits_cache_v1/merits-index-v1.json.gz', makeGzipResponse(sampleV1Payload)],
     ]);
     const staleStoreV2 = new Map<string, Response>([
       ['/_merits_cache_v2/merits-index-v2.json.gz', makeGzipResponse(sampleV2Payload)],
     ]);
+    const staleStoreV3 = new Map<string, Response>([
+      ['/_merits_cache_v3/merits-index-v2.json.gz', makeGzipResponse(sampleV2Payload)],
+    ]);
     const { cachesMock, buckets, deleted } = createMockCacheStorage({
       'sarva-dharani-merits-v1': staleStoreV1,
       'sarva-dharani-merits-v2': staleStoreV2,
+      'sarva-dharani-merits-v3': staleStoreV3,
     });
     vi.stubGlobal('window', { caches: cachesMock });
     vi.stubGlobal('caches', cachesMock);
@@ -2015,4 +2020,66 @@ describe('4. Merits Service v2 Loading, Fallback & CacheStorage Eviction', () =>
     expect(p0Spans[0].targetObject).toBe('SUTRA');
     expect(p0Spans[1].targetObject).toBe('DHARANI');
   });
+
+  it('7. Lossless quotesAliasOf mirrors resolve full canonical evidenceQuotes in both lookupFullMerit and loadMeritsFullIndex', async () => {
+    const rawV4Payload: MeritsIndexPayload = {
+      version: '4.0.0',
+      specVersion: '4.0',
+      generatedAt: '2026-12-09T00:00:00Z',
+      entries: {
+        'canon:T13n0397': {
+          hasMerits: true,
+          summaryZh: '大方等大集经护持正法功德无量',
+          tags: ['息灾护身', '增长福慧'],
+          bulletPointsZh: ['受持大集经获龙天护持'],
+          evidenceQuotes: [
+            {
+              paraIndex: 10,
+              quote: '若有善男子受持讀誦此大集經，一切天龍八部常隨擁護。',
+              verified: true,
+              sourceRef: 'T13n0397',
+              sourceLang: 'lzh',
+              archetype: 'PROTECTION_VOW',
+              targetObject: 'SUTRA',
+            },
+          ],
+          provenance: 'llm-grounded',
+          model: 'Qwen4-35B-A3B-UD-Q8_K_XL',
+          specVersion: '4.0',
+        },
+        'db2-taisho-T13n0397_001': {
+          hasMerits: true,
+          summaryZh: '大方等大集经护持正法功德无量',
+          tags: ['息灾护身', '增长福慧'],
+          bulletPointsZh: ['受持大集经获龙天护持'],
+          evidenceQuotes: [],
+          quotesAliasOf: 'canon:T13n0397',
+          provenance: 'llm-grounded',
+          model: 'Qwen4-35B-A3B-UD-Q8_K_XL',
+          specVersion: '4.0',
+        },
+      },
+    };
+
+    // 1. Direct lookupFullMerit on raw JSON-parsed payload resolves quotesAliasOf on the fly
+    const direct = lookupFullMerit(rawV4Payload, 'db2-taisho-T13n0397_001');
+    expect(direct?.hasMerits).toBe(true);
+    expect(direct?.evidenceQuotes).toHaveLength(1);
+    expect(direct?.evidenceQuotes[0].quote).toContain('大集經');
+
+    // 2. loadMeritsFullIndex hydrates quotesAliasOf while sharing the canonical array reference
+    resetMeritsServiceState();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => makeGzipResponse(rawV4Payload))
+    );
+    const loaded = await loadMeritsFullIndex();
+    expect(loaded?.entries['db2-taisho-T13n0397_001'].evidenceQuotes).toHaveLength(1);
+    expect(loaded?.entries['db2-taisho-T13n0397_001'].evidenceQuotes).toBe(
+      loaded?.entries['canon:T13n0397'].evidenceQuotes
+    );
+    vi.unstubAllGlobals();
+    resetMeritsServiceState();
+  });
 });
+

@@ -102,17 +102,19 @@ export interface ScriptureMeritProfile {
   /** MERIT-SPEC v3.0 per-object grouped merit/praise overview */
   meritsByObject?: Partial<Record<MeritTargetObject, MeritObjectSummary>>;
   evidenceQuotes: MeritEvidenceQuote[];
+  /** Optional lossless alias pointer to a canonical entry sharing identical evidenceQuotes */
+  quotesAliasOf?: string;
   provenance: MeritProvenance | string;
   /** Contract 1 v2/v3 model identifier */
   model?: string;
   /** v1 alias (populated symmetrically by normalizeMeritProfile) */
   modelUsed?: string;
-  specVersion?: '2.0' | '3.0';
+  specVersion?: '2.0' | '3.0' | '4.0';
 }
 
 export interface MeritsIndexPayload {
   version: string;
-  specVersion?: '2.0' | '3.0';
+  specVersion?: '2.0' | '3.0' | '4.0';
   models?: string[];
   model?: string;
   generatedAt: string;
@@ -121,6 +123,8 @@ export interface MeritsIndexPayload {
     withMeritsCount: number;
     verifiedQuoteCount: number;
     v3UpgradedEntries?: number;
+    v4UpgradedEntries?: number;
+    quotesAliasMirrors?: number;
     quotesByTargetObject?: Partial<Record<MeritTargetObject, number>>;
   };
   entries: Record<string, ScriptureMeritProfile>;
@@ -129,13 +133,14 @@ export interface MeritsIndexPayload {
 export const MERITS_INDEX_V2_FILENAME = 'merits-index-v2.json.gz';
 export const MERITS_INDEX_V1_FILENAME = 'merits-index-v1.json.gz';
 export const MERITS_CATALOG_PATCH_FILENAME = 'merits-catalog-patch.json.gz';
-export const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v3';
+export const MERITS_CACHE_BUCKET = 'sarva-dharani-merits-v4';
 export const LEGACY_MERITS_CACHE_BUCKETS = [
   'sarva-dharani-merits-v1',
   'sarva-dharani-merits-v2',
+  'sarva-dharani-merits-v3',
 ] as const;
 
-const MERITS_CACHE_KEY_PREFIX = '/_merits_cache_v3/';
+const MERITS_CACHE_KEY_PREFIX = '/_merits_cache_v4/';
 
 let didPurgeLegacyCache = false;
 let patchPromise: Promise<Record<string, MeritCatalogPatchItem>> | null = null;
@@ -261,6 +266,21 @@ function normalizeMeritsIndexPayload(
     if (DANGEROUS_KEYS.has(key)) continue;
     if (isPlainObject(prof)) {
       normalizedEntries[key] = normalizeMeritProfile(prof as unknown as ScriptureMeritProfile);
+    }
+  }
+  for (const [key, prof] of Object.entries(normalizedEntries)) {
+    const aliasOf = typeof prof.quotesAliasOf === 'string' ? prof.quotesAliasOf.trim() : '';
+    if (
+      aliasOf &&
+      aliasOf !== key &&
+      !DANGEROUS_KEYS.has(aliasOf) &&
+      prof.evidenceQuotes.length === 0 &&
+      Object.prototype.hasOwnProperty.call(normalizedEntries, aliasOf)
+    ) {
+      const target = normalizedEntries[aliasOf];
+      if (target && Array.isArray(target.evidenceQuotes) && target.evidenceQuotes.length > 0) {
+        prof.evidenceQuotes = target.evidenceQuotes;
+      }
     }
   }
   return {
@@ -519,7 +539,22 @@ export function lookupFullMerit(
     if (Object.prototype.hasOwnProperty.call(entries, key)) {
       const val = entries[key];
       if (isPlainObject(val)) {
-        return normalizeMeritProfile(val as unknown as ScriptureMeritProfile);
+        const normalized = normalizeMeritProfile(val as unknown as ScriptureMeritProfile);
+        const aliasOf =
+          typeof normalized.quotesAliasOf === 'string' ? normalized.quotesAliasOf.trim() : '';
+        if (
+          aliasOf &&
+          aliasOf !== key &&
+          !DANGEROUS_KEYS.has(aliasOf) &&
+          normalized.evidenceQuotes.length === 0 &&
+          Object.prototype.hasOwnProperty.call(entries, aliasOf)
+        ) {
+          const target = entries[aliasOf];
+          if (isPlainObject(target) && Array.isArray(target.evidenceQuotes) && target.evidenceQuotes.length > 0) {
+            normalized.evidenceQuotes = target.evidenceQuotes;
+          }
+        }
+        return normalized;
       }
     }
   }
