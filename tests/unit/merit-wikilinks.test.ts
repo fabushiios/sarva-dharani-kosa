@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -10,8 +10,12 @@ import {
   findMeritWikiLinksForEntry,
   lookupOwnMeritProfile,
   normalizeMeritCoreStem,
+  resolveMeritWikiLinksOnDemand,
 } from '../../src/core/links/meritWikiLinkEngine';
-import type { MeritsIndexPayload } from '../../src/services/corpus/meritsService';
+import {
+  resetMeritsServiceState,
+  type MeritsIndexPayload,
+} from '../../src/services/corpus/meritsService';
 import type { CanonCatalogItem } from '../../src/core/canon/canonLibraryTypes';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 
@@ -523,5 +527,83 @@ describe('Intelligent Cross-Database Merit Wiki-Link Engine & Blue UI Display', 
     expect(t407Links[0]?.targetCanonId).toBe('T13n0407');
     expect(t407Links[0]?.targetTitleZh).not.toBe('大乘经');
     expect(t407Links[0]?.targetTitleZh).toContain('虚空藏');
+  });
+
+  it('9. On-demand resolveMeritWikiLinksOnDemand (merits-meta-v2 + 64-way buckets, 0 monolith fetches) achieves 100% parity with full merits-index-v2', async () => {
+    const fetchedUrls: string[] = [];
+    resetMeritsServiceState();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        fetchedUrls.push(u);
+        if (u.includes('merits-index-v2.json.gz') || u.includes('merits-index-v1.json.gz')) {
+          throw new Error(`Monolith must NEVER be fetched during on-demand wiki-link resolution: ${u}`);
+        }
+        const m = u.match(/\/corpus\/(merits-meta-v2\.json\.gz|merits-buckets\/bucket-[0-9a-f]{2}\.json\.gz)$/);
+        if (m) {
+          const diskPath = path.join(ROOT, 'public/corpus', m[1]);
+          const buf = fs.readFileSync(diskPath);
+          return new Response(buf, {
+            status: 200,
+            headers: { 'content-type': 'application/gzip' },
+          });
+        }
+        return new Response('not found', { status: 404 });
+      })
+    );
+
+    try {
+      const testEntries = [
+        BUILTIN_DHARANI_CORPUS.find((e) => e.id.includes('F28n1071_pF28p0006a1401')),
+        BUILTIN_DHARANI_CORPUS.find(
+          (e) => e.provenance.databaseId === 'db1_fangshan' && e.titleZh.includes('光聚佛頂王')
+        ),
+        BUILTIN_DHARANI_CORPUS.find(
+          (e) => e.provenance.databaseId === 'db1_fangshan' && e.titleZh.includes('毗俱胝')
+        ),
+        BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'canonical-gretil-ekadasamukha'),
+        BUILTIN_DHARANI_CORPUS.find((e) => e.id === 'db13-taisho-sd-T18n0849_tt_1'),
+      ].filter((x): x is DharaniEntry => Boolean(x));
+
+      expect(testEntries.length).toBeGreaterThanOrEqual(4);
+
+      for (const entry of testEntries) {
+        const expected = findMeritWikiLinksForEntry({
+          entry,
+          meritIndex: REAL_MERIT_INDEX,
+          canonCatalog: CANON_CATALOG,
+          allEntries: BUILTIN_DHARANI_CORPUS,
+          limit: 6,
+        });
+        const actual = await resolveMeritWikiLinksOnDemand({
+          entry,
+          canonCatalog: CANON_CATALOG,
+          allEntries: BUILTIN_DHARANI_CORPUS,
+          limit: 6,
+        });
+
+        const shape = (arr: typeof expected) =>
+          arr.map((l) => ({
+            targetKey: l.targetKey,
+            targetCanonId: l.targetCanonId,
+            scope: l.scope,
+            targetObjectFilter: l.targetObjectFilter,
+            scopedQuotesLen: l.scopedQuotes.length,
+            totalTargetQuotesCount: l.totalTargetQuotesCount,
+            scopedSummaryZh: l.scopedSummaryZh,
+            matchScore: l.matchScore,
+          }));
+
+        expect(shape(actual)).toEqual(shape(expected));
+      }
+
+      expect(fetchedUrls.some((u) => u.includes('merits-meta-v2.json.gz'))).toBe(true);
+      expect(fetchedUrls.some((u) => u.includes('merits-buckets/bucket-'))).toBe(true);
+      expect(fetchedUrls.some((u) => u.includes('merits-index-v2.json.gz'))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      resetMeritsServiceState();
+    }
   });
 });

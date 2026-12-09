@@ -45,6 +45,9 @@ import {
   normalizeConcordanceLiteral,
 } from '../search/canonicalConcordance';
 import {
+  loadMeritsEntriesByKeys,
+  loadMeritsFullIndex,
+  loadMeritsMetaIndex,
   lookupFullMerit,
   type MeritEvidenceQuote,
   type MeritTargetObject,
@@ -1439,6 +1442,9 @@ function getOrBuildMeritLinkIndex(
     if (mbo?.DHARANI?.targetNamesZh) {
       for (const nm of mbo.DHARANI.targetNamesZh) addDharaniName(nm);
     }
+    if (Array.isArray(prof.dharaniTargetNamesZh)) {
+      for (const nm of prof.dharaniTargetNamesZh) addDharaniName(nm);
+    }
     if (Array.isArray(prof.evidenceQuotes)) {
       for (const q of prof.evidenceQuotes) {
         if (q?.targetObject === 'DHARANI' && q.targetNameZh) {
@@ -2074,50 +2080,32 @@ function gatherSubstringContainmentCandidates(
   return lists.length === 1 ? lists[0] : unionSortedLists(lists);
 }
 
-/**
- * Resolves smart cross-database merit wiki-links for any entry lacking its own merit profile.
- * Returns ranked `MeritWikiLink[]` with DHARANI sub-entity & object precision.
- */
-export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams): MeritWikiLink[] {
-  const { entry, meritIndex, canonCatalog = [], allEntries = [], limit = 6 } = params;
-  if (!entry || !meritIndex || !meritIndex.entries) return [];
+interface PeerCandidateMatch {
+  doc: PeerMeritPhoneticDoc;
+  reasonPeer: string;
+  baseScore: number;
+}
 
-  let byEntryCache = MERIT_WIKILINK_RESULT_CACHE.get(meritIndex);
-  const memo = byEntryCache?.get(entry);
-  if (
-    memo &&
-    memo.limit === limit &&
-    memo.canonCatalogLen === canonCatalog.length &&
-    (canonCatalog.length === 0 || memo.canonCatalogRef === canonCatalog) &&
-    memo.allEntriesLen === allEntries.length &&
-    (allEntries.length === 0 || memo.allEntriesRef === allEntries)
-  ) {
-    return memo.result;
-  }
+interface CollectedWikiLinkCandidates {
+  idx: CompiledMeritLinkIndex;
+  entryStem: string;
+  entryFoldedTitle: string;
+  candidates: Map<string, CandidateMatch>;
+  peerCandidates: PeerCandidateMatch[];
+}
 
-  const saveAndReturn = (res: MeritWikiLink[]): MeritWikiLink[] => {
-    if (!byEntryCache) {
-      byEntryCache = new WeakMap();
-      MERIT_WIKILINK_RESULT_CACHE.set(meritIndex, byEntryCache);
-    }
-    byEntryCache.set(entry, {
-      canonCatalogRef: canonCatalog,
-      canonCatalogLen: canonCatalog.length,
-      allEntriesRef: allEntries,
-      allEntriesLen: allEntries.length,
-      limit,
-      result: res,
-    });
-    return res;
-  };
-
+function collectWikiLinkCandidates(params: {
+  entry: DharaniEntry;
+  meritIndex: MeritsIndexPayload;
+  canonCatalog: CanonCatalogItem[];
+  allEntries: DharaniEntry[];
+}): CollectedWikiLinkCandidates | null {
+  const { entry, meritIndex, canonCatalog, allEntries } = params;
   const dbId = resolveEntryDatabaseId(entry);
-  if (!isEligibleForMeritWikiLinking(entry, dbId)) return saveAndReturn([]);
+  if (!isEligibleForMeritWikiLinking(entry, dbId)) return null;
 
   const idx = getOrBuildMeritLinkIndex(meritIndex, canonCatalog);
-  if (idx.canonProfiles.size === 0) return saveAndReturn([]);
-
-  const catalogMap = idx.catalogMap;
+  if (idx.canonProfiles.size === 0) return null;
 
   const selfCanonId = entry.id.startsWith('canon-scripture-')
     ? entry.id.replace(/^canon-scripture-/, '')
@@ -2340,7 +2328,7 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
   }
 
   // ── Tier 5: O(1) Indexed Cross-Witness Mantra Bridge (Han 4-Gram + IAST 8-Gram) ──
-  const peerEntryLinks: MeritWikiLink[] = [];
+  const peerCandidates: PeerCandidateMatch[] = [];
 
   if (candidates.size === 0 && allEntries.length > 0 && (entry.verses?.length ?? 0) > 0) {
     const peerIdx = getOrBuildPeerMeritPhoneticIndex(allEntries, meritIndex);
@@ -2408,20 +2396,11 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
         } else if (doc.hasOwnMerit) {
           const ownP = lookupOwnMeritProfile(meritIndex, doc.entry);
           if (ownP) {
-            const linked = buildScopedMeritLink({
-              entry,
-              entryStem,
-              entryFoldedTitle,
-              targetKey: doc.entry.id,
-              targetEntry: doc.entry,
-              targetTitleZh: doc.entry.titleZh.replace(/^【[^】]+】\s*/, ''),
-              targetCodeId: (doc.entry.taishoNo || doc.entry.id).split(' ')[0],
-              targetDbLabel: getDatabaseMeta(resolveEntryDatabaseId(doc.entry)).shortLabelZh,
-              fullProfile: ownP,
-              matchReason: reasonPeer,
+            peerCandidates.push({
+              doc,
+              reasonPeer,
               baseScore: Math.min(98, 64 + Math.round(score * 0.3)),
             });
-            if (linked) peerEntryLinks.push(linked);
           }
         }
       }
@@ -2458,7 +2437,7 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
     }
 
     // 5b. Sanskrit IAST 8-gram bridge (high-precision bridge across Sanskrit witness databases)
-    if (candidates.size === 0 && peerEntryLinks.length === 0) {
+    if (candidates.size === 0 && peerCandidates.length === 0) {
       const queryIastGrams = extractLatinGrams(extractDistinctiveIast(iastPieces.join(' ')), 8);
       if (queryIastGrams.size >= 20) {
         scoreGramBridge(
@@ -2477,6 +2456,99 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
       }
     }
   }
+
+  return {
+    idx,
+    entryStem,
+    entryFoldedTitle,
+    candidates,
+    peerCandidates,
+  };
+}
+
+/**
+ * Discovers ALL candidate merit index keys (`canon:<id>` + Tier 5 peer entry IDs) for `entry`
+ * using metadata alone (`merits-meta-v2.json.gz`), without dropping anthology/sub-entity targets
+ * or truncating to `limit`, so callers can hydrate ONLY those small 64-way buckets on demand.
+ */
+export function collectMeritWikiLinkCandidateKeys(
+  params: Omit<ResolveMeritWikiLinksParams, 'limit'>
+): string[] {
+  const { entry, meritIndex, canonCatalog = [], allEntries = [] } = params;
+  if (!entry || !meritIndex || !meritIndex.entries) return [];
+  const collected = collectWikiLinkCandidates({
+    entry,
+    meritIndex,
+    canonCatalog,
+    allEntries,
+  });
+  if (!collected) return [];
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const cand of collected.candidates.values()) {
+    const k = `canon:${cand.canonId}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      keys.push(k);
+    }
+  }
+  for (const peer of collected.peerCandidates) {
+    const k = peer.doc.entry.id;
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      keys.push(k);
+    }
+  }
+  return keys;
+}
+
+/**
+ * Resolves smart cross-database merit wiki-links for any entry lacking its own merit profile.
+ * Returns ranked `MeritWikiLink[]` with DHARANI sub-entity & object precision.
+ */
+export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams): MeritWikiLink[] {
+  const { entry, meritIndex, canonCatalog = [], allEntries = [], limit = 6 } = params;
+  if (!entry || !meritIndex || !meritIndex.entries) return [];
+
+  let byEntryCache = MERIT_WIKILINK_RESULT_CACHE.get(meritIndex);
+  const memo = byEntryCache?.get(entry);
+  if (
+    memo &&
+    memo.limit === limit &&
+    memo.canonCatalogLen === canonCatalog.length &&
+    (canonCatalog.length === 0 || memo.canonCatalogRef === canonCatalog) &&
+    memo.allEntriesLen === allEntries.length &&
+    (allEntries.length === 0 || memo.allEntriesRef === allEntries)
+  ) {
+    return memo.result;
+  }
+
+  const saveAndReturn = (res: MeritWikiLink[]): MeritWikiLink[] => {
+    if (!byEntryCache) {
+      byEntryCache = new WeakMap();
+      MERIT_WIKILINK_RESULT_CACHE.set(meritIndex, byEntryCache);
+    }
+    byEntryCache.set(entry, {
+      canonCatalogRef: canonCatalog,
+      canonCatalogLen: canonCatalog.length,
+      allEntriesRef: allEntries,
+      allEntriesLen: allEntries.length,
+      limit,
+      result: res,
+    });
+    return res;
+  };
+
+  const collected = collectWikiLinkCandidates({
+    entry,
+    meritIndex,
+    canonCatalog,
+    allEntries,
+  });
+  if (!collected) return saveAndReturn([]);
+
+  const { idx, entryStem, entryFoldedTitle, candidates, peerCandidates } = collected;
+  const catalogMap = idx.catalogMap;
 
   // ── Materialize & Scope All Candidates ────────────────────────────────────
   const resolved: MeritWikiLink[] = [];
@@ -2505,9 +2577,24 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
     if (link) resolved.push(link);
   }
 
-  for (const peer of peerEntryLinks) {
-    if (!resolved.some((r) => r.targetKey === peer.targetKey)) {
-      resolved.push(peer);
+  for (const peerCand of peerCandidates) {
+    const ownP = lookupOwnMeritProfile(meritIndex, peerCand.doc.entry);
+    if (!ownP) continue;
+    const linked = buildScopedMeritLink({
+      entry,
+      entryStem,
+      entryFoldedTitle,
+      targetKey: peerCand.doc.entry.id,
+      targetEntry: peerCand.doc.entry,
+      targetTitleZh: peerCand.doc.entry.titleZh.replace(/^【[^】]+】\s*/, ''),
+      targetCodeId: (peerCand.doc.entry.taishoNo || peerCand.doc.entry.id).split(' ')[0],
+      targetDbLabel: getDatabaseMeta(resolveEntryDatabaseId(peerCand.doc.entry)).shortLabelZh,
+      fullProfile: ownP,
+      matchReason: peerCand.reasonPeer,
+      baseScore: peerCand.baseScore,
+    });
+    if (linked && !resolved.some((r) => r.targetKey === linked.targetKey)) {
+      resolved.push(linked);
     }
   }
 
@@ -2529,4 +2616,81 @@ export function findMeritWikiLinksForEntry(params: ResolveMeritWikiLinksParams):
   );
 
   return saveAndReturn(filtered.slice(0, limit));
+}
+
+/**
+ * Ultra-fast, 100% lossless on-demand cross-database merit wiki-link resolver:
+ * 1. Loads compact `merits-meta-v2.json.gz` (1.7 MiB once, cached in RAM + IDB + CacheStorage).
+ * 2. Discovers ALL candidate target keys (Tiers 1–5) from metadata without premature truncation.
+ * 3. Hydrates ONLY those matched targets' ~380 KiB hash buckets in parallel (`loadMeritsEntriesByKeys`),
+ *    avoiding the 22.80 MiB `merits-index-v2.json.gz` monolith completely!
+ * 4. Runs the exact `findMeritWikiLinksForEntry` pipeline on the hydrated profiles for bit-for-bit
+ *    parity (`dharani-subentity` / `dharani-object` / verbatim verified `evidenceQuotes[]`).
+ */
+export async function resolveMeritWikiLinksOnDemand(params: {
+  entry: DharaniEntry;
+  canonCatalog?: CanonCatalogItem[];
+  allEntries?: DharaniEntry[];
+  limit?: number;
+}): Promise<MeritWikiLink[]> {
+  const { entry, canonCatalog = [], allEntries = [], limit = 6 } = params;
+  if (!entry) return [];
+  const dbId = resolveEntryDatabaseId(entry);
+  if (!isEligibleForMeritWikiLinking(entry, dbId)) return [];
+
+  const metaIndex = await loadMeritsMetaIndex();
+  if (!metaIndex) {
+    // Graceful fallback for environments/tests hosting only monolithic merits-index-v2.json.gz
+    const full = await loadMeritsFullIndex();
+    if (!full) return [];
+    return findMeritWikiLinksForEntry({ entry, meritIndex: full, canonCatalog, allEntries, limit });
+  }
+
+  const candidateKeys = collectMeritWikiLinkCandidateKeys({
+    entry,
+    meritIndex: metaIndex,
+    canonCatalog,
+    allEntries,
+  });
+  if (candidateKeys.length === 0) {
+    return [];
+  }
+
+  const keysToHydrate: string[] = [];
+  for (let i = 0; i < candidateKeys.length; i++) {
+    const k = candidateKeys[i];
+    const existing = metaIndex.entries[k];
+    const hasQuotesLoaded =
+      Array.isArray(existing?.evidenceQuotes) && existing.evidenceQuotes.length > 0;
+    const expectedQuotes =
+      typeof existing?.quoteCount === 'number' ? existing.quoteCount : 1;
+    if (!hasQuotesLoaded && expectedQuotes > 0) {
+      keysToHydrate.push(k);
+    }
+  }
+
+  if (keysToHydrate.length > 0) {
+    const hydrated = await loadMeritsEntriesByKeys(keysToHydrate);
+    const cachedCompiled = MERIT_INDEX_CACHE.get(metaIndex)?.compiled;
+    for (const [k, fullProf] of Object.entries(hydrated)) {
+      const prev = metaIndex.entries[k];
+      if (prev?.dharaniTargetNamesZh && !fullProf.dharaniTargetNamesZh) {
+        fullProf.dharaniTargetNamesZh = prev.dharaniTargetNamesZh;
+      }
+      metaIndex.entries[k] = fullProf;
+      if (cachedCompiled && k.startsWith('canon:') && fullProf.hasMerits) {
+        const cid = k.slice(6);
+        if (cid) cachedCompiled.canonProfiles.set(cid, fullProf);
+      }
+    }
+    MERIT_WIKILINK_RESULT_CACHE.get(metaIndex)?.delete(entry);
+  }
+
+  return findMeritWikiLinksForEntry({
+    entry,
+    meritIndex: metaIndex,
+    canonCatalog,
+    allEntries,
+    limit,
+  });
 }

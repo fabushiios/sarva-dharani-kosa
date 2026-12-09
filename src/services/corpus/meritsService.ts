@@ -107,6 +107,10 @@ export interface ScriptureMeritProfile {
   evidenceQuotes: MeritEvidenceQuote[];
   /** Optional lossless alias pointer to a canonical entry sharing identical evidenceQuotes */
   quotesAliasOf?: string;
+  /** Optional metadata-only quote count (populated in merits-meta-v2.json.gz when evidenceQuotes is omitted) */
+  quoteCount?: number;
+  /** Optional extra DHARANI targetNameZh values from evidenceQuotes (populated in merits-meta-v2.json.gz for lossless wiki-link discovery) */
+  dharaniTargetNamesZh?: string[];
   provenance: MeritProvenance | string;
   /** Contract 1 v2/v3 model identifier */
   model?: string;
@@ -786,6 +790,97 @@ export async function loadMeritProfileForEntry(
   const summary = (own.shortSummaryZh || own.summaryZh || '').trim();
   if (!summary) return null;
   return own;
+}
+
+/**
+ * Batch-fetches ONLY the deterministic 64-way hash buckets needed for a small set of exact
+ * merit index keys (e.g. 1–12 matched wiki-link targets such as `canon:T19n0945`) in parallel,
+ * resolving any cross-bucket lossless `quotesAliasOf` pointers without ever downloading the
+ * 22.80 MiB `merits-index-v2.json.gz` monolith.
+ */
+export async function loadMeritsEntriesByKeys(
+  rawKeys: readonly string[]
+): Promise<Record<string, ScriptureMeritProfile>> {
+  const out: Record<string, ScriptureMeritProfile> = Object.create(null);
+  if (!Array.isArray(rawKeys) || rawKeys.length === 0) return out;
+
+  const uniqueKeys: string[] = [];
+  const keySeen = new Set<string>();
+  for (let i = 0; i < rawKeys.length; i++) {
+    const k = typeof rawKeys[i] === 'string' ? rawKeys[i].trim() : '';
+    if (!k || DANGEROUS_KEYS.has(k) || keySeen.has(k)) continue;
+    keySeen.add(k);
+    uniqueKeys.push(k);
+  }
+  if (uniqueKeys.length === 0) return out;
+
+  if (resolvedFullIndex) {
+    for (let i = 0; i < uniqueKeys.length; i++) {
+      const k = uniqueKeys[i];
+      const hit = lookupFullMerit(resolvedFullIndex, k);
+      if (hit) out[k] = hit;
+    }
+    return out;
+  }
+
+  const missingHexes: string[] = [];
+  const hexSeen = new Set<string>();
+  let anyBucketLoaded = false;
+  for (let i = 0; i < uniqueKeys.length; i++) {
+    const hex = hashMeritKeyToBucketHex(uniqueKeys[i]);
+    if (loadedBuckets.has(hex)) {
+      anyBucketLoaded = true;
+    } else if (!hexSeen.has(hex)) {
+      hexSeen.add(hex);
+      missingHexes.push(hex);
+    }
+  }
+
+  if (missingHexes.length > 0) {
+    const fetched = await Promise.all(missingHexes.map((hex) => loadMeritsBucket(hex)));
+    for (let i = 0; i < fetched.length; i++) {
+      if (fetched[i] !== null) anyBucketLoaded = true;
+    }
+  }
+
+  if (!anyBucketLoaded) {
+    const full = await loadMeritsFullIndex();
+    if (full) {
+      for (let i = 0; i < uniqueKeys.length; i++) {
+        const k = uniqueKeys[i];
+        const hit = lookupFullMerit(full, k);
+        if (hit) out[k] = hit;
+      }
+    }
+    return out;
+  }
+
+  const aliasWork: Array<Promise<void>> = [];
+  for (let i = 0; i < uniqueKeys.length; i++) {
+    const key = uniqueKeys[i];
+    const hex = hashMeritKeyToBucketHex(key);
+    const bucket = loadedBuckets.get(hex);
+    if (!bucket) continue;
+    let foundKey: string | null = null;
+    if (Object.prototype.hasOwnProperty.call(bucket, key)) {
+      foundKey = key;
+    } else if (!key.startsWith('canon:') && Object.prototype.hasOwnProperty.call(bucket, `canon:${key}`)) {
+      foundKey = `canon:${key}`;
+    }
+    if (!foundKey) continue;
+    const val = bucket[foundKey];
+    if (!isPlainObject(val)) continue;
+    const norm = normalizeMeritProfileInPlace(val as unknown as ScriptureMeritProfile);
+    aliasWork.push(
+      resolveBucketQuotesAlias(foundKey, norm).then((resolved) => {
+        out[key] = resolved;
+      })
+    );
+  }
+  if (aliasWork.length > 0) {
+    await Promise.all(aliasWork);
+  }
+  return out;
 }
 
 export function loadMeritsFullIndex(): Promise<MeritsIndexPayload | null> {

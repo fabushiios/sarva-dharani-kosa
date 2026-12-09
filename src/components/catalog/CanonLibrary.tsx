@@ -34,11 +34,12 @@ import {
   MERIT_TAGS,
   formatMeritProvenanceLabel,
   loadMeritsCatalogPatch,
-  loadMeritsFullIndex,
+  loadMeritsEntry,
   lookupCatalogMerit,
   lookupFullMerit,
   type MeritCatalogPatchItem,
   type MeritsIndexPayload,
+  type ScriptureMeritProfile,
 } from '../../services/corpus/meritsService';
 import {
   findMeritMatchesInParagraphs,
@@ -673,9 +674,11 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
   initialTranslationResult,
 }) => {
   const [text, setText] = useState<CanonTextFile | null>(() => initialText ?? null);
-  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(
-    () => initialMeritIndex ?? null
-  );
+  const meritIndex = initialMeritIndex ?? null;
+  const [loadedMeritState, setLoadedMeritState] = useState<{
+    itemId: string;
+    profile: ScriptureMeritProfile | null;
+  } | null>(null);
   const [highlightedPara, setHighlightedPara] = useState<number | null>(null);
   const [focusedMeritTarget, setFocusedMeritTarget] = useState<{
     paraIndex: number;
@@ -798,9 +801,10 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
         if (!cancelled) setError(String(e?.message || e));
       });
     if (initialMeritIndex === undefined) {
-      loadMeritsFullIndex()
-        .then((idx) => {
-          if (!cancelled) setMeritIndex(idx);
+      const targetItemId = item.id;
+      loadMeritsEntry(targetItemId, targetItemId)
+        .then((profile) => {
+          if (!cancelled) setLoadedMeritState({ itemId: targetItemId, profile });
         })
         .catch(() => {});
     }
@@ -992,8 +996,13 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
   }, [text]);
 
   const meritProfile = useMemo(
-    () => lookupFullMerit(meritIndex, item.id, item.id),
-    [meritIndex, item.id]
+    () =>
+      meritIndex
+        ? lookupFullMerit(meritIndex, item.id, item.id)
+        : loadedMeritState?.itemId === item.id
+        ? loadedMeritState.profile
+        : null,
+    [meritIndex, loadedMeritState, item.id]
   );
   const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
 

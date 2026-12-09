@@ -48,7 +48,7 @@ import {
 } from '../../core/links/mantraWikiLinkEngine';
 import { hasEntryCompleteOriginalSanskrit } from '../../core/provenance/fieldProvenance';
 import {
-  loadMeritsFullIndex,
+  loadMeritsEntry,
   lookupFullMerit,
   type MeritsIndexPayload,
   type ScriptureMeritProfile,
@@ -679,7 +679,14 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT
   );
   const [copied, setCopied] = useState<boolean>(false);
-  const [localMeritIndex, setLocalMeritIndex] = useState<MeritsIndexPayload | null>(null);
+  const [localMeritState, setLocalMeritState] = useState<{
+    entryId: string;
+    profile: ScriptureMeritProfile | null;
+  } | null>(null);
+  const [localCanonMeritState, setLocalCanonMeritState] = useState<{
+    canonId: string;
+    profile: ScriptureMeritProfile | null;
+  } | null>(null);
   const [showMeritMarks, setShowMeritMarks] = useState<boolean>(true);
   const [meritCursor, setMeritCursor] = useState<number>(0);
   const [focusedMeritTarget, setFocusedMeritTarget] = useState<{
@@ -835,27 +842,45 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
   };
 
   useEffect(() => {
-    if (externalMeritProfile !== undefined && externalMeritIndex !== undefined) return;
+    if (externalMeritProfile !== undefined || externalMeritIndex !== undefined) return;
     let cancelled = false;
-    loadMeritsFullIndex()
-      .then((idx) => {
-        if (!cancelled) setLocalMeritIndex(idx);
+    const targetEntryId = entry.id;
+    loadMeritsEntry(targetEntryId, entry.provenance.cbetaId)
+      .then((profile) => {
+        if (!cancelled) setLocalMeritState({ entryId: targetEntryId, profile });
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [externalMeritProfile, externalMeritIndex]);
-
-  const effectiveMeritIndex = externalMeritIndex ?? localMeritIndex;
+  }, [externalMeritProfile, externalMeritIndex, entry.id, entry.provenance.cbetaId]);
 
   const resolvedMeritProfile = useMemo(
     () =>
       externalMeritProfile !== undefined
         ? externalMeritProfile
-        : lookupFullMerit(effectiveMeritIndex, entry.id, entry.provenance.cbetaId),
-    [externalMeritProfile, effectiveMeritIndex, entry.id, entry.provenance.cbetaId]
+        : externalMeritIndex
+        ? lookupFullMerit(externalMeritIndex, entry.id, entry.provenance.cbetaId)
+        : localMeritState?.entryId === entry.id
+        ? localMeritState.profile
+        : null,
+    [externalMeritProfile, externalMeritIndex, localMeritState, entry.id, entry.provenance.cbetaId]
   );
+
+  useEffect(() => {
+    if (externalMeritIndex || ref?.kind !== 'cbeta' || !resolvedMeritProfile?.hasMerits) return;
+    const targetCanonId = ref.id;
+    if (localCanonMeritState?.canonId === targetCanonId) return;
+    let cancelled = false;
+    loadMeritsEntry(targetCanonId, targetCanonId)
+      .then((profile) => {
+        if (!cancelled) setLocalCanonMeritState({ canonId: targetCanonId, profile });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [externalMeritIndex, ref, resolvedMeritProfile?.hasMerits, localCanonMeritState?.canonId]);
 
   useEffect(() => {
     setSelected(firstReadable);
@@ -1166,8 +1191,12 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
       sourceLang,
     });
     if (direct.sentences.length > 0) return direct;
-    if (ref?.kind === 'cbeta' && effectiveMeritIndex) {
-      const canonProfile = lookupFullMerit(effectiveMeritIndex, ref.id, ref.id);
+    if (ref?.kind === 'cbeta') {
+      const canonProfile = externalMeritIndex
+        ? lookupFullMerit(externalMeritIndex, ref.id, ref.id)
+        : localCanonMeritState?.canonId === ref.id
+        ? localCanonMeritState.profile
+        : null;
       if (canonProfile?.hasMerits) {
         const canonMatches = findMeritMatchesInParagraphs(loaded.paragraphs, canonProfile, {
           sourceId: ref.id,
@@ -1177,7 +1206,15 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
       }
     }
     return direct;
-  }, [loaded, resolvedMeritProfile, ref, entry.provenance.cbetaId, entry.id, effectiveMeritIndex]);
+  }, [
+    loaded,
+    resolvedMeritProfile,
+    ref,
+    entry.provenance.cbetaId,
+    entry.id,
+    externalMeritIndex,
+    localCanonMeritState,
+  ]);
 
   const meritSentencesByPara = useMemo(() => {
     const map = new Map<number, ExtractedMeritSentence[]>();

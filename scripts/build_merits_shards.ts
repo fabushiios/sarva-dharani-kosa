@@ -107,10 +107,35 @@ export function buildMeritsShards() {
         quoteCount = aliasTarget.evidenceQuotes.length;
       }
     }
+    // Preserve any DHARANI sub-entity targetNameZh present in evidenceQuotes but truncated from
+    // meritsByObject.DHARANI.targetNamesZh (16 sutras incl. T18n0901 & T19n0952) so meta-only
+    // wiki-link candidate discovery has 100% parity with the full monolithic index.
+    const mboForMeta = prof.meritsByObject as
+      | Record<string, { targetNamesZh?: string[] }>
+      | undefined;
+    const mboDharaniNames = new Set(
+      Array.isArray(mboForMeta?.DHARANI?.targetNamesZh)
+        ? mboForMeta!.DHARANI!.targetNamesZh!.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+        : []
+    );
+    const extraDharaniNames: string[] = [];
+    const seenExtraDharani = new Set<string>();
+    if (Array.isArray(evidenceQuotes)) {
+      for (const q of evidenceQuotes as Array<{ targetObject?: string; targetNameZh?: string }>) {
+        if (q?.targetObject === 'DHARANI' && typeof q.targetNameZh === 'string') {
+          const nm = q.targetNameZh.trim();
+          if (nm && !mboDharaniNames.has(nm) && !seenExtraDharani.has(nm)) {
+            seenExtraDharani.add(nm);
+            extraDharaniNames.push(nm);
+          }
+        }
+      }
+    }
     metaEntries[rawKey] = {
       ...rest,
       evidenceQuotes: [],
       quoteCount,
+      ...(extraDharaniNames.length > 0 ? { dharaniTargetNamesZh: extraDharaniNames } : {}),
     };
 
     // 3. Extract tiny primary-canon DHARANI targetNameZh stems

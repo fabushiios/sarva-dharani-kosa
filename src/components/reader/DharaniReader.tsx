@@ -59,6 +59,7 @@ import {
 import {
   findMeritWikiLinksForEntry,
   lookupOwnMeritProfile,
+  resolveMeritWikiLinksOnDemand,
   type MeritWikiLink,
 } from '../../core/links/meritWikiLinkEngine';
 import {
@@ -69,7 +70,7 @@ import * as meritsServiceModule from '../../services/corpus/meritsService';
 import {
   MERIT_TARGET_OBJECTS,
   formatMeritProvenanceLabel,
-  loadMeritsFullIndex,
+  loadMeritsEntry,
   lookupFullMerit,
   type MeritEvidenceQuote,
   type MeritObjectSummary,
@@ -260,11 +261,17 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     open: boolean;
     verseIdx: number | null;
   }>({ open: false, verseIdx: null });
-  const [meritIndex, setMeritIndex] = useState<MeritsIndexPayload | null>(
-    initialMeritIndex ?? null
-  );
+  const meritIndex = initialMeritIndex ?? null;
   const [singleEntryMeritState, setSingleEntryMeritState] = useState<{
     entryId: string;
+    profile: ScriptureMeritProfile | null;
+  } | null>(null);
+  const [onDemandLinkedMerits, setOnDemandLinkedMerits] = useState<{
+    entryId: string;
+    links: MeritWikiLink[];
+  } | null>(null);
+  const [cbetaFallbackMeritState, setCbetaFallbackMeritState] = useState<{
+    canonId: string;
     profile: ScriptureMeritProfile | null;
   } | null>(null);
   const [meritJumpTarget, setMeritJumpTarget] = useState<MeritJumpTarget | null>(null);
@@ -296,7 +303,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   } | null>(null);
   const moreMenuRef = useRef<HTMLDetailsElement | null>(null);
 
-  // Load ONLY this entry's single 80–165 KB merit bucket on demand (zero eager 41.58 MiB index download on boot!)
+  // Load ONLY this entry's single ~380 KB merit bucket on demand (zero eager 22.80 MiB index download on boot!)
   useEffect(() => {
     if (initialMeritIndex !== undefined || meritIndex !== null) return;
     const svc = meritsServiceModule as MeritsServiceWithBuckets;
@@ -310,32 +317,49 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
           setSingleEntryMeritState({ entryId: targetId, profile });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setSingleEntryMeritState({ entryId: targetId, profile: null });
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, [initialMeritIndex, meritIndex, entry]);
 
-  // Load full merits index ONLY lazily when user opens Merits/Notes tabs and cross-scripture wiki-link merits are needed
+  // Resolve cross-scripture wiki-link merits lazily via compact merits-meta-v2 + matched ~380 KB buckets ONLY
+  // after singleEntryMeritState has settled with !profile?.hasMerits (0 fetches to the 22.80 MiB monolith!)
   useEffect(() => {
     if (initialMeritIndex !== undefined || meritIndex !== null) return;
     if (activeParallelTab !== 'merits' && activeParallelTab !== 'notes') return;
-    if (
-      singleEntryMeritState?.entryId === entry.id &&
-      singleEntryMeritState.profile?.hasMerits
-    ) {
-      return;
-    }
+    if (singleEntryMeritState?.entryId !== entry.id) return;
+    if (singleEntryMeritState.profile?.hasMerits) return;
     let cancelled = false;
-    loadMeritsFullIndex()
-      .then((idx) => {
-        if (!cancelled) setMeritIndex(idx);
+    const targetId = entry.id;
+    resolveMeritWikiLinksOnDemand({
+      entry,
+      canonCatalog: deferredCanonCatalog,
+      allEntries: deferredAllEntries,
+      limit: 6,
+    })
+      .then((links) => {
+        if (!cancelled) {
+          setOnDemandLinkedMerits({ entryId: targetId, links });
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [initialMeritIndex, meritIndex, activeParallelTab, singleEntryMeritState, entry.id]);
+  }, [
+    initialMeritIndex,
+    meritIndex,
+    activeParallelTab,
+    singleEntryMeritState,
+    entry,
+    deferredCanonCatalog,
+    deferredAllEntries,
+  ]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -373,15 +397,28 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   const meritModelLabel = meritProfile?.modelUsed || meritProfile?.model || 'Qwen3.5 / MITRA';
 
   const linkedMerits = useMemo<MeritWikiLink[]>(() => {
-    if (meritProfile?.hasMerits || !meritIndex) return [];
-    return findMeritWikiLinksForEntry({
-      entry,
-      meritIndex,
-      canonCatalog: deferredCanonCatalog,
-      allEntries: deferredAllEntries,
-      limit: 6,
-    });
-  }, [meritProfile?.hasMerits, meritIndex, entry, deferredCanonCatalog, deferredAllEntries]);
+    if (meritProfile?.hasMerits) return [];
+    if (meritIndex) {
+      return findMeritWikiLinksForEntry({
+        entry,
+        meritIndex,
+        canonCatalog: deferredCanonCatalog,
+        allEntries: deferredAllEntries,
+        limit: 6,
+      });
+    }
+    if (onDemandLinkedMerits?.entryId === entry.id) {
+      return onDemandLinkedMerits.links;
+    }
+    return [];
+  }, [
+    meritProfile?.hasMerits,
+    meritIndex,
+    onDemandLinkedMerits,
+    entry,
+    deferredCanonCatalog,
+    deferredAllEntries,
+  ]);
 
   const activeLinkedMerit =
     linkedMerits[selectedLinkedMeritIdx] ?? linkedMerits[0] ?? null;
@@ -474,19 +511,55 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   const activeMeritSourceLang =
     meritOrigSource?.lang === 'zh-Hant' ? 'lzh' : meritOrigSource?.lang;
 
-  const aggregatedMeritMatches = useMemo(() => {
+  const directMeritMatches = useMemo(() => {
     if (!meritOrigSource || !meritProfile?.hasMerits) return null;
-    const direct = findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile, {
+    return findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile, {
       sourceId: activeMeritSourceId,
       sourceLang: activeMeritSourceLang,
     });
-    if (direct.sentences.length > 0) return direct;
-    if (firstReadableSource?.kind === 'cbeta' && meritIndex) {
-      const canonProfile = lookupFullMerit(
-        meritIndex,
-        firstReadableSource.id,
-        firstReadableSource.id
-      );
+  }, [meritOrigSource, meritProfile, activeMeritSourceId, activeMeritSourceLang]);
+
+  useEffect(() => {
+    if (
+      meritIndex !== null ||
+      !meritOrigSource ||
+      !meritProfile?.hasMerits ||
+      (directMeritMatches?.sentences.length ?? 0) > 0 ||
+      firstReadableSource?.kind !== 'cbeta'
+    ) {
+      return;
+    }
+    const targetCanonId = firstReadableSource.id;
+    if (cbetaFallbackMeritState?.canonId === targetCanonId) return;
+    let cancelled = false;
+    loadMeritsEntry(targetCanonId, targetCanonId)
+      .then((profile) => {
+        if (!cancelled) {
+          setCbetaFallbackMeritState({ canonId: targetCanonId, profile });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    meritIndex,
+    meritOrigSource,
+    meritProfile?.hasMerits,
+    directMeritMatches,
+    firstReadableSource,
+    cbetaFallbackMeritState?.canonId,
+  ]);
+
+  const aggregatedMeritMatches = useMemo(() => {
+    if (!meritOrigSource || !meritProfile?.hasMerits || !directMeritMatches) return null;
+    if (directMeritMatches.sentences.length > 0) return directMeritMatches;
+    if (firstReadableSource?.kind === 'cbeta') {
+      const canonProfile = meritIndex
+        ? lookupFullMerit(meritIndex, firstReadableSource.id, firstReadableSource.id)
+        : cbetaFallbackMeritState?.canonId === firstReadableSource.id
+        ? cbetaFallbackMeritState.profile
+        : null;
       if (canonProfile?.hasMerits) {
         const canonMatches = findMeritMatchesInParagraphs(
           meritOrigSource.paragraphs,
@@ -499,14 +572,15 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
         if (canonMatches.sentences.length > 0) return canonMatches;
       }
     }
-    return direct;
+    return directMeritMatches;
   }, [
     meritOrigSource,
-    meritProfile,
-    activeMeritSourceId,
+    meritProfile?.hasMerits,
+    directMeritMatches,
     activeMeritSourceLang,
     firstReadableSource,
     meritIndex,
+    cbetaFallbackMeritState,
   ]);
 
   const aggregatedMeritSentences = aggregatedMeritMatches?.sentences ?? [];
