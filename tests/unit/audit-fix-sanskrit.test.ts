@@ -262,6 +262,9 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(CONS_MATRIX['s'].m[7]).toBe('扫');
       expect(CONS_MATRIX['s'].t[7]).toBe('扫');
       expect(CONS_MATRIX['s'].m.join('') + CONS_MATRIX['s'].t.join('')).not.toContain('骚');
+      expect(CONS_MATRIX['v'].m[5]).toBe('韦');
+      expect(CONS_MATRIX['v'].t[5]).toBe('吠');
+      expect(CONS_MATRIX['v'].m.join('') + CONS_MATRIX['v'].t.join('')).not.toContain('歪');
 
       expect(mapSyllableToChinesePhonetics('ño').classicalZh).not.toContain('尿');
       expect(mapSyllableToChinesePhonetics('cṛ').classicalZh).not.toBe('室哩');
@@ -273,9 +276,17 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
         '扫₍姆₎耶 扫₍姆₎耶'
       );
       expect(generateVerseChinesePhonetics('sauḥ', false).modernPhoneticZh).toBe('扫₍忽₎');
+      expect(mapSyllableToChinesePhonetics('vai')).toEqual({ classicalZh: '吠', modernZh: '韦' });
+      expect(generateVerseChinesePhonetics('viśālā ca śāntā vai', false).modernPhoneticZh).toBe(
+        '维沙啦 佳 善达 韦'
+      );
+      expect(generateVerseChinesePhonetics('vairocanā', false).modernPhoneticZh).toBe('韦洛佳拿');
+      expect(generateVerseChinesePhonetics('vaiḍūrya', false).modernPhoneticZh).toBe('韦杜₍哩₎呀');
+      expect(generateVerseChinesePhonetics('devaiḥ', false).modernPhoneticZh).toBe('叠韦₍希₎');
 
       const backendEngineSrc = fs.readFileSync(path.join(ROOT, 'backend/sanskrit_tts_engine.py'), 'utf8');
       expect(backendEngineSrc).not.toContain('"骚"');
+      expect(backendEngineSrc).not.toContain('"歪"');
 
       // Tang homorganic codas by place of articulation (never labial 没 for dental d, never double/triple 怛)
       expect(generateVerseChinesePhonetics('siddha', false).classicalTranslitZh).toBe('悉讷驮');
@@ -434,6 +445,7 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(rootHtml.includes('\u1009')).toBe(false);
       expect(rootHtml).not.toContain("'尿'");
       expect(rootHtml).not.toContain("'骚'");
+      expect(rootHtml).not.toContain("'歪'");
       expect(rootHtml).toMatch(/id="sharePosterPreviewImg"[^>]*src="data:image\/gif;base64,/);
 
       const scriptMatch = rootHtml.match(/<script>([\s\S]*?)<\/script>/);

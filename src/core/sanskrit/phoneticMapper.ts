@@ -15,7 +15,7 @@
  *    - Parasavarṇa (Anusvāra ṃ place-of-articulation assimilation: [ŋ] velar, [ɲ/ɳ/n̪] coronal, [m/m̃] labial/final)
  *    - Single-Character Mandarin Nasal Rhyme Synthesis (man -> 曼, cin -> 津, śān -> 善, kaṇ -> 干, khūṃ -> 空)
  *    - Full Śikṣā Vowel-Colored Visarga ḥ (-aḥ/-āḥ/-oḥ -> ₍赫₎, -iḥ/-īḥ/-aiḥ -> ₍希₎, -eḥ -> ₍嘿₎, -uḥ/-ūḥ/-auḥ -> ₍忽₎)
- *    - Pre-Palatal Repha Svarabhakti (-r before y- -> ₍哩₎: ār-yā -> 阿₍哩₎呀, vai-ḍūr-ya -> 歪杜₍哩₎呀)
+ *    - Pre-Palatal Repha Svarabhakti (-r before y- -> ₍哩₎: ār-yā -> 阿₍哩₎呀, vai-ḍūr-ya -> 韦杜₍哩₎呀)
  *    - Dual-Mode Onset Cluster Prefixes (palatal glide before -y vs minimal schwa before -r/-l/-v/stops)
  * 4. Sanskrit Samāsa Compound Stem Hyphenator for long polysyllabic compounds.
  * 5. 100% Unified Single-Source-of-Truth between Verse-Level "梵音拼读参考" and Syllable-Level "逐音节三体对照跟读卡".
@@ -333,7 +333,7 @@ const CV_MODERN_MATRIX: Record<string, EightRow> = {
   y:  ['呀', '伊', '尤', '₍伊₎日', '耶', '崖', '优', '妖'],
   r:  ['啦', '里', '鲁', '日',     '雷', '来', '洛', '劳'],
   l:  ['啦', '利', '卢', '₍勒₎日', '雷', '赖', '洛', '牢'],
-  v:  ['瓦', '维', '武', '₍维₎日', '威', '歪', '沃', '沃'],
+  v:  ['瓦', '维', '武', '₍维₎日', '威', '韦', '沃', '沃'],
   ś:  ['沙', '希', '舒', '₍希₎日', '谢', '晒', '硕', '烧'],
   ṣ:  ['沙', '师', '舒', '₍师₎日', '奢', '筛', '硕', '稍'],
   s:  ['萨', '悉', '苏', '₍斯₎日', '塞', '赛', '索', '扫'],
