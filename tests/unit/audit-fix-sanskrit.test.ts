@@ -262,7 +262,7 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(CONS_MATRIX['s'].m[7]).toBe('扫');
       expect(CONS_MATRIX['s'].t[7]).toBe('扫');
       expect(CONS_MATRIX['s'].m.join('') + CONS_MATRIX['s'].t.join('')).not.toContain('骚');
-      expect(CONS_MATRIX['v'].m[5]).toBe('韦');
+      expect(CONS_MATRIX['v'].m[5]).toBe('外');
       expect(CONS_MATRIX['v'].t[5]).toBe('吠');
       expect(CONS_MATRIX['v'].m.join('') + CONS_MATRIX['v'].t.join('')).not.toContain('歪');
 
@@ -276,19 +276,19 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
         '扫₍姆₎耶 扫₍姆₎耶'
       );
       expect(generateVerseChinesePhonetics('sauḥ', false).modernPhoneticZh).toBe('扫₍忽₎');
-      expect(mapSyllableToChinesePhonetics('vai')).toEqual({ classicalZh: '吠', modernZh: '韦' });
+      expect(mapSyllableToChinesePhonetics('vai')).toEqual({ classicalZh: '吠', modernZh: '外' });
       expect(generateVerseChinesePhonetics('viśālā ca śāntā vai', false).modernPhoneticZh).toBe(
-        '维沙啦 佳 善达 韦'
+        '维沙啦 佳 善达 外'
       );
-      expect(generateVerseChinesePhonetics('vairocanā', false).modernPhoneticZh).toBe('韦洛佳拿');
-      expect(generateVerseChinesePhonetics('vaiḍūrya', false).modernPhoneticZh).toBe('韦杜₍哩₎呀');
-      expect(generateVerseChinesePhonetics('devaiḥ', false).modernPhoneticZh).toBe('叠韦₍希₎');
-      expect(mapSyllableToChinesePhonetics('ṣaṃ').modernZh).toBe('尚');
-      expect(mapSyllableToChinesePhonetics('ṣāṃ').modernZh).toBe('尚');
+      expect(generateVerseChinesePhonetics('vairocanā', false).modernPhoneticZh).toBe('外洛佳拿');
+      expect(generateVerseChinesePhonetics('vaiḍūrya', false).modernPhoneticZh).toBe('外杜₍哩₎呀');
+      expect(generateVerseChinesePhonetics('devaiḥ', false).modernPhoneticZh).toBe('叠外₍希₎');
+      expect(mapSyllableToChinesePhonetics('ṣaṃ').modernZh).toBe('商');
+      expect(mapSyllableToChinesePhonetics('ṣāṃ').modernZh).toBe('商');
       expect(generateVerseChinesePhonetics('teṣāṃ sarveṣāṃ', false).modernPhoneticZh).toBe(
-        '叠尚 萨₍尔₎威尚'
+        '叠商 萨₍尔₎威商'
       );
-      expect(generateVerseChinesePhonetics('uṣṇīṣaṃ', false).modernPhoneticZh).toBe('乌₍师₎尼尚');
+      expect(generateVerseChinesePhonetics('uṣṇīṣaṃ', false).modernPhoneticZh).toBe('乌₍师₎尼商');
       expect(generateVerseChinesePhonetics('teṣāṃ sarveṣāṃ uṣṇīṣaṃ', false).modernPhoneticZh).not.toContain('伤');
 
       const backendEngineSrc = fs.readFileSync(path.join(ROOT, 'backend/sanskrit_tts_engine.py'), 'utf8');

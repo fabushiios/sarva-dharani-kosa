@@ -76,7 +76,7 @@ function makeSyntheticEntry(verseCount: number, longSingleVerse = false): Dharan
     {
       iast: 'namaḥ sarva-buddha-bodhisattvebhyaḥ bhaiṣajyaguru-vaiḍūrya-prabharājāya tathāgatāyārhate samyaksaṃbuddhāya',
       classical: '南无萨嚩勃陀冒地萨埵毗药鞞杀社窭噜薜琉璃钵喇婆喝啰阇也怛他揭多也阿啰喝帝三藐三勃陀也',
-      modern: '拿嘛₍赫₎ 萨₍尔₎哇 布达 博地萨₍特₎维₍比₎呀₍赫₎ 拜沙₍吉₎呀古鲁 韦度₍尔₎呀 ₍普₎啦巴啦加呀',
+      modern: '拿嘛₍赫₎ 萨₍尔₎哇 布达 博地萨₍特₎维₍比₎呀₍赫₎ 拜沙₍吉₎呀古鲁 外度₍尔₎呀 ₍普₎啦巴啦加呀',
       meaningZh: '礼敬一切诸佛菩萨暨药师琉璃光如来应供正等觉。',
       meaningEn: 'Homage to all Buddhas, Bodhisattvas, and the Medicine Master Tathāgata.',
     },

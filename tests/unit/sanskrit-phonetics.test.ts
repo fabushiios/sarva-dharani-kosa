@@ -153,7 +153,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
   it('handles external yaṇ-sandhi (-Cy/-Cv), attached avagraha, and vowelless clitics cleanly', () => {
     expect(generateVerseChinesePhonetics('ity evaṃ', false).modernPhoneticZh).toBe('伊₍帝₎ 诶旺');
     expect(generateVerseChinesePhonetics('koṭy-uṣṇīṣaṃ', false).modernPhoneticZh).toBe(
-      '果₍蒂₎-乌₍师₎尼尚'
+      '果₍蒂₎-乌₍师₎尼商'
     );
     expect(generateVerseChinesePhonetics('śastrāgny-udaka', false).modernPhoneticZh).toBe(
       '沙₍斯特₎啦₍格尼₎-乌达嘎'
@@ -462,7 +462,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     expect(
       generateVerseChinesePhonetics('namaḥ śāntiḥ devaiḥ hareḥ āyuḥ gauḥ hoḥ', false)
         .modernPhoneticZh
-    ).toBe('拿玛₍赫₎ 善帝₍希₎ 叠韦₍希₎ 哈雷₍嘿₎ 阿尤₍忽₎ 高₍忽₎ 霍₍豁₎');
+    ).toBe('拿玛₍赫₎ 善帝₍希₎ 叠外₍希₎ 哈雷₍嘿₎ 阿尤₍忽₎ 高₍忽₎ 霍₍豁₎');
 
     // 4. Unaspirated vs aspirated stops, kho vs khau, monophonic chan, and sibilant śuṃ/ṣuṃ
     expect(mapSyllableToChinesePhonetics('pe').modernZh).toBe('贝');
@@ -483,9 +483,9 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
     expect(generateVerseChinesePhonetics('mahāsau vyavadhana', false).modernPhoneticZh).toBe(
       '玛哈扫 ₍维₎呀瓦达拿'
     );
-    expect(mapSyllableToChinesePhonetics('vai')).toEqual({ classicalZh: '吠', modernZh: '韦' });
+    expect(mapSyllableToChinesePhonetics('vai')).toEqual({ classicalZh: '吠', modernZh: '外' });
     expect(generateVerseChinesePhonetics('viśālā ca śāntā vai | vairocanā | vaiḍūrya', false).modernPhoneticZh).toBe(
-      '维沙啦 佳 善达 韦 | 韦洛佳拿 | 韦杜₍哩₎呀'
+      '维沙啦 佳 善达 外 | 外洛佳拿 | 外杜₍哩₎呀'
     );
 
     // 5. Subscript-transparent search normalization (no NFKC '(' / ')' decomposition)
