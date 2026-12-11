@@ -283,6 +283,13 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(generateVerseChinesePhonetics('vairocanā', false).modernPhoneticZh).toBe('韦洛佳拿');
       expect(generateVerseChinesePhonetics('vaiḍūrya', false).modernPhoneticZh).toBe('韦杜₍哩₎呀');
       expect(generateVerseChinesePhonetics('devaiḥ', false).modernPhoneticZh).toBe('叠韦₍希₎');
+      expect(mapSyllableToChinesePhonetics('ṣaṃ').modernZh).toBe('尚');
+      expect(mapSyllableToChinesePhonetics('ṣāṃ').modernZh).toBe('尚');
+      expect(generateVerseChinesePhonetics('teṣāṃ sarveṣāṃ', false).modernPhoneticZh).toBe(
+        '叠尚 萨₍尔₎威尚'
+      );
+      expect(generateVerseChinesePhonetics('uṣṇīṣaṃ', false).modernPhoneticZh).toBe('乌₍师₎尼尚');
+      expect(generateVerseChinesePhonetics('teṣāṃ sarveṣāṃ uṣṇīṣaṃ', false).modernPhoneticZh).not.toContain('伤');
 
       const backendEngineSrc = fs.readFileSync(path.join(ROOT, 'backend/sanskrit_tts_engine.py'), 'utf8');
       expect(backendEngineSrc).not.toContain('"骚"');

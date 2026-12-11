@@ -153,7 +153,7 @@ describe('Śikṣā Sanskrit Phonological Engine (src/core/sanskrit/*)', () => {
   it('handles external yaṇ-sandhi (-Cy/-Cv), attached avagraha, and vowelless clitics cleanly', () => {
     expect(generateVerseChinesePhonetics('ity evaṃ', false).modernPhoneticZh).toBe('伊₍帝₎ 诶旺');
     expect(generateVerseChinesePhonetics('koṭy-uṣṇīṣaṃ', false).modernPhoneticZh).toBe(
-      '果₍蒂₎-乌₍师₎尼伤'
+      '果₍蒂₎-乌₍师₎尼尚'
     );
     expect(generateVerseChinesePhonetics('śastrāgny-udaka', false).modernPhoneticZh).toBe(
       '沙₍斯特₎啦₍格尼₎-乌达嘎'
