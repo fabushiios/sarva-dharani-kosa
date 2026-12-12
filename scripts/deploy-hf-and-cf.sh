@@ -621,6 +621,9 @@ npx tsx scripts/build_cloud_corpus_shards.ts
 if [ -f "scripts/build_merits_shards.ts" ]; then
   npx tsx scripts/build_merits_shards.ts
 fi
+if [ -f "scripts/build_seo_geo_assets.ts" ]; then
+  npx tsx scripts/build_seo_geo_assets.ts
+fi
 
 python3 - "${MODEL_ID}" <<'EOF'
 import os, sys

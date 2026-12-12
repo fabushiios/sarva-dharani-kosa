@@ -1073,7 +1073,7 @@ export default defineConfig({
           }
         }
 
-        // 3. Emit Cloudflare Pages _headers with aggressive immutable edge caching + SWR manifests
+        // 3. Emit Cloudflare Pages _headers with aggressive immutable edge caching + SWR manifests + SEO/GEO discovery
         if (fs.existsSync(distDir)) {
           const headersContent = [
             '/*',
@@ -1081,8 +1081,10 @@ export default defineConfig({
             '  Referrer-Policy: strict-origin-when-cross-origin',
             '/',
             '  Cache-Control: public, max-age=0, must-revalidate',
+            '  Link: <https://sarvakosa.com/llms.txt>; rel="alternate"; type="text/markdown", <https://sarvakosa.com/sitemap.xml>; rel="sitemap"; type="application/xml"',
             '/index.html',
             '  Cache-Control: public, max-age=0, must-revalidate',
+            '  Link: <https://sarvakosa.com/llms.txt>; rel="alternate"; type="text/markdown", <https://sarvakosa.com/sitemap.xml>; rel="sitemap"; type="application/xml"',
             '/sw.js',
             '  ! Cache-Control',
             '  Cache-Control: public, max-age=0, must-revalidate',
@@ -1124,6 +1126,41 @@ export default defineConfig({
             '/data/*',
             '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
             '  Access-Control-Allow-Origin: *',
+            '/seo/*',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '/sitemap.xml',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '/sitemap-*.xml',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '/robots.txt',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '/feed.xml',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '/llms.txt',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/llms-full.txt',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/.well-known/*',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/openapi.json',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/*.md',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  Access-Control-Allow-Origin: *',
+            '/manifest.webmanifest',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+            '/og-image.svg',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+            '/og-image.png',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+            '/apple-touch-icon.png',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+            '/icon-*.png',
+            '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
             '',
           ].join('\n');
           fs.writeFileSync(path.join(distDir, '_headers'), headersContent, 'utf8');

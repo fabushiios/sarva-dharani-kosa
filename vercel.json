@@ -4,7 +4,7 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!api/|audio/|assets/|corpus/|data/|fonts/|hf-cdn/|ort-cdn/|qa-api/|source-proxy/|translations/|canon/|favicon\\.svg|sanskrit_phonetic_engine\\.html).*)",
+      "source": "/((?!api/|audio/|assets/|corpus/|data/|fonts/|hf-cdn/|ort-cdn/|qa-api/|source-proxy/|translations/|canon/|seo/|\\.well-known/|favicon\\.svg|sanskrit_phonetic_engine\\.html|robots\\.txt|sitemap[^/]*\\.xml|llms[^/]*\\.txt|openapi\\.json|feed\\.xml|manifest\\.webmanifest|og-image\\.(?:svg|png)|apple-touch-icon\\.png|icon-(?:192|512)\\.png|a8c4e7f19b2d406581c3a5e9d7f2b406\\.txt|[^/]+\\.md).*)",
       "destination": "/index.html"
     }
   ]

@@ -1,0 +1,141 @@
+# 梵汉英藏佛学大辞典 · Pan-Buddhist Multilingual Sanskrit Glossary
+
+> Canonical HTML: https://sarvakosa.com/glossary | 41,286 unique terms (37,062 Sanskrit stems + 1,023 quadrilingual entries + 12 Bīja seed syllables).
+
+## 12 Sacred Bīja Seed Syllables
+
+- [`oṃ` 𑖌𑖽 ॐ (唵/嗡)](https://sarvakosa.com/glossary/om.md): 毘盧遮那佛・三身諸佛總持 (Mahāvairocana & All Buddhas)
+- [`āḥ` 𑖁𑖾 आः (噁（阿引・入涅槃點）/阿～哈)](https://sarvakosa.com/glossary/ah.md): 大日如來・無量光如來語金剛 (Mahāvairocana / Amitābha Vāgvajra)
+- [`hūṃ` 𑖮𑖳𑖽 हूं (吽/轟)](https://sarvakosa.com/glossary/hum.md): 阿閦如來・金剛手菩薩・五大明王 (Akṣobhya / Vajrapāṇi / Krodha-Vidyārājas)
+- [`hrīḥ` 𑖮𑖿𑖨𑖱𑖾 ह्रीः (紇哩（入涅槃點）/赫里希)](https://sarvakosa.com/glossary/hrih.md): 阿彌陀佛・千手觀音・如意輪觀音 (Amitābha & Avalokiteśvara)
+- [`bhrūṃ` 𑖥𑖿𑖨𑖳𑖽 भ्रूं (勃籠/布魯姆)](https://sarvakosa.com/glossary/bhrum.md): 一字金輪佛頂・佛頂尊勝佛母 (Ekākṣara-Uṣṇīṣacakra & Uṣṇīṣavijayā)
+- [`dhīḥ` 𑖠𑖱𑖾 धीः (諦（入涅槃點）/迪希)](https://sarvakosa.com/glossary/dhih.md): 大智文殊師利菩薩 (Mañjuśrī Jñānasattva)
+- [`śrīṃ` 𑖫𑖿𑖨𑖱𑖽 श्रीं (室哩寅（帶空點）/什里姆)](https://sarvakosa.com/glossary/srim.md): 大吉祥天女・寶生如來眷屬 (Śrī-Mahādevī / Mahālakṣmī)
+- [`krīṃ` 𑖎𑖿𑖨𑖱𑖽 क्रीं (訖哩寅（帶空點）/克里姆)](https://sarvakosa.com/glossary/krim.md): 印度性力密續・時母根本種子（對勘參考，Śākta Kālī-bīja；非佛典大黑天種子）
+- [`aiṃ` 𑖋𑖽 ऐं (藹寅（帶空點）/愛姆)](https://sarvakosa.com/glossary/aim.md): 妙音天女・辯才天女語種子 (Sarasvatī Vāgbhava-bīja)
+- [`klīṃ` 𑖎𑖿𑖩𑖱𑖽 क्लीं (訖陵（帶空點）/克林姆)](https://sarvakosa.com/glossary/klim.md): 印度密續敬愛鉤召種子（對勘參考，Hindu Kāma-bīja；非愛染明王／作明佛母種子）
+- [`phaṭ` 𑖣𑖘𑖿 फट् (發吒/帕特)](https://sarvakosa.com/glossary/phat.md): 大威德明王・穢跡金剛・大白傘蓋 (Yamāntaka / Ucchuṣma / Sitātapatrā)
+- [`svāhā` 𑖭𑖿𑖪𑖯𑖮𑖯 स्वाहा (娑嚩訶/斯哇～哈～)](https://sarvakosa.com/glossary/svaha.md): 一切諸佛菩薩息災增益圓滿結印 (Universal Peaceful & Accomplishing Terminus)
+
+## Featured Buddhist Terminology (Top 120)
+
+- [`dhīḥ` धीः](https://sarvakosa.com/glossary/dhih.md): 諦（入涅槃點）（现代音：迪希）· 大智文殊師利菩薩 (Mañjuśrī Jñānasattva) — Sacred Bīja Seed Syllable dhīḥ — Prajñā / Vajra-tīkṣṇa (金剛利般若部)
+- [`hrīḥ` ह्रीः](https://sarvakosa.com/glossary/hrih.md): 紇哩（入涅槃點）（现代音：赫里希）· 阿彌陀佛・千手觀音・如意輪觀音 (Amitābha & Avalokiteśvara) — Sacred Bīja Seed Syllable hrīḥ — Padma-kula (蓮花部)
+- [`hūṃ` हूं](https://sarvakosa.com/glossary/hum.md): 吽（现代音：轟）· 阿閦如來・金剛手菩薩・五大明王 (Akṣobhya / Vajrapāṇi / Krodha-Vidyārājas) — Sacred Bīja Seed Syllable hūṃ — Vajra-kula (金剛部)
+- [`svāhā` स्वाहा](https://sarvakosa.com/glossary/svaha.md): 娑嚩訶（现代音：斯哇～哈～）· 一切諸佛菩薩息災增益圓滿結印 (Universal Peaceful & Accomplishing Terminus) — Sacred Bīja Seed Syllable svāhā — Sarva-kula (普門總攝圓滿成就)
+- [`oṃ` ॐ](https://sarvakosa.com/glossary/om.md): 唵（现代音：嗡）· 毘盧遮那佛・三身諸佛總持 (Mahāvairocana & All Buddhas) — Sacred Bīja Seed Syllable oṃ — Tathāgata-kula (佛部總攝五部)
+- [`aiṃ` ऐं](https://sarvakosa.com/glossary/aim.md): 藹寅（帶空點）（现代音：愛姆）· 妙音天女・辯才天女語種子 (Sarasvatī Vāgbhava-bīja) — Sacred Bīja Seed Syllable aiṃ — Vāg-vajra (語金剛・大辯才部)
+- [`bhrūṃ` भ्रूं](https://sarvakosa.com/glossary/bhrum.md): 勃籠（现代音：布魯姆）· 一字金輪佛頂・佛頂尊勝佛母 (Ekākṣara-Uṣṇīṣacakra & Uṣṇīṣavijayā) — Sacred Bīja Seed Syllable bhrūṃ — Uṣṇīṣa-Cakravartin (佛頂輪王部)
+- [`klīṃ` क्लीं](https://sarvakosa.com/glossary/klim.md): 訖陵（帶空點）（现代音：克林姆）· 印度密續敬愛鉤召種子（對勘參考，Hindu Kāma-bīja；非愛染明王／作明佛母種子） — Sacred Bīja Seed Syllable klīṃ — Comparative Hindu Tantra (印度密續種子字對勘・牛津 OCHS)
+- [`krīṃ` क्रीं](https://sarvakosa.com/glossary/krim.md): 訖哩寅（帶空點）（现代音：克里姆）· 印度性力密續・時母根本種子（對勘參考，Śākta Kālī-bīja；非佛典大黑天種子） — Sacred Bīja Seed Syllable krīṃ — Comparative Śākta Tantra (印度密續種子字對勘・牛津 OCHS)
+- [`phaṭ` फट्](https://sarvakosa.com/glossary/phat.md): 發吒（现代音：帕特）· 大威德明王・穢跡金剛・大白傘蓋 (Yamāntaka / Ucchuṣma / Sitātapatrā) — Sacred Bīja Seed Syllable phaṭ — Vidyārāja-Astra (明王破障金剛仗印)
+- [`śrīṃ` श्रीं](https://sarvakosa.com/glossary/srim.md): 室哩寅（帶空點）（现代音：什里姆）· 大吉祥天女・寶生如來眷屬 (Śrī-Mahādevī / Mahālakṣmī) — Sacred Bīja Seed Syllable śrīṃ — Ratna-kula (寶部・增益部)
+- [`āḥ` आः](https://sarvakosa.com/glossary/ah.md): 噁（阿引・入涅槃點）（现代音：阿～哈）· 大日如來・無量光如來語金剛 (Mahāvairocana / Amitābha Vāgvajra) — Sacred Bīja Seed Syllable āḥ — Tathāgata / Padma-kula (佛部・蓮花部語密)
+- [`bodhisattva` बोधिसत्त्व](https://sarvakosa.com/glossary/bodhisattva.md): 菩提萨埵（菩萨、觉有情） — Bodhisattva, Awakening Being
+- [`dhāraṇī` धारणी](https://sarvakosa.com/glossary/dharani.md): 陀罗尼、总持（总一切法、持无量义） — Dhāraṇī, total retention, protective spell
+- [`mudrā` मुद्रा](https://sarvakosa.com/glossary/mudra.md): 手印、法印、契印 — Mudrā, sacred seal, gesture
+- [`prajñā` प्रज्ञा](https://sarvakosa.com/glossary/prajna.md): 般若、超越妙慧 — Prajñā, transcendent wisdom
+- [`pratītyasamutpāda` प्रतीत्यसमुत्पाद](https://sarvakosa.com/glossary/pratityasamutpada.md): 缘起 — dependent origination; conditioned origination
+- [`saṅgha` सङ्घ](https://sarvakosa.com/glossary/sangha.md): 圣僧伽、和合众 — Saṃgha, noble assembly
+- [`stūpa` स्तूप](https://sarvakosa.com/glossary/stupa.md): 塔 / 窣覩波 — relic-mound, tope; turret or pinnacle
+- [`tathāgata` तथागत](https://sarvakosa.com/glossary/tathagata.md): 如来（乘如实道来成正觉） — Tathāgata, Thus-Come One
+- [`vairocanā` वैरोचना](https://sarvakosa.com/glossary/vairocana.md): 毗卢遮那（大日遍照佛母） — Vairocanā (Illuminator Goddess)
+- [`vajra` वज्र](https://sarvakosa.com/glossary/vajra.md): 金刚（坚固不坏、摧破一切障） — Vajra, indestructible diamond-thunderbolt
+- [`karma` कर्म](https://sarvakosa.com/glossary/karma.md): 业、羯磨、身语意造作 — karma, volitional action, deed, ritual act
+- [`nirvāṇa` निर्वाण](https://sarvakosa.com/glossary/nirvana.md): 涅槃、圆寂不生灭 — Nirvāṇa, ultimate peace/extinction of suffering
+- [`pāramitā` पारमिता](https://sarvakosa.com/glossary/paramita.md): 波罗蜜多（度彼岸、究竟圆满） — Pāramitā, perfection, gone to the beyond
+- [`samādhi` समाधि](https://sarvakosa.com/glossary/samadhi.md): 三摩地、正定等持 — Samādhi, meditative absorption
+- [`saṃsāra` संसार](https://sarvakosa.com/glossary/samsara.md): 生死轮回、流转三界 — saṃsāra, cycle of rebirth and transmigration
+- [`tārā` तारा](https://sarvakosa.com/glossary/tara.md): 圣救度佛母（度母） — Tārā, Savioress Goddess
+- [`buddha` बुद्ध](https://sarvakosa.com/glossary/buddha.md): 佛陀、觉者 — Buddha, the Awakened One
+- [`amitābha` अमिताभ](https://sarvakosa.com/glossary/amitabha.md): 阿弥陀佛（无量光如来） — Amitābha, Buddha of Infinite Light
+- [`avalokiteśvara` अवलोकितेश्वर](https://sarvakosa.com/glossary/avalokitesvara.md): 观自在菩萨（观世音） — Avalokiteśvara, Lord Who Looks Down in Compassion
+- [`bīja` बीज](https://sarvakosa.com/glossary/bija.md): 种子字、真言种子心印 — Bīja, seed syllable, germ
+- [`citta` चित्त](https://sarvakosa.com/glossary/citta.md): 心、菩提心、心识 — mind, heart, thought, bodhicitta
+- [`dāna` दान](https://sarvakosa.com/glossary/dana.md): 布施、法施檀那 — generosity, giving, gift
+- [`dharma` धर्म](https://sarvakosa.com/glossary/dharma.md): 正法、诸法实相 — Dharma, cosmic truth/teaching/phenomena
+- [`dhyāna` ध्यान](https://sarvakosa.com/glossary/dhyana.md): 禅那、静虑禅定 — meditative concentration (Dhyāna)
+- [`duḥkha` दुःख](https://sarvakosa.com/glossary/duhkha.md): 苦、一切逼恼苦厄 — suffering, pain, sorrow, distress
+- [`kāruṇa` कारुण](https://sarvakosa.com/glossary/karuna.md): 善顺、慈悲 — compassionate; compassion
+- [`maṇḍala` मण्डल](https://sarvakosa.com/glossary/mandala.md): 曼荼罗、坛城轮圆具足 — Maṇḍala, sacred cosmogram/circle
+- [`mañjuśrī` मञ्जुश्री](https://sarvakosa.com/glossary/manjusri.md): 文殊师利菩萨（妙吉祥） — Mañjuśrī, Gentle Glory Bodhisattva
+- [`mantrā` मन्त्रा](https://sarvakosa.com/glossary/mantra.md): 程式 — formula
+- [`siddhaṃ` सिद्धं](https://sarvakosa.com/glossary/siddham.md): 悉昙 — Siddham
+- [`śīla` शील](https://sarvakosa.com/glossary/sila.md): 尸罗、清净戒律 — moral discipline, pure conduct
+- [`skandha` स्कन्ध](https://sarvakosa.com/glossary/skandha.md): 蕴（五蕴聚） — aggregate (five skandhas)
+- [`śūnyatā` शून्यता](https://sarvakosa.com/glossary/sunyata.md): 空性、毕竟空寂 — emptiness, voidness of inherent existence
+- [`sūtra` सूत्र](https://sarvakosa.com/glossary/sutra.md): 契经 / 修多罗 — discourse; the (collection of) discourses
+- [`upāya` उपाय](https://sarvakosa.com/glossary/upaya.md): 善巧方便 — skillful means (Upāya)
+- [`vidyārāja` विद्याराज](https://sarvakosa.com/glossary/vidyaraja.md): 明王 — lord of spells; wisdom king
+- [`vijñāna` विज्ञान](https://sarvakosa.com/glossary/vijnana.md): 识（了别心识） — consciousness, discernment
+- [`acchaṭā` अच्छटा](https://sarvakosa.com/glossary/acchata.md): 弹指 — snapped the fingers
+- [`akaniṣṭha` अकनिष्ठ](https://sarvakosa.com/glossary/akanistha.md): 有顶天 — Akaniṣṭha
+- [`ānantarya` आनन्तर्य](https://sarvakosa.com/glossary/anantarya.md): 即时历次、境界 — actions that bring immediate retribution
+- [`āṭavaka` आटवक](https://sarvakosa.com/glossary/atavaka.md): 大元帅明王 — Āṭavaka
+- [`avīci` अवीचि](https://sarvakosa.com/glossary/avici.md): 阿鼻 / 无间 — Avīci
+- [`dharmacakṣus` धर्मचक्षुस्](https://sarvakosa.com/glossary/dharmacaksus.md): 法眼 — eye of the doctrine
+- [`hanumān` हनुमान्](https://sarvakosa.com/glossary/hanuman.md): 哈奴曼 — Hanuman
+- [`kuladuhitṛ` कुलदुहितृ](https://sarvakosa.com/glossary/kuladuhitr.md): 圣女 — daughter of good family
+- [`magadhā` मगधा](https://sarvakosa.com/glossary/magadha.md): 摩揭陀城 / 摩竭提 — Magadha
+- [`meghanāda` मेघनाद](https://sarvakosa.com/glossary/meghanada.md): 雷音 — Meghanāda
+- [`nairṛta` नैरृत](https://sarvakosa.com/glossary/nairrta.md): 童子、恶鬼 — Nairṛta
+- [`pañcābhijñā` पञ्चाभिज्ञा](https://sarvakosa.com/glossary/pancabhijna.md): 五旬 — five supercognitions
+- [`puṇyasaṃbhāra` पुण्यसंभार](https://sarvakosa.com/glossary/punyasambhara.md): 福德资粮 — equipment of merit
+- [`samikā` समिका](https://sarvakosa.com/glossary/samika.md): 遭遇、战斗 — samikā
+- [`saptaratna` सप्तरत्न](https://sarvakosa.com/glossary/saptaratna.md): 七宝 — seven precious materials
+- [`ṣaṭpāramitā` षट्पारमिता](https://sarvakosa.com/glossary/satparamita.md): 六度 — six perfections
+- [`śrīmati` श्रीमति](https://sarvakosa.com/glossary/srimati.md): 观照 — Śrīmati
+- [`srotaāpanna` स्रोतआपन्न](https://sarvakosa.com/glossary/srotaapanna.md): 须陀洹 — stream enterer
+- [`supūrṇa` सुपूर्ण](https://sarvakosa.com/glossary/supurna.md): 比较充分 — Supūrṇa
+- [`tiraka` तिरक](https://sarvakosa.com/glossary/tiraka.md): 点子 — Tiraka
+- [`tiryañc` तिर्यञ्च्](https://sarvakosa.com/glossary/tiryanc.md): 横截、歪斜 — animal realm
+- [`trikāya` त्रिकाय](https://sarvakosa.com/glossary/trikaya.md): 三身 — three bodies
+- [`upakleśa` उपक्लेश](https://sarvakosa.com/glossary/upaklesa.md): 近恼 / 随烦恼 — subsidiary affliction
+- [`upananda` उपनन्द](https://sarvakosa.com/glossary/upananda.md): 跋难陀 / 近喜 — Upananda
+- [`uraga` उरग](https://sarvakosa.com/glossary/uraga.md): 水兽 / 蛇 — uraga
+- [`vetālaḥ` वेतालः](https://sarvakosa.com/glossary/vetalah.md): 起尸; 毘陀羅 — vetāḍa źes bya ba mi śi ba’i ro’i naṅ du gdon źugs te gnod par byed pas na ro laṅs źes bya |
+- [`vikramaśīla` विक्रमशील](https://sarvakosa.com/glossary/vikramasila.md): 超戒寺 — Vikramaśīla
+- [`ābhicārikam` आभिचारिकम्](https://sarvakosa.com/glossary/abhicarikam.md): 降伏 — abhicāra źes bya ba gźan la gnod ciṅ phuṅ bar byed pa’i sṅags kyi miṅ ste (7)drag śul spyod pa źes bya |
+- [`adhiṣṭhāna` अधिष्ठान](https://sarvakosa.com/glossary/adhisthana.md): 加持、神力摄持 — spiritual blessing, empowerment, sustaining power
+- [`agni` अग्नि](https://sarvakosa.com/glossary/agni.md): 圣火、智火（火大） — fire, sacred flame (Agni)
+- [`ākāśagarbha` आकाशगर्भ](https://sarvakosa.com/glossary/akasagarbha.md): 虚空藏菩萨 — Ākāśagarbha, Womb of Space Bodhisattva
+- [`amoghavajra` अमोघवज्र](https://sarvakosa.com/glossary/amoghavajra.md): 不空 — Amoghavajra
+- [`anāgāmin` अनागामिन्](https://sarvakosa.com/glossary/anagamin.md): 阿那含（不还圣者） — Non-Returner (Anāgāmin)
+- [`anavatapta` अनवतप्त](https://sarvakosa.com/glossary/anavatapta.md): 天部 — the deities inhabiting Lake
+- [`apasmāra` अपस्मार](https://sarvakosa.com/glossary/apasmara.md): 阿波娑摩罗（癫痫失念鬼） — Apasmāra (epilepsy-causing spirit)
+- [`arhat` अर्हत्](https://sarvakosa.com/glossary/arhat.md): 应供、阿罗汉（破烦恼贼） — Arhat, Worthy One
+- [`bhūta` भूत](https://sarvakosa.com/glossary/bhuta.md): 部多鬼神、一切生类、真实 — spirit, living being, true/existent
+- [`brāhma` ब्राह्म](https://sarvakosa.com/glossary/brahma.md): 圣洁、心灵上 — pertaining to Brahman divine, holy, spiritual; or pert
+- [`caitya` चैत्य](https://sarvakosa.com/glossary/caitya.md): 塔 / 制多 — object of veneration; of the nature of an object of veneration
+- [`caturmahārāja` चतुर्महाराज](https://sarvakosa.com/glossary/caturmaharaja.md): 四大天王 — Four Deva Kings; Four Heavenly Kings
+- [`chāyā` छाया](https://sarvakosa.com/glossary/chaya.md): 影 — shadow; chaya
+- [`daka` दक](https://sarvakosa.com/glossary/daka.md): 浮肿、净水 — dropsy; water
+- [`ḍākinī` डाकिनी](https://sarvakosa.com/glossary/dakini.md): 荼吉尼（空行母） — Ḍākinī, sky-going wisdom/tantric female spirit
+- [`dharmakāya` धर्मकाय](https://sarvakosa.com/glossary/dharmakaya.md): 法身 — having a body that is, or is characterized by, the Doctrine
+- [`dharmaparyāya` धर्मपर्याय](https://sarvakosa.com/glossary/dharmaparyaya.md): 法门 — device, means of; the doctrine
+- [`dhātu` धातु](https://sarvakosa.com/glossary/dhatu.md): 界、法界、佛舍利界 — realm, element, sphere, relic-essence
+- [`dhṛtarāṣṭra` धृतराष्ट्र](https://sarvakosa.com/glossary/dhrtarastra.md): 守境土 / 謢国土 — Dhṛtarāṣṭra
+- [`droṇa` द्रोण](https://sarvakosa.com/glossary/drona.md): 斗斛 — valley
+- [`durgā` दुर्गा](https://sarvakosa.com/glossary/durga.md): 难近母 — Durga
+- [`ekajaṭī` एकजटी](https://sarvakosa.com/glossary/ekajati.md): 顶髻母 / 独髻母 — ekajaṭī
+- [`gaṇapati` गणपति](https://sarvakosa.com/glossary/ganapati.md): 大圣欢喜天（象头神伽那钵底） — Gaṇapati (Gaṇeśa, Lord of Hosts)
+- [`gāndharva` गान्धर्व](https://sarvakosa.com/glossary/gandharva.md): 歌手 — belonging or peculiar to the Gandharvas, or a marriage without any ceremony
+- [`gaṅgā` गङ्गा](https://sarvakosa.com/glossary/ganga.md): 恒迦河 — Ganges River
+- [`garuḍa` गरुड](https://sarvakosa.com/glossary/garuda.md): 迦楼罗（金翅鸟王） — Garuḍa, golden-winged bird king
+- [`gaurī` गौरी](https://sarvakosa.com/glossary/gauri.md): 娇吠哩 — Gauri
+- [`grāha` ग्राह](https://sarvakosa.com/glossary/graha.md): 曜执、星曜鬼神执障 — planet, seizing spirit/graha
+- [`haimavatā` हैमवता](https://sarvakosa.com/glossary/haimavata.md): 醯摩嚩多部 — Haimavatā
+- [`hārītī` हारीती](https://sarvakosa.com/glossary/hariti.md): 诃利帝母 — Hariti
+- [`homaḥ` होमः](https://sarvakosa.com/glossary/homah.md): 护摩 — homa źes (154b1)bya ba hu dāni źes bya ste sbyin źiṅ mchod pa la yaṅ bya | agnihotraṃ juhuyad ces kyaṅ ’byuṅ ste | lha’o cog la mchod sbyin bya ba’i sgo daṅ kha me yin pas na mer sreg pa’i miṅ du yaṅ ’dren te sbyin sreg ces bya |
+- [`hṛdaya` हृदय](https://sarvakosa.com/glossary/hrdaya.md): 心、心髓、根本心咒 — heart, core essence, heart-mantra
+- [`indra` इन्द्र](https://sarvakosa.com/glossary/indra.md): 因陀逻 / 天主 — Śakra king of the gods; O king of the gods!
+- [`īśāna` ईशान](https://sarvakosa.com/glossary/isana.md): 自在主 — owning, disposing of , able; ruler, sovereign
+- [`īti` ईति](https://sarvakosa.com/glossary/iti.md): 瘟疫 — plague, distress
+- [`jambhala` जम्भल](https://sarvakosa.com/glossary/jambhala.md): 瞻巴拉财神（宝藏神） — Jambhala, Wealth-Bestowing Deity
+- [`jambhanam` जम्भनम्](https://sarvakosa.com/glossary/jambhanam.md): 令愚 — jambhana źes bya ba sṅags kyis sems rmoṅs par byed pa’i miṅ ste rmugs byed ces bya |
+- [`jetavana` जेतवन](https://sarvakosa.com/glossary/jetavana.md): 祇树林 — the grove called Jeta
+- [`kākhorda` काखोर्द](https://sarvakosa.com/glossary/kakhorda.md): 压镇 — an evil demon; charms for procuring death
+- [`kalī` कली](https://sarvakosa.com/glossary/kali.md): 罪垢、魔掌 — sin, depravity; the power of evil
+- [`kalpaḥ` कल्पः](https://sarvakosa.com/glossary/kalpah.md): 劫 — kalpa źes byab sṅags kyi gźuṅ sṅar bśad pa las phyis cho ga rgyas par bśad pa’i miṅ ste cho ga źib mo źes bya |
+- [`karaṇḍa` करण्ड](https://sarvakosa.com/glossary/karanda.md): 函 — case
+- [`kārttikeya` कार्त्तिकेय](https://sarvakosa.com/glossary/karttikeya.md): 韦驮菩萨 — metron; of Skanda

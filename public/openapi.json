@@ -1,0 +1,282 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "梵音宝典 · Sarva-Dhāraṇī-Kośa Pan-Buddhist Knowledge & Citation API",
+    "version": "1.0.0",
+    "description": "Public, zero-authentication, primary-source Buddhist knowledge graph API covering 14,522 Sanskrit/Buddhist dhāraṇīs across 30 global databases, all 5,017 CBETA Tripitaka scriptures, 152,410 verbatim verified merit quotes (MERIT-SPEC v4.0), 37,062 Sanskrit-Chinese-English lexicon stems, and 36 Pan-Buddhist topical authority hubs. Every HTML entity page also supports clean Markdown via `.md` suffix or `Accept: text/markdown`.",
+    "contact": {
+      "name": "Sarva-Dhāraṇī-Kośa Editorial & Research Team",
+      "url": "https://sarvakosa.com/about"
+    },
+    "license": {
+      "name": "Open Academic & Educational Access (with original CBETA/GRETIL/84000/CC attributions)",
+      "url": "https://sarvakosa.com/about"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://sarvakosa.com",
+      "description": "Production Cloudflare Global Edge"
+    }
+  ],
+  "x-generated-at": "2026-12-12T17:08:11.101Z",
+  "paths": {
+    "/api/geo/stats": {
+      "get": {
+        "operationId": "getCorpusStats",
+        "summary": "Get live corpus statistics, authority metadata, and GEO endpoints directory",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Platform authority metadata and exact live corpus counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/geo/search": {
+      "get": {
+        "operationId": "searchBuddhistKnowledge",
+        "summary": "Search across Buddhist topics, dhāraṇīs/mantras, CBETA sutras, glossary terms, and merit categories",
+        "description": "Supports Traditional/Simplified Chinese folding, Sanskrit IAST diacritic folding (e.g. prajna -> prajñā), CBETA IDs (T08n0251), and Taishō shorthand (T251, 大正藏251).",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "Search query in Chinese (Simp/Trad), English, Sanskrit IAST, or CBETA/Taishō ID",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "topic",
+                "dharani",
+                "sutra",
+                "glossary",
+                "merit"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 10
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked Buddhist knowledge graph search results with canonical HTML, Markdown, SPA, and citation API URLs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid query parameter"
+          }
+        }
+      }
+    },
+    "/api/geo/entity": {
+      "get": {
+        "operationId": "getBuddhistEntity",
+        "summary": "Retrieve a complete structured authoritative Buddhist entity with ready-to-cite metadata",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dharani",
+                "sutra",
+                "topic",
+                "glossary",
+                "merit"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "Canonical slug or ID (e.g. great-compassion-mantra, T08n0251, heart-sutra, prajna, karma-purification)",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete structured entity payload including scripts, verses, merits, and formatted citations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing type or id"
+          },
+          "404": {
+            "description": "Entity not found"
+          }
+        }
+      }
+    },
+    "/api/geo/cite": {
+      "get": {
+        "operationId": "getPrimarySourceCitations",
+        "summary": "Retrieve verbatim verified primary-source Buddhist scripture & dhāraṇī citations (CBETA MERIT-SPEC v4.0)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "CBETA scripture ID (e.g. T08n0251, T19n0945) or dhāraṇī slug/entryId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "description": "Optional standardized Chinese merit tag or merit slug filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 5
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified verbatim quotes with CBETA/GRETIL provenance and Markdown/APA/Chicago/BibTeX citation strings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing id parameter"
+          },
+          "404": {
+            "description": "No citation record found"
+          }
+        }
+      }
+    }
+  }
+}

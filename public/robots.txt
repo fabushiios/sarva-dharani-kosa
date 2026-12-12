@@ -1,4 +1,202 @@
+# 梵音宝典 · Sarva-Dhāraṇī-Kośa (https://sarvakosa.com)
+# Open Pan-Buddhist Sanskrit Dhāraṇī, CBETA Canon & Scholarly Citation Knowledge Graph
+#
+# LLMs Directory:        https://sarvakosa.com/llms.txt
+# LLMs Full Compendium:  https://sarvakosa.com/llms-full.txt
+# AI Knowledge Manifest: https://sarvakosa.com/.well-known/ai-knowledge.json
+# OpenAPI 3.1.0 Spec:    https://sarvakosa.com/openapi.json
+# Atom Updates Feed:     https://sarvakosa.com/feed.xml
+
 User-agent: *
 Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Googlebot-Image
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Baiduspider
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: YandexBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Applebot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: NaverBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: SeznamBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Sogou web spider
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: 360Spider
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: GoogleOther
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: DeepSeekBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Bytespider
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Meta-ExternalAgent
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Meta-ExternalFetcher
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: Amazonbot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: YouBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: cohere-ai
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: MistralAI-User
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
+
+User-agent: GrokBot
+Allow: /
+Disallow: /source-proxy/
+Disallow: /ort-cdn/
+Disallow: /qa-api/
 
 Sitemap: https://sarvakosa.com/sitemap.xml

@@ -1,21 +1,38 @@
 /**
  * public/sw.js
  *
- * Lightweight Service Worker (v8) for Sarva-Dhāraṇī-Kośa:
+ * Lightweight Service Worker (v9) for Sarva-Dhāraṇī-Kośa:
  * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/ort-cdn/*`, `/api/syllable/*`, `/api/tts/cache/*`
  *   (audio entries capped at 250 to protect mobile quota).
- * - Stale-While-Revalidate: navigation HTML (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
+ * - Stale-While-Revalidate: root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
  *   `/corpus/*.gz|.json` (including `/corpus/catalog-index-v1.json.gz` and `/corpus/merits-buckets/*`).
- * - Strict guardrails: bypasses non-GET, Range, cross-origin, `/sw.js`, `/robots.txt`, `/sitemap.xml`,
- *   `?keepalive=`, `/qa-api/*`, `/source-proxy/*`, `/hf-cdn/*`, `/translations/*`, `/canon/*`, and other
- *   `/api/*`; never caches HTML responses on data/asset routes; never touches app-managed
+ * - Strict guardrails: bypasses non-GET, Range, cross-origin, `/sw.js`, `/robots.txt`, `/sitemap*.xml`,
+ *   `/llms*.txt`, `/.well-known/*`, `/openapi.json`, `/feed.xml`, `/manifest.webmanifest`, `/seo/*`,
+ *   `/api/geo/*`, `*.md`, IndexNow key, all Edge-SSR routes (`/dharani`, `/sutra`, `/topic`, `/glossary`,
+ *   `/merits`, `/canon`, `/databases`, `/ai`, `/phonetics`, `/faq`, `/about`), `?keepalive=`,
+ *   `/qa-api/*`, `/source-proxy/*`, `/hf-cdn/*`, `/translations/*`, `/canon/*`, and other `/api/*`;
+ *   never caches HTML responses on data/asset routes; never touches app-managed
  *   `sarva-dharani-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v8';
+const SW_VERSION = 'v9';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;
+
+const SSR_BYPASS_PREFIXES = [
+  '/dharani',
+  '/sutra',
+  '/topic',
+  '/glossary',
+  '/merits',
+  '/canon',
+  '/databases',
+  '/ai',
+  '/phonetics',
+  '/faq',
+  '/about',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -68,7 +85,33 @@ function isSwrDataPath(pathname) {
 function isBypassedPath(url) {
   const p = url.pathname;
   if (url.searchParams.has('keepalive')) return true;
-  if (p === '/sw.js' || p === '/robots.txt' || p === '/sitemap.xml') return true;
+  if (
+    p === '/sw.js' ||
+    p === '/robots.txt' ||
+    p === '/sitemap.xml' ||
+    p === '/llms.txt' ||
+    p === '/llms-full.txt' ||
+    p === '/openapi.json' ||
+    p === '/feed.xml' ||
+    p === '/rss.xml' ||
+    p === '/manifest.webmanifest' ||
+    p === '/a8c4e7f19b2d406581c3a5e9d7f2b406.txt'
+  ) {
+    return true;
+  }
+  if (
+    (p.startsWith('/sitemap-') && p.endsWith('.xml')) ||
+    (p.startsWith('/llms') && p.endsWith('.txt')) ||
+    p.endsWith('.md') ||
+    p.startsWith('/.well-known/') ||
+    p.startsWith('/seo/') ||
+    p.startsWith('/api/geo/')
+  ) {
+    return true;
+  }
+  if (SSR_BYPASS_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`))) {
+    return true;
+  }
   if (
     p.startsWith('/qa-api/') ||
     p.startsWith('/source-proxy/') ||
@@ -239,7 +282,6 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (
-    request.mode === 'navigate' ||
     pathname === '/' ||
     pathname === '/index.html' ||
     pathname === '/sanskrit_phonetic_engine.html'

@@ -43,7 +43,7 @@ export function getDefaultShareBaseUrl(): string {
   if (proto !== 'http:' && proto !== 'https:') {
     return OFFICIAL_SITE_BASE_URL;
   }
-  return `${window.location.origin}${window.location.pathname}`;
+  return `${window.location.origin}/`;
 }
 
 export const MAX_QR_SHARE_URL_BYTES = 340;

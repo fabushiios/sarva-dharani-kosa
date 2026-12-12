@@ -87,6 +87,11 @@ import {
   type ShareDeepLinkPayload,
 } from './core/share/shareUrlCodec';
 import {
+  parseSpaDeepLinkFromSearch,
+  type SpaDeepLinkPayload,
+} from './core/seo/spaDeepLink';
+import { useSeoHead } from './core/seo/useSeoHead';
+import {
   APP_SCROLL_CONTAINER_ID,
   getActiveScrollContainer,
   scrollReaderToTop,
@@ -195,8 +200,29 @@ export const App: React.FC = () => {
     return parseShareDeepLinkFromSearch(window.location.search);
   }, []);
 
+  const initialSpaDeepLink = useMemo<SpaDeepLinkPayload | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseSpaDeepLinkFromSearch(window.location.search);
+  }, []);
+
+  const effectiveInitialDeepLink = useMemo<ShareDeepLinkPayload | null>(() => {
+    if (initialDeepLink) return initialDeepLink;
+    if (initialSpaDeepLink?.sutraId) {
+      return {
+        entryId: `canon-scripture-${initialSpaDeepLink.sutraId}`,
+        listen: false,
+        verseIndex: null,
+        singleVerse: false,
+      };
+    }
+    return null;
+  }, [initialDeepLink, initialSpaDeepLink]);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [activeTab, setActiveTab] = useState<ActiveWorkspaceTab>('canon-reader');
+  const [hasExplicitEntrySelection, setHasExplicitEntrySelection] = useState<boolean>(() =>
+    Boolean(effectiveInitialDeepLink)
+  );
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [mobileCatalogOpen, setMobileCatalogOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarViewMode>('catalog');
@@ -234,7 +260,7 @@ export const App: React.FC = () => {
   );
 
   const [pendingDeepLink, setPendingDeepLink] = useState<ShareDeepLinkPayload | null>(
-    initialDeepLink
+    effectiveInitialDeepLink
   );
   const [qrListenBanner, setQrListenBanner] = useState<{
     entryId: string;
@@ -342,7 +368,7 @@ export const App: React.FC = () => {
   }, [allEntries, activeDatabaseId]);
 
   const [selectedEntryId, setSelectedEntryId] = useState<string>(
-    initialDeepLink?.entryId || FIRST_SCREEN_CORPUS[0]?.id || ''
+    effectiveInitialDeepLink?.entryId || FIRST_SCREEN_CORPUS[0]?.id || ''
   );
 
   const [taishoActiveEntry, setTaishoActiveEntry] = useState<DharaniEntry | null>(null);
@@ -358,6 +384,12 @@ export const App: React.FC = () => {
     if (activeDbEntries.length > 0) return activeDbEntries[0];
     return allEntries[0];
   }, [allEntries, entryByIdMap, activeDbEntries, customEntries, dynamicCanonEntries, selectedEntryId]);
+
+  useSeoHead({
+    activeTab,
+    activeEntry,
+    hasExplicitEntrySelection,
+  });
 
   // While a shared/QR deep-linked entry is still streaming in from the cloud corpus, `activeEntry`
   // resolves to an unrelated fallback (first DB/GRETIL entry). Hide the reader until the real
@@ -445,6 +477,7 @@ export const App: React.FC = () => {
       });
       setActiveDatabaseId('cbeta_canon');
       setOnlyBookmarked(false);
+      setHasExplicitEntrySelection(true);
       setSelectedEntryId(initialSynthesized.id);
       setActiveTab('canon-reader');
       setReaderNavRequest(
@@ -486,7 +519,11 @@ export const App: React.FC = () => {
           const foundCanon = canonCatalog.find((c) => c.id === canonIdMatch[1]);
           if (foundCanon) {
             handledDeepLinkRef.current = true;
-            handleOpenCanonScriptureInReader(foundCanon);
+            handleOpenCanonScriptureInReader(
+              foundCanon,
+              false,
+              initialSpaDeepLink?.meritTag ? { target: 'merits' } : undefined
+            );
             setPendingDeepLink(null);
             return;
           }
@@ -512,6 +549,7 @@ export const App: React.FC = () => {
     setSearchResultsViewOpen(false);
     setActiveDatabaseId(resolveEntryDatabaseId(matched));
     setOnlyBookmarked(false);
+    setHasExplicitEntrySelection(true);
     setSelectedEntryId(matched.id);
 
     if (payload.voice) {
@@ -534,6 +572,8 @@ export const App: React.FC = () => {
         verseArrayIndex: safeVerseIdx,
         nonce: nextNavNonce(),
       });
+    } else if (initialSpaDeepLink?.meritTag && !payload.listen) {
+      setReaderNavRequest({ target: 'merits', nonce: nextNavNonce() });
     } else {
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
     }
@@ -559,7 +599,66 @@ export const App: React.FC = () => {
         { fromAutoplay: true }
       );
     }
-  }, [pendingDeepLink, allEntries, customEntries, corpusHydrated, canonCatalog, canonCatalogSettled, handleOpenCanonScriptureInReader, nextNavNonce]);
+  }, [pendingDeepLink, initialSpaDeepLink, allEntries, customEntries, corpusHydrated, canonCatalog, canonCatalogSettled, handleOpenCanonScriptureInReader, nextNavNonce]);
+
+  const handledSpaDeepLinkRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (handledSpaDeepLinkRef.current || !initialSpaDeepLink) return;
+    if (effectiveInitialDeepLink) {
+      handledSpaDeepLinkRef.current = true;
+      return;
+    }
+    handledSpaDeepLinkRef.current = true;
+
+    if (initialSpaDeepLink.aiPrompt) {
+      setAiInitialPrompt(initialSpaDeepLink.aiPrompt);
+      setActiveTab('buddhist-ai');
+      return;
+    }
+    if (initialSpaDeepLink.searchQuery) {
+      setSearchQuery(initialSpaDeepLink.searchQuery);
+      setActiveTab('canon-reader');
+      setSearchResultsViewOpen(true);
+      return;
+    }
+    if (initialSpaDeepLink.tab) {
+      setActiveTab(initialSpaDeepLink.tab);
+    }
+    if (initialSpaDeepLink.dbId) {
+      setActiveDatabaseId(initialSpaDeepLink.dbId);
+      setOnlyBookmarked(false);
+    }
+    if (initialSpaDeepLink.meritTag && !initialSpaDeepLink.tab && !initialSpaDeepLink.dbId) {
+      setSearchQuery(initialSpaDeepLink.meritTag);
+      setActiveTab('canon-reader');
+      setSearchResultsViewOpen(true);
+    }
+  }, [initialSpaDeepLink, effectiveInitialDeepLink]);
+
+  const appliedSpaDbSelectionRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (appliedSpaDbSelectionRef.current || !initialSpaDeepLink?.dbId || effectiveInitialDeepLink) {
+      return;
+    }
+    const targetDb = initialSpaDeepLink.dbId;
+    if (targetDb === 'cbeta_canon') {
+      if (canonCatalog.length > 0) {
+        appliedSpaDbSelectionRef.current = true;
+        handleOpenCanonScriptureInReader(canonCatalog[0]);
+      }
+      return;
+    }
+    const firstMatch =
+      targetDb === 'all'
+        ? allEntries[0]
+        : allEntries.find((e) => resolveEntryDatabaseId(e) === targetDb);
+    if (firstMatch) {
+      appliedSpaDbSelectionRef.current = true;
+      setSelectedEntryId(firstMatch.id);
+    } else if (corpusHydrated) {
+      appliedSpaDbSelectionRef.current = true;
+    }
+  }, [initialSpaDeepLink, effectiveInitialDeepLink, canonCatalog, allEntries, corpusHydrated, handleOpenCanonScriptureInReader]);
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -678,6 +777,7 @@ export const App: React.FC = () => {
   const handleSelectEntry = useCallback(
     (id: string) => {
       sanskritAudioEngine.stop();
+      setHasExplicitEntrySelection(true);
       setSelectedEntryId(id);
       setQrListenBanner(null);
       setMobileCatalogOpen(false);
@@ -722,6 +822,7 @@ export const App: React.FC = () => {
       setMobileCatalogOpen(false);
       setSearchResultsViewOpen(false);
       setActiveDatabaseId(resolveEntryDatabaseId(targetEntry));
+      setHasExplicitEntrySelection(true);
       setSelectedEntryId(targetEntry.id);
       setActiveTab('canon-reader');
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
@@ -818,6 +919,7 @@ export const App: React.FC = () => {
         setMobileCatalogOpen(false);
         setSearchResultsViewOpen(false);
         setActiveDatabaseId(resolveEntryDatabaseId(link.targetEntry));
+        setHasExplicitEntrySelection(true);
         setSelectedEntryId(link.targetEntry.id);
         setActiveTab('canon-reader');
         setReaderNavRequest({ ...navPayload, nonce: nextNavNonce() });
@@ -861,6 +963,7 @@ export const App: React.FC = () => {
         setMobileCatalogOpen(false);
         setSearchResultsViewOpen(false);
         setActiveDatabaseId(resolveEntryDatabaseId(link.targetEntry));
+        setHasExplicitEntrySelection(true);
         setSelectedEntryId(link.targetEntry.id);
         setActiveTab('canon-reader');
         setReaderNavRequest({ ...navPayload, nonce: nextNavNonce() });
@@ -922,6 +1025,7 @@ export const App: React.FC = () => {
       setWikiLinkHistory([]);
       setActiveDatabaseId(resolveEntryDatabaseId(entry));
       setOnlyBookmarked(false);
+      setHasExplicitEntrySelection(true);
       setSelectedEntryId(entry.id);
       setActiveTab('canon-reader');
       setReaderNavRequest({ target: 'hero', nonce: nextNavNonce() });
@@ -970,6 +1074,7 @@ export const App: React.FC = () => {
       sanskritAudioEngine.stop();
       setActiveDatabaseId(resolveEntryDatabaseId(item.entry));
       setOnlyBookmarked(false);
+      setHasExplicitEntrySelection(true);
       setSelectedEntryId(item.entry.id);
       setActiveTab('canon-reader');
       if (item.matchedVerseId) {
@@ -1036,6 +1141,7 @@ export const App: React.FC = () => {
       setWikiLinkHistory([]);
       setActiveDatabaseId(resolveEntryDatabaseId(entry));
       setOnlyBookmarked(false);
+      setHasExplicitEntrySelection(true);
       setSelectedEntryId(entry.id);
       if (opts?.openOriginalTab) {
         setReaderNavRequest({ target: 'original', nonce: nextNavNonce() });
@@ -1620,6 +1726,61 @@ export const App: React.FC = () => {
             </ErrorBoundary>
           )}
           </ErrorBoundary>
+
+          <nav
+            aria-label="佛典知识索引"
+            className="seo-hub-footer-nav"
+            style={{
+              marginTop: '2.25rem',
+              padding: '1rem 0.5rem 1.75rem',
+              borderTop: '1px solid var(--border-subtle)',
+              fontSize: '0.8rem',
+              color: 'var(--text-muted)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem 1rem',
+            }}
+          >
+            <span style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>
+              梵音宝典 · Sarva-Dhāraṇī-Kośa 知识索引
+            </span>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '0.45rem 0.9rem',
+                alignItems: 'center',
+              }}
+            >
+              {[
+                { href: '/topic', label: '泛佛教专题百科' },
+                { href: '/dharani', label: '陀罗尼全集' },
+                { href: '/sutra', label: 'CBETA 藏经目录' },
+                { href: '/glossary', label: '梵汉辞典' },
+                { href: '/merits', label: '功德汇编' },
+                { href: '/canon', label: '藏经部类' },
+                { href: '/databases', label: '30大数据库' },
+                { href: '/ai', label: '佛学AI问答' },
+                { href: '/phonetics', label: '悉昙梵音' },
+                { href: '/faq', label: '常见问题' },
+                { href: '/about', label: '关于与来源' },
+                { href: '/llms.txt', label: 'llms.txt' },
+              ].map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  style={{
+                    color: 'var(--text-muted)',
+                    textDecoration: 'none',
+                  }}
+                >
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          </nav>
         </div>
       </div>
 

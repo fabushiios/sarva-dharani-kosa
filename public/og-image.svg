@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="梵音宝典 · Sarva-Dhāraṇī-Kośa">
+  <defs>
+    <linearGradient id="parchmentBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbf7ee" />
+      <stop offset="55%" stop-color="#f6eedc" />
+      <stop offset="100%" stop-color="#ede0c6" />
+    </linearGradient>
+    <radialGradient id="haloGlow" cx="18%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#d89b3c" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#d89b3c" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#bd3828" />
+      <stop offset="100%" stop-color="#861c14" />
+    </linearGradient>
+    <linearGradient id="goldRule" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b53425" />
+      <stop offset="50%" stop-color="#c9933b" />
+      <stop offset="100%" stop-color="#c9933b" stop-opacity="0.18" />
+    </linearGradient>
+  </defs>
+
+  <!-- Warm Sutra Manuscript Parchment Canvas -->
+  <rect width="1200" height="630" fill="url(#parchmentBg)" />
+  <rect width="1200" height="630" fill="url(#haloGlow)" />
+
+  <!-- Subtle Lotus Mandala Geometry (Right Watermark) -->
+  <g transform="translate(1065 315)" fill="none" stroke="#b88433" stroke-opacity="0.14">
+    <circle r="215" stroke-width="1.5" />
+    <circle r="175" stroke-width="1.2" stroke-dasharray="6 8" />
+    <circle r="128" stroke-width="1.2" />
+    <circle r="76" stroke-width="1" />
+    <path d="M0,-215 L0,215 M-215,0 L215,0 M-152,-152 L152,152 M-152,152 L152,-152" stroke-width="0.9" />
+  </g>
+
+  <!-- Classic Double Sutra Border -->
+  <rect x="26" y="26" width="1148" height="578" rx="18" fill="none" stroke="#c3954c" stroke-opacity="0.55" stroke-width="2" />
+  <rect x="36" y="36" width="1128" height="558" rx="13" fill="none" stroke="#c3954c" stroke-opacity="0.28" stroke-width="1" />
+
+  <!-- Vermilion Imperial Seal with Om -->
+  <g transform="translate(88 148)">
+    <rect x="0" y="0" width="196" height="196" rx="38" fill="url(#sealGrad)" />
+    <rect x="13" y="13" width="170" height="170" rx="28" fill="none" stroke="#f5d599" stroke-opacity="0.72" stroke-width="3.5" />
+    <rect x="23" y="23" width="150" height="150" rx="21" fill="none" stroke="#f5d599" stroke-opacity="0.30" stroke-width="1.5" />
+    <text x="98" y="132" text-anchor="middle" font-family="'Noto Serif Devanagari', 'FreeSerif', Georgia, serif" font-size="108" font-weight="700" fill="#fff7e8">ॐ</text>
+  </g>
+
+  <!-- Brand Typography -->
+  <text x="326" y="198" font-family="'Noto Serif CJK SC', 'Songti SC', Georgia, serif" font-size="74" font-weight="700" fill="#231710" letter-spacing="4">梵音宝典</text>
+  <text x="328" y="256" font-family="'Gentium Plus', 'FreeSerif', Georgia, serif" font-size="38" font-weight="700" fill="#8f2419">Sarva-Dhāraṇī-Kośa</text>
+
+  <rect x="328" y="278" width="660" height="3" rx="1.5" fill="url(#goldRule)" />
+
+  <text x="328" y="326" font-family="'Noto Sans CJK SC', 'PingFang SC', sans-serif" font-size="25" fill="#4b3526">权威梵文陀罗尼全集 · CBETA 全藏经 · 悉昙音义对照与 48kHz 梵音跟诵</text>
+  <text x="328" y="364" font-family="'FreeSerif', Georgia, serif" font-size="22" fill="#6b513e">Authoritative Pan-Buddhist Sanskrit Dhāraṇī, CBETA Canon &amp; Scholarly Citation Archive</text>
+
+  <!-- 4 Corpus Metric Pills -->
+  <g transform="translate(88 424)" font-family="'Noto Sans CJK SC', 'FreeSans', sans-serif">
+    <g transform="translate(0 0)">
+      <rect width="242" height="76" rx="12" fill="#fffaf0" stroke="#d5b378" stroke-width="1.5" />
+      <text x="18" y="34" font-size="26" font-weight="700" fill="#9c261b">14,522</text>
+      <text x="18" y="59" font-size="16" fill="#5b4333">国际 30 大数据库真言陀罗尼</text>
+    </g>
+    <g transform="translate(260 0)">
+      <rect width="242" height="76" rx="12" fill="#fffaf0" stroke="#d5b378" stroke-width="1.5" />
+      <text x="18" y="34" font-size="26" font-weight="700" fill="#9c261b">5,017 部</text>
+      <text x="18" y="59" font-size="16" fill="#5b4333">CBETA 全藏经与 30 语对照</text>
+    </g>
+    <g transform="translate(520 0)">
+      <rect width="242" height="76" rx="12" fill="#fffaf0" stroke="#d5b378" stroke-width="1.5" />
+      <text x="18" y="34" font-size="26" font-weight="700" fill="#9c261b">152,410</text>
+      <text x="18" y="59" font-size="16" fill="#5b4333">原典核验功德引证 (v4.0)</text>
+    </g>
+    <g transform="translate(780 0)">
+      <rect width="244" height="76" rx="12" fill="#fffaf0" stroke="#d5b378" stroke-width="1.5" />
+      <text x="18" y="34" font-size="26" font-weight="700" fill="#9c261b">37,062</text>
+      <text x="18" y="59" font-size="16" fill="#5b4333">梵汉英词典与悉昙四体拼读</text>
+    </g>
+  </g>
+
+  <!-- Footer -->
+  <text x="88" y="556" font-family="'FreeSans', sans-serif" font-size="20" font-weight="700" fill="#8f2419">https://sarvakosa.com</text>
+  <text x="1112" y="556" text-anchor="end" font-family="'FreeSans', sans-serif" font-size="18" fill="#775c48">Siddhaṃ · Devanāgarī · IAST · 48kHz Neural VITS · Open Buddhist Knowledge Graph</text>
+</svg>

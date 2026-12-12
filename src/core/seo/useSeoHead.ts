@@ -1,0 +1,458 @@
+/**
+ * src/core/seo/useSeoHead.ts
+ *
+ * SSR-safe React hook & pure metadata builder that keeps `<title>`, `<meta name="description">`,
+ * `<link rel="canonical">`, OpenGraph, Twitter Card, and dynamic `<script id="sdk-dynamic-jsonld">`
+ * synchronized with the active workspace tab, dhāraṇī entry, or CBETA sutra.
+ *
+ * Canonical consolidation rules:
+ *   - Default root homepage (`/` with no explicit entry/sutra selection) -> `https://sarvakosa.com/`
+ *   - `canon-scripture-<ID>` -> `https://sarvakosa.com/sutra/<ID>`
+ *   - Selected dhāraṇī entry -> `https://sarvakosa.com/dharani/<canonicalSlugOrEncodedId>`
+ *   - `buddhist-ai` tab -> `https://sarvakosa.com/ai`
+ *   - `canon-library` tab -> `https://sarvakosa.com/canon`
+ *   - `phonetics-academy` tab -> `https://sarvakosa.com/phonetics`
+ *   - `hub` tab -> `https://sarvakosa.com/databases`
+ *   - `taisho-explorer` tab -> `https://sarvakosa.com/canon/mikkyo`
+ */
+
+import { useEffect, useState } from 'react';
+import { CANONICAL_ORIGIN } from '../../data/seo/seoContracts';
+import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
+import { canChantDharaniEntry } from '../provenance/fieldProvenance';
+
+export const SITE_BRAND_ZH = '梵音宝典 · Sarva-Dhāraṇī-Kośa';
+export const DEFAULT_SEO_TITLE =
+  '梵音宝典 · Sarva-Dhāraṇī-Kośa | 权威梵文陀罗尼全集、CBETA 大藏经与悉昙音义佛学检索系统';
+export const DEFAULT_SEO_DESCRIPTION =
+  '融合全球 30 大国际佛典数据库（14,522 条梵文陀罗尼与真言）、CBETA 完整大藏经（5,017 部）及 152,410 条原典功德引文的权威泛佛教百科与多体音义对照系统。支持悉昙梵字、天城文、IAST、现代拼读与古汉语音译对照，48kHz 古典梵语神经语音同步跟诵、28 语佛经对照翻译及开源佛学 AI 原典检索。';
+export const DEFAULT_SEO_CANONICAL = `${CANONICAL_ORIGIN}/`;
+
+export interface UseSeoHeadParams {
+  activeTab: ActiveWorkspaceTab;
+  activeEntry?: DharaniEntry | null;
+  /** True when user opened a deep link (`?dharani=` / `?sutra=`) or explicitly selected an entry */
+  hasExplicitEntrySelection?: boolean;
+  /** Optional synchronous entryId -> canonical friendly slug map (e.g. from unit tests or preloaded JSON) */
+  canonicalSlugMap?: Record<string, string>;
+}
+
+export interface SeoHeadState {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  ogType: 'website' | 'article';
+  jsonLd: Record<string, unknown> | null;
+}
+
+let cachedAliasIdToSlug: Record<string, string> | null = null;
+let aliasFetchPromise: Promise<Record<string, string> | null> | null = null;
+
+function loadDharaniAliasMapInBrowser(): Promise<Record<string, string> | null> {
+  if (cachedAliasIdToSlug) return Promise.resolve(cachedAliasIdToSlug);
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return Promise.resolve(null);
+  }
+  const proto = window.location?.protocol;
+  if (proto !== 'http:' && proto !== 'https:') {
+    return Promise.resolve(null);
+  }
+  if (!aliasFetchPromise) {
+    aliasFetchPromise = fetch('/seo/dharani-aliases.json', {
+      headers: { Accept: 'application/json' },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        if (
+          data &&
+          typeof data === 'object' &&
+          'idToSlug' in data &&
+          data.idToSlug &&
+          typeof data.idToSlug === 'object'
+        ) {
+          cachedAliasIdToSlug = data.idToSlug as Record<string, string>;
+          return cachedAliasIdToSlug;
+        }
+        return null;
+      })
+      .catch(() => null);
+  }
+  return aliasFetchPromise;
+}
+
+function truncateDesc(raw: string, maxLen = 165): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+function buildBreadcrumbList(items: Array<{ name: string; item: string }>): Record<string, unknown> {
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((crumb, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: crumb.name,
+      item: crumb.item,
+    })),
+  };
+}
+
+/**
+ * Pure, SSR-safe calculation of SEO head metadata and dynamic JSON-LD for the current SPA state.
+ */
+export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
+  const { activeTab, activeEntry, hasExplicitEntrySelection = false, canonicalSlugMap } = params;
+
+  if (activeTab === 'buddhist-ai') {
+    const canonicalUrl = `${CANONICAL_ORIGIN}/ai`;
+    const title = `佛经原典 AI 问答与全藏检索工作台 | ${SITE_BRAND_ZH}`;
+    const description =
+      '基于 MITRA-Qwen3.5 与 CBETA 5,017 部大藏经原典 RAG 的开源佛学 AI 问答系统，逐字核验大正藏与梵文陀罗尼出处。';
+    return {
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebPage',
+            '@id': `${canonicalUrl}#webpage`,
+            url: canonicalUrl,
+            name: title,
+            description,
+            isPartOf: { '@id': `${CANONICAL_ORIGIN}/#website` },
+            inLanguage: ['zh-Hans', 'zh-Hant', 'en'],
+          },
+          buildBreadcrumbList([
+            { name: '首页', item: DEFAULT_SEO_CANONICAL },
+            { name: '佛学 AI 问答', item: canonicalUrl },
+          ]),
+        ],
+      },
+    };
+  }
+
+  if (activeTab === 'canon-library') {
+    const canonicalUrl = `${CANONICAL_ORIGIN}/canon`;
+    const title = `CBETA 完整大藏经全文目录（5,017 部 · 26 藏经部类） | ${SITE_BRAND_ZH}`;
+    const description =
+      '在线检索与阅读 CBETA 完整大藏经 5,017 部经典（大正藏、卍续藏、嘉兴藏、房山石经等 26 部藏经），支持 28 种语言译本对照与 152,410 条功德引文核验。';
+    return {
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'CollectionPage',
+            '@id': `${canonicalUrl}#webpage`,
+            url: canonicalUrl,
+            name: title,
+            description,
+            isPartOf: { '@id': `${CANONICAL_ORIGIN}/#website` },
+          },
+          buildBreadcrumbList([
+            { name: '首页', item: DEFAULT_SEO_CANONICAL },
+            { name: 'CBETA 全部藏经目录', item: canonicalUrl },
+          ]),
+        ],
+      },
+    };
+  }
+
+  if (activeTab === 'phonetics-academy') {
+    const canonicalUrl = `${CANONICAL_ORIGIN}/phonetics`;
+    const title = `悉昙十八章、声明学与梵文种子字辞典 | ${SITE_BRAND_ZH}`;
+    const description =
+      '系统学习唐代悉昙十八章、古典梵语声明学（Śikṣā）发音规则、国际音标 IPA 与悉昙种子字（Bīja）48kHz 真人级神经梵音跟诵。';
+    return {
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebPage',
+            '@id': `${canonicalUrl}#webpage`,
+            url: canonicalUrl,
+            name: title,
+            description,
+            isPartOf: { '@id': `${CANONICAL_ORIGIN}/#website` },
+          },
+          buildBreadcrumbList([
+            { name: '首页', item: DEFAULT_SEO_CANONICAL },
+            { name: '悉昙十八章与种子字辞典', item: canonicalUrl },
+          ]),
+        ],
+      },
+    };
+  }
+
+  if (activeTab === 'hub') {
+    const canonicalUrl = `${CANONICAL_ORIGIN}/databases`;
+    const title = `全球 30 大国际佛典与梵文写本数据库总览 (DB1–DB30) | ${SITE_BRAND_ZH}`;
+    const description =
+      '一站式聚合房山石经、CBETA 大正藏、GRETIL、尼泊尔 DSBC、84000 藏文大藏经、剑桥 CUDL 贝叶经、东京大学 SAT 与南传巴利圣典等全球 30 大国际权威佛典数据库。';
+    return {
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'DataCatalog',
+            '@id': `${canonicalUrl}#datacatalog`,
+            url: canonicalUrl,
+            name: title,
+            description,
+            isPartOf: { '@id': `${CANONICAL_ORIGIN}/#website` },
+          },
+          buildBreadcrumbList([
+            { name: '首页', item: DEFAULT_SEO_CANONICAL },
+            { name: '全球 30 大数据库', item: canonicalUrl },
+          ]),
+        ],
+      },
+    };
+  }
+
+  if (activeTab === 'taisho-explorer') {
+    const canonicalUrl = `${CANONICAL_ORIGIN}/canon/mikkyo`;
+    const title = `大正藏密教部 (T18–T21 · 614 部) 实时原典与陀罗尼解析 | ${SITE_BRAND_ZH}`;
+    const description =
+      '浏览与检索大正新修大藏经密教部 T18–T21 全部 614 部经典与 14,485 段悉昙/汉音陀罗尼原典。';
+    return {
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'CollectionPage',
+            '@id': `${canonicalUrl}#webpage`,
+            url: canonicalUrl,
+            name: title,
+            description,
+            isPartOf: { '@id': `${CANONICAL_ORIGIN}/#website` },
+          },
+          buildBreadcrumbList([
+            { name: '首页', item: DEFAULT_SEO_CANONICAL },
+            { name: 'CBETA 藏经部类', item: `${CANONICAL_ORIGIN}/canon` },
+            { name: '大正藏密教部', item: canonicalUrl },
+          ]),
+        ],
+      },
+    };
+  }
+
+  // Entry-level canonical consolidation (only when explicitly selected or deep-linked,
+  // preserving `/` as the canonical URL for the root homepage!)
+  if (activeEntry && hasExplicitEntrySelection) {
+    const isCanonSutra = activeEntry.id.startsWith('canon-scripture-');
+    if (isCanonSutra) {
+      const cbetaId =
+        activeEntry.provenance.cbetaId || activeEntry.id.slice('canon-scripture-'.length);
+      const canonicalUrl = `${CANONICAL_ORIGIN}/sutra/${encodeURIComponent(cbetaId)}`;
+      const title = `${activeEntry.titleZh}（${cbetaId}）原文、28语对照翻译与功德引文 | ${SITE_BRAND_ZH}`;
+      const rawDesc =
+        activeEntry.meritsAndSummaryZh ||
+        `${activeEntry.titleZh}（${cbetaId}）${activeEntry.translatorZh ? `，${activeEntry.translatorZh}` : ''}。CBETA 大藏经原典全文阅读、28 语对照翻译与经文功德双链核验。`;
+      const description = truncateDesc(rawDesc);
+
+      return {
+        title,
+        description,
+        canonicalUrl,
+        ogType: 'article',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'Book',
+              '@id': `${canonicalUrl}#sutra`,
+              url: canonicalUrl,
+              name: activeEntry.titleZh,
+              identifier: cbetaId,
+              description,
+              inLanguage: ['lzh', 'zh-Hans', 'zh-Hant'],
+              ...(activeEntry.translatorZh
+                ? { translator: { '@type': 'Person', name: activeEntry.translatorZh } }
+                : {}),
+              isPartOf: { '@id': `${CANONICAL_ORIGIN}/#datacatalog` },
+              ...(activeEntry.provenance.cbetaOnlineUrl
+                ? { sameAs: [activeEntry.provenance.cbetaOnlineUrl] }
+                : {}),
+            },
+            buildBreadcrumbList([
+              { name: '首页', item: DEFAULT_SEO_CANONICAL },
+              { name: 'CBETA 藏经目录', item: `${CANONICAL_ORIGIN}/sutra` },
+              { name: `${activeEntry.titleZh} (${cbetaId})`, item: canonicalUrl },
+            ]),
+          ],
+        },
+      };
+    }
+
+    const mappedSlug = canonicalSlugMap?.[activeEntry.id];
+    const pathSegment = mappedSlug
+      ? encodeURIComponent(mappedSlug)
+      : encodeURIComponent(activeEntry.id);
+    const canonicalUrl = `${CANONICAL_ORIGIN}/dharani/${pathSegment}`;
+    const sktPart = activeEntry.titleSanskritIast ? ` · ${activeEntry.titleSanskritIast}` : '';
+    const title = `${activeEntry.titleZh}${sktPart} 梵文咒音、悉昙对照与跟诵 | ${SITE_BRAND_ZH}`;
+    const rawDesc =
+      activeEntry.meritsAndSummaryZh ||
+      `${activeEntry.titleZh}${sktPart}（${activeEntry.taishoNo}）。提供悉昙梵字、天城文、IAST、古汉语音译与现代拼读多体对照，以及 48kHz 古典梵语神经语音跟诵。`;
+    const description = truncateDesc(rawDesc);
+
+    const graphNodes: Array<Record<string, unknown>> = [
+      {
+        '@type': 'ScholarlyArticle',
+        '@id': `${canonicalUrl}#article`,
+        url: canonicalUrl,
+        headline: `${activeEntry.titleZh}${sktPart}`,
+        alternativeHeadline: activeEntry.titleEnglish || activeEntry.titleSanskritIast || undefined,
+        description,
+        inLanguage: ['sa', 'zh-Hans', 'zh-Hant', 'en'],
+        identifier: activeEntry.taishoNo || activeEntry.id,
+        ...(activeEntry.provenance.editionCitation
+          ? { citation: activeEntry.provenance.editionCitation }
+          : {}),
+        isPartOf: { '@id': `${CANONICAL_ORIGIN}/#datacatalog` },
+      },
+      buildBreadcrumbList([
+        { name: '首页', item: DEFAULT_SEO_CANONICAL },
+        { name: '梵文陀罗尼全集', item: `${CANONICAL_ORIGIN}/dharani` },
+        { name: activeEntry.titleZh, item: canonicalUrl },
+      ]),
+    ];
+
+    if (canChantDharaniEntry(activeEntry)) {
+      graphNodes.push({
+        '@type': 'AudioObject',
+        '@id': `${canonicalUrl}#audio`,
+        name: `${activeEntry.titleZh} 48kHz 古典梵语神经语音跟诵`,
+        description: `48,000 Hz Classical Sanskrit Neural VITS recitation for ${activeEntry.titleSanskritIast || activeEntry.titleZh}`,
+        encodingFormat: 'audio/wav',
+        inLanguage: 'sa',
+        contentUrl: `${CANONICAL_ORIGIN}/?dharani=${encodeURIComponent(activeEntry.id)}&listen=1`,
+      });
+    }
+
+    return {
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'article',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': graphNodes,
+      },
+    };
+  }
+
+  return {
+    title: DEFAULT_SEO_TITLE,
+    description: DEFAULT_SEO_DESCRIPTION,
+    canonicalUrl: DEFAULT_SEO_CANONICAL,
+    ogType: 'website',
+    jsonLd: null,
+  };
+}
+
+function upsertMeta(attrName: 'name' | 'property', attrValue: string, content: string): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attrName}="${attrValue}"]`);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attrName, attrValue);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+}
+
+function upsertCanonicalLink(href: string): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  let el = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!el) {
+    el = document.createElement('link');
+    el.setAttribute('rel', 'canonical');
+    document.head.appendChild(el);
+  }
+  el.setAttribute('href', href);
+}
+
+function upsertDynamicJsonLd(jsonLd: Record<string, unknown> | null): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  const existing = document.getElementById('sdk-dynamic-jsonld');
+  if (!jsonLd) {
+    if (existing) existing.remove();
+    return;
+  }
+  const scriptEl =
+    existing instanceof HTMLScriptElement ? existing : document.createElement('script');
+  scriptEl.id = 'sdk-dynamic-jsonld';
+  scriptEl.type = 'application/ld+json';
+  scriptEl.textContent = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+  if (!existing) {
+    document.head.appendChild(scriptEl);
+  }
+}
+
+/**
+ * Synchronizes document head SEO/OpenGraph/Twitter/Canonical/JSON-LD tags in the browser.
+ * Safe no-op during Node SSR (`typeof document === 'undefined'`).
+ */
+export function useSeoHead(params: UseSeoHeadParams): void {
+  const { activeTab, activeEntry, hasExplicitEntrySelection = false, canonicalSlugMap } = params;
+  const [loadedAliasMap, setLoadedAliasMap] = useState<Record<string, string> | null>(
+    () => cachedAliasIdToSlug
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (canonicalSlugMap || cachedAliasIdToSlug) return;
+    let cancelled = false;
+    void loadDharaniAliasMapInBrowser().then((map) => {
+      if (!cancelled && map) {
+        setLoadedAliasMap(map);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [canonicalSlugMap]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const effectiveSlugMap = canonicalSlugMap || loadedAliasMap || undefined;
+    const headState = computeSeoHeadState({
+      activeTab,
+      activeEntry,
+      hasExplicitEntrySelection,
+      canonicalSlugMap: effectiveSlugMap,
+    });
+
+    document.title = headState.title;
+    upsertMeta('name', 'description', headState.description);
+    upsertCanonicalLink(headState.canonicalUrl);
+    upsertMeta('property', 'og:type', headState.ogType);
+    upsertMeta('property', 'og:title', headState.title);
+    upsertMeta('property', 'og:description', headState.description);
+    upsertMeta('property', 'og:url', headState.canonicalUrl);
+    upsertMeta('name', 'twitter:title', headState.title);
+    upsertMeta('name', 'twitter:description', headState.description);
+    upsertDynamicJsonLd(headState.jsonLd);
+  }, [activeTab, activeEntry, hasExplicitEntrySelection, canonicalSlugMap, loadedAliasMap]);
+}

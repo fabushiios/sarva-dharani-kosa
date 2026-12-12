@@ -1,6 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://sarvakosa.com/</loc>
-  </url>
-</urlset>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-core.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-topics.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-dharanis-1.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-dharanis-2.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-sutras-1.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-sutras-2.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://sarvakosa.com/sitemap-glossary.xml</loc>
+    <lastmod>2026-12-12</lastmod>
+  </sitemap>
+</sitemapindex>

@@ -41,6 +41,9 @@ npx tsx scripts/build_cloud_corpus_shards.ts
 if [ -f "scripts/build_merits_shards.ts" ]; then
   npx tsx scripts/build_merits_shards.ts
 fi
+if [ -f "scripts/build_seo_geo_assets.ts" ]; then
+  npx tsx scripts/build_seo_geo_assets.ts
+fi
 
 echo "=== [2/3] 构建 Cloudflare Pages 正式版前端包 (dist/) ==="
 VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" \
@@ -93,10 +96,10 @@ if missing:
 print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(keep)} runtime files.")
 EOF
 
-# 校验 SEO 核心静态文件 (robots.txt & sitemap.xml) 完好无损
-for seo_file in dist/robots.txt dist/sitemap.xml; do
+# 校验 SEO & GEO 核心静态文件 (robots.txt, sitemap.xml, llms.txt, openapi.json, seo shards) 完好无损
+for seo_file in dist/robots.txt dist/sitemap.xml dist/llms.txt dist/llms-full.txt dist/openapi.json dist/seo/canon-catalog.json.gz dist/seo/geo-search-index.json.gz; do
   if [ ! -s "${seo_file}" ]; then
-    echo "❌ 缺少正式版 SEO 必需文件: ${seo_file}"
+    echo "❌ 缺少正式版 SEO/GEO 必需文件: ${seo_file}"
     exit 1
   fi
 done
