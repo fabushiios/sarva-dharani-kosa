@@ -147,7 +147,11 @@
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  min-width: 220px;
+  min-width: 248px;
+  max-width: min(320px, calc(100vw - 1.5rem));
+  max-height: min(76vh, 540px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -156,10 +160,11 @@
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  z-index: 90;
+  z-index: 120;
 }
 
-.header-tools-popover button {
+.header-tools-popover button,
+.header-tools-popover a.header-tools-link {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -169,14 +174,51 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-primary);
+  font-family: var(--font-zh-sans);
   font-size: 0.82rem;
+  line-height: 1.35;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.header-tools-popover button:hover {
+.header-tools-popover button svg,
+.header-tools-popover a.header-tools-link svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: color 0.14s ease;
+}
+
+.header-tools-popover button:hover,
+.header-tools-popover a.header-tools-link:hover {
   background: var(--bg-elevated);
   color: var(--accent-vermilion);
+  text-decoration: none;
+}
+
+.header-tools-popover button:hover svg,
+.header-tools-popover a.header-tools-link:hover svg {
+  color: var(--accent-vermilion);
+}
+
+.header-tools-divider {
+  height: 1px;
+  margin: 0.32rem 0.35rem;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.header-tools-section-label {
+  padding: 0.28rem 0.65rem 0.2rem;
+  font-family: var(--font-zh-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--accent-gold, #8a5f14);
+  user-select: none;
+  flex-shrink: 0;
 }
 
 /* 2. CBETA Full Search Results View (`CbetaSearchResultsView.tsx`) */
@@ -3631,5 +3673,183 @@ mark.google-suggest-mark {
 .scripture-bilingual-pair.orig-merit-para-focus {
   content-visibility: visible;
 }
+
+/* ==========================================================================
+   SEO / GEO Public Encyclopedia Header Button & Audio-Safe Footer Hub
+   ========================================================================== */
+
+#header-seo-encyclopedia-link:hover {
+  border-color: var(--accent-gold-border);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+}
+
+.seo-hub-footer-nav {
+  margin-top: 2.25rem;
+  margin-bottom: 1.5rem;
+  padding: 1.05rem 1.2rem 1.15rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  font-family: var(--font-zh-sans);
+  color: var(--text-secondary);
+}
+
+.seo-hub-footer-nav.has-audio-bar {
+  margin-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.seo-hub-footer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.seo-hub-footer-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.seo-hub-footer-title-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-gold-border);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.seo-hub-footer-entry-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.seo-hub-entry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.24rem 0.64rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-lapis-border);
+  background: var(--accent-lapis-soft);
+  color: var(--accent-lapis);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+  max-width: 100%;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.seo-hub-entry-pill:hover {
+  background: var(--accent-lapis);
+  border-color: var(--accent-lapis);
+  color: var(--text-on-accent);
+  text-decoration: none;
+}
+
+.seo-hub-entry-pill.is-md {
+  border-color: var(--accent-gold-border);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+}
+
+.seo-hub-entry-pill.is-md:hover {
+  background: var(--accent-gold);
+  border-color: var(--accent-gold);
+  color: var(--text-on-accent);
+}
+
+.seo-hub-footer-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.seo-hub-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.42rem 0.75rem;
+}
+
+.seo-hub-footer-row-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.seo-hub-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem 0.5rem;
+}
+
+.seo-hub-footer-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.54rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 0.77rem;
+  line-height: 1.35;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.seo-hub-footer-link:hover {
+  border-color: var(--accent-vermilion-border);
+  background: var(--accent-vermilion-soft);
+  color: var(--accent-vermilion);
+  text-decoration: none;
+}
+
+.seo-hub-footer-link.is-geo {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: var(--accent-lapis);
+}
+
+.seo-hub-footer-link.is-geo:hover {
+  border-color: var(--accent-lapis-border);
+  background: var(--accent-lapis-soft);
+  color: var(--accent-lapis);
+}
+
+@media (max-width: 960px), (hover: none) and (pointer: coarse) {
+  .seo-hub-footer-nav {
+    padding: 0.9rem 0.9rem 1rem;
+  }
+
+  .seo-hub-footer-nav.has-audio-bar {
+    margin-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 
 

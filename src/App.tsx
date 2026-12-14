@@ -1327,6 +1327,29 @@ export const App: React.FC = () => {
       (playbackState.isPlaying || (activeTab !== 'buddhist-ai' && hasPlayableSanskrit))
   );
 
+  const currentEntryStaticPaths = useMemo(() => {
+    if (!activeEntry || activeEntry.provenance.sourceType === 'LOCAL-USER-DRAFT') {
+      return null;
+    }
+    if (activeEntry.id.startsWith('canon-scripture-')) {
+      const cbetaId =
+        activeEntry.provenance.cbetaId || activeEntry.id.slice('canon-scripture-'.length);
+      if (!cbetaId) return null;
+      const base = `/sutra/${encodeURIComponent(cbetaId)}`;
+      return {
+        htmlHref: base,
+        mdHref: `${base}.md`,
+        titleZh: activeEntry.titleZh,
+      };
+    }
+    const base = `/dharani/${encodeURIComponent(activeEntry.id)}`;
+    return {
+      htmlHref: base,
+      mdHref: `${base}.md`,
+      titleZh: activeEntry.titleZh,
+    };
+  }, [activeEntry]);
+
   const activeDbLabelShort =
     activeDatabaseId === 'all'
       ? '全部数据库'
@@ -1729,56 +1752,79 @@ export const App: React.FC = () => {
 
           <nav
             aria-label="佛典知识索引"
-            className="seo-hub-footer-nav"
-            style={{
-              marginTop: '2.25rem',
-              padding: '1rem 0.5rem 1.75rem',
-              borderTop: '1px solid var(--border-subtle)',
-              fontSize: '0.8rem',
-              color: 'var(--text-muted)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.6rem 1rem',
-            }}
+            className={`seo-hub-footer-nav${showBottomAudioBar ? ' has-audio-bar' : ''}`}
           >
-            <span style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>
-              梵音宝典 · Sarva-Dhāraṇī-Kośa 知识索引
-            </span>
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '0.45rem 0.9rem',
-                alignItems: 'center',
-              }}
-            >
-              {[
-                { href: '/topic', label: '泛佛教专题百科' },
-                { href: '/dharani', label: '陀罗尼全集' },
-                { href: '/sutra', label: 'CBETA 藏经目录' },
-                { href: '/glossary', label: '梵汉辞典' },
-                { href: '/merits', label: '功德汇编' },
-                { href: '/canon', label: '藏经部类' },
-                { href: '/databases', label: '30大数据库' },
-                { href: '/ai', label: '佛学AI问答' },
-                { href: '/phonetics', label: '悉昙梵音' },
-                { href: '/faq', label: '常见问题' },
-                { href: '/about', label: '关于与来源' },
-                { href: '/llms.txt', label: 'llms.txt' },
-              ].map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  style={{
-                    color: 'var(--text-muted)',
-                    textDecoration: 'none',
-                  }}
-                >
-                  {link.label}
-                </a>
-              ))}
+            <div className="seo-hub-footer-header">
+              <div className="seo-hub-footer-title">
+                <span>梵音宝典 · Sarva-Dhāraṇī-Kośa 知识索引</span>
+                <span className="seo-hub-footer-title-badge">公开百科 · SEO / GEO</span>
+              </div>
+
+              {currentEntryStaticPaths && (
+                <div className="seo-hub-footer-entry-pills">
+                  <a
+                    href={currentEntryStaticPaths.htmlHref}
+                    className="seo-hub-entry-pill"
+                    title={`打开「${currentEntryStaticPaths.titleZh}」静态原典页`}
+                  >
+                    本条静态原典页
+                  </a>
+                  <a
+                    href={currentEntryStaticPaths.mdHref}
+                    className="seo-hub-entry-pill is-md"
+                    title={`打开「${currentEntryStaticPaths.titleZh}」AI / GEO 纯文本 Markdown 版`}
+                  >
+                    Markdown (.md)
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div className="seo-hub-footer-rows">
+              <div className="seo-hub-footer-row">
+                <span className="seo-hub-footer-row-label">知识百科与原典索引</span>
+                <div className="seo-hub-footer-links">
+                  {[
+                    { href: '/topic', label: '泛佛教专题百科' },
+                    { href: '/dharani', label: '陀罗尼全集' },
+                    { href: '/sutra', label: 'CBETA 藏经' },
+                    { href: '/glossary', label: '梵汉辞典' },
+                    { href: '/merits', label: '功德汇编' },
+                    { href: '/canon', label: '21 部类' },
+                    { href: '/databases', label: '30 大数据库' },
+                    { href: '/ai', label: '佛学 AI 问答' },
+                    { href: '/phonetics', label: '悉昙梵音' },
+                    { href: '/faq', label: '常见问题' },
+                    { href: '/about', label: '关于与来源' },
+                  ].map((link) => (
+                    <a key={link.href} href={link.href} className="seo-hub-footer-link">
+                      {link.label}
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              <div className="seo-hub-footer-row">
+                <span className="seo-hub-footer-row-label">AI / GEO 开放接口</span>
+                <div className="seo-hub-footer-links">
+                  {[
+                    { href: '/llms.txt', label: 'llms.txt' },
+                    { href: '/llms-full.txt', label: 'llms-full.txt' },
+                    { href: '/sitemap.xml', label: 'sitemap.xml' },
+                    { href: '/openapi.json', label: 'openapi.json' },
+                    { href: '/api/geo/stats', label: '/api/geo/stats' },
+                    { href: '/feed.xml', label: 'feed.xml' },
+                  ].map((link) => (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      className="seo-hub-footer-link is-geo"
+                    >
+                      {link.label}
+                    </a>
+                  ))}
+                </div>
+              </div>
             </div>
           </nav>
         </div>

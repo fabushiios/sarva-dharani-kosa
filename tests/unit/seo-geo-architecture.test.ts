@@ -12,6 +12,8 @@ import {
   DEFAULT_SEO_TITLE,
   useSeoHead,
 } from '../../src/core/seo/useSeoHead';
+import { App } from '../../src/App';
+import { Header } from '../../src/components/layout/Header';
 import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import type { DharaniEntry } from '../../src/types/kosaTypes';
 
@@ -431,10 +433,11 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v9 or higher and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
-      const verMatch = swCode.match(/const\s+SW_VERSION\s*=\s*['"]v(\d+)['"]/);
+    it('sets SW_VERSION to v10 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+      const verMatch = swCode.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(Number(verMatch![1])).toBeGreaterThanOrEqual(9);
+      expect(verMatch![1]).toBe('v10');
+      expect(Number(verMatch![2])).toBeGreaterThanOrEqual(10);
 
       for (const requiredBypass of [
         '/dharani',
@@ -1051,4 +1054,131 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       expect(renderToStaticMarkup(React.createElement(Probe))).toBe('<div>ssr-ok</div>');
     });
   });
+
+  describe('8. Visible UI Entry Points (Header, 专题库 Menu & Audio-Safe Footer Hub)', () => {
+    it('renders visible #header-seo-encyclopedia-link (/topic · 佛学百科) and 11 SEO/GEO links inside 专题库 menu without altering the 6 workspace buttons', () => {
+      const headerHtml = renderToStaticMarkup(
+        React.createElement(Header, {
+          searchQuery: '',
+          onSearchChange: () => {},
+          onSubmitSearch: () => {},
+          allEntries: FIRST_SCREEN_CORPUS,
+          onSelectSuggestion: () => {},
+          activeTab: 'canon-reader',
+          onTabChange: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+        })
+      );
+
+      // Visible top-level 佛学百科 link between AI 问答 and 专题库
+      expect(headerHtml).toContain('id="header-seo-encyclopedia-link"');
+      expect(headerHtml).toContain('href="/topic"');
+      expect(headerHtml).toContain('aria-label="佛学百科"');
+      expect(headerHtml).toContain('佛学百科');
+
+      const aiIdx = headerHtml.indexOf('id="header-buddhist-ai-shortcut"');
+      const encycIdx = headerHtml.indexOf('id="header-seo-encyclopedia-link"');
+      const toolsIdx = headerHtml.indexOf('class="header-tools-dropdown"');
+      expect(aiIdx).toBeGreaterThan(-1);
+      expect(encycIdx).toBeGreaterThan(aiIdx);
+      expect(toolsIdx).toBeGreaterThan(encycIdx);
+
+      // Preserve all 6 original workspace <button> items intact
+      const popoverMatch = headerHtml.match(/<div class="header-tools-popover">([\s\S]*?)<\/div><\/details>/);
+      expect(popoverMatch).not.toBeNull();
+      const popoverHtml = popoverMatch![1];
+      const popoverButtons = [...popoverHtml.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)];
+      expect(popoverButtons).toHaveLength(6);
+      expect(popoverHtml).toContain('经咒与原典阅读器');
+      expect(popoverHtml).toContain('CBETA 全部藏经目录');
+      expect(popoverHtml).toContain('全球 30 大国际佛典数据库 (DB1–30)');
+      expect(popoverHtml).toContain('大正藏密教部 (T18–T21)');
+      expect(popoverHtml).toContain('悉昙十八章与种子字辞典');
+      expect(popoverHtml).toContain('梵音编译与发声台');
+      expect(popoverHtml).not.toMatch(/全球\s*12\s*大|DB1[–-]12/);
+
+      // SEO/GEO knowledge base section & links inside 专题库 dropdown
+      expect(popoverHtml).toContain('class="header-tools-divider"');
+      expect(popoverHtml).toContain('公开百科 · SEO / GEO 知识库');
+      const expectedMenuHrefs = [
+        '/topic',
+        '/dharani',
+        '/sutra',
+        '/glossary',
+        '/merits',
+        '/canon',
+        '/databases',
+        '/faq',
+        '/about',
+        '/llms.txt',
+        '/openapi.json',
+      ];
+      for (const href of expectedMenuHrefs) {
+        expect(popoverHtml).toContain(`href="${href}"`);
+      }
+      const linkMatches = [...popoverHtml.matchAll(/class="header-tools-link"/g)];
+      expect(linkMatches).toHaveLength(expectedMenuHrefs.length);
+    });
+
+    it('renders App SSR .seo-hub-footer-nav with .has-audio-bar clearance, current-entry canonical/MD pills, and GEO open API links', () => {
+      const appHtml = renderToStaticMarkup(React.createElement(App));
+
+      expect(appHtml).toContain('class="seo-hub-footer-nav has-audio-bar"');
+      expect(appHtml).toContain('知识百科与原典索引');
+      expect(appHtml).toContain('AI / GEO 开放接口');
+
+      // Current default entry canonical static HTML & Markdown links
+      const primaryId = encodeURIComponent(FIRST_SCREEN_CORPUS[0].id);
+      expect(appHtml).toContain(`href="/dharani/${primaryId}"`);
+      expect(appHtml).toContain(`href="/dharani/${primaryId}.md"`);
+
+      // All encyclopedia & GEO endpoints present in footer
+      for (const href of [
+        '/topic',
+        '/dharani',
+        '/sutra',
+        '/glossary',
+        '/merits',
+        '/canon',
+        '/databases',
+        '/ai',
+        '/phonetics',
+        '/faq',
+        '/about',
+        '/llms.txt',
+        '/llms-full.txt',
+        '/sitemap.xml',
+        '/openapi.json',
+        '/api/geo/stats',
+        '/feed.xml',
+      ]) {
+        expect(appHtml).toContain(`href="${href}"`);
+      }
+
+      // Preserve critical DOM order invariants (footer inside scroll container, AudioPlayerBar outside after it)
+      const headerIdx = appHtml.indexOf('class="app-header"');
+      const scrollIdx = appHtml.indexOf('id="app-scroll-container" class="app-scroll-main"');
+      const heroIdx = appHtml.indexOf('id="reader-hero-section"');
+      const titleIdx = appHtml.indexOf('id="reader-entry-title"');
+      const footerIdx = appHtml.indexOf('class="seo-hub-footer-nav has-audio-bar"');
+      const audioIdx = appHtml.indexOf('class="audio-player-bar"');
+      expect(scrollIdx).toBeGreaterThan(headerIdx);
+      expect(heroIdx).toBeGreaterThan(scrollIdx);
+      expect(titleIdx).toBeGreaterThan(heroIdx);
+      expect(footerIdx).toBeGreaterThan(titleIdx);
+      expect(audioIdx).toBeGreaterThan(footerIdx);
+
+      // CSS verification: popover scroll & footer audio-bar bottom clearance
+      const readerCss = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/styles/originalReader.css'),
+        'utf8'
+      );
+      expect(readerCss).toContain('.header-tools-popover a.header-tools-link');
+      expect(readerCss).toContain('overflow-y: auto;');
+      expect(readerCss).toContain('.seo-hub-footer-nav.has-audio-bar');
+      expect(readerCss).toContain('margin-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));');
+    });
+  });
 });
+

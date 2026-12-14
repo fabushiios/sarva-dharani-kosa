@@ -3,6 +3,16 @@ import {
   Search,
   X,
   BookOpen,
+  BookMarked,
+  ScrollText,
+  BookA,
+  Award,
+  Layers,
+  Database,
+  HelpCircle,
+  Info,
+  FileText,
+  Terminal,
   Library,
   GraduationCap,
   Code2,
@@ -19,6 +29,20 @@ import {
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import { lookupCanonicalClustersForQuery } from '../../core/search/canonicalConcordance';
+
+const SEO_GEO_MENU_LINKS = [
+  { href: '/topic', label: '泛佛教专题百科（36 专题）', Icon: BookMarked },
+  { href: '/dharani', label: '陀罗尼与真言全集（14,522）', Icon: ScrollText },
+  { href: '/sutra', label: 'CBETA 藏经原典页（5,017 部）', Icon: BookOpen },
+  { href: '/glossary', label: '梵汉四语佛教辞典（41,286）', Icon: BookA },
+  { href: '/merits', label: '持经持咒功德汇编（152,410 引文）', Icon: Award },
+  { href: '/canon', label: '大藏经 21 部类目录', Icon: Layers },
+  { href: '/databases', label: '30 大国际佛典库档案', Icon: Database },
+  { href: '/faq', label: '佛学常见问答（FAQ）', Icon: HelpCircle },
+  { href: '/about', label: '关于与权威学术来源', Icon: Info },
+  { href: '/llms.txt', label: 'AI / GEO 开放索引（llms.txt）', Icon: FileText },
+  { href: '/openapi.json', label: 'GEO 原典引文 API（OpenAPI）', Icon: Terminal },
+] as const;
 
 interface HeaderProps {
   searchQuery: string;
@@ -375,11 +399,15 @@ const HeaderInner: React.FC<HeaderProps> = ({
     }
   };
 
-  const selectTabAndCloseMenu = (tab: ActiveWorkspaceTab) => {
-    onTabChange(tab);
+  const closeToolsMenu = () => {
     if (toolsDetailsRef.current) {
       toolsDetailsRef.current.open = false;
     }
+  };
+
+  const selectTabAndCloseMenu = (tab: ActiveWorkspaceTab) => {
+    onTabChange(tab);
+    closeToolsMenu();
   };
 
   const setOptionRef = React.useCallback((idx: number, el: HTMLButtonElement | null) => {
@@ -539,6 +567,17 @@ const HeaderInner: React.FC<HeaderProps> = ({
             <span className="header-util-label-desktop">AI 问答</span>
           </button>
 
+          <a
+            id="header-seo-encyclopedia-link"
+            href="/topic"
+            className="header-util-btn"
+            title="打开泛佛教专题百科与全库公开索引"
+            aria-label="佛学百科"
+          >
+            <BookMarked size={14} color="var(--accent-gold, #b07d3b)" />
+            <span className="header-util-label-desktop">佛学百科</span>
+          </a>
+
           <details ref={toolsDetailsRef} className="header-tools-dropdown">
             <summary className="header-util-btn">
               <Library size={14} />
@@ -570,6 +609,20 @@ const HeaderInner: React.FC<HeaderProps> = ({
                 <Code2 size={14} />
                 <span>梵音编译与发声台</span>
               </button>
+
+              <div className="header-tools-divider" role="separator" />
+              <div className="header-tools-section-label">公开百科 · SEO / GEO 知识库</div>
+              {SEO_GEO_MENU_LINKS.map(({ href, label, Icon }) => (
+                <a
+                  key={href}
+                  href={href}
+                  className="header-tools-link"
+                  onClick={closeToolsMenu}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{label}</span>
+                </a>
+              ))}
             </div>
           </details>
 
