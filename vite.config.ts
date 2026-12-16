@@ -626,6 +626,44 @@ function attachApiMiddleware(
       return;
     }
 
+    // 0b. /ort-cdn/* dev/preview proxy for onnxruntime-web JS/WASM assets (matches Cloudflare Pages Function)
+    if (pathname.startsWith('/ort-cdn/')) {
+      const method = (req.method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+        return;
+      }
+      const rawFile = pathname.slice('/ort-cdn/'.length);
+      if (
+        !rawFile ||
+        rawFile.includes('/') ||
+        rawFile.includes('\\') ||
+        rawFile.includes('%') ||
+        rawFile.includes('..') ||
+        !/^[a-zA-Z0-9._-]+\.(?:js|mjs|wasm)$/.test(rawFile)
+      ) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Invalid /ort-cdn asset path' }));
+        return;
+      }
+      const contentType = rawFile.endsWith('.wasm')
+        ? 'application/wasm'
+        : 'application/javascript; charset=utf-8';
+      void pipeRemoteUrlToResponse(
+        `https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/${rawFile}`,
+        res,
+        {
+          'Content-Type': contentType,
+          'X-Content-Type-Options': 'nosniff',
+        },
+        method === 'HEAD' ? 'HEAD' : 'GET'
+      );
+      return;
+    }
+
     // 1. /hf-cdn/* dev/preview proxy (local build/public first, then HF Hub CDN)
     if (pathname.startsWith('/hf-cdn/')) {
       const rel = pathname.slice('/hf-cdn/'.length);

@@ -53,6 +53,7 @@ export const DEFAULT_IDLE_PLAYBACK_STATE: PlaybackState = {
   omDroneActive: false,
   backendOnline: true,
   spriteCount: 612,
+  onnxStatus: 'idle',
 };
 
 const DEFAULT_PROGRESS_SNAPSHOT: PlaybackProgressSnapshot = {
@@ -90,7 +91,8 @@ function isPlaybackMetaEqual(a: PlaybackState, b: PlaybackState): boolean {
     a.omDroneActive === b.omDroneActive &&
     a.backendOnline === b.backendOnline &&
     a.spriteCount === b.spriteCount &&
-    a.activeModel === b.activeModel
+    a.activeModel === b.activeModel &&
+    a.onnxStatus === b.onnxStatus
   );
 }
 

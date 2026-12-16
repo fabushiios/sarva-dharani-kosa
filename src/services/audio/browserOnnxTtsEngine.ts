@@ -147,11 +147,45 @@ interface OrtGlobal {
   };
 }
 
+export type BrowserOnnxStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+type OnnxStatusListener = (voice: 'male' | 'female', status: BrowserOnnxStatus) => void;
+
 let ortLoadPromise: Promise<OrtGlobal> | null = null;
 let vocabPromise: Promise<StudioVocabSpec> | null = null;
 const sessionCache = new Map<string, Promise<{ session: OrtSession; modelId: string }>>();
 const readyVoices = new Set<'male' | 'female'>();
 const activeModelIds = new Map<'male' | 'female', string>();
+const warmupInflightPromises = new Map<'male' | 'female', Promise<boolean>>();
+const voiceLoadStatus: Record<'male' | 'female', BrowserOnnxStatus> = {
+  male: 'idle',
+  female: 'idle',
+};
+const onnxStatusListeners = new Set<OnnxStatusListener>();
+
+function setBrowserOnnxStatus(voice: 'male' | 'female', status: BrowserOnnxStatus): void {
+  if (voiceLoadStatus[voice] === status) return;
+  voiceLoadStatus[voice] = status;
+  for (const listener of onnxStatusListeners) {
+    try {
+      listener(voice, status);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function getBrowserOnnxStatus(voice: 'male' | 'female' = 'male'): BrowserOnnxStatus {
+  if (readyVoices.has(voice)) return 'ready';
+  return voiceLoadStatus[voice];
+}
+
+export function subscribeBrowserOnnxStatus(listener: OnnxStatusListener): () => void {
+  onnxStatusListeners.add(listener);
+  return () => {
+    onnxStatusListeners.delete(listener);
+  };
+}
 
 interface QueuedTask {
   priority: 'high' | 'low';
@@ -269,13 +303,20 @@ async function drainInferenceQueue(): Promise<void> {
   }
 }
 
+function hasSameOriginEdgeProxy(): boolean {
+  if (typeof window === 'undefined' || !window.location?.origin) return false;
+  const host = (window.location.hostname || '').toLowerCase();
+  return Boolean(host) && !host.endsWith('.static.hf.space');
+}
+
 function buildCandidateUrls(url: string): string[] {
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const allowProxy = hasSameOriginEdgeProxy();
   if (url.startsWith(HF_MODEL_CDN_BASE)) {
     const rel = url.slice(HF_MODEL_CDN_BASE.length).replace(/^\/+/, '');
     const candidates: string[] = [];
-    if (origin) {
+    if (origin && allowProxy) {
       candidates.push(`${origin}/hf-cdn/${rel}`);
     }
     candidates.push(url, `${HF_CHINA_MIRROR_BASE}/${rel}`);
@@ -392,13 +433,15 @@ function buildWorkerSource(): string {
   const weightsJson = JSON.stringify(Array.from(HALFBAND_ODD_WEIGHTS));
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
-  const resolvedOrtUrls = ORT_CDN_URLS.map((u) =>
+  const allowProxy = hasSameOriginEdgeProxy();
+  const resolvedOrtUrls = ORT_CDN_URLS.filter((u) => allowProxy || !u.startsWith('/')).map((u) =>
     u.startsWith('/') && origin ? `${origin}${u}` : u
   );
   const ortUrlsJson = JSON.stringify(resolvedOrtUrls);
   return `
 "use strict";
 const PAGE_ORIGIN = ${JSON.stringify(origin)};
+const ALLOW_SAME_ORIGIN_PROXY = ${allowProxy ? 'true' : 'false'};
 const HF_BASE = ${JSON.stringify(HF_MODEL_CDN_BASE)};
 const HF_MIRROR = ${JSON.stringify(HF_CHINA_MIRROR_BASE)};
 const ORT_URLS = ${ortUrlsJson};
@@ -420,7 +463,7 @@ function getCandidates(url) {
   if (url.indexOf(HF_BASE) === 0) {
     const rel = url.slice(HF_BASE.length).replace(/^\\/+/, "");
     const list = [];
-    if (PAGE_ORIGIN) list.push(PAGE_ORIGIN + "/hf-cdn/" + rel);
+    if (PAGE_ORIGIN && ALLOW_SAME_ORIGIN_PROXY) list.push(PAGE_ORIGIN + "/hf-cdn/" + rel);
     list.push(url, HF_MIRROR + "/" + rel);
     return list;
   }
@@ -919,6 +962,7 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
                 const modelId = String(val);
                 readyVoices.add(voice);
                 activeModelIds.set(voice, modelId);
+                setBrowserOnnxStatus(voice, 'ready');
                 resolve(modelId);
               },
               reject: (e) => {
@@ -941,6 +985,7 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
               const res = val as WorkerInferResponse;
               readyVoices.add(params.voice);
               activeModelIds.set(params.voice, res.modelId);
+              setBrowserOnnxStatus(params.voice, 'ready');
               resolve(res);
             },
             reject,
@@ -986,7 +1031,12 @@ async function ensureOrtLoaded(): Promise<OrtGlobal> {
 
   ortLoadPromise = (async () => {
     let lastError: unknown = null;
-    for (const src of ORT_CDN_URLS) {
+    const origin = window.location?.origin || '';
+    const allowProxy = hasSameOriginEdgeProxy();
+    const candidateUrls = ORT_CDN_URLS.filter((u) => allowProxy || !u.startsWith('/')).map((u) =>
+      u.startsWith('/') && origin ? `${origin}${u}` : u
+    );
+    for (const src of candidateUrls) {
       try {
         await new Promise<void>((resolve, reject) => {
           const script = document.createElement('script');
@@ -1099,6 +1149,7 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
       const modelId = `bhrum108/sarva-dharani-kosa-tts:${chosenRel}`;
       readyVoices.add(voice);
       activeModelIds.set(voice, modelId);
+      setBrowserOnnxStatus(voice, 'ready');
       return { session, modelId };
     })();
     sessPromise.catch(() => {
@@ -1110,6 +1161,7 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
 
   const loaded = await sessPromise;
   readyVoices.add(voice);
+  setBrowserOnnxStatus(voice, 'ready');
   return loaded;
 }
 
@@ -1214,23 +1266,60 @@ export function sendHfKeepAliveBeacon(): void {
  */
 export async function warmupBrowserOnnxVits(voice: 'male' | 'female' = 'male'): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  sendHfKeepAliveBeacon();
-  try {
-    const wc = getOrCreateWorkerClient();
-    if (wc) {
-      try {
-        await Promise.all([getSanskritVocab(), wc.warmup(voice)]);
-        return true;
-      } catch {
-        // Transient network/CDN error should fall back without leaking or permanently killing worker
-        wc.terminate();
-      }
-    }
-    await Promise.all([getSanskritVocab(), getOrLoadSession(voice)]);
+  if (readyVoices.has(voice)) {
+    setBrowserOnnxStatus(voice, 'ready');
     return true;
-  } catch {
-    return false;
   }
+  const existing = warmupInflightPromises.get(voice);
+  if (existing) {
+    return existing;
+  }
+
+  sendHfKeepAliveBeacon();
+  setBrowserOnnxStatus(voice, 'loading');
+
+  const task = (async (): Promise<boolean> => {
+    try {
+      const vocabReq = getSanskritVocab();
+      // Attach a noop catch while worker initializes so an early vocab failure never causes unhandled rejection
+      vocabReq.catch(() => {});
+
+      const wc = getOrCreateWorkerClient();
+      let workerReady = false;
+      if (wc) {
+        try {
+          await wc.warmup(voice);
+          workerReady = true;
+        } catch {
+          // Transient worker/CDN error should fall back cleanly to main-thread session loader
+          wc.terminate();
+        }
+      }
+
+      if (workerReady) {
+        await vocabReq;
+      } else {
+        await Promise.all([vocabReq, getOrLoadSession(voice)]);
+      }
+
+      readyVoices.add(voice);
+      setBrowserOnnxStatus(voice, 'ready');
+      return true;
+    } catch {
+      if (!readyVoices.has(voice)) {
+        setBrowserOnnxStatus(voice, 'error');
+      }
+      return false;
+    }
+  })();
+
+  warmupInflightPromises.set(voice, task);
+  void task.finally(() => {
+    if (warmupInflightPromises.get(voice) === task) {
+      warmupInflightPromises.delete(voice);
+    }
+  });
+  return task;
 }
 
 /**

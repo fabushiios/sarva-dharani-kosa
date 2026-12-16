@@ -246,6 +246,7 @@ class SanskritAudioEngine {
   private activeSyllableIndex = -1;
   private activeTimings: SyllableTimingItem[] = [];
   private localApiOnline = false;
+  private cloudflareProxyOnline = false;
   private hfApiOnline = false;
 
   private healthStatus: AudioHealthStatus = {
@@ -261,14 +262,6 @@ class SanskritAudioEngine {
   constructor() {
     // Compatibility shim only: NEVER overwrite `window.sarvaAudioEngine`, which belongs to
     // the primary unified engine (`src/services/audio/sanskritAudioEngine.ts`).
-  }
-
-  private isConstrainedMobileClient(): boolean {
-    if (typeof navigator === 'undefined') return false;
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) return true;
-    const ua = nav.userAgent || '';
-    return /Android|iPhone|iPad|iPod|Mobile|MicroMessenger|MQQBrowser|UCBrowser/i.test(ua);
   }
 
   private cacheSyllableBuffer(key: string, buf: AudioBuffer): void {
@@ -310,6 +303,13 @@ class SanskritAudioEngine {
     ).replace(/\/+$/, '');
   }
 
+  private isTrueLocalOrigin(): boolean {
+    if (this.getApiBaseUrl()) return true;
+    if (typeof window === 'undefined' || !window.location?.hostname) return false;
+    const host = window.location.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1';
+  }
+
   private isCloudflareProxyOrigin(): boolean {
     if (typeof window === 'undefined' || !window.location?.hostname) return false;
     const host = window.location.hostname.toLowerCase();
@@ -319,11 +319,12 @@ class SanskritAudioEngine {
   private getOrderedApiBases(): string[] {
     const bases: string[] = [];
     const localBase = this.getApiBaseUrl();
-    const isLocalHost =
-      typeof window !== 'undefined' &&
-      Boolean(window.location) &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    if (this.localApiOnline || localBase || isLocalHost || this.isCloudflareProxyOrigin()) {
+    if (
+      this.localApiOnline ||
+      this.cloudflareProxyOnline ||
+      this.isTrueLocalOrigin() ||
+      this.isCloudflareProxyOrigin()
+    ) {
       bases.push(localBase);
     }
     if (HF_TTS_API_BASE_URL && !bases.includes(HF_TTS_API_BASE_URL)) {
@@ -335,31 +336,31 @@ class SanskritAudioEngine {
   private async performInit(): Promise<void> {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
 
-    // 1. Keep Hugging Face Neural TTS Space warm & skip eager mobile WASM allocation
+    const isTrueLocal = this.isTrueLocalOrigin();
+    const isCfProxy = !isTrueLocal && this.isCloudflareProxyOrigin();
+
+    // 1. Keep Hugging Face Neural TTS Space warm & start loading in-browser ONNX immediately on entry
     sendHfKeepAliveBeacon();
-    if (
-      typeof document !== 'undefined' &&
-      Boolean(document.head) &&
-      !this.isConstrainedMobileClient()
-    ) {
+    if (!isTrueLocal && typeof document !== 'undefined' && Boolean(document.head)) {
       const onnxVoice: 'male' | 'female' = this.currentVoice === 'female' ? 'female' : 'male';
       void warmupBrowserOnnxVits(onnxVoice);
     }
 
     const localBase = this.getApiBaseUrl();
-    const isLocalHost =
-      Boolean(window.location) &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
     const probeLocal = async (): Promise<void> => {
-      if (!localBase && !isLocalHost && !this.isCloudflareProxyOrigin()) return;
+      if (!isTrueLocal && !isCfProxy) return;
       try {
         const healthRes = await fetch(`${localBase}/api/health`);
         const ct = healthRes.headers?.get?.('content-type') || 'application/json';
         if (healthRes.ok && ct.includes('application/json')) {
           const data = await healthRes.json();
           if (data && data.status === 'ok') {
-            this.localApiOnline = true;
+            if (isTrueLocal) {
+              this.localApiOnline = true;
+            } else {
+              this.cloudflareProxyOnline = true;
+            }
             this.healthStatus = {
               backendOnline: true,
               engine: data.engine || 'ninada-vits-sanskrit-48khz',
@@ -371,12 +372,16 @@ class SanskritAudioEngine {
           }
         }
       } catch {
-        this.localApiOnline = false;
+        if (isTrueLocal) {
+          this.localApiOnline = false;
+        } else {
+          this.cloudflareProxyOnline = false;
+        }
       }
     };
 
     const probeHfCloud = async (): Promise<void> => {
-      if (!HF_TTS_API_BASE_URL || this.isCloudflareProxyOrigin()) return;
+      if (!HF_TTS_API_BASE_URL || isCfProxy) return;
       try {
         const res = await fetch(`${HF_TTS_API_BASE_URL}/api/health`, { mode: 'cors' });
         const ct = res.headers?.get?.('content-type') || 'application/json';
@@ -402,8 +407,15 @@ class SanskritAudioEngine {
     };
 
     await Promise.all([probeLocal(), probeHfCloud()]);
+    if (isTrueLocal && !this.localApiOnline && typeof document !== 'undefined' && Boolean(document.head)) {
+      const onnxVoice: 'male' | 'female' = this.currentVoice === 'female' ? 'female' : 'male';
+      void warmupBrowserOnnxVits(onnxVoice);
+    }
     this.healthStatus.backendOnline =
-      this.localApiOnline || this.hfApiOnline || Boolean(HF_TTS_API_BASE_URL);
+      this.localApiOnline ||
+      this.cloudflareProxyOnline ||
+      this.hfApiOnline ||
+      Boolean(HF_TTS_API_BASE_URL);
     this.notify();
   }
 
@@ -426,11 +438,7 @@ class SanskritAudioEngine {
 
   public setVoice(voice: NeuralVoice): void {
     this.currentVoice = voice;
-    if (
-      typeof document !== 'undefined' &&
-      Boolean(document.head) &&
-      !this.isConstrainedMobileClient()
-    ) {
+    if (typeof document !== 'undefined' && Boolean(document.head) && !this.localApiOnline) {
       const onnxVoice: 'male' | 'female' = voice === 'female' ? 'female' : 'male';
       void warmupBrowserOnnxVits(onnxVoice);
     }
@@ -631,8 +639,7 @@ class SanskritAudioEngine {
       const isDomBrowser = typeof document !== 'undefined' && Boolean(document.head);
       const onnxReady = isDomBrowser && isBrowserOnnxReady(onnxVoice);
 
-      if (isDomBrowser && !onnxReady && !this.isConstrainedMobileClient()) {
-        // Cache ONNX model in background on desktop only
+      if (isDomBrowser && !onnxReady && !this.localApiOnline) {
         void warmupBrowserOnnxVits(onnxVoice);
       }
 
@@ -783,8 +790,7 @@ class SanskritAudioEngine {
       if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
         const isDomBrowser = typeof document !== 'undefined' && Boolean(document.head);
         const onnxReady = isDomBrowser && isBrowserOnnxReady(onnxVoice);
-        if (isDomBrowser && !onnxReady && !this.isConstrainedMobileClient()) {
-          // Cache ONNX model assets in background on desktop only
+        if (isDomBrowser && !onnxReady && !this.localApiOnline) {
           void warmupBrowserOnnxVits(onnxVoice);
         }
 

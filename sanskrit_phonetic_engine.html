@@ -1614,7 +1614,13 @@ async function checkBackendHealth() {
 }
 
 const HF_ONNX_CDN = 'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main';
-const ORT_WEB_JS = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js';
+const HF_ONNX_MIRROR_CDN = 'https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main';
+const ORT_WEB_CANDIDATES = [
+  '/ort-cdn/ort.min.js',
+  'https://registry.npmmirror.com/onnxruntime-web/1.20.1/files/dist/ort.min.js',
+  'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js',
+  'https://unpkg.com/onnxruntime-web@1.20.1/dist/ort.min.js',
+];
 const ORT_WEB_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 const VITS_HS = '\u200a';
 const ASCII_WS_RE = /[ \t\r\n\f\v\u00a0\u3000]+/;
@@ -1636,44 +1642,92 @@ function isRealBrowserOnnxCapable() {
   );
 }
 
+function hasSameOriginOnnxProxy() {
+  if (typeof window === 'undefined' || !window.location || !window.location.origin) return false;
+  const host = String(window.location.hostname || '').toLowerCase();
+  return Boolean(host) && !host.endsWith('.static.hf.space');
+}
+
+function buildOnnxAssetCandidates(url) {
+  const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
+  if (url.startsWith(HF_ONNX_CDN)) {
+    const rel = url.slice(HF_ONNX_CDN.length).replace(/^\/+/, '');
+    const list = [];
+    if (origin && hasSameOriginOnnxProxy()) {
+      list.push(`${origin}/hf-cdn/${rel}`);
+    }
+    list.push(url, `${HF_ONNX_MIRROR_CDN}/${rel}`);
+    return list;
+  }
+  return [url];
+}
+
 async function fetchCachedAsset(url) {
+  let cache = null;
   if (typeof caches !== 'undefined' && caches && typeof caches.open === 'function') {
     try {
-      const c = await caches.open('sarva-dharani-onnx-v2');
-      const hit = await c.match(url);
-      if (hit && hit.ok) return hit;
-      const fresh = await fetch(url, { mode: 'cors' });
-      if (fresh.ok) await c.put(url, fresh.clone());
-      return fresh;
+      cache = await caches.open('sarva-dharani-onnx-v2');
+      const hit = await cache.match(url);
+      if (hit && hit.ok) {
+        const ct = String(hit.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('text/html')) return hit;
+        await cache.delete(url).catch(() => {});
+      }
     } catch (e) {}
   }
+  let lastErr = null;
+  for (const cand of buildOnnxAssetCandidates(url)) {
+    try {
+      const fresh = await fetch(cand, { mode: 'cors' });
+      const ct = String(fresh.headers && fresh.headers.get('content-type') || '').toLowerCase();
+      if (!fresh.ok || ct.includes('text/html')) continue;
+      if (cache) {
+        try { await cache.put(url, fresh.clone()); } catch (_) {}
+      }
+      return fresh;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (lastErr) throw lastErr;
   return fetch(url, { mode: 'cors' });
 }
 
 function loadOrtWebRuntime() {
   if (window.ort) return Promise.resolve(window.ort);
   if (_ortWebPromise) return _ortWebPromise;
-  _ortWebPromise = new Promise((resolve, reject) => {
-    const sc = document.createElement('script');
-    sc.src = ORT_WEB_JS;
-    sc.async = true;
-    sc.crossOrigin = 'anonymous';
-    sc.onload = () => {
-      if (window.ort) {
-        window.ort.env.wasm.wasmPaths = ORT_WEB_DIR;
-        window.ort.env.wasm.simd = true;
-        window.ort.env.wasm.numThreads = 1;
-        resolve(window.ort);
-      } else {
-        reject(new Error('ort missing'));
+  _ortWebPromise = (async () => {
+    const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
+    const allowProxy = hasSameOriginOnnxProxy();
+    const candidates = ORT_WEB_CANDIDATES
+      .filter((u) => allowProxy || !u.startsWith('/'))
+      .map((u) => (u.startsWith('/') && origin ? `${origin}${u}` : u));
+    let lastErr = null;
+    for (const src of candidates) {
+      try {
+        await new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = src;
+          sc.async = true;
+          sc.crossOrigin = 'anonymous';
+          sc.onload = () => resolve();
+          sc.onerror = () => reject(new Error(`ort script error: ${src}`));
+          document.head.appendChild(sc);
+        });
+        if (window.ort) {
+          const slashIdx = src.lastIndexOf('/');
+          window.ort.env.wasm.wasmPaths = slashIdx !== -1 ? src.slice(0, slashIdx + 1) : ORT_WEB_DIR;
+          window.ort.env.wasm.simd = true;
+          window.ort.env.wasm.numThreads = 1;
+          return window.ort;
+        }
+      } catch (e) {
+        lastErr = e;
       }
-    };
-    sc.onerror = () => {
-      _ortWebPromise = null;
-      reject(new Error('ort script error'));
-    };
-    document.head.appendChild(sc);
-  });
+    }
+    _ortWebPromise = null;
+    throw lastErr || new Error('ort missing');
+  })();
   return _ortWebPromise;
 }
 

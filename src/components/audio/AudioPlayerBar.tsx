@@ -267,7 +267,9 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                   textOverflow: 'ellipsis',
                 }}
               >
-                ⚡ 正在通过 Hugging Face 48kHz 梵音神经 API 获取发音（后台同步缓存本地模型）...
+                {playbackState.onnxStatus === 'ready'
+                  ? '⚡ 正在由本地 48kHz 梵音神经引擎合成发音...'
+                  : '⚡ 正在通过 48kHz 梵音神经 API 瞬时发音（本地神经引擎加载中）...'}
               </div>
             ) : playbackState.isPlaying && syl ? (
               <div
@@ -365,8 +367,23 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 </a>
               </div>
             ) : (
-              <div className="audio-idle-title" title={`${dharaniTitleZh}（首次访问 HF 云端神经 API 即点即发声 + 后台自动缓存 48,000 Hz ONNX 神经模型）`}>
-                待诵：<strong>{dharaniTitleZh}</strong> · HF 48kHz 神经API + 本地ONNX缓存
+              <div
+                className="audio-idle-title"
+                data-onnx-status={playbackState.onnxStatus || 'idle'}
+                title={
+                  playbackState.onnxStatus === 'ready'
+                    ? `${dharaniTitleZh}（48,000 Hz 本地 ONNX 梵音神经引擎已加载完成，零网络延迟本地推理）`
+                    : `${dharaniTitleZh}（进入网站即自动加载 48,000 Hz ONNX 神经模型，加载完成前由云端神经 API 瞬时响应）`
+                }
+              >
+                待诵：<strong>{dharaniTitleZh}</strong> ·{' '}
+                {playbackState.onnxStatus === 'ready'
+                  ? '本地 48kHz 神经引擎已就绪'
+                  : playbackState.onnxStatus === 'loading'
+                    ? '本地神经引擎加载中（当前由 API 瞬时响应）'
+                    : playbackState.onnxStatus === 'error'
+                      ? '48kHz 云端梵音神经 API 就绪'
+                      : '本地神经引擎准备中（API 瞬时响应）'}
               </div>
             )}
           </div>

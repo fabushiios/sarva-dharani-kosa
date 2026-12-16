@@ -39,12 +39,15 @@ import type { DharaniVerse } from '../../types/kosaTypes';
 import {
   HF_TTS_API_BASE_URL,
   cancelLowPriorityBrowserOnnxTasks,
+  getBrowserOnnxStatus,
   isBrowserOnnxReady,
   sendHfKeepAliveBeacon,
+  subscribeBrowserOnnxStatus,
   synthesizePcmWithBrowserOnnxVits,
   synthesizeWithBrowserOnnxVits,
   warmupBrowserOnnxVits,
   type AcousticChunkSpan,
+  type BrowserOnnxStatus,
 } from './browserOnnxTtsEngine';
 import {
   buildDharaniAudioFileName,
@@ -61,7 +64,13 @@ import {
   type NeuralResonanceVariant,
 } from './neuralResonanceDsp';
 
-export type { AudioExportFormat, AudioExportProgress, ExportedDharaniAudio, NeuralResonanceVariant };
+export type {
+  AudioExportFormat,
+  AudioExportProgress,
+  BrowserOnnxStatus,
+  ExportedDharaniAudio,
+  NeuralResonanceVariant,
+};
 
 export type AudioEngineMode =
   | 'neural-vits-48k'
@@ -124,6 +133,7 @@ export interface PlaybackState {
   backendOnline: boolean;
   spriteCount: number;
   activeModel?: string;
+  onnxStatus?: BrowserOnnxStatus;
 }
 
 type StateListener = (state: PlaybackState) => void;
@@ -440,6 +450,7 @@ class SanskritAudioEngine {
     }
   > = new Map();
   private pythonBackendAvailable = false;
+  private cloudflareApiProxyAvailable = false;
   private hfCloudApiAvailable = true;
   private healthProbed = false;
   private hasUserAudioInteraction = false;
@@ -448,6 +459,10 @@ class SanskritAudioEngine {
   constructor() {
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).sarvaAudioEngine = this;
+      this.syncOnnxStatusFromEngine();
+      subscribeBrowserOnnxStatus(() => {
+        this.syncOnnxStatusFromEngine();
+      });
       sendHfKeepAliveBeacon();
       this.probeBackendHealth();
     }
@@ -459,6 +474,12 @@ class SanskritAudioEngine {
     return host.endsWith('.static.hf.space');
   }
 
+  private isTrueLocalPythonOrigin(): boolean {
+    if (typeof window === 'undefined') return false;
+    const host = (window.location?.hostname || '').toLowerCase();
+    return Boolean(TTS_API_BASE_URL) || host === 'localhost' || host === '127.0.0.1';
+  }
+
   private isCloudflareProxyEligibleOrigin(): boolean {
     if (typeof window === 'undefined') return false;
     const host = (window.location?.hostname || '').toLowerCase();
@@ -466,51 +487,64 @@ class SanskritAudioEngine {
     return !this.isStaticHfHost() && host !== 'localhost' && host !== '127.0.0.1';
   }
 
-  /**
-   * Detect memory-constrained mobile / touch browsers (Android Chrome, iOS browsers,
-   * embedded WebViews, <= 4 GB RAM devices). On these clients, eagerly compiling the
-   * ~380 MB ONNX Runtime Web WASM session in the background can trigger renderer OOM
-   * crashes, while the HF Cloud 48kHz Neural VITS API delivers identical neural audio
-   * at ~0 MB WASM RAM (and on-demand ONNX still works as an offline fallback).
-   */
-  private isConstrainedMobileClient(): boolean {
-    if (typeof navigator === 'undefined') {
-      return false;
+  private syncOnnxStatusFromEngine(): void {
+    const voice = this.state.voice;
+    const nextStatus: BrowserOnnxStatus =
+      this.pythonBackendAvailable || isBrowserOnnxReady(voice)
+        ? 'ready'
+        : getBrowserOnnxStatus(voice);
+    if (this.state.onnxStatus !== nextStatus) {
+      this.state.onnxStatus = nextStatus;
+      this.notify();
     }
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) {
-      return true;
-    }
-    const ua = nav.userAgent || '';
-    if (/Android|iPhone|iPad|iPod|Mobile|MicroMessenger|MQQBrowser|UCBrowser/i.test(ua)) {
-      return true;
-    }
-    if (
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches
-    ) {
-      return true;
-    }
-    return false;
   }
 
   /**
-   * Warm up the browser ONNX Runtime Web WASM model ONLY after an explicit user audio
-   * gesture, and skip eager background WASM allocation on constrained mobile clients
-   * while the Cloud Neural TTS API is healthy.
+   * Warm up the in-browser 48kHz ONNX Runtime Web VITS neural model (`sa.onnx` / `sa_female.onnx`)
+   * in the background Dedicated Worker immediately on website entry and whenever switching voice/mode,
+   * unless a local Python FastAPI TTS server is already serving on localhost.
+   * While the model is still downloading/compiling, playback transparently uses the Cloud Neural API
+   * and switches over to zero-latency local ONNX synthesis as soon as ready.
    */
   private maybeWarmupBrowserOnnx(voice: SanskritVoiceGender): Promise<boolean> {
-    if (this.pythonBackendAvailable || isBrowserOnnxReady(voice)) {
-      return Promise.resolve(isBrowserOnnxReady(voice));
-    }
-    if (!this.hasUserAudioInteraction) {
+    if (this.pythonBackendAvailable) {
       return Promise.resolve(false);
     }
-    if (this.isConstrainedMobileClient() && this.hfCloudApiAvailable) {
+    if (isBrowserOnnxReady(voice)) {
+      this.syncOnnxStatusFromEngine();
+      return Promise.resolve(true);
+    }
+    if (typeof window === 'undefined') {
       return Promise.resolve(false);
     }
-    return warmupBrowserOnnxVits(voice);
+    if (voice === this.state.voice && this.state.onnxStatus !== 'loading') {
+      this.state.onnxStatus = 'loading';
+      this.notify();
+    }
+    return Promise.resolve(warmupBrowserOnnxVits(voice)).then(
+      (ok) => {
+        const readyNow = Boolean(ok) || isBrowserOnnxReady(voice);
+        if (voice === this.state.voice) {
+          const nextStatus: BrowserOnnxStatus = readyNow
+            ? 'ready'
+            : getBrowserOnnxStatus(voice) === 'error'
+              ? 'error'
+              : 'idle';
+          if (this.state.onnxStatus !== nextStatus) {
+            this.state.onnxStatus = nextStatus;
+            this.notify();
+          }
+        }
+        return readyNow;
+      },
+      () => {
+        if (voice === this.state.voice && !isBrowserOnnxReady(voice)) {
+          this.state.onnxStatus = 'error';
+          this.notify();
+        }
+        return false;
+      }
+    );
   }
 
   private state: PlaybackState = {
@@ -535,6 +569,7 @@ class SanskritAudioEngine {
     backendOnline: true,
     spriteCount: 612,
     activeModel: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+    onnxStatus: 'idle',
   };
 
   private listeners: Set<StateListener> = new Set();
@@ -679,24 +714,28 @@ class SanskritAudioEngine {
   }
 
   private async probeBackendHealth() {
-    const isLocalHost =
-      typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const canProbeSameOriginProxy =
-      isLocalHost || Boolean(TTS_API_BASE_URL) || this.isCloudflareProxyEligibleOrigin();
+    const isTrueLocalTarget = this.isTrueLocalPythonOrigin();
+    const isCfProxyOrigin = !isTrueLocalTarget && this.isCloudflareProxyEligibleOrigin();
 
-    // Note: We intentionally do NOT eagerly download/compile the ~380 MB ONNX Runtime Web
-    // WASM model on passive page load. Readers who only browse text pay 0 MB WASM RAM,
-    // and first-click playback streams instantly from HF Cloud 48kHz Neural TTS API while
-    // desktop clients warm up local ONNX in the background on first audio interaction.
+    // Immediately load & compile the in-browser 48kHz ONNX VITS neural model on website entry
+    // in the background Dedicated Worker (with CacheStorage persistence). While the model is
+    // still loading, clicks transparently stream from the Neural TTS API and seamlessly switch
+    // to zero-latency local ONNX synthesis the instant the model finishes initializing.
+    if (!isTrueLocalTarget && isNeuralEngineMode(this.state.mode)) {
+      void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+        if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
+          this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
+        }
+      });
+    }
 
-    const probeLocalPromise = (async () => {
-      if (!canProbeSameOriginProxy) {
+    const probeLocalPythonPromise = (async () => {
+      if (!isTrueLocalTarget) {
         return false;
       }
       try {
         const ctrl = new AbortController();
-        const timeoutId = setTimeout(() => ctrl.abort(), isLocalHost ? 1400 : 4500);
+        const timeoutId = setTimeout(() => ctrl.abort(), 1400);
         let res: Response;
         try {
           res = await fetch(AUDIO_API_ENDPOINTS.health, { signal: ctrl.signal });
@@ -714,13 +753,42 @@ class SanskritAudioEngine {
           }
         }
       } catch {
-        // Local FastAPI / Cloudflare /api proxy not reachable
+        // Local FastAPI backend not reachable
+      }
+      return false;
+    })();
+
+    const probeCfProxyPromise = (async () => {
+      if (!isCfProxyOrigin) {
+        return false;
+      }
+      try {
+        const ctrl = new AbortController();
+        const timeoutId = setTimeout(() => ctrl.abort(), 4500);
+        let res: Response;
+        try {
+          res = await fetch(AUDIO_API_ENDPOINTS.health, { signal: ctrl.signal });
+        } finally {
+          clearTimeout(timeoutId);
+        }
+        const ct = res.headers?.get?.('content-type') || '';
+        if (res.ok && ct.includes('application/json')) {
+          const data = await res.json();
+          if (data?.status === 'ok') {
+            if (typeof data?.spriteCount === 'number') {
+              this.state.spriteCount = data.spriteCount;
+            }
+            return true;
+          }
+        }
+      } catch {
+        // Cloudflare /api proxy not reachable
       }
       return false;
     })();
 
     const probeHfCloudPromise = (async () => {
-      if (!HF_TTS_API_BASE_URL || this.isCloudflareProxyEligibleOrigin()) {
+      if (!HF_TTS_API_BASE_URL || isCfProxyOrigin) {
         return true;
       }
       try {
@@ -746,15 +814,30 @@ class SanskritAudioEngine {
       return false;
     })();
 
-    const [localOk, hfOk] = await Promise.all([probeLocalPromise, probeHfCloudPromise]);
-    this.pythonBackendAvailable = localOk;
-    this.hfCloudApiAvailable = localOk || hfOk;
+    const [localPythonOk, cfProxyOk, hfOk] = await Promise.all([
+      probeLocalPythonPromise,
+      probeCfProxyPromise,
+      probeHfCloudPromise,
+    ]);
+    this.pythonBackendAvailable = localPythonOk;
+    this.cloudflareApiProxyAvailable = cfProxyOk;
+    this.hfCloudApiAvailable = localPythonOk || cfProxyOk || hfOk;
     this.healthProbed = true;
     this.state.backendOnline = true;
+    this.syncOnnxStatusFromEngine();
     this.notify();
 
+    // On localhost without a running local Python server, also start loading browser ONNX right away
+    if (isTrueLocalTarget && !localPythonOk && isNeuralEngineMode(this.state.mode)) {
+      void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+        if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
+          this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
+        }
+      });
+    }
+
     if (
-      (this.hasUserAudioInteraction || localOk) &&
+      (localPythonOk || isBrowserOnnxReady(this.state.voice)) &&
       this.pendingPrewarmVerses.length > 0 &&
       !this.state.isPlaying
     ) {
@@ -835,7 +918,8 @@ class SanskritAudioEngine {
       a.omDroneActive !== b.omDroneActive ||
       a.backendOnline !== b.backendOnline ||
       a.spriteCount !== b.spriteCount ||
-      a.activeModel !== b.activeModel
+      a.activeModel !== b.activeModel ||
+      a.onnxStatus !== b.onnxStatus
     );
   }
 
@@ -1091,8 +1175,13 @@ class SanskritAudioEngine {
           ? 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa_female.onnx'
           : 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx';
       this.state.activeModel = this.formatActiveNeuralModelLabel(baseModel, mode);
+      this.syncOnnxStatusFromEngine();
       if (!this.pythonBackendAvailable) {
-        void this.maybeWarmupBrowserOnnx(this.state.voice);
+        void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+          if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
+            this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
+          }
+        });
       }
       if (this.pendingPrewarmVerses.length > 0) {
         this.lastPrewarmSignature = '';
@@ -1117,6 +1206,7 @@ class SanskritAudioEngine {
           ? 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa_female.onnx'
           : 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx';
       this.state.activeModel = this.formatActiveNeuralModelLabel(baseModel, this.state.mode);
+      this.syncOnnxStatusFromEngine();
       if (changed) {
         this.lastPrewarmSignature = '';
         cancelLowPriorityBrowserOnnxTasks();
@@ -1506,13 +1596,24 @@ class SanskritAudioEngine {
       typeof window === 'undefined' ||
       !isNeuralEngineMode(this.state.mode) ||
       this.state.isPlaying ||
-      verses.length === 0 ||
-      (!this.hasUserAudioInteraction &&
-        !this.pythonBackendAvailable &&
-        !this.hfCloudApiAvailable &&
-        !isBrowserOnnxReady(this.state.voice))
+      verses.length === 0
     ) {
       return;
+    }
+
+    const onnxReady = isBrowserOnnxReady(this.state.voice);
+    if (!this.pythonBackendAvailable && !onnxReady) {
+      // Ensure the in-browser ONNX neural model is loading immediately on entry;
+      // once ready, prewarm verses locally in the Worker with zero remote API calls.
+      void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+        if (ok && !this.state.isPlaying && this.pendingPrewarmVerses === verses) {
+          this.triggerPrewarmQueue(verses, maxCount);
+        }
+      });
+      // Do not fire unsolicited remote /api/tts fetches on passive page load before user audio interaction.
+      if (!this.hasUserAudioInteraction || !this.hfCloudApiAvailable) {
+        return;
+      }
     }
 
     if (this.prewarmDebounceTimer) {
@@ -1554,28 +1655,20 @@ class SanskritAudioEngine {
   private triggerPrewarmQueue(verses: DharaniVerse[], maxCount: number) {
     const onnxReady = isBrowserOnnxReady(this.state.voice);
     if (!this.pythonBackendAvailable && !onnxReady) {
-      // Only warm up browser ONNX in background after explicit user interaction (desktop clients)
-      if (this.hasUserAudioInteraction) {
-        void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
-          if (ok && !this.state.isPlaying && this.pendingPrewarmVerses === verses) {
-            this.triggerPrewarmQueue(verses, maxCount);
-          }
-        });
-      }
-      if (!this.hfCloudApiAvailable) {
+      void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+        if (ok && !this.state.isPlaying && this.pendingPrewarmVerses === verses) {
+          this.triggerPrewarmQueue(verses, maxCount);
+        }
+      });
+      if (!this.hasUserAudioInteraction || !this.hfCloudApiAvailable) {
         return;
       }
     }
 
-    // Before first user audio interaction, prewarm ONLY verse 0's lightweight network fetch
-    // (never touching AudioContext or allocating ONNX WASM) so first click plays in <5ms.
-    // Once interacted / local ONNX / local FastAPI is active, prewarm up to maxCount verses.
+    // Once local ONNX / local FastAPI is ready, prewarm up to maxCount verses locally.
+    // While ONNX is still loading after user audio interaction, prewarm up to 2 verses via API.
     const effectiveCount =
-      this.pythonBackendAvailable || onnxReady
-        ? maxCount
-        : this.hasUserAudioInteraction
-          ? Math.min(maxCount, 2)
-          : Math.min(maxCount, 1);
+      this.pythonBackendAvailable || onnxReady ? maxCount : Math.min(maxCount, 2);
     const slice = verses.slice(0, effectiveCount);
     if (slice.length === 0) return;
 
@@ -1631,24 +1724,39 @@ class SanskritAudioEngine {
   private getOrderedNeuralApiEndpoints(): Array<{
     tts: string;
     syllable: string;
-    isLocal: boolean;
+    isLocalPython: boolean;
+    isCloudflareProxy: boolean;
   }> {
-    const list: Array<{ tts: string; syllable: string; isLocal: boolean }> = [];
-    const preferSameOriginProxy =
-      this.pythonBackendAvailable ||
-      (!this.healthProbed && this.isCloudflareProxyEligibleOrigin());
-    if (preferSameOriginProxy) {
+    const list: Array<{
+      tts: string;
+      syllable: string;
+      isLocalPython: boolean;
+      isCloudflareProxy: boolean;
+    }> = [];
+    if (this.pythonBackendAvailable) {
       list.push({
         tts: AUDIO_API_ENDPOINTS.tts,
         syllable: AUDIO_API_ENDPOINTS.syllable,
-        isLocal: true,
+        isLocalPython: true,
+        isCloudflareProxy: false,
+      });
+    } else if (
+      this.isCloudflareProxyEligibleOrigin() &&
+      (this.cloudflareApiProxyAvailable || !this.healthProbed)
+    ) {
+      list.push({
+        tts: AUDIO_API_ENDPOINTS.tts,
+        syllable: AUDIO_API_ENDPOINTS.syllable,
+        isLocalPython: false,
+        isCloudflareProxy: true,
       });
     }
     if (HF_TTS_API_BASE_URL && HF_AUDIO_API_ENDPOINTS.tts !== AUDIO_API_ENDPOINTS.tts) {
       list.push({
         tts: HF_AUDIO_API_ENDPOINTS.tts,
         syllable: HF_AUDIO_API_ENDPOINTS.syllable,
-        isLocal: false,
+        isLocalPython: false,
+        isCloudflareProxy: false,
       });
     }
     return list;
@@ -1697,21 +1805,28 @@ class SanskritAudioEngine {
         if (res.ok && ct.includes('application/json')) {
           const json = (await res.json()) as Record<string, unknown>;
           if (typeof json.audioBase64Wav === 'string' && json.audioBase64Wav.length > 100) {
-            if (ep.isLocal) {
+            if (ep.isLocalPython) {
               this.pythonBackendAvailable = true;
+            } else if (ep.isCloudflareProxy) {
+              this.cloudflareApiProxyAvailable = true;
+              this.hfCloudApiAvailable = true;
             } else {
               this.hfCloudApiAvailable = true;
             }
             return json;
           }
         }
-        if (ep.isLocal) {
+        if (ep.isLocalPython) {
           this.pythonBackendAvailable = false;
+        } else if (ep.isCloudflareProxy) {
+          this.cloudflareApiProxyAvailable = false;
         }
       } catch (err) {
         if (signal?.aborted) throw err;
-        if (ep.isLocal) {
+        if (ep.isLocalPython) {
           this.pythonBackendAvailable = false;
+        } else if (ep.isCloudflareProxy) {
+          this.cloudflareApiProxyAvailable = false;
         } else {
           this.hfCloudApiAvailable = false;
         }
@@ -1760,7 +1875,11 @@ class SanskritAudioEngine {
           signal: reqCtrl ? reqCtrl.signal : signal,
         });
         if (!res.ok) {
-          if (ep.isLocal) this.pythonBackendAvailable = false;
+          if (ep.isLocalPython) {
+            this.pythonBackendAvailable = false;
+          } else if (ep.isCloudflareProxy) {
+            this.cloudflareApiProxyAvailable = false;
+          }
           continue;
         }
         const ct = res.headers?.get?.('content-type') || '';
@@ -1783,8 +1902,11 @@ class SanskritAudioEngine {
         }
 
         if (wavArr && wavArr.byteLength > 44) {
-          if (ep.isLocal) {
+          if (ep.isLocalPython) {
             this.pythonBackendAvailable = true;
+          } else if (ep.isCloudflareProxy) {
+            this.cloudflareApiProxyAvailable = true;
+            this.hfCloudApiAvailable = true;
           } else {
             this.hfCloudApiAvailable = true;
           }
@@ -1804,8 +1926,10 @@ class SanskritAudioEngine {
         }
       } catch (err) {
         if (signal?.aborted) throw err;
-        if (ep.isLocal) {
+        if (ep.isLocalPython) {
           this.pythonBackendAvailable = false;
+        } else if (ep.isCloudflareProxy) {
+          this.cloudflareApiProxyAvailable = false;
         } else {
           this.hfCloudApiAvailable = false;
         }
@@ -1955,10 +2079,9 @@ class SanskritAudioEngine {
           ? `अ${rawDevaKey}`
           : rawDevaKey;
 
-        const preferApi =
-          this.pythonBackendAvailable ||
-          this.isCloudflareProxyEligibleOrigin() ||
-          !onnxReadyNow;
+        // Use Cloud API ONLY while the local browser ONNX neural model is still loading
+        // (or when connected to a true local Python backend); switch to local ONNX once ready.
+        const preferApi = this.pythonBackendAvailable || !onnxReadyNow;
         if (preferApi) {
           const apiOut = await this.requestNeuralSyllableBufferFromApi(
             ctx,
@@ -2536,10 +2659,9 @@ class SanskritAudioEngine {
       let wasmChunkSpans: AcousticChunkSpan[] | undefined;
       let modelOverride: string | null = null;
 
-      const preferApiFirst =
-        this.pythonBackendAvailable ||
-        (!this.healthProbed && this.isCloudflareProxyEligibleOrigin()) ||
-        !onnxReadyNow;
+      // Use Cloud API ONLY while the local browser ONNX neural model has not finished loading
+      // (or when a true local Python server is running on localhost); once ready, run ONNX locally.
+      const preferApiFirst = this.pythonBackendAvailable || !onnxReadyNow;
       if (preferApiFirst) {
         data = await this.requestNeuralTtsJsonFromApi(iastText, voice, rate, signal);
       }

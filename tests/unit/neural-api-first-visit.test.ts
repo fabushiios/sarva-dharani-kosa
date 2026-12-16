@@ -302,5 +302,226 @@ describe('Hugging Face Neural TTS First-Visit API + Background ONNX Caching & Ze
       expect(secRes.mode).toBe('neural-tts');
       expect(secRes.durationSec).toBe(0);
     });
+
+    it('eagerly loads browser ONNX on Cloudflare Pages entry before any click, uses /api/* while loading, and switches to local ONNX for both syllables and verses once ready', async () => {
+      const wavBytes = buildMockWav48kBytes(4800);
+      const wavB64 = uint8ToBase64(wavBytes);
+      const calledUrls: string[] = [];
+
+      // Simulate beta.sarva-dharani-kosa.pages.dev (Cloudflare Pages origin)
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: MockAudioContext,
+        location: {
+          protocol: 'https:',
+          hostname: 'beta.sarva-dharani-kosa.pages.dev',
+          origin: 'https://beta.sarva-dharani-kosa.pages.dev',
+        },
+        atob: (b64: string) => Buffer.from(b64, 'base64').toString('binary'),
+        btoa: (bin: string) => Buffer.from(bin, 'binary').toString('base64'),
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      };
+
+      let onnxReady = false;
+      vi.spyOn(browserOnnx, 'isBrowserOnnxReady').mockImplementation(() => onnxReady);
+      let resolveWarmup!: (ok: boolean) => void;
+      const warmupPromise = new Promise<boolean>((resolve) => {
+        resolveWarmup = resolve;
+      });
+      const warmupSpy = vi
+        .spyOn(browserOnnx, 'warmupBrowserOnnxVits')
+        .mockReturnValue(warmupPromise);
+
+      const localPcmSpy = vi
+        .spyOn(browserOnnx, 'synthesizePcmWithBrowserOnnxVits')
+        .mockResolvedValue({
+          pcm48k: new Float32Array(4800).fill(0.05),
+          durationSec: 0.1,
+          model: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+          chunkSpans: [{ speechStartSec: 0, speechEndSec: 0.1, charCount: 4 }],
+        });
+
+      const localBufSpy = vi
+        .spyOn(browserOnnx, 'synthesizeWithBrowserOnnxVits')
+        .mockImplementation(async (ctx) => {
+          const pcm = new Float32Array(4800).fill(0.05);
+          const buf = ctx.createBuffer(1, pcm.length, 48000);
+          buf.getChannelData(0).set(pcm);
+          return {
+            audioBuffer: buf,
+            pcm48k: pcm,
+            durationSec: 0.1,
+            model: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+            chunkSpans: [{ speechStartSec: 0, speechEndSec: 0.1, charCount: 1 }],
+          };
+        });
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calledUrls.push(url);
+        if (url.includes('/api/health')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({
+              status: 'ok',
+              engine: 'ninada-vits-sanskrit-48khz',
+              sampleRate: 48000,
+            }),
+          } as unknown as Response;
+        }
+        if (url.includes('/api/syllable/')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'audio/wav' },
+            arrayBuffer: async () => wavBytes.buffer.slice(0),
+          } as unknown as Response;
+        }
+        if (url.includes('/api/tts')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({
+              sampleRate: 48000,
+              durationSec: 0.1,
+              model: 'sa_studio_male',
+              audioBase64Wav: wavB64,
+              syllableTimings: [],
+            }),
+          } as unknown as Response;
+        }
+        return { ok: false, status: 404, headers: { get: () => '' } } as unknown as Response;
+      }) as typeof fetch;
+
+      const engineAny = primaryAudioEngine as unknown as {
+        pythonBackendAvailable: boolean;
+        cloudflareApiProxyAvailable: boolean;
+        hasUserAudioInteraction: boolean;
+        healthProbed: boolean;
+        probeBackendHealth: () => Promise<void>;
+        getPlaybackMetaSnapshot: () => { onnxStatus?: string };
+      };
+      engineAny.pythonBackendAvailable = false;
+      engineAny.cloudflareApiProxyAvailable = false;
+      engineAny.hasUserAudioInteraction = false;
+      engineAny.healthProbed = false;
+
+      // 1. Page entry: probeBackendHealth MUST trigger ONNX warmup immediately (before any user click),
+      //    and Cloudflare /api/health 200 OK must NOT set pythonBackendAvailable = true!
+      await engineAny.probeBackendHealth();
+      expect(warmupSpy).toHaveBeenCalledWith('male');
+      expect(engineAny.pythonBackendAvailable).toBe(false);
+      expect(engineAny.cloudflareApiProxyAvailable).toBe(true);
+      expect(engineAny.getPlaybackMetaSnapshot().onnxStatus).toBe('loading');
+
+      // 2. While ONNX is still loading: single syllable & verse playback immediately use same-origin /api/*
+      await primaryAudioEngine.playSingleSyllable('ka');
+      expect(calledUrls.some((u) => u.startsWith('/api/syllable/'))).toBe(true);
+      expect(engineAny.pythonBackendAvailable).toBe(false);
+
+      await primaryAudioEngine.playVerses(
+        [{ id: 'cf-1', index: 1, iast: 'namaḥ buddhāya', classicalTranslitZh: '', modernPhoneticZh: '', meaningZh: '', meaningEn: '', words: [] }],
+        0,
+        true
+      );
+      expect(calledUrls.some((u) => u === '/api/tts')).toBe(true);
+      expect(engineAny.pythonBackendAvailable).toBe(false);
+      expect(localBufSpy).not.toHaveBeenCalled();
+      expect(localPcmSpy).not.toHaveBeenCalled();
+
+      // 3. Once ONNX finishes loading: BOTH single-syllable AND verse synthesis switch 100% to local Browser ONNX with 0 API calls!
+      onnxReady = true;
+      resolveWarmup(true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(engineAny.getPlaybackMetaSnapshot().onnxStatus).toBe('ready');
+
+      calledUrls.length = 0;
+      await primaryAudioEngine.playSingleSyllable('ga');
+      expect(localBufSpy).toHaveBeenCalledTimes(1);
+      expect(calledUrls.filter((u) => u.includes('/api/syllable/'))).toHaveLength(0);
+
+      await primaryAudioEngine.playVerses(
+        [{ id: 'cf-2', index: 2, iast: 'oṃ tāre tuttāre', classicalTranslitZh: '', modernPhoneticZh: '', meaningZh: '', meaningEn: '', words: [] }],
+        0,
+        true
+      );
+      expect(localPcmSpy).toHaveBeenCalledTimes(1);
+      expect(calledUrls.filter((u) => u.includes('/api/tts'))).toHaveLength(0);
+    });
+
+    it('keeps compatibility sanskritAudioEngine localApiOnline=false on Cloudflare Pages and switches to local ONNX once ready', async () => {
+      const calledUrls: string[] = [];
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: MockAudioContext,
+        location: {
+          protocol: 'https:',
+          hostname: 'beta.sarva-dharani-kosa.pages.dev',
+          origin: 'https://beta.sarva-dharani-kosa.pages.dev',
+        },
+        atob: (b64: string) => Buffer.from(b64, 'base64').toString('binary'),
+        btoa: (bin: string) => Buffer.from(bin, 'binary').toString('base64'),
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      };
+
+      const warmupSpy = vi
+        .spyOn(browserOnnx, 'warmupBrowserOnnxVits')
+        .mockResolvedValue(true);
+      vi.spyOn(browserOnnx, 'isBrowserOnnxReady').mockReturnValue(true);
+      const localSynthSpy = vi
+        .spyOn(browserOnnx, 'synthesizeWithBrowserOnnxVits')
+        .mockImplementation(async (ctx) => {
+          const pcm = new Float32Array(4800).fill(0.05);
+          const buf = ctx.createBuffer(1, pcm.length, 48000);
+          buf.getChannelData(0).set(pcm);
+          return {
+            audioBuffer: buf,
+            pcm48k: pcm,
+            durationSec: 0.1,
+            model: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+            chunkSpans: [],
+          };
+        });
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calledUrls.push(url);
+        if (url.includes('/api/health')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({ status: 'ok', sampleRate: 48000 }),
+          } as unknown as Response;
+        }
+        return { ok: false, status: 500, headers: { get: () => '' } } as unknown as Response;
+      }) as typeof fetch;
+
+      const secAny = secondaryAudioEngine as unknown as {
+        loadingPromise: Promise<void> | null;
+        localApiOnline: boolean;
+        cloudflareProxyOnline: boolean;
+        syllableBufferCache: Map<string, unknown>;
+      };
+      secAny.loadingPromise = null;
+      secAny.localApiOnline = false;
+      secAny.cloudflareProxyOnline = false;
+      secAny.syllableBufferCache.clear();
+
+      await secondaryAudioEngine.init();
+      expect(warmupSpy).toHaveBeenCalledWith('male');
+      expect(secAny.localApiOnline).toBe(false);
+      expect(secAny.cloudflareProxyOnline).toBe(true);
+
+      calledUrls.length = 0;
+      const sylRes = await secondaryAudioEngine.playSyllable('oṃ', { mode: 'neural-tts' });
+      expect(sylRes.durationSec).toBeGreaterThan(0);
+      expect(localSynthSpy).toHaveBeenCalledTimes(1);
+      expect(calledUrls.filter((u) => u.includes('/api/syllable/'))).toHaveLength(0);
+    });
   });
 });
