@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import {
+  isNeuralEngineMode,
   sanskritAudioEngine,
   type AudioEngineMode,
   type PlaybackState,
@@ -456,24 +457,47 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
 
           <div className="audio-settings-right">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
-              <label htmlFor="audio-engine-mode-select" className="audio-field-label">
-                <Volume2 size={13} />
+              <label
+                htmlFor="audio-engine-mode-select"
+                className="audio-field-label"
+                title={
+                  playbackState.onnxStatus === 'ready'
+                    ? '本地 48kHz 梵音神经引擎已加载就绪'
+                    : '发音引擎模式'
+                }
+              >
+                {playbackState.onnxStatus === 'ready' ? (
+                  <span
+                    className="audio-onnx-ready-dot"
+                    role="status"
+                    aria-label="本地梵音神经引擎已加载就绪"
+                    title="本地 48kHz 梵音神经引擎已加载就绪"
+                  />
+                ) : (
+                  <Volume2 size={13} />
+                )}
                 <span>模式：</span>
               </label>
               <select
                 id="audio-engine-mode-select"
-                className="audio-select"
+                className={`audio-select ${playbackState.onnxStatus === 'ready' && isNeuralEngineMode(playbackState.mode) ? 'is-onnx-ready' : ''}`}
+                data-onnx-status={playbackState.onnxStatus || 'idle'}
+                title={
+                  playbackState.onnxStatus === 'ready'
+                    ? '本地 48kHz 梵音神经模型已加载就绪（本地推理）'
+                    : '本地 48kHz 梵音神经模型加载中（加载完成前由 API 瞬时响应）'
+                }
                 value={playbackState.mode}
                 onChange={(e) => onChangeMode(e.target.value as AudioEngineMode)}
               >
                 <option value="neural-vits-48k">
-                  48kHz 神经VITS (sa.onnx)
+                  {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经VITS (sa.onnx)
                 </option>
                 <option value="neural-resonance-hall">
-                  48kHz 神经共振 · 殿堂共鸣 (136.1Hz)
+                  {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 殿堂共鸣 (136.1Hz)
                 </option>
                 <option value="neural-vedic-chant">
-                  48kHz 神经共振 · 定调梵呗 (136.1Hz)
+                  {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 定调梵呗 (136.1Hz)
                 </option>
                 <option value="studio-vocal-chant">
                   136.1Hz 纯共振峰电子合成

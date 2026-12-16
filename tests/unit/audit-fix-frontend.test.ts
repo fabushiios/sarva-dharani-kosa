@@ -300,6 +300,50 @@ describe('Audit Wave 2A — Frontend, Search, Share/QR, Compiler, Mobile & Stora
       expect(css).toContain('@media (max-width: 640px)');
       expect(css).toContain('flex-wrap: wrap;');
       expect(css).toContain('margin-left: auto;');
+      expect(css).toContain('.audio-onnx-ready-dot');
+      expect(css).toContain('.audio-select.is-onnx-ready');
+    });
+
+    it('renders green loaded badge on the neural model selector list only when onnxStatus is ready', () => {
+      const loadingHtml = renderToStaticMarkup(
+        React.createElement(AudioPlayerBar, {
+          entryId: 'test-entry',
+          dharaniTitleZh: '大悲心陀罗尼',
+          verses: FIRST_SCREEN_CORPUS[0].verses,
+          playbackState: makePlaybackState({ onnxStatus: 'loading' }),
+          onPlayAll: () => {},
+          onStop: () => {},
+          onToggleLoop: () => {},
+          onToggleAutoScroll: () => {},
+          onChangeRate: () => {},
+          onChangeMode: () => {},
+          onSharePoster: () => {},
+        })
+      );
+      expect(loadingHtml).not.toContain('audio-onnx-ready-dot');
+      expect(loadingHtml).not.toContain('is-onnx-ready');
+      expect(loadingHtml).not.toContain('🟢 48kHz 神经VITS (sa.onnx)');
+
+      const readyHtml = renderToStaticMarkup(
+        React.createElement(AudioPlayerBar, {
+          entryId: 'test-entry',
+          dharaniTitleZh: '大悲心陀罗尼',
+          verses: FIRST_SCREEN_CORPUS[0].verses,
+          playbackState: makePlaybackState({ onnxStatus: 'ready' }),
+          onPlayAll: () => {},
+          onStop: () => {},
+          onToggleLoop: () => {},
+          onToggleAutoScroll: () => {},
+          onChangeRate: () => {},
+          onChangeMode: () => {},
+          onSharePoster: () => {},
+        })
+      );
+      expect(readyHtml).toContain('audio-onnx-ready-dot');
+      expect(readyHtml).toContain('is-onnx-ready');
+      expect(readyHtml).toContain('🟢 48kHz 神经VITS (sa.onnx)');
+      expect(readyHtml).toContain('🟢 48kHz 神经共振 · 殿堂共鸣 (136.1Hz)');
+      expect(readyHtml).toContain('🟢 48kHz 神经共振 · 定调梵呗 (136.1Hz)');
     });
   });
 

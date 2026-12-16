@@ -1045,19 +1045,41 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                 <option value={1.5}>1.5x 金刚疾诵</option>
               </select>
 
-              <select
-                aria-label="编辑器发音音源模式"
-                className="audio-select"
-                value={playbackState.mode}
-                onChange={(e) => sanskritAudioEngine.setMode(e.target.value as AudioEngineMode)}
-              >
-                <option value="neural-vits-48k">48kHz 神经VITS (sa.onnx)</option>
-                <option value="neural-resonance-hall">48kHz 神经共振 · 殿堂共鸣 (136.1Hz)</option>
-                <option value="neural-vedic-chant">48kHz 神经共振 · 定调梵呗 (136.1Hz)</option>
-                <option value="studio-vocal-chant">136.1Hz 纯共振峰电子合成</option>
-                <option value="mandarin-phonetic-guide">普通话谐音慢速领诵</option>
-                <option value="indic-devanagari-tts">天城文系统语音</option>
-              </select>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                {playbackState.onnxStatus === 'ready' && (
+                  <span
+                    className="audio-onnx-ready-dot"
+                    role="status"
+                    aria-label="本地梵音神经引擎已加载就绪"
+                    title="本地 48kHz 梵音神经引擎已加载就绪"
+                  />
+                )}
+                <select
+                  aria-label="编辑器发音音源模式"
+                  className={`audio-select ${playbackState.onnxStatus === 'ready' && (playbackState.mode === 'neural-vits-48k' || playbackState.mode === 'neural-resonance-hall' || playbackState.mode === 'neural-vedic-chant') ? 'is-onnx-ready' : ''}`}
+                  data-onnx-status={playbackState.onnxStatus || 'idle'}
+                  value={playbackState.mode}
+                  onChange={(e) => sanskritAudioEngine.setMode(e.target.value as AudioEngineMode)}
+                  title={
+                    playbackState.onnxStatus === 'ready'
+                      ? '本地 48kHz 梵音神经模型已加载就绪'
+                      : '本地 48kHz 梵音神经模型加载中（加载前由 API 瞬时响应）'
+                  }
+                >
+                  <option value="neural-vits-48k">
+                    {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经VITS (sa.onnx)
+                  </option>
+                  <option value="neural-resonance-hall">
+                    {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 殿堂共鸣 (136.1Hz)
+                  </option>
+                  <option value="neural-vedic-chant">
+                    {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 定调梵呗 (136.1Hz)
+                  </option>
+                  <option value="studio-vocal-chant">136.1Hz 纯共振峰电子合成</option>
+                  <option value="mandarin-phonetic-guide">普通话谐音慢速领诵</option>
+                  <option value="indic-devanagari-tts">天城文系统语音</option>
+                </select>
+              </div>
             </div>
 
             <div className="hero-audio-group">

@@ -1128,22 +1128,41 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     <div className="reader-more-chips">
                       {(
                         [
-                          { id: 'neural-vits-48k', label: '48kHz 神经VITS' },
-                          { id: 'neural-resonance-hall', label: '神经·殿堂共鸣' },
-                          { id: 'neural-vedic-chant', label: '神经·定调梵呗' },
-                          { id: 'studio-vocal-chant', label: '纯共振峰合成' },
-                          { id: 'mandarin-phonetic-guide', label: '普通话谐音领读' },
-                        ] as Array<{ id: AudioEngineMode; label: string }>
-                      ).map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`script-toggle-chip ${playbackState.mode === m.id ? 'active' : ''}`}
-                          onClick={() => sanskritAudioEngine.setMode(m.id)}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
+                          { id: 'neural-vits-48k', label: '48kHz 神经VITS', isNeural: true },
+                          { id: 'neural-resonance-hall', label: '神经·殿堂共鸣', isNeural: true },
+                          { id: 'neural-vedic-chant', label: '神经·定调梵呗', isNeural: true },
+                          { id: 'studio-vocal-chant', label: '纯共振峰合成', isNeural: false },
+                          { id: 'mandarin-phonetic-guide', label: '普通话谐音领读', isNeural: false },
+                        ] as Array<{ id: AudioEngineMode; label: string; isNeural: boolean }>
+                      ).map((m) => {
+                        const showReadyDot = m.isNeural && playbackState.onnxStatus === 'ready';
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`script-toggle-chip ${playbackState.mode === m.id ? 'active' : ''}`}
+                            onClick={() => sanskritAudioEngine.setMode(m.id)}
+                            title={
+                              showReadyDot
+                                ? `${m.label}（本地 48kHz 神经模型已加载就绪）`
+                                : m.label
+                            }
+                            style={
+                              showReadyDot
+                                ? { display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }
+                                : undefined
+                            }
+                          >
+                            {showReadyDot && (
+                              <span
+                                className="audio-onnx-ready-dot"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{m.label}</span>
+                          </button>
+                        );
+                      })}
                       <button
                         id="hero-voice-male-btn"
                         type="button"
