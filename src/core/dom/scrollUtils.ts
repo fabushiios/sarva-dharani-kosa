@@ -13,10 +13,12 @@ export const APP_SCROLL_CONTAINER_ID = 'app-scroll-container';
 let cachedScrollContainerEl: HTMLElement | null = null;
 let scrollContainerCacheValid = false;
 let scrollCacheListenersBound = false;
+let cachedDesktopChromeBounds: { top: number; bottom: number; ts: number } | null = null;
 
 function invalidateScrollContainerCache(): void {
   scrollContainerCacheValid = false;
   cachedScrollContainerEl = null;
+  cachedDesktopChromeBounds = null;
 }
 
 function bindScrollCacheInvalidationListeners(): boolean {
@@ -94,12 +96,21 @@ export function getReadingViewportBounds(): ReadingViewportBounds {
     };
   }
 
-  const headerEl = document.querySelector<HTMLElement>('.app-header');
-  const footerEl = document.querySelector<HTMLElement>('.audio-player-bar');
-  const top = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom) : 96;
-  const bottom = footerEl
-    ? Math.min(window.innerHeight, footerEl.getBoundingClientRect().top)
-    : window.innerHeight - 84;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let top: number;
+  let bottom: number;
+  if (cachedDesktopChromeBounds && now - cachedDesktopChromeBounds.ts < 1500) {
+    top = cachedDesktopChromeBounds.top;
+    bottom = cachedDesktopChromeBounds.bottom;
+  } else {
+    const headerEl = document.querySelector<HTMLElement>('.app-header');
+    const footerEl = document.querySelector<HTMLElement>('.audio-player-bar');
+    top = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom) : 96;
+    bottom = footerEl
+      ? Math.min(window.innerHeight, footerEl.getBoundingClientRect().top)
+      : window.innerHeight - 84;
+    cachedDesktopChromeBounds = { top, bottom, ts: now };
+  }
   const height = Math.max(160, bottom - top);
 
   return {

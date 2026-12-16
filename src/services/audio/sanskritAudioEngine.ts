@@ -39,12 +39,16 @@ import type { DharaniVerse } from '../../types/kosaTypes';
 import {
   HF_TTS_API_BASE_URL,
   cancelLowPriorityBrowserOnnxTasks,
+  getBrowserOnnxPoolCapacity,
   getBrowserOnnxStatus,
+  getObservedBrowserOnnxRtf,
+  getReadyBrowserOnnxWorkerCount,
   isBrowserOnnxReady,
   sendHfKeepAliveBeacon,
   subscribeBrowserOnnxStatus,
   synthesizePcmWithBrowserOnnxVits,
   synthesizeWithBrowserOnnxVits,
+  warmSecondaryOnnxWorkers,
   warmupBrowserOnnxVits,
   type AcousticChunkSpan,
   type BrowserOnnxStatus,
@@ -429,7 +433,9 @@ class SanskritAudioEngine {
   private rafId: number | null = null;
   private abortController: AbortController | null = null;
   private prewarmAbortController: AbortController | null = null;
+  private prewarmVerseControllers: Map<string, AbortController> = new Map();
   private prewarmDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private persistentCacheWriteCount = 0;
   private lastPrewarmSignature = '';
   private pendingPrewarmVerses: DharaniVerse[] = [];
   private droneGainNode: GainNode | null = null;
@@ -574,8 +580,10 @@ class SanskritAudioEngine {
 
   private listeners: Set<StateListener> = new Set();
   private metaListeners: Set<MetaListener> = new Set();
+  private coarseMetaListeners: Set<MetaListener> = new Set();
   private progressListeners: Set<ProgressListener> = new Set();
   private metaSnapshot: PlaybackState = { ...this.state };
+  private coarseMetaSnapshot: PlaybackState = { ...this.state };
   private progressSnapshot: PlaybackProgressSnapshot = {
     verseProgress: 0,
     syllableProgress: 0,
@@ -667,6 +675,15 @@ class SanskritAudioEngine {
       return;
     }
     try {
+      // Defer Int16 PCM packing and CacheStorage I/O slightly so hardware audio playback start
+      // and rAF frame transitions never compete with synchronous persistence work.
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 120);
+        if (typeof (timer as unknown as { unref?: () => void })?.unref === 'function') {
+          (timer as unknown as { unref: () => void }).unref();
+        }
+      });
+
       const sourcePcm =
         pcm48k ??
         entry.pcm48k ??
@@ -698,8 +715,9 @@ class SanskritAudioEngine {
         })
       );
 
-      // Trim oldest persisted entries asynchronously when exceeding cap
-      if (typeof cache.keys === 'function') {
+      // Trim oldest persisted entries periodically (every 8 writes) instead of scanning all keys on every verse
+      this.persistentCacheWriteCount++;
+      if (this.persistentCacheWriteCount % 8 === 0 && typeof cache.keys === 'function') {
         const allKeys = await cache.keys();
         if (allKeys.length > PERSISTENT_TTS_CACHE_MAX_ENTRIES) {
           const excess = allKeys.length - PERSISTENT_TTS_CACHE_MAX_ENTRIES;
@@ -872,6 +890,31 @@ class SanskritAudioEngine {
   }
 
   /**
+   * Subscribe ONLY to coarse playback metadata (`isPlaying`, `isLoadingAudio`, `currentVerseIndex`,
+   * `mode`, `voice`, `rate`, `onnxStatus`, etc.) — NEVER fires on 5-10Hz per-syllable ticks!
+   */
+  public subscribePlaybackCoarseMeta(listener: MetaListener): () => void {
+    this.coarseMetaListeners.add(listener);
+    return () => {
+      this.coarseMetaListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Referentially stable coarse `PlaybackState` snapshot updated ONLY on coarse state transitions.
+   */
+  public getPlaybackCoarseMetaSnapshot(): PlaybackState {
+    return this.coarseMetaSnapshot;
+  }
+
+  /**
+   * Returns current playback state snapshot (used by background indexers & cache writers to yield during audio chanting).
+   */
+  public getState(): PlaybackState {
+    return this.coarseMetaSnapshot;
+  }
+
+  /**
    * Subscribe to continuous playback progress ticks (`verseProgress`, `syllableProgress`,
    * `currentVerseIndex`, `currentEntryId`) for direct DOM progress-bar updates without React commits.
    */
@@ -894,6 +937,29 @@ class SanskritAudioEngine {
       this.state.currentEntryId = entryId;
       this.notify();
     }
+  }
+
+  private hasCoarseMetaChanged(): boolean {
+    const a = this.coarseMetaSnapshot;
+    const b = this.state;
+    return (
+      a.isPlaying !== b.isPlaying ||
+      a.isLoadingAudio !== b.isLoadingAudio ||
+      a.autoplayBlocked !== b.autoplayBlocked ||
+      a.error !== b.error ||
+      a.currentEntryId !== b.currentEntryId ||
+      a.currentVerseIndex !== b.currentVerseIndex ||
+      a.rate !== b.rate ||
+      a.loopVerse !== b.loopVerse ||
+      a.autoScroll !== b.autoScroll ||
+      a.mode !== b.mode ||
+      a.voice !== b.voice ||
+      a.omDroneActive !== b.omDroneActive ||
+      a.backendOnline !== b.backendOnline ||
+      a.spriteCount !== b.spriteCount ||
+      a.activeModel !== b.activeModel ||
+      a.onnxStatus !== b.onnxStatus
+    );
   }
 
   private hasMetaChanged(): boolean {
@@ -947,6 +1013,12 @@ class SanskritAudioEngine {
   }
 
   private notify() {
+    if (this.hasCoarseMetaChanged()) {
+      this.coarseMetaSnapshot = { ...this.state };
+      if (this.coarseMetaListeners.size > 0) {
+        this.coarseMetaListeners.forEach((l) => l());
+      }
+    }
     if (this.hasMetaChanged()) {
       this.metaSnapshot = { ...this.state };
       if (this.metaListeners.size > 0) {
@@ -1652,6 +1724,24 @@ class SanskritAudioEngine {
     );
   }
 
+  private abortPrewarmRequests(preserveKeys?: Set<string>) {
+    if (this.prewarmDebounceTimer) {
+      clearTimeout(this.prewarmDebounceTimer);
+      this.prewarmDebounceTimer = null;
+    }
+    if (this.prewarmAbortController) {
+      this.prewarmAbortController.abort();
+      this.prewarmAbortController = null;
+    }
+    for (const [key, ctrl] of this.prewarmVerseControllers.entries()) {
+      if (preserveKeys?.has(key)) {
+        continue;
+      }
+      ctrl.abort();
+      this.prewarmVerseControllers.delete(key);
+    }
+  }
+
   private triggerPrewarmQueue(verses: DharaniVerse[], maxCount: number) {
     const onnxReady = isBrowserOnnxReady(this.state.voice);
     if (!this.pythonBackendAvailable && !onnxReady) {
@@ -1665,10 +1755,12 @@ class SanskritAudioEngine {
       }
     }
 
-    // Once local ONNX / local FastAPI is ready, prewarm up to maxCount verses locally.
+    // Once local ONNX / local FastAPI is ready, prewarm up to 4 verses locally so Play starts
+    // with a deep RAM cushion and parallel workers stay ahead of real-time playback.
     // While ONNX is still loading after user audio interaction, prewarm up to 2 verses via API.
+    const targetLocalCount = maxCount >= 3 ? Math.max(maxCount, 4) : maxCount;
     const effectiveCount =
-      this.pythonBackendAvailable || onnxReady ? maxCount : Math.min(maxCount, 2);
+      this.pythonBackendAvailable || onnxReady ? targetLocalCount : Math.min(maxCount, 2);
     const slice = verses.slice(0, effectiveCount);
     if (slice.length === 0) return;
 
@@ -1680,15 +1772,23 @@ class SanskritAudioEngine {
     }
     this.lastPrewarmSignature = sig;
 
-    if (this.prewarmAbortController) {
-      this.prewarmAbortController.abort();
+    const keepKeys = new Set(slice.map((v) => `${v.iast.trim()}|${voice}|${rate.toFixed(2)}`));
+    this.abortPrewarmRequests(keepKeys);
+    if (this.prewarmVerseControllers.size === 0) {
+      cancelLowPriorityBrowserOnnxTasks();
     }
-    cancelLowPriorityBrowserOnnxTasks();
 
     const ctrl = new AbortController();
     this.prewarmAbortController = ctrl;
 
-    const concurrency = Math.min(2, slice.length);
+    // Warm secondary Dedicated ONNX Workers from CacheStorage (0 extra network bytes) so
+    // prewarm and continuous playback run concurrently across CPU cores.
+    if (onnxReady && !this.pythonBackendAvailable && slice.length > 1) {
+      warmSecondaryOnnxWorkers(voice);
+    }
+
+    const poolCap = Math.max(1, getBrowserOnnxPoolCapacity());
+    const concurrency = Math.min(slice.length, Math.max(2, poolCap));
     void (async () => {
       let cursor = 0;
       const runSlot = async () => {
@@ -1699,12 +1799,14 @@ class SanskritAudioEngine {
           if (this.neuralVerseCache.has(key) || this.neuralInflightRequests.has(key)) continue;
           const syls = analyzeSanskritProsody(v.iast);
           if (syls.length === 0) continue;
+          const verseCtrl = new AbortController();
+          this.prewarmVerseControllers.set(key, verseCtrl);
           try {
             const entry = await this.fetchNeuralVitsVerseBuffer(
               this.audioCtx,
               v.iast,
               syls,
-              ctrl.signal,
+              verseCtrl.signal,
               'low',
               rate,
               voice
@@ -1713,7 +1815,11 @@ class SanskritAudioEngine {
               this.state.activeModel = entry.model;
             }
           } catch {
-            if (ctrl.signal.aborted) break;
+            if (ctrl.signal.aborted || verseCtrl.signal.aborted) break;
+          } finally {
+            if (this.prewarmVerseControllers.get(key) === verseCtrl) {
+              this.prewarmVerseControllers.delete(key);
+            }
           }
         }
       };
@@ -2227,16 +2333,19 @@ class SanskritAudioEngine {
       }
     }
 
-    if (this.prewarmDebounceTimer) {
-      clearTimeout(this.prewarmDebounceTimer);
-      this.prewarmDebounceTimer = null;
-    }
-    if (this.prewarmAbortController) {
-      this.prewarmAbortController.abort();
-      this.prewarmAbortController = null;
-    }
-
     const firstTarget = verses[startVerseArrayIdx];
+    const preservePrewarmKeys = new Set<string>();
+    if (firstTarget && isNeuralEngineMode(this.state.mode)) {
+      const keepCount = singleVerseOnly ? 1 : 4;
+      const keepEnd = Math.min(verses.length, startVerseArrayIdx + keepCount);
+      for (let k = startVerseArrayIdx; k < keepEnd; k++) {
+        preservePrewarmKeys.add(
+          `${verses[k].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`
+        );
+      }
+    }
+    this.abortPrewarmRequests(preservePrewarmKeys);
+
     if (firstTarget && isNeuralEngineMode(this.state.mode)) {
       const firstKey = `${firstTarget.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
       const existingInflight = this.neuralInflightRequests.get(firstKey);
@@ -2245,6 +2354,9 @@ class SanskritAudioEngine {
       }
       if (!this.neuralVerseCache.has(firstKey) && !this.neuralInflightRequests.has(firstKey)) {
         cancelLowPriorityBrowserOnnxTasks();
+      }
+      if (!singleVerseOnly && !this.pythonBackendAvailable && isBrowserOnnxReady(this.state.voice)) {
+        warmSecondaryOnnxWorkers(this.state.voice);
       }
     }
 
@@ -2299,7 +2411,7 @@ class SanskritAudioEngine {
         this.state.verseProgress = 0;
         this.notify();
 
-        const upcomingVerses = !singleVerseOnly ? verses.slice(idx + 1, idx + 6) : [];
+        const upcomingVerses = !singleVerseOnly ? verses.slice(idx + 1, idx + 7) : [];
 
         if (this.state.mode === 'mandarin-phonetic-guide') {
           await this.playVerseSpeechSynced(verse, 'zh-CN', controller.signal);
@@ -2326,7 +2438,7 @@ class SanskritAudioEngine {
           if (isNeuralEngineMode(this.state.mode)) {
             // Overlap lookahead prefetch with the natural chanting breath pause so upcoming verses
             // finish warming while the listener breathes between sentences.
-            this.prefetchUpcomingVerses(verses.slice(idx + 1, idx + 6), controller.signal);
+            this.prefetchUpcomingVerses(verses.slice(idx + 1, idx + 7), controller.signal);
             const nextKey = `${verses[idx + 1].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
             if (this.neuralVerseCache.has(nextKey)) {
               await this.sleep(naturalBreathMs, controller.signal);
@@ -2851,11 +2963,19 @@ class SanskritAudioEngine {
     const voice = this.state.voice;
     const rate = this.state.rate;
     const onnxReady = isBrowserOnnxReady(voice);
+    if (onnxReady && !this.pythonBackendAvailable && upcomingVerses.length > 1) {
+      warmSecondaryOnnxWorkers(voice);
+    }
     const targets =
       this.pythonBackendAvailable || onnxReady
         ? upcomingVerses
         : upcomingVerses.slice(0, 4);
-    const concurrency = !this.pythonBackendAvailable && !onnxReady ? Math.min(2, targets.length) : 1;
+    const poolCap = Math.max(1, getBrowserOnnxPoolCapacity());
+    const concurrency = this.pythonBackendAvailable
+      ? 1
+      : onnxReady
+        ? Math.min(targets.length, poolCap)
+        : Math.min(2, targets.length);
 
     void (async () => {
       let cursor = 0;
@@ -3353,15 +3473,25 @@ class SanskritAudioEngine {
       void this.maybeWarmupBrowserOnnx(voice);
     }
 
-    // 3. Use First-Clause Instant Streaming when local Worker ONNX is ready (or on extra-long verses > 32 syllables).
-    // In resonance modes (Hall / Vedic Chant), prefer single continuous verse render up to 48 syllables so the
-    // FDN reverb and Tanpura bed never reset mid-verse.
+    // 3. Only enable First-Clause Instant Streaming when the verse is genuinely long AND local ONNX
+    // can synthesize ahead of real-time (2+ ready workers or measured RTF < 0.78). Short/medium verses
+    // (<= 22 syllables) synthesize in one seamless pass so users never hear mid-sentence silence gaps.
+    // In resonance modes (Hall / Vedic Chant), prefer single continuous verse render up to 48 syllables
+    // so the FDN reverb and Tanpura bed never reset mid-verse.
     const isResonanceMode = getNeuralResonanceVariant(this.state.mode) !== null;
     if (!this.neuralInflightRequests.has(cacheKey)) {
       const segments = this.splitVerseIntoStreamingSegments(verse.iast, syllables);
+      const readyOnnxWorkers = onnxReadyNow ? getReadyBrowserOnnxWorkerCount(voice) : 0;
+      const observedRtf = onnxReadyNow ? getObservedBrowserOnnxRtf() : 0;
+      const onnxCanStreamSmoothly =
+        readyOnnxWorkers >= 2 || (observedRtf > 0 && observedRtf < 0.78);
       const shouldStream = isResonanceMode
         ? segments.length > 1 && syllables.length > 48
-        : segments.length > 1 && (onnxReadyNow || syllables.length > 32);
+        : segments.length > 1 &&
+          (syllables.length > 36 ||
+            (onnxReadyNow && !this.pythonBackendAvailable
+              ? syllables.length > 22 && onnxCanStreamSmoothly
+              : syllables.length > 32));
       if (shouldStream) {
         return this.playVerseNeuralStreaming(ctx, verse, segments, signal, upcomingVerses);
       }

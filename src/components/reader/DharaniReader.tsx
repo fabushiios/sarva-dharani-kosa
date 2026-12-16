@@ -5,6 +5,7 @@ import React, {
   useRef,
   useCallback,
   useDeferredValue,
+  startTransition,
   Suspense,
   lazy,
 } from 'react';
@@ -55,6 +56,8 @@ import {
 import {
   findBacklinksForSanskritEntry,
   findSanskritLinksForEntry,
+  type MantraBacklink,
+  type MantraWikiLink,
 } from '../../core/links/mantraWikiLinkEngine';
 import {
   findMeritWikiLinksForEntry,
@@ -667,22 +670,120 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   // (e.g. all 544 annotated DB1 Fangshan records including F28n1071 0006a14 with 571 tokens!)
   const hasInterlinearTab = interlinearTokens.length > 0;
 
-  // Obsidian-style forward links (for Chinese-only DB1/DB2 entries) & backlinks (for Sanskrit entries)
-  const chineseEntrySanskritLinks = useMemo(
+  // Obsidian-style forward links (for Chinese-only DB1/DB2 entries) & backlinks (for Sanskrit entries).
+  // When the full 18,900-entry corpus hydrates in the browser, defer index construction to idle time
+  // (and never contend with active audio recitation) so playback & scrolling never stall during render.
+  const isLargeBrowserCorpus =
+    typeof window !== 'undefined' && deferredAllEntries.length > 200;
+
+  const syncChineseLinks = useMemo<MantraWikiLink[]>(
     () =>
-      isChineseOnly && deferredAllEntries.length > 0
+      !isLargeBrowserCorpus && isChineseOnly && deferredAllEntries.length > 0
         ? findSanskritLinksForEntry(entry, deferredAllEntries, 4)
         : [],
-    [isChineseOnly, entry, deferredAllEntries]
+    [isLargeBrowserCorpus, isChineseOnly, entry, deferredAllEntries]
   );
 
-  const sanskritBacklinks = useMemo(
+  const syncSanskritBacklinks = useMemo<MantraBacklink[]>(
     () =>
-      hasCompleteSanskrit && deferredAllEntries.length > 0
+      !isLargeBrowserCorpus && hasCompleteSanskrit && deferredAllEntries.length > 0
         ? findBacklinksForSanskritEntry(entry, deferredAllEntries, deferredCanonCatalog, 6)
         : [],
-    [hasCompleteSanskrit, entry, deferredAllEntries, deferredCanonCatalog]
+    [isLargeBrowserCorpus, hasCompleteSanskrit, entry, deferredAllEntries, deferredCanonCatalog]
   );
+
+  const [asyncWikiLinks, setAsyncWikiLinks] = useState<{
+    entryId: string;
+    chineseLinks: MantraWikiLink[];
+    backlinks: MantraBacklink[];
+  }>({ entryId: '', chineseLinks: [], backlinks: [] });
+
+  useEffect(() => {
+    if (!isLargeBrowserCorpus) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let idleId: number | null = null;
+    const winAny = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const runWhenQuiet = () => {
+      if (cancelled) return;
+      const st = sanskritAudioEngine.getPlaybackCoarseMetaSnapshot();
+      if (st.isPlaying || st.isLoadingAudio) {
+        timerId = window.setTimeout(() => {
+          timerId = null;
+          scheduleIdle();
+        }, 900);
+        return;
+      }
+      const nextChinese = isChineseOnly
+        ? findSanskritLinksForEntry(entry, deferredAllEntries, 4)
+        : [];
+      const nextBack = hasCompleteSanskrit
+        ? findBacklinksForSanskritEntry(entry, deferredAllEntries, deferredCanonCatalog, 6)
+        : [];
+      if (cancelled) return;
+      startTransition(() => {
+        setAsyncWikiLinks({
+          entryId: entry.id,
+          chineseLinks: nextChinese,
+          backlinks: nextBack,
+        });
+      });
+    };
+
+    const scheduleIdle = () => {
+      if (cancelled) return;
+      if (typeof winAny.requestIdleCallback === 'function') {
+        idleId = winAny.requestIdleCallback(
+          () => {
+            idleId = null;
+            runWhenQuiet();
+          },
+          { timeout: 2500 }
+        );
+      } else {
+        timerId = window.setTimeout(() => {
+          timerId = null;
+          runWhenQuiet();
+        }, 200);
+      }
+    };
+
+    timerId = window.setTimeout(() => {
+      timerId = null;
+      scheduleIdle();
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleId !== null && typeof winAny.cancelIdleCallback === 'function') {
+        winAny.cancelIdleCallback(idleId);
+      }
+    };
+  }, [
+    isLargeBrowserCorpus,
+    isChineseOnly,
+    hasCompleteSanskrit,
+    entry,
+    deferredAllEntries,
+    deferredCanonCatalog,
+  ]);
+
+  const chineseEntrySanskritLinks = isLargeBrowserCorpus
+    ? asyncWikiLinks.entryId === entry.id
+      ? asyncWikiLinks.chineseLinks
+      : []
+    : syncChineseLinks;
+
+  const sanskritBacklinks = isLargeBrowserCorpus
+    ? asyncWikiLinks.entryId === entry.id
+      ? asyncWikiLinks.backlinks
+      : []
+    : syncSanskritBacklinks;
 
   const handleOpenFullTextModal = useCallback(() => {
     setShowFullTextModal(true);
@@ -2314,7 +2415,6 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       config={scriptConfig}
                       isVersePlaying={isVersePlaying}
                       isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
-                      activeSyllableIndex={isVersePlaying ? playbackState.currentSyllableIndex : null}
                       verseProgress={0}
                       autoScroll={playbackState.autoScroll}
                       onPlayVerse={() => onPlaySingleVerse(idx)}

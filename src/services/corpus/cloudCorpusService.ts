@@ -179,7 +179,150 @@ async function fetchShardWithTimeout(
   }
 }
 
-async function parseJsonOrGzipBuffer<T>(buf: Uint8Array): Promise<{ data: T; wasGzip: boolean }> {
+interface ShardParseWorkerPending {
+  resolve: (val: { data: unknown; wasGzip: boolean; rawBuf: Uint8Array }) => void;
+  reject: (err: Error) => void;
+}
+
+let shardParseWorker: Worker | null = null;
+let shardParseWorkerFailed = false;
+let shardParseNextId = 1;
+const shardParsePending = new Map<number, ShardParseWorkerPending>();
+let shardParseIdleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function teardownShardParseWorker(reason: string, permanent: boolean): void {
+  if (permanent) {
+    shardParseWorkerFailed = true;
+  }
+  if (shardParseIdleTimer !== null) {
+    clearTimeout(shardParseIdleTimer);
+    shardParseIdleTimer = null;
+  }
+  const w = shardParseWorker;
+  shardParseWorker = null;
+  if (w) {
+    try {
+      w.terminate();
+    } catch {
+      // ignore
+    }
+  }
+  for (const [, p] of shardParsePending) {
+    p.reject(new Error(reason));
+  }
+  shardParsePending.clear();
+}
+
+function scheduleShardParseWorkerIdleCleanup(): void {
+  if (shardParseIdleTimer !== null) {
+    clearTimeout(shardParseIdleTimer);
+    shardParseIdleTimer = null;
+  }
+  if (shardParsePending.size > 0 || !shardParseWorker) return;
+  shardParseIdleTimer = setTimeout(() => {
+    shardParseIdleTimer = null;
+    if (shardParsePending.size === 0 && shardParseWorker) {
+      teardownShardParseWorker('Idle cleanup', false);
+    }
+  }, 12_000);
+  if (typeof (shardParseIdleTimer as unknown as { unref?: () => void })?.unref === 'function') {
+    (shardParseIdleTimer as unknown as { unref: () => void }).unref();
+  }
+}
+
+function getOrCreateShardParseWorker(): Worker | null {
+  if (
+    shardParseWorkerFailed ||
+    typeof window === 'undefined' ||
+    typeof Worker === 'undefined' ||
+    typeof Blob === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof DecompressionStream === 'undefined'
+  ) {
+    return null;
+  }
+  if (shardParseWorker) {
+    return shardParseWorker;
+  }
+  try {
+    const src = `"use strict";
+self.onmessage = async (ev) => {
+  const { id, buf } = ev.data;
+  try {
+    const u8 = new Uint8Array(buf);
+    if (u8.length < 2) throw new Error("Empty shard payload");
+    const isGzip = u8[0] === 0x1f && u8[1] === 0x8b;
+    let text;
+    if (!isGzip) {
+      text = new TextDecoder().decode(u8);
+      if (text.trimStart().startsWith("<")) throw new Error("HTML fallback instead of JSON shard");
+    } else {
+      const ds = new DecompressionStream("gzip");
+      const stream = new Blob([u8]).stream().pipeThrough(ds);
+      text = await new Response(stream).text();
+    }
+    const data = JSON.parse(text);
+    self.postMessage({ id, ok: true, data, wasGzip: isGzip, buf }, [buf]);
+  } catch (err) {
+    self.postMessage({ id, ok: false, error: err && err.message ? err.message : String(err), buf }, [buf]);
+  }
+};`;
+    const blobUrl = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+    const worker = new Worker(blobUrl);
+    let revoked = false;
+    const revokeOnce = () => {
+      if (revoked) return;
+      revoked = true;
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        // ignore
+      }
+    };
+    const revokeTimer = setTimeout(revokeOnce, 10_000);
+    if (typeof (revokeTimer as unknown as { unref?: () => void })?.unref === 'function') {
+      (revokeTimer as unknown as { unref: () => void }).unref();
+    }
+
+    worker.onmessage = (ev: MessageEvent) => {
+      revokeOnce();
+      const msg = ev.data as {
+        id: number;
+        ok: boolean;
+        data?: unknown;
+        wasGzip?: boolean;
+        error?: string;
+        buf?: ArrayBuffer;
+      };
+      const entry = shardParsePending.get(msg.id);
+      if (!entry) return;
+      shardParsePending.delete(msg.id);
+      scheduleShardParseWorkerIdleCleanup();
+      if (!msg.ok) {
+        entry.reject(new Error(msg.error || 'Worker shard parse failed'));
+        return;
+      }
+      entry.resolve({
+        data: msg.data,
+        wasGzip: Boolean(msg.wasGzip),
+        rawBuf: msg.buf ? new Uint8Array(msg.buf) : new Uint8Array(0),
+      });
+    };
+    worker.onerror = (err) => {
+      revokeOnce();
+      teardownShardParseWorker(err.message || 'Shard parse worker crashed', true);
+    };
+    shardParseWorker = worker;
+    return worker;
+  } catch {
+    shardParseWorkerFailed = true;
+    return null;
+  }
+}
+
+async function parseJsonOrGzipBufferMainThread<T>(
+  buf: Uint8Array
+): Promise<{ data: T; wasGzip: boolean; rawBuf: Uint8Array }> {
   if (buf.length < 2) {
     throw new Error('Empty shard payload');
   }
@@ -189,7 +332,7 @@ async function parseJsonOrGzipBuffer<T>(buf: Uint8Array): Promise<{ data: T; was
     if (rawStr.trimStart().startsWith('<')) {
       throw new Error('HTML fallback instead of JSON shard');
     }
-    return { data: JSON.parse(rawStr) as T, wasGzip: false };
+    return { data: JSON.parse(rawStr) as T, wasGzip: false, rawBuf: buf };
   }
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('DecompressionStream unavailable for gzip shard');
@@ -197,7 +340,50 @@ async function parseJsonOrGzipBuffer<T>(buf: Uint8Array): Promise<{ data: T; was
   const ds = new DecompressionStream('gzip');
   const decompressedStream = new Blob([buf as BlobPart]).stream().pipeThrough(ds);
   const text = await new Response(decompressedStream).text();
-  return { data: JSON.parse(text) as T, wasGzip: true };
+  return { data: JSON.parse(text) as T, wasGzip: true, rawBuf: buf };
+}
+
+async function parseJsonOrGzipBuffer<T>(
+  buf: Uint8Array
+): Promise<{ data: T; wasGzip: boolean; rawBuf: Uint8Array }> {
+  if (buf.length < 2) {
+    throw new Error('Empty shard payload');
+  }
+  // Offload multi-kilobyte shard gzip decompression + JSON.parse to a Dedicated Worker
+  // so multi-megabyte corpus hydration never freezes main-thread frames or audio playback.
+  if (buf.byteLength >= 32_768) {
+    const worker = getOrCreateShardParseWorker();
+    if (worker) {
+      const transferBuf =
+        buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength
+          ? (buf.buffer as ArrayBuffer)
+          : (buf.slice().buffer as ArrayBuffer);
+      try {
+        const res = await new Promise<{ data: unknown; wasGzip: boolean; rawBuf: Uint8Array }>(
+          (resolve, reject) => {
+            if (shardParseIdleTimer !== null) {
+              clearTimeout(shardParseIdleTimer);
+              shardParseIdleTimer = null;
+            }
+            const id = shardParseNextId++;
+            shardParsePending.set(id, { resolve, reject });
+            worker.postMessage({ id, buf: transferBuf }, [transferBuf]);
+          }
+        );
+        return { data: res.data as T, wasGzip: res.wasGzip, rawBuf: res.rawBuf };
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('HTML fallback')) {
+          throw err;
+        }
+        // If worker crashed mid-parse on an un-detached copy, fall through only when buffer wasn't detached
+        if (buf.byteLength > 0) {
+          return parseJsonOrGzipBufferMainThread<T>(buf);
+        }
+        throw err;
+      }
+    }
+  }
+  return parseJsonOrGzipBufferMainThread<T>(buf);
 }
 
 async function decompressGzipResponseToJson<T>(resp: Response): Promise<T> {
@@ -289,6 +475,66 @@ function buildCandidateSources(
   return candidateSources;
 }
 
+const idbPersistQueue: Array<{ key: string; value: unknown }> = [];
+let idbPersistRunning = false;
+
+function isAudioPlayingNow(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const eng = (
+      window as unknown as {
+        sarvaAudioEngine?: {
+          getPlaybackCoarseMetaSnapshot?: () => { isPlaying?: boolean; isLoadingAudio?: boolean };
+          getPlaybackMetaSnapshot?: () => { isPlaying?: boolean; isLoadingAudio?: boolean };
+          getState?: () => { isPlaying?: boolean; isLoadingAudio?: boolean };
+        };
+      }
+    ).sarvaAudioEngine;
+    const st =
+      eng?.getPlaybackCoarseMetaSnapshot?.() ??
+      eng?.getPlaybackMetaSnapshot?.() ??
+      eng?.getState?.();
+    return Boolean(st?.isPlaying || st?.isLoadingAudio);
+  } catch {
+    return false;
+  }
+}
+
+function yieldTask(ms = 0): Promise<void> {
+  if (typeof setTimeout !== 'function') return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitWhileAudioPlaying(): Promise<void> {
+  while (isAudioPlayingNow()) {
+    await yieldTask(400);
+  }
+}
+
+function enqueueIdleIdbSet(key: string, value: unknown): void {
+  idbPersistQueue.push({ key, value });
+  if (idbPersistRunning) return;
+  idbPersistRunning = true;
+  void (async () => {
+    try {
+      while (idbPersistQueue.length > 0) {
+        // Defer heavy IndexedDB structured-clone writes while audio chanting is active
+        await waitWhileAudioPlaying();
+        const next = idbPersistQueue.shift();
+        if (!next) break;
+        await yieldTask(60);
+        if (isAudioPlayingNow()) {
+          idbPersistQueue.unshift(next);
+          continue;
+        }
+        await idbSet(next.key, next.value).catch(() => {});
+      }
+    } finally {
+      idbPersistRunning = false;
+    }
+  })();
+}
+
 async function fetchShardFromNetworkAndPersist<T>(
   fileName: string,
   normalizedBase: string,
@@ -320,16 +566,17 @@ async function fetchShardFromNetworkAndPersist<T>(
       }
 
       const rawBuf = new Uint8Array(await resp.arrayBuffer());
-      const { data, wasGzip } = await parseJsonOrGzipBuffer<T>(rawBuf);
+      await yieldTask(0);
+      const { data, wasGzip, rawBuf: returnedBuf } = await parseJsonOrGzipBuffer<T>(rawBuf);
 
-      // Persist structured-cloned object to IndexedDB for 0ms JSON-parse repeat loads
-      void idbSet(idbKey, data).catch(() => {});
+      // Persist structured-cloned object to IndexedDB via staggered idle queue (zero main-thread pileup)
+      enqueueIdleIdbSet(idbKey, data);
 
       // Also persist compressed bytes in CacheStorage as durable secondary backup
-      if (cache && data && (wasGzip || normalizedBase !== 'shard-12db.json')) {
+      if (cache && data && returnedBuf.byteLength > 0 && (wasGzip || normalizedBase !== 'shard-12db.json')) {
         const targetKey = wasGzip ? gzCacheKeyUrl : plainCacheKeyUrl;
         const staleOtherKey = wasGzip ? plainCacheKeyUrl : gzCacheKeyUrl;
-        const cachedResp = new Response(rawBuf as BodyInit, {
+        const cachedResp = new Response(returnedBuf as BodyInit, {
           status: 200,
           headers: {
             'Content-Type': wasGzip ? 'application/gzip' : 'application/json; charset=utf-8',
@@ -402,10 +649,10 @@ export async function fetchCachedJsonShard<T>(
         return { data: idbHit, fromCache: true, source: 'cache-storage' };
       }
 
-      // Layer 2: CacheStorage hit (backfills IDB for next visit)
+      // Layer 2: CacheStorage hit (backfills IDB via idle queue for next visit)
       const cachedData = await readShardFromCacheOrEvict<T>(cache, gzCacheKeyUrl, plainCacheKeyUrl);
       if (cachedData !== null) {
-        void idbSet(idbKey, cachedData).catch(() => {});
+        enqueueIdleIdbSet(idbKey, cachedData);
         if (options?.staleWhileRevalidate) {
           void fetchShardFromNetworkAndPersist<T>(
             fileName,
@@ -634,13 +881,16 @@ async function loadEntryShardDescriptor(
 }> {
   if (Array.isArray(desc.parts) && desc.parts.length > 0) {
     try {
-      const partResults = await Promise.all(
-        desc.parts.map((partGz) => fetchCachedJsonShard<DharaniEntry[]>(partGz, { gzOnly: true }))
-      );
+      const partResults = await runBoundedPool(desc.parts, 1, async (partGz, idx) => {
+        if (idx > 0) await yieldTask(24);
+        await waitWhileAudioPlaying();
+        return fetchCachedJsonShard<DharaniEntry[]>(partGz, { gzOnly: true });
+      });
       const combined: DharaniEntry[] = [];
       let allFromCache = true;
       let lastSource: 'cache-storage' | 'cloud-cdn' | 'local-shard' = 'cache-storage';
       for (let p = 0; p < partResults.length; p++) {
+        if (p > 0) await yieldTask(0);
         const res = partResults[p];
         if (!Array.isArray(res.data)) {
           throw new Error(`Invalid split-shard array in ${desc.parts[p]}`);
@@ -849,7 +1099,14 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         notifyListeners();
       }
 
-      // Stage 2: Parallel hydration of Taishō index, extended lexicon, 12DB search index, and all entry shards
+      // Give initial first-screen paint & ONNX neural engine startup a brief head start
+      // before streaming multi-megabyte background full-text shards (catalog-index-v1 is already live).
+      if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
+        await yieldTask(600);
+        await waitWhileAudioPlaying();
+      }
+
+      // Stage 2: Audio-aware background hydration of Taishō index, extended lexicon, 12DB search index, and entry shards
       const allDescriptors: ManifestEntryShardDescriptor[] = manifestShards
         ? manifestShards.filter((s) => s.file !== 'shard-curated.json')
         : [
@@ -865,24 +1122,28 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
             ...FALLBACK_ENTRY_SHARD_DESCRIPTORS,
           ];
 
-      // Prioritize global12db (DB1 Fangshan + DB2-12) and gretil first in parallel queue
+      // Prioritize global12db (DB1 Fangshan + DB2-12) and gretil first
       const orderedDescriptors = [...allDescriptors].sort((a, b) => {
         const rank = (id: string) => (id === 'global12db' ? 0 : id === 'gretil' ? 1 : 2);
         return rank(a.id) - rank(b.id);
       });
 
-      const concurrency = isMobileConstrainedClient() ? 2 : 4;
+      const concurrency = isMobileConstrainedClient() ? 1 : 1;
 
       const supplementsPromise = Promise.all([
-        loadTaishoIndexShard().catch(() => []),
-        fetchCachedJsonShard<Record<string, [string, string?, string?]>>('sanskrit-lexicon-v1.json')
+        waitWhileAudioPlaying().then(() => loadTaishoIndexShard().catch(() => [])),
+        waitWhileAudioPlaying()
+          .then(() => fetchCachedJsonShard<Record<string, [string, string?, string?]>>('sanskrit-lexicon-v1.json'))
           .then((lexRes) => {
             if (lexRes?.data) hydrateExtendedSanskritLexicon(lexRes.data);
           })
           .catch(() => {}),
-        fetchCachedJsonShard<CloudSearchIndexPayload>('search-12db-records-v1.json', {
-          gzOnly: true,
-        })
+        waitWhileAudioPlaying()
+          .then(() =>
+            fetchCachedJsonShard<CloudSearchIndexPayload>('search-12db-records-v1.json', {
+              gzOnly: true,
+            })
+          )
           .catch(() => fetchCachedJsonShard<CloudSearchIndexPayload>('search-index-v1.json'))
           .then((searchIdxRes) => {
             if (searchIdxRes?.data) {
@@ -892,8 +1153,10 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
           .catch(() => {}),
       ]);
 
-      const shardResults = await runBoundedPool(orderedDescriptors, concurrency, async (desc) => {
+      const shardResults = await runBoundedPool(orderedDescriptors, concurrency, async (desc, idx) => {
         try {
+          if (idx > 0) await yieldTask(35);
+          await waitWhileAudioPlaying();
           return await loadEntryShardDescriptor(desc);
         } catch {
           return null;
@@ -945,6 +1208,7 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         }
       }
 
+      await waitWhileAudioPlaying();
       currentEntries = fullCorpus;
       rebuildEntryIndexMap();
       currentStatus = {

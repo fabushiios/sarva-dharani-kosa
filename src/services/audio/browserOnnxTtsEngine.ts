@@ -188,13 +188,39 @@ export function subscribeBrowserOnnxStatus(listener: OnnxStatusListener): () => 
 }
 
 interface QueuedTask {
+  voice: 'male' | 'female';
   priority: 'high' | 'low';
   abort: () => void;
-  run: () => Promise<void>;
+  run: (slot: OnnxWorkerSlot | null) => Promise<void>;
 }
 
 const inferenceQueue: QueuedTask[] = [];
-let inferenceRunning = false;
+let mainThreadRunning = false;
+let observedOnnxRtf = 0;
+
+function nowPerfMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+function recordObservedOnnxRtf(wallMs: number, audioSamples48k: number): void {
+  if (audioSamples48k < TARGET_SAMPLE_RATE * 0.45) return;
+  const audioSec = audioSamples48k / TARGET_SAMPLE_RATE;
+  const wallSec = Math.max(0.01, wallMs / 1000);
+  const sampleRtf = wallSec / audioSec;
+  if (!Number.isFinite(sampleRtf) || sampleRtf <= 0.02 || sampleRtf >= 25) return;
+  observedOnnxRtf = observedOnnxRtf <= 0 ? sampleRtf : observedOnnxRtf * 0.65 + sampleRtf * 0.35;
+}
+
+/**
+ * Returns the exponential moving average Real-Time Factor (wallSec / audioSec) measured
+ * per single ONNX worker core (0 if not yet measured). Values > 1.0 mean a single core
+ * synthesizes slower than real-time.
+ */
+export function getObservedBrowserOnnxRtf(): number {
+  return observedOnnxRtf;
+}
 
 function createAbortError(): Error {
   const err = new Error('Aborted');
@@ -216,7 +242,8 @@ export function cancelLowPriorityBrowserOnnxTasks(): void {
 }
 
 function scheduleInference<T>(
-  taskFn: () => Promise<T>,
+  voice: 'male' | 'female',
+  taskFn: (slot: OnnxWorkerSlot | null) => Promise<T>,
   priority: 'high' | 'low' = 'high',
   signal?: AbortSignal
 ): Promise<T> {
@@ -241,9 +268,10 @@ function scheduleInference<T>(
     };
 
     const taskEntry: QueuedTask = {
+      voice,
       priority,
       abort: abortTask,
-      run: async () => {
+      run: async (slot) => {
         if (settled || signal?.aborted) {
           abortTask();
           return;
@@ -251,7 +279,7 @@ function scheduleInference<T>(
         settled = true;
         cleanupSignal();
         try {
-          const res = await taskFn();
+          const res = await taskFn(slot);
           resolve(res);
         } catch (err) {
           reject(err);
@@ -284,23 +312,82 @@ function scheduleInference<T>(
       inferenceQueue.push(taskEntry);
     }
 
-    void drainInferenceQueue();
+    drainInferenceQueue();
   });
 }
 
-async function drainInferenceQueue(): Promise<void> {
-  if (inferenceRunning) return;
-  inferenceRunning = true;
-  try {
+function pickIdleWorkerSlotForVoice(voice: 'male' | 'female'): OnnxWorkerSlot | null {
+  let idleReady: OnnxWorkerSlot | null = null;
+  let anyReadyForVoice = false;
+  let idleAny: OnnxWorkerSlot | null = null;
+
+  for (const slot of workerPool) {
+    if (slot.terminated) continue;
+    if (slot.readyVoices.has(voice)) {
+      anyReadyForVoice = true;
+      if (!slot.busy && !idleReady) {
+        idleReady = slot;
+      }
+    } else if (!slot.busy && !slot.warmingVoices.has(voice) && !idleAny) {
+      idleAny = slot;
+    }
+  }
+
+  if (idleReady) return idleReady;
+  // If no slot has compiled this voice yet (e.g., cold start or voice switch), dispatch to an idle slot.
+  // If another slot is already compiled & busy while secondary slots are warming, wait for whichever finishes first.
+  if (!anyReadyForVoice && idleAny) return idleAny;
+  return null;
+}
+
+function drainInferenceQueue(): void {
+  if (inferenceQueue.length === 0) return;
+
+  const hasLiveWorkers = !workerFailed && workerPool.some((s) => !s.terminated);
+  if (hasLiveWorkers) {
     while (inferenceQueue.length > 0) {
-      const next = inferenceQueue.shift();
-      if (next) {
-        await next.run();
+      // Find the first queued task (strictly high-priority first) that has an eligible idle worker slot.
+      let pickedTaskIdx = -1;
+      let pickedSlot: OnnxWorkerSlot | null = null;
+      for (let i = 0; i < inferenceQueue.length; i++) {
+        const candidateSlot = pickIdleWorkerSlotForVoice(inferenceQueue[i].voice);
+        if (candidateSlot) {
+          pickedTaskIdx = i;
+          pickedSlot = candidateSlot;
+          break;
+        }
+      }
+      if (pickedTaskIdx === -1 || !pickedSlot) {
+        break;
+      }
+      const [task] = inferenceQueue.splice(pickedTaskIdx, 1);
+      const assignedSlot = pickedSlot;
+      assignedSlot.busy = true;
+      void task.run(assignedSlot).finally(() => {
+        assignedSlot.busy = false;
+        drainInferenceQueue();
+      });
+    }
+    return;
+  }
+
+  if (mainThreadRunning) return;
+  mainThreadRunning = true;
+  void (async () => {
+    try {
+      while (inferenceQueue.length > 0) {
+        const next = inferenceQueue.shift();
+        if (next) {
+          await next.run(null);
+        }
+      }
+    } finally {
+      mainThreadRunning = false;
+      if (inferenceQueue.length > 0) {
+        drainInferenceQueue();
       }
     }
-  } finally {
-    inferenceRunning = false;
-  }
+  })();
 }
 
 function hasSameOriginEdgeProxy(): boolean {
@@ -425,9 +512,62 @@ interface OnnxWorkerClient {
   terminate(): void;
 }
 
-let workerClient: OnnxWorkerClient | null = null;
+interface OnnxWorkerSlot {
+  index: number;
+  client: OnnxWorkerClient;
+  busy: boolean;
+  readyVoices: Set<'male' | 'female'>;
+  warmingVoices: Map<'male' | 'female', Promise<string>>;
+  terminated: boolean;
+}
+
+const workerPool: OnnxWorkerSlot[] = [];
 let workerFailed = false;
-const workerVoiceInitPromises = new Map<'male' | 'female', Promise<string>>();
+let maxPoolSlotsAllowed = 3;
+let nextWorkerSlotIndex = 0;
+
+/**
+ * Computes safe concurrent single-threaded ONNX Worker count for this device:
+ * - Mobile / low-RAM (<=3GB) / <=2 cores: 1 worker (saves RAM)
+ * - 4..7 cores desktop/laptop: 2 parallel workers (~1.7x-1.9x throughput, brings RTF below 1.0)
+ * - >=8 cores & >=8GB RAM desktop: 3 parallel workers
+ */
+export function getBrowserOnnxPoolCapacity(): number {
+  if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return 1;
+  }
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { deviceMemory?: number })
+      : undefined;
+  const hw = Number(nav?.hardwareConcurrency) || 2;
+  const mem = typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : undefined;
+  const ua = typeof nav?.userAgent === 'string' ? nav.userAgent : '';
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+
+  let cap = 1;
+  if (isMobileUa || (mem !== undefined && mem <= 3) || hw <= 2) {
+    cap = 1;
+  } else if (hw >= 8 && (mem === undefined || mem >= 8)) {
+    cap = 3;
+  } else if (hw >= 4) {
+    cap = 2;
+  }
+  return Math.max(1, Math.min(cap, maxPoolSlotsAllowed));
+}
+
+/**
+ * Returns how many Dedicated ONNX Workers currently have `voice` compiled and ready for parallel inference.
+ */
+export function getReadyBrowserOnnxWorkerCount(voice: 'male' | 'female' = 'male'): number {
+  let count = 0;
+  for (const slot of workerPool) {
+    if (!slot.terminated && slot.readyVoices.has(voice)) {
+      count++;
+    }
+  }
+  return count;
+}
 
 function buildWorkerSource(): string {
   const weightsJson = JSON.stringify(Array.from(HALFBAND_ODD_WEIGHTS));
@@ -546,8 +686,9 @@ async function ensureOrt() {
           const slashIdx = url.lastIndexOf("/");
           self.ort.env.wasm.wasmPaths = slashIdx !== -1 ? url.slice(0, slashIdx + 1) : ORT_WASM_DIR;
           self.ort.env.wasm.simd = true;
-          const hw = (self.navigator && self.navigator.hardwareConcurrency) || 2;
-          self.ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, hw) : 1;
+          // Always use 1 WASM thread per Dedicated Worker; pthreads inside a Blob Worker
+          // can hang even under COOP/COEP, while parallel single-threaded workers scale reliably.
+          self.ort.env.wasm.numThreads = 1;
           return self.ort;
         }
       } catch (e) {
@@ -863,14 +1004,12 @@ self.onmessage = async (ev) => {
 `;
 }
 
-function getOrCreateWorkerClient(): OnnxWorkerClient | null {
+function createWorkerSlot(): OnnxWorkerSlot | null {
   if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
     return null;
   }
-  if (workerClient) {
-    return workerClient;
-  }
 
+  const slotIndex = nextWorkerSlotIndex++;
   try {
     const blob = new Blob([buildWorkerSource()], { type: 'application/javascript' });
     const blobUrl = URL.createObjectURL(blob);
@@ -894,15 +1033,35 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
       number,
       { resolve: (val: unknown) => void; reject: (err: Error) => void }
     >();
+    const voiceInitPromises = new Map<'male' | 'female', Promise<string>>();
+
+    const slot: OnnxWorkerSlot = {
+      index: slotIndex,
+      client: null as unknown as OnnxWorkerClient,
+      busy: false,
+      readyVoices: new Set<'male' | 'female'>(),
+      warmingVoices: voiceInitPromises,
+      terminated: false,
+    };
 
     const teardownWorker = (reason: string, permanentFailure: boolean) => {
+      if (slot.terminated) return;
+      slot.terminated = true;
+      slot.busy = false;
+      const poolIdx = workerPool.indexOf(slot);
+      if (poolIdx !== -1) {
+        workerPool.splice(poolIdx, 1);
+      }
+      slot.readyVoices.clear();
+      voiceInitPromises.clear();
       if (permanentFailure) {
-        workerFailed = true;
+        if (workerPool.length === 0) {
+          workerFailed = true;
+        } else {
+          // A secondary worker crashed (e.g. memory pressure): cap pool size so healthy worker(s) continue
+          maxPoolSlotsAllowed = Math.max(1, workerPool.length);
+        }
       }
-      if (workerClient && workerClient.terminate === terminate) {
-        workerClient = null;
-      }
-      workerVoiceInitPromises.clear();
       for (const [, p] of pending) {
         p.reject(new Error(reason));
       }
@@ -913,6 +1072,7 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
         // ignore
       }
       revokeBlobUrlOnce();
+      drainInferenceQueue();
     };
 
     const terminate = () => {
@@ -951,38 +1111,47 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
       teardownWorker(err.message || 'Worker crashed', true);
     };
 
-    workerClient = {
+    slot.client = {
       warmup(voice: 'male' | 'female'): Promise<string> {
-        let p = workerVoiceInitPromises.get(voice);
+        if (slot.terminated) {
+          return Promise.reject(new Error('Worker terminated'));
+        }
+        let p = voiceInitPromises.get(voice);
         if (!p) {
           p = new Promise<string>((resolve, reject) => {
             const id = nextMsgId++;
             pending.set(id, {
               resolve: (val) => {
                 const modelId = String(val);
+                slot.readyVoices.add(voice);
                 readyVoices.add(voice);
                 activeModelIds.set(voice, modelId);
                 setBrowserOnnxStatus(voice, 'ready');
                 resolve(modelId);
+                drainInferenceQueue();
               },
               reject: (e) => {
-                workerVoiceInitPromises.delete(voice);
+                voiceInitPromises.delete(voice);
                 reject(e);
               },
             });
             worker.postMessage({ id, type: 'warmup', voice });
           });
-          workerVoiceInitPromises.set(voice, p);
+          voiceInitPromises.set(voice, p);
         }
         return p;
       },
       infer(params): Promise<WorkerInferResponse> {
+        if (slot.terminated) {
+          return Promise.reject(new Error('Worker terminated'));
+        }
         return new Promise<WorkerInferResponse>((resolve, reject) => {
           const id = nextMsgId++;
           const copy = new BigInt64Array(params.interleaved);
           pending.set(id, {
             resolve: (val) => {
               const res = val as WorkerInferResponse;
+              slot.readyVoices.add(params.voice);
               readyVoices.add(params.voice);
               activeModelIds.set(params.voice, res.modelId);
               setBrowserOnnxStatus(params.voice, 'ready');
@@ -1009,11 +1178,70 @@ function getOrCreateWorkerClient(): OnnxWorkerClient | null {
       },
       terminate,
     };
-    return workerClient;
+
+    workerPool.push(slot);
+    return slot;
   } catch {
-    workerFailed = true;
-    workerClient = null;
+    if (workerPool.length === 0) {
+      workerFailed = true;
+    } else {
+      maxPoolSlotsAllowed = Math.max(1, workerPool.length);
+    }
     return null;
+  }
+}
+
+function getOrCreatePrimaryWorkerSlot(): OnnxWorkerSlot | null {
+  if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return null;
+  }
+  const existing = workerPool.find((s) => !s.terminated);
+  if (existing) {
+    return existing;
+  }
+  return createWorkerSlot();
+}
+
+/**
+ * Lazily spawns and warms secondary Dedicated ONNX Workers (up to `getBrowserOnnxPoolCapacity()`)
+ * ONLY after the primary worker has cached the model in CacheStorage (zero extra network downloads).
+ * Enables parallel multi-core ONNX synthesis so continuous recitation runs faster than real-time.
+ */
+export function warmSecondaryOnnxWorkers(voice: 'male' | 'female' = 'male'): void {
+  if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return;
+  }
+  const capacity = getBrowserOnnxPoolCapacity();
+  if (capacity <= 1) return;
+
+  const spawnAndWarmRest = () => {
+    if (workerFailed || !readyVoices.has(voice)) return;
+    const cap = getBrowserOnnxPoolCapacity();
+    while (workerPool.filter((s) => !s.terminated).length < cap) {
+      const created = createWorkerSlot();
+      if (!created) break;
+    }
+    for (let i = 1; i < workerPool.length; i++) {
+      const slot = workerPool[i];
+      if (!slot || slot.terminated || slot.readyVoices.has(voice) || slot.warmingVoices.has(voice)) {
+        continue;
+      }
+      void slot.client.warmup(voice).catch(() => {
+        slot.client.terminate();
+      });
+    }
+  };
+
+  if (readyVoices.has(voice)) {
+    spawnAndWarmRest();
+    return;
+  }
+
+  const inflight = warmupInflightPromises.get(voice);
+  if (inflight) {
+    void inflight.then((ok) => {
+      if (ok) spawnAndWarmRest();
+    });
   }
 }
 
@@ -1051,9 +1279,7 @@ async function ensureOrtLoaded(): Promise<OrtGlobal> {
           const slashIdx = src.lastIndexOf('/');
           win.ort.env.wasm.wasmPaths = slashIdx !== -1 ? src.slice(0, slashIdx + 1) : ORT_WASM_DIR;
           win.ort.env.wasm.simd = true;
-          win.ort.env.wasm.numThreads = win.crossOriginIsolated
-            ? Math.min(4, navigator.hardwareConcurrency || 2)
-            : 1;
+          win.ort.env.wasm.numThreads = 1;
           return win.ort;
         }
       } catch (err) {
@@ -1284,15 +1510,15 @@ export async function warmupBrowserOnnxVits(voice: 'male' | 'female' = 'male'): 
       // Attach a noop catch while worker initializes so an early vocab failure never causes unhandled rejection
       vocabReq.catch(() => {});
 
-      const wc = getOrCreateWorkerClient();
+      const primarySlot = getOrCreatePrimaryWorkerSlot();
       let workerReady = false;
-      if (wc) {
+      if (primarySlot) {
         try {
-          await wc.warmup(voice);
+          await primarySlot.client.warmup(voice);
           workerReady = true;
         } catch {
           // Transient worker/CDN error should fall back cleanly to main-thread session loader
-          wc.terminate();
+          primarySlot.client.terminate();
         }
       }
 
@@ -2000,7 +2226,7 @@ export async function synthesizePcmWithBrowserOnnxVits(
     throw createAbortError();
   }
 
-  let wc = getOrCreateWorkerClient();
+  let primarySlot = getOrCreatePrimaryWorkerSlot();
   let vocab: StudioVocabSpec;
   let fallbackOrt: OrtGlobal | null = null;
   let fallbackSession: OrtSession | null = null;
@@ -2010,14 +2236,19 @@ export async function synthesizePcmWithBrowserOnnxVits(
       ? 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa_female.onnx'
       : 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx');
 
-  if (wc) {
+  if (primarySlot) {
     try {
-      const [v, mId] = await Promise.all([getSanskritVocab(), wc.warmup(voice)]);
+      const [v, mId] = await Promise.all([
+        getSanskritVocab(),
+        primarySlot.readyVoices.has(voice)
+          ? Promise.resolve(resolvedModelId)
+          : primarySlot.client.warmup(voice),
+      ]);
       vocab = v;
       resolvedModelId = mId;
     } catch {
-      wc.terminate();
-      wc = null;
+      primarySlot.client.terminate();
+      primarySlot = null;
       const [ort, v, loaded] = await Promise.all([
         ensureOrtLoaded(),
         getSanskritVocab(),
@@ -2049,16 +2280,7 @@ export async function synthesizePcmWithBrowserOnnxVits(
   const c2i = vocab.char_to_id;
   const blankId = BigInt(vocab.blank_id ?? 143);
 
-  const pcmParts: Float32Array[] = [];
-  const chunkSpans: AcousticChunkSpan[] = [];
-  let totalSamples = 0;
-
-  for (let cIdx = 0; cIdx < clauses.length; cIdx++) {
-    if (signal?.aborted) {
-      throw createAbortError();
-    }
-
-    const cl = clauses[cIdx];
+  const preparedClauses = clauses.map((cl) => {
     const coreCleaned = trimAsciiWs(
       cl.vitsText.replace(/[\u0951-\u0954\u1cd0-\u1cff\u200c\u200d\ufeff]/g, '').toLowerCase()
     );
@@ -2113,96 +2335,138 @@ export async function synthesizePcmWithBrowserOnnxVits(
       interleaved[2 * i + 2] = blankId;
     }
 
-    const { clause48k, shapedDurs } = await scheduleInference(
-      async () => {
-        if (wc) {
-          try {
-            const workerOut = await wc.infer({
-              voice,
-              interleaved,
-              effRate,
-              lengthScale: effectiveLengthScale,
-              validChars,
-              isBareVirama: Boolean(cl.isBareVirama),
-              coreCharCount,
-              headCharCount,
-            });
-            resolvedModelId = workerOut.modelId;
-            return {
-              clause48k: workerOut.clause48k,
-              shapedDurs: workerOut.shapedDurs,
-            };
-          } catch {
-            wc.terminate();
-            wc = null;
-          }
-        }
+    return {
+      cl,
+      cleaned,
+      validChars,
+      coreCharCount,
+      headCharCount,
+      effectiveLengthScale,
+      interleaved,
+    };
+  });
 
-        if (!fallbackOrt || !fallbackSession) {
-          const [ort, loaded] = await Promise.all([
-            ensureOrtLoaded(),
-            getOrLoadSession(voice),
+  // Schedule all breath clauses into the priority worker-pool dispatcher so multi-clause verses
+  // run concurrently across parallel Dedicated Workers while preserving deterministic order.
+  const clauseOutputs = await Promise.all(
+    preparedClauses.map((prep) =>
+      scheduleInference(
+        voice,
+        async (assignedSlot) => {
+          const inferStartMs = nowPerfMs();
+          if (assignedSlot && !assignedSlot.terminated) {
+            try {
+              const workerOut = await assignedSlot.client.infer({
+                voice,
+                interleaved: prep.interleaved,
+                effRate,
+                lengthScale: prep.effectiveLengthScale,
+                validChars: prep.validChars,
+                isBareVirama: Boolean(prep.cl.isBareVirama),
+                coreCharCount: prep.coreCharCount,
+                headCharCount: prep.headCharCount,
+              });
+              resolvedModelId = workerOut.modelId;
+              if (!isSingleSyllable) {
+                recordObservedOnnxRtf(nowPerfMs() - inferStartMs, workerOut.clause48k.length);
+              }
+              return {
+                clause48k: workerOut.clause48k,
+                shapedDurs: workerOut.shapedDurs,
+              };
+            } catch {
+              assignedSlot.client.terminate();
+            }
+          }
+
+          if (!fallbackOrt || !fallbackSession) {
+            const [ort, loaded] = await Promise.all([
+              ensureOrtLoaded(),
+              getOrLoadSession(voice),
+            ]);
+            fallbackOrt = ort;
+            fallbackSession = loaded.session;
+            resolvedModelId = loaded.modelId;
+          }
+
+          const scales = new Float32Array([prep.effectiveLengthScale, 0.25, 0.0]);
+          const inputIdsTensor = new fallbackOrt.Tensor('int64', prep.interleaved, [
+            1,
+            prep.interleaved.length,
           ]);
-          fallbackOrt = ort;
-          fallbackSession = loaded.session;
-          resolvedModelId = loaded.modelId;
-        }
-
-        const scales = new Float32Array([effectiveLengthScale, 0.25, 0.0]);
-        const inputIdsTensor = new fallbackOrt.Tensor('int64', interleaved, [1, interleaved.length]);
-        const scalesTensor = new fallbackOrt.Tensor('float32', scales, [3]);
-        const feeds: Record<string, OrtTensor> = {
-          input_ids: inputIdsTensor,
-          scales: scalesTensor,
-        };
-        let outputs: Record<string, OrtTensor> | null = null;
-        try {
-          outputs = await fallbackSession.run(feeds);
-          const wavName = fallbackSession.outputNames[0] || 'waveform';
-          const durName = fallbackSession.outputNames[1] || 'durations';
-          const wavOut = outputs[wavName].data as Float32Array;
-          const rawDurs = parseDurationsTensor(outputs[durName]);
-          const { wav24k, durs } = shapeVitsWaveform24kWithDurations(
-            wavOut,
-            validChars,
-            rawDurs,
-            effRate,
-            Boolean(cl.isBareVirama),
-            coreCharCount,
-            headCharCount
-          );
-          return {
-            clause48k: upsample24kTo48kAndMaster(wav24k),
-            shapedDurs: durs,
+          const scalesTensor = new fallbackOrt.Tensor('float32', scales, [3]);
+          const feeds: Record<string, OrtTensor> = {
+            input_ids: inputIdsTensor,
+            scales: scalesTensor,
           };
-        } finally {
+          let outputs: Record<string, OrtTensor> | null = null;
           try {
-            inputIdsTensor.dispose?.();
-          } catch {
-            // ignore
-          }
-          try {
-            scalesTensor.dispose?.();
-          } catch {
-            // ignore
-          }
-          if (outputs) {
-            for (const key of Object.keys(outputs)) {
-              try {
-                outputs[key]?.dispose?.();
-              } catch {
-                // ignore
+            outputs = await fallbackSession.run(feeds);
+            const wavName = fallbackSession.outputNames[0] || 'waveform';
+            const durName = fallbackSession.outputNames[1] || 'durations';
+            const wavOut = outputs[wavName].data as Float32Array;
+            const rawDurs = parseDurationsTensor(outputs[durName]);
+            const { wav24k, durs } = shapeVitsWaveform24kWithDurations(
+              wavOut,
+              prep.validChars,
+              rawDurs,
+              effRate,
+              Boolean(prep.cl.isBareVirama),
+              prep.coreCharCount,
+              prep.headCharCount
+            );
+            const clause48k = upsample24kTo48kAndMaster(wav24k);
+            if (!isSingleSyllable) {
+              recordObservedOnnxRtf(nowPerfMs() - inferStartMs, clause48k.length);
+            }
+            return {
+              clause48k,
+              shapedDurs: durs,
+            };
+          } finally {
+            try {
+              inputIdsTensor.dispose?.();
+            } catch {
+              // ignore
+            }
+            try {
+              scalesTensor.dispose?.();
+            } catch {
+              // ignore
+            }
+            if (outputs) {
+              for (const key of Object.keys(outputs)) {
+                try {
+                  outputs[key]?.dispose?.();
+                } catch {
+                  // ignore
+                }
               }
             }
           }
-        }
-      },
-      priority,
-      signal
-    );
+        },
+        priority,
+        signal
+      )
+    )
+  );
 
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const pcmParts: Float32Array[] = [];
+  const chunkSpans: AcousticChunkSpan[] = [];
+  let totalSamples = 0;
+
+  for (let cIdx = 0; cIdx < preparedClauses.length; cIdx++) {
+    const prep = preparedClauses[cIdx];
+    const { clause48k, shapedDurs } = clauseOutputs[cIdx];
     const chunkStartSample = totalSamples;
-    const spanChars = coreCharCount > 0 ? validChars.slice(headCharCount, coreCharCount) : validChars;
+    const spanChars =
+      prep.coreCharCount > 0
+        ? prep.validChars.slice(prep.headCharCount, prep.coreCharCount)
+        : prep.validChars;
     const wordSpans = extractWordSpansFromDurations(
       spanChars,
       shapedDurs,
@@ -2233,7 +2497,7 @@ export async function synthesizePcmWithBrowserOnnxVits(
       );
       const charCount = Math.max(
         1,
-        cleaned.replace(ASCII_WS_SPLIT_RE, '').replace(/\u200a/g, '').length
+        prep.cleaned.replace(ASCII_WS_SPLIT_RE, '').replace(/\u200a/g, '').length
       );
       chunkSpans.push({ speechStartSec, speechEndSec, charCount });
     }
@@ -2241,8 +2505,8 @@ export async function synthesizePcmWithBrowserOnnxVits(
     pcmParts.push(clause48k);
     totalSamples += clause48k.length;
 
-    if (cl.pauseMs > 0 && cIdx < clauses.length - 1) {
-      const pauseSamps = Math.round(((cl.pauseMs / effRate) / 1000) * TARGET_SAMPLE_RATE);
+    if (prep.cl.pauseMs > 0 && cIdx < preparedClauses.length - 1) {
+      const pauseSamps = Math.round(((prep.cl.pauseMs / effRate) / 1000) * TARGET_SAMPLE_RATE);
       if (pauseSamps > 0) {
         const silence = new Float32Array(pauseSamps);
         pcmParts.push(silence);

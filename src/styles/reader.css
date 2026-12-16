@@ -531,7 +531,7 @@
 .inline-syl-token.active-spoken {
   background: linear-gradient(135deg, #b91c1c 0%, #c27803 100%) !important;
   color: #ffffff !important;
-  font-weight: 800 !important;
+  text-shadow: 0 0 0.45px rgba(255, 255, 255, 0.9);
   border-color: #fbbf24 !important;
   box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.42), 0 4px 12px rgba(185, 28, 28, 0.32);
   text-decoration: none;
@@ -709,6 +709,18 @@
   background: var(--accent-gold-soft);
 }
 
+.summary-verse-text.inline-syl-token.active-spoken,
+.summary-verse-text.active-spoken {
+  display: inline;
+  padding: 0;
+  border: 0;
+  font-weight: inherit !important;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #b91c1c 0%, #c27803 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px var(--accent-vermilion-soft);
+}
+
 .summary-verse-num-wrap {
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -759,7 +771,8 @@
 .summary-verse-num.is-active {
   background: var(--summary-verse-num);
   color: #ffffff;
-  padding: 0.06rem 0.3rem;
+  padding: 0.03rem 0.2rem;
+  box-shadow: 0 0 0 1.5px var(--summary-verse-num);
 }
 
 /* ==========================================================================
@@ -1653,12 +1666,19 @@
 .verse-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 240px;
+  contain: layout style;
 }
 
 #full-dharani-combined-summary,
 .verse-card.playing,
 .verse-card.is-jump-highlighted {
   content-visibility: visible;
+}
+
+#full-dharani-combined-summary > .script-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+  contain: layout style;
 }
 
 .interlinear-token-card {

@@ -523,5 +523,172 @@ describe('Hugging Face Neural TTS First-Visit API + Background ONNX Caching & Ze
       expect(localSynthSpy).toHaveBeenCalledTimes(1);
       expect(calledUrls.filter((u) => u.includes('/api/syllable/'))).toHaveLength(0);
     });
+
+    it('preserves in-flight prewarm for target verse on Play and avoids mid-sentence streaming splits on normal verses under local ONNX', async () => {
+      vi.spyOn(browserOnnx, 'isBrowserOnnxReady').mockReturnValue(true);
+      vi.spyOn(browserOnnx, 'getReadyBrowserOnnxWorkerCount').mockReturnValue(1);
+      vi.spyOn(browserOnnx, 'getObservedBrowserOnnxRtf').mockReturnValue(1.6);
+
+      let resolveFirstInfer!: (val: {
+        pcm48k: Float32Array;
+        durationSec: number;
+        model: string;
+        chunkSpans: browserOnnx.AcousticChunkSpan[];
+      }) => void;
+      const synthSignals: Array<AbortSignal | undefined> = [];
+      const synthTexts: string[] = [];
+
+      const localPcmSpy = vi
+        .spyOn(browserOnnx, 'synthesizePcmWithBrowserOnnxVits')
+        .mockImplementation((text, _voice, _rate, _isSingle, _priority, signal) => {
+          synthTexts.push(text);
+          synthSignals.push(signal);
+          if (synthTexts.length === 1) {
+            return new Promise((resolve) => {
+              resolveFirstInfer = resolve;
+            });
+          }
+          return Promise.resolve({
+            pcm48k: new Float32Array(4800).fill(0.05),
+            durationSec: 0.1,
+            model: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+            chunkSpans: [{ speechStartSec: 0, speechEndSec: 0.1, charCount: text.length }],
+          });
+        });
+
+      const v1 = {
+        id: 'smooth-v1',
+        index: 1,
+        iast: 'namaḥ sarva-buddha-bodhisattvebhyaḥ',
+        classicalTranslitZh: '曩莫薩嚩沒䭾冐地薩怛吠毗藥',
+        modernPhoneticZh: '',
+        meaningZh: '',
+        meaningEn: '',
+        words: [],
+      };
+
+      // 1. Trigger prewarm queue for v1, then immediately click Play while v1 prewarm is still running
+      const engAny = primaryAudioEngine as unknown as {
+        lastPrewarmSignature: string;
+        triggerPrewarmQueue: (verses: (typeof v1)[], maxCount: number) => void;
+      };
+      engAny.lastPrewarmSignature = '';
+      engAny.triggerPrewarmQueue([v1], 1);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(localPcmSpy).toHaveBeenCalledTimes(1);
+
+      const playPromise = primaryAudioEngine.playVerses([v1], 0, true);
+      await Promise.resolve();
+      // Prewarm request for v1 MUST NOT be aborted when clicking Play!
+      expect(synthSignals[0]?.aborted).toBe(false);
+      // getState() must reflect active playback so background indexers/IDB writers yield
+      expect(primaryAudioEngine.getState().isPlaying).toBe(true);
+
+      resolveFirstInfer({
+        pcm48k: new Float32Array(4800).fill(0.05),
+        durationSec: 0.1,
+        model: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+        chunkSpans: [{ speechStartSec: 0, speechEndSec: 0.1, charCount: 20 }],
+      });
+      await playPromise;
+      // Still only 1 synthesis call total (reused prewarm with 0 wasted inference!)
+      expect(localPcmSpy).toHaveBeenCalledTimes(1);
+
+      // 2. Uncached 11-syllable verse on local ONNX must synthesize in 1 whole pass (zero mid-sentence split!)
+      const v2 = {
+        ...v1,
+        id: 'smooth-v2',
+        index: 2,
+        iast: 'namaḥ saptānāṃ samyak-saṃbuddha koṭīnāṃ',
+      };
+      await primaryAudioEngine.playVerses([v2], 0, true);
+      expect(localPcmSpy).toHaveBeenCalledTimes(2);
+      expect(synthTexts[1]).toBe(v2.iast);
+    });
+
+    it('scales ONNX worker pool capacity safely by hardwareConcurrency/deviceMemory and never triggers lazy verse prototype getters during search indexing', async () => {
+      // Test pool capacity scaling with mock Worker + navigator
+      const origWorker = (globalThis as Record<string, unknown>).Worker;
+      const origNavigator = globalThis.navigator;
+      try {
+        (globalThis as Record<string, unknown>).Worker = function MockWorker() {};
+        Object.defineProperty(globalThis, 'navigator', {
+          configurable: true,
+          value: { hardwareConcurrency: 4, deviceMemory: 8, userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' },
+        });
+        expect(browserOnnx.getBrowserOnnxPoolCapacity()).toBe(2);
+
+        Object.defineProperty(globalThis, 'navigator', {
+          configurable: true,
+          value: { hardwareConcurrency: 8, deviceMemory: 16, userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' },
+        });
+        expect(browserOnnx.getBrowserOnnxPoolCapacity()).toBe(3);
+
+        Object.defineProperty(globalThis, 'navigator', {
+          configurable: true,
+          value: { hardwareConcurrency: 8, deviceMemory: 8, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile' },
+        });
+        expect(browserOnnx.getBrowserOnnxPoolCapacity()).toBe(1);
+      } finally {
+        (globalThis as Record<string, unknown>).Worker = origWorker;
+        Object.defineProperty(globalThis, 'navigator', {
+          configurable: true,
+          value: origNavigator,
+        });
+      }
+
+      // Test that searchEngine indexing does NOT invoke prototype lazy getters on attached verses
+      const { searchAllByDatabase } = await import('../../src/core/search/searchEngine');
+      let getterHits = 0;
+      const lazyProto = {};
+      Object.defineProperty(lazyProto, 'modernPhoneticZh', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          getterHits++;
+          return '昂 玛尼';
+        },
+      });
+      Object.defineProperty(lazyProto, 'classicalTranslitZh', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          getterHits++;
+          return '唵嘛呢';
+        },
+      });
+      const lazyVerse = Object.assign(Object.create(lazyProto), {
+        id: 'lazy-proto-v1',
+        index: 1,
+        iast: 'oṃ maṇi padme hūṃ',
+        meaningZh: '六字大明',
+        meaningEn: 'Six syllables',
+        words: [],
+      });
+      const entry = {
+        id: 'lazy-proto-entry',
+        titleZh: '原型惰性测试真言',
+        titleSanskritIast: 'Lazy Proto Test',
+        titleEnglish: 'Lazy Proto Test',
+        categoryId: 'heart-mantras' as const,
+        taishoNo: 'T20n1050',
+        translatorZh: '测试',
+        sutraSourceZh: '测试',
+        deityZh: '观自在',
+        meritsAndSummaryZh: '测试功德',
+        recitationTipsZh: '',
+        provenance: {
+          sourceType: 'CBETA-TAISHO' as const,
+          editionCitation: 'T20n1050',
+          manuscriptNotesZh: '',
+        },
+        verses: [lazyVerse],
+      };
+
+      const res = searchAllByDatabase([entry], [], '原型惰性测试');
+      expect(res.totalCount).toBe(1);
+      expect(getterHits).toBe(0);
+    });
   });
 });

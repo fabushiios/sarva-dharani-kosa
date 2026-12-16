@@ -113,7 +113,11 @@ function extractStrictOriginalSiddhamForVerse(
   return null;
 }
 
-const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
+interface FullDharaniSummaryBodyProps extends FullDharaniSummaryCardProps {
+  sectionRef?: React.RefObject<HTMLElement | null>;
+}
+
+const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   entry,
   config,
   activeVerseIndex = null,
@@ -125,6 +129,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   onToggleRainbowLineGuide,
   sanskritLinks = [],
   onOpenWikiLinkEntry,
+  sectionRef,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
@@ -427,6 +432,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           <span
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
+            data-summary-verse={item.verseIndex}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
               onPlayVerse ? ' is-playable' : ''
             }`}
@@ -491,6 +497,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 
     return (
       <section
+        ref={sectionRef}
         id="full-dharani-combined-summary"
         className="verse-card is-chinese-phonetic-summary"
         aria-label={hasStoneTokens ? '原典古汉语音译与原载悉昙汇总' : '原典古汉语音译全文'}
@@ -819,6 +826,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
           <span
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
+            data-summary-verse={v.index}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
               onPlayVerse ? ' is-playable' : ''
             }`}
@@ -872,6 +880,7 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
 
   return (
     <section
+      ref={sectionRef}
       id="full-dharani-combined-summary"
       className="verse-card"
       style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}
@@ -1165,8 +1174,118 @@ const FullDharaniSummaryCardInner: React.FC<FullDharaniSummaryCardProps> = ({
   );
 };
 
+const FullDharaniSummaryBody = React.memo(
+  FullDharaniSummaryBodyInner,
+  (prev, next) =>
+    prev.entry === next.entry &&
+    prev.config === next.config &&
+    prev.activeVerseIndex === next.activeVerseIndex &&
+    prev.sanskritLinks === next.sanskritLinks &&
+    prev.onOpenWikiLinkEntry === next.onOpenWikiLinkEntry &&
+    Boolean(prev.onPlayVerse) === Boolean(next.onPlayVerse) &&
+    Boolean(prev.onOpenInterlinearTab) === Boolean(next.onOpenInterlinearTab) &&
+    Boolean(prev.onToggleHideDerivedReference) === Boolean(next.onToggleHideDerivedReference) &&
+    Boolean(prev.onToggleRainbowLineGuide) === Boolean(next.onToggleRainbowLineGuide)
+);
+
+const FullDharaniSummaryCardWrapper: React.FC<FullDharaniSummaryCardProps> = (props) => {
+  const { activeVerseIndex = null, entry, config } = props;
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const domIndexRef = useRef<Map<number, { texts: HTMLElement[]; nums: HTMLElement[] }> | null>(
+    null
+  );
+  const prevActiveRef = useRef<number | null>(null);
+
+  // Invalidate cached DOM node lookup whenever summary rows structurally re-render
+  useEffect(() => {
+    domIndexRef.current = null;
+    prevActiveRef.current = null;
+  }, [entry, config]);
+
+  // O(1) imperative active-verse highlight on browser playback: avoids reconciling 12,000+ spans!
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prevIdx = prevActiveRef.current;
+    if (prevIdx === activeVerseIndex) return;
+    if (prevIdx === null && activeVerseIndex === null) return;
+
+    const root = sectionRef.current;
+    if (!root) {
+      prevActiveRef.current = activeVerseIndex;
+      return;
+    }
+
+    let map = domIndexRef.current;
+    if (!map) {
+      map = new Map<number, { texts: HTMLElement[]; nums: HTMLElement[] }>();
+      const textEls = root.querySelectorAll<HTMLElement>('[data-summary-verse]');
+      for (let i = 0; i < textEls.length; i++) {
+        const el = textEls[i];
+        const vIdx = Number(el.dataset.summaryVerse);
+        if (!Number.isFinite(vIdx)) continue;
+        let bucket = map.get(vIdx);
+        if (!bucket) {
+          bucket = { texts: [], nums: [] };
+          map.set(vIdx, bucket);
+        }
+        bucket.texts.push(el);
+      }
+      const numEls = root.querySelectorAll<HTMLElement>('.summary-verse-num[data-verse-index]');
+      for (let i = 0; i < numEls.length; i++) {
+        const el = numEls[i];
+        const vIdx = Number(el.dataset.verseIndex);
+        if (!Number.isFinite(vIdx)) continue;
+        let bucket = map.get(vIdx);
+        if (!bucket) {
+          bucket = { texts: [], nums: [] };
+          map.set(vIdx, bucket);
+        }
+        bucket.nums.push(el);
+      }
+      domIndexRef.current = map;
+    }
+
+    if (prevIdx !== null) {
+      const prevBucket = map.get(prevIdx);
+      if (prevBucket) {
+        for (let i = 0; i < prevBucket.texts.length; i++) {
+          prevBucket.texts[i].classList.remove('inline-syl-token', 'active-spoken');
+        }
+        for (let i = 0; i < prevBucket.nums.length; i++) {
+          prevBucket.nums[i].classList.remove('is-active');
+        }
+      }
+    }
+
+    if (activeVerseIndex !== null) {
+      const nextBucket = map.get(activeVerseIndex);
+      if (nextBucket) {
+        for (let i = 0; i < nextBucket.texts.length; i++) {
+          nextBucket.texts[i].classList.add('inline-syl-token', 'active-spoken');
+        }
+        for (let i = 0; i < nextBucket.nums.length; i++) {
+          nextBucket.nums[i].classList.add('is-active');
+        }
+      }
+    }
+
+    prevActiveRef.current = activeVerseIndex;
+  }, [activeVerseIndex, entry, config]);
+
+  // Preserve identical SSR static markup (`renderToStaticMarkup` tests) while keeping browser body static across verse changes
+  const bodyActiveVerseIndex = typeof window === 'undefined' ? activeVerseIndex : null;
+
+  return (
+    <FullDharaniSummaryBody
+      {...props}
+      activeVerseIndex={bodyActiveVerseIndex}
+      sectionRef={sectionRef}
+    />
+  );
+};
+
 export const FullDharaniSummaryCard = React.memo(
-  FullDharaniSummaryCardInner,
+  FullDharaniSummaryCardWrapper,
   (prev, next) =>
     prev.entry === next.entry &&
     prev.config === next.config &&

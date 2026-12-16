@@ -79,7 +79,7 @@ import {
 import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
 import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
-import { usePlaybackMeta } from './components/audio/usePlaybackSelector';
+import { usePlaybackCoarseMeta } from './components/audio/usePlaybackSelector';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import {
   parseShareDeepLinkFromSearch,
@@ -415,8 +415,8 @@ export const App: React.FC = () => {
     return activeDbEntries.findIndex((e) => e.id === activeEntry.id);
   }, [activeDbEntries, activeDatabaseId, activeEntry, canonByIdMap]);
 
-  // Discrete playback metadata ONLY (0 React re-renders on 50ms verseProgress/syllableProgress ticks!)
-  const playbackState = usePlaybackMeta();
+  // Coarse playback metadata ONLY (0 React re-renders on 50ms progress ticks OR 5-10Hz syllable ticks!)
+  const playbackState = usePlaybackCoarseMeta();
   const playbackStateRef = useRef(playbackState);
   playbackStateRef.current = playbackState;
 

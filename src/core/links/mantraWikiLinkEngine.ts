@@ -486,43 +486,60 @@ function extractDistinctGrams(phon: string, n = GRAM_N): Set<string> {
   return out;
 }
 
+const SEED_LOWER_TAISHO_IDS: string[][] = MANTRA_CONCORDANCE_SEEDS.map((cl) =>
+  cl.taishoIds.map((tid) => tid.toLowerCase())
+);
+const HAS_LATIN_RUN_RE = /[a-z\u00c0-\u024f\u1e00-\u1eff]{5}/i;
+const HAS_NON_ASCII_LATIN_RE = /[\u00c0-\u024f\u1e00-\u1eff]/;
+
 function detectClusterIds(textBlob: string, canonIds: Set<string>): Set<string> {
   const out = new Set<string>();
-  const lowCanonIds = new Set<string>();
-  for (const cid of canonIds) lowCanonIds.add(cid.toLowerCase());
+  const hasCanonIds = canonIds.size > 0;
+  let lowCanonIds: Set<string> | null = null;
+  if (hasCanonIds) {
+    lowCanonIds = new Set<string>();
+    for (const cid of canonIds) lowCanonIds.add(cid.toLowerCase());
+  }
   const lowBlob = foldCjkVariant(textBlob).toLowerCase();
-  const blobAscii = lowBlob
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z]/g, '');
+  const blobAscii = HAS_LATIN_RUN_RE.test(lowBlob)
+    ? (HAS_NON_ASCII_LATIN_RE.test(lowBlob)
+        ? lowBlob.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        : lowBlob
+      ).replace(/[^a-z]/g, '')
+    : '';
+  const hasSktBlob = blobAscii.length >= 6;
 
-  for (const cl of MANTRA_CONCORDANCE_SEEDS) {
+  for (let sIdx = 0; sIdx < MANTRA_CONCORDANCE_SEEDS.length; sIdx++) {
+    const cl = MANTRA_CONCORDANCE_SEEDS[sIdx];
     let hit = false;
-    for (const tid of cl.taishoIds) {
-      if (lowCanonIds.has(tid.toLowerCase())) {
-        hit = true;
-        break;
+    if (lowCanonIds) {
+      const tids = SEED_LOWER_TAISHO_IDS[sIdx];
+      for (let t = 0; t < tids.length; t++) {
+        if (lowCanonIds.has(tids[t])) {
+          hit = true;
+          break;
+        }
       }
     }
     if (!hit) {
-      for (const kw of cl.zhKeywords) {
-        if (lowBlob.includes(kw)) {
+      for (let k = 0; k < cl.zhKeywords.length; k++) {
+        if (lowBlob.includes(cl.zhKeywords[k])) {
           hit = true;
           break;
         }
       }
     }
     if (!hit && cl.zhPatterns) {
-      for (const re of cl.zhPatterns) {
-        if (re.test(lowBlob)) {
+      for (let p = 0; p < cl.zhPatterns.length; p++) {
+        if (cl.zhPatterns[p].test(lowBlob)) {
           hit = true;
           break;
         }
       }
     }
-    if (!hit && blobAscii.length >= 6) {
-      for (const skw of cl.sktKeywords) {
-        if (blobAscii.includes(skw)) {
+    if (!hit && hasSktBlob) {
+      for (let k = 0; k < cl.sktKeywords.length; k++) {
+        if (blobAscii.includes(cl.sktKeywords[k])) {
           hit = true;
           break;
         }

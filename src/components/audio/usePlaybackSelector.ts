@@ -27,6 +27,8 @@ export interface PlaybackProgressSnapshot {
 type AudioEngineWithSplitChannels = typeof sanskritAudioEngine & {
   subscribePlaybackMeta?: (listener: () => void) => () => void;
   getPlaybackMetaSnapshot?: () => PlaybackState;
+  subscribePlaybackCoarseMeta?: (listener: () => void) => () => void;
+  getPlaybackCoarseMetaSnapshot?: () => PlaybackState;
   subscribePlaybackProgress?: (
     listener: (p: PlaybackProgressSnapshot) => void
   ) => () => void;
@@ -67,22 +69,21 @@ const engineExt = sanskritAudioEngine as AudioEngineWithSplitChannels;
 
 // Fallback adapter if a test mock or legacy engine lacks split meta/progress channels
 let fallbackMetaSnapshot: PlaybackState = DEFAULT_IDLE_PLAYBACK_STATE;
+let fallbackCoarseMetaSnapshot: PlaybackState = DEFAULT_IDLE_PLAYBACK_STATE;
 let fallbackProgressSnapshot: PlaybackProgressSnapshot = DEFAULT_PROGRESS_SNAPSHOT;
 let fallbackSubscribed = false;
 const fallbackMetaListeners = new Set<() => void>();
+const fallbackCoarseMetaListeners = new Set<() => void>();
 const fallbackProgressListeners = new Set<(p: PlaybackProgressSnapshot) => void>();
 
-function isPlaybackMetaEqual(a: PlaybackState, b: PlaybackState): boolean {
+function isPlaybackCoarseMetaEqual(a: PlaybackState, b: PlaybackState): boolean {
   return (
     a.isPlaying === b.isPlaying &&
     a.isLoadingAudio === b.isLoadingAudio &&
     a.autoplayBlocked === b.autoplayBlocked &&
     a.error === b.error &&
+    a.currentEntryId === b.currentEntryId &&
     a.currentVerseIndex === b.currentVerseIndex &&
-    a.currentSyllableIndex === b.currentSyllableIndex &&
-    a.currentSyllableInfo === b.currentSyllableInfo &&
-    a.currentSyllableClassicalZh === b.currentSyllableClassicalZh &&
-    a.currentSyllableModernZh === b.currentSyllableModernZh &&
     a.rate === b.rate &&
     a.loopVerse === b.loopVerse &&
     a.autoScroll === b.autoScroll &&
@@ -93,6 +94,16 @@ function isPlaybackMetaEqual(a: PlaybackState, b: PlaybackState): boolean {
     a.spriteCount === b.spriteCount &&
     a.activeModel === b.activeModel &&
     a.onnxStatus === b.onnxStatus
+  );
+}
+
+function isPlaybackMetaEqual(a: PlaybackState, b: PlaybackState): boolean {
+  return (
+    isPlaybackCoarseMetaEqual(a, b) &&
+    a.currentSyllableIndex === b.currentSyllableIndex &&
+    a.currentSyllableInfo === b.currentSyllableInfo &&
+    a.currentSyllableClassicalZh === b.currentSyllableClassicalZh &&
+    a.currentSyllableModernZh === b.currentSyllableModernZh
   );
 }
 
@@ -113,6 +124,11 @@ function ensureFallbackSubscription(): void {
     fallbackProgressSnapshot = nextProgress;
     if (progressChanged) {
       fallbackProgressListeners.forEach((fn) => fn(nextProgress));
+    }
+
+    if (!isPlaybackCoarseMetaEqual(fallbackCoarseMetaSnapshot, next)) {
+      fallbackCoarseMetaSnapshot = next;
+      fallbackCoarseMetaListeners.forEach((fn) => fn());
     }
 
     if (!isPlaybackMetaEqual(fallbackMetaSnapshot, next)) {
@@ -136,6 +152,20 @@ function subscribeMetaChannel(listener: () => void): () => void {
   };
 }
 
+function subscribeCoarseMetaChannel(listener: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  if (typeof engineExt.subscribePlaybackCoarseMeta === 'function') {
+    return engineExt.subscribePlaybackCoarseMeta(listener);
+  }
+  ensureFallbackSubscription();
+  fallbackCoarseMetaListeners.add(listener);
+  return () => {
+    fallbackCoarseMetaListeners.delete(listener);
+  };
+}
+
 export function getPlaybackMetaSnapshotSafe(): PlaybackState {
   if (typeof window === 'undefined') {
     return DEFAULT_IDLE_PLAYBACK_STATE;
@@ -145,6 +175,17 @@ export function getPlaybackMetaSnapshotSafe(): PlaybackState {
   }
   ensureFallbackSubscription();
   return fallbackMetaSnapshot;
+}
+
+export function getPlaybackCoarseMetaSnapshotSafe(): PlaybackState {
+  if (typeof window === 'undefined') {
+    return DEFAULT_IDLE_PLAYBACK_STATE;
+  }
+  if (typeof engineExt.getPlaybackCoarseMetaSnapshot === 'function') {
+    return engineExt.getPlaybackCoarseMetaSnapshot();
+  }
+  ensureFallbackSubscription();
+  return fallbackCoarseMetaSnapshot;
 }
 
 export function getPlaybackProgressSafe(): PlaybackProgressSnapshot {
@@ -184,6 +225,48 @@ export function usePlaybackMeta(): PlaybackState {
     getPlaybackMetaSnapshotSafe,
     () => DEFAULT_IDLE_PLAYBACK_STATE
   );
+}
+
+/**
+ * Subscribe ONLY to coarse playback metadata (`isPlaying`, `isLoadingAudio`, `currentVerseIndex`,
+ * `rate`, `voice`, `mode`, `onnxStatus`, etc.) — NEVER re-renders on per-syllable ticks (5-10Hz)!
+ * Leaf components (`AudioPlayerBar` live readout and the single playing `VerseBlock`) subscribe
+ * directly to syllable updates via `usePlaybackSyllable` / `usePlaybackSelector`.
+ */
+export function usePlaybackCoarseMeta(): PlaybackState {
+  return useSyncExternalStore(
+    subscribeCoarseMetaChannel,
+    getPlaybackCoarseMetaSnapshotSafe,
+    () => DEFAULT_IDLE_PLAYBACK_STATE
+  );
+}
+
+export interface PlaybackSyllableSlice {
+  currentSyllableIndex: PlaybackState['currentSyllableIndex'];
+  currentSyllableInfo: PlaybackState['currentSyllableInfo'];
+  currentSyllableClassicalZh: string;
+  currentSyllableModernZh: string;
+}
+
+const selectSyllableSlice = (s: PlaybackState): PlaybackSyllableSlice => ({
+  currentSyllableIndex: s.currentSyllableIndex,
+  currentSyllableInfo: s.currentSyllableInfo,
+  currentSyllableClassicalZh: s.currentSyllableClassicalZh,
+  currentSyllableModernZh: s.currentSyllableModernZh,
+});
+
+const areSyllableSlicesEqual = (a: PlaybackSyllableSlice, b: PlaybackSyllableSlice): boolean =>
+  a.currentSyllableIndex === b.currentSyllableIndex &&
+  a.currentSyllableInfo === b.currentSyllableInfo &&
+  a.currentSyllableClassicalZh === b.currentSyllableClassicalZh &&
+  a.currentSyllableModernZh === b.currentSyllableModernZh;
+
+/**
+ * Leaf-only subscription to high-frequency per-syllable playback updates.
+ * Active ONLY when `enabled` is true (e.g., while chanting is playing).
+ */
+export function usePlaybackSyllable(enabled: boolean): PlaybackSyllableSlice {
+  return usePlaybackSelector(selectSyllableSlice, areSyllableSlicesEqual, enabled);
 }
 
 export function shallowEqualObj<T extends Record<string, unknown>>(a: T, b: T): boolean {

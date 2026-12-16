@@ -23,7 +23,10 @@ import {
 } from '../../services/audio/sanskritAudioEngine';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { PhoneticText } from '../common/PhoneticText';
-import { usePlaybackProgressBar } from './usePlaybackSelector';
+import {
+  usePlaybackProgressBar,
+  usePlaybackSyllable,
+} from './usePlaybackSelector';
 
 interface AudioPlayerBarProps {
   entryId?: string;
@@ -40,6 +43,85 @@ interface AudioPlayerBarProps {
 }
 
 const EMPTY_VERSES: DharaniVerse[] = [];
+
+const AudioLiveSyllableReadout: React.FC<{
+  fallbackSyl: PlaybackState['currentSyllableInfo'];
+  fallbackModernZh: string;
+  dharaniTitleZh: string;
+}> = React.memo(({ fallbackSyl, fallbackModernZh, dharaniTitleZh }) => {
+  const live = usePlaybackSyllable(true);
+  const syl = live.currentSyllableInfo ?? fallbackSyl;
+  const modernZh = live.currentSyllableInfo ? live.currentSyllableModernZh : fallbackModernZh;
+
+  if (!syl) {
+    return (
+      <div className="audio-idle-title">
+        跟诵中：<strong>{dharaniTitleZh}</strong>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.5rem',
+        flexWrap: 'nowrap',
+        overflowX: 'auto',
+        scrollbarWidth: 'none',
+        minWidth: 0,
+      }}
+    >
+      <span
+        className="siddham-glyph"
+        style={{ fontSize: '1.25rem', color: 'var(--accent-vermilion)', flexShrink: 0 }}
+      >
+        {syl.siddham}
+      </span>
+      <span className="devanagari-glyph" style={{ fontSize: '1rem', flexShrink: 0 }}>
+        {syl.devanagari}
+      </span>
+      <span className="live-syl-badge" style={{ flexShrink: 0 }}>
+        {syl.iast}
+      </span>
+      <span
+        style={{
+          fontSize: '0.8rem',
+          fontWeight: 700,
+          color: 'var(--accent-jade)',
+          background: 'var(--accent-jade-soft)',
+          padding: '0.08rem 0.42rem',
+          borderRadius: '4px',
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+        }}
+      >
+        <PhoneticText text={modernZh} />
+      </span>
+      <span
+        className="ipa-text"
+        style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', flexShrink: 0 }}
+      >
+        [{syl.ipa}]
+      </span>
+      <span
+        style={{
+          fontSize: '0.68rem',
+          padding: '0.06rem 0.38rem',
+          borderRadius: '4px',
+          background: 'var(--accent-gold-soft)',
+          color: 'var(--accent-gold)',
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+        }}
+      >
+        {syl.weight === 'guru' ? '— 重2拍' : '⏑ 轻1拍'}
+      </span>
+    </div>
+  );
+});
 
 const AudioBarProgressTrack: React.FC<{
   isPlaying: boolean;
@@ -90,7 +172,6 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
   onSharePoster,
 }) => {
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
-  const syl = playbackState.currentSyllableInfo;
 
   const {
     isExporting,
@@ -272,65 +353,12 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                   ? '⚡ 正在由本地 48kHz 梵音神经引擎合成发音...'
                   : '⚡ 正在通过 48kHz 梵音神经 API 瞬时发音（本地神经引擎加载中）...'}
               </div>
-            ) : playbackState.isPlaying && syl ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  flexWrap: 'nowrap',
-                  overflowX: 'auto',
-                  scrollbarWidth: 'none',
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  className="siddham-glyph"
-                  style={{ fontSize: '1.25rem', color: 'var(--accent-vermilion)', flexShrink: 0 }}
-                >
-                  {syl.siddham}
-                </span>
-                <span className="devanagari-glyph" style={{ fontSize: '1rem', flexShrink: 0 }}>
-                  {syl.devanagari}
-                </span>
-                <span className="live-syl-badge" style={{ flexShrink: 0 }}>
-                  {syl.iast}
-                </span>
-                <span
-                  style={{
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    color: 'var(--accent-jade)',
-                    background: 'var(--accent-jade-soft)',
-                    padding: '0.08rem 0.42rem',
-                    borderRadius: '4px',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  <PhoneticText text={playbackState.currentSyllableModernZh} />
-                </span>
-                <span
-                  className="ipa-text"
-                  style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', flexShrink: 0 }}
-                >
-                  [{syl.ipa}]
-                </span>
-                <span
-                  style={{
-                    fontSize: '0.68rem',
-                    padding: '0.06rem 0.38rem',
-                    borderRadius: '4px',
-                    background: 'var(--accent-gold-soft)',
-                    color: 'var(--accent-gold)',
-                    fontWeight: 600,
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  {syl.weight === 'guru' ? '— 重2拍' : '⏑ 轻1拍'}
-                </span>
-              </div>
+            ) : playbackState.isPlaying ? (
+              <AudioLiveSyllableReadout
+                fallbackSyl={playbackState.currentSyllableInfo}
+                fallbackModernZh={playbackState.currentSyllableModernZh}
+                dharaniTitleZh={dharaniTitleZh}
+              />
             ) : exportError ? (
               <div
                 style={{

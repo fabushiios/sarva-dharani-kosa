@@ -38,6 +38,7 @@ import {
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
+import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { scrollToReaderElement } from '../../core/dom/scrollUtils';
 
 export interface CustomDharaniCompilerProps {
@@ -338,6 +339,14 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
   onPlaySyllable,
   onLiveEntryChange,
 }) => {
+  const liveSyllable = usePlaybackSyllable(playbackState.isPlaying);
+  const effectiveSyllableIndex =
+    liveSyllable.currentSyllableIndex ?? playbackState.currentSyllableIndex;
+  const effectiveSyllableInfo =
+    liveSyllable.currentSyllableInfo ?? playbackState.currentSyllableInfo;
+  const effectiveSyllableModernZh = liveSyllable.currentSyllableInfo
+    ? liveSyllable.currentSyllableModernZh
+    : playbackState.currentSyllableModernZh;
   const [titleZh, setTitleZh] = useState('圣救度佛母增福慧随心真言');
   const [deityZh, setDeityZh] = useState('圣救度佛母 (Ārya-Tārā)');
   const [inputMode, setInputMode] = useState<InputMode>('smart');
@@ -1153,7 +1162,7 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
             verseModels.map((m, vIdx) => {
               const isVersePlaying =
                 playbackState.isPlaying && playbackState.currentVerseIndex === m.verse.index;
-              const activeSylIdx = isVersePlaying ? playbackState.currentSyllableIndex : null;
+              const activeSylIdx = isVersePlaying ? effectiveSyllableIndex : null;
               const onSylKeyDown = (iast: string) => (e: React.KeyboardEvent) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -1201,21 +1210,21 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                   </div>
 
                   {/* Active Syllable Spotlight Banner when Playing */}
-                  {isVersePlaying && playbackState.currentSyllableInfo && (
+                  {isVersePlaying && effectiveSyllableInfo && (
                     <div className="live-reading-spotlight">
                       <span className="spotlight-badge-now">正在讽诵</span>
                       <div className="spotlight-syllable-focus">
                         <span className="spotlight-token-chip siddham-glyph" style={{ color: 'var(--accent-vermilion)', fontSize: '1.1rem' }}>
-                          {playbackState.currentSyllableInfo.siddham}
+                          {effectiveSyllableInfo.siddham}
                         </span>
                         <span className="spotlight-token-chip devanagari-glyph">
-                          {playbackState.currentSyllableInfo.devanagari}
+                          {effectiveSyllableInfo.devanagari}
                         </span>
                         <span className="spotlight-token-chip" style={{ fontWeight: 700 }}>
-                          {playbackState.currentSyllableInfo.iast}
+                          {effectiveSyllableInfo.iast}
                         </span>
                         <span className="spotlight-token-chip" style={{ color: 'var(--accent-jade)', fontWeight: 700 }}>
-                          <PhoneticText text={playbackState.currentSyllableModernZh} />
+                          <PhoneticText text={effectiveSyllableModernZh} />
                         </span>
                       </div>
                     </div>

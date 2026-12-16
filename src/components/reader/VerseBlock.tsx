@@ -31,14 +31,20 @@ import {
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { RainbowLineGuide } from '../common/RainbowLineGuide';
-import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
+import {
+  usePlaybackProgressBar,
+  usePlaybackSelector,
+} from '../audio/usePlaybackSelector';
+
+const selectCurrentSyllableIndex = (s: { currentSyllableIndex: number | null }) =>
+  s.currentSyllableIndex;
 
 interface VerseBlockProps {
   verse: DharaniVerse;
   config: ScriptVisibilityConfig;
   isVersePlaying: boolean;
   isLoadingAudio?: boolean;
-  activeSyllableIndex: number | null;
+  activeSyllableIndex?: number | null;
   verseProgress?: number;
   autoScroll: boolean;
   onPlayVerse: () => void;
@@ -314,8 +320,17 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       </span>
     ));
 
+  const shouldSubscribeLiveSyllable = isVersePlaying && activeSyllableIndex === undefined;
+  const liveSyllableIndex = usePlaybackSelector(
+    selectCurrentSyllableIndex,
+    Object.is,
+    shouldSubscribeLiveSyllable
+  );
+  const resolvedActiveSylIndex =
+    activeSyllableIndex !== undefined ? activeSyllableIndex : liveSyllableIndex;
+
   const effectiveActiveSylIndex = isVersePlaying
-    ? (activeSyllableIndex ?? enrichedSyllables[0]?.index ?? 1)
+    ? (resolvedActiveSylIndex ?? enrichedSyllables[0]?.index ?? 1)
     : null;
 
   const activeSyl = useMemo(
@@ -345,11 +360,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   const activeInlineClassicalRef = useRef<HTMLSpanElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
+  const lastMeasureTimeRef = useRef<number>(0);
+  const cardFitsViewportRef = useRef<boolean>(false);
   const wasPlayingRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!isVersePlaying) {
       wasPlayingRef.current = false;
+      cardFitsViewportRef.current = false;
       return;
     }
     if (!autoScroll || typeof window === 'undefined') return;
@@ -357,16 +375,29 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     const justStartedVerse = !wasPlayingRef.current;
     wasPlayingRef.current = true;
 
+    // For short/normal verse cards that already fit comfortably in the viewport after the
+    // initial verse-start scroll, skip per-syllable getBoundingClientRect() forced reflows completely!
+    if (!justStartedVerse && cardFitsViewportRef.current) {
+      return;
+    }
+
+    const nowCheck = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!justStartedVerse && nowCheck - lastMeasureTimeRef.current < 260) {
+      return;
+    }
+
     let rafHandle: number | null = null;
 
     const alignViewportToActiveVerse = () => {
-      const now = performance.now();
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      lastMeasureTimeRef.current = now;
       const bounds = getReadingViewportBounds();
 
       if (justStartedVerse && cardRef.current) {
         const cardRect = cardRef.current.getBoundingClientRect();
         // Keep the entire newly active verse card comfortably framed in the upper-middle reading zone
         const isTallCard = cardRect.height > bounds.height * 0.56;
+        cardFitsViewportRef.current = cardRect.height <= bounds.height * 0.68;
         const desiredTop = isTallCard
           ? bounds.top + Math.min(84, Math.round(bounds.height * 0.14))
           : bounds.centerY - Math.min(170, Math.round(cardRect.height * 0.44));
@@ -393,7 +424,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
 
       if (
         (elCenterY < comfortTop || elCenterY > comfortBottom) &&
-        now - lastScrollTimeRef.current > 160
+        now - lastScrollTimeRef.current > 240
       ) {
         const deltaY = elCenterY - bounds.centerY;
         lastScrollTimeRef.current = now;
@@ -401,9 +432,8 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       }
     };
 
-    // Wait 1 frame on verse start so `.live-reading-spotlight` & `.inline-syl-strip` layout settles
-    // before measuring card geometry, avoiding post-mount layout-shift overshoots.
-    if (justStartedVerse && typeof requestAnimationFrame === 'function') {
+    // Always measure inside rAF (never synchronously inside useEffect right after React DOM writes)
+    if (typeof requestAnimationFrame === 'function') {
       rafHandle = requestAnimationFrame(alignViewportToActiveVerse);
     } else {
       alignViewportToActiveVerse();

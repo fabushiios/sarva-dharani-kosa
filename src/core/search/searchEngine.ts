@@ -918,8 +918,15 @@ export function hydrateTaishoSearchIndex(items: TaishoSearchItem[]): void {
 export function hydrateCanonCatalogForSearch(items: CanonCatalogItem[]): void {
   if (!Array.isArray(items) || items.length === 0) return;
   loadedCanonCatalogRaw = items;
-  loadedCanonCatalogIndex = getOrBuildCanonSearchIndex(items).items;
+  loadedCanonCatalogIndex = [];
   globalSearchEpoch++;
+}
+
+function getLoadedCanonCatalogIndex(): IndexedCanonItem[] {
+  if (loadedCanonCatalogIndex.length === 0 && loadedCanonCatalogRaw.length > 0) {
+    loadedCanonCatalogIndex = getOrBuildCanonSearchIndex(loadedCanonCatalogRaw).items;
+  }
+  return loadedCanonCatalogIndex;
 }
 
 function getCanonPhon(item: IndexedCanonItem): { phonTitle: string; phonHay: string } {
@@ -941,22 +948,54 @@ function countNonWsChars(s: string): number {
   return count;
 }
 
+const HAS_OWN = Object.prototype.hasOwnProperty;
+
+/**
+ * Safely reads a concrete string property from a verse without invoking `LAZY_VERSE_PROTO`
+ * prototype getters (which would otherwise run `generateVerseChinesePhonetics()` across ~200k verses!).
+ */
+function readOwnConcreteVerseStr(
+  v: DharaniEntry['verses'][number],
+  prop: 'classicalTranslitZh' | 'modernPhoneticZh',
+  mode: 0 | 1 | 2
+): string {
+  // mode 0: plain JSON object (Object.prototype, no own getter) -> direct property access
+  if (mode === 0) {
+    return v[prop] || '';
+  }
+  // mode 1: LAZY_VERSE_PROTO prototype getter -> check own property O(1) without descriptor allocation
+  if (mode === 1) {
+    return HAS_OWN.call(v, prop) ? String(v[prop] || '') : '';
+  }
+  // mode 2: own property getter -> inspect descriptor safely
+  const desc = Object.getOwnPropertyDescriptor(v, prop);
+  return desc && 'value' in desc ? String(desc.value || '') : '';
+}
+
+function detectVerseLazyGetterMode(firstVerse: DharaniEntry['verses'][number]): 0 | 1 | 2 {
+  const proto = Object.getPrototypeOf(firstVerse);
+  if (proto && proto !== Object.prototype) {
+    return 1;
+  }
+  if (
+    typeof Object.getOwnPropertyDescriptor(firstVerse, 'classicalTranslitZh')?.get === 'function' ||
+    typeof Object.getOwnPropertyDescriptor(firstVerse, 'modernPhoneticZh')?.get === 'function'
+  ) {
+    return 2;
+  }
+  return 0;
+}
+
 function getRawVerseTextForIndex(
   v: DharaniEntry['verses'][number],
   chineseOnly: boolean,
   classicalStr: string,
-  hasLazyGetters: boolean
+  lazyMode: 0 | 1 | 2
 ): string {
   if (chineseOnly) {
     return v.tangNoteZh ? `${classicalStr} ${v.tangNoteZh}` : classicalStr;
   }
-  let modernStr = '';
-  if (hasLazyGetters) {
-    const modernDesc = Object.getOwnPropertyDescriptor(v, 'modernPhoneticZh');
-    modernStr = modernDesc && 'value' in modernDesc ? String(modernDesc.value || '') : '';
-  } else {
-    modernStr = v.modernPhoneticZh || '';
-  }
+  const modernStr = readOwnConcreteVerseStr(v, 'modernPhoneticZh', lazyMode);
   let s = v.iast || '';
   if (v.siddhamOriginal) s = s ? `${s} ${v.siddhamOriginal}` : v.siddhamOriginal;
   if (v.devanagariOriginal) s = s ? `${s} ${v.devanagariOriginal}` : v.devanagariOriginal;
@@ -1011,41 +1050,26 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   let contentChars = 0;
   const verses = entry.verses;
   const vLen = verses.length;
-  // Detect lazy ES getters ONCE per entry (avoids 246k+ slow Object.getOwnPropertyDescriptor calls on plain JSON shards!)
-  const hasLazyGetters =
-    vLen > 0 &&
-    (typeof Object.getOwnPropertyDescriptor(verses[0], 'classicalTranslitZh')?.get === 'function' ||
-      typeof Object.getOwnPropertyDescriptor(verses[0], 'modernPhoneticZh')?.get === 'function');
+  // Detect lazy getters (including LAZY_VERSE_PROTO prototype getters!) ONCE per entry
+  const lazyMode: 0 | 1 | 2 = vLen > 0 ? detectVerseLazyGetterMode(verses[0]) : 0;
 
   let rawVerseJoined = '';
   if (vLen === 1) {
     const v = verses[0];
-    let classicalStr = '';
-    if (hasLazyGetters) {
-      const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
-      classicalStr = classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
-    } else {
-      classicalStr = v.classicalTranslitZh || '';
-    }
+    const classicalStr = readOwnConcreteVerseStr(v, 'classicalTranslitZh', lazyMode);
     contentChars = chineseOnly
       ? classicalStr.replace(/[（(][^）)]*[）)]|[｜|\s]/g, '').length
       : countNonWsChars(v.iast || v.diplomaticOriginal || classicalStr);
-    rawVerseJoined = getRawVerseTextForIndex(v, chineseOnly, classicalStr, hasLazyGetters);
+    rawVerseJoined = getRawVerseTextForIndex(v, chineseOnly, classicalStr, lazyMode);
   } else if (vLen > 1) {
     const verseChunks = new Array<string>(vLen);
     for (let i = 0; i < vLen; i++) {
       const v = verses[i];
-      let classicalStr = '';
-      if (hasLazyGetters) {
-        const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
-        classicalStr = classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
-      } else {
-        classicalStr = v.classicalTranslitZh || '';
-      }
+      const classicalStr = readOwnConcreteVerseStr(v, 'classicalTranslitZh', lazyMode);
       contentChars += chineseOnly
         ? classicalStr.replace(/[（(][^）)]*[）)]|[｜|\s]/g, '').length
         : countNonWsChars(v.iast || v.diplomaticOriginal || classicalStr);
-      verseChunks[i] = getRawVerseTextForIndex(v, chineseOnly, classicalStr, hasLazyGetters);
+      verseChunks[i] = getRawVerseTextForIndex(v, chineseOnly, classicalStr, lazyMode);
     }
     rawVerseJoined = verseChunks.join(' ');
   }
@@ -1087,21 +1111,13 @@ function ensureLitVerses(entry: DharaniEntry, doc: IndexedLiteralDoc): string[] 
       doc.litVerses = [doc.litVerseBlob];
     } else {
       const chineseOnly = isClassicalChineseOnlyEntry(entry);
-      const hasLazyGetters =
-        typeof Object.getOwnPropertyDescriptor(verses[0], 'classicalTranslitZh')?.get === 'function' ||
-        typeof Object.getOwnPropertyDescriptor(verses[0], 'modernPhoneticZh')?.get === 'function';
+      const lazyMode = detectVerseLazyGetterMode(verses[0]);
       const out = new Array<string>(vLen);
       for (let i = 0; i < vLen; i++) {
         const v = verses[i];
-        let classicalStr = '';
-        if (hasLazyGetters) {
-          const classicalDesc = Object.getOwnPropertyDescriptor(v, 'classicalTranslitZh');
-          classicalStr = classicalDesc && 'value' in classicalDesc ? String(classicalDesc.value || '') : '';
-        } else {
-          classicalStr = v.classicalTranslitZh || '';
-        }
+        const classicalStr = readOwnConcreteVerseStr(v, 'classicalTranslitZh', lazyMode);
         out[i] = normalizeIndexedLiteralText(
-          getRawVerseTextForIndex(v, chineseOnly, classicalStr, hasLazyGetters)
+          getRawVerseTextForIndex(v, chineseOnly, classicalStr, lazyMode)
         );
       }
       doc.litVerses = out;
@@ -1498,47 +1514,201 @@ function getClusterMatchedCanonIdxs(idx: CanonSearchIndex, cl: CompiledCanonical
 }
 
 /**
- * Background non-blocking idle warmup of the lightweight literal index so the user's
- * very first search keystroke is instantaneous (0ms freeze).
+ * Background non-blocking idle warmup of the lightweight literal & inverted search index.
+ * Strictly time-budgeted (<= 6ms per idle slice) and pauses completely whenever audio
+ * recitation is active so background indexing never steals main-thread frames or stutters playback.
  */
 let activeWarmupCancel: (() => void) | null = null;
 
+function isAudioRecitationActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const engine = (
+      window as unknown as {
+        sarvaAudioEngine?: {
+          getPlaybackCoarseMetaSnapshot?: () => { isPlaying?: boolean; isLoadingAudio?: boolean };
+          getPlaybackMetaSnapshot?: () => { isPlaying?: boolean; isLoadingAudio?: boolean };
+          getState?: () => { isPlaying?: boolean; isLoadingAudio?: boolean };
+        };
+      }
+    ).sarvaAudioEngine;
+    const st =
+      engine?.getPlaybackCoarseMetaSnapshot?.() ??
+      engine?.getPlaybackMetaSnapshot?.() ??
+      engine?.getState?.();
+    return Boolean(st?.isPlaying || st?.isLoadingAudio);
+  } catch {
+    return false;
+  }
+}
+
 export function scheduleIdleSearchIndexWarmup(entries: DharaniEntry[]): void {
   if (typeof window === 'undefined' || entries.length === 0) return;
+  if (CORPUS_SEARCH_INDEX_CACHE.has(entries)) return;
   if (activeWarmupCancel) {
     activeWarmupCancel();
     activeWarmupCancel = null;
   }
 
+  const n = entries.length;
+  const useInverted = n >= INVERTED_INDEX_MIN_DOCS;
+  const docs = new Array<IndexedLiteralDoc>(n);
+  const entryById = new Map<string, DharaniEntry>();
+  const docIdByEntryId = new Map<string, number>();
+  const canonIdToDocs = new Map<string, number[]>();
+  const litCoreIndex = useInverted ? new InvertedGramIndex(n, 1200, 1200, false) : null;
+  const litTitleIndex = useInverted ? new InvertedGramIndex(n, 1500, 1500, true) : null;
+  const litNotesIndex = useInverted ? new InvertedGramIndex(n, 1200, 1200, false) : null;
+
   let cursor = 0;
+  let finalizeStage = 0;
   let cancelled = false;
   let timerId: number | null = null;
-  const CHUNK_SIZE = 450;
+  let idleId: number | null = null;
+  const SLICE_BUDGET_MS = 5;
+  const winAny = window as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
 
-  const step = () => {
+  const scheduleNext = (delayMs: number) => {
     if (cancelled) return;
-    const end = Math.min(entries.length, cursor + CHUNK_SIZE);
-    for (; cursor < end; cursor++) {
-      const e = entries[cursor];
-      if (!ENTRY_INDEX_CACHE.has(e)) {
-        getIndexedEntryDoc(e);
-        classifyDharaniEntryKind(e);
-      }
-    }
-    if (cursor < entries.length) {
-      timerId = window.setTimeout(step, 16);
-    } else if (!CORPUS_SEARCH_INDEX_CACHE.has(entries)) {
-      // All docs are already warm in ENTRY_INDEX_CACHE; finalize inverted posting index in next tick
+    if (delayMs > 0) {
       timerId = window.setTimeout(() => {
-        if (!cancelled) getOrBuildCorpusSearchIndex(entries);
-      }, 16);
+        timerId = null;
+        if (cancelled) return;
+        if (typeof winAny.requestIdleCallback === 'function') {
+          idleId = winAny.requestIdleCallback(
+            () => {
+              idleId = null;
+              step();
+            },
+            { timeout: 600 }
+          );
+        } else {
+          step();
+        }
+      }, delayMs);
+    } else if (typeof winAny.requestIdleCallback === 'function') {
+      idleId = winAny.requestIdleCallback(
+        () => {
+          idleId = null;
+          step();
+        },
+        { timeout: 600 }
+      );
+    } else {
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        step();
+      }, 36);
     }
   };
 
-  timerId = window.setTimeout(step, 120);
+  const step = () => {
+    if (cancelled || CORPUS_SEARCH_INDEX_CACHE.has(entries)) return;
+    // Never contend with active chanting playback or audio synthesis!
+    if (isAudioRecitationActive()) {
+      scheduleNext(750);
+      return;
+    }
+
+    const sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
+
+    if (cursor < n) {
+      while (cursor < n) {
+        const i = cursor++;
+        const e = entries[i];
+        const doc = getIndexedEntryDoc(e);
+        classifyDharaniEntryKind(e);
+        docs[i] = doc;
+        entryById.set(e.id, e);
+        docIdByEntryId.set(e.id, i);
+
+        if (useInverted) {
+          for (const cid of doc.canonIds) {
+            pushMapArr(canonIdToDocs, cid, i);
+            const base = cid.replace(/[a-z]$/, '');
+            if (base !== cid) pushMapArr(canonIdToDocs, base, i);
+          }
+          for (let a = 0; a < doc.shortCanonAliases.length; a++) {
+            pushMapArr(canonIdToDocs, doc.shortCanonAliases[a], i);
+          }
+
+          litTitleIndex!.addText(i, doc.litTitle, true);
+          litTitleIndex!.addText(i, doc.litDbAndNo, true);
+          litCoreIndex!.addText(i, doc.litMeta, false);
+          if (doc.litVerseBlob) {
+            litCoreIndex!.addText(i, doc.litVerseBlob, false);
+          }
+          if (doc.litNotes) {
+            litNotesIndex!.addText(i, doc.litNotes, false);
+          }
+        }
+
+        if (nowFn() - sliceStart >= SLICE_BUDGET_MS) {
+          break;
+        }
+      }
+      scheduleNext(36);
+      return;
+    }
+
+    // Finalize each inverted index in its own tiny slice so no single frame ever janks
+    if (useInverted) {
+      if (finalizeStage === 0) {
+        litCoreIndex!.finalize();
+        finalizeStage = 1;
+        scheduleNext(36);
+        return;
+      }
+      if (finalizeStage === 1) {
+        litTitleIndex!.finalize();
+        finalizeStage = 2;
+        scheduleNext(36);
+        return;
+      }
+      if (finalizeStage === 2) {
+        litNotesIndex!.finalize();
+        finalizeStage = 3;
+      }
+    }
+
+    if (!cancelled && !CORPUS_SEARCH_INDEX_CACHE.has(entries)) {
+      const built: CorpusSearchIndex = {
+        entries,
+        docs,
+        useInverted,
+        entryById,
+        docIdByEntryId,
+        canonIdToDocs,
+        litCoreIndex,
+        litTitleIndex,
+        litNotesIndex,
+        phonIndex: null,
+        clusterDocsCache: new Map(),
+        allByDbCache: new LruCache(256),
+        suggestionsCache: new LruCache(256),
+        dirFilterCache: new LruCache(128),
+        prefixLitCache: new LruCache(64),
+      };
+      CORPUS_SEARCH_INDEX_CACHE.set(entries, built);
+    }
+  };
+
+  // Defer warmup until initial render & ONNX startup settle
+  scheduleNext(1500);
   activeWarmupCancel = () => {
     cancelled = true;
-    if (timerId !== null) window.clearTimeout(timerId);
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    if (idleId !== null && typeof winAny.cancelIdleCallback === 'function') {
+      winAny.cancelIdleCallback(idleId);
+      idleId = null;
+    }
   };
 }
 
@@ -2397,7 +2567,7 @@ function resolveQueryPlan(
       : loadedCanonCatalogRaw.length > 0
         ? getOrBuildCanonSearchIndex(loadedCanonCatalogRaw)
         : null;
-  const canonList = canonIdx ? canonIdx.items : loadedCanonCatalogIndex;
+  const canonList = canonIdx ? canonIdx.items : getLoadedCanonCatalogIndex();
 
   // 2. Probe substantive literal hits via InvertedGramIndex
   let substantiveTitleHits = 0;
@@ -3206,7 +3376,7 @@ export function searchAllByDatabase(
       : loadedCanonCatalogRaw.length > 0
         ? getOrBuildCanonSearchIndex(loadedCanonCatalogRaw)
         : null;
-  const canonList = canonIdx ? canonIdx.items : loadedCanonCatalogIndex;
+  const canonList = canonIdx ? canonIdx.items : getLoadedCanonCatalogIndex();
   const canonTag = canonCatalog.length > 0 ? getCanonArrayTag(canonCatalog) : 0;
 
   const cacheKey = `${globalSearchEpoch}\0${canonTag}\0${limitPerDb}\0${trimmed}`;
@@ -3807,18 +3977,18 @@ export function getSearchSuggestions(
     const pureSutraPicks: SearchSuggestionItem[] =
       scope === 'dharani' || scope === 'dharani-sanskrit' || scope === 'dharani-phonetic'
         ? []
-        : loadedCanonCatalogIndex
-            .filter((c) => c.raw.collection === 'T' && c.raw.dharani === 0)
+        : loadedCanonCatalogRaw
+            .filter((c) => c.collection === 'T' && c.dharani === 0)
             .slice(0, 4)
             .map((c) => ({
               kind: 'canon-scripture' as const,
-              canonItem: c.raw,
+              canonItem: c,
               dbId: 'cbeta_canon' as const,
               dbLabelZh: 'CBETA 藏经',
-              titleZh: `《${c.raw.title}》`,
-              taishoNo: c.raw.id,
-              matchTypeLabel: `CBETA 藏经 · ${c.raw.id}`,
-              snippetPrimary: `${c.raw.byline || '藏经原典'} · 全文 ${(c.raw.chars || 0).toLocaleString()} 字`,
+              titleZh: `《${c.title}》`,
+              taishoNo: c.id,
+              matchTypeLabel: `CBETA 藏经 · ${c.id}`,
+              snippetPrimary: `${c.byline || '藏经原典'} · 全文 ${(c.chars || 0).toLocaleString()} 字`,
               snippetSecondary: 'CBETA 藏经全文库',
             }));
 
@@ -3972,9 +4142,10 @@ export function getSearchSuggestions(
 
   // 2. CBETA Full Canon scriptures via inverted candidate list
   if (scope === 'all' || scope === 'sutra' || scope === 'sutra-text' || scope === 'sutra-title') {
+    const canonItems = canonIdx ? canonIdx.items : getLoadedCanonCatalogIndex();
     const canonCand = getCandidateCanonIdxsForPlan(canonIdx, plan, rawLower);
     const scoreCanonSug = (ci: number) => {
-      const c = loadedCanonCatalogIndex[ci];
+      const c = canonItems[ci];
       const match = matchCanonItemAgainstPlan(c, plan, rawLower);
       if (!match) return;
 
@@ -4019,7 +4190,7 @@ export function getSearchSuggestions(
     if (canonCand !== null) {
       for (let i = 0; i < canonCand.length; i++) scoreCanonSug(canonCand[i]);
     } else {
-      for (let i = 0; i < loadedCanonCatalogIndex.length; i++) scoreCanonSug(i);
+      for (let i = 0; i < canonItems.length; i++) scoreCanonSug(i);
     }
   }
 
