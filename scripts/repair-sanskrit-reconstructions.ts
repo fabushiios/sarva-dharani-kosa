@@ -472,7 +472,48 @@ const BUDDHIST_PHRASE_ENTRIES: Array<[string, string]> = (
   ['南無諸師', 'namaḥ sarvācāryebhyaḥ'],
   ['南無比丘僧', 'namo bhikṣusaṃghāya'],
   ['南無諸佛', 'namaḥ sarvabuddhebhyaḥ'],
+  ['南無佛陀蛇', 'namo buddhāya'],
+  ['南無達摩蛇', 'namo dharmāya'],
+  ['南無僧伽蛇', 'namo saṃghāya'],
   ['南無佛', 'namo buddhāya'],
+  // Wave-4 Six-Dynasties T21n1336 (《陀羅尼雜集》, 蛇=ya) & Yijing T16n0665 canonical phrases
+  ['南無勒囊利蛇蛇', 'namo ratnatrayāya'],
+  ['那慕勒囊梨蛇蛇', 'namo ratnatrayāya'],
+  ['南無勒囊怛利蛇蛇', 'namo ratnatrayāya'],
+  ['南無勒囊利蛇', 'namo ratnatrayāya'],
+  ['勒囊利蛇蛇', 'ratnatrayāya'],
+  ['勒囊梨蛇蛇', 'ratnatrayāya'],
+  ['南無阿利蛇', 'nama ārya'],
+  ['那慕阿梨蛇', 'nama ārya'],
+  ['那慕阿利蛇', 'nama ārya'],
+  ['阿利蛇', 'ārya'],
+  ['阿梨蛇', 'ārya'],
+  ['阿利舍', 'ārya'],
+  ['婆路吉坻舍伏羅蛇', 'avalokiteśvarāya'],
+  ['婆路䩭提舍婆羅蛇', 'avalokiteśvarāya'],
+  ['婆路吉坻', 'avalokite'],
+  ['舍伏羅蛇', 'śvarāya'],
+  ['舍婆羅蛇', 'śvarāya'],
+  ['提舍婆羅蛇', 'teśvarāya'],
+  ['菩提耶', 'bodhaye'],
+  ['底吒都', 'tiṣṭhatu'],
+  ['菩提薩埵蛇', 'bodhisattvāya'],
+  ['摩訶薩埵蛇', 'mahāsattvāya'],
+  ['薩婆薩埵蛇', 'sarvasattvāya'],
+  ['薩婆毘蛇提', 'sarvavyādhi'],
+  ['薩婆畔陀那', 'sarvabandhana'],
+  ['車陀那', 'chedana'],
+  ['伽羅蛇', 'karāya'],
+  ['阿彌多蛇', 'amitāya'],
+  ['娑帝蛇', 'satya'],
+  ['蛇多宿𠾬', 'yathāsukha'],
+  ['薜室囉末拏也', 'vaiśravaṇāya'],
+  ['莫訶曷囉闍也', 'mahārājāya'],
+  ['莫訶囉闍也', 'mahārājāya'],
+  ['莫訶曷囉社', 'mahārāja'],
+  ['莫訶毘羯喇麼', 'mahāvikrama'],
+  ['曷𠸪叉', 'rakṣa'],
+  ['曷囉闍', 'rāja'],
   ['是呪護一切', 'sarvarakṣāṃ karotu svāhā'],
   ['南無摩尼跋陀大鬼神將', 'namo maṇibhadrāya mahāyakṣasenāpataye'],
   ['一切如來心印陁羅尼', 'sarvatathāgatahṛdayamudrādhāraṇī'],
@@ -803,12 +844,12 @@ const BUDDHIST_CHAR_MAP: Record<string, string> = {
   建: 'kan', 祇: 'gi', 岐: 'ghi', 歧: 'ghi', 擬: 'gi', 儗: 'gi', 耆: 'gī', 其: 'gi', 祁: 'gi', 奇: 'gi', 寄: 'ki', 冀: 'ki', 緊: 'kiṃ', 禁: 'kuṃ', 欽: 'khiṃ', 句: 'ko', 究: 'ku', 屈: 'ku', 故: 'ko', 丘: 'khu', 區: 'khu', 齲: 'khu', 器: 'khi', 欺: 'khi', 嵠: 'khe', 谿: 'khe', 溪: 'khe', 柯: 'ka', 加: 'ka', 可: 'ka', 高: 'kau', 固: 'ku', 居: 'ku', 久: 'ku', 極: 'ki', 揆: 'kvi', 吃: 'ki', 綺: 'khi', 蹇: 'kan', 剛: 'kaṃ', 巘: 'gaṃ', 儼: 'gaṃ', 倪: 'ge', 藝: 'ge', 霓: 'ge', 掘: 'gu', 崛: 'gu', 窮: 'guṃ', 貺: 'khvāṃ', 朅: 'kha', 呧: 'ṭi', 𦙘: 'ṭi',
 
   // Palatal series (ca, cha, ja, jha, ña)
-  左: 'ca', 佐: 'ca', 作: 'ca', 遮: 'ca', 𠸪: 'ra', 者: 'ca', 柘: 'ca', 侘: 'cha', 車: 'cha', 差: 'cha', 侈: 'cha', 插: 'cha', 扠: 'cha', 惹: 'ja', 闍: 'ja', 社: 'ja', 蛇: 'ja', 酇: 'jha', 孃: 'ña', 若: 'jña', 喏: 'ña', 娘: 'ñā', 穰: 'jāṃ', 攘: 'ñaṃ', 乳: 'ju', 爾: 'ji', 尒: 'ji', 尓: 'jya', 仁: 'ji', 弱: 'ja', 入: 'ja', 日: 'ja', 斫: 'ca', 隻: 'ci', 支: 'ci', 汦: 'ci', 止: 'ci', 旨: 'ci', 指: 'ci', 只: 'ci', 質: 'ci', 至: 'ci', 志: 'ci', 之: 'ci', 脂: 'ci', 氏: 'ci', 唧: 'ci', 即: 'ci', 芷: 'ci', 䛧: 'me', 制: 'ce', 掣: 'ce', 㗫: 'ce', 載: 'cai', 澡: 'cau', 折: 'ca', 拶: 'ca', 攃: 'tsa', 挫: 'cha', 旃: 'can', 栴: 'can', 氈: 'can', 戰: 'caṃ', 賛: 'can', 讚: 'can', 贊: 'caṃ', 振: 'cin', 震: 'cin', 真: 'cin', 詵: 'ṣiṃ', 親: 'chin', 瞋: 'chin', 嗔: 'chin', 砌: 'cche', 瑳: 'cha', 蹉: 'ccha', 醝: 'jha', 簉: 'cau', 昝: 'jaṃ', 染: 'jaṃ', 懺: 'kṣaṃ', 讖: 'kṣaṃ', 鏟: 'chaṃ', 薺: 'je', 嚌: 'je', 際: 'ce', 逝: 'je', 霽: 'je', 智: 'jña', 知: 'ṭi', 癡: 'ṭhe', 眵: 'chi', 池: 'dhi', 馳: 'dhi', 遲: 'dhi', 踟: 'dhi', 持: 'dhi', 雉: 'dhi', 擲: 'ḍhi', 坻: 'ḍhi', 朱: 'cu', 珠: 'cu', 祖: 'cu', 𠟃: 'cu', 株: 'ṭu', 主: 'cu', 諸: 'ca', 周: 'cu', 侜: 'cu', 呪: 'cu', 紂: 'ju', 拙: 'cu', 初: 'cha', 芻: 'kṣu', 蒭: 'kṣu', 啾: 'cu', 啅: 'ṭha',
+  左: 'ca', 佐: 'ca', 作: 'ca', 遮: 'ca', 𠸪: 'ra', 者: 'ca', 柘: 'ca', 侘: 'cha', 車: 'cha', 差: 'cha', 侈: 'cha', 插: 'cha', 扠: 'cha', 惹: 'ja', 闍: 'ja', 社: 'ja', 蛇: 'ya', 酇: 'jha', 孃: 'ña', 若: 'jña', 喏: 'ña', 娘: 'ñā', 穰: 'jāṃ', 攘: 'ñaṃ', 乳: 'ju', 爾: 'ji', 尒: 'ji', 尓: 'jya', 仁: 'ji', 弱: 'ja', 入: 'ja', 日: 'ja', 斫: 'ca', 隻: 'ci', 支: 'ci', 汦: 'ci', 止: 'ci', 旨: 'ci', 指: 'ci', 只: 'ci', 質: 'ci', 至: 'ci', 志: 'ci', 之: 'ci', 脂: 'ci', 氏: 'ci', 唧: 'ci', 即: 'ci', 芷: 'ci', 䛧: 'me', 制: 'ce', 掣: 'ce', 㗫: 'ce', 載: 'cai', 澡: 'cau', 折: 'ca', 拶: 'ca', 攃: 'tsa', 挫: 'cha', 旃: 'can', 栴: 'can', 氈: 'can', 戰: 'caṃ', 賛: 'can', 讚: 'can', 贊: 'caṃ', 振: 'cin', 震: 'cin', 真: 'cin', 詵: 'ṣiṃ', 親: 'chin', 瞋: 'chin', 嗔: 'chin', 砌: 'cche', 瑳: 'cha', 蹉: 'ccha', 醝: 'jha', 簉: 'cau', 昝: 'jaṃ', 染: 'jaṃ', 懺: 'kṣaṃ', 讖: 'kṣaṃ', 鏟: 'chaṃ', 薺: 'je', 嚌: 'je', 際: 'ce', 逝: 'je', 霽: 'je', 智: 'jña', 知: 'ṭi', 癡: 'ṭhe', 眵: 'chi', 池: 'dhi', 馳: 'dhi', 遲: 'dhi', 踟: 'dhi', 持: 'dhi', 雉: 'dhi', 擲: 'ḍhi', 坻: 'ḍhi', 朱: 'cu', 珠: 'cu', 祖: 'cu', 𠟃: 'cu', 株: 'ṭu', 主: 'cu', 諸: 'ca', 周: 'cu', 侜: 'cu', 呪: 'cu', 紂: 'ju', 拙: 'cu', 初: 'cha', 芻: 'kṣu', 蒭: 'kṣu', 啾: 'cu', 啅: 'ṭha',
 
   // Retroflex & Dental series (ṭa, ṭha, ḍa, ḍha, ṇa / ta, tha, da, dha, na)
   吒: 'ṭa', 咤: 'ṭa', 磔: 'ṭa', 劄: 'ṭra', 𭌻: 'ṭān', 姹: 'ṭha', 搋: 'ṭha', 荼: 'ḍa', 茶: 'ḍha', 敦: 'ḍaṃ', 拏: 'ṇa', 挐: 'ṇa', 抳: 'ṇi', 尼: 'ni', 坭: 'ni', 泥: 'ne', 濘: 'niṃ', 寧: 'ne', 甯: 'ne', 儞: 'ni', 你: 'ni', 禰: 'ni', 祢: 'de', 膩: 'ni', 旎: 'ni', 昵: 'ni', 呢: 'ni', 匿: 'ni', 溺: 'de', 儜: 'ṇi', 置: 'ṭi', 恥: 'ṭhi', 耻: 'ṭhi', 窒: 'ṭi', 致: 'ṭi', 躓: 'ti', 陟: 'ṭi', 徵: 'ṭiṃ', 胝: 'ṭi', 晝: 'ṭu', 畫: 'ṭu', 跓: 'ṭu', 卓: 'ṭa', 𪘨: 'ṭe', 綻: 'ṭhan',
   多: 'ta', 哆: 'ta', 茤: 'ta', 跢: 'ta', 怛: 'ta', 呾: 'ta', 䫂: 'ta', 但: 'ta', 旦: 'ta', 歹: 'ta', 籜: 'ta', 𢲉: 'ta', 坦: 'tha', 荅: 'ta', 答: 'ta', 沓: 'ta', 蹋: 'ta', 闥: 'tha', 噠: 'da', 他: 'tha', 咃: 'tha', 𠰢: 'paṃ', 拕: 'dha', 拖: 'dha', 陀: 'da', 陁: 'da', 娜: 'da', 㮈: 'na', 捺: 'da', 檀: 'dān', 馱: 'dha', 䭾: 'dha', 駄: 'dha', 達: 'dha', 憛: 'dhā', 曇: 'dhaṃ', 淡: 'dhaṃ', 啖: 'daṃ', 憚: 'dhan', 躭: 'taṃ', 祥: 'taṃ', 葬: 'tāṅ', 曩: 'na', 那: 'na', 難: 'nāṃ', 喃: 'nāṃ', 南: 'nāṃ', 囊: 'nāṃ', 侽: 'nāṃ', 男: 'naṃ', 赧: 'ṇāṃ', 奴: 'nu', 努: 'nu', 弩: 'nu', 怒: 'nu', 㝹: 'nu', 耨: 'nu', 涅: 'ni', 捏: 'ni', 納: 'na', 訥: 'du', 豽: 'du', 乃: 'da', 能: 'daṃ', 諾: 'na', 妳: 'ṇe', 嬭: 'nai', 女: 'nṛ', 罕: 'han',
-  地: 'dhi', 底: 'ti', 抵: 'ti', 㡳: 'ti', 惕: 'ti', 𡀍: 'ti', 帝: 'te', 偙: 'te', 低: 'te', 氐: 'te', 堤: 'te', 羝: 'te', 批: 'te', 提: 'de', 題: 'de', 弟: 'de', 㻮: 'de', 第: 'dhe', 諦: 'te', 啼: 'te', 睇: 'te', 涕: 'the', 揥: 'the', 剃: 'the', 體: 'thi', 蒂: 'te', 滯: 'ḍhe', 睹: 'tu', 覩: 'tu', 堵: 'tu', 妬: 'to', 姤: 'to', 都: 'tu', 兜: 'tu', 斗: 'tu', 咄: 'tu', 突: 'du', 獨: 'du', 豆: 'du', 逗: 'du', 度: 'dhu', 杜: 'du', 頭: 'du', 徒: 'du', 圖: 'du', 途: 'du', 吐: 'thu', 屯: 'tuṃ', 頓: 'tuṃ', 鈍: 'dun', 登: 'taṃ', 鄧: 'dhaṃ', 蹬: 'taṃ', 典: 'ten', 殿: 'ddhya', 甜: 'deṃ', 帶: 'tai', 太: 'thai', 大: 'da', 得: 'ta', 特: 'dha', 你: 'di', 擔: 'taṃ', 耽: 'taṃ', 單: 'taṃ', 彈: 'daṃ', 斷: 'dān', 姪: 'dya', 絰: 'dya', 咥: 'dhi', 𭰖: 'de', 𭒂: 'ṇe', 𠆙: 'dhya', 𠯆: 'ṇu', 埵: 'tva', 鬪: 'tu',
+  地: 'dhi', 底: 'ti', 抵: 'ti', 㡳: 'ti', 惕: 'ti', 𡀍: 'ti', 帝: 'te', 偙: 'te', 低: 'te', 氐: 'te', 堤: 'te', 羝: 'te', 批: 'te', 提: 'de', 題: 'de', 弟: 'de', 㻮: 'de', 第: 'dhe', 諦: 'te', 啼: 'te', 睇: 'te', 涕: 'the', 揥: 'the', 剃: 'the', 體: 'thi', 蒂: 'te', 滯: 'ḍhe', 睹: 'tu', 覩: 'tu', 堵: 'tu', 妬: 'to', 姤: 'to', 都: 'tu', 兜: 'tu', 斗: 'tu', 咄: 'tu', 突: 'du', 獨: 'du', 豆: 'du', 逗: 'du', 度: 'dhu', 杜: 'du', 頭: 'du', 徒: 'du', 圖: 'du', 途: 'du', 吐: 'thu', 屯: 'tuṃ', 頓: 'tuṃ', 鈍: 'dun', 登: 'taṃ', 鄧: 'dhaṃ', 蹬: 'taṃ', 典: 'ten', 殿: 'ddhya', 甜: 'deṃ', 帶: 'tai', 太: 'thai', 大: 'da', 得: 'ta', 特: 'dha', 你: 'di', 擔: 'taṃ', 耽: 'taṃ', 單: 'taṃ', 彈: 'daṃ', 斷: 'dān', 姪: 'dya', 絰: 'dya', 咥: 'dhi', 𭰖: 'de', 𭒂: 'bha', 𠆙: 'dhya', 𠯆: 'ṇu', 埵: 'tva', 鬪: 'tu',
 
   // Labial series (pa, pha, ba, bha, ma, va)
   跛: 'pa', 波: 'pa', 播: 'pā', 簸: 'pā', 䪺: 'pā', 鉢: 'pa', 缽: 'pa', 般: 'pa', 博: 'pa', 背: 'pai', 倍: 'pai', 拔: 'ba', 頗: 'pha', 破: 'pha', 泮: 'pha', 癹: 'pha', 發: 'pha', 麼: 'ma', 摩: 'ma', 魔: 'ma', 麻: 'ma', 磨: 'ma', 末: 'ma', 沫: 'ma', 靺: 'ma', 莫: 'ma', 幕: 'ma', 媽: 'ma', 擘: 'ma', 莽: 'maṃ', 忙: 'maṃ', 芒: 'maṃ', 漫: 'mān', 慢: 'mān', 縵: 'mān', 悶: 'man', 捫: 'muṃ', 泯: 'miṃ', 民: 'miṃ', 冥: 'miṃ', 名: 'miṃ', 銘: 'me', 酩: 'me', 謎: 'me', 迷: 'me', 咩: 'me', 梅: 'mai', 每: 'mai', 昧: 'mai', 妹: 'mai', 寐: 'mi', 弭: 'mi', 蜜: 'mi', 密: 'mi', 彌: 'mi', 瀰: 'mi', 米: 'me', 瞢: 'maṅ', 蒙: 'muṃ', 夢: 'muṃ', 曼: 'man', 滿: 'man', 満: 'man', 𤚥: 'māṃ', 冐: 'bo', 冒: 'bo', 胃: 'bo', 貿: 'mau', 茂: 'mau', 某: 'mu', 侔: 'mu', 畒: 'mu', 暮: 'mo', 慕: 'mo', 謨: 'mo', 摸: 'mo', 謩: 'mo', 姥: 'mo', 穆: 'mu', 目: 'mu', 牟: 'mu', 母: 'mu', 無: 'mu', 勿: 'mu', 木: 'mu', 舞: 'mu', 𦴭: 'mya',
@@ -1126,10 +1167,55 @@ const EXTRA_INTACT_COMPOUNDS = [
   'sīmābandhaṃ', 'diśābandhaṃ', 'tejobandhaṃ', 'nārāyaṇa', 'nārāyaṇāya', 'indrāya', 'śramaṇa', 'nagna', 'akṣobhyāya', 'vajrakulāya', 'praśastāya',
   'duṣṭacitta', 'duṣṭacittā', 'pāpacitta', 'pāpacittā', 'raudracitta', 'raudracittā', 'amaitracittā',
   'kīlayanti', 'mantrayanti', 'japanti', 'bandhaṃ', 'karomi', 'cchindayāmi', 'vajradhare', 'cchāya', 'cchāyā', 'bodhimaṇḍālāṅkārā', 'bodhimaṇḍalālaṅkārā',
+  // Wave-3 sandhi-intact compounds & high-frequency dhāraṇī words
+  'guhyādhiṣṭhita', 'guhyādhiṣṭhite', 'sarvatathāgatādhiṣṭhite', 'sarvatathāgatādhiṣṭhita',
+  'buddhādhiṣṭhite', 'buddhādhiṣṭhita', 'samantāvalokita', 'samantāvalokite',
+  'sarvatathāgatābhiṣikta', 'sarvatathāgatābhiṣikte', 'bhagavatoṣṇīṣāya',
+  'muktikālaṅkṛta', 'hṛdayānugate', 'buddhāvilokite', 'buddhāvalokite',
+  'āvartayiṣyāmi', 'nidarśane', 'nidarśana', 'suprabhe', 'suprabha',
+  'viśodhani', 'viśodhanī', 'adbhute', 'atyadbhute', 'guṇākarāya', 'traidhātuka',
+  'gaganagañja', 'svayaṃbhuve', 'hutāśani', 'anulomike', 'vilome', 'somāditya',
+  // Wave-4 intact compounds preventing DP over-splitting
+  'adhiṣṭhānādhiṣṭhita', 'adhiṣṭhānādhiṣṭhite', 'tribhuvaneśvara', 'tribhuvaneśvarāya',
+  'pravarṣata', 'pravarṣadhvaṃ', 'jambūdvīpe', 'jambūdvīpa', 'jambūdhvaje',
+  'yajñopavīta', 'yajñopavītāya', 'mahātamondhakāra', 'atītānāgata',
+  'sarvopasargebhyaḥ', 'sarvopadravebhyaḥ', 'ucchuṣmakrodha', 'vajrakrodha',
+  'vajraghora', 'vajraghorāya', 'mārasainyaṃ', 'naḍakūbara', 'vaiḍūrya',
+  'vaiḍūryaprabha', 'krakucchandāya', 'dvānavatīnāṃ', 'pretān', 'piśācān',
+  'pūtanān', 'kaṭapūtanān', 'kumbhāṇḍān', 'sarvaduḥkhebhyaḥ', 'sarvāpāyaduḥkhebhyaḥ',
+  'krodharāja', 'krodhana', 'mahākrodhakrodheśvarī', 'saṃbhañjani',
+  'buddhasatyeneha', 'dharmasatyeneha', 'saṃghasatyeneha', 'tathāgatasatyeneha',
 ];
 for (const w of EXTRA_INTACT_COMPOUNDS) {
   SANSKRIT_WORD_SET.add(w);
 }
+// High-confidence Buddhist/Core verified word set (SANSKRIT_CORE_LEXICON + inflections + EXTRA_INTACT_COMPOUNDS)
+// Used by the general post-AST <cb:tt> lexical guard so it never snaps to obscure Cappeller homographs.
+const CORE_VERIFIED_WORD_SET: Set<string> = (() => {
+  const cs = new Set<string>(EXTRA_INTACT_COMPOUNDS);
+  for (const rawKey of Object.keys(SANSKRIT_CORE_LEXICON)) {
+    const s = rawKey.toLowerCase().trim();
+    if (s.length < 4 || countVowelNuclei(s) < 2) continue;
+    cs.add(s);
+    if (s.endsWith('a')) {
+      const b = s.slice(0, -1);
+      for (const suf of ['ā', 'e', 'o', 'aṃ', 'āṃ', 'aḥ', 'āḥ', 'āya', 'ānāṃ', 'ānām', 'ebhyaḥ', 'ebhyo', 'ena', 'eṇa', 'āni', 'āṇi', 'eṣu', 'asya']) {
+        cs.add(b + suf);
+      }
+    } else if (s.endsWith('i')) {
+      const b = s.slice(0, -1);
+      for (const suf of ['ī', 'e', 'aye', 'inā', 'īnāṃ', 'iḥ', 'iṃ']) {
+        cs.add(b + suf);
+      }
+    } else if (s.endsWith('u')) {
+      const b = s.slice(0, -1);
+      for (const suf of ['ū', 'o', 'ave', 'unā', 'ūnāṃ', 'uḥ', 'uṃ']) {
+        cs.add(b + suf);
+      }
+    }
+  }
+  return cs;
+})();
 const SANSKRIT_WORD_NORM_SET: Set<string> = (() => {
   const ns = new Set<string>();
   for (const w of SANSKRIT_WORD_SET) {
@@ -1351,6 +1437,63 @@ const LIN_CANONICAL_WORD_FIXES: Record<string, string> = {
   aśucyahariṇyā: 'aśucyāhāriṇyā',
   ciccahariṇyā: 'ciccāhāriṇyā',
   vasāhāriṇya: 'vasāhāriṇyā',
+  // Wave-4 canonical word & fused-reduplication repairs
+  varuḍa: 'varuṇa',
+  varuḍāya: 'varuṇāya',
+  varuḍaya: 'varuṇāya',
+  garuṇa: 'garuḍa',
+  garuṇāya: 'garuḍāya',
+  vajragaruṇa: 'vajragaruḍa',
+  vajragaruṇāya: 'vajragaruḍāya',
+  veṇurya: 'vaiḍūrya',
+  veṇūrya: 'vaiḍūrya',
+  veḍūrya: 'vaiḍūrya',
+  veḍurya: 'vaiḍūrya',
+  mārasaiñaṃ: 'mārasainyaṃ',
+  mārasaiñyaṃ: 'mārasainyaṃ',
+  naṇākupara: 'naḍakūbara',
+  naḍākupara: 'naḍakūbara',
+  naḍakūpara: 'naḍakūbara',
+  krakucchundāya: 'krakucchandāya',
+  krakucchunda: 'krakucchanda',
+  dvanavatīnāṃ: 'dvānavatīnāṃ',
+  dvānavatināṃ: 'dvānavatīnāṃ',
+  vetaṭi: 'vetāli',
+  vetāṭi: 'vetāli',
+  vajrakhora: 'vajraghora',
+  vajrakhorāya: 'vajraghorāya',
+  vajrakhorā: 'vajraghorā',
+  vajrakhore: 'vajraghore',
+  bhanja: 'bhañja',
+  bhanjaka: 'bhañjaka',
+  bhanjaya: 'bhañjaya',
+  saṃbhanjani: 'saṃbhañjani',
+  tītānāgata: 'atītānāgata',
+  titanagata: 'atītānāgata',
+  tṛbhuvana: 'tribhuvana',
+  tṛbhuvaneśvara: 'tribhuvaneśvara',
+  satena: 'satyena',
+  saten: 'satyena',
+  paśubandhamankaṃpāpaya: 'paśubandhanaṃ kampāpaya',
+  jaṃbhalajalindrāya: 'jambhala jalendrāya',
+  jambhalajalindrāya: 'jambhala jalendrāya',
+  sarvabhayeṣucame: 'sarvabhayeṣu ca me',
+  imāṃvidyāṃpravakṣyāmi: 'imāṃ vidyāṃ pravakṣyāmi',
+  śriyemahāśriye: 'śriye mahāśriye',
+  kaṭṭevikaṭe: 'kaṭe vikaṭe',
+  kaṭevikaṭe: 'kaṭe vikaṭe',
+  aṇḍarepāṇḍare: 'aṇḍare pāṇḍare',
+  jvalejvalini: 'jvale jvalini',
+  jvalejvālini: 'jvale jvālini',
+  caṇḍicaṇḍini: 'caṇḍi caṇḍini',
+  cchindacchida: 'chinda chinda',
+  cchindacchinda: 'chinda chinda',
+  chindachida: 'chinda chinda',
+  hāhāhīhīhūhū: 'hāhā hīhī hūhū',
+  hāhāhīhīhūṃhūṃ: 'hāhā hīhī hūṃ hūṃ',
+  khakhakhakhakhakhakha: 'kha kha kha kha kha kha kha',
+  pretānpiśācān: 'pretān piśācān',
+  pūtanānkaṭapūtanān: 'pūtanān kaṭapūtanān',
 };
 
 function countLongVowels(w: string): number {
@@ -1364,8 +1507,29 @@ function applyLinGuangmingLexicalPass(clauseIast: string, preserveExplicitYin = 
     // 1. Canonical sandhi & liturgical word boundary fixes (use (?=$|\s) after diacritics!)
     .replace(/(?:^|\s)nama\s+stryadhvikānāṃ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namas tryadhvikānāṃ`)
     .replace(/(?:^|\s)nama\s+strya/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namas trya`)
+    .replace(/(?:^|\s)namastrya/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namas trya`)
+    .replace(/(?:^|\s)nama\s+ścaṇḍ/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namaś caṇḍ`)
     .replace(/nama\s+skṛ/g, 'namaskṛ')
     .replace(/(?:^|\s)nama\s+stathā/g, (m) => `${m.startsWith(' ') ? ' ' : ''}namas tathā`)
+    .replace(/(?:^|\s)bhagav[aā][ṃn]\s+nāryāvalokiteśvar/g, (m) => `${m.startsWith(' ') ? ' ' : ''}bhagavān āryāvalokiteśvar`)
+    .replace(/(?:^|\s)mahāta\s+mondh[aā]k[aā]r[aā]?(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}mahātamondhakāra`)
+    .replace(/(?:^|\s)śvetaya\s+jñopavīt/g, (m) => `${m.startsWith(' ') ? ' ' : ''}śveta yajñopavīt`)
+    .replace(/(?:^|\s)t[ṛr]bhuvane\s+śvar/g, (m) => `${m.startsWith(' ') ? ' ' : ''}tribhuvaneśvar`)
+    .replace(/(?:^|\s)tribhuvane\s+śvar/g, (m) => `${m.startsWith(' ') ? ' ' : ''}tribhuvaneśvar`)
+    .replace(/(?:^|\s)sarvaduḥ\s+khebhyaḥ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}sarvaduḥkhebhyaḥ`)
+    .replace(/(?:^|\s)sarvāpāyaduḥ\s+khebhyaḥ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}sarvāpāyaduḥkhebhyaḥ`)
+    .replace(/(?:^|\s)sa[ṃm]myakpratipann/g, (m) => `${m.startsWith(' ') ? ' ' : ''}samyakpratipann`)
+    .replace(/(?:^|\s)jaṃmūdvīp/g, (m) => `${m.startsWith(' ') ? ' ' : ''}jambūdvīp`)
+    .replace(/satyenehaja[ṃm]būdvīpe(?=$|\s)/g, 'satyeneha jambūdvīpe')
+    .replace(/(?:^|\s)pravarṣate\s+hajambūdvīpe(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}pravarṣateha jambūdvīpe`)
+    .replace(/(?:^|\s)hajambūdvīpe(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}iha jambūdvīpe`)
+    .replace(/krudh(?=[aāei])/g, 'krodh')
+    .replace(/(?:^|\s)beśira\s+maṇāya(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}vaiśravaṇāya`)
+    .replace(/(?:^|\s)vajrakhor/g, (m) => `${m.startsWith(' ') ? ' ' : ''}vajraghor`)
+    .replace(/(?:^|\s)yaṃmavaru[ḍṇ]a(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}yama varuṇa`)
+    .replace(/(?:^|\s)sabopa\s+sargebhyaḥ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}sarvopasargebhyaḥ`)
+    .replace(/(?:^|\s)sabopa\s+saṅgebhyaḥ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}sarvopasargebhyaḥ`)
+    .replace(/(?:^|\s)sabopa\s+dravebhyaḥ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}sarvopadravebhyaḥ`)
     .replace(/(?:^|\s)tathāgatā\s+yārhate(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}tathāgatāyārhate`)
     .replace(/(?:^|\s)sugat[aā]\s+yārhate(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}sugatāyārhate`)
     .replace(/(?:^|\s)canā\s+śanīṃ(?=$|\s)/g, (m) => `${m.startsWith(' ') ? ' ' : ''}ca nāśanīṃ`)
@@ -1487,11 +1651,13 @@ function sanitizeNotoSiddhamIast(str: string): string {
 }
 
 function normalizeWordInitialRetroflexN(word: string): string {
-  // Dentalize word-initial ṇ before vowel; strip impossible word-initial homorganic ṇ before ṭ/ḍ;
+  // Dentalize word-initial ṇ before vowel; strip impossible word-initial homorganic ṇ before ṭ/ḍ and geminate nn-/mm-;
   // normalize clause-initial rṣ- -> ṛṣ- (e.g. DB2 T11n0310_015 唎灑(二合) -> ṛṣa-)
   return word
     .replace(/^ṇ(?=[aāiīuūṛṝḷḹeēoō])/, 'n')
     .replace(/^ṇ(?=[ṭḍ])/, '')
+    .replace(/^nn(?=[aāiīuūeēoō])/, 'n')
+    .replace(/^mm(?=[aāiīuūeēoō])/, 'm')
     .replace(/^rṣ(?=[aāiīuūeēoō])/, 'ṛṣ')
     .replace(/^ñ(?=[aāiīuūeēoō])/, 'jñ');
 }
@@ -1505,12 +1671,19 @@ function sylPairHasIllegalJunction(prev: string, next: string): boolean {
   if (/(?:[ṃṁ]|m\u0310)$/.test(prev) && /^[aāiīuūṛṝḷḹeēoō]/.test(next)) {
     return true;
   }
-  // 3. Visarga before any stop/nasal/liquid/vowel (e.g. bhyaḥ + phaṭ, namaḥ + samanta)
-  if (/ḥ$/.test(prev) && !/^[sśṣ]/.test(next)) {
+  // 3. Visarga before any stop/nasal/liquid/vowel (e.g. bhyaḥ + phaṭ, namaḥ + samanta),
+  //    EXCEPT legal internal Sanskrit visarga in duḥkha (duḥ + kh- -> sarvaduḥkhebhyaḥ / sarvāpāyaduḥkhebhyaḥ)!
+  if (/ḥ$/.test(prev) && !/^[sśṣ]/.test(next) && !(prev.endsWith('duḥ') && /^kh/.test(next))) {
     return true;
   }
   return false;
 }
+
+// Vowel-sandhi clipped stem starts (missing initial a-/u- absorbed into preceding -a/-ā/-o).
+// Prevents DP segmentation from splitting compounds like guhyādhiṣṭhita, sarvatathāgatādhiṣṭhite,
+// buddhādhiṣṭhite, samantāvalokita, sarvatathāgatābhiṣikta, bhagavatoṣṇīṣāya, muktikālaṅkṛta, hṛdayānugate.
+const SANDHI_CLIPPED_START_RE =
+  /^(?:dhiṣṭh(?:it|ān|in|a)|valok(?:it|an|in)|nugat|nugām|laṅkṛt|laṅkār|bhiṣ(?:ik|ek)|bhisaṃbuddh|[trpk]oṣṇīṣ|ebhyo|ebhyaḥ)/;
 
 export function segmentSyllablesToSanskritWords(
   rawSyls: string[],
@@ -1591,9 +1764,21 @@ export function segmentSyllablesToSanskritWords(
 
       const cand = normalizeWordInitialRetroflexN(syls.slice(i, j).join(''));
       const vcnt = j - i;
+      const prevSyl = i > 0 ? syls[i - 1] : '';
+      const isPrecededByNamo = i >= 2 && syls[i - 2] === 'na' && prevSyl === 'mo';
+      const isSandhiClippedStart =
+        i > 0 &&
+        !isPrecededByNamo &&
+        !forcedBreakAfterIndices?.has(i - 1) &&
+        ((/[aāo]$/.test(prevSyl) &&
+          (SANDHI_CLIPPED_START_RE.test(cand) ||
+            (/ā$/.test(prevSyl) && /^vilok(?:it|an|in)/.test(cand)))) ||
+          (/e$/.test(prevSyl) && /^śvar/.test(cand)));
       let cost: number;
 
-      if (vcnt === 1) {
+      if (isSandhiClippedStart) {
+        cost = 6.5;
+      } else if (vcnt === 1) {
         cost = STANDALONE_MONOSYLLABLES.has(cand) ? 1.15 : 4.8;
       } else if (SANSKRIT_WORD_SET.has(cand)) {
         if (cand === 'mahā') {
@@ -1642,14 +1827,27 @@ export function segmentSyllablesToSanskritWords(
   }
   words.reverse();
 
-  // Never leave aspirated syllable 'the' isolated (avoids looking like English "the")
+  // Never leave aspirated syllable 'the' isolated (avoids looking like English "the"),
+  // heal remaining sandhi-clipped compound splits (guhyā + dhiṣṭhita -> guhyādhiṣṭhita, tribhuvane + śvara -> tribhuvaneśvara),
+  // and restore elided external avagraha `a-` after `namo` (namo 'valokiteśvarāya -> namo avalokiteśvarāya).
   const mergedWords: string[] = [];
   for (let wIdx = 0; wIdx < words.length; wIdx++) {
     const w = words[wIdx];
+    const prevW = mergedWords.length > 0 ? mergedWords[mergedWords.length - 1] : '';
     if (w === 'the' && mergedWords.length > 0) {
       mergedWords[mergedWords.length - 1] += w;
     } else if (w === 'the' && wIdx + 1 < words.length) {
       words[wIdx + 1] = w + words[wIdx + 1];
+    } else if (prevW === 'namo' && /^(?:parājit|valokit)/.test(w)) {
+      mergedWords.push(`a${w}`);
+    } else if (
+      prevW &&
+      !/^(?:oṃ|om̐|svāhā|namaḥ|namo|namas|tadyathā|hūṃ|huṃ|phaṭ|ca|vā|he|bho|bhoḥ)$/.test(prevW) &&
+      ((/[aāo]$/.test(prevW) &&
+        (SANDHI_CLIPPED_START_RE.test(w) || (/ā$/.test(prevW) && /^vilok(?:it|an|in)/.test(w)))) ||
+        (/e$/.test(prevW) && /^śvar/.test(w)))
+    ) {
+      mergedWords[mergedWords.length - 1] += w;
     } else {
       mergedWords.push(w);
     }
@@ -1721,6 +1919,8 @@ interface AksharaUnit {
   iast: string;
   fromTt: boolean;
   hasNote: boolean;
+  hasYin?: boolean;
+  hadErratum?: boolean;
 }
 
 function fuseErHe(zh: string, u1: AksharaUnit, u2: AksharaUnit): string {
@@ -1764,7 +1964,7 @@ function fuseSanHe(zh: string, u1: AksharaUnit, u2: AksharaUnit, u3: AksharaUnit
 }
 
 function dedupPreConjunctCoda(prevIast: string, nextIast: string): [string, string] {
-  if (/^[ṅñṇnm][kgcjṭḍtdpbhśṣsṅñṇnmvyr]/.test(nextIast)) {
+  if (/^[ṃṅñṇnm][kgcjṭḍtdpbhśṣsṅñṇnmvyr]/.test(nextIast)) {
     return [prevIast.replace(/[ṃṅñṇnm]$/, ''), nextIast];
   }
   if (/^r[kgcjṭḍtdnpbmyvlśṣsh]/.test(nextIast)) {
@@ -1850,6 +2050,8 @@ export function parseF28XmlData(f28Xml: string): {
   blocksById: Map<string, F28ParsedBlock>;
   cleanSingleCharTt: Map<string, string>;
 } {
+  // Strip XML editorial comments before tokenizing so embedded tags inside <!--...--> can never leak prose
+  f28Xml = f28Xml.replace(/<!--[\s\S]*?-->/g, '');
   const cbMap = new Map<string, string>(Object.entries(CB_MANUAL_GAIJI_MAP));
   const sdRomMap = new Map<string, string>();
 
@@ -1967,6 +2169,7 @@ export function parseF28XmlData(f28Xml: string): {
   );
 
   const blocksById = new Map<string, F28ParsedBlock>();
+  const ttGuardRepairs: Array<{ xmlId: string; from: string; to: string; kind: string }> = [];
   const tokenRegex =
     /<cb:tt\b[^>]*>([\s\S]*?)<\/cb:tt>|<note\b[^>]*>([\s\S]*?)<\/note>|<g\s+ref="#(CB[0-9A-Za-z]+)"[^>]*>[\s\S]*?<\/g>|<g\s+ref="#(CB[0-9A-Za-z]+)"\s*\/>|<(?:lb|pb)\b[^>]*\/?>|<[^>]+>|([^<]+)/g;
 
@@ -2141,7 +2344,7 @@ export function parseF28XmlData(f28Xml: string): {
           if (units.length > 0 && ttIast) {
             const prevUnit = units[units.length - 1];
             const [prevClean, nextClean] = dedupPreConjunctCoda(prevUnit.iast, ttIast);
-            if (!prevUnit.fromTt || !prevUnit.iast.endsWith('ṃ') || /^[ṅñṇnm][kgcjṭḍtdpb]/.test(ttIast)) {
+            if (!prevUnit.fromTt || !prevUnit.iast.endsWith('ṃ') || /^[ṃṅñṇnm][kgcjṭḍtdpbhśṣs]/.test(ttIast)) {
               prevUnit.iast = prevClean;
             }
             ttIast = item.zh === '播' && nextClean === 'pa' ? 'pā' : nextClean;
@@ -2150,13 +2353,14 @@ export function parseF28XmlData(f28Xml: string): {
           }
 
           // Multi-word erratum like `泮泮 -> phaṭ phaṭ` pushes separate units
+          const hadErratum = Boolean(erratum);
           if (ttIast.includes(' ')) {
             const parts = ttIast.split(/\s+/).filter(Boolean);
             for (const p of parts) {
-              units.push({ zh: item.zh, iast: p, fromTt: true, hasNote: true });
+              units.push({ zh: item.zh, iast: p, fromTt: true, hasNote: true, hasYin: item.hasYin, hadErratum });
             }
           } else {
-            units.push({ zh: item.zh, iast: ttIast, fromTt: true, hasNote: true });
+            units.push({ zh: item.zh, iast: ttIast, fromTt: true, hasNote: true, hasYin: item.hasYin, hadErratum });
           }
 
           // 5. Detect 1-char stone <cb:tt> compound ligatures followed by redundant Chinese tail characters
@@ -2514,9 +2718,9 @@ export function parseF28XmlData(f28Xml: string): {
         if (u.zh === '怛' && !u.fromTt && nxt && nxt.zh === '你' && !nxt.fromTt && nxt2 && nxt2.zh === '他') {
           nxt.iast = 'dya';
         }
-        // Contextual 僧 + 賀 + 穆/目 -> siṃha (siṃhamukha)
+        // Contextual 僧 + 賀 + 穆/目 -> siṃha (siṃhamukha; never duplicate ṃ when 賀 already carries ṃha!)
         if (u.zh === '僧' && !u.fromTt && nxt && nxt.zh === '賀' && nxt2 && (nxt2.zh === '穆' || nxt2.zh === '目')) {
-          u.iast = 'siṃ';
+          u.iast = nxt.iast.startsWith('ṃ') ? 'si' : 'siṃ';
         }
         // Contextual 巘 + 達 + 吠 -> gandharve (MC entering-tone 達 carries -r coda in F28 #324!)
         if (
@@ -2644,6 +2848,98 @@ export function parseF28XmlData(f28Xml: string): {
         ) {
           u.iast = 'sar';
         }
+        // Wave-4: 薩 + 冐/冒 + p- -> sar + vo (sarvopasargebhyaḥ, sarvopadravebhyaḥ)
+        if (
+          u.zh === '薩' &&
+          !u.fromTt &&
+          nxt &&
+          !nxt.fromTt &&
+          (nxt.zh === '冐' || nxt.zh === '冒') &&
+          nxt2 &&
+          /^p/.test(nxt2.iast)
+        ) {
+          u.iast = 'sar';
+          nxt.iast = 'vo';
+        }
+        // Wave-4: 薩 + 典 -> sa + tyena (36x ṛṣisatyena, indrasatyena, vyavahāra satyena)
+        if (u.zh === '薩' && !u.fromTt && nxt && nxt.zh === '典' && !nxt.fromTt) {
+          u.iast = 'sa';
+          nxt.iast = 'tyena';
+        }
+        // Wave-4: 諾 + 賀 -> da + ha (39x daha daha; preserves 諾乞察怛囉 = nakṣatra)
+        if (u.zh === '諾' && !u.fromTt && nxt && nxt.zh === '賀' && !nxt.fromTt) {
+          u.iast = 'da';
+        }
+        // Wave-4: 染 + 母/部 -> jam + bū/bu (25x jambūdvīpe, jambūdhvaje)
+        if (u.zh === '染' && !u.fromTt && nxt && (nxt.zh === '母' || nxt.zh === '部') && !nxt.fromTt) {
+          u.iast = 'jam';
+          nxt.iast = nxt.iast.endsWith('ū') ? 'bū' : 'bu';
+        }
+        // Wave-4: 俱嚕/矩嚕 (fused 二合 or unfused) + 䭾/馱/駄/達 -> kro + dha (22 recs krodha/krodharāja/ucchuṣmakrodha)
+        if (
+          (u.zh === '俱嚕' || u.zh === '矩嚕') &&
+          u.iast === 'kru' &&
+          nxt &&
+          ['䭾', '馱', '駄', '達'].some((c) => nxt.zh.startsWith(c))
+        ) {
+          u.iast = 'kro';
+        } else if (
+          (u.zh === '俱' || u.zh === '矩') &&
+          !u.fromTt &&
+          nxt &&
+          nxt.zh === '嚕' &&
+          !nxt.fromTt &&
+          nxt2 &&
+          ['䭾', '馱', '駄', '達'].some((c) => nxt2.zh.startsWith(c))
+        ) {
+          u.iast = 'kro';
+          units.splice(idx + 1, 1);
+        }
+        // Wave-4: 嗢 + 𱽧 -> u + cchu (ucchuṣmakrodha)
+        if (u.zh === '嗢' && !u.fromTt && nxt && nxt.zh === '𱽧' && !nxt.fromTt && nxt.iast === 'ṣu') {
+          nxt.iast = 'cchu';
+        }
+        // Wave-4: 燄/焰/琰 + 麼/摩 -> ya + ma (yama varuṇa)
+        if (
+          (u.zh === '燄' || u.zh === '焰' || u.zh === '琰') &&
+          !u.fromTt &&
+          u.iast === 'yaṃ' &&
+          nxt &&
+          (nxt.zh === '麼' || nxt.zh === '摩')
+        ) {
+          u.iast = 'ya';
+        }
+        // Wave-4: 嚩/婆/縛 + 嚕 + 拏 -> varuṇa (overrides stone ḍa in varuḍa -> varuṇa)
+        if (
+          (u.zh === '嚩' || u.zh === '婆' || u.zh === '縛') &&
+          nxt &&
+          nxt.zh === '嚕' &&
+          nxt2 &&
+          nxt2.zh === '拏' &&
+          /^ḍ/.test(nxt2.iast)
+        ) {
+          nxt2.iast = nxt2.iast.replace(/^ḍ/, 'ṇ');
+        }
+        // Wave-4: 誐/櫱/蘖/蘗/揭 + 嚕 + 拏 -> garuḍa (overrides stone ṇa in garuṇa -> garuḍa)
+        if (
+          ['誐', '櫱', '蘖', '蘗', '揭'].includes(u.zh) &&
+          nxt &&
+          nxt.zh === '嚕' &&
+          nxt2 &&
+          nxt2.zh === '拏' &&
+          /^ṇ/.test(nxt2.iast)
+        ) {
+          nxt2.iast = nxt2.iast.replace(/^ṇ/, 'ḍ');
+        }
+        // Wave-4: 吠 + 𠯆 + 哩... -> vai + ḍū + ry... (vaiḍūrya, vajravaiḍūryālaṅkṛta, bhaiṣajyaguruvaiḍūryaprabha)
+        if (u.zh === '吠' && !u.fromTt && nxt && nxt.zh === '𠯆' && nxt2 && nxt2.zh.startsWith('哩')) {
+          u.iast = 'vai';
+          nxt.iast = 'ḍū';
+        }
+        // Wave-4: 畔 + 惹/闍 -> bhañ + ja (palatal nasal assimilation: bhañja, saṃbhañjani)
+        if (u.zh === '畔' && !u.fromTt && u.iast === 'bhan' && nxt && (nxt.zh === '惹' || nxt.zh === '闍')) {
+          u.iast = 'bhañ';
+        }
         // 難 + 膩 -> da + ṇḍī (嚩日囉難膩寅 -> vajradaṇḍīṃ, 迦攞難膩曵 -> kālādaṇḍīye)
         if (u.zh === '難' && nxt && nxt.zh.startsWith('膩')) {
           if (!u.fromTt) u.iast = 'da';
@@ -2745,7 +3041,19 @@ export function parseF28XmlData(f28Xml: string): {
           idx--;
           continue;
         }
-        // 三/叄/叅 + 𦴭/藐 + 三 -> samyak + saṃ...
+        // Contextual 以 -> yi before 史/灑/殺 (incl. fused 二合 史夜/史野/史也) after a vowel (fixes all 11 DB1 āvartta + iṣyāmi -> āvarttayiṣyāmi!)
+        if (
+          u.zh === '以' &&
+          !u.fromTt &&
+          u.iast === 'i' &&
+          idx > 0 &&
+          /[aāiīuūeo]$/.test(units[idx - 1].iast) &&
+          nxt &&
+          /^[史灑殺]/.test(nxt.zh)
+        ) {
+          u.iast = 'yi';
+        }
+        // 三/叄/叅 + 𦴭/藐 + 三/鉢(incl. fused 鉢囉) -> samyak + saṃ.../pra...
         if (
           (u.zh === '三' || u.zh === '叄' || u.zh === '叅') &&
           !u.fromTt &&
@@ -2753,7 +3061,7 @@ export function parseF28XmlData(f28Xml: string): {
           !nxt.fromTt &&
           (nxt.zh === '𦴭' || nxt.zh === '藐') &&
           nxt2 &&
-          (nxt2.zh === '三' || nxt2.zh === '叄' || nxt2.zh === '鉢')
+          (nxt2.zh === '三' || nxt2.zh === '叄' || nxt2.zh.startsWith('鉢'))
         ) {
           u.iast = 'sa';
           nxt.iast = 'myak';
@@ -2780,9 +3088,9 @@ export function parseF28XmlData(f28Xml: string): {
           if (nxt2.iast === 'kha') nxt2.iast = 'gha';
           else if (nxt2.iast === 'khā') nxt2.iast = 'ghā';
         }
-        // Pre-nasalized retroflex stop (allow u.fromTt too — fixes 寶篋印 bodhimaṇḍālāṅkāra, 大隨求 kumbhāṇḍebhyaḥ, vajradaṇḍa!)
+        // Pre-nasalized retroflex stop (allow u.fromTt AND fused 二合 endings like 室戰 -> ścaṃṇa -> ścaṇḍa!)
         if (
-          ['滿', '曼', '戰', '賛', '讚', '贊', '軍', '君', '半', '鏟', '彈', '健', '揵', '難', '畔', '伴', '頓'].includes(u.zh) &&
+          ['滿', '曼', '戰', '賛', '讚', '贊', '軍', '君', '半', '鏟', '彈', '健', '揵', '難', '畔', '伴', '頓'].some((c) => u.zh.endsWith(c)) &&
           nxt &&
           !nxt.fromTt &&
           ['拏', '荼', '妳', '旎', '膩'].includes(nxt.zh) &&
@@ -2829,7 +3137,11 @@ export function parseF28XmlData(f28Xml: string): {
           if (nxt2 && nxt2.iast === 'strya') {
             nxt.iast = 'mas';
             nxt2.iast = 'trya';
-          } else if (nxt2 && /^(?:s[ktpṭcśṣ]|śc)/.test(nxt2.iast)) {
+          } else if (nxt2 && nxt2.iast.startsWith('śc')) {
+            // Pāṇini 8.3.34: namaḥ + caṇḍa -> namaś caṇḍa (fixes 38x nama ścaṇḍa!)
+            nxt.iast = 'maś';
+            nxt2.iast = nxt2.iast.slice(1);
+          } else if (nxt2 && /^s[ktpṭcśṣ]/.test(nxt2.iast)) {
             nxt.iast = 'ma';
           } else {
             nxt.iast = 'maḥ';
@@ -2971,20 +3283,118 @@ export function parseF28XmlData(f28Xml: string): {
     for (const { units, forcedBreakAfter } of unitClauses) {
       if (units.length === 0) continue;
       const expandedSyls: string[] = [];
+      const expandedMeta: Array<{ fromTt: boolean; hasYin: boolean; hadErratum: boolean }> = [];
       const expandedForced = new Set<number>();
       for (let uIdx = 0; uIdx < units.length; uIdx++) {
         const subSyls = splitTokenIntoAksharas(units[uIdx].iast);
         if (subSyls.length === 0) continue;
-        expandedSyls.push(...subSyls);
+        for (const s of subSyls) {
+          expandedSyls.push(s);
+          expandedMeta.push({
+            fromTt: units[uIdx].fromTt,
+            hasYin: Boolean(units[uIdx].hasYin),
+            hadErratum: Boolean(units[uIdx].hadErratum),
+          });
+        }
         if (forcedBreakAfter.has(uIdx)) {
           expandedForced.add(expandedSyls.length - 1);
         }
       }
-      const seg = applyLinGuangmingLexicalPass(
-        sanitizeNotoSiddhamIast(
-          segmentSyllablesToSanskritWords(expandedSyls, expandedForced)
-        )
+      const rawSegmented = sanitizeNotoSiddhamIast(
+        segmentSyllablesToSanskritWords(expandedSyls, expandedForced)
       );
+
+      // General post-AST <cb:tt> lexical guard: catches un-emended stone phantom geminates (tt/kk/ṭṭ/dd)
+      // and false-long vowels without <note>引</note> whenever a single-syllable fix produces a verified core word.
+      let guardedSegmented = rawSegmented;
+      if (rawSegmented) {
+        const segWords = rawSegmented.split(/\s+/).filter(Boolean);
+        let sylCursor = 0;
+        let aligned = true;
+        const nextWords: string[] = [];
+        for (const w of segWords) {
+          if (!aligned) {
+            nextWords.push(w);
+            continue;
+          }
+          let end = sylCursor;
+          let acc = '';
+          let matchedWord = false;
+          let avagrahaInserted = false;
+          while (end < expandedSyls.length) {
+            acc += expandedSyls[end];
+            end++;
+            const normAcc = normalizeWordInitialRetroflexN(acc);
+            if (normAcc === w || acc === w) {
+              matchedWord = true;
+              break;
+            }
+            if (w.startsWith('a') && (normAcc === w.slice(1) || acc === w.slice(1))) {
+              matchedWord = true;
+              avagrahaInserted = true;
+              break;
+            }
+            if (acc.length > w.length + 2) break;
+          }
+          if (!matchedWord) {
+            aligned = false;
+            nextWords.push(w);
+            continue;
+          }
+          const wSyls = expandedSyls.slice(sylCursor, end);
+          const wMeta = expandedMeta.slice(sylCursor, end);
+          sylCursor = end;
+
+          let repaired = w;
+          const lw = w.toLowerCase();
+          if (
+            !avagrahaInserted &&
+            wSyls.length >= 2 &&
+            lw.length >= 6 &&
+            !SANSKRIT_WORD_SET.has(lw) &&
+            !LIN_CANONICAL_WORD_FIXES[lw]
+          ) {
+            const baseA = lw.replace(/(?:āya|aye|ena|eṇa|ānāṃ|ānām|ebhyaḥ|ebhyo|e|i|aṃ|āṃ|aḥ|āḥ)$/, 'a');
+            const stemAlreadyVerified = baseA !== lw && CORE_VERIFIED_WORD_SET.has(baseA);
+            if (!stemAlreadyVerified) {
+              // Pass A: un-emended <cb:tt> phantom geminate (excludes ddh, ttv, cch, tty, ddhy)
+              for (let si = 0; si < wSyls.length; si++) {
+                if (!wMeta[si].fromTt || wMeta[si].hadErratum) continue;
+                if (/^(?:tt|kk|ṭṭ|pp|dd|gg|cc|jj)(?!h|v|y)/.test(wSyls[si])) {
+                  const trialSyls = [...wSyls];
+                  trialSyls[si] = trialSyls[si].slice(1);
+                  const cand = normalizeWordInitialRetroflexN(trialSyls.join(''));
+                  if (cand !== lw && CORE_VERIFIED_WORD_SET.has(cand)) {
+                    repaired = cand;
+                    ttGuardRepairs.push({ xmlId, from: lw, to: cand, kind: 'tt-geminate' });
+                    break;
+                  }
+                }
+              }
+              // Pass B: un-emended <cb:tt> stem-internal false-long vowel without <note>引</note>
+              if (repaired === w) {
+                for (let si = 0; si < wSyls.length - 1; si++) {
+                  if (!wMeta[si].fromTt || wMeta[si].hadErratum || wMeta[si].hasYin) continue;
+                  if (/[āīū]/.test(wSyls[si])) {
+                    const trialSyls = [...wSyls];
+                    trialSyls[si] = shortenLastVowel(trialSyls[si]);
+                    const cand = normalizeWordInitialRetroflexN(trialSyls.join(''));
+                    if (cand !== lw && CORE_VERIFIED_WORD_SET.has(cand)) {
+                      repaired = cand;
+                      ttGuardRepairs.push({ xmlId, from: lw, to: cand, kind: 'tt-false-long' });
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+          }
+          nextWords.push(repaired);
+        }
+        guardedSegmented = nextWords.join(' ');
+      }
+
+      const seg = applyLinGuangmingLexicalPass(guardedSegmented);
       if (seg) {
         // Preserve authentic 1-letter vowel bījas (`阿 -> a`, `阿引 -> ā`) without mutating them to `aṃ`/`āṃ`!
         iastClauses.push(seg);
@@ -2996,6 +3406,13 @@ export function parseF28XmlData(f28Xml: string): {
       reconstructedIast: iastClauses.length > 0 ? `${iastClauses.join(' | ')} ||` : '',
       cleanZh,
     });
+  }
+
+  if (ttGuardRepairs.length > 0 && !process.env.VITEST) {
+    console.log(`  [cb:tt Lexical Guard] Auto-repaired ${ttGuardRepairs.length} un-emended stone <cb:tt> word(s):`);
+    for (const rep of ttGuardRepairs) {
+      console.log(`    - ${rep.xmlId} [${rep.kind}]: ${rep.from} -> ${rep.to}`);
+    }
   }
 
   return { blocksById, cleanSingleCharTt };
@@ -3617,6 +4034,8 @@ export function parseDb2XmlBlockToAst(
   localCbMap: Map<string, string>,
   cleanSingleCharTt: Map<string, string>
 ): { cleanZh: string; reconstructedIast: string } {
+  // Strip CBETA editorial XML comments (e.g. <!--saywhat：<anchor .../>...-->) before tokenizing!
+  pBody = pBody.replace(/<!--[\s\S]*?-->/g, '');
   const mapSingleCharDb2 = (ch: string): string => {
     if (BUDDHIST_CHAR_MAP[ch]) return BUDDHIST_CHAR_MAP[ch];
     if (cleanSingleCharTt.has(ch)) return cleanSingleCharTt.get(ch)!;

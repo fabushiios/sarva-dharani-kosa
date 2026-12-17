@@ -60,7 +60,8 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       const extLex = JSON.parse(extRaw) as Record<string, [string, string?, string?]>;
 
       const cdslRe = /\{\{|\}\}|\|\|\||\[Page|https?:\/\/|AnnaRybakova|Jim Funderburk/i;
-      const profaneMtRe = /淫媒罪|他妈|丁字裤|驱逐舰|火供魔|抗母|不是揭帝|无法无法|耳根软|韩元|十一路|牛饮|癌症鹿轮|办公室神父/;
+      const profaneMtRe =
+        /淫媒罪|他妈|丁字裤|驱逐舰|火供魔|抗母|不是揭帝|无法无法|耳根软|韩元|十一路|牛饮|癌症鹿轮|办公室神父|展览会|神父|体育|不怎么样|冷淡|好看|英俊|漂亮|小老婆|刁滑|隶圉|教练机|教练|私营|便宜货|滑头|粘乎乎|伤残人员|传票|跨接器|冒牌|稀松|当事人|仲裁机构|运动员|资本家|马虎|油漆|汉奸|货车|球场|杂技演员|玩意/;
 
       for (const dict of [SANSKRIT_CORE_LEXICON, extLex]) {
         for (const [k, tuple] of Object.entries(dict)) {
@@ -75,7 +76,7 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
         }
       }
 
-      // Key curated Buddhist definitions repaired
+      // Key curated Buddhist definitions repaired (Wave 2 + Wave 3)
       expect(SANSKRIT_CORE_LEXICON['amita']?.[0]).toContain('无量');
       expect(SANSKRIT_CORE_LEXICON['abhayaṃkara']?.[0]).toContain('施无畏');
       expect(SANSKRIT_CORE_LEXICON['bhakti']?.[0]).toContain('虔信');
@@ -86,6 +87,18 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(SANSKRIT_CORE_LEXICON['śūla']?.[0]).toContain('痛');
       expect(SANSKRIT_CORE_LEXICON['haṃ']?.[0]).toContain('风大');
       expect(SANSKRIT_CORE_LEXICON['haṃ']?.[0]).toContain('空大');
+      expect(SANSKRIT_CORE_LEXICON['nidarśana']?.[0]).toContain('示现');
+      expect(SANSKRIT_CORE_LEXICON['suprabha']?.[0]).toContain('妙光');
+      expect(SANSKRIT_CORE_LEXICON['brahma']?.[0]).toContain('梵');
+      expect(SANSKRIT_CORE_LEXICON['ṛddhipāda']?.[0]).toContain('四神足');
+      expect(SANSKRIT_CORE_LEXICON['śīta']?.[1]).not.toBe('sail');
+      expect(SANSKRIT_CORE_LEXICON['ūrdhvagati']?.[0]).toContain('上趣');
+      expect(SANSKRIT_CORE_LEXICON['vidhyati']?.[0]).toContain('射穿');
+      expect(SANSKRIT_CORE_LEXICON['prāpta']?.[0]).toContain('证得');
+      expect(SANSKRIT_CORE_LEXICON['jvālin']?.[1]).not.toContain('!!');
+      expect(SANSKRIT_CORE_LEXICON['mantrasādhaka']?.[0]).toContain('持明行者');
+      expect(SANSKRIT_CORE_LEXICON['vimale']).toBeUndefined();
+      expect(extLex['vimale']).toBeUndefined();
     });
   });
 
@@ -656,5 +669,76 @@ describe('Wave 2A Sanskrit, Siddhaṃ, Lexicon, Prosody, Alignment & Academy Aud
       expect(SYLLABLE_OVERRIDES['BrUM'].t).toBe('勃笼');
       expect(TRAD_WORD_REPLACEMENTS['BEzajye']).toBe('鞞杀逝');
     });
+
+    it('resolves Pāṇini 8.4.46 post-r geminates, Siddhaṃ orthography, BHS folded variants & -adbhyaḥ/-manto/-ayiṣyāmi inflections without dhatu_mantra fallback', () => {
+      const cases: Array<[string, string]> = [
+        ['dharmma', '正法'],
+        ['kīrtti', '誉'],
+        ['mūrtti', '尊身'],
+        ['kṣettra', '田'],
+        ['cchinda', '断除'],
+        ['siddhyantu', '成就'],
+        ['buddhāvilokite', '佛所观照'],
+        ['senapataye', '大将'],
+        ['vibhuṣita', '庄严'],
+        ['mahākaruṇikāya', '大悲'],
+        ['praptāya', '证得'],
+        ['veśramaṇāya', '毗沙门'],
+        ['saṃcūdayāmi', '警策'],
+        ['bhaved', '愿成为'],
+        ['arhadbhyaḥ', '阿罗汉'],
+        ['āyuṣmanto', '具寿'],
+        ['pravartate', '运转'],
+        ['māvarttayiṣyāmi', '转诵'],
+        ['kīrttayiṣyami', '我当'],
+        ['vimale', '离垢'],
+        ['suprabhe', '妙光'],
+        ['nidarśane', '示现'],
+      ];
+      for (const [token, expectedZh] of cases) {
+        const res = analyzeSanskritWord(token);
+        expect(res.sourceLayer, `token=${token}`).not.toBe('dhatu_mantra');
+        expect(res.meaningZh, `token=${token}`).toContain(expectedZh);
+      }
+      // Declarative 1st-person verb derived from imperative stem must not retain stray exclamation mark
+      expect(analyzeSanskritWord('saṃcūdayāmi').meaningZh).not.toMatch(/[！!]$/);
+    });
+
+    it('resolves Wave-4 classical/BHS inflections, external sandhi, enclitics (-īti/-ety/-o\'ham), ṇatva, and epenthesis without dhatu_mantra fallback', () => {
+      const wave4Cases: Array<[string, string]> = [
+        ['bodhisatvo', '菩萨'],
+        ['bhikṣubhir', '比丘'],
+        ['bhikṣuṇā', '比丘'],
+        ['bhagavatpādau', '世尊双足'],
+        ['nirvāṇadhātau', '涅槃'],
+        ['śikṣitavyaṃ', '修学'],
+        ['kariṣyati', '成就'],
+        ['kariṣyāmīti', '如是'],
+        ['bhadantety', '大德'],
+        ["svabhāvaśuddho'ham", '自性清净'],
+        ['āstīrṇakaṭhinād', '功德衣'],
+        ['sarvaśatrūn', '怨敌'],
+        ['bhikṣavaś', '比丘'],
+        ['nirudhyante', '寂灭'],
+        ['vipācayet', '化导'],
+        ['svayaṃkṛtañ', '自'],
+        ['bhaviṣyaty', '当成'],
+        ['vajariṇa', '金刚'],
+        ['āhāriṇyā', '食精气'],
+        ['lakṣaṇair', '相'],
+        ['dharmeṣv', '正法'],
+        ['hetus', '因'],
+        ['tasmād', '是故'],
+        ['yajṇopavīta', '圣线'],
+        ['muṇca', '释放'],
+        ['saṅhara', '摄'],
+      ];
+      for (const [token, expectedZh] of wave4Cases) {
+        const res = analyzeSanskritWord(token);
+        expect(res.sourceLayer, `Wave-4 token=${token}`).not.toBe('dhatu_mantra');
+        expect(res.meaningZh, `Wave-4 token=${token}`).toContain(expectedZh);
+      }
+    });
   });
 });
+

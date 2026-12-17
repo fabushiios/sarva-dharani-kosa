@@ -597,9 +597,10 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       }
     }
 
-    // Wave-2 added 76 stone <cb:tt> errata + strict verbatim provenance, removing ~100+
-    // non-verbatim stone erratum/mātrā-variant tokens from originalIastTokens while maintaining 100% alignment.
-    expect(db1MixedTtTotal).toBeGreaterThan(7400);
+    // Wave-2/3/4 added stone <cb:tt> errata & strict verbatim provenance, honestly moving non-verbatim
+    // stone errata (tathattā, nidārśane, kru/kro, veṇū/vaiḍū, varuḍa/varuṇa, garuṇa/garuḍa, etc.)
+    // out of originalIastTokens into `原刻异文` while maintaining strict 100% alignment.
+    expect(db1MixedTtTotal).toBeGreaterThan(7250);
     expect(db1MixedTtMatched).toBe(db1MixedTtTotal);
   });
 });

@@ -894,6 +894,7 @@ initializeBaseLexicon();
 const wordAnalysisCache = new Map<string, SanskritWordAnalysis>();
 const verseTranslationCache = new Map<string, VerseSemanticTranslation>();
 let lexiconPrefixIndexDirty = true;
+let bhsFoldedIndexDirty = true;
 
 /**
  * Hydrates the extended 37,000+ stem Sanskrit-Chinese-English dictionary in browser runtime.
@@ -911,6 +912,7 @@ export function hydrateExtendedSanskritLexicon(
   }
   if (added > 0) {
     lexiconPrefixIndexDirty = true;
+    bhsFoldedIndexDirty = true;
     wordAnalysisCache.clear();
     verseTranslationCache.clear();
   }
@@ -924,8 +926,9 @@ export function getLoadedSanskritLexiconSize(): number {
 // Layer 1: Orthographic & Manuscript Normalization
 // ============================================================================
 
-const GEMINATE_AFTER_R_RE = /r(?:vv|mm|ṇṇ|tt|ddh|gg|jj|bb|yy)/;
+const GEMINATE_AFTER_R_RE = /r(?:kk|gg|cc|jj|ṭṭ|ḍḍ|ṇṇ|tt|dd|nn|pp|bb|mm|yy|vv|śś|ṣṣ|ss)/;
 const COLLAPSE_HOMORGANIC_RE = /[ṅñṇm][kgcjṭḍpb]/;
+const IMPOSSIBLE_NASAL_RE = /jṇ|[ṇn][cj]|ṅ[hśṣs]/;
 
 export function normalizeSanskritToken(raw: string): string {
   let s = raw
@@ -938,18 +941,17 @@ export function normalizeSanskritToken(raw: string): string {
 
   if (!s) return '';
 
-  // Normalize Buddhist/Nepalese manuscript gemination after r (sarvva -> sarva, dharmma -> dharma)
-  if (s.indexOf('r') !== -1 && GEMINATE_AFTER_R_RE.test(s)) {
+  // Normalize phonotactically impossible nasal clusters from CBETA/manuscript transcription (jṇ->jñ, ṇc/nc->ñc, ṅh/ṅś/ṅs->ṃh/ṃś/ṃs)
+  if (IMPOSSIBLE_NASAL_RE.test(s)) {
     s = s
-      .replace(/rvv/g, 'rv')
-      .replace(/rmm/g, 'rm')
-      .replace(/rṇṇ/g, 'rṇ')
-      .replace(/rtt/g, 'rt')
-      .replace(/rddh/g, 'rdh')
-      .replace(/rgg/g, 'rg')
-      .replace(/rjj/g, 'rj')
-      .replace(/rbb/g, 'rb')
-      .replace(/ryy/g, 'ry');
+      .replace(/jṇ/g, 'jñ')
+      .replace(/[ṇn]([cj])/g, 'ñ$1')
+      .replace(/ṅ([hśṣs])/g, 'ṃ$1');
+  }
+
+  // Pāṇini 8.4.46: optional gemination of a consonant immediately after r (sarvva -> sarva, dharmma -> dharma, kīrtti -> kīrti, durgga -> durga)
+  if (s.indexOf('r') !== -1 && GEMINATE_AFTER_R_RE.test(s)) {
+    s = s.replace(/r([kgcjṭḍṇtdnpbmyvśṣs])\1/g, 'r$1');
   }
 
   return s;
@@ -972,6 +974,45 @@ function collapseHomorganicNasals(s: string): string {
     .replace(/m(?=[pb])/g, 'ṃ');
 }
 
+function lookupDirectOrOrtho(
+  cand: string,
+  variantMask: number
+): { key: string; tuple: LexiconTuple } | null {
+  const direct = unifiedLexiconMap.get(cand);
+  if (direct) return { key: cand, tuple: direct };
+  if (variantMask === 0) return null;
+
+  // Manuscript anusvāra <-> homorganic class nasal equivalence (ṃp<->mp, ṃc<->ñc, ṃg<->ṅg, ṃt<->nt, ṃbh<->mbh)
+  if ((variantMask & 1) !== 0 && cand.indexOf('ṃ') !== -1) {
+    const exp = expandHomorganicNasals(cand);
+    if (exp !== cand) {
+      const hit = unifiedLexiconMap.get(exp);
+      if (hit) return { key: exp, tuple: hit };
+    }
+  }
+  if ((variantMask & 2) !== 0 && COLLAPSE_HOMORGANIC_RE.test(cand)) {
+    const col = collapseHomorganicNasals(cand);
+    if (col !== cand) {
+      const hit = unifiedLexiconMap.get(col);
+      if (hit) return { key: col, tuple: hit };
+    }
+  }
+
+  // Manuscript ttv <-> tv equivalence (satva <-> sattva, tatva <-> tattva)
+  if ((variantMask & 4) !== 0 && cand.indexOf('tv') !== -1) {
+    if (cand.indexOf('ttv') === -1) {
+      const gem = cand.replace(/tv/g, 'ttv');
+      const hit = unifiedLexiconMap.get(gem);
+      if (hit) return { key: gem, tuple: hit };
+    } else {
+      const simp = cand.replace(/ttv/g, 'tv');
+      const hit = unifiedLexiconMap.get(simp);
+      if (hit) return { key: simp, tuple: hit };
+    }
+  }
+  return null;
+}
+
 function lookupStemVariants(
   base: string,
   allowTrailingRStrip = true,
@@ -980,75 +1021,37 @@ function lookupStemVariants(
 ): { key: string; tuple: LexiconTuple } | null {
   const len = base.length;
   if (len === 0) return null;
-  const direct = unifiedLexiconMap.get(base);
-  if (direct) return { key: base, tuple: direct };
+  const hit0 = lookupDirectOrOrtho(base, variantMask);
+  if (hit0) return hit0;
 
-  if (variantMask !== 0) {
-    // Manuscript anusvāra <-> homorganic class nasal equivalence (ṃp<->mp, ṃc<->ñc, ṃg<->ṅg, ṃt<->nt, ṃbh<->mbh)
-    if ((variantMask & 1) !== 0 && base.indexOf('ṃ') !== -1) {
-      const exp = expandHomorganicNasals(base);
-      if (exp !== base) {
-        const hit = unifiedLexiconMap.get(exp);
-        if (hit) return { key: exp, tuple: hit };
-      }
-    }
-    if ((variantMask & 2) !== 0 && COLLAPSE_HOMORGANIC_RE.test(base)) {
-      const col = collapseHomorganicNasals(base);
-      if (col !== base) {
-        const hit = unifiedLexiconMap.get(col);
-        if (hit) return { key: col, tuple: hit };
-      }
-    }
-
-    // Manuscript ttv <-> tv equivalence (satva <-> sattva, tatva <-> tattva)
-    if ((variantMask & 4) !== 0 && base.indexOf('tv') !== -1) {
-      if (base.indexOf('ttv') === -1) {
-        const gem = base.replace(/tv/g, 'ttv');
-        const hit = unifiedLexiconMap.get(gem);
-        if (hit) return { key: gem, tuple: hit };
-      } else {
-        const simp = base.replace(/ttv/g, 'tv');
-        const hit = unifiedLexiconMap.get(simp);
-        if (hit) return { key: simp, tuple: hit };
-      }
-    }
-  }
-
-  // Final anusvāra / m / n / visarga / s equivalences
+  // Final anusvāra / m / n / visarga / s equivalences (with orthographic variants so bodhisatvo -> bodhisattva!)
   if (len > 2) {
     const lastCode = base.charCodeAt(len - 1);
     if (lastCode === 109 /* 'm' */) {
-      const k = base.slice(0, -1) + 'ṃ';
-      const mHit = unifiedLexiconMap.get(k);
-      if (mHit) return { key: k, tuple: mHit };
+      const mHit = lookupDirectOrOrtho(base.slice(0, -1) + 'ṃ', variantMask);
+      if (mHit) return mHit;
     } else if (lastCode === 0x1e43 /* 'ṃ' */) {
-      const k = base.slice(0, -1) + 'm';
-      const mHit = unifiedLexiconMap.get(k);
-      if (mHit) return { key: k, tuple: mHit };
+      const mHit = lookupDirectOrOrtho(base.slice(0, -1) + 'm', variantMask);
+      if (mHit) return mHit;
     } else if (lastCode === 111 /* 'o' */) {
       const stem = base.slice(0, -1);
-      let k = stem + 'aḥ';
-      let h = unifiedLexiconMap.get(k);
-      if (h) return { key: k, tuple: h };
-      k = stem + 'as';
-      h = unifiedLexiconMap.get(k);
-      if (h) return { key: k, tuple: h };
+      let h = lookupDirectOrOrtho(stem + 'aḥ', variantMask);
+      if (h) return h;
+      h = lookupDirectOrOrtho(stem + 'as', variantMask);
+      if (h) return h;
       if (allowTrailingOToA) {
-        k = stem + 'a';
-        h = unifiedLexiconMap.get(k);
-        if (h) return { key: k, tuple: h };
+        h = lookupDirectOrOrtho(stem + 'a', variantMask);
+        if (h) return h;
       }
     } else if (lastCode === 114 /* 'r' */ && len > 3) {
       const stem = base.slice(0, -1);
-      let k = stem + 'ḥ';
-      let h = unifiedLexiconMap.get(k);
-      if (h) return { key: k, tuple: h };
-      k = stem + 's';
-      h = unifiedLexiconMap.get(k);
-      if (h) return { key: k, tuple: h };
+      let h = lookupDirectOrOrtho(stem + 'ḥ', variantMask);
+      if (h) return h;
+      h = lookupDirectOrOrtho(stem + 's', variantMask);
+      if (h) return h;
       if (allowTrailingRStrip) {
-        h = unifiedLexiconMap.get(stem);
-        if (h) return { key: stem, tuple: h };
+        h = lookupDirectOrOrtho(stem, variantMask);
+        if (h) return h;
       }
     }
   }
@@ -1105,6 +1108,22 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Dat./Abl. Pl. · 为格复数',
     formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
     formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
+  },
+  {
+    suffix: 'adbhyaḥ',
+    addBack: ['at', 'ant'],
+    grammar: 'Dat./Abl. Pl. · 辅音词干为格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
+    formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
+    minRootLen: 2,
+  },
+  {
+    suffix: 'adbhyo',
+    addBack: ['at', 'ant'],
+    grammar: 'Dat./Abl. Pl. · 辅音词干为格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `向${z}` : `向诸${z}`),
+    formatEn: (e) => (/^all\b/i.test(e) ? `to ${e}` : `to all ${e}`),
+    minRootLen: 2,
   },
   {
     suffix: 'bhyaḥ',
@@ -1222,6 +1241,38 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Gen. Pl. · 属格复数',
     formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
     formatEn: (e) => `of ${e}`,
+  },
+  {
+    suffix: 'unām',
+    addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. (BHS) · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'unāṃ',
+    addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. (BHS) · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'uṇām',
+    addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. (BHS) · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'uṇāṃ',
+    addBack: ['u', 'ū'],
+    grammar: 'Gen. Pl. (BHS) · 属格复数',
+    formatZh: (z) => (/^(?:一切|诸)/.test(z) ? `${z}之` : `诸${z}之`),
+    formatEn: (e) => `of ${e}`,
+    minRootLen: 3,
   },
   {
     suffix: 'ṝṇām',
@@ -1452,9 +1503,23 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `by ${e}`,
   },
   {
+    suffix: 'iṇā',
+    addBack: ['i', 'in'],
+    grammar: 'Inst. Sg. (ṇatva) · 具格单数',
+    formatZh: (z) => `以${z}`,
+    formatEn: (e) => `by ${e}`,
+  },
+  {
     suffix: 'unā',
     addBack: ['u'],
     grammar: 'Inst. Sg. · 具格单数',
+    formatZh: (z) => `以${z}`,
+    formatEn: (e) => `by ${e}`,
+  },
+  {
+    suffix: 'uṇā',
+    addBack: ['u'],
+    grammar: 'Inst. Sg. (ṇatva) · 具格单数',
     formatZh: (z) => `以${z}`,
     formatEn: (e) => `by ${e}`,
   },
@@ -1473,12 +1538,35 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `with ${e}`,
   },
   {
+    suffix: 'ebhir',
+    addBack: ['a'],
+    grammar: 'Inst. Pl. (Sandhi) · 具格复数连音',
+    formatZh: (z) => `以诸${z}`,
+    formatEn: (e) => `with ${e}`,
+  },
+  {
+    suffix: 'bhir',
+    addBack: ['', 'a', 'i', 'u'],
+    grammar: 'Inst. Pl. (Sandhi) · 具格复数连音',
+    formatZh: (z) => `以诸${z}`,
+    formatEn: (e) => `with ${e}`,
+    minRootLen: 3,
+  },
+  {
     suffix: 'aiḥ',
     addBack: ['a'],
     grammar: 'Inst. Pl. · 具格复数',
     formatZh: (z) => `以诸${z}`,
     formatEn: (e) => `by/with ${e}`,
     minRootLen: 2,
+  },
+  {
+    suffix: 'air',
+    addBack: ['a'],
+    grammar: 'Inst. Pl. (Sandhi) · 具格复数连音',
+    formatZh: (z) => `以诸${z}`,
+    formatEn: (e) => `by/with ${e}`,
+    minRootLen: 3,
   },
   // Locative Plural & Singular
   {
@@ -1489,11 +1577,27 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `among/in ${e}`,
   },
   {
+    suffix: 'eṣv',
+    addBack: ['a', ''],
+    grammar: 'Loc. Pl. (Sandhi) · 处格复数连音',
+    formatZh: (z) => `于诸${z}中`,
+    formatEn: (e) => `among/in ${e}`,
+    minRootLen: 3,
+  },
+  {
     suffix: 'āsu',
     addBack: ['ā', 'a'],
     grammar: 'Loc. Pl. Fem. · 处格复数',
     formatZh: (z) => `于诸${z}中`,
     formatEn: (e) => `in ${e}`,
+  },
+  {
+    suffix: 'āsv',
+    addBack: ['ā', 'a'],
+    grammar: 'Loc. Pl. Fem. (Sandhi) · 处格复数连音',
+    formatZh: (z) => `于诸${z}中`,
+    formatEn: (e) => `in ${e}`,
+    minRootLen: 3,
   },
   {
     suffix: 'iṣu',
@@ -1503,11 +1607,27 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `in ${e}`,
   },
   {
+    suffix: 'iṣv',
+    addBack: ['i', 'is'],
+    grammar: 'Loc. Pl. (Sandhi) · 处格复数连音',
+    formatZh: (z) => `于诸${z}中`,
+    formatEn: (e) => `in ${e}`,
+    minRootLen: 3,
+  },
+  {
     suffix: 'uṣu',
     addBack: ['u', 'us'],
     grammar: 'Loc. Pl. · 处格复数',
     formatZh: (z) => `于诸${z}中`,
     formatEn: (e) => `in ${e}`,
+  },
+  {
+    suffix: 'uṣv',
+    addBack: ['u', 'us'],
+    grammar: 'Loc. Pl. (Sandhi) · 处格复数连音',
+    formatZh: (z) => `于诸${z}中`,
+    formatEn: (e) => `in ${e}`,
+    minRootLen: 3,
   },
   {
     suffix: 'su',
@@ -1539,6 +1659,14 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatZh: (z) => `从${z}`,
     formatEn: (e) => `from ${e}`,
     minRootLen: 2,
+  },
+  {
+    suffix: 'ād',
+    addBack: ['a', ''],
+    grammar: 'Abl. Sg. (Sandhi) · 从格单数连音',
+    formatZh: (z) => `从${z}`,
+    formatEn: (e) => `from ${e}`,
+    minRootLen: 3,
   },
   {
     suffix: 'taḥ',
@@ -1593,25 +1721,128 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `may it ${e}!`,
   },
   {
+    suffix: 'ayiṣyāmi',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Fut. 1st Sg. · 未来式第一人称',
+    formatZh: (z) => `我当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `I shall ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ayiṣyami',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Fut. 1st Sg. · 未来式第一人称',
+    formatZh: (z) => `我当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `I shall ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
     suffix: 'iṣyāmi',
     addBack: ['a', ''],
     grammar: 'Fut. 1st Sg. · 未来式第一人称',
-    formatZh: (z) => `我当${z}`,
-    formatEn: (e) => `I shall ${e}`,
+    formatZh: (z) => `我当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `I shall ${e.replace(/!+$/, '')}`,
+  },
+  {
+    suffix: 'iṣyami',
+    addBack: ['a', ''],
+    grammar: 'Fut. 1st Sg. · 未来式第一人称',
+    formatZh: (z) => `我当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `I shall ${e.replace(/!+$/, '')}`,
+  },
+  {
+    suffix: 'ayiṣyati',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Fut. 3rd Sg. · 使动未来式单数',
+    formatZh: (z) => `将令${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `will cause to ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ayiṣyanti',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Fut. 3rd Pl. · 使动未来式复数',
+    formatZh: (z) => `将悉令${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `they will cause to ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ayiṣyāmaḥ',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Fut. 1st Pl. · 使动未来式复数',
+    formatZh: (z) => `我等当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `we shall ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ayiṣyāma',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Fut. 1st Pl. · 使动未来式复数',
+    formatZh: (z) => `我等当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `we shall ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'iṣyati',
+    addBack: ['a', ''],
+    grammar: 'Fut. 3rd Sg. · 未来式第三人称单数',
+    formatZh: (z) => `当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `will ${e.replace(/!+$/, '')}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'iṣyanti',
+    addBack: ['a', ''],
+    grammar: 'Fut. 3rd Pl. · 未来式第三人称复数',
+    formatZh: (z) => `皆当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `they will ${e.replace(/!+$/, '')}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'iṣyāmaḥ',
+    addBack: ['a', ''],
+    grammar: 'Fut. 1st Pl. · 未来式第一人称复数',
+    formatZh: (z) => `我等当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `we shall ${e.replace(/!+$/, '')}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'iṣyāma',
+    addBack: ['a', ''],
+    grammar: 'Fut. 1st Pl. · 未来式第一人称复数',
+    formatZh: (z) => `我等当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `we shall ${e.replace(/!+$/, '')}`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'mantaḥ',
+    addBack: ['mant', 'mat'],
+    grammar: 'Nom./Voc. Pl. · -mat 词干复数',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 2,
+  },
+  {
+    suffix: 'manto',
+    addBack: ['mant', 'mat'],
+    grammar: 'Nom./Voc. Pl. · -mat 词干复数',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 2,
   },
   {
     suffix: 'āmi',
     addBack: ['a', ''],
     grammar: 'Pres. 1st Sg. · 现在式第一人称',
-    formatZh: (z) => `我${z}`,
-    formatEn: (e) => `I ${e}`,
+    formatZh: (z) => `我${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `I ${e.replace(/!+$/, '')}`,
   },
   {
     suffix: 'āmaḥ',
     addBack: ['a', ''],
     grammar: 'Pres. 1st Pl. · 现在式复数',
-    formatZh: (z) => `我等${z}`,
-    formatEn: (e) => `we ${e}`,
+    formatZh: (z) => `我等${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `we ${e.replace(/!+$/, '')}`,
   },
   {
     suffix: 'ayanti',
@@ -1652,6 +1883,50 @@ const INFLECTION_RULES: InflectionRule[] = [
     minRootLen: 3,
   },
   {
+    suffix: 'yante',
+    addBack: ['a', ''],
+    grammar: 'Pass./Mid. 3rd Pl. · 被动/为自言复数',
+    formatZh: (z) => `皆被${z}`,
+    formatEn: (e) => `are ${e}`,
+    minRootLen: 3,
+    guard: (norm, hit) =>
+      !lookupStemVariants(norm.slice(0, -1) + 'a', false) &&
+      !/\bProp\.Noun\b/i.test(hit.tuple[2] || ''),
+  },
+  {
+    suffix: 'yate',
+    addBack: ['a', ''],
+    grammar: 'Pass./Mid. 3rd Sg. · 被动/为自言单数',
+    formatZh: (z) => `被${z}`,
+    formatEn: (e) => `is ${e}`,
+    minRootLen: 3,
+    guard: (norm, hit) =>
+      !lookupStemVariants(norm.slice(0, -1) + 'a', false) &&
+      !/\bProp\.Noun\b/i.test(hit.tuple[2] || ''),
+  },
+  {
+    suffix: 'ante',
+    addBack: ['a', ''],
+    grammar: 'Ātmanepada 3rd Pl. · 为自言复数',
+    formatZh: (z) => `悉${z}`,
+    formatEn: (e) => `they ${e}`,
+    minRootLen: 3,
+    guard: (norm, hit) =>
+      !lookupStemVariants(norm.slice(0, -1) + 'a', false) &&
+      !/\bProp\.Noun\b/i.test(hit.tuple[2] || ''),
+  },
+  {
+    suffix: 'aṃte',
+    addBack: ['a', ''],
+    grammar: 'Ātmanepada 3rd Pl. · 为自言复数',
+    formatZh: (z) => `悉${z}`,
+    formatEn: (e) => `they ${e}`,
+    minRootLen: 3,
+    guard: (norm, hit) =>
+      !lookupStemVariants(norm.slice(0, -1) + 'a', false) &&
+      !/\bProp\.Noun\b/i.test(hit.tuple[2] || ''),
+  },
+  {
     suffix: 'ate',
     addBack: ['a', ''],
     grammar: 'Ātmanepada 3rd Sg. · 为自言单数',
@@ -1666,6 +1941,88 @@ const INFLECTION_RULES: InflectionRule[] = [
       if (/\b(?:Noun|Prop\.Noun|Adj\.|Samāsa)\b/i.test(pos)) return false;
       return true;
     },
+  },
+  {
+    suffix: 'ayet',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Opt. 3rd Sg. · 使动祈愿式',
+    formatZh: (z) => `愿令${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `should cause to ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'ayed',
+    addBack: ['a', 'i', ''],
+    grammar: 'Caus. Opt. 3rd Sg. (Sandhi) · 使动祈愿式连音',
+    formatZh: (z) => `愿令${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `should cause to ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'et',
+    addBack: ['a', ''],
+    grammar: 'Opt. 3rd Sg. · 祈愿式第三人称',
+    formatZh: (z) => `应当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `should / may ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+    guard: (_norm, hit) => !/\bProp\.Noun\b/i.test(hit.tuple[2] || ''),
+  },
+  {
+    suffix: 'ed',
+    addBack: ['a', ''],
+    grammar: 'Opt. 3rd Sg. (Sandhi) · 祈愿式连音',
+    formatZh: (z) => `应当${z.replace(/[！!]+$/, '')}`,
+    formatEn: (e) => `should / may ${e.replace(/!+$/, '')}`,
+    minRootLen: 3,
+    guard: (_norm, hit) => !/\bProp\.Noun\b/i.test(hit.tuple[2] || ''),
+  },
+  {
+    suffix: 'itavyaṃ',
+    addBack: ['itavya', 'ita', 'a', ''],
+    grammar: 'Gerundive · 应当式（未来被动分词）',
+    formatZh: (z) => (/^应当/.test(z) ? z : `应当${z.replace(/[！!]+$/, '')}`),
+    formatEn: (e) => (/^to be\b/i.test(e) ? e : `to be ${e.replace(/!+$/, '')}`),
+    minRootLen: 3,
+  },
+  {
+    suffix: 'itavyam',
+    addBack: ['itavya', 'ita', 'a', ''],
+    grammar: 'Gerundive · 应当式（未来被动分词）',
+    formatZh: (z) => (/^应当/.test(z) ? z : `应当${z.replace(/[！!]+$/, '')}`),
+    formatEn: (e) => (/^to be\b/i.test(e) ? e : `to be ${e.replace(/!+$/, '')}`),
+    minRootLen: 3,
+  },
+  {
+    suffix: 'tavyaṃ',
+    addBack: ['tavya', 'a', ''],
+    grammar: 'Gerundive · 应当式（未来被动分词）',
+    formatZh: (z) => (/^应当/.test(z) ? z : `应当${z.replace(/[！!]+$/, '')}`),
+    formatEn: (e) => (/^to be\b/i.test(e) ? e : `to be ${e.replace(/!+$/, '')}`),
+    minRootLen: 3,
+  },
+  {
+    suffix: 'tavyam',
+    addBack: ['tavya', 'a', ''],
+    grammar: 'Gerundive · 应当式（未来被动分词）',
+    formatZh: (z) => (/^应当/.test(z) ? z : `应当${z.replace(/[！!]+$/, '')}`),
+    formatEn: (e) => (/^to be\b/i.test(e) ? e : `to be ${e.replace(/!+$/, '')}`),
+    minRootLen: 3,
+  },
+  {
+    suffix: 'tavyaḥ',
+    addBack: ['tavya', 'a', ''],
+    grammar: 'Gerundive Masc. · 应当式阳性',
+    formatZh: (z) => (/^应当/.test(z) ? z : `应当${z.replace(/[！!]+$/, '')}`),
+    formatEn: (e) => (/^to be\b/i.test(e) ? e : `to be ${e.replace(/!+$/, '')}`),
+    minRootLen: 3,
+  },
+  {
+    suffix: 'tavyā',
+    addBack: ['tavya', 'a', ''],
+    grammar: 'Gerundive Fem. · 应当式阴性',
+    formatZh: (z) => (/^应当/.test(z) ? z : `应当${z.replace(/[！!]+$/, '')}`),
+    formatEn: (e) => (/^to be\b/i.test(e) ? e : `to be ${e.replace(/!+$/, '')}`),
+    minRootLen: 3,
   },
   {
     suffix: 'tvā',
@@ -1866,6 +2223,62 @@ const INFLECTION_RULES: InflectionRule[] = [
     formatEn: (e) => `${e} (plural)`,
   },
   {
+    suffix: 'ani',
+    addBack: ['a'],
+    grammar: 'Nom./Acc. Pl. Neut. (BHS) · 复数中性',
+    formatZh: (z) => `一切${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 4,
+  },
+  {
+    suffix: 'aṇi',
+    addBack: ['a'],
+    grammar: 'Nom./Acc. Pl. Neut. (BHS) · 复数中性',
+    formatZh: (z) => `一切${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 4,
+  },
+  {
+    suffix: 'avaḥ',
+    addBack: ['u'],
+    grammar: 'Nom./Voc. Pl. (-u stem) · -u 词干复数',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'avaś',
+    addBack: ['u'],
+    grammar: 'Nom./Voc. Pl. (-u stem Sandhi) · -u 词干复数连音',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'avas',
+    addBack: ['u'],
+    grammar: 'Nom./Voc. Pl. (-u stem Sandhi) · -u 词干复数连音',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'avo',
+    addBack: ['u'],
+    grammar: 'Nom./Voc. Pl. (-u stem Sandhi) · -u 词干复数连音',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'au',
+    addBack: ['u', 'a', 'ā'],
+    grammar: 'Dual / Loc. Sg. (-u stem) · 双数/处格',
+    formatZh: (z) => z,
+    formatEn: (e) => e,
+    minRootLen: 3,
+  },
+  {
     suffix: 'aḥ',
     addBack: ['a', ''],
     grammar: 'Nom. Sg. · 主格单数',
@@ -1913,6 +2326,22 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Acc. Pl. / Nom. Sg. · 业格复数/主格',
     formatZh: (z) => `${z}`,
     formatEn: (e) => `${e}`,
+  },
+  {
+    suffix: 'ūn',
+    addBack: ['u'],
+    grammar: 'Acc. Pl. (-u stem) · 业格复数',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'īn',
+    addBack: ['i', 'ī', 'in'],
+    grammar: 'Acc. Pl. (-i stem) · 业格复数',
+    formatZh: (z) => `诸${z}`,
+    formatEn: (e) => `${e} (plural)`,
+    minRootLen: 3,
   },
   {
     suffix: 'ām',
@@ -2022,6 +2451,14 @@ const INFLECTION_RULES: InflectionRule[] = [
     grammar: 'Nom. Sg. Fem. · 阴性尊号',
     formatZh: (z) => (z.endsWith('母') ? z : `${z}佛母`),
     formatEn: (e) => `${e} (feminine)`,
+    minRootLen: 3,
+  },
+  {
+    suffix: 'o',
+    addBack: ['a', 'as', 'u'],
+    grammar: 'Nom. Sg. Masc. (Sandhi) · 主格单数连音',
+    formatZh: (z) => z,
+    formatEn: (e) => e,
     minRootLen: 3,
   },
 ];
@@ -2190,6 +2627,51 @@ function analyzeInflectedSingleStem(norm: string): SanskritWordAnalysis | null {
       meaningEn: en ? rule.formatEn(en) : '',
       sourceLayer: 'inflected',
     };
+  }
+
+  // Enclitic -o'ham / -o'haṃ (normalized via avagraha -> 'a' as ...oaham / ...oahaṃ, e.g. svabhāvaśuddho'ham)
+  if (norm.length >= 8 && (norm.endsWith('oaham') || norm.endsWith('oahaṃ'))) {
+    const baseStr = norm.slice(0, -4); // keeps trailing -o
+    const baseRes = analyzeSanskritWordInternal(baseStr, baseStr);
+    if (baseRes.sourceLayer !== 'dhatu_mantra' && baseRes.sourceLayer !== 'bija_aksara') {
+      return {
+        surface: norm,
+        normalized: norm,
+        stem: baseRes.stem,
+        grammar: `${baseRes.grammar} + aham`,
+        meaningZh: `我即${baseRes.meaningZh}`,
+        meaningEn: `I am ${baseRes.meaningEn}`,
+        sourceLayer: 'inflected',
+      };
+    }
+  }
+
+  // Enclitic quotative sandhi -īti (-i + iti, e.g. kariṣyāmīti, bhaviṣyatīti) and -eti/-ety (-a + iti, e.g. bhadantety)
+  if (norm.length >= 7) {
+    let itiBases: string[] | null = null;
+    if (norm.endsWith('īti')) {
+      const prefix = norm.slice(0, -3);
+      itiBases = [`${prefix}i`, `${prefix}ī`];
+    } else if (norm.endsWith('eti') || norm.endsWith('ety')) {
+      const prefix = norm.slice(0, -3);
+      itiBases = [`${prefix}a`, `${prefix}ā`];
+    }
+    if (itiBases) {
+      for (const baseStr of itiBases) {
+        const baseRes = analyzeSanskritWordInternal(baseStr, baseStr);
+        if (baseRes.sourceLayer !== 'dhatu_mantra' && baseRes.sourceLayer !== 'bija_aksara') {
+          return {
+            surface: norm,
+            normalized: norm,
+            stem: baseRes.stem,
+            grammar: `${baseRes.grammar} + iti`,
+            meaningZh: `“${baseRes.meaningZh}”如是`,
+            meaningEn: `"${baseRes.meaningEn}" (thus)`,
+            sourceLayer: 'inflected',
+          };
+        }
+      }
+    }
   }
 
   // Privative prefix a- / an- + stem or inflected form (e.g., aparājite -> a + parājite, amanuṣebhyaḥ -> 向诸非人)
@@ -3017,10 +3499,259 @@ function decipherBijaOrMantraPada(surface: string, norm: string): SanskritWordAn
 }
 
 // ============================================================================
+// Layer 5.5: Siddhaṃ / BHS Orthographic & Folded Variant Resolution
+// ============================================================================
+
+const bhsFoldedStemMap = new Map<
+  string,
+  { key: string; tuple: LexiconTuple; curated: boolean } | null
+>();
+
+function foldBhsOrthography(s: string): string {
+  return s
+    .replace(/ā/g, 'a')
+    .replace(/ī/g, 'i')
+    .replace(/ū/g, 'u')
+    .replace(/ṝ/g, 'ṛ')
+    .replace(/ṇ/g, 'n')
+    .replace(/[śṣ]/g, 's');
+}
+
+function ensureBhsFoldedIndex(): void {
+  if (!bhsFoldedIndexDirty) return;
+  bhsFoldedIndexDirty = false;
+  bhsFoldedStemMap.clear();
+
+  unifiedLexiconMap.forEach((tuple, k) => {
+    if (k.length < 5 || COMPOUND_BANNED_INTERNAL_STEMS.has(k)) return;
+    const folded = foldBhsOrthography(k);
+    const curated = Boolean(tuple[2]) || Boolean(SUPPLEMENTAL_DHARANI_LEXICON[k]);
+    const existing = bhsFoldedStemMap.get(folded);
+    if (existing === undefined) {
+      bhsFoldedStemMap.set(folded, { key: k, tuple, curated });
+    } else if (existing !== null) {
+      if (curated && !existing.curated) {
+        bhsFoldedStemMap.set(folded, { key: k, tuple, curated });
+      } else if (!curated && existing.curated) {
+        // Keep curated Buddhist stem
+      } else if (existing.tuple[0] !== tuple[0]) {
+        bhsFoldedStemMap.set(folded, null); // Ambiguous collision: never guess
+      }
+    }
+  });
+}
+
+function lookupFoldedBhsStem(candidate: string): { key: string; tuple: LexiconTuple } | null {
+  if (candidate.length < 5) return null;
+  const hit = bhsFoldedStemMap.get(foldBhsOrthography(candidate));
+  if (hit) return { key: hit.key, tuple: hit.tuple };
+  if (candidate.includes('ṃ')) {
+    const exp = expandHomorganicNasals(candidate);
+    if (exp !== candidate) {
+      const expHit = bhsFoldedStemMap.get(foldBhsOrthography(exp));
+      if (expHit) return { key: expHit.key, tuple: expHit.tuple };
+    }
+  }
+  return null;
+}
+
+function matchFoldedInflection(
+  norm: string
+): { rule: InflectionRule; hit: { key: string; tuple: LexiconTuple } } | null {
+  const len = norm.length;
+  if (len < 6) return null;
+
+  const tryRules = (rules: InflectionRule[] | undefined) => {
+    if (!rules) return null;
+    for (let i = 0; i < rules.length; i++) {
+      const rule = rules[i];
+      const sLen = rule.suffix.length;
+      const minRoot = Math.max(4, rule.minRootLen ?? 2);
+      if (len - sLen >= minRoot && norm.endsWith(rule.suffix)) {
+        const rootPart = norm.slice(0, len - sLen);
+        for (let a = 0; a < rule.addBack.length; a++) {
+          const hit = lookupFoldedBhsStem(rootPart + rule.addBack[a]);
+          if (hit && (!rule.guard || rule.guard(norm, hit))) {
+            return { rule, hit };
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  return (
+    tryRules(INFLECTION_RULES_BY_2CHAR.get(norm.slice(len - 2))) ||
+    tryRules(INFLECTION_RULES_BY_1CHAR.get(norm[len - 1]))
+  );
+}
+
+const BHS_COMPOUND_PREFIXES: ReadonlyArray<[string, string, string, string]> = [
+  ['sarvatathāgatā', 'sarva-tathāgata', '一切如来', 'all Tathāgatas'],
+  ['sarvatathāgata', 'sarva-tathāgata', '一切如来', 'all Tathāgatas'],
+  ['sarvatathagatā', 'sarva-tathāgata', '一切如来', 'all Tathāgatas'],
+  ['sarvatathagata', 'sarva-tathāgata', '一切如来', 'all Tathāgatas'],
+  ['tathāgatā', 'tathāgata', '如来', 'Tathāgata'],
+  ['tathāgata', 'tathāgata', '如来', 'Tathāgata'],
+  ['tathagatā', 'tathāgata', '如来', 'Tathāgata'],
+  ['tathagata', 'tathāgata', '如来', 'Tathāgata'],
+  ['samantā', 'samanta', '普遍', 'universal'],
+  ['samanta', 'samanta', '普遍', 'universal'],
+  ['sahasra', 'sahasra', '千', 'thousand'],
+  ['sarvā', 'sarva', '一切', 'all'],
+  ['sarva', 'sarva', '一切', 'all'],
+  ['buddhā', 'buddha', '佛', 'Buddha'],
+  ['buddha', 'buddha', '佛', 'Buddha'],
+  ['dharmā', 'dharma', '正法', 'Dharma'],
+  ['dharma', 'dharma', '正法', 'Dharma'],
+  ['vajrā', 'vajra', '金刚', 'vajra'],
+  ['vajra', 'vajra', '金刚', 'vajra'],
+  ['ratna', 'ratna', '珍宝', 'jewel'],
+  ['padma', 'padma', '莲华', 'lotus'],
+  ['guhyā', 'guhya', '秘密', 'secret'],
+  ['guhya', 'guhya', '秘密', 'secret'],
+  ['parama', 'parama', '最胜', 'supreme'],
+  ['mahā', 'mahā', '大', 'great'],
+  ['maha', 'mahā', '大', 'great'],
+  ['viśva', 'viśva', '一切', 'universal'],
+  ['loka', 'loka', '世间', 'world'],
+  ['deva', 'deva', '诸天', 'deva'],
+  ['abhi', 'abhi', '最胜', 'supreme'],
+  ['adhi', 'adhi', '增上', 'supreme'],
+  ['anu', 'anu', '随顺', 'following'],
+  ['ati', 'ati', '超胜', 'transcendent'],
+  ['pra', 'pra', '胜', 'supreme'],
+  ['su', 'su', '善妙', 'auspicious'],
+  ['vi', 'vi', '极', 'thoroughly'],
+];
+
+function analyzeOrthographicAndBhsVariant(
+  surface: string,
+  norm: string,
+  allowPrefixSplit = true
+): SanskritWordAnalysis | null {
+  if (norm.length < 5) return null;
+
+  // 5.5a Regular Siddhaṃ / Pāṇini / BHS orthographic & external sandhi normalizations
+  let ortho = norm
+    .replace(/ttr/g, 'tr')
+    .replace(/^cch/, 'ch')
+    .replace(/ddhy/g, 'dhy')
+    .replace(/avilok/g, 'avalok')
+    .replace(/veśrama[ṇn]/g, 'vaiśramaṇ')
+    .replace(/cūday/g, 'coday')
+    .replace(/vajar/g, 'vajr')
+    .replace(/tṛbhuv/g, 'tribhuv')
+    .replace(/^(?:māryā|nāryā)/, 'āryā')
+    .replace(/ed$/, 'et')
+    .replace(/ñ$/, 'ṃ')
+    .replace(/[śṣs]$/, 'ḥ')
+    .replace(/d$/, 't')
+    .replace(/g$/, 'k')
+    .replace(/c$/, 't')
+    .replace(/nn$/, 'n')
+    .replace(/ty$/, 'ti')
+    .replace(/ṇy$/, 'ṇi')
+    .replace(/ny$/, 'ni');
+  if (ortho.startsWith('māvart')) {
+    ortho = ortho.slice(1); // sandhi m + āvartayiṣyāmi -> āvartayiṣyāmi
+  }
+
+  if (ortho !== norm) {
+    const orthoRes = analyzeSanskritWordInternal(surface, ortho, false);
+    if (orthoRes.sourceLayer !== 'dhatu_mantra' && orthoRes.sourceLayer !== 'bija_aksara') {
+      return { ...orthoRes, surface, normalized: norm };
+    }
+  }
+
+  // 5.5b Controlled BHS vowel-length / retroflex-nasal / sibilant folded lookup (len >= 5)
+  ensureBhsFoldedIndex();
+  const baseForFold = ortho !== norm ? ortho : norm;
+  const directFolded = lookupFoldedBhsStem(baseForFold);
+  if (directFolded) {
+    const [zh, en = '', pos = ''] = directFolded.tuple;
+    return {
+      surface,
+      normalized: norm,
+      stem: directFolded.key,
+      grammar: pos || inferDefaultPosLabel(norm),
+      meaningZh: zh,
+      meaningEn: en,
+      sourceLayer: 'lexicon',
+    };
+  }
+
+  const inflFolded = matchFoldedInflection(baseForFold);
+  if (inflFolded) {
+    const { rule, hit } = inflFolded;
+    const [zh, en = '', pos = ''] = hit.tuple;
+    return {
+      surface,
+      normalized: norm,
+      stem: hit.key,
+      grammar: pos ? `${pos} · ${rule.grammar}` : rule.grammar,
+      meaningZh: rule.formatZh(zh),
+      meaningEn: en ? rule.formatEn(en) : '',
+      sourceLayer: 'inflected',
+    };
+  }
+
+  // 5.5c Controlled 2-piece BHS compound fallback for long compounds (len >= 9)
+  if (allowPrefixSplit && baseForFold.length >= 9) {
+    for (let i = 0; i < BHS_COMPOUND_PREFIXES.length; i++) {
+      const [pfx, pfxStem, pfxZh, pfxEn] = BHS_COMPOUND_PREFIXES[i];
+      if (!baseForFold.startsWith(pfx)) continue;
+      const tailRaw = baseForFold.slice(pfx.length);
+      if (tailRaw.length < 5) continue;
+
+      const tailCandidates = pfx.endsWith('ā') ? [`a${tailRaw}`, tailRaw] : [tailRaw];
+      for (const tailCand of tailCandidates) {
+        const directTail = analyzeSanskritWordInternal(tailCand, tailCand, false);
+        const resolvedTail =
+          directTail.sourceLayer !== 'dhatu_mantra' && directTail.sourceLayer !== 'bija_aksara'
+            ? directTail
+            : analyzeOrthographicAndBhsVariant(tailCand, tailCand, false);
+        if (
+          resolvedTail &&
+          resolvedTail.sourceLayer !== 'dhatu_mantra' &&
+          resolvedTail.sourceLayer !== 'bija_aksara'
+        ) {
+          const tailZh = headGlossZh(resolvedTail.meaningZh);
+          const tailEn = headGlossEn(resolvedTail.meaningEn);
+          const agentMatch = tailZh.match(/^(向诸|向|以诸|以|于诸|能(?:净治|灭除|遮止|摧伏|解脱|作|生))(.+)$/);
+          const joinedZh = agentMatch
+            ? `${agentMatch[1]}${pfxZh}${agentMatch[2]}`
+            : `${pfxZh}${tailZh}`;
+          const joinedEn = tailEn ? `${pfxEn} ${tailEn}` : pfxEn;
+          return {
+            surface,
+            normalized: norm,
+            stem: `${pfxStem}-${resolvedTail.stem}`,
+            grammar: resolvedTail.grammar.includes('Samāsa')
+              ? resolvedTail.grammar
+              : `Samāsa · 复合词 (${resolvedTail.grammar})`,
+            meaningZh: balanceParensZh(joinedZh),
+            meaningEn: joinedEn,
+            sourceLayer: 'compound',
+            components: [pfxStem, resolvedTail.stem],
+          };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+// ============================================================================
 // Public Word Analysis API
 // ============================================================================
 
-function analyzeSanskritWordInternal(surface: string, norm: string): SanskritWordAnalysis {
+function analyzeSanskritWordInternal(
+  surface: string,
+  norm: string,
+  allowVariantFallback = true
+): SanskritWordAnalysis {
   if (!norm) {
     return {
       surface,
@@ -3095,6 +3826,14 @@ function analyzeSanskritWordInternal(surface: string, norm: string): SanskritWor
     (nasalExpanded !== norm ? decomposeSanskritCompound(nasalExpanded) : null);
   if (compound) {
     return { ...compound, surface };
+  }
+
+  // 5.5. Controlled Siddhaṃ / BHS Orthographic & Folded Variant Resolution (before Akṣara-Mukha fallback)
+  if (allowVariantFallback) {
+    const bhsVariant = analyzeOrthographicAndBhsVariant(surface, norm);
+    if (bhsVariant) {
+      return bhsVariant;
+    }
   }
 
   // 6. Multi-Syllable Dhātu + Siddhaṃ Akṣara-Mukha Synthesis

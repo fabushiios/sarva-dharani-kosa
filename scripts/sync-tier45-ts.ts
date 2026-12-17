@@ -20,9 +20,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { translateSanskritVerse } from '../src/core/sanskrit/sanskritLexicon';
 
 const ROOT = process.cwd();
 const SYNC_ONLY = process.argv.includes('--sync-only');
+const DB29_ONLY = process.argv.includes('--db29-only');
 
 const readJson = <T>(relPath: string): T =>
   JSON.parse(fs.readFileSync(path.join(ROOT, relPath), 'utf8')) as T;
@@ -472,8 +474,28 @@ function cleanDb26(): number {
 function cleanDb29(): number {
   const file = 'public/data/tier5/db29_turfan_silkroad.json';
   const data = readJson<{
-    gretilTurfanRecords: Array<{ id: string; verses?: Array<{ iast?: string; [k: string]: unknown }>; [k: string]: unknown }>;
-    turfanSfRecords: Array<{ id: string; verses?: Array<{ iast?: string; [k: string]: unknown }>; [k: string]: unknown }>;
+    gretilTurfanRecords: Array<{
+      id: string;
+      verses?: Array<{
+        iast?: string;
+        meaningZh?: string;
+        meaningEn?: string;
+        meaningEnOrigin?: string;
+        [k: string]: unknown;
+      }>;
+      [k: string]: unknown;
+    }>;
+    turfanSfRecords: Array<{
+      id: string;
+      verses?: Array<{
+        iast?: string;
+        meaningZh?: string;
+        meaningEn?: string;
+        meaningEnOrigin?: string;
+        [k: string]: unknown;
+      }>;
+      [k: string]: unknown;
+    }>;
   }>(file);
   let changes = 0;
   for (const list of [data.gretilTurfanRecords, data.turfanSfRecords]) {
@@ -495,10 +517,27 @@ function cleanDb29(): number {
           v.iast = next;
           changes++;
         }
+        // Refresh derived-reference Sanskrit-to-ZH/EN glosses so DB29 stays in lockstep with lexicon scrubs
+        if (v.iast.trim().length > 0) {
+          const sem = translateSanskritVerse(v.iast);
+          if (sem.meaningZh && sem.meaningZh.trim().length > 0 && sem.meaningZh !== v.meaningZh) {
+            v.meaningZh = sem.meaningZh;
+            changes++;
+          }
+          if (
+            v.meaningEnOrigin !== 'db-original' &&
+            sem.meaningEn &&
+            sem.meaningEn.trim().length > 0 &&
+            sem.meaningEn !== v.meaningEn
+          ) {
+            v.meaningEn = sem.meaningEn;
+            changes++;
+          }
+        }
       }
     }
   }
-  if (changes > 0) writeJson(file, data, false);
+  if (changes > 0) writeJson(file, data, true);
   return changes;
 }
 
@@ -801,6 +840,15 @@ function verifySizes(): void {
 }
 
 function main(): void {
+  if (DB29_ONLY) {
+    console.log('[1/2] Refreshing DB29 derived glosses & syncing lossless 1:1 TS parts...');
+    const db29Changes = cleanDb29();
+    console.log(`  DB29 updated fields: ${db29Changes}`);
+    syncDb29GretilParts();
+    verifySizes();
+    console.log('  Done! DB29 JSON + TS parts synced 1:1 & size-verified.');
+    return;
+  }
   if (!SYNC_ONLY) {
     console.log('[1/2] Cleaning Tier 4 (DB14–16) & Tier 5 / Category V JSON databases...');
     const stats = {

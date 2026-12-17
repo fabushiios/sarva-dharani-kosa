@@ -734,8 +734,8 @@ print("OK")
       expect(cancelSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('bumps CORPUS_CACHE_BUCKET to v27, fixes DEVA_CONSONANTS nukta leak, and hashes verses in audio export signatures', () => {
-      expect(CORPUS_CACHE_BUCKET).toBe('sarva-dharani-corpus-v27');
+    it('bumps CORPUS_CACHE_BUCKET to v28, fixes DEVA_CONSONANTS nukta leak, and hashes verses in audio export signatures', () => {
+      expect(CORPUS_CACHE_BUCKET).toBe('sarva-dharani-corpus-v28');
       expect(DEVA_CONSONANTS.has('\u093c')).toBe(false);
       expect(DEVA_CONSONANTS.has('क')).toBe(true);
       expect(DEVA_CONSONANTS.has('ळ')).toBe(true);

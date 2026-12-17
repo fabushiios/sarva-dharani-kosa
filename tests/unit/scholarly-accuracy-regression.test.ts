@@ -1239,9 +1239,213 @@ describe('5. Wave-2 Root-Cause Scholarly Regression Invariants (Errata, Reconstr
     expect((vmById.get('vm-akasagarbha')?.mantrasIast || []).join(' ')).toContain('ga rbhā ya');
     expect((vmById.get('vm-padmasambhava')?.mantrasIast || []).join(' ')).toContain('siddhiphala');
 
-    // CacheStorage bucket bumped to >= v27
+    // CacheStorage bucket bumped to >= v28
     const ver = Number(CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] || '0');
-    expect(ver).toBeGreaterThanOrEqual(27);
+    expect(ver).toBeGreaterThanOrEqual(28);
   });
 });
+
+describe('6. Wave-3 Systemic Root-Cause Regression Invariants (Fangshan Stone Errata, Sandhi Segmentation, BHS Resolution & DB29 Sync)', () => {
+  it('W3-FLAGSHIP: F28n1071_pF28p0053a0401 (廣大寶樓閣善住秘密陀羅尼) has accurate IAST, prosody, mixed provenance & zero dhatu_mantra across all 14 clauses', () => {
+    const shard = readJson<DharaniEntry[]>('public/corpus/shard-12db.json');
+    const entry = shard.find((e) => e.id === 'db1-fangshan-F28n1071_pF28p0053a0401');
+    expect(entry).toBeDefined();
+    expect(entry!.verses.length).toBe(14);
+
+    // v5 (Clause 4): tathatā nidarśane — stone ttā/dā errata fixed & documented as 原刻异文
+    const v5 = entry!.verses[4];
+    expect(v5.iast).toBe('tathatā nidarśane');
+    expect(v5.classicalTranslitZh).toBe('怛闥跢𩕳捺㗚捨甯');
+    expect(v5.meaningZh).toContain('真如');
+    expect(v5.meaningZh).toContain('示现');
+    expect(v5.meaningZh).not.toMatch(/展览会|无住安立|施度调伏/);
+    expect(v5.tangNoteZh).toContain('ttā=跢·原刻异文');
+    expect(v5.tangNoteZh).toContain('dā=捺·原刻异文');
+    expect(v5.fieldSources?.siddham).toBe('mixed');
+
+    // Exact prosody for tathatā nidarśane (tha is now laghu, NOT false guru from stone ttā!)
+    const prosody = analyzeSanskritProsody(v5.iast);
+    expect(prosody.map((s) => `${s.iast}:${s.weight}`)).toEqual([
+      'ta:laghu',
+      'tha:laghu',
+      'tā:guru',
+      'ni:laghu',
+      'dar:guru',
+      'śa:laghu',
+      'ne:guru',
+    ]);
+
+    // v7 (suprabhe), v8 (vimale), v12 (buddhāvilokite), v13 (guhyādhiṣṭhita garbhe)
+    const v7 = entry!.verses[6];
+    expect(v7.iast).toBe('suprabhe');
+    expect(v7.meaningZh).toContain('妙光');
+    expect(v7.meaningZh).not.toMatch(/好看|英俊/);
+
+    const v8 = entry!.verses[7];
+    expect(v8.iast).toBe('vimale');
+    expect(v8.meaningZh).toContain('离垢');
+    expect(v8.meaningZh).not.toContain('毘磨利');
+
+    const v12 = entry!.verses[11];
+    expect(v12.iast).toBe('buddhāvilokite');
+    expect(v12.meaningZh).toContain('佛所观照');
+    expect(v12.meaningZh).not.toMatch(/解脱系缚|施度调伏/);
+
+    const v13 = entry!.verses[12];
+    expect(v13.iast).toBe('guhyādhiṣṭhita garbhe');
+    expect(v13.meaningZh).toContain('秘密加持');
+    expect(v13.meaningZh).toContain('藏');
+    expect(v13.meaningZh).not.toContain('依止处');
+
+    // Zero dhatu_mantra fallback across all 14 clauses
+    for (const v of entry!.verses) {
+      for (const w of v.iast.split(/\s+/).filter(Boolean)) {
+        const analysis = analyzeSanskritWord(w);
+        expect(analysis.sourceLayer, `Unexpected dhatu_mantra on ${w} in v${v.index}`).not.toBe('dhatu_mantra');
+      }
+    }
+  });
+
+  it('W3-DB1-SYSTEMIC: 0 tathattā, 0 un-annotated false-long <cb:tt> regressions, 0 sandhi-clipped splits & 0 以->i future splits across all 739 DB1 records', () => {
+    const db1 = readJson<{
+      records: Array<{ xmlId: string; reconstructedIast?: string }>;
+    }>('public/data/tier1/db1_fangshan.json');
+
+    const sandhiClippedRe =
+      /[aāo]\s+(?:dhiṣṭh(?:it|ān|a)|valok(?:it|an|in)|nugat|nugām|laṅkṛt|laṅkār|bhiṣ(?:ik|ek)|bhisaṃbuddh|[trpk]oṣṇīṣ|ebhyo|ebhyaḥ)/;
+    const bannedErrata = [
+      'tathattā',
+      'tathatta',
+      'nidārśane',
+      'adbhūte',
+      'gūṇākarāya',
+      'traidhātūka',
+      'pūṇya',
+      'anūsaṃdhi',
+      'maitreṇā',
+      'śāṃkarāya',
+      'gaganagāṃja',
+      'svayaṃbhūve',
+      'hūtaśani',
+      'cakradhāre',
+      'ākūṭaya',
+      // Post-AST <cb:tt> lexical guard auto-repairs
+      'praṇāta',
+      'sāṃskāra',
+      'buddhakṣettra',
+      'upadrāva',
+      'lābdhi',
+      'namāskṛtvā',
+      'paśūpati',
+      // Intervocalic 以 -> yi future-verb splits
+      'māvartta iṣyāmi',
+      'avartta iṣyāmi',
+      'kīrtta iṣyami',
+      'mavāhā iṣyāmi',
+    ];
+
+    for (const r of db1.records) {
+      const iast = r.reconstructedIast || '';
+      expect(sandhiClippedRe.test(iast), `Sandhi-clipped split in ${r.xmlId}: ${iast}`).toBe(false);
+      for (const bad of bannedErrata) {
+        expect(iast.includes(bad), `Banned erratum "${bad}" in ${r.xmlId}`).toBe(false);
+      }
+    }
+  });
+
+  it('W3-CORPUS-HYGIENE: 0 Wave-3 MT traps across DB1-DB12 shard and DB29 Turfan Silk Road pre-baked glosses', () => {
+    const mtRe = /展览会|好看、英俊|神父|不怎么样|教练机|小老婆|刁滑|隶圉|报刊三藐/;
+    const shard12 = fs.readFileSync(path.join(ROOT, 'public/corpus/shard-12db.json'), 'utf8');
+    const db29Raw = fs.readFileSync(path.join(ROOT, 'public/data/tier5/db29_turfan_silkroad.json'), 'utf8');
+    const shardSrp = fs.readFileSync(path.join(ROOT, 'public/corpus/shard-tier5-silkroad-pali.json'), 'utf8');
+    expect(mtRe.test(shard12)).toBe(false);
+    expect(mtRe.test(db29Raw)).toBe(false);
+    expect(mtRe.test(shardSrp)).toBe(false);
+  });
+});
+
+describe('7. Wave-4 Comprehensive Root-Cause Regression Invariants (CBETA #SD-* Gaiji, DB2 Comment & Six-Dynasties/Yijing Fixes, DB1 Contextual Phonetics)', () => {
+  it('W4-DB1-GAIJI-AND-PHONETICS: zero malformed CBETA #SD-* clusters (jṇ/ṇc/ṅh/ṅś/ṅs/ṣtha) and zero Wave-4 DB1 transcription/segmentation regressions across all 739 records', () => {
+    const db1 = readJson<{
+      records: Array<{ xmlId: string; reconstructedIast?: string }>;
+    }>('public/data/tier1/db1_fangshan.json');
+
+    const bannedPatterns: Array<[string, RegExp]> = [
+      ['jṇ', /jṇ/],
+      ['ṇc/ṇj', /ṇ[cj]/],
+      ['ṅh/ṅś/ṅs', /ṅ[hśṣs]/],
+      ['ṣtha', /ṣtha/],
+      ['ścaṃṇa', /ścaṃṇ/],
+      ['nama ścaṇḍa', /nama\s+ścaṇḍ/],
+      ['jaṃmūdvīpe', /jaṃmūdvīp/],
+      ['hajambūdvīpe', /hajambūdvīpe/],
+      ['sarvaduḥ khebhyaḥ', /sarvaduḥ\s+khe/],
+      ['varuḍa', /(?:^|[\s|])varuḍa/],
+      ['garuṇa', /(?:^|[\s|])garuṇa(?:[\s|]|$)/],
+      ['veṇurya/veṇūrya', /veṇū?rya/],
+      ['sabopa', /sabopa/],
+      ['saten', /saten(?:[\s|]|$)/],
+      ['krudha', /krudha/],
+      ['naha', /(?:^|[\s|])naha(?:[\s|]|$)/],
+      ['nnāga', /(?:^|[\s|])nnāga/],
+      ['saṃmyakpratipann', /saṃmyakpratipann/],
+      ['vajrakhor', /vajrakhor/],
+      ['double anusvāra ṃṃ', /ṃṃ/],
+    ];
+
+    for (const r of db1.records) {
+      const iast = r.reconstructedIast || '';
+      for (const [label, re] of bannedPatterns) {
+        expect(re.test(iast), `Wave-4 DB1 regression "${label}" in ${r.xmlId}: ${iast.slice(0, 140)}`).toBe(false);
+      }
+    }
+
+    // Spot-check repaired flagship DB1 passages
+    const byXml = new Map(db1.records.map((r) => [r.xmlId, r.reconstructedIast || '']));
+    expect(byXml.get('pF28p0170b0501')).toContain('jambūdvīpe');
+    expect(byXml.get('pF28p0170b0501')).toContain('pravarṣateha jambūdvīpe');
+    expect(byXml.get('pF28p0162b1401')).toContain('namaś caṇḍa vajrapāṇaye');
+    expect(byXml.get('pF28p0239b1001')).toContain('ṛṣi satyena');
+    expect(byXml.get('pF28p0129b1801')).toContain('vajravaiḍūryālaṅkṛta');
+    expect(byXml.get('pF28p0129b1801')).toContain('krodharāja');
+  });
+
+  it('W4-DB2-HYGIENE-AND-SIX-DYNASTIES: zero XML comment leaks in T13n0397_010 and clean T21n1336 (蛇=ya) & T16n0665 Yijing reconstructions', () => {
+    const db2 = readJson<{
+      ancientDharanis: Array<{ id: string; dharaniTextZh?: string; reconstructedIast?: string }>;
+    }>('public/data/tier1/db2_taisho_ext.json');
+
+    const byId = new Map(db2.ancientDharanis.map((r) => [r.id, r]));
+
+    // Zero XML comment prose leak across all DB2 records
+    for (const r of db2.ancientDharanis) {
+      expect(r.dharaniTextZh || '', `XML comment leak in ${r.id}`).not.toMatch(/的來源|saywhat|校勘/);
+    }
+
+    // T13n0397_010: XML comment stripped & 𭒂 (CB02725) mapped as bha (variant of 婆)
+    const t0397 = byId.get('T13n0397_010');
+    expect(t0397).toBeDefined();
+    expect(t0397!.dharaniTextZh).toContain('阿摩𭒂呵囉');
+    expect(t0397!.reconstructedIast).toContain('amabhahāra');
+    expect(t0397!.reconstructedIast).not.toContain('ṇehāra');
+
+    // T21n1336_104 & T21n1336_097: Six-Dynasties 蛇 -> ya & canonical refuge invocations
+    const t1336_104 = byId.get('T21n1336_104');
+    expect(t1336_104?.reconstructedIast).toContain('namo ratnatrayāya | nama ārya | avalokite | śvarāya | bodhisattvāya | mahāsattvāya');
+
+    const t1336_097 = byId.get('T21n1336_097');
+    expect(t1336_097?.reconstructedIast).toContain('namo buddhāya | namo dharmāya | namo saṃghāya');
+
+    // T16n0665_012 & T16n0665_013: Yijing Vaiśravaṇa & Mahārāja invocations
+    const t0665_012 = byId.get('T16n0665_012');
+    expect(t0665_012?.reconstructedIast).toContain('namo vaiśravaṇāya mahārājāya');
+    expect(t0665_012?.reconstructedIast).toContain('mahāvikrama');
+    expect(t0665_012?.reconstructedIast).toContain('rakṣa rakṣa');
+
+    const t0665_013 = byId.get('T16n0665_013');
+    expect(t0665_013?.reconstructedIast).toContain('namo vaiśravaṇāya');
+  });
+});
+
+
 

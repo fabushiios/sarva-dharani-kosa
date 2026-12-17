@@ -44,9 +44,9 @@ export type TaishoEntry = TaishoMikkyoFileEntry;
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v27';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v28';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '27';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '28';
 const CORPUS_IDB_NAMESPACE = 'corpus:';
 const CORPUS_IDB_PREFIX = `corpus:v${CORPUS_QUERY_VERSION}:`;
 
@@ -147,7 +147,7 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      const currentVer = Number(CORPUS_QUERY_VERSION) || 27;
+      const currentVer = Number(CORPUS_QUERY_VERSION) || 28;
       for (let v = 1; v < currentVer; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
