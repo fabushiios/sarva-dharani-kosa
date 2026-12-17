@@ -15,8 +15,14 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Layers,
   Package,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  ImageDown,
+  Images,
 } from 'lucide-react';
 import '../../styles/shareModal.css';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
@@ -29,6 +35,16 @@ import {
   buildDharaniShareUrl,
   getDefaultShareBaseUrl,
 } from '../../core/share/shareUrlCodec';
+import {
+  detectMobileEnvironment,
+  getAlbumSaveOptionSubtitleZh,
+  isShareAbortError,
+  MAX_IOS_ALBUM_SHARE_BATCH,
+  saveImagesToMobileAlbum,
+  shouldOfferMobileAlbumOptions,
+  type MobileEnvironmentInfo,
+  type PosterImageItem,
+} from '../../core/share/mobileAlbumSave';
 import { buildStoreZipBlob } from '../../core/share/zipArchive';
 import {
   buildDefaultPosterLayers,
@@ -235,29 +251,64 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const [isRenderingPage, setIsRenderingPage] = useState<boolean>(true);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [copiedAction, setCopiedAction] = useState<'image' | 'link' | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [isFullscreenOpen, setIsFullscreenOpen] = useState<boolean>(false);
+  const [fullscreenZoomed, setFullscreenZoomed] = useState<boolean>(false);
+  const [fullscreenAlbumSaveGuide, setFullscreenAlbumSaveGuide] = useState<boolean>(false);
+  const [showMobileDownloadSheet, setShowMobileDownloadSheet] = useState<boolean>(false);
+  const [mobileEnv, setMobileEnv] = useState<MobileEnvironmentInfo>(() =>
+    detectMobileEnvironment()
+  );
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 0
+  );
   const [batchProgress, setBatchProgress] = useState<{
     done: number;
     total: number;
-    mode: 'zip' | 'share';
+    mode: 'zip' | 'share' | 'album';
   } | null>(null);
 
   const pageCacheRef = useRef<Map<number, RenderedSharePoster>>(new Map());
   const isMountedRef = useRef<boolean>(true);
   const batchCancelledRef = useRef<boolean>(false);
   const copiedTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didSwipeRef = useRef<boolean>(false);
+  const fullscreenTouchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
+    const syncViewport = () => {
+      if (!isMountedRef.current) return;
+      setViewportWidth(window.innerWidth);
+      setMobileEnv(detectMobileEnvironment());
+    };
+    if (typeof window !== 'undefined') {
+      syncViewport();
+      window.addEventListener('resize', syncViewport);
+    }
     return () => {
       isMountedRef.current = false;
       batchCancelledRef.current = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', syncViewport);
+      }
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
       }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
     };
   }, []);
+
+  const showMobileAlbumUi = useMemo(
+    () => shouldOfferMobileAlbumOptions(mobileEnv, viewportWidth),
+    [mobileEnv, viewportWidth]
+  );
 
   const putPageInCache = useCallback((pageIdx: number, rendered: RenderedSharePoster) => {
     const cache = pageCacheRef.current;
@@ -283,18 +334,46 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const clampedPageIndex = Math.max(0, Math.min(totalPages - 1, currentPageIndex));
   const currentPageSummary = posterPlan?.pages[clampedPageIndex] ?? null;
 
+  const openFullscreenPreview = useCallback(
+    (withAlbumGuide = false) => {
+      if (!renderedPoster) return;
+      setShowMobileDownloadSheet(false);
+      setFullscreenZoomed(false);
+      setFullscreenAlbumSaveGuide(withAlbumGuide);
+      setIsFullscreenOpen(true);
+    },
+    [renderedPoster]
+  );
+
+  const closeFullscreenPreview = useCallback(() => {
+    setIsFullscreenOpen(false);
+    setFullscreenZoomed(false);
+    setFullscreenAlbumSaveGuide(false);
+  }, []);
+
   const goToPrevPage = useCallback(() => {
+    setFullscreenZoomed(false);
     setCurrentPageIndex((prev) => Math.max(0, prev - 1));
   }, []);
 
   const goToNextPage = useCallback(() => {
+    setFullscreenZoomed(false);
     setCurrentPageIndex((prev) => Math.min(Math.max(0, totalPages - 1), prev + 1));
   }, [totalPages]);
 
-  // Keyboard shortcuts: Escape closes, Left/Right arrows switch pages
+  // Keyboard shortcuts: Escape closes topmost overlay first (download sheet -> fullscreen -> modal);
+  // Left/Right arrows switch pages in both modal and fullscreen preview.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showMobileDownloadSheet) {
+          setShowMobileDownloadSheet(false);
+          return;
+        }
+        if (isFullscreenOpen) {
+          closeFullscreenPreview();
+          return;
+        }
         onClose();
         return;
       }
@@ -317,7 +396,15 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, totalPages, goToPrevPage, goToNextPage]);
+  }, [
+    onClose,
+    totalPages,
+    goToPrevPage,
+    goToNextPage,
+    showMobileDownloadSheet,
+    isFullscreenOpen,
+    closeFullscreenPreview,
+  ]);
 
   // Stage 1: Debounced fast pagination planning (re-runs on any option change)
   useEffect(() => {
@@ -550,6 +637,18 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     });
   };
 
+  const showStatusNotice = useCallback((message: string, durationMs = 4200) => {
+    if (!isMountedRef.current || !message) return;
+    setStatusNotice(message);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = null;
+      if (isMountedRef.current) setStatusNotice(null);
+    }, durationMs);
+  }, []);
+
   const triggerBlobDownload = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -563,11 +662,126 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
 
   const handleDownloadCurrentPng = () => {
     if (!renderedPoster) return;
+    setShowMobileDownloadSheet(false);
     triggerBlobDownload(renderedPoster.blob, renderedPoster.fileName);
+    showStatusNotice('已开始下载高清海报 PNG 文件', 2600);
+  };
+
+  const handleDownloadButtonClick = () => {
+    if (!renderedPoster || isBusy || Boolean(batchProgress)) return;
+    if (showMobileAlbumUi) {
+      setShowMobileDownloadSheet(true);
+      return;
+    }
+    handleDownloadCurrentPng();
+  };
+
+  const albumBatchRange = useMemo(() => {
+    if (mobileEnv.isIOS && totalPages > MAX_IOS_ALBUM_SHARE_BATCH) {
+      const start = Math.max(0, Math.min(clampedPageIndex, totalPages - MAX_IOS_ALBUM_SHARE_BATCH));
+      const end = Math.min(totalPages, start + MAX_IOS_ALBUM_SHARE_BATCH);
+      return { start, end, count: end - start, isSlicedForIos: true };
+    }
+    return { start: 0, end: totalPages, count: totalPages, isSlicedForIos: false };
+  }, [mobileEnv.isIOS, totalPages, clampedPageIndex]);
+
+  const handleSaveCurrentToAlbum = async () => {
+    if (!renderedPoster || batchProgress) return;
+    setShowMobileDownloadSheet(false);
+
+    const result = await saveImagesToMobileAlbum(
+      [{ blob: renderedPoster.blob, fileName: renderedPoster.fileName }],
+      mobileEnv,
+      { triggerDownload: triggerBlobDownload }
+    );
+    if (!isMountedRef.current) return;
+
+    if (result.outcome === 'long-press-fallback') {
+      setFullscreenZoomed(false);
+      setFullscreenAlbumSaveGuide(true);
+      setIsFullscreenOpen(true);
+      showStatusNotice(result.messageZh, 5500);
+      return;
+    }
+    if (result.outcome !== 'cancelled' && result.messageZh) {
+      showStatusNotice(result.messageZh, 4500);
+    }
+  };
+
+  const handleSaveAllToAlbum = async () => {
+    if (!posterPlan || posterPlan.totalPages <= 1 || batchProgress) return;
+    setShowMobileDownloadSheet(false);
+
+    // In-app browsers or iOS without file-share capability require long-pressing individual
+    // fullscreen images to save to Photos; jump directly to fullscreen guide mode.
+    if (mobileEnv.isInAppBrowser || (mobileEnv.isIOS && !mobileEnv.canNativeFileShare)) {
+      if (renderedPoster) {
+        setFullscreenZoomed(false);
+        setFullscreenAlbumSaveGuide(true);
+        setIsFullscreenOpen(true);
+      }
+      showStatusNotice(
+        '当前浏览器请长按高清海报选择「存储到“照片” / 保存图片」，左右滑动即可逐张保存',
+        5500
+      );
+      return;
+    }
+
+    const { start, end, count } = albumBatchRange;
+    batchCancelledRef.current = false;
+    setBatchProgress({ done: 0, total: count, mode: 'album' });
+
+    try {
+      const items: PosterImageItem[] = [];
+      for (let idx = start; idx < end; idx++) {
+        if (batchCancelledRef.current) return;
+        const cached = pageCacheRef.current.get(idx);
+        const pagePoster = cached ?? (await renderPlannedPosterPage(posterPlan, idx));
+        putPageInCache(idx, pagePoster);
+        items.push({ blob: pagePoster.blob, fileName: pagePoster.fileName });
+        if (isMountedRef.current && !batchCancelledRef.current) {
+          setBatchProgress({ done: idx - start + 1, total: count, mode: 'album' });
+        }
+        if (!cached) {
+          await yieldToMainThread();
+        }
+      }
+
+      if (batchCancelledRef.current) return;
+      if (isMountedRef.current) {
+        setBatchProgress(null);
+      }
+
+      const result = await saveImagesToMobileAlbum(items, mobileEnv, {
+        triggerDownload: triggerBlobDownload,
+        isCancelled: () => batchCancelledRef.current,
+      });
+      if (!isMountedRef.current) return;
+
+      if (result.outcome === 'long-press-fallback') {
+        if (renderedPoster) {
+          setFullscreenZoomed(false);
+          setFullscreenAlbumSaveGuide(true);
+          setIsFullscreenOpen(true);
+        }
+        showStatusNotice(result.messageZh, 5500);
+      } else if (result.outcome !== 'cancelled' && result.messageZh) {
+        showStatusNotice(result.messageZh, 4800);
+      }
+    } catch (err: unknown) {
+      if (isMountedRef.current && !batchCancelledRef.current && !isShareAbortError(err)) {
+        setRenderError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setBatchProgress(null);
+      }
+    }
   };
 
   const handleDownloadAllZip = async () => {
     if (!posterPlan || posterPlan.totalPages <= 1 || batchProgress) return;
+    setShowMobileDownloadSheet(false);
     batchCancelledRef.current = false;
     setBatchProgress({ done: 0, total: posterPlan.totalPages, mode: 'zip' });
 
@@ -605,8 +819,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     }
   };
 
-  const isUserAbortError = (err: unknown): boolean =>
-    Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
+  const isUserAbortError = isShareAbortError;
 
   const handleNativeShare = async () => {
     if (!renderedPoster || !posterPlan || batchProgress) return;
@@ -710,6 +923,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
       if (isMountedRef.current) {
         setCopiedAction('image');
         scheduleClearCopiedAction();
+        showStatusNotice('已复制高清海报图片到剪贴板', 2200);
       }
     } catch {
       handleDownloadCurrentPng();
@@ -748,6 +962,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   };
 
   const handlePreviewTouchStart = (e: React.TouchEvent) => {
+    didSwipeRef.current = false;
     if (totalPages <= 1 || e.touches.length !== 1) return;
     touchStartRef.current = {
       x: e.touches[0].clientX,
@@ -761,6 +976,41 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
     touchStartRef.current = null;
     if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      didSwipeRef.current = true;
+      if (dx < 0) goToNextPage();
+      else goToPrevPage();
+    }
+  };
+
+  const handlePosterPreviewClick = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    openFullscreenPreview(false);
+  };
+
+  const handleFullscreenTouchStart = (e: React.TouchEvent) => {
+    if (fullscreenZoomed || totalPages <= 1 || e.touches.length !== 1) return;
+    fullscreenTouchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handleFullscreenTouchEnd = (e: React.TouchEvent) => {
+    if (
+      fullscreenZoomed ||
+      totalPages <= 1 ||
+      !fullscreenTouchStartRef.current ||
+      e.changedTouches.length === 0
+    ) {
+      return;
+    }
+    const dx = e.changedTouches[0].clientX - fullscreenTouchStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - fullscreenTouchStartRef.current.y;
+    fullscreenTouchStartRef.current = null;
+    if (Math.abs(dx) >= 46 && Math.abs(dx) > Math.abs(dy) * 1.25) {
       if (dx < 0) goToNextPage();
       else goToPrevPage();
     }
@@ -775,6 +1025,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const isBusy = isPlanning || isRenderingPage;
 
   return (
+    <>
     <div
       className="modal-backdrop"
       onClick={onClose}
@@ -1308,8 +1559,8 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
               </div>
               <div className="share-preview-subtitle">
                 {totalPages > 1
-                  ? `已自动拆分为 ${totalPages} 张标准手机图 · 左右切换/滑动浏览，免滚动`
-                  : '刚好手机比例免滚动 · 点击分享或长按图片保存相册'}
+                  ? `已自动拆分为 ${totalPages} 张标准手机图 · 点击图片全屏放大预览 / 左右滑动切页`
+                  : '点击图片可全屏放大预览 · 刚好手机比例免滚动'}
               </div>
             </div>
 
@@ -1349,10 +1600,27 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                   ) : renderedPoster ? (
                     <>
                       <img
+                        id="share-poster-preview-img"
                         src={renderedPoster.dataUrl}
-                        alt={`${entry.titleZh} 梵音分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张`}
-                        className="share-poster-img"
+                        alt={`${entry.titleZh} 梵音分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张（点击全屏预览）`}
+                        className="share-poster-img share-poster-img-clickable"
+                        onClick={handlePosterPreviewClick}
+                        title="点击全屏放大预览海报"
                       />
+                      <button
+                        id="share-poster-fullscreen-btn"
+                        type="button"
+                        className="share-poster-expand-badge"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openFullscreenPreview(false);
+                        }}
+                        aria-label="全屏放大预览分享海报"
+                        title="点击全屏放大预览"
+                      >
+                        <Maximize2 size={12} />
+                        <span>全屏</span>
+                      </button>
                       {isBusy && (
                         <div className="share-poster-updating-pill" aria-live="polite">
                           <Loader2 size={13} className="spin-icon" />
@@ -1459,7 +1727,11 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                     <Loader2 size={13} className="spin-icon" />
                     <span>
-                      {batchProgress.mode === 'zip' ? '正在打包全套图片' : '正在准备多图分享'}{' '}
+                      {batchProgress.mode === 'zip'
+                        ? '正在打包全套图片'
+                        : batchProgress.mode === 'album'
+                          ? '正在准备保存至手机相册'
+                          : '正在准备多图分享'}{' '}
                       ({batchProgress.done} / {batchProgress.total})
                     </span>
                   </span>
@@ -1487,13 +1759,38 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
               </div>
             )}
 
+            {/* Status / Save Feedback Banner */}
+            {statusNotice && !isFullscreenOpen && (
+              <div className="share-status-notice" role="status" aria-live="polite">
+                {statusNotice}
+              </div>
+            )}
+
             {/* Export & Share Action Buttons */}
             <div className="share-preview-actions">
+              {showMobileAlbumUi && (
+                <button
+                  id="share-poster-save-album-btn"
+                  type="button"
+                  className="btn-scholarly primary"
+                  style={{ width: '100%', padding: '0.56rem 0.9rem', fontSize: '0.84rem' }}
+                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                  onClick={handleSaveCurrentToAlbum}
+                >
+                  <ImageDown size={15} />
+                  <span>
+                    {totalPages > 1
+                      ? `直接保存第 ${clampedPageIndex + 1} 张到手机相册`
+                      : '直接保存到手机相册'}
+                  </span>
+                </button>
+              )}
+
               {canNativeShare && (
                 <button
                   id="share-poster-native-btn"
                   type="button"
-                  className="btn-scholarly primary"
+                  className={`btn-scholarly ${showMobileAlbumUi ? 'gold' : 'primary'}`}
                   style={{ width: '100%', padding: '0.56rem 0.9rem', fontSize: '0.84rem' }}
                   disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
                   onClick={handleNativeShare}
@@ -1513,15 +1810,25 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                 <button
                   id="share-poster-download-btn"
                   type="button"
-                  className={`btn-scholarly ${canNativeShare ? 'gold' : 'primary'}`}
+                  className={`btn-scholarly ${
+                    showMobileAlbumUi || canNativeShare ? 'gold' : 'primary'
+                  }`}
                   style={{ padding: '0.5rem 0.65rem', fontSize: '0.79rem' }}
                   disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
-                  onClick={handleDownloadCurrentPng}
+                  onClick={handleDownloadButtonClick}
+                  aria-haspopup={showMobileAlbumUi ? 'dialog' : undefined}
                 >
                   <Download size={14} />
                   <span>
-                    {totalPages > 1 ? `下载第 ${clampedPageIndex + 1} 张` : '下载高清 PNG'}
+                    {showMobileAlbumUi
+                      ? totalPages > 1
+                        ? `下载选项 (第${clampedPageIndex + 1}张)`
+                        : '下载选项'
+                      : totalPages > 1
+                        ? `下载第 ${clampedPageIndex + 1} 张`
+                        : '下载高清 PNG'}
                   </span>
+                  {showMobileAlbumUi && <ChevronDown size={13} />}
                 </button>
 
                 <button
@@ -1561,6 +1868,392 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         </div>
       </div>
     </div>
+
+    {/* Fullscreen Poster Preview Lightbox */}
+    {isFullscreenOpen && renderedPoster && (
+      <div
+        id="share-poster-fullscreen-lightbox"
+        className="share-fullscreen-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`全屏预览分享海报 · ${entry.titleZh}`}
+        onClick={() => {
+          if (!fullscreenZoomed) closeFullscreenPreview();
+        }}
+      >
+        <div
+          className="share-fullscreen-topbar"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="share-fullscreen-meta">
+            <span className="share-fullscreen-title" title={entry.titleZh}>
+              {entry.titleZh}
+            </span>
+            <span className="share-fullscreen-sub">
+              {totalPages > 1
+                ? `第 ${clampedPageIndex + 1} / ${totalPages} 张${
+                    currentPageSummary?.rangeLabelZh ? ` · ${currentPageSummary.rangeLabelZh}` : ''
+                  }`
+                : posterPlan
+                  ? `${posterPlan.canvasWidth} × ${posterPlan.canvasHeight} px`
+                  : '高清分享海报'}
+            </span>
+          </div>
+
+          <div className="share-fullscreen-top-actions">
+            <button
+              id="share-fullscreen-zoom-btn"
+              type="button"
+              className="share-fullscreen-pill-btn"
+              onClick={() => setFullscreenZoomed((z) => !z)}
+              aria-pressed={fullscreenZoomed}
+              title={fullscreenZoomed ? '还原适应全屏' : '放大查看原图细节'}
+            >
+              {fullscreenZoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
+              <span>{fullscreenZoomed ? '适应全屏' : '放大细节'}</span>
+            </button>
+
+            <button
+              id="share-fullscreen-close-btn"
+              type="button"
+              className="share-fullscreen-pill-btn close"
+              onClick={closeFullscreenPreview}
+              aria-label="关闭全屏预览"
+              title="关闭全屏预览 (Esc)"
+            >
+              <X size={16} />
+              <span>关闭</span>
+            </button>
+          </div>
+        </div>
+
+        {fullscreenAlbumSaveGuide && (
+          <div
+            id="share-fullscreen-album-guide"
+            className="share-fullscreen-album-guide"
+            onClick={(e) => e.stopPropagation()}
+            role="status"
+          >
+            <ImageDown size={15} />
+            <span>
+              请<strong>长按下方高清海报图片</strong>，在系统菜单中选择「存储到“照片”」或「保存图片」即可直接存入手机相册
+            </span>
+          </div>
+        )}
+
+        <div
+          className={`share-fullscreen-stage ${fullscreenZoomed ? 'is-zoomed' : ''}`}
+          onTouchStart={handleFullscreenTouchStart}
+          onTouchEnd={handleFullscreenTouchEnd}
+        >
+          {totalPages > 1 && !fullscreenZoomed && (
+            <button
+              id="share-fullscreen-prev-btn"
+              type="button"
+              className="share-fullscreen-nav-btn prev"
+              disabled={clampedPageIndex <= 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                goToPrevPage();
+              }}
+              aria-label="上一张海报"
+              title="上一张 (←)"
+            >
+              <ChevronLeft size={24} />
+            </button>
+          )}
+
+          <div
+            className={`share-fullscreen-img-wrap ${fullscreenZoomed ? 'is-zoomed' : ''}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              id="share-fullscreen-img"
+              src={renderedPoster.dataUrl}
+              alt={`${entry.titleZh} 高清全屏分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张`}
+              className={`share-fullscreen-img ${fullscreenZoomed ? 'is-zoomed' : ''}`}
+              onDoubleClick={() => setFullscreenZoomed((z) => !z)}
+              title="双击可切换放大 / 适应全屏"
+            />
+            {isBusy && (
+              <div className="share-poster-updating-pill" aria-live="polite">
+                <Loader2 size={13} className="spin-icon" />
+                <span>渲染中…</span>
+              </div>
+            )}
+          </div>
+
+          {totalPages > 1 && !fullscreenZoomed && (
+            <button
+              id="share-fullscreen-next-btn"
+              type="button"
+              className="share-fullscreen-nav-btn next"
+              disabled={clampedPageIndex >= totalPages - 1}
+              onClick={(e) => {
+                e.stopPropagation();
+                goToNextPage();
+              }}
+              aria-label="下一张海报"
+              title="下一张 (→)"
+            >
+              <ChevronRight size={24} />
+            </button>
+          )}
+        </div>
+
+        {statusNotice && (
+          <div
+            className="share-fullscreen-toast"
+            onClick={(e) => e.stopPropagation()}
+            role="status"
+            aria-live="polite"
+          >
+            {statusNotice}
+          </div>
+        )}
+
+        <div
+          className="share-fullscreen-bottombar"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {totalPages > 1 && (
+            <div className="share-fullscreen-pager">
+              <button
+                type="button"
+                className="share-fullscreen-pill-btn"
+                disabled={clampedPageIndex <= 0}
+                onClick={goToPrevPage}
+              >
+                <ChevronLeft size={15} />
+                <span>上一张</span>
+              </button>
+              <span className="share-fullscreen-page-count">
+                {clampedPageIndex + 1} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className="share-fullscreen-pill-btn"
+                disabled={clampedPageIndex >= totalPages - 1}
+                onClick={goToNextPage}
+              >
+                <span>下一张</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+
+          <div className="share-fullscreen-actions">
+            {showMobileAlbumUi && (
+              <button
+                id="share-fullscreen-save-album-btn"
+                type="button"
+                className="share-fullscreen-pill-btn primary"
+                disabled={isBusy || Boolean(batchProgress)}
+                onClick={handleSaveCurrentToAlbum}
+              >
+                <ImageDown size={15} />
+                <span>保存到相册</span>
+              </button>
+            )}
+
+            <button
+              id="share-fullscreen-download-btn"
+              type="button"
+              className={`share-fullscreen-pill-btn ${showMobileAlbumUi ? '' : 'primary'}`}
+              disabled={isBusy || Boolean(batchProgress)}
+              onClick={handleDownloadButtonClick}
+            >
+              <Download size={15} />
+              <span>{showMobileAlbumUi ? '下载选项' : '下载高清 PNG'}</span>
+            </button>
+
+            {canNativeShare && (
+              <button
+                id="share-fullscreen-share-btn"
+                type="button"
+                className="share-fullscreen-pill-btn"
+                disabled={isBusy || Boolean(batchProgress)}
+                onClick={handleNativeShare}
+              >
+                <Share2 size={15} />
+                <span>分享</span>
+              </button>
+            )}
+
+            {!showMobileAlbumUi && (
+              <button
+                id="share-fullscreen-copy-btn"
+                type="button"
+                className="share-fullscreen-pill-btn"
+                disabled={isBusy || Boolean(batchProgress)}
+                onClick={handleCopyImage}
+              >
+                {copiedAction === 'image' ? <Check size={15} /> : <Copy size={15} />}
+                <span>{copiedAction === 'image' ? '已复制' : '复制图片'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* Mobile Download Options Action Sheet (Save to Photo Album vs PNG / Batch / ZIP) */}
+    {showMobileDownloadSheet && renderedPoster && (
+      <div
+        id="share-mobile-download-sheet"
+        className="share-download-sheet-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="选择移动端下载或保存到相册方式"
+        onClick={() => setShowMobileDownloadSheet(false)}
+      >
+        <div
+          className="share-download-sheet-card"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="share-download-sheet-handle" aria-hidden="true" />
+          <div className="share-download-sheet-header">
+            <div className="share-download-sheet-title">
+              <Download size={16} color="var(--accent-vermilion)" />
+              <span>选择下载 / 保存方式</span>
+            </div>
+            <button
+              id="share-download-sheet-close-btn"
+              type="button"
+              className="share-download-sheet-close"
+              onClick={() => setShowMobileDownloadSheet(false)}
+              aria-label="关闭下载选项"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="share-download-sheet-options">
+            <button
+              id="share-download-opt-album"
+              type="button"
+              className="share-download-option-btn recommended"
+              disabled={isBusy || Boolean(batchProgress)}
+              onClick={handleSaveCurrentToAlbum}
+            >
+              <span className="share-download-option-icon recommended">
+                <ImageDown size={18} />
+              </span>
+              <span className="share-download-option-body">
+                <span className="share-download-option-label-row">
+                  <span className="share-download-option-label">
+                    {totalPages > 1
+                      ? `直接保存第 ${clampedPageIndex + 1} 张到手机相册`
+                      : '直接保存到手机相册'}
+                  </span>
+                  <span className="share-download-option-badge">推荐</span>
+                </span>
+                <span className="share-download-option-desc">
+                  {getAlbumSaveOptionSubtitleZh(mobileEnv, 1)}
+                </span>
+              </span>
+            </button>
+
+            {totalPages > 1 && (
+              <button
+                id="share-download-opt-album-all"
+                type="button"
+                className="share-download-option-btn"
+                disabled={isBusy || Boolean(batchProgress)}
+                onClick={handleSaveAllToAlbum}
+              >
+                <span className="share-download-option-icon">
+                  <Images size={18} />
+                </span>
+                <span className="share-download-option-body">
+                  <span className="share-download-option-label">
+                    {albumBatchRange.isSlicedForIos
+                      ? `批量保存本组 ${albumBatchRange.count} 张到相册（第 ${albumBatchRange.start + 1}–${albumBatchRange.end} 张）`
+                      : `批量保存全部 ${totalPages} 张到手机相册`}
+                  </span>
+                  <span className="share-download-option-desc">
+                    {getAlbumSaveOptionSubtitleZh(mobileEnv, albumBatchRange.count)}
+                  </span>
+                </span>
+              </button>
+            )}
+
+            <button
+              id="share-download-opt-png"
+              type="button"
+              className="share-download-option-btn"
+              disabled={isBusy || Boolean(batchProgress)}
+              onClick={handleDownloadCurrentPng}
+            >
+              <span className="share-download-option-icon">
+                <Download size={18} />
+              </span>
+              <span className="share-download-option-body">
+                <span className="share-download-option-label">
+                  {totalPages > 1
+                    ? `下载第 ${clampedPageIndex + 1} 张高清 PNG 文件`
+                    : '下载高清 PNG 文件'}
+                </span>
+                <span className="share-download-option-desc">
+                  下载原始高清 PNG 文件至手机「文件 / 下载」目录
+                </span>
+              </span>
+            </button>
+
+            {totalPages > 1 && (
+              <button
+                id="share-download-opt-zip"
+                type="button"
+                className="share-download-option-btn"
+                disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
+                onClick={handleDownloadAllZip}
+              >
+                <span className="share-download-option-icon">
+                  <Package size={18} />
+                </span>
+                <span className="share-download-option-body">
+                  <span className="share-download-option-label">
+                    打包下载全部 {totalPages} 张图片 (ZIP)
+                  </span>
+                  <span className="share-download-option-desc">
+                    无损打包为单个 ZIP 压缩文件，方便归档或传输至电脑
+                  </span>
+                </span>
+              </button>
+            )}
+
+            <button
+              id="share-download-opt-longpress"
+              type="button"
+              className="share-download-option-btn"
+              disabled={isBusy}
+              onClick={() => openFullscreenPreview(true)}
+            >
+              <span className="share-download-option-icon">
+                <Maximize2 size={18} />
+              </span>
+              <span className="share-download-option-body">
+                <span className="share-download-option-label">
+                  全屏原图长按保存到相册
+                </span>
+                <span className="share-download-option-desc">
+                  展开全屏高清海报，长按图片直接「存储到“照片”」（适配微信等内置浏览器）
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="btn-scholarly share-download-sheet-cancel"
+            onClick={() => setShowMobileDownloadSheet(false)}
+          >
+            取消
+          </button>
+        </div>
+      </div>
+    )}
+    </>
   );
 };
 

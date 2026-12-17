@@ -576,38 +576,142 @@
         <!-- 右侧实时高清预览与导出按钮 -->
         <div class="lg:col-span-5 flex flex-col items-center justify-between gap-3 bg-[var(--secondary)] border border-[var(--border)] rounded-xl p-3.5">
           <div class="w-full flex items-center justify-between text-xs text-[var(--muted-foreground)]">
-            <span class="font-semibold text-[var(--foreground)]">手机竖屏实时预览（长按图片亦可保存）</span>
+            <span class="font-semibold text-[var(--foreground)]">手机竖屏实时预览（点击图片全屏放大）</span>
             <span id="shareResolutionBadge" class="font-mono">1080 × 1920</span>
           </div>
 
           <div class="w-full flex-1 flex items-center justify-center overflow-y-auto max-h-[56vh] py-1">
             <canvas id="sharePosterCanvas" width="1080" height="1920" class="hidden"></canvas>
-            <img id="sharePosterPreviewImg" alt="陀罗尼手机分享海报预览"
-              src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-              class="max-h-[54vh] w-auto max-w-full rounded-xl shadow-lg border border-[var(--border)] object-contain" />
+            <div class="relative inline-flex items-center justify-center max-w-full">
+              <img id="sharePosterPreviewImg" alt="陀罗尼手机分享海报预览（点击全屏放大）"
+                src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                onclick="openSharePosterFullscreen(false)"
+                title="点击全屏放大预览海报"
+                class="max-h-[54vh] w-auto max-w-full rounded-xl shadow-lg border border-[var(--border)] object-contain cursor-zoom-in" />
+              <button type="button" id="sharePosterFullscreenBtn" onclick="openSharePosterFullscreen(false)"
+                aria-label="全屏放大预览分享海报"
+                class="absolute top-2 right-2 px-2.5 py-1 rounded-full bg-black/75 text-white text-[11px] font-semibold shadow cursor-pointer hover:bg-[var(--primary)] transition">
+                🔍 全屏
+              </button>
+            </div>
           </div>
 
-          <div class="w-full grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-            <button type="button" onclick="sharePosterViaSystem()"
-              class="px-3 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs shadow-sm hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-1">
-              <span>📲</span> 手机系统分享
+          <div class="w-full space-y-2 pt-1">
+            <button type="button" id="shareSaveToAlbumBtn" onclick="saveSharePosterToAlbum()"
+              class="hidden w-full px-3 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs shadow-sm hover:opacity-90 transition cursor-pointer items-center justify-center gap-1.5">
+              <span>🖼️</span> 直接保存到手机相册
             </button>
-            <button type="button" onclick="downloadSharePosterPng()"
-              class="px-3 py-2.5 rounded-xl bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] font-semibold text-xs hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-1">
-              <span>💾</span> 下载高清 PNG
-            </button>
-            <button type="button" onclick="copySharePosterImage()"
-              class="px-3 py-2.5 rounded-xl bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] font-semibold text-xs hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-1">
-              <span>📋</span> 复制海报图片
-            </button>
+            <div class="w-full grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button type="button" onclick="sharePosterViaSystem()"
+                class="px-3 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs shadow-sm hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-1">
+                <span>📲</span> 手机系统分享
+              </button>
+              <button type="button" id="shareDownloadPosterBtn" onclick="handleShareDownloadClick()"
+                class="px-3 py-2.5 rounded-xl bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] font-semibold text-xs hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-1">
+                <span>💾</span> <span id="shareDownloadPosterBtnLabel">下载高清 PNG</span>
+              </button>
+              <button type="button" onclick="copySharePosterImage()"
+                class="px-3 py-2.5 rounded-xl bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] font-semibold text-xs hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-1">
+                <span>📋</span> 复制海报图片
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- 分享海报全屏放大预览 Lightbox -->
+  <div id="sharePosterFullscreenModal" onclick="if (event.target === this && !shareFullscreenZoomed) closeSharePosterFullscreen()"
+    class="fixed inset-0 z-[60] hidden bg-black/95 backdrop-blur-xs flex flex-col">
+    <div class="flex items-center justify-between gap-2 px-4 py-3 bg-black/75 border-b border-white/15 text-white shrink-0">
+      <div class="min-w-0">
+        <div id="shareFullscreenTitle" class="text-sm font-bold truncate">高清分享海报预览</div>
+        <div id="shareFullscreenSubtitle" class="text-[11px] font-mono text-white/70">1080 × 1920</div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="shareFullscreenZoomBtn" onclick="toggleShareFullscreenZoom()"
+          class="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer">
+          🔍 放大细节
+        </button>
+        <button type="button" onclick="closeSharePosterFullscreen()"
+          class="px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-semibold cursor-pointer">
+          ✕ 关闭
+        </button>
+      </div>
+    </div>
+    <div id="shareFullscreenAlbumGuide"
+      class="hidden px-4 py-2 bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium text-center shrink-0">
+      请<strong>长按下方高清海报图片</strong>，在系统菜单中选择「存储到“照片”」或「保存图片」即可直接存入手机相册
+    </div>
+    <div id="shareFullscreenStage" onclick="if (event.target === this && !shareFullscreenZoomed) closeSharePosterFullscreen()"
+      class="flex-1 min-h-0 overflow-hidden flex items-center justify-center p-3">
+      <img id="shareFullscreenImg" alt="全屏高清分享海报预览"
+        src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        ondblclick="toggleShareFullscreenZoom()"
+        style="-webkit-touch-callout: default; user-select: auto;"
+        class="max-w-full max-h-full w-auto h-auto object-contain rounded-xl shadow-2xl cursor-zoom-in" />
+    </div>
+    <div class="flex items-center justify-center flex-wrap gap-2 px-4 py-3 bg-black/80 border-t border-white/15 shrink-0">
+      <button type="button" id="shareFullscreenAlbumBtn" onclick="saveSharePosterToAlbum()"
+        class="hidden px-3.5 py-2 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">
+        🖼️ 保存到相册
+      </button>
+      <button type="button" onclick="handleShareDownloadClick()"
+        class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer">
+        💾 下载高清 PNG
+      </button>
+      <button type="button" onclick="sharePosterViaSystem()"
+        class="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer">
+        📲 系统分享
+      </button>
+    </div>
+  </div>
+
+  <!-- 移动端下载选项弹窗（直接保存到相册 / 下载 PNG 文件 / 长按原图保存） -->
+  <div id="shareMobileDownloadSheet" onclick="if (event.target === this) toggleShareDownloadSheet(false)"
+    class="fixed inset-0 z-[70] hidden bg-black/65 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4">
+    <div class="w-full max-w-md bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <span class="font-bold text-sm">选择下载 / 保存方式</span>
+        <button type="button" onclick="toggleShareDownloadSheet(false)"
+          class="px-2 py-1 rounded-lg bg-[var(--secondary)] text-xs font-semibold cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2">
+        <button type="button" onclick="saveSharePosterToAlbum()"
+          class="w-full text-left p-3 rounded-xl border border-[var(--primary)] bg-[var(--secondary)] hover:opacity-95 cursor-pointer flex items-start gap-2.5">
+          <span class="text-lg leading-none">🖼️</span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-xs font-bold">直接保存到手机相册 <span class="ml-1 px-1.5 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px]">推荐</span></span>
+            <span id="shareAlbumOptionDesc" class="block text-[11px] text-[var(--muted-foreground)] mt-0.5">直接保存高清海报图片到手机相册</span>
+          </span>
+        </button>
+        <button type="button" onclick="toggleShareDownloadSheet(false); downloadSharePosterPng()"
+          class="w-full text-left p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:opacity-95 cursor-pointer flex items-start gap-2.5">
+          <span class="text-lg leading-none">💾</span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-xs font-bold">下载高清 PNG 文件</span>
+            <span class="block text-[11px] text-[var(--muted-foreground)] mt-0.5">下载原图至手机「文件 / 下载」目录</span>
+          </span>
+        </button>
+        <button type="button" onclick="toggleShareDownloadSheet(false); openSharePosterFullscreen(true)"
+          class="w-full text-left p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:opacity-95 cursor-pointer flex items-start gap-2.5">
+          <span class="text-lg leading-none">🔍</span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-xs font-bold">全屏原图长按保存到相册</span>
+            <span class="block text-[11px] text-[var(--muted-foreground)] mt-0.5">适配微信 / QQ 等内置浏览器，长按高清原图即可存入相册</span>
+          </span>
+        </button>
+      </div>
+      <button type="button" onclick="toggleShareDownloadSheet(false)"
+        class="w-full py-2 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-xs font-semibold cursor-pointer">
+        取消
+      </button>
+    </div>
+  </div>
+
   <!-- 轻提示 Toast -->
-  <div id="toastNotice" class="fixed bottom-5 right-5 z-50 hidden bg-[var(--foreground)] text-[var(--background)] text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
+  <div id="toastNotice" class="fixed bottom-5 right-5 z-[80] hidden bg-[var(--foreground)] text-[var(--background)] text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
 
 <script>
 /**
@@ -3783,10 +3887,156 @@ async function renderSharePoster() {
   ctx.font = `600 20px ${fontSans}`;
   ctx.fillText(`音源配置：IIT Madras 48kHz VITS · ${voiceLabel} · ${rateVal}x`, textLeft, footerY + 206);
 
+  const dataUrl = canvas.toDataURL('image/png');
   const previewImg = document.getElementById('sharePosterPreviewImg');
   if (previewImg) {
-    previewImg.src = canvas.toDataURL('image/png');
+    previewImg.src = dataUrl;
   }
+  const fullscreenImg = document.getElementById('shareFullscreenImg');
+  if (fullscreenImg) {
+    fullscreenImg.src = dataUrl;
+  }
+  canvas.toBlob((blob) => {
+    lastSharePosterBlob = blob;
+  }, 'image/png', 1.0);
+}
+
+let shareFullscreenZoomed = false;
+let lastSharePosterBlob = null;
+
+function detectShareMobileEnv() {
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  const platform = typeof navigator !== 'undefined' ? (navigator.platform || '') : '';
+  const maxTouchPoints = typeof navigator !== 'undefined' && typeof navigator.maxTouchPoints === 'number'
+    ? navigator.maxTouchPoints
+    : 0;
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouchPoints > 1);
+  const isAndroid = /Android|HarmonyOS|OpenHarmony/i.test(ua);
+  const isInAppBrowser = /MicroMessenger|QQ\/|MQQBrowser|Weibo|AlipayClient|DingTalk|aweme|BytedanceWebview|XiaoHongShu|FBAN|FBAV|Instagram|Line\//i.test(ua);
+  const innerWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const isMobile = isIOS || isAndroid || /Mobile|Tablet|PlayBook|Silk/i.test(ua) || (innerWidth > 0 && innerWidth <= 900);
+  let canNativeFileShare = false;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && typeof File !== 'undefined') {
+      const probe = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'probe.png', { type: 'image/png' });
+      canNativeFileShare = Boolean(navigator.canShare({ files: [probe] }));
+    }
+  } catch (e) {}
+  return { isMobile, isIOS, isAndroid, isInAppBrowser, canNativeFileShare };
+}
+
+function syncShareMobileAlbumUi() {
+  const env = detectShareMobileEnv();
+  const saveBtn = document.getElementById('shareSaveToAlbumBtn');
+  const fsAlbumBtn = document.getElementById('shareFullscreenAlbumBtn');
+  const dlLabel = document.getElementById('shareDownloadPosterBtnLabel');
+  const descEl = document.getElementById('shareAlbumOptionDesc');
+  if (saveBtn) {
+    saveBtn.classList.toggle('hidden', !env.isMobile);
+    saveBtn.classList.toggle('flex', env.isMobile);
+  }
+  if (fsAlbumBtn) {
+    fsAlbumBtn.classList.toggle('hidden', !env.isMobile);
+  }
+  if (dlLabel) {
+    dlLabel.textContent = env.isMobile ? '下载选项 ▾' : '下载高清 PNG';
+  }
+  if (descEl) {
+    if (env.isInAppBrowser) {
+      descEl.textContent = '内置浏览器将全屏展开高清原图，长按图片即可直接保存至相册';
+    } else if (env.isIOS && env.canNativeFileShare) {
+      descEl.textContent = '调起 iOS 原生相册保存，在弹窗轻点「存储图像」直达照片库';
+    } else if (env.isIOS) {
+      descEl.textContent = '全屏展开高清原图，长按并选择「存储到“照片”」即可存入相册';
+    } else if (env.isAndroid) {
+      descEl.textContent = '直接下载高清 PNG 原图并自动同步至手机相册';
+    } else {
+      descEl.textContent = '保存高清 PNG 原图至设备相册 / 图片库';
+    }
+  }
+}
+
+function openSharePosterFullscreen(showAlbumGuide) {
+  const previewImg = document.getElementById('sharePosterPreviewImg');
+  const fsModal = document.getElementById('sharePosterFullscreenModal');
+  const fsImg = document.getElementById('shareFullscreenImg');
+  if (!fsModal || !fsImg) return;
+  if (previewImg && previewImg.src && !previewImg.src.startsWith('data:image/gif')) {
+    fsImg.src = previewImg.src;
+  }
+  const titleEl = document.getElementById('shareFullscreenTitle');
+  const subEl = document.getElementById('shareFullscreenSubtitle');
+  const resEl = document.getElementById('shareResolutionBadge');
+  if (titleEl) {
+    titleEl.textContent = (document.getElementById('shareTitleInput')?.value || '高清分享海报预览').trim();
+  }
+  if (subEl && resEl) {
+    subEl.textContent = resEl.textContent || '1080 × 1920';
+  }
+  const guideEl = document.getElementById('shareFullscreenAlbumGuide');
+  if (guideEl) {
+    guideEl.classList.toggle('hidden', !showAlbumGuide);
+  }
+  shareFullscreenZoomed = false;
+  applyShareFullscreenZoomClass();
+  syncShareMobileAlbumUi();
+  fsModal.classList.remove('hidden');
+}
+
+function closeSharePosterFullscreen() {
+  const fsModal = document.getElementById('sharePosterFullscreenModal');
+  if (fsModal) fsModal.classList.add('hidden');
+  shareFullscreenZoomed = false;
+  applyShareFullscreenZoomClass();
+}
+
+function applyShareFullscreenZoomClass() {
+  const fsImg = document.getElementById('shareFullscreenImg');
+  const stage = document.getElementById('shareFullscreenStage');
+  const btn = document.getElementById('shareFullscreenZoomBtn');
+  if (fsImg) {
+    if (shareFullscreenZoomed) {
+      fsImg.className = 'w-[min(1080px,185vw)] max-w-none max-h-none h-auto rounded-lg shadow-2xl cursor-zoom-out';
+    } else {
+      fsImg.className = 'max-w-full max-h-full w-auto h-auto object-contain rounded-xl shadow-2xl cursor-zoom-in';
+    }
+  }
+  if (stage) {
+    stage.classList.toggle('overflow-auto', shareFullscreenZoomed);
+    stage.classList.toggle('overflow-hidden', !shareFullscreenZoomed);
+    stage.classList.toggle('items-start', shareFullscreenZoomed);
+    stage.classList.toggle('justify-start', shareFullscreenZoomed);
+    stage.classList.toggle('items-center', !shareFullscreenZoomed);
+    stage.classList.toggle('justify-center', !shareFullscreenZoomed);
+  }
+  if (btn) {
+    btn.textContent = shareFullscreenZoomed ? '🗗 适应全屏' : '🔍 放大细节';
+  }
+}
+
+function toggleShareFullscreenZoom() {
+  shareFullscreenZoomed = !shareFullscreenZoomed;
+  applyShareFullscreenZoomClass();
+}
+
+function toggleShareDownloadSheet(show) {
+  const sheet = document.getElementById('shareMobileDownloadSheet');
+  if (!sheet) return;
+  if (show) {
+    syncShareMobileAlbumUi();
+    sheet.classList.remove('hidden');
+  } else {
+    sheet.classList.add('hidden');
+  }
+}
+
+function handleShareDownloadClick() {
+  const env = detectShareMobileEnv();
+  if (env.isMobile) {
+    toggleShareDownloadSheet(true);
+    return;
+  }
+  downloadSharePosterPng();
 }
 
 function toggleShareModal(show) {
@@ -3802,11 +4052,40 @@ function toggleShareModal(show) {
       titleInput.value = currentSampleTitle || '梵音陀罗尼持诵谱';
     }
     rebuildShareBlocks(false);
+    syncShareMobileAlbumUi();
     modal.classList.remove('hidden');
     renderSharePoster();
   } else {
+    toggleShareDownloadSheet(false);
+    closeSharePosterFullscreen();
     modal.classList.add('hidden');
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const sheet = document.getElementById('shareMobileDownloadSheet');
+    if (sheet && !sheet.classList.contains('hidden')) {
+      toggleShareDownloadSheet(false);
+      return;
+    }
+    const fsModal = document.getElementById('sharePosterFullscreenModal');
+    if (fsModal && !fsModal.classList.contains('hidden')) {
+      closeSharePosterFullscreen();
+      return;
+    }
+    const modal = document.getElementById('sharePosterModal');
+    if (modal && !modal.classList.contains('hidden')) {
+      toggleShareModal(false);
+    }
+  });
+  window.addEventListener('resize', () => {
+    const modal = document.getElementById('sharePosterModal');
+    if (modal && !modal.classList.contains('hidden')) {
+      syncShareMobileAlbumUi();
+    }
+  });
 }
 
 function canvasToPngBlob() {
@@ -3831,6 +4110,49 @@ async function downloadSharePosterPng() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
   showToast('已下载高清手机分享海报 PNG');
+}
+
+async function saveSharePosterToAlbum() {
+  toggleShareDownloadSheet(false);
+  const env = detectShareMobileEnv();
+  if (env.isInAppBrowser) {
+    openSharePosterFullscreen(true);
+    showToast('请长按高清海报选择「保存图片」或「存储到“照片”」');
+    return;
+  }
+  const title = (document.getElementById('shareTitleInput')?.value || '梵音陀罗尼').trim().replace(/[\\/:*?"<>|]+/g, '_');
+  const fileName = `${title}_梵音分享海报.png`;
+  const blob = lastSharePosterBlob || (await (async () => { await renderSharePoster(); return canvasToPngBlob(); })());
+  if (!blob) return;
+
+  if (env.isIOS) {
+    if (typeof File !== 'undefined' && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          // Pass ONLY `{ files }` on iOS so UIActivityViewController displays "Save Image / 存储图像"
+          await navigator.share({ files: [file] });
+          showToast('已调起系统相册保存，请轻点「存储图像」存入手机相册');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+    }
+    openSharePosterFullscreen(true);
+    showToast('已展开全屏原图：长按图片选择「存储到“照片”」即可存入相册');
+    return;
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  showToast(env.isAndroid ? '已将高清海报直接保存至手机相册' : '已保存高清海报原图至设备相册/图片目录');
 }
 
 async function sharePosterViaSystem() {
