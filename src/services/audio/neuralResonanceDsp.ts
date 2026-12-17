@@ -121,11 +121,199 @@ function sanitizeFinitePcm(input: Float32Array): Float32Array {
   return input;
 }
 
+const NASAL_SYLLABLE_RE = /[ṃṁmnṇñṅ]/i;
+
+// Cached 512-point radix-2 FFT twiddle tables & bit-reversal indices for exact FFT-based YIN
+const YIN_FFT_SIZE = 512;
+const YIN_FFT_BITREV = new Uint16Array(YIN_FFT_SIZE);
+const YIN_FFT_COS = new Float64Array(YIN_FFT_SIZE >> 1);
+const YIN_FFT_SIN = new Float64Array(YIN_FFT_SIZE >> 1);
+(() => {
+  const bits = 9; // log2(512)
+  for (let i = 0; i < YIN_FFT_SIZE; i++) {
+    let rev = 0;
+    let x = i;
+    for (let b = 0; b < bits; b++) {
+      rev = (rev << 1) | (x & 1);
+      x >>= 1;
+    }
+    YIN_FFT_BITREV[i] = rev;
+  }
+  const step = (-2 * Math.PI) / YIN_FFT_SIZE;
+  for (let k = 0; k < YIN_FFT_SIZE >> 1; k++) {
+    YIN_FFT_COS[k] = Math.cos(step * k);
+    YIN_FFT_SIN[k] = Math.sin(step * k);
+  }
+})();
+
+function fft512InPlace(re: Float64Array, im: Float64Array, inverse: boolean): void {
+  const N = YIN_FFT_SIZE;
+  for (let i = 0; i < N; i++) {
+    const j = YIN_FFT_BITREV[i];
+    if (j > i) {
+      const tr = re[i];
+      re[i] = re[j];
+      re[j] = tr;
+      const ti = im[i];
+      im[i] = im[j];
+      im[j] = ti;
+    }
+  }
+  for (let len = 2; len <= N; len <<= 1) {
+    const half = len >> 1;
+    const stride = N / len;
+    for (let start = 0; start < N; start += len) {
+      for (let k = 0; k < half; k++) {
+        const twIdx = k * stride;
+        const wr = YIN_FFT_COS[twIdx];
+        const wi = inverse ? -YIN_FFT_SIN[twIdx] : YIN_FFT_SIN[twIdx];
+        const uIdx = start + k;
+        const vIdx = uIdx + half;
+        const vr = re[vIdx];
+        const vi = im[vIdx];
+        const tr = wr * vr - wi * vi;
+        const ti = wr * vi + wi * vr;
+        re[vIdx] = re[uIdx] - tr;
+        im[vIdx] = im[uIdx] - ti;
+        re[uIdx] += tr;
+        im[uIdx] += ti;
+      }
+    }
+  }
+  if (inverse) {
+    const invN = 1 / N;
+    for (let i = 0; i < N; i++) {
+      re[i] *= invN;
+      im[i] *= invN;
+    }
+  }
+}
+
+/**
+ * Computes per-hop (5ms) energy, high-frequency diff energy, and zero-crossing counts in a single
+ * linear pass so 20ms sliding-window consonant/silence rejection executes in O(1) per frame.
+ */
+function computeHopVoicingStats(
+  dry: Float32Array,
+  hopSamples: number,
+  numFrames: number
+): {
+  hopEnergy: Float64Array;
+  hopHfDiff: Float64Array;
+  hopZc: Int32Array;
+  hopCount: Int32Array;
+} {
+  const n = dry.length;
+  const hopEnergy = new Float64Array(numFrames);
+  const hopHfDiff = new Float64Array(numFrames);
+  const hopZc = new Int32Array(numFrames);
+  const hopCount = new Int32Array(numFrames);
+
+  let prev = n > 0 ? dry[0] : 0;
+  for (let f = 0; f < numFrames; f++) {
+    const start = f * hopSamples;
+    const end = Math.min(n, start + hopSamples);
+    let e = 0;
+    let hf = 0;
+    let zc = 0;
+    for (let i = start; i < end; i++) {
+      const s = dry[i];
+      e += s * s;
+      const ds = s - prev;
+      hf += ds * ds;
+      if ((s >= 0 && prev < 0) || (s < 0 && prev >= 0)) {
+        zc++;
+      }
+      prev = s;
+    }
+    hopEnergy[f] = e;
+    hopHfDiff[f] = hf;
+    hopZc[f] = zc;
+    hopCount[f] = end - start;
+  }
+
+  return { hopEnergy, hopHfDiff, hopZc, hopCount };
+}
+
+/**
+ * Fast O(N) voicing-gate-only detector for `'hall'` mode (skips YIN pitch estimation completely
+ * since Hall mode preserves 100% original speaking pitch and only gates sub-harmonic warmth).
+ */
+function estimateVoicingMask48k(
+  dry: Float32Array,
+  sampleRate = 48000,
+  voice: 'male' | 'female' = 'male'
+): PitchTrack48k {
+  const hopSamples = Math.max(60, Math.round(0.005 * sampleRate));
+  const n = dry.length;
+  const numFrames = Math.max(1, Math.ceil(n / hopSamples));
+  const voiced = new Uint8Array(numFrames);
+  const f0Hz = new Float32Array(numFrames);
+  const defaultMedian = voice === 'female' ? 204.15 : COSMIC_SA_HZ;
+
+  if (n < Math.round(0.025 * sampleRate)) {
+    return { hopSamples, voiced, f0Hz, medianVoicedHz: defaultMedian };
+  }
+
+  const { hopEnergy, hopHfDiff, hopZc, hopCount } = computeHopVoicingStats(dry, hopSamples, numFrames);
+
+  // 20ms window centered at frame f spans hops [f - 2 .. f + 2] (with 1-hop radius = 15..25ms)
+  for (let f = 0; f < numFrames; f++) {
+    const hStart = Math.max(0, f - 2);
+    const hEnd = Math.min(numFrames - 1, f + 1);
+    let energy = 0;
+    let hfDiff = 0;
+    let zc = 0;
+    let wLen = 0;
+    for (let h = hStart; h <= hEnd; h++) {
+      energy += hopEnergy[h];
+      hfDiff += hopHfDiff[h];
+      zc += hopZc[h];
+      wLen += hopCount[h];
+    }
+    if (wLen < 64) continue;
+    const rms = Math.sqrt(energy / wLen);
+    const zcrPerSec = (zc * sampleRate) / wLen;
+    const hfRatio = hfDiff / Math.max(1e-12, energy);
+    if (rms >= 0.012 && zcrPerSec <= 2800 && hfRatio <= 0.36) {
+      voiced[f] = 1;
+    }
+  }
+
+  // Bridge single-frame dropouts
+  for (let f = 1; f < numFrames - 1; f++) {
+    if (!voiced[f] && voiced[f - 1] && voiced[f + 1]) {
+      voiced[f] = 1;
+    }
+  }
+
+  // Suppress ultra-short blips (< 4 frames = 20ms) and erode 1 frame at edges
+  let idx = 0;
+  while (idx < numFrames) {
+    if (!voiced[idx]) {
+      idx++;
+      continue;
+    }
+    let end = idx;
+    while (end + 1 < numFrames && voiced[end + 1]) end++;
+    const len = end - idx + 1;
+    if (len < 4) {
+      for (let k = idx; k <= end; k++) voiced[k] = 0;
+    } else if (len >= 6) {
+      voiced[idx] = 0;
+      voiced[end] = 0;
+    }
+    idx = end + 1;
+  }
+
+  return { hopSamples, voiced, f0Hz, medianVoicedHz: defaultMedian };
+}
+
 /**
  * Estimates frame-level voicing and fundamental frequency `f0` on 48,000 Hz speech
- * using 3x anti-aliased decimation (16,000 Hz) + YIN cumulative mean normalized difference,
- * with strict ZCR and high-frequency frication guards so Sanskrit consonants (`k/t/p/bh/ś/ṣ/s/ḥ`)
- * are never misclassified as voiced vowel nuclei.
+ * using 4x anti-aliased decimation (12,000 Hz) + exact 512-point FFT YIN cumulative mean
+ * normalized difference, with strict ZCR and high-frequency frication guards so Sanskrit
+ * consonants (`k/t/p/bh/ś/ṣ/s/ḥ`) are never misclassified as voiced vowel nuclei.
  */
 export function estimatePitchTrack48k(
   dryInput: Float32Array,
@@ -148,19 +336,37 @@ export function estimatePitchTrack48k(
     };
   }
 
-  // 3x boxcar-smoothed decimation to ~16kHz for fast, clean YIN pitch analysis
-  const dec = 3;
+  // 4x boxcar-smoothed decimation to 12,000 Hz so winDec (240) + tauMax (147) = 387 <= 512 FFT!
+  const dec = sampleRate >= 36000 ? 4 : Math.max(1, Math.round(sampleRate / 12000));
   const srDec = sampleRate / dec;
   const nDec = Math.floor(n / dec);
   const xDec = new Float32Array(nDec);
-  const invThree = 1 / 3;
-  for (let i = 0, j = 0; i < nDec; i++, j += 3) {
-    xDec[i] = (dry[j] + dry[j + 1] + dry[j + 2]) * invThree;
+  const cumSq = new Float64Array(nDec + 1);
+  const invDec = 1 / dec;
+
+  if (dec === 4) {
+    let accSq = 0;
+    for (let i = 0, j = 0; i < nDec; i++, j += 4) {
+      const v = (dry[j] + dry[j + 1] + dry[j + 2] + dry[j + 3]) * 0.25;
+      xDec[i] = v;
+      accSq += v * v;
+      cumSq[i + 1] = accSq;
+    }
+  } else {
+    let accSq = 0;
+    for (let i = 0, j = 0; i < nDec; i++, j += dec) {
+      let s = 0;
+      for (let k = 0; k < dec; k++) s += dry[j + k];
+      const v = s * invDec;
+      xDec[i] = v;
+      accSq += v * v;
+      cumSq[i + 1] = accSq;
+    }
   }
 
   const minF0 = voice === 'female' ? 145 : 82;
   const maxF0 = voice === 'female' ? 380 : 240;
-  const tauMin = Math.max(8, Math.floor(srDec / maxF0));
+  const tauMin = Math.max(6, Math.floor(srDec / maxF0));
   const tauMax = Math.min(Math.floor(nDec / 2) - 2, Math.ceil(srDec / minF0));
 
   if (tauMax <= tauMin + 2) {
@@ -182,31 +388,30 @@ export function estimatePitchTrack48k(
       medianVoicedHz: voice === 'female' ? 204.15 : COSMIC_SA_HZ,
     };
   }
-  const halfWin48 = Math.round(0.01 * sampleRate);
-  const diff = new Float64Array(tauMax + 1);
+
+  const { hopEnergy, hopHfDiff, hopZc, hopCount } = computeHopVoicingStats(dry, hopSamples, numFrames);
   const cmndf = new Float64Array(tauMax + 1);
+  const useFft = winDec + tauMax <= YIN_FFT_SIZE;
+  const fftRe = useFft ? new Float64Array(YIN_FFT_SIZE) : null;
+  const fftIm = useFft ? new Float64Array(YIN_FFT_SIZE) : null;
+  const prodRe = useFft ? new Float64Array(YIN_FFT_SIZE) : null;
+  const prodIm = useFft ? new Float64Array(YIN_FFT_SIZE) : null;
 
   for (let f = 0; f < numFrames; f++) {
-    const center48 = Math.min(n - 1, f * hopSamples + Math.floor(hopSamples / 2));
-    const wStart = Math.max(0, center48 - halfWin48);
-    const wEnd = Math.min(n, center48 + halfWin48);
-    const wLen = wEnd - wStart;
-    if (wLen < 64) continue;
-
+    // O(1) sliding 20ms voicing gate across 4 adjacent 5ms hops
+    const hStart = Math.max(0, f - 2);
+    const hEnd = Math.min(numFrames - 1, f + 1);
     let energy = 0;
     let hfDiffEnergy = 0;
     let zc = 0;
-    let prev = dry[wStart];
-    for (let i = wStart; i < wEnd; i++) {
-      const s = dry[i];
-      energy += s * s;
-      const ds = s - prev;
-      hfDiffEnergy += ds * ds;
-      if ((s >= 0 && prev < 0) || (s < 0 && prev >= 0)) {
-        zc++;
-      }
-      prev = s;
+    let wLen = 0;
+    for (let h = hStart; h <= hEnd; h++) {
+      energy += hopEnergy[h];
+      hfDiffEnergy += hopHfDiff[h];
+      zc += hopZc[h];
+      wLen += hopCount[h];
     }
+    if (wLen < 64) continue;
 
     const rms = Math.sqrt(energy / wLen);
     const zcrPerSec = (zc * sampleRate) / wLen;
@@ -217,20 +422,80 @@ export function estimatePitchTrack48k(
       continue;
     }
 
+    const center48 = Math.min(n - 1, f * hopSamples + (hopSamples >> 1));
     const centerDec = Math.floor(center48 / dec);
-    const sDec = Math.max(0, Math.min(nDec - winDec - tauMax - 1, centerDec - Math.floor(winDec / 2)));
+    const sDec = Math.max(
+      0,
+      Math.min(nDec - winDec - tauMax - 1, centerDec - (winDec >> 1))
+    );
 
     cmndf[0] = 1.0;
     let runningSum = 0;
-    for (let tau = 1; tau <= tauMax; tau++) {
-      let sumSq = 0;
+
+    if (useFft && fftRe && fftIm && prodRe && prodIm) {
+      // Exact FFT cross-correlation: pack a[j] = xDec[s+j] (0..winDec-1) in Re,
+      // b[j] = xDec[s+j] (0..winDec+tauMax-1) in Im -> ONE forward FFT + ONE inverse FFT!
+      const bLen = winDec + tauMax;
+      fftRe.fill(0);
+      fftIm.fill(0);
       for (let j = 0; j < winDec; j++) {
-        const d = xDec[sDec + j] - xDec[sDec + j + tau];
-        sumSq += d * d;
+        const v = xDec[sDec + j];
+        fftRe[j] = v;
+        fftIm[j] = v;
       }
-      diff[tau] = sumSq;
-      runningSum += sumSq;
-      cmndf[tau] = runningSum > 1e-12 ? (sumSq * tau) / runningSum : 1.0;
+      for (let j = winDec; j < bLen; j++) {
+        fftIm[j] = xDec[sDec + j];
+      }
+
+      fft512InPlace(fftRe, fftIm, false);
+
+      // Unpack Hermitian-symmetric A = FFT(Re), B = FFT(Im) and compute C = conj(A) * B
+      prodRe[0] = fftRe[0] * fftIm[0];
+      prodIm[0] = 0;
+      const halfN = YIN_FFT_SIZE >> 1;
+      prodRe[halfN] = fftRe[halfN] * fftIm[halfN];
+      prodIm[halfN] = 0;
+
+      for (let k = 1; k < halfN; k++) {
+        const nk = YIN_FFT_SIZE - k;
+        const zr = fftRe[k];
+        const zi = fftIm[k];
+        const znr = fftRe[nk];
+        const zni = fftIm[nk];
+
+        const ar = 0.5 * (zr + znr);
+        const ai = 0.5 * (zi - zni);
+        const br = 0.5 * (zi + zni);
+        const bi = 0.5 * (znr - zr);
+
+        // conj(A) * B = (ar - i*ai)(br + i*bi)
+        const cr = ar * br + ai * bi;
+        const ci = ar * bi - ai * br;
+        prodRe[k] = cr;
+        prodIm[k] = ci;
+        prodRe[nk] = cr;
+        prodIm[nk] = -ci;
+      }
+
+      fft512InPlace(prodRe, prodIm, true);
+
+      const e0 = cumSq[sDec + winDec] - cumSq[sDec];
+      for (let tau = 1; tau <= tauMax; tau++) {
+        const eTau = cumSq[sDec + tau + winDec] - cumSq[sDec + tau];
+        const sumSq = Math.max(0, e0 + eTau - 2 * prodRe[tau]);
+        runningSum += sumSq;
+        cmndf[tau] = runningSum > 1e-12 ? (sumSq * tau) / runningSum : 1.0;
+      }
+    } else {
+      for (let tau = 1; tau <= tauMax; tau++) {
+        let sumSq = 0;
+        for (let j = 0; j < winDec; j++) {
+          const d = xDec[sDec + j] - xDec[sDec + j + tau];
+          sumSq += d * d;
+        }
+        runningSum += sumSq;
+        cmndf[tau] = runningSum > 1e-12 ? (sumSq * tau) / runningSum : 1.0;
+      }
     }
 
     let bestTau = -1;
@@ -361,28 +626,51 @@ function resolveVedicTonicHz(voice: 'male' | 'female', medianVoicedHz: number): 
   return medianVoicedHz >= 240 ? COSMIC_SA_HZ * 2.0 : COSMIC_SA_HZ * 1.5;
 }
 
+function findSyllableIndexAtSec(
+  sec: number,
+  timings: ResonanceSyllableSpan[],
+  cursorHint: number
+): number {
+  const len = timings.length;
+  if (len === 0) return -1;
+
+  // Fast O(1) path for monotonically advancing synthesis positions
+  let idx = cursorHint < 0 ? 0 : cursorHint >= len ? len - 1 : cursorHint;
+  if (sec >= timings[idx].startSec) {
+    while (idx + 1 < len && sec >= timings[idx + 1].startSec) {
+      idx++;
+    }
+    return idx;
+  }
+
+  // Fallback binary search if sec moved backwards
+  let lo = 0;
+  let hi = idx;
+  let best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (timings[mid].startSec <= sec) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
 function computeSvaraContourHz(
   sec: number,
   tonicHz: number,
-  timings?: ResonanceSyllableSpan[]
+  timings?: ResonanceSyllableSpan[],
+  sylIdxOverride?: number
 ): number {
   if (!timings || timings.length === 0) {
     return tonicHz;
   }
 
-  // Binary search or linear scan over verse syllables (typically 4..32 syllables)
-  let sylIdx = -1;
-  for (let i = 0; i < timings.length; i++) {
-    const t = timings[i];
-    if (sec >= t.startSec && sec <= t.endSec) {
-      sylIdx = i;
-      break;
-    }
-    if (sec > t.endSec) {
-      sylIdx = i;
-    }
-  }
-
+  const sylIdx =
+    sylIdxOverride !== undefined ? sylIdxOverride : findSyllableIndexAtSec(sec, timings, 0);
   if (sylIdx < 0) {
     return tonicHz;
   }
@@ -440,9 +728,11 @@ export function applyVoicedTdPsola48k(
   const tonicHz = resolveVedicTonicHz(voice, track.medianVoicedHz);
   const { hopSamples, voiced, f0Hz } = track;
   const numFrames = voiced.length;
+  const invSr = 1 / sampleRate;
+  const invHop = 1 / hopSamples;
 
   const sampleF0At = (sampleIdx: number): number => {
-    const exactF = Math.max(0, Math.min(numFrames - 1, sampleIdx / hopSamples));
+    const exactF = Math.max(0, Math.min(numFrames - 1, sampleIdx * invHop));
     const f0 = Math.floor(exactF);
     const f1 = Math.min(numFrames - 1, f0 + 1);
     const frac = exactF - f0;
@@ -451,6 +741,7 @@ export function applyVoicedTdPsola48k(
     return hz0 + (hz1 - hz0) * frac;
   };
 
+  let sylCursorHint = 0;
   let fIdx = 0;
   while (fIdx < numFrames) {
     if (!voiced[fIdx]) {
@@ -511,10 +802,11 @@ export function applyVoicedTdPsola48k(
         if (searchL >= iEnd || searchR <= searchL) break;
 
         const expected = curMark + localPeriod;
+        const invLocalP = 0.18 / localPeriod;
         let nextMark = expected;
         let bestScore = -Infinity;
         for (let i = searchL; i <= searchR; i++) {
-          const distPenalty = 1 - 0.18 * (Math.abs(i - expected) / localPeriod);
+          const distPenalty = 1 - Math.abs(i - expected) * invLocalP;
           const score = polarity * dry[i] * distPenalty;
           if (score > bestScore) {
             bestScore = score;
@@ -556,7 +848,14 @@ export function applyVoicedTdPsola48k(
           const safeAnaP = Math.max(minPeriodSamps, Math.min(maxPeriodSamps, anaPeriod));
 
           const srcHz = sampleRate / safeAnaP;
-          const svaraHz = computeSvaraContourHz(synPos / sampleRate, tonicHz, timings);
+          const synSec = synPos * invSr;
+          let svaraHz: number;
+          if (timings && timings.length > 0) {
+            sylCursorHint = findSyllableIndexAtSec(synSec, timings, sylCursorHint);
+            svaraHz = computeSvaraContourHz(synSec, tonicHz, timings, sylCursorHint);
+          } else {
+            svaraHz = tonicHz;
+          }
           // 90% musical lock in log-pitch space with gentle clamp [0.74x .. 1.34x]
           // so extreme micro-intonation never causes unnatural timbre stretching
           const blendedHz = Math.exp(0.1 * Math.log(srcHz) + 0.9 * Math.log(svaraHz));
@@ -568,11 +867,25 @@ export function applyVoicedTdPsola48k(
           const dMin = Math.max(-halfW, islandLeft - centerSyn, -mk);
           const dMax = Math.min(halfW, islandRight - centerSyn, n - 1 - mk);
 
+          // Fast Hann window recurrence: eliminates ~700 Math.cos calls per glottal epoch!
+          const stepTheta = Math.PI / halfW;
+          const cStep = Math.cos(stepTheta);
+          const sStep = Math.sin(stepTheta);
+          const startTheta = stepTheta * dMin;
+          let cCur = Math.cos(startTheta);
+          let sCur = Math.sin(startTheta);
+          let dstIdx = centerSyn + dMin - islandLeft;
+          let srcIdx = mk + dMin;
+
           for (let d = dMin; d <= dMax; d++) {
-            const w = 0.5 * (1 + Math.cos((Math.PI * d) / halfW));
-            const dstIdx = centerSyn + d - islandLeft;
-            psolaSum[dstIdx] += dry[mk + d] * w;
+            const w = 0.5 * (1 + cCur);
+            psolaSum[dstIdx] += dry[srcIdx] * w;
             psolaWeight[dstIdx] += w;
+            const nextC = cCur * cStep - sCur * sStep;
+            sCur = sCur * cStep + cCur * sStep;
+            cCur = nextC;
+            dstIdx++;
+            srcIdx++;
           }
 
           synPos += synPeriod;
@@ -623,11 +936,16 @@ export function renderNeuralResonanceStereoPcm(
   const tailSec = Math.max(0, options.tailSec ?? 0.22);
 
   // Step 1: Optional Layer 2 (Voiced/Unvoiced TD-PSOLA Svara Pitch Lock for 'vedic-chant')
-  const pitchTrack = estimatePitchTrack48k(dryMonoPcm, sampleRate, voice);
+  // In 'hall' mode, skip expensive YIN pitch tracking and use O(N) voicing gate only!
+  const isVedic = variant === 'vedic-chant';
+  const pitchTrack = isVedic
+    ? estimatePitchTrack48k(dryMonoPcm, sampleRate, voice)
+    : estimateVoicingMask48k(dryMonoPcm, sampleRate, voice);
+
   let vocalBase: Float32Array;
   let tonicHz: number;
 
-  if (variant === 'vedic-chant') {
+  if (isVedic) {
     const locked = applyVoicedTdPsola48k(
       dryMonoPcm,
       sampleRate,
@@ -649,20 +967,45 @@ export function renderNeuralResonanceStereoPcm(
   const left = new Float32Array(totalSamples);
   const right = new Float32Array(totalSamples);
 
-  // Build per-syllable nasal/guru warmth lookup via linear cursor
+  // Precompute per-syllable nasal/guru boost table ONCE outside the 48kHz sample loop
+  // (eliminates 48,000 regex tests per second!)
   const sylSpans = timings || [];
+  const sylCount = sylSpans.length;
+  const sylStarts = new Float64Array(sylCount);
+  const sylEnds = new Float64Array(sylCount);
+  const sylBoosts = new Float32Array(sylCount);
+  for (let i = 0; i < sylCount; i++) {
+    const sp = sylSpans[i];
+    sylStarts[i] = sp.startSec;
+    sylEnds[i] = sp.endSec;
+    sylBoosts[i] = NASAL_SYLLABLE_RE.test(sp.syl.iast)
+      ? 1.32
+      : sp.syl.weight === 'guru'
+        ? 1.16
+        : 1.0;
+  }
   let sylCursor = 0;
 
   // Step 2: Configure Layer 1a — 5-String Constant-Peak Sympathetic Resonator Bank (136.1 Hz Series)
-  const isVedic = variant === 'vedic-chant';
+  // Unrolled into local scalars to eliminate per-sample object/array indirection
   const symGainScale = isVedic ? 0.095 : 0.075;
-  const resonators: BiquadBandpassState[] = [
-    createConstantPeakBandpass(COSMIC_SA_HZ, 26, sampleRate, symGainScale * 1.0, -0.18),          // 136.10 Hz Sa
-    createConstantPeakBandpass(COSMIC_SA_HZ * 1.5, 28, sampleRate, symGainScale * 0.78, 0.24),    // 204.15 Hz Pa
-    createConstantPeakBandpass(COSMIC_SA_HZ * 2.0, 30, sampleRate, symGainScale * 0.68, -0.32),   // 272.20 Hz Sa'
-    createConstantPeakBandpass(COSMIC_SA_HZ * 2.5, 32, sampleRate, symGainScale * 0.36, 0.38),    // 340.25 Hz Ga' (Jivari)
-    createConstantPeakBandpass(COSMIC_SA_HZ * 3.0, 34, sampleRate, symGainScale * 0.42, -0.12),   // 408.30 Hz Pa'
-  ];
+  const r0 = createConstantPeakBandpass(COSMIC_SA_HZ, 26, sampleRate, symGainScale * 1.0, -0.18);
+  const r1 = createConstantPeakBandpass(COSMIC_SA_HZ * 1.5, 28, sampleRate, symGainScale * 0.78, 0.24);
+  const r2 = createConstantPeakBandpass(COSMIC_SA_HZ * 2.0, 30, sampleRate, symGainScale * 0.68, -0.32);
+  const r3 = createConstantPeakBandpass(COSMIC_SA_HZ * 2.5, 32, sampleRate, symGainScale * 0.36, 0.38);
+  const r4 = createConstantPeakBandpass(COSMIC_SA_HZ * 3.0, 34, sampleRate, symGainScale * 0.42, -0.12);
+
+  const r0b0 = r0.b0, r0b2 = r0.b2, r0a1 = r0.a1, r0a2 = r0.a2, r0gL = r0.gain * r0.panL, r0gR = r0.gain * r0.panR;
+  const r1b0 = r1.b0, r1b2 = r1.b2, r1a1 = r1.a1, r1a2 = r1.a2, r1gL = r1.gain * r1.panL, r1gR = r1.gain * r1.panR;
+  const r2b0 = r2.b0, r2b2 = r2.b2, r2a1 = r2.a1, r2a2 = r2.a2, r2gL = r2.gain * r2.panL, r2gR = r2.gain * r2.panR;
+  const r3b0 = r3.b0, r3b2 = r3.b2, r3a1 = r3.a1, r3a2 = r3.a2, r3gL = r3.gain * r3.panL, r3gR = r3.gain * r3.panR;
+  const r4b0 = r4.b0, r4b2 = r4.b2, r4a1 = r4.a1, r4a2 = r4.a2, r4gL = r4.gain * r4.panL, r4gR = r4.gain * r4.panR;
+
+  let r0x1 = 0, r0x2 = 0, r0y1 = 0, r0y2 = 0;
+  let r1x1 = 0, r1x2 = 0, r1y1 = 0, r1y2 = 0;
+  let r2x1 = 0, r2x2 = 0, r2y1 = 0, r2y2 = 0;
+  let r3x1 = 0, r3x2 = 0, r3y1 = 0, r3y2 = 0;
+  let r4x1 = 0, r4x2 = 0, r4y1 = 0, r4y2 = 0;
 
   // Step 3: Configure Layer 1b — Stereo Stone-Sanctum 4×4 Hadamard FDN Reverb with 18ms Haas Pre-Delay
   const preDelaySamples = Math.max(1, Math.round(0.018 * sampleRate));
@@ -671,16 +1014,14 @@ export function renderNeuralResonanceStereoPcm(
 
   // Mutually coprime FDN delay lines (~31ms, ~39ms, ~48ms, ~59ms @ 48kHz)
   const scaleSr = sampleRate / 48000;
-  const fdnLengths = [
-    Math.max(64, Math.round(1493 * scaleSr)),
-    Math.max(64, Math.round(1877 * scaleSr)),
-    Math.max(64, Math.round(2311 * scaleSr)),
-    Math.max(64, Math.round(2837 * scaleSr)),
-  ];
-  const d0 = new Float32Array(fdnLengths[0]);
-  const d1 = new Float32Array(fdnLengths[1]);
-  const d2 = new Float32Array(fdnLengths[2]);
-  const d3 = new Float32Array(fdnLengths[3]);
+  const fdnLen0 = Math.max(64, Math.round(1493 * scaleSr));
+  const fdnLen1 = Math.max(64, Math.round(1877 * scaleSr));
+  const fdnLen2 = Math.max(64, Math.round(2311 * scaleSr));
+  const fdnLen3 = Math.max(64, Math.round(2837 * scaleSr));
+  const d0 = new Float32Array(fdnLen0);
+  const d1 = new Float32Array(fdnLen1);
+  const d2 = new Float32Array(fdnLen2);
+  const d3 = new Float32Array(fdnLen3);
   let p0 = 0;
   let p1 = 0;
   let p2 = 0;
@@ -690,8 +1031,9 @@ export function renderNeuralResonanceStereoPcm(
   let lp2 = 0;
   let lp3 = 0;
 
-  const fdnFeedback = isVedic ? 0.81 : 0.78;
+  const fdnFeedbackHalf = 0.5 * (isVedic ? 0.81 : 0.78);
   const fdnDamp = 0.36; // Warm carved-stone HF absorption (> 3.2 kHz)
+  const fdnOneMinusDamp = 1 - fdnDamp;
   let revHpPrevX = 0;
   let revHpPrevY = 0;
   const revHpR = Math.exp((-2 * Math.PI * 115) / sampleRate);
@@ -707,93 +1049,173 @@ export function renderNeuralResonanceStereoPcm(
   const dryGain = isVedic ? 0.87 : 0.89;
   const wetGain = isVedic ? 0.23 : 0.20;
 
-  const subFreq1 = voice === 'female' ? COSMIC_SA_HZ : COSMIC_SA_HZ * 0.5; // 136.1 Hz or 68.05 Hz
-  const subFreq2 = voice === 'female' ? COSMIC_SA_HZ * 1.5 : COSMIC_SA_HZ; // 204.15 Hz or 136.1 Hz
+  const subFreq1 = voice === 'female' ? COSMIC_SA_HZ : COSMIC_SA_HZ * 0.5;
+  const subFreq2 = voice === 'female' ? COSMIC_SA_HZ * 1.5 : COSMIC_SA_HZ;
 
-  const totalDurSec = totalSamples / sampleRate;
+  const invSr = 1 / sampleRate;
+  const totalDurSec = totalSamples * invSr;
   const fadeInSec = 0.025;
   const fadeOutSec = Math.min(0.18, Math.max(0.035, tailSec > 0 ? tailSec * 0.75 : 0.035));
+  const invFadeInSec = 1 / fadeInSec;
+  const invFadeOutSec = 1 / fadeOutSec;
+
+  const voicedArr = pitchTrack.voiced;
+  const maxVoicedIdx = voicedArr.length - 1;
   const hopSamples = pitchTrack.hopSamples;
+  let frameIdx = 0;
+  let hopCounter = 0;
+
+  // Unit-circle phasor recurrence oscillators (replaces ~400,000 Math.sin calls/sec!)
+  const twoPiInvSr = 2 * Math.PI * invSr;
+
+  const wSub1 = twoPiInvSr * subFreq1;
+  const cSub1 = Math.cos(wSub1), sSub1 = Math.sin(wSub1);
+  let sub1Re = 1.0, sub1Im = 0.0;
+
+  const wSub2 = twoPiInvSr * subFreq2;
+  const cSub2 = Math.cos(wSub2), sSub2 = Math.sin(wSub2);
+  let sub2Re = 1.0, sub2Im = 0.0;
+
+  const wBreath = twoPiInvSr * 0.22;
+  const cBreath = Math.cos(wBreath), sBreath = Math.sin(wBreath);
+  let brRe = 1.0, brIm = 0.0;
+
+  const wSa = twoPiInvSr * COSMIC_SA_HZ;
+  const cSa = Math.cos(wSa), sSa = Math.sin(wSa);
+  let saRe = 1.0, saIm = 0.0;
+
+  const wPa = twoPiInvSr * (COSMIC_SA_HZ * 1.5);
+  const cPa = Math.cos(wPa), sPa = Math.sin(wPa);
+  let paRe = Math.cos(0.4), paIm = Math.sin(0.4);
+
+  const wSa2 = twoPiInvSr * (COSMIC_SA_HZ * 2.0);
+  const cSa2 = Math.cos(wSa2), sSa2 = Math.sin(wSa2);
+  let sa2Re = Math.cos(1.1), sa2Im = Math.sin(1.1);
+
+  const bellEndSample = includeOpeningBell ? Math.min(totalSamples, Math.ceil(1.35 * sampleRate)) : 0;
+  const bellDecayStep = Math.exp(-4.2 * invSr);
+  let bellDecayCur = 1.0;
+  const wBell1 = twoPiInvSr * (COSMIC_SA_HZ * 4);
+  const cBell1 = Math.cos(wBell1), sBell1 = Math.sin(wBell1);
+  let b1Re = 1.0, b1Im = 0.0;
+  const wBell2 = twoPiInvSr * (COSMIC_SA_HZ * 8);
+  const cBell2 = Math.cos(wBell2), sBell2 = Math.sin(wBell2);
+  let b2Re = 1.0, b2Im = 0.0;
+  const wBell3 = twoPiInvSr * (COSMIC_SA_HZ * 12);
+  const cBell3 = Math.cos(wBell3), sBell3 = Math.sin(wBell3);
+  let b3Re = 1.0, b3Im = 0.0;
+
+  const invBellAttackSec = 1 / 0.008;
 
   for (let n = 0; n < totalSamples; n++) {
-    const t = n / sampleRate;
-    const rawX = n < dryLen ? vocalBase[n] : 0;
-    const x = Number.isFinite(rawX) ? rawX : 0;
+    const t = n * invSr;
+    const x = n < dryLen ? vocalBase[n] : 0;
 
-    // Advance active syllable pointer for Guru/Nasal warmth weighting
-    while (sylCursor + 1 < sylSpans.length && t > sylSpans[sylCursor].endSec) {
-      sylCursor++;
-    }
+    // Advance active syllable pointer for Guru/Nasal warmth weighting (zero regexes!)
     let resonanceBoost = 1.0;
-    if (sylSpans.length > 0) {
-      const sp = sylSpans[sylCursor];
-      if (t >= sp.startSec && t <= sp.endSec) {
-        const hasNasal = /[ṃṁmnṇñṅ]/i.test(sp.syl.iast);
-        if (hasNasal) {
-          resonanceBoost = 1.32;
-        } else if (sp.syl.weight === 'guru') {
-          resonanceBoost = 1.16;
-        }
+    if (sylCount > 0) {
+      while (sylCursor + 1 < sylCount && t > sylEnds[sylCursor]) {
+        sylCursor++;
+      }
+      if (t >= sylStarts[sylCursor] && t <= sylEnds[sylCursor]) {
+        resonanceBoost = sylBoosts[sylCursor];
       }
     }
 
-    // Check smooth voicing gate so sub-harmonics never trigger on unvoiced consonants
-    const frameIdx = Math.min(pitchTrack.voiced.length - 1, Math.floor(n / hopSamples));
-    const isVoicedSample = n < dryLen && pitchTrack.voiced[frameIdx] === 1 ? 1.0 : 0.0;
+    // Smooth voicing gate so sub-harmonics never trigger on unvoiced consonants
+    const isVoicedSample = n < dryLen && voicedArr[frameIdx] === 1 ? 1.0 : 0.0;
+    if (++hopCounter >= hopSamples) {
+      hopCounter = 0;
+      if (frameIdx < maxVoicedIdx) frameIdx++;
+    }
 
     lowVocalLp += lowLpAlpha * (x - lowVocalLp);
-    const targetEnv = Math.abs(lowVocalLp) * isVoicedSample;
+    const targetEnv = (lowVocalLp < 0 ? -lowVocalLp : lowVocalLp) * isVoicedSample;
     vocalEnv += (targetEnv > vocalEnv ? envAttack : envRelease) * (targetEnv - vocalEnv);
 
     // Layer 3: Sub-Harmonic Chest Resonance (phase-continuous 68.05 Hz / 136.1 Hz warmth)
     const chestWarmth =
-      vocalEnv *
-      subChestGainBase *
-      resonanceBoost *
-      (0.62 * Math.sin(2 * Math.PI * subFreq1 * t) +
-        0.38 * Math.sin(2 * Math.PI * subFreq2 * t));
+      vocalEnv * subChestGainBase * resonanceBoost * (0.62 * sub1Im + 0.38 * sub2Im);
 
-    // Layer 1a: Sympathetic String Resonator Bank excited directly by the voice
-    let symL = 0;
-    let symR = 0;
+    // Layer 1a: Unrolled 5-String Sympathetic Resonator Bank excited directly by the voice
     const symInput = x + chestWarmth * 0.35;
-    for (let rIdx = 0; rIdx < resonators.length; rIdx++) {
-      const r = resonators[rIdx];
-      const y = r.b0 * symInput + r.b2 * r.x2 - r.a1 * r.y1 - r.a2 * r.y2;
-      r.x2 = r.x1;
-      r.x1 = symInput;
-      r.y2 = r.y1;
-      r.y1 = y;
-      const scaled = y * r.gain * resonanceBoost;
-      symL += scaled * r.panL;
-      symR += scaled * r.panR;
-    }
+
+    const y0 = r0b0 * symInput + r0b2 * r0x2 - r0a1 * r0y1 - r0a2 * r0y2;
+    r0x2 = r0x1; r0x1 = symInput; r0y2 = r0y1; r0y1 = y0;
+
+    const y1 = r1b0 * symInput + r1b2 * r1x2 - r1a1 * r1y1 - r1a2 * r1y2;
+    r1x2 = r1x1; r1x1 = symInput; r1y2 = r1y1; r1y1 = y1;
+
+    const y2 = r2b0 * symInput + r2b2 * r2x2 - r2a1 * r2y1 - r2a2 * r2y2;
+    r2x2 = r2x1; r2x1 = symInput; r2y2 = r2y1; r2y1 = y2;
+
+    const y3 = r3b0 * symInput + r3b2 * r3x2 - r3a1 * r3y1 - r3a2 * r3y2;
+    r3x2 = r3x1; r3x1 = symInput; r3y2 = r3y1; r3y1 = y3;
+
+    const y4 = r4b0 * symInput + r4b2 * r4x2 - r4a1 * r4y1 - r4a2 * r4y2;
+    r4x2 = r4x1; r4x1 = symInput; r4y2 = r4y1; r4y1 = y4;
+
+    const symL = (y0 * r0gL + y1 * r1gL + y2 * r2gL + y3 * r3gL + y4 * r4gL) * resonanceBoost;
+    const symR = (y0 * r0gR + y1 * r1gR + y2 * r2gR + y3 * r3gR + y4 * r4gR) * resonanceBoost;
 
     // Subtle breathing Tanpura silk + optional gentle opening bronze bowl harmonic (544.4 Hz = 4 * Sa)
-    const bedFadeIn = Math.min(1, t / fadeInSec);
-    const bedFadeOut = Math.min(1, Math.max(0, (totalDurSec - t) / fadeOutSec));
+    const bedFadeIn = t < fadeInSec ? t * invFadeInSec : 1.0;
+    const remSec = totalDurSec - t;
+    const bedFadeOut = remSec < fadeOutSec ? (remSec > 0 ? remSec * invFadeOutSec : 0.0) : 1.0;
     const bedEnv = bedFadeIn * bedFadeOut;
 
-    const slowBreath = 0.88 + 0.12 * Math.sin(2 * Math.PI * 0.22 * t);
+    const slowBreath = 0.88 + 0.12 * brIm;
     const tanpuraSilk =
-      bedEnv *
-      droneSilkGain *
-      slowBreath *
-      (0.56 * Math.sin(2 * Math.PI * COSMIC_SA_HZ * t) +
-        0.28 * Math.sin(2 * Math.PI * (COSMIC_SA_HZ * 1.5) * t + 0.4) +
-        0.16 * Math.sin(2 * Math.PI * (COSMIC_SA_HZ * 2.0) * t + 1.1));
+      bedEnv * droneSilkGain * slowBreath * (0.56 * saIm + 0.28 * paIm + 0.16 * sa2Im);
 
     let bellSample = 0;
-    if (includeOpeningBell && t < 1.35) {
-      const bellAttack = Math.min(1, t / 0.008);
-      const bellDecay = Math.exp(-t * 4.2);
-      bellSample =
-        bellAttack *
-        bellDecay *
-        0.036 *
-        (Math.sin(2 * Math.PI * (COSMIC_SA_HZ * 4) * t) +
-          0.35 * Math.sin(2 * Math.PI * (COSMIC_SA_HZ * 8) * t) +
-          0.15 * Math.sin(2 * Math.PI * (COSMIC_SA_HZ * 12) * t));
+    if (n < bellEndSample) {
+      const bellAttack = t < 0.008 ? t * invBellAttackSec : 1.0;
+      bellSample = bellAttack * bellDecayCur * 0.036 * (b1Im + 0.35 * b2Im + 0.15 * b3Im);
+      bellDecayCur *= bellDecayStep;
+      const nb1Re = b1Re * cBell1 - b1Im * sBell1;
+      b1Im = b1Re * sBell1 + b1Im * cBell1;
+      b1Re = nb1Re;
+      const nb2Re = b2Re * cBell2 - b2Im * sBell2;
+      b2Im = b2Re * sBell2 + b2Im * cBell2;
+      b2Re = nb2Re;
+      const nb3Re = b3Re * cBell3 - b3Im * sBell3;
+      b3Im = b3Re * sBell3 + b3Im * cBell3;
+      b3Re = nb3Re;
+    }
+
+    // Advance phasor oscillators (re-normalize every 4096 samples to keep unit magnitude)
+    let tmpRe = sub1Re * cSub1 - sub1Im * sSub1;
+    sub1Im = sub1Re * sSub1 + sub1Im * cSub1;
+    sub1Re = tmpRe;
+
+    tmpRe = sub2Re * cSub2 - sub2Im * sSub2;
+    sub2Im = sub2Re * sSub2 + sub2Im * cSub2;
+    sub2Re = tmpRe;
+
+    tmpRe = brRe * cBreath - brIm * sBreath;
+    brIm = brRe * sBreath + brIm * cBreath;
+    brRe = tmpRe;
+
+    tmpRe = saRe * cSa - saIm * sSa;
+    saIm = saRe * sSa + saIm * cSa;
+    saRe = tmpRe;
+
+    tmpRe = paRe * cPa - paIm * sPa;
+    paIm = paRe * sPa + paIm * cPa;
+    paRe = tmpRe;
+
+    tmpRe = sa2Re * cSa2 - sa2Im * sSa2;
+    sa2Im = sa2Re * sSa2 + sa2Im * cSa2;
+    sa2Re = tmpRe;
+
+    if ((n & 4095) === 4095) {
+      let invM = 1 / Math.hypot(sub1Re, sub1Im); sub1Re *= invM; sub1Im *= invM;
+      invM = 1 / Math.hypot(sub2Re, sub2Im); sub2Re *= invM; sub2Im *= invM;
+      invM = 1 / Math.hypot(brRe, brIm); brRe *= invM; brIm *= invM;
+      invM = 1 / Math.hypot(saRe, saIm); saRe *= invM; saIm *= invM;
+      invM = 1 / Math.hypot(paRe, paIm); paRe *= invM; paIm *= invM;
+      invM = 1 / Math.hypot(sa2Re, sa2Im); sa2Re *= invM; sa2Im *= invM;
     }
 
     // Layer 1b: 115 Hz High-Pass -> 18ms Haas Pre-Delay -> 4×4 Hadamard Stereo Sanctum FDN
@@ -804,8 +1226,7 @@ export function renderNeuralResonanceStereoPcm(
 
     const preDelayed = preDelayBuf[preIdx];
     preDelayBuf[preIdx] = revHp;
-    preIdx++;
-    if (preIdx >= preDelaySamples) preIdx = 0;
+    if (++preIdx >= preDelaySamples) preIdx = 0;
 
     const o0 = d0[p0];
     const o1 = d1[p1];
@@ -813,10 +1234,10 @@ export function renderNeuralResonanceStereoPcm(
     const o3 = d3[p3];
 
     // 1-pole warm stone damping inside feedback loop
-    lp0 = o0 * (1 - fdnDamp) + lp0 * fdnDamp;
-    lp1 = o1 * (1 - fdnDamp) + lp1 * fdnDamp;
-    lp2 = o2 * (1 - fdnDamp) + lp2 * fdnDamp;
-    lp3 = o3 * (1 - fdnDamp) + lp3 * fdnDamp;
+    lp0 = o0 * fdnOneMinusDamp + lp0 * fdnDamp;
+    lp1 = o1 * fdnOneMinusDamp + lp1 * fdnDamp;
+    lp2 = o2 * fdnOneMinusDamp + lp2 * fdnDamp;
+    lp3 = o3 * fdnOneMinusDamp + lp3 * fdnDamp;
 
     // Orthogonal 4×4 Hadamard mixing matrix (0.5 * H_4)
     const s01 = lp0 + lp1;
@@ -824,27 +1245,19 @@ export function renderNeuralResonanceStereoPcm(
     const s23 = lp2 + lp3;
     const d23 = lp2 - lp3;
 
-    const h0 = 0.5 * (s01 + s23) * fdnFeedback + preDelayed;
-    const h1 = 0.5 * (d01 + d23) * fdnFeedback + preDelayed * 0.85;
-    const h2 = 0.5 * (s01 - s23) * fdnFeedback - preDelayed * 0.75;
-    const h3 = 0.5 * (d01 - d23) * fdnFeedback + preDelayed * 0.65;
+    d0[p0] = (s01 + s23) * fdnFeedbackHalf + preDelayed;
+    d1[p1] = (d01 + d23) * fdnFeedbackHalf + preDelayed * 0.85;
+    d2[p2] = (s01 - s23) * fdnFeedbackHalf - preDelayed * 0.75;
+    d3[p3] = (d01 - d23) * fdnFeedbackHalf + preDelayed * 0.65;
 
-    d0[p0] = h0;
-    d1[p1] = h1;
-    d2[p2] = h2;
-    d3[p3] = h3;
+    if (++p0 >= fdnLen0) p0 = 0;
+    if (++p1 >= fdnLen1) p1 = 0;
+    if (++p2 >= fdnLen2) p2 = 0;
+    if (++p3 >= fdnLen3) p3 = 0;
 
-    p0++;
-    if (p0 >= fdnLengths[0]) p0 = 0;
-    p1++;
-    if (p1 >= fdnLengths[1]) p1 = 0;
-    p2++;
-    if (p2 >= fdnLengths[2]) p2 = 0;
-    p3++;
-    if (p3 >= fdnLengths[3]) p3 = 0;
-
-    const wetL = (o0 + o2 * 0.82 - o1 * 0.35) * wetGain * bedFadeOut;
-    const wetR = (o1 + o3 * 0.82 + o2 * 0.35) * wetGain * bedFadeOut;
+    const wetScale = wetGain * bedFadeOut;
+    const wetL = (o0 + o2 * 0.82 - o1 * 0.35) * wetScale;
+    const wetR = (o1 + o3 * 0.82 + o2 * 0.35) * wetScale;
 
     const mixL =
       x * dryGain +
@@ -869,7 +1282,7 @@ export function renderNeuralResonanceStereoPcm(
   return {
     left,
     right,
-    durationSec: totalSamples / sampleRate,
+    durationSec: totalSamples * invSr,
     tonicHz,
   };
 }

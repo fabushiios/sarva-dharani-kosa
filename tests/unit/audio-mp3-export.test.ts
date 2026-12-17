@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
   buildDharaniAudioFileName,
+  createStreamingMp3Encoder,
   encodePcmToMp3Bytes,
   encodePcmToWavBytes,
   sanitizeDharaniFileBaseName,
@@ -304,6 +305,208 @@ describe('Dharani MP3 / WAV Audio Export, Exact Dharani Naming & Dual UI Entry P
 
       // Exact Dharani filename surfaced in button titles
       expect(html).toContain(expectedMp3Name);
+    });
+  });
+
+  describe('5. High-Speed Parallel ONNX Export Pool, Dedup, Streaming WASM MP3 & Persistent Cache', () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origDocument = (globalThis as Record<string, unknown>).document;
+    const origWorker = (globalThis as Record<string, unknown>).Worker;
+    const origCaches = (globalThis as Record<string, unknown>).caches;
+    const origNavigator = globalThis.navigator;
+
+    beforeEach(() => {
+      sanskritAudioEngine.stop();
+      (sanskritAudioEngine as unknown as { neuralVerseCache: Map<string, unknown> }).neuralVerseCache.clear();
+      (sanskritAudioEngine as unknown as { exportedPcmCache: Map<string, unknown> }).exportedPcmCache.clear();
+      (sanskritAudioEngine as unknown as { neuralInflightRequests: Map<string, unknown> }).neuralInflightRequests.clear();
+    });
+
+    afterEach(() => {
+      sanskritAudioEngine.stop();
+      vi.restoreAllMocks();
+      (globalThis as Record<string, unknown>).window = origWindow;
+      (globalThis as Record<string, unknown>).document = origDocument;
+      (globalThis as Record<string, unknown>).Worker = origWorker;
+      (globalThis as Record<string, unknown>).caches = origCaches;
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: origNavigator,
+      });
+    });
+
+    it('scales getBrowserOnnxExportPoolCapacity up to 8 workers on high-core desktops without altering playback pool capacity', () => {
+      (globalThis as Record<string, unknown>).window = { location: { hostname: 'sarvakosa.com' } };
+      (globalThis as Record<string, unknown>).Worker = function MockWorker() {};
+
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { hardwareConcurrency: 16, deviceMemory: 16, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)' },
+      });
+      expect(browserOnnx.getBrowserOnnxPoolCapacity()).toBe(3);
+      expect(browserOnnx.getBrowserOnnxExportPoolCapacity()).toBe(8);
+
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { hardwareConcurrency: 8, deviceMemory: 8, userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' },
+      });
+      expect(browserOnnx.getBrowserOnnxPoolCapacity()).toBe(3);
+      expect(browserOnnx.getBrowserOnnxExportPoolCapacity()).toBe(6);
+
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { hardwareConcurrency: 8, deviceMemory: 6, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Mobile' },
+      });
+      expect(browserOnnx.getBrowserOnnxPoolCapacity()).toBe(1);
+      expect(browserOnnx.getBrowserOnnxExportPoolCapacity()).toBe(2);
+
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { hardwareConcurrency: 4, deviceMemory: 2, userAgent: 'Mozilla/5.0 (Linux; Android 13) Mobile' },
+      });
+      expect(browserOnnx.getBrowserOnnxExportPoolCapacity()).toBe(1);
+    });
+
+    it('saturates local ONNX concurrency (>1 in-flight), warms burst workers, deduplicates identical verses, and streams valid MP3', async () => {
+      (sanskritAudioEngine as unknown as { neuralVerseCache: Map<string, unknown> }).neuralVerseCache.clear();
+      (sanskritAudioEngine as unknown as { exportedPcmCache: Map<string, unknown> }).exportedPcmCache.clear();
+      (sanskritAudioEngine as unknown as { pythonBackendAvailable: boolean }).pythonBackendAvailable = false;
+
+      vi.spyOn(browserOnnx, 'isBrowserOnnxReady').mockReturnValue(true);
+      vi.spyOn(browserOnnx, 'getBrowserOnnxExportPoolCapacity').mockReturnValue(4);
+      const warmExportSpy = vi.spyOn(browserOnnx, 'warmOnnxWorkersForExport').mockReturnValue(4);
+      const releaseExportSpy = vi.spyOn(browserOnnx, 'releaseBurstOnnxExportWorkers').mockImplementation(() => {});
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const synthCalls: string[] = [];
+
+      vi.spyOn(browserOnnx, 'synthesizePcmWithBrowserOnnxVits').mockImplementation(async (text: string) => {
+        synthCalls.push(text);
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        await new Promise((r) => setTimeout(r, 15));
+        inFlight--;
+        const pcm48k = new Float32Array(9600);
+        for (let i = 0; i < pcm48k.length; i++) {
+          pcm48k[i] = Math.sin((2 * Math.PI * 330 * i) / 48000) * 0.45;
+        }
+        return {
+          pcm48k,
+          durationSec: 0.2,
+          model: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+          chunkSpans: [{ speechStartSec: 0, speechEndSec: 0.2, charCount: text.length }],
+        };
+      });
+
+      const base = FIRST_SCREEN_CORPUS[0].verses[0];
+      const verses = [
+        { ...base, index: 1, iast: 'oṃ maṇi padme hūṃ' },
+        { ...base, index: 2, iast: 'gate gate pāragate' },
+        { ...base, index: 3, iast: 'oṃ maṇi padme hūṃ' }, // exact duplicate -> must dedup!
+        { ...base, index: 4, iast: 'pārasaṃgate bodhi svāhā' },
+        { ...base, index: 5, iast: 'namo ratnatrayāya' },
+        { ...base, index: 6, iast: 'oṃ maṇi padme hūṃ' }, // exact duplicate -> must dedup!
+      ];
+
+      const mp3 = await sanskritAudioEngine.exportDharaniAudio({
+        verses,
+        dharaniTitle: '并发测试陀罗尼',
+        format: 'mp3',
+        rate: 1.0,
+        voice: 'male',
+        mode: 'neural-vits-48k',
+      });
+
+      expect(warmExportSpy).toHaveBeenCalledWith('male', 4);
+      expect(releaseExportSpy).toHaveBeenCalled();
+      // Must dispatch multiple verses concurrently (NOT serialized at concurrency=1!)
+      expect(maxInFlight).toBeGreaterThanOrEqual(3);
+      // 6 verses with only 4 unique texts -> synthesized strictly 4 times!
+      expect(synthCalls).toHaveLength(4);
+      // Valid MPEG-1 Layer III bytes (0xFF 0xFB sync header)
+      const bytes = new Uint8Array(await mp3.blob.arrayBuffer());
+      expect(bytes.byteLength).toBeGreaterThan(4000);
+      expect(bytes[0]).toBe(0xff);
+      expect((bytes[1] & 0xe0)).toBe(0xe0);
+
+      // Switching to Hall mode reuses the dry stitched PCM with ZERO additional synthesis calls!
+      const hallWav = await sanskritAudioEngine.exportDharaniAudio({
+        verses,
+        dharaniTitle: '并发测试陀罗尼',
+        format: 'wav',
+        rate: 1.0,
+        voice: 'male',
+        mode: 'neural-resonance-hall',
+      });
+      expect(synthCalls).toHaveLength(4);
+      expect(hallWav.blob.size).toBeGreaterThan(100_000);
+    });
+
+    it('streams valid MPEG-1 Layer III via createStreamingMp3Encoder and persists exports in CacheStorage across reloads', async () => {
+      const stream = await createStreamingMp3Encoder({ channels: 1, sampleRate: 48000, kbps: 192 });
+      expect(stream).not.toBeNull();
+      const chunk = new Float32Array(12000);
+      for (let i = 0; i < chunk.length; i++) {
+        chunk[i] = Math.sin((2 * Math.PI * 440 * i) / 48000) * 0.5;
+      }
+      await stream!.pushChunk([chunk]);
+      await stream!.pushChunk([chunk]);
+      const mp3Bytes = await stream!.finalize();
+      expect(mp3Bytes.byteLength).toBeGreaterThan(4000);
+      expect(mp3Bytes[0]).toBe(0xff);
+      expect(mp3Bytes[1] & 0xe0).toBe(0xe0);
+
+      // Verify persistent CacheStorage hit survives in-memory cache eviction (page reload)
+      const backingMap = new Map<string, Response>();
+      const fakeCache = {
+        match: vi.fn(async (url: string) => backingMap.get(url)?.clone()),
+        put: vi.fn(async (url: string, res: Response) => {
+          backingMap.set(url, res.clone());
+        }),
+        keys: vi.fn(async () => Array.from(backingMap.keys())),
+        delete: vi.fn(async (url: string) => backingMap.delete(url)),
+      };
+      (globalThis as Record<string, unknown>).caches = {
+        open: vi.fn(async () => fakeCache),
+      };
+
+      const exportSpy = vi.spyOn(sanskritAudioEngine, 'exportDharaniAudio').mockResolvedValue({
+        blob: new Blob([mp3Bytes], { type: 'audio/mpeg' }),
+        url: 'blob:mock-persisted',
+        format: 'mp3',
+        mimeType: 'audio/mpeg',
+        fileName: '持久缓存测试.mp3',
+        dharaniTitle: '持久缓存测试',
+        durationSec: 0.5,
+        sampleRate: 48000,
+        model: 'mock-onnx',
+      });
+
+      const sampleVerses = FIRST_SCREEN_CORPUS[0].verses.slice(0, 1);
+      const req = {
+        entryId: 'persist-test-entry',
+        dharaniTitle: '持久缓存测试',
+        verses: sampleVerses,
+        format: 'mp3' as const,
+        rate: 1.0,
+        voice: 'male',
+        mode: 'neural-vits-48k',
+      };
+
+      const first = await dharaniAudioExportStore.downloadAudio(req);
+      expect(first?.fileName).toBe('持久缓存测试.mp3');
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+
+      // Wait a tick for async CacheStorage write, then clear RAM cache to simulate full page reload
+      await new Promise((r) => setTimeout(r, 20));
+      (dharaniAudioExportStore as unknown as { cacheBySignature: Map<string, unknown> }).cacheBySignature.clear();
+
+      const afterReload = await dharaniAudioExportStore.downloadAudio(req);
+      expect(afterReload?.fileName).toBe('持久缓存测试.mp3');
+      expect(afterReload?.blob.size).toBe(mp3Bytes.byteLength);
+      // Zero synthesis calls after reload — served directly from persistent CacheStorage!
+      expect(exportSpy).toHaveBeenCalledTimes(1);
     });
   });
 });
