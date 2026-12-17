@@ -10,9 +10,11 @@ import React, {
 } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Bookmark,
+  Database,
   ListOrdered,
   Volume2,
   Play,
@@ -70,6 +72,7 @@ import {
 } from './services/storage/storageService';
 import { Header } from './components/layout/Header';
 import { SidebarFilter, type SidebarViewMode } from './components/layout/SidebarFilter';
+import { MobileDatabaseSheet } from './components/layout/MobileDatabaseSheet';
 import {
   DharaniReader,
   type ReaderNavigationRequest,
@@ -225,6 +228,7 @@ export const App: React.FC = () => {
   );
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [mobileCatalogOpen, setMobileCatalogOpen] = useState(false);
+  const [mobileDbSheetOpen, setMobileDbSheetOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarViewMode>('catalog');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [readerNavRequest, setReaderNavRequest] = useState<ReaderNavigationRequest | null>(null);
@@ -757,6 +761,7 @@ export const App: React.FC = () => {
     (tab: ActiveWorkspaceTab) => {
       sanskritAudioEngine.stop();
       setMobileCatalogOpen(false);
+      setMobileDbSheetOpen(false);
       setSearchResultsViewOpen(false);
       setActiveTab(tab);
       scrollReaderToTop('auto');
@@ -1350,12 +1355,23 @@ export const App: React.FC = () => {
     };
   }, [activeEntry]);
 
-  const activeDbLabelShort =
+  const activeDbLabelFull =
     activeDatabaseId === 'all'
-      ? '全部数据库'
-      : getDatabaseMeta(activeDatabaseId).shortLabelZh;
+      ? '全部数据库合览'
+      : getDatabaseMeta(activeDatabaseId).labelZh;
   const activeDbCount =
     activeDatabaseId === 'cbeta_canon' ? canonCatalog.length : activeDbEntries.length;
+  const totalNonDynamicEntriesCount = useMemo(
+    () => allEntries.filter((e) => !e.id.startsWith('canon-scripture-')).length,
+    [allEntries]
+  );
+  const handleCloseMobileDbSheet = useCallback(() => {
+    setMobileDbSheetOpen(false);
+  }, []);
+  const handleOpenCatalogFromDbSheet = useCallback(() => {
+    setSidebarMode('catalog');
+    setMobileCatalogOpen(true);
+  }, []);
 
   return (
     <div className="app-shell">
@@ -1521,78 +1537,116 @@ export const App: React.FC = () => {
                   sidebarCollapsed ? 'is-sidebar-collapsed' : ''
                 }`}
               >
-                <div className="mobile-catalog-bar">
-                  <div className="mobile-catalog-trigger-group">
+                <div className="mobile-catalog-bar is-reader-mobile-bar">
+                  <div className="mobile-db-switcher-row">
                     <button
-                      id="mobile-catalog-trigger-btn"
+                      id="mobile-db-switcher-btn"
                       type="button"
-                      className="mobile-catalog-trigger-btn"
+                      className="mobile-db-switcher-btn"
+                      aria-haspopup="dialog"
+                      aria-expanded={mobileDbSheetOpen}
                       onClick={() => {
-                        setSidebarMode('catalog');
-                        setMobileCatalogOpen(true);
+                        setMobileCatalogOpen(false);
+                        setMobileDbSheetOpen(true);
                       }}
+                      title="切换权威佛典数据库"
                     >
-                      <BookOpen size={14} />
-                      <span>
-                        {activeDbLabelShort} · {activeDbCount}
+                      <Database size={15} className="mobile-db-switcher-icon" aria-hidden="true" />
+                      <span className="mobile-db-switcher-label">{activeDbLabelFull}</span>
+                      <span className="mobile-db-switcher-count">
+                        {activeDbCount.toLocaleString()}
                       </span>
+                      <ChevronDown
+                        size={15}
+                        className="mobile-db-switcher-chevron"
+                        aria-hidden="true"
+                      />
                     </button>
 
                     <button
-                      id="mobile-outline-trigger-btn"
+                      id="mobile-bookmark-filter-btn"
                       type="button"
-                      className="mobile-outline-trigger-btn"
-                      onClick={() => {
-                        setSidebarMode('outline');
-                        setMobileCatalogOpen(true);
-                      }}
+                      className={`mobile-bookmark-btn ${onlyBookmarked ? 'active' : ''}`}
+                      onClick={handleToggleOnlyBookmarked}
+                      aria-pressed={onlyBookmarked}
+                      aria-label={onlyBookmarked ? '取消仅看收藏' : `仅看收藏 (${bookmarkedIds.size})`}
+                      title={onlyBookmarked ? '取消仅看收藏' : `仅看收藏 (${bookmarkedIds.size})`}
                     >
-                      <ListOrdered size={14} />
-                      <span>本篇大纲</span>
+                      <Bookmark size={14} fill={onlyBookmarked ? 'currentColor' : 'none'} />
+                      {bookmarkedIds.size > 0 && (
+                        <span className="mobile-bookmark-count">{bookmarkedIds.size}</span>
+                      )}
                     </button>
                   </div>
 
-                  <div className="mobile-catalog-nav-group">
-                    <button
-                      type="button"
-                      className={`mobile-step-btn ${onlyBookmarked ? 'active' : ''}`}
-                      onClick={handleToggleOnlyBookmarked}
-                    >
-                      <Bookmark size={13} />
-                      <span>{bookmarkedIds.size}</span>
-                    </button>
+                  <div className="mobile-catalog-actions-row">
+                    <div className="mobile-catalog-trigger-group">
+                      <button
+                        id="mobile-catalog-trigger-btn"
+                        type="button"
+                        className="mobile-catalog-trigger-btn"
+                        onClick={() => {
+                          setMobileDbSheetOpen(false);
+                          setSidebarMode('catalog');
+                          setMobileCatalogOpen(true);
+                        }}
+                      >
+                        <BookOpen size={14} />
+                        <span>本库目录</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      className="mobile-step-btn"
-                      disabled={currentEntryIdx <= 0}
-                      onClick={() => {
-                        if (currentEntryIdx <= 0) return;
-                        if (activeDatabaseId === 'cbeta_canon') {
-                          handleOpenCanonScriptureInReader(canonCatalog[currentEntryIdx - 1]);
-                        } else if (activeDbEntries[currentEntryIdx - 1]) {
-                          handleSelectEntry(activeDbEntries[currentEntryIdx - 1].id);
-                        }
-                      }}
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
+                      <button
+                        id="mobile-outline-trigger-btn"
+                        type="button"
+                        className="mobile-outline-trigger-btn"
+                        onClick={() => {
+                          setMobileDbSheetOpen(false);
+                          setSidebarMode('outline');
+                          setMobileCatalogOpen(true);
+                        }}
+                      >
+                        <ListOrdered size={14} />
+                        <span>本篇大纲</span>
+                      </button>
+                    </div>
 
-                    <button
-                      type="button"
-                      className="mobile-step-btn"
-                      disabled={currentEntryIdx < 0 || currentEntryIdx >= activeDbCount - 1}
-                      onClick={() => {
-                        if (currentEntryIdx < 0 || currentEntryIdx >= activeDbCount - 1) return;
-                        if (activeDatabaseId === 'cbeta_canon') {
-                          handleOpenCanonScriptureInReader(canonCatalog[currentEntryIdx + 1]);
-                        } else if (activeDbEntries[currentEntryIdx + 1]) {
-                          handleSelectEntry(activeDbEntries[currentEntryIdx + 1].id);
-                        }
-                      }}
-                    >
-                      <ChevronRight size={14} />
-                    </button>
+                    <div className="mobile-catalog-nav-group">
+                      <button
+                        type="button"
+                        className="mobile-step-btn"
+                        aria-label="上一条"
+                        title="上一条"
+                        disabled={currentEntryIdx <= 0}
+                        onClick={() => {
+                          if (currentEntryIdx <= 0) return;
+                          if (activeDatabaseId === 'cbeta_canon') {
+                            handleOpenCanonScriptureInReader(canonCatalog[currentEntryIdx - 1]);
+                          } else if (activeDbEntries[currentEntryIdx - 1]) {
+                            handleSelectEntry(activeDbEntries[currentEntryIdx - 1].id);
+                          }
+                        }}
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="mobile-step-btn"
+                        aria-label="下一条"
+                        title="下一条"
+                        disabled={currentEntryIdx < 0 || currentEntryIdx >= activeDbCount - 1}
+                        onClick={() => {
+                          if (currentEntryIdx < 0 || currentEntryIdx >= activeDbCount - 1) return;
+                          if (activeDatabaseId === 'cbeta_canon') {
+                            handleOpenCanonScriptureInReader(canonCatalog[currentEntryIdx + 1]);
+                          } else if (activeDbEntries[currentEntryIdx + 1]) {
+                            handleSelectEntry(activeDbEntries[currentEntryIdx + 1].id);
+                          }
+                        }}
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1858,6 +1912,16 @@ export const App: React.FC = () => {
           />
         </Suspense>
       )}
+
+      <MobileDatabaseSheet
+        open={mobileDbSheetOpen}
+        onClose={handleCloseMobileDbSheet}
+        activeDatabaseId={activeDatabaseId}
+        onSelectDatabaseId={handleSelectDatabaseId}
+        dbCounts={dbCounts}
+        totalEntriesCount={totalNonDynamicEntriesCount}
+        onOpenCatalogAfterPick={handleOpenCatalogFromDbSheet}
+      />
     </div>
   );
 };

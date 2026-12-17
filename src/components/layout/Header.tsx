@@ -29,6 +29,7 @@ import {
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import { lookupCanonicalClustersForQuery } from '../../core/search/canonicalConcordance';
+import { BrandSealIcon } from '../common/BrandSealIcon';
 
 const SEO_GEO_MENU_LINKS = [
   { href: '/topic', label: '泛佛教专题百科（36 专题）', Icon: BookMarked },
@@ -439,8 +440,8 @@ const HeaderInner: React.FC<HeaderProps> = ({
           onClick={() => onTabChange('canon-reader')}
           title="返回主阅读器"
         >
-          <div className="brand-seal siddham-glyph" aria-hidden="true">
-            {'\u{1158C}\u{115BC}'}
+          <div className="brand-seal" aria-hidden="true">
+            <BrandSealIcon />
           </div>
           <div className="brand-titles">
             <div className="brand-title-zh">
@@ -565,6 +566,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
           >
             <Sparkles size={14} color="var(--accent-vermilion)" />
             <span className="header-util-label-desktop">AI 问答</span>
+            <span className="header-util-label-mobile">AI</span>
           </button>
 
           <a
@@ -576,12 +578,14 @@ const HeaderInner: React.FC<HeaderProps> = ({
           >
             <BookMarked size={14} color="var(--accent-gold, #b07d3b)" />
             <span className="header-util-label-desktop">佛学百科</span>
+            <span className="header-util-label-mobile">百科</span>
           </a>
 
           <details ref={toolsDetailsRef} className="header-tools-dropdown">
             <summary className="header-util-btn">
               <Library size={14} />
               <span className="header-util-label-desktop">专题库</span>
+              <span className="header-util-label-mobile">专题</span>
               <ChevronDown size={13} />
             </summary>
             <div className="header-tools-popover">

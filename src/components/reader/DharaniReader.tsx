@@ -27,6 +27,7 @@ import {
   Link2,
   ArrowUpRight,
   Database,
+  X,
 } from 'lucide-react';
 import type {
   ActiveWorkspaceTab,
@@ -1193,7 +1194,26 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 <SlidersHorizontal size={14} />
                 <span>显示与工具</span>
               </summary>
+              <div
+                className="reader-more-mobile-backdrop"
+                onClick={closeMoreMenu}
+                aria-hidden="true"
+              />
               <div className="reader-more-popover">
+                <div className="reader-more-mobile-header">
+                  <div className="mobile-sheet-grabber" aria-hidden="true" />
+                  <div className="reader-more-mobile-bar">
+                    <span>显示与工具</span>
+                    <button
+                      type="button"
+                      className="mobile-sheet-close-btn"
+                      onClick={closeMoreMenu}
+                      aria-label="关闭显示与工具"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
                 {canChant && (
                   <div className="reader-more-section">
                     <div className="reader-more-section-title">显示文字层级</div>

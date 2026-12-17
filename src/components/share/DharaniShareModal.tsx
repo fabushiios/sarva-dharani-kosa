@@ -1034,10 +1034,11 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
       aria-label={`生成手机分享海报 · ${entry.titleZh}`}
     >
       <div className="modal-card share-modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
-            <QrCode size={20} color="var(--accent-vermilion)" />
+        <div className="modal-header share-modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
+            <QrCode size={20} color="var(--accent-vermilion)" style={{ flexShrink: 0 }} />
             <h3
+              className="share-modal-title"
               style={{
                 fontSize: '1.02rem',
                 fontWeight: 700,
@@ -1053,6 +1054,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
             id="close-share-modal-btn"
             type="button"
             className="btn-scholarly"
+            style={{ flexShrink: 0 }}
             onClick={onClose}
           >
             <X size={16} />

@@ -808,6 +808,7 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                 <button
                   key={ch}
                   type="button"
+                  className="compiler-diacritic-btn"
                   onClick={() => handleInsertChar(ch)}
                   style={{
                     padding: '0.12rem 0.42rem',

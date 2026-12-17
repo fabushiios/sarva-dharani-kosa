@@ -564,7 +564,7 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
           ))}
         </div>
 
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+        <div className="cbeta-search-actions">
           <button
             type="button"
             className="btn-scholarly"

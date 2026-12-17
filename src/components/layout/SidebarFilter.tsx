@@ -596,6 +596,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
         style={sidebarCollapsed && !mobileOpen ? { display: 'none' } : undefined}
         aria-label="数据库导航目录"
       >
+        <div className="mobile-sheet-grabber sidebar-mobile-only-grabber" aria-hidden="true" />
         {/* Clean Editorial Underline Mode Tabs: 数据库目录 | 本篇大纲 */}
         <div className="sidebar-mode-header">
           <div className="sidebar-mode-tabs" role="tablist">

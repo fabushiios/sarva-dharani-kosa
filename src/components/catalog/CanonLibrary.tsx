@@ -395,7 +395,7 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
                 {bodyHits.map((bh) => {
                   const merit = lookupCatalogMerit(meritsPatch, bh.item.id);
                   return (
-                    <li key={`body-${bh.item.id}`} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                    <li key={`body-${bh.item.id}`} className="canon-list-row">
                       <button type="button" className="canon-item canon-item-with-merits" style={{ flex: 1 }} onClick={() => setOpen(bh.item)}>
                         <span className="canon-item-id">{bh.item.id}</span>
                         <span className="canon-item-title">
@@ -430,8 +430,7 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
                       {onOpenCanonInReader && (
                         <button
                           type="button"
-                          className="btn-scholarly"
-                          style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.32rem 0.6rem' }}
+                          className="btn-scholarly canon-open-reader-btn"
                           onClick={() => onOpenCanonInReader(bh.item)}
                         >
                           <BookOpen size={13} />
@@ -457,7 +456,7 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
             {results.slice(0, limit).map((c) => {
               const merit = lookupCatalogMerit(meritsPatch, c.id);
               return (
-                <li key={c.id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                <li key={c.id} className="canon-list-row">
                   <button type="button" className="canon-item canon-item-with-merits" style={{ flex: 1 }} onClick={() => setOpen(c)}>
                     <span className="canon-item-id">{c.id}</span>
                     <span className="canon-item-title">{c.title}</span>
@@ -487,8 +486,7 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
                   {onOpenCanonInReader && (
                     <button
                       type="button"
-                      className="btn-scholarly"
-                      style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.32rem 0.6rem' }}
+                      className="btn-scholarly canon-open-reader-btn"
                       onClick={() => onOpenCanonInReader(c)}
                       title={
                         c.dharani > 0

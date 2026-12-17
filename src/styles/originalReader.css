@@ -133,10 +133,13 @@
 
 .header-tools-dropdown {
   position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
 .header-tools-dropdown > summary {
   list-style: none;
+  cursor: pointer;
 }
 
 .header-tools-dropdown > summary::-webkit-details-marker {
@@ -244,6 +247,13 @@
   align-items: center;
   gap: 0.25rem;
   flex-wrap: wrap;
+}
+
+.cbeta-search-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
 }
 
 .cbeta-search-tab {
@@ -760,7 +770,7 @@ mark.cbeta-hit-mark {
 .reader-clean-title-col {
   display: flex;
   flex-direction: column;
-  gap: 0.32rem;
+  gap: 0.46rem;
   min-width: 0;
   flex: 1 1 260px;
 }
@@ -768,23 +778,30 @@ mark.cbeta-hit-mark {
 .reader-clean-meta-pills {
   display: flex;
   align-items: center;
-  gap: 0.42rem;
+  gap: 0.42rem 0.46rem;
   flex-wrap: wrap;
+  margin-bottom: 0.1rem;
 }
 
 .cbeta-bulei-badge {
+  display: inline-flex;
+  align-items: center;
   font-size: 0.74rem;
   font-weight: 700;
-  padding: 0.12rem 0.48rem;
+  line-height: 1.35;
+  padding: 0.14rem 0.5rem;
   border-radius: 4px;
   background: rgba(29, 112, 184, 0.1);
   color: #1d70b8;
 }
 
 .entry-kind-pill {
+  display: inline-flex;
+  align-items: center;
   font-size: 0.74rem;
   font-weight: 700;
-  padding: 0.12rem 0.5rem;
+  line-height: 1.35;
+  padding: 0.14rem 0.52rem;
   border-radius: 4px;
 }
 
@@ -813,7 +830,7 @@ mark.cbeta-hit-mark {
   font-size: 1.35rem;
   font-weight: 700;
   color: var(--text-primary);
-  line-height: 1.35;
+  line-height: 1.42;
 }
 
 .reader-clean-byline {
@@ -837,6 +854,11 @@ mark.cbeta-hit-mark {
 }
 
 .reader-more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reader-more-mobile-backdrop,
+.reader-more-mobile-header {
   display: none;
 }
 
@@ -919,6 +941,12 @@ mark.cbeta-hit-mark {
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.reader-parallel-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .reader-parallel-tab {
@@ -1230,11 +1258,17 @@ mark.cbeta-hit-mark {
   flex: 1;
   min-width: 0;
   height: 100%;
+  padding-right: 4px;
   border: none;
   background: transparent;
   color: var(--text-primary);
   font-size: 0.9rem;
+  text-overflow: ellipsis;
   outline: none;
+}
+
+.google-header-input:focus-visible {
+  box-shadow: none;
 }
 
 .google-header-input::-webkit-search-cancel-button {
@@ -1266,8 +1300,12 @@ mark.cbeta-hit-mark {
   border-radius: 999px;
   background: var(--accent-vermilion, #9e2a2b);
   color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.84rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
   transition: filter 0.14s ease;
@@ -1825,6 +1863,10 @@ mark.google-suggest-mark {
   outline: none;
 }
 
+.sidebar-smart-drawer-input:focus-visible {
+  box-shadow: none;
+}
+
 .sidebar-smart-drawer-input::placeholder {
   color: var(--text-muted);
 }
@@ -2065,6 +2107,10 @@ mark.google-suggest-mark {
   font-family: var(--font-zh-sans);
   font-size: 0.78rem;
   outline: none;
+}
+
+.sidebar-word-search-input:focus-visible {
+  box-shadow: none;
 }
 
 .sidebar-word-search-input::placeholder {
@@ -2401,7 +2447,13 @@ mark.google-suggest-mark {
   font-weight: 600;
   cursor: pointer;
   max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.obsidian-wikilink-chip svg {
+  flex-shrink: 0;
 }
 
 [data-theme='dark'] .obsidian-wikilink-chip {
@@ -2423,9 +2475,12 @@ mark.google-suggest-mark {
   opacity: 0.55;
   font-family: var(--font-iast, monospace);
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .obsidian-link-title {
+  min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2827,15 +2882,16 @@ mark.google-suggest-mark {
   display: inline-flex;
   align-items: center;
   gap: 0.38rem;
-  padding: 0.28rem 0.62rem;
+  min-height: 36px;
+  padding: 0.34rem 0.68rem;
   border-radius: var(--radius-xs, 5px);
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-primary);
   font-family: var(--font-zh-sans);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.45;
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
@@ -2867,11 +2923,14 @@ mark.google-suggest-mark {
   max-width: 11rem;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.45;
+  padding: 1px 0;
 }
 
 .scripture-lang-chevron {
   transition: transform 0.16s ease;
   opacity: 0.75;
+  flex-shrink: 0;
 }
 
 .scripture-lang-chevron.is-open {
@@ -2882,15 +2941,16 @@ mark.google-suggest-mark {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.26rem 0.56rem;
+  min-height: 36px;
+  padding: 0.3rem 0.6rem;
   border-radius: var(--radius-xs, 5px);
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-secondary);
   font-family: var(--font-zh-sans);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.4;
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
@@ -2950,7 +3010,7 @@ mark.google-suggest-mark {
 
 .scripture-lang-search-input {
   width: 100%;
-  padding: 0.38rem 1.85rem 0.38rem 1.85rem;
+  padding: 0.42rem 1.85rem 0.42rem 2rem;
   border-radius: var(--radius-xs, 5px);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
@@ -3630,7 +3690,237 @@ mark.google-suggest-mark {
 
 /* ── Responsive Breakpoints ─────────────────────────────────────────────── */
 
+@media (max-width: 860px) {
+  .cbeta-search-tabs-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.42rem;
+    padding-bottom: 0.15rem;
+  }
+
+  .cbeta-search-actions {
+    order: -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    width: 100%;
+  }
+
+  .cbeta-search-actions > .btn-scholarly {
+    flex: 1 1 0%;
+    justify-content: center;
+    min-height: 36px;
+  }
+
+  .cbeta-search-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 0.2rem;
+    padding-bottom: 2px;
+  }
+
+  .cbeta-search-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cbeta-search-tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 0.48rem 0.68rem;
+    font-size: 0.84rem;
+  }
+
+  .cbeta-synonym-bar {
+    padding: 0.48rem 0.68rem;
+    align-items: center;
+  }
+
+  .cbeta-synonym-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    white-space: nowrap;
+    gap: 0.32rem;
+  }
+
+  .cbeta-synonym-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cbeta-synonym-label,
+  .cbeta-synonym-link,
+  .cbeta-synonym-dot {
+    flex-shrink: 0;
+  }
+
+  /* Database tabs above already provide identical filtering on mobile; hide redundant sidebar so hits appear above the fold */
+  .cbeta-bulei-facet-card {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .sidebar-word-search-bar {
+    height: 40px;
+    padding: 0 8px 0 12px;
+    gap: 8px;
+  }
+
+  .sidebar-smart-drawer-search {
+    height: 38px;
+    padding: 0 0.6rem;
+    gap: 0.45rem;
+  }
+
+  .sidebar-smart-tag-drawer {
+    max-height: min(46dvh, 320px);
+    overflow: hidden;
+  }
+
+  .sidebar-smart-drawer-list {
+    max-height: min(30dvh, 210px);
+    overscroll-behavior: contain;
+  }
+
+  .sidebar-db-picker-wrap,
+  .sidebar-mini-icon-btn {
+    height: 40px;
+  }
+
+  .sidebar-mini-icon-btn {
+    width: 40px;
+  }
+}
+
 @media (max-width: 768px) {
+  /* Align 专题库 popover flush to the right edge of the mobile header */
+  .header-tools-dropdown {
+    position: static;
+  }
+
+  .header-tools-popover {
+    right: 0.72rem;
+    left: auto;
+    top: calc(36px + 0.82rem);
+    width: min(320px, calc(100vw - 1.44rem));
+    max-height: min(68dvh, 480px);
+    padding: 0.42rem;
+    border-radius: 12px;
+    z-index: 160;
+  }
+
+  .header-tools-popover button,
+  .header-tools-popover a.header-tools-link {
+    min-height: 40px;
+    padding: 0.52rem 0.72rem;
+    font-size: 0.86rem;
+  }
+
+  .google-header-search-box {
+    height: 42px;
+    padding: 0 4px 0 12px;
+  }
+
+  .google-submit-btn {
+    height: 34px;
+    padding: 0 14px;
+    font-size: 0.82rem;
+  }
+
+  /* Compact Reader Header & Prevent Badge/Title Collision */
+  .reader-clean-header {
+    padding: 0.85rem 0.9rem 0.72rem;
+    gap: 0.65rem;
+  }
+
+  .reader-clean-title {
+    font-size: 1.16rem;
+    line-height: 1.42;
+  }
+
+  .reader-clean-actions {
+    width: 100%;
+    gap: 0.4rem;
+  }
+
+  .reader-clean-actions > .btn-scholarly,
+  .reader-clean-actions > .reader-more-menu > summary.btn-scholarly {
+    min-height: 36px;
+    padding: 0.36rem 0.72rem;
+    font-size: 0.8rem;
+  }
+
+  /* Transform Display & Tools Popover into Viewport-Safe Bottom Sheet on Mobile (fixes left-edge clipping) */
+  .reader-more-menu[open] > .reader-more-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 210;
+    background: var(--bg-backdrop);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  .reader-more-popover {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: 80dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    z-index: 220;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    padding: 0.35rem 1rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -12px 36px rgba(18, 12, 6, 0.28);
+  }
+
+  .reader-more-mobile-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .reader-more-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-zh-sans);
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .reader-more-check-item {
+    min-height: 34px;
+    font-size: 0.84rem;
+  }
+
+  .reader-parallel-tabs {
+    padding: 0 0.65rem;
+    gap: 0.15rem;
+  }
+
+  .reader-parallel-tab {
+    padding: 0.58rem 0.72rem;
+    font-size: 0.84rem;
+  }
+
+  .reader-parallel-body {
+    padding: 0.85rem 0.85rem;
+  }
+
   .scripture-bilingual-pair,
   .orig-para-merit-card.scripture-bilingual-pair,
   .canon-para-merit-card.scripture-bilingual-pair {
@@ -3647,6 +3937,7 @@ mark.google-suggest-mark {
 
   .scripture-lang-popover {
     width: min(340px, calc(100vw - 1.5rem));
+    max-height: min(60dvh, 420px);
   }
 
   .scripture-lang-popover.is-align-right {

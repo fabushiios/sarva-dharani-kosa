@@ -307,3 +307,57 @@
   font-family: var(--font-mono);
   font-size: 0.76rem;
 }
+
+@media (max-width: 768px) {
+  .buddhist-qa-shell {
+    min-height: 0;
+    gap: 0.85rem;
+  }
+
+  .buddhist-qa-main {
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .buddhist-qa-header {
+    padding: 0.8rem 0.9rem;
+    gap: 0.55rem;
+  }
+
+  .buddhist-qa-header-title {
+    font-size: 1rem;
+  }
+
+  .buddhist-qa-messages {
+    padding: 0.85rem 0.85rem;
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .buddhist-qa-empty {
+    margin: 0;
+    padding: 0.25rem 0;
+  }
+
+  .buddhist-qa-composer {
+    padding: 0.75rem 0.85rem;
+  }
+
+  .buddhist-qa-input-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .buddhist-qa-textarea {
+    min-height: 76px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .buddhist-qa-input-row > .btn-scholarly {
+    width: 100%;
+    height: 40px !important;
+    justify-content: center;
+  }
+}

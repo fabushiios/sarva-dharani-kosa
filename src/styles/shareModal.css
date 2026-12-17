@@ -1240,18 +1240,38 @@
 }
 
 @media (max-width: 900px) {
+  .share-modal-card {
+    max-height: 94dvh;
+    width: min(100vw - 0.8rem, 560px);
+  }
+
+  .share-modal-header {
+    padding: 0.68rem 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .share-modal-title {
+    font-size: 0.92rem !important;
+  }
+
   .share-mobile-tab-bar {
     display: flex;
+  }
+
+  .share-mobile-tab-btn {
+    min-height: 36px;
   }
 
   .share-modal-grid {
     grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .share-controls-pane {
     border-right: none;
-    padding: 0.9rem 0.95rem;
+    padding: 0.8rem 0.85rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    overflow-y: visible;
   }
 
   .share-controls-pane.is-hidden-mobile,
@@ -1260,23 +1280,27 @@
   }
 
   .share-preview-pane {
-    padding: 0.58rem 0.76rem 0.8rem;
-    gap: 0.44rem;
+    padding: 0.58rem 0.76rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    gap: 0.46rem;
   }
 
   .share-stage-nav-btn {
-    width: 28px;
+    width: 32px;
     height: 44px;
   }
 
   .share-poster-viewport.ratio-9-16 {
-    height: min(348px, 40dvh);
+    height: min(336px, 39dvh);
     max-width: 64vw;
   }
 
   .share-poster-viewport.ratio-3-4 {
-    height: min(312px, 37dvh);
+    height: min(296px, 35dvh);
     max-width: 68vw;
+  }
+
+  .share-action-row > .btn-scholarly {
+    min-height: 38px;
   }
 
   .share-fullscreen-topbar {
