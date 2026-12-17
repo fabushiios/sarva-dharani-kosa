@@ -16,6 +16,7 @@ import {
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
 } from '../provenance/fieldProvenance';
+import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
 import { devanagariToIast, siddhamToIast, stripDiacritics } from '../sanskrit/transliterator';
 import { foldCjkPhonetic, foldCjkVariant, getCjkVariantFoldBmp } from './cjkFold';
 import {
@@ -1050,6 +1051,7 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   let contentChars = 0;
   const verses = entry.verses;
   const vLen = verses.length;
+  const stubHint = vLen === 0 ? getCatalogStubHint(entry) : undefined;
   // Detect lazy getters (including LAZY_VERSE_PROTO prototype getters!) ONCE per entry
   const lazyMode: 0 | 1 | 2 = vLen > 0 ? detectVerseLazyGetterMode(verses[0]) : 0;
 
@@ -1072,6 +1074,11 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
       verseChunks[i] = getRawVerseTextForIndex(v, chineseOnly, classicalStr, lazyMode);
     }
     rawVerseJoined = verseChunks.join(' ');
+  } else if (stubHint && stubHint.verseCount > 0) {
+    contentChars = Math.max(
+      countNonWsChars(entry.provenance.rawSnippet || ''),
+      stubHint.verseCount * (stubHint.hasSanskrit ? 96 : 24)
+    );
   }
 
   const litTitle = normalizeIndexedLiteralText(rawTitle);
@@ -1080,7 +1087,8 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const litMeta = `${litTitle} ${litDbAndNo} ${litDeity}`;
   const litNotes = rawNotes.trim() ? normalizeIndexedLiteralText(rawNotes) : '';
   const litVerseBlob = rawVerseJoined ? normalizeIndexedLiteralText(rawVerseJoined) : '';
-  const hasSubstantiveContent = vLen > 0 || contentChars >= 12;
+  const hasSubstantiveContent =
+    vLen > 0 || (stubHint ? stubHint.verseCount > 0 : false) || contentChars >= 12;
 
   const doc: IndexedLiteralDoc = {
     entryId: entry.id,
@@ -4097,6 +4105,9 @@ export function getSearchSuggestions(
           score += 44;
         }
       }
+      const stubHint = entry.verses.length === 0 ? getCatalogStubHint(entry) : undefined;
+      const effectiveVerseCount =
+        entry.verses.length > 0 ? entry.verses.length : (stubHint?.verseCount ?? 0);
       if (!match.noteOnly || match.clusterTier || match.relaxedStemHit) {
         if (doc.contentChars >= 2000) score += 24;
         else if (doc.contentChars >= 800) score += 21;
@@ -4106,6 +4117,7 @@ export function getSearchSuggestions(
         else if (doc.contentChars >= 20) score += 3;
         if (
           kind === 'dharani-sanskrit' ||
+          stubHint?.hasSanskrit ||
           Boolean(entry.provenance.cbetaInterlinearTokens && entry.provenance.cbetaInterlinearTokens.length > 0)
         ) {
           score += 6;
@@ -4114,8 +4126,7 @@ export function getSearchSuggestions(
       }
 
       const weakNoteOnly = match.noteOnly && !match.clusterTier && !match.relaxedStemHit;
-      const emptyVersePointer =
-        entry.verses.length === 0 && !exactCodeMatch && match.clusterTier !== 'exact-id';
+      const emptyVersePointer = effectiveVerseCount === 0 && !exactCodeMatch;
       unifiedScored.push({
         score: emptyVersePointer ? score - 25 : score,
         codeId: entry.taishoNo || entry.id,
@@ -4167,8 +4178,9 @@ export function getSearchSuggestions(
       }
 
       const hasDh = c.raw.dharani > 0;
-      const explicitCanonId =
-        match.clusterTier === 'exact-id' || c.normId === rawLower || c.shortAliases.includes(rawLower);
+      // Only treat as explicit canon-ID lookup when the user literally typed the CBETA ID/alias
+      // (e.g. `T19n0945`, `T251`), NOT when a Chinese/Sanskrit keyword matched a concordance cluster.
+      const explicitCanonId = c.normId === rawLower || c.shortAliases.includes(rawLower);
       unifiedScored.push({
         score: s,
         codeId: c.raw.id,
@@ -4210,7 +4222,9 @@ export function getSearchSuggestions(
   // 3. Specialized 12DB records (only if room remains; uses InvertedGramIndex + O(1) entry lookup!)
   if (results.length < limit && (scope === 'all' || scope === 'dharani' || scope === 'dharani-sanskrit') && loadedSpecialized12DbRecords.length > 0) {
     const existingTitles = new Set(results.map((r) => normalizeLiteralSearchText(r.titleZh)));
+    const existingEntryIds = new Set(results.map((r) => r.entry?.id).filter((id): id is string => Boolean(id)));
     const specPhonFallback = plan.mode === 'literal' ? parseUserQueryPhonetic(trimmed) : null;
+    const specAddedItems: SearchSuggestionItem[] = [];
     let added12Db = 0;
 
     // Gather lossless candidate indices from spec12 inverted index
@@ -4229,7 +4243,7 @@ export function getSearchSuggestions(
     }
 
     const inspectSpecRec = (ri: number): boolean => {
-      if (results.length >= limit || added12Db >= 3) return true;
+      if (results.length + specAddedItems.length >= limit || added12Db >= 3) return true;
       const hit = loadedSpecialized12DbRecords[ri];
       if (hit.dbId === 'baseline') return false;
       if (scope === 'dharani-sanskrit' && !hit.sanskritIast) return false;
@@ -4243,7 +4257,6 @@ export function getSearchSuggestions(
 
       const normHitTitle = normalizeIndexedLiteralText(hit.title);
       if (existingTitles.has(normHitTitle)) return false;
-      existingTitles.add(normHitTitle);
 
       const dbMeta = DB_BADGE_MAP[hit.dbId] || {
         labelZh: `DB${hit.databaseNumber} · 国际梵典数据库`,
@@ -4269,8 +4282,12 @@ export function getSearchSuggestions(
             (hit.canonicalRefs && hit.canonicalRefs.some((ref) => e.taishoNo.includes(ref)))
         );
       }
+      if (linkedEntry && existingEntryIds.has(linkedEntry.id)) return false;
 
-      results.push({
+      existingTitles.add(normHitTitle);
+      if (linkedEntry) existingEntryIds.add(linkedEntry.id);
+
+      specAddedItems.push({
         kind: linkedEntry ? 'canon-entry' : 'global-12db-hit',
         entry: linkedEntry,
         dbId: dbGroupId,
@@ -4283,7 +4300,7 @@ export function getSearchSuggestions(
         snippetSecondary: `${hit.subtitle} · ${hit.chineseText || hit.tibetanText || sliceCp(hit.snippet, 48)}`,
       });
       added12Db++;
-      return results.length >= limit || added12Db >= 3;
+      return results.length + specAddedItems.length >= limit || added12Db >= 3;
     };
 
     if (specCand !== null) {
@@ -4293,6 +4310,19 @@ export function getSearchSuggestions(
     } else {
       for (let i = 0; i < loadedSpecialized12DbRecords.length; i++) {
         if (inspectSpecRec(i)) break;
+      }
+    }
+
+    if (specAddedItems.length > 0) {
+      if (preferDharaniDb) {
+        const firstCanonIdx = results.findIndex((r) => r.kind === 'canon-scripture');
+        if (firstCanonIdx >= 0) {
+          results.splice(firstCanonIdx, 0, ...specAddedItems);
+        } else {
+          results.push(...specAddedItems);
+        }
+      } else {
+        results.push(...specAddedItems);
       }
     }
   }
@@ -4360,11 +4390,30 @@ export function getSearchSuggestions(
 
     if (taishoHits.length > 0) {
       taishoHits.sort((a, b) => Number(b.titleHit) - Number(a.titleHit));
-      const reserved = Math.min(taishoHits.length, Math.max(2, Math.floor(limit / 4)));
-      const head = results.slice(0, Math.max(0, limit - reserved));
-      const finalOut = [...head, ...taishoHits.slice(0, limit - head.length).map((h) => h.item)];
-      corpusIdx.suggestionsCache.set(sugCacheKey, finalOut);
-      return finalOut;
+      if (preferDharaniDb) {
+        // In preview mode, never evict 梵音陀罗尼数据库 entries; CBETA 大正藏 hits only fill tail slots after them.
+        let protectedPrefix = 0;
+        for (let i = 0; i < results.length; i++) {
+          if (results[i].kind !== 'canon-scripture' && results[i].kind !== 'taisho-scripture') {
+            protectedPrefix = i + 1;
+          }
+        }
+        const availableTail = Math.max(0, limit - protectedPrefix);
+        if (availableTail > 0) {
+          const maxTaisho = Math.min(taishoHits.length, availableTail, Math.max(2, Math.floor(limit / 4)));
+          const headLen = Math.max(protectedPrefix, Math.min(results.length, limit - maxTaisho));
+          const head = results.slice(0, headLen);
+          const finalOut = [...head, ...taishoHits.slice(0, limit - head.length).map((h) => h.item)];
+          corpusIdx.suggestionsCache.set(sugCacheKey, finalOut);
+          return finalOut;
+        }
+      } else {
+        const reserved = Math.min(taishoHits.length, Math.max(2, Math.floor(limit / 4)));
+        const head = results.slice(0, Math.max(0, limit - reserved));
+        const finalOut = [...head, ...taishoHits.slice(0, limit - head.length).map((h) => h.item)];
+        corpusIdx.suggestionsCache.set(sugCacheKey, finalOut);
+        return finalOut;
+      }
     }
   }
 

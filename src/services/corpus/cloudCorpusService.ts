@@ -20,7 +20,10 @@
 
 import type { DharaniCategoryId, DharaniEntry, AuthoritativeProvenance } from '../../types/kosaTypes';
 import type { TaishoMikkyoFileEntry } from '../../data/kosa-generated/taishoMikkyoIndex';
-import type { CatalogIndexV1Payload } from '../../core/corpus/catalogIndexTypes';
+import {
+  registerCatalogStubHint,
+  type CatalogIndexV1Payload,
+} from '../../core/corpus/catalogIndexTypes';
 import {
   idbGet,
   idbPurgeStaleNamespace,
@@ -785,7 +788,7 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
     const databaseId = dbIdx >= 0 ? tables.dbIds[dbIdx] || undefined : undefined;
     const databaseBadgeZh = badgeIdx >= 0 ? tables.badges[badgeIdx] || undefined : undefined;
 
-    out[i] = {
+    const stub: DharaniEntry = {
       id,
       titleZh: r.t,
       titleSanskritIast: r.s || '',
@@ -810,6 +813,13 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
       },
       verses: existing ? existing.verses : [],
     };
+    if (r.vc > 0 || r.ch === 1) {
+      registerCatalogStubHint(stub, {
+        verseCount: r.vc,
+        hasSanskrit: r.ch === 1,
+      });
+    }
+    out[i] = stub;
   }
 
   return out;

@@ -57,3 +57,18 @@ export interface CatalogIndexV1Payload {
   };
   entries: CompactCatalogEntryRow[];
 }
+
+export interface CatalogStubHint {
+  verseCount: number;
+  hasSanskrit: boolean;
+}
+
+const CATALOG_STUB_HINTS = new WeakMap<object, CatalogStubHint>();
+
+export function registerCatalogStubHint(entry: object, hint: CatalogStubHint): void {
+  CATALOG_STUB_HINTS.set(entry, hint);
+}
+
+export function getCatalogStubHint(entry: object): CatalogStubHint | undefined {
+  return CATALOG_STUB_HINTS.get(entry);
+}
