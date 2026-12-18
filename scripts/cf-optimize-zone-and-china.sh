@@ -158,8 +158,7 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
     "action_parameters": {
       "cache": true,
       "edge_ttl": {
-        "mode": "respect_origin",
-        "default": 604800
+        "mode": "respect_origin"
       },
       "browser_ttl": {
         "mode": "respect_origin"
@@ -184,8 +183,7 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
     "action_parameters": {
       "cache": true,
       "edge_ttl": {
-        "mode": "respect_origin",
-        "default": 86400
+        "mode": "respect_origin"
       },
       "browser_ttl": {
         "mode": "respect_origin"
@@ -210,8 +208,7 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
     "action_parameters": {
       "cache": true,
       "edge_ttl": {
-        "mode": "respect_origin",
-        "default": 2592000
+        "mode": "respect_origin"
       },
       "browser_ttl": {
         "mode": "respect_origin"
@@ -227,8 +224,7 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
     "action_parameters": {
       "cache": true,
       "edge_ttl": {
-        "mode": "respect_origin",
-        "default": 604800
+        "mode": "respect_origin"
       },
       "browser_ttl": {
         "mode": "respect_origin"
@@ -241,7 +237,7 @@ JSON
 
 EXISTING_CACHE_RS="$(cf_api GET "/zones/${ZONE_ID}/rulesets/phases/http_request_cache_settings/entrypoint" || true)"
 EXISTING_NON_SARVA_CACHE="$(echo "${EXISTING_CACHE_RS}" | jq '[.result.rules[]? | select((.ref // "") | startswith("sarva_") | not) | del(.id, .version, .last_updated)]' 2>/dev/null || echo '[]')"
-MERGED_CACHE_PAYLOAD="$(jq -n --argjson keep "${EXISTING_NON_SARVA_CACHE}" --argjson managed "${MANAGED_CACHE_RULES_JSON}" '{name: "default", kind: "zone", phase: "http_request_cache_settings", rules: ($keep + $managed)}')"
+MERGED_CACHE_PAYLOAD="$(jq -n --argjson keep "${EXISTING_NON_SARVA_CACHE}" --argjson managed "${MANAGED_CACHE_RULES_JSON}" '{name: "default", rules: ($keep + $managed)}')"
 
 if [ "${DRY_RUN}" = "1" ]; then
   echo "[dry-run] 将 PUT /zones/${ZONE_ID}/rulesets/phases/http_request_cache_settings/entrypoint:"
@@ -285,7 +281,7 @@ NON_SARVA_RL_COUNT="$(echo "${EXISTING_NON_SARVA_RL}" | jq 'length')"
 if [ "${NON_SARVA_RL_COUNT}" -gt 0 ]; then
   echo "ℹ️ 检测到已有 ${NON_SARVA_RL_COUNT} 条非 sarva_* Rate Limiting 规则（Free 套餐限 1 条），跳过自动覆盖以免影响现有规则。"
 else
-  MERGED_RL_PAYLOAD="$(jq -n --argjson managed "${MANAGED_RL_RULES_JSON}" '{name: "default", kind: "zone", phase: "http_ratelimit", rules: $managed}')"
+  MERGED_RL_PAYLOAD="$(jq -n --argjson managed "${MANAGED_RL_RULES_JSON}" '{name: "default", rules: $managed}')"
   if [ "${DRY_RUN}" = "1" ]; then
     echo "[dry-run] 将 PUT /zones/${ZONE_ID}/rulesets/phases/http_ratelimit/entrypoint:"
     echo "${MERGED_RL_PAYLOAD}" | jq '{phase, rule_count: (.rules | length), refs: [.rules[].ref]}'
