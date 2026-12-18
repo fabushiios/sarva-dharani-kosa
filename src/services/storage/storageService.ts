@@ -208,3 +208,63 @@ export function saveScriptureBilingual(enabled: boolean): void {
   }
   dispatchScripturePrefsChange({ bilingual: safe });
 }
+
+const READING_MODE_KEY = 'sarva_reading_mode_v2';
+const READER_LAYOUT_KEY = 'sarva_reader_layout_v2';
+const CHANT_SOFT_GUIDE_KEY = 'sarva_chant_soft_guide_v2';
+
+export type StoredReadingMode = 'chant' | 'study' | 'philology';
+export type StoredReaderViewLayout = 'flow' | 'cards';
+
+export function loadReadingMode(): StoredReadingMode {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(READING_MODE_KEY);
+    if (raw === 'chant' || raw === 'study' || raw === 'philology') return raw;
+    return 'chant';
+  } catch {
+    return 'chant';
+  }
+}
+
+export function saveReadingMode(mode: StoredReadingMode): void {
+  try {
+    getLocalStorageSafe()?.setItem(READING_MODE_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadReaderViewLayout(): StoredReaderViewLayout {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(READER_LAYOUT_KEY);
+    if (raw === 'flow' || raw === 'cards') return raw;
+    return 'flow';
+  } catch {
+    return 'flow';
+  }
+}
+
+export function saveReaderViewLayout(layout: StoredReaderViewLayout): void {
+  try {
+    getLocalStorageSafe()?.setItem(READER_LAYOUT_KEY, layout);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadChantSoftGuide(): boolean {
+  try {
+    return getLocalStorageSafe()?.getItem(CHANT_SOFT_GUIDE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveChantSoftGuide(enabled: boolean): void {
+  try {
+    getLocalStorageSafe()?.setItem(CHANT_SOFT_GUIDE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+

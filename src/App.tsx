@@ -230,6 +230,7 @@ export const App: React.FC = () => {
   const [mobileDbSheetOpen, setMobileDbSheetOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarViewMode>('catalog');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [companionOpen, setCompanionOpen] = useState<boolean>(false);
   const [readerNavRequest, setReaderNavRequest] = useState<ReaderNavigationRequest | null>(null);
 
   // Google-style global search state (decoupled from sidebar directory filtering!)
@@ -1533,7 +1534,7 @@ export const App: React.FC = () => {
               <div
                 className={`canon-reader-grid ${
                   sidebarCollapsed ? 'is-sidebar-collapsed' : ''
-                }`}
+                } ${companionOpen ? 'has-companion-open' : ''}`}
               >
                 <div className="mobile-catalog-bar is-reader-mobile-bar">
                   <div className="mobile-db-switcher-row">
@@ -1698,6 +1699,8 @@ export const App: React.FC = () => {
                   onOpenWikiLinkMeritQuote={handleOpenWikiLinkMeritQuote}
                   wikiLinkReturnTarget={currentWikiReturnTarget}
                   onReturnFromWikiLink={handleReturnFromWikiLink}
+                  companionOpen={companionOpen}
+                  onCompanionOpenChange={setCompanionOpen}
                 />
               </div>
             )

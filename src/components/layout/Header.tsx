@@ -482,7 +482,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
             autoComplete="off"
             spellCheck={false}
             className="google-header-input"
-            placeholder="搜索全库：经名、陀罗尼、咒句、房山石经、梵文 IAST 或经号（如：不空、大白伞盖、大悲咒）"
+            placeholder="搜索经名、陀罗尼、咒句、梵文 IAST 或经号…"
             value={draftQuery}
             onFocus={() => {
               if (draftQuery.trim()) setDropdownOpen(true);
@@ -499,6 +499,12 @@ const HeaderInner: React.FC<HeaderProps> = ({
               }
             }}
           />
+
+          {!draftQuery && (
+            <kbd className="google-search-kbd" aria-hidden="true">
+              ⌘K
+            </kbd>
+          )}
 
           {draftQuery && (
             <button
@@ -577,17 +583,17 @@ const HeaderInner: React.FC<HeaderProps> = ({
             type="button"
             className={`header-util-btn ${activeTab === 'buddhist-ai' ? 'active' : ''}`}
             onClick={() => onTabChange('buddhist-ai')}
-            title="打开佛经 AI 问答"
+            title="打开佛经 AI 问答工作台"
           >
             <Sparkles size={14} color="var(--accent-vermilion)" />
-            <span className="header-util-label-desktop">AI 问答</span>
+            <span className="header-util-label-desktop">AI 伴读</span>
             <span className="header-util-label-mobile">AI</span>
           </button>
 
           <a
             id="header-seo-encyclopedia-link"
             href="/topic"
-            className="header-util-btn"
+            className="header-util-btn header-util-quiet"
             title="打开泛佛教专题百科与全库公开索引"
             aria-label="佛学百科"
           >
@@ -597,13 +603,14 @@ const HeaderInner: React.FC<HeaderProps> = ({
           </a>
 
           <details ref={toolsDetailsRef} className="header-tools-dropdown">
-            <summary className="header-util-btn">
+            <summary className="header-util-btn" title="切换藏经阁工作台与公开百科">
               <Library size={14} />
-              <span className="header-util-label-desktop">专题库</span>
-              <span className="header-util-label-mobile">专题</span>
+              <span className="header-util-label-desktop">藏经阁</span>
+              <span className="header-util-label-mobile">藏经</span>
               <ChevronDown size={13} />
             </summary>
             <div className="header-tools-popover">
+              <div className="header-tools-section-label">核心修学工作台</div>
               <button type="button" onClick={() => selectTabAndCloseMenu('canon-reader')}>
                 <BookOpen size={14} />
                 <span>经咒与原典阅读器</span>
@@ -631,17 +638,19 @@ const HeaderInner: React.FC<HeaderProps> = ({
 
               <div className="header-tools-divider" role="separator" />
               <div className="header-tools-section-label">公开百科 · SEO / GEO 知识库</div>
-              {SEO_GEO_MENU_LINKS.map(({ href, label, Icon }) => (
-                <a
-                  key={href}
-                  href={href}
-                  className="header-tools-link"
-                  onClick={closeToolsMenu}
-                >
-                  <Icon size={14} aria-hidden="true" />
-                  <span>{label}</span>
-                </a>
-              ))}
+              <nav className="header-tools-seo-grid" aria-label="公开百科与开放索引">
+                {SEO_GEO_MENU_LINKS.map(({ href, label, Icon }) => (
+                  <a
+                    key={href}
+                    href={href}
+                    className="header-tools-link"
+                    onClick={closeToolsMenu}
+                  >
+                    <Icon size={13} aria-hidden="true" />
+                    <span>{label}</span>
+                  </a>
+                ))}
+              </nav>
 
               {edgeSnap.active && edgeSnap.origins.length >= 2 && (
                 <>
@@ -728,7 +737,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
             type="button"
             className="theme-toggle-btn"
             onClick={onToggleTheme}
-            title={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
+            title={theme === 'light' ? '切换绀纸泥金深色模式' : '切换宣纸朱砂浅色模式'}
             aria-label={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
           >
             {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}

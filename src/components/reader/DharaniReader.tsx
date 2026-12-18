@@ -27,6 +27,9 @@ import {
   Link2,
   ArrowUpRight,
   Database,
+  PanelRight,
+  AlignJustify,
+  LayoutList,
   X,
 } from 'lucide-react';
 import type {
@@ -93,6 +96,23 @@ import {
   formatMeritTargetObjectLabel,
   type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
+import {
+  READING_MODES,
+  extractReaderDisplayTitle,
+  resolveEffectiveScriptConfig,
+  type CompanionTab,
+  type ReaderViewLayout,
+  type ReadingMode,
+} from '../../core/reader/readingPresentation';
+import { ReaderCompanionDrawer } from './ReaderCompanionDrawer';
+import {
+  loadChantSoftGuide,
+  loadReaderViewLayout,
+  loadReadingMode,
+  saveChantSoftGuide,
+  saveReaderViewLayout,
+  saveReadingMode,
+} from '../../services/storage/storageService';
 
 const CbetaSiddhamInterlinearView = lazy(() =>
   import('./CbetaSiddhamInterlinearView').then((m) => ({
@@ -170,6 +190,9 @@ interface DharaniReaderProps {
   initialMeritIndex?: MeritsIndexPayload | null;
   /** Optional initial active tab for deterministic SSR / unit tests */
   initialParallelTab?: ReaderParallelTab;
+  /** Controlled companion drawer open state (for 3-zone grid coordination with App) */
+  companionOpen?: boolean;
+  onCompanionOpenChange?: (open: boolean) => void;
 }
 
 const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: string }> = [
@@ -185,7 +208,7 @@ const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: str
   { key: 'showWordGloss', label: '逐词词根解析' },
   { key: 'showIpa', label: '国际音标 IPA' },
   { key: 'hideDerivedReference', label: '仅显示数据库原有内容' },
-  { key: 'showRainbowLineGuide', label: '彩虹防串行行底色' },
+  { key: 'showRainbowLineGuide', label: '柔纹/彩虹防串行' },
 ];
 
 function truncateCodePoints(text: string, maxCp: number, withEllipsis = true): string {
@@ -219,6 +242,8 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   onReturnFromWikiLink,
   initialMeritIndex,
   initialParallelTab,
+  companionOpen: controlledCompanionOpen,
+  onCompanionOpenChange,
 }) => {
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const hasDharani = entry.verses.length > 0;
@@ -231,6 +256,77 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   const isChineseOnly = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const dbId = useMemo(() => resolveEntryDatabaseId(entry), [entry]);
   const dbMeta = useMemo(() => getDatabaseMeta(dbId), [dbId]);
+  const displayTitle = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
+
+  const [readingMode, setReadingModeState] = useState<ReadingMode>(() => loadReadingMode());
+  const [viewLayout, setViewLayoutState] = useState<ReaderViewLayout>(() => loadReaderViewLayout());
+  const [chantSoftGuide, setChantSoftGuideState] = useState<boolean>(() => loadChantSoftGuide());
+  const [manualLayerOverrides, setManualLayerOverrides] = useState<Partial<ScriptVisibilityConfig>>(
+    {}
+  );
+  const [internalCompanionOpen, setInternalCompanionOpen] = useState<boolean>(false);
+  const [companionTab, setCompanionTab] = useState<CompanionTab>('merits');
+  const companionOpen =
+    controlledCompanionOpen !== undefined ? controlledCompanionOpen : internalCompanionOpen;
+  const setCompanionOpen = useCallback(
+    (next: boolean) => {
+      if (controlledCompanionOpen === undefined) {
+        setInternalCompanionOpen(next);
+      }
+      onCompanionOpenChange?.(next);
+    },
+    [controlledCompanionOpen, onCompanionOpenChange]
+  );
+
+  const openCompanionOnTab = useCallback(
+    (tab: CompanionTab) => {
+      setCompanionTab(tab);
+      setCompanionOpen(true);
+    },
+    [setCompanionOpen]
+  );
+
+  const handleSelectReadingMode = useCallback(
+    (nextMode: ReadingMode) => {
+      setReadingModeState(nextMode);
+      saveReadingMode(nextMode);
+      setManualLayerOverrides({});
+      if (
+        nextMode === 'study' &&
+        typeof window !== 'undefined' &&
+        window.innerWidth >= 1220 &&
+        !companionOpen
+      ) {
+        setCompanionOpen(true);
+      }
+    },
+    [companionOpen, setCompanionOpen]
+  );
+
+  const handleSelectViewLayout = useCallback((nextLayout: ReaderViewLayout) => {
+    setViewLayoutState(nextLayout);
+    saveReaderViewLayout(nextLayout);
+  }, []);
+
+  const handleToggleSoftGuide = useCallback(() => {
+    setChantSoftGuideState((prev) => {
+      const next = !prev;
+      saveChantSoftGuide(next);
+      setManualLayerOverrides((ov) => ({ ...ov, showRainbowLineGuide: next }));
+      return next;
+    });
+  }, []);
+
+  const effectiveScriptConfig = useMemo<ScriptVisibilityConfig>(
+    () =>
+      resolveEffectiveScriptConfig(
+        readingMode,
+        scriptConfig,
+        chantSoftGuide,
+        manualLayerOverrides
+      ),
+    [readingMode, scriptConfig, chantSoftGuide, manualLayerOverrides]
+  );
 
   const deferredAllEntries = useDeferredValue(allEntries);
   const deferredCanonCatalog = useDeferredValue(canonCatalog);
@@ -335,7 +431,11 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   // after singleEntryMeritState has settled with !profile?.hasMerits (0 fetches to the 22.80 MiB monolith!)
   useEffect(() => {
     if (initialMeritIndex !== undefined || meritIndex !== null) return;
-    if (activeParallelTab !== 'merits' && activeParallelTab !== 'notes') return;
+    const needsMeritLinks =
+      activeParallelTab === 'merits' ||
+      activeParallelTab === 'notes' ||
+      (companionOpen && (companionTab === 'merits' || companionTab === 'links'));
+    if (!needsMeritLinks) return;
     if (singleEntryMeritState?.entryId !== entry.id) return;
     if (singleEntryMeritState.profile?.hasMerits) return;
     let cancelled = false;
@@ -359,6 +459,8 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     initialMeritIndex,
     meritIndex,
     activeParallelTab,
+    companionOpen,
+    companionTab,
     singleEntryMeritState,
     entry,
     deferredCanonCatalog,
@@ -474,8 +576,10 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   const [meritOrigRetryNonce, setMeritOrigRetryNonce] = useState<number>(0);
 
   useEffect(() => {
+    const needsMeritsOrig =
+      activeParallelTab === 'merits' || (companionOpen && companionTab === 'merits');
     if (
-      activeParallelTab !== 'merits' ||
+      !needsMeritsOrig ||
       !firstReadableSource?.exists ||
       !meritProfile?.hasMerits ||
       meritOrigSource
@@ -504,6 +608,8 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     };
   }, [
     activeParallelTab,
+    companionOpen,
+    companionTab,
     firstReadableSource,
     meritProfile?.hasMerits,
     meritOrigSource,
@@ -657,7 +763,11 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   const jumpBackToOriginalSentence = (paraIndex: number, start?: number, end?: number) => {
     meritJumpNonceRef.current += 1;
     setMeritJumpTarget({ paraIndex, start, end, nonce: meritJumpNonceRef.current });
-    setActiveParallelTab('original');
+    if (companionOpen && hasReadableSource) {
+      setCompanionTab('original');
+    } else {
+      setActiveParallelTab('original');
+    }
   };
   const getInitialVisibleVerseLimit = () =>
     typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
@@ -809,11 +919,12 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   }, [onScriptConfigChange, scriptConfig]);
 
   const handleToggleRainbowLineGuide = useCallback(() => {
+    handleToggleSoftGuide();
     onScriptConfigChange({
       ...scriptConfig,
-      showRainbowLineGuide: scriptConfig.showRainbowLineGuide === false,
+      showRainbowLineGuide: !effectiveScriptConfig.showRainbowLineGuide,
     });
-  }, [onScriptConfigChange, scriptConfig]);
+  }, [handleToggleSoftGuide, onScriptConfigChange, scriptConfig, effectiveScriptConfig.showRainbowLineGuide]);
 
   const triggerShare = useCallback(
     (verseIdx: number | null = null) => {
@@ -934,6 +1045,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
       if (!hasDharani) return;
       lastHandledNavNonceRef.current = navigationRequest.nonce;
       setActiveParallelTab('dharani');
+      handleSelectViewLayout('flow');
       if (!scriptConfig.showFullCombinedSummary) {
         onScriptConfigChange({ ...scriptConfig, showFullCombinedSummary: true });
       }
@@ -967,6 +1079,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
       if (!targetVerse) return;
       lastHandledNavNonceRef.current = navigationRequest.nonce;
       setActiveParallelTab('dharani');
+      handleSelectViewLayout('cards');
       setVisibleVerseLimit((prev) =>
         idx + 1 > prev ? Math.min(entry.verses.length, idx + 32) : prev
       );
@@ -977,7 +1090,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
         nonce: navigationRequest.nonce,
       });
     }
-  }, [navigationRequest, hasDharani, hasInterlinearTab, hasReadableSource, entry.verses, scriptConfig, onScriptConfigChange]);
+  }, [navigationRequest, hasDharani, hasInterlinearTab, hasReadableSource, entry.verses, scriptConfig, onScriptConfigChange, handleSelectViewLayout]);
 
   // Execute pending scroll ONLY after React has committed the target tab / expanded verse limit to the DOM
   useEffect(() => {
@@ -994,7 +1107,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
       setPendingScrollTarget((cur) => (cur?.nonce === pendingScrollTarget.nonce ? null : cur));
     }, 24);
     return () => window.clearTimeout(timer);
-  }, [pendingScrollTarget, activeParallelTab, visibleVerseLimit, scriptConfig.showFullCombinedSummary]);
+  }, [pendingScrollTarget, activeParallelTab, viewLayout, visibleVerseLimit, scriptConfig.showFullCombinedSummary]);
 
   const currentPlaybackArrayIdx = useMemo(() => {
     if (!playbackState.isPlaying || playbackState.currentVerseIndex === null) return -1;
@@ -1057,8 +1170,14 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   };
 
   return (
-    <main className="reader-main" aria-label="经咒与数据库原典阅读窗口">
-      <section id="reader-hero-section" className="reader-unified-window">
+    <div className={`reader-stage-shell ${companionOpen ? 'has-companion-open' : ''}`}>
+      <main className="reader-main" aria-label="经咒与数据库原典阅读窗口">
+      <section
+        id="reader-hero-section"
+        className={`reader-unified-window is-mode-${readingMode} is-layout-${viewLayout}`}
+        data-reading-mode={readingMode}
+        data-view-layout={viewLayout}
+      >
         {/* Obsidian-style Return Breadcrumb Bar when arriving via [[wiki-link]] */}
         {wikiLinkReturnTarget && onReturnFromWikiLink && (
           <div className="obsidian-return-banner" role="navigation" aria-label="双链返回导航">
@@ -1102,49 +1221,24 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
             </div>
 
             <h1 id="reader-entry-title" className="reader-clean-title">
-              {entry.titleZh}
+              {displayTitle.shortTitle}
             </h1>
+
+            {displayTitle.fullClassicalTitle && (
+              <details className="reader-full-title-details">
+                <summary className="reader-full-title-summary" title={displayTitle.fullClassicalTitle}>
+                  <span>原典全题：{displayTitle.fullClassicalTitle}</span>
+                </summary>
+                <div className="reader-full-title-expanded">{displayTitle.fullClassicalTitle}</div>
+              </details>
+            )}
 
             <div className="reader-clean-byline">
               {entry.translatorZh}
-              {!isChineseOnly && !isCanonSutra && entry.titleSanskritIast
+              {!isChineseOnly && !isCanonSutra && entry.titleSanskritIast && readingMode !== 'chant'
                 ? ` · ${entry.titleSanskritIast}`
                 : ''}
             </div>
-
-            {meritProfile?.hasMerits && meritSummaryZh ? (
-              <button
-                type="button"
-                className="reader-header-merit-strip"
-                onClick={() => setActiveParallelTab('merits')}
-                title="点击展开完整功德利益与原典依据"
-              >
-                <Sparkles size={13} style={{ flexShrink: 0, color: 'var(--accent-vermilion, #9a4418)' }} />
-                <strong>功德利益：</strong>
-                {meritProfile.tags.slice(0, 2).map((tg) => (
-                  <span key={tg} className="canon-merit-tag">{tg}</span>
-                ))}
-                <span>{meritSummaryZh}</span>
-              </button>
-            ) : activeLinkedMerit ? (
-              <button
-                type="button"
-                className="reader-header-merit-strip is-wikilinked"
-                onClick={() => setActiveParallelTab('merits')}
-                title={`智能双链自《${activeLinkedMerit.targetTitleZh}》（${activeLinkedMerit.targetCodeId}）· 点击展开完整双链功德利益`}
-              >
-                <Link2 size={13} style={{ flexShrink: 0 }} />
-                <strong>双链功德：</strong>
-                {activeLinkedMerit.tags.slice(0, 2).map((tg) => (
-                  <span key={tg} className="canon-merit-tag">{tg}</span>
-                ))}
-                <span>{activeLinkedMerit.scopedSummaryZh}</span>
-                <span className="merit-wikilink-inline-ref">
-                  [[《{truncateCodePoints(activeLinkedMerit.targetTitleZh, 14)}》{' '}
-                  {activeLinkedMerit.targetCodeId}]]
-                </span>
-              </button>
-            ) : null}
           </div>
 
           <div className="reader-clean-actions">
@@ -1153,7 +1247,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 <button
                   id="hero-stop-chant-btn"
                   type="button"
-                  className="btn-scholarly primary"
+                  className="btn-scholarly primary is-pill-cta"
                   onClick={onStopPlayback}
                 >
                   <Square size={14} />
@@ -1163,7 +1257,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 <button
                   id="hero-play-all-btn"
                   type="button"
-                  className="btn-scholarly primary"
+                  className="btn-scholarly primary is-pill-cta"
                   onMouseEnter={() => {
                     if (entry.verses[0]) sanskritAudioEngine.prewarmSingleVerse(entry.verses[0]);
                     sanskritAudioEngine.prewarmVerses(entry.verses, 3);
@@ -1180,12 +1274,28 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
               ))}
 
             <button
+              id="hero-companion-btn"
+              type="button"
+              className={`btn-scholarly ${companionOpen ? 'gold' : ''}`}
+              aria-pressed={companionOpen}
+              onClick={() => setCompanionOpen(!companionOpen)}
+              title="展开或收起右侧伴读抽屉（功德 / 原典 / 双链 / AI）"
+            >
+              <PanelRight size={14} />
+              <span>伴读</span>
+              {(meritProfile?.hasMerits || Boolean(activeLinkedMerit)) && !companionOpen && (
+                <span className="companion-trigger-dot" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
               id="hero-bookmark-btn"
               type="button"
               className={`btn-scholarly ${isBookmarked ? 'gold' : ''}`}
               onClick={onToggleBookmark}
+              title={isBookmarked ? '取消收藏' : '收藏本篇'}
             >
-              <Bookmark size={14} />
+              <Bookmark size={14} fill={isBookmarked ? 'currentColor' : 'none'} />
               <span>{isBookmarked ? '已收藏' : '收藏'}</span>
             </button>
 
@@ -1216,24 +1326,33 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 </div>
                 {canChant && (
                   <div className="reader-more-section">
-                    <div className="reader-more-section-title">显示文字层级</div>
+                    <div className="reader-more-section-title">细项文字层级微调</div>
                     <div className="reader-more-checks-grid">
                       {SCRIPT_LAYER_CHECKS.map((item) => {
                         const checked =
                           item.key === 'showRainbowLineGuide'
-                            ? scriptConfig.showRainbowLineGuide !== false
-                            : Boolean(scriptConfig[item.key]);
+                            ? Boolean(effectiveScriptConfig.showRainbowLineGuide)
+                            : Boolean(effectiveScriptConfig[item.key]);
                         return (
                           <label key={item.key} className="reader-more-check-item">
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={() =>
+                              onChange={() => {
+                                const nextVal = !checked;
+                                if (item.key === 'showRainbowLineGuide') {
+                                  handleToggleRainbowLineGuide();
+                                  return;
+                                }
+                                setManualLayerOverrides((prev) => ({
+                                  ...prev,
+                                  [item.key]: nextVal,
+                                }));
                                 onScriptConfigChange({
                                   ...scriptConfig,
-                                  [item.key]: !checked,
-                                })
-                              }
+                                  [item.key]: nextVal,
+                                });
+                              }}
                             />
                             <span>{item.label}</span>
                           </label>
@@ -1404,6 +1523,41 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
               </div>
             </details>
           </div>
+
+          {meritProfile?.hasMerits && meritSummaryZh ? (
+            <button
+              type="button"
+              className="reader-header-merit-strip"
+              onClick={() => openCompanionOnTab('merits')}
+              title="在右侧伴读抽屉展开完整功德利益与原典核验依据"
+            >
+              <Sparkles size={13} style={{ flexShrink: 0, color: 'var(--accent-gold)' }} />
+              <strong>功德提要：</strong>
+              {meritProfile.tags.slice(0, 2).map((tg) => (
+                <span key={tg} className="canon-merit-tag">{tg}</span>
+              ))}
+              <span className="reader-merit-strip-text">{meritSummaryZh}</span>
+              <span className="reader-merit-strip-cta">核验原典 →</span>
+            </button>
+          ) : activeLinkedMerit ? (
+            <button
+              type="button"
+              className="reader-header-merit-strip is-wikilinked"
+              onClick={() => openCompanionOnTab('merits')}
+              title={`智能双链自《${activeLinkedMerit.targetTitleZh}》（${activeLinkedMerit.targetCodeId}）· 点击在伴读抽屉展开`}
+            >
+              <Link2 size={13} style={{ flexShrink: 0 }} />
+              <strong>双链功德：</strong>
+              {activeLinkedMerit.tags.slice(0, 2).map((tg) => (
+                <span key={tg} className="canon-merit-tag">{tg}</span>
+              ))}
+              <span className="reader-merit-strip-text">{activeLinkedMerit.scopedSummaryZh}</span>
+              <span className="merit-wikilink-inline-ref">
+                [[《{truncateCodePoints(activeLinkedMerit.targetTitleZh, 12)}》{' '}
+                {activeLinkedMerit.targetCodeId}]]
+              </span>
+            </button>
+          ) : null}
         </header>
 
         {canChant && isExporting && (
@@ -1544,6 +1698,81 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
             <span>出处与双链</span>
           </button>
         </nav>
+
+        {activeParallelTab === 'dharani' && hasDharani && canChant && (
+          <div className="reader-mode-bar" role="region" aria-label="阅读心境与版式切换">
+            <div className="reader-mode-segmented" role="tablist" aria-label="三境阅读模式">
+              {READING_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  id={`reading-mode-${m.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={readingMode === m.id}
+                  className={`reader-mode-pill ${readingMode === m.id ? 'active' : ''}`}
+                  onClick={() => handleSelectReadingMode(m.id)}
+                  title={m.taglineZh}
+                >
+                  <span className="reader-mode-label-full">{m.labelZh}</span>
+                  <span className="reader-mode-label-short">{m.shortLabelZh}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="reader-mode-bar-right">
+              {entry.verses.length > 1 && (
+                <div className="reader-layout-segmented" role="group" aria-label="连诵流与逐句卡切换">
+                  <button
+                    id="reader-layout-flow"
+                    type="button"
+                    aria-pressed={viewLayout === 'flow'}
+                    className={`reader-layout-pill ${viewLayout === 'flow' ? 'active' : ''}`}
+                    onClick={() => handleSelectViewLayout('flow')}
+                    title="连诵流：类似古籍经折本，全咒连贯通读"
+                  >
+                    <AlignJustify size={13} aria-hidden="true" />
+                    <span>连诵流</span>
+                  </button>
+                  <button
+                    id="reader-layout-cards"
+                    type="button"
+                    aria-pressed={viewLayout === 'cards'}
+                    className={`reader-layout-pill ${viewLayout === 'cards' ? 'active' : ''}`}
+                    onClick={() => handleSelectViewLayout('cards')}
+                    title="逐句卡：分句精研轻重律、词根与单句分享"
+                  >
+                    <LayoutList size={13} aria-hidden="true" />
+                    <span>逐句卡</span>
+                  </button>
+                </div>
+              )}
+
+              <button
+                id="reader-soft-guide-btn"
+                type="button"
+                aria-pressed={Boolean(effectiveScriptConfig.showRainbowLineGuide)}
+                className={`reader-bar-chip ${effectiveScriptConfig.showRainbowLineGuide ? 'active' : ''}`}
+                onClick={handleToggleRainbowLineGuide}
+                title="开启或关闭柔和防串行行底纹（长咒护眼）"
+              >
+                <span className="rainbow-swatch-icon" aria-hidden="true" />
+                <span>防串行</span>
+              </button>
+
+              {readingMode === 'philology' && isFangshanReconstructed && (
+                <button
+                  type="button"
+                  aria-pressed={Boolean(effectiveScriptConfig.hideDerivedReference)}
+                  className={`reader-bar-chip ${effectiveScriptConfig.hideDerivedReference ? 'active' : ''}`}
+                  onClick={handleToggleHideDerivedReference}
+                  title="切换为仅显示原碑实刻悉昙与古汉语，隐藏林氏法拟构"
+                >
+                  <span>{effectiveScriptConfig.hideDerivedReference ? '● 仅看原典实载' : '仅看原典实载'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="reader-parallel-body">
           {activeParallelTab === 'original' && hasReadableSource && (
@@ -2371,22 +2600,46 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
 
           {activeParallelTab === 'dharani' && hasDharani && (
             <div id="reader-dharani-section-anchor" className="verses-stack">
-              <FullDharaniSummaryCard
-                entry={entry}
-                config={scriptConfig}
-                activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
-                onPlayVerse={canChant ? onPlaySingleVerse : undefined}
-                onPlaySyllable={onPlaySingleSyllable}
-                onOpenInterlinearTab={hasInterlinearTab ? handleOpenInterlinearTab : undefined}
-                onToggleBracketIast={handleToggleBracketIast}
-                onToggleHideDerivedReference={handleToggleHideDerivedReference}
-                onToggleRainbowLineGuide={handleToggleRainbowLineGuide}
-                sanskritLinks={chineseEntrySanskritLinks}
-                onOpenWikiLinkEntry={onOpenWikiLinkEntry}
-              />
+              {(viewLayout === 'flow' || entry.verses.length <= 1) && (
+                <>
+                  <FullDharaniSummaryCard
+                    entry={entry}
+                    config={effectiveScriptConfig}
+                    activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
+                    onPlayVerse={canChant ? onPlaySingleVerse : undefined}
+                    onPlaySyllable={onPlaySingleSyllable}
+                    onOpenInterlinearTab={hasInterlinearTab ? handleOpenInterlinearTab : undefined}
+                    onToggleBracketIast={handleToggleBracketIast}
+                    onToggleHideDerivedReference={handleToggleHideDerivedReference}
+                    onToggleRainbowLineGuide={handleToggleRainbowLineGuide}
+                    sanskritLinks={chineseEntrySanskritLinks}
+                    onOpenWikiLinkEntry={onOpenWikiLinkEntry}
+                  />
 
-              {/* Obsidian-style Backlinks strip on Sanskrit dhāraṇī entries -> linked Chinese sutras & other DB witnesses */}
-              {hasCompleteSanskrit &&
+                  {entry.verses.length > 1 && (
+                    <div className="reader-flow-footer-prompt">
+                      <span>
+                        {readingMode === 'chant'
+                          ? `当前为「持诵境 · 连诵流」（共 ${entry.verses.length} 句），点击任意句段即可跟读`
+                          : `共 ${entry.verses.length} 句 · 如需逐句精研轻重律、词根语法或单句分享`}
+                      </span>
+                      <button
+                        id="btn-switch-to-verse-cards"
+                        type="button"
+                        className="reader-flow-switch-btn"
+                        onClick={() => handleSelectViewLayout('cards')}
+                      >
+                        <LayoutList size={13} />
+                        <span>切换逐句精研卡 →</span>
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Obsidian-style Backlinks strip on Sanskrit dhāraṇī entries -> visible in Study & Philology modes */}
+              {readingMode !== 'chant' &&
+                hasCompleteSanskrit &&
                 sanskritBacklinks.length > 0 &&
                 (onOpenWikiLinkEntry || onOpenWikiLinkCanon) && (
                   <div className="obsidian-wikilink-bar is-backlink-bar" role="region" aria-label="反向双链与他库对照">
@@ -2422,60 +2675,64 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                   </div>
                 )}
 
-              {(entry.verses.length > 1 || canChant) &&
-                entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => {
-                  const isVersePlaying =
-                    canChant &&
-                    playbackState.isPlaying &&
-                    playbackState.currentVerseIndex === verse.index;
-                  return (
-                    <VerseBlock
-                      key={verse.id}
-                      verse={verse}
-                      config={scriptConfig}
-                      isVersePlaying={isVersePlaying}
-                      isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
-                      verseProgress={0}
-                      autoScroll={playbackState.autoScroll}
-                      onPlayVerse={() => onPlaySingleVerse(idx)}
-                      onPlaySyllable={onPlaySingleSyllable}
-                      onShareVerse={() => triggerShare(idx)}
-                    />
-                  );
-                })}
+              {(viewLayout === 'cards' || !effectiveScriptConfig.showFullCombinedSummary) &&
+                (entry.verses.length > 1 || canChant) && (
+                  <>
+                    {entry.verses.slice(0, effectiveVerseLimit).map((verse, idx) => {
+                      const isVersePlaying =
+                        canChant &&
+                        playbackState.isPlaying &&
+                        playbackState.currentVerseIndex === verse.index;
+                      return (
+                        <VerseBlock
+                          key={verse.id}
+                          verse={verse}
+                          config={effectiveScriptConfig}
+                          isVersePlaying={isVersePlaying}
+                          isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
+                          verseProgress={0}
+                          autoScroll={playbackState.autoScroll}
+                          onPlayVerse={() => onPlaySingleVerse(idx)}
+                          onPlaySyllable={onPlaySingleSyllable}
+                          onShareVerse={() => triggerShare(idx)}
+                        />
+                      );
+                    })}
 
-              {entry.verses.length > effectiveVerseLimit && (
-                <>
-                  <div
-                    ref={loadMoreSentinelRef}
-                    aria-hidden="true"
-                    style={{ height: '1px', width: '100%' }}
-                  />
-                  <div className="verse-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
-                    <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                      已展开前 {effectiveVerseLimit} / {entry.verses.length} 句（向下滑动自动续载）
-                    </span>
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button
-                        id="btn-expand-more-verses"
-                        type="button"
-                        className="btn-scholarly"
-                        onClick={() => setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 120))}
-                      >
-                        继续展开 120 句
-                      </button>
-                      <button
-                        id="btn-expand-all-verses"
-                        type="button"
-                        className="btn-scholarly primary"
-                        onClick={() => setVisibleVerseLimit(entry.verses.length)}
-                      >
-                        展开全部 ({entry.verses.length} 句)
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
+                    {entry.verses.length > effectiveVerseLimit && (
+                      <>
+                        <div
+                          ref={loadMoreSentinelRef}
+                          aria-hidden="true"
+                          style={{ height: '1px', width: '100%' }}
+                        />
+                        <div className="verse-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
+                          <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                            已展开前 {effectiveVerseLimit} / {entry.verses.length} 句（向下滑动自动续载）
+                          </span>
+                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <button
+                              id="btn-expand-more-verses"
+                              type="button"
+                              className="btn-scholarly"
+                              onClick={() => setVisibleVerseLimit((prev) => Math.min(entry.verses.length, prev + 120))}
+                            >
+                              继续展开 120 句
+                            </button>
+                            <button
+                              id="btn-expand-all-verses"
+                              type="button"
+                              className="btn-scholarly primary"
+                              onClick={() => setVisibleVerseLimit(entry.verses.length)}
+                            >
+                              展开全部 ({entry.verses.length} 句)
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
             </div>
           )}
         </div>
@@ -2515,7 +2772,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
         <Suspense fallback={null}>
           <DharaniShareModal
             entry={entry}
-            scriptConfig={scriptConfig}
+            scriptConfig={effectiveScriptConfig}
             playbackState={playbackState}
             initialVerseIndex={localShareTargetVerse.verseIdx}
             theme={
@@ -2529,6 +2786,254 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
         </Suspense>
       )}
     </main>
+
+    <ReaderCompanionDrawer
+      open={companionOpen}
+      activeTab={companionTab}
+      onTabChange={setCompanionTab}
+      onClose={() => setCompanionOpen(false)}
+      entry={entry}
+      allEntries={allEntries}
+      canonCatalog={canonCatalog}
+      hasMeritIndicator={Boolean(meritProfile?.hasMerits || activeLinkedMerit)}
+      hasReadableSource={hasReadableSource}
+      onExpandFullAi={onAskBuddhistAi}
+      meritsContent={
+        companionOpen && companionTab === 'merits' ? (
+          <div className="companion-merits-stack">
+            {meritProfile?.hasMerits && meritSummaryZh ? (
+              <>
+                <div className="companion-card is-gold">
+                  <div className="companion-card-head">
+                    <Sparkles size={14} color="var(--accent-gold)" />
+                    <span>经咒核心功德利益</span>
+                  </div>
+                  {meritProfile.tags.length > 0 && (
+                    <div className="companion-tag-row">
+                      {meritProfile.tags.slice(0, 5).map((tg) => (
+                        <span key={tg} className="canon-merit-tag">{tg}</span>
+                      ))}
+                    </div>
+                  )}
+                  <p className="companion-card-text">{meritSummaryZh}</p>
+                  {meritProfile.practiceConditionZh && (
+                    <div className="companion-cond-box">
+                      <strong>修持仪轨：</strong>{meritProfile.practiceConditionZh}
+                    </div>
+                  )}
+                </div>
+
+                {loadingMeritSentences ? (
+                  <div className="companion-loading-row">
+                    <Loader2 size={14} className="spin-icon" />
+                    <span>正在从原典逐字核验功德依据…</span>
+                  </div>
+                ) : filteredMeritSentences.length > 0 ? (
+                  <div className="companion-quotes-list">
+                    <div className="companion-section-caption">
+                      原典逐字核验（共 {filteredMeritSentences.length} 句 · 点击直达高亮）
+                    </div>
+                    {filteredMeritSentences.slice(0, 10).map((sent, idx) => (
+                      <button
+                        key={sent.id}
+                        type="button"
+                        className="companion-quote-btn"
+                        onClick={() =>
+                          jumpBackToOriginalSentence(sent.paraIndex, sent.start, sent.end)
+                        }
+                      >
+                        <div className="companion-quote-meta">
+                          <span>#{idx + 1} · 第 {sent.paraIndex + 1} 段</span>
+                          <span className="companion-quote-jump">定位原典 →</span>
+                        </div>
+                        <div className="companion-quote-body">
+                          「{truncateCodePoints(sent.text, 160)}」
+                        </div>
+                      </button>
+                    ))}
+                    {filteredMeritSentences.length > 10 && (
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ width: '100%' }}
+                        onClick={() => {
+                          setCompanionOpen(false);
+                          setActiveParallelTab('merits');
+                        }}
+                      >
+                        查看全部 {filteredMeritSentences.length} 句核验原典 →
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+              </>
+            ) : activeLinkedMerit ? (
+              <div className="companion-card is-wikilink">
+                <div className="companion-card-head">
+                  <Link2 size={14} color="var(--wikilink-blue)" />
+                  <span>跨经智能双链功德</span>
+                </div>
+                <button
+                  type="button"
+                  className="merit-wikilink-chip"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => onOpenWikiLinkMeritTarget?.(activeLinkedMerit)}
+                >
+                  <span className="obsidian-bracket">[[</span>
+                  <span className="merit-wikilink-chip-title">《{activeLinkedMerit.targetTitleZh}》</span>
+                  <span className="merit-wikilink-chip-code">{activeLinkedMerit.targetCodeId}</span>
+                  <span className="obsidian-bracket">]]</span>
+                  <ArrowUpRight size={12} />
+                </button>
+                <p className="companion-card-text">{activeLinkedMerit.scopedSummaryZh}</p>
+                {activeLinkedMerit.scopedQuotes.slice(0, 6).map((q, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="companion-quote-btn"
+                    onClick={() => onOpenWikiLinkMeritQuote?.(activeLinkedMerit, q)}
+                  >
+                    <div className="companion-quote-meta">
+                      <span>{activeLinkedMerit.targetCodeId}</span>
+                      <span className="companion-quote-jump">双链高亮 →</span>
+                    </div>
+                    <div className="companion-quote-body">
+                      「{truncateCodePoints(q.quote, 150)}」
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="companion-card">
+                <div className="companion-card-head">
+                  <Sparkles size={14} />
+                  <span>馆藏提要</span>
+                </div>
+                <p className="companion-card-text">
+                  {entry.meritsAndSummaryZh || '本条目暂无独立功德专段提取，可切换「原典」或向「AI」发问了解出处与修持义理。'}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : null
+      }
+      originalContent={
+        companionOpen && companionTab === 'original' && hasReadableSource ? (
+          <Suspense
+            fallback={
+              <div className="companion-loading-row">
+                <Loader2 size={14} className="spin-icon" />
+                <span>正在加载原典正文…</span>
+              </div>
+            }
+          >
+            <InlineOriginalTextPanel
+              entry={entry}
+              mode="inline"
+              onOpenModal={handleOpenFullTextModal}
+              allEntries={allEntries}
+              onOpenWikiLinkEntry={onOpenWikiLinkEntry}
+              meritProfile={meritProfile}
+              meritIndex={meritIndex}
+              meritJumpTarget={meritJumpTarget}
+            />
+          </Suspense>
+        ) : null
+      }
+      linksContent={
+        companionOpen && companionTab === 'links' ? (
+          <div className="companion-links-stack">
+            {chineseEntrySanskritLinks.length > 0 && onOpenWikiLinkEntry && (
+              <div className="companion-card">
+                <div className="companion-card-head">
+                  <Link2 size={14} />
+                  <span>对勘权威梵本双链</span>
+                </div>
+                <div className="companion-link-list">
+                  {chineseEntrySanskritLinks.map((lnk) => (
+                    <button
+                      key={lnk.targetEntry.id}
+                      type="button"
+                      className="companion-link-item"
+                      onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
+                    >
+                      <span className="companion-link-title">
+                        [[ {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')} ]]
+                      </span>
+                      <span className="companion-link-db">{lnk.targetDbLabel} ↗</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {sanskritBacklinks.length > 0 && (onOpenWikiLinkEntry || onOpenWikiLinkCanon) && (
+              <div className="companion-card">
+                <div className="companion-card-head">
+                  <Link2 size={14} />
+                  <span>他库平行证本与汉译经文</span>
+                </div>
+                <div className="companion-link-list">
+                  {sanskritBacklinks.map((bl) => (
+                    <button
+                      key={bl.id}
+                      type="button"
+                      className="companion-link-item"
+                      onClick={() => {
+                        if (bl.kind === 'canon-scripture' && bl.canonItem && onOpenWikiLinkCanon) {
+                          onOpenWikiLinkCanon(bl.canonItem);
+                        } else if (bl.entry && onOpenWikiLinkEntry) {
+                          onOpenWikiLinkEntry(bl.entry);
+                        }
+                      }}
+                    >
+                      <span className="companion-link-title">
+                        [[ {bl.titleZh.replace(/^【[^】]+】\s*/, '')} ]]
+                      </span>
+                      <span className="companion-link-db">{bl.dbLabel} ↗</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="companion-card">
+              <div className="companion-card-head">
+                <ShieldCheck size={14} />
+                <span>版本底本与出处校勘</span>
+              </div>
+              <div className="companion-card-text">
+                <div><strong>所属库：</strong>{dbMeta.labelZh}</div>
+                <div style={{ marginTop: '0.35rem' }}><strong>底本引证：</strong>{entry.provenance.editionCitation}</div>
+                {entry.provenance.manuscriptNotesZh && (
+                  <div style={{ marginTop: '0.35rem' }}><strong>校勘说明：</strong>{entry.provenance.manuscriptNotesZh}</div>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-scholarly"
+                  onClick={() => setShowProvenanceModal(true)}
+                >
+                  完整校勘档案
+                </button>
+                {entry.provenance.cbetaOnlineUrl && (
+                  <a
+                    href={entry.provenance.cbetaOnlineUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-scholarly"
+                  >
+                    源库原典页 ↗
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null
+      }
+    />
+  </div>
   );
 };
 

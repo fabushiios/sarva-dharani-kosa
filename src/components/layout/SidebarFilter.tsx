@@ -32,6 +32,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -58,6 +59,7 @@ import {
   type SmartFacetKind,
   type SmartFacetTag,
 } from '../../core/catalog/smartDirectoryFacets';
+import { resolveCuratedClassicPicks } from '../../core/reader/readingPresentation';
 
 export type SidebarViewMode = 'catalog' | 'outline';
 
@@ -131,6 +133,56 @@ const SMART_DRAWER_PAGE = 80;
 const WINDOW_HALF = 40;
 const WINDOW_STEP = 60;
 
+const SIDEBAR_DB_GROUPS: Array<{ label: string; ids: ReadonlyArray<DatabaseGroupId> }> = [
+  {
+    label: '核心原典与大藏经',
+    ids: ['db1_fangshan', 'gretil_canon', 'cbeta_canon', 'db2_taisho_ext'],
+  },
+  {
+    label: '梵文陀罗尼与贝叶写本',
+    ids: [
+      'db3_dsbc_gretil',
+      'db5_buddhanexus',
+      'db6_sarit',
+      'db7_cudl_hidas',
+      'db10_all_nibs',
+      'db12_muktabodha_ochs',
+      'db14_utokyo_skt',
+      'db16_sanskrit_tantra_ext',
+      'db17_sadhanamala',
+      'db18_ngmcp',
+      'db22_sanskritdocuments',
+    ],
+  },
+  {
+    label: '东亚密教悉昙・图像・辞典',
+    ids: [
+      'db13_jp_mikkyo_siddham',
+      'db15_shingon_visiblemantra',
+      'db20_sanskrit_lexicons',
+      'db23_sat_iconography_hbg',
+      'db24_jp_iiif_manuscripts',
+      'db25_koryo_tripitaka',
+    ],
+  },
+  {
+    label: '藏文・丝路・巴利・多语对勘',
+    ids: [
+      'db4_84000',
+      'db8_polyglotta',
+      'db9_rkts',
+      'db11_idp_dunhuang',
+      'db19_titus_cetom',
+      'db21_gandhari',
+      'db26_bdrc_openpecha',
+      'db27_otdo_dunhuang',
+      'db28_lotsawa_house',
+      'db29_turfan_silkroad',
+      'db30_suttacentral_paritta',
+    ],
+  },
+];
+
 function formatCompactTag(entry: DharaniEntry): string {
   const primary = (entry.taishoNo || '').split('/')[0]?.trim();
   return primary || entry.provenance.cbetaId || entry.id;
@@ -170,6 +222,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 }) => {
   const [internalMode, setInternalMode] = useState<SidebarViewMode>('catalog');
   const [dirSearchQuery, setDirSearchQuery] = useState<string>('');
+  const [showClassicPicks, setShowClassicPicks] = useState<boolean>(false);
   const deferredDirSearchQuery = useDeferredValue(dirSearchQuery);
   const [cbetaCollectionFilter, setCbetaCollectionFilter] = useState<string>('all');
   const [activeSmartTagId, setActiveSmartTagId] = useState<string | null>(null);
@@ -564,6 +617,41 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
     [allEntries]
   );
 
+  const curatedClassicPicks = useMemo(
+    () => resolveCuratedClassicPicks(allEntries),
+    [allEntries]
+  );
+
+  const groupedDbCatalog = useMemo(() => {
+    const byId = new Map(DATABASE_CATALOG_LIST.map((db) => [db.id, db]));
+    const assigned = new Set<DatabaseGroupId>();
+    const groups = SIDEBAR_DB_GROUPS.map((g) => {
+      const items = g.ids
+        .map((id) => byId.get(id))
+        .filter((item): item is (typeof DATABASE_CATALOG_LIST)[number] => Boolean(item));
+      items.forEach((it) => assigned.add(it.id));
+      return { label: g.label, items };
+    }).filter((g) => g.items.length > 0);
+    const extras = DATABASE_CATALOG_LIST.filter((db) => !assigned.has(db.id));
+    if (extras.length > 0) {
+      groups.push({ label: '其他佛典库', items: extras });
+    }
+    return groups;
+  }, []);
+
+  const switchDatabaseCleanly = useCallback(
+    (nextDb: DatabaseGroupId | 'all') => {
+      setShowClassicPicks(false);
+      setDirSearchQuery('');
+      setActiveSmartTagId(null);
+      setSelectedFacetKind(null);
+      setSmartTagsExpanded(false);
+      setSmartTagSearchQuery('');
+      onSelectDatabaseId(nextDb);
+    },
+    [onSelectDatabaseId]
+  );
+
   const smartHeading = SMART_KIND_HEADINGS[activeFacetKind] || '按经典筛选';
   const showExpandDrawerBtn =
     smartFacets.tags.length > 1 &&
@@ -653,9 +741,73 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 
         {sidebarMode === 'catalog' ? (
           <>
-            {/* Minimalist 3-Layer Controls Deck: 1) Database Picker 2) Single-Row Smart Classic Rail 3) Clean Search */}
+            {/* Layered Scriptorium Navigation Controls */}
             <div className="sidebar-word-controls">
-              {/* Step 1: Custom-Styled Hero Database Picker + Bookmark Filter */}
+              {/* Quick 4-Category Collection Strip */}
+              <div className="sidebar-quick-collections" role="group" aria-label="藏经快捷分类">
+                <button
+                  id="sidebar-quick-classics-btn"
+                  type="button"
+                  className={`sidebar-quick-col-btn ${showClassicPicks ? 'active' : ''}`}
+                  aria-expanded={showClassicPicks}
+                  onClick={() => setShowClassicPicks((v) => !v)}
+                  title="一键直达常用经典名咒（心经、大白伞盖、大悲咒、药师咒等）"
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  <span>经典名咒</span>
+                </button>
+                <button
+                  type="button"
+                  className={`sidebar-quick-col-btn ${!showClassicPicks && activeDatabaseId === 'db1_fangshan' ? 'active' : ''}`}
+                  onClick={() => switchDatabaseCleanly('db1_fangshan')}
+                >
+                  <span>房山石经</span>
+                </button>
+                <button
+                  type="button"
+                  className={`sidebar-quick-col-btn ${!showClassicPicks && activeDatabaseId === 'gretil_canon' ? 'active' : ''}`}
+                  onClick={() => switchDatabaseCleanly('gretil_canon')}
+                >
+                  <span>梵本原典</span>
+                </button>
+                <button
+                  type="button"
+                  className={`sidebar-quick-col-btn ${!showClassicPicks && activeDatabaseId === 'cbeta_canon' ? 'active' : ''}`}
+                  onClick={() => switchDatabaseCleanly('cbeta_canon')}
+                >
+                  <span>CBETA 藏经</span>
+                </button>
+              </div>
+
+              {/* Curated Classic Mantras Quick-Jump Panel */}
+              {showClassicPicks && curatedClassicPicks.length > 0 && (
+                <div className="sidebar-classics-panel" role="region" aria-label="常用经典名咒快捷直达">
+                  {curatedClassicPicks.map((pick) => {
+                    const isCurrent = pick.entry.id === selectedId;
+                    return (
+                      <button
+                        key={pick.specId}
+                        type="button"
+                        className={`sidebar-classic-pick-btn ${isCurrent ? 'active' : ''}`}
+                        onClick={() => {
+                          const targetDb = resolveEntryDatabaseId(pick.entry);
+                          if (targetDb !== activeDatabaseId) {
+                            onSelectDatabaseId(targetDb);
+                          }
+                          onSelectEntry(pick.entry.id);
+                          setShowClassicPicks(false);
+                          onCloseMobile?.();
+                        }}
+                      >
+                        <span className="sidebar-classic-pick-title">{pick.labelZh}</span>
+                        <span className="sidebar-classic-pick-sub">{pick.subZh}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Step 1: Grouped 32-Database Picker + Bookmark Filter */}
               <div className="sidebar-db-switcher-row">
                 <div
                   className="sidebar-db-picker-wrap"
@@ -672,25 +824,26 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                     value={activeDatabaseId}
                     onChange={(e) => {
                       const nextDb = e.target.value as DatabaseGroupId | 'all';
-                      setDirSearchQuery('');
-                      setActiveSmartTagId(null);
-                      setSelectedFacetKind(null);
-                      setSmartTagsExpanded(false);
-                      setSmartTagSearchQuery('');
-                      onSelectDatabaseId(nextDb);
+                      switchDatabaseCleanly(nextDb);
                     }}
                   >
-                    {DATABASE_CATALOG_LIST.map((db) => {
-                      const cnt = dbCounts.get(db.id) || 0;
-                      return (
-                        <option key={db.id} value={db.id}>
-                          {db.labelZh} ({cnt.toLocaleString()})
-                        </option>
-                      );
-                    })}
-                    <option value="all">
-                      全部数据库合览 ({totalNonDynamicEntries.toLocaleString()})
-                    </option>
+                    {groupedDbCatalog.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.items.map((db) => {
+                          const cnt = dbCounts.get(db.id) || 0;
+                          return (
+                            <option key={db.id} value={db.id}>
+                              {db.labelZh} ({cnt.toLocaleString()})
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                    ))}
+                    <optgroup label="全库合览">
+                      <option value="all">
+                        全部数据库合览 ({totalNonDynamicEntries.toLocaleString()})
+                      </option>
+                    </optgroup>
                   </select>
                   <ChevronDown size={14} className="sidebar-db-picker-chevron" aria-hidden="true" />
                 </div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
   Square,
@@ -22,6 +22,7 @@ import {
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
+import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import { PhoneticText } from '../common/PhoneticText';
 import {
   usePlaybackProgressBar,
@@ -43,6 +44,7 @@ interface AudioPlayerBarProps {
 }
 
 const EMPTY_VERSES: DharaniVerse[] = [];
+const RATE_STEPS = [0.65, 0.85, 1, 1.25, 1.5] as const;
 
 const AudioLiveSyllableReadout: React.FC<{
   fallbackSyl: PlaybackState['currentSyllableInfo'];
@@ -63,10 +65,11 @@ const AudioLiveSyllableReadout: React.FC<{
 
   return (
     <div
+      className="audio-live-syl-row"
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '0.5rem',
+        gap: '0.45rem',
         flexWrap: 'nowrap',
         overflowX: 'auto',
         scrollbarWidth: 'none',
@@ -75,12 +78,9 @@ const AudioLiveSyllableReadout: React.FC<{
     >
       <span
         className="siddham-glyph"
-        style={{ fontSize: '1.25rem', color: 'var(--accent-vermilion)', flexShrink: 0 }}
+        style={{ fontSize: '1.18rem', color: 'var(--accent-vermilion)', flexShrink: 0 }}
       >
         {syl.siddham}
-      </span>
-      <span className="devanagari-glyph" style={{ fontSize: '1rem', flexShrink: 0 }}>
-        {syl.devanagari}
       </span>
       <span className="live-syl-badge" style={{ flexShrink: 0 }}>
         {syl.iast}
@@ -91,8 +91,8 @@ const AudioLiveSyllableReadout: React.FC<{
           fontWeight: 700,
           color: 'var(--accent-jade)',
           background: 'var(--accent-jade-soft)',
-          padding: '0.08rem 0.42rem',
-          borderRadius: '4px',
+          padding: '0.06rem 0.42rem',
+          borderRadius: '5px',
           whiteSpace: 'nowrap',
           flexShrink: 0,
         }}
@@ -100,16 +100,10 @@ const AudioLiveSyllableReadout: React.FC<{
         <PhoneticText text={modernZh} />
       </span>
       <span
-        className="ipa-text"
-        style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', flexShrink: 0 }}
-      >
-        [{syl.ipa}]
-      </span>
-      <span
         style={{
           fontSize: '0.68rem',
           padding: '0.06rem 0.38rem',
-          borderRadius: '4px',
+          borderRadius: '5px',
           background: 'var(--accent-gold-soft)',
           color: 'var(--accent-gold)',
           fontWeight: 600,
@@ -171,7 +165,9 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
   onChangeMode,
   onSharePoster,
 }) => {
-  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const capsuleRef = useRef<HTMLDivElement | null>(null);
+  const shortTitle = extractReaderDisplayTitle(dharaniTitleZh).shortTitle;
 
   const {
     isExporting,
@@ -193,16 +189,43 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
     mode: playbackState.mode,
   });
 
+  useEffect(() => {
+    if (!settingsOpen || typeof document === 'undefined') return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (capsuleRef.current && !capsuleRef.current.contains(ev.target as Node)) {
+        setSettingsOpen(false);
+      }
+    };
+    const handleKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setSettingsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [settingsOpen]);
+
+  const handleCycleRate = () => {
+    const idx = RATE_STEPS.findIndex((r) => Math.abs(r - playbackState.rate) < 0.04);
+    const nextRate = RATE_STEPS[(idx + 1) % RATE_STEPS.length];
+    onChangeRate(nextRate);
+  };
+
+  const rateLabel = `${Number(playbackState.rate).toFixed(playbackState.rate === 1 ? 1 : 2).replace(/0$/, '')}x`;
+  const isLocalEngineReady = playbackState.onnxStatus === 'ready';
+
   return (
     <footer className="audio-player-bar" aria-label="梵音摩多轻重律吟诵控制台">
-      <AudioBarProgressTrack
-        isPlaying={playbackState.isPlaying}
-        isExporting={isExporting}
-        fallbackProgress={playbackState.verseProgress}
-        exportPercent={exportProgress?.percent ?? 5}
-      />
+      <div ref={capsuleRef} className="audio-bar-inner is-floating-capsule">
+        <AudioBarProgressTrack
+          isPlaying={playbackState.isPlaying}
+          isExporting={isExporting}
+          fallbackProgress={playbackState.verseProgress}
+          exportPercent={exportProgress?.percent ?? 5}
+        />
 
-      <div className="audio-bar-inner">
         <div className="audio-primary-row">
           <div className="audio-controls-left">
             {playbackState.isPlaying ? (
@@ -213,7 +236,7 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 onClick={onStop}
               >
                 <Square size={14} />
-                <span>{playbackState.isLoadingAudio ? '准备中 · 停止' : '停止讽诵'}</span>
+                <span>{playbackState.isLoadingAudio ? '准备中' : '停止'}</span>
               </button>
             ) : (
               <button
@@ -226,17 +249,301 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 <span>同步跟诵</span>
               </button>
             )}
+          </div>
 
+          <div className="audio-live-readout">
+            {isLocalEngineReady && !playbackState.isPlaying && !isExporting ? (
+              <span
+                className="audio-onnx-ready-dot"
+                role="status"
+                aria-label="本地 48kHz 梵音引擎已就绪"
+                title="本地 48kHz 梵音神经引擎已就绪（离线零延迟）"
+              />
+            ) : (
+              <Radio
+                size={14}
+                style={{ flexShrink: 0 }}
+                color={
+                  playbackState.isPlaying || isExporting
+                    ? 'var(--accent-vermilion)'
+                    : 'var(--text-muted)'
+                }
+              />
+            )}
+            {isExporting ? (
+              <div
+                style={{
+                  fontSize: '0.79rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                正在导出 {exportingFormat?.toUpperCase()} ({exportProgress?.percent ?? 5}%)…
+              </div>
+            ) : playbackState.autoplayBlocked ? (
+              <div
+                style={{
+                  fontSize: '0.79rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                音频已就绪 · 轻触页面或点击「同步跟诵」
+              </div>
+            ) : (playbackState as PlaybackState & { error?: string | null }).error ? (
+              <div
+                role="alert"
+                style={{
+                  fontSize: '0.78rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+                title={(playbackState as PlaybackState & { error?: string | null }).error || ''}
+              >
+                {(playbackState as PlaybackState & { error?: string | null }).error}
+              </div>
+            ) : playbackState.isLoadingAudio ? (
+              <div
+                style={{
+                  fontSize: '0.79rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                正在准备 48kHz 古典梵音…
+              </div>
+            ) : playbackState.isPlaying ? (
+              <AudioLiveSyllableReadout
+                fallbackSyl={playbackState.currentSyllableInfo}
+                fallbackModernZh={playbackState.currentSyllableModernZh}
+                dharaniTitleZh={shortTitle}
+              />
+            ) : exportError ? (
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  color: 'var(--accent-vermilion)',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+                title={exportError}
+              >
+                {exportError}
+              </div>
+            ) : latestExported ? (
+              <div
+                className="audio-idle-title"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  已导出：<strong>{latestExported.fileName}</strong>
+                </span>
+                <a
+                  href={latestExported.url}
+                  download={latestExported.fileName}
+                  style={{
+                    color: 'var(--accent-vermilion)',
+                    fontWeight: 700,
+                    textDecoration: 'underline',
+                    flexShrink: 0,
+                  }}
+                >
+                  保存
+                </a>
+              </div>
+            ) : (
+              <div
+                className="audio-idle-title"
+                data-onnx-status={playbackState.onnxStatus || 'idle'}
+                title={
+                  isLocalEngineReady
+                    ? `${shortTitle} · 本地 48kHz 梵音神经引擎已就绪`
+                    : `${shortTitle} · 48kHz 古典梵音跟诵就绪`
+                }
+              >
+                <strong>{shortTitle}</strong>
+                <span className="audio-idle-sub">
+                  {' '}· 48kHz 古典梵音
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="audio-capsule-quick-actions">
+            <button
+              id="audio-bar-rate-cycle-btn"
+              type="button"
+              className="audio-icon-btn audio-capsule-pill-btn"
+              onClick={handleCycleRate}
+              title="切换跟诵语速（点击循环 0.65x–1.5x）"
+            >
+              <span>{rateLabel}</span>
+            </button>
+
+            <button
+              id="audio-bar-loop-btn"
+              type="button"
+              aria-pressed={playbackState.loopVerse}
+              className={`audio-icon-btn audio-capsule-pill-btn ${playbackState.loopVerse ? 'active' : ''}`}
+              onClick={onToggleLoop}
+              title={playbackState.loopVerse ? '关闭单句循环' : '开启单句循环持诵'}
+            >
+              <Repeat size={13} />
+              <span className="audio-desktop-inline-label">{playbackState.loopVerse ? '循环开' : '循环'}</span>
+            </button>
+
+            <button
+              id="audio-bar-settings-toggle-btn"
+              type="button"
+              className={`audio-mobile-expand-btn ${settingsOpen ? 'active' : ''}`}
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-expanded={settingsOpen}
+              title="声线、唱诵风格、分享图与音频导出"
+            >
+              <SlidersHorizontal size={13} />
+              <span>声学</span>
+              {settingsOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+            </button>
+          </div>
+        </div>
+
+        <div className={`audio-secondary-drawer ${settingsOpen ? 'is-open' : ''}`}>
+          <div className="audio-popover-head">
+            <span className="audio-popover-title">声学风格与音频导出</span>
+            <span className={`audio-popover-status ${isLocalEngineReady ? 'is-ready' : ''}`}>
+              {isLocalEngineReady && <span className="audio-onnx-ready-dot" aria-hidden="true" />}
+              <span>{isLocalEngineReady ? '本地 48kHz 引擎就绪' : '48kHz 云端梵音就绪'}</span>
+            </span>
+          </div>
+
+          <div className="audio-mobile-toggles-row">
+            <button
+              id="audio-bar-autoscroll-btn"
+              type="button"
+              aria-pressed={playbackState.autoScroll}
+              className={`audio-icon-btn ${playbackState.autoScroll ? 'active' : ''}`}
+              onClick={onToggleAutoScroll}
+              title="吟诵时自动平滑滚动定位到当前发音音节"
+            >
+              <Navigation size={13} />
+              <span>{playbackState.autoScroll ? '自动追字:开' : '自动追字'}</span>
+            </button>
+
+            <button
+              id="audio-bar-voice-btn"
+              type="button"
+              aria-pressed={playbackState.voice === 'female'}
+              className="audio-icon-btn"
+              onClick={() =>
+                sanskritAudioEngine.setVoice(
+                  playbackState.voice === 'male' ? 'female' : 'male'
+                )
+              }
+              title="切换 48kHz 古典梵语男声 / 女声"
+            >
+              <span>{playbackState.voice === 'female' ? '清亮女声' : '浑厚男声'}</span>
+            </button>
+
+            <button
+              id="audio-bar-drone-btn"
+              type="button"
+              aria-pressed={playbackState.omDroneActive}
+              className={`audio-icon-btn ${playbackState.omDroneActive ? 'active' : ''}`}
+              onClick={() => sanskritAudioEngine.toggleOmDrone()}
+              title="开启或关闭 136.1Hz Ṣaḍja (Oṃ) 持续共振背景场"
+            >
+              <span>{playbackState.omDroneActive ? 'Om 共振:开' : 'Om 共振场'}</span>
+            </button>
+          </div>
+
+          <div className="audio-settings-right">
+            <div className="audio-select-row">
+              <label
+                htmlFor="audio-engine-mode-select"
+                className="audio-field-label"
+                title={isLocalEngineReady ? '本地 48kHz 梵音神经引擎已加载就绪' : '唱诵风格'}
+              >
+                <Volume2 size={13} />
+                <span>风格</span>
+              </label>
+              <select
+                id="audio-engine-mode-select"
+                className={`audio-select ${isLocalEngineReady && isNeuralEngineMode(playbackState.mode) ? 'is-onnx-ready' : ''}`}
+                data-onnx-status={playbackState.onnxStatus || 'idle'}
+                title={
+                  isLocalEngineReady
+                    ? '本地 48kHz 梵音神经模型已加载就绪（本地推理）'
+                    : '48kHz 梵音神经模型就绪'
+                }
+                value={playbackState.mode}
+                onChange={(e) => onChangeMode(e.target.value as AudioEngineMode)}
+              >
+                <option value="neural-vits-48k">
+                  {isLocalEngineReady ? '🟢 48kHz 神经VITS (sa.onnx)' : '清净原声 · 48kHz 神经梵音'}
+                </option>
+                <option value="neural-resonance-hall">
+                  {isLocalEngineReady
+                    ? '🟢 48kHz 神经共振 · 殿堂共鸣 (136.1Hz)'
+                    : '殿堂共鸣 · 立体声场 (136.1Hz)'}
+                </option>
+                <option value="neural-vedic-chant">
+                  {isLocalEngineReady
+                    ? '🟢 48kHz 神经共振 · 定调梵呗 (136.1Hz)'
+                    : '定调梵呗 · 沉稳持诵 (136.1Hz)'}
+                </option>
+                <option value="studio-vocal-chant">共振峰电子合成</option>
+                <option value="mandarin-phonetic-guide">普通话谐音慢速领诵</option>
+                <option value="indic-devanagari-tts">印度天城文系统语音</option>
+              </select>
+            </div>
+
+            <div className="audio-select-row">
+              <label htmlFor="audio-speed-select" className="audio-field-label">
+                <span>语速</span>
+              </label>
+              <select
+                id="audio-speed-select"
+                className="audio-select"
+                value={playbackState.rate}
+                onChange={(e) => onChangeRate(parseFloat(e.target.value))}
+              >
+                <option value={0.65}>0.65x 初学慢速</option>
+                <option value={0.85}>0.85x 庄严从容</option>
+                <option value={1}>1.0x 标准轻重律</option>
+                <option value={1.25}>1.25x 熟诵连持</option>
+                <option value={1.5}>1.5x 金刚疾诵</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="audio-popover-exports">
             {onSharePoster && (
               <button
                 id="audio-bar-share-poster-btn"
                 type="button"
                 className="audio-download-btn"
                 disabled={verses.length === 0}
-                onClick={onSharePoster}
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onSharePoster();
+                }}
                 title="将当前陀罗尼生成为手机竖屏分享图（附二维码直达本音频）"
               >
-                <Share2 size={14} />
+                <Share2 size={13} />
                 <span>分享图</span>
               </button>
             )}
@@ -251,12 +558,12 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
             >
               {isExporting && exportingFormat === 'mp3' ? (
                 <>
-                  <Loader2 size={14} className="spin-icon" />
+                  <Loader2 size={13} className="spin-icon" />
                   <span>导出 {exportProgress?.percent ?? 5}%</span>
                 </>
               ) : (
                 <>
-                  <Download size={14} />
+                  <Download size={13} />
                   <span className="audio-label-full">{exportedMp3 ? '保存 MP3' : '下载音频 (MP3)'}</span>
                   <span className="audio-label-short">{exportedMp3 ? '存MP3' : 'MP3'}</span>
                 </>
@@ -266,7 +573,7 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
             <button
               id="audio-bar-download-wav-btn"
               type="button"
-              className={`audio-icon-btn audio-desktop-only-btn ${exportedWav ? 'active' : ''}`}
+              className={`audio-icon-btn ${exportedWav ? 'active' : ''}`}
               disabled={isExporting || verses.length === 0}
               onClick={() => triggerDownload('wav')}
               title={`下载无损 48kHz WAV 音频：${expectedWavFileName}`}
@@ -283,279 +590,6 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 </>
               )}
             </button>
-          </div>
-
-          <div className="audio-live-readout">
-            <Radio
-              size={15}
-              style={{ flexShrink: 0 }}
-              color={
-                playbackState.isPlaying || isExporting
-                  ? 'var(--accent-vermilion)'
-                  : 'var(--text-muted)'
-              }
-            />
-            {isExporting ? (
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  color: 'var(--accent-vermilion)',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                ⏳ 正在导出「
-                {exportingFormat === 'wav' ? expectedWavFileName : expectedMp3FileName}
-                」({exportProgress?.percent ?? 5}%)...
-              </div>
-            ) : playbackState.autoplayBlocked ? (
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  color: 'var(--accent-vermilion)',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                ▶ 音频已就绪，请轻触页面或点击「同步跟诵」开始播放
-              </div>
-            ) : (playbackState as PlaybackState & { error?: string | null }).error ? (
-              <div
-                role="alert"
-                style={{
-                  fontSize: '0.78rem',
-                  color: 'var(--accent-vermilion)',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-                title={(playbackState as PlaybackState & { error?: string | null }).error || ''}
-              >
-                ⚠️ {(playbackState as PlaybackState & { error?: string | null }).error}
-              </div>
-            ) : playbackState.isLoadingAudio ? (
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  color: 'var(--accent-vermilion)',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {playbackState.onnxStatus === 'ready'
-                  ? '⚡ 正在由本地 48kHz 梵音神经引擎合成发音...'
-                  : '⚡ 正在通过 48kHz 梵音神经 API 瞬时发音（本地神经引擎加载中）...'}
-              </div>
-            ) : playbackState.isPlaying ? (
-              <AudioLiveSyllableReadout
-                fallbackSyl={playbackState.currentSyllableInfo}
-                fallbackModernZh={playbackState.currentSyllableModernZh}
-                dharaniTitleZh={dharaniTitleZh}
-              />
-            ) : exportError ? (
-              <div
-                style={{
-                  fontSize: '0.78rem',
-                  color: 'var(--accent-vermilion)',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-                title={exportError}
-              >
-                ⚠️ {exportError}
-              </div>
-            ) : latestExported ? (
-              <div
-                className="audio-idle-title"
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}
-              >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  已就绪：<strong>{latestExported.fileName}</strong> (
-                  {latestExported.durationSec.toFixed(1)}s)
-                </span>
-                <a
-                  href={latestExported.url}
-                  download={latestExported.fileName}
-                  style={{
-                    color: 'var(--accent-vermilion)',
-                    fontWeight: 700,
-                    textDecoration: 'underline',
-                    flexShrink: 0,
-                  }}
-                >
-                  保存文件
-                </a>
-              </div>
-            ) : (
-              <div
-                className="audio-idle-title"
-                data-onnx-status={playbackState.onnxStatus || 'idle'}
-                title={
-                  playbackState.onnxStatus === 'ready'
-                    ? `${dharaniTitleZh}（48,000 Hz 本地 ONNX 梵音神经引擎已加载完成，零网络延迟本地推理）`
-                    : `${dharaniTitleZh}（进入网站即自动加载 48,000 Hz ONNX 神经模型，加载完成前由云端神经 API 瞬时响应）`
-                }
-              >
-                待诵：<strong>{dharaniTitleZh}</strong> ·{' '}
-                {playbackState.onnxStatus === 'ready'
-                  ? '本地 48kHz 神经引擎已就绪'
-                  : playbackState.onnxStatus === 'loading'
-                    ? '本地神经引擎加载中（当前由 API 瞬时响应）'
-                    : playbackState.onnxStatus === 'error'
-                      ? '48kHz 云端梵音神经 API 就绪'
-                      : '本地神经引擎准备中（API 瞬时响应）'}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className={`audio-mobile-expand-btn ${mobileSettingsOpen ? 'active' : ''}`}
-            onClick={() => setMobileSettingsOpen((v) => !v)}
-            aria-expanded={mobileSettingsOpen}
-            title="展开或收起讽诵控制选项"
-          >
-            <SlidersHorizontal size={13} />
-            <span>设置</span>
-            {mobileSettingsOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-          </button>
-        </div>
-
-        <div className={`audio-secondary-drawer ${mobileSettingsOpen ? 'is-open' : ''}`}>
-          <div className="audio-mobile-toggles-row">
-            <button
-              id="audio-bar-loop-btn"
-              type="button"
-              aria-pressed={playbackState.loopVerse}
-              className={`audio-icon-btn ${playbackState.loopVerse ? 'active' : ''}`}
-              onClick={onToggleLoop}
-              title="单句循环持诵模式"
-            >
-              <Repeat size={13} />
-              <span>{playbackState.loopVerse ? '循环:开' : '单句循环'}</span>
-            </button>
-
-            <button
-              id="audio-bar-autoscroll-btn"
-              type="button"
-              aria-pressed={playbackState.autoScroll}
-              className={`audio-icon-btn ${playbackState.autoScroll ? 'active' : ''}`}
-              onClick={onToggleAutoScroll}
-              title="吟诵时自动平滑滚动定位到当前发音音节"
-            >
-              <Navigation size={13} />
-              <span>{playbackState.autoScroll ? '追字:开' : '自动追字'}</span>
-            </button>
-
-            <button
-              id="audio-bar-voice-btn"
-              type="button"
-              aria-pressed={playbackState.voice === 'female'}
-              className="audio-icon-btn"
-              onClick={() =>
-                sanskritAudioEngine.setVoice(
-                  playbackState.voice === 'male' ? 'female' : 'male'
-                )
-              }
-              title="切换 48kHz 古典梵语男声 / 女声"
-            >
-              <span>{playbackState.voice === 'female' ? '\u{1F469} 女声' : '\u{1F9D4} 男声'}</span>
-            </button>
-
-            <button
-              id="audio-bar-drone-btn"
-              type="button"
-              aria-pressed={playbackState.omDroneActive}
-              className={`audio-icon-btn ${playbackState.omDroneActive ? 'active' : ''}`}
-              onClick={() => sanskritAudioEngine.toggleOmDrone()}
-              title="开启或关闭 136.1Hz Ṣaḍja (Oṃ) 持续共振背景场"
-            >
-              <span>{playbackState.omDroneActive ? '\u{1F514} Om开' : '\u{1F515} Om共振'}</span>
-            </button>
-          </div>
-
-          <div className="audio-settings-right">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
-              <label
-                htmlFor="audio-engine-mode-select"
-                className="audio-field-label"
-                title={
-                  playbackState.onnxStatus === 'ready'
-                    ? '本地 48kHz 梵音神经引擎已加载就绪'
-                    : '发音引擎模式'
-                }
-              >
-                {playbackState.onnxStatus === 'ready' ? (
-                  <span
-                    className="audio-onnx-ready-dot"
-                    role="status"
-                    aria-label="本地梵音神经引擎已加载就绪"
-                    title="本地 48kHz 梵音神经引擎已加载就绪"
-                  />
-                ) : (
-                  <Volume2 size={13} />
-                )}
-                <span>模式：</span>
-              </label>
-              <select
-                id="audio-engine-mode-select"
-                className={`audio-select ${playbackState.onnxStatus === 'ready' && isNeuralEngineMode(playbackState.mode) ? 'is-onnx-ready' : ''}`}
-                data-onnx-status={playbackState.onnxStatus || 'idle'}
-                title={
-                  playbackState.onnxStatus === 'ready'
-                    ? '本地 48kHz 梵音神经模型已加载就绪（本地推理）'
-                    : '本地 48kHz 梵音神经模型加载中（加载完成前由 API 瞬时响应）'
-                }
-                value={playbackState.mode}
-                onChange={(e) => onChangeMode(e.target.value as AudioEngineMode)}
-              >
-                <option value="neural-vits-48k">
-                  {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经VITS (sa.onnx)
-                </option>
-                <option value="neural-resonance-hall">
-                  {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 殿堂共鸣 (136.1Hz)
-                </option>
-                <option value="neural-vedic-chant">
-                  {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 定调梵呗 (136.1Hz)
-                </option>
-                <option value="studio-vocal-chant">
-                  136.1Hz 纯共振峰电子合成
-                </option>
-                <option value="mandarin-phonetic-guide">
-                  普通话谐音慢速领诵
-                </option>
-                <option value="indic-devanagari-tts">
-                  印度天城文系统语音
-                </option>
-              </select>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
-              <label htmlFor="audio-speed-select" className="audio-field-label">
-                <span>速度：</span>
-              </label>
-              <select
-                id="audio-speed-select"
-                className="audio-select"
-                value={playbackState.rate}
-                onChange={(e) => onChangeRate(parseFloat(e.target.value))}
-              >
-                <option value={0.65}>0.65x 初学慢速</option>
-                <option value={0.85}>0.85x 庄严从容</option>
-                <option value={1}>1.0x 标准轻重律</option>
-                <option value={1.25}>1.25x 熟诵连持</option>
-                <option value={1.5}>1.5x 金刚疾诵</option>
-              </select>
-            </div>
           </div>
         </div>
       </div>
