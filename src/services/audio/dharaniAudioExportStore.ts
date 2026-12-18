@@ -34,6 +34,24 @@ interface DharaniAudioExportSnapshot {
 
 type ExportListener = (snapshot: DharaniAudioExportSnapshot) => void;
 
+const PERSISTENT_EXPORT_CACHE_BUCKET = 'sarva-dharani-exported-audio-v1';
+const PERSISTENT_EXPORT_CACHE_MAX_ENTRIES = 16;
+const PERSISTENT_EXPORT_URL_PREFIX = 'https://sarva-export-cache.local/v1/';
+
+function buildPersistentExportCacheUrl(signature: string, format: AudioExportFormat): string {
+  const fullKey = `${signature}|${format}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < fullKey.length; i++) {
+    const c = fullKey.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + ((i & 0xff) << 3);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${PERSISTENT_EXPORT_URL_PREFIX}${format}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${fullKey.length}`;
+}
+
 class DharaniAudioExportStore {
   private activeJob: ActiveAudioExportJob | null = null;
   private activeAbortController: AbortController | null = null;
@@ -46,6 +64,104 @@ class DharaniAudioExportStore {
   > = new Map();
   private latestFormatByEntryId: Map<string, AudioExportFormat> = new Map();
   private errorByEntryId: Map<string, string> = new Map();
+  private persistentCacheHost: unknown = null;
+  private persistentCachePromise: Promise<Cache | null> | null = null;
+
+  private openPersistentExportCache(): Promise<Cache | null> {
+    if (typeof caches === 'undefined' || typeof Response === 'undefined') {
+      return Promise.resolve(null);
+    }
+    if (this.persistentCachePromise && this.persistentCacheHost === caches) {
+      return this.persistentCachePromise;
+    }
+    this.persistentCacheHost = caches;
+    this.persistentCachePromise = caches
+      .open(PERSISTENT_EXPORT_CACHE_BUCKET)
+      .catch(() => null);
+    return this.persistentCachePromise;
+  }
+
+  private async readPersistentExportedAudio(
+    signature: string,
+    format: AudioExportFormat,
+    dharaniTitle: string,
+    fileName: string
+  ): Promise<ExportedDharaniAudio | null> {
+    try {
+      const cache = await this.openPersistentExportCache();
+      if (!cache) return null;
+      const cacheUrl = buildPersistentExportCacheUrl(signature, format);
+      const res = await cache.match(cacheUrl);
+      if (!res) return null;
+      const storedSig = res.headers?.get?.('X-Export-Signature') || '';
+      if (storedSig !== `${signature}|${format}`) {
+        return null;
+      }
+      const ab = await res.arrayBuffer();
+      if (!ab || ab.byteLength < 64) return null;
+      const mimeType: 'audio/mpeg' | 'audio/wav' =
+        format === 'wav' ? 'audio/wav' : 'audio/mpeg';
+      const blob = new Blob([ab], { type: mimeType });
+      const url =
+        typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+          ? URL.createObjectURL(blob)
+          : '';
+      const durationSec = Number(res.headers?.get?.('X-Duration-Sec') || 0) || 0;
+      const sampleRate = Number(res.headers?.get?.('X-Sample-Rate') || 48000) || 48000;
+      const model =
+        decodeURIComponent(res.headers?.get?.('X-Model') || '') ||
+        'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx';
+      return {
+        blob,
+        url,
+        format,
+        mimeType,
+        fileName,
+        dharaniTitle,
+        durationSec,
+        sampleRate,
+        model,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async writePersistentExportedAudio(
+    signature: string,
+    exported: ExportedDharaniAudio
+  ): Promise<void> {
+    try {
+      const cache = await this.openPersistentExportCache();
+      if (!cache) return;
+      const ab = await exported.blob.arrayBuffer();
+      if (!ab || ab.byteLength < 64) return;
+      const cacheUrl = buildPersistentExportCacheUrl(signature, exported.format);
+      await cache.put(
+        cacheUrl,
+        new Response(ab, {
+          headers: {
+            'Content-Type': exported.mimeType,
+            'X-Export-Signature': `${signature}|${exported.format}`,
+            'X-Duration-Sec': String(exported.durationSec || 0),
+            'X-Sample-Rate': String(exported.sampleRate || 48000),
+            'X-Model': encodeURIComponent(exported.model || ''),
+          },
+        })
+      );
+      if (typeof cache.keys === 'function') {
+        const allKeys = await cache.keys();
+        if (allKeys.length > PERSISTENT_EXPORT_CACHE_MAX_ENTRIES) {
+          const excess = allKeys.length - PERSISTENT_EXPORT_CACHE_MAX_ENTRIES;
+          for (let i = 0; i < excess; i++) {
+            await cache.delete(allKeys[i]);
+          }
+        }
+      }
+    } catch {
+      // Ignore quota or private-mode CacheStorage errors
+    }
+  }
 
   public subscribe(listener: ExportListener): () => void {
     this.listeners.add(listener);
@@ -188,7 +304,7 @@ class DharaniAudioExportStore {
     const signature = this.buildSignature(params);
     const exactFileName = buildDharaniAudioFileName(params.dharaniTitle, format);
 
-    // Synchronous 0ms download fast-path if this exact audio is already synthesized
+    // 1. Synchronous 0ms download fast-path if this exact audio is already in RAM cache
     const cached = this.cacheBySignature.get(signature)?.[format];
     if (cached) {
       const updatedCached: ExportedDharaniAudio =
@@ -205,6 +321,22 @@ class DharaniAudioExportStore {
       );
       this.notify();
       return updatedCached;
+    }
+
+    // 2. Persistent CacheStorage fast-path (< 5ms instant download even after browser reload!)
+    const persisted = await this.readPersistentExportedAudio(
+      signature,
+      format,
+      params.dharaniTitle,
+      exactFileName
+    );
+    if (persisted) {
+      this.storeExportedAudio(signature, persisted);
+      this.latestFormatByEntryId.set(params.entryId, format);
+      this.errorByEntryId.delete(params.entryId);
+      triggerBrowserAudioDownload(persisted.blob, persisted.fileName, persisted.url);
+      this.notify();
+      return persisted;
     }
 
     // Ignore duplicate click on the exact same in-flight job (matching full signature & format)
@@ -285,6 +417,7 @@ class DharaniAudioExportStore {
       this.notify();
 
       triggerBrowserAudioDownload(exported.blob, exported.fileName, exported.url);
+      void this.writePersistentExportedAudio(signature, exported);
       return exported;
     } catch (err) {
       if (ctrl?.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
@@ -333,6 +466,7 @@ export function useDharaniAudioExport(params: {
     voice: params.voice,
     rate: params.rate,
     mode: params.mode,
+    verses: params.verses,
   });
 
   const snap = dharaniAudioExportStore.getSnapshot();

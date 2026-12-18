@@ -39,15 +39,18 @@ import type { DharaniVerse } from '../../types/kosaTypes';
 import {
   HF_TTS_API_BASE_URL,
   cancelLowPriorityBrowserOnnxTasks,
+  getBrowserOnnxExportPoolCapacity,
   getBrowserOnnxPoolCapacity,
   getBrowserOnnxStatus,
   getObservedBrowserOnnxRtf,
   getReadyBrowserOnnxWorkerCount,
   isBrowserOnnxReady,
+  releaseBurstOnnxExportWorkers,
   sendHfKeepAliveBeacon,
   subscribeBrowserOnnxStatus,
   synthesizePcmWithBrowserOnnxVits,
   synthesizeWithBrowserOnnxVits,
+  warmOnnxWorkersForExport,
   warmSecondaryOnnxWorkers,
   warmupBrowserOnnxVits,
   type AcousticChunkSpan,
@@ -55,13 +58,16 @@ import {
 } from './browserOnnxTtsEngine';
 import {
   buildDharaniAudioFileName,
+  createStreamingMp3Encoder,
   encodePcmToMp3Bytes,
   encodePcmToWavBytes,
+  renderNeuralResonanceOffMainThread,
   splitIastIntoExportSubclauses,
   uint8ArrayToAudioBlob,
   type AudioExportFormat,
   type AudioExportProgress,
   type ExportedDharaniAudio,
+  type StreamingMp3EncoderSession,
 } from './audioExportEncoder';
 import {
   renderNeuralResonanceStereoPcm,
@@ -453,6 +459,7 @@ class SanskritAudioEngine {
       sampleRate: number;
       durationSec: number;
       model: string;
+      timings?: PlaybackSyllableTiming[];
     }
   > = new Map();
   private pythonBackendAvailable = false;
@@ -2697,7 +2704,8 @@ class SanskritAudioEngine {
     signal?: AbortSignal,
     priority: 'high' | 'low' = 'high',
     rateOverride?: number,
-    voiceOverride?: SanskritVoiceGender
+    voiceOverride?: SanskritVoiceGender,
+    skipPersistentWrite = false
   ): Promise<CachedNeuralVerse> {
     const voice = voiceOverride ?? this.state.voice;
     const rate = typeof rateOverride === 'number' && rateOverride > 0 ? rateOverride : this.state.rate;
@@ -2923,7 +2931,9 @@ class SanskritAudioEngine {
       };
 
       this.storeInNeuralVerseCache(cacheKey, entry);
-      void this.writePersistentNeuralVerseCache(cacheKey, pcmForPersistence, entry);
+      if (!skipPersistentWrite) {
+        void this.writePersistentNeuralVerseCache(cacheKey, pcmForPersistence, entry);
+      }
       return entry;
     })();
 
@@ -3964,9 +3974,10 @@ class SanskritAudioEngine {
       sampleRate: number;
       durationSec: number;
       model: string;
+      timings?: PlaybackSyllableTiming[];
     }
   ) {
-    if (this.exportedPcmCache.size >= 6) {
+    if (this.exportedPcmCache.size >= 8) {
       const firstKey = this.exportedPcmCache.keys().next().value;
       if (firstKey) this.exportedPcmCache.delete(firstKey);
     }
@@ -3975,10 +3986,11 @@ class SanskritAudioEngine {
 
   /**
    * Synthesizes all verses of a Dhāraṇī into 48,000 Hz PCM channels with:
-   * - Instant reuse of `neuralVerseCache` (already prewarmed or played verses = 0ms)
-   * - Automatic clause-chunking (`<= 220` IAST chars) so cloud requests never hit gateway timeouts
-   * - Bounded concurrency (2 parallel requests on Cloud API, sequential high-priority in ONNX Worker)
-   * - Live progress callbacks (`completedChunks / totalChunks`) for responsive UI feedback
+   * - Instant reuse of `exportedPcmCache` (both exact-mode and cross-mode dry PCM reuse = 0ms)
+   * - Instant reuse of `neuralVerseCache` & intra-export subclause deduplication
+   * - Burst multi-core ONNX Worker pool (up to 8 parallel workers reading from CacheStorage with 0 extra network)
+   * - Optional streaming MP3 pipeline (encodes chunks in Dedicated WASM Worker while synthesis runs)
+   * - Off-main-thread Neural Resonance DSP for Hall & Vedic Chant modes
    */
   private async synthesizeVersesPcmChannels(
     verses: DharaniVerse[],
@@ -3986,12 +3998,14 @@ class SanskritAudioEngine {
     onProgress?: (progress: AudioExportProgress) => void,
     signal?: AbortSignal,
     voiceOverride?: SanskritVoiceGender,
-    modeOverride?: AudioEngineMode
+    modeOverride?: AudioEngineMode,
+    streamingMp3?: StreamingMp3EncoderSession | null
   ): Promise<{
     channels: Float32Array[];
     sampleRate: number;
     durationSec: number;
     model: string;
+    streamedMp3Bytes?: Uint8Array;
   }> {
     const effRate = Math.max(0.5, Math.min(2.0, rate || this.state.rate || 1.0));
     const voice = voiceOverride ?? this.state.voice;
@@ -4007,9 +4021,11 @@ class SanskritAudioEngine {
           : 'neural';
     const versesSig = verses.map((v) => (v.iast || '').trim()).join('||');
     const pcmCacheKey = `${modeBucket}|${voice}|${effRate.toFixed(2)}|${versesSig}`;
+    const dryPcmCacheKey = `neural|${voice}|${effRate.toFixed(2)}|${versesSig}`;
 
     const cachedPcm = this.exportedPcmCache.get(pcmCacheKey);
     if (cachedPcm) {
+      streamingMp3?.abort();
       onProgress?.({
         phase: 'synthesizing',
         completedChunks: 1,
@@ -4020,6 +4036,7 @@ class SanskritAudioEngine {
     }
 
     if (useFormantChant) {
+      streamingMp3?.abort();
       const allSyllables: SyllableAnalysis[] = [];
       let runningIdx = 1;
       for (const v of verses) {
@@ -4059,6 +4076,47 @@ class SanskritAudioEngine {
       return res;
     }
 
+    // Cross-mode reuse: if dry stitched PCM for this exact (verses, voice, rate) is already cached,
+    // skip 100% of neural synthesis and run only the fast off-main-thread resonance DSP!
+    if (resonanceVariant) {
+      const cachedDry = this.exportedPcmCache.get(dryPcmCacheKey);
+      if (cachedDry && cachedDry.channels[0] && cachedDry.channels[0].length > 0) {
+        streamingMp3?.abort();
+        onProgress?.({
+          phase: 'synthesizing',
+          completedChunks: 1,
+          totalChunks: 1,
+          percent: 84,
+        });
+        const stereoRes = await renderNeuralResonanceOffMainThread(
+          cachedDry.channels[0],
+          {
+            sampleRate: cachedDry.sampleRate || SAMPLE_RATE,
+            voice,
+            variant: resonanceVariant,
+            timings: cachedDry.timings,
+            includeOpeningBell: true,
+            tailSec: 0.42,
+          },
+          signal
+        );
+        const res = {
+          channels: [stereoRes.left, stereoRes.right],
+          sampleRate: SAMPLE_RATE,
+          durationSec: stereoRes.durationSec,
+          model: this.formatActiveNeuralModelLabel(cachedDry.model, effMode),
+        };
+        this.storeExportedPcmCache(pcmCacheKey, res);
+        onProgress?.({
+          phase: 'synthesizing',
+          completedChunks: 1,
+          totalChunks: 1,
+          percent: 90,
+        });
+        return res;
+      }
+    }
+
     // Build bounded subclauses across all verses so no single TTS call ever stalls or times out
     const tasks: Array<{ text: string; syllables: SyllableAnalysis[]; pauseAfterMs: number }> = [];
     for (let vIdx = 0; vIdx < verses.length; vIdx++) {
@@ -4095,17 +4153,55 @@ class SanskritAudioEngine {
 
     this.hasUserAudioInteraction = true;
     const onnxReady = isBrowserOnnxReady(voice);
-    if (!onnxReady && !this.pythonBackendAvailable) {
-      void this.maybeWarmupBrowserOnnx(voice);
+    let burstWorkersActivated = false;
+
+    if (!this.pythonBackendAvailable) {
+      if (onnxReady && totalChunks > 1) {
+        // Immediately burst-warm all available CPU cores from Browser CacheStorage (0 network bytes)
+        warmOnnxWorkersForExport(voice, Math.min(totalChunks, getBrowserOnnxExportPoolCapacity()));
+        burstWorkersActivated = true;
+      } else if (!onnxReady) {
+        void this.maybeWarmupBrowserOnnx(voice).then((ok) => {
+          if (ok && !signal?.aborted && totalChunks > 1) {
+            warmOnnxWorkersForExport(
+              voice,
+              Math.min(totalChunks, getBrowserOnnxExportPoolCapacity())
+            );
+            burstWorkersActivated = true;
+          }
+        });
+      }
     }
 
-    const concurrency = onnxReady ? 1 : Math.min(2, totalChunks);
-    const chunkResults = new Array<{
-      pcm: Float32Array;
-      timings: PlaybackSyllableTiming[];
-      model: string;
-    }>(totalChunks);
+    // Saturate the full multi-core ONNX worker pool (2x workers in flight eliminates per-verse barriers!)
+    // and pipeline up to 4 concurrent requests when using Cloud/Local HTTP TTS API.
+    const exportWorkerCap = Math.max(1, getBrowserOnnxExportPoolCapacity());
+    const concurrency =
+      onnxReady && !this.pythonBackendAvailable
+        ? Math.min(totalChunks, Math.max(4, exportWorkerCap * 2))
+        : Math.min(4, totalChunks);
+
+    const chunkResults = new Array<
+      | {
+          pcm: Float32Array;
+          timings: PlaybackSyllableTiming[];
+          model: string;
+        }
+      | undefined
+    >(totalChunks);
     let nextTaskIndex = 0;
+
+    // Intra-export deduplication: repeated mantra lines/refrains synthesize ONCE instead of N times
+    const inExportDedup = new Map<string, Promise<CachedNeuralVerse>>();
+
+    // Streaming MP3 pipeline: flush contiguous completed chunks in order while synthesis runs
+    const activeStreamMp3 = !resonanceVariant ? streamingMp3 ?? null : null;
+    if (resonanceVariant && streamingMp3) {
+      streamingMp3.abort();
+    }
+    let nextStreamFlushIdx = 0;
+    let streamMp3Failed = false;
+    let streamPushChain: Promise<void> = Promise.resolve();
 
     const createExportAbortError = (): Error => {
       if (typeof DOMException !== 'undefined') {
@@ -4133,6 +4229,33 @@ class SanskritAudioEngine {
       return out;
     };
 
+    const flushReadyChunksToMp3Stream = () => {
+      if (!activeStreamMp3 || streamMp3Failed) return;
+      while (nextStreamFlushIdx < totalChunks && chunkResults[nextStreamFlushIdx]) {
+        const idx = nextStreamFlushIdx++;
+        const item = chunkResults[idx]!;
+        const pauseSamps =
+          idx < totalChunks - 1 && tasks[idx].pauseAfterMs > 0
+            ? Math.round(((tasks[idx].pauseAfterMs / effRate) / 1000) * SAMPLE_RATE)
+            : 0;
+        let payload: Float32Array;
+        if (pauseSamps > 0) {
+          payload = new Float32Array(item.pcm.length + pauseSamps);
+          payload.set(item.pcm, 0);
+        } else {
+          payload = item.pcm;
+        }
+        streamPushChain = streamPushChain
+          .then(() => {
+            if (streamMp3Failed || signal?.aborted) return;
+            return activeStreamMp3.pushChunk([payload]);
+          })
+          .catch(() => {
+            streamMp3Failed = true;
+          });
+      }
+    };
+
     const runWorkerSlot = async () => {
       while (nextTaskIndex < totalChunks) {
         if (signal?.aborted) {
@@ -4140,15 +4263,27 @@ class SanskritAudioEngine {
         }
         const currentIdx = nextTaskIndex++;
         const task = tasks[currentIdx];
-        const cachedVerse = await this.fetchNeuralVitsVerseBuffer(
-          null,
-          task.text,
-          task.syllables,
-          signal,
-          'high',
-          effRate,
-          voice
-        );
+        const dedupKey = task.text.trim();
+        let versePromise = inExportDedup.get(dedupKey);
+        if (!versePromise) {
+          versePromise = this.fetchNeuralVitsVerseBuffer(
+            null,
+            task.text,
+            task.syllables,
+            signal,
+            'high',
+            effRate,
+            voice,
+            true // skip per-verse CacheStorage write thrashing during bulk export
+          );
+          inExportDedup.set(dedupKey, versePromise);
+          versePromise.catch(() => {
+            if (inExportDedup.get(dedupKey) === versePromise) {
+              inExportDedup.delete(dedupKey);
+            }
+          });
+        }
+        const cachedVerse = await versePromise;
         const pcmSlice =
           cachedVerse.pcm48k ??
           (cachedVerse.audioBuffer
@@ -4163,6 +4298,8 @@ class SanskritAudioEngine {
           timings: cachedVerse.timings,
           model: cachedVerse.model,
         };
+        flushReadyChunksToMp3Stream();
+
         completedChunks++;
         onProgress?.({
           phase: 'synthesizing',
@@ -4173,7 +4310,18 @@ class SanskritAudioEngine {
       }
     };
 
-    await Promise.all(Array.from({ length: concurrency }, () => runWorkerSlot()));
+    try {
+      await Promise.all(Array.from({ length: concurrency }, () => runWorkerSlot()));
+    } catch (err) {
+      activeStreamMp3?.abort();
+      throw err;
+    } finally {
+      if (burstWorkersActivated) {
+        releaseBurstOnnxExportWorkers(15_000);
+      }
+    }
+
+    flushReadyChunksToMp3Stream();
 
     const stitchedParts: Float32Array[] = [];
     const stitchedTimings: PlaybackSyllableTiming[] = [];
@@ -4217,38 +4365,69 @@ class SanskritAudioEngine {
       writeOffset += part.length;
     }
 
-    let res: {
-      channels: Float32Array[];
-      sampleRate: number;
-      durationSec: number;
-      model: string;
+    // Store dry stitched PCM + timings so switching between Dry / Hall / Vedic Chant reuses it in 0ms
+    const dryEntry = {
+      channels: [fullPcm],
+      sampleRate: SAMPLE_RATE,
+      durationSec: fullPcm.length / SAMPLE_RATE,
+      model: resolvedModel,
+      timings: stitchedTimings,
     };
+    this.storeExportedPcmCache(dryPcmCacheKey, dryEntry);
 
     if (resonanceVariant) {
-      const stereoRes = renderNeuralResonanceStereoPcm(fullPcm, {
-        sampleRate: SAMPLE_RATE,
-        voice,
-        variant: resonanceVariant,
-        timings: stitchedTimings,
-        includeOpeningBell: true,
-        tailSec: 0.42,
+      onProgress?.({
+        phase: 'synthesizing',
+        completedChunks: totalChunks,
+        totalChunks,
+        percent: 89,
       });
-      res = {
+      const stereoRes = await renderNeuralResonanceOffMainThread(
+        fullPcm,
+        {
+          sampleRate: SAMPLE_RATE,
+          voice,
+          variant: resonanceVariant,
+          timings: stitchedTimings,
+          includeOpeningBell: true,
+          tailSec: 0.42,
+        },
+        signal
+      );
+      const res = {
         channels: [stereoRes.left, stereoRes.right],
         sampleRate: SAMPLE_RATE,
         durationSec: stereoRes.durationSec,
         model: this.formatActiveNeuralModelLabel(resolvedModel, effMode),
       };
-    } else {
-      res = {
-        channels: [fullPcm],
-        sampleRate: SAMPLE_RATE,
-        durationSec: fullPcm.length / SAMPLE_RATE,
-        model: resolvedModel,
-      };
+      this.storeExportedPcmCache(pcmCacheKey, res);
+      return res;
     }
-    this.storeExportedPcmCache(pcmCacheKey, res);
-    return res;
+
+    let streamedMp3Bytes: Uint8Array | undefined;
+    if (activeStreamMp3) {
+      try {
+        await streamPushChain;
+        if (!streamMp3Failed && !signal?.aborted && totalSamples >= 480) {
+          streamedMp3Bytes = await activeStreamMp3.finalize();
+        } else {
+          activeStreamMp3.abort();
+        }
+      } catch (err) {
+        activeStreamMp3.abort();
+        if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+          throw createExportAbortError();
+        }
+      }
+    }
+
+    return {
+      channels: dryEntry.channels,
+      sampleRate: dryEntry.sampleRate,
+      durationSec: dryEntry.durationSec,
+      model: dryEntry.model,
+      streamedMp3Bytes,
+    };
   }
 
   /**
@@ -4304,14 +4483,45 @@ class SanskritAudioEngine {
     const effVoice = options.voice ?? this.state.voice;
     const effMode = options.mode ?? this.state.mode;
 
-    const pcmRes = await this.synthesizeVersesPcmChannels(
-      options.verses,
-      effRate,
-      options.onProgress,
-      options.signal,
-      effVoice,
-      effMode
-    );
+    // Spin up streaming WASM MP3 worker session up-front for uncached dry neural MP3 exports
+    // so encoding runs in parallel WITH ONNX synthesis (near-0ms post-synthesis encoding wait!).
+    const versesSig = options.verses.map((v) => (v.iast || '').trim()).join('||');
+    const dryPcmKey = `neural|${effVoice}|${Math.max(0.5, Math.min(2.0, effRate || 1.0)).toFixed(2)}|${versesSig}`;
+    const canStreamDryMp3 =
+      format === 'mp3' &&
+      effMode !== 'studio-vocal-chant' &&
+      getNeuralResonanceVariant(effMode) === null &&
+      !this.exportedPcmCache.has(dryPcmKey);
+    const streamingMp3 = canStreamDryMp3
+      ? await createStreamingMp3Encoder({
+          channels: 1,
+          sampleRate: SAMPLE_RATE,
+          kbps: 192,
+          signal: options.signal,
+        })
+      : null;
+
+    let pcmRes: {
+      channels: Float32Array[];
+      sampleRate: number;
+      durationSec: number;
+      model: string;
+      streamedMp3Bytes?: Uint8Array;
+    };
+    try {
+      pcmRes = await this.synthesizeVersesPcmChannels(
+        options.verses,
+        effRate,
+        options.onProgress,
+        options.signal,
+        effVoice,
+        effMode,
+        streamingMp3
+      );
+    } catch (err) {
+      streamingMp3?.abort();
+      throw err;
+    }
 
     if (options.signal?.aborted) {
       if (typeof DOMException !== 'undefined') {
@@ -4333,20 +4543,24 @@ class SanskritAudioEngine {
     let mimeType: 'audio/mpeg' | 'audio/wav';
 
     if (format === 'mp3') {
-      encodedBytes = await encodePcmToMp3Bytes(
-        pcmRes.channels,
-        pcmRes.sampleRate,
-        192,
-        (ratio) => {
-          options.onProgress?.({
-            phase: 'encoding',
-            completedChunks: 1,
-            totalChunks: 1,
-            percent: Math.min(99, 92 + Math.round(ratio * 7)),
-          });
-        },
-        options.signal
-      );
+      if (pcmRes.streamedMp3Bytes && pcmRes.streamedMp3Bytes.byteLength > 0) {
+        encodedBytes = pcmRes.streamedMp3Bytes;
+      } else {
+        encodedBytes = await encodePcmToMp3Bytes(
+          pcmRes.channels,
+          pcmRes.sampleRate,
+          192,
+          (ratio) => {
+            options.onProgress?.({
+              phase: 'encoding',
+              completedChunks: 1,
+              totalChunks: 1,
+              percent: Math.min(99, 92 + Math.round(ratio * 7)),
+            });
+          },
+          options.signal
+        );
+      }
       mimeType = 'audio/mpeg';
     } else {
       encodedBytes = encodePcmToWavBytes(pcmRes.channels, pcmRes.sampleRate);

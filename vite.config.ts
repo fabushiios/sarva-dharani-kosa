@@ -1221,6 +1221,9 @@ export default defineConfig({
           if (normId.includes('/node_modules/@breezystack/lamejs/')) {
             return 'vendor-lamejs';
           }
+          if (normId.includes('/node_modules/wasm-media-encoders/')) {
+            return 'vendor-mp3-wasm';
+          }
           if (normId.includes('/node_modules/')) {
             return 'vendor';
           }

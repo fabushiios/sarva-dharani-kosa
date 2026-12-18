@@ -524,7 +524,9 @@ interface OnnxWorkerSlot {
 const workerPool: OnnxWorkerSlot[] = [];
 let workerFailed = false;
 let maxPoolSlotsAllowed = 3;
+let maxExportPoolSlotsAllowed = 8;
 let nextWorkerSlotIndex = 0;
+let burstReleaseTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * Computes safe concurrent single-threaded ONNX Worker count for this device:
@@ -554,6 +556,47 @@ export function getBrowserOnnxPoolCapacity(): number {
     cap = 2;
   }
   return Math.max(1, Math.min(cap, maxPoolSlotsAllowed));
+}
+
+/**
+ * Computes burst concurrent single-threaded ONNX Worker count for full-Dhāraṇī audio export.
+ * Reuses the already-downloaded ONNX model from Browser CacheStorage (0 extra network bytes)
+ * across up to 8 CPU cores during export, then releases excess workers back to idle RAM budget.
+ */
+export function getBrowserOnnxExportPoolCapacity(): number {
+  if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return 1;
+  }
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { deviceMemory?: number })
+      : undefined;
+  const hw = Number(nav?.hardwareConcurrency) || 2;
+  const mem = typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : undefined;
+  const ua = typeof nav?.userAgent === 'string' ? nav.userAgent : '';
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+
+  if ((mem !== undefined && mem <= 3) || hw <= 2) {
+    return 1;
+  }
+
+  let cap: number;
+  if (isMobileUa) {
+    // Modern 6+ core phones with >=4GB RAM safely support 2 parallel mobile-ONNX workers (~220MB)
+    cap = hw >= 6 && (mem === undefined || mem >= 4) ? 2 : 1;
+  } else if (hw >= 12 && (mem === undefined || mem >= 8)) {
+    cap = Math.min(8, hw - 2);
+  } else if (hw >= 8 && (mem === undefined || mem >= 8)) {
+    cap = Math.min(6, hw - 2);
+  } else if (hw >= 6) {
+    cap = 4;
+  } else if (hw >= 4) {
+    cap = 3;
+  } else {
+    cap = 2;
+  }
+
+  return Math.max(1, Math.min(cap, maxExportPoolSlotsAllowed));
 }
 
 /**
@@ -921,8 +964,34 @@ function upsampleAndMaster(pcm24k) {
   const n24 = clean24.length;
   const n48 = n24 * 2;
   const out = new Float32Array(n48);
-  const M = ODD_WEIGHTS.length;
-  for (let n = 0; n < n24; n++) {
+  const w0 = ODD_WEIGHTS[0], w1 = ODD_WEIGHTS[1], w2 = ODD_WEIGHTS[2], w3 = ODD_WEIGHTS[3];
+  const w4 = ODD_WEIGHTS[4], w5 = ODD_WEIGHTS[5], w6 = ODD_WEIGHTS[6], w7 = ODD_WEIGHTS[7];
+  const M = 8;
+  const safeStart = Math.min(n24, M);
+  const safeEnd = Math.max(safeStart, n24 - M);
+  for (let n = 0; n < safeStart; n++) {
+    out[2 * n] = clean24[n];
+    let acc = 0;
+    for (let k = 0; k < M; k++) {
+      const idxL = n - k;
+      const idxR = n + 1 + k;
+      acc += ODD_WEIGHTS[k] * ((idxL >= 0 ? clean24[idxL] : 0) + (idxR < n24 ? clean24[idxR] : 0));
+    }
+    out[2 * n + 1] = acc;
+  }
+  for (let n = safeStart; n < safeEnd; n++) {
+    out[2 * n] = clean24[n];
+    out[2 * n + 1] =
+      w0 * (clean24[n] + clean24[n + 1]) +
+      w1 * (clean24[n - 1] + clean24[n + 2]) +
+      w2 * (clean24[n - 2] + clean24[n + 3]) +
+      w3 * (clean24[n - 3] + clean24[n + 4]) +
+      w4 * (clean24[n - 4] + clean24[n + 5]) +
+      w5 * (clean24[n - 5] + clean24[n + 6]) +
+      w6 * (clean24[n - 6] + clean24[n + 7]) +
+      w7 * (clean24[n - 7] + clean24[n + 8]);
+  }
+  for (let n = safeEnd; n < n24; n++) {
     out[2 * n] = clean24[n];
     let acc = 0;
     for (let k = 0; k < M; k++) {
@@ -1058,8 +1127,10 @@ function createWorkerSlot(): OnnxWorkerSlot | null {
         if (workerPool.length === 0) {
           workerFailed = true;
         } else {
-          // A secondary worker crashed (e.g. memory pressure): cap pool size so healthy worker(s) continue
-          maxPoolSlotsAllowed = Math.max(1, workerPool.length);
+          // A secondary worker crashed (e.g. memory pressure): cap pool sizes so healthy worker(s) continue
+          const safeLen = Math.max(1, workerPool.length);
+          maxPoolSlotsAllowed = Math.min(maxPoolSlotsAllowed, safeLen);
+          maxExportPoolSlotsAllowed = Math.min(maxExportPoolSlotsAllowed, safeLen);
         }
       }
       for (const [, p] of pending) {
@@ -1185,7 +1256,9 @@ function createWorkerSlot(): OnnxWorkerSlot | null {
     if (workerPool.length === 0) {
       workerFailed = true;
     } else {
-      maxPoolSlotsAllowed = Math.max(1, workerPool.length);
+      const safeLen = Math.max(1, workerPool.length);
+      maxPoolSlotsAllowed = Math.min(maxPoolSlotsAllowed, safeLen);
+      maxExportPoolSlotsAllowed = Math.min(maxExportPoolSlotsAllowed, safeLen);
     }
     return null;
   }
@@ -1202,6 +1275,23 @@ function getOrCreatePrimaryWorkerSlot(): OnnxWorkerSlot | null {
   return createWorkerSlot();
 }
 
+function spawnAndWarmWorkerPoolToTarget(voice: 'male' | 'female', targetCap: number): void {
+  if (workerFailed || !readyVoices.has(voice) || targetCap <= 1) return;
+  while (workerPool.filter((s) => !s.terminated).length < targetCap) {
+    const created = createWorkerSlot();
+    if (!created) break;
+  }
+  for (let i = 1; i < workerPool.length; i++) {
+    const slot = workerPool[i];
+    if (!slot || slot.terminated || slot.readyVoices.has(voice) || slot.warmingVoices.has(voice)) {
+      continue;
+    }
+    void slot.client.warmup(voice).catch(() => {
+      slot.client.terminate();
+    });
+  }
+}
+
 /**
  * Lazily spawns and warms secondary Dedicated ONNX Workers (up to `getBrowserOnnxPoolCapacity()`)
  * ONLY after the primary worker has cached the model in CacheStorage (zero extra network downloads).
@@ -1214,34 +1304,94 @@ export function warmSecondaryOnnxWorkers(voice: 'male' | 'female' = 'male'): voi
   const capacity = getBrowserOnnxPoolCapacity();
   if (capacity <= 1) return;
 
-  const spawnAndWarmRest = () => {
-    if (workerFailed || !readyVoices.has(voice)) return;
-    const cap = getBrowserOnnxPoolCapacity();
-    while (workerPool.filter((s) => !s.terminated).length < cap) {
-      const created = createWorkerSlot();
-      if (!created) break;
-    }
-    for (let i = 1; i < workerPool.length; i++) {
-      const slot = workerPool[i];
-      if (!slot || slot.terminated || slot.readyVoices.has(voice) || slot.warmingVoices.has(voice)) {
-        continue;
-      }
-      void slot.client.warmup(voice).catch(() => {
-        slot.client.terminate();
-      });
-    }
-  };
-
   if (readyVoices.has(voice)) {
-    spawnAndWarmRest();
+    spawnAndWarmWorkerPoolToTarget(voice, capacity);
     return;
   }
 
   const inflight = warmupInflightPromises.get(voice);
   if (inflight) {
     void inflight.then((ok) => {
-      if (ok) spawnAndWarmRest();
+      if (ok) spawnAndWarmWorkerPoolToTarget(voice, getBrowserOnnxPoolCapacity());
     });
+  }
+}
+
+/**
+ * Spawns and warms burst Dedicated ONNX Workers (up to `getBrowserOnnxExportPoolCapacity()`,
+ * typically 3..8 workers on desktop) directly from Browser CacheStorage (0 extra network bytes)
+ * so full-Dhāraṇī audio export saturates all available CPU cores concurrently.
+ */
+export function warmOnnxWorkersForExport(
+  voice: 'male' | 'female' = 'male',
+  desiredCount?: number
+): number {
+  if (burstReleaseTimer !== null) {
+    clearTimeout(burstReleaseTimer);
+    burstReleaseTimer = null;
+  }
+  if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return 1;
+  }
+  const maxCap = getBrowserOnnxExportPoolCapacity();
+  const targetCap =
+    typeof desiredCount === 'number' && desiredCount > 0
+      ? Math.max(1, Math.min(maxCap, Math.floor(desiredCount)))
+      : maxCap;
+  if (targetCap <= 1) return 1;
+
+  if (readyVoices.has(voice)) {
+    spawnAndWarmWorkerPoolToTarget(voice, targetCap);
+    return targetCap;
+  }
+
+  const inflight = warmupInflightPromises.get(voice);
+  if (inflight) {
+    void inflight.then((ok) => {
+      if (ok) {
+        spawnAndWarmWorkerPoolToTarget(
+          voice,
+          Math.max(1, Math.min(getBrowserOnnxExportPoolCapacity(), targetCap))
+        );
+      }
+    });
+  }
+  return targetCap;
+}
+
+/**
+ * Releases excess burst export workers back down to the normal playback pool capacity
+ * after an idle cooldown so RAM stays low during ordinary reading.
+ */
+export function releaseBurstOnnxExportWorkers(idleDelayMs = 15_000): void {
+  if (burstReleaseTimer !== null) {
+    clearTimeout(burstReleaseTimer);
+    burstReleaseTimer = null;
+  }
+  if (typeof setTimeout === 'undefined') return;
+
+  const reclaim = () => {
+    burstReleaseTimer = null;
+    if (inferenceQueue.length > 0) {
+      // Pool is still busy; retry later
+      burstReleaseTimer = setTimeout(reclaim, Math.max(3000, idleDelayMs));
+      if (typeof (burstReleaseTimer as unknown as { unref?: () => void })?.unref === 'function') {
+        (burstReleaseTimer as unknown as { unref: () => void }).unref();
+      }
+      return;
+    }
+    const keepCount = getBrowserOnnxPoolCapacity();
+    for (let i = workerPool.length - 1; i >= keepCount; i--) {
+      const slot = workerPool[i];
+      if (slot && !slot.terminated && !slot.busy) {
+        slot.client.terminate();
+      }
+    }
+  };
+
+  burstReleaseTimer = setTimeout(reclaim, Math.max(0, idleDelayMs));
+  if (typeof (burstReleaseTimer as unknown as { unref?: () => void })?.unref === 'function') {
+    (burstReleaseTimer as unknown as { unref: () => void }).unref();
   }
 }
 
