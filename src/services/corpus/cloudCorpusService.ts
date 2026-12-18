@@ -41,6 +41,7 @@ import {
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexicon';
+import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
 export type TaishoEntry = TaishoMikkyoFileEntry;
 
@@ -170,16 +171,7 @@ async function fetchShardWithTimeout(
   cacheMode?: RequestCache
 ): Promise<Response> {
   const fetchInit: RequestInit = { mode: 'cors', ...(cacheMode ? { cache: cacheMode } : {}) };
-  if (typeof AbortController === 'undefined') {
-    return fetch(url, fetchInit);
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...fetchInit, signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return edgeFetch(url, fetchInit, { timeoutMs });
 }
 
 interface ShardParseWorkerPending {

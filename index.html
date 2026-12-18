@@ -208,6 +208,131 @@
         }
       } catch (_e) {}
     </script>
+    <script>
+      (function () {
+        try {
+          var host = (location.hostname || '').toLowerCase();
+          if (host !== 'sarvakosa.com' && host !== 'www.sarvakosa.com' && host !== 'cn.sarvakosa.com') return;
+          var curOrigin = location.origin;
+          var altOrigin = host === 'cn.sarvakosa.com' ? 'https://sarvakosa.com' : 'https://cn.sarvakosa.com';
+          var origins =
+            host === 'cn.sarvakosa.com'
+              ? [
+                  { id: 'eo', origin: 'https://cn.sarvakosa.com' },
+                  { id: 'cf', origin: 'https://sarvakosa.com' },
+                ]
+              : [
+                  { id: 'cf', origin: curOrigin },
+                  { id: 'eo', origin: 'https://cn.sarvakosa.com' },
+                ];
+
+          var link = document.createElement('link');
+          link.rel = 'preconnect';
+          link.href = altOrigin;
+          link.crossOrigin = 'anonymous';
+          document.head.appendChild(link);
+
+          // Automatic boot rescue: if a critical /assets/* script or stylesheet fails/resets on
+          // the primary origin (e.g. China Mobile TLS reset on Cloudflare), retry once via backup origin.
+          var retriedAssets = Object.create(null);
+          window.addEventListener(
+            'error',
+            function (ev) {
+              var el = ev && ev.target;
+              if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+              var rawUrl = el.tagName === 'SCRIPT' ? el.src : el.href;
+              if (!rawUrl || rawUrl.indexOf(curOrigin + '/assets/') !== 0) return;
+              var rel = rawUrl.slice(curOrigin.length);
+              if (retriedAssets[rel]) return;
+              retriedAssets[rel] = true;
+              if (el.tagName === 'SCRIPT') {
+                var s = document.createElement('script');
+                if (el.type) s.type = el.type;
+                s.crossOrigin = 'anonymous';
+                s.src = altOrigin + rel;
+                document.head.appendChild(s);
+              } else if (el.rel === 'stylesheet') {
+                var l = document.createElement('link');
+                l.rel = 'stylesheet';
+                l.crossOrigin = 'anonymous';
+                l.href = altOrigin + rel;
+                document.head.appendChild(l);
+              }
+            },
+            true
+          );
+
+          var boot = { startedAt: Date.now(), currentOrigin: curOrigin, preferredOrigin: curOrigin, results: [] };
+          window.__SARVA_EDGE_BOOT__ = boot;
+
+          // Skip redundant probe when fresh (<10 min) local route cache already exists
+          var needProbe = true;
+          try {
+            var raw = localStorage.getItem('sarva_edge_route_v1');
+            if (raw) {
+              var cached = JSON.parse(raw);
+              if (cached && cached.version === 1 && Date.now() - (cached.updatedAt || 0) < 600000) {
+                needProbe = false;
+              }
+            }
+          } catch (_e2) {}
+
+          if (needProbe && typeof fetch === 'function') {
+            var probeOne = function (item) {
+              var t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+              var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+              var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2400) : null;
+              return fetch(item.origin + '/edge-probe.json', {
+                method: 'GET',
+                mode: 'cors',
+                cache: 'no-store',
+                credentials: 'omit',
+                signal: ctrl ? ctrl.signal : undefined,
+              })
+                .then(function (r) {
+                  if (timer) clearTimeout(timer);
+                  var rtt = Math.max(
+                    1,
+                    Math.round((typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) - t0)
+                  );
+                  if (!r.ok) return { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'HTTP ' + r.status };
+                  return r
+                    .json()
+                    .then(function (j) {
+                      return j && j.ok === true
+                        ? { id: item.id, origin: item.origin, ok: true, rttMs: rtt }
+                        : { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'bad-json' };
+                    })
+                    .catch(function () {
+                      return { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'parse-err' };
+                    });
+                })
+                .catch(function (err) {
+                  if (timer) clearTimeout(timer);
+                  return {
+                    id: item.id,
+                    origin: item.origin,
+                    ok: false,
+                    rttMs: null,
+                    error: (err && err.name) || 'net-err',
+                  };
+                });
+            };
+            boot.probePromise = Promise.all(origins.map(probeOne)).then(function (res) {
+              boot.results = res;
+              var okRes = res
+                .filter(function (x) { return x.ok && typeof x.rttMs === 'number'; })
+                .sort(function (a, b) { return a.rttMs - b.rttMs; });
+              if (okRes.length > 0) {
+                boot.preferredOrigin = okRes[0].origin;
+                boot.preferredId = okRes[0].id;
+              }
+              return res;
+            });
+          }
+        } catch (_e3) {}
+      })();
+    </script>
     <link rel="preload" href="/fonts/GentiumPlus-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/NotoSansSiddham-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <style>

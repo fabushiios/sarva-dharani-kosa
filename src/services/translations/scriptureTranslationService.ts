@@ -16,6 +16,7 @@ import {
   isValidScriptureLangCode,
   type ScriptureLangCode,
 } from '../../core/translations/languageCatalog';
+import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
 export interface TranslationManifest {
   version: string;
@@ -391,18 +392,7 @@ async function fetchWithTimeout(
   init: RequestInit | undefined,
   timeoutMs: number
 ): Promise<Response> {
-  if (typeof AbortController !== 'function') {
-    return init ? await fetch(url, init) : await fetch(url);
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, timeoutMs);
-  try {
-    return await fetch(url, init ? { ...init, signal: controller.signal } : { signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return edgeFetch(url, init, { timeoutMs });
 }
 
 function normalizeManifestVersion(version: string | null | undefined): string | null {

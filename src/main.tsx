@@ -9,6 +9,9 @@ import './styles/originalReader.css';
 import './styles/buddhistAiQa.css';
 import App from './App';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { initEdgeOriginRouter } from './core/network/edgeOriginRouter';
+
+initEdgeOriginRouter();
 
 const rootEl = document.getElementById('root');
 if (rootEl) {

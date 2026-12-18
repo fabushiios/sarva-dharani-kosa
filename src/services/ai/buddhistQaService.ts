@@ -12,6 +12,7 @@ import type {
   ActiveScripturePayload,
   RagRetrievedPassage,
 } from './sutraRagRetriever';
+import { expandEdgeCandidateUrls } from '../../core/network/edgeOriginRouter';
 
 export const DEFAULT_HF_QA_SPACE_ID = 'bhrum108/sarva-dharani-kosa-buddhist-qa';
 
@@ -138,7 +139,7 @@ function getCandidateApiBases(customBaseUrl = ''): string[] {
     list.push(`${window.location.origin}/qa-api`);
   }
   list.push(DEFAULT_HF_QA_SPACE_URL);
-  return list;
+  return expandEdgeCandidateUrls(list);
 }
 
 let qaKeepAliveStarted = false;

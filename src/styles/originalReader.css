@@ -224,6 +224,79 @@
   flex-shrink: 0;
 }
 
+.edge-route-panel {
+  padding: 0.3rem 0.55rem 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-family: var(--font-zh-sans);
+}
+
+.edge-route-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.edge-route-reprobe-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  padding: 0.16rem 0.42rem !important;
+  font-size: 0.7rem !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 5px !important;
+  color: var(--text-secondary) !important;
+  background: var(--bg-elevated) !important;
+}
+
+.edge-route-reprobe-btn:hover {
+  border-color: var(--accent-vermilion-border) !important;
+  color: var(--accent-vermilion) !important;
+}
+
+.edge-route-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.edge-route-option-btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between !important;
+  padding: 0.34rem 0.52rem !important;
+  font-size: 0.76rem !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+}
+
+.edge-route-option-btn.is-active {
+  background: var(--accent-gold-soft, rgba(176, 125, 59, 0.12)) !important;
+  border-color: var(--accent-gold-border, rgba(176, 125, 59, 0.35)) !important;
+  color: var(--text-primary) !important;
+  font-weight: 600;
+}
+
+.edge-route-latency {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.edge-route-latency.is-fast {
+  color: #1f7a4c;
+}
+
+.edge-route-latency.is-bad {
+  color: #b53a2d;
+}
+
 /* 2. CBETA Full Search Results View (`CbetaSearchResultsView.tsx`) */
 .cbeta-search-page {
   display: flex;

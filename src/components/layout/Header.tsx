@@ -21,6 +21,8 @@ import {
   Moon,
   Sparkles,
   ChevronDown,
+  Activity,
+  RefreshCw,
 } from 'lucide-react';
 import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
 import {
@@ -30,6 +32,13 @@ import {
 } from '../../core/search/searchEngine';
 import { lookupCanonicalClustersForQuery } from '../../core/search/canonicalConcordance';
 import { BrandSealIcon } from '../common/BrandSealIcon';
+import {
+  getEdgeRouterSnapshot,
+  reprobeEdgeOrigins,
+  setEdgeRouteMode,
+  subscribeEdgeRouter,
+  type EdgeRouterSnapshot,
+} from '../../core/network/edgeOriginRouter';
 
 const SEO_GEO_MENU_LINKS = [
   { href: '/topic', label: '泛佛教专题百科（36 专题）', Icon: BookMarked },
@@ -284,10 +293,16 @@ const HeaderInner: React.FC<HeaderProps> = ({
   const [debouncedQuery, setDebouncedQuery] = useState<string>(searchQuery);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
+  const [edgeSnap, setEdgeSnap] = useState<EdgeRouterSnapshot>(() => getEdgeRouterSnapshot());
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const toolsDetailsRef = useRef<HTMLDetailsElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    setEdgeSnap(getEdgeRouterSnapshot());
+    return subscribeEdgeRouter((next) => setEdgeSnap(next));
+  }, []);
 
   // Sync external searchQuery updates (e.g. clicking synonym or clearing) into local draft
   useEffect(() => {
@@ -627,6 +642,84 @@ const HeaderInner: React.FC<HeaderProps> = ({
                   <span>{label}</span>
                 </a>
               ))}
+
+              {edgeSnap.active && edgeSnap.origins.length >= 2 && (
+                <>
+                  <div className="header-tools-divider" role="separator" />
+                  <div className="header-tools-section-label">三网动态加速线路</div>
+                  <div className="edge-route-panel" data-testid="edge-route-panel">
+                    <div className="edge-route-head">
+                      <span>
+                        <Activity size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                        {edgeSnap.mode === 'auto' ? '实时自动择优' : '已手动锁定线路'}
+                      </span>
+                      <button
+                        type="button"
+                        className="edge-route-reprobe-btn"
+                        disabled={edgeSnap.probing}
+                        onClick={() => {
+                          void reprobeEdgeOrigins(true);
+                        }}
+                        title="立即重新探测所有合法加速入口延迟"
+                      >
+                        <RefreshCw size={11} aria-hidden="true" style={{ marginRight: 3 }} />
+                        <span>{edgeSnap.probing ? '测速中…' : '重测'}</span>
+                      </button>
+                    </div>
+                    <div className="edge-route-options" role="radiogroup" aria-label="选择访问加速线路">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={edgeSnap.mode === 'auto'}
+                        className={`edge-route-option-btn ${edgeSnap.mode === 'auto' ? 'is-active' : ''}`}
+                        onClick={() => setEdgeRouteMode('auto')}
+                      >
+                        <span>自动择优（双线容灾）</span>
+                        <span className="edge-route-latency is-fast">
+                          {edgeSnap.origins.find((o) => o.id === edgeSnap.preferredOriginId)?.shortLabel || 'AUTO'}
+                        </span>
+                      </button>
+                      {edgeSnap.origins.map((origin) => {
+                        const st = edgeSnap.statsById[origin.id];
+                        const isManualActive =
+                          edgeSnap.mode === 'manual' && edgeSnap.pinnedOriginId === origin.id;
+                        const isAutoWinner =
+                          edgeSnap.mode === 'auto' && edgeSnap.preferredOriginId === origin.id;
+                        const isBroken = Boolean(
+                          st && (st.circuitOpenUntil > Date.now() || (st.consecutiveFailures > 0 && st.ewmaMs === null))
+                        );
+                        const latencyText = isBroken
+                          ? '熔断回退'
+                          : st?.ewmaMs !== null && st?.ewmaMs !== undefined
+                            ? `${st.ewmaMs}ms`
+                            : '待测';
+                        return (
+                          <button
+                            key={origin.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={isManualActive}
+                            className={`edge-route-option-btn ${isManualActive || isAutoWinner ? 'is-active' : ''}`}
+                            onClick={() => setEdgeRouteMode('manual', origin.id)}
+                          >
+                            <span>
+                              {origin.labelZh}
+                              {isAutoWinner ? ' · 当前最快' : ''}
+                            </span>
+                            <span
+                              className={`edge-route-latency ${
+                                isBroken ? 'is-bad' : st?.ewmaMs !== null && st?.ewmaMs !== undefined && st.ewmaMs <= 350 ? 'is-fast' : ''
+                              }`}
+                            >
+                              {latencyText}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </details>
 

@@ -1,87 +1,61 @@
-# 梵音宝典 · 中国大陆三网（电信 / 联通 / 移动）回国优化与 Cloudflare 额度节省部署指南
+# 梵音宝典 · 中国大陆三网细分（电信 / 联通 / 移动）动态选路与极速架构指南
 
-本项目已完成**应用层 0 阻断改造**（移除 `fonts.googleapis.com` / `fonts.gstatic.com` / `huggingface.co` / `cdn.jsdelivr.net` 首屏依赖，静态托管 `/ort-static/*`、`/models-static/*`、`/corpus/canon-catalog.json.gz`，Service Worker v18 离线缓存与 SSG 静态预渲染）。
-
-要彻底解决国内三网晚高峰丢包、UDP 443 限速以及 Cloudflare Anycast 绕美问题，请按以下 **3 步** 落地**协议层 + 网络 BGP 层**优化：
+本项目现已落地**完整的双层动态加速架构**，不写死任何脆弱的“优选 IP”，而是在**合法证书域名入口（Cloudflare `sarvakosa.com` + Tencent EdgeOne `cn.sarvakosa.com`，以及未来可扩展的三网专线节点）**之间实现**“每个访客、所在城市、当前运营商、当下时间点”的实时择优与毫秒级容灾回退**：
 
 ---
 
-## 第一步：立即执行 Cloudflare 协议层 + Plan 1 边缘缓存（免费，2 分钟生效）
+## 架构总览：两层动态闭环
 
-> **重要排查发现**：仓库历史上的 `cf-disable-ech.yml` 均因 `code: 9109 (Unauthorized)` 失败，说明当前 GitHub Secret `CLOUDFLARE_API_TOKEN` 仅具备 Pages 部署权限，**没有 Zone Settings 编辑权限**，因此生产域名 `sarvakosa.com` 上 **ECH (`cloudflare-ech.com`) 与 HTTP/3 QUIC 可能仍处于开启状态**，这是国内微信/安卓/移动网络偶发 `ERR_CONNECTION_RESET` 或超时白屏的首要根因！
-
-### 1. 创建具备 Zone 权限的 API Token
-登录 Cloudflare Dashboard -> **My Profile -> API Tokens -> Create Token -> Create Custom Token**，勾选以下 5 项权限（Zone Resources 选择 `Include -> Specific zone -> sarvakosa.com`）：
-1. `Zone` -> `Zone` -> `Read`
-2. `Zone` -> `Zone Settings` -> `Edit`（用于关闭 ECH / HTTP3 QUIC / 0-RTT）
-3. `Zone` -> `Cache Rules` -> `Edit`（用于部署 Plan 1 边缘缓存，节省 85–95% Worker 额度）
-4. `Zone` -> `Zone WAF` -> `Edit`（用于部署 Free Rate Limiting 保护）
-5. `Zone` -> `Cache Purge` -> `Purge`（可选，手动清缓存用）
-
-### 2. 配置 Secret 并运行一键优化 Workflow
-1. 在 GitHub 仓库 `Settings -> Secrets and variables -> Actions` 新增 Secret：`CLOUDFLARE_ZONE_API_TOKEN`（不会影响原有 Pages 部署 Token）。
-2. 打开 GitHub Actions -> **Cloudflare Zone Cache Rules & China Protocol Optimization (方案一 + 国内协议优化)** -> **Run workflow**（可先勾选 `dry_run: true` 演练，再关闭 `dry_run` 正式执行）。
-3. 也可在本地终端直接运行：
-   ```bash
-   export CLOUDFLARE_ZONE_API_TOKEN="你的_Token"
-   bash scripts/cf-optimize-zone-and-china.sh sarvakosa.com
-   ```
+| 层级 | 作用范围 | 实现模块 | 费用 |
+| --- | --- | --- | --- |
+| **Layer 0 · 应用与协议零阻断** | 移除所有国内阻断域名、0 Worker 静态化、关 ECH/QUIC/0-RTT、EdgeOne `s-maxage` 边缘缓存 | `index.html`、`vite.config.ts`、`edge-lib/seoAssets.js`、`scripts/cf-optimize-zone-and-china.sh` | \$0 |
+| **Layer 2 · 浏览器端实时多入口竞速与双线容灾（已上线即生效）** | 访客浏览器直接对 `sarvakosa.com` (CF) 与 `cn.sarvakosa.com` (EO) 并行探测 `/edge-probe.json`（0 Worker 消耗），10 分钟短期记忆 + 切网重测 + 熔断隔离 + **阶梯对冲竞速（Hedged Fetch）**，覆盖首屏 `/assets/*`、Service Worker v19、语料分片、功德分桶、藏经译本、14MB ONNX 神经语音模型与 AI 问答 | `src/core/network/edgeOriginRouter.ts`、`public/sw.js` (v19)、`index.html`、`public/edge-probe.json`、`public/edge-routing.json`、`Header.tsx` 线路面板 | \$0 |
+| **Layer 1 · 持续三网实测 + 智能分线路 DNS 调度（可扩展专线节点）** | 每 6 小时通过 Globalping 真实大陆电信/联通/移动/海外节点探测所有入口，采用“可用性优先 + P50/P90 + 防抖滞回”产出 `edge-routing.json`，并在具备对应域名 TLS 证书前提下自动同步 DNSPod（电信/联通/移动/境外）分线路记录 | `scripts/probe-china-carriers.mjs`、`scripts/sync-china-carrier-dns.mjs`、`.github/workflows/china-three-carrier-monitor.yml` | \$0（可选升级专线节点） |
 
 ---
 
-## 第二步：三网（电信 / 联通 / 移动）BGP 网络层加速方案（三选一）
+## 核心提速点（实测根因逐项击破）
 
-完成第一步后，国内已可 100% 正常访问且不再触发 ECH/QUIC 断连；若希望将国内三网晚高峰 TTFB 从 250–600ms 降至 **30–80ms**，可选以下三种经验证的零备案架构：
-
-### 方案 A（推荐 · 零服务器运维）：Cloudflare for SaaS（免费 100 个 Custom Hostnames）+ 三网分线路智能 DNS
-适合希望继续 100% 使用 Cloudflare Pages 免费托管，且不想维护 VPS 的场景：
-1. **DNS 托管商**：将域名 NS 迁至 **DNSPod（腾讯云 DNS）** 或 **阿里云 DNS**（均提供免费电信 / 联通 / 移动 / 海外分线路解析）。
-2. **备用回源域名**：保留一个托管在 Cloudflare 的回源域名（如 `origin.sarvakosa.com`），指向 Cloudflare Pages `sarva-dharani-kosa.pages.dev`。
-3. **开启 Cloudflare for SaaS**：在 Cloudflare 控制台 `SSL/TLS -> Custom Hostnames` 开启免费版（前 100 个主机名免费），设置 Fallback Origin 为 `origin.sarvakosa.com`，添加自定义主机名 `sarvakosa.com` 与 `www.sarvakosa.com`（完成 TXT 验权）。
-4. **DNSPod / 阿里云 DNS 三网分线路 CNAME**：
-   - **默认 / 海外线路**：CNAME 至 `origin.sarvakosa.com`（走 Cloudflare 全球最近节点）
-   - **中国电信线路**：CNAME 至电信优化接入点（或自测低丢包 Cloudflare 亚洲节点域名）
-   - **中国联通线路**：CNAME 至联通 9929/4837 优化接入点
-   - **中国移动线路**：CNAME 至移动 CMI 香港/新加坡直连接入点
-5. **效果**：国内三网各自走最优边缘接入，**0 服务器费用**，且所有请求依旧命中第一步部署的 Cloudflare Cache Rules（0 额外 Worker 消耗）。
-
-### 方案 B（零运维 · 国内边缘节点）：Tencent EdgeOne Free / Global Pages 分线路接入
-适合需要免备案香港/新加坡/亚洲加速节点的场景：
-1. 在 **Tencent EdgeOne（国际站）** 或 **EdgeOne Pages** 绑定 `sarvakosa.com`（非中国大陆区免 ICP 备案，香港/新加坡/日本/韩国边缘节点对大陆三网优化明显）。
-2. 在智能 DNS 中将**中国大陆线路**指向 EdgeOne CNAME，**海外线路**保持指向 Cloudflare Pages（享受免费无限流量与完整 GEO 边缘计算）。
-3. 将 `sarvakosa.com` 作为 EdgeOne 回源站，并在 EdgeOne 缓存规则中对 `/assets/*`、`/ort-static/*`、`/models-static/*`、`/corpus/*` 与 SSR 页面配置 7–30 天边缘缓存（进一步替 Cloudflare Workers 挡掉中国流量）。
-
-### 方案 C（最强三网直连 · 30–60ms 极速）：香港 / 新加坡三网优化 VPS（电信 CN2 GIA + 联通 9929 + 移动 CMI）+ 本目录 Docker Nginx 缓存节点
-适合追求国内三网**晚高峰 0% 丢包、30–60ms 稳定直连**，同时还能将国内 95%+ 请求完全消化在本地磁盘缓存、**0 消耗 Cloudflare Worker 额度**的场景：
-1. 准备一台香港或新加坡三网直连轻量 VPS（1C1G 即可，月费约 \$5–\$10，选择标明 **电信 CN2 GIA / 联通 9929 / 移动 CMI** 回程的线路）。
-2. 在 VPS 上放置 `sarvakosa.com` 的 TLS 证书（可用 `acme.sh` DNS-01 自动签发 Let's Encrypt 证书）至 `./certs/fullchain.pem` 与 `./certs/privkey.pem`。
-3. 一键启动三网边缘缓存反代节点：
-   ```bash
-   cd deploy/china-optimization
-   docker compose up -d
-   ```
-4. 验证节点健康：
-   ```bash
-   curl -I --resolve sarvakosa.com:443:127.0.0.1 https://sarvakosa.com/healthz
-   ```
-5. 在 DNSPod / 阿里云 DNS 将**中国大陆（电信 / 联通 / 移动）线路** A 记录指向该 VPS IP，**海外/默认线路**仍指向 Cloudflare Pages。
+1. **消除 EdgeOne 首页 `MISS` 回源惩罚（-400ms ~ -1600ms）**：
+   - 此前 `/` 与 `/index.html` 仅有 `Cache-Control: public, max-age=0, must-revalidate`，导致 EdgeOne 遵循 `s-maxage > max-age` 规则时每次 HTML 请求都 `eo-cache-status: MISS` 并跨洋回源美国东岸 (`IAD`/`MIA`)。
+   - 现已升级为 `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400` + `CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400`，浏览器依然保持即时校验，而 EdgeOne 香港/亚太节点可直接边缘命中！
+   - 全部 SSR 页面（`/dharani/*`、`/sutra/*`、`/topic/*` 等）同样补充 `s-maxage=604800`。
+2. **解决中国移动 Cloudflare `ECONNRESET` 白屏**：
+   - Globalping 实测中国移动多省节点访问 Cloudflare 偶发 TLS `ECONNRESET`，而 EdgeOne 成功率显著更高；电信则往往在 Cloudflare 上延迟更低；联通随晚高峰动态波动。
+   - `index.html` 内联零阻塞探测与 `/assets/*` 失败接管监听器，可在主入口 JS/CSS 断连时自动从备用入口拉起，彻底消除白屏。
+   - `edgeOriginRouter.ts` + `public/sw.js` (v19) 对所有幂等 `GET`/`HEAD` 请求执行**自适应对冲竞速**（主入口超时或报错立刻并行拉起备用入口，谁先返回有效非 HTML 200 即采用并取消慢者，对非幂等 `POST` 仅做严格顺序容灾不重发）。
+   - 回访用户直接命中 Service Worker v19 CacheStorage，首屏 HTML 与静态资产 **< 20ms 秒开**。
+3. **零 Worker 消耗测速探针**：
+   - `/edge-probe.json` 为 50 字节纯静态文件（`s-maxage=3600`，`Access-Control-Allow-Origin: *`，`Timing-Allow-Origin: *`），前端使用 `fetch(..., { cache: 'no-store' })` 无随机 query 参数探测，确保 Cloudflare 与 EdgeOne 均从边缘内存直出，**0 Cloudflare Worker 额度消耗、0 回源延迟失真**。
 
 ---
 
-## 第三步：国内三网连通性验证命令
+## 常用运维与验证命令
 
-上线测试版或生产版后，可使用以下命令（或在线工具 `itdog.cn` / `boce.com` 三网多地测速）核验：
-
+### 1. 运行真实大陆三网（电信 / 联通 / 移动）+ 海外实时探测
 ```bash
-# 1. 验证 HTTPS/DNS 无 ECH 参数（防安卓/微信连接重置）
-curl -s "https://dns.google/resolve?name=sarvakosa.com&type=HTTPS" | jq '.Answer'
+npm run probe:china
+# 或生成完整 CSV / Markdown 报告：
+node scripts/probe-china-carriers.mjs \
+  --write-manifest public/edge-routing.json \
+  --csv outputs/china-three-carrier-benchmark.csv \
+  --markdown outputs/china-three-carrier-benchmark.md
+```
 
-# 2. 验证响应头仅使用 HTTP/2 TCP、已命中边缘缓存（CF-Cache-Status: HIT / X-China-Edge-Cache: HIT）
-curl -sI --http2 https://sarvakosa.com/topic/heart-sutra | grep -iE 'http/|cf-cache-status|cdn-cache-control|vary|alt-svc'
+### 2. 预演三网分线路 DNS 调度（含强制 TLS SNI 证书安全校验）
+```bash
+npm run dns:china:plan
+```
+> **安全机制说明**：脚本会先通过真实 TLS 握手核验目标 CNAME/IP 是否持有覆盖主域名（如 `sarvakosa.com`）的有效证书。例如当前 EdgeOne 仅签发了 `cn.sarvakosa.com` 证书，未绑定主域名 `sarvakosa.com` 证书前，脚本会**自动拦截**错误的根域名切换，防止浏览器出现 SSL 证书错误；待您在 EdgeOne 或自建三网专线节点绑定好对应域名证书、并将域名 NS 托管至 DNSPod 后，配置 `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` 即可通过 `--apply` 或 GitHub Actions 开启自动三网 DNS 调度。
 
-# 3. 验证测试版零阻断资产（/ort-static/、/models-static/、/corpus/canon-catalog.json.gz）返回 200 且无 Google 字体
-curl -sI https://beta.sarva-dharani-kosa.pages.dev/ort-static/ort.min.js | head -n 10
-curl -sI https://beta.sarva-dharani-kosa.pages.dev/models-static/vocabs.json | head -n 10
-curl -sI https://beta.sarva-dharani-kosa.pages.dev/corpus/canon-catalog.json.gz | head -n 10
-curl -s https://beta.sarva-dharani-kosa.pages.dev/ | grep -i "fonts.googleapis.com" || echo "OK: 0 blocked Google Fonts"
+### 3. 未来平滑接入香港三网专线节点（电信 CN2 GIA / 联通 9929 / 移动 CMI）
+无需改动前端或 Service Worker 架构，只需：
+1. 在香港/新加坡专线节点使用本目录 `docker-compose.yml` + `nginx-china-edge.conf` 部署反代缓存并签发 `ct.sarvakosa.com` / `cu.sarvakosa.com` / `cm.sarvakosa.com` 证书；
+2. 将新入口加入 `public/edge-routing.json`（或 GitHub Repository Variable `EXTRA_EDGE_ORIGINS="ct=https://ct.sarvakosa.com,cu=https://cu.sarvakosa.com,cm=https://cm.sarvakosa.com"`）；
+3. Layer-1 Globalping 探测会自动对比专线节点与 EdgeOne/Cloudflare（故障自动回退 EdgeOne/Cloudflare），Layer-2 访客浏览器也会自动将新入口纳入实时竞速池！
+
+### 4. 部署 Cloudflare 协议层优化与缓存规则（已完成）
+```bash
+export CLOUDFLARE_ZONE_API_TOKEN="你的_Zone_Token"
+bash scripts/cf-optimize-zone-and-china.sh sarvakosa.com
 ```

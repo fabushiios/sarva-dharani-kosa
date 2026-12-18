@@ -253,7 +253,7 @@ export function buildHtmlResponse(html, { canonicalUrl, markdownUrl, status = 20
   headers.set(
     'Cache-Control',
     status === 200
-      ? 'public, max-age=3600, stale-while-revalidate=86400'
+      ? 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400'
       : 'public, max-age=300, stale-while-revalidate=3600'
   );
   headers.set(
@@ -287,7 +287,7 @@ export function buildMarkdownResponse(markdown, { canonicalUrl, status = 200, no
   headers.set(
     'Cache-Control',
     status === 200
-      ? 'public, max-age=3600, stale-while-revalidate=86400'
+      ? 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400'
       : 'public, max-age=300, stale-while-revalidate=3600'
   );
   headers.set(

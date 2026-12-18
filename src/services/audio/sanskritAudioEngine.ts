@@ -31,6 +31,7 @@ import {
   type SyllableAnalysis,
 } from '../../core/sanskrit/prosody';
 import { iastToDevanagari } from '../../core/sanskrit/transliterator';
+import { edgeFetch } from '../../core/network/edgeOriginRouter';
 import {
   enrichSyllablesWithPhonetics,
   mapSyllableToChinesePhonetics,
@@ -1919,19 +1920,23 @@ class SanskritAudioEngine {
           : null;
 
       try {
-        const res = await fetch(ep.tts, {
-          method: 'POST',
-          mode: 'cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text,
-            script: 'auto',
-            voice,
-            rate,
-            response_format: 'json',
-          }),
-          signal: reqCtrl ? reqCtrl.signal : signal,
-        });
+        const res = await edgeFetch(
+          ep.tts,
+          {
+            method: 'POST',
+            mode: 'cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text,
+              script: 'auto',
+              voice,
+              rate,
+              response_format: 'json',
+            }),
+            signal: reqCtrl ? reqCtrl.signal : signal,
+          },
+          { timeoutMs }
+        );
         const ct = res.headers?.get?.('content-type') || '';
         if (res.ok && ct.includes('application/json')) {
           const json = (await res.json()) as Record<string, unknown>;
@@ -2001,10 +2006,14 @@ class SanskritAudioEngine {
 
       try {
         const url = `${ep.syllable}${encodeURIComponent(sylIast)}?voice=${voice}&rate=${rate}&format=wav`;
-        const res = await fetch(url, {
-          mode: 'cors',
-          signal: reqCtrl ? reqCtrl.signal : signal,
-        });
+        const res = await edgeFetch(
+          url,
+          {
+            mode: 'cors',
+            signal: reqCtrl ? reqCtrl.signal : signal,
+          },
+          { timeoutMs }
+        );
         if (!res.ok) {
           if (ep.isLocalPython) {
             this.pythonBackendAvailable = false;

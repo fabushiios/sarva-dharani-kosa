@@ -27,6 +27,8 @@
     "keepalive:hf": "node scripts/hf-keepalive.mjs",
     "deploy:staging": "bash scripts/deploy-hf-and-cf.sh --hf-only",
     "deploy:prod": "bash scripts/deploy-cf-prod.sh",
+    "probe:china": "node scripts/probe-china-carriers.mjs --write-manifest public/edge-routing.json",
+    "dns:china:plan": "node scripts/sync-china-carrier-dns.mjs --input public/edge-routing.json --dry-run",
     "kosa-cli": "node scripts/kosa-cli.mjs"
   },
   "dependencies": {

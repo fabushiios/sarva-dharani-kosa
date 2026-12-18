@@ -1,0 +1,81 @@
+name: China Three-Carrier Live Probe & Dynamic Routing Monitor (三网持续探测与调度)
+
+on:
+  schedule:
+    # Run every 6 hours (covers China morning, afternoon, evening peak 20:00-23:00 CST, and late night)
+    - cron: '15 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply_dns:
+        description: '同步更新 DNSPod 三网分线路记录（需已配置 Secrets 且目标节点具备对应 HTTPS 证书）'
+        required: false
+        default: false
+        type: boolean
+      dns_domain:
+        description: 'DNS 主域名'
+        required: false
+        default: 'sarvakosa.com'
+      dns_subdomain:
+        description: 'DNS 主机记录 (@ / www / cn)'
+        required: false
+        default: '@'
+
+jobs:
+  probe-and-evaluate:
+    name: Probe China Telecom / Unicom / Mobile & Evaluate Dynamic Routing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Run Globalping Mainland China 3-Carrier + Overseas Probe
+        env:
+          GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
+          EXTRA_EDGE_ORIGINS: ${{ vars.EXTRA_EDGE_ORIGINS }}
+        run: |
+          mkdir -p outputs
+          node scripts/probe-china-carriers.mjs \
+            --write-manifest outputs/edge-routing-latest.json \
+            --csv outputs/china-three-carrier-benchmark.csv \
+            --markdown outputs/china-three-carrier-benchmark.md \
+            --json outputs/china-three-carrier-benchmark.json
+
+      - name: Publish Report to Workflow Summary
+        run: |
+          if [ -f outputs/china-three-carrier-benchmark.md ]; then
+            cat outputs/china-three-carrier-benchmark.md >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Evaluate / Sync Three-Carrier Split DNS (Safe Dry-Run by Default)
+        env:
+          TENCENTCLOUD_SECRET_ID: ${{ secrets.TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ secrets.TENCENTCLOUD_SECRET_KEY }}
+          CF_DNS_TARGET: ${{ vars.CF_DNS_TARGET }}
+          EO_DNS_TARGET: ${{ vars.EO_DNS_TARGET }}
+          CT_PREMIUM_TARGET: ${{ vars.CT_PREMIUM_TARGET }}
+          CU_PREMIUM_TARGET: ${{ vars.CU_PREMIUM_TARGET }}
+          CM_PREMIUM_TARGET: ${{ vars.CM_PREMIUM_TARGET }}
+          INPUT_APPLY: ${{ github.event.inputs.apply_dns }}
+          DNS_DOMAIN: ${{ github.event.inputs.dns_domain || 'sarvakosa.com' }}
+          DNS_SUBDOMAIN: ${{ github.event.inputs.dns_subdomain || '@' }}
+        run: |
+          ARGS=(--input outputs/edge-routing-latest.json --domain "${DNS_DOMAIN}" --subdomain "${DNS_SUBDOMAIN}")
+          if [ "${INPUT_APPLY}" = "true" ] && [ -n "${TENCENTCLOUD_SECRET_ID}" ] && [ -n "${TENCENTCLOUD_SECRET_KEY}" ]; then
+            ARGS+=(--apply)
+          else
+            ARGS+=(--dry-run)
+          fi
+          node scripts/sync-china-carrier-dns.mjs "${ARGS[@]}"
+
+      - name: Upload Three-Carrier Benchmark Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: china-three-carrier-report-${{ github.run_id }}
+          path: outputs/
+          retention-days: 30

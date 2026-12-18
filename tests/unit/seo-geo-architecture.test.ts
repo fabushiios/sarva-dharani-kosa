@@ -433,13 +433,14 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v18 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+    it('sets SW_VERSION to v19 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
       const verMatch = swCode.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v18');
-      expect(Number(verMatch![2])).toBeGreaterThanOrEqual(18);
+      expect(verMatch![1]).toBe('v19');
+      expect(Number(verMatch![2])).toBeGreaterThanOrEqual(19);
       expect(swCode).toContain('/ort-static/');
       expect(swCode).toContain('/models-static/');
+      expect(swCode).toContain("p === '/edge-probe.json'");
 
       for (const requiredBypass of [
         '/dharani',

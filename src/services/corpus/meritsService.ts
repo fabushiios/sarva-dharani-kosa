@@ -13,6 +13,7 @@
 import type { DharaniEntry } from '../../types/kosaTypes';
 import { HF_CORPUS_CDN_BASE } from './cloudCorpusService';
 import { idbGet, idbPurgeStaleNamespace, idbSet } from '../../core/corpus/idbCache';
+import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
 export const MERIT_TAGS = [
   '消业灭罪',
@@ -463,16 +464,7 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
 const MERITS_FETCH_TIMEOUT_MS = 12000;
 
 async function fetchWithTimeout(url: string, timeoutMs = MERITS_FETCH_TIMEOUT_MS): Promise<Response> {
-  if (typeof AbortController === 'undefined') {
-    return fetch(url);
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await fetch(url, { signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return edgeFetch(url, undefined, { timeoutMs });
 }
 
 async function fetchMeritsShard<T>(

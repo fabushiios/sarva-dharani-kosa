@@ -26,6 +26,7 @@ import {
   idbGet,
   idbSet,
 } from '../../core/corpus/idbCache';
+import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
 export const CANON_CDN_BASE = HF_CORPUS_CDN_BASE.replace(/\/corpus$/, '/canon');
 export const CANON_CHINA_MIRROR_BASE =
@@ -106,13 +107,12 @@ async function fetchFromNetworkAndStore<T>(
   let lastErr: unknown;
   const candidateUrls = explicitUrls ?? getCanonBases().map((base) => `${base}/${rel}`);
   for (const targetUrl of candidateUrls) {
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 15_000) : null;
     try {
-      const r = await fetch(targetUrl, {
-        ...(noCache ? { cache: 'no-cache' as RequestCache } : {}),
-        signal: ctrl?.signal,
-      });
+      const r = await edgeFetch(
+        targetUrl,
+        noCache ? { cache: 'no-cache' as RequestCache } : undefined,
+        { timeoutMs: 15_000 }
+      );
       if (!r.ok) {
         lastErr = new Error(`${r.status} ${targetUrl}`);
         continue;
@@ -135,8 +135,6 @@ async function fetchFromNetworkAndStore<T>(
       return parsed;
     } catch (e) {
       lastErr = e;
-    } finally {
-      if (timer !== null) clearTimeout(timer);
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));

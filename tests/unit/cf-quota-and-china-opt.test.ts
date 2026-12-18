@@ -179,10 +179,12 @@ describe('Plan 1 + Plan 2 Cloudflare Worker Offloading & Mainland China Optimiza
     expect(srcResp.headers.get('CDN-Cache-Control')).toContain('max-age=604800');
   });
 
-  it('upgrades public/sw.js to v18 with Cache-First support for /ort-static/ and /models-static/', () => {
+  it('upgrades public/sw.js to v19 with Cache-First support for /ort-static/, /models-static/, and multi-origin hedged failover', () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const SW_VERSION = 'v18'");
+    expect(sw).toContain("const SW_VERSION = 'v19'");
     expect(sw).toContain("pathname.startsWith('/ort-static/')");
     expect(sw).toContain("pathname.startsWith('/models-static/')");
+    expect(sw).toContain('fetchWithMultiOriginHedge');
+    expect(sw).toContain("p === '/edge-probe.json'");
   });
 });

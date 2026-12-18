@@ -11,6 +11,7 @@
  */
 
 import { iastToDevanagari } from '../../core/sanskrit/transliterator';
+import { edgeFetch, expandEdgeCandidateUrls } from '../../core/network/edgeOriginRouter';
 
 export const HF_MODEL_CDN_BASE = (
   (typeof import.meta !== 'undefined' &&
@@ -416,12 +417,12 @@ function buildCandidateUrls(url: string): string[] {
       candidates.push(`${origin}/hf-cdn/${rel}`);
     }
     candidates.push(`${HF_CHINA_MIRROR_BASE}/${rel}`, url);
-    return candidates;
+    return expandEdgeCandidateUrls(candidates);
   }
   if (url.startsWith('/') && origin) {
-    return [`${origin}${url}`];
+    return expandEdgeCandidateUrls([`${origin}${url}`]);
   }
-  return [url];
+  return expandEdgeCandidateUrls([url]);
 }
 
 const ONNX_MIN_VALID_BYTES = 1_000_000;
@@ -443,13 +444,7 @@ function isValidCachedResponseForUrl(url: string, resp: Response): boolean {
 }
 
 async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl && timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-  try {
-    return await fetch(url, { mode: 'cors', signal: ctrl?.signal });
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
+  return edgeFetch(url, { mode: 'cors' }, { timeoutMs });
 }
 
 async function fetchWithPersistentCache(url: string): Promise<Response> {
@@ -626,13 +621,18 @@ function buildWorkerSource(): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
   const allowProxy = hasSameOriginEdgeProxy();
-  const resolvedOrtUrls = ORT_CDN_URLS.filter((u) => allowProxy || !u.startsWith('/')).map((u) =>
-    u.startsWith('/') && origin ? `${origin}${u}` : u
+  const edgeOrigins = origin ? expandEdgeCandidateUrls([origin]) : [];
+  const resolvedOrtUrls = expandEdgeCandidateUrls(
+    ORT_CDN_URLS.filter((u) => allowProxy || !u.startsWith('/')).map((u) =>
+      u.startsWith('/') && origin ? `${origin}${u}` : u
+    )
   );
   const ortUrlsJson = JSON.stringify(resolvedOrtUrls);
+  const edgeOriginsJson = JSON.stringify(edgeOrigins);
   return `
 "use strict";
 const PAGE_ORIGIN = ${JSON.stringify(origin)};
+const EDGE_ORIGINS = ${edgeOriginsJson};
 const ALLOW_SAME_ORIGIN_PROXY = ${allowProxy ? 'true' : 'false'};
 const HF_BASE = ${JSON.stringify(HF_MODEL_CDN_BASE)};
 const HF_MIRROR = ${JSON.stringify(HF_CHINA_MIRROR_BASE)};
@@ -656,10 +656,13 @@ function getCandidates(url) {
   if (url.indexOf(HF_BASE) === 0) {
     const rel = url.slice(HF_BASE.length).replace(/^\\/+/, "");
     const list = [];
-    if (PAGE_ORIGIN && ALLOW_SAME_ORIGIN_PROXY && STATIC_MODEL_PATHS.has(rel)) {
-      list.push(PAGE_ORIGIN + "/models-static/" + rel);
+    const originsToTry = EDGE_ORIGINS.length > 0 ? EDGE_ORIGINS : (PAGE_ORIGIN ? [PAGE_ORIGIN] : []);
+    if (ALLOW_SAME_ORIGIN_PROXY && STATIC_MODEL_PATHS.has(rel)) {
+      for (const eo of originsToTry) list.push(eo + "/models-static/" + rel);
     }
-    if (PAGE_ORIGIN && ALLOW_SAME_ORIGIN_PROXY) list.push(PAGE_ORIGIN + "/hf-cdn/" + rel);
+    if (ALLOW_SAME_ORIGIN_PROXY) {
+      for (const eo of originsToTry) list.push(eo + "/hf-cdn/" + rel);
+    }
     list.push(HF_MIRROR + "/" + rel, url);
     return list;
   }

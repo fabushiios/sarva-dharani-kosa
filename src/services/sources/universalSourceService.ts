@@ -30,6 +30,7 @@ import { loadCanonText } from '../canon/canonLibraryService';
 import { isClassicalChineseOnlyEntry } from '../../core/provenance/fieldProvenance';
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { foldCjkVariant } from '../../core/search/cjkFold';
+import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
 export interface FolioPreviewItem {
   label: string;
@@ -67,16 +68,7 @@ function setBoundedMap<K, V>(map: Map<K, V>, key: K, val: V, maxSize: number): v
 }
 
 async function fetchWithTimeout(url: string, timeoutMs = SOURCE_FETCH_TIMEOUT_MS): Promise<Response> {
-  if (typeof AbortController === 'undefined') {
-    return fetch(url);
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await fetch(url, { signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return edgeFetch(url, undefined, { timeoutMs, rejectHtml: false });
 }
 
 const CORS_FRIENDLY_HOSTS = [

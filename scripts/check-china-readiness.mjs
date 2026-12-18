@@ -48,6 +48,8 @@ if (fs.existsSync(indexHtmlPath)) {
 
 // 2. Verify static zero-Worker runtime assets
 const requiredStaticFiles = [
+  'edge-probe.json',
+  'edge-routing.json',
   'ort-static/ort.min.js',
   'ort-static/ort-wasm-simd-threaded.mjs',
   'ort-static/ort-wasm-simd-threaded.wasm',
@@ -120,6 +122,9 @@ if (fs.existsSync(headersPath)) {
   const hdrs = fs.readFileSync(headersPath, 'utf8');
   check(hdrs.includes('/ort-static/*'), 'dist/_headers missing /ort-static/* immutable rule');
   check(hdrs.includes('/models-static/*'), 'dist/_headers missing /models-static/* immutable rule');
+  check(hdrs.includes('/edge-probe.json'), 'dist/_headers missing /edge-probe.json rule');
+  check(hdrs.includes('s-maxage=300'), 'dist/_headers missing s-maxage=300 for EdgeOne HTML caching');
+  check(hdrs.includes('Timing-Allow-Origin: *'), 'dist/_headers missing Timing-Allow-Origin: * for cross-origin latency telemetry');
 }
 
 // 6. Walk dist/ for Cloudflare Pages 25 MiB single-file & 20,000 total-file limits

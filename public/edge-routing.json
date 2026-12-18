@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-18T15:44:33.213Z",
+  "source": "globalping-three-carrier-live-probe",
+  "probePath": "/edge-probe.json",
+  "cacheTtlMs": 600000,
+  "hedge": {
+    "minDelayMs": 450,
+    "maxDelayMs": 1400,
+    "ewmaMultiplier": 1.8
+  },
+  "origins": [
+    {
+      "id": "cf",
+      "origin": "https://sarvakosa.com",
+      "host": "sarvakosa.com",
+      "provider": "cloudflare",
+      "labelZh": "Cloudflare 全球",
+      "shortLabel": "CF",
+      "enabled": true,
+      "tlsVerified": true,
+      "priority": 1
+    },
+    {
+      "id": "eo",
+      "origin": "https://cn.sarvakosa.com",
+      "host": "cn.sarvakosa.com",
+      "provider": "edgeone",
+      "labelZh": "EdgeOne 亚太加速",
+      "shortLabel": "EO",
+      "enabled": true,
+      "tlsVerified": true,
+      "priority": 2
+    }
+  ],
+  "carriers": {
+    "CT": {
+      "nameZh": "中国电信",
+      "recommendedOriginId": "cf",
+      "fallbackOriginId": "eo",
+      "reason": "Winner cf: ok=100% p50=881ms p90=1995ms score=1271; runner-up eo ok=100% p50=1594ms",
+      "metrics": {
+        "cf": {
+          "successRate": 1,
+          "p50Ms": 881,
+          "p90Ms": 1995,
+          "sampleCount": 4
+        },
+        "eo": {
+          "successRate": 1,
+          "p50Ms": 1594,
+          "p90Ms": 2028,
+          "sampleCount": 4
+        }
+      }
+    },
+    "CU": {
+      "nameZh": "中国联通",
+      "recommendedOriginId": "eo",
+      "fallbackOriginId": "cf",
+      "reason": "Winner eo: ok=100% p50=268ms p90=953ms score=508; runner-up cf ok=100% p50=570ms",
+      "metrics": {
+        "cf": {
+          "successRate": 1,
+          "p50Ms": 570,
+          "p90Ms": 1401,
+          "sampleCount": 2
+        },
+        "eo": {
+          "successRate": 1,
+          "p50Ms": 268,
+          "p90Ms": 953,
+          "sampleCount": 2
+        }
+      }
+    },
+    "CMCC": {
+      "nameZh": "中国移动",
+      "recommendedOriginId": "eo",
+      "fallbackOriginId": "cf",
+      "reason": "Winner eo: ok=100% p50=1846ms p90=10466ms score=4863; runner-up cf ok=17% p50=726ms",
+      "metrics": {
+        "cf": {
+          "successRate": 0.1667,
+          "p50Ms": 726,
+          "p90Ms": 726,
+          "sampleCount": 6
+        },
+        "eo": {
+          "successRate": 1,
+          "p50Ms": 1846,
+          "p90Ms": 10466,
+          "sampleCount": 6
+        }
+      }
+    },
+    "OVERSEAS": {
+      "nameZh": "海外默认",
+      "recommendedOriginId": "cf",
+      "fallbackOriginId": "eo",
+      "reason": "Winner cf: ok=100% p50=98ms p90=136ms score=111; runner-up eo ok=100% p50=332ms",
+      "metrics": {
+        "cf": {
+          "successRate": 1,
+          "p50Ms": 98,
+          "p90Ms": 136,
+          "sampleCount": 6
+        },
+        "eo": {
+          "successRate": 1,
+          "p50Ms": 332,
+          "p90Ms": 676,
+          "sampleCount": 6
+        }
+      }
+    }
+  }
+}
