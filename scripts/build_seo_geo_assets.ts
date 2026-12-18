@@ -565,6 +565,18 @@ function buildRobotsTxt(): string {
     'GrokBot',
   ];
 
+  const disallowRules = [
+    'Disallow: /source-proxy/',
+    'Disallow: /ort-cdn/',
+    'Disallow: /ort-static/',
+    'Disallow: /models-static/',
+    'Disallow: /hf-cdn/',
+    'Disallow: /qa-api/',
+    'Disallow: /api/tts',
+    'Disallow: /api/syllable/',
+    'Disallow: /api/health',
+  ];
+
   const lines = [
     '# 梵音宝典 · Sarva-Dhāraṇī-Kośa (https://sarvakosa.com)',
     '# Open Pan-Buddhist Sanskrit Dhāraṇī, CBETA Canon & Scholarly Citation Knowledge Graph',
@@ -577,18 +589,14 @@ function buildRobotsTxt(): string {
     '',
     'User-agent: *',
     'Allow: /',
-    'Disallow: /source-proxy/',
-    'Disallow: /ort-cdn/',
-    'Disallow: /qa-api/',
+    ...disallowRules,
     '',
   ];
 
   for (const bot of crawlers) {
     lines.push(`User-agent: ${bot}`);
     lines.push('Allow: /');
-    lines.push('Disallow: /source-proxy/');
-    lines.push('Disallow: /ort-cdn/');
-    lines.push('Disallow: /qa-api/');
+    lines.push(...disallowRules);
     lines.push('');
   }
 

@@ -1,0 +1,52 @@
+name: Cloudflare Zone Cache Rules & China Protocol Optimization (方案一 + 国内协议优化)
+
+on:
+  workflow_dispatch:
+    inputs:
+      zone_name:
+        description: 'Cloudflare Zone 域名'
+        required: false
+        default: 'sarvakosa.com'
+      zone_id:
+        description: '可选：直接指定 Cloudflare Zone ID'
+        required: false
+        default: ''
+      dry_run:
+        description: '仅演练不写入 Cloudflare 配置 (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
+      purge_cache:
+        description: '配置完成后清理整站边缘缓存 (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
+
+jobs:
+  optimize-cf-zone:
+    name: Apply Plan 1 Cache Rules, Rate Limit & China Protocol Fixes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Apply Cloudflare Zone & China Protocol Optimizations
+        env:
+          CLOUDFLARE_ZONE_API_TOKEN: ${{ secrets.CLOUDFLARE_ZONE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ github.event.inputs.zone_id || secrets.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+          CLOUDFLARE_GLOBAL_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY }}
+          CF_ZONE_NAME: ${{ github.event.inputs.zone_name || 'sarvakosa.com' }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_PURGE: ${{ github.event.inputs.purge_cache }}
+        run: |
+          ARGS=("${CF_ZONE_NAME}")
+          if [ "${INPUT_DRY_RUN}" = "true" ]; then
+            ARGS+=("--dry-run")
+          fi
+          if [ "${INPUT_PURGE}" = "true" ]; then
+            ARGS+=("--purge")
+          fi
+          bash scripts/cf-optimize-zone-and-china.sh "${ARGS[@]}"

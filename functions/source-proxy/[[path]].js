@@ -249,6 +249,7 @@ export async function onRequest(context) {
     respHeaders.set('X-Content-Type-Options', 'nosniff');
     if (upstreamResp.ok) {
       respHeaders.set('Cache-Control', 'public, max-age=604800');
+      respHeaders.set('CDN-Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
     }
 
     const respBody =

@@ -49,6 +49,9 @@ echo "=== [2/3] 构建 Cloudflare Pages 正式版前端包 (dist/) ==="
 VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" \
 VITE_HF_TTS_API_URL="${HF_TTS_API_URL}" \
 npm run build
+if [ -f "scripts/prerender_static_seo.mjs" ]; then
+  node scripts/prerender_static_seo.mjs
+fi
 
 # Prune ONLY unreferenced build/test-only files in dist/data/ while strictly preserving
 # the exact 20 runtime-fetched /data/tier*/*.json files; fail loudly if any is missing!
@@ -97,7 +100,7 @@ print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(ke
 EOF
 
 # 校验 SEO & GEO 核心静态文件 (robots.txt, sitemap.xml, llms.txt, openapi.json, seo shards) 完好无损
-for seo_file in dist/robots.txt dist/sitemap.xml dist/llms.txt dist/llms-full.txt dist/openapi.json dist/seo/canon-catalog.json.gz dist/seo/geo-search-index.json.gz; do
+for seo_file in dist/robots.txt dist/sitemap.xml dist/llms.txt dist/llms-full.txt dist/openapi.json dist/seo/canon-catalog.json.gz dist/seo/geo-search-index.json.gz dist/_routes.json; do
   if [ ! -s "${seo_file}" ]; then
     echo "❌ 缺少正式版 SEO/GEO 必需文件: ${seo_file}"
     exit 1
@@ -110,6 +113,13 @@ for f in dist/corpus/*.json; do
     rm -f "${f}"
   fi
 done
+if [ -f "dist/corpus/merits-index-v2.json.gz" ] && [ -f "dist/corpus/merits-buckets/manifest.json.gz" ]; then
+  rm -f "dist/corpus/merits-index-v2.json.gz"
+  echo "✅ 已移除 Cloudflare Pages 冗余单体 dist/corpus/merits-index-v2.json.gz (-22.8 MiB; 64-way buckets active)."
+fi
+if [ -f "scripts/check-china-readiness.mjs" ]; then
+  node scripts/check-china-readiness.mjs
+fi
 if find dist/assets -type f -size +24M | grep -q .; then
   echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 25 MiB 单文件上限！"
   find dist/assets -type f -size +24M -ls

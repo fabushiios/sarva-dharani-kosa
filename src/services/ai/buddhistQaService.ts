@@ -149,6 +149,14 @@ export function startBuddhistQaKeepAliveBeacon(customBaseUrl = ''): void {
   if (qaKeepAliveStarted || typeof window === 'undefined' || typeof fetch === 'undefined') {
     return;
   }
+  const host = (window.location?.hostname || '').toLowerCase();
+  const isStaticHf = host.endsWith('.static.hf.space');
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  // On Cloudflare Pages origins using the default HF Space, `.github/workflows/hf-keepalive.yml`
+  // already pings the QA Space every 30 min at 0 Cloudflare Worker cost.
+  if (!customBaseUrl && host && !isStaticHf && !isLocal) {
+    return;
+  }
   qaKeepAliveStarted = true;
 
   const fire = async () => {

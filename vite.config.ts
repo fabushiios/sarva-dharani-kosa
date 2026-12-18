@@ -605,6 +605,78 @@ function attachApiMiddleware(
     const search = qIdx === -1 ? '' : rawUrl.slice(qIdx);
     const searchParams = new URLSearchParams(search);
 
+    // 0a. Static Cloudflare Pages assets mirror for local dev/preview:
+    //     /ort-static/*, /models-static/*, /corpus/canon-catalog.json.gz
+    if (pathname.startsWith('/ort-static/')) {
+      const file = pathname.slice('/ort-static/'.length);
+      const allowedOrt = new Set([
+        'ort.min.js',
+        'ort-wasm-simd-threaded.mjs',
+        'ort-wasm-simd-threaded.wasm',
+        'ort-wasm-simd-threaded.jsep.mjs',
+        'ort-wasm-simd-threaded.jsep.wasm',
+      ]);
+      if (allowedOrt.has(file)) {
+        const localOrt = path.join(process.cwd(), 'node_modules', 'onnxruntime-web', 'dist', file);
+        if (fs.existsSync(localOrt)) {
+          const buf = fs.readFileSync(localOrt);
+          res.statusCode = 200;
+          res.setHeader(
+            'Content-Type',
+            file.endsWith('.wasm') ? 'application/wasm' : 'application/javascript; charset=utf-8'
+          );
+          res.setHeader('Content-Length', String(buf.length));
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          res.end(req.method === 'HEAD' ? undefined : buf);
+          return;
+        }
+      }
+    }
+
+    if (pathname.startsWith('/models-static/')) {
+      const rel = pathname.slice('/models-static/'.length);
+      const allowedModels = new Set([
+        'vocabs.json',
+        'onnx_mobile/sa.onnx',
+        'onnx_mobile/sa_female.onnx',
+      ]);
+      if (allowedModels.has(rel)) {
+        const localModel = path.join(process.cwd(), 'models', 'ninada', ...rel.split('/'));
+        if (fs.existsSync(localModel)) {
+          const buf = fs.readFileSync(localModel);
+          res.statusCode = 200;
+          res.setHeader(
+            'Content-Type',
+            rel.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream'
+          );
+          res.setHeader('Content-Length', String(buf.length));
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          res.end(req.method === 'HEAD' ? undefined : buf);
+          return;
+        }
+      }
+    }
+
+    if (pathname === '/corpus/canon-catalog.json.gz') {
+      const candidates = [
+        path.join(process.cwd(), 'data', 'seo-canon-catalog.json.gz'),
+        path.join(process.cwd(), 'public', 'seo', 'canon-catalog.json.gz'),
+      ];
+      const found = candidates.find((p) => fs.existsSync(p));
+      if (found) {
+        const buf = fs.readFileSync(found);
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/gzip');
+        res.setHeader('Content-Length', String(buf.length));
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+        res.end(req.method === 'HEAD' ? undefined : buf);
+        return;
+      }
+    }
+
     // 0. /qa-api/* MITRA-Qwen3.5 Buddhist Sutra Q&A Streaming Gateway
     if (pathname.startsWith('/qa-api/')) {
       const stripped = pathname.slice('/qa-api'.length) || '/';
@@ -1111,6 +1183,76 @@ export default defineConfig({
           }
         }
 
+        // 2b. Bundle static Cloudflare Pages assets for 0-Worker-invocation delivery & Mainland China reliability:
+        //     - /ort-static/* (onnxruntime-web 1.20.1 JS/MJS/WASM, max 20.66 MiB < 25 MiB cap)
+        //     - /models-static/* (vocabs.json + onnx_mobile/sa.onnx + sa_female.onnx, max 21.69 MiB < 25 MiB cap)
+        //     - /corpus/canon-catalog.json.gz (~200 KiB static catalog replacing /hf-cdn/canon/catalog.json.gz)
+        if (fs.existsSync(distDir)) {
+          const ortSrcDir = path.join(process.cwd(), 'node_modules', 'onnxruntime-web', 'dist');
+          const ortFiles = [
+            'ort.min.js',
+            'ort-wasm-simd-threaded.mjs',
+            'ort-wasm-simd-threaded.wasm',
+            'ort-wasm-simd-threaded.jsep.mjs',
+            'ort-wasm-simd-threaded.jsep.wasm',
+          ];
+          if (fs.existsSync(ortSrcDir)) {
+            const distOrtDir = path.join(distDir, 'ort-static');
+            fs.mkdirSync(distOrtDir, { recursive: true });
+            let copiedOrt = 0;
+            for (const f of ortFiles) {
+              const src = path.join(ortSrcDir, f);
+              if (fs.existsSync(src)) {
+                fs.copyFileSync(src, path.join(distOrtDir, f));
+                copiedOrt += 1;
+              }
+            }
+            if (copiedOrt > 0) {
+              console.log(
+                `[bundle-opt] Bundled ${copiedOrt} static onnxruntime-web@1.20.1 runtime files into dist/ort-static/ (0 Worker invocations).`
+              );
+            }
+          }
+
+          const modelSrcDir = path.join(process.cwd(), 'models', 'ninada');
+          const staticModelRels = [
+            'vocabs.json',
+            'onnx_mobile/sa.onnx',
+            'onnx_mobile/sa_female.onnx',
+          ];
+          if (fs.existsSync(modelSrcDir)) {
+            const distModelDir = path.join(distDir, 'models-static');
+            let copiedModels = 0;
+            for (const rel of staticModelRels) {
+              const src = path.join(modelSrcDir, ...rel.split('/'));
+              if (fs.existsSync(src)) {
+                const dst = path.join(distModelDir, ...rel.split('/'));
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.copyFileSync(src, dst);
+                copiedModels += 1;
+              }
+            }
+            if (copiedModels > 0) {
+              console.log(
+                `[bundle-opt] Bundled ${copiedModels} static Ninada VITS ONNX assets into dist/models-static/ (0 Worker invocations).`
+              );
+            }
+          }
+
+          const canonCatSrc = [
+            path.join(process.cwd(), 'data', 'seo-canon-catalog.json.gz'),
+            path.join(process.cwd(), 'public', 'seo', 'canon-catalog.json.gz'),
+          ].find((p) => fs.existsSync(p));
+          if (canonCatSrc) {
+            const distCorpusOut = path.join(distDir, 'corpus');
+            fs.mkdirSync(distCorpusOut, { recursive: true });
+            fs.copyFileSync(canonCatSrc, path.join(distCorpusOut, 'canon-catalog.json.gz'));
+            console.log(
+              '[bundle-opt] Bundled static dist/corpus/canon-catalog.json.gz (0 Worker invocations).'
+            );
+          }
+        }
+
         // 3. Emit Cloudflare Pages _headers with aggressive immutable edge caching + SWR manifests + SEO/GEO discovery
         if (fs.existsSync(distDir)) {
           const headersContent = [
@@ -1131,12 +1273,24 @@ export default defineConfig({
             '/fonts/*',
             '  Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
+            '/ort-static/*',
+            '  Cache-Control: public, max-age=31536000, immutable',
+            '  CDN-Cache-Control: public, max-age=31536000, immutable',
+            '  Access-Control-Allow-Origin: *',
+            '/models-static/*',
+            '  Cache-Control: public, max-age=31536000, immutable',
+            '  CDN-Cache-Control: public, max-age=31536000, immutable',
+            '  Access-Control-Allow-Origin: *',
             '/corpus/*.gz',
             '  Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '/corpus/*.json',
             '  Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
+            '/corpus/canon-catalog.json.gz',
+            '  ! Cache-Control',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
             '/corpus/merits-buckets/*.gz',
             '  ! Cache-Control',
             '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
@@ -1166,6 +1320,48 @@ export default defineConfig({
             '  Access-Control-Allow-Origin: *',
             '/seo/*',
             '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '/about',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/ai',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/faq',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/phonetics',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/topic',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/topic/*',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/databases',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/databases/*',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/merits',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/merits/*',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/canon',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/dharani',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/sutra',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '/glossary',
+            '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
             '/sitemap.xml',
             '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
             '/sitemap-*.xml',
@@ -1188,6 +1384,7 @@ export default defineConfig({
             '  Access-Control-Allow-Origin: *',
             '/*.md',
             '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '/manifest.webmanifest',
             '  Cache-Control: public, max-age=86400, stale-while-revalidate=604800',

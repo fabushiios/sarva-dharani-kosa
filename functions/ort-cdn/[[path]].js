@@ -115,6 +115,7 @@ export async function onRequest(context) {
         respHeaders.set('Content-Type', 'application/javascript; charset=utf-8');
       }
       respHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');
+      respHeaders.set('CDN-Cache-Control', 'public, max-age=31536000, immutable');
     }
 
     const respBody =

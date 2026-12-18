@@ -101,10 +101,17 @@ function buildHeaders(contentType, status, extraHeaders = {}) {
       : status >= 500
         ? 'no-store'
         : 'public, max-age=60';
+  const cdnCacheControl =
+    status >= 200 && status < 300
+      ? 'public, max-age=86400, stale-while-revalidate=86400'
+      : status >= 500
+        ? 'no-store'
+        : 'public, max-age=60';
   return {
     ...BASE_CORS_HEADERS,
     'Content-Type': contentType,
     'Cache-Control': cacheControl,
+    'CDN-Cache-Control': cdnCacheControl,
     ...extraHeaders,
   };
 }

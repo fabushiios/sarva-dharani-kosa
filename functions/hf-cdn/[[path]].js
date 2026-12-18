@@ -266,6 +266,11 @@ export async function onRequest(context) {
     respHeaders.set('X-Content-Type-Options', 'nosniff');
     if (upstreamResp.ok || upstreamResp.status === 304) {
       respHeaders.set('Cache-Control', cacheControl);
+      const cdnCacheControl =
+        cacheTtl >= IMMUTABLE_CACHE_TTL_SEC
+          ? 'public, max-age=2592000, immutable'
+          : cacheControl;
+      respHeaders.set('CDN-Cache-Control', cdnCacheControl);
     }
 
     const respBody =

@@ -28,7 +28,9 @@ import {
 } from '../../core/corpus/idbCache';
 
 export const CANON_CDN_BASE = HF_CORPUS_CDN_BASE.replace(/\/corpus$/, '/canon');
-const BASES = ['/hf-cdn/canon', '/canon', CANON_CDN_BASE];
+export const CANON_CHINA_MIRROR_BASE =
+  'https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main/canon';
+const BASES = ['/hf-cdn/canon', '/canon', CANON_CHINA_MIRROR_BASE, CANON_CDN_BASE];
 const CANON_CACHE_NAME = 'sarva-canon-library-v3';
 const CANON_IDB_PREFIX = 'canon:v3:';
 let didPurgeLegacyCanonCache = false;
@@ -47,7 +49,7 @@ function isStaticHfSpaceHost(): boolean {
 
 function getCanonBases(): readonly string[] {
   if (isStaticHfSpaceHost()) {
-    return [CANON_CDN_BASE, '/hf-cdn/canon', '/canon'];
+    return [CANON_CDN_BASE, CANON_CHINA_MIRROR_BASE, '/hf-cdn/canon', '/canon'];
   }
   return BASES;
 }
@@ -98,19 +100,21 @@ async function fetchFromNetworkAndStore<T>(
   cache: Cache | null,
   cacheReqPath: string,
   idbKey: string,
-  noCache: boolean
+  noCache: boolean,
+  explicitUrls?: readonly string[]
 ): Promise<T> {
   let lastErr: unknown;
-  for (const base of getCanonBases()) {
+  const candidateUrls = explicitUrls ?? getCanonBases().map((base) => `${base}/${rel}`);
+  for (const targetUrl of candidateUrls) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 15_000) : null;
     try {
-      const r = await fetch(`${base}/${rel}`, {
+      const r = await fetch(targetUrl, {
         ...(noCache ? { cache: 'no-cache' as RequestCache } : {}),
         signal: ctrl?.signal,
       });
       if (!r.ok) {
-        lastErr = new Error(`${r.status} ${base}/${rel}`);
+        lastErr = new Error(`${r.status} ${targetUrl}`);
         continue;
       }
       let respForCache: Response | null = null;
@@ -140,9 +144,13 @@ async function fetchFromNetworkAndStore<T>(
 
 async function fetchGz<T>(
   rel: string,
-  options: { staleWhileRevalidate?: boolean; networkFirst?: boolean } = {}
+  options: {
+    staleWhileRevalidate?: boolean;
+    networkFirst?: boolean;
+    explicitUrls?: readonly string[];
+  } = {}
 ): Promise<T> {
-  const { staleWhileRevalidate = false, networkFirst = false } = options;
+  const { staleWhileRevalidate = false, networkFirst = false, explicitUrls } = options;
   const cacheReqPath = `/_canon_cache_v3/${rel}`;
   const idbKey = `${CANON_IDB_PREFIX}${rel}`;
   let cache: Cache | null = null;
@@ -164,7 +172,7 @@ async function fetchGz<T>(
     const idbHit = await idbGet<T>(idbKey);
     if (idbHit !== null) {
       if (staleWhileRevalidate) {
-        void fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, true).catch(() => {});
+        void fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, true, explicitUrls).catch(() => {});
       }
       return idbHit;
     }
@@ -176,7 +184,7 @@ async function fetchGz<T>(
             const parsed = await gunzipJson<T>(hit);
             void idbSet(idbKey, parsed).catch(() => {});
             if (staleWhileRevalidate) {
-              void fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, true).catch(() => {});
+              void fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, true, explicitUrls).catch(() => {});
             }
             return parsed;
           } catch {
@@ -190,7 +198,7 @@ async function fetchGz<T>(
   }
 
   try {
-    return await fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, networkFirst);
+    return await fetchFromNetworkAndStore<T>(rel, cache, cacheReqPath, idbKey, networkFirst, explicitUrls);
   } catch (netErr) {
     if (networkFirst) {
       const idbFallback = await idbGet<T>(idbKey);
@@ -218,8 +226,21 @@ export function getLoadedCanonCatalogSnapshot(): CanonCatalogItem[] | null {
 }
 
 export function loadCanonCatalog(): Promise<CanonCatalogItem[]> {
+  // Static Cloudflare Pages asset `/corpus/canon-catalog.json.gz` costs 0 Worker invocations
+  // and avoids hitting `/hf-cdn/canon/catalog.json.gz` on every page load.
+  const catalogUrls = isStaticHfSpaceHost()
+    ? [
+        `${CANON_CDN_BASE}/catalog.json.gz`,
+        `${CANON_CHINA_MIRROR_BASE}/catalog.json.gz`,
+        '/corpus/canon-catalog.json.gz',
+      ]
+    : [
+        '/corpus/canon-catalog.json.gz',
+        ...getCanonBases().map((base) => `${base}/catalog.json.gz`),
+      ];
   catalogPromise ??= fetchGz<CanonCatalogItem[]>('catalog.json.gz', {
-    staleWhileRevalidate: true,
+    staleWhileRevalidate: false,
+    explicitUrls: catalogUrls,
   })
     .then((cat) => {
       resolvedCatalogSnapshot = cat;

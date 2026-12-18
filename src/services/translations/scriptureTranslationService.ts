@@ -1359,53 +1359,54 @@ export function detectDharaniHtmlLang(text: string, fallbackLang = 'zh-Hant'): s
 }
 
 /**
- * On-demand lazy Google Fonts stylesheet map for non-Latin translation scripts.
- * Zero first-paint network overhead for default Chinese/Latin visitors; injects
- * a deduplicated `<link rel="stylesheet">` with `display=swap` only when a user
- * activates one of the 10 complex-shaping non-Latin scripts.
+ * On-demand lazy Web Font stylesheet map for non-Latin translation scripts.
+ * Uses China-accessible `fonts.loli.net` (Google Fonts mirror) with non-blocking
+ * `media="print"` + `onload` swap so Mainland China visitors never stall on
+ * blocked `fonts.googleapis.com` TCP drops. Zero first-paint overhead for default
+ * Chinese/Latin visitors.
  */
 const SCRIPT_FONT_SPECS: Partial<
   Record<ScriptureLangCode, { key: string; href: string }>
 > = {
   ar: {
     key: 'arabic',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Naskh+Arabic:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap',
   },
   bo: {
     key: 'tibetan',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Tibetan:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Tibetan:wght@400;600;700&display=swap',
   },
   th: {
     key: 'thai',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap',
   },
   my: {
     key: 'myanmar',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap',
   },
   si: {
     key: 'sinhala',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap',
   },
   km: {
     key: 'khmer',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Khmer:wght@400;600;700&display=swap',
   },
   lo: {
     key: 'lao',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Lao:wght@400;600;700&display=swap',
   },
   hi: {
     key: 'devanagari',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap',
   },
   ne: {
     key: 'devanagari',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap',
   },
   ta: {
     key: 'tamil',
-    href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&display=swap',
+    href: 'https://fonts.loli.net/css2?family=Noto+Sans+Tamil:wght@400;600;700&display=swap',
   },
 };
 
@@ -1427,6 +1428,10 @@ export function ensureScriptFontLoaded(lang: ScriptureLangCode): boolean {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = spec.href;
+    link.media = 'print';
+    link.onload = () => {
+      link.media = 'all';
+    };
     link.setAttribute('data-sarva-script-font', spec.key);
     document.head.appendChild(link);
     loadedScriptFontKeys.add(spec.key);

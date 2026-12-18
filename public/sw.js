@@ -1,11 +1,12 @@
 /**
  * public/sw.js
  *
- * Lightweight Service Worker (v17) for Sarva-Dhāraṇī-Kośa:
- * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/ort-cdn/*`, `/api/syllable/*`, `/api/tts/cache/*`
- *   (audio entries capped at 250 to protect mobile quota).
+ * Lightweight Service Worker (v18) for Sarva-Dhāraṇī-Kośa:
+ * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/ort-static/*`, `/models-static/*`, `/ort-cdn/*`,
+ *   `/api/syllable/*`, `/api/tts/cache/*` (audio entries capped at 250 to protect mobile quota).
  * - Stale-While-Revalidate: root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
- *   `/corpus/*.gz|.json` (including `/corpus/catalog-index-v1.json.gz` and `/corpus/merits-buckets/*`).
+ *   `/corpus/*.gz|.json` (including `/corpus/catalog-index-v1.json.gz`, `/corpus/canon-catalog.json.gz`,
+ *   and `/corpus/merits-buckets/*`).
  * - Strict guardrails: bypasses non-GET, Range, cross-origin, `/sw.js`, `/robots.txt`, `/sitemap*.xml`,
  *   `/llms*.txt`, `/.well-known/*`, `/openapi.json`, `/feed.xml`, `/manifest.webmanifest`, `/seo/*`,
  *   `/api/geo/*`, `*.md`, IndexNow key, all Edge-SSR routes (`/dharani`, `/sutra`, `/topic`, `/glossary`,
@@ -15,7 +16,7 @@
  *   `sarva-dharani-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v17';
+const SW_VERSION = 'v18';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;
@@ -68,6 +69,8 @@ function isImmutablePath(pathname) {
   return (
     pathname.startsWith('/assets/') ||
     pathname.startsWith('/fonts/') ||
+    pathname.startsWith('/ort-static/') ||
+    pathname.startsWith('/models-static/') ||
     pathname.startsWith('/ort-cdn/') ||
     pathname.startsWith('/api/syllable/') ||
     pathname.startsWith('/api/tts/cache/')

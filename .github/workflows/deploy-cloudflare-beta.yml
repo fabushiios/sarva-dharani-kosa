@@ -86,7 +86,8 @@ jobs:
             tests/unit/canonical-search-recall.test.ts \
             tests/unit/smart-directory-facets.test.ts \
             tests/unit/canon-library.test.ts \
-            tests/unit/seo-geo-architecture.test.ts
+            tests/unit/seo-geo-architecture.test.ts \
+            tests/unit/cf-quota-and-china-opt.test.ts
 
       - name: Generate cloud corpus shards, merits buckets & build Beta bundle
         env:
@@ -102,6 +103,9 @@ jobs:
             npx tsx scripts/build_seo_geo_assets.ts
           fi
           npm run build
+          if [ -f "scripts/prerender_static_seo.mjs" ]; then
+            node scripts/prerender_static_seo.mjs
+          fi
 
           # Prune ONLY unreferenced build/test-only files in dist/data/ (-53.81 MiB) while strictly
           # preserving the 20 runtime-fetched /data/tier*/*.json files used by universalSourceService.ts.
@@ -155,6 +159,17 @@ jobs:
               rm -f "${f}"
             fi
           done
+
+          # Prune legacy monolithic 22.8 MiB dist/corpus/merits-index-v2.json.gz on Cloudflare Pages when 64-way
+          # merits-buckets/ shards are present (public/corpus/merits-index-v2.json.gz stays intact in git).
+          if [ -f "dist/corpus/merits-index-v2.json.gz" ] && [ -f "dist/corpus/merits-buckets/manifest.json.gz" ]; then
+            rm -f "dist/corpus/merits-index-v2.json.gz"
+            echo "✅ Pruned redundant monolithic dist/corpus/merits-index-v2.json.gz (-22.8 MiB; 64-way buckets active)."
+          fi
+
+          if [ -f "scripts/check-china-readiness.mjs" ]; then
+            node scripts/check-china-readiness.mjs
+          fi
 
           # Hard-fail if any active JS/CSS asset or required .gz/dist file exceeds Cloudflare Pages'
           # 25 MiB single-file limit (checked at 24 MiB threshold) — never silently delete bundles!

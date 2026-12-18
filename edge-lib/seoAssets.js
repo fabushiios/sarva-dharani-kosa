@@ -46,7 +46,8 @@ export const TOPIC_GROUP_META = {
   practice: { zh: '悉昙梵音与修学功德', en: 'Phonetics, Practice & Merits' },
 };
 
-const MAX_CACHE_ENTRIES = 28;
+export const SEO_ASSET_CACHE_MAX_ENTRIES = 8;
+const MAX_CACHE_ENTRIES = SEO_ASSET_CACHE_MAX_ENTRIES;
 const CACHE_BY_FETCHER = new WeakMap();
 const FALLBACK_CACHE = new Map();
 
@@ -255,6 +256,12 @@ export function buildHtmlResponse(html, { canonicalUrl, markdownUrl, status = 20
       ? 'public, max-age=3600, stale-while-revalidate=86400'
       : 'public, max-age=300, stale-while-revalidate=3600'
   );
+  headers.set(
+    'CDN-Cache-Control',
+    status === 200
+      ? 'public, max-age=604800, stale-while-revalidate=86400'
+      : 'public, max-age=300, stale-while-revalidate=3600'
+  );
   if (status === 200 && markdownUrl) {
     headers.set(
       'Link',
@@ -281,6 +288,12 @@ export function buildMarkdownResponse(markdown, { canonicalUrl, status = 200, no
     'Cache-Control',
     status === 200
       ? 'public, max-age=3600, stale-while-revalidate=86400'
+      : 'public, max-age=300, stale-while-revalidate=3600'
+  );
+  headers.set(
+    'CDN-Cache-Control',
+    status === 200
+      ? 'public, max-age=604800, stale-while-revalidate=86400'
       : 'public, max-age=300, stale-while-revalidate=3600'
   );
   if (canonicalUrl) {

@@ -476,8 +476,26 @@ class SanskritAudioEngine {
       subscribeBrowserOnnxStatus(() => {
         this.syncOnnxStatusFromEngine();
       });
-      sendHfKeepAliveBeacon();
-      this.probeBackendHealth();
+      if (!this.isTrueLocalPythonOrigin() && this.isCloudflareProxyEligibleOrigin()) {
+        // On Cloudflare Pages origins, GitHub Actions (.github/workflows/hf-keepalive.yml)
+        // keeps the HF Neural TTS Space awake server-side at 0 Worker cost.
+        // Skip passive boot-time /api/health & keepalive Worker invocations and immediately
+        // warm up the in-browser ONNX model from static /ort-static/ + /models-static/.
+        this.pythonBackendAvailable = false;
+        this.cloudflareApiProxyAvailable = true;
+        this.hfCloudApiAvailable = true;
+        this.healthProbed = true;
+        if (isNeuralEngineMode(this.state.mode)) {
+          void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+            if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
+              this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
+            }
+          });
+        }
+      } else {
+        sendHfKeepAliveBeacon();
+        this.probeBackendHealth();
+      }
     }
   }
 

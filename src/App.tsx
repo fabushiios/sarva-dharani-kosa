@@ -59,7 +59,6 @@ import {
   sanskritAudioEngine,
   type AudioEngineMode,
 } from './services/audio/sanskritAudioEngine';
-import { startBuddhistQaKeepAliveBeacon } from './services/ai/buddhistQaService';
 import {
   loadBookmarks,
   saveBookmarks,
@@ -282,7 +281,6 @@ export const App: React.FC = () => {
   }, [initialDeepLink]);
 
   useEffect(() => {
-    startBuddhistQaKeepAliveBeacon();
     const unsub = subscribeCloudCorpus((entries, status) => {
       startTransition(() => {
         setCloudCorpusEntries(entries);

@@ -28,12 +28,18 @@ export const HF_CHINA_MIRROR_BASE =
   'https://hf-mirror.com/bhrum108/sarva-dharani-kosa-tts/resolve/main';
 
 const ORT_CDN_URLS = [
-  '/ort-cdn/ort.min.js',
+  '/ort-static/ort.min.js',
   'https://registry.npmmirror.com/onnxruntime-web/1.20.1/files/dist/ort.min.js',
+  '/ort-cdn/ort.min.js',
   'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js',
   'https://unpkg.com/onnxruntime-web@1.20.1/dist/ort.min.js',
 ];
-const ORT_WASM_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const ORT_WASM_DIR = 'https://registry.npmmirror.com/onnxruntime-web/1.20.1/files/dist/';
+const STATIC_MODEL_RELATIVE_PATHS = new Set<string>([
+  'vocabs.json',
+  'onnx_mobile/sa.onnx',
+  'onnx_mobile/sa_female.onnx',
+]);
 const CACHE_BUCKET = 'sarva-dharani-onnx-v2';
 const SOURCE_SAMPLE_RATE = 24000;
 const TARGET_SAMPLE_RATE = 48000;
@@ -403,10 +409,13 @@ function buildCandidateUrls(url: string): string[] {
   if (url.startsWith(HF_MODEL_CDN_BASE)) {
     const rel = url.slice(HF_MODEL_CDN_BASE.length).replace(/^\/+/, '');
     const candidates: string[] = [];
+    if (origin && allowProxy && STATIC_MODEL_RELATIVE_PATHS.has(rel)) {
+      candidates.push(`${origin}/models-static/${rel}`);
+    }
     if (origin && allowProxy) {
       candidates.push(`${origin}/hf-cdn/${rel}`);
     }
-    candidates.push(url, `${HF_CHINA_MIRROR_BASE}/${rel}`);
+    candidates.push(`${HF_CHINA_MIRROR_BASE}/${rel}`, url);
     return candidates;
   }
   if (url.startsWith('/') && origin) {
@@ -627,6 +636,7 @@ const PAGE_ORIGIN = ${JSON.stringify(origin)};
 const ALLOW_SAME_ORIGIN_PROXY = ${allowProxy ? 'true' : 'false'};
 const HF_BASE = ${JSON.stringify(HF_MODEL_CDN_BASE)};
 const HF_MIRROR = ${JSON.stringify(HF_CHINA_MIRROR_BASE)};
+const STATIC_MODEL_PATHS = new Set(${JSON.stringify(Array.from(STATIC_MODEL_RELATIVE_PATHS))});
 const ORT_URLS = ${ortUrlsJson};
 const ORT_WASM_DIR = ${JSON.stringify(ORT_WASM_DIR)};
 const CACHE_BUCKET = ${JSON.stringify(CACHE_BUCKET)};
@@ -646,8 +656,11 @@ function getCandidates(url) {
   if (url.indexOf(HF_BASE) === 0) {
     const rel = url.slice(HF_BASE.length).replace(/^\\/+/, "");
     const list = [];
+    if (PAGE_ORIGIN && ALLOW_SAME_ORIGIN_PROXY && STATIC_MODEL_PATHS.has(rel)) {
+      list.push(PAGE_ORIGIN + "/models-static/" + rel);
+    }
     if (PAGE_ORIGIN && ALLOW_SAME_ORIGIN_PROXY) list.push(PAGE_ORIGIN + "/hf-cdn/" + rel);
-    list.push(url, HF_MIRROR + "/" + rel);
+    list.push(HF_MIRROR + "/" + rel, url);
     return list;
   }
   return [url];
@@ -1548,25 +1561,29 @@ export function isBrowserOnnxReady(voice: 'male' | 'female' = 'male'): boolean {
   return readyVoices.has(voice);
 }
 
+export function getBrowserOnnxOrtUrls(): readonly string[] {
+  return ORT_CDN_URLS;
+}
+
+export function getBrowserOnnxAssetCandidateUrls(url: string): string[] {
+  return buildCandidateUrls(url);
+}
+
 let keepAliveSent = false;
 
 export function sendHfKeepAliveBeacon(): void {
   if (keepAliveSent || typeof window === 'undefined' || typeof fetch === 'undefined') {
     return;
   }
+  const initialHost = (window.location?.hostname || '').toLowerCase();
+  const initialIsStaticHf = initialHost.endsWith('.static.hf.space');
+  const initialIsLocal = initialHost === 'localhost' || initialHost === '127.0.0.1';
+  // On Cloudflare Pages origins (e.g. sarvakosa.com / *.pages.dev), `.github/workflows/hf-keepalive.yml`
+  // keeps both Hugging Face Spaces warm every 30 min at 0 Cloudflare Worker quota cost.
+  if (initialHost && !initialIsStaticHf && !initialIsLocal) {
+    return;
+  }
   keepAliveSent = true;
-
-  const isValidHealthJson = async (resp: Response): Promise<boolean> => {
-    if (!resp.ok) return false;
-    const ct = (resp.headers.get('content-type') || '').toLowerCase();
-    if (!ct.includes('application/json')) return false;
-    try {
-      const body = (await resp.json()) as { status?: string };
-      return body?.status === 'ok' || body?.status === 'starting';
-    } catch {
-      return false;
-    }
-  };
 
   const fetchHealthWithTimeout = async (
     url: string,
@@ -1590,23 +1607,8 @@ export function sendHfKeepAliveBeacon(): void {
       return;
     }
     const ts = Date.now();
-    const host = window.location?.hostname || '';
-    const origin = window.location?.origin || '';
+    const host = (window.location?.hostname || '').toLowerCase();
     const isStaticHf = host.endsWith('.static.hf.space');
-    const isLocal = host === 'localhost' || host === '127.0.0.1';
-
-    // On Cloudflare Pages origins (e.g. sarvakosa.com), warm the HF TTS Space via same-origin
-    // /api/health so mainland China users never trigger blocked direct *.hf.space console errors.
-    if (origin && !isStaticHf && !isLocal) {
-      try {
-        const proxyResp = await fetchHealthWithTimeout(`${origin}/api/health?keepalive=${ts}`);
-        if (await isValidHealthJson(proxyResp)) {
-          return;
-        }
-      } catch {
-        // fall through to direct HF ping
-      }
-    }
 
     if (isStaticHf) {
       void fetchHealthWithTimeout(`${HF_TTS_API_BASE_URL}/api/health?keepalive=${ts}`, {
@@ -1615,7 +1617,7 @@ export function sendHfKeepAliveBeacon(): void {
     }
   };
 
-  // Immediate warmup ping on first entry so HF Neural TTS API Space is hot before user clicks Play
+  // Immediate warmup ping on Static HF Space entry so HF Neural TTS API Space is hot before user clicks Play
   const bootTimer = setTimeout(() => {
     void fireKeepAlive().catch(() => {});
   }, 120);
@@ -1623,7 +1625,7 @@ export function sendHfKeepAliveBeacon(): void {
     (bootTimer as unknown as { unref: () => void }).unref();
   }
 
-  // Periodic 20-minute keep-alive while the user keeps the study page open
+  // Periodic 20-minute keep-alive while the user keeps the study page open on HF Static Space
   const timer = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;

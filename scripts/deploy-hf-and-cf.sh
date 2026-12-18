@@ -766,6 +766,8 @@ RUNTIME_DATA_ALLOWLIST = {
 ignore_patterns = [
     "audio/cache/**",
     "data/baseline/**",
+    "ort-static/**",
+    "models-static/**",
     "corpus/shard-*.json",
     "corpus/search-index-v1.json",
     "corpus/sanskrit-lexicon-v1.json",
@@ -950,6 +952,16 @@ for f in dist/corpus/*.json; do
     rm -f "${f}"
   fi
 done
+if [ -f "scripts/prerender_static_seo.mjs" ]; then
+  node scripts/prerender_static_seo.mjs
+fi
+if [ -f "dist/corpus/merits-index-v2.json.gz" ] && [ -f "dist/corpus/merits-buckets/manifest.json.gz" ]; then
+  rm -f "dist/corpus/merits-index-v2.json.gz"
+  echo "✅ 已移除 Cloudflare Pages 冗余单体 dist/corpus/merits-index-v2.json.gz (-22.8 MiB; 64-way buckets active)."
+fi
+if [ -f "scripts/check-china-readiness.mjs" ]; then
+  node scripts/check-china-readiness.mjs
+fi
 if find dist/assets -type f -size +24M | grep -q .; then
   echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 单文件上限！"
   find dist/assets -type f -size +24M -ls
