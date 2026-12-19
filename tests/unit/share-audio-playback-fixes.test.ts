@@ -25,7 +25,9 @@ import * as browserOnnx from '../../src/services/audio/browserOnnxTtsEngine';
 import { analyzeSanskritProsody } from '../../src/core/sanskrit/prosody';
 import {
   alignClassicalTranslitToSyllables,
+  alignSiddhamAksharasToSyllables,
   alignWhitespaceTokensToSyllables,
+  buildSiddhamSyllableTokens,
 } from '../../src/core/sanskrit/translitPlaybackAlign';
 import { VerseBlock } from '../../src/components/reader/VerseBlock';
 import type { DharaniEntry, DharaniVerse, ScriptLayerConfig } from '../../src/types/kosaTypes';
@@ -754,6 +756,96 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
       expect(html).toMatch(
         /class="script-content-devanagari inline-syl-strip"[\s\S]*?active-spoken/
       );
+    });
+
+    it('aligns Siddham aksharas 1-to-1 with prosodic syllables across conjuncts, double halanta codas, vocalic ḷ, candrabindu & VerseBlock mixed provenance', () => {
+      // 1. Derived Siddham: preserves stacked conjunct ligatures while mapping 1:1 to every syllable
+      const syls = analyzeSanskritProsody(
+        "duḥkha-samudaya-nirodha-mārgā na jñānaṃ na prāptir n'āprāptiḥ bodhisattvo kḷpta kṛts tāl̐"
+      );
+      const tokens = buildSiddhamSyllableTokens(syls);
+      expect(tokens).toHaveLength(syls.length);
+      expect(tokens.every((t, idx) => t.sylIndex === syls[idx].index && t.lastSylIndex === syls[idx].index)).toBe(true);
+
+      // Verify exact aksharas for multi-syllable words & tricky conjuncts
+      const mapBySyl = (iast: string) => tokens.find((t) => t.iast === iast)?.siddham;
+      expect(mapBySyl('sa')).toBe('𑖭');
+      expect(mapBySyl('mu')).toBe('𑖦𑖲');
+      expect(mapBySyl('da')).toBe('𑖟');
+      expect(mapBySyl('ya')).toBe('𑖧');
+      expect(mapBySyl('mār')).toBe('𑖦𑖯');
+      expect(mapBySyl('gā')).toBe('𑖨𑖿𑖐𑖯');
+      expect(mapBySyl('prāp')).toBe('𑖢𑖿𑖨𑖯');
+      expect(mapBySyl('tir')).toBe('𑖢𑖿𑖝𑖰𑖨𑖿');
+      expect(mapBySyl('tvo')).toBe('𑖝𑖿𑖝𑖿𑖪𑖺');
+      expect(mapBySyl('kḷp')).toBe('𑖎𑖿𑖩𑖴');
+      expect(mapBySyl('kṛts')).toBe('𑖎𑖴𑖝𑖿𑖭𑖿');
+      expect(mapBySyl('tāl\u0310')).toBe('𑖝𑖯𑖩𑖿𑖼');
+
+      // 2. db-original Siddham with alternate-U glyph (`𑗜`): 1:1 akshara tokens preserving exact original string
+      const origRaw = '𑖡𑖦𑖾 𑖭𑖨𑖿𑖪 𑖤𑗜𑖟𑖿𑖠 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾';
+      const origSyls = analyzeSanskritProsody('namaḥ sarva buddha bodhisattvebhyaḥ');
+      const alignedOrig = alignSiddhamAksharasToSyllables(origRaw, origSyls);
+      expect(alignedOrig.map((t) => t.text).join('')).toBe(origRaw);
+      const akTokens = alignedOrig.filter((t) => t.kind === 'token');
+      expect(akTokens).toHaveLength(origSyls.length);
+      expect(akTokens.map((t) => t.text)).toEqual([
+        '𑖡', '𑖦𑖾', '𑖭', '𑖨𑖿𑖪', '𑖤𑗜', '𑖟𑖿𑖠', '𑖤𑖺', '𑖠𑖰', '𑖭', '𑖝𑖿𑖝𑖿𑖪𑖸', '𑖥𑖿𑖧𑖾',
+      ]);
+
+      // 3. VerseBlock highlights ONLY a single Siddham akshara (and keeps per-akshara mixed provenance intact)
+      const mixedVerse: DharaniVerse = {
+        id: 'test-mixed-sid-ak',
+        index: 1,
+        iast: 'mahā raśmi sandite',
+        classicalTranslitZh: '摩訶囉濕弭散地帝',
+        modernPhoneticZh: '',
+        meaningZh: '',
+        meaningEn: '',
+        words: [],
+        originalIastTokens: ['ndi'],
+        fieldSources: {
+          iast: 'derived-reference',
+          siddham: 'mixed',
+          devanagari: 'derived-reference',
+          classicalTranslitZh: 'db-original',
+          modernPhoneticZh: 'derived-reference',
+        },
+      };
+      const mixedSyls = analyzeSanskritProsody(mixedVerse.iast);
+      const diSyl = mixedSyls.find((s) => s.iast === 'di')!;
+      const mixedHtml = renderToStaticMarkup(
+        React.createElement(VerseBlock, {
+          verse: mixedVerse,
+          config: {
+            showFullCombinedSummary: false,
+            showSiddham: true,
+            showDevanagari: false,
+            showIast: true,
+            showModernPhoneticZh: false,
+            showPhoneticIastBracket: false,
+            showClassicalZh: false,
+            showIpa: false,
+            showProsodyMeter: false,
+            showMeaningZh: false,
+            showMeaningEn: false,
+            showWordGloss: false,
+            hideDerivedReference: false,
+          },
+          isVersePlaying: true,
+          isLoadingAudio: false,
+          activeSyllableIndex: diSyl.index,
+          verseProgress: 0.7,
+          autoScroll: false,
+          onPlayVerse: () => {},
+          onPlaySyllable: () => {},
+        })
+      );
+      // Only `𑖡𑖿𑖟𑖰` (`ndi`) is highlighted & tagged `prov-token-orig`, while `𑖭` (`sa`) stays `prov-token-ref`!
+      expect(mixedHtml).toContain('class="inline-syl-token prov-token-ref past-spoken">𑖭</span>');
+      expect(mixedHtml).toContain('class="inline-syl-token prov-token-orig active-spoken">𑖡𑖿𑖟𑖰</span>');
+      expect(mixedHtml).toContain('class="inline-syl-token prov-token-ref ">𑖝𑖸</span>');
+      expect(mixedHtml).toContain('class="inline-siddham-word"');
     });
   });
 });

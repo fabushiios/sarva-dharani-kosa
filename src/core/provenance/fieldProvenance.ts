@@ -1150,6 +1150,7 @@ export function resolveVersePlaybackTokenOrigins(
 ): {
   subwordOrigins: Array<'db-original' | 'derived-reference'>;
   syllableOrigins: Array<'db-original' | 'derived-reference'>;
+  siddhamAksharaOrigins: Array<'db-original' | 'derived-reference'>;
   subwordSiddhamSegments: ProvenanceTextSegment[][];
   subwordDevanagariSegments: ProvenanceTextSegment[][];
 } {
@@ -1160,9 +1161,11 @@ export function resolveVersePlaybackTokenOrigins(
   );
 
   if (aksharaIndices.length === 0 || !aksharaFlags.some(Boolean)) {
+    const derivedSyls = syllablesIast.map(() => 'derived-reference' as const);
     return {
       subwordOrigins: subwordsIast.map(() => 'derived-reference'),
-      syllableOrigins: syllablesIast.map(() => 'derived-reference'),
+      syllableOrigins: derivedSyls,
+      siddhamAksharaOrigins: derivedSyls,
       subwordSiddhamSegments: subwordsIast.map((sw) => [
         { text: iastToSiddham(sw), origin: 'derived-reference' },
       ]),
@@ -1203,6 +1206,7 @@ export function resolveVersePlaybackTokenOrigins(
   let swPos = 0;
   const subwordSiddhamSegments: ProvenanceTextSegment[][] = [];
   const subwordDevanagariSegments: ProvenanceTextSegment[][] = [];
+  const flatAksharaOrigins: Array<'db-original' | 'derived-reference'> = [];
 
   for (const sw of subwordsIast) {
     const swPieces = splitIastIntoAksharaPieces(sw);
@@ -1216,7 +1220,9 @@ export function resolveVersePlaybackTokenOrigins(
       for (let i = start; i < end; i++) {
         if (charFlags[i]) origCount++;
       }
-      swAkFlags.push(end > start && origCount * 2 >= end - start);
+      const isOrig = end > start && origCount * 2 >= end - start;
+      swAkFlags.push(isOrig);
+      flatAksharaOrigins.push(isOrig ? 'db-original' : 'derived-reference');
     }
 
     const sidText = iastToSiddham(sw);
@@ -1242,9 +1248,18 @@ export function resolveVersePlaybackTokenOrigins(
     }
   }
 
+  const syllableOrigins = mapChunks(syllablesIast);
+  const siddhamAksharaOrigins =
+    flatAksharaOrigins.length === syllablesIast.length
+      ? flatAksharaOrigins
+      : aksharaFlags.length === syllablesIast.length
+        ? aksharaFlags.map((f) => (f ? 'db-original' : 'derived-reference'))
+        : syllableOrigins;
+
   return {
     subwordOrigins: mapChunks(subwordsIast),
-    syllableOrigins: mapChunks(syllablesIast),
+    syllableOrigins,
+    siddhamAksharaOrigins,
     subwordSiddhamSegments,
     subwordDevanagariSegments,
   };

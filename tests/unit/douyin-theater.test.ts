@@ -207,11 +207,91 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(liveHtml).toContain('is-live-karaoke');
+    expect(liveHtml).toContain('theater-karaoke-flow is-siddham-flow');
     expect(liveHtml).toContain('theater-k-tok is-siddham is-spoken');
     expect(liveHtml).toContain('theater-k-tok is-phonetic is-spoken');
     expect(liveHtml).toContain('theater-k-tok is-iast is-spoken');
     expect(liveHtml).toContain('theater-syl-callout');
     expect(liveHtml).toContain(callout.meterLabelZh);
+  });
+
+  it('highlights Siddham characters 1-to-1 per akshara (never grouping whole multi-syllable words) on Heart Sutra & db-original verses', () => {
+    const heart = FIRST_SCREEN_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-prajnaparamita-hrdaya'
+    )!;
+    expect(heart).toBeDefined();
+    const verse8 = heart.verses[7] || heart.verses.find((v) => v.iast.includes('samudaya'))!;
+    expect(verse8).toBeDefined();
+    const display8 = resolveTheaterVerseDisplay(verse8, false);
+    const syls8 = analyzeSanskritProsody(verse8.iast);
+    const muSyl = syls8.find((s) => s.iast === 'mu')!;
+    expect(muSyl).toBeDefined();
+
+    const heartHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: verse8,
+        display: display8,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: false,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        overrideActiveSylIndex: muSyl.index,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+
+    // Exactly ONE Siddham akshara (`𑖦𑖲` for `mu`) is highlighted — NOT the entire 4-character word `𑖭𑖦𑖲𑖟𑖧`!
+    const siddhamBlockMatch = heartHtml.match(
+      /class="siddham-glyph theater-focal-siddham">([\s\S]*?)<\/div>/
+    );
+    expect(siddhamBlockMatch).not.toBeNull();
+    const siddhamBlock = siddhamBlockMatch![1];
+    expect(siddhamBlock.match(/theater-k-tok is-siddham is-spoken/g)).toHaveLength(1);
+    expect(siddhamBlock).toContain('theater-syl-callout');
+    expect(siddhamBlock).toMatch(
+      /class="theater-k-tok is-siddham is-spoken"[^>]*><span class="theater-syl-callout"[\s\S]*?<\/span><\/span>𑖦𑖲<\/span>/
+    );
+    expect(siddhamBlock).not.toContain('𑖭𑖦𑖲𑖟𑖧');
+    // Conjunct ligatures (`𑖨𑖿𑖐𑖯` for `mār-gā`, `𑖝𑖿𑖝𑖿𑖪𑖺` for `sat-tvo`, `𑖢𑖿𑖝𑖰𑖨𑖿` for `prāp-tir`) stay intact inside their individual tokens
+    expect(siddhamBlock).toContain('>𑖨𑖿𑖐𑖯<');
+    expect(siddhamBlock).toContain('>𑖝𑖿𑖝𑖿𑖪𑖺<');
+    expect(siddhamBlock).toContain('>𑖢𑖿𑖝𑖰𑖨𑖿<');
+    expect(siddhamBlock).toContain('class="theater-k-siddham-word"');
+
+    // db-original Siddham (preserving authentic `#SD-*` alternate-U `𑗜`) also highlights one akshara at a time!
+    const dbOrigVerse = FIRST_SCREEN_CORPUS[0].verses[0];
+    expect(dbOrigVerse.siddhamOriginal).toBeTruthy();
+    const dbOrigDisplay = resolveTheaterVerseDisplay(dbOrigVerse, false);
+    const dbOrigSyls = analyzeSanskritProsody(dbOrigVerse.iast);
+    const dhiSyl = dbOrigSyls.find((s) => s.iast === 'dhi')!;
+    expect(dhiSyl).toBeDefined();
+
+    const dbOrigHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: dbOrigVerse,
+        display: dbOrigDisplay,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        overrideActiveSylIndex: dhiSyl.index,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    // Preserves authentic alternate-U glyph `𑖤𑗜` while highlighting ONLY `𑖠𑖰` (`dhi`), not the 5-akshara word `𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾`
+    expect(dbOrigHtml).toContain('>𑖤𑗜<');
+    expect(dbOrigHtml).toMatch(/class="theater-k-tok is-siddham is-spoken"[^>]*>[\s\S]*?𑖠𑖰<\/span>/);
+    expect(dbOrigHtml).not.toContain('𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾');
   });
 
   it('ranks dedicated linked merits cleanly and renders structured Douyin merits showcase + stage overlay', () => {

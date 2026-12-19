@@ -10,7 +10,11 @@ import {
 } from '../../core/sanskrit/phoneticMapper';
 import {
   alignClassicalTranslitToSyllables,
+  alignSiddhamAksharasToSyllables,
   alignWhitespaceTokensToSyllables,
+  buildSiddhamSyllableTokens,
+  groupAlignedSiddhamTokensByWord,
+  groupSiddhamSyllableTokensBySubword,
 } from '../../core/sanskrit/translitPlaybackAlign';
 import {
   isCbetaSiddhamRomanizedIast,
@@ -241,6 +245,26 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     [showStrictChineseOnly, isVersePlaying, canUseInlineModernSyllables, effective, syllables]
   );
 
+  const siddhamSyllableTokens = useMemo(
+    () =>
+      !showStrictChineseOnly &&
+      isVersePlaying &&
+      effective &&
+      (effective.siddhamOrigin === 'derived-reference' || effective.siddhamOrigin === 'mixed') &&
+      enrichedSyllables.length > 0
+        ? buildSiddhamSyllableTokens(
+            enrichedSyllables,
+            effective.siddhamOrigin === 'mixed' ? verse.siddhamOriginal : undefined
+          )
+        : [],
+    [showStrictChineseOnly, isVersePlaying, effective, enrichedSyllables, verse.siddhamOriginal]
+  );
+
+  const siddhamWordGroups = useMemo(
+    () => groupSiddhamSyllableTokensBySubword(siddhamSyllableTokens),
+    [siddhamSyllableTokens]
+  );
+
   const alignedOriginalSiddhamTokens = useMemo(
     () =>
       !showStrictChineseOnly &&
@@ -249,9 +273,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       effective.siddhamOrigin === 'db-original' &&
       effective.siddhamText.trim().length > 0 &&
       syllables.length > 0
-        ? alignWhitespaceTokensToSyllables(effective.siddhamText, syllables)
+        ? alignSiddhamAksharasToSyllables(effective.siddhamText, syllables)
         : [],
     [showStrictChineseOnly, isVersePlaying, effective, syllables]
+  );
+
+  const groupedOriginalSiddhamChunks = useMemo(
+    () => groupAlignedSiddhamTokensByWord(alignedOriginalSiddhamTokens),
+    [alignedOriginalSiddhamTokens]
   );
 
   const alignedOriginalDevanagariTokens = useMemo(
@@ -682,93 +711,98 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <ProvenanceBadge state={effective.siddhamOrigin} field="siddham" compact />
           </span>
           {isVersePlaying &&
-          enrichedSubwords.length > 0 &&
+          siddhamWordGroups.length > 0 &&
           (effective.siddhamOrigin === 'derived-reference' || effective.siddhamOrigin === 'mixed') ? (
             <div className="script-content-siddham inline-syl-strip">
-              {enrichedSubwords.map((sw, swIdx) => {
-                const isSpoken =
-                  effectiveActiveSylIndex !== null &&
-                  effectiveActiveSylIndex >= sw.firstSylIndex &&
-                  effectiveActiveSylIndex <= sw.lastSylIndex;
-                const isPast =
-                  effectiveActiveSylIndex !== null && sw.lastSylIndex < effectiveActiveSylIndex;
-                const isLastSw = swIdx === enrichedSubwords.length - 1;
-                const swSidSegs =
-                  effective.siddhamOrigin === 'mixed'
-                    ? playbackTokenOrigins?.subwordSiddhamSegments?.[swIdx]
-                    : undefined;
-                const isMultiSegSid = Boolean(swSidSegs && swSidSegs.length > 1);
-                const mixedTokClass =
-                  effective.siddhamOrigin === 'mixed' && !isMultiSegSid && playbackTokenOrigins
-                    ? (swSidSegs?.[0]?.origin ?? playbackTokenOrigins.subwordOrigins[swIdx]) === 'db-original'
-                      ? 'prov-token-orig'
-                      : 'prov-token-ref'
-                    : '';
+              {siddhamWordGroups.map((group, gIdx) => {
+                const isLastGroup = gIdx === siddhamWordGroups.length - 1;
                 return (
-                  <React.Fragment key={`${verse.id}-sid-sw-${sw.key}`}>
-                    {sw.dandaBefore && (
+                  <React.Fragment key={`${verse.id}-sid-w-${group.key}`}>
+                    {group.dandaBefore && (
                       <span style={{ opacity: 0.65, padding: '0 0.18rem' }}>
-                        {sw.dandaBefore === '||' ? '\u{115C3}' : '\u{115C2}'}
+                        {group.dandaBefore === '||' ? '\u{115C3}' : '\u{115C2}'}
                       </span>
                     )}
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
-                      onClick={() => onPlaySyllable(sw.iast)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onPlaySyllable(sw.iast);
-                        }
-                      }}
-                    >
-                      {isMultiSegSid && swSidSegs
-                        ? renderMixedSegments(swSidSegs, `${verse.id}-sid-sw-${sw.key}`)
-                        : sw.siddham}
+                    <span className="inline-siddham-word">
+                      {group.items.map(({ tok, flatIdx }) => {
+                        const isSpoken =
+                          effectiveActiveSylIndex !== null &&
+                          effectiveActiveSylIndex >= tok.sylIndex &&
+                          effectiveActiveSylIndex <= tok.lastSylIndex;
+                        const isPast =
+                          effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                        const mixedTokClass =
+                          effective.siddhamOrigin === 'mixed' && playbackTokenOrigins
+                            ? (playbackTokenOrigins.siddhamAksharaOrigins[tok.arrayIdx] ??
+                                playbackTokenOrigins.syllableOrigins[tok.arrayIdx]) === 'db-original'
+                              ? 'prov-token-orig'
+                              : 'prov-token-ref'
+                            : '';
+                        return (
+                          <span
+                            key={`${verse.id}-sid-ak-${tok.sylIndex}-${flatIdx}`}
+                            role="button"
+                            tabIndex={0}
+                            className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                            onClick={() => onPlaySyllable(tok.iast)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onPlaySyllable(tok.iast);
+                              }
+                            }}
+                          >
+                            {tok.siddham}
+                          </span>
+                        );
+                      })}
                     </span>
-                    {sw.dandaAfter && !isLastSw && (
+                    {group.dandaAfter && !isLastGroup && (
                       <span style={{ opacity: 0.65, padding: '0 0.18rem' }}>
-                        {sw.dandaAfter === '||' ? '\u{115C3}' : '\u{115C2}'}
+                        {group.dandaAfter === '||' ? '\u{115C3}' : '\u{115C2}'}
                       </span>
                     )}
                   </React.Fragment>
                 );
               })}
             </div>
-          ) : isVersePlaying && alignedOriginalSiddhamTokens.length > 0 ? (
+          ) : isVersePlaying && groupedOriginalSiddhamChunks.length > 0 ? (
             <div className="script-content-siddham inline-syl-strip">
-              {alignedOriginalSiddhamTokens.map((tok, tIdx) => {
-                if (tok.kind === 'separator') {
-                  const visibleSep = tok.text.trim();
-                  if (!visibleSep) return null;
+              {groupedOriginalSiddhamChunks.map((chunk) => {
+                if (chunk.kind === 'separator') {
                   return (
-                    <span key={`${verse.id}-sid-orig-sep-${tIdx}`} style={{ opacity: 0.65, padding: '0 0.14rem' }}>
-                      {visibleSep}
+                    <span key={`${verse.id}-sid-orig-${chunk.key}`} style={{ opacity: 0.65, padding: '0 0.14rem' }}>
+                      {chunk.text}
                     </span>
                   );
                 }
-                const isSpoken =
-                  effectiveActiveSylIndex !== null &&
-                  effectiveActiveSylIndex >= tok.firstSylIndex &&
-                  effectiveActiveSylIndex <= tok.lastSylIndex;
-                const isPast =
-                  effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
                 return (
-                  <span
-                    key={`${verse.id}-sid-orig-tok-${tIdx}`}
-                    role="button"
-                    tabIndex={0}
-                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
-                    onClick={() => onPlaySyllable(tok.iastToSpeak)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onPlaySyllable(tok.iastToSpeak);
-                      }
-                    }}
-                  >
-                    {tok.text}
+                  <span key={`${verse.id}-sid-orig-${chunk.key}`} className="inline-siddham-word">
+                    {chunk.items.map(({ tok, flatIdx }) => {
+                      const isSpoken =
+                        effectiveActiveSylIndex !== null &&
+                        effectiveActiveSylIndex >= tok.firstSylIndex &&
+                        effectiveActiveSylIndex <= tok.lastSylIndex;
+                      const isPast =
+                        effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                      return (
+                        <span
+                          key={`${verse.id}-sid-orig-tok-${flatIdx}`}
+                          role="button"
+                          tabIndex={0}
+                          className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                          onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onPlaySyllable(tok.iastToSpeak);
+                            }
+                          }}
+                        >
+                          {tok.text}
+                        </span>
+                      );
+                    })}
                   </span>
                 );
               })}

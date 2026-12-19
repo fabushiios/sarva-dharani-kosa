@@ -1960,6 +1960,18 @@
   gap: 0.12em 0.04em;
 }
 
+.theater-karaoke-flow.is-siddham-flow {
+  gap: 0.14em 0.38em;
+}
+
+.theater-k-siddham-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  max-width: 100%;
+  gap: 0.14em 0.02em;
+}
+
 .theater-k-wordgap {
   display: inline-block;
   width: 0.38em;
@@ -1989,7 +2001,7 @@
 }
 
 .theater-k-tok.is-siddham {
-  padding: 0.02em 0.12em 0.05em;
+  padding: 0.02em 0.06em 0.05em;
   line-height: 1.22;
 }
 

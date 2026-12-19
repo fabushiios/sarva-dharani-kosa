@@ -8,6 +8,7 @@
  */
 
 import type { SyllableAnalysis } from './prosody';
+import { iastToSiddham } from './transliterator';
 
 export interface AlignedTranslitToken {
   kind: 'token' | 'separator';
@@ -15,6 +16,29 @@ export interface AlignedTranslitToken {
   firstSylIndex: number;
   lastSylIndex: number;
   iastToSpeak: string;
+}
+
+export interface AlignedSiddhamSyllableToken {
+  /** Orthographic Siddhaṃ akṣara preserving stacked conjuncts (e.g. `𑖨𑖿𑖐𑖯`, `𑖝𑖿𑖝𑖿𑖪𑖺`) */
+  siddham: string;
+  /** First 1-based syllable index covered by this akṣara */
+  sylIndex: number;
+  /** Last 1-based syllable index covered (equals `sylIndex` on exact 1:1 alignment) */
+  lastSylIndex: number;
+  /** Syllable IAST used for single-syllable audition & tooltip */
+  iast: string;
+  /** Word index from `SyllableAnalysis` */
+  wordIndex: number;
+  /** Subword index from `SyllableAnalysis` (advances on spaces and compound hyphens) */
+  subwordIndex: number;
+  /** True when a visual word/compound gap should render immediately before this akṣara */
+  needsWordGap: boolean;
+  /** Optional daṇḍa before this akṣara */
+  dandaBefore?: '|' | '||';
+  /** Optional daṇḍa after this akṣara */
+  dandaAfter?: '|' | '||';
+  /** Index of the primary syllable in the input `syllables` array */
+  arrayIdx: number;
 }
 
 const SEPARATORS_RE = /^[\s,.;:!?()[\]{}—–\-|｜।॥\u{115C1}-\u{115D7}，。、；：！？「」『』《》〈〉【】·•]+$/u;
@@ -559,3 +583,343 @@ export function alignWhitespaceTokensToSyllables(
     };
   });
 }
+
+/**
+ * Matches a single orthographic Siddhaṃ akṣara (`U+11580..U+115FF`):
+ * - Independent vowel (`U+11580..U+1158D`, `U+115D8..U+115DB`) or consonant conjunct stack
+ *   (`C + Nukta? + (Virāma + C + Nukta?)*`, including post-consonantal vocalic `ḷ`/`ḹ` = `𑖿𑖩𑖴`/`𑖿𑖩𑖵`)
+ * - Optional vowel mātrās (`U+115AF..U+115B5`, `U+115B8..U+115BB`, `U+115DC..U+115DD`) and
+ *   combining modifiers (Candrabindu `U+115BC`, Anusvāra `U+115BD`, Visarga `U+115BE`)
+ * - Optional word-final halanta coda cluster(s) (e.g. `𑖝𑖯𑖦𑖿`, `𑖢𑖿𑖝𑖰𑖨𑖿`, `𑖎𑖴𑖝𑖿𑖭𑖿`, `𑖝𑖯𑖩𑖿𑖼`)
+ *   so every Siddhaṃ character unit maps 1:1 to a Sanskrit prosodic syllable without breaking ligatures.
+ */
+export const SIDDHAM_AKSHARA_RE =
+  /[\u{11580}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?)*(?:\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]))?[\u{115AF}-\u{115BE}\u{115C0}\u{115DC}-\u{115DD}]*(?:[\u{1158E}-\u{115AE}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}]\u{115C0}?)*\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}])[\u{115BC}-\u{115BE}]*)*/gu;
+
+/**
+ * Builds 1-to-1 orthographic Siddhaṃ akṣara tokens aligned to Sanskrit prosodic syllables.
+ * Each subword is transliterated intact via `iastToSiddham` first so stacked conjunct ligatures
+ * (`𑖨𑖿𑖐𑖯` for `mār-gā`, `𑖝𑖿𑖝𑖿𑖪𑖺` for `sat-tvo`, `𑖢𑖿𑖝𑖰𑖨𑖿` for `prāp-tir`) stay 100% intact,
+ * then sliced on exact Siddhaṃ akṣara boundaries so every character highlights individually
+ * in sync with live syllable playback instead of highlighting an entire multi-syllable word at once.
+ */
+export function buildSiddhamSyllableTokens(
+  syllables: SyllableAnalysis[],
+  verbatimSiddham?: string
+): AlignedSiddhamSyllableToken[] {
+  if (syllables.length === 0) return [];
+
+  const subwordGroups: Array<{ key: number; startArrayIdx: number; items: SyllableAnalysis[] }> = [];
+  for (let i = 0; i < syllables.length; i++) {
+    const syl = syllables[i];
+    const swKey = syl.subwordIndex ?? syl.wordIndex ?? syl.index;
+    const last = subwordGroups[subwordGroups.length - 1];
+    if (last && last.key === swKey) {
+      last.items.push(syl);
+    } else {
+      subwordGroups.push({ key: swKey, startArrayIdx: i, items: [syl] });
+    }
+  }
+
+  const out: AlignedSiddhamSyllableToken[] = [];
+
+  for (let gIdx = 0; gIdx < subwordGroups.length; gIdx++) {
+    const { key: swKey, startArrayIdx, items } = subwordGroups[gIdx];
+    const swIast = items.map((s) => s.iast).join('');
+    const swSiddham = iastToSiddham(swIast);
+    const aksharas = swSiddham
+      ? Array.from(swSiddham.matchAll(SIDDHAM_AKSHARA_RE), (m) => m[0])
+      : [];
+
+    if (aksharas.length === items.length && aksharas.join('') === swSiddham) {
+      for (let j = 0; j < items.length; j++) {
+        const syl = items[j];
+        out.push({
+          siddham: aksharas[j],
+          sylIndex: syl.index,
+          lastSylIndex: syl.index,
+          iast: syl.iast,
+          wordIndex: syl.wordIndex ?? syl.index,
+          subwordIndex: swKey,
+          needsWordGap: gIdx > 0 && j === 0,
+          dandaBefore: syl.dandaBefore,
+          dandaAfter: syl.dandaAfter,
+          arrayIdx: startArrayIdx + j,
+        });
+      }
+      continue;
+    }
+
+    if (aksharas.length > 0) {
+      if (aksharas.length >= items.length) {
+        for (let k = 0; k < aksharas.length; k++) {
+          const sPos = Math.min(items.length - 1, Math.floor((k * items.length) / aksharas.length));
+          const syl = items[sPos];
+          out.push({
+            siddham: aksharas[k],
+            sylIndex: syl.index,
+            lastSylIndex: syl.index,
+            iast: syl.iast,
+            wordIndex: syl.wordIndex ?? syl.index,
+            subwordIndex: swKey,
+            needsWordGap: gIdx > 0 && k === 0,
+            dandaBefore: k === 0 ? items[0].dandaBefore : undefined,
+            dandaAfter: k === aksharas.length - 1 ? items[items.length - 1].dandaAfter : undefined,
+            arrayIdx: startArrayIdx + sPos,
+          });
+        }
+      } else {
+        const buckets: Array<{ first: number; last: number; firstPos: number; iastParts: string[] }> =
+          Array.from({ length: aksharas.length }, () => ({
+            first: Number.POSITIVE_INFINITY,
+            last: -1,
+            firstPos: -1,
+            iastParts: [],
+          }));
+        for (let j = 0; j < items.length; j++) {
+          const akPos = Math.min(
+            aksharas.length - 1,
+            Math.floor((j * aksharas.length) / items.length)
+          );
+          const b = buckets[akPos];
+          if (items[j].index < b.first) {
+            b.first = items[j].index;
+            b.firstPos = j;
+          }
+          if (items[j].index > b.last) b.last = items[j].index;
+          b.iastParts.push(items[j].iast);
+        }
+        for (let k = 0; k < aksharas.length; k++) {
+          const b = buckets[k];
+          const primaryPos = b.firstPos >= 0 ? b.firstPos : 0;
+          const primary = items[primaryPos];
+          out.push({
+            siddham: aksharas[k],
+            sylIndex: Number.isFinite(b.first) ? b.first : items[0].index,
+            lastSylIndex: b.last >= 0 ? b.last : items[items.length - 1].index,
+            iast: b.iastParts.join('') || primary.iast,
+            wordIndex: primary.wordIndex ?? primary.index,
+            subwordIndex: swKey,
+            needsWordGap: gIdx > 0 && k === 0,
+            dandaBefore: k === 0 ? items[0].dandaBefore : undefined,
+            dandaAfter: k === aksharas.length - 1 ? items[items.length - 1].dandaAfter : undefined,
+            arrayIdx: startArrayIdx + primaryPos,
+          });
+        }
+      }
+      continue;
+    }
+
+    // Defensive fallback if `iastToSiddham` yielded no Siddhaṃ akṣaras
+    for (let j = 0; j < items.length; j++) {
+      const syl = items[j];
+      out.push({
+        siddham: syl.siddham || iastToSiddham(syl.iast),
+        sylIndex: syl.index,
+        lastSylIndex: syl.index,
+        iast: syl.iast,
+        wordIndex: syl.wordIndex ?? syl.index,
+        subwordIndex: swKey,
+        needsWordGap: gIdx > 0 && j === 0,
+        dandaBefore: syl.dandaBefore,
+        dandaAfter: syl.dandaAfter,
+        arrayIdx: startArrayIdx + j,
+      });
+    }
+  }
+
+  // When a mixed/original verse provides verbatim Siddhaṃ (e.g. CBETA `#SD-*` with alternate-U `𑗜`),
+  // overlay exact witness akṣaras 1:1 when the akṣara count matches so zero authentic glyphs are altered.
+  const trimmedVerbatim = (verbatimSiddham || '').trim();
+  if (trimmedVerbatim) {
+    const origAks = Array.from(trimmedVerbatim.matchAll(SIDDHAM_AKSHARA_RE), (m) => m[0]);
+    if (origAks.length === out.length) {
+      for (let i = 0; i < out.length; i++) {
+        out[i].siddham = origAks[i];
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Aligns a verbatim `db-original` Siddhaṃ Unicode string (preserving authentic alternate vowels/mātrās
+ * like `𑗜`/`𑗘` and original spacing/daṇḍas) onto Sanskrit prosodic syllables akṣara-by-akṣara,
+ * so original Siddhaṃ witnesses also highlight one character at a time during recitation.
+ */
+export function alignSiddhamAksharasToSyllables(
+  rawSiddham: string,
+  syllables: SyllableAnalysis[]
+): AlignedTranslitToken[] {
+  const trimmed = (rawSiddham || '').trim();
+  if (!trimmed || syllables.length === 0) return [];
+
+  const parts: Array<{ kind: 'akshara' | 'separator'; text: string }> = [];
+  const aksharaPartIndices: number[] = [];
+  let cursor = 0;
+
+  for (const m of trimmed.matchAll(SIDDHAM_AKSHARA_RE)) {
+    const start = m.index ?? 0;
+    if (start > cursor) {
+      parts.push({ kind: 'separator', text: trimmed.slice(cursor, start) });
+    }
+    if (m[0].length > 0) {
+      aksharaPartIndices.push(parts.length);
+      parts.push({ kind: 'akshara', text: m[0] });
+    }
+    cursor = start + m[0].length;
+  }
+  if (cursor < trimmed.length) {
+    parts.push({ kind: 'separator', text: trimmed.slice(cursor) });
+  }
+
+  const A = aksharaPartIndices.length;
+  if (A === 0) {
+    return alignWhitespaceTokensToSyllables(trimmed, syllables);
+  }
+
+  const S = syllables.length;
+  const partMapping = new Map<number, { first: number; last: number; iast: string }>();
+
+  if (A === S) {
+    for (let k = 0; k < A; k++) {
+      partMapping.set(aksharaPartIndices[k], {
+        first: syllables[k].index,
+        last: syllables[k].index,
+        iast: syllables[k].iast,
+      });
+    }
+  } else if (A > S) {
+    for (let k = 0; k < A; k++) {
+      const sIdx = Math.min(S - 1, Math.floor((k * S) / A));
+      partMapping.set(aksharaPartIndices[k], {
+        first: syllables[sIdx].index,
+        last: syllables[sIdx].index,
+        iast: syllables[sIdx].iast,
+      });
+    }
+  } else {
+    const buckets: Array<{ first: number; last: number; iastParts: string[] }> = Array.from(
+      { length: A },
+      () => ({ first: Number.POSITIVE_INFINITY, last: -1, iastParts: [] })
+    );
+    for (let sIdx = 0; sIdx < S; sIdx++) {
+      const aPos = Math.min(A - 1, Math.floor((sIdx * A) / S));
+      const syl = syllables[sIdx];
+      const b = buckets[aPos];
+      if (syl.index < b.first) b.first = syl.index;
+      if (syl.index > b.last) b.last = syl.index;
+      b.iastParts.push(syl.iast);
+    }
+    for (let k = 0; k < A; k++) {
+      const b = buckets[k];
+      partMapping.set(aksharaPartIndices[k], {
+        first: Number.isFinite(b.first) ? b.first : syllables[0].index,
+        last: b.last >= 0 ? b.last : syllables[S - 1].index,
+        iast: b.iastParts.join('') || syllables[0].iast,
+      });
+    }
+  }
+
+  return parts.map((p, idx) => {
+    const mapped = partMapping.get(idx);
+    if (!mapped) {
+      return {
+        kind: 'separator',
+        text: p.text,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        iastToSpeak: '',
+      };
+    }
+    return {
+      kind: 'token',
+      text: p.text,
+      firstSylIndex: mapped.first,
+      lastSylIndex: mapped.last,
+      iastToSpeak: mapped.iast,
+    };
+  });
+}
+
+export interface SiddhamSyllableWordGroup {
+  key: string;
+  dandaBefore?: '|' | '||';
+  dandaAfter?: '|' | '||';
+  items: Array<{ tok: AlignedSiddhamSyllableToken; flatIdx: number }>;
+}
+
+/**
+ * Groups 1-to-1 Siddhaṃ akṣara tokens by orthographic subword so multi-syllable words
+ * (like `prāptir` or `samudaya`) stay visually intact on a single line without mid-word wrapping,
+ * while every individual akṣara inside still highlights one-by-one.
+ */
+export function groupSiddhamSyllableTokensBySubword(
+  tokens: AlignedSiddhamSyllableToken[]
+): SiddhamSyllableWordGroup[] {
+  const groups: SiddhamSyllableWordGroup[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const last = groups[groups.length - 1];
+    const prevTok = last ? last.items[last.items.length - 1].tok : null;
+    const canJoinPrev =
+      Boolean(last && prevTok) &&
+      !tok.needsWordGap &&
+      !tok.dandaBefore &&
+      !prevTok!.dandaAfter &&
+      prevTok!.subwordIndex === tok.subwordIndex;
+
+    if (canJoinPrev && last) {
+      last.items.push({ tok, flatIdx: i });
+      if (tok.dandaAfter) last.dandaAfter = tok.dandaAfter;
+    } else {
+      groups.push({
+        key: `${tok.subwordIndex}-${i}`,
+        dandaBefore: tok.dandaBefore,
+        dandaAfter: tok.dandaAfter,
+        items: [{ tok, flatIdx: i }],
+      });
+    }
+  }
+  return groups;
+}
+
+export type GroupedOriginalSiddhamChunk =
+  | { kind: 'word'; key: string; items: Array<{ tok: AlignedTranslitToken; flatIdx: number }> }
+  | { kind: 'separator'; key: string; text: string };
+
+/**
+ * Groups `alignSiddhamAksharasToSyllables` output into intact word chunks separated by
+ * whitespace (handled via flex container gap) or visible Siddhaṃ daṇḍa/punctuation tokens.
+ */
+export function groupAlignedSiddhamTokensByWord(
+  tokens: AlignedTranslitToken[]
+): GroupedOriginalSiddhamChunk[] {
+  const chunks: GroupedOriginalSiddhamChunk[] = [];
+  let currentWord: Array<{ tok: AlignedTranslitToken; flatIdx: number }> = [];
+
+  const flushWord = (endIdx: number) => {
+    if (currentWord.length > 0) {
+      chunks.push({ kind: 'word', key: `w-${currentWord[0].flatIdx}-${endIdx}`, items: currentWord });
+      currentWord = [];
+    }
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.kind === 'separator') {
+      flushWord(i);
+      const visible = tok.text.trim();
+      if (visible) {
+        chunks.push({ kind: 'separator', key: `sep-${i}`, text: visible });
+      }
+    } else {
+      currentWord.push({ tok, flatIdx: i });
+    }
+  }
+  flushWord(tokens.length);
+  return chunks;
+}
+
+

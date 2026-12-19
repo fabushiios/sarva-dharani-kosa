@@ -29,6 +29,11 @@ import {
   formatModernPhoneticWithIastOption,
   generateVerseChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapper';
+import {
+  buildSiddhamSyllableTokens,
+  groupSiddhamSyllableTokensBySubword,
+  type SiddhamSyllableWordGroup,
+} from '../../core/sanskrit/translitPlaybackAlign';
 import { translateSanskritVerse } from '../../core/sanskrit/sanskritLexicon';
 import {
   sanskritAudioEngine,
@@ -316,6 +321,7 @@ interface CompiledVerseRenderModel {
   hasCustomModern: boolean;
   hasCustomClassical: boolean;
   enrichedSyllables: ReturnType<typeof enrichSyllablesWithPhonetics>;
+  siddhamWordGroups: SiddhamSyllableWordGroup[];
   subwordGroups: Array<{
     key: number;
     iast: string;
@@ -465,6 +471,10 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
         g.devanagari = iastToDevanagari(g.iast);
       }
 
+      const siddhamWordGroups = groupSiddhamSyllableTokensBySubword(
+        buildSiddhamSyllableTokens(enrichedSyllables)
+      );
+
       return {
         verse,
         siddhamFull: iastToSiddham(verse.iast),
@@ -474,6 +484,7 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
         hasCustomModern: customModern.length > 0,
         hasCustomClassical: customClassical.length > 0,
         enrichedSyllables,
+        siddhamWordGroups,
         subwordGroups,
       };
     });
@@ -1243,30 +1254,39 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                       />
                     </span>
                     <div className="script-content-siddham inline-syl-strip">
-                      {m.subwordGroups.map((g) => {
-                        const isActive =
-                          activeSylIdx !== null &&
-                          activeSylIdx >= g.firstSylIndex &&
-                          activeSylIdx <= g.lastSylIndex;
-                        const isPast =
-                          activeSylIdx !== null && activeSylIdx > g.lastSylIndex;
-                        return (
-                          <React.Fragment key={`sid-sw-${g.key}`}>
-                            {g.dandaBefore && <span style={{ opacity: 0.6 }}>{g.dandaBefore === '||' ? '𑗃' : '𑗂'}</span>}
-                            <span
-                              role="button"
-                              tabIndex={0}
-                              className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
-                              onClick={() => onPlaySyllable(g.iast)}
-                              onKeyDown={onSylKeyDown(g.iast)}
-                              title={`点击试听词块：${g.iast}`}
-                            >
-                              {g.siddham}
-                            </span>
-                            {g.dandaAfter && <span style={{ opacity: 0.6 }}>{g.dandaAfter === '||' ? '𑗃' : '𑗂'}</span>}
-                          </React.Fragment>
-                        );
-                      })}
+                      {m.siddhamWordGroups.map((group) => (
+                        <React.Fragment key={`sid-w-${group.key}`}>
+                          {group.dandaBefore && (
+                            <span style={{ opacity: 0.6 }}>{group.dandaBefore === '||' ? '𑗃' : '𑗂'}</span>
+                          )}
+                          <span className="inline-siddham-word">
+                            {group.items.map(({ tok, flatIdx }) => {
+                              const isActive =
+                                activeSylIdx !== null &&
+                                activeSylIdx >= tok.sylIndex &&
+                                activeSylIdx <= tok.lastSylIndex;
+                              const isPast =
+                                activeSylIdx !== null && activeSylIdx > tok.lastSylIndex;
+                              return (
+                                <span
+                                  key={`sid-ak-${tok.sylIndex}-${flatIdx}`}
+                                  role="button"
+                                  tabIndex={0}
+                                  className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                                  onClick={() => onPlaySyllable(tok.iast)}
+                                  onKeyDown={onSylKeyDown(tok.iast)}
+                                  title={`点击单字试听：${tok.iast}`}
+                                >
+                                  {tok.siddham}
+                                </span>
+                              );
+                            })}
+                          </span>
+                          {group.dandaAfter && (
+                            <span style={{ opacity: 0.6 }}>{group.dandaAfter === '||' ? '𑗃' : '𑗂'}</span>
+                          )}
+                        </React.Fragment>
+                      ))}
                     </div>
                   </div>
 

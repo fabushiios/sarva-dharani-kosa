@@ -11,12 +11,16 @@ import {
 } from '../../core/sanskrit/phoneticMapper';
 import {
   alignClassicalTranslitToSyllables,
+  alignSiddhamAksharasToSyllables,
   alignWhitespaceTokensToSyllables,
+  buildSiddhamSyllableTokens,
+  groupAlignedSiddhamTokensByWord,
+  groupSiddhamSyllableTokensBySubword,
 } from '../../core/sanskrit/translitPlaybackAlign';
 import {
   iastToDevanagari,
-  iastToSiddham,
 } from '../../core/sanskrit/transliterator';
+import { resolveVerseFieldOrigin } from '../../core/provenance/fieldProvenance';
 import type { TheaterVerseDisplay } from '../../core/theater/theaterFeed';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
@@ -116,13 +120,46 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     [syllables]
   );
 
-  // Group syllables into conjunct-safe subwords for Siddhaṃ & Devanāgarī ligature fidelity
+  const hasOriginalSiddham = useMemo(() => {
+    if (!hasLiveSpotlight || !verse.siddhamOriginal?.trim() || !display.siddham.trim() || syllables.length === 0) {
+      return false;
+    }
+    const origin = resolveVerseFieldOrigin(verse, 'siddham');
+    return origin === 'db-original' || origin === 'mixed';
+  }, [hasLiveSpotlight, verse, display.siddham, syllables.length]);
+
+  // Align verbatim db-original Siddhaṃ akṣara-by-akṣara (preserving authentic `#SD-*` glyphs like 𑗜)
+  const alignedOriginalSiddhamTokens = useMemo(
+    () =>
+      hasOriginalSiddham ? alignSiddhamAksharasToSyllables(display.siddham, syllables) : [],
+    [hasOriginalSiddham, display.siddham, syllables]
+  );
+
+  const groupedOriginalSiddhamChunks = useMemo(
+    () => groupAlignedSiddhamTokensByWord(alignedOriginalSiddhamTokens),
+    [alignedOriginalSiddhamTokens]
+  );
+
+  // Build 1-to-1 orthographic Siddhaṃ akṣara tokens (preserving stacked conjuncts while highlighting character-by-character)
+  const siddhamSyllableTokens = useMemo(
+    () =>
+      hasLiveSpotlight && !hasOriginalSiddham && enrichedSyllables.length > 0
+        ? buildSiddhamSyllableTokens(enrichedSyllables)
+        : [],
+    [hasLiveSpotlight, hasOriginalSiddham, enrichedSyllables]
+  );
+
+  const siddhamWordGroups = useMemo(
+    () => groupSiddhamSyllableTokensBySubword(siddhamSyllableTokens),
+    [siddhamSyllableTokens]
+  );
+
+  // Group syllables into conjunct-safe subwords for Devanāgarī shirorekha ligature fidelity
   const enrichedSubwords = useMemo(() => {
     if (enrichedSyllables.length === 0) return [];
     const groups: Array<{
       key: number;
       iast: string;
-      siddham: string;
       devanagari: string;
       firstSylIndex: number;
       lastSylIndex: number;
@@ -140,7 +177,6 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         groups.push({
           key: swKey,
           iast: syl.iast,
-          siddham: '',
           devanagari: '',
           firstSylIndex: syl.index,
           lastSylIndex: syl.index,
@@ -150,7 +186,6 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       }
     }
     for (const g of groups) {
-      g.siddham = iastToSiddham(g.iast);
       g.devanagari = iastToDevanagari(g.iast);
     }
     return groups;
@@ -206,12 +241,32 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     return buildScholarlySyllableCallout(activeSyl, live.currentSyllableModernZh);
   }, [activeSyl, live.currentSyllableModernZh]);
 
+  const hasSiddhamKaraokeTokens =
+    alignedOriginalSiddhamTokens.length > 0 || siddhamSyllableTokens.length > 0;
+
+  const firstSpokenOriginalSiddhamIdx = useMemo(() => {
+    if (activeSylIndex === null || alignedOriginalSiddhamTokens.length === 0) return -1;
+    return alignedOriginalSiddhamTokens.findIndex(
+      (t) =>
+        t.kind === 'token' &&
+        activeSylIndex >= t.firstSylIndex &&
+        activeSylIndex <= t.lastSylIndex
+    );
+  }, [activeSylIndex, alignedOriginalSiddhamTokens]);
+
+  const firstSpokenSiddhamTokenIdx = useMemo(() => {
+    if (activeSylIndex === null || siddhamSyllableTokens.length === 0) return -1;
+    return siddhamSyllableTokens.findIndex(
+      (t) => activeSylIndex >= t.sylIndex && activeSylIndex <= t.lastSylIndex
+    );
+  }, [activeSylIndex, siddhamSyllableTokens]);
+
   // Anchor the scholarly callout ONLY on the topmost visible active layer so it never
   // overlaps another script row above it while always pointing right at the active token.
   const calloutAnchorLayer: 'siddham' | 'phonetic' | 'iast' | 'classical' | 'devanagari' | null =
     !callout
       ? null
-      : layers.showSiddham && display.siddham && enrichedSubwords.length > 0
+      : layers.showSiddham && display.siddham && hasSiddhamKaraokeTokens
         ? 'siddham'
         : layers.showModernPhoneticZh && display.modernPhoneticZh && enrichedSyllables.length > 0
           ? 'phonetic'
@@ -289,39 +344,92 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       {/* 1. 悉昙梵字 (Siddhaṃ) */}
       {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[0], layerContentFlags.showSiddham, () => (
         <div className="siddham-glyph theater-focal-siddham">
-          {hasLiveSpotlight && enrichedSubwords.length > 0 ? (
-            <span className="theater-karaoke-flow">
-              {enrichedSubwords.map((sw, idx) => {
-                const isSpoken =
-                  activeSylIndex !== null &&
-                  activeSylIndex >= sw.firstSylIndex &&
-                  activeSylIndex <= sw.lastSylIndex;
-                const isPast = activeSylIndex !== null && sw.lastSylIndex < activeSylIndex;
-                return (
-                  <React.Fragment key={`${verse.id}-sid-${sw.key}-${idx}`}>
-                    {sw.dandaBefore && (
-                      <span className="theater-karaoke-danda">
-                        {sw.dandaBefore === '||' ? '𑗃' : '𑗂'}
-                      </span>
-                    )}
+          {hasLiveSpotlight && groupedOriginalSiddhamChunks.length > 0 ? (
+            <span className="theater-karaoke-flow is-siddham-flow">
+              {groupedOriginalSiddhamChunks.map((chunk) => {
+                if (chunk.kind === 'separator') {
+                  return (
                     <span
-                      role="button"
-                      tabIndex={-1}
-                      className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                      onClick={(e) => handleTokenAudition(e, sw.iast)}
-                      title={`点击试听：${sw.iast}`}
+                      key={`${verse.id}-sid-orig-${chunk.key}`}
+                      className="theater-karaoke-danda"
                     >
-                      {isSpoken && calloutAnchorLayer === 'siddham' && renderCalloutBadge()}
-                      {sw.siddham}
+                      {chunk.text}
                     </span>
-                    {sw.dandaAfter && idx < enrichedSubwords.length - 1 && (
-                      <span className="theater-karaoke-danda">
-                        {sw.dandaAfter === '||' ? '𑗃' : '𑗂'}
-                      </span>
-                    )}
-                  </React.Fragment>
+                  );
+                }
+                return (
+                  <span
+                    key={`${verse.id}-sid-orig-${chunk.key}`}
+                    className="theater-k-siddham-word"
+                  >
+                    {chunk.items.map(({ tok, flatIdx }) => {
+                      const isSpoken =
+                        activeSylIndex !== null &&
+                        activeSylIndex >= tok.firstSylIndex &&
+                        activeSylIndex <= tok.lastSylIndex;
+                      const isPast = activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                      return (
+                        <span
+                          key={`${verse.id}-sid-orig-${flatIdx}`}
+                          role="button"
+                          tabIndex={-1}
+                          className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
+                          onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
+                          title={`点击试听：${tok.iastToSpeak}`}
+                        >
+                          {isSpoken &&
+                            flatIdx === firstSpokenOriginalSiddhamIdx &&
+                            calloutAnchorLayer === 'siddham' &&
+                            renderCalloutBadge()}
+                          {tok.text}
+                        </span>
+                      );
+                    })}
+                  </span>
                 );
               })}
+            </span>
+          ) : hasLiveSpotlight && siddhamWordGroups.length > 0 ? (
+            <span className="theater-karaoke-flow is-siddham-flow">
+              {siddhamWordGroups.map((group, gIdx) => (
+                <React.Fragment key={`${verse.id}-sid-w-${group.key}`}>
+                  {group.dandaBefore && (
+                    <span className="theater-karaoke-danda">
+                      {group.dandaBefore === '||' ? '𑗃' : '𑗂'}
+                    </span>
+                  )}
+                  <span className="theater-k-siddham-word">
+                    {group.items.map(({ tok, flatIdx }) => {
+                      const isSpoken =
+                        activeSylIndex !== null &&
+                        activeSylIndex >= tok.sylIndex &&
+                        activeSylIndex <= tok.lastSylIndex;
+                      const isPast = activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                      return (
+                        <span
+                          key={`${verse.id}-sid-${tok.sylIndex}-${flatIdx}`}
+                          role="button"
+                          tabIndex={-1}
+                          className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
+                          onClick={(e) => handleTokenAudition(e, tok.iast)}
+                          title={`点击试听：${tok.iast}`}
+                        >
+                          {isSpoken &&
+                            flatIdx === firstSpokenSiddhamTokenIdx &&
+                            calloutAnchorLayer === 'siddham' &&
+                            renderCalloutBadge()}
+                          {tok.siddham}
+                        </span>
+                      );
+                    })}
+                  </span>
+                  {group.dandaAfter && gIdx < siddhamWordGroups.length - 1 && (
+                    <span className="theater-karaoke-danda">
+                      {group.dandaAfter === '||' ? '𑗃' : '𑗂'}
+                    </span>
+                  )}
+                </React.Fragment>
+              ))}
             </span>
           ) : (
             display.siddham

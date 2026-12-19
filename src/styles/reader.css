@@ -1320,6 +1320,22 @@
   padding: 0.04rem 0.2rem;
 }
 
+.script-content-siddham.inline-syl-strip {
+  gap: 0.24rem 0.52rem;
+}
+
+.script-content-siddham.inline-syl-strip .inline-syl-token {
+  padding: 0.04rem 0.12rem;
+}
+
+.inline-siddham-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  max-width: 100%;
+  gap: 0.2rem 0.03rem;
+}
+
 .script-row.is-original-row .script-content-phonetic-zh {
   border-left: 3.5px solid var(--accent-jade);
 }
