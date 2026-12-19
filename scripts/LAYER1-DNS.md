@@ -1,47 +1,43 @@
-# Layer-1 DNS scheduling
+# Carrier DNS scheduling for cn.sarvakosa.com
 
-DNSPod international zone: sarvakosa.com (7015787). Secrets: TENCENTCLOUD_SECRET_ID and TENCENTCLOUD_SECRET_KEY. Dedicated account permissions are limited to this domain: DescribeRecordList, DescribeRecordLineList, CreateRecord, ModifyRecord.
+## Live routing
 
-The workflow runs every six hours and supports manual dry runs. It measures China Telecom, Unicom, Mobile and overseas probes using Globalping. It preserves each carrier record when that carrier has no healthy measured candidate, and refuses all writes when evidence is over one hour old. TLS trust, validity and root hostname are checked before any writes. The free plan uses 600-second TTL. DNS cache propagation and the six-hour schedule mean this is periodic recovery, not instant failover.
+- Root authority: Cloudflare (`armando.ns.cloudflare.com`, `may.ns.cloudflare.com`). Existing root website and mail DNS records stay there.
+- Cloudflare redirects mainland HTML GET/HEAD visits on root/www to `https://cn.sarvakosa.com`, preserving the path and query. API paths are excluded.
+- Child authority: domestic DNSPod (`f1g1ns1.dnspod.net`, `f1g1ns2.dnspod.net`), zone 100468999. The child zone is enabled.
+- Default, 电信, 联通 and 移动 CNAME records initially use `cn.sarvakosa.com.eo.dnse4.com`, TTL 600. These are independent DNS controls with one shared EdgeOne target. There are no independent paid carrier nodes yet.
+- `www.sarvakosa.com` and the Pages deployment are alternate URLs sharing the same origin. They are not verified DNS takeover targets for the `cn` hostname.
 
-Current deployment has one independent edge provider: EdgeOne. The former Cloudflare root entry is not an independent fallback after the NS migration. No carrier-specific records have been created on the international account; its default points to sarvakosa.com.eo.dnse4.com. Default stays on EdgeOne.
+This free child-zone design avoids root CNAME/MX/TXT conflicts. DNSPod root CNAME flattening requires a paid plan. The old international/root DNSPod zones are not part of live authority.
 
-To add premium nodes, set repository variables EXTRA_EDGE_ORIGINS to ct=https://ct.example.com,cu=https://cu.example.com,cm=https://cm.example.com and set corresponding CT_PREMIUM_TARGET, CU_PREMIUM_TARGET, CM_PREMIUM_TARGET. Probe origin IDs must match the target IDs. Each target must serve a trusted certificate for sarvakosa.com and the correct site with SNI/Host sarvakosa.com. Run manual dry-run and inspect artifacts before applying. Missing or unhealthy targets cannot take over DNS.
+## Credentials and schedule
 
-Cloudflare Email Routing depended on Cloudflare DNS. Its MX records are preserved for reference, but mail delivery needs independent verification or migration. Do not assume retaining MX preserves that service after NS migration.
+Programmatic-only user `sarvakosa-cn-dns-scheduler` has policy `SarvakosaCnDnsScheduler` (298535207), limited to child zone 100468999 under domestic account 100011220375. Permissions: DescribeRecordList, DescribeRecordLineList, CreateRecord, ModifyRecord. Live verification confirmed root-zone access is denied.
 
-Rollback: disable this workflow, restore DNSPod carrier/default record values or restore the previous registrar NS armando.ns.cloudflare.com and may.ns.cloudflare.com. Keep the old Cloudflare zone and exported backup during propagation.
+Actions Secrets: `CN_DNS_TENCENTCLOUD_SECRET_ID`, `CN_DNS_TENCENTCLOUD_SECRET_KEY`. Old international `TENCENTCLOUD_*` secrets are not used by this workflow. No credential values are committed.
 
-## Activation blocker verified 2026-12-19
+`layer1-dns.yml` runs every six hours at 00:15, 06:15, 12:15 and 18:15 UTC (08:15, 14:15, 20:15, 02:15 Asia/Shanghai). Manual runs default to dry-run. Its order is:
 
-The current international DNSPod Free account returns 265 lines from DescribeRecordLineList with DomainGrade DP_Free. Default and China are present, but China Telecom, China Unicom and China Mobile are absent. CreateRecord with carrier names returns InvalidParameter.RecordLineInvalid. The console dropdown alone is not evidence of entitlement. The workflow is disabled until a DNSPod account/plan actually advertises carrier lines; do not enable on the current plan. Controller preflights all requested lines before any mutation. Default EdgeOne DNS remains active.
+1. Controller tests, restricted credential check and public website correctness.
+2. Real Globalping measurements for China Telecom/Unicom/Mobile and overseas.
+3. Conditional DNS synchronization, followed by a summary and downloadable reports.
 
-## Implementation phase: baseline and independent entry assessment
+Incomplete probe coverage fails the job, writes diagnostics, does not publish a routing manifest and skips synchronization. API requests have a 20-second timeout. Any carrier without a measured candidate with at least 3 samples and 95% success retains its existing record. Evidence older than one hour is rejected. Every target must have trusted TLS for the exact `cn.sarvakosa.com` SNI and return HTTP 200 HTML with the expected site title using that Host header. No certificate bypass is supported.
 
-Three-carrier edge observations is a separate read-only workflow running every six hours. It verifies public homepage content and trusted HTTPS, measures cn.sarvakosa.com (EdgeOne) against www.sarvakosa.com (Cloudflare Pages), publishes summaries, and retains reports for 30 days. It has no DNS credentials or DNS write step. The root DNS scheduler remains disabled until a supported domestic zone is verified.
+This is periodic scheduling, not instantaneous failover. DNS caches and TTL add delay. If no healthy alternative exists, retaining a record does not make an unavailable provider recover.
 
-The www Pages entry currently serves the correct site over HTTPS without EdgeOne, but is only an alternate URL and shares the Pages origin. It is not a root-hostname DNS failover target. A second root-capable provider or server needs separate SNI/Host/certificate/content verification before adding it to DNS scheduling. Do not redirect DNS merely because an alternate subdomain responds.
+## Measurements
 
-The domestic DNSPod console requires a separate China-site login. Before any NS migration: fetch supported carrier line IDs, copy and compare all records including MX/TXT/_dnsauth, verify domestic authority answers directly, create least-privilege credentials for that zone, and verify the root application on every selectable target. Keep existing authority serving during propagation.
+Dry-run 50439392287 passed credential, content and probe checks with 15 real samples: CT 4/4, CU 4/4, CMCC 3/4, overseas 3/3. This is a small snapshot, not an SLA. CMCC had one TLS timeout; CU had one roughly 13-second sample.
 
-## 2026-12-19: free subdomain design
+Globalping access is intermittent: earlier GitHub measurements returned 403 access_forbidden, while the above run was accepted without a token. Dashboard GitHub login also encountered ERR_CONNECTION_CLOSED at its authentication server. No token was created. A valid `GLOBALPING_API_TOKEN` may be configured through normal service authorization, but cannot guarantee service availability. Failed measurements must continue to hold DNS.
 
-The root nameservers have been restored at Squarespace to `armando.ns.cloudflare.com` and `may.ns.cloudflare.com`; 1.1.1.1 confirms this delegation. Root DNS and existing mail records stay with Cloudflare. The existing China redirect can send mainland visitors to `cn.sarvakosa.com`.
+`edge-observations.yml` separately compares the EdgeOne URL and www Pages URL without DNS credentials; its findings do not independently authorize changing the cn DNS target.
 
-Domestic DNSPod has a separate `cn.sarvakosa.com` zone, with Default/Telecom/Unicom/Mobile CNAME records, each initially pointing to `cn.sarvakosa.com.eo.dnse4.com`, TTL 600. The assigned child NS are `f1g1ns1.dnspod.net` and `f1g1ns2.dnspod.net`. Parent delegation must be completed and verified before claiming this is live. These identical initial targets establish carrier controls; they do not provide independent carrier routes or automatic failover.
+## Adding carrier nodes
 
-The domestic free root-zone approach was rejected: CNAME flattening needed to safely coexist with root MX/TXT is limited to paid DNSPod Enterprise/Premium plans. The unused domestic root zone has 13 copied business records but is not delegated.
+Set repository variables `EXTRA_EDGE_ORIGINS`, for example `ct=https://ct.example.com,cu=https://cu.example.com,cm=https://cm.example.com`, plus matching `CT_PREMIUM_TARGET`, `CU_PREMIUM_TARGET`, `CM_PREMIUM_TARGET` (IPv4 or DNS names). Each probe URL must represent the same server/service as its corresponding DNS target; IDs must match. Each server must serve the correct site and trusted certificate for `cn.sarvakosa.com`. The DNS controller independently verifies this Host/SNI before writes. Run manual dry-run, inspect the measurements and then request apply. Buying a node or filling a target without a matching probe origin does not activate it.
 
-The initial observations workflow run returned a green job despite Globalping rejecting every measurement with HTTP 403 (`access_forbidden`). Its zero-sample report is not a performance baseline. The prober now records measurement errors, fails on missing carrier/origin coverage, and writes no new routing manifest when coverage is incomplete. Resolve Globalping access through an authorized account/support before enabling DNS automation. The old root scheduler remains disabled; its international DNS credentials must not be used for the new domestic child zone.
+## Rollback
 
-Child delegation completed after user approval: Cloudflare has the two assigned child NS and no cn CNAME. DNSPod child zone 100468999 was initially paused; explicitly enabled on 2026-12-19 11:18 Asia/Shanghai. Its authority now answers the expected CNAME and public HTTPS returns 200. Four records are present (default and three carriers), all using the same EdgeOne target.
-
-The dormant Layer 1 workflow is now manual-only and defaults to dry-run, using the domestic API endpoint and child-zone Chinese carrier line names. It references separate CN_DNS_TENCENTCLOUD_SECRET_ID / CN_DNS_TENCENTCLOUD_SECRET_KEY secrets, not the old international credentials. Keep it disabled until child-zone credentials and valid probe coverage are available.
-
-## Automation commissioning update
-
-User authorized the domestic child-zone account creation and storage. `sarvakosa-cn-dns-scheduler` (programmatic access only) is bound solely to `SarvakosaCnDnsScheduler` (policy 298535207). Both `CN_DNS_TENCENTCLOUD_SECRET_ID` and `CN_DNS_TENCENTCLOUD_SECRET_KEY` are saved in repository Actions Secrets. Live API checks confirmed the four domestic lines and enabled child records; access to the unused domestic root zone was explicitly denied.
-
-Layer 1 scheduling runs every six hours at minute 15 UTC. It checks credential scope and public entry correctness before probing. Probe errors fail the job and skip DNS synchronization, preserving records. Each carrier needs at least three healthy samples (95% success), evidence must be less than one hour old, and targets must pass trusted TLS and an exact `cn.sarvakosa.com` Host/SNI HTML title check. Manual runs default to dry-run. The default and three carrier records still point to the same EdgeOne entry; no independent paid carrier nodes exist yet.
-
-Globalping authentication remains externally blocked: the dashboard eventually loads, but Sign in with GitHub redirects to `dash-directus.globalping.io/auth/login/github`, where Chrome reports `ERR_CONNECTION_CLOSED`, including after retry. No token has been created, and no access restriction was bypassed. GitHub-hosted probes previously returned 403 `access_forbidden`. Until normal Globalping authorization works (or an authorized replacement measurement service is configured), scheduled runs report failure/hold and cannot perform measured route switching.
+Disable `layer1-dns.yml` and restore the four child records to the EdgeOne CNAME above. To remove child delegation, replace Cloudflare's two `cn` NS records with the former DNS-only `cn` CNAME. Do not change the root registrar NS for child rollback. Existing mail DNS has been retained; actual email send/receive was not tested.

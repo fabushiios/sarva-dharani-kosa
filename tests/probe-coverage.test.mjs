@@ -1,3 +1,4 @@
+import {decideCarrierWinner,computeCarrierMetrics} from '../scripts/probe-china-carriers.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -20,4 +21,9 @@ test('API denial fails the probe and cannot publish a routing manifest',()=>{
   assert.equal(data.measurementErrors.length,4);
   assert.equal(data.missingCoverage.length,4);
  } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('single measured entry does not invent a fallback provider',()=>{
+ const m=computeCarrierMetrics([{ok:true,totalMs:100}]);
+ assert.equal(decideCarrierWinner('CT',{eo:m}).fallbackOriginId,null);
 });

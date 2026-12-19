@@ -228,7 +228,7 @@ export function decideCarrierWinner(carrierId, metricsByOrigin, opts = {}) {
 
   let winnerId = entries[0][0];
   let winnerMetrics = entries[0][1];
-  let fallbackId = entries[1]?.[0] || (winnerId === 'cf' ? 'eo' : 'cf');
+  let fallbackId = entries[1]?.[0] || null;
   let reason = '';
   let switched = false;
 
@@ -420,7 +420,7 @@ function formatMarkdownReport(generatedAt, origins, paths, carrierResults, rawRo
     ``,
     `## 三网推荐调度汇总`,
     ``,
-    `| 运营商 | 推荐主入口 | 容灾回退 | 各入口实测 (成功率 / P50 / P90 / 综合分) | 决策说明 |`,
+    `| 运营商 | 测速候选入口（切换另需健康检查） | 已测备用入口 | 各入口实测 (成功率 / P50 / P90 / 综合分) | 决策说明 |`,
     `| --- | --- | --- | --- | --- |`,
   ];
 
@@ -437,7 +437,7 @@ function formatMarkdownReport(generatedAt, origins, paths, carrierResults, rawRo
       return `${o.shortLabel}: ${pct}% (${m.successCount}/${m.sampleCount}) P50=${p50} P90=${p90} score=${sc}`;
     });
     lines.push(
-      `| ${CARRIER_LABELS[cid]} (${cid}) | \`${entry.decision.recommendedOriginId}\` | \`${entry.decision.fallbackOriginId}\` | ${summaryParts.join('<br>')} | ${entry.decision.reason} |`
+      `| ${CARRIER_LABELS[cid]} (${cid}) | \`${entry.decision.recommendedOriginId}\` | ${entry.decision.fallbackOriginId ? `\`${entry.decision.fallbackOriginId}\`` : '未配置'} | ${summaryParts.join('<br>')} | ${entry.decision.reason} |`
     );
   }
 
