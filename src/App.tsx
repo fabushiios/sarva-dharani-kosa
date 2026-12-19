@@ -68,6 +68,9 @@ import {
   saveScriptConfig,
   loadTheme,
   saveTheme,
+  loadExperienceMode,
+  saveExperienceMode,
+  type StoredExperienceMode,
 } from './services/storage/storageService';
 import { Header } from './components/layout/Header';
 import { SidebarFilter, type SidebarViewMode } from './components/layout/SidebarFilter';
@@ -78,6 +81,7 @@ import {
   type ReaderParallelTab,
   type WikiLinkReturnTarget,
 } from './components/reader/DharaniReader';
+import { DouyinMantraTheater } from './components/theater/DouyinMantraTheater';
 import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
 import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
@@ -221,6 +225,17 @@ export const App: React.FC = () => {
   }, [initialDeepLink, initialSpaDeepLink]);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
+  const [experienceMode, setExperienceMode] = useState<StoredExperienceMode>(() => {
+    if (
+      initialSpaDeepLink?.sutraId ||
+      initialSpaDeepLink?.searchQuery ||
+      initialSpaDeepLink?.aiPrompt ||
+      (initialSpaDeepLink?.tab && initialSpaDeepLink.tab !== 'canon-reader')
+    ) {
+      return 'scriptorium';
+    }
+    return loadExperienceMode();
+  });
   const [activeTab, setActiveTab] = useState<ActiveWorkspaceTab>('canon-reader');
   const [hasExplicitEntrySelection, setHasExplicitEntrySelection] = useState<boolean>(() =>
     Boolean(effectiveInitialDeepLink)
@@ -427,7 +442,7 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
     const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (themeColorMeta) {
-      themeColorMeta.content = theme === 'dark' ? '#12100e' : '#9e2a2b';
+      themeColorMeta.content = theme === 'dark' ? '#080a10' : '#f8f4eb';
     }
     saveTheme(theme);
   }, [theme]);
@@ -468,6 +483,7 @@ export const App: React.FC = () => {
       setQrListenBanner(null);
       setMobileCatalogOpen(false);
       setSearchResultsViewOpen(false);
+      setExperienceMode('scriptorium');
       if (!preserveWikiHistory) {
         setWikiLinkHistory([]);
       }
@@ -1372,6 +1388,107 @@ export const App: React.FC = () => {
     setMobileCatalogOpen(true);
   }, []);
 
+  const handleEnterTheaterMode = useCallback(() => {
+    sanskritAudioEngine.stop();
+    setMobileCatalogOpen(false);
+    setMobileDbSheetOpen(false);
+    setSearchResultsViewOpen(false);
+    setActiveTab('canon-reader');
+    if (!activeEntry || activeEntry.id.startsWith('canon-scripture-')) {
+      const fallbackPlayable =
+        FIRST_SCREEN_CORPUS[0] ||
+        allEntries.find((e) => !e.id.startsWith('canon-scripture-') && e.verses.length > 0);
+      if (fallbackPlayable) {
+        setActiveDatabaseId(resolveEntryDatabaseId(fallbackPlayable));
+        setSelectedEntryId(fallbackPlayable.id);
+      }
+    }
+    setExperienceMode('theater');
+    saveExperienceMode('theater');
+  }, [activeEntry, allEntries]);
+
+  const handleSwitchToScriptorium = useCallback(
+    (targetTab?: ActiveWorkspaceTab) => {
+      setExperienceMode('scriptorium');
+      saveExperienceMode('scriptorium');
+      if (targetTab && targetTab !== 'canon-reader') {
+        handleTabChange(targetTab);
+      } else {
+        setActiveTab('canon-reader');
+        setSearchResultsViewOpen(false);
+        scrollReaderToTop('auto');
+      }
+    },
+    [handleTabChange]
+  );
+
+  const handleAskBuddhistAiFromTheater = useCallback(
+    (entry: DharaniEntry) => {
+      setExperienceMode('scriptorium');
+      handleAskBuddhistAiFromReader(entry);
+    },
+    [handleAskBuddhistAiFromReader]
+  );
+
+  const showDouyinTheater = Boolean(
+    experienceMode === 'theater' &&
+      activeTab === 'canon-reader' &&
+      !searchResultsViewOpen &&
+      !isAwaitingDeepLinkEntry &&
+      activeEntry &&
+      !activeEntry.id.startsWith('canon-scripture-')
+  );
+
+  if (showDouyinTheater && activeEntry) {
+    return (
+      <>
+        <ErrorBoundary
+          resetKey={`theater:${activeEntry.id}`}
+          scopeLabel="抖音沉浸式刷咒剧场"
+          onReset={() => handleSwitchToScriptorium('canon-reader')}
+        >
+          <DouyinMantraTheater
+            activeEntry={activeEntry}
+            allEntries={allEntries}
+            canonCatalog={canonCatalog}
+            dbCounts={dbCounts}
+            activeDatabaseId={activeDatabaseId}
+            onSelectDatabaseId={handleSelectDatabaseId}
+            onSelectEntry={handleSelectEntry}
+            bookmarkedIds={bookmarkedIds}
+            onToggleBookmark={handleToggleBookmark}
+            scriptConfig={scriptConfig}
+            onScriptConfigChange={handleScriptConfigChange}
+            playbackState={playbackState}
+            onStopPlayback={handleStopPlayback}
+            onPlaySingleSyllable={handlePlaySingleSyllable}
+            onRequestShare={handleRequestReaderShare}
+            onSelectSearchSuggestion={stableHandleSelectSuggestion}
+            onSubmitFullSearch={handleSubmitFullSearch}
+            onSwitchToScriptorium={handleSwitchToScriptorium}
+            onAskBuddhistAiFull={handleAskBuddhistAiFromTheater}
+            onOpenWikiLinkEntry={handleOpenWikiLinkEntry}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+          />
+        </ErrorBoundary>
+
+        {shareModalTarget && (
+          <Suspense fallback={null}>
+            <DharaniShareModal
+              entry={shareModalTarget.entry}
+              scriptConfig={scriptConfig}
+              playbackState={playbackState}
+              initialVerseIndex={shareModalTarget.initialVerseIndex}
+              theme={theme}
+              onClose={handleCloseShareModal}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       <Header
@@ -1385,6 +1502,7 @@ export const App: React.FC = () => {
         onTabChange={handleTabChange}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        onEnterTheaterMode={handleEnterTheaterMode}
       />
 
       <div id={APP_SCROLL_CONTAINER_ID} className="app-scroll-main">

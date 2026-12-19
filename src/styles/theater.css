@@ -1,0 +1,1914 @@
+/* ==========================================================================
+   Sarva-Dhāraṇī-Kośa — Douyin / TikTok-Style Immersive Mantra Theater
+   Desktop Web (douyin.com canvas + slim rail + side comments drawer)
+   Mobile App (100dvh full-bleed vertical swipe + thumb rail + bottom sheet)
+   Supports Imperial Indigo-Gold Dark (Default) & Xuan Paper Light themes.
+   ========================================================================== */
+
+.theater-root {
+  --th-bg: #080a10;
+  --th-stage-bg: radial-gradient(120% 95% at 50% 24%, #181e30 0%, #0d1019 56%, #07090e 100%);
+  --th-rail-bg: #0b0d14;
+  --th-glass: rgba(18, 22, 34, 0.72);
+  --th-glass-strong: rgba(20, 24, 38, 0.92);
+  --th-border: rgba(235, 220, 194, 0.11);
+  --th-border-strong: rgba(235, 220, 194, 0.22);
+  --th-ink: #f6f0e4;
+  --th-ink-sub: rgba(246, 240, 228, 0.72);
+  --th-ink-muted: rgba(246, 240, 228, 0.48);
+  --th-siddham: #efd18b;
+  --th-phonetic: #8be0bc;
+  --th-iast: #9fcbf0;
+  --th-classical: #faf4e8;
+  --th-accent: #e55852;
+  --th-gold: #e4ba64;
+  --th-btn-bg: rgba(255, 252, 246, 0.11);
+  --th-btn-hover: rgba(255, 252, 246, 0.19);
+  --th-orb-1: rgba(228, 186, 100, 0.2);
+  --th-orb-2: rgba(229, 88, 82, 0.15);
+
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  background: var(--th-bg);
+  color: var(--th-ink);
+  font-family: var(--font-zh-sans);
+  z-index: 60;
+}
+
+.theater-root[data-theme-mode='light'] {
+  --th-bg: #efe8da;
+  --th-stage-bg: radial-gradient(120% 95% at 50% 24%, #fdfaf3 0%, #f5ede0 60%, #ebe0cc 100%);
+  --th-rail-bg: #f6f1e6;
+  --th-glass: rgba(253, 250, 243, 0.8);
+  --th-glass-strong: rgba(253, 250, 243, 0.96);
+  --th-border: rgba(98, 74, 48, 0.14);
+  --th-border-strong: rgba(98, 74, 48, 0.26);
+  --th-ink: #1e1712;
+  --th-ink-sub: rgba(30, 23, 18, 0.74);
+  --th-ink-muted: rgba(30, 23, 18, 0.5);
+  --th-siddham: #9b2929;
+  --th-phonetic: #1d5b44;
+  --th-iast: #244e6b;
+  --th-classical: #1c1612;
+  --th-accent: #a62b2b;
+  --th-gold: #966816;
+  --th-btn-bg: rgba(30, 23, 18, 0.065);
+  --th-btn-hover: rgba(30, 23, 18, 0.12);
+  --th-orb-1: rgba(188, 134, 42, 0.16);
+  --th-orb-2: rgba(155, 41, 41, 0.11);
+}
+
+/* --------------------------------------------------------------------------
+   1. Desktop Left Slim Navigation Rail (Douyin Web Style)
+   -------------------------------------------------------------------------- */
+.theater-left-rail {
+  width: 178px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.9rem 0.65rem 1rem;
+  background: var(--th-rail-bg);
+  border-right: 1px solid var(--th-border);
+  gap: 0.65rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.theater-left-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.theater-brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.58rem;
+  padding: 0.36rem 0.48rem;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--th-ink);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.theater-brand-btn:hover {
+  background: var(--th-btn-bg);
+}
+
+.theater-brand-seal {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.theater-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.22;
+  min-width: 0;
+}
+
+.theater-brand-text strong {
+  font-family: var(--font-zh-serif);
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.theater-brand-text span {
+  font-size: 0.68rem;
+  color: var(--th-gold);
+  letter-spacing: 0.06em;
+}
+
+.theater-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.theater-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 0.62rem;
+  width: 100%;
+  padding: 0.56rem 0.68rem;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-family: var(--font-zh-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.theater-rail-item:hover {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+  text-decoration: none;
+}
+
+.theater-rail-item.active {
+  background: var(--th-btn-hover);
+  color: var(--th-gold);
+  font-weight: 700;
+}
+
+.theater-rail-nav.is-secondary .theater-rail-item {
+  font-size: 0.79rem;
+  font-weight: 500;
+  padding: 0.48rem 0.68rem;
+  color: var(--th-ink-muted);
+}
+
+.theater-rail-nav.is-secondary .theater-rail-item:hover {
+  color: var(--th-ink);
+}
+
+.theater-rail-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  background: var(--th-btn-bg);
+  color: var(--th-ink-sub);
+}
+
+.theater-rail-divider {
+  height: 1px;
+  background: var(--th-border);
+  margin: 0.22rem 0.35rem;
+}
+
+/* --------------------------------------------------------------------------
+   2. Main Workspace & Desktop Top Bar
+   -------------------------------------------------------------------------- */
+.theater-workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.theater-desktop-topbar {
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 1.25rem;
+}
+
+.theater-desktop-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  max-width: 520px;
+  height: 38px;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  background: var(--th-btn-bg);
+  border: 1px solid var(--th-border);
+  gap: 0.45rem;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.theater-desktop-search:focus-within {
+  border-color: var(--th-gold);
+  background: var(--th-glass-strong);
+}
+
+.theater-search-icon {
+  color: var(--th-ink-muted);
+  flex-shrink: 0;
+}
+
+.theater-search-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--th-ink);
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.theater-search-field::placeholder {
+  color: var(--th-ink-muted);
+}
+
+.theater-search-field::-webkit-search-cancel-button {
+  display: none;
+}
+
+.theater-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--th-ink-muted);
+  cursor: pointer;
+}
+
+.theater-search-submit {
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--th-accent);
+  color: #fffcf7;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.theater-search-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 0.4rem;
+  border-radius: 14px;
+  background: var(--th-glass-strong);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--th-border-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  z-index: 90;
+}
+
+.theater-search-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.54rem 0.72rem;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--th-ink);
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theater-search-option:hover {
+  background: var(--th-btn-bg);
+}
+
+.theater-search-opt-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.theater-search-opt-db {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: var(--th-btn-bg);
+  color: var(--th-gold);
+}
+
+.theater-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.theater-mode-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  height: 34px;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong);
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.theater-mode-switch-btn:hover {
+  background: var(--th-btn-hover);
+  border-color: var(--th-gold);
+  color: var(--th-gold);
+}
+
+.theater-icon-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--th-border);
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+  cursor: pointer;
+}
+
+.theater-icon-pill-btn:hover {
+  background: var(--th-btn-hover);
+}
+
+/* --------------------------------------------------------------------------
+   3. Immersive Video Stage Card & Ambient Living Backdrop
+   -------------------------------------------------------------------------- */
+.theater-stage-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 0.9rem;
+  padding: 0 1.25rem 1rem;
+  overflow: hidden;
+}
+
+.theater-stage-card {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border-radius: 20px;
+  background: var(--th-stage-bg);
+  border: 1px solid var(--th-border);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-x;
+  cursor: pointer;
+}
+
+/* Ambient Sacred Orbs & Rotating Mandala Watermark */
+.theater-ambient-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.theater-ambient-orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(84px);
+  opacity: 0.7;
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.theater-ambient-orb.orb-1 {
+  width: min(56vw, 520px);
+  height: min(56vw, 520px);
+  top: -12%;
+  left: 14%;
+  background: var(--th-orb-1);
+}
+
+.theater-ambient-orb.orb-2 {
+  width: min(50vw, 460px);
+  height: min(50vw, 460px);
+  bottom: -14%;
+  right: 8%;
+  background: var(--th-orb-2);
+}
+
+.theater-root.is-chanting .theater-ambient-orb {
+  animation: theater-breathe 5.2s ease-in-out infinite alternate;
+}
+
+@keyframes theater-breathe {
+  0% {
+    transform: scale(0.95) translate3d(0, 0, 0);
+    opacity: 0.62;
+  }
+  100% {
+    transform: scale(1.12) translate3d(12px, -10px, 0);
+    opacity: 0.96;
+  }
+}
+
+.theater-mandala-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(74vh, 560px);
+  height: min(74vh, 560px);
+  transform: translate(-50%, -50%);
+  color: var(--th-gold);
+  opacity: 0.055;
+  animation: theater-mandala-rotate 90s linear infinite;
+  animation-play-state: paused;
+}
+
+.theater-root.is-chanting .theater-mandala-watermark {
+  animation-play-state: running;
+  opacity: 0.095;
+}
+
+@keyframes theater-mandala-rotate {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* Swipe Slide Transitions */
+.theater-stage-card.is-slide-up .theater-lyrics-canvas {
+  animation: theater-slide-in-up 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theater-stage-card.is-slide-down .theater-lyrics-canvas {
+  animation: theater-slide-in-down 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes theater-slide-in-up {
+  from {
+    opacity: 0.25;
+    transform: translate3d(0, 46px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes theater-slide-in-down {
+  from {
+    opacity: 0.25;
+    transform: translate3d(0, -46px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. Center Dynamic Calligraphic Lyrics Stage ("像视频一样演播")
+   -------------------------------------------------------------------------- */
+.theater-lyrics-canvas {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 0.95rem;
+  padding: 1.5rem 5.4rem 1.1rem 3.2rem;
+  text-align: center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
+}
+
+.theater-live-halo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  padding: 0.24rem 0.84rem;
+  border-radius: 999px;
+  background: var(--th-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--th-border-strong);
+  font-size: 0.76rem;
+  line-height: 1.55;
+  color: var(--th-ink-sub);
+  white-space: nowrap;
+  max-width: min(94%, 520px);
+  flex-shrink: 0;
+}
+
+.theater-live-halo svg {
+  flex-shrink: 0;
+}
+
+.theater-live-halo > span {
+  display: block;
+  line-height: 1.55;
+  padding-block: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theater-live-halo.is-active {
+  border-color: rgba(228, 186, 100, 0.46);
+  box-shadow: 0 0 24px rgba(228, 186, 100, 0.16);
+}
+
+.theater-halo-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--th-accent);
+  box-shadow: 0 0 0 3px rgba(229, 88, 82, 0.28);
+  animation: theater-dot-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes theater-dot-pulse {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+.theater-halo-siddham {
+  font-size: 1.25rem;
+  color: var(--th-siddham);
+  line-height: 1.2;
+}
+
+.theater-halo-iast {
+  font-family: var(--font-iast);
+  font-weight: 700;
+  color: var(--th-ink);
+}
+
+.theater-halo-zh {
+  font-weight: 700;
+  color: var(--th-phonetic);
+}
+
+.theater-halo-weight {
+  font-size: 0.7rem;
+  color: var(--th-gold);
+  font-weight: 600;
+}
+
+/* Dimmed Previous & Upcoming Verse Lines */
+.theater-verse-ghost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  max-width: min(90%, 660px);
+  padding: 0.3rem 0.8rem;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--th-ink-muted);
+  opacity: 0.36;
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.theater-verse-ghost:hover {
+  opacity: 0.72;
+  background: var(--th-btn-bg);
+}
+
+.theater-ghost-siddham {
+  font-size: clamp(1rem, 1.8vw, 1.35rem);
+  line-height: 1.4;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theater-ghost-sub {
+  font-size: 0.84rem;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* HERO FOCAL VERSE */
+.theater-verse-focal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.62rem;
+  max-width: min(94%, 760px);
+  padding: 0.65rem 1.2rem;
+  animation: theater-focal-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes theater-focal-enter {
+  from {
+    opacity: 0.35;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.theater-focal-siddham {
+  font-family: var(--font-siddham);
+  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+  line-height: 1.52;
+  color: var(--th-siddham);
+  word-spacing: 0.24rem;
+  overflow-wrap: anywhere;
+  transition: text-shadow 0.3s ease;
+}
+
+.theater-verse-focal.is-glowing .theater-focal-siddham {
+  text-shadow: 0 0 28px rgba(239, 209, 139, 0.34);
+}
+
+.theater-focal-phonetic {
+  font-family: var(--font-zh-sans);
+  font-size: clamp(1.08rem, 1.85vw, 1.38rem);
+  font-weight: 600;
+  line-height: 1.65;
+  color: var(--th-phonetic);
+  overflow-wrap: anywhere;
+}
+
+.theater-focal-iast {
+  font-family: var(--font-iast);
+  font-size: clamp(0.98rem, 1.5vw, 1.2rem);
+  font-weight: 500;
+  line-height: 1.58;
+  color: var(--th-iast);
+  overflow-wrap: anywhere;
+}
+
+.theater-focal-classical {
+  font-family: var(--font-zh-serif);
+  font-size: clamp(1.16rem, 2.05vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.68;
+  letter-spacing: 0.04em;
+  color: var(--th-classical);
+  overflow-wrap: anywhere;
+}
+
+.theater-focal-devanagari {
+  font-family: var(--font-devanagari);
+  font-size: clamp(1.1rem, 1.7vw, 1.35rem);
+  line-height: 1.6;
+  color: var(--th-ink-sub);
+}
+
+.theater-focal-meaning {
+  font-family: var(--font-zh-serif);
+  font-size: clamp(0.86rem, 1.2vw, 0.98rem);
+  line-height: 1.65;
+  color: var(--th-ink-sub);
+  max-width: 58ch;
+}
+
+.theater-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--th-ink-sub);
+}
+
+.theater-empty-state h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: var(--th-ink);
+}
+
+.theater-empty-state p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+/* Center Tap Ripple & Double-Tap Heart Burst */
+.theater-center-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 10;
+  width: 74px;
+  height: 74px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  color: #fffcf7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: theater-pulse-fade 0.56s ease-out forwards;
+}
+
+@keyframes theater-pulse-fade {
+  0% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.38);
+  }
+}
+
+.theater-heart-burst {
+  position: absolute;
+  z-index: 12;
+  color: #ef4444;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 18px rgba(239, 68, 68, 0.48));
+  animation: theater-heart-pop 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes theater-heart-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4) rotate(-14deg);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1.18) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -120%) scale(1.32) rotate(-6deg);
+  }
+}
+
+/* Desktop Floating Up/Down Switchers (Douyin Web!) */
+.theater-desktop-nav-arrows {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.theater-arrow-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong);
+  background: var(--th-glass);
+  backdrop-filter: blur(12px);
+  color: var(--th-ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.14s ease, border-color 0.15s ease;
+}
+
+.theater-arrow-circle:hover:not(:disabled) {
+  background: var(--th-btn-hover);
+  border-color: var(--th-gold);
+  transform: scale(1.06);
+}
+
+.theater-arrow-circle:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   5. Iconic Douyin Right-Edge Floating Vertical Action Rail
+   -------------------------------------------------------------------------- */
+.theater-right-rail {
+  position: absolute;
+  right: 16px;
+  bottom: 34px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.78rem;
+}
+
+.theater-rail-avatar-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin-bottom: 0.25rem;
+  cursor: pointer;
+}
+
+.theater-avatar-seal {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 2px solid var(--th-gold);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-vermilion);
+}
+
+.theater-avatar-plus {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--th-accent);
+  color: #fffcf7;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.theater-rail-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  border: none;
+  background: transparent;
+  color: var(--th-ink);
+  padding: 0;
+  cursor: pointer;
+}
+
+.theater-action-circle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--th-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--th-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.theater-rail-action:hover .theater-action-circle {
+  background: var(--th-btn-hover);
+  transform: scale(1.07);
+}
+
+.theater-rail-action.is-liked .theater-action-circle {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.theater-rail-action.is-active .theater-action-circle {
+  color: var(--th-gold);
+  border-color: var(--th-gold);
+  background: rgba(228, 186, 100, 0.18);
+}
+
+.theater-action-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--th-gold);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.theater-action-label {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--th-ink-sub);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.theater-root[data-theme-mode='light'] .theater-action-label {
+  text-shadow: none;
+}
+
+.theater-disc-btn {
+  width: 44px;
+  height: 44px;
+  margin-top: 0.15rem;
+  border-radius: 999px;
+  border: 2px solid var(--th-gold);
+  background: radial-gradient(circle, #2a241d 0%, #11131a 68%, #2c2419 100%);
+  color: var(--th-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  animation: theater-disc-spin 7s linear infinite;
+  animation-play-state: paused;
+}
+
+.theater-disc-btn.is-spinning {
+  animation-play-state: running;
+}
+
+.theater-disc-btn.is-open {
+  box-shadow: 0 0 0 3px rgba(228, 186, 100, 0.36);
+}
+
+@keyframes theater-disc-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. Bottom-Left Douyin Caption Overlay & Video Scrubber
+   -------------------------------------------------------------------------- */
+.theater-caption-zone {
+  position: relative;
+  flex: 0 0 auto;
+  z-index: 8;
+  padding: 0.55rem 88px 1.65rem 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.34rem;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(8, 10, 16, 0.42) 34%,
+    rgba(8, 10, 16, 0.78) 100%
+  );
+  pointer-events: auto;
+}
+
+.theater-root[data-theme-mode='light'] .theater-caption-zone {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(235, 224, 204, 0.48) 34%,
+    rgba(235, 224, 204, 0.86) 100%
+  );
+}
+
+.theater-caption-author-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  max-width: 100%;
+}
+
+.theater-author-pill {
+  display: inline-block;
+  max-width: min(100%, 340px);
+  padding: 0.16rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong);
+  background: var(--th-glass);
+  backdrop-filter: blur(10px);
+  color: var(--th-gold);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theater-verse-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background: var(--th-glass);
+  border: 1px solid var(--th-border);
+  font-family: var(--font-zh-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--th-ink-sub);
+}
+
+.theater-verse-stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--th-ink);
+  cursor: pointer;
+}
+
+.theater-verse-stepper button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.theater-feed-counter {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--th-ink-muted);
+}
+
+.theater-caption-title {
+  margin: 0;
+  font-family: var(--font-zh-serif);
+  font-size: clamp(1.06rem, 1.7vw, 1.32rem);
+  font-weight: 700;
+  line-height: 1.32;
+  color: var(--th-ink);
+  cursor: pointer;
+}
+
+.theater-caption-full-title {
+  padding: 0.36rem 0.62rem;
+  border-radius: 8px;
+  background: var(--th-glass-strong);
+  border: 1px solid var(--th-border);
+  font-family: var(--font-zh-serif);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--th-ink-sub);
+  max-width: 60ch;
+}
+
+.theater-caption-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem 0.52rem;
+  font-size: 0.76rem;
+  color: var(--th-ink-sub);
+}
+
+.theater-hashtag-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--th-gold);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.theater-hashtag-btn:hover {
+  text-decoration: underline;
+}
+
+.theater-quick-rate-chip {
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong);
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Video-Grade Bottom Scrubber Bar */
+.theater-scrubber-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  height: 18px;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.theater-scrubber-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: height 0.14s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-scrubber-track {
+  background: rgba(30, 23, 18, 0.14);
+}
+
+.theater-scrubber-wrap:hover .theater-scrubber-track,
+.theater-scrubber-wrap.is-dragging .theater-scrubber-track {
+  height: 6px;
+}
+
+.theater-scrubber-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--th-accent) 0%, var(--th-gold) 100%);
+  transform-origin: left center;
+}
+
+.theater-scrubber-fill.is-gpu {
+  width: 100%;
+  will-change: transform;
+}
+
+.theater-scrubber-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--th-gold);
+  border: 2px solid #fffcf7;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.14s ease;
+  pointer-events: none;
+}
+
+.theater-scrubber-wrap:hover .theater-scrubber-thumb,
+.theater-scrubber-wrap.is-dragging .theater-scrubber-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.theater-scrubber-tooltip {
+  position: absolute;
+  bottom: 20px;
+  transform: translateX(-50%);
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  background: var(--th-glass-strong);
+  border: 1px solid var(--th-gold);
+  color: var(--th-ink);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   7. Acoustic & Layers Floating Popover (Above Spinning Disc)
+   -------------------------------------------------------------------------- */
+.theater-acoustic-popover {
+  position: absolute;
+  right: 72px;
+  bottom: 30px;
+  z-index: 25;
+  width: min(86vw, 340px);
+  padding: 0.85rem 0.92rem;
+  border-radius: 16px;
+  background: var(--th-glass-strong);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--th-border-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  cursor: default;
+}
+
+.theater-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--th-ink);
+}
+
+.theater-popover-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.theater-popover-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 8px;
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+  cursor: pointer;
+}
+
+.theater-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.theater-popover-label {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--th-ink-muted);
+}
+
+.theater-popover-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+}
+
+.theater-pop-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.32rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border);
+  background: var(--th-btn-bg);
+  color: var(--th-ink-sub);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.theater-pop-chip.active {
+  background: rgba(228, 186, 100, 0.2);
+  border-color: var(--th-gold);
+  color: var(--th-gold);
+}
+
+.theater-popover-selects {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  margin-top: 0.16rem;
+}
+
+.theater-pop-select-row {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.74rem;
+  color: var(--th-ink-sub);
+}
+
+.theater-pop-select-row select {
+  flex: 1 1 auto;
+  padding: 0.36rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--th-border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+}
+
+.theater-popover-exports {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--th-border);
+}
+
+/* --------------------------------------------------------------------------
+   8. Douyin Comments-Style Side / Bottom Drawer (全卷 / 原典 / 功德 / AI / 选经)
+   -------------------------------------------------------------------------- */
+.theater-drawer-backdrop,
+.theater-drawer-grabber {
+  display: none;
+}
+
+.theater-side-drawer {
+  width: 410px;
+  flex-shrink: 0;
+  height: 100%;
+  border-radius: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text-primary);
+}
+
+.theater-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.62rem 0.75rem;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.theater-drawer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.22rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.theater-drawer-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.theater-drawer-tab {
+  padding: 0.36rem 0.68rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theater-drawer-tab.active {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--accent-vermilion);
+}
+
+.theater-drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.theater-drawer-close:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.theater-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem;
+}
+
+.theater-scroll-drawer-wrap .script-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.theater-scroll-drawer-wrap .script-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+}
+
+.theater-scroll-drawer-wrap .prov-origin-badge,
+.theater-scroll-drawer-wrap .fangshan-dual-legend,
+.theater-scroll-drawer-wrap #summary-open-interlinear-btn,
+.theater-scroll-drawer-wrap #summary-toggle-fangshan-mode-btn,
+.theater-scroll-drawer-wrap #summary-toggle-bracket-iast-btn,
+.theater-scroll-drawer-wrap #summary-toggle-rainbow-lines-btn {
+  display: none !important;
+}
+
+.theater-library-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+
+.theater-lib-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.theater-lib-heading {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent-gold);
+}
+
+.theater-lib-classics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.38rem;
+}
+
+.theater-lib-classic-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.14rem;
+  padding: 0.52rem 0.62rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theater-lib-classic-btn.active {
+  border-color: var(--accent-vermilion-border);
+  background: var(--accent-vermilion-soft);
+}
+
+.theater-lib-classic-btn strong {
+  font-family: var(--font-zh-serif);
+  font-size: 0.8rem;
+}
+
+.theater-lib-classic-btn span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.theater-lib-db-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.26rem;
+}
+
+.theater-lib-db-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.68rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theater-lib-db-item.active {
+  border-color: var(--accent-gold-border);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.theater-lib-db-count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   9. Mobile Full-Bleed Douyin App Overlay & Search Sheet
+   -------------------------------------------------------------------------- */
+.theater-mobile-top-overlay {
+  display: none;
+}
+
+.theater-mobile-search-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.theater-mobile-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.theater-mobile-search-input {
+  flex: 1 1 auto;
+  height: 38px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 16px;
+  outline: none;
+}
+
+.theater-mobile-search-cancel {
+  border: none;
+  background: transparent;
+  color: var(--accent-vermilion);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+}
+
+.theater-mobile-search-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0.9rem;
+}
+
+.theater-popular-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.theater-popular-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.theater-mobile-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* Header "抖音剧场" quick-return pill when inside Scriptorium mode */
+.header-theater-pill {
+  background: var(--accent-vermilion-soft);
+  border-color: var(--accent-vermilion-border);
+  color: var(--accent-vermilion);
+  font-weight: 700;
+}
+
+.header-theater-pill:hover {
+  background: var(--accent-vermilion);
+  border-color: var(--accent-vermilion);
+  color: #fffcf7;
+}
+
+/* --------------------------------------------------------------------------
+   10. Responsive Breakpoints (Tablet & Full-Bleed Mobile 100dvh)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1140px) and (min-width: 961px) {
+  .theater-left-rail {
+    width: 72px;
+    padding: 0.8rem 0.4rem;
+    align-items: center;
+  }
+
+  .theater-brand-text,
+  .theater-rail-item span {
+    display: none;
+  }
+
+  .theater-rail-item {
+    justify-content: center;
+    padding: 0.62rem;
+  }
+}
+
+@media (max-width: 1024px) {
+  .theater-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 130;
+    background: rgba(0, 0, 0, 0.56);
+  }
+
+  .theater-drawer-grabber {
+    display: block;
+    margin: 0.45rem auto 0.1rem;
+  }
+
+  .theater-side-drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: min(76dvh, 640px);
+    z-index: 135;
+    border-radius: 20px 20px 0 0;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (max-width: 960px) {
+  .theater-left-rail,
+  .theater-desktop-topbar,
+  .theater-desktop-nav-arrows {
+    display: none;
+  }
+
+  .theater-stage-layout {
+    padding: 0;
+    gap: 0;
+  }
+
+  .theater-stage-card {
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Douyin Mobile Translucent Overlay Top Header */
+  .theater-mobile-top-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 14;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+    background: linear-gradient(180deg, rgba(8, 10, 16, 0.62) 0%, transparent 100%);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-mobile-top-overlay {
+    background: linear-gradient(180deg, rgba(244, 238, 226, 0.88) 0%, transparent 100%);
+  }
+
+  .theater-mobile-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: none;
+    background: var(--th-btn-bg);
+    color: var(--th-ink);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .theater-mobile-channel-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .theater-mobile-tab {
+    position: relative;
+    border: none;
+    background: transparent;
+    color: var(--th-ink-muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 0.28rem 0.44rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .theater-mobile-tab.active {
+    color: var(--th-ink);
+    font-weight: 800;
+  }
+
+  .theater-mobile-tab.active::after {
+    content: '';
+    position: absolute;
+    left: 24%;
+    right: 24%;
+    bottom: -2px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: var(--th-gold);
+  }
+
+  .theater-mobile-top-right {
+    display: flex;
+    align-items: center;
+    gap: 0.32rem;
+    flex-shrink: 0;
+  }
+
+  .theater-mobile-scriptorium-pill {
+    height: 30px;
+    padding: 0 0.56rem;
+    border-radius: 999px;
+    border: 1px solid var(--th-border-strong);
+    background: var(--th-glass);
+    color: var(--th-ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .theater-lyrics-canvas {
+    padding: calc(56px + env(safe-area-inset-top, 0px)) 74px 0.55rem 18px;
+    gap: 0.52rem;
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .theater-live-halo {
+    font-size: 0.7rem;
+    padding: 0.24rem 0.62rem;
+    gap: 0.32rem;
+    max-width: 100%;
+  }
+
+  .theater-verse-focal {
+    align-items: flex-start;
+    padding: 0.25rem 0;
+    max-width: 100%;
+    gap: 0.42rem;
+  }
+
+  .theater-verse-ghost {
+    align-items: flex-start;
+    padding: 0.12rem 0;
+    max-width: 100%;
+  }
+
+  .theater-focal-siddham {
+    font-size: clamp(1.36rem, 5.1vw, 1.82rem);
+    line-height: 1.46;
+  }
+
+  .theater-focal-phonetic {
+    font-size: clamp(0.92rem, 3.7vw, 1.06rem);
+    line-height: 1.52;
+  }
+
+  .theater-focal-iast {
+    font-size: clamp(0.82rem, 3.2vw, 0.94rem);
+    line-height: 1.44;
+  }
+
+  .theater-focal-classical {
+    font-size: clamp(0.98rem, 4vw, 1.14rem);
+    line-height: 1.48;
+  }
+
+  .theater-right-rail {
+    right: 10px;
+    bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    gap: 0.62rem;
+  }
+
+  .theater-action-circle {
+    width: 42px;
+    height: 42px;
+  }
+
+  .theater-caption-zone {
+    padding: 0.35rem 72px calc(22px + env(safe-area-inset-bottom, 0px)) 16px;
+    gap: 0.24rem;
+  }
+
+  .theater-caption-author-row {
+    gap: 0.32rem;
+  }
+
+  .theater-author-pill {
+    max-width: 174px;
+    font-size: 0.7rem;
+    line-height: 1.6;
+    padding: 0.14rem 0.54rem;
+  }
+
+  .theater-caption-title {
+    display: block;
+    max-width: 100%;
+    font-size: 1rem;
+    line-height: 1.55;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .theater-caption-meta {
+    gap: 0.22rem 0.44rem;
+    font-size: 0.72rem;
+    max-width: 100%;
+  }
+
+  .theater-caption-translator {
+    display: block;
+    width: 100%;
+    line-height: 1.55;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .theater-acoustic-popover {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .theater-scrubber-wrap {
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+}

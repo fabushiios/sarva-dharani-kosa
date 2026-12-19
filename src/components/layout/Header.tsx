@@ -23,6 +23,7 @@ import {
   ChevronDown,
   Activity,
   RefreshCw,
+  Play,
 } from 'lucide-react';
 import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
 import {
@@ -65,6 +66,7 @@ interface HeaderProps {
   onTabChange: (tab: ActiveWorkspaceTab) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  onEnterTheaterMode?: () => void;
 }
 
 function highlightInline(text: string, query: string): React.ReactNode {
@@ -287,6 +289,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
   onTabChange,
   theme,
   onToggleTheme,
+  onEnterTheaterMode,
 }) => {
   // Decoupled immediate draft input so typing is always 60fps with 0ms lag
   const [draftQuery, setDraftQuery] = useState<string>(searchQuery);
@@ -578,6 +581,20 @@ const HeaderInner: React.FC<HeaderProps> = ({
 
         {/* Calm Right Utility Controls */}
         <div className="header-utility-actions">
+          {onEnterTheaterMode && (
+            <button
+              id="header-theater-mode-btn"
+              type="button"
+              className="header-util-btn header-theater-pill"
+              onClick={onEnterTheaterMode}
+              title="切换抖音沉浸式刷咒剧场模式"
+            >
+              <Play size={13} fill="currentColor" />
+              <span className="header-util-label-desktop">抖音剧场</span>
+              <span className="header-util-label-mobile">剧场</span>
+            </button>
+          )}
+
           <button
             id="header-buddhist-ai-shortcut"
             type="button"

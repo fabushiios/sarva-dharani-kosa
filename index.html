@@ -16,7 +16,18 @@
       name="robots"
       content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
     />
-    <meta name="theme-color" content="#f8f4eb" />
+    <meta name="theme-color" content="#080a10" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('sarva_dharani_theme_v1');
+          var mode = t === 'light' || t === 'dark' ? t : 'dark';
+          document.documentElement.setAttribute('data-theme', mode);
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', mode === 'dark' ? '#080a10' : '#f8f4eb');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="canonical" href="https://sarvakosa.com/" />
     <link rel="alternate" hreflang="zh-Hans" href="https://sarvakosa.com/" />
     <link rel="alternate" hreflang="zh-Hant" href="https://sarvakosa.com/" />

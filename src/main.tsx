@@ -8,6 +8,7 @@ import './styles/components.css';
 import './styles/originalReader.css';
 import './styles/buddhistAiQa.css';
 import './styles/scriptorium.css';
+import './styles/theater.css';
 import App from './App';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { initEdgeOriginRouter } from './core/network/edgeOriginRouter';

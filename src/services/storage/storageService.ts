@@ -151,9 +151,10 @@ export function saveScriptConfig(config: ScriptVisibilityConfig): void {
 export function loadTheme(): 'light' | 'dark' {
   try {
     const val = getLocalStorageSafe()?.getItem(THEME_KEY);
-    return val === 'dark' ? 'dark' : 'light';
+    if (val === 'light' || val === 'dark') return val;
+    return typeof window !== 'undefined' ? 'dark' : 'light';
   } catch {
-    return 'light';
+    return typeof window !== 'undefined' ? 'dark' : 'light';
   }
 }
 
@@ -263,6 +264,27 @@ export function loadChantSoftGuide(): boolean {
 export function saveChantSoftGuide(enabled: boolean): void {
   try {
     getLocalStorageSafe()?.setItem(CHANT_SOFT_GUIDE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+const EXPERIENCE_MODE_KEY = 'sarva_experience_mode_v1';
+export type StoredExperienceMode = 'theater' | 'scriptorium';
+
+export function loadExperienceMode(): StoredExperienceMode {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(EXPERIENCE_MODE_KEY);
+    if (raw === 'theater' || raw === 'scriptorium') return raw;
+    return typeof window !== 'undefined' ? 'theater' : 'scriptorium';
+  } catch {
+    return typeof window !== 'undefined' ? 'theater' : 'scriptorium';
+  }
+}
+
+export function saveExperienceMode(mode: StoredExperienceMode): void {
+  try {
+    getLocalStorageSafe()?.setItem(EXPERIENCE_MODE_KEY, mode);
   } catch {
     // ignore
   }

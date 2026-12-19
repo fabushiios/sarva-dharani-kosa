@@ -39,7 +39,7 @@ interface CompanionChatMsg {
   content: string;
 }
 
-const InlineCompanionAiPane: React.FC<{
+export const InlineCompanionAiPane: React.FC<{
   entry: DharaniEntry;
   allEntries: DharaniEntry[];
   canonCatalog: CanonCatalogItem[];
