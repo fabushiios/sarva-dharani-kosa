@@ -1,0 +1,371 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import type { DharaniEntry } from '../../types/kosaTypes';
+import type { TheaterVerseDisplay } from '../../core/theater/theaterFeed';
+import { analyzeSanskritProsody } from '../../core/sanskrit/prosody';
+import {
+  THEATER_SCRIPT_LAYER_DEFS,
+  type TheaterScriptLayerDef,
+  type TheaterStageLayerFlags,
+} from './TheaterLiveFocalVerse';
+import {
+  buildFullMantraWheelModel,
+  splitScriptGraphemes,
+} from './MantraWheelSvg';
+import { SIDDHAM_OM_BASE_PATH, SIDDHAM_OM_MARK_PATH } from '../common/BrandSealIcon';
+import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
+
+export interface Ring3DToken {
+  text: string;
+  /** Index in the original unrepeated sequence for live recitation highlighting */
+  sourceIdx: number;
+  /** True for decorative separator dots between repetitions */
+  isDivider?: boolean;
+}
+
+export interface Ring3DLayerSpec {
+  id: TheaterScriptLayerDef['id'];
+  label: string;
+  radiusPx: number;
+  yOffsetPx: number;
+  fontSizePx: number;
+  sourceTokenCount: number;
+  tokens: Ring3DToken[];
+}
+
+function tokenizeLayerFor3DRing(
+  layerId: TheaterScriptLayerDef['id'],
+  display: TheaterVerseDisplay
+): string[] {
+  switch (layerId) {
+    case 'siddham': {
+      const raw = display.siddham.trim();
+      if (!raw) return [];
+      return splitScriptGraphemes(raw).filter((g) => g.trim().length > 0);
+    }
+    case 'phonetic': {
+      const clean = display.modernPhoneticZh
+        .replace(/\([^)]*\)/g, '')
+        .replace(/（[^）]*）/g, '')
+        .replace(/\s+/g, '')
+        .trim();
+      return clean ? Array.from(clean) : [];
+    }
+    case 'iast': {
+      const raw = display.iast.trim();
+      if (!raw) return [];
+      const prosody = analyzeSanskritProsody(raw);
+      if (prosody.length > 0) {
+        return prosody.map((s) => s.iast).filter(Boolean);
+      }
+      return raw.split(/\s+/).filter(Boolean);
+    }
+    case 'classical': {
+      const clean = display.classicalZh.replace(/\s+/g, '').trim();
+      return clean ? Array.from(clean) : [];
+    }
+    case 'devanagari': {
+      const raw = display.devanagari.trim();
+      if (!raw) return [];
+      return splitScriptGraphemes(raw).filter((g) => g.trim().length > 0);
+    }
+    case 'meaning': {
+      const clean = display.meaningZh
+        .replace(/[()（）\s，、。；：]/g, '')
+        .trim();
+      return clean ? Array.from(clean) : [];
+    }
+  }
+}
+
+function buildRingTokens(
+  rawTokens: string[],
+  targetCount: number,
+  divider: string
+): Ring3DToken[] {
+  if (rawTokens.length === 0) return [];
+
+  // Cap overly long single-verse layers cleanly so glyphs never crowd in 3D space
+  if (rawTokens.length >= targetCount) {
+    const cap = Math.min(rawTokens.length, Math.max(targetCount + 6, 32));
+    if (rawTokens.length <= cap) {
+      return rawTokens.map((t, idx) => ({ text: t, sourceIdx: idx }));
+    }
+    // Evenly sample preserving full progression around the circle
+    const out: Ring3DToken[] = [];
+    for (let i = 0; i < cap; i++) {
+      const srcIdx = Math.min(rawTokens.length - 1, Math.floor((i * rawTokens.length) / cap));
+      out.push({ text: rawTokens[srcIdx], sourceIdx: srcIdx });
+    }
+    return out;
+  }
+
+  // Repeat the verse cleanly with a subtle divider so short verses form a complete unbroken 360° 3D circle
+  const out: Ring3DToken[] = [];
+  let pass = 0;
+  while (out.length < targetCount && pass < 8) {
+    if (pass > 0 && out.length < targetCount) {
+      out.push({ text: divider, sourceIdx: -1, isDivider: true });
+    }
+    for (let i = 0; i < rawTokens.length && out.length < targetCount; i++) {
+      out.push({ text: rawTokens[i], sourceIdx: i });
+    }
+    pass++;
+  }
+  return out;
+}
+
+/**
+ * Maps each currently enabled & non-empty script layer row 1-to-1 to a concentric
+ * 3D volumetric standing-glyph ring (outermost = top script row, innermost = bottom row).
+ */
+export function build3DRingLayers(
+  display: TheaterVerseDisplay | null,
+  layers: TheaterStageLayerFlags
+): Ring3DLayerSpec[] {
+  if (!display) return [];
+
+  const activeDefs: Array<{ def: TheaterScriptLayerDef; rawTokens: string[] }> = [];
+  for (const def of THEATER_SCRIPT_LAYER_DEFS) {
+    if (!layers[def.key]) continue;
+    const rawTokens = tokenizeLayerFor3DRing(def.id, display);
+    if (rawTokens.length > 0) {
+      activeDefs.push({ def, rawTokens });
+    }
+  }
+
+  const count = activeDefs.length;
+  if (count === 0) return [];
+
+  const outerRadius = count >= 5 ? 148 : count === 4 ? 142 : 134;
+  const innerRadius = count >= 5 ? 48 : count === 4 ? 54 : 66;
+  const maxYOffset = count >= 4 ? 26 : 16;
+
+  return activeDefs.map(({ def, rawTokens }, idx) => {
+    const t = count === 1 ? 0 : idx / (count - 1);
+    const radiusPx = Math.round(outerRadius - (outerRadius - innerRadius) * t);
+    const yOffsetPx = Math.round(-maxYOffset + maxYOffset * 2 * t);
+
+    const isIast = def.id === 'iast';
+    const isSiddham = def.id === 'siddham';
+    const baseTarget = Math.max(
+      12,
+      Math.min(isIast ? 20 : 30, Math.round((2 * Math.PI * radiusPx) / (isIast ? 34 : 26)))
+    );
+    const fontSizePx = isSiddham
+      ? Math.max(15, Math.min(22, Math.round(14 + (1 - t) * 7)))
+      : isIast
+        ? Math.max(11, Math.min(14, Math.round(11 + (1 - t) * 3)))
+        : Math.max(12, Math.min(17, Math.round(12 + (1 - t) * 5)));
+
+    const divider = isSiddham ? '𑗂' : '·';
+    const tokens = buildRingTokens(rawTokens, baseTarget, divider);
+
+    return {
+      id: def.id,
+      label: def.label,
+      radiusPx,
+      yOffsetPx,
+      fontSizePx,
+      sourceTokenCount: rawTokens.length,
+      tokens,
+    };
+  });
+}
+
+export interface Theater3DMantraRingsProps {
+  entry: DharaniEntry;
+  display: TheaterVerseDisplay | null;
+  layers: TheaterStageLayerFlags;
+  isPlaying: boolean;
+  rate: number;
+}
+
+/**
+ * Right-Wing 3D Volumetric Multi-Layer Rotating Mantra Rings (类似金刚萨埵百字明 3D 观想咒轮):
+ * - Maps EVERY enabled script layer row 1-to-1 to a concentric 3D ring of standing extruded glyphs.
+ * - Rotates smoothly clockwise around the central 3D vertical axis at exact `rate` speed via rAF
+ *   (0 React re-renders per animation frame).
+ * - Highlights the currently recited syllable across every visible 3D ring simultaneously.
+ */
+export const Theater3DMantraRings: React.FC<Theater3DMantraRingsProps> = React.memo(
+  ({ entry, display, layers, isPlaying, rate }) => {
+    const live = usePlaybackSyllable(isPlaying);
+    const wheelModel = useMemo(() => buildFullMantraWheelModel(entry), [entry]);
+    const rings = useMemo(() => build3DRingLayers(display, layers), [display, layers]);
+
+    const rotorElsRef = useRef<Array<HTMLDivElement | null>>([]);
+    const ringOffsetsRef = useRef<number[]>([]);
+    const angleRef = useRef<number>(0);
+    const rateRef = useRef<number>(rate);
+    rateRef.current = rate;
+    ringOffsetsRef.current = rings.map((r) => r.yOffsetPx);
+
+    useEffect(() => {
+      if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+        return;
+      }
+      let rafId = 0;
+      let lastTs = 0;
+      // 11 deg/sec at 1.0x clockwise (`rotateY(-angle)` viewed from above under `rotateX(-34deg)`)
+      const BASE_DEG_PER_SEC = 11;
+
+      const tick = (ts: number) => {
+        if (lastTs > 0) {
+          const dt = Math.min(0.1, (ts - lastTs) / 1000);
+          angleRef.current =
+            (angleRef.current + BASE_DEG_PER_SEC * Math.max(0.25, rateRef.current) * dt) % 360;
+          const a = angleRef.current;
+          const offsets = ringOffsetsRef.current;
+          const els = rotorElsRef.current;
+          for (let i = 0; i < offsets.length; i++) {
+            const el = els[i];
+            if (el) {
+              // Subtle harmonic phase offset per ring so concentric rings flow organically clockwise
+              const ringAngle = (a + i * 14) % 360;
+              el.style.transform = `translateY(${offsets[i]}px) rotateY(${(-ringAngle).toFixed(2)}deg)`;
+            }
+          }
+        }
+        lastTs = ts;
+        rafId = window.requestAnimationFrame(tick);
+      };
+
+      rafId = window.requestAnimationFrame(tick);
+      return () => {
+        if (rafId) window.cancelAnimationFrame(rafId);
+      };
+    }, []);
+
+    const verseSyllableCount = useMemo(() => {
+      if (!display?.iast) return 0;
+      return analyzeSanskritProsody(display.iast).length;
+    }, [display?.iast]);
+
+    const liveSyllableRatio = useMemo(() => {
+      if (!isPlaying || live.currentSyllableIndex === null) return -1;
+      const denom = Math.max(1, verseSyllableCount);
+      return Math.max(0, Math.min(0.999, (live.currentSyllableIndex - 1) / denom));
+    }, [isPlaying, live.currentSyllableIndex, verseSyllableCount]);
+
+    const rateLabel = `${Number.isInteger(rate) ? rate.toFixed(1) : Number(rate).toFixed(2).replace(/0$/, '')}x`;
+
+    return (
+      <div
+        id="theater-3d-mantra-rings"
+        className={`th3d-panel ${isPlaying ? 'is-chanting' : ''}`}
+        aria-label="多体 3D 立体顺时针旋转咒圈"
+      >
+        <div className="th3d-scene">
+          {/* Cosmic / Luminous Background Aura */}
+          <div className="th3d-aura-glow" aria-hidden="true" />
+
+          <div className="th3d-stage">
+            {/* Central 3D Floating Seed Syllable (like Vajrasattva central Bīja) */}
+            <div className="th3d-center-bija" aria-hidden="true">
+              {wheelModel.centerBijaSiddham ? (
+                <span className="siddham-glyph th3d-bija-text">
+                  {wheelModel.centerBijaSiddham}
+                </span>
+              ) : (
+                <svg className="th3d-bija-svg" viewBox="0 0 100 100" fill="currentColor">
+                  <path d={SIDDHAM_OM_BASE_PATH} />
+                  <path d={SIDDHAM_OM_MARK_PATH} />
+                </svg>
+              )}
+            </div>
+
+            {rings.length === 0 ? (
+              <div className="th3d-empty-hint">开启左侧文字层以显现 3D 咒圈</div>
+            ) : (
+              rings.map((ring, rIdx) => {
+                const stepDeg = 360 / Math.max(1, ring.tokens.length);
+                const activeSourceIdx =
+                  isPlaying && liveSyllableRatio >= 0 && ring.sourceTokenCount > 0
+                    ? Math.min(
+                        ring.sourceTokenCount - 1,
+                        Math.floor(liveSyllableRatio * ring.sourceTokenCount)
+                      )
+                    : -1;
+
+                return (
+                  <React.Fragment key={ring.id}>
+                    {/* Flat Luminous 3D Orbital Circle Track connecting the standing 3D glyphs */}
+                    <div
+                      className={`th3d-orbit-ring is-layer-${ring.id}`}
+                      style={{
+                        width: `${ring.radiusPx * 2}px`,
+                        height: `${ring.radiusPx * 2}px`,
+                        transform: `translate(-50%, -50%) translateY(${ring.yOffsetPx + 10}px) rotateX(90deg)`,
+                      }}
+                      aria-hidden="true"
+                    />
+
+                    {/* Rotating 3D Cylinder of Standing Extruded 3D Glyphs */}
+                    <div
+                      ref={(el) => {
+                        rotorElsRef.current[rIdx] = el;
+                      }}
+                      className={`th3d-ring-rotor is-layer-${ring.id}`}
+                      data-ring-layer={ring.id}
+                      style={{
+                        transform: `translateY(${ring.yOffsetPx}px) rotateY(${-(rIdx * 14)}deg)`,
+                      }}
+                    >
+                      {ring.tokens.map((tok, tIdx) => {
+                        const theta = tIdx * stepDeg;
+                        const isSpoken =
+                          !tok.isDivider && activeSourceIdx >= 0 && tok.sourceIdx === activeSourceIdx;
+                        const fontClass =
+                          ring.id === 'siddham'
+                            ? 'siddham-glyph'
+                            : ring.id === 'iast'
+                              ? 'is-font-iast'
+                              : ring.id === 'classical' || ring.id === 'meaning'
+                                ? 'is-font-serif'
+                                : ring.id === 'devanagari'
+                                  ? 'is-font-deva'
+                                  : 'is-font-sans';
+
+                        return (
+                          <span
+                            key={`${ring.id}-${tIdx}`}
+                            className={`th3d-glyph is-layer-${ring.id} ${fontClass} ${tok.isDivider ? 'is-divider' : ''} ${isSpoken ? 'is-spoken' : ''}`}
+                            style={{
+                              fontSize: `${ring.fontSizePx}px`,
+                              transform: `translate(-50%, -50%) rotateY(${theta.toFixed(2)}deg) translateZ(${ring.radiusPx}px)`,
+                            }}
+                          >
+                            <span className="th3d-glyph-depth" aria-hidden="true">
+                              {tok.text}
+                            </span>
+                            <span className="th3d-glyph-mid" aria-hidden="true">
+                              {tok.text}
+                            </span>
+                            <span className="th3d-glyph-face">{tok.text}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </React.Fragment>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Clean Legend Strip Below 3D Rings */}
+        <div className="th3d-caption">
+          <div className="th3d-legend-dots">
+            {rings.map((ring) => (
+              <span key={ring.id} className={`th3d-legend-chip is-layer-${ring.id}`}>
+                <i className="th3d-legend-dot" aria-hidden="true" />
+                <span>{ring.label}</span>
+              </span>
+            ))}
+          </div>
+          <span className="th3d-rate">{rings.length} 圈 · {rateLabel} 顺旋</span>
+        </div>
+      </div>
+    );
+  }
+);

@@ -667,20 +667,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.62rem;
-  max-width: min(94%, 760px);
-  padding: 0.65rem 1.2rem;
-  animation: theater-focal-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  gap: 0.56rem;
+  max-width: min(96%, 680px);
+  padding: 0.5rem 0.75rem;
+  animation: theater-focal-enter 0.22s ease-out;
 }
 
 @keyframes theater-focal-enter {
   from {
-    opacity: 0.35;
-    transform: scale(0.96) translateY(8px);
+    opacity: 0.55;
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
   }
 }
 
@@ -3710,19 +3708,26 @@
 .theater-root.is-clean-screen .theater-right-rail,
 .theater-root.is-clean-screen .theater-fs-top-overlay,
 .theater-root.is-clean-screen .theater-desktop-nav-arrows,
-.theater-root.is-clean-screen .theater-layer-edge-toggle {
+.theater-root.is-clean-screen .theater-layer-switches-rail,
+.theater-root.is-clean-screen .theater-pane-switcher {
   opacity: 0;
   pointer-events: none;
 }
 
 /* ==========================================================================
-   16. Left-Edge Horizontal Script Layer Toggle Switches
+   16. Stationary Left-Edge Script Layer Switches Rail (Zero Vertical Jumping!)
    ========================================================================== */
-.theater-verse-focal.has-edge-layer-toggles {
-  width: 100%;
-  max-width: none;
-  padding: 0.65rem 0;
-  gap: 0.54rem;
+.theater-layer-switches-rail {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  transition: opacity 0.2s ease;
 }
 
 .theater-focal-layer-row {
@@ -3731,37 +3736,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 28px;
   overflow: visible;
 }
 
-.theater-focal-layer-row.is-layer-off {
-  min-height: 24px;
-}
-
 .theater-focal-layer-main {
-  max-width: min(760px, calc(100% - 196px));
+  max-width: 100%;
   margin-inline: auto;
   text-align: center;
 }
 
-.theater-focal-layer-off-slot {
-  width: 1px;
-  height: 24px;
-  pointer-events: none;
-}
-
 .theater-layer-edge-toggle {
   --layer-accent: var(--th-gold);
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 5;
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 24px;
+  height: 25px;
   padding: 0 9px 0 5px;
   border-radius: 999px;
   border: 1px solid var(--th-border);
@@ -3779,28 +3769,7 @@
     opacity 0.18s ease,
     border-color 0.18s ease,
     background-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.16s ease;
-}
-
-.theater-layer-edge-toggle::after {
-  content: '';
-  position: absolute;
-  left: calc(100% + 4px);
-  top: 50%;
-  width: 12px;
-  height: 1px;
-  background: var(--layer-accent);
-  opacity: 0;
-  transform: scaleX(0.4);
-  transform-origin: left center;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-  pointer-events: none;
-}
-
-.theater-layer-edge-toggle:hover::after {
-  opacity: 0.55;
-  transform: scaleX(1);
+    color 0.18s ease;
 }
 
 .theater-layer-edge-toggle.is-layer-siddham {
@@ -3834,9 +3803,13 @@
 }
 
 .theater-layer-edge-toggle.is-off {
-  opacity: 0.46;
+  opacity: 0.48;
   background: transparent;
   border-style: dashed;
+}
+
+.theater-layer-edge-toggle.is-unavailable.is-off {
+  opacity: 0.28;
 }
 
 .theater-layer-edge-toggle:hover {
@@ -3891,7 +3864,103 @@
 }
 
 /* ==========================================================================
-   17. Circular Buddhist Mantra Wheel (咒轮图) Preview Cards & Avatars
+   17. 3-Zone Desktop Cinema Triptych & Compact/Mobile Horizontal Swipe Carousel
+   ========================================================================== */
+.theater-pane-switcher {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--th-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--th-border-strong);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  transition: opacity 0.2s ease;
+}
+
+.theater-pane-tab {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-family: var(--font-zh-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 5px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.theater-pane-tab.active {
+  background: var(--th-accent);
+  color: #fffcf7;
+}
+
+.theater-triptych-viewport {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+}
+
+.theater-triptych-track {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  padding: 0 76px 0 94px;
+  min-width: 0;
+}
+
+.theater-triptych-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.theater-triptych-pane.is-wheel-pane {
+  flex: 0 0 clamp(235px, 23.5vw, 336px);
+  padding: 40px 8px 98px 6px;
+}
+
+.theater-triptych-pane.is-lyrics-pane {
+  flex: 1 1 auto;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.theater-triptych-pane.is-lyrics-pane .theater-lyrics-canvas {
+  width: 100%;
+  height: 100%;
+  padding: 1.5rem 10px 1.1rem 10px;
+}
+
+.theater-triptych-pane.is-lyrics-pane .theater-verse-ghost {
+  max-width: min(94%, 560px);
+}
+
+.theater-triptych-pane.is-rings3d-pane {
+  flex: 0 0 clamp(250px, 25vw, 368px);
+  padding: 34px 4px 72px 4px;
+}
+
+/* ==========================================================================
+   18. Circular Buddhist Mantra Wheel (咒轮图) — Cards, Avatars & Live Stage
    ========================================================================== */
 .mantra-wheel-svg {
   display: block;
@@ -3910,6 +3979,105 @@
   font-family: var(--font-zh-serif);
 }
 
+.mantra-wheel-svg .mw-ring-mixed {
+  font-family: var(--font-siddham), var(--font-zh-serif), serif;
+}
+
+.mw-active-arc-path {
+  transition: stroke-opacity 0.2s ease;
+}
+
+.mantra-wheel-live-beacon circle:first-child {
+  animation: theater-beacon-pulse 1.15s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes theater-beacon-pulse {
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.24);
+  }
+}
+
+/* Left-Wing Live Rotating Full-Content Mantra Wheel Panel */
+.theater-stage-wheel-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  max-width: 332px;
+}
+
+.theater-stage-wheel-frame {
+  position: relative;
+  width: min(100%, 308px);
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 12px 28px rgba(150, 20, 16, 0.34));
+  transition: filter 0.3s ease;
+}
+
+.theater-stage-wheel-panel.is-chanting .theater-stage-wheel-frame {
+  filter: drop-shadow(0 14px 36px rgba(188, 36, 22, 0.48));
+}
+
+.theater-root[data-theme-mode='light'] .theater-stage-wheel-frame {
+  filter: drop-shadow(0 10px 24px rgba(140, 24, 18, 0.24));
+}
+
+.theater-stage-wheel-rotor {
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.theater-stage-wheel-caption {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.38rem;
+  padding: 0.22rem 0.68rem;
+  border-radius: 999px;
+  background: var(--th-glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--th-border);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--th-ink-sub);
+  white-space: nowrap;
+}
+
+.tsw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #d93221;
+  box-shadow: 0 0 8px rgba(217, 50, 33, 0.75);
+}
+
+.theater-stage-wheel-panel.is-chanting .tsw-dot {
+  background: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.95);
+}
+
+.tsw-rate {
+  color: var(--th-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Discovery Card Wheel & Avatars */
 .th-card-wheel-stage {
   position: relative;
   z-index: 2;
@@ -3963,6 +4131,516 @@
 
 .theater-root.is-chanting .theater-avatar-seal.is-wheel-avatar .mantra-wheel-svg {
   animation: theater-disc-spin 28s linear infinite;
+}
+
+/* ==========================================================================
+   19. Right-Wing 3D Volumetric Multi-Layer Rotating Mantra Rings (类似图3 3D观想咒轮)
+   ========================================================================== */
+.th3d-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  max-width: 364px;
+}
+
+.th3d-scene {
+  position: relative;
+  width: 330px;
+  height: 316px;
+  perspective: 860px;
+  perspective-origin: 50% 42%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.th3d-aura-glow {
+  position: absolute;
+  inset: 14% 10%;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(130, 185, 255, 0.16) 0%,
+    rgba(228, 186, 100, 0.1) 42%,
+    transparent 74%
+  );
+  filter: blur(18px);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-aura-glow {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(186, 132, 46, 0.14) 0%,
+    rgba(166, 43, 43, 0.08) 44%,
+    transparent 74%
+  );
+}
+
+.th3d-stage {
+  position: relative;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(-34deg);
+}
+
+.th3d-center-bija {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%) rotateX(34deg);
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff6d4;
+  filter: drop-shadow(0 0 12px rgba(244, 210, 122, 0.85))
+    drop-shadow(0 0 24px rgba(154, 198, 255, 0.45));
+  animation: th3d-bija-float 3.8s ease-in-out infinite;
+}
+
+.theater-root[data-theme-mode='light'] .th3d-center-bija {
+  color: #a81e1c;
+  filter: drop-shadow(0 4px 10px rgba(168, 30, 28, 0.35))
+    drop-shadow(0 0 12px rgba(226, 174, 72, 0.35));
+}
+
+.th3d-bija-text {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.th3d-bija-svg {
+  width: 34px;
+  height: 34px;
+}
+
+@keyframes th3d-bija-float {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotateX(34deg) translateY(-3px);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotateX(34deg) translateY(3px);
+  }
+}
+
+.th3d-orbit-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 224, 200, 0.16);
+  box-shadow: inset 0 0 14px rgba(190, 220, 255, 0.08);
+  pointer-events: none;
+}
+
+.th3d-orbit-ring.is-layer-siddham {
+  border-color: rgba(239, 209, 139, 0.28);
+}
+
+.th3d-orbit-ring.is-layer-phonetic {
+  border-color: rgba(139, 224, 188, 0.24);
+}
+
+.th3d-orbit-ring.is-layer-iast {
+  border-color: rgba(159, 203, 240, 0.24);
+}
+
+.th3d-orbit-ring.is-layer-classical {
+  border-color: rgba(246, 232, 198, 0.22);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-orbit-ring {
+  border-color: rgba(132, 92, 48, 0.2);
+  box-shadow: none;
+}
+
+.theater-root[data-theme-mode='light'] .th3d-orbit-ring.is-layer-siddham {
+  border-color: rgba(155, 41, 41, 0.25);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-orbit-ring.is-layer-phonetic {
+  border-color: rgba(29, 91, 68, 0.22);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-orbit-ring.is-layer-iast {
+  border-color: rgba(36, 78, 107, 0.22);
+}
+
+.th3d-ring-rotor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.th3d-glyph {
+  --g3d-face: #f6f2e8;
+  --g3d-mid: #b39252;
+  --g3d-depth: #6d4f1d;
+  --g3d-glow: rgba(238, 210, 140, 0.72);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-block;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+}
+
+.th3d-glyph.is-font-iast {
+  font-family: var(--font-iast);
+  font-weight: 600;
+}
+
+.th3d-glyph.is-font-serif {
+  font-family: var(--font-zh-serif);
+}
+
+.th3d-glyph.is-font-sans {
+  font-family: var(--font-zh-sans);
+}
+
+.th3d-glyph.is-font-deva {
+  font-family: var(--font-devanagari);
+}
+
+/* Dark theme celestial luminous 3D extruded palettes (inspired by 3D Vajrasattva wheel) */
+.th3d-glyph.is-layer-siddham {
+  --g3d-face: #fff5d6;
+  --g3d-mid: #d7a64a;
+  --g3d-depth: #7d4a16;
+  --g3d-glow: rgba(246, 210, 120, 0.85);
+}
+
+.th3d-glyph.is-layer-phonetic {
+  --g3d-face: #d4ffee;
+  --g3d-mid: #4cb892;
+  --g3d-depth: #1a634b;
+  --g3d-glow: rgba(118, 232, 188, 0.78);
+}
+
+.th3d-glyph.is-layer-iast {
+  --g3d-face: #dcefff;
+  --g3d-mid: #5a9ed4;
+  --g3d-depth: #1e4b73;
+  --g3d-glow: rgba(135, 198, 252, 0.78);
+}
+
+.th3d-glyph.is-layer-classical {
+  --g3d-face: #fffaf0;
+  --g3d-mid: #c5b494;
+  --g3d-depth: #6b5c44;
+  --g3d-glow: rgba(252, 240, 212, 0.72);
+}
+
+.th3d-glyph.is-layer-devanagari {
+  --g3d-face: #ffe7b8;
+  --g3d-mid: #c78b36;
+  --g3d-depth: #6e4512;
+  --g3d-glow: rgba(242, 190, 98, 0.78);
+}
+
+.th3d-glyph.is-layer-meaning {
+  --g3d-face: #ffe0de;
+  --g3d-mid: #d96b64;
+  --g3d-depth: #782723;
+  --g3d-glow: rgba(244, 134, 126, 0.78);
+}
+
+/* Light Xuan Paper theme sculpted 3D carved relief palettes */
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-layer-siddham {
+  --g3d-face: #a42220;
+  --g3d-mid: #d68d4a;
+  --g3d-depth: #5c100f;
+  --g3d-glow: rgba(164, 34, 32, 0.28);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-layer-phonetic {
+  --g3d-face: #185c43;
+  --g3d-mid: #5aa384;
+  --g3d-depth: #0d3627;
+  --g3d-glow: rgba(24, 92, 67, 0.25);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-layer-iast {
+  --g3d-face: #1e4b6d;
+  --g3d-mid: #6a99ba;
+  --g3d-depth: #102b40;
+  --g3d-glow: rgba(30, 75, 109, 0.24);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-layer-classical {
+  --g3d-face: #2c2017;
+  --g3d-mid: #9a7c54;
+  --g3d-depth: #140e09;
+  --g3d-glow: rgba(92, 68, 36, 0.24);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-layer-devanagari {
+  --g3d-face: #8c5a10;
+  --g3d-mid: #cfa04e;
+  --g3d-depth: #4d2e05;
+  --g3d-glow: rgba(140, 90, 16, 0.26);
+}
+
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-layer-meaning {
+  --g3d-face: #8f2d38;
+  --g3d-mid: #c87a84;
+  --g3d-depth: #4e141b;
+  --g3d-glow: rgba(143, 45, 56, 0.24);
+}
+
+.th3d-glyph-face {
+  position: relative;
+  display: inline-block;
+  color: var(--g3d-face);
+  text-shadow:
+    0 1px 0 var(--g3d-mid),
+    0 2px 0 var(--g3d-depth),
+    0 0 10px var(--g3d-glow);
+}
+
+.th3d-glyph-mid,
+.th3d-glyph-depth {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.th3d-glyph-mid {
+  color: var(--g3d-mid);
+  transform: translateZ(-1.8px);
+}
+
+.th3d-glyph-depth {
+  color: var(--g3d-depth);
+  transform: translateZ(-3.6px);
+  opacity: 0.9;
+}
+
+.th3d-glyph.is-divider {
+  opacity: 0.48;
+}
+
+.th3d-glyph.is-spoken .th3d-glyph-face {
+  color: #ffffff;
+  text-shadow:
+    0 0 6px #ffffff,
+    0 0 14px #ffe066,
+    0 0 24px #ff9d3b;
+}
+
+.theater-root[data-theme-mode='light'] .th3d-glyph.is-spoken .th3d-glyph-face {
+  color: #d61f1c;
+  text-shadow:
+    0 1px 0 #f6c453,
+    0 0 10px rgba(246, 196, 83, 0.95),
+    0 0 18px rgba(214, 31, 28, 0.52);
+}
+
+.th3d-empty-hint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%) rotateX(34deg);
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--th-ink-muted);
+}
+
+.th3d-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.th3d-legend-dots {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.28rem 0.5rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--th-glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--th-border);
+}
+
+.th3d-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--th-ink-sub);
+}
+
+.th3d-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--th-gold);
+}
+
+.th3d-legend-chip.is-layer-siddham .th3d-legend-dot {
+  background: var(--th-siddham);
+}
+
+.th3d-legend-chip.is-layer-phonetic .th3d-legend-dot {
+  background: var(--th-phonetic);
+}
+
+.th3d-legend-chip.is-layer-iast .th3d-legend-dot {
+  background: var(--th-iast);
+}
+
+.th3d-legend-chip.is-layer-classical .th3d-legend-dot {
+  background: var(--th-gold);
+}
+
+.th3d-legend-chip.is-layer-devanagari .th3d-legend-dot {
+  background: var(--th-gold);
+}
+
+.th3d-legend-chip.is-layer-meaning .th3d-legend-dot {
+  background: var(--th-accent);
+}
+
+.th3d-rate {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--th-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   20. Compact Desktop / Drawer-Open / Tablet / Mobile Swipeable 3-Pane Mode
+   ========================================================================== */
+@media (max-width: 1200px) {
+  .theater-pane-switcher {
+    display: inline-flex;
+  }
+
+  .theater-triptych-viewport {
+    display: block;
+    overflow: hidden;
+  }
+
+  .theater-triptych-track {
+    flex: 0 0 300%;
+    width: 300%;
+    min-width: 300%;
+    padding: 0;
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .theater-triptych-track.is-swiping-x {
+    transition: none;
+  }
+
+  .theater-triptych-track.is-pane-wheel {
+    transform: translate3d(calc(0% + var(--th-swipe-x, 0px)), 0, 0);
+  }
+
+  .theater-triptych-track.is-pane-lyrics {
+    transform: translate3d(calc(-33.333333% + var(--th-swipe-x, 0px)), 0, 0);
+  }
+
+  .theater-triptych-track.is-pane-rings3d {
+    transform: translate3d(calc(-66.666667% + var(--th-swipe-x, 0px)), 0, 0);
+  }
+
+  .theater-triptych-pane,
+  .theater-triptych-pane.is-wheel-pane,
+  .theater-triptych-pane.is-lyrics-pane,
+  .theater-triptych-pane.is-rings3d-pane {
+    flex: 0 0 33.333333%;
+    width: 33.333333%;
+    min-width: 33.333333%;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .theater-triptych-pane.is-wheel-pane {
+    padding: 74px 78px 116px 78px;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-lyrics-canvas {
+    padding: 4.2rem 82px 1.1rem 98px;
+  }
+
+  .theater-triptych-pane.is-rings3d-pane {
+    padding: 68px 74px 104px 74px;
+  }
+
+  .theater-layer-switches-rail.is-mobile-subpane {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Also switch to swipeable 3-pane mode when desktop side drawer narrows the stage */
+.theater-root.has-drawer-open .theater-pane-switcher {
+  display: inline-flex;
+}
+
+.theater-root.has-drawer-open .theater-triptych-viewport {
+  display: block;
+  overflow: hidden;
+}
+
+.theater-root.has-drawer-open .theater-triptych-track {
+  flex: 0 0 300%;
+  width: 300%;
+  min-width: 300%;
+  padding: 0;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theater-root.has-drawer-open .theater-triptych-track.is-pane-wheel {
+  transform: translate3d(calc(0% + var(--th-swipe-x, 0px)), 0, 0);
+}
+
+.theater-root.has-drawer-open .theater-triptych-track.is-pane-lyrics {
+  transform: translate3d(calc(-33.333333% + var(--th-swipe-x, 0px)), 0, 0);
+}
+
+.theater-root.has-drawer-open .theater-triptych-track.is-pane-rings3d {
+  transform: translate3d(calc(-66.666667% + var(--th-swipe-x, 0px)), 0, 0);
+}
+
+.theater-root.has-drawer-open .theater-triptych-pane,
+.theater-root.has-drawer-open .theater-triptych-pane.is-wheel-pane,
+.theater-root.has-drawer-open .theater-triptych-pane.is-lyrics-pane,
+.theater-root.has-drawer-open .theater-triptych-pane.is-rings3d-pane {
+  flex: 0 0 33.333333%;
+  width: 33.333333%;
+  min-width: 33.333333%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.theater-root.has-drawer-open .theater-layer-switches-rail.is-mobile-subpane {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Mobile Responsive Overrides for Home Grid & Fullscreen Modal */
@@ -4070,38 +4748,33 @@
     font-size: 0.82rem;
   }
 
-  /* Fullscreen Mobile Lyrics + Left-Edge Layer Toggles */
-  .theater-lyrics-canvas {
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 68px 0.55rem 10px;
+  /* Fullscreen Mobile Top Pane Switcher cleanly positioned below top icon bar (0 occlusion!) */
+  .theater-pane-switcher {
+    top: calc(54px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
   }
 
-  .theater-verse-focal.has-edge-layer-toggles {
-    padding: 0.25rem 0;
-    gap: 0.42rem;
+  .theater-pane-tab {
+    font-size: 0.72rem;
+    padding: 4px 12px;
   }
 
-  .theater-focal-layer-row {
-    justify-content: flex-start;
-    gap: 0.48rem;
-    min-height: 24px;
+  /* Stationary Left-Edge Switches on Mobile Lyrics Pane */
+  .theater-layer-switches-rail {
+    left: 8px;
+    gap: 8px;
   }
 
   .theater-layer-edge-toggle {
-    position: static;
-    transform: none;
-    flex-shrink: 0;
     height: 22px;
     padding: 0 7px 0 4px;
     gap: 4px;
-    font-size: 0.65rem;
-  }
-
-  .theater-layer-edge-toggle::after {
-    display: none;
+    font-size: 0.64rem;
   }
 
   .theater-layer-switch-track {
-    width: 18px;
+    width: 17px;
     height: 10px;
   }
 
@@ -4111,15 +4784,39 @@
   }
 
   .theater-layer-edge-toggle.is-on .theater-layer-switch-knob {
-    transform: translateX(8px);
+    transform: translateX(7px);
   }
 
-  .theater-focal-layer-main {
-    flex: 1 1 auto;
-    min-width: 0;
-    max-width: none;
-    margin: 0;
+  .theater-triptych-pane.is-lyrics-pane .theater-lyrics-canvas {
+    padding: calc(92px + env(safe-area-inset-top, 0px)) 66px 0.55rem 74px;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-focal-layer-row {
+    justify-content: flex-start;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-focal-layer-main {
+    margin-inline: 0;
     text-align: left;
+  }
+
+  .theater-triptych-pane.is-wheel-pane {
+    padding: calc(84px + env(safe-area-inset-top, 0px)) 66px 136px 16px;
+  }
+
+  .theater-stage-wheel-frame {
+    width: min(70vw, 276px);
+  }
+
+  .theater-triptych-pane.is-rings3d-pane {
+    padding: calc(80px + env(safe-area-inset-top, 0px)) 64px 130px 10px;
+  }
+
+  .th3d-scene {
+    width: 300px;
+    height: 280px;
+    transform: scale(0.82);
+    transform-origin: center center;
   }
 
   .theater-verse-ghost {

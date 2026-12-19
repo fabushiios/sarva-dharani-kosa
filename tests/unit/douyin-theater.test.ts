@@ -33,8 +33,13 @@ import {
 } from '../../src/components/theater/TheaterDiscoveryHome';
 import {
   MantraWheelSvg,
+  buildFullMantraWheelModel,
   buildMantraWheelData,
 } from '../../src/components/theater/MantraWheelSvg';
+import {
+  Theater3DMantraRings,
+  build3DRingLayers,
+} from '../../src/components/theater/Theater3DMantraRings';
 import { Header } from '../../src/components/layout/Header';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
@@ -282,8 +287,14 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(stageCardHtml).toContain('详览');
   });
 
-  it('builds circular rotated Mantra Wheel SVGs (咒轮图) from real entry content for both cards and avatars', () => {
-    const hydrated = FIRST_SCREEN_CORPUS[0];
+  it('packs 100% of ALL database original verses into compact-center Mantra Wheel SVGs with live verse highlight spans', () => {
+    const hydrated = FIRST_SCREEN_CORPUS[0]; // DB1 Fangshan 487-verse mantra
+    const model = buildFullMantraWheelModel(hydrated);
+    expect(model.totalVersesIncluded).toBe(hydrated.verses.length);
+    expect(model.fullRings.length).toBeGreaterThanOrEqual(12);
+    expect(model.verseSpanMap.has(0)).toBe(true);
+    expect(model.verseSpanMap.has(hydrated.verses.length - 1)).toBe(true);
+
     const data = buildMantraWheelData(hydrated);
     expect(data.outerRing.length).toBeGreaterThan(8);
     expect(data.middleRing.length).toBeGreaterThan(8);
@@ -294,9 +305,25 @@ describe('Douyin Immersive Mantra Theater', () => {
       React.createElement(MantraWheelSvg, { entry: hydrated, variant: 'card' })
     );
     expect(cardSvg).toContain('mantra-wheel-svg is-variant-card');
+    expect(cardSvg).toContain('viewBox="0 0 400 400"');
+    expect(cardSvg).toContain('r="42"'); // compact 21% core radius
     expect(cardSvg).toContain('<textPath');
     expect(cardSvg).toContain('mantra-wheel-rings');
     expect(cardSvg).toContain('mantra-wheel-center');
+
+    // Stage variant highlights the exact recited verse with glowing arc + tspan + live beacon
+    const stageSvg = renderToStaticMarkup(
+      React.createElement(MantraWheelSvg, {
+        entry: hydrated,
+        variant: 'stage',
+        activeVerseIdx: 261,
+        activeVerseProgress: 0.5,
+        isChanting: true,
+      })
+    );
+    expect(stageSvg).toContain('mantra-wheel-active-arcs');
+    expect(stageSvg).toContain('mw-active-verse-tspan');
+    expect(stageSvg).toContain('mantra-wheel-live-beacon');
 
     const avatarSvg = renderToStaticMarkup(
       React.createElement(MantraWheelSvg, { entry: hydrated, variant: 'avatar' })
@@ -315,6 +342,62 @@ describe('Douyin Immersive Mantra Theater', () => {
     const stubData = buildMantraWheelData(stubEntry);
     expect(stubData.outerRing).toContain('佛顶尊胜陀罗尼经');
     expect(stubData.centerBijaSiddham).toBeTruthy();
+  });
+
+  it('maps each visible script row 1-to-1 to a 3D volumetric rotating ring', () => {
+    const active = FIRST_SCREEN_CORPUS[0];
+    const disp = resolveTheaterVerseDisplay(active.verses[0], false);
+
+    const fourLayers = build3DRingLayers(disp, {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: true,
+      showDevanagari: false,
+      showMeaningZh: false,
+    });
+    expect(fourLayers.map((r) => r.id)).toEqual(['siddham', 'phonetic', 'iast', 'classical']);
+    expect(fourLayers[0].radiusPx).toBeGreaterThan(fourLayers[3].radiusPx);
+
+    const fiveLayers = build3DRingLayers(disp, {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: true,
+      showDevanagari: true,
+      showMeaningZh: false,
+    });
+    expect(fiveLayers.map((r) => r.id)).toEqual([
+      'siddham',
+      'phonetic',
+      'iast',
+      'classical',
+      'devanagari',
+    ]);
+
+    const ringsHtml = renderToStaticMarkup(
+      React.createElement(Theater3DMantraRings, {
+        entry: active,
+        display: disp,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        rate: 1.25,
+      })
+    );
+    expect(ringsHtml).toContain('id="theater-3d-mantra-rings"');
+    expect(ringsHtml).toContain('data-ring-layer="siddham"');
+    expect(ringsHtml).toContain('data-ring-layer="phonetic"');
+    expect(ringsHtml).toContain('data-ring-layer="iast"');
+    expect(ringsHtml).toContain('data-ring-layer="classical"');
+    expect(ringsHtml).toContain('th3d-glyph-depth');
+    expect(ringsHtml).toContain('4 圈 · 1.25x 顺旋');
   });
 
   it('filters Douyin Jingxuan Discovery Home categories without 经典名咒 and renders Mantra Wheel thumbnails & avatars', () => {
@@ -397,7 +480,7 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(homeHtml).not.toContain('id="theater-video-stage"');
   });
 
-  it('renders Fullscreen Cinema player with left-edge layer switches, Mantra Wheel avatar, and removed caption merits / stage card / duplicate subtitle button', () => {
+  it('renders Fullscreen Cinema 3-zone stage (stationary switches, left Mantra Wheel, center lyrics, right 3D rings & mobile pane switcher)', () => {
     const active = FIRST_SCREEN_CORPUS[0];
     const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
 
@@ -447,13 +530,22 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(darkHtml).toContain('id="theater-theme-toggle-btn"');
     expect(darkHtml).toContain('id="theater-mobile-search-btn"');
 
-    // Left-edge per-layer horizontal toggle switches
-    expect(darkHtml).toContain('has-edge-layer-toggles');
+    // Stationary left-edge script layer toggle rail (zero vertical bounce!)
+    expect(darkHtml).toContain('id="theater-layer-switches-rail"');
     expect(darkHtml).toContain('id="theater-layer-toggle-siddham"');
     expect(darkHtml).toContain('id="theater-layer-toggle-phonetic"');
     expect(darkHtml).toContain('id="theater-layer-toggle-iast"');
     expect(darkHtml).toContain('id="theater-layer-toggle-classical"');
     expect(darkHtml).toContain('id="theater-layer-toggle-devanagari"');
+    expect(darkHtml).toContain('id="theater-layer-toggle-meaning"');
+
+    // Left live rotating Mantra Wheel + Right 3D Volumetric Multi-Layer Rings + Mobile 3-pane switcher
+    expect(darkHtml).toContain('id="theater-stage-mantra-wheel"');
+    expect(darkHtml).toContain('id="theater-3d-mantra-rings"');
+    expect(darkHtml).toContain('id="theater-pane-switcher"');
+    expect(darkHtml).toContain('id="theater-pane-tab-wheel"');
+    expect(darkHtml).toContain('id="theater-pane-tab-lyrics"');
+    expect(darkHtml).toContain('id="theater-pane-tab-rings3d"');
 
     // Mantra Wheel avatar on the right rail
     expect(darkHtml).toContain('theater-avatar-seal is-wheel-avatar');

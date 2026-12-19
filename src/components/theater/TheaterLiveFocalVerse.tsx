@@ -100,7 +100,6 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   layers,
   isPlaying,
   onPlaySingleSyllable,
-  onToggleLayer,
   overrideActiveSylIndex,
 }) => {
   const live = usePlaybackSyllable(isPlaying && overrideActiveSylIndex === undefined);
@@ -256,52 +255,6 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     if (iast.trim()) onPlaySingleSyllable(iast);
   };
 
-  const renderLayerRow = (
-    def: TheaterScriptLayerDef,
-    hasContent: boolean,
-    renderContent: () => React.ReactNode
-  ) => {
-    if (!hasContent) return null;
-    const isOn = layers[def.key];
-
-    if (!onToggleLayer) {
-      return isOn ? renderContent() : null;
-    }
-
-    return (
-      <div
-        key={def.id}
-        className={`theater-focal-layer-row is-layer-${def.id} ${isOn ? 'is-layer-on' : 'is-layer-off'}`}
-      >
-        <button
-          id={`theater-layer-toggle-${def.id}`}
-          type="button"
-          role="switch"
-          aria-checked={isOn}
-          aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
-          title={`点击${isOn ? '隐藏' : '显示'}${def.label}`}
-          className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleLayer(def.key);
-          }}
-        >
-          <span className="theater-layer-switch-track" aria-hidden="true">
-            <span className="theater-layer-switch-knob" />
-          </span>
-          <span className="theater-layer-switch-label">{def.label}</span>
-        </button>
-
-        {isOn ? (
-          <div className="theater-focal-layer-main">{renderContent()}</div>
-        ) : (
-          <div className="theater-focal-layer-off-slot" aria-hidden="true" />
-        )}
-      </div>
-    );
-  };
-
   const layerContentFlags: Record<keyof TheaterStageLayerFlags, boolean> = {
     showSiddham: Boolean(display.siddham),
     showModernPhoneticZh: Boolean(display.modernPhoneticZh),
@@ -315,10 +268,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     (def) => layerContentFlags[def.key] && layers[def.key]
   );
 
+  const renderLayerRow = (
+    def: TheaterScriptLayerDef,
+    hasContent: boolean,
+    renderContent: () => React.ReactNode
+  ) => {
+    if (!hasContent || !layers[def.key]) return null;
+    return (
+      <div key={def.id} className={`theater-focal-layer-row is-layer-${def.id}`}>
+        <div className="theater-focal-layer-main">{renderContent()}</div>
+      </div>
+    );
+  };
+
   return (
     <div
-      className={`theater-verse-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${onToggleLayer ? 'has-edge-layer-toggles' : ''}`}
-      key={`focal-${verse.id}`}
+      className={`theater-verse-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''}`}
+      data-verse-id={verse.id}
     >
       {/* 1. 悉昙梵字 (Siddhaṃ) */}
       {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[0], layerContentFlags.showSiddham, () => (
@@ -526,7 +492,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         <div className="theater-focal-meaning">{display.meaningZh}</div>
       ))}
 
-      {onToggleLayer && !anyAvailableLayerOn && (
+      {!anyAvailableLayerOn && (
         <div className="theater-focal-all-off-hint">
           已关闭全部文字层 · 点击左侧边缘开关即可重新开启
         </div>
