@@ -6,8 +6,10 @@ import path from 'node:path';
 import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import {
   THEATER_CHANNELS,
+  accumulateWheelMantraDelta,
   buildTheaterFeedPlaylist,
   resolveTheaterVerseDisplay,
+  type WheelAccumulatorState,
 } from '../../src/core/theater/theaterFeed';
 import { registerCatalogStubHint } from '../../src/core/corpus/catalogIndexTypes';
 import {
@@ -15,10 +17,26 @@ import {
   loadTheme,
 } from '../../src/services/storage/storageService';
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
+import {
+  TheaterLiveFocalVerse,
+  buildScholarlySyllableCallout,
+} from '../../src/components/theater/TheaterLiveFocalVerse';
+import {
+  TheaterMeritsShowcase,
+  TheaterStageMeritOverlay,
+  buildTheaterMeritSources,
+} from '../../src/components/theater/TheaterMeritsShowcase';
+import { analyzeSanskritProsody } from '../../src/core/sanskrit/prosody';
+import {
+  DISCOVERY_CATEGORIES,
+  filterDiscoveryEntries,
+} from '../../src/components/theater/TheaterDiscoveryHome';
 import { Header } from '../../src/components/layout/Header';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 import type { DatabaseGroupId } from '../../src/core/databases/databaseCatalog';
+import type { ScriptureMeritProfile } from '../../services/corpus/meritsService';
+import type { MeritWikiLink } from '../../src/core/links/meritWikiLinkEngine';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -40,21 +58,24 @@ const DEFAULT_SCRIPTS: ScriptVisibilityConfig = {
 const IDLE_PLAYBACK: PlaybackState = {
   isPlaying: false,
   isLoadingAudio: false,
+  autoplayBlocked: false,
+  error: null,
   currentVerseIndex: null,
-  currentSyllableIndex: -1,
+  currentSyllableIndex: null,
   currentSyllableInfo: null,
+  currentSyllableClassicalZh: '',
   currentSyllableModernZh: '',
-  progress: 0,
-  rate: 1,
+  syllableProgress: 0,
+  verseProgress: 0,
+  rate: 1.0,
   loopVerse: false,
   autoScroll: true,
-  mode: 'onnx_mms',
+  mode: 'neural-vits-48k',
   voice: 'male',
-  activeEngine: 'idle',
+  omDroneActive: false,
+  backendOnline: true,
+  spriteCount: 612,
   onnxStatus: 'idle',
-  onnxLoadPercent: 0,
-  droneEnabled: false,
-  autoplayBlocked: false,
 };
 
 describe('Douyin Immersive Mantra Theater', () => {
@@ -102,7 +123,9 @@ describe('Douyin Immersive Mantra Theater', () => {
       bookmarkedIds: new Set(),
     });
     expect(dbOnly.some((e) => e.id === syntheticStub.id)).toBe(true);
-    expect(dbOnly.every((e) => e.provenance.databaseId === 'db3_dsbc_gretil' || e.id.startsWith('db3'))).toBe(true);
+    expect(
+      dbOnly.every((e) => e.provenance.databaseId === 'db3_dsbc_gretil' || e.id.startsWith('db3'))
+    ).toBe(true);
 
     const bookmarks = buildTheaterFeedPlaylist({
       channel: 'bookmarks',
@@ -127,19 +150,221 @@ describe('Douyin Immersive Mantra Theater', () => {
     ]);
   });
 
-  it('resolves clean multi-script verse display fields for the living lyrics stage', () => {
-    const firstVerse = FIRST_SCREEN_CORPUS[0].verses[0];
+  it('accumulates macOS trackpad micro-deltas and mouse wheel ticks with inertia lockout', () => {
+    const state: WheelAccumulatorState = { accumY: 0, lastEventTs: 0, lastTriggerTs: 0 };
+
+    // Small macOS trackpad deltas accumulate cleanly to trigger 'next'
+    expect(accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: 10, now: 1000 })).toBeNull();
+    expect(accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: 12, now: 1020 })).toBeNull();
+    expect(accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: 14, now: 1040 })).toBe('next');
+
+    // Inertia tail inside 520ms cooldown is absorbed without double-skip
+    expect(accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: 45, now: 1200 })).toBeNull();
+
+    // After cooldown, upward scroll cleanly triggers 'prev'
+    expect(accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: -18, now: 1650 })).toBeNull();
+    expect(accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: -18, now: 1670 })).toBe('prev');
+
+    // Dominant horizontal swipe is ignored
+    expect(accumulateWheelMantraDelta(state, { deltaX: 90, deltaY: 40, now: 2400 })).toBeNull();
+
+    // Line-mode mouse wheel triggers immediately after cooldown
+    expect(
+      accumulateWheelMantraDelta(state, { deltaX: 0, deltaY: 1, deltaMode: 1, now: 2450 })
+    ).toBe('next');
+  });
+
+  it('resolves clean multi-script verse display fields and inline karaoke spotlight with scholarly callout', () => {
+    const firstVerse = FIRST_SCREEN_CORPUS[0].verses[1] || FIRST_SCREEN_CORPUS[0].verses[0];
     const display = resolveTheaterVerseDisplay(firstVerse, false);
     expect(display.iast.length).toBeGreaterThan(0);
     expect(display.siddham.length).toBeGreaterThan(0);
     expect(display.modernPhoneticZh.length).toBeGreaterThan(0);
+
+    const prosody = analyzeSanskritProsody(firstVerse.iast);
+    expect(prosody.length).toBeGreaterThanOrEqual(2);
+    const callout = buildScholarlySyllableCallout(prosody[1]);
+    expect(callout.iast).toBe(prosody[1].iast);
+    expect(['—', '⏑']).toContain(callout.meterSymbol);
+
+    const liveHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: firstVerse,
+        display,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        overrideActiveSylIndex: prosody[1].index,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(liveHtml).toContain('is-live-karaoke');
+    expect(liveHtml).toContain('theater-k-tok is-siddham is-spoken');
+    expect(liveHtml).toContain('theater-k-tok is-phonetic is-spoken');
+    expect(liveHtml).toContain('theater-k-tok is-iast is-spoken');
+    expect(liveHtml).toContain('theater-syl-callout');
+    expect(liveHtml).toContain(callout.meterLabelZh);
   });
 
-  it('renders complete Douyin theater stage, right action rail, scrubber, and scriptorium exit in both dark & light themes', () => {
+  it('ranks dedicated linked merits cleanly and renders structured Douyin merits showcase + stage overlay', () => {
+    const active = FIRST_SCREEN_CORPUS[0];
+    const thinOwn: ScriptureMeritProfile = {
+      hasMerits: true,
+      summaryZh: '诸佛心陀罗尼集总述。',
+      tags: ['增长福慧'],
+      bulletPointsZh: ['总持诸佛心髓'],
+      evidenceQuotes: [{ quote: '此陀罗尼名为诸佛心。', targetObject: 'DHARANI' }],
+      provenance: 'llm-grounded',
+    };
+    const richLinked: MeritWikiLink = {
+      targetKey: 'canon:T19n0945',
+      targetCanonId: 'T19n0945',
+      targetTitleZh: '大佛顶首楞严经',
+      targetCodeId: 'T19n0945',
+      targetDbLabel: 'CBETA 藏经',
+      fullProfile: thinOwn,
+      scope: 'dharani-subentity',
+      matchedSubEntityNames: ['大白伞盖陀罗尼'],
+      scopedSummaryZh: '持诵大佛顶大白伞盖神咒，能息一切灾厄障难、成就无上菩提。',
+      scopedBulletPointsZh: ['消伏一切魔障灾厄', '成就无上正等菩提'],
+      practiceConditionZh: '至诚清净受持读诵或书写佩带。',
+      tags: ['息灾护身', '降魔护持'],
+      scopedQuotes: [
+        { quote: '十方如来因此咒心，得成无上正遍知觉。', targetObject: 'DHARANI', targetNameZh: '楞严咒心' },
+        { quote: '一切众生若能受持，诸魔恶鬼悉不能侵。', targetObject: 'DHARANI', targetNameZh: '大白伞盖' },
+      ],
+      totalTargetQuotesCount: 12,
+      matchReason: '专咒原典双链',
+      score: 100,
+    };
+
+    const ranked = buildTheaterMeritSources({
+      entry: active,
+      ownMeritProfile: thinOwn,
+      linkedMerits: [richLinked],
+    });
+    expect(ranked.length).toBe(2);
+    expect(ranked[0].sourceCodeId).toBe('T19n0945');
+
+    const drawerHtml = renderToStaticMarkup(
+      React.createElement(TheaterMeritsShowcase, {
+        entry: active,
+        ownMeritProfile: thinOwn,
+        linkedMerits: [richLinked],
+        loadingMerits: false,
+        hasReadableSource: true,
+        stageMeritPinned: false,
+        onToggleStageMeritPinned: () => {},
+        onOpenOriginalTab: () => {},
+        onOpenAiTab: () => {},
+        onOpenScriptorium: () => {},
+      })
+    );
+    expect(drawerHtml).toContain('id="theater-merits-showcase"');
+    expect(drawerHtml).toContain('id="btn-toggle-stage-merit-card"');
+    expect(drawerHtml).toContain('核心利益要点');
+    expect(drawerHtml).toContain('受持仪轨与要领');
+    expect(drawerHtml).toContain('原典核验引文（2 句）');
+    expect(drawerHtml).toContain('十方如来因此咒心');
+
+    const stageCardHtml = renderToStaticMarkup(
+      React.createElement(TheaterStageMeritOverlay, {
+        entry: active,
+        ownMeritProfile: thinOwn,
+        linkedMerits: [richLinked],
+        onOpenFullMerits: () => {},
+        onDismiss: () => {},
+      })
+    );
+    expect(stageCardHtml).toContain('id="theater-stage-merit-card"');
+    expect(stageCardHtml).toContain('核心功德');
+    expect(stageCardHtml).toContain('详览');
+  });
+
+  it('filters Douyin Jingxuan Discovery Home categories and renders 3-column Home grid by default', () => {
     const active = FIRST_SCREEN_CORPUS[0];
     const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
 
-    const renderMode = (theme: 'dark' | 'light') =>
+    expect(DISCOVERY_CATEGORIES.length).toBeGreaterThanOrEqual(12);
+    expect(DISCOVERY_CATEGORIES[0]).toEqual({ id: 'all', labelZh: '全部' });
+
+    const classicIds = new Set([active.id]);
+    const allFiltered = filterDiscoveryEntries({
+      entries: FIRST_SCREEN_CORPUS,
+      category: 'all',
+      classicIds,
+    });
+    expect(allFiltered.length).toBe(FIRST_SCREEN_CORPUS.length);
+
+    const classicFiltered = filterDiscoveryEntries({
+      entries: FIRST_SCREEN_CORPUS,
+      category: 'classics',
+      classicIds,
+    });
+    expect(classicFiltered.map((e) => e.id)).toEqual([active.id]);
+
+    const fangshanFiltered = filterDiscoveryEntries({
+      entries: FIRST_SCREEN_CORPUS,
+      category: 'db1_fangshan',
+      classicIds,
+    });
+    expect(fangshanFiltered.length).toBeGreaterThanOrEqual(1);
+
+    const homeHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: active,
+        allEntries: FIRST_SCREEN_CORPUS,
+        canonCatalog: [],
+        dbCounts,
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSelectSearchSuggestion: () => {},
+        onSubmitFullSearch: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+      })
+    );
+
+    expect(homeHtml).toContain('data-theme-mode="dark"');
+    expect(homeHtml).toContain('data-theater-view="home"');
+    expect(homeHtml).toContain('id="theater-discovery-home"');
+    expect(homeHtml).toContain('id="theater-discovery-grid"');
+    expect(homeHtml).toContain('th-home-card');
+    expect(homeHtml).toContain('id="theater-nav-home-jingxuan"');
+    expect(homeHtml).toContain('id="theater-nav-enter-fullscreen"');
+    expect(homeHtml).toContain('id="btn-enter-fullscreen-feed"');
+    expect(homeHtml).toContain('id="btn-switch-to-scriptorium"');
+    expect(homeHtml).toContain('id="btn-switch-to-scriptorium-mobile"');
+    expect(homeHtml).toContain('id="theater-theme-toggle-btn"');
+    expect(homeHtml).toContain('id="theater-mobile-search-btn"');
+    for (const cat of DISCOVERY_CATEGORIES.slice(0, 6)) {
+      expect(homeHtml).toContain(cat.labelZh);
+    }
+    expect(homeHtml).not.toContain('id="theater-video-stage"');
+  });
+
+  it('renders Fullscreen Modal Cinema player, MV draggable viewport, right rail, Bottom Cinema Dock, and inline karaoke during playback', () => {
+    const active = FIRST_SCREEN_CORPUS[0];
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+
+    const renderMode = (theme: 'dark' | 'light', isPlaying = false) =>
       renderToStaticMarkup(
         React.createElement(DouyinMantraTheater, {
           activeEntry: active,
@@ -153,7 +378,7 @@ describe('Douyin Immersive Mantra Theater', () => {
           onToggleBookmark: () => {},
           scriptConfig: DEFAULT_SCRIPTS,
           onScriptConfigChange: () => {},
-          playbackState: IDLE_PLAYBACK,
+          playbackState: { ...IDLE_PLAYBACK, isPlaying, currentVerseIndex: isPlaying ? 1 : null },
           onStopPlayback: () => {},
           onPlaySingleSyllable: () => {},
           onRequestShare: () => {},
@@ -163,15 +388,27 @@ describe('Douyin Immersive Mantra Theater', () => {
           onAskBuddhistAiFull: () => {},
           theme,
           onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
         })
       );
 
-    const darkHtml = renderMode('dark');
+    const darkHtml = renderMode('dark', false);
     expect(darkHtml).toContain('data-theme-mode="dark"');
+    expect(darkHtml).toContain('data-theater-view="fullscreen"');
     expect(darkHtml).toContain('id="theater-video-stage"');
+    expect(darkHtml).toContain('id="theater-exit-fullscreen-btn"');
+    expect(darkHtml).toContain('id="theater-fullscreen-search-input"');
+    expect(darkHtml).toContain('id="theater-mv-lyrics-viewport"');
+    expect(darkHtml).toContain('is-mv-draggable');
+    expect(darkHtml).toContain('id="theater-mobile-mv-drag-toggle"');
     expect(darkHtml).toContain('id="theater-video-scrubber"');
+    expect(darkHtml).toContain('id="theater-cinema-dock"');
+    expect(darkHtml).toContain('id="theater-dock-play-btn"');
+    expect(darkHtml).toContain('id="theater-dock-merit-card-btn"');
+    expect(darkHtml).toContain('id="theater-dock-autoadvance"');
+    expect(darkHtml).toContain('id="theater-dock-cleanscreen"');
+    expect(darkHtml).toContain('id="theater-caption-merit-bar"');
     expect(darkHtml).toContain('id="btn-switch-to-scriptorium"');
-    expect(darkHtml).toContain('id="btn-switch-to-scriptorium-mobile"');
     expect(darkHtml).toContain('id="theater-theme-toggle-btn"');
     expect(darkHtml).toContain('id="theater-mobile-search-btn"');
     for (const actionId of [
@@ -185,12 +422,16 @@ describe('Douyin Immersive Mantra Theater', () => {
     ]) {
       expect(darkHtml).toContain(`id="${actionId}"`);
     }
-    for (const ch of THEATER_CHANNELS) {
-      expect(darkHtml).toContain(ch.labelZh);
-    }
     expect(darkHtml).not.toContain('audio-onnx-ready-dot');
+    expect(darkHtml).not.toContain('theater-left-rail');
 
-    const lightHtml = renderMode('light');
+    // During active chanting, detached top halo disappears and inline karaoke + callout take over
+    const playingHtml = renderMode('dark', true);
+    expect(playingHtml).not.toContain('theater-live-halo');
+    expect(playingHtml).toContain('is-live-karaoke');
+    expect(playingHtml).toContain('theater-syl-callout');
+
+    const lightHtml = renderMode('light', false);
     expect(lightHtml).toContain('data-theme-mode="light"');
   });
 
@@ -218,13 +459,13 @@ describe('Douyin Immersive Mantra Theater', () => {
 
   it('loads theater.css after scriptorium.css and includes dark-default pre-paint boot script', () => {
     const mainTsx = fs.readFileSync(path.join(ROOT, 'src/main.tsx'), 'utf8');
-    const scriptoriumIdx = mainTsx.indexOf("./styles/scriptorium.css");
-    const theaterIdx = mainTsx.indexOf("./styles/theater.css");
+    const scriptoriumIdx = mainTsx.indexOf('./styles/scriptorium.css');
+    const theaterIdx = mainTsx.indexOf('./styles/theater.css');
     expect(scriptoriumIdx).toBeGreaterThan(-1);
     expect(theaterIdx).toBeGreaterThan(scriptoriumIdx);
 
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    expect(indexHtml).toContain("sarva_dharani_theme_v1");
+    expect(indexHtml).toContain('sarva_dharani_theme_v1');
     expect(indexHtml).toContain("document.documentElement.setAttribute('data-theme', mode)");
   });
 });

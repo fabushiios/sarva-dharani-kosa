@@ -16,6 +16,7 @@ import {
   ChevronRight,
   ChevronUp,
   Code2,
+  Compass,
   Database,
   Disc3,
   Download,
@@ -24,10 +25,13 @@ import {
   Globe,
   GraduationCap,
   Heart,
+  LayoutGrid,
   Library,
-  Link2,
   Loader2,
+  Maximize2,
+  Minimize2,
   Moon,
+  MoveVertical,
   Pause,
   Play,
   Repeat,
@@ -43,6 +47,7 @@ import {
 import type {
   ActiveWorkspaceTab,
   DharaniEntry,
+  DharaniVerse,
   ScriptVisibilityConfig,
 } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
@@ -62,9 +67,11 @@ import {
 } from '../../core/reader/readingPresentation';
 import {
   THEATER_CHANNELS,
+  accumulateWheelMantraDelta,
   buildTheaterFeedPlaylist,
   resolveTheaterVerseDisplay,
   type TheaterFeedChannel,
+  type WheelAccumulatorState,
 } from '../../core/theater/theaterFeed';
 import {
   sanskritAudioEngine,
@@ -72,10 +79,7 @@ import {
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
-import {
-  usePlaybackProgressBar,
-  usePlaybackSyllable,
-} from '../audio/usePlaybackSelector';
+import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
 import {
   resolveMeritWikiLinksOnDemand,
   type MeritWikiLink,
@@ -86,13 +90,21 @@ import {
 } from '../../services/corpus/meritsService';
 import { collectEntrySources } from '../../core/sources/entrySources';
 import { BrandSealIcon } from '../common/BrandSealIcon';
-import { PhoneticText } from '../common/PhoneticText';
 import { FullDharaniSummaryCard } from '../reader/FullDharaniSummaryCard';
 import { InlineCompanionAiPane } from '../reader/ReaderCompanionDrawer';
 import {
   ensureEntryHydrated,
   isEntryHydrated,
 } from '../../services/corpus/cloudCorpusService';
+import { TheaterLiveFocalVerse } from './TheaterLiveFocalVerse';
+import {
+  TheaterMeritsShowcase,
+  TheaterStageMeritOverlay,
+} from './TheaterMeritsShowcase';
+import {
+  TheaterDiscoveryHome,
+  type DiscoveryCategoryId,
+} from './TheaterDiscoveryHome';
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -101,6 +113,7 @@ const InlineOriginalTextPanel = lazy(() =>
 );
 
 type TheaterDrawerTab = 'scroll' | 'original' | 'merits' | 'ai' | 'library';
+export type TheaterViewMode = 'home' | 'fullscreen';
 
 export interface DouyinMantraTheaterProps {
   activeEntry: DharaniEntry;
@@ -125,6 +138,7 @@ export interface DouyinMantraTheaterProps {
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  initialViewMode?: TheaterViewMode;
 }
 
 const RATE_STEPS = [0.65, 0.85, 1, 1.25, 1.5] as const;
@@ -148,15 +162,13 @@ const THEATER_LAYER_PILLS = [
   { key: 'showMeaningZh' as const, label: '释义' },
 ];
 
-/** Leaf-only subscriber for 60fps syllable spotlight (0 full-tree re-renders) */
-const TheaterLiveSyllableHalo: React.FC<{
+/** Quiet idle/loading whisper — disappears completely during playback so inline karaoke + callout take the spotlight */
+const TheaterStatusWhisper: React.FC<{
   isPlaying: boolean;
   isLoadingAudio: boolean;
   audioUnlocked: boolean;
-}> = React.memo(({ isPlaying, isLoadingAudio, audioUnlocked }) => {
-  const live = usePlaybackSyllable(isPlaying);
-  const syl = live.currentSyllableInfo;
-
+  hasMultipleVerses: boolean;
+}> = React.memo(({ isPlaying, isLoadingAudio, audioUnlocked, hasMultipleVerses }) => {
   if (isLoadingAudio) {
     return (
       <div className="theater-live-halo is-loading" role="status">
@@ -166,31 +178,8 @@ const TheaterLiveSyllableHalo: React.FC<{
     );
   }
 
-  if (isPlaying && syl) {
-    return (
-      <div className="theater-live-halo is-active" aria-live="off">
-        <span className="theater-halo-dot" aria-hidden="true" />
-        <span className="siddham-glyph theater-halo-siddham">{syl.siddham}</span>
-        <span className="theater-halo-iast">{syl.iast}</span>
-        {live.currentSyllableModernZh && (
-          <span className="theater-halo-zh">
-            <PhoneticText text={live.currentSyllableModernZh} />
-          </span>
-        )}
-        <span className="theater-halo-weight">
-          {syl.weight === 'guru' ? '— 重2拍' : '⏑ 轻1拍'}
-        </span>
-      </div>
-    );
-  }
-
   if (isPlaying) {
-    return (
-      <div className="theater-live-halo is-active">
-        <span className="theater-halo-dot" aria-hidden="true" />
-        <span>48kHz 古典梵音持诵中…</span>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -198,20 +187,26 @@ const TheaterLiveSyllableHalo: React.FC<{
       <Play size={11} fill="currentColor" aria-hidden="true" />
       <span>
         {audioUnlocked
-          ? '轻触继续持诵 · 上下滑切换经咒'
-          : '轻触开启 48kHz 梵音 · 上下滑刷下一咒'}
+          ? hasMultipleVerses
+            ? '轻触继续持诵 · 拖动词幕选句 · 滚轮/上下滑换咒'
+            : '轻触继续持诵 · 滚轮/上下滑切换经咒'
+          : hasMultipleVerses
+            ? '轻触开启 48kHz 梵音 · 拖动词幕选句 · 滚轮换咒'
+            : '轻触开启 48kHz 梵音 · 滚轮/上下滑刷下一咒'}
       </span>
     </div>
   );
 });
 
-/** Video-grade hairline bottom progress scrubber with drag/click verse seek */
+/** Video-grade hairline bottom progress scrubber with drag/click verse seek & live preview */
 const TheaterBottomScrubber: React.FC<{
+  verses: DharaniVerse[];
   totalVerses: number;
   focusVerseIdx: number;
   isPlaying: boolean;
+  onScrubPreview?: (verseIdx: number | null) => void;
   onSeekVerse: (verseIdx: number) => void;
-}> = React.memo(({ totalVerses, focusVerseIdx, isPlaying, onSeekVerse }) => {
+}> = React.memo(({ verses, totalVerses, focusVerseIdx, isPlaying, onScrubPreview, onSeekVerse }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const intraFillRef = useRef<HTMLDivElement | null>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
@@ -242,12 +237,15 @@ const TheaterBottomScrubber: React.FC<{
     target.setPointerCapture?.(e.pointerId);
     const idx = computeIdxFromClientX(e.clientX);
     setDraggingIdx(idx);
+    onScrubPreview?.(idx);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (draggingIdx === null) return;
     e.stopPropagation();
-    setDraggingIdx(computeIdxFromClientX(e.clientX));
+    const idx = computeIdxFromClientX(e.clientX);
+    setDraggingIdx(idx);
+    onScrubPreview?.(idx);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -255,8 +253,19 @@ const TheaterBottomScrubber: React.FC<{
     e.stopPropagation();
     const finalIdx = computeIdxFromClientX(e.clientX);
     setDraggingIdx(null);
+    onScrubPreview?.(null);
     onSeekVerse(finalIdx);
   };
+
+  const previewSnippet = useMemo(() => {
+    if (draggingIdx === null) return '';
+    const v = verses[draggingIdx];
+    if (!v) return '';
+    const d = resolveTheaterVerseDisplay(v, false);
+    const raw = d.modernPhoneticZh || d.classicalZh || d.iast || '';
+    const clean = raw.replace(/\([^)]*\)/g, '').trim();
+    return clean.length > 22 ? `${clean.slice(0, 22)}…` : clean;
+  }, [draggingIdx, verses]);
 
   return (
     <div
@@ -273,14 +282,18 @@ const TheaterBottomScrubber: React.FC<{
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={() => setDraggingIdx(null)}
+      onPointerCancel={() => {
+        setDraggingIdx(null);
+        onScrubPreview?.(null);
+      }}
     >
       {draggingIdx !== null && (
         <div
           className="theater-scrubber-tooltip"
-          style={{ left: `${Math.min(92, Math.max(8, macroRatio * 100))}%` }}
+          style={{ left: `${Math.min(84, Math.max(16, macroRatio * 100))}%` }}
         >
-          第 {draggingIdx + 1} / {safeTotal} 句
+          <strong>第 {draggingIdx + 1} / {safeTotal} 句</strong>
+          {previewSnippet && <span className="theater-scrubber-preview-text">{previewSnippet}</span>}
         </div>
       )}
       <div className="theater-scrubber-track">
@@ -328,8 +341,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   onOpenWikiLinkEntry,
   theme,
   onToggleTheme,
+  initialViewMode = 'home',
 }) => {
+  const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
+  const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>('all');
+  const [fullscreenFeedOverride, setFullscreenFeedOverride] = useState<DharaniEntry[] | null>(null);
+  const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
+  const [visitHistory, setVisitHistory] = useState<string[]>([]);
   const [focusVerseIdx, setFocusVerseIdx] = useState<number>(0);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
@@ -343,6 +362,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [heartBurst, setHeartBurst] = useState<{ id: number; x: number; y: number } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false);
   const [fullTitleExpanded, setFullTitleExpanded] = useState<boolean>(false);
+  const [stageMeritPinned, setStageMeritPinned] = useState<boolean>(false);
+  const [mvDragModeMobile, setMvDragModeMobile] = useState<boolean>(false);
+  const [mvPreviewVerseIdx, setMvPreviewVerseIdx] = useState<number | null>(null);
+  const [mvDragDeltaY, setMvDragDeltaY] = useState<number>(0);
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(true);
+  const [cleanScreen, setCleanScreen] = useState<boolean>(false);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
 
   // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST + Classical Han)
   const [stageLayers, setStageLayers] = useState({
@@ -362,23 +388,61 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const desktopSearchRef = useRef<HTMLDivElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; locked: 'vertical' | 'horizontal' | null } | null>(null);
-  const wheelCooldownRef = useRef<number>(0);
+  const wheelStateRef = useRef<WheelAccumulatorState>({
+    accumY: 0,
+    lastEventTs: 0,
+    lastTriggerTs: 0,
+  });
+  const mvDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startVerseIdx: number;
+    active: boolean;
+    currentTargetIdx: number;
+  } | null>(null);
+  const suppressNextTapRef = useRef<boolean>(false);
+  const manualStopRef = useRef<boolean>(false);
+  const wasPlayingRef = useRef<boolean>(false);
   const lastTapRef = useRef<{ time: number; timer: number | null }>({ time: 0, timer: null });
   const audioUnlockedRef = useRef<boolean>(false);
   audioUnlockedRef.current = audioUnlocked;
 
-  // Build ordered playlist for active channel
-  const playlist = useMemo(
+  // Stable anchor entry: NEVER re-pins activeEntry to index 0 when swiping forward/back!
+  const anchorEntry = useMemo(
     () =>
-      buildTheaterFeedPlaylist({
-        channel,
-        allEntries,
-        activeDatabaseId,
-        bookmarkedIds,
-        pinnedEntry: activeEntry,
-      }),
-    [channel, allEntries, activeDatabaseId, bookmarkedIds, activeEntry]
+      allEntries.find((e) => e.id === feedAnchorId) ||
+      (activeEntry.id === feedAnchorId ? activeEntry : null),
+    [allEntries, feedAnchorId, activeEntry]
   );
+
+  // Build stable ordered playlist for active channel (for Home Grid & default Fullscreen)
+  const channelPlaylist = useMemo(() => {
+    const base = buildTheaterFeedPlaylist({
+      channel,
+      allEntries,
+      activeDatabaseId,
+      bookmarkedIds,
+      pinnedEntry: channel === 'recommend' ? anchorEntry : null,
+    });
+    if (base.some((e) => e.id === activeEntry.id)) {
+      return base;
+    }
+    if (channel === 'bookmarks' && !bookmarkedIds.has(activeEntry.id)) {
+      return base;
+    }
+    return [activeEntry, ...base];
+  }, [channel, allEntries, activeDatabaseId, bookmarkedIds, anchorEntry, activeEntry]);
+
+  // Inside fullscreen modal, honor the clicked category's feed order if present
+  const playlist = useMemo(() => {
+    if (viewMode === 'fullscreen' && fullscreenFeedOverride && fullscreenFeedOverride.length > 0) {
+      if (fullscreenFeedOverride.some((e) => e.id === activeEntry.id)) {
+        return fullscreenFeedOverride;
+      }
+      return [activeEntry, ...fullscreenFeedOverride];
+    }
+    return channelPlaylist;
+  }, [viewMode, fullscreenFeedOverride, channelPlaylist, activeEntry]);
 
   const currentFeedIdx = useMemo(() => {
     const found = playlist.findIndex((e) => e.id === activeEntry.id);
@@ -387,7 +451,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const currentEntry = playlist[currentFeedIdx] || activeEntry;
   const nextEntry = currentFeedIdx + 1 < playlist.length ? playlist[currentFeedIdx + 1] : null;
-  const prevEntry = currentFeedIdx > 0 ? playlist[currentFeedIdx - 1] : null;
+  const historyPrevEntry = useMemo(() => {
+    if (visitHistory.length === 0) return null;
+    const prevId = visitHistory[visitHistory.length - 1];
+    if (!prevId || prevId === currentEntry.id) return null;
+    return allEntries.find((e) => e.id === prevId) || null;
+  }, [visitHistory, currentEntry.id, allEntries]);
+  const prevEntry = currentFeedIdx > 0 ? playlist[currentFeedIdx - 1] : historyPrevEntry;
 
   const dbMeta = useMemo(
     () => getDatabaseMeta(resolveEntryDatabaseId(currentEntry)),
@@ -406,9 +476,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
 
-  // Reset verse focus & title expand on mantra switch + pre-hydrate & prewarm next mantra
+  // Reset verse focus & MV drag state on mantra switch + pre-hydrate & prewarm next mantra
   useEffect(() => {
     setFocusVerseIdx(0);
+    setMvPreviewVerseIdx(null);
+    setMvDragDeltaY(0);
     setFullTitleExpanded(false);
     if (!currentEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(currentEntry.id)) {
       void ensureEntryHydrated(currentEntry.id);
@@ -456,12 +528,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const loadAsync = async () => {
       setLoadingMerits(true);
       try {
-        const directId = currentEntry.provenance.cbetaId || currentEntry.taishoNo;
-        const [entryProfile, directProfile, links] = await Promise.all([
-          loadMeritsEntry(currentEntry.id).catch(() => null),
-          directId && directId !== currentEntry.id
-            ? loadMeritsEntry(directId).catch(() => null)
-            : Promise.resolve(null),
+        const cbetaId = currentEntry.provenance.cbetaId || undefined;
+        const [directProfile, links] = await Promise.all([
+          loadMeritsEntry(currentEntry.id, cbetaId).catch(() => null),
           resolveMeritWikiLinksOnDemand({
             entry: currentEntry,
             allEntries,
@@ -469,12 +538,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           }).catch(() => []),
         ]);
         if (cancelled) return;
-        const own = entryProfile?.hasMerits
-          ? entryProfile
-          : directProfile?.hasMerits
-            ? directProfile
-            : null;
-        if (own) setOwnMeritProfile(own);
+        if (directProfile?.hasMerits) setOwnMeritProfile(directProfile);
         setLinkedMerits(links || []);
       } finally {
         if (!cancelled) setLoadingMerits(false);
@@ -522,10 +586,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => document.removeEventListener('mousedown', onDown);
   }, [desktopSearchFocused]);
 
+  const classicIdSet = useMemo(
+    () => new Set(curatedPicks.map((p) => p.entry.id)),
+    [curatedPicks]
+  );
+
+  const stopPlaybackManually = useCallback(() => {
+    manualStopRef.current = true;
+    onStopPlayback();
+  }, [onStopPlayback]);
+
   const startChantingFromVerse = useCallback(
     (entry: DharaniEntry, startIdx: number) => {
       if (entry.verses.length === 0) return;
       const clamped = Math.max(0, Math.min(entry.verses.length - 1, startIdx));
+      manualStopRef.current = false;
       setAudioUnlocked(true);
       audioUnlockedRef.current = true;
       setFocusVerseIdx(clamped);
@@ -536,7 +611,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const togglePlayPause = useCallback(() => {
     if (playbackState.isPlaying) {
-      onStopPlayback();
+      stopPlaybackManually();
       setCenterPulse('pause');
       window.setTimeout(() => setCenterPulse(null), 560);
     } else {
@@ -544,21 +619,26 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setCenterPulse('play');
       window.setTimeout(() => setCenterPulse(null), 560);
     }
-  }, [playbackState.isPlaying, onStopPlayback, startChantingFromVerse, currentEntry, focusVerseIdx]);
+  }, [playbackState.isPlaying, stopPlaybackManually, startChantingFromVerse, currentEntry, focusVerseIdx]);
 
-  const jumpToFeedIndex = useCallback(
-    (targetIdx: number, direction: 'up' | 'down') => {
-      if (targetIdx < 0 || targetIdx >= playlist.length) return;
-      const target = playlist[targetIdx];
-      if (!target) return;
+  const transitionToEntry = useCallback(
+    (target: DharaniEntry, direction: 'up' | 'down', recordHistory: boolean) => {
+      if (!target || target.id === currentEntry.id) return;
+      if (recordHistory) {
+        setVisitHistory((prev) => {
+          if (prev[prev.length - 1] === currentEntry.id) return prev;
+          return [...prev.slice(-29), currentEntry.id];
+        });
+      }
       setSlideAnim(direction);
       window.setTimeout(() => setSlideAnim(null), 320);
-      onStopPlayback();
+      stopPlaybackManually();
       onSelectEntry(target.id);
       if (audioUnlockedRef.current) {
         if (target.verses.length > 0) {
           pendingAutoplayEntryIdRef.current = null;
           window.setTimeout(() => {
+            manualStopRef.current = false;
             void sanskritAudioEngine.playVerses(target.verses, 0, false);
           }, 60);
         } else {
@@ -566,20 +646,114 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         }
       }
     },
-    [playlist, onStopPlayback, onSelectEntry]
+    [currentEntry.id, stopPlaybackManually, onSelectEntry]
   );
 
   const goNext = useCallback(() => {
-    if (currentFeedIdx + 1 < playlist.length) {
-      jumpToFeedIndex(currentFeedIdx + 1, 'up');
+    if (nextEntry) {
+      transitionToEntry(nextEntry, 'up', true);
     }
-  }, [currentFeedIdx, playlist.length, jumpToFeedIndex]);
+  }, [nextEntry, transitionToEntry]);
 
   const goPrev = useCallback(() => {
-    if (currentFeedIdx > 0) {
-      jumpToFeedIndex(currentFeedIdx - 1, 'down');
+    if (currentFeedIdx > 0 && playlist[currentFeedIdx - 1]) {
+      const target = playlist[currentFeedIdx - 1];
+      setVisitHistory((prev) =>
+        prev[prev.length - 1] === target.id ? prev.slice(0, -1) : prev
+      );
+      transitionToEntry(target, 'down', false);
+      return;
     }
-  }, [currentFeedIdx, jumpToFeedIndex]);
+    if (historyPrevEntry) {
+      setVisitHistory((prev) => prev.slice(0, -1));
+      transitionToEntry(historyPrevEntry, 'down', false);
+    }
+  }, [currentFeedIdx, playlist, historyPrevEntry, transitionToEntry]);
+
+  const goNextRef = useRef(goNext);
+  const goPrevRef = useRef(goPrev);
+  goNextRef.current = goNext;
+  goPrevRef.current = goPrev;
+
+  const handleOpenCardFullscreen = useCallback(
+    (entry: DharaniEntry, categoryFeed: DharaniEntry[]) => {
+      setFullscreenFeedOverride(categoryFeed.length > 0 ? categoryFeed : null);
+      setDrawerTab(null);
+      setAcousticOpen(false);
+      setCleanScreen(false);
+      setViewMode('fullscreen');
+      setAudioUnlocked(true);
+      audioUnlockedRef.current = true;
+      manualStopRef.current = false;
+      onStopPlayback();
+      onSelectEntry(entry.id);
+      if (entry.verses.length > 0) {
+        pendingAutoplayEntryIdRef.current = null;
+        window.setTimeout(() => {
+          manualStopRef.current = false;
+          void sanskritAudioEngine.playVerses(entry.verses, 0, false);
+        }, 50);
+      } else {
+        pendingAutoplayEntryIdRef.current = entry.id;
+      }
+    },
+    [onStopPlayback, onSelectEntry]
+  );
+
+  const handleExitFullscreen = useCallback(() => {
+    stopPlaybackManually();
+    setDrawerTab(null);
+    setAcousticOpen(false);
+    setCleanScreen(false);
+    setDesktopSearchFocused(false);
+    setViewMode('home');
+  }, [stopPlaybackManually]);
+
+  const toggleBrowserFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onFsChange = () => setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Auto-advance ("连播") when a mantra naturally finishes playing its final verse
+  useEffect(() => {
+    const wasPlaying = wasPlayingRef.current;
+    wasPlayingRef.current = playbackState.isPlaying;
+    if (
+      viewMode === 'fullscreen' &&
+      autoAdvance &&
+      !playbackState.loopVerse &&
+      wasPlaying &&
+      !playbackState.isPlaying &&
+      !playbackState.isLoadingAudio &&
+      !manualStopRef.current &&
+      nextEntry
+    ) {
+      const timer = window.setTimeout(() => {
+        if (!manualStopRef.current) {
+          goNextRef.current();
+        }
+      }, 450);
+      return () => window.clearTimeout(timer);
+    }
+  }, [
+    viewMode,
+    autoAdvance,
+    playbackState.isPlaying,
+    playbackState.isLoadingAudio,
+    playbackState.loopVerse,
+    nextEntry,
+  ]);
 
   const stepVerse = useCallback(
     (delta: number) => {
@@ -599,15 +773,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const handleSeekVerse = useCallback(
     (targetIdx: number) => {
-      setFocusVerseIdx(targetIdx);
+      const clamped = Math.max(0, Math.min(Math.max(0, currentEntry.verses.length - 1), targetIdx));
+      setFocusVerseIdx(clamped);
       if (playbackState.isPlaying || audioUnlockedRef.current) {
-        startChantingFromVerse(currentEntry, targetIdx);
+        startChantingFromVerse(currentEntry, clamped);
       }
     },
     [currentEntry, playbackState.isPlaying, startChantingFromVerse]
   );
 
-  // Keyboard shortcuts (exact Douyin Web controls: ↑/↓ mantra, Space play/pause, ←/→ verse, Esc close)
+  // Keyboard shortcuts (exact Douyin Web controls: ↑/↓ mantra, Space play/pause, ←/→ verse, Esc close/exit fullscreen)
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
@@ -617,54 +792,153 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         if (searchOpen) setSearchOpen(false);
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
+        else if (cleanScreen) setCleanScreen(false);
+        else if (viewMode === 'fullscreen') handleExitFullscreen();
         return;
       }
-      if (inInput || drawerTab || searchOpen) return;
+      if (viewMode !== 'fullscreen' || inInput || searchOpen) return;
       if (ev.key === 'ArrowDown' || ev.key.toLowerCase() === 'j') {
+        if (drawerTab) return;
         ev.preventDefault();
-        goNext();
+        goNextRef.current();
       } else if (ev.key === 'ArrowUp' || ev.key.toLowerCase() === 'k') {
+        if (drawerTab) return;
         ev.preventDefault();
-        goPrev();
+        goPrevRef.current();
       } else if (ev.key === ' ') {
+        if (drawerTab) return;
         ev.preventDefault();
         togglePlayPause();
       } else if (ev.key === 'ArrowRight') {
+        if (drawerTab) return;
         ev.preventDefault();
         stepVerse(1);
       } else if (ev.key === 'ArrowLeft') {
+        if (drawerTab) return;
         ev.preventDefault();
         stepVerse(-1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerTab, searchOpen, acousticOpen, goNext, goPrev, togglePlayPause, stepVerse]);
+  }, [
+    viewMode,
+    drawerTab,
+    searchOpen,
+    acousticOpen,
+    cleanScreen,
+    handleExitFullscreen,
+    togglePlayPause,
+    stepVerse,
+  ]);
 
-  // Desktop mouse wheel snap on the stage
-  const handleStageWheel = useCallback(
-    (e: React.WheelEvent<HTMLDivElement>) => {
-      if (drawerTab || acousticOpen || searchOpen) return;
-      if (Math.abs(e.deltaY) < 28) return;
-      const now = Date.now();
-      if (now - wheelCooldownRef.current < 680) return;
-      wheelCooldownRef.current = now;
-      if (e.deltaY > 0) goNext();
-      else goPrev();
+  // Native non-passive wheel listener on the fullscreen video stage: handles BOTH mouse wheel
+  // ticks AND macOS trackpad smooth micro-deltas cleanly, even while desktop side drawer is open!
+  useEffect(() => {
+    if (viewMode !== 'fullscreen') return;
+    const el = stageRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      if (acousticOpen || searchOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('#theater-comments-drawer, #theater-acoustic-popover, .theater-stage-merit-card')) {
+        return;
+      }
+      if (Math.abs(e.deltaY) > 0 && Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.4) {
+        e.preventDefault();
+      }
+      const dir = accumulateWheelMantraDelta(wheelStateRef.current, {
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        deltaMode: e.deltaMode,
+        now: Date.now(),
+      });
+      if (dir === 'next') {
+        goNextRef.current();
+      } else if (dir === 'prev') {
+        goPrevRef.current();
+      }
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, [viewMode, acousticOpen, searchOpen]);
+
+  // True MV-style vertical lyrics dragging (mouse drag on desktop; 1-tap toggle on mobile)
+  const handleMvPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (currentEntry.verses.length <= 1) return;
+      if (acousticOpen || searchOpen) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.pointerType === 'touch' && !mvDragModeMobile) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.theater-syl-callout, .theater-stage-merit-card, .theater-empty-state')) {
+        return;
+      }
+      mvDragRef.current = {
+        pointerId: e.pointerId,
+        startY: e.clientY,
+        startVerseIdx: focusVerseIdx,
+        active: false,
+        currentTargetIdx: focusVerseIdx,
+      };
     },
-    [drawerTab, acousticOpen, searchOpen, goNext, goPrev]
+    [currentEntry.verses.length, acousticOpen, searchOpen, mvDragModeMobile, focusVerseIdx]
   );
 
-  // Mobile vertical touch swipe with live drag follow
+  const handleMvPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = mvDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      const dy = e.clientY - drag.startY;
+      if (!drag.active) {
+        if (Math.abs(dy) < 10) return;
+        drag.active = true;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
+      e.stopPropagation();
+      const stepPx = 56;
+      const deltaVerses = Math.round(-dy / stepPx);
+      const maxIdx = Math.max(0, currentEntry.verses.length - 1);
+      const nextTarget = Math.max(0, Math.min(maxIdx, drag.startVerseIdx + deltaVerses));
+      drag.currentTargetIdx = nextTarget;
+      const remainder = Math.max(-28, Math.min(28, dy + deltaVerses * stepPx));
+      setMvPreviewVerseIdx(nextTarget);
+      setMvDragDeltaY(remainder);
+    },
+    [currentEntry.verses.length]
+  );
+
+  const finishMvDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, commit: boolean) => {
+      const drag = mvDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      mvDragRef.current = null;
+      if (!drag.active) return;
+      e.stopPropagation();
+      suppressNextTapRef.current = true;
+      window.setTimeout(() => {
+        suppressNextTapRef.current = false;
+      }, 120);
+      const targetIdx = drag.currentTargetIdx;
+      setMvPreviewVerseIdx(null);
+      setMvDragDeltaY(0);
+      if (commit && targetIdx !== focusVerseIdx) {
+        handleSeekVerse(targetIdx);
+      }
+    },
+    [focusVerseIdx, handleSeekVerse]
+  );
+
+  // Mobile vertical touch swipe between mantras (disabled while user is in MV lyrics drag mode)
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
-      if (drawerTab || acousticOpen || searchOpen || e.touches.length !== 1) return;
+      if (drawerTab || acousticOpen || searchOpen || mvDragModeMobile || e.touches.length !== 1) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, a, input, select, #theater-video-scrubber')) return;
+      if (target?.closest('button, a, input, select, #theater-video-scrubber, .theater-stage-merit-card')) return;
       const touch = e.touches[0];
       touchStartRef.current = { x: touch.clientX, y: touch.clientY, locked: null };
     },
-    [drawerTab, acousticOpen, searchOpen]
+    [drawerTab, acousticOpen, searchOpen, mvDragModeMobile]
   );
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
@@ -705,8 +979,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // Single tap -> play/pause; Double tap -> ❤️ heart/bookmark burst (exact Douyin feel!)
   const handleStageTap = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
+      if (suppressNextTapRef.current) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover')) {
+      if (
+        target?.closest(
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-stage-merit-card, .theater-syl-callout'
+        )
+      ) {
         return;
       }
       if (acousticOpen) {
@@ -738,33 +1017,41 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [acousticOpen, isBookmarked, onToggleBookmark, currentEntry.id, togglePlayPause]
   );
 
-  // Focal verse + prev/next preview verses
-  const activeVerse = currentEntry.verses[focusVerseIdx] || currentEntry.verses[0] || null;
-  const prevVerse = focusVerseIdx > 0 ? currentEntry.verses[focusVerseIdx - 1] : null;
-  const nextVerse =
-    focusVerseIdx + 1 < currentEntry.verses.length
-      ? currentEntry.verses[focusVerseIdx + 1]
-      : null;
+  // Active MV window of surrounding verses (supports live scrubbing / dragging like Apple Music MV!)
+  const effectiveDisplayVerseIdx = mvPreviewVerseIdx !== null ? mvPreviewVerseIdx : focusVerseIdx;
+  const isMvDragging = mvPreviewVerseIdx !== null;
 
-  const activeVerseDisplay = useMemo(
-    () => (activeVerse ? resolveTheaterVerseDisplay(activeVerse, false) : null),
-    [activeVerse]
-  );
-  const prevVerseDisplay = useMemo(
-    () => (prevVerse ? resolveTheaterVerseDisplay(prevVerse, false) : null),
-    [prevVerse]
-  );
-  const nextVerseDisplay = useMemo(
-    () => (nextVerse ? resolveTheaterVerseDisplay(nextVerse, false) : null),
-    [nextVerse]
-  );
+  const mvVerseWindow = useMemo(() => {
+    const total = currentEntry.verses.length;
+    if (total === 0) return [];
+    const safeCenter = Math.max(0, Math.min(total - 1, effectiveDisplayVerseIdx));
+    const start = Math.max(0, safeCenter - 2);
+    const end = Math.min(total - 1, safeCenter + 3);
+    const list: Array<{
+      verse: DharaniVerse;
+      idx: number;
+      distance: number;
+      display: ReturnType<typeof resolveTheaterVerseDisplay>;
+    }> = [];
+    for (let i = start; i <= end; i++) {
+      const v = currentEntry.verses[i];
+      if (!v) continue;
+      list.push({
+        verse: v,
+        idx: i,
+        distance: i - safeCenter,
+        display: resolveTheaterVerseDisplay(v, false),
+      });
+    }
+    return list;
+  }, [currentEntry.verses, effectiveDisplayVerseIdx]);
 
   const activeMeritTags = useMemo(() => {
-    if (ownMeritProfile?.hasMerits && ownMeritProfile.tags.length > 0) {
-      return ownMeritProfile.tags.slice(0, 3);
-    }
     if (linkedMerits[0]?.tags?.length) {
       return linkedMerits[0].tags.slice(0, 3);
+    }
+    if (ownMeritProfile?.hasMerits && ownMeritProfile.tags.length > 0) {
+      return ownMeritProfile.tags.slice(0, 3);
     }
     return [];
   }, [ownMeritProfile, linkedMerits]);
@@ -781,8 +1068,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     sanskritAudioEngine.setRate(RATE_STEPS[(idx + 1) % RATE_STEPS.length]);
   };
 
-  const handlePickChannel = (nextCh: TheaterFeedChannel) => {
+  const handlePickChannel = (nextCh: TheaterFeedChannel, enterFullscreen = false) => {
     setChannel(nextCh);
+    setFullscreenFeedOverride(null);
+    setFeedAnchorId(currentEntry.id);
+    if (nextCh === 'recommend') setDiscoveryCategory('all');
+    if (enterFullscreen) {
+      setViewMode('fullscreen');
+    } else {
+      stopPlaybackManually();
+      setDrawerTab(null);
+      setAcousticOpen(false);
+      setViewMode('home');
+    }
     const nextList = buildTheaterFeedPlaylist({
       channel: nextCh,
       allEntries,
@@ -791,8 +1089,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       pinnedEntry: nextCh === 'recommend' ? currentEntry : null,
     });
     if (nextList.length > 0 && !nextList.some((e) => e.id === currentEntry.id)) {
-      onStopPlayback();
-      onSelectEntry(nextList[0].id);
+      if (enterFullscreen) {
+        transitionToEntry(nextList[0], 'up', true);
+      } else {
+        onSelectEntry(nextList[0].id);
+      }
     }
   };
 
@@ -801,8 +1102,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setDesktopSearchFocused(false);
     setSearchDraft('');
     if (item.entry) {
-      onStopPlayback();
-      onSelectEntry(item.entry.id);
+      if (viewMode === 'home') {
+        handleOpenCardFullscreen(item.entry, channelPlaylist);
+      } else {
+        transitionToEntry(item.entry, 'up', true);
+      }
       return;
     }
     // Non-mantra canon scripture / Taisho opens in Scriptorium reader cleanly
@@ -834,426 +1138,567 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [scriptConfig, stageLayers]
   );
 
+  // Reusable Douyin Search Popover List
+  const renderSearchSuggestionsDropdown = () => {
+    if (!desktopSearchFocused || !searchDraft.trim()) return null;
+    return (
+      <div className="theater-search-popover" role="listbox">
+        {searchSuggestions.length === 0 ? (
+          <button
+            type="button"
+            className="theater-search-option"
+            onClick={() => handleRunSearch(searchDraft)}
+          >
+            <span>按数据库查看「{searchDraft.trim()}」全库检索结果 →</span>
+          </button>
+        ) : (
+          searchSuggestions.map((item, idx) => (
+            <button
+              key={`${item.kind}-${item.taishoNo}-${idx}`}
+              type="button"
+              className="theater-search-option"
+              onClick={() => handlePickSuggestion(item)}
+            >
+              <span className="theater-search-opt-title">{item.titleZh}</span>
+              <span className="theater-search-opt-db">{item.dbLabelZh}</span>
+            </button>
+          ))
+        )}
+      </div>
+    );
+  };
+
   return (
     <div
       id="douyin-mantra-theater"
-      className={`theater-root ${drawerTab ? 'has-drawer-open' : ''} ${playbackState.isPlaying ? 'is-chanting' : ''}`}
+      className={`theater-root is-view-${viewMode} ${drawerTab ? 'has-drawer-open' : ''} ${playbackState.isPlaying ? 'is-chanting' : ''} ${cleanScreen ? 'is-clean-screen' : ''}`}
       data-theme-mode={theme}
+      data-theater-view={viewMode}
     >
-      {/* 1. Desktop Douyin-Web Left Navigation Rail */}
-      <aside className="theater-left-rail" aria-label="梵音剧场主导航">
-        <button
-          type="button"
-          className="theater-brand-btn"
-          onClick={() => handlePickChannel('recommend')}
-          title="梵音宝典 · 抖音沉浸刷咒剧场"
-        >
-          <span className="brand-seal theater-brand-seal" aria-hidden="true">
-            <BrandSealIcon />
-          </span>
-          <span className="theater-brand-text">
-            <strong>梵音宝典</strong>
-            <span>沉浸剧场</span>
-          </span>
-        </button>
+      {/* 1. Desktop Douyin-Jingxuan Left Navigation Rail (Shown in Discovery Home Mode!) */}
+      {viewMode === 'home' && (
+        <aside className="theater-left-rail" aria-label="梵音精选主导航">
+          <button
+            type="button"
+            className="theater-brand-btn"
+            onClick={() => handlePickChannel('recommend', false)}
+            title="梵音精选 · 权威梵文陀罗尼剧场"
+          >
+            <span className="brand-seal theater-brand-seal" aria-hidden="true">
+              <BrandSealIcon />
+            </span>
+            <span className="theater-brand-text">
+              <strong>梵音精选</strong>
+              <span>Sarva-Dhāraṇī</span>
+            </span>
+          </button>
 
-        <nav className="theater-rail-nav" aria-label="刷咒频道">
-          {THEATER_CHANNELS.map((ch) => {
-            const active = channel === ch.id;
-            const Icon =
-              ch.id === 'recommend'
-                ? Flame
-                : ch.id === 'classics'
-                  ? Sparkles
+          <nav className="theater-rail-nav" aria-label="精选与推荐">
+            <button
+              id="theater-nav-home-jingxuan"
+              type="button"
+              className={`theater-rail-item ${channel === 'recommend' ? 'active' : ''}`}
+              onClick={() => handlePickChannel('recommend', false)}
+            >
+              <LayoutGrid size={18} aria-hidden="true" />
+              <span>精选</span>
+            </button>
+
+            <button
+              id="theater-nav-enter-fullscreen"
+              type="button"
+              className="theater-rail-item"
+              onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+            >
+              <Compass size={18} aria-hidden="true" />
+              <span>推荐刷咒</span>
+            </button>
+
+            <button
+              type="button"
+              className="theater-rail-item"
+              onClick={() => onSwitchToScriptorium('buddhist-ai')}
+            >
+              <Sparkles size={18} aria-hidden="true" />
+              <span>AI 伴读</span>
+            </button>
+          </nav>
+
+          <div className="theater-rail-divider" role="separator" />
+
+          <nav className="theater-rail-nav" aria-label="我的经库频道">
+            {THEATER_CHANNELS.filter((ch) => ch.id !== 'recommend').map((ch) => {
+              const active = channel === ch.id;
+              const Icon =
+                ch.id === 'classics'
+                  ? Flame
                   : ch.id === 'database'
                     ? Database
                     : Heart;
-            return (
-              <button
-                key={ch.id}
-                id={`theater-channel-desktop-${ch.id}`}
-                type="button"
-                className={`theater-rail-item ${active ? 'active' : ''}`}
-                onClick={() => handlePickChannel(ch.id)}
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span>{ch.labelZh}</span>
-                {ch.id === 'bookmarks' && bookmarkedIds.size > 0 && (
-                  <span className="theater-rail-count">{bookmarkedIds.size}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+              return (
+                <button
+                  key={ch.id}
+                  id={`theater-channel-desktop-${ch.id}`}
+                  type="button"
+                  className={`theater-rail-item ${active ? 'active' : ''}`}
+                  onClick={() => handlePickChannel(ch.id, false)}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{ch.labelZh}</span>
+                  {ch.id === 'bookmarks' && bookmarkedIds.size > 0 && (
+                    <span className="theater-rail-count">{bookmarkedIds.size}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="theater-rail-divider" role="separator" />
+          <div className="theater-rail-divider" role="separator" />
 
-        <nav className="theater-rail-nav is-secondary" aria-label="藏经阁深度工作台">
-          <button
-            type="button"
-            className="theater-rail-item"
-            onClick={() => onSwitchToScriptorium('canon-reader')}
-          >
-            <BookOpen size={17} aria-hidden="true" />
-            <span>藏经阁精读</span>
-          </button>
-          <button
-            type="button"
-            className="theater-rail-item"
-            onClick={() => onSwitchToScriptorium('canon-library')}
-          >
-            <Library size={17} aria-hidden="true" />
-            <span>CBETA 大藏经</span>
-          </button>
-          <button
-            type="button"
-            className="theater-rail-item"
-            onClick={() => onSwitchToScriptorium('hub')}
-          >
-            <Globe size={17} aria-hidden="true" />
-            <span>30 大佛典库</span>
-          </button>
-          <button
-            type="button"
-            className="theater-rail-item"
-            onClick={() => onSwitchToScriptorium('phonetics-academy')}
-          >
-            <GraduationCap size={17} aria-hidden="true" />
-            <span>悉昙种子字</span>
-          </button>
-          <button
-            type="button"
-            className="theater-rail-item"
-            onClick={() => onSwitchToScriptorium('custom-compiler')}
-          >
-            <Code2 size={17} aria-hidden="true" />
-            <span>梵音编译台</span>
-          </button>
-          <button
-            type="button"
-            className="theater-rail-item"
-            onClick={() => onSwitchToScriptorium('buddhist-ai')}
-          >
-            <Sparkles size={17} aria-hidden="true" />
-            <span>佛经 AI 工作台</span>
-          </button>
-          <a href="/topic" className="theater-rail-item">
-            <BookMarked size={17} aria-hidden="true" />
-            <span>佛学百科</span>
-          </a>
-        </nav>
-      </aside>
-
-      {/* 2. Main Theater Column (Top Bar + Stage + Side/Bottom Drawer) */}
-      <div className="theater-workspace">
-        {/* Desktop Sleek Top Bar */}
-        <header className="theater-desktop-topbar">
-          <div className="theater-desktop-search" ref={desktopSearchRef}>
-            <Search size={15} className="theater-search-icon" aria-hidden="true" />
-            <input
-              id="theater-search-input"
-              type="search"
-              className="theater-search-field"
-              placeholder="搜索咒语、大悲咒、心经、楞严咒、梵文 IAST 或经号…"
-              value={searchDraft}
-              onFocus={() => setDesktopSearchFocused(true)}
-              onChange={(e) => setSearchDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchDraft.trim()) {
-                  e.preventDefault();
-                  handleRunSearch(searchDraft);
-                }
-              }}
-            />
-            {searchDraft && (
-              <button
-                type="button"
-                className="theater-search-clear"
-                onClick={() => setSearchDraft('')}
-                aria-label="清空搜索"
-              >
-                <X size={14} />
-              </button>
-            )}
+          <nav className="theater-rail-nav is-secondary" aria-label="藏经阁深度工作台">
             <button
               type="button"
-              className="theater-search-submit"
-              onClick={() => handleRunSearch(searchDraft)}
-            >
-              搜索
-            </button>
-
-            {desktopSearchFocused && searchDraft.trim() && (
-              <div className="theater-search-popover" role="listbox">
-                {searchSuggestions.length === 0 ? (
-                  <button
-                    type="button"
-                    className="theater-search-option"
-                    onClick={() => handleRunSearch(searchDraft)}
-                  >
-                    <span>按数据库查看「{searchDraft.trim()}」全库检索结果 →</span>
-                  </button>
-                ) : (
-                  searchSuggestions.map((item, idx) => (
-                    <button
-                      key={`${item.kind}-${item.taishoNo}-${idx}`}
-                      type="button"
-                      className="theater-search-option"
-                      onClick={() => handlePickSuggestion(item)}
-                    >
-                      <span className="theater-search-opt-title">{item.titleZh}</span>
-                      <span className="theater-search-opt-db">{item.dbLabelZh}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="theater-topbar-actions">
-            <button
-              id="btn-switch-to-scriptorium"
-              type="button"
-              className="theater-mode-switch-btn"
+              className="theater-rail-item"
               onClick={() => onSwitchToScriptorium('canon-reader')}
-              title="切换至藏经阁传统三栏精读与校勘视图"
             >
-              <BookOpen size={14} />
+              <BookOpen size={17} aria-hidden="true" />
               <span>藏经阁精读</span>
             </button>
-
             <button
-              id="theater-theme-toggle-btn"
               type="button"
-              className="theater-icon-pill-btn"
-              onClick={onToggleTheme}
-              title={theme === 'dark' ? '切换宣纸朱砂浅色剧场' : '切换绀纸泥金暗黑剧场'}
-              aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+              className="theater-rail-item"
+              onClick={() => onSwitchToScriptorium('canon-library')}
             >
-              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              <Library size={17} aria-hidden="true" />
+              <span>CBETA 大藏经</span>
             </button>
-          </div>
-        </header>
+            <button
+              type="button"
+              className="theater-rail-item"
+              onClick={() => onSwitchToScriptorium('hub')}
+            >
+              <Globe size={17} aria-hidden="true" />
+              <span>30 大佛典库</span>
+            </button>
+            <button
+              type="button"
+              className="theater-rail-item"
+              onClick={() => onSwitchToScriptorium('phonetics-academy')}
+            >
+              <GraduationCap size={17} aria-hidden="true" />
+              <span>悉昙种子字</span>
+            </button>
+            <button
+              type="button"
+              className="theater-rail-item"
+              onClick={() => onSwitchToScriptorium('custom-compiler')}
+            >
+              <Code2 size={17} aria-hidden="true" />
+              <span>梵音编译台</span>
+            </button>
+            <a href="/topic" className="theater-rail-item">
+              <BookMarked size={17} aria-hidden="true" />
+              <span>佛学百科</span>
+            </a>
+          </nav>
+        </aside>
+      )}
 
-        {/* Stage + Optional Comments-Style Side Drawer */}
-        <div className="theater-stage-layout">
-          <div
-            ref={stageRef}
-            id="theater-video-stage"
-            className={`theater-stage-card ${slideAnim ? `is-slide-${slideAnim}` : ''}`}
-            onWheel={handleStageWheel}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-            onClick={handleStageTap}
-          >
-            {/* Ambient Living Sacred Background */}
-            <div className="theater-ambient-bg" aria-hidden="true">
-              <div className="theater-ambient-orb orb-1" />
-              <div className="theater-ambient-orb orb-2" />
-              <svg className="theater-mandala-watermark" viewBox="0 0 400 400" fill="none">
-                <circle cx="200" cy="200" r="176" stroke="currentColor" strokeWidth="0.8" strokeDasharray="4 6" />
-                <circle cx="200" cy="200" r="138" stroke="currentColor" strokeWidth="0.7" />
-                <circle cx="200" cy="200" r="96" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 5" />
-                <polygon points="200,32 346,284 54,284" stroke="currentColor" strokeWidth="0.6" />
-                <polygon points="200,368 54,116 346,116" stroke="currentColor" strokeWidth="0.6" />
-              </svg>
-            </div>
-
-            {/* Mobile Translucent Top Overlay Header (Douyin Mobile style!) */}
-            <div className="theater-mobile-top-overlay">
+      {/* 2. Main Theater Column (Home Grid OR Edge-to-Edge Fullscreen Cinema Player) */}
+      <div className="theater-workspace">
+        {viewMode === 'home' ? (
+          <>
+            {/* Douyin Jingxuan Home Top Bar (Desktop & Mobile) */}
+            <header className="theater-desktop-topbar is-home-topbar">
               <button
-                id="theater-mobile-search-btn"
                 type="button"
-                className="theater-mobile-icon-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSearchOpen(true);
-                }}
-                aria-label="搜索经咒"
-                title="搜索经咒"
+                className="th-mobile-home-brand"
+                onClick={() => handlePickChannel('recommend', false)}
+                aria-label="梵音精选首页"
               >
-                <Search size={18} />
+                <span className="brand-seal th-mobile-seal" aria-hidden="true">
+                  <BrandSealIcon />
+                </span>
+                <strong>梵音精选</strong>
               </button>
 
-              <div className="theater-mobile-channel-tabs" role="tablist" aria-label="刷咒频道">
-                {THEATER_CHANNELS.map((ch) => (
+              <div className="theater-desktop-search" ref={desktopSearchRef}>
+                <Search size={15} className="theater-search-icon" aria-hidden="true" />
+                <input
+                  id="theater-search-input"
+                  type="search"
+                  className="theater-search-field"
+                  placeholder="搜索你感兴趣的经咒、心经、楞严咒、梵文 IAST 或经号…"
+                  value={searchDraft}
+                  onFocus={() => setDesktopSearchFocused(true)}
+                  onChange={(e) => setSearchDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && searchDraft.trim()) {
+                      e.preventDefault();
+                      handleRunSearch(searchDraft);
+                    }
+                  }}
+                />
+                {searchDraft && (
                   <button
-                    key={ch.id}
-                    id={`theater-channel-mobile-${ch.id}`}
                     type="button"
-                    role="tab"
-                    aria-selected={channel === ch.id}
-                    className={`theater-mobile-tab ${channel === ch.id ? 'active' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePickChannel(ch.id);
-                    }}
+                    className="theater-search-clear"
+                    onClick={() => setSearchDraft('')}
+                    aria-label="清空搜索"
                   >
-                    <span>{ch.shortLabelZh}</span>
+                    <X size={14} />
                   </button>
-                ))}
+                )}
+                <button
+                  type="button"
+                  className="theater-search-submit"
+                  onClick={() => handleRunSearch(searchDraft)}
+                >
+                  搜索
+                </button>
+                {renderSearchSuggestionsDropdown()}
               </div>
 
-              <div className="theater-mobile-top-right">
+              <div className="theater-topbar-actions">
+                <button
+                  id="theater-mobile-search-btn"
+                  type="button"
+                  className="theater-mobile-icon-btn th-home-mobile-search"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="搜索经咒"
+                >
+                  <Search size={16} />
+                </button>
+
+                <button
+                  id="btn-switch-to-scriptorium"
+                  type="button"
+                  className="theater-mode-switch-btn"
+                  onClick={() => onSwitchToScriptorium('canon-reader')}
+                  title="切换至藏经阁传统三栏精读与校勘视图"
+                >
+                  <BookOpen size={14} />
+                  <span>藏经阁精读</span>
+                </button>
+
                 <button
                   id="btn-switch-to-scriptorium-mobile"
                   type="button"
-                  className="theater-mobile-scriptorium-pill"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSwitchToScriptorium('canon-reader');
-                  }}
+                  className="theater-mobile-scriptorium-pill th-home-mobile-only"
+                  onClick={() => onSwitchToScriptorium('canon-reader')}
                 >
                   精读
                 </button>
+
                 <button
+                  id="theater-theme-toggle-btn"
                   type="button"
-                  className="theater-mobile-icon-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleTheme();
-                  }}
-                  aria-label="切换明暗主题"
+                  className="theater-icon-pill-btn"
+                  onClick={onToggleTheme}
+                  title={theme === 'dark' ? '切换宣纸朱砂浅色剧场' : '切换绀纸泥金暗黑剧场'}
+                  aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
                 >
-                  {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+                  {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+                </button>
+
+                <button
+                  id="btn-enter-fullscreen-feed"
+                  type="button"
+                  className="th-home-cta-pill"
+                  onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+                  title="直接进入抖音式全屏沉浸刷咒播放"
+                >
+                  <Play size={13} fill="currentColor" aria-hidden="true" />
+                  <span>沉浸刷咒</span>
                 </button>
               </div>
+            </header>
+
+            {/* Mobile Channel Tabs Strip inside Home Mode */}
+            <div className="th-mobile-home-channels" role="tablist" aria-label="移动端首页频道">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={channel === 'recommend'}
+                className={`th-mhc-tab ${channel === 'recommend' ? 'active' : ''}`}
+                onClick={() => handlePickChannel('recommend', false)}
+              >
+                精选
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={false}
+                className="th-mhc-tab"
+                onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+              >
+                刷咒
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={channel === 'classics'}
+                className={`th-mhc-tab ${channel === 'classics' ? 'active' : ''}`}
+                onClick={() => handlePickChannel('classics', false)}
+              >
+                名咒
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={channel === 'bookmarks'}
+                className={`th-mhc-tab ${channel === 'bookmarks' ? 'active' : ''}`}
+                onClick={() => handlePickChannel('bookmarks', false)}
+              >
+                收藏
+              </button>
             </div>
 
-            {/* Center Dynamic Calligraphic Lyrics Stage */}
+            {/* 3-Column Douyin Jingxuan Discovery Card Grid */}
+            <TheaterDiscoveryHome
+              basePlaylist={channelPlaylist}
+              classicIds={classicIdSet}
+              category={discoveryCategory}
+              onCategoryChange={setDiscoveryCategory}
+              bookmarkedIds={bookmarkedIds}
+              onToggleBookmark={onToggleBookmark}
+              onOpenCardFullscreen={handleOpenCardFullscreen}
+              activeEntryId={currentEntry.id}
+              emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
+              onResetToAll={() => {
+                setChannel('recommend');
+                setDiscoveryCategory('all');
+              }}
+            />
+          </>
+        ) : (
+          /* FULLSCREEN MODAL CINEMA PLAYER (Exact Screenshot 2: douyin.com/jingxuan?modal_id=...) */
+          <div className="theater-stage-layout is-fullscreen-layout">
             <div
-              className="theater-lyrics-canvas"
-              style={
-                dragOffsetY !== 0
-                  ? { transform: `translate3d(0, ${dragOffsetY}px, 0)`, transition: 'none' }
-                  : undefined
-              }
+              ref={stageRef}
+              id="theater-video-stage"
+              className={`theater-stage-card is-fullscreen-stage ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              onClick={handleStageTap}
             >
-              {playlist.length === 0 && channel === 'bookmarks' ? (
-                <div className="theater-empty-state">
-                  <Heart size={32} opacity={0.45} />
-                  <h3>还没有收藏的经咒</h3>
-                  <p>双击画面或轻点右侧 ❤️ 即可收藏常诵经咒</p>
+              {/* Ambient Living Sacred Background */}
+              <div className="theater-ambient-bg" aria-hidden="true">
+                <div className="theater-ambient-orb orb-1" />
+                <div className="theater-ambient-orb orb-2" />
+                <svg className="theater-mandala-watermark" viewBox="0 0 400 400" fill="none">
+                  <circle cx="200" cy="200" r="176" stroke="currentColor" strokeWidth="0.8" strokeDasharray="4 6" />
+                  <circle cx="200" cy="200" r="138" stroke="currentColor" strokeWidth="0.7" />
+                  <circle cx="200" cy="200" r="96" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 5" />
+                  <polygon points="200,32 346,284 54,284" stroke="currentColor" strokeWidth="0.6" />
+                  <polygon points="200,368 54,116 346,116" stroke="currentColor" strokeWidth="0.6" />
+                </svg>
+              </div>
+
+              {/* Fullscreen Top-Left Overlay: Circular × Exit + Translucent Search Pill (Exact Screenshot 2!) */}
+              <div
+                className="theater-fs-top-overlay"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="theater-fs-top-left">
                   <button
+                    id="theater-exit-fullscreen-btn"
                     type="button"
-                    className="btn-scholarly primary is-pill-cta"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePickChannel('recommend');
-                    }}
+                    className="theater-fs-close-btn"
+                    onClick={handleExitFullscreen}
+                    title="返回抖音精选首页 (Esc)"
+                    aria-label="返回精选首页"
                   >
-                    回到推荐剧场
+                    <X size={20} />
+                  </button>
+
+                  <div className="theater-fs-search-pill" ref={desktopSearchRef}>
+                    <input
+                      id="theater-fullscreen-search-input"
+                      type="search"
+                      className="theater-fs-search-input"
+                      placeholder="搜索经咒、心经、楞严咒…"
+                      value={searchDraft}
+                      onFocus={() => setDesktopSearchFocused(true)}
+                      onChange={(e) => setSearchDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && searchDraft.trim()) {
+                          e.preventDefault();
+                          handleRunSearch(searchDraft);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="theater-fs-search-btn"
+                      onClick={() => {
+                        if (searchDraft.trim()) handleRunSearch(searchDraft);
+                        else setSearchOpen(true);
+                      }}
+                      aria-label="搜索"
+                    >
+                      <Search size={14} />
+                      <span>搜索</span>
+                    </button>
+                    {renderSearchSuggestionsDropdown()}
+                  </div>
+                </div>
+
+                {/* Mobile quick search + top-right quick controls */}
+                <div className="theater-fs-top-right">
+                  <button
+                    id="theater-mobile-search-btn"
+                    type="button"
+                    className="theater-mobile-icon-btn theater-fs-mobile-only"
+                    onClick={() => setSearchOpen(true)}
+                    aria-label="搜索经咒"
+                  >
+                    <Search size={16} />
+                  </button>
+
+                  <button
+                    id="btn-switch-to-scriptorium"
+                    type="button"
+                    className="theater-fs-pill-btn"
+                    onClick={() => onSwitchToScriptorium('canon-reader')}
+                    title="切换藏经阁三栏精读"
+                  >
+                    <BookOpen size={13} />
+                    <span>精读</span>
+                  </button>
+
+                  <button
+                    id="theater-theme-toggle-btn"
+                    type="button"
+                    className="theater-fs-circle-btn"
+                    onClick={onToggleTheme}
+                    title={theme === 'dark' ? '切换宣纸朱砂浅色剧场' : '切换绀纸泥金暗黑剧场'}
+                    aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+                  >
+                    {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
                   </button>
                 </div>
-              ) : (
-                <>
-                  {/* Dimmed Previous Verse Preview */}
-                  {prevVerseDisplay && (
-                    <button
-                      type="button"
-                      className="theater-verse-ghost is-prev"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        stepVerse(-1);
-                      }}
-                      title="跳回上一句"
-                    >
-                      {stageLayers.showSiddham && prevVerseDisplay.siddham && (
-                        <div className="siddham-glyph theater-ghost-siddham">
-                          {prevVerseDisplay.siddham}
-                        </div>
-                      )}
-                      <div className="theater-ghost-sub">
-                        {prevVerseDisplay.modernPhoneticZh ||
-                          prevVerseDisplay.classicalZh ||
-                          prevVerseDisplay.iast}
-                      </div>
-                    </button>
-                  )}
+              </div>
 
-                  {/* Leaf Live Syllable Spotlight / Play Prompt */}
-                  <TheaterLiveSyllableHalo
-                    isPlaying={playbackState.isPlaying}
-                    isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
-                    audioUnlocked={audioUnlocked}
-                  />
-
-                  {/* HERO FOCAL VERSE (Star of the Video Stage!) */}
-                  {activeVerseDisplay ? (
-                    <div
-                      key={`${currentEntry.id}-v-${focusVerseIdx}`}
-                      className={`theater-verse-focal ${playbackState.isPlaying ? 'is-glowing' : ''}`}
-                    >
-                      {stageLayers.showSiddham && activeVerseDisplay.siddham && (
-                        <div className="siddham-glyph theater-focal-siddham">
-                          {activeVerseDisplay.siddham}
-                        </div>
-                      )}
-
-                      {stageLayers.showModernPhoneticZh && activeVerseDisplay.modernPhoneticZh && (
-                        <div className="theater-focal-phonetic">
-                          <PhoneticText text={activeVerseDisplay.modernPhoneticZh} />
-                        </div>
-                      )}
-
-                      {stageLayers.showIast && activeVerseDisplay.iast && (
-                        <div className="theater-focal-iast">{activeVerseDisplay.iast}</div>
-                      )}
-
-                      {stageLayers.showClassicalZh && activeVerseDisplay.classicalZh && (
-                        <div className="theater-focal-classical">
-                          {activeVerseDisplay.classicalZh}
-                        </div>
-                      )}
-
-                      {stageLayers.showDevanagari && activeVerseDisplay.devanagari && (
-                        <div className="theater-focal-devanagari">
-                          {activeVerseDisplay.devanagari}
-                        </div>
-                      )}
-
-                      {stageLayers.showMeaningZh && activeVerseDisplay.meaningZh && (
-                        <div className="theater-focal-meaning">
-                          {activeVerseDisplay.meaningZh}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="theater-verse-focal">
-                      <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
-                      <div className="theater-focal-meaning">
-                        {currentEntry.meritsAndSummaryZh || '点击右侧「原典」阅读完整经文内容'}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Dimmed Upcoming Verse Preview */}
-                  {nextVerseDisplay && (
-                    <button
-                      type="button"
-                      className="theater-verse-ghost is-next"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        stepVerse(1);
-                      }}
-                      title="跳至下一句"
-                    >
-                      {stageLayers.showSiddham && nextVerseDisplay.siddham && (
-                        <div className="siddham-glyph theater-ghost-siddham">
-                          {nextVerseDisplay.siddham}
-                        </div>
-                      )}
-                      <div className="theater-ghost-sub">
-                        {nextVerseDisplay.modernPhoneticZh ||
-                          nextVerseDisplay.classicalZh ||
-                          nextVerseDisplay.iast}
-                      </div>
-                    </button>
-                  )}
-                </>
+              {/* Optional Pinned On-Stage Translucent Merit Card (Directly Inside Douyin Stage!) */}
+              {stageMeritPinned && (
+                <TheaterStageMeritOverlay
+                  entry={currentEntry}
+                  ownMeritProfile={ownMeritProfile}
+                  linkedMerits={linkedMerits}
+                  onOpenFullMerits={() => setDrawerTab('merits')}
+                  onDismiss={() => setStageMeritPinned(false)}
+                />
               )}
-            </div>
+
+              {/* MV Seek Crosshair Guide shown while dragging lyrics vertically */}
+              {isMvDragging && currentEntry.verses.length > 1 && (
+                <div className="theater-mv-seek-guide" role="status" aria-live="polite">
+                  <span className="theater-mv-seek-line" aria-hidden="true" />
+                  <span className="theater-mv-seek-pill">
+                    <Play size={10} fill="currentColor" aria-hidden="true" />
+                    <span>
+                      松手定位至 第 {effectiveDisplayVerseIdx + 1} / {currentEntry.verses.length} 句
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              {/* Center Dynamic Draggable MV Calligraphic Lyrics Stage */}
+              <div
+                id="theater-mv-lyrics-viewport"
+                className={`theater-lyrics-canvas ${currentEntry.verses.length > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
+                onPointerDown={handleMvPointerDown}
+                onPointerMove={handleMvPointerMove}
+                onPointerUp={(e) => finishMvDrag(e, true)}
+                onPointerCancel={(e) => finishMvDrag(e, false)}
+                style={
+                  dragOffsetY !== 0 || mvDragDeltaY !== 0
+                    ? {
+                        transform: `translate3d(0, ${dragOffsetY + mvDragDeltaY}px, 0)`,
+                        transition: 'none',
+                      }
+                    : undefined
+                }
+              >
+                {playlist.length === 0 && channel === 'bookmarks' ? (
+                  <div className="theater-empty-state">
+                    <Heart size={32} opacity={0.45} />
+                    <h3>还没有收藏的经咒</h3>
+                    <p>双击画面或轻点右侧 ❤️ 即可收藏常诵经咒</p>
+                    <button
+                      type="button"
+                      className="btn-scholarly primary is-pill-cta"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePickChannel('recommend', false);
+                      }}
+                    >
+                      回到精选首页
+                    </button>
+                  </div>
+                ) : mvVerseWindow.length === 0 ? (
+                  <div className="theater-verse-focal">
+                    <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
+                    <div className="theater-focal-meaning">
+                      {currentEntry.meritsAndSummaryZh || '正在从云端经库加载梵音咒句…'}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* Quiet idle/loading whisper (disappears during active chanting!) */}
+                    <TheaterStatusWhisper
+                      isPlaying={playbackState.isPlaying}
+                      isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
+                      audioUnlocked={audioUnlocked}
+                      hasMultipleVerses={currentEntry.verses.length > 1}
+                    />
+
+                    {/* Multi-Verse Draggable MV Lyrics Flow */}
+                    {mvVerseWindow.map((item) => {
+                      const isFocal = item.distance === 0;
+                      if (isFocal) {
+                        return (
+                          <TheaterLiveFocalVerse
+                            key={`${currentEntry.id}-v-${item.idx}`}
+                            verse={item.verse}
+                            display={item.display}
+                            layers={stageLayers}
+                            isPlaying={playbackState.isPlaying && !isMvDragging}
+                            onPlaySingleSyllable={onPlaySingleSyllable}
+                          />
+                        );
+                      }
+                      const absDist = Math.abs(item.distance);
+                      return (
+                        <button
+                          key={`${currentEntry.id}-ghost-${item.idx}`}
+                          type="button"
+                          className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (suppressNextTapRef.current) return;
+                            handleSeekVerse(item.idx);
+                          }}
+                          title={`点击跳至第 ${item.idx + 1} 句`}
+                        >
+                          {stageLayers.showSiddham && item.display.siddham && (
+                            <div className="siddham-glyph theater-ghost-siddham">
+                              {item.display.siddham}
+                            </div>
+                          )}
+                          <div className="theater-ghost-sub">
+                            {item.display.modernPhoneticZh ||
+                              item.display.classicalZh ||
+                              item.display.iast}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
 
             {/* Center Tap Play/Pause Ripple Feedback */}
             {centerPulse && (
@@ -1439,27 +1884,48 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </button>
 
                 {currentEntry.verses.length > 1 && (
-                  <div className="theater-verse-stepper" onClick={(e) => e.stopPropagation()}>
+                  <>
+                    <div className="theater-verse-stepper" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        disabled={focusVerseIdx <= 0}
+                        onClick={() => stepVerse(-1)}
+                        aria-label="上一句"
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                      <span>
+                        第 {effectiveDisplayVerseIdx + 1}/{currentEntry.verses.length} 句
+                      </span>
+                      <button
+                        type="button"
+                        disabled={focusVerseIdx >= currentEntry.verses.length - 1}
+                        onClick={() => stepVerse(1)}
+                        aria-label="下一句"
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+
                     <button
+                      id="theater-mobile-mv-drag-toggle"
                       type="button"
-                      disabled={focusVerseIdx <= 0}
-                      onClick={() => stepVerse(-1)}
-                      aria-label="上一句"
+                      className={`theater-mv-mode-chip ${mvDragModeMobile ? 'is-active' : ''}`}
+                      aria-pressed={mvDragModeMobile}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMvDragModeMobile((v) => !v);
+                      }}
+                      title={
+                        mvDragModeMobile
+                          ? '当前为 MV 拖词模式：上下滑动定位咒句，点击切回上下刷咒'
+                          : '开启手机端 MV 词幕上下拖动定位模式'
+                      }
                     >
-                      <ChevronLeft size={13} />
+                      <MoveVertical size={11} aria-hidden="true" />
+                      <span>{mvDragModeMobile ? '拖词中' : '拖词'}</span>
                     </button>
-                    <span>
-                      第 {focusVerseIdx + 1}/{currentEntry.verses.length} 句
-                    </span>
-                    <button
-                      type="button"
-                      disabled={focusVerseIdx >= currentEntry.verses.length - 1}
-                      onClick={() => stepVerse(1)}
-                      aria-label="下一句"
-                    >
-                      <ChevronRight size={13} />
-                    </button>
-                  </div>
+                  </>
                 )}
 
                 <span className="theater-feed-counter">
@@ -1513,9 +1979,38 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   {rateLabel}
                 </button>
               </div>
+
+              {/* Douyin-Style Translucent Merits Strip (Like Douyin's Collection Pill Above Dock!) */}
+              <div className="theater-caption-merit-row" onClick={(e) => e.stopPropagation()}>
+                <button
+                  id="theater-caption-merit-bar"
+                  type="button"
+                  className="theater-merit-strip-pill"
+                  onClick={() => setDrawerTab((cur) => (cur === 'merits' ? null : 'merits'))}
+                  title="直接在抖音界面展示结构化功德利益与原典引文"
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  <span className="theater-merit-strip-text">
+                    功德利益 ·{' '}
+                    {activeMeritTags.length > 0
+                      ? activeMeritTags.join(' · ')
+                      : '查看原典核验功德与受持仪轨'}
+                  </span>
+                  <ChevronRight size={13} aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  className={`theater-merit-pin-pill ${stageMeritPinned ? 'is-active' : ''}`}
+                  onClick={() => setStageMeritPinned((v) => !v)}
+                  title="在画面上方悬浮显示功德速览卡"
+                >
+                  <span>{stageMeritPinned ? '隐藏浮卡' : '舞台浮卡'}</span>
+                </button>
+              </div>
             </div>
 
-            {/* 5. Acoustic, Script Layers & Export Floating Popover (Triggered by Spinning Disc) */}
+            {/* 5. Acoustic, Script Layers & Export Floating Popover (Triggered by Spinning Disc / Dock) */}
             {acousticOpen && (
               <div
                 id="theater-acoustic-popover"
@@ -1655,13 +2150,117 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               </div>
             )}
 
-            {/* 6. Video-Grade Bottom Edge Scrubber Bar */}
-            <TheaterBottomScrubber
-              totalVerses={currentEntry.verses.length}
-              focusVerseIdx={focusVerseIdx}
-              isPlaying={playbackState.isPlaying}
-              onSeekVerse={handleSeekVerse}
-            />
+            {/* 6. Douyin Fullscreen Bottom Cinema Control Dock + Video Scrubber (Exact Screenshot 2!) */}
+            <div
+              id="theater-cinema-dock"
+              className="theater-cinema-dock"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <TheaterBottomScrubber
+                verses={currentEntry.verses}
+                totalVerses={currentEntry.verses.length}
+                focusVerseIdx={effectiveDisplayVerseIdx}
+                isPlaying={playbackState.isPlaying}
+                onScrubPreview={setMvPreviewVerseIdx}
+                onSeekVerse={handleSeekVerse}
+              />
+
+              <div className="theater-dock-bar">
+                <div className="theater-dock-left">
+                  <button
+                    id="theater-dock-play-btn"
+                    type="button"
+                    className="theater-dock-icon-btn"
+                    onClick={togglePlayPause}
+                    aria-label={playbackState.isPlaying ? '暂停持诵' : '开始持诵'}
+                    title={playbackState.isPlaying ? '暂停 (Space)' : '播放 (Space)'}
+                  >
+                    {playbackState.isPlaying ? (
+                      <Pause size={16} fill="currentColor" />
+                    ) : (
+                      <Play size={16} fill="currentColor" />
+                    )}
+                  </button>
+
+                  <span className="theater-dock-time">
+                    {currentEntry.verses.length > 0
+                      ? `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句`
+                      : '经卷'}
+                  </span>
+
+                  <button
+                    id="theater-dock-merit-card-btn"
+                    type="button"
+                    className={`theater-dock-pill ${stageMeritPinned ? 'is-on' : ''}`}
+                    onClick={() => setStageMeritPinned((v) => !v)}
+                    title="在舞台悬浮展示本咒功德卡片"
+                  >
+                    <Sparkles size={12} aria-hidden="true" />
+                    <span>功德浮卡</span>
+                  </button>
+                </div>
+
+                <div className="theater-dock-right">
+                  <button
+                    id="theater-dock-autoadvance"
+                    type="button"
+                    className={`theater-dock-switch ${autoAdvance ? 'is-on' : ''}`}
+                    role="switch"
+                    aria-checked={autoAdvance}
+                    onClick={() => setAutoAdvance((v) => !v)}
+                    title="诵完本咒自动连播下一咒"
+                  >
+                    <span className="theater-switch-track" aria-hidden="true">
+                      <span className="theater-switch-knob" />
+                    </span>
+                    <span>连播</span>
+                  </button>
+
+                  <button
+                    id="theater-dock-cleanscreen"
+                    type="button"
+                    className={`theater-dock-switch ${cleanScreen ? 'is-on' : ''}`}
+                    role="switch"
+                    aria-checked={cleanScreen}
+                    onClick={() => setCleanScreen((v) => !v)}
+                    title="清屏模式：隐藏四周按钮，专注咒文与梵音"
+                  >
+                    <span className="theater-switch-track" aria-hidden="true">
+                      <span className="theater-switch-knob" />
+                    </span>
+                    <span>清屏</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="theater-dock-text-btn"
+                    onClick={cycleRate}
+                    title="切换持诵语速"
+                  >
+                    {rateLabel}
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`theater-dock-text-btn ${acousticOpen ? 'is-on' : ''}`}
+                    onClick={() => setAcousticOpen((v) => !v)}
+                    title="声学风格与文字层设置"
+                  >
+                    字幕
+                  </button>
+
+                  <button
+                    type="button"
+                    className="theater-dock-icon-btn"
+                    onClick={toggleBrowserFullscreen}
+                    title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
+                    aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
+                  >
+                    {isBrowserFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* 7. Douyin Comments-Style Side / Bottom Drawer (全卷 / 原典 / 功德 / AI / 选经库) */}
@@ -1789,71 +2388,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   )}
 
                   {drawerTab === 'merits' && (
-                    <div className="companion-merits-stack">
-                      {loadingMerits && !ownMeritProfile && linkedMerits.length === 0 ? (
-                        <div className="companion-loading-row">
-                          <Loader2 size={14} className="spin-icon" />
-                          <span>正在核验本篇原典功德与跨经双链…</span>
-                        </div>
-                      ) : ownMeritProfile?.hasMerits ? (
-                        <div className="companion-card is-gold">
-                          <div className="companion-card-head">
-                            <Sparkles size={14} color="var(--accent-gold)" />
-                            <span>经咒核心功德利益</span>
-                          </div>
-                          {ownMeritProfile.tags.length > 0 && (
-                            <div className="companion-tag-row">
-                              {ownMeritProfile.tags.slice(0, 6).map((tg) => (
-                                <span key={tg} className="canon-merit-tag">{tg}</span>
-                              ))}
-                            </div>
-                          )}
-                          <p className="companion-card-text">{ownMeritProfile.summaryZh}</p>
-                          {ownMeritProfile.practiceConditionZh && (
-                            <div className="companion-cond-box">
-                              <strong>修持仪轨：</strong>
-                              {ownMeritProfile.practiceConditionZh}
-                            </div>
-                          )}
-                        </div>
-                      ) : linkedMerits.length > 0 ? (
-                        <div className="companion-card is-wikilink">
-                          <div className="companion-card-head">
-                            <Link2 size={14} color="var(--wikilink-blue)" />
-                            <span>跨经智能双链功德</span>
-                          </div>
-                          <div className="companion-tag-row">
-                            {linkedMerits[0].tags.slice(0, 5).map((tg) => (
-                              <span key={tg} className="canon-merit-tag">{tg}</span>
-                            ))}
-                          </div>
-                          <p className="companion-card-text">{linkedMerits[0].scopedSummaryZh}</p>
-                          <div className="companion-section-caption">
-                            出处：《{linkedMerits[0].targetTitleZh}》({linkedMerits[0].targetCodeId})
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="companion-card">
-                          <div className="companion-card-head">
-                            <Sparkles size={14} />
-                            <span>典籍提要</span>
-                          </div>
-                          <p className="companion-card-text">
-                            {currentEntry.meritsAndSummaryZh ||
-                              '可切换至「AI」询问本咒渊源与持诵功德，或切入「藏经阁精读」深入考据。'}
-                          </p>
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        className="btn-scholarly"
-                        style={{ width: '100%' }}
-                        onClick={() => onSwitchToScriptorium('canon-reader')}
-                      >
-                        在「藏经阁精读」中核验完整功德原句 →
-                      </button>
-                    </div>
+                    <TheaterMeritsShowcase
+                      entry={currentEntry}
+                      ownMeritProfile={ownMeritProfile}
+                      linkedMerits={linkedMerits}
+                      loadingMerits={loadingMerits}
+                      hasReadableSource={hasReadableSource}
+                      stageMeritPinned={stageMeritPinned}
+                      onToggleStageMeritPinned={() => setStageMeritPinned((v) => !v)}
+                      onOpenOriginalTab={() => setDrawerTab('original')}
+                      onOpenAiTab={() => setDrawerTab('ai')}
+                      onOpenScriptorium={() => onSwitchToScriptorium('canon-reader')}
+                    />
                   )}
 
                   {drawerTab === 'ai' && (
@@ -1880,8 +2426,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               type="button"
                               className={`theater-lib-classic-btn ${p.entry.id === currentEntry.id ? 'active' : ''}`}
                               onClick={() => {
-                                onStopPlayback();
-                                onSelectEntry(p.entry.id);
+                                transitionToEntry(p.entry, 'up', true);
                                 setDrawerTab(null);
                               }}
                             >
@@ -1913,8 +2458,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     bookmarkedIds,
                                   });
                                   if (nextList[0]) {
-                                    onStopPlayback();
-                                    onSelectEntry(nextList[0].id);
+                                    setFeedAnchorId(nextList[0].id);
+                                    transitionToEntry(nextList[0], 'up', true);
                                   }
                                   setDrawerTab(null);
                                 }}
@@ -1933,6 +2478,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             </>
           )}
         </div>
+        )}
       </div>
 
       {/* 8. Mobile Fullscreen Search Sheet */}

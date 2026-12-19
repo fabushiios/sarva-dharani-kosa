@@ -155,3 +155,56 @@ export function buildTheaterFeedPlaylist(params: {
   }
   return out;
 }
+
+export interface WheelAccumulatorState {
+  accumY: number;
+  lastEventTs: number;
+  lastTriggerTs: number;
+}
+
+/**
+ * Normalizes mouse-wheel and macOS trackpad wheel events into crisp single-mantra
+ * next/prev transitions:
+ * - Handles small macOS trackpad pixel deltas (2..15px) via cumulative summation.
+ * - Handles classic mouse wheel ticks (line mode or ±100px) immediately.
+ * - Enforces a cooldown window after each trigger to absorb macOS momentum inertia.
+ */
+export function accumulateWheelMantraDelta(
+  state: WheelAccumulatorState,
+  event: { deltaX: number; deltaY: number; deltaMode?: number; now: number },
+  opts?: { thresholdPx?: number; cooldownMs?: number; idleResetMs?: number }
+): 'next' | 'prev' | null {
+  const thresholdPx = opts?.thresholdPx ?? 32;
+  const cooldownMs = opts?.cooldownMs ?? 520;
+  const idleResetMs = opts?.idleResetMs ?? 180;
+
+  let dy = event.deltaY;
+  if (event.deltaMode === 1) dy *= 32;
+  else if (event.deltaMode === 2) dy *= 400;
+
+  if (!Number.isFinite(dy) || dy === 0) return null;
+  if (Math.abs(event.deltaX) > Math.abs(dy) * 1.4) return null;
+
+  const { now } = event;
+  if (now - state.lastTriggerTs < cooldownMs) {
+    state.lastEventTs = now;
+    state.accumY = 0;
+    return null;
+  }
+
+  if (now - state.lastEventTs > idleResetMs || (state.accumY !== 0 && Math.sign(state.accumY) !== Math.sign(dy))) {
+    state.accumY = 0;
+  }
+
+  state.lastEventTs = now;
+  state.accumY += dy;
+
+  if (Math.abs(state.accumY) >= thresholdPx) {
+    const dir: 'next' | 'prev' = state.accumY > 0 ? 'next' : 'prev';
+    state.accumY = 0;
+    state.lastTriggerTs = now;
+    return dir;
+  }
+
+  return null;
+}

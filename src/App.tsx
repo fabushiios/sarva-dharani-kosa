@@ -1470,6 +1470,7 @@ export const App: React.FC = () => {
             onOpenWikiLinkEntry={handleOpenWikiLinkEntry}
             theme={theme}
             onToggleTheme={handleToggleTheme}
+            initialViewMode={hasExplicitEntrySelection ? 'fullscreen' : 'home'}
           />
         </ErrorBoundary>
 
