@@ -1,5 +1,7 @@
 name: Layer 1 carrier DNS scheduling
 on:
+  schedule:
+    - cron: '15 */6 * * *'
   workflow_dispatch:
     inputs:
       apply_dns:
@@ -21,7 +23,17 @@ jobs:
         with:
           node-version: '22'
       - name: Test DNS controller
-        run: node --test tests/dns-controller.test.mjs
+        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs
+      - name: Verify restricted child-zone access
+        env:
+          TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
+          DNSPOD_API_REGION: domestic
+        run: |
+          mkdir -p outputs
+          node scripts/check-child-dns-access.mjs > outputs/dns-access.json
+      - name: Verify public website entries
+        run: node scripts/check-edge-entries.mjs > outputs/entries.json
       - name: Probe carrier paths
         env:
           EXTRA_EDGE_ORIGINS: ${{ vars.EXTRA_EDGE_ORIGINS }}
@@ -39,11 +51,17 @@ jobs:
           CT_PREMIUM_TARGET: ${{ vars.CT_PREMIUM_TARGET }}
           CU_PREMIUM_TARGET: ${{ vars.CU_PREMIUM_TARGET }}
           CM_PREMIUM_TARGET: ${{ vars.CM_PREMIUM_TARGET }}
-          APPLY: ${{ inputs.apply_dns }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply_dns }}
         run: |
           MODE=--dry-run
           if [ "$APPLY" = true ]; then MODE=--apply; fi
           node scripts/sync-china-carrier-dns.mjs --input outputs/routing.json --domain cn.sarvakosa.com --subdomain @ "$MODE"
+      - name: Publish scheduling status
+        if: always()
+        run: |
+          echo '## cn.sarvakosa.com carrier DNS scheduling' >> "$GITHUB_STEP_SUMMARY"
+          echo 'DNS updates require fresh measurements, at least three healthy samples per carrier, and trusted TLS for the exact cn hostname. If a preceding check fails, DNS synchronization is skipped and existing records remain in place.' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f outputs/probes.md ]; then cat outputs/probes.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

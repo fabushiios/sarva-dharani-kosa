@@ -407,6 +407,8 @@ function escapeCsvCell(v) {
 }
 
 function formatMarkdownReport(generatedAt, origins, paths, carrierResults, rawRows) {
+  if (rawRows.length === 0) return `# 三网测速未完成\n\n时间：${generatedAt}\n\n有效样本为 0；没有测速结论，没有写入路由清单，也不能据此切换 DNS。具体 API 错误见 JSON 的 measurementErrors。\n`;
+
   const lines = [
     `# 中国大陆三网与海外实时 HTTPS 测速报告`,
     ``,
@@ -605,7 +607,7 @@ async function main() {
     fs.mkdirSync(path.dirname(path.resolve(args.jsonOut)), { recursive: true });
     fs.writeFileSync(
       args.jsonOut,
-      `${JSON.stringify({ generatedAt, complete: missingCoverage.length === 0, missingCoverage, measurementErrors, manifest, carrierResults, rawRows }, null, 2)}\n`,
+      `${JSON.stringify({ generatedAt, complete: missingCoverage.length === 0, missingCoverage, measurementErrors, manifest: missingCoverage.length ? null : manifest, carrierResults, rawRows }, null, 2)}\n`,
       'utf8'
     );
     console.log(`✅ Wrote JSON report: ${args.jsonOut}`);

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import tls from 'node:tls';
+import https from 'node:https';
 import { pathToFileURL } from 'node:url';
 
 export const DNSPOD_CARRIER_LINE_MAP = {
@@ -91,6 +92,29 @@ export function verifyTlsCertForHostname(connectHost, expectedHostname, timeoutM
       socket.destroy();
       finish({ ok: false, san: '', reason: err.message || 'TLS connection error' });
     });
+  });
+}
+
+export function verifyHttpsContent(connectHost, expectedHostname, timeoutMs = 10000) {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = result => {if (!settled) {settled = true;resolve(result);}};
+    const req = https.request({hostname:connectHost,servername:expectedHostname,port:443,path:'/',method:'GET',rejectUnauthorized:true,headers:{Host:expectedHostname,Accept:'text/html'},timeout:timeoutMs},res=>{
+      const validResponse=res.statusCode===200 && String(res.headers['content-type'] || '').includes('text/html');
+      if (!validResponse) {res.resume();finish({ok:false,reason:`Unexpected content response: ${res.statusCode}`});return;}
+      let body='';
+      res.setEncoding('utf8');
+      res.on('data',chunk=>{
+        body+=chunk;
+        if (/<title[^>]*>[^<]*梵音宝典/i.test(body)) {finish({ok:true,reason:'Exact-host HTTPS content verified'});req.destroy();}
+        else if (body.length>65536) {finish({ok:false,reason:'Expected site title missing'});req.destroy();}
+      });
+      res.on('end',()=>finish({ok:false,reason:'Expected site title missing'}));
+      res.on('error',e=>finish({ok:false,reason:e.message}));
+    });
+    req.on('timeout',()=>{finish({ok:false,reason:'HTTPS content verification timed out'});req.destroy();});
+    req.on('error',e=>finish({ok:false,reason:e.message}));
+    req.end();
   });
 }
 
@@ -192,7 +216,7 @@ export function buildTc3AuthorizationHeader({
   };
 }
 
-async function callDnspodApi(action, params, credentials) {
+export async function callDnspodApi(action, params, credentials) {
   const host = process.env.DNSPOD_API_REGION === 'domestic' ? 'dnspod.tencentcloudapi.com' : 'dnspod.intl.tencentcloudapi.com';
   const payload = JSON.stringify(params);
   const { authorization, timestamp } = buildTc3AuthorizationHeader({
@@ -291,7 +315,7 @@ async function main() {
     for (const id of ['CT', 'CU', 'CMCC']) {
       const decision = manifest.carriers?.[id];
       const candidates = [decision?.recommendedOriginId, decision?.fallbackOriginId, 'eo'];
-      const chosen = candidates.find(key => targetMap[key] && decision?.metrics?.[key]?.sampleCount >= 1 && decision.metrics[key].successRate >= 0.95);
+      const chosen = candidates.find(key => targetMap[key] && decision?.metrics?.[key]?.sampleCount >= 3 && decision.metrics[key].successRate >= 0.95);
       if (!chosen) { heldCarriers.add(id); console.log(`HOLD ${id}: no healthy measured candidate; preserving existing DNS`); continue; }
       decision.recommendedOriginId = chosen;
     }
@@ -315,6 +339,7 @@ async function main() {
     let tlsStatus = { ok: true, san: 'skipped', reason: 'TLS check skipped' };
     if (!args.skipTlsCheck) {
       tlsStatus = await verifyTlsCertForHostname(rec.probeConnectHost, rec.fullHostname);
+      if (tlsStatus.ok) tlsStatus = await verifyHttpsContent(rec.probeConnectHost, rec.fullHostname);
       if (!tlsStatus.ok) tlsBlockedCount += 1;
     }
     rec.tlsCheck = tlsStatus;
@@ -332,7 +357,7 @@ async function main() {
       `   说明：在 EdgeOne / 专线节点上绑定 ${plan.fullHostname} 并签发证书之前，不能直接将 ${plan.fullHostname} 的 DNS 切向该节点（否则浏览器会报 SSL 证书不匹配）。`
     );
     console.warn(
-      `   当前 Layer-2 浏览器双入口实时竞速 (sarvakosa.com <-> cn.sarvakosa.com) 无需修改 DNS 即可立即生效。`
+      `   保留现有 DNS，待目标证书和页面内容验证通过后再切换。`
     );
     if (args.apply) {
       console.error('❌ Refusing to apply DNS records with unverified TLS SNI certificates.');
