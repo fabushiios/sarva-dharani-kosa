@@ -1,0 +1,29 @@
+[Unit]
+Description=Read-only Sarvakosa route observations from Oracle Phoenix
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=3600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=sarvakosa-route-observer
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node /opt/sarvakosa-route-observer/oracle-route-observer.mjs
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=192M
+CPUQuota=5%
+Nice=10
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

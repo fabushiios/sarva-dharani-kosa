@@ -34,6 +34,14 @@ Globalping access is intermittent: earlier GitHub measurements returned 403 acce
 
 `edge-observations.yml` separately compares the EdgeOne URL and www Pages URL without DNS credentials; its findings do not independently authorize changing the cn DNS target.
 
+## Oracle minute observer
+
+`oracle-route-observer.mjs` and `sarvakosa-route-observer.service` are deployed on the existing Oracle Phoenix VPS. The service checks the public root, direct EdgeOne root, direct Pages root and public cn every 60 seconds, with trusted TLS, exact Host/SNI, HTTP 200 and the expected site title. Each request has a ten-second deadline. It retains only the last 60 rounds in `/var/lib/sarvakosa-route-observer/status.json`, starts at boot, opens no listening port and has no DNS credentials. Its single US vantage point cannot determine Chinese carrier health or authorize DNS failover.
+
+Installation paths: `/opt/sarvakosa-route-observer/oracle-route-observer.mjs` and `/etc/systemd/system/sarvakosa-route-observer.service`. Inspect with `systemctl status sarvakosa-route-observer` and read the state JSON as root. Stop or roll back this observer with `sudo systemctl disable --now sarvakosa-route-observer`; existing web services and routing do not depend on it.
+
+The root hostname has not been switched to direct EdgeOne or a new authoritative DNS provider. Removing the cn redirect while preserving separate mainland/overseas and future three-carrier selection requires a verified DNS steering design. Cloudflare Email Routing currently depends on the existing Cloudflare authority; copying MX records to another provider is not sufficient assurance. No paid DNS/load-balancing subscription has been purchased.
+
 ## Adding carrier nodes
 
 Set repository variables `EXTRA_EDGE_ORIGINS`, for example `ct=https://ct.example.com,cu=https://cu.example.com,cm=https://cm.example.com`, plus matching `CT_PREMIUM_TARGET`, `CU_PREMIUM_TARGET`, `CM_PREMIUM_TARGET` (IPv4 or DNS names). Each probe URL must represent the same server/service as its corresponding DNS target; IDs must match. Each server must serve the correct site and trusted certificate for `cn.sarvakosa.com`. The DNS controller independently verifies this Host/SNI before writes. Run manual dry-run, inspect the measurements and then request apply. Buying a node or filling a target without a matching probe origin does not activate it.
