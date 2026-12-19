@@ -1,0 +1,13 @@
+# Layer-1 DNS scheduling
+
+DNSPod international zone: sarvakosa.com (7015787). Secrets: TENCENTCLOUD_SECRET_ID and TENCENTCLOUD_SECRET_KEY. Dedicated account permissions are limited to this domain: DescribeRecordList, DescribeRecordLineList, CreateRecord, ModifyRecord.
+
+The workflow runs every six hours and supports manual dry runs. It measures China Telecom, Unicom, Mobile and overseas probes using Globalping. It preserves DNS if any carrier has no healthy measured candidate or evidence is over one hour old. TLS trust, validity and root hostname are checked before any writes. The free plan uses 600-second TTL. DNS cache propagation and the six-hour schedule mean this is periodic recovery, not instant failover.
+
+Current deployment has one independent edge provider: EdgeOne. The former Cloudflare root entry is not an independent fallback after the NS migration. All three carrier records initially point to sarvakosa.com.eo.dnse4.com; this provides per-carrier records but not three dedicated physical routes. Default stays on EdgeOne.
+
+To add premium nodes, set repository variables EXTRA_EDGE_ORIGINS to ct=https://ct.example.com,cu=https://cu.example.com,cm=https://cm.example.com and set corresponding CT_PREMIUM_TARGET, CU_PREMIUM_TARGET, CM_PREMIUM_TARGET. Probe origin IDs must match the target IDs. Each target must serve a trusted certificate for sarvakosa.com and the correct site with SNI/Host sarvakosa.com. Run manual dry-run and inspect artifacts before applying. Missing or unhealthy targets cannot take over DNS.
+
+Cloudflare Email Routing depended on Cloudflare DNS. Its MX records are preserved for reference, but mail delivery needs independent verification or migration. Do not assume retaining MX preserves that service after NS migration.
+
+Rollback: disable this workflow, restore DNSPod carrier/default record values or restore the previous registrar NS armando.ns.cloudflare.com and may.ns.cloudflare.com. Keep the old Cloudflare zone and exported backup during propagation.

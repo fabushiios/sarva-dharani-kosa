@@ -1,0 +1,52 @@
+name: Layer 1 carrier DNS scheduling
+on:
+  schedule:
+    - cron: '15 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply_dns:
+        type: boolean
+        default: true
+        description: Apply measured carrier DNS updates
+permissions:
+  contents: read
+concurrency:
+  group: layer1-dns
+  cancel-in-progress: false
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test DNS controller
+        run: node --test tests/dns-controller.test.mjs
+      - name: Probe carrier paths
+        env:
+          EXTRA_EDGE_ORIGINS: ${{ vars.EXTRA_EDGE_ORIGINS }}
+          GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
+        run: |
+          mkdir -p outputs
+          node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com --paths / --write-manifest outputs/routing.json --markdown outputs/probes.md --json outputs/probes.json
+      - name: Sync DNSPod records
+        env:
+          TENCENTCLOUD_SECRET_ID: ${{ secrets.TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ secrets.TENCENTCLOUD_SECRET_KEY }}
+          EO_DNS_TARGET: sarvakosa.com.eo.dnse4.com
+          CT_PREMIUM_TARGET: ${{ vars.CT_PREMIUM_TARGET }}
+          CU_PREMIUM_TARGET: ${{ vars.CU_PREMIUM_TARGET }}
+          CM_PREMIUM_TARGET: ${{ vars.CM_PREMIUM_TARGET }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply_dns }}
+        run: |
+          MODE=--dry-run
+          if [ "$APPLY" = true ]; then MODE=--apply; fi
+          node scripts/sync-china-carrier-dns.mjs --input outputs/routing.json --domain sarvakosa.com --subdomain @ "$MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer1-dns-report
+          path: outputs/
+          retention-days: 14
