@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,existsSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+
+test('API denial fails the probe and cannot publish a routing manifest',()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'carrier-coverage-'));
+ try {
+  const script=path.resolve('scripts/probe-china-carriers.mjs');
+  const manifest=path.join(dir,'routing.json');
+  const report=path.join(dir,'report.json');
+  const code=`globalThis.fetch=async()=>({ok:false,status:403,text:async()=>'{"error":"access_forbidden"}'});process.argv=[process.execPath,${JSON.stringify(script)},'--origins','eo=https://cn.sarvakosa.com','--paths','/','--write-manifest',${JSON.stringify(manifest)},'--json',${JSON.stringify(report)}];await import(${JSON.stringify('file://'+script)});`;
+  const result=spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8'});
+  assert.equal(result.status,1);
+  assert.equal(existsSync(manifest),false);
+  const data=JSON.parse(readFileSync(report,'utf8'));
+  assert.equal(data.complete,false);
+  assert.equal(data.measurementErrors.length,4);
+  assert.equal(data.missingCoverage.length,4);
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});

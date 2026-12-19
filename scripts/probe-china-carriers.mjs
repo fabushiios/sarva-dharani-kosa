@@ -51,8 +51,8 @@ export const CARRIER_LABELS = {
 export const DEFAULT_ORIGINS = [
   {
     id: 'cf',
-    origin: 'https://sarvakosa.com',
-    host: 'sarvakosa.com',
+    origin: 'https://www.sarvakosa.com',
+    host: 'www.sarvakosa.com',
     provider: 'cloudflare',
     labelZh: 'Cloudflare 全球',
     shortLabel: 'CF',
@@ -508,6 +508,7 @@ async function main() {
   }
 
   const rawRows = [];
+  const measurementErrors = [];
   for (const reqPath of args.paths) {
     for (const originDesc of args.origins) {
       for (const group of CARRIER_PROBE_GROUPS) {
@@ -518,6 +519,7 @@ async function main() {
         try {
           res = await runGlobalpingHttpMeasurement(originDesc.host, reqPath, group.locations);
         } catch (err) {
+          measurementErrors.push({originId: originDesc.id, path: reqPath, carrier: group.carrier, error: err instanceof Error ? err.message : String(err)});
           console.warn(
             `⚠️ Skipping ${originDesc.id}${reqPath} [${group.carrier}]: ${err instanceof Error ? err.message : String(err)}`
           );
@@ -592,7 +594,8 @@ async function main() {
     );
   }
 
-  if (args.writeManifest) {
+  const missingCoverage = CARRIER_PROBE_GROUPS.flatMap(group => args.origins.filter(o => !rawRows.some(r => r.carrier === group.carrier && r.originId === o.id)).map(o => `${group.carrier}/${o.id}`));
+  if (args.writeManifest && missingCoverage.length === 0) {
     fs.mkdirSync(path.dirname(path.resolve(args.writeManifest)), { recursive: true });
     fs.writeFileSync(args.writeManifest, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     console.log(`✅ Updated routing manifest: ${args.writeManifest}`);
@@ -602,7 +605,7 @@ async function main() {
     fs.mkdirSync(path.dirname(path.resolve(args.jsonOut)), { recursive: true });
     fs.writeFileSync(
       args.jsonOut,
-      `${JSON.stringify({ generatedAt, manifest, carrierResults, rawRows }, null, 2)}\n`,
+      `${JSON.stringify({ generatedAt, complete: missingCoverage.length === 0, missingCoverage, measurementErrors, manifest, carrierResults, rawRows }, null, 2)}\n`,
       'utf8'
     );
     console.log(`✅ Wrote JSON report: ${args.jsonOut}`);
@@ -646,6 +649,7 @@ async function main() {
     fs.writeFileSync(args.mdOut, md, 'utf8');
     console.log(`✅ Wrote Markdown report: ${args.mdOut}`);
   }
+  if (missingCoverage.length) throw new Error(`Incomplete probe coverage (${missingCoverage.join(', ')}). No routing manifest written. Check measurementErrors in the JSON report.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -23,3 +23,13 @@ Three-carrier edge observations is a separate read-only workflow running every s
 The www Pages entry currently serves the correct site over HTTPS without EdgeOne, but is only an alternate URL and shares the Pages origin. It is not a root-hostname DNS failover target. A second root-capable provider or server needs separate SNI/Host/certificate/content verification before adding it to DNS scheduling. Do not redirect DNS merely because an alternate subdomain responds.
 
 The domestic DNSPod console requires a separate China-site login. Before any NS migration: fetch supported carrier line IDs, copy and compare all records including MX/TXT/_dnsauth, verify domestic authority answers directly, create least-privilege credentials for that zone, and verify the root application on every selectable target. Keep existing authority serving during propagation.
+
+## 2026-12-19: free subdomain design
+
+The root nameservers have been restored at Squarespace to `armando.ns.cloudflare.com` and `may.ns.cloudflare.com`; 1.1.1.1 confirms this delegation. Root DNS and existing mail records stay with Cloudflare. The existing China redirect can send mainland visitors to `cn.sarvakosa.com`.
+
+Domestic DNSPod has a separate `cn.sarvakosa.com` zone, with Default/Telecom/Unicom/Mobile CNAME records, each initially pointing to `cn.sarvakosa.com.eo.dnse4.com`, TTL 600. The assigned child NS are `f1g1ns1.dnspod.net` and `f1g1ns2.dnspod.net`. Parent delegation must be completed and verified before claiming this is live. These identical initial targets establish carrier controls; they do not provide independent carrier routes or automatic failover.
+
+The domestic free root-zone approach was rejected: CNAME flattening needed to safely coexist with root MX/TXT is limited to paid DNSPod Enterprise/Premium plans. The unused domestic root zone has 13 copied business records but is not delegated.
+
+The initial observations workflow run returned a green job despite Globalping rejecting every measurement with HTTP 403 (`access_forbidden`). Its zero-sample report is not a performance baseline. The prober now records measurement errors, fails on missing carrier/origin coverage, and writes no new routing manifest when coverage is incomplete. Resolve Globalping access through an authorized account/support before enabling DNS automation. The old root scheduler remains disabled; its international DNS credentials must not be used for the new domestic child zone.
