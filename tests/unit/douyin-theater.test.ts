@@ -31,6 +31,10 @@ import {
   DISCOVERY_CATEGORIES,
   filterDiscoveryEntries,
 } from '../../src/components/theater/TheaterDiscoveryHome';
+import {
+  MantraWheelSvg,
+  buildMantraWheelData,
+} from '../../src/components/theater/MantraWheelSvg';
 import { Header } from '../../src/components/layout/Header';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
@@ -135,19 +139,12 @@ describe('Douyin Immersive Mantra Theater', () => {
     });
     expect(bookmarks.map((e) => e.id)).toEqual([sample.id]);
 
-    const classics = buildTheaterFeedPlaylist({
-      channel: 'classics',
-      allEntries: combined,
-      activeDatabaseId: 'all',
-      bookmarkedIds: new Set(),
-    });
-    expect(classics.length).toBeGreaterThanOrEqual(1);
     expect(THEATER_CHANNELS.map((c) => c.id)).toEqual([
       'recommend',
-      'classics',
       'database',
       'bookmarks',
     ]);
+    expect(THEATER_CHANNELS.some((c) => c.labelZh.includes('经典名咒'))).toBe(false);
   });
 
   it('accumulates macOS trackpad micro-deltas and mouse wheel ticks with inertia lockout', () => {
@@ -259,15 +256,13 @@ describe('Douyin Immersive Mantra Theater', () => {
         linkedMerits: [richLinked],
         loadingMerits: false,
         hasReadableSource: true,
-        stageMeritPinned: false,
-        onToggleStageMeritPinned: () => {},
         onOpenOriginalTab: () => {},
         onOpenAiTab: () => {},
         onOpenScriptorium: () => {},
       })
     );
     expect(drawerHtml).toContain('id="theater-merits-showcase"');
-    expect(drawerHtml).toContain('id="btn-toggle-stage-merit-card"');
+    expect(drawerHtml).not.toContain('id="btn-toggle-stage-merit-card"');
     expect(drawerHtml).toContain('核心利益要点');
     expect(drawerHtml).toContain('受持仪轨与要领');
     expect(drawerHtml).toContain('原典核验引文（2 句）');
@@ -287,12 +282,48 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(stageCardHtml).toContain('详览');
   });
 
-  it('filters Douyin Jingxuan Discovery Home categories and renders 3-column Home grid by default', () => {
+  it('builds circular rotated Mantra Wheel SVGs (咒轮图) from real entry content for both cards and avatars', () => {
+    const hydrated = FIRST_SCREEN_CORPUS[0];
+    const data = buildMantraWheelData(hydrated);
+    expect(data.outerRing.length).toBeGreaterThan(8);
+    expect(data.middleRing.length).toBeGreaterThan(8);
+    expect(data.innerRing.length).toBeGreaterThan(8);
+    expect(data.coreRing.length).toBeGreaterThan(8);
+
+    const cardSvg = renderToStaticMarkup(
+      React.createElement(MantraWheelSvg, { entry: hydrated, variant: 'card' })
+    );
+    expect(cardSvg).toContain('mantra-wheel-svg is-variant-card');
+    expect(cardSvg).toContain('<textPath');
+    expect(cardSvg).toContain('mantra-wheel-rings');
+    expect(cardSvg).toContain('mantra-wheel-center');
+
+    const avatarSvg = renderToStaticMarkup(
+      React.createElement(MantraWheelSvg, { entry: hydrated, variant: 'avatar' })
+    );
+    expect(avatarSvg).toContain('mantra-wheel-svg is-variant-avatar');
+    expect(avatarSvg).toContain('<textPath');
+
+    const stubEntry: DharaniEntry = {
+      ...hydrated,
+      id: 'stub-wheel-test',
+      titleZh: '佛顶尊胜陀罗尼经',
+      titleSanskritIast: 'uṣṇīṣavijayā dhāraṇī',
+      bijaIast: 'bhrūṃ',
+      verses: [],
+    };
+    const stubData = buildMantraWheelData(stubEntry);
+    expect(stubData.outerRing).toContain('佛顶尊胜陀罗尼经');
+    expect(stubData.centerBijaSiddham).toBeTruthy();
+  });
+
+  it('filters Douyin Jingxuan Discovery Home categories without 经典名咒 and renders Mantra Wheel thumbnails & avatars', () => {
     const active = FIRST_SCREEN_CORPUS[0];
     const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
 
     expect(DISCOVERY_CATEGORIES.length).toBeGreaterThanOrEqual(12);
     expect(DISCOVERY_CATEGORIES[0]).toEqual({ id: 'all', labelZh: '全部' });
+    expect(DISCOVERY_CATEGORIES.some((c) => c.labelZh.includes('经典名咒'))).toBe(false);
 
     const classicIds = new Set([active.id]);
     const allFiltered = filterDiscoveryEntries({
@@ -302,14 +333,6 @@ describe('Douyin Immersive Mantra Theater', () => {
       classicIds,
     });
     expect(allFiltered.length).toBe(FIRST_SCREEN_CORPUS.length);
-
-    const classicFiltered = filterDiscoveryEntries({
-      entries: FIRST_SCREEN_CORPUS,
-      allEntries: FIRST_SCREEN_CORPUS,
-      category: 'classics',
-      classicIds,
-    });
-    expect(classicFiltered.map((e) => e.id)).toEqual([active.id]);
 
     // Hard regression invariant: EVERY single Discovery category (including DB2 Taishō,
     // Shingon, Dunhuang, Nepal, 84000, CUDL, Muktabodha & all 4 merit categories) MUST
@@ -355,6 +378,10 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(homeHtml).toContain('id="theater-discovery-home"');
     expect(homeHtml).toContain('id="theater-discovery-grid"');
     expect(homeHtml).toContain('th-home-card');
+    expect(homeHtml).toContain('th-card-wheel-svg');
+    expect(homeHtml).toContain('th-card-author-avatar');
+    expect(homeHtml).toContain('mantra-wheel-svg is-variant-card');
+    expect(homeHtml).toContain('mantra-wheel-svg is-variant-mini-avatar');
     expect(homeHtml).toContain('id="theater-nav-home-jingxuan"');
     expect(homeHtml).toContain('id="theater-nav-enter-fullscreen"');
     expect(homeHtml).toContain('id="btn-enter-fullscreen-feed"');
@@ -362,13 +389,15 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(homeHtml).toContain('id="btn-switch-to-scriptorium-mobile"');
     expect(homeHtml).toContain('id="theater-theme-toggle-btn"');
     expect(homeHtml).toContain('id="theater-mobile-search-btn"');
+    expect(homeHtml).not.toContain('经典名咒');
+    expect(homeHtml).not.toContain('>名咒<');
     for (const cat of DISCOVERY_CATEGORIES.slice(0, 6)) {
       expect(homeHtml).toContain(cat.labelZh);
     }
     expect(homeHtml).not.toContain('id="theater-video-stage"');
   });
 
-  it('renders Fullscreen Modal Cinema player, MV draggable viewport, right rail, Bottom Cinema Dock, and inline karaoke during playback', () => {
+  it('renders Fullscreen Cinema player with left-edge layer switches, Mantra Wheel avatar, and removed caption merits / stage card / duplicate subtitle button', () => {
     const active = FIRST_SCREEN_CORPUS[0];
     const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
 
@@ -412,13 +441,31 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(darkHtml).toContain('id="theater-video-scrubber"');
     expect(darkHtml).toContain('id="theater-cinema-dock"');
     expect(darkHtml).toContain('id="theater-dock-play-btn"');
-    expect(darkHtml).toContain('id="theater-dock-merit-card-btn"');
     expect(darkHtml).toContain('id="theater-dock-autoadvance"');
     expect(darkHtml).toContain('id="theater-dock-cleanscreen"');
-    expect(darkHtml).toContain('id="theater-caption-merit-bar"');
     expect(darkHtml).toContain('id="btn-switch-to-scriptorium"');
     expect(darkHtml).toContain('id="theater-theme-toggle-btn"');
     expect(darkHtml).toContain('id="theater-mobile-search-btn"');
+
+    // Left-edge per-layer horizontal toggle switches
+    expect(darkHtml).toContain('has-edge-layer-toggles');
+    expect(darkHtml).toContain('id="theater-layer-toggle-siddham"');
+    expect(darkHtml).toContain('id="theater-layer-toggle-phonetic"');
+    expect(darkHtml).toContain('id="theater-layer-toggle-iast"');
+    expect(darkHtml).toContain('id="theater-layer-toggle-classical"');
+    expect(darkHtml).toContain('id="theater-layer-toggle-devanagari"');
+
+    // Mantra Wheel avatar on the right rail
+    expect(darkHtml).toContain('theater-avatar-seal is-wheel-avatar');
+    expect(darkHtml).toContain('mantra-wheel-svg is-variant-avatar');
+
+    // Removed title merits strip, stage floating card, dock merit card, and duplicate subtitle button
+    expect(darkHtml).not.toContain('id="theater-caption-merit-bar"');
+    expect(darkHtml).not.toContain('id="theater-dock-merit-card-btn"');
+    expect(darkHtml).not.toContain('舞台浮卡');
+    expect(darkHtml).not.toContain('功德浮卡');
+    expect(darkHtml).not.toContain('>字幕<');
+
     for (const actionId of [
       'theater-action-library',
       'theater-action-bookmark',

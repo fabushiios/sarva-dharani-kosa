@@ -174,8 +174,8 @@ export interface TheaterMeritsShowcaseProps {
   linkedMerits: MeritWikiLink[];
   loadingMerits: boolean;
   hasReadableSource: boolean;
-  stageMeritPinned: boolean;
-  onToggleStageMeritPinned: () => void;
+  stageMeritPinned?: boolean;
+  onToggleStageMeritPinned?: () => void;
   onOpenOriginalTab: () => void;
   onOpenAiTab: () => void;
   onOpenScriptorium: () => void;
@@ -192,7 +192,7 @@ export const TheaterMeritsShowcase: React.FC<TheaterMeritsShowcaseProps> = React
     linkedMerits,
     loadingMerits,
     hasReadableSource,
-    stageMeritPinned,
+    stageMeritPinned = false,
     onToggleStageMeritPinned,
     onOpenOriginalTab,
     onOpenAiTab,
@@ -258,19 +258,21 @@ export const TheaterMeritsShowcase: React.FC<TheaterMeritsShowcaseProps> = React
 
     return (
       <div className="tm-shell" id="theater-merits-showcase">
-        {/* Top toolbar: Multi-sutra source selector + Direct On-Stage Floating Card pin */}
+        {/* Top toolbar: Verification scope badge (and optional stage pin when enabled) */}
         <div className="tm-topbar">
-          <button
-            id="btn-toggle-stage-merit-card"
-            type="button"
-            className={`tm-stage-pin-btn ${stageMeritPinned ? 'is-pinned' : ''}`}
-            aria-pressed={stageMeritPinned}
-            onClick={onToggleStageMeritPinned}
-            title="在抖音刷咒舞台直接悬浮显示本咒核心功德卡片"
-          >
-            {stageMeritPinned ? <Eye size={13} /> : <EyeOff size={13} />}
-            <span>{stageMeritPinned ? '已在舞台展示功德' : '在舞台悬浮展示'}</span>
-          </button>
+          {onToggleStageMeritPinned && (
+            <button
+              id="btn-toggle-stage-merit-card"
+              type="button"
+              className={`tm-stage-pin-btn ${stageMeritPinned ? 'is-pinned' : ''}`}
+              aria-pressed={stageMeritPinned}
+              onClick={onToggleStageMeritPinned}
+              title="在抖音刷咒舞台直接悬浮显示本咒核心功德卡片"
+            >
+              {stageMeritPinned ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span>{stageMeritPinned ? '已在舞台展示功德' : '在舞台悬浮展示'}</span>
+            </button>
+          )}
 
           <span className="tm-scope-pill">{activeSource.scopeBadgeZh}</span>
         </div>

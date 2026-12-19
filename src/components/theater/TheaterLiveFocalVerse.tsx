@@ -30,12 +30,29 @@ export interface TheaterStageLayerFlags {
   showMeaningZh: boolean;
 }
 
+export interface TheaterScriptLayerDef {
+  key: keyof TheaterStageLayerFlags;
+  id: 'siddham' | 'phonetic' | 'iast' | 'classical' | 'devanagari' | 'meaning';
+  label: string;
+}
+
+export const THEATER_SCRIPT_LAYER_DEFS: readonly TheaterScriptLayerDef[] = [
+  { key: 'showSiddham', id: 'siddham', label: '悉昙' },
+  { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读' },
+  { key: 'showIast', id: 'iast', label: 'IAST' },
+  { key: 'showClassicalZh', id: 'classical', label: '古汉' },
+  { key: 'showDevanagari', id: 'devanagari', label: '天城' },
+  { key: 'showMeaningZh', id: 'meaning', label: '释义' },
+] as const;
+
 export interface TheaterLiveFocalVerseProps {
   verse: DharaniVerse;
   display: TheaterVerseDisplay;
   layers: TheaterStageLayerFlags;
   isPlaying: boolean;
   onPlaySingleSyllable: (iastSyl: string) => void;
+  /** Toggle individual script/font layers directly from the left edge of each horizontal text row */
+  onToggleLayer?: (key: keyof TheaterStageLayerFlags) => void;
   /** Optional deterministic override for tests / static inspection */
   overrideActiveSylIndex?: number | null;
 }
@@ -83,6 +100,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   layers,
   isPlaying,
   onPlaySingleSyllable,
+  onToggleLayer,
   overrideActiveSylIndex,
 }) => {
   const live = usePlaybackSyllable(isPlaying && overrideActiveSylIndex === undefined);
@@ -238,13 +256,72 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     if (iast.trim()) onPlaySingleSyllable(iast);
   };
 
+  const renderLayerRow = (
+    def: TheaterScriptLayerDef,
+    hasContent: boolean,
+    renderContent: () => React.ReactNode
+  ) => {
+    if (!hasContent) return null;
+    const isOn = layers[def.key];
+
+    if (!onToggleLayer) {
+      return isOn ? renderContent() : null;
+    }
+
+    return (
+      <div
+        key={def.id}
+        className={`theater-focal-layer-row is-layer-${def.id} ${isOn ? 'is-layer-on' : 'is-layer-off'}`}
+      >
+        <button
+          id={`theater-layer-toggle-${def.id}`}
+          type="button"
+          role="switch"
+          aria-checked={isOn}
+          aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
+          title={`点击${isOn ? '隐藏' : '显示'}${def.label}`}
+          className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleLayer(def.key);
+          }}
+        >
+          <span className="theater-layer-switch-track" aria-hidden="true">
+            <span className="theater-layer-switch-knob" />
+          </span>
+          <span className="theater-layer-switch-label">{def.label}</span>
+        </button>
+
+        {isOn ? (
+          <div className="theater-focal-layer-main">{renderContent()}</div>
+        ) : (
+          <div className="theater-focal-layer-off-slot" aria-hidden="true" />
+        )}
+      </div>
+    );
+  };
+
+  const layerContentFlags: Record<keyof TheaterStageLayerFlags, boolean> = {
+    showSiddham: Boolean(display.siddham),
+    showModernPhoneticZh: Boolean(display.modernPhoneticZh),
+    showIast: Boolean(display.iast),
+    showClassicalZh: Boolean(display.classicalZh),
+    showDevanagari: Boolean(display.devanagari),
+    showMeaningZh: Boolean(display.meaningZh),
+  };
+
+  const anyAvailableLayerOn = THEATER_SCRIPT_LAYER_DEFS.some(
+    (def) => layerContentFlags[def.key] && layers[def.key]
+  );
+
   return (
     <div
-      className={`theater-verse-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''}`}
+      className={`theater-verse-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${onToggleLayer ? 'has-edge-layer-toggles' : ''}`}
       key={`focal-${verse.id}`}
     >
       {/* 1. 悉昙梵字 (Siddhaṃ) */}
-      {layers.showSiddham && display.siddham && (
+      {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[0], layerContentFlags.showSiddham, () => (
         <div className="siddham-glyph theater-focal-siddham">
           {hasLiveSpotlight && enrichedSubwords.length > 0 ? (
             <span className="theater-karaoke-flow">
@@ -284,10 +361,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             display.siddham
           )}
         </div>
-      )}
+      ))}
 
       {/* 2. 现代汉音拼读 (Modern Phonetic Zh) */}
-      {layers.showModernPhoneticZh && display.modernPhoneticZh && (
+      {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[1], layerContentFlags.showModernPhoneticZh, () => (
         <div className="theater-focal-phonetic">
           {hasLiveSpotlight && canUseInlineModernSyllables && enrichedSyllables.length > 0 ? (
             <span className="theater-karaoke-flow is-tight">
@@ -343,10 +420,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             <PhoneticText text={display.modernPhoneticZh} />
           )}
         </div>
-      )}
+      ))}
 
       {/* 3. 梵文 IAST */}
-      {layers.showIast && display.iast && (
+      {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[2], layerContentFlags.showIast, () => (
         <div className="theater-focal-iast">
           {hasLiveSpotlight && enrichedSyllables.length > 0 ? (
             <span className="theater-karaoke-flow is-tight">
@@ -377,10 +454,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             display.iast
           )}
         </div>
-      )}
+      ))}
 
       {/* 4. 古汉音译 (Classical Han) */}
-      {layers.showClassicalZh && display.classicalZh && (
+      {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[3], layerContentFlags.showClassicalZh, () => (
         <div className="theater-focal-classical">
           {hasLiveSpotlight && alignedClassicalTokens.length > 0 ? (
             <span className="theater-karaoke-flow is-han">
@@ -411,10 +488,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             display.classicalZh
           )}
         </div>
-      )}
+      ))}
 
       {/* 5. 天城梵文 (Devanāgarī) */}
-      {layers.showDevanagari && display.devanagari && (
+      {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[4], layerContentFlags.showDevanagari, () => (
         <div className="theater-focal-devanagari">
           {hasLiveSpotlight && enrichedSubwords.length > 0 ? (
             <span className="theater-karaoke-flow">
@@ -442,11 +519,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             display.devanagari
           )}
         </div>
-      )}
+      ))}
 
       {/* 6. 咒句释义 */}
-      {layers.showMeaningZh && display.meaningZh && (
+      {renderLayerRow(THEATER_SCRIPT_LAYER_DEFS[5], layerContentFlags.showMeaningZh, () => (
         <div className="theater-focal-meaning">{display.meaningZh}</div>
+      ))}
+
+      {onToggleLayer && !anyAvailableLayerOn && (
+        <div className="theater-focal-all-off-hint">
+          已关闭全部文字层 · 点击左侧边缘开关即可重新开启
+        </div>
       )}
     </div>
   );

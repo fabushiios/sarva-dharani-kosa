@@ -535,7 +535,7 @@
   align-items: center;
   justify-content: safe center;
   gap: 0.95rem;
-  padding: 1.5rem 5.4rem 1.1rem 3.2rem;
+  padding: 1.5rem 20px 1.1rem 20px;
   text-align: center;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
@@ -628,7 +628,7 @@
   flex-direction: column;
   align-items: center;
   gap: 0.18rem;
-  max-width: min(90%, 660px);
+  max-width: min(660px, calc(100% - 196px));
   padding: 0.3rem 0.8rem;
   border: none;
   border-radius: 10px;
@@ -3464,6 +3464,10 @@
   bottom: 72px;
 }
 
+.theater-root.is-view-fullscreen .theater-acoustic-popover {
+  bottom: 66px;
+}
+
 .theater-root.is-view-fullscreen .theater-stage-merit-card {
   top: 64px;
 }
@@ -3706,9 +3710,259 @@
 .theater-root.is-clean-screen .theater-right-rail,
 .theater-root.is-clean-screen .theater-fs-top-overlay,
 .theater-root.is-clean-screen .theater-desktop-nav-arrows,
-.theater-root.is-clean-screen .theater-stage-merit-card {
+.theater-root.is-clean-screen .theater-layer-edge-toggle {
   opacity: 0;
   pointer-events: none;
+}
+
+/* ==========================================================================
+   16. Left-Edge Horizontal Script Layer Toggle Switches
+   ========================================================================== */
+.theater-verse-focal.has-edge-layer-toggles {
+  width: 100%;
+  max-width: none;
+  padding: 0.65rem 0;
+  gap: 0.54rem;
+}
+
+.theater-focal-layer-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  overflow: visible;
+}
+
+.theater-focal-layer-row.is-layer-off {
+  min-height: 24px;
+}
+
+.theater-focal-layer-main {
+  max-width: min(760px, calc(100% - 196px));
+  margin-inline: auto;
+  text-align: center;
+}
+
+.theater-focal-layer-off-slot {
+  width: 1px;
+  height: 24px;
+  pointer-events: none;
+}
+
+.theater-layer-edge-toggle {
+  --layer-accent: var(--th-gold);
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--th-border);
+  background: var(--th-glass);
+  backdrop-filter: blur(10px);
+  color: var(--th-ink-sub);
+  font-family: var(--font-zh-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    opacity 0.18s ease,
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.16s ease;
+}
+
+.theater-layer-edge-toggle::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 4px);
+  top: 50%;
+  width: 12px;
+  height: 1px;
+  background: var(--layer-accent);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transform-origin: left center;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+
+.theater-layer-edge-toggle:hover::after {
+  opacity: 0.55;
+  transform: scaleX(1);
+}
+
+.theater-layer-edge-toggle.is-layer-siddham {
+  --layer-accent: var(--th-siddham);
+}
+
+.theater-layer-edge-toggle.is-layer-phonetic {
+  --layer-accent: var(--th-phonetic);
+}
+
+.theater-layer-edge-toggle.is-layer-iast {
+  --layer-accent: var(--th-iast);
+}
+
+.theater-layer-edge-toggle.is-layer-classical {
+  --layer-accent: var(--th-gold);
+}
+
+.theater-layer-edge-toggle.is-layer-devanagari {
+  --layer-accent: var(--th-gold);
+}
+
+.theater-layer-edge-toggle.is-layer-meaning {
+  --layer-accent: var(--th-accent);
+}
+
+.theater-layer-edge-toggle.is-on {
+  color: var(--th-ink);
+  border-color: var(--th-border-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.theater-layer-edge-toggle.is-off {
+  opacity: 0.46;
+  background: transparent;
+  border-style: dashed;
+}
+
+.theater-layer-edge-toggle:hover {
+  opacity: 1;
+  border-color: var(--layer-accent);
+  background: var(--th-glass-strong);
+}
+
+.theater-layer-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 20px;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(128, 120, 110, 0.3);
+  transition: background-color 0.16s ease;
+  flex-shrink: 0;
+}
+
+.theater-layer-edge-toggle.is-on .theater-layer-switch-track {
+  background: var(--layer-accent);
+}
+
+.theater-layer-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #fffdf8;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition: transform 0.16s ease;
+}
+
+.theater-layer-edge-toggle.is-on .theater-layer-switch-knob {
+  transform: translateX(9px);
+}
+
+.theater-layer-switch-label {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+}
+
+.theater-focal-all-off-hint {
+  margin-top: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--th-ink-muted);
+  text-align: center;
+}
+
+/* ==========================================================================
+   17. Circular Buddhist Mantra Wheel (咒轮图) Preview Cards & Avatars
+   ========================================================================== */
+.mantra-wheel-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  user-select: none;
+}
+
+.mantra-wheel-svg .mw-ring-siddham,
+.mantra-wheel-svg .mw-center-bija {
+  font-family: var(--font-siddham);
+}
+
+.mantra-wheel-svg .mw-ring-han {
+  font-family: var(--font-zh-serif);
+}
+
+.th-card-wheel-stage {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.th-card-wheel-svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 18px rgba(138, 18, 16, 0.34));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+}
+
+.theater-root[data-theme-mode='light'] .th-card-wheel-svg {
+  filter: drop-shadow(0 5px 14px rgba(138, 22, 18, 0.22));
+}
+
+.th-home-card:hover .th-card-wheel-svg {
+  transform: scale(1.045) rotate(14deg);
+  filter: drop-shadow(0 10px 24px rgba(168, 24, 18, 0.44));
+}
+
+.th-card-thumb {
+  padding: 0.45rem 0.75rem;
+}
+
+.th-card-author-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(130, 18, 16, 0.28);
+}
+
+.theater-avatar-seal.is-wheel-avatar {
+  padding: 0;
+  background: transparent;
+  border: 2px solid rgba(250, 214, 120, 0.8);
+  box-shadow: 0 4px 16px rgba(145, 20, 16, 0.42);
+}
+
+.theater-root.is-chanting .theater-avatar-seal.is-wheel-avatar .mantra-wheel-svg {
+  animation: theater-disc-spin 28s linear infinite;
 }
 
 /* Mobile Responsive Overrides for Home Grid & Fullscreen Modal */
@@ -3809,15 +4063,67 @@
   }
 
   .th-card-thumb {
-    padding: 1rem 0.6rem 1.7rem;
-  }
-
-  .th-card-siddham {
-    font-size: 1.04rem;
+    padding: 0.35rem 0.5rem;
   }
 
   .th-card-title {
     font-size: 0.82rem;
+  }
+
+  /* Fullscreen Mobile Lyrics + Left-Edge Layer Toggles */
+  .theater-lyrics-canvas {
+    padding: calc(56px + env(safe-area-inset-top, 0px)) 68px 0.55rem 10px;
+  }
+
+  .theater-verse-focal.has-edge-layer-toggles {
+    padding: 0.25rem 0;
+    gap: 0.42rem;
+  }
+
+  .theater-focal-layer-row {
+    justify-content: flex-start;
+    gap: 0.48rem;
+    min-height: 24px;
+  }
+
+  .theater-layer-edge-toggle {
+    position: static;
+    transform: none;
+    flex-shrink: 0;
+    height: 22px;
+    padding: 0 7px 0 4px;
+    gap: 4px;
+    font-size: 0.65rem;
+  }
+
+  .theater-layer-edge-toggle::after {
+    display: none;
+  }
+
+  .theater-layer-switch-track {
+    width: 18px;
+    height: 10px;
+  }
+
+  .theater-layer-switch-knob {
+    width: 6px;
+    height: 6px;
+  }
+
+  .theater-layer-edge-toggle.is-on .theater-layer-switch-knob {
+    transform: translateX(8px);
+  }
+
+  .theater-focal-layer-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    text-align: left;
+  }
+
+  .theater-verse-ghost {
+    max-width: 100%;
   }
 
   /* Fullscreen Mobile Overlay & Dock */
@@ -3841,21 +4147,6 @@
     padding: 0.32rem 70px 0.55rem 14px;
   }
 
-  .theater-caption-merit-row {
-    gap: 0.3rem;
-  }
-
-  .theater-merit-strip-pill {
-    min-height: 29px;
-    font-size: 0.72rem;
-    padding: 0.24rem 0.6rem;
-    line-height: 1.62;
-  }
-
-  .theater-merit-pin-pill {
-    display: none;
-  }
-
   .theater-dock-bar {
     height: 44px;
     padding: 0 10px;
@@ -3867,7 +4158,6 @@
     gap: 0.35rem;
   }
 
-  .theater-dock-pill,
   #theater-dock-autoadvance {
     display: none;
   }
@@ -3881,9 +4171,5 @@
   .th-home-grid {
     grid-template-columns: 1fr;
     gap: 1.05rem;
-  }
-
-  .th-card-siddham {
-    font-size: 1.24rem;
   }
 }

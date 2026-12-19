@@ -15,12 +15,10 @@ import {
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
-import { iastToSiddham } from '../../core/sanskrit/transliterator';
-import { resolveTheaterVerseDisplay } from '../../core/theater/theaterFeed';
+import { MantraWheelSvg } from './MantraWheelSvg';
 
 export type DiscoveryCategoryId =
   | 'all'
-  | 'classics'
   | 'db1_fangshan'
   | 'gretil_canon'
   | 'db2_taisho_ext'
@@ -44,7 +42,6 @@ export interface DiscoveryCategoryItem {
 
 export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
   { id: 'all', labelZh: '全部' },
-  { id: 'classics', labelZh: '经典名咒' },
   { id: 'db1_fangshan', labelZh: '房山石经' },
   { id: 'gretil_canon', labelZh: '梵文原典' },
   { id: 'db2_taisho_ext', labelZh: '大正藏古译' },
@@ -133,12 +130,6 @@ export function filterDiscoveryEntries(params: {
 
   const fullPool = allEntries && allEntries.length > 0 ? allEntries : entries;
 
-  if (category === 'classics') {
-    const matched = fullPool.filter((e) => classicIds.has(e.id));
-    if (matched.length > 0) return rankDiscoveryEntries(matched, classicIds);
-    return entries.slice(0, 36);
-  }
-
   if (category.startsWith('merit_')) {
     const re = MERIT_KEYWORD_MATCHERS[category];
     if (!re) return entries;
@@ -167,61 +158,20 @@ export interface TheaterDiscoveryHomeProps {
 
 const PAGE_SIZE = 24;
 
-function buildStubSiddhamPreview(entry: DharaniEntry): string {
-  const candidate = (entry.bijaIast || entry.titleSanskritIast || '').trim();
-  if (!candidate || !/[a-zA-Zāīūṛṝḷṃḥṅñṭḍṇśṣ]/.test(candidate)) return '';
-  // Skip non-Sanskrit catalog shelfmark codes like "F28n1071" or "T19n0945"
-  if (/^[A-Z]\d+n\d+/i.test(candidate)) return '';
-  const cleaned = candidate.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-  const shortIast = cleaned.split(/\s+/).slice(0, 4).join(' ');
-  const sid = iastToSiddham(shortIast).trim();
-  if (!sid) return '';
-  const chars = Array.from(sid);
-  return chars.length > 24 ? `${chars.slice(0, 24).join('')}…` : sid;
-}
-
 const DiscoveryMantraCard: React.FC<{
   entry: DharaniEntry;
   isBookmarked: boolean;
-  isClassic: boolean;
   isActive: boolean;
   onToggleBookmark: (id: string) => void;
   onOpen: () => void;
-}> = React.memo(({ entry, isBookmarked, isClassic, isActive, onToggleBookmark, onOpen }) => {
+}> = React.memo(({ entry, isBookmarked, isActive, onToggleBookmark, onOpen }) => {
   const dbMeta = useMemo(() => getDatabaseMeta(resolveEntryDatabaseId(entry)), [entry]);
   const titleInfo = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
   const paletteIdx = useMemo(() => hashCardPalette(entry.id), [entry.id]);
   const tags = useMemo(() => deriveCardHashtags(entry), [entry]);
 
-  const firstVerseDisplay = useMemo(() => {
-    const v0 = entry.verses[0];
-    if (!v0) return null;
-    return resolveTheaterVerseDisplay(v0, false);
-  }, [entry.verses]);
-
   const verseCount =
     entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
-
-  const siddhamPreview = useMemo(() => {
-    const raw = firstVerseDisplay?.siddham || buildStubSiddhamPreview(entry);
-    if (!raw) return '';
-    const chars = Array.from(raw);
-    return chars.length > 26 ? `${chars.slice(0, 26).join('')}…` : raw;
-  }, [firstVerseDisplay, entry]);
-
-  const subPreview = useMemo(() => {
-    const raw =
-      firstVerseDisplay?.modernPhoneticZh ||
-      firstVerseDisplay?.iast ||
-      firstVerseDisplay?.classicalZh ||
-      entry.provenance?.rawSnippet ||
-      entry.titleSanskritIast ||
-      entry.sutraSourceZh ||
-      '';
-    const clean = raw.replace(/\([^)]*\)/g, '').trim();
-    const chars = Array.from(clean);
-    return chars.length > 32 ? `${chars.slice(0, 32).join('')}…` : clean;
-  }, [firstVerseDisplay, entry.provenance?.rawSnippet, entry.titleSanskritIast, entry.sutraSourceZh]);
 
   return (
     <article
@@ -241,32 +191,14 @@ const DiscoveryMantraCard: React.FC<{
         }}
         aria-label={`进入全屏播放《${titleInfo.shortTitle}》`}
       >
-        {/* Subtle decorative mandala ring */}
-        <svg className="th-card-mandala" viewBox="0 0 200 200" fill="none" aria-hidden="true">
-          <circle cx="100" cy="100" r="78" stroke="currentColor" strokeWidth="0.7" strokeDasharray="3 5" />
-          <circle cx="100" cy="100" r="52" stroke="currentColor" strokeWidth="0.6" />
-          <polygon points="100,24 166,138 34,138" stroke="currentColor" strokeWidth="0.55" />
-        </svg>
-
-        {/* Top-left badge (e.g. 经典名咒 / 48kHz 梵音) */}
+        {/* Top-left authoritative database provenance badge */}
         <div className="th-card-top-badges">
-          {isClassic ? (
-            <span className="th-card-badge is-classic">
-              <Sparkles size={10} /> 经典名咒
-            </span>
-          ) : (
-            <span className="th-card-badge">{dbMeta.shortLabelZh}</span>
-          )}
+          <span className="th-card-badge">{dbMeta.shortLabelZh}</span>
         </div>
 
-        {/* Center Calligraphic Preview Artwork */}
-        <div className="th-card-art">
-          {siddhamPreview ? (
-            <div className="siddham-glyph th-card-siddham">{siddhamPreview}</div>
-          ) : (
-            <div className="th-card-fallback-title">{titleInfo.shortTitle}</div>
-          )}
-          {subPreview && <div className="th-card-sub">{subPreview}</div>}
+        {/* Center Circular Mantra Wheel (咒轮图) built from this mantra's real rotated content */}
+        <div className="th-card-wheel-stage">
+          <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
         </div>
 
         {/* Hover play pill */}
@@ -307,6 +239,9 @@ const DiscoveryMantraCard: React.FC<{
           ))}
         </h3>
         <div className="th-card-author-line">
+          <span className="th-card-author-avatar" aria-hidden="true">
+            <MantraWheelSvg entry={entry} variant="mini-avatar" />
+          </span>
           <span className="th-card-author">
             @{dbMeta.shortLabelZh} · {entry.taishoNo}
           </span>
@@ -456,7 +391,6 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                     key={entry.id}
                     entry={entry}
                     isBookmarked={bookmarkedIds.has(entry.id)}
-                    isClassic={classicIds.has(entry.id)}
                     isActive={entry.id === activeEntryId}
                     onToggleBookmark={onToggleBookmark}
                     onOpen={() => onOpenCardFullscreen(entry, filteredEntries)}

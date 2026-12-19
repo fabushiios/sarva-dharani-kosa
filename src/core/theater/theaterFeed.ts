@@ -10,7 +10,7 @@ import {
 import { resolveCuratedClassicPicks } from '../reader/readingPresentation';
 import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
 
-export type TheaterFeedChannel = 'recommend' | 'classics' | 'database' | 'bookmarks';
+export type TheaterFeedChannel = 'recommend' | 'database' | 'bookmarks';
 
 export interface TheaterChannelMeta {
   id: TheaterFeedChannel;
@@ -20,7 +20,6 @@ export interface TheaterChannelMeta {
 
 export const THEATER_CHANNELS: readonly TheaterChannelMeta[] = [
   { id: 'recommend', labelZh: '推荐剧场', shortLabelZh: '推荐' },
-  { id: 'classics', labelZh: '经典名咒', shortLabelZh: '名咒' },
   { id: 'database', labelZh: '当前经库', shortLabelZh: '本库' },
   { id: 'bookmarks', labelZh: '我的收藏', shortLabelZh: '收藏' },
 ] as const;
@@ -90,21 +89,6 @@ export function buildTheaterFeedPlaylist(params: {
     }
     if (pinnedEntry && bookmarkedIds.has(pinnedEntry.id)) {
       pushUnique(pinnedEntry);
-    }
-    return out;
-  }
-
-  if (channel === 'classics') {
-    const picks = resolveCuratedClassicPicks(allEntries);
-    for (const p of picks) pushUnique(p.entry);
-    // Append substantive GRETIL / Sanskrit classics after curated picks
-    for (const e of allEntries) {
-      if (out.length >= 80) break;
-      if (!isPlayable(e)) continue;
-      const db = resolveEntryDatabaseId(e);
-      if (db === 'gretil_canon' || db === 'db15_shingon_visiblemantra' || db === 'db1_fangshan') {
-        if (estimatedVerseCount(e) >= 2) pushUnique(e);
-      }
     }
     return out;
   }

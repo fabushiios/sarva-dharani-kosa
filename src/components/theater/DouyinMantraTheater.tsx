@@ -21,7 +21,6 @@ import {
   Disc3,
   Download,
   FileAudio,
-  Flame,
   Globe,
   GraduationCap,
   Heart,
@@ -96,15 +95,16 @@ import {
   ensureEntryHydrated,
   isEntryHydrated,
 } from '../../services/corpus/cloudCorpusService';
-import { TheaterLiveFocalVerse } from './TheaterLiveFocalVerse';
 import {
-  TheaterMeritsShowcase,
-  TheaterStageMeritOverlay,
-} from './TheaterMeritsShowcase';
+  TheaterLiveFocalVerse,
+  type TheaterStageLayerFlags,
+} from './TheaterLiveFocalVerse';
+import { TheaterMeritsShowcase } from './TheaterMeritsShowcase';
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
 } from './TheaterDiscoveryHome';
+import { MantraWheelSvg } from './MantraWheelSvg';
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -152,15 +152,6 @@ const POPULAR_SEARCH_CHIPS = [
   '楞严咒',
   '无量寿',
 ] as const;
-
-const THEATER_LAYER_PILLS = [
-  { key: 'showSiddham' as const, label: '悉昙' },
-  { key: 'showModernPhoneticZh' as const, label: '拼读' },
-  { key: 'showIast' as const, label: 'IAST' },
-  { key: 'showClassicalZh' as const, label: '古汉' },
-  { key: 'showDevanagari' as const, label: '天城' },
-  { key: 'showMeaningZh' as const, label: '释义' },
-];
 
 /** Quiet idle/loading whisper — disappears completely during playback so inline karaoke + callout take the spotlight */
 const TheaterStatusWhisper: React.FC<{
@@ -362,7 +353,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [heartBurst, setHeartBurst] = useState<{ id: number; x: number; y: number } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false);
   const [fullTitleExpanded, setFullTitleExpanded] = useState<boolean>(false);
-  const [stageMeritPinned, setStageMeritPinned] = useState<boolean>(false);
   const [mvDragModeMobile, setMvDragModeMobile] = useState<boolean>(false);
   const [mvPreviewVerseIdx, setMvPreviewVerseIdx] = useState<number | null>(null);
   const [mvDragDeltaY, setMvDragDeltaY] = useState<number>(0);
@@ -371,7 +361,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
 
   // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST + Classical Han)
-  const [stageLayers, setStageLayers] = useState({
+  const [stageLayers, setStageLayers] = useState<TheaterStageLayerFlags>({
     showSiddham: true,
     showModernPhoneticZh: true,
     showIast: true,
@@ -379,6 +369,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     showDevanagari: false,
     showMeaningZh: false,
   });
+
+  const handleToggleStageLayer = useCallback((key: keyof TheaterStageLayerFlags) => {
+    setStageLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   // On-demand merits & wiki-linked merits for active mantra
   const [ownMeritProfile, setOwnMeritProfile] = useState<ScriptureMeritProfile | null>(null);
@@ -897,7 +891,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.pointerType === 'touch' && !mvDragModeMobile) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('.theater-syl-callout, .theater-stage-merit-card, .theater-empty-state')) {
+      if (target?.closest('button, .theater-layer-edge-toggle, .theater-syl-callout, .theater-empty-state')) {
         return;
       }
       mvDragRef.current = {
@@ -1009,7 +1003,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-stage-merit-card, .theater-syl-callout'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-syl-callout, .theater-layer-edge-toggle'
         )
       ) {
         return;
@@ -1098,11 +1092,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setChannel(nextCh);
     setFullscreenFeedIds(null);
     setFeedAnchorId(currentEntry.id);
-    if (nextCh === 'classics') {
-      setDiscoveryCategory('classics');
-    } else {
-      setDiscoveryCategory('all');
-    }
+    setDiscoveryCategory('all');
     if (enterFullscreen) {
       setViewMode('fullscreen');
     } else {
@@ -1259,12 +1249,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           <nav className="theater-rail-nav" aria-label="我的经库频道">
             {THEATER_CHANNELS.filter((ch) => ch.id !== 'recommend').map((ch) => {
               const active = channel === ch.id;
-              const Icon =
-                ch.id === 'classics'
-                  ? Flame
-                  : ch.id === 'database'
-                    ? Database
-                    : Heart;
+              const Icon = ch.id === 'database' ? Database : Heart;
               return (
                 <button
                   key={ch.id}
@@ -1467,15 +1452,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               <button
                 type="button"
                 role="tab"
-                aria-selected={channel === 'classics'}
-                className={`th-mhc-tab ${channel === 'classics' ? 'active' : ''}`}
-                onClick={() => handlePickChannel('classics', false)}
-              >
-                名咒
-              </button>
-              <button
-                type="button"
-                role="tab"
                 aria-selected={channel === 'bookmarks'}
                 className={`th-mhc-tab ${channel === 'bookmarks' ? 'active' : ''}`}
                 onClick={() => handlePickChannel('bookmarks', false)}
@@ -1492,9 +1468,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               category={discoveryCategory}
               onCategoryChange={(cat) => {
                 setDiscoveryCategory(cat);
-                if (cat === 'classics') {
-                  setChannel('classics');
-                } else if (channel !== 'recommend') {
+                if (channel !== 'recommend') {
                   setChannel('recommend');
                 }
               }}
@@ -1619,17 +1593,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
-              {/* Optional Pinned On-Stage Translucent Merit Card (Directly Inside Douyin Stage!) */}
-              {stageMeritPinned && (
-                <TheaterStageMeritOverlay
-                  entry={currentEntry}
-                  ownMeritProfile={ownMeritProfile}
-                  linkedMerits={linkedMerits}
-                  onOpenFullMerits={() => setDrawerTab('merits')}
-                  onDismiss={() => setStageMeritPinned(false)}
-                />
-              )}
-
               {/* MV Seek Crosshair Guide shown while dragging lyrics vertically */}
               {isMvDragging && currentEntry.verses.length > 1 && (
                 <div className="theater-mv-seek-guide" role="status" aria-live="polite">
@@ -1705,10 +1668,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             layers={stageLayers}
                             isPlaying={playbackState.isPlaying && !isMvDragging}
                             onPlaySingleSyllable={onPlaySingleSyllable}
+                            onToggleLayer={handleToggleStageLayer}
                           />
                         );
                       }
                       const absDist = Math.abs(item.distance);
+                      const ghostSub =
+                        (stageLayers.showModernPhoneticZh && item.display.modernPhoneticZh) ||
+                        (stageLayers.showClassicalZh && item.display.classicalZh) ||
+                        (stageLayers.showIast && item.display.iast) ||
+                        (stageLayers.showDevanagari && item.display.devanagari) ||
+                        (stageLayers.showMeaningZh && item.display.meaningZh) ||
+                        '';
                       return (
                         <button
                           key={`${currentEntry.id}-ghost-${item.idx}`}
@@ -1726,11 +1697,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               {item.display.siddham}
                             </div>
                           )}
-                          <div className="theater-ghost-sub">
-                            {item.display.modernPhoneticZh ||
-                              item.display.classicalZh ||
-                              item.display.iast}
-                          </div>
+                          {ghostSub && <div className="theater-ghost-sub">{ghostSub}</div>}
                         </button>
                       );
                     })}
@@ -1801,8 +1768,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 }}
                 title={`当前经库：${dbMeta.labelZh} · 点击切换 32 大佛典库`}
               >
-                <span className="theater-avatar-seal">
-                  <BrandSealIcon />
+                <span className="theater-avatar-seal is-wheel-avatar">
+                  <MantraWheelSvg entry={currentEntry} variant="avatar" />
                 </span>
                 <span className="theater-avatar-plus" aria-hidden="true">藏</span>
               </button>
@@ -1899,8 +1866,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   e.stopPropagation();
                   setAcousticOpen((v) => !v);
                 }}
-                title="声学风格、语速、文字层与 MP3/WAV 导出"
-                aria-label="打开声学与字幕设置"
+                title="48kHz 梵音声学风格、语速与 MP3/WAV 导出"
+                aria-label="打开声学与音频导出设置"
               >
                 <Disc3 size={22} />
               </button>
@@ -2017,38 +1984,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   {rateLabel}
                 </button>
               </div>
-
-              {/* Douyin-Style Translucent Merits Strip (Like Douyin's Collection Pill Above Dock!) */}
-              <div className="theater-caption-merit-row" onClick={(e) => e.stopPropagation()}>
-                <button
-                  id="theater-caption-merit-bar"
-                  type="button"
-                  className="theater-merit-strip-pill"
-                  onClick={() => setDrawerTab((cur) => (cur === 'merits' ? null : 'merits'))}
-                  title="直接在抖音界面展示结构化功德利益与原典引文"
-                >
-                  <Sparkles size={12} aria-hidden="true" />
-                  <span className="theater-merit-strip-text">
-                    功德利益 ·{' '}
-                    {activeMeritTags.length > 0
-                      ? activeMeritTags.join(' · ')
-                      : '查看原典核验功德与受持仪轨'}
-                  </span>
-                  <ChevronRight size={13} aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  className={`theater-merit-pin-pill ${stageMeritPinned ? 'is-active' : ''}`}
-                  onClick={() => setStageMeritPinned((v) => !v)}
-                  title="在画面上方悬浮显示功德速览卡"
-                >
-                  <span>{stageMeritPinned ? '隐藏浮卡' : '舞台浮卡'}</span>
-                </button>
-              </div>
             </div>
 
-            {/* 5. Acoustic, Script Layers & Export Floating Popover (Triggered by Spinning Disc / Dock) */}
+            {/* 5. Acoustic & Audio Export Floating Popover (Triggered by Spinning Turntable Disc) */}
             {acousticOpen && (
               <div
                 id="theater-acoustic-popover"
@@ -2057,7 +1995,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               >
                 <div className="theater-popover-head">
                   <span>
-                    <SlidersHorizontal size={13} /> 声学 · 字幕 · 导出
+                    <SlidersHorizontal size={13} /> 声学 · 导出
                   </span>
                   <button
                     type="button"
@@ -2067,28 +2005,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   >
                     <X size={14} />
                   </button>
-                </div>
-
-                <div className="theater-popover-section">
-                  <div className="theater-popover-label">剧场字幕文字层</div>
-                  <div className="theater-popover-chips">
-                    {THEATER_LAYER_PILLS.map((p) => {
-                      const on = stageLayers[p.key];
-                      return (
-                        <button
-                          key={p.key}
-                          type="button"
-                          aria-pressed={on}
-                          className={`theater-pop-chip ${on ? 'active' : ''}`}
-                          onClick={() =>
-                            setStageLayers((prev) => ({ ...prev, [p.key]: !prev[p.key] }))
-                          }
-                        >
-                          {p.label}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
                 <div className="theater-popover-section">
@@ -2188,7 +2104,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               </div>
             )}
 
-            {/* 6. Douyin Fullscreen Bottom Cinema Control Dock + Video Scrubber (Exact Screenshot 2!) */}
+            {/* 6. Douyin Fullscreen Bottom Cinema Control Dock + Video Scrubber */}
             <div
               id="theater-cinema-dock"
               className="theater-cinema-dock"
@@ -2225,17 +2141,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       ? `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句`
                       : '经卷'}
                   </span>
-
-                  <button
-                    id="theater-dock-merit-card-btn"
-                    type="button"
-                    className={`theater-dock-pill ${stageMeritPinned ? 'is-on' : ''}`}
-                    onClick={() => setStageMeritPinned((v) => !v)}
-                    title="在舞台悬浮展示本咒功德卡片"
-                  >
-                    <Sparkles size={12} aria-hidden="true" />
-                    <span>功德浮卡</span>
-                  </button>
                 </div>
 
                 <div className="theater-dock-right">
@@ -2276,15 +2181,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     title="切换持诵语速"
                   >
                     {rateLabel}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`theater-dock-text-btn ${acousticOpen ? 'is-on' : ''}`}
-                    onClick={() => setAcousticOpen((v) => !v)}
-                    title="声学风格与文字层设置"
-                  >
-                    字幕
                   </button>
 
                   <button
@@ -2432,8 +2328,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       linkedMerits={linkedMerits}
                       loadingMerits={loadingMerits}
                       hasReadableSource={hasReadableSource}
-                      stageMeritPinned={stageMeritPinned}
-                      onToggleStageMeritPinned={() => setStageMeritPinned((v) => !v)}
                       onOpenOriginalTab={() => setDrawerTab('original')}
                       onOpenAiTab={() => setDrawerTab('ai')}
                       onOpenScriptorium={() => onSwitchToScriptorium('canon-reader')}
@@ -2455,26 +2349,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                   {drawerTab === 'library' && (
                     <div className="theater-library-drawer">
-                      <div className="theater-lib-section">
-                        <div className="theater-lib-heading">常用经典名咒 · 一键起诵</div>
-                        <div className="theater-lib-classics-grid">
-                          {curatedPicks.map((p) => (
-                            <button
-                              key={p.specId}
-                              type="button"
-                              className={`theater-lib-classic-btn ${p.entry.id === currentEntry.id ? 'active' : ''}`}
-                              onClick={() => {
-                                transitionToEntry(p.entry, 'up', true);
-                                setDrawerTab(null);
-                              }}
-                            >
-                              <strong>{p.labelZh}</strong>
-                              <span>{p.subZh}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
                       <div className="theater-lib-section">
                         <div className="theater-lib-heading">32 大权威佛典数据库</div>
                         <div className="theater-lib-db-list">
