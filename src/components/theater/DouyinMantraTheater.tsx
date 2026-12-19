@@ -100,6 +100,8 @@ import {
   TheaterLiveFocalVerse,
   type TheaterStageLayerFlags,
 } from './TheaterLiveFocalVerse';
+import { resolveGhostVerseLines } from '../../core/theater/theaterInterlinear';
+import { PhoneticText } from '../common/PhoneticText';
 import { TheaterMeritsShowcase } from './TheaterMeritsShowcase';
 import {
   TheaterDiscoveryHome,
@@ -498,12 +500,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
 
-  // Reset verse focus & MV drag state on mantra switch + pre-hydrate & prewarm next mantra
+  // Reset verse focus & MV drag state ONLY when switching to a different mantra (never when nextEntry hydrates in background!)
   useEffect(() => {
     setFocusVerseIdx(0);
     setMvPreviewVerseIdx(null);
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
+  }, [currentEntry.id]);
+
+  // Pre-hydrate & prewarm active and upcoming mantras cleanly without resetting current verse focus
+  useEffect(() => {
     if (!currentEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(currentEntry.id)) {
       void ensureEntryHydrated(currentEntry.id);
     }
@@ -516,7 +522,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (currentEntry.verses[0]) {
       sanskritAudioEngine.prewarmSingleVerse(currentEntry.verses[0]);
     }
-  }, [currentEntry.id, nextEntry]);
+  }, [currentEntry, nextEntry]);
 
   // If user swiped into a cloud stub while audio was already unlocked, start chanting as soon as its shard hydrates
   useEffect(() => {
@@ -874,6 +880,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (target?.closest('#theater-comments-drawer, #theater-acoustic-popover, .theater-stage-merit-card')) {
         return;
+      }
+      const focalScroller = target?.closest('.theater-focal-interlinear-body') as HTMLElement | null;
+      if (focalScroller && focalScroller.scrollHeight > focalScroller.clientHeight + 4) {
+        const atTop = focalScroller.scrollTop <= 1;
+        const atBottom =
+          focalScroller.scrollTop + focalScroller.clientHeight >= focalScroller.scrollHeight - 2;
+        if ((e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop)) {
+          return;
+        }
       }
       if (Math.abs(e.deltaY) > 0 && Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.4) {
         e.preventDefault();
@@ -1836,50 +1851,81 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             hasMultipleVerses={currentEntry.verses.length > 1}
                           />
 
-                          {/* Multi-Verse Draggable MV Lyrics Flow */}
-                          {mvVerseWindow.map((item) => {
-                            const isFocal = item.distance === 0;
-                            if (isFocal) {
+                          {/* Multi-Verse Draggable MV Lyrics Flow (3-zone balanced layout so focal verse is always centered & never clipped) */}
+                          {(() => {
+                            const prevGhosts = mvVerseWindow.filter((it) => it.distance < 0);
+                            const focalItem = mvVerseWindow.find((it) => it.distance === 0) || null;
+                            const nextGhosts = mvVerseWindow.filter((it) => it.distance > 0);
+
+                            const renderGhostButton = (item: (typeof mvVerseWindow)[number]) => {
+                              const ghostLines = resolveGhostVerseLines(item.display, stageLayers);
+                              if (ghostLines.length === 0) return null;
+                              const absDist = Math.abs(item.distance);
                               return (
-                                <TheaterLiveFocalVerse
-                                  key={`${currentEntry.id}-v-${item.idx}`}
-                                  verse={item.verse}
-                                  display={item.display}
-                                  layers={stageLayers}
-                                  isPlaying={playbackState.isPlaying && !isMvDragging}
-                                  onPlaySingleSyllable={onPlaySingleSyllable}
-                                />
+                                <button
+                                  key={`${currentEntry.id}-ghost-${item.idx}`}
+                                  type="button"
+                                  className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)}`}
+                                  data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (suppressNextTapRef.current) return;
+                                    handleSeekVerse(item.idx);
+                                  }}
+                                  title={`点击跳至第 ${item.idx + 1} 句`}
+                                >
+                                  {ghostLines.map((line) =>
+                                    line.layerId === 'siddham' ? (
+                                      <div
+                                        key={line.layerId}
+                                        className="siddham-glyph theater-ghost-siddham"
+                                        data-layer="siddham"
+                                      >
+                                        {line.text}
+                                      </div>
+                                    ) : (
+                                      <div
+                                        key={line.layerId}
+                                        className={`theater-ghost-sub is-ghost-${line.layerId}`}
+                                        data-layer={line.layerId}
+                                      >
+                                        {line.layerId === 'phonetic' ? (
+                                          <PhoneticText text={line.text} />
+                                        ) : (
+                                          line.text
+                                        )}
+                                      </div>
+                                    )
+                                  )}
+                                </button>
                               );
-                            }
-                            const absDist = Math.abs(item.distance);
-                            const ghostSub =
-                              (stageLayers.showModernPhoneticZh && item.display.modernPhoneticZh) ||
-                              (stageLayers.showClassicalZh && item.display.classicalZh) ||
-                              (stageLayers.showIast && item.display.iast) ||
-                              (stageLayers.showDevanagari && item.display.devanagari) ||
-                              (stageLayers.showMeaningZh && item.display.meaningZh) ||
-                              '';
+                            };
+
                             return (
-                              <button
-                                key={`${currentEntry.id}-ghost-${item.idx}`}
-                                type="button"
-                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (suppressNextTapRef.current) return;
-                                  handleSeekVerse(item.idx);
-                                }}
-                                title={`点击跳至第 ${item.idx + 1} 句`}
-                              >
-                                {stageLayers.showSiddham && item.display.siddham && (
-                                  <div className="siddham-glyph theater-ghost-siddham">
-                                    {item.display.siddham}
+                              <div className="theater-mv-stage-body">
+                                <div className="theater-mv-ghost-zone is-prev-zone">
+                                  {prevGhosts.map(renderGhostButton)}
+                                </div>
+
+                                {focalItem && (
+                                  <div className="theater-mv-focal-zone">
+                                    <TheaterLiveFocalVerse
+                                      key={`${currentEntry.id}-v-${focalItem.idx}`}
+                                      verse={focalItem.verse}
+                                      display={focalItem.display}
+                                      layers={stageLayers}
+                                      isPlaying={playbackState.isPlaying && !isMvDragging}
+                                      onPlaySingleSyllable={onPlaySingleSyllable}
+                                    />
                                   </div>
                                 )}
-                                {ghostSub && <div className="theater-ghost-sub">{ghostSub}</div>}
-                              </button>
+
+                                <div className="theater-mv-ghost-zone is-next-zone">
+                                  {nextGhosts.map(renderGhostButton)}
+                                </div>
+                              </div>
                             );
-                          })}
+                          })()}
                         </>
                       )}
                     </div>

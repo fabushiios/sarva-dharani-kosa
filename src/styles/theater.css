@@ -533,13 +533,56 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: safe center;
-  gap: 0.95rem;
-  padding: 1.5rem 20px 1.1rem 20px;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  padding: 1.25rem 20px 0.55rem 20px;
   text-align: center;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 94%, transparent 100%);
+}
+
+.theater-mv-stage-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48rem;
+}
+
+.theater-mv-ghost-zone {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.34rem;
+}
+
+.theater-mv-ghost-zone.is-prev-zone {
+  justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 100%);
+}
+
+.theater-mv-ghost-zone.is-next-zone {
+  justify-content: flex-start;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
+}
+
+.theater-mv-focal-zone {
+  flex: 0 1 auto;
+  width: 100%;
+  max-height: 82%;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .theater-live-halo {
@@ -627,14 +670,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.18rem;
-  max-width: min(660px, calc(100% - 196px));
-  padding: 0.3rem 0.8rem;
+  gap: 0.14rem;
+  max-width: min(660px, calc(100% - 16px));
+  padding: 0.24rem 0.7rem;
   border: none;
   border-radius: 10px;
   background: transparent;
   color: var(--th-ink-muted);
   opacity: 0.36;
+  flex-shrink: 0;
   cursor: pointer;
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
@@ -645,8 +689,8 @@
 }
 
 .theater-ghost-siddham {
-  font-size: clamp(1rem, 1.8vw, 1.35rem);
-  line-height: 1.4;
+  font-size: clamp(0.94rem, 1.55vw, 1.22rem);
+  line-height: 1.38;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -654,12 +698,29 @@
 }
 
 .theater-ghost-sub {
-  font-size: 0.84rem;
-  line-height: 1.4;
+  font-size: 0.8rem;
+  line-height: 1.38;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.theater-ghost-sub.is-ghost-phonetic {
+  font-family: var(--font-zh-sans);
+}
+
+.theater-ghost-sub.is-ghost-iast {
+  font-family: var(--font-iast);
+}
+
+.theater-ghost-sub.is-ghost-classical,
+.theater-ghost-sub.is-ghost-meaning {
+  font-family: var(--font-zh-serif);
+}
+
+.theater-ghost-sub.is-ghost-devanagari {
+  font-family: var(--font-devanagari);
 }
 
 /* HERO FOCAL VERSE */
@@ -3875,6 +3936,225 @@
   text-align: center;
 }
 
+/* Word/Subword-Aligned Interlinear Focal Verse (Zero Adjacent Same-Script Lines!) */
+.theater-verse-focal.is-interlinear-focal {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 0.25rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
+.theater-verse-focal.is-interlinear-focal.is-live-karaoke {
+  padding-top: 0.25rem;
+}
+
+.theater-focal-interlinear-body {
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  margin-inline: auto;
+  overflow-y: auto;
+  overflow-x: visible;
+  scrollbar-width: none;
+  padding: 0.3rem 0.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.56rem;
+}
+
+.theater-focal-interlinear-body::-webkit-scrollbar {
+  display: none;
+}
+
+.theater-verse-focal.is-live-karaoke .theater-focal-interlinear-body {
+  padding-top: 2.35rem;
+}
+
+.theater-interlinear-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  column-gap: 0.78rem;
+  row-gap: 0.98rem;
+  width: 100%;
+}
+
+.theater-interlinear-flow.is-stack-1 {
+  row-gap: 0.45rem;
+}
+
+.theater-interlinear-flow.is-stack-4,
+.theater-interlinear-flow.is-stack-5,
+.theater-interlinear-flow.is-stack-6 {
+  column-gap: 0.66rem;
+  row-gap: 0.84rem;
+}
+
+.theater-il-col {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.12rem;
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding-bottom: 0.08rem;
+}
+
+.theater-il-col.is-col-active {
+  z-index: 15;
+}
+
+.theater-il-col.is-tight-after {
+  margin-right: -0.2rem;
+}
+
+.theater-il-col.is-tight-before {
+  margin-left: -0.06rem;
+}
+
+.theater-il-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: visible;
+  text-align: center;
+}
+
+.theater-il-cell-inner {
+  display: inline;
+  white-space: nowrap;
+}
+
+.theater-il-cell .theater-karaoke-flow.is-siddham-flow,
+.theater-il-cell .theater-k-siddham-word {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+/* Uniform vertical slots guarantee razor-straight horizontal baselines across every column in a band */
+.theater-il-cell.is-siddham {
+  height: 1.48em;
+  line-height: 1.25;
+  word-spacing: 0.14rem;
+}
+
+.theater-il-cell.is-phonetic {
+  height: 1.46em;
+  line-height: 1.28;
+}
+
+.theater-il-cell.is-iast {
+  height: 1.36em;
+  line-height: 1.25;
+}
+
+.theater-il-cell.is-classical {
+  height: 1.44em;
+  line-height: 1.28;
+}
+
+.theater-il-cell.is-devanagari {
+  height: 1.46em;
+  line-height: 1.26;
+}
+
+.theater-il-cell.is-meaning {
+  height: 1.42em;
+  line-height: 1.3;
+  font-size: clamp(0.72rem, 0.94vw, 0.84rem);
+  padding-inline: 0.22rem;
+  max-width: none;
+  color: var(--th-ink-sub);
+}
+
+/* Adaptive interlinear typography scales */
+.theater-verse-focal.is-density-spacious .theater-il-cell.is-siddham {
+  font-size: clamp(1.62rem, 2.9vw, 2.38rem);
+}
+
+.theater-verse-focal.is-density-spacious .theater-il-cell.is-phonetic {
+  font-size: clamp(0.98rem, 1.55vw, 1.26rem);
+}
+
+.theater-verse-focal.is-density-spacious .theater-il-cell.is-iast {
+  font-size: clamp(0.88rem, 1.25vw, 1.08rem);
+}
+
+.theater-verse-focal.is-density-spacious .theater-il-cell.is-classical {
+  font-size: clamp(1.04rem, 1.7vw, 1.36rem);
+}
+
+.theater-verse-focal.is-density-spacious .theater-il-cell.is-devanagari {
+  font-size: clamp(1rem, 1.5vw, 1.26rem);
+}
+
+.theater-verse-focal.is-density-medium .theater-il-cell.is-siddham {
+  font-size: clamp(1.38rem, 2.25vw, 1.92rem);
+}
+
+.theater-verse-focal.is-density-medium .theater-il-cell.is-phonetic {
+  font-size: clamp(0.9rem, 1.32vw, 1.12rem);
+}
+
+.theater-verse-focal.is-density-medium .theater-il-cell.is-iast {
+  font-size: clamp(0.8rem, 1.08vw, 0.94rem);
+}
+
+.theater-verse-focal.is-density-medium .theater-il-cell.is-classical {
+  font-size: clamp(0.94rem, 1.42vw, 1.18rem);
+}
+
+.theater-verse-focal.is-density-medium .theater-il-cell.is-devanagari {
+  font-size: clamp(0.92rem, 1.28vw, 1.12rem);
+}
+
+.theater-verse-focal.is-density-compact .theater-il-cell.is-siddham {
+  font-size: clamp(1.22rem, 1.85vw, 1.62rem);
+}
+
+.theater-verse-focal.is-density-compact .theater-il-cell.is-phonetic {
+  font-size: clamp(0.84rem, 1.16vw, 1.02rem);
+}
+
+.theater-verse-focal.is-density-compact .theater-il-cell.is-iast {
+  font-size: clamp(0.74rem, 0.96vw, 0.88rem);
+}
+
+.theater-verse-focal.is-density-compact .theater-il-cell.is-classical {
+  font-size: clamp(0.9rem, 1.26vw, 1.1rem);
+}
+
+.theater-verse-focal.is-density-compact .theater-il-cell.is-devanagari {
+  font-size: clamp(0.86rem, 1.15vw, 1.02rem);
+}
+
+.theater-focal-meaning.is-verse-footnote {
+  margin-top: 0.15rem;
+  padding: 0.22rem 0.72rem;
+  border-radius: 999px;
+  background: var(--th-glass);
+  border: 1px solid var(--th-border);
+  font-size: clamp(0.78rem, 1.05vw, 0.9rem);
+  line-height: 1.5;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ==========================================================================
    17. 3-Zone Desktop Cinema Triptych & Compact/Mobile Horizontal Swipe Carousel
    ========================================================================== */
@@ -4800,7 +5080,64 @@
   }
 
   .theater-triptych-pane.is-lyrics-pane .theater-lyrics-canvas {
-    padding: calc(92px + env(safe-area-inset-top, 0px)) 66px 0.55rem 74px;
+    padding: calc(92px + env(safe-area-inset-top, 0px)) 66px 0.55rem 76px;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-mv-stage-body,
+  .theater-triptych-pane.is-lyrics-pane .theater-mv-ghost-zone,
+  .theater-triptych-pane.is-lyrics-pane .theater-mv-focal-zone,
+  .theater-triptych-pane.is-lyrics-pane .theater-focal-interlinear-body {
+    align-items: flex-start;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-focal-interlinear-body {
+    padding: 0.15rem 0;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-interlinear-flow {
+    justify-content: flex-start;
+    column-gap: 0.54rem;
+    row-gap: 0.72rem;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-il-col {
+    align-items: flex-start;
+    gap: 0.08rem;
+  }
+
+  .theater-triptych-pane.is-lyrics-pane .theater-il-cell {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-siddham {
+    font-size: clamp(1.24rem, 4.6vw, 1.64rem);
+  }
+
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-siddham {
+    font-size: clamp(1.12rem, 4.1vw, 1.44rem);
+  }
+
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-siddham {
+    font-size: clamp(1.04rem, 3.7vw, 1.32rem);
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-phonetic,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-phonetic,
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-phonetic {
+    font-size: clamp(0.78rem, 2.95vw, 0.94rem);
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-iast,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-iast,
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-iast {
+    font-size: clamp(0.7rem, 2.6vw, 0.84rem);
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-classical,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-classical,
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-classical {
+    font-size: clamp(0.84rem, 3.1vw, 1.02rem);
   }
 
   .theater-triptych-pane.is-lyrics-pane .theater-focal-layer-row {

@@ -22,6 +22,12 @@ import {
   buildScholarlySyllableCallout,
 } from '../../src/components/theater/TheaterLiveFocalVerse';
 import {
+  buildTheaterInterlinearPlan,
+  resolveGhostVerseLines,
+  type TheaterScriptLayerId,
+  type TheaterStageLayerFlags,
+} from '../../src/core/theater/theaterInterlinear';
+import {
   TheaterMeritsShowcase,
   TheaterStageMeritOverlay,
   buildTheaterMeritSources,
@@ -246,11 +252,11 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
 
     // Exactly ONE Siddham akshara (`𑖦𑖲` for `mu`) is highlighted — NOT the entire 4-character word `𑖭𑖦𑖲𑖟𑖧`!
-    const siddhamBlockMatch = heartHtml.match(
-      /class="siddham-glyph theater-focal-siddham">([\s\S]*?)<\/div>/
+    const siddhamCellMatches = Array.from(
+      heartHtml.matchAll(/class="[^"]*siddham-glyph theater-focal-siddham"[^>]*>([\s\S]*?)<\/div>/g)
     );
-    expect(siddhamBlockMatch).not.toBeNull();
-    const siddhamBlock = siddhamBlockMatch![1];
+    expect(siddhamCellMatches.length).toBeGreaterThanOrEqual(8);
+    const siddhamBlock = siddhamCellMatches.map((m) => m[1]).join('');
     expect(siddhamBlock.match(/theater-k-tok is-siddham is-spoken/g)).toHaveLength(1);
     expect(siddhamBlock).toContain('theater-syl-callout');
     expect(siddhamBlock).toMatch(
@@ -694,5 +700,190 @@ describe('Douyin Immersive Mantra Theater', () => {
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     expect(indexHtml).toContain('sarva_dharani_theme_v1');
     expect(indexHtml).toContain("document.documentElement.setAttribute('data-theme', mode)");
+  });
+
+  it('guarantees no two vertically adjacent lines share the same script type across wrapped interlinear bands and ghost boundaries', () => {
+    const heartSutra = FIRST_SCREEN_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-prajnaparamita-hrdaya'
+    );
+    expect(heartSutra).toBeTruthy();
+    const v7 = heartSutra!.verses[6];
+    const v8 = heartSutra!.verses[7];
+    const v9 = heartSutra!.verses[8];
+    expect(v8).toBeTruthy();
+
+    const d7 = resolveTheaterVerseDisplay(v7, false);
+    const d8 = resolveTheaterVerseDisplay(v8, false);
+    const d9 = resolveTheaterVerseDisplay(v9, false);
+
+    const assertNoAdjacentSameLayer = (seq: TheaterScriptLayerId[], label: string) => {
+      for (let i = 1; i < seq.length; i++) {
+        expect(seq[i], `${label} had duplicate adjacent layer "${seq[i]}" at line ${i}`).not.toBe(
+          seq[i - 1]
+        );
+      }
+    };
+
+    const combos: Array<{ name: string; layers: TheaterStageLayerFlags }> = [
+      {
+        name: 'siddham + phonetic',
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: false,
+          showClassicalZh: false,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+      },
+      {
+        name: 'siddham + phonetic + iast',
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+      },
+      {
+        name: 'phonetic + iast (siddham toggled off)',
+        layers: {
+          showSiddham: false,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: false,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+      },
+      {
+        name: 'siddham + meaningZh (long gloss interleaved)',
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: false,
+          showIast: false,
+          showClassicalZh: false,
+          showDevanagari: false,
+          showMeaningZh: true,
+        },
+      },
+      {
+        name: 'all layers enabled including devanagari & meaningZh',
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: true,
+          showMeaningZh: true,
+        },
+      },
+    ];
+
+    for (const combo of combos) {
+      const plan = buildTheaterInterlinearPlan(v8, d8, combo.layers);
+      const stack: TheaterScriptLayerId[] = [
+        ...plan.activeAlignedLayers,
+        ...(plan.interleaveMeaningInUnits ? (['meaning'] as const) : []),
+      ];
+      expect(stack.length, combo.name).toBeGreaterThanOrEqual(2);
+      expect(plan.units.length, combo.name).toBeGreaterThanOrEqual(8);
+
+      // Every single interlinear column stays compact (<= 6 syllables) so no layer wraps internally
+      for (const u of plan.units) {
+        expect(u.syllables.length, `${combo.name} unit ${u.id}`).toBeLessThanOrEqual(6);
+      }
+
+      // Lossless syllable preservation across all units
+      const flattenedSylIndices = plan.units.flatMap((u) => u.syllables.map((s) => s.index));
+      expect(flattenedSylIndices).toEqual(plan.enrichedSyllables.map((s) => s.index));
+
+      // Verify full vertical sequence: Ghost -2 -> Ghost -1 -> 3 wrapped Focal bands -> Ghost +1 -> Ghost +2
+      const gPrev = resolveGhostVerseLines(d7, combo.layers).map((l) => l.layerId);
+      const gNext = resolveGhostVerseLines(d9, combo.layers).map((l) => l.layerId);
+      expect(gPrev.length, combo.name).toBe(2);
+      expect(gNext.length, combo.name).toBe(2);
+
+      const fullVerticalSequence: TheaterScriptLayerId[] = [
+        ...gPrev,
+        ...gPrev,
+        ...stack,
+        ...stack,
+        ...stack,
+        ...gNext,
+        ...gNext,
+      ];
+      assertNoAdjacentSameLayer(fullVerticalSequence, combo.name);
+
+      const html = renderToStaticMarkup(
+        React.createElement(TheaterLiveFocalVerse, {
+          verse: v8,
+          display: d8,
+          layers: combo.layers,
+          isPlaying: false,
+          onPlaySingleSyllable: () => {},
+        })
+      );
+      expect(html).toContain('theater-interlinear-flow');
+      expect(html).toContain('theater-il-col');
+      expect(html).toContain(`data-interlinear-stack="${stack.join(',')}"`);
+    }
+
+    // Verify oversized unhyphenated Sanskrit compounds (10+ syllables) split cleanly into <= 5 syl columns
+    const bhaisajya = FIRST_SCREEN_CORPUS.find((e) => e.id === 'canonical-gretil-bhaisajyaguru');
+    expect(bhaisajya).toBeTruthy();
+    const longCompoundVerse = bhaisajya!.verses[2];
+    const longCompoundDisplay = resolveTheaterVerseDisplay(longCompoundVerse, false);
+    const longPlan = buildTheaterInterlinearPlan(longCompoundVerse, longCompoundDisplay, {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: false,
+      showDevanagari: false,
+      showMeaningZh: false,
+    });
+    expect(longPlan.units.every((u) => u.syllables.length <= 5)).toBe(true);
+    expect(longPlan.units.flatMap((u) => u.syllables.map((s) => s.index))).toEqual(
+      longPlan.enrichedSyllables.map((s) => s.index)
+    );
+
+    // Verify 100% lossless Classical Chinese alignment across interlinear columns on Fangshan entry
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    const fangshanVerse =
+      fangshan.verses.find((v) => (v.classicalTranslitZh || '').length >= 8) || fangshan.verses[0];
+    const fangshanDisplay = resolveTheaterVerseDisplay(fangshanVerse, false);
+    const fangshanPlan = buildTheaterInterlinearPlan(fangshanVerse, fangshanDisplay, {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: true,
+      showDevanagari: false,
+      showMeaningZh: false,
+    });
+    const joinedClassical = fangshanPlan.units
+      .flatMap((u) => (u.classicalTokens || []).map((t) => t.text))
+      .join('')
+      .replace(/\s+/g, '');
+    expect(joinedClassical).toBe(fangshanDisplay.classicalZh.replace(/\s+/g, ''));
+
+    // Verify 1-to-1 meaningZh gloss alignment on Heart Sutra v8 without breaking parenthetical notes
+    const meaningPlan = buildTheaterInterlinearPlan(v8, d8, {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: false,
+      showDevanagari: false,
+      showMeaningZh: true,
+    });
+    expect(meaningPlan.interleaveMeaningInUnits).toBe(true);
+    expect(meaningPlan.units.length).toBe(16);
+    expect(meaningPlan.units[10].iastJoined).toBe('chāriputra');
+    expect(meaningPlan.units[10].meaningClause).toBe('舍利子（舍利弗尊者）');
+    expect(meaningPlan.units[13].iastJoined).toBe('prajñā');
+    expect(meaningPlan.units[13].meaningClause).toBe('般若、超越妙慧');
+    expect(meaningPlan.units[14].iastJoined).toBe('pāramitām');
+    expect(meaningPlan.units[14].meaningClause).toBe('波罗蜜多（度彼岸、究竟圆满）');
   });
 });
