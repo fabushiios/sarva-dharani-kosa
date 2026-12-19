@@ -361,6 +361,7 @@ async function gpFetch(endpoint, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
   const resp = await fetch(`${GLOBALPING_API_BASE}${endpoint}`, {
+    signal: AbortSignal.timeout(20000),
     ...options,
     headers,
   });

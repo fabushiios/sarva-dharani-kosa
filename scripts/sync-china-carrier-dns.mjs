@@ -359,11 +359,8 @@ async function main() {
     console.warn(
       `   保留现有 DNS，待目标证书和页面内容验证通过后再切换。`
     );
-    if (args.apply) {
-      console.error('❌ Refusing to apply DNS records with unverified TLS SNI certificates.');
-      process.exit(2);
-    }
-    return;
+    console.error('❌ Target HTTPS verification failed; DNS records were not changed.');
+    process.exit(2);
   }
 
   if (!args.apply) {
