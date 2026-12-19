@@ -1,12 +1,10 @@
 name: Layer 1 carrier DNS scheduling
 on:
-  schedule:
-    - cron: '15 */6 * * *'
   workflow_dispatch:
     inputs:
       apply_dns:
         type: boolean
-        default: true
+        default: false
         description: Apply measured carrier DNS updates
 permissions:
   contents: read
@@ -33,17 +31,19 @@ jobs:
           node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com --paths / --write-manifest outputs/routing.json --markdown outputs/probes.md --json outputs/probes.json
       - name: Sync DNSPod records
         env:
-          TENCENTCLOUD_SECRET_ID: ${{ secrets.TENCENTCLOUD_SECRET_ID }}
-          TENCENTCLOUD_SECRET_KEY: ${{ secrets.TENCENTCLOUD_SECRET_KEY }}
-          EO_DNS_TARGET: sarvakosa.com.eo.dnse4.com
+          TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
+          DNSPOD_API_REGION: domestic
+          EO_DNS_TARGET: cn.sarvakosa.com.eo.dnse4.com
+          CF_DNS_TARGET: cn.sarvakosa.com.eo.dnse4.com
           CT_PREMIUM_TARGET: ${{ vars.CT_PREMIUM_TARGET }}
           CU_PREMIUM_TARGET: ${{ vars.CU_PREMIUM_TARGET }}
           CM_PREMIUM_TARGET: ${{ vars.CM_PREMIUM_TARGET }}
-          APPLY: ${{ github.event_name == 'schedule' || inputs.apply_dns }}
+          APPLY: ${{ inputs.apply_dns }}
         run: |
           MODE=--dry-run
           if [ "$APPLY" = true ]; then MODE=--apply; fi
-          node scripts/sync-china-carrier-dns.mjs --input outputs/routing.json --domain sarvakosa.com --subdomain @ "$MODE"
+          node scripts/sync-china-carrier-dns.mjs --input outputs/routing.json --domain cn.sarvakosa.com --subdomain @ "$MODE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

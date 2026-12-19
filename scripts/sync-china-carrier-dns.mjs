@@ -107,7 +107,7 @@ export function buildCarrierDnsPlan(manifest, options = {}) {
   const carriers = manifest?.carriers || {};
   const records = [];
 
-  for (const [carrierId, recordLine] of Object.entries(DNSPOD_CARRIER_LINE_MAP)) {
+  for (const [carrierId, recordLine] of Object.entries(options.domestic ? {CT:'电信',CU:'联通',CMCC:'移动'} : DNSPOD_CARRIER_LINE_MAP)) {
     const decision = carriers[carrierId];
     const chosenId = decision?.recommendedOriginId || (carrierId === 'CMCC' ? 'eo' : 'cf');
     const fallbackId = decision?.fallbackOriginId || (chosenId === 'cf' ? 'eo' : 'cf');
@@ -135,7 +135,7 @@ export function buildCarrierDnsPlan(manifest, options = {}) {
     records.push({
       ...overseasRec,
       carrierId: 'DEFAULT',
-      recordLine: 'Default',
+      recordLine: options.domestic ? '默认' : 'Default',
       reason: 'Fallback line for resolvers outside CN 3-carrier & Overseas groups',
     });
   }
@@ -193,7 +193,7 @@ export function buildTc3AuthorizationHeader({
 }
 
 async function callDnspodApi(action, params, credentials) {
-  const host = 'dnspod.intl.tencentcloudapi.com';
+  const host = process.env.DNSPOD_API_REGION === 'domestic' ? 'dnspod.tencentcloudapi.com' : 'dnspod.intl.tencentcloudapi.com';
   const payload = JSON.stringify(params);
   const { authorization, timestamp } = buildTc3AuthorizationHeader({
     secretId: credentials.secretId,
@@ -301,6 +301,7 @@ async function main() {
     subdomain: args.subdomain,
     ttl: args.ttl,
     targetMap,
+    domestic: process.env.DNSPOD_API_REGION === 'domestic',
   });
 
   plan.records = plan.records.filter(rec => !heldCarriers.has(rec.carrierId));
