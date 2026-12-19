@@ -353,6 +353,13 @@ async function main() {
   }
 
   const creds = { secretId, secretKey };
+  const lines = await callDnspodApi('DescribeRecordLineList', {
+    Domain: plan.domain,
+    DomainGrade: process.env.DNSPOD_DOMAIN_GRADE || 'DP_Free',
+  }, creds);
+  const availableLines = new Map((lines.LineList || []).map(line => [line.Name, line.LineId]));
+  const missingLines = plan.records.filter(rec => !availableLines.has(rec.recordLine));
+  if (missingLines.length) throw new Error(`Account/plan does not support carrier DNS lines: ${missingLines.map(rec => rec.recordLine).join(', ')}. No DNS records changed.`);
   const listResp = await callDnspodApi(
     'DescribeRecordList',
     { Domain: plan.domain, Subdomain: plan.subdomain, Limit: 3000 },
@@ -383,6 +390,7 @@ async function main() {
           SubDomain: plan.subdomain,
           RecordType: rec.recordType,
           RecordLine: rec.recordLine,
+          RecordLineId: availableLines.get(rec.recordLine),
           Value: rec.value,
           TTL: plan.ttl,
         },
@@ -397,6 +405,7 @@ async function main() {
           SubDomain: plan.subdomain,
           RecordType: rec.recordType,
           RecordLine: rec.recordLine,
+          RecordLineId: availableLines.get(rec.recordLine),
           Value: rec.value,
           TTL: plan.ttl,
         },

@@ -11,3 +11,7 @@ To add premium nodes, set repository variables EXTRA_EDGE_ORIGINS to ct=https://
 Cloudflare Email Routing depended on Cloudflare DNS. Its MX records are preserved for reference, but mail delivery needs independent verification or migration. Do not assume retaining MX preserves that service after NS migration.
 
 Rollback: disable this workflow, restore DNSPod carrier/default record values or restore the previous registrar NS armando.ns.cloudflare.com and may.ns.cloudflare.com. Keep the old Cloudflare zone and exported backup during propagation.
+
+## Activation blocker verified 2026-12-19
+
+The current international DNSPod Free account returns 265 lines from DescribeRecordLineList with DomainGrade DP_Free. Default and China are present, but China Telecom, China Unicom and China Mobile are absent. CreateRecord with carrier names returns InvalidParameter.RecordLineInvalid. The console dropdown alone is not evidence of entitlement. The workflow is disabled until a DNSPod account/plan actually advertises carrier lines; do not enable on the current plan. Controller preflights all requested lines before any mutation. Default EdgeOne DNS remains active.
