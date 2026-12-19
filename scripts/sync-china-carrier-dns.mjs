@@ -130,7 +130,7 @@ export function buildCarrierDnsPlan(manifest, options = {}) {
   }
 
   // Always maintain a '默认' (Default) record pointing to Overseas/Cloudflare for unlisted resolvers
-  const overseasRec = { ...records[0], originId: 'eo', value: targetMap.eo.value, probeConnectHost: targetMap.eo.probeConnectHost, recordType: targetMap.eo.recordType }; 
+  const overseasRec = { ...records[0], originId: 'eo', value: targetMap.eo.value, probeConnectHost: targetMap.eo.probeConnectHost, recordType: targetMap.eo.recordType };
   if (overseasRec) {
     records.push({
       ...overseasRec,
@@ -284,6 +284,7 @@ async function main() {
     }
   }
 
+  const heldCarriers = new Set();
   if (args.apply) {
     const age = Date.now() - Date.parse(manifest.generatedAt);
     if (!Number.isFinite(age) || age < -60000 || age > 3600000) throw new Error('Refusing stale routing evidence');
@@ -291,7 +292,7 @@ async function main() {
       const decision = manifest.carriers?.[id];
       const candidates = [decision?.recommendedOriginId, decision?.fallbackOriginId, 'eo'];
       const chosen = candidates.find(key => targetMap[key] && decision?.metrics?.[key]?.sampleCount >= 1 && decision.metrics[key].successRate >= 0.95);
-      if (!chosen) throw new Error(`No healthy measured target for ${id}; preserving DNS`);
+      if (!chosen) { heldCarriers.add(id); console.log(`HOLD ${id}: no healthy measured candidate; preserving existing DNS`); continue; }
       decision.recommendedOriginId = chosen;
     }
   }
@@ -301,6 +302,8 @@ async function main() {
     ttl: args.ttl,
     targetMap,
   });
+
+  plan.records = plan.records.filter(rec => !heldCarriers.has(rec.carrierId));
 
   console.log(
     `=== 三网分线路 DNS 调度计划 (${plan.fullHostname}, TTL=${plan.ttl}s, mode=${args.apply ? 'APPLY' : 'DRY-RUN'}) ===`
