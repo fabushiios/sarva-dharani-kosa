@@ -741,73 +741,9 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
 
         {sidebarMode === 'catalog' ? (
           <>
-            {/* Layered Scriptorium Navigation Controls */}
+            {/* Streamlined Unified Navigation Controls (Zero Redundant Layers) */}
             <div className="sidebar-word-controls">
-              {/* Quick 4-Category Collection Strip */}
-              <div className="sidebar-quick-collections" role="group" aria-label="藏经快捷分类">
-                <button
-                  id="sidebar-quick-classics-btn"
-                  type="button"
-                  className={`sidebar-quick-col-btn ${showClassicPicks ? 'active' : ''}`}
-                  aria-expanded={showClassicPicks}
-                  onClick={() => setShowClassicPicks((v) => !v)}
-                  title="一键直达常用经典名咒（心经、大白伞盖、大悲咒、药师咒等）"
-                >
-                  <Sparkles size={12} aria-hidden="true" />
-                  <span>经典名咒</span>
-                </button>
-                <button
-                  type="button"
-                  className={`sidebar-quick-col-btn ${!showClassicPicks && activeDatabaseId === 'db1_fangshan' ? 'active' : ''}`}
-                  onClick={() => switchDatabaseCleanly('db1_fangshan')}
-                >
-                  <span>房山石经</span>
-                </button>
-                <button
-                  type="button"
-                  className={`sidebar-quick-col-btn ${!showClassicPicks && activeDatabaseId === 'gretil_canon' ? 'active' : ''}`}
-                  onClick={() => switchDatabaseCleanly('gretil_canon')}
-                >
-                  <span>梵本原典</span>
-                </button>
-                <button
-                  type="button"
-                  className={`sidebar-quick-col-btn ${!showClassicPicks && activeDatabaseId === 'cbeta_canon' ? 'active' : ''}`}
-                  onClick={() => switchDatabaseCleanly('cbeta_canon')}
-                >
-                  <span>CBETA 藏经</span>
-                </button>
-              </div>
-
-              {/* Curated Classic Mantras Quick-Jump Panel */}
-              {showClassicPicks && curatedClassicPicks.length > 0 && (
-                <div className="sidebar-classics-panel" role="region" aria-label="常用经典名咒快捷直达">
-                  {curatedClassicPicks.map((pick) => {
-                    const isCurrent = pick.entry.id === selectedId;
-                    return (
-                      <button
-                        key={pick.specId}
-                        type="button"
-                        className={`sidebar-classic-pick-btn ${isCurrent ? 'active' : ''}`}
-                        onClick={() => {
-                          const targetDb = resolveEntryDatabaseId(pick.entry);
-                          if (targetDb !== activeDatabaseId) {
-                            onSelectDatabaseId(targetDb);
-                          }
-                          onSelectEntry(pick.entry.id);
-                          setShowClassicPicks(false);
-                          onCloseMobile?.();
-                        }}
-                      >
-                        <span className="sidebar-classic-pick-title">{pick.labelZh}</span>
-                        <span className="sidebar-classic-pick-sub">{pick.subZh}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Step 1: Grouped 32-Database Picker + Bookmark Filter */}
+              {/* Row 1: Grouped 32-Database Picker + Curated Classics Popover Trigger + Bookmark Filter */}
               <div className="sidebar-db-switcher-row">
                 <div
                   className="sidebar-db-picker-wrap"
@@ -848,6 +784,21 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   <ChevronDown size={14} className="sidebar-db-picker-chevron" aria-hidden="true" />
                 </div>
 
+                {curatedClassicPicks.length > 0 && (
+                  <button
+                    id="sidebar-quick-classics-btn"
+                    type="button"
+                    className={`sidebar-mini-icon-btn is-classics-btn ${showClassicPicks ? 'active' : ''}`}
+                    aria-expanded={showClassicPicks}
+                    onClick={() => setShowClassicPicks((v) => !v)}
+                    title="常用经典名咒快捷直达（心经、大白伞盖、大悲咒、药师咒等）"
+                    aria-label="常用经典名咒"
+                  >
+                    <Sparkles size={13} aria-hidden="true" />
+                    <span className="sidebar-classics-btn-label">名咒</span>
+                  </button>
+                )}
+
                 <button
                   id="filter-bookmarks-toggle"
                   type="button"
@@ -860,6 +811,47 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
                   <Bookmark size={14} fill={onlyBookmarked ? 'currentColor' : 'none'} />
                 </button>
               </div>
+
+              {/* Expandable Curated Classic Mantras Quick-Jump Tray */}
+              {showClassicPicks && curatedClassicPicks.length > 0 && (
+                <div className="sidebar-classics-panel" role="region" aria-label="常用经典名咒快捷直达">
+                  <div className="sidebar-classics-panel-head">
+                    <span>常用名咒直达</span>
+                    <button
+                      type="button"
+                      className="sidebar-classics-close-btn"
+                      onClick={() => setShowClassicPicks(false)}
+                      aria-label="收起名咒快捷直达"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                  <div className="sidebar-classics-grid">
+                    {curatedClassicPicks.map((pick) => {
+                      const isCurrent = pick.entry.id === selectedId;
+                      return (
+                        <button
+                          key={pick.specId}
+                          type="button"
+                          className={`sidebar-classic-pick-btn ${isCurrent ? 'active' : ''}`}
+                          onClick={() => {
+                            const targetDb = resolveEntryDatabaseId(pick.entry);
+                            if (targetDb !== activeDatabaseId) {
+                              onSelectDatabaseId(targetDb);
+                            }
+                            onSelectEntry(pick.entry.id);
+                            setShowClassicPicks(false);
+                            onCloseMobile?.();
+                          }}
+                        >
+                          <span className="sidebar-classic-pick-title">{pick.labelZh}</span>
+                          <span className="sidebar-classic-pick-sub">{pick.subZh}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Compact Collection Strip ONLY when browsing CBETA Full Canon */}
               {activeDatabaseId === 'cbeta_canon' && (

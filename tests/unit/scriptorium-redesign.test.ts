@@ -82,7 +82,7 @@ describe('Digital Scriptorium UI Redesign', () => {
     expect(picks.some((p) => p.labelZh.includes('大白伞盖'))).toBe(true);
   });
 
-  it('renders App SSR with 3-mode bar, unified Flow view (no duplicate verse cards), Companion trigger, and sidebar quick collections', () => {
+  it('renders App SSR with 3-mode bar, instant script layer chips, unified Flow view, Companion trigger, and streamlined sidebar without 4-box clutter', () => {
     const html = renderToStaticMarkup(React.createElement(App));
     expect(html).toContain('data-reading-mode="chant"');
     expect(html).toContain('data-view-layout="flow"');
@@ -91,8 +91,12 @@ describe('Digital Scriptorium UI Redesign', () => {
     expect(html).toContain('id="reading-mode-philology"');
     expect(html).toContain('id="reader-layout-flow"');
     expect(html).toContain('id="reader-layout-cards"');
+    expect(html).toContain('逐句对照');
+    expect(html).toContain('id="quick-script-toggle-showSiddham"');
+    expect(html).toContain('id="quick-script-toggle-showIast"');
     expect(html).toContain('id="hero-companion-btn"');
     expect(html).toContain('id="sidebar-quick-classics-btn"');
+    expect(html).not.toContain('sidebar-quick-collections');
     expect(html).toContain('class="google-search-kbd"');
     expect(html).toContain('id="full-dharani-combined-summary"');
     expect(html).toContain('id="btn-switch-to-verse-cards"');
@@ -126,7 +130,7 @@ describe('Digital Scriptorium UI Redesign', () => {
     expect(html).not.toContain('HF 云端');
   });
 
-  it('imports scriptorium.css last in src/main.tsx and contains 3-zone & floating capsule styles', () => {
+  it('imports scriptorium.css last in src/main.tsx and eliminates the 136px left script-label column', () => {
     const mainTsx = fs.readFileSync(path.join(ROOT, 'src/main.tsx'), 'utf8');
     expect(mainTsx).toContain("import './styles/scriptorium.css';");
     const css = fs.readFileSync(path.join(ROOT, 'src/styles/scriptorium.css'), 'utf8');
@@ -134,5 +138,7 @@ describe('Digital Scriptorium UI Redesign', () => {
     expect(css).toContain('.reader-mode-bar');
     expect(css).toContain('.reader-companion-drawer');
     expect(css).toContain('.audio-bar-inner.is-floating-capsule');
+    expect(css).toContain('.reader-unified-window .script-row');
+    expect(css).toContain('flex-direction: column;');
   });
 });

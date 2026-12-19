@@ -1291,18 +1291,19 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
             <button
               id="hero-bookmark-btn"
               type="button"
-              className={`btn-scholarly ${isBookmarked ? 'gold' : ''}`}
+              className={`btn-scholarly is-icon-quiet ${isBookmarked ? 'gold' : ''}`}
               onClick={onToggleBookmark}
               title={isBookmarked ? '取消收藏' : '收藏本篇'}
+              aria-label={isBookmarked ? '取消收藏' : '收藏本篇'}
             >
               <Bookmark size={14} fill={isBookmarked ? 'currentColor' : 'none'} />
-              <span>{isBookmarked ? '已收藏' : '收藏'}</span>
+              <span className="hero-action-optional-label">{isBookmarked ? '已收藏' : '收藏'}</span>
             </button>
 
             <details ref={moreMenuRef} className="reader-more-menu">
-              <summary className="btn-scholarly">
+              <summary className="btn-scholarly is-icon-quiet" title="排版微调、语音导出与版本校勘">
                 <SlidersHorizontal size={14} />
-                <span>显示与工具</span>
+                <span className="hero-action-optional-label">更多</span>
               </summary>
               <div
                 className="reader-more-mobile-backdrop"
@@ -1700,76 +1701,118 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
         </nav>
 
         {activeParallelTab === 'dharani' && hasDharani && canChant && (
-          <div className="reader-mode-bar" role="region" aria-label="阅读心境与版式切换">
-            <div className="reader-mode-segmented" role="tablist" aria-label="三境阅读模式">
-              {READING_MODES.map((m) => (
+          <div className="reader-mode-bar" role="region" aria-label="阅读心境、版式与文字层切换">
+            <div className="reader-mode-bar-main">
+              <div className="reader-mode-segmented" role="tablist" aria-label="三境阅读模式">
+                {READING_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    id={`reading-mode-${m.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={readingMode === m.id}
+                    className={`reader-mode-pill ${readingMode === m.id ? 'active' : ''}`}
+                    onClick={() => handleSelectReadingMode(m.id)}
+                    title={m.taglineZh}
+                  >
+                    <span className="reader-mode-label-full">{m.labelZh}</span>
+                    <span className="reader-mode-label-short">{m.shortLabelZh}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="reader-mode-bar-right">
+                {entry.verses.length > 1 && (
+                  <div className="reader-layout-segmented" role="group" aria-label="连诵流与逐句对照切换">
+                    <button
+                      id="reader-layout-flow"
+                      type="button"
+                      aria-pressed={viewLayout === 'flow'}
+                      className={`reader-layout-pill ${viewLayout === 'flow' ? 'active' : ''}`}
+                      onClick={() => handleSelectViewLayout('flow')}
+                      title="连诵流：古籍经折本式连贯通读"
+                    >
+                      <AlignJustify size={13} aria-hidden="true" />
+                      <span>连诵流</span>
+                    </button>
+                    <button
+                      id="reader-layout-cards"
+                      type="button"
+                      aria-pressed={viewLayout === 'cards'}
+                      className={`reader-layout-pill ${viewLayout === 'cards' ? 'active' : ''}`}
+                      onClick={() => handleSelectViewLayout('cards')}
+                      title="逐句对照：悉昙、拼读、IAST、古汉逐句并列跟诵"
+                    >
+                      <LayoutList size={13} aria-hidden="true" />
+                      <span>逐句对照</span>
+                    </button>
+                  </div>
+                )}
+
                 <button
-                  key={m.id}
-                  id={`reading-mode-${m.id}`}
+                  id="reader-soft-guide-btn"
                   type="button"
-                  role="tab"
-                  aria-selected={readingMode === m.id}
-                  className={`reader-mode-pill ${readingMode === m.id ? 'active' : ''}`}
-                  onClick={() => handleSelectReadingMode(m.id)}
-                  title={m.taglineZh}
+                  aria-pressed={Boolean(effectiveScriptConfig.showRainbowLineGuide)}
+                  className={`reader-bar-chip ${effectiveScriptConfig.showRainbowLineGuide ? 'active' : ''}`}
+                  onClick={handleToggleRainbowLineGuide}
+                  title="开启或关闭柔和防串行行底纹（长咒护眼）"
                 >
-                  <span className="reader-mode-label-full">{m.labelZh}</span>
-                  <span className="reader-mode-label-short">{m.shortLabelZh}</span>
+                  <span className="rainbow-swatch-icon" aria-hidden="true" />
+                  <span>防串行</span>
                 </button>
-              ))}
+
+                {readingMode === 'philology' && isFangshanReconstructed && (
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(effectiveScriptConfig.hideDerivedReference)}
+                    className={`reader-bar-chip ${effectiveScriptConfig.hideDerivedReference ? 'active' : ''}`}
+                    onClick={handleToggleHideDerivedReference}
+                    title="切换为仅显示原碑实刻悉昙与古汉语，隐藏林氏法拟构"
+                  >
+                    <span>{effectiveScriptConfig.hideDerivedReference ? '● 仅看原典实载' : '仅看原典实载'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="reader-mode-bar-right">
-              {entry.verses.length > 1 && (
-                <div className="reader-layout-segmented" role="group" aria-label="连诵流与逐句卡切换">
+            <div className="reader-script-chips-row" role="group" aria-label="快速切换显示文字层">
+              <span className="reader-script-chips-label">文字层</span>
+              {(
+                [
+                  { key: 'showSiddham', label: '悉昙' },
+                  { key: 'showModernPhoneticZh', label: '拼读' },
+                  { key: 'showIast', label: 'IAST' },
+                  { key: 'showClassicalZh', label: '古汉' },
+                  { key: 'showDevanagari', label: '天城' },
+                  { key: 'showMeaningZh', label: '释义' },
+                ] as const
+              ).map((layer) => {
+                const isOn = Boolean(effectiveScriptConfig[layer.key]);
+                return (
                   <button
-                    id="reader-layout-flow"
+                    key={layer.key}
+                    id={`quick-script-toggle-${layer.key}`}
                     type="button"
-                    aria-pressed={viewLayout === 'flow'}
-                    className={`reader-layout-pill ${viewLayout === 'flow' ? 'active' : ''}`}
-                    onClick={() => handleSelectViewLayout('flow')}
-                    title="连诵流：类似古籍经折本，全咒连贯通读"
+                    aria-pressed={isOn}
+                    className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
+                    onClick={() => {
+                      const nextVal = !isOn;
+                      setManualLayerOverrides((prev) => ({
+                        ...prev,
+                        [layer.key]: nextVal,
+                      }));
+                      onScriptConfigChange({
+                        ...scriptConfig,
+                        [layer.key]: nextVal,
+                      });
+                    }}
+                    title={isOn ? `隐藏「${layer.label}」层` : `显示「${layer.label}」层`}
                   >
-                    <AlignJustify size={13} aria-hidden="true" />
-                    <span>连诵流</span>
+                    <span className="reader-script-mini-dot" aria-hidden="true" />
+                    <span>{layer.label}</span>
                   </button>
-                  <button
-                    id="reader-layout-cards"
-                    type="button"
-                    aria-pressed={viewLayout === 'cards'}
-                    className={`reader-layout-pill ${viewLayout === 'cards' ? 'active' : ''}`}
-                    onClick={() => handleSelectViewLayout('cards')}
-                    title="逐句卡：分句精研轻重律、词根与单句分享"
-                  >
-                    <LayoutList size={13} aria-hidden="true" />
-                    <span>逐句卡</span>
-                  </button>
-                </div>
-              )}
-
-              <button
-                id="reader-soft-guide-btn"
-                type="button"
-                aria-pressed={Boolean(effectiveScriptConfig.showRainbowLineGuide)}
-                className={`reader-bar-chip ${effectiveScriptConfig.showRainbowLineGuide ? 'active' : ''}`}
-                onClick={handleToggleRainbowLineGuide}
-                title="开启或关闭柔和防串行行底纹（长咒护眼）"
-              >
-                <span className="rainbow-swatch-icon" aria-hidden="true" />
-                <span>防串行</span>
-              </button>
-
-              {readingMode === 'philology' && isFangshanReconstructed && (
-                <button
-                  type="button"
-                  aria-pressed={Boolean(effectiveScriptConfig.hideDerivedReference)}
-                  className={`reader-bar-chip ${effectiveScriptConfig.hideDerivedReference ? 'active' : ''}`}
-                  onClick={handleToggleHideDerivedReference}
-                  title="切换为仅显示原碑实刻悉昙与古汉语，隐藏林氏法拟构"
-                >
-                  <span>{effectiveScriptConfig.hideDerivedReference ? '● 仅看原典实载' : '仅看原典实载'}</span>
-                </button>
-              )}
+                );
+              })}
             </div>
           </div>
         )}
@@ -2621,7 +2664,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       <span>
                         {readingMode === 'chant'
                           ? `当前为「持诵境 · 连诵流」（共 ${entry.verses.length} 句），点击任意句段即可跟读`
-                          : `共 ${entry.verses.length} 句 · 如需逐句精研轻重律、词根语法或单句分享`}
+                          : `共 ${entry.verses.length} 句 · 如需逐句并列对照、查看轻重律或单句分享`}
                       </span>
                       <button
                         id="btn-switch-to-verse-cards"
@@ -2630,7 +2673,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                         onClick={() => handleSelectViewLayout('cards')}
                       >
                         <LayoutList size={13} />
-                        <span>切换逐句精研卡 →</span>
+                        <span>切换逐句对照 →</span>
                       </button>
                     </div>
                   )}

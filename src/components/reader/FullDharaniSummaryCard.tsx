@@ -912,6 +912,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           )}
           {isFangshanReconstructed && fullViewStoneCount > 0 && onOpenInterlinearTab && (
             <button
+              id="summary-open-interlinear-btn"
               type="button"
               className="btn-scholarly gold"
               onClick={onOpenInterlinearTab}

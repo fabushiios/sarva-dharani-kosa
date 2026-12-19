@@ -1,160 +1,160 @@
 :root,
 [data-theme='light'] {
   /* 宣纸与敦煌写卷浅色主题 (Xuan Paper & Vermilion Seal) */
-  --bg-canvas: #f6f1e7;
-  --bg-surface: #fdfbf7;
-  --bg-elevated: #f1eadc;
-  --bg-subtle: #e8decb;
-  --bg-glass: rgba(253, 251, 247, 0.94);
-  --bg-backdrop: rgba(24, 18, 12, 0.52);
+  --bg-canvas: #f4efe4;
+  --bg-surface: #fdfbf6;
+  --bg-elevated: #efe8da;
+  --bg-subtle: #e5dac6;
+  --bg-glass: rgba(253, 251, 246, 0.92);
+  --bg-backdrop: rgba(22, 17, 12, 0.48);
 
-  --text-primary: #1d1712;
-  --text-secondary: #52453a;
-  --text-muted: #6f5f52;
+  --text-primary: #1c1612;
+  --text-secondary: #53463b;
+  --text-muted: #76675a;
   --text-on-accent: #fffcf7;
 
-  /* 朱砂印泥、泥金、青金石与青瓷点缀 */
-  --accent-vermilion: #9e2a2b;
-  --accent-vermilion-hover: #822021;
-  --accent-vermilion-soft: rgba(158, 42, 43, 0.09);
-  --accent-vermilion-border: rgba(158, 42, 43, 0.28);
+  /* 矿物颜料与朱砂泥金：朱砂、泥金、青金石、青瓷、紫檀 */
+  --accent-vermilion: #9b2929;
+  --accent-vermilion-hover: #7f1f1f;
+  --accent-vermilion-soft: rgba(155, 41, 41, 0.085);
+  --accent-vermilion-border: rgba(155, 41, 41, 0.25);
 
-  --accent-gold: #8a5f14;
-  --accent-gold-soft: rgba(176, 126, 36, 0.13);
-  --accent-gold-border: rgba(176, 126, 36, 0.34);
+  --accent-gold: #8c6218;
+  --accent-gold-soft: rgba(176, 128, 38, 0.11);
+  --accent-gold-border: rgba(176, 128, 38, 0.28);
 
-  --accent-lapis: #1d4e6b;
-  --accent-lapis-soft: rgba(29, 78, 107, 0.09);
-  --accent-lapis-border: rgba(29, 78, 107, 0.26);
+  --accent-lapis: #244e6b;
+  --accent-lapis-soft: rgba(36, 78, 107, 0.085);
+  --accent-lapis-border: rgba(36, 78, 107, 0.24);
 
-  --accent-jade: #236142;
-  --accent-jade-soft: rgba(35, 97, 66, 0.1);
-  --accent-jade-border: rgba(35, 97, 66, 0.26);
+  --accent-jade: #1e5b44;
+  --accent-jade-soft: rgba(30, 91, 68, 0.085);
+  --accent-jade-border: rgba(30, 91, 68, 0.24);
 
-  --accent-violet: #6d28d9;
-  --accent-violet-soft: rgba(109, 40, 217, 0.1);
-  --accent-violet-border: rgba(109, 40, 217, 0.3);
+  --accent-violet: #6834b8;
+  --accent-violet-soft: rgba(104, 52, 184, 0.085);
+  --accent-violet-border: rgba(104, 52, 184, 0.26);
 
   /* 混合溯源双色语义令牌（徽章「原载 / 参考」词色与对应正文内容色严格 1:1 一致） */
-  --prov-orig-ink: #9e2a2b;
-  --prov-orig-bg: rgba(158, 42, 43, 0.11);
-  --prov-orig-border: rgba(158, 42, 43, 0.38);
-  --prov-ref-ink: #1b5c8a;
-  --prov-ref-bg: rgba(27, 92, 138, 0.09);
-  --prov-ref-border: rgba(27, 92, 138, 0.32);
+  --prov-orig-ink: #9b2929;
+  --prov-orig-bg: rgba(155, 41, 41, 0.1);
+  --prov-orig-border: rgba(155, 41, 41, 0.34);
+  --prov-ref-ink: #1e5b88;
+  --prov-ref-bg: rgba(30, 91, 136, 0.08);
+  --prov-ref-border: rgba(30, 91, 136, 0.28);
 
   /* 智能双链功德蓝色令牌（清晰区隔本典原载功德与跨经智能双链功德） */
-  --wikilink-blue: #1a5fb4;
-  --wikilink-blue-deep: #144a8e;
-  --wikilink-blue-soft: rgba(26, 95, 180, 0.075);
-  --wikilink-blue-hover: rgba(26, 95, 180, 0.14);
-  --wikilink-blue-border: rgba(26, 95, 180, 0.3);
+  --wikilink-blue: #1a5ca8;
+  --wikilink-blue-deep: #154784;
+  --wikilink-blue-soft: rgba(26, 92, 168, 0.065);
+  --wikilink-blue-hover: rgba(26, 92, 168, 0.12);
+  --wikilink-blue-border: rgba(26, 92, 168, 0.26);
 
   /* 全咒汇总句号数字分隔符（与分享海报 compactVerseNum 视觉统一） */
-  --summary-verse-num: #cf2929;
-  --summary-verse-num-bg: rgba(207, 41, 41, 0.09);
-  --summary-verse-num-border: rgba(207, 41, 41, 0.28);
+  --summary-verse-num: #c82b2b;
+  --summary-verse-num-bg: rgba(200, 43, 43, 0.085);
+  --summary-verse-num-border: rgba(200, 43, 43, 0.26);
 
   /* 念诵柔和防串行行底色（6 色矿物宣纸淡彩循环，护眼不刺目） */
-  --rainbow-line-0: rgba(176, 74, 78, 0.075);
-  --rainbow-line-1: rgba(186, 122, 46, 0.082);
-  --rainbow-line-2: rgba(164, 142, 48, 0.088);
-  --rainbow-line-3: rgba(54, 128, 86, 0.078);
-  --rainbow-line-4: rgba(46, 108, 152, 0.078);
-  --rainbow-line-5: rgba(114, 78, 152, 0.074);
+  --rainbow-line-0: rgba(176, 74, 78, 0.072);
+  --rainbow-line-1: rgba(186, 122, 46, 0.078);
+  --rainbow-line-2: rgba(164, 142, 48, 0.084);
+  --rainbow-line-3: rgba(54, 128, 86, 0.074);
+  --rainbow-line-4: rgba(46, 108, 152, 0.074);
+  --rainbow-line-5: rgba(114, 78, 152, 0.07);
 
-  --rainbow-edge-0: rgba(176, 74, 78, 0.42);
-  --rainbow-edge-1: rgba(186, 122, 46, 0.44);
-  --rainbow-edge-2: rgba(164, 142, 48, 0.46);
-  --rainbow-edge-3: rgba(54, 128, 86, 0.42);
-  --rainbow-edge-4: rgba(46, 108, 152, 0.42);
-  --rainbow-edge-5: rgba(114, 78, 152, 0.40);
+  --rainbow-edge-0: rgba(176, 74, 78, 0.4);
+  --rainbow-edge-1: rgba(186, 122, 46, 0.42);
+  --rainbow-edge-2: rgba(164, 142, 48, 0.44);
+  --rainbow-edge-3: rgba(54, 128, 86, 0.4);
+  --rainbow-edge-4: rgba(46, 108, 152, 0.4);
+  --rainbow-edge-5: rgba(114, 78, 152, 0.38);
 
-  --border-subtle: #e2d6c1;
-  --border-strong: #c7b394;
-  --focus-ring: 0 0 0 3px rgba(158, 42, 43, 0.22);
+  --border-subtle: rgba(102, 78, 52, 0.14);
+  --border-strong: rgba(102, 78, 52, 0.26);
+  --focus-ring: 0 0 0 3px rgba(155, 41, 41, 0.18);
 
   --shadow-xs: 0 1px 2px rgba(42, 30, 16, 0.04);
-  --shadow-sm: 0 2px 6px rgba(42, 30, 16, 0.06), 0 1px 2px rgba(42, 30, 16, 0.04);
-  --shadow-md: 0 8px 24px rgba(42, 30, 16, 0.09), 0 2px 6px rgba(42, 30, 16, 0.05);
-  --shadow-lg: 0 18px 44px rgba(28, 20, 10, 0.16), 0 4px 12px rgba(28, 20, 10, 0.08);
+  --shadow-sm: 0 2px 10px rgba(42, 30, 16, 0.05), 0 1px 2px rgba(42, 30, 16, 0.03);
+  --shadow-md: 0 10px 28px rgba(42, 30, 16, 0.08), 0 2px 6px rgba(42, 30, 16, 0.04);
+  --shadow-lg: 0 20px 48px rgba(28, 20, 10, 0.14), 0 4px 12px rgba(28, 20, 10, 0.06);
 }
 
 [data-theme='dark'] {
-  /* 紫金写经深色主题 (Indigo-Black Sūtra & Gold Ink) */
-  --bg-canvas: #12100e;
-  --bg-surface: #1b1714;
-  --bg-elevated: #241f1a;
-  --bg-subtle: #2f2821;
-  --bg-glass: rgba(27, 23, 20, 0.94);
-  --bg-backdrop: rgba(6, 5, 4, 0.72);
+  /* 绀纸泥金写经深色主题 (Imperial Tang/Song Indigo-Obsidian Sūtra & Gold Leaf) */
+  --bg-canvas: #0f1117;
+  --bg-surface: #161922;
+  --bg-elevated: #1e222e;
+  --bg-subtle: #282d3c;
+  --bg-glass: rgba(22, 25, 34, 0.92);
+  --bg-backdrop: rgba(4, 6, 11, 0.72);
 
-  --text-primary: #f2eadc;
-  --text-secondary: #c7b8a3;
-  --text-muted: #9d8d7b;
-  --text-on-accent: #18130e;
+  --text-primary: #f2ece0;
+  --text-secondary: #c2b8a8;
+  --text-muted: #8e8679;
+  --text-on-accent: #141210;
 
-  --accent-vermilion: #e05d56;
-  --accent-vermilion-hover: #ea716a;
-  --accent-vermilion-soft: rgba(224, 93, 86, 0.15);
-  --accent-vermilion-border: rgba(224, 93, 86, 0.38);
+  --accent-vermilion: #e1645c;
+  --accent-vermilion-hover: #eb7870;
+  --accent-vermilion-soft: rgba(225, 100, 92, 0.14);
+  --accent-vermilion-border: rgba(225, 100, 92, 0.34);
 
-  --accent-gold: #dfb25b;
-  --accent-gold-soft: rgba(223, 178, 91, 0.14);
-  --accent-gold-border: rgba(223, 178, 91, 0.36);
+  --accent-gold: #e0b662;
+  --accent-gold-soft: rgba(224, 182, 98, 0.13);
+  --accent-gold-border: rgba(224, 182, 98, 0.32);
 
-  --accent-lapis: #6baad6;
-  --accent-lapis-soft: rgba(107, 170, 214, 0.14);
-  --accent-lapis-border: rgba(107, 170, 214, 0.34);
+  --accent-lapis: #7cb6df;
+  --accent-lapis-soft: rgba(124, 182, 223, 0.13);
+  --accent-lapis-border: rgba(124, 182, 223, 0.32);
 
-  --accent-jade: #5ec090;
-  --accent-jade-soft: rgba(94, 192, 144, 0.14);
-  --accent-jade-border: rgba(94, 192, 144, 0.32);
+  --accent-jade: #6bc89b;
+  --accent-jade-soft: rgba(107, 200, 155, 0.13);
+  --accent-jade-border: rgba(107, 200, 155, 0.3);
 
   --accent-violet: #c4b5fd;
-  --accent-violet-soft: rgba(196, 181, 253, 0.16);
-  --accent-violet-border: rgba(196, 181, 253, 0.38);
+  --accent-violet-soft: rgba(196, 181, 253, 0.15);
+  --accent-violet-border: rgba(196, 181, 253, 0.34);
 
-  --prov-orig-ink: #f2665e;
-  --prov-orig-bg: rgba(242, 102, 94, 0.17);
-  --prov-orig-border: rgba(242, 102, 94, 0.45);
-  --prov-ref-ink: #6ab4ec;
-  --prov-ref-bg: rgba(106, 180, 236, 0.15);
-  --prov-ref-border: rgba(106, 180, 236, 0.38);
+  --prov-orig-ink: #f26c63;
+  --prov-orig-bg: rgba(242, 108, 99, 0.16);
+  --prov-orig-border: rgba(242, 108, 99, 0.42);
+  --prov-ref-ink: #72b9ee;
+  --prov-ref-bg: rgba(114, 185, 238, 0.14);
+  --prov-ref-border: rgba(114, 185, 238, 0.36);
 
-  --wikilink-blue: #6cb4ff;
-  --wikilink-blue-deep: #93c9ff;
-  --wikilink-blue-soft: rgba(108, 180, 255, 0.12);
-  --wikilink-blue-hover: rgba(108, 180, 255, 0.2);
-  --wikilink-blue-border: rgba(108, 180, 255, 0.36);
+  --wikilink-blue: #76baff;
+  --wikilink-blue-deep: #9dceff;
+  --wikilink-blue-soft: rgba(118, 186, 255, 0.11);
+  --wikilink-blue-hover: rgba(118, 186, 255, 0.18);
+  --wikilink-blue-border: rgba(118, 186, 255, 0.32);
 
-  --summary-verse-num: #f27068;
-  --summary-verse-num-bg: rgba(242, 112, 104, 0.16);
-  --summary-verse-num-border: rgba(242, 112, 104, 0.36);
+  --summary-verse-num: #f07268;
+  --summary-verse-num-bg: rgba(240, 114, 104, 0.15);
+  --summary-verse-num-border: rgba(240, 114, 104, 0.34);
 
-  /* 深色写经主题：温润宝石淡彩 6 色防串行行底色 */
-  --rainbow-line-0: rgba(218, 96, 112, 0.115);
-  --rainbow-line-1: rgba(224, 146, 72, 0.115);
-  --rainbow-line-2: rgba(212, 186, 74, 0.11);
-  --rainbow-line-3: rgba(78, 178, 126, 0.11);
-  --rainbow-line-4: rgba(84, 156, 218, 0.115);
-  --rainbow-line-5: rgba(154, 116, 214, 0.11);
+  /* 深色绀纸主题：温润宝石淡彩 6 色防串行行底色 */
+  --rainbow-line-0: rgba(218, 96, 112, 0.11);
+  --rainbow-line-1: rgba(224, 146, 72, 0.11);
+  --rainbow-line-2: rgba(212, 186, 74, 0.105);
+  --rainbow-line-3: rgba(78, 178, 126, 0.105);
+  --rainbow-line-4: rgba(84, 156, 218, 0.11);
+  --rainbow-line-5: rgba(154, 116, 214, 0.105);
 
-  --rainbow-edge-0: rgba(224, 108, 124, 0.56);
-  --rainbow-edge-1: rgba(228, 156, 82, 0.56);
-  --rainbow-edge-2: rgba(216, 192, 86, 0.56);
-  --rainbow-edge-3: rgba(88, 188, 136, 0.54);
-  --rainbow-edge-4: rgba(94, 166, 226, 0.56);
-  --rainbow-edge-5: rgba(164, 126, 222, 0.54);
+  --rainbow-edge-0: rgba(224, 108, 124, 0.54);
+  --rainbow-edge-1: rgba(228, 156, 82, 0.54);
+  --rainbow-edge-2: rgba(216, 192, 86, 0.54);
+  --rainbow-edge-3: rgba(88, 188, 136, 0.52);
+  --rainbow-edge-4: rgba(94, 166, 226, 0.54);
+  --rainbow-edge-5: rgba(164, 126, 222, 0.52);
 
-  --border-subtle: #332b23;
-  --border-strong: #4b3f33;
-  --focus-ring: 0 0 0 3px rgba(223, 178, 91, 0.28);
+  --border-subtle: rgba(235, 220, 194, 0.11);
+  --border-strong: rgba(235, 220, 194, 0.22);
+  --focus-ring: 0 0 0 3px rgba(224, 182, 98, 0.26);
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.38);
-  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.48);
-  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.68);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 58px rgba(0, 0, 0, 0.68);
 }
 
 :root {
@@ -167,13 +167,13 @@
   --font-ipa: var(--font-iast);
   --font-mono: 'JetBrains Mono', 'Fira Code', 'Noto Sans SC', 'PingFang SC', 'Sarva Rare Han', 'Noto Sans Siddham', monospace;
 
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 13px;
+  --radius-lg: 18px;
 
   --container-max: 1600px;
-  --sidebar-width: 296px;
-  --reader-measure: 860px;
+  --sidebar-width: 288px;
+  --reader-measure: 840px;
   --companion-width: 356px;
 }

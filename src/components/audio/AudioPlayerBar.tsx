@@ -398,7 +398,7 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
               id="audio-bar-loop-btn"
               type="button"
               aria-pressed={playbackState.loopVerse}
-              className={`audio-icon-btn audio-capsule-pill-btn ${playbackState.loopVerse ? 'active' : ''}`}
+              className={`audio-icon-btn audio-capsule-pill-btn audio-loop-capsule-btn ${playbackState.loopVerse ? 'active' : ''}`}
               onClick={onToggleLoop}
               title={playbackState.loopVerse ? '关闭单句循环' : '开启单句循环持诵'}
             >
@@ -431,6 +431,17 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
           </div>
 
           <div className="audio-mobile-toggles-row">
+            <button
+              type="button"
+              aria-pressed={playbackState.loopVerse}
+              className={`audio-icon-btn audio-mobile-loop-drawer-btn ${playbackState.loopVerse ? 'active' : ''}`}
+              onClick={onToggleLoop}
+              title={playbackState.loopVerse ? '关闭单句循环' : '开启单句循环持诵'}
+            >
+              <Repeat size={13} />
+              <span>{playbackState.loopVerse ? '单句循环:开' : '单句循环'}</span>
+            </button>
+
             <button
               id="audio-bar-autoscroll-btn"
               type="button"
