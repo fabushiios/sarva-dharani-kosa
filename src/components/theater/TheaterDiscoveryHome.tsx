@@ -15,6 +15,7 @@ import {
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
+import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { resolveTheaterVerseDisplay } from '../../core/theater/theaterFeed';
 
 export type DiscoveryCategoryId =
@@ -22,8 +23,10 @@ export type DiscoveryCategoryId =
   | 'classics'
   | 'db1_fangshan'
   | 'gretil_canon'
-  | 'cbeta_taisho'
+  | 'db2_taisho_ext'
   | 'db15_shingon_visiblemantra'
+  | 'db13_jp_mikkyo_siddham'
+  | 'db16_sanskrit_tantra_ext'
   | 'db7_cudl_hidas'
   | 'db11_idp_dunhuang'
   | 'db3_dsbc_gretil'
@@ -44,8 +47,10 @@ export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
   { id: 'classics', labelZh: '经典名咒' },
   { id: 'db1_fangshan', labelZh: '房山石经' },
   { id: 'gretil_canon', labelZh: '梵文原典' },
-  { id: 'cbeta_taisho', labelZh: '大正藏密教' },
+  { id: 'db2_taisho_ext', labelZh: '大正藏古译' },
   { id: 'db15_shingon_visiblemantra', labelZh: '真言宗悉昙' },
+  { id: 'db13_jp_mikkyo_siddham', labelZh: '日本密教悉昙' },
+  { id: 'db16_sanskrit_tantra_ext', labelZh: '梵文密续全集' },
   { id: 'db7_cudl_hidas', labelZh: '剑桥贝叶经' },
   { id: 'db11_idp_dunhuang', labelZh: '敦煌遗书' },
   { id: 'db3_dsbc_gretil', labelZh: '尼泊尔写本' },
@@ -58,10 +63,14 @@ export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
 ] as const;
 
 const MERIT_KEYWORD_MATCHERS: Record<string, RegExp> = {
-  merit_protect: /护|伞盖|楞严|孔雀|降魔|息灾|除障|金刚|不动|摩利支|护国|救护/,
-  merit_purify: /灭罪|尊胜|大悲|忏|净业|宝箧|随求|百字|消业|拔济|灭恶趣/,
-  merit_wisdom: /心经|般若|文殊|虚空藏|智慧|辨才|妙音|大智|总持/,
-  merit_pureland: /往生|阿弥陀|无量寿|药师|观音|观自在|极乐|净土|莲华|六字/,
+  merit_protect:
+    /护|護|伞盖|傘蓋|楞严|楞嚴|孔雀|降魔|息灾|息災|除障|金刚|金剛|不动|不動|摩利支|护国|護國|救护|救護|tārā|rakṣā|vajra|sitātapatr/i,
+  merit_purify:
+    /灭罪|滅罪|尊胜|尊勝|大悲|忏|懺|净业|淨業|宝箧|寶篋|随求|隨求|百字|消业|消業|拔济|拔濟|灭恶趣|滅惡趣|uṣṇīṣa|vijaya|pratisarā|avalokiteśvara/i,
+  merit_wisdom:
+    /心经|心經|般若|文殊|虚空藏|虛空藏|智慧|辨才|妙音|大智|总持|總持|prajñā|mañjuśrī|sarasvatī|dhāraṇī/i,
+  merit_pureland:
+    /往生|阿弥陀|阿彌陀|无量寿|無量壽|药师|藥師|观音|觀音|观自在|觀自在|极乐|極樂|净土|淨土|莲华|蓮華|六字|amitābha|amitāyus|bhaiṣajya|sukhāvatī|padma/i,
 };
 
 function hashCardPalette(id: string): number {
@@ -73,8 +82,12 @@ function hashCardPalette(id: string): number {
   return Math.abs(h) % 6;
 }
 
+function buildEntrySearchableText(entry: DharaniEntry): string {
+  return `${entry.titleZh} ${entry.titleSanskritIast || ''} ${entry.meritsAndSummaryZh || ''} ${entry.deityZh || ''} ${entry.sutraSourceZh || ''} ${entry.provenance?.rawSnippet || ''}`;
+}
+
 function deriveCardHashtags(entry: DharaniEntry): string[] {
-  const text = `${entry.titleZh} ${entry.meritsAndSummaryZh || ''} ${entry.deityZh || ''} ${entry.sutraSourceZh || ''}`;
+  const text = buildEntrySearchableText(entry);
   const tags: string[] = [];
   if (MERIT_KEYWORD_MATCHERS.merit_protect.test(text)) tags.push('息灾护身');
   if (MERIT_KEYWORD_MATCHERS.merit_purify.test(text)) tags.push('消业灭罪');
@@ -87,30 +100,60 @@ function deriveCardHashtags(entry: DharaniEntry): string[] {
   return tags.slice(0, 2);
 }
 
+function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<string>): DharaniEntry[] {
+  return [...list].sort((a, b) => {
+    const aClassic = classicIds.has(a.id) ? 1 : 0;
+    const bClassic = classicIds.has(b.id) ? 1 : 0;
+    if (aClassic !== bClassic) return bClassic - aClassic;
+
+    const aHydrated = a.verses.length > 0 ? 1 : 0;
+    const bHydrated = b.verses.length > 0 ? 1 : 0;
+    if (aHydrated !== bHydrated) return bHydrated - aHydrated;
+
+    const aStub = getCatalogStubHint(a);
+    const bStub = getCatalogStubHint(b);
+    const aChant = aHydrated || (aStub?.hasSanskrit && (aStub.verseCount ?? 0) > 0) ? 1 : 0;
+    const bChant = bHydrated || (bStub?.hasSanskrit && (bStub.verseCount ?? 0) > 0) ? 1 : 0;
+    if (aChant !== bChant) return bChant - aChant;
+
+    const aVerses = a.verses.length > 0 ? a.verses.length : (aStub?.verseCount ?? 0);
+    const bVerses = b.verses.length > 0 ? b.verses.length : (bStub?.verseCount ?? 0);
+    return bVerses - aVerses;
+  });
+}
+
 export function filterDiscoveryEntries(params: {
   entries: DharaniEntry[];
+  allEntries?: DharaniEntry[];
   category: DiscoveryCategoryId;
   classicIds: ReadonlySet<string>;
 }): DharaniEntry[] {
-  const { entries, category, classicIds } = params;
+  const { entries, allEntries, category, classicIds } = params;
   if (category === 'all') return entries;
+
+  const fullPool = allEntries && allEntries.length > 0 ? allEntries : entries;
+
   if (category === 'classics') {
-    const matched = entries.filter((e) => classicIds.has(e.id));
-    return matched.length > 0 ? matched : entries.slice(0, 24);
+    const matched = fullPool.filter((e) => classicIds.has(e.id));
+    if (matched.length > 0) return rankDiscoveryEntries(matched, classicIds);
+    return entries.slice(0, 36);
   }
+
   if (category.startsWith('merit_')) {
     const re = MERIT_KEYWORD_MATCHERS[category];
     if (!re) return entries;
-    return entries.filter((e) =>
-      re.test(`${e.titleZh} ${e.meritsAndSummaryZh || ''} ${e.deityZh || ''} ${e.sutraSourceZh || ''}`)
-    );
+    const matched = fullPool.filter((e) => re.test(buildEntrySearchableText(e)));
+    return rankDiscoveryEntries(matched, classicIds);
   }
+
   const dbId = category as DatabaseGroupId;
-  return entries.filter((e) => resolveEntryDatabaseId(e) === dbId);
+  const matched = fullPool.filter((e) => resolveEntryDatabaseId(e) === dbId);
+  return rankDiscoveryEntries(matched, classicIds);
 }
 
 export interface TheaterDiscoveryHomeProps {
   basePlaylist: DharaniEntry[];
+  allEntries: DharaniEntry[];
   classicIds: ReadonlySet<string>;
   category: DiscoveryCategoryId;
   onCategoryChange: (cat: DiscoveryCategoryId) => void;
@@ -123,6 +166,19 @@ export interface TheaterDiscoveryHomeProps {
 }
 
 const PAGE_SIZE = 24;
+
+function buildStubSiddhamPreview(entry: DharaniEntry): string {
+  const candidate = (entry.bijaIast || entry.titleSanskritIast || '').trim();
+  if (!candidate || !/[a-zA-Zāīūṛṝḷṃḥṅñṭḍṇśṣ]/.test(candidate)) return '';
+  // Skip non-Sanskrit catalog shelfmark codes like "F28n1071" or "T19n0945"
+  if (/^[A-Z]\d+n\d+/i.test(candidate)) return '';
+  const cleaned = candidate.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const shortIast = cleaned.split(/\s+/).slice(0, 4).join(' ');
+  const sid = iastToSiddham(shortIast).trim();
+  if (!sid) return '';
+  const chars = Array.from(sid);
+  return chars.length > 24 ? `${chars.slice(0, 24).join('')}…` : sid;
+}
 
 const DiscoveryMantraCard: React.FC<{
   entry: DharaniEntry;
@@ -147,23 +203,25 @@ const DiscoveryMantraCard: React.FC<{
     entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
 
   const siddhamPreview = useMemo(() => {
-    const raw = firstVerseDisplay?.siddham || '';
+    const raw = firstVerseDisplay?.siddham || buildStubSiddhamPreview(entry);
     if (!raw) return '';
     const chars = Array.from(raw);
     return chars.length > 26 ? `${chars.slice(0, 26).join('')}…` : raw;
-  }, [firstVerseDisplay]);
+  }, [firstVerseDisplay, entry]);
 
   const subPreview = useMemo(() => {
     const raw =
       firstVerseDisplay?.modernPhoneticZh ||
       firstVerseDisplay?.iast ||
       firstVerseDisplay?.classicalZh ||
+      entry.provenance?.rawSnippet ||
       entry.titleSanskritIast ||
+      entry.sutraSourceZh ||
       '';
     const clean = raw.replace(/\([^)]*\)/g, '').trim();
     const chars = Array.from(clean);
-    return chars.length > 30 ? `${chars.slice(0, 30).join('')}…` : clean;
-  }, [firstVerseDisplay, entry.titleSanskritIast]);
+    return chars.length > 32 ? `${chars.slice(0, 32).join('')}…` : clean;
+  }, [firstVerseDisplay, entry.provenance?.rawSnippet, entry.titleSanskritIast, entry.sutraSourceZh]);
 
   return (
     <article
@@ -264,6 +322,7 @@ const DiscoveryMantraCard: React.FC<{
 export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.memo(
   ({
     basePlaylist,
+    allEntries,
     classicIds,
     category,
     onCategoryChange,
@@ -279,13 +338,19 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
     const filteredEntries = useMemo(
-      () => filterDiscoveryEntries({ entries: basePlaylist, category, classicIds }),
-      [basePlaylist, category, classicIds]
+      () =>
+        filterDiscoveryEntries({
+          entries: basePlaylist,
+          allEntries,
+          category,
+          classicIds,
+        }),
+      [basePlaylist, allEntries, category, classicIds]
     );
 
     useEffect(() => {
       setVisibleCount(PAGE_SIZE);
-    }, [category, basePlaylist.length]);
+    }, [category, basePlaylist.length, allEntries.length]);
 
     // Smooth auto-load more on scroll near bottom
     useEffect(() => {

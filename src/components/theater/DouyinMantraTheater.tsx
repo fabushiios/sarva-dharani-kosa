@@ -346,7 +346,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
   const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>('all');
-  const [fullscreenFeedOverride, setFullscreenFeedOverride] = useState<DharaniEntry[] | null>(null);
+  const [fullscreenFeedIds, setFullscreenFeedIds] = useState<string[] | null>(null);
   const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
   const [focusVerseIdx, setFocusVerseIdx] = useState<number>(0);
@@ -433,16 +433,36 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return [activeEntry, ...base];
   }, [channel, allEntries, activeDatabaseId, bookmarkedIds, anchorEntry, activeEntry]);
 
-  // Inside fullscreen modal, honor the clicked category's feed order if present
+  const entryByIdMap = useMemo(() => {
+    const m = new Map<string, DharaniEntry>();
+    for (let i = 0; i < allEntries.length; i++) {
+      m.set(allEntries[i].id, allEntries[i]);
+    }
+    m.set(activeEntry.id, activeEntry);
+    return m;
+  }, [allEntries, activeEntry]);
+
+  // Inside fullscreen modal, honor the clicked category's feed order using live hydrated entries
   const playlist = useMemo(() => {
-    if (viewMode === 'fullscreen' && fullscreenFeedOverride && fullscreenFeedOverride.length > 0) {
-      if (fullscreenFeedOverride.some((e) => e.id === activeEntry.id)) {
-        return fullscreenFeedOverride;
+    if (viewMode === 'fullscreen' && fullscreenFeedIds && fullscreenFeedIds.length > 0) {
+      const resolved: DharaniEntry[] = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < fullscreenFeedIds.length; i++) {
+        const id = fullscreenFeedIds[i];
+        if (seen.has(id)) continue;
+        const found = entryByIdMap.get(id);
+        if (found) {
+          seen.add(id);
+          resolved.push(found);
+        }
       }
-      return [activeEntry, ...fullscreenFeedOverride];
+      if (resolved.length > 0) {
+        if (seen.has(activeEntry.id)) return resolved;
+        return [activeEntry, ...resolved];
+      }
     }
     return channelPlaylist;
-  }, [viewMode, fullscreenFeedOverride, channelPlaylist, activeEntry]);
+  }, [viewMode, fullscreenFeedIds, entryByIdMap, channelPlaylist, activeEntry]);
 
   const currentFeedIdx = useMemo(() => {
     const found = playlist.findIndex((e) => e.id === activeEntry.id);
@@ -677,7 +697,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const handleOpenCardFullscreen = useCallback(
     (entry: DharaniEntry, categoryFeed: DharaniEntry[]) => {
-      setFullscreenFeedOverride(categoryFeed.length > 0 ? categoryFeed : null);
+      setFullscreenFeedIds(categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null);
       setDrawerTab(null);
       setAcousticOpen(false);
       setCleanScreen(false);
@@ -695,6 +715,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         }, 50);
       } else {
         pendingAutoplayEntryIdRef.current = entry.id;
+        void ensureEntryHydrated(entry.id);
+      }
+      const clickedIdx = categoryFeed.findIndex((e) => e.id === entry.id);
+      const upcoming = clickedIdx >= 0 ? categoryFeed[clickedIdx + 1] : null;
+      if (upcoming && upcoming.verses.length === 0) {
+        void ensureEntryHydrated(upcoming.id);
       }
     },
     [onStopPlayback, onSelectEntry]
@@ -1070,9 +1096,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const handlePickChannel = (nextCh: TheaterFeedChannel, enterFullscreen = false) => {
     setChannel(nextCh);
-    setFullscreenFeedOverride(null);
+    setFullscreenFeedIds(null);
     setFeedAnchorId(currentEntry.id);
-    if (nextCh === 'recommend') setDiscoveryCategory('all');
+    if (nextCh === 'classics') {
+      setDiscoveryCategory('classics');
+    } else {
+      setDiscoveryCategory('all');
+    }
     if (enterFullscreen) {
       setViewMode('fullscreen');
     } else {
@@ -1457,9 +1487,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             {/* 3-Column Douyin Jingxuan Discovery Card Grid */}
             <TheaterDiscoveryHome
               basePlaylist={channelPlaylist}
+              allEntries={allEntries}
               classicIds={classicIdSet}
               category={discoveryCategory}
-              onCategoryChange={setDiscoveryCategory}
+              onCategoryChange={(cat) => {
+                setDiscoveryCategory(cat);
+                if (cat === 'classics') {
+                  setChannel('classics');
+                } else if (channel !== 'recommend') {
+                  setChannel('recommend');
+                }
+              }}
               bookmarkedIds={bookmarkedIds}
               onToggleBookmark={onToggleBookmark}
               onOpenCardFullscreen={handleOpenCardFullscreen}

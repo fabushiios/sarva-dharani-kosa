@@ -128,7 +128,7 @@ export function buildTheaterFeedPlaylist(params: {
   }
 
   // Default: 'recommend' — Curated classics first (with flagship pinned at index 0 if selected),
-  // followed by rich chantable entries from active DB and across all databases.
+  // followed by diverse round-robin interleaved chantable entries across ALL loaded databases.
   if (pinnedEntry && isPlayable(pinnedEntry)) {
     pushUnique(pinnedEntry);
   }
@@ -136,18 +136,62 @@ export function buildTheaterFeedPlaylist(params: {
   for (const p of picks) {
     if (isPlayable(p.entry)) pushUnique(p.entry);
   }
+
+  // Group remaining playable entries by database so the Jingxuan Home feed showcases
+  // Fangshan, GRETIL, Taisho, Shingon, Dunhuang, Nepal, 84000, etc. side-by-side.
+  const buckets = new Map<DatabaseGroupId, DharaniEntry[]>();
+  const preferredOrder: DatabaseGroupId[] = [
+    ...(activeDatabaseId !== 'all' ? [activeDatabaseId] : []),
+    'gretil_canon',
+    'db1_fangshan',
+    'db2_taisho_ext',
+    'db15_shingon_visiblemantra',
+    'db13_jp_mikkyo_siddham',
+    'db3_dsbc_gretil',
+    'db4_84000',
+    'db16_sanskrit_tantra_ext',
+    'db7_cudl_hidas',
+    'db11_idp_dunhuang',
+    'db12_muktabodha_ochs',
+  ];
   for (const e of allEntries) {
-    if (out.length >= 300) break;
-    if (!isPlayable(e)) continue;
-    if (resolveEntryDatabaseId(e) === activeDatabaseId && estimatedVerseCount(e) >= 2) {
-      pushUnique(e);
+    if (seen.has(e.id) || !isPlayable(e)) continue;
+    const db = resolveEntryDatabaseId(e);
+    let list = buckets.get(db);
+    if (!list) {
+      list = [];
+      buckets.set(db, list);
+    }
+    if (list.length < 60) {
+      list.push(e);
     }
   }
-  for (const e of allEntries) {
-    if (out.length >= 500) break;
-    if (!isPlayable(e)) continue;
-    if (estimatedVerseCount(e) >= 2) {
-      pushUnique(e);
+  // Prefer already-hydrated multi-verse entries at the front of each bucket
+  for (const list of buckets.values()) {
+    list.sort((a, b) => {
+      const aHydrated = a.verses.length > 0 ? 1 : 0;
+      const bHydrated = b.verses.length > 0 ? 1 : 0;
+      if (aHydrated !== bHydrated) return bHydrated - aHydrated;
+      return estimatedVerseCount(b) - estimatedVerseCount(a);
+    });
+  }
+  const orderedDbs: DatabaseGroupId[] = [
+    ...preferredOrder.filter((id, i) => preferredOrder.indexOf(id) === i && buckets.has(id)),
+    ...Array.from(buckets.keys()).filter((id) => !preferredOrder.includes(id)),
+  ];
+  const cursors = new Map<DatabaseGroupId, number>();
+  let progressed = true;
+  while (out.length < 500 && progressed) {
+    progressed = false;
+    for (const db of orderedDbs) {
+      if (out.length >= 500) break;
+      const list = buckets.get(db);
+      const idx = cursors.get(db) ?? 0;
+      if (list && idx < list.length) {
+        pushUnique(list[idx]);
+        cursors.set(db, idx + 1);
+        progressed = true;
+      }
     }
   }
   if (out.length === 0 && pinnedEntry) {

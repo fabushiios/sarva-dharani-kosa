@@ -297,6 +297,7 @@ describe('Douyin Immersive Mantra Theater', () => {
     const classicIds = new Set([active.id]);
     const allFiltered = filterDiscoveryEntries({
       entries: FIRST_SCREEN_CORPUS,
+      allEntries: FIRST_SCREEN_CORPUS,
       category: 'all',
       classicIds,
     });
@@ -304,17 +305,24 @@ describe('Douyin Immersive Mantra Theater', () => {
 
     const classicFiltered = filterDiscoveryEntries({
       entries: FIRST_SCREEN_CORPUS,
+      allEntries: FIRST_SCREEN_CORPUS,
       category: 'classics',
       classicIds,
     });
     expect(classicFiltered.map((e) => e.id)).toEqual([active.id]);
 
-    const fangshanFiltered = filterDiscoveryEntries({
-      entries: FIRST_SCREEN_CORPUS,
-      category: 'db1_fangshan',
-      classicIds,
-    });
-    expect(fangshanFiltered.length).toBeGreaterThanOrEqual(1);
+    // Hard regression invariant: EVERY single Discovery category (including DB2 Taishō,
+    // Shingon, Dunhuang, Nepal, 84000, CUDL, Muktabodha & all 4 merit categories) MUST
+    // resolve non-empty results against allEntries even when basePlaylist is truncated!
+    for (const cat of DISCOVERY_CATEGORIES) {
+      const matched = filterDiscoveryEntries({
+        entries: [FIRST_SCREEN_CORPUS[0]],
+        allEntries: FIRST_SCREEN_CORPUS,
+        category: cat.id,
+        classicIds,
+      });
+      expect(matched.length, `Category "${cat.id}" (${cat.labelZh}) must not be empty`).toBeGreaterThanOrEqual(1);
+    }
 
     const homeHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
