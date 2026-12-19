@@ -1,0 +1,40 @@
+name: Three-carrier edge observations
+on:
+  schedule:
+    - cron: '45 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: edge-observations
+  cancel-in-progress: false
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check public entry correctness
+        run: |
+          mkdir -p outputs
+          node scripts/check-edge-entries.mjs > outputs/entry-correctness.json
+      - name: Measure mainland carriers and overseas
+        env:
+          GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
+        run: |
+          node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com,cf=https://www.sarvakosa.com --paths / --write-manifest outputs/observations-only.json --csv outputs/carrier-probes.csv --markdown outputs/carrier-probes.md --json outputs/carrier-probes.json
+      - name: Publish observations
+        if: always()
+        run: |
+          echo '## Observations only: no DNS changes' >> "$GITHUB_STEP_SUMMARY"
+          echo 'EdgeOne and Cloudflare Pages entries share the same Pages origin. This does not provide origin redundancy. The www entry is not a verified root-domain DNS fallback.' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f outputs/carrier-probes.md ]; then cat outputs/carrier-probes.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-observations-${{ github.run_id }}
+          path: outputs/
+          retention-days: 30

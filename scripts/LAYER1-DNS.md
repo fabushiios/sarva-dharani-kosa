@@ -4,7 +4,7 @@ DNSPod international zone: sarvakosa.com (7015787). Secrets: TENCENTCLOUD_SECRET
 
 The workflow runs every six hours and supports manual dry runs. It measures China Telecom, Unicom, Mobile and overseas probes using Globalping. It preserves each carrier record when that carrier has no healthy measured candidate, and refuses all writes when evidence is over one hour old. TLS trust, validity and root hostname are checked before any writes. The free plan uses 600-second TTL. DNS cache propagation and the six-hour schedule mean this is periodic recovery, not instant failover.
 
-Current deployment has one independent edge provider: EdgeOne. The former Cloudflare root entry is not an independent fallback after the NS migration. All three carrier records initially point to sarvakosa.com.eo.dnse4.com; this provides per-carrier records but not three dedicated physical routes. Default stays on EdgeOne.
+Current deployment has one independent edge provider: EdgeOne. The former Cloudflare root entry is not an independent fallback after the NS migration. No carrier-specific records have been created on the international account; its default points to sarvakosa.com.eo.dnse4.com. Default stays on EdgeOne.
 
 To add premium nodes, set repository variables EXTRA_EDGE_ORIGINS to ct=https://ct.example.com,cu=https://cu.example.com,cm=https://cm.example.com and set corresponding CT_PREMIUM_TARGET, CU_PREMIUM_TARGET, CM_PREMIUM_TARGET. Probe origin IDs must match the target IDs. Each target must serve a trusted certificate for sarvakosa.com and the correct site with SNI/Host sarvakosa.com. Run manual dry-run and inspect artifacts before applying. Missing or unhealthy targets cannot take over DNS.
 
@@ -15,3 +15,11 @@ Rollback: disable this workflow, restore DNSPod carrier/default record values or
 ## Activation blocker verified 2026-12-19
 
 The current international DNSPod Free account returns 265 lines from DescribeRecordLineList with DomainGrade DP_Free. Default and China are present, but China Telecom, China Unicom and China Mobile are absent. CreateRecord with carrier names returns InvalidParameter.RecordLineInvalid. The console dropdown alone is not evidence of entitlement. The workflow is disabled until a DNSPod account/plan actually advertises carrier lines; do not enable on the current plan. Controller preflights all requested lines before any mutation. Default EdgeOne DNS remains active.
+
+## Implementation phase: baseline and independent entry assessment
+
+Three-carrier edge observations is a separate read-only workflow running every six hours. It verifies public homepage content and trusted HTTPS, measures cn.sarvakosa.com (EdgeOne) against www.sarvakosa.com (Cloudflare Pages), publishes summaries, and retains reports for 30 days. It has no DNS credentials or DNS write step. The root DNS scheduler remains disabled until a supported domestic zone is verified.
+
+The www Pages entry currently serves the correct site over HTTPS without EdgeOne, but is only an alternate URL and shares the Pages origin. It is not a root-hostname DNS failover target. A second root-capable provider or server needs separate SNI/Host/certificate/content verification before adding it to DNS scheduling. Do not redirect DNS merely because an alternate subdomain responds.
+
+The domestic DNSPod console requires a separate China-site login. Before any NS migration: fetch supported carrier line IDs, copy and compare all records including MX/TXT/_dnsauth, verify domestic authority answers directly, create least-privilege credentials for that zone, and verify the root application on every selectable target. Keep existing authority serving during propagation.
