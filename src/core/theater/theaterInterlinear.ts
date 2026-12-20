@@ -16,7 +16,7 @@ import {
   enrichSyllablesWithPhonetics,
   formatModernPhoneticWithIastOption,
   generateVerseChinesePhonetics,
-} from '../sanskrit/phoneticMapper';
+} from '../sanskrit/phoneticMapperCore';
 import {
   alignClassicalTranslitToSyllables,
   alignSiddhamAksharasToSyllables,
@@ -29,7 +29,7 @@ import {
   iastToDevanagari,
   iastToSiddham,
 } from '../sanskrit/transliterator';
-import { resolveVerseFieldOrigin } from '../provenance/fieldProvenance';
+import { resolveVerseFieldOrigin } from '../provenance/fieldProvenanceCore';
 import type { TheaterVerseDisplay } from './theaterFeed';
 
 export interface TheaterStageLayerFlags {

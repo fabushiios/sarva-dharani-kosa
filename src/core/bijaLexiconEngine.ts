@@ -14,7 +14,7 @@ import { analyzeSanskritLine } from './prosody';
 import { devanagariToSlp1, siddhamUnicodeToSlp1, slp1ToIast } from './transliterator';
 import { iastToIpa } from './sanskrit/transliterator';
 import { analyzeSanskritProsody } from './sanskrit/prosody';
-import { generateVerseChinesePhonetics, stripPhoneticSubscriptMarkers } from './sanskrit/phoneticMapper';
+import { generateVerseChinesePhonetics, stripPhoneticSubscriptMarkers } from './sanskrit/phoneticMapperCore';
 
 export interface EnrichedBijaLexiconEntry extends BijaLexiconEntry {
   modernChinese?: string;

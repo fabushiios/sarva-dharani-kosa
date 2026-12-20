@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react';
 import { CANONICAL_ORIGIN } from '../../data/seo/seoContracts';
 import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
-import { canChantDharaniEntry } from '../provenance/fieldProvenance';
+import { canChantDharaniEntry } from '../provenance/fieldProvenanceCore';
 
 export const SITE_BRAND_ZH = '梵音宝典 · Sarva-Dhāraṇī-Kośa';
 export const DEFAULT_SEO_TITLE =

@@ -5,8 +5,8 @@ import {
 } from '../databases/databaseCatalog';
 import {
   canChantDharaniEntry,
-  resolveEffectiveVerseFields,
-} from '../provenance/fieldProvenance';
+  resolveLightVerseDisplayFields,
+} from '../provenance/fieldProvenanceCore';
 import { resolveCuratedClassicPicks } from '../reader/readingPresentation';
 import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
 
@@ -37,7 +37,7 @@ export function resolveTheaterVerseDisplay(
   verse: DharaniVerse,
   showBracketIast = false
 ): TheaterVerseDisplay {
-  const eff = resolveEffectiveVerseFields(verse, showBracketIast);
+  const eff = resolveLightVerseDisplayFields(verse, showBracketIast);
   return {
     siddham: eff.siddhamText.trim(),
     devanagari: eff.devanagariText.trim(),

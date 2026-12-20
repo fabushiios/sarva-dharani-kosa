@@ -79,44 +79,96 @@ function hashCardPalette(id: string): number {
   return Math.abs(h) % 6;
 }
 
-function buildEntrySearchableText(entry: DharaniEntry): string {
-  return `${entry.titleZh} ${entry.titleSanskritIast || ''} ${entry.meritsAndSummaryZh || ''} ${entry.deityZh || ''} ${entry.sutraSourceZh || ''} ${entry.provenance?.rawSnippet || ''}`;
+function matchesRegexAcrossEntryFields(re: RegExp, entry: DharaniEntry): boolean {
+  return (
+    re.test(entry.titleZh) ||
+    (Boolean(entry.meritsAndSummaryZh) && re.test(entry.meritsAndSummaryZh)) ||
+    (Boolean(entry.deityZh) && re.test(entry.deityZh)) ||
+    (Boolean(entry.sutraSourceZh) && re.test(entry.sutraSourceZh)) ||
+    (Boolean(entry.titleSanskritIast) && re.test(entry.titleSanskritIast)) ||
+    (Boolean(entry.provenance?.rawSnippet) && re.test(entry.provenance!.rawSnippet!))
+  );
 }
 
+const CARD_HASHTAGS_CACHE = new WeakMap<DharaniEntry, string[]>();
+
 function deriveCardHashtags(entry: DharaniEntry): string[] {
-  const text = buildEntrySearchableText(entry);
+  const cached = CARD_HASHTAGS_CACHE.get(entry);
+  if (cached) return cached;
   const tags: string[] = [];
-  if (MERIT_KEYWORD_MATCHERS.merit_protect.test(text)) tags.push('息灾护身');
-  if (MERIT_KEYWORD_MATCHERS.merit_purify.test(text)) tags.push('消业灭罪');
-  if (MERIT_KEYWORD_MATCHERS.merit_wisdom.test(text)) tags.push('开智证悟');
-  if (MERIT_KEYWORD_MATCHERS.merit_pureland.test(text)) tags.push('净土安乐');
+  if (matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_protect, entry)) tags.push('息灾护身');
+  if (matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_purify, entry)) tags.push('消业灭罪');
+  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_wisdom, entry)) {
+    tags.push('开智证悟');
+  }
+  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_pureland, entry)) {
+    tags.push('净土安乐');
+  }
   if (tags.length === 0) {
     const db = getDatabaseMeta(resolveEntryDatabaseId(entry));
     tags.push(db.shortLabelZh.replace(/^DB\d+\s*/i, '') || '权威梵本');
   }
-  return tags.slice(0, 2);
+  const res = tags.slice(0, 2);
+  CARD_HASHTAGS_CACHE.set(entry, res);
+  return res;
 }
 
+/**
+ * O(M) Schwartzian score precomputation + O(M log M) numeric sort — avoids calling
+ * `getCatalogStubHint` and `classicIds.has` repeatedly inside V8's TimSort comparator.
+ */
 function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<string>): DharaniEntry[] {
-  return [...list].sort((a, b) => {
-    const aClassic = classicIds.has(a.id) ? 1 : 0;
-    const bClassic = classicIds.has(b.id) ? 1 : 0;
-    if (aClassic !== bClassic) return bClassic - aClassic;
+  const len = list.length;
+  if (len <= 1) return list.slice();
+  const scored = new Array<{ entry: DharaniEntry; score: number }>(len);
+  for (let i = 0; i < len; i++) {
+    const e = list[i];
+    const isClassic = classicIds.has(e.id) ? 1 : 0;
+    const vLen = e.verses.length;
+    const isHydrated = vLen > 0 ? 1 : 0;
+    const stub = isHydrated ? null : getCatalogStubHint(e);
+    const verses = isHydrated ? vLen : (stub?.verseCount ?? 0);
+    const isChant = isHydrated || (stub?.hasSanskrit && verses > 0) ? 1 : 0;
+    const score =
+      isClassic * 1_000_000_000 +
+      isHydrated * 100_000_000 +
+      isChant * 10_000_000 +
+      Math.min(9_999_999, verses);
+    scored[i] = { entry: e, score };
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const out = new Array<DharaniEntry>(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = scored[i].entry;
+  }
+  return out;
+}
 
-    const aHydrated = a.verses.length > 0 ? 1 : 0;
-    const bHydrated = b.verses.length > 0 ? 1 : 0;
-    if (aHydrated !== bHydrated) return bHydrated - aHydrated;
+interface PoolCategoryCache {
+  classicIdsRef: ReadonlySet<string>;
+  classicIdsSize: number;
+  dbBuckets: Map<DatabaseGroupId, DharaniEntry[]> | null;
+  rankedByCategory: Map<DiscoveryCategoryId, DharaniEntry[]>;
+}
 
-    const aStub = getCatalogStubHint(a);
-    const bStub = getCatalogStubHint(b);
-    const aChant = aHydrated || (aStub?.hasSanskrit && (aStub.verseCount ?? 0) > 0) ? 1 : 0;
-    const bChant = bHydrated || (bStub?.hasSanskrit && (bStub.verseCount ?? 0) > 0) ? 1 : 0;
-    if (aChant !== bChant) return bChant - aChant;
+const DISCOVERY_POOL_CACHE = new WeakMap<DharaniEntry[], PoolCategoryCache>();
 
-    const aVerses = a.verses.length > 0 ? a.verses.length : (aStub?.verseCount ?? 0);
-    const bVerses = b.verses.length > 0 ? b.verses.length : (bStub?.verseCount ?? 0);
-    return bVerses - aVerses;
-  });
+function getOrCreatePoolCache(
+  pool: DharaniEntry[],
+  classicIds: ReadonlySet<string>
+): PoolCategoryCache {
+  const existing = DISCOVERY_POOL_CACHE.get(pool);
+  if (existing && existing.classicIdsRef === classicIds && existing.classicIdsSize === classicIds.size) {
+    return existing;
+  }
+  const fresh: PoolCategoryCache = {
+    classicIdsRef: classicIds,
+    classicIdsSize: classicIds.size,
+    dbBuckets: existing?.dbBuckets ?? null,
+    rankedByCategory: new Map(),
+  };
+  DISCOVERY_POOL_CACHE.set(pool, fresh);
+  return fresh;
 }
 
 export function filterDiscoveryEntries(params: {
@@ -129,17 +181,46 @@ export function filterDiscoveryEntries(params: {
   if (category === 'all') return entries;
 
   const fullPool = allEntries && allEntries.length > 0 ? allEntries : entries;
+  const cache = getOrCreatePoolCache(fullPool, classicIds);
+  const cachedHit = cache.rankedByCategory.get(category);
+  if (cachedHit) return cachedHit;
 
   if (category.startsWith('merit_')) {
     const re = MERIT_KEYWORD_MATCHERS[category];
     if (!re) return entries;
-    const matched = fullPool.filter((e) => re.test(buildEntrySearchableText(e)));
-    return rankDiscoveryEntries(matched, classicIds);
+    const matched: DharaniEntry[] = [];
+    for (let i = 0; i < fullPool.length; i++) {
+      const e = fullPool[i];
+      if (matchesRegexAcrossEntryFields(re, e)) {
+        matched.push(e);
+      }
+    }
+    const ranked = rankDiscoveryEntries(matched, classicIds);
+    cache.rankedByCategory.set(category, ranked);
+    return ranked;
+  }
+
+  // Single O(N) pass builds ALL database buckets once per pool hydration -> O(1) category switches!
+  if (!cache.dbBuckets) {
+    const buckets = new Map<DatabaseGroupId, DharaniEntry[]>();
+    for (let i = 0; i < fullPool.length; i++) {
+      const e = fullPool[i];
+      const db = resolveEntryDatabaseId(e);
+      let list = buckets.get(db);
+      if (!list) {
+        list = [];
+        buckets.set(db, list);
+      }
+      list.push(e);
+    }
+    cache.dbBuckets = buckets;
   }
 
   const dbId = category as DatabaseGroupId;
-  const matched = fullPool.filter((e) => resolveEntryDatabaseId(e) === dbId);
-  return rankDiscoveryEntries(matched, classicIds);
+  const bucket = cache.dbBuckets.get(dbId) || [];
+  const ranked = rankDiscoveryEntries(bucket, classicIds);
+  cache.rankedByCategory.set(category, ranked);
+  return ranked;
 }
 
 export interface TheaterDiscoveryHomeProps {
@@ -156,15 +237,15 @@ export interface TheaterDiscoveryHomeProps {
   onResetToAll?: () => void;
 }
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 16;
 
 const DiscoveryMantraCard: React.FC<{
   entry: DharaniEntry;
   isBookmarked: boolean;
   isActive: boolean;
   onToggleBookmark: (id: string) => void;
-  onOpen: () => void;
-}> = React.memo(({ entry, isBookmarked, isActive, onToggleBookmark, onOpen }) => {
+  onOpenEntry: (entry: DharaniEntry) => void;
+}> = React.memo(({ entry, isBookmarked, isActive, onToggleBookmark, onOpenEntry }) => {
   const dbMeta = useMemo(() => getDatabaseMeta(resolveEntryDatabaseId(entry)), [entry]);
   const titleInfo = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
   const paletteIdx = useMemo(() => hashCardPalette(entry.id), [entry.id]);
@@ -172,6 +253,8 @@ const DiscoveryMantraCard: React.FC<{
 
   const verseCount =
     entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
+
+  const handleOpen = () => onOpenEntry(entry);
 
   return (
     <article
@@ -182,11 +265,11 @@ const DiscoveryMantraCard: React.FC<{
         role="button"
         tabIndex={0}
         className={`th-card-thumb is-palette-${paletteIdx}`}
-        onClick={onOpen}
+        onClick={handleOpen}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onOpen();
+            handleOpen();
           }
         }}
         aria-label={`进入全屏播放《${titleInfo.shortTitle}》`}
@@ -229,7 +312,7 @@ const DiscoveryMantraCard: React.FC<{
       </div>
 
       {/* Text metadata below the 16:9 thumbnail (exact Douyin Jingxuan typography) */}
-      <div className="th-card-meta" onClick={onOpen}>
+      <div className="th-card-meta" onClick={handleOpen}>
         <h3 className="th-card-title" title={titleInfo.fullClassicalTitle || titleInfo.shortTitle}>
           <span>{titleInfo.shortTitle}</span>
           {tags.map((t) => (
@@ -281,6 +364,16 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
           classicIds,
         }),
       [basePlaylist, allEntries, category, classicIds]
+    );
+
+    const filteredEntriesRef = useRef(filteredEntries);
+    filteredEntriesRef.current = filteredEntries;
+
+    const handleOpenCardStable = React.useCallback(
+      (entry: DharaniEntry) => {
+        onOpenCardFullscreen(entry, filteredEntriesRef.current);
+      },
+      [onOpenCardFullscreen]
     );
 
     useEffect(() => {
@@ -393,7 +486,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                     isBookmarked={bookmarkedIds.has(entry.id)}
                     isActive={entry.id === activeEntryId}
                     onToggleBookmark={onToggleBookmark}
-                    onOpen={() => onOpenCardFullscreen(entry, filteredEntries)}
+                    onOpenEntry={handleOpenCardStable}
                   />
                 ))}
               </div>

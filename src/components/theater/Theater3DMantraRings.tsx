@@ -8,7 +8,7 @@ import {
   type TheaterStageLayerFlags,
 } from './TheaterLiveFocalVerse';
 import {
-  buildFullMantraWheelModel,
+  extractCenterBija,
   splitScriptGraphemes,
 } from './MantraWheelSvg';
 import { SIDDHAM_OM_BASE_PATH, SIDDHAM_OM_MARK_PATH } from '../common/BrandSealIcon';
@@ -148,8 +148,8 @@ export function build3DRingLayers(
     const isIast = def.id === 'iast';
     const isSiddham = def.id === 'siddham';
     const baseTarget = Math.max(
-      12,
-      Math.min(isIast ? 20 : 30, Math.round((2 * Math.PI * radiusPx) / (isIast ? 34 : 26)))
+      10,
+      Math.min(isIast ? 14 : 20, Math.round((2 * Math.PI * radiusPx) / (isIast ? 42 : 34)))
     );
     const fontSizePx = isSiddham
       ? Math.max(15, Math.min(22, Math.round(14 + (1 - t) * 7)))
@@ -183,58 +183,74 @@ export interface Theater3DMantraRingsProps {
 /**
  * Right-Wing 3D Volumetric Multi-Layer Rotating Mantra Rings (类似金刚萨埵百字明 3D 观想咒轮):
  * - Maps EVERY enabled script layer row 1-to-1 to a concentric 3D ring of standing extruded glyphs.
- * - Rotates smoothly clockwise around the central 3D vertical axis at exact `rate` speed via rAF
- *   (0 React re-renders per animation frame).
+ * - Rotates smoothly clockwise around the central 3D vertical axis at exact `rate` speed via
+ *   GPU-composited Web Animations API (`anim.playbackRate = rate`: 0 JS rAF callbacks per frame!).
  * - Highlights the currently recited syllable across every visible 3D ring simultaneously.
  */
 export const Theater3DMantraRings: React.FC<Theater3DMantraRingsProps> = React.memo(
   ({ entry, display, layers, isPlaying, rate }) => {
     const live = usePlaybackSyllable(isPlaying);
-    const wheelModel = useMemo(() => buildFullMantraWheelModel(entry), [entry]);
+    const centerBijaSiddham = useMemo(() => extractCenterBija(entry), [entry]);
     const rings = useMemo(() => build3DRingLayers(display, layers), [display, layers]);
 
     const rotorElsRef = useRef<Array<HTMLDivElement | null>>([]);
-    const ringOffsetsRef = useRef<number[]>([]);
-    const angleRef = useRef<number>(0);
+    const animsRef = useRef<Animation[]>([]);
     const rateRef = useRef<number>(rate);
     rateRef.current = rate;
-    ringOffsetsRef.current = rings.map((r) => r.yOffsetPx);
+
+    const ringLayoutSignature = useMemo(
+      () => rings.map((r, i) => `${r.id}:${r.yOffsetPx}:${i}`).join('|'),
+      [rings]
+    );
 
     useEffect(() => {
-      if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
-        return;
+      if (typeof document === 'undefined') return;
+      const created: Animation[] = [];
+      // 360deg / 11 deg/sec ≈ 32727ms per clockwise revolution at 1.0x
+      const DURATION_MS = 32727;
+      const clampedRate = Math.max(0.25, rateRef.current);
+
+      for (let i = 0; i < rings.length; i++) {
+        const el = rotorElsRef.current[i];
+        if (!el || typeof el.animate !== 'function') continue;
+        const yOff = rings[i].yOffsetPx;
+        const phase = -(i * 14);
+        const anim = el.animate(
+          [
+            { transform: `translateY(${yOff}px) rotateY(${phase}deg)` },
+            { transform: `translateY(${yOff}px) rotateY(${phase - 360}deg)` },
+          ],
+          { duration: DURATION_MS, iterations: Infinity, easing: 'linear' }
+        );
+        anim.playbackRate = clampedRate;
+        if (document.hidden) anim.pause();
+        created.push(anim);
       }
-      let rafId = 0;
-      let lastTs = 0;
-      // 11 deg/sec at 1.0x clockwise (`rotateY(-angle)` viewed from above under `rotateX(-34deg)`)
-      const BASE_DEG_PER_SEC = 11;
 
-      const tick = (ts: number) => {
-        if (lastTs > 0) {
-          const dt = Math.min(0.1, (ts - lastTs) / 1000);
-          angleRef.current =
-            (angleRef.current + BASE_DEG_PER_SEC * Math.max(0.25, rateRef.current) * dt) % 360;
-          const a = angleRef.current;
-          const offsets = ringOffsetsRef.current;
-          const els = rotorElsRef.current;
-          for (let i = 0; i < offsets.length; i++) {
-            const el = els[i];
-            if (el) {
-              // Subtle harmonic phase offset per ring so concentric rings flow organically clockwise
-              const ringAngle = (a + i * 14) % 360;
-              el.style.transform = `translateY(${offsets[i]}px) rotateY(${(-ringAngle).toFixed(2)}deg)`;
-            }
-          }
+      animsRef.current = created;
+
+      const onVisibility = () => {
+        for (const a of created) {
+          if (document.hidden) a.pause();
+          else a.play();
         }
-        lastTs = ts;
-        rafId = window.requestAnimationFrame(tick);
       };
+      document.addEventListener('visibilitychange', onVisibility);
 
-      rafId = window.requestAnimationFrame(tick);
       return () => {
-        if (rafId) window.cancelAnimationFrame(rafId);
+        document.removeEventListener('visibilitychange', onVisibility);
+        for (const a of created) a.cancel();
+        animsRef.current = [];
       };
-    }, []);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ringLayoutSignature]);
+
+    useEffect(() => {
+      const clampedRate = Math.max(0.25, rate);
+      for (const a of animsRef.current) {
+        a.playbackRate = clampedRate;
+      }
+    }, [rate]);
 
     const verseSyllableCount = useMemo(() => {
       if (!display?.iast) return 0;
@@ -262,9 +278,9 @@ export const Theater3DMantraRings: React.FC<Theater3DMantraRingsProps> = React.m
           <div className="th3d-stage">
             {/* Central 3D Floating Seed Syllable (like Vajrasattva central Bīja) */}
             <div className="th3d-center-bija" aria-hidden="true">
-              {wheelModel.centerBijaSiddham ? (
+              {centerBijaSiddham ? (
                 <span className="siddham-glyph th3d-bija-text">
-                  {wheelModel.centerBijaSiddham}
+                  {centerBijaSiddham}
                 </span>
               ) : (
                 <svg className="th3d-bija-svg" viewBox="0 0 100 100" fill="currentColor">
@@ -336,9 +352,6 @@ export const Theater3DMantraRings: React.FC<Theater3DMantraRingsProps> = React.m
                             }}
                           >
                             <span className="th3d-glyph-depth" aria-hidden="true">
-                              {tok.text}
-                            </span>
-                            <span className="th3d-glyph-mid" aria-hidden="true">
                               {tok.text}
                             </span>
                             <span className="th3d-glyph-face">{tok.text}</span>

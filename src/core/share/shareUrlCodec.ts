@@ -10,7 +10,7 @@ import type {
   AudioEngineMode,
   SanskritVoiceGender,
 } from '../../services/audio/sanskritAudioEngine';
-import { generateVerseChinesePhonetics } from '../sanskrit/phoneticMapper';
+import { generateVerseChinesePhonetics } from '../sanskrit/phoneticMapperCore';
 
 export interface ShareDeepLinkPayload {
   entryId: string;

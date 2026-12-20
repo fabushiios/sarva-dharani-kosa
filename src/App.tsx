@@ -1,3 +1,8 @@
+import './styles/layout.css';
+import './styles/reader.css';
+import './styles/components.css';
+import './styles/originalReader.css';
+import './styles/scriptorium.css';
 import React, {
   useState,
   useEffect,
@@ -42,6 +47,7 @@ import {
   ensureEntryHydrated,
   getCloudCorpusSnapshot,
   isEntryHydrated,
+  loadCloudCatalogIndex,
   loadFullCloudCorpus,
   subscribeCloudCorpus,
 } from './services/corpus/cloudCorpusService';
@@ -50,11 +56,7 @@ import {
   loadCanonCatalog,
   loadCanonText,
 } from './services/canon/canonLibraryService';
-import {
-  hydrateCanonCatalogForSearch,
-  scheduleIdleSearchIndexWarmup,
-  type SearchSuggestionItem,
-} from './core/search/searchEngine';
+import type { SearchSuggestionItem } from './core/search/searchEngine';
 import {
   sanskritAudioEngine,
   type AudioEngineMode,
@@ -200,7 +202,23 @@ interface WikiLinkHistoryRecord {
   returnTab?: ReaderParallelTab;
 }
 
-export const App: React.FC = () => {
+export interface AppInitialHandoff {
+  experienceMode?: StoredExperienceMode;
+  activeTab?: ActiveWorkspaceTab;
+  selectedEntryId?: string;
+  activeDatabaseId?: DatabaseGroupId | 'all';
+  searchQuery?: string;
+  openSearchResults?: boolean;
+  aiPrompt?: string;
+  pendingSuggestion?: SearchSuggestionItem;
+  wikiTargetEntry?: DharaniEntry;
+}
+
+export interface AppProps {
+  initialHandoff?: AppInitialHandoff | null;
+}
+
+export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
   const initialDeepLink = useMemo<ShareDeepLinkPayload | null>(() => {
     if (typeof window === 'undefined') return null;
     return parseShareDeepLinkFromSearch(window.location.search);
@@ -226,6 +244,7 @@ export const App: React.FC = () => {
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [experienceMode, setExperienceMode] = useState<StoredExperienceMode>(() => {
+    if (initialHandoff?.experienceMode) return initialHandoff.experienceMode;
     if (
       initialSpaDeepLink?.sutraId ||
       initialSpaDeepLink?.searchQuery ||
@@ -236,11 +255,15 @@ export const App: React.FC = () => {
     }
     return loadExperienceMode();
   });
-  const [activeTab, setActiveTab] = useState<ActiveWorkspaceTab>('canon-reader');
-  const [hasExplicitEntrySelection, setHasExplicitEntrySelection] = useState<boolean>(() =>
-    Boolean(effectiveInitialDeepLink)
+  const [activeTab, setActiveTab] = useState<ActiveWorkspaceTab>(
+    () => initialHandoff?.activeTab || 'canon-reader'
   );
-  const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
+  const [hasExplicitEntrySelection, setHasExplicitEntrySelection] = useState<boolean>(() =>
+    Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
+  );
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string>(
+    () => initialHandoff?.aiPrompt || ''
+  );
   const [mobileCatalogOpen, setMobileCatalogOpen] = useState(false);
   const [mobileDbSheetOpen, setMobileDbSheetOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarViewMode>('catalog');
@@ -249,12 +272,19 @@ export const App: React.FC = () => {
   const [readerNavRequest, setReaderNavRequest] = useState<ReaderNavigationRequest | null>(null);
 
   // Google-style global search state (decoupled from sidebar directory filtering!)
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResultsViewOpen, setSearchResultsViewOpen] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState(() => initialHandoff?.searchQuery || '');
+  const [searchResultsViewOpen, setSearchResultsViewOpen] = useState<boolean>(() =>
+    Boolean(initialHandoff?.openSearchResults && initialHandoff?.searchQuery)
+  );
 
   // Word-style active database shown in the left Navigation Pane
   const [activeDatabaseId, setActiveDatabaseId] = useState<DatabaseGroupId | 'all'>(() =>
-    FIRST_SCREEN_CORPUS[0] ? resolveEntryDatabaseId(FIRST_SCREEN_CORPUS[0]) : 'db1_fangshan'
+    initialHandoff?.activeDatabaseId ||
+    (initialHandoff?.wikiTargetEntry
+      ? resolveEntryDatabaseId(initialHandoff.wikiTargetEntry)
+      : FIRST_SCREEN_CORPUS[0]
+        ? resolveEntryDatabaseId(FIRST_SCREEN_CORPUS[0])
+        : 'db1_fangshan')
   );
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
 
@@ -305,16 +335,30 @@ export const App: React.FC = () => {
         }
       });
       if (status.phase === 'ready') {
-        scheduleIdleSearchIndexWarmup(entries);
+        void import('./core/search/searchEngine')
+          .then((m) => m.scheduleIdleSearchIndexWarmup(entries))
+          .catch(() => {});
       }
     });
-    void loadFullCloudCorpus().finally(() => {
-      startTransition(() => setCorpusHydrated(true));
-    });
+    // Catalog-First Boot: loads ALL 14,522 entries + shard pointers in 1 single 1.2MB .gz request
+    // (0 eager 25MB full-text shard storm, 0 GC pause!). Individual entries hydrate on-demand via
+    // ensureEntryHydrated(), and full corpus shards stream on demand when user searches or opens AI/Library.
+    void loadCloudCatalogIndex()
+      .then((res) => {
+        if (!res.loadedCatalog) {
+          return loadFullCloudCorpus();
+        }
+      })
+      .catch(() => loadFullCloudCorpus())
+      .finally(() => {
+        startTransition(() => setCorpusHydrated(true));
+      });
     loadCanonCatalog()
       .then((cat) => {
         startTransition(() => setCanonCatalog(cat));
-        hydrateCanonCatalogForSearch(cat);
+        void import('./core/search/searchEngine')
+          .then((m) => m.hydrateCanonCatalogForSearch(cat))
+          .catch(() => {});
       })
       .catch(() => {})
       .finally(() => {
@@ -322,6 +366,19 @@ export const App: React.FC = () => {
       });
     return unsub;
   }, []);
+
+  // Stream full-text cloud shards on demand when user opens Search, AI Q&A, or Canon/Taishō browsers
+  useEffect(() => {
+    if (
+      searchResultsViewOpen ||
+      searchQuery.trim().length > 0 ||
+      activeTab === 'buddhist-ai' ||
+      activeTab === 'canon-library' ||
+      activeTab === 'taisho-explorer'
+    ) {
+      void loadFullCloudCorpus();
+    }
+  }, [searchResultsViewOpen, searchQuery, activeTab]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -386,7 +443,11 @@ export const App: React.FC = () => {
   }, [allEntries, activeDatabaseId]);
 
   const [selectedEntryId, setSelectedEntryId] = useState<string>(
-    effectiveInitialDeepLink?.entryId || FIRST_SCREEN_CORPUS[0]?.id || ''
+    initialHandoff?.wikiTargetEntry?.id ||
+      initialHandoff?.selectedEntryId ||
+      effectiveInitialDeepLink?.entryId ||
+      FIRST_SCREEN_CORPUS[0]?.id ||
+      ''
   );
 
   const [taishoActiveEntry, setTaishoActiveEntry] = useState<DharaniEntry | null>(null);
@@ -458,14 +519,21 @@ export const App: React.FC = () => {
   }, [selectedEntryId]);
 
   useEffect(() => {
+    // Never contend with Discovery Home First Paint by downloading 43MB ONNX WASM/models while
+    // browsing the home grid; prewarm smoothly once user enters Fullscreen or Scriptorium Reader.
+    const isPassiveTheaterHome = experienceMode === 'theater' && !hasExplicitEntrySelection;
+    if (isPassiveTheaterHome) return;
     if (
       activeEntry?.verses &&
       activeEntry.verses.length > 0 &&
       canChantDharaniEntry(activeEntry)
     ) {
-      sanskritAudioEngine.prewarmVerses(activeEntry.verses, 3);
+      const timer = window.setTimeout(() => {
+        sanskritAudioEngine.prewarmVerses(activeEntry.verses, 3);
+      }, 900);
+      return () => window.clearTimeout(timer);
     }
-  }, [activeEntry]);
+  }, [activeEntry, experienceMode, hasExplicitEntrySelection]);
 
   const navNonceRef = useRef<number>(0);
   const nextNavNonce = useCallback(() => {
@@ -1122,6 +1190,13 @@ export const App: React.FC = () => {
   const stableHandleSelectSuggestion = useCallback((item: SearchSuggestionItem) => {
     handleSelectSuggestionRef.current(item);
   }, []);
+
+  const consumedHandoffSuggestionRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (consumedHandoffSuggestionRef.current || !initialHandoff?.pendingSuggestion) return;
+    consumedHandoffSuggestionRef.current = true;
+    handleSelectSuggestionRef.current(initialHandoff.pendingSuggestion);
+  }, [initialHandoff]);
 
   const handleSubmitFullSearch = useCallback((q: string) => {
     const trimmed = q.trim();

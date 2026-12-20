@@ -2,7 +2,7 @@ import React from 'react';
 import {
   parsePhoneticRichSegments,
   type PhoneticRichSegment,
-} from '../../core/sanskrit/phoneticMapper';
+} from '../../core/sanskrit/phoneticMapperCore';
 
 interface PhoneticTextProps {
   text: string;

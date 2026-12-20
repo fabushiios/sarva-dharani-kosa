@@ -229,7 +229,11 @@ export interface ResolvedClassicPick {
   entry: DharaniEntry;
 }
 
+const CURATED_PICKS_CACHE = new WeakMap<DharaniEntry[], ResolvedClassicPick[]>();
+
 export function resolveCuratedClassicPicks(allEntries: DharaniEntry[]): ResolvedClassicPick[] {
+  const cached = CURATED_PICKS_CACHE.get(allEntries);
+  if (cached) return cached;
   const out: ResolvedClassicPick[] = [];
   const seen = new Set<string>();
   for (const spec of CURATED_CLASSIC_SPECS) {
@@ -244,5 +248,6 @@ export function resolveCuratedClassicPicks(allEntries: DharaniEntry[]): Resolved
       });
     }
   }
+  CURATED_PICKS_CACHE.set(allEntries, out);
   return out;
 }

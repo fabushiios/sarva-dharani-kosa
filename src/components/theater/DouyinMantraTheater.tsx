@@ -1,3 +1,4 @@
+import '../../styles/theater.css';
 import React, {
   Suspense,
   lazy,
@@ -56,10 +57,7 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../../core/databases/databaseCatalog';
-import {
-  getSearchSuggestions,
-  type SearchSuggestionItem,
-} from '../../core/search/searchEngine';
+import type { SearchSuggestionItem } from '../../core/search/searchEngine';
 import {
   extractReaderDisplayTitle,
   resolveCuratedClassicPicks,
@@ -79,21 +77,17 @@ import {
 } from '../../services/audio/sanskritAudioEngine';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
-import {
-  resolveMeritWikiLinksOnDemand,
-  type MeritWikiLink,
-} from '../../core/links/meritWikiLinkEngine';
+import type { MeritWikiLink } from '../../core/links/meritWikiLinkEngine';
 import {
   loadMeritsEntry,
   type ScriptureMeritProfile,
 } from '../../services/corpus/meritsService';
 import { collectEntrySources } from '../../core/sources/entrySources';
 import { BrandSealIcon } from '../common/BrandSealIcon';
-import { FullDharaniSummaryCard } from '../reader/FullDharaniSummaryCard';
-import { InlineCompanionAiPane } from '../reader/ReaderCompanionDrawer';
 import {
   ensureEntryHydrated,
   isEntryHydrated,
+  loadFullCloudCorpus,
 } from '../../services/corpus/cloudCorpusService';
 import {
   THEATER_SCRIPT_LAYER_DEFS,
@@ -102,7 +96,6 @@ import {
 } from './TheaterLiveFocalVerse';
 import { resolveGhostVerseLines } from '../../core/theater/theaterInterlinear';
 import { PhoneticText } from '../common/PhoneticText';
-import { TheaterMeritsShowcase } from './TheaterMeritsShowcase';
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
@@ -118,6 +111,35 @@ const InlineOriginalTextPanel = lazy(() =>
     default: m.InlineOriginalTextPanel,
   }))
 );
+const FullDharaniSummaryCard = lazy(() =>
+  import('../reader/FullDharaniSummaryCard').then((m) => ({
+    default: m.FullDharaniSummaryCard,
+  }))
+);
+const InlineCompanionAiPane = lazy(() =>
+  import('../reader/ReaderCompanionDrawer').then((m) => ({
+    default: m.InlineCompanionAiPane,
+  }))
+);
+const TheaterMeritsShowcase = lazy(() =>
+  import('./TheaterMeritsShowcase').then((m) => ({
+    default: m.TheaterMeritsShowcase,
+  }))
+);
+
+type SearchEngineMod = typeof import('../../core/search/searchEngine');
+let cachedSearchEngineMod: SearchEngineMod | null = null;
+let searchEngineModPromise: Promise<SearchEngineMod> | null = null;
+function loadSearchEngineModule(): Promise<SearchEngineMod> {
+  if (cachedSearchEngineMod) return Promise.resolve(cachedSearchEngineMod);
+  if (!searchEngineModPromise) {
+    searchEngineModPromise = import('../../core/search/searchEngine').then((m) => {
+      cachedSearchEngineMod = m;
+      return m;
+    });
+  }
+  return searchEngineModPromise;
+}
 
 type TheaterDrawerTab = 'scroll' | 'original' | 'merits' | 'ai' | 'library';
 export type TheaterViewMode = 'home' | 'fullscreen';
@@ -411,40 +433,46 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const audioUnlockedRef = useRef<boolean>(false);
   audioUnlockedRef.current = audioUnlocked;
 
-  // Stable anchor entry: NEVER re-pins activeEntry to index 0 when swiping forward/back!
-  const anchorEntry = useMemo(
-    () =>
-      allEntries.find((e) => e.id === feedAnchorId) ||
-      (activeEntry.id === feedAnchorId ? activeEntry : null),
-    [allEntries, feedAnchorId, activeEntry]
-  );
-
-  // Build stable ordered playlist for active channel (for Home Grid & default Fullscreen)
-  const channelPlaylist = useMemo(() => {
-    const base = buildTheaterFeedPlaylist({
-      channel,
-      allEntries,
-      activeDatabaseId,
-      bookmarkedIds,
-      pinnedEntry: channel === 'recommend' ? anchorEntry : null,
-    });
-    if (base.some((e) => e.id === activeEntry.id)) {
-      return base;
-    }
-    if (channel === 'bookmarks' && !bookmarkedIds.has(activeEntry.id)) {
-      return base;
-    }
-    return [activeEntry, ...base];
-  }, [channel, allEntries, activeDatabaseId, bookmarkedIds, anchorEntry, activeEntry]);
-
-  const entryByIdMap = useMemo(() => {
+  // O(1) entry lookup map rebuilt ONLY when `allEntries` changes (never on card click/swipe!)
+  const allEntriesByIdMap = useMemo(() => {
     const m = new Map<string, DharaniEntry>();
     for (let i = 0; i < allEntries.length; i++) {
       m.set(allEntries[i].id, allEntries[i]);
     }
-    m.set(activeEntry.id, activeEntry);
     return m;
-  }, [allEntries, activeEntry]);
+  }, [allEntries]);
+
+  // Stable anchor entry via O(1) map lookup (never O(14,522) linear scan!)
+  const anchorEntry = useMemo(
+    () =>
+      allEntriesByIdMap.get(feedAnchorId) ||
+      (activeEntry.id === feedAnchorId ? activeEntry : null),
+    [allEntriesByIdMap, feedAnchorId, activeEntry]
+  );
+
+  // Build stable ordered playlist for active channel — decoupled from `activeEntry` so
+  // swiping/clicking cards never re-scans all 14,522 entries!
+  const rawChannelPlaylist = useMemo(
+    () =>
+      buildTheaterFeedPlaylist({
+        channel,
+        allEntries,
+        activeDatabaseId,
+        bookmarkedIds,
+        pinnedEntry: channel === 'recommend' ? anchorEntry : null,
+      }),
+    [channel, allEntries, activeDatabaseId, bookmarkedIds, anchorEntry]
+  );
+
+  const channelPlaylist = useMemo(() => {
+    if (rawChannelPlaylist.some((e) => e.id === activeEntry.id)) {
+      return rawChannelPlaylist;
+    }
+    if (channel === 'bookmarks' && !bookmarkedIds.has(activeEntry.id)) {
+      return rawChannelPlaylist;
+    }
+    return [activeEntry, ...rawChannelPlaylist];
+  }, [rawChannelPlaylist, activeEntry, channel, bookmarkedIds]);
 
   // Inside fullscreen modal, honor the clicked category's feed order using live hydrated entries
   const playlist = useMemo(() => {
@@ -454,7 +482,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       for (let i = 0; i < fullscreenFeedIds.length; i++) {
         const id = fullscreenFeedIds[i];
         if (seen.has(id)) continue;
-        const found = entryByIdMap.get(id);
+        const found = id === activeEntry.id ? activeEntry : allEntriesByIdMap.get(id);
         if (found) {
           seen.add(id);
           resolved.push(found);
@@ -466,7 +494,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     }
     return channelPlaylist;
-  }, [viewMode, fullscreenFeedIds, entryByIdMap, channelPlaylist, activeEntry]);
+  }, [viewMode, fullscreenFeedIds, allEntriesByIdMap, channelPlaylist, activeEntry]);
 
   const currentFeedIdx = useMemo(() => {
     const found = playlist.findIndex((e) => e.id === activeEntry.id);
@@ -479,8 +507,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (visitHistory.length === 0) return null;
     const prevId = visitHistory[visitHistory.length - 1];
     if (!prevId || prevId === currentEntry.id) return null;
-    return allEntries.find((e) => e.id === prevId) || null;
-  }, [visitHistory, currentEntry.id, allEntries]);
+    return allEntriesByIdMap.get(prevId) || null;
+  }, [visitHistory, currentEntry.id, allEntriesByIdMap]);
   const prevEntry = currentFeedIdx > 0 ? playlist[currentFeedIdx - 1] : historyPrevEntry;
 
   const dbMeta = useMemo(
@@ -498,6 +526,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
   const curatedPicks = useMemo(() => resolveCuratedClassicPicks(allEntries), [allEntries]);
 
+  const allEntriesRef = useRef(allEntries);
+  allEntriesRef.current = allEntries;
+  const canonCatalogRef = useRef(canonCatalog);
+  canonCatalogRef.current = canonCatalog;
+
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
 
   // Reset verse focus & MV drag state ONLY when switching to a different mantra (never when nextEntry hydrates in background!)
@@ -508,21 +541,26 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setFullTitleExpanded(false);
   }, [currentEntry.id]);
 
-  // Pre-hydrate & prewarm active and upcoming mantras cleanly without resetting current verse focus
+  // Pre-hydrate active entry immediately if unhydrated; defer upcoming nextEntry prefetch
+  // by 2.8s so opening Fullscreen never competes with multi-MB shard decoding or IDB writes!
   useEffect(() => {
+    if (viewMode !== 'fullscreen') return;
     if (!currentEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(currentEntry.id)) {
       void ensureEntryHydrated(currentEntry.id);
-    }
-    if (nextEntry && !nextEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(nextEntry.id)) {
-      void ensureEntryHydrated(nextEntry.id);
-    }
-    if (nextEntry?.verses[0]) {
-      sanskritAudioEngine.prewarmSingleVerse(nextEntry.verses[0]);
     }
     if (currentEntry.verses[0]) {
       sanskritAudioEngine.prewarmSingleVerse(currentEntry.verses[0]);
     }
-  }, [currentEntry, nextEntry]);
+    const timer = window.setTimeout(() => {
+      if (nextEntry && !nextEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(nextEntry.id)) {
+        void ensureEntryHydrated(nextEntry.id);
+      }
+      if (nextEntry?.verses[0]) {
+        sanskritAudioEngine.prewarmSingleVerse(nextEntry.verses[0]);
+      }
+    }, 2800);
+    return () => window.clearTimeout(timer);
+  }, [viewMode, currentEntry, nextEntry]);
 
   // If user swiped into a cloud stub while audio was already unlocked, start chanting as soon as its shard hydrates
   useEffect(() => {
@@ -548,35 +586,77 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (found >= 0) setFocusVerseIdx(found);
   }, [playbackState.isPlaying, playbackState.currentVerseIndex, currentEntry.verses]);
 
-  // Load merits lazily (direct bucketed entry + wiki-linked canonical merits)
+  // Load merits STRICTLY on demand (NEVER on Discovery Home! Own ~30KB bucket in fullscreen;
+  // heavy cross-DB wiki-link engine ONLY when Merits drawer opens or after fullscreen idle settle).
   useEffect(() => {
+    if (viewMode !== 'fullscreen') {
+      setOwnMeritProfile(null);
+      setLinkedMerits([]);
+      setLoadingMerits(false);
+      return;
+    }
     let cancelled = false;
     setOwnMeritProfile(null);
-    setLinkedMerits([]);
-    const loadAsync = async () => {
-      setLoadingMerits(true);
+    const cbetaId = currentEntry.provenance.cbetaId || undefined;
+    void loadMeritsEntry(currentEntry.id, cbetaId)
+      .then((directProfile) => {
+        if (!cancelled && directProfile?.hasMerits) {
+          setOwnMeritProfile(directProfile);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, currentEntry.id, currentEntry.provenance.cbetaId]);
+
+  const linkedMeritsLoadedForRef = useRef<string>('');
+  useEffect(() => {
+    if (viewMode !== 'fullscreen') {
+      linkedMeritsLoadedForRef.current = '';
+      return;
+    }
+    if (linkedMeritsLoadedForRef.current === currentEntry.id) return;
+
+    let cancelled = false;
+    let idleTimer: number | null = null;
+    const runWikiLinks = async () => {
+      if (cancelled) return;
+      if (drawerTab === 'merits') setLoadingMerits(true);
       try {
-        const cbetaId = currentEntry.provenance.cbetaId || undefined;
-        const [directProfile, links] = await Promise.all([
-          loadMeritsEntry(currentEntry.id, cbetaId).catch(() => null),
-          resolveMeritWikiLinksOnDemand({
-            entry: currentEntry,
-            allEntries,
-            canonCatalog,
-          }).catch(() => []),
-        ]);
+        const mod = await import('../../core/links/meritWikiLinkEngine');
         if (cancelled) return;
-        if (directProfile?.hasMerits) setOwnMeritProfile(directProfile);
-        setLinkedMerits(links || []);
+        const links = await mod.resolveMeritWikiLinksOnDemand({
+          entry: currentEntry,
+          allEntries: allEntriesRef.current,
+          canonCatalog: canonCatalogRef.current,
+        });
+        if (!cancelled) {
+          linkedMeritsLoadedForRef.current = currentEntry.id;
+          setLinkedMerits(links || []);
+        }
+      } catch {
+        // non-fatal
       } finally {
         if (!cancelled) setLoadingMerits(false);
       }
     };
-    void loadAsync();
+
+    if (drawerTab === 'merits') {
+      void runWikiLinks();
+    } else {
+      setLinkedMerits([]);
+      // Soft background check only after fullscreen settles so opening fullscreen has 0ms merit lag
+      idleTimer = window.setTimeout(() => {
+        if (!cancelled) void runWikiLinks();
+      }, 2200);
+    }
+
     return () => {
       cancelled = true;
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
     };
-  }, [currentEntry, allEntries, canonCatalog]);
+  }, [viewMode, drawerTab, currentEntry]);
 
   // Audio export hook for MP3 / WAV inside the Acoustic Sheet
   const {
@@ -595,12 +675,24 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     mode: playbackState.mode,
   });
 
-  // Search suggestions
+  // Lazily load search engine + full corpus index only when user interacts with Search!
+  const [searchEngineReady, setSearchEngineReady] = useState<boolean>(() => Boolean(cachedSearchEngineMod));
+  useEffect(() => {
+    if (!desktopSearchFocused && !searchOpen && !searchDraft.trim()) return;
+    void loadFullCloudCorpus();
+    if (!cachedSearchEngineMod) {
+      void loadSearchEngineModule().then(() => setSearchEngineReady(true));
+    }
+  }, [desktopSearchFocused, searchOpen, searchDraft]);
+
+  // Search suggestions (0 KB search engine loaded until user focuses/types in Search!)
   const searchSuggestions = useMemo(() => {
     const q = deferredSearch.trim();
-    if (!q) return [];
-    return getSearchSuggestions(allEntries, q, 8, 'all', { preferDharaniDatabase: true });
-  }, [allEntries, deferredSearch]);
+    if (!q || !cachedSearchEngineMod) return [];
+    return cachedSearchEngineMod.getSearchSuggestions(allEntries, q, 8, 'all', {
+      preferDharaniDatabase: true,
+    });
+  }, [allEntries, deferredSearch, searchEngineReady]);
 
   // Close desktop search dropdown on click outside
   useEffect(() => {
@@ -727,11 +819,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       } else {
         pendingAutoplayEntryIdRef.current = entry.id;
         void ensureEntryHydrated(entry.id);
-      }
-      const clickedIdx = categoryFeed.findIndex((e) => e.id === entry.id);
-      const upcoming = clickedIdx >= 0 ? categoryFeed[clickedIdx + 1] : null;
-      if (upcoming && upcoming.verses.length === 0) {
-        void ensureEntryHydrated(upcoming.id);
       }
     },
     [onStopPlayback, onSelectEntry]
@@ -2518,25 +2605,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 <div className="theater-drawer-body">
                   {drawerTab === 'scroll' && (
                     <div className="theater-scroll-drawer-wrap">
-                      <FullDharaniSummaryCard
-                        entry={currentEntry}
-                        config={fullSummaryConfig}
-                        activeVerseIndex={
-                          playbackState.isPlaying ? playbackState.currentVerseIndex : focusVerseIdx + 1
+                      <Suspense
+                        fallback={
+                          <div className="companion-loading-row">
+                            <Loader2 size={14} className="spin-icon" />
+                            <span>正在加载全咒汇总卷轴…</span>
+                          </div>
                         }
-                        onPlayVerse={(vIdx) => startChantingFromVerse(currentEntry, vIdx)}
-                        onPlaySyllable={onPlaySingleSyllable}
-                        onToggleBracketIast={() =>
-                          onScriptConfigChange({
-                            ...scriptConfig,
-                            showPhoneticIastBracket: !scriptConfig.showPhoneticIastBracket,
-                          })
-                        }
-                        onOpenWikiLinkEntry={(target) => {
-                          setDrawerTab(null);
-                          onOpenWikiLinkEntry?.(target);
-                        }}
-                      />
+                      >
+                        <FullDharaniSummaryCard
+                          entry={currentEntry}
+                          config={fullSummaryConfig}
+                          activeVerseIndex={
+                            playbackState.isPlaying ? playbackState.currentVerseIndex : focusVerseIdx + 1
+                          }
+                          onPlayVerse={(vIdx) => startChantingFromVerse(currentEntry, vIdx)}
+                          onPlaySyllable={onPlaySingleSyllable}
+                          onToggleBracketIast={() =>
+                            onScriptConfigChange({
+                              ...scriptConfig,
+                              showPhoneticIastBracket: !scriptConfig.showPhoneticIastBracket,
+                            })
+                          }
+                          onOpenWikiLinkEntry={(target) => {
+                            setDrawerTab(null);
+                            onOpenWikiLinkEntry?.(target);
+                          }}
+                        />
+                      </Suspense>
                     </div>
                   )}
 
@@ -2564,29 +2660,47 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   )}
 
                   {drawerTab === 'merits' && (
-                    <TheaterMeritsShowcase
-                      entry={currentEntry}
-                      ownMeritProfile={ownMeritProfile}
-                      linkedMerits={linkedMerits}
-                      loadingMerits={loadingMerits}
-                      hasReadableSource={hasReadableSource}
-                      onOpenOriginalTab={() => setDrawerTab('original')}
-                      onOpenAiTab={() => setDrawerTab('ai')}
-                      onOpenScriptorium={() => onSwitchToScriptorium('canon-reader')}
-                    />
+                    <Suspense
+                      fallback={
+                        <div className="companion-loading-row">
+                          <Loader2 size={14} className="spin-icon" />
+                          <span>正在加载原典核验功德…</span>
+                        </div>
+                      }
+                    >
+                      <TheaterMeritsShowcase
+                        entry={currentEntry}
+                        ownMeritProfile={ownMeritProfile}
+                        linkedMerits={linkedMerits}
+                        loadingMerits={loadingMerits}
+                        hasReadableSource={hasReadableSource}
+                        onOpenOriginalTab={() => setDrawerTab('original')}
+                        onOpenAiTab={() => setDrawerTab('ai')}
+                        onOpenScriptorium={() => onSwitchToScriptorium('canon-reader')}
+                      />
+                    </Suspense>
                   )}
 
                   {drawerTab === 'ai' && (
-                    <InlineCompanionAiPane
-                      entry={currentEntry}
-                      allEntries={allEntries}
-                      canonCatalog={canonCatalog}
-                      onExpandFullAi={(ent) => {
-                        setDrawerTab(null);
-                        onSwitchToScriptorium('buddhist-ai');
-                        onAskBuddhistAiFull(ent);
-                      }}
-                    />
+                    <Suspense
+                      fallback={
+                        <div className="companion-loading-row">
+                          <Loader2 size={14} className="spin-icon" />
+                          <span>正在唤醒佛学 AI 伴读…</span>
+                        </div>
+                      }
+                    >
+                      <InlineCompanionAiPane
+                        entry={currentEntry}
+                        allEntries={allEntries}
+                        canonCatalog={canonCatalog}
+                        onExpandFullAi={(ent) => {
+                          setDrawerTab(null);
+                          onSwitchToScriptorium('buddhist-ai');
+                          onAskBuddhistAiFull(ent);
+                        }}
+                      />
+                    </Suspense>
                   )}
 
                   {drawerTab === 'library' && (

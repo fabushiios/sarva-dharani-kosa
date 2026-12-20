@@ -6,6 +6,7 @@
  *   - Displays retrieved canonical scripture evidences with 1-click jump into the unified Sutra/Dhāraṇī Reader
  *   - Streams tokens from the Hugging Face Space API (with automatic 20-min keep-alive & customizable Space endpoint)
  */
+import '../../styles/buddhistAiQa.css';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sparkles,

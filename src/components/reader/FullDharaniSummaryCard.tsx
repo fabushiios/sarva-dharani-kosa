@@ -387,6 +387,31 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     }
   };
 
+  const handleDelegatedVerseClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!onPlayVerse) return;
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-play-verse-idx]');
+    if (!target) return;
+    const raw = target.getAttribute('data-play-verse-idx');
+    if (raw === null) return;
+    const idx = Number(raw);
+    if (Number.isInteger(idx) && idx >= 0) {
+      onPlayVerse(idx);
+    }
+  };
+
+  const handleDelegatedVerseKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!onPlayVerse || (e.key !== 'Enter' && e.key !== ' ')) return;
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-play-verse-idx]');
+    if (!target) return;
+    const raw = target.getAttribute('data-play-verse-idx');
+    if (raw === null) return;
+    const idx = Number(raw);
+    if (Number.isInteger(idx) && idx >= 0) {
+      e.preventDefault();
+      onPlayVerse(idx);
+    }
+  };
+
   const renderVerseNumberMarker = (
     verseIndex: number,
     verseArrayIdx: number,
@@ -403,17 +428,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
             onPlayVerse ? ' is-playable' : ''
           }`}
           data-verse-index={verseIndex}
-          onClick={onPlayVerse ? () => onPlayVerse(verseArrayIdx) : undefined}
-          onKeyDown={
-            onPlayVerse
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onPlayVerse(verseArrayIdx);
-                  }
-                }
-              : undefined
-          }
+          data-play-verse-idx={onPlayVerse ? verseArrayIdx : undefined}
           title={onPlayVerse ? `第 ${verseIndex} 句（点击跟诵本句）` : `第 ${verseIndex} 句`}
         >
           {verseIndex}
@@ -433,6 +448,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
             data-summary-verse={item.verseIndex}
+            data-play-verse-idx={onPlayVerse ? item.verseArrayIdx : undefined}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
               onPlayVerse ? ' is-playable' : ''
             }`}
@@ -442,17 +458,6 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
                     borderRadius: '4px',
                     boxShadow: '0 0 0 2px var(--accent-vermilion-soft)',
                     display: 'inline',
-                  }
-                : undefined
-            }
-            onClick={onPlayVerse ? () => onPlayVerse(item.verseArrayIdx) : undefined}
-            onKeyDown={
-              onPlayVerse
-                ? (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onPlayVerse(item.verseArrayIdx);
-                    }
                   }
                 : undefined
             }
@@ -501,6 +506,8 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         id="full-dharani-combined-summary"
         className="verse-card is-chinese-phonetic-summary"
         aria-label={hasStoneTokens ? '原典古汉语音译与原载悉昙汇总' : '原典古汉语音译全文'}
+        onClick={onPlayVerse ? handleDelegatedVerseClick : undefined}
+        onKeyDown={onPlayVerse ? handleDelegatedVerseKeyDown : undefined}
       >
         <div className="verse-card-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -827,6 +834,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
             data-summary-verse={v.index}
+            data-play-verse-idx={onPlayVerse ? idx : undefined}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
               onPlayVerse ? ' is-playable' : ''
             }`}
@@ -836,17 +844,6 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
                     borderRadius: '4px',
                     boxShadow: '0 0 0 2px var(--accent-vermilion-soft)',
                     display: 'inline',
-                  }
-                : undefined
-            }
-            onClick={onPlayVerse ? () => onPlayVerse(idx) : undefined}
-            onKeyDown={
-              onPlayVerse
-                ? (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onPlayVerse(idx);
-                    }
                   }
                 : undefined
             }
@@ -885,6 +882,8 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       className="verse-card"
       style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}
       aria-label="全咒多体汇总"
+      onClick={onPlayVerse ? handleDelegatedVerseClick : undefined}
+      onKeyDown={onPlayVerse ? handleDelegatedVerseKeyDown : undefined}
     >
       <div className="verse-card-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>

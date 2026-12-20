@@ -35,7 +35,7 @@ import { edgeFetch } from '../../core/network/edgeOriginRouter';
 import {
   enrichSyllablesWithPhonetics,
   mapSyllableToChinesePhonetics,
-} from '../../core/sanskrit/phoneticMapper';
+} from '../../core/sanskrit/phoneticMapperCore';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import {
   HF_TTS_API_BASE_URL,
@@ -57,23 +57,25 @@ import {
   type AcousticChunkSpan,
   type BrowserOnnxStatus,
 } from './browserOnnxTtsEngine';
-import {
-  buildDharaniAudioFileName,
-  createStreamingMp3Encoder,
-  encodePcmToMp3Bytes,
-  encodePcmToWavBytes,
-  renderNeuralResonanceOffMainThread,
-  splitIastIntoExportSubclauses,
-  uint8ArrayToAudioBlob,
-  type AudioExportFormat,
-  type AudioExportProgress,
-  type ExportedDharaniAudio,
-  type StreamingMp3EncoderSession,
+import type {
+  AudioExportFormat,
+  AudioExportProgress,
+  ExportedDharaniAudio,
+  StreamingMp3EncoderSession,
 } from './audioExportEncoder';
 import {
   renderNeuralResonanceStereoPcm,
   type NeuralResonanceVariant,
 } from './neuralResonanceDsp';
+
+type AudioExportEncoderModule = typeof import('./audioExportEncoder');
+let audioExportEncoderModPromise: Promise<AudioExportEncoderModule> | null = null;
+function loadAudioExportEncoder(): Promise<AudioExportEncoderModule> {
+  if (!audioExportEncoderModPromise) {
+    audioExportEncoderModPromise = import('./audioExportEncoder');
+  }
+  return audioExportEncoderModPromise;
+}
 
 export type {
   AudioExportFormat,
@@ -477,25 +479,43 @@ class SanskritAudioEngine {
       subscribeBrowserOnnxStatus(() => {
         this.syncOnnxStatusFromEngine();
       });
+      const schedulePassiveBootInit = (fn: () => void) => {
+        const winAny = window as unknown as {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+        };
+        window.setTimeout(() => {
+          if (typeof winAny.requestIdleCallback === 'function') {
+            winAny.requestIdleCallback(() => fn(), { timeout: 2000 });
+          } else {
+            fn();
+          }
+        }, 4500);
+      };
+
       if (!this.isTrueLocalPythonOrigin() && this.isCloudflareProxyEligibleOrigin()) {
         // On Cloudflare Pages origins, GitHub Actions (.github/workflows/hf-keepalive.yml)
         // keeps the HF Neural TTS Space awake server-side at 0 Worker cost.
-        // Skip passive boot-time /api/health & keepalive Worker invocations and immediately
-        // warm up the in-browser ONNX model from static /ort-static/ + /models-static/.
+        // Defer passive 33MB ONNX WASM/model download until after initial First Paint settles
+        // (clicking Play or opening Fullscreen still triggers ONNX/Cloud TTS instantaneously!).
         this.pythonBackendAvailable = false;
         this.cloudflareApiProxyAvailable = true;
         this.hfCloudApiAvailable = true;
         this.healthProbed = true;
         if (isNeuralEngineMode(this.state.mode)) {
-          void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
-            if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
-              this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
-            }
+          schedulePassiveBootInit(() => {
+            if (this.state.isPlaying || isBrowserOnnxReady(this.state.voice)) return;
+            void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
+              if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
+                this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
+              }
+            });
           });
         }
       } else {
-        sendHfKeepAliveBeacon();
-        this.probeBackendHealth();
+        schedulePassiveBootInit(() => {
+          sendHfKeepAliveBeacon();
+          this.probeBackendHealth();
+        });
       }
     }
   }
@@ -4103,6 +4123,8 @@ class SanskritAudioEngine {
       return res;
     }
 
+    const exportMod = await loadAudioExportEncoder();
+
     // Cross-mode reuse: if dry stitched PCM for this exact (verses, voice, rate) is already cached,
     // skip 100% of neural synthesis and run only the fast off-main-thread resonance DSP!
     if (resonanceVariant) {
@@ -4115,7 +4137,7 @@ class SanskritAudioEngine {
           totalChunks: 1,
           percent: 84,
         });
-        const stereoRes = await renderNeuralResonanceOffMainThread(
+        const stereoRes = await exportMod.renderNeuralResonanceOffMainThread(
           cachedDry.channels[0],
           {
             sampleRate: cachedDry.sampleRate || SAMPLE_RATE,
@@ -4149,7 +4171,7 @@ class SanskritAudioEngine {
     for (let vIdx = 0; vIdx < verses.length; vIdx++) {
       const rawIast = (verses[vIdx]?.iast || '').trim();
       if (!rawIast) continue;
-      const subclauses = splitIastIntoExportSubclauses(rawIast, 220);
+      const subclauses = exportMod.splitIastIntoExportSubclauses(rawIast, 220);
       for (let sIdx = 0; sIdx < subclauses.length; sIdx++) {
         const sc = subclauses[sIdx];
         const isVerseEnd = sIdx === subclauses.length - 1;
@@ -4409,7 +4431,7 @@ class SanskritAudioEngine {
         totalChunks,
         percent: 89,
       });
-      const stereoRes = await renderNeuralResonanceOffMainThread(
+      const stereoRes = await exportMod.renderNeuralResonanceOffMainThread(
         fullPcm,
         {
           sampleRate: SAMPLE_RATE,
@@ -4505,6 +4527,7 @@ class SanskritAudioEngine {
     onProgress?: (progress: AudioExportProgress) => void;
     signal?: AbortSignal;
   }): Promise<ExportedDharaniAudio> {
+    const exportMod = await loadAudioExportEncoder();
     const format: AudioExportFormat = options.format === 'wav' ? 'wav' : 'mp3';
     const effRate = options.rate ?? this.state.rate ?? 1.0;
     const effVoice = options.voice ?? this.state.voice;
@@ -4520,7 +4543,7 @@ class SanskritAudioEngine {
       getNeuralResonanceVariant(effMode) === null &&
       !this.exportedPcmCache.has(dryPcmKey);
     const streamingMp3 = canStreamDryMp3
-      ? await createStreamingMp3Encoder({
+      ? await exportMod.createStreamingMp3Encoder({
           channels: 1,
           sampleRate: SAMPLE_RATE,
           kbps: 192,
@@ -4573,7 +4596,7 @@ class SanskritAudioEngine {
       if (pcmRes.streamedMp3Bytes && pcmRes.streamedMp3Bytes.byteLength > 0) {
         encodedBytes = pcmRes.streamedMp3Bytes;
       } else {
-        encodedBytes = await encodePcmToMp3Bytes(
+        encodedBytes = await exportMod.encodePcmToMp3Bytes(
           pcmRes.channels,
           pcmRes.sampleRate,
           192,
@@ -4590,16 +4613,16 @@ class SanskritAudioEngine {
       }
       mimeType = 'audio/mpeg';
     } else {
-      encodedBytes = encodePcmToWavBytes(pcmRes.channels, pcmRes.sampleRate);
+      encodedBytes = exportMod.encodePcmToWavBytes(pcmRes.channels, pcmRes.sampleRate);
       mimeType = 'audio/wav';
     }
 
-    const blob = uint8ArrayToAudioBlob(encodedBytes, mimeType);
+    const blob = exportMod.uint8ArrayToAudioBlob(encodedBytes, mimeType);
     const url =
       typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
         ? URL.createObjectURL(blob)
         : '';
-    const fileName = buildDharaniAudioFileName(options.dharaniTitle, format);
+    const fileName = exportMod.buildDharaniAudioFileName(options.dharaniTitle, format);
 
     options.onProgress?.({
       phase: 'encoding',

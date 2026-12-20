@@ -9,7 +9,7 @@
   --th-bg: #080a10;
   --th-stage-bg: radial-gradient(120% 95% at 50% 24%, #181e30 0%, #0d1019 56%, #07090e 100%);
   --th-rail-bg: #0b0d14;
-  --th-glass: rgba(18, 22, 34, 0.72);
+  --th-glass: rgba(15, 19, 30, 0.86);
   --th-glass-strong: rgba(20, 24, 38, 0.92);
   --th-border: rgba(235, 220, 194, 0.11);
   --th-border-strong: rgba(235, 220, 194, 0.22);
@@ -44,7 +44,7 @@
   --th-bg: #efe8da;
   --th-stage-bg: radial-gradient(120% 95% at 50% 24%, #fdfaf3 0%, #f5ede0 60%, #ebe0cc 100%);
   --th-rail-bg: #f6f1e6;
-  --th-glass: rgba(253, 250, 243, 0.8);
+  --th-glass: rgba(253, 250, 243, 0.92);
   --th-glass-strong: rgba(253, 250, 243, 0.96);
   --th-border: rgba(98, 74, 48, 0.14);
   --th-border-strong: rgba(98, 74, 48, 0.26);
@@ -294,7 +294,6 @@
   padding: 0.4rem;
   border-radius: 14px;
   background: var(--th-glass-strong);
-  backdrop-filter: blur(20px);
   border: 1px solid var(--th-border-strong);
   box-shadow: var(--shadow-lg);
   display: flex;
@@ -427,29 +426,29 @@
 .theater-ambient-orb {
   position: absolute;
   border-radius: 999px;
-  filter: blur(84px);
-  opacity: 0.7;
+  opacity: 0.72;
+  will-change: transform, opacity;
   transition: opacity 0.6s ease, transform 0.6s ease;
 }
 
 .theater-ambient-orb.orb-1 {
-  width: min(56vw, 520px);
-  height: min(56vw, 520px);
-  top: -12%;
-  left: 14%;
+  width: min(68vw, 660px);
+  height: min(68vw, 660px);
+  top: -18%;
+  left: 10%;
   background: var(--th-orb-1);
 }
 
 .theater-ambient-orb.orb-2 {
-  width: min(50vw, 460px);
-  height: min(50vw, 460px);
-  bottom: -14%;
-  right: 8%;
+  width: min(62vw, 600px);
+  height: min(62vw, 600px);
+  bottom: -20%;
+  right: 4%;
   background: var(--th-orb-2);
 }
 
 .theater-root.is-chanting .theater-ambient-orb {
-  animation: theater-breathe 5.2s ease-in-out infinite alternate;
+  opacity: 0.85;
 }
 
 @keyframes theater-breathe {
@@ -472,13 +471,11 @@
   transform: translate(-50%, -50%);
   color: var(--th-gold);
   opacity: 0.055;
-  animation: theater-mandala-rotate 90s linear infinite;
-  animation-play-state: paused;
+  /* Static subtle background mandala: avoids 60fps full-viewport overdraw behind rotating wheels */
 }
 
 .theater-root.is-chanting .theater-mandala-watermark {
-  animation-play-state: running;
-  opacity: 0.095;
+  opacity: 0.09;
 }
 
 @keyframes theater-mandala-rotate {
@@ -594,7 +591,6 @@
   padding: 0.24rem 0.84rem;
   border-radius: 999px;
   background: var(--th-glass);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--th-border-strong);
   font-size: 0.76rem;
   line-height: 1.55;
@@ -829,7 +825,6 @@
   height: 74px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
   color: #fffcf7;
   display: flex;
   align-items: center;
@@ -893,7 +888,6 @@
   border-radius: 999px;
   border: 1px solid var(--th-border-strong);
   background: var(--th-glass);
-  backdrop-filter: blur(12px);
   color: var(--th-ink);
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.14s ease, border-color 0.15s ease;
@@ -985,7 +979,6 @@
   height: 44px;
   border-radius: 999px;
   background: var(--th-glass);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--th-border);
   display: inline-flex;
   align-items: center;
@@ -1111,7 +1104,6 @@
   border-radius: 999px;
   border: 1px solid var(--th-border-strong);
   background: var(--th-glass);
-  backdrop-filter: blur(10px);
   color: var(--th-gold);
   font-size: 0.74rem;
   font-weight: 700;
@@ -1307,8 +1299,6 @@
   padding: 0.85rem 0.92rem;
   border-radius: 16px;
   background: var(--th-glass-strong);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
   border: 1px solid var(--th-border-strong);
   box-shadow: var(--shadow-lg);
   display: flex;
@@ -2194,7 +2184,6 @@
   padding: 0.26rem 0.72rem;
   border-radius: 999px;
   background: rgba(14, 18, 30, 0.94);
-  backdrop-filter: blur(14px);
   border: 1px solid rgba(228, 186, 100, 0.56);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   color: #f8f2e6;
@@ -2723,7 +2712,6 @@
   padding: 0.68rem 0.84rem;
   border-radius: 14px;
   background: var(--th-glass-strong);
-  backdrop-filter: blur(18px);
   border: 1px solid rgba(228, 186, 100, 0.38);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
   display: flex;
@@ -3047,6 +3035,9 @@
   flex-direction: column;
   gap: 0.56rem;
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 255px;
+  contain: layout style;
 }
 
 .th-card-thumb {
@@ -3147,9 +3138,8 @@
   gap: 0.22rem;
   padding: 0.14rem 0.48rem;
   border-radius: 6px;
-  background: rgba(8, 10, 16, 0.56);
-  backdrop-filter: blur(8px);
-  color: rgba(246, 240, 228, 0.86);
+  background: rgba(8, 10, 16, 0.72);
+  color: rgba(246, 240, 228, 0.9);
   font-size: 0.67rem;
   font-weight: 700;
   line-height: 1.45;
@@ -3438,7 +3428,6 @@
   border-radius: 999px;
   border: 1px solid var(--th-border-strong);
   background: var(--th-glass);
-  backdrop-filter: blur(14px);
   color: var(--th-ink);
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.14s ease;
@@ -3460,7 +3449,6 @@
   border-radius: 999px;
   border: 1px solid var(--th-border-strong);
   background: var(--th-glass);
-  backdrop-filter: blur(14px);
 }
 
 .theater-fs-search-input {
@@ -3508,7 +3496,6 @@
   border-radius: 999px;
   border: 1px solid var(--th-border-strong);
   background: var(--th-glass);
-  backdrop-filter: blur(14px);
   color: var(--th-ink);
   font-size: 0.78rem;
   font-weight: 700;
@@ -3566,7 +3553,6 @@
   border-radius: 8px;
   border: 1px solid var(--th-border);
   background: var(--th-glass);
-  backdrop-filter: blur(12px);
   color: var(--th-ink);
   font-size: 0.76rem;
   font-weight: 600;
@@ -3601,7 +3587,6 @@
   border-radius: 8px;
   border: 1px solid var(--th-border);
   background: var(--th-glass);
-  backdrop-filter: blur(12px);
   color: var(--th-ink-sub);
   font-size: 0.75rem;
   font-weight: 600;
@@ -3621,7 +3606,6 @@
   flex: 0 0 auto;
   z-index: 16;
   background: rgba(7, 9, 14, 0.88);
-  backdrop-filter: blur(18px);
   border-top: 1px solid var(--th-border);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -3829,7 +3813,6 @@
   border-radius: 999px;
   border: 1px solid var(--th-border);
   background: var(--th-glass);
-  backdrop-filter: blur(10px);
   color: var(--th-ink-sub);
   font-family: var(--font-zh-sans);
   font-size: 0.7rem;
@@ -4170,8 +4153,6 @@
   padding: 3px;
   border-radius: 999px;
   background: var(--th-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--th-border-strong);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
   transition: opacity 0.2s ease;
@@ -4275,6 +4256,30 @@
   font-family: var(--font-siddham), var(--font-zh-serif), serif;
 }
 
+.mantra-wheel-canvas-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.mantra-wheel-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.mantra-wheel-stage-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
 .mw-active-arc-path {
   transition: stroke-opacity 0.2s ease;
 }
@@ -4316,22 +4321,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 12px 28px rgba(150, 20, 16, 0.34));
-  transition: filter 0.3s ease;
+  box-shadow: 0 12px 32px rgba(150, 20, 16, 0.38);
+  transition: box-shadow 0.3s ease;
+  contain: layout style;
 }
 
 .theater-stage-wheel-panel.is-chanting .theater-stage-wheel-frame {
-  filter: drop-shadow(0 14px 36px rgba(188, 36, 22, 0.48));
+  box-shadow: 0 14px 40px rgba(188, 36, 22, 0.52);
 }
 
 .theater-root[data-theme-mode='light'] .theater-stage-wheel-frame {
-  filter: drop-shadow(0 10px 24px rgba(140, 24, 18, 0.24));
+  box-shadow: 0 10px 26px rgba(140, 24, 18, 0.26);
 }
 
 .theater-stage-wheel-rotor {
   width: 100%;
   height: 100%;
   will-change: transform;
+  contain: layout style;
 }
 
 .theater-stage-wheel-caption {
@@ -4343,7 +4350,6 @@
   padding: 0.22rem 0.68rem;
   border-radius: 999px;
   background: var(--th-glass);
-  backdrop-filter: blur(10px);
   border: 1px solid var(--th-border);
   font-size: 0.7rem;
   font-weight: 600;
@@ -4385,17 +4391,18 @@
 .th-card-wheel-svg {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 6px 18px rgba(138, 18, 16, 0.34));
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(138, 18, 16, 0.34);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
 }
 
 .theater-root[data-theme-mode='light'] .th-card-wheel-svg {
-  filter: drop-shadow(0 5px 14px rgba(138, 22, 18, 0.22));
+  box-shadow: 0 5px 14px rgba(138, 22, 18, 0.22);
 }
 
 .th-home-card:hover .th-card-wheel-svg {
   transform: scale(1.045) rotate(14deg);
-  filter: drop-shadow(0 10px 24px rgba(168, 24, 18, 0.44));
+  box-shadow: 0 10px 24px rgba(168, 24, 18, 0.44);
 }
 
 .th-card-thumb {
@@ -4450,11 +4457,12 @@
   overflow: visible;
   pointer-events: none;
   user-select: none;
+  contain: layout style;
 }
 
 .th3d-aura-glow {
   position: absolute;
-  inset: 14% 10%;
+  inset: 8% 4%;
   border-radius: 999px;
   background: radial-gradient(
     ellipse at 50% 50%,
@@ -4462,7 +4470,6 @@
     rgba(228, 186, 100, 0.1) 42%,
     transparent 74%
   );
-  filter: blur(18px);
 }
 
 .theater-root[data-theme-mode='light'] .th3d-aura-glow {
@@ -4493,15 +4500,14 @@
   align-items: center;
   justify-content: center;
   color: #fff6d4;
-  filter: drop-shadow(0 0 12px rgba(244, 210, 122, 0.85))
-    drop-shadow(0 0 24px rgba(154, 198, 255, 0.45));
+  text-shadow: 0 0 12px rgba(244, 210, 122, 0.85), 0 0 24px rgba(154, 198, 255, 0.45);
+  will-change: transform;
   animation: th3d-bija-float 3.8s ease-in-out infinite;
 }
 
 .theater-root[data-theme-mode='light'] .th3d-center-bija {
   color: #a81e1c;
-  filter: drop-shadow(0 4px 10px rgba(168, 30, 28, 0.35))
-    drop-shadow(0 0 12px rgba(226, 174, 72, 0.35));
+  text-shadow: 0 4px 10px rgba(168, 30, 28, 0.35), 0 0 12px rgba(226, 174, 72, 0.35);
 }
 
 .th3d-bija-text {
@@ -4589,7 +4595,6 @@
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  transform-style: preserve-3d;
   backface-visibility: visible;
 }
 
@@ -4702,8 +4707,7 @@
   color: var(--g3d-face);
   text-shadow:
     0 1px 0 var(--g3d-mid),
-    0 2px 0 var(--g3d-depth),
-    0 0 10px var(--g3d-glow);
+    0 2px 0 var(--g3d-depth);
 }
 
 .th3d-glyph-mid,
@@ -4720,8 +4724,8 @@
 
 .th3d-glyph-depth {
   color: var(--g3d-depth);
-  transform: translateZ(-3.6px);
-  opacity: 0.9;
+  transform: translate3d(1px, 1.5px, 0);
+  opacity: 0.88;
 }
 
 .th3d-glyph.is-divider {
@@ -4770,7 +4774,6 @@
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   background: var(--th-glass);
-  backdrop-filter: blur(10px);
   border: 1px solid var(--th-border);
 }
 

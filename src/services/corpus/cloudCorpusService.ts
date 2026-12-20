@@ -30,17 +30,14 @@ import {
   idbSet,
 } from '../../core/corpus/idbCache';
 import {
-  FIRST_SCREEN_CORPUS,
+  FIRST_SCREEN_CORPUS_BASE as FIRST_SCREEN_CORPUS,
   attachLazyWordsToEntries,
-} from '../../data/firstScreenCorpus';
+} from '../../data/firstScreenCorpusData';
 import { CORPUS_AUTHORITATIVE_STATS } from '../../data/corpusStats';
-import {
-  hydrateCloudSearchIndex,
-  hydrateTaishoSearchIndex,
-  type CloudSearchIndexPayload,
-  type SearchSuggestionItem,
+import type {
+  CloudSearchIndexPayload,
+  SearchSuggestionItem,
 } from '../../core/search/searchEngine';
-import { hydrateExtendedSanskritLexicon } from '../../core/sanskrit/sanskritLexicon';
 import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
 export type TaishoEntry = TaishoMikkyoFileEntry;
@@ -338,7 +335,7 @@ async function parseJsonOrGzipBufferMainThread<T>(
   return { data: JSON.parse(text) as T, wasGzip: true, rawBuf: buf };
 }
 
-async function parseJsonOrGzipBuffer<T>(
+export async function parseJsonOrGzipBuffer<T>(
   buf: Uint8Array
 ): Promise<{ data: T; wasGzip: boolean; rawBuf: Uint8Array }> {
   if (buf.length < 2) {
@@ -506,23 +503,41 @@ async function waitWhileAudioPlaying(): Promise<void> {
   }
 }
 
+function waitForIdleWindow(timeoutMs = 5000): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  const ric = (
+    window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    }
+  ).requestIdleCallback;
+  if (typeof ric === 'function') {
+    return new Promise((resolve) => {
+      ric(() => resolve(), { timeout: timeoutMs });
+    });
+  }
+  return yieldTask(120);
+}
+
 function enqueueIdleIdbSet(key: string, value: unknown): void {
   idbPersistQueue.push({ key, value });
   if (idbPersistRunning) return;
   idbPersistRunning = true;
   void (async () => {
     try {
+      // Let initial Home paint, card clicks, and Fullscreen stage transitions settle
+      // completely before running structured-clone IndexedDB writes (~200ms on 14k catalog).
+      await yieldTask(3000);
       while (idbPersistQueue.length > 0) {
-        // Defer heavy IndexedDB structured-clone writes while audio chanting is active
         await waitWhileAudioPlaying();
+        await waitForIdleWindow(5000);
         const next = idbPersistQueue.shift();
         if (!next) break;
-        await yieldTask(60);
         if (isAudioPlayingNow()) {
           idbPersistQueue.unshift(next);
           continue;
         }
         await idbSet(next.key, next.value).catch(() => {});
+        await yieldTask(120);
       }
     } finally {
       idbPersistRunning = false;
@@ -714,7 +729,9 @@ export function loadTaishoIndexShard(): Promise<TaishoMikkyoFileEntry[]> {
       .then((res) => {
         const list = Array.isArray(res.data) ? res.data : [];
         loadedTaishoIndexData = list;
-        hydrateTaishoSearchIndex(list);
+        void import('../../core/search/searchEngine')
+          .then((m) => m.hydrateTaishoSearchIndex(list))
+          .catch(() => {});
         return list;
       })
       .catch((err) => {
@@ -751,57 +768,75 @@ export async function queryCloudSearchApi(
 }
 
 function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEntry[] {
-  const firstScreenById = new Map<string, DharaniEntry>();
+  const existingHydratedById = new Map<string, DharaniEntry>();
   for (let i = 0; i < FIRST_SCREEN_CORPUS.length; i++) {
-    firstScreenById.set(FIRST_SCREEN_CORPUS[i].id, FIRST_SCREEN_CORPUS[i]);
+    existingHydratedById.set(FIRST_SCREEN_CORPUS[i].id, FIRST_SCREEN_CORPUS[i]);
+  }
+  for (let i = 0; i < currentEntries.length; i++) {
+    const e = currentEntries[i];
+    if (e.verses.length > 0 && !existingHydratedById.has(e.id)) {
+      existingHydratedById.set(e.id, e);
+    }
   }
 
   const { tables, entries: rows } = payload;
+  const shardFiles = tables.shardFiles;
+  const sourceTypes = tables.sourceTypes;
+  const dbIds = tables.dbIds;
+  const badges = tables.badges;
+  const categories = tables.categories;
+  const translators = tables.translators;
+  const sutraSources = tables.sutraSources;
+  const deities = tables.deities;
+
   const out: DharaniEntry[] = new Array(rows.length);
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const id = r.i;
-    const shardFile = tables.shardFiles[r.sh] || '';
+    const shardFile = shardFiles[r.sh] || '';
     if (shardFile) {
       entryShardFileById.set(id, shardFile);
     }
 
-    const existing = firstScreenById.get(id);
+    const existing = existingHydratedById.get(id);
     if (existing && existing.verses.length >= r.vc) {
       hydratedEntryIds.add(id);
       out[i] = existing;
       continue;
     }
 
-    const [stIdx, dbIdx, badgeIdx, cbetaId, gretilFile] = r.p;
-    const sourceType = (tables.sourceTypes[stIdx] ||
-      'GLOBAL-12DB') as AuthoritativeProvenance['sourceType'];
-    const databaseId = dbIdx >= 0 ? tables.dbIds[dbIdx] || undefined : undefined;
-    const databaseBadgeZh = badgeIdx >= 0 ? tables.badges[badgeIdx] || undefined : undefined;
+    const p = r.p;
+    const sourceType = (sourceTypes[p[0]] || 'GLOBAL-12DB') as AuthoritativeProvenance['sourceType'];
+    const databaseId = p[1] >= 0 ? dbIds[p[1]] || undefined : undefined;
+    const databaseBadgeZh = p[2] >= 0 ? badges[p[2]] || undefined : undefined;
+    const cbetaId = p[3] || undefined;
+    const gretilFile = p[4] || undefined;
+    const sn = r.sn || '';
 
+    // Monomorphic fixed-shape object literal (zero conditional spread hidden-class transitions across 14,522 rows!)
     const stub: DharaniEntry = {
       id,
       titleZh: r.t,
       titleSanskritIast: r.s || '',
       titleEnglish: r.e || '',
-      categoryId: (tables.categories[r.cat] || 'global-12db-canon') as DharaniCategoryId,
+      categoryId: (categories[r.cat] || 'global-12db-canon') as DharaniCategoryId,
       taishoNo: r.no || '',
-      translatorZh: r.tr >= 0 ? tables.translators[r.tr] || '' : '',
-      sutraSourceZh: r.src >= 0 ? tables.sutraSources[r.src] || '' : '',
-      deityZh: r.de >= 0 ? tables.deities[r.de] || '' : '',
-      ...(r.bj ? { bijaIast: r.bj } : {}),
-      meritsAndSummaryZh: r.sn || '',
+      translatorZh: r.tr >= 0 ? translators[r.tr] || '' : '',
+      sutraSourceZh: r.src >= 0 ? sutraSources[r.src] || '' : '',
+      deityZh: r.de >= 0 ? deities[r.de] || '' : '',
+      bijaIast: r.bj || undefined,
+      meritsAndSummaryZh: sn,
       recitationTipsZh: '',
       provenance: {
         sourceType,
-        ...(databaseId ? { databaseId } : {}),
-        ...(databaseBadgeZh ? { databaseBadgeZh } : {}),
-        ...(cbetaId ? { cbetaId } : {}),
-        ...(gretilFile ? { gretilFile } : {}),
+        databaseId,
+        databaseBadgeZh,
+        cbetaId,
+        gretilFile,
         editionCitation: databaseBadgeZh || '',
         manuscriptNotesZh: '',
-        ...(r.sn ? { rawSnippet: r.sn } : {}),
+        rawSnippet: sn || undefined,
       },
       verses: existing ? existing.verses : [],
     };
@@ -831,7 +866,15 @@ export async function ensureEntryHydrated(entryId: string): Promise<DharaniEntry
     return currentEntries[existingIdx] || null;
   }
 
-  const shardFile = entryShardFileById.get(entryId);
+  let shardFile = entryShardFileById.get(entryId);
+  if (!shardFile && catalogIndexPromise) {
+    await catalogIndexPromise.catch(() => {});
+    shardFile = entryShardFileById.get(entryId);
+    const idxAfterCat = entryIndexById.get(entryId);
+    if (hydratedEntryIds.has(entryId) && idxAfterCat !== undefined) {
+      return currentEntries[idxAfterCat] || null;
+    }
+  }
   if (!shardFile) {
     if (hydrationPromise) {
       await hydrationPromise.catch(() => {});
@@ -1043,13 +1086,74 @@ async function runBoundedPool<T, R>(
   return results;
 }
 
+let catalogIndexPromise: Promise<{
+  manifestShards: ManifestEntryShardDescriptor[] | null;
+  loadedCatalog: boolean;
+}> | null = null;
+
+/**
+ * Lightweight Catalog-First Boot (`manifest.json` + `catalog-index-v1.json.gz`, ~1.2 MiB gz / <5ms IDB):
+ * Populates ALL 14,522 directory entries + per-entry sub-shard pointers (`ensureEntryHydrated`)
+ * in a SINGLE coalesced emission WITHOUT eagerly downloading 25+ MiB of full-text shards on Home load!
+ */
+export function loadCloudCatalogIndex(): Promise<{
+  manifestShards: ManifestEntryShardDescriptor[] | null;
+  loadedCatalog: boolean;
+}> {
+  if (catalogIndexPromise) {
+    return catalogIndexPromise;
+  }
+
+  const p = (async () => {
+    const [manifestResult, catalogResult] = await Promise.all([
+      fetchCachedJsonShard<CloudCorpusManifestV2>('manifest.json', {
+        staleWhileRevalidate: true,
+      }).catch(() => null),
+      fetchCachedJsonShard<CatalogIndexV1Payload>('catalog-index-v1.json', {
+        gzOnly: true,
+      }).catch(() => null),
+    ]);
+
+    const manifestShards: ManifestEntryShardDescriptor[] | null =
+      Array.isArray(manifestResult?.data?.entryShards) &&
+      manifestResult!.data.entryShards.length > 0
+        ? manifestResult!.data.entryShards
+        : null;
+
+    let loadedCatalog = false;
+    if (
+      catalogResult?.data &&
+      Array.isArray(catalogResult.data.entries) &&
+      catalogResult.data.entries.length > 0
+    ) {
+      loadedCatalog = true;
+      if (currentStatus.phase !== 'ready') {
+        currentEntries = decodeCatalogIndexToEntries(catalogResult.data);
+        rebuildEntryIndexMap();
+        currentStatus = {
+          ...currentStatus,
+          loadedCount: currentEntries.length,
+          totalCount: Math.max(catalogResult.data.totalEntries || 0, currentEntries.length),
+          source: catalogResult.fromCache ? 'cache-storage' : catalogResult.source,
+        };
+        notifyListeners();
+      }
+    }
+
+    return { manifestShards, loadedCatalog };
+  })().catch((err) => {
+    if (catalogIndexPromise === p) catalogIndexPromise = null;
+    throw err;
+  });
+
+  catalogIndexPromise = p;
+  return p;
+}
+
 /**
  * Loads all 30 international databases + GRETIL + Taishō index + Sanskrit lexicon asynchronously:
- * - Stage 0: SWR manifest discovery (instant cache-first + background refresh, 0ms blocking RTT)
- * - Stage 1: Single-request `catalog-index-v1.json.gz` (~740 KiB gz / <3ms IDB) -> all 14,522
- *            directory items appear immediately in 1 coalesced emission!
- * - Stage 2: Bounded parallel full-shard + index hydration (concurrency=4 desktop / 2 mobile,
- *            ZERO hardcoded 80ms sleeps, IDB structured-clone cached) -> 1 final `ready` emission!
+ * - Stage 0 + 1: Reuses `loadCloudCatalogIndex()` (`catalog-index-v1.json.gz`).
+ * - Stage 2: Audio-aware background hydration of all full-text shards + search index + lexicon.
  */
 export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   if (currentStatus.phase === 'ready' && currentEntries.length >= 2000) {
@@ -1068,43 +1172,13 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
   let runPromise: Promise<DharaniEntry[]> | null = null;
   runPromise = (async () => {
     try {
-      // Stage 0 + Stage 1 in parallel: SWR manifest + compact 14,522-entry catalog-index-v1.json.gz
-      const [manifestResult, catalogResult] = await Promise.all([
-        fetchCachedJsonShard<CloudCorpusManifestV2>('manifest.json', {
-          staleWhileRevalidate: true,
-        }).catch(() => null),
-        fetchCachedJsonShard<CatalogIndexV1Payload>('catalog-index-v1.json', {
-          gzOnly: true,
-        }).catch(() => null),
-      ]);
-
-      const manifestShards: ManifestEntryShardDescriptor[] | null =
-        Array.isArray(manifestResult?.data?.entryShards) &&
-        manifestResult!.data.entryShards.length > 0
-          ? manifestResult!.data.entryShards
-          : null;
-
-      // Instant full-directory emission (14,522 entries in 1 single update!)
-      if (
-        catalogResult?.data &&
-        Array.isArray(catalogResult.data.entries) &&
-        catalogResult.data.entries.length > 0
-      ) {
-        currentEntries = decodeCatalogIndexToEntries(catalogResult.data);
-        rebuildEntryIndexMap();
-        currentStatus = {
-          ...currentStatus,
-          loadedCount: currentEntries.length,
-          totalCount: Math.max(catalogResult.data.totalEntries || 0, currentEntries.length),
-          source: catalogResult.fromCache ? 'cache-storage' : catalogResult.source,
-        };
-        notifyListeners();
-      }
+      // Stage 0 + Stage 1 (deduplicated with catalog-first boot!)
+      const { manifestShards } = await loadCloudCatalogIndex();
 
       // Give initial first-screen paint & ONNX neural engine startup a brief head start
       // before streaming multi-megabyte background full-text shards (catalog-index-v1 is already live).
       if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
-        await yieldTask(600);
+        await yieldTask(400);
         await waitWhileAudioPlaying();
       }
 
@@ -1137,7 +1211,11 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
         waitWhileAudioPlaying()
           .then(() => fetchCachedJsonShard<Record<string, [string, string?, string?]>>('sanskrit-lexicon-v1.json'))
           .then((lexRes) => {
-            if (lexRes?.data) hydrateExtendedSanskritLexicon(lexRes.data);
+            if (lexRes?.data) {
+              return import('../../core/sanskrit/sanskritLexicon')
+                .then((m) => m.hydrateExtendedSanskritLexicon(lexRes.data))
+                .catch(() => {});
+            }
           })
           .catch(() => {}),
         waitWhileAudioPlaying()
@@ -1149,7 +1227,9 @@ export function loadFullCloudCorpus(): Promise<DharaniEntry[]> {
           .catch(() => fetchCachedJsonShard<CloudSearchIndexPayload>('search-index-v1.json'))
           .then((searchIdxRes) => {
             if (searchIdxRes?.data) {
-              hydrateCloudSearchIndex(searchIdxRes.data);
+              return import('../../core/search/searchEngine')
+                .then((m) => m.hydrateCloudSearchIndex(searchIdxRes.data))
+                .catch(() => {});
             }
           })
           .catch(() => {}),

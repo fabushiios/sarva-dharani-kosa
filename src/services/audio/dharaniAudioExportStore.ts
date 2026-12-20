@@ -6,18 +6,35 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import type { DharaniVerse } from '../../types/kosaTypes';
-import {
-  buildDharaniAudioFileName,
-  triggerBrowserAudioDownload,
-  type AudioExportFormat,
-  type AudioExportProgress,
-  type ExportedDharaniAudio,
+import { sanitizeDharaniFileBaseName } from '../../core/share/filenameSanitizer';
+import type {
+  AudioExportFormat,
+  AudioExportProgress,
+  ExportedDharaniAudio,
 } from './audioExportEncoder';
 import {
   sanskritAudioEngine,
   type AudioEngineMode,
   type SanskritVoiceGender,
 } from './sanskritAudioEngine';
+
+function buildDharaniAudioFileNameLocal(
+  dharaniTitle: string | undefined | null,
+  format: AudioExportFormat = 'mp3',
+  fallbackTitle = '陀罗尼音频'
+): string {
+  const ext = format === 'wav' ? 'wav' : 'mp3';
+  return `${sanitizeDharaniFileBaseName(dharaniTitle, fallbackTitle)}.${ext}`;
+}
+
+async function triggerBrowserAudioDownloadLazy(
+  blob: Blob,
+  fileName: string,
+  existingObjectUrl?: string
+): Promise<string> {
+  const mod = await import('./audioExportEncoder');
+  return mod.triggerBrowserAudioDownload(blob, fileName, existingObjectUrl);
+}
 
 export interface ActiveAudioExportJob {
   entryId: string;
@@ -302,7 +319,7 @@ class DharaniAudioExportStore {
   }): Promise<ExportedDharaniAudio | null> {
     const format: AudioExportFormat = params.format === 'wav' ? 'wav' : 'mp3';
     const signature = this.buildSignature(params);
-    const exactFileName = buildDharaniAudioFileName(params.dharaniTitle, format);
+    const exactFileName = buildDharaniAudioFileNameLocal(params.dharaniTitle, format);
 
     // 1. Synchronous 0ms download fast-path if this exact audio is already in RAM cache
     const cached = this.cacheBySignature.get(signature)?.[format];
@@ -314,7 +331,7 @@ class DharaniAudioExportStore {
       this.storeExportedAudio(signature, updatedCached);
       this.latestFormatByEntryId.set(params.entryId, format);
       this.errorByEntryId.delete(params.entryId);
-      triggerBrowserAudioDownload(
+      await triggerBrowserAudioDownloadLazy(
         updatedCached.blob,
         updatedCached.fileName,
         updatedCached.url
@@ -334,7 +351,7 @@ class DharaniAudioExportStore {
       this.storeExportedAudio(signature, persisted);
       this.latestFormatByEntryId.set(params.entryId, format);
       this.errorByEntryId.delete(params.entryId);
-      triggerBrowserAudioDownload(persisted.blob, persisted.fileName, persisted.url);
+      await triggerBrowserAudioDownloadLazy(persisted.blob, persisted.fileName, persisted.url);
       this.notify();
       return persisted;
     }
@@ -416,7 +433,7 @@ class DharaniAudioExportStore {
       this.activeAbortController = null;
       this.notify();
 
-      triggerBrowserAudioDownload(exported.blob, exported.fileName, exported.url);
+      await triggerBrowserAudioDownloadLazy(exported.blob, exported.fileName, exported.url);
       void this.writePersistentExportedAudio(signature, exported);
       return exported;
     } catch (err) {
@@ -511,8 +528,8 @@ export function useDharaniAudioExport(params: {
     exportedWav: cached.wav ?? null,
     latestExported,
     exportError,
-    expectedMp3FileName: buildDharaniAudioFileName(params.dharaniTitle, 'mp3'),
-    expectedWavFileName: buildDharaniAudioFileName(params.dharaniTitle, 'wav'),
+    expectedMp3FileName: buildDharaniAudioFileNameLocal(params.dharaniTitle, 'mp3'),
+    expectedWavFileName: buildDharaniAudioFileNameLocal(params.dharaniTitle, 'wav'),
     triggerDownload,
   };
 }

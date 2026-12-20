@@ -1449,10 +1449,21 @@ export default defineConfig({
           if (normId.includes('/node_modules/')) {
             return 'vendor';
           }
+          if (
+            normId.includes('/src/core/sanskrit/sanskritLexicon') ||
+            normId.includes('/src/core/sanskrit/wordGlossBuilder') ||
+            normId.endsWith('/src/core/sanskrit/phoneticMapper.ts') ||
+            normId.includes('/src/data/generated/sanskritCoreLexicon')
+          ) {
+            return 'core-lexicon';
+          }
           // Pin core Sanskrit runtime modules into their own lightweight chunk so Rollup
           // NEVER hoists `transliterator.ts` / `prosody.ts` / `phoneticMapper.ts` into any
           // 8-16 MB `corpus-*` data chunk on initial page load.
-          if (normId.includes('/src/core/sanskrit/')) {
+          if (
+            normId.includes('/src/core/sanskrit/') ||
+            normId.includes('/src/data/lazyWordGlossRegistry')
+          ) {
             return 'core-sanskrit';
           }
           const isDataModule = normId.includes('/src/data/');

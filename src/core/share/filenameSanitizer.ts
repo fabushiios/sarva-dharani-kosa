@@ -13,7 +13,7 @@
  *   3. Private Use Area (PUA), control characters, `U+FFFD`, and OS-illegal path separators.
  */
 
-import { CJK_VARIANT_FOLD } from '../search/cjkFold';
+import { CJK_VARIANT_FOLD } from '../search/cjkVariantTable';
 
 /**
  * Authoritative Buddhist / CBETA Fangshan non-BMP (CJK Extension B–I & Compatibility Supplement)
@@ -184,3 +184,60 @@ export function sanitizePosterFileBaseName(
   }
   return sliced;
 }
+
+const MAX_AUDIO_UTF8_BASENAME_BYTES = 248;
+const WINDOWS_RESERVED_AUDIO_FILENAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+let sharedAudioUtf8Encoder: TextEncoder | null = null;
+
+function getSharedAudioUtf8Encoder(): TextEncoder | null {
+  if (typeof TextEncoder === 'undefined') return null;
+  if (!sharedAudioUtf8Encoder) {
+    sharedAudioUtf8Encoder = new TextEncoder();
+  }
+  return sharedAudioUtf8Encoder;
+}
+
+/**
+ * Sanitizes a Dharani title so it matches the exact displayed Dharani name
+ * while remaining 100% legal on Windows, macOS, Linux, iOS, and Android filesystems.
+ */
+export function sanitizeDharaniFileBaseName(
+  rawTitle: string | undefined | null,
+  fallbackTitle = '陀罗尼音频'
+): string {
+  const candidate = normalizeRareCharsForOsFilename(String(rawTitle ?? ''), {
+    normalizeExtA: false,
+  })
+    .replace(/[\u0000-\u001f\u007f]+/g, '')
+    .replace(/[\\/:*?"<>|]+/g, '·')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+
+  const rawBase = candidate || fallbackTitle;
+  const base = WINDOWS_RESERVED_AUDIO_FILENAME_RE.test(rawBase) ? `${rawBase}_audio` : rawBase;
+
+  const encoder = getSharedAudioUtf8Encoder();
+  if (!encoder) {
+    return Array.from(base).slice(0, 80).join('');
+  }
+
+  if (encoder.encode(base).byteLength <= MAX_AUDIO_UTF8_BASENAME_BYTES) {
+    return base;
+  }
+
+  let acc = '';
+  let usedBytes = 0;
+  for (const cp of base) {
+    const code = cp.codePointAt(0) ?? 0;
+    const cpBytes = code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+    if (usedBytes + cpBytes > MAX_AUDIO_UTF8_BASENAME_BYTES) {
+      break;
+    }
+    acc += cp;
+    usedBytes += cpBytes;
+  }
+  const truncated = acc.trim().replace(/[.\s]+$/g, '') || fallbackTitle;
+  return WINDOWS_RESERVED_AUDIO_FILENAME_RE.test(truncated) ? `${truncated}_audio` : truncated;
+}
+

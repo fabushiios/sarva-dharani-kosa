@@ -11,7 +11,7 @@
  * - `merits-index-v2.json.gz`: full monolithic index (kept 100% backward-compatible with in-place normalization).
  */
 import type { DharaniEntry } from '../../types/kosaTypes';
-import { HF_CORPUS_CDN_BASE } from './cloudCorpusService';
+import { HF_CORPUS_CDN_BASE, parseJsonOrGzipBuffer } from './cloudCorpusService';
 import { idbGet, idbPurgeStaleNamespace, idbSet } from '../../core/corpus/idbCache';
 import { edgeFetch } from '../../core/network/edgeOriginRouter';
 
@@ -446,19 +446,8 @@ async function gunzipJson<T>(resp: Response): Promise<T> {
   }
   const buf = new Uint8Array(await resp.arrayBuffer());
   if (buf.length < 2) throw new Error('Empty merits payload');
-  if (!(buf[0] === 0x1f && buf[1] === 0x8b)) {
-    const rawStr = new TextDecoder().decode(buf);
-    if (rawStr.trimStart().startsWith('<')) {
-      throw new Error('HTML fallback');
-    }
-    return JSON.parse(rawStr) as T;
-  }
-  if (typeof DecompressionStream === 'undefined') {
-    throw new Error('DecompressionStream unavailable for gzip merits payload');
-  }
-  const ds = new DecompressionStream('gzip');
-  const stream = new Blob([buf]).stream().pipeThrough(ds);
-  return JSON.parse(await new Response(stream).text()) as T;
+  const { data } = await parseJsonOrGzipBuffer<T>(buf);
+  return data;
 }
 
 const MERITS_FETCH_TIMEOUT_MS = 12000;

@@ -1544,6 +1544,219 @@ function getOrBuildMeritLinkIndex(
   return compiled;
 }
 
+const MERIT_INDEX_ASYNC_INFLIGHT = new WeakMap<
+  MeritsIndexPayload,
+  { catalogLen: number; catalogRef: CanonCatalogItem[] | undefined; promise: Promise<CompiledMeritLinkIndex> }
+>();
+
+function yieldMeritSlice(): Promise<void> {
+  if (typeof setTimeout !== 'function') return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Time-sliced non-blocking version of `getOrBuildMeritLinkIndex` for browser runtime:
+ * builds the exact same `CompiledMeritLinkIndex` in <= 6ms slices so compiling 3,969+
+ * canon merit entries produces ZERO Long Tasks (>50ms) and zero animation frame drops!
+ */
+async function ensureCompiledMeritLinkIndexAsync(
+  meritIndex: MeritsIndexPayload,
+  canonCatalog?: CanonCatalogItem[]
+): Promise<CompiledMeritLinkIndex> {
+  const catLen = canonCatalog?.length ?? 0;
+  const cached = MERIT_INDEX_CACHE.get(meritIndex);
+  if (cached && cached.catalogLen === catLen && (catLen === 0 || cached.catalogRef === canonCatalog)) {
+    return cached.compiled;
+  }
+  if (typeof window === 'undefined') {
+    return getOrBuildMeritLinkIndex(meritIndex, canonCatalog);
+  }
+  const inflight = MERIT_INDEX_ASYNC_INFLIGHT.get(meritIndex);
+  if (inflight && inflight.catalogLen === catLen && (catLen === 0 || inflight.catalogRef === canonCatalog)) {
+    return inflight.promise;
+  }
+
+  const p = (async (): Promise<CompiledMeritLinkIndex> => {
+    const canonProfiles = new Map<string, ScriptureMeritProfile>();
+    const canonIdByLower = new Map<string, string>();
+    const catalogMap = new Map<string, CanonCatalogItem>();
+    const dharaniByExactStem = new Map<string, IndexedDharaniTargetName[]>();
+    const dharaniLongNames: IndexedDharaniTargetName[] = [];
+    const sutraTitleByStem = new Map<string, string[]>();
+    const canonTitleById = new Map<string, string>();
+
+    for (const cl of MERIT_CONCORDANCE_CLUSTERS) {
+      for (const [cid, title] of Object.entries(cl.fallbackTitles)) {
+        if (!canonTitleById.has(cid)) canonTitleById.set(cid, title);
+      }
+    }
+    if (canonCatalog) {
+      for (const item of canonCatalog) {
+        canonTitleById.set(item.id, item.title);
+        catalogMap.set(item.id, item);
+      }
+    }
+
+    const entriesList = Object.entries(meritIndex.entries);
+    const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
+    let sliceStart = nowFn();
+
+    for (let idx = 0; idx < entriesList.length; idx++) {
+      const [rawKey, prof] = entriesList[idx];
+      if (!rawKey.startsWith('canon:') || !prof?.hasMerits) continue;
+      const canonId = rawKey.slice(6);
+      if (!canonId) continue;
+      canonProfiles.set(canonId, prof);
+      canonIdByLower.set(canonId.toLowerCase(), canonId);
+
+      const seenNames = new Set<string>();
+      const addDharaniName = (rawName: string) => {
+        const trimmed = rawName.trim();
+        if (!trimmed || seenNames.has(trimmed)) return;
+        seenNames.add(trimmed);
+        const stem = normalizeMeritCoreStem(trimmed);
+        const stemCpLen = Array.from(stem).length;
+        if (stemCpLen < 3 || GENERIC_MERIT_STEM_STOPWORDS.has(stem)) return;
+        const rec: IndexedDharaniTargetName = {
+          canonId,
+          targetNameZh: trimmed,
+          stem,
+          stemCpLen,
+          foldedFull: foldBuddhistZh(trimmed).replace(/\s+/g, ''),
+        };
+        if (stemCpLen >= 4) dharaniLongNames.push(rec);
+        const list = dharaniByExactStem.get(stem);
+        if (list) list.push(rec);
+        else dharaniByExactStem.set(stem, [rec]);
+      };
+
+      const mbo = prof.meritsByObject;
+      if (mbo?.DHARANI?.targetNamesZh) {
+        for (const nm of mbo.DHARANI.targetNamesZh) addDharaniName(nm);
+      }
+      if (Array.isArray(prof.dharaniTargetNamesZh)) {
+        for (const nm of prof.dharaniTargetNamesZh) addDharaniName(nm);
+      }
+      if (Array.isArray(prof.evidenceQuotes)) {
+        for (const q of prof.evidenceQuotes) {
+          if (q?.targetObject === 'DHARANI' && q.targetNameZh) {
+            addDharaniName(q.targetNameZh);
+          }
+        }
+      }
+
+      if (!isAnthologyId(canonId)) {
+        const titleCandidates: string[] = [];
+        const catTitle = canonTitleById.get(canonId);
+        if (catTitle) titleCandidates.push(catTitle);
+        if (mbo?.SUTRA?.targetNamesZh) {
+          for (const nm of mbo.SUTRA.targetNamesZh.slice(0, 4)) {
+            titleCandidates.push(nm);
+            if (!canonTitleById.has(canonId) && isUsableFallbackCanonTitle(nm)) {
+              canonTitleById.set(canonId, nm);
+            }
+          }
+        }
+        if (!canonTitleById.has(canonId) && mbo?.DHARANI?.targetNamesZh) {
+          const goodDharani = mbo.DHARANI.targetNamesZh.find((nm) => isUsableFallbackCanonTitle(nm));
+          if (goodDharani) canonTitleById.set(canonId, goodDharani);
+        }
+
+        const addedStems = new Set<string>();
+        for (const rawTitle of titleCandidates) {
+          const stem = normalizeMeritCoreStem(rawTitle);
+          if (Array.from(stem).length < 4 || GENERIC_MERIT_STEM_STOPWORDS.has(stem)) continue;
+          if (addedStems.has(stem)) continue;
+          addedStems.add(stem);
+          const list = sutraTitleByStem.get(stem);
+          if (list) list.push(canonId);
+          else sutraTitleByStem.set(stem, [canonId]);
+        }
+      }
+
+      if ((idx & 31) === 31 && nowFn() - sliceStart >= 6) {
+        await yieldMeritSlice();
+        sliceStart = nowFn();
+      }
+    }
+
+    await yieldMeritSlice();
+    sliceStart = nowFn();
+
+    const longSutraTitleStems: Array<{ stem: string; cids: string[] }> = [];
+    for (const [stem, cids] of sutraTitleByStem.entries()) {
+      if (Array.from(stem).length >= 5) {
+        longSutraTitleStems.push({ stem, cids });
+      }
+    }
+
+    const dharaniLongByFirst2 = new Map<number, number[]>();
+    const dharaniLongGramIndex =
+      dharaniLongNames.length >= 64
+        ? new InvertedGramIndex(dharaniLongNames.length, 600, 500, false, false)
+        : null;
+    for (let i = 0; i < dharaniLongNames.length; i++) {
+      const st = dharaniLongNames[i].stem;
+      if (dharaniLongGramIndex) dharaniLongGramIndex.addText(i, st, false);
+      if (st.length >= 2) {
+        const k = st.charCodeAt(0) * 65536 + st.charCodeAt(1);
+        const arr = dharaniLongByFirst2.get(k);
+        if (arr) arr.push(i);
+        else dharaniLongByFirst2.set(k, [i]);
+      }
+      if ((i & 127) === 127 && nowFn() - sliceStart >= 6) {
+        await yieldMeritSlice();
+        sliceStart = nowFn();
+      }
+    }
+    if (dharaniLongGramIndex) dharaniLongGramIndex.finalize();
+
+    await yieldMeritSlice();
+    sliceStart = nowFn();
+
+    const longSutraByFirst2 = new Map<number, number[]>();
+    const longSutraGramIndex =
+      longSutraTitleStems.length >= 64
+        ? new InvertedGramIndex(longSutraTitleStems.length, 600, 500, false, false)
+        : null;
+    for (let i = 0; i < longSutraTitleStems.length; i++) {
+      const st = longSutraTitleStems[i].stem;
+      if (longSutraGramIndex) longSutraGramIndex.addText(i, st, false);
+      if (st.length >= 2) {
+        const k = st.charCodeAt(0) * 65536 + st.charCodeAt(1);
+        const arr = longSutraByFirst2.get(k);
+        if (arr) arr.push(i);
+        else longSutraByFirst2.set(k, [i]);
+      }
+      if ((i & 127) === 127 && nowFn() - sliceStart >= 6) {
+        await yieldMeritSlice();
+        sliceStart = nowFn();
+      }
+    }
+    if (longSutraGramIndex) longSutraGramIndex.finalize();
+
+    const compiled: CompiledMeritLinkIndex = {
+      canonProfiles,
+      canonIdByLower,
+      catalogMap,
+      dharaniByExactStem,
+      dharaniLongNames,
+      dharaniLongGramIndex,
+      dharaniLongByFirst2,
+      sutraTitleByStem,
+      longSutraTitleStems,
+      longSutraGramIndex,
+      longSutraByFirst2,
+      canonTitleById,
+    };
+    MERIT_INDEX_CACHE.set(meritIndex, { catalogLen: catLen, catalogRef: canonCatalog, compiled });
+    return compiled;
+  })();
+
+  MERIT_INDEX_ASYNC_INFLIGHT.set(meritIndex, { catalogLen: catLen, catalogRef: canonCatalog, promise: p });
+  return p;
+}
+
 /**
  * Looks up ONLY the entry's OWN native merit profile in `merits-index-v2.json.gz`.
  * - For CBETA sūtras (`canon-scripture-T19n0945`): checks `canon:T19n0945`.
@@ -2643,8 +2856,11 @@ export async function resolveMeritWikiLinksOnDemand(params: {
     // Graceful fallback for environments/tests hosting only monolithic merits-index-v2.json.gz
     const full = await loadMeritsFullIndex();
     if (!full) return [];
+    await ensureCompiledMeritLinkIndexAsync(full, canonCatalog);
     return findMeritWikiLinksForEntry({ entry, meritIndex: full, canonCatalog, allEntries, limit });
   }
+
+  await ensureCompiledMeritLinkIndexAsync(metaIndex, canonCatalog);
 
   const candidateKeys = collectMeritWikiLinkCandidateKeys({
     entry,

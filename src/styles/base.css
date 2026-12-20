@@ -137,6 +137,77 @@ a:hover {
   border: 0;
 }
 
+.brand-seal {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-vermilion);
+  color: #fff8ee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 248, 238, 0.32), var(--shadow-xs);
+  flex-shrink: 0;
+}
+
+.brand-seal-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes sarva-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-icon {
+  animation: sarva-spin 0.9s linear infinite;
+}
+
+.btn-scholarly {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.92rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-zh-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.btn-scholarly.primary {
+  background: var(--accent-vermilion);
+  border-color: var(--accent-vermilion);
+  color: #fffaf2;
+}
+
+.btn-scholarly.is-pill-cta {
+  border-radius: 999px;
+}
+
+.companion-loading-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 @media print {
   html,
   body,
