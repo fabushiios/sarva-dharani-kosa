@@ -1252,7 +1252,7 @@ class SanskritAudioEngine {
   }
 
   public setRate(rate: number) {
-    const nextRate = Math.max(0.5, Math.min(1.6, rate));
+    const nextRate = Math.max(0.5, Math.min(2.0, rate));
     if (Math.abs(nextRate - this.state.rate) > 1e-4) {
       this.state.rate = nextRate;
       this.lastPrewarmSignature = '';

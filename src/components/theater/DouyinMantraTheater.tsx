@@ -95,6 +95,12 @@ import {
   type AudioEngineMode,
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
+import {
+  CHANT_RATE_PRESETS,
+  formatChantRateLabel,
+  formatChantRateOptionId,
+  isRatePresetActive,
+} from '../../core/audio/chantRatePresets';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
 import type { MeritWikiLink } from '../../core/links/meritWikiLinkEngine';
@@ -140,6 +146,7 @@ import {
   type MantraContentSelection,
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
+import { TheaterLeftRainbowVerseRail } from './TheaterLeftRainbowVerseRail';
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -235,12 +242,14 @@ export interface DouyinMantraTheaterProps {
   initialSearchQuery?: string;
   /** Optional deterministic stage layout mode override for unit tests ('parallel' wide desktop vs 'stacked' mobile) */
   overrideStageLayoutMode?: TheaterStageLayoutMode;
+  /** Optional initial speed selector anchor for deterministic SSR/unit tests */
+  initialRateMenuAnchor?: 'dock' | 'caption' | null;
+  /** Optional deterministic hovered slot index for left rainbow rail SSR/unit tests */
+  overrideRainbowHoveredSlotIndex?: number | null;
 }
 
 const PARALLEL_DESKTOP_MIN_VIEWPORT_PX = 961;
 const PARALLEL_DESKTOP_MIN_STAGE_PX = 860;
-
-const RATE_STEPS = [0.65, 0.85, 1, 1.25, 1.5] as const;
 
 const POPULAR_SEARCH_CHIPS = [
   '大悲咒',
@@ -435,6 +444,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   initialViewMode = 'home',
   initialSearchQuery = '',
   overrideStageLayoutMode,
+  initialRateMenuAnchor = null,
+  overrideRainbowHoveredSlotIndex,
 }) => {
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
   const [returnBrowseMode, setReturnBrowseMode] = useState<'home' | 'search'>(
@@ -449,6 +460,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [focusVerseIdx, setFocusVerseIdx] = useState<number>(0);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
+  const [rateMenuAnchor, setRateMenuAnchor] = useState<'dock' | 'caption' | null>(
+    initialRateMenuAnchor
+  );
+  const rateMenuOpen = rateMenuAnchor !== null;
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchDraft, setSearchDraft] = useState<string>(initialSearchQuery);
   const [activeSearchQuery, setActiveSearchQuery] = useState<string>(initialSearchQuery);
@@ -1054,6 +1069,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setCanonModalItem(null);
       setDrawerTab(null);
       setAcousticOpen(false);
+      setRateMenuAnchor(null);
       setWheelModalOpen(false);
       setCleanScreen(false);
       setViewMode('fullscreen');
@@ -1094,6 +1110,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     stopPlaybackManually();
     setDrawerTab(null);
     setAcousticOpen(false);
+    setRateMenuAnchor(null);
     setWheelModalOpen(false);
     setCleanScreen(false);
     setDesktopSearchFocused(false);
@@ -1185,6 +1202,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         else if (wheelModalOpen) setWheelModalOpen(false);
         else if (searchOpen) setSearchOpen(false);
         else if (desktopSearchFocused) setDesktopSearchFocused(false);
+        else if (rateMenuOpen) setRateMenuAnchor(null);
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
         else if (cleanScreen) setCleanScreen(false);
@@ -1221,6 +1239,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     drawerTab,
     searchOpen,
     desktopSearchFocused,
+    rateMenuOpen,
     acousticOpen,
     wheelModalOpen,
     canonModalItem,
@@ -1237,9 +1256,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const el = stageRef.current;
     if (!el) return;
     const onNativeWheel = (e: WheelEvent) => {
-      if (acousticOpen || searchOpen || wheelModalOpen) return;
+      if (acousticOpen || rateMenuOpen || searchOpen || wheelModalOpen) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('#theater-comments-drawer, #theater-acoustic-popover, .theater-stage-merit-card')) {
+      if (
+        target?.closest(
+          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card'
+        )
+      ) {
         return;
       }
       const focalScroller = target?.closest(
@@ -1270,19 +1293,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
     el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', onNativeWheel);
-  }, [viewMode, acousticOpen, searchOpen, wheelModalOpen]);
+  }, [viewMode, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen]);
 
   // True MV-style vertical lyrics dragging (mouse drag on desktop; 1-tap toggle on mobile)
   const handleMvPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (currentEntry.verses.length <= 1) return;
-      if (acousticOpen || searchOpen || wheelModalOpen) return;
+      if (acousticOpen || rateMenuOpen || searchOpen || wheelModalOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.pointerType === 'touch' && !mvDragModeMobile) return;
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, .theater-layer-edge-toggle, .theater-parallel-header-shell, .theater-syl-callout, .theater-empty-state'
+          'button, .theater-layer-edge-toggle, .theater-parallel-header-shell, .theater-syl-callout, .theater-empty-state, #theater-rainbow-verse-rail, #theater-rate-popover'
         )
       ) {
         return;
@@ -1295,7 +1318,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         currentTargetIdx: focusVerseIdx,
       };
     },
-    [currentEntry.verses.length, acousticOpen, searchOpen, wheelModalOpen, mvDragModeMobile, focusVerseIdx]
+    [
+      currentEntry.verses.length,
+      acousticOpen,
+      rateMenuOpen,
+      searchOpen,
+      wheelModalOpen,
+      mvDragModeMobile,
+      focusVerseIdx,
+    ]
   );
 
   const handleMvPointerMove = useCallback(
@@ -1345,11 +1376,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // Mobile vertical touch swipe between mantras
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
-      if (drawerTab || acousticOpen || searchOpen || wheelModalOpen || mvDragModeMobile || e.touches.length !== 1) return;
+      if (
+        drawerTab ||
+        acousticOpen ||
+        rateMenuOpen ||
+        searchOpen ||
+        wheelModalOpen ||
+        mvDragModeMobile ||
+        e.touches.length !== 1
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, .theater-parallel-header-shell'
+          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-parallel-header-shell'
         )
       ) {
         return;
@@ -1357,7 +1398,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const touch = e.touches[0];
       touchStartRef.current = { x: touch.clientX, y: touch.clientY, locked: null };
     },
-    [drawerTab, acousticOpen, searchOpen, wheelModalOpen, mvDragModeMobile]
+    [drawerTab, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen, mvDragModeMobile]
   );
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
@@ -1402,9 +1443,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell'
         )
       ) {
+        return;
+      }
+      if (rateMenuOpen) {
+        setRateMenuAnchor(null);
         return;
       }
       if (acousticOpen) {
@@ -1433,7 +1478,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         lastTapRef.current = { time: now, timer };
       }
     },
-    [acousticOpen, wheelModalOpen, isBookmarked, onToggleBookmark, currentEntry.id, togglePlayPause]
+    [
+      rateMenuOpen,
+      acousticOpen,
+      wheelModalOpen,
+      isBookmarked,
+      onToggleBookmark,
+      currentEntry.id,
+      togglePlayPause,
+    ]
   );
 
   // Active MV window of surrounding verses (supports live scrubbing / dragging like Apple Music MV!)
@@ -1638,16 +1691,24 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, [ownMeritProfile, linkedMerits]);
 
   const hasMeritDot = Boolean(ownMeritProfile?.hasMerits || linkedMerits.length > 0);
-  const rateLabel = `${
-    Number.isInteger(playbackState.rate)
-      ? playbackState.rate.toFixed(1)
-      : Number(playbackState.rate).toFixed(2).replace(/0$/, '')
-  }x`;
+  const rateLabel = formatChantRateLabel(playbackState.rate);
 
-  const cycleRate = () => {
-    const idx = RATE_STEPS.findIndex((r) => Math.abs(r - playbackState.rate) < 0.04);
-    sanskritAudioEngine.setRate(RATE_STEPS[(idx + 1) % RATE_STEPS.length]);
-  };
+  const toggleRateMenu = useCallback((anchor: 'dock' | 'caption') => {
+    setAcousticOpen(false);
+    setRateMenuAnchor((cur) => (cur === anchor ? null : anchor));
+  }, []);
+
+  const handleSelectRate = useCallback(
+    (nextRate: number) => {
+      const changed = Math.abs(nextRate - playbackState.rate) > 0.01;
+      sanskritAudioEngine.setRate(nextRate);
+      setRateMenuAnchor(null);
+      if (changed && playbackState.isPlaying && currentEntry.verses.length > 0) {
+        startChantingFromVerse(currentEntry, focusVerseIdx);
+      }
+    },
+    [playbackState.rate, playbackState.isPlaying, currentEntry, focusVerseIdx, startChantingFromVerse]
+  );
 
   const handlePickChannel = (nextCh: TheaterFeedChannel, enterFullscreen = false) => {
     setChannel(nextCh);
@@ -1663,6 +1724,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       stopPlaybackManually();
       setDrawerTab(null);
       setAcousticOpen(false);
+      setRateMenuAnchor(null);
       setReturnBrowseMode('home');
       setViewMode('home');
     }
@@ -1690,6 +1752,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setDesktopSearchFocused(false);
       setDrawerTab(null);
       setAcousticOpen(false);
+      setRateMenuAnchor(null);
       setWheelModalOpen(false);
       setCanonModalItem(null);
       setTransientFullscreenEntry(null);
@@ -2366,6 +2429,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
+              {/* Left-Edge Floating Rainbow Verse Blocks (Hover: 第几句 + 对应内容; Click: Direct Jump) */}
+              {currentEntry.verses.length > 0 && !(playlist.length === 0 && channel === 'bookmarks') && (
+                <TheaterLeftRainbowVerseRail
+                  verses={currentEntry.verses}
+                  activeVerseIdx={effectiveDisplayVerseIdx}
+                  stageLayers={stageLayers}
+                  theme={theme}
+                  isParallelDesktop={isParallelDesktop}
+                  onSeekVerse={handleSeekVerse}
+                  overrideHoveredSlotIndex={overrideRainbowHoveredSlotIndex}
+                />
+              )}
+
               {/* Mobile & Narrow Stage: Stationary Left-Edge Vertical Script Layer Switches + Copy Buttons */}
               {!isParallelDesktop && (
                 <div
@@ -3002,6 +3078,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 contentSelection={wheelContentSelection}
                 onOpen={() => {
                   setAcousticOpen(false);
+                  setRateMenuAnchor(null);
                   setWheelModalOpen(true);
                 }}
               />
@@ -3107,13 +3184,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </button>
                 ))}
                 <button
+                  id="theater-quick-rate-chip"
                   type="button"
-                  className="theater-quick-rate-chip"
+                  className={`theater-quick-rate-chip ${rateMenuAnchor === 'caption' ? 'is-open' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={rateMenuAnchor === 'caption'}
+                  aria-label={`念诵速度 ${rateLabel}，点击选择倍速`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    cycleRate();
+                    toggleRateMenu('caption');
                   }}
-                  title="点击循环切换语速"
+                  title="点击选择念诵速度（0.5x–2.0x）"
                 >
                   {rateLabel}
                 </button>
@@ -3194,13 +3275,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <span>语速</span>
                       <select
                         value={playbackState.rate}
-                        onChange={(e) => sanskritAudioEngine.setRate(parseFloat(e.target.value))}
+                        onChange={(e) => handleSelectRate(parseFloat(e.target.value))}
                       >
-                        <option value={0.65}>0.65x 初学慢速</option>
-                        <option value={0.85}>0.85x 庄严从容</option>
-                        <option value={1}>1.0x 标准轻重律</option>
-                        <option value={1.25}>1.25x 熟诵连持</option>
-                        <option value={1.5}>1.5x 金刚疾诵</option>
+                        {CHANT_RATE_PRESETS.map((preset) => (
+                          <option key={preset.value} value={preset.value}>
+                            {preset.shortLabel} {preset.nameZh}
+                          </option>
+                        ))}
                       </select>
                     </label>
                   </div>
@@ -3234,6 +3315,65 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     <FileAudio size={12} />
                     <span>{exportedWav ? '保存 WAV' : '无损 WAV'}</span>
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* 5b. Interactive Recitation Speed Selector Popover ("念诵速度") */}
+            {rateMenuOpen && (
+              <div
+                id="theater-rate-popover"
+                className={`theater-rate-popover is-anchor-${rateMenuAnchor}`}
+                role="menu"
+                aria-label="选择念诵速度"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div className="theater-rate-popover-head">
+                  <div className="theater-rate-popover-title">
+                    <span>念诵速度</span>
+                    <span className="theater-rate-current-pill">{rateLabel}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="theater-popover-close"
+                    onClick={() => setRateMenuAnchor(null)}
+                    aria-label="关闭语速选择"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+
+                <div className="theater-rate-option-list">
+                  {CHANT_RATE_PRESETS.map((preset) => {
+                    const isSelected = isRatePresetActive(playbackState.rate, preset.value);
+                    return (
+                      <button
+                        key={preset.value}
+                        id={`theater-${formatChantRateOptionId(preset.value)}`}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
+                        data-rate={preset.value}
+                        className={`theater-rate-option-btn ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => handleSelectRate(preset.value)}
+                      >
+                        <span className="theater-rate-opt-val">{preset.shortLabel}</span>
+                        <span className="theater-rate-opt-text">
+                          <span className="theater-rate-opt-name">
+                            {preset.nameZh}
+                            {preset.isDefault && (
+                              <span className="theater-rate-default-tag">默认</span>
+                            )}
+                          </span>
+                          <span className="theater-rate-opt-desc">{preset.descZh}</span>
+                        </span>
+                        <span className="theater-rate-opt-check" aria-hidden="true">
+                          {isSelected ? <Check size={14} /> : null}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -3312,7 +3452,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     id="theater-dock-acoustic-btn"
                     type="button"
                     className={`theater-dock-text-btn theater-dock-acoustic-btn ${acousticOpen ? 'is-open' : ''}`}
-                    onClick={() => setAcousticOpen((v) => !v)}
+                    onClick={() => {
+                      setRateMenuAnchor(null);
+                      setAcousticOpen((v) => !v);
+                    }}
                     title="48kHz 梵音声学风格、语速与 MP3/WAV 导出"
                     aria-label="打开声学与音频导出设置"
                     aria-expanded={acousticOpen}
@@ -3322,10 +3465,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </button>
 
                   <button
+                    id="theater-dock-rate-btn"
                     type="button"
-                    className="theater-dock-text-btn"
-                    onClick={cycleRate}
-                    title="切换持诵语速"
+                    className={`theater-dock-text-btn theater-dock-rate-btn ${rateMenuAnchor === 'dock' ? 'is-on' : ''}`}
+                    aria-haspopup="menu"
+                    aria-expanded={rateMenuAnchor === 'dock'}
+                    aria-label={`念诵速度 ${rateLabel}，点击选择倍速`}
+                    onClick={() => toggleRateMenu('dock')}
+                    title="点击选择念诵速度（0.5x–2.0x）"
                   >
                     {rateLabel}
                   </button>

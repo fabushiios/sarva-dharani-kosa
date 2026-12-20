@@ -3824,6 +3824,7 @@
 .theater-root.is-clean-screen .theater-fs-top-overlay,
 .theater-root.is-clean-screen .theater-desktop-nav-arrows,
 .theater-root.is-clean-screen .theater-layer-switches-rail,
+.theater-root.is-clean-screen .theater-rainbow-verse-rail,
 .theater-root.is-clean-screen .theater-pane-switcher {
   opacity: 0;
   pointer-events: none;
@@ -8822,5 +8823,538 @@
   }
 }
 
+/* ==========================================================================
+   25. Interactive Recitation Speed Selector Popover ("念诵速度")
+   ========================================================================== */
+.theater-quick-rate-chip:hover,
+.theater-quick-rate-chip.is-open {
+  border-color: var(--th-gold);
+  color: var(--th-gold);
+  background: rgba(214, 162, 62, 0.16);
+}
+
+.theater-dock-rate-btn {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.theater-rate-popover {
+  position: absolute;
+  z-index: 28;
+  width: min(86vw, 272px);
+  padding: 0.62rem 0.68rem 0.66rem;
+  border-radius: 16px;
+  background: var(--th-glass-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--th-border-strong);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 0.44rem;
+  cursor: default;
+  animation: theaterRatePopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.theater-root[data-theme-mode='light'] .theater-rate-popover {
+  background: rgba(252, 248, 240, 0.96);
+  box-shadow: 0 12px 32px rgba(48, 32, 16, 0.16);
+}
+
+.theater-rate-popover.is-anchor-dock {
+  right: 42px;
+  bottom: 58px;
+}
+
+.theater-rate-popover.is-anchor-caption {
+  left: 24px;
+  bottom: 102px;
+}
+
+@keyframes theaterRatePopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.theater-rate-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.08rem 0.14rem 0.24rem;
+  border-bottom: 1px solid var(--th-border);
+}
+
+.theater-rate-popover-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-family: var(--font-zh-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--th-ink);
+}
+
+.theater-rate-current-pill {
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  background: rgba(214, 162, 62, 0.16);
+  border: 1px solid var(--th-gold);
+  color: var(--th-gold);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.theater-rate-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(56vh, 368px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.theater-rate-option-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  padding: 0.4rem 0.52rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--th-ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.theater-rate-option-btn:hover {
+  background: var(--th-btn-bg);
+}
+
+.theater-rate-option-btn.is-selected {
+  background: rgba(214, 162, 62, 0.16);
+  border-color: rgba(214, 162, 62, 0.52);
+}
+
+.theater-root[data-theme-mode='light'] .theater-rate-option-btn.is-selected {
+  background: rgba(166, 43, 43, 0.09);
+  border-color: rgba(166, 43, 43, 0.34);
+}
+
+.theater-rate-opt-val {
+  flex: 0 0 44px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--th-ink);
+}
+
+.theater-rate-option-btn.is-selected .theater-rate-opt-val {
+  color: var(--th-gold);
+}
+
+.theater-root[data-theme-mode='light'] .theater-rate-option-btn.is-selected .theater-rate-opt-val {
+  color: #a62b2b;
+}
+
+.theater-rate-opt-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.theater-rate-opt-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  font-family: var(--font-zh-sans);
+  font-size: 0.77rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--th-ink);
+}
+
+.theater-rate-default-tag {
+  padding: 0.04rem 0.3rem;
+  border-radius: 999px;
+  background: var(--th-btn-bg);
+  border: 1px solid var(--th-border);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--th-ink-muted);
+}
+
+.theater-rate-opt-desc {
+  font-size: 0.67rem;
+  line-height: 1.28;
+  color: var(--th-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theater-rate-opt-check {
+  flex: 0 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--th-gold);
+}
+
+.theater-root[data-theme-mode='light'] .theater-rate-opt-check {
+  color: #a62b2b;
+}
+
+@media (max-width: 640px) {
+  .theater-rate-popover.is-anchor-dock {
+    right: 12px;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .theater-rate-popover.is-anchor-caption {
+    left: 12px;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ==========================================================================
+   26. Left-Edge Floating Rainbow Horizontal Verse Rail + Hover Preview Card
+   ========================================================================== */
+.theater-rainbow-verse-rail {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  overflow: visible;
+  pointer-events: auto;
+  transition: opacity 0.2s ease;
+}
+
+.theater-rainbow-verse-track {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-height: min(56vh, 526px);
+  overflow-y: auto;
+  overflow-x: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 6px 10px 6px 2px;
+}
+
+.theater-rainbow-verse-track::-webkit-scrollbar {
+  display: none;
+}
+
+.theater-rainbow-block-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+  outline: none;
+}
+
+.theater-rainbow-verse-rail.is-density-comfortable .theater-rainbow-block-btn {
+  height: 9px;
+}
+
+.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn {
+  height: 6px;
+}
+
+.theater-rainbow-block-bar {
+  display: block;
+  width: 17px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--rb-color);
+  opacity: 0.78;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  transition:
+    width 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.14s ease,
+    opacity 0.14s ease,
+    box-shadow 0.16s ease;
+}
+
+.theater-rainbow-verse-rail.is-density-comfortable .theater-rainbow-block-bar {
+  width: 16px;
+  height: 4px;
+}
+
+.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-bar {
+  width: 15px;
+  height: 3.5px;
+}
+
+.theater-rainbow-verse-rail.has-hover .theater-rainbow-block-bar {
+  opacity: 0.52;
+}
+
+.theater-rainbow-block-btn.is-neighbor .theater-rainbow-block-bar {
+  width: 22px;
+  opacity: 0.88;
+}
+
+.theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
+  width: 28px;
+  height: 6px;
+  opacity: 1;
+  box-shadow:
+    0 0 10px var(--rb-glow),
+    0 1px 4px rgba(0, 0, 0, 0.24);
+}
+
+.theater-rainbow-verse-rail.is-density-comfortable .theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
+  height: 5px;
+}
+
+.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
+  height: 4.5px;
+}
+
+.theater-rainbow-block-btn.is-hovered .theater-rainbow-block-bar,
+.theater-rainbow-block-btn:focus-visible .theater-rainbow-block-bar {
+  width: 32px;
+  height: 6.5px;
+  opacity: 1;
+  box-shadow:
+    0 0 14px var(--rb-glow),
+    0 1px 5px rgba(0, 0, 0, 0.3);
+}
+
+.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn.is-hovered .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn:focus-visible .theater-rainbow-block-bar {
+  height: 5px;
+}
+
+/* Floating Hover Preview Tooltip ("第几句 + 对应内容") */
+.theater-rainbow-verse-tooltip {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  pointer-events: none;
+  width: max-content;
+  min-width: 228px;
+  max-width: min(370px, 60vw);
+  padding: 0.58rem 0.78rem 0.64rem;
+  border-radius: 14px;
+  background: rgba(14, 17, 26, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--th-border-strong);
+  border-left: 3.5px solid var(--rb-tip-accent);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  animation: theaterRainbowTipIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.theater-root[data-theme-mode='light'] .theater-rainbow-verse-tooltip {
+  background: rgba(253, 249, 241, 0.96);
+  border-color: rgba(124, 98, 66, 0.24);
+  border-left: 3.5px solid var(--rb-tip-accent);
+  box-shadow:
+    0 12px 32px rgba(48, 32, 16, 0.16),
+    0 0 0 1px rgba(255, 255, 255, 0.65);
+}
+
+@keyframes theaterRainbowTipIn {
+  from {
+    opacity: 0;
+    transform: translate(-6px, -50%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+
+.theater-rainbow-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.theater-rainbow-tip-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--rb-tip-accent);
+  box-shadow: 0 0 8px var(--rb-tip-glow);
+}
+
+.theater-rainbow-tip-num {
+  font-family: var(--font-zh-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--th-ink);
+  white-space: nowrap;
+}
+
+.theater-rainbow-tip-current {
+  padding: 0.05rem 0.36rem;
+  border-radius: 999px;
+  background: var(--rb-tip-badge-bg);
+  color: var(--rb-tip-accent);
+  font-size: 0.64rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.theater-rainbow-tip-hint {
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--th-ink-muted);
+  white-space: nowrap;
+}
+
+.theater-rainbow-tip-range {
+  font-size: 0.66rem;
+  color: var(--th-ink-muted);
+  line-height: 1.2;
+}
+
+.theater-rainbow-tip-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.theater-rainbow-tip-line {
+  line-height: 1.38;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.theater-rainbow-tip-line.is-layer-siddham {
+  font-size: 1.04rem;
+  line-height: 1.48;
+  color: var(--th-siddham);
+}
+
+.theater-rainbow-tip-line.is-layer-phonetic {
+  font-family: var(--font-zh-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--th-phonetic);
+}
+
+.theater-rainbow-tip-line.is-layer-classical {
+  font-family: var(--font-zh-serif);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--th-gold);
+}
+
+.theater-rainbow-tip-line.is-layer-iast {
+  font-family: var(--font-latin-serif);
+  font-size: 0.76rem;
+  color: var(--th-iast);
+}
+
+.theater-rainbow-tip-line.is-layer-devanagari {
+  font-size: 0.84rem;
+  color: var(--th-ink-sub);
+}
+
+.theater-rainbow-tip-line.is-layer-meaning {
+  font-family: var(--font-zh-sans);
+  font-size: 0.74rem;
+  color: var(--th-ink-sub);
+}
+
+/* Safe Left Margin on Medium Desktop & Open Drawer so Rainbow Rail Never Touches Text Columns */
+@media (max-width: 1279px) and (min-width: 961px) {
+  .theater-stage-center-viewport.is-parallel-desktop {
+    padding: 0 86px 0 48px;
+  }
+}
+
+.theater-root.has-drawer-open .theater-stage-center-viewport.is-parallel-desktop {
+  padding: 0 84px 0 46px;
+}
+
+/* Mobile / Narrow Stacked Mode: Ultra-Slim Left-Edge Rainbow Blocks + Zero Overlap with Layer Rail */
+.theater-rainbow-verse-rail.is-stacked-mode {
+  left: 2px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-verse-track {
+  max-height: min(48vh, 380px);
+  padding: 4px 4px 4px 1px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn {
+  width: 18px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-bar {
+  width: 9px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn.is-neighbor .theater-rainbow-block-bar {
+  width: 12px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
+  width: 14px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn.is-hovered .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn:focus-visible .theater-rainbow-block-bar {
+  width: 16px;
+}
+
+@media (max-width: 960px) {
+  .theater-layer-switches-rail {
+    left: 20px;
+  }
+
+  .theater-lyrics-stage-pane .theater-lyrics-canvas {
+    padding-left: 102px;
+  }
+
+  .theater-rainbow-verse-tooltip {
+    max-width: min(280px, 72vw);
+    left: calc(100% + 6px);
+  }
+}
 
 

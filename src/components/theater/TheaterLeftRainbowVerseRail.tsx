@@ -1,0 +1,215 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DharaniVerse } from '../../types/kosaTypes';
+import type { TheaterStageLayerFlags } from './TheaterLiveFocalVerse';
+import {
+  buildRainbowRailSlots,
+  buildRainbowVerseTooltipPreview,
+  resolveRainbowSlotColor,
+} from '../../core/theater/theaterRainbowRail';
+import { PhoneticText } from '../common/PhoneticText';
+
+export interface TheaterLeftRainbowVerseRailProps {
+  verses: readonly DharaniVerse[];
+  activeVerseIdx: number;
+  stageLayers: TheaterStageLayerFlags;
+  theme: 'light' | 'dark';
+  isParallelDesktop: boolean;
+  onSeekVerse: (verseIdx: number) => void;
+  /** Optional deterministic hovered slot index override for SSR / unit tests */
+  overrideHoveredSlotIndex?: number | null;
+}
+
+const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProps> = ({
+  verses,
+  activeVerseIdx,
+  stageLayers,
+  theme,
+  isParallelDesktop,
+  onSeekVerse,
+  overrideHoveredSlotIndex,
+}) => {
+  const railRef = useRef<HTMLElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const activeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const [hoveredSlotIdx, setHoveredSlotIdx] = useState<number | null>(null);
+  const [tooltipTopPx, setTooltipTopPx] = useState<number | null>(null);
+
+  const plan = useMemo(
+    () => buildRainbowRailSlots(verses.length, activeVerseIdx),
+    [verses.length, activeVerseIdx]
+  );
+
+  // Clear hover state cleanly when switching to another mantra
+  useEffect(() => {
+    setHoveredSlotIdx(null);
+    setTooltipTopPx(null);
+  }, [verses]);
+
+  // Gently keep active rainbow block inside viewport if the track overflows on shorter screens
+  useEffect(() => {
+    const btn = activeBtnRef.current;
+    const track = trackRef.current;
+    if (!btn || !track || track.scrollHeight <= track.clientHeight + 4) return;
+    if (typeof btn.scrollIntoView === 'function') {
+      btn.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeVerseIdx, plan.slots.length]);
+
+  const effectiveHoveredSlotIdx =
+    overrideHoveredSlotIndex !== undefined ? overrideHoveredSlotIndex : hoveredSlotIdx;
+
+  const updateTooltipAnchor = useCallback((btnEl: HTMLButtonElement | null) => {
+    const railEl = railRef.current;
+    if (!btnEl || !railEl) return;
+    const railRect = railEl.getBoundingClientRect();
+    const btnRect = btnEl.getBoundingClientRect();
+    if (railRect.height <= 0) return;
+    const rawCenter = btnRect.top + btnRect.height / 2 - railRect.top;
+    const edgePad = Math.min(32, railRect.height / 2);
+    const clamped = Math.max(edgePad, Math.min(railRect.height - edgePad, rawCenter));
+    setTooltipTopPx(clamped);
+  }, []);
+
+  const hoveredSlot =
+    effectiveHoveredSlotIdx !== null &&
+    effectiveHoveredSlotIdx >= 0 &&
+    effectiveHoveredSlotIdx < plan.slots.length
+      ? plan.slots[effectiveHoveredSlotIdx]
+      : null;
+
+  const hoveredColor = useMemo(() => {
+    if (!hoveredSlot) return null;
+    return resolveRainbowSlotColor(hoveredSlot.slotIndex, plan.slots.length, theme);
+  }, [hoveredSlot, plan.slots.length, theme]);
+
+  const hoveredPreview = useMemo(() => {
+    if (!hoveredSlot) return null;
+    return buildRainbowVerseTooltipPreview(
+      verses[hoveredSlot.verseIdx],
+      hoveredSlot,
+      verses.length,
+      stageLayers
+    );
+  }, [hoveredSlot, verses, stageLayers]);
+
+  if (plan.slots.length === 0) {
+    return null;
+  }
+
+  return (
+    <nav
+      ref={railRef}
+      id="theater-rainbow-verse-rail"
+      className={`theater-rainbow-verse-rail is-density-${plan.density} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''}`}
+      aria-label={`经咒彩虹句段导览（共 ${verses.length} 句，悬停预览、点击直达）`}
+      data-total-verses={verses.length}
+      data-slot-count={plan.slots.length}
+      data-sampled={plan.isSampled ? 'true' : 'false'}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseLeave={() => {
+        setHoveredSlotIdx(null);
+        setTooltipTopPx(null);
+      }}
+    >
+      <div ref={trackRef} className="theater-rainbow-verse-track" role="list">
+        {plan.slots.map((slot) => {
+          const color = resolveRainbowSlotColor(slot.slotIndex, plan.slots.length, theme);
+          const isHovered = effectiveHoveredSlotIdx === slot.slotIndex;
+          const isNeighbor =
+            effectiveHoveredSlotIdx !== null &&
+            Math.abs(effectiveHoveredSlotIdx - slot.slotIndex) === 1;
+
+          return (
+            <button
+              key={`rb-${slot.slotIndex}`}
+              ref={slot.isActive ? activeBtnRef : undefined}
+              type="button"
+              role="listitem"
+              className={`theater-rainbow-block-btn ${slot.isActive ? 'is-active' : ''} ${isHovered ? 'is-hovered' : ''} ${isNeighbor ? 'is-neighbor' : ''}`}
+              data-slot-index={slot.slotIndex}
+              data-verse-idx={slot.verseIdx}
+              aria-current={slot.isActive ? 'true' : undefined}
+              aria-label={`跳至第 ${slot.verseNumber} / ${verses.length} 句`}
+              style={
+                {
+                  '--rb-color': color.fill,
+                  '--rb-glow': color.glow,
+                } as React.CSSProperties
+              }
+              onMouseEnter={(e) => {
+                setHoveredSlotIdx(slot.slotIndex);
+                updateTooltipAnchor(e.currentTarget);
+              }}
+              onFocus={(e) => {
+                setHoveredSlotIdx(slot.slotIndex);
+                updateTooltipAnchor(e.currentTarget);
+              }}
+              onBlur={() => {
+                setHoveredSlotIdx((cur) => (cur === slot.slotIndex ? null : cur));
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSeekVerse(slot.verseIdx);
+              }}
+            >
+              <span className="theater-rainbow-block-bar" aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
+
+      {hoveredPreview && hoveredColor && (
+        <div
+          id="theater-rainbow-verse-tooltip"
+          className="theater-rainbow-verse-tooltip"
+          role="tooltip"
+          style={
+            {
+              '--rb-tip-accent': hoveredColor.fill,
+              '--rb-tip-badge-bg': hoveredColor.badgeBg,
+              '--rb-tip-glow': hoveredColor.glow,
+              top: tooltipTopPx !== null ? `${tooltipTopPx}px` : '50%',
+            } as React.CSSProperties
+          }
+        >
+          <div className="theater-rainbow-tip-head">
+            <span className="theater-rainbow-tip-dot" aria-hidden="true" />
+            <strong className="theater-rainbow-tip-num">
+              第 {hoveredPreview.verseNumber} / {hoveredPreview.totalVerses} 句
+            </strong>
+            {hoveredPreview.isActive && (
+              <span className="theater-rainbow-tip-current">当前</span>
+            )}
+            <span className="theater-rainbow-tip-hint">点击跳至</span>
+          </div>
+
+          {hoveredPreview.rangeLabelZh && (
+            <div className="theater-rainbow-tip-range">{hoveredPreview.rangeLabelZh}</div>
+          )}
+
+          {hoveredPreview.lines.length > 0 && (
+            <div className="theater-rainbow-tip-lines">
+              {hoveredPreview.lines.map((line) => (
+                <div
+                  key={line.layerId}
+                  className={`theater-rainbow-tip-line is-layer-${line.layerId} ${line.layerId === 'siddham' ? 'siddham-glyph' : ''}`}
+                  data-tip-layer={line.layerId}
+                >
+                  {line.layerId === 'phonetic' ? (
+                    <PhoneticText text={line.text} />
+                  ) : (
+                    line.text
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </nav>
+  );
+};
+
+export const TheaterLeftRainbowVerseRail = React.memo(TheaterLeftRainbowVerseRailInner);

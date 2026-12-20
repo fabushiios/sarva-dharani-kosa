@@ -70,10 +70,23 @@ import {
   formatHitDurationPill,
 } from '../../src/core/theater/theaterSearch';
 import { TheaterSearchResultsView } from '../../src/components/theater/TheaterSearchResultsView';
+import {
+  CHANT_RATE_PRESETS,
+  CHANT_RATE_MIN,
+  CHANT_RATE_MAX,
+  formatChantRateLabel,
+} from '../../src/core/audio/chantRatePresets';
+import {
+  MAX_DIRECT_RAINBOW_SLOTS,
+  SAMPLED_RAINBOW_SLOTS,
+  buildRainbowRailSlots,
+  buildRainbowVerseTooltipPreview,
+  resolveRainbowSlotColor,
+} from '../../src/core/theater/theaterRainbowRail';
+import { sanskritAudioEngine, type PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 import { searchAllByDatabase } from '../../src/core/search/searchEngine';
 import type { CanonCatalogItem } from '../../src/core/canon/canonLibraryTypes';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
-import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 import type { DatabaseGroupId } from '../../src/core/databases/databaseCatalog';
 import type { ScriptureMeritProfile } from '../../src/services/corpus/meritsService';
 import type { MeritWikiLink } from '../../src/core/links/meritWikiLinkEngine';
@@ -1829,5 +1842,188 @@ describe('Douyin Immersive Mantra Theater', () => {
       expect(mobileHtml).toContain(`id="theater-layer-copy-${id}"`);
     }
   });
+
+  it('provides an interactive recitation speed selector (0.5x–2.0x) in both Theater and Audio Engine', () => {
+    // 1. Canonical speed preset range & formatting
+    expect(CHANT_RATE_MIN).toBe(0.5);
+    expect(CHANT_RATE_MAX).toBe(2.0);
+    expect(CHANT_RATE_PRESETS.map((p) => p.value)).toEqual([
+      0.5, 0.65, 0.75, 0.85, 1, 1.25, 1.5, 1.75, 2,
+    ]);
+    expect(formatChantRateLabel(0.5)).toBe('0.5x');
+    expect(formatChantRateLabel(0.65)).toBe('0.65x');
+    expect(formatChantRateLabel(1)).toBe('1.0x');
+    expect(formatChantRateLabel(2)).toBe('2.0x');
+
+    // 2. Audio engine setRate honors the full 0.5x–2.0x range cleanly
+    const prevRate = sanskritAudioEngine.getState().rate;
+    try {
+      sanskritAudioEngine.setRate(0.5);
+      expect(sanskritAudioEngine.getState().rate).toBe(0.5);
+      sanskritAudioEngine.setRate(1.75);
+      expect(sanskritAudioEngine.getState().rate).toBe(1.75);
+      sanskritAudioEngine.setRate(2.0);
+      expect(sanskritAudioEngine.getState().rate).toBe(2.0);
+      sanskritAudioEngine.setRate(3.0);
+      expect(sanskritAudioEngine.getState().rate).toBe(2.0);
+      sanskritAudioEngine.setRate(0.2);
+      expect(sanskritAudioEngine.getState().rate).toBe(0.5);
+    } finally {
+      sanskritAudioEngine.setRate(prevRate);
+    }
+
+    // 3. Clicking either speed trigger renders #theater-rate-popover with all 9 speeds
+    const active = FIRST_SCREEN_CORPUS[0];
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+    const renderWithRateMenu = (anchor: 'dock' | 'caption') =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: active,
+          allEntries: FIRST_SCREEN_CORPUS,
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: 'db1_fangshan',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          overrideStageLayoutMode: 'parallel',
+          initialRateMenuAnchor: anchor,
+        })
+      );
+
+    const dockHtml = renderWithRateMenu('dock');
+    expect(dockHtml).toContain('id="theater-dock-rate-btn"');
+    expect(dockHtml).toContain('id="theater-quick-rate-chip"');
+    expect(dockHtml).toContain('id="theater-rate-popover"');
+    expect(dockHtml).toContain('is-anchor-dock');
+    expect(dockHtml).toContain('念诵速度');
+    for (const preset of CHANT_RATE_PRESETS) {
+      expect(dockHtml).toContain(preset.shortLabel);
+      expect(dockHtml).toContain(preset.nameZh);
+    }
+    expect(dockHtml).toContain('aria-checked="true"');
+
+    const captionHtml = renderWithRateMenu('caption');
+    expect(captionHtml).toContain('id="theater-rate-popover"');
+    expect(captionHtml).toContain('is-anchor-caption');
+  });
+
+  it('renders left-edge floating rainbow horizontal blocks with hover sentence+content preview and click-to-jump targets', () => {
+    // 1. Direct 1-to-1 slots for 1..96 verses (including 87-verse mantras)
+    const plan87 = buildRainbowRailSlots(87, 14);
+    expect(plan87.isSampled).toBe(false);
+    expect(plan87.density).toBe('compact');
+    expect(plan87.slots).toHaveLength(87);
+    expect(plan87.slots[0].verseNumber).toBe(1);
+    expect(plan87.slots[86].verseNumber).toBe(87);
+    expect(plan87.slots.filter((s) => s.isActive).map((s) => s.verseIdx)).toEqual([14]);
+
+    // 2. Sampled 72-bar minimap for ultra-long entries (>96 verses, e.g. 554-verse Shurangama)
+    const plan554 = buildRainbowRailSlots(554, 277);
+    expect(plan554.isSampled).toBe(true);
+    expect(plan554.slots).toHaveLength(SAMPLED_RAINBOW_SLOTS);
+    expect(plan554.slots[0].verseIdx).toBe(0);
+    expect(plan554.slots[plan554.slots.length - 1].verseIdx).toBe(553);
+    const activeSlot554 = plan554.slots.find((s) => s.isActive);
+    expect(activeSlot554).toBeDefined();
+    expect(activeSlot554!.verseIdx).toBe(277);
+    expect(MAX_DIRECT_RAINBOW_SLOTS).toBe(96);
+
+    // 3. Smooth 7-stop rainbow spectrum spans distinct colors in both light & dark themes
+    for (const theme of ['light', 'dark'] as const) {
+      const top = resolveRainbowSlotColor(0, 21, theme);
+      const mid = resolveRainbowSlotColor(10, 21, theme);
+      const bot = resolveRainbowSlotColor(20, 21, theme);
+      expect(top.fill).not.toBe(mid.fill);
+      expect(mid.fill).not.toBe(bot.fill);
+      expect(top.fill).not.toBe(bot.fill);
+    }
+
+    // 4. Tooltip preview respects active stage layers and falls back gracefully when all layers are OFF
+    const active = FIRST_SCREEN_CORPUS[0];
+    const activePlan = buildRainbowRailSlots(active.verses.length, 0);
+    const targetSlotIdx = Math.min(2, activePlan.slots.length - 1);
+    const slotTarget = activePlan.slots[targetSlotIdx];
+    const previewOn = buildRainbowVerseTooltipPreview(
+      active.verses[slotTarget.verseIdx],
+      slotTarget,
+      active.verses.length,
+      {
+        showSiddham: true,
+        showModernPhoneticZh: true,
+        showIast: true,
+        showClassicalZh: true,
+        showDevanagari: false,
+        showMeaningZh: false,
+      }
+    );
+    expect(previewOn.verseNumber).toBe(slotTarget.verseNumber);
+    expect(previewOn.totalVerses).toBe(active.verses.length);
+    expect(previewOn.lines.length).toBeGreaterThanOrEqual(1);
+    expect(previewOn.lines.length).toBeLessThanOrEqual(3);
+
+    const previewFallback = buildRainbowVerseTooltipPreview(
+      active.verses[slotTarget.verseIdx],
+      slotTarget,
+      active.verses.length,
+      {
+        showSiddham: false,
+        showModernPhoneticZh: false,
+        showIast: false,
+        showClassicalZh: false,
+        showDevanagari: false,
+        showMeaningZh: false,
+      }
+    );
+    expect(previewFallback.lines.length).toBe(1);
+
+    // 5. Fullscreen DouyinMantraTheater renders #theater-rainbow-verse-rail & hover tooltip with 第几句 + content
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+    const hoveredHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: active,
+        allEntries: FIRST_SCREEN_CORPUS,
+        canonCatalog: [],
+        dbCounts,
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+        overrideStageLayoutMode: 'parallel',
+        overrideRainbowHoveredSlotIndex: targetSlotIdx,
+      })
+    );
+    expect(hoveredHtml).toContain('id="theater-rainbow-verse-rail"');
+    expect(hoveredHtml).toContain(`data-verse-idx="${slotTarget.verseIdx}"`);
+    expect(hoveredHtml).toContain('id="theater-rainbow-verse-tooltip"');
+    expect(hoveredHtml).toContain(`第 ${slotTarget.verseNumber} / ${active.verses.length} 句`);
+    expect(hoveredHtml).toContain('点击跳至');
+    expect(hoveredHtml).toContain('theater-rainbow-tip-lines');
+  });
 });
+
 

@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   ChevronUp,
   ChevronDown,
+  Check,
   Download,
   FileAudio,
   Loader2,
@@ -21,6 +22,11 @@ import {
   type AudioEngineMode,
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
+import {
+  CHANT_RATE_PRESETS,
+  formatChantRateLabel,
+  isRatePresetActive,
+} from '../../core/audio/chantRatePresets';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import { PhoneticText } from '../common/PhoneticText';
@@ -44,7 +50,6 @@ interface AudioPlayerBarProps {
 }
 
 const EMPTY_VERSES: DharaniVerse[] = [];
-const RATE_STEPS = [0.65, 0.85, 1, 1.25, 1.5] as const;
 
 const AudioLiveSyllableReadout: React.FC<{
   fallbackSyl: PlaybackState['currentSyllableInfo'];
@@ -166,6 +171,7 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
   onSharePoster,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rateMenuOpen, setRateMenuOpen] = useState(false);
   const capsuleRef = useRef<HTMLDivElement | null>(null);
   const shortTitle = extractReaderDisplayTitle(dharaniTitleZh).shortTitle;
 
@@ -190,14 +196,18 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
   });
 
   useEffect(() => {
-    if (!settingsOpen || typeof document === 'undefined') return;
+    if ((!settingsOpen && !rateMenuOpen) || typeof document === 'undefined') return;
     const handleOutside = (ev: MouseEvent) => {
       if (capsuleRef.current && !capsuleRef.current.contains(ev.target as Node)) {
         setSettingsOpen(false);
+        setRateMenuOpen(false);
       }
     };
     const handleKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') setSettingsOpen(false);
+      if (ev.key === 'Escape') {
+        setSettingsOpen(false);
+        setRateMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey);
@@ -205,15 +215,9 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [settingsOpen]);
+  }, [settingsOpen, rateMenuOpen]);
 
-  const handleCycleRate = () => {
-    const idx = RATE_STEPS.findIndex((r) => Math.abs(r - playbackState.rate) < 0.04);
-    const nextRate = RATE_STEPS[(idx + 1) % RATE_STEPS.length];
-    onChangeRate(nextRate);
-  };
-
-  const rateLabel = `${Number(playbackState.rate).toFixed(playbackState.rate === 1 ? 1 : 2).replace(/0$/, '')}x`;
+  const rateLabel = formatChantRateLabel(playbackState.rate);
   const isLocalEngineReady = playbackState.onnxStatus === 'ready';
 
   return (
@@ -384,15 +388,61 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
           </div>
 
           <div className="audio-capsule-quick-actions">
-            <button
-              id="audio-bar-rate-cycle-btn"
-              type="button"
-              className="audio-icon-btn audio-capsule-pill-btn"
-              onClick={handleCycleRate}
-              title="切换跟诵语速（点击循环 0.65x–1.5x）"
-            >
-              <span>{rateLabel}</span>
-            </button>
+            <div className="audio-rate-anchor">
+              <button
+                id="audio-bar-rate-cycle-btn"
+                type="button"
+                className={`audio-icon-btn audio-capsule-pill-btn ${rateMenuOpen ? 'active' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={rateMenuOpen}
+                aria-label={`念诵速度 ${rateLabel}，点击选择倍速`}
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setRateMenuOpen((v) => !v);
+                }}
+                title="点击选择念诵速度（0.5x–2.0x）"
+              >
+                <span>{rateLabel}</span>
+              </button>
+
+              {rateMenuOpen && (
+                <div
+                  id="audio-bar-rate-popover"
+                  className="audio-rate-popover"
+                  role="menu"
+                  aria-label="选择念诵速度"
+                >
+                  <div className="audio-rate-popover-head">
+                    <span>念诵速度</span>
+                    <span className="audio-rate-popover-cur">{rateLabel}</span>
+                  </div>
+                  <div className="audio-rate-popover-list">
+                    {CHANT_RATE_PRESETS.map((preset) => {
+                      const isSelected = isRatePresetActive(playbackState.rate, preset.value);
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          className={`audio-rate-popover-opt ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => {
+                            onChangeRate(preset.value);
+                            setRateMenuOpen(false);
+                          }}
+                        >
+                          <span className="audio-rate-opt-val">{preset.shortLabel}</span>
+                          <span className="audio-rate-opt-name">{preset.nameZh}</span>
+                          <span className="audio-rate-opt-check" aria-hidden="true">
+                            {isSelected ? <Check size={13} /> : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button
               id="audio-bar-loop-btn"
@@ -410,7 +460,10 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
               id="audio-bar-settings-toggle-btn"
               type="button"
               className={`audio-mobile-expand-btn ${settingsOpen ? 'active' : ''}`}
-              onClick={() => setSettingsOpen((v) => !v)}
+              onClick={() => {
+                setRateMenuOpen(false);
+                setSettingsOpen((v) => !v);
+              }}
               aria-expanded={settingsOpen}
               title="声线、唱诵风格、分享图与音频导出"
             >
@@ -532,11 +585,11 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 value={playbackState.rate}
                 onChange={(e) => onChangeRate(parseFloat(e.target.value))}
               >
-                <option value={0.65}>0.65x 初学慢速</option>
-                <option value={0.85}>0.85x 庄严从容</option>
-                <option value={1}>1.0x 标准轻重律</option>
-                <option value={1.25}>1.25x 熟诵连持</option>
-                <option value={1.5}>1.5x 金刚疾诵</option>
+                {CHANT_RATE_PRESETS.map((preset) => (
+                  <option key={preset.value} value={preset.value}>
+                    {preset.shortLabel} {preset.nameZh}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

@@ -2172,3 +2172,100 @@
     display: none;
   }
 }
+
+/* Interactive Speed Selector Popover for Scriptorium AudioPlayerBar */
+.audio-rate-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.audio-rate-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 45;
+  width: 212px;
+  padding: 0.5rem 0.54rem;
+  border-radius: 14px;
+  background: var(--bg-panel, #faf5ea);
+  border: 1px solid var(--border-strong, rgba(124, 98, 66, 0.28));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.audio-rate-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.08rem 0.24rem 0.24rem;
+  border-bottom: 1px solid var(--border-subtle, rgba(124, 98, 66, 0.16));
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.audio-rate-popover-cur {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-vermilion, #a62b2b);
+}
+
+.audio-rate-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(52vh, 320px);
+  overflow-y: auto;
+}
+
+.audio-rate-popover-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.34rem 0.44rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.audio-rate-popover-opt:hover {
+  background: var(--bg-elevated, rgba(124, 98, 66, 0.08));
+}
+
+.audio-rate-popover-opt.is-selected {
+  background: rgba(166, 43, 43, 0.1);
+  border-color: rgba(166, 43, 43, 0.32);
+  color: var(--accent-vermilion, #a62b2b);
+  font-weight: 700;
+}
+
+.audio-rate-opt-val {
+  flex: 0 0 40px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.audio-rate-opt-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audio-rate-opt-check {
+  flex: 0 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
