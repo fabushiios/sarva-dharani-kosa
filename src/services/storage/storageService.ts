@@ -335,4 +335,56 @@ export function removeTheaterSearchHistoryItem(query: string): string[] {
   return next;
 }
 
+const RECITATION_SETTINGS_KEY = 'sarva_recitation_settings_v1';
+
+export interface StoredRecitationSettings {
+  unitsPerLine: number;
+  useOriginalVerses: boolean;
+  countdownSeconds: number;
+}
+
+const DEFAULT_STORED_RECITATION_SETTINGS: StoredRecitationSettings = {
+  unitsPerLine: 8,
+  useOriginalVerses: false,
+  countdownSeconds: 5,
+};
+
+export function loadRecitationSettings(): StoredRecitationSettings {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(RECITATION_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_STORED_RECITATION_SETTINGS };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_STORED_RECITATION_SETTINGS };
+    }
+    const rec = parsed as Partial<StoredRecitationSettings>;
+    const unitsPerLine =
+      typeof rec.unitsPerLine === 'number' && Number.isFinite(rec.unitsPerLine)
+        ? Math.max(2, Math.min(24, Math.round(rec.unitsPerLine)))
+        : DEFAULT_STORED_RECITATION_SETTINGS.unitsPerLine;
+    const countdownSeconds =
+      typeof rec.countdownSeconds === 'number' && Number.isFinite(rec.countdownSeconds)
+        ? Math.max(1, Math.min(30, Math.round(rec.countdownSeconds)))
+        : DEFAULT_STORED_RECITATION_SETTINGS.countdownSeconds;
+    const useOriginalVerses = Boolean(rec.useOriginalVerses);
+    return { unitsPerLine, useOriginalVerses, countdownSeconds };
+  } catch {
+    return { ...DEFAULT_STORED_RECITATION_SETTINGS };
+  }
+}
+
+export function saveRecitationSettings(settings: StoredRecitationSettings): void {
+  try {
+    const safe: StoredRecitationSettings = {
+      unitsPerLine: Math.max(2, Math.min(24, Math.round(settings.unitsPerLine))),
+      useOriginalVerses: Boolean(settings.useOriginalVerses),
+      countdownSeconds: Math.max(1, Math.min(30, Math.round(settings.countdownSeconds))),
+    };
+    getLocalStorageSafe()?.setItem(RECITATION_SETTINGS_KEY, JSON.stringify(safe));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+
 

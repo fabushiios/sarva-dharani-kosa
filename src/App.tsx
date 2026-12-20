@@ -1895,6 +1895,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                   onReturnFromWikiLink={handleReturnFromWikiLink}
                   companionOpen={companionOpen}
                   onCompanionOpenChange={setCompanionOpen}
+                  theme={theme}
                 />
               </div>
             )

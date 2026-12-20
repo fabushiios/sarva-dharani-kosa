@@ -46,6 +46,7 @@ import {
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { FullDharaniSummaryCard } from './FullDharaniSummaryCard';
 import { VerseBlock } from './VerseBlock';
+import { RecitationFlashcardStage } from '../recitation/RecitationFlashcardStage';
 import { collectEntrySources } from '../../core/sources/entrySources';
 import {
   getDatabaseMeta,
@@ -194,6 +195,9 @@ interface DharaniReaderProps {
   /** Controlled companion drawer open state (for 3-zone grid coordination with App) */
   companionOpen?: boolean;
   onCompanionOpenChange?: (open: boolean) => void;
+  theme?: 'light' | 'dark';
+  /** Optional initial recitation mode for deterministic SSR / unit tests */
+  initialRecitationMode?: boolean;
 }
 
 const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: string }> = [
@@ -245,9 +249,18 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   initialParallelTab,
   companionOpen: controlledCompanionOpen,
   onCompanionOpenChange,
+  theme,
+  initialRecitationMode = false,
 }) => {
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const hasDharani = entry.verses.length > 0;
+  const resolvedTheme: 'light' | 'dark' =
+    theme ??
+    (typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-theme') === 'dark'
+      ? 'dark'
+      : 'light');
+  const [recitationMode, setRecitationMode] = useState<boolean>(Boolean(initialRecitationMode));
   const hasCompleteSanskrit = useMemo(() => hasEntryCompleteOriginalSanskrit(entry), [entry]);
   const isFangshanReconstructed = useMemo(
     () => isFangshanReconstructedChantableEntry(entry),
@@ -1758,6 +1771,33 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 )}
 
                 <button
+                  id="reader-recite-toggle-btn"
+                  type="button"
+                  role="switch"
+                  aria-checked={recitationMode}
+                  className={`reader-recite-top-switch ${recitationMode ? 'is-on' : ''}`}
+                  onClick={() => {
+                    setRecitationMode((prev) => {
+                      const next = !prev;
+                      if (next && playbackState.isPlaying) {
+                        onStopPlayback();
+                      }
+                      return next;
+                    });
+                  }}
+                  title={
+                    recitationMode
+                      ? '关闭闪卡背诵模式，返回正常阅读视图'
+                      : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
+                  }
+                >
+                  <span className="recite-switch-track" aria-hidden="true">
+                    <span className="recite-switch-knob" />
+                  </span>
+                  <span>{recitationMode ? '背诵中' : '背诵'}</span>
+                </button>
+
+                <button
                   id="reader-soft-guide-btn"
                   type="button"
                   aria-pressed={Boolean(effectiveScriptConfig.showRainbowLineGuide)}
@@ -1783,7 +1823,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
               </div>
             </div>
 
-            {(() => {
+            {!recitationMode && (() => {
               const visibleReaderLayers = (
                 [
                   { key: 'showSiddham', id: 'siddham', label: '悉昙' },
@@ -1830,6 +1870,33 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 </div>
               );
             })()}
+          </div>
+        )}
+
+        {activeParallelTab === 'dharani' && hasDharani && !canChant && (
+          <div className="reader-mode-bar" role="region" aria-label="闪卡背诵开关">
+            <div className="reader-mode-bar-main">
+              <div className="reader-mode-bar-right">
+                <button
+                  id="reader-recite-toggle-btn"
+                  type="button"
+                  role="switch"
+                  aria-checked={recitationMode}
+                  className={`reader-recite-top-switch ${recitationMode ? 'is-on' : ''}`}
+                  onClick={() => setRecitationMode((prev) => !prev)}
+                  title={
+                    recitationMode
+                      ? '关闭闪卡背诵模式，返回正常阅读视图'
+                      : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
+                  }
+                >
+                  <span className="recite-switch-track" aria-hidden="true">
+                    <span className="recite-switch-knob" />
+                  </span>
+                  <span>{recitationMode ? '背诵中' : '背诵'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -2659,6 +2726,24 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
 
           {activeParallelTab === 'dharani' && hasDharani && (
             <div id="reader-dharani-section-anchor" className="verses-stack">
+              {recitationMode ? (
+                <RecitationFlashcardStage
+                  entry={entry}
+                  theme={resolvedTheme}
+                  variant="reader"
+                  stageLayers={{
+                    showSiddham: Boolean(effectiveScriptConfig.showSiddham),
+                    showModernPhoneticZh: Boolean(effectiveScriptConfig.showModernPhoneticZh),
+                    showIast: Boolean(effectiveScriptConfig.showIast),
+                    showClassicalZh: Boolean(effectiveScriptConfig.showClassicalZh),
+                    showDevanagari: Boolean(effectiveScriptConfig.showDevanagari),
+                    showMeaningZh: Boolean(effectiveScriptConfig.showMeaningZh),
+                  }}
+                  onPlayVerse={canChant ? onPlaySingleVerse : undefined}
+                  onExitRecitation={() => setRecitationMode(false)}
+                />
+              ) : (
+                <>
               {(viewLayout === 'flow' || entry.verses.length <= 1) && (
                 <>
                   <FullDharaniSummaryCard
@@ -2792,6 +2877,8 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     )}
                   </>
                 )}
+                </>
+              )}
             </div>
           )}
         </div>

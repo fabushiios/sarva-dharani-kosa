@@ -155,6 +155,7 @@ import {
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
 import { TheaterLeftRainbowVerseRail } from './TheaterLeftRainbowVerseRail';
+import { RecitationFlashcardStage } from '../recitation/RecitationFlashcardStage';
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -254,6 +255,8 @@ export interface DouyinMantraTheaterProps {
   initialRateMenuAnchor?: 'dock' | 'caption' | null;
   /** Optional deterministic hovered slot index for left rainbow rail SSR/unit tests */
   overrideRainbowHoveredSlotIndex?: number | null;
+  /** Optional initial recitation flashcard mode for deterministic SSR/unit tests */
+  initialRecitationMode?: boolean;
 }
 
 const PARALLEL_DESKTOP_MIN_VIEWPORT_PX = 961;
@@ -454,8 +457,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   overrideStageLayoutMode,
   initialRateMenuAnchor = null,
   overrideRainbowHoveredSlotIndex,
+  initialRecitationMode = false,
 }) => {
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
+  const [recitationMode, setRecitationMode] = useState<boolean>(Boolean(initialRecitationMode));
   const [returnBrowseMode, setReturnBrowseMode] = useState<'home' | 'search'>(
     initialViewMode === 'search' ? 'search' : 'home'
   );
@@ -1125,8 +1130,43 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [viewMode, onStopPlayback, onSelectEntry]
   );
 
+  const handleToggleRecitationMode = useCallback(() => {
+    setRecitationMode((prev) => {
+      const next = !prev;
+      if (next) {
+        stopPlaybackManually();
+        setDrawerTab(null);
+        setAcousticOpen(false);
+        setRateMenuAnchor(null);
+        setWheelModalOpen(false);
+        setCleanScreen(false);
+        setDesktopSearchFocused(false);
+      }
+      return next;
+    });
+  }, [stopPlaybackManually]);
+
+  const handleOpenRecitationFromHome = useCallback(() => {
+    if (viewMode === 'search' || viewMode === 'home') {
+      setReturnBrowseMode(viewMode);
+    }
+    setDrawerTab(null);
+    setAcousticOpen(false);
+    setRateMenuAnchor(null);
+    setWheelModalOpen(false);
+    setCleanScreen(false);
+    setDesktopSearchFocused(false);
+    stopPlaybackManually();
+    setViewMode('fullscreen');
+    setRecitationMode(true);
+    if (currentEntry.verses.length === 0 && !currentEntry.id.startsWith('canon-scripture-')) {
+      void ensureEntryHydrated(currentEntry.id);
+    }
+  }, [viewMode, stopPlaybackManually, currentEntry.id, currentEntry.verses.length]);
+
   const handleExitFullscreen = useCallback(() => {
     stopPlaybackManually();
+    setRecitationMode(false);
     setDrawerTab(null);
     setAcousticOpen(false);
     setRateMenuAnchor(null);
@@ -1262,10 +1302,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
         else if (cleanScreen) setCleanScreen(false);
+        else if (recitationMode) setRecitationMode(false);
         else if (viewMode === 'fullscreen') handleExitFullscreen();
         return;
       }
-      if (viewMode !== 'fullscreen' || inInput || searchOpen || wheelModalOpen || canonModalItem) return;
+      if (
+        viewMode !== 'fullscreen' ||
+        recitationMode ||
+        inInput ||
+        searchOpen ||
+        wheelModalOpen ||
+        canonModalItem
+      ) {
+        return;
+      }
       if (ev.key === 'ArrowDown' || ev.key.toLowerCase() === 'j') {
         if (drawerTab) return;
         ev.preventDefault();
@@ -1292,6 +1342,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     viewMode,
+    recitationMode,
     drawerTab,
     searchOpen,
     desktopSearchFocused,
@@ -1308,7 +1359,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // Native non-passive wheel listener on the fullscreen video stage: handles BOTH mouse wheel
   // ticks AND macOS trackpad smooth micro-deltas cleanly, even while desktop side drawer is open!
   useEffect(() => {
-    if (viewMode !== 'fullscreen') return;
+    if (viewMode !== 'fullscreen' || recitationMode) return;
     const el = stageRef.current;
     if (!el) return;
     const onNativeWheel = (e: WheelEvent) => {
@@ -1316,7 +1367,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card'
+          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage'
         )
       ) {
         return;
@@ -1349,11 +1400,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
     el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', onNativeWheel);
-  }, [viewMode, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen]);
+  }, [viewMode, recitationMode, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen]);
 
   // True MV-style vertical lyrics dragging (navigates smoothly across semantic single-line segments AND verses)
   const handleMvPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (recitationMode) return;
       if (currentEntry.verses.length <= 1 && focalSegmentsRef.current.length <= 1) return;
       if (acousticOpen || rateMenuOpen || searchOpen || wheelModalOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1381,6 +1433,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       };
     },
     [
+      recitationMode,
       currentEntry.verses.length,
       acousticOpen,
       rateMenuOpen,
@@ -1494,6 +1547,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       if (
+        recitationMode ||
         drawerTab ||
         acousticOpen ||
         rateMenuOpen ||
@@ -1507,7 +1561,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-parallel-header-shell'
+          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-parallel-header-shell, #recitation-flashcard-stage'
         )
       ) {
         return;
@@ -1515,7 +1569,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const touch = e.touches[0];
       touchStartRef.current = { x: touch.clientX, y: touch.clientY, locked: null };
     },
-    [drawerTab, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen, mvDragModeMobile]
+    [
+      recitationMode,
+      drawerTab,
+      acousticOpen,
+      rateMenuOpen,
+      searchOpen,
+      wheelModalOpen,
+      mvDragModeMobile,
+    ]
   );
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
@@ -1556,11 +1618,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // Single tap -> play/pause; Double tap -> ❤️ heart/bookmark burst (exact Douyin feel!)
   const handleStageTap = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (suppressNextTapRef.current || wheelModalOpen) return;
+      if (recitationMode || suppressNextTapRef.current || wheelModalOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage'
         )
       ) {
         return;
@@ -1596,6 +1658,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     },
     [
+      recitationMode,
       rateMenuOpen,
       acousticOpen,
       wheelModalOpen,
@@ -2107,9 +2170,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   return (
     <div
       id="douyin-mantra-theater"
-      className={`theater-root is-view-${viewMode} ${drawerTab ? 'has-drawer-open' : ''} ${playbackState.isPlaying ? 'is-chanting' : ''} ${cleanScreen ? 'is-clean-screen' : ''}`}
+      className={`theater-root is-view-${viewMode} ${drawerTab ? 'has-drawer-open' : ''} ${playbackState.isPlaying ? 'is-chanting' : ''} ${cleanScreen ? 'is-clean-screen' : ''} ${recitationMode ? 'is-recitation-mode' : ''}`}
       data-theme-mode={theme}
       data-theater-view={viewMode}
+      data-recitation-mode={recitationMode ? 'true' : 'false'}
     >
       {/* 1. Desktop Douyin-Jingxuan Left Navigation Rail (Persistent in both Discovery Home & Search Results!) */}
       {(viewMode === 'home' || viewMode === 'search') && (
@@ -2363,6 +2427,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </button>
 
                 <button
+                  id="theater-home-recite-btn"
+                  type="button"
+                  role="switch"
+                  aria-checked={false}
+                  className="theater-recite-top-switch"
+                  onClick={handleOpenRecitationFromHome}
+                  title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
+                >
+                  <span className="recite-switch-track" aria-hidden="true">
+                    <span className="recite-switch-knob" />
+                  </span>
+                  <span>背诵</span>
+                </button>
+
+                <button
                   id="btn-enter-fullscreen-feed"
                   type="button"
                   className="th-home-cta-pill"
@@ -2542,6 +2621,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 {/* Mobile quick search + top-right quick controls */}
                 <div className="theater-fs-top-right">
                   <button
+                    id="theater-recite-toggle-btn"
+                    type="button"
+                    role="switch"
+                    aria-checked={recitationMode}
+                    className={`theater-recite-top-switch ${recitationMode ? 'is-on' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleRecitationMode();
+                    }}
+                    title={
+                      recitationMode
+                        ? '关闭闪卡背诵模式，返回正常持诵视图'
+                        : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
+                    }
+                  >
+                    <span className="recite-switch-track" aria-hidden="true">
+                      <span className="recite-switch-knob" />
+                    </span>
+                    <span>{recitationMode ? '背诵中' : '背诵'}</span>
+                  </button>
+
+                  <button
                     id="theater-mobile-search-btn"
                     type="button"
                     className="theater-mobile-icon-btn theater-fs-mobile-only"
@@ -2575,6 +2676,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
+              {recitationMode ? (
+                <RecitationFlashcardStage
+                  entry={currentEntry}
+                  theme={theme}
+                  variant="theater"
+                  stageLayers={stageLayers}
+                  onPlayVerse={
+                    currentEntry.verses.length > 0
+                      ? (vIdx) => void sanskritAudioEngine.playVerses(currentEntry.verses, vIdx, true)
+                      : undefined
+                  }
+                  onExitRecitation={() => setRecitationMode(false)}
+                />
+              ) : (
+                <>
               {/* Left-Edge Floating Rainbow Verse Blocks (Hover: 第几句 + 对应内容; Click: Direct Jump) */}
               {currentEntry.verses.length > 0 && !(playlist.length === 0 && channel === 'bookmarks') && (
                 <TheaterLeftRainbowVerseRail
@@ -3668,6 +3784,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
             </div>
+                </>
+              )}
 
             {/* Enlarged Interactive Mantra Wheel & Full-Content 3D Conical Pagoda Modal */}
             {wheelModalOpen && (
