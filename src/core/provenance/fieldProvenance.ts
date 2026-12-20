@@ -31,9 +31,11 @@ import {
   isClassicalChineseOnlyVerse,
   isFangshanReconstructedChantableEntry,
   isFangshanReconstructedChantableVerse,
+  resolveEntryScriptLayerPresence,
   resolveLightVerseDisplayFields,
   resolveVerseFieldOrigin,
   type EntryFieldOriginState,
+  type EntryScriptLayerPresence,
   type LightVerseDisplayFields,
 } from './fieldProvenanceCore';
 
@@ -47,9 +49,11 @@ export {
   isClassicalChineseOnlyVerse,
   isFangshanReconstructedChantableEntry,
   isFangshanReconstructedChantableVerse,
+  resolveEntryScriptLayerPresence,
   resolveLightVerseDisplayFields,
   resolveVerseFieldOrigin,
   type EntryFieldOriginState,
+  type EntryScriptLayerPresence,
   type LightVerseDisplayFields,
 };
 

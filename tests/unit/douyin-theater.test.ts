@@ -32,6 +32,8 @@ import {
   type TheaterScriptLayerId,
   type TheaterStageLayerFlags,
 } from '../../src/core/theater/theaterInterlinear';
+import { resolveEntryScriptLayerPresence } from '../../src/core/provenance/fieldProvenanceCore';
+import { DharaniReader } from '../../src/components/reader/DharaniReader';
 import {
   TheaterMeritsShowcase,
   TheaterStageMeritOverlay,
@@ -2023,6 +2025,258 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(hoveredHtml).toContain(`第 ${slotTarget.verseNumber} / ${active.verses.length} 句`);
     expect(hoveredHtml).toContain('点击跳至');
     expect(hoveredHtml).toContain('theater-rainbow-tip-lines');
+  });
+
+  it('omits switches and copy buttons for unavailable script layers (e.g. 古汉 on Sanskrit-only mantras, or Sanskrit scripts on pure Classical Chinese mantras) across desktop parallel, mobile stacked, and reader toolbars', () => {
+    const baseEntry = FIRST_SCREEN_CORPUS[0];
+    const dbCounts = new Map<DatabaseGroupId, number>([['db13_jp_mikkyo_siddham', 1]]);
+
+    // 1. Sanskrit-only entry (like DB13 / GRETIL) with NO classical Chinese transliteration (古汉)
+    const sanskritOnlyEntry: DharaniEntry = {
+      ...baseEntry,
+      id: 'db13-no-classical-test',
+      titleZh: '千眼千臂觀世音菩薩陀羅尼神咒經・悉曇真言第1段',
+      provenance: {
+        ...baseEntry.provenance,
+        databaseId: 'db13_jp_mikkyo_siddham',
+      },
+      verses: baseEntry.verses.slice(0, 3).map((v, idx) => ({
+        ...v,
+        id: `db13-no-classical-v${idx + 1}`,
+        classicalTranslitZh: '',
+        fieldSources: {
+          ...v.fieldSources,
+          iast: 'db-original',
+          siddham: 'db-original',
+          classicalTranslitZh: 'derived-reference',
+        },
+      })),
+    };
+
+    const sanskritOnlyPresence = resolveEntryScriptLayerPresence(sanskritOnlyEntry.verses);
+    expect(sanskritOnlyPresence).toEqual({
+      siddham: true,
+      phonetic: true,
+      iast: true,
+      classical: false,
+      devanagari: true,
+      meaning: true,
+    });
+
+    // Layout: even when showClassicalZh is true globally, classical is excluded from expandedColumns, collapsedColumns, and availableColumns
+    const allSixOnLayout = buildTheaterParallelColumnsLayout(
+      {
+        showSiddham: true,
+        showModernPhoneticZh: true,
+        showIast: true,
+        showClassicalZh: true,
+        showDevanagari: true,
+        showMeaningZh: true,
+      },
+      sanskritOnlyPresence
+    );
+    expect(allSixOnLayout.expandedColumns.map((c) => c.id)).toEqual([
+      'siddham',
+      'phonetic',
+      'iast',
+      'devanagari',
+      'meaning',
+    ]);
+    expect(allSixOnLayout.collapsedColumns).toEqual([]);
+    expect(allSixOnLayout.availableColumns.map((c) => c.id)).toEqual([
+      'siddham',
+      'phonetic',
+      'iast',
+      'devanagari',
+      'meaning',
+    ]);
+
+    // Turning devanagari OFF puts only devanagari into collapsedColumns (still never classical)
+    const devOffLayout = buildTheaterParallelColumnsLayout(
+      {
+        showSiddham: true,
+        showModernPhoneticZh: true,
+        showIast: true,
+        showClassicalZh: true,
+        showDevanagari: false,
+        showMeaningZh: true,
+      },
+      sanskritOnlyPresence
+    );
+    expect(devOffLayout.collapsedColumns.map((c) => c.id)).toEqual(['devanagari']);
+
+    // Turning ALL 5 available layers OFF while showClassicalZh remains true shows the all-off hint cleanly
+    const allAvailableOffLayout = buildTheaterParallelColumnsLayout(
+      {
+        showSiddham: false,
+        showModernPhoneticZh: false,
+        showIast: false,
+        showClassicalZh: true,
+        showDevanagari: false,
+        showMeaningZh: false,
+      },
+      sanskritOnlyPresence
+    );
+    expect(allAvailableOffLayout.expandedColumns).toEqual([]);
+    expect(allAvailableOffLayout.collapsedColumns.map((c) => c.id)).toEqual([
+      'siddham',
+      'phonetic',
+      'iast',
+      'devanagari',
+      'meaning',
+    ]);
+    const allAvailableOffHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sanskritOnlyEntry.verses[0],
+        display: resolveTheaterVerseDisplay(sanskritOnlyEntry.verses[0], false),
+        layers: {
+          showSiddham: false,
+          showModernPhoneticZh: false,
+          showIast: false,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        layoutMode: 'parallel',
+        parallelColumns: allAvailableOffLayout.columns,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(allAvailableOffHtml).toContain('已关闭全部文字层');
+
+    // Desktop Parallel & Mobile Stacked Theater renders omit theater-layer-toggle-classical & theater-layer-copy-classical completely
+    const renderEntryFullscreen = (entry: DharaniEntry, mode: 'parallel' | 'stacked') =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: entry,
+          allEntries: [entry],
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: entry.provenance.databaseId || 'db13_jp_mikkyo_siddham',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSelectSearchSuggestion: () => {},
+          onSubmitFullSearch: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          overrideStageLayoutMode: mode,
+        })
+      );
+
+    const desktopSanskritOnlyHtml = renderEntryFullscreen(sanskritOnlyEntry, 'parallel');
+    expect(desktopSanskritOnlyHtml).not.toContain('id="theater-layer-toggle-classical"');
+    expect(desktopSanskritOnlyHtml).not.toContain('id="theater-layer-copy-classical"');
+    for (const id of ['siddham', 'phonetic', 'iast', 'devanagari', 'meaning']) {
+      expect(desktopSanskritOnlyHtml).toContain(`id="theater-layer-toggle-${id}"`);
+    }
+
+    const mobileSanskritOnlyHtml = renderEntryFullscreen(sanskritOnlyEntry, 'stacked');
+    expect(mobileSanskritOnlyHtml).not.toContain('id="theater-layer-toggle-classical"');
+    expect(mobileSanskritOnlyHtml).not.toContain('id="theater-layer-copy-classical"');
+    for (const id of ['siddham', 'phonetic', 'iast', 'devanagari', 'meaning']) {
+      expect(mobileSanskritOnlyHtml).toContain(`id="theater-layer-toggle-${id}"`);
+    }
+
+    // 2. Pure Classical Chinese entry (no IAST / Siddhaṃ / Devanāgarī / Phonetic) omits all Sanskrit layer switches
+    const classicalOnlyEntry: DharaniEntry = {
+      ...baseEntry,
+      id: 'db2-classical-only-test',
+      titleZh: '大正藏纯古汉陀罗尼测试',
+      provenance: {
+        ...baseEntry.provenance,
+        databaseId: 'db2_taisho_ext',
+      },
+      verses: [
+        {
+          id: 'db2-classical-only-v1',
+          index: 1,
+          iast: '',
+          siddhamOriginal: '',
+          devanagariOriginal: '',
+          modernPhoneticZh: '',
+          classicalTranslitZh: '南無喝囉怛那哆囉夜耶',
+          meaningZh: '皈命三宝',
+          meaningEn: 'Homage to the Three Jewels',
+          fieldSources: {
+            iast: 'derived-reference',
+            siddham: 'derived-reference',
+            devanagari: 'derived-reference',
+            modernPhoneticZh: 'derived-reference',
+            classicalTranslitZh: 'db-original',
+            meaningZh: 'db-original',
+          },
+        },
+      ],
+    };
+
+    const classicalOnlyPresence = resolveEntryScriptLayerPresence(classicalOnlyEntry.verses);
+    expect(classicalOnlyPresence).toEqual({
+      siddham: false,
+      phonetic: false,
+      iast: false,
+      classical: true,
+      devanagari: false,
+      meaning: true,
+    });
+
+    const desktopClassicalHtml = renderEntryFullscreen(classicalOnlyEntry, 'parallel');
+    expect(desktopClassicalHtml).toContain('id="theater-layer-toggle-classical"');
+    expect(desktopClassicalHtml).toContain('id="theater-layer-toggle-meaning"');
+    for (const missingId of ['siddham', 'phonetic', 'iast', 'devanagari']) {
+      expect(desktopClassicalHtml).not.toContain(`id="theater-layer-toggle-${missingId}"`);
+      expect(desktopClassicalHtml).not.toContain(`id="theater-layer-copy-${missingId}"`);
+    }
+
+    const mobileClassicalHtml = renderEntryFullscreen(classicalOnlyEntry, 'stacked');
+    expect(mobileClassicalHtml).toContain('id="theater-layer-toggle-classical"');
+    expect(mobileClassicalHtml).toContain('id="theater-layer-toggle-meaning"');
+    for (const missingId of ['siddham', 'phonetic', 'iast', 'devanagari']) {
+      expect(mobileClassicalHtml).not.toContain(`id="theater-layer-toggle-${missingId}"`);
+      expect(mobileClassicalHtml).not.toContain(`id="theater-layer-copy-${missingId}"`);
+    }
+
+    // 3. Scriptorium DharaniReader quick script chips also omit missing 古汉 chip
+    const readerHtml = renderToStaticMarkup(
+      React.createElement(DharaniReader, {
+        entry: sanskritOnlyEntry,
+        allEntries: [sanskritOnlyEntry],
+        canonCatalog: [],
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        isBookmarked: false,
+        onToggleBookmark: () => {},
+        onPlayAll: () => {},
+        onPlayVerse: () => {},
+        onStopPlayback: () => {},
+        onToggleLoop: () => {},
+        onToggleAutoScroll: () => {},
+        onChangeRate: () => {},
+        onChangeMode: () => {},
+        onPlaySingleSyllable: () => {},
+        onOpenWordDetail: () => {},
+        onAskBuddhistAi: () => {},
+        onOpenWikiLinkEntry: () => {},
+        onNavigateTab: () => {},
+        onOpenCanonItem: () => {},
+        onRequestShare: () => {},
+      })
+    );
+    expect(readerHtml).toContain('id="quick-script-toggle-showSiddham"');
+    expect(readerHtml).toContain('id="quick-script-toggle-showIast"');
+    expect(readerHtml).not.toContain('id="quick-script-toggle-showClassicalZh"');
   });
 });
 

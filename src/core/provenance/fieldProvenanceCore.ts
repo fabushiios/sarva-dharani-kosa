@@ -293,3 +293,108 @@ export function isFangshanReconstructedChantableVerse(verse: DharaniVerse): bool
 export function canChantDharaniEntry(entry: DharaniEntry): boolean {
   return hasEntryCompleteOriginalSanskrit(entry) || isFangshanReconstructedChantableEntry(entry);
 }
+
+export interface EntryScriptLayerPresence {
+  siddham: boolean;
+  phonetic: boolean;
+  iast: boolean;
+  classical: boolean;
+  devanagari: boolean;
+  meaning: boolean;
+}
+
+/**
+ * Fast, short-circuiting check of which script layers actually possess non-empty content
+ * across an entry's verses. Used to omit non-existent layer toggles (e.g. `古汉` on
+ * Sanskrit-only mantras, or `悉昙`/`IAST`/`天城`/`拼读` on pure Classical Chinese mantras).
+ */
+export function resolveEntryScriptLayerPresence(
+  verses: readonly DharaniVerse[],
+  opts?: { includeLexiconMeaningFallback?: boolean }
+): EntryScriptLayerPresence {
+  const includeLexiconMeaningFallback = Boolean(opts?.includeLexiconMeaningFallback);
+  const presence: EntryScriptLayerPresence = {
+    siddham: false,
+    phonetic: false,
+    iast: false,
+    classical: false,
+    devanagari: false,
+    meaning: false,
+  };
+
+  for (let i = 0; i < verses.length; i++) {
+    const v = verses[i];
+    if (!v) continue;
+
+    if (
+      presence.siddham &&
+      presence.phonetic &&
+      presence.iast &&
+      presence.classical &&
+      presence.devanagari &&
+      presence.meaning
+    ) {
+      break;
+    }
+
+    const iastTrimmed = (v.iast || '').trim();
+    if (!presence.iast && iastTrimmed.length > 0) {
+      presence.iast = true;
+    }
+
+    if (!presence.meaning) {
+      if ((v.meaningZh || '').trim().length > 0 || (includeLexiconMeaningFallback && iastTrimmed.length > 0)) {
+        presence.meaning = true;
+      }
+    }
+
+    if (!presence.classical) {
+      const rawClassicalOrigin = resolveVerseFieldOrigin(v, 'classicalTranslitZh');
+      const hasConcreteClassical =
+        hasOwnConcreteValue(v, 'classicalTranslitZh') &&
+        Boolean(v.classicalTranslitZh?.trim()) &&
+        !v.classicalTranslitZh.startsWith('【GRETIL');
+      if (
+        (rawClassicalOrigin === 'db-original' || rawClassicalOrigin === 'mixed') &&
+        hasConcreteClassical
+      ) {
+        presence.classical = true;
+      }
+    }
+
+    if (!presence.siddham) {
+      const rawSiddhamOrigin = resolveVerseFieldOrigin(v, 'siddham');
+      const hasOrig =
+        (rawSiddhamOrigin === 'db-original' || rawSiddhamOrigin === 'mixed') &&
+        Boolean(v.siddhamOriginal?.trim());
+      if (hasOrig || (iastTrimmed.length > 0 && iastToSiddham(iastTrimmed).trim().length > 0)) {
+        presence.siddham = true;
+      }
+    }
+
+    if (!presence.devanagari) {
+      const rawDevanagariOrigin = resolveVerseFieldOrigin(v, 'devanagari');
+      const hasOrig =
+        (rawDevanagariOrigin === 'db-original' || rawDevanagariOrigin === 'mixed') &&
+        Boolean(v.devanagariOriginal?.trim());
+      if (hasOrig || (iastTrimmed.length > 0 && iastToDevanagari(iastTrimmed).trim().length > 0)) {
+        presence.devanagari = true;
+      }
+    }
+
+    if (!presence.phonetic) {
+      const hasConcreteModern =
+        hasOwnConcreteValue(v, 'modernPhoneticZh') && Boolean(v.modernPhoneticZh?.trim());
+      if (
+        hasConcreteModern ||
+        (iastTrimmed.length > 0 &&
+          generateVerseChinesePhonetics(iastTrimmed, false).modernPhoneticZh.trim().length > 0)
+      ) {
+        presence.phonetic = true;
+      }
+    }
+  }
+
+  return presence;
+}
+

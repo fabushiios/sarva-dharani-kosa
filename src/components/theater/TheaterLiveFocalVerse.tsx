@@ -787,8 +787,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   }, [parallelColumns, layers, display]);
 
   const resolvedParallelColumns = parallelColumns ?? fallbackParallelLayout!.columns;
-  const parallelActiveSwitchCount = resolvedParallelColumns.reduce(
-    (sum, col) => sum + (col.isOn ? 1 : 0),
+  const parallelAvailableSwitchCount = resolvedParallelColumns.reduce(
+    (sum, col) => sum + (col.hasContent ? 1 : 0),
+    0
+  );
+  const parallelActiveAvailableCount = resolvedParallelColumns.reduce(
+    (sum, col) => sum + (col.isExpanded ? 1 : 0),
     0
   );
 
@@ -1390,7 +1394,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         onMouseLeave={() => setHoveredSylRange(null)}
       >
         <div className="theater-focal-parallel-body">
-          {parallelActiveSwitchCount === 0 ? (
+          {parallelAvailableSwitchCount > 0 && parallelActiveAvailableCount === 0 ? (
             <div className="theater-focal-all-off-hint">
               已关闭全部文字层 · 点击上方开关即可重新开启
             </div>

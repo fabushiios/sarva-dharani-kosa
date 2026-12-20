@@ -56,6 +56,7 @@ import {
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
   isFangshanReconstructedChantableEntry,
+  resolveEntryScriptLayerPresence,
 } from '../../core/provenance/fieldProvenance';
 import {
   findBacklinksForSanskritEntry,
@@ -254,6 +255,13 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   );
   const canChant = useMemo(() => canChantDharaniEntry(entry), [entry]);
   const isChineseOnly = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
+  const entryScriptLayerPresence = useMemo(
+    () =>
+      resolveEntryScriptLayerPresence(entry.verses, {
+        includeLexiconMeaningFallback: true,
+      }),
+    [entry.verses]
+  );
   const dbId = useMemo(() => resolveEntryDatabaseId(entry), [entry]);
   const dbMeta = useMemo(() => getDatabaseMeta(dbId), [dbId]);
   const displayTitle = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
@@ -1775,45 +1783,53 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
               </div>
             </div>
 
-            <div className="reader-script-chips-row" role="group" aria-label="快速切换显示文字层">
-              <span className="reader-script-chips-label">文字层</span>
-              {(
+            {(() => {
+              const visibleReaderLayers = (
                 [
-                  { key: 'showSiddham', label: '悉昙' },
-                  { key: 'showModernPhoneticZh', label: '拼读' },
-                  { key: 'showIast', label: 'IAST' },
-                  { key: 'showClassicalZh', label: '古汉' },
-                  { key: 'showDevanagari', label: '天城' },
-                  { key: 'showMeaningZh', label: '释义' },
+                  { key: 'showSiddham', id: 'siddham', label: '悉昙' },
+                  { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读' },
+                  { key: 'showIast', id: 'iast', label: 'IAST' },
+                  { key: 'showClassicalZh', id: 'classical', label: '古汉' },
+                  { key: 'showDevanagari', id: 'devanagari', label: '天城' },
+                  { key: 'showMeaningZh', id: 'meaning', label: '释义' },
                 ] as const
-              ).map((layer) => {
-                const isOn = Boolean(effectiveScriptConfig[layer.key]);
-                return (
-                  <button
-                    key={layer.key}
-                    id={`quick-script-toggle-${layer.key}`}
-                    type="button"
-                    aria-pressed={isOn}
-                    className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
-                    onClick={() => {
-                      const nextVal = !isOn;
-                      setManualLayerOverrides((prev) => ({
-                        ...prev,
-                        [layer.key]: nextVal,
-                      }));
-                      onScriptConfigChange({
-                        ...scriptConfig,
-                        [layer.key]: nextVal,
-                      });
-                    }}
-                    title={isOn ? `隐藏「${layer.label}」层` : `显示「${layer.label}」层`}
-                  >
-                    <span className="reader-script-mini-dot" aria-hidden="true" />
-                    <span>{layer.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+              ).filter(
+                (layer) => entry.verses.length === 0 || entryScriptLayerPresence[layer.id]
+              );
+              if (visibleReaderLayers.length === 0) return null;
+              return (
+                <div className="reader-script-chips-row" role="group" aria-label="快速切换显示文字层">
+                  <span className="reader-script-chips-label">文字层</span>
+                  {visibleReaderLayers.map((layer) => {
+                    const isOn = Boolean(effectiveScriptConfig[layer.key]);
+                    return (
+                      <button
+                        key={layer.key}
+                        id={`quick-script-toggle-${layer.key}`}
+                        type="button"
+                        aria-pressed={isOn}
+                        className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
+                        onClick={() => {
+                          const nextVal = !isOn;
+                          setManualLayerOverrides((prev) => ({
+                            ...prev,
+                            [layer.key]: nextVal,
+                          }));
+                          onScriptConfigChange({
+                            ...scriptConfig,
+                            [layer.key]: nextVal,
+                          });
+                        }}
+                        title={isOn ? `隐藏「${layer.label}」层` : `显示「${layer.label}」层`}
+                      >
+                        <span className="reader-script-mini-dot" aria-hidden="true" />
+                        <span>{layer.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         )}
 

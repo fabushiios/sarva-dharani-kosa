@@ -163,8 +163,10 @@ export interface TheaterParallelColumnsLayout {
   columns: TheaterParallelColumnSpec[];
   /** Only active columns with visible content — rendered side-by-side across 100% stage width */
   expandedColumns: TheaterParallelColumnSpec[];
-  /** Disabled or currently-empty layer toggles rendered in a compact top tray (zero blank column below) */
+  /** Disabled layers that DO have content — rendered in a compact top tray so users can re-enable them; unavailable layers are omitted */
   collapsedColumns: TheaterParallelColumnSpec[];
+  /** All layers that currently have non-empty content (expanded + collapsed) */
+  availableColumns: TheaterParallelColumnSpec[];
   gridTemplateColumns: string;
   expandedCount: number;
   activeCount: number;
@@ -513,7 +515,8 @@ export function resolveParallelWindowLayerPresence(
 /**
  * Builds the synchronized CSS Grid track layout for wide desktop parallel display.
  * Only active layers with visible content occupy column tracks (spanning 100% width with
- * zero blank space for disabled layers); disabled/unavailable switches live in a compact top tray.
+ * zero blank space for disabled layers); disabled layers that DO have content live in a
+ * compact top tray, while layers without content are omitted completely.
  */
 export function buildTheaterParallelColumnsLayout(
   layers: TheaterStageLayerFlags,
@@ -539,12 +542,14 @@ export function buildTheaterParallelColumnsLayout(
   });
 
   const expandedColumns = columns.filter((c) => c.isExpanded);
-  const collapsedColumns = columns.filter((c) => !c.isExpanded);
+  const collapsedColumns = columns.filter((c) => !c.isExpanded && c.hasContent);
+  const availableColumns = columns.filter((c) => c.hasContent);
 
   return {
     columns,
     expandedColumns,
     collapsedColumns,
+    availableColumns,
     gridTemplateColumns: expandedColumns.map((c) => c.trackCss).join(' '),
     expandedCount: expandedColumns.length,
     activeCount,

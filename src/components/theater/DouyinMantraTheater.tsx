@@ -73,7 +73,10 @@ import {
   type ReaderViewLayout,
   type ReadingMode,
 } from '../../core/reader/readingPresentation';
-import { isFangshanReconstructedChantableEntry } from '../../core/provenance/fieldProvenanceCore';
+import {
+  isFangshanReconstructedChantableEntry,
+  resolveEntryScriptLayerPresence,
+} from '../../core/provenance/fieldProvenanceCore';
 import {
   loadChantSoftGuide,
   loadReaderViewLayout,
@@ -1518,26 +1521,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return list;
   }, [currentEntry.verses, effectiveDisplayVerseIdx]);
 
-  const activeFocalDisplay = useMemo(() => {
-    const focal = mvVerseWindow.find((item) => item.distance === 0);
-    return focal ? focal.display : null;
-  }, [mvVerseWindow]);
-
-  const entryHasMeaningLayer = useMemo(
-    () => currentEntry.verses.some((v) => Boolean(v.meaningZh && v.meaningZh.trim())),
+  const entryLayerPresence = useMemo(
+    () =>
+      resolveEntryScriptLayerPresence(currentEntry.verses, {
+        includeLexiconMeaningFallback: true,
+      }),
     [currentEntry.verses]
-  );
-
-  const stationaryLayerAvailability = useMemo<Record<keyof TheaterStageLayerFlags, boolean>>(
-    () => ({
-      showSiddham: Boolean(activeFocalDisplay?.siddham),
-      showModernPhoneticZh: Boolean(activeFocalDisplay?.modernPhoneticZh),
-      showIast: Boolean(activeFocalDisplay?.iast),
-      showClassicalZh: Boolean(activeFocalDisplay?.classicalZh),
-      showDevanagari: Boolean(activeFocalDisplay?.devanagari),
-      showMeaningZh: Boolean(activeFocalDisplay?.meaningZh) || entryHasMeaningLayer,
-    }),
-    [activeFocalDisplay, entryHasMeaningLayer]
   );
 
   const parallelWindowPresence = useMemo(
@@ -1548,6 +1537,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const parallelColumnsLayout = useMemo(
     () => buildTheaterParallelColumnsLayout(stageLayers, parallelWindowPresence),
     [stageLayers, parallelWindowPresence]
+  );
+
+  const visibleStackedLayerDefs = useMemo(
+    () => THEATER_SCRIPT_LAYER_DEFS.filter((def) => parallelWindowPresence[def.id]),
+    [parallelWindowPresence]
   );
 
   const [copiedLayerNotice, setCopiedLayerNotice] = useState<{
@@ -1574,68 +1568,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
   }, []);
 
-  const entryLayerCopyable = useMemo<Record<TheaterScriptLayerId, boolean>>(() => {
-    const avail: Record<TheaterScriptLayerId, boolean> = {
-      siddham: Boolean(parallelWindowPresence.siddham || stationaryLayerAvailability.showSiddham),
-      phonetic: Boolean(
-        parallelWindowPresence.phonetic || stationaryLayerAvailability.showModernPhoneticZh
-      ),
-      iast: Boolean(parallelWindowPresence.iast || stationaryLayerAvailability.showIast),
-      classical: Boolean(
-        parallelWindowPresence.classical || stationaryLayerAvailability.showClassicalZh
-      ),
-      devanagari: Boolean(
-        parallelWindowPresence.devanagari || stationaryLayerAvailability.showDevanagari
-      ),
-      meaning: Boolean(
-        parallelWindowPresence.meaning || stationaryLayerAvailability.showMeaningZh || entryHasMeaningLayer
-      ),
-    };
-    const verses = currentEntry.verses;
-    if (verses.length === 0) return avail;
-    // Fast early-exit check for any layer still false across the rest of the entry
-    if (
-      !avail.siddham ||
-      !avail.phonetic ||
-      !avail.iast ||
-      !avail.classical ||
-      !avail.devanagari ||
-      !avail.meaning
-    ) {
-      for (let i = 0; i < verses.length; i++) {
-        const v = verses[i];
-        if (!v) continue;
-        if (!avail.siddham && (v.siddhamOriginal?.trim() || v.iast?.trim())) avail.siddham = true;
-        if (!avail.phonetic && (v.modernPhoneticZh?.trim() || v.iast?.trim())) avail.phonetic = true;
-        if (!avail.iast && v.iast?.trim()) avail.iast = true;
-        if (!avail.devanagari && (v.devanagariOriginal?.trim() || v.iast?.trim())) {
-          avail.devanagari = true;
-        }
-        if (!avail.meaning && v.meaningZh?.trim()) avail.meaning = true;
-        if (!avail.classical && v.classicalTranslitZh?.trim()) {
-          if (resolveTheaterVerseDisplay(v, false).classicalZh.length > 0) {
-            avail.classical = true;
-          }
-        }
-        if (
-          avail.siddham &&
-          avail.phonetic &&
-          avail.iast &&
-          avail.classical &&
-          avail.devanagari &&
-          avail.meaning
-        ) {
-          break;
-        }
-      }
-    }
-    return avail;
-  }, [
-    currentEntry.verses,
-    parallelWindowPresence,
-    stationaryLayerAvailability,
-    entryHasMeaningLayer,
-  ]);
+  const entryLayerCopyable = useMemo<Record<TheaterScriptLayerId, boolean>>(
+    () => resolveEntryScriptLayerPresence(currentEntry.verses),
+    [currentEntry.verses]
+  );
 
   const handleCopyStageLayerAll = useCallback(
     async (layerId: TheaterScriptLayerId, label: string) => {
@@ -2442,8 +2378,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 />
               )}
 
-              {/* Mobile & Narrow Stage: Stationary Left-Edge Vertical Script Layer Switches + Copy Buttons */}
-              {!isParallelDesktop && (
+              {/* Mobile & Narrow Stage: Stationary Left-Edge Vertical Script Layer Switches + Copy Buttons (only available layers shown) */}
+              {!isParallelDesktop && visibleStackedLayerDefs.length > 0 && (
                 <div
                   id="theater-layer-switches-rail"
                   className="theater-layer-switches-rail"
@@ -2452,9 +2388,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   onClick={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  {THEATER_SCRIPT_LAYER_DEFS.map((def) => {
+                  {visibleStackedLayerDefs.map((def) => {
                     const isOn = stageLayers[def.key];
-                    const isAvailable = stationaryLayerAvailability[def.key];
                     const canCopy = entryLayerCopyable[def.id];
                     const isCopied = copiedLayerNotice?.layerId === def.id;
                     return (
@@ -2465,12 +2400,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           role="switch"
                           aria-checked={isOn}
                           aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
-                          title={
-                            isAvailable
-                              ? `点击${isOn ? '隐藏' : '显示'}${def.label}`
-                              : `当前句暂无${def.label}（开启后将在有内容的句段显示）`
-                          }
-                          className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
+                          title={`点击${isOn ? '隐藏' : '显示'}${def.label}`}
+                          className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -2574,107 +2505,38 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         )}
                       </div>
 
-                      <div
-                        id="theater-layer-switches-rail"
-                        className={`theater-layer-switches-rail is-parallel-top-row ${parallelColumnsLayout.expandedCount === 0 ? 'is-all-compact' : ''} is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
-                        role="group"
-                        aria-label="文字层显示开关"
-                        data-layout-mode="parallel"
-                        data-expanded-cols={parallelColumnsLayout.expandedCount}
-                        onClick={(e) => e.stopPropagation()}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      >
-                        {parallelColumnsLayout.collapsedColumns.length > 0 && (
-                          <div
-                            className="theater-parallel-off-tray"
-                            aria-label="未展开的文字层开关"
-                          >
-                            {parallelColumnsLayout.collapsedColumns.map((col) => {
-                              const isAvailable =
-                                col.hasContent || stationaryLayerAvailability[col.key];
-                              const canCopy = entryLayerCopyable[col.id];
-                              const isCopied = copiedLayerNotice?.layerId === col.id;
-                              return (
-                                <div
-                                  key={col.id}
-                                  className="theater-switch-with-copy is-tray-pair"
-                                >
-                                  <button
-                                    id={`theater-layer-toggle-${col.id}`}
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={col.isOn}
-                                    aria-label={`${col.isOn ? '关闭' : '开启'}${col.label}文字层`}
-                                    title={
-                                      isAvailable
-                                        ? `点击${col.isOn ? '隐藏' : '展开'}${col.label}列`
-                                        : `当前句暂无${col.label}（开启后将在有内容的句段自动展开）`
-                                    }
-                                    className={`theater-layer-edge-toggle is-parallel-tray-toggle is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
-                                    onPointerDown={(e) => e.stopPropagation()}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleToggleStageLayer(col.key);
-                                    }}
+                      {parallelColumnsLayout.availableColumns.length > 0 && (
+                        <div
+                          id="theater-layer-switches-rail"
+                          className={`theater-layer-switches-rail is-parallel-top-row ${parallelColumnsLayout.expandedCount === 0 ? 'is-all-compact' : ''} is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
+                          role="group"
+                          aria-label="文字层显示开关"
+                          data-layout-mode="parallel"
+                          data-expanded-cols={parallelColumnsLayout.expandedCount}
+                          onClick={(e) => e.stopPropagation()}
+                          onPointerDown={(e) => e.stopPropagation()}
+                        >
+                          {parallelColumnsLayout.collapsedColumns.length > 0 && (
+                            <div
+                              className="theater-parallel-off-tray"
+                              aria-label="未展开的文字层开关"
+                            >
+                              {parallelColumnsLayout.collapsedColumns.map((col) => {
+                                const canCopy = entryLayerCopyable[col.id];
+                                const isCopied = copiedLayerNotice?.layerId === col.id;
+                                return (
+                                  <div
+                                    key={col.id}
+                                    className="theater-switch-with-copy is-tray-pair"
                                   >
-                                    <span className="theater-layer-switch-track" aria-hidden="true">
-                                      <span className="theater-layer-switch-knob" />
-                                    </span>
-                                    <span className="theater-layer-switch-label">{col.label}</span>
-                                  </button>
-                                  {canCopy && (
-                                    <button
-                                      id={`theater-layer-copy-${col.id}`}
-                                      type="button"
-                                      className={`theater-layer-copy-btn is-tray-copy is-layer-${col.id} ${isCopied ? 'is-copied' : ''}`}
-                                      aria-label={`复制全部${col.label}内容`}
-                                      title={
-                                        isCopied
-                                          ? `已复制全部${col.label}内容`
-                                          : `复制全部${col.label}内容（全卷 ${currentEntry.verses.length} 句）`
-                                      }
-                                      onPointerDown={(e) => e.stopPropagation()}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handleCopyStageLayerAll(col.id, col.label);
-                                      }}
-                                    >
-                                      {isCopied ? (
-                                        <Check size={11} aria-hidden="true" />
-                                      ) : (
-                                        <Copy size={11} aria-hidden="true" />
-                                      )}
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {parallelColumnsLayout.expandedColumns.length > 0 && (
-                          <div
-                            className={`theater-parallel-active-switches-grid is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
-                          >
-                            {parallelColumnsLayout.expandedColumns.map((col) => {
-                              const canCopy = entryLayerCopyable[col.id];
-                              const isCopied = copiedLayerNotice?.layerId === col.id;
-                              return (
-                                <div
-                                  key={col.id}
-                                  className={`theater-parallel-switch-cell is-layer-${col.id} is-on is-expanded`}
-                                  data-col-layer={col.id}
-                                  data-col-expanded="true"
-                                >
-                                  <div className="theater-switch-with-copy is-header-pair">
                                     <button
                                       id={`theater-layer-toggle-${col.id}`}
                                       type="button"
                                       role="switch"
-                                      aria-checked={true}
-                                      aria-label={`关闭${col.label}文字层`}
-                                      title={`点击隐藏${col.label}列`}
-                                      className={`theater-layer-edge-toggle is-parallel-header-toggle is-layer-${col.id} is-on`}
+                                      aria-checked={col.isOn}
+                                      aria-label={`${col.isOn ? '关闭' : '开启'}${col.label}文字层`}
+                                      title={`点击${col.isOn ? '隐藏' : '展开'}${col.label}列`}
+                                      className={`theater-layer-edge-toggle is-parallel-tray-toggle is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'}`}
                                       onPointerDown={(e) => e.stopPropagation()}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -2686,41 +2548,106 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       </span>
                                       <span className="theater-layer-switch-label">{col.label}</span>
                                     </button>
-                                    <button
-                                      id={`theater-layer-copy-${col.id}`}
-                                      type="button"
-                                      disabled={!canCopy}
-                                      className={`theater-layer-copy-btn is-header-copy is-layer-${col.id} ${isCopied ? 'is-copied' : ''}`}
-                                      aria-label={`复制全部${col.label}内容`}
-                                      title={
-                                        !canCopy
-                                          ? `当前经咒暂无${col.label}内容`
-                                          : isCopied
+                                    {canCopy && (
+                                      <button
+                                        id={`theater-layer-copy-${col.id}`}
+                                        type="button"
+                                        className={`theater-layer-copy-btn is-tray-copy is-layer-${col.id} ${isCopied ? 'is-copied' : ''}`}
+                                        aria-label={`复制全部${col.label}内容`}
+                                        title={
+                                          isCopied
                                             ? `已复制全部${col.label}内容`
                                             : `复制全部${col.label}内容（全卷 ${currentEntry.verses.length} 句）`
-                                      }
-                                      onPointerDown={(e) => e.stopPropagation()}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handleCopyStageLayerAll(col.id, col.label);
-                                      }}
-                                    >
-                                      {isCopied ? (
-                                        <Check size={12} aria-hidden="true" />
-                                      ) : (
-                                        <Copy size={12} aria-hidden="true" />
-                                      )}
-                                      <span className="theater-layer-copy-label">
-                                        {isCopied ? '已复制' : '复制'}
-                                      </span>
-                                    </button>
+                                        }
+                                        onPointerDown={(e) => e.stopPropagation()}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleCopyStageLayerAll(col.id, col.label);
+                                        }}
+                                      >
+                                        {isCopied ? (
+                                          <Check size={11} aria-hidden="true" />
+                                        ) : (
+                                          <Copy size={11} aria-hidden="true" />
+                                        )}
+                                      </button>
+                                    )}
                                   </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {parallelColumnsLayout.expandedColumns.length > 0 && (
+                            <div
+                              className={`theater-parallel-active-switches-grid is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
+                            >
+                              {parallelColumnsLayout.expandedColumns.map((col) => {
+                                const canCopy = entryLayerCopyable[col.id];
+                                const isCopied = copiedLayerNotice?.layerId === col.id;
+                                return (
+                                  <div
+                                    key={col.id}
+                                    className={`theater-parallel-switch-cell is-layer-${col.id} is-on is-expanded`}
+                                    data-col-layer={col.id}
+                                    data-col-expanded="true"
+                                  >
+                                    <div className="theater-switch-with-copy is-header-pair">
+                                      <button
+                                        id={`theater-layer-toggle-${col.id}`}
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={true}
+                                        aria-label={`关闭${col.label}文字层`}
+                                        title={`点击隐藏${col.label}列`}
+                                        className={`theater-layer-edge-toggle is-parallel-header-toggle is-layer-${col.id} is-on`}
+                                        onPointerDown={(e) => e.stopPropagation()}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleToggleStageLayer(col.key);
+                                        }}
+                                      >
+                                        <span className="theater-layer-switch-track" aria-hidden="true">
+                                          <span className="theater-layer-switch-knob" />
+                                        </span>
+                                        <span className="theater-layer-switch-label">{col.label}</span>
+                                      </button>
+                                      <button
+                                        id={`theater-layer-copy-${col.id}`}
+                                        type="button"
+                                        disabled={!canCopy}
+                                        className={`theater-layer-copy-btn is-header-copy is-layer-${col.id} ${isCopied ? 'is-copied' : ''}`}
+                                        aria-label={`复制全部${col.label}内容`}
+                                        title={
+                                          !canCopy
+                                            ? `当前经咒暂无${col.label}内容`
+                                            : isCopied
+                                              ? `已复制全部${col.label}内容`
+                                              : `复制全部${col.label}内容（全卷 ${currentEntry.verses.length} 句）`
+                                        }
+                                        onPointerDown={(e) => e.stopPropagation()}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleCopyStageLayerAll(col.id, col.label);
+                                        }}
+                                      >
+                                        {isCopied ? (
+                                          <Check size={12} aria-hidden="true" />
+                                        ) : (
+                                          <Copy size={12} aria-hidden="true" />
+                                        )}
+                                        <span className="theater-layer-copy-label">
+                                          {isCopied ? '已复制' : '复制'}
+                                        </span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -3668,33 +3595,33 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           </div>
                         </div>
 
-                        <div className="reader-script-chips-row" role="group" aria-label="全卷快速切换文字层">
-                          <span className="reader-script-chips-label">文字层</span>
-                          {(
-                            [
-                              { key: 'showSiddham', label: '悉昙' },
-                              { key: 'showModernPhoneticZh', label: '拼读' },
-                              { key: 'showIast', label: 'IAST' },
-                              { key: 'showClassicalZh', label: '古汉' },
-                              { key: 'showDevanagari', label: '天城' },
-                              { key: 'showMeaningZh', label: '释义' },
-                            ] as const
-                          ).map((layer) => {
-                            const isOn = Boolean(fullSummaryConfig[layer.key]);
-                            return (
-                              <button
-                                key={layer.key}
-                                type="button"
-                                aria-pressed={isOn}
-                                className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
-                                onClick={() => handleToggleDrawerLayer(layer.key)}
-                              >
-                                <span className="reader-script-mini-dot" aria-hidden="true" />
-                                <span>{layer.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                        {(() => {
+                          const visibleDrawerLayers = THEATER_SCRIPT_LAYER_DEFS.filter(
+                            (layer) =>
+                              currentEntry.verses.length === 0 || entryLayerPresence[layer.id]
+                          );
+                          if (visibleDrawerLayers.length === 0) return null;
+                          return (
+                            <div className="reader-script-chips-row" role="group" aria-label="全卷快速切换文字层">
+                              <span className="reader-script-chips-label">文字层</span>
+                              {visibleDrawerLayers.map((layer) => {
+                                const isOn = Boolean(fullSummaryConfig[layer.key]);
+                                return (
+                                  <button
+                                    key={layer.key}
+                                    type="button"
+                                    aria-pressed={isOn}
+                                    className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
+                                    onClick={() => handleToggleDrawerLayer(layer.key)}
+                                  >
+                                    <span className="reader-script-mini-dot" aria-hidden="true" />
+                                    <span>{layer.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="verses-stack theater-drawer-verses-stack">
