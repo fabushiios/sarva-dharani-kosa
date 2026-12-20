@@ -1,32 +1,56 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Pause, Play, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
-import type { DharaniEntry, DharaniVerse } from '../../types/kosaTypes';
+import React, { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ZoomIn } from 'lucide-react';
+import type { DharaniEntry } from '../../types/kosaTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
-import { iastToSiddham } from '../../core/sanskrit/transliterator';
+import {
+  buildFallbackStubStreamItemForScript,
+  buildVerseStreamForScript,
+  detectScriptClassForOption,
+  estimateClusterEmWidth,
+  extractCenterBija,
+  extractVerseTextForScriptOption,
+  getRingSeparatorForScriptOption,
+  measureClustersEmWidth,
+  resolveAvailableMantraScripts,
+  resolveEntryOriginalScriptMode,
+  resolveMantraContentPlan,
+  splitScriptGraphemes,
+  type AvailableMantraScriptOption,
+  type MantraContentMode,
+  type MantraContentSelection,
+  type MantraRingScriptClass,
+  type MantraScriptOptionId,
+  type ResolvedMantraContentPlan,
+  type VerseClusterStreamItem,
+  type WheelOriginalScriptMode,
+} from '../../core/theater/mantraVisualContent';
 import { SIDDHAM_OM_BASE_PATH, SIDDHAM_OM_MARK_PATH } from '../common/BrandSealIcon';
 import {
   getPlaybackProgressSafe,
   usePlaybackSyllable,
 } from '../audio/usePlaybackSelector';
 
+const LazyMantraWheelZoomModal = lazy(() =>
+  import('./MantraWheelZoomModal').then((m) => ({ default: m.MantraWheelZoomModal }))
+);
+
+export {
+  extractCenterBija,
+  resolveAvailableMantraScripts,
+  resolveEntryOriginalScriptMode,
+  resolveMantraContentPlan,
+  splitScriptGraphemes,
+  type AvailableMantraScriptOption,
+  type MantraContentMode,
+  type MantraContentSelection,
+  type MantraScriptOptionId,
+  type ResolvedMantraContentPlan,
+  type WheelOriginalScriptMode,
+};
+
 export type MantraWheelVariant = 'card' | 'stage' | 'zoom' | 'avatar' | 'mini-avatar';
 
-export type WheelOriginalScriptMode =
-  | 'siddham'
-  | 'iast-siddham'
-  | 'devanagari'
-  | 'diplomatic'
-  | 'iast'
-  | 'classical';
-
-export type MantraWheelRingScriptClass =
-  | 'mw-ring-siddham'
-  | 'mw-ring-han'
-  | 'mw-ring-iast'
-  | 'mw-ring-deva'
-  | 'mw-ring-tibetan'
-  | 'mw-ring-mixed';
+export type MantraWheelRingScriptClass = MantraRingScriptClass;
 
 export interface WheelVerseSpan {
   verseIdx: number;
@@ -44,6 +68,8 @@ export interface MantraWheelRingLayout {
   radius: number;
   fontSize: number;
   letterSpacing: number;
+  /** Script option id rendered on this concentric ring */
+  scriptId: MantraScriptOptionId;
   /** Script class used to choose primary font stack for the ring */
   scriptClass: MantraWheelRingScriptClass;
   text: string;
@@ -57,8 +83,10 @@ export interface MantraWheelModel {
   centerBijaSiddham: string | null;
   /** Primary authentic original script detected strictly from the source database */
   originalScriptMode: WheelOriginalScriptMode;
-  /** Human-readable Chinese label describing the authentic source script */
+  /** Human-readable Chinese label describing the active script/content mode */
   originalScriptLabel: string;
+  /** Full resolved content plan (pure default, explicit pure script, or multi-script mixed) */
+  contentPlan: ResolvedMantraContentPlan;
   /** Total verses covered from the database original content */
   totalVersesIncluded: number;
   /** Full-content concentric rings (100% of all database original verses packed from outer to inner) */
@@ -71,320 +99,11 @@ export interface MantraWheelModel {
   miniRing: MantraWheelRingLayout;
 }
 
-const SIDDHAM_RANGE_RE = /[\u{11580}-\u{115FF}]/u;
-const SIDDHAM_MARK_RE = /[\u{115AF}-\u{115C0}\u{115DC}-\u{115DD}]/u;
-const DEVANAGARI_RANGE_RE = /[\u0900-\u097F]/;
-const DEVANAGARI_MARK_RE = /[\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962-\u0963]/;
-const TIBETAN_RANGE_RE = /[\u0F00-\u0FFF]/;
-const TIBETAN_SUB_RE = /[\u0F71-\u0F84\u0F86-\u0F87\u0F90-\u0FBC]/;
-const HAN_RANGE_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
-const LATIN_SANSKRIT_RE = /[a-zA-Zāīūṛṝḷṃḥṅñṭḍṇśṣ]/;
-
-/**
- * Splits text into shaping-safe grapheme clusters so Siddhaṃ, Devanāgarī, and Tibetan
- * combining vowel marks and virama conjuncts are NEVER severed from their base glyph.
- */
-export function splitScriptGraphemes(text: string): string[] {
-  const codePoints = Array.from(text);
-  const clusters: string[] = [];
-  for (let i = 0; i < codePoints.length; i++) {
-    const ch = codePoints[i];
-    const isCombining =
-      SIDDHAM_MARK_RE.test(ch) || DEVANAGARI_MARK_RE.test(ch) || TIBETAN_SUB_RE.test(ch);
-    if (clusters.length > 0 && isCombining) {
-      clusters[clusters.length - 1] += ch;
-      if (
-        (ch === '\u{115BF}' || ch === '\u094D') &&
-        i + 1 < codePoints.length &&
-        !(/\s/.test(codePoints[i + 1]))
-      ) {
-        clusters[clusters.length - 1] += codePoints[i + 1];
-        i++;
-      }
-    } else {
-      clusters.push(ch);
-    }
-  }
-  return clusters;
-}
-
-function estimateClusterEmWidth(cluster: string): number {
-  if (!cluster) return 0;
-  if (/^\s+$/.test(cluster)) return 0.26;
-  if (cluster === '𑗂' || cluster === '𑗃' || cluster === '।' || cluster === '།') return 0.36;
-  if (cluster === '·' || cluster === '•' || cluster === '❖') return 0.42;
-  if (HAN_RANGE_RE.test(cluster)) return 0.96;
-  if (SIDDHAM_RANGE_RE.test(cluster)) {
-    return cluster.length > 2 ? 0.68 : 0.53;
-  }
-  if (DEVANAGARI_RANGE_RE.test(cluster)) {
-    return cluster.length > 2 ? 0.68 : 0.56;
-  }
-  if (TIBETAN_RANGE_RE.test(cluster)) {
-    return 0.58;
-  }
-  if (cluster.length === 1) {
-    if ('ilīıtrjfI1.,;:\'-'.includes(cluster)) return 0.34;
-    if ('mwMWĀŪŌ'.includes(cluster)) return 0.72;
-  }
-  return 0.5;
-}
-
-function measureClustersEmWidth(clusters: string[]): number {
-  let sum = 0;
-  for (let i = 0; i < clusters.length; i++) {
-    sum += estimateClusterEmWidth(clusters[i]);
-  }
-  return sum;
-}
-
-function safeIastToSiddham(raw: string | undefined): string {
-  const candidate = (raw || '').trim();
-  if (!candidate || !LATIN_SANSKRIT_RE.test(candidate)) return '';
-  if (/^[A-Z]\d+n\d+/i.test(candidate)) return '';
-  const cleaned = candidate
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/[0-9|/:;.,!?'"~`@#$%^&*_+={}]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!cleaned) return '';
-  return iastToSiddham(cleaned).replace(/\s+/g, ' ').trim();
-}
-
-function cleanHanKeepOriginal(raw: string | undefined): string {
-  const cleaned = (raw || '')
-    .replace(/\([^)]*\)/g, '')
-    .replace(/（[^）]*）/g, '')
-    .replace(/\[[^\]]*\]/g, '')
-    .replace(
-      /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF0-9_~`@#$%^&*+=<>|\\/"'.,:;!?·\-—–，、。；：！？「」『』《》〈〉【】()[\]{}]/g,
-      ''
-    )
-    .replace(/\s+/g, '')
-    .trim();
-  return HAN_RANGE_RE.test(cleaned) ? cleaned : '';
-}
-
-/**
- * Determines the SINGLE pure script mode for an entry strictly from its source database:
- * 1. Authentic Siddhaṃ DB (`siddham === 'db-original'`) -> `'siddham'` (pure native Siddhaṃ).
- * 2. Authentic Sanskrit IAST DB (`iast === 'db-original'`, e.g. GRETIL/DSBC/84000/CUDL/Shingon) ->
- *    `'iast-siddham'` (lossless 1-to-1 Siddhaṃ derived from authentic Sanskrit IAST; never mixes Han!).
- * 3. Authentic Devanāgarī DB (`devanagari === 'db-original'`) -> `'devanagari'`.
- * 4. Authentic Diplomatic / Tibetan manuscript DB (`diplomaticOriginal`, e.g. rKTs/BDRC/Lotsawa) -> `'diplomatic'`.
- * 5. Classical Chinese-only DB (`classicalTranslitZh === 'db-original'` without authentic Sanskrit,
- *    e.g. DB1 Fangshan Chinese steles, DB2 Taishō, DB25 Koryo) -> `'classical'` (100% pure Han, ZERO Siddhaṃ!).
- */
-export function resolveEntryOriginalScriptMode(entry: DharaniEntry): WheelOriginalScriptMode {
-  const verses = entry.verses || [];
-  const total = verses.length;
-  if (total === 0) {
-    const dbId = entry.provenance?.databaseId || '';
-    const isHanDb =
-      dbId === 'db1_fangshan' ||
-      dbId === 'db2_taisho_ext' ||
-      dbId === 'db25_koryo_tripitaka' ||
-      entry.id.startsWith('canon-scripture-');
-    const snip = (entry.provenance?.rawSnippet || '').trim();
-    if (snip) {
-      if (SIDDHAM_RANGE_RE.test(snip)) return 'siddham';
-      if (DEVANAGARI_RANGE_RE.test(snip)) return 'devanagari';
-      if (TIBETAN_RANGE_RE.test(snip)) return 'diplomatic';
-      if (isHanDb) return 'classical';
-      if (HAN_RANGE_RE.test(snip) && !LATIN_SANSKRIT_RE.test(snip.slice(0, 24))) return 'classical';
-      if (LATIN_SANSKRIT_RE.test(snip)) return 'iast-siddham';
-    }
-    return isHanDb ? 'classical' : 'iast-siddham';
-  }
-
-  let sidOrig = 0;
-  let devaOrig = 0;
-  let dipOrig = 0;
-  let tibDipOrig = 0;
-  let iastOrig = 0;
-  let hanOrig = 0;
-  let anySid = 0;
-  let anyDeva = 0;
-  let anyHan = 0;
-  let anyIast = 0;
-
-  for (let i = 0; i < total; i++) {
-    const v = verses[i];
-    if (!v) continue;
-    const fs = v.fieldSources;
-    const hasSid = Boolean(v.siddhamOriginal && v.siddhamOriginal.trim().length > 0);
-    const hasDeva = Boolean(v.devanagariOriginal && v.devanagariOriginal.trim().length > 0);
-    const hasDip = Boolean(v.diplomaticOriginal && v.diplomaticOriginal.trim().length > 0);
-    const hasIast = Boolean(v.iast && v.iast.trim().length > 0);
-    const hasHan = Boolean(cleanHanKeepOriginal(v.classicalTranslitZh));
-
-    if (hasSid) {
-      anySid++;
-      if (!fs?.siddham || fs.siddham === 'db-original') sidOrig++;
-    }
-    if (hasDeva) {
-      anyDeva++;
-      if (!fs?.devanagari || fs.devanagari === 'db-original') devaOrig++;
-    }
-    if (hasDip) {
-      dipOrig++;
-      if (TIBETAN_RANGE_RE.test(v.diplomaticOriginal!)) tibDipOrig++;
-    }
-    if (hasIast) {
-      anyIast++;
-      if (fs?.iast === 'db-original') iastOrig++;
-    }
-    if (hasHan) {
-      anyHan++;
-      if (!fs?.classicalTranslitZh || fs.classicalTranslitZh === 'db-original') hanOrig++;
-    }
-  }
-
-  // 1. Native authentic Siddhaṃ database (e.g. DB13 Japanese Mikkyō, pure-Siddhaṃ steles)
-  if (sidOrig > 0 && sidOrig >= total * 0.8) return 'siddham';
-  // 2. Native Tibetan manuscript database (rKTs, BDRC, Lotsawa Tibetan script)
-  if (tibDipOrig > 0 && tibDipOrig >= total * 0.5) return 'diplomatic';
-  // 3. Authentic Sanskrit IAST database (GRETIL, DSBC, 84000, CUDL, Shingon, Muktabodha, etc.)
-  //    -> accurately rendered as pure Siddhaṃ via lossless 1-to-1 IAST->Siddhaṃ transliteration!
-  if (iastOrig > 0 && iastOrig >= total * 0.5) return 'iast-siddham';
-  // 4. Native authentic Devanāgarī database
-  if (devaOrig > 0 && devaOrig >= total * 0.8) return 'devanagari';
-  // 5. Classical Chinese-only database (DB1 Fangshan Chinese steles, DB2 Taishō, DB25 Koryo)
-  //    -> 100% pure Classical Han, NEVER mixed with partial Siddhaṃ!
-  if (hanOrig > 0 && hanOrig >= total * 0.5) return 'classical';
-  // 6. Other non-Tibetan diplomatic manuscript witnesses (e.g. Silk Road / Dunhuang)
-  if (dipOrig > 0 && dipOrig >= total * 0.5) return 'diplomatic';
-
-  if (sidOrig > 0) return 'siddham';
-  if (iastOrig > 0) return 'iast-siddham';
-  if (hanOrig > 0) return 'classical';
-  if (devaOrig > 0) return 'devanagari';
-  if (dipOrig > 0) return 'diplomatic';
-
-  // Fallback for curated/custom entries without explicit fieldSources: pick ONE dominant script
-  const ranked: Array<{ mode: WheelOriginalScriptMode; count: number }> = [
-    { mode: 'siddham', count: anySid },
-    { mode: 'iast-siddham', count: anyIast },
-    { mode: 'devanagari', count: anyDeva },
-    { mode: 'classical', count: anyHan },
-  ];
-  ranked.sort((a, b) => b.count - a.count);
-  return ranked[0].count > 0 ? ranked[0].mode : 'classical';
-}
-
-function getOriginalScriptLabel(mode: WheelOriginalScriptMode, sampleText = ''): string {
-  switch (mode) {
-    case 'siddham':
-      return '原典悉昙';
-    case 'iast-siddham':
-      return '梵本悉昙';
-    case 'devanagari':
-      return '原典天城';
-    case 'diplomatic':
-      return TIBETAN_RANGE_RE.test(sampleText) ? '原典藏文' : '原典写本';
-    case 'iast':
-      return '原典梵文';
-    case 'classical':
-      return '原典古汉';
-  }
-}
-
-function getRingSeparatorForMode(mode: WheelOriginalScriptMode, sampleText = ''): string {
-  switch (mode) {
-    case 'siddham':
-    case 'iast-siddham':
-      return ' 𑗂 ';
-    case 'devanagari':
-      return ' । ';
-    case 'diplomatic':
-      return TIBETAN_RANGE_RE.test(sampleText) ? ' ། ' : ' · ';
-    case 'iast':
-    case 'classical':
-      return ' · ';
-  }
-}
-
-/**
- * Extracts ONLY the pure script text matching `mode` for a single verse:
- * strictly single-script fidelity — NEVER mixes Siddhaṃ + Han!
- * - `'siddham'`: native `siddhamOriginal`
- * - `'iast-siddham'`: lossless 1-to-1 Siddhaṃ derived from authentic `db-original` Sanskrit IAST
- *   (falls back cleanly to `v.iast` only if a token has no Siddhaṃ representation)
- * - `'classical'`: pure authentic `classicalTranslitZh` (Chinese-only DBs stay 100% pure Han!)
- * - `'devanagari'` / `'diplomatic'` / `'iast'`: pure native database text
- */
-function extractOriginalVerseText(v: DharaniVerse, mode: WheelOriginalScriptMode): string {
-  switch (mode) {
-    case 'siddham': {
-      const sid = (v.siddhamOriginal || '').replace(/\s+/g, ' ').trim();
-      if (sid) return sid;
-      // Same-script fallback: lossless IAST -> Siddhaṃ (never leaks Han into a Siddhaṃ wheel)
-      const iastSid = safeIastToSiddham(v.iast);
-      if (iastSid) return iastSid;
-      return '';
-    }
-    case 'iast-siddham': {
-      const sidFromIast = safeIastToSiddham(v.iast);
-      if (sidFromIast) return sidFromIast;
-      const sidOrig = (v.siddhamOriginal || '').replace(/\s+/g, ' ').trim();
-      if (sidOrig) return sidOrig;
-      const rawIast = (v.iast || '').replace(/\s+/g, ' ').trim();
-      return rawIast;
-    }
-    case 'devanagari': {
-      return (v.devanagariOriginal || '').replace(/\s+/g, ' ').trim();
-    }
-    case 'diplomatic': {
-      return (v.diplomaticOriginal || '').replace(/\s+/g, ' ').trim();
-    }
-    case 'iast': {
-      return (v.iast || '').replace(/\s+/g, ' ').trim();
-    }
-    case 'classical': {
-      const han = cleanHanKeepOriginal(v.classicalTranslitZh);
-      if (han) return han;
-      // Same-script fallback: pure Han only (never leaks Siddhaṃ into a Chinese-only wheel)
-      return cleanHanKeepOriginal(v.modernPhoneticZh);
-    }
-  }
-}
-
-interface VerseClusterStreamItem {
-  verseIdx: number;
-  text: string;
-  clusters: string[];
-  emWidth: number;
-}
-
-function detectScriptClass(text: string, mode?: WheelOriginalScriptMode): MantraWheelRingScriptClass {
-  if (mode === 'siddham' || mode === 'iast-siddham') {
-    return SIDDHAM_RANGE_RE.test(text) ? 'mw-ring-siddham' : 'mw-ring-iast';
-  }
-  if (mode === 'classical') return 'mw-ring-han';
-  if (mode === 'iast') return 'mw-ring-iast';
-  if (mode === 'devanagari') return 'mw-ring-deva';
-  if (mode === 'diplomatic') {
-    return TIBETAN_RANGE_RE.test(text) ? 'mw-ring-tibetan' : 'mw-ring-iast';
-  }
-  const hasHan = HAN_RANGE_RE.test(text);
-  const hasSid = SIDDHAM_RANGE_RE.test(text);
-  const hasDeva = DEVANAGARI_RANGE_RE.test(text);
-  const hasTib = TIBETAN_RANGE_RE.test(text);
-  if (hasSid && !hasHan) return 'mw-ring-siddham';
-  if (hasDeva) return 'mw-ring-deva';
-  if (hasTib) return 'mw-ring-tibetan';
-  if (hasHan && hasSid) return 'mw-ring-mixed';
-  if (hasHan) return 'mw-ring-han';
-  if (LATIN_SANSKRIT_RE.test(text)) return 'mw-ring-iast';
-  return 'mw-ring-siddham';
-}
-
 /**
  * Packs an ordered stream of ALL verse segments into concentric rings inside
  * `[R_INNER, R_OUTER]` (in `viewBox="0 0 400 400"`), automatically solving for
- * font-size and ring count so 100% of every verse's database original content fits
- * with zero truncation and records exact angular & character spans per verse!
+ * font-size and ring count so 100% of every verse's content fits with zero truncation
+ * and records exact angular & character spans per verse!
  */
 function packStreamIntoConcentricRings(
   items: VerseClusterStreamItem[],
@@ -397,7 +116,7 @@ function packStreamIntoConcentricRings(
     minFontSize: number;
     allowRepeatToFill: boolean;
     separator: string;
-    scriptMode: WheelOriginalScriptMode;
+    scriptId: MantraScriptOptionId;
   }
 ): { rings: MantraWheelRingLayout[]; verseSpanMap: Map<number, WheelVerseSpan[]> } {
   const {
@@ -409,12 +128,11 @@ function packStreamIntoConcentricRings(
     minFontSize,
     allowRepeatToFill,
     separator,
-    scriptMode,
+    scriptId,
   } = opts;
   const sepClusters = splitScriptGraphemes(separator);
   const sepWidth = measureClustersEmWidth(sepClusters);
 
-  // Compute total em-width of ALL original content across all verses
   let rawTotalEm = 0;
   for (let i = 0; i < items.length; i++) {
     rawTotalEm += items[i].emWidth;
@@ -426,9 +144,6 @@ function packStreamIntoConcentricRings(
   const annulusArea = Math.PI * (rOuter * rOuter - rInner * rInner);
   const linePitchRatio = 1.18;
 
-  // Solve ideal font size from total glyph area vs 88% of available annular area:
-  // short mantras (e.g. 3-syllable Vairocana "𑖀 𑖤𑖾 𑖭𑖾") automatically scale up to
-  // monumental bold calligraphy (up to maxFontSize=38px across 3 full concentric rings!).
   let fontSize = Math.sqrt((0.88 * annulusArea) / (linePitchRatio * totalEmWidth));
   fontSize = Math.max(minFontSize, Math.min(maxFontSize, fontSize));
 
@@ -437,8 +152,6 @@ function packStreamIntoConcentricRings(
     Math.min(maxRings, Math.floor(radialSpan / (fontSize * linePitchRatio)))
   );
 
-  // Refine fontSize downward if total capacity across `ringCount` rings is still < totalEmWidth
-  // (guarantees 100% of ALL database original verses fit with ZERO truncation!)
   const calcTotalCapacity = (nRings: number, fs: number): number => {
     const ls = Math.max(0.12, fs * 0.032);
     const pitch = radialSpan / nRings;
@@ -457,17 +170,14 @@ function packStreamIntoConcentricRings(
       ringCount = Math.min(maxRings, ringCount + (ringCount < 10 ? 1 : 2));
       fontSize = Math.max(minFontSize, radialSpan / ringCount / linePitchRatio);
     } else {
-      // Scale fontSize gently so even ultra-long sutras fit 100% inside maxRings
       fontSize = Math.max(1.8, fontSize * Math.sqrt(cap / (totalEmWidth * 1.02)));
     }
   }
 
-  // Re-verify pitch never crowds vertical ascenders/vowel marks on adjacent rings
   const pitch = radialSpan / ringCount;
   fontSize = Math.min(fontSize, pitch / (fontSize >= 22 ? 1.2 : 1.08));
   const letterSpacing = Math.max(0.08, Number((fontSize * 0.032).toFixed(2)));
 
-  // Build ring capacity definitions from outermost (k=0) spiraling inward (k=ringCount-1)
   const ringDefs: Array<{
     index: number;
     radius: number;
@@ -500,7 +210,6 @@ function packStreamIntoConcentricRings(
     else verseSpanMap.set(span.verseIdx, [span]);
   };
 
-  // Stream EVERY verse into the rings sequentially (primary pass records exact verse spans)
   let curRing = 0;
   const appendClusterStream = (
     clusters: string[],
@@ -561,7 +270,6 @@ function packStreamIntoConcentricRings(
     return true;
   };
 
-  // Primary pass: pack 100% of ALL original database verses (never drops any verse!)
   for (let i = 0; i < items.length; i++) {
     if (i > 0) {
       appendClusterStream(sepClusters, null, true);
@@ -569,9 +277,6 @@ function packStreamIntoConcentricRings(
     appendClusterStream(items[i].clusters, items[i].verseIdx, true);
   }
 
-  // Secondary fill pass for short mantras: smoothly fill EVERY concentric ring from outer rim
-  // to inner core (zero empty red doughnut hole!). Short mantras pack whole unsplit cycles per
-  // ring with clean 360° symmetry; longer mantras spiral continuously.
   let didRepeatFill = false;
   if (allowRepeatToFill && items.length > 0) {
     const cycleEm = totalEmWidth + sepWidth;
@@ -586,7 +291,6 @@ function packStreamIntoConcentricRings(
         let safety = 0;
         while (safety < 200) {
           const needUnits = rd.usedUnits > 0 ? sepWidth + totalEmWidth : totalEmWidth;
-          // Reserve space for trailing separator so the 360° wrap closes cleanly
           if (rd.usedUnits > 0 && rd.usedUnits + needUnits + sepWidth > rd.capacityUnits * 1.02) {
             break;
           }
@@ -600,7 +304,6 @@ function packStreamIntoConcentricRings(
           safety++;
           if (rd.usedUnits + cycleEm + sepWidth > rd.capacityUnits * 1.02) break;
         }
-        // Close the ring cleanly with a trailing separator before normalizing 360° spacing
         if (rd.usedUnits > 0) {
           for (let s = 0; s < sepClusters.length; s++) {
             const cl = sepClusters[s];
@@ -628,8 +331,6 @@ function packStreamIntoConcentricRings(
     }
   }
 
-  // Seamless 360° normalization on repeat-filled rings: evenly distributes glyphs around the
-  // entire circumference with zero awkward 12-o'clock gap while keeping live verse spans aligned!
   if (didRepeatFill) {
     for (let r = 0; r < ringDefs.length; r++) {
       const rd = ringDefs[r];
@@ -655,7 +356,290 @@ function packStreamIntoConcentricRings(
         radius: rd.radius,
         fontSize: Number(fontSize.toFixed(2)),
         letterSpacing,
-        scriptClass: detectScriptClass(text, scriptMode),
+        scriptId,
+        scriptClass: detectScriptClassForOption(text, scriptId),
+        text,
+        capacityUnits: rd.capacityUnits,
+        spans: rd.spans,
+      };
+    });
+
+  return { rings, verseSpanMap };
+}
+
+/**
+ * Packs 2+ scripts (e.g. 悉昙 + 汉字 + IAST) into harmonic alternating concentric rings
+ * inside `[rInner, rOuter]` so EVERY active script renders in its own pure calligraphic font
+ * while packing 100% of ALL verses across the wheel with zero truncation!
+ */
+function packMixedStreamsIntoConcentricRings(
+  scriptStreams: Array<{
+    scriptId: MantraScriptOptionId;
+    items: VerseClusterStreamItem[];
+    separator: string;
+  }>,
+  opts: {
+    rOuter: number;
+    rInner: number;
+    maxRings: number;
+    maxFontSize: number;
+    minFontSize: number;
+    allowRepeatToFill: boolean;
+  }
+): { rings: MantraWheelRingLayout[]; verseSpanMap: Map<number, WheelVerseSpan[]> } {
+  const { rOuter, rInner, maxRings, maxFontSize, minFontSize, allowRepeatToFill } = opts;
+  const scriptCount = scriptStreams.length;
+  const radialSpan = Math.max(20, rOuter - rInner);
+  const annulusArea = Math.PI * (rOuter * rOuter - rInner * rInner);
+  const linePitchRatio = 1.18;
+
+  const prepared = scriptStreams.map((st) => {
+    const sepClusters = splitScriptGraphemes(st.separator);
+    const sepWidth = measureClustersEmWidth(sepClusters);
+    let totalEm = 0;
+    for (let i = 0; i < st.items.length; i++) {
+      totalEm += st.items[i].emWidth;
+      if (i > 0) totalEm += sepWidth;
+    }
+    return {
+      ...st,
+      sepClusters,
+      sepWidth,
+      totalEm: Math.max(1, totalEm),
+    };
+  });
+
+  const combinedTotalEm = prepared.reduce((acc, p) => acc + p.totalEm, 0);
+  const maxLaneEm = Math.max(...prepared.map((p) => p.totalEm));
+  const minBands = scriptCount === 2 ? 2 : 1;
+  const maxBands = Math.max(minBands, Math.floor(maxRings / scriptCount));
+
+  let fontSize = Math.sqrt((0.86 * annulusArea) / (linePitchRatio * combinedTotalEm));
+  fontSize = Math.max(minFontSize, Math.min(maxFontSize, fontSize));
+
+  let bandCount = Math.max(
+    minBands,
+    Math.min(maxBands, Math.floor(radialSpan / (scriptCount * fontSize * linePitchRatio)))
+  );
+
+  // Innermost lane (lane = scriptCount - 1) has the smallest sum of radii -> check its capacity!
+  const calcMinLaneCapacity = (nBands: number, fs: number): number => {
+    const nRings = nBands * scriptCount;
+    const ls = Math.max(0.1, fs * 0.032);
+    const pitch = radialSpan / nRings;
+    let minCap = Infinity;
+    for (let lane = 0; lane < scriptCount; lane++) {
+      let cap = 0;
+      for (let b = 0; b < nBands; b++) {
+        const k = b * scriptCount + lane;
+        const r = rOuter - pitch * (k + 0.5);
+        cap += (2 * Math.PI * r * 0.992) / (fs + ls * 0.85);
+      }
+      if (cap < minCap) minCap = cap;
+    }
+    return minCap;
+  };
+
+  for (let iter = 0; iter < 18; iter++) {
+    const laneCap = calcMinLaneCapacity(bandCount, fontSize);
+    if (laneCap >= maxLaneEm * 1.02) break;
+    if (bandCount < maxBands) {
+      bandCount = Math.min(maxBands, bandCount + 1);
+      const nRings = bandCount * scriptCount;
+      fontSize = Math.max(minFontSize, radialSpan / nRings / linePitchRatio);
+    } else {
+      fontSize = Math.max(1.5, fontSize * Math.sqrt(laneCap / (maxLaneEm * 1.03)));
+    }
+  }
+
+  const ringCount = bandCount * scriptCount;
+  const pitch = radialSpan / ringCount;
+  fontSize = Math.min(fontSize, pitch / (fontSize >= 22 ? 1.2 : 1.08));
+  const letterSpacing = Math.max(0.06, Number((fontSize * 0.032).toFixed(2)));
+
+  type InternalRingDef = {
+    index: number;
+    scriptId: MantraScriptOptionId;
+    radius: number;
+    capacityUnits: number;
+    chunks: string[];
+    charLen: number;
+    usedUnits: number;
+    spans: WheelVerseSpan[];
+  };
+
+  const ringDefs: InternalRingDef[] = [];
+  for (let k = 0; k < ringCount; k++) {
+    const radius = Number((rOuter - pitch * (k + 0.5)).toFixed(2));
+    const capacityUnits = (2 * Math.PI * radius * 0.992) / (fontSize + letterSpacing * 0.85);
+    ringDefs.push({
+      index: k,
+      scriptId: prepared[k % scriptCount].scriptId,
+      radius,
+      capacityUnits,
+      chunks: [],
+      charLen: 0,
+      usedUnits: 0,
+      spans: [],
+    });
+  }
+
+  const verseSpanMap = new Map<number, WheelVerseSpan[]>();
+  const pushSpan = (span: WheelVerseSpan) => {
+    ringDefs[span.ringIdx].spans.push(span);
+    const list = verseSpanMap.get(span.verseIdx);
+    if (list) list.push(span);
+    else verseSpanMap.set(span.verseIdx, [span]);
+  };
+
+  // Pack each script stream into its own assigned parallel ring slots `[lane, lane + S, ...]`
+  for (let lane = 0; lane < scriptCount; lane++) {
+    const stream = prepared[lane];
+    const laneSlots = ringDefs.filter((_, idx) => idx % scriptCount === lane);
+    let slotIdx = 0;
+
+    const appendToLane = (
+      clusters: string[],
+      verseIdx: number | null,
+      allowFinalOverflow: boolean
+    ): boolean => {
+      let segStartChar = -1;
+      let segStartUnits = 0;
+      let segSlot = slotIdx;
+
+      const flushSpan = () => {
+        if (verseIdx === null || segStartChar < 0) return;
+        const rd = laneSlots[segSlot];
+        if (rd.charLen > segStartChar) {
+          const startFrac = Math.min(0.995, Math.max(0, segStartUnits / rd.capacityUnits));
+          const endFrac = Math.min(0.998, Math.max(startFrac + 0.008, rd.usedUnits / rd.capacityUnits));
+          pushSpan({
+            verseIdx,
+            ringIdx: rd.index,
+            charStart: segStartChar,
+            charEnd: rd.charLen,
+            startFrac,
+            endFrac,
+          });
+        }
+        segStartChar = -1;
+      };
+
+      for (let i = 0; i < clusters.length; i++) {
+        const cl = clusters[i];
+        const w = estimateClusterEmWidth(cl);
+        let rd = laneSlots[slotIdx];
+
+        if (rd.usedUnits + w > rd.capacityUnits && slotIdx < laneSlots.length - 1) {
+          flushSpan();
+          slotIdx++;
+          rd = laneSlots[slotIdx];
+          segSlot = slotIdx;
+        }
+
+        if (rd.usedUnits + w > rd.capacityUnits && !allowFinalOverflow) {
+          flushSpan();
+          return false;
+        }
+
+        if (verseIdx !== null && segStartChar < 0) {
+          segSlot = slotIdx;
+          segStartChar = rd.charLen;
+          segStartUnits = rd.usedUnits;
+        }
+
+        rd.chunks.push(cl);
+        rd.charLen += cl.length;
+        rd.usedUnits += w;
+      }
+
+      flushSpan();
+      return true;
+    };
+
+    for (let i = 0; i < stream.items.length; i++) {
+      if (i > 0) appendToLane(stream.sepClusters, null, true);
+      appendToLane(stream.items[i].clusters, stream.items[i].verseIdx, true);
+    }
+
+    let didRepeat = false;
+    if (allowRepeatToFill && stream.items.length > 0) {
+      const cycleEm = stream.totalEm + stream.sepWidth;
+      const innermostCap = laneSlots[laneSlots.length - 1]?.capacityUnits || 0;
+      if (cycleEm <= innermostCap * 0.92) {
+        didRepeat = true;
+        for (let s = slotIdx; s < laneSlots.length; s++) {
+          slotIdx = s;
+          const rd = laneSlots[s];
+          let safety = 0;
+          while (safety < 150) {
+            const need = rd.usedUnits > 0 ? stream.sepWidth + stream.totalEm : stream.totalEm;
+            if (rd.usedUnits > 0 && rd.usedUnits + need + stream.sepWidth > rd.capacityUnits * 1.02) {
+              break;
+            }
+            if (rd.usedUnits > 0) appendToLane(stream.sepClusters, null, true);
+            for (let i = 0; i < stream.items.length; i++) {
+              if (i > 0) appendToLane(stream.sepClusters, null, true);
+              appendToLane(stream.items[i].clusters, null, true);
+            }
+            safety++;
+            if (rd.usedUnits + cycleEm + stream.sepWidth > rd.capacityUnits * 1.02) break;
+          }
+          if (rd.usedUnits > 0) {
+            for (let c = 0; c < stream.sepClusters.length; c++) {
+              const cl = stream.sepClusters[c];
+              rd.chunks.push(cl);
+              rd.charLen += cl.length;
+              rd.usedUnits += estimateClusterEmWidth(cl);
+            }
+          }
+        }
+      } else {
+        let safety = 0;
+        while (slotIdx < laneSlots.length && safety < 400) {
+          const lastRd = laneSlots[laneSlots.length - 1];
+          if (lastRd.usedUnits >= lastRd.capacityUnits * 0.88) break;
+          let fittedAny = false;
+          for (let i = 0; i < stream.items.length; i++) {
+            if (!appendToLane(stream.sepClusters, null, false)) break;
+            if (!appendToLane(stream.items[i].clusters, null, false)) break;
+            fittedAny = true;
+            didRepeat = true;
+          }
+          if (!fittedAny) break;
+          safety++;
+        }
+      }
+    }
+
+    if (didRepeat) {
+      for (let s = 0; s < laneSlots.length; s++) {
+        const rd = laneSlots[s];
+        if (rd.usedUnits > 0 && rd.usedUnits < rd.capacityUnits && rd.usedUnits >= rd.capacityUnits * 0.42) {
+          const oldCap = rd.capacityUnits;
+          const scaleRatio = oldCap / rd.usedUnits;
+          rd.capacityUnits = rd.usedUnits;
+          for (let spIdx = 0; spIdx < rd.spans.length; spIdx++) {
+            const sp = rd.spans[spIdx];
+            sp.startFrac = Math.min(0.995, Number((sp.startFrac * scaleRatio).toFixed(4)));
+            sp.endFrac = Math.min(0.998, Math.max(sp.startFrac + 0.008, Number((sp.endFrac * scaleRatio).toFixed(4))));
+          }
+        }
+      }
+    }
+  }
+
+  const rings: MantraWheelRingLayout[] = ringDefs
+    .filter((rd) => rd.chunks.length > 0)
+    .map((rd) => {
+      const text = rd.chunks.join('');
+      return {
+        index: rd.index,
+        radius: rd.radius,
+        fontSize: Number(fontSize.toFixed(2)),
+        letterSpacing,
+        scriptId: rd.scriptId,
+        scriptClass: detectScriptClassForOption(text, rd.scriptId),
         text,
         capacityUnits: rd.capacityUnits,
         spans: rd.spans,
@@ -666,122 +650,102 @@ function packStreamIntoConcentricRings(
 }
 
 const WHEEL_MODEL_CACHE = new Map<string, MantraWheelModel>();
-const AVATAR_WHEEL_MODEL_CACHE = new Map<string, { centerBijaSiddham: string | null; rings: MantraWheelRingLayout[] }>();
-
-export function extractCenterBija(entry: DharaniEntry): string | null {
-  if (!entry.bijaIast || !entry.bijaIast.trim()) return null;
-  const firstBijaWord = entry.bijaIast.trim().split(/[\s,/]+/)[0] || '';
-  const lower = firstBijaWord.toLowerCase();
-  if (!lower || lower === 'oṃ' || lower === 'om' || lower === 'auṃ') return null;
-  const sid = safeIastToSiddham(firstBijaWord);
-  const clusters = splitScriptGraphemes(sid);
-  return sid && clusters.length >= 1 && clusters.length <= 2 ? sid : null;
-}
+const AVATAR_WHEEL_MODEL_CACHE = new Map<
+  string,
+  { centerBijaSiddham: string | null; rings: MantraWheelRingLayout[]; isMixed: boolean }
+>();
 
 /**
- * Pure single-script fallback for unhydrated catalog stubs (before shard verses arrive):
- * uses ONLY the authentic database rawSnippet verbatim if present, otherwise clean single-script title
- * — NEVER mixes title + Han + fabricated Siddhaṃ!
- */
-function buildFallbackStubStreamItem(
-  entry: DharaniEntry,
-  mode: WheelOriginalScriptMode
-): VerseClusterStreamItem {
-  const rawSnip = (entry.provenance?.rawSnippet || '').replace(/\s+/g, ' ').trim();
-  let chosen = '';
-  // Genuine catalog-index-v1 stubs carry a compact snippet (<= 96 chars); longer inherited
-  // snippets belong to full entries and should not override an explicit stub title.
-  if (rawSnip && rawSnip.length <= 120) {
-    if (mode === 'classical') {
-      // Only accept rawSnippet when it actually contains authentic Han characters;
-      // if a Chinese-only DB stub (like DB2 Taishō) carries derived IAST in rawSnippet,
-      // cleanly fall back to the Han title rather than leaking Latin characters!
-      chosen = cleanHanKeepOriginal(rawSnip);
-    } else if (mode === 'iast-siddham' && !SIDDHAM_RANGE_RE.test(rawSnip)) {
-      chosen = safeIastToSiddham(rawSnip) || rawSnip;
-    } else {
-      chosen = rawSnip;
-    }
-  }
-  if (!chosen) {
-    const titleInfo = extractReaderDisplayTitle(entry.titleZh);
-    chosen = cleanHanKeepOriginal(titleInfo.shortTitle) || titleInfo.shortTitle.trim() || '陀羅尼';
-  }
-  const clusters = splitScriptGraphemes(chosen);
-  return {
-    verseIdx: 0,
-    text: chosen,
-    clusters,
-    emWidth: measureClustersEmWidth(clusters),
-  };
-}
-
-/**
- * Compact 3-ring wheel model strictly for tiny 46px circular avatars (pure single original script).
+ * Compact 3-ring wheel model strictly for tiny circular avatars (respects contentSelection when provided).
  */
 function buildAvatarMantraWheelModel(
-  entry: DharaniEntry
-): { centerBijaSiddham: string | null; rings: MantraWheelRingLayout[] } {
-  const cacheKey = `avatar:${entry.id}:${entry.verses.length}:${entry.titleZh.length}:${entry.bijaIast || ''}`;
+  entry: DharaniEntry,
+  contentSelection?: MantraContentSelection | null
+): { centerBijaSiddham: string | null; rings: MantraWheelRingLayout[]; isMixed: boolean } {
+  const plan = resolveMantraContentPlan(entry, contentSelection);
+  const cacheKey = `avatar:${entry.id}:${entry.verses.length}:${entry.titleZh.length}:${entry.bijaIast || ''}:${plan.cacheKey}`;
   const cached = AVATAR_WHEEL_MODEL_CACHE.get(cacheKey);
   if (cached) return cached;
 
-  const scriptMode = resolveEntryOriginalScriptMode(entry);
-  const items: VerseClusterStreamItem[] = [];
-  const totalV = entry.verses.length;
-  const maxSampleVerses = 3;
-  if (totalV > 0) {
-    const pickedIndices: number[] = [];
-    if (totalV <= maxSampleVerses) {
-      for (let i = 0; i < totalV; i++) pickedIndices.push(i);
-    } else {
-      for (let k = 0; k < maxSampleVerses; k++) {
-        const idx = Math.min(totalV - 1, Math.floor((k * (totalV - 1)) / (maxSampleVerses - 1)));
-        if (pickedIndices[pickedIndices.length - 1] !== idx) pickedIndices.push(idx);
+  const sampleItemsForScript = (scriptId: MantraScriptOptionId): VerseClusterStreamItem[] => {
+    const items: VerseClusterStreamItem[] = [];
+    const totalV = entry.verses.length;
+    const maxSampleVerses = 3;
+    if (totalV > 0) {
+      const pickedIndices: number[] = [];
+      if (totalV <= maxSampleVerses) {
+        for (let i = 0; i < totalV; i++) pickedIndices.push(i);
+      } else {
+        for (let k = 0; k < maxSampleVerses; k++) {
+          const idx = Math.min(totalV - 1, Math.floor((k * (totalV - 1)) / (maxSampleVerses - 1)));
+          if (pickedIndices[pickedIndices.length - 1] !== idx) pickedIndices.push(idx);
+        }
+      }
+      let accChars = 0;
+      const charBudget = 90;
+      for (const idx of pickedIndices) {
+        const v = entry.verses[idx];
+        if (!v) continue;
+        const raw = extractVerseTextForScriptOption(v, scriptId, plan.originalScriptMode);
+        if (!raw) continue;
+        const clusters = splitScriptGraphemes(raw);
+        if (clusters.length === 0) continue;
+        const remaining = charBudget - accChars;
+        const clipped = clusters.length > remaining ? clusters.slice(0, Math.max(8, remaining)) : clusters;
+        items.push({
+          verseIdx: idx,
+          text: clipped.join(''),
+          clusters: clipped,
+          emWidth: measureClustersEmWidth(clipped),
+        });
+        accChars += clipped.length;
+        if (accChars >= charBudget) break;
       }
     }
-    let accChars = 0;
-    const charBudget = 90;
-    for (const idx of pickedIndices) {
-      const v = entry.verses[idx];
-      if (!v) continue;
-      const raw = extractOriginalVerseText(v, scriptMode);
-      if (!raw) continue;
-      const clusters = splitScriptGraphemes(raw);
-      if (clusters.length === 0) continue;
-      const remaining = charBudget - accChars;
-      const clipped = clusters.length > remaining ? clusters.slice(0, Math.max(8, remaining)) : clusters;
-      items.push({
-        verseIdx: idx,
-        text: clipped.join(''),
-        clusters: clipped,
-        emWidth: measureClustersEmWidth(clipped),
-      });
-      accChars += clipped.length;
-      if (accChars >= charBudget) break;
+    if (items.length === 0) {
+      items.push(buildFallbackStubStreamItemForScript(entry, scriptId, plan.originalScriptMode));
     }
-  }
+    return items;
+  };
 
-  if (items.length === 0) {
-    items.push(buildFallbackStubStreamItem(entry, scriptMode));
+  let rings: MantraWheelRingLayout[];
+  if (plan.isMixed && plan.activeScripts.length >= 2) {
+    const streams = plan.activeScripts.slice(0, 3).map((scriptId) => {
+      const items = sampleItemsForScript(scriptId);
+      return {
+        scriptId,
+        items,
+        separator: getRingSeparatorForScriptOption(scriptId, items[0]?.text || ''),
+      };
+    });
+    rings = packMixedStreamsIntoConcentricRings(streams, {
+      rOuter: 189,
+      rInner: 56,
+      maxRings: streams.length === 2 ? 4 : 3,
+      maxFontSize: 27,
+      minFontSize: 20,
+      allowRepeatToFill: true,
+    }).rings;
+  } else {
+    const primaryScript = plan.activeScripts[0];
+    const items = sampleItemsForScript(primaryScript);
+    rings = packStreamIntoConcentricRings(items, {
+      rOuter: 189,
+      rInner: 56,
+      minRings: 3,
+      maxRings: 3,
+      maxFontSize: 27,
+      minFontSize: 22,
+      allowRepeatToFill: true,
+      separator: getRingSeparatorForScriptOption(primaryScript, items[0]?.text || ''),
+      scriptId: primaryScript,
+    }).rings;
   }
-
-  const sampleText = items[0]?.text || '';
-  const packed = packStreamIntoConcentricRings(items, {
-    rOuter: 189,
-    rInner: 56,
-    minRings: 3,
-    maxRings: 3,
-    maxFontSize: 27,
-    minFontSize: 22,
-    allowRepeatToFill: true,
-    separator: getRingSeparatorForMode(scriptMode, sampleText),
-    scriptMode,
-  });
 
   const out = {
     centerBijaSiddham: extractCenterBija(entry),
-    rings: packed.rings,
+    rings,
+    isMixed: plan.isMixed,
   };
   if (AVATAR_WHEEL_MODEL_CACHE.size > 160) {
     AVATAR_WHEEL_MODEL_CACHE.clear();
@@ -791,88 +755,125 @@ function buildAvatarMantraWheelModel(
 }
 
 /**
- * Builds and caches the complete Mantra Wheel model for any `DharaniEntry` —
- * packing 100% of ALL authentic original database verses (pure single script, zero mixing)
- * with zero truncation and computing exact angular & character spans per verse for live highlighting.
+ * Builds and caches the complete Mantra Wheel model for any `DharaniEntry`:
+ * - Default (`contentSelection` omitted): 100% pure database-original single script.
+ * - Explicit pure script (`siddham` / `han` / `iast` / `devanagari` / `diplomatic`): 100% pure selected script.
+ * - Mixed (`mode: 'mixed'`): harmonic alternating concentric rings across all selected scripts (100% full content!).
  */
-export function buildFullMantraWheelModel(entry: DharaniEntry): MantraWheelModel {
-  const cacheKey = `${entry.id}:${entry.verses.length}:${entry.titleZh.length}:${entry.bijaIast || ''}`;
+export function buildFullMantraWheelModel(
+  entry: DharaniEntry,
+  contentSelection?: MantraContentSelection | null
+): MantraWheelModel {
+  const plan = resolveMantraContentPlan(entry, contentSelection);
+  const cacheKey = `${entry.id}:${entry.verses.length}:${entry.titleZh.length}:${entry.bijaIast || ''}:${plan.cacheKey}`;
   const cached = WHEEL_MODEL_CACHE.get(cacheKey);
   if (cached) return cached;
 
-  const scriptMode = resolveEntryOriginalScriptMode(entry);
-  const items: VerseClusterStreamItem[] = [];
+  const centerBijaSiddham = extractCenterBija(entry);
+  let fullPacked: { rings: MantraWheelRingLayout[]; verseSpanMap: Map<number, WheelVerseSpan[]> };
+  let avatarPacked: { rings: MantraWheelRingLayout[]; verseSpanMap: Map<number, WheelVerseSpan[]> };
+  let miniPacked: { rings: MantraWheelRingLayout[]; verseSpanMap: Map<number, WheelVerseSpan[]> };
+  let totalVersesIncluded = 0;
 
-  for (let i = 0; i < entry.verses.length; i++) {
-    const v = entry.verses[i];
-    if (!v) continue;
-    const raw = extractOriginalVerseText(v, scriptMode);
-    if (!raw) continue;
-    const clusters = splitScriptGraphemes(raw);
-    if (clusters.length === 0) continue;
-    items.push({
-      verseIdx: i,
-      text: raw,
-      clusters,
-      emWidth: measureClustersEmWidth(clusters),
+  if (plan.isMixed && plan.activeScripts.length >= 2) {
+    const streams = plan.activeScripts.map((scriptId) => {
+      const items = buildVerseStreamForScript(entry, scriptId, plan.originalScriptMode);
+      return {
+        scriptId,
+        items,
+        separator: getRingSeparatorForScriptOption(scriptId, items[0]?.text || ''),
+      };
+    });
+    const coveredVerses = new Set<number>();
+    for (const s of streams) {
+      for (const it of s.items) coveredVerses.add(it.verseIdx);
+    }
+    totalVersesIncluded = entry.verses.length > 0 ? coveredVerses.size : 0;
+
+    fullPacked = packMixedStreamsIntoConcentricRings(streams, {
+      rOuter: 191,
+      rInner: 47,
+      maxRings: 30,
+      maxFontSize: 34,
+      minFontSize: 3.0,
+      allowRepeatToFill: true,
+    });
+
+    const avatarStreams = streams.slice(0, 3).map((s) => ({
+      ...s,
+      items: s.items.slice(0, 8),
+    }));
+    avatarPacked = packMixedStreamsIntoConcentricRings(avatarStreams, {
+      rOuter: 189,
+      rInner: 54,
+      maxRings: avatarStreams.length === 2 ? 4 : 3,
+      maxFontSize: 25,
+      minFontSize: 20,
+      allowRepeatToFill: true,
+    });
+
+    const primary = streams[0];
+    miniPacked = packStreamIntoConcentricRings(primary.items.slice(0, 4), {
+      rOuter: 186,
+      rInner: 90,
+      minRings: 1,
+      maxRings: 1,
+      maxFontSize: 36,
+      minFontSize: 32,
+      allowRepeatToFill: true,
+      separator: primary.separator,
+      scriptId: primary.scriptId,
+    });
+  } else {
+    const primaryScript = plan.activeScripts[0];
+    const items = buildVerseStreamForScript(entry, primaryScript, plan.originalScriptMode);
+    const sampleText = items[0]?.text || '';
+    const separator = getRingSeparatorForScriptOption(primaryScript, sampleText);
+    totalVersesIncluded = entry.verses.length > 0 ? items.length : 0;
+
+    fullPacked = packStreamIntoConcentricRings(items, {
+      rOuter: 191,
+      rInner: 47,
+      minRings: 3,
+      maxRings: 30,
+      maxFontSize: 38,
+      minFontSize: 3.4,
+      allowRepeatToFill: true,
+      separator,
+      scriptId: primaryScript,
+    });
+
+    avatarPacked = packStreamIntoConcentricRings(items.slice(0, 12), {
+      rOuter: 189,
+      rInner: 54,
+      minRings: 4,
+      maxRings: 4,
+      maxFontSize: 25,
+      minFontSize: 22,
+      allowRepeatToFill: true,
+      separator,
+      scriptId: primaryScript,
+    });
+
+    miniPacked = packStreamIntoConcentricRings(items.slice(0, 4), {
+      rOuter: 186,
+      rInner: 90,
+      minRings: 1,
+      maxRings: 1,
+      maxFontSize: 36,
+      minFontSize: 32,
+      allowRepeatToFill: true,
+      separator,
+      scriptId: primaryScript,
     });
   }
 
-  // Fallback for unhydrated cloud catalog stubs: pure database snippet / title
-  if (items.length === 0) {
-    items.push(buildFallbackStubStreamItem(entry, scriptMode));
-  }
-
-  const sampleText = items[0]?.text || '';
-  const separator = getRingSeparatorForMode(scriptMode, sampleText);
-  const centerBijaSiddham = extractCenterBija(entry);
-
-  // Compact center core (`rInner = 47` in 400x400 viewBox = only 23% of total radius!)
-  // giving a spacious `47..191` annular band: short mantras (e.g. 3-syllable Vairocana)
-  // enlarge boldly up to 38px across 3 full concentric rings; 487-verse epics pack up to 30 rings.
-  const fullPacked = packStreamIntoConcentricRings(items, {
-    rOuter: 191,
-    rInner: 47,
-    minRings: 3,
-    maxRings: 30,
-    maxFontSize: 38,
-    minFontSize: 3.4,
-    allowRepeatToFill: true,
-    separator,
-    scriptMode,
-  });
-
-  // Compact legible rings for 46px avatar (compact center r=54, 4 bold rings)
-  const avatarPacked = packStreamIntoConcentricRings(items.slice(0, 12), {
-    rOuter: 189,
-    rInner: 54,
-    minRings: 4,
-    maxRings: 4,
-    maxFontSize: 25,
-    minFontSize: 22,
-    allowRepeatToFill: true,
-    separator,
-    scriptMode,
-  });
-
-  // Single high-contrast ring for 20px mini-avatar
-  const miniPacked = packStreamIntoConcentricRings(items.slice(0, 4), {
-    rOuter: 186,
-    rInner: 90,
-    minRings: 1,
-    maxRings: 1,
-    maxFontSize: 36,
-    minFontSize: 32,
-    allowRepeatToFill: true,
-    separator,
-    scriptMode,
-  });
-
   const model: MantraWheelModel = {
     centerBijaSiddham,
-    originalScriptMode: scriptMode,
-    originalScriptLabel: getOriginalScriptLabel(scriptMode, sampleText),
-    totalVersesIncluded: entry.verses.length > 0 ? items.length : 0,
+    originalScriptMode: plan.originalScriptMode,
+    originalScriptLabel: plan.labelZh,
+    contentPlan: plan,
+    totalVersesIncluded,
     fullRings: fullPacked.rings,
     verseSpanMap: fullPacked.verseSpanMap,
     avatarRings: avatarPacked.rings,
@@ -887,8 +888,11 @@ export function buildFullMantraWheelModel(entry: DharaniEntry): MantraWheelModel
 }
 
 /** Backwards-compatible summary export used by unit tests */
-export function buildMantraWheelData(entry: DharaniEntry) {
-  const model = buildFullMantraWheelModel(entry);
+export function buildMantraWheelData(
+  entry: DharaniEntry,
+  contentSelection?: MantraContentSelection | null
+) {
+  const model = buildFullMantraWheelModel(entry, contentSelection);
   return {
     centerBijaSiddham: model.centerBijaSiddham,
     totalVersesIncluded: model.totalVersesIncluded,
@@ -936,7 +940,7 @@ let cachedOmPaths: { base: Path2D; mark: Path2D } | null = null;
 let wheelFontsLoaded = false;
 let wheelFontsPromise: Promise<void> | null = null;
 
-function ensureWheelFontsLoaded(): Promise<void> {
+export function ensureWheelFontsLoaded(): Promise<void> {
   if (wheelFontsLoaded || typeof document === 'undefined' || !('fonts' in document)) {
     wheelFontsLoaded = true;
     return Promise.resolve();
@@ -994,6 +998,25 @@ function resolveCanvasFontFamily(scriptClass: MantraWheelRingLayout['scriptClass
     case 'mw-ring-siddham':
     default:
       return '"Noto Sans Siddham", "Noto Serif SC", serif';
+  }
+}
+
+function resolveRingGoldFillStyle(ring: MantraWheelRingLayout, isMixed: boolean): string {
+  if (!isMixed) {
+    return ring.index % 2 === 0 ? 'rgba(255, 229, 110, 0.98)' : 'rgba(255, 229, 110, 0.91)';
+  }
+  switch (ring.scriptId) {
+    case 'siddham':
+      return 'rgba(255, 232, 118, 0.99)';
+    case 'han':
+      return 'rgba(255, 246, 212, 0.96)';
+    case 'iast':
+      return 'rgba(255, 210, 108, 0.95)';
+    case 'devanagari':
+      return 'rgba(255, 224, 152, 0.96)';
+    case 'diplomatic':
+    default:
+      return 'rgba(255, 236, 186, 0.95)';
   }
 }
 
@@ -1091,7 +1114,8 @@ function drawSingleRingOnCanvas(
   ctx: CanvasRenderingContext2D,
   pixelSize: number,
   ring: MantraWheelRingLayout,
-  paintMode: 'card' | 'stage' | 'zoom' | 'avatar'
+  paintMode: 'card' | 'stage' | 'zoom' | 'avatar',
+  isMixed = false
 ): void {
   const clusters = splitScriptGraphemes(ring.text);
   if (clusters.length === 0) return;
@@ -1107,7 +1131,7 @@ function drawSingleRingOnCanvas(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `${fontWeight} ${ring.fontSize}px ${resolveCanvasFontFamily(ring.scriptClass)}`;
-  ctx.fillStyle = ring.index % 2 === 0 ? 'rgba(255, 229, 110, 0.98)' : 'rgba(255, 229, 110, 0.91)';
+  ctx.fillStyle = resolveRingGoldFillStyle(ring, isMixed);
 
   // Smart chord batching keeps circular curvature sub-pixel smooth (<0.25px sagitta)
   // while cutting fillText calls by 3x-7x for instant, zero-stutter rasterization!
@@ -1168,6 +1192,29 @@ function drawSingleRingOnCanvas(
     usedUnits += batchW;
   }
   ctx.restore();
+}
+
+/**
+ * Synchronously renders a complete high-DPI Mantra Wheel onto a square `<canvas>` context.
+ * Used directly by the GIF89a animated exporter for 100% pixel-identical wheel exports!
+ */
+export function renderMantraWheelToCanvas(
+  ctx: CanvasRenderingContext2D,
+  model: MantraWheelModel,
+  pixelSize: number,
+  paintMode: 'stage' | 'zoom' = 'zoom'
+): void {
+  const coreRadius = 42;
+  const tpl = getBaseDiscTemplate(pixelSize, coreRadius);
+  ctx.clearRect(0, 0, pixelSize, pixelSize);
+  if (tpl) {
+    ctx.drawImage(tpl, 0, 0);
+  }
+  const isMixed = model.contentPlan.isMixed;
+  for (let r = 0; r < model.fullRings.length; r++) {
+    drawSingleRingOnCanvas(ctx, pixelSize, model.fullRings[r], paintMode, isMixed);
+  }
+  drawWheelCenterSeed(ctx, pixelSize, model.centerBijaSiddham, false);
 }
 
 // Central 5ms frame-budgeted paint scheduler: guarantees 0 Long Tasks (>50ms) across 16+ cards or 30-ring stage!
@@ -1334,6 +1381,8 @@ export interface MantraWheelSvgProps {
   activeVerseProgress?: number;
   /** True when live audio recitation is active */
   isChanting?: boolean;
+  /** Optional explicit script/content selection (纯悉昙 / 纯汉字 / 纯IAST / 混合); null uses DB original */
+  contentSelection?: MantraContentSelection | null;
 }
 
 /**
@@ -1476,7 +1525,6 @@ const StageWheelLiveOverlay: React.FC<{
           const haloW = Math.min(62, coreW * 1.65);
           return (
             <React.Fragment key={`hl-arc-${sp.ringIdx}-${idx}`}>
-              {/* Soft outer luminous halo (replaces expensive SVG feGaussianBlur filter!) */}
               <path
                 d={arcD}
                 fill="none"
@@ -1530,20 +1578,32 @@ const ClientCanvasMantraWheel: React.FC<{
   activeVerseIdx: number | null;
   activeVerseProgress?: number;
   isChanting: boolean;
+  contentSelection?: MantraContentSelection | null;
 }> = React.memo(
-  ({ entry, variant, className, titleShort, activeVerseIdx, activeVerseProgress, isChanting }) => {
+  ({
+    entry,
+    variant,
+    className,
+    titleShort,
+    activeVerseIdx,
+    activeVerseProgress,
+    isChanting,
+    contentSelection,
+  }) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const isStage = variant === 'stage';
     const isZoom = variant === 'zoom';
     const isStageOrZoom = isStage || isZoom;
     const isAvatar = variant === 'avatar';
 
-    // Stage and Zoom modals need verseSpanMap immediately for the live overlay;
-    // Discovery Cards defer buildFullMantraWheelModel() inside the 5ms rAF paint job so
-    // React mounting 16 cards stays <2ms while still painting 100% FULL original content!
+    const contentPlan = useMemo(
+      () => resolveMantraContentPlan(entry, contentSelection),
+      [entry, contentSelection]
+    );
+
     const stageModel = useMemo(
-      () => (isStageOrZoom ? buildFullMantraWheelModel(entry) : null),
-      [isStageOrZoom, entry]
+      () => (isStageOrZoom ? buildFullMantraWheelModel(entry, contentSelection) : null),
+      [isStageOrZoom, entry, contentSelection]
     );
     const centerBijaSiddham = useMemo(
       () => (stageModel ? stageModel.centerBijaSiddham : extractCenterBija(entry)),
@@ -1554,11 +1614,11 @@ const ClientCanvasMantraWheel: React.FC<{
       const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
       if (isZoom) return Math.min(1600, Math.round(840 * dpr));
       if (isStage) return Math.min(480, Math.round(300 * Math.min(1.6, dpr)));
-      if (isAvatar) return Math.min(96, Math.round(48 * dpr));
+      if (isAvatar) return Math.min(120, Math.round(56 * dpr));
       return Math.min(360, Math.round(180 * Math.min(2, dpr)));
     }, [isZoom, isStage, isAvatar]);
 
-    const fullCacheKey = `${variant}:${entry.id}:${entry.verses.length}:${entry.bijaIast || ''}:${pixelSize}`;
+    const fullCacheKey = `${variant}:${entry.id}:${entry.verses.length}:${entry.bijaIast || ''}:${contentPlan.cacheKey}:${pixelSize}`;
 
     useEffect(() => {
       const canvas = canvasRef.current;
@@ -1570,7 +1630,6 @@ const ClientCanvasMantraWheel: React.FC<{
       const ctx = canvas.getContext('2d', { alpha: true });
       if (!ctx) return;
 
-      // Fast path: LRU bitmap hit -> 0.02ms single drawImage!
       const cachedHit = CANVAS_WHEEL_BITMAP_CACHE.get(fullCacheKey);
       if (cachedHit) {
         CANVAS_WHEEL_BITMAP_CACHE.delete(fullCacheKey);
@@ -1580,7 +1639,6 @@ const ClientCanvasMantraWheel: React.FC<{
         return;
       }
 
-      // Frame 1 instant rich visual: blit shared vermilion disc template + crimson seed syllable (<0.1ms!)
       const tpl = getBaseDiscTemplate(pixelSize, coreRadius);
       ctx.clearRect(0, 0, pixelSize, pixelSize);
       if (tpl) ctx.drawImage(tpl, 0, 0);
@@ -1594,7 +1652,6 @@ const ClientCanvasMantraWheel: React.FC<{
         if (cancelled) return;
         void ensureWheelFontsLoaded().then(() => {
           if (cancelled) return;
-          // Re-check LRU in case another card with identical key just finished painting
           const lateHit = CANVAS_WHEEL_BITMAP_CACHE.get(fullCacheKey);
           if (lateHit) {
             ctx.clearRect(0, 0, pixelSize, pixelSize);
@@ -1603,6 +1660,7 @@ const ClientCanvasMantraWheel: React.FC<{
           }
 
           let ringsToPaint: MantraWheelRingLayout[] | null = stageModel ? stageModel.fullRings : null;
+          let isMixedRings = stageModel ? stageModel.contentPlan.isMixed : contentPlan.isMixed;
           let ringCursor = 0;
           const ringsPerStep = isZoom ? 2 : isStage ? 1 : 2;
           const job: WheelPaintJob = {
@@ -1610,21 +1668,24 @@ const ClientCanvasMantraWheel: React.FC<{
             priority: isZoom ? 20 : isStage ? 10 : isAvatar ? 5 : 2,
             step: () => {
               if (cancelled || job.cancelled) return true;
-              // Lazily compute full 100%-content ring layout inside the 5ms frame budget
               if (!ringsToPaint) {
-                ringsToPaint = isAvatar
-                  ? buildAvatarMantraWheelModel(entry).rings
-                  : buildFullMantraWheelModel(entry).fullRings;
-                // Yield once after building heavy 487-verse layout so each rAF slice stays <= 5ms
+                if (isAvatar) {
+                  const av = buildAvatarMantraWheelModel(entry, contentSelection);
+                  ringsToPaint = av.rings;
+                  isMixedRings = av.isMixed;
+                } else {
+                  const fm = buildFullMantraWheelModel(entry, contentSelection);
+                  ringsToPaint = fm.fullRings;
+                  isMixedRings = fm.contentPlan.isMixed;
+                }
                 if (entry.verses.length > 80) return false;
               }
               const end = Math.min(ringsToPaint.length, ringCursor + ringsPerStep);
               for (let r = ringCursor; r < end; r++) {
-                drawSingleRingOnCanvas(ctx, pixelSize, ringsToPaint[r], variant);
+                drawSingleRingOnCanvas(ctx, pixelSize, ringsToPaint[r], variant, isMixedRings);
               }
               ringCursor = end;
               if (ringCursor >= ringsToPaint.length) {
-                // Re-stamp crisp center seed on top of inner ring edges & snapshot async to GPU LRU
                 drawWheelCenterSeed(ctx, pixelSize, centerBijaSiddham, isAvatar);
                 if (!isZoom) {
                   storeWheelBitmapInLru(fullCacheKey, canvas);
@@ -1650,7 +1711,20 @@ const ClientCanvasMantraWheel: React.FC<{
         if (activeJob) activeJob.cancelled = true;
         if (stopObserving) stopObserving();
       };
-    }, [fullCacheKey, pixelSize, stageModel, entry, centerBijaSiddham, coreRadius, isAvatar, isStage, isZoom, variant]);
+    }, [
+      fullCacheKey,
+      pixelSize,
+      stageModel,
+      entry,
+      contentSelection,
+      contentPlan.isMixed,
+      centerBijaSiddham,
+      coreRadius,
+      isAvatar,
+      isStage,
+      isZoom,
+      variant,
+    ]);
 
     if (isStageOrZoom && stageModel) {
       return (
@@ -1690,10 +1764,8 @@ const ClientCanvasMantraWheel: React.FC<{
 
 /**
  * Authentic Circular Buddhist Dhāraṇī Cakra (佛教咒轮图) renderer.
- * - Client Browser: renders 100% full pure database-original content via GPU-cached high-DPI
- *   `<canvas>` bitmaps (0 live SVG `<textPath>` layout cost -> 0 freezes, 60 FPS!).
- * - SSR / Node: renders full semantic vector `<svg viewBox="0 0 400 400">` with `<textPath>`
- *   for lossless static markup & unit-test fidelity.
+ * - Client Browser: renders 100% full content via GPU-cached high-DPI `<canvas>` bitmaps.
+ * - SSR / Node: renders full semantic vector `<svg viewBox="0 0 400 400">` with `<textPath>`.
  */
 export const MantraWheelSvg: React.FC<MantraWheelSvgProps> = React.memo(
   ({
@@ -1703,13 +1775,13 @@ export const MantraWheelSvg: React.FC<MantraWheelSvgProps> = React.memo(
     activeVerseIdx = null,
     activeVerseProgress,
     isChanting = false,
+    contentSelection = null,
   }) => {
     const titleShort = useMemo(
       () => extractReaderDisplayTitle(entry.titleZh).shortTitle,
       [entry.titleZh]
     );
 
-    // 20px mini-avatar always renders as ultra-light 5-element vector emblem (0 <textPath> cost!)
     if (variant === 'mini-avatar') {
       return (
         <MiniAvatarWheelVector
@@ -1720,7 +1792,6 @@ export const MantraWheelSvg: React.FC<MantraWheelSvgProps> = React.memo(
       );
     }
 
-    // Client browser fast path: GPU-cached Canvas2D wheel bitmap (+ lightweight SVG stage overlay)
     if (typeof document !== 'undefined') {
       return (
         <ClientCanvasMantraWheel
@@ -1731,11 +1802,11 @@ export const MantraWheelSvg: React.FC<MantraWheelSvgProps> = React.memo(
           activeVerseIdx={activeVerseIdx}
           activeVerseProgress={activeVerseProgress}
           isChanting={isChanting}
+          contentSelection={contentSelection}
         />
       );
     }
 
-    // SSR / Node vector `<svg>` path
     return (
       <SsrMantraWheelSvg
         entry={entry}
@@ -1745,6 +1816,7 @@ export const MantraWheelSvg: React.FC<MantraWheelSvgProps> = React.memo(
         activeVerseIdx={activeVerseIdx}
         activeVerseProgress={activeVerseProgress ?? 0}
         isChanting={isChanting}
+        contentSelection={contentSelection}
       />
     );
   }
@@ -1758,15 +1830,25 @@ const SsrMantraWheelSvg: React.FC<{
   activeVerseIdx: number | null;
   activeVerseProgress: number;
   isChanting: boolean;
-}> = ({ entry, variant, className, titleShort, activeVerseIdx, activeVerseProgress, isChanting }) => {
+  contentSelection?: MantraContentSelection | null;
+}> = ({
+  entry,
+  variant,
+  className,
+  titleShort,
+  activeVerseIdx,
+  activeVerseProgress,
+  isChanting,
+  contentSelection,
+}) => {
   const rawUid = useId();
   const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
 
   const isStageOrZoom = variant === 'stage' || variant === 'zoom';
   const isAvatar = variant === 'avatar';
 
-  const fullModel = !isAvatar ? buildFullMantraWheelModel(entry) : null;
-  const avatarModel = isAvatar ? buildAvatarMantraWheelModel(entry) : null;
+  const fullModel = !isAvatar ? buildFullMantraWheelModel(entry, contentSelection) : null;
+  const avatarModel = isAvatar ? buildAvatarMantraWheelModel(entry, contentSelection) : null;
 
   const gradId = `mw-bg-${uid}`;
   const glowId = `mw-core-${uid}`;
@@ -1988,288 +2070,119 @@ const SsrMantraWheelSvg: React.FC<{
   );
 };
 
-interface MantraWheelZoomModalProps {
+export interface TheaterCornerMantraWheelButtonProps {
   entry: DharaniEntry;
-  model: MantraWheelModel;
-  activeVerseIdx: number;
   isPlaying: boolean;
   rate: number;
-  onClose: () => void;
+  isModalOpen: boolean;
+  contentSelection?: MantraContentSelection | null;
+  onOpen: () => void;
 }
 
 /**
- * Fullscreen Interactive High-DPI Mantra Wheel Zoom Lightbox:
- * Renders the full 100%-content original wheel at up to 1600×1600px Canvas2D with
- * smooth 1.0x–5.0x wheel/button/double-click zoom, drag-to-pan, and pause-rotation inspection.
+ * Bottom-Right Rotating Mantra Wheel & Conical Pagoda Launcher (replaces the music turntable disc):
+ * - Spins smoothly clockwise on the GPU Compositor thread via Web Animations API synced to `rate`.
+ * - Displays the live vermilion-gold Mantra Wheel with a crisp zoom badge cue;
+ *   clicking immediately opens the enlarged Mantra Wheel / Full-Content 3D Conical Pagoda modal.
  */
-const MantraWheelZoomModal: React.FC<MantraWheelZoomModalProps> = ({
-  entry,
-  model,
-  activeVerseIdx,
-  isPlaying,
-  rate,
-  onClose,
-}) => {
-  const [scale, setScale] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [rotationPaused, setRotationPaused] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const dragOriginRef = useRef<{ ptrX: number; ptrY: number; panX: number; panY: number } | null>(null);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const rotorRef = useRef<HTMLDivElement | null>(null);
-  const animRef = useRef<Animation | null>(null);
+export const TheaterCornerMantraWheelButton: React.FC<TheaterCornerMantraWheelButtonProps> =
+  React.memo(({ entry, isPlaying, rate, isModalOpen, contentSelection = null, onOpen }) => {
+    const rotorRef = useRef<HTMLSpanElement | null>(null);
+    const animRef = useRef<Animation | null>(null);
 
-  const titleShort = useMemo(
-    () => extractReaderDisplayTitle(entry.titleZh).shortTitle,
-    [entry.titleZh]
-  );
+    useEffect(() => {
+      const el = rotorRef.current;
+      if (!el || typeof el.animate !== 'function') return;
 
-  // Close on Escape key
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        ev.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+      const anim = el.animate(
+        [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+        { duration: 28000, iterations: Infinity, easing: 'linear' }
+      );
+      anim.playbackRate = Math.max(0.25, rate);
+      animRef.current = anim;
 
-  // GPU WAAPI smooth rotation inside zoom lightbox (pausable for crisp reading!)
-  useEffect(() => {
-    const el = rotorRef.current;
-    if (!el || typeof el.animate !== 'function') return;
-    const anim = el.animate(
-      [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
-      { duration: 40000, iterations: Infinity, easing: 'linear' }
-    );
-    anim.playbackRate = Math.max(0.25, rate);
-    animRef.current = anim;
-    return () => {
-      anim.cancel();
-      animRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const anim = animRef.current;
-    if (!anim) return;
-    anim.playbackRate = Math.max(0.25, rate);
-    if (rotationPaused) anim.pause();
-    else anim.play();
-  }, [rate, rotationPaused]);
-
-  const clampPan = useCallback((nextX: number, nextY: number, curScale: number) => {
-    if (curScale <= 1.01) return { x: 0, y: 0 };
-    const limit = Math.round(280 * (curScale - 1));
-    return {
-      x: Math.max(-limit, Math.min(limit, nextX)),
-      y: Math.max(-limit, Math.min(limit, nextY)),
-    };
-  }, []);
-
-  const updateScale = useCallback(
-    (nextRaw: number) => {
-      const clamped = Math.max(1, Math.min(5, Number(nextRaw.toFixed(2))));
-      setScale(clamped);
-      setPan((prev) => clampPan(prev.x, prev.y, clamped));
-    },
-    [clampPan]
-  );
-
-  // Non-passive native wheel listener so preventDefault() never warns in Chromium
-  useEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const onWheel = (ev: WheelEvent) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      const factor = ev.deltaY < 0 ? 1.2 : 1 / 1.2;
-      setScale((prev) => {
-        const next = Math.max(1, Math.min(5, Number((prev * factor).toFixed(2))));
-        setPan((p) => clampPan(p.x, p.y, next));
-        return next;
-      });
-    };
-    vp.addEventListener('wheel', onWheel, { passive: false });
-    return () => vp.removeEventListener('wheel', onWheel);
-  }, [clampPan]);
-
-  const handlePointerDown = useCallback(
-    (ev: React.PointerEvent) => {
-      if (scale <= 1.01) return;
-      ev.currentTarget.setPointerCapture(ev.pointerId);
-      setDragging(true);
-      dragOriginRef.current = {
-        ptrX: ev.clientX,
-        ptrY: ev.clientY,
-        panX: pan.x,
-        panY: pan.y,
+      const onVisibility = () => {
+        if (document.hidden) anim.pause();
+        else anim.play();
       };
-    },
-    [scale, pan.x, pan.y]
-  );
+      if (document.hidden) anim.pause();
+      document.addEventListener('visibilitychange', onVisibility);
 
-  const handlePointerMove = useCallback(
-    (ev: React.PointerEvent) => {
-      const orig = dragOriginRef.current;
-      if (!orig) return;
-      const dx = ev.clientX - orig.ptrX;
-      const dy = ev.clientY - orig.ptrY;
-      setPan(clampPan(orig.panX + dx, orig.panY + dy, scale));
-    },
-    [clampPan, scale]
-  );
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        anim.cancel();
+        animRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-  const handlePointerUp = useCallback(() => {
-    dragOriginRef.current = null;
-    setDragging(false);
-  }, []);
+    useEffect(() => {
+      if (animRef.current) {
+        animRef.current.playbackRate = Math.max(0.25, rate);
+      }
+    }, [rate]);
 
-  const handleReset = useCallback(() => {
-    setScale(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
-
-  const totalVerses = Math.max(1, entry.verses.length);
-
-  const content = (
-    <div
-      id="mantra-wheel-zoom-modal"
-      className="mw-zoom-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${titleShort} 全本咒轮放大检视`}
-      onClick={(ev) => {
-        if (ev.target === ev.currentTarget) onClose();
-      }}
-      onWheel={(ev) => ev.stopPropagation()}
-    >
-      <div className="mw-zoom-modal-header">
-        <div className="mw-zoom-modal-title-group">
-          <h3 className="mw-zoom-modal-title">{titleShort}</h3>
-          <span className="mw-zoom-modal-badge">{model.originalScriptLabel}</span>
-          <span className="mw-zoom-modal-badge">
-            全本 {model.fullRings.length} 环
-            {entry.verses.length > 0 ? ` · 共 ${totalVerses} 句` : ''}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="mw-zoom-modal-close"
-          onClick={onClose}
-          aria-label="关闭咒轮放大视图"
-          title="关闭 (ESC)"
-        >
-          <X size={20} />
-        </button>
-      </div>
-
-      <div
-        ref={viewportRef}
-        className={`mw-zoom-modal-viewport ${scale > 1.01 ? 'is-zoomed' : ''} ${dragging ? 'is-dragging' : ''}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onDoubleClick={() => updateScale(scale > 1.2 ? 1 : 2.5)}
-        onClick={(ev) => {
-          if (ev.target === ev.currentTarget && scale <= 1.01) onClose();
+    return (
+      <button
+        id="theater-action-mantra-wheel"
+        type="button"
+        className={`theater-corner-wheel-btn ${isPlaying ? 'is-chanting' : ''} ${isModalOpen ? 'is-open' : ''}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen();
         }}
+        title="点击放大全本咒轮 · 切换3D圆锥塔 · 切换字形与导出GIF"
+        aria-label="放大查看全本咒轮与3D圆锥塔"
       >
-        <div
-          className="mw-zoom-modal-transform"
-          style={{
-            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`,
-          }}
-        >
-          <div ref={rotorRef} className="mw-zoom-modal-wheel-rotor">
+        <span className="theater-corner-wheel-frame">
+          <span ref={rotorRef} className="theater-corner-wheel-rotor">
             <MantraWheelSvg
               entry={entry}
-              variant="zoom"
-              activeVerseIdx={activeVerseIdx}
+              variant="avatar"
               isChanting={isPlaying}
+              contentSelection={contentSelection}
             />
-          </div>
-        </div>
-      </div>
-
-      <div className="mw-zoom-modal-controls">
-        <button
-          type="button"
-          className="mw-zoom-ctrl-btn"
-          onClick={() => updateScale(scale / 1.35)}
-          disabled={scale <= 1.01}
-          aria-label="缩小咒轮"
-        >
-          <ZoomOut size={15} />
-          <span>缩小</span>
-        </button>
-        <span className="mw-zoom-scale-readout">{Math.round(scale * 100)}%</span>
-        <button
-          type="button"
-          className="mw-zoom-ctrl-btn"
-          onClick={() => updateScale(scale * 1.35)}
-          disabled={scale >= 4.95}
-          aria-label="放大咒轮"
-        >
-          <ZoomIn size={15} />
-          <span>放大</span>
-        </button>
-        <button
-          type="button"
-          className="mw-zoom-ctrl-btn"
-          onClick={() => setRotationPaused((p) => !p)}
-        >
-          {rotationPaused ? <Play size={14} /> : <Pause size={14} />}
-          <span>{rotationPaused ? '继续旋转' : '暂停细读'}</span>
-        </button>
-        <button
-          type="button"
-          className="mw-zoom-ctrl-btn"
-          onClick={handleReset}
-          disabled={scale <= 1.01 && pan.x === 0 && pan.y === 0}
-        >
-          <RotateCcw size={14} />
-          <span>重置</span>
-        </button>
-        <span className="mw-zoom-modal-hint">滚轮/双击缩放 · 放大后拖动细读 · ESC 关闭</span>
-      </div>
-    </div>
-  );
-
-  if (typeof document === 'undefined' || !document.body) return content;
-  return createPortal(content, document.body);
-};
+          </span>
+          <span className="theater-corner-wheel-zoom-badge" aria-hidden="true">
+            <ZoomIn size={10} />
+          </span>
+        </span>
+        <span className="theater-action-label theater-corner-wheel-label">咒轮·塔</span>
+      </button>
+    );
+  });
 
 export interface TheaterStageMantraWheelProps {
   entry: DharaniEntry;
   activeVerseIdx: number;
   isPlaying: boolean;
   rate: number;
+  contentSelection?: MantraContentSelection | null;
 }
 
 /**
- * Leaf-only Fullscreen Left-Wing Rotating Mantra Wheel:
- * - Rotates smoothly clockwise on the GPU Compositor thread via Web Animations API
- *   (`anim.playbackRate = rate`: 0 JS rAF callbacks per frame, zero phase jump on speed changes,
- *   auto-paused when tab is hidden!).
- * - Clickable to open high-DPI zoomable / pannable fullscreen inspection lightbox (`MantraWheelZoomModal`).
- * - Zero parent re-renders on syllable ticks: live beacon subscribes inside `StageWheelLiveOverlay`.
+ * Full-Size Rotating Mantra Wheel Panel (kept exported for tests and standalone views):
+ * Clickable to open the enlarged Mantra Wheel & Full-Content 3D Conical Pagoda modal.
  */
 export const TheaterStageMantraWheel: React.FC<TheaterStageMantraWheelProps> = React.memo(
-  ({ entry, activeVerseIdx, isPlaying, rate }) => {
+  ({ entry, activeVerseIdx, isPlaying, rate, contentSelection: initialSelection = null }) => {
     const rotorRef = useRef<HTMLDivElement | null>(null);
     const animRef = useRef<Animation | null>(null);
     const [zoomOpen, setZoomOpen] = useState(false);
+    const [contentSelection, setContentSelection] = useState<MantraContentSelection | null>(
+      initialSelection
+    );
+
+    useEffect(() => {
+      setContentSelection(initialSelection);
+    }, [entry.id, initialSelection]);
 
     useEffect(() => {
       const el = rotorRef.current;
       if (!el || typeof el.animate !== 'function') return;
 
-      // 40s per revolution at 1.0x (= 9 deg/sec), running 100% on GPU compositor thread
       const anim = el.animate(
         [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
         { duration: 40000, iterations: Infinity, easing: 'linear' }
@@ -2289,6 +2202,7 @@ export const TheaterStageMantraWheel: React.FC<TheaterStageMantraWheelProps> = R
         anim.cancel();
         animRef.current = null;
       };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -2306,7 +2220,10 @@ export const TheaterStageMantraWheel: React.FC<TheaterStageMantraWheelProps> = R
       setZoomOpen(false);
     }, []);
 
-    const model = useMemo(() => buildFullMantraWheelModel(entry), [entry]);
+    const model = useMemo(
+      () => buildFullMantraWheelModel(entry, contentSelection),
+      [entry, contentSelection]
+    );
     const totalVerses = Math.max(1, entry.verses.length);
     const rateLabel = `${Number.isInteger(rate) ? rate.toFixed(1) : Number(rate).toFixed(2).replace(/0$/, '')}x`;
 
@@ -2336,6 +2253,7 @@ export const TheaterStageMantraWheel: React.FC<TheaterStageMantraWheelProps> = R
               variant="stage"
               activeVerseIdx={activeVerseIdx}
               isChanting={isPlaying}
+              contentSelection={contentSelection}
             />
           </div>
           <span className="tsw-zoom-hover-pill" aria-hidden="true">
@@ -2369,14 +2287,17 @@ export const TheaterStageMantraWheel: React.FC<TheaterStageMantraWheelProps> = R
           </span>
         </div>
         {zoomOpen && (
-          <MantraWheelZoomModal
-            entry={entry}
-            model={model}
-            activeVerseIdx={activeVerseIdx}
-            isPlaying={isPlaying}
-            rate={rate}
-            onClose={closeZoom}
-          />
+          <Suspense fallback={null}>
+            <LazyMantraWheelZoomModal
+              entry={entry}
+              activeVerseIdx={activeVerseIdx}
+              isPlaying={isPlaying}
+              rate={rate}
+              contentSelection={contentSelection}
+              onContentSelectionChange={setContentSelection}
+              onClose={closeZoom}
+            />
+          </Suspense>
         )}
       </div>
     );

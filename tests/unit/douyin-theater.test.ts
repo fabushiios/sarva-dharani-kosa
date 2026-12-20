@@ -39,15 +39,21 @@ import {
 } from '../../src/components/theater/TheaterDiscoveryHome';
 import {
   MantraWheelSvg,
+  TheaterCornerMantraWheelButton,
   TheaterStageMantraWheel,
   buildFullMantraWheelModel,
   buildMantraWheelData,
+  resolveAvailableMantraScripts,
   resolveEntryOriginalScriptMode,
 } from '../../src/components/theater/MantraWheelSvg';
+import { MantraWheelZoomModal } from '../../src/components/theater/MantraWheelZoomModal';
 import {
   Theater3DMantraRings,
   build3DRingLayers,
+  buildFullConicalPagodaModel,
 } from '../../src/components/theater/Theater3DMantraRings';
+import { encodeAnimatedGifSync } from '../../src/core/share/gifEncoder';
+import { buildMantraGifFileName } from '../../src/services/share/mantraGifExporter';
 import { Header } from '../../src/components/layout/Header';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
@@ -747,15 +753,18 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(darkHtml).toContain('id="theater-layer-toggle-devanagari"');
     expect(darkHtml).toContain('id="theater-layer-toggle-meaning"');
 
-    // Left live rotating Mantra Wheel + Right 3D Volumetric Multi-Layer Rings + Mobile 3-pane switcher
-    expect(darkHtml).toContain('id="theater-stage-mantra-wheel"');
-    expect(darkHtml).toContain('id="theater-3d-mantra-rings"');
-    expect(darkHtml).toContain('id="theater-pane-switcher"');
-    expect(darkHtml).toContain('id="theater-pane-tab-wheel"');
-    expect(darkHtml).toContain('id="theater-pane-tab-lyrics"');
-    expect(darkHtml).toContain('id="theater-pane-tab-rings3d"');
+    // Left/right wing triptych panes & old music turntable disc are replaced by the clean centered lyrics stage
+    // and the bottom-right rotating Mantra Wheel & 3D Conical Pagoda launcher (`#theater-action-mantra-wheel`).
+    expect(darkHtml).not.toContain('id="theater-stage-mantra-wheel"');
+    expect(darkHtml).not.toContain('id="theater-3d-mantra-rings"');
+    expect(darkHtml).not.toContain('id="theater-pane-switcher"');
+    expect(darkHtml).not.toContain('id="theater-action-disc"');
+    expect(darkHtml).toContain('theater-stage-center-viewport');
+    expect(darkHtml).toContain('id="theater-action-mantra-wheel"');
+    expect(darkHtml).toContain('咒轮·塔');
+    expect(darkHtml).toContain('id="theater-dock-acoustic-btn"');
 
-    // Mantra Wheel avatar on the right rail
+    // Mantra Wheel avatar & bottom-right launcher on the right rail
     expect(darkHtml).toContain('theater-avatar-seal is-wheel-avatar');
     expect(darkHtml).toContain('mantra-wheel-svg is-variant-avatar');
 
@@ -773,7 +782,7 @@ describe('Douyin Immersive Mantra Theater', () => {
       'theater-action-merits',
       'theater-action-ai',
       'theater-action-share',
-      'theater-action-disc',
+      'theater-action-mantra-wheel',
     ]) {
       expect(darkHtml).toContain(`id="${actionId}"`);
     }
@@ -1007,5 +1016,203 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(meaningPlan.units[13].meaningClause).toBe('般若、超越妙慧');
     expect(meaningPlan.units[14].iastJoined).toBe('pāramitām');
     expect(meaningPlan.units[14].meaningClause).toBe('波罗蜜多（度彼岸、究竟圆满）');
+  });
+
+  it('switches both Mantra Wheel and Full-Content 3D Conical Pagoda across 纯悉昙, 纯汉字, 纯IAST, and 混合 modes with 100% verse coverage', () => {
+    const siddhamRange = /[\u{11580}-\u{115FF}]/u;
+    const hanRange = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
+    const latinRange = /[a-zA-Zāīūṛṝḷṃḥṅñṭḍṇśṣ]/;
+
+    // 1. DB1 Fangshan 487-verse mantra has Siddhaṃ + Classical Han + IAST available
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    const available = resolveAvailableMantraScripts(fangshan);
+    expect(available.map((o) => o.id)).toEqual(['siddham', 'han', 'iast']);
+
+    // Pure Siddhaṃ Wheel & Pagoda (zero Han!)
+    const sidWheel = buildFullMantraWheelModel(fangshan, { mode: 'siddham' });
+    const sidWheelText = sidWheel.fullRings.map((r) => r.text).join('');
+    expect(sidWheel.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(siddhamRange.test(sidWheelText)).toBe(true);
+    expect(hanRange.test(sidWheelText)).toBe(false);
+
+    const sidPagoda = buildFullConicalPagodaModel(fangshan, { mode: 'siddham' });
+    const sidPagodaText = sidPagoda.tiers.map((t) => t.text).join('');
+    expect(sidPagoda.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(sidPagoda.tiers.length).toBeGreaterThanOrEqual(16);
+    expect(siddhamRange.test(sidPagodaText)).toBe(true);
+    expect(hanRange.test(sidPagodaText)).toBe(false);
+    // Upright conical pagoda geometry: narrow spire at top -> monotonically widening broad base at bottom
+    expect(sidPagoda.tiers[0].radius).toBeLessThan(sidPagoda.tiers[sidPagoda.tiers.length - 1].radius);
+    expect(sidPagoda.tiers[0].y).toBeLessThan(sidPagoda.tiers[sidPagoda.tiers.length - 1].y);
+    expect(sidPagoda.verseTierMap.has(0)).toBe(true);
+    expect(sidPagoda.verseTierMap.has(fangshan.verses.length - 1)).toBe(true);
+
+    // Pure Han Wheel & Pagoda (zero Siddhaṃ & zero Latin!)
+    const hanWheel = buildFullMantraWheelModel(fangshan, { mode: 'han' });
+    const hanWheelText = hanWheel.fullRings.map((r) => r.text).join('');
+    expect(hanWheel.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(hanRange.test(hanWheelText)).toBe(true);
+    expect(siddhamRange.test(hanWheelText)).toBe(false);
+
+    const hanPagoda = buildFullConicalPagodaModel(fangshan, { mode: 'han' });
+    const hanPagodaText = hanPagoda.tiers.map((t) => t.text).join('');
+    expect(hanPagoda.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(hanRange.test(hanPagodaText)).toBe(true);
+    expect(siddhamRange.test(hanPagodaText)).toBe(false);
+
+    // Pure IAST Wheel & Pagoda (zero Han & zero Siddhaṃ!)
+    const iastWheel = buildFullMantraWheelModel(fangshan, { mode: 'iast' });
+    const iastWheelText = iastWheel.fullRings.map((r) => r.text).join('');
+    expect(iastWheel.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(latinRange.test(iastWheelText)).toBe(true);
+    expect(hanRange.test(iastWheelText)).toBe(false);
+    expect(siddhamRange.test(iastWheelText)).toBe(false);
+
+    const iastPagoda = buildFullConicalPagodaModel(fangshan, { mode: 'iast' });
+    const iastPagodaText = iastPagoda.tiers.map((t) => t.text).join('');
+    expect(iastPagoda.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(latinRange.test(iastPagodaText)).toBe(true);
+    expect(hanRange.test(iastPagodaText)).toBe(false);
+
+    // Mixed Mode (Siddhaṃ + Han + IAST): packs ALL 487 verses across harmonic alternating rings/tiers!
+    const mixedWheel = buildFullMantraWheelModel(fangshan, { mode: 'mixed' });
+    const mixedWheelText = mixedWheel.fullRings.map((r) => r.text).join('');
+    expect(mixedWheel.contentPlan.isMixed).toBe(true);
+    expect(mixedWheel.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(siddhamRange.test(mixedWheelText)).toBe(true);
+    expect(hanRange.test(mixedWheelText)).toBe(true);
+    expect(latinRange.test(mixedWheelText)).toBe(true);
+    expect(new Set(mixedWheel.fullRings.map((r) => r.scriptId))).toEqual(
+      new Set(['siddham', 'han', 'iast'])
+    );
+
+    const mixedPagoda = buildFullConicalPagodaModel(fangshan, { mode: 'mixed' });
+    const mixedPagodaText = mixedPagoda.tiers.map((t) => t.text).join('');
+    expect(mixedPagoda.contentPlan.isMixed).toBe(true);
+    expect(mixedPagoda.totalVersesIncluded).toBe(fangshan.verses.length);
+    expect(siddhamRange.test(mixedPagodaText)).toBe(true);
+    expect(hanRange.test(mixedPagodaText)).toBe(true);
+    expect(latinRange.test(mixedPagodaText)).toBe(true);
+
+    // Custom 2-script mixed subset (悉昙 + 汉字, excluding IAST)
+    const twoScriptPagoda = buildFullConicalPagodaModel(fangshan, {
+      mode: 'mixed',
+      mixedScripts: ['siddham', 'han'],
+    });
+    expect(new Set(twoScriptPagoda.tiers.map((t) => t.scriptId))).toEqual(
+      new Set(['siddham', 'han'])
+    );
+
+    // Short 3-syllable Vairocana mantra still fills stately 6+ conical tiers cleanly
+    const vairocana = FIRST_SCREEN_CORPUS.find((e) => e.id === 'db13-taisho-sd-T18n0849_tt_1')!;
+    const shortPagoda = buildFullConicalPagodaModel(vairocana);
+    expect(shortPagoda.tiers.length).toBeGreaterThanOrEqual(6);
+    expect(shortPagoda.tiers[0].fontSize).toBeGreaterThanOrEqual(18);
+  });
+
+  it('renders enlarged Wheel/Pagoda modal with form toggle, script switcher, GIF export, and corner wheel button', () => {
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+
+    const cornerBtnHtml = renderToStaticMarkup(
+      React.createElement(TheaterCornerMantraWheelButton, {
+        entry: fangshan,
+        isPlaying: true,
+        rate: 1.0,
+        isModalOpen: false,
+        onOpen: () => {},
+      })
+    );
+    expect(cornerBtnHtml).toContain('id="theater-action-mantra-wheel"');
+    expect(cornerBtnHtml).toContain('咒轮·塔');
+    expect(cornerBtnHtml).toContain('mantra-wheel-svg is-variant-avatar');
+
+    // Enlarged modal in Flat Wheel mode
+    const wheelModalHtml = renderToStaticMarkup(
+      React.createElement(MantraWheelZoomModal, {
+        entry: fangshan,
+        activeVerseIdx: 12,
+        isPlaying: false,
+        rate: 1.0,
+        initialForm: 'wheel',
+        contentSelection: null,
+        onContentSelectionChange: () => {},
+        onClose: () => {},
+      })
+    );
+    expect(wheelModalHtml).toContain('id="mantra-wheel-zoom-modal"');
+    expect(wheelModalHtml).toContain('data-visual-form="wheel"');
+    expect(wheelModalHtml).toContain('id="mw-zoom-form-switcher"');
+    expect(wheelModalHtml).toContain('id="mw-form-btn-wheel"');
+    expect(wheelModalHtml).toContain('id="mw-form-btn-pagoda"');
+    expect(wheelModalHtml).toContain('平面咒轮');
+    expect(wheelModalHtml).toContain('3D圆锥塔');
+    expect(wheelModalHtml).toContain('id="mw-zoom-script-bar"');
+    expect(wheelModalHtml).toContain('id="mw-script-btn-siddham"');
+    expect(wheelModalHtml).toContain('id="mw-script-btn-han"');
+    expect(wheelModalHtml).toContain('id="mw-script-btn-iast"');
+    expect(wheelModalHtml).toContain('id="mw-script-btn-mixed"');
+    expect(wheelModalHtml).toContain('id="mw-zoom-toggle-form-btn"');
+    expect(wheelModalHtml).toContain('切换圆锥塔');
+    expect(wheelModalHtml).toContain('id="mw-zoom-export-gif-btn"');
+    expect(wheelModalHtml).toContain('导出 GIF');
+
+    // Enlarged modal switched to Full-Content 3D Conical Pagoda in Mixed mode
+    const pagodaModalHtml = renderToStaticMarkup(
+      React.createElement(MantraWheelZoomModal, {
+        entry: fangshan,
+        activeVerseIdx: 12,
+        isPlaying: true,
+        rate: 1.0,
+        initialForm: 'pagoda',
+        contentSelection: { mode: 'mixed', mixedScripts: ['siddham', 'han', 'iast'] },
+        onContentSelectionChange: () => {},
+        onClose: () => {},
+      })
+    );
+    expect(pagodaModalHtml).toContain('data-visual-form="pagoda"');
+    expect(pagodaModalHtml).toContain('data-content-mode="mixed"');
+    expect(pagodaModalHtml).toContain('id="theater-full-conical-pagoda"');
+    expect(pagodaModalHtml).toContain(`data-pagoda-verses="${fangshan.verses.length}"`);
+    expect(pagodaModalHtml).toContain('id="mw-mixed-sub-siddham"');
+    expect(pagodaModalHtml).toContain('id="mw-mixed-sub-han"');
+    expect(pagodaModalHtml).toContain('id="mw-mixed-sub-iast"');
+    expect(pagodaModalHtml).toContain('切换咒轮');
+  });
+
+  it('encodes valid infinite-loop GIF89a binaries and builds cross-OS filenames for wheel and pagoda exports', () => {
+    const W = 32;
+    const H = 32;
+    const frames = [0, 1, 2, 3].map((f) => {
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          rgba[i] = (x * 7 + f * 40) & 255;
+          rgba[i + 1] = (y * 6 + 60) & 255;
+          rgba[i + 2] = 40;
+          rgba[i + 3] = 255;
+        }
+      }
+      return { rgba, delayCs: 7 };
+    });
+
+    const gif = encodeAnimatedGifSync(frames, { width: W, height: H, delayCs: 7, repeat: 0 });
+    // Magic header "GIF89a"
+    expect(Buffer.from(gif.subarray(0, 6)).toString('ascii')).toBe('GIF89a');
+    // Logical Screen Dimensions (little-endian)
+    expect(gif[6] | (gif[7] << 8)).toBe(W);
+    expect(gif[8] | (gif[9] << 8)).toBe(H);
+    // NETSCAPE2.0 infinite-loop Application Extension present
+    expect(Buffer.from(gif).includes(Buffer.from('NETSCAPE2.0', 'ascii'))).toBe(true);
+    // GIF Trailer 0x3B at final byte
+    expect(gif[gif.length - 1]).toBe(0x3b);
+
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    const wheelGifName = buildMantraGifFileName(fangshan, 'wheel', { mode: 'siddham' });
+    const pagodaGifName = buildMantraGifFileName(fangshan, 'pagoda', { mode: 'mixed' });
+    expect(wheelGifName).toMatch(/咒轮_纯悉昙\.gif$/);
+    expect(pagodaGifName).toMatch(/圆锥塔_混合.*\.gif$/);
+    expect(wheelGifName).not.toMatch(/[\\/:*?"<>|]/);
+    expect(pagodaGifName).not.toMatch(/[\\/:*?"<>|]/);
   });
 });

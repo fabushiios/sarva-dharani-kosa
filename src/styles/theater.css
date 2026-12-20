@@ -911,7 +911,7 @@
   position: absolute;
   right: 16px;
   bottom: 34px;
-  z-index: 9;
+  z-index: 17;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5455,3 +5455,477 @@
     gap: 1.05rem;
   }
 }
+
+/* ==========================================================================
+   21. Centered Lyrics Stage & Bottom-Right Mantra Wheel / Conical Pagoda Portal
+   ========================================================================== */
+.theater-stage-center-viewport {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0 92px 0 108px;
+}
+
+.theater-lyrics-stage-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: 960px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.theater-lyrics-stage-pane .theater-lyrics-canvas {
+  width: 100%;
+  height: 100%;
+  padding: 1.6rem 16px 1.1rem 16px;
+}
+
+.theater-lyrics-stage-pane .theater-verse-ghost {
+  max-width: min(94%, 680px);
+}
+
+/* Bottom-Right Rotating Mantra Wheel Button (replaces music turntable disc) */
+.theater-corner-wheel-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.24rem;
+  margin-top: 0.14rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--th-ink);
+  cursor: pointer;
+}
+
+.theater-corner-wheel-frame {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  padding: 2px;
+  background: linear-gradient(135deg, rgba(255, 226, 134, 0.95), rgba(196, 36, 26, 0.92));
+  box-shadow:
+    0 6px 20px rgba(150, 20, 16, 0.48),
+    0 0 0 1px rgba(255, 229, 132, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.theater-corner-wheel-btn:hover .theater-corner-wheel-frame,
+.theater-corner-wheel-btn:focus-visible .theater-corner-wheel-frame {
+  transform: scale(1.1);
+  box-shadow:
+    0 10px 26px rgba(188, 32, 20, 0.62),
+    0 0 0 2.5px rgba(255, 224, 120, 0.85);
+}
+
+.theater-corner-wheel-btn.is-chanting .theater-corner-wheel-frame {
+  box-shadow:
+    0 8px 24px rgba(208, 42, 24, 0.62),
+    0 0 16px rgba(250, 210, 110, 0.42);
+}
+
+.theater-corner-wheel-btn.is-open .theater-corner-wheel-frame {
+  box-shadow:
+    0 0 0 3px rgba(255, 224, 120, 0.82),
+    0 10px 28px rgba(196, 34, 22, 0.62);
+}
+
+.theater-corner-wheel-rotor {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  display: block;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.theater-corner-wheel-rotor * {
+  pointer-events: none;
+}
+
+.theater-corner-wheel-zoom-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background: rgba(18, 20, 30, 0.92);
+  border: 1.5px solid rgba(253, 224, 115, 0.92);
+  color: #fde073;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+}
+
+.theater-corner-wheel-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+/* Acoustic & Audio Export Trigger in Bottom Cinema Dock */
+.theater-dock-acoustic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0 0.56rem;
+}
+
+.theater-dock-acoustic-btn.is-open {
+  color: var(--th-gold);
+  border-color: var(--th-gold);
+  background: rgba(228, 186, 100, 0.18);
+}
+
+/* ==========================================================================
+   22. Enlarged Mantra Wheel & Full-Content 3D Conical Pagoda Modal Controls
+   ========================================================================== */
+.mw-zoom-modal-backdrop {
+  gap: 0.55rem;
+}
+
+.mw-zoom-modal-header {
+  width: min(100%, 1080px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.mw-zoom-form-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(24, 28, 42, 0.92);
+  border: 1px solid rgba(250, 214, 120, 0.36);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.36);
+}
+
+.mw-zoom-form-tab {
+  height: 30px;
+  padding: 0 0.85rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(246, 240, 228, 0.78);
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mw-zoom-form-tab:hover:not(.active) {
+  color: #fff8e2;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mw-zoom-form-tab.active {
+  background: linear-gradient(135deg, #c62820, #a51916);
+  color: #fff6d4;
+  box-shadow: 0 2px 10px rgba(196, 38, 28, 0.5), inset 0 0 0 1px rgba(253, 224, 115, 0.45);
+}
+
+/* Script Content Switcher Strip */
+.mw-zoom-script-bar {
+  width: min(100%, 1080px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.42rem 0.56rem;
+  padding: 0.38rem 0.78rem;
+  border-radius: 999px;
+  background: rgba(20, 24, 36, 0.86);
+  border: 1px solid rgba(250, 214, 120, 0.22);
+  z-index: 4;
+}
+
+.mw-zoom-script-caption {
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: rgba(246, 240, 228, 0.62);
+  white-space: nowrap;
+}
+
+.mw-zoom-script-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.34rem;
+}
+
+.mw-zoom-script-pill {
+  height: 28px;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 224, 192, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(246, 240, 228, 0.84);
+  font-size: 0.76rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mw-zoom-script-pill:hover {
+  background: rgba(250, 214, 120, 0.16);
+  border-color: rgba(250, 214, 120, 0.5);
+  color: #fff8e2;
+}
+
+.mw-zoom-script-pill.active {
+  background: rgba(250, 214, 120, 0.22);
+  border-color: rgba(253, 224, 115, 0.82);
+  color: #ffea9c;
+  box-shadow: 0 0 12px rgba(250, 214, 120, 0.18);
+}
+
+.mw-zoom-script-pill.is-mixed-btn.active {
+  background: linear-gradient(135deg, rgba(212, 160, 56, 0.34), rgba(186, 46, 34, 0.36));
+  border-color: rgba(253, 224, 115, 0.85);
+  color: #fff4c4;
+}
+
+.mw-script-orig-tag {
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.04rem 0.32rem;
+  border-radius: 999px;
+  background: rgba(212, 43, 29, 0.34);
+  color: #ffd980;
+}
+
+.mw-zoom-mixed-subchips {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  padding-left: 0.4rem;
+  border-left: 1px solid rgba(250, 214, 120, 0.22);
+}
+
+.mw-zoom-subchip {
+  height: 24px;
+  padding: 0 0.52rem;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 224, 192, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(246, 240, 228, 0.55);
+  font-size: 0.7rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  cursor: pointer;
+}
+
+.mw-zoom-subchip.is-checked {
+  border-color: rgba(140, 228, 192, 0.65);
+  background: rgba(68, 178, 134, 0.2);
+  color: #d6ffed;
+}
+
+/* Full-Content 3D Conical Pagoda Viewport */
+.mw-zoom-modal-viewport.is-orbitable {
+  cursor: grab;
+}
+
+.mw-zoom-modal-transform.is-pagoda-stage {
+  width: min(74vh, 88vw, 720px);
+  height: min(74vh, 88vw, 720px);
+}
+
+.th3d-full-pagoda-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.th3d-full-pagoda-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Accent Buttons for Form Switch & GIF Export in Bottom Controls */
+.mw-zoom-ctrl-btn.is-form-switch {
+  border-color: rgba(250, 214, 120, 0.45);
+  background: rgba(250, 214, 120, 0.12);
+  color: #ffe89e;
+}
+
+.mw-zoom-ctrl-btn.is-gif-export,
+.mw-zoom-ctrl-btn.is-accent {
+  border-color: rgba(253, 224, 115, 0.65);
+  background: linear-gradient(135deg, #c62820, #a31815);
+  color: #fff8de;
+  box-shadow: 0 2px 10px rgba(196, 36, 26, 0.42);
+}
+
+.mw-zoom-ctrl-btn.is-gif-export:hover:not(:disabled),
+.mw-zoom-ctrl-btn.is-accent:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d83128, #b81f1b);
+  border-color: #fde073;
+}
+
+.mw-zoom-ctrl-btn.is-gif-export.is-busy {
+  background: rgba(196, 36, 26, 0.45);
+}
+
+/* Floating Animated GIF Ready Preview Toast */
+.mw-gif-ready-banner {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.62rem;
+  padding: 0.42rem 0.62rem 0.42rem 0.45rem;
+  border-radius: 16px;
+  background: rgba(16, 20, 32, 0.95);
+  border: 1px solid rgba(253, 224, 115, 0.55);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.58);
+  max-width: min(94vw, 440px);
+}
+
+.mw-gif-ready-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid rgba(253, 224, 115, 0.42);
+  flex-shrink: 0;
+}
+
+.mw-gif-ready-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.mw-gif-ready-info strong {
+  font-size: 0.8rem;
+  color: #fff6d4;
+}
+
+.mw-gif-ready-info span {
+  font-size: 0.7rem;
+  color: rgba(246, 240, 228, 0.72);
+  white-space: nowrap;
+}
+
+.mw-gif-ready-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(246, 240, 228, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mw-gif-error-toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(160, 26, 22, 0.94);
+  border: 1px solid rgba(255, 200, 180, 0.5);
+  color: #fff5f0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Mobile Responsive Overrides for Centered Stage & Corner Wheel & Modal */
+@media (max-width: 960px) {
+  .theater-stage-center-viewport {
+    padding: 0;
+  }
+
+  .theater-lyrics-stage-pane .theater-lyrics-canvas {
+    padding: calc(74px + env(safe-area-inset-top, 0px)) 68px 0.55rem 78px;
+  }
+
+  .theater-lyrics-stage-pane .theater-mv-stage-body,
+  .theater-lyrics-stage-pane .theater-mv-ghost-zone,
+  .theater-lyrics-stage-pane .theater-mv-focal-zone,
+  .theater-lyrics-stage-pane .theater-focal-interlinear-body {
+    align-items: flex-start;
+  }
+
+  .theater-lyrics-stage-pane .theater-interlinear-flow {
+    justify-content: flex-start;
+    column-gap: 0.54rem;
+    row-gap: 0.72rem;
+  }
+
+  .theater-lyrics-stage-pane .theater-il-col {
+    align-items: flex-start;
+    gap: 0.08rem;
+  }
+
+  .theater-lyrics-stage-pane .theater-il-cell {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .theater-corner-wheel-frame {
+    width: 46px;
+    height: 46px;
+  }
+
+  .mw-zoom-script-bar {
+    border-radius: 16px;
+    padding: 0.42rem 0.6rem;
+  }
+
+  .mw-zoom-modal-controls {
+    border-radius: 18px;
+    padding: 0.45rem 0.6rem;
+  }
+}
+

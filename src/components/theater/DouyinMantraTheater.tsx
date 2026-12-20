@@ -19,7 +19,6 @@ import {
   Code2,
   Compass,
   Database,
-  Disc3,
   Download,
   FileAudio,
   Globe,
@@ -102,9 +101,10 @@ import {
 } from './TheaterDiscoveryHome';
 import {
   MantraWheelSvg,
-  TheaterStageMantraWheel,
+  TheaterCornerMantraWheelButton,
+  type MantraContentSelection,
 } from './MantraWheelSvg';
-import { Theater3DMantraRings } from './Theater3DMantraRings';
+import { MantraWheelZoomModal } from './MantraWheelZoomModal';
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -378,9 +378,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [desktopSearchFocused, setDesktopSearchFocused] = useState<boolean>(false);
   const [slideAnim, setSlideAnim] = useState<'up' | 'down' | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState<number>(0);
-  const [dragOffsetX, setDragOffsetX] = useState<number>(0);
-  const [mobileStagePane, setMobileStagePane] = useState<'wheel' | 'lyrics' | 'rings3d'>('lyrics');
-  const dragOffsetXRef = useRef<number>(0);
+  const [wheelModalOpen, setWheelModalOpen] = useState<boolean>(false);
+  const [wheelContentSelection, setWheelContentSelection] =
+    useState<MantraContentSelection | null>(null);
   const [centerPulse, setCenterPulse] = useState<'play' | 'pause' | null>(null);
   const [heartBurst, setHeartBurst] = useState<{ id: number; x: number; y: number } | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false);
@@ -539,6 +539,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setMvPreviewVerseIdx(null);
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
+    setWheelContentSelection(null);
   }, [currentEntry.id]);
 
   // Pre-hydrate active entry immediately if unhydrated; defer upcoming nextEntry prefetch
@@ -800,10 +801,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setFullscreenFeedIds(categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null);
       setDrawerTab(null);
       setAcousticOpen(false);
+      setWheelModalOpen(false);
       setCleanScreen(false);
-      setMobileStagePane('lyrics');
-      setDragOffsetX(0);
-      dragOffsetXRef.current = 0;
       setViewMode('fullscreen');
       setAudioUnlocked(true);
       audioUnlockedRef.current = true;
@@ -828,6 +827,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     stopPlaybackManually();
     setDrawerTab(null);
     setAcousticOpen(false);
+    setWheelModalOpen(false);
     setCleanScreen(false);
     setDesktopSearchFocused(false);
     setViewMode('home');
@@ -913,14 +913,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const inInput =
         t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (ev.key === 'Escape') {
-        if (searchOpen) setSearchOpen(false);
+        if (wheelModalOpen) setWheelModalOpen(false);
+        else if (searchOpen) setSearchOpen(false);
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
         else if (cleanScreen) setCleanScreen(false);
         else if (viewMode === 'fullscreen') handleExitFullscreen();
         return;
       }
-      if (viewMode !== 'fullscreen' || inInput || searchOpen) return;
+      if (viewMode !== 'fullscreen' || inInput || searchOpen || wheelModalOpen) return;
       if (ev.key === 'ArrowDown' || ev.key.toLowerCase() === 'j') {
         if (drawerTab) return;
         ev.preventDefault();
@@ -950,6 +951,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     drawerTab,
     searchOpen,
     acousticOpen,
+    wheelModalOpen,
     cleanScreen,
     handleExitFullscreen,
     togglePlayPause,
@@ -963,7 +965,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const el = stageRef.current;
     if (!el) return;
     const onNativeWheel = (e: WheelEvent) => {
-      if (acousticOpen || searchOpen) return;
+      if (acousticOpen || searchOpen || wheelModalOpen) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('#theater-comments-drawer, #theater-acoustic-popover, .theater-stage-merit-card')) {
         return;
@@ -994,13 +996,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
     el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', onNativeWheel);
-  }, [viewMode, acousticOpen, searchOpen]);
+  }, [viewMode, acousticOpen, searchOpen, wheelModalOpen]);
 
   // True MV-style vertical lyrics dragging (mouse drag on desktop; 1-tap toggle on mobile)
   const handleMvPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (currentEntry.verses.length <= 1) return;
-      if (acousticOpen || searchOpen) return;
+      if (acousticOpen || searchOpen || wheelModalOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.pointerType === 'touch' && !mvDragModeMobile) return;
       const target = e.target as HTMLElement | null;
@@ -1015,7 +1017,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         currentTargetIdx: focusVerseIdx,
       };
     },
-    [currentEntry.verses.length, acousticOpen, searchOpen, mvDragModeMobile, focusVerseIdx]
+    [currentEntry.verses.length, acousticOpen, searchOpen, wheelModalOpen, mvDragModeMobile, focusVerseIdx]
   );
 
   const handleMvPointerMove = useCallback(
@@ -1062,14 +1064,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [focusVerseIdx, handleSeekVerse]
   );
 
-  // Mobile vertical touch swipe between mantras + horizontal touch swipe between [咒轮 ⇄ 词幕 ⇄ 3D咒圈]
+  // Mobile vertical touch swipe between mantras
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
-      if (drawerTab || acousticOpen || searchOpen || mvDragModeMobile || e.touches.length !== 1) return;
+      if (drawerTab || acousticOpen || searchOpen || wheelModalOpen || mvDragModeMobile || e.touches.length !== 1) return;
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, #theater-pane-switcher'
+          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail'
         )
       ) {
         return;
@@ -1077,7 +1079,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const touch = e.touches[0];
       touchStartRef.current = { x: touch.clientX, y: touch.clientY, locked: null };
     },
-    [drawerTab, acousticOpen, searchOpen, mvDragModeMobile]
+    [drawerTab, acousticOpen, searchOpen, wheelModalOpen, mvDragModeMobile]
   );
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
@@ -1096,46 +1098,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (start.locked === 'vertical') {
       const damped = Math.max(-130, Math.min(130, dy * 0.44));
       setDragOffsetY(damped);
-    } else if (start.locked === 'horizontal') {
-      const dampedX = Math.max(-140, Math.min(140, dx * 0.58));
-      dragOffsetXRef.current = dampedX;
-      setDragOffsetX(dampedX);
     }
   }, []);
 
   const handleTouchEnd = useCallback(() => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start) {
-      setDragOffsetY(0);
-      setDragOffsetX(0);
-      dragOffsetXRef.current = 0;
-      return;
-    }
-    if (start.locked === 'horizontal') {
-      const finalX = dragOffsetXRef.current;
-      dragOffsetXRef.current = 0;
-      setDragOffsetX(0);
-      if (Math.abs(finalX) > 28) {
-        suppressNextTapRef.current = true;
-        window.setTimeout(() => {
-          suppressNextTapRef.current = false;
-        }, 120);
-        if (finalX > 28) {
-          // Swiped right -> reveal left pane (3D Rings -> Lyrics -> Mantra Wheel)
-          setMobileStagePane((cur) =>
-            cur === 'rings3d' ? 'lyrics' : cur === 'lyrics' ? 'wheel' : 'wheel'
-          );
-        } else if (finalX < -28) {
-          // Swiped left -> reveal right pane (Mantra Wheel -> Lyrics -> 3D Rings)
-          setMobileStagePane((cur) =>
-            cur === 'wheel' ? 'lyrics' : cur === 'lyrics' ? 'rings3d' : 'rings3d'
-          );
-        }
-      }
-      return;
-    }
-    if (start.locked !== 'vertical') {
+    if (!start || start.locked !== 'vertical') {
       setDragOffsetY(0);
       return;
     }
@@ -1151,11 +1120,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // Single tap -> play/pause; Double tap -> ❤️ heart/bookmark burst (exact Douyin feel!)
   const handleStageTap = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (suppressNextTapRef.current) return;
+      if (suppressNextTapRef.current || wheelModalOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, #theater-pane-switcher'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail'
         )
       ) {
         return;
@@ -1186,7 +1155,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         lastTapRef.current = { time: now, timer };
       }
     },
-    [acousticOpen, isBookmarked, onToggleBookmark, currentEntry.id, togglePlayPause]
+    [acousticOpen, wheelModalOpen, isBookmarked, onToggleBookmark, currentEntry.id, togglePlayPause]
   );
 
   // Active MV window of surrounding verses (supports live scrubbing / dragging like Apple Music MV!)
@@ -1770,7 +1739,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               {/* Stationary Left-Edge Script Layer Switches (Fixed position — never jumps during verse transitions!) */}
               <div
                 id="theater-layer-switches-rail"
-                className={`theater-layer-switches-rail ${mobileStagePane !== 'lyrics' ? 'is-mobile-subpane' : ''}`}
+                className="theater-layer-switches-rail"
                 role="group"
                 aria-label="文字层显示开关"
                 onClick={(e) => e.stopPropagation()}
@@ -1808,46 +1777,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 })}
               </div>
 
-              {/* Compact / Mobile 3-Pane Horizontal Swipe Indicator & Quick Switcher */}
-              <div
-                id="theater-pane-switcher"
-                className="theater-pane-switcher"
-                role="tablist"
-                aria-label="左右滑动切换咒轮、词幕与3D立体咒圈"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  id="theater-pane-tab-wheel"
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileStagePane === 'wheel'}
-                  className={`theater-pane-tab ${mobileStagePane === 'wheel' ? 'active' : ''}`}
-                  onClick={() => setMobileStagePane('wheel')}
-                >
-                  咒轮
-                </button>
-                <button
-                  id="theater-pane-tab-lyrics"
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileStagePane === 'lyrics'}
-                  className={`theater-pane-tab ${mobileStagePane === 'lyrics' ? 'active' : ''}`}
-                  onClick={() => setMobileStagePane('lyrics')}
-                >
-                  词幕
-                </button>
-                <button
-                  id="theater-pane-tab-rings3d"
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileStagePane === 'rings3d'}
-                  className={`theater-pane-tab ${mobileStagePane === 'rings3d' ? 'active' : ''}`}
-                  onClick={() => setMobileStagePane('rings3d')}
-                >
-                  3D咒圈
-                </button>
-              </div>
-
               {/* MV Seek Crosshair Guide shown while dragging lyrics vertically */}
               {isMvDragging && currentEntry.verses.length > 1 && (
                 <div className="theater-mv-seek-guide" role="status" aria-live="polite">
@@ -1861,177 +1790,140 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               )}
 
-              {/* 3-Zone Stage Triptych: Desktop shows [Left Wheel | Center Lyrics | Right 3D Rings]; Mobile swipes left/right! */}
-              <div className="theater-triptych-viewport">
-                <div
-                  className={`theater-triptych-track is-pane-${mobileStagePane} ${dragOffsetX !== 0 ? 'is-swiping-x' : ''}`}
-                  style={
-                    dragOffsetX !== 0
-                      ? ({ '--th-swipe-x': `${dragOffsetX}px` } as React.CSSProperties)
-                      : undefined
-                  }
+              {/* Clean Centered Calligraphic MV Lyrics Stage (Wheel & 3D Conical Pagoda live in bottom-right corner!) */}
+              <div className="theater-stage-center-viewport">
+                <section
+                  className="theater-lyrics-stage-pane"
+                  aria-label="持诵词幕主舞台"
                 >
-                  {/* LEFT ZONE: Full-Content Clockwise Rotating Mantra Wheel with Live Reading Highlight */}
-                  <section
-                    className="theater-triptych-pane is-wheel-pane"
-                    aria-label="实时高亮顺时针旋转咒轮"
+                  <div
+                    id="theater-mv-lyrics-viewport"
+                    className={`theater-lyrics-canvas ${currentEntry.verses.length > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
+                    onPointerDown={handleMvPointerDown}
+                    onPointerMove={handleMvPointerMove}
+                    onPointerUp={(e) => finishMvDrag(e, true)}
+                    onPointerCancel={(e) => finishMvDrag(e, false)}
+                    style={
+                      dragOffsetY !== 0 || mvDragDeltaY !== 0
+                        ? {
+                            transform: `translate3d(0, ${dragOffsetY + mvDragDeltaY}px, 0)`,
+                            transition: 'none',
+                          }
+                        : undefined
+                    }
                   >
-                    <TheaterStageMantraWheel
-                      entry={currentEntry}
-                      activeVerseIdx={effectiveDisplayVerseIdx}
-                      isPlaying={playbackState.isPlaying}
-                      rate={playbackState.rate}
-                    />
-                  </section>
-
-                  {/* CENTER ZONE: Dynamic Draggable MV Calligraphic Lyrics Stage */}
-                  <section
-                    className="theater-triptych-pane is-lyrics-pane"
-                    aria-label="持诵词幕主舞台"
-                  >
-                    <div
-                      id="theater-mv-lyrics-viewport"
-                      className={`theater-lyrics-canvas ${currentEntry.verses.length > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
-                      onPointerDown={handleMvPointerDown}
-                      onPointerMove={handleMvPointerMove}
-                      onPointerUp={(e) => finishMvDrag(e, true)}
-                      onPointerCancel={(e) => finishMvDrag(e, false)}
-                      style={
-                        dragOffsetY !== 0 || mvDragDeltaY !== 0
-                          ? {
-                              transform: `translate3d(0, ${dragOffsetY + mvDragDeltaY}px, 0)`,
-                              transition: 'none',
-                            }
-                          : undefined
-                      }
-                    >
-                      {playlist.length === 0 && channel === 'bookmarks' ? (
-                        <div className="theater-empty-state">
-                          <Heart size={32} opacity={0.45} />
-                          <h3>还没有收藏的经咒</h3>
-                          <p>双击画面或轻点右侧 ❤️ 即可收藏常诵经咒</p>
-                          <button
-                            type="button"
-                            className="btn-scholarly primary is-pill-cta"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handlePickChannel('recommend', false);
-                            }}
-                          >
-                            回到精选首页
-                          </button>
+                    {playlist.length === 0 && channel === 'bookmarks' ? (
+                      <div className="theater-empty-state">
+                        <Heart size={32} opacity={0.45} />
+                        <h3>还没有收藏的经咒</h3>
+                        <p>双击画面或轻点右侧 ❤️ 即可收藏常诵经咒</p>
+                        <button
+                          type="button"
+                          className="btn-scholarly primary is-pill-cta"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handlePickChannel('recommend', false);
+                          }}
+                        >
+                          回到精选首页
+                        </button>
+                      </div>
+                    ) : mvVerseWindow.length === 0 ? (
+                      <div className="theater-verse-focal">
+                        <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
+                        <div className="theater-focal-meaning">
+                          {currentEntry.meritsAndSummaryZh || '正在从云端经库加载梵音咒句…'}
                         </div>
-                      ) : mvVerseWindow.length === 0 ? (
-                        <div className="theater-verse-focal">
-                          <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
-                          <div className="theater-focal-meaning">
-                            {currentEntry.meritsAndSummaryZh || '正在从云端经库加载梵音咒句…'}
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          {/* Quiet idle/loading whisper (disappears during active chanting!) */}
-                          <TheaterStatusWhisper
-                            isPlaying={playbackState.isPlaying}
-                            isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
-                            audioUnlocked={audioUnlocked}
-                            hasMultipleVerses={currentEntry.verses.length > 1}
-                          />
+                      </div>
+                    ) : (
+                      <>
+                        {/* Quiet idle/loading whisper (disappears during active chanting!) */}
+                        <TheaterStatusWhisper
+                          isPlaying={playbackState.isPlaying}
+                          isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
+                          audioUnlocked={audioUnlocked}
+                          hasMultipleVerses={currentEntry.verses.length > 1}
+                        />
 
-                          {/* Multi-Verse Draggable MV Lyrics Flow (3-zone balanced layout so focal verse is always centered & never clipped) */}
-                          {(() => {
-                            const prevGhosts = mvVerseWindow.filter((it) => it.distance < 0);
-                            const focalItem = mvVerseWindow.find((it) => it.distance === 0) || null;
-                            const nextGhosts = mvVerseWindow.filter((it) => it.distance > 0);
+                        {/* Multi-Verse Draggable MV Lyrics Flow (3-zone balanced layout so focal verse is always centered & never clipped) */}
+                        {(() => {
+                          const prevGhosts = mvVerseWindow.filter((it) => it.distance < 0);
+                          const focalItem = mvVerseWindow.find((it) => it.distance === 0) || null;
+                          const nextGhosts = mvVerseWindow.filter((it) => it.distance > 0);
 
-                            const renderGhostButton = (item: (typeof mvVerseWindow)[number]) => {
-                              const ghostLines = resolveGhostVerseLines(item.display, stageLayers);
-                              if (ghostLines.length === 0) return null;
-                              const absDist = Math.abs(item.distance);
-                              return (
-                                <button
-                                  key={`${currentEntry.id}-ghost-${item.idx}`}
-                                  type="button"
-                                  className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)}`}
-                                  data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (suppressNextTapRef.current) return;
-                                    handleSeekVerse(item.idx);
-                                  }}
-                                  title={`点击跳至第 ${item.idx + 1} 句`}
-                                >
-                                  {ghostLines.map((line) =>
-                                    line.layerId === 'siddham' ? (
-                                      <div
-                                        key={line.layerId}
-                                        className="siddham-glyph theater-ghost-siddham"
-                                        data-layer="siddham"
-                                      >
-                                        {line.text}
-                                      </div>
-                                    ) : (
-                                      <div
-                                        key={line.layerId}
-                                        className={`theater-ghost-sub is-ghost-${line.layerId}`}
-                                        data-layer={line.layerId}
-                                      >
-                                        {line.layerId === 'phonetic' ? (
-                                          <PhoneticText text={line.text} />
-                                        ) : (
-                                          line.text
-                                        )}
-                                      </div>
-                                    )
-                                  )}
-                                </button>
-                              );
-                            };
-
+                          const renderGhostButton = (item: (typeof mvVerseWindow)[number]) => {
+                            const ghostLines = resolveGhostVerseLines(item.display, stageLayers);
+                            if (ghostLines.length === 0) return null;
+                            const absDist = Math.abs(item.distance);
                             return (
-                              <div className="theater-mv-stage-body">
-                                <div className="theater-mv-ghost-zone is-prev-zone">
-                                  {prevGhosts.map(renderGhostButton)}
-                                </div>
-
-                                {focalItem && (
-                                  <div className="theater-mv-focal-zone">
-                                    <TheaterLiveFocalVerse
-                                      key={`${currentEntry.id}-v-${focalItem.idx}`}
-                                      verse={focalItem.verse}
-                                      display={focalItem.display}
-                                      layers={stageLayers}
-                                      isPlaying={playbackState.isPlaying && !isMvDragging}
-                                      onPlaySingleSyllable={onPlaySingleSyllable}
-                                    />
-                                  </div>
+                              <button
+                                key={`${currentEntry.id}-ghost-${item.idx}`}
+                                type="button"
+                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)}`}
+                                data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (suppressNextTapRef.current) return;
+                                  handleSeekVerse(item.idx);
+                                }}
+                                title={`点击跳至第 ${item.idx + 1} 句`}
+                              >
+                                {ghostLines.map((line) =>
+                                  line.layerId === 'siddham' ? (
+                                    <div
+                                      key={line.layerId}
+                                      className="siddham-glyph theater-ghost-siddham"
+                                      data-layer="siddham"
+                                    >
+                                      {line.text}
+                                    </div>
+                                  ) : (
+                                    <div
+                                      key={line.layerId}
+                                      className={`theater-ghost-sub is-ghost-${line.layerId}`}
+                                      data-layer={line.layerId}
+                                    >
+                                      {line.layerId === 'phonetic' ? (
+                                        <PhoneticText text={line.text} />
+                                      ) : (
+                                        line.text
+                                      )}
+                                    </div>
+                                  )
                                 )}
-
-                                <div className="theater-mv-ghost-zone is-next-zone">
-                                  {nextGhosts.map(renderGhostButton)}
-                                </div>
-                              </div>
+                              </button>
                             );
-                          })()}
-                        </>
-                      )}
-                    </div>
-                  </section>
+                          };
 
-                  {/* RIGHT ZONE: 3D Volumetric Multi-Layer Rotating Mantra Rings (1 ring per visible script layer) */}
-                  <section
-                    className="theater-triptych-pane is-rings3d-pane"
-                    aria-label="3D立体多体顺时针旋转咒圈"
-                  >
-                    <Theater3DMantraRings
-                      entry={currentEntry}
-                      display={activeFocalDisplay}
-                      layers={stageLayers}
-                      isPlaying={playbackState.isPlaying}
-                      rate={playbackState.rate}
-                    />
-                  </section>
-                </div>
+                          return (
+                            <div className="theater-mv-stage-body">
+                              <div className="theater-mv-ghost-zone is-prev-zone">
+                                {prevGhosts.map(renderGhostButton)}
+                              </div>
+
+                              {focalItem && (
+                                <div className="theater-mv-focal-zone">
+                                  <TheaterLiveFocalVerse
+                                    key={`${currentEntry.id}-v-${focalItem.idx}`}
+                                    verse={focalItem.verse}
+                                    display={focalItem.display}
+                                    layers={stageLayers}
+                                    isPlaying={playbackState.isPlaying && !isMvDragging}
+                                    onPlaySingleSyllable={onPlaySingleSyllable}
+                                  />
+                                </div>
+                              )}
+
+                              <div className="theater-mv-ghost-zone is-next-zone">
+                                {nextGhosts.map(renderGhostButton)}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    )}
+                  </div>
+                </section>
               </div>
 
             {/* Center Tap Play/Pause Ripple Feedback */}
@@ -2086,7 +1978,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             </div>
 
             {/* 3. Iconic Douyin Right-Edge Floating Vertical Action Rail */}
-            <div className="theater-right-rail" role="toolbar" aria-label="经咒互动工具栏">
+            <div
+              className="theater-right-rail"
+              role="toolbar"
+              aria-label="经咒互动工具栏"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <button
                 id="theater-action-library"
                 type="button"
@@ -2187,19 +2085,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 <span className="theater-action-label">分享</span>
               </button>
 
-              <button
-                id="theater-action-disc"
-                type="button"
-                className={`theater-disc-btn ${playbackState.isPlaying ? 'is-spinning' : ''} ${acousticOpen ? 'is-open' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setAcousticOpen((v) => !v);
+              <TheaterCornerMantraWheelButton
+                entry={currentEntry}
+                isPlaying={playbackState.isPlaying}
+                rate={playbackState.rate}
+                isModalOpen={wheelModalOpen}
+                contentSelection={wheelContentSelection}
+                onOpen={() => {
+                  setAcousticOpen(false);
+                  setWheelModalOpen(true);
                 }}
-                title="48kHz 梵音声学风格、语速与 MP3/WAV 导出"
-                aria-label="打开声学与音频导出设置"
-              >
-                <Disc3 size={22} />
-              </button>
+              />
             </div>
 
             {/* 4. Bottom-Left Douyin Caption Overlay */}
@@ -2504,6 +2400,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </button>
 
                   <button
+                    id="theater-dock-acoustic-btn"
+                    type="button"
+                    className={`theater-dock-text-btn theater-dock-acoustic-btn ${acousticOpen ? 'is-open' : ''}`}
+                    onClick={() => setAcousticOpen((v) => !v)}
+                    title="48kHz 梵音声学风格、语速与 MP3/WAV 导出"
+                    aria-label="打开声学与音频导出设置"
+                    aria-expanded={acousticOpen}
+                  >
+                    <SlidersHorizontal size={13} aria-hidden="true" />
+                    <span>声学</span>
+                  </button>
+
+                  <button
                     type="button"
                     className="theater-dock-text-btn"
                     onClick={cycleRate}
@@ -2524,6 +2433,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Enlarged Interactive Mantra Wheel & Full-Content 3D Conical Pagoda Modal */}
+            {wheelModalOpen && (
+              <MantraWheelZoomModal
+                entry={currentEntry}
+                activeVerseIdx={effectiveDisplayVerseIdx}
+                isPlaying={playbackState.isPlaying}
+                rate={playbackState.rate}
+                themeMode={theme}
+                initialForm="wheel"
+                contentSelection={wheelContentSelection}
+                onContentSelectionChange={setWheelContentSelection}
+                onClose={() => setWheelModalOpen(false)}
+              />
+            )}
           </div>
 
           {/* 7. Douyin Comments-Style Side / Bottom Drawer (全卷 / 原典 / 功德 / AI / 选经库) */}
