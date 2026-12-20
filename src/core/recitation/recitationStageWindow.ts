@@ -19,6 +19,7 @@ import { resolveTheaterVerseDisplay } from '../theater/theaterFeed';
 import {
   buildCustomSizedTheaterVerseSegments,
   buildSemanticStageWindow,
+  type TheaterScriptLayerId,
   type TheaterStageLayerFlags,
   type TheaterStageWindowItem,
   type TheaterVerseSegment,
@@ -31,6 +32,16 @@ import {
   type RecitationScriptId,
   type RecitationToken,
 } from './recitationEngine';
+
+export interface MultiColumnRecitationCard {
+  lineKey: string;
+  lineIndex: number;
+  verseIdx: number;
+  /** Ordered active layer IDs matching the user's currently-enabled script switches */
+  activeLayers: TheaterScriptLayerId[];
+  /** Per-layer ordered expected tokens extracted directly from the rendered segment */
+  tokensByLayer: Partial<Record<TheaterScriptLayerId, RecitationToken[]>>;
+}
 
 export interface RecitationStageCursor {
   verseIdx: number;
@@ -79,12 +90,12 @@ function isMeaningfulGlyph(text: string): boolean {
 
 /**
  * Extracts exact draggable memorization tokens directly from a rendered `TheaterVerseSegment`
- * so the scrambled drag-and-drop tiles match 100% character-for-character what was shown
- * on the original multi-column stage during the countdown.
+ * so every column's scrambled drag-and-drop tiles match 100% character-for-character what was
+ * shown in that column on the original multi-column stage during the countdown.
  */
 export function extractRecitationTokensFromSegment(
   segment: TheaterVerseSegment,
-  scriptId: RecitationScriptId
+  layerId: TheaterScriptLayerId
 ): RecitationToken[] {
   const verseNumber =
     typeof segment.verse.index === 'number' && segment.verse.index > 0
@@ -96,7 +107,7 @@ export function extractRecitationTokensFromSegment(
     const text = (rawText || '').trim();
     if (!isMeaningfulGlyph(text)) return;
     out.push({
-      id: `${segment.key}-${scriptId}-${out.length}`,
+      id: `${segment.key}-${layerId}-${out.length}`,
       text,
       matchKey: normalizeRecitationMatchKey(text),
       verseIdx: segment.verseIdx,
@@ -105,14 +116,38 @@ export function extractRecitationTokensFromSegment(
     });
   };
 
-  if (scriptId === 'classical') {
+  if (layerId === 'classical') {
     for (const ch of Array.from(segment.display.classicalZh || '')) {
       if (isMeaningfulGlyph(ch)) pushToken(ch);
     }
     return out;
   }
 
-  if (scriptId === 'phonetic') {
+  if (layerId === 'meaning') {
+    const rawMeaning = (segment.display.meaningZh || '').trim();
+    if (!rawMeaning) return out;
+    // Prefer aligned meaning phrases if concise; otherwise clean character-level tokens
+    const meaningfulChars = Array.from(rawMeaning).filter((ch) => isMeaningfulGlyph(ch));
+    if (meaningfulChars.length <= 12) {
+      for (const ch of meaningfulChars) pushToken(ch);
+      return out;
+    }
+    // For longer Chinese glosses, split on natural punctuation/spaces or pair into 2-char chunks
+    const phrases = rawMeaning
+      .split(/[\s，,。、；;：:！？!?·•/｜|（）()「」『』]+/)
+      .map((p) => p.trim())
+      .filter((p) => isMeaningfulGlyph(p));
+    if (phrases.length >= 2 && phrases.length <= 10) {
+      for (const p of phrases) pushToken(p);
+      return out;
+    }
+    for (let i = 0; i < meaningfulChars.length; i += 2) {
+      pushToken(meaningfulChars.slice(i, i + 2).join(''));
+    }
+    return out;
+  }
+
+  if (layerId === 'phonetic') {
     if (segment.plan.canUseInlineModernSyllables && segment.plan.enrichedSyllables.length > 0) {
       for (const syl of segment.plan.enrichedSyllables) {
         const cleaned = (syl.modernZh || '').replace(/\([^)]*\)/g, '').trim();
@@ -140,7 +175,7 @@ export function extractRecitationTokensFromSegment(
     return out;
   }
 
-  if (scriptId === 'iast') {
+  if (layerId === 'iast') {
     if (segment.plan.enrichedSyllables.length > 0) {
       for (const syl of segment.plan.enrichedSyllables) {
         pushToken(syl.iast, syl.iast);
@@ -154,7 +189,7 @@ export function extractRecitationTokensFromSegment(
     return out;
   }
 
-  if (scriptId === 'siddham') {
+  if (layerId === 'siddham') {
     const origToks = segment.plan.units.flatMap((u) => u.originalSiddhamTokens || []);
     if (origToks.length > 0) {
       for (const tok of origToks) {
@@ -182,7 +217,7 @@ export function extractRecitationTokensFromSegment(
     return out;
   }
 
-  if (scriptId === 'devanagari') {
+  if (layerId === 'devanagari') {
     const aksharas = segment.plan.units.flatMap((u) => u.devanagariAksharaTokens || []);
     if (aksharas.length > 0) {
       for (const tok of aksharas) {
@@ -220,6 +255,28 @@ export function buildRecitationLineCardFromSegment(
     verseNumbers: [verseNumber],
     verseIdx: segment.verseIdx,
     startTokenOffset: 0,
+  };
+}
+
+/**
+ * Builds a synchronized multi-column recitation card containing tokens for EVERY
+ * script layer switch currently enabled by the user.
+ */
+export function buildMultiColumnRecitationCard(
+  segment: TheaterVerseSegment,
+  activeLayers: readonly TheaterScriptLayerId[],
+  lineIndex: number
+): MultiColumnRecitationCard {
+  const tokensByLayer: Partial<Record<TheaterScriptLayerId, RecitationToken[]>> = {};
+  for (const layerId of activeLayers) {
+    tokensByLayer[layerId] = extractRecitationTokensFromSegment(segment, layerId);
+  }
+  return {
+    lineKey: segment.key,
+    lineIndex,
+    verseIdx: segment.verseIdx,
+    activeLayers: [...activeLayers],
+    tokensByLayer,
   };
 }
 

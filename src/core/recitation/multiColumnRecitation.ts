@@ -1,0 +1,501 @@
+/**
+ * src/core/recitation/multiColumnRecitation.ts
+ *
+ * Pure multi-column recitation state machine synchronized 1-to-1 with the user's
+ * active Theater script layer switches (`悉昙` / `拼读` / `IAST` / `古汉` / `天城` / `释义`).
+ *
+ * Design invariants:
+ * 1. Whichever script switches the user keeps ON are the EXACT columns recited.
+ *    Turning a layer switch OFF immediately skips that column without losing progress
+ *    in the other active columns.
+ * 2. Tapping the screen starts/stops memorization: stopping during countdown hides
+ *    all focal columns immediately (anti-peek) and freezes `remainingMs`; resuming
+ *    re-shows all active columns and continues from the exact remaining time.
+ * 3. When countdown reaches 0, every active non-empty column transitions into
+ *    `recalling` with its own target drop slots (in `.theater-mv-focal-zone`) and
+ *    scrambled candidate tiles (in `.is-next-zone` directly underneath each column).
+ * 4. Completing every active non-empty column correctly transitions to `correct`,
+ *    then seamlessly advances to the next line in the exact same manner as chanting.
+ */
+
+import type { TheaterScriptLayerId } from '../theater/theaterInterlinear';
+import {
+  clampRecitationSeconds,
+  createScrambledTiles,
+  evaluateRecitationAnswer,
+  type RecitationBankTile,
+  type RecitationPhase,
+  type RecitationToken,
+} from './recitationEngine';
+import type { MultiColumnRecitationCard } from './recitationStageWindow';
+
+export interface ColumnRecallState {
+  layerId: TheaterScriptLayerId;
+  slots: Array<RecitationBankTile | null>;
+  bankTiles: RecitationBankTile[];
+  isComplete: boolean;
+  isCorrect: boolean;
+  wrongIndices: number[];
+  lastCheckHadError: boolean;
+}
+
+export interface MultiColumnRecitationState {
+  phase: RecitationPhase;
+  pausedFrom: 'memorizing' | 'recalling' | null;
+  remainingMs: number;
+  totalDurationMs: number;
+  columns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>>;
+  wrongAttemptCount: number;
+  completedLineCount: number;
+}
+
+export type MultiColumnRecitationAction =
+  | { type: 'START_OR_RESUME' }
+  | { type: 'STOP_PAUSE' }
+  | {
+      type: 'TICK';
+      deltaMs: number;
+      card: MultiColumnRecitationCard | null;
+      rng?: () => number;
+    }
+  | {
+      type: 'SYNC_ACTIVE_LAYERS';
+      card: MultiColumnRecitationCard | null;
+      rng?: () => number;
+    }
+  | {
+      type: 'PLACE_TILE_IN_SLOT';
+      layerId: TheaterScriptLayerId;
+      tileId: string;
+      slotIndex: number;
+      card: MultiColumnRecitationCard | null;
+    }
+  | {
+      type: 'PLACE_TILE_IN_NEXT_EMPTY';
+      layerId: TheaterScriptLayerId;
+      tileId: string;
+      card: MultiColumnRecitationCard | null;
+    }
+  | {
+      type: 'REMOVE_FROM_SLOT';
+      layerId: TheaterScriptLayerId;
+      slotIndex: number;
+    }
+  | {
+      type: 'CLEAR_SLOTS';
+      layerId?: TheaterScriptLayerId;
+    }
+  | { type: 'REMEMORIZE_LINE' }
+  | { type: 'SET_DURATION'; countdownSeconds: number }
+  | { type: 'RESET_FOR_LINE'; autoStart?: boolean }
+  | { type: 'MARK_COMPLETED' }
+  | { type: 'RESTART_ALL'; autoStart?: boolean };
+
+export function createInitialMultiColumnRecitationState(
+  countdownSeconds: number
+): MultiColumnRecitationState {
+  const durationMs = clampRecitationSeconds(countdownSeconds) * 1000;
+  return {
+    phase: 'idle',
+    pausedFrom: null,
+    remainingMs: durationMs,
+    totalDurationMs: durationMs,
+    columns: {},
+    wrongAttemptCount: 0,
+    completedLineCount: 0,
+  };
+}
+
+export function isMultiColumnContentVisible(state: MultiColumnRecitationState): boolean {
+  return state.phase === 'idle' || state.phase === 'memorizing' || state.phase === 'correct';
+}
+
+export function getRequiredRecallLayers(
+  card: MultiColumnRecitationCard | null
+): TheaterScriptLayerId[] {
+  if (!card) return [];
+  return card.activeLayers.filter((layerId) => (card.tokensByLayer[layerId]?.length ?? 0) > 0);
+}
+
+export function createColumnRecallState(
+  layerId: TheaterScriptLayerId,
+  tokens: readonly RecitationToken[],
+  rng: () => number = Math.random
+): ColumnRecallState {
+  return {
+    layerId,
+    slots: new Array<RecitationBankTile | null>(tokens.length).fill(null),
+    bankTiles: createScrambledTiles(tokens, rng),
+    isComplete: false,
+    isCorrect: false,
+    wrongIndices: [],
+    lastCheckHadError: false,
+  };
+}
+
+export function buildAllColumnsRecallState(
+  card: MultiColumnRecitationCard | null,
+  rng: () => number = Math.random
+): Partial<Record<TheaterScriptLayerId, ColumnRecallState>> {
+  const columns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {};
+  if (!card) return columns;
+  for (const layerId of card.activeLayers) {
+    const tokens = card.tokensByLayer[layerId] ?? [];
+    if (tokens.length > 0) {
+      columns[layerId] = createColumnRecallState(layerId, tokens, rng);
+    }
+  }
+  return columns;
+}
+
+export function areAllActiveColumnsCorrect(
+  columns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>>,
+  card: MultiColumnRecitationCard | null
+): boolean {
+  const required = getRequiredRecallLayers(card);
+  if (required.length === 0) return false;
+  return required.every((layerId) => Boolean(columns[layerId]?.isCorrect));
+}
+
+function evaluateAndCommitColumnSlots(
+  state: MultiColumnRecitationState,
+  layerId: TheaterScriptLayerId,
+  nextSlots: Array<RecitationBankTile | null>,
+  card: MultiColumnRecitationCard | null
+): MultiColumnRecitationState {
+  const col = state.columns[layerId];
+  const expectedTokens = card?.tokensByLayer[layerId];
+  if (!col || !expectedTokens || expectedTokens.length === 0) return state;
+
+  const evalRes = evaluateRecitationAnswer(nextSlots, expectedTokens);
+  const hadError = evalRes.isComplete && !evalRes.isAllCorrect;
+
+  const updatedCol: ColumnRecallState = {
+    ...col,
+    slots: nextSlots,
+    isComplete: evalRes.isComplete,
+    isCorrect: evalRes.isComplete && evalRes.isAllCorrect,
+    wrongIndices: evalRes.isComplete ? evalRes.wrongIndices : [],
+    lastCheckHadError: hadError,
+  };
+
+  const nextColumns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {
+    ...state.columns,
+    [layerId]: updatedCol,
+  };
+
+  if (areAllActiveColumnsCorrect(nextColumns, card)) {
+    return {
+      ...state,
+      phase: 'correct',
+      pausedFrom: null,
+      columns: nextColumns,
+      completedLineCount: state.completedLineCount + 1,
+    };
+  }
+
+  return {
+    ...state,
+    columns: nextColumns,
+    wrongAttemptCount: hadError ? state.wrongAttemptCount + 1 : state.wrongAttemptCount,
+  };
+}
+
+export function multiColumnRecitationReducer(
+  state: MultiColumnRecitationState,
+  action: MultiColumnRecitationAction
+): MultiColumnRecitationState {
+  switch (action.type) {
+    case 'START_OR_RESUME': {
+      if (state.phase === 'idle') {
+        return {
+          ...state,
+          phase: 'memorizing',
+          pausedFrom: null,
+          remainingMs: state.totalDurationMs,
+          columns: {},
+        };
+      }
+      if (state.phase === 'paused') {
+        if (state.pausedFrom === 'recalling') {
+          return {
+            ...state,
+            phase: 'recalling',
+            pausedFrom: null,
+          };
+        }
+        return {
+          ...state,
+          phase: 'memorizing',
+          pausedFrom: null,
+          remainingMs: state.remainingMs > 0 ? state.remainingMs : state.totalDurationMs,
+        };
+      }
+      if (state.phase === 'completed') {
+        return {
+          ...state,
+          phase: 'memorizing',
+          pausedFrom: null,
+          remainingMs: state.totalDurationMs,
+          columns: {},
+          wrongAttemptCount: 0,
+          completedLineCount: 0,
+        };
+      }
+      return state;
+    }
+
+    case 'STOP_PAUSE': {
+      if (state.phase === 'memorizing') {
+        return {
+          ...state,
+          phase: 'paused',
+          pausedFrom: 'memorizing',
+        };
+      }
+      if (state.phase === 'recalling') {
+        return {
+          ...state,
+          phase: 'paused',
+          pausedFrom: 'recalling',
+        };
+      }
+      return state;
+    }
+
+    case 'TICK': {
+      if (state.phase !== 'memorizing') return state;
+      const delta = Math.max(0, action.deltaMs);
+      const nextRem = Math.max(0, state.remainingMs - delta);
+      if (nextRem > 0) {
+        return {
+          ...state,
+          remainingMs: nextRem,
+        };
+      }
+      const required = getRequiredRecallLayers(action.card);
+      if (required.length === 0) {
+        // Guard if every script layer is currently toggled off: hold cleanly in idle
+        return {
+          ...state,
+          phase: 'idle',
+          pausedFrom: null,
+          remainingMs: state.totalDurationMs,
+          columns: {},
+        };
+      }
+      return {
+        ...state,
+        phase: 'recalling',
+        pausedFrom: null,
+        remainingMs: 0,
+        columns: buildAllColumnsRecallState(action.card, action.rng),
+      };
+    }
+
+    case 'SYNC_ACTIVE_LAYERS': {
+      if (state.phase !== 'recalling' && !(state.phase === 'paused' && state.pausedFrom === 'recalling')) {
+        return state;
+      }
+      if (!action.card) return state;
+      const required = getRequiredRecallLayers(action.card);
+      if (required.length === 0) return state;
+
+      let changed = false;
+      const nextColumns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {
+        ...state.columns,
+      };
+      for (const layerId of required) {
+        const expected = action.card.tokensByLayer[layerId] ?? [];
+        const existing = nextColumns[layerId];
+        if (!existing || existing.slots.length !== expected.length) {
+          nextColumns[layerId] = createColumnRecallState(layerId, expected, action.rng);
+          changed = true;
+        }
+      }
+
+      if (state.phase === 'recalling' && areAllActiveColumnsCorrect(nextColumns, action.card)) {
+        return {
+          ...state,
+          phase: 'correct',
+          pausedFrom: null,
+          columns: nextColumns,
+          completedLineCount: state.completedLineCount + 1,
+        };
+      }
+
+      return changed ? { ...state, columns: nextColumns } : state;
+    }
+
+    case 'PLACE_TILE_IN_SLOT': {
+      if (state.phase !== 'recalling') return state;
+      const col = state.columns[action.layerId];
+      if (!col || action.slotIndex < 0 || action.slotIndex >= col.slots.length) return state;
+
+      const tile = col.bankTiles.find((t) => t.tileId === action.tileId);
+      if (!tile) return state;
+
+      const nextSlots = [...col.slots];
+      const existingIdx = nextSlots.findIndex((s) => s?.tileId === tile.tileId);
+      const displaced = nextSlots[action.slotIndex];
+
+      if (existingIdx === action.slotIndex) return state;
+      if (existingIdx !== -1) {
+        nextSlots[existingIdx] = displaced;
+      }
+      nextSlots[action.slotIndex] = tile;
+
+      return evaluateAndCommitColumnSlots(state, action.layerId, nextSlots, action.card);
+    }
+
+    case 'PLACE_TILE_IN_NEXT_EMPTY': {
+      if (state.phase !== 'recalling') return state;
+      const col = state.columns[action.layerId];
+      if (!col) return state;
+      if (col.slots.some((s) => s?.tileId === action.tileId)) return state;
+
+      const tile = col.bankTiles.find((t) => t.tileId === action.tileId);
+      if (!tile) return state;
+
+      const emptyIdx = col.slots.findIndex((s) => s === null);
+      if (emptyIdx === -1) return state;
+
+      const nextSlots = [...col.slots];
+      nextSlots[emptyIdx] = tile;
+
+      return evaluateAndCommitColumnSlots(state, action.layerId, nextSlots, action.card);
+    }
+
+    case 'REMOVE_FROM_SLOT': {
+      if (state.phase !== 'recalling') return state;
+      const col = state.columns[action.layerId];
+      if (!col || action.slotIndex < 0 || action.slotIndex >= col.slots.length) return state;
+      if (col.slots[action.slotIndex] === null) return state;
+
+      const nextSlots = [...col.slots];
+      nextSlots[action.slotIndex] = null;
+
+      return {
+        ...state,
+        columns: {
+          ...state.columns,
+          [action.layerId]: {
+            ...col,
+            slots: nextSlots,
+            isComplete: false,
+            isCorrect: false,
+            wrongIndices: [],
+            lastCheckHadError: false,
+          },
+        },
+      };
+    }
+
+    case 'CLEAR_SLOTS': {
+      if (state.phase !== 'recalling') return state;
+      if (action.layerId) {
+        const col = state.columns[action.layerId];
+        if (!col) return state;
+        return {
+          ...state,
+          columns: {
+            ...state.columns,
+            [action.layerId]: {
+              ...col,
+              slots: new Array<RecitationBankTile | null>(col.slots.length).fill(null),
+              isComplete: false,
+              isCorrect: false,
+              wrongIndices: [],
+              lastCheckHadError: false,
+            },
+          },
+        };
+      }
+      const cleared: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {};
+      for (const [k, col] of Object.entries(state.columns)) {
+        if (!col) continue;
+        cleared[k as TheaterScriptLayerId] = {
+          ...col,
+          slots: new Array<RecitationBankTile | null>(col.slots.length).fill(null),
+          isComplete: false,
+          isCorrect: false,
+          wrongIndices: [],
+          lastCheckHadError: false,
+        };
+      }
+      return {
+        ...state,
+        columns: cleared,
+      };
+    }
+
+    case 'REMEMORIZE_LINE': {
+      return {
+        ...state,
+        phase: 'memorizing',
+        pausedFrom: null,
+        remainingMs: state.totalDurationMs,
+        columns: {},
+      };
+    }
+
+    case 'SET_DURATION': {
+      const nextDurationMs = clampRecitationSeconds(action.countdownSeconds) * 1000;
+      if (nextDurationMs === state.totalDurationMs) return state;
+      if (
+        state.phase === 'memorizing' ||
+        (state.phase === 'paused' && state.pausedFrom === 'memorizing')
+      ) {
+        const ratio =
+          state.totalDurationMs > 0
+            ? Math.max(0, Math.min(1, state.remainingMs / state.totalDurationMs))
+            : 1;
+        return {
+          ...state,
+          totalDurationMs: nextDurationMs,
+          remainingMs: Math.max(200, Math.round(nextDurationMs * ratio)),
+        };
+      }
+      return {
+        ...state,
+        totalDurationMs: nextDurationMs,
+        remainingMs: state.phase === 'idle' ? nextDurationMs : state.remainingMs,
+      };
+    }
+
+    case 'RESET_FOR_LINE': {
+      return {
+        ...state,
+        phase: action.autoStart ? 'memorizing' : 'idle',
+        pausedFrom: null,
+        remainingMs: state.totalDurationMs,
+        columns: {},
+      };
+    }
+
+    case 'MARK_COMPLETED': {
+      return {
+        ...state,
+        phase: 'completed',
+        pausedFrom: null,
+        remainingMs: 0,
+        columns: {},
+      };
+    }
+
+    case 'RESTART_ALL': {
+      return {
+        ...state,
+        phase: action.autoStart ? 'memorizing' : 'idle',
+        pausedFrom: null,
+        remainingMs: state.totalDurationMs,
+        columns: {},
+        wrongAttemptCount: 0,
+        completedLineCount: 0,
+      };
+    }
+
+    default:
+      return state;
+  }
+}

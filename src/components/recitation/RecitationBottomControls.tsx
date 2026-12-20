@@ -5,33 +5,31 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  Pause,
   Play,
   Plus,
-  Square,
+  RotateCcw,
+  Trash2,
+  Volume2,
 } from 'lucide-react';
 import {
   RECITATION_MAX_SECONDS,
   RECITATION_MAX_UNITS,
   RECITATION_MIN_SECONDS,
   RECITATION_MIN_UNITS,
-  RECITATION_SCRIPT_DEFS,
   RECITATION_SPEED_PRESETS,
   RECITATION_UNITS_PRESETS,
   formatCountdownSpeedLabel,
   formatRecitationCountdown,
-  type RecitationScriptId,
-  type RecitationSessionState,
   type RecitationSettings,
 } from '../../core/recitation/recitationEngine';
+import type { MultiColumnRecitationState } from '../../core/recitation/multiColumnRecitation';
 
 export interface RecitationBottomControlsProps {
   theme: 'light' | 'dark';
-  session: RecitationSessionState;
+  session: MultiColumnRecitationState;
   settings: RecitationSettings;
   onUpdateSettings: (patch: Partial<RecitationSettings>) => void;
-  scriptId: RecitationScriptId;
-  availableScripts: readonly RecitationScriptId[];
-  onSelectScript: (scriptId: RecitationScriptId) => void;
   currentLineNumber: number;
   totalLines: number;
   canStepPrev: boolean;
@@ -40,24 +38,24 @@ export interface RecitationBottomControlsProps {
   onStartOrStop: () => void;
   onStepPrev: () => void;
   onStepNext: () => void;
+  onClearSlots: () => void;
+  onRememorizeLine: () => void;
+  onAuditionVerse?: () => void;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
 }
 
 /**
- * In-Place Bottom Cinema Dock bar when Recitation Mode is active inside the native Theater.
- * Sits right inside `#theater-cinema-dock` at the bottom of the screen, keeping Start/Stop,
- * line progress, 每行字数 (line content amount), and 倒计时速度 (countdown speed) always
- * within one tap without switching screens or obscuring the stage.
+ * Native Bottom Cinema Dock bar when Recitation Mode is active inside the Theater.
+ * Preserves the native bottom dock feel (Play/Stop icon, line progress, audio audition)
+ * while placing `每行字数` and `倒计时速度` cleanly at the bottom.
+ * Which script columns are recited is controlled exclusively by the top/left script layer switches.
  */
 export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> = ({
   theme,
   session,
   settings,
   onUpdateSettings,
-  scriptId,
-  availableScripts,
-  onSelectScript,
   currentLineNumber,
   totalLines,
   canStepPrev,
@@ -66,6 +64,9 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
   onStartOrStop,
   onStepPrev,
   onStepNext,
+  onClearSlots,
+  onRememorizeLine,
+  onAuditionVerse,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
 }) => {
@@ -84,29 +85,15 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
           id="recite-start-stop-btn"
           type="button"
           disabled={totalLines === 0}
-          className={`recite-main-action-btn is-dock-compact ${isRunningActive ? 'is-stop' : 'is-start'}`}
+          className={`theater-dock-icon-btn recite-dock-play-btn ${isRunningActive ? 'is-running' : ''}`}
           onClick={onStartOrStop}
+          aria-label={isRunningActive ? '停止背诵' : '开始背诵'}
+          title={isRunningActive ? '停止背诵（或轻触屏幕 / 空格）' : '开始背诵（或轻触屏幕 / 空格）'}
         >
           {isRunningActive ? (
-            <>
-              <Square size={13} fill="currentColor" aria-hidden="true" />
-              <span>停止</span>
-            </>
-          ) : session.phase === 'paused' ? (
-            <>
-              <Play size={13} fill="currentColor" aria-hidden="true" />
-              <span>
-                开始背诵
-                {session.pausedFrom === 'memorizing'
-                  ? ` (${formatRecitationCountdown(session.remainingMs)})`
-                  : ''}
-              </span>
-            </>
+            <Pause size={15} fill="currentColor" aria-hidden="true" />
           ) : (
-            <>
-              <Play size={13} fill="currentColor" aria-hidden="true" />
-              <span>{session.phase === 'completed' ? '重新背诵' : '开始背诵'}</span>
-            </>
+            <Play size={15} fill="currentColor" aria-hidden="true" />
           )}
         </button>
 
@@ -135,31 +122,59 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
             </button>
           </div>
         )}
+
+        {session.phase === 'memorizing' && (
+          <span id="recite-countdown-badge" className="recite-dock-status-pill is-counting">
+            {formatRecitationCountdown(session.remainingMs)}
+          </span>
+        )}
+
+        {session.phase === 'paused' && session.pausedFrom === 'memorizing' && (
+          <span className="recite-dock-status-pill is-paused">
+            剩 {formatRecitationCountdown(session.remainingMs)}
+          </span>
+        )}
+
+        {session.phase === 'recalling' && (
+          <>
+            <button
+              id="recite-clear-slots-btn"
+              type="button"
+              className="recite-card-mini-btn"
+              onClick={onClearSlots}
+              title="清空全部方框"
+            >
+              <Trash2 size={11} aria-hidden="true" />
+              <span>清空</span>
+            </button>
+            <button
+              id="recite-rememorize-btn"
+              type="button"
+              className="recite-card-mini-btn"
+              onClick={onRememorizeLine}
+              title="重新倒计时记忆本行"
+            >
+              <RotateCcw size={11} aria-hidden="true" />
+              <span>重记</span>
+            </button>
+          </>
+        )}
+
+        {onAuditionVerse && session.phase !== 'paused' && (
+          <button
+            id="recite-audition-verse-btn"
+            type="button"
+            className="recite-card-mini-btn"
+            onClick={onAuditionVerse}
+            title="试听当前句梵音"
+          >
+            <Volume2 size={11} aria-hidden="true" />
+            <span>听音</span>
+          </button>
+        )}
       </div>
 
       <div className="theater-dock-right is-recite-right">
-        {availableScripts.length > 1 && (
-          <div className="recite-dock-script-select-wrap" title="选择拖字拼背的文字层">
-            <span className="recite-setting-label">拼背</span>
-            <select
-              id="recite-script-select"
-              className="recite-dock-select"
-              aria-label="选择拼背文字层"
-              value={scriptId}
-              onChange={(e) => onSelectScript(e.target.value as RecitationScriptId)}
-            >
-              {availableScripts.map((sid) => {
-                const def = RECITATION_SCRIPT_DEFS.find((d) => d.id === sid)!;
-                return (
-                  <option key={sid} value={sid}>
-                    {def.shortLabelZh}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        )}
-
         {/* Setting 1: 每行内容多少 */}
         <div id="recite-setting-units" className="recite-setting-group is-dock-compact">
           <span className="recite-setting-label">每行字数</span>

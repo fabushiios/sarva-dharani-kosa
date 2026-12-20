@@ -17,9 +17,15 @@ import {
   tokenizeFallbackPhoneticText,
 } from '../../src/core/recitation/recitationEngine';
 import {
+  buildMultiColumnRecitationCard,
   buildRecitationStageWindow,
   extractRecitationTokensFromSegment,
 } from '../../src/core/recitation/recitationStageWindow';
+import {
+  createInitialMultiColumnRecitationState,
+  isMultiColumnContentVisible,
+  multiColumnRecitationReducer,
+} from '../../src/core/recitation/multiColumnRecitation';
 import { RecitationFlashcardStage } from '../../src/components/recitation/RecitationFlashcardStage';
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
 import { DharaniReader } from '../../src/components/reader/DharaniReader';
@@ -373,7 +379,89 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(winOrig.nextCursor).toBeNull();
   });
 
-  it('keeps native Theater UI in-place (zero screen switch), hides lines after current line, displays recited lines above, and places recitation settings in bottom dock', () => {
+  it('synchronizes multi-column recitation strictly with active script switches, supports live layer toggling without losing progress, and advances only when all active columns match', () => {
+    const entry = makeSyntheticEntry();
+    const layers = {
+      siddham: true,
+      devanagari: false,
+      iast: true,
+      phonetic: true,
+      classical: true,
+      meaning: false,
+    };
+    const win = buildRecitationStageWindow({
+      verses: entry.verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 0,
+      layers,
+      unitsPerLine: 4,
+      useOriginalVerses: false,
+    });
+    const seg = win.focalItem!.segment;
+    const card2Cols = buildMultiColumnRecitationCard(seg, ['phonetic', 'classical'], 0);
+    expect(card2Cols.tokensByLayer.phonetic!.length).toBeGreaterThanOrEqual(2);
+    expect(card2Cols.tokensByLayer.classical!.length).toBeGreaterThanOrEqual(2);
+
+    // Start -> tick -> Stop (anti-peek hides content & freezes timer) -> Resume -> hits 0 -> recalling across ALL active columns
+    let st = createInitialMultiColumnRecitationState(5);
+    st = multiColumnRecitationReducer(st, { type: 'START_OR_RESUME' });
+    expect(st.phase).toBe('memorizing');
+    expect(isMultiColumnContentVisible(st)).toBe(true);
+
+    st = multiColumnRecitationReducer(st, { type: 'TICK', deltaMs: 2000, card: card2Cols });
+    expect(st.remainingMs).toBe(3000);
+
+    st = multiColumnRecitationReducer(st, { type: 'STOP_PAUSE' });
+    expect(st.phase).toBe('paused');
+    expect(isMultiColumnContentVisible(st)).toBe(false);
+    expect(st.remainingMs).toBe(3000);
+
+    st = multiColumnRecitationReducer(st, { type: 'START_OR_RESUME' });
+    expect(st.phase).toBe('memorizing');
+    expect(isMultiColumnContentVisible(st)).toBe(true);
+    expect(st.remainingMs).toBe(3000);
+
+    st = multiColumnRecitationReducer(st, {
+      type: 'TICK',
+      deltaMs: 3000,
+      card: card2Cols,
+      rng: () => 0.42,
+    });
+    expect(st.phase).toBe('recalling');
+    expect(isMultiColumnContentVisible(st)).toBe(false);
+    expect(st.columns.phonetic?.bankTiles.length).toBe(card2Cols.tokensByLayer.phonetic!.length);
+    expect(st.columns.classical?.bankTiles.length).toBe(card2Cols.tokensByLayer.classical!.length);
+
+    // Solve ONLY the 'classical' column first -> classical turns correct, overall stays 'recalling' because 'phonetic' is still open!
+    const classicalExpected = card2Cols.tokensByLayer.classical!;
+    const usedClassicalIds = new Set<string>();
+    for (let i = 0; i < classicalExpected.length; i++) {
+      const tile = st.columns.classical!.bankTiles.find(
+        (t) => t.matchKey === classicalExpected[i].matchKey && !usedClassicalIds.has(t.tileId)
+      )!;
+      usedClassicalIds.add(tile.tileId);
+      st = multiColumnRecitationReducer(st, {
+        type: 'PLACE_TILE_IN_SLOT',
+        layerId: 'classical',
+        tileId: tile.tileId,
+        slotIndex: i,
+        card: card2Cols,
+      });
+    }
+    expect(st.columns.classical?.isCorrect).toBe(true);
+    expect(st.phase).toBe('recalling'); // phonetic column still incomplete!
+
+    // User toggles OFF 'phonetic' switch via top script switches -> skips phonetic and IMMEDIATELY recognizes completion!
+    const card1ColOnly = buildMultiColumnRecitationCard(seg, ['classical'], 0);
+    st = multiColumnRecitationReducer(st, {
+      type: 'SYNC_ACTIVE_LAYERS',
+      card: card1ColOnly,
+    });
+    expect(st.phase).toBe('correct');
+    expect(st.completedLineCount).toBe(1);
+  });
+
+  it('keeps native Theater UI in-place (zero screen switch), renders N columns matching open script switches with drop-slots in focal band and scrambled tiles in lower .is-next-zone', () => {
     const base = makeSyntheticEntry();
     const threeVerseEntry: DharaniEntry = {
       ...base,
@@ -424,7 +512,7 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     );
     expect(theaterOffHtml).toContain('id="theater-recite-toggle-btn"');
     expect(theaterOffHtml).toContain('aria-checked="false"');
-    expect(theaterOffHtml).not.toContain('id="inplace-recite-flashcard"');
+    expect(theaterOffHtml).not.toContain('id="recite-focal-stage-band"');
     const offNextZone = theaterOffHtml.slice(
       theaterOffHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
       theaterOffHtml.indexOf('theater-desktop-nav-arrows')
@@ -432,9 +520,9 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(offNextZone).toContain('theater-verse-ghost');
     expect(offNextZone).toContain('唵嘛呢叭咪吽');
 
-    // 2. Theater fullscreen (recitation ON, at verse 2 of 3):
-    //    - Native Theater chrome stays mounted (NO screen switch!)
-    //    - Completed/preceding verse 1 IS shown ABOVE in .is-prev-zone
+    // 2. Theater fullscreen (recitation ON, idle at verse 2 of 3):
+    //    - Native Theater chrome stays mounted (NO screen switch, NO bulky flashcard wrapper, NO separate script dropdown!)
+    //    - Preceding verse 1 IS shown ABOVE in .is-prev-zone
     //    - Upcoming verse 3 AFTER current focal line is STRICTLY HIDDEN (.is-next-zone has 0 ghosts!)
     //    - Bottom dock (#theater-cinema-dock) hosts #recite-bottom-dock with units & speed settings
     const theaterOnHtml = renderToStaticMarkup(
@@ -447,20 +535,21 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     );
     expect(theaterOnHtml).toContain('id="theater-recite-toggle-btn"');
     expect(theaterOnHtml).toContain('aria-checked="true"');
-    expect(theaterOnHtml).not.toContain('id="recitation-flashcard-stage"'); // NO separate screen switch!
+    expect(theaterOnHtml).not.toContain('id="recitation-flashcard-stage"');
+    expect(theaterOnHtml).not.toContain('id="recite-script-select"');
     expect(theaterOnHtml).toContain('id="theater-rainbow-verse-rail"');
     expect(theaterOnHtml).toContain('class="theater-parallel-header-shell"');
-    expect(theaterOnHtml).toContain('id="inplace-recite-flashcard"');
+    expect(theaterOnHtml).toContain('id="recite-focal-stage-band"');
     expect(theaterOnHtml).toContain('id="theater-cinema-dock"');
     expect(theaterOnHtml).toContain('id="recite-bottom-dock"');
     expect(theaterOnHtml).toContain('id="recite-start-stop-btn"');
     expect(theaterOnHtml).toContain('id="recite-setting-units"');
     expect(theaterOnHtml).toContain('id="recite-setting-speed"');
-    expect(theaterOnHtml).toContain('开始背诵');
+    expect(theaterOnHtml).toContain('轻触屏幕开始背诵');
 
     const onPrevZone = theaterOnHtml.slice(
       theaterOnHtml.indexOf('theater-mv-ghost-zone is-prev-zone'),
-      theaterOnHtml.indexOf('theater-mv-focal-zone')
+      theaterOnHtml.indexOf('id="recite-focal-stage-band"')
     );
     expect(onPrevZone).toContain('theater-verse-ghost');
     expect(onPrevZone).toContain('揭谛揭谛波罗揭谛');
@@ -472,7 +561,7 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(onNextZone).not.toContain('theater-verse-ghost');
     expect(onNextZone).not.toContain('唵嘛呢叭咪吽');
 
-    // 3. Anti-peek in-place Paused state: focal verse text is strictly removed from #inplace-recite-flashcard
+    // 3. Anti-peek Paused state: focal verse text is strictly removed from #recite-focal-stage-band
     const theaterPausedHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
@@ -485,14 +574,16 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(theaterPausedHtml).toContain('id="recite-paused-mask"');
     expect(theaterPausedHtml).toContain('倒计时已停止 · 本行内容已隐藏');
     const pausedFocalSlice = theaterPausedHtml.slice(
-      theaterPausedHtml.indexOf('id="inplace-recite-flashcard"'),
+      theaterPausedHtml.indexOf('id="recite-focal-stage-band"'),
       theaterPausedHtml.indexOf('theater-mv-ghost-zone is-next-zone')
     );
     expect(pausedFocalSlice).not.toContain('菩提');
     expect(pausedFocalSlice).not.toContain('萨婆诃');
 
-    // 4. In-place Recalling state: renders drop boxes + scrambled tile bank directly inside #inplace-recite-flashcard
-    const theaterRecallingHtml = renderToStaticMarkup(
+    // 4. Multi-Column Recalling state (4 switches ON by default: siddham, phonetic, iast, classical):
+    //    - Focal band (#recite-focal-stage-band) renders 4 aligned drop-slot columns (#recite-focal-slots-grid)
+    //    - Lower .is-next-zone (.is-recite-bank-zone) renders 4 aligned scrambled tile columns (#recite-tile-bank-zone)
+    const theaterRecalling4ColsHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
         initialRecitationMode: true,
@@ -501,12 +592,49 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
         initialRecitationSettings: { useOriginalVerses: false, unitsPerLine: 4, countdownSeconds: 3 },
       })
     );
-    expect(theaterRecallingHtml).toContain('id="recite-recall-board"');
-    expect(theaterRecallingHtml).toContain('id="recite-slot-0"');
-    expect(theaterRecallingHtml).toContain('id="recite-tile-bank"');
-    expect(theaterRecallingHtml).toContain('较快 3s');
+    expect(theaterRecalling4ColsHtml).toContain('id="recite-focal-slots-grid"');
+    expect(theaterRecalling4ColsHtml).toContain('data-active-layers="siddham,phonetic,iast,classical"');
+    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-siddham-0"');
+    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-phonetic-0"');
+    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-iast-0"');
+    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-classical-0"');
+    const recallingNextZone = theaterRecalling4ColsHtml.slice(
+      theaterRecalling4ColsHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
+      theaterRecalling4ColsHtml.indexOf('theater-desktop-nav-arrows')
+    );
+    expect(recallingNextZone).toContain('is-recite-bank-zone');
+    expect(recallingNextZone).toContain('id="recite-tile-bank-zone"');
+    expect(recallingNextZone).toContain('data-bank-col-layer="siddham"');
+    expect(recallingNextZone).toContain('data-bank-col-layer="phonetic"');
+    expect(recallingNextZone).toContain('data-bank-col-layer="iast"');
+    expect(recallingNextZone).toContain('data-bank-col-layer="classical"');
+    expect(theaterRecalling4ColsHtml).toContain('较快 3s');
 
-    // 5. Left rainbow rail hover on a future verse during recitation mode masks preview text (anti-peek!)
+    // 5. Closing script switches reduces both focal drop-slot columns AND lower tile-bank columns 1-to-1!
+    const theaterRecalling2ColsHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        initialStageLayers: {
+          showSiddham: false,
+          showIast: false,
+          showDevanagari: false,
+          showMeaningZh: false,
+          showModernPhoneticZh: true,
+          showClassicalZh: true,
+        },
+        initialRecitationMode: true,
+        initialRecitationPhase: 'recalling',
+        initialFocusVerseIdx: 0,
+        initialRecitationSettings: { useOriginalVerses: false, unitsPerLine: 4, countdownSeconds: 3 },
+      })
+    );
+    expect(theaterRecalling2ColsHtml).toContain('data-active-layers="phonetic,classical"');
+    expect(theaterRecalling2ColsHtml).not.toContain('data-bank-col-layer="siddham"');
+    expect(theaterRecalling2ColsHtml).not.toContain('data-bank-col-layer="iast"');
+    expect(theaterRecalling2ColsHtml).toContain('data-bank-col-layer="phonetic"');
+    expect(theaterRecalling2ColsHtml).toContain('data-bank-col-layer="classical"');
+
+    // 6. Left rainbow rail hover on a future verse during recitation mode masks preview text (anti-peek!)
     const theaterHoverFutureHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
@@ -518,7 +646,7 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(theaterHoverFutureHtml).toContain('背诵模式已隐藏后续句内容');
     expect(theaterHoverFutureHtml).not.toContain('唵嘛呢叭咪吽');
 
-    // 6. Scriptorium DharaniReader (藏经阁精读) also hides cards after current active line while showing preceding cards above
+    // 7. Scriptorium DharaniReader (藏经阁精读) also hides cards after current active line while showing preceding cards above
     const readerPausedHtml = renderToStaticMarkup(
       React.createElement(RecitationFlashcardStage, {
         entry: threeVerseEntry,
@@ -530,7 +658,7 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     );
     expect(readerPausedHtml).toContain('id="recite-paused-mask"');
     expect(readerPausedHtml).toContain('id="recite-card-0"');
-    expect(readerPausedHtml).not.toContain('id="recite-card-1"'); // Upcoming lines strictly hidden!
+    expect(readerPausedHtml).not.toContain('id="recite-card-1"');
     const readerCard0Slice = readerPausedHtml.slice(
       readerPausedHtml.indexOf('id="recite-card-0"'),
       readerPausedHtml.indexOf('id="recite-bottom-dock"')

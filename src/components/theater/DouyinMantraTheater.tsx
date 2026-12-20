@@ -158,29 +158,34 @@ import {
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
 import { TheaterLeftRainbowVerseRail } from './TheaterLeftRainbowVerseRail';
-import { InPlaceRecitationFocalCard } from '../recitation/InPlaceRecitationFocalCard';
+import {
+  RecitationBottomTileBankZone,
+  RecitationDragGhost,
+  RecitationFocalDropZones,
+  RecitationFocalMask,
+} from '../recitation/MultiColumnRecitationZones';
+import { useMultiColumnReciteDrag } from '../recitation/useMultiColumnReciteDrag';
 import { RecitationBottomControls } from '../recitation/RecitationBottomControls';
 import {
   RECITATION_AUTO_ADVANCE_DELAY_MS,
   clampRecitationSeconds,
   clampRecitationUnits,
-  createInitialRecitationSession,
-  createScrambledTiles,
   formatRecitationCountdown,
-  isActiveFlashcardContentVisible,
-  recitationSessionReducer,
-  resolveAvailableRecitationScripts,
-  resolveDefaultRecitationScript,
-  type RecitationBankTile,
-  type RecitationLineCard,
   type RecitationPhase,
-  type RecitationScriptId,
-  type RecitationSessionState,
   type RecitationSettings,
 } from '../../core/recitation/recitationEngine';
 import {
-  buildRecitationLineCardFromSegment,
+  buildAllColumnsRecallState,
+  createInitialMultiColumnRecitationState,
+  getRequiredRecallLayers,
+  isMultiColumnContentVisible,
+  multiColumnRecitationReducer,
+  type MultiColumnRecitationState,
+} from '../../core/recitation/multiColumnRecitation';
+import {
+  buildMultiColumnRecitationCard,
   buildRecitationStageWindow,
+  type MultiColumnRecitationCard,
   type RecitationStageCursor,
   type RecitationStageWindowResult,
 } from '../../core/recitation/recitationStageWindow';
@@ -291,6 +296,8 @@ export interface DouyinMantraTheaterProps {
   initialRecitationSettings?: Partial<RecitationSettings>;
   /** Optional initial focused verse index for deterministic SSR/unit tests */
   initialFocusVerseIdx?: number;
+  /** Optional initial stage script layer toggle overrides for deterministic SSR/unit tests */
+  initialStageLayers?: Partial<TheaterStageLayerFlags>;
 }
 
 const PARALLEL_DESKTOP_MIN_VIEWPORT_PX = 961;
@@ -495,6 +502,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   initialRecitationPhase,
   initialRecitationSettings,
   initialFocusVerseIdx = 0,
+  initialStageLayers,
 }) => {
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
   const [recitationMode, setRecitationMode] = useState<boolean>(Boolean(initialRecitationMode));
@@ -512,16 +520,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       ),
     };
   });
-  const [recitationPreferredScript, setRecitationPreferredScript] =
-    useState<RecitationScriptId | null>(null);
   const [recitationCompletedSegKeys, setRecitationCompletedSegKeys] = useState<ReadonlySet<string>>(
     () => new Set()
   );
+  const [reciteAdvanceTick, setReciteAdvanceTick] = useState<number>(0);
   const [recitationSession, dispatchRecitation] = useReducer(
-    recitationSessionReducer,
+    multiColumnRecitationReducer,
     undefined,
-    (): RecitationSessionState => {
-      const base = createInitialRecitationSession(recitationSettings.countdownSeconds, 0);
+    (): MultiColumnRecitationState => {
+      const base = createInitialMultiColumnRecitationState(recitationSettings.countdownSeconds);
       if (!initialRecitationPhase) return base;
       if (initialRecitationPhase === 'memorizing') {
         return { ...base, phase: 'memorizing' };
@@ -596,6 +603,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     showClassicalZh: true,
     showDevanagari: false,
     showMeaningZh: false,
+    ...initialStageLayers,
   });
 
   const handleToggleStageLayer = useCallback((key: keyof TheaterStageLayerFlags) => {
@@ -655,6 +663,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const pendingSegmentTargetRef = useRef<number | null>(null);
   const focalSegmentsRef = useRef<ReturnType<typeof buildSemanticTheaterVerseSegments>>([]);
   const recitationWindowRef = useRef<RecitationStageWindowResult | null>(null);
+  const reciteStartOrStopRef = useRef<() => void>(() => {});
+  const recitePhaseRef = useRef<RecitationPhase>('idle');
   const stageLayersRef = useRef<TheaterStageLayerFlags>(stageLayers);
   stageLayersRef.current = stageLayers;
 
@@ -1718,14 +1728,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [dragOffsetY, goNext, goPrev]);
 
-  // Single tap -> play/pause; Double tap -> ❤️ heart/bookmark burst (exact Douyin feel!)
+  // Single tap -> play/pause (or instant Start/Stop in recitation mode); Double tap -> ❤️ heart/bookmark burst
   const handleStageTap = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (recitationMode || suppressNextTapRef.current || wheelModalOpen) return;
+      if (suppressNextTapRef.current || wheelModalOpen) return;
       const target = e.target as HTMLElement | null;
+
+      if (recitationMode) {
+        if (
+          target?.closest(
+            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-completed-actions'
+          )
+        ) {
+          return;
+        }
+        if (rateMenuOpen) {
+          setRateMenuAnchor(null);
+          return;
+        }
+        if (acousticOpen) {
+          setAcousticOpen(false);
+          return;
+        }
+        const wasRunning =
+          recitePhaseRef.current === 'memorizing' || recitePhaseRef.current === 'recalling';
+        reciteStartOrStopRef.current();
+        setCenterPulse(wasRunning ? 'pause' : 'play');
+        window.setTimeout(() => setCenterPulse(null), 520);
+        return;
+      }
+
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #inplace-recite-flashcard, #recite-bottom-dock'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #recite-bottom-dock'
         )
       ) {
         return;
@@ -1877,53 +1912,62 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   focalSegmentsRef.current = focalSegments;
 
-  const recitationAvailableScripts = useMemo(
-    () => resolveAvailableRecitationScripts(currentEntry),
-    [currentEntry]
-  );
+  const activeRecitationLayers = useMemo<TheaterScriptLayerId[]>(() => {
+    if (isParallelDesktop) {
+      return parallelColumnsLayout.expandedColumns.map((c) => c.id);
+    }
+    return visibleStackedLayerDefs.filter((def) => stageLayers[def.key]).map((def) => def.id);
+  }, [isParallelDesktop, parallelColumnsLayout.expandedColumns, visibleStackedLayerDefs, stageLayers]);
 
-  const effectiveReciteScript: RecitationScriptId = useMemo(() => {
-    return (
-      resolveDefaultRecitationScript(currentEntry, recitationPreferredScript, stageLayers) ??
-      recitationAvailableScripts[0] ??
-      'phonetic'
-    );
-  }, [currentEntry, recitationPreferredScript, stageLayers, recitationAvailableScripts]);
+  const activeRecitationLayersKey = activeRecitationLayers.join(',');
 
-  const activeRecitationCard = useMemo<RecitationLineCard | null>(() => {
+  const activeMultiColumnCard = useMemo<MultiColumnRecitationCard | null>(() => {
     if (!recitationMode || !recitationStageWindow?.focalItem) return null;
     const lineIdx = Math.max(0, recitationStageWindow.currentLineNumber - 1);
-    return buildRecitationLineCardFromSegment(
+    return buildMultiColumnRecitationCard(
       recitationStageWindow.focalItem.segment,
-      effectiveReciteScript,
+      activeRecitationLayers,
       lineIdx
     );
-  }, [recitationMode, recitationStageWindow, effectiveReciteScript]);
+  }, [recitationMode, recitationStageWindow, activeRecitationLayers]);
 
   // Deterministic SSR support when tests mount DouyinMantraTheater with initialRecitationPhase='recalling'
-  const effectiveRecitationSession = useMemo<RecitationSessionState>(() => {
+  const effectiveRecitationSession = useMemo<MultiColumnRecitationState>(() => {
     if (
       recitationMode &&
       initialRecitationPhase === 'recalling' &&
       recitationSession.phase === 'idle' &&
-      activeRecitationCard &&
-      activeRecitationCard.tokens.length > 0
+      activeMultiColumnCard &&
+      getRequiredRecallLayers(activeMultiColumnCard).length > 0
     ) {
-      const scrambled = createScrambledTiles(activeRecitationCard.tokens, () => 0.37);
       return {
         ...recitationSession,
         phase: 'recalling',
         remainingMs: 0,
-        bankTiles: scrambled,
-        slots: new Array<RecitationBankTile | null>(activeRecitationCard.tokens.length).fill(null),
+        columns: buildAllColumnsRecallState(activeMultiColumnCard, () => 0.37),
       };
     }
     return recitationSession;
-  }, [recitationMode, initialRecitationPhase, recitationSession, activeRecitationCard]);
+  }, [recitationMode, initialRecitationPhase, recitationSession, activeMultiColumnCard]);
 
-  const activeRecitationCardRef = useRef<RecitationLineCard | null>(activeRecitationCard);
-  activeRecitationCardRef.current = activeRecitationCard;
+  const activeMultiColumnCardRef = useRef<MultiColumnRecitationCard | null>(activeMultiColumnCard);
+  activeMultiColumnCardRef.current = activeMultiColumnCard;
   recitationWindowRef.current = recitationStageWindow;
+  recitePhaseRef.current = effectiveRecitationSession.phase;
+
+  const handleReciteDragEnd = useCallback(() => {
+    suppressNextTapRef.current = true;
+    window.setTimeout(() => {
+      suppressNextTapRef.current = false;
+    }, 240);
+  }, []);
+
+  const multiColumnDrag = useMultiColumnReciteDrag({
+    enabled: recitationMode && effectiveRecitationSession.phase === 'recalling',
+    activeCard: activeMultiColumnCard,
+    dispatch: dispatchRecitation,
+    onDragInteractionEnd: handleReciteDragEnd,
+  });
 
   const handleUpdateRecitationSettings = useCallback((patch: Partial<RecitationSettings>) => {
     setRecitationSettings((prev) => {
@@ -1947,9 +1991,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, [recitationSettings.countdownSeconds]);
 
-  // Reset recitation session when switching entries or manually changing line/settings/script
+  // Sync top/left script layer switch toggles live during recalling WITHOUT losing other columns' progress!
+  useEffect(() => {
+    if (!recitationMode || !activeMultiColumnCard) return;
+    dispatchRecitation({
+      type: 'SYNC_ACTIVE_LAYERS',
+      card: activeMultiColumnCard,
+    });
+  }, [recitationMode, activeRecitationLayersKey, activeMultiColumnCard]);
+
+  // Reset recitation session when switching entries or manually changing line/unitsPerLine
+  // (intentionally excludes script layer toggles so closing/opening a layer never resets progress!)
   const prevReciteAnchorKeyRef = useRef<string>('');
-  const currentReciteAnchorKey = `${currentEntry.id}|${recitationMode ? 1 : 0}|${focusVerseIdx}|${clampedDisplaySegmentIdx}|${recitationSettings.unitsPerLine}|${recitationSettings.useOriginalVerses ? 1 : 0}|${effectiveReciteScript}`;
+  const currentReciteAnchorKey = `${currentEntry.id}|${recitationMode ? 1 : 0}|${focusVerseIdx}|${clampedDisplaySegmentIdx}|${recitationSettings.unitsPerLine}|${recitationSettings.useOriginalVerses ? 1 : 0}`;
 
   useEffect(() => {
     if (!recitationMode) {
@@ -1971,23 +2025,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (initialRecitationPhase && prevParts[0] === '') {
       return;
     }
-    dispatchRecitation({
-      type: 'RESET_FOR_NEW_CARDS',
-      nextActiveLineIndex: Math.max(0, (recitationStageWindow?.currentLineNumber ?? 1) - 1),
-      totalLines: Math.max(1, recitationStageWindow?.totalLineCount ?? 1),
-    });
-  }, [
-    recitationMode,
-    currentReciteAnchorKey,
-    currentEntry.id,
-    initialRecitationPhase,
-    recitationStageWindow?.currentLineNumber,
-    recitationStageWindow?.totalLineCount,
-  ]);
+    dispatchRecitation({ type: 'RESET_FOR_LINE', autoStart: false });
+  }, [recitationMode, currentReciteAnchorKey, currentEntry.id, initialRecitationPhase]);
 
   // Wall-clock precision countdown loop while memorizing
   useEffect(() => {
-    if (!recitationMode || recitationSession.phase !== 'memorizing' || !activeRecitationCardRef.current) {
+    if (
+      !recitationMode ||
+      recitationSession.phase !== 'memorizing' ||
+      !activeMultiColumnCardRef.current
+    ) {
       return;
     }
     let rafId: number | null = null;
@@ -2004,7 +2051,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         dispatchRecitation({
           type: 'TICK',
           deltaMs: sendDelta,
-          activeCard: activeRecitationCardRef.current,
+          card: activeMultiColumnCardRef.current,
         });
       }
       rafId = window.requestAnimationFrame(step);
@@ -2016,7 +2063,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
   }, [recitationMode, recitationSession.phase, focusVerseIdx, clampedDisplaySegmentIdx]);
 
-  // Auto-advance to the next line's countdown after answering correctly (just-completed line moves UP into prev zone!)
+  // Auto-advance to the next line's countdown in the exact same manner as chanting (completed line moves UP into prev zone!)
   useEffect(() => {
     if (!recitationMode || recitationSession.phase !== 'correct') return;
     const completedSegKey = recitationWindowRef.current?.focalItem?.segment.key;
@@ -2033,34 +2080,33 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (nextCursor) {
         isAutoAdvancingReciteRef.current = true;
         pendingSegmentTargetRef.current = nextCursor.segmentIdx;
+        setReciteAdvanceTick((t) => t + 1);
         setFocusVerseIdx(nextCursor.verseIdx);
         setFocusSegmentIdx(nextCursor.segmentIdx);
-        dispatchRecitation({ type: 'REMEMORIZE_LINE' });
+        dispatchRecitation({ type: 'RESET_FOR_LINE', autoStart: true });
       } else {
-        dispatchRecitation({
-          type: 'ADVANCE_AFTER_CORRECT',
-          totalLines: recitationSession.activeLineIndex + 1,
-        });
+        dispatchRecitation({ type: 'MARK_COMPLETED' });
       }
     }, RECITATION_AUTO_ADVANCE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [recitationMode, recitationSession.phase, recitationSession.activeLineIndex]);
+  }, [recitationMode, recitationSession.phase]);
 
   const handleReciteStartOrStop = useCallback(() => {
-    const total = Math.max(1, recitationWindowRef.current?.totalLineCount ?? 1);
     if (recitationSession.phase === 'memorizing' || recitationSession.phase === 'recalling') {
       dispatchRecitation({ type: 'STOP_PAUSE' });
     } else if (recitationSession.phase === 'completed') {
       isAutoAdvancingReciteRef.current = true;
       setRecitationCompletedSegKeys(new Set());
       pendingSegmentTargetRef.current = 0;
+      setReciteAdvanceTick((t) => t + 1);
       setFocusVerseIdx(0);
       setFocusSegmentIdx(0);
-      dispatchRecitation({ type: 'RESTART_ALL', totalLines: total, autoStart: true });
+      dispatchRecitation({ type: 'RESTART_ALL', autoStart: true });
     } else {
-      dispatchRecitation({ type: 'START_OR_RESUME', totalLines: total });
+      dispatchRecitation({ type: 'START_OR_RESUME' });
     }
   }, [recitationSession.phase]);
+  reciteStartOrStopRef.current = handleReciteStartOrStop;
 
   const handleReciteJumpCursor = useCallback((cursor: RecitationStageCursor | null) => {
     if (!cursor) return;
@@ -2070,13 +2116,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, []);
 
   const handleReciteRestartAll = useCallback(() => {
-    const total = Math.max(1, recitationWindowRef.current?.totalLineCount ?? 1);
     isAutoAdvancingReciteRef.current = true;
     setRecitationCompletedSegKeys(new Set());
     pendingSegmentTargetRef.current = 0;
+    setReciteAdvanceTick((t) => t + 1);
     setFocusVerseIdx(0);
     setFocusSegmentIdx(0);
-    dispatchRecitation({ type: 'RESTART_ALL', totalLines: total, autoStart: true });
+    dispatchRecitation({ type: 'RESTART_ALL', autoStart: true });
   }, []);
 
   // Spacebar toggles Start / Stop while in-place recitation is active
@@ -3044,7 +3090,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   overrideHoveredSlotIndex={overrideRainbowHoveredSlotIndex}
                   hidePreviewFromVerseIdx={
                     recitationMode
-                      ? isActiveFlashcardContentVisible(effectiveRecitationSession)
+                      ? isMultiColumnContentVisible(effectiveRecitationSession)
                         ? effectiveDisplayVerseIdx + 1
                         : effectiveDisplayVerseIdx
                       : null
@@ -3172,24 +3218,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       onPointerDown={(e) => e.stopPropagation()}
                     >
                       <div className="theater-parallel-whisper-slot">
-                        {recitationMode ? (
-                          <div className="theater-live-halo is-idle is-recite-whisper" role="status">
-                            <Sparkles size={12} aria-hidden="true" />
-                            <span>
-                              {effectiveRecitationSession.phase === 'memorizing'
-                                ? `倒计时记忆中（剩余 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点击停止将隐藏内容并暂停`
-                                : effectiveRecitationSession.phase === 'paused'
-                                  ? `已停止（剩余 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点击下方「开始背诵」重新显示并继续`
-                                  : effectiveRecitationSession.phase === 'recalling'
-                                    ? '凭记忆拖动下方打乱的字进入方框 · 全对自动进入下一行'
-                                    : effectiveRecitationSession.phase === 'correct'
-                                      ? '回答正确！即将自动进入下一行倒计时记忆…'
-                                      : effectiveRecitationSession.phase === 'completed'
-                                        ? '全篇背诵通关！点击下方可重新背诵'
-                                        : '原位闪卡背诵 · 点击「开始背诵」倒计时记忆，下方可调每行字数与倒计时速度'}
-                            </span>
-                          </div>
-                        ) : (
+                        {recitationMode ? (() => {
+                          const reqLayers = getRequiredRecallLayers(activeMultiColumnCard);
+                          const solvedCount = reqLayers.filter(
+                            (id) => effectiveRecitationSession.columns[id]?.isCorrect
+                          ).length;
+                          return (
+                            <div
+                              id="theater-recite-whisper"
+                              className="theater-live-halo is-idle is-recite-whisper"
+                              role="status"
+                            >
+                              <Sparkles size={12} aria-hidden="true" />
+                              <span>
+                                {effectiveRecitationSession.phase === 'memorizing'
+                                  ? `记忆倒计时 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)} · 轻触屏幕停止并隐藏`
+                                  : effectiveRecitationSession.phase === 'paused'
+                                    ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 轻触屏幕重新显示并继续`
+                                    : effectiveRecitationSession.phase === 'recalling'
+                                      ? `拖动下方各列文字入框（${solvedCount}/${Math.max(1, reqLayers.length)} 列）· 关闭字体层开关可跳过对应列`
+                                      : effectiveRecitationSession.phase === 'correct'
+                                        ? '背诵正确！正在切换下一行…'
+                                        : effectiveRecitationSession.phase === 'completed'
+                                          ? '全篇背诵通关！轻触屏幕可再背一遍'
+                                          : '轻触屏幕开始背诵 · 关闭上方字体层开关可跳过对应列'}
+                              </span>
+                            </div>
+                          );
+                        })() : (
                           mvVerseWindow.length > 0 &&
                           !(playlist.length === 0 && channel === 'bookmarks') && (
                             <TheaterStatusWhisper
@@ -3389,15 +3445,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       </div>
                     ) : (
                       <>
-                        {/* Mobile/Narrow: Quiet idle/loading whisper inside lyrics canvas */}
-                        {!isParallelDesktop && !recitationMode && (
-                          <TheaterStatusWhisper
-                            isPlaying={playbackState.isPlaying}
-                            isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
-                            audioUnlocked={audioUnlocked}
-                            hasMultipleVerses={currentEntry.verses.length > 1 || focalSegmentCount > 1}
-                          />
-                        )}
+                        {/* Mobile/Narrow: Quiet idle/loading whisper (or recitation status) inside lyrics canvas */}
+                        {!isParallelDesktop &&
+                          (recitationMode ? (
+                            <div
+                              id="theater-recite-whisper"
+                              className="theater-live-halo is-idle is-recite-whisper"
+                              role="status"
+                            >
+                              <Sparkles size={11} aria-hidden="true" />
+                              <span>
+                                {effectiveRecitationSession.phase === 'memorizing'
+                                  ? `倒计时 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)} · 点屏停止`
+                                  : effectiveRecitationSession.phase === 'paused'
+                                    ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点屏继续`
+                                    : effectiveRecitationSession.phase === 'recalling'
+                                      ? '将下方打乱文字拖入上方对应方框'
+                                      : effectiveRecitationSession.phase === 'correct'
+                                        ? '背诵正确！即将切换下一行…'
+                                        : '轻触屏幕开始背诵 · 左侧开关可跳过对应层'}
+                              </span>
+                            </div>
+                          ) : (
+                            <TheaterStatusWhisper
+                              isPlaying={playbackState.isPlaying}
+                              isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
+                              audioUnlocked={audioUnlocked}
+                              hasMultipleVerses={currentEntry.verses.length > 1 || focalSegmentCount > 1}
+                            />
+                          ))}
 
                         {/* Semantic Single-Line Draggable MV Lyrics Flow (3-zone balanced layout so focal single-line phrase is always centered & never clipped) */}
                         {(() => {
@@ -3541,6 +3617,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             />
                           ) : null;
 
+                          const reciteRatio =
+                            effectiveRecitationSession.totalDurationMs > 0
+                              ? Math.max(
+                                  0,
+                                  Math.min(
+                                    1,
+                                    effectiveRecitationSession.remainingMs /
+                                      effectiveRecitationSession.totalDurationMs
+                                  )
+                                )
+                              : 0;
+                          const showReciteTimerBar =
+                            recitationMode &&
+                            (effectiveRecitationSession.phase === 'memorizing' ||
+                              (effectiveRecitationSession.phase === 'paused' &&
+                                effectiveRecitationSession.pausedFrom === 'memorizing'));
+                          const isReciteRecalling =
+                            recitationMode &&
+                            effectiveRecitationSession.phase === 'recalling' &&
+                            Boolean(activeMultiColumnCard);
+
                           return (
                             <div
                               className={`theater-mv-stage-body ${isParallelDesktop ? 'is-parallel-stage-body' : ''} ${recitationMode ? 'is-recitation-stage-body' : ''}`}
@@ -3551,34 +3648,73 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                               {focalItem && (
                                 <div
-                                  className={`theater-mv-focal-zone ${isParallelDesktop ? 'is-parallel-focal-zone' : ''} ${recitationMode ? 'is-recite-focal-zone' : ''}`}
+                                  key={
+                                    recitationMode
+                                      ? `recite-focal-${reciteAdvanceTick}-${focalItem.segment.key}`
+                                      : 'native-focal'
+                                  }
+                                  id={recitationMode ? 'recite-focal-stage-band' : undefined}
+                                  data-recite-phase={
+                                    recitationMode ? effectiveRecitationSession.phase : undefined
+                                  }
+                                  data-content-visible={
+                                    recitationMode
+                                      ? isMultiColumnContentVisible(effectiveRecitationSession)
+                                        ? 'true'
+                                        : 'false'
+                                      : undefined
+                                  }
+                                  className={[
+                                    'theater-mv-focal-zone',
+                                    isParallelDesktop ? 'is-parallel-focal-zone' : '',
+                                    recitationMode ? 'is-recite-focal-zone' : '',
+                                    recitationMode
+                                      ? `is-recite-phase-${effectiveRecitationSession.phase}`
+                                      : '',
+                                    recitationMode && reciteAdvanceTick > 0 ? 'is-advancing' : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ')}
                                 >
-                                  {recitationMode ? (
-                                    <InPlaceRecitationFocalCard
+                                  {showReciteTimerBar && (
+                                    <div
+                                      id="recite-focal-timer-bar"
+                                      className="recite-focal-timer-track"
+                                      aria-hidden="true"
+                                    >
+                                      <div
+                                        className={`recite-focal-timer-fill ${effectiveRecitationSession.phase === 'paused' ? 'is-paused' : ''} ${reciteRatio <= 0.28 ? 'is-urgent' : ''}`}
+                                        style={{ width: `${(reciteRatio * 100).toFixed(2)}%` }}
+                                      />
+                                    </div>
+                                  )}
+
+                                  {recitationMode &&
+                                  (effectiveRecitationSession.phase === 'paused' ||
+                                    effectiveRecitationSession.phase === 'completed') ? (
+                                    <RecitationFocalMask
                                       theme={theme}
                                       session={effectiveRecitationSession}
-                                      activeCard={activeRecitationCard}
-                                      scriptId={effectiveReciteScript}
-                                      availableScripts={recitationAvailableScripts}
-                                      onSelectScript={setRecitationPreferredScript}
-                                      totalLines={recitationStageWindow?.totalLineCount ?? 1}
-                                      currentLineNumber={recitationStageWindow?.currentLineNumber ?? 1}
-                                      dispatch={dispatchRecitation}
-                                      onPlayCurrentVerse={
-                                        currentEntry.verses.length > 0
-                                          ? () =>
-                                              void sanskritAudioEngine.playVerses(
-                                                currentEntry.verses,
-                                                focalItem.segment.verseIdx,
-                                                true
-                                              )
-                                          : undefined
-                                      }
                                       onRestartAll={handleReciteRestartAll}
                                       onExitRecitation={() => setRecitationMode(false)}
-                                    >
+                                    />
+                                  ) : isReciteRecalling && activeMultiColumnCard ? (
+                                    <RecitationFocalDropZones
+                                      theme={theme}
+                                      isParallelDesktop={isParallelDesktop}
+                                      expandedColumns={parallelColumnsLayout.expandedColumns}
+                                      activeLayers={activeRecitationLayers}
+                                      card={activeMultiColumnCard}
+                                      session={effectiveRecitationSession}
+                                      dragVisual={multiColumnDrag.dragVisual}
+                                      registerSlotEl={multiColumnDrag.registerSlotEl}
+                                      startTilePointerDrag={multiColumnDrag.startTilePointerDrag}
+                                      dispatch={dispatchRecitation}
+                                    />
+                                  ) : recitationMode ? (
+                                    <div className="recite-native-focal-pass">
                                       {focalVerseElement}
-                                    </InPlaceRecitationFocalCard>
+                                    </div>
                                   ) : (
                                     focalVerseElement
                                   )}
@@ -3586,9 +3722,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               )}
 
                               <div
-                                className={`theater-mv-ghost-zone is-next-zone ${recitationMode ? 'is-recite-hidden-next' : ''}`}
+                                className={[
+                                  'theater-mv-ghost-zone',
+                                  'is-next-zone',
+                                  recitationMode
+                                    ? isReciteRecalling
+                                      ? 'is-recite-bank-zone'
+                                      : 'is-recite-hidden-next'
+                                    : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
                               >
                                 {!recitationMode && nextGhosts.map(renderGhost)}
+                                {isReciteRecalling && activeMultiColumnCard && (
+                                  <RecitationBottomTileBankZone
+                                    theme={theme}
+                                    isParallelDesktop={isParallelDesktop}
+                                    expandedColumns={parallelColumnsLayout.expandedColumns}
+                                    activeLayers={activeRecitationLayers}
+                                    card={activeMultiColumnCard}
+                                    session={effectiveRecitationSession}
+                                    dragVisual={multiColumnDrag.dragVisual}
+                                    startTilePointerDrag={multiColumnDrag.startTilePointerDrag}
+                                    dispatch={dispatchRecitation}
+                                  />
+                                )}
                               </div>
                             </div>
                           );
@@ -3598,6 +3757,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </div>
                 </section>
               </div>
+
+            {/* Floating Drag Ghost for Multi-Column Cross-Zone Tile Dragging */}
+            {recitationMode && (
+              <RecitationDragGhost theme={theme} dragVisual={multiColumnDrag.dragVisual} />
+            )}
 
             {/* Center Tap Play/Pause Ripple Feedback */}
             {centerPulse && (
@@ -4102,9 +4266,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   session={effectiveRecitationSession}
                   settings={recitationSettings}
                   onUpdateSettings={handleUpdateRecitationSettings}
-                  scriptId={effectiveReciteScript}
-                  availableScripts={recitationAvailableScripts}
-                  onSelectScript={setRecitationPreferredScript}
                   currentLineNumber={recitationStageWindow?.currentLineNumber ?? 1}
                   totalLines={recitationStageWindow?.totalLineCount ?? 0}
                   canStepPrev={Boolean(recitationStageWindow?.prevCursor)}
@@ -4116,6 +4277,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   }
                   onStepNext={() =>
                     handleReciteJumpCursor(recitationStageWindow?.nextCursor ?? null)
+                  }
+                  onClearSlots={() => dispatchRecitation({ type: 'CLEAR_SLOTS' })}
+                  onRememorizeLine={() => dispatchRecitation({ type: 'REMEMORIZE_LINE' })}
+                  onAuditionVerse={
+                    currentEntry.verses.length > 0
+                      ? () =>
+                          void sanskritAudioEngine.playVerses(
+                            currentEntry.verses,
+                            effectiveDisplayVerseIdx,
+                            true
+                          )
+                      : undefined
                   }
                   isBrowserFullscreen={isBrowserFullscreen}
                   onToggleBrowserFullscreen={toggleBrowserFullscreen}
