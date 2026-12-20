@@ -23,7 +23,9 @@ import {
 } from '../../src/components/theater/TheaterLiveFocalVerse';
 import {
   buildTheaterInterlinearPlan,
+  buildTheaterParallelColumnsLayout,
   resolveGhostVerseLines,
+  resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
   type TheaterStageLayerFlags,
 } from '../../src/core/theater/theaterInterlinear';
@@ -1214,5 +1216,154 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(pagodaGifName).toMatch(/圆锥塔_混合.*\.gif$/);
     expect(wheelGifName).not.toMatch(/[\\/:*?"<>|]/);
     expect(pagodaGifName).not.toMatch(/[\\/:*?"<>|]/);
+  });
+
+  it('renders wide desktop multi-column parallel display (single top switch row directly above aligned columns) while preserving mobile left-edge stacked layout', () => {
+    const active = FIRST_SCREEN_CORPUS[0];
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+    const v0 = active.verses[0];
+    const v1 = active.verses[1];
+    const v2 = active.verses[2];
+    const d0 = resolveTheaterVerseDisplay(v0, false);
+    const d1 = resolveTheaterVerseDisplay(v1, false);
+    const d2 = resolveTheaterVerseDisplay(v2, false);
+
+    // 1. Track layout calculation: active columns expand to weighted fr tracks, OFF/unavailable stay compact
+    const presence = resolveParallelWindowLayerPresence([d0, d1, d2]);
+    expect(presence.siddham).toBe(true);
+    expect(presence.phonetic).toBe(true);
+    expect(presence.iast).toBe(true);
+    expect(presence.classical).toBe(true);
+    expect(presence.devanagari).toBe(true);
+
+    const defaultLayout = buildTheaterParallelColumnsLayout(
+      {
+        showSiddham: true,
+        showModernPhoneticZh: true,
+        showIast: true,
+        showClassicalZh: true,
+        showDevanagari: false,
+        showMeaningZh: false,
+      },
+      presence
+    );
+    expect(defaultLayout.columns.map((c) => c.id)).toEqual([
+      'siddham',
+      'phonetic',
+      'iast',
+      'classical',
+      'devanagari',
+      'meaning',
+    ]);
+    expect(defaultLayout.activeCount).toBe(4);
+    expect(defaultLayout.expandedCount).toBe(4);
+    expect(defaultLayout.columns[0].trackCss).toMatch(/^minmax\(0, [\d.]+fr\)$/);
+    expect(defaultLayout.columns[4].trackCss).toBe('76px');
+    expect(defaultLayout.columns[5].trackCss).toBe('76px');
+
+    const allOffLayout = buildTheaterParallelColumnsLayout(
+      {
+        showSiddham: false,
+        showModernPhoneticZh: false,
+        showIast: false,
+        showClassicalZh: false,
+        showDevanagari: false,
+        showMeaningZh: false,
+      },
+      presence
+    );
+    expect(allOffLayout.activeCount).toBe(0);
+    expect(allOffLayout.expandedCount).toBe(0);
+
+    // 2. Parallel TheaterLiveFocalVerse with live karaoke highlights all active columns in sync + 1 callout
+    const syls0 = analyzeSanskritProsody(v0.iast);
+    const dhiSyl = syls0.find((s) => s.iast === 'dhi')!;
+    expect(dhiSyl).toBeDefined();
+
+    const parallelFocalHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: v0,
+        display: d0,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        overrideActiveSylIndex: dhiSyl.index,
+        layoutMode: 'parallel',
+        parallelColumns: defaultLayout.columns,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(parallelFocalHtml).toContain('data-layout-mode="parallel"');
+    expect(parallelFocalHtml).toContain('theater-parallel-focal-grid');
+    expect(parallelFocalHtml).toContain('theater-k-tok is-siddham is-spoken');
+    expect(parallelFocalHtml).toContain('theater-k-tok is-phonetic is-spoken');
+    expect(parallelFocalHtml).toContain('theater-k-tok is-iast is-spoken');
+    expect(parallelFocalHtml).toContain('theater-k-tok is-classical is-spoken');
+    expect(parallelFocalHtml).toContain('>𑖤𑗜<');
+    expect(parallelFocalHtml.match(/theater-syl-callout/g)).toHaveLength(1);
+    // First expanded column (siddham) has is-first-expanded (no left divider); subsequent expanded columns get has-left-divider
+    expect(parallelFocalHtml).toContain(
+      'theater-parallel-focal-cell is-layer-siddham is-on is-expanded is-first-expanded  siddham-glyph'
+    );
+    expect(parallelFocalHtml).not.toContain(
+      'theater-parallel-focal-cell is-layer-siddham is-on is-expanded is-first-expanded has-left-divider'
+    );
+    expect(parallelFocalHtml).toContain(
+      'theater-parallel-focal-cell is-layer-phonetic is-on is-expanded  has-left-divider'
+    );
+
+    // 3. Fullscreen DouyinMantraTheater in Wide Desktop Parallel Mode vs Mobile Stacked Mode
+    const renderFullscreen = (mode: 'parallel' | 'stacked') =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: active,
+          allEntries: FIRST_SCREEN_CORPUS,
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: 'db1_fangshan',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSelectSearchSuggestion: () => {},
+          onSubmitFullSearch: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          overrideStageLayoutMode: mode,
+        })
+      );
+
+    const desktopHtml = renderFullscreen('parallel');
+    expect(desktopHtml).toContain('data-stage-layout="parallel"');
+    expect(desktopHtml).toContain('theater-parallel-header-shell');
+    expect(desktopHtml).toContain('theater-layer-switches-rail is-parallel-top-row');
+    expect(desktopHtml.match(/id="theater-layer-switches-rail"/g)).toHaveLength(1);
+    expect(desktopHtml).toContain('data-ghost-layout="parallel"');
+    expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-siddham');
+    expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-classical');
+    expect(desktopHtml).toContain('theater-parallel-focal-grid');
+
+    const mobileHtml = renderFullscreen('stacked');
+    expect(mobileHtml).toContain('data-stage-layout="stacked"');
+    expect(mobileHtml).not.toContain('theater-parallel-header-shell');
+    expect(mobileHtml).not.toContain('is-parallel-top-row');
+    expect(mobileHtml.match(/id="theater-layer-switches-rail"/g)).toHaveLength(1);
+    expect(mobileHtml).toContain('data-layout-mode="stacked"');
+    expect(mobileHtml).toContain('theater-interlinear-flow');
   });
 });

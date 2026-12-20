@@ -127,6 +127,37 @@ export interface TheaterGhostLine {
   text: string;
 }
 
+export type TheaterStageLayoutMode = 'parallel' | 'stacked';
+
+export interface TheaterParallelColumnSpec {
+  id: TheaterScriptLayerId;
+  key: keyof TheaterStageLayerFlags;
+  label: string;
+  isOn: boolean;
+  hasContent: boolean;
+  isExpanded: boolean;
+  trackCss: string;
+}
+
+export interface TheaterParallelColumnsLayout {
+  columns: TheaterParallelColumnSpec[];
+  gridTemplateColumns: string;
+  expandedCount: number;
+  activeCount: number;
+}
+
+const PARALLEL_COLUMN_WEIGHTS: Record<TheaterScriptLayerId, number> = {
+  siddham: 1.05,
+  phonetic: 1.2,
+  iast: 1.18,
+  classical: 0.92,
+  devanagari: 1.05,
+  meaning: 1.25,
+};
+
+const PARALLEL_OFF_COLUMN_WIDTH = '76px';
+const PARALLEL_EMPTY_ON_COLUMN_WIDTH = '82px';
+
 const DEFAULT_MAX_SYLS_PER_UNIT = 5;
 const PURE_WHITESPACE_RE = /^\s+$/;
 const LEADING_OPEN_PUNCT_RE = /^[\s([{"'「『《〈【（]+$/;
@@ -402,6 +433,69 @@ export function resolveGhostVerseLines(
     layerId,
     text: getLayerDisplayText(display, layerId),
   }));
+}
+
+/**
+ * Checks which script layers have non-empty content across the visible MV verse window
+ * so parallel column widths stay rock-steady when stepping between adjacent verses.
+ */
+export function resolveParallelWindowLayerPresence(
+  displays: readonly TheaterVerseDisplay[]
+): Record<TheaterScriptLayerId, boolean> {
+  const presence: Record<TheaterScriptLayerId, boolean> = {
+    siddham: false,
+    phonetic: false,
+    iast: false,
+    classical: false,
+    devanagari: false,
+    meaning: false,
+  };
+  for (const def of THEATER_SCRIPT_LAYER_DEFS) {
+    presence[def.id] = displays.some((d) => getLayerDisplayText(d, def.id).trim().length > 0);
+  }
+  return presence;
+}
+
+/**
+ * Builds the 6-column synchronized CSS Grid track layout for wide desktop parallel display,
+ * pairing each top-row switch directly above its corresponding script column while keeping
+ * disabled/unavailable switches compact so active columns receive generous horizontal space.
+ */
+export function buildTheaterParallelColumnsLayout(
+  layers: TheaterStageLayerFlags,
+  presence: Readonly<Record<TheaterScriptLayerId, boolean>>
+): TheaterParallelColumnsLayout {
+  let expandedCount = 0;
+  let activeCount = 0;
+
+  const columns: TheaterParallelColumnSpec[] = THEATER_SCRIPT_LAYER_DEFS.map((def) => {
+    const isOn = Boolean(layers[def.key]);
+    const hasContent = Boolean(presence[def.id]);
+    const isExpanded = isOn && hasContent;
+    if (isOn) activeCount++;
+    if (isExpanded) expandedCount++;
+    const trackCss = isExpanded
+      ? `minmax(0, ${PARALLEL_COLUMN_WEIGHTS[def.id]}fr)`
+      : isOn
+        ? PARALLEL_EMPTY_ON_COLUMN_WIDTH
+        : PARALLEL_OFF_COLUMN_WIDTH;
+    return {
+      id: def.id,
+      key: def.key,
+      label: def.label,
+      isOn,
+      hasContent,
+      isExpanded,
+      trackCss,
+    };
+  });
+
+  return {
+    columns,
+    gridTemplateColumns: columns.map((c) => c.trackCss).join(' '),
+    expandedCount,
+    activeCount,
+  };
 }
 
 /**

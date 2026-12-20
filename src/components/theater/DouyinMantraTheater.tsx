@@ -92,8 +92,14 @@ import {
   THEATER_SCRIPT_LAYER_DEFS,
   TheaterLiveFocalVerse,
   type TheaterStageLayerFlags,
+  type TheaterStageLayoutMode,
 } from './TheaterLiveFocalVerse';
-import { resolveGhostVerseLines } from '../../core/theater/theaterInterlinear';
+import {
+  buildTheaterParallelColumnsLayout,
+  getLayerDisplayText,
+  resolveGhostVerseLines,
+  resolveParallelWindowLayerPresence,
+} from '../../core/theater/theaterInterlinear';
 import { PhoneticText } from '../common/PhoneticText';
 import {
   TheaterDiscoveryHome,
@@ -168,7 +174,12 @@ export interface DouyinMantraTheaterProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   initialViewMode?: TheaterViewMode;
+  /** Optional deterministic stage layout mode override for unit tests ('parallel' wide desktop vs 'stacked' mobile) */
+  overrideStageLayoutMode?: TheaterStageLayoutMode;
 }
+
+const PARALLEL_DESKTOP_MIN_VIEWPORT_PX = 961;
+const PARALLEL_DESKTOP_MIN_STAGE_PX = 860;
 
 const RATE_STEPS = [0.65, 0.85, 1, 1.25, 1.5] as const;
 
@@ -362,6 +373,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   theme,
   onToggleTheme,
   initialViewMode = 'home',
+  overrideStageLayoutMode,
 }) => {
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
@@ -391,6 +403,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [autoAdvance, setAutoAdvance] = useState<boolean>(true);
   const [cleanScreen, setCleanScreen] = useState<boolean>(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
+  const [measuredParallelDesktop, setMeasuredParallelDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.innerWidth >= PARALLEL_DESKTOP_MIN_VIEWPORT_PX;
+  });
 
   // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST + Classical Han)
   const [stageLayers, setStageLayers] = useState<TheaterStageLayerFlags>({
@@ -412,6 +428,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [loadingMerits, setLoadingMerits] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (overrideStageLayoutMode || typeof window === 'undefined') return;
+    const evaluate = () => {
+      const winWide = window.innerWidth >= PARALLEL_DESKTOP_MIN_VIEWPORT_PX;
+      const stageEl = stageRef.current;
+      const stageWidth = stageEl ? stageEl.getBoundingClientRect().width : window.innerWidth;
+      const next = winWide && (stageWidth === 0 || stageWidth >= PARALLEL_DESKTOP_MIN_STAGE_PX);
+      setMeasuredParallelDesktop((prev) => (prev === next ? prev : next));
+    };
+    evaluate();
+    window.addEventListener('resize', evaluate);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && stageRef.current) {
+      ro = new ResizeObserver(evaluate);
+      ro.observe(stageRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', evaluate);
+      ro?.disconnect();
+    };
+  }, [viewMode, overrideStageLayoutMode]);
+
+  const stageLayoutMode: TheaterStageLayoutMode =
+    overrideStageLayoutMode ?? (measuredParallelDesktop ? 'parallel' : 'stacked');
+  const isParallelDesktop = stageLayoutMode === 'parallel';
   const desktopSearchRef = useRef<HTMLDivElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; locked: 'vertical' | 'horizontal' | null } | null>(null);
   const wheelStateRef = useRef<WheelAccumulatorState>({
@@ -970,7 +1012,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (target?.closest('#theater-comments-drawer, #theater-acoustic-popover, .theater-stage-merit-card')) {
         return;
       }
-      const focalScroller = target?.closest('.theater-focal-interlinear-body') as HTMLElement | null;
+      const focalScroller = target?.closest(
+        '.theater-focal-interlinear-body, .theater-focal-parallel-body'
+      ) as HTMLElement | null;
       if (focalScroller && focalScroller.scrollHeight > focalScroller.clientHeight + 4) {
         const atTop = focalScroller.scrollTop <= 1;
         const atBottom =
@@ -1006,7 +1050,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.pointerType === 'touch' && !mvDragModeMobile) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, .theater-layer-edge-toggle, .theater-syl-callout, .theater-empty-state')) {
+      if (
+        target?.closest(
+          'button, .theater-layer-edge-toggle, .theater-parallel-header-shell, .theater-syl-callout, .theater-empty-state'
+        )
+      ) {
         return;
       }
       mvDragRef.current = {
@@ -1071,7 +1119,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail'
+          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, .theater-parallel-header-shell'
         )
       ) {
         return;
@@ -1124,7 +1172,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell'
         )
       ) {
         return;
@@ -1207,6 +1255,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       showMeaningZh: Boolean(activeFocalDisplay?.meaningZh) || entryHasMeaningLayer,
     }),
     [activeFocalDisplay, entryHasMeaningLayer]
+  );
+
+  const parallelWindowPresence = useMemo(
+    () => resolveParallelWindowLayerPresence(mvVerseWindow.map((item) => item.display)),
+    [mvVerseWindow]
+  );
+
+  const parallelColumnsLayout = useMemo(
+    () => buildTheaterParallelColumnsLayout(stageLayers, parallelWindowPresence),
+    [stageLayers, parallelWindowPresence]
   );
 
   const activeMeritTags = useMemo(() => {
@@ -1632,7 +1690,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             <div
               ref={stageRef}
               id="theater-video-stage"
-              className={`theater-stage-card is-fullscreen-stage ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
+              data-stage-layout={stageLayoutMode}
+              className={`theater-stage-card is-fullscreen-stage is-stage-${stageLayoutMode} ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
@@ -1736,46 +1795,48 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
-              {/* Stationary Left-Edge Script Layer Switches (Fixed position — never jumps during verse transitions!) */}
-              <div
-                id="theater-layer-switches-rail"
-                className="theater-layer-switches-rail"
-                role="group"
-                aria-label="文字层显示开关"
-                onClick={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                {THEATER_SCRIPT_LAYER_DEFS.map((def) => {
-                  const isOn = stageLayers[def.key];
-                  const isAvailable = stationaryLayerAvailability[def.key];
-                  return (
-                    <button
-                      key={def.id}
-                      id={`theater-layer-toggle-${def.id}`}
-                      type="button"
-                      role="switch"
-                      aria-checked={isOn}
-                      aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
-                      title={
-                        isAvailable
-                          ? `点击${isOn ? '隐藏' : '显示'}${def.label}`
-                          : `当前句暂无${def.label}（开启后将在有内容的句段显示）`
-                      }
-                      className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStageLayer(def.key);
-                      }}
-                    >
-                      <span className="theater-layer-switch-track" aria-hidden="true">
-                        <span className="theater-layer-switch-knob" />
-                      </span>
-                      <span className="theater-layer-switch-label">{def.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Mobile & Narrow Stage: Stationary Left-Edge Vertical Script Layer Switches */}
+              {!isParallelDesktop && (
+                <div
+                  id="theater-layer-switches-rail"
+                  className="theater-layer-switches-rail"
+                  role="group"
+                  aria-label="文字层显示开关"
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  {THEATER_SCRIPT_LAYER_DEFS.map((def) => {
+                    const isOn = stageLayers[def.key];
+                    const isAvailable = stationaryLayerAvailability[def.key];
+                    return (
+                      <button
+                        key={def.id}
+                        id={`theater-layer-toggle-${def.id}`}
+                        type="button"
+                        role="switch"
+                        aria-checked={isOn}
+                        aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
+                        title={
+                          isAvailable
+                            ? `点击${isOn ? '隐藏' : '显示'}${def.label}`
+                            : `当前句暂无${def.label}（开启后将在有内容的句段显示）`
+                        }
+                        className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleStageLayer(def.key);
+                        }}
+                      >
+                        <span className="theater-layer-switch-track" aria-hidden="true">
+                          <span className="theater-layer-switch-knob" />
+                        </span>
+                        <span className="theater-layer-switch-label">{def.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* MV Seek Crosshair Guide shown while dragging lyrics vertically */}
               {isMvDragging && currentEntry.verses.length > 1 && (
@@ -1790,15 +1851,92 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               )}
 
-              {/* Clean Centered Calligraphic MV Lyrics Stage (Wheel & 3D Conical Pagoda live in bottom-right corner!) */}
-              <div className="theater-stage-center-viewport">
+              {/* Calligraphic MV Lyrics Stage (Wide Desktop: Top Switch Row + Synchronized Multi-Column Parallel; Mobile: Single-Column Stacked) */}
+              <div
+                className={`theater-stage-center-viewport ${isParallelDesktop ? 'is-parallel-desktop' : ''}`}
+                data-stage-layout={stageLayoutMode}
+                style={
+                  isParallelDesktop
+                    ? ({
+                        '--th-parallel-cols': parallelColumnsLayout.gridTemplateColumns,
+                      } as React.CSSProperties)
+                    : undefined
+                }
+              >
                 <section
-                  className="theater-lyrics-stage-pane"
+                  className={`theater-lyrics-stage-pane ${isParallelDesktop ? 'is-parallel-desktop' : ''}`}
                   aria-label="持诵词幕主舞台"
                 >
+                  {/* Wide Desktop: Stationary Whisper Slot + Single-Row Top Switches Aligned 1-to-1 Over Columns */}
+                  {isParallelDesktop && (
+                    <div
+                      className="theater-parallel-header-shell"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="theater-parallel-whisper-slot">
+                        {mvVerseWindow.length > 0 && !(playlist.length === 0 && channel === 'bookmarks') && (
+                          <TheaterStatusWhisper
+                            isPlaying={playbackState.isPlaying}
+                            isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
+                            audioUnlocked={audioUnlocked}
+                            hasMultipleVerses={currentEntry.verses.length > 1}
+                          />
+                        )}
+                      </div>
+
+                      <div
+                        id="theater-layer-switches-rail"
+                        className={`theater-layer-switches-rail is-parallel-top-row ${parallelColumnsLayout.expandedCount === 0 ? 'is-all-compact' : ''} is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
+                        role="group"
+                        aria-label="文字层显示开关"
+                        data-layout-mode="parallel"
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        {parallelColumnsLayout.columns.map((col) => {
+                          const isAvailable =
+                            col.hasContent || stationaryLayerAvailability[col.key];
+                          return (
+                            <div
+                              key={col.id}
+                              className={`theater-parallel-switch-cell is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${col.isExpanded ? 'is-expanded' : 'is-collapsed'}`}
+                              data-col-layer={col.id}
+                              data-col-expanded={col.isExpanded ? 'true' : 'false'}
+                            >
+                              <button
+                                id={`theater-layer-toggle-${col.id}`}
+                                type="button"
+                                role="switch"
+                                aria-checked={col.isOn}
+                                aria-label={`${col.isOn ? '关闭' : '开启'}${col.label}文字层`}
+                                title={
+                                  isAvailable
+                                    ? `点击${col.isOn ? '隐藏' : '显示'}${col.label}列`
+                                    : `当前句暂无${col.label}（开启后将在有内容的句段显示）`
+                                }
+                                className={`theater-layer-edge-toggle is-parallel-header-toggle is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleStageLayer(col.key);
+                                }}
+                              >
+                                <span className="theater-layer-switch-track" aria-hidden="true">
+                                  <span className="theater-layer-switch-knob" />
+                                </span>
+                                <span className="theater-layer-switch-label">{col.label}</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div
                     id="theater-mv-lyrics-viewport"
-                    className={`theater-lyrics-canvas ${currentEntry.verses.length > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
+                    className={`theater-lyrics-canvas ${isParallelDesktop ? 'is-parallel-canvas' : ''} ${currentEntry.verses.length > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
                     onPointerDown={handleMvPointerDown}
                     onPointerMove={handleMvPointerMove}
                     onPointerUp={(e) => finishMvDrag(e, true)}
@@ -1837,13 +1975,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       </div>
                     ) : (
                       <>
-                        {/* Quiet idle/loading whisper (disappears during active chanting!) */}
-                        <TheaterStatusWhisper
-                          isPlaying={playbackState.isPlaying}
-                          isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
-                          audioUnlocked={audioUnlocked}
-                          hasMultipleVerses={currentEntry.verses.length > 1}
-                        />
+                        {/* Mobile/Narrow: Quiet idle/loading whisper inside lyrics canvas */}
+                        {!isParallelDesktop && (
+                          <TheaterStatusWhisper
+                            isPlaying={playbackState.isPlaying}
+                            isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
+                            audioUnlocked={audioUnlocked}
+                            hasMultipleVerses={currentEntry.verses.length > 1}
+                          />
+                        )}
 
                         {/* Multi-Verse Draggable MV Lyrics Flow (3-zone balanced layout so focal verse is always centered & never clipped) */}
                         {(() => {
@@ -1851,7 +1991,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           const focalItem = mvVerseWindow.find((it) => it.distance === 0) || null;
                           const nextGhosts = mvVerseWindow.filter((it) => it.distance > 0);
 
-                          const renderGhostButton = (item: (typeof mvVerseWindow)[number]) => {
+                          const renderStackedGhostButton = (item: (typeof mvVerseWindow)[number]) => {
                             const ghostLines = resolveGhostVerseLines(item.display, stageLayers);
                             if (ghostLines.length === 0) return null;
                             const absDist = Math.abs(item.distance);
@@ -1895,14 +2035,68 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             );
                           };
 
+                          const renderParallelGhostRow = (item: (typeof mvVerseWindow)[number]) => {
+                            if (parallelColumnsLayout.expandedCount === 0) return null;
+                            const hasAnyVisible = parallelColumnsLayout.columns.some(
+                              (col) =>
+                                col.isOn &&
+                                getLayerDisplayText(item.display, col.id).trim().length > 0
+                            );
+                            if (!hasAnyVisible) return null;
+                            const absDist = Math.abs(item.distance);
+                            return (
+                              <button
+                                key={`${currentEntry.id}-ghost-${item.idx}`}
+                                type="button"
+                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
+                                data-ghost-layout="parallel"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (suppressNextTapRef.current) return;
+                                  handleSeekVerse(item.idx);
+                                }}
+                                title={`点击跳至第 ${item.idx + 1} 句`}
+                              >
+                                {parallelColumnsLayout.columns.map((col) => {
+                                  const text = col.isOn
+                                    ? getLayerDisplayText(item.display, col.id).trim()
+                                    : '';
+                                  return (
+                                    <span
+                                      key={col.id}
+                                      className={`theater-parallel-ghost-cell is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${col.isExpanded ? 'is-expanded' : 'is-collapsed'} ${col.id === 'siddham' ? 'siddham-glyph' : ''}`}
+                                      data-layer={col.id}
+                                    >
+                                      {col.isOn && text ? (
+                                        col.id === 'phonetic' ? (
+                                          <PhoneticText text={text} />
+                                        ) : (
+                                          text
+                                        )
+                                      ) : null}
+                                    </span>
+                                  );
+                                })}
+                              </button>
+                            );
+                          };
+
+                          const renderGhost = isParallelDesktop
+                            ? renderParallelGhostRow
+                            : renderStackedGhostButton;
+
                           return (
-                            <div className="theater-mv-stage-body">
+                            <div
+                              className={`theater-mv-stage-body ${isParallelDesktop ? 'is-parallel-stage-body' : ''}`}
+                            >
                               <div className="theater-mv-ghost-zone is-prev-zone">
-                                {prevGhosts.map(renderGhostButton)}
+                                {prevGhosts.map(renderGhost)}
                               </div>
 
                               {focalItem && (
-                                <div className="theater-mv-focal-zone">
+                                <div
+                                  className={`theater-mv-focal-zone ${isParallelDesktop ? 'is-parallel-focal-zone' : ''}`}
+                                >
                                   <TheaterLiveFocalVerse
                                     key={`${currentEntry.id}-v-${focalItem.idx}`}
                                     verse={focalItem.verse}
@@ -1910,12 +2104,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     layers={stageLayers}
                                     isPlaying={playbackState.isPlaying && !isMvDragging}
                                     onPlaySingleSyllable={onPlaySingleSyllable}
+                                    layoutMode={stageLayoutMode}
+                                    parallelColumns={
+                                      isParallelDesktop ? parallelColumnsLayout.columns : undefined
+                                    }
                                   />
                                 </div>
                               )}
 
                               <div className="theater-mv-ghost-zone is-next-zone">
-                                {nextGhosts.map(renderGhostButton)}
+                                {nextGhosts.map(renderGhost)}
                               </div>
                             </div>
                           );
