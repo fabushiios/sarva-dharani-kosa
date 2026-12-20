@@ -7,7 +7,7 @@
  * so NO two vertically adjacent visual lines ever share the same script type.
  */
 
-import type { DharaniVerse } from '../../types/kosaTypes';
+import type { DharaniEntry, DharaniVerse } from '../../types/kosaTypes';
 import {
   analyzeSanskritProsody,
   type SyllableAnalysis,
@@ -21,7 +21,9 @@ import {
   alignClassicalTranslitToSyllables,
   alignSiddhamAksharasToSyllables,
   alignWhitespaceTokensToSyllables,
+  buildDevanagariSyllableTokens,
   buildSiddhamSyllableTokens,
+  type AlignedDevanagariSyllableToken,
   type AlignedTranslitToken,
   type AlignedSiddhamSyllableToken,
 } from '../sanskrit/translitPlaybackAlign';
@@ -30,7 +32,23 @@ import {
   iastToSiddham,
 } from '../sanskrit/transliterator';
 import { resolveVerseFieldOrigin } from '../provenance/fieldProvenanceCore';
-import type { TheaterVerseDisplay } from './theaterFeed';
+import {
+  resolveTheaterVerseDisplay,
+  type TheaterVerseDisplay,
+} from './theaterFeed';
+
+export const THEATER_RAINBOW_PALETTE_SIZE = 16;
+
+/**
+ * Deterministic 1-to-1 rainbow color slot (`0..15`) for a 1-based prosodic syllable index.
+ * Every Siddhaṃ akṣara, 梵音拼读 syllable, IAST syllable, Classical Chinese glyph, and
+ * Devanāgarī akṣara sharing the same syllable index receives the exact same rainbow color.
+ * With 16 distinct colors, every character across a full visual line stays uniquely colored.
+ */
+export function getTheaterRainbowColorIndex(sylIndex: number): number {
+  if (!Number.isFinite(sylIndex) || sylIndex <= 0) return 0;
+  return (Math.floor(sylIndex) - 1) % THEATER_RAINBOW_PALETTE_SIZE;
+}
 
 export interface TheaterStageLayerFlags {
   showSiddham: boolean;
@@ -95,6 +113,8 @@ export interface TheaterInterlinearUnit {
   originalSiddhamTokens?: AlignedTranslitToken[];
   /** 1-to-1 orthographic Siddhaṃ akṣara tokens preserving stacked conjuncts */
   siddhamAksharaTokens?: AlignedSiddhamSyllableToken[];
+  /** 1-to-1 orthographic Devanāgarī akṣara tokens preserving stacked conjuncts */
+  devanagariAksharaTokens?: AlignedDevanagariSyllableToken[];
   /** Plain fallback text per layer for non-IAST verses (when syllables.length === 0) */
   plainPhonetic?: string;
   plainIast?: string;
@@ -402,6 +422,39 @@ export function getLayerDisplayText(
   }
 }
 
+export interface TheaterLayerCopyResult {
+  text: string;
+  verseCount: number;
+}
+
+/**
+ * Builds the complete plain-text content for a specific script layer across ALL verses
+ * of a mantra/sūtra entry (for the one-click copy button next to each script switch).
+ */
+export function buildTheaterLayerFullCopyText(
+  entry: DharaniEntry | null | undefined,
+  layerId: TheaterScriptLayerId,
+  showBracketIast = false
+): TheaterLayerCopyResult {
+  if (!entry || !Array.isArray(entry.verses) || entry.verses.length === 0) {
+    return { text: '', verseCount: 0 };
+  }
+  const lines: string[] = [];
+  for (let i = 0; i < entry.verses.length; i++) {
+    const v = entry.verses[i];
+    if (!v) continue;
+    const display = resolveTheaterVerseDisplay(v, showBracketIast);
+    const piece = getLayerDisplayText(display, layerId).trim();
+    if (piece) {
+      lines.push(piece);
+    }
+  }
+  return {
+    text: lines.join('\n'),
+    verseCount: lines.length,
+  };
+}
+
 /**
  * Resolves the enabled non-empty layers for a verse in canonical display order.
  */
@@ -619,6 +672,25 @@ export function buildTheaterInterlinearPlan(
       }
     }
 
+    const devanagariAksharaAll =
+      layers.showDevanagari && display.devanagari.trim()
+        ? buildDevanagariSyllableTokens(enrichedSyllables, display.devanagari)
+        : [];
+    const devanagariAksharaByUnit: AlignedDevanagariSyllableToken[][] | null =
+      devanagariAksharaAll.length > 0 ? unitRanges.map(() => []) : null;
+    if (devanagariAksharaByUnit) {
+      let uCursor = 0;
+      for (const tok of devanagariAksharaAll) {
+        while (
+          uCursor + 1 < unitRanges.length &&
+          tok.sylIndex > unitRanges[uCursor].lastSylIndex
+        ) {
+          uCursor++;
+        }
+        devanagariAksharaByUnit[uCursor].push(tok);
+      }
+    }
+
     const fallbackModernAligned =
       !canUseInlineModernSyllables && display.modernPhoneticZh
         ? alignWhitespaceTokensToSyllables(display.modernPhoneticZh, rawSyllables)
@@ -657,6 +729,7 @@ export function buildTheaterInterlinearPlan(
         devanagari: iastToDevanagari(iastJoined),
         originalSiddhamTokens: origSid,
         siddhamAksharaTokens: siddhamAksharaByUnit ? siddhamAksharaByUnit[idx] : undefined,
+        devanagariAksharaTokens: devanagariAksharaByUnit ? devanagariAksharaByUnit[idx] : undefined,
         fallbackModernTokens: fallbackModernByUnit ? fallbackModernByUnit[idx] : undefined,
         classicalTokens: classicalByUnit ? classicalByUnit[idx] : undefined,
       };
@@ -711,6 +784,12 @@ export function buildTheaterInterlinearPlan(
               prev.siddhamAksharaTokens = [
                 ...(prev.siddhamAksharaTokens || []),
                 ...unit.siddhamAksharaTokens,
+              ];
+            }
+            if (unit.devanagariAksharaTokens) {
+              prev.devanagariAksharaTokens = [
+                ...(prev.devanagariAksharaTokens || []),
+                ...unit.devanagariAksharaTokens,
               ];
             }
             if (unit.fallbackModernTokens) {

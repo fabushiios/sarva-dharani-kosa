@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import type { SyllableAnalysis } from '../../core/sanskrit/prosody';
 import type { TheaterVerseDisplay } from '../../core/theater/theaterFeed';
@@ -6,6 +6,7 @@ import {
   THEATER_SCRIPT_LAYER_DEFS,
   buildTheaterInterlinearPlan,
   buildTheaterParallelColumnsLayout,
+  getTheaterRainbowColorIndex,
   resolveParallelWindowLayerPresence,
   type TheaterAlignedLayerId,
   type TheaterInterlinearUnit,
@@ -76,13 +77,13 @@ export function buildScholarlySyllableCallout(
  * Leaf-only live focal verse renderer for the Douyin Immersive Mantra Theater.
  *
  * Combines:
- * 1. Word/subword-aligned interlinear bands (`flex-wrap: wrap`) so that whenever
- *    >= 2 script layers are active, every wrapped visual band strictly alternates
- *    script types (e.g. 悉昙 -> 拼读 -> IAST -> 古汉 -> 天城 -> 释义) and NO two
- *    vertically adjacent lines ever display the same script type.
- * 2. 1-to-1 per-akṣara Siddhaṃ karaoke highlighting (both verbatim `db-original`
- *    glyphs such as `𑗜` and conjunct-safe orthographic akṣaras) with a floating
- *    scholarly prosody/IPA/articulation callout anchored directly above the active token.
+ * 1. 1-to-1 per-akṣara/syllable 16-color rainbow correspondence across every aligned script
+ *    layer (悉昙 / 拼读 / IAST / 古汉 / 天城), with instant cross-column hover highlighting so
+ *    readers can immediately locate matching characters across columns by color.
+ * 2. Word/subword-aligned interlinear bands (`flex-wrap: wrap`) for mobile/narrow stages so
+ *    NO two vertically adjacent lines ever display the same script type.
+ * 3. 1-to-1 per-akṣara Siddhaṃ & Devanāgarī karaoke highlighting with a floating scholarly
+ *    prosody/IPA/articulation callout anchored directly above the active spoken token.
  */
 const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   verse,
@@ -95,6 +96,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   parallelColumns,
 }) => {
   const live = usePlaybackSyllable(isPlaying && overrideActiveSylIndex === undefined);
+  const [hoveredSylRange, setHoveredSylRange] = useState<{ first: number; last: number } | null>(
+    null
+  );
 
   const hasLiveSpotlight =
     isPlaying || (overrideActiveSylIndex !== undefined && overrideActiveSylIndex !== null);
@@ -103,6 +107,8 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     () => buildTheaterInterlinearPlan(verse, display, layers),
     [verse, display, layers]
   );
+
+  const hasAlignedSyllables = plan.enrichedSyllables.length > 0 && plan.units.length > 0;
 
   const rawActiveIdx =
     overrideActiveSylIndex !== undefined ? overrideActiveSylIndex : live.currentSyllableIndex;
@@ -159,6 +165,69 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     }
     return null;
   }, [activeSylIndex, calloutAnchorLayer, plan.units]);
+
+  // Guarantee the callout badge appears on strictly ONE spoken Devanāgarī akṣara when Devanāgarī is topmost
+  const firstSpokenDevanagariTarget = useMemo(() => {
+    if (activeSylIndex === null || calloutAnchorLayer !== 'devanagari') return null;
+    for (let uIdx = 0; uIdx < plan.units.length; uIdx++) {
+      const u = plan.units[uIdx];
+      if (u.devanagariAksharaTokens && u.devanagariAksharaTokens.length > 0) {
+        const tIdx = u.devanagariAksharaTokens.findIndex(
+          (t) => activeSylIndex >= t.sylIndex && activeSylIndex <= t.lastSylIndex
+        );
+        if (tIdx >= 0) return { unitIdx: uIdx, tokenIdx: tIdx };
+      } else if (
+        u.syllables.length > 0 &&
+        activeSylIndex >= u.firstSylIndex &&
+        activeSylIndex <= u.lastSylIndex
+      ) {
+        return { unitIdx: uIdx, tokenIdx: 0 };
+      }
+    }
+    return null;
+  }, [activeSylIndex, calloutAnchorLayer, plan.units]);
+
+  const isSylRangeHovered = (first: number, last: number): boolean =>
+    hoveredSylRange !== null &&
+    first <= hoveredSylRange.last &&
+    last >= hoveredSylRange.first;
+
+  const bindHoverRange = (first: number, last: number) => ({
+    onMouseEnter: () => setHoveredSylRange({ first, last }),
+    onMouseLeave: () =>
+      setHoveredSylRange((cur) =>
+        cur && cur.first === first && cur.last === last ? null : cur
+      ),
+  });
+
+  const buildTokenClass = (
+    layer: TheaterAlignedLayerId,
+    rbIdx: number,
+    isSpoken: boolean,
+    isPast: boolean,
+    isLinked: boolean
+  ): string => {
+    if (hasLiveSpotlight) {
+      return [
+        'theater-k-tok',
+        `is-${layer}`,
+        isSpoken ? 'is-spoken' : isPast ? 'is-past' : '',
+        'theater-rb-tok',
+        `is-rb-${rbIdx}`,
+        isLinked ? 'is-rb-linked' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    return [
+      'theater-rb-tok',
+      `is-${layer}`,
+      `is-rb-${rbIdx}`,
+      isLinked ? 'is-rb-linked' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
 
   const renderCalloutBadge = () => {
     if (!callout) return null;
@@ -246,20 +315,25 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           data-layer="siddham"
         >
           <span
-            className={`theater-il-cell-inner ${hasLiveSpotlight && (hasOrigTokens || hasAksharaTokens) ? 'theater-karaoke-flow is-siddham-flow' : ''}`}
+            className={`theater-il-cell-inner ${hasOrigTokens || hasAksharaTokens ? 'is-rainbow-flow' : ''} ${hasLiveSpotlight && (hasOrigTokens || hasAksharaTokens) ? 'theater-karaoke-flow is-siddham-flow' : ''}`}
           >
-            {hasLiveSpotlight && hasOrigTokens ? (
+            {hasOrigTokens ? (
               <span className="theater-k-siddham-word">
                 {unit.originalSiddhamTokens!.map((tok, tIdx) => {
                   if (tok.kind === 'separator') {
                     return <span key={`${unit.id}-osid-sep-${tIdx}`}>{tok.text}</span>;
                   }
+                  const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
                   const isSpoken =
+                    hasLiveSpotlight &&
                     activeSylIndex !== null &&
                     activeSylIndex >= tok.firstSylIndex &&
                     activeSylIndex <= tok.lastSylIndex;
                   const isPast =
-                    activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                    hasLiveSpotlight &&
+                    activeSylIndex !== null &&
+                    tok.lastSylIndex < activeSylIndex;
+                  const isLinked = isSylRangeHovered(tok.firstSylIndex, tok.lastSylIndex);
                   const showCallout =
                     isSpoken &&
                     firstSpokenSiddhamTarget?.unitIdx === unitIdx &&
@@ -267,11 +341,22 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   return (
                     <span
                       key={`${unit.id}-osid-tok-${tIdx}`}
-                      role="button"
-                      tabIndex={-1}
-                      className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                      onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
-                      title={`点击试听：${tok.iastToSpeak}`}
+                      role={hasLiveSpotlight ? 'button' : undefined}
+                      tabIndex={hasLiveSpotlight ? -1 : undefined}
+                      className={buildTokenClass('siddham', rbIdx, isSpoken, isPast, isLinked)}
+                      data-syl-index={tok.firstSylIndex}
+                      data-rb-color={rbIdx}
+                      {...bindHoverRange(tok.firstSylIndex, tok.lastSylIndex)}
+                      onClick={
+                        hasLiveSpotlight
+                          ? (e) => handleTokenAudition(e, tok.iastToSpeak)
+                          : undefined
+                      }
+                      title={
+                        hasLiveSpotlight
+                          ? `点击试听：${tok.iastToSpeak}`
+                          : tok.iastToSpeak || undefined
+                      }
                     >
                       {showCallout && renderCalloutBadge()}
                       {tok.text}
@@ -279,7 +364,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   );
                 })}
               </span>
-            ) : hasLiveSpotlight && hasAksharaTokens ? (
+            ) : hasAksharaTokens ? (
               <>
                 {unit.dandaBefore && (
                   <span className="theater-karaoke-danda">
@@ -288,28 +373,46 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 )}
                 <span className="theater-k-siddham-word">
                   {unit.siddhamAksharaTokens!.map((tok, tIdx) => {
+                    const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
                     const isSpoken =
+                      hasLiveSpotlight &&
                       activeSylIndex !== null &&
                       activeSylIndex >= tok.sylIndex &&
                       activeSylIndex <= tok.lastSylIndex;
                     const isPast =
-                      activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                      hasLiveSpotlight &&
+                      activeSylIndex !== null &&
+                      tok.lastSylIndex < activeSylIndex;
+                    const isLinked = isSylRangeHovered(tok.sylIndex, tok.lastSylIndex);
                     const showCallout =
                       isSpoken &&
                       firstSpokenSiddhamTarget?.unitIdx === unitIdx &&
                       firstSpokenSiddhamTarget?.tokenIdx === tIdx;
                     return (
-                      <span
-                        key={`${unit.id}-sid-${tok.sylIndex}-${tIdx}`}
-                        role="button"
-                        tabIndex={-1}
-                        className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                        onClick={(e) => handleTokenAudition(e, tok.iast)}
-                        title={`点击试听：${tok.iast}`}
-                      >
-                        {showCallout && renderCalloutBadge()}
-                        {tok.siddham}
-                      </span>
+                      <React.Fragment key={`${unit.id}-sid-${tok.sylIndex}-${tIdx}`}>
+                        {tIdx > 0 && tok.needsWordGap && (
+                          <span className="theater-k-wordgap" aria-hidden="true">
+                            {' '}
+                          </span>
+                        )}
+                        <span
+                          role={hasLiveSpotlight ? 'button' : undefined}
+                          tabIndex={hasLiveSpotlight ? -1 : undefined}
+                          className={buildTokenClass('siddham', rbIdx, isSpoken, isPast, isLinked)}
+                          data-syl-index={tok.sylIndex}
+                          data-rb-color={rbIdx}
+                          {...bindHoverRange(tok.sylIndex, tok.lastSylIndex)}
+                          onClick={
+                            hasLiveSpotlight
+                              ? (e) => handleTokenAudition(e, tok.iast)
+                              : undefined
+                          }
+                          title={hasLiveSpotlight ? `点击试听：${tok.iast}` : tok.iast || undefined}
+                        >
+                          {showCallout && renderCalloutBadge()}
+                          {tok.siddham}
+                        </span>
+                      </React.Fragment>
                     );
                   })}
                 </span>
@@ -326,13 +429,30 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                     {unit.dandaBefore === '||' ? '𑗃' : '𑗂'}
                   </span>
                 )}
-                {hasLiveSpotlight && unitHasSyls ? (
+                {unitHasSyls ? (
                   <span
-                    role="button"
-                    tabIndex={-1}
-                    className={`theater-k-tok is-siddham ${isUnitSpoken ? 'is-spoken' : isUnitPast ? 'is-past' : ''}`}
-                    onClick={(e) => handleTokenAudition(e, unit.iastJoined)}
-                    title={`点击试听：${unit.iastJoined}`}
+                    role={hasLiveSpotlight ? 'button' : undefined}
+                    tabIndex={hasLiveSpotlight ? -1 : undefined}
+                    className={buildTokenClass(
+                      'siddham',
+                      getTheaterRainbowColorIndex(unit.firstSylIndex),
+                      isUnitSpoken,
+                      isUnitPast,
+                      isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex)
+                    )}
+                    data-syl-index={unit.firstSylIndex}
+                    data-rb-color={getTheaterRainbowColorIndex(unit.firstSylIndex)}
+                    {...bindHoverRange(unit.firstSylIndex, unit.lastSylIndex)}
+                    onClick={
+                      hasLiveSpotlight
+                        ? (e) => handleTokenAudition(e, unit.iastJoined)
+                        : undefined
+                    }
+                    title={
+                      hasLiveSpotlight
+                        ? `点击试听：${unit.iastJoined}`
+                        : unit.iastJoined || undefined
+                    }
                   >
                     {isUnitSpoken &&
                       firstSpokenSiddhamTarget?.unitIdx === unitIdx &&
@@ -368,9 +488,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                   const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                   const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
+                  const rbIdx = getTheaterRainbowColorIndex(syl.index);
                   const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
                   const isPast =
                     hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
+                  const isLinked = isSylRangeHovered(syl.index, syl.index);
 
                   return (
                     <React.Fragment key={`${unit.id}-ph-${syl.index}`}>
@@ -380,20 +502,21 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         </span>
                       )}
                       {needsInlineHyphen && <span className="theater-k-hyphen">-</span>}
-                      {hasLiveSpotlight ? (
-                        <span
-                          role="button"
-                          tabIndex={-1}
-                          className={`theater-k-tok is-phonetic ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                          onClick={(e) => handleTokenAudition(e, syl.iast)}
-                          title={`${syl.iast} · ${syl.weight === 'guru' ? '重2拍' : '轻1拍'}`}
-                        >
-                          {isSpoken && calloutAnchorLayer === 'phonetic' && renderCalloutBadge()}
-                          <PhoneticText text={syl.modernZh} />
-                        </span>
-                      ) : (
+                      <span
+                        role={hasLiveSpotlight ? 'button' : undefined}
+                        tabIndex={hasLiveSpotlight ? -1 : undefined}
+                        className={buildTokenClass('phonetic', rbIdx, isSpoken, isPast, isLinked)}
+                        data-syl-index={syl.index}
+                        data-rb-color={rbIdx}
+                        {...bindHoverRange(syl.index, syl.index)}
+                        onClick={
+                          hasLiveSpotlight ? (e) => handleTokenAudition(e, syl.iast) : undefined
+                        }
+                        title={`${syl.iast} · ${syl.weight === 'guru' ? '重2拍' : '轻1拍'}`}
+                      >
+                        {isSpoken && calloutAnchorLayer === 'phonetic' && renderCalloutBadge()}
                         <PhoneticText text={syl.modernZh} />
-                      )}
+                      </span>
                     </React.Fragment>
                   );
                 })}
@@ -404,25 +527,29 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 if (tok.kind === 'separator') {
                   return <span key={`${unit.id}-ph-sep-${tIdx}`}>{tok.text}</span>;
                 }
-                if (!hasLiveSpotlight) {
-                  return (
-                    <React.Fragment key={`${unit.id}-ph-tok-${tIdx}`}>
-                      <PhoneticText text={tok.text} />
-                    </React.Fragment>
-                  );
-                }
+                const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
                 const isSpoken =
+                  hasLiveSpotlight &&
                   activeSylIndex !== null &&
                   activeSylIndex >= tok.firstSylIndex &&
                   activeSylIndex <= tok.lastSylIndex;
-                const isPast = activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                const isPast =
+                  hasLiveSpotlight && activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                const isLinked = isSylRangeHovered(tok.firstSylIndex, tok.lastSylIndex);
                 return (
                   <span
                     key={`${unit.id}-ph-tok-${tIdx}`}
-                    role="button"
-                    tabIndex={-1}
-                    className={`theater-k-tok is-phonetic ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                    onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
+                    role={hasLiveSpotlight ? 'button' : undefined}
+                    tabIndex={hasLiveSpotlight ? -1 : undefined}
+                    className={buildTokenClass('phonetic', rbIdx, isSpoken, isPast, isLinked)}
+                    data-syl-index={tok.firstSylIndex}
+                    data-rb-color={rbIdx}
+                    {...bindHoverRange(tok.firstSylIndex, tok.lastSylIndex)}
+                    onClick={
+                      hasLiveSpotlight
+                        ? (e) => handleTokenAudition(e, tok.iastToSpeak)
+                        : undefined
+                    }
                   >
                     {isSpoken && calloutAnchorLayer === 'phonetic' && renderCalloutBadge()}
                     <PhoneticText text={tok.text} />
@@ -453,9 +580,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                   const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                   const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
+                  const rbIdx = getTheaterRainbowColorIndex(syl.index);
                   const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
                   const isPast =
                     hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
+                  const isLinked = isSylRangeHovered(syl.index, syl.index);
 
                   return (
                     <React.Fragment key={`${unit.id}-iast-${syl.index}`}>
@@ -465,20 +594,21 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         </span>
                       )}
                       {needsInlineHyphen && <span className="theater-k-hyphen">-</span>}
-                      {hasLiveSpotlight ? (
-                        <span
-                          role="button"
-                          tabIndex={-1}
-                          className={`theater-k-tok is-iast ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                          onClick={(e) => handleTokenAudition(e, syl.iast)}
-                          title={`${syl.iast} · ${syl.weight === 'guru' ? 'Guru 2拍' : 'Laghu 1拍'}`}
-                        >
-                          {isSpoken && calloutAnchorLayer === 'iast' && renderCalloutBadge()}
-                          {syl.iast}
-                        </span>
-                      ) : (
-                        syl.iast
-                      )}
+                      <span
+                        role={hasLiveSpotlight ? 'button' : undefined}
+                        tabIndex={hasLiveSpotlight ? -1 : undefined}
+                        className={buildTokenClass('iast', rbIdx, isSpoken, isPast, isLinked)}
+                        data-syl-index={syl.index}
+                        data-rb-color={rbIdx}
+                        {...bindHoverRange(syl.index, syl.index)}
+                        onClick={
+                          hasLiveSpotlight ? (e) => handleTokenAudition(e, syl.iast) : undefined
+                        }
+                        title={`${syl.iast} · ${syl.weight === 'guru' ? 'Guru 2拍' : 'Laghu 1拍'}`}
+                      >
+                        {isSpoken && calloutAnchorLayer === 'iast' && renderCalloutBadge()}
+                        {syl.iast}
+                      </span>
                     </React.Fragment>
                   );
                 })}
@@ -505,21 +635,29 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 if (tok.kind === 'separator') {
                   return <span key={`${unit.id}-cl-sep-${tIdx}`}>{tok.text}</span>;
                 }
-                if (!hasLiveSpotlight) {
-                  return <React.Fragment key={`${unit.id}-cl-tok-${tIdx}`}>{tok.text}</React.Fragment>;
-                }
+                const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
                 const isSpoken =
+                  hasLiveSpotlight &&
                   activeSylIndex !== null &&
                   activeSylIndex >= tok.firstSylIndex &&
                   activeSylIndex <= tok.lastSylIndex;
-                const isPast = activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                const isPast =
+                  hasLiveSpotlight && activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                const isLinked = isSylRangeHovered(tok.firstSylIndex, tok.lastSylIndex);
                 return (
                   <span
                     key={`${unit.id}-cl-tok-${tIdx}`}
-                    role="button"
-                    tabIndex={-1}
-                    className={`theater-k-tok is-classical ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                    onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
+                    role={hasLiveSpotlight ? 'button' : undefined}
+                    tabIndex={hasLiveSpotlight ? -1 : undefined}
+                    className={buildTokenClass('classical', rbIdx, isSpoken, isPast, isLinked)}
+                    data-syl-index={tok.firstSylIndex}
+                    data-rb-color={rbIdx}
+                    {...bindHoverRange(tok.firstSylIndex, tok.lastSylIndex)}
+                    onClick={
+                      hasLiveSpotlight
+                        ? (e) => handleTokenAudition(e, tok.iastToSpeak)
+                        : undefined
+                    }
                   >
                     {isSpoken && calloutAnchorLayer === 'classical' && renderCalloutBadge()}
                     {tok.text}
@@ -535,6 +673,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     }
 
     if (layerId === 'devanagari') {
+      const hasDevaAksharas = Boolean(
+        unit.devanagariAksharaTokens && unit.devanagariAksharaTokens.length > 0
+      );
       return (
         <div
           key="devanagari"
@@ -542,12 +683,67 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           data-layer="devanagari"
         >
           <span className="theater-il-cell-inner">
-            {hasLiveSpotlight && unitHasSyls ? (
+            {hasDevaAksharas ? (
+              <span className="theater-k-siddham-word">
+                {unit.devanagariAksharaTokens!.map((tok, tIdx) => {
+                  const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
+                  const isSpoken =
+                    hasLiveSpotlight &&
+                    activeSylIndex !== null &&
+                    activeSylIndex >= tok.sylIndex &&
+                    activeSylIndex <= tok.lastSylIndex;
+                  const isPast =
+                    hasLiveSpotlight &&
+                    activeSylIndex !== null &&
+                    tok.lastSylIndex < activeSylIndex;
+                  const isLinked = isSylRangeHovered(tok.sylIndex, tok.lastSylIndex);
+                  const showCallout =
+                    isSpoken &&
+                    firstSpokenDevanagariTarget?.unitIdx === unitIdx &&
+                    firstSpokenDevanagariTarget?.tokenIdx === tIdx;
+                  return (
+                    <React.Fragment key={`${unit.id}-dev-${tok.sylIndex}-${tIdx}`}>
+                      {tIdx > 0 && tok.needsWordGap && (
+                        <span className="theater-k-wordgap" aria-hidden="true">
+                          {' '}
+                        </span>
+                      )}
+                      <span
+                        role={hasLiveSpotlight ? 'button' : undefined}
+                        tabIndex={hasLiveSpotlight ? -1 : undefined}
+                        className={buildTokenClass('devanagari', rbIdx, isSpoken, isPast, isLinked)}
+                        data-syl-index={tok.sylIndex}
+                        data-rb-color={rbIdx}
+                        {...bindHoverRange(tok.sylIndex, tok.lastSylIndex)}
+                        onClick={
+                          hasLiveSpotlight ? (e) => handleTokenAudition(e, tok.iast) : undefined
+                        }
+                        title={hasLiveSpotlight ? `点击试听：${tok.iast}` : tok.iast || undefined}
+                      >
+                        {showCallout && renderCalloutBadge()}
+                        {tok.devanagari}
+                      </span>
+                    </React.Fragment>
+                  );
+                })}
+              </span>
+            ) : unitHasSyls ? (
               <span
-                role="button"
-                tabIndex={-1}
-                className={`theater-k-tok is-devanagari ${isUnitSpoken ? 'is-spoken' : isUnitPast ? 'is-past' : ''}`}
-                onClick={(e) => handleTokenAudition(e, unit.iastJoined)}
+                role={hasLiveSpotlight ? 'button' : undefined}
+                tabIndex={hasLiveSpotlight ? -1 : undefined}
+                className={buildTokenClass(
+                  'devanagari',
+                  getTheaterRainbowColorIndex(unit.firstSylIndex),
+                  isUnitSpoken,
+                  isUnitPast,
+                  isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex)
+                )}
+                data-syl-index={unit.firstSylIndex}
+                data-rb-color={getTheaterRainbowColorIndex(unit.firstSylIndex)}
+                {...bindHoverRange(unit.firstSylIndex, unit.lastSylIndex)}
+                onClick={
+                  hasLiveSpotlight ? (e) => handleTokenAudition(e, unit.iastJoined) : undefined
+                }
               >
                 {isUnitSpoken && calloutAnchorLayer === 'devanagari' && renderCalloutBadge()}
                 {unit.devanagari || '\u00A0'}
@@ -597,17 +793,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   );
 
   const renderParallelLayerContent = (layerId: TheaterScriptLayerId) => {
-    const canKaraoke = hasLiveSpotlight && plan.enrichedSyllables.length > 0 && plan.units.length > 0;
-
     if (layerId === 'siddham') {
       if (!display.siddham.trim()) {
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
       }
-      if (!canKaraoke) {
+      if (!hasAlignedSyllables) {
         return <span className="theater-parallel-static-text">{display.siddham}</span>;
       }
       return (
-        <span className="theater-parallel-flow theater-karaoke-flow is-siddham-flow">
+        <span
+          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-siddham-flow`}
+        >
           {parallelUnitGroups.map((group, gIdx) => (
             <span key={`${verse.id}-psid-g-${gIdx}`} className="theater-k-siddham-word">
               {group.map(({ unit, unitIdx }) => {
@@ -620,11 +816,13 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 );
                 const unitHasSyls = unit.syllables.length > 0;
                 const isUnitSpoken =
+                  hasLiveSpotlight &&
                   unitHasSyls &&
                   activeSylIndex !== null &&
                   activeSylIndex >= unit.firstSylIndex &&
                   activeSylIndex <= unit.lastSylIndex;
                 const isUnitPast =
+                  hasLiveSpotlight &&
                   unitHasSyls &&
                   activeSylIndex !== null &&
                   unit.lastSylIndex < activeSylIndex;
@@ -636,12 +834,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         if (tok.kind === 'separator') {
                           return <span key={`${unit.id}-posid-sep-${tIdx}`}>{tok.text}</span>;
                         }
+                        const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
                         const isSpoken =
+                          hasLiveSpotlight &&
                           activeSylIndex !== null &&
                           activeSylIndex >= tok.firstSylIndex &&
                           activeSylIndex <= tok.lastSylIndex;
                         const isPast =
-                          activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                          hasLiveSpotlight &&
+                          activeSylIndex !== null &&
+                          tok.lastSylIndex < activeSylIndex;
+                        const isLinked = isSylRangeHovered(tok.firstSylIndex, tok.lastSylIndex);
                         const showCallout =
                           isSpoken &&
                           firstSpokenSiddhamTarget?.unitIdx === unitIdx &&
@@ -649,11 +852,22 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         return (
                           <span
                             key={`${unit.id}-posid-tok-${tIdx}`}
-                            role="button"
-                            tabIndex={-1}
-                            className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                            onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
-                            title={`点击试听：${tok.iastToSpeak}`}
+                            role={hasLiveSpotlight ? 'button' : undefined}
+                            tabIndex={hasLiveSpotlight ? -1 : undefined}
+                            className={buildTokenClass('siddham', rbIdx, isSpoken, isPast, isLinked)}
+                            data-syl-index={tok.firstSylIndex}
+                            data-rb-color={rbIdx}
+                            {...bindHoverRange(tok.firstSylIndex, tok.lastSylIndex)}
+                            onClick={
+                              hasLiveSpotlight
+                                ? (e) => handleTokenAudition(e, tok.iastToSpeak)
+                                : undefined
+                            }
+                            title={
+                              hasLiveSpotlight
+                                ? `点击试听：${tok.iastToSpeak}`
+                                : tok.iastToSpeak || undefined
+                            }
                           >
                             {showCallout && renderCalloutBadge()}
                             {tok.text}
@@ -673,28 +887,54 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         </span>
                       )}
                       {unit.siddhamAksharaTokens!.map((tok, tIdx) => {
+                        const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
                         const isSpoken =
+                          hasLiveSpotlight &&
                           activeSylIndex !== null &&
                           activeSylIndex >= tok.sylIndex &&
                           activeSylIndex <= tok.lastSylIndex;
                         const isPast =
-                          activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                          hasLiveSpotlight &&
+                          activeSylIndex !== null &&
+                          tok.lastSylIndex < activeSylIndex;
+                        const isLinked = isSylRangeHovered(tok.sylIndex, tok.lastSylIndex);
                         const showCallout =
                           isSpoken &&
                           firstSpokenSiddhamTarget?.unitIdx === unitIdx &&
                           firstSpokenSiddhamTarget?.tokenIdx === tIdx;
                         return (
-                          <span
-                            key={`${unit.id}-psid-${tok.sylIndex}-${tIdx}`}
-                            role="button"
-                            tabIndex={-1}
-                            className={`theater-k-tok is-siddham ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                            onClick={(e) => handleTokenAudition(e, tok.iast)}
-                            title={`点击试听：${tok.iast}`}
-                          >
-                            {showCallout && renderCalloutBadge()}
-                            {tok.siddham}
-                          </span>
+                          <React.Fragment key={`${unit.id}-psid-${tok.sylIndex}-${tIdx}`}>
+                            {tIdx > 0 && tok.needsWordGap && (
+                              <span className="theater-k-wordgap" aria-hidden="true">
+                                {' '}
+                              </span>
+                            )}
+                            <span
+                              role={hasLiveSpotlight ? 'button' : undefined}
+                              tabIndex={hasLiveSpotlight ? -1 : undefined}
+                              className={buildTokenClass(
+                                'siddham',
+                                rbIdx,
+                                isSpoken,
+                                isPast,
+                                isLinked
+                              )}
+                              data-syl-index={tok.sylIndex}
+                              data-rb-color={rbIdx}
+                              {...bindHoverRange(tok.sylIndex, tok.lastSylIndex)}
+                              onClick={
+                                hasLiveSpotlight
+                                  ? (e) => handleTokenAudition(e, tok.iast)
+                                  : undefined
+                              }
+                              title={
+                                hasLiveSpotlight ? `点击试听：${tok.iast}` : tok.iast || undefined
+                              }
+                            >
+                              {showCallout && renderCalloutBadge()}
+                              {tok.siddham}
+                            </span>
+                          </React.Fragment>
                         );
                       })}
                       {showTrailingDanda && (
@@ -706,6 +946,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   );
                 }
 
+                const unitRbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
                 return (
                   <React.Fragment key={`${unit.id}-psid-fb`}>
                     {unit.dandaBefore && (
@@ -714,11 +955,28 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                       </span>
                     )}
                     <span
-                      role="button"
-                      tabIndex={-1}
-                      className={`theater-k-tok is-siddham ${isUnitSpoken ? 'is-spoken' : isUnitPast ? 'is-past' : ''}`}
-                      onClick={(e) => handleTokenAudition(e, unit.iastJoined)}
-                      title={`点击试听：${unit.iastJoined}`}
+                      role={hasLiveSpotlight ? 'button' : undefined}
+                      tabIndex={hasLiveSpotlight ? -1 : undefined}
+                      className={buildTokenClass(
+                        'siddham',
+                        unitRbIdx,
+                        isUnitSpoken,
+                        isUnitPast,
+                        isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex)
+                      )}
+                      data-syl-index={unit.firstSylIndex}
+                      data-rb-color={unitRbIdx}
+                      {...bindHoverRange(unit.firstSylIndex, unit.lastSylIndex)}
+                      onClick={
+                        hasLiveSpotlight
+                          ? (e) => handleTokenAudition(e, unit.iastJoined)
+                          : undefined
+                      }
+                      title={
+                        hasLiveSpotlight
+                          ? `点击试听：${unit.iastJoined}`
+                          : unit.iastJoined || undefined
+                      }
                     >
                       {isUnitSpoken &&
                         firstSpokenSiddhamTarget?.unitIdx === unitIdx &&
@@ -743,7 +1001,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       if (!display.modernPhoneticZh.trim()) {
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
       }
-      if (!canKaraoke) {
+      if (!hasAlignedSyllables) {
         return (
           <span className="theater-parallel-static-text">
             <PhoneticText text={display.modernPhoneticZh} />
@@ -751,7 +1009,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         );
       }
       return (
-        <span className="theater-parallel-flow theater-karaoke-flow is-phonetic-flow">
+        <span
+          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-phonetic-flow`}
+        >
           {parallelUnitGroups.map((group, gIdx) => (
             <span key={`${verse.id}-pph-g-${gIdx}`} className="theater-p-word-group">
               {group.map(({ unit }) => {
@@ -762,8 +1022,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                         const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                         const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
-                        const isSpoken = activeSylIndex === syl.index;
-                        const isPast = activeSylIndex !== null && syl.index < activeSylIndex;
+                        const rbIdx = getTheaterRainbowColorIndex(syl.index);
+                        const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
+                        const isPast =
+                          hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
+                        const isLinked = isSylRangeHovered(syl.index, syl.index);
                         return (
                           <React.Fragment key={`${unit.id}-pph-${syl.index}`}>
                             {needsWordGap && (
@@ -773,10 +1036,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                             )}
                             {needsInlineHyphen && <span className="theater-k-hyphen">-</span>}
                             <span
-                              role="button"
-                              tabIndex={-1}
-                              className={`theater-k-tok is-phonetic ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                              onClick={(e) => handleTokenAudition(e, syl.iast)}
+                              role={hasLiveSpotlight ? 'button' : undefined}
+                              tabIndex={hasLiveSpotlight ? -1 : undefined}
+                              className={buildTokenClass(
+                                'phonetic',
+                                rbIdx,
+                                isSpoken,
+                                isPast,
+                                isLinked
+                              )}
+                              data-syl-index={syl.index}
+                              data-rb-color={rbIdx}
+                              {...bindHoverRange(syl.index, syl.index)}
+                              onClick={
+                                hasLiveSpotlight
+                                  ? (e) => handleTokenAudition(e, syl.iast)
+                                  : undefined
+                              }
                               title={`${syl.iast} · ${syl.weight === 'guru' ? '重2拍' : '轻1拍'}`}
                             >
                               {isSpoken && calloutAnchorLayer === 'phonetic' && renderCalloutBadge()}
@@ -796,18 +1072,37 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         if (tok.kind === 'separator') {
                           return <span key={`${unit.id}-pph-sep-${tIdx}`}>{tok.text}</span>;
                         }
+                        const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
                         const isSpoken =
+                          hasLiveSpotlight &&
                           activeSylIndex !== null &&
                           activeSylIndex >= tok.firstSylIndex &&
                           activeSylIndex <= tok.lastSylIndex;
-                        const isPast = activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                        const isPast =
+                          hasLiveSpotlight &&
+                          activeSylIndex !== null &&
+                          tok.lastSylIndex < activeSylIndex;
+                        const isLinked = isSylRangeHovered(tok.firstSylIndex, tok.lastSylIndex);
                         return (
                           <span
                             key={`${unit.id}-pph-tok-${tIdx}`}
-                            role="button"
-                            tabIndex={-1}
-                            className={`theater-k-tok is-phonetic ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                            onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
+                            role={hasLiveSpotlight ? 'button' : undefined}
+                            tabIndex={hasLiveSpotlight ? -1 : undefined}
+                            className={buildTokenClass(
+                              'phonetic',
+                              rbIdx,
+                              isSpoken,
+                              isPast,
+                              isLinked
+                            )}
+                            data-syl-index={tok.firstSylIndex}
+                            data-rb-color={rbIdx}
+                            {...bindHoverRange(tok.firstSylIndex, tok.lastSylIndex)}
+                            onClick={
+                              hasLiveSpotlight
+                                ? (e) => handleTokenAudition(e, tok.iastToSpeak)
+                                : undefined
+                            }
                           >
                             {isSpoken && calloutAnchorLayer === 'phonetic' && renderCalloutBadge()}
                             <PhoneticText text={tok.text} />
@@ -831,11 +1126,13 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       if (!display.iast.trim()) {
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
       }
-      if (!canKaraoke) {
+      if (!hasAlignedSyllables) {
         return <span className="theater-parallel-static-text">{display.iast}</span>;
       }
       return (
-        <span className="theater-parallel-flow theater-karaoke-flow is-iast-flow">
+        <span
+          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-iast-flow`}
+        >
           {parallelUnitGroups.map((group, gIdx) => (
             <span key={`${verse.id}-piast-g-${gIdx}`} className="theater-p-word-group">
               {group.map(({ unit }) => (
@@ -844,8 +1141,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                     const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                     const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                     const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
-                    const isSpoken = activeSylIndex === syl.index;
-                    const isPast = activeSylIndex !== null && syl.index < activeSylIndex;
+                    const rbIdx = getTheaterRainbowColorIndex(syl.index);
+                    const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
+                    const isPast =
+                      hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
+                    const isLinked = isSylRangeHovered(syl.index, syl.index);
                     return (
                       <React.Fragment key={`${unit.id}-piast-${syl.index}`}>
                         {needsWordGap && (
@@ -855,10 +1155,15 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         )}
                         {needsInlineHyphen && <span className="theater-k-hyphen">-</span>}
                         <span
-                          role="button"
-                          tabIndex={-1}
-                          className={`theater-k-tok is-iast ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                          onClick={(e) => handleTokenAudition(e, syl.iast)}
+                          role={hasLiveSpotlight ? 'button' : undefined}
+                          tabIndex={hasLiveSpotlight ? -1 : undefined}
+                          className={buildTokenClass('iast', rbIdx, isSpoken, isPast, isLinked)}
+                          data-syl-index={syl.index}
+                          data-rb-color={rbIdx}
+                          {...bindHoverRange(syl.index, syl.index)}
+                          onClick={
+                            hasLiveSpotlight ? (e) => handleTokenAudition(e, syl.iast) : undefined
+                          }
                           title={`${syl.iast} · ${syl.weight === 'guru' ? 'Guru 2拍' : 'Laghu 1拍'}`}
                         >
                           {isSpoken && calloutAnchorLayer === 'iast' && renderCalloutBadge()}
@@ -881,31 +1186,44 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
       }
       const hasAlignedClassical =
-        canKaraoke &&
+        hasAlignedSyllables &&
         plan.units.some((u) => u.classicalTokens && u.classicalTokens.length > 0);
       if (!hasAlignedClassical) {
         return <span className="theater-parallel-static-text">{display.classicalZh}</span>;
       }
       return (
-        <span className="theater-parallel-flow theater-karaoke-flow is-han">
+        <span
+          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-han`}
+        >
           {plan.units.map((unit) => (
             <React.Fragment key={`${unit.id}-pcl`}>
               {(unit.classicalTokens || []).map((tok, tIdx) => {
                 if (tok.kind === 'separator') {
                   return <span key={`${unit.id}-pcl-sep-${tIdx}`}>{tok.text}</span>;
                 }
+                const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
                 const isSpoken =
+                  hasLiveSpotlight &&
                   activeSylIndex !== null &&
                   activeSylIndex >= tok.firstSylIndex &&
                   activeSylIndex <= tok.lastSylIndex;
-                const isPast = activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                const isPast =
+                  hasLiveSpotlight && activeSylIndex !== null && tok.lastSylIndex < activeSylIndex;
+                const isLinked = isSylRangeHovered(tok.firstSylIndex, tok.lastSylIndex);
                 return (
                   <span
                     key={`${unit.id}-pcl-tok-${tIdx}`}
-                    role="button"
-                    tabIndex={-1}
-                    className={`theater-k-tok is-classical ${isSpoken ? 'is-spoken' : isPast ? 'is-past' : ''}`}
-                    onClick={(e) => handleTokenAudition(e, tok.iastToSpeak)}
+                    role={hasLiveSpotlight ? 'button' : undefined}
+                    tabIndex={hasLiveSpotlight ? -1 : undefined}
+                    className={buildTokenClass('classical', rbIdx, isSpoken, isPast, isLinked)}
+                    data-syl-index={tok.firstSylIndex}
+                    data-rb-color={rbIdx}
+                    {...bindHoverRange(tok.firstSylIndex, tok.lastSylIndex)}
+                    onClick={
+                      hasLiveSpotlight
+                        ? (e) => handleTokenAudition(e, tok.iastToSpeak)
+                        : undefined
+                    }
                   >
                     {isSpoken && calloutAnchorLayer === 'classical' && renderCalloutBadge()}
                     {tok.text}
@@ -922,31 +1240,119 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       if (!display.devanagari.trim()) {
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
       }
-      if (!canKaraoke) {
+      if (!hasAlignedSyllables) {
         return <span className="theater-parallel-static-text">{display.devanagari}</span>;
       }
       return (
-        <span className="theater-parallel-flow theater-karaoke-flow is-devanagari-flow">
+        <span
+          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-devanagari-flow`}
+        >
           {parallelUnitGroups.map((group, gIdx) => (
             <span key={`${verse.id}-pdev-g-${gIdx}`} className="theater-p-word-group">
-              {group.map(({ unit }) => {
+              {group.map(({ unit, unitIdx }) => {
+                const showTrailingDanda = unit.dandaAfter && unitIdx < plan.units.length - 1;
+                const hasDevaAksharas = Boolean(
+                  unit.devanagariAksharaTokens && unit.devanagariAksharaTokens.length > 0
+                );
+                if (hasDevaAksharas) {
+                  return (
+                    <React.Fragment key={`${unit.id}-pdev-ak`}>
+                      {unit.dandaBefore && (
+                        <span className="theater-karaoke-danda">
+                          {unit.dandaBefore === '||' ? '॥' : '।'}
+                        </span>
+                      )}
+                      {unit.devanagariAksharaTokens!.map((tok, tIdx) => {
+                        const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
+                        const isSpoken =
+                          hasLiveSpotlight &&
+                          activeSylIndex !== null &&
+                          activeSylIndex >= tok.sylIndex &&
+                          activeSylIndex <= tok.lastSylIndex;
+                        const isPast =
+                          hasLiveSpotlight &&
+                          activeSylIndex !== null &&
+                          tok.lastSylIndex < activeSylIndex;
+                        const isLinked = isSylRangeHovered(tok.sylIndex, tok.lastSylIndex);
+                        const showCallout =
+                          isSpoken &&
+                          firstSpokenDevanagariTarget?.unitIdx === unitIdx &&
+                          firstSpokenDevanagariTarget?.tokenIdx === tIdx;
+                        return (
+                          <React.Fragment key={`${unit.id}-pdev-${tok.sylIndex}-${tIdx}`}>
+                            {tIdx > 0 && tok.needsWordGap && (
+                              <span className="theater-k-wordgap" aria-hidden="true">
+                                {' '}
+                              </span>
+                            )}
+                            <span
+                              role={hasLiveSpotlight ? 'button' : undefined}
+                              tabIndex={hasLiveSpotlight ? -1 : undefined}
+                              className={buildTokenClass(
+                                'devanagari',
+                                rbIdx,
+                                isSpoken,
+                                isPast,
+                                isLinked
+                              )}
+                              data-syl-index={tok.sylIndex}
+                              data-rb-color={rbIdx}
+                              {...bindHoverRange(tok.sylIndex, tok.lastSylIndex)}
+                              onClick={
+                                hasLiveSpotlight
+                                  ? (e) => handleTokenAudition(e, tok.iast)
+                                  : undefined
+                              }
+                              title={
+                                hasLiveSpotlight ? `点击试听：${tok.iast}` : tok.iast || undefined
+                              }
+                            >
+                              {showCallout && renderCalloutBadge()}
+                              {tok.devanagari}
+                            </span>
+                          </React.Fragment>
+                        );
+                      })}
+                      {showTrailingDanda && (
+                        <span className="theater-karaoke-danda">
+                          {unit.dandaAfter === '||' ? '॥' : '।'}
+                        </span>
+                      )}
+                    </React.Fragment>
+                  );
+                }
+
                 const unitHasSyls = unit.syllables.length > 0;
+                const unitRbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
                 const isUnitSpoken =
+                  hasLiveSpotlight &&
                   unitHasSyls &&
                   activeSylIndex !== null &&
                   activeSylIndex >= unit.firstSylIndex &&
                   activeSylIndex <= unit.lastSylIndex;
                 const isUnitPast =
+                  hasLiveSpotlight &&
                   unitHasSyls &&
                   activeSylIndex !== null &&
                   unit.lastSylIndex < activeSylIndex;
                 return (
                   <span
                     key={`${unit.id}-pdev`}
-                    role="button"
-                    tabIndex={-1}
-                    className={`theater-k-tok is-devanagari ${isUnitSpoken ? 'is-spoken' : isUnitPast ? 'is-past' : ''}`}
-                    onClick={(e) => handleTokenAudition(e, unit.iastJoined)}
+                    role={hasLiveSpotlight ? 'button' : undefined}
+                    tabIndex={hasLiveSpotlight ? -1 : undefined}
+                    className={buildTokenClass(
+                      'devanagari',
+                      unitRbIdx,
+                      isUnitSpoken,
+                      isUnitPast,
+                      isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex)
+                    )}
+                    data-syl-index={unit.firstSylIndex}
+                    data-rb-color={unitRbIdx}
+                    {...bindHoverRange(unit.firstSylIndex, unit.lastSylIndex)}
+                    onClick={
+                      hasLiveSpotlight ? (e) => handleTokenAudition(e, unit.iastJoined) : undefined
+                    }
                   >
                     {isUnitSpoken && calloutAnchorLayer === 'devanagari' && renderCalloutBadge()}
                     {unit.devanagari}
@@ -974,12 +1380,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     const isLongVerse = parallelSylCount >= 24;
     return (
       <div
-        className={`theater-verse-focal is-parallel-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
+        className={`theater-verse-focal is-parallel-focal ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
         data-verse-id={verse.id}
         data-layout-mode="parallel"
         data-density={plan.density}
         data-active-layers={plan.activeAllLayers.join(',')}
         data-expanded-cols={expandedCols.length}
+        data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+        onMouseLeave={() => setHoveredSylRange(null)}
       >
         <div className="theater-focal-parallel-body">
           {parallelActiveSwitchCount === 0 ? (
@@ -1034,12 +1442,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   return (
     <div
-      className={`theater-verse-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''} is-interlinear-focal is-density-${plan.density}`}
+      className={`theater-verse-focal ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} is-interlinear-focal is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
       data-interlinear-stack={stackLayers.join(',')}
+      data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+      onMouseLeave={() => setHoveredSylRange(null)}
     >
       <div className="theater-focal-interlinear-body">
         {stackLayers.length > 0 && plan.units.length > 0 && (

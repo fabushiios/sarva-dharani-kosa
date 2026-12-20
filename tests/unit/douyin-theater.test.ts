@@ -22,8 +22,11 @@ import {
   buildScholarlySyllableCallout,
 } from '../../src/components/theater/TheaterLiveFocalVerse';
 import {
+  THEATER_RAINBOW_PALETTE_SIZE,
   buildTheaterInterlinearPlan,
+  buildTheaterLayerFullCopyText,
   buildTheaterParallelColumnsLayout,
+  getTheaterRainbowColorIndex,
   resolveGhostVerseLines,
   resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
@@ -282,7 +285,7 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(siddhamBlock.match(/theater-k-tok is-siddham is-spoken/g)).toHaveLength(1);
     expect(siddhamBlock).toContain('theater-syl-callout');
     expect(siddhamBlock).toMatch(
-      /class="theater-k-tok is-siddham is-spoken"[^>]*><span class="theater-syl-callout"[\s\S]*?<\/span><\/span>𑖦𑖲<\/span>/
+      /class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*><span class="theater-syl-callout"[\s\S]*?<\/span><\/span>𑖦𑖲<\/span>/
     );
     expect(siddhamBlock).not.toContain('𑖭𑖦𑖲𑖟𑖧');
     // Conjunct ligatures (`𑖨𑖿𑖐𑖯` for `mār-gā`, `𑖝𑖿𑖝𑖿𑖪𑖺` for `sat-tvo`, `𑖢𑖿𑖝𑖰𑖨𑖿` for `prāp-tir`) stay intact inside their individual tokens
@@ -318,7 +321,7 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     // Preserves authentic alternate-U glyph `𑖤𑗜` while highlighting ONLY `𑖠𑖰` (`dhi`), not the 5-akshara word `𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾`
     expect(dbOrigHtml).toContain('>𑖤𑗜<');
-    expect(dbOrigHtml).toMatch(/class="theater-k-tok is-siddham is-spoken"[^>]*>[\s\S]*?𑖠𑖰<\/span>/);
+    expect(dbOrigHtml).toMatch(/class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*>[\s\S]*?𑖠𑖰<\/span>/);
     expect(dbOrigHtml).not.toContain('𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾');
   });
 
@@ -1657,6 +1660,174 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(pickSuggestionMatch![0]).not.toContain('onSwitchToScriptorium');
     expect(theaterSrc).not.toContain('在藏经阁中查看');
     expect(theaterSrc).toContain('TheaterCanonReaderModal');
+  });
+
+  it('assigns synchronized 16-color rainbow correspondence 1-to-1 across Siddhaṃ, 拼读, IAST, 古汉, and 天城 and renders per-switch copy-all buttons', () => {
+    // 1. 16 distinct rainbow colors for 16 consecutive syllables (zero repeats on a visual line)
+    expect(THEATER_RAINBOW_PALETTE_SIZE).toBe(16);
+    const first16 = Array.from({ length: 16 }, (_, i) => getTheaterRainbowColorIndex(i + 1));
+    expect(new Set(first16).size).toBe(16);
+    expect(getTheaterRainbowColorIndex(17)).toBe(getTheaterRainbowColorIndex(1));
+
+    // 2. Verify Aparimitāyuḥ v2 (ekasmin samaye bhagavān śrāvastyāṃ...) in IDLE parallel mode
+    const aparimita = FIRST_SCREEN_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-aparimitayuh-sutra'
+    )!;
+    expect(aparimita).toBeTruthy();
+    const v2 = aparimita.verses[1];
+    const d2 = resolveTheaterVerseDisplay(v2, false);
+    const allFiveLayers: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: false,
+      showDevanagari: true,
+      showMeaningZh: false,
+    };
+    const plan2 = buildTheaterInterlinearPlan(v2, d2, allFiveLayers);
+    expect(plan2.enrichedSyllables.length).toBeGreaterThanOrEqual(40);
+    // Devanāgarī akṣaras align 1-to-1 with syllables without breaking conjuncts
+    const devaTokens = plan2.units.flatMap((u) => u.devanagariAksharaTokens || []);
+    expect(devaTokens.length).toBe(plan2.enrichedSyllables.length);
+    expect(devaTokens.map((t) => t.sylIndex)).toEqual(plan2.enrichedSyllables.map((s) => s.index));
+
+    const parallelIdleHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: v2,
+        display: d2,
+        layers: allFiveLayers,
+        isPlaying: false,
+        layoutMode: 'parallel',
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(parallelIdleHtml).toContain('data-rainbow-correspondence="true"');
+
+    // Extract per-layer token color maps and verify Siddhaṃ, 拼读, IAST, 天城 share exact color per sylIndex
+    const extractLayerTokens = (html: string, layerClass: string) => {
+      const re = new RegExp(
+        `class="theater-rb-tok is-${layerClass} is-rb-(\\d+)"[^>]*data-syl-index="(\\d+)"[^>]*data-rb-color="(\\d+)"`,
+        'g'
+      );
+      const map = new Map<number, number>();
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(html)) !== null) {
+        const clsColor = Number(m[1]);
+        const sylIdx = Number(m[2]);
+        const attrColor = Number(m[3]);
+        expect(clsColor).toBe(attrColor);
+        map.set(sylIdx, attrColor);
+      }
+      return map;
+    };
+
+    const sidMap = extractLayerTokens(parallelIdleHtml, 'siddham');
+    const phMap = extractLayerTokens(parallelIdleHtml, 'phonetic');
+    const iastMap = extractLayerTokens(parallelIdleHtml, 'iast');
+    const devMap = extractLayerTokens(parallelIdleHtml, 'devanagari');
+
+    expect(sidMap.size).toBe(plan2.enrichedSyllables.length);
+    expect(phMap.size).toBe(plan2.enrichedSyllables.length);
+    expect(iastMap.size).toBe(plan2.enrichedSyllables.length);
+    expect(devMap.size).toBe(plan2.enrichedSyllables.length);
+
+    for (const syl of plan2.enrichedSyllables) {
+      const expected = getTheaterRainbowColorIndex(syl.index);
+      expect(sidMap.get(syl.index)).toBe(expected);
+      expect(phMap.get(syl.index)).toBe(expected);
+      expect(iastMap.get(syl.index)).toBe(expected);
+      expect(devMap.get(syl.index)).toBe(expected);
+    }
+
+    // Also verify Fangshan verbatim Siddhaṃ + Classical Chinese rainbow alignment in BOTH stacked & parallel modes
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    const fv0 = fangshan.verses[0];
+    const fd0 = resolveTheaterVerseDisplay(fv0, false);
+    const stackedHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: fv0,
+        display: fd0,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: true,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        layoutMode: 'stacked',
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(stackedHtml).toContain('data-rainbow-correspondence="true"');
+    expect(stackedHtml).toContain('theater-rb-tok is-siddham is-rb-0');
+    expect(stackedHtml).toContain('theater-rb-tok is-phonetic is-rb-0');
+    expect(stackedHtml).toContain('theater-rb-tok is-iast is-rb-0');
+    expect(stackedHtml).toContain('theater-rb-tok is-classical is-rb-0');
+    expect(stackedHtml).toContain('theater-rb-tok is-devanagari is-rb-0');
+
+    // 3. Verify full-entry copy builder returns complete multi-verse text per layer
+    const copySid = buildTheaterLayerFullCopyText(aparimita, 'siddham');
+    const copyPh = buildTheaterLayerFullCopyText(aparimita, 'phonetic');
+    const copyIast = buildTheaterLayerFullCopyText(aparimita, 'iast');
+    const copyDev = buildTheaterLayerFullCopyText(aparimita, 'devanagari');
+    const copyMean = buildTheaterLayerFullCopyText(aparimita, 'meaning');
+    const copyFangshanCl = buildTheaterLayerFullCopyText(fangshan, 'classical');
+
+    expect(copySid.verseCount).toBe(aparimita.verses.length);
+    expect(copyPh.verseCount).toBe(aparimita.verses.length);
+    expect(copyIast.verseCount).toBe(aparimita.verses.length);
+    expect(copyDev.verseCount).toBe(aparimita.verses.length);
+    expect(copyMean.verseCount).toBeGreaterThan(0);
+    expect(copySid.text.split('\n')).toHaveLength(aparimita.verses.length);
+    expect(copyIast.text).toContain('ekasmin samaye bhagavān');
+    expect(copyPh.text).toContain('诶嘎');
+    expect(copyFangshanCl.verseCount).toBeGreaterThan(0);
+    expect(copyFangshanCl.text.length).toBeGreaterThan(20);
+
+    // 4. Verify copy buttons render beside switches in BOTH desktop parallel and mobile stacked layouts
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+    const renderFull = (mode: 'parallel' | 'stacked') =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: fangshan,
+          allEntries: FIRST_SCREEN_CORPUS,
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: 'db1_fangshan',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSelectSearchSuggestion: () => {},
+          onSubmitFullSearch: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          overrideStageLayoutMode: mode,
+        })
+      );
+
+    const desktopHtml = renderFull('parallel');
+    expect(desktopHtml).toContain('theater-switch-with-copy is-header-pair');
+    for (const id of ['siddham', 'phonetic', 'iast', 'classical', 'devanagari']) {
+      expect(desktopHtml).toContain(`id="theater-layer-copy-${id}"`);
+    }
+
+    const mobileHtml = renderFull('stacked');
+    expect(mobileHtml).toContain('theater-switch-with-copy is-mobile-rail-pair');
+    for (const id of ['siddham', 'phonetic', 'iast', 'classical', 'devanagari']) {
+      expect(mobileHtml).toContain(`id="theater-layer-copy-${id}"`);
+    }
   });
 });
 

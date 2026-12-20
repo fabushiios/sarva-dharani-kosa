@@ -8,7 +8,7 @@
  */
 
 import type { SyllableAnalysis } from './prosody';
-import { iastToSiddham } from './transliterator';
+import { iastToDevanagari, iastToSiddham } from './transliterator';
 
 export interface AlignedTranslitToken {
   kind: 'token' | 'separator';
@@ -921,5 +921,180 @@ export function groupAlignedSiddhamTokensByWord(
   flushWord(tokens.length);
   return chunks;
 }
+
+export interface AlignedDevanagariSyllableToken {
+  /** Orthographic Devanāgarī akṣara preserving stacked conjuncts (e.g. `स्मिन्`, `स्त्यां`, `त्त्वैर्`) */
+  devanagari: string;
+  /** First 1-based syllable index covered by this akṣara */
+  sylIndex: number;
+  /** Last 1-based syllable index covered (equals `sylIndex` on exact 1:1 alignment) */
+  lastSylIndex: number;
+  /** Syllable IAST used for single-syllable audition & tooltip */
+  iast: string;
+  /** Word index from `SyllableAnalysis` */
+  wordIndex: number;
+  /** Subword index from `SyllableAnalysis` */
+  subwordIndex: number;
+  /** True when a visual word/compound gap should render immediately before this akṣara */
+  needsWordGap: boolean;
+  /** Optional daṇḍa before this akṣara */
+  dandaBefore?: '|' | '||';
+  /** Optional daṇḍa after this akṣara */
+  dandaAfter?: '|' | '||';
+  /** Index of the primary syllable in the input `syllables` array */
+  arrayIdx: number;
+}
+
+/**
+ * Matches a single orthographic Devanāgarī akṣara (`U+0900..U+097F`):
+ * - Sacred Om (`ॐ` U+0950), independent vowel, or consonant conjunct stack (`C + (Virāma + C)*`)
+ * - Optional vowel mātrās and combining signs (Candrabindu, Anusvāra, Visarga, Avagraha)
+ * - Optional word-final halant coda cluster(s) (e.g. `स्मिन्`, `वान्`, `त्त्वैर्`)
+ */
+export const DEVANAGARI_AKSHARA_RE =
+  /(?:\u0950|[\u0904-\u0939\u0958-\u0961\u0972-\u097F])\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*(?:\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F]))?[\u0900-\u0903\u093A-\u093D\u093E-\u094C\u094E-\u094F\u0951-\u0957\u0962-\u0963]*(?:[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F])[\u0900-\u0903]*)*/gu;
+
+/**
+ * Builds 1-to-1 orthographic Devanāgarī akṣara tokens aligned to Sanskrit prosodic syllables.
+ * Transliterates each subword intact first so Devanāgarī conjunct ligatures (`स्त्यां`, `त्त्वैर्`)
+ * remain unbroken, then slices on exact akṣara boundaries for rainbow correspondence & karaoke.
+ */
+export function buildDevanagariSyllableTokens(
+  syllables: SyllableAnalysis[],
+  verbatimDevanagari?: string
+): AlignedDevanagariSyllableToken[] {
+  if (syllables.length === 0) return [];
+
+  const subwordGroups: Array<{ key: number; startArrayIdx: number; items: SyllableAnalysis[] }> = [];
+  for (let i = 0; i < syllables.length; i++) {
+    const syl = syllables[i];
+    const swKey = syl.subwordIndex ?? syl.wordIndex ?? syl.index;
+    const last = subwordGroups[subwordGroups.length - 1];
+    if (last && last.key === swKey) {
+      last.items.push(syl);
+    } else {
+      subwordGroups.push({ key: swKey, startArrayIdx: i, items: [syl] });
+    }
+  }
+
+  const out: AlignedDevanagariSyllableToken[] = [];
+
+  for (let gIdx = 0; gIdx < subwordGroups.length; gIdx++) {
+    const { key: swKey, startArrayIdx, items } = subwordGroups[gIdx];
+    const swIast = items.map((s) => s.iast).join('');
+    const swDeva = iastToDevanagari(swIast);
+    const aksharas = swDeva
+      ? Array.from(swDeva.matchAll(DEVANAGARI_AKSHARA_RE), (m) => m[0])
+      : [];
+
+    if (aksharas.length === items.length && aksharas.join('') === swDeva) {
+      for (let j = 0; j < items.length; j++) {
+        const syl = items[j];
+        out.push({
+          devanagari: aksharas[j],
+          sylIndex: syl.index,
+          lastSylIndex: syl.index,
+          iast: syl.iast,
+          wordIndex: syl.wordIndex ?? syl.index,
+          subwordIndex: swKey,
+          needsWordGap: gIdx > 0 && j === 0,
+          dandaBefore: syl.dandaBefore,
+          dandaAfter: syl.dandaAfter,
+          arrayIdx: startArrayIdx + j,
+        });
+      }
+      continue;
+    }
+
+    if (aksharas.length > 0) {
+      if (aksharas.length >= items.length) {
+        for (let k = 0; k < aksharas.length; k++) {
+          const sPos = Math.min(items.length - 1, Math.floor((k * items.length) / aksharas.length));
+          const syl = items[sPos];
+          out.push({
+            devanagari: aksharas[k],
+            sylIndex: syl.index,
+            lastSylIndex: syl.index,
+            iast: syl.iast,
+            wordIndex: syl.wordIndex ?? syl.index,
+            subwordIndex: swKey,
+            needsWordGap: gIdx > 0 && k === 0,
+            dandaBefore: k === 0 ? items[0].dandaBefore : undefined,
+            dandaAfter: k === aksharas.length - 1 ? items[items.length - 1].dandaAfter : undefined,
+            arrayIdx: startArrayIdx + sPos,
+          });
+        }
+      } else {
+        const buckets: Array<{ first: number; last: number; firstPos: number; iastParts: string[] }> =
+          Array.from({ length: aksharas.length }, () => ({
+            first: Number.POSITIVE_INFINITY,
+            last: -1,
+            firstPos: -1,
+            iastParts: [],
+          }));
+        for (let j = 0; j < items.length; j++) {
+          const akPos = Math.min(
+            aksharas.length - 1,
+            Math.floor((j * aksharas.length) / items.length)
+          );
+          const b = buckets[akPos];
+          if (items[j].index < b.first) {
+            b.first = items[j].index;
+            b.firstPos = j;
+          }
+          if (items[j].index > b.last) b.last = items[j].index;
+          b.iastParts.push(items[j].iast);
+        }
+        for (let k = 0; k < aksharas.length; k++) {
+          const b = buckets[k];
+          const primaryPos = b.firstPos >= 0 ? b.firstPos : 0;
+          const primary = items[primaryPos];
+          out.push({
+            devanagari: aksharas[k],
+            sylIndex: Number.isFinite(b.first) ? b.first : items[0].index,
+            lastSylIndex: b.last >= 0 ? b.last : items[items.length - 1].index,
+            iast: b.iastParts.join('') || primary.iast,
+            wordIndex: primary.wordIndex ?? primary.index,
+            subwordIndex: swKey,
+            needsWordGap: gIdx > 0 && k === 0,
+            dandaBefore: k === 0 ? items[0].dandaBefore : undefined,
+            dandaAfter: k === aksharas.length - 1 ? items[items.length - 1].dandaAfter : undefined,
+            arrayIdx: startArrayIdx + primaryPos,
+          });
+        }
+      }
+      continue;
+    }
+
+    for (let j = 0; j < items.length; j++) {
+      const syl = items[j];
+      out.push({
+        devanagari: syl.devanagari || iastToDevanagari(syl.iast),
+        sylIndex: syl.index,
+        lastSylIndex: syl.index,
+        iast: syl.iast,
+        wordIndex: syl.wordIndex ?? syl.index,
+        subwordIndex: swKey,
+        needsWordGap: gIdx > 0 && j === 0,
+        dandaBefore: syl.dandaBefore,
+        dandaAfter: syl.dandaAfter,
+        arrayIdx: startArrayIdx + j,
+      });
+    }
+  }
+
+  const trimmedVerbatim = (verbatimDevanagari || '').trim();
+  if (trimmedVerbatim) {
+    const origAks = Array.from(trimmedVerbatim.matchAll(DEVANAGARI_AKSHARA_RE), (m) => m[0]);
+    if (origAks.length === out.length) {
+      for (let i = 0; i < out.length; i++) {
+        out[i].devanagari = origAks[i];
+      }
+    }
+  }
+
+  return out;
+}
+
 
 
