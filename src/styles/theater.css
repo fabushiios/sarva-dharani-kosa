@@ -2081,6 +2081,14 @@
   gap: 0.14em 0.02em;
 }
 
+.theater-k-devanagari-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  max-width: 100%;
+  gap: 0.14em 0;
+}
+
 .theater-k-wordgap {
   display: inline-block;
   width: 0.38em;
@@ -4015,7 +4023,8 @@
   display: none;
 }
 
-.theater-verse-focal.is-live-karaoke .theater-focal-interlinear-body {
+.theater-verse-focal.is-live-karaoke .theater-focal-interlinear-body,
+.theater-verse-focal.is-rainbow-correspondence .theater-focal-interlinear-body {
   padding-top: 2.35rem;
 }
 
@@ -4079,7 +4088,8 @@
 }
 
 .theater-il-cell .theater-karaoke-flow.is-siddham-flow,
-.theater-il-cell .theater-k-siddham-word {
+.theater-il-cell .theater-k-siddham-word,
+.theater-il-cell .theater-k-devanagari-word {
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: baseline;
@@ -6393,7 +6403,8 @@
   display: none;
 }
 
-.theater-verse-focal.is-parallel-focal.is-long-verse.is-live-karaoke .theater-focal-parallel-body {
+.theater-verse-focal.is-parallel-focal.is-long-verse.is-live-karaoke .theater-focal-parallel-body,
+.theater-verse-focal.is-parallel-focal.is-long-verse.is-rainbow-correspondence .theater-focal-parallel-body {
   padding-top: 2.55rem;
 }
 
@@ -6409,6 +6420,20 @@
   transform: none;
 }
 
+/* Prevent right-edge clipping of floating Indological callout on the rightmost parallel column */
+.theater-parallel-focal-cell:last-child:not(.is-first-expanded) .theater-syl-callout {
+  left: auto;
+  right: -4px;
+  transform: none;
+  animation: theater-callout-pop-left 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theater-parallel-focal-cell:last-child:not(.is-first-expanded) .theater-syl-callout::after {
+  left: auto;
+  right: 16px;
+  transform: none;
+}
+
 @keyframes theater-callout-pop-left {
   from {
     opacity: 0;
@@ -6420,25 +6445,19 @@
   }
 }
 
-/* Keep syllables inside a Sanskrit word visually cohesive during parallel karaoke */
+/* Keep syllables inside a Sanskrit word visually cohesive with zero padding jump on hover/recitation */
 .theater-parallel-focal-cell .theater-p-word-group {
   gap: 0;
 }
 
-.theater-parallel-focal-cell.is-layer-iast .theater-k-tok.is-iast {
-  padding: 0.02em 0.03em 0.05em;
-}
-
+.theater-parallel-focal-cell.is-layer-iast .theater-k-tok.is-iast,
 .theater-parallel-focal-cell.is-layer-iast .theater-k-tok.is-iast.is-spoken {
-  padding: 0.02em 0.1em 0.05em;
+  padding: 0.01em 0.03em 0.03em;
 }
 
-.theater-parallel-focal-cell.is-layer-phonetic .theater-k-tok.is-phonetic {
-  padding: 0.02em 0.04em 0.05em;
-}
-
+.theater-parallel-focal-cell.is-layer-phonetic .theater-k-tok.is-phonetic,
 .theater-parallel-focal-cell.is-layer-phonetic .theater-k-tok.is-phonetic.is-spoken {
-  padding: 0.02em 0.1em 0.05em;
+  padding: 0.01em 0.03em 0.03em;
 }
 
 .theater-parallel-focal-grid {
@@ -8541,13 +8560,15 @@
   position: relative;
   display: inline-block;
   color: var(--rb-color);
-  border-radius: 5px;
+  border-radius: 6px;
   border-bottom: 2px solid transparent;
   padding: 0.01em 0.02em 0.03em;
   vertical-align: baseline;
+  cursor: pointer;
   transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease,
+    color 0.1s ease,
+    background-color 0.1s ease,
+    border-color 0.1s ease,
     box-shadow 0.12s ease,
     transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.14s ease;
@@ -8574,8 +8595,17 @@
 }
 
 .theater-rb-tok.is-devanagari {
-  padding: 0.01em 0.02em 0.03em;
+  padding: 0.01em 0.01em 0.03em;
   line-height: 1.26;
+}
+
+.theater-rb-tok.is-meaning {
+  display: inline;
+  color: inherit;
+  padding: 0.03em 0.12em 0.05em;
+  border-radius: 5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .theater-rb-tok.is-rb-0 { --rb-color: var(--th-rb-0); }
@@ -8595,47 +8625,49 @@
 .theater-rb-tok.is-rb-14 { --rb-color: var(--th-rb-14); }
 .theater-rb-tok.is-rb-15 { --rb-color: var(--th-rb-15); }
 
-/* Cross-column synchronized hover highlight: hovering any character lights up all its counterparts */
-.theater-root .theater-rb-tok.is-rb-linked {
-  z-index: 4;
-  background: rgba(255, 255, 255, 0.1);
-  background: color-mix(in srgb, var(--rb-color) 22%, transparent);
-  border-bottom-color: var(--rb-color);
-  box-shadow:
-    0 2px 12px color-mix(in srgb, var(--rb-color) 24%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--rb-color) 48%, transparent);
-  transform: translateY(-1px);
-}
-
-.theater-root[data-theme-mode='light'] .theater-rb-tok.is-rb-linked {
-  background: rgba(155, 41, 41, 0.08);
-  background: color-mix(in srgb, var(--rb-color) 16%, transparent);
-  border-bottom-color: var(--rb-color);
-  box-shadow:
-    0 2px 10px color-mix(in srgb, var(--rb-color) 18%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--rb-color) 40%, transparent);
-}
-
-/* Preserve 1-to-1 rainbow identity even during live karaoke spotlight */
+/* Unified recitation-grade luminous backlit highlight: hovering any character lights up all
+   corresponding scripts & aligned meaning glosses with exact parity to live karaoke spotlight */
+.theater-root .theater-rb-tok.is-rb-linked,
+.theater-root .theater-rb-tok.is-hover-sync,
 .theater-root .theater-k-tok.theater-rb-tok.is-spoken {
+  opacity: 1;
+  z-index: 6;
   color: #fffdf8;
   color: color-mix(in srgb, var(--rb-color) 26%, #ffffff);
   text-shadow: 0 0 16px color-mix(in srgb, var(--rb-color) 76%, transparent);
+  background: rgba(255, 255, 255, 0.14);
   background: color-mix(in srgb, var(--rb-color) 28%, transparent);
   border-bottom-color: var(--rb-color);
   box-shadow:
     0 4px 18px color-mix(in srgb, var(--rb-color) 30%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--rb-color) 56%, transparent);
+  transform: translateY(-1px) scale(1.04);
 }
 
+.theater-root[data-theme-mode='light'] .theater-rb-tok.is-rb-linked,
+.theater-root[data-theme-mode='light'] .theater-rb-tok.is-hover-sync,
 .theater-root[data-theme-mode='light'] .theater-k-tok.theater-rb-tok.is-spoken {
+  opacity: 1;
+  z-index: 6;
   color: var(--rb-color);
-  text-shadow: none;
-  background: color-mix(in srgb, var(--rb-color) 17%, transparent);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--rb-color) 18%, transparent);
+  background: rgba(155, 41, 41, 0.1);
+  background: color-mix(in srgb, var(--rb-color) 18%, transparent);
   border-bottom-color: var(--rb-color);
   box-shadow:
-    0 3px 12px color-mix(in srgb, var(--rb-color) 18%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--rb-color) 42%, transparent);
+    0 3px 12px color-mix(in srgb, var(--rb-color) 20%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--rb-color) 44%, transparent);
+  transform: translateY(-1px) scale(1.04);
+}
+
+.theater-root .theater-rb-tok.is-hover-origin {
+  z-index: 8;
+}
+
+.theater-root .theater-rb-tok.is-meaning.is-rb-linked,
+.theater-root .theater-rb-tok.is-meaning.is-hover-sync,
+.theater-root .theater-k-tok.theater-rb-tok.is-meaning.is-spoken {
+  transform: none;
 }
 
 /* Switch + Copy Button Pairs */

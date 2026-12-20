@@ -1,7 +1,7 @@
 import '../../styles/reader.css';
 import '../../styles/components.css';
 import '../../styles/scriptorium.css';
-import React, { useMemo, useEffect, useRef } from 'react';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { Volume2, Sparkles, Share2 } from 'lucide-react';
 import type { DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';
 import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/transliterator';
@@ -52,6 +52,7 @@ interface VerseBlockProps {
   isVersePlaying: boolean;
   isLoadingAudio?: boolean;
   activeSyllableIndex?: number | null;
+  overrideHoveredRange?: { firstSylIndex: number; lastSylIndex: number } | null;
   verseProgress?: number;
   autoScroll: boolean;
   onPlayVerse: () => void;
@@ -105,6 +106,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   isVersePlaying,
   isLoadingAudio = false,
   activeSyllableIndex,
+  overrideHoveredRange,
   verseProgress = 0,
   autoScroll,
   onPlayVerse,
@@ -130,17 +132,38 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     [verse, showStrictChineseOnly, config.showPhoneticIastBracket]
   );
 
-  // Only run prosody + syllable enrichment when playing OR when prosody meter pills are visible
-  const needsSyllableAnalysis = !showStrictChineseOnly && (isVersePlaying || config.showProsodyMeter);
+  const [isCardHovered, setIsCardHovered] = useState(false);
+  const [hoveredRange, setHoveredRange] = useState<{
+    firstSylIndex: number;
+    lastSylIndex: number;
+    tokenKey: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setIsCardHovered(false);
+    setHoveredRange(null);
+  }, [verse.id]);
+
+  const effectiveHoveredRange =
+    overrideHoveredRange !== undefined ? overrideHoveredRange : hoveredRange;
+
+  // Lazily activate inline syllable tokens when playing OR while pointer hovers this verse card
+  // so 487-verse chapters stay lightweight at rest yet light up across every script on mouse hover.
+  const enableInteractiveTokens =
+    isVersePlaying || isCardHovered || Boolean(effectiveHoveredRange);
+
+  // Only run prosody + syllable enrichment when playing, hovered, OR when prosody meter pills are visible
+  const needsSyllableAnalysis =
+    !showStrictChineseOnly && (enableInteractiveTokens || config.showProsodyMeter);
 
   const syllables = useMemo(
     () => (needsSyllableAnalysis ? analyzeSanskritProsody(verse.iast) : []),
     [verse.iast, needsSyllableAnalysis]
   );
 
-  // Only needed during active playback to choose inline syllable-by-syllable vs token highlight
+  // Only needed during active playback/hover to choose inline syllable-by-syllable vs token highlight
   const canUseInlineModernSyllables = useMemo(() => {
-    if (showStrictChineseOnly || !isVersePlaying) return false;
+    if (showStrictChineseOnly || !enableInteractiveTokens) return false;
     const concrete = (verse.modernPhoneticZh || '').trim();
     if (!concrete) return true;
     // Strip stored `(iast)` brackets & ` · ` separators before comparing so DB1 Fangshan & GRETIL
@@ -152,7 +175,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       .modernPhoneticZh.replace(/\s+/g, ' ')
       .trim();
     return normalizedConcrete === autoPlain;
-  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly, isVersePlaying]);
+  }, [verse.iast, verse.modernPhoneticZh, showStrictChineseOnly, enableInteractiveTokens]);
 
   const rowClassForOrigin = (origin: EntryFieldOriginState): string =>
     origin === 'db-original' ? 'is-original-row' : origin === 'mixed' ? 'is-mixed-row' : 'is-reference-row';
@@ -179,9 +202,9 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     [syllables, needsSyllableAnalysis]
   );
 
-  // Only needed during active playback for inline Siddhaṃ & Devanāgarī subword highlighting
+  // Only needed during active playback/hover for inline Siddhaṃ & Devanāgarī subword highlighting
   const enrichedSubwords = useMemo(() => {
-    if (showStrictChineseOnly || !isVersePlaying) return [];
+    if (showStrictChineseOnly || !enableInteractiveTokens) return [];
     const groups: Array<{
       key: number;
       iast: string;
@@ -220,38 +243,38 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       g.devanagari = iastToDevanagari(g.iast);
     }
     return groups;
-  }, [enrichedSyllables, showStrictChineseOnly, isVersePlaying]);
+  }, [enrichedSyllables, showStrictChineseOnly, enableInteractiveTokens]);
 
   const alignedClassicalTokens = useMemo(
     () =>
       !showStrictChineseOnly &&
-      isVersePlaying &&
+      enableInteractiveTokens &&
       effective &&
       effective.classicalTranslitOrigin !== 'derived-reference' &&
       effective.classicalTranslitZh.trim().length > 0 &&
       syllables.length > 0
         ? alignClassicalTranslitToSyllables(effective.classicalTranslitZh, syllables)
         : [],
-    [showStrictChineseOnly, isVersePlaying, effective, syllables]
+    [showStrictChineseOnly, enableInteractiveTokens, effective, syllables]
   );
 
   const alignedFallbackModernTokens = useMemo(
     () =>
       !showStrictChineseOnly &&
-      isVersePlaying &&
+      enableInteractiveTokens &&
       !canUseInlineModernSyllables &&
       effective &&
       effective.modernPhoneticZh.trim().length > 0 &&
       syllables.length > 0
         ? alignWhitespaceTokensToSyllables(effective.modernPhoneticZh, syllables)
         : [],
-    [showStrictChineseOnly, isVersePlaying, canUseInlineModernSyllables, effective, syllables]
+    [showStrictChineseOnly, enableInteractiveTokens, canUseInlineModernSyllables, effective, syllables]
   );
 
   const siddhamSyllableTokens = useMemo(
     () =>
       !showStrictChineseOnly &&
-      isVersePlaying &&
+      enableInteractiveTokens &&
       effective &&
       (effective.siddhamOrigin === 'derived-reference' || effective.siddhamOrigin === 'mixed') &&
       enrichedSyllables.length > 0
@@ -260,7 +283,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             effective.siddhamOrigin === 'mixed' ? verse.siddhamOriginal : undefined
           )
         : [],
-    [showStrictChineseOnly, isVersePlaying, effective, enrichedSyllables, verse.siddhamOriginal]
+    [showStrictChineseOnly, enableInteractiveTokens, effective, enrichedSyllables, verse.siddhamOriginal]
   );
 
   const siddhamWordGroups = useMemo(
@@ -271,14 +294,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   const alignedOriginalSiddhamTokens = useMemo(
     () =>
       !showStrictChineseOnly &&
-      isVersePlaying &&
+      enableInteractiveTokens &&
       effective &&
       effective.siddhamOrigin === 'db-original' &&
       effective.siddhamText.trim().length > 0 &&
       syllables.length > 0
         ? alignSiddhamAksharasToSyllables(effective.siddhamText, syllables)
         : [],
-    [showStrictChineseOnly, isVersePlaying, effective, syllables]
+    [showStrictChineseOnly, enableInteractiveTokens, effective, syllables]
   );
 
   const groupedOriginalSiddhamChunks = useMemo(
@@ -289,14 +312,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   const alignedOriginalDevanagariTokens = useMemo(
     () =>
       !showStrictChineseOnly &&
-      isVersePlaying &&
+      enableInteractiveTokens &&
       effective &&
       effective.devanagariOrigin === 'db-original' &&
       effective.devanagariText.trim().length > 0 &&
       syllables.length > 0
         ? alignWhitespaceTokensToSyllables(effective.devanagariText, syllables)
         : [],
-    [showStrictChineseOnly, isVersePlaying, effective, syllables]
+    [showStrictChineseOnly, enableInteractiveTokens, effective, syllables]
   );
 
   const mixedSiddhamSegments = useMemo(
@@ -332,14 +355,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
 
   const playbackTokenOrigins = useMemo(
     () =>
-      !showStrictChineseOnly && isVersePlaying && hasAnyMixedPlaybackLayer
+      !showStrictChineseOnly && enableInteractiveTokens && hasAnyMixedPlaybackLayer
         ? resolveVersePlaybackTokenOrigins(
             verse,
             enrichedSubwords.map((sw) => sw.iast),
             enrichedSyllables.map((s) => s.iast)
           )
         : null,
-    [showStrictChineseOnly, isVersePlaying, hasAnyMixedPlaybackLayer, verse, enrichedSubwords, enrichedSyllables]
+    [showStrictChineseOnly, enableInteractiveTokens, hasAnyMixedPlaybackLayer, verse, enrichedSubwords, enrichedSyllables]
   );
 
   const renderMixedSegments = (segments: ProvenanceTextSegment[], keyPrefix: string) =>
@@ -385,6 +408,32 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     );
     return hit ? hit.text : '';
   }, [alignedClassicalTokens, effectiveActiveSylIndex]);
+
+  const isHoverMatched = (firstSylIndex: number, lastSylIndex: number): boolean => {
+    if (!effectiveHoveredRange) return false;
+    return (
+      firstSylIndex <= effectiveHoveredRange.lastSylIndex &&
+      effectiveHoveredRange.firstSylIndex <= lastSylIndex
+    );
+  };
+
+  const makeTokenHoverProps = (firstSylIndex: number, lastSylIndex: number, tokenKey: string) => ({
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      setHoveredRange((cur) =>
+        cur &&
+        cur.firstSylIndex === firstSylIndex &&
+        cur.lastSylIndex === lastSylIndex &&
+        cur.tokenKey === tokenKey
+          ? cur
+          : { firstSylIndex, lastSylIndex, tokenKey }
+      );
+    },
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      setHoveredRange((cur) => (cur?.tokenKey === tokenKey ? null : cur));
+    },
+  });
 
   const activePillRef = useRef<HTMLButtonElement | null>(null);
   const activeInlineIastRef = useRef<HTMLSpanElement | null>(null);
@@ -603,6 +652,15 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       ref={cardRef}
       id={`verse-card-${verse.id}`}
       className={`verse-card ${isVersePlaying ? 'playing' : ''}`}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') setIsCardHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') {
+          setIsCardHovered(false);
+          setHoveredRange(null);
+        }
+      }}
     >
       <div className="verse-card-header">
         <div className="verse-index-badge">
@@ -713,7 +771,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>悉昙梵字</span>
             <ProvenanceBadge state={effective.siddhamOrigin} field="siddham" compact />
           </span>
-          {isVersePlaying &&
+          {enableInteractiveTokens &&
           siddhamWordGroups.length > 0 &&
           (effective.siddhamOrigin === 'derived-reference' || effective.siddhamOrigin === 'mixed') ? (
             <div className="script-content-siddham inline-syl-strip">
@@ -728,12 +786,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     )}
                     <span className="inline-siddham-word">
                       {group.items.map(({ tok, flatIdx }) => {
+                        const tokKey = `${verse.id}-sid-ak-${tok.sylIndex}-${flatIdx}`;
                         const isSpoken =
                           effectiveActiveSylIndex !== null &&
                           effectiveActiveSylIndex >= tok.sylIndex &&
                           effectiveActiveSylIndex <= tok.lastSylIndex;
                         const isPast =
                           effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                        const isHoverMatch = isHoverMatched(tok.sylIndex, tok.lastSylIndex);
                         const mixedTokClass =
                           effective.siddhamOrigin === 'mixed' && playbackTokenOrigins
                             ? (playbackTokenOrigins.siddhamAksharaOrigins[tok.arrayIdx] ??
@@ -743,10 +803,10 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                             : '';
                         return (
                           <span
-                            key={`${verse.id}-sid-ak-${tok.sylIndex}-${flatIdx}`}
+                            key={tokKey}
                             role="button"
                             tabIndex={0}
-                            className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                            className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                             onClick={() => onPlaySyllable(tok.iast)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
@@ -754,6 +814,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                                 onPlaySyllable(tok.iast);
                               }
                             }}
+                            {...makeTokenHoverProps(tok.sylIndex, tok.lastSylIndex, tokKey)}
                           >
                             {tok.siddham}
                           </span>
@@ -769,7 +830,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 );
               })}
             </div>
-          ) : isVersePlaying && groupedOriginalSiddhamChunks.length > 0 ? (
+          ) : enableInteractiveTokens && groupedOriginalSiddhamChunks.length > 0 ? (
             <div className="script-content-siddham inline-syl-strip">
               {groupedOriginalSiddhamChunks.map((chunk) => {
                 if (chunk.kind === 'separator') {
@@ -782,18 +843,20 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 return (
                   <span key={`${verse.id}-sid-orig-${chunk.key}`} className="inline-siddham-word">
                     {chunk.items.map(({ tok, flatIdx }) => {
+                      const tokKey = `${verse.id}-sid-orig-tok-${flatIdx}`;
                       const isSpoken =
                         effectiveActiveSylIndex !== null &&
                         effectiveActiveSylIndex >= tok.firstSylIndex &&
                         effectiveActiveSylIndex <= tok.lastSylIndex;
                       const isPast =
                         effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                      const isHoverMatch = isHoverMatched(tok.firstSylIndex, tok.lastSylIndex);
                       return (
                         <span
-                          key={`${verse.id}-sid-orig-tok-${flatIdx}`}
+                          key={tokKey}
                           role="button"
                           tabIndex={0}
-                          className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                          className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                           onClick={() => onPlaySyllable(tok.iastToSpeak)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
@@ -801,6 +864,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                               onPlaySyllable(tok.iastToSpeak);
                             }
                           }}
+                          {...makeTokenHoverProps(tok.firstSylIndex, tok.lastSylIndex, tokKey)}
                         >
                           {tok.text}
                         </span>
@@ -828,17 +892,19 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>天城梵文</span>
             <ProvenanceBadge state={effective.devanagariOrigin} field="devanagari" compact />
           </span>
-          {isVersePlaying &&
+          {enableInteractiveTokens &&
           enrichedSubwords.length > 0 &&
           (effective.devanagariOrigin === 'derived-reference' || effective.devanagariOrigin === 'mixed') ? (
             <div className="script-content-devanagari inline-syl-strip">
               {enrichedSubwords.map((sw, swIdx) => {
+                const tokKey = `${verse.id}-deva-sw-${sw.key}`;
                 const isSpoken =
                   effectiveActiveSylIndex !== null &&
                   effectiveActiveSylIndex >= sw.firstSylIndex &&
                   effectiveActiveSylIndex <= sw.lastSylIndex;
                 const isPast =
                   effectiveActiveSylIndex !== null && sw.lastSylIndex < effectiveActiveSylIndex;
+                const isHoverMatch = isHoverMatched(sw.firstSylIndex, sw.lastSylIndex);
                 const isLastSw = swIdx === enrichedSubwords.length - 1;
                 const swDevSegs =
                   effective.devanagariOrigin === 'mixed'
@@ -852,7 +918,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       : 'prov-token-ref'
                     : '';
                 return (
-                  <React.Fragment key={`${verse.id}-deva-sw-${sw.key}`}>
+                  <React.Fragment key={tokKey}>
                     {sw.dandaBefore && (
                       <span style={{ opacity: 0.65, padding: '0 0.16rem' }}>
                         {sw.dandaBefore === '||' ? '॥' : '।'}
@@ -861,7 +927,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     <span
                       role="button"
                       tabIndex={0}
-                      className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                      className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                       onClick={() => onPlaySyllable(sw.iast)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -869,6 +935,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                           onPlaySyllable(sw.iast);
                         }
                       }}
+                      {...makeTokenHoverProps(sw.firstSylIndex, sw.lastSylIndex, tokKey)}
                     >
                       {isMultiSegDev && swDevSegs
                         ? renderMixedSegments(swDevSegs, `${verse.id}-deva-sw-${sw.key}`)
@@ -883,7 +950,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 );
               })}
             </div>
-          ) : isVersePlaying && alignedOriginalDevanagariTokens.length > 0 ? (
+          ) : enableInteractiveTokens && alignedOriginalDevanagariTokens.length > 0 ? (
             <div className="script-content-devanagari inline-syl-strip">
               {alignedOriginalDevanagariTokens.map((tok, tIdx) => {
                 if (tok.kind === 'separator') {
@@ -895,18 +962,20 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     </span>
                   );
                 }
+                const tokKey = `${verse.id}-deva-orig-tok-${tIdx}`;
                 const isSpoken =
                   effectiveActiveSylIndex !== null &&
                   effectiveActiveSylIndex >= tok.firstSylIndex &&
                   effectiveActiveSylIndex <= tok.lastSylIndex;
                 const isPast =
                   effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                const isHoverMatch = isHoverMatched(tok.firstSylIndex, tok.lastSylIndex);
                 return (
                   <span
-                    key={`${verse.id}-deva-orig-tok-${tIdx}`}
+                    key={tokKey}
                     role="button"
                     tabIndex={0}
-                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -914,6 +983,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                         onPlaySyllable(tok.iastToSpeak);
                       }
                     }}
+                    {...makeTokenHoverProps(tok.firstSylIndex, tok.lastSylIndex, tokKey)}
                   >
                     {tok.text}
                   </span>
@@ -960,11 +1030,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               <ProvenanceBadge state={effective.iastOrigin} field="iast" compact />
             )}
           </span>
-          {isVersePlaying && enrichedSyllables.length > 0 ? (
+          {enableInteractiveTokens && enrichedSyllables.length > 0 ? (
             <div className="script-content-iast inline-syl-strip">
               {enrichedSyllables.map((syl, sIdx) => {
+                const tokKey = `${verse.id}-iast-${syl.index}`;
                 const isSpoken = effectiveActiveSylIndex === syl.index;
                 const isPast = effectiveActiveSylIndex !== null && syl.index < effectiveActiveSylIndex;
+                const isHoverMatch = isHoverMatched(syl.index, syl.index);
                 const mixedTokClass =
                   effective.iastOrigin === 'mixed' && playbackTokenOrigins
                     ? playbackTokenOrigins.syllableOrigins[sIdx] === 'db-original'
@@ -973,11 +1045,11 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     : '';
                 return (
                   <span
-                    key={`${verse.id}-iast-${syl.index}`}
+                    key={tokKey}
                     ref={isSpoken ? activeInlineIastRef : null}
                     role="button"
                     tabIndex={0}
-                    className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                     onClick={() => onPlaySyllable(syl.iast)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -985,6 +1057,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                         onPlaySyllable(syl.iast);
                       }
                     }}
+                    {...makeTokenHoverProps(syl.index, syl.index, tokKey)}
                   >
                     {syl.iast}
                   </span>
@@ -1009,19 +1082,21 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>梵音拼读</span>
             <ProvenanceBadge state={effective.modernPhoneticOrigin} field="modernPhoneticZh" compact />
           </span>
-          {isVersePlaying && enrichedSyllables.length > 0 && canUseInlineModernSyllables ? (
+          {enableInteractiveTokens && enrichedSyllables.length > 0 && canUseInlineModernSyllables ? (
             <div className="script-content-phonetic-zh inline-syl-strip">
               {enrichedSyllables.map((syl, sIdx) => {
+                const tokKey = `${verse.id}-mod-${syl.index}`;
                 const isSpoken = effectiveActiveSylIndex === syl.index;
                 const isPast = effectiveActiveSylIndex !== null && syl.index < effectiveActiveSylIndex;
+                const isHoverMatch = isHoverMatched(syl.index, syl.index);
                 const isLastSyl = sIdx === enrichedSyllables.length - 1;
                 return (
-                  <React.Fragment key={`${verse.id}-mod-${syl.index}`}>
+                  <React.Fragment key={tokKey}>
                     <span
                       ref={isSpoken ? activeInlinePhoneticRef : null}
                       role="button"
                       tabIndex={0}
-                      className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                      className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                       onClick={() => onPlaySyllable(syl.iast)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -1029,6 +1104,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                           onPlaySyllable(syl.iast);
                         }
                       }}
+                      {...makeTokenHoverProps(syl.index, syl.index, tokKey)}
                     >
                       <PhoneticText
                         text={config.showPhoneticIastBracket ? `${syl.modernZh}(${syl.iast})` : syl.modernZh}
@@ -1041,7 +1117,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 );
               })}
             </div>
-          ) : isVersePlaying && alignedFallbackModernTokens.length > 0 ? (
+          ) : enableInteractiveTokens && alignedFallbackModernTokens.length > 0 ? (
             <div className="script-content-phonetic-zh inline-syl-strip">
               {alignedFallbackModernTokens.map((tok, tIdx) => {
                 if (tok.kind === 'separator') {
@@ -1053,19 +1129,21 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     </span>
                   );
                 }
+                const tokKey = `${verse.id}-mod-fb-tok-${tIdx}`;
                 const isSpoken =
                   effectiveActiveSylIndex !== null &&
                   effectiveActiveSylIndex >= tok.firstSylIndex &&
                   effectiveActiveSylIndex <= tok.lastSylIndex;
                 const isPast =
                   effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                const isHoverMatch = isHoverMatched(tok.firstSylIndex, tok.lastSylIndex);
                 return (
                   <span
-                    key={`${verse.id}-mod-fb-tok-${tIdx}`}
+                    key={tokKey}
                     ref={isSpoken ? activeInlinePhoneticRef : null}
                     role="button"
                     tabIndex={0}
-                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -1073,6 +1151,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                         onPlaySyllable(tok.iastToSpeak);
                       }
                     }}
+                    {...makeTokenHoverProps(tok.firstSylIndex, tok.lastSylIndex, tokKey)}
                   >
                     <PhoneticText text={tok.text} />
                   </span>
@@ -1099,7 +1178,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <span>古汉语音译</span>
             <ProvenanceBadge state={effective.classicalTranslitOrigin} field="classicalTranslitZh" compact />
           </span>
-          {isVersePlaying && alignedClassicalTokens.length > 0 ? (
+          {enableInteractiveTokens && alignedClassicalTokens.length > 0 ? (
             <div className="script-content-classical-zh inline-syl-strip classical-inline-strip">
               {alignedClassicalTokens.map((tok, tIdx) => {
                 if (tok.kind === 'separator') {
@@ -1111,19 +1190,21 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     </span>
                   );
                 }
+                const tokKey = `${verse.id}-cls-tok-${tIdx}`;
                 const isSpoken =
                   effectiveActiveSylIndex !== null &&
                   effectiveActiveSylIndex >= tok.firstSylIndex &&
                   effectiveActiveSylIndex <= tok.lastSylIndex;
                 const isPast =
                   effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
+                const isHoverMatch = isHoverMatched(tok.firstSylIndex, tok.lastSylIndex);
                 return (
                   <span
-                    key={`${verse.id}-cls-tok-${tIdx}`}
+                    key={tokKey}
                     ref={isSpoken ? activeInlineClassicalRef : null}
                     role="button"
                     tabIndex={0}
-                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                    className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                     onClick={() => onPlaySyllable(tok.iastToSpeak)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -1131,6 +1212,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                         onPlaySyllable(tok.iastToSpeak);
                       }
                     }}
+                    {...makeTokenHoverProps(tok.firstSylIndex, tok.lastSylIndex, tokKey)}
                   >
                     {tok.text}
                   </span>
@@ -1168,15 +1250,18 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       {shouldShowLayer(config.showProsodyMeter, effective.prosodyOrigin) && enrichedSyllables.length > 0 && (
         <div className="prosody-syllables-strip">
           {enrichedSyllables.map((syl) => {
+            const tokKey = `${verse.id}-syl-${syl.index}`;
             const isSpoken = isVersePlaying && effectiveActiveSylIndex === syl.index;
             const isPast = isVersePlaying && effectiveActiveSylIndex !== null && syl.index < effectiveActiveSylIndex;
+            const isHoverMatch = isHoverMatched(syl.index, syl.index);
             return (
               <button
-                key={`${verse.id}-syl-${syl.index}`}
+                key={tokKey}
                 ref={isSpoken ? activePillRef : null}
                 type="button"
-                className={`syllable-pill ${syl.weight} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
+                className={`syllable-pill ${syl.weight} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
                 onClick={() => onPlaySyllable(syl.iast)}
+                {...makeTokenHoverProps(syl.index, syl.index, tokKey)}
               >
                 <span className="syl-meter">{syl.weight === 'guru' ? '—' : '⏑'}</span>
                 <span className="syl-iast">{syl.iast}</span>
@@ -1254,6 +1339,7 @@ export const VerseBlock: React.FC<VerseBlockProps> = React.memo(
     prev.config === next.config &&
     prev.isVersePlaying === next.isVersePlaying &&
     prev.autoScroll === next.autoScroll &&
+    prev.overrideHoveredRange === next.overrideHoveredRange &&
     Boolean(prev.onShareVerse) === Boolean(next.onShareVerse) &&
     (!next.isVersePlaying ||
       (prev.isLoadingAudio === next.isLoadingAudio &&

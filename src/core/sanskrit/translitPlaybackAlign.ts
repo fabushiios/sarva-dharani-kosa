@@ -947,12 +947,15 @@ export interface AlignedDevanagariSyllableToken {
 
 /**
  * Matches a single orthographic Devanāgarī akṣara (`U+0900..U+097F`):
- * - Sacred Om (`ॐ` U+0950), independent vowel, or consonant conjunct stack (`C + (Virāma + C)*`)
- * - Optional vowel mātrās and combining signs (Candrabindu, Anusvāra, Visarga, Avagraha)
- * - Optional word-final halant coda cluster(s) (e.g. `स्मिन्`, `वान्`, `त्त्वैर्`)
+ * - Sacred Om (`ॐ` U+0950) with optional modifiers
+ * - Optional leading avagraha `ऽ` (`U+093D`), followed by an independent vowel or consonant
+ *   conjunct stack (`C + Nukta? + (Virāma + (ZWJ|ZWNJ)? + C + Nukta?)*`), including sandhi
+ *   elision stacks (`न्ऽआ`, `त्ऽऐ`)
+ * - Optional vowel mātrās and combining signs (Candrabindu, Anusvāra, Visarga, Vedic accents)
+ * - Optional word-final halant coda cluster(s) (e.g. `स्मिन्`, `वान्`, `त्त्वैर्`, `प्तिर्`, `कृत्स्`)
  */
 export const DEVANAGARI_AKSHARA_RE =
-  /(?:\u0950|[\u0904-\u0939\u0958-\u0961\u0972-\u097F])\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*(?:\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F]))?[\u0900-\u0903\u093A-\u093D\u093E-\u094C\u094E-\u094F\u0951-\u0957\u0962-\u0963]*(?:[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?(?:\u094D[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F])[\u0900-\u0903]*)*/gu;
+  /\u0950[\u0900-\u0903\u0951-\u0954]*|\u093D?(?:[\u0904-\u0914\u0960-\u0961\u0972-\u0977]|[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?(?:\u094D[\u200C\u200D]?[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*(?:\u094D\u093D[\u0904-\u0914\u0960-\u0961\u0972-\u0977]|\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F]))?)[\u093A-\u093B\u093E-\u094C\u094E-\u094F\u0955-\u0957\u0962-\u0963\u0900-\u0903\u0951-\u0954]*(?:[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?(?:\u094D[\u200C\u200D]?[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F\u093D])[\u0900-\u0903\u0951-\u0954]*)*/gu;
 
 /**
  * Builds 1-to-1 orthographic Devanāgarī akṣara tokens aligned to Sanskrit prosodic syllables.
@@ -1096,5 +1099,443 @@ export function buildDevanagariSyllableTokens(
   return out;
 }
 
+/**
+ * Aligns a verbatim `db-original` Devanāgarī Unicode string onto Sanskrit prosodic syllables
+ * akṣara-by-akṣara while preserving original spacing, daṇḍas, and punctuation losslessly.
+ */
+export function alignDevanagariAksharasToSyllables(
+  rawDevanagari: string,
+  syllables: SyllableAnalysis[]
+): AlignedTranslitToken[] {
+  const trimmed = (rawDevanagari || '').trim();
+  if (!trimmed || syllables.length === 0) return [];
 
+  const parts: Array<{ kind: 'akshara' | 'separator'; text: string }> = [];
+  const aksharaPartIndices: number[] = [];
+  let cursor = 0;
 
+  for (const m of trimmed.matchAll(DEVANAGARI_AKSHARA_RE)) {
+    const start = m.index ?? 0;
+    if (start > cursor) {
+      parts.push({ kind: 'separator', text: trimmed.slice(cursor, start) });
+    }
+    if (m[0].length > 0) {
+      aksharaPartIndices.push(parts.length);
+      parts.push({ kind: 'akshara', text: m[0] });
+    }
+    cursor = start + m[0].length;
+  }
+  if (cursor < trimmed.length) {
+    parts.push({ kind: 'separator', text: trimmed.slice(cursor) });
+  }
+
+  const A = aksharaPartIndices.length;
+  if (A === 0) {
+    return alignWhitespaceTokensToSyllables(trimmed, syllables);
+  }
+
+  const S = syllables.length;
+  const partMapping = new Map<number, { first: number; last: number; iast: string }>();
+
+  if (A === S) {
+    for (let k = 0; k < A; k++) {
+      partMapping.set(aksharaPartIndices[k], {
+        first: syllables[k].index,
+        last: syllables[k].index,
+        iast: syllables[k].iast,
+      });
+    }
+  } else if (A > S) {
+    for (let k = 0; k < A; k++) {
+      const sIdx = Math.min(S - 1, Math.floor((k * S) / A));
+      partMapping.set(aksharaPartIndices[k], {
+        first: syllables[sIdx].index,
+        last: syllables[sIdx].index,
+        iast: syllables[sIdx].iast,
+      });
+    }
+  } else {
+    const buckets: Array<{ first: number; last: number; iastParts: string[] }> = Array.from(
+      { length: A },
+      () => ({ first: Number.POSITIVE_INFINITY, last: -1, iastParts: [] })
+    );
+    for (let sIdx = 0; sIdx < S; sIdx++) {
+      const aPos = Math.min(A - 1, Math.floor((sIdx * A) / S));
+      const syl = syllables[sIdx];
+      const b = buckets[aPos];
+      if (syl.index < b.first) b.first = syl.index;
+      if (syl.index > b.last) b.last = syl.index;
+      b.iastParts.push(syl.iast);
+    }
+    for (let k = 0; k < A; k++) {
+      const b = buckets[k];
+      partMapping.set(aksharaPartIndices[k], {
+        first: Number.isFinite(b.first) ? b.first : syllables[0].index,
+        last: b.last >= 0 ? b.last : syllables[S - 1].index,
+        iast: b.iastParts.join('') || syllables[0].iast,
+      });
+    }
+  }
+
+  return parts.map((p, idx) => {
+    const mapped = partMapping.get(idx);
+    if (!mapped) {
+      return {
+        kind: 'separator',
+        text: p.text,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        iastToSpeak: '',
+      };
+    }
+    return {
+      kind: 'token',
+      text: p.text,
+      firstSylIndex: mapped.first,
+      lastSylIndex: mapped.last,
+      iastToSpeak: mapped.iast,
+    };
+  });
+}
+
+const IAST_GLOSS_ITEM_RE =
+  /([a-zA-ZāīūṛṝḷḹēōṅñṭḍṇśṣṃṁḥḻĀĪŪṚṜḶḸĒŌṄÑṬḌṆŚṢṂṀḤḺ\u0310'’-]{1,40})\s*(\((?:[^()]|\([^()]*\)){1,180}\)|（(?:[^（）]|（[^（）]*）){1,180}）)/gu;
+const HAS_CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const HOMAGE_MEANING_RE = /^(?:(嗡(?:（[^）]*）)?[！!]\s*))?(归命顶礼)(.+?)([！!。]?)$/u;
+
+function normalizeIastAlignmentKey(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/['’\-.,;:!?|｜।॥\s]/g, '')
+    .replace(/ṁ/g, 'ṃ');
+  return cleaned === 'om' ? 'oṃ' : cleaned;
+}
+
+function splitTopLevelByDelimiter(
+  text: string,
+  isDelimiter: (ch: string) => boolean
+): Array<{ kind: 'segment' | 'sep'; text: string }> {
+  const out: Array<{ kind: 'segment' | 'sep'; text: string }> = [];
+  let buf = '';
+  let depth = 0;
+
+  for (const ch of Array.from(text)) {
+    if (ch === '（' || ch === '(' || ch === '「' || ch === '『') {
+      depth++;
+      buf += ch;
+    } else if (ch === '）' || ch === ')' || ch === '」' || ch === '』') {
+      depth = Math.max(0, depth - 1);
+      buf += ch;
+    } else if (depth === 0 && isDelimiter(ch)) {
+      if (buf) {
+        out.push({ kind: 'segment', text: buf });
+        buf = '';
+      }
+      const prev = out[out.length - 1];
+      if (prev && prev.kind === 'sep') {
+        prev.text += ch;
+      } else {
+        out.push({ kind: 'sep', text: ch });
+      }
+    } else {
+      buf += ch;
+    }
+  }
+  if (buf) {
+    out.push({ kind: 'segment', text: buf });
+  }
+  return out;
+}
+
+/**
+ * Aligns structured Chinese meaning glosses (`释义`) onto Sanskrit prosodic syllables ONLY
+ * when an exact, lossless structural correspondence exists:
+ * 1. Explicit `iast(gloss)` sequences (e.g. `悉昙字门总持：ṣṭa(六度满行清净)、sarva(一切、普皆遍满)...`)
+ * 2. Homage clause formulas (`[嗡！]归命顶礼<word1>·<word2>...！`) matching word count 1-to-1
+ * 3. Word-by-word comma/semicolon glosses matching exact Sanskrit word or subword count
+ *
+ * Returns `[]` for free-translation prose so unaligned meanings never highlight misleading slices.
+ */
+export function alignMeaningToSyllables(
+  meaningZh: string,
+  syllables: SyllableAnalysis[]
+): AlignedTranslitToken[] {
+  const raw = meaningZh || '';
+  if (!raw.trim() || syllables.length === 0) return [];
+
+  interface SylGroup {
+    firstArrIdx: number;
+    lastArrIdx: number;
+    firstSylIndex: number;
+    lastSylIndex: number;
+    iast: string;
+    normKey: string;
+  }
+
+  const buildGroups = (bySubword: boolean): SylGroup[] => {
+    const groups: SylGroup[] = [];
+    let lastKey: number | null = null;
+    for (let i = 0; i < syllables.length; i++) {
+      const syl = syllables[i];
+      const key = bySubword
+        ? (syl.subwordIndex ?? syl.wordIndex ?? syl.index)
+        : (syl.wordIndex ?? syl.subwordIndex ?? syl.index);
+      const prev = groups[groups.length - 1];
+      if (prev && lastKey === key) {
+        prev.lastArrIdx = i;
+        prev.lastSylIndex = syl.index;
+        prev.iast += syl.iast;
+        prev.normKey = normalizeIastAlignmentKey(prev.iast);
+      } else {
+        lastKey = key;
+        groups.push({
+          firstArrIdx: i,
+          lastArrIdx: i,
+          firstSylIndex: syl.index,
+          lastSylIndex: syl.index,
+          iast: syl.iast,
+          normKey: normalizeIastAlignmentKey(syl.iast),
+        });
+      }
+    }
+    return groups;
+  };
+
+  const wordGroups = buildGroups(false);
+  const subwordGroups = buildGroups(true);
+  const normSylKeys = syllables.map((s) => normalizeIastAlignmentKey(s.iast));
+
+  // Mode 1: Explicit `iast(gloss)` items (e.g. `悉昙字门总持：ṣṭa(六度满行清净)、sarva(...)`)
+  const explicitMatches: Array<{
+    start: number;
+    end: number;
+    fullText: string;
+    normKey: string;
+  }> = [];
+  for (const m of raw.matchAll(IAST_GLOSS_ITEM_RE)) {
+    const fullText = m[0];
+    const iastKey = m[1];
+    const parenPart = m[2];
+    if (!HAS_CJK_RE.test(parenPart)) continue;
+    const normKey = normalizeIastAlignmentKey(iastKey);
+    if (!normKey) continue;
+    const start = m.index ?? 0;
+    explicitMatches.push({
+      start,
+      end: start + fullText.length,
+      fullText,
+      normKey,
+    });
+  }
+
+  if (explicitMatches.length > 0) {
+    const out: AlignedTranslitToken[] = [];
+    let strCursor = 0;
+    let sylCursor = 0;
+    let matchedCount = 0;
+
+    const findMatchFrom = (
+      normKey: string,
+      fromSyl: number
+    ): { firstArr: number; lastArr: number; iast: string } | null => {
+      for (const wg of wordGroups) {
+        if (wg.firstArrIdx >= fromSyl && wg.normKey === normKey) {
+          return { firstArr: wg.firstArrIdx, lastArr: wg.lastArrIdx, iast: wg.iast };
+        }
+      }
+      for (const sw of subwordGroups) {
+        if (sw.firstArrIdx >= fromSyl && sw.normKey === normKey) {
+          return { firstArr: sw.firstArrIdx, lastArr: sw.lastArrIdx, iast: sw.iast };
+        }
+      }
+      for (let i = fromSyl; i < syllables.length; i++) {
+        let acc = '';
+        let iastAcc = '';
+        const maxSpan = Math.min(syllables.length, i + 6);
+        for (let j = i; j < maxSpan; j++) {
+          acc += normSylKeys[j];
+          iastAcc += syllables[j].iast;
+          if (acc === normKey) {
+            return { firstArr: i, lastArr: j, iast: iastAcc };
+          }
+          if (acc.length >= normKey.length) break;
+        }
+      }
+      return null;
+    };
+
+    for (const item of explicitMatches) {
+      const hit = findMatchFrom(item.normKey, sylCursor);
+      if (!hit) continue;
+      if (item.start > strCursor) {
+        out.push({
+          kind: 'separator',
+          text: raw.slice(strCursor, item.start),
+          firstSylIndex: -1,
+          lastSylIndex: -1,
+          iastToSpeak: '',
+        });
+      }
+      out.push({
+        kind: 'token',
+        text: item.fullText,
+        firstSylIndex: syllables[hit.firstArr].index,
+        lastSylIndex: syllables[hit.lastArr].index,
+        iastToSpeak: hit.iast,
+      });
+      strCursor = item.end;
+      sylCursor = hit.lastArr + 1;
+      matchedCount++;
+    }
+
+    if (matchedCount > 0) {
+      if (strCursor < raw.length) {
+        out.push({
+          kind: 'separator',
+          text: raw.slice(strCursor),
+          firstSylIndex: -1,
+          lastSylIndex: -1,
+          iastToSpeak: '',
+        });
+      }
+      return out;
+    }
+  }
+
+  // Mode 2: Homage formula (`[嗡！]归命顶礼<w1>·<w2>...！`)
+  const homageMatch = raw.match(HOMAGE_MEANING_RE);
+  if (homageMatch && !/[，,；;]/.test(homageMatch[3])) {
+    const omPart = homageMatch[1] || '';
+    const homageVerb = homageMatch[2];
+    const body = homageMatch[3];
+    const trailingPunct = homageMatch[4] || '';
+
+    const hasOmPrefix = omPart.length > 0;
+    const expectedPrefixWords = hasOmPrefix ? 2 : 1;
+    const omWordOk = !hasOmPrefix || wordGroups[0]?.normKey === 'oṃ';
+    const namoWord = wordGroups[hasOmPrefix ? 1 : 0]?.normKey || '';
+    const namoWordOk = /^(?:namo|namaḥ|nama|namas)$/.test(namoWord);
+
+    if (omWordOk && namoWordOk) {
+      const bodyPieces = splitTopLevelByDelimiter(body, (ch) => ch === '·');
+      const bodySegs = bodyPieces.filter((p) => p.kind === 'segment' && p.text.trim().length > 0);
+      const targetGroups =
+        expectedPrefixWords + bodySegs.length === wordGroups.length
+          ? wordGroups
+          : expectedPrefixWords + bodySegs.length === subwordGroups.length
+            ? subwordGroups
+            : null;
+
+      if (targetGroups && bodySegs.length >= 1) {
+        const out: AlignedTranslitToken[] = [];
+        let gIdx = 0;
+        if (hasOmPrefix) {
+          const g = targetGroups[gIdx++];
+          out.push({
+            kind: 'token',
+            text: omPart,
+            firstSylIndex: g.firstSylIndex,
+            lastSylIndex: g.lastSylIndex,
+            iastToSpeak: g.iast,
+          });
+        }
+        {
+          const g = targetGroups[gIdx++];
+          out.push({
+            kind: 'token',
+            text: homageVerb,
+            firstSylIndex: g.firstSylIndex,
+            lastSylIndex: g.lastSylIndex,
+            iastToSpeak: g.iast,
+          });
+        }
+        for (const piece of bodyPieces) {
+          if (piece.kind === 'sep' || !piece.text.trim()) {
+            out.push({
+              kind: 'separator',
+              text: piece.text,
+              firstSylIndex: -1,
+              lastSylIndex: -1,
+              iastToSpeak: '',
+            });
+          } else {
+            const g = targetGroups[gIdx++];
+            out.push({
+              kind: 'token',
+              text: piece.text,
+              firstSylIndex: g.firstSylIndex,
+              lastSylIndex: g.lastSylIndex,
+              iastToSpeak: g.iast,
+            });
+          }
+        }
+        if (trailingPunct) {
+          out.push({
+            kind: 'separator',
+            text: trailingPunct,
+            firstSylIndex: -1,
+            lastSylIndex: -1,
+            iastToSpeak: '',
+          });
+        }
+        return out;
+      }
+    }
+  }
+
+  // Mode 3: Word-by-word comma/semicolon glosses matching exact Sanskrit word or subword count
+  const rawPieces = splitTopLevelByDelimiter(
+    raw,
+    (ch) => ch === '，' || ch === ',' || ch === '；' || ch === ';'
+  );
+  const pieces: Array<{ kind: 'segment' | 'sep'; text: string }> = [];
+  for (let i = 0; i < rawPieces.length; i++) {
+    const p = rawPieces[i];
+    if (i === 0 && p.kind === 'segment') {
+      const omBang = p.text.match(/^(嗡(?:（[^）]*）)?[！!])(\s*)(.+)$/u);
+      if (omBang && wordGroups[0]?.normKey === 'oṃ') {
+        pieces.push({ kind: 'segment', text: omBang[1] });
+        if (omBang[2]) pieces.push({ kind: 'sep', text: omBang[2] });
+        pieces.push({ kind: 'segment', text: omBang[3] });
+        continue;
+      }
+    }
+    pieces.push(p);
+  }
+
+  const nonEmptySegs = pieces.filter((p) => p.kind === 'segment' && p.text.trim().length > 0);
+  if (nonEmptySegs.length >= 2) {
+    const targetGroups =
+      nonEmptySegs.length === wordGroups.length
+        ? wordGroups
+        : nonEmptySegs.length === subwordGroups.length
+          ? subwordGroups
+          : null;
+
+    if (targetGroups) {
+      let gIdx = 0;
+      return pieces.map((p) => {
+        if (p.kind === 'sep' || !p.text.trim()) {
+          return {
+            kind: 'separator' as const,
+            text: p.text,
+            firstSylIndex: -1,
+            lastSylIndex: -1,
+            iastToSpeak: '',
+          };
+        }
+        const g = targetGroups[gIdx++];
+        return {
+          kind: 'token' as const,
+          text: p.text,
+          firstSylIndex: g.firstSylIndex,
+          lastSylIndex: g.lastSylIndex,
+          iastToSpeak: g.iast,
+        };
+      });
+    }
+  }
+
+  return [];
+}

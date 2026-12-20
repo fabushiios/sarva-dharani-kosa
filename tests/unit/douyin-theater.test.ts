@@ -34,12 +34,17 @@ import {
 } from '../../src/core/theater/theaterInterlinear';
 import { resolveEntryScriptLayerPresence } from '../../src/core/provenance/fieldProvenanceCore';
 import { DharaniReader } from '../../src/components/reader/DharaniReader';
+import { VerseBlock } from '../../src/components/reader/VerseBlock';
 import {
   TheaterMeritsShowcase,
   TheaterStageMeritOverlay,
   buildTheaterMeritSources,
 } from '../../src/components/theater/TheaterMeritsShowcase';
 import { analyzeSanskritProsody } from '../../src/core/sanskrit/prosody';
+import {
+  alignDevanagariAksharasToSyllables,
+  alignMeaningToSyllables,
+} from '../../src/core/sanskrit/translitPlaybackAlign';
 import {
   DISCOVERY_CATEGORIES,
   filterDiscoveryEntries,
@@ -2277,6 +2282,213 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(readerHtml).toContain('id="quick-script-toggle-showSiddham"');
     expect(readerHtml).toContain('id="quick-script-toggle-showIast"');
     expect(readerHtml).not.toContain('id="quick-script-toggle-showClassicalZh"');
+  });
+
+  it('synchronizes recitation-grade hover highlight + callout across all 6 script/meaning layers (paused & playing, parallel & stacked) and Reader VerseBlock', () => {
+    // 1. Verbatim Devanāgarī akṣara alignment preserves sandhi avagraha stacks losslessly
+    const avagrahaSyls = analyzeSanskritProsody("śūnyat'aiva");
+    const avagrahaDeva = alignDevanagariAksharasToSyllables('शून्यत्ऽऐव', avagrahaSyls);
+    const avagrahaTokens = avagrahaDeva.filter((t) => t.kind === 'token');
+    expect(avagrahaDeva.map((t) => t.text).join('')).toBe('शून्यत्ऽऐव');
+    expect(avagrahaTokens.map((t) => t.text)).toContain('त्ऽऐ');
+
+    // 2. Meaning gloss alignment supports explicit iast(gloss) (e.g. 悉昙字门总持), homage formulas,
+    //    exact comma-separated word glosses, and gracefully returns [] on unaligned narrative prose
+    const db13Iast = 'ṣṭa sarva sa tva pa ri mo ca na ya ta dya thā';
+    const db13Syls = analyzeSanskritProsody(db13Iast);
+    const db13Meaning =
+      '悉昙字门总持：ṣṭa(六度满行清净)、sarva(一切、普皆遍满)、satva(有情众生)、parimocanaya(普令解脱)、tadyathā(即说咒曰)';
+    const db13Aligned = alignMeaningToSyllables(db13Meaning, db13Syls);
+    expect(db13Aligned.map((t) => t.text).join('')).toBe(db13Meaning);
+    const db13MeaningTokens = db13Aligned.filter((t) => t.kind === 'token');
+    expect(db13MeaningTokens.length).toBe(5);
+    const sarvaGloss = db13MeaningTokens.find((t) => t.text.startsWith('sarva('));
+    expect(sarvaGloss).toBeDefined();
+    expect(sarvaGloss!.firstSylIndex).toBe(2);
+    expect(sarvaGloss!.lastSylIndex).toBe(3);
+
+    const homageSyls = analyzeSanskritProsody('oṃ namo bhagavatyai prajñāpāramitāyai');
+    const homageMeaning = '嗡！归命顶礼世尊·般若波罗蜜多！';
+    const homageAligned = alignMeaningToSyllables(homageMeaning, homageSyls);
+    expect(homageAligned.map((t) => t.text).join('')).toBe(homageMeaning);
+    expect(homageAligned.filter((t) => t.kind === 'token').length).toBeGreaterThanOrEqual(3);
+
+    const proseSyls = analyzeSanskritProsody('gate gate pāragate pārasaṃgate bodhi svāhā');
+    expect(
+      alignMeaningToSyllables('这是一段不按词序一一对应的自由意译说明文字，用于确认不会误切分。', proseSyls)
+    ).toEqual([]);
+
+    // 3. TheaterLiveFocalVerse: paused parallel hover across all 6 layers (including 释义)
+    const baseEntry = FIRST_SCREEN_CORPUS[0];
+    const syntheticVerse: DharaniEntry['verses'][number] = {
+      ...baseEntry.verses[0],
+      id: 'hover-sync-db13-v13',
+      index: 13,
+      iast: db13Iast,
+      siddhamOriginal: '',
+      devanagariOriginal: '',
+      modernPhoneticZh: '',
+      classicalTranslitZh: '瑟吒 萨嚩 萨埵 钵哩 谟左 拿呀 怛你也他',
+      meaningZh: db13Meaning,
+      fieldSources: {
+        iast: 'db-original',
+        siddham: 'derived-reference',
+        devanagari: 'derived-reference',
+        modernPhoneticZh: 'derived-reference',
+        classicalTranslitZh: 'db-original',
+        meaningZh: 'db-original',
+      },
+    };
+    const syntheticDisplay = resolveTheaterVerseDisplay(syntheticVerse, false);
+    const allSixLayers: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: true,
+      showDevanagari: true,
+      showMeaningZh: true,
+    };
+
+    const plan = buildTheaterInterlinearPlan(syntheticVerse, syntheticDisplay, allSixLayers);
+    expect(plan.meaningTokens.filter((t) => t.kind === 'token').length).toBe(5);
+    const unitForSyl2 = plan.units.find((u) => u.firstSylIndex <= 2 && u.lastSylIndex >= 2)!;
+    expect(unitForSyl2).toBeDefined();
+
+    // Paused & hovered on syllable #2 (`sar` inside `sarva`) — should light up ALL 6 layers + 1 callout
+    const pausedParallelHoverHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: syntheticVerse,
+        display: syntheticDisplay,
+        layers: allSixLayers,
+        isPlaying: false,
+        layoutMode: 'parallel',
+        overrideHoveredRange: {
+          firstSylIndex: 2,
+          lastSylIndex: 2,
+          sourceLayer: 'iast',
+          tokenKey: `${unitForSyl2.id}-piast-2`,
+        },
+        onPlaySingleSyllable: () => {},
+      })
+    );
+
+    expect(pausedParallelHoverHtml).toContain('is-siddham is-rb-1 is-rb-linked is-hover-sync');
+    expect(pausedParallelHoverHtml).toContain('is-phonetic is-rb-1 is-rb-linked is-hover-sync');
+    expect(pausedParallelHoverHtml).toContain('is-iast is-rb-1 is-rb-linked is-hover-sync is-hover-origin');
+    expect(pausedParallelHoverHtml).toContain('is-classical is-rb-1 is-rb-linked is-hover-sync');
+    expect(pausedParallelHoverHtml).toContain('is-devanagari is-rb-1 is-rb-linked is-hover-sync');
+    expect(pausedParallelHoverHtml).toContain('is-meaning is-rb-1 is-rb-linked is-hover-sync');
+    expect(pausedParallelHoverHtml.match(/class="theater-syl-callout"/g)).toHaveLength(1);
+    expect(pausedParallelHoverHtml).not.toContain('is-past');
+    expect(pausedParallelHoverHtml).toContain('class="theater-k-devanagari-word"');
+
+    // Hovering a 释义 gloss anchors the single callout on column 1 (Siddhaṃ), never inside wrapped prose
+    const meaningHoverHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: syntheticVerse,
+        display: syntheticDisplay,
+        layers: allSixLayers,
+        isPlaying: false,
+        layoutMode: 'parallel',
+        overrideHoveredRange: {
+          firstSylIndex: 2,
+          lastSylIndex: 3,
+          sourceLayer: 'meaning',
+          tokenKey: `${syntheticVerse.id}-pmean-tok-3`,
+        },
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(meaningHoverHtml.match(/class="theater-syl-callout"/g)).toHaveLength(1);
+    expect(meaningHoverHtml).toMatch(
+      /class="theater-rb-tok is-siddham is-rb-1 is-rb-linked is-hover-sync"[^>]*><span class="theater-syl-callout"/
+    );
+
+    // During live playback, hovering an already-past syllable (#2 while active is #6) must NOT dim it with is-past
+    const playingPastHoverHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: syntheticVerse,
+        display: syntheticDisplay,
+        layers: allSixLayers,
+        isPlaying: true,
+        layoutMode: 'parallel',
+        overrideActiveSylIndex: 6,
+        overrideHoveredRange: {
+          firstSylIndex: 2,
+          lastSylIndex: 2,
+          sourceLayer: 'devanagari',
+        },
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(playingPastHoverHtml).toContain(
+      'theater-k-tok is-siddham theater-rb-tok is-rb-1 is-rb-linked is-hover-sync'
+    );
+    expect(playingPastHoverHtml).not.toContain('is-past theater-rb-tok is-rb-1 is-rb-linked');
+    expect(playingPastHoverHtml.match(/class="theater-syl-callout"/g)).toHaveLength(1);
+
+    // 4. Stacked interlinear mode: paused hover highlights active column + all aligned layers + 1 callout
+    const stackedHoverHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: syntheticVerse,
+        display: syntheticDisplay,
+        layers: allSixLayers,
+        isPlaying: false,
+        layoutMode: 'stacked',
+        overrideHoveredRange: {
+          firstSylIndex: 2,
+          lastSylIndex: 2,
+          sourceLayer: 'iast',
+        },
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(stackedHoverHtml).toContain('theater-il-col is-col-active');
+    expect(stackedHoverHtml).toContain('is-siddham is-rb-1 is-rb-linked is-hover-sync');
+    expect(stackedHoverHtml).toContain('is-phonetic is-rb-1 is-rb-linked is-hover-sync');
+    expect(stackedHoverHtml).toContain('is-iast is-rb-1 is-rb-linked is-hover-sync');
+    expect(stackedHoverHtml).toContain('is-devanagari is-rb-1 is-rb-linked is-hover-sync');
+    expect(stackedHoverHtml.match(/class="theater-syl-callout"/g)).toHaveLength(1);
+
+    // 5. Reader VerseBlock: paused hover adds hover-synced across script layers & prosody syllable pills
+    const verseBlockHoverHtml = renderToStaticMarkup(
+      React.createElement(VerseBlock, {
+        verse: baseEntry.verses[0],
+        config: {
+          ...DEFAULT_SCRIPTS,
+          showSiddham: true,
+          showDevanagari: true,
+          showIast: true,
+          showModernPhoneticZh: true,
+          showClassicalTranslitZh: true,
+          showProsodyMeter: true,
+        },
+        isVersePlaying: false,
+        overrideHoveredRange: { firstSylIndex: 1, lastSylIndex: 1 },
+        autoScroll: false,
+        onPlayVerse: () => {},
+        onPlaySyllable: () => {},
+        onOpenWordDetail: () => {},
+      })
+    );
+    expect((verseBlockHoverHtml.match(/hover-synced/g) || []).length).toBeGreaterThanOrEqual(5);
+
+    // 6. CSS parity checks: theater.css unifies hover highlight with spoken highlight + right-edge safety
+    const theaterCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/styles/theater.css'),
+      'utf8'
+    );
+    expect(theaterCss).toContain('.theater-root .theater-rb-tok.is-rb-linked,\n.theater-root .theater-rb-tok.is-hover-sync,\n.theater-root .theater-k-tok.theater-rb-tok.is-spoken');
+    expect(theaterCss).toContain('.theater-parallel-focal-cell:last-child:not(.is-first-expanded) .theater-syl-callout');
+    expect(theaterCss).toContain('.theater-k-devanagari-word');
+    expect(theaterCss).toContain('.theater-rb-tok.is-meaning');
+
+    const readerCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/styles/reader.css'),
+      'utf8'
+    );
+    expect(readerCss).toContain('.inline-syl-token.active-spoken,\n.inline-syl-token.hover-synced');
+    expect(readerCss).toContain('.syllable-pill.active-spoken,\n.syllable-pill.hover-synced');
   });
 });
 

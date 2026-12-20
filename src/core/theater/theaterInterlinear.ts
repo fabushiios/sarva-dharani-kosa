@@ -19,6 +19,7 @@ import {
 } from '../sanskrit/phoneticMapperCore';
 import {
   alignClassicalTranslitToSyllables,
+  alignMeaningToSyllables,
   alignSiddhamAksharasToSyllables,
   alignWhitespaceTokensToSyllables,
   buildDevanagariSyllableTokens,
@@ -136,6 +137,8 @@ export interface TheaterInterlinearPlan {
   activeAllLayers: TheaterScriptLayerId[];
   /** True when meaningZh is paired directly inside each interlinear unit (e.g. Siddhaṃ + 释义 only) */
   interleaveMeaningInUnits: boolean;
+  /** Structurally aligned Chinese meaning gloss tokens (for cross-script hover & live recitation) */
+  meaningTokens: AlignedTranslitToken[];
   /** Ordered word/subword/phrase interlinear units */
   units: TheaterInterlinearUnit[];
   /** Visual density hint for adaptive multi-band typography */
@@ -861,6 +864,11 @@ export function buildTheaterInterlinearPlan(
     }));
   }
 
+  const meaningTokens =
+    display.meaningZh && rawSyllables.length > 0
+      ? alignMeaningToSyllables(display.meaningZh, rawSyllables)
+      : [];
+
   // Adaptive typography density based on verse length and active stack height
   const sylCount = enrichedSyllables.length || Math.ceil(Array.from(display.classicalZh || '').length);
   const stackDepth = activeAlignedLayers.length + (interleaveMeaningInUnits ? 1 : 0);
@@ -877,6 +885,7 @@ export function buildTheaterInterlinearPlan(
     activeAlignedLayers,
     activeAllLayers,
     interleaveMeaningInUnits,
+    meaningTokens,
     units,
     density,
   };

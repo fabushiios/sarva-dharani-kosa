@@ -530,7 +530,8 @@
   border-bottom: 2px solid rgba(158, 42, 43, 0.35);
 }
 
-.inline-syl-token.active-spoken {
+.inline-syl-token.active-spoken,
+.inline-syl-token.hover-synced {
   background: linear-gradient(135deg, #b91c1c 0%, #c27803 100%) !important;
   color: #ffffff !important;
   text-shadow: 0 0 0.45px rgba(255, 255, 255, 0.9);
@@ -665,7 +666,10 @@
 
 .inline-syl-token.active-spoken .phon-sub,
 .inline-syl-token.active-spoken .phon-iast-paren,
-.syllable-pill.active-spoken .phon-sub {
+.syllable-pill.active-spoken .phon-sub,
+.inline-syl-token.hover-synced .phon-sub,
+.inline-syl-token.hover-synced .phon-iast-paren,
+.syllable-pill.hover-synced .phon-sub {
   color: #ffffff !important;
   opacity: 0.96;
 }
@@ -946,7 +950,8 @@
   border-color: rgba(158, 42, 43, 0.35);
 }
 
-.syllable-pill.active-spoken {
+.syllable-pill.active-spoken,
+.syllable-pill.hover-synced {
   background: linear-gradient(135deg, #b91c1c 0%, #c27803 100%);
   color: #ffffff;
   border: 2px solid #fbbf24;
@@ -958,7 +963,12 @@
 .syllable-pill.active-spoken .syl-iast,
 .syllable-pill.active-spoken .syl-ipa,
 .syllable-pill.active-spoken .syl-modern-zh,
-.syllable-pill.active-spoken .syl-tang-zh {
+.syllable-pill.active-spoken .syl-tang-zh,
+.syllable-pill.hover-synced .syl-meter,
+.syllable-pill.hover-synced .syl-iast,
+.syllable-pill.hover-synced .syl-ipa,
+.syllable-pill.hover-synced .syl-modern-zh,
+.syllable-pill.hover-synced .syl-tang-zh {
   color: #ffffff !important;
 }
 
@@ -1308,7 +1318,9 @@
 }
 
 .inline-syl-token.active-spoken .prov-seg-orig,
-.inline-syl-token.active-spoken .prov-seg-ref {
+.inline-syl-token.active-spoken .prov-seg-ref,
+.inline-syl-token.hover-synced .prov-seg-orig,
+.inline-syl-token.hover-synced .prov-seg-ref {
   color: #ffffff !important;
   background: transparent !important;
   text-decoration-color: rgba(255, 255, 255, 0.72) !important;
