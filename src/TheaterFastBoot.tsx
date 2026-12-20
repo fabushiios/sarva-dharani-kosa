@@ -7,8 +7,8 @@
  * searchEngine, meritWikiLinkEngine, or 300 KiB of Scriptorium CSS before First Paint!
  *
  * Seamlessly hands off to `lazy(() => import('./App'))` (and preloads it in the background on idle)
- * whenever the user switches to 藏经阁精读, submits a full-corpus search, opens AI Q&A, or opens a
- * CBETA canon scripture.
+ * only when the user explicitly switches to 藏经阁精读 or opens full AI Q&A studio;
+ * full-corpus & CBETA canon search now run natively inside the Douyin Theater!
  */
 import React, {
   Suspense,

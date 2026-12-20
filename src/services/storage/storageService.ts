@@ -290,3 +290,49 @@ export function saveExperienceMode(mode: StoredExperienceMode): void {
   }
 }
 
+const THEATER_SEARCH_HISTORY_KEY = 'sarva_theater_search_history_v1';
+const MAX_THEATER_SEARCH_HISTORY = 10;
+
+export function loadTheaterSearchHistory(): string[] {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(THEATER_SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .slice(0, MAX_THEATER_SEARCH_HISTORY);
+  } catch {
+    return [];
+  }
+}
+
+export function saveTheaterSearchHistory(items: readonly string[]): void {
+  try {
+    const cleaned = items
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, MAX_THEATER_SEARCH_HISTORY);
+    getLocalStorageSafe()?.setItem(THEATER_SEARCH_HISTORY_KEY, JSON.stringify(cleaned));
+  } catch {
+    // ignore
+  }
+}
+
+export function pushTheaterSearchHistory(query: string): string[] {
+  const q = query.trim();
+  const prev = loadTheaterSearchHistory();
+  if (!q) return prev;
+  const next = [q, ...prev.filter((item) => item !== q)].slice(0, MAX_THEATER_SEARCH_HISTORY);
+  saveTheaterSearchHistory(next);
+  return next;
+}
+
+export function removeTheaterSearchHistoryItem(query: string): string[] {
+  const q = query.trim();
+  const next = loadTheaterSearchHistory().filter((item) => item !== q);
+  saveTheaterSearchHistory(next);
+  return next;
+}
+
+

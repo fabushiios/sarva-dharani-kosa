@@ -11,17 +11,20 @@ import React, {
 } from 'react';
 import {
   AlignJustify,
+  ArrowLeft,
   BookMarked,
   BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
   Code2,
   Compass,
   Database,
   Download,
   FileAudio,
+  Flame,
   Globe,
   GraduationCap,
   Heart,
@@ -42,6 +45,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -104,6 +108,12 @@ import {
   loadFullCloudCorpus,
 } from '../../services/corpus/cloudCorpusService';
 import {
+  loadTheaterSearchHistory,
+  pushTheaterSearchHistory,
+  removeTheaterSearchHistoryItem,
+  saveTheaterSearchHistory,
+} from '../../services/storage/storageService';
+import {
   THEATER_SCRIPT_LAYER_DEFS,
   TheaterLiveFocalVerse,
   type TheaterStageLayerFlags,
@@ -152,6 +162,16 @@ const TheaterMeritsShowcase = lazy(() =>
     default: m.TheaterMeritsShowcase,
   }))
 );
+const TheaterSearchResultsView = lazy(() =>
+  import('./TheaterSearchResultsView').then((m) => ({
+    default: m.TheaterSearchResultsView,
+  }))
+);
+const TheaterCanonReaderModal = lazy(() =>
+  import('./TheaterCanonReaderModal').then((m) => ({
+    default: m.TheaterCanonReaderModal,
+  }))
+);
 
 type SearchEngineMod = typeof import('../../core/search/searchEngine');
 let cachedSearchEngineMod: SearchEngineMod | null = null;
@@ -167,8 +187,22 @@ function loadSearchEngineModule(): Promise<SearchEngineMod> {
   return searchEngineModPromise;
 }
 
+type CanonLibraryMod = typeof import('../../services/canon/canonLibraryService');
+let cachedCanonLibraryMod: CanonLibraryMod | null = null;
+let canonLibraryModPromise: Promise<CanonLibraryMod> | null = null;
+function loadCanonLibraryModule(): Promise<CanonLibraryMod> {
+  if (cachedCanonLibraryMod) return Promise.resolve(cachedCanonLibraryMod);
+  if (!canonLibraryModPromise) {
+    canonLibraryModPromise = import('../../services/canon/canonLibraryService').then((m) => {
+      cachedCanonLibraryMod = m;
+      return m;
+    });
+  }
+  return canonLibraryModPromise;
+}
+
 type TheaterDrawerTab = 'scroll' | 'original' | 'merits' | 'ai' | 'library';
-export type TheaterViewMode = 'home' | 'fullscreen';
+export type TheaterViewMode = 'home' | 'search' | 'fullscreen';
 
 export interface DouyinMantraTheaterProps {
   activeEntry: DharaniEntry;
@@ -186,14 +220,15 @@ export interface DouyinMantraTheaterProps {
   onStopPlayback: () => void;
   onPlaySingleSyllable: (iastSyl: string) => void;
   onRequestShare: (entry: DharaniEntry, verseIdx?: number | null) => void;
-  onSelectSearchSuggestion: (item: SearchSuggestionItem) => void;
-  onSubmitFullSearch: (query: string) => void;
+  onSelectSearchSuggestion?: (item: SearchSuggestionItem) => void;
+  onSubmitFullSearch?: (query: string) => void;
   onSwitchToScriptorium: (targetTab?: ActiveWorkspaceTab) => void;
   onAskBuddhistAiFull: (entry: DharaniEntry) => void;
   onOpenWikiLinkEntry?: (targetEntry: DharaniEntry) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   initialViewMode?: TheaterViewMode;
+  initialSearchQuery?: string;
   /** Optional deterministic stage layout mode override for unit tests ('parallel' wide desktop vs 'stacked' mobile) */
   overrideStageLayoutMode?: TheaterStageLayoutMode;
 }
@@ -204,12 +239,15 @@ const PARALLEL_DESKTOP_MIN_STAGE_PX = 860;
 const RATE_STEPS = [0.65, 0.85, 1, 1.25, 1.5] as const;
 
 const POPULAR_SEARCH_CHIPS = [
-  '大白伞盖',
   '大悲咒',
+  '大白伞盖',
   '心经',
+  '楞严咒',
+  '大宝积经',
   '药师咒',
   '佛顶尊胜',
-  '楞严咒',
+  '金刚经',
+  '准提咒',
   '无量寿',
 ] as const;
 
@@ -385,27 +423,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   onStopPlayback,
   onPlaySingleSyllable,
   onRequestShare,
-  onSelectSearchSuggestion,
-  onSubmitFullSearch,
   onSwitchToScriptorium,
   onAskBuddhistAiFull,
   onOpenWikiLinkEntry,
   theme,
   onToggleTheme,
   initialViewMode = 'home',
+  initialSearchQuery = '',
   overrideStageLayoutMode,
 }) => {
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
+  const [returnBrowseMode, setReturnBrowseMode] = useState<'home' | 'search'>(
+    initialViewMode === 'search' ? 'search' : 'home'
+  );
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
   const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>('all');
   const [fullscreenFeedIds, setFullscreenFeedIds] = useState<string[] | null>(null);
+  const [transientFullscreenEntry, setTransientFullscreenEntry] = useState<DharaniEntry | null>(null);
   const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
   const [focusVerseIdx, setFocusVerseIdx] = useState<number>(0);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
-  const [searchDraft, setSearchDraft] = useState<string>('');
+  const [searchDraft, setSearchDraft] = useState<string>(initialSearchQuery);
+  const [activeSearchQuery, setActiveSearchQuery] = useState<string>(initialSearchQuery);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => loadTheaterSearchHistory());
+  const [lazyCanonCatalog, setLazyCanonCatalog] = useState<CanonCatalogItem[]>([]);
+  const [loadingCanonCatalog, setLoadingCanonCatalog] = useState<boolean>(false);
+  const [canonModalItem, setCanonModalItem] = useState<CanonCatalogItem | null>(null);
   const deferredSearch = useDeferredValue(searchDraft);
   const [desktopSearchFocused, setDesktopSearchFocused] = useState<boolean>(false);
   const [slideAnim, setSlideAnim] = useState<'up' | 'down' | null>(null);
@@ -580,8 +626,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return [activeEntry, ...rawChannelPlaylist];
   }, [rawChannelPlaylist, activeEntry, channel, bookmarkedIds]);
 
-  // Inside fullscreen modal, honor the clicked category's feed order using live hydrated entries
+  const effectiveCanonCatalog = useMemo(
+    () => (canonCatalog.length > 0 ? canonCatalog : lazyCanonCatalog),
+    [canonCatalog, lazyCanonCatalog]
+  );
+
+  // Inside fullscreen modal, honor the clicked category's or search feed's order using live hydrated entries
   const playlist = useMemo(() => {
+    if (viewMode === 'fullscreen' && transientFullscreenEntry) {
+      return [transientFullscreenEntry, ...channelPlaylist.filter((e) => e.id !== transientFullscreenEntry.id)];
+    }
     if (viewMode === 'fullscreen' && fullscreenFeedIds && fullscreenFeedIds.length > 0) {
       const resolved: DharaniEntry[] = [];
       const seen = new Set<string>();
@@ -600,14 +654,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     }
     return channelPlaylist;
-  }, [viewMode, fullscreenFeedIds, allEntriesByIdMap, channelPlaylist, activeEntry]);
+  }, [viewMode, transientFullscreenEntry, fullscreenFeedIds, allEntriesByIdMap, channelPlaylist, activeEntry]);
+
+  const effectiveActiveId =
+    viewMode === 'fullscreen' && transientFullscreenEntry
+      ? transientFullscreenEntry.id
+      : activeEntry.id;
 
   const currentFeedIdx = useMemo(() => {
-    const found = playlist.findIndex((e) => e.id === activeEntry.id);
+    const found = playlist.findIndex((e) => e.id === effectiveActiveId);
     return found >= 0 ? found : 0;
-  }, [playlist, activeEntry.id]);
+  }, [playlist, effectiveActiveId]);
 
-  const currentEntry = playlist[currentFeedIdx] || activeEntry;
+  const currentEntry =
+    (viewMode === 'fullscreen' && transientFullscreenEntry) ||
+    playlist[currentFeedIdx] ||
+    activeEntry;
   const nextEntry = currentFeedIdx + 1 < playlist.length ? playlist[currentFeedIdx + 1] : null;
   const historyPrevEntry = useMemo(() => {
     if (visitHistory.length === 0) return null;
@@ -634,20 +696,33 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const allEntriesRef = useRef(allEntries);
   allEntriesRef.current = allEntries;
-  const canonCatalogRef = useRef(canonCatalog);
-  canonCatalogRef.current = canonCatalog;
+  const canonCatalogRef = useRef(effectiveCanonCatalog);
+  canonCatalogRef.current = effectiveCanonCatalog;
 
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
+  const pendingInitialVerseIdxRef = useRef<{ entryId: string; verseIdx: number } | null>(null);
 
-  // Reset verse focus & MV drag state ONLY when switching to a different mantra (never when nextEntry hydrates in background!)
+  // Reset verse focus & MV drag state ONLY when switching to a different mantra (honoring search-hit verse jump!)
   useEffect(() => {
-    setFocusVerseIdx(0);
+    const pending = pendingInitialVerseIdxRef.current;
+    if (pending && pending.entryId === currentEntry.id) {
+      const clamped = Math.max(
+        0,
+        Math.min(Math.max(0, currentEntry.verses.length - 1), pending.verseIdx)
+      );
+      setFocusVerseIdx(clamped);
+      if (currentEntry.verses.length > 0) {
+        pendingInitialVerseIdxRef.current = null;
+      }
+    } else {
+      setFocusVerseIdx(0);
+    }
     setMvPreviewVerseIdx(null);
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
     setWheelContentSelection(null);
     setDrawerVerseLimit(40);
-  }, [currentEntry.id]);
+  }, [currentEntry.id, currentEntry.verses.length]);
 
   // Pre-hydrate active entry immediately if unhydrated; defer upcoming nextEntry prefetch
   // by 2.8s so opening Fullscreen never competes with multi-MB shard decoding or IDB writes!
@@ -670,7 +745,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => window.clearTimeout(timer);
   }, [viewMode, currentEntry, nextEntry]);
 
-  // If user swiped into a cloud stub while audio was already unlocked, start chanting as soon as its shard hydrates
+  // If user swiped or opened from search into a cloud stub while audio was already unlocked, start chanting as soon as its shard hydrates
   useEffect(() => {
     if (
       pendingAutoplayEntryIdRef.current === currentEntry.id &&
@@ -678,7 +753,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       audioUnlockedRef.current
     ) {
       pendingAutoplayEntryIdRef.current = null;
-      void sanskritAudioEngine.playVerses(currentEntry.verses, 0, false);
+      const pending = pendingInitialVerseIdxRef.current;
+      const startIdx =
+        pending && pending.entryId === currentEntry.id
+          ? Math.max(0, Math.min(currentEntry.verses.length - 1, pending.verseIdx))
+          : 0;
+      void sanskritAudioEngine.playVerses(currentEntry.verses, startIdx, false);
     }
   }, [currentEntry.id, currentEntry.verses]);
 
@@ -783,15 +863,66 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     mode: playbackState.mode,
   });
 
-  // Lazily load search engine + full corpus index only when user interacts with Search!
+  // Lazily load search engine + full corpus + CBETA canon catalog ONLY when user interacts with Search!
   const [searchEngineReady, setSearchEngineReady] = useState<boolean>(() => Boolean(cachedSearchEngineMod));
+  const searchEngaged =
+    desktopSearchFocused ||
+    searchOpen ||
+    viewMode === 'search' ||
+    searchDraft.trim().length > 0 ||
+    activeSearchQuery.trim().length > 0;
+
   useEffect(() => {
-    if (!desktopSearchFocused && !searchOpen && !searchDraft.trim()) return;
+    if (!searchEngaged) return;
+    let cancelled = false;
     void loadFullCloudCorpus();
     if (!cachedSearchEngineMod) {
-      void loadSearchEngineModule().then(() => setSearchEngineReady(true));
+      void loadSearchEngineModule().then((mod) => {
+        if (cancelled) return;
+        setSearchEngineReady(true);
+        if (canonCatalogRef.current.length > 0) {
+          mod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
+        }
+      });
+    } else if (canonCatalogRef.current.length > 0) {
+      cachedSearchEngineMod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
     }
-  }, [desktopSearchFocused, searchOpen, searchDraft]);
+
+    if (canonCatalog.length === 0 && lazyCanonCatalog.length === 0) {
+      setLoadingCanonCatalog(true);
+      void loadCanonLibraryModule()
+        .then((mod) => mod.loadCanonCatalog())
+        .then((cat) => {
+          if (cancelled) return;
+          setLazyCanonCatalog(cat);
+          if (cachedSearchEngineMod) {
+            cachedSearchEngineMod.hydrateCanonCatalogForSearch(cat);
+          } else {
+            void loadSearchEngineModule().then((sMod) => {
+              if (!cancelled) {
+                sMod.hydrateCanonCatalogForSearch(cat);
+                setSearchEngineReady(true);
+              }
+            });
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setLoadingCanonCatalog(false);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchEngaged, canonCatalog.length, lazyCanonCatalog.length]);
+
+  // Keep search engine canon index synced when parent provides canonCatalog
+  useEffect(() => {
+    if (effectiveCanonCatalog.length > 0 && cachedSearchEngineMod) {
+      cachedSearchEngineMod.hydrateCanonCatalogForSearch(effectiveCanonCatalog);
+    }
+  }, [effectiveCanonCatalog, searchEngineReady]);
 
   // Search suggestions (0 KB search engine loaded until user focuses/types in Search!)
   const searchSuggestions = useMemo(() => {
@@ -800,7 +931,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return cachedSearchEngineMod.getSearchSuggestions(allEntries, q, 8, 'all', {
       preferDharaniDatabase: true,
     });
-  }, [allEntries, deferredSearch, searchEngineReady]);
+  }, [allEntries, deferredSearch, searchEngineReady, effectiveCanonCatalog.length]);
 
   // Close desktop search dropdown on click outside
   useEffect(() => {
@@ -852,6 +983,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const transitionToEntry = useCallback(
     (target: DharaniEntry, direction: 'up' | 'down', recordHistory: boolean) => {
       if (!target || target.id === currentEntry.id) return;
+      setTransientFullscreenEntry(target.id.startsWith('canon-scripture-') ? target : null);
       if (recordHistory) {
         setVisitHistory((prev) => {
           if (prev[prev.length - 1] === currentEntry.id) return prev;
@@ -861,7 +993,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setSlideAnim(direction);
       window.setTimeout(() => setSlideAnim(null), 320);
       stopPlaybackManually();
-      onSelectEntry(target.id);
+      if (!target.id.startsWith('canon-scripture-')) {
+        onSelectEntry(target.id);
+      }
       if (audioUnlockedRef.current) {
         if (target.verses.length > 0) {
           pendingAutoplayEntryIdRef.current = null;
@@ -904,8 +1038,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   goPrevRef.current = goPrev;
 
   const handleOpenCardFullscreen = useCallback(
-    (entry: DharaniEntry, categoryFeed: DharaniEntry[]) => {
-      setFullscreenFeedIds(categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null);
+    (entry: DharaniEntry, categoryFeed: DharaniEntry[], initialVerseIdx?: number) => {
+      if (viewMode === 'search' || viewMode === 'home') {
+        setReturnBrowseMode(viewMode);
+      }
+      const isTransientCanon = entry.id.startsWith('canon-scripture-');
+      setTransientFullscreenEntry(isTransientCanon ? entry : null);
+      setFullscreenFeedIds(
+        !isTransientCanon && categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null
+      );
+      setCanonModalItem(null);
       setDrawerTab(null);
       setAcousticOpen(false);
       setWheelModalOpen(false);
@@ -915,19 +1057,33 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       audioUnlockedRef.current = true;
       manualStopRef.current = false;
       onStopPlayback();
-      onSelectEntry(entry.id);
+      if (!isTransientCanon) {
+        onSelectEntry(entry.id);
+      }
+      const safeVerseIdx =
+        typeof initialVerseIdx === 'number' && initialVerseIdx >= 0 ? initialVerseIdx : 0;
+      if (safeVerseIdx > 0) {
+        pendingInitialVerseIdxRef.current = { entryId: entry.id, verseIdx: safeVerseIdx };
+        setFocusVerseIdx(
+          entry.verses.length > 0 ? Math.min(entry.verses.length - 1, safeVerseIdx) : safeVerseIdx
+        );
+      } else {
+        pendingInitialVerseIdxRef.current = null;
+        setFocusVerseIdx(0);
+      }
       if (entry.verses.length > 0) {
         pendingAutoplayEntryIdRef.current = null;
+        const clampedStart = Math.max(0, Math.min(entry.verses.length - 1, safeVerseIdx));
         window.setTimeout(() => {
           manualStopRef.current = false;
-          void sanskritAudioEngine.playVerses(entry.verses, 0, false);
+          void sanskritAudioEngine.playVerses(entry.verses, clampedStart, false);
         }, 50);
-      } else {
+      } else if (!isTransientCanon) {
         pendingAutoplayEntryIdRef.current = entry.id;
         void ensureEntryHydrated(entry.id);
       }
     },
-    [onStopPlayback, onSelectEntry]
+    [viewMode, onStopPlayback, onSelectEntry]
   );
 
   const handleExitFullscreen = useCallback(() => {
@@ -937,8 +1093,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setWheelModalOpen(false);
     setCleanScreen(false);
     setDesktopSearchFocused(false);
-    setViewMode('home');
-  }, [stopPlaybackManually]);
+    setTransientFullscreenEntry(null);
+    setViewMode(returnBrowseMode === 'search' && activeSearchQuery.trim() ? 'search' : 'home');
+  }, [stopPlaybackManually, returnBrowseMode, activeSearchQuery]);
 
   const toggleBrowserFullscreen = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -1020,15 +1177,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const inInput =
         t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (ev.key === 'Escape') {
-        if (wheelModalOpen) setWheelModalOpen(false);
+        if (canonModalItem) setCanonModalItem(null);
+        else if (wheelModalOpen) setWheelModalOpen(false);
         else if (searchOpen) setSearchOpen(false);
+        else if (desktopSearchFocused) setDesktopSearchFocused(false);
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
         else if (cleanScreen) setCleanScreen(false);
         else if (viewMode === 'fullscreen') handleExitFullscreen();
         return;
       }
-      if (viewMode !== 'fullscreen' || inInput || searchOpen || wheelModalOpen) return;
+      if (viewMode !== 'fullscreen' || inInput || searchOpen || wheelModalOpen || canonModalItem) return;
       if (ev.key === 'ArrowDown' || ev.key.toLowerCase() === 'j') {
         if (drawerTab) return;
         ev.preventDefault();
@@ -1057,8 +1216,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     viewMode,
     drawerTab,
     searchOpen,
+    desktopSearchFocused,
     acousticOpen,
     wheelModalOpen,
+    canonModalItem,
     cleanScreen,
     handleExitFullscreen,
     togglePlayPause,
@@ -1357,14 +1518,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handlePickChannel = (nextCh: TheaterFeedChannel, enterFullscreen = false) => {
     setChannel(nextCh);
     setFullscreenFeedIds(null);
+    setTransientFullscreenEntry(null);
+    setCanonModalItem(null);
     setFeedAnchorId(currentEntry.id);
     setDiscoveryCategory('all');
     if (enterFullscreen) {
+      setReturnBrowseMode('home');
       setViewMode('fullscreen');
     } else {
       stopPlaybackManually();
       setDrawerTab(null);
       setAcousticOpen(false);
+      setReturnBrowseMode('home');
       setViewMode('home');
     }
     const nextList = buildTheaterFeedPlaylist({
@@ -1383,30 +1548,75 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   };
 
+  const handleRunSearch = useCallback(
+    (rawQuery: string) => {
+      const q = rawQuery.trim();
+      if (!q) return;
+      setSearchOpen(false);
+      setDesktopSearchFocused(false);
+      setDrawerTab(null);
+      setAcousticOpen(false);
+      setWheelModalOpen(false);
+      setCanonModalItem(null);
+      setTransientFullscreenEntry(null);
+      stopPlaybackManually();
+      setSearchDraft(q);
+      setActiveSearchQuery(q);
+      setReturnBrowseMode('search');
+      setSearchHistory(pushTheaterSearchHistory(q));
+      setViewMode('search');
+    },
+    [stopPlaybackManually]
+  );
+
+  const handleExitSearch = useCallback(() => {
+    setDesktopSearchFocused(false);
+    setCanonModalItem(null);
+    setSearchDraft('');
+    setActiveSearchQuery('');
+    setReturnBrowseMode('home');
+    setViewMode('home');
+  }, []);
+
+  const handleRemoveHistoryItem = useCallback((kw: string) => {
+    setSearchHistory(removeTheaterSearchHistoryItem(kw));
+  }, []);
+
+  const handleClearSearchHistory = useCallback(() => {
+    saveTheaterSearchHistory([]);
+    setSearchHistory([]);
+  }, []);
+
+  const handleOpenCanonScriptureInTheater = useCallback((item: CanonCatalogItem) => {
+    setSearchOpen(false);
+    setDesktopSearchFocused(false);
+    setCanonModalItem(item);
+  }, []);
+
   const handlePickSuggestion = (item: SearchSuggestionItem) => {
     setSearchOpen(false);
     setDesktopSearchFocused(false);
-    setSearchDraft('');
     if (item.entry) {
-      if (viewMode === 'home') {
-        handleOpenCardFullscreen(item.entry, channelPlaylist);
-      } else {
+      const verseIdx =
+        typeof item.matchedVerseIndex === 'number' && item.matchedVerseIndex >= 0
+          ? item.matchedVerseIndex
+          : undefined;
+      if (viewMode === 'fullscreen') {
+        if (verseIdx !== undefined && verseIdx > 0) {
+          pendingInitialVerseIdxRef.current = { entryId: item.entry.id, verseIdx };
+        }
         transitionToEntry(item.entry, 'up', true);
+      } else {
+        handleOpenCardFullscreen(item.entry, channelPlaylist, verseIdx);
       }
       return;
     }
-    // Non-mantra canon scripture / Taisho opens in Scriptorium reader cleanly
-    onSwitchToScriptorium('canon-reader');
-    onSelectSearchSuggestion(item);
-  };
-
-  const handleRunSearch = (rawQuery: string) => {
-    const q = rawQuery.trim();
-    if (!q) return;
-    setSearchOpen(false);
-    setDesktopSearchFocused(false);
-    onSwitchToScriptorium('canon-reader');
-    onSubmitFullSearch(q);
+    if (item.canonItem) {
+      handleOpenCanonScriptureInTheater(item.canonItem);
+      return;
+    }
+    // Fallback: keep everything natively inside Douyin search results
+    handleRunSearch(item.titleZh.replace(/^《|》$/g, '') || searchDraft);
   };
 
   const isDrawerFangshanReconstructed = useMemo(
@@ -1436,32 +1646,117 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [fullSummaryConfig, scriptConfig, onScriptConfigChange]
   );
 
-  // Reusable Douyin Search Popover List
+  // Reusable Douyin Search Popover (History + Hot Search when empty; Live Suggestions + Full In-Theater Search when typing)
   const renderSearchSuggestionsDropdown = () => {
-    if (!desktopSearchFocused || !searchDraft.trim()) return null;
+    if (!desktopSearchFocused) return null;
+    const trimmed = searchDraft.trim();
+
+    if (!trimmed) {
+      return (
+        <div className="theater-search-popover is-discovery-popover" role="listbox" aria-label="搜索历史与猜你想搜">
+          {searchHistory.length > 0 && (
+            <div className="theater-popover-block">
+              <div className="theater-popover-block-head">
+                <span className="theater-popover-block-title">
+                  <Clock size={12} aria-hidden="true" />
+                  搜索历史
+                </span>
+                <button
+                  type="button"
+                  className="theater-popover-clear-btn"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleClearSearchHistory}
+                >
+                  <Trash2 size={11} aria-hidden="true" />
+                  <span>清空</span>
+                </button>
+              </div>
+              <div className="theater-history-chip-list">
+                {searchHistory.map((kw) => (
+                  <span key={kw} className="theater-history-chip">
+                    <button
+                      type="button"
+                      className="theater-history-chip-btn"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleRunSearch(kw)}
+                    >
+                      {kw}
+                    </button>
+                    <button
+                      type="button"
+                      className="theater-history-chip-del"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleRemoveHistoryItem(kw)}
+                      aria-label={`删除搜索历史 ${kw}`}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="theater-popover-block">
+            <div className="theater-popover-block-head">
+              <span className="theater-popover-block-title">
+                <Flame size={12} className="is-flame" aria-hidden="true" />
+                猜你想搜
+              </span>
+            </div>
+            <div className="theater-hot-grid">
+              {POPULAR_SEARCH_CHIPS.map((kw, idx) => (
+                <button
+                  key={kw}
+                  type="button"
+                  className="theater-hot-item"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleRunSearch(kw)}
+                >
+                  <span className={`theater-hot-rank ${idx < 3 ? 'is-top' : ''}`}>{idx + 1}</span>
+                  <span className="theater-hot-text">{kw}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div className="theater-search-popover" role="listbox">
-        {searchSuggestions.length === 0 ? (
+      <div className="theater-search-popover" role="listbox" aria-label="实时搜索建议">
+        <button
+          type="button"
+          className="theater-search-option is-query-cta"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => handleRunSearch(trimmed)}
+        >
+          <span className="theater-search-opt-main">
+            <Search size={13} className="theater-search-opt-ico" aria-hidden="true" />
+            <span className="theater-search-opt-title">
+              搜索「<strong>{trimmed}</strong>」全部经咒与大藏经结果
+            </span>
+          </span>
+          <span className="theater-search-opt-db is-accent">回车直达</span>
+        </button>
+
+        {searchSuggestions.map((item, idx) => (
           <button
+            key={`${item.kind}-${item.taishoNo}-${idx}`}
             type="button"
             className="theater-search-option"
-            onClick={() => handleRunSearch(searchDraft)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handlePickSuggestion(item)}
           >
-            <span>按数据库查看「{searchDraft.trim()}」全库检索结果 →</span>
-          </button>
-        ) : (
-          searchSuggestions.map((item, idx) => (
-            <button
-              key={`${item.kind}-${item.taishoNo}-${idx}`}
-              type="button"
-              className="theater-search-option"
-              onClick={() => handlePickSuggestion(item)}
-            >
+            <span className="theater-search-opt-main">
               <span className="theater-search-opt-title">{item.titleZh}</span>
-              <span className="theater-search-opt-db">{item.dbLabelZh}</span>
-            </button>
-          ))
-        )}
+              {item.taishoNo && (
+                <span className="theater-search-opt-code">{item.taishoNo}</span>
+              )}
+            </span>
+            <span className="theater-search-opt-db">{item.dbLabelZh}</span>
+          </button>
+        ))}
       </div>
     );
   };
@@ -1473,8 +1768,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       data-theme-mode={theme}
       data-theater-view={viewMode}
     >
-      {/* 1. Desktop Douyin-Jingxuan Left Navigation Rail (Shown in Discovery Home Mode!) */}
-      {viewMode === 'home' && (
+      {/* 1. Desktop Douyin-Jingxuan Left Navigation Rail (Persistent in both Discovery Home & Search Results!) */}
+      {(viewMode === 'home' || viewMode === 'search') && (
         <aside className="theater-left-rail" aria-label="梵音精选主导航">
           <button
             type="button"
@@ -1495,7 +1790,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             <button
               id="theater-nav-home-jingxuan"
               type="button"
-              className={`theater-rail-item ${channel === 'recommend' ? 'active' : ''}`}
+              className={`theater-rail-item ${viewMode === 'home' && channel === 'recommend' ? 'active' : ''}`}
               onClick={() => handlePickChannel('recommend', false)}
             >
               <LayoutGrid size={18} aria-hidden="true" />
@@ -1526,7 +1821,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
           <nav className="theater-rail-nav" aria-label="我的经库频道">
             {THEATER_CHANNELS.filter((ch) => ch.id !== 'recommend').map((ch) => {
-              const active = channel === ch.id;
+              const active = viewMode === 'home' && channel === ch.id;
               const Icon = ch.id === 'database' ? Database : Heart;
               return (
                 <button
@@ -1597,31 +1892,48 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         </aside>
       )}
 
-      {/* 2. Main Theater Column (Home Grid OR Edge-to-Edge Fullscreen Cinema Player) */}
+      {/* 2. Main Theater Column (Home Grid OR Douyin Search Results OR Edge-to-Edge Fullscreen Cinema Player) */}
       <div className="theater-workspace">
-        {viewMode === 'home' ? (
+        {viewMode === 'home' || viewMode === 'search' ? (
           <>
-            {/* Douyin Jingxuan Home Top Bar (Desktop & Mobile) */}
-            <header className="theater-desktop-topbar is-home-topbar">
-              <button
-                type="button"
-                className="th-mobile-home-brand"
-                onClick={() => handlePickChannel('recommend', false)}
-                aria-label="梵音精选首页"
-              >
-                <span className="brand-seal th-mobile-seal" aria-hidden="true">
-                  <BrandSealIcon />
-                </span>
-                <strong>梵音精选</strong>
-              </button>
+            {/* Douyin Jingxuan Home & Search Top Bar (Desktop & Mobile) */}
+            <header
+              className={`theater-desktop-topbar is-home-topbar ${viewMode === 'search' ? 'is-search-topbar' : ''}`}
+            >
+              {viewMode === 'search' ? (
+                <button
+                  id="th-mobile-search-back-btn"
+                  type="button"
+                  className="th-mobile-search-back"
+                  onClick={handleExitSearch}
+                  aria-label="返回梵音精选首页"
+                >
+                  <ArrowLeft size={18} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="th-mobile-home-brand"
+                  onClick={() => handlePickChannel('recommend', false)}
+                  aria-label="梵音精选首页"
+                >
+                  <span className="brand-seal th-mobile-seal" aria-hidden="true">
+                    <BrandSealIcon />
+                  </span>
+                  <strong>梵音精选</strong>
+                </button>
+              )}
 
-              <div className="theater-desktop-search" ref={desktopSearchRef}>
+              <div
+                className={`theater-desktop-search ${viewMode === 'search' ? 'is-search-active' : ''}`}
+                ref={desktopSearchRef}
+              >
                 <Search size={15} className="theater-search-icon" aria-hidden="true" />
                 <input
                   id="theater-search-input"
                   type="search"
                   className="theater-search-field"
-                  placeholder="搜索你感兴趣的经咒、心经、楞严咒、梵文 IAST 或经号…"
+                  placeholder="搜索你感兴趣的经咒、心经、楞严咒、大宝积经、梵文 IAST 或经号…"
                   value={searchDraft}
                   onFocus={() => setDesktopSearchFocused(true)}
                   onChange={(e) => setSearchDraft(e.target.value)}
@@ -1642,26 +1954,37 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     <X size={14} />
                   </button>
                 )}
+                <span className="theater-search-divider" aria-hidden="true" />
                 <button
+                  id="theater-search-submit-btn"
                   type="button"
                   className="theater-search-submit"
-                  onClick={() => handleRunSearch(searchDraft)}
+                  onClick={() => {
+                    if (searchDraft.trim()) {
+                      handleRunSearch(searchDraft);
+                    } else {
+                      setDesktopSearchFocused(true);
+                    }
+                  }}
                 >
-                  搜索
+                  <Search size={13} aria-hidden="true" />
+                  <span>搜索</span>
                 </button>
                 {renderSearchSuggestionsDropdown()}
               </div>
 
               <div className="theater-topbar-actions">
-                <button
-                  id="theater-mobile-search-btn"
-                  type="button"
-                  className="theater-mobile-icon-btn th-home-mobile-search"
-                  onClick={() => setSearchOpen(true)}
-                  aria-label="搜索经咒"
-                >
-                  <Search size={16} />
-                </button>
+                {viewMode === 'home' && (
+                  <button
+                    id="theater-mobile-search-btn"
+                    type="button"
+                    className="theater-mobile-icon-btn th-home-mobile-search"
+                    onClick={() => setSearchOpen(true)}
+                    aria-label="搜索经咒"
+                  >
+                    <Search size={16} />
+                  </button>
+                )}
 
                 <button
                   id="btn-switch-to-scriptorium"
@@ -1674,14 +1997,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   <span>藏经阁精读</span>
                 </button>
 
-                <button
-                  id="btn-switch-to-scriptorium-mobile"
-                  type="button"
-                  className="theater-mobile-scriptorium-pill th-home-mobile-only"
-                  onClick={() => onSwitchToScriptorium('canon-reader')}
-                >
-                  精读
-                </button>
+                {viewMode === 'home' && (
+                  <button
+                    id="btn-switch-to-scriptorium-mobile"
+                    type="button"
+                    className="theater-mobile-scriptorium-pill th-home-mobile-only"
+                    onClick={() => onSwitchToScriptorium('canon-reader')}
+                  >
+                    精读
+                  </button>
+                )}
 
                 <button
                   id="theater-theme-toggle-btn"
@@ -1707,59 +2032,86 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               </div>
             </header>
 
-            {/* Mobile Channel Tabs Strip inside Home Mode */}
-            <div className="th-mobile-home-channels" role="tablist" aria-label="移动端首页频道">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={channel === 'recommend'}
-                className={`th-mhc-tab ${channel === 'recommend' ? 'active' : ''}`}
-                onClick={() => handlePickChannel('recommend', false)}
-              >
-                精选
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={false}
-                className="th-mhc-tab"
-                onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
-              >
-                刷咒
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={channel === 'bookmarks'}
-                className={`th-mhc-tab ${channel === 'bookmarks' ? 'active' : ''}`}
-                onClick={() => handlePickChannel('bookmarks', false)}
-              >
-                收藏
-              </button>
-            </div>
-
-            {/* 3-Column Douyin Jingxuan Discovery Card Grid */}
-            <TheaterDiscoveryHome
-              basePlaylist={channelPlaylist}
-              allEntries={allEntries}
-              classicIds={classicIdSet}
-              category={discoveryCategory}
-              onCategoryChange={(cat) => {
-                setDiscoveryCategory(cat);
-                if (channel !== 'recommend') {
-                  setChannel('recommend');
+            {viewMode === 'search' ? (
+              <Suspense
+                fallback={
+                  <div className="th-search-loading-shell" role="status">
+                    <Loader2 size={20} className="spin-icon" />
+                    <span>正在检索全库 32 大权威佛典与大藏经…</span>
+                  </div>
                 }
-              }}
-              bookmarkedIds={bookmarkedIds}
-              onToggleBookmark={onToggleBookmark}
-              onOpenCardFullscreen={handleOpenCardFullscreen}
-              activeEntryId={currentEntry.id}
-              emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
-              onResetToAll={() => {
-                setChannel('recommend');
-                setDiscoveryCategory('all');
-              }}
-            />
+              >
+                <TheaterSearchResultsView
+                  query={activeSearchQuery}
+                  allEntries={allEntries}
+                  canonCatalog={effectiveCanonCatalog}
+                  isLoadingCanonCatalog={loadingCanonCatalog}
+                  bookmarkedIds={bookmarkedIds}
+                  activeEntryId={currentEntry.id}
+                  onToggleBookmark={onToggleBookmark}
+                  onQueryChange={handleRunSearch}
+                  onOpenEntryFullscreen={handleOpenCardFullscreen}
+                  onOpenCanonScripture={handleOpenCanonScriptureInTheater}
+                  onExitSearch={handleExitSearch}
+                />
+              </Suspense>
+            ) : (
+              <>
+                {/* Mobile Channel Tabs Strip inside Home Mode */}
+                <div className="th-mobile-home-channels" role="tablist" aria-label="移动端首页频道">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={channel === 'recommend'}
+                    className={`th-mhc-tab ${channel === 'recommend' ? 'active' : ''}`}
+                    onClick={() => handlePickChannel('recommend', false)}
+                  >
+                    精选
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    className="th-mhc-tab"
+                    onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+                  >
+                    刷咒
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={channel === 'bookmarks'}
+                    className={`th-mhc-tab ${channel === 'bookmarks' ? 'active' : ''}`}
+                    onClick={() => handlePickChannel('bookmarks', false)}
+                  >
+                    收藏
+                  </button>
+                </div>
+
+                {/* 3-Column Douyin Jingxuan Discovery Card Grid */}
+                <TheaterDiscoveryHome
+                  basePlaylist={channelPlaylist}
+                  allEntries={allEntries}
+                  classicIds={classicIdSet}
+                  category={discoveryCategory}
+                  onCategoryChange={(cat) => {
+                    setDiscoveryCategory(cat);
+                    if (channel !== 'recommend') {
+                      setChannel('recommend');
+                    }
+                  }}
+                  bookmarkedIds={bookmarkedIds}
+                  onToggleBookmark={onToggleBookmark}
+                  onOpenCardFullscreen={handleOpenCardFullscreen}
+                  activeEntryId={currentEntry.id}
+                  emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
+                  onResetToAll={() => {
+                    setChannel('recommend');
+                    setDiscoveryCategory('all');
+                  }}
+                />
+              </>
+            )}
           </>
         ) : (
           /* FULLSCREEN MODAL CINEMA PLAYER (Exact Screenshot 2: douyin.com/jingxuan?modal_id=...) */
@@ -1798,8 +2150,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     type="button"
                     className="theater-fs-close-btn"
                     onClick={handleExitFullscreen}
-                    title="返回抖音精选首页 (Esc)"
-                    aria-label="返回精选首页"
+                    title={
+                      returnBrowseMode === 'search' && activeSearchQuery
+                        ? `返回「${activeSearchQuery}」搜索结果 (Esc)`
+                        : '返回抖音精选首页 (Esc)'
+                    }
+                    aria-label={
+                      returnBrowseMode === 'search' && activeSearchQuery
+                        ? '返回搜索结果'
+                        : '返回精选首页'
+                    }
                   >
                     <X size={20} />
                   </button>
@@ -1825,7 +2185,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       className="theater-fs-search-btn"
                       onClick={() => {
                         if (searchDraft.trim()) handleRunSearch(searchDraft);
-                        else setSearchOpen(true);
+                        else setDesktopSearchFocused(true);
                       }}
                       aria-label="搜索"
                     >
@@ -3127,7 +3487,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <InlineCompanionAiPane
                         entry={currentEntry}
                         allEntries={allEntries}
-                        canonCatalog={canonCatalog}
+                        canonCatalog={effectiveCanonCatalog}
                         onExpandFullAi={(ent) => {
                           setDrawerTab(null);
                           onSwitchToScriptorium('buddhist-ai');
@@ -3183,7 +3543,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         )}
       </div>
 
-      {/* 8. Mobile Fullscreen Search Sheet */}
+      {/* 8. Mobile Fullscreen Search Sheet (Native Douyin Search — Never Jumps to Scriptorium) */}
       {searchOpen && (
         <div
           className="theater-mobile-search-overlay"
@@ -3197,7 +3557,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               type="search"
               autoFocus
               className="theater-mobile-search-input"
-              placeholder="搜索大悲咒、心经、楞严咒、梵文 IAST…"
+              placeholder="搜索大悲咒、心经、楞严咒、大宝积经、梵文 IAST…"
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -3207,40 +3567,105 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 }
               }}
             />
-            <button
-              type="button"
-              className="theater-mobile-search-cancel"
-              onClick={() => setSearchOpen(false)}
-            >
-              取消
-            </button>
+            {searchDraft && (
+              <button
+                type="button"
+                className="theater-search-clear"
+                onClick={() => setSearchDraft('')}
+                aria-label="清空搜索"
+              >
+                <X size={15} />
+              </button>
+            )}
+            {searchDraft.trim() ? (
+              <button
+                type="button"
+                className="theater-mobile-search-go"
+                onClick={() => handleRunSearch(searchDraft)}
+              >
+                搜索
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="theater-mobile-search-cancel"
+                onClick={() => setSearchOpen(false)}
+              >
+                取消
+              </button>
+            )}
           </div>
 
           <div className="theater-mobile-search-body">
             {!searchDraft.trim() ? (
-              <div className="theater-popular-section">
-                <div className="theater-lib-heading">热门经咒直搜</div>
-                <div className="theater-popular-chips">
-                  {POPULAR_SEARCH_CHIPS.map((kw) => (
-                    <button
-                      key={kw}
-                      type="button"
-                      className="theater-pop-chip"
-                      onClick={() => setSearchDraft(kw)}
-                    >
-                      {kw}
-                    </button>
-                  ))}
+              <>
+                {searchHistory.length > 0 && (
+                  <div className="theater-popular-section">
+                    <div className="theater-popover-block-head">
+                      <span className="theater-lib-heading">搜索历史</span>
+                      <button
+                        type="button"
+                        className="theater-popover-clear-btn"
+                        onClick={handleClearSearchHistory}
+                      >
+                        <Trash2 size={11} aria-hidden="true" />
+                        <span>清空</span>
+                      </button>
+                    </div>
+                    <div className="theater-history-chip-list">
+                      {searchHistory.map((kw) => (
+                        <span key={kw} className="theater-history-chip">
+                          <button
+                            type="button"
+                            className="theater-history-chip-btn"
+                            onClick={() => handleRunSearch(kw)}
+                          >
+                            {kw}
+                          </button>
+                          <button
+                            type="button"
+                            className="theater-history-chip-del"
+                            onClick={() => handleRemoveHistoryItem(kw)}
+                            aria-label={`删除搜索历史 ${kw}`}
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="theater-popular-section">
+                  <div className="theater-lib-heading">热门经咒直搜</div>
+                  <div className="theater-popular-chips">
+                    {POPULAR_SEARCH_CHIPS.map((kw) => (
+                      <button
+                        key={kw}
+                        type="button"
+                        className="theater-pop-chip"
+                        onClick={() => handleRunSearch(kw)}
+                      >
+                        {kw}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </>
             ) : (
               <div className="theater-mobile-results-list">
                 <button
                   type="button"
-                  className="theater-search-option is-all"
+                  className="theater-search-option is-all is-query-cta"
                   onClick={() => handleRunSearch(searchDraft)}
                 >
-                  <span>在藏经阁中查看「{searchDraft.trim()}」全部检索结果 →</span>
+                  <span className="theater-search-opt-main">
+                    <Search size={13} className="theater-search-opt-ico" aria-hidden="true" />
+                    <span className="theater-search-opt-title">
+                      查看「<strong>{searchDraft.trim()}</strong>」全部搜索结果
+                    </span>
+                  </span>
+                  <span className="theater-search-opt-db is-accent">搜索</span>
                 </button>
                 {searchSuggestions.map((item, idx) => (
                   <button
@@ -3249,7 +3674,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     className="theater-search-option"
                     onClick={() => handlePickSuggestion(item)}
                   >
-                    <span className="theater-search-opt-title">{item.titleZh}</span>
+                    <span className="theater-search-opt-main">
+                      <span className="theater-search-opt-title">{item.titleZh}</span>
+                      {item.taishoNo && (
+                        <span className="theater-search-opt-code">{item.taishoNo}</span>
+                      )}
+                    </span>
                     <span className="theater-search-opt-db">{item.dbLabelZh}</span>
                   </button>
                 ))}
@@ -3257,6 +3687,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* 9. In-Theater Douyin-Themed CBETA Canon Scripture Reader Modal */}
+      {canonModalItem && (
+        <Suspense
+          fallback={
+            <div className="th-canon-modal-backdrop" role="status">
+              <div className="th-canon-modal-loading">
+                <Loader2 size={18} className="spin-icon" />
+                <span>正在打开《{canonModalItem.title}》原典…</span>
+              </div>
+            </div>
+          }
+        >
+          <TheaterCanonReaderModal
+            canonItem={canonModalItem}
+            allEntries={allEntries}
+            isBookmarked={bookmarkedIds.has(`canon-scripture-${canonModalItem.id}`)}
+            onToggleBookmark={onToggleBookmark}
+            onClose={() => setCanonModalItem(null)}
+            onOpenWikiLinkEntry={(targetEntry) => {
+              setCanonModalItem(null);
+              if (targetEntry.verses.length > 0) {
+                handleOpenCardFullscreen(targetEntry, [targetEntry, ...channelPlaylist]);
+              } else {
+                onOpenWikiLinkEntry?.(targetEntry);
+              }
+            }}
+            onChantExtractedDharani={(hydratedCanonEntry) => {
+              setCanonModalItem(null);
+              handleOpenCardFullscreen(hydratedCanonEntry, [hydratedCanonEntry]);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

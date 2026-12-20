@@ -57,10 +57,22 @@ import {
 import { encodeAnimatedGifSync } from '../../src/core/share/gifEncoder';
 import { buildMantraGifFileName } from '../../src/services/share/mantraGifExporter';
 import { Header } from '../../src/components/layout/Header';
+import {
+  THEATER_SEARCH_PRIMARY_TABS,
+  buildDatabaseShelfGroups,
+  buildFlagshipShelfModel,
+  buildHighlightSegments,
+  filterAndSortTheaterSearchHits,
+  formatCompactCharCount,
+  formatHitDurationPill,
+} from '../../src/core/theater/theaterSearch';
+import { TheaterSearchResultsView } from '../../src/components/theater/TheaterSearchResultsView';
+import { searchAllByDatabase } from '../../src/core/search/searchEngine';
+import type { CanonCatalogItem } from '../../src/core/canon/canonLibraryTypes';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 import type { DatabaseGroupId } from '../../src/core/databases/databaseCatalog';
-import type { ScriptureMeritProfile } from '../../services/corpus/meritsService';
+import type { ScriptureMeritProfile } from '../../src/services/corpus/meritsService';
 import type { MeritWikiLink } from '../../src/core/links/meritWikiLinkEngine';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -1414,4 +1426,237 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(theaterSrc).toContain('id="theater-scroll-scriptorium-shell"');
     expect(theaterSrc).toContain('reader-unified-window');
   });
+
+  it('implements Douyin-style native in-theater search helpers, flagship shelf deduplication, multi/single-column UI, and zero Scriptorium jumps', () => {
+    expect(THEATER_SEARCH_PRIMARY_TABS.map((t) => t.labelZh)).toEqual([
+      '综合',
+      '经咒',
+      '经库',
+      '大藏经',
+    ]);
+
+    // 1. Keyword highlight tokenizer (direct, Trad/Simp fold, and canonical expanded terms)
+    const directSegs = buildHighlightSegments('大悲咒心陀罗尼', '大悲');
+    expect(directSegs).toEqual([
+      { text: '大悲', hit: true },
+      { text: '咒心陀罗尼', hit: false },
+    ]);
+
+    const tradSegs = buildHighlightSegments('《大寶積經》卷第一', '大宝');
+    expect(tradSegs.some((s) => s.hit && s.text === '大寶')).toBe(true);
+
+    const expandedSegs = buildHighlightSegments('佛頂首楞嚴神咒', '楞严咒', ['首楞嚴']);
+    expect(expandedSegs.some((s) => s.hit && s.text === '首楞嚴')).toBe(true);
+
+    expect(formatCompactCharCount(185230)).toBe('18.5万字');
+    expect(formatCompactCharCount(4320)).toBe('4,320字');
+
+    // 2. Search across corpus + synthetic CBETA canon items (like 《大寶積經》 T11n0310)
+    const sample = FIRST_SCREEN_CORPUS[0];
+    const syntheticEntries: DharaniEntry[] = [
+      ...FIRST_SCREEN_CORPUS,
+      ...Array.from({ length: 5 }, (_, idx) => ({
+        ...sample,
+        id: `test-dabao-fangshan-${idx + 1}`,
+        titleZh: `大宝广博楼阁善住秘密陀罗尼第${idx + 1}译`,
+        taishoNo: `F28n10${70 + idx}`,
+        provenance: {
+          ...sample.provenance,
+          databaseId: 'db1_fangshan' as const,
+        },
+      })),
+      {
+        ...sample,
+        id: 'test-dabao-gretil-1',
+        titleZh: '大宝楼阁根本心咒（梵文校勘本）',
+        taishoNo: 'GRETIL-MV-01',
+        provenance: {
+          ...sample.provenance,
+          databaseId: 'gretil_canon' as const,
+        },
+      },
+      {
+        ...sample,
+        id: 'test-dabao-taisho-1',
+        titleZh: '大宝广博楼阁陀罗尼（大正藏古译）',
+        taishoNo: 'T19n1005A',
+        provenance: {
+          ...sample.provenance,
+          databaseId: 'db2_taisho_ext' as const,
+        },
+      },
+    ];
+
+    const syntheticCanon: CanonCatalogItem[] = [
+      {
+        id: 'T11n0310',
+        collection: 'T',
+        vol: 'T11',
+        title: '大寶積經',
+        byline: '唐 菩提流志奉詔譯',
+        chars: 1125430,
+        dharani: 4,
+      },
+      {
+        id: 'T19n1006',
+        collection: 'T',
+        vol: 'T19',
+        title: '廣大寶樓閣善住秘密陀羅尼經',
+        byline: '唐 菩提流志譯',
+        chars: 28600,
+        dharani: 3,
+      },
+    ];
+
+    const grouped = searchAllByDatabase(syntheticEntries, syntheticCanon, '大宝', 100);
+    expect(grouped.allHits.length).toBeGreaterThanOrEqual(8);
+    expect(grouped.byDatabase.get('cbeta_canon')?.some((h) => h.codeId === 'T11n0310')).toBe(true);
+
+    // Tab & content filtering
+    const allFiltered = filterAndSortTheaterSearchHits({
+      grouped,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'relevance',
+      bookmarkedIds: new Set(['test-dabao-gretil-1']),
+    });
+    const mantrasOnly = filterAndSortTheaterSearchHits({
+      grouped,
+      primaryTab: 'mantras',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'relevance',
+      bookmarkedIds: new Set(),
+    });
+    const canonOnly = filterAndSortTheaterSearchHits({
+      grouped,
+      primaryTab: 'canon',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'relevance',
+      bookmarkedIds: new Set(),
+    });
+    const bookmarkedOnly = filterAndSortTheaterSearchHits({
+      grouped,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      contentFilter: 'bookmarked',
+      sortOrder: 'relevance',
+      bookmarkedIds: new Set(['test-dabao-gretil-1']),
+    });
+
+    expect(mantrasOnly.every((h) => h.kind === 'entry')).toBe(true);
+    expect(canonOnly.every((h) => h.kind === 'canon-scripture')).toBe(true);
+    expect(canonOnly.some((h) => h.codeId === 'T11n0310')).toBe(true);
+    expect(bookmarkedOnly.map((h) => h.entry?.id)).toEqual(['test-dabao-gretil-1']);
+
+    const canonHit = canonOnly.find((h) => h.codeId === 'T11n0310')!;
+    expect(formatHitDurationPill(canonHit)).toContain('万字');
+
+    // Flagship shelf selects top DB and guarantees 0 duplicate keys between carousel & remaining grid
+    const flagship = buildFlagshipShelfModel({
+      grouped,
+      filteredHits: allFiltered,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      layoutMode: 'grid',
+    });
+    expect(flagship).not.toBeNull();
+    expect(flagship!.carouselHits.length).toBeGreaterThanOrEqual(3);
+    expect(flagship!.remainingHits.length).toBeGreaterThan(0);
+    const carouselKeys = new Set(flagship!.carouselHits.map((h) => h.key));
+    for (const rem of flagship!.remainingHits) {
+      expect(carouselKeys.has(rem.key)).toBe(false);
+    }
+    expect(flagship!.carouselHits.length + flagship!.remainingHits.length).toBe(allFiltered.length);
+
+    const dbGroups = buildDatabaseShelfGroups(grouped, allFiltered);
+    expect(dbGroups.length).toBeGreaterThanOrEqual(3);
+
+    // 3. SSR verification of Douyin-style TheaterSearchResultsView in Multi-Column (`多列`), Single-Column (`单列`), & Databases (`经库`) modes
+    const gridHtml = renderToStaticMarkup(
+      React.createElement(TheaterSearchResultsView, {
+        query: '大宝',
+        allEntries: syntheticEntries,
+        canonCatalog: syntheticCanon,
+        bookmarkedIds: new Set(['test-dabao-gretil-1']),
+        onToggleBookmark: () => {},
+        onQueryChange: () => {},
+        onOpenEntryFullscreen: () => {},
+        onOpenCanonScripture: () => {},
+        onExitSearch: () => {},
+        initialLayoutMode: 'grid',
+      })
+    );
+    expect(gridHtml).toContain('id="theater-search-results-view"');
+    expect(gridHtml).toContain('id="th-search-tab-all"');
+    expect(gridHtml).toContain('id="th-search-tab-mantras"');
+    expect(gridHtml).toContain('id="th-search-tab-databases"');
+    expect(gridHtml).toContain('id="th-search-tab-canon"');
+    expect(gridHtml).toContain('id="th-search-layout-grid"');
+    expect(gridHtml).toContain('id="th-search-layout-list"');
+    expect(gridHtml).toContain('多列');
+    expect(gridHtml).toContain('单列');
+    expect(gridHtml).toContain('筛选');
+    expect(gridHtml).toContain('id="theater-search-flagship-shelf"');
+    expect(gridHtml).toContain('id="theater-search-grid"');
+    expect(gridHtml).toContain('th-search-hit-mark');
+    expect(gridHtml).toContain('大寶積經');
+
+    const listHtml = renderToStaticMarkup(
+      React.createElement(TheaterSearchResultsView, {
+        query: '大宝',
+        allEntries: syntheticEntries,
+        canonCatalog: syntheticCanon,
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        onQueryChange: () => {},
+        onOpenEntryFullscreen: () => {},
+        onOpenCanonScripture: () => {},
+        onExitSearch: () => {},
+        initialLayoutMode: 'list',
+      })
+    );
+    expect(listHtml).toContain('id="theater-search-list"');
+    expect(listHtml).toContain('th-search-list-card');
+    expect(listHtml).toContain('沉浸持诵播放');
+    expect(listHtml).toContain('在剧场内阅读原典');
+
+    const dbTabHtml = renderToStaticMarkup(
+      React.createElement(TheaterSearchResultsView, {
+        query: '大宝',
+        allEntries: syntheticEntries,
+        canonCatalog: syntheticCanon,
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        onQueryChange: () => {},
+        onOpenEntryFullscreen: () => {},
+        onOpenCanonScripture: () => {},
+        onExitSearch: () => {},
+        initialPrimaryTab: 'databases',
+      })
+    );
+    expect(dbTabHtml).toContain('id="theater-search-databases-list"');
+    expect(dbTabHtml).toContain('权威经库');
+
+    // 4. Architecture invariant: DouyinMantraTheater search never redirects to Scriptorium (精读模式)
+    const theaterSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    const runSearchMatch = theaterSrc.match(/const handleRunSearch = useCallback\([\s\S]*?\n\s*\);/);
+    expect(runSearchMatch).not.toBeNull();
+    expect(runSearchMatch![0]).toContain("setViewMode('search')");
+    expect(runSearchMatch![0]).not.toContain('onSwitchToScriptorium');
+    expect(runSearchMatch![0]).not.toContain('onSubmitFullSearch');
+
+    const pickSuggestionMatch = theaterSrc.match(/const handlePickSuggestion = \(item: SearchSuggestionItem\) => \{[\s\S]*?\n  \};/);
+    expect(pickSuggestionMatch).not.toBeNull();
+    expect(pickSuggestionMatch![0]).toContain('handleOpenCanonScriptureInTheater');
+    expect(pickSuggestionMatch![0]).not.toContain('onSwitchToScriptorium');
+    expect(theaterSrc).not.toContain('在藏经阁中查看');
+    expect(theaterSrc).toContain('TheaterCanonReaderModal');
+  });
 });
+
