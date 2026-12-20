@@ -61,6 +61,7 @@ export interface CatalogIndexV1Payload {
 export interface CatalogStubHint {
   verseCount: number;
   hasSanskrit: boolean;
+  shardFile?: string;
 }
 
 const CATALOG_STUB_HINTS = new WeakMap<object, CatalogStubHint>();

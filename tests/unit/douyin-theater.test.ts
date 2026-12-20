@@ -39,8 +39,10 @@ import {
 } from '../../src/components/theater/TheaterDiscoveryHome';
 import {
   MantraWheelSvg,
+  TheaterStageMantraWheel,
   buildFullMantraWheelModel,
   buildMantraWheelData,
+  resolveEntryOriginalScriptMode,
 } from '../../src/components/theater/MantraWheelSvg';
 import {
   Theater3DMantraRings,
@@ -430,6 +432,60 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(stubData.centerBijaSiddham).toBeTruthy();
   });
 
+  it('keeps wheels 100% pure single-script per database (pure Han for Chinese-only DB1, pure Siddham for Sanskrit IAST DBs) and provides clickable zoom affordance on stage wheel', () => {
+    const siddhamRange = /[\u{11580}-\u{115FF}]/u;
+    const hanRange = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{2FA1F}]/u;
+
+    // 1. DB1 Fangshan F28n1071 (Chinese-only stele with mixed/derived Siddham reference) -> 100% pure Han!
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    expect(resolveEntryOriginalScriptMode(fangshan)).toBe('classical');
+    const fangshanModel = buildFullMantraWheelModel(fangshan);
+    expect(fangshanModel.originalScriptMode).toBe('classical');
+    expect(fangshanModel.originalScriptLabel).toBe('原典古汉');
+    expect(fangshanModel.totalVersesIncluded).toBe(fangshan.verses.length);
+    const allFangshanText = fangshanModel.fullRings.map((r) => r.text).join('');
+    expect(hanRange.test(allFangshanText)).toBe(true);
+    expect(siddhamRange.test(allFangshanText)).toBe(false);
+
+    // 2. GRETIL authentic Sanskrit IAST database -> 100% pure lossless Siddhaṃ (zero Han mixed in!)
+    const gretil = FIRST_SCREEN_CORPUS.find(
+      (e) => e.id.startsWith('canonical-gretil-') && e.verses.length > 0
+    );
+    expect(gretil).toBeTruthy();
+    expect(resolveEntryOriginalScriptMode(gretil!)).toBe('iast-siddham');
+    const gretilModel = buildFullMantraWheelModel(gretil!);
+    expect(gretilModel.originalScriptMode).toBe('iast-siddham');
+    expect(gretilModel.originalScriptLabel).toBe('梵本悉昙');
+    expect(gretilModel.totalVersesIncluded).toBe(gretil!.verses.length);
+    const allGretilText = gretilModel.fullRings.map((r) => r.text).join('');
+    expect(siddhamRange.test(allGretilText)).toBe(true);
+    expect(hanRange.test(allGretilText)).toBe(false);
+
+    // 3. Discovery Card SVG (SSR) renders ALL concentric rings (100% full content, pure Han rings!)
+    const cardHtml = renderToStaticMarkup(
+      React.createElement(MantraWheelSvg, { entry: fangshan, variant: 'card' })
+    );
+    expect(cardHtml).toContain('is-variant-card');
+    const cardRingMatches = [...cardHtml.matchAll(/<textPath[^>]*>([\s\S]*?)<\/textPath>/g)];
+    expect(cardRingMatches.length).toBe(fangshanModel.fullRings.length);
+    const cardRingText = cardRingMatches.map((m) => m[1]).join('');
+    expect(hanRange.test(cardRingText)).toBe(true);
+    expect(siddhamRange.test(cardRingText)).toBe(false);
+
+    // 4. Left-wing TheaterStageMantraWheel renders clickable zoom affordance
+    const stagePanelHtml = renderToStaticMarkup(
+      React.createElement(TheaterStageMantraWheel, {
+        entry: fangshan,
+        activeVerseIdx: 0,
+        isPlaying: false,
+        rate: 1,
+      })
+    );
+    expect(stagePanelHtml).toContain('theater-stage-wheel-frame is-zoomable');
+    expect(stagePanelHtml).toContain('点击放大查看全本咒轮');
+    expect(stagePanelHtml).toContain('点击放大细读');
+  });
+
   it('maps each visible script row 1-to-1 to a 3D volumetric rotating ring', () => {
     const active = FIRST_SCREEN_CORPUS[0];
     const disp = resolveTheaterVerseDisplay(active.verses[0], false);
@@ -443,7 +499,10 @@ describe('Douyin Immersive Mantra Theater', () => {
       showMeaningZh: false,
     });
     expect(fourLayers.map((r) => r.id)).toEqual(['siddham', 'phonetic', 'iast', 'classical']);
-    expect(fourLayers[0].radiusPx).toBeGreaterThan(fourLayers[3].radiusPx);
+    // Upright conical pagoda (圆锥塔): top spire (idx=0) has smallest radius & highest elevation,
+    // widening monotonically down to the broad base (idx=3) at lowest elevation.
+    expect(fourLayers[3].radiusPx).toBeGreaterThan(fourLayers[0].radiusPx);
+    expect(fourLayers[0].yOffsetPx).toBeLessThan(fourLayers[3].yOffsetPx);
 
     const fiveLayers = build3DRingLayers(disp, {
       showSiddham: true,

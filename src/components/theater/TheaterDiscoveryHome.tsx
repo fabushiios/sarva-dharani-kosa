@@ -15,6 +15,7 @@ import {
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
+import { ensureEntriesHydrated } from '../../services/corpus/cloudCorpusService';
 import { MantraWheelSvg } from './MantraWheelSvg';
 
 export type DiscoveryCategoryId =
@@ -401,6 +402,59 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       () => filteredEntries.slice(0, visibleCount),
       [filteredEntries, visibleCount]
     );
+
+    // Gently hydrate ONLY the visible catalog-stub & partial-preview cards via the Zero-Clone
+    // Worker Picker (<2ms main thread!) so every visible Mantra Wheel displays 100% FULL original
+    // database verses (never stuck on a title or 3-verse preview!) without freezing frames.
+    const visibleStubKey = useMemo(() => {
+      const seenShards = new Set<string>();
+      const targets: string[] = [];
+      for (let i = 0; i < visibleEntries.length; i++) {
+        const e = visibleEntries[i];
+        if (e.id.startsWith('canon-scripture-')) continue;
+        const hint = getCatalogStubHint(e);
+        if (!hint || hint.verseCount <= 0 || e.verses.length >= hint.verseCount) continue;
+        const shardKey = hint.shardFile || `id:${e.id}`;
+        if (!seenShards.has(shardKey) && seenShards.size >= 4) continue;
+        seenShards.add(shardKey);
+        targets.push(e.id);
+        if (targets.length >= 16) break;
+      }
+      return targets.join(',');
+    }, [visibleEntries]);
+
+    useEffect(() => {
+      if (!visibleStubKey || typeof window === 'undefined') return;
+      const targetIds = visibleStubKey.split(',').filter(Boolean);
+      if (targetIds.length === 0) return;
+      let cancelled = false;
+      let idleId: number | null = null;
+      const runHydration = () => {
+        if (cancelled) return;
+        void ensureEntriesHydrated(targetIds).catch(() => {});
+      };
+      const timer = window.setTimeout(() => {
+        const ric = (
+          window as unknown as {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          }
+        ).requestIdleCallback;
+        if (typeof ric === 'function') {
+          idleId = ric(runHydration, { timeout: 650 });
+        } else {
+          runHydration();
+        }
+      }, 450);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+        if (idleId !== null) {
+          const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void })
+            .cancelIdleCallback;
+          if (typeof cic === 'function') cic(idleId);
+        }
+      };
+    }, [visibleStubKey]);
 
     const scrollCategoryStrip = (delta: number) => {
       catStripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
