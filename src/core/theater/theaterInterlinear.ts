@@ -141,6 +141,10 @@ export interface TheaterParallelColumnSpec {
 
 export interface TheaterParallelColumnsLayout {
   columns: TheaterParallelColumnSpec[];
+  /** Only active columns with visible content — rendered side-by-side across 100% stage width */
+  expandedColumns: TheaterParallelColumnSpec[];
+  /** Disabled or currently-empty layer toggles rendered in a compact top tray (zero blank column below) */
+  collapsedColumns: TheaterParallelColumnSpec[];
   gridTemplateColumns: string;
   expandedCount: number;
   activeCount: number;
@@ -154,9 +158,6 @@ const PARALLEL_COLUMN_WEIGHTS: Record<TheaterScriptLayerId, number> = {
   devanagari: 1.05,
   meaning: 1.25,
 };
-
-const PARALLEL_OFF_COLUMN_WIDTH = '76px';
-const PARALLEL_EMPTY_ON_COLUMN_WIDTH = '82px';
 
 const DEFAULT_MAX_SYLS_PER_UNIT = 5;
 const PURE_WHITESPACE_RE = /^\s+$/;
@@ -457,15 +458,14 @@ export function resolveParallelWindowLayerPresence(
 }
 
 /**
- * Builds the 6-column synchronized CSS Grid track layout for wide desktop parallel display,
- * pairing each top-row switch directly above its corresponding script column while keeping
- * disabled/unavailable switches compact so active columns receive generous horizontal space.
+ * Builds the synchronized CSS Grid track layout for wide desktop parallel display.
+ * Only active layers with visible content occupy column tracks (spanning 100% width with
+ * zero blank space for disabled layers); disabled/unavailable switches live in a compact top tray.
  */
 export function buildTheaterParallelColumnsLayout(
   layers: TheaterStageLayerFlags,
   presence: Readonly<Record<TheaterScriptLayerId, boolean>>
 ): TheaterParallelColumnsLayout {
-  let expandedCount = 0;
   let activeCount = 0;
 
   const columns: TheaterParallelColumnSpec[] = THEATER_SCRIPT_LAYER_DEFS.map((def) => {
@@ -473,12 +473,7 @@ export function buildTheaterParallelColumnsLayout(
     const hasContent = Boolean(presence[def.id]);
     const isExpanded = isOn && hasContent;
     if (isOn) activeCount++;
-    if (isExpanded) expandedCount++;
-    const trackCss = isExpanded
-      ? `minmax(0, ${PARALLEL_COLUMN_WEIGHTS[def.id]}fr)`
-      : isOn
-        ? PARALLEL_EMPTY_ON_COLUMN_WIDTH
-        : PARALLEL_OFF_COLUMN_WIDTH;
+    const trackCss = isExpanded ? `minmax(0, ${PARALLEL_COLUMN_WEIGHTS[def.id]}fr)` : '0px';
     return {
       id: def.id,
       key: def.key,
@@ -490,10 +485,15 @@ export function buildTheaterParallelColumnsLayout(
     };
   });
 
+  const expandedColumns = columns.filter((c) => c.isExpanded);
+  const collapsedColumns = columns.filter((c) => !c.isExpanded);
+
   return {
     columns,
-    gridTemplateColumns: columns.map((c) => c.trackCss).join(' '),
-    expandedCount,
+    expandedColumns,
+    collapsedColumns,
+    gridTemplateColumns: expandedColumns.map((c) => c.trackCss).join(' '),
+    expandedCount: expandedColumns.length,
     activeCount,
   };
 }

@@ -1,3 +1,4 @@
+import '../../styles/components.css';
 import '../../styles/originalReader.css';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {

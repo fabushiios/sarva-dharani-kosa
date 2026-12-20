@@ -1228,7 +1228,7 @@ describe('Douyin Immersive Mantra Theater', () => {
     const d1 = resolveTheaterVerseDisplay(v1, false);
     const d2 = resolveTheaterVerseDisplay(v2, false);
 
-    // 1. Track layout calculation: active columns expand to weighted fr tracks, OFF/unavailable stay compact
+    // 1. Track layout calculation: active columns expand to weighted fr tracks, OFF/unavailable take 0px (zero blank tracks)
     const presence = resolveParallelWindowLayerPresence([d0, d1, d2]);
     expect(presence.siddham).toBe(true);
     expect(presence.phonetic).toBe(true);
@@ -1255,11 +1255,24 @@ describe('Douyin Immersive Mantra Theater', () => {
       'devanagari',
       'meaning',
     ]);
+    expect(defaultLayout.expandedColumns.map((c) => c.id)).toEqual([
+      'siddham',
+      'phonetic',
+      'iast',
+      'classical',
+    ]);
+    expect(defaultLayout.collapsedColumns.map((c) => c.id)).toEqual([
+      'devanagari',
+      'meaning',
+    ]);
     expect(defaultLayout.activeCount).toBe(4);
     expect(defaultLayout.expandedCount).toBe(4);
     expect(defaultLayout.columns[0].trackCss).toMatch(/^minmax\(0, [\d.]+fr\)$/);
-    expect(defaultLayout.columns[4].trackCss).toBe('76px');
-    expect(defaultLayout.columns[5].trackCss).toBe('76px');
+    expect(defaultLayout.columns[4].trackCss).toBe('0px');
+    expect(defaultLayout.columns[5].trackCss).toBe('0px');
+    expect(defaultLayout.gridTemplateColumns.split('minmax').length - 1).toBe(4);
+    expect(defaultLayout.gridTemplateColumns).not.toContain('76px');
+    expect(defaultLayout.gridTemplateColumns).not.toContain('0px');
 
     const allOffLayout = buildTheaterParallelColumnsLayout(
       {
@@ -1274,8 +1287,10 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     expect(allOffLayout.activeCount).toBe(0);
     expect(allOffLayout.expandedCount).toBe(0);
+    expect(allOffLayout.expandedColumns).toHaveLength(0);
+    expect(allOffLayout.collapsedColumns).toHaveLength(6);
 
-    // 2. Parallel TheaterLiveFocalVerse with live karaoke highlights all active columns in sync + 1 callout
+    // 2. Parallel TheaterLiveFocalVerse with live karaoke highlights all active columns in sync + 1 callout, omitting collapsed columns
     const syls0 = analyzeSanskritProsody(v0.iast);
     const dhiSyl = syls0.find((s) => s.iast === 'dhi')!;
     expect(dhiSyl).toBeDefined();
@@ -1300,11 +1315,15 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(parallelFocalHtml).toContain('data-layout-mode="parallel"');
+    expect(parallelFocalHtml).toContain('data-expanded-cols="4"');
+    expect(parallelFocalHtml).toContain('is-cols-4');
     expect(parallelFocalHtml).toContain('theater-parallel-focal-grid');
     expect(parallelFocalHtml).toContain('theater-k-tok is-siddham is-spoken');
     expect(parallelFocalHtml).toContain('theater-k-tok is-phonetic is-spoken');
     expect(parallelFocalHtml).toContain('theater-k-tok is-iast is-spoken');
     expect(parallelFocalHtml).toContain('theater-k-tok is-classical is-spoken');
+    expect(parallelFocalHtml).not.toContain('is-layer-devanagari');
+    expect(parallelFocalHtml).not.toContain('is-layer-meaning');
     expect(parallelFocalHtml).toContain('>𑖤𑗜<');
     expect(parallelFocalHtml.match(/theater-syl-callout/g)).toHaveLength(1);
     // First expanded column (siddham) has is-first-expanded (no left divider); subsequent expanded columns get has-left-divider
@@ -1352,18 +1371,47 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(desktopHtml).toContain('data-stage-layout="parallel"');
     expect(desktopHtml).toContain('theater-parallel-header-shell');
     expect(desktopHtml).toContain('theater-layer-switches-rail is-parallel-top-row');
+    expect(desktopHtml).toContain('theater-parallel-off-tray');
+    expect(desktopHtml).toContain('theater-parallel-active-switches-grid');
     expect(desktopHtml.match(/id="theater-layer-switches-rail"/g)).toHaveLength(1);
+    for (const id of ['siddham', 'phonetic', 'iast', 'classical', 'devanagari', 'meaning']) {
+      expect(desktopHtml).toContain(`id="theater-layer-toggle-${id}"`);
+    }
     expect(desktopHtml).toContain('data-ghost-layout="parallel"');
     expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-siddham');
     expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-classical');
+    expect(desktopHtml).not.toContain('theater-parallel-ghost-cell is-layer-devanagari');
     expect(desktopHtml).toContain('theater-parallel-focal-grid');
 
     const mobileHtml = renderFullscreen('stacked');
     expect(mobileHtml).toContain('data-stage-layout="stacked"');
     expect(mobileHtml).not.toContain('theater-parallel-header-shell');
     expect(mobileHtml).not.toContain('is-parallel-top-row');
+    expect(mobileHtml).not.toContain('theater-parallel-off-tray');
     expect(mobileHtml.match(/id="theater-layer-switches-rail"/g)).toHaveLength(1);
     expect(mobileHtml).toContain('data-layout-mode="stacked"');
     expect(mobileHtml).toContain('theater-interlinear-flow');
+
+    // 4. Lazy Full Scroll (全卷) Scriptorium parity: reader CSS bundles with lazy reader components
+    const repoRoot = path.resolve(__dirname, '../..');
+    const summarySrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/reader/FullDharaniSummaryCard.tsx'),
+      'utf8'
+    );
+    const verseBlockSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/reader/VerseBlock.tsx'),
+      'utf8'
+    );
+    const theaterSrc = fs.readFileSync(
+      path.join(repoRoot, 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    for (const src of [summarySrc, verseBlockSrc]) {
+      expect(src).toContain("import '../../styles/reader.css'");
+      expect(src).toContain("import '../../styles/components.css'");
+      expect(src).toContain("import '../../styles/scriptorium.css'");
+    }
+    expect(theaterSrc).toContain('id="theater-scroll-scriptorium-shell"');
+    expect(theaterSrc).toContain('reader-unified-window');
   });
 });

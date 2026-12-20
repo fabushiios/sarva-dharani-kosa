@@ -591,10 +591,6 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   }, [parallelColumns, layers, display]);
 
   const resolvedParallelColumns = parallelColumns ?? fallbackParallelLayout!.columns;
-  const parallelExpandedCount = resolvedParallelColumns.reduce(
-    (sum, col) => sum + (col.isExpanded ? 1 : 0),
-    0
-  );
   const parallelActiveSwitchCount = resolvedParallelColumns.reduce(
     (sum, col) => sum + (col.isOn ? 1 : 0),
     0
@@ -972,37 +968,40 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   };
 
   if (layoutMode === 'parallel') {
-    let seenExpanded = false;
+    const expandedCols = resolvedParallelColumns.filter((c) => c.isExpanded);
+    const parallelSylCount =
+      plan.enrichedSyllables.length || Array.from((display.classicalZh || '').trim()).length;
+    const isLongVerse = parallelSylCount >= 24;
     return (
       <div
-        className={`theater-verse-focal is-parallel-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''} is-density-${plan.density} is-cols-${Math.min(6, Math.max(1, parallelExpandedCount))}`}
+        className={`theater-verse-focal is-parallel-focal ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
         data-verse-id={verse.id}
         data-layout-mode="parallel"
         data-density={plan.density}
         data-active-layers={plan.activeAllLayers.join(',')}
+        data-expanded-cols={expandedCols.length}
       >
         <div className="theater-focal-parallel-body">
           {parallelActiveSwitchCount === 0 ? (
             <div className="theater-focal-all-off-hint">
               已关闭全部文字层 · 点击上方开关即可重新开启
             </div>
-          ) : !anyAvailableLayerOn ? (
+          ) : expandedCols.length === 0 || !anyAvailableLayerOn ? (
             <div className="theater-focal-all-off-hint">
               当前咒句暂无已开启文字层的内容 · 可开启上方其他文字层
             </div>
           ) : (
             <div
-              className={`theater-parallel-focal-grid ${parallelExpandedCount === 0 ? 'is-all-compact' : ''}`}
+              className="theater-parallel-focal-grid"
               style={
                 fallbackParallelLayout
                   ? ({ '--th-parallel-cols': fallbackParallelLayout.gridTemplateColumns } as React.CSSProperties)
                   : undefined
               }
             >
-              {resolvedParallelColumns.map((col) => {
-                const isFirstExpanded = col.isExpanded && !seenExpanded;
-                const hasLeftDivider = col.isExpanded && seenExpanded;
-                if (col.isExpanded) seenExpanded = true;
+              {expandedCols.map((col, idx) => {
+                const isFirstExpanded = idx === 0;
+                const hasLeftDivider = idx > 0;
                 const layerRoleClass =
                   col.id === 'siddham'
                     ? 'siddham-glyph theater-focal-siddham'
@@ -1018,11 +1017,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 return (
                   <div
                     key={col.id}
-                    className={`theater-parallel-focal-cell is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${col.isExpanded ? 'is-expanded' : 'is-collapsed'} ${isFirstExpanded ? 'is-first-expanded' : ''} ${hasLeftDivider ? 'has-left-divider' : ''} ${layerRoleClass}`}
+                    className={`theater-parallel-focal-cell is-layer-${col.id} is-on is-expanded ${isFirstExpanded ? 'is-first-expanded' : ''} ${hasLeftDivider ? 'has-left-divider' : ''} ${layerRoleClass}`}
                     data-layer={col.id}
-                    data-col-expanded={col.isExpanded ? 'true' : 'false'}
+                    data-col-expanded="true"
                   >
-                    {col.isOn ? renderParallelLayerContent(col.id) : null}
+                    {renderParallelLayerContent(col.id)}
                   </div>
                 );
               })}

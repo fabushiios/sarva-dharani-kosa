@@ -1,3 +1,6 @@
+import '../../styles/reader.css';
+import '../../styles/components.css';
+import '../../styles/scriptorium.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Check, Layers, Sparkles, Link2, ArrowUpRight } from 'lucide-react';
 import type { DharaniEntry, DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';

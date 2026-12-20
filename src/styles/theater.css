@@ -1415,7 +1415,7 @@
 }
 
 .theater-side-drawer {
-  width: 410px;
+  width: clamp(410px, 31vw, 480px);
   flex-shrink: 0;
   height: 100%;
   border-radius: 20px;
@@ -1492,30 +1492,88 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.9rem;
+  padding: 0.9rem 1.05rem 1.2rem;
 }
 
-.theater-scroll-drawer-wrap .script-row {
+/* Full-Scriptorium Parity for 全卷 Drawer (identical typography & modes to 精读!) */
+.theater-scroll-drawer-wrap.reader-unified-window {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact {
+  position: static;
+  top: auto;
+  z-index: auto;
+  margin: 0 0 0.78rem;
+  padding: 0.5rem 0.58rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.42rem;
 }
 
-.theater-scroll-drawer-wrap .script-label {
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact .reader-mode-bar-main {
   display: flex;
-  flex-direction: row;
   align-items: center;
-  gap: 0.45rem;
-  font-size: 0.72rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.36rem;
 }
 
-.theater-scroll-drawer-wrap .prov-origin-badge,
-.theater-scroll-drawer-wrap .fangshan-dual-legend,
-.theater-scroll-drawer-wrap #summary-open-interlinear-btn,
-.theater-scroll-drawer-wrap #summary-toggle-fangshan-mode-btn,
-.theater-scroll-drawer-wrap #summary-toggle-bracket-iast-btn,
-.theater-scroll-drawer-wrap #summary-toggle-rainbow-lines-btn {
-  display: none !important;
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact .reader-mode-pill,
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact .reader-layout-pill {
+  padding: 0.24rem 0.54rem;
+  font-size: 0.74rem;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact .reader-bar-chip {
+  padding: 0.24rem 0.52rem;
+  font-size: 0.74rem;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact .reader-mode-bar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.34rem;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window .reader-mode-bar.is-drawer-compact .reader-script-chips-row {
+  padding-top: 0.36rem;
+  border-top: 1px solid var(--border-subtle);
+  gap: 0.26rem;
+}
+
+.theater-drawer-verses-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  min-width: 0;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window #full-dharani-combined-summary > .verse-card-header {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window #full-dharani-combined-summary .verse-index-badge {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.theater-scroll-drawer-wrap.reader-unified-window #full-dharani-combined-summary .summary-card-actions {
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .theater-library-drawer {
@@ -5931,6 +5989,8 @@
 
 /* ==========================================================================
    23. Wide Desktop Multi-Column Parallel Display (Top Switches -> Synced Columns)
+       Zero blank tracks for disabled layers; container-adaptive (cqi) typography
+       scales up with fewer columns and shrinks smoothly as columns are added.
        Mobile & narrow stages (<= 960px or cramped drawer) stay single-column stacked!
    ========================================================================== */
 .theater-stage-center-viewport.is-parallel-desktop {
@@ -5945,6 +6005,7 @@
   width: 100%;
   justify-content: flex-start;
   overflow: visible;
+  container-type: inline-size;
 }
 
 .theater-parallel-header-shell {
@@ -5979,7 +6040,9 @@
   pointer-events: none;
 }
 
-/* Stationary Top Row of Switches: 1-to-1 aligned directly above each script column */
+/* Stationary Top Row of Switches:
+   - Collapsed/OFF layers sit in a compact centered tray (zero blank column below!)
+   - Expanded/ON layers span 100% width aligned 0.00px over each column below! */
 .theater-layer-switches-rail.is-parallel-top-row {
   position: relative;
   left: auto;
@@ -5987,13 +6050,11 @@
   transform: none;
   width: 100%;
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: var(--th-parallel-cols);
-  column-gap: var(--th-parallel-gap);
-  row-gap: 0;
-  align-items: center;
-  justify-items: center;
-  padding: 8px var(--th-parallel-pad-x) 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 6px 0 12px;
 }
 
 .theater-layer-switches-rail.is-parallel-top-row::after {
@@ -6014,13 +6075,36 @@
   pointer-events: none;
 }
 
-.theater-layer-switches-rail.is-parallel-top-row.is-all-compact {
+.theater-parallel-off-tray {
+  display: flex;
+  align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 var(--th-parallel-pad-x);
 }
 
-.theater-layer-switches-rail.is-parallel-top-row.is-cols-5,
-.theater-layer-switches-rail.is-parallel-top-row.is-cols-6 {
-  --th-parallel-gap: clamp(0.55rem, 1vw, 0.95rem);
+.theater-layer-edge-toggle.is-parallel-tray-toggle {
+  height: 23px;
+  padding: 0 9px 0 5px;
+  gap: 5px;
+  font-size: 0.68rem;
+}
+
+.theater-parallel-active-switches-grid {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--th-parallel-cols);
+  column-gap: var(--th-parallel-gap);
+  align-items: center;
+  justify-items: center;
+  padding: 0 var(--th-parallel-pad-x);
+}
+
+.theater-parallel-active-switches-grid.is-cols-5,
+.theater-parallel-active-switches-grid.is-cols-6 {
+  --th-parallel-gap: clamp(0.55rem, 1cqi, 0.95rem);
 }
 
 .theater-parallel-switch-cell {
@@ -6061,15 +6145,15 @@
 
 .theater-mv-stage-body.is-parallel-stage-body {
   width: 100%;
-  gap: 0.42rem;
+  gap: 0.44rem;
 }
 
 .theater-mv-stage-body.is-parallel-stage-body .theater-mv-ghost-zone {
   width: 100%;
-  gap: 0.24rem;
+  gap: 0.26rem;
 }
 
-/* Synchronized Multi-Column Ghost Verse Rows */
+/* Synchronized Multi-Column Ghost Verse Rows (strictly expanded columns across 100% width) */
 .theater-lyrics-stage-pane.is-parallel-desktop .theater-verse-ghost.is-parallel-row {
   display: grid;
   grid-template-columns: var(--th-parallel-cols);
@@ -6078,7 +6162,7 @@
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 0.34rem var(--th-parallel-pad-x);
+  padding: 0.36rem var(--th-parallel-pad-x);
   border-radius: 12px;
   text-align: center;
   color: var(--th-ink-sub);
@@ -6087,7 +6171,7 @@
 
 .theater-verse-ghost.is-parallel-row.is-cols-5,
 .theater-verse-ghost.is-parallel-row.is-cols-6 {
-  --th-parallel-gap: clamp(0.55rem, 1vw, 0.95rem);
+  --th-parallel-gap: clamp(0.55rem, 1cqi, 0.95rem);
 }
 
 .theater-verse-ghost.is-parallel-row.is-dist-1 {
@@ -6121,50 +6205,91 @@
   text-overflow: ellipsis;
   overflow-wrap: break-word;
   word-break: normal;
-}
-
-.theater-parallel-ghost-cell.is-off,
-.theater-parallel-ghost-cell.is-collapsed {
-  visibility: hidden;
-  pointer-events: none;
+  transition: font-size 0.16s ease;
 }
 
 .theater-parallel-ghost-cell.is-layer-siddham {
   font-family: var(--font-siddham);
-  font-size: clamp(0.94rem, 1.38vw, 1.18rem);
+  font-size: clamp(1.06rem, 1.65cqi, 1.44rem);
   line-height: 1.42;
 }
 
 .theater-parallel-ghost-cell.is-layer-phonetic {
   font-family: var(--font-zh-sans);
-  font-size: clamp(0.76rem, 0.96vw, 0.88rem);
+  font-size: clamp(0.84rem, 1.15cqi, 1.04rem);
   line-height: 1.46;
 }
 
 .theater-parallel-ghost-cell.is-layer-iast {
   font-family: var(--font-iast);
-  font-size: clamp(0.72rem, 0.88vw, 0.84rem);
+  font-size: clamp(0.78rem, 1.04cqi, 0.96rem);
   line-height: 1.44;
   overflow-wrap: anywhere;
 }
 
 .theater-parallel-ghost-cell.is-layer-classical {
   font-family: var(--font-zh-serif);
-  font-size: clamp(0.84rem, 1.06vw, 0.98rem);
+  font-size: clamp(0.92rem, 1.28cqi, 1.16rem);
   line-height: 1.46;
   letter-spacing: 0.03em;
 }
 
 .theater-parallel-ghost-cell.is-layer-devanagari {
   font-family: var(--font-devanagari);
-  font-size: clamp(0.84rem, 1.04vw, 0.96rem);
+  font-size: clamp(0.9rem, 1.2cqi, 1.1rem);
   line-height: 1.46;
 }
 
 .theater-parallel-ghost-cell.is-layer-meaning {
   font-family: var(--font-zh-serif);
-  font-size: clamp(0.72rem, 0.86vw, 0.82rem);
+  font-size: clamp(0.76rem, 0.96cqi, 0.9rem);
   line-height: 1.48;
+}
+
+/* Larger Ghost Typography for 1-3 Active Columns */
+.theater-verse-ghost.is-parallel-row.is-cols-1 .theater-parallel-ghost-cell.is-layer-siddham,
+.theater-verse-ghost.is-parallel-row.is-cols-2 .theater-parallel-ghost-cell.is-layer-siddham,
+.theater-verse-ghost.is-parallel-row.is-cols-3 .theater-parallel-ghost-cell.is-layer-siddham {
+  font-size: clamp(1.2rem, 2.0cqi, 1.68rem);
+}
+
+.theater-verse-ghost.is-parallel-row.is-cols-1 .theater-parallel-ghost-cell.is-layer-phonetic,
+.theater-verse-ghost.is-parallel-row.is-cols-2 .theater-parallel-ghost-cell.is-layer-phonetic,
+.theater-verse-ghost.is-parallel-row.is-cols-3 .theater-parallel-ghost-cell.is-layer-phonetic {
+  font-size: clamp(0.94rem, 1.35cqi, 1.18rem);
+}
+
+.theater-verse-ghost.is-parallel-row.is-cols-1 .theater-parallel-ghost-cell.is-layer-iast,
+.theater-verse-ghost.is-parallel-row.is-cols-2 .theater-parallel-ghost-cell.is-layer-iast,
+.theater-verse-ghost.is-parallel-row.is-cols-3 .theater-parallel-ghost-cell.is-layer-iast {
+  font-size: clamp(0.86rem, 1.2cqi, 1.06rem);
+}
+
+.theater-verse-ghost.is-parallel-row.is-cols-1 .theater-parallel-ghost-cell.is-layer-classical,
+.theater-verse-ghost.is-parallel-row.is-cols-2 .theater-parallel-ghost-cell.is-layer-classical,
+.theater-verse-ghost.is-parallel-row.is-cols-3 .theater-parallel-ghost-cell.is-layer-classical {
+  font-size: clamp(1.04rem, 1.5cqi, 1.32rem);
+}
+
+/* Refined Ghost Typography for 5-6 Active Columns */
+.theater-verse-ghost.is-parallel-row.is-cols-5 .theater-parallel-ghost-cell.is-layer-siddham,
+.theater-verse-ghost.is-parallel-row.is-cols-6 .theater-parallel-ghost-cell.is-layer-siddham {
+  font-size: clamp(0.9rem, 1.25cqi, 1.14rem);
+}
+
+.theater-verse-ghost.is-parallel-row.is-cols-5 .theater-parallel-ghost-cell.is-layer-phonetic,
+.theater-verse-ghost.is-parallel-row.is-cols-6 .theater-parallel-ghost-cell.is-layer-phonetic {
+  font-size: clamp(0.74rem, 0.92cqi, 0.86rem);
+}
+
+.theater-verse-ghost.is-parallel-row.is-cols-5 .theater-parallel-ghost-cell.is-layer-iast,
+.theater-verse-ghost.is-parallel-row.is-cols-6 .theater-parallel-ghost-cell.is-layer-iast {
+  font-size: clamp(0.68rem, 0.84cqi, 0.8rem);
+}
+
+.theater-verse-ghost.is-parallel-row.is-cols-5 .theater-parallel-ghost-cell.is-layer-classical,
+.theater-verse-ghost.is-parallel-row.is-cols-6 .theater-parallel-ghost-cell.is-layer-classical {
+  font-size: clamp(0.8rem, 1.02cqi, 0.94rem);
 }
 
 /* Synchronized Multi-Column Active Focal Spotlight Band */
@@ -6252,13 +6377,13 @@
   max-height: 100%;
   overflow: visible;
   scrollbar-width: none;
-  padding: 0.84rem 0;
+  padding: 0.92rem 0;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
-.theater-verse-focal.is-parallel-focal.is-density-compact .theater-focal-parallel-body {
+.theater-verse-focal.is-parallel-focal.is-long-verse .theater-focal-parallel-body {
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -6267,7 +6392,7 @@
   display: none;
 }
 
-.theater-verse-focal.is-parallel-focal.is-density-compact.is-live-karaoke .theater-focal-parallel-body {
+.theater-verse-focal.is-parallel-focal.is-long-verse.is-live-karaoke .theater-focal-parallel-body {
   padding-top: 2.55rem;
 }
 
@@ -6327,11 +6452,7 @@
 
 .theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-grid,
 .theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-grid {
-  --th-parallel-gap: clamp(0.55rem, 1vw, 0.95rem);
-}
-
-.theater-parallel-focal-grid.is-all-compact {
-  justify-content: center;
+  --th-parallel-gap: clamp(0.55rem, 1cqi, 0.95rem);
 }
 
 .theater-parallel-focal-cell {
@@ -6342,8 +6463,9 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 0.16rem 0.12rem;
+  padding: 0.18rem 0.14rem;
   overflow: visible;
+  transition: font-size 0.16s ease;
 }
 
 .theater-parallel-focal-cell.has-left-divider::before {
@@ -6361,10 +6483,6 @@
     var(--th-border) 75%,
     transparent 100%
   );
-}
-
-.theater-parallel-focal-cell.is-off {
-  pointer-events: none;
 }
 
 .theater-parallel-empty-dash {
@@ -6406,102 +6524,187 @@
   max-width: 100%;
 }
 
-/* Adaptive Parallel Column Typography (Default 3-4 active columns) */
+/* ==========================================================================
+   Container-Adaptive (cqi) Parallel Typography by Active Column Count:
+   - Fewer active columns -> bold, generous calligraphic scale filling the stage
+   - Turning more columns ON -> smoothly auto-shrinks to open space cleanly
+   - Opening the side drawer -> cqi scales naturally to the live stage width!
+   ========================================================================== */
+
+/* Base / Default 4 Active Columns (悉昙 + 拼读 + IAST + 古汉) */
 .theater-verse-focal.is-parallel-focal .theater-parallel-focal-cell.is-layer-siddham {
-  font-size: clamp(1.42rem, 2.2vw, 2.1rem);
-  line-height: 1.48;
+  font-size: clamp(1.65rem, 3.05cqi, 2.75rem);
+  line-height: 1.46;
   word-spacing: 0.18rem;
 }
 
 .theater-verse-focal.is-parallel-focal .theater-parallel-focal-cell.is-layer-phonetic {
-  font-size: clamp(0.96rem, 1.32vw, 1.24rem);
-  line-height: 1.62;
+  font-size: clamp(1.08rem, 1.85cqi, 1.6rem);
+  line-height: 1.58;
 }
 
 .theater-verse-focal.is-parallel-focal .theater-parallel-focal-cell.is-layer-iast {
-  font-size: clamp(0.86rem, 1.12vw, 1.08rem);
-  line-height: 1.56;
+  font-size: clamp(0.96rem, 1.58cqi, 1.38rem);
+  line-height: 1.54;
 }
 
 .theater-verse-focal.is-parallel-focal .theater-parallel-focal-cell.is-layer-classical {
-  font-size: clamp(1.06rem, 1.5vw, 1.38rem);
-  line-height: 1.64;
+  font-size: clamp(1.22rem, 2.15cqi, 1.86rem);
+  line-height: 1.6;
   letter-spacing: 0.04em;
 }
 
 .theater-verse-focal.is-parallel-focal .theater-parallel-focal-cell.is-layer-devanagari {
-  font-size: clamp(1rem, 1.38vw, 1.28rem);
-  line-height: 1.58;
+  font-size: clamp(1.14rem, 1.9cqi, 1.64rem);
+  line-height: 1.56;
 }
 
 .theater-verse-focal.is-parallel-focal .theater-parallel-focal-cell.is-layer-meaning {
-  font-size: clamp(0.84rem, 1.04vw, 0.98rem);
-  line-height: 1.66;
+  font-size: clamp(0.94rem, 1.38cqi, 1.22rem);
+  line-height: 1.64;
   max-width: none;
 }
 
-/* Heroic Larger Scale when only 1-2 Parallel Columns are Active */
-.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-siddham,
+/* 3 Active Columns -> Generous Trio Scale */
+.theater-verse-focal.is-parallel-focal.is-cols-3 .theater-parallel-focal-cell.is-layer-siddham {
+  font-size: clamp(1.95rem, 3.6cqi, 3.15rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-3 .theater-parallel-focal-cell.is-layer-phonetic {
+  font-size: clamp(1.22rem, 2.15cqi, 1.82rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-3 .theater-parallel-focal-cell.is-layer-iast {
+  font-size: clamp(1.08rem, 1.85cqi, 1.58rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-3 .theater-parallel-focal-cell.is-layer-classical {
+  font-size: clamp(1.38rem, 2.48cqi, 2.12rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-3 .theater-parallel-focal-cell.is-layer-devanagari {
+  font-size: clamp(1.26rem, 2.18cqi, 1.86rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-3 .theater-parallel-focal-cell.is-layer-meaning {
+  font-size: clamp(1.02rem, 1.58cqi, 1.38rem);
+}
+
+/* 2 Active Columns -> Grand Duo Scale */
 .theater-verse-focal.is-parallel-focal.is-cols-2 .theater-parallel-focal-cell.is-layer-siddham {
-  font-size: clamp(1.75rem, 2.85vw, 2.6rem);
+  font-size: clamp(2.25rem, 4.15cqi, 3.55rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-phonetic,
 .theater-verse-focal.is-parallel-focal.is-cols-2 .theater-parallel-focal-cell.is-layer-phonetic {
-  font-size: clamp(1.1rem, 1.6vw, 1.42rem);
+  font-size: clamp(1.34rem, 2.45cqi, 2.05rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-iast,
 .theater-verse-focal.is-parallel-focal.is-cols-2 .theater-parallel-focal-cell.is-layer-iast {
-  font-size: clamp(1rem, 1.38vw, 1.24rem);
+  font-size: clamp(1.18rem, 2.1cqi, 1.76rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-classical,
 .theater-verse-focal.is-parallel-focal.is-cols-2 .theater-parallel-focal-cell.is-layer-classical {
-  font-size: clamp(1.22rem, 1.85vw, 1.62rem);
+  font-size: clamp(1.56rem, 2.8cqi, 2.4rem);
 }
 
-/* Refined Tight Scale when 5-6 Parallel Columns are Active Simultaneously */
-.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-siddham,
+.theater-verse-focal.is-parallel-focal.is-cols-2 .theater-parallel-focal-cell.is-layer-devanagari {
+  font-size: clamp(1.4rem, 2.45cqi, 2.08rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-2 .theater-parallel-focal-cell.is-layer-meaning {
+  font-size: clamp(1.1rem, 1.75cqi, 1.52rem);
+}
+
+/* 1 Active Column -> Heroic Single-Column Cinema Scale */
+.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-siddham {
+  font-size: clamp(2.55rem, 4.75cqi, 4.0rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-phonetic {
+  font-size: clamp(1.48rem, 2.75cqi, 2.3rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-iast {
+  font-size: clamp(1.32rem, 2.35cqi, 1.98rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-classical {
+  font-size: clamp(1.75rem, 3.15cqi, 2.7rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-devanagari {
+  font-size: clamp(1.56rem, 2.75cqi, 2.35rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-1 .theater-parallel-focal-cell.is-layer-meaning {
+  font-size: clamp(1.2rem, 1.95cqi, 1.68rem);
+}
+
+/* 5 Active Columns -> Auto-Shrink Smoothly to Open 5th Column */
+.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-siddham {
+  font-size: clamp(1.38rem, 2.45cqi, 2.22rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-phonetic {
+  font-size: clamp(0.94rem, 1.48cqi, 1.32rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-iast {
+  font-size: clamp(0.84rem, 1.28cqi, 1.14rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-classical {
+  font-size: clamp(1.06rem, 1.72cqi, 1.52rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-devanagari {
+  font-size: clamp(0.98rem, 1.52cqi, 1.36rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-meaning {
+  font-size: clamp(0.84rem, 1.18cqi, 1.06rem);
+}
+
+/* 6 Active Columns -> Auto-Shrink Cleanly to Fit All 6 Columns */
 .theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-cell.is-layer-siddham {
-  font-size: clamp(1.2rem, 1.68vw, 1.68rem);
+  font-size: clamp(1.18rem, 1.98cqi, 1.82rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-phonetic,
 .theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-cell.is-layer-phonetic {
-  font-size: clamp(0.84rem, 1.06vw, 1.04rem);
+  font-size: clamp(0.84rem, 1.24cqi, 1.12rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-iast,
 .theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-cell.is-layer-iast {
-  font-size: clamp(0.76rem, 0.94vw, 0.94rem);
+  font-size: clamp(0.76rem, 1.08cqi, 0.98rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-classical,
 .theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-cell.is-layer-classical {
-  font-size: clamp(0.92rem, 1.22vw, 1.18rem);
+  font-size: clamp(0.94rem, 1.42cqi, 1.28rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-cols-5 .theater-parallel-focal-cell.is-layer-devanagari,
 .theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-cell.is-layer-devanagari {
-  font-size: clamp(0.88rem, 1.12vw, 1.1rem);
+  font-size: clamp(0.88rem, 1.28cqi, 1.16rem);
 }
 
-/* Compact density adjustment for long verses (e.g. Heart Sutra 30+ syllables) */
-.theater-verse-focal.is-parallel-focal.is-density-compact .theater-parallel-focal-cell.is-layer-siddham {
-  font-size: clamp(1.18rem, 1.65vw, 1.66rem);
+.theater-verse-focal.is-parallel-focal.is-cols-6 .theater-parallel-focal-cell.is-layer-meaning {
+  font-size: clamp(0.78rem, 1.04cqi, 0.94rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-density-compact .theater-parallel-focal-cell.is-layer-phonetic {
-  font-size: clamp(0.84rem, 1.08vw, 1.06rem);
+/* Long Verse Adjustment (only for genuinely long 24+ syllable verses like Heart Sutra) */
+.theater-verse-focal.is-parallel-focal.is-long-verse .theater-parallel-focal-cell.is-layer-siddham {
+  font-size: clamp(1.16rem, 1.95cqi, 1.78rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-density-compact .theater-parallel-focal-cell.is-layer-iast {
-  font-size: clamp(0.76rem, 0.94vw, 0.92rem);
+.theater-verse-focal.is-parallel-focal.is-long-verse .theater-parallel-focal-cell.is-layer-phonetic {
+  font-size: clamp(0.84rem, 1.26cqi, 1.14rem);
 }
 
-.theater-verse-focal.is-parallel-focal.is-density-compact .theater-parallel-focal-cell.is-layer-classical {
-  font-size: clamp(0.92rem, 1.2vw, 1.16rem);
+.theater-verse-focal.is-parallel-focal.is-long-verse .theater-parallel-focal-cell.is-layer-iast {
+  font-size: clamp(0.76rem, 1.08cqi, 0.98rem);
+}
+
+.theater-verse-focal.is-parallel-focal.is-long-verse .theater-parallel-focal-cell.is-layer-classical {
+  font-size: clamp(0.94rem, 1.42cqi, 1.28rem);
 }
 
 /* Medium-Wide Desktop & Open-Drawer Polish: reclaim left padding & prevent whisper/search overlap */

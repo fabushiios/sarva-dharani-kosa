@@ -10,6 +10,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  AlignJustify,
   BookMarked,
   BookOpen,
   ChevronDown,
@@ -25,6 +26,7 @@ import {
   GraduationCap,
   Heart,
   LayoutGrid,
+  LayoutList,
   Library,
   Loader2,
   Maximize2,
@@ -58,9 +60,22 @@ import {
 } from '../../core/databases/databaseCatalog';
 import type { SearchSuggestionItem } from '../../core/search/searchEngine';
 import {
+  READING_MODES,
   extractReaderDisplayTitle,
   resolveCuratedClassicPicks,
+  resolveEffectiveScriptConfig,
+  type ReaderViewLayout,
+  type ReadingMode,
 } from '../../core/reader/readingPresentation';
+import { isFangshanReconstructedChantableEntry } from '../../core/provenance/fieldProvenanceCore';
+import {
+  loadChantSoftGuide,
+  loadReaderViewLayout,
+  loadReadingMode,
+  saveChantSoftGuide,
+  saveReaderViewLayout,
+  saveReadingMode,
+} from '../../services/storage/storageService';
 import {
   THEATER_CHANNELS,
   accumulateWheelMantraDelta,
@@ -120,6 +135,11 @@ const InlineOriginalTextPanel = lazy(() =>
 const FullDharaniSummaryCard = lazy(() =>
   import('../reader/FullDharaniSummaryCard').then((m) => ({
     default: m.FullDharaniSummaryCard,
+  }))
+);
+const VerseBlock = lazy(() =>
+  import('../reader/VerseBlock').then((m) => ({
+    default: m.VerseBlock,
   }))
 );
 const InlineCompanionAiPane = lazy(() =>
@@ -422,6 +442,50 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setStageLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
+  // Synced Scriptorium (精读) reading mode, flow/cards layout & soft line guide for the 全卷 drawer
+  const [drawerReadingMode, setDrawerReadingMode] = useState<ReadingMode>(() => loadReadingMode());
+  const [drawerViewLayout, setDrawerViewLayout] = useState<ReaderViewLayout>(() =>
+    loadReaderViewLayout()
+  );
+  const [drawerSoftGuide, setDrawerSoftGuide] = useState<boolean>(() => loadChantSoftGuide());
+  const [drawerLayerOverrides, setDrawerLayerOverrides] = useState<
+    Partial<ScriptVisibilityConfig>
+  >({});
+  const [drawerVerseLimit, setDrawerVerseLimit] = useState<number>(40);
+
+  const handleSelectDrawerReadingMode = useCallback((mode: ReadingMode) => {
+    setDrawerReadingMode(mode);
+    setDrawerLayerOverrides({});
+    saveReadingMode(mode);
+  }, []);
+
+  const handleSelectDrawerViewLayout = useCallback((layout: ReaderViewLayout) => {
+    setDrawerViewLayout(layout);
+    saveReaderViewLayout(layout);
+  }, []);
+
+  const handleToggleDrawerRainbowGuide = useCallback(() => {
+    if (drawerReadingMode === 'philology') {
+      const nextVal = !(scriptConfig.showRainbowLineGuide !== false);
+      onScriptConfigChange({ ...scriptConfig, showRainbowLineGuide: nextVal });
+      setDrawerLayerOverrides((prev) => ({ ...prev, showRainbowLineGuide: nextVal }));
+    } else {
+      setDrawerSoftGuide((prev) => {
+        const nextVal = !prev;
+        saveChantSoftGuide(nextVal);
+        setDrawerLayerOverrides((ov) => ({ ...ov, showRainbowLineGuide: nextVal }));
+        return nextVal;
+      });
+    }
+  }, [drawerReadingMode, scriptConfig, onScriptConfigChange]);
+
+  const handleToggleDrawerHideDerived = useCallback(() => {
+    onScriptConfigChange({
+      ...scriptConfig,
+      hideDerivedReference: !scriptConfig.hideDerivedReference,
+    });
+  }, [scriptConfig, onScriptConfigChange]);
+
   // On-demand merits & wiki-linked merits for active mantra
   const [ownMeritProfile, setOwnMeritProfile] = useState<ScriptureMeritProfile | null>(null);
   const [linkedMerits, setLinkedMerits] = useState<MeritWikiLink[]>([]);
@@ -582,6 +646,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
     setWheelContentSelection(null);
+    setDrawerVerseLimit(40);
   }, [currentEntry.id]);
 
   // Pre-hydrate active entry immediately if unhydrated; defer upcoming nextEntry prefetch
@@ -1344,19 +1409,31 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     onSubmitFullSearch(q);
   };
 
+  const isDrawerFangshanReconstructed = useMemo(
+    () => isFangshanReconstructedChantableEntry(currentEntry),
+    [currentEntry]
+  );
+
   const fullSummaryConfig = useMemo<ScriptVisibilityConfig>(
     () => ({
-      ...scriptConfig,
+      ...resolveEffectiveScriptConfig(
+        drawerReadingMode,
+        scriptConfig,
+        drawerSoftGuide,
+        drawerLayerOverrides
+      ),
       showFullCombinedSummary: true,
-      showSiddham: stageLayers.showSiddham,
-      showModernPhoneticZh: stageLayers.showModernPhoneticZh,
-      showIast: stageLayers.showIast,
-      showClassicalZh: stageLayers.showClassicalZh,
-      showDevanagari: stageLayers.showDevanagari,
-      showMeaningZh: stageLayers.showMeaningZh,
-      showRainbowLineGuide: false,
     }),
-    [scriptConfig, stageLayers]
+    [drawerReadingMode, scriptConfig, drawerSoftGuide, drawerLayerOverrides]
+  );
+
+  const handleToggleDrawerLayer = useCallback(
+    (key: keyof ScriptVisibilityConfig) => {
+      const nextVal = !fullSummaryConfig[key];
+      setDrawerLayerOverrides((prev) => ({ ...prev, [key]: nextVal }));
+      onScriptConfigChange({ ...scriptConfig, [key]: nextVal });
+    },
+    [fullSummaryConfig, scriptConfig, onScriptConfigChange]
   );
 
   // Reusable Douyin Search Popover List
@@ -1891,45 +1968,82 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         role="group"
                         aria-label="文字层显示开关"
                         data-layout-mode="parallel"
+                        data-expanded-cols={parallelColumnsLayout.expandedCount}
                         onClick={(e) => e.stopPropagation()}
                         onPointerDown={(e) => e.stopPropagation()}
                       >
-                        {parallelColumnsLayout.columns.map((col) => {
-                          const isAvailable =
-                            col.hasContent || stationaryLayerAvailability[col.key];
-                          return (
-                            <div
-                              key={col.id}
-                              className={`theater-parallel-switch-cell is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${col.isExpanded ? 'is-expanded' : 'is-collapsed'}`}
-                              data-col-layer={col.id}
-                              data-col-expanded={col.isExpanded ? 'true' : 'false'}
-                            >
-                              <button
-                                id={`theater-layer-toggle-${col.id}`}
-                                type="button"
-                                role="switch"
-                                aria-checked={col.isOn}
-                                aria-label={`${col.isOn ? '关闭' : '开启'}${col.label}文字层`}
-                                title={
-                                  isAvailable
-                                    ? `点击${col.isOn ? '隐藏' : '显示'}${col.label}列`
-                                    : `当前句暂无${col.label}（开启后将在有内容的句段显示）`
-                                }
-                                className={`theater-layer-edge-toggle is-parallel-header-toggle is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleToggleStageLayer(col.key);
-                                }}
+                        {parallelColumnsLayout.collapsedColumns.length > 0 && (
+                          <div
+                            className="theater-parallel-off-tray"
+                            aria-label="未展开的文字层开关"
+                          >
+                            {parallelColumnsLayout.collapsedColumns.map((col) => {
+                              const isAvailable =
+                                col.hasContent || stationaryLayerAvailability[col.key];
+                              return (
+                                <button
+                                  key={col.id}
+                                  id={`theater-layer-toggle-${col.id}`}
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={col.isOn}
+                                  aria-label={`${col.isOn ? '关闭' : '开启'}${col.label}文字层`}
+                                  title={
+                                    isAvailable
+                                      ? `点击${col.isOn ? '隐藏' : '展开'}${col.label}列`
+                                      : `当前句暂无${col.label}（开启后将在有内容的句段自动展开）`
+                                  }
+                                  className={`theater-layer-edge-toggle is-parallel-tray-toggle is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${!isAvailable ? 'is-unavailable' : ''}`}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleStageLayer(col.key);
+                                  }}
+                                >
+                                  <span className="theater-layer-switch-track" aria-hidden="true">
+                                    <span className="theater-layer-switch-knob" />
+                                  </span>
+                                  <span className="theater-layer-switch-label">{col.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {parallelColumnsLayout.expandedColumns.length > 0 && (
+                          <div
+                            className={`theater-parallel-active-switches-grid is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
+                          >
+                            {parallelColumnsLayout.expandedColumns.map((col) => (
+                              <div
+                                key={col.id}
+                                className={`theater-parallel-switch-cell is-layer-${col.id} is-on is-expanded`}
+                                data-col-layer={col.id}
+                                data-col-expanded="true"
                               >
-                                <span className="theater-layer-switch-track" aria-hidden="true">
-                                  <span className="theater-layer-switch-knob" />
-                                </span>
-                                <span className="theater-layer-switch-label">{col.label}</span>
-                              </button>
-                            </div>
-                          );
-                        })}
+                                <button
+                                  id={`theater-layer-toggle-${col.id}`}
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={true}
+                                  aria-label={`关闭${col.label}文字层`}
+                                  title={`点击隐藏${col.label}列`}
+                                  className={`theater-layer-edge-toggle is-parallel-header-toggle is-layer-${col.id} is-on`}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleStageLayer(col.key);
+                                  }}
+                                >
+                                  <span className="theater-layer-switch-track" aria-hidden="true">
+                                    <span className="theater-layer-switch-knob" />
+                                  </span>
+                                  <span className="theater-layer-switch-label">{col.label}</span>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2036,11 +2150,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           };
 
                           const renderParallelGhostRow = (item: (typeof mvVerseWindow)[number]) => {
-                            if (parallelColumnsLayout.expandedCount === 0) return null;
-                            const hasAnyVisible = parallelColumnsLayout.columns.some(
-                              (col) =>
-                                col.isOn &&
-                                getLayerDisplayText(item.display, col.id).trim().length > 0
+                            const expandedCols = parallelColumnsLayout.expandedColumns;
+                            if (expandedCols.length === 0) return null;
+                            const hasAnyVisible = expandedCols.some(
+                              (col) => getLayerDisplayText(item.display, col.id).trim().length > 0
                             );
                             if (!hasAnyVisible) return null;
                             const absDist = Math.abs(item.distance);
@@ -2048,7 +2161,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               <button
                                 key={`${currentEntry.id}-ghost-${item.idx}`}
                                 type="button"
-                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, parallelColumnsLayout.expandedCount))}`}
+                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
                                 data-ghost-layout="parallel"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -2057,17 +2170,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 }}
                                 title={`点击跳至第 ${item.idx + 1} 句`}
                               >
-                                {parallelColumnsLayout.columns.map((col) => {
-                                  const text = col.isOn
-                                    ? getLayerDisplayText(item.display, col.id).trim()
-                                    : '';
+                                {expandedCols.map((col) => {
+                                  const text = getLayerDisplayText(item.display, col.id).trim();
                                   return (
                                     <span
                                       key={col.id}
-                                      className={`theater-parallel-ghost-cell is-layer-${col.id} ${col.isOn ? 'is-on' : 'is-off'} ${col.isExpanded ? 'is-expanded' : 'is-collapsed'} ${col.id === 'siddham' ? 'siddham-glyph' : ''}`}
+                                      className={`theater-parallel-ghost-cell is-layer-${col.id} is-on is-expanded ${col.id === 'siddham' ? 'siddham-glyph' : ''}`}
                                       data-layer={col.id}
                                     >
-                                      {col.isOn && text ? (
+                                      {text ? (
                                         col.id === 'phonetic' ? (
                                           <PhoneticText text={text} />
                                         ) : (
@@ -2726,35 +2837,236 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                 <div className="theater-drawer-body">
                   {drawerTab === 'scroll' && (
-                    <div className="theater-scroll-drawer-wrap">
-                      <Suspense
-                        fallback={
-                          <div className="companion-loading-row">
-                            <Loader2 size={14} className="spin-icon" />
-                            <span>正在加载全咒汇总卷轴…</span>
-                          </div>
-                        }
+                    <div
+                      id="theater-scroll-scriptorium-shell"
+                      className={`theater-scroll-drawer-wrap reader-unified-window is-mode-${drawerReadingMode} is-layout-${drawerViewLayout}`}
+                      data-reading-mode={drawerReadingMode}
+                      data-view-layout={drawerViewLayout}
+                    >
+                      <div
+                        className="reader-mode-bar is-drawer-compact"
+                        role="region"
+                        aria-label="全卷阅读心境、版式与文字层切换"
                       >
-                        <FullDharaniSummaryCard
-                          entry={currentEntry}
-                          config={fullSummaryConfig}
-                          activeVerseIndex={
-                            playbackState.isPlaying ? playbackState.currentVerseIndex : focusVerseIdx + 1
+                        <div className="reader-mode-bar-main">
+                          <div className="reader-mode-segmented" role="tablist" aria-label="三境阅读模式">
+                            {READING_MODES.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={drawerReadingMode === m.id}
+                                className={`reader-mode-pill ${drawerReadingMode === m.id ? 'active' : ''}`}
+                                onClick={() => handleSelectDrawerReadingMode(m.id)}
+                                title={m.taglineZh}
+                              >
+                                <span className="reader-mode-label-full">{m.labelZh}</span>
+                                <span className="reader-mode-label-short">{m.shortLabelZh}</span>
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="reader-mode-bar-right">
+                            {currentEntry.verses.length > 1 && (
+                              <div className="reader-layout-segmented" role="group" aria-label="连诵流与逐句对照切换">
+                                <button
+                                  type="button"
+                                  aria-pressed={drawerViewLayout === 'flow'}
+                                  className={`reader-layout-pill ${drawerViewLayout === 'flow' ? 'active' : ''}`}
+                                  onClick={() => handleSelectDrawerViewLayout('flow')}
+                                  title="连诵流：古籍经折本式连贯通读"
+                                >
+                                  <AlignJustify size={12} aria-hidden="true" />
+                                  <span>连诵流</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-pressed={drawerViewLayout === 'cards'}
+                                  className={`reader-layout-pill ${drawerViewLayout === 'cards' ? 'active' : ''}`}
+                                  onClick={() => handleSelectDrawerViewLayout('cards')}
+                                  title="逐句对照：悉昙、拼读、IAST、古汉逐句并列跟诵"
+                                >
+                                  <LayoutList size={12} aria-hidden="true" />
+                                  <span>逐句对照</span>
+                                </button>
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              aria-pressed={Boolean(fullSummaryConfig.showRainbowLineGuide)}
+                              className={`reader-bar-chip ${fullSummaryConfig.showRainbowLineGuide ? 'active' : ''}`}
+                              onClick={handleToggleDrawerRainbowGuide}
+                              title="开启或关闭柔和防串行行底纹（长咒护眼）"
+                            >
+                              <span className="rainbow-swatch-icon" aria-hidden="true" />
+                              <span>防串行</span>
+                            </button>
+
+                            {drawerReadingMode === 'philology' && isDrawerFangshanReconstructed && (
+                              <button
+                                type="button"
+                                aria-pressed={Boolean(fullSummaryConfig.hideDerivedReference)}
+                                className={`reader-bar-chip ${fullSummaryConfig.hideDerivedReference ? 'active' : ''}`}
+                                onClick={handleToggleDrawerHideDerived}
+                                title="切换为仅显示原碑实刻悉昙与古汉语，隐藏林氏法拟构"
+                              >
+                                <span>
+                                  {fullSummaryConfig.hideDerivedReference
+                                    ? '● 仅看原典实载'
+                                    : '仅看原典实载'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="reader-script-chips-row" role="group" aria-label="全卷快速切换文字层">
+                          <span className="reader-script-chips-label">文字层</span>
+                          {(
+                            [
+                              { key: 'showSiddham', label: '悉昙' },
+                              { key: 'showModernPhoneticZh', label: '拼读' },
+                              { key: 'showIast', label: 'IAST' },
+                              { key: 'showClassicalZh', label: '古汉' },
+                              { key: 'showDevanagari', label: '天城' },
+                              { key: 'showMeaningZh', label: '释义' },
+                            ] as const
+                          ).map((layer) => {
+                            const isOn = Boolean(fullSummaryConfig[layer.key]);
+                            return (
+                              <button
+                                key={layer.key}
+                                type="button"
+                                aria-pressed={isOn}
+                                className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
+                                onClick={() => handleToggleDrawerLayer(layer.key)}
+                              >
+                                <span className="reader-script-mini-dot" aria-hidden="true" />
+                                <span>{layer.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="verses-stack theater-drawer-verses-stack">
+                        <Suspense
+                          fallback={
+                            <div className="companion-loading-row">
+                              <Loader2 size={14} className="spin-icon" />
+                              <span>正在加载全咒汇总卷轴…</span>
+                            </div>
                           }
-                          onPlayVerse={(vIdx) => startChantingFromVerse(currentEntry, vIdx)}
-                          onPlaySyllable={onPlaySingleSyllable}
-                          onToggleBracketIast={() =>
-                            onScriptConfigChange({
-                              ...scriptConfig,
-                              showPhoneticIastBracket: !scriptConfig.showPhoneticIastBracket,
-                            })
-                          }
-                          onOpenWikiLinkEntry={(target) => {
-                            setDrawerTab(null);
-                            onOpenWikiLinkEntry?.(target);
-                          }}
-                        />
-                      </Suspense>
+                        >
+                          {drawerViewLayout === 'flow' || currentEntry.verses.length <= 1 ? (
+                            <>
+                              <FullDharaniSummaryCard
+                                entry={currentEntry}
+                                config={fullSummaryConfig}
+                                activeVerseIndex={
+                                  playbackState.isPlaying
+                                    ? playbackState.currentVerseIndex
+                                    : null
+                                }
+                                onPlayVerse={(vIdx) => startChantingFromVerse(currentEntry, vIdx)}
+                                onPlaySyllable={onPlaySingleSyllable}
+                                onToggleBracketIast={() =>
+                                  onScriptConfigChange({
+                                    ...scriptConfig,
+                                    showPhoneticIastBracket: !scriptConfig.showPhoneticIastBracket,
+                                  })
+                                }
+                                onToggleHideDerivedReference={handleToggleDrawerHideDerived}
+                                onToggleRainbowLineGuide={handleToggleDrawerRainbowGuide}
+                                onOpenWikiLinkEntry={(target) => {
+                                  setDrawerTab(null);
+                                  onOpenWikiLinkEntry?.(target);
+                                }}
+                              />
+
+                              {currentEntry.verses.length > 1 && (
+                                <div className="reader-flow-footer-prompt">
+                                  <span>
+                                    {drawerReadingMode === 'chant'
+                                      ? `当前为「持诵境 · 连诵流」（共 ${currentEntry.verses.length} 句），点击任意句段即可跟读`
+                                      : `共 ${currentEntry.verses.length} 句 · 如需逐句并列对照、查看轻重律或单句分享`}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="reader-flow-switch-btn"
+                                    onClick={() => handleSelectDrawerViewLayout('cards')}
+                                  >
+                                    <LayoutList size={13} />
+                                    <span>切换逐句对照 →</span>
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {currentEntry.verses.slice(0, drawerVerseLimit).map((verse, idx) => {
+                                const isVersePlaying =
+                                  playbackState.isPlaying &&
+                                  playbackState.currentVerseIndex === verse.index;
+                                return (
+                                  <VerseBlock
+                                    key={verse.id}
+                                    verse={verse}
+                                    config={fullSummaryConfig}
+                                    isVersePlaying={isVersePlaying}
+                                    isLoadingAudio={
+                                      isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false
+                                    }
+                                    verseProgress={0}
+                                    autoScroll={playbackState.autoScroll}
+                                    onPlayVerse={() => startChantingFromVerse(currentEntry, idx)}
+                                    onPlaySyllable={onPlaySingleSyllable}
+                                    onShareVerse={() => onRequestShare(currentEntry, idx)}
+                                  />
+                                );
+                              })}
+
+                              {currentEntry.verses.length > drawerVerseLimit && (
+                                <div
+                                  className="verse-card"
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    gap: '0.5rem',
+                                  }}
+                                >
+                                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                                    已展开前 {drawerVerseLimit} / {currentEntry.verses.length} 句
+                                  </span>
+                                  <div style={{ display: 'flex', gap: '0.45rem' }}>
+                                    <button
+                                      type="button"
+                                      className="btn-scholarly"
+                                      onClick={() =>
+                                        setDrawerVerseLimit((cur) =>
+                                          Math.min(currentEntry.verses.length, cur + 60)
+                                        )
+                                      }
+                                    >
+                                      继续展开 60 句
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-scholarly primary"
+                                      onClick={() => setDrawerVerseLimit(currentEntry.verses.length)}
+                                    >
+                                      展开全部
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </Suspense>
+                      </div>
                     </div>
                   )}
 

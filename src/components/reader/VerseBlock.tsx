@@ -1,3 +1,6 @@
+import '../../styles/reader.css';
+import '../../styles/components.css';
+import '../../styles/scriptorium.css';
 import React, { useMemo, useEffect, useRef } from 'react';
 import { Volume2, Sparkles, Share2 } from 'lucide-react';
 import type { DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';
