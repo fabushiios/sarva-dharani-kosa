@@ -1262,3 +1262,315 @@
     font-size: 0.75rem;
   }
 }
+
+/* ==========================================================================
+   In-Place Theater Flashcard & Native Bottom-Dock Integration
+   Zero screen switching — lives directly inside `.theater-mv-focal-zone`
+   and `#theater-cinema-dock`!
+   ========================================================================== */
+
+.inplace-recite-card,
+.theater-dock-bar.is-recite-dock-bar,
+.recite-drag-ghost {
+  --rc-bg: rgba(10, 13, 21, 0.92);
+  --rc-card-bg: rgba(20, 25, 38, 0.84);
+  --rc-card-active-bg: rgba(24, 30, 46, 0.94);
+  --rc-card-border: rgba(228, 186, 100, 0.22);
+  --rc-card-active-border: rgba(228, 186, 100, 0.52);
+  --rc-ink: #f4eedf;
+  --rc-ink-sub: rgba(244, 238, 223, 0.74);
+  --rc-ink-muted: rgba(244, 238, 223, 0.5);
+  --rc-gold: #e4ba64;
+  --rc-gold-soft: rgba(228, 186, 100, 0.16);
+  --rc-vermilion: #e06b50;
+  --rc-vermilion-soft: rgba(224, 107, 80, 0.18);
+  --rc-jade: #4cc98b;
+  --rc-jade-soft: rgba(76, 201, 139, 0.18);
+  --rc-tile-bg: rgba(255, 250, 238, 0.08);
+  --rc-tile-border: rgba(228, 186, 100, 0.3);
+  --rc-slot-bg: rgba(7, 10, 17, 0.56);
+  --rc-slot-border: rgba(228, 186, 100, 0.36);
+}
+
+.inplace-recite-card[data-theme-mode='light'],
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'],
+.recite-drag-ghost[data-theme-mode='light'] {
+  --rc-bg: rgba(249, 244, 234, 0.96);
+  --rc-card-bg: rgba(255, 252, 246, 0.94);
+  --rc-card-active-bg: rgba(255, 253, 248, 0.98);
+  --rc-card-border: rgba(157, 115, 48, 0.24);
+  --rc-card-active-border: rgba(158, 51, 37, 0.45);
+  --rc-ink: #241c15;
+  --rc-ink-sub: rgba(36, 28, 21, 0.74);
+  --rc-ink-muted: rgba(36, 28, 21, 0.5);
+  --rc-gold: #9d6f24;
+  --rc-gold-soft: rgba(157, 111, 36, 0.12);
+  --rc-vermilion: #b53a28;
+  --rc-vermilion-soft: rgba(181, 58, 40, 0.12);
+  --rc-jade: #1e8455;
+  --rc-jade-soft: rgba(30, 132, 85, 0.12);
+  --rc-tile-bg: #f8f1e4;
+  --rc-tile-border: rgba(157, 111, 36, 0.34);
+  --rc-slot-bg: rgba(244, 237, 224, 0.8);
+  --rc-slot-border: rgba(157, 111, 36, 0.4);
+}
+
+.theater-mv-stage-body.is-recitation-stage-body .theater-mv-ghost-zone.is-next-zone.is-recite-hidden-next {
+  flex: 0.68 1 0;
+  pointer-events: none;
+}
+
+.theater-mv-focal-zone.is-parallel-focal-zone.is-recite-focal-zone {
+  max-height: 82%;
+  background: transparent;
+}
+
+.theater-mv-focal-zone.is-parallel-focal-zone.is-recite-focal-zone::before,
+.theater-mv-focal-zone.is-parallel-focal-zone.is-recite-focal-zone::after {
+  display: none;
+}
+
+.inplace-recite-card {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--rc-card-active-border);
+  background: var(--rc-card-active-bg);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--rc-gold-soft);
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.inplace-recite-card[data-theme-mode='light'] {
+  box-shadow: 0 10px 28px rgba(90, 58, 24, 0.1), 0 0 0 1px var(--rc-gold-soft);
+}
+
+.inplace-recite-card.is-phase-correct {
+  border-color: var(--rc-jade);
+  box-shadow: 0 10px 30px var(--rc-jade-soft);
+}
+
+.inplace-recite-card.is-phase-memorizing.is-urgent {
+  border-color: var(--rc-vermilion);
+}
+
+.inplace-recite-ribbon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.9rem 0.36rem;
+  border-bottom: 1px solid rgba(160, 140, 110, 0.14);
+}
+
+.inplace-recite-ribbon-left,
+.inplace-recite-ribbon-right {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-wrap: wrap;
+}
+
+.recite-script-pills.is-compact {
+  padding: 2px;
+}
+
+.recite-script-pills.is-compact .recite-script-pill {
+  padding: 0.14rem 0.46rem;
+  font-size: 0.7rem;
+}
+
+.inplace-recite-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.45rem 0 0.65rem;
+}
+
+.inplace-recite-native-face {
+  width: 100%;
+}
+
+.inplace-recite-native-face.is-celebrate {
+  border-radius: 12px;
+  background: var(--rc-jade-soft);
+  transition: background-color 0.2s ease;
+}
+
+.recite-card-masked.is-inplace {
+  padding: 1.35rem 1.25rem;
+}
+
+.recite-recall-board.is-inplace {
+  padding: 0.4rem 0.95rem 0.5rem;
+  gap: 0.72rem;
+}
+
+.recite-completed-banner.is-inplace {
+  margin: 0.25rem 0.95rem;
+}
+
+.inplace-recite-card[data-theme-mode='light'] .recite-card-action-btn.is-start,
+.inplace-recite-card[data-theme-mode='light'] .recite-primary-btn,
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-main-action-btn.is-start {
+  background: var(--rc-vermilion);
+  color: #fffaf3;
+}
+
+.inplace-recite-card[data-theme-mode='light'] .recite-script-pill.is-active {
+  background: var(--rc-vermilion);
+  color: #fffaf2;
+}
+
+/* Native Bottom Cinema Dock in Recitation Mode */
+.theater-dock-bar.is-recite-dock-bar {
+  height: auto;
+  min-height: 50px;
+  padding: 0.42rem 16px;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+}
+
+.theater-dock-left.is-recite-left,
+.theater-dock-right.is-recite-right {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+}
+
+.recite-main-action-btn.is-dock-compact {
+  min-width: 98px;
+  height: 32px;
+  padding: 0 0.85rem;
+  font-size: 0.8rem;
+}
+
+.recite-line-stepper.is-dock-compact {
+  height: 30px;
+  padding: 0 0.28rem;
+}
+
+.recite-setting-group.is-dock-compact {
+  gap: 0.34rem;
+}
+
+.recite-stepper-pill.is-dock-compact {
+  height: 28px;
+}
+
+.recite-dock-script-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.recite-dock-select {
+  height: 28px;
+  padding: 0 0.52rem;
+  border-radius: 999px;
+  border: 1px solid var(--rc-card-border);
+  background: var(--rc-tile-bg);
+  color: var(--rc-gold);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.recite-dock-select:focus {
+  border-color: var(--rc-gold);
+}
+
+/* Subtle Whisper Pill inside top whisper slot when reciting */
+.theater-live-halo.is-recite-whisper {
+  gap: 0.4rem;
+  border-color: rgba(228, 186, 100, 0.38);
+}
+
+/* Completed badge on previous recited ghost lines above focal flashcard */
+.theater-verse-ghost.is-recite-completed::after {
+  content: '✓';
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #2f9e66;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+@media (max-width: 1180px) {
+  .recite-preset-chips.is-dock-presets {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .theater-dock-bar.is-recite-dock-bar {
+    padding: 0.38rem 10px;
+    gap: 0.38rem 0.5rem;
+  }
+
+  .recite-setting-sep.is-dock-sep {
+    display: none;
+  }
+
+  .inplace-recite-ribbon {
+    padding: 0.32rem 0.5rem 0.28rem;
+    gap: 0.28rem;
+  }
+
+  /* Bottom dock already hosts #recite-script-select; hide duplicate pills inside narrow mobile ribbon */
+  .inplace-recite-ribbon .recite-script-pills {
+    display: none;
+  }
+
+  .inplace-recite-body {
+    padding: 0.32rem 0 0.44rem;
+  }
+
+  .recite-recall-board.is-inplace {
+    padding: 0.28rem 0.42rem 0.36rem;
+    gap: 0.45rem;
+  }
+
+  .inplace-recite-card .recite-slots-grid,
+  .inplace-recite-card .recite-bank-grid {
+    gap: 0.32rem;
+    padding: 0.1rem 0;
+  }
+
+  .inplace-recite-card .recite-drop-slot {
+    min-width: 2.3rem;
+    min-height: 2.3rem;
+    padding: 0.2rem 0.32rem;
+    border-radius: 10px;
+  }
+
+  .inplace-recite-card .recite-placed-tile,
+  .inplace-recite-card .recite-bank-tile {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0.18rem 0.36rem;
+    border-radius: 10px;
+    font-size: 1.02rem;
+  }
+
+  .inplace-recite-card .recite-bank-divider {
+    font-size: 0.66rem;
+  }
+
+  .recite-main-action-btn.is-dock-compact {
+    min-width: 86px;
+    height: 30px;
+    padding: 0 0.72rem;
+    font-size: 0.76rem;
+  }
+}
+

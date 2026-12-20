@@ -17,6 +17,8 @@ export interface TheaterLeftRainbowVerseRailProps {
   onSeekVerse: (verseIdx: number) => void;
   /** Optional deterministic hovered slot index override for SSR / unit tests */
   overrideHoveredSlotIndex?: number | null;
+  /** Optional anti-peek threshold (recitation mode): hides tooltip preview text for verses >= this index */
+  hidePreviewFromVerseIdx?: number | null;
 }
 
 const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProps> = ({
@@ -27,6 +29,7 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
   isParallelDesktop,
   onSeekVerse,
   overrideHoveredSlotIndex,
+  hidePreviewFromVerseIdx = null,
 }) => {
   const railRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -189,22 +192,28 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
             <div className="theater-rainbow-tip-range">{hoveredPreview.rangeLabelZh}</div>
           )}
 
-          {hoveredPreview.lines.length > 0 && (
-            <div className="theater-rainbow-tip-lines">
-              {hoveredPreview.lines.map((line) => (
-                <div
-                  key={line.layerId}
-                  className={`theater-rainbow-tip-line is-layer-${line.layerId} ${line.layerId === 'siddham' ? 'siddham-glyph' : ''}`}
-                  data-tip-layer={line.layerId}
-                >
-                  {line.layerId === 'phonetic' ? (
-                    <PhoneticText text={line.text} />
-                  ) : (
-                    line.text
-                  )}
-                </div>
-              ))}
-            </div>
+          {hidePreviewFromVerseIdx !== null &&
+          hoveredSlot &&
+          hoveredSlot.verseIdx >= hidePreviewFromVerseIdx ? (
+            <div className="theater-rainbow-tip-range">背诵模式已隐藏后续句内容</div>
+          ) : (
+            hoveredPreview.lines.length > 0 && (
+              <div className="theater-rainbow-tip-lines">
+                {hoveredPreview.lines.map((line) => (
+                  <div
+                    key={line.layerId}
+                    className={`theater-rainbow-tip-line is-layer-${line.layerId} ${line.layerId === 'siddham' ? 'siddham-glyph' : ''}`}
+                    data-tip-layer={line.layerId}
+                  >
+                    {line.layerId === 'phonetic' ? (
+                      <PhoneticText text={line.text} />
+                    ) : (
+                      line.text
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
           )}
         </div>
       )}

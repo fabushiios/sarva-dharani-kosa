@@ -1747,6 +1747,247 @@ export function buildSemanticTheaterVerseSegments(params: {
 }
 
 /**
+ * Splits a single verse into multi-script aligned `TheaterVerseSegment` slices of exact
+ * `targetUnitsPerLine` syllables/characters (2..24) while preserving 1-to-1 alignment across
+ * all 6 script layers (`悉昙`, `拼读`, `IAST`, `古汉`, `天城`, `释义`) for in-place recitation.
+ */
+export function buildCustomSizedTheaterVerseSegments(params: {
+  verse: DharaniVerse;
+  verseIdx: number;
+  display: TheaterVerseDisplay;
+  layers: TheaterStageLayerFlags;
+  targetUnitsPerLine: number;
+}): TheaterVerseSegment[] {
+  const { verse, verseIdx, display, layers } = params;
+  const safeTarget = Math.max(2, Math.min(24, Math.round(params.targetUnitsPerLine || 8)));
+
+  // Case A: IAST-aligned Sanskrit / Pāli verse
+  if (verse.iast && verse.iast.trim()) {
+    const rawSyllables = analyzeSanskritProsody(verse.iast);
+    const enrichedSyllables =
+      rawSyllables.length > 0 ? enrichSyllablesWithPhonetics(rawSyllables) : [];
+
+    if (enrichedSyllables.length > 0) {
+      if (enrichedSyllables.length <= safeTarget) {
+        const singlePlan = buildTheaterInterlinearPlan(verse, display, layers);
+        return [
+          {
+            key: `${verse.id}-rc-${safeTarget}-0`,
+            verse,
+            verseIdx,
+            segmentIdx: 0,
+            segmentCount: 1,
+            firstSylIndex: enrichedSyllables[0].index,
+            lastSylIndex: enrichedSyllables[enrichedSyllables.length - 1].index,
+            syllableCount: enrichedSyllables.length,
+            display,
+            plan: singlePlan,
+          },
+        ];
+      }
+
+      const ranges: Array<{ firstSylIndex: number; lastSylIndex: number }> = [];
+      const breakAfterSyls = new Set<number>();
+      for (let i = 0; i < enrichedSyllables.length; i += safeTarget) {
+        const endIdx = Math.min(enrichedSyllables.length - 1, i + safeTarget - 1);
+        ranges.push({
+          firstSylIndex: enrichedSyllables[i].index,
+          lastSylIndex: enrichedSyllables[endIdx].index,
+        });
+        if (endIdx < enrichedSyllables.length - 1) {
+          breakAfterSyls.add(enrichedSyllables[endIdx].index);
+        }
+      }
+
+      const basePlan = buildTheaterInterlinearPlan(verse, display, layers, {
+        semanticBreakAfterSylIndices: breakAfterSyls,
+        skipMeaningGrouping: true,
+      });
+
+      const meaningBuckets =
+        basePlan.meaningTokens.length > 0
+          ? distributeAlignedTokensToUnits(basePlan.meaningTokens, ranges)
+          : null;
+      const fallbackMeaningClauses =
+        !meaningBuckets && display.meaningZh.trim()
+          ? splitMeaningIntoClauses(display.meaningZh, 18)
+          : [];
+
+      const totalSyls = enrichedSyllables.length;
+      const segCount = ranges.length;
+      const segments: TheaterVerseSegment[] = [];
+      let sylCursor = 0;
+      let usedFallbackClauseIdx = 0;
+
+      for (let sIdx = 0; sIdx < segCount; sIdx++) {
+        const range = ranges[sIdx];
+        const segUnits = basePlan.units.filter(
+          (u) => u.firstSylIndex >= range.firstSylIndex && u.lastSylIndex <= range.lastSylIndex
+        );
+        if (segUnits.length === 0) continue;
+
+        const segSyls = segUnits.flatMap((u) => u.syllables);
+        const segSylCount = segSyls.length;
+
+        let segMeaningTokens: AlignedTranslitToken[] = [];
+        let segMeaningText = '';
+        if (meaningBuckets) {
+          segMeaningTokens = trimBoundaryMeaningTokens(meaningBuckets[sIdx] || []);
+          segMeaningText = segMeaningTokens
+            .map((t) => t.text)
+            .join('')
+            .replace(/^[\s，,；;、·]+|[\s，,；;、·]+$/g, '')
+            .trim();
+        } else if (
+          fallbackMeaningClauses.length > 0 &&
+          usedFallbackClauseIdx < fallbackMeaningClauses.length
+        ) {
+          const targetEnd =
+            sIdx === segCount - 1
+              ? fallbackMeaningClauses.length
+              : Math.min(
+                  fallbackMeaningClauses.length,
+                  Math.round(
+                    ((sylCursor + segSylCount) / Math.max(1, totalSyls)) *
+                      fallbackMeaningClauses.length
+                  )
+                );
+          if (targetEnd > usedFallbackClauseIdx) {
+            segMeaningText = fallbackMeaningClauses.slice(usedFallbackClauseIdx, targetEnd).join('');
+            usedFallbackClauseIdx = targetEnd;
+          }
+        }
+        sylCursor += segSylCount;
+
+        const segDisplay = reconstructSegmentDisplay(segUnits, basePlan, segMeaningText);
+        const segPlan: TheaterInterlinearPlan = {
+          ...basePlan,
+          enrichedSyllables: segSyls,
+          units: segUnits,
+          meaningTokens: segMeaningTokens,
+          interleaveMeaningInUnits: false,
+          density: segSylCount >= 11 ? 'compact' : segSylCount >= 8 ? 'medium' : 'spacious',
+        };
+
+        segments.push({
+          key: `${verse.id}-rc-${safeTarget}-${segments.length}`,
+          verse,
+          verseIdx,
+          segmentIdx: segments.length,
+          segmentCount: segCount,
+          firstSylIndex: range.firstSylIndex,
+          lastSylIndex: range.lastSylIndex,
+          syllableCount: segSylCount,
+          display: segDisplay,
+          plan: segPlan,
+        });
+      }
+
+      if (segments.length > 0) {
+        const finalCount = segments.length;
+        return segments.map((seg, idx) => ({
+          ...seg,
+          key: `${verse.id}-rc-${safeTarget}-${idx}`,
+          segmentIdx: idx,
+          segmentCount: finalCount,
+        }));
+      }
+    }
+  }
+
+  // Case B: Non-IAST pure Chinese / Tibetan / Diplomatic verse — slice exact `safeTarget` characters
+  const primaryLayer =
+    (['classical', 'siddham', 'phonetic', 'devanagari', 'meaning'] as const).find(
+      (id) => getLayerDisplayText(display, id).trim().length > 0
+    ) || null;
+  if (!primaryLayer) {
+    const basePlan = buildTheaterInterlinearPlan(verse, display, layers);
+    return [
+      {
+        key: `${verse.id}-rc-${safeTarget}-0`,
+        verse,
+        verseIdx,
+        segmentIdx: 0,
+        segmentCount: 1,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        syllableCount: 0,
+        display,
+        plan: basePlan,
+      },
+    ];
+  }
+
+  const primaryText = getLayerDisplayText(display, primaryLayer).trim();
+  const primaryChars = Array.from(primaryText.replace(/\s+/g, ''));
+  if (primaryChars.length <= safeTarget) {
+    const basePlan = buildTheaterInterlinearPlan(verse, display, layers);
+    return [
+      {
+        key: `${verse.id}-rc-${safeTarget}-0`,
+        verse,
+        verseIdx,
+        segmentIdx: 0,
+        segmentCount: 1,
+        firstSylIndex: -1,
+        lastSylIndex: -1,
+        syllableCount: 0,
+        display,
+        plan: basePlan,
+      },
+    ];
+  }
+
+  const sliceField = (raw: string, startRatio: number, endRatio: number): string => {
+    const chars = Array.from((raw || '').trim());
+    if (chars.length === 0) return '';
+    const s = Math.floor(startRatio * chars.length);
+    const e = Math.min(chars.length, Math.max(s + 1, Math.round(endRatio * chars.length)));
+    return chars.slice(s, e).join('').trim();
+  };
+
+  const segCount = Math.ceil(primaryChars.length / safeTarget);
+  const out: TheaterVerseSegment[] = [];
+  for (let sIdx = 0; sIdx < segCount; sIdx++) {
+    const startRatio = sIdx / segCount;
+    const endRatio = (sIdx + 1) / segCount;
+    const segDisplay: TheaterVerseDisplay = {
+      siddham: sliceField(display.siddham, startRatio, endRatio),
+      devanagari: sliceField(display.devanagari, startRatio, endRatio),
+      iast: sliceField(display.iast, startRatio, endRatio),
+      modernPhoneticZh: sliceField(display.modernPhoneticZh, startRatio, endRatio),
+      classicalZh:
+        primaryLayer === 'classical'
+          ? primaryChars.slice(sIdx * safeTarget, (sIdx + 1) * safeTarget).join('')
+          : sliceField(display.classicalZh, startRatio, endRatio),
+      meaningZh: sliceField(display.meaningZh, startRatio, endRatio),
+    };
+    const syntheticVerse: DharaniVerse = {
+      ...verse,
+      id: `${verse.id}-rc-${safeTarget}-${sIdx}`,
+      classicalTranslitZh: segDisplay.classicalZh,
+      modernPhoneticZh: segDisplay.modernPhoneticZh,
+      siddhamOriginal: segDisplay.siddham || undefined,
+      devanagariOriginal: segDisplay.devanagari || undefined,
+      meaningZh: segDisplay.meaningZh,
+    };
+    out.push({
+      key: `${verse.id}-rc-${safeTarget}-${sIdx}`,
+      verse: syntheticVerse,
+      verseIdx,
+      segmentIdx: sIdx,
+      segmentCount: segCount,
+      firstSylIndex: -1,
+      lastSylIndex: -1,
+      syllableCount: 0,
+      display: segDisplay,
+      plan: buildTheaterInterlinearPlan(syntheticVerse, segDisplay, layers),
+    });
+  }
+  return out;
+}
+
+/**
  * Builds the local semantic single-line MV stage window (preceding ghost lines, active focal
  * single-line phrase, and following ghost lines) by segmenting ONLY the local ~5 verses (O(1)).
  */

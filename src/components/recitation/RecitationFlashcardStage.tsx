@@ -90,7 +90,6 @@ interface ActivePointerDrag {
 
 const MAX_FULL_DECK_CARDS = 64;
 const DECK_WINDOW_BEFORE = 12;
-const DECK_WINDOW_AFTER = 24;
 const DRAG_ACTIVATION_PX = 6;
 
 function renderTokenGlyph(text: string, scriptId: RecitationScriptId): React.ReactNode {
@@ -530,12 +529,12 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
   }, [entry.id, effectiveScript, settings.unitsPerLine, settings.useOriginalVerses]);
 
   const visibleDeckSlice = useMemo(() => {
-    if (expandedAllCards || cards.length <= MAX_FULL_DECK_CARDS) {
-      return { start: 0, end: cards.length, items: cards };
+    const visibleEnd = Math.min(cards.length, session.activeLineIndex + 1);
+    if (expandedAllCards || visibleEnd <= MAX_FULL_DECK_CARDS) {
+      return { start: 0, end: visibleEnd, items: cards.slice(0, visibleEnd) };
     }
     const start = Math.max(0, session.activeLineIndex - DECK_WINDOW_BEFORE);
-    const end = Math.min(cards.length, session.activeLineIndex + DECK_WINDOW_AFTER + 1);
-    return { start, end, items: cards.slice(start, end) };
+    return { start, end: visibleEnd, items: cards.slice(start, visibleEnd) };
   }, [cards, expandedAllCards, session.activeLineIndex]);
 
   const handlePrimaryStartStop = useCallback(() => {
@@ -1120,16 +1119,6 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
                 </article>
               );
             })}
-
-            {visibleDeckSlice.end < cards.length && (
-              <button
-                type="button"
-                className="recite-window-expand-btn"
-                onClick={() => setExpandedAllCards(true)}
-              >
-                下方还有 {cards.length - visibleDeckSlice.end} 行闪卡 · 点击展开全部 {cards.length} 行
-              </button>
-            )}
           </div>
         )}
       </div>

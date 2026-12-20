@@ -6,6 +6,7 @@ import React, {
   useDeferredValue,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -122,9 +123,11 @@ import {
   loadFullCloudCorpus,
 } from '../../services/corpus/cloudCorpusService';
 import {
+  loadRecitationSettings,
   loadTheaterSearchHistory,
   pushTheaterSearchHistory,
   removeTheaterSearchHistoryItem,
+  saveRecitationSettings,
   saveTheaterSearchHistory,
 } from '../../services/storage/storageService';
 import {
@@ -155,7 +158,32 @@ import {
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
 import { TheaterLeftRainbowVerseRail } from './TheaterLeftRainbowVerseRail';
-import { RecitationFlashcardStage } from '../recitation/RecitationFlashcardStage';
+import { InPlaceRecitationFocalCard } from '../recitation/InPlaceRecitationFocalCard';
+import { RecitationBottomControls } from '../recitation/RecitationBottomControls';
+import {
+  RECITATION_AUTO_ADVANCE_DELAY_MS,
+  clampRecitationSeconds,
+  clampRecitationUnits,
+  createInitialRecitationSession,
+  createScrambledTiles,
+  formatRecitationCountdown,
+  isActiveFlashcardContentVisible,
+  recitationSessionReducer,
+  resolveAvailableRecitationScripts,
+  resolveDefaultRecitationScript,
+  type RecitationBankTile,
+  type RecitationLineCard,
+  type RecitationPhase,
+  type RecitationScriptId,
+  type RecitationSessionState,
+  type RecitationSettings,
+} from '../../core/recitation/recitationEngine';
+import {
+  buildRecitationLineCardFromSegment,
+  buildRecitationStageWindow,
+  type RecitationStageCursor,
+  type RecitationStageWindowResult,
+} from '../../core/recitation/recitationStageWindow';
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -257,6 +285,12 @@ export interface DouyinMantraTheaterProps {
   overrideRainbowHoveredSlotIndex?: number | null;
   /** Optional initial recitation flashcard mode for deterministic SSR/unit tests */
   initialRecitationMode?: boolean;
+  /** Optional initial recitation phase for deterministic SSR/unit tests */
+  initialRecitationPhase?: RecitationPhase;
+  /** Optional initial recitation settings override for deterministic SSR/unit tests */
+  initialRecitationSettings?: Partial<RecitationSettings>;
+  /** Optional initial focused verse index for deterministic SSR/unit tests */
+  initialFocusVerseIdx?: number;
 }
 
 const PARALLEL_DESKTOP_MIN_VIEWPORT_PX = 961;
@@ -458,9 +492,55 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   initialRateMenuAnchor = null,
   overrideRainbowHoveredSlotIndex,
   initialRecitationMode = false,
+  initialRecitationPhase,
+  initialRecitationSettings,
+  initialFocusVerseIdx = 0,
 }) => {
   const [viewMode, setViewMode] = useState<TheaterViewMode>(initialViewMode);
   const [recitationMode, setRecitationMode] = useState<boolean>(Boolean(initialRecitationMode));
+  const [recitationSettings, setRecitationSettings] = useState<RecitationSettings>(() => {
+    const stored = loadRecitationSettings();
+    if (!initialRecitationSettings) return stored;
+    return {
+      unitsPerLine: clampRecitationUnits(
+        initialRecitationSettings.unitsPerLine ?? stored.unitsPerLine
+      ),
+      useOriginalVerses:
+        initialRecitationSettings.useOriginalVerses ?? stored.useOriginalVerses,
+      countdownSeconds: clampRecitationSeconds(
+        initialRecitationSettings.countdownSeconds ?? stored.countdownSeconds
+      ),
+    };
+  });
+  const [recitationPreferredScript, setRecitationPreferredScript] =
+    useState<RecitationScriptId | null>(null);
+  const [recitationCompletedSegKeys, setRecitationCompletedSegKeys] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const [recitationSession, dispatchRecitation] = useReducer(
+    recitationSessionReducer,
+    undefined,
+    (): RecitationSessionState => {
+      const base = createInitialRecitationSession(recitationSettings.countdownSeconds, 0);
+      if (!initialRecitationPhase) return base;
+      if (initialRecitationPhase === 'memorizing') {
+        return { ...base, phase: 'memorizing' };
+      }
+      if (initialRecitationPhase === 'paused') {
+        return {
+          ...base,
+          phase: 'paused',
+          pausedFrom: 'memorizing',
+          remainingMs: Math.round(base.totalDurationMs * 0.6),
+        };
+      }
+      if (initialRecitationPhase === 'completed') {
+        return { ...base, phase: 'completed' };
+      }
+      return base;
+    }
+  );
+  const isAutoAdvancingReciteRef = useRef<boolean>(false);
   const [returnBrowseMode, setReturnBrowseMode] = useState<'home' | 'search'>(
     initialViewMode === 'search' ? 'search' : 'home'
   );
@@ -470,7 +550,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [transientFullscreenEntry, setTransientFullscreenEntry] = useState<DharaniEntry | null>(null);
   const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
-  const [focusVerseIdx, setFocusVerseIdx] = useState<number>(0);
+  const [focusVerseIdx, setFocusVerseIdx] = useState<number>(initialFocusVerseIdx);
   const [focusSegmentIdx, setFocusSegmentIdx] = useState<number>(0);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
@@ -574,6 +654,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pendingSegmentTargetRef = useRef<number | null>(null);
   const focalSegmentsRef = useRef<ReturnType<typeof buildSemanticTheaterVerseSegments>>([]);
+  const recitationWindowRef = useRef<RecitationStageWindowResult | null>(null);
   const stageLayersRef = useRef<TheaterStageLayerFlags>(stageLayers);
   stageLayersRef.current = stageLayers;
 
@@ -1225,6 +1306,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const stepVerse = useCallback(
     (delta: number) => {
+      if (recitationMode && recitationWindowRef.current) {
+        const target =
+          delta > 0
+            ? recitationWindowRef.current.nextCursor
+            : delta < 0
+              ? recitationWindowRef.current.prevCursor
+              : null;
+        if (target) {
+          pendingSegmentTargetRef.current = target.segmentIdx;
+          setFocusVerseIdx(target.verseIdx);
+          setFocusSegmentIdx(target.segmentIdx);
+        }
+        return;
+      }
+
       const segs = focalSegmentsRef.current;
       const segCount = Math.max(1, segs.length);
       const clampedSeg = Math.max(0, Math.min(segCount - 1, focusSegmentIdx));
@@ -1260,7 +1356,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         }
       }
     },
-    [currentEntry, focusVerseIdx, focusSegmentIdx, playbackState.isPlaying, startChantingFromVerse]
+    [
+      recitationMode,
+      currentEntry,
+      focusVerseIdx,
+      focusSegmentIdx,
+      playbackState.isPlaying,
+      startChantingFromVerse,
+    ]
   );
 
   const handleSeekVerse = useCallback(
@@ -1269,11 +1372,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       pendingSegmentTargetRef.current = targetSegmentIdx;
       setFocusVerseIdx(clamped);
       setFocusSegmentIdx(targetSegmentIdx);
-      if (playbackState.isPlaying || audioUnlockedRef.current) {
+      if (!recitationMode && (playbackState.isPlaying || audioUnlockedRef.current)) {
         startChantingFromVerse(currentEntry, clamped);
       }
     },
-    [currentEntry, playbackState.isPlaying, startChantingFromVerse]
+    [currentEntry, recitationMode, playbackState.isPlaying, startChantingFromVerse]
   );
 
   const handleSeekStageSegment = useCallback(
@@ -1622,7 +1725,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #inplace-recite-flashcard, #recite-bottom-dock'
         )
       ) {
         return;
@@ -1740,11 +1843,264 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [currentEntry.verses, effectiveDisplayVerseIdx, effectiveDisplaySegmentIdx, stageLayers]
   );
 
-  const focalSegments = semanticStageWindow.focalSegments;
+  const recitationStageWindow = useMemo(() => {
+    if (!recitationMode) return null;
+    return buildRecitationStageWindow({
+      verses: currentEntry.verses,
+      focusVerseIdx: effectiveDisplayVerseIdx,
+      focusSegmentIdx: effectiveDisplaySegmentIdx,
+      layers: stageLayers,
+      unitsPerLine: recitationSettings.unitsPerLine,
+      useOriginalVerses: recitationSettings.useOriginalVerses,
+      prevCount: 2,
+    });
+  }, [
+    recitationMode,
+    currentEntry.verses,
+    effectiveDisplayVerseIdx,
+    effectiveDisplaySegmentIdx,
+    stageLayers,
+    recitationSettings.unitsPerLine,
+    recitationSettings.useOriginalVerses,
+  ]);
+
+  const activeStageItems = recitationStageWindow
+    ? recitationStageWindow.items
+    : semanticStageWindow.items;
+  const focalSegments = recitationStageWindow
+    ? recitationStageWindow.focalSegments
+    : semanticStageWindow.focalSegments;
   const focalSegmentCount = Math.max(1, focalSegments.length);
-  const clampedDisplaySegmentIdx = semanticStageWindow.clampedSegmentIdx;
+  const clampedDisplaySegmentIdx = recitationStageWindow
+    ? recitationStageWindow.clampedSegmentIdx
+    : semanticStageWindow.clampedSegmentIdx;
 
   focalSegmentsRef.current = focalSegments;
+
+  const recitationAvailableScripts = useMemo(
+    () => resolveAvailableRecitationScripts(currentEntry),
+    [currentEntry]
+  );
+
+  const effectiveReciteScript: RecitationScriptId = useMemo(() => {
+    return (
+      resolveDefaultRecitationScript(currentEntry, recitationPreferredScript, stageLayers) ??
+      recitationAvailableScripts[0] ??
+      'phonetic'
+    );
+  }, [currentEntry, recitationPreferredScript, stageLayers, recitationAvailableScripts]);
+
+  const activeRecitationCard = useMemo<RecitationLineCard | null>(() => {
+    if (!recitationMode || !recitationStageWindow?.focalItem) return null;
+    const lineIdx = Math.max(0, recitationStageWindow.currentLineNumber - 1);
+    return buildRecitationLineCardFromSegment(
+      recitationStageWindow.focalItem.segment,
+      effectiveReciteScript,
+      lineIdx
+    );
+  }, [recitationMode, recitationStageWindow, effectiveReciteScript]);
+
+  // Deterministic SSR support when tests mount DouyinMantraTheater with initialRecitationPhase='recalling'
+  const effectiveRecitationSession = useMemo<RecitationSessionState>(() => {
+    if (
+      recitationMode &&
+      initialRecitationPhase === 'recalling' &&
+      recitationSession.phase === 'idle' &&
+      activeRecitationCard &&
+      activeRecitationCard.tokens.length > 0
+    ) {
+      const scrambled = createScrambledTiles(activeRecitationCard.tokens, () => 0.37);
+      return {
+        ...recitationSession,
+        phase: 'recalling',
+        remainingMs: 0,
+        bankTiles: scrambled,
+        slots: new Array<RecitationBankTile | null>(activeRecitationCard.tokens.length).fill(null),
+      };
+    }
+    return recitationSession;
+  }, [recitationMode, initialRecitationPhase, recitationSession, activeRecitationCard]);
+
+  const activeRecitationCardRef = useRef<RecitationLineCard | null>(activeRecitationCard);
+  activeRecitationCardRef.current = activeRecitationCard;
+  recitationWindowRef.current = recitationStageWindow;
+
+  const handleUpdateRecitationSettings = useCallback((patch: Partial<RecitationSettings>) => {
+    setRecitationSettings((prev) => {
+      const next: RecitationSettings = {
+        unitsPerLine: clampRecitationUnits(patch.unitsPerLine ?? prev.unitsPerLine),
+        useOriginalVerses: patch.useOriginalVerses ?? prev.useOriginalVerses,
+        countdownSeconds: clampRecitationSeconds(
+          patch.countdownSeconds ?? prev.countdownSeconds
+        ),
+      };
+      saveRecitationSettings(next);
+      return next;
+    });
+  }, []);
+
+  // Sync countdown speed changes cleanly into recitationSession
+  useEffect(() => {
+    dispatchRecitation({
+      type: 'SET_DURATION',
+      countdownSeconds: recitationSettings.countdownSeconds,
+    });
+  }, [recitationSettings.countdownSeconds]);
+
+  // Reset recitation session when switching entries or manually changing line/settings/script
+  const prevReciteAnchorKeyRef = useRef<string>('');
+  const currentReciteAnchorKey = `${currentEntry.id}|${recitationMode ? 1 : 0}|${focusVerseIdx}|${clampedDisplaySegmentIdx}|${recitationSettings.unitsPerLine}|${recitationSettings.useOriginalVerses ? 1 : 0}|${effectiveReciteScript}`;
+
+  useEffect(() => {
+    if (!recitationMode) {
+      prevReciteAnchorKeyRef.current = currentReciteAnchorKey;
+      return;
+    }
+    if (prevReciteAnchorKeyRef.current === currentReciteAnchorKey) return;
+    const prevParts = prevReciteAnchorKeyRef.current.split('|');
+    const entryChanged = prevParts[0] !== '' && prevParts[0] !== currentEntry.id;
+    prevReciteAnchorKeyRef.current = currentReciteAnchorKey;
+
+    if (entryChanged) {
+      setRecitationCompletedSegKeys(new Set());
+    }
+    if (isAutoAdvancingReciteRef.current) {
+      isAutoAdvancingReciteRef.current = false;
+      return;
+    }
+    if (initialRecitationPhase && prevParts[0] === '') {
+      return;
+    }
+    dispatchRecitation({
+      type: 'RESET_FOR_NEW_CARDS',
+      nextActiveLineIndex: Math.max(0, (recitationStageWindow?.currentLineNumber ?? 1) - 1),
+      totalLines: Math.max(1, recitationStageWindow?.totalLineCount ?? 1),
+    });
+  }, [
+    recitationMode,
+    currentReciteAnchorKey,
+    currentEntry.id,
+    initialRecitationPhase,
+    recitationStageWindow?.currentLineNumber,
+    recitationStageWindow?.totalLineCount,
+  ]);
+
+  // Wall-clock precision countdown loop while memorizing
+  useEffect(() => {
+    if (!recitationMode || recitationSession.phase !== 'memorizing' || !activeRecitationCardRef.current) {
+      return;
+    }
+    let rafId: number | null = null;
+    let lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let accumDelta = 0;
+
+    const step = (now: number) => {
+      const dt = Math.max(0, Math.min(250, now - lastTs));
+      lastTs = now;
+      accumDelta += dt;
+      if (accumDelta >= 45) {
+        const sendDelta = accumDelta;
+        accumDelta = 0;
+        dispatchRecitation({
+          type: 'TICK',
+          deltaMs: sendDelta,
+          activeCard: activeRecitationCardRef.current,
+        });
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [recitationMode, recitationSession.phase, focusVerseIdx, clampedDisplaySegmentIdx]);
+
+  // Auto-advance to the next line's countdown after answering correctly (just-completed line moves UP into prev zone!)
+  useEffect(() => {
+    if (!recitationMode || recitationSession.phase !== 'correct') return;
+    const completedSegKey = recitationWindowRef.current?.focalItem?.segment.key;
+    if (completedSegKey) {
+      setRecitationCompletedSegKeys((prev) => {
+        if (prev.has(completedSegKey)) return prev;
+        const next = new Set(prev);
+        next.add(completedSegKey);
+        return next;
+      });
+    }
+    const timer = window.setTimeout(() => {
+      const nextCursor = recitationWindowRef.current?.nextCursor ?? null;
+      if (nextCursor) {
+        isAutoAdvancingReciteRef.current = true;
+        pendingSegmentTargetRef.current = nextCursor.segmentIdx;
+        setFocusVerseIdx(nextCursor.verseIdx);
+        setFocusSegmentIdx(nextCursor.segmentIdx);
+        dispatchRecitation({ type: 'REMEMORIZE_LINE' });
+      } else {
+        dispatchRecitation({
+          type: 'ADVANCE_AFTER_CORRECT',
+          totalLines: recitationSession.activeLineIndex + 1,
+        });
+      }
+    }, RECITATION_AUTO_ADVANCE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [recitationMode, recitationSession.phase, recitationSession.activeLineIndex]);
+
+  const handleReciteStartOrStop = useCallback(() => {
+    const total = Math.max(1, recitationWindowRef.current?.totalLineCount ?? 1);
+    if (recitationSession.phase === 'memorizing' || recitationSession.phase === 'recalling') {
+      dispatchRecitation({ type: 'STOP_PAUSE' });
+    } else if (recitationSession.phase === 'completed') {
+      isAutoAdvancingReciteRef.current = true;
+      setRecitationCompletedSegKeys(new Set());
+      pendingSegmentTargetRef.current = 0;
+      setFocusVerseIdx(0);
+      setFocusSegmentIdx(0);
+      dispatchRecitation({ type: 'RESTART_ALL', totalLines: total, autoStart: true });
+    } else {
+      dispatchRecitation({ type: 'START_OR_RESUME', totalLines: total });
+    }
+  }, [recitationSession.phase]);
+
+  const handleReciteJumpCursor = useCallback((cursor: RecitationStageCursor | null) => {
+    if (!cursor) return;
+    pendingSegmentTargetRef.current = cursor.segmentIdx;
+    setFocusVerseIdx(cursor.verseIdx);
+    setFocusSegmentIdx(cursor.segmentIdx);
+  }, []);
+
+  const handleReciteRestartAll = useCallback(() => {
+    const total = Math.max(1, recitationWindowRef.current?.totalLineCount ?? 1);
+    isAutoAdvancingReciteRef.current = true;
+    setRecitationCompletedSegKeys(new Set());
+    pendingSegmentTargetRef.current = 0;
+    setFocusVerseIdx(0);
+    setFocusSegmentIdx(0);
+    dispatchRecitation({ type: 'RESTART_ALL', totalLines: total, autoStart: true });
+  }, []);
+
+  // Spacebar toggles Start / Stop while in-place recitation is active
+  useEffect(() => {
+    if (viewMode !== 'fullscreen' || !recitationMode || typeof window === 'undefined') return;
+    const onSpaceKey = (ev: KeyboardEvent) => {
+      const t = ev.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (ev.code === 'Space' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+        ev.preventDefault();
+        handleReciteStartOrStop();
+      }
+    };
+    window.addEventListener('keydown', onSpaceKey);
+    return () => window.removeEventListener('keydown', onSpaceKey);
+  }, [viewMode, recitationMode, handleReciteStartOrStop]);
 
   const prevSegVerseRef = useRef<{ entryId: string; verseIdx: number }>({
     entryId: '',
@@ -2676,21 +3032,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
-              {recitationMode ? (
-                <RecitationFlashcardStage
-                  entry={currentEntry}
-                  theme={theme}
-                  variant="theater"
-                  stageLayers={stageLayers}
-                  onPlayVerse={
-                    currentEntry.verses.length > 0
-                      ? (vIdx) => void sanskritAudioEngine.playVerses(currentEntry.verses, vIdx, true)
-                      : undefined
-                  }
-                  onExitRecitation={() => setRecitationMode(false)}
-                />
-              ) : (
-                <>
               {/* Left-Edge Floating Rainbow Verse Blocks (Hover: 第几句 + 对应内容; Click: Direct Jump) */}
               {currentEntry.verses.length > 0 && !(playlist.length === 0 && channel === 'bookmarks') && (
                 <TheaterLeftRainbowVerseRail
@@ -2701,6 +3042,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   isParallelDesktop={isParallelDesktop}
                   onSeekVerse={handleSeekVerse}
                   overrideHoveredSlotIndex={overrideRainbowHoveredSlotIndex}
+                  hidePreviewFromVerseIdx={
+                    recitationMode
+                      ? isActiveFlashcardContentVisible(effectiveRecitationSession)
+                        ? effectiveDisplayVerseIdx + 1
+                        : effectiveDisplayVerseIdx
+                      : null
+                  }
                 />
               )}
 
@@ -2824,13 +3172,33 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       onPointerDown={(e) => e.stopPropagation()}
                     >
                       <div className="theater-parallel-whisper-slot">
-                        {mvVerseWindow.length > 0 && !(playlist.length === 0 && channel === 'bookmarks') && (
-                          <TheaterStatusWhisper
-                            isPlaying={playbackState.isPlaying}
-                            isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
-                            audioUnlocked={audioUnlocked}
-                            hasMultipleVerses={currentEntry.verses.length > 1 || focalSegmentCount > 1}
-                          />
+                        {recitationMode ? (
+                          <div className="theater-live-halo is-idle is-recite-whisper" role="status">
+                            <Sparkles size={12} aria-hidden="true" />
+                            <span>
+                              {effectiveRecitationSession.phase === 'memorizing'
+                                ? `倒计时记忆中（剩余 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点击停止将隐藏内容并暂停`
+                                : effectiveRecitationSession.phase === 'paused'
+                                  ? `已停止（剩余 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点击下方「开始背诵」重新显示并继续`
+                                  : effectiveRecitationSession.phase === 'recalling'
+                                    ? '凭记忆拖动下方打乱的字进入方框 · 全对自动进入下一行'
+                                    : effectiveRecitationSession.phase === 'correct'
+                                      ? '回答正确！即将自动进入下一行倒计时记忆…'
+                                      : effectiveRecitationSession.phase === 'completed'
+                                        ? '全篇背诵通关！点击下方可重新背诵'
+                                        : '原位闪卡背诵 · 点击「开始背诵」倒计时记忆，下方可调每行字数与倒计时速度'}
+                            </span>
+                          </div>
+                        ) : (
+                          mvVerseWindow.length > 0 &&
+                          !(playlist.length === 0 && channel === 'bookmarks') && (
+                            <TheaterStatusWhisper
+                              isPlaying={playbackState.isPlaying}
+                              isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
+                              audioUnlocked={audioUnlocked}
+                              hasMultipleVerses={currentEntry.verses.length > 1 || focalSegmentCount > 1}
+                            />
+                          )
                         )}
                       </div>
 
@@ -3012,7 +3380,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           回到精选首页
                         </button>
                       </div>
-                    ) : semanticStageWindow.items.length === 0 ? (
+                    ) : activeStageItems.length === 0 ? (
                       <div className="theater-verse-focal">
                         <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
                         <div className="theater-focal-meaning">
@@ -3022,7 +3390,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     ) : (
                       <>
                         {/* Mobile/Narrow: Quiet idle/loading whisper inside lyrics canvas */}
-                        {!isParallelDesktop && (
+                        {!isParallelDesktop && !recitationMode && (
                           <TheaterStatusWhisper
                             isPlaying={playbackState.isPlaying}
                             isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
@@ -3033,24 +3401,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                         {/* Semantic Single-Line Draggable MV Lyrics Flow (3-zone balanced layout so focal single-line phrase is always centered & never clipped) */}
                         {(() => {
-                          const prevGhosts = semanticStageWindow.items.filter((it) => it.distance < 0);
+                          const prevGhosts = activeStageItems.filter((it) => it.distance < 0);
                           const focalItem =
-                            semanticStageWindow.items.find((it) => it.distance === 0) || null;
-                          const nextGhosts = semanticStageWindow.items.filter((it) => it.distance > 0);
+                            activeStageItems.find((it) => it.distance === 0) || null;
+                          const nextGhosts = recitationMode
+                            ? []
+                            : activeStageItems.filter((it) => it.distance > 0);
 
                           const renderStackedGhostButton = (
-                            item: (typeof semanticStageWindow.items)[number]
+                            item: (typeof activeStageItems)[number]
                           ) => {
                             const seg = item.segment;
                             const ghostLines = resolveGhostVerseLines(seg.display, stageLayers);
                             if (ghostLines.length === 0) return null;
                             const absDist = Math.abs(item.distance);
                             const isSameVerse = seg.verseIdx === effectiveDisplayVerseIdx;
+                            const isReciteDone =
+                              recitationMode && recitationCompletedSegKeys.has(seg.key);
                             return (
                               <button
                                 key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''}`}
+                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
                                 data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
                                 data-verse-idx={seg.verseIdx}
                                 data-segment-idx={seg.segmentIdx}
@@ -3094,7 +3466,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           };
 
                           const renderParallelGhostRow = (
-                            item: (typeof semanticStageWindow.items)[number]
+                            item: (typeof activeStageItems)[number]
                           ) => {
                             const seg = item.segment;
                             const expandedCols = parallelColumnsLayout.expandedColumns;
@@ -3105,11 +3477,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             if (!hasAnyVisible) return null;
                             const absDist = Math.abs(item.distance);
                             const isSameVerse = seg.verseIdx === effectiveDisplayVerseIdx;
+                            const isReciteDone =
+                              recitationMode && recitationCompletedSegKeys.has(seg.key);
                             return (
                               <button
                                 key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, expandedCols.length))} ${isSameVerse ? 'is-same-verse-seg' : ''}`}
+                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, expandedCols.length))} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
                                 data-ghost-layout="parallel"
                                 data-verse-idx={seg.verseIdx}
                                 data-segment-idx={seg.segmentIdx}
@@ -3151,9 +3525,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             ? renderParallelGhostRow
                             : renderStackedGhostButton;
 
+                          const focalVerseElement = focalItem ? (
+                            <TheaterLiveFocalVerse
+                              key={`${currentEntry.id}-${focalItem.segment.key}`}
+                              verse={focalItem.segment.verse}
+                              display={focalItem.segment.display}
+                              segment={focalItem.segment}
+                              layers={stageLayers}
+                              isPlaying={playbackState.isPlaying && !isMvDragging && !recitationMode}
+                              onPlaySingleSyllable={onPlaySingleSyllable}
+                              layoutMode={stageLayoutMode}
+                              parallelColumns={
+                                isParallelDesktop ? parallelColumnsLayout.columns : undefined
+                              }
+                            />
+                          ) : null;
+
                           return (
                             <div
-                              className={`theater-mv-stage-body ${isParallelDesktop ? 'is-parallel-stage-body' : ''}`}
+                              className={`theater-mv-stage-body ${isParallelDesktop ? 'is-parallel-stage-body' : ''} ${recitationMode ? 'is-recitation-stage-body' : ''}`}
                             >
                               <div className="theater-mv-ghost-zone is-prev-zone">
                                 {prevGhosts.map(renderGhost)}
@@ -3161,26 +3551,44 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                               {focalItem && (
                                 <div
-                                  className={`theater-mv-focal-zone ${isParallelDesktop ? 'is-parallel-focal-zone' : ''}`}
+                                  className={`theater-mv-focal-zone ${isParallelDesktop ? 'is-parallel-focal-zone' : ''} ${recitationMode ? 'is-recite-focal-zone' : ''}`}
                                 >
-                                  <TheaterLiveFocalVerse
-                                    key={`${currentEntry.id}-${focalItem.segment.key}`}
-                                    verse={focalItem.segment.verse}
-                                    display={focalItem.segment.display}
-                                    segment={focalItem.segment}
-                                    layers={stageLayers}
-                                    isPlaying={playbackState.isPlaying && !isMvDragging}
-                                    onPlaySingleSyllable={onPlaySingleSyllable}
-                                    layoutMode={stageLayoutMode}
-                                    parallelColumns={
-                                      isParallelDesktop ? parallelColumnsLayout.columns : undefined
-                                    }
-                                  />
+                                  {recitationMode ? (
+                                    <InPlaceRecitationFocalCard
+                                      theme={theme}
+                                      session={effectiveRecitationSession}
+                                      activeCard={activeRecitationCard}
+                                      scriptId={effectiveReciteScript}
+                                      availableScripts={recitationAvailableScripts}
+                                      onSelectScript={setRecitationPreferredScript}
+                                      totalLines={recitationStageWindow?.totalLineCount ?? 1}
+                                      currentLineNumber={recitationStageWindow?.currentLineNumber ?? 1}
+                                      dispatch={dispatchRecitation}
+                                      onPlayCurrentVerse={
+                                        currentEntry.verses.length > 0
+                                          ? () =>
+                                              void sanskritAudioEngine.playVerses(
+                                                currentEntry.verses,
+                                                focalItem.segment.verseIdx,
+                                                true
+                                              )
+                                          : undefined
+                                      }
+                                      onRestartAll={handleReciteRestartAll}
+                                      onExitRecitation={() => setRecitationMode(false)}
+                                    >
+                                      {focalVerseElement}
+                                    </InPlaceRecitationFocalCard>
+                                  ) : (
+                                    focalVerseElement
+                                  )}
                                 </div>
                               )}
 
-                              <div className="theater-mv-ghost-zone is-next-zone">
-                                {nextGhosts.map(renderGhost)}
+                              <div
+                                className={`theater-mv-ghost-zone is-next-zone ${recitationMode ? 'is-recite-hidden-next' : ''}`}
+                              >
+                                {!recitationMode && nextGhosts.map(renderGhost)}
                               </div>
                             </div>
                           );
@@ -3668,24 +4076,51 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               </div>
             )}
 
-            {/* 6. Douyin Fullscreen Bottom Cinema Control Dock + Video Scrubber */}
+            {/* 6. Douyin Fullscreen Bottom Cinema Control Dock + Video Scrubber / In-Place Recitation Params */}
             <div
               id="theater-cinema-dock"
-              className="theater-cinema-dock"
+              className={`theater-cinema-dock ${recitationMode ? 'is-recite-dock' : ''}`}
               onClick={(e) => e.stopPropagation()}
             >
-              <TheaterBottomScrubber
-                verses={currentEntry.verses}
-                totalVerses={currentEntry.verses.length}
-                focusVerseIdx={effectiveDisplayVerseIdx}
-                isPlaying={playbackState.isPlaying}
-                onScrubPreview={(idx) => {
-                  setMvPreviewVerseIdx(idx);
-                  setMvPreviewSegmentIdx(idx === null ? null : 0);
-                }}
-                onSeekVerse={handleSeekVerse}
-              />
+              {!recitationMode && (
+                <TheaterBottomScrubber
+                  verses={currentEntry.verses}
+                  totalVerses={currentEntry.verses.length}
+                  focusVerseIdx={effectiveDisplayVerseIdx}
+                  isPlaying={playbackState.isPlaying}
+                  onScrubPreview={(idx) => {
+                    setMvPreviewVerseIdx(idx);
+                    setMvPreviewSegmentIdx(idx === null ? null : 0);
+                  }}
+                  onSeekVerse={handleSeekVerse}
+                />
+              )}
 
+              {recitationMode ? (
+                <RecitationBottomControls
+                  theme={theme}
+                  session={effectiveRecitationSession}
+                  settings={recitationSettings}
+                  onUpdateSettings={handleUpdateRecitationSettings}
+                  scriptId={effectiveReciteScript}
+                  availableScripts={recitationAvailableScripts}
+                  onSelectScript={setRecitationPreferredScript}
+                  currentLineNumber={recitationStageWindow?.currentLineNumber ?? 1}
+                  totalLines={recitationStageWindow?.totalLineCount ?? 0}
+                  canStepPrev={Boolean(recitationStageWindow?.prevCursor)}
+                  canStepNext={Boolean(recitationStageWindow?.nextCursor)}
+                  hasMultipleVerses={currentEntry.verses.length > 1}
+                  onStartOrStop={handleReciteStartOrStop}
+                  onStepPrev={() =>
+                    handleReciteJumpCursor(recitationStageWindow?.prevCursor ?? null)
+                  }
+                  onStepNext={() =>
+                    handleReciteJumpCursor(recitationStageWindow?.nextCursor ?? null)
+                  }
+                  isBrowserFullscreen={isBrowserFullscreen}
+                  onToggleBrowserFullscreen={toggleBrowserFullscreen}
+                />
+              ) : (
               <div className="theater-dock-bar">
                 <div className="theater-dock-left">
                   <button
@@ -3783,9 +4218,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
-                </>
               )}
+            </div>
 
             {/* Enlarged Interactive Mantra Wheel & Full-Content 3D Conical Pagoda Modal */}
             {wheelModalOpen && (

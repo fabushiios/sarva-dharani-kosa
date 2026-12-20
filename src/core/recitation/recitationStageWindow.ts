@@ -1,0 +1,547 @@
+/**
+ * src/core/recitation/recitationStageWindow.ts
+ *
+ * O(1) local multi-script windowing for In-Place Recitation directly inside the
+ * native Theater MV stage (`DouyinMantraTheater`):
+ * - Keeps ALL 6 parallel/interlinear script layers (`悉昙`, `拼读`, `IAST`, `古汉`, `天城`, `释义`)
+ *   1-to-1 rainbow-aligned inside the existing stage with ZERO interface switching.
+ * - Strictly hides every line AFTER the current focal line (`nextItems` is always empty).
+ * - Displays already-passed / recited lines ABOVE in `.is-prev-zone` exactly like normal view.
+ * - Dynamically honors `unitsPerLine` (2..24) in BOTH directions:
+ *   - Splits long verses into exact `unitsPerLine` aligned multi-script chunks.
+ *   - Groups adjacent short verses up to `unitsPerLine` when `unitsPerLine` exceeds a verse.
+ *   - Supports `useOriginalVerses` for the default semantic chanting segmentation.
+ */
+
+import type { DharaniVerse } from '../../types/kosaTypes';
+import { analyzeProsodyLight } from '../sanskrit/prosody';
+import { resolveTheaterVerseDisplay } from '../theater/theaterFeed';
+import {
+  buildCustomSizedTheaterVerseSegments,
+  buildSemanticStageWindow,
+  type TheaterStageLayerFlags,
+  type TheaterStageWindowItem,
+  type TheaterVerseSegment,
+} from '../theater/theaterInterlinear';
+import {
+  clampRecitationUnits,
+  normalizeRecitationMatchKey,
+  tokenizeFallbackPhoneticText,
+  type RecitationLineCard,
+  type RecitationScriptId,
+  type RecitationToken,
+} from './recitationEngine';
+
+export interface RecitationStageCursor {
+  verseIdx: number;
+  segmentIdx: number;
+}
+
+export interface RecitationStageWindowResult {
+  /** Only preceding lines (distance < 0) shown ABOVE in `.is-prev-zone` */
+  prevItems: TheaterStageWindowItem[];
+  /** Current active focal line shown in `.theater-mv-focal-zone` */
+  focalItem: TheaterStageWindowItem | null;
+  /** All items inside the window (prevItems + focalItem; NEVER any future lines!) */
+  items: TheaterStageWindowItem[];
+  /** Active group's segments */
+  focalSegments: TheaterVerseSegment[];
+  clampedSegmentIdx: number;
+  /** Exact cursor for the next recitation line (for auto-advance), or null if at end */
+  nextCursor: RecitationStageCursor | null;
+  /** Exact cursor for the previous recitation line, or null if at start */
+  prevCursor: RecitationStageCursor | null;
+  /** Exact 1-based line number & total line count across the mantra */
+  currentLineNumber: number;
+  totalLineCount: number;
+}
+
+interface VerseGroupPlan {
+  startVerseIdx: number;
+  endVerseIdx: number;
+  estimatedUnits: number;
+  estimatedSegments: number;
+}
+
+const PURE_PUNCT_OR_SPACE_RE =
+  /^[\s·•・\-—–_.,;:!?'"()（）\[\]【】{}<>《》〈〉「」『』、。，；：！？｜|/\\।॥𑗂𑗃𑗁\u200B-\u200D\uFEFF]+$/;
+
+const SIDDHAM_AKSHARA_RE =
+  /[\u{11580}-\u{115B5}](?:\u{115BF}[\u{1158E}-\u{115B5}])*[\u{115B8}-\u{115C0}]*/gu;
+
+const DEVANAGARI_AKSHARA_RE =
+  /[\u0904-\u0939\u0958-\u0961](?:\u094D[\u0915-\u0939\u0958-\u095F])*[\u093A-\u094F\u0951-\u0957\u0901-\u0903]*/g;
+
+function isMeaningfulGlyph(text: string): boolean {
+  const trimmed = (text || '').trim();
+  return trimmed.length > 0 && !PURE_PUNCT_OR_SPACE_RE.test(trimmed);
+}
+
+/**
+ * Extracts exact draggable memorization tokens directly from a rendered `TheaterVerseSegment`
+ * so the scrambled drag-and-drop tiles match 100% character-for-character what was shown
+ * on the original multi-column stage during the countdown.
+ */
+export function extractRecitationTokensFromSegment(
+  segment: TheaterVerseSegment,
+  scriptId: RecitationScriptId
+): RecitationToken[] {
+  const verseNumber =
+    typeof segment.verse.index === 'number' && segment.verse.index > 0
+      ? segment.verse.index
+      : segment.verseIdx + 1;
+  const out: RecitationToken[] = [];
+
+  const pushToken = (rawText: string, iastToSpeak?: string) => {
+    const text = (rawText || '').trim();
+    if (!isMeaningfulGlyph(text)) return;
+    out.push({
+      id: `${segment.key}-${scriptId}-${out.length}`,
+      text,
+      matchKey: normalizeRecitationMatchKey(text),
+      verseIdx: segment.verseIdx,
+      verseNumber,
+      iastToSpeak: iastToSpeak?.trim() || undefined,
+    });
+  };
+
+  if (scriptId === 'classical') {
+    for (const ch of Array.from(segment.display.classicalZh || '')) {
+      if (isMeaningfulGlyph(ch)) pushToken(ch);
+    }
+    return out;
+  }
+
+  if (scriptId === 'phonetic') {
+    if (segment.plan.canUseInlineModernSyllables && segment.plan.enrichedSyllables.length > 0) {
+      for (const syl of segment.plan.enrichedSyllables) {
+        const cleaned = (syl.modernZh || '').replace(/\([^)]*\)/g, '').trim();
+        if (isMeaningfulGlyph(cleaned)) {
+          pushToken(cleaned, syl.iast);
+        }
+      }
+      if (out.length > 0) return out;
+    }
+
+    const fallbackToks = segment.plan.units.flatMap((u) => u.fallbackModernTokens || []);
+    if (fallbackToks.length > 0) {
+      for (const tok of fallbackToks) {
+        if (tok.kind !== 'token') continue;
+        for (const piece of tokenizeFallbackPhoneticText(tok.text)) {
+          pushToken(piece, tok.iastToSpeak);
+        }
+      }
+      if (out.length > 0) return out;
+    }
+
+    for (const piece of tokenizeFallbackPhoneticText(segment.display.modernPhoneticZh || '')) {
+      pushToken(piece);
+    }
+    return out;
+  }
+
+  if (scriptId === 'iast') {
+    if (segment.plan.enrichedSyllables.length > 0) {
+      for (const syl of segment.plan.enrichedSyllables) {
+        pushToken(syl.iast, syl.iast);
+      }
+      if (out.length > 0) return out;
+    }
+    for (const word of (segment.display.iast || '').split(/\s+/)) {
+      const clean = word.replace(/^[,.;:!?'"()|]+|[,.;:!?'"()|]+$/g, '');
+      if (isMeaningfulGlyph(clean)) pushToken(clean, clean);
+    }
+    return out;
+  }
+
+  if (scriptId === 'siddham') {
+    const origToks = segment.plan.units.flatMap((u) => u.originalSiddhamTokens || []);
+    if (origToks.length > 0) {
+      for (const tok of origToks) {
+        if (tok.kind === 'token' && isMeaningfulGlyph(tok.text)) {
+          pushToken(tok.text, tok.iastToSpeak);
+        }
+      }
+      if (out.length > 0) return out;
+    }
+    const aksharas = segment.plan.units.flatMap((u) => u.siddhamAksharaTokens || []);
+    if (aksharas.length > 0) {
+      for (const tok of aksharas) {
+        if (isMeaningfulGlyph(tok.siddham)) pushToken(tok.siddham, tok.iast);
+      }
+      if (out.length > 0) return out;
+    }
+    const matched = (segment.display.siddham || '').match(SIDDHAM_AKSHARA_RE);
+    if (matched && matched.length > 0) {
+      for (const ak of matched) pushToken(ak);
+      return out;
+    }
+    for (const ch of Array.from(segment.display.siddham || '')) {
+      if (isMeaningfulGlyph(ch)) pushToken(ch);
+    }
+    return out;
+  }
+
+  if (scriptId === 'devanagari') {
+    const aksharas = segment.plan.units.flatMap((u) => u.devanagariAksharaTokens || []);
+    if (aksharas.length > 0) {
+      for (const tok of aksharas) {
+        if (isMeaningfulGlyph(tok.devanagari)) pushToken(tok.devanagari, tok.iast);
+      }
+      if (out.length > 0) return out;
+    }
+    const matched = (segment.display.devanagari || '').match(DEVANAGARI_AKSHARA_RE);
+    if (matched && matched.length > 0) {
+      for (const ak of matched) pushToken(ak);
+      return out;
+    }
+    for (const ch of Array.from(segment.display.devanagari || '')) {
+      if (isMeaningfulGlyph(ch)) pushToken(ch);
+    }
+    return out;
+  }
+
+  return out;
+}
+
+export function buildRecitationLineCardFromSegment(
+  segment: TheaterVerseSegment,
+  scriptId: RecitationScriptId,
+  lineIndex: number
+): RecitationLineCard {
+  const tokens = extractRecitationTokensFromSegment(segment, scriptId);
+  const verseNumber =
+    typeof segment.verse.index === 'number' && segment.verse.index > 0
+      ? segment.verse.index
+      : segment.verseIdx + 1;
+  return {
+    lineIndex,
+    tokens,
+    verseNumbers: [verseNumber],
+    verseIdx: segment.verseIdx,
+    startTokenOffset: 0,
+  };
+}
+
+function estimateVerseUnitCount(verse: DharaniVerse): { count: number; hasIast: boolean } {
+  const iast = (verse.iast || '').trim();
+  if (iast) {
+    const syls = analyzeProsodyLight(iast);
+    if (syls.length > 0) return { count: syls.length, hasIast: true };
+  }
+  const classical = (verse.classicalTranslitZh || '').replace(
+    /[\s·•・\-—–_.,;:!?'"()（）\[\]【】、。，；：！？｜|/\\]/g,
+    ''
+  );
+  if (classical) {
+    return { count: Array.from(classical).length, hasIast: false };
+  }
+  const disp = resolveTheaterVerseDisplay(verse, false);
+  const fallbackText =
+    disp.modernPhoneticZh || disp.siddham || disp.devanagari || disp.meaningZh || '';
+  const cleaned = fallbackText.replace(/\s+/g, '');
+  return { count: Math.max(1, Array.from(cleaned).length), hasIast: false };
+}
+
+function mergeConsecutiveVerses(
+  verses: readonly DharaniVerse[],
+  startIdx: number,
+  endIdx: number
+): DharaniVerse {
+  if (startIdx === endIdx) return verses[startIdx];
+  const slice = verses.slice(startIdx, endIdx + 1);
+  const first = slice[0];
+  const joinSpace = (vals: Array<string | undefined>) =>
+    vals
+      .map((s) => (s || '').trim())
+      .filter(Boolean)
+      .join(' ');
+  const joinTight = (vals: Array<string | undefined>) =>
+    vals
+      .map((s) => (s || '').trim())
+      .filter(Boolean)
+      .join('');
+  const joinMeaning = (vals: Array<string | undefined>) =>
+    vals
+      .map((s) => (s || '').trim())
+      .filter(Boolean)
+      .join('；');
+
+  // Preserve original Siddhaṃ tokens only if EVERY verse in the merged group carries them
+  const allHaveOriginalSiddham = slice.every((v) => Boolean(v.siddhamOriginal?.trim()));
+  const allHaveOriginalDeva = slice.every((v) => Boolean(v.devanagariOriginal?.trim()));
+  const allHaveClassical = slice.every((v) => Boolean(v.classicalTranslitZh?.trim()));
+
+  return {
+    ...first,
+    id: `${first.id}__m${startIdx}_${endIdx}`,
+    iast: joinSpace(slice.map((v) => v.iast)),
+    siddhamOriginal: allHaveOriginalSiddham
+      ? joinSpace(slice.map((v) => v.siddhamOriginal))
+      : undefined,
+    devanagariOriginal: allHaveOriginalDeva
+      ? joinSpace(slice.map((v) => v.devanagariOriginal))
+      : undefined,
+    classicalTranslitZh: allHaveClassical
+      ? joinTight(slice.map((v) => v.classicalTranslitZh))
+      : joinSpace(slice.map((v) => v.classicalTranslitZh)),
+    // Clear precomputed modernPhoneticZh when merging IAST verses so the phonetic engine
+    // aligns 1-to-1 with the combined IAST syllables cleanly!
+    modernPhoneticZh: slice.every((v) => Boolean(v.iast?.trim()))
+      ? ''
+      : joinSpace(slice.map((v) => v.modernPhoneticZh)),
+    meaningZh: joinMeaning(slice.map((v) => v.meaningZh)),
+    originalSiddhamTokens: undefined,
+  };
+}
+
+function buildVerseGroupPlans(
+  verses: readonly DharaniVerse[],
+  targetUnitsPerLine: number
+): VerseGroupPlan[] {
+  const safeTarget = clampRecitationUnits(targetUnitsPerLine);
+  const plans: VerseGroupPlan[] = [];
+  const meta = verses.map(estimateVerseUnitCount);
+  let i = 0;
+
+  while (i < verses.length) {
+    const cur = meta[i];
+    if (cur.count >= safeTarget) {
+      plans.push({
+        startVerseIdx: i,
+        endVerseIdx: i,
+        estimatedUnits: cur.count,
+        estimatedSegments: Math.max(1, Math.ceil(cur.count / safeTarget)),
+      });
+      i += 1;
+      continue;
+    }
+
+    // Greedily merge consecutive short verses with compatible IAST presence up to `safeTarget`
+    let sum = cur.count;
+    let end = i;
+    while (
+      end + 1 < verses.length &&
+      end - i + 1 < 4 &&
+      meta[end + 1].hasIast === cur.hasIast &&
+      sum + meta[end + 1].count <= safeTarget
+    ) {
+      end += 1;
+      sum += meta[end].count;
+    }
+
+    plans.push({
+      startVerseIdx: i,
+      endVerseIdx: end,
+      estimatedUnits: sum,
+      estimatedSegments: 1,
+    });
+    i = end + 1;
+  }
+
+  return plans;
+}
+
+/**
+ * Builds the O(1) In-Place Recitation window for the native Theater stage:
+ * - Shows ONLY `prevItems` above (`.is-prev-zone`) and `focalItem` in the center
+ * - NEVER shows any lines after the current focal line (`nextItems` strictly absent)
+ * - Honors `unitsPerLine` (splitting long verses & merging short verses cleanly across all 6 scripts)
+ */
+export function buildRecitationStageWindow(params: {
+  verses: readonly DharaniVerse[];
+  focusVerseIdx: number;
+  focusSegmentIdx: number;
+  layers: TheaterStageLayerFlags;
+  unitsPerLine: number;
+  useOriginalVerses: boolean;
+  prevCount?: number;
+}): RecitationStageWindowResult {
+  const {
+    verses,
+    focusVerseIdx,
+    focusSegmentIdx,
+    layers,
+    unitsPerLine,
+    useOriginalVerses,
+    prevCount = 2,
+  } = params;
+
+  if (verses.length === 0) {
+    return {
+      prevItems: [],
+      focalItem: null,
+      items: [],
+      focalSegments: [],
+      clampedSegmentIdx: 0,
+      nextCursor: null,
+      prevCursor: null,
+      currentLineNumber: 0,
+      totalLineCount: 0,
+    };
+  }
+
+  const safeVerseIdx = Math.max(0, Math.min(verses.length - 1, focusVerseIdx));
+
+  // Mode 1: Original semantic lines (`原句`) — reuses exact native stage segmentation with nextCount = 0
+  if (useOriginalVerses) {
+    const win = buildSemanticStageWindow({
+      verses,
+      focusVerseIdx: safeVerseIdx,
+      focusSegmentIdx,
+      layers,
+      prevCount,
+      nextCount: 0,
+    });
+    const prevItems = win.items.filter((it) => it.distance < 0);
+    const focalItem = win.items.find((it) => it.distance === 0) ?? null;
+
+    let nextCursor: RecitationStageCursor | null = null;
+    if (win.clampedSegmentIdx + 1 < win.focalSegments.length) {
+      nextCursor = { verseIdx: safeVerseIdx, segmentIdx: win.clampedSegmentIdx + 1 };
+    } else if (safeVerseIdx + 1 < verses.length) {
+      nextCursor = { verseIdx: safeVerseIdx + 1, segmentIdx: 0 };
+    }
+
+    let prevCursor: RecitationStageCursor | null = null;
+    if (win.clampedSegmentIdx > 0) {
+      prevCursor = { verseIdx: safeVerseIdx, segmentIdx: win.clampedSegmentIdx - 1 };
+    } else if (safeVerseIdx > 0) {
+      prevCursor = { verseIdx: safeVerseIdx - 1, segmentIdx: -1 };
+    }
+
+    return {
+      prevItems,
+      focalItem,
+      items: [...prevItems, ...(focalItem ? [focalItem] : [])],
+      focalSegments: win.focalSegments,
+      clampedSegmentIdx: win.clampedSegmentIdx,
+      nextCursor,
+      prevCursor,
+      currentLineNumber: safeVerseIdx + 1,
+      totalLineCount: verses.length,
+    };
+  }
+
+  // Mode 2: Custom `unitsPerLine` (2..24) — exact multi-script slicing + short-verse grouping
+  const safeUnits = clampRecitationUnits(unitsPerLine);
+  const groups = buildVerseGroupPlans(verses, safeUnits);
+  const activeGroupIdx = Math.max(
+    0,
+    groups.findIndex((g) => safeVerseIdx >= g.startVerseIdx && safeVerseIdx <= g.endVerseIdx)
+  );
+
+  const segmentCache = new Map<number, TheaterVerseSegment[]>();
+  const getGroupSegments = (gIdx: number): TheaterVerseSegment[] => {
+    const cached = segmentCache.get(gIdx);
+    if (cached) return cached;
+    const g = groups[gIdx];
+    if (!g) return [];
+    const mergedVerse = mergeConsecutiveVerses(verses, g.startVerseIdx, g.endVerseIdx);
+    const disp = resolveTheaterVerseDisplay(mergedVerse, false);
+    const segs = buildCustomSizedTheaterVerseSegments({
+      verse: mergedVerse,
+      verseIdx: g.startVerseIdx,
+      display: disp,
+      layers,
+      targetUnitsPerLine: safeUnits,
+    });
+    segmentCache.set(gIdx, segs);
+    return segs;
+  };
+
+  const focalSegments = getGroupSegments(activeGroupIdx);
+  if (focalSegments.length === 0) {
+    return {
+      prevItems: [],
+      focalItem: null,
+      items: [],
+      focalSegments: [],
+      clampedSegmentIdx: 0,
+      nextCursor: null,
+      prevCursor: null,
+      currentLineNumber: 1,
+      totalLineCount: 1,
+    };
+  }
+
+  const clampedSegmentIdx =
+    focusSegmentIdx < 0
+      ? focalSegments.length - 1
+      : Math.max(0, Math.min(focalSegments.length - 1, focusSegmentIdx));
+
+  // Collect at most `prevCount` preceding segments for `.is-prev-zone` ABOVE
+  const prevReversed: TheaterVerseSegment[] = [];
+  for (let s = clampedSegmentIdx - 1; s >= 0 && prevReversed.length < prevCount; s--) {
+    prevReversed.push(focalSegments[s]);
+  }
+  for (
+    let gIdx = activeGroupIdx - 1;
+    gIdx >= Math.max(0, activeGroupIdx - 3) && prevReversed.length < prevCount;
+    gIdx--
+  ) {
+    const segs = getGroupSegments(gIdx);
+    for (let s = segs.length - 1; s >= 0 && prevReversed.length < prevCount; s--) {
+      prevReversed.push(segs[s]);
+    }
+  }
+  prevReversed.reverse();
+
+  const prevItems: TheaterStageWindowItem[] = prevReversed.map((seg, idx) => ({
+    segment: seg,
+    distance: idx - prevReversed.length,
+  }));
+  const focalItem: TheaterStageWindowItem = {
+    segment: focalSegments[clampedSegmentIdx],
+    distance: 0,
+  };
+
+  let nextCursor: RecitationStageCursor | null = null;
+  if (clampedSegmentIdx + 1 < focalSegments.length) {
+    nextCursor = {
+      verseIdx: groups[activeGroupIdx].startVerseIdx,
+      segmentIdx: clampedSegmentIdx + 1,
+    };
+  } else if (activeGroupIdx + 1 < groups.length) {
+    nextCursor = {
+      verseIdx: groups[activeGroupIdx + 1].startVerseIdx,
+      segmentIdx: 0,
+    };
+  }
+
+  let prevCursor: RecitationStageCursor | null = null;
+  if (clampedSegmentIdx > 0) {
+    prevCursor = {
+      verseIdx: groups[activeGroupIdx].startVerseIdx,
+      segmentIdx: clampedSegmentIdx - 1,
+    };
+  } else if (activeGroupIdx > 0) {
+    prevCursor = {
+      verseIdx: groups[activeGroupIdx - 1].startVerseIdx,
+      segmentIdx: -1,
+    };
+  }
+
+  let linesBefore = 0;
+  let totalLineCount = 0;
+  for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+    const segCount =
+      gIdx === activeGroupIdx ? focalSegments.length : groups[gIdx].estimatedSegments;
+    if (gIdx < activeGroupIdx) {
+      linesBefore += segCount;
+    }
+    totalLineCount += segCount;
+  }
+
+  return {
+    prevItems,
+    focalItem,
+    items: [...prevItems, focalItem],
+    focalSegments,
+    clampedSegmentIdx,
+    nextCursor,
+    prevCursor,
+    currentLineNumber: linesBefore + clampedSegmentIdx + 1,
+    totalLineCount: Math.max(1, totalLineCount),
+  };
+}

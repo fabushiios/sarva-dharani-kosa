@@ -16,6 +16,10 @@ import {
   resolveDefaultRecitationScript,
   tokenizeFallbackPhoneticText,
 } from '../../src/core/recitation/recitationEngine';
+import {
+  buildRecitationStageWindow,
+  extractRecitationTokensFromSegment,
+} from '../../src/core/recitation/recitationStageWindow';
 import { RecitationFlashcardStage } from '../../src/components/recitation/RecitationFlashcardStage';
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
 import { DharaniReader } from '../../src/components/reader/DharaniReader';
@@ -298,114 +302,245 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(state.remainingMs).toBe(5000); // 50% remaining of 10s
   });
 
-  it('renders top Recitation toggle switch and flashcard stage with bottom settings across Theater and Reader', () => {
+  it('builds O(1) in-place recitation stage windows with zero future lines, visible preceding lines above, and custom unitsPerLine slicing/grouping', () => {
     const entry = makeSyntheticEntry();
+    const layers = {
+      siddham: true,
+      devanagari: false,
+      iast: true,
+      phonetic: true,
+      classical: true,
+      meaning: false,
+    };
 
-    // 1. Theater fullscreen (recitation OFF) exposes top switch #theater-recite-toggle-btn
+    // Custom unitsPerLine = 4 slices verse 0 (8 syllables) into 2 aligned rows; at segment 1, segment 0 appears ABOVE in prevItems and ZERO future lines appear
+    const winSplit = buildRecitationStageWindow({
+      verses: entry.verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 1,
+      layers,
+      unitsPerLine: 4,
+      useOriginalVerses: false,
+      prevCount: 2,
+    });
+    expect(winSplit.focalItem).not.toBeNull();
+    expect(winSplit.prevItems.length).toBe(1);
+    expect(winSplit.items.every((it) => it.distance <= 0)).toBe(true);
+    expect(winSplit.prevCursor).toEqual({ verseIdx: 0, segmentIdx: 0 });
+    expect(winSplit.nextCursor).toEqual({ verseIdx: 1, segmentIdx: 0 });
+
+    const focalTokensClassical = extractRecitationTokensFromSegment(
+      winSplit.focalItem!.segment,
+      'classical'
+    );
+    const focalTokensPhonetic = extractRecitationTokensFromSegment(
+      winSplit.focalItem!.segment,
+      'phonetic'
+    );
+    const focalTokensIast = extractRecitationTokensFromSegment(winSplit.focalItem!.segment, 'iast');
+    expect(focalTokensClassical.length).toBeGreaterThanOrEqual(2);
+    expect(focalTokensPhonetic.length).toBeGreaterThanOrEqual(2);
+    expect(focalTokensIast.length).toBeGreaterThanOrEqual(2);
+
+    // Custom unitsPerLine = 20 merges both short verses (8 + 10 = 18 <= 20) into a single aligned focal row
+    const winMerged = buildRecitationStageWindow({
+      verses: entry.verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 0,
+      layers,
+      unitsPerLine: 20,
+      useOriginalVerses: false,
+      prevCount: 2,
+    });
+    expect(winMerged.focalItem).not.toBeNull();
+    expect(winMerged.nextCursor).toBeNull();
+    expect(winMerged.totalLineCount).toBe(1);
+
+    // Original-verse mode (`原句`): focusing verse 1 displays verse 0 above in prevItems and strictly zero lines after verse 1
+    const winOrig = buildRecitationStageWindow({
+      verses: entry.verses,
+      focusVerseIdx: 1,
+      focusSegmentIdx: 0,
+      layers,
+      unitsPerLine: 8,
+      useOriginalVerses: true,
+      prevCount: 2,
+    });
+    expect(winOrig.prevItems.length).toBe(1);
+    expect(winOrig.prevItems[0].segment.verseIdx).toBe(0);
+    expect(winOrig.focalItem?.segment.verseIdx).toBe(1);
+    expect(winOrig.items.every((it) => it.distance <= 0)).toBe(true);
+    expect(winOrig.nextCursor).toBeNull();
+  });
+
+  it('keeps native Theater UI in-place (zero screen switch), hides lines after current line, displays recited lines above, and places recitation settings in bottom dock', () => {
+    const base = makeSyntheticEntry();
+    const threeVerseEntry: DharaniEntry = {
+      ...base,
+      verses: [
+        ...base.verses,
+        {
+          ...base.verses[0],
+          id: 'v-3',
+          index: 3,
+          iast: 'oṃ maṇi padme hūṃ',
+          modernPhoneticZh: '嗡 · 玛尼 · 巴美 · 吽',
+          classicalTranslitZh: '唵嘛呢叭咪吽',
+        },
+      ],
+    };
+
+    const baseProps = {
+      activeEntry: threeVerseEntry,
+      allEntries: [threeVerseEntry],
+      canonCatalog: [],
+      dbCounts: new Map(),
+      activeDatabaseId: 'all' as const,
+      onSelectDatabaseId: () => {},
+      onSelectEntry: () => {},
+      bookmarkedIds: new Set<string>(),
+      onToggleBookmark: () => {},
+      scriptConfig: DEFAULT_SCRIPT_CONFIG,
+      onScriptConfigChange: () => {},
+      playbackState: IDLE_PLAYBACK,
+      onStopPlayback: () => {},
+      onPlaySingleSyllable: () => {},
+      onRequestShare: () => {},
+      onSwitchToScriptorium: () => {},
+      onAskBuddhistAiFull: () => {},
+      theme: 'light' as const,
+      onToggleTheme: () => {},
+      initialViewMode: 'fullscreen' as const,
+      overrideStageLayoutMode: 'parallel' as const,
+    };
+
+    // 1. Theater fullscreen (recitation OFF): exposes top switch #theater-recite-toggle-btn & shows upcoming ghost rows
     const theaterOffHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
-        activeEntry: entry,
-        allEntries: [entry],
-        canonCatalog: [],
-        dbCounts: new Map(),
-        activeDatabaseId: 'all',
-        onSelectDatabaseId: () => {},
-        onSelectEntry: () => {},
-        bookmarkedIds: new Set(),
-        onToggleBookmark: () => {},
-        scriptConfig: DEFAULT_SCRIPT_CONFIG,
-        onScriptConfigChange: () => {},
-        playbackState: IDLE_PLAYBACK,
-        onStopPlayback: () => {},
-        onPlaySingleSyllable: () => {},
-        onRequestShare: () => {},
-        onSwitchToScriptorium: () => {},
-        onAskBuddhistAiFull: () => {},
-        theme: 'dark',
-        onToggleTheme: () => {},
-        initialViewMode: 'fullscreen',
+        ...baseProps,
         initialRecitationMode: false,
+        initialFocusVerseIdx: 1,
       })
     );
     expect(theaterOffHtml).toContain('id="theater-recite-toggle-btn"');
     expect(theaterOffHtml).toContain('aria-checked="false"');
-    expect(theaterOffHtml).not.toContain('id="recitation-flashcard-stage"');
+    expect(theaterOffHtml).not.toContain('id="inplace-recite-flashcard"');
+    const offNextZone = theaterOffHtml.slice(
+      theaterOffHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
+      theaterOffHtml.indexOf('theater-desktop-nav-arrows')
+    );
+    expect(offNextZone).toContain('theater-verse-ghost');
+    expect(offNextZone).toContain('唵嘛呢叭咪吽');
 
-    // 2. Theater fullscreen (recitation ON) turns every line into a flashcard + renders bottom settings
+    // 2. Theater fullscreen (recitation ON, at verse 2 of 3):
+    //    - Native Theater chrome stays mounted (NO screen switch!)
+    //    - Completed/preceding verse 1 IS shown ABOVE in .is-prev-zone
+    //    - Upcoming verse 3 AFTER current focal line is STRICTLY HIDDEN (.is-next-zone has 0 ghosts!)
+    //    - Bottom dock (#theater-cinema-dock) hosts #recite-bottom-dock with units & speed settings
     const theaterOnHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
-        activeEntry: entry,
-        allEntries: [entry],
-        canonCatalog: [],
-        dbCounts: new Map(),
-        activeDatabaseId: 'all',
-        onSelectDatabaseId: () => {},
-        onSelectEntry: () => {},
-        bookmarkedIds: new Set(),
-        onToggleBookmark: () => {},
-        scriptConfig: DEFAULT_SCRIPT_CONFIG,
-        onScriptConfigChange: () => {},
-        playbackState: IDLE_PLAYBACK,
-        onStopPlayback: () => {},
-        onPlaySingleSyllable: () => {},
-        onRequestShare: () => {},
-        onSwitchToScriptorium: () => {},
-        onAskBuddhistAiFull: () => {},
-        theme: 'dark',
-        onToggleTheme: () => {},
-        initialViewMode: 'fullscreen',
+        ...baseProps,
         initialRecitationMode: true,
+        initialFocusVerseIdx: 1,
+        initialRecitationSettings: { useOriginalVerses: true, unitsPerLine: 8, countdownSeconds: 5 },
       })
     );
     expect(theaterOnHtml).toContain('id="theater-recite-toggle-btn"');
     expect(theaterOnHtml).toContain('aria-checked="true"');
-    expect(theaterOnHtml).toContain('id="recitation-flashcard-stage"');
+    expect(theaterOnHtml).not.toContain('id="recitation-flashcard-stage"'); // NO separate screen switch!
+    expect(theaterOnHtml).toContain('id="theater-rainbow-verse-rail"');
+    expect(theaterOnHtml).toContain('class="theater-parallel-header-shell"');
+    expect(theaterOnHtml).toContain('id="inplace-recite-flashcard"');
+    expect(theaterOnHtml).toContain('id="theater-cinema-dock"');
     expect(theaterOnHtml).toContain('id="recite-bottom-dock"');
+    expect(theaterOnHtml).toContain('id="recite-start-stop-btn"');
     expect(theaterOnHtml).toContain('id="recite-setting-units"');
     expect(theaterOnHtml).toContain('id="recite-setting-speed"');
-    expect(theaterOnHtml).toContain('id="recite-card-0"');
     expect(theaterOnHtml).toContain('开始背诵');
 
-    // 3. Paused state strictly removes active line text from DOM (anti-peek!)
-    const pausedHtml = renderToStaticMarkup(
+    const onPrevZone = theaterOnHtml.slice(
+      theaterOnHtml.indexOf('theater-mv-ghost-zone is-prev-zone'),
+      theaterOnHtml.indexOf('theater-mv-focal-zone')
+    );
+    expect(onPrevZone).toContain('theater-verse-ghost');
+    expect(onPrevZone).toContain('揭谛揭谛波罗揭谛');
+
+    const onNextZone = theaterOnHtml.slice(
+      theaterOnHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
+      theaterOnHtml.indexOf('theater-desktop-nav-arrows')
+    );
+    expect(onNextZone).not.toContain('theater-verse-ghost');
+    expect(onNextZone).not.toContain('唵嘛呢叭咪吽');
+
+    // 3. Anti-peek in-place Paused state: focal verse text is strictly removed from #inplace-recite-flashcard
+    const theaterPausedHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        initialRecitationMode: true,
+        initialRecitationPhase: 'paused',
+        initialFocusVerseIdx: 1,
+        initialRecitationSettings: { useOriginalVerses: true, unitsPerLine: 8, countdownSeconds: 5 },
+      })
+    );
+    expect(theaterPausedHtml).toContain('id="recite-paused-mask"');
+    expect(theaterPausedHtml).toContain('倒计时已停止 · 本行内容已隐藏');
+    const pausedFocalSlice = theaterPausedHtml.slice(
+      theaterPausedHtml.indexOf('id="inplace-recite-flashcard"'),
+      theaterPausedHtml.indexOf('theater-mv-ghost-zone is-next-zone')
+    );
+    expect(pausedFocalSlice).not.toContain('菩提');
+    expect(pausedFocalSlice).not.toContain('萨婆诃');
+
+    // 4. In-place Recalling state: renders drop boxes + scrambled tile bank directly inside #inplace-recite-flashcard
+    const theaterRecallingHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        initialRecitationMode: true,
+        initialRecitationPhase: 'recalling',
+        initialFocusVerseIdx: 0,
+        initialRecitationSettings: { useOriginalVerses: false, unitsPerLine: 4, countdownSeconds: 3 },
+      })
+    );
+    expect(theaterRecallingHtml).toContain('id="recite-recall-board"');
+    expect(theaterRecallingHtml).toContain('id="recite-slot-0"');
+    expect(theaterRecallingHtml).toContain('id="recite-tile-bank"');
+    expect(theaterRecallingHtml).toContain('较快 3s');
+
+    // 5. Left rainbow rail hover on a future verse during recitation mode masks preview text (anti-peek!)
+    const theaterHoverFutureHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        initialRecitationMode: true,
+        initialFocusVerseIdx: 0,
+        overrideRainbowHoveredSlotIndex: 2,
+      })
+    );
+    expect(theaterHoverFutureHtml).toContain('背诵模式已隐藏后续句内容');
+    expect(theaterHoverFutureHtml).not.toContain('唵嘛呢叭咪吽');
+
+    // 6. Scriptorium DharaniReader (藏经阁精读) also hides cards after current active line while showing preceding cards above
+    const readerPausedHtml = renderToStaticMarkup(
       React.createElement(RecitationFlashcardStage, {
-        entry,
+        entry: threeVerseEntry,
         theme: 'dark',
         initialPhaseOverride: 'paused',
         initialScriptOverride: 'classical',
         initialSettingsOverride: { unitsPerLine: 4, countdownSeconds: 5 },
       })
     );
-    expect(pausedHtml).toContain('id="recite-paused-mask"');
-    expect(pausedHtml).toContain('倒计时已停止 · 本行内容已隐藏');
-    // Line 0 ('揭谛揭谛') MUST NOT leak inside card 0 while paused
-    const card0Html = pausedHtml.slice(
-      pausedHtml.indexOf('id="recite-card-0"'),
-      pausedHtml.indexOf('id="recite-card-1"')
+    expect(readerPausedHtml).toContain('id="recite-paused-mask"');
+    expect(readerPausedHtml).toContain('id="recite-card-0"');
+    expect(readerPausedHtml).not.toContain('id="recite-card-1"'); // Upcoming lines strictly hidden!
+    const readerCard0Slice = readerPausedHtml.slice(
+      readerPausedHtml.indexOf('id="recite-card-0"'),
+      readerPausedHtml.indexOf('id="recite-bottom-dock"')
     );
-    expect(card0Html).not.toContain('揭');
-    expect(card0Html).not.toContain('谛');
+    expect(readerCard0Slice).not.toContain('揭');
+    expect(readerCard0Slice).not.toContain('谛');
 
-    // 4. Recalling state renders target boxes & scrambled tile bank
-    const recallingHtml = renderToStaticMarkup(
-      React.createElement(RecitationFlashcardStage, {
-        entry,
-        theme: 'light',
-        initialPhaseOverride: 'recalling',
-        initialScriptOverride: 'classical',
-        initialSettingsOverride: { unitsPerLine: 4, countdownSeconds: 3 },
-      })
-    );
-    expect(recallingHtml).toContain('id="recite-recall-board"');
-    expect(recallingHtml).toContain('id="recite-slot-0"');
-    expect(recallingHtml).toContain('id="recite-slot-3"');
-    expect(recallingHtml).toContain('id="recite-tile-bank"');
-    expect(recallingHtml).toContain('较快 3s');
-
-    // 5. DharaniReader (藏经阁精读) also exposes #reader-recite-toggle-btn and flashcard stage
     const readerHtml = renderToStaticMarkup(
       React.createElement(DharaniReader, {
-        entry,
+        entry: threeVerseEntry,
         scriptConfig: DEFAULT_SCRIPT_CONFIG,
         onScriptConfigChange: () => {},
         isBookmarked: false,
