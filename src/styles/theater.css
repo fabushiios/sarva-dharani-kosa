@@ -9389,4 +9389,65 @@
   }
 }
 
+/* ==========================================================================
+   26. Semantic Single-Line Chanting Phrase Stage Rules
+   Guarantees every aligned script line (悉昙 / 拼读 / IAST / 古汉 / 天城)
+   displays strictly on ONE crisp horizontal line without multi-line wrapping.
+   ========================================================================== */
+.theater-verse-focal.is-single-line-phrase
+  .theater-parallel-focal-cell:not(.is-layer-meaning) {
+  transition: none;
+}
+
+.theater-verse-focal.is-single-line-phrase
+  .theater-parallel-focal-cell:not(.is-layer-meaning)
+  .theater-parallel-flow,
+.theater-verse-focal.is-single-line-phrase
+  .theater-parallel-focal-cell:not(.is-layer-meaning)
+  .theater-p-word-group {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.theater-verse-focal.is-single-line-phrase
+  .theater-parallel-focal-cell:not(.is-layer-meaning)
+  .theater-parallel-static-text {
+  white-space: nowrap;
+}
+
+.theater-verse-focal.is-single-line-phrase.is-interlinear-focal .theater-interlinear-flow {
+  flex-wrap: nowrap;
+  justify-content: center;
+  zoom: var(--th-stacked-fit, 1);
+}
+
+.theater-verse-ghost.is-parallel-row .theater-parallel-ghost-cell:not(.is-layer-meaning) {
+  display: block;
+  white-space: nowrap;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theater-segment-badge {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.88;
+  font-weight: 600;
+  color: #f3c66c;
+}
+
+.theater-root[data-theme-mode='light'] .theater-segment-badge {
+  color: #9e471a;
+}
+
+.theater-verse-ghost.is-same-verse-seg.is-dist-1 {
+  opacity: 0.46;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-ghost.is-same-verse-seg.is-dist-1 {
+  opacity: 0.52;
+}
+
+
 

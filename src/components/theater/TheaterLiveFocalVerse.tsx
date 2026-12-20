@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import type { SyllableAnalysis } from '../../core/sanskrit/prosody';
 import type { TheaterVerseDisplay } from '../../core/theater/theaterFeed';
@@ -15,9 +15,12 @@ import {
   type TheaterScriptLayerId,
   type TheaterStageLayerFlags,
   type TheaterStageLayoutMode,
+  type TheaterVerseSegment,
 } from '../../core/theater/theaterInterlinear';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export {
   THEATER_SCRIPT_LAYER_DEFS,
@@ -50,6 +53,8 @@ export interface TheaterLiveFocalVerseProps {
   layoutMode?: TheaterStageLayoutMode;
   /** Optional synchronized parallel column specs from parent stage */
   parallelColumns?: readonly TheaterParallelColumnSpec[];
+  /** Optional semantic single-line verse segment for crisp 1-line stage display */
+  segment?: TheaterVerseSegment | null;
 }
 
 export interface ScholarlyCalloutSummary {
@@ -89,14 +94,14 @@ export function buildScholarlySyllableCallout(
  * 1. 1-to-1 per-akṣara/syllable 16-color rainbow correspondence across every aligned script
  *    layer (悉昙 / 拼读 / IAST / 古汉 / 天城) plus structurally aligned 释义 glosses, with
  *    recitation-grade cross-column hover highlighting and floating scholarly callout.
- * 2. Word/subword-aligned interlinear bands (`flex-wrap: wrap`) for mobile/narrow stages so
- *    NO two vertically adjacent lines ever display the same script type.
+ * 2. Semantic single-line phrase presentation so every displayed line fits strictly on ONE
+ *    horizontal line without multi-line wrapping or horizontal overflow.
  * 3. 1-to-1 per-akṣara Siddhaṃ & Devanāgarī karaoke highlighting with a floating scholarly
  *    prosody/IPA/articulation callout anchored directly above the active spoken or hovered token.
  */
 const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   verse,
-  display,
+  display: rawDisplay,
   layers,
   isPlaying,
   onPlaySingleSyllable,
@@ -104,22 +109,37 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   overrideHoveredRange,
   layoutMode = 'stacked',
   parallelColumns,
+  segment,
 }) => {
   const live = usePlaybackSyllable(isPlaying && overrideActiveSylIndex === undefined);
   const [hoveredTarget, setHoveredTarget] = useState<TheaterHoverRange | null>(null);
   const lastPointerDownRef = useRef<{ x: number; y: number; type: string } | null>(null);
+  const parallelGridRef = useRef<HTMLDivElement | null>(null);
+  const stackedFlowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHoveredTarget(null);
-  }, [verse.id]);
+  }, [verse.id, segment?.key]);
 
   const hasLiveSpotlight =
     isPlaying || (overrideActiveSylIndex !== undefined && overrideActiveSylIndex !== null);
 
+  const display = segment ? segment.display : rawDisplay;
+  const isSingleLinePhrase = Boolean(segment);
+
   const plan = useMemo(
-    () => buildTheaterInterlinearPlan(verse, display, layers),
-    [verse, display, layers]
+    () => (segment ? segment.plan : buildTheaterInterlinearPlan(verse, rawDisplay, layers)),
+    [segment, verse, rawDisplay, layers]
   );
+
+  // Start every semantic single-line phrase cleanly at rainbow index 0 (Crimson Red) across all
+  // columns while keeping true verse-wide 1-based data-syl-index for karaoke & hover sync.
+  const rainbowOffset =
+    segment && segment.segmentCount > 1 && segment.firstSylIndex > 1
+      ? segment.firstSylIndex - 1
+      : 0;
+  const resolveRainbowColorIndex = (sylIndex: number): number =>
+    getTheaterRainbowColorIndex(sylIndex - rainbowOffset);
 
   const hasAlignedSyllables = plan.enrichedSyllables.length > 0 && plan.units.length > 0;
 
@@ -143,12 +163,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   const calloutSyl = useMemo(() => {
     if (calloutSylIndex === null || plan.enrichedSyllables.length === 0) return null;
-    return (
-      plan.enrichedSyllables.find((s) => s.index === calloutSylIndex) ||
-      plan.enrichedSyllables[0] ||
-      null
-    );
-  }, [calloutSylIndex, plan.enrichedSyllables]);
+    const exact = plan.enrichedSyllables.find((s) => s.index === calloutSylIndex);
+    if (exact) return exact;
+    if (
+      segment &&
+      segment.segmentCount > 1 &&
+      (hasHoverSpotlight || (rawActiveIdx !== null && rawActiveIdx !== undefined))
+    ) {
+      return null;
+    }
+    return plan.enrichedSyllables[0] || null;
+  }, [calloutSylIndex, plan.enrichedSyllables, segment, hasHoverSpotlight, rawActiveIdx]);
 
   const callout = useMemo(() => {
     if (!calloutSyl) return null;
@@ -413,7 +438,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       if (tok.kind === 'separator') {
         return <span key={`${prefix}-sep-${tIdx}`}>{tok.text}</span>;
       }
-      const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+      const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
       const isSpoken =
         hasLiveSpotlight &&
         activeSylIndex !== null &&
@@ -496,7 +521,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   if (tok.kind === 'separator') {
                     return <span key={`${unit.id}-osid-sep-${tIdx}`}>{tok.text}</span>;
                   }
-                  const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+                  const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
                   const isSpoken =
                     hasLiveSpotlight &&
                     activeSylIndex !== null &&
@@ -549,7 +574,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 )}
                 <span className="theater-k-siddham-word">
                   {unit.siddhamAksharaTokens!.map((tok, tIdx) => {
-                    const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
+                    const rbIdx = resolveRainbowColorIndex(tok.sylIndex);
                     const isSpoken =
                       hasLiveSpotlight &&
                       activeSylIndex !== null &&
@@ -614,7 +639,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 )}
                 {unitHasSyls ? (
                   (() => {
-                    const rbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
+                    const rbIdx = resolveRainbowColorIndex(unit.firstSylIndex);
                     const isLinked = isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex);
                     const tokKey = `${unit.id}-sid-unit`;
                     const isOrigin = isHoverOrigin(tokKey);
@@ -675,7 +700,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                   const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                   const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
-                  const rbIdx = getTheaterRainbowColorIndex(syl.index);
+                  const rbIdx = resolveRainbowColorIndex(syl.index);
                   const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
                   const isPast =
                     hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
@@ -726,7 +751,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 if (tok.kind === 'separator') {
                   return <span key={`${unit.id}-ph-sep-${tIdx}`}>{tok.text}</span>;
                 }
-                const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+                const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
                 const isSpoken =
                   hasLiveSpotlight &&
                   activeSylIndex !== null &&
@@ -791,7 +816,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                   const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                   const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
-                  const rbIdx = getTheaterRainbowColorIndex(syl.index);
+                  const rbIdx = resolveRainbowColorIndex(syl.index);
                   const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
                   const isPast =
                     hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
@@ -858,7 +883,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 if (tok.kind === 'separator') {
                   return <span key={`${unit.id}-cl-sep-${tIdx}`}>{tok.text}</span>;
                 }
-                const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+                const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
                 const isSpoken =
                   hasLiveSpotlight &&
                   activeSylIndex !== null &&
@@ -921,7 +946,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             {hasDevaAksharas ? (
               <span className="theater-k-devanagari-word">
                 {unit.devanagariAksharaTokens!.map((tok, tIdx) => {
-                  const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
+                  const rbIdx = resolveRainbowColorIndex(tok.sylIndex);
                   const isSpoken =
                     hasLiveSpotlight &&
                     activeSylIndex !== null &&
@@ -973,7 +998,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
               </span>
             ) : unitHasSyls ? (
               (() => {
-                const rbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
+                const rbIdx = resolveRainbowColorIndex(unit.firstSylIndex);
                 const isLinked = isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex);
                 const tokKey = `${unit.id}-dev-unit`;
                 const isOrigin = isHoverOrigin(tokKey);
@@ -1013,7 +1038,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       );
     }
 
-    const meaningRbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
+    const meaningRbIdx = resolveRainbowColorIndex(unit.firstSylIndex);
     const isMeaningLinked = unitHasSyls && isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex);
     const meaningTokKey = `${unit.id}-mean-unit`;
     const isMeaningOrigin = isHoverOrigin(meaningTokKey);
@@ -1124,7 +1149,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         if (tok.kind === 'separator') {
                           return <span key={`${unit.id}-posid-sep-${tIdx}`}>{tok.text}</span>;
                         }
-                        const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+                        const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
                         const isSpoken =
                           hasLiveSpotlight &&
                           activeSylIndex !== null &&
@@ -1185,7 +1210,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         </span>
                       )}
                       {unit.siddhamAksharaTokens!.map((tok, tIdx) => {
-                        const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
+                        const rbIdx = resolveRainbowColorIndex(tok.sylIndex);
                         const isSpoken =
                           hasLiveSpotlight &&
                           activeSylIndex !== null &&
@@ -1243,7 +1268,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   );
                 }
 
-                const unitRbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
+                const unitRbIdx = resolveRainbowColorIndex(unit.firstSylIndex);
                 const unitLinked = isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex);
                 const unitTokKey = `${unit.id}-psid-unit`;
                 const unitOrigin = isHoverOrigin(unitTokKey);
@@ -1323,7 +1348,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                         const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                         const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
-                        const rbIdx = getTheaterRainbowColorIndex(syl.index);
+                        const rbIdx = resolveRainbowColorIndex(syl.index);
                         const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
                         const isPast =
                           hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
@@ -1377,7 +1402,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         if (tok.kind === 'separator') {
                           return <span key={`${unit.id}-pph-sep-${tIdx}`}>{tok.text}</span>;
                         }
-                        const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+                        const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
                         const isSpoken =
                           hasLiveSpotlight &&
                           activeSylIndex !== null &&
@@ -1457,7 +1482,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                     const prevSyl = sIdx > 0 ? unit.syllables[sIdx - 1] : null;
                     const needsWordGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
                     const needsInlineHyphen = Boolean(prevSyl && syl.hyphenBefore);
-                    const rbIdx = getTheaterRainbowColorIndex(syl.index);
+                    const rbIdx = resolveRainbowColorIndex(syl.index);
                     const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
                     const isPast =
                       hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
@@ -1529,7 +1554,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 if (tok.kind === 'separator') {
                   return <span key={`${unit.id}-pcl-sep-${tIdx}`}>{tok.text}</span>;
                 }
-                const rbIdx = getTheaterRainbowColorIndex(tok.firstSylIndex);
+                const rbIdx = resolveRainbowColorIndex(tok.firstSylIndex);
                 const isSpoken =
                   hasLiveSpotlight &&
                   activeSylIndex !== null &&
@@ -1603,7 +1628,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         </span>
                       )}
                       {unit.devanagariAksharaTokens!.map((tok, tIdx) => {
-                        const rbIdx = getTheaterRainbowColorIndex(tok.sylIndex);
+                        const rbIdx = resolveRainbowColorIndex(tok.sylIndex);
                         const isSpoken =
                           hasLiveSpotlight &&
                           activeSylIndex !== null &&
@@ -1667,7 +1692,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 }
 
                 const unitHasSyls = unit.syllables.length > 0;
-                const unitRbIdx = getTheaterRainbowColorIndex(unit.firstSylIndex);
+                const unitRbIdx = resolveRainbowColorIndex(unit.firstSylIndex);
                 const isUnitSpoken =
                   hasLiveSpotlight &&
                   unitHasSyls &&
@@ -1737,20 +1762,118 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     );
   };
 
+  const expandedParallelColsCount = useMemo(
+    () => resolvedParallelColumns.filter((c) => c.isExpanded).length,
+    [resolvedParallelColumns]
+  );
+
+  // Strict Single-Line Guarantee: every aligned script column renders on ONE horizontal line
+  // with zero wrapping and zero clipping across 1..6 columns, drawer open/closed, and font load.
+  useIsomorphicLayoutEffect(() => {
+    if (!isSingleLinePhrase) return;
+    let rafId = 0;
+    let disposed = false;
+
+    const fitParallelCells = () => {
+      if (disposed) return;
+      const grid = parallelGridRef.current;
+      if (!grid) return;
+      const cells = grid.querySelectorAll<HTMLElement>(
+        '.theater-parallel-focal-cell:not(.is-layer-meaning)'
+      );
+      cells.forEach((cell) => {
+        cell.style.fontSize = '';
+      });
+      cells.forEach((cell) => {
+        const inner = cell.firstElementChild as HTMLElement | null;
+        if (!inner) return;
+        const avail = cell.clientWidth - 10;
+        if (avail <= 36) return;
+        const needed = inner.scrollWidth;
+        if (needed > avail + 1) {
+          const basePx = parseFloat(window.getComputedStyle(cell).fontSize);
+          if (Number.isFinite(basePx) && basePx > 0) {
+            const ratio = Math.max(0.46, (avail / needed) * 0.965);
+            cell.style.fontSize = `${(basePx * ratio).toFixed(2)}px`;
+          }
+        }
+      });
+    };
+
+    const fitStackedFlow = () => {
+      if (disposed) return;
+      const flow = stackedFlowRef.current;
+      const host = flow?.parentElement;
+      if (!flow || !host) return;
+      flow.style.removeProperty('--th-stacked-fit');
+      const avail = host.clientWidth - 12;
+      if (avail <= 48) return;
+      const needed = flow.scrollWidth;
+      if (needed > avail + 1) {
+        const ratio = Math.max(0.55, (avail / needed) * 0.965);
+        flow.style.setProperty('--th-stacked-fit', ratio.toFixed(3));
+      }
+    };
+
+    const runFit = () => {
+      if (layoutMode === 'parallel') {
+        fitParallelCells();
+      } else {
+        fitStackedFlow();
+      }
+    };
+
+    runFit();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      const targetEl = layoutMode === 'parallel' ? parallelGridRef.current : stackedFlowRef.current?.parentElement;
+      if (targetEl) {
+        ro = new ResizeObserver(() => {
+          if (rafId) window.cancelAnimationFrame(rafId);
+          rafId = window.requestAnimationFrame(runFit);
+        });
+        ro.observe(targetEl);
+      }
+    }
+
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!disposed) runFit();
+      });
+    }
+
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
+  }, [
+    isSingleLinePhrase,
+    layoutMode,
+    verse.id,
+    segment?.key,
+    expandedParallelColsCount,
+    plan.activeAllLayers.join(','),
+  ]);
+
   if (layoutMode === 'parallel') {
     const expandedCols = resolvedParallelColumns.filter((c) => c.isExpanded);
     const parallelSylCount =
       plan.enrichedSyllables.length || Array.from((display.classicalZh || '').trim()).length;
-    const isLongVerse = parallelSylCount >= 24;
+    const isLongVerse = !isSingleLinePhrase && parallelSylCount >= 24;
     return (
       <div
-        className={`theater-verse-focal is-parallel-focal ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
+        className={`theater-verse-focal is-parallel-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
         data-verse-id={verse.id}
         data-layout-mode="parallel"
         data-density={plan.density}
         data-active-layers={plan.activeAllLayers.join(',')}
         data-expanded-cols={expandedCols.length}
         data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+        data-single-line={isSingleLinePhrase ? 'true' : undefined}
+        data-segment-idx={segment ? segment.segmentIdx : undefined}
+        data-segment-count={segment ? segment.segmentCount : undefined}
         onPointerDown={handleFocalPointerDown}
         onPointerLeave={handleFocalPointerLeave}
       >
@@ -1765,6 +1888,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             </div>
           ) : (
             <div
+              ref={parallelGridRef}
               className="theater-parallel-focal-grid"
               style={
                 fallbackParallelLayout
@@ -1807,19 +1931,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   return (
     <div
-      className={`theater-verse-focal ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} is-interlinear-focal is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} is-interlinear-focal is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
       data-interlinear-stack={stackLayers.join(',')}
       data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+      data-single-line={isSingleLinePhrase ? 'true' : undefined}
+      data-segment-idx={segment ? segment.segmentIdx : undefined}
+      data-segment-count={segment ? segment.segmentCount : undefined}
       onPointerDown={handleFocalPointerDown}
       onPointerLeave={handleFocalPointerLeave}
     >
       <div className="theater-focal-interlinear-body">
         {stackLayers.length > 0 && plan.units.length > 0 && (
           <div
+            ref={stackedFlowRef}
             className={`theater-interlinear-flow is-stack-${Math.min(6, stackLayers.length)}`}
             data-stack-depth={stackLayers.length}
           >

@@ -23,6 +23,8 @@ import {
 } from '../../src/components/theater/TheaterLiveFocalVerse';
 import {
   THEATER_RAINBOW_PALETTE_SIZE,
+  buildSemanticStageWindow,
+  buildSemanticTheaterVerseSegments,
   buildTheaterInterlinearPlan,
   buildTheaterLayerFullCopyText,
   buildTheaterParallelColumnsLayout,
@@ -2489,6 +2491,251 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     expect(readerCss).toContain('.inline-syl-token.active-spoken,\n.inline-syl-token.hover-synced');
     expect(readerCss).toContain('.syllable-pill.active-spoken,\n.syllable-pill.hover-synced');
+  });
+
+  it('semantically segments long prose sūtra sentences into fixed single-line chanting phrases (<= 9 syls, space/layer-invariant, lossless, strict 1-line UI)', () => {
+    const layers3: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: false,
+      showDevanagari: false,
+      showMeaningZh: false,
+    };
+    const layers1: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showModernPhoneticZh: false,
+      showIast: false,
+      showClassicalZh: false,
+      showDevanagari: false,
+      showMeaningZh: false,
+    };
+    const layersAll: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: true,
+      showDevanagari: true,
+      showMeaningZh: true,
+    };
+
+    // 1. Short verses (<= 9 syllables) stay intact as 1 single-line segment
+    const bhaisajya = FIRST_SCREEN_CORPUS.find((e) => e.id === 'canonical-gretil-bhaisajyaguru')!;
+    expect(bhaisajya).toBeTruthy();
+    const bhV1Segs = buildSemanticTheaterVerseSegments({
+      verse: bhaisajya.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(bhaisajya.verses[0], false),
+      layers: layers3,
+    });
+    expect(bhV1Segs).toHaveLength(1);
+    expect(bhV1Segs[0].segmentCount).toBe(1);
+
+    // 2. Monster compound Bhaiṣajyaguru v2 splits cleanly at real Buddhist Sanskrit stem boundaries
+    const bhV2Segs = buildSemanticTheaterVerseSegments({
+      verse: bhaisajya.verses[1],
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(bhaisajya.verses[1], false),
+      layers: layersAll,
+    });
+    expect(bhV2Segs.map((s) => s.display.iast)).toEqual([
+      'namo bhagavate',
+      'bhaiṣajyaguru',
+      'vaidūryaprabharājāya',
+      'tathāgatāya',
+    ]);
+
+    // 3. Heart Sutra v5 splits cleanly along traditional Buddhist clauses (不生不灭 / 不垢不净 / 不增不减 / 是故舍利子)
+    const heart = FIRST_SCREEN_CORPUS.find((e) => e.id === 'canonical-gretil-prajnaparamita-hrdaya')!;
+    expect(heart).toBeTruthy();
+    const hsV5Segs = buildSemanticTheaterVerseSegments({
+      verse: heart.verses[4],
+      verseIdx: 4,
+      display: resolveTheaterVerseDisplay(heart.verses[4], false),
+      layers: layersAll,
+    });
+    expect(hsV5Segs.map((s) => s.display.iast)).toEqual([
+      'anutpannā aniruddhā',
+      'amalā avimalā',
+      'anūnā aparipūrṇāḥ',
+      'tasmāc chāriputra',
+      'śūnyatāyāṃ na rūpaṃ na',
+    ]);
+
+    // 4. GRETIL Aparimitāyuḥ v2 (64 syls): semantic phrases are strictly <= 9 syls, 100% lossless,
+    //    and 100% INVARIANT across different layer toggles (never re-splits by column count!)
+    const aparimita = FIRST_SCREEN_CORPUS.find(
+      (e) => e.id === 'canonical-gretil-aparimitayuh-sutra'
+    )!;
+    expect(aparimita).toBeTruthy();
+    const v2 = aparimita.verses[1];
+    const v2Disp = resolveTheaterVerseDisplay(v2, false);
+    const fullPlanV2 = buildTheaterInterlinearPlan(v2, v2Disp, layers3);
+
+    const segs3 = buildSemanticTheaterVerseSegments({
+      verse: v2,
+      verseIdx: 1,
+      display: v2Disp,
+      layers: layers3,
+    });
+    const segs1 = buildSemanticTheaterVerseSegments({
+      verse: v2,
+      verseIdx: 1,
+      display: v2Disp,
+      layers: layers1,
+    });
+    const segsAll = buildSemanticTheaterVerseSegments({
+      verse: v2,
+      verseIdx: 1,
+      display: v2Disp,
+      layers: layersAll,
+    });
+
+    expect(segs3.length).toBeGreaterThanOrEqual(8);
+    expect(segs3[0].display.iast).toBe('ekasmin samaye');
+    expect(segs3[1].display.iast).toBe('bhagavān śrāvastyāṃ');
+
+    // Space / column-toggle invariance: exact same syllable ranges regardless of toggled layers!
+    const toRanges = (segs: typeof segs3) => segs.map((s) => `${s.firstSylIndex}-${s.lastSylIndex}`);
+    expect(toRanges(segs1)).toEqual(toRanges(segs3));
+    expect(toRanges(segsAll)).toEqual(toRanges(segs3));
+
+    // Every single phrase fits strictly <= 9 syls (guaranteed single line & zero rainbow repeats!)
+    for (const segs of [segs1, segs3, segsAll]) {
+      const flattened = segs.flatMap((s) => s.plan.enrichedSyllables.map((x) => x.index));
+      expect(flattened).toEqual(fullPlanV2.enrichedSyllables.map((x) => x.index));
+      expect(segs[0].firstSylIndex).toBe(1);
+      expect(segs[segs.length - 1].lastSylIndex).toBe(fullPlanV2.enrichedSyllables.length);
+      for (let i = 0; i < segs.length; i++) {
+        expect(segs[i].syllableCount).toBeLessThanOrEqual(9);
+        expect(segs[i].segmentIdx).toBe(i);
+        expect(segs[i].segmentCount).toBe(segs.length);
+        if (i > 0) {
+          expect(segs[i].firstSylIndex).toBe(segs[i - 1].lastSylIndex + 1);
+        }
+      }
+    }
+
+    // 5. Semantic stage window stitches adjacent phrases & honors -1 backward sentinel
+    const winStart = buildSemanticStageWindow({
+      verses: aparimita.verses,
+      focusVerseIdx: 1,
+      focusSegmentIdx: 0,
+      layers: layers3,
+      prevCount: 2,
+      nextCount: 3,
+    });
+    expect(winStart.clampedSegmentIdx).toBe(0);
+    expect(winStart.focalSegments.length).toBe(segs3.length);
+    expect(winStart.items.find((it) => it.distance === 0)!.segment.display.iast).toBe(
+      'ekasmin samaye'
+    );
+    expect(winStart.items.find((it) => it.distance === 1)!.segment.display.iast).toBe(
+      'bhagavān śrāvastyāṃ'
+    );
+    expect(winStart.items.find((it) => it.distance === -1)!.segment.verseIdx).toBe(0);
+
+    const winBack = buildSemanticStageWindow({
+      verses: aparimita.verses,
+      focusVerseIdx: 1,
+      focusSegmentIdx: -1,
+      layers: layers3,
+    });
+    expect(winBack.clampedSegmentIdx).toBe(segs3.length - 1);
+
+    // 6. Focal verse on segment 2 starts fresh on rainbow index is-rb-0 across ALL layers while
+    //    keeping true verse-wide data-syl-index, data-single-line="true", and aligned hover sync!
+    const seg2 = segsAll[1];
+    const parallelCols = buildTheaterParallelColumnsLayout(layersAll, {
+      siddham: true,
+      phonetic: true,
+      iast: true,
+      classical: false,
+      devanagari: true,
+      meaning: true,
+    }).columns;
+    const seg2Html = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: v2,
+        display: seg2.display,
+        segment: seg2,
+        layers: layersAll,
+        isPlaying: false,
+        layoutMode: 'parallel',
+        parallelColumns: parallelCols,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(seg2Html).toContain('is-single-line-phrase');
+    expect(seg2Html).toContain('data-single-line="true"');
+    expect(seg2Html).toContain(`data-segment-idx="1"`);
+    expect(seg2Html).toContain(`data-segment-count="${segsAll.length}"`);
+    expect(seg2Html).toContain(
+      `class="theater-rb-tok is-siddham is-rb-0" data-syl-index="${seg2.firstSylIndex}" data-rb-color="0"`
+    );
+    expect(seg2Html).toContain(
+      `class="theater-rb-tok is-phonetic is-rb-0" data-syl-index="${seg2.firstSylIndex}" data-rb-color="0"`
+    );
+    expect(seg2Html).toContain(
+      `class="theater-rb-tok is-iast is-rb-0" data-syl-index="${seg2.firstSylIndex}" data-rb-color="0"`
+    );
+
+    // 7. Full DouyinMantraTheater renders identical semantic segment count in BOTH desktop parallel
+    //    and mobile stacked layouts (completely independent of viewport layout!) + strict 1-line CSS
+    const longEntry = {
+      ...aparimita,
+      id: 'test-semantic-single-line-entry',
+      verses: [v2, aparimita.verses[2]],
+    };
+    const dbCounts = new Map<DatabaseGroupId, number>([['db2_gretil', 1]]);
+    const renderMode = (mode: 'parallel' | 'stacked') =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: longEntry,
+          allEntries: [longEntry],
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: 'db2_gretil',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSelectSearchSuggestion: () => {},
+          onSubmitFullSearch: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          overrideStageLayoutMode: mode,
+        })
+      );
+
+    const parallelHtml = renderMode('parallel');
+    const stackedHtml = renderMode('stacked');
+    const extractSegCount = (html: string) => {
+      const m = html.match(/data-segment-count="(\d+)"/);
+      return m ? Number(m[1]) : 0;
+    };
+    expect(extractSegCount(parallelHtml)).toBe(segs3.length);
+    expect(extractSegCount(stackedHtml)).toBe(segs3.length);
+    expect(parallelHtml).toContain('data-single-line="true"');
+    expect(parallelHtml).toContain('data-segment-indicator="true"');
+    expect(parallelHtml).toContain(`1/${segs3.length}段`);
+    expect(parallelHtml).toContain('is-same-verse-seg');
+
+    const theaterCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/styles/theater.css'),
+      'utf8'
+    );
+    expect(theaterCss).toContain('.theater-verse-focal.is-single-line-phrase');
+    expect(theaterCss).toContain('flex-wrap: nowrap;\n  white-space: nowrap;');
   });
 });
 

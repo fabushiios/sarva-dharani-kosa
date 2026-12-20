@@ -566,15 +566,21 @@ export function buildTheaterInterlinearPlan(
   verse: DharaniVerse,
   display: TheaterVerseDisplay,
   layers: TheaterStageLayerFlags,
-  opts?: { maxSyllablesPerUnit?: number }
+  opts?: {
+    maxSyllablesPerUnit?: number;
+    semanticBreakAfterSylIndices?: ReadonlySet<number>;
+    skipMeaningGrouping?: boolean;
+  }
 ): TheaterInterlinearPlan {
   const maxSyls = opts?.maxSyllablesPerUnit ?? DEFAULT_MAX_SYLS_PER_UNIT;
+  const semanticBreaks = opts?.semanticBreakAfterSylIndices;
   const activeAllLayers = resolveActiveLayersForDisplay(display, layers);
   const activeAlignedLayers = activeAllLayers.filter(
     (id): id is TheaterAlignedLayerId => id !== 'meaning'
   );
   const meaningCharLen = Array.from((display.meaningZh || '').trim()).length;
   const interleaveMeaningInUnits =
+    !opts?.skipMeaningGrouping &&
     activeAllLayers.includes('meaning') &&
     meaningCharLen > 0 &&
     (activeAlignedLayers.length === 1 || meaningCharLen > 24);
@@ -616,6 +622,7 @@ export function buildTheaterInterlinearPlan(
     }
 
     // 2. Split any oversized unhyphenated compounds (> maxSyls) at ligature-safe boundaries
+    //    (honoring semantic compound breaks first so no unit ever straddles a semantic phrase boundary)
     const rawUnits: Array<{
       syls: EnrichedTheaterSyllable[];
       joinedWithPrev: boolean;
@@ -629,7 +636,29 @@ export function buildTheaterInterlinearPlan(
       const hasHyphenToNext = Boolean(nextBucket && nextBucket[0]?.hyphenBefore);
       const hasHyphenFromPrev = Boolean(bucket[0]?.hyphenBefore);
 
-      const pieces = splitOversizedSubwordSyllables(bucket, maxSyls);
+      // Sub-slice bucket along any explicit semantic compound break indices first
+      const preSlices: EnrichedTheaterSyllable[][] = [];
+      if (semanticBreaks && semanticBreaks.size > 0 && bucket.length > 1) {
+        let cur: EnrichedTheaterSyllable[] = [];
+        for (let i = 0; i < bucket.length; i++) {
+          cur.push(bucket[i]);
+          if (i < bucket.length - 1 && semanticBreaks.has(bucket[i].index)) {
+            preSlices.push(cur);
+            cur = [];
+          }
+        }
+        if (cur.length > 0) preSlices.push(cur);
+      } else {
+        preSlices.push(bucket);
+      }
+
+      const pieces: EnrichedTheaterSyllable[][] = [];
+      for (const pre of preSlices) {
+        for (const p of splitOversizedSubwordSyllables(pre, maxSyls)) {
+          pieces.push(p);
+        }
+      }
+
       for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
         const isFirstPiece = pIdx === 0;
         const isLastPiece = pIdx === pieces.length - 1;
@@ -888,5 +917,942 @@ export function buildTheaterInterlinearPlan(
     meaningTokens,
     units,
     density,
+  };
+}
+
+/* ==========================================================================
+   Semantic Single-Line Chanting Phrase Segmentation
+   Splits long prose sūtra sentences (e.g. GRETIL 40–250+ syllable passages)
+   into fixed, natural Buddhist Sanskrit chanting phrases (~4–8 syllables,
+   1–2 words) purely by semantic & prosodic phrasing — completely independent
+   of viewport pixel width or active column count — so every stage line
+   renders as ONE crisp single horizontal line without multi-line wrapping.
+   ========================================================================== */
+
+export interface TheaterVerseSegment {
+  key: string;
+  verse: DharaniVerse;
+  verseIdx: number;
+  segmentIdx: number;
+  segmentCount: number;
+  /** 1-based first prosodic syllable index in this segment (-1 for non-IAST) */
+  firstSylIndex: number;
+  /** 1-based last prosodic syllable index in this segment (-1 for non-IAST) */
+  lastSylIndex: number;
+  syllableCount: number;
+  display: TheaterVerseDisplay;
+  plan: TheaterInterlinearPlan;
+}
+
+export interface TheaterStageWindowItem {
+  segment: TheaterVerseSegment;
+  distance: number;
+}
+
+const SEMANTIC_NO_SPLIT_MAX_SYLS = 9;
+const SEMANTIC_MAX_COMPOUND_ATOM_SYLS = 9;
+const SEMANTIC_SPLIT_COMPOUND_MAX_SYLS = 8;
+const SEMANTIC_IDEAL_PHRASE_SYLS = 6.5;
+const SEMANTIC_SOFT_MAX_SYLS = 8;
+const SEMANTIC_HARD_MULTIWORD_MAX_SYLS = 9;
+const SEMANTIC_PLAIN_NO_SPLIT_CHARS = 14;
+const SEMANTIC_PLAIN_TARGET_CHARS = 10;
+
+const SANSKRIT_COMPOUND_STEM_PREFIXES: readonly string[] = [
+  'bhikṣu',
+  'buddha',
+  'bodhi',
+  'sattva',
+  'mahā',
+  'prajñā',
+  'pāramitā',
+  'vaidūrya',
+  'prabha',
+  'rāja',
+  'rājā',
+  'guru',
+  'bhaiṣajya',
+  'tathāgata',
+  'avalokita',
+  'loka',
+  'dhātu',
+  'kṣetra',
+  'gaṅgā',
+  'nadī',
+  'vālukā',
+  'samān',
+  'dharma',
+  'dharmā',
+  'skandha',
+  'śūnyatā',
+  'sarva',
+  'mañju',
+  'kumāra',
+  'bhūta',
+  'vajra',
+  'padma',
+  'maṇi',
+  'hṛdaya',
+  'sūtra',
+  'dhāraṇī',
+  'mantra',
+  'śata',
+  'śatai',
+  'sahasra',
+  'koṭi',
+  'kalpa',
+  'deva',
+  'nāga',
+  'yakṣa',
+  'rākṣasa',
+  'gandharva',
+  'asura',
+  'garuḍa',
+  'kinnara',
+  'mahoraga',
+  'cakra',
+  'ratna',
+  'suvarṇa',
+  'ārya',
+  'bhagav',
+  'vidyā',
+  'nirodha',
+  'samudaya',
+  'mārga',
+  'vijñāna',
+  'saṃskār',
+  'saṃjñā',
+  'vedanā',
+  'cakṣu',
+  'śrotra',
+  'ghrāṇa',
+  'jihvā',
+  'kāya',
+  'manas',
+  'rūpa',
+  'śabda',
+  'gandha',
+  'rasa',
+  'spraṣṭavya',
+  'jarā',
+  'maraṇa',
+  'avidyā',
+  'kṣaya',
+  'prāpti',
+  'ārāme',
+  'piṇḍa',
+  'nirbhās',
+  'samādhi',
+  'karuṇā',
+  'maitrī',
+  'jñāna',
+  'amita',
+  'aparimita',
+  'āyuḥ',
+  'sukhāvatī',
+];
+
+const SANSKRIT_CLAUSE_STARTERS = new Set([
+  'oṃ',
+  'om',
+  'namo',
+  'namaḥ',
+  'namas',
+  'tadyathā',
+  'iha',
+  'tasmāt',
+  'tasmāc',
+  'evam',
+  'evaṃ',
+  'tatra',
+  'atha',
+  'yad',
+  'yā',
+  'yāvan',
+  'yāvat',
+  'na',
+  'no',
+  'asti',
+  'bhagavān',
+  'bhagavate',
+  'bhagavatyai',
+  'ārya',
+  'āryā',
+  'āryāvalokiteśvaro',
+  'sambahulaiśca',
+  'saṃbahulaiśca',
+  'saṃbahulaiś',
+]);
+
+const SANSKRIT_ENCLITICS_AND_POSTPOSITIONS = new Set([
+  'ca',
+  'vā',
+  'eva',
+  'sma',
+  'api',
+  'hi',
+  'tu',
+  'khalu',
+  'sārdham',
+  'iti',
+  'nāma',
+  'saha',
+]);
+
+const SANSKRIT_MANTRA_CLOSERS = new Set([
+  'svāhā',
+  'svaha',
+  'hūṃ',
+  'hum',
+  'phaṭ',
+  'phat',
+  'bhrūṃ',
+  'hrīḥ',
+  'trāṭ',
+  'vaṣaṭ',
+  'iti',
+  'sma',
+]);
+
+function normalizeIastWordKey(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/^['’‘`"“”(\[{⟨«]+|['’‘`"“”)\]}⟩»,.;:!?|।॥。，、；：！？]+$/g, '')
+    .trim();
+}
+
+/**
+ * Extracts trailing punctuation strength per whitespace-delimited IAST word index:
+ * 3 = hard sentence/verse terminator (`. ! ? | || । ॥ 。 ！ ？`)
+ * 2 = clause separator (`, ; : ， ； ： 、`)
+ * 0 = none
+ */
+function extractWordPunctuationStrengths(rawIast: string): Map<number, number> {
+  const map = new Map<number, number>();
+  if (!rawIast.trim()) return map;
+  // Strip standalone dandas and measure trailing punctuation per word token matching analyzeSanskritProsody
+  const tokens = rawIast
+    .trim()
+    .split(/\s+/)
+    .filter((tok) => tok.length > 0 && !/^[|।॥]+$/.test(tok));
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (/[.!?|।॥。！？]["'’”)\]}]*$/.test(tok)) {
+      map.set(i, 3);
+    } else if (/[,;:，；：、]["'’”)\]}]*$/.test(tok)) {
+      map.set(i, 2);
+    }
+  }
+  return map;
+}
+
+/**
+ * Splits a monster unhyphenated Sanskrit compound (>= 10 syllables) at ligature-safe AND
+ * Buddhist-stem-aware boundaries (e.g., `bhaiṣajyaguru | vaidūryaprabharājāya`,
+ * `ardhatrayodaśarbhi | bhikṣuśataiḥ`, `daśagaṅgānadī | vālukāsamāni`).
+ */
+function splitOversizedCompoundSemantically(
+  syls: EnrichedTheaterSyllable[],
+  maxSyllables = SEMANTIC_SPLIT_COMPOUND_MAX_SYLS
+): EnrichedTheaterSyllable[][] {
+  if (syls.length <= SEMANTIC_MAX_COMPOUND_ATOM_SYLS) {
+    return [syls];
+  }
+
+  const chunkCount = Math.ceil(syls.length / maxSyllables);
+  const chunks: EnrichedTheaterSyllable[][] = [];
+  let cursor = 0;
+
+  for (let c = 0; c < chunkCount; c++) {
+    const remainingChunks = chunkCount - c;
+    const remainingSyls = syls.length - cursor;
+    if (remainingChunks === 1 || remainingSyls <= SEMANTIC_MAX_COMPOUND_ATOM_SYLS) {
+      chunks.push(syls.slice(cursor));
+      break;
+    }
+
+    const idealLen = Math.round(remainingSyls / remainingChunks);
+    const minLen = Math.max(3, remainingSyls - (remainingChunks - 1) * maxSyllables);
+    const maxLen = Math.min(maxSyllables, remainingSyls - (remainingChunks - 1) * 3);
+
+    let bestLen = Math.min(maxLen, Math.max(minLen, idealLen));
+    let bestScore = -Infinity;
+
+    for (let len = minLen; len <= maxLen; len++) {
+      const splitIdx = cursor + len;
+      const ligatureScore = scoreLigatureSafeSplit(syls[splitIdx - 1], syls[splitIdx]);
+      const rightJoined = syls
+        .slice(splitIdx, Math.min(syls.length, splitIdx + 5))
+        .map((s) => s.iast.toLowerCase())
+        .join('');
+      let stemBonus = 0;
+      for (const stem of SANSKRIT_COMPOUND_STEM_PREFIXES) {
+        if (rightJoined.startsWith(stem)) {
+          stemBonus = Math.max(stemBonus, stem.length >= 6 ? 18 : 13);
+        }
+      }
+      const balancePenalty = Math.abs(len - idealLen) * 1.3;
+      const totalScore = ligatureScore + stemBonus - balancePenalty;
+      if (totalScore > bestScore) {
+        bestScore = totalScore;
+        bestLen = len;
+      }
+    }
+
+    chunks.push(syls.slice(cursor, cursor + bestLen));
+    cursor += bestLen;
+  }
+
+  return chunks;
+}
+
+interface SemanticPhraseAtom {
+  syls: EnrichedTheaterSyllable[];
+  firstSylIndex: number;
+  lastSylIndex: number;
+  sylCount: number;
+  wordLower: string;
+  punctStrength: number;
+  isHyphenContinued: boolean;
+  isCompoundSplit: boolean;
+  isClauseStarter: boolean;
+  isPostpositionOrEnclitic: boolean;
+  isMantraCloser: boolean;
+}
+
+function deriveSemanticSanskritRanges(
+  rawIast: string,
+  enrichedSyllables: EnrichedTheaterSyllable[]
+): {
+  ranges: Array<{ firstSylIndex: number; lastSylIndex: number }>;
+  compoundBreakAfterSyls: Set<number>;
+} {
+  const compoundBreakAfterSyls = new Set<number>();
+  if (enrichedSyllables.length === 0) {
+    return { ranges: [], compoundBreakAfterSyls };
+  }
+
+  const wordPunctMap = extractWordPunctuationStrengths(rawIast);
+
+  // 1. Group into natural subwords (respecting whitespace & hyphens)
+  const subwordBuckets: EnrichedTheaterSyllable[][] = [];
+  let lastSwKey: number | null = null;
+  for (const syl of enrichedSyllables) {
+    const swKey = syl.subwordIndex ?? syl.wordIndex ?? syl.index;
+    if (lastSwKey !== null && lastSwKey === swKey) {
+      subwordBuckets[subwordBuckets.length - 1].push(syl);
+    } else {
+      lastSwKey = swKey;
+      subwordBuckets.push([syl]);
+    }
+  }
+
+  // 2. Build semantic atoms (splitting only monster unhyphenated compounds >= 10 syls)
+  const atoms: SemanticPhraseAtom[] = [];
+  for (let bIdx = 0; bIdx < subwordBuckets.length; bIdx++) {
+    const bucket = subwordBuckets[bIdx];
+    const nextBucket = bIdx + 1 < subwordBuckets.length ? subwordBuckets[bIdx + 1] : null;
+    const hasHyphenToNext = Boolean(nextBucket && nextBucket[0]?.hyphenBefore);
+    const pieces = splitOversizedCompoundSemantically(bucket, SEMANTIC_SPLIT_COMPOUND_MAX_SYLS);
+
+    for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
+      const piece = pieces[pIdx];
+      const isLastPiece = pIdx === pieces.length - 1;
+      const first = piece[0];
+      const last = piece[piece.length - 1];
+      if (!isLastPiece) {
+        compoundBreakAfterSyls.add(last.index);
+      }
+
+      const wordLower = normalizeIastWordKey(piece.map((s) => s.iast).join(''));
+      let punctStrength = 0;
+      if (isLastPiece && !hasHyphenToNext) {
+        if (last.dandaAfter) {
+          punctStrength = 3;
+        } else if (last.wordIndex !== undefined) {
+          punctStrength = wordPunctMap.get(last.wordIndex) ?? 0;
+        }
+      }
+
+      const isClauseStarter =
+        pIdx === 0 &&
+        !first.hyphenBefore &&
+        (SANSKRIT_CLAUSE_STARTERS.has(wordLower) || wordLower.startsWith("n'"));
+      const isPostpositionOrEnclitic =
+        pIdx === 0 &&
+        !first.hyphenBefore &&
+        SANSKRIT_ENCLITICS_AND_POSTPOSITIONS.has(wordLower);
+      const isMantraCloser = isLastPiece && SANSKRIT_MANTRA_CLOSERS.has(wordLower);
+
+      atoms.push({
+        syls: piece,
+        firstSylIndex: first.index,
+        lastSylIndex: last.index,
+        sylCount: piece.length,
+        wordLower,
+        punctStrength,
+        isHyphenContinued: isLastPiece && hasHyphenToNext,
+        isCompoundSplit: !isLastPiece,
+        isClauseStarter,
+        isPostpositionOrEnclitic,
+        isMantraCloser,
+      });
+    }
+  }
+
+  const totalSyls = enrichedSyllables.length;
+  const hasInternalHardBreak = atoms
+    .slice(0, Math.max(0, atoms.length - 1))
+    .some((a) => a.punctStrength >= 3);
+
+  // Short intact verse (<= 9 syls without an internal hard sentence terminator) stays 1 single line!
+  if (atoms.length <= 1 || (totalSyls <= SEMANTIC_NO_SPLIT_MAX_SYLS && !hasInternalHardBreak)) {
+    return {
+      ranges: [
+        {
+          firstSylIndex: enrichedSyllables[0].index,
+          lastSylIndex: enrichedSyllables[enrichedSyllables.length - 1].index,
+        },
+      ],
+      compoundBreakAfterSyls,
+    };
+  }
+
+  // 3. Exact O(N^2) DP optimal semantic single-line phrase partitioning
+  const n = atoms.length;
+  const prefixSyls = new Array<number>(n + 1).fill(0);
+  for (let i = 0; i < n; i++) {
+    prefixSyls[i + 1] = prefixSyls[i] + atoms[i].sylCount;
+  }
+
+  const dp = new Array<number>(n + 1).fill(Infinity);
+  const prevChoice = new Array<number>(n + 1).fill(0);
+  dp[0] = 0;
+
+  for (let end = 1; end <= n; end++) {
+    for (let start = end - 1; start >= 0; start--) {
+      const segSyls = prefixSyls[end] - prefixSyls[start];
+      const atomSpan = end - start;
+
+      // Never build a multi-atom segment exceeding hard single-line cap (always allow single indivisible atom)
+      if (atomSpan > 1 && segSyls > SEMANTIC_HARD_MULTIWORD_MAX_SYLS) {
+        break;
+      }
+
+      let segCost = 0;
+
+      // Target sweet-spot 5–8 syllables per crisp single horizontal line
+      const diff = segSyls - SEMANTIC_IDEAL_PHRASE_SYLS;
+      segCost += diff * diff * 1.9;
+
+      // Overflow penalty above 8 syllables (keeps multi-word phrases compact on 1 line)
+      if (atomSpan > 1 && segSyls > SEMANTIC_SOFT_MAX_SYLS) {
+        segCost += (segSyls - SEMANTIC_SOFT_MAX_SYLS) * (segSyls - SEMANTIC_SOFT_MAX_SYLS) * 26;
+      }
+
+      // Underflow orphan penalty (< 4 syls), relaxed if cleanly bounded by sentence punctuation
+      if (segSyls < 4) {
+        const prevEndsSentence = start > 0 && atoms[start - 1].punctStrength >= 3;
+        const currEndsSentence = atoms[end - 1].punctStrength >= 3 || atoms[end - 1].isMantraCloser;
+        const factor = prevEndsSentence || currEndsSentence ? 5 : 18;
+        segCost += (4 - segSyls) * factor;
+      }
+
+      // Penalize crossing a hard sentence terminator inside the same single line!
+      for (let k = start; k < end - 1; k++) {
+        if (atoms[k].punctStrength >= 3) {
+          segCost += 65;
+        } else if (atoms[k].punctStrength === 2 && segSyls >= 7) {
+          segCost += 12;
+        }
+      }
+
+      // Boundary quality at the break AFTER `atoms[end - 1]` (when not at final atom)
+      if (end < n) {
+        const lastAtom = atoms[end - 1];
+        const nextAtom = atoms[end];
+
+        if (lastAtom.punctStrength >= 3) {
+          segCost -= 32;
+        } else if (lastAtom.punctStrength === 2) {
+          segCost -= 16;
+        }
+
+        if (lastAtom.isMantraCloser) {
+          segCost -= 18;
+        }
+        if (lastAtom.isPostpositionOrEnclitic) {
+          segCost -= 10;
+        }
+        if (nextAtom.isPostpositionOrEnclitic) {
+          // Never strand an enclitic (`ca`, `sma`, `khalu`, `sārdham`, `iti`) at the start of a new line!
+          segCost += 42;
+        }
+        if (nextAtom.isClauseStarter) {
+          segCost -= 12;
+        }
+        if (lastAtom.isHyphenContinued) {
+          segCost += 5;
+        }
+        if (lastAtom.isCompoundSplit) {
+          segCost += 14;
+        }
+      }
+
+      // Small base per-segment bias so 8-syl intact natural clauses don't over-fragment into 4+4 needlessly
+      segCost += 6;
+
+      const candidate = dp[start] + segCost;
+      if (candidate < dp[end]) {
+        dp[end] = candidate;
+        prevChoice[end] = start;
+      }
+    }
+  }
+
+  // Backtrack optimal boundaries
+  const spans: Array<[number, number]> = [];
+  let cursor = n;
+  while (cursor > 0) {
+    const start = prevChoice[cursor];
+    spans.push([start, cursor]);
+    cursor = start;
+  }
+  spans.reverse();
+
+  return {
+    ranges: spans.map(([s, e]) => ({
+      firstSylIndex: atoms[s].firstSylIndex,
+      lastSylIndex: atoms[e - 1].lastSylIndex,
+    })),
+    compoundBreakAfterSyls,
+  };
+}
+
+function trimBoundaryMeaningTokens(tokens: AlignedTranslitToken[]): AlignedTranslitToken[] {
+  const out = [...tokens];
+  const isTrimSep = (t: AlignedTranslitToken) =>
+    t.kind === 'separator' && /^[\s，,；;、·]+$/.test(t.text);
+  while (out.length > 0 && isTrimSep(out[0])) {
+    out.shift();
+  }
+  while (out.length > 0 && isTrimSep(out[out.length - 1])) {
+    out.pop();
+  }
+  return out;
+}
+
+function reconstructSegmentDisplay(
+  segUnits: readonly TheaterInterlinearUnit[],
+  plan: TheaterInterlinearPlan,
+  meaningText: string
+): TheaterVerseDisplay {
+  const groups: TheaterInterlinearUnit[][] = [];
+  for (let i = 0; i < segUnits.length; i++) {
+    const u = segUnits[i];
+    if (i > 0 && u.joinedWithPrev && groups.length > 0) {
+      groups[groups.length - 1].push(u);
+    } else {
+      groups.push([u]);
+    }
+  }
+
+  const siddhamParts: string[] = [];
+  const devanagariParts: string[] = [];
+  const iastParts: string[] = [];
+  const phoneticParts: string[] = [];
+  const classicalParts: string[] = [];
+
+  for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+    const grp = groups[gIdx];
+    const isLastGroup = gIdx === groups.length - 1;
+    let sidBuf = '';
+    let devBuf = '';
+    let iastBuf = '';
+    let phBuf = '';
+    let clBuf = '';
+
+    for (let uIdx = 0; uIdx < grp.length; uIdx++) {
+      const u = grp[uIdx];
+      const prevInGrp = uIdx > 0 ? grp[uIdx - 1] : null;
+      const joinHyphen = Boolean(prevInGrp && prevInGrp.hyphenAfter);
+      const isLastInSeg = isLastGroup && uIdx === grp.length - 1;
+
+      if (u.dandaBefore) {
+        const dandaSid = u.dandaBefore === '||' ? '𑗃 ' : '𑗂 ';
+        const dandaDev = u.dandaBefore === '||' ? '॥ ' : '। ';
+        sidBuf += dandaSid;
+        devBuf += dandaDev;
+        iastBuf += `${u.dandaBefore} `;
+      }
+
+      if (u.originalSiddhamTokens && u.originalSiddhamTokens.length > 0) {
+        sidBuf += u.originalSiddhamTokens.map((t) => t.text).join('');
+      } else if (u.siddham) {
+        sidBuf += u.siddham;
+      }
+
+      if (u.devanagari) {
+        devBuf += u.devanagari;
+      }
+
+      if (u.plainIast !== undefined) {
+        iastBuf += u.plainIast;
+      } else if (u.iastJoined) {
+        iastBuf += (joinHyphen ? '-' : '') + u.iastJoined;
+      }
+
+      if (u.plainPhonetic !== undefined) {
+        phBuf += u.plainPhonetic;
+      } else if (plan.canUseInlineModernSyllables && u.syllables.length > 0) {
+        phBuf += u.syllables.map((s) => s.modernZh || '').join('');
+      } else if (u.fallbackModernTokens && u.fallbackModernTokens.length > 0) {
+        phBuf += u.fallbackModernTokens.map((t) => t.text).join('');
+      }
+
+      if (u.plainClassical !== undefined) {
+        clBuf += u.plainClassical;
+      } else if (u.classicalTokens && u.classicalTokens.length > 0) {
+        clBuf += u.classicalTokens.map((t) => t.text).join('');
+      }
+
+      if (u.dandaAfter) {
+        sidBuf += u.dandaAfter === '||' ? ' 𑗃' : ' 𑗂';
+        devBuf += u.dandaAfter === '||' ? ' ॥' : ' ।';
+        iastBuf += ` ${u.dandaAfter}`;
+      } else if (isLastInSeg && u.hyphenAfter) {
+        iastBuf += '-';
+      }
+    }
+
+    if (sidBuf.trim()) siddhamParts.push(sidBuf.trim());
+    if (devBuf.trim()) devanagariParts.push(devBuf.trim());
+    if (iastBuf.trim()) iastParts.push(iastBuf.trim());
+    if (phBuf.trim()) phoneticParts.push(phBuf.trim());
+    if (clBuf.trim()) classicalParts.push(clBuf.trim());
+  }
+
+  return {
+    siddham: siddhamParts.join(' '),
+    devanagari: devanagariParts.join(' '),
+    iast: iastParts.join(' '),
+    modernPhoneticZh: phoneticParts.join(' '),
+    classicalZh: classicalParts.join(''),
+    meaningZh: meaningText.trim(),
+  };
+}
+
+/**
+ * Splits a single verse into semantic, chanting-rhythm single-line segments (~4–8 syllables
+ * per segment for Sanskrit/Pāli; ~7–12 chars for pure Chinese/Tibetan prose).
+ *
+ * Completely independent of viewport width, active column count, or layout mode so phrase
+ * breaks stay natural, scholarly, and rock-steady while guaranteeing 1-line stage display.
+ */
+export function buildSemanticTheaterVerseSegments(params: {
+  verse: DharaniVerse;
+  verseIdx: number;
+  display: TheaterVerseDisplay;
+  layers: TheaterStageLayerFlags;
+}): TheaterVerseSegment[] {
+  const { verse, verseIdx, display, layers } = params;
+
+  // Case A: IAST-aligned Sanskrit / Pāli verse
+  if (verse.iast && verse.iast.trim()) {
+    const rawSyllables = analyzeSanskritProsody(verse.iast);
+    const enrichedSyllables =
+      rawSyllables.length > 0 ? enrichSyllablesWithPhonetics(rawSyllables) : [];
+
+    if (enrichedSyllables.length > 0) {
+      const { ranges, compoundBreakAfterSyls } = deriveSemanticSanskritRanges(
+        verse.iast,
+        enrichedSyllables
+      );
+
+      if (ranges.length <= 1) {
+        const singlePlan = buildTheaterInterlinearPlan(verse, display, layers);
+        return [
+          {
+            key: `${verse.id}-seg-0`,
+            verse,
+            verseIdx,
+            segmentIdx: 0,
+            segmentCount: 1,
+            firstSylIndex: enrichedSyllables[0].index,
+            lastSylIndex: enrichedSyllables[enrichedSyllables.length - 1].index,
+            syllableCount: enrichedSyllables.length,
+            display,
+            plan: singlePlan,
+          },
+        ];
+      }
+
+      // Build unified base plan aligned strictly to our semantic compound splits
+      const basePlan = buildTheaterInterlinearPlan(verse, display, layers, {
+        semanticBreakAfterSylIndices: compoundBreakAfterSyls,
+        skipMeaningGrouping: true,
+      });
+
+      // Distribute aligned meaning tokens 1-to-1 across semantic segments (preserving hover sync!)
+      const meaningBuckets =
+        basePlan.meaningTokens.length > 0
+          ? distributeAlignedTokensToUnits(basePlan.meaningTokens, ranges)
+          : null;
+      const fallbackMeaningClauses =
+        !meaningBuckets && display.meaningZh.trim()
+          ? splitMeaningIntoClauses(display.meaningZh, 18)
+          : [];
+
+      const totalSyls = enrichedSyllables.length;
+      const segCount = ranges.length;
+      const segments: TheaterVerseSegment[] = [];
+      let sylCursor = 0;
+      let usedFallbackClauseIdx = 0;
+
+      for (let sIdx = 0; sIdx < segCount; sIdx++) {
+        const range = ranges[sIdx];
+        const segUnits = basePlan.units.filter(
+          (u) => u.firstSylIndex >= range.firstSylIndex && u.lastSylIndex <= range.lastSylIndex
+        );
+        if (segUnits.length === 0) continue;
+
+        const segSyls = segUnits.flatMap((u) => u.syllables);
+        const segSylCount = segSyls.length;
+
+        let segMeaningTokens: AlignedTranslitToken[] = [];
+        let segMeaningText = '';
+        if (meaningBuckets) {
+          segMeaningTokens = trimBoundaryMeaningTokens(meaningBuckets[sIdx] || []);
+          segMeaningText = segMeaningTokens
+            .map((t) => t.text)
+            .join('')
+            .replace(/^[\s，,；;、·]+|[\s，,；;、·]+$/g, '')
+            .trim();
+        } else if (fallbackMeaningClauses.length > 0 && usedFallbackClauseIdx < fallbackMeaningClauses.length) {
+          const targetEnd =
+            sIdx === segCount - 1
+              ? fallbackMeaningClauses.length
+              : Math.min(
+                  fallbackMeaningClauses.length,
+                  Math.round(
+                    ((sylCursor + segSylCount) / Math.max(1, totalSyls)) * fallbackMeaningClauses.length
+                  )
+                );
+          if (targetEnd > usedFallbackClauseIdx) {
+            segMeaningText = fallbackMeaningClauses.slice(usedFallbackClauseIdx, targetEnd).join('');
+            usedFallbackClauseIdx = targetEnd;
+          }
+        }
+        sylCursor += segSylCount;
+
+        const segDisplay = reconstructSegmentDisplay(segUnits, basePlan, segMeaningText);
+        const segPlan: TheaterInterlinearPlan = {
+          ...basePlan,
+          enrichedSyllables: segSyls,
+          units: segUnits,
+          meaningTokens: segMeaningTokens,
+          interleaveMeaningInUnits: false,
+          density: segSylCount >= 9 ? 'medium' : 'spacious',
+        };
+
+        segments.push({
+          key: `${verse.id}-seg-${sIdx}`,
+          verse,
+          verseIdx,
+          segmentIdx: sIdx,
+          segmentCount: segCount,
+          firstSylIndex: range.firstSylIndex,
+          lastSylIndex: range.lastSylIndex,
+          syllableCount: segSylCount,
+          display: segDisplay,
+          plan: segPlan,
+        });
+      }
+
+      if (segments.length > 0) {
+        // Normalize segmentIdx/segmentCount in case any empty slice was skipped
+        const finalCount = segments.length;
+        return segments.map((seg, idx) => ({
+          ...seg,
+          key: `${verse.id}-seg-${idx}`,
+          segmentIdx: idx,
+          segmentCount: finalCount,
+        }));
+      }
+    }
+  }
+
+  // Case B: Non-IAST pure Chinese / Tibetan / Diplomatic verse
+  const basePlan = buildTheaterInterlinearPlan(verse, display, layers);
+  const makeSingle = (): TheaterVerseSegment => ({
+    key: `${verse.id}-seg-0`,
+    verse,
+    verseIdx,
+    segmentIdx: 0,
+    segmentCount: 1,
+    firstSylIndex: -1,
+    lastSylIndex: -1,
+    syllableCount: 0,
+    display,
+    plan: basePlan,
+  });
+
+  const primaryLayer =
+    (['classical', 'siddham', 'phonetic', 'devanagari', 'meaning'] as const).find(
+      (id) => getLayerDisplayText(display, id).trim().length > 0
+    ) || null;
+  if (!primaryLayer) return [makeSingle()];
+
+  const primaryText = getLayerDisplayText(display, primaryLayer).trim();
+  const primaryLen = Array.from(primaryText).length;
+  const hasHardZhPunct = /[。！？；!?]/.test(primaryText.slice(0, -1));
+  if (primaryLen <= SEMANTIC_PLAIN_NO_SPLIT_CHARS && !hasHardZhPunct) {
+    return [makeSingle()];
+  }
+
+  // Split pure prose along natural Chinese/Tibetan clause punctuation into ~7–12 char single lines
+  const clauses = splitMeaningIntoClauses(primaryText, SEMANTIC_PLAIN_TARGET_CHARS + 2);
+  const targetSegCount = Math.max(
+    2,
+    clauses.length > 1 ? clauses.length : Math.ceil(primaryLen / SEMANTIC_PLAIN_TARGET_CHARS)
+  );
+  const segCount = Math.min(Math.max(1, basePlan.units.length), targetSegCount);
+  if (segCount <= 1) return [makeSingle()];
+
+  const out: TheaterVerseSegment[] = [];
+  for (let sIdx = 0; sIdx < segCount; sIdx++) {
+    const startU = Math.floor((sIdx * basePlan.units.length) / segCount);
+    const endU = Math.floor(((sIdx + 1) * basePlan.units.length) / segCount);
+    const segUnits = basePlan.units.slice(startU, Math.max(startU + 1, endU));
+    const segMeaning = segUnits
+      .map((u) => u.meaningClause || '')
+      .filter(Boolean)
+      .join('');
+    const segDisplay = reconstructSegmentDisplay(segUnits, basePlan, segMeaning);
+    out.push({
+      key: `${verse.id}-seg-${sIdx}`,
+      verse,
+      verseIdx,
+      segmentIdx: sIdx,
+      segmentCount: segCount,
+      firstSylIndex: -1,
+      lastSylIndex: -1,
+      syllableCount: 0,
+      display: segDisplay,
+      plan: { ...basePlan, units: segUnits, density: 'spacious' },
+    });
+  }
+  return out.length > 0 ? out : [makeSingle()];
+}
+
+/**
+ * Builds the local semantic single-line MV stage window (preceding ghost lines, active focal
+ * single-line phrase, and following ghost lines) by segmenting ONLY the local ~5 verses (O(1)).
+ */
+export function buildSemanticStageWindow(params: {
+  verses: readonly DharaniVerse[];
+  focusVerseIdx: number;
+  focusSegmentIdx: number;
+  layers: TheaterStageLayerFlags;
+  prevCount?: number;
+  nextCount?: number;
+}): {
+  items: TheaterStageWindowItem[];
+  focalSegments: TheaterVerseSegment[];
+  clampedSegmentIdx: number;
+} {
+  const {
+    verses,
+    focusVerseIdx,
+    focusSegmentIdx,
+    layers,
+    prevCount = 2,
+    nextCount = 3,
+  } = params;
+
+  if (verses.length === 0) {
+    return { items: [], focalSegments: [], clampedSegmentIdx: 0 };
+  }
+
+  const safeVerseIdx = Math.max(0, Math.min(verses.length - 1, focusVerseIdx));
+  const cache = new Map<number, TheaterVerseSegment[]>();
+  const getVerseSegments = (vIdx: number): TheaterVerseSegment[] => {
+    const hit = cache.get(vIdx);
+    if (hit) return hit;
+    const v = verses[vIdx];
+    if (!v) return [];
+    const disp = resolveTheaterVerseDisplay(v, false);
+    const segs = buildSemanticTheaterVerseSegments({
+      verse: v,
+      verseIdx: vIdx,
+      display: disp,
+      layers,
+    });
+    cache.set(vIdx, segs);
+    return segs;
+  };
+
+  const focalSegments = getVerseSegments(safeVerseIdx);
+  if (focalSegments.length === 0) {
+    return { items: [], focalSegments: [], clampedSegmentIdx: 0 };
+  }
+
+  // Negative sentinel (-1) means "land on the last segment of this verse" (when stepping backward)
+  const clampedSegmentIdx =
+    focusSegmentIdx < 0
+      ? focalSegments.length - 1
+      : Math.max(0, Math.min(focalSegments.length - 1, focusSegmentIdx));
+
+  const prevReversed: TheaterVerseSegment[] = [];
+  for (let s = clampedSegmentIdx - 1; s >= 0 && prevReversed.length < prevCount; s--) {
+    prevReversed.push(focalSegments[s]);
+  }
+  for (
+    let vIdx = safeVerseIdx - 1;
+    vIdx >= Math.max(0, safeVerseIdx - 3) && prevReversed.length < prevCount;
+    vIdx--
+  ) {
+    const segs = getVerseSegments(vIdx);
+    for (let s = segs.length - 1; s >= 0 && prevReversed.length < prevCount; s--) {
+      prevReversed.push(segs[s]);
+    }
+  }
+  prevReversed.reverse();
+
+  const nextList: TheaterVerseSegment[] = [];
+  for (let s = clampedSegmentIdx + 1; s < focalSegments.length && nextList.length < nextCount; s++) {
+    nextList.push(focalSegments[s]);
+  }
+  for (
+    let vIdx = safeVerseIdx + 1;
+    vIdx <= Math.min(verses.length - 1, safeVerseIdx + 3) && nextList.length < nextCount;
+    vIdx++
+  ) {
+    const segs = getVerseSegments(vIdx);
+    for (let s = 0; s < segs.length && nextList.length < nextCount; s++) {
+      nextList.push(segs[s]);
+    }
+  }
+
+  const items: TheaterStageWindowItem[] = [
+    ...prevReversed.map((seg, idx) => ({
+      segment: seg,
+      distance: idx - prevReversed.length,
+    })),
+    {
+      segment: focalSegments[clampedSegmentIdx],
+      distance: 0,
+    },
+    ...nextList.map((seg, idx) => ({
+      segment: seg,
+      distance: idx + 1,
+    })),
+  ];
+
+  return {
+    items,
+    focalSegments,
+    clampedSegmentIdx,
   };
 }

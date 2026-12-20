@@ -105,7 +105,10 @@ import {
   isRatePresetActive,
 } from '../../core/audio/chantRatePresets';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
-import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
+import {
+  usePlaybackProgressBar,
+  usePlaybackSelector,
+} from '../audio/usePlaybackSelector';
 import type { MeritWikiLink } from '../../core/links/meritWikiLinkEngine';
 import {
   loadMeritsEntry,
@@ -131,6 +134,8 @@ import {
   type TheaterStageLayoutMode,
 } from './TheaterLiveFocalVerse';
 import {
+  buildSemanticStageWindow,
+  buildSemanticTheaterVerseSegments,
   buildTheaterLayerFullCopyText,
   buildTheaterParallelColumnsLayout,
   getLayerDisplayText,
@@ -461,6 +466,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
   const [focusVerseIdx, setFocusVerseIdx] = useState<number>(0);
+  const [focusSegmentIdx, setFocusSegmentIdx] = useState<number>(0);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
   const [rateMenuAnchor, setRateMenuAnchor] = useState<'dock' | 'caption' | null>(
@@ -487,6 +493,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [fullTitleExpanded, setFullTitleExpanded] = useState<boolean>(false);
   const [mvDragModeMobile, setMvDragModeMobile] = useState<boolean>(false);
   const [mvPreviewVerseIdx, setMvPreviewVerseIdx] = useState<number | null>(null);
+  const [mvPreviewSegmentIdx, setMvPreviewSegmentIdx] = useState<number | null>(null);
   const [mvDragDeltaY, setMvDragDeltaY] = useState<number>(0);
   const [autoAdvance, setAutoAdvance] = useState<boolean>(true);
   const [cleanScreen, setCleanScreen] = useState<boolean>(false);
@@ -560,6 +567,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [loadingMerits, setLoadingMerits] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const pendingSegmentTargetRef = useRef<number | null>(null);
+  const focalSegmentsRef = useRef<ReturnType<typeof buildSemanticTheaterVerseSegments>>([]);
+  const stageLayersRef = useRef<TheaterStageLayerFlags>(stageLayers);
+  stageLayersRef.current = stageLayers;
 
   useEffect(() => {
     if (overrideStageLayoutMode || typeof window === 'undefined') return;
@@ -597,8 +608,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     pointerId: number;
     startY: number;
     startVerseIdx: number;
+    startSegmentIdx: number;
     active: boolean;
-    currentTargetIdx: number;
+    currentTargetVerseIdx: number;
+    currentTargetSegmentIdx: number;
   } | null>(null);
   const suppressNextTapRef = useRef<boolean>(false);
   const manualStopRef = useRef<boolean>(false);
@@ -739,7 +752,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     } else {
       setFocusVerseIdx(0);
     }
+    setFocusSegmentIdx(0);
     setMvPreviewVerseIdx(null);
+    setMvPreviewSegmentIdx(null);
+    pendingSegmentTargetRef.current = null;
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
     setWheelContentSelection(null);
@@ -1169,24 +1185,50 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const stepVerse = useCallback(
     (delta: number) => {
-      if (currentEntry.verses.length <= 1) return;
-      const nextIdx = Math.max(
-        0,
-        Math.min(currentEntry.verses.length - 1, focusVerseIdx + delta)
-      );
-      if (nextIdx === focusVerseIdx) return;
-      setFocusVerseIdx(nextIdx);
-      if (playbackState.isPlaying) {
-        startChantingFromVerse(currentEntry, nextIdx);
+      const segs = focalSegmentsRef.current;
+      const segCount = Math.max(1, segs.length);
+      const clampedSeg = Math.max(0, Math.min(segCount - 1, focusSegmentIdx));
+
+      if (delta > 0) {
+        if (clampedSeg + 1 < segCount) {
+          setFocusSegmentIdx(clampedSeg + 1);
+          return;
+        }
+        if (focusVerseIdx + 1 >= currentEntry.verses.length) return;
+        const nextIdx = focusVerseIdx + 1;
+        pendingSegmentTargetRef.current = 0;
+        setFocusVerseIdx(nextIdx);
+        setFocusSegmentIdx(0);
+        if (playbackState.isPlaying) {
+          startChantingFromVerse(currentEntry, nextIdx);
+        }
+        return;
+      }
+
+      if (delta < 0) {
+        if (clampedSeg > 0) {
+          setFocusSegmentIdx(clampedSeg - 1);
+          return;
+        }
+        if (focusVerseIdx <= 0) return;
+        const prevIdx = focusVerseIdx - 1;
+        pendingSegmentTargetRef.current = -1;
+        setFocusVerseIdx(prevIdx);
+        setFocusSegmentIdx(-1);
+        if (playbackState.isPlaying) {
+          startChantingFromVerse(currentEntry, prevIdx);
+        }
       }
     },
-    [currentEntry, focusVerseIdx, playbackState.isPlaying, startChantingFromVerse]
+    [currentEntry, focusVerseIdx, focusSegmentIdx, playbackState.isPlaying, startChantingFromVerse]
   );
 
   const handleSeekVerse = useCallback(
-    (targetIdx: number) => {
+    (targetIdx: number, targetSegmentIdx = 0) => {
       const clamped = Math.max(0, Math.min(Math.max(0, currentEntry.verses.length - 1), targetIdx));
+      pendingSegmentTargetRef.current = targetSegmentIdx;
       setFocusVerseIdx(clamped);
+      setFocusSegmentIdx(targetSegmentIdx);
       if (playbackState.isPlaying || audioUnlockedRef.current) {
         startChantingFromVerse(currentEntry, clamped);
       }
@@ -1194,7 +1236,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [currentEntry, playbackState.isPlaying, startChantingFromVerse]
   );
 
-  // Keyboard shortcuts (exact Douyin Web controls: ↑/↓ mantra, Space play/pause, ←/→ verse, Esc close/exit fullscreen)
+  const handleSeekStageSegment = useCallback(
+    (targetVerseIdx: number, targetSegmentIdx: number) => {
+      if (targetVerseIdx === focusVerseIdx) {
+        setFocusSegmentIdx(Math.max(0, targetSegmentIdx));
+        return;
+      }
+      handleSeekVerse(targetVerseIdx, targetSegmentIdx);
+    },
+    [focusVerseIdx, handleSeekVerse]
+  );
+
+  // Keyboard shortcuts (exact Douyin Web controls: ↑/↓ mantra, Space play/pause, ←/→ verse/segment, Esc close/exit fullscreen)
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
@@ -1298,10 +1351,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => el.removeEventListener('wheel', onNativeWheel);
   }, [viewMode, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen]);
 
-  // True MV-style vertical lyrics dragging (mouse drag on desktop; 1-tap toggle on mobile)
+  // True MV-style vertical lyrics dragging (navigates smoothly across semantic single-line segments AND verses)
   const handleMvPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (currentEntry.verses.length <= 1) return;
+      if (currentEntry.verses.length <= 1 && focalSegmentsRef.current.length <= 1) return;
       if (acousticOpen || rateMenuOpen || searchOpen || wheelModalOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.pointerType === 'touch' && !mvDragModeMobile) return;
@@ -1313,12 +1366,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       ) {
         return;
       }
+      const clampedSeg = Math.max(
+        0,
+        Math.min(Math.max(0, focalSegmentsRef.current.length - 1), focusSegmentIdx)
+      );
       mvDragRef.current = {
         pointerId: e.pointerId,
         startY: e.clientY,
         startVerseIdx: focusVerseIdx,
+        startSegmentIdx: clampedSeg,
         active: false,
-        currentTargetIdx: focusVerseIdx,
+        currentTargetVerseIdx: focusVerseIdx,
+        currentTargetSegmentIdx: clampedSeg,
       };
     },
     [
@@ -1329,6 +1388,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       wheelModalOpen,
       mvDragModeMobile,
       focusVerseIdx,
+      focusSegmentIdx,
     ]
   );
 
@@ -1343,16 +1403,68 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }
       e.stopPropagation();
-      const stepPx = 56;
-      const deltaVerses = Math.round(-dy / stepPx);
-      const maxIdx = Math.max(0, currentEntry.verses.length - 1);
-      const nextTarget = Math.max(0, Math.min(maxIdx, drag.startVerseIdx + deltaVerses));
-      drag.currentTargetIdx = nextTarget;
-      const remainder = Math.max(-28, Math.min(28, dy + deltaVerses * stepPx));
-      setMvPreviewVerseIdx(nextTarget);
+      const stepPx = 52;
+      const deltaSteps = Math.round(-dy / stepPx);
+      const verses = currentEntry.verses;
+      const maxVerseIdx = Math.max(0, verses.length - 1);
+      const curLayers = stageLayersRef.current;
+
+      const countSegsForVerse = (vIdx: number): number => {
+        if (vIdx === drag.startVerseIdx && focalSegmentsRef.current.length > 0) {
+          return focalSegmentsRef.current.length;
+        }
+        const v = verses[vIdx];
+        if (!v) return 1;
+        return buildSemanticTheaterVerseSegments({
+          verse: v,
+          verseIdx: vIdx,
+          display: resolveTheaterVerseDisplay(v, false),
+          layers: curLayers,
+        }).length;
+      };
+
+      let vIdx = drag.startVerseIdx;
+      let sIdx = drag.startSegmentIdx;
+      if (deltaSteps > 0) {
+        let rem = deltaSteps;
+        let curCount = countSegsForVerse(vIdx);
+        while (rem > 0) {
+          if (sIdx + 1 < curCount) {
+            sIdx++;
+            rem--;
+          } else if (vIdx < maxVerseIdx) {
+            vIdx++;
+            sIdx = 0;
+            curCount = countSegsForVerse(vIdx);
+            rem--;
+          } else {
+            break;
+          }
+        }
+      } else if (deltaSteps < 0) {
+        let rem = -deltaSteps;
+        while (rem > 0) {
+          if (sIdx > 0) {
+            sIdx--;
+            rem--;
+          } else if (vIdx > 0) {
+            vIdx--;
+            sIdx = Math.max(0, countSegsForVerse(vIdx) - 1);
+            rem--;
+          } else {
+            break;
+          }
+        }
+      }
+
+      drag.currentTargetVerseIdx = vIdx;
+      drag.currentTargetSegmentIdx = sIdx;
+      const remainder = Math.max(-28, Math.min(28, dy + deltaSteps * stepPx));
+      setMvPreviewVerseIdx(vIdx);
+      setMvPreviewSegmentIdx(sIdx);
       setMvDragDeltaY(remainder);
     },
-    [currentEntry.verses.length]
+    [currentEntry.verses]
   );
 
   const finishMvDrag = useCallback(
@@ -1366,14 +1478,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       window.setTimeout(() => {
         suppressNextTapRef.current = false;
       }, 120);
-      const targetIdx = drag.currentTargetIdx;
+      const targetVerseIdx = drag.currentTargetVerseIdx;
+      const targetSegIdx = drag.currentTargetSegmentIdx;
       setMvPreviewVerseIdx(null);
+      setMvPreviewSegmentIdx(null);
       setMvDragDeltaY(0);
-      if (commit && targetIdx !== focusVerseIdx) {
-        handleSeekVerse(targetIdx);
+      if (commit && (targetVerseIdx !== focusVerseIdx || targetSegIdx !== focusSegmentIdx)) {
+        handleSeekStageSegment(targetVerseIdx, targetSegIdx);
       }
     },
-    [focusVerseIdx, handleSeekVerse]
+    [focusVerseIdx, focusSegmentIdx, handleSeekStageSegment]
   );
 
   // Mobile vertical touch swipe between mantras
@@ -1543,6 +1657,102 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     () => THEATER_SCRIPT_LAYER_DEFS.filter((def) => parallelWindowPresence[def.id]),
     [parallelWindowPresence]
   );
+
+  // Semantic single-line phrase window: splits long prose sūtra sentences strictly by
+  // Buddhist Sanskrit phrasing (independent of viewport width or active column count)
+  // so every focal line & ghost row renders cleanly on ONE horizontal line.
+  const effectiveDisplaySegmentIdx =
+    mvPreviewSegmentIdx !== null ? mvPreviewSegmentIdx : focusSegmentIdx;
+
+  const semanticStageWindow = useMemo(
+    () =>
+      buildSemanticStageWindow({
+        verses: currentEntry.verses,
+        focusVerseIdx: effectiveDisplayVerseIdx,
+        focusSegmentIdx: effectiveDisplaySegmentIdx,
+        layers: stageLayers,
+        prevCount: 2,
+        nextCount: 3,
+      }),
+    [currentEntry.verses, effectiveDisplayVerseIdx, effectiveDisplaySegmentIdx, stageLayers]
+  );
+
+  const focalSegments = semanticStageWindow.focalSegments;
+  const focalSegmentCount = Math.max(1, focalSegments.length);
+  const clampedDisplaySegmentIdx = semanticStageWindow.clampedSegmentIdx;
+
+  focalSegmentsRef.current = focalSegments;
+
+  const prevSegVerseRef = useRef<{ entryId: string; verseIdx: number }>({
+    entryId: '',
+    verseIdx: -1,
+  });
+
+  useEffect(() => {
+    const prev = prevSegVerseRef.current;
+    const sameVerse = prev.entryId === currentEntry.id && prev.verseIdx === focusVerseIdx;
+    if (!sameVerse) {
+      prevSegVerseRef.current = { entryId: currentEntry.id, verseIdx: focusVerseIdx };
+      const pendingTarget = pendingSegmentTargetRef.current;
+      pendingSegmentTargetRef.current = null;
+      const resolvedIdx =
+        pendingTarget === null
+          ? 0
+          : pendingTarget < 0
+            ? Math.max(0, focalSegments.length - 1)
+            : Math.max(0, Math.min(Math.max(0, focalSegments.length - 1), pendingTarget));
+      if (focusSegmentIdx !== resolvedIdx) {
+        setFocusSegmentIdx(resolvedIdx);
+      }
+      return;
+    }
+
+    const clamped =
+      focusSegmentIdx < 0
+        ? Math.max(0, focalSegments.length - 1)
+        : Math.max(0, Math.min(Math.max(0, focalSegments.length - 1), focusSegmentIdx));
+    if (focusSegmentIdx !== clamped) {
+      setFocusSegmentIdx(clamped);
+    }
+  }, [currentEntry.id, focusVerseIdx, focusSegmentIdx, focalSegments.length]);
+
+  // Live audio auto-advance across semantic single-line segments (0 extra re-renders within a segment!)
+  const activeFocalVerseNumber = currentEntry.verses[focusVerseIdx]?.index ?? null;
+  const playbackSegmentIdx = usePlaybackSelector<number>(
+    (state) => {
+      if (
+        !state.isPlaying ||
+        state.currentVerseIndex === null ||
+        activeFocalVerseNumber === null ||
+        state.currentVerseIndex !== activeFocalVerseNumber
+      ) {
+        return -1;
+      }
+      const segs = focalSegmentsRef.current;
+      if (segs.length <= 1) return -1;
+      const sylIdx = state.currentSyllableIndex;
+      if (sylIdx === null || sylIdx <= 0) return 0;
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        if (seg.firstSylIndex > 0 && sylIdx >= seg.firstSylIndex && sylIdx <= seg.lastSylIndex) {
+          return i;
+        }
+      }
+      const lastSeg = segs[segs.length - 1];
+      if (lastSeg && lastSeg.lastSylIndex > 0 && sylIdx > lastSeg.lastSylIndex) {
+        return segs.length - 1;
+      }
+      return -1;
+    },
+    Object.is,
+    playbackState.isPlaying && !isMvDragging && focalSegmentCount > 1
+  );
+
+  useEffect(() => {
+    if (playbackSegmentIdx >= 0 && playbackState.isPlaying && !isMvDragging) {
+      setFocusSegmentIdx((prev) => (prev === playbackSegmentIdx ? prev : playbackSegmentIdx));
+    }
+  }, [playbackSegmentIdx, playbackState.isPlaying, isMvDragging]);
 
   const [copiedLayerNotice, setCopiedLayerNotice] = useState<{
     layerId: TheaterScriptLayerId;
@@ -2459,13 +2669,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               )}
 
               {/* MV Seek Crosshair Guide shown while dragging lyrics vertically */}
-              {isMvDragging && currentEntry.verses.length > 1 && (
+              {isMvDragging && (currentEntry.verses.length > 1 || focalSegmentCount > 1) && (
                 <div className="theater-mv-seek-guide" role="status" aria-live="polite">
                   <span className="theater-mv-seek-line" aria-hidden="true" />
                   <span className="theater-mv-seek-pill">
                     <Play size={10} fill="currentColor" aria-hidden="true" />
                     <span>
                       松手定位至 第 {effectiveDisplayVerseIdx + 1} / {currentEntry.verses.length} 句
+                      {focalSegmentCount > 1
+                        ? ` · ${clampedDisplaySegmentIdx + 1}/${focalSegmentCount} 段`
+                        : ''}
                     </span>
                   </span>
                 </div>
@@ -2500,7 +2713,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             isPlaying={playbackState.isPlaying}
                             isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
                             audioUnlocked={audioUnlocked}
-                            hasMultipleVerses={currentEntry.verses.length > 1}
+                            hasMultipleVerses={currentEntry.verses.length > 1 || focalSegmentCount > 1}
                           />
                         )}
                       </div>
@@ -2653,7 +2866,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                   <div
                     id="theater-mv-lyrics-viewport"
-                    className={`theater-lyrics-canvas ${isParallelDesktop ? 'is-parallel-canvas' : ''} ${currentEntry.verses.length > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
+                    className={`theater-lyrics-canvas ${isParallelDesktop ? 'is-parallel-canvas' : ''} ${currentEntry.verses.length > 1 || focalSegmentCount > 1 ? 'is-mv-draggable' : ''} ${isMvDragging ? 'is-dragging' : ''} ${mvDragModeMobile ? 'is-mobile-mv-mode' : ''}`}
                     onPointerDown={handleMvPointerDown}
                     onPointerMove={handleMvPointerMove}
                     onPointerUp={(e) => finishMvDrag(e, true)}
@@ -2683,7 +2896,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           回到精选首页
                         </button>
                       </div>
-                    ) : mvVerseWindow.length === 0 ? (
+                    ) : semanticStageWindow.items.length === 0 ? (
                       <div className="theater-verse-focal">
                         <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
                         <div className="theater-focal-meaning">
@@ -2698,32 +2911,44 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             isPlaying={playbackState.isPlaying}
                             isLoadingAudio={Boolean(playbackState.isLoadingAudio)}
                             audioUnlocked={audioUnlocked}
-                            hasMultipleVerses={currentEntry.verses.length > 1}
+                            hasMultipleVerses={currentEntry.verses.length > 1 || focalSegmentCount > 1}
                           />
                         )}
 
-                        {/* Multi-Verse Draggable MV Lyrics Flow (3-zone balanced layout so focal verse is always centered & never clipped) */}
+                        {/* Semantic Single-Line Draggable MV Lyrics Flow (3-zone balanced layout so focal single-line phrase is always centered & never clipped) */}
                         {(() => {
-                          const prevGhosts = mvVerseWindow.filter((it) => it.distance < 0);
-                          const focalItem = mvVerseWindow.find((it) => it.distance === 0) || null;
-                          const nextGhosts = mvVerseWindow.filter((it) => it.distance > 0);
+                          const prevGhosts = semanticStageWindow.items.filter((it) => it.distance < 0);
+                          const focalItem =
+                            semanticStageWindow.items.find((it) => it.distance === 0) || null;
+                          const nextGhosts = semanticStageWindow.items.filter((it) => it.distance > 0);
 
-                          const renderStackedGhostButton = (item: (typeof mvVerseWindow)[number]) => {
-                            const ghostLines = resolveGhostVerseLines(item.display, stageLayers);
+                          const renderStackedGhostButton = (
+                            item: (typeof semanticStageWindow.items)[number]
+                          ) => {
+                            const seg = item.segment;
+                            const ghostLines = resolveGhostVerseLines(seg.display, stageLayers);
                             if (ghostLines.length === 0) return null;
                             const absDist = Math.abs(item.distance);
+                            const isSameVerse = seg.verseIdx === effectiveDisplayVerseIdx;
                             return (
                               <button
-                                key={`${currentEntry.id}-ghost-${item.idx}`}
+                                key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)}`}
+                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''}`}
                                 data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
+                                data-verse-idx={seg.verseIdx}
+                                data-segment-idx={seg.segmentIdx}
+                                data-segment-count={seg.segmentCount}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (suppressNextTapRef.current) return;
-                                  handleSeekVerse(item.idx);
+                                  handleSeekStageSegment(seg.verseIdx, seg.segmentIdx);
                                 }}
-                                title={`点击跳至第 ${item.idx + 1} 句`}
+                                title={
+                                  seg.segmentCount > 1
+                                    ? `点击跳至第 ${seg.verseIdx + 1} 句 · 第 ${seg.segmentIdx + 1}/${seg.segmentCount} 段`
+                                    : `点击跳至第 ${seg.verseIdx + 1} 句`
+                                }
                               >
                                 {ghostLines.map((line) =>
                                   line.layerId === 'siddham' ? (
@@ -2752,29 +2977,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             );
                           };
 
-                          const renderParallelGhostRow = (item: (typeof mvVerseWindow)[number]) => {
+                          const renderParallelGhostRow = (
+                            item: (typeof semanticStageWindow.items)[number]
+                          ) => {
+                            const seg = item.segment;
                             const expandedCols = parallelColumnsLayout.expandedColumns;
                             if (expandedCols.length === 0) return null;
                             const hasAnyVisible = expandedCols.some(
-                              (col) => getLayerDisplayText(item.display, col.id).trim().length > 0
+                              (col) => getLayerDisplayText(seg.display, col.id).trim().length > 0
                             );
                             if (!hasAnyVisible) return null;
                             const absDist = Math.abs(item.distance);
+                            const isSameVerse = seg.verseIdx === effectiveDisplayVerseIdx;
                             return (
                               <button
-                                key={`${currentEntry.id}-ghost-${item.idx}`}
+                                key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
+                                className={`theater-verse-ghost is-parallel-row ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} is-cols-${Math.min(6, Math.max(1, expandedCols.length))} ${isSameVerse ? 'is-same-verse-seg' : ''}`}
                                 data-ghost-layout="parallel"
+                                data-verse-idx={seg.verseIdx}
+                                data-segment-idx={seg.segmentIdx}
+                                data-segment-count={seg.segmentCount}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (suppressNextTapRef.current) return;
-                                  handleSeekVerse(item.idx);
+                                  handleSeekStageSegment(seg.verseIdx, seg.segmentIdx);
                                 }}
-                                title={`点击跳至第 ${item.idx + 1} 句`}
+                                title={
+                                  seg.segmentCount > 1
+                                    ? `点击跳至第 ${seg.verseIdx + 1} 句 · 第 ${seg.segmentIdx + 1}/${seg.segmentCount} 段`
+                                    : `点击跳至第 ${seg.verseIdx + 1} 句`
+                                }
                               >
                                 {expandedCols.map((col) => {
-                                  const text = getLayerDisplayText(item.display, col.id).trim();
+                                  const text = getLayerDisplayText(seg.display, col.id).trim();
                                   return (
                                     <span
                                       key={col.id}
@@ -2812,9 +3048,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   className={`theater-mv-focal-zone ${isParallelDesktop ? 'is-parallel-focal-zone' : ''}`}
                                 >
                                   <TheaterLiveFocalVerse
-                                    key={`${currentEntry.id}-v-${focalItem.idx}`}
-                                    verse={focalItem.verse}
-                                    display={focalItem.display}
+                                    key={`${currentEntry.id}-${focalItem.segment.key}`}
+                                    verse={focalItem.segment.verse}
+                                    display={focalItem.segment.display}
+                                    segment={focalItem.segment}
                                     layers={stageLayers}
                                     isPlaying={playbackState.isPlaying && !isMvDragging}
                                     onPlaySingleSyllable={onPlaySingleSyllable}
@@ -3026,25 +3263,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   @{dbMeta.shortLabelZh} · {currentEntry.taishoNo}
                 </button>
 
-                {currentEntry.verses.length > 1 && (
+                {(currentEntry.verses.length > 1 || focalSegmentCount > 1) && (
                   <>
                     <div className="theater-verse-stepper" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        disabled={focusVerseIdx <= 0}
+                        disabled={focusVerseIdx <= 0 && clampedDisplaySegmentIdx <= 0}
                         onClick={() => stepVerse(-1)}
-                        aria-label="上一句"
+                        aria-label={clampedDisplaySegmentIdx > 0 ? '上一段' : '上一句'}
                       >
                         <ChevronLeft size={13} />
                       </button>
                       <span>
                         第 {effectiveDisplayVerseIdx + 1}/{currentEntry.verses.length} 句
+                        {focalSegmentCount > 1 && (
+                          <em className="theater-segment-badge" data-segment-indicator="true">
+                            {' '}· {clampedDisplaySegmentIdx + 1}/{focalSegmentCount}段
+                          </em>
+                        )}
                       </span>
                       <button
                         type="button"
-                        disabled={focusVerseIdx >= currentEntry.verses.length - 1}
+                        disabled={
+                          focusVerseIdx >= currentEntry.verses.length - 1 &&
+                          clampedDisplaySegmentIdx >= focalSegmentCount - 1
+                        }
                         onClick={() => stepVerse(1)}
-                        aria-label="下一句"
+                        aria-label={
+                          clampedDisplaySegmentIdx + 1 < focalSegmentCount ? '下一段' : '下一句'
+                        }
                       >
                         <ChevronRight size={13} />
                       </button>
@@ -3316,7 +3563,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 totalVerses={currentEntry.verses.length}
                 focusVerseIdx={effectiveDisplayVerseIdx}
                 isPlaying={playbackState.isPlaying}
-                onScrubPreview={setMvPreviewVerseIdx}
+                onScrubPreview={(idx) => {
+                  setMvPreviewVerseIdx(idx);
+                  setMvPreviewSegmentIdx(idx === null ? null : 0);
+                }}
                 onSeekVerse={handleSeekVerse}
               />
 
@@ -3339,7 +3589,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                   <span className="theater-dock-time">
                     {currentEntry.verses.length > 0
-                      ? `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句`
+                      ? focalSegmentCount > 1
+                        ? `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句 · ${clampedDisplaySegmentIdx + 1}/${focalSegmentCount}段`
+                        : `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句`
                       : '经卷'}
                   </span>
                 </div>
