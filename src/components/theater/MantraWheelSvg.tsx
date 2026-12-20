@@ -153,13 +153,17 @@ function safeIastToSiddham(raw: string | undefined): string {
 }
 
 function cleanHanKeepOriginal(raw: string | undefined): string {
-  return (raw || '')
+  const cleaned = (raw || '')
     .replace(/\([^)]*\)/g, '')
     .replace(/（[^）]*）/g, '')
     .replace(/\[[^\]]*\]/g, '')
-    .replace(/[a-zA-Z0-9_~`@#$%^&*+=<>|\\/"'.,:;!?·\-—–，、。；：！？「」『』《》〈〉【】]/g, '')
+    .replace(
+      /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF0-9_~`@#$%^&*+=<>|\\/"'.,:;!?·\-—–，、。；：！？「」『』《》〈〉【】()[\]{}]/g,
+      ''
+    )
     .replace(/\s+/g, '')
     .trim();
+  return HAN_RANGE_RE.test(cleaned) ? cleaned : '';
 }
 
 /**
@@ -411,18 +415,20 @@ function packStreamIntoConcentricRings(
   const sepWidth = measureClustersEmWidth(sepClusters);
 
   // Compute total em-width of ALL original content across all verses
-  let totalEmWidth = 0;
+  let rawTotalEm = 0;
   for (let i = 0; i < items.length; i++) {
-    totalEmWidth += items[i].emWidth;
-    if (i > 0) totalEmWidth += sepWidth;
+    rawTotalEm += items[i].emWidth;
+    if (i > 0) rawTotalEm += sepWidth;
   }
-  totalEmWidth = Math.max(12, totalEmWidth);
+  const totalEmWidth = Math.max(1, rawTotalEm);
 
   const radialSpan = Math.max(20, rOuter - rInner);
   const annulusArea = Math.PI * (rOuter * rOuter - rInner * rInner);
   const linePitchRatio = 1.18;
 
-  // Solve ideal font size from total glyph area vs 88% of available annular area
+  // Solve ideal font size from total glyph area vs 88% of available annular area:
+  // short mantras (e.g. 3-syllable Vairocana "𑖀 𑖤𑖾 𑖭𑖾") automatically scale up to
+  // monumental bold calligraphy (up to maxFontSize=38px across 3 full concentric rings!).
   let fontSize = Math.sqrt((0.88 * annulusArea) / (linePitchRatio * totalEmWidth));
   fontSize = Math.max(minFontSize, Math.min(maxFontSize, fontSize));
 
@@ -444,21 +450,21 @@ function packStreamIntoConcentricRings(
     return cap;
   };
 
-  for (let iter = 0; iter < 12; iter++) {
+  for (let iter = 0; iter < 16; iter++) {
     const cap = calcTotalCapacity(ringCount, fontSize);
     if (cap >= totalEmWidth * 1.01) break;
     if (ringCount < maxRings) {
-      ringCount = Math.min(maxRings, ringCount + 2);
-      fontSize = Math.max(minFontSize, (radialSpan / ringCount) / linePitchRatio);
+      ringCount = Math.min(maxRings, ringCount + (ringCount < 10 ? 1 : 2));
+      fontSize = Math.max(minFontSize, radialSpan / ringCount / linePitchRatio);
     } else {
       // Scale fontSize gently so even ultra-long sutras fit 100% inside maxRings
       fontSize = Math.max(1.8, fontSize * Math.sqrt(cap / (totalEmWidth * 1.02)));
     }
   }
 
-  // Re-verify pitch never exceeds radialSpan
+  // Re-verify pitch never crowds vertical ascenders/vowel marks on adjacent rings
   const pitch = radialSpan / ringCount;
-  fontSize = Math.min(fontSize, pitch / 1.08);
+  fontSize = Math.min(fontSize, pitch / (fontSize >= 22 ? 1.2 : 1.08));
   const letterSpacing = Math.max(0.08, Number((fontSize * 0.032).toFixed(2)));
 
   // Build ring capacity definitions from outermost (k=0) spiraling inward (k=ringCount-1)
@@ -563,21 +569,80 @@ function packStreamIntoConcentricRings(
     appendClusterStream(items[i].clusters, items[i].verseIdx, true);
   }
 
-  // Secondary fill pass for short mantras: smoothly repeat the full mantra across remaining
-  // inner rings so every wheel has lush, continuous 360° concentric circles (just like a full Dhāraṇī Cakra!)
+  // Secondary fill pass for short mantras: smoothly fill EVERY concentric ring from outer rim
+  // to inner core (zero empty red doughnut hole!). Short mantras pack whole unsplit cycles per
+  // ring with clean 360° symmetry; longer mantras spiral continuously.
+  let didRepeatFill = false;
   if (allowRepeatToFill && items.length > 0) {
-    let safety = 0;
-    while (curRing < ringDefs.length && safety < 24) {
-      const lastRd = ringDefs[ringDefs.length - 1];
-      if (lastRd.usedUnits >= lastRd.capacityUnits * 0.9) break;
-      let fittedAny = false;
-      for (let i = 0; i < items.length; i++) {
-        if (!appendClusterStream(sepClusters, null, false)) break;
-        if (!appendClusterStream(items[i].clusters, null, false)) break;
-        fittedAny = true;
+    const cycleEm = totalEmWidth + sepWidth;
+    const innermostCap = ringDefs[ringDefs.length - 1]?.capacityUnits || 0;
+    const useWholeCyclePerRing = cycleEm <= innermostCap * 0.92;
+
+    if (useWholeCyclePerRing) {
+      didRepeatFill = true;
+      for (let r = curRing; r < ringDefs.length; r++) {
+        curRing = r;
+        const rd = ringDefs[r];
+        let safety = 0;
+        while (safety < 200) {
+          const needUnits = rd.usedUnits > 0 ? sepWidth + totalEmWidth : totalEmWidth;
+          // Reserve space for trailing separator so the 360° wrap closes cleanly
+          if (rd.usedUnits > 0 && rd.usedUnits + needUnits + sepWidth > rd.capacityUnits * 1.02) {
+            break;
+          }
+          if (rd.usedUnits > 0) {
+            appendClusterStream(sepClusters, null, true);
+          }
+          for (let i = 0; i < items.length; i++) {
+            if (i > 0) appendClusterStream(sepClusters, null, true);
+            appendClusterStream(items[i].clusters, null, true);
+          }
+          safety++;
+          if (rd.usedUnits + cycleEm + sepWidth > rd.capacityUnits * 1.02) break;
+        }
+        // Close the ring cleanly with a trailing separator before normalizing 360° spacing
+        if (rd.usedUnits > 0) {
+          for (let s = 0; s < sepClusters.length; s++) {
+            const cl = sepClusters[s];
+            rd.chunks.push(cl);
+            rd.charLen += cl.length;
+            rd.usedUnits += estimateClusterEmWidth(cl);
+          }
+        }
       }
-      if (!fittedAny) break;
-      safety++;
+    } else {
+      let safety = 0;
+      while (curRing < ringDefs.length && safety < 600) {
+        const lastRd = ringDefs[ringDefs.length - 1];
+        if (lastRd.usedUnits >= lastRd.capacityUnits * 0.9) break;
+        let fittedAny = false;
+        for (let i = 0; i < items.length; i++) {
+          if (!appendClusterStream(sepClusters, null, false)) break;
+          if (!appendClusterStream(items[i].clusters, null, false)) break;
+          fittedAny = true;
+          didRepeatFill = true;
+        }
+        if (!fittedAny) break;
+        safety++;
+      }
+    }
+  }
+
+  // Seamless 360° normalization on repeat-filled rings: evenly distributes glyphs around the
+  // entire circumference with zero awkward 12-o'clock gap while keeping live verse spans aligned!
+  if (didRepeatFill) {
+    for (let r = 0; r < ringDefs.length; r++) {
+      const rd = ringDefs[r];
+      if (rd.usedUnits > 0 && rd.usedUnits < rd.capacityUnits && rd.usedUnits >= rd.capacityUnits * 0.42) {
+        const oldCap = rd.capacityUnits;
+        const scaleRatio = oldCap / rd.usedUnits;
+        rd.capacityUnits = rd.usedUnits;
+        for (let s = 0; s < rd.spans.length; s++) {
+          const sp = rd.spans[s];
+          sp.startFrac = Math.min(0.995, Number((sp.startFrac * scaleRatio).toFixed(4)));
+          sp.endFrac = Math.min(0.998, Math.max(sp.startFrac + 0.008, Number((sp.endFrac * scaleRatio).toFixed(4))));
+        }
+      }
     }
   }
 
@@ -628,7 +693,10 @@ function buildFallbackStubStreamItem(
   // snippets belong to full entries and should not override an explicit stub title.
   if (rawSnip && rawSnip.length <= 120) {
     if (mode === 'classical') {
-      chosen = cleanHanKeepOriginal(rawSnip) || rawSnip;
+      // Only accept rawSnippet when it actually contains authentic Han characters;
+      // if a Chinese-only DB stub (like DB2 Taishō) carries derived IAST in rawSnippet,
+      // cleanly fall back to the Han title rather than leaking Latin characters!
+      chosen = cleanHanKeepOriginal(rawSnip);
     } else if (mode === 'iast-siddham' && !SIDDHAM_RANGE_RE.test(rawSnip)) {
       chosen = safeIastToSiddham(rawSnip) || rawSnip;
     } else {
@@ -760,13 +828,14 @@ export function buildFullMantraWheelModel(entry: DharaniEntry): MantraWheelModel
   const centerBijaSiddham = extractCenterBija(entry);
 
   // Compact center core (`rInner = 47` in 400x400 viewBox = only 23% of total radius!)
-  // giving a spacious `47..191` annular band holding 100% of ALL original verses cleanly.
+  // giving a spacious `47..191` annular band: short mantras (e.g. 3-syllable Vairocana)
+  // enlarge boldly up to 38px across 3 full concentric rings; 487-verse epics pack up to 30 rings.
   const fullPacked = packStreamIntoConcentricRings(items, {
     rOuter: 191,
     rInner: 47,
-    minRings: 6,
+    minRings: 3,
     maxRings: 30,
-    maxFontSize: 16.5,
+    maxFontSize: 38,
     minFontSize: 3.4,
     allowRepeatToFill: true,
     separator,
@@ -1042,30 +1111,33 @@ function drawSingleRingOnCanvas(
 
   // Smart chord batching keeps circular curvature sub-pixel smooth (<0.25px sagitta)
   // while cutting fillText calls by 3x-7x for instant, zero-stutter rasterization!
+  // Monumental enlarged glyphs (>16px on short mantras) always place 1-by-1 along exact tangents.
   const maxChordBatch =
-    paintMode === 'zoom'
-      ? ring.fontSize <= 5.5
-        ? 3
-        : ring.fontSize <= 9
-          ? 2
-          : 1
-      : paintMode === 'card'
+    ring.fontSize > 16
+      ? 1
+      : paintMode === 'zoom'
         ? ring.fontSize <= 5.5
-          ? 7
+          ? 3
           : ring.fontSize <= 9
-            ? 5
-            : 3
-        : paintMode === 'avatar'
-          ? r >= 110
-            ? 4
-            : 3
-          : ring.fontSize <= 5.5
-            ? 6
+            ? 2
+            : 1
+        : paintMode === 'card'
+          ? ring.fontSize <= 5.5
+            ? 7
             : ring.fontSize <= 9
+              ? 5
+              : 3
+          : paintMode === 'avatar'
+            ? r >= 110
               ? 4
-              : r >= 120
-                ? 2
-                : 1;
+              : 3
+            : ring.fontSize <= 5.5
+              ? 6
+              : ring.fontSize <= 9
+                ? 4
+                : r >= 120
+                  ? 2
+                  : 1;
 
   let usedUnits = 0;
   let i = 0;
@@ -1378,6 +1450,9 @@ const StageWheelLiveOverlay: React.FC<{
     return { x: pt.x, y: pt.y, radius: Math.max(3.2, ring.fontSize * 0.62) };
   }, [isChanting, activeSpans, progress, model.fullRings]);
 
+  const clipUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const discClipId = `mw-disc-clip-${clipUid}`;
+
   if (activeSpans.length === 0) return null;
 
   return (
@@ -1387,12 +1462,18 @@ const StageWheelLiveOverlay: React.FC<{
       aria-hidden="true"
       focusable="false"
     >
-      <g className="mantra-wheel-active-arcs">
+      <defs>
+        <clipPath id={discClipId}>
+          <circle cx="200" cy="200" r="195" />
+        </clipPath>
+      </defs>
+      <g className="mantra-wheel-active-arcs" clipPath={`url(#${discClipId})`}>
         {activeSpans.map((sp, idx) => {
           const ring = model.fullRings[sp.ringIdx];
           if (!ring) return null;
           const arcD = buildClockwiseArcPath400(ring.radius, sp.startFrac, sp.endFrac);
-          const coreW = Math.max(5.5, ring.fontSize * 1.48);
+          const coreW = Math.max(5.5, Math.min(44, ring.fontSize * 1.28));
+          const haloW = Math.min(62, coreW * 1.65);
           return (
             <React.Fragment key={`hl-arc-${sp.ringIdx}-${idx}`}>
               {/* Soft outer luminous halo (replaces expensive SVG feGaussianBlur filter!) */}
@@ -1401,7 +1482,7 @@ const StageWheelLiveOverlay: React.FC<{
                 fill="none"
                 stroke={isChanting ? '#fff9d2' : '#ffe680'}
                 strokeOpacity={isChanting ? 0.28 : 0.18}
-                strokeWidth={coreW * 2.05}
+                strokeWidth={haloW}
                 strokeLinecap="round"
               />
               <path

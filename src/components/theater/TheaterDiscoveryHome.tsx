@@ -125,19 +125,22 @@ function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<stri
   for (let i = 0; i < len; i++) {
     const e = list[i];
     const isClassic = classicIds.has(e.id) ? 1 : 0;
-    const vLen = e.verses.length;
-    const isHydrated = vLen > 0 ? 1 : 0;
-    const stub = isHydrated ? null : getCatalogStubHint(e);
-    const verses = isHydrated ? vLen : (stub?.verseCount ?? 0);
-    const isChant = isHydrated || (stub?.hasSanskrit && verses > 0) ? 1 : 0;
+    const stub = getCatalogStubHint(e);
+    const verses = Math.max(e.verses.length, stub?.verseCount ?? 0);
+    const hasContent = verses > 0 ? 1 : 0;
+    const isChant = (stub?.hasSanskrit && verses > 0) || e.verses.length > 0 ? 1 : 0;
     const score =
       isClassic * 1_000_000_000 +
-      isHydrated * 100_000_000 +
+      hasContent * 100_000_000 +
       isChant * 10_000_000 +
       Math.min(9_999_999, verses);
     scored[i] = { entry: e, score };
   }
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => {
+    const diff = b.score - a.score;
+    if (diff !== 0) return diff;
+    return a.entry.id.localeCompare(b.entry.id);
+  });
   const out = new Array<DharaniEntry>(len);
   for (let i = 0; i < len; i++) {
     out[i] = scored[i].entry;

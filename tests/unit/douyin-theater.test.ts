@@ -486,6 +486,69 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(stagePanelHtml).toContain('点击放大细读');
   });
 
+  it('keeps DB2 Taisho cards stable across hydration (never evicted or swapping), blocks Latin diacritic leaks on Han stubs, and enlarges short mantras (e.g. DB13 Vairocana) into full harmonious concentric rings', () => {
+    const hanRange = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{2FA1F}]/u;
+    const latinDiacriticRange = /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF]/;
+
+    // 1. DB2 Taishō Classical Han stub carrying derived IAST rawSnippet ('namo ratnatrayāya')
+    //    must NEVER leak single diacritic 'ā' — must stay 100% pure Han before & after hydration!
+    const db2Base = FIRST_SCREEN_CORPUS.find((e) => e.provenance?.databaseId === 'db2_taisho_ext')!;
+    expect(db2Base).toBeTruthy();
+    const db2Stub: DharaniEntry = {
+      ...db2Base,
+      id: 'db2-taisho-T21n1336_087',
+      titleZh: '【DB2·大正古译】觀世音說治五舌塞喉陀羅尼（陀羅尼雜集）',
+      provenance: { ...db2Base.provenance, rawSnippet: 'namo ratnatrayāya' },
+      verses: [],
+    };
+    registerCatalogStubHint(db2Stub, { verseCount: 11, hasSanskrit: true });
+    const stubModel = buildFullMantraWheelModel(db2Stub);
+    const stubText = stubModel.fullRings.map((r) => r.text).join('');
+    expect(hanRange.test(stubText)).toBe(true);
+    expect(latinDiacriticRange.test(stubText)).toBe(false);
+
+    // 2. Hydrating a DB2 entry (derived-reference IAST, db-original classicalTranslitZh)
+    //    must keep its exact playlist membership & position unchanged (zero card-swapping loop!)
+    const db2Hydrated: DharaniEntry = {
+      ...db2Stub,
+      verses: db2Base.verses,
+    };
+    registerCatalogStubHint(db2Hydrated, { verseCount: 11, hasSanskrit: true });
+
+    const beforeFeed = buildTheaterFeedPlaylist({
+      channel: 'recommend',
+      allEntries: [...FIRST_SCREEN_CORPUS, db2Stub],
+      activeDatabaseId: 'all',
+      bookmarkedIds: new Set(),
+      pinnedEntry: FIRST_SCREEN_CORPUS[0],
+    });
+    const afterFeed = buildTheaterFeedPlaylist({
+      channel: 'recommend',
+      allEntries: [...FIRST_SCREEN_CORPUS, db2Hydrated],
+      activeDatabaseId: 'all',
+      bookmarkedIds: new Set(),
+      pinnedEntry: FIRST_SCREEN_CORPUS[0],
+    });
+    expect(beforeFeed.some((e) => e.id === db2Stub.id)).toBe(true);
+    expect(afterFeed.some((e) => e.id === db2Hydrated.id)).toBe(true);
+    expect(afterFeed.map((e) => e.id)).toEqual(beforeFeed.map((e) => e.id));
+
+    // 3. DB13 Vairocana (3-syllable short mantra '𑖀 𑖤𑖾 𑖭𑖾') enlarges font boldly (>=30px)
+    //    and fills ALL concentric rings from outer rim right down to the crimson core!
+    const vairocana = FIRST_SCREEN_CORPUS.find((e) => e.id === 'db13-taisho-sd-T18n0849_tt_1')!;
+    expect(vairocana).toBeTruthy();
+    const vModel = buildFullMantraWheelModel(vairocana);
+    expect(vModel.originalScriptMode).toBe('siddham');
+    expect(vModel.fullRings.length).toBeGreaterThanOrEqual(3);
+    expect(vModel.fullRings[0].fontSize).toBeGreaterThanOrEqual(30);
+    // Innermost ring hugs close to the core (r <= 85) -> zero empty red void!
+    expect(vModel.fullRings[vModel.fullRings.length - 1].radius).toBeLessThanOrEqual(85);
+    // Every single ring is well-populated (never sparse or truncated!)
+    for (const r of vModel.fullRings) {
+      expect(r.text.trim().length).toBeGreaterThanOrEqual(12);
+    }
+  });
+
   it('maps each visible script row 1-to-1 to a 3D volumetric rotating ring', () => {
     const active = FIRST_SCREEN_CORPUS[0];
     const disp = resolveTheaterVerseDisplay(active.verses[0], false);

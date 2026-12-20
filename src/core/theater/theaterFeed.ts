@@ -74,11 +74,34 @@ export function buildTheaterFeedPlaylist(params: {
     out.push(e);
   };
 
-  const estimatedVerseCount = (e: DharaniEntry) =>
-    e.verses.length > 0 ? e.verses.length : (getCatalogStubHint(e)?.verseCount ?? 0);
+  const estimatedVerseCount = (e: DharaniEntry) => {
+    const stubCount = getCatalogStubHint(e)?.verseCount ?? 0;
+    return Math.max(e.verses.length, stubCount);
+  };
 
+  // Hydration-invariant displayability predicate:
+  // Keeps pure Classical Chinese / Tibetan / Diplomatic / Siddhaṃ databases (e.g. DB2 Taishō,
+  // DB9 rKTs, DB25 Koryo, DB26 BDRC, DB28 Lotsawa) consistently visible BEFORE and AFTER
+  // hydration (fixing the infinite DB2 card-swapping conveyor belt!), while audio TTS synthesis
+  // still enforces strict `canChantDharaniEntry()` separately.
   const isPlayable = (e: DharaniEntry) => {
-    if (e.verses.length > 0) return canChantDharaniEntry(e);
+    if (e.verses.length > 0) {
+      if (canChantDharaniEntry(e)) return true;
+      for (let i = 0; i < e.verses.length; i++) {
+        const v = e.verses[i];
+        if (!v) continue;
+        if (
+          (v.iast && v.iast.trim()) ||
+          (v.classicalTranslitZh && v.classicalTranslitZh.trim()) ||
+          (v.siddhamOriginal && v.siddhamOriginal.trim()) ||
+          (v.devanagariOriginal && v.devanagariOriginal.trim()) ||
+          (v.diplomaticOriginal && v.diplomaticOriginal.trim())
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     const stubHint = getCatalogStubHint(e);
     return Boolean(stubHint && stubHint.verseCount > 0 && stubHint.hasSanskrit);
   };
@@ -112,7 +135,7 @@ export function buildTheaterFeedPlaylist(params: {
   }
 
   // Default: 'recommend' — Curated classics first (with flagship pinned at index 0 if selected),
-  // followed by diverse round-robin interleaved chantable entries across ALL loaded databases.
+  // followed by diverse round-robin interleaved entries across ALL loaded databases.
   if (pinnedEntry && isPlayable(pinnedEntry)) {
     pushUnique(pinnedEntry);
   }
@@ -121,7 +144,7 @@ export function buildTheaterFeedPlaylist(params: {
     if (isPlayable(p.entry)) pushUnique(p.entry);
   }
 
-  // Group remaining playable entries by database so the Jingxuan Home feed showcases
+  // Group remaining entries by database so the Jingxuan Home feed showcases
   // Fangshan, GRETIL, Taisho, Shingon, Dunhuang, Nepal, 84000, etc. side-by-side.
   const buckets = new Map<DatabaseGroupId, DharaniEntry[]>();
   const preferredOrder: DatabaseGroupId[] = [
@@ -150,13 +173,13 @@ export function buildTheaterFeedPlaylist(params: {
       list.push(e);
     }
   }
-  // Prefer already-hydrated multi-verse entries at the front of each bucket
+  // Deterministic hydration-invariant sort: hydrating a visible card NEVER jumps or swaps
+  // cards in the Discovery grid!
   for (const list of buckets.values()) {
     list.sort((a, b) => {
-      const aHydrated = a.verses.length > 0 ? 1 : 0;
-      const bHydrated = b.verses.length > 0 ? 1 : 0;
-      if (aHydrated !== bHydrated) return bHydrated - aHydrated;
-      return estimatedVerseCount(b) - estimatedVerseCount(a);
+      const diff = estimatedVerseCount(b) - estimatedVerseCount(a);
+      if (diff !== 0) return diff;
+      return a.id.localeCompare(b.id);
     });
   }
   const orderedDbs: DatabaseGroupId[] = [
