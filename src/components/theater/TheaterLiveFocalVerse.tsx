@@ -46,6 +46,12 @@ export interface TheaterHoverRange {
   tokenKey?: string;
 }
 
+export interface ChantingSyllableFeedback {
+  status: 'good' | 'fair' | 'poor' | 'missed';
+  score: number;
+  messageZh: string;
+}
+
 export interface ChantingFocalProgress {
   /** Highest 1-based syllable index already chanted on this focal line (0 = none yet) */
   chantedUpToSylIndex: number;
@@ -59,6 +65,8 @@ export interface ChantingFocalProgress {
   colorTheme?: ChantingColorThemeId;
   /** Smooth karaoke left-to-right sweep progress [0, 1] on the currently active syllable */
   activeSyllableFill?: number;
+  /** Per-syllable pronunciation evaluation keyed by 1-based sylIndex */
+  syllableFeedback?: Readonly<Record<number, ChantingSyllableFeedback>>;
   /** Optional click handler to manually sync chanting cursor to a clicked syllable */
   onSelectSyllable?: (sylIndex: number) => void;
   /** Optional click handler to manually sync cursor on a non-IAST char */
@@ -405,21 +413,46 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   const isHoverOrigin = (tokenKey: string): boolean =>
     hasHoverSpotlight && Boolean(effectiveHoverRange?.tokenKey && effectiveHoverRange.tokenKey === tokenKey);
 
+  const resolveRangeEval = (
+    firstSylIndex: number,
+    lastSylIndex: number
+  ): ChantingSyllableFeedback | null => {
+    const map = chantingProgress?.syllableFeedback;
+    if (!map) return null;
+    const rank: Record<ChantingSyllableFeedback['status'], number> = {
+      good: 0,
+      fair: 1,
+      poor: 2,
+      missed: 3,
+    };
+    let worst: ChantingSyllableFeedback | null = null;
+    for (let idx = firstSylIndex; idx <= lastSylIndex; idx++) {
+      const fb = map[idx];
+      if (!fb) continue;
+      if (!worst || rank[fb.status] > rank[worst.status]) worst = fb;
+    }
+    return worst;
+  };
+
   const bindHoverTarget = (
     firstSylIndex: number,
     lastSylIndex: number,
     sourceLayer: TheaterScriptLayerId,
     tokenKey: string
-  ) => ({
-    onPointerEnter: (e: React.PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-      setHoveredTarget({ firstSylIndex, lastSylIndex, sourceLayer, tokenKey });
-    },
-    onPointerLeave: (e: React.PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-      setHoveredTarget((cur) => (cur && cur.tokenKey === tokenKey ? null : cur));
-    },
-  });
+  ) => {
+    const evalFb = isChantingFollow ? resolveRangeEval(firstSylIndex, lastSylIndex) : null;
+    return {
+      ...(evalFb ? { 'data-chant-eval': evalFb.status } : {}),
+      onPointerEnter: (e: React.PointerEvent) => {
+        if (e.pointerType === 'touch') return;
+        setHoveredTarget({ firstSylIndex, lastSylIndex, sourceLayer, tokenKey });
+      },
+      onPointerLeave: (e: React.PointerEvent) => {
+        if (e.pointerType === 'touch') return;
+        setHoveredTarget((cur) => (cur && cur.tokenKey === tokenKey ? null : cur));
+      },
+    };
+  };
 
   const handleFocalPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     lastPointerDownRef.current = { x: e.clientX, y: e.clientY, type: e.pointerType };
@@ -519,6 +552,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   const renderCalloutBadge = () => {
     if (!callout) return null;
+    const evalFb =
+      isChantingFollow && calloutSyl
+        ? (chantingProgress?.syllableFeedback?.[calloutSyl.index] ?? null)
+        : null;
     return (
       <span
         className="theater-syl-callout"
@@ -546,6 +583,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         )}
         {callout.featureLabelZh && (
           <span className="theater-callout-feat">{callout.featureLabelZh}</span>
+        )}
+        {evalFb && (
+          <span className={`chant-callout-eval is-${evalFb.status}`}>
+            {Math.round(evalFb.score)}分 · {evalFb.messageZh}
+          </span>
         )}
       </span>
     );

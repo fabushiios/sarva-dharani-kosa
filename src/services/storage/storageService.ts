@@ -391,6 +391,7 @@ const CHANTING_SETTINGS_KEY = 'sarva_chanting_settings_v1';
 export interface StoredChantingSettings {
   engine: 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
   sensitivity: 'gentle' | 'balanced' | 'sensitive';
+  pronunciationStandard: 'any-column' | 'sanskrit-strict';
   colorTheme: 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
   videoAspect: '16:9' | '9:16';
   autoAdvance: boolean;
@@ -399,6 +400,7 @@ export interface StoredChantingSettings {
 const DEFAULT_STORED_CHANTING_SETTINGS: StoredChantingSettings = {
   engine: 'auto',
   sensitivity: 'balanced',
+  pronunciationStandard: 'any-column',
   colorTheme: 'vermilion-indigo',
   videoAspect: '16:9',
   autoAdvance: true,
@@ -413,19 +415,19 @@ export function loadChantingSettings(): StoredChantingSettings {
       return { ...DEFAULT_STORED_CHANTING_SETTINGS };
     }
     const rec = parsed as Partial<StoredChantingSettings>;
-    const engine =
-      rec.engine === 'auto' ||
-      rec.engine === 'asr-zh' ||
-      rec.engine === 'asr-sa' ||
-      rec.engine === 'acoustic'
-        ? rec.engine
-        : DEFAULT_STORED_CHANTING_SETTINGS.engine;
+    // Always use unified on-device follow-along ('auto'); legacy mode selections are retired.
+    const engine: StoredChantingSettings['engine'] = 'auto';
     const sensitivity =
       rec.sensitivity === 'gentle' ||
       rec.sensitivity === 'balanced' ||
       rec.sensitivity === 'sensitive'
         ? rec.sensitivity
         : DEFAULT_STORED_CHANTING_SETTINGS.sensitivity;
+    const pronunciationStandard =
+      rec.pronunciationStandard === 'any-column' ||
+      rec.pronunciationStandard === 'sanskrit-strict'
+        ? rec.pronunciationStandard
+        : DEFAULT_STORED_CHANTING_SETTINGS.pronunciationStandard;
     const colorTheme =
       rec.colorTheme === 'vermilion-indigo' ||
       rec.colorTheme === 'jade-slate' ||
@@ -440,7 +442,7 @@ export function loadChantingSettings(): StoredChantingSettings {
       typeof rec.autoAdvance === 'boolean'
         ? rec.autoAdvance
         : DEFAULT_STORED_CHANTING_SETTINGS.autoAdvance;
-    return { engine, sensitivity, colorTheme, videoAspect, autoAdvance };
+    return { engine, sensitivity, pronunciationStandard, colorTheme, videoAspect, autoAdvance };
   } catch {
     return { ...DEFAULT_STORED_CHANTING_SETTINGS };
   }

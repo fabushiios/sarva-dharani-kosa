@@ -14,18 +14,20 @@ import {
 import {
   CHANTING_COLOR_PALETTES,
   type ChantingColorThemeId,
-  type ChantingEnginePreference,
-  type ChantingSensitivity,
+  type ChantingPronunciationStandard,
   type ChantingSettings,
   type ChantingVideoAspect,
 } from '../../core/chanting/chantingAlignmentEngine';
 import { formatChantingDuration } from '../../services/chanting/chantingVideoRecorder';
+import type { PhoneRecognizerStatus } from '../../services/chanting/phoneticChantingEngine';
 
 export interface ChantingBottomControlsProps {
   theme: 'light' | 'dark';
   phase: 'idle' | 'listening' | 'paused' | 'completed';
   settings: ChantingSettings;
   onUpdateSettings: (patch: Partial<ChantingSettings>) => void;
+  /** On-device phone recognizer download/readiness state */
+  phoneModelStatus?: PhoneRecognizerStatus;
   verseNumber: number;
   totalVerses: number;
   segmentIdx: number;
@@ -55,6 +57,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   phase,
   settings,
   onUpdateSettings,
+  phoneModelStatus,
   verseNumber,
   totalVerses,
   segmentIdx,
@@ -78,6 +81,33 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   const isListening = phase === 'listening';
   const isPaused = phase === 'paused';
   const isLight = theme === 'light';
+
+  const modelStatusMeta = (() => {
+    const st = phoneModelStatus;
+    if (!st || st.state === 'idle') {
+      return { cls: 'is-idle', label: '跟诵', title: '统一端侧音素跟诵模式' };
+    }
+    if (st.state === 'ready') {
+      return {
+        cls: 'is-ready',
+        label: '精准跟诵',
+        title: '端侧音素模型已就绪，支持逐音节跟诵定位与发音纠错',
+      };
+    }
+    if (st.state === 'loading') {
+      const pct = st.total > 0 ? Math.min(99, Math.round((st.loaded / st.total) * 100)) : null;
+      return {
+        cls: 'is-loading',
+        label: pct !== null ? `模型 ${pct}%` : '模型准备中',
+        title: '正在后台下载并初始化端侧发音模型，加载期间可直接开始基础跟诵',
+      };
+    }
+    return {
+      cls: 'is-fallback',
+      label: '基础跟诵',
+      title: `端侧模型暂不可用（${st.message}），已自动回退基础跟诵`,
+    };
+  })();
 
   return (
     <div
@@ -198,35 +228,29 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       </div>
 
       <div className="theater-dock-right is-chant-right">
-        <select
-          id="chant-engine-select"
-          className="chant-dock-select"
-          aria-label="念诵语音识别引擎"
-          value={settings.engine}
-          onChange={(e) =>
-            onUpdateSettings({ engine: e.target.value as ChantingEnginePreference })
-          }
-          title="选择念诵语音识别引擎"
+        <span
+          id="chant-model-status"
+          className={`chant-model-status-pill ${modelStatusMeta.cls}`}
+          title={modelStatusMeta.title}
         >
-          <option value="auto">K歌融合跟诵 (推荐)</option>
-          <option value="acoustic">纯声学 K歌节奏</option>
-          <option value="asr-zh">语音精准校对 (中文)</option>
-          <option value="asr-sa">梵音英印融合 (IAST)</option>
-        </select>
+          <span className="chant-model-status-dot" aria-hidden="true" />
+          <span>{modelStatusMeta.label}</span>
+        </span>
 
         <select
-          id="chant-sensitivity-select"
+          id="chant-standard-select"
           className="chant-dock-select"
-          aria-label="识别灵敏度"
-          value={settings.sensitivity}
+          aria-label="发音评判标准"
+          value={settings.pronunciationStandard}
           onChange={(e) =>
-            onUpdateSettings({ sensitivity: e.target.value as ChantingSensitivity })
+            onUpdateSettings({
+              pronunciationStandard: e.target.value as ChantingPronunciationStandard,
+            })
           }
-          title="调节念诵跟读灵敏度与节奏响应"
+          title="选择发音评判标准：任意栏（梵音/拼读/古汉皆可）或严格梵音（检查送气、长短音、卷舌）"
         >
-          <option value="gentle">稳健慢诵</option>
-          <option value="balanced">标准 K歌</option>
-          <option value="sensitive">极速快诵</option>
+          <option value="any-column">任意栏跟诵</option>
+          <option value="sanskrit-strict">严格梵音</option>
         </select>
 
         <div

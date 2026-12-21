@@ -34,6 +34,14 @@ import {
   type ChantingVideoFrameSnapshot,
   type RecordedChantingVideo,
 } from './chantingVideoRecorder';
+import type { LineScore, PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
+import {
+  PhoneticChantingEngine,
+  ensurePhoneRecognizer,
+  getPhoneRecognizerStatus,
+  subscribePhoneRecognizerStatus,
+  type PhoneRecognizerStatus,
+} from './phoneticChantingEngine';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -83,7 +91,7 @@ function getBrowserSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
-export type ActiveRecognitionEngine = 'hybrid' | 'asr' | 'acoustic' | 'manual';
+export type ActiveRecognitionEngine = 'phonetic' | 'hybrid' | 'asr' | 'acoustic' | 'manual';
 
 export interface ChantingTimelineEvent {
   timestampMs: number;
@@ -122,6 +130,8 @@ export interface LiveChantingCallbacks {
     instantAdvance: boolean,
     nextTargetLocation: ChantingTargetLocation | null
   ) => void;
+  /** Emitted once a completed line's audio is final and per-syllable GOP scoring finishes. */
+  onLineScored?: (segmentKey: string, score: LineScore) => void;
   onTelemetry: (telemetry: {
     meterLevel: number;
     waveformBars: number[];
@@ -326,8 +336,121 @@ export class LiveChantingController {
   private asrRestartTimer: number | null = null;
   private asrConsecutiveErrors = 0;
 
+  private phoneticEngine: PhoneticChantingEngine | null = null;
+  private unsubPhoneStatus: (() => void) | null = null;
+  private pronunciationStandard: PronunciationStandard = 'any-column';
+  private phoneticNoticeClearTimer: number | null = null;
+
   constructor(callbacks: LiveChantingCallbacks) {
     this.callbacks = callbacks;
+  }
+
+  private formatPhoneticStatusNotice(st: PhoneRecognizerStatus): string | null {
+    if (st.state === 'loading') {
+      if (st.total > 0) {
+        const pct = Math.min(99, Math.round((st.loaded / st.total) * 100));
+        return `正在加载本地发音模型 ${pct}%，当前暂用基础跟诵…`;
+      }
+      return '正在准备本地发音模型，当前暂用基础跟诵…';
+    }
+    if (st.state === 'error') {
+      return '本地发音模型暂不可用，已切换为基础跟诵';
+    }
+    return null;
+  }
+
+  private stopPhoneticEngine(): void {
+    if (this.phoneticNoticeClearTimer !== null) {
+      window.clearTimeout(this.phoneticNoticeClearTimer);
+      this.phoneticNoticeClearTimer = null;
+    }
+    if (this.unsubPhoneStatus) {
+      this.unsubPhoneStatus();
+      this.unsubPhoneStatus = null;
+    }
+    if (this.phoneticEngine) {
+      this.phoneticEngine.dispose();
+      this.phoneticEngine = null;
+    }
+  }
+
+  private activatePhoneticEngine(showSwitchNotice: boolean): boolean {
+    if (!PhoneticChantingEngine.isReady() || this.upcomingTargets.length === 0) return false;
+    if (this.phoneticEngine) {
+      this.phoneticEngine.dispose();
+      this.phoneticEngine = null;
+    }
+    const engine = new PhoneticChantingEngine(
+      {
+        onProgress: (p) => {
+          if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
+          if (p.lineTag !== this.currentTarget.segmentKey) return;
+          const total = this.currentTarget.units.length;
+          if (total === 0) return;
+          const hasActive = p.activeFill > 0.05 && p.completedInLine < total;
+          const rawCount = Math.min(total, p.completedInLine + (hasActive ? 1 : 0));
+          const count = Math.max(this.currentProgress.completedCount, rawCount);
+          const fill =
+            count === rawCount
+              ? hasActive
+                ? Math.max(0.18, p.activeFill)
+                : p.completedInLine > 0
+                  ? 1
+                  : 0
+              : this.lastEmittedFill;
+          if (
+            count === this.currentProgress.completedCount &&
+            Math.abs(fill - this.lastEmittedFill) < 0.04
+          ) {
+            return;
+          }
+          const nextProgress: ChantingLineProgressState = {
+            ...buildProgressFromCount(this.currentTarget, count, {
+              activeSyllableFill: fill,
+              matchedSnippet: this.recognizedSnippet,
+            }),
+            lineCompleted: false,
+          };
+          const prevCount = this.currentProgress.completedCount;
+          this.currentProgress = nextProgress;
+          this.lastEmittedFill = fill;
+          if (count > prevCount) {
+            this.recordTimelinePoint(nextProgress);
+          }
+          this.callbacks.onProgressUpdate(nextProgress);
+        },
+        onLineCompleted: (e) => {
+          if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
+          if (e.lineTag !== this.currentTarget.segmentKey) return;
+          this.completeCurrentLine(this.currentProgress, '', false, e.advanceSteps, false);
+        },
+        onLineScored: (e) => {
+          this.callbacks.onLineScored?.(e.lineTag, e.score);
+        },
+      },
+      this.pronunciationStandard
+    );
+    if (!engine.start(this.upcomingTargets, this.sampleRate)) {
+      engine.dispose();
+      return false;
+    }
+    this.stopSpeechRecognitionOnly();
+    this.phoneticEngine = engine;
+    this.activeEngine = 'phonetic';
+    if (this.phoneticNoticeClearTimer !== null) {
+      window.clearTimeout(this.phoneticNoticeClearTimer);
+      this.phoneticNoticeClearTimer = null;
+    }
+    if (showSwitchNotice) {
+      this.notice = '本地发音模型已就绪，已切换为精准跟诵';
+      this.phoneticNoticeClearTimer = window.setTimeout(() => {
+        this.phoneticNoticeClearTimer = null;
+        if (this.activeEngine === 'phonetic') this.notice = null;
+      }, 3500);
+    } else {
+      this.notice = null;
+    }
+    return true;
   }
 
   private usesSpeechRecognition(): boolean {
@@ -382,6 +505,7 @@ export class LiveChantingController {
     dharaniTitle: string;
     engine: ChantingEnginePreference;
     sensitivity: ChantingSensitivity;
+    pronunciationStandard?: PronunciationStandard;
     videoAspect: ChantingVideoAspect;
     initialVideoFrame: ChantingVideoFrameSnapshot;
   }): Promise<{ ok: boolean; activeEngine: ActiveRecognitionEngine; error?: string }> {
@@ -389,6 +513,8 @@ export class LiveChantingController {
 
     this.enginePref = opts.engine;
     this.sensitivity = opts.sensitivity;
+    this.pronunciationStandard = opts.pronunciationStandard ?? 'any-column';
+    ensurePhoneRecognizer();
     this.currentTarget = opts.target;
     this.upcomingTargets =
       opts.upcomingTargets && opts.upcomingTargets.length > 0
@@ -505,12 +631,31 @@ export class LiveChantingController {
     this.lineStartWallMs = now;
     this.lastAnalysisWallMs = now;
 
-    // 5. Start Phonetic-Leashed Hybrid / ASR / Pure Acoustic
-    const resolved = this.resolveEngineFromPreference(this.enginePref);
-    this.activeEngine = resolved.engine;
-    this.notice = resolved.notice;
-    if (this.usesSpeechRecognition()) {
-      this.startSpeechRecognition();
+    // 5. Start unified on-device Phonetic Follow engine (falling back smoothly while the model loads)
+    if (this.enginePref === 'auto' && this.activatePhoneticEngine(false)) {
+      // activeEngine === 'phonetic'
+    } else {
+      const resolved = this.resolveEngineFromPreference(this.enginePref);
+      this.activeEngine = resolved.engine;
+      this.notice =
+        this.enginePref === 'auto'
+          ? (this.formatPhoneticStatusNotice(getPhoneRecognizerStatus()) ?? resolved.notice)
+          : resolved.notice;
+      if (this.usesSpeechRecognition()) {
+        this.startSpeechRecognition();
+      }
+      if (this.enginePref === 'auto') {
+        this.unsubPhoneStatus = subscribePhoneRecognizerStatus((st) => {
+          if (this.state !== 'listening' || this.enginePref !== 'auto') return;
+          if (st.state === 'ready' && this.activeEngine !== 'phonetic') {
+            this.activatePhoneticEngine(true);
+            return;
+          }
+          if (this.activeEngine !== 'phonetic') {
+            this.notice = this.formatPhoneticStatusNotice(st) ?? this.notice;
+          }
+        });
+      }
     }
 
     this.startAnalysisLoop();
@@ -539,6 +684,9 @@ export class LiveChantingController {
           if (ev.data instanceof ArrayBuffer) {
             const f32 = new Float32Array(ev.data);
             this.pcmChunks.push(float32ToInt16Pcm(f32));
+            if (this.activeEngine === 'phonetic' && this.phoneticEngine?.isActive) {
+              this.phoneticEngine.pushPcm(f32);
+            }
           }
         };
         const silentGain = ctx.createGain();
@@ -560,6 +708,9 @@ export class LiveChantingController {
         const input = ev.inputBuffer.getChannelData(0);
         if (input && input.length > 0) {
           this.pcmChunks.push(float32ToInt16Pcm(input));
+          if (this.activeEngine === 'phonetic' && this.phoneticEngine?.isActive) {
+            this.phoneticEngine.pushPcm(input);
+          }
         }
       };
       const silentGain = ctx.createGain();
@@ -1207,7 +1358,8 @@ export class LiveChantingController {
   public setActiveLine(
     target: ChantingLineTarget | null,
     carryoverTranscript = '',
-    upcomingTargets: readonly ChantingLineTarget[] = []
+    upcomingTargets: readonly ChantingLineTarget[] = [],
+    forceRestart = false
   ): void {
     const queue =
       upcomingTargets.length > 0 ? upcomingTargets.slice(0, 6) : target ? [target] : [];
@@ -1215,12 +1367,14 @@ export class LiveChantingController {
     // Zero-deadtime fast path: controller ALREADY pre-rotated to this exact line!
     // Preserve any rapid syllables already captured during React's render frame!
     if (
+      !forceRestart &&
       target &&
       this.currentTarget &&
       this.currentTarget.segmentKey === target.segmentKey &&
       !this.lineAdvanceLocked
     ) {
       this.upcomingTargets = queue;
+      this.phoneticEngine?.setQueue(queue, false);
       this.callbacks.onProgressUpdate(this.currentProgress);
       return;
     }
@@ -1241,9 +1395,10 @@ export class LiveChantingController {
       this.lineResultFloorIdx = this.latestResultIndexSeen;
       this.lineConsumedInResult = this.latestResultLengthSeen;
     }
+    this.phoneticEngine?.setQueue(queue, true);
     this.callbacks.onProgressUpdate(this.currentProgress);
 
-    if (carryoverTranscript && this.state === 'listening' && target) {
+    if (carryoverTranscript && this.state === 'listening' && target && this.activeEngine !== 'phonetic') {
       this.processSpokenCandidates([carryoverTranscript], false, false);
     }
   }
@@ -1266,6 +1421,11 @@ export class LiveChantingController {
 
     if (nextProgress.lineCompleted && !this.lineAdvanceLocked) {
       this.completeCurrentLine(nextProgress, '', true, 1, false);
+      if (this.activeEngine === 'phonetic' && this.phoneticEngine?.isActive) {
+        this.phoneticEngine.setQueue(this.upcomingTargets, true);
+      }
+    } else if (this.activeEngine === 'phonetic' && this.phoneticEngine?.isActive) {
+      this.phoneticEngine.syncToSyllable(nextProgress.completedCount);
     }
   }
 
@@ -1273,11 +1433,20 @@ export class LiveChantingController {
     this.sensitivity = sensitivity;
   }
 
+  public updatePronunciationStandard(standard: PronunciationStandard): void {
+    this.pronunciationStandard = standard;
+    this.phoneticEngine?.setStandard(standard);
+  }
+
   public updateEnginePreference(engine: ChantingEnginePreference): void {
     if (this.enginePref === engine) return;
     this.enginePref = engine;
     if (this.state !== 'listening') return;
 
+    if (engine === 'auto' && this.activatePhoneticEngine(false)) {
+      return;
+    }
+    this.stopPhoneticEngine();
     const resolved = this.resolveEngineFromPreference(engine);
     this.activeEngine = resolved.engine;
     this.notice = resolved.notice;
@@ -1328,6 +1497,15 @@ export class LiveChantingController {
 
     this.stopSpeechRecognitionOnly();
     this.stopAnalysisLoop();
+
+    if (this.phoneticEngine?.isActive) {
+      try {
+        await this.phoneticEngine.finish();
+      } catch {
+        // ignore flush errors
+      }
+    }
+    this.stopPhoneticEngine();
 
     const video = this.videoRecorder ? await this.videoRecorder.stop(durationSec) : null;
     this.videoRecorder = null;
@@ -1397,6 +1575,7 @@ export class LiveChantingController {
   public dispose(): void {
     this.state = 'idle';
     this.stopSpeechRecognitionOnly();
+    this.stopPhoneticEngine();
     this.stopAnalysisLoop();
     if (this.videoRecorder) {
       this.videoRecorder.dispose();

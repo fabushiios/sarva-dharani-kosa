@@ -1165,3 +1165,213 @@
     padding-left: 0;
   }
 }
+
+/* ==========================================================================
+   6. Unified On-Device Phonetic Follow Status & Pronunciation Feedback
+   ========================================================================== */
+
+.chant-model-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  height: 28px;
+  padding: 0 0.62rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(244, 238, 223, 0.9);
+  white-space: nowrap;
+}
+
+.chant-model-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.chant-model-status-pill.is-ready {
+  border-color: rgba(52, 211, 153, 0.38);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.chant-model-status-pill.is-ready .chant-model-status-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
+.chant-model-status-pill.is-loading {
+  border-color: rgba(251, 191, 36, 0.36);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.chant-model-status-pill.is-loading .chant-model-status-dot {
+  background: #f59e0b;
+  animation: chantPulseDot 1.35s ease-out infinite;
+}
+
+.chant-model-status-pill.is-fallback {
+  border-color: rgba(148, 163, 184, 0.32);
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.theater-dock-bar[data-theme-mode='light'] .chant-model-status-pill {
+  border-color: rgba(120, 96, 62, 0.24);
+  background: rgba(120, 96, 62, 0.08);
+  color: #4a3f32;
+}
+
+.theater-dock-bar[data-theme-mode='light'] .chant-model-status-pill.is-ready {
+  border-color: rgba(5, 150, 105, 0.34);
+  background: rgba(16, 185, 129, 0.12);
+  color: #065f46;
+}
+
+.theater-dock-bar[data-theme-mode='light'] .chant-model-status-pill.is-loading {
+  border-color: rgba(217, 119, 6, 0.34);
+  background: rgba(245, 158, 11, 0.12);
+  color: #92400e;
+}
+
+/* Line pronunciation score badge & syllable issue chips in whisper bar */
+.chant-score-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex-wrap: wrap;
+}
+
+.chant-score-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.chant-score-badge.is-good {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.chant-score-badge.is-fair {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.36);
+}
+
+.chant-score-badge.is-poor {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.38);
+}
+
+.chant-score-issue-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.42rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chant-score-issue-chip.is-good {
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+}
+
+.chant-score-issue-chip.is-fair {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.chant-score-issue-chip.is-poor,
+.chant-score-issue-chip.is-missed {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+
+.theater-root[data-theme-mode='light'] .chant-score-badge.is-good {
+  background: rgba(16, 185, 129, 0.14);
+  color: #065f46;
+}
+
+.theater-root[data-theme-mode='light'] .chant-score-badge.is-fair {
+  background: rgba(245, 158, 11, 0.16);
+  color: #92400e;
+}
+
+.theater-root[data-theme-mode='light'] .chant-score-badge.is-poor {
+  background: rgba(239, 68, 68, 0.14);
+  color: #991b1b;
+}
+
+.theater-root[data-theme-mode='light'] .chant-score-issue-chip.is-good {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+.theater-root[data-theme-mode='light'] .chant-score-issue-chip.is-fair {
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+}
+
+.theater-root[data-theme-mode='light'] .chant-score-issue-chip.is-poor,
+.theater-root[data-theme-mode='light'] .chant-score-issue-chip.is-missed {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+
+/* Per-syllable pronunciation feedback underline on scored focal tokens across all columns */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok[data-chant-eval='good'] {
+  border-bottom-color: rgba(16, 185, 129, 0.55);
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok[data-chant-eval='fair'] {
+  border-bottom-color: rgba(245, 158, 11, 0.82);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok[data-chant-eval='poor'],
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok[data-chant-eval='missed'] {
+  border-bottom-color: rgba(239, 68, 68, 0.9);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* Pronunciation diagnosis pill appended inside the floating hover callout badge */
+.chant-callout-eval {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.3rem;
+  padding: 0.04rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.chant-callout-eval.is-good {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.chant-callout-eval.is-fair {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fcd34d;
+}
+
+.chant-callout-eval.is-poor,
+.chant-callout-eval.is-missed {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+}
+

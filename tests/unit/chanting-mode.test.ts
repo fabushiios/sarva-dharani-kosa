@@ -475,10 +475,13 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(chantingHtml).toContain('is-chant-done');
     expect(chantingHtml).toContain('is-chant-current');
     expect(chantingHtml).toContain('is-chant-pending');
-    // Native bottom chanting dock controls present
+    // Native bottom chanting dock controls present (single unified 跟诵 mode + pronunciation standard)
     expect(chantingHtml).toContain('id="chant-bottom-dock"');
     expect(chantingHtml).toContain('id="chant-start-pause-btn"');
-    expect(chantingHtml).toContain('id="chant-engine-select"');
+    expect(chantingHtml).toContain('id="chant-model-status"');
+    expect(chantingHtml).toContain('id="chant-standard-select"');
+    expect(chantingHtml).not.toContain('id="chant-engine-select"');
+    expect(chantingHtml).not.toContain('id="chant-sensitivity-select"');
     expect(chantingHtml).toContain('id="chant-aspect-toggle-btn"');
 
     // 3. Export Studio Modal renders Video, MP3, and WAV download controls when finalized

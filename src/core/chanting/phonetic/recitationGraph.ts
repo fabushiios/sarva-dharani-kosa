@@ -1,0 +1,300 @@
+/**
+ * src/core/chanting/phonetic/recitationGraph.ts
+ *
+ * Text-constrained CTC decoding graph for read-along tracking ("已知文本跟读"), the same family
+ * of technique used by Google Read Along / Microsoft Reading Coach / pronunciation assessment
+ * engines: instead of open-vocabulary dictation, the decoder may only
+ *   - follow the known syllable sequence (any compiled column reading),
+ *   - absorb non-matching speech / noise into per-junction GARBAGE (filler) states,
+ *   - give up on a mispronounced syllable (garbage -> next junction, moderate penalty),
+ *   - skip a syllable silently (blank -> next junction, high penalty).
+ *
+ * Layout (topologically ordered; state index ranges are contiguous per syllable):
+ *
+ *   [JB_0, JG_0, chains of syl 0] [JB_1, JG_1, chains of syl 1] ... [JB_K, JG_K]
+ *
+ *   JB_k = junction blank before syllable k (k syllables completed)
+ *   JG_k = junction garbage before syllable k
+ *   chain = T_0 B_1 T_1 B_2 T_2 ... (CTC tokens T with optional intra blanks B)
+ *
+ * All transitions are frame-to-frame (`alpha_t(s) = emit_t(s) + max_pred(alpha_{t-1}(p) - cost)`),
+ * so the graph has no epsilon arcs and a step is a single linear sweep.
+ */
+
+import { PHONE_CLASS_COUNT } from './phoneInventory';
+
+export interface DecoderVariant {
+  classes: number[];
+  cost: number;
+}
+
+export interface DecoderSyllable {
+  variants: DecoderVariant[];
+}
+
+export interface RecitationDecoderParams {
+  /** Penalty (nats/frame) of explaining a speech peak with the garbage filler instead of the text */
+  garbagePenalty: number;
+  /** Cost of silently skipping one syllable (blank -> next junction) */
+  skipCost: number;
+  /** Cost of abandoning one mispronounced syllable (garbage -> next junction) */
+  mispronounceCost: number;
+  /** Multiplier on blank log-prob for in-text blank states (>1 stops blanks from swallowing phone spikes) */
+  blankScale: number;
+  /** Cost of entering any syllable's phone chain (insertion penalty vs. garbage) */
+  syllableCost: number;
+  /** Per-frame cost of lingering in a blank INSIDE a syllable (duration model: a syllable's
+   *  phones are contiguous, long pauses only happen at syllable junctions) */
+  intraBlankLoopCost: number;
+  /** Extra garbage penalty (nats/frame) for mid-line junctions (0 < k < K) relative to pre-start
+   *  JG_0: discourages cherry-picking random phonemes separated by unrelated speech while keeping
+   *  silent pauses (JB) completely free. */
+  midGarbageExtra: number;
+}
+
+export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
+  garbagePenalty: 1.8,
+  skipCost: 8,
+  mispronounceCost: 6,
+  blankScale: 1,
+  syllableCost: 0,
+  intraBlankLoopCost: 0.15,
+  midGarbageExtra: 2.2,
+};
+
+export const STATE_KIND_JB = 0;
+export const STATE_KIND_JG = 1;
+export const STATE_KIND_TOKEN = 2;
+export const STATE_KIND_INTRA_BLANK = 3;
+
+export const NEG_INF = -1e30;
+
+export interface RecitationGraph {
+  numSyllables: number;
+  numStates: number;
+  /** -1 garbage, 0 blank, 1..16 coarse class */
+  label: Int8Array;
+  kind: Uint8Array;
+  /** Syllable index the state belongs to (junction k -> k) */
+  syl: Int32Array;
+  /** Variant index within its syllable (-1 for junctions) */
+  variant: Int16Array;
+  /** Token position within variant chain (-1 for junctions; intra blank B_i -> i - 0.5 encoded as i) */
+  tokPos: Int16Array;
+  /** Chain length (tokens) of the state's variant (0 for junctions) */
+  chainLen: Int16Array;
+  /** CSR incoming arcs (self loops implicit) */
+  inStart: Int32Array;
+  inFrom: Int32Array;
+  inCost: Float32Array;
+  /** sylStart[k] = index of JB_k (k in 0..K); sylStart[K + 1] = numStates */
+  sylStart: Int32Array;
+  /** Multiplier applied to blank emissions of in-text blank states */
+  blankScale: number;
+  /** Self-loop cost per state */
+  loopCost: Float32Array;
+  /** Pronunciation-variant cost of token / intra-blank states (0 for junctions) */
+  variantCost: Float32Array;
+  /** emptyOk[k] = 1 when syllable k may legitimately be silent (no readable phones) */
+  emptyOk: Uint8Array;
+}
+
+export function buildRecitationGraph(
+  syllables: DecoderSyllable[],
+  params: RecitationDecoderParams = DEFAULT_DECODER_PARAMS
+): RecitationGraph {
+  const K = syllables.length;
+  const label: number[] = [];
+  const kind: number[] = [];
+  const sylArr: number[] = [];
+  const variantArr: number[] = [];
+  const tokPosArr: number[] = [];
+  const chainLenArr: number[] = [];
+  const edges: { to: number; from: number; cost: number }[] = [];
+  const sylStart = new Int32Array(K + 2);
+
+  const addState = (lab: number, kd: number, k: number, v: number, pos: number, len: number): number => {
+    label.push(lab);
+    kind.push(kd);
+    sylArr.push(k);
+    variantArr.push(v);
+    tokPosArr.push(pos);
+    chainLenArr.push(len);
+    return label.length - 1;
+  };
+
+  // exits of previous syllable: last token states with their class
+  let prevExits: { state: number; cls: number }[] = [];
+  let prevJB = -1;
+  let prevJG = -1;
+  let prevEmptyCost = Infinity;
+
+  for (let k = 0; k <= K; k++) {
+    sylStart[k] = label.length;
+    const jb = addState(0, STATE_KIND_JB, k, -1, -1, 0);
+    const jg = addState(-1, STATE_KIND_JG, k, -1, -1, 0);
+    edges.push({ to: jb, from: jg, cost: 0 });
+    edges.push({ to: jg, from: jb, cost: 0 });
+    for (const ex of prevExits) {
+      edges.push({ to: jb, from: ex.state, cost: 0 });
+      edges.push({ to: jg, from: ex.state, cost: 0 });
+    }
+    if (prevJB >= 0) {
+      edges.push({ to: jb, from: prevJB, cost: Math.min(params.skipCost, prevEmptyCost) });
+      edges.push({ to: jg, from: prevJG, cost: Math.min(params.mispronounceCost, prevEmptyCost) });
+    }
+    if (k === K) break;
+
+    const exits: { state: number; cls: number }[] = [];
+    const variants = syllables[k].variants;
+    prevEmptyCost = Infinity;
+    for (const v of variants) if (v.classes.length === 0) prevEmptyCost = Math.min(prevEmptyCost, v.cost);
+    variants.forEach((variant, vIdx) => {
+      const cls = variant.classes;
+      const n = cls.length;
+      if (n === 0) return;
+      let prevTok = -1;
+      for (let i = 0; i < n; i++) {
+        let intra = -1;
+        if (i > 0) {
+          intra = addState(0, STATE_KIND_INTRA_BLANK, k, vIdx, i, n);
+          edges.push({ to: intra, from: prevTok, cost: 0 });
+        }
+        const tok = addState(cls[i], STATE_KIND_TOKEN, k, vIdx, i, n);
+        if (i === 0) {
+          const entry = variant.cost + (params.syllableCost ?? 0);
+          edges.push({ to: tok, from: jb, cost: entry });
+          edges.push({ to: tok, from: jg, cost: entry });
+          for (const ex of prevExits) {
+            if (ex.cls !== cls[0]) edges.push({ to: tok, from: ex.state, cost: entry });
+          }
+        } else {
+          edges.push({ to: tok, from: intra, cost: 0 });
+          if (cls[i] !== cls[i - 1]) edges.push({ to: tok, from: prevTok, cost: 0 });
+        }
+        prevTok = tok;
+      }
+      exits.push({ state: prevTok, cls: cls[n - 1] });
+    });
+    prevExits = exits;
+    prevJB = jb;
+    prevJG = jg;
+  }
+  const numStates = label.length;
+  sylStart[K + 1] = numStates;
+
+  // CSR by destination
+  const counts = new Int32Array(numStates + 1);
+  for (const e of edges) counts[e.to + 1]++;
+  for (let i = 0; i < numStates; i++) counts[i + 1] += counts[i];
+  const inStart = counts.slice();
+  const fill = counts.slice(0, numStates);
+  const inFrom = new Int32Array(edges.length);
+  const inCost = new Float32Array(edges.length);
+  for (const e of edges) {
+    const at = fill[e.to]++;
+    inFrom[at] = e.from;
+    inCost[at] = e.cost;
+  }
+
+  return {
+    numSyllables: K,
+    numStates,
+    label: Int8Array.from(label),
+    kind: Uint8Array.from(kind),
+    syl: Int32Array.from(sylArr),
+    variant: Int16Array.from(variantArr),
+    tokPos: Int16Array.from(tokPosArr),
+    chainLen: Int16Array.from(chainLenArr),
+    inStart,
+    inFrom,
+    inCost,
+    sylStart,
+    blankScale: params.blankScale ?? 1,
+    loopCost: Float32Array.from(kind, (k) => (k === STATE_KIND_INTRA_BLANK ? params.intraBlankLoopCost ?? 0 : 0)),
+    variantCost: Float32Array.from(variantArr, (v, s) => (v >= 0 ? syllables[sylArr[s]].variants[v].cost : 0)),
+    emptyOk: Uint8Array.from({ length: K + 1 }, (_, k) =>
+      k < K && syllables[k].variants.some((v) => v.classes.length === 0 && v.cost <= 1) ? 1 : 0
+    ),
+  };
+}
+
+/** Garbage/filler emission: blank-like on silence, `best non-blank - penalty` on speech peaks. */
+export function garbageEmission(classFrame: Float32Array, offset: number, penalty: number): number {
+  let bestNb = NEG_INF;
+  for (let c = 1; c < PHONE_CLASS_COUNT; c++) {
+    const v = classFrame[offset + c];
+    if (v > bestNb) bestNb = v;
+  }
+  const blank = classFrame[offset];
+  return Math.max(blank, bestNb - penalty);
+}
+
+/**
+ * One Viterbi frame step restricted to states [sLo, sHi). States outside the range are treated
+ * as -inf. Returns the max alpha (for normalization). Optionally records backpointers.
+ */
+export function viterbiStep(
+  g: RecitationGraph,
+  prev: Float64Array,
+  next: Float64Array,
+  classFrame: Float32Array,
+  frameOffset: number,
+  garbage: number,
+  sLo: number,
+  sHi: number,
+  backptr?: Int32Array,
+  backOffset = 0,
+  midGarbage = garbage
+): number {
+  let frameMax = NEG_INF;
+  const { label, syl, numSyllables, inStart, inFrom, inCost, blankScale, loopCost } = g;
+  for (let s = sLo; s < sHi; s++) {
+    let best = prev[s] - loopCost[s];
+    let arg = s;
+    const a0 = inStart[s];
+    const a1 = inStart[s + 1];
+    for (let a = a0; a < a1; a++) {
+      const from = inFrom[a];
+      if (from < sLo || from >= sHi) continue;
+      const v = prev[from] - inCost[a];
+      if (v > best) {
+        best = v;
+        arg = from;
+      }
+    }
+    if (best <= NEG_INF / 2) {
+      next[s] = NEG_INF;
+      if (backptr) backptr[backOffset + s] = -1;
+      continue;
+    }
+    const lab = label[s];
+    const emit =
+      lab < 0
+        ? syl[s] === 0 || syl[s] === numSyllables
+          ? garbage
+          : midGarbage
+        : lab === 0
+          ? classFrame[frameOffset] * blankScale
+          : classFrame[frameOffset + lab];
+    const v = best + emit;
+    next[s] = v;
+    if (backptr) backptr[backOffset + s] = arg;
+    if (v > frameMax) frameMax = v;
+  }
+  return frameMax;
+}
+
+/** Number of syllables completed when the decoder sits in state `s`. */
+export function stateCompletedCount(g: RecitationGraph, s: number): number {
+  return g.syl[s];
+}
+
+/** Sub-syllable karaoke progress [0, 1) for token / intra-blank states (0 for junctions). */
+export function stateSyllableFill(g: RecitationGraph, s: number): number {
+  const kd = g.kind[s];
+  if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) return 0;
+  const n = Math.max(1, g.chainLen[s]);
+  const pos = g.tokPos[s];
+  return Math.min(0.95, (pos + (kd === STATE_KIND_TOKEN ? 1 : 0.5)) / (n + 0.25));
+}

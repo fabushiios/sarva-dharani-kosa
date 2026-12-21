@@ -1,0 +1,120 @@
+{
+  "description": "P0 chanting recognition evaluation lines. Each syllable lists its IAST, 拼读 (phonetic, ₍sub₎ allowed) and 古汉 (classical) readings, aligned 1-to-1 exactly like ChantingSyllableTarget.",
+  "lines": [
+    {
+      "id": "db1-kotinam",
+      "syllables": [
+        { "iast": "ko", "phonetic": "果", "classical": "句" },
+        { "iast": "ṭī", "phonetic": "蒂", "classical": "致" },
+        { "iast": "nāṃ", "phonetic": "南", "classical": "南" }
+      ]
+    },
+    {
+      "id": "db1-sasravaka",
+      "syllables": [
+        { "iast": "sa", "phonetic": "萨", "classical": "薩" },
+        { "iast": "śrā", "phonetic": "₍希₎啦", "classical": "室囉" },
+        { "iast": "va", "phonetic": "瓦", "classical": "嚩" },
+        { "iast": "ka", "phonetic": "嘎", "classical": "迦" },
+        { "iast": "saṃ", "phonetic": "桑", "classical": "僧" },
+        { "iast": "ghā", "phonetic": "嘎", "classical": "伽" },
+        { "iast": "nāṃ", "phonetic": "南", "classical": "南" }
+      ]
+    },
+    {
+      "id": "db1-namo-loke",
+      "syllables": [
+        { "iast": "na", "phonetic": "拿", "classical": "曩" },
+        { "iast": "mo", "phonetic": "摩", "classical": "謨" },
+        { "iast": "lo", "phonetic": "洛", "classical": "路" },
+        { "iast": "ke", "phonetic": "给", "classical": "計" },
+        { "iast": "ar", "phonetic": "阿₍尔₎", "classical": "囉" },
+        { "iast": "ha", "phonetic": "哈", "classical": "曷" },
+        { "iast": "tāṃ", "phonetic": "当", "classical": "擔" }
+      ]
+    },
+    {
+      "id": "db1-srotapanna",
+      "syllables": [
+        { "iast": "na", "phonetic": "拿", "classical": "曩" },
+        { "iast": "maḥ", "phonetic": "玛₍赫₎", "classical": "莫" },
+        { "iast": "sro", "phonetic": "斯洛", "classical": "素嚕" },
+        { "iast": "tā", "phonetic": "达", "classical": "路" },
+        { "iast": "pan", "phonetic": "班", "classical": "半" },
+        { "iast": "nā", "phonetic": "拿", "classical": "曩" },
+        { "iast": "nāṃ", "phonetic": "南", "classical": "南" }
+      ]
+    },
+    {
+      "id": "db1-sakrdagamina",
+      "syllables": [
+        { "iast": "na", "phonetic": "拿", "classical": "曩" },
+        { "iast": "maḥ", "phonetic": "玛₍赫₎", "classical": "莫" },
+        { "iast": "sa", "phonetic": "萨", "classical": "塞" },
+        { "iast": "kṛ", "phonetic": "克哩", "classical": "訖哩" },
+        { "iast": "dā", "phonetic": "达", "classical": "娜" },
+        { "iast": "gā", "phonetic": "嘎", "classical": "誐" },
+        { "iast": "mi", "phonetic": "米", "classical": "弭" },
+        { "iast": "nāṃ", "phonetic": "南", "classical": "南" }
+      ]
+    },
+    {
+      "id": "mani",
+      "syllables": [
+        { "iast": "oṃ", "phonetic": "嗡", "classical": "唵" },
+        { "iast": "ma", "phonetic": "玛", "classical": "嘛" },
+        { "iast": "ṇi", "phonetic": "尼", "classical": "呢" },
+        { "iast": "pad", "phonetic": "贝", "classical": "叭" },
+        { "iast": "me", "phonetic": "美", "classical": "咪" },
+        { "iast": "hūṃ", "phonetic": "吽", "classical": "吽" }
+      ]
+    },
+    {
+      "id": "heart-gate",
+      "syllables": [
+        { "iast": "ga", "phonetic": "嘎", "classical": "揭" },
+        { "iast": "te", "phonetic": "帝", "classical": "諦" },
+        { "iast": "ga", "phonetic": "嘎", "classical": "揭" },
+        { "iast": "te", "phonetic": "帝", "classical": "諦" },
+        { "iast": "pā", "phonetic": "巴", "classical": "波" },
+        { "iast": "ra", "phonetic": "拉", "classical": "羅" },
+        { "iast": "ga", "phonetic": "嘎", "classical": "揭" },
+        { "iast": "te", "phonetic": "帝", "classical": "諦" },
+        { "iast": "pā", "phonetic": "巴", "classical": "波" },
+        { "iast": "ra", "phonetic": "拉", "classical": "羅" },
+        { "iast": "saṃ", "phonetic": "桑", "classical": "僧" },
+        { "iast": "ga", "phonetic": "嘎", "classical": "揭" },
+        { "iast": "te", "phonetic": "帝", "classical": "諦" },
+        { "iast": "bo", "phonetic": "波", "classical": "菩" },
+        { "iast": "dhi", "phonetic": "迪", "classical": "提" },
+        { "iast": "svā", "phonetic": "斯瓦", "classical": "薩婆" },
+        { "iast": "hā", "phonetic": "哈", "classical": "訶" }
+      ]
+    },
+    {
+      "id": "great-compassion-ratna",
+      "syllables": [
+        { "iast": "na", "phonetic": "拿", "classical": "南" },
+        { "iast": "mo", "phonetic": "摩", "classical": "無" },
+        { "iast": "rat", "phonetic": "拉特", "classical": "喝囉" },
+        { "iast": "na", "phonetic": "拿", "classical": "怛那" },
+        { "iast": "tra", "phonetic": "特拉", "classical": "哆囉" },
+        { "iast": "yā", "phonetic": "雅", "classical": "夜" },
+        { "iast": "ya", "phonetic": "雅", "classical": "耶" }
+      ]
+    },
+    {
+      "id": "tadyatha-om",
+      "syllables": [
+        { "iast": "tad", "phonetic": "达德", "classical": "怛" },
+        { "iast": "ya", "phonetic": "雅", "classical": "姪" },
+        { "iast": "thā", "phonetic": "他", "classical": "他" },
+        { "iast": "oṃ", "phonetic": "嗡", "classical": "唵" }
+      ]
+    }
+  ],
+  "offScriptSentences": [
+    "今天天气很好，我们一起去公园散步吧。",
+    "请把桌子上的那本书递给我，谢谢。"
+  ]
+}
