@@ -6,8 +6,6 @@ import {
   Copy,
   Check,
   QrCode,
-  Smartphone,
-  Sparkles,
   Grid,
   AlignLeft,
   Rows3,
@@ -16,7 +14,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Layers,
   Package,
   Maximize2,
   ZoomIn,
@@ -27,6 +24,9 @@ import {
   FileText,
   FileDown,
   Printer,
+  SlidersHorizontal,
+  ListChecks,
+  Image as ImageIcon,
 } from 'lucide-react';
 import '../../styles/shareModal.css';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
@@ -74,8 +74,10 @@ import {
   isFangshanReconstructedChantableEntry,
 } from '../../core/provenance/fieldProvenance';
 import {
+  analyzeBuddhistChineseG2p,
   ensureUnihanPinyinLoaded,
   isUnihanPinyinLoaded,
+  type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
 import type { ChantingBookRubyMode } from '../../core/share/chantingBookModel';
 
@@ -87,6 +89,10 @@ export interface DharaniShareModalProps {
   theme: 'light' | 'dark';
   onClose: () => void;
 }
+
+type ShareStudioMode = 'poster' | 'book';
+type AccordionPanelId = 'none' | 'range' | 'advanced';
+type LayerPresetId = 'core3' | 'siddham-only' | 'chanting' | 'sync-reader' | 'custom';
 
 const MODE_LABELS_ZH: Record<AudioEngineMode, string> = {
   'neural-vits-48k': '48kHz 神经VITS',
@@ -102,15 +108,26 @@ type BooleanPosterLayerKey = Exclude<keyof PosterLayerSelection, 'hanRubyMode'>;
 const LAYER_OPTIONS: Array<{ key: BooleanPosterLayerKey; label: string; zhOnlyLabel?: string }> = [
   { key: 'showSiddham', label: '悉昙梵字' },
   { key: 'showModernPhoneticZh', label: '梵音拼读' },
-  { key: 'showPhoneticIastBracket', label: '拼读附 (IAST)' },
   { key: 'showIast', label: '梵文 IAST' },
-  { key: 'showDevanagari', label: '天城梵文' },
   { key: 'showClassicalZh', label: '古汉语音译', zhOnlyLabel: '佛经原文' },
   { key: 'showMeaningZh', label: '汉文意译' },
+  { key: 'showDevanagari', label: '天城梵文' },
+  { key: 'showPhoneticIastBracket', label: '拼读附 (IAST)' },
   { key: 'showMeaningEn', label: 'English 意译' },
-  { key: 'showIpa', label: 'IPA 国际音标' },
-  { key: 'showBijaSeal', label: '本尊种子字印' },
-  { key: 'showHeaderMeta', label: '经号与本尊标签', zhOnlyLabel: '经号与出处标签' },
+  { key: 'showIpa', label: 'IPA 音标' },
+  { key: 'showBijaSeal', label: '种子字印' },
+  { key: 'showHeaderMeta', label: '经号标签', zhOnlyLabel: '经号与出处' },
+];
+
+const LAYER_PRESETS: ReadonlyArray<{
+  id: Exclude<LayerPresetId, 'custom'>;
+  label: string;
+  title: string;
+}> = [
+  { id: 'core3', label: '标准三行', title: '悉昙梵字 + IAST 转写 + 现代梵音拼读' },
+  { id: 'siddham-only', label: '纯悉昙', title: '仅保留悉昙梵字，极简法帖风格' },
+  { id: 'chanting', label: '助读全套', title: '悉昙 + IAST + 拼读 + 古汉音译 + 汉文意译' },
+  { id: 'sync-reader', label: '同阅读页', title: '同步当前阅读页开启的所有文种层' },
 ];
 
 const HAN_RUBY_MODE_OPTIONS: ReadonlyArray<{
@@ -121,24 +138,25 @@ const HAN_RUBY_MODE_OPTIONS: ReadonlyArray<{
 }> = [
   {
     mode: 'all',
-    label: '全字注音（仁慧草堂）',
+    label: '全字注音',
     shortLabel: '全字注音',
     title: '逐字标注仁慧草堂佛经标准拼音，唐密咒音与多音字朱砂醒目校注，割註保持小字不注音',
   },
   {
     mode: 'overrides',
-    label: '仅标难字审音',
+    label: '难字审音',
     shortLabel: '难字审音',
     title: '仅标注佛经专读多音字（如南無 nā mó、般若 bō rě、白佛言 bó）与生僻字',
   },
   {
     mode: 'off',
-    label: '纯原文不注音',
+    label: '纯原文',
     shortLabel: '纯原文',
     title: '不显示拼音注音，仅保留古籍原文与小字割註标注',
   },
 ];
 
+const RARE_CJK_PREVIEW_RE = /[\u3400-\u4DBF\u{20000}-\u{323AF}]/u;
 const MAX_CACHED_PAGES = 10;
 const INITIAL_VERSE_PICKER_LIMIT = 80;
 const INITIAL_BLOCK_PICKER_LIMIT = 120;
@@ -148,15 +166,79 @@ function yieldToMainThread(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
+function shouldShowPreviewRuby(tok: HanSyllableToken, mode: ChantingBookRubyMode): boolean {
+  if (mode === 'off') return false;
+  if (tok.isGloss || !tok.isHan || !tok.pinyinMarked) return false;
+  if (mode === 'all') return true;
+  return Boolean(tok.isBuddhistOverride || RARE_CJK_PREVIEW_RE.test(tok.char));
+}
+
+function detectActiveLayerPreset(
+  layers: PosterLayerSelection,
+  scriptConfig: ScriptVisibilityConfig
+): LayerPresetId {
+  const isCore3 =
+    layers.showSiddham &&
+    layers.showModernPhoneticZh &&
+    layers.showIast &&
+    !layers.showDevanagari &&
+    !layers.showClassicalZh &&
+    !layers.showMeaningZh &&
+    !layers.showMeaningEn &&
+    !layers.showIpa &&
+    !layers.showPhoneticIastBracket;
+  if (isCore3) return 'core3';
+
+  const isSiddhamOnly =
+    layers.showSiddham &&
+    !layers.showModernPhoneticZh &&
+    !layers.showIast &&
+    !layers.showDevanagari &&
+    !layers.showClassicalZh &&
+    !layers.showMeaningZh &&
+    !layers.showMeaningEn &&
+    !layers.showIpa;
+  if (isSiddhamOnly) return 'siddham-only';
+
+  const isChanting =
+    layers.showSiddham &&
+    layers.showModernPhoneticZh &&
+    layers.showIast &&
+    !layers.showDevanagari &&
+    layers.showClassicalZh &&
+    layers.showMeaningZh &&
+    !layers.showMeaningEn &&
+    !layers.showIpa;
+  if (isChanting) return 'chanting';
+
+  const matchesReader =
+    Boolean(layers.showSiddham) === Boolean(scriptConfig.showSiddham) &&
+    Boolean(layers.showModernPhoneticZh) === Boolean(scriptConfig.showModernPhoneticZh) &&
+    Boolean(layers.showPhoneticIastBracket) === Boolean(scriptConfig.showPhoneticIastBracket) &&
+    Boolean(layers.showIast) === Boolean(scriptConfig.showIast) &&
+    Boolean(layers.showDevanagari) === Boolean(scriptConfig.showDevanagari) &&
+    Boolean(layers.showClassicalZh) === Boolean(scriptConfig.showClassicalZh) &&
+    Boolean(layers.showMeaningZh) === Boolean(scriptConfig.showMeaningZh) &&
+    Boolean(layers.showMeaningEn) === Boolean(scriptConfig.showMeaningEn) &&
+    Boolean(layers.showIpa) === Boolean(scriptConfig.showIpa);
+  if (matchesReader) return 'sync-reader';
+
+  return 'custom';
+}
+
 const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   entry,
   scriptConfig,
   playbackState,
   initialVerseIndex = null,
-  theme: _theme,
+  theme,
   onClose,
 }) => {
-  const [mobilePane, setMobilePane] = useState<'controls' | 'preview'>('preview');
+  const [studioMode, setStudioMode] = useState<ShareStudioMode>('poster');
+  const [openPanel, setOpenPanel] = useState<AccordionPanelId>('none');
+  const [showBookVersePicker, setShowBookVersePicker] = useState<boolean>(false);
+  const [bookRubyMode, setBookRubyMode] = useState<ChantingBookRubyMode>('all');
+
   const [ratio, setRatio] = useState<PosterAspectRatio>('9:16');
   const [posterTheme, setPosterTheme] = useState<PosterThemeId>(DEFAULT_POSTER_THEME);
   const [layoutStyle, setLayoutStyle] = useState<PosterLayoutStyle>(DEFAULT_POSTER_LAYOUT_STYLE);
@@ -175,7 +257,6 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   }));
 
   // Initialize selected verses: single verse if launched from a VerseBlock, otherwise full mantra
-  // (compact interlinear layout fits dozens of clauses cleanly per phone page).
   const [selectedVerseSet, setSelectedVerseSet] = useState<Set<number>>(() => {
     if (
       typeof initialVerseIndex === 'number' &&
@@ -198,20 +279,20 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     [selectedVerseSet]
   );
 
-  // Only transliterate visible picker rows on demand (avoids 1,479× eager iastToSiddham on modal open!)
-  const visibleVersePreviewItems = useMemo(
-    () =>
-      entry.verses.slice(0, verseRenderLimit).map((v) => {
-        const previewSid = v.siddhamOriginal?.trim() || iastToSiddham(v.iast);
-        return {
-          id: v.id,
-          index: v.index,
-          sidSnippet: Array.from(previewSid).slice(0, 8).join(''),
-          subText: v.iast || v.classicalTranslitZh,
-        };
-      }),
-    [entry, verseRenderLimit]
-  );
+  // Lazy-transliterate visible verse rows ONLY when a verse picker is opened
+  const isVersePickerVisible = openPanel === 'range' || showBookVersePicker;
+  const visibleVersePreviewItems = useMemo(() => {
+    if (!isVersePickerVisible) return [];
+    return entry.verses.slice(0, verseRenderLimit).map((v) => {
+      const previewSid = v.siddhamOriginal?.trim() || iastToSiddham(v.iast);
+      return {
+        id: v.id,
+        index: v.index,
+        sidSnippet: Array.from(previewSid).slice(0, 8).join(''),
+        subText: v.iast || v.classicalTranslitZh,
+      };
+    });
+  }, [entry, verseRenderLimit, isVersePickerVisible]);
 
   // Extract individual Siddham orthographic blocks for all selected verses
   const allBlocks = useMemo(
@@ -226,7 +307,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
 
   // `null` means all extracted blocks in selected verses are active; otherwise explicit subset
   const [customBlockSet, setCustomBlockSet] = useState<Set<string> | null>(null);
-  const [showBlockPicker, setShowBlockPicker] = useState<boolean>(true);
+  const [showBlockPicker, setShowBlockPicker] = useState<boolean>(false);
   const [blockRenderLimit, setBlockRenderLimit] = useState<number>(INITIAL_BLOCK_PICKER_LIMIT);
 
   // Reset block subset & display window if verse selection changes and invalidates IDs
@@ -324,10 +405,15 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const didSwipeRef = useRef<boolean>(false);
   const fullscreenTouchStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Hydrate full 44,692-char Unihan table whenever Classical Chinese Ruby is active
+  // Hydrate full 44,692-char Unihan table whenever Classical Chinese Ruby or Book tab is active
   useEffect(() => {
     if (unihanReady) return;
-    if (!isStrictChineseOnly && !layers.showClassicalZh && (!layers.hanRubyMode || layers.hanRubyMode === 'off')) {
+    if (
+      studioMode !== 'book' &&
+      !isStrictChineseOnly &&
+      !layers.showClassicalZh &&
+      (!layers.hanRubyMode || layers.hanRubyMode === 'off')
+    ) {
       return;
     }
     let alive = true;
@@ -337,7 +423,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     return () => {
       alive = false;
     };
-  }, [unihanReady, isStrictChineseOnly, layers.showClassicalZh, layers.hanRubyMode]);
+  }, [unihanReady, studioMode, isStrictChineseOnly, layers.showClassicalZh, layers.hanRubyMode]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -428,7 +514,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   }, [totalPages]);
 
   // Keyboard shortcuts: Escape closes topmost overlay first (download sheet -> fullscreen -> modal);
-  // Left/Right arrows switch pages in both modal and fullscreen preview.
+  // Left/Right arrows switch pages in poster mode and fullscreen preview.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -450,7 +536,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
-      if (isTyping || totalPages <= 1) return;
+      if (isTyping || totalPages <= 1 || (studioMode !== 'poster' && !isFullscreenOpen)) return;
 
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -465,6 +551,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   }, [
     onClose,
     totalPages,
+    studioMode,
     goToPrevPage,
     goToNextPage,
     showMobileDownloadSheet,
@@ -632,21 +719,24 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   };
 
   const setHanRubyMode = (mode: ChantingBookRubyMode) => {
+    setBookRubyMode(mode);
     setLayers((prev) => ({ ...prev, hanRubyMode: mode }));
     setCurrentPageIndex(0);
   };
 
-  const applyLayerPreset = (preset: 'core3' | 'siddham-only' | 'chanting' | 'sync-reader') => {
+  const applyLayerPreset = (preset: Exclude<LayerPresetId, 'custom'>) => {
     if (preset === 'core3') {
       setLayers((p) => ({
         ...buildDefaultPosterLayers(false),
         showRainbowLineGuide: p.showRainbowLineGuide,
+        hanRubyMode: p.hanRubyMode,
       }));
     } else if (preset === 'siddham-only') {
       setLayers((p) => ({
         ...p,
         showSiddham: true,
         showModernPhoneticZh: false,
+        showPhoneticIastBracket: false,
         showIast: false,
         showDevanagari: false,
         showClassicalZh: false,
@@ -659,6 +749,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         ...p,
         showSiddham: true,
         showModernPhoneticZh: true,
+        showPhoneticIastBracket: false,
         showIast: true,
         showDevanagari: false,
         showClassicalZh: true,
@@ -681,6 +772,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         showRainbowLineGuide: scriptConfig.showRainbowLineGuide !== false,
       }));
     }
+    setCurrentPageIndex(0);
   };
 
   const toggleVerse = (idx: number) => {
@@ -784,8 +876,6 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     if (!posterPlan || posterPlan.totalPages <= 1 || batchProgress) return;
     setShowMobileDownloadSheet(false);
 
-    // In-app browsers or iOS without file-share capability require long-pressing individual
-    // fullscreen images to save to Photos; jump directly to fullscreen guide mode.
     if (mobileEnv.isInAppBrowser || (mobileEnv.isIOS && !mobileEnv.canNativeFileShare)) {
       if (renderedPoster) {
         setFullscreenZoomed(false);
@@ -896,8 +986,6 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const handleNativeShare = async () => {
     if (!renderedPoster || !posterPlan || batchProgress) return;
 
-    // When multi-page set is compact (<= 9 images, e.g. WeChat Moments / Xiaohongshu),
-    // try native multi-image share first so users can share/save the entire carousel in one tap.
     if (posterPlan.totalPages > 1 && posterPlan.totalPages <= MAX_MULTI_NATIVE_SHARE_FILES) {
       batchCancelledRef.current = false;
       setBatchProgress({ done: 0, total: posterPlan.totalPages, mode: 'share' });
@@ -938,7 +1026,6 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         }
       } catch (err: unknown) {
         if (isUserAbortError(err)) return;
-        // Fall through to single-page share / download below
       } finally {
         if (isMountedRef.current) {
           setBatchProgress(null);
@@ -1030,10 +1117,12 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     if (ok && isMountedRef.current) {
       setCopiedAction('link');
       scheduleClearCopiedAction();
+      showStatusNotice('已复制扫码听音直达链接', 2200);
     }
   };
 
-  const activeBookRubyMode: ChantingBookRubyMode = layers.hanRubyMode ?? (isStrictChineseOnly ? 'all' : 'off');
+  const activeBookRubyMode: ChantingBookRubyMode = bookRubyMode;
+
   const activeBookVerseIndices = useMemo(
     () =>
       bookExportScope === 'full'
@@ -1041,6 +1130,31 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         : sortedVerseIndices,
     [bookExportScope, entry.verses.length, sortedVerseIndices]
   );
+
+  // Lightweight live A4 booklet miniature preview (runs only when Book tab is visible)
+  const bookPreviewLines = useMemo(() => {
+    const firstIndices = activeBookVerseIndices.slice(0, 3);
+    const verses = firstIndices
+      .map((i) => entry.verses[i])
+      .filter((v): v is NonNullable<typeof v> => Boolean(v));
+    return verses.map((v) => {
+      const classical = (v.classicalTranslitZh || '').trim();
+      const siddham = isStrictChineseOnly
+        ? ''
+        : (v.siddhamOriginal?.trim() || (v.iast ? iastToSiddham(v.iast) : ''));
+      const iast = isStrictChineseOnly ? '' : (v.iast || '').trim();
+      const snippetHan = Array.from(classical).slice(0, 26).join('');
+      const hanTokens: HanSyllableToken[] =
+        snippetHan.length > 0 ? analyzeBuddhistChineseG2p(snippetHan).tokens : [];
+      return {
+        id: v.id,
+        index: v.index,
+        siddham: Array.from(siddham).slice(0, 18).join(''),
+        iast: iast.length > 44 ? `${iast.slice(0, 44)}…` : iast,
+        hanTokens,
+      };
+    });
+  }, [entry.verses, activeBookVerseIndices, isStrictChineseOnly, unihanReady]);
 
   const handleCancelBookExport = () => {
     if (bookExportAbortRef.current) {
@@ -1072,7 +1186,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         showMeaningZh: layers.showMeaningZh,
         showMeaningEn: layers.showMeaningEn,
       },
-      rubyMode: isStrictChineseOnly ? activeBookRubyMode : (layers.hanRubyMode ?? 'all'),
+      rubyMode: activeBookRubyMode,
       qrUrl: bookQrUrl,
       officialSiteUrl: OFFICIAL_WEBSITE_URL,
     });
@@ -1106,7 +1220,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         const auditHint =
           doc.auditGlossary.length > 0 ? `，附 ${doc.auditGlossary.length} 处佛经审音校核表` : '';
         showStatusNotice(
-          `已导出 Word 念诵本（${result.fileName}，Word/WPS 原生拼音注音${auditHint}）`,
+          `已导出 Word 念诵本（${result.fileName}，原生拼音注音${auditHint}）`,
           4800
         );
       }
@@ -1139,12 +1253,12 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
 
       const result = await pdfMod.renderChantingBookPdf(doc, {
         signal: abortCtrl.signal,
-        onProgress: (donePages, totalPages) => {
+        onProgress: (donePages, totalPagesCount) => {
           if (isMountedRef.current && !abortCtrl.signal.aborted) {
             setBookExportState({
               kind: 'pdf',
               pageDone: donePages,
-              pageTotal: Math.max(1, totalPages),
+              pageTotal: Math.max(1, totalPagesCount),
             });
           }
         },
@@ -1163,7 +1277,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
       }
       if (isMountedRef.current) {
         const truncHint = result.truncatedByPageCap
-          ? '（部帙宏大已截取前 120 页；如需全卷无限页矢量版，请点「矢量打印 / 另存 PDF」）'
+          ? '（部帙宏大已截取前 120 页；全卷无限页请用「高清矢量打印 / 另存 PDF」）'
           : '';
         showStatusNotice(
           `已导出 A4 PDF 念诵本（共 ${result.pageCount} 页）${truncHint}`,
@@ -1198,7 +1312,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
       ]);
       if (!isMountedRef.current) return;
       openPrintableVectorChantingBook(doc);
-      showStatusNotice('已打开高清 A4 矢量念诵本打印窗口（可选择「另存为 PDF」保存无损矢量文件）', 5000);
+      showStatusNotice('已打开高清 A4 矢量打印窗口（可选择「另存为 PDF」保存无损文件）', 5000);
     } catch (err: unknown) {
       if (isMountedRef.current) {
         showStatusNotice(
@@ -1270,291 +1384,1207 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
 
   const activeBlockCount = customBlockSet ? customBlockSet.size : allBlocks.length;
   const visiblePickerBlocks = useMemo(
-    () => allBlocks.slice(0, blockRenderLimit),
-    [allBlocks, blockRenderLimit]
+    () => (showBlockPicker ? allBlocks.slice(0, blockRenderLimit) : []),
+    [allBlocks, blockRenderLimit, showBlockPicker]
   );
 
+  const visibleLayerOptions = useMemo(
+    () =>
+      isStrictChineseOnly
+        ? LAYER_OPTIONS.filter((o) => o.key === 'showClassicalZh' || o.key === 'showHeaderMeta')
+        : LAYER_OPTIONS,
+    [isStrictChineseOnly]
+  );
+
+  const activeLayerCount = useMemo(
+    () => visibleLayerOptions.filter((o) => Boolean(layers[o.key])).length,
+    [visibleLayerOptions, layers]
+  );
+
+  const activePreset = useMemo(
+    () => detectActiveLayerPreset(layers, scriptConfig),
+    [layers, scriptConfig]
+  );
+
+  const rangeSummaryLabel = useMemo(() => {
+    const versePart =
+      sortedVerseIndices.length === entry.verses.length
+        ? `全部 ${entry.verses.length} 句`
+        : sortedVerseIndices.length === 1
+          ? entry.verses.length > 1
+            ? `第 ${entry.verses[sortedVerseIndices[0]]?.index ?? sortedVerseIndices[0] + 1} 句 / 共 ${entry.verses.length} 句`
+            : `第 ${entry.verses[sortedVerseIndices[0]]?.index ?? sortedVerseIndices[0] + 1} 句`
+          : `已选 ${sortedVerseIndices.length}/${entry.verses.length} 句`;
+    if (customBlockSet && allBlocks.length > 0) {
+      return `${versePart} · ${activeBlockCount}/${allBlocks.length}字块`;
+    }
+    return versePart;
+  }, [sortedVerseIndices, entry.verses, customBlockSet, allBlocks.length, activeBlockCount]);
+
+  useEffect(() => {
+    if (openPanel === 'none' || typeof document === 'undefined') return;
+    const panelId =
+      openPanel === 'range' ? 'share-accordion-range' : 'share-accordion-advanced';
+    const raf = window.requestAnimationFrame(() => {
+      const el = document.getElementById(panelId);
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [openPanel]);
+
+  const activeRubyDescription =
+    HAN_RUBY_MODE_OPTIONS.find((opt) => opt.mode === activeBookRubyMode)?.title ?? '';
+
   const isBusy = isPlanning || isRenderingPage;
+  const hasRangeControls = entry.verses.length > 1 || allBlocks.length > 0;
+  const showInlinePosterRuby = isStrictChineseOnly || Boolean(layers.showClassicalZh);
 
   return (
     <>
-    <div
-      className="modal-backdrop"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`生成手机分享海报 · ${entry.titleZh}`}
-    >
-      <div className="modal-card share-modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header share-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
-            <QrCode size={20} color="var(--accent-vermilion)" style={{ flexShrink: 0 }} />
-            <h3
-              className="share-modal-title"
-              style={{
-                fontSize: '1.02rem',
-                fontWeight: 700,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              分享海报与注音念诵本（PDF / Word · 扫码听音）· {entry.titleZh}
-            </h3>
-          </div>
-          <button
-            id="close-share-modal-btn"
-            type="button"
-            className="btn-scholarly"
-            style={{ flexShrink: 0 }}
-            onClick={onClose}
-          >
-            <X size={16} />
-            <span>关闭</span>
-          </button>
-        </div>
-
-        {/* Mobile Segmented View Switcher */}
-        <div className="share-mobile-tab-bar">
-          <button
-            type="button"
-            className={`share-mobile-tab-btn ${mobilePane === 'preview' ? 'active' : ''}`}
-            onClick={() => setMobilePane('preview')}
-          >
-            <Smartphone size={14} />
-            <span>
-              海报预览{totalPages > 1 ? ` (${clampedPageIndex + 1}/${totalPages}张)` : '与分享'}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`share-mobile-tab-btn ${mobilePane === 'controls' ? 'active' : ''}`}
-            onClick={() => setMobilePane('controls')}
-          >
-            <Sparkles size={14} />
-            <span>内容与句段设置</span>
-          </button>
-        </div>
-
-        <div className="share-modal-grid">
-          {/* Left Controls Column */}
-          <div
-            className={`share-controls-pane ${
-              mobilePane === 'preview' ? 'is-hidden-mobile' : ''
-            }`}
-          >
-            {/* 1. Mobile Aspect Ratio, Theme & Block Layout */}
-            <div className="share-section-box">
-              <div className="share-section-head">
-                <span className="share-section-title">
-                  <Smartphone size={15} color="var(--accent-vermilion)" />
-                  <span>1. 手机图片比例、配色与版式</span>
-                </span>
-                <span className="share-section-hint">超长自动分页 · 固定手机比例免滚动</span>
+      <div
+        className="modal-backdrop share-modal-backdrop"
+        data-theme={theme}
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`分享海报与注音念诵本 · ${entry.titleZh}`}
+      >
+        <div className="modal-card share-modal-card" onClick={(e) => e.stopPropagation()}>
+          {/* Unified Compact Header */}
+          <header className="share-studio-header">
+            <div className="share-header-brand">
+              <span className="share-header-seal" aria-hidden="true">
+                <QrCode size={16} />
+              </span>
+              <div className="share-header-title-wrap">
+                <h3 className="share-modal-title" title={entry.titleZh}>
+                  {entry.titleZh}
+                </h3>
               </div>
+            </div>
 
-              <div className="share-option-pills">
-                <button
-                  type="button"
-                  className={`script-toggle-chip ${ratio === '9:16' ? 'active' : ''}`}
-                  onClick={() => {
-                    setRatio('9:16');
-                    setCurrentPageIndex(0);
-                  }}
-                >
-                  9:16 标准手机竖屏 (1080×1920)
-                </button>
-                <button
-                  type="button"
-                  className={`script-toggle-chip ${ratio === '3:4' ? 'active' : ''}`}
-                  onClick={() => {
-                    setRatio('3:4');
-                    setCurrentPageIndex(0);
-                  }}
-                >
-                  3:4 社交图文比例 (1080×1440)
-                </button>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '0.6rem',
-                  justifyContent: 'space-between',
-                }}
+            <div className="share-mode-switcher" role="tablist" aria-label="分享输出模式">
+              <button
+                id="share-mode-poster-tab"
+                type="button"
+                role="tab"
+                aria-selected={studioMode === 'poster'}
+                className={`share-mode-tab ${studioMode === 'poster' ? 'active' : ''}`}
+                onClick={() => setStudioMode('poster')}
               >
-                <div className="share-option-pills">
+                <ImageIcon size={14} />
+                <span>分享海报</span>
+                {totalPages > 1 && <span className="share-mode-badge">{totalPages}张</span>}
+              </button>
+              <button
+                id="share-mode-book-tab"
+                type="button"
+                role="tab"
+                aria-selected={studioMode === 'book'}
+                className={`share-mode-tab ${studioMode === 'book' ? 'active' : ''}`}
+                onClick={() => setStudioMode('book')}
+              >
+                <BookOpen size={14} />
+                <span>注音念诵本</span>
+                <span className="share-mode-badge">PDF·Word</span>
+              </button>
+            </div>
+
+            <div className="share-header-actions">
+              <button
+                id="share-header-copy-link-btn"
+                type="button"
+                className={`share-ghost-btn ${copiedAction === 'link' ? 'is-copied' : ''}`}
+                onClick={handleCopyLink}
+                title="复制扫码听音直达链接"
+              >
+                {copiedAction === 'link' ? <Check size={14} /> : <Link2 size={14} />}
+                <span>{copiedAction === 'link' ? '已复制' : '复制链接'}</span>
+              </button>
+              <button
+                id="close-share-modal-btn"
+                type="button"
+                className="share-close-btn"
+                onClick={onClose}
+                aria-label="关闭分享窗口"
+                title="关闭 (Esc)"
+              >
+                <X size={17} />
+              </button>
+            </div>
+          </header>
+
+          {/* ============================================================
+              TAB 1: POSTER SHARE STUDIO (Hero Preview + Streamlined Controls)
+              ============================================================ */}
+          <div
+            id="share-poster-studio-panel"
+            className="share-studio-body share-poster-layout"
+            role="tabpanel"
+            aria-labelledby="share-mode-poster-tab"
+            hidden={studioMode !== 'poster'}
+          >
+            {/* Left: Hero Live Poster Stage */}
+            <div className="share-stage-pane">
+              <div className="share-phone-stage">
+                {totalPages > 1 && (
                   <button
+                    id="share-poster-prev-edge-btn"
                     type="button"
-                    className={`preset-mode-pill ${posterTheme === 'xuan-light' ? 'active' : ''}`}
-                    onClick={() => setPosterTheme('xuan-light')}
+                    className="share-stage-nav-btn prev"
+                    disabled={clampedPageIndex <= 0}
+                    onClick={goToPrevPage}
+                    aria-label="上一张图片"
+                    title="上一张图片 (←)"
                   >
-                    宣纸朱印（浅色）
+                    <ChevronLeft size={18} />
                   </button>
-                  <button
-                    type="button"
-                    className={`preset-mode-pill ${posterTheme === 'sutra-dark' ? 'active' : ''}`}
-                    onClick={() => setPosterTheme('sutra-dark')}
-                  >
-                    紫金写经（深色）
-                  </button>
-                  <button
-                    id="share-toggle-rainbow-lines-btn"
-                    type="button"
-                    className={`preset-mode-pill share-rainbow-toggle-pill ${
-                      layers.showRainbowLineGuide !== false ? 'active' : ''
+                )}
+
+                <div
+                  className="share-phone-frame"
+                  onTouchStart={handlePreviewTouchStart}
+                  onTouchEnd={handlePreviewTouchEnd}
+                >
+                  <div
+                    className={`share-poster-viewport ${
+                      ratio === '3:4' ? 'ratio-3-4' : 'ratio-9-16'
                     }`}
-                    aria-pressed={layers.showRainbowLineGuide !== false}
-                    onClick={() =>
-                      setLayers((prev) => ({
-                        ...prev,
-                        showRainbowLineGuide: prev.showRainbowLineGuide === false,
-                      }))
-                    }
-                    title="开启后分享图片每行自动带 6 色柔和彩虹底纹，念诵长咒不串行"
                   >
-                    <span className="rainbow-swatch-icon" aria-hidden="true" />
-                    <span>彩虹防串行：{layers.showRainbowLineGuide !== false ? '开' : '关'}</span>
-                  </button>
+                    {isBusy && !renderedPoster ? (
+                      <div className="share-poster-placeholder">
+                        <Loader2 size={24} className="spin-icon" />
+                        <span>正在生成高清海报…</span>
+                      </div>
+                    ) : renderError ? (
+                      <div className="share-poster-error">渲染失败：{renderError}</div>
+                    ) : renderedPoster ? (
+                      <>
+                        <img
+                          id="share-poster-preview-img"
+                          src={renderedPoster.dataUrl}
+                          alt={`${entry.titleZh} 梵音分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张（点击全屏预览）`}
+                          className="share-poster-img share-poster-img-clickable"
+                          onClick={handlePosterPreviewClick}
+                          title="点击全屏放大预览海报"
+                        />
+                        <button
+                          id="share-poster-fullscreen-btn"
+                          type="button"
+                          className="share-poster-expand-badge"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openFullscreenPreview(false);
+                          }}
+                          aria-label="全屏放大预览分享海报"
+                          title="点击全屏放大预览"
+                        >
+                          <Maximize2 size={12} />
+                          <span>全屏</span>
+                        </button>
+                        {isBusy && (
+                          <div className="share-poster-updating-pill" aria-live="polite">
+                            <Loader2 size={13} className="spin-icon" />
+                            <span>更新中…</span>
+                          </div>
+                        )}
+                      </>
+                    ) : null}
+                  </div>
                 </div>
 
-                <div className="share-option-pills">
+                {totalPages > 1 && (
                   <button
-                    id="share-layout-compact-btn"
+                    id="share-poster-next-edge-btn"
                     type="button"
-                    className={`preset-mode-pill ${
-                      effectiveLayoutStyle === 'compact-interlinear' ? 'active' : ''
-                    }`}
-                    onClick={() => {
-                      setLayoutStyle('compact-interlinear');
-                      setCurrentPageIndex(0);
-                    }}
-                    title="仿经折紧凑对音排版：悉昙、IAST、梵音拼读横向逐词对齐排布，单页容纳数十句最省页数"
+                    className="share-stage-nav-btn next"
+                    disabled={clampedPageIndex >= totalPages - 1}
+                    onClick={goToNextPage}
+                    aria-label="下一张图片"
+                    title="下一张图片 (→)"
                   >
-                    <Rows3 size={13} />
-                    <span>紧凑对音排版</span>
+                    <ChevronRight size={18} />
                   </button>
-                  <button
-                    id="share-layout-verse-rows-btn"
-                    type="button"
-                    className={`preset-mode-pill ${
-                      effectiveLayoutStyle === 'verse-rows' ? 'active' : ''
-                    }`}
-                    onClick={() => {
-                      setLayoutStyle('verse-rows');
-                      setCurrentPageIndex(0);
-                    }}
-                    title="按句纵向排列所选文种与注音层，超长自动分多张标准手机图"
-                  >
-                    <AlignLeft size={13} />
-                    <span>逐句对照排版</span>
-                  </button>
-                  <button
-                    id="share-layout-siddham-blocks-btn"
-                    type="button"
-                    className={`preset-mode-pill ${
-                      effectiveLayoutStyle === 'siddham-blocks' ? 'active' : ''
-                    }`}
-                    disabled={allBlocks.length === 0}
-                    onClick={() => {
-                      setLayoutStyle('siddham-blocks');
-                      setCurrentPageIndex(0);
-                    }}
-                    title={
-                      allBlocks.length === 0
-                        ? '当前条目无悉昙字块，已自动使用逐句排版'
-                        : '将每一块勾选的悉昙字与拼读/IAST 排成方格字帖，超长自动分页'
-                    }
-                  >
-                    <Grid size={13} />
-                    <span>悉昙字块方格帖</span>
-                  </button>
+                )}
+              </div>
+
+              {/* Compact Inline Pager & Resolution Hint */}
+              <div className="share-stage-caption">
+                {posterPlan && totalPages > 1 && currentPageSummary ? (
+                  <div className="share-compact-pager" aria-label="多张海报切换导航">
+                    <button
+                      id="share-poster-prev-btn"
+                      type="button"
+                      className="share-pager-icon-btn"
+                      disabled={clampedPageIndex <= 0}
+                      onClick={goToPrevPage}
+                      aria-label="上一张"
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+
+                    {totalPages <= 7 ? (
+                      <div className="share-pager-pills" role="tablist" aria-label="选择海报页码">
+                        {posterPlan.pages.map((p) => (
+                          <button
+                            key={p.pageIndex}
+                            type="button"
+                            role="tab"
+                            aria-selected={p.pageIndex === clampedPageIndex}
+                            className={`share-pager-num-btn ${
+                              p.pageIndex === clampedPageIndex ? 'active' : ''
+                            }`}
+                            onClick={() => setCurrentPageIndex(p.pageIndex)}
+                            title={`第 ${p.pageNumber} 张 · ${p.rangeLabelZh}`}
+                          >
+                            {p.pageNumber}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <select
+                        id="share-poster-page-select"
+                        className="share-pager-select"
+                        value={clampedPageIndex}
+                        onChange={(e) => setCurrentPageIndex(Number(e.target.value))}
+                        aria-label="快速跳转至指定图片"
+                      >
+                        {posterPlan.pages.map((p) => (
+                          <option key={p.pageIndex} value={p.pageIndex}>
+                            第 {p.pageNumber}/{totalPages} 张 · {p.rangeLabelZh}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <button
+                      id="share-poster-next-btn"
+                      type="button"
+                      className="share-pager-icon-btn"
+                      disabled={clampedPageIndex >= totalPages - 1}
+                      onClick={goToNextPage}
+                      aria-label="下一张"
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                ) : null}
+
+                <div className="share-stage-meta-line">
+                  <span>
+                    {totalPages > 1 && currentPageSummary
+                      ? `第 ${clampedPageIndex + 1}/${totalPages} 张 · ${currentPageSummary.rangeLabelZh} · 点击图片可全屏放大预览`
+                      : `点击图片可全屏放大预览${
+                          posterPlan ? ` · ${posterPlan.canvasWidth}×${posterPlan.canvasHeight}` : ''
+                        }`}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* 2. Arbitrary Script & Phonetic Layer Combination */}
-            <div className="share-section-box">
-              <div className="share-section-head">
-                <span className="share-section-title">
-                  <Sparkles size={15} color="var(--accent-gold)" />
-                  <span>2. 自由组合图片显示内容（可任意多选）</span>
-                </span>
-                <div className="share-option-pills">
-                  {!isStrictChineseOnly && (
-                    <>
+            {/* Right: Streamlined Controls + Pinned Export Footer */}
+            <div className="share-studio-sidebar">
+              <div className="share-studio-controls">
+                {/* Essential Control 1: Content Preset (or Ruby Mode for Classical Chinese) */}
+                {!isStrictChineseOnly ? (
+                  <div className="share-control-group">
+                    <div className="share-control-label-row">
+                      <span className="share-control-label">显示内容</span>
+                      <span className="share-control-meta">
+                        {activePreset === 'custom' ? `自定义 · 已选 ${activeLayerCount} 项` : `已选 ${activeLayerCount} 项`}
+                      </span>
+                    </div>
+                    <div className="share-segmented cols-4" role="group" aria-label="快捷内容方案">
+                      {LAYER_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={activePreset === preset.id}
+                          className={`share-seg-btn ${activePreset === preset.id ? 'active' : ''}`}
+                          onClick={() => applyLayerPreset(preset.id)}
+                          title={preset.title}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Inline Ruby Mode Selector (only when Chinese text is displayed) */}
+                {showInlinePosterRuby && (
+                  <div className="share-control-group">
+                    <div className="share-control-label-row">
+                      <span className="share-control-label">古汉注音</span>
+                      <span className="share-control-meta">仁慧草堂审音</span>
+                    </div>
+                    <div className="share-segmented cols-3" role="group" aria-label="海报古汉注音模式">
+                      {HAN_RUBY_MODE_OPTIONS.map((opt) => {
+                        const active = activeBookRubyMode === opt.mode;
+                        return (
+                          <button
+                            key={opt.mode}
+                            id={`share-poster-ruby-mode-${opt.mode}-btn`}
+                            type="button"
+                            aria-pressed={active}
+                            className={`share-seg-btn ${active ? 'active' : ''}`}
+                            onClick={() => setHanRubyMode(opt.mode)}
+                            title={opt.title}
+                          >
+                            {opt.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Essential Control 2: Ratio + Theme on a single balanced 2-column row */}
+                <div className="share-control-pair">
+                  <div className="share-control-group">
+                    <span className="share-control-label">画幅</span>
+                    <div className="share-segmented cols-2" role="group" aria-label="海报比例">
                       <button
                         type="button"
-                        className="btn-scholarly"
-                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                        onClick={() => applyLayerPreset('core3')}
+                        aria-pressed={ratio === '9:16'}
+                        className={`share-seg-btn ${ratio === '9:16' ? 'active' : ''}`}
+                        onClick={() => {
+                          setRatio('9:16');
+                          setCurrentPageIndex(0);
+                        }}
                       >
-                        悉昙+IAST+拼读
+                        9:16 竖屏
                       </button>
                       <button
                         type="button"
-                        className="btn-scholarly"
-                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                        onClick={() => applyLayerPreset('siddham-only')}
+                        aria-pressed={ratio === '3:4'}
+                        className={`share-seg-btn ${ratio === '3:4' ? 'active' : ''}`}
+                        onClick={() => {
+                          setRatio('3:4');
+                          setCurrentPageIndex(0);
+                        }}
                       >
-                        仅悉昙字
+                        3:4 卡片
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="share-control-group">
+                    <span className="share-control-label">配色</span>
+                    <div className="share-segmented cols-2" role="group" aria-label="海报配色">
+                      <button
+                        type="button"
+                        aria-pressed={posterTheme === 'xuan-light'}
+                        className={`share-seg-btn ${posterTheme === 'xuan-light' ? 'active' : ''}`}
+                        onClick={() => setPosterTheme('xuan-light')}
+                      >
+                        <span className="share-theme-dot light" aria-hidden="true" />
+                        <span>宣纸</span>
                       </button>
                       <button
                         type="button"
-                        className="btn-scholarly"
-                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                        onClick={() => applyLayerPreset('chanting')}
+                        aria-pressed={posterTheme === 'sutra-dark'}
+                        className={`share-seg-btn ${posterTheme === 'sutra-dark' ? 'active' : ''}`}
+                        onClick={() => setPosterTheme('sutra-dark')}
                       >
-                        助读全套
+                        <span className="share-theme-dot dark" aria-hidden="true" />
+                        <span>紫金</span>
                       </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                    onClick={() => applyLayerPreset('sync-reader')}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Essential Control 3: Layout Style + Rainbow Guide */}
+                <div className="share-control-group">
+                  <div className="share-control-label-row">
+                    <span className="share-control-label">排版样式</span>
+                    <button
+                      id="share-toggle-rainbow-lines-btn"
+                      type="button"
+                      className={`share-rainbow-chip ${
+                        layers.showRainbowLineGuide !== false ? 'active' : ''
+                      }`}
+                      aria-pressed={layers.showRainbowLineGuide !== false}
+                      onClick={() =>
+                        setLayers((prev) => ({
+                          ...prev,
+                          showRainbowLineGuide: prev.showRainbowLineGuide === false,
+                        }))
+                      }
+                      title="开启后分享图片每行自动带 6 色柔和彩虹底纹，念诵长咒不串行"
+                    >
+                      <span className="share-rainbow-dot" aria-hidden="true" />
+                      <span>彩虹防串行：{layers.showRainbowLineGuide !== false ? '开' : '关'}</span>
+                    </button>
+                  </div>
+                  <div
+                    className={`share-segmented ${allBlocks.length > 0 ? 'cols-3' : 'cols-2'}`}
+                    role="group"
+                    aria-label="排版方式"
                   >
-                    同步阅读页
-                  </button>
+                    <button
+                      id="share-layout-compact-btn"
+                      type="button"
+                      aria-pressed={effectiveLayoutStyle === 'compact-interlinear'}
+                      className={`share-seg-btn ${
+                        effectiveLayoutStyle === 'compact-interlinear' ? 'active' : ''
+                      }`}
+                      onClick={() => {
+                        setLayoutStyle('compact-interlinear');
+                        setCurrentPageIndex(0);
+                      }}
+                      title="仿经折紧凑对音排版，单页容纳最多句段"
+                    >
+                      <Rows3 size={13} />
+                      <span>紧凑对音</span>
+                    </button>
+                    <button
+                      id="share-layout-verse-rows-btn"
+                      type="button"
+                      aria-pressed={effectiveLayoutStyle === 'verse-rows'}
+                      className={`share-seg-btn ${
+                        effectiveLayoutStyle === 'verse-rows' ? 'active' : ''
+                      }`}
+                      onClick={() => {
+                        setLayoutStyle('verse-rows');
+                        setCurrentPageIndex(0);
+                      }}
+                      title="按句纵向排列所选文种与注音层"
+                    >
+                      <AlignLeft size={13} />
+                      <span>逐句对照</span>
+                    </button>
+                    {allBlocks.length > 0 && (
+                      <button
+                        id="share-layout-siddham-blocks-btn"
+                        type="button"
+                        aria-pressed={effectiveLayoutStyle === 'siddham-blocks'}
+                        className={`share-seg-btn ${
+                          effectiveLayoutStyle === 'siddham-blocks' ? 'active' : ''
+                        }`}
+                        onClick={() => {
+                          setLayoutStyle('siddham-blocks');
+                          setCurrentPageIndex(0);
+                        }}
+                        title="将悉昙字与拼读/IAST 排成方格字帖"
+                      >
+                        <Grid size={13} />
+                        <span>方格字帖</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Progressive Disclosure Accordions (Collapsed by default for clean focus) */}
+                <div className="share-accordions">
+                  {hasRangeControls && (
+                    <div
+                      id="share-accordion-range"
+                      className={`share-accordion ${openPanel === 'range' ? 'is-open' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="share-accordion-trigger"
+                        aria-expanded={openPanel === 'range'}
+                        onClick={() =>
+                          setOpenPanel((cur) => (cur === 'range' ? 'none' : 'range'))
+                        }
+                      >
+                        <span className="share-accordion-title">
+                          <ListChecks size={14} />
+                          <span>句段与字块范围</span>
+                        </span>
+                        <span className="share-accordion-right">
+                          <span className="share-accordion-summary">{rangeSummaryLabel}</span>
+                          <ChevronDown size={14} className="share-accordion-chevron" />
+                        </span>
+                      </button>
+
+                      {openPanel === 'range' && (
+                        <div className="share-accordion-body">
+                          {entry.verses.length > 1 && (
+                            <>
+                              <div className="share-mini-toolbar">
+                                <span className="share-mini-label">
+                                  句段（{sortedVerseIndices.length}/{entry.verses.length}）
+                                </span>
+                                <div className="share-mini-actions">
+                                  <button
+                                    type="button"
+                                    className="share-mini-btn"
+                                    onClick={() => {
+                                      setSelectedVerseSet(new Set([0]));
+                                      setCustomBlockSet(null);
+                                      setCurrentPageIndex(0);
+                                    }}
+                                  >
+                                    仅首句
+                                  </button>
+                                  {entry.verses.length > 3 && (
+                                    <button
+                                      type="button"
+                                      className="share-mini-btn"
+                                      onClick={() => {
+                                        setSelectedVerseSet(new Set([0, 1, 2]));
+                                        setCustomBlockSet(null);
+                                        setCurrentPageIndex(0);
+                                      }}
+                                    >
+                                      前 3 句
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="share-mini-btn is-accent"
+                                    onClick={() => {
+                                      setSelectedVerseSet(
+                                        new Set(
+                                          Array.from({ length: entry.verses.length }, (_, i) => i)
+                                        )
+                                      );
+                                      setCustomBlockSet(null);
+                                      setCurrentPageIndex(0);
+                                    }}
+                                  >
+                                    全选
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="share-verse-list">
+                                {visibleVersePreviewItems.map((v, idx) => {
+                                  const checked = selectedVerseSet.has(idx);
+                                  return (
+                                    <button
+                                      key={v.id}
+                                      type="button"
+                                      aria-pressed={checked}
+                                      className={`share-verse-row ${checked ? 'checked' : ''}`}
+                                      onClick={() => toggleVerse(idx)}
+                                    >
+                                      <span className="share-check-box">{checked ? '✓' : ''}</span>
+                                      <span className="share-verse-num">
+                                        {String(v.index).padStart(2, '0')}
+                                      </span>
+                                      <span className="share-verse-preview">
+                                        {v.sidSnippet && (
+                                          <span className="share-verse-sid">{v.sidSnippet}</span>
+                                        )}
+                                        <span className="share-verse-iast">{v.subText}</span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                                {entry.verses.length > verseRenderLimit && (
+                                  <div className="share-block-more-bar">
+                                    <span className="share-section-hint">
+                                      前 {verseRenderLimit} / {entry.verses.length} 句
+                                    </span>
+                                    <div className="share-mini-actions">
+                                      <button
+                                        type="button"
+                                        className="share-mini-btn"
+                                        onClick={() =>
+                                          setVerseRenderLimit((n) =>
+                                            Math.min(entry.verses.length, n + 100)
+                                          )
+                                        }
+                                      >
+                                        +100 句
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="share-mini-btn"
+                                        onClick={() => setVerseRenderLimit(entry.verses.length)}
+                                      >
+                                        全部
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          )}
+
+                          {allBlocks.length > 0 && (
+                            <div className="share-sub-disclosure">
+                              <div className="share-mini-toolbar">
+                                <button
+                                  type="button"
+                                  className="share-sub-toggle"
+                                  aria-expanded={showBlockPicker}
+                                  onClick={() => setShowBlockPicker((v) => !v)}
+                                >
+                                  <ChevronDown
+                                    size={13}
+                                    className={showBlockPicker ? 'is-rotated' : ''}
+                                  />
+                                  <span>
+                                    逐块筛选悉昙字块（{activeBlockCount}/{allBlocks.length}）
+                                  </span>
+                                </button>
+                                {showBlockPicker && (
+                                  <div className="share-mini-actions">
+                                    <button
+                                      type="button"
+                                      className="share-mini-btn"
+                                      onClick={() => setCustomBlockSet(null)}
+                                    >
+                                      全选
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="share-mini-btn"
+                                      onClick={() =>
+                                        allBlocks[0] &&
+                                        setCustomBlockSet(new Set([allBlocks[0].id]))
+                                      }
+                                    >
+                                      仅首块
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              {showBlockPicker && (
+                                <>
+                                  <div className="share-siddham-grid">
+                                    {visiblePickerBlocks.map((blk) => {
+                                      const isSelected = customBlockSet
+                                        ? customBlockSet.has(blk.id)
+                                        : true;
+                                      return (
+                                        <button
+                                          key={blk.id}
+                                          type="button"
+                                          aria-pressed={isSelected}
+                                          className={`share-siddham-chip ${
+                                            isSelected ? 'checked' : ''
+                                          }`}
+                                          onClick={() => toggleSingleBlock(blk.id)}
+                                          title={`点击勾选或取消：${blk.iast}`}
+                                        >
+                                          <span className="share-check-box">
+                                            {isSelected ? '✓' : ''}
+                                          </span>
+                                          <span className="share-chip-sid">{blk.siddham}</span>
+                                          <span className="share-chip-phon">
+                                            <PhoneticText text={blk.modernZh} />
+                                          </span>
+                                          <span className="share-chip-iast">{blk.iast}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  {allBlocks.length > blockRenderLimit && (
+                                    <div className="share-block-more-bar">
+                                      <span className="share-section-hint">
+                                        前 {blockRenderLimit} / {allBlocks.length} 块
+                                      </span>
+                                      <div className="share-mini-actions">
+                                        <button
+                                          type="button"
+                                          className="share-mini-btn"
+                                          onClick={() =>
+                                            setBlockRenderLimit((n) =>
+                                              Math.min(allBlocks.length, n + 120)
+                                            )
+                                          }
+                                        >
+                                          +120 块
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="share-mini-btn"
+                                          onClick={() => setBlockRenderLimit(allBlocks.length)}
+                                        >
+                                          全部
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Accordion 2: Granular Layers & QR Settings */}
+                  <div
+                    id="share-accordion-advanced"
+                    className={`share-accordion ${openPanel === 'advanced' ? 'is-open' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="share-accordion-trigger"
+                      aria-expanded={openPanel === 'advanced'}
+                      onClick={() =>
+                        setOpenPanel((cur) => (cur === 'advanced' ? 'none' : 'advanced'))
+                      }
+                    >
+                      <span className="share-accordion-title">
+                        <SlidersHorizontal size={14} />
+                        <span>自定义显示项与二维码</span>
+                      </span>
+                      <span className="share-accordion-right">
+                        <span className="share-accordion-summary">
+                          {activeLayerCount} 项 · {autoListenOnScan ? '扫码听音' : '仅开经页'}
+                        </span>
+                        <ChevronDown size={14} className="share-accordion-chevron" />
+                      </span>
+                    </button>
+
+                    {openPanel === 'advanced' && (
+                      <div className="share-accordion-body">
+                        <div className="share-chip-cloud" role="group" aria-label="自定义显示层">
+                          {visibleLayerOptions.map((item) => {
+                            const isOn = Boolean(layers[item.key]);
+                            const label =
+                              isStrictChineseOnly && item.zhOnlyLabel
+                                ? item.zhOnlyLabel
+                                : item.label;
+                            return (
+                              <button
+                                key={item.key}
+                                type="button"
+                                aria-pressed={isOn}
+                                className={`share-tag-chip ${isOn ? 'checked' : ''}`}
+                                onClick={() => toggleLayer(item.key)}
+                              >
+                                <span className="share-tag-check" aria-hidden="true">
+                                  {isOn ? '✓' : '+'}
+                                </span>
+                                <span>{label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="share-qr-settings-block">
+                          <div className="share-qr-toggle-row">
+                            <span className="share-mini-label">右下角二维码行为</span>
+                            <button
+                              type="button"
+                              aria-pressed={autoListenOnScan}
+                              className={`share-mini-btn ${autoListenOnScan ? 'is-accent' : ''}`}
+                              onClick={() => setAutoListenOnScan((v) => !v)}
+                            >
+                              {autoListenOnScan ? '✓ 扫码直达听音' : '仅打开经文页'}
+                            </button>
+                          </div>
+
+                          <div className="share-url-input-row">
+                            <input
+                              type="url"
+                              className="share-url-input"
+                              value={baseUrlInput}
+                              onChange={(e) => setBaseUrlInput(e.target.value)}
+                              placeholder={OFFICIAL_WEBSITE_URL}
+                              aria-label="二维码跳转网站根域名"
+                            />
+                            <button
+                              type="button"
+                              className="share-mini-btn"
+                              onClick={handleCopyLink}
+                            >
+                              {copiedAction === 'link' ? '已复制' : '复制'}
+                            </button>
+                          </div>
+
+                          {qrFitInfo.isLocalDraftTooLongForQr && (
+                            <div className="share-qr-warn-note" role="note">
+                              自订草稿超出单码容量，二维码已自动保持官网直达码以避免扫码失败。
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="share-layer-grid">
-                {(isStrictChineseOnly
-                  ? LAYER_OPTIONS.filter(
-                      (o) => o.key === 'showClassicalZh' || o.key === 'showHeaderMeta'
-                    )
-                  : LAYER_OPTIONS
-                ).map((item) => {
-                  const isOn = Boolean(layers[item.key]);
-                  const label = isStrictChineseOnly && item.zhOnlyLabel ? item.zhOnlyLabel : item.label;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      aria-pressed={isOn}
-                      className={`share-layer-check ${isOn ? 'checked' : ''}`}
-                      onClick={() => toggleLayer(item.key)}
-                    >
-                      <span className="share-check-box">{isOn ? '✓' : ''}</span>
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(isStrictChineseOnly || layers.showClassicalZh) && (
-                <div className="share-ruby-mode-box" role="group" aria-label="仁慧草堂佛经注音模式">
-                  <div className="share-ruby-mode-head">
-                    <span className="share-ruby-mode-label">
-                      <BookOpen size={13} color="var(--accent-vermilion)" />
-                      <span>古汉字注音方式（仁慧草堂审音体系）</span>
-                    </span>
-                    <span className="share-section-hint">同步作用于海报与 PDF / Word 念诵本</span>
+              {/* Pinned Bottom Export Action Footer */}
+              <div className="share-studio-footer">
+                {batchProgress && (
+                  <div className="share-batch-progress-box" aria-live="polite">
+                    <div className="share-batch-progress-head">
+                      <span className="share-inline-spinner">
+                        <Loader2 size={13} className="spin-icon" />
+                        <span>
+                          {batchProgress.mode === 'zip'
+                            ? '正在打包全套图片'
+                            : batchProgress.mode === 'album'
+                              ? '正在准备保存至手机相册'
+                              : '正在准备多图分享'}{' '}
+                          ({batchProgress.done} / {batchProgress.total})
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className="share-mini-btn"
+                        onClick={() => {
+                          batchCancelledRef.current = true;
+                        }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                    <div className="share-batch-progress-track">
+                      <div
+                        className="share-batch-progress-fill"
+                        style={{
+                          width: `${Math.round(
+                            (batchProgress.done / Math.max(1, batchProgress.total)) * 100
+                          )}%`,
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="share-option-pills">
+                )}
+
+                {statusNotice && !isFullscreenOpen && studioMode === 'poster' && (
+                  <div className="share-status-notice" role="status" aria-live="polite">
+                    {statusNotice}
+                  </div>
+                )}
+
+                <div className="share-cta-stack">
+                  {/* Single Unmistakable Primary Action */}
+                  {showMobileAlbumUi ? (
+                    <button
+                      id="share-poster-save-album-btn"
+                      type="button"
+                      className="share-btn share-btn-primary"
+                      disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                      onClick={handleSaveCurrentToAlbum}
+                    >
+                      <ImageDown size={16} />
+                      <span>
+                        {totalPages > 1
+                          ? `保存第 ${clampedPageIndex + 1} 张到相册`
+                          : '保存到手机相册'}
+                      </span>
+                    </button>
+                  ) : canNativeShare ? (
+                    <button
+                      id="share-poster-native-btn"
+                      type="button"
+                      className="share-btn share-btn-primary"
+                      disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                      onClick={handleNativeShare}
+                    >
+                      <Share2 size={16} />
+                      <span>
+                        {totalPages > 1 && totalPages <= MAX_MULTI_NATIVE_SHARE_FILES
+                          ? `一键分享全部 ${totalPages} 张海报`
+                          : totalPages > 1
+                            ? `分享第 ${clampedPageIndex + 1}/${totalPages} 张海报`
+                            : '一键分享海报'}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      id="share-poster-download-btn"
+                      type="button"
+                      className="share-btn share-btn-primary"
+                      disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                      onClick={handleDownloadButtonClick}
+                    >
+                      <Download size={16} />
+                      <span>
+                        {totalPages > 1
+                          ? `下载第 ${clampedPageIndex + 1} 张高清 PNG`
+                          : '下载高清海报 PNG'}
+                      </span>
+                    </button>
+                  )}
+
+                  {/* Secondary Utility Row (Always max 2-3 calm buttons) */}
+                  <div className="share-cta-row">
+                    {showMobileAlbumUi ? (
+                      <>
+                        {canNativeShare ? (
+                          <button
+                            id="share-poster-native-btn"
+                            type="button"
+                            className="share-btn share-btn-secondary"
+                            disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                            onClick={handleNativeShare}
+                          >
+                            <Share2 size={14} />
+                            <span>系统分享</span>
+                          </button>
+                        ) : (
+                          <button
+                            id="share-poster-copy-img-btn"
+                            type="button"
+                            className="share-btn share-btn-secondary"
+                            disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                            onClick={handleCopyImage}
+                          >
+                            {copiedAction === 'image' ? <Check size={14} /> : <Copy size={14} />}
+                            <span>{copiedAction === 'image' ? '已复制' : '复制图片'}</span>
+                          </button>
+                        )}
+                        <button
+                          id="share-poster-download-btn"
+                          type="button"
+                          className="share-btn share-btn-secondary"
+                          disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                          onClick={handleDownloadButtonClick}
+                          aria-haspopup="dialog"
+                        >
+                          <Download size={14} />
+                          <span>更多保存</span>
+                          <ChevronDown size={13} />
+                        </button>
+                      </>
+                    ) : canNativeShare ? (
+                      <>
+                        <button
+                          id="share-poster-download-btn"
+                          type="button"
+                          className="share-btn share-btn-secondary"
+                          disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                          onClick={handleDownloadButtonClick}
+                        >
+                          <Download size={14} />
+                          <span>{totalPages > 1 ? `下载第 ${clampedPageIndex + 1} 张` : '下载 PNG'}</span>
+                        </button>
+                        <button
+                          id="share-poster-copy-img-btn"
+                          type="button"
+                          className="share-btn share-btn-secondary"
+                          disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                          onClick={handleCopyImage}
+                        >
+                          {copiedAction === 'image' ? <Check size={14} /> : <Copy size={14} />}
+                          <span>{copiedAction === 'image' ? '已复制' : '复制图片'}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          id="share-poster-copy-img-btn"
+                          type="button"
+                          className="share-btn share-btn-secondary"
+                          disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                          onClick={handleCopyImage}
+                        >
+                          {copiedAction === 'image' ? <Check size={14} /> : <Copy size={14} />}
+                          <span>{copiedAction === 'image' ? '已复制图片' : '复制图片'}</span>
+                        </button>
+                        {totalPages > 1 ? (
+                          <button
+                            id="share-poster-download-all-zip-btn"
+                            type="button"
+                            className="share-btn share-btn-secondary"
+                            disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
+                            onClick={handleDownloadAllZip}
+                          >
+                            <Package size={14} />
+                            <span>打包 {totalPages} 张 ZIP</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="share-btn share-btn-secondary"
+                            onClick={() => setStudioMode('book')}
+                          >
+                            <BookOpen size={14} />
+                            <span>导出 PDF / Word</span>
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Multi-page ZIP button when native share is also present on desktop */}
+                  {totalPages > 1 && canNativeShare && !showMobileAlbumUi && (
+                    <button
+                      id="share-poster-download-all-zip-btn"
+                      type="button"
+                      className="share-btn share-btn-subtle"
+                      disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
+                      onClick={handleDownloadAllZip}
+                    >
+                      <Package size={14} />
+                      <span>打包下载全部 {totalPages} 张海报 (ZIP)</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ============================================================
+              TAB 2: REN HUI CAO TANG CHANTING BOOK STUDIO (PDF / Word / Print)
+              ============================================================ */}
+          <div
+            id="share-chanting-book-export-card"
+            className="share-studio-body share-book-layout"
+            role="tabpanel"
+            aria-labelledby="share-mode-book-tab"
+            aria-label="导出仁慧草堂风格注音念诵本（PDF 与 Word 格式）"
+            hidden={studioMode !== 'book'}
+          >
+            {/* Left: Tactile A4 Zhu-Si-Lan Miniature Preview */}
+            <div className="share-book-stage">
+              <div className="share-a4-folio" aria-hidden="true">
+                <div className="share-a4-frame">
+                  <div className="share-a4-header">
+                    <span className="share-a4-badge">仁慧草堂式正音经本</span>
+                    <div className="share-a4-title">
+                      {Array.from(entry.titleZh).length > 26
+                        ? `${Array.from(entry.titleZh).slice(0, 26).join('')}…`
+                        : entry.titleZh}
+                    </div>
+                    <div className="share-a4-meta">
+                      A4 朱丝栏 · {activeBookVerseIndices.length} 句 ·{' '}
+                      {HAN_RUBY_MODE_OPTIONS.find((o) => o.mode === activeBookRubyMode)?.label}
+                    </div>
+                  </div>
+
+                  <div className="share-a4-content">
+                    {bookPreviewLines.map((line) => (
+                      <div key={line.id} className="share-a4-verse">
+                        {line.siddham && (
+                          <div className="share-a4-siddham">{line.siddham}</div>
+                        )}
+                        {line.iast && <div className="share-a4-iast">{line.iast}</div>}
+                        {line.hanTokens.length > 0 && (
+                          <div className="share-a4-han-line">
+                            {line.hanTokens.map((tok, tIdx) => {
+                              if (tok.isGloss) {
+                                return (
+                                  <span key={tIdx} className="share-a4-gloss">
+                                    {tok.char}
+                                  </span>
+                                );
+                              }
+                              const showRt = shouldShowPreviewRuby(tok, activeBookRubyMode);
+                              return showRt ? (
+                                <ruby
+                                  key={tIdx}
+                                  className={`share-a4-ruby ${
+                                    tok.isBuddhistOverride ? 'is-override' : ''
+                                  }`}
+                                >
+                                  {tok.char}
+                                  <rt>{tok.pinyinMarked}</rt>
+                                </ruby>
+                              ) : (
+                                <span key={tIdx} className="share-a4-char">
+                                  {tok.char}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="share-a4-footer">
+                    <span>附：本经难字审音校核表</span>
+                    <span className="share-a4-qr-stub">
+                      <QrCode size={14} />
+                      <span>扫码听音</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="share-stage-meta-line">
+                <span>自动附扫码听音二维码与本经佛经审音校核表，括弧割註小字不注音</span>
+              </div>
+            </div>
+
+            {/* Right: Clean Book Settings + 3 Direct Export Format Cards */}
+            <div className="share-book-sidebar">
+              <div className="share-studio-controls">
+                {entry.verses.length > 1 && (
+                  <div className="share-control-group">
+                    <div className="share-control-label-row">
+                      <span className="share-control-label">导出范围</span>
+                      {bookExportScope === 'selected' && (
+                        <button
+                          type="button"
+                          className="share-inline-link"
+                          onClick={() => setShowBookVersePicker((v) => !v)}
+                        >
+                          {showBookVersePicker ? '收起句段' : '调整已选句段'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="share-segmented cols-2" role="group" aria-label="念诵本导出范围">
+                      <button
+                        id="share-book-scope-full-btn"
+                        type="button"
+                        className={`share-seg-btn ${bookExportScope === 'full' ? 'active' : ''}`}
+                        aria-pressed={bookExportScope === 'full'}
+                        onClick={() => {
+                          setBookExportScope('full');
+                          setShowBookVersePicker(false);
+                        }}
+                      >
+                        整部全文 ({entry.verses.length}句)
+                      </button>
+                      <button
+                        id="share-book-scope-selected-btn"
+                        type="button"
+                        className={`share-seg-btn ${
+                          bookExportScope === 'selected' ? 'active' : ''
+                        }`}
+                        aria-pressed={bookExportScope === 'selected'}
+                        onClick={() => setBookExportScope('selected')}
+                      >
+                        仅已选 ({sortedVerseIndices.length}句)
+                      </button>
+                    </div>
+
+                    {bookExportScope === 'selected' && showBookVersePicker && (
+                      <div className="share-book-verse-drawer">
+                        <div className="share-verse-list">
+                          {visibleVersePreviewItems.map((v, idx) => {
+                            const checked = selectedVerseSet.has(idx);
+                            return (
+                              <button
+                                key={v.id}
+                                type="button"
+                                aria-pressed={checked}
+                                className={`share-verse-row ${checked ? 'checked' : ''}`}
+                                onClick={() => toggleVerse(idx)}
+                              >
+                                <span className="share-check-box">{checked ? '✓' : ''}</span>
+                                <span className="share-verse-num">
+                                  {String(v.index).padStart(2, '0')}
+                                </span>
+                                <span className="share-verse-preview">
+                                  {v.sidSnippet && (
+                                    <span className="share-verse-sid">{v.sidSnippet}</span>
+                                  )}
+                                  <span className="share-verse-iast">{v.subText}</span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="share-control-group">
+                  <div className="share-control-label-row">
+                    <span className="share-control-label">拼音注音方式</span>
+                    <span className="share-control-meta">仁慧草堂审音体系</span>
+                  </div>
+                  <div className="share-segmented cols-3" role="group" aria-label="念诵本拼音注音样式">
                     {HAN_RUBY_MODE_OPTIONS.map((opt) => {
                       const active = activeBookRubyMode === opt.mode;
                       return (
@@ -1562,1172 +2592,509 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                           key={opt.mode}
                           id={`share-ruby-mode-${opt.mode}-btn`}
                           type="button"
+                          className={`share-seg-btn ${active ? 'active' : ''}`}
                           aria-pressed={active}
-                          className={`preset-mode-pill ${active ? 'active' : ''}`}
                           onClick={() => setHanRubyMode(opt.mode)}
                           title={opt.title}
                         >
-                          {opt.label}
+                          {opt.shortLabel}
                         </button>
                       );
                     })}
                   </div>
-                </div>
-              )}
-            </div>
-
-            {/* 3. Verse Selection */}
-            <div className="share-section-box">
-              <div className="share-section-head">
-                <span className="share-section-title">
-                  <span>
-                    3. 选择句段（已选 {sortedVerseIndices.length} / {entry.verses.length} 句）
-                  </span>
-                </span>
-                <div className="share-option-pills">
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                    onClick={() => {
-                      setSelectedVerseSet(new Set([0]));
-                      setCustomBlockSet(null);
-                      setCurrentPageIndex(0);
-                    }}
-                  >
-                    仅首句
-                  </button>
-                  {entry.verses.length > 3 && (
-                    <button
-                      type="button"
-                      className="btn-scholarly"
-                      style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                      onClick={() => {
-                        setSelectedVerseSet(new Set([0, 1, 2]));
-                        setCustomBlockSet(null);
-                        setCurrentPageIndex(0);
-                      }}
-                    >
-                      前 3 句
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-scholarly gold"
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                    onClick={() => {
-                      setSelectedVerseSet(
-                        new Set(Array.from({ length: entry.verses.length }, (_, i) => i))
-                      );
-                      setCustomBlockSet(null);
-                      setCurrentPageIndex(0);
-                    }}
-                  >
-                    全选 ({entry.verses.length}句)
-                  </button>
-                </div>
-              </div>
-
-              <div className="share-verse-list">
-                {visibleVersePreviewItems.map((v, idx) => {
-                  const checked = selectedVerseSet.has(idx);
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      aria-pressed={checked}
-                      className={`share-verse-row ${checked ? 'checked' : ''}`}
-                      onClick={() => toggleVerse(idx)}
-                    >
-                      <span className="share-check-box">{checked ? '✓' : ''}</span>
-                      <span className="share-verse-num">
-                        第{String(v.index).padStart(2, '0')}句
-                      </span>
-                      <span className="share-verse-preview">
-                        <span className="share-verse-sid">{v.sidSnippet}</span>
-                        <span className="share-verse-iast">{v.subText}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {entry.verses.length > verseRenderLimit && (
-                  <div className="share-block-more-bar">
-                    <span className="share-section-hint">
-                      当前显示前 {verseRenderLimit} / {entry.verses.length} 句（全量已参与分页）
-                    </span>
-                    <div className="share-option-pills">
-                      <button
-                        type="button"
-                        className="btn-scholarly"
-                        style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
-                        onClick={() =>
-                          setVerseRenderLimit((n) => Math.min(entry.verses.length, n + 100))
-                        }
-                      >
-                        展开更多 (+100)
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-scholarly"
-                        style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
-                        onClick={() => setVerseRenderLimit(entry.verses.length)}
-                      >
-                        全部显示
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 4. Granular Per-Block Siddham Selector */}
-            {allBlocks.length > 0 && (
-              <div className="share-section-box">
-                <div className="share-section-head">
-                  <span className="share-section-title">
-                    <span>
-                      4. 逐块点选悉昙字块（已选 {activeBlockCount} / {allBlocks.length} 块）
-                    </span>
-                  </span>
-                  <div className="share-option-pills">
-                    <button
-                      type="button"
-                      className="btn-scholarly"
-                      style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                      onClick={() => setCustomBlockSet(null)}
-                    >
-                      全选字块
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-scholarly"
-                      style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                      onClick={() =>
-                        allBlocks[0] && setCustomBlockSet(new Set([allBlocks[0].id]))
-                      }
-                    >
-                      仅留首块
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-scholarly"
-                      style={{ padding: '0.2rem 0.5rem', fontSize: '0.71rem' }}
-                      onClick={() => setShowBlockPicker((v) => !v)}
-                    >
-                      {showBlockPicker ? '收起字块面板' : '展开逐块选择'}
-                    </button>
-                  </div>
+                  <p className="share-control-desc">{activeRubyDescription}</p>
                 </div>
 
-                {showBlockPicker && (
-                  <>
-                    <div className="share-siddham-grid">
-                      {visiblePickerBlocks.map((blk) => {
-                        const isSelected = customBlockSet
-                          ? customBlockSet.has(blk.id)
-                          : true;
-                        return (
-                          <button
-                            key={blk.id}
-                            type="button"
-                            aria-pressed={isSelected}
-                            className={`share-siddham-chip ${isSelected ? 'checked' : ''}`}
-                            onClick={() => toggleSingleBlock(blk.id)}
-                            title={`点击勾选或取消该字块：${blk.iast}`}
-                          >
-                            <span className="share-check-box">{isSelected ? '✓' : ''}</span>
-                            <span className="share-chip-sid">{blk.siddham}</span>
-                            <span className="share-chip-phon">
-                              <PhoneticText text={blk.modernZh} />
-                            </span>
-                            <span className="share-chip-iast">{blk.iast}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {allBlocks.length > blockRenderLimit && (
-                      <div className="share-block-more-bar">
-                        <span className="share-section-hint">
-                          为保持流畅，当前展示前 {blockRenderLimit} / {allBlocks.length} 块（全量均会参与海报分页）
+                {bookExportState && (
+                  <div className="share-batch-progress-box" aria-live="polite">
+                    <div className="share-batch-progress-head">
+                      <span className="share-inline-spinner">
+                        <Loader2 size={13} className="spin-icon" />
+                        <span>
+                          {bookExportState.kind === 'pdf'
+                            ? `正在排版 A4 PDF 念诵本 (${bookExportState.pageDone} / ${bookExportState.pageTotal} 页)`
+                            : bookExportState.kind === 'docx'
+                              ? '正在生成 Word (.docx) 原生注音念诵本…'
+                              : '正在准备高清矢量打印页面…'}
                         </span>
-                        <div className="share-option-pills">
-                          <button
-                            type="button"
-                            className="btn-scholarly"
-                            style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
-                            onClick={() =>
-                              setBlockRenderLimit((n) => Math.min(allBlocks.length, n + 120))
-                            }
-                          >
-                            展开更多 (+120)
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-scholarly"
-                            style={{ padding: '0.18rem 0.52rem', fontSize: '0.71rem' }}
-                            onClick={() => setBlockRenderLimit(allBlocks.length)}
-                          >
-                            全部显示
-                          </button>
-                        </div>
+                      </span>
+                      {bookExportState.kind === 'pdf' && (
+                        <button
+                          type="button"
+                          className="share-mini-btn"
+                          onClick={handleCancelBookExport}
+                        >
+                          取消
+                        </button>
+                      )}
+                    </div>
+                    {bookExportState.kind === 'pdf' && (
+                      <div className="share-batch-progress-track">
+                        <div
+                          className="share-batch-progress-fill"
+                          style={{
+                            width: `${Math.round(
+                              (bookExportState.pageDone / Math.max(1, bookExportState.pageTotal)) *
+                                100
+                            )}%`,
+                          }}
+                        />
                       </div>
                     )}
-                  </>
+                  </div>
                 )}
-              </div>
-            )}
 
-            {/* 5. QR Target URL & Audio Auto-Play Configuration */}
-            <div className="share-section-box">
-              <div className="share-section-head">
-                <span className="share-section-title">
-                  <Link2 size={15} color="var(--accent-lapis)" />
-                  <span>5. 右下角二维码、官网与音频聆听设置</span>
-                </span>
-                <button
-                  type="button"
-                  className={`script-toggle-chip ${autoListenOnScan ? 'active' : ''}`}
-                  onClick={() => setAutoListenOnScan((v) => !v)}
-                >
-                  {autoListenOnScan ? '✓ 扫码直达音频播放' : '仅打开经文页面'}
-                </button>
-              </div>
+                {statusNotice && !isFullscreenOpen && studioMode === 'book' && (
+                  <div className="share-status-notice" role="status" aria-live="polite">
+                    {statusNotice}
+                  </div>
+                )}
 
-              <div className="share-url-input-row">
-                <input
-                  type="url"
-                  className="text-input"
-                  value={baseUrlInput}
-                  onChange={(e) => setBaseUrlInput(e.target.value)}
-                  placeholder="输入线上网站根地址（默认自动读取当前网址）"
-                  aria-label="二维码跳转网站根域名"
-                />
-                <button
-                  type="button"
-                  className="btn-scholarly"
-                  onClick={handleCopyLink}
-                  title="复制二维码完整音频直达链接"
-                >
-                  {copiedAction === 'link' ? <Check size={14} /> : <Copy size={14} />}
-                  <span>{copiedAction === 'link' ? '已复制链接' : '复制链接'}</span>
-                </button>
-              </div>
-              <div className="share-section-hint" style={{ wordBreak: 'break-all' }}>
-                底部角落小二维码配官网 {OFFICIAL_WEBSITE_URL} 与小字说明，不影响正文阅读 · 扫码直达：{currentPageSummary?.qrUrl || qrUrl}
-              </div>
-              {qrFitInfo.isLocalDraftTooLongForQr && (
-                <div
-                  role="note"
-                  style={{
-                    marginTop: '0.4rem',
-                    padding: '0.45rem 0.65rem',
-                    borderRadius: '6px',
-                    background: 'var(--accent-gold-soft)',
-                    border: '1px solid var(--accent-gold-border)',
-                    color: 'var(--text-secondary)',
-                    fontSize: '0.75rem',
-                    lineHeight: 1.5,
-                  }}
-                >
-                  提示：当前自订草稿文本较长，超出单码可内嵌的二维码容量上限；海报二维码已自动保持官网直达码以避免扫码失败。如需他人扫码直接朗读整段，请先精简所选句段，或导出分享音频/六体对照谱。
+                <div className="share-book-export-list">
+                  <button
+                    id="share-book-export-pdf-btn"
+                    type="button"
+                    className="share-format-card is-primary"
+                    disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+                    onClick={handleExportBookPdf}
+                  >
+                    <span className="share-format-icon">
+                      {bookExportState?.kind === 'pdf' ? (
+                        <Loader2 size={18} className="spin-icon" />
+                      ) : (
+                        <FileDown size={18} />
+                      )}
+                    </span>
+                    <span className="share-format-body">
+                      <span className="share-format-title">导出 A4 PDF 念诵本</span>
+                      <span className="share-format-desc">
+                        朱丝栏经本排版 · 直接阅读或打印，附二维码与审音表
+                      </span>
+                    </span>
+                  </button>
+
+                  <button
+                    id="share-book-export-word-btn"
+                    type="button"
+                    className="share-format-card is-gold"
+                    disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+                    onClick={handleExportBookWord}
+                  >
+                    <span className="share-format-icon">
+                      {bookExportState?.kind === 'docx' ? (
+                        <Loader2 size={18} className="spin-icon" />
+                      ) : (
+                        <FileText size={18} />
+                      )}
+                    </span>
+                    <span className="share-format-body">
+                      <span className="share-format-title">导出 Word 念诵本 (.docx)</span>
+                      <span className="share-format-desc">
+                        Word / WPS 原生拼音指南 · 可自由二次编辑与排版
+                      </span>
+                    </span>
+                  </button>
+
+                  <button
+                    id="share-book-print-vector-btn"
+                    type="button"
+                    className="share-format-card"
+                    disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+                    onClick={handlePrintVectorBook}
+                  >
+                    <span className="share-format-icon">
+                      <Printer size={18} />
+                    </span>
+                    <span className="share-format-body">
+                      <span className="share-format-title">高清矢量打印 / 另存 PDF</span>
+                      <span className="share-format-desc">
+                        无损矢量引擎 · 适合超长全卷经文无限页打印
+                      </span>
+                    </span>
+                  </button>
                 </div>
-              )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Fullscreen Poster Preview Lightbox */}
+      {isFullscreenOpen && renderedPoster && (
+        <div
+          id="share-poster-fullscreen-lightbox"
+          className="share-fullscreen-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`全屏预览分享海报 · ${entry.titleZh}`}
+          onClick={() => {
+            if (!fullscreenZoomed) closeFullscreenPreview();
+          }}
+        >
+          <div className="share-fullscreen-topbar" onClick={(e) => e.stopPropagation()}>
+            <div className="share-fullscreen-meta">
+              <span className="share-fullscreen-title" title={entry.titleZh}>
+                {entry.titleZh}
+              </span>
+              <span className="share-fullscreen-sub">
+                {totalPages > 1
+                  ? `第 ${clampedPageIndex + 1} / ${totalPages} 张${
+                      currentPageSummary?.rangeLabelZh
+                        ? ` · ${currentPageSummary.rangeLabelZh}`
+                        : ''
+                    }`
+                  : posterPlan
+                    ? `${posterPlan.canvasWidth} × ${posterPlan.canvasHeight} px`
+                    : '高清分享海报'}
+              </span>
+            </div>
+
+            <div className="share-fullscreen-top-actions">
+              <button
+                id="share-fullscreen-zoom-btn"
+                type="button"
+                className="share-fullscreen-pill-btn"
+                onClick={() => setFullscreenZoomed((z) => !z)}
+                aria-pressed={fullscreenZoomed}
+                title={fullscreenZoomed ? '还原适应全屏' : '放大查看原图细节'}
+              >
+                {fullscreenZoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
+                <span>{fullscreenZoomed ? '适应全屏' : '放大细节'}</span>
+              </button>
+
+              <button
+                id="share-fullscreen-close-btn"
+                type="button"
+                className="share-fullscreen-pill-btn close"
+                onClick={closeFullscreenPreview}
+                aria-label="关闭全屏预览"
+                title="关闭全屏预览 (Esc)"
+              >
+                <X size={16} />
+                <span>关闭</span>
+              </button>
             </div>
           </div>
 
-          {/* Right Live Mobile Poster Preview & Multi-Image Switcher */}
+          {fullscreenAlbumSaveGuide && (
+            <div
+              id="share-fullscreen-album-guide"
+              className="share-fullscreen-album-guide"
+              onClick={(e) => e.stopPropagation()}
+              role="status"
+            >
+              <ImageDown size={15} />
+              <span>
+                请<strong>长按下方高清海报图片</strong>，在系统菜单中选择「存储到“照片”」或「保存图片」即可直接存入手机相册
+              </span>
+            </div>
+          )}
+
           <div
-            className={`share-preview-pane ${
-              mobilePane === 'controls' ? 'is-hidden-mobile' : ''
-            }`}
+            className={`share-fullscreen-stage ${fullscreenZoomed ? 'is-zoomed' : ''}`}
+            onTouchStart={handleFullscreenTouchStart}
+            onTouchEnd={handleFullscreenTouchEnd}
           >
-            <div className="share-preview-header">
-              <div className="share-preview-title">
-                实时手机海报预览{' '}
-                {posterPlan ? `(${posterPlan.canvasWidth} × ${posterPlan.canvasHeight} px)` : ''}
-              </div>
-              <div className="share-preview-subtitle">
-                {totalPages > 1
-                  ? `已自动拆分为 ${totalPages} 张标准手机图 · 点击图片全屏放大预览 / 左右滑动切页`
-                  : '点击图片可全屏放大预览 · 刚好手机比例免滚动'}
-              </div>
+            {totalPages > 1 && !fullscreenZoomed && (
+              <button
+                id="share-fullscreen-prev-btn"
+                type="button"
+                className="share-fullscreen-nav-btn prev"
+                disabled={clampedPageIndex <= 0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goToPrevPage();
+                }}
+                aria-label="上一张海报"
+                title="上一张 (←)"
+              >
+                <ChevronLeft size={24} />
+              </button>
+            )}
+
+            <div
+              className={`share-fullscreen-img-wrap ${fullscreenZoomed ? 'is-zoomed' : ''}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <img
+                id="share-fullscreen-img"
+                src={renderedPoster.dataUrl}
+                alt={`${entry.titleZh} 高清全屏分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张`}
+                className={`share-fullscreen-img ${fullscreenZoomed ? 'is-zoomed' : ''}`}
+                onDoubleClick={() => setFullscreenZoomed((z) => !z)}
+                title="双击可切换放大 / 适应全屏"
+              />
+              {isBusy && (
+                <div className="share-poster-updating-pill" aria-live="polite">
+                  <Loader2 size={13} className="spin-icon" />
+                  <span>渲染中…</span>
+                </div>
+              )}
             </div>
 
-            {/* Zero-Scroll Exact-Ratio Phone Preview Stage */}
-            <div className="share-phone-stage">
-              {totalPages > 1 && (
+            {totalPages > 1 && !fullscreenZoomed && (
+              <button
+                id="share-fullscreen-next-btn"
+                type="button"
+                className="share-fullscreen-nav-btn next"
+                disabled={clampedPageIndex >= totalPages - 1}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goToNextPage();
+                }}
+                aria-label="下一张海报"
+                title="下一张 (→)"
+              >
+                <ChevronRight size={24} />
+              </button>
+            )}
+          </div>
+
+          {statusNotice && (
+            <div
+              className="share-fullscreen-toast"
+              onClick={(e) => e.stopPropagation()}
+              role="status"
+              aria-live="polite"
+            >
+              {statusNotice}
+            </div>
+          )}
+
+          <div className="share-fullscreen-bottombar" onClick={(e) => e.stopPropagation()}>
+            {totalPages > 1 && (
+              <div className="share-fullscreen-pager">
                 <button
-                  id="share-poster-prev-edge-btn"
                   type="button"
-                  className="share-stage-nav-btn prev"
+                  className="share-fullscreen-pill-btn"
                   disabled={clampedPageIndex <= 0}
                   onClick={goToPrevPage}
-                  aria-label="上一张图片"
-                  title="上一张图片 (←)"
                 >
-                  <ChevronLeft size={18} />
+                  <ChevronLeft size={15} />
+                  <span>上一张</span>
                 </button>
-              )}
-
-              <div
-                className="share-phone-frame"
-                onTouchStart={handlePreviewTouchStart}
-                onTouchEnd={handlePreviewTouchEnd}
-              >
-                <div
-                  className={`share-poster-viewport ${
-                    ratio === '3:4' ? 'ratio-3-4' : 'ratio-9-16'
-                  }`}
-                >
-                  {isBusy && !renderedPoster ? (
-                    <div className="share-poster-placeholder">
-                      <Loader2 size={24} className="spin-icon" />
-                      <span>正在智能分页并渲染高清手机图...</span>
-                    </div>
-                  ) : renderError ? (
-                    <div className="share-poster-error">渲染失败：{renderError}</div>
-                  ) : renderedPoster ? (
-                    <>
-                      <img
-                        id="share-poster-preview-img"
-                        src={renderedPoster.dataUrl}
-                        alt={`${entry.titleZh} 梵音分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张（点击全屏预览）`}
-                        className="share-poster-img share-poster-img-clickable"
-                        onClick={handlePosterPreviewClick}
-                        title="点击全屏放大预览海报"
-                      />
-                      <button
-                        id="share-poster-fullscreen-btn"
-                        type="button"
-                        className="share-poster-expand-badge"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openFullscreenPreview(false);
-                        }}
-                        aria-label="全屏放大预览分享海报"
-                        title="点击全屏放大预览"
-                      >
-                        <Maximize2 size={12} />
-                        <span>全屏</span>
-                      </button>
-                      {isBusy && (
-                        <div className="share-poster-updating-pill" aria-live="polite">
-                          <Loader2 size={13} className="spin-icon" />
-                          <span>切换渲染中…</span>
-                        </div>
-                      )}
-                    </>
-                  ) : null}
-                </div>
-              </div>
-
-              {totalPages > 1 && (
+                <span className="share-fullscreen-page-count">
+                  {clampedPageIndex + 1} / {totalPages}
+                </span>
                 <button
-                  id="share-poster-next-edge-btn"
                   type="button"
-                  className="share-stage-nav-btn next"
+                  className="share-fullscreen-pill-btn"
                   disabled={clampedPageIndex >= totalPages - 1}
                   onClick={goToNextPage}
-                  aria-label="下一张图片"
-                  title="下一张图片 (→)"
                 >
-                  <ChevronRight size={18} />
+                  <span>下一张</span>
+                  <ChevronRight size={15} />
                 </button>
-              )}
-            </div>
-
-            {/* Multi-Image Switcher Bar (Zero Scroll — Tap/Swipe/Jump Between Exact-Ratio Pages) */}
-            {posterPlan && totalPages > 1 && currentPageSummary && (
-              <div className="share-pager-card" aria-label="多张海报切换导航">
-                <div className="share-pager-meta">
-                  <span className="share-pager-badge">
-                    <Layers size={12} />
-                    <span>
-                      第 {clampedPageIndex + 1} / {totalPages} 张
-                    </span>
-                  </span>
-                  <span className="share-pager-range">{currentPageSummary.rangeLabelZh}</span>
-                </div>
-
-                <div className="share-pager-controls">
-                  <button
-                    id="share-poster-prev-btn"
-                    type="button"
-                    className="share-pager-step-btn"
-                    disabled={clampedPageIndex <= 0}
-                    onClick={goToPrevPage}
-                  >
-                    <ChevronLeft size={14} />
-                    <span>上一张</span>
-                  </button>
-
-                  {totalPages <= 7 ? (
-                    <div className="share-pager-pills" role="tablist" aria-label="选择海报页码">
-                      {posterPlan.pages.map((p) => (
-                        <button
-                          key={p.pageIndex}
-                          type="button"
-                          role="tab"
-                          aria-selected={p.pageIndex === clampedPageIndex}
-                          className={`share-pager-num-btn ${
-                            p.pageIndex === clampedPageIndex ? 'active' : ''
-                          }`}
-                          onClick={() => setCurrentPageIndex(p.pageIndex)}
-                          title={`第 ${p.pageNumber} 张 · ${p.rangeLabelZh}`}
-                        >
-                          {p.pageNumber}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <select
-                      id="share-poster-page-select"
-                      className="share-pager-select"
-                      value={clampedPageIndex}
-                      onChange={(e) => setCurrentPageIndex(Number(e.target.value))}
-                      aria-label="快速跳转至指定图片"
-                    >
-                      {posterPlan.pages.map((p) => (
-                        <option key={p.pageIndex} value={p.pageIndex}>
-                          第 {p.pageNumber}/{totalPages} 张 · {p.rangeLabelZh}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  <button
-                    id="share-poster-next-btn"
-                    type="button"
-                    className="share-pager-step-btn"
-                    disabled={clampedPageIndex >= totalPages - 1}
-                    onClick={goToNextPage}
-                  >
-                    <span>下一张</span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
               </div>
             )}
 
-            {/* Batch Export Progress Bar */}
-            {batchProgress && (
-              <div className="share-batch-progress-box" aria-live="polite">
-                <div className="share-batch-progress-head">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Loader2 size={13} className="spin-icon" />
-                    <span>
-                      {batchProgress.mode === 'zip'
-                        ? '正在打包全套图片'
-                        : batchProgress.mode === 'album'
-                          ? '正在准备保存至手机相册'
-                          : '正在准备多图分享'}{' '}
-                      ({batchProgress.done} / {batchProgress.total})
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    style={{ padding: '0.14rem 0.44rem', fontSize: '0.68rem' }}
-                    onClick={() => {
-                      batchCancelledRef.current = true;
-                    }}
-                  >
-                    取消
-                  </button>
-                </div>
-                <div className="share-batch-progress-track">
-                  <div
-                    className="share-batch-progress-fill"
-                    style={{
-                      width: `${Math.round(
-                        (batchProgress.done / Math.max(1, batchProgress.total)) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Status / Save Feedback Banner */}
-            {statusNotice && !isFullscreenOpen && (
-              <div className="share-status-notice" role="status" aria-live="polite">
-                {statusNotice}
-              </div>
-            )}
-
-            {/* Export & Share Action Buttons */}
-            <div className="share-preview-actions">
+            <div className="share-fullscreen-actions">
               {showMobileAlbumUi && (
                 <button
-                  id="share-poster-save-album-btn"
+                  id="share-fullscreen-save-album-btn"
                   type="button"
-                  className="btn-scholarly primary"
-                  style={{ width: '100%', padding: '0.56rem 0.9rem', fontSize: '0.84rem' }}
-                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                  className="share-fullscreen-pill-btn primary"
+                  disabled={isBusy || Boolean(batchProgress)}
                   onClick={handleSaveCurrentToAlbum}
                 >
                   <ImageDown size={15} />
-                  <span>
-                    {totalPages > 1
-                      ? `直接保存第 ${clampedPageIndex + 1} 张到手机相册`
-                      : '直接保存到手机相册'}
-                  </span>
+                  <span>保存到相册</span>
                 </button>
               )}
+
+              <button
+                id="share-fullscreen-download-btn"
+                type="button"
+                className={`share-fullscreen-pill-btn ${showMobileAlbumUi ? '' : 'primary'}`}
+                disabled={isBusy || Boolean(batchProgress)}
+                onClick={handleDownloadButtonClick}
+              >
+                <Download size={15} />
+                <span>{showMobileAlbumUi ? '更多保存' : '下载高清 PNG'}</span>
+              </button>
 
               {canNativeShare && (
                 <button
-                  id="share-poster-native-btn"
+                  id="share-fullscreen-share-btn"
                   type="button"
-                  className={`btn-scholarly ${showMobileAlbumUi ? 'gold' : 'primary'}`}
-                  style={{ width: '100%', padding: '0.56rem 0.9rem', fontSize: '0.84rem' }}
-                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                  className="share-fullscreen-pill-btn"
+                  disabled={isBusy || Boolean(batchProgress)}
                   onClick={handleNativeShare}
                 >
                   <Share2 size={15} />
-                  <span>
-                    {totalPages > 1 && totalPages <= MAX_MULTI_NATIVE_SHARE_FILES
-                      ? `一键分享全部 ${totalPages} 张标准手机图`
-                      : totalPages > 1
-                        ? `一键分享当前图（第 ${clampedPageIndex + 1}/${totalPages} 张）`
-                        : '一键调用手机/系统分享图片'}
-                  </span>
+                  <span>分享</span>
                 </button>
               )}
 
-              <div className="share-action-row">
+              {!showMobileAlbumUi && (
                 <button
-                  id="share-poster-download-btn"
+                  id="share-fullscreen-copy-btn"
                   type="button"
-                  className={`btn-scholarly ${
-                    showMobileAlbumUi || canNativeShare ? 'gold' : 'primary'
-                  }`}
-                  style={{ padding: '0.5rem 0.65rem', fontSize: '0.79rem' }}
-                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
-                  onClick={handleDownloadButtonClick}
-                  aria-haspopup={showMobileAlbumUi ? 'dialog' : undefined}
-                >
-                  <Download size={14} />
-                  <span>
-                    {showMobileAlbumUi
-                      ? totalPages > 1
-                        ? `下载选项 (第${clampedPageIndex + 1}张)`
-                        : '下载选项'
-                      : totalPages > 1
-                        ? `下载第 ${clampedPageIndex + 1} 张`
-                        : '下载高清 PNG'}
-                  </span>
-                  {showMobileAlbumUi && <ChevronDown size={13} />}
-                </button>
-
-                <button
-                  id="share-poster-copy-img-btn"
-                  type="button"
-                  className="btn-scholarly"
-                  style={{ padding: '0.5rem 0.65rem', fontSize: '0.79rem' }}
-                  disabled={!renderedPoster || isBusy || Boolean(batchProgress)}
+                  className="share-fullscreen-pill-btn"
+                  disabled={isBusy || Boolean(batchProgress)}
                   onClick={handleCopyImage}
                 >
-                  {copiedAction === 'image' ? <Check size={14} /> : <Copy size={14} />}
-                  <span>
-                    {copiedAction === 'image'
-                      ? '图片已复制'
-                      : totalPages > 1
-                        ? '复制当前图'
-                        : '复制图片'}
-                  </span>
-                </button>
-              </div>
-
-              {totalPages > 1 && (
-                <button
-                  id="share-poster-download-all-zip-btn"
-                  type="button"
-                  className="btn-scholarly gold"
-                  style={{ width: '100%', padding: '0.52rem 0.85rem', fontSize: '0.81rem' }}
-                  disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
-                  onClick={handleDownloadAllZip}
-                >
-                  <Package size={15} />
-                  <span>打包下载全部 {totalPages} 张图片 (ZIP)</span>
+                  {copiedAction === 'image' ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copiedAction === 'image' ? '已复制' : '复制图片'}</span>
                 </button>
               )}
             </div>
-
-            {/* Dedicated Ren Hui Cao Tang Chanting Book Export Panel (PDF / Word .docx / Vector Print) */}
-            <div
-              id="share-chanting-book-export-card"
-              className="share-book-export-card"
-              role="region"
-              aria-label="导出仁慧草堂风格注音念诵本（PDF 与 Word 格式）"
-            >
-              <div className="share-book-export-head">
-                <span className="share-book-export-title">
-                  <BookOpen size={14} color="var(--accent-vermilion)" />
-                  <span>导出注音念诵本（PDF / Word）</span>
-                </span>
-                <span className="share-book-export-tag">仁慧草堂式注音</span>
-              </div>
-
-              <div className="share-book-export-controls">
-                {entry.verses.length > 1 && (
-                  <div className="share-book-scope-pills" role="group" aria-label="念诵本导出范围">
-                    <button
-                      id="share-book-scope-full-btn"
-                      type="button"
-                      className={`share-book-mini-pill ${bookExportScope === 'full' ? 'active' : ''}`}
-                      aria-pressed={bookExportScope === 'full'}
-                      onClick={() => setBookExportScope('full')}
-                    >
-                      整部全文 ({entry.verses.length}句)
-                    </button>
-                    <button
-                      id="share-book-scope-selected-btn"
-                      type="button"
-                      className={`share-book-mini-pill ${bookExportScope === 'selected' ? 'active' : ''}`}
-                      aria-pressed={bookExportScope === 'selected'}
-                      onClick={() => setBookExportScope('selected')}
-                    >
-                      仅已选 ({sortedVerseIndices.length}句)
-                    </button>
-                  </div>
-                )}
-
-                <div className="share-book-scope-pills" role="group" aria-label="念诵本拼音注音样式">
-                  {HAN_RUBY_MODE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.mode}
-                      type="button"
-                      className={`share-book-mini-pill ${activeBookRubyMode === opt.mode ? 'active' : ''}`}
-                      aria-pressed={activeBookRubyMode === opt.mode}
-                      onClick={() => setHanRubyMode(opt.mode)}
-                      title={opt.title}
-                    >
-                      {opt.shortLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {bookExportState && (
-                <div className="share-batch-progress-box" aria-live="polite">
-                  <div className="share-batch-progress-head">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <Loader2 size={13} className="spin-icon" />
-                      <span>
-                        {bookExportState.kind === 'pdf'
-                          ? `正在排版 A4 PDF 念诵本 (${bookExportState.pageDone} / ${bookExportState.pageTotal} 页)`
-                          : bookExportState.kind === 'docx'
-                            ? '正在生成 Word (.docx) 原生注音念诵本…'
-                            : '正在准备高清矢量打印页面…'}
-                      </span>
-                    </span>
-                    {bookExportState.kind === 'pdf' && (
-                      <button
-                        type="button"
-                        className="btn-scholarly"
-                        style={{ padding: '0.14rem 0.44rem', fontSize: '0.68rem' }}
-                        onClick={handleCancelBookExport}
-                      >
-                        取消
-                      </button>
-                    )}
-                  </div>
-                  {bookExportState.kind === 'pdf' && (
-                    <div className="share-batch-progress-track">
-                      <div
-                        className="share-batch-progress-fill"
-                        style={{
-                          width: `${Math.round(
-                            (bookExportState.pageDone / Math.max(1, bookExportState.pageTotal)) * 100
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="share-book-btn-grid">
-                <button
-                  id="share-book-export-pdf-btn"
-                  type="button"
-                  className="btn-scholarly primary share-book-export-btn"
-                  disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
-                  onClick={handleExportBookPdf}
-                  title="直接导出 A4 经折朱丝栏注音 PDF 念诵本（含二维码与佛经审音校核表）"
-                >
-                  {bookExportState?.kind === 'pdf' ? (
-                    <Loader2 size={14} className="spin-icon" />
-                  ) : (
-                    <FileDown size={14} />
-                  )}
-                  <span>导出 PDF 念诵本</span>
-                </button>
-
-                <button
-                  id="share-book-export-word-btn"
-                  type="button"
-                  className="btn-scholarly gold share-book-export-btn"
-                  disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
-                  onClick={handleExportBookWord}
-                  title="导出原生 Microsoft Word / WPS (.docx) 念诵本，每个汉字带原生可编辑拼音指南，割註小字不注音"
-                >
-                  {bookExportState?.kind === 'docx' ? (
-                    <Loader2 size={14} className="spin-icon" />
-                  ) : (
-                    <FileText size={14} />
-                  )}
-                  <span>导出 Word (.docx)</span>
-                </button>
-              </div>
-
-              <button
-                id="share-book-print-vector-btn"
-                type="button"
-                className="btn-scholarly share-book-print-btn"
-                disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
-                onClick={handlePrintVectorBook}
-                title="打开 A4 矢量打印预览（可在打印对话框选择「另存为 PDF」，适合超长全卷经文无损无限页打印）"
-              >
-                <Printer size={13} />
-                <span>高清矢量打印 / 另存 PDF（支持超长全卷）</span>
-              </button>
-
-              <div className="share-book-export-note">
-                按仁慧草堂仪轨自动标注全字拼音与唐密审音，括弧割註（二合/引/句号）小字标注不注音，文末附本经难字审音表与扫码听音码。
-              </div>
-            </div>
           </div>
         </div>
-      </div>
-    </div>
+      )}
 
-    {/* Fullscreen Poster Preview Lightbox */}
-    {isFullscreenOpen && renderedPoster && (
-      <div
-        id="share-poster-fullscreen-lightbox"
-        className="share-fullscreen-backdrop"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`全屏预览分享海报 · ${entry.titleZh}`}
-        onClick={() => {
-          if (!fullscreenZoomed) closeFullscreenPreview();
-        }}
-      >
+      {/* Mobile Download Options Action Sheet (Direct Save to Photo Album vs PNG / Batch / ZIP) */}
+      {showMobileDownloadSheet && renderedPoster && (
         <div
-          className="share-fullscreen-topbar"
-          onClick={(e) => e.stopPropagation()}
+          id="share-mobile-download-sheet"
+          className="share-download-sheet-backdrop"
+          data-theme={theme}
+          role="dialog"
+          aria-modal="true"
+          aria-label="选择移动端下载或保存到相册方式"
+          onClick={() => setShowMobileDownloadSheet(false)}
         >
-          <div className="share-fullscreen-meta">
-            <span className="share-fullscreen-title" title={entry.titleZh}>
-              {entry.titleZh}
-            </span>
-            <span className="share-fullscreen-sub">
-              {totalPages > 1
-                ? `第 ${clampedPageIndex + 1} / ${totalPages} 张${
-                    currentPageSummary?.rangeLabelZh ? ` · ${currentPageSummary.rangeLabelZh}` : ''
-                  }`
-                : posterPlan
-                  ? `${posterPlan.canvasWidth} × ${posterPlan.canvasHeight} px`
-                  : '高清分享海报'}
-            </span>
-          </div>
-
-          <div className="share-fullscreen-top-actions">
-            <button
-              id="share-fullscreen-zoom-btn"
-              type="button"
-              className="share-fullscreen-pill-btn"
-              onClick={() => setFullscreenZoomed((z) => !z)}
-              aria-pressed={fullscreenZoomed}
-              title={fullscreenZoomed ? '还原适应全屏' : '放大查看原图细节'}
-            >
-              {fullscreenZoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
-              <span>{fullscreenZoomed ? '适应全屏' : '放大细节'}</span>
-            </button>
-
-            <button
-              id="share-fullscreen-close-btn"
-              type="button"
-              className="share-fullscreen-pill-btn close"
-              onClick={closeFullscreenPreview}
-              aria-label="关闭全屏预览"
-              title="关闭全屏预览 (Esc)"
-            >
-              <X size={16} />
-              <span>关闭</span>
-            </button>
-          </div>
-        </div>
-
-        {fullscreenAlbumSaveGuide && (
-          <div
-            id="share-fullscreen-album-guide"
-            className="share-fullscreen-album-guide"
-            onClick={(e) => e.stopPropagation()}
-            role="status"
-          >
-            <ImageDown size={15} />
-            <span>
-              请<strong>长按下方高清海报图片</strong>，在系统菜单中选择「存储到“照片”」或「保存图片」即可直接存入手机相册
-            </span>
-          </div>
-        )}
-
-        <div
-          className={`share-fullscreen-stage ${fullscreenZoomed ? 'is-zoomed' : ''}`}
-          onTouchStart={handleFullscreenTouchStart}
-          onTouchEnd={handleFullscreenTouchEnd}
-        >
-          {totalPages > 1 && !fullscreenZoomed && (
-            <button
-              id="share-fullscreen-prev-btn"
-              type="button"
-              className="share-fullscreen-nav-btn prev"
-              disabled={clampedPageIndex <= 0}
-              onClick={(e) => {
-                e.stopPropagation();
-                goToPrevPage();
-              }}
-              aria-label="上一张海报"
-              title="上一张 (←)"
-            >
-              <ChevronLeft size={24} />
-            </button>
-          )}
-
-          <div
-            className={`share-fullscreen-img-wrap ${fullscreenZoomed ? 'is-zoomed' : ''}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              id="share-fullscreen-img"
-              src={renderedPoster.dataUrl}
-              alt={`${entry.titleZh} 高清全屏分享海报 第 ${clampedPageIndex + 1} / ${totalPages} 张`}
-              className={`share-fullscreen-img ${fullscreenZoomed ? 'is-zoomed' : ''}`}
-              onDoubleClick={() => setFullscreenZoomed((z) => !z)}
-              title="双击可切换放大 / 适应全屏"
-            />
-            {isBusy && (
-              <div className="share-poster-updating-pill" aria-live="polite">
-                <Loader2 size={13} className="spin-icon" />
-                <span>渲染中…</span>
+          <div className="share-download-sheet-card" onClick={(e) => e.stopPropagation()}>
+            <div className="share-download-sheet-handle" aria-hidden="true" />
+            <div className="share-download-sheet-header">
+              <div className="share-download-sheet-title">
+                <Download size={16} color="var(--accent-vermilion)" />
+                <span>选择保存方式</span>
               </div>
-            )}
-          </div>
-
-          {totalPages > 1 && !fullscreenZoomed && (
-            <button
-              id="share-fullscreen-next-btn"
-              type="button"
-              className="share-fullscreen-nav-btn next"
-              disabled={clampedPageIndex >= totalPages - 1}
-              onClick={(e) => {
-                e.stopPropagation();
-                goToNextPage();
-              }}
-              aria-label="下一张海报"
-              title="下一张 (→)"
-            >
-              <ChevronRight size={24} />
-            </button>
-          )}
-        </div>
-
-        {statusNotice && (
-          <div
-            className="share-fullscreen-toast"
-            onClick={(e) => e.stopPropagation()}
-            role="status"
-            aria-live="polite"
-          >
-            {statusNotice}
-          </div>
-        )}
-
-        <div
-          className="share-fullscreen-bottombar"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {totalPages > 1 && (
-            <div className="share-fullscreen-pager">
               <button
+                id="share-download-sheet-close-btn"
                 type="button"
-                className="share-fullscreen-pill-btn"
-                disabled={clampedPageIndex <= 0}
-                onClick={goToPrevPage}
+                className="share-download-sheet-close"
+                onClick={() => setShowMobileDownloadSheet(false)}
+                aria-label="关闭保存选项"
               >
-                <ChevronLeft size={15} />
-                <span>上一张</span>
-              </button>
-              <span className="share-fullscreen-page-count">
-                {clampedPageIndex + 1} / {totalPages}
-              </span>
-              <button
-                type="button"
-                className="share-fullscreen-pill-btn"
-                disabled={clampedPageIndex >= totalPages - 1}
-                onClick={goToNextPage}
-              >
-                <span>下一张</span>
-                <ChevronRight size={15} />
+                <X size={16} />
               </button>
             </div>
-          )}
 
-          <div className="share-fullscreen-actions">
-            {showMobileAlbumUi && (
+            <div className="share-download-sheet-options">
               <button
-                id="share-fullscreen-save-album-btn"
+                id="share-download-opt-album"
                 type="button"
-                className="share-fullscreen-pill-btn primary"
+                className="share-download-option-btn recommended"
                 disabled={isBusy || Boolean(batchProgress)}
                 onClick={handleSaveCurrentToAlbum}
               >
-                <ImageDown size={15} />
-                <span>保存到相册</span>
+                <span className="share-download-option-icon recommended">
+                  <ImageDown size={18} />
+                </span>
+                <span className="share-download-option-body">
+                  <span className="share-download-option-label-row">
+                    <span className="share-download-option-label">
+                      {totalPages > 1
+                        ? `保存第 ${clampedPageIndex + 1} 张到手机相册`
+                        : '直接保存到手机相册'}
+                    </span>
+                    <span className="share-download-option-badge">推荐</span>
+                  </span>
+                  <span className="share-download-option-desc">
+                    {getAlbumSaveOptionSubtitleZh(mobileEnv, 1)}
+                  </span>
+                </span>
               </button>
-            )}
 
-            <button
-              id="share-fullscreen-download-btn"
-              type="button"
-              className={`share-fullscreen-pill-btn ${showMobileAlbumUi ? '' : 'primary'}`}
-              disabled={isBusy || Boolean(batchProgress)}
-              onClick={handleDownloadButtonClick}
-            >
-              <Download size={15} />
-              <span>{showMobileAlbumUi ? '下载选项' : '下载高清 PNG'}</span>
-            </button>
+              {totalPages > 1 && (
+                <button
+                  id="share-download-opt-album-all"
+                  type="button"
+                  className="share-download-option-btn"
+                  disabled={isBusy || Boolean(batchProgress)}
+                  onClick={handleSaveAllToAlbum}
+                >
+                  <span className="share-download-option-icon">
+                    <Images size={18} />
+                  </span>
+                  <span className="share-download-option-body">
+                    <span className="share-download-option-label">
+                      {albumBatchRange.isSlicedForIos
+                        ? `批量保存本组 ${albumBatchRange.count} 张到相册（第 ${albumBatchRange.start + 1}–${albumBatchRange.end} 张）`
+                        : `批量保存全部 ${totalPages} 张到相册`}
+                    </span>
+                    <span className="share-download-option-desc">
+                      {getAlbumSaveOptionSubtitleZh(mobileEnv, albumBatchRange.count)}
+                    </span>
+                  </span>
+                </button>
+              )}
 
-            {canNativeShare && (
               <button
-                id="share-fullscreen-share-btn"
+                id="share-download-opt-png"
                 type="button"
-                className="share-fullscreen-pill-btn"
+                className="share-download-option-btn"
                 disabled={isBusy || Boolean(batchProgress)}
-                onClick={handleNativeShare}
+                onClick={handleDownloadCurrentPng}
               >
-                <Share2 size={15} />
-                <span>分享</span>
-              </button>
-            )}
-
-            {!showMobileAlbumUi && (
-              <button
-                id="share-fullscreen-copy-btn"
-                type="button"
-                className="share-fullscreen-pill-btn"
-                disabled={isBusy || Boolean(batchProgress)}
-                onClick={handleCopyImage}
-              >
-                {copiedAction === 'image' ? <Check size={15} /> : <Copy size={15} />}
-                <span>{copiedAction === 'image' ? '已复制' : '复制图片'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    )}
-
-    {/* Mobile Download Options Action Sheet (Save to Photo Album vs PNG / Batch / ZIP) */}
-    {showMobileDownloadSheet && renderedPoster && (
-      <div
-        id="share-mobile-download-sheet"
-        className="share-download-sheet-backdrop"
-        role="dialog"
-        aria-modal="true"
-        aria-label="选择移动端下载或保存到相册方式"
-        onClick={() => setShowMobileDownloadSheet(false)}
-      >
-        <div
-          className="share-download-sheet-card"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="share-download-sheet-handle" aria-hidden="true" />
-          <div className="share-download-sheet-header">
-            <div className="share-download-sheet-title">
-              <Download size={16} color="var(--accent-vermilion)" />
-              <span>选择下载 / 保存方式</span>
-            </div>
-            <button
-              id="share-download-sheet-close-btn"
-              type="button"
-              className="share-download-sheet-close"
-              onClick={() => setShowMobileDownloadSheet(false)}
-              aria-label="关闭下载选项"
-            >
-              <X size={16} />
-            </button>
-          </div>
-
-          <div className="share-download-sheet-options">
-            <button
-              id="share-download-opt-album"
-              type="button"
-              className="share-download-option-btn recommended"
-              disabled={isBusy || Boolean(batchProgress)}
-              onClick={handleSaveCurrentToAlbum}
-            >
-              <span className="share-download-option-icon recommended">
-                <ImageDown size={18} />
-              </span>
-              <span className="share-download-option-body">
-                <span className="share-download-option-label-row">
+                <span className="share-download-option-icon">
+                  <Download size={18} />
+                </span>
+                <span className="share-download-option-body">
                   <span className="share-download-option-label">
                     {totalPages > 1
-                      ? `直接保存第 ${clampedPageIndex + 1} 张到手机相册`
-                      : '直接保存到手机相册'}
-                  </span>
-                  <span className="share-download-option-badge">推荐</span>
-                </span>
-                <span className="share-download-option-desc">
-                  {getAlbumSaveOptionSubtitleZh(mobileEnv, 1)}
-                </span>
-              </span>
-            </button>
-
-            {totalPages > 1 && (
-              <button
-                id="share-download-opt-album-all"
-                type="button"
-                className="share-download-option-btn"
-                disabled={isBusy || Boolean(batchProgress)}
-                onClick={handleSaveAllToAlbum}
-              >
-                <span className="share-download-option-icon">
-                  <Images size={18} />
-                </span>
-                <span className="share-download-option-body">
-                  <span className="share-download-option-label">
-                    {albumBatchRange.isSlicedForIos
-                      ? `批量保存本组 ${albumBatchRange.count} 张到相册（第 ${albumBatchRange.start + 1}–${albumBatchRange.end} 张）`
-                      : `批量保存全部 ${totalPages} 张到手机相册`}
+                      ? `下载第 ${clampedPageIndex + 1} 张高清 PNG 文件`
+                      : '下载高清 PNG 文件'}
                   </span>
                   <span className="share-download-option-desc">
-                    {getAlbumSaveOptionSubtitleZh(mobileEnv, albumBatchRange.count)}
+                    保存原始高清图片至手机「文件 / 下载」目录
                   </span>
                 </span>
               </button>
-            )}
 
-            <button
-              id="share-download-opt-png"
-              type="button"
-              className="share-download-option-btn"
-              disabled={isBusy || Boolean(batchProgress)}
-              onClick={handleDownloadCurrentPng}
-            >
-              <span className="share-download-option-icon">
-                <Download size={18} />
-              </span>
-              <span className="share-download-option-body">
-                <span className="share-download-option-label">
-                  {totalPages > 1
-                    ? `下载第 ${clampedPageIndex + 1} 张高清 PNG 文件`
-                    : '下载高清 PNG 文件'}
-                </span>
-                <span className="share-download-option-desc">
-                  下载原始高清 PNG 文件至手机「文件 / 下载」目录
-                </span>
-              </span>
-            </button>
+              {totalPages > 1 && (
+                <button
+                  id="share-download-opt-zip"
+                  type="button"
+                  className="share-download-option-btn"
+                  disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
+                  onClick={handleDownloadAllZip}
+                >
+                  <span className="share-download-option-icon">
+                    <Package size={18} />
+                  </span>
+                  <span className="share-download-option-body">
+                    <span className="share-download-option-label">
+                      打包下载全部 {totalPages} 张 (ZIP)
+                    </span>
+                    <span className="share-download-option-desc">
+                      无损打包为单个压缩文件，方便归档或传至电脑
+                    </span>
+                  </span>
+                </button>
+              )}
 
-            {totalPages > 1 && (
               <button
-                id="share-download-opt-zip"
+                id="share-download-opt-longpress"
                 type="button"
                 className="share-download-option-btn"
-                disabled={!posterPlan || isPlanning || Boolean(batchProgress)}
-                onClick={handleDownloadAllZip}
+                disabled={isBusy}
+                onClick={() => openFullscreenPreview(true)}
               >
                 <span className="share-download-option-icon">
-                  <Package size={18} />
+                  <Maximize2 size={18} />
                 </span>
                 <span className="share-download-option-body">
-                  <span className="share-download-option-label">
-                    打包下载全部 {totalPages} 张图片 (ZIP)
-                  </span>
+                  <span className="share-download-option-label">全屏原图长按保存到相册</span>
                   <span className="share-download-option-desc">
-                    无损打包为单个 ZIP 压缩文件，方便归档或传输至电脑
+                    适配微信等内置浏览器，长按高清原图即可存储到照片
                   </span>
                 </span>
               </button>
-            )}
+            </div>
 
             <button
-              id="share-download-opt-pdf-book"
               type="button"
-              className="share-download-option-btn"
-              disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
-              onClick={handleExportBookPdf}
+              className="share-btn share-btn-secondary share-download-sheet-cancel"
+              onClick={() => setShowMobileDownloadSheet(false)}
             >
-              <span className="share-download-option-icon">
-                <FileDown size={18} />
-              </span>
-              <span className="share-download-option-body">
-                <span className="share-download-option-label">
-                  导出 PDF 念诵本（仁慧草堂式注音 · A4）
-                </span>
-                <span className="share-download-option-desc">
-                  朱丝栏 A4 经本排版，逐字审音注音，附扫码听音二维码与本经难字校核表
-                </span>
-              </span>
-            </button>
-
-            <button
-              id="share-download-opt-word-book"
-              type="button"
-              className="share-download-option-btn"
-              disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
-              onClick={handleExportBookWord}
-            >
-              <span className="share-download-option-icon">
-                <FileText size={18} />
-              </span>
-              <span className="share-download-option-body">
-                <span className="share-download-option-label">
-                  导出 Word 念诵本 (.docx 原生拼音)
-                </span>
-                <span className="share-download-option-desc">
-                  Word / WPS 直接打开可二次编辑排版，每个汉字自带原生拼音指南与小字割註
-                </span>
-              </span>
-            </button>
-
-            <button
-              id="share-download-opt-longpress"
-              type="button"
-              className="share-download-option-btn"
-              disabled={isBusy}
-              onClick={() => openFullscreenPreview(true)}
-            >
-              <span className="share-download-option-icon">
-                <Maximize2 size={18} />
-              </span>
-              <span className="share-download-option-body">
-                <span className="share-download-option-label">
-                  全屏原图长按保存到相册
-                </span>
-                <span className="share-download-option-desc">
-                  展开全屏高清海报，长按图片直接「存储到“照片”」（适配微信等内置浏览器）
-                </span>
-              </span>
+              取消
             </button>
           </div>
-
-          <button
-            type="button"
-            className="btn-scholarly share-download-sheet-cancel"
-            onClick={() => setShowMobileDownloadSheet(false)}
-          >
-            取消
-          </button>
         </div>
-      </div>
-    )}
+      )}
     </>
   );
 };
