@@ -90,7 +90,20 @@ jobs:
             tests/unit/cf-quota-and-china-opt.test.ts \
             tests/unit/china-three-carrier-routing.test.ts \
             tests/unit/recitation-flashcard.test.ts \
-            tests/unit/chanting-mode.test.ts
+            tests/unit/chanting-mode.test.ts \
+            tests/unit/chanting-phonetic.test.ts
+
+      - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "${HF_TOKEN:-}" ]; then
+            echo "⚠️ HF_TOKEN secret not set; skipping ASR model sync."
+            exit 0
+          fi
+          python3 -m venv /tmp/hf-sync-venv
+          /tmp/hf-sync-venv/bin/pip install -q --upgrade "huggingface_hub>=0.26.0"
+          /tmp/hf-sync-venv/bin/python scripts/sync-asr-model-to-hf.py
 
       - name: Generate cloud corpus shards, merits buckets & build Beta bundle
         env:
@@ -204,11 +217,15 @@ jobs:
             --project-name="${CF_PROJECT_NAME}" \
             --branch="${BETA_BRANCH}" \
             --commit-dirty=true
+          BETA_ASR_URL="https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev/hf-cdn/asr/zipa-small-crctc-500k.int8.onnx"
+          echo "Verifying ${BETA_ASR_URL} ..."
+          curl -fsSI --retry 3 --retry-delay 2 "${BETA_ASR_URL}" | grep -iE '^(HTTP/|content-length:|cache-control:)' || true
           {
             echo "## 🚀 Cloudflare Pages Beta Preview Deployed"
             echo ""
             echo "- **Preview Branch Alias**: \`${BETA_BRANCH}\`"
             echo "- **Beta URL**: https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev"
+            echo "- **On-Device ASR Model CDN**: ${BETA_ASR_URL}"
             echo "- **Edge Functions & Headers**: Active (\`functions/**\`, \`dist/_headers\`, \`sw.js\`)"
-            echo "- **Production Isolation**: \`sarvakosa.com\` (\`--branch=production\`) & shared HF CDN untouched"
+            echo "- **Production Isolation**: \`sarvakosa.com\` (\`--branch=production\`) untouched"
           } >> "${GITHUB_STEP_SUMMARY}"
