@@ -2,16 +2,17 @@
  * src/services/audio/hanSutraAudioEngine.ts
  *
  * Full-Featured Classical Chinese Buddhist Sutra Recitation Orchestrator.
- * Drives clause-by-clause streaming playback across any CBETA / Classical Chinese scripture:
- *  - Primary: 48,000 Hz `Kokoro-82M-v1.1-zh` Browser Neural ONNX (`neural-kokoro-48k`)
- *  - Hall Resonance: 48,000 Hz Neural + Stone-Sanctum FDN Hall DSP (`neural-kokoro-hall`)
+ * Drives clause-by-clause streaming playback across all CBETA / Classical Chinese scriptures:
+ *  - Primary: 48,000 Hz Fast 18.6 MB Chinese Neural VITS (`neural-vits-48k`, xiao_ya / chaowen)
+ *  - Hall Resonance: 48,000 Hz Neural VITS + Stone-Sanctum FDN Hall DSP (`neural-vits-hall`)
  *  - Zero-Wait Fallback: Buddhist-homophone-corrected instant Web Speech (`instant-corrected-speech`)
  *
  * Features:
- *  - 2-clause lookahead background prefetch in Dedicated Web Worker (seamless transitions)
+ *  - 2-clause lookahead background prefetch in Dedicated Web Worker (zero dead air)
+ *  - Live per-character karaoke index (`activeCharIndex`) & clause progress (`progressFraction`)
  *  - Live per-clause Buddhist G2P + 审音 highlight state for synchronized Ruby & auto-scroll UI
  *  - Mutual exclusion with `sanskritAudioEngine` so two audio tracks never collide
- *  - One-click 48 kHz WAV export of the current paragraph with exact Buddhist pronunciation
+ *  - One-click 48 kHz WAV export of the active paragraph or scripture excerpt
  */
 
 import {
@@ -22,21 +23,29 @@ import {
   type SutraRecitationClause,
 } from '../../core/chinese/buddhistG2p';
 import {
-  CHINESE_KOKORO_SAMPLE_RATE,
-  getChineseKokoroProgress,
-  subscribeChineseKokoroProgress,
-  synthesizeChineseSutraClauseWithKokoro,
-  warmupChineseKokoroEngine,
-  type HanKokoroVoiceId,
-  type KokoroLoadProgress,
-} from './chineseKokoroOnnxEngine';
+  CHINESE_VITS_SAMPLE_RATE,
+  getChineseVitsProgress,
+  normalizeHanVitsVoiceId,
+  subscribeChineseVitsProgress,
+  synthesizeChineseSutraClauseWithVits,
+  warmupChineseVitsEngine,
+  type HanVitsLoadProgress,
+  type HanVitsVoiceId,
+} from './chineseVitsOnnxEngine';
 import { renderNeuralResonanceStereoPcm } from './neuralResonanceDsp';
-import { encodePcmToWavBytes } from './audioExportEncoder';
 import { sanskritAudioEngine } from './sanskritAudioEngine';
 
 export type HanSutraAudioMode =
+  | 'neural-vits-48k'
+  | 'neural-vits-hall'
+  | 'instant-corrected-speech'
+  // Legacy aliases accepted seamlessly by setMode()
   | 'neural-kokoro-48k'
-  | 'neural-kokoro-hall'
+  | 'neural-kokoro-hall';
+
+export type CanonicalHanSutraAudioMode =
+  | 'neural-vits-48k'
+  | 'neural-vits-hall'
   | 'instant-corrected-speech';
 
 export interface HanSutraParagraphInput {
@@ -50,8 +59,8 @@ export interface HanSutraPlaybackState {
   scriptureTitle: string;
   isPlaying: boolean;
   isLoadingClause: boolean;
-  mode: HanSutraAudioMode;
-  voice: HanKokoroVoiceId;
+  mode: CanonicalHanSutraAudioMode;
+  voice: HanVitsVoiceId;
   rate: number;
   autoScroll: boolean;
   loopParagraph: boolean;
@@ -59,15 +68,19 @@ export interface HanSutraPlaybackState {
   activeClauseIndex: number | null;
   totalClauses: number;
   activeClauseText: string;
+  /** 0-based index into `activeG2p.tokens` of the character currently being recited */
+  activeCharIndex: number | null;
+  /** 0..1 intra-clause playback progress for hairline progress scrubbers */
+  progressFraction: number;
   activeG2p: BuddhistG2pResult | null;
-  modelProgress: KokoroLoadProgress;
+  modelProgress: HanVitsLoadProgress;
   error: string | null;
 }
 
 type StateListener = (state: HanSutraPlaybackState) => void;
 
 const STORAGE_PREFIX = 'sarva_han_recite_';
-const MAX_CLAUSE_AUDIO_CACHE = 64;
+const MAX_CLAUSE_AUDIO_CACHE = 96;
 
 function safeLoadPref<T>(key: string, fallback: T): T {
   try {
@@ -89,22 +102,58 @@ function safeSavePref(key: string, value: unknown): void {
   }
 }
 
-function isValidVoice(v: unknown): v is HanKokoroVoiceId {
-  return v === 'zm_010' || v === 'zf_001' || v === 'zm_009' || v === 'zf_094';
-}
-
-function isValidMode(m: unknown): m is HanSutraAudioMode {
-  return (
-    m === 'neural-kokoro-48k' ||
-    m === 'neural-kokoro-hall' ||
-    m === 'instant-corrected-speech'
-  );
+function normalizeMode(m: unknown): CanonicalHanSutraAudioMode {
+  if (m === 'neural-vits-hall' || m === 'neural-kokoro-hall') return 'neural-vits-hall';
+  if (m === 'instant-corrected-speech') return 'instant-corrected-speech';
+  return 'neural-vits-48k';
 }
 
 interface CachedClauseAudio {
   pcm48k: Float32Array;
   g2p: BuddhistG2pResult;
   durationSec: number;
+}
+
+interface CharTimeSpan {
+  tokenIdx: number;
+  startRatio: number;
+  endRatio: number;
+}
+
+function buildCharTimeSpans(g2p: BuddhistG2pResult): CharTimeSpan[] {
+  const weights: Array<{ tokenIdx: number; weight: number }> = [];
+  let total = 0;
+  for (let i = 0; i < g2p.tokens.length; i++) {
+    const tok = g2p.tokens[i];
+    if (tok.isHan) {
+      weights.push({ tokenIdx: i, weight: 1.0 });
+      total += 1.0;
+    } else if (/[。！？!?]/.test(tok.char)) {
+      total += 1.6;
+    } else if (/[，、；：,;:—…]/.test(tok.char)) {
+      total += 0.9;
+    }
+  }
+  if (weights.length === 0 || total <= 0) return [];
+
+  const spans: CharTimeSpan[] = [];
+  let cursor = 0;
+  let wPos = 0;
+  for (let i = 0; i < g2p.tokens.length; i++) {
+    const tok = g2p.tokens[i];
+    if (tok.isHan && wPos < weights.length && weights[wPos].tokenIdx === i) {
+      const startRatio = cursor / total;
+      cursor += 1.0;
+      const endRatio = cursor / total;
+      spans.push({ tokenIdx: i, startRatio, endRatio });
+      wPos++;
+    } else if (/[。！？!?]/.test(tok.char)) {
+      cursor += 1.6;
+    } else if (/[，、；：,;:—…]/.test(tok.char)) {
+      cursor += 0.9;
+    }
+  }
+  return spans;
 }
 
 class HanSutraAudioEngine {
@@ -114,6 +163,9 @@ class HanSutraAudioEngine {
   private activeSource: AudioBufferSourceNode | null = null;
   private activeAbort: AbortController | null = null;
   private pauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private karaokeRafId: number | null = null;
+  private onNaturalCompleteCb: (() => void) | null = null;
+  private loopSingleClause = false;
   private playSessionId = 0;
   private clauseCache = new Map<string, CachedClauseAudio>();
   private inflightSynth = new Map<string, Promise<CachedClauseAudio>>();
@@ -121,9 +173,9 @@ class HanSutraAudioEngine {
   private state: HanSutraPlaybackState;
 
   constructor() {
-    const savedMode = safeLoadPref<unknown>('mode', 'neural-kokoro-48k');
-    const savedVoice = safeLoadPref<unknown>('voice', 'zm_010');
-    const savedRate = Number(safeLoadPref<unknown>('rate', 0.92));
+    const savedMode = safeLoadPref<unknown>('mode', 'neural-vits-48k');
+    const savedVoice = safeLoadPref<unknown>('voice', 'xiao_ya');
+    const savedRate = Number(safeLoadPref<unknown>('rate', 1.0));
     const savedAutoScroll = Boolean(safeLoadPref<unknown>('autoScroll', true));
 
     this.state = {
@@ -131,25 +183,26 @@ class HanSutraAudioEngine {
       scriptureTitle: '',
       isPlaying: false,
       isLoadingClause: false,
-      mode: isValidMode(savedMode) ? savedMode : 'neural-kokoro-48k',
-      voice: isValidVoice(savedVoice) ? savedVoice : 'zm_010',
-      rate: Number.isFinite(savedRate) ? Math.max(0.7, Math.min(1.35, savedRate)) : 0.92,
+      mode: normalizeMode(savedMode),
+      voice: normalizeHanVitsVoiceId(savedVoice),
+      rate: Number.isFinite(savedRate) ? Math.max(0.5, Math.min(2.0, savedRate)) : 1.0,
       autoScroll: savedAutoScroll,
       loopParagraph: false,
       activeParaIndex: null,
       activeClauseIndex: null,
       totalClauses: 0,
       activeClauseText: '',
+      activeCharIndex: null,
+      progressFraction: 0,
       activeG2p: null,
-      modelProgress: getChineseKokoroProgress(),
+      modelProgress: getChineseVitsProgress(),
       error: null,
     };
 
-    subscribeChineseKokoroProgress((prog) => {
+    subscribeChineseVitsProgress((prog) => {
       this.patchState({ modelProgress: prog });
     });
 
-    // Listen for Sanskrit audio starting so both engines stay mutually exclusive
     if (typeof window !== 'undefined') {
       sanskritAudioEngine.subscribe((sktState) => {
         if (sktState.isPlaying && this.state.isPlaying) {
@@ -186,7 +239,7 @@ class HanSutraAudioEngine {
       const Ctor =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.audioCtx = new Ctor({ sampleRate: CHINESE_KOKORO_SAMPLE_RATE });
+      this.audioCtx = new Ctor({ sampleRate: CHINESE_VITS_SAMPLE_RATE });
     }
     if (this.audioCtx.state === 'suspended') {
       void this.audioCtx.resume().catch(() => {});
@@ -195,32 +248,39 @@ class HanSutraAudioEngine {
   }
 
   public setMode(mode: HanSutraAudioMode): void {
-    if (this.state.mode === mode) return;
-    safeSavePref('mode', mode);
+    const canonical = normalizeMode(mode);
+    if (this.state.mode === canonical) return;
+    safeSavePref('mode', canonical);
     const wasPlaying = this.state.isPlaying;
     const resumeIdx = this.state.activeClauseIndex ?? 0;
-    this.patchState({ mode, error: null });
+    this.patchState({ mode: canonical, error: null });
     if (wasPlaying && this.clauses.length > 0) {
       void this.playFromClauseIndex(resumeIdx);
     }
   }
 
-  public setVoice(voice: HanKokoroVoiceId): void {
-    if (this.state.voice === voice) return;
-    safeSavePref('voice', voice);
+  public setVoice(voice: HanVitsVoiceId | string): void {
+    const normalized = normalizeHanVitsVoiceId(voice);
+    if (this.state.voice === normalized) return;
+    safeSavePref('voice', normalized);
     const wasPlaying = this.state.isPlaying;
     const resumeIdx = this.state.activeClauseIndex ?? 0;
-    this.patchState({ voice, error: null });
+    this.patchState({ voice: normalized, error: null });
     if (wasPlaying && this.clauses.length > 0 && this.state.mode !== 'instant-corrected-speech') {
       void this.playFromClauseIndex(resumeIdx);
     }
   }
 
   public setRate(rate: number): void {
-    const clamped = Math.max(0.7, Math.min(1.35, Number(rate) || 0.92));
+    const clamped = Math.max(0.5, Math.min(2.0, Number(rate) || 1.0));
     if (Math.abs(this.state.rate - clamped) < 0.005) return;
     safeSavePref('rate', clamped);
+    const wasPlaying = this.state.isPlaying;
+    const resumeIdx = this.state.activeClauseIndex ?? 0;
     this.patchState({ rate: clamped });
+    if (wasPlaying && this.clauses.length > 0) {
+      void this.playFromClauseIndex(resumeIdx);
+    }
   }
 
   public toggleAutoScroll(): void {
@@ -230,7 +290,14 @@ class HanSutraAudioEngine {
   }
 
   public toggleLoopParagraph(): void {
-    this.patchState({ loopParagraph: !this.state.loopParagraph });
+    const next = !this.state.loopParagraph;
+    this.loopSingleClause = next;
+    this.patchState({ loopParagraph: next });
+  }
+
+  public setLoopClause(loop: boolean): void {
+    this.loopSingleClause = loop;
+    this.patchState({ loopParagraph: loop });
   }
 
   /**
@@ -241,8 +308,8 @@ class HanSutraAudioEngine {
     scriptureTitle: string;
     paragraphs: ReadonlyArray<HanSutraParagraphInput>;
     startParaIndex?: number;
+    onNaturalComplete?: () => void;
   }): Promise<void> {
-    // Stop Sanskrit engine first for clean single-track playback
     try {
       sanskritAudioEngine.stop();
     } catch {
@@ -258,6 +325,8 @@ class HanSutraAudioEngine {
     }
 
     this.clauses = clauses;
+    this.onNaturalCompleteCb = params.onNaturalComplete ?? null;
+    this.loopSingleClause = this.state.loopParagraph;
 
     let startClauseIdx = 0;
     if (typeof params.startParaIndex === 'number') {
@@ -273,6 +342,62 @@ class HanSutraAudioEngine {
     });
 
     await this.playFromClauseIndex(startClauseIdx);
+  }
+
+  /**
+   * Direct 1-to-1 clause playback used by the unified native Douyin Theater stage,
+   * where each `DharaniVerse` corresponds to exactly one crisp single-line clause.
+   */
+  public async playClauses(params: {
+    scriptureId: string;
+    scriptureTitle: string;
+    clauses: ReadonlyArray<{ text: string; pauseAfterMs?: number; paraIndex?: number }>;
+    startClauseIndex?: number;
+    loopSingleClause?: boolean;
+    onNaturalComplete?: () => void;
+  }): Promise<void> {
+    try {
+      sanskritAudioEngine.stop();
+    } catch {
+      // ignore
+    }
+
+    await ensureUnihanPinyinLoaded();
+
+    const normalized: SutraRecitationClause[] = params.clauses.map((c, idx) => ({
+      paraIndex: c.paraIndex ?? idx,
+      clauseIndex: idx,
+      globalIndex: idx,
+      text: c.text,
+      kind: 'text',
+      isGatha: false,
+      pauseAfterMs: c.pauseAfterMs ?? (/[。！？]$/.test(c.text) ? 240 : 140),
+    }));
+
+    if (normalized.length === 0) {
+      this.patchState({ isPlaying: false, error: null });
+      return;
+    }
+
+    this.clauses = normalized;
+    this.onNaturalCompleteCb = params.onNaturalComplete ?? null;
+    if (typeof params.loopSingleClause === 'boolean') {
+      this.loopSingleClause = params.loopSingleClause;
+    }
+
+    const startIdx = Math.max(
+      0,
+      Math.min(normalized.length - 1, params.startClauseIndex ?? 0)
+    );
+
+    this.patchState({
+      scriptureId: params.scriptureId,
+      scriptureTitle: params.scriptureTitle,
+      totalClauses: normalized.length,
+      error: null,
+    });
+
+    await this.playFromClauseIndex(startIdx);
   }
 
   /**
@@ -302,11 +427,66 @@ class HanSutraAudioEngine {
     this.patchState({
       isPlaying: false,
       isLoadingClause: false,
+      activeCharIndex: null,
+      progressFraction: 0,
       error: null,
     });
   }
 
+  private stopKaraokeTicker(): void {
+    if (this.karaokeRafId !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(this.karaokeRafId);
+      this.karaokeRafId = null;
+    }
+  }
+
+  private startKaraokeTicker(
+    ctx: AudioContext,
+    startCtxTime: number,
+    durationSec: number,
+    g2p: BuddhistG2pResult,
+    sessionId: number
+  ): void {
+    this.stopKaraokeTicker();
+    if (typeof window === 'undefined' || durationSec <= 0.05) return;
+    const spans = buildCharTimeSpans(g2p);
+    if (spans.length === 0) return;
+
+    let lastCharIdx = -1;
+    let lastProgressTick = 0;
+
+    const tick = () => {
+      if (sessionId !== this.playSessionId) return;
+      const elapsed = Math.max(0, ctx.currentTime - startCtxTime);
+      const frac = Math.min(1, elapsed / durationSec);
+      let curCharIdx = spans[spans.length - 1].tokenIdx;
+      for (let i = 0; i < spans.length; i++) {
+        if (frac < spans[i].endRatio) {
+          curCharIdx = spans[i].tokenIdx;
+          break;
+        }
+      }
+      const now = performance.now();
+      if (curCharIdx !== lastCharIdx || now - lastProgressTick >= 90) {
+        lastCharIdx = curCharIdx;
+        lastProgressTick = now;
+        this.patchState({
+          activeCharIndex: curCharIdx,
+          progressFraction: frac,
+        });
+      }
+      if (frac < 1) {
+        this.karaokeRafId = window.requestAnimationFrame(tick);
+      } else {
+        this.karaokeRafId = null;
+      }
+    };
+
+    this.karaokeRafId = window.requestAnimationFrame(tick);
+  }
+
   private cancelActiveAudio(): void {
+    this.stopKaraokeTicker();
     if (this.pauseTimer !== null) {
       clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
@@ -338,7 +518,7 @@ class HanSutraAudioEngine {
     }
   }
 
-  private cacheKeyFor(text: string, voice: HanKokoroVoiceId, rate: number): string {
+  private cacheKeyFor(text: string, voice: HanVitsVoiceId, rate: number): string {
     return `${voice}|${rate.toFixed(2)}|${text}`;
   }
 
@@ -352,7 +532,7 @@ class HanSutraAudioEngine {
 
   private async getOrSynthesizeClause(
     clause: SutraRecitationClause,
-    voice: HanKokoroVoiceId,
+    voice: HanVitsVoiceId,
     rate: number,
     signal?: AbortSignal
   ): Promise<CachedClauseAudio> {
@@ -363,7 +543,7 @@ class HanSutraAudioEngine {
     const inflight = this.inflightSynth.get(key);
     if (inflight) return inflight;
 
-    const p = synthesizeChineseSutraClauseWithKokoro(clause.text, {
+    const p = synthesizeChineseSutraClauseWithVits(clause.text, {
       voice,
       speed: rate,
       signal,
@@ -387,13 +567,31 @@ class HanSutraAudioEngine {
     return p;
   }
 
+  /**
+   * Pre-synthesizes a single clause silently in the background (e.g., on card focus)
+   * when the 18.6 MB VITS model is ready, giving 0ms instant playback when user taps!
+   */
+  public prewarmClause(clauseText: string): void {
+    if (!clauseText.trim() || this.state.mode === 'instant-corrected-speech') return;
+    if (this.state.modelProgress.status !== 'ready') return;
+    const dummy: SutraRecitationClause = {
+      paraIndex: 0,
+      clauseIndex: 0,
+      globalIndex: 0,
+      text: clauseText,
+      kind: 'text',
+      isGatha: false,
+      pauseAfterMs: 140,
+    };
+    void this.getOrSynthesizeClause(dummy, this.state.voice, this.state.rate).catch(() => {});
+  }
+
   private prefetchUpcoming(startIdx: number, sessionId: number): void {
     if (this.state.mode === 'instant-corrected-speech') return;
     const voice = this.state.voice;
     const rate = this.state.rate;
-    // Prefetch next 2 clauses sequentially so neural playback has 0ms dead air
     void (async () => {
-      for (let offset = 1; offset <= 2; offset++) {
+      for (let offset = 1; offset <= 3; offset++) {
         if (sessionId !== this.playSessionId) return;
         const target = this.clauses[startIdx + offset];
         if (!target) return;
@@ -411,7 +609,12 @@ class HanSutraAudioEngine {
     const sessionId = ++this.playSessionId;
 
     if (startIdx < 0 || startIdx >= this.clauses.length) {
-      this.patchState({ isPlaying: false, isLoadingClause: false });
+      this.patchState({
+        isPlaying: false,
+        isLoadingClause: false,
+        activeCharIndex: null,
+        progressFraction: 0,
+      });
       return;
     }
 
@@ -424,6 +627,8 @@ class HanSutraAudioEngine {
       activeParaIndex: clause.paraIndex,
       activeClauseIndex: startIdx,
       activeClauseText: clause.text,
+      activeCharIndex: g2pPreview.tokens.findIndex((t) => t.isHan),
+      progressFraction: 0,
       activeG2p: g2pPreview,
       error: null,
     });
@@ -451,7 +656,6 @@ class HanSutraAudioEngine {
         activeG2p: synth.g2p,
       });
 
-      // Kick off lookahead prefetch for the next 2 clauses immediately
       this.prefetchUpcoming(startIdx, sessionId);
 
       if (synth.pcm48k.length === 0) {
@@ -467,11 +671,16 @@ class HanSutraAudioEngine {
       src.connect(ctx.destination);
       this.activeSource = src;
 
+      const startCtxTime = ctx.currentTime;
+      this.startKaraokeTicker(ctx, startCtxTime, synth.durationSec, synth.g2p, sessionId);
+
       src.onended = () => {
+        this.stopKaraokeTicker();
         if (this.activeSource === src) {
           this.activeSource = null;
         }
         if (sessionId !== this.playSessionId) return;
+        this.patchState({ progressFraction: 1 });
         this.scheduleNextClause(startIdx, clause.pauseAfterMs, sessionId);
       };
 
@@ -483,28 +692,29 @@ class HanSutraAudioEngine {
       this.patchState({
         isLoadingClause: false,
         isPlaying: false,
-        error: `神经正音引擎加载受阻（${msg}）。可切换「极速审音语音」即时朗读，或重试加载。`,
+        activeCharIndex: null,
+        error: `神经正音引擎加载受阻（${msg}）。可切换「系统即时语音」朗读，或重试加载。`,
       });
     }
   }
 
   private buildAudioBufferForMode(ctx: AudioContext, mono48k: Float32Array): AudioBuffer {
-    if (this.state.mode === 'neural-kokoro-hall') {
-      const isMale = this.state.voice.startsWith('zm_');
+    if (this.state.mode === 'neural-vits-hall') {
+      const isMale = this.state.voice === 'chaowen';
       const stereo = renderNeuralResonanceStereoPcm(mono48k, {
-        sampleRate: CHINESE_KOKORO_SAMPLE_RATE,
+        sampleRate: CHINESE_VITS_SAMPLE_RATE,
         voice: isMale ? 'male' : 'female',
         variant: 'hall',
         includeOpeningBell: false,
         tailSec: 0.35,
       });
-      const buf = ctx.createBuffer(2, stereo.left.length, CHINESE_KOKORO_SAMPLE_RATE);
+      const buf = ctx.createBuffer(2, stereo.left.length, CHINESE_VITS_SAMPLE_RATE);
       buf.copyToChannel(new Float32Array(stereo.left), 0);
       buf.copyToChannel(new Float32Array(stereo.right), 1);
       return buf;
     }
 
-    const buf = ctx.createBuffer(1, mono48k.length, CHINESE_KOKORO_SAMPLE_RATE);
+    const buf = ctx.createBuffer(1, mono48k.length, CHINESE_VITS_SAMPLE_RATE);
     buf.copyToChannel(new Float32Array(mono48k), 0);
     return buf;
   }
@@ -527,12 +737,11 @@ class HanSutraAudioEngine {
     utter.lang = 'zh-CN';
     utter.rate = this.state.rate;
 
-    // Pick best zh-CN voice if available
     try {
       const voices = window.speechSynthesis.getVoices();
       const zhVoices = voices.filter((v) => /^zh[-_](CN|TW|HK)/i.test(v.lang));
       if (zhVoices.length > 0) {
-        const wantMale = this.state.voice.startsWith('zm_');
+        const wantMale = this.state.voice === 'chaowen';
         const preferred =
           zhVoices.find((v) =>
             wantMale
@@ -542,7 +751,7 @@ class HanSutraAudioEngine {
         utter.voice = preferred;
       }
     } catch {
-      // ignore voice lookup issues
+      // ignore
     }
 
     utter.onend = () => {
@@ -566,16 +775,28 @@ class HanSutraAudioEngine {
     const currentClause = this.clauses[currentIdx];
     let nextIdx = currentIdx + 1;
 
-    if (this.state.loopParagraph && currentClause) {
+    if (this.loopSingleClause && currentClause) {
       const nextClause = this.clauses[nextIdx];
       if (!nextClause || nextClause.paraIndex !== currentClause.paraIndex) {
-        // Loop back to the first clause of the current paragraph
         nextIdx = this.clauses.findIndex((c) => c.paraIndex === currentClause.paraIndex);
       }
     }
 
     if (nextIdx < 0 || nextIdx >= this.clauses.length) {
-      this.patchState({ isPlaying: false, isLoadingClause: false });
+      this.patchState({
+        isPlaying: false,
+        isLoadingClause: false,
+        activeCharIndex: null,
+        progressFraction: 0,
+      });
+      const cb = this.onNaturalCompleteCb;
+      if (cb) {
+        try {
+          cb();
+        } catch {
+          // ignore
+        }
+      }
       return;
     }
 
@@ -586,11 +807,8 @@ class HanSutraAudioEngine {
     }, Math.max(40, pauseMs));
   }
 
-  /**
-   * Triggers background warmup of the Kokoro neural model without blocking playback.
-   */
-  public warmupNeuralModel(): Promise<{ backend: 'webgpu' | 'wasm'; modelRel: string }> {
-    return warmupChineseKokoroEngine(this.state.voice);
+  public warmupNeuralModel(): Promise<{ backend: 'wasm'; modelRel: string; voiceId: HanVitsVoiceId }> {
+    return warmupChineseVitsEngine(this.state.voice);
   }
 
   /**
@@ -602,16 +820,17 @@ class HanSutraAudioEngine {
     if (targetPara === undefined || targetPara === null) return;
 
     const paraClauses = this.clauses.filter((c) => c.paraIndex === targetPara);
-    if (paraClauses.length === 0) return;
+    const targetClauses = paraClauses.length > 0 ? paraClauses : this.clauses.slice(0, 12);
+    if (targetClauses.length === 0) return;
 
     const chunks: Float32Array[] = [];
     let totalSamples = 0;
-    for (const c of paraClauses) {
+    for (const c of targetClauses) {
       const synth = await this.getOrSynthesizeClause(c, this.state.voice, this.state.rate);
       if (synth.pcm48k.length > 0) {
         chunks.push(synth.pcm48k);
         totalSamples += synth.pcm48k.length;
-        const gapSamples = Math.round((c.pauseAfterMs / 1000) * CHINESE_KOKORO_SAMPLE_RATE);
+        const gapSamples = Math.round((c.pauseAfterMs / 1000) * CHINESE_VITS_SAMPLE_RATE);
         chunks.push(new Float32Array(gapSamples));
         totalSamples += gapSamples;
       }
@@ -625,24 +844,103 @@ class HanSutraAudioEngine {
       offset += chunk.length;
     }
 
+    const { encodePcmToWavBytes } = await import('./audioExportEncoder');
     let wavBytes: Uint8Array;
-    if (this.state.mode === 'neural-kokoro-hall') {
+    if (this.state.mode === 'neural-vits-hall') {
       const stereo = renderNeuralResonanceStereoPcm(merged, {
-        sampleRate: CHINESE_KOKORO_SAMPLE_RATE,
-        voice: this.state.voice.startsWith('zm_') ? 'male' : 'female',
+        sampleRate: CHINESE_VITS_SAMPLE_RATE,
+        voice: this.state.voice === 'chaowen' ? 'male' : 'female',
         variant: 'hall',
         includeOpeningBell: true,
         tailSec: 0.65,
       });
-      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], CHINESE_KOKORO_SAMPLE_RATE);
+      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], CHINESE_VITS_SAMPLE_RATE);
     } else {
-      wavBytes = encodePcmToWavBytes([merged], CHINESE_KOKORO_SAMPLE_RATE);
+      wavBytes = encodePcmToWavBytes([merged], CHINESE_VITS_SAMPLE_RATE);
     }
 
     const safeTitle = (this.state.scriptureTitle || '汉文佛经')
       .replace(/[\\/:*?"<>|\s]+/g, '_')
       .slice(0, 32);
-    const filename = `${safeTitle}_第${targetPara + 1}段_正音诵读_48kHz.wav`;
+    const filename = `${safeTitle}_第${targetPara + 1}段_48kHz正音诵读.wav`;
+    const blob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /**
+   * Synthesizes and downloads an explicit slice of Classical Chinese clauses as 48 kHz WAV
+   * (used by the unified Douyin Theater acoustic popover even before playback starts).
+   */
+  public async exportClausesWav(params: {
+    scriptureTitle: string;
+    clauses: ReadonlyArray<{ text: string; pauseAfterMs?: number }>;
+    label?: string;
+  }): Promise<void> {
+    await ensureUnihanPinyinLoaded();
+    const list = params.clauses
+      .filter((c) => c && typeof c.text === 'string' && c.text.trim().length > 0)
+      .slice(0, 16);
+    if (list.length === 0) return;
+
+    const chunks: Float32Array[] = [];
+    let totalSamples = 0;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const pauseAfterMs = c.pauseAfterMs ?? (/[。！？]$/.test(c.text) ? 240 : 140);
+      const clauseObj: SutraRecitationClause = {
+        paraIndex: i,
+        clauseIndex: i,
+        globalIndex: i,
+        text: c.text,
+        kind: 'text',
+        isGatha: false,
+        pauseAfterMs,
+      };
+      const synth = await this.getOrSynthesizeClause(clauseObj, this.state.voice, this.state.rate);
+      if (synth.pcm48k.length > 0) {
+        chunks.push(synth.pcm48k);
+        totalSamples += synth.pcm48k.length;
+        const gapSamples = Math.round((pauseAfterMs / 1000) * CHINESE_VITS_SAMPLE_RATE);
+        chunks.push(new Float32Array(gapSamples));
+        totalSamples += gapSamples;
+      }
+    }
+
+    if (totalSamples === 0) return;
+    const merged = new Float32Array(totalSamples);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    const { encodePcmToWavBytes } = await import('./audioExportEncoder');
+    let wavBytes: Uint8Array;
+    if (this.state.mode === 'neural-vits-hall') {
+      const stereo = renderNeuralResonanceStereoPcm(merged, {
+        sampleRate: CHINESE_VITS_SAMPLE_RATE,
+        voice: this.state.voice === 'chaowen' ? 'male' : 'female',
+        variant: 'hall',
+        includeOpeningBell: true,
+        tailSec: 0.65,
+      });
+      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], CHINESE_VITS_SAMPLE_RATE);
+    } else {
+      wavBytes = encodePcmToWavBytes([merged], CHINESE_VITS_SAMPLE_RATE);
+    }
+
+    const safeTitle = (params.scriptureTitle || '汉文佛经')
+      .replace(/[\\/:*?"<>|\s]+/g, '_')
+      .slice(0, 32);
+    const suffix = params.label ? `_${params.label}` : '';
+    const filename = `${safeTitle}${suffix}_48kHz正音诵读.wav`;
     const blob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

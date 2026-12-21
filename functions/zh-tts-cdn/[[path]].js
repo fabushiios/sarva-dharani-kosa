@@ -1,14 +1,16 @@
 /**
  * Cloudflare Pages Edge Function: /zh-tts-cdn/*
- * Proxies Kokoro-82M-v1.1-zh ONNX acoustic model weights (`onnx/*.onnx`),
- * voice style embeddings (`voices/*.bin`), and tokenizer metadata (`tokenizer.json`)
- * from Hugging Face Hub CDN (`onnx-community/Kokoro-82M-v1.1-zh-ONNX`, Apache 2.0)
- * through Cloudflare's edge with 7-day immutable caching and strict path allowlisting
- * so mainland China and global users alike get fast, CORS-safe downloads.
+ * Proxies lightweight 18.6 MB int8 Piper Chinese Neural VITS ONNX acoustic models
+ * (`xiao_ya.onnx` — BZNSYP studio female, `chaowen.onnx` — CC0 broadcast male)
+ * from Hugging Face Hub CDN through Cloudflare's edge with 7-day immutable caching
+ * and strict allowlisting so mainland China and global users alike get fast, CORS-safe downloads.
  */
-const ZH_TTS_UPSTREAM = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/main';
-const ZH_TTS_ORIGIN = 'https://huggingface.co';
-const ZH_TTS_PREFIX_PATH = '/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/main/';
+const ALLOWED_ZH_VITS_UPSTREAMS = Object.freeze({
+  'xiao_ya.onnx':
+    'https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium-int8/resolve/main/zh_CN-xiao_ya-medium.onnx',
+  'chaowen.onnx':
+    'https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium-int8/resolve/main/zh_CN-chaowen-medium.onnx',
+});
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -20,10 +22,7 @@ const IMMUTABLE_CACHE_TTL_SEC = 604800;
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=604800, immutable';
 const UPSTREAM_TIMEOUT_MS = 45_000;
 
-const ALLOWED_ZH_TTS_REL_PATH_RE =
-  /^(?:onnx\/[a-zA-Z0-9._-]+\.onnx|voices\/[a-zA-Z0-9._-]+\.bin|tokenizer\.json|config\.json)$/;
-
-function extractSafeRelPath(params, incomingUrl) {
+function resolveAllowedUpstream(params, incomingUrl) {
   let raw = '';
   if (Array.isArray(params?.path) && params.path.length > 0) {
     raw = params.path.filter((s) => typeof s === 'string' && s.length > 0).join('/');
@@ -33,28 +32,24 @@ function extractSafeRelPath(params, incomingUrl) {
     raw = incomingUrl.pathname.replace(/^\/zh-tts-cdn\/?/, '');
   }
 
-  if (!raw || raw.includes('\\') || raw.includes('%') || raw.includes('..') || raw.includes('?') || raw.includes('#')) {
-    return null;
-  }
-  const normalized = raw.replace(/^\/+|\/+$/g, '');
-  if (!ALLOWED_ZH_TTS_REL_PATH_RE.test(normalized)) {
-    return null;
-  }
-
-  let resolved;
-  try {
-    resolved = new URL(`${ZH_TTS_UPSTREAM}/${normalized}`);
-  } catch {
-    return null;
-  }
   if (
-    resolved.origin !== ZH_TTS_ORIGIN ||
-    !resolved.pathname.startsWith(ZH_TTS_PREFIX_PATH) ||
-    resolved.pathname !== `${ZH_TTS_PREFIX_PATH}${normalized}`
+    !raw ||
+    raw.includes('\\') ||
+    raw.includes('%') ||
+    raw.includes('..') ||
+    raw.includes('?') ||
+    raw.includes('#')
   ) {
     return null;
   }
-  return { relPath: normalized, upstreamUrl: resolved.href };
+  const normalized = raw.replace(/^\/+|\/+$/g, '');
+  if (!Object.prototype.hasOwnProperty.call(ALLOWED_ZH_VITS_UPSTREAMS, normalized)) {
+    return null;
+  }
+  return {
+    relPath: normalized,
+    upstreamUrl: ALLOWED_ZH_VITS_UPSTREAMS[normalized],
+  };
 }
 
 export async function onRequest(context) {
@@ -76,9 +71,9 @@ export async function onRequest(context) {
   }
 
   const incomingUrl = new URL(request.url);
-  const safe = extractSafeRelPath(params, incomingUrl);
+  const safe = resolveAllowedUpstream(params, incomingUrl);
   if (!safe) {
-    return new Response('Invalid Chinese TTS asset path', {
+    return new Response('Invalid Chinese VITS TTS asset path', {
       status: 400,
       headers: {
         ...CORS_HEADERS,
@@ -111,7 +106,11 @@ export async function onRequest(context) {
         },
       },
     };
-    if (forwardHeaders.has('range') || forwardHeaders.has('if-none-match') || forwardHeaders.has('if-modified-since')) {
+    if (
+      forwardHeaders.has('range') ||
+      forwardHeaders.has('if-none-match') ||
+      forwardHeaders.has('if-modified-since')
+    ) {
       upstreamInit.headers = forwardHeaders;
     }
 
@@ -137,7 +136,7 @@ export async function onRequest(context) {
       headers: respHeaders,
     });
   } catch {
-    return new Response('Chinese TTS CDN upstream unavailable', {
+    return new Response('Chinese VITS TTS CDN upstream unavailable', {
       status: 502,
       headers: {
         ...CORS_HEADERS,

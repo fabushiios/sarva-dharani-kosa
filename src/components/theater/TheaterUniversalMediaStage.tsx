@@ -775,7 +775,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
           )}
         </div>
 
-        {/* First-time Kokoro-82M-v1.1-zh ONNX model download progress bar */}
+        {/* First-time 18.6 MB VITS ONNX model download progress bar */}
         {isModelBusy && (
           <div
             className="th-univ-model-progress"
@@ -786,8 +786,8 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
               <Loader2 size={12} className="spin-icon" aria-hidden="true" />
               <span>
                 {mp.status === 'compiling'
-                  ? '正在初始化 48kHz 汉文神经正音引擎（Kokoro v1.1-zh）…'
-                  : `首次下载 48kHz 汉文神经模型 ${mp.percent}%${
+                  ? '正在初始化 18.6MB 48kHz 古汉正音神经引擎（VITS）…'
+                  : `首次下载 18.6MB 古汉正音神经模型 ${mp.percent}%${
                       mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
                     } · 缓存后永久秒开`}
               </span>
@@ -941,7 +941,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                       ? ` · 第 ${(hanPlayback.activeClauseIndex ?? 0) + 1}/${hanPlayback.totalClauses} 句`
                       : ''}
                     {mp.status === 'ready' && isHanNeuralMode
-                      ? ` · Kokoro ${mp.backend === 'webgpu' ? 'WebGPU' : 'WASM'}`
+                      ? ' · VITS 48kHz WASM'
                       : ''}
                   </span>
                 </>

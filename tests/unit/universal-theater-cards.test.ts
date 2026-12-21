@@ -169,7 +169,7 @@ describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han 
     expect(html).toContain('大正图像部');
   });
 
-  it('renders Fullscreen Douyin Video Cards cleanly for Han Sutra (with Ruby & 48kHz controls), Image Folio, Source Text, and Hybrid Mantra+IIIF', () => {
+  it('renders Han Sutra & Source Text inside the UNIFIED NATIVE Douyin stage (hiding single-layer switches) while Image Folio uses the IIIF gallery stage', () => {
     const dbCounts = new Map<DatabaseGroupId, number>(
       DATABASE_CATALOG_LIST.map((d) => [d.id, 10])
     );
@@ -200,32 +200,40 @@ describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han 
         })
       );
 
-    // 1. Classical Chinese Sutra (Heart Sutra from CBETA)
+    // 1. Classical Chinese Sutra (Heart Sutra from CBETA) -> UNIFIED NATIVE STAGE, ZERO layer switches!
     const heartCanon = buildLightweightCanonCardEntry(CBETA_THEATER_STARTER_ITEMS[0]);
     const hanHtml = renderFullscreen(heartCanon);
-    expect(hanHtml).toContain('id="theater-universal-media-stage"');
-    expect(hanHtml).toContain('data-universal-stage-kind="han-sutra"');
-    expect(hanHtml).toContain('48kHz 正音朗读');
-    expect(hanHtml).toContain('难字审音');
-    expect(hanHtml).toContain('bō');
-    expect(hanHtml).toContain('rě');
+    expect(hanHtml).toContain('theater-lyrics-stage-pane');
+    expect(hanHtml).toContain('is-single-layer-card');
+    expect(hanHtml).toContain('theater-mv-focal-zone');
+    expect(hanHtml).toContain('id="theater-rainbow-verse-rail"');
+    expect(hanHtml).toContain('id="theater-dock-play-btn"');
+    expect(hanHtml).toContain('data-card-kind="han-sutra"');
+    expect(hanHtml).toContain('觀');
+    expect(hanHtml).toContain('自在');
+    expect(hanHtml).not.toContain('id="theater-universal-media-stage"');
+    expect(hanHtml).not.toContain('id="theater-layer-switches-rail"');
 
-    // 2. IIIF Image Folio card (DB23 SAT Zuzoubu)
+    // 2. IIIF Image Folio card (DB23 SAT Zuzoubu) -> dedicated IIIF image gallery stage
     const satZuzo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db23_sat_iconography_hbg')!;
     const folioHtml = renderFullscreen(satZuzo);
     expect(folioHtml).toContain('id="theater-universal-media-stage"');
     expect(folioHtml).toContain('data-universal-stage-kind="image-folio"');
 
-    // 3. Multilingual Source Text card (DB21 Gandhari)
+    // 3. Multilingual Source Text card (DB21 Gandhari) -> UNIFIED NATIVE STAGE, single-layer switches hidden!
     const gandhari = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db21_gandhari')!;
     const sourceHtml = renderFullscreen(gandhari);
-    expect(sourceHtml).toContain('id="theater-universal-media-stage"');
-    expect(sourceHtml).toContain('data-universal-stage-kind="source-text"');
+    expect(sourceHtml).toContain('theater-lyrics-stage-pane');
+    expect(sourceHtml).toContain('is-single-layer-card');
+    expect(sourceHtml).toContain('data-card-kind="source-text"');
+    expect(sourceHtml).not.toContain('id="theater-universal-media-stage"');
+    expect(sourceHtml).not.toContain('id="theater-layer-switches-rail"');
 
-    // 4. Hybrid Mantra + IIIF card (DB14 UTokyo Sanskrit Manuscript) exposes 高清图卷 toggle
+    // 4. Hybrid Mantra + IIIF card (DB14 UTokyo Sanskrit Manuscript) exposes 高清图卷 toggle & multi-layer switches
     const utokyo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db14_utokyo_skt')!;
     const hybridHtml = renderFullscreen(utokyo);
     expect(hybridHtml).toContain('id="theater-toggle-folio-gallery-btn"');
     expect(hybridHtml).toContain('高清图卷');
+    expect(hybridHtml).toContain('id="theater-layer-switches-rail"');
   });
 });

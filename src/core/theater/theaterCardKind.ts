@@ -27,7 +27,7 @@ export interface TheaterCardKindMeta {
   shortTagZh: string;
   /** True when the entry ALSO carries associated IIIF manuscript / iconography folios */
   hasImageFolios: boolean;
-  /** True when Classical Chinese Kokoro-82M-v1.1-zh neural recitation applies */
+  /** True when 18.6 MB Classical Chinese VITS neural recitation applies */
   supportsHanRecitation: boolean;
   /** True when 48kHz Sanskrit VITS neural chanting applies */
   supportsSanskritChant: boolean;

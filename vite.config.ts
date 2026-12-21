@@ -736,7 +736,7 @@ function attachApiMiddleware(
       return;
     }
 
-    // 0c. /zh-tts-cdn/* dev/preview proxy for Kokoro-82M-v1.1-zh-ONNX assets (matches Cloudflare Pages Function)
+    // 0c. /zh-tts-cdn/* dev/preview proxy for lightweight 18.6MB Chinese VITS ONNX models (matches Cloudflare Pages Function)
     if (pathname.startsWith('/zh-tts-cdn/')) {
       const method = (req.method || 'GET').toUpperCase();
       if (method !== 'GET' && method !== 'HEAD') {
@@ -746,22 +746,21 @@ function attachApiMiddleware(
         return;
       }
       const rawRel = pathname.slice('/zh-tts-cdn/'.length).replace(/^\/+|\/+$/g, '');
-      if (
-        !rawRel ||
-        rawRel.includes('\\') ||
-        rawRel.includes('%') ||
-        rawRel.includes('..') ||
-        !/^(?:onnx\/[a-zA-Z0-9._-]+\.onnx|voices\/[a-zA-Z0-9._-]+\.bin|tokenizer\.json|config\.json)$/.test(
-          rawRel
-        )
-      ) {
+      const ZH_VITS_UPSTREAM_MAP: Record<string, string> = {
+        'xiao_ya.onnx':
+          'https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium-int8/resolve/main/zh_CN-xiao_ya-medium.onnx',
+        'chaowen.onnx':
+          'https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium-int8/resolve/main/zh_CN-chaowen-medium.onnx',
+      };
+      const upstream = ZH_VITS_UPSTREAM_MAP[rawRel];
+      if (!upstream) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ error: 'Invalid /zh-tts-cdn asset path' }));
         return;
       }
       void pipeRemoteUrlToResponse(
-        `https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/main/${rawRel}`,
+        upstream,
         res,
         {
           'X-Content-Type-Options': 'nosniff',

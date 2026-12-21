@@ -3,13 +3,20 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   KOKORO_ZH_VOCAB,
+  PIPER_ZH_VOCAB,
   analyzeBuddhistChineseG2p,
   buildSutraRecitationClauses,
+  buildTheaterHanClauses,
   ensureUnihanPinyinLoaded,
   isClassicalGathaParagraph,
   numberedPinyinToKokoroPhonemes,
   numberedPinyinToMarked,
+  numberedPinyinToPiperTokenIds,
 } from '../../src/core/chinese/buddhistG2p';
+import {
+  HAN_VITS_VOICES,
+  normalizeHanVitsVoiceId,
+} from '../../src/services/audio/chineseVitsOnnxEngine';
 import {
   HanRubyParagraphText,
   HanSutraRecitationBar,
@@ -30,12 +37,12 @@ function markedOf(text: string): string {
     .join(' ');
 }
 
-describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipeline', () => {
+describe('Classical Chinese Buddhist Sutra G2P & 18.6MB VITS Piper Pinyin Pipeline', () => {
   beforeAll(async () => {
     await ensureUnihanPinyinLoaded();
   });
 
-  it('loads the complete 44,000+ CJK Unihan toned Pinyin table with 100% Kokoro vocab compatibility', () => {
+  it('loads the complete 44,000+ CJK Unihan toned Pinyin table with 100% Piper VITS & legacy vocab compatibility', () => {
     // Test common, classical, and CJK Ext-A/B characters
     const sample = '摩訶般若波羅蜜多心經觀自在菩薩嚩囉儞罽佉唵吽吒𠼝𡀔閦憍蕅顗';
     const res = analyzeBuddhistChineseG2p(sample);
@@ -43,14 +50,23 @@ describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipe
     expect(hanTokens.length).toBe(Array.from(sample).length);
     for (const tok of hanTokens) {
       expect(tok.pinyinNumbered, `missing pinyin for ${tok.char}`).toMatch(/^[a-z]+[1-5]$/);
-      expect(tok.kokoroPhonemes.length, `missing Kokoro phonemes for ${tok.char}`).toBeGreaterThan(0);
+      expect(tok.kokoroPhonemes.length, `missing phonemes for ${tok.char}`).toBeGreaterThan(0);
       for (const sym of tok.kokoroPhonemes) {
-        expect(KOKORO_ZH_VOCAB[sym], `symbol "${sym}" for ${tok.char} not in Kokoro vocab`).toBeDefined();
+        expect(KOKORO_ZH_VOCAB[sym], `symbol "${sym}" for ${tok.char} not in vocab`).toBeDefined();
+      }
+      const piperIds = numberedPinyinToPiperTokenIds(tok.pinyinNumbered);
+      expect(piperIds.length, `missing Piper VITS IDs for ${tok.char} (${tok.pinyinNumbered})`).toBeGreaterThanOrEqual(3);
+      expect(piperIds[piperIds.length - 1]).toBe(PIPER_ZH_VOCAB['_']);
+      for (const id of piperIds.slice(0, -1)) {
+        expect(id).toBeGreaterThanOrEqual(3);
+        expect(id).toBeLessThanOrEqual(68);
       }
     }
+    expect(res.piperTokenIds[0]).toBe(PIPER_ZH_VOCAB['^']);
+    expect(res.piperTokenIds[res.piperTokenIds.length - 1]).toBe(PIPER_ZH_VOCAB['$']);
+    expect(res.piperTokenIds.length).toBeGreaterThan(hanTokens.length * 3);
     expect(res.kokoroTokenIds[0]).toBe(0);
     expect(res.kokoroTokenIds[res.kokoroTokenIds.length - 1]).toBe(0);
-    expect(res.kokoroTokenIds.length).toBeGreaterThan(hanTokens.length * 2);
   });
 
   it('pronounces the Heart Sutra (心經) with 100% traditional Buddhist accuracy', () => {
@@ -92,7 +108,16 @@ describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipe
     expect(pinyinsOf('鳩摩羅什')).toEqual(['jiu1', 'mo2', 'luo2', 'shi2']);
   });
 
-  it('accurately disambiguates Buddhist & Classical Chinese polyphones across major canons', () => {
+  it('accurately disambiguates Buddhist & Classical Chinese polyphones across major canons (incl. 王舍/降伏/調伏)', () => {
+    // 王舍大城, 降伏, 調伏, 捨離, 拘胝, 瀑流 (caught and verified in audio listening pass!)
+    expect(pinyinsOf('佛在王舍大城')).toEqual(['fo2', 'zai4', 'wang2', 'she4', 'da4', 'cheng2']);
+    expect(pinyinsOf('降伏拘胝魔軍')).toEqual(['xiang2', 'fu2', 'ju1', 'zhi1', 'mo2', 'jun1']);
+    expect(pinyinsOf('調伏一切外道')).toEqual(['tiao2', 'fu2', 'yi2', 'qie4', 'wai4', 'dao4']);
+    expect(pinyinsOf('捨離生死，度諸瀑流')).toEqual([
+      'she3', 'li2', 'sheng1', 'si3', 'du4', 'zhu1', 'pu4', 'liu2',
+    ]);
+    expect(pinyinsOf('盧舍那佛')).toEqual(['lu2', 'she4', 'na4', 'fo2']);
+
     // 迦葉, 耆闍崛山, 重宣, 大乘 vs 乘神通, 地藏 vs 隱藏
     expect(pinyinsOf('摩訶迦葉')).toEqual(['mo2', 'he1', 'jia1', 'she4']);
     expect(pinyinsOf('耆闍崛山')).toEqual(['qi2', 'she2', 'jue2', 'shan1']);
@@ -138,7 +163,7 @@ describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipe
     expect(pinyinsOf('瑜伽')).toEqual(['yu2', 'qie2']);
   });
 
-  it('maintains 100% Traditional vs Simplified pronunciation parity', () => {
+  it('maintains 100% Traditional vs Simplified pronunciation parity for Piper VITS & legacy IDs', () => {
     const pairs: Array<[string, string]> = [
       ['摩訶般若波羅蜜多心經', '摩诃般若波罗蜜多心经'],
       ['南無阿彌陀佛', '南无阿弥陀佛'],
@@ -148,10 +173,15 @@ describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipe
       ['阿耨多羅三藐三菩提', '阿耨多罗三藐三菩提'],
       ['妙法蓮華經', '妙法莲华经'],
       ['欲重宣此義', '欲重宣此义'],
+      ['降伏魔軍', '降伏魔军'],
+      ['調伏外道', '调伏外道'],
     ];
     for (const [trad, simp] of pairs) {
       const rTrad = analyzeBuddhistChineseG2p(trad);
       const rSimp = analyzeBuddhistChineseG2p(simp);
+      expect(rSimp.piperTokenIds, `Piper VITS parity mismatch: ${trad} vs ${simp}`).toEqual(
+        rTrad.piperTokenIds
+      );
       expect(rSimp.kokoroTokenIds, `parity mismatch: ${trad} vs ${simp}`).toEqual(
         rTrad.kokoroTokenIds
       );
@@ -167,32 +197,73 @@ describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipe
     expect(res.homophoneSafeText).toContain('奇樹己');
   });
 
-  it('splits long sutra paragraphs into optimal <= 24-char Kokoro clauses and detects gāthā verses', () => {
+  it('splits long sutra paragraphs into crisp <= 14-char Douyin Theater clauses and <= 24-char reader clauses', () => {
     expect(
       isClassicalGathaParagraph('一切有為法，如夢幻泡影，如露亦如電，應作如是觀。')
     ).toBe(true);
     expect(isClassicalGathaParagraph('如是我聞。一時，佛在舍衛國祇樹給孤獨園。')).toBe(false);
 
-    const clauses = buildSutraRecitationClauses([
-      {
-        index: 0,
-        kind: 'head',
-        text: '摩訶般若波羅蜜多心經',
-      },
+    const sampleParas = [
+      { index: 0, kind: 'head' as const, text: '摩訶般若波羅蜜多心經' },
       {
         index: 1,
-        kind: 'text',
+        kind: 'text' as const,
         text: '觀自在菩薩，行深般若波羅蜜多時，照見五蘊皆空，度一切苦厄。舍利子，色不異空，空不異色，色即是空，空即是色，受想行識，亦復如是。',
       },
-    ]);
-    expect(clauses.length).toBeGreaterThanOrEqual(4);
-    for (const c of clauses) {
+    ];
+
+    const readerClauses = buildSutraRecitationClauses(sampleParas);
+    expect(readerClauses.length).toBeGreaterThanOrEqual(4);
+    for (const c of readerClauses) {
       const g2p = analyzeBuddhistChineseG2p(c.text);
-      expect(g2p.kokoroTokenIds.length).toBeLessThanOrEqual(96);
+      expect(g2p.piperTokenIds.length).toBeGreaterThanOrEqual(6);
+    }
+
+    const theaterClauses = buildTheaterHanClauses(sampleParas);
+    expect(theaterClauses.length).toBeGreaterThanOrEqual(5);
+    for (const c of theaterClauses) {
+      const hanCount = (c.text.match(/[\u3400-\u9FFF\uF900-\uFAFF]/g) || []).length;
+      expect(hanCount).toBeLessThanOrEqual(14);
     }
   });
 
-  it('converts numbered pinyin to exact Kokoro phonemes and tone-marked pinyin cleanly', () => {
+  it('exposes lightweight 18.6MB VITS voices (xiao_ya & chaowen) with legacy voice migration', () => {
+    expect(HAN_VITS_VOICES.map((v) => v.id)).toEqual(['xiao_ya', 'chaowen']);
+    for (const v of HAN_VITS_VOICES) {
+      expect(v.sizeMb).toBeLessThan(20);
+      expect(v.proxyRel).toMatch(/\.onnx$/);
+    }
+    expect(normalizeHanVitsVoiceId('zm_010')).toBe('xiao_ya');
+    expect(normalizeHanVitsVoiceId('zm_009')).toBe('chaowen');
+    expect(normalizeHanVitsVoiceId('chaowen')).toBe('chaowen');
+    expect(normalizeHanVitsVoiceId('unknown')).toBe('xiao_ya');
+  });
+
+  it('converts numbered pinyin to exact Piper VITS IDs, legacy phonemes, and tone-marked pinyin cleanly', () => {
+    expect(numberedPinyinToPiperTokenIds('bo1')).toEqual([
+      PIPER_ZH_VOCAB['b'],
+      PIPER_ZH_VOCAB['o'],
+      PIPER_ZH_VOCAB['1'],
+      PIPER_ZH_VOCAB['_'],
+    ]);
+    expect(numberedPinyinToPiperTokenIds('re3')).toEqual([
+      PIPER_ZH_VOCAB['r'],
+      PIPER_ZH_VOCAB['e'],
+      PIPER_ZH_VOCAB['3'],
+      PIPER_ZH_VOCAB['_'],
+    ]);
+    expect(numberedPinyinToPiperTokenIds('yi2')).toEqual([
+      PIPER_ZH_VOCAB['y'],
+      PIPER_ZH_VOCAB['i'],
+      PIPER_ZH_VOCAB['2'],
+      PIPER_ZH_VOCAB['_'],
+    ]);
+    expect(numberedPinyinToPiperTokenIds('a1')).toEqual([
+      PIPER_ZH_VOCAB['Ø'],
+      PIPER_ZH_VOCAB['a'],
+      PIPER_ZH_VOCAB['1'],
+      PIPER_ZH_VOCAB['_'],
+    ]);
     expect(numberedPinyinToKokoroPhonemes('bo1')).toBe('ㄅㄛ1');
     expect(numberedPinyinToKokoroPhonemes('re3')).toBe('ㄖㄜ3');
     expect(numberedPinyinToKokoroPhonemes('qie2')).toBe('ㄑㄝ2');
@@ -205,28 +276,34 @@ describe('Classical Chinese Buddhist Sutra G2P & Kokoro-82M-v1.1-zh Phoneme Pipe
   });
 });
 
-describe('Cloudflare Edge Proxy functions/zh-tts-cdn/[[path]].js security & allowlist', () => {
-  it('enforces method checks, CORS preflight, and strict path allowlisting', async () => {
+describe('Cloudflare Edge Proxy functions/zh-tts-cdn/[[path]].js security & 18.6MB VITS allowlist', () => {
+  it('enforces method checks, CORS preflight, and strict allowlisting of xiao_ya.onnx & chaowen.onnx', async () => {
     // @ts-expect-error JS Cloudflare edge function module
     const mod = await import('../../functions/zh-tts-cdn/[[path]].js');
     const optResp = await mod.onRequest({
-      request: new Request('https://example.com/zh-tts-cdn/onnx/model_fp16.onnx', {
+      request: new Request('https://example.com/zh-tts-cdn/xiao_ya.onnx', {
         method: 'OPTIONS',
       }),
-      params: { path: ['onnx', 'model_fp16.onnx'] },
+      params: { path: ['xiao_ya.onnx'] },
     });
     expect(optResp.status).toBe(204);
     expect(optResp.headers.get('Access-Control-Allow-Origin')).toBe('*');
 
     const postResp = await mod.onRequest({
-      request: new Request('https://example.com/zh-tts-cdn/onnx/model_fp16.onnx', {
+      request: new Request('https://example.com/zh-tts-cdn/chaowen.onnx', {
         method: 'POST',
       }),
-      params: { path: ['onnx', 'model_fp16.onnx'] },
+      params: { path: ['chaowen.onnx'] },
     });
     expect(postResp.status).toBe(405);
 
-    for (const badPath of ['../secret', 'onnx/../../etc/passwd', 'README.md', 'voices/a%2fb.bin']) {
+    for (const badPath of [
+      '../secret',
+      'onnx/model_fp16.onnx',
+      'onnx/../../etc/passwd',
+      'README.md',
+      'voices/a%2fb.bin',
+    ]) {
       const badResp = await mod.onRequest({
         request: new Request(`https://example.com/zh-tts-cdn/${badPath}`, { method: 'GET' }),
         params: { path: badPath },

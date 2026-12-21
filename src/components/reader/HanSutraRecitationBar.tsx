@@ -366,8 +366,8 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               value={playback.mode}
               onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
             >
-              <option value="neural-kokoro-48k">48kHz 佛经神经正音（纯净）</option>
-              <option value="neural-kokoro-hall">48kHz 神经正音 · 禅堂共鸣</option>
+              <option value="neural-vits-48k">48kHz 佛经神经正音（纯净 · 18MB）</option>
+              <option value="neural-vits-hall">48kHz 神经正音 · 禅堂共鸣</option>
               <option value="instant-corrected-speech">极速审音语音（免下载）</option>
             </select>
 
@@ -452,17 +452,17 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
           </button>
         </div>
 
-        {/* First-time ONNX neural model download / compile progress bar with instant-speech escape hatch */}
+        {/* First-time 18MB VITS neural model download / compile progress bar with instant-speech escape hatch */}
         {isModelBusy && (
           <div className="han-recite-progress-row">
             <div className="han-recite-progress-info">
               <Loader2 size={12} className="spin" aria-hidden="true" />
               <span>
                 {mp.status === 'compiling'
-                  ? '正在初始化 48kHz 汉文神经正音推理引擎（Kokoro v1.1-zh）…'
-                  : `首次下载 48kHz 汉文正音神经模型 ${mp.percent}%${
+                  ? '正在启动 48kHz 汉文 VITS 神经正音引擎…'
+                  : `首次下载轻量 48kHz 汉文神经模型 ${mp.percent}%${
                       mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
-                    } · 缓存后永久离线秒开`}
+                    } · 缓存后永久秒开`}
               </span>
               <button
                 type="button"
@@ -509,7 +509,7 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               </span>
               {playback.modelProgress.status === 'ready' && isNeuralMode && (
                 <span className="han-recite-engine-badge">
-                  Kokoro 48kHz · {playback.modelProgress.backend === 'webgpu' ? 'WebGPU' : 'WASM'}
+                  VITS 48kHz · WASM
                 </span>
               )}
               {playback.activeG2p.highlights.length > 0 && (

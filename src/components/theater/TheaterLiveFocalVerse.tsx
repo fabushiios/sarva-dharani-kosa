@@ -19,6 +19,13 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
+import {
+  analyzeBuddhistChineseG2p,
+  type HanSyllableToken,
+} from '../../core/chinese/buddhistG2p';
+
+const HAN_CHAR_LOCAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const RARE_HAN_CHAR_RE = /[\u3400-\u4DBF\u{20000}-\u{323AF}]/u;
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -78,6 +85,12 @@ export interface TheaterLiveFocalVerseProps {
   segment?: TheaterVerseSegment | null;
   /** Optional live voice-tracked chanting mode dual-color progress (done vs current vs pending) */
   chantingProgress?: ChantingFocalProgress | null;
+  /** Live 0-based token index highlighted during Classical Chinese VITS recitation */
+  hanActiveCharIndex?: number | null;
+  /** Optional Buddhist审音 Ruby mode for pure Classical Chinese sutra cards (controlled in 声学 sheet) */
+  hanRubyMode?: 'off' | 'overrides' | 'all';
+  /** Recompute token ruby once the 44,692-char Unihan table finishes lazy loading */
+  hanUnihanReady?: boolean;
 }
 
 export interface ScholarlyCalloutSummary {
@@ -134,6 +147,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   parallelColumns,
   segment,
   chantingProgress = null,
+  hanActiveCharIndex = null,
+  hanRubyMode = 'off',
+  hanUnihanReady = false,
 }) => {
   const isChantingFollow = Boolean(chantingProgress);
   const live = usePlaybackSyllable(
@@ -160,6 +176,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     () => (segment ? segment.plan : buildTheaterInterlinearPlan(verse, rawDisplay, layers)),
     [segment, verse, rawDisplay, layers]
   );
+
+  // For pure Classical Chinese clauses (no Sanskrit IAST), compute per-character Buddhist G2P
+  // tokens once so they render with the exact native focal typography, 16-color rainbow palette,
+  // live per-character karaoke glow during VITS playback, and optional Buddhist审音 Ruby.
+  const hanClassicalTokens = useMemo<HanSyllableToken[] | null>(() => {
+    void hanUnihanReady;
+    if (plan.enrichedSyllables.length > 0) return null;
+    const text = (display.classicalZh || '').trim();
+    if (!text || !HAN_CHAR_LOCAL_RE.test(text)) return null;
+    return analyzeBuddhistChineseG2p(text).tokens;
+  }, [plan.enrichedSyllables.length, display.classicalZh, hanUnihanReady]);
 
   // Start every semantic single-line phrase cleanly at rainbow index 0 (Crimson Red) across all
   // columns while keeping true verse-wide 1-based data-syl-index for karaoke & hover sync.
@@ -587,6 +614,66 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   const showStandaloneMeaning =
     layers.showMeaningZh && Boolean(display.meaningZh) && !plan.interleaveMeaningInUnits;
+
+  const hasHanKaraokeSpotlight = Boolean(
+    hanClassicalTokens && isPlaying && hanActiveCharIndex !== null && hanActiveCharIndex >= 0
+  );
+
+  const renderPureHanTokens = (
+    tokens: readonly HanSyllableToken[],
+    keyPrefix: string,
+    tokenIndexOffset = 0
+  ) => {
+    let hanOrdinal = 0;
+    return (
+      <span
+        className={`theater-parallel-flow is-rainbow-flow ${hasHanKaraokeSpotlight ? 'theater-karaoke-flow ' : ''}is-han ${hanRubyMode !== 'off' ? 'has-han-ruby' : ''}`}
+      >
+        {tokens.map((tok, i) => {
+          const globalTokIdx = tokenIndexOffset + i;
+          if (!tok.isHan) {
+            return (
+              <span key={`${keyPrefix}-p-${i}`} className="theater-han-punct">
+                {tok.char}
+              </span>
+            );
+          }
+          const rbIdx = getTheaterRainbowColorIndex(++hanOrdinal);
+          const isSpoken = hasHanKaraokeSpotlight && hanActiveCharIndex === globalTokIdx;
+          const isPast =
+            hasHanKaraokeSpotlight &&
+            hanActiveCharIndex !== null &&
+            globalTokIdx < hanActiveCharIndex;
+          const showRuby =
+            hanRubyMode !== 'off' &&
+            Boolean(tok.pinyinMarked) &&
+            (hanRubyMode === 'all' || tok.isBuddhistOverride || RARE_HAN_CHAR_RE.test(tok.char));
+          return (
+            <span
+              key={`${keyPrefix}-h-${i}`}
+              className={buildTokenClass('classical', rbIdx, isSpoken, isPast, false, false)}
+              data-rb-color={rbIdx}
+              data-han-char-idx={globalTokIdx}
+              title={
+                tok.overrideNote
+                  ? `${tok.overrideNote} (${tok.pinyinMarked})`
+                  : tok.pinyinMarked || undefined
+              }
+            >
+              {showRuby ? (
+                <ruby className={`theater-han-ruby ${tok.isBuddhistOverride ? 'is-override' : ''}`}>
+                  {tok.char}
+                  <rt>{tok.pinyinMarked}</rt>
+                </ruby>
+              ) : (
+                tok.char
+              )}
+            </span>
+          );
+        })}
+      </span>
+    );
+  };
 
   const renderUnitCell = (
     unit: TheaterInterlinearUnit,
@@ -1037,12 +1124,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   </span>
                 );
               })
-            ) : unit.plainClassical ? (
-              isChantingFollow && !hasAlignedSyllables ? (
-                renderChantingPlainChars(unit.plainClassical, 'classical')
-              ) : (
-                unit.plainClassical
+            ) : isChantingFollow && !hasAlignedSyllables && unit.plainClassical ? (
+              renderChantingPlainChars(unit.plainClassical, 'classical')
+            ) : hanClassicalTokens && plan.units.length === 1 ? (
+              renderPureHanTokens(hanClassicalTokens, `${unit.id}-sthan`)
+            ) : unit.plainClassical && HAN_CHAR_LOCAL_RE.test(unit.plainClassical) ? (
+              renderPureHanTokens(
+                analyzeBuddhistChineseG2p(unit.plainClassical).tokens,
+                `${unit.id}-sthan`
               )
+            ) : unit.plainClassical ? (
+              unit.plainClassical
             ) : (
               '\u00A0'
             )}
@@ -1661,13 +1753,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         hasAlignedSyllables &&
         plan.units.some((u) => u.classicalTokens && u.classicalTokens.length > 0);
       if (!hasAlignedClassical) {
-        return (
-          <span className="theater-parallel-static-text">
-            {isChantingFollow
-              ? renderChantingPlainChars(display.classicalZh, 'classical')
-              : display.classicalZh}
-          </span>
-        );
+        if (isChantingFollow) {
+          return (
+            <span className="theater-parallel-static-text">
+              {renderChantingPlainChars(display.classicalZh, 'classical')}
+            </span>
+          );
+        }
+        if (hanClassicalTokens) {
+          return renderPureHanTokens(hanClassicalTokens, `${verse.id}-phan`);
+        }
+        return <span className="theater-parallel-static-text">{display.classicalZh}</span>;
       }
       return (
         <span
@@ -1980,7 +2076,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     segment?.key,
     expandedParallelColsCount,
     plan.activeAllLayers.join(','),
+    hanRubyMode,
   ]);
+
+  const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens);
+  const hasKaraokeVisual = hasLiveSpotlight || hasHanKaraokeSpotlight;
 
   if (layoutMode === 'parallel') {
     const expandedCols = resolvedParallelColumns.filter((c) => c.isExpanded);
@@ -1989,13 +2089,13 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     const isLongVerse = !isSingleLinePhrase && parallelSylCount >= 24;
     return (
       <div
-        className={`theater-verse-focal is-parallel-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
+        className={`theater-verse-focal is-parallel-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
         data-verse-id={verse.id}
         data-layout-mode="parallel"
         data-density={plan.density}
         data-active-layers={plan.activeAllLayers.join(',')}
         data-expanded-cols={expandedCols.length}
-        data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+        data-rainbow-correspondence={hasRainbowVisual ? 'true' : 'false'}
         data-chanting-follow={isChantingFollow ? 'true' : undefined}
         data-chant-color={
           isChantingFollow ? (chantingProgress?.colorTheme ?? 'vermilion-indigo') : undefined
@@ -2065,13 +2165,13 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
       data-interlinear-stack={stackLayers.join(',')}
-      data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+      data-rainbow-correspondence={hasRainbowVisual ? 'true' : 'false'}
       data-chanting-follow={isChantingFollow ? 'true' : undefined}
       data-chant-color={
         isChantingFollow ? (chantingProgress?.colorTheme ?? 'vermilion-indigo') : undefined
