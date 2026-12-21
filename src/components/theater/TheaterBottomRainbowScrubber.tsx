@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DharaniVerse } from '../../types/kosaTypes';
 import {
   buildRainbowRailSlots,
-  buildRainbowSpectrumLinearGradient,
+  buildRainbowScrubberSegments,
   findActiveRainbowSlotIndex,
+  resolveActiveSlotProgressSpan,
+  resolveRainbowSegmentIndexFromRatio,
   resolveRainbowSlotColor,
-  resolveRainbowSlotIndexFromRatio,
-  resolveRainbowSlotRatio,
   type RainbowRailPlan,
 } from '../../core/theater/theaterRainbowRail';
-import { usePlaybackProgressBar } from '../audio/usePlaybackSelector';
+import {
+  getPlaybackProgressSafe,
+  subscribePlaybackProgressSafe,
+} from '../audio/usePlaybackSelector';
 
 export interface TheaterBottomRainbowScrubberProps {
   verses: readonly DharaniVerse[];
@@ -23,23 +26,25 @@ export interface TheaterBottomRainbowScrubberProps {
   externalHoveredSlotIndex?: number | null;
   /** Optional deterministic hovered slot index override for SSR / unit tests */
   overrideHoveredSlotIndex?: number | null;
-  /** Notifies parent when the user hovers/drags over a rainbow dot (or leaves -> null) */
+  /** Notifies parent when the user hovers/drags over a rainbow segment (or leaves -> null) */
   onHoverSlotChange?: (slotIndex: number | null) => void;
   /** Notifies parent when pointer drag begins / ends */
   onDragStateChange?: (isDragging: boolean) => void;
-  /** Live stage content switch while dragging across rainbow dots (or null when drag ends) */
+  /** Live stage content switch while dragging across rainbow bars (or null when drag ends) */
   onScrubPreview?: (verseIdx: number | null) => void;
   /** Commits switching to the corresponding verse on click / drag release / keyboard seek */
   onSeekVerse: (verseIdx: number) => void;
 }
 
 /**
- * Video-grade bottom playback progress bar embedded with 1-to-1 rainbow progress dots.
- * - Hovering any rainbow dot (or sliding along the bar) selects the matching horizontal bar
- *   on TheaterLeftRainbowVerseRail and displays the sentence preview card there (zero duplicate
- *   bottom tooltip).
- * - Clicking or dragging across rainbow dots live-switches the stage content and commits the
- *   selected verse on release.
+ * Duration-weighted multi-colored horizontal rainbow progress scrubber.
+ * - Each colored horizontal bar segment represents the chanting duration and content of its
+ *   corresponding sentence (or sampled sentence range), matched 1-to-1 with the left rainbow rail.
+ * - While playing, the active segment smoothly fills left-to-right on the GPU compositor with
+ *   zero React re-renders.
+ * - Hovering any segment selects the matching left rainbow dot (morphing it into a horizontal bar)
+ *   and displays the sentence preview card on the left rail without duplicating a bottom tooltip.
+ * - Clicking or dragging across segments live-switches the stage content and seeks on release.
  */
 const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberProps> = ({
   verses,
@@ -57,23 +62,22 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const intraFillRef = useRef<HTMLDivElement | null>(null);
+  const activeFillRef = useRef<HTMLSpanElement | null>(null);
   const draggingSlotRef = useRef<number | null>(null);
 
   const [draggingSlotIdx, setDraggingSlotIdx] = useState<number | null>(null);
   const [localHoveredSlotIdx, setLocalHoveredSlotIdx] = useState<number | null>(null);
-
-  usePlaybackProgressBar(intraFillRef, {
-    active: isPlaying,
-    minFraction: 0.02,
-    fallbackFraction: 0,
-  });
 
   const safeTotal = Math.max(1, totalVerses);
 
   const plan = useMemo(
     () => rainbowPlan ?? buildRainbowRailSlots(totalVerses, focusVerseIdx),
     [rainbowPlan, totalVerses, focusVerseIdx]
+  );
+
+  const segments = useMemo(
+    () => buildRainbowScrubberSegments(plan, verses),
+    [plan, verses]
   );
 
   // Cleanly reset transient hover/drag state when switching to a different mantra
@@ -101,44 +105,109 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
   const activeSlot = plan.slots[effectiveActiveSlotIdx] ?? null;
   const effectiveVerseIdx = activeSlot ? activeSlot.verseIdx : focusVerseIdx;
 
-  const macroRatio =
-    plan.slots.length <= 1
-      ? isPlaying
-        ? 1
-        : 0
-      : resolveRainbowSlotRatio(effectiveActiveSlotIdx, plan.slots.length);
+  const activeSpan = useMemo(
+    () => resolveActiveSlotProgressSpan(activeSlot, focusVerseIdx, verses),
+    [activeSlot, focusVerseIdx, verses]
+  );
 
-  const hoverRatio =
-    effectiveHoveredSlotIdx !== null && plan.slots.length > 1
-      ? resolveRainbowSlotRatio(effectiveHoveredSlotIdx, plan.slots.length)
-      : null;
+  const liveProgressActive = isPlaying && draggingSlotIdx === null;
 
-  const spectrumGradient = useMemo(() => buildRainbowSpectrumLinearGradient(theme), [theme]);
+  // Bind GPU compositor scaleX animation directly to the active horizontal bar during playback
+  useEffect(() => {
+    const el = activeFillRef.current;
+    if (!el) return;
+
+    if (!liveProgressActive) {
+      el.style.transform = 'scaleX(1)';
+      return;
+    }
+
+    const applyProgress = (rawVerseProgress: number) => {
+      const node = activeFillRef.current;
+      if (!node) return;
+      const vp = Math.min(1, Math.max(0, Number.isFinite(rawVerseProgress) ? rawVerseProgress : 0));
+      const fraction = Math.min(
+        1,
+        Math.max(0.06, activeSpan.baseFraction + activeSpan.verseSpanFraction * vp)
+      );
+      node.style.transform = `scaleX(${fraction.toFixed(4)})`;
+    };
+
+    const current = getPlaybackProgressSafe();
+    applyProgress(current.verseProgress);
+
+    return subscribePlaybackProgressSafe((snap) => {
+      applyProgress(snap.verseProgress);
+    });
+  }, [
+    liveProgressActive,
+    effectiveActiveSlotIdx,
+    activeSpan.baseFraction,
+    activeSpan.verseSpanFraction,
+  ]);
 
   const computeSlotIdxFromEvent = useCallback(
     (clientX: number, target?: EventTarget | null): number => {
-      if (plan.slots.length <= 1) return 0;
-      const rect = trackRef.current?.getBoundingClientRect();
-      if (rect && rect.width > 0) {
-        const ratio = (clientX - rect.left) / rect.width;
-        return resolveRainbowSlotIndexFromRatio(ratio, plan.slots.length);
-      }
-      // Fallback for synthetic events without layout metrics (e.g. unit tests)
-      const el = target instanceof Element ? target.closest('[data-slot-index]') : null;
-      const attr = el?.getAttribute('data-slot-index');
-      if (attr !== null && attr !== undefined) {
-        const parsed = Number(attr);
-        if (Number.isInteger(parsed) && parsed >= 0 && parsed < plan.slots.length) {
-          return parsed;
+      if (segments.length <= 1) return 0;
+
+      // 1. Direct pointer hit on a segment element while not pointer-captured
+      if (draggingSlotRef.current === null && target instanceof Element) {
+        const segEl = target.closest('[data-slot-index]');
+        const attr = segEl?.getAttribute('data-slot-index');
+        if (attr !== null && attr !== undefined) {
+          const parsed = Number(attr);
+          if (Number.isInteger(parsed) && parsed >= 0 && parsed < segments.length) {
+            return parsed;
+          }
         }
       }
+
+      // 2. Pixel-exact geometry match against rendered duration-weighted segment bars
+      const trackEl = trackRef.current;
+      if (trackEl) {
+        const trackRect = trackEl.getBoundingClientRect();
+        if (trackRect.width > 0) {
+          const localX = clientX - trackRect.left;
+          if (localX <= 0) return 0;
+          if (localX >= trackRect.width) return segments.length - 1;
+
+          const children = trackEl.children;
+          if (children.length === segments.length) {
+            let nearestIdx = 0;
+            let nearestDist = Number.POSITIVE_INFINITY;
+            for (let i = 0; i < children.length; i++) {
+              const child = children[i] as HTMLElement;
+              const left = child.offsetLeft;
+              const width = child.offsetWidth;
+              if (width > 0) {
+                const right = left + width;
+                if (localX >= left && localX <= right) {
+                  return i;
+                }
+                const center = left + width / 2;
+                const dist = Math.abs(localX - center);
+                if (dist < nearestDist) {
+                  nearestDist = dist;
+                  nearestIdx = i;
+                }
+              }
+            }
+            if (nearestDist < Number.POSITIVE_INFINITY) {
+              return nearestIdx;
+            }
+          }
+
+          return resolveRainbowSegmentIndexFromRatio(segments, localX / trackRect.width);
+        }
+      }
+
       return Math.max(0, activeSlotIdx);
     },
-    [plan.slots.length, activeSlotIdx]
+    [segments, activeSlotIdx]
   );
 
   const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (plan.slots.length === 0 || e.pointerType === 'touch') return;
+    if (segments.length === 0 || e.pointerType === 'touch') return;
     if (draggingSlotRef.current !== null) return;
     const slotIdx = computeSlotIdxFromEvent(e.clientX, e.target);
     setLocalHoveredSlotIdx(slotIdx);
@@ -148,32 +217,32 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
-    if (plan.slots.length === 0) return;
+    if (segments.length === 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const slotIdx = computeSlotIdxFromEvent(e.clientX, e.target);
-    const slot = plan.slots[slotIdx];
-    if (!slot) return;
+    const seg = segments[slotIdx];
+    if (!seg) return;
     draggingSlotRef.current = slotIdx;
     setDraggingSlotIdx(slotIdx);
     setLocalHoveredSlotIdx(slotIdx);
     onDragStateChange?.(true);
     onHoverSlotChange?.(slotIdx);
-    onScrubPreview?.(slot.verseIdx);
+    onScrubPreview?.(seg.slot.verseIdx);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (plan.slots.length === 0) return;
+    if (segments.length === 0) return;
     if (draggingSlotRef.current !== null) {
       e.stopPropagation();
       const slotIdx = computeSlotIdxFromEvent(e.clientX, e.target);
-      const slot = plan.slots[slotIdx];
-      if (!slot) return;
+      const seg = segments[slotIdx];
+      if (!seg) return;
       if (draggingSlotRef.current !== slotIdx) {
         draggingSlotRef.current = slotIdx;
         setDraggingSlotIdx(slotIdx);
         setLocalHoveredSlotIdx(slotIdx);
         onHoverSlotChange?.(slotIdx);
-        onScrubPreview?.(slot.verseIdx);
+        onScrubPreview?.(seg.slot.verseIdx);
       }
       return;
     }
@@ -193,7 +262,7 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
       e.currentTarget.releasePointerCapture?.(e.pointerId);
     }
     const finalSlotIdx = computeSlotIdxFromEvent(e.clientX, e.target);
-    const finalSlot = plan.slots[finalSlotIdx];
+    const finalSeg = segments[finalSlotIdx];
 
     draggingSlotRef.current = null;
     setDraggingSlotIdx(null);
@@ -220,8 +289,8 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
       onHoverSlotChange?.(null);
     }
 
-    if (finalSlot) {
-      onSeekVerse(finalSlot.verseIdx);
+    if (finalSeg) {
+      onSeekVerse(finalSeg.slot.verseIdx);
     }
   };
 
@@ -241,23 +310,23 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (plan.slots.length <= 1) return;
+    if (segments.length <= 1) return;
     let nextSlotIdx: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-      nextSlotIdx = Math.min(plan.slots.length - 1, effectiveActiveSlotIdx + 1);
+      nextSlotIdx = Math.min(segments.length - 1, effectiveActiveSlotIdx + 1);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
       nextSlotIdx = Math.max(0, effectiveActiveSlotIdx - 1);
     } else if (e.key === 'Home') {
       nextSlotIdx = 0;
     } else if (e.key === 'End') {
-      nextSlotIdx = plan.slots.length - 1;
+      nextSlotIdx = segments.length - 1;
     }
     if (nextSlotIdx === null) return;
     e.preventDefault();
     e.stopPropagation();
-    const targetSlot = plan.slots[nextSlotIdx];
-    if (targetSlot) {
-      onSeekVerse(targetSlot.verseIdx);
+    const targetSeg = segments[nextSlotIdx];
+    if (targetSeg) {
+      onSeekVerse(targetSeg.slot.verseIdx);
     }
   };
 
@@ -265,16 +334,16 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
     <div
       ref={wrapRef}
       id="theater-video-scrubber"
-      className={`theater-scrubber-wrap is-rainbow-scrubber is-density-${plan.density} ${draggingSlotIdx !== null ? 'is-dragging' : ''} ${effectiveHoveredSlotIdx !== null ? 'has-hover' : ''}`}
+      className={`theater-scrubber-wrap is-rainbow-scrubber is-segmented-bars is-density-${plan.density} ${draggingSlotIdx !== null ? 'is-dragging' : ''} ${effectiveHoveredSlotIdx !== null ? 'has-hover' : ''} ${liveProgressActive ? 'is-playing' : ''}`}
       role="slider"
-      aria-label="咒句彩虹进度条（悬停左侧同步预览，点击或拖动彩虹点切换句段）"
+      aria-label="咒句彩虹分段进度条（每段横条对应单句时长与内容，悬停左侧展开预览，点击或拖动切换）"
       aria-valuemin={1}
       aria-valuemax={safeTotal}
       aria-valuenow={effectiveVerseIdx + 1}
       data-total-verses={totalVerses}
-      data-slot-count={plan.slots.length}
+      data-slot-count={segments.length}
       data-sampled={plan.isSampled ? 'true' : 'false'}
-      data-active-slot={plan.slots.length > 0 ? effectiveActiveSlotIdx : undefined}
+      data-active-slot={segments.length > 0 ? effectiveActiveSlotIdx : undefined}
       data-hovered-slot={effectiveHoveredSlotIdx !== null ? effectiveHoveredSlotIdx : undefined}
       tabIndex={0}
       onClick={(e) => e.stopPropagation()}
@@ -286,79 +355,44 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
       onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
     >
-      <div
-        ref={trackRef}
-        className="theater-scrubber-track"
-        style={
-          {
-            '--scrubber-rainbow-gradient': spectrumGradient,
-          } as React.CSSProperties
-        }
-      >
-        {plan.slots.length > 1 ? (
-          <>
-            {hoverRatio !== null && hoverRatio > macroRatio && (
-              <div
-                className="theater-scrubber-hover-fill"
-                aria-hidden="true"
-                style={
-                  {
-                    '--scrubber-hover-pct': `${hoverRatio * 100}%`,
-                  } as React.CSSProperties
-                }
-              />
-            )}
-            <div
-              className="theater-scrubber-fill is-rainbow-fill"
-              aria-hidden="true"
+      <div ref={trackRef} className="theater-scrubber-segments-track" aria-hidden="true">
+        {segments.map((seg) => {
+          const { slot } = seg;
+          const color = resolveRainbowSlotColor(slot.slotIndex, segments.length, theme);
+          const isActive = slot.slotIndex === effectiveActiveSlotIdx;
+          const isPassed = slot.slotIndex < effectiveActiveSlotIdx;
+          const isHovered = effectiveHoveredSlotIdx === slot.slotIndex;
+          const isNeighbor =
+            effectiveHoveredSlotIdx !== null &&
+            Math.abs(effectiveHoveredSlotIdx - slot.slotIndex) === 1;
+
+          return (
+            <span
+              key={`scrubber-seg-${slot.slotIndex}`}
+              className={`theater-scrubber-segment ${isActive ? 'is-active' : ''} ${isPassed ? 'is-passed' : ''} ${isHovered ? 'is-hovered' : ''} ${isNeighbor ? 'is-neighbor' : ''}`}
+              data-slot-index={slot.slotIndex}
+              data-verse-idx={slot.verseIdx}
+              data-duration-weight={seg.weight}
+              data-active={isActive ? 'true' : undefined}
+              data-hovered={isHovered ? 'true' : undefined}
               style={
                 {
-                  '--scrubber-progress-pct': `${macroRatio * 100}%`,
+                  flexGrow: seg.weight,
+                  '--rb-color': color.fill,
+                  '--rb-track-bg': color.trackBg,
+                  '--rb-glow': color.glow,
                 } as React.CSSProperties
               }
-            />
-          </>
-        ) : (
-          <div
-            ref={intraFillRef}
-            className="theater-scrubber-fill is-gpu is-rainbow-fill"
-            aria-hidden="true"
-            style={{ transform: 'scaleX(0)' }}
-          />
-        )}
-
-        {plan.slots.length > 0 && (
-          <div className="theater-scrubber-dots-layer" aria-hidden="true">
-            {plan.slots.map((slot) => {
-              const color = resolveRainbowSlotColor(slot.slotIndex, plan.slots.length, theme);
-              const ratio = resolveRainbowSlotRatio(slot.slotIndex, plan.slots.length);
-              const isActive = slot.slotIndex === effectiveActiveSlotIdx;
-              const isPassed = slot.slotIndex < effectiveActiveSlotIdx;
-              const isHovered = effectiveHoveredSlotIdx === slot.slotIndex;
-              const isNeighbor =
-                effectiveHoveredSlotIdx !== null &&
-                Math.abs(effectiveHoveredSlotIdx - slot.slotIndex) === 1;
-
-              return (
+            >
+              <span className="theater-scrubber-segment-bar">
                 <span
-                  key={`scrubber-rb-${slot.slotIndex}`}
-                  className={`theater-scrubber-rainbow-dot ${isActive ? 'is-active' : ''} ${isPassed ? 'is-passed' : ''} ${isHovered ? 'is-hovered' : ''} ${isNeighbor ? 'is-neighbor' : ''}`}
-                  data-slot-index={slot.slotIndex}
-                  data-verse-idx={slot.verseIdx}
-                  data-active={isActive ? 'true' : undefined}
-                  data-hovered={isHovered ? 'true' : undefined}
-                  style={
-                    {
-                      left: `${ratio * 100}%`,
-                      '--rb-color': color.fill,
-                      '--rb-glow': color.glow,
-                    } as React.CSSProperties
-                  }
+                  ref={isActive ? activeFillRef : undefined}
+                  className={`theater-scrubber-segment-fill ${isActive && liveProgressActive ? 'is-live-fill' : ''}`}
                 />
-              );
-            })}
-          </div>
-        )}
+              </span>
+            </span>
+          );
+        })}
       </div>
     </div>
   );

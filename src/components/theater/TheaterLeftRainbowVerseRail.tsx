@@ -164,11 +164,12 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
     <nav
       ref={railRef}
       id="theater-rainbow-verse-rail"
-      className={`theater-rainbow-verse-rail is-density-${plan.density} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''} ${isExternalHover && hoveredSlot ? 'is-synced-hover' : ''}`}
-      aria-label={`经咒彩虹句段导览（共 ${verses.length} 句，悬停预览、点击直达）`}
+      className={`theater-rainbow-verse-rail is-dot-rail is-density-${plan.density} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''} ${isExternalHover && hoveredSlot ? 'is-synced-hover' : ''}`}
+      aria-label={`经咒彩虹句段导览（共 ${verses.length} 句，悬停圆点展开横条预览、点击直达）`}
       data-total-verses={verses.length}
       data-slot-count={plan.slots.length}
       data-sampled={plan.isSampled ? 'true' : 'false'}
+      data-rail-shape="dot-to-bar"
       data-hover-source={hoverSource ?? undefined}
       data-hovered-slot={hoveredSlot ? hoveredSlot.slotIndex : undefined}
       onClick={(e) => e.stopPropagation()}

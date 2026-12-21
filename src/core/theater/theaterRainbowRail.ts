@@ -34,9 +34,29 @@ export interface RainbowRailPlan {
 
 export interface RainbowSlotColor {
   readonly fill: string;
+  readonly trackBg: string;
   readonly glow: string;
   readonly badgeBg: string;
   readonly rgb: readonly [number, number, number];
+}
+
+export interface RainbowScrubberSegment {
+  readonly slot: RainbowRailSlot;
+  /** Estimated chanting duration weight representing this verse or verse range */
+  readonly weight: number;
+  /** Normalized start offset along the horizontal scrubber (0..1) */
+  readonly startRatio: number;
+  /** Normalized end offset along the horizontal scrubber (0..1) */
+  readonly endRatio: number;
+  /** Normalized width fraction of this segment (endRatio - startRatio) */
+  readonly widthRatio: number;
+}
+
+export interface ActiveSlotProgressSpan {
+  /** Fraction of the active segment already completed by earlier verses in the same slot (0..1) */
+  readonly baseFraction: number;
+  /** Fraction of the active segment belonging to the currently playing verse (0..1) */
+  readonly verseSpanFraction: number;
 }
 
 export interface RainbowTooltipLine {
@@ -107,6 +127,7 @@ export function resolveRainbowSlotColor(
   return {
     rgb: [r, g, b],
     fill: `rgb(${r}, ${g}, ${b})`,
+    trackBg: `rgba(${r}, ${g}, ${b}, ${theme === 'dark' ? 0.46 : 0.44})`,
     glow: `rgba(${r}, ${g}, ${b}, ${theme === 'dark' ? 0.56 : 0.42})`,
     badgeBg: `rgba(${r}, ${g}, ${b}, ${theme === 'dark' ? 0.22 : 0.14})`,
   };
@@ -114,8 +135,7 @@ export function resolveRainbowSlotColor(
 
 /**
  * Builds the exact 7-stop horizontal mineral-pigment rainbow linear-gradient CSS value
- * matching RAINBOW_RAIL_SPECTRUM_STOPS so the bottom progress fill aligns pixel-for-pixel
- * with the rainbow progress dots and the left rainbow rail.
+ * matching RAINBOW_RAIL_SPECTRUM_STOPS.
  */
 export function buildRainbowSpectrumLinearGradient(theme: 'light' | 'dark'): string {
   const stops =
@@ -149,7 +169,7 @@ export function resolveRainbowSlotRatio(slotIndex: number, totalSlots: number): 
 }
 
 /**
- * Maps a normalized 0..1 horizontal pointer ratio on the bottom playback scrubber
+ * Maps a normalized 0..1 horizontal pointer ratio on a uniform scrubber
  * to the exact nearest 0-based rainbow slot index (0..totalSlots-1).
  */
 export function resolveRainbowSlotIndexFromRatio(ratio: number, totalSlots: number): number {
@@ -169,6 +189,146 @@ export function resolveRainbowSlotByRatio(
   if (plan.slots.length === 0) return null;
   const idx = resolveRainbowSlotIndexFromRatio(ratio, plan.slots.length);
   return plan.slots[idx] ?? null;
+}
+
+const IAST_VOWEL_TOKEN_RE = /(?:ai|au|[āīūṝḹeo]|[aiuṛḷ])/gi;
+const LONG_VOWEL_RE = /^(?:ai|au|[āīūṝḹeo])$/i;
+const COMPACT_CHAR_RE = /[\p{L}\p{N}\u3400-\u9FFF\u{11580}-\u{115FF}]/gu;
+
+/**
+ * Fast, prosody-aware relative chanting duration estimate for a single verse.
+ * Long Sanskrit vowels / diphthongs weigh ~1.7 morae, short vowels ~1.0 mora, plus a base
+ * breathing pause so even 1-syllable seed mantras stay clearly visible & hoverable.
+ */
+export function estimateVerseDurationWeight(verse: DharaniVerse | undefined): number {
+  if (!verse) return 4;
+  const iast = (verse.iast || '').trim();
+  if (iast) {
+    const matches = iast.match(IAST_VOWEL_TOKEN_RE);
+    if (matches && matches.length > 0) {
+      let morae = 0;
+      for (let i = 0; i < matches.length; i++) {
+        morae += LONG_VOWEL_RE.test(matches[i]) ? 1.65 : 1.0;
+      }
+      return Math.min(36, Math.max(3, 1.8 + morae));
+    }
+  }
+  const fallbackText = (
+    verse.classicalTranslitZh ||
+    verse.modernPhoneticZh ||
+    verse.siddhamOriginal ||
+    ''
+  ).trim();
+  if (fallbackText) {
+    const chars = fallbackText.match(COMPACT_CHAR_RE);
+    if (chars && chars.length > 0) {
+      return Math.min(36, Math.max(3, 1.8 + chars.length * 1.15));
+    }
+  }
+  return 4;
+}
+
+/**
+ * Builds duration-weighted horizontal rainbow segments matching `plan.slots` 1-to-1 so each
+ * colored bar on the bottom progress bar visually reflects that sentence's (or range's)
+ * relative chanting duration and content length.
+ */
+export function buildRainbowScrubberSegments(
+  plan: RainbowRailPlan,
+  verses: readonly DharaniVerse[]
+): readonly RainbowScrubberSegment[] {
+  if (plan.slots.length === 0) return [];
+
+  const rawWeights: number[] = [];
+  let totalWeight = 0;
+  for (let i = 0; i < plan.slots.length; i++) {
+    const slot = plan.slots[i];
+    let w = 0;
+    const start = Math.max(0, slot.rangeStartIdx);
+    const end = Math.max(start, Math.min(Math.max(0, verses.length - 1), slot.rangeEndIdx));
+    if (verses.length === 0) {
+      w = 4;
+    } else {
+      for (let v = start; v <= end; v++) {
+        w += estimateVerseDurationWeight(verses[v]);
+      }
+    }
+    const safeWeight = Math.max(2, Math.round(w * 10) / 10);
+    rawWeights.push(safeWeight);
+    totalWeight += safeWeight;
+  }
+
+  const safeTotalWeight = totalWeight > 0 ? totalWeight : plan.slots.length;
+  const segments: RainbowScrubberSegment[] = [];
+  let cursor = 0;
+  for (let i = 0; i < plan.slots.length; i++) {
+    const weight = rawWeights[i];
+    const startRatio = cursor;
+    const endRatio = i === plan.slots.length - 1 ? 1 : Math.min(1, cursor + weight / safeTotalWeight);
+    const widthRatio = Math.max(0, endRatio - startRatio);
+    segments.push({
+      slot: plan.slots[i],
+      weight,
+      startRatio,
+      endRatio,
+      widthRatio,
+    });
+    cursor = endRatio;
+  }
+
+  return segments;
+}
+
+/**
+ * Maps a normalized 0..1 horizontal pointer ratio on the duration-weighted bottom scrubber
+ * to the exact containing segment index (0..segments.length-1).
+ */
+export function resolveRainbowSegmentIndexFromRatio(
+  segments: readonly RainbowScrubberSegment[],
+  ratio: number
+): number {
+  if (segments.length <= 1) return 0;
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  if (clamped <= 0) return 0;
+  if (clamped >= 1) return segments.length - 1;
+  for (let i = 0; i < segments.length; i++) {
+    if (clamped <= segments[i].endRatio) {
+      return i;
+    }
+  }
+  return segments.length - 1;
+}
+
+/**
+ * Computes the sub-segment progress span `[baseFraction, baseFraction + verseSpanFraction]`
+ * for `activeVerseIdx` inside `slot`, so the active horizontal rainbow bar fills smoothly
+ * left-to-right across both single-verse slots (0..1) and sampled multi-verse ranges.
+ */
+export function resolveActiveSlotProgressSpan(
+  slot: RainbowRailSlot | null | undefined,
+  activeVerseIdx: number,
+  verses: readonly DharaniVerse[]
+): ActiveSlotProgressSpan {
+  if (!slot || slot.rangeEndIdx <= slot.rangeStartIdx || verses.length === 0) {
+    return { baseFraction: 0, verseSpanFraction: 1 };
+  }
+  const start = Math.max(0, slot.rangeStartIdx);
+  const end = Math.max(start, Math.min(verses.length - 1, slot.rangeEndIdx));
+  const clampedVerse = Math.max(start, Math.min(end, activeVerseIdx));
+  let total = 0;
+  let before = 0;
+  let current = 0;
+  for (let v = start; v <= end; v++) {
+    const w = estimateVerseDurationWeight(verses[v]);
+    if (v < clampedVerse) before += w;
+    else if (v === clampedVerse) current = w;
+    total += w;
+  }
+  if (total <= 0) return { baseFraction: 0, verseSpanFraction: 1 };
+  return {
+    baseFraction: Math.max(0, Math.min(1, before / total)),
+    verseSpanFraction: Math.max(0.05, Math.min(1, current / total)),
+  };
 }
 
 export function buildRainbowRailSlots(

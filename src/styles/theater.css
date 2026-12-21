@@ -1211,14 +1211,14 @@
   cursor: pointer;
 }
 
-/* Video-Grade Bottom Scrubber Bar with 1-to-1 Rainbow Progress Dots */
+/* Video-Grade Bottom Scrubber Bar with Duration-Weighted Rainbow Horizontal Segments */
 .theater-scrubber-wrap {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 15;
-  height: 20px;
+  height: 22px;
   padding: 0 14px;
   display: flex;
   align-items: center;
@@ -1228,193 +1228,150 @@
   outline: none;
 }
 
-.theater-scrubber-track {
+.theater-scrubber-segments-track {
   position: relative;
   width: 100%;
-  height: 3.5px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.theater-scrubber-wrap.is-density-comfortable .theater-scrubber-segments-track {
+  gap: 3px;
+}
+
+.theater-scrubber-wrap.is-density-compact .theater-scrubber-segments-track {
+  gap: 2px;
+}
+
+.theater-scrubber-segment {
+  position: relative;
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-width: 3px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.theater-scrubber-segment-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  transition: height 0.14s ease, background 0.14s ease;
+  background: var(--rb-track-bg);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  transition:
+    height 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.14s ease,
+    box-shadow 0.16s ease,
+    background 0.14s ease;
 }
 
-.theater-root[data-theme-mode='light'] .theater-scrubber-track {
-  background: rgba(30, 23, 18, 0.13);
+.theater-root[data-theme-mode='light'] .theater-scrubber-segment-bar {
+  box-shadow: inset 0 0 0 0.5px rgba(48, 32, 16, 0.08);
 }
 
-.theater-scrubber-wrap:hover .theater-scrubber-track,
-.theater-scrubber-wrap.has-hover .theater-scrubber-track,
-.theater-scrubber-wrap.is-dragging .theater-scrubber-track {
-  height: 5px;
+.theater-scrubber-wrap:focus-visible .theater-scrubber-segments-track {
+  outline: 2px solid rgba(246, 210, 74, 0.45);
+  outline-offset: 2px;
+  border-radius: 999px;
 }
 
-.theater-scrubber-wrap:focus-visible .theater-scrubber-track {
-  height: 5px;
-  box-shadow: 0 0 0 2px rgba(246, 210, 74, 0.45);
-}
-
-.theater-scrubber-fill {
+.theater-scrubber-segment-fill {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--th-accent) 0%, var(--th-gold) 100%);
+  border-radius: inherit;
+  background: var(--rb-color);
   transform-origin: left center;
+  transform: scaleX(0);
   pointer-events: none;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.theater-scrubber-fill.is-rainbow-fill {
-  background: var(
-    --scrubber-rainbow-gradient,
-    linear-gradient(90deg, var(--th-accent) 0%, var(--th-gold) 100%)
-  );
+.theater-scrubber-segment.is-passed .theater-scrubber-segment-fill,
+.theater-scrubber-segment.is-active .theater-scrubber-segment-fill,
+.theater-scrubber-segment.is-hovered .theater-scrubber-segment-fill {
+  transform: scaleX(1);
 }
 
-.theater-scrubber-fill.is-rainbow-fill:not(.is-gpu) {
-  clip-path: inset(0 calc(100% - var(--scrubber-progress-pct, 0%)) 0 0 round 999px);
-  transition: clip-path 0.12s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.theater-scrubber-wrap.is-dragging .theater-scrubber-fill.is-rainbow-fill:not(.is-gpu) {
+.theater-scrubber-segment.is-active .theater-scrubber-segment-fill.is-live-fill {
+  will-change: transform;
   transition: none;
 }
 
-.theater-scrubber-fill.is-gpu {
-  width: 100%;
-  will-change: transform;
-}
-
-.theater-scrubber-hover-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: var(--scrubber-rainbow-gradient);
-  opacity: 0.32;
-  clip-path: inset(0 calc(100% - var(--scrubber-hover-pct, 0%)) 0 0 round 999px);
-  pointer-events: none;
-}
-
-.theater-scrubber-dots-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.theater-scrubber-rainbow-dot {
-  position: absolute;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--rb-color);
-  opacity: 0.86;
-  z-index: 2;
-  transform: translate(-50%, -50%);
-  pointer-events: auto;
-  box-shadow:
-    0 0 0 1px rgba(10, 13, 22, 0.56),
-    0 1px 2px rgba(0, 0, 0, 0.24);
-  transition:
-    width 0.15s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.15s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.14s ease,
-    box-shadow 0.16s ease;
-}
-
-.theater-root[data-theme-mode='light'] .theater-scrubber-rainbow-dot {
-  box-shadow:
-    0 0 0 1px rgba(253, 249, 241, 0.84),
-    0 1px 2px rgba(48, 32, 16, 0.16);
-}
-
-.theater-scrubber-wrap.is-density-comfortable .theater-scrubber-rainbow-dot {
-  width: 6px;
-  height: 6px;
-}
-
-.theater-scrubber-wrap.is-density-compact .theater-scrubber-rainbow-dot {
-  width: 5.5px;
-  height: 5.5px;
-}
-
-.theater-scrubber-wrap:hover .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor),
-.theater-scrubber-wrap.is-dragging .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor) {
-  width: 8px;
-  height: 8px;
-}
-
-.theater-scrubber-wrap.is-density-comfortable:hover .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor),
-.theater-scrubber-wrap.is-density-comfortable.is-dragging .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor) {
-  width: 7px;
-  height: 7px;
-}
-
-.theater-scrubber-wrap.is-density-compact:hover .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor),
-.theater-scrubber-wrap.is-density-compact.is-dragging .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor) {
-  width: 6.5px;
+/* Hovering the scrubber bar gently thickens all segments */
+.theater-scrubber-wrap:hover
+  .theater-scrubber-segment:not(.is-active):not(.is-hovered):not(.is-neighbor)
+  .theater-scrubber-segment-bar,
+.theater-scrubber-wrap.is-dragging
+  .theater-scrubber-segment:not(.is-active):not(.is-hovered):not(.is-neighbor)
+  .theater-scrubber-segment-bar {
   height: 6.5px;
 }
 
-.theater-scrubber-rainbow-dot.is-passed {
-  opacity: 0.96;
+/* Dim non-focused segments gently while a specific bar is hovered */
+.theater-scrubber-wrap.has-hover .theater-scrubber-segment-bar {
+  opacity: 0.78;
 }
 
-.theater-scrubber-wrap.has-hover .theater-scrubber-rainbow-dot {
-  opacity: 0.54;
+.theater-scrubber-wrap.has-hover .theater-scrubber-segment.is-passed .theater-scrubber-segment-bar {
+  opacity: 0.88;
 }
 
-.theater-scrubber-wrap.has-hover .theater-scrubber-rainbow-dot.is-passed {
-  opacity: 0.72;
-}
-
-.theater-scrubber-wrap.is-rainbow-scrubber .theater-scrubber-rainbow-dot.is-neighbor {
-  width: 9px;
-  height: 9px;
+/* Neighbor wave lift */
+.theater-scrubber-wrap.is-segmented-bars
+  .theater-scrubber-segment.is-neighbor
+  .theater-scrubber-segment-bar {
+  height: 8px;
   opacity: 0.94;
+  z-index: 2;
+}
+
+/* Active playback sentence bar */
+.theater-scrubber-wrap.is-segmented-bars
+  .theater-scrubber-segment.is-active
+  .theater-scrubber-segment-bar {
+  height: 7.5px;
+  opacity: 1;
   z-index: 3;
+  box-shadow:
+    0 0 10px var(--rb-glow),
+    0 0 0 1px rgba(255, 252, 247, 0.72);
 }
 
-.theater-scrubber-wrap.is-rainbow-scrubber.is-density-compact .theater-scrubber-rainbow-dot.is-neighbor {
-  width: 8.5px;
-  height: 8.5px;
+.theater-root[data-theme-mode='light']
+  .theater-scrubber-wrap.is-segmented-bars
+  .theater-scrubber-segment.is-active
+  .theater-scrubber-segment-bar {
+  box-shadow:
+    0 0 9px var(--rb-glow),
+    0 0 0 1px rgba(255, 252, 247, 0.94);
 }
 
-.theater-scrubber-wrap.is-rainbow-scrubber .theater-scrubber-rainbow-dot.is-active {
-  width: 11px;
-  height: 11px;
+/* Hovered / dragged horizontal rainbow bar pops crisply above neighbors */
+.theater-scrubber-wrap.is-segmented-bars
+  .theater-scrubber-segment.is-hovered
+  .theater-scrubber-segment-bar {
+  height: 10px;
   opacity: 1;
   z-index: 4;
   box-shadow:
-    0 0 0 2px rgba(255, 252, 247, 0.96),
-    0 0 11px var(--rb-glow),
-    0 1px 4px rgba(0, 0, 0, 0.28);
-}
-
-.theater-root[data-theme-mode='light']
-  .theater-scrubber-wrap.is-rainbow-scrubber
-  .theater-scrubber-rainbow-dot.is-active {
-  box-shadow:
-    0 0 0 2px #fffcf7,
-    0 0 10px var(--rb-glow),
-    0 1px 4px rgba(48, 32, 16, 0.24);
-}
-
-.theater-scrubber-wrap.is-rainbow-scrubber .theater-scrubber-rainbow-dot.is-hovered {
-  width: 13.5px;
-  height: 13.5px;
-  opacity: 1;
-  z-index: 5;
-  box-shadow:
-    0 0 0 2px #ffffff,
-    0 0 15px var(--rb-glow),
-    0 1px 6px rgba(0, 0, 0, 0.34);
-}
-
-.theater-root[data-theme-mode='light']
-  .theater-scrubber-wrap.is-rainbow-scrubber
-  .theater-scrubber-rainbow-dot.is-hovered {
-  box-shadow:
-    0 0 0 2px #fffcf7,
     0 0 14px var(--rb-glow),
-    0 1px 6px rgba(48, 32, 16, 0.28);
+    0 0 0 1.5px rgba(255, 255, 255, 0.92);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-scrubber-wrap.is-segmented-bars
+  .theater-scrubber-segment.is-hovered
+  .theater-scrubber-segment-bar {
+  box-shadow:
+    0 0 13px var(--rb-glow),
+    0 0 0 1.5px #fffcf7;
 }
 
 @media (max-width: 768px) {
@@ -1423,31 +1380,32 @@
     padding: 0 10px;
   }
 
-  .theater-scrubber-wrap.is-density-compact .theater-scrubber-rainbow-dot {
-    width: 3px;
-    height: 5px;
-    box-shadow: none;
+  .theater-scrubber-segments-track {
+    gap: 2.5px;
   }
 
-  .theater-scrubber-wrap.is-density-compact:hover .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor),
-  .theater-scrubber-wrap.is-density-compact.is-dragging .theater-scrubber-rainbow-dot:not(.is-active):not(.is-hovered):not(.is-neighbor) {
-    width: 3.5px;
-    height: 6px;
+  .theater-scrubber-wrap.is-density-compact .theater-scrubber-segments-track {
+    gap: 1.5px;
   }
 
-  .theater-scrubber-wrap.is-rainbow-scrubber.is-density-compact .theater-scrubber-rainbow-dot.is-neighbor {
-    width: 5.5px;
-    height: 6.5px;
+  .theater-scrubber-wrap.is-density-compact .theater-scrubber-segment {
+    min-width: 2px;
   }
 
-  .theater-scrubber-wrap.is-rainbow-scrubber.is-density-compact .theater-scrubber-rainbow-dot.is-active {
-    width: 10px;
-    height: 10px;
+  .theater-scrubber-segment-bar {
+    height: 4.5px;
   }
 
-  .theater-scrubber-wrap.is-rainbow-scrubber.is-density-compact .theater-scrubber-rainbow-dot.is-hovered {
-    width: 12.5px;
-    height: 12.5px;
+  .theater-scrubber-wrap.is-segmented-bars
+    .theater-scrubber-segment.is-active
+    .theater-scrubber-segment-bar {
+    height: 7px;
+  }
+
+  .theater-scrubber-wrap.is-segmented-bars
+    .theater-scrubber-segment.is-hovered
+    .theater-scrubber-segment-bar {
+    height: 9px;
   }
 }
 
@@ -3848,9 +3806,9 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: -10px;
+  top: -11px;
   bottom: auto;
-  height: 20px;
+  height: 22px;
   align-items: center;
   box-sizing: border-box;
 }
@@ -9235,7 +9193,7 @@
 }
 
 /* ==========================================================================
-   26. Left-Edge Floating Rainbow Horizontal Verse Rail + Hover Preview Card
+   26. Left-Edge Floating Rainbow Dots Rail (Morphs to Horizontal Bar on Hover)
    ========================================================================== */
 .theater-rainbow-verse-rail {
   position: absolute;
@@ -9271,7 +9229,7 @@
   flex: 0 0 auto;
   width: 34px;
   height: 13px;
-  padding: 0;
+  padding: 0 0 0 4px;
   border: none;
   background: transparent;
   display: flex;
@@ -9279,6 +9237,7 @@
   justify-content: flex-start;
   cursor: pointer;
   outline: none;
+  box-sizing: border-box;
 }
 
 .theater-rainbow-verse-rail.is-density-comfortable .theater-rainbow-block-btn {
@@ -9286,72 +9245,127 @@
 }
 
 .theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn {
-  height: 6px;
+  height: 6.5px;
 }
 
+/* Resting state: crisp circular rainbow dots */
 .theater-rainbow-block-bar {
   display: block;
-  width: 17px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   background: var(--rb-color);
-  opacity: 0.78;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  opacity: 0.84;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
   transition:
-    width 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     height 0.14s ease,
     opacity 0.14s ease,
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.16s ease;
 }
 
 .theater-rainbow-verse-rail.is-density-comfortable .theater-rainbow-block-bar {
-  width: 16px;
-  height: 4px;
+  width: 5.5px;
+  height: 5.5px;
 }
 
 .theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-bar {
-  width: 15px;
-  height: 3.5px;
+  width: 4.5px;
+  height: 4.5px;
 }
 
 .theater-rainbow-verse-rail.has-hover .theater-rainbow-block-bar {
-  opacity: 0.52;
+  opacity: 0.48;
 }
 
-.theater-rainbow-block-btn.is-neighbor .theater-rainbow-block-bar {
-  width: 22px;
-  opacity: 0.88;
-}
-
-.theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
-  width: 28px;
-  height: 6px;
+/* Currently playing/focused slot at rest: glowing emphasized rainbow dot */
+.theater-rainbow-verse-rail.is-dot-rail
+  .theater-rainbow-block-btn.is-active
+  .theater-rainbow-block-bar {
+  width: 9.5px;
+  height: 9.5px;
+  transform: translateX(-1.25px);
   opacity: 1;
   box-shadow:
+    0 0 0 1.5px rgba(255, 252, 247, 0.92),
     0 0 10px var(--rb-glow),
     0 1px 4px rgba(0, 0, 0, 0.24);
 }
 
-.theater-rainbow-verse-rail.is-density-comfortable .theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
-  height: 5px;
+.theater-rainbow-verse-rail.is-dot-rail.is-density-comfortable
+  .theater-rainbow-block-btn.is-active
+  .theater-rainbow-block-bar {
+  width: 8px;
+  height: 8px;
+  transform: translateX(-1.25px);
 }
 
-.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
+.theater-rainbow-verse-rail.is-dot-rail.is-density-compact
+  .theater-rainbow-block-btn.is-active
+  .theater-rainbow-block-bar {
+  width: 6.5px;
+  height: 6.5px;
+  transform: translateX(-1px);
+}
+
+/* Immediate neighbors softly elongate halfway toward the hovered horizontal bar */
+.theater-rainbow-verse-rail.is-dot-rail
+  .theater-rainbow-block-btn.is-neighbor
+  .theater-rainbow-block-bar {
+  width: 14px;
+  height: 5px;
+  transform: translateX(0);
+  opacity: 0.9;
+}
+
+.theater-rainbow-verse-rail.is-dot-rail.is-density-comfortable
+  .theater-rainbow-block-btn.is-neighbor
+  .theater-rainbow-block-bar {
+  width: 12px;
   height: 4.5px;
 }
 
-.theater-rainbow-block-btn.is-hovered .theater-rainbow-block-bar,
-.theater-rainbow-block-btn:focus-visible .theater-rainbow-block-bar {
-  width: 32px;
+.theater-rainbow-verse-rail.is-dot-rail.is-density-compact
+  .theater-rainbow-block-btn.is-neighbor
+  .theater-rainbow-block-bar {
+  width: 11px;
+  height: 4px;
+}
+
+/* Hovered / focused / synced-hovered dot morphs smoothly into a luminous horizontal bar */
+.theater-rainbow-verse-rail.is-dot-rail
+  .theater-rainbow-block-btn.is-hovered
+  .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-dot-rail
+  .theater-rainbow-block-btn:focus-visible
+  .theater-rainbow-block-bar {
+  width: 30px;
   height: 6.5px;
+  transform: translateX(0);
   opacity: 1;
   box-shadow:
     0 0 14px var(--rb-glow),
-    0 1px 5px rgba(0, 0, 0, 0.3);
+    0 1px 5px rgba(0, 0, 0, 0.28);
 }
 
-.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn.is-hovered .theater-rainbow-block-bar,
-.theater-rainbow-verse-rail.is-density-compact .theater-rainbow-block-btn:focus-visible .theater-rainbow-block-bar {
+.theater-rainbow-verse-rail.is-dot-rail.is-density-comfortable
+  .theater-rainbow-block-btn.is-hovered
+  .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-dot-rail.is-density-comfortable
+  .theater-rainbow-block-btn:focus-visible
+  .theater-rainbow-block-bar {
+  width: 30px;
+  height: 5.5px;
+}
+
+.theater-rainbow-verse-rail.is-dot-rail.is-density-compact
+  .theater-rainbow-block-btn.is-hovered
+  .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-dot-rail.is-density-compact
+  .theater-rainbow-block-btn:focus-visible
+  .theater-rainbow-block-bar {
+  width: 30px;
   height: 5px;
 }
 
@@ -9516,7 +9530,7 @@
   padding: 0 84px 0 46px;
 }
 
-/* Mobile / Narrow Stacked Mode: Ultra-Slim Left-Edge Rainbow Blocks + Zero Overlap with Layer Rail */
+/* Mobile / Narrow Stacked Mode: Ultra-Slim Left-Edge Rainbow Dots -> Mini Horizontal Bar on Hover */
 .theater-rainbow-verse-rail.is-stacked-mode {
   left: 2px;
 }
@@ -9527,24 +9541,63 @@
 }
 
 .theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn {
-  width: 18px;
+  width: 20px;
+  padding-left: 3px;
 }
 
 .theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-bar {
+  width: 4.5px;
+  height: 4.5px;
+}
+
+.theater-rainbow-verse-rail.is-stacked-mode.is-density-compact .theater-rainbow-block-bar {
+  width: 3.5px;
+  height: 3.5px;
+}
+
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode
+  .theater-rainbow-block-btn.is-active
+  .theater-rainbow-block-bar {
+  width: 6.5px;
+  height: 6.5px;
+  transform: translateX(-1px);
+}
+
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode.is-density-compact
+  .theater-rainbow-block-btn.is-active
+  .theater-rainbow-block-bar {
+  width: 5.5px;
+  height: 5.5px;
+  transform: translateX(-1px);
+}
+
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode
+  .theater-rainbow-block-btn.is-neighbor
+  .theater-rainbow-block-bar {
   width: 9px;
+  height: 4px;
+  transform: translateX(0);
 }
 
-.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn.is-neighbor .theater-rainbow-block-bar {
-  width: 12px;
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode
+  .theater-rainbow-block-btn.is-hovered
+  .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode
+  .theater-rainbow-block-btn:focus-visible
+  .theater-rainbow-block-bar {
+  width: 17px;
+  height: 5px;
+  transform: translateX(0);
 }
 
-.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn.is-active .theater-rainbow-block-bar {
-  width: 14px;
-}
-
-.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn.is-hovered .theater-rainbow-block-bar,
-.theater-rainbow-verse-rail.is-stacked-mode .theater-rainbow-block-btn:focus-visible .theater-rainbow-block-bar {
-  width: 16px;
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode.is-density-compact
+  .theater-rainbow-block-btn.is-hovered
+  .theater-rainbow-block-bar,
+.theater-rainbow-verse-rail.is-dot-rail.is-stacked-mode.is-density-compact
+  .theater-rainbow-block-btn:focus-visible
+  .theater-rainbow-block-bar {
+  width: 17px;
+  height: 4.5px;
 }
 
 @media (max-width: 960px) {
