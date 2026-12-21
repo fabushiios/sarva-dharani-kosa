@@ -185,8 +185,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     if (plan.enrichedSyllables.length > 0) return null;
     const text = (display.classicalZh || '').trim();
     if (!text || !HAN_CHAR_LOCAL_RE.test(text)) return null;
-    return analyzeBuddhistChineseG2p(text).tokens;
-  }, [plan.enrichedSyllables.length, display.classicalZh, hanUnihanReady]);
+    return analyzeBuddhistChineseG2p(
+      text,
+      verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+    ).tokens;
+  }, [plan.enrichedSyllables.length, display.classicalZh, verse.hanClauseKind, hanUnihanReady]);
 
   // Start every semantic single-line phrase cleanly at rainbow index 0 (Crimson Red) across all
   // columns while keeping true verse-wide 1-based data-syl-index for karaoke & hover sync.
@@ -627,10 +630,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     let hanOrdinal = 0;
     return (
       <span
-        className={`theater-parallel-flow is-rainbow-flow ${hasHanKaraokeSpotlight ? 'theater-karaoke-flow ' : ''}is-han ${hanRubyMode !== 'off' ? 'has-han-ruby' : ''}`}
+        className={`theater-parallel-flow is-rainbow-flow ${hasHanKaraokeSpotlight ? 'theater-karaoke-flow ' : ''}is-han is-han-pure ${hanRubyMode !== 'off' ? 'has-han-ruby' : ''}`}
       >
         {tokens.map((tok, i) => {
           const globalTokIdx = tokenIndexOffset + i;
+          if (tok.isGloss) {
+            const gKind = tok.glossKind || 'editorial';
+            return (
+              <span
+                key={`${keyPrefix}-g-${i}`}
+                className={`theater-han-gloss is-gloss-${gKind}`}
+                data-gloss-kind={gKind}
+                title={tok.glossTipZh}
+              >
+                {tok.glossLabel || tok.char}
+              </span>
+            );
+          }
           if (!tok.isHan) {
             return (
               <span key={`${keyPrefix}-p-${i}`} className="theater-han-punct">
@@ -648,17 +664,31 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             hanRubyMode !== 'off' &&
             Boolean(tok.pinyinMarked) &&
             (hanRubyMode === 'all' || tok.isBuddhistOverride || RARE_HAN_CHAR_RE.test(tok.char));
+          const prosodyHint = tok.isElongated
+            ? '唐密长音（引）'
+            : tok.conjunctRole === 'lead'
+              ? '唐密复辅音首字'
+              : '';
+          const titleParts = [
+            tok.overrideNote
+              ? `${tok.overrideNote} (${tok.pinyinMarked})`
+              : tok.pinyinMarked || '',
+            prosodyHint,
+          ].filter(Boolean);
           return (
             <span
               key={`${keyPrefix}-h-${i}`}
               className={buildTokenClass('classical', rbIdx, isSpoken, isPast, false, false)}
               data-rb-color={rbIdx}
               data-han-char-idx={globalTokIdx}
-              title={
-                tok.overrideNote
-                  ? `${tok.overrideNote} (${tok.pinyinMarked})`
-                  : tok.pinyinMarked || undefined
+              data-prosody={
+                tok.isElongated
+                  ? 'elongate'
+                  : tok.conjunctRole === 'lead'
+                    ? 'conjunct-lead'
+                    : undefined
               }
+              title={titleParts.length > 0 ? titleParts.join(' · ') : undefined}
             >
               {showRuby ? (
                 <ruby className={`theater-han-ruby ${tok.isBuddhistOverride ? 'is-override' : ''}`}>
@@ -1130,7 +1160,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
               renderPureHanTokens(hanClassicalTokens, `${unit.id}-sthan`)
             ) : unit.plainClassical && HAN_CHAR_LOCAL_RE.test(unit.plainClassical) ? (
               renderPureHanTokens(
-                analyzeBuddhistChineseG2p(unit.plainClassical).tokens,
+                analyzeBuddhistChineseG2p(
+                  unit.plainClassical,
+                  verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+                ).tokens,
                 `${unit.id}-sthan`
               )
             ) : unit.plainClassical ? (

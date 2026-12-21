@@ -370,5 +370,201 @@ describe('HanSutraRecitationBar & Buddhist Ruby SSR rendering', () => {
     expect(rubyHtml).toContain('<ruby');
     expect(rubyHtml).toContain('nā');
     expect(rubyHtml).toContain('mó');
+
+    // Ren Hui Cao Tang *割註* badge rendering in Canon Reader: inline glosses NEVER get <ruby>
+    const mantraRubyHtml = renderToStaticMarkup(
+      React.createElement(HanRubyParagraphText, {
+        text: '鉢囉(二合)設訖哆(二合)曩野(引) 摩尼(二)拔闍梨(三)',
+        mode: 'all',
+        unihanReady: true,
+        isMantraContext: true,
+      })
+    );
+    expect(mantraRubyHtml).toContain('han-ruby-gloss is-gloss-conjunct');
+    expect(mantraRubyHtml).toContain('han-ruby-gloss is-gloss-elongate');
+    expect(mantraRubyHtml).toContain('han-ruby-gloss is-gloss-verse-num');
+    expect(mantraRubyHtml).toContain('>二合<');
+    expect(mantraRubyHtml).toContain('>引<');
+    expect(mantraRubyHtml).toContain('>二<');
+    expect(mantraRubyHtml).not.toContain('èrhé');
+    expect(mantraRubyHtml).not.toContain('<rt>yǐn</rt>');
   });
 });
+
+describe('Tang Esoteric Mantra G2P, Silent Inline Glosses & Ren Hui Cao Tang *割註* Standards', () => {
+  beforeAll(async () => {
+    await ensureUnihanPinyinLoaded();
+  });
+
+  it('silences ALL inline parenthetical glosses (numerals, 引, 二合, 反切, editorial notes) from VITS & Web Speech audio', () => {
+    const sample =
+      '鉢囉(二合)設訖哆(二合)曩野(引) 薩縛(上聲下同)摩囉(十一) 吽(呼憾反，下同)(十二) 莎訶(引)(青膠香也)';
+    const res = analyzeBuddhistChineseG2p(sample, { isMantraContext: true });
+
+    expect(res.isMantraContext).toBe(true);
+    // Exact token reconstruction invariant
+    expect(res.tokens.map((t) => t.char).join('')).toBe(sample);
+
+    // Every single gloss is structured as isGloss: true and isHan: false
+    const glossTokens = res.tokens.filter((t) => t.isGloss);
+    expect(glossTokens.map((t) => t.glossKind)).toEqual([
+      'conjunct',
+      'conjunct',
+      'elongate',
+      'phonetic',
+      'verse-num',
+      'phonetic',
+      'verse-num',
+      'elongate',
+      'editorial',
+    ]);
+    for (const g of glossTokens) {
+      expect(g.isHan).toBe(false);
+      expect(g.pinyinNumbered).toBe('');
+      expect(g.pinyinMarked).toBe('');
+      expect(g.kokoroPhonemes).toBe('');
+      expect(g.glossTipZh && g.glossTipZh.length > 4).toBe(true);
+    }
+
+    // ZERO gloss words ever leak into homophoneSafeText!
+    for (const forbidden of ['二合', '引', '上聲', '下同', '呼憾反', '十一', '十二', '青膠香']) {
+      expect(res.homophoneSafeText).not.toContain(forbidden);
+    }
+
+    // Acoustic (二合) & (引) prosody attached cleanly onto preceding spoken Han characters!
+    const spoken = res.tokens.filter((t) => t.isHan);
+    expect(spoken.map((t) => t.char).join('')).toBe('鉢囉設訖哆曩野薩縛摩囉吽莎訶');
+    // 鉢(lead) 囉(tail), 訖(lead) 哆(tail), 野(elongate), 訶(elongate)
+    expect(spoken[0].conjunctRole).toBe('lead'); // 鉢
+    expect(spoken[1].conjunctRole).toBe('tail'); // 囉
+    expect(spoken[3].conjunctRole).toBe('lead'); // 訖
+    expect(spoken[4].conjunctRole).toBe('tail'); // 哆
+    expect(spoken[6].isElongated).toBe(true); // 野(引)
+    expect(spoken[13].isElongated).toBe(true); // 訶(引)
+
+    // Verify exact Piper token IDs for conjunctLead (tone 5 + preserved 0 boundary) & elongate (doubled final)
+    expect(numberedPinyinToPiperTokenIds('bo1', { conjunctLead: true })).toEqual([
+      PIPER_ZH_VOCAB['b'],
+      PIPER_ZH_VOCAB['o'],
+      PIPER_ZH_VOCAB['5'],
+      PIPER_ZH_VOCAB['_'],
+    ]);
+    expect(numberedPinyinToPiperTokenIds('ta1', { elongate: true })).toEqual([
+      PIPER_ZH_VOCAB['t'],
+      PIPER_ZH_VOCAB['a'],
+      PIPER_ZH_VOCAB['a'],
+      PIPER_ZH_VOCAB['1'],
+      PIPER_ZH_VOCAB['_'],
+    ]);
+  });
+
+  it('applies Ren Hui Cao Tang / Honghuashe審音 in mantras while protecting classical prose words', () => {
+    // T19n1006 real dhāraṇī opening
+    const t19 = analyzeBuddhistChineseG2p(
+      '南謨十方如來(一) 唵摩尼(二) 拔闍梨(三) 哩哆耶(四) 跋闍梨(五) 摩囉賽儞(六)',
+      { isMantraContext: true }
+    );
+    expect(t19.tokens.filter((t) => t.isHan).map((t) => t.pinyinNumbered)).toEqual([
+      'na1', 'mo2', 'shi2', 'fang1', 'ru2', 'lai2',
+      'an3', 'mo2', 'ni2',
+      'ba2', 'she2', 'li2',
+      'li1', 'duo1', 'ye1',
+      'ba2', 'she2', 'li2',
+      'mo2', 'la4', 'sai4', 'ni3',
+    ]);
+
+    // Mantra single-char & phrase overrides (那慕, 莎訶, 麼, 縛, 跛, 鞞, 嚕, 吒, 嚩, 佉, 怛姪他, 怛他揭多, 鉢臘鞞, 泮吒)
+    const mantra = analyzeBuddhistChineseG2p(
+      '那慕 怛姪他 怛他揭多 鉢臘鞞 麼跛嚕吒 薩嚩縛佉 泮吒 莎訶',
+      { isMantraContext: true }
+    );
+    expect(mantra.tokens.filter((t) => t.isHan).map((t) => t.pinyinNumbered)).toEqual([
+      'na1', 'mo2',
+      'da2', 'zhi2', 'tuo1',
+      'da2', 'ta1', 'jie1', 'duo1',
+      'bo1', 'la4', 'pi2',
+      'mo2', 'bo1', 'lu1', 'zha1',
+      'sa4', 'wa1', 'wa1', 'qie2',
+      'pan4', 'zha1',
+      'suo1', 'he1',
+    ]);
+
+    // Ren Hui Cao Tang classical prose审音: 而白佛言 -> bó; 繫縛 stays fù (NOT wā!)
+    expect(pinyinsOf('而白佛言')).toEqual(['er2', 'bo2', 'fo2', 'yan2']);
+    expect(pinyinsOf('解脫繫縛')).toEqual(['jie3', 'tuo1', 'xi4', 'fu4']);
+    expect(pinyinsOf('什麼')).toEqual(['shen2', 'me5']);
+  });
+
+  it('splits T19n1006 numbered dhāraṇī along (一)(二)(三) boundaries with ZERO dangling (五) and intact (二合) pairs', () => {
+    const t19Para =
+      '「南謨十方如來(一) 唵摩尼(二) 拔闍梨(三) 哩哆耶(四) 跋闍梨(五) 摩囉賽儞(六) 微陀囉波儞(七) 賀那賀那(八) 鉢囉(二合)設訖哆(二合)曩野(引)(九) 薩縛(上聲下同)摩囉(十一) 吽(呼憾反，下同)(十二)';
+    const clauses = buildTheaterHanClauses([{ index: 0, kind: 'dharani', text: t19Para }]);
+
+    expect(clauses.map((c) => c.text)).toEqual([
+      '「南謨十方如來(一)',
+      '唵摩尼(二)',
+      '拔闍梨(三)',
+      '哩哆耶(四)',
+      '跋闍梨(五)',
+      '摩囉賽儞(六)',
+      '微陀囉波儞(七)',
+      '賀那賀那(八)',
+      '鉢囉(二合)設訖哆(二合)曩野(引)(九)',
+      '薩縛(上聲下同)摩囉(十一)',
+      '吽(呼憾反，下同)(十二)',
+    ]);
+
+    for (const c of clauses) {
+      expect(c.kind).toBe('dharani');
+      // NEVER starts with a dangling parenthesis like `(五)`!
+      expect(c.text).not.toMatch(/^[（(]/);
+    }
+  });
+
+  it('renders Ren Hui Cao Tang *割註* badges inside TheaterLiveFocalVerse without rainbowizing glosses', async () => {
+    const { TheaterLiveFocalVerse } = await import(
+      '../../src/components/theater/TheaterLiveFocalVerse'
+    );
+    const { resolveTheaterVerseDisplay } = await import('../../src/core/theater/theaterFeed');
+    const verse = {
+      id: 't19-v9',
+      index: 9,
+      iast: '',
+      classicalTranslitZh: '鉢囉(二合)設訖哆(二合)曩野(引)(九)',
+      modernPhoneticZh: '',
+      meaningZh: '',
+      meaningEn: '',
+      words: [],
+      hanClauseKind: 'dharani' as const,
+      fieldSources: { classicalTranslitZh: 'db-original' as const },
+    };
+    const html = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse,
+        display: resolveTheaterVerseDisplay(verse),
+        layers: {
+          showSiddham: false,
+          showDevanagari: false,
+          showIast: false,
+          showPhoneticZh: false,
+          showClassicalZh: true,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        onPlaySingleSyllable: () => {},
+        hanRubyMode: 'overrides',
+        hanUnihanReady: true,
+      })
+    );
+    expect(html).toContain('theater-han-gloss is-gloss-conjunct');
+    expect(html).toContain('theater-han-gloss is-gloss-elongate');
+    expect(html).toContain('theater-han-gloss is-gloss-verse-num');
+    expect(html).toContain('>二合<');
+    expect(html).toContain('>引<');
+    expect(html).toContain('>九<');
+    expect(html).toContain('data-prosody="conjunct-lead"');
+    expect(html).toContain('data-prosody="elongate"');
+    expect(html).toContain('là');
+  });
+});
+

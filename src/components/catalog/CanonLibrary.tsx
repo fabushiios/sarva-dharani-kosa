@@ -2005,6 +2005,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                             text={displayText}
                             mode={hanRecite.rubyMode}
                             unihanReady={hanRecite.unihanReady}
+                            isMantraContext
                           />
                         ) : (
                           renderCanonTextWithQueryHighlight(displayText, qRaw)

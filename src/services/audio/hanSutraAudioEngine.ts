@@ -125,9 +125,16 @@ function buildCharTimeSpans(g2p: BuddhistG2pResult): CharTimeSpan[] {
   let total = 0;
   for (let i = 0; i < g2p.tokens.length; i++) {
     const tok = g2p.tokens[i];
+    if (tok.isGloss) {
+      if (tok.glossKind === 'verse-num') {
+        total += 0.85;
+      }
+      continue;
+    }
     if (tok.isHan) {
-      weights.push({ tokenIdx: i, weight: 1.0 });
-      total += 1.0;
+      const w = tok.isElongated ? 1.45 : tok.conjunctRole === 'lead' ? 0.68 : 1.0;
+      weights.push({ tokenIdx: i, weight: w });
+      total += w;
     } else if (/[。！？!?]/.test(tok.char)) {
       total += 1.6;
     } else if (/[，、；：,;:—…]/.test(tok.char)) {
@@ -141,9 +148,16 @@ function buildCharTimeSpans(g2p: BuddhistG2pResult): CharTimeSpan[] {
   let wPos = 0;
   for (let i = 0; i < g2p.tokens.length; i++) {
     const tok = g2p.tokens[i];
+    if (tok.isGloss) {
+      if (tok.glossKind === 'verse-num') {
+        cursor += 0.85;
+      }
+      continue;
+    }
     if (tok.isHan && wPos < weights.length && weights[wPos].tokenIdx === i) {
+      const w = weights[wPos].weight;
       const startRatio = cursor / total;
-      cursor += 1.0;
+      cursor += w;
       const endRatio = cursor / total;
       spans.push({ tokenIdx: i, startRatio, endRatio });
       wPos++;
@@ -354,7 +368,12 @@ class HanSutraAudioEngine {
   public async playClauses(params: {
     scriptureId: string;
     scriptureTitle: string;
-    clauses: ReadonlyArray<{ text: string; pauseAfterMs?: number; paraIndex?: number }>;
+    clauses: ReadonlyArray<{
+      text: string;
+      kind?: 'head' | 'text' | 'dharani';
+      pauseAfterMs?: number;
+      paraIndex?: number;
+    }>;
     startClauseIndex?: number;
     loopSingleClause?: boolean;
     onNaturalComplete?: () => void;
@@ -375,9 +394,11 @@ class HanSutraAudioEngine {
       clauseIndex: idx,
       globalIndex: idx,
       text: c.text,
-      kind: 'text',
+      kind: c.kind ?? 'text',
       isGatha: false,
-      pauseAfterMs: c.pauseAfterMs ?? (/[。！？]$/.test(c.text) ? 240 : 140),
+      pauseAfterMs:
+        c.pauseAfterMs ??
+        (c.kind === 'dharani' ? 210 : /[。！？]$/.test(c.text) ? 240 : 140),
     }));
 
     if (normalized.length === 0) {
@@ -524,8 +545,13 @@ class HanSutraAudioEngine {
     }
   }
 
-  private cacheKeyFor(text: string, voice: HanVitsVoiceId, rate: number): string {
-    return `${voice}|${rate.toFixed(2)}|${text}`;
+  private cacheKeyFor(
+    text: string,
+    voice: HanVitsVoiceId,
+    rate: number,
+    isMantra?: boolean
+  ): string {
+    return `${voice}|${rate.toFixed(2)}|${isMantra ? 'm' : 'a'}|${text}`;
   }
 
   private putClauseCache(key: string, value: CachedClauseAudio): void {
@@ -542,7 +568,8 @@ class HanSutraAudioEngine {
     rate: number,
     signal?: AbortSignal
   ): Promise<CachedClauseAudio> {
-    const key = this.cacheKeyFor(clause.text, voice, rate);
+    const isMantra = clause.kind === 'dharani' ? true : undefined;
+    const key = this.cacheKeyFor(clause.text, voice, rate, isMantra);
     const cached = this.clauseCache.get(key);
     if (cached) return cached;
 
@@ -552,6 +579,7 @@ class HanSutraAudioEngine {
     const p = synthesizeChineseSutraClauseWithVits(clause.text, {
       voice,
       speed: rate,
+      isMantraContext: isMantra,
       signal,
     })
       .then((res) => {
@@ -577,7 +605,10 @@ class HanSutraAudioEngine {
    * Pre-synthesizes a single clause silently in the background (e.g., on card focus)
    * when the 18.6 MB VITS model is ready, giving 0ms instant playback when user taps!
    */
-  public prewarmClause(clauseText: string): void {
+  public prewarmClause(
+    clauseText: string,
+    kind: 'head' | 'text' | 'dharani' = 'text'
+  ): void {
     if (!clauseText.trim() || this.state.mode === 'instant-corrected-speech') return;
     if (this.state.modelProgress.status !== 'ready') return;
     const dummy: SutraRecitationClause = {
@@ -585,9 +616,9 @@ class HanSutraAudioEngine {
       clauseIndex: 0,
       globalIndex: 0,
       text: clauseText,
-      kind: 'text',
+      kind,
       isGatha: false,
-      pauseAfterMs: 140,
+      pauseAfterMs: kind === 'dharani' ? 210 : 140,
     };
     void this.getOrSynthesizeClause(dummy, this.state.voice, this.state.rate).catch(() => {});
   }
@@ -625,7 +656,10 @@ class HanSutraAudioEngine {
     }
 
     const clause = this.clauses[startIdx];
-    const g2pPreview = analyzeBuddhistChineseG2p(clause.text);
+    const g2pPreview = analyzeBuddhistChineseG2p(
+      clause.text,
+      clause.kind === 'dharani' ? { isMantraContext: true } : undefined
+    );
 
     this.patchState({
       isPlaying: true,
@@ -739,7 +773,14 @@ class HanSutraAudioEngine {
       return;
     }
 
-    const utter = new SpeechSynthesisUtterance(g2p.homophoneSafeText || clause.text);
+    const spokenText = (g2p.homophoneSafeText || '').trim();
+    if (!spokenText || !g2p.tokens.some((t) => t.isHan)) {
+      this.patchState({ isLoadingClause: false });
+      this.scheduleNextClause(idx, clause.pauseAfterMs, sessionId);
+      return;
+    }
+
+    const utter = new SpeechSynthesisUtterance(spokenText);
     utter.lang = 'zh-CN';
     utter.rate = this.state.rate;
 
@@ -886,7 +927,11 @@ class HanSutraAudioEngine {
    */
   public async exportClausesWav(params: {
     scriptureTitle: string;
-    clauses: ReadonlyArray<{ text: string; pauseAfterMs?: number }>;
+    clauses: ReadonlyArray<{
+      text: string;
+      kind?: 'head' | 'text' | 'dharani';
+      pauseAfterMs?: number;
+    }>;
     label?: string;
   }): Promise<void> {
     await ensureUnihanPinyinLoaded();
@@ -899,13 +944,14 @@ class HanSutraAudioEngine {
     let totalSamples = 0;
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
-      const pauseAfterMs = c.pauseAfterMs ?? (/[。！？]$/.test(c.text) ? 240 : 140);
+      const pauseAfterMs =
+        c.pauseAfterMs ?? (c.kind === 'dharani' ? 210 : /[。！？]$/.test(c.text) ? 240 : 140);
       const clauseObj: SutraRecitationClause = {
         paraIndex: i,
         clauseIndex: i,
         globalIndex: i,
         text: c.text,
-        kind: 'text',
+        kind: c.kind ?? 'text',
         isGatha: false,
         pauseAfterMs,
       };

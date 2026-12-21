@@ -647,8 +647,9 @@ self.onmessage = async (ev) => {
         inputIds[i] = BigInt(tokenIds[i]);
       }
       const rate = Math.max(0.5, Math.min(2.0, Number(msg.speed) || 1.0));
-      // Slight 1.04 base solemn pacing divided by user rate
-      const lengthScale = Math.max(0.55, Math.min(1.9, 1.04 / rate));
+      // Slight 1.04 base solemn pacing for sutra prose; 1.08 dignified cadence for Tang dhāraṇī mantras
+      const baseScale = msg.isMantra ? 1.08 : 1.04;
+      const lengthScale = Math.max(0.55, Math.min(1.9, baseScale / rate));
       const scales = new Float32Array([vSpec.noiseScale, lengthScale, vSpec.noiseW]);
 
       const feeds = {
@@ -813,11 +814,17 @@ export async function synthesizeChineseSutraClauseWithVits(
   options: {
     voice?: HanVitsVoiceId;
     speed?: number;
+    isMantraContext?: boolean;
     signal?: AbortSignal;
   } = {}
 ): Promise<HanVitsSynthesisResult> {
   await ensureUnihanPinyinLoaded();
-  const g2p = analyzeBuddhistChineseG2p(clauseText);
+  const g2p = analyzeBuddhistChineseG2p(
+    clauseText,
+    typeof options.isMantraContext === 'boolean'
+      ? { isMantraContext: options.isMantraContext }
+      : undefined
+  );
   const voice = normalizeHanVitsVoiceId(options.voice);
 
   if (g2p.piperTokenIds.length <= 2) {
@@ -842,6 +849,7 @@ export async function synthesizeChineseSutraClauseWithVits(
       type: 'infer',
       voice,
       speed,
+      isMantra: g2p.isMantraContext,
       tokenIds: g2p.piperTokenIds,
     },
     options.signal

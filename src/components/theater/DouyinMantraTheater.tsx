@@ -901,7 +901,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const slice = stageEntry.verses.slice(start, start + 12);
       await hanSutraAudioEngine.exportClausesWav({
         scriptureTitle: displayTitle.shortTitle,
-        clauses: slice.map((v) => ({ text: v.classicalTranslitZh || '' })),
+        clauses: slice.map((v) => ({
+          text: v.classicalTranslitZh || '',
+          kind: v.hanClauseKind,
+        })),
         label: `第${start + 1}-${start + slice.length}句`,
       });
     } catch {
@@ -1085,6 +1088,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         scriptureTitle: extractReaderDisplayTitle(stageEntry.titleZh).shortTitle,
         clauses: stageEntry.verses.map((v, idx) => ({
           text: v.classicalTranslitZh || '',
+          kind: v.hanClauseKind,
           paraIndex: idx,
         })),
         startClauseIndex: startIdx,
@@ -1151,6 +1155,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       scriptureTitle: extractReaderDisplayTitle(stageEntry.titleZh).shortTitle,
       clauses: stageEntry.verses.map((v, idx) => ({
         text: v.classicalTranslitZh || '',
+        kind: v.hanClauseKind,
         paraIndex: idx,
       })),
       startClauseIndex: resumeIdx,
@@ -1421,6 +1426,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           scriptureTitle: extractReaderDisplayTitle(entry.titleZh).shortTitle,
           clauses: entry.verses.map((v, idx) => ({
             text: v.classicalTranslitZh || '',
+            kind: v.hanClauseKind,
             paraIndex: idx,
           })),
           startClauseIndex: clamped,
@@ -5697,13 +5703,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     stageEntry.verses.length > 0
                       ? () => {
                           if (isHanAudioCard) {
-                            const clauseText =
-                              stageEntry.verses[effectiveDisplayVerseIdx]?.classicalTranslitZh || '';
+                            const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
+                            const clauseText = targetVerse?.classicalTranslitZh || '';
                             if (clauseText) {
                               void hanSutraAudioEngine.playClauses({
                                 scriptureId: stageEntry.id,
                                 scriptureTitle: displayTitle.shortTitle,
-                                clauses: [{ text: clauseText, paraIndex: effectiveDisplayVerseIdx }],
+                                clauses: [
+                                  {
+                                    text: clauseText,
+                                    kind: targetVerse?.hanClauseKind,
+                                    paraIndex: effectiveDisplayVerseIdx,
+                                  },
+                                ],
                                 startClauseIndex: 0,
                                 loopSingleClause: false,
                               });
@@ -5745,13 +5757,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     stageEntry.verses.length > 0
                       ? () => {
                           if (isHanAudioCard) {
-                            const clauseText =
-                              stageEntry.verses[effectiveDisplayVerseIdx]?.classicalTranslitZh || '';
+                            const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
+                            const clauseText = targetVerse?.classicalTranslitZh || '';
                             if (clauseText) {
                               void hanSutraAudioEngine.playClauses({
                                 scriptureId: stageEntry.id,
                                 scriptureTitle: displayTitle.shortTitle,
-                                clauses: [{ text: clauseText, paraIndex: effectiveDisplayVerseIdx }],
+                                clauses: [
+                                  {
+                                    text: clauseText,
+                                    kind: targetVerse?.hanClauseKind,
+                                    paraIndex: effectiveDisplayVerseIdx,
+                                  },
+                                ],
                                 startClauseIndex: 0,
                                 loopSingleClause: false,
                               });

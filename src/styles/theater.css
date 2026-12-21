@@ -10776,3 +10776,98 @@
   vertical-align: baseline;
   user-select: none;
 }
+
+/* Ren Hui Cao Tang (仁慧草堂) authentic small inline *割註* badges — muted, non-rainbow,
+   clearly distinct from spoken mantra calligraphy in both Dark & Light modes */
+.theater-han-gloss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Songti SC', serif;
+  font-size: 0.34em;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  vertical-align: 0.22em;
+  padding: 0.14em 0.42em;
+  margin: 0 0.14em 0 0.06em;
+  border-radius: 0.42em;
+  white-space: nowrap;
+  user-select: none;
+  cursor: help;
+  color: rgba(236, 224, 200, 0.86);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 240, 210, 0.2);
+  text-shadow: none !important;
+  transition: opacity 0.18s ease, background-color 0.18s ease;
+}
+
+.theater-han-gloss.is-gloss-verse-num {
+  min-width: 1.65em;
+  height: 1.65em;
+  padding: 0 0.36em;
+  border-radius: 999px;
+  font-size: 0.35em;
+  vertical-align: 0.16em;
+  color: rgba(244, 219, 166, 0.88);
+  background: rgba(212, 169, 90, 0.12);
+  border-color: rgba(212, 169, 90, 0.32);
+}
+
+.theater-han-gloss.is-gloss-conjunct {
+  color: #f6ca7c;
+  background: rgba(217, 132, 43, 0.18);
+  border-color: rgba(246, 202, 124, 0.38);
+}
+
+.theater-han-gloss.is-gloss-elongate {
+  color: #8ee0c4;
+  background: rgba(54, 178, 138, 0.16);
+  border-color: rgba(142, 224, 196, 0.36);
+}
+
+.theater-han-gloss.is-gloss-phonetic {
+  font-size: 0.31em;
+  color: rgba(224, 214, 198, 0.8);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.theater-han-gloss.is-gloss-editorial {
+  font-size: 0.32em;
+  font-weight: 500;
+  color: rgba(220, 212, 198, 0.72);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.theater-root[data-theme-mode='light'] .theater-han-gloss {
+  color: rgba(108, 78, 46, 0.88);
+  background: rgba(146, 102, 48, 0.07);
+  border-color: rgba(146, 102, 48, 0.24);
+}
+
+.theater-root[data-theme-mode='light'] .theater-han-gloss.is-gloss-verse-num {
+  color: rgba(132, 86, 36, 0.9);
+  background: rgba(176, 122, 46, 0.09);
+  border-color: rgba(164, 110, 42, 0.3);
+}
+
+.theater-root[data-theme-mode='light'] .theater-han-gloss.is-gloss-conjunct {
+  color: #9e3a16;
+  background: rgba(196, 78, 32, 0.09);
+  border-color: rgba(196, 78, 32, 0.28);
+}
+
+.theater-root[data-theme-mode='light'] .theater-han-gloss.is-gloss-elongate {
+  color: #176b53;
+  background: rgba(23, 107, 83, 0.09);
+  border-color: rgba(23, 107, 83, 0.28);
+}
+
+.theater-root[data-theme-mode='light'] .theater-han-gloss.is-gloss-phonetic,
+.theater-root[data-theme-mode='light'] .theater-han-gloss.is-gloss-editorial {
+  color: rgba(114, 92, 68, 0.8);
+  background: rgba(120, 96, 68, 0.06);
+  border-color: rgba(120, 96, 68, 0.2);
+}

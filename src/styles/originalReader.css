@@ -4492,6 +4492,52 @@ ruby.han-ruby.is-override rt {
   color: var(--text-secondary);
 }
 
+/* Ren Hui Cao Tang (仁慧草堂) scholarly *割註* inline gloss badges in Canon Reader */
+.han-ruby-gloss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-zh-sans, sans-serif);
+  font-size: 0.68em;
+  font-weight: 600;
+  line-height: 1.25;
+  vertical-align: 0.14em;
+  padding: 0.06em 0.34em;
+  margin: 0 0.14em 0 0.06em;
+  border-radius: 4px;
+  white-space: nowrap;
+  user-select: none;
+  cursor: help;
+  color: var(--text-muted);
+  background: rgba(154, 114, 62, 0.09);
+  border: 1px solid rgba(154, 114, 62, 0.24);
+}
+
+.han-ruby-gloss.is-gloss-verse-num {
+  min-width: 1.55em;
+  border-radius: 999px;
+  color: var(--accent-gold-dark, #8b6024);
+  background: rgba(182, 134, 58, 0.11);
+  border-color: rgba(182, 134, 58, 0.32);
+}
+
+.han-ruby-gloss.is-gloss-conjunct {
+  color: var(--accent-vermilion, #a8321e);
+  background: rgba(184, 56, 34, 0.09);
+  border-color: rgba(184, 56, 34, 0.28);
+}
+
+.han-ruby-gloss.is-gloss-elongate {
+  color: #176b53;
+  background: rgba(23, 107, 83, 0.1);
+  border-color: rgba(23, 107, 83, 0.28);
+}
+
+.han-ruby-gloss.is-gloss-editorial {
+  font-weight: 500;
+  opacity: 0.82;
+}
+
 /* Generous top/line breathing room whenever Ruby annotations are active */
 .inline-original-body:has(ruby.han-ruby),
 .canon-text-body:has(ruby.han-ruby) {

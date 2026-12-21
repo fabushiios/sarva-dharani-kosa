@@ -36,7 +36,8 @@ function putHydratedCache(key: string, verses: DharaniVerse[]): void {
 function makeSingleLayerVerse(
   entryId: string,
   index1Based: number,
-  text: string
+  text: string,
+  hanClauseKind?: 'head' | 'text' | 'dharani'
 ): DharaniVerse {
   return {
     id: `${entryId}-u-v${index1Based}`,
@@ -49,6 +50,7 @@ function makeSingleLayerVerse(
     meaningZh: '',
     meaningEn: '',
     words: [],
+    ...(hanClauseKind ? { hanClauseKind } : {}),
     fieldSources: {
       iast: 'derived-reference',
       siddham: 'derived-reference',
@@ -107,7 +109,8 @@ function splitMultilingualLineIntoClauses(rawLine: string, maxChars = 42): strin
 
 /**
  * Converts Classical Chinese scripture paragraphs into crisp 1-line `DharaniVerse[]` rows
- * (`<= 14` Han chars per clause) so every line renders cleanly inside `.theater-mv-focal-zone`.
+ * (`<= 12` spoken Han chars per clause) while preserving `dharani`/`head`/`text` kind metadata
+ * so Tang Esoteric mantra審音 activates automatically on CBETA `<p cb:type="dharani">` sections.
  */
 export function buildHanVersesFromParagraphs(
   entryId: string,
@@ -115,7 +118,7 @@ export function buildHanVersesFromParagraphs(
 ): DharaniVerse[] {
   const clauses = buildTheaterHanClauses(paragraphs);
   const limited = clauses.slice(0, MAX_SYNTHETIC_VERSES);
-  return limited.map((c, idx) => makeSingleLayerVerse(entryId, idx + 1, c.text));
+  return limited.map((c, idx) => makeSingleLayerVerse(entryId, idx + 1, c.text, c.kind));
 }
 
 /**

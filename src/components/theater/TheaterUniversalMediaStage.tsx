@@ -993,10 +993,19 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
               {isThisHanPlaying && hanPlayback.activeG2p ? (
                 <div className="th-univ-focal-text is-live-clause" lang="zh-Hant">
                   {hanPlayback.activeG2p.tokens.map((tok, i) =>
-                    rubyMode !== 'off' &&
-                    tok.isHan &&
-                    tok.pinyinMarked &&
-                    (rubyMode === 'all' || tok.isBuddhistOverride) ? (
+                    tok.isGloss ? (
+                      <span
+                        key={i}
+                        className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
+                        data-gloss-kind={tok.glossKind || 'editorial'}
+                        title={tok.glossTipZh}
+                      >
+                        {tok.glossLabel || tok.char}
+                      </span>
+                    ) : rubyMode !== 'off' &&
+                      tok.isHan &&
+                      tok.pinyinMarked &&
+                      (rubyMode === 'all' || tok.isBuddhistOverride) ? (
                       <ruby
                         key={i}
                         className={tok.isBuddhistOverride ? 'han-ruby is-override' : 'han-ruby'}

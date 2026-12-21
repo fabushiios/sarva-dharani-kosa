@@ -530,7 +530,16 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
 
             <div className="han-recite-live-ruby-line" lang="zh-Hant">
               {playback.activeG2p.tokens.map((tok, i) =>
-                tok.isHan && tok.pinyinMarked ? (
+                tok.isGloss ? (
+                  <span
+                    key={i}
+                    className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
+                    data-gloss-kind={tok.glossKind || 'editorial'}
+                    title={tok.glossTipZh}
+                  >
+                    {tok.glossLabel || tok.char}
+                  </span>
+                ) : tok.isHan && tok.pinyinMarked ? (
                   <ruby
                     key={i}
                     className={tok.isBuddhistOverride ? 'han-ruby is-override' : 'han-ruby'}
@@ -563,15 +572,31 @@ export const HanRubyParagraphText: React.FC<{
   text: string;
   mode: Exclude<HanRubyMode, 'off'>;
   unihanReady: boolean;
-}> = React.memo(({ text, mode, unihanReady }) => {
+  isMantraContext?: boolean;
+}> = React.memo(({ text, mode, unihanReady, isMantraContext }) => {
   const tokens: HanSyllableToken[] = useMemo(() => {
     void unihanReady; // recompute once Unihan table finishes lazy hydration
-    return analyzeBuddhistChineseG2p(text).tokens;
-  }, [text, unihanReady]);
+    return analyzeBuddhistChineseG2p(
+      text,
+      typeof isMantraContext === 'boolean' ? { isMantraContext } : undefined
+    ).tokens;
+  }, [text, unihanReady, isMantraContext]);
 
   return (
     <>
       {tokens.map((tok, i) => {
+        if (tok.isGloss) {
+          return (
+            <span
+              key={i}
+              className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
+              data-gloss-kind={tok.glossKind || 'editorial'}
+              title={tok.glossTipZh}
+            >
+              {tok.glossLabel || tok.char}
+            </span>
+          );
+        }
         if (!tok.isHan || !tok.pinyinMarked) {
           return <React.Fragment key={i}>{tok.char}</React.Fragment>;
         }

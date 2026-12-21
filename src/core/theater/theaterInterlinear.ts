@@ -33,6 +33,7 @@ import {
   iastToSiddham,
 } from '../sanskrit/transliterator';
 import { resolveVerseFieldOrigin } from '../provenance/fieldProvenanceCore';
+import { stripInlineGlosses } from '../chinese/buddhistG2p';
 import {
   resolveTheaterVerseDisplay,
   type TheaterVerseDisplay,
@@ -1705,8 +1706,9 @@ export function buildSemanticTheaterVerseSegments(params: {
   if (!primaryLayer) return [makeSingle()];
 
   const primaryText = getLayerDisplayText(display, primaryLayer).trim();
-  const primaryLen = Array.from(primaryText).length;
-  const hasHardZhPunct = /[。！？；!?]/.test(primaryText.slice(0, -1));
+  const spokenPrimary = stripInlineGlosses(primaryText).trim();
+  const primaryLen = Array.from(spokenPrimary || primaryText).length;
+  const hasHardZhPunct = /[。！？；!?]/.test((spokenPrimary || primaryText).slice(0, -1));
   if (primaryLen <= SEMANTIC_PLAIN_NO_SPLIT_CHARS && !hasHardZhPunct) {
     return [makeSingle()];
   }
