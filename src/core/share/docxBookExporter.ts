@@ -442,7 +442,7 @@ function buildAuditGlossaryTableXml(doc: ChantingBookDocument): string {
   return (
     `<w:p><w:pPr><w:spacing w:before="360" w:after="140"/><w:keepNext/>` +
     `<w:pBdr><w:top w:val="double" w:sz="6" w:space="6" w:color="B88B3A"/></w:pBdr></w:pPr>` +
-    `${buildTextRunXml('附：本经佛经审音与难字正读校核表（依仁慧草堂 / 弘化社古音规范）', {
+    `${buildTextRunXml('附：本经佛经审音与难字正读校核表（依传统佛经审音规范）', {
       fontEastAsia: 'SimHei',
       halfPts: 24,
       colorHex: '9E2A2B',
@@ -461,7 +461,7 @@ function buildAuditGlossaryTableXml(doc: ChantingBookDocument): string {
 function buildDocumentXml(doc: ChantingBookDocument): string {
   const rubyModeLabel =
     doc.rubyMode === 'all'
-      ? '全字注音版（仁慧草堂式）'
+      ? '全字注音版'
       : doc.rubyMode === 'overrides'
         ? '难字审音注音版'
         : '清净原文版';

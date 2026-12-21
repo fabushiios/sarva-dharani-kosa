@@ -444,7 +444,7 @@ export const HanSutraRecitationToolbarTrigger: React.FC<HanSutraRecitationToolba
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                title="导出仁慧草堂式注音念诵本（支持 PDF、Word .docx 与高清矢量打印）"
+                title="导出佛经注音念诵本（支持 PDF、Word .docx 与高清矢量打印）"
               >
                 {exportState ? (
                   <Loader2 size={13} className="spin" aria-hidden="true" />
@@ -462,7 +462,7 @@ export const HanSutraRecitationToolbarTrigger: React.FC<HanSutraRecitationToolba
                   aria-label="导出注音念诵本格式菜单"
                 >
                   <div className="han-book-popover-head">
-                    <span>仁慧草堂式注音念诵本</span>
+                    <span>佛经注音念诵本</span>
                     <button
                       type="button"
                       className="han-book-popover-close"

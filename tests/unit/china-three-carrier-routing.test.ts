@@ -292,7 +292,7 @@ describe('Layer-2 Real-Time Multi-Origin Dynamic Router & Layer-1 Three-Carrier 
     );
   });
 
-  it('keeps index.html boot probe & failover clean, sw.js v61 CORS-unwrapping safe, and static probe assets valid', () => {
+  it('keeps index.html boot probe & failover clean, sw.js v62 CORS-unwrapping safe, and static probe assets valid', () => {
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     expect(indexHtml).toContain('__SARVA_EDGE_BOOT__');
     expect(indexHtml).toContain('/edge-probe.json');
@@ -300,7 +300,7 @@ describe('Layer-2 Real-Time Multi-Origin Dynamic Router & Layer-1 Three-Carrier 
     expect(indexHtml).not.toContain('fonts.googleapis.com');
 
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const SW_VERSION = 'v61'");
+    expect(sw).toContain("const SW_VERSION = 'v62'");
     expect(sw).toContain("headers.delete('content-encoding')");
     expect(sw).toContain("headers.delete('content-length')");
     expect(sw).toContain('X-Sarva-Edge-Origin');

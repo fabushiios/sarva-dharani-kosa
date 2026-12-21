@@ -126,7 +126,7 @@ export function buildChantingBookFileName(
 ): string {
   const safe = sanitizePosterFileBaseName(cleanDisplayTitle(title), 36);
   const modeSuffix =
-    rubyMode === 'all' ? '仁慧草堂注音念诵本' : rubyMode === 'overrides' ? '佛经审音念诵本' : '经文念诵本';
+    rubyMode === 'all' ? '全字注音念诵本' : rubyMode === 'overrides' ? '佛经审音念诵本' : '经文念诵本';
   return `${safe}_${modeSuffix}.${ext}`;
 }
 
@@ -402,7 +402,7 @@ export function buildChantingBookFromHanParagraphs(opts: {
     officialSiteUrl = 'https://sarvakosa.com',
   } = opts;
   const title = cleanDisplayTitle(opts.title);
-  const subtitle = (opts.subtitle || '梵音宝典 · 仁慧草堂式佛经注音念诵本').trim();
+  const subtitle = (opts.subtitle || '梵音宝典 · 佛经注音念诵本').trim();
   const provenanceBadge = (opts.provenanceBadge || 'CBETA 汉文大藏经').trim();
 
   const blocks: ChantingBookBlock[] = [];

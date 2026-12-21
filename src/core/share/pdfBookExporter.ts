@@ -405,7 +405,7 @@ function drawA4SutraFrame(
   ctx.textAlign = 'right';
   ctx.fillStyle = '#7B6B5D';
   const modeTag =
-    doc.rubyMode === 'all' ? '仁慧草堂式全字注音' : doc.rubyMode === 'overrides' ? '佛经审音正读版' : '清净原文版';
+    doc.rubyMode === 'all' ? '古籍全字注音' : doc.rubyMode === 'overrides' ? '佛经审音正读版' : '清净原文版';
   ctx.fillText(modeTag, A4_CANVAS_W - 88, 94);
 
   ctx.strokeStyle = 'rgba(184, 139, 58, 0.35)';
@@ -965,7 +965,7 @@ export async function renderChantingBookPdf(
         ctx.font = `700 22px ${FONT_BOOK_ZH_SANS}`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText('附：本经佛经审音与难字正读校核表（依仁慧草堂 / 弘化社古音规范）', 92, y + 24);
+        ctx.fillText('附：本经佛经审音与难字正读校核表（依传统佛经审音规范）', 92, y + 24);
         y += it.height;
       } else if (it.kind === 'audit-row') {
         const rx = 92;
@@ -1008,7 +1008,7 @@ export async function renderChantingBookPdf(
   canvas.height = 1;
 
   const bytes = buildJpegPagesPdfBytes(jpegPages, {
-    title: `${doc.title} · 仁慧草堂式注音念诵本`,
+    title: `${doc.title} · 佛经注音念诵本`,
     author: '梵音宝典 Sarva-Dhāraṇī-Kośa',
   });
   const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
@@ -1088,7 +1088,7 @@ export function buildPrintableVectorChantingBookHtml(doc: ChantingBookDocument):
   const qrSvg = buildInlineQrSvg(doc.qrUrl || doc.officialSiteUrl, 86);
   const modeLabel =
     doc.rubyMode === 'all'
-      ? '仁慧草堂式全字注音念诵本'
+      ? '古籍全字注音念诵本'
       : doc.rubyMode === 'overrides'
         ? '佛经审音正读念诵本'
         : '清净原文念诵本';
@@ -1126,7 +1126,7 @@ export function buildPrintableVectorChantingBookHtml(doc: ChantingBookDocument):
   const auditHtml =
     doc.auditGlossary.length > 0
       ? `<section class="rc-audit">
-          <h3>附：本经佛经审音与难字正读校核表（依仁慧草堂 / 弘化社古音规范）</h3>
+          <h3>附：本经佛经审音与难字正读校核表（依传统佛经审音规范）</h3>
           <table>
             <thead><tr><th>佛经词语 / 咒字</th><th>审音正读</th><th>传统音义说明</th></tr></thead>
             <tbody>
@@ -1369,7 +1369,7 @@ export async function shareBookFileNatively(
       if (canShare) {
         await navigator.share({
           title,
-          text: `${title} · 梵音宝典仁慧草堂式注音念诵本`,
+          text: `${title} · 梵音宝典注音念诵本`,
           files: [file],
         });
         return 'shared';

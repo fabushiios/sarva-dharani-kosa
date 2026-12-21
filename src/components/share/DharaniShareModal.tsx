@@ -133,7 +133,7 @@ const HAN_RUBY_MODE_OPTIONS: ReadonlyArray<{
   {
     mode: 'all',
     label: '全字注音',
-    title: '逐字标注仁慧草堂佛经标准拼音，唐密咒音与多音字朱砂醒目校注，割註保持小字不注音',
+    title: '逐字标注佛经标准拼音，唐密咒音与多音字朱砂醒目校注，割註保持小字不注音',
   },
   {
     mode: 'overrides',
@@ -1158,7 +1158,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         const outcome = await shareBookFileNatively(
           result.blob,
           result.fileName,
-          `${doc.title} · 仁慧草堂式注音念诵本 (Word)`
+          `${doc.title} · 佛经注音念诵本 (Word)`
         );
         if (outcome === 'cancelled') return;
       } else {
@@ -1214,7 +1214,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         const outcome = await pdfMod.shareBookFileNatively(
           result.blob,
           result.fileName,
-          `${doc.title} · 仁慧草堂式注音念诵本 (A4 PDF)`
+          `${doc.title} · 佛经注音念诵本 (A4 PDF)`
         );
         if (outcome === 'cancelled') return;
       } else {
@@ -1407,7 +1407,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                 </h3>
               </div>
               {isRenHuiStyleActive && (
-                <span className="share-header-badge">仁慧草堂式</span>
+                <span className="share-header-badge">经本注音</span>
               )}
               {totalPages > 1 && (
                 <span className="share-header-badge is-subtle">{totalPages} 页</span>
@@ -1633,9 +1633,9 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                   <div className="share-control-group">
                     <div className="share-control-label-row">
                       <span className="share-control-label">古汉注音</span>
-                      <span className="share-control-meta">仁慧草堂审音 · 海报与文档同步</span>
+                      <span className="share-control-meta">佛经审音 · 海报与文档同步</span>
                     </div>
-                    <div className="share-segmented cols-3" role="group" aria-label="仁慧草堂佛经注音模式">
+                    <div className="share-segmented cols-3" role="group" aria-label="佛经注音模式">
                       {HAN_RUBY_MODE_OPTIONS.map((opt) => {
                         const active = rubyMode === opt.mode;
                         return (
@@ -1752,7 +1752,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                       }}
                       title={
                         isStrictChineseOnly
-                          ? '仁慧草堂式经折朱丝栏连排'
+                          ? '古籍经折朱丝栏连排'
                           : '仿经折紧凑对音排版，单页容纳最多句段'
                       }
                     >
@@ -2408,7 +2408,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                         className="share-doc-btn"
                         disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
                         onClick={handleExportBookPdf}
-                        title="导出仁慧草堂式 A4 朱丝栏 PDF（附扫码听音二维码与审音表）"
+                        title="导出 A4 朱丝栏注音 PDF（附扫码听音二维码与审音表）"
                       >
                         {bookExportState?.kind === 'pdf' ? (
                           <Loader2 size={14} className="spin-icon" />
@@ -2812,7 +2812,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                   <FileDown size={18} />
                 </span>
                 <span className="share-download-option-body">
-                  <span className="share-download-option-label">导出 PDF（仁慧草堂式 A4）</span>
+                  <span className="share-download-option-label">导出 PDF（A4 朱丝栏）</span>
                   <span className="share-download-option-desc">
                     朱丝栏注音排版，附扫码听音二维码与本经审音表
                   </span>

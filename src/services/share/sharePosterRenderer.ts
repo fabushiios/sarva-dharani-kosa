@@ -1304,7 +1304,7 @@ function buildPreparedVerseCards(
             kind: 'han-ruby',
             label:
               hanRubyMode === 'all'
-                ? '佛经原文 · 仁慧草堂注音'
+                ? '佛经原文 · 全字注音'
                 : hanRubyMode === 'overrides'
                   ? '佛经原文 · 难字审音'
                   : isChineseOnlyEntry
@@ -3358,7 +3358,7 @@ function drawFirstPageHeader(
       const rubyMode = opts.layers.hanRubyMode ?? 'all';
       const rubyEditionTag =
         rubyMode === 'all'
-          ? '仁慧草堂式全字注音'
+          ? '古籍全字注音'
           : rubyMode === 'overrides'
             ? '佛经审音正读版'
             : '清净古籍原文';
@@ -3453,7 +3453,7 @@ function drawFirstPageHeader(
     const rubyMode = opts.layers.hanRubyMode ?? 'all';
     const rubyEditionTag =
       rubyMode === 'all'
-        ? '仁慧草堂式全字注音'
+        ? '古籍全字注音'
         : rubyMode === 'overrides'
           ? '佛经审音正读版'
           : '清净古籍原文';
