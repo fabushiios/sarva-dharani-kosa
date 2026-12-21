@@ -6,6 +6,7 @@ import type { DharaniEntry } from '../../src/types/kosaTypes';
 import {
   alignTranscriptToChantingLine,
   buildChantingLineTarget,
+  buildProgressFromCount,
   createInitialLineProgress,
   findMultiLineLookaheadMatch,
   getMandarinPinyinsForChar,
@@ -16,6 +17,7 @@ import {
 import {
   calibrateAcousticTempo,
   createAcousticDetectorState,
+  extractAcousticFrameFromAnalyser,
   resetAcousticLineTracking,
   stepAcousticSyllableDetector,
 } from '../../src/core/chanting/acousticSyllableDetector';
@@ -753,5 +755,164 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     // Unrelated speech never triggers multi-line jump
     const noJump = findMultiLineLookaheadMatch(targets, ['今天天气真好啊'], 'balanced');
     expect(noJump.matched).toBe(false);
+  });
+
+  it('prevents premature line jumps on repetitive Buddhist openings (namo/namaḥ), sustained vowels, vibrato bin jitter, and unrelated final speech', () => {
+    // 1. Repetitive Śūraṅgama lines: saying "拿摩洛给" on Line 0 MUST NOT teleport to Line 3 ("namo loke samyaggatānāṃ")!
+    const repEntry: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      verses: [
+        {
+          id: 'rep-v1',
+          index: 1,
+          iast: 'namo loke arhatāṃ',
+          classicalZh: '曩謨路計囉曷擔',
+          modernZh: '拿摩 洛给 阿尔哈当',
+          meaningZh: '礼敬世间阿罗汉',
+        },
+        {
+          id: 'rep-v2',
+          index: 2,
+          iast: 'namaḥ srotāpannānāṃ',
+          classicalZh: '曩莫素囉跢半曩南',
+          modernZh: '拿玛₍赫₎ 斯洛达班拿南',
+          meaningZh: '礼敬预流圣众',
+        },
+        {
+          id: 'rep-v3',
+          index: 3,
+          iast: 'namaḥ sakṛdāgāmināṃ',
+          classicalZh: '曩莫薩訖哩陀伽彌南',
+          modernZh: '拿玛₍赫₎ 萨格里达嘎密南',
+          meaningZh: '礼敬一来圣众',
+        },
+        {
+          id: 'rep-v4',
+          index: 4,
+          iast: 'namo loke samyaggatānāṃ',
+          classicalZh: '曩謨路計三藐伽跢南',
+          modernZh: '拿摩 洛给 萨姆雅嘎达南',
+          meaningZh: '礼敬世间正行众',
+        },
+      ],
+    };
+
+    const repTargets = repEntry.verses.map((v, idx) =>
+      buildChantingLineTarget(
+        buildSemanticTheaterVerseSegments({
+          verse: v,
+          verseIdx: idx,
+          display: resolveTheaterVerseDisplay(v, false),
+          layers: ALL_LAYERS,
+        })[0]
+      )
+    );
+
+    // User says opening "拿摩洛给" on Line 0 -> MUST stay on Line 0 (not teleport to Line 3!)
+    const noTeleport = findMultiLineLookaheadMatch(repTargets, ['拿摩洛给'], 'balanced');
+    expect(noTeleport.matched).toBe(false);
+
+    // User says only "拿玛" on Line 1 -> MUST NOT skip ahead to Line 2 ("namaḥ sakṛdāgāmināṃ")!
+    const noRepPrefixSkip = findMultiLineLookaheadMatch(repTargets.slice(1), ['拿玛'], 'balanced');
+    expect(noRepPrefixSkip.matched).toBe(false);
+
+    // Once user actually chants distinctive post-prefix syllables of Line 2 ("拿玛萨格里达"), lookahead DOES confirm!
+    const genuineDistinctiveAdvance = findMultiLineLookaheadMatch(
+      repTargets.slice(1),
+      ['拿玛萨格里达'],
+      'balanced'
+    );
+    expect(genuineDistinctiveAdvance.matched).toBe(true);
+    expect(genuineDistinctiveAdvance.lineOffset).toBe(1);
+
+    // 2. Sustained single vowel with vibrato (~480ms held "嗡————") MUST NOT machine-gun syllables or collapse tempo!
+    const heldState = createAcousticDetectorState();
+    let heldDetections = 0;
+    for (let stepIdx = 0; stepIdx <= 30; stepIdx++) {
+      const t = stepIdx * 16; // 480ms sustained vowel
+      const vibratoRms = 0.085 + Math.sin(stepIdx * 0.7) * 0.008;
+      const vibratoFlux = 0.03 + (stepIdx % 2 === 0 ? 0.03 : 0.01);
+      const step = stepAcousticSyllableDetector(
+        heldState,
+        {
+          speechRms: vibratoRms,
+          fullRms: vibratoRms * 1.15,
+          spectralFlatness: 0.18,
+          zeroCrossingRate: 0.10,
+          vocalHarmonicShare: 0.78,
+          spectralFlux: vibratoFlux,
+          nowMs: t,
+        },
+        { sensitivity: 'balanced', currentWeight: 'guru' }
+      );
+      if (step.syllableDetected) heldDetections += 1;
+    }
+    expect(heldDetections).toBe(1);
+    expect(heldState.tempoMsPerLaghu).toBeGreaterThanOrEqual(200);
+
+    // 3. Unrelated final ASR speech after acoustic pre-stepping MUST NOT falsely complete a 3-syllable line!
+    const shortTarget = buildChantingLineTarget(
+      buildSemanticTheaterVerseSegments({
+        verse: {
+          id: 'short-v',
+          index: 1,
+          iast: 'koṭīnāṃ',
+          classicalZh: '句致南',
+          modernZh: '果蒂南',
+          meaningZh: '俱胝众',
+        },
+        verseIdx: 0,
+        display: resolveTheaterVerseDisplay(
+          {
+            id: 'short-v',
+            index: 1,
+            iast: 'koṭīnāṃ',
+            classicalZh: '句致南',
+            modernZh: '果蒂南',
+            meaningZh: '俱胝众',
+          },
+          false
+        ),
+        layers: ALL_LAYERS,
+      })[0]
+    );
+    const acousticPreStepped = buildProgressFromCount(shortTarget, 2);
+    const unrelatedFinal = alignTranscriptToChantingLine(
+      shortTarget,
+      ['今天天气不错'],
+      acousticPreStepped,
+      { isFinalOrPause: true }
+    );
+    expect(unrelatedFinal.lineCompleted).toBe(false);
+    expect(unrelatedFinal.completedCount).toBe(2);
+
+    // 4. 8-band Formant Spectral Flux: F0 pitch jitter inside one band yields ~0 flux, whereas real vowel shift fires sharp flux!
+    const prevBands = new Float32Array(8);
+    const timeDomain = new Float32Array(1024).fill(0.1);
+    const freqPitchA = new Uint8Array(512);
+    const freqPitchB = new Uint8Array(512);
+    const freqVowelShift = new Uint8Array(512);
+    // At 48kHz / 512 bins, binHz = 46.875Hz -> bins 4 & 5 are both inside band 0 (150–300Hz)
+    freqPitchA[4] = 220;
+    freqPitchB[5] = 220;
+    // Bin 30 (~1406Hz) sits in band 4 (1200–1700Hz) -> genuine F2 formant jump!
+    freqVowelShift[30] = 220;
+    extractAcousticFrameFromAnalyser(timeDomain, freqPitchA, 48000, 0, prevBands);
+    const vibratoFrame = extractAcousticFrameFromAnalyser(
+      timeDomain,
+      freqPitchB,
+      48000,
+      16,
+      prevBands
+    );
+    const vowelShiftFrame = extractAcousticFrameFromAnalyser(
+      timeDomain,
+      freqVowelShift,
+      48000,
+      32,
+      prevBands
+    );
+    expect(vibratoFrame.spectralFlux ?? 1).toBeLessThan(0.05);
+    expect(vowelShiftFrame.spectralFlux ?? 0).toBeGreaterThan(0.45);
   });
 });

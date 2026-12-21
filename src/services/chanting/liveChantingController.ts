@@ -10,6 +10,7 @@
 import {
   alignTranscriptToChantingLine,
   buildProgressFromCount,
+  countSpokenSyllableTokens,
   createInitialLineProgress,
   findMultiLineLookaheadMatch,
   type ChantingEnginePreference,
@@ -106,13 +107,20 @@ export interface CompletedChantingRecording {
   timeline: ChantingTimelineEvent[];
 }
 
+export interface ChantingTargetLocation {
+  verseIdx: number;
+  segmentIdx: number;
+  segmentKey: string;
+}
+
 export interface LiveChantingCallbacks {
   onProgressUpdate: (progress: ChantingLineProgressState) => void;
   onLineCompleted: (
     progress: ChantingLineProgressState,
     carryoverTranscript: string,
     advanceSteps: number,
-    instantAdvance: boolean
+    instantAdvance: boolean,
+    nextTargetLocation: ChantingTargetLocation | null
   ) => void;
   onTelemetry: (telemetry: {
     meterLevel: number;
@@ -280,7 +288,17 @@ export class LiveChantingController {
 
   private currentTarget: ChantingLineTarget | null = null;
   private upcomingTargets: ChantingLineTarget[] = [];
+  /** Fused visual progress (acoustic momentum leashed to ASR phonetic anchor) */
   private currentProgress: ChantingLineProgressState = createInitialLineProgress();
+  /** Pure phonetic ASR alignment state on the active line (never polluted by acoustic pre-steps!) */
+  private asrProgress: ChantingLineProgressState = createInitialLineProgress();
+  private asrSpokenTokensOnLine = 0;
+  private asrHasEverResponded = false;
+  private voicedMsSinceLastAsr = 0;
+  private lastAnalysisWallMs = 0;
+  private lastLineCompletedWallMs = 0;
+  private carryoverChainDepth = 0;
+
   private lineResultFloorIdx = 0;
   private lineConsumedInResult = 0;
   private latestResultIndexSeen = 0;
@@ -296,7 +314,8 @@ export class LiveChantingController {
   private analysisTimerId: number | null = null;
   private timeBuf: Float32Array = new Float32Array(1024);
   private freqBuf: Uint8Array = new Uint8Array(512);
-  private prevNormSpectrum: Float32Array = new Float32Array(512);
+  /** 8 perceptual vocal formant sub-bands for vibrato-immune Spectral Flux */
+  private prevNormSpectrum: Float32Array = new Float32Array(8);
   private waveformBars: number[] = new Array<number>(20).fill(0.06);
 
   private activeElapsedMs = 0;
@@ -319,6 +338,22 @@ export class LiveChantingController {
     return this.activeEngine === 'hybrid' || this.activeEngine === 'acoustic';
   }
 
+  /**
+   * True when Web Speech ASR is active and responsive, engaging the strict phonetic leash that
+   * guarantees acoustic energy NEVER jumps ahead of lines the user hasn't actually chanted.
+   * Gracefully relaxes only if browser ASR is unavailable or silently unreachable (e.g. GFW timeout).
+   */
+  private isAsrActivelyVerifying(): boolean {
+    if (this.activeEngine === 'asr') return true;
+    if (this.activeEngine !== 'hybrid') return false;
+    if (this.asrHasEverResponded) {
+      return this.voicedMsSinceLastAsr < 2400;
+    }
+    // Before first ASR response: protect against false jumps during first 1.6s of voice,
+    // then unlock high-precision 8-band acoustic if cloud ASR is silently blocked.
+    return this.voicedMsSinceLastAsr < 1600;
+  }
+
   private resolveEngineFromPreference(pref: ChantingEnginePreference): {
     engine: ActiveRecognitionEngine;
     notice: string | null;
@@ -336,7 +371,7 @@ export class LiveChantingController {
     if (pref === 'asr-zh') {
       return { engine: 'asr', notice: null };
     }
-    // Default 'auto' & 'asr-sa': K-song Hybrid Fusion (Zero-latency 60fps Acoustic Flow + Cloud ASR Anchor!)
+    // Default 'auto' & 'asr-sa': Phonetic-Leashed K-Song Hybrid Fusion
     return { engine: 'hybrid', notice: null };
   }
 
@@ -362,6 +397,13 @@ export class LiveChantingController {
           ? [opts.target]
           : [];
     this.currentProgress = createInitialLineProgress();
+    this.asrProgress = createInitialLineProgress();
+    this.asrSpokenTokensOnLine = 0;
+    this.asrHasEverResponded = false;
+    this.voicedMsSinceLastAsr = 0;
+    this.lastAnalysisWallMs = 0;
+    this.lastLineCompletedWallMs = 0;
+    this.carryoverChainDepth = 0;
     this.totalLinesCount = Math.max(1, opts.totalLinesCount);
     this.dharaniTitle = opts.dharaniTitle;
     this.pcmChunks = [];
@@ -422,15 +464,15 @@ export class LiveChantingController {
 
       const source = ctx.createMediaStreamSource(this.micStream);
 
-      // 1. Ultra-low-latency 1024-pt Analyser (~21ms window @ 48kHz, smoothing 0.12) for 60fps spectral flux!
+      // 1. Crisp 1024-pt Analyser (~21ms window @ 48kHz, balanced smoothing 0.25) for vibrato-free 8-band formant flux
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.12;
+      analyser.smoothingTimeConstant = 0.25;
       source.connect(analyser);
       this.analyser = analyser;
       this.timeBuf = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
       this.freqBuf = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
-      this.prevNormSpectrum = new Float32Array(analyser.frequencyBinCount);
+      this.prevNormSpectrum = new Float32Array(8);
 
       // 2. Processed vocal track -> MediaStreamDestination for HD Video MediaRecorder
       const compressor = ctx.createDynamicsCompressor();
@@ -461,8 +503,9 @@ export class LiveChantingController {
     const now = performance.now();
     this.lastResumeWallMs = now;
     this.lineStartWallMs = now;
+    this.lastAnalysisWallMs = now;
 
-    // 5. Start Hybrid (60fps K-song Acoustic Flow + Web Speech Anchor) / ASR / Pure Acoustic
+    // 5. Start Phonetic-Leashed Hybrid / ASR / Pure Acoustic
     const resolved = this.resolveEngineFromPreference(this.enginePref);
     this.activeEngine = resolved.engine;
     this.notice = resolved.notice;
@@ -573,9 +616,12 @@ export class LiveChantingController {
             const alt = res[Math.min(a, res.length - 1)] || res[0];
             if (!alt?.transcript) continue;
             if (r === startRes && this.lineConsumedInResult > 0) {
-              if (this.lineConsumedInResult < alt.transcript.length) {
-                buf += alt.transcript.slice(this.lineConsumedInResult);
+              const primaryLenAtR = (res[0]?.transcript || '').length;
+              if (primaryLenAtR <= this.lineConsumedInResult) {
+                continue;
               }
+              const deltaChars = primaryLenAtR - this.lineConsumedInResult;
+              buf += alt.transcript.slice(Math.max(0, alt.transcript.length - deltaChars));
             } else {
               buf += alt.transcript;
             }
@@ -591,8 +637,11 @@ export class LiveChantingController {
         this.latestResultLengthSeen = (ev.results[resLen - 1]?.[0]?.transcript || '').length;
 
         if (primaryTail) {
+          this.asrHasEverResponded = true;
+          this.voicedMsSinceLastAsr = 0;
+          this.carryoverChainDepth = 0;
           this.recognizedSnippet = primaryTail.slice(-22);
-          this.processSpokenCandidates(candidates, allFinal);
+          this.processSpokenCandidates(candidates, allFinal, true);
         }
       };
 
@@ -658,10 +707,9 @@ export class LiveChantingController {
   }
 
   /**
-   * Zero-deadtime synchronous line completion & pre-rotation:
-   * Immediately rotates internal tracking onto `upcomingTargets[advanceSteps]` at 0ms latency
-   * while notifying React to advance the visual stage, so rapid 8–11 syl/s chanting NEVER drops
-   * syllables during a UI transition window!
+   * Zero-deadtime synchronous line completion & pre-rotation with exact destination target location:
+   * Immediately rotates internal tracking onto `upcomingTargets[advanceSteps]` while passing the
+   * exact `nextTargetLocation` so React stage navigation is 100% idempotent (never double-advances!).
    */
   private completeCurrentLine(
     progress: ChantingLineProgressState,
@@ -683,17 +731,30 @@ export class LiveChantingController {
       lineCompleted: true,
     };
 
-    // Mark all skipped/completed lines in this step as completed
+    // Mark all completed lines in this step as completed
     for (let i = 0; i < safeSteps && i < this.upcomingTargets.length; i++) {
       this.completedLinesSet.add(this.upcomingTargets[i].segmentKey);
     }
     this.completedLinesSet.add(this.currentTarget.segmentKey);
     this.recordTimelinePoint(finalized);
 
+    const nowMs = performance.now();
+    this.lastLineCompletedWallMs = nowMs;
+
     if (anchorToLatestResult) {
       this.lineResultFloorIdx = this.latestResultIndexSeen;
       this.lineConsumedInResult = Math.max(0, this.latestResultLengthSeen - carryover.length);
     }
+
+    const nextTargetObj =
+      this.upcomingTargets.length > safeSteps ? this.upcomingTargets[safeSteps] : null;
+    const nextTargetLocation: ChantingTargetLocation | null = nextTargetObj
+      ? {
+          verseIdx: nextTargetObj.verseIdx,
+          segmentIdx: nextTargetObj.segmentIdx,
+          segmentKey: nextTargetObj.segmentKey,
+        }
+      : null;
 
     const instantAdvance =
       safeSteps > 1 ||
@@ -702,30 +763,37 @@ export class LiveChantingController {
       this.acousticState.tempoMsPerLaghu < 175 ||
       this.acousticState.inSyllable;
 
-    // Notify React stage to shift focusVerseIdx / focusSegmentIdx immediately
-    this.callbacks.onLineCompleted(finalized, carryover, safeSteps, instantAdvance);
+    // Notify React stage with exact destination location (idempotent, zero double-skip race!)
+    this.callbacks.onLineCompleted(
+      finalized,
+      carryover,
+      safeSteps,
+      instantAdvance,
+      nextTargetLocation
+    );
 
     // Pre-rotate internal controller SYNCHRONOUSLY onto the next upcoming line (0ms deadtime!)
-    if (this.upcomingTargets.length > safeSteps) {
+    if (nextTargetObj) {
       const nextQueue = this.upcomingTargets.slice(safeSteps);
-      const nextTarget = nextQueue[0];
       this.upcomingTargets = nextQueue;
-      this.currentTarget = nextTarget;
+      this.currentTarget = nextTargetObj;
       this.lineAdvanceLocked = false;
-      this.lineStartWallMs = performance.now();
+      this.lineStartWallMs = nowMs;
+      this.asrProgress = createInitialLineProgress();
+      this.asrSpokenTokensOnLine = 0;
       this.recognizedSnippet = carryover ? carryover.slice(-22) : '';
       resetAcousticLineTracking(this.acousticState);
 
-      if (overflowFirstSyllable && nextTarget.units.length > 0) {
-        // Carry the continuous syllable onset right onto syllable #1 of the new line (zero dropped beat!)
+      if (overflowFirstSyllable && nextTargetObj.units.length >= 2) {
+        // Carry the continuous syllable onset right onto syllable #1 of the new line (strictly leashed!)
         this.currentProgress = {
-          ...buildProgressFromCount(nextTarget, 1, {
-            activeSyllableFill: 0.25,
+          ...buildProgressFromCount(nextTargetObj, 1, {
+            activeSyllableFill: 0.22,
             matchedSnippet: this.recognizedSnippet,
           }),
           lineCompleted: false,
         };
-        this.lastEmittedFill = 0.25;
+        this.lastEmittedFill = 0.22;
         this.acousticState.hadAnyVoiceSinceReset = true;
         this.acousticState.syllableEmittedForBurst = true;
         this.acousticState.inSyllable = true;
@@ -734,8 +802,10 @@ export class LiveChantingController {
         this.lastEmittedFill = 0;
       }
 
-      if (carryover && this.state === 'listening') {
-        this.processSpokenCandidates([carryover], false);
+      // Process genuine leftover carryover (capped depth <= 2, lookahead DISABLED to prevent domino cascades!)
+      if (carryover && this.state === 'listening' && this.carryoverChainDepth < 2) {
+        this.carryoverChainDepth += 1;
+        this.processSpokenCandidates([carryover], false, false);
       }
     } else {
       // Very last line of the entire mantra -> lock cleanly while Export Modal finalizes!
@@ -745,84 +815,165 @@ export class LiveChantingController {
     }
   }
 
-  private processSpokenCandidates(candidates: readonly string[], isFinalOrPause: boolean): void {
+  private processSpokenCandidates(
+    candidates: readonly string[],
+    isFinalOrPause: boolean,
+    allowLookahead = true
+  ): void {
     if (!this.currentTarget || this.lineAdvanceLocked) return;
 
-    const prevCount = this.currentProgress.completedCount;
-    const nextProgress = alignTranscriptToChantingLine(
+    const nowMs = performance.now();
+    // Ignore delayed `isFinal: true` arriving within 320ms of a line switch so previous line's
+    // finalization packet never prematurely triggers shortLinePauseFinish on the brand-new line!
+    const effectiveIsFinalOrPause =
+      isFinalOrPause && nowMs - this.lastLineCompletedWallMs >= 320;
+
+    const primaryText = candidates[0] || '';
+    const spokenTokenCount = countSpokenSyllableTokens(primaryText);
+    if (spokenTokenCount > this.asrSpokenTokensOnLine) {
+      this.asrSpokenTokensOnLine = spokenTokenCount;
+    }
+
+    // 1. Align purely against `this.asrProgress` (unpolluted phonetic ground truth!)
+    const prevAsrCount = this.asrProgress.completedCount;
+    const nextAsrProgress = alignTranscriptToChantingLine(
       this.currentTarget,
       candidates,
-      this.currentProgress,
+      this.asrProgress,
       {
         sensitivity: this.sensitivity,
-        isFinalOrPause,
+        isFinalOrPause: effectiveIsFinalOrPause,
       }
     );
 
-    const nowMs = performance.now();
-    if (
-      nextProgress.completedCount > prevCount ||
-      (nextProgress.lineCompleted && !this.currentProgress.lineCompleted)
-    ) {
-      // Calibrate user's real chanting speed aggressively from ASR timing
-      if (nextProgress.completedCount > prevCount) {
+    const asrAdvanced =
+      nextAsrProgress.completedCount > prevAsrCount ||
+      (nextAsrProgress.lineCompleted && !this.asrProgress.lineCompleted);
+
+    if (asrAdvanced) {
+      this.asrProgress = nextAsrProgress;
+
+      // Calibrate tempo from ASR-verified timing (unlocks up to 11.8 syl/s ONLY when phonetically proven!)
+      if (nextAsrProgress.completedCount > prevAsrCount) {
         const lineElapsed = nowMs - this.lineStartWallMs;
-        if (lineElapsed >= 160 && nextProgress.completedCount >= 2) {
-          calibrateAcousticTempo(this.acousticState, lineElapsed / nextProgress.completedCount);
+        if (lineElapsed >= 160 && nextAsrProgress.completedCount >= 2) {
+          calibrateAcousticTempo(
+            this.acousticState,
+            lineElapsed / nextAsrProgress.completedCount,
+            true
+          );
         }
-        syncAcousticAfterExternalAdvance(this.acousticState, nowMs);
+        // Only reset acoustic syllable timer if ASR actually pushed PAST the visual acoustic cursor
+        if (nextAsrProgress.completedCount > this.currentProgress.completedCount) {
+          syncAcousticAfterExternalAdvance(this.acousticState, nowMs);
+        }
       }
 
-      this.currentProgress = nextProgress;
-      this.lastEmittedFill = nextProgress.activeSyllableFill;
-      this.recordTimelinePoint(nextProgress);
-      this.callbacks.onProgressUpdate(nextProgress);
+      // Fuse pure ASR anchor into visual progress (monotonic forward, never jerks backward)
+      const fusedCompleted = Math.max(
+        this.currentProgress.completedCount,
+        nextAsrProgress.completedCount
+      );
+      const fusedProgress: ChantingLineProgressState =
+        nextAsrProgress.lineCompleted
+          ? nextAsrProgress
+          : fusedCompleted > this.currentProgress.completedCount
+            ? buildProgressFromCount(this.currentTarget, fusedCompleted, {
+                consumedChars: nextAsrProgress.consumedChars,
+                confidence: nextAsrProgress.confidence,
+                matchedSnippet: nextAsrProgress.matchedSnippet,
+                activeSyllableFill: 0.35,
+              })
+            : {
+                ...this.currentProgress,
+                consumedChars: Math.max(
+                  this.currentProgress.consumedChars,
+                  nextAsrProgress.consumedChars
+                ),
+                confidence: Math.max(this.currentProgress.confidence, nextAsrProgress.confidence),
+                matchedSnippet: nextAsrProgress.matchedSnippet || this.currentProgress.matchedSnippet,
+              };
 
-      if (nextProgress.lineCompleted) {
-        const primary = candidates[0] || '';
+      this.currentProgress = fusedProgress;
+      this.lastEmittedFill = fusedProgress.activeSyllableFill;
+      this.recordTimelinePoint(fusedProgress);
+      this.callbacks.onProgressUpdate(fusedProgress);
+
+      if (nextAsrProgress.lineCompleted) {
         const carryover =
-          nextProgress.consumedChars > 0 && nextProgress.consumedChars < primary.length
-            ? primary.slice(nextProgress.consumedChars).trim()
+          nextAsrProgress.consumedChars > 0 && nextAsrProgress.consumedChars < primaryText.length
+            ? primaryText.slice(nextAsrProgress.consumedChars).trim()
             : '';
-        this.completeCurrentLine(nextProgress, carryover, true, 1, false);
+        this.completeCurrentLine(fusedProgress, carryover, true, 1, false);
         return;
       }
     }
 
-    // 5-Line Sliding Window Rapid Catch-Up:
-    // When fast chanters outrun cloud ASR latency across 1–4 lines in one breath, snap straight
-    // to the exact future line + syllable where the user's voice actually is right now!
+    // 2. High-Precision Unconsumed-Tail Lookahead (ONLY inspects text STRICTLY AFTER what the
+    //    current line already matched — eliminating 100% of repetitive `namo`/`namaḥ` false jumps!)
     if (
-      this.upcomingTargets.length >= 2 &&
-      !this.lineAdvanceLocked &&
-      (this.currentProgress.completedCount >=
-        Math.max(1, Math.floor(this.currentTarget.units.length * 0.35)) ||
-        this.acousticState.totalVoicedMsOnLine >= 240)
+      !allowLookahead ||
+      this.upcomingTargets.length < 2 ||
+      this.lineAdvanceLocked ||
+      nowMs - this.lineStartWallMs < 280
     ) {
-      const multiHit = findMultiLineLookaheadMatch(
-        this.upcomingTargets,
-        candidates,
-        this.sensitivity
-      );
-      if (multiHit.matched && multiHit.lineOffset >= 1) {
-        // User chanted rapidly through `multiHit.lineOffset` lines -> calibrate tempo faster immediately!
-        let skippedSyls = multiHit.matchedCount;
-        for (let i = 0; i < multiHit.lineOffset && i < this.upcomingTargets.length; i++) {
-          skippedSyls += this.upcomingTargets[i].units.length;
-        }
-        const elapsed = Math.max(180, nowMs - this.lineStartWallMs);
-        if (skippedSyls >= 3) {
-          calibrateAcousticTempo(this.acousticState, elapsed / skippedSyls);
-        }
-        this.completeCurrentLine(
-          this.currentProgress,
-          multiHit.carryoverTranscript,
-          true,
-          multiHit.lineOffset,
-          false
-        );
-      }
+      return;
     }
+
+    const consumedOffset = Math.max(0, this.asrProgress.consumedChars);
+    const unconsumedCandidates = candidates
+      .map((raw) => {
+        const trimmed = (raw || '').trim();
+        if (!trimmed) return '';
+        const slicePos = Math.min(trimmed.length, consumedOffset);
+        return trimmed.slice(slicePos).trim();
+      })
+      .filter(Boolean);
+
+    if (unconsumedCandidates.length === 0) return;
+
+    const unconsumedTokens = countSpokenSyllableTokens(unconsumedCandidates[0]);
+    const totalUnits = this.currentTarget.units.length;
+    const minCurrentProgressForNextLine =
+      totalUnits <= 2 ? 1 : Math.max(2, Math.ceil(totalUnits * 0.55));
+    const currentLineSubstantiallyDone =
+      this.asrProgress.completedCount >= minCurrentProgressForNextLine;
+    const deepRapidBurstTail =
+      unconsumedTokens >= 4 && nowMs - this.lineStartWallMs >= 650;
+
+    if (!currentLineSubstantiallyDone && !deepRapidBurstTail) {
+      return;
+    }
+
+    const multiHit = findMultiLineLookaheadMatch(
+      this.upcomingTargets,
+      unconsumedCandidates,
+      this.sensitivity
+    );
+    if (!multiHit.matched || multiHit.lineOffset < 1) {
+      return;
+    }
+
+    // Physical speed sanity check for multi-line jumps (cannot physically chant 20 syllables in 250ms!)
+    let skippedSyls = multiHit.matchedCount;
+    for (let i = 0; i < multiHit.lineOffset && i < this.upcomingTargets.length; i++) {
+      skippedSyls += this.upcomingTargets[i].units.length;
+    }
+    const elapsed = nowMs - this.lineStartWallMs;
+    if (multiHit.lineOffset >= 2 && elapsed < skippedSyls * 68) {
+      return;
+    }
+
+    if (skippedSyls >= 3 && elapsed >= 200) {
+      calibrateAcousticTempo(this.acousticState, elapsed / skippedSyls, true);
+    }
+    this.completeCurrentLine(
+      this.currentProgress,
+      multiHit.carryoverTranscript,
+      true,
+      multiHit.lineOffset,
+      false
+    );
   }
 
   private recordTimelinePoint(progress: ChantingLineProgressState): void {
@@ -838,7 +989,11 @@ export class LiveChantingController {
   }
 
   private stopAnalysisLoop(): void {
-    if (this.analysisRafId !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    if (
+      this.analysisRafId !== null &&
+      typeof window !== 'undefined' &&
+      typeof window.cancelAnimationFrame === 'function'
+    ) {
       window.cancelAnimationFrame(this.analysisRafId);
       this.analysisRafId = null;
     }
@@ -852,6 +1007,12 @@ export class LiveChantingController {
     if (this.state !== 'listening' || !this.analyser) return;
 
     const nowMs = performance.now();
+    const tickDt =
+      this.lastAnalysisWallMs > 0
+        ? Math.max(1, Math.min(80, nowMs - this.lastAnalysisWallMs))
+        : 16;
+    this.lastAnalysisWallMs = nowMs;
+
     this.analyser.getFloatTimeDomainData(this.timeBuf);
     this.analyser.getByteFrequencyData(this.freqBuf);
 
@@ -877,15 +1038,47 @@ export class LiveChantingController {
       syllableComplexity: activeUnit?.modernCoreChars.length ?? 1,
     });
 
+    if (acousticStep.isVoiced && this.activeEngine === 'hybrid') {
+      this.voicedMsSinceLastAsr += tickDt;
+    }
+
     if (target && !this.lineAdvanceLocked && totalUnits > 0) {
       const curCount = this.currentProgress.completedCount;
 
-      // 60fps Real-Time Acoustic Driving (active in BOTH 'hybrid' default mode AND 'acoustic' mode!)
+      // Phonetic-Leashed Hybrid Acoustic Driving:
+      // Gives 0-lag 60fps K-song sweep while STRICTLY refusing to run ahead or skip lines
+      // when Web Speech ASR has not phonetically verified the current line!
       if (this.usesAcousticDriving()) {
+        const asrGated = this.isAsrActivelyVerifying();
+        const phoneticConfirmed = this.asrProgress.completedCount;
+        const maxLeadAhead =
+          this.sensitivity === 'sensitive' ? 3 : this.sensitivity === 'gentle' ? 1 : 2;
+
+        const acousticStepCap = !asrGated
+          ? totalUnits
+          : phoneticConfirmed > 0
+            ? Math.min(totalUnits, phoneticConfirmed + maxLeadAhead)
+            : totalUnits >= 2
+              ? Math.min(totalUnits - 1, maxLeadAhead)
+              : 1;
+
+        const minPhoneticToFinish =
+          totalUnits <= 3 ? 1 : Math.max(2, Math.ceil(totalUnits * 0.42));
+        const minVoicedMsForLine = Math.max(
+          220,
+          totalUnits * Math.min(105, acousticStep.tempoMsPerLaghu * 0.65)
+        );
+        const phoneticPassesFinish =
+          !asrGated ||
+          phoneticConfirmed >= minPhoneticToFinish ||
+          (totalUnits === 1 && this.asrSpokenTokensOnLine >= 1);
+        const canAcousticCompleteLine =
+          phoneticPassesFinish && acousticStep.totalVoicedMsOnLine >= minVoicedMsForLine;
+
         if (acousticStep.syllableDetected) {
-          if (curCount < totalUnits) {
+          if (curCount < acousticStepCap) {
             const nextCount = curCount + 1;
-            const initialFill = nextCount === totalUnits ? 0.26 : 0.30;
+            const initialFill = nextCount === totalUnits ? 0.24 : 0.28;
             const nextProgress: ChantingLineProgressState = {
               ...buildProgressFromCount(target, nextCount, {
                 activeSyllableFill: initialFill,
@@ -897,9 +1090,8 @@ export class LiveChantingController {
             this.lastEmittedFill = initialFill;
             this.recordTimelinePoint(nextProgress);
             this.callbacks.onProgressUpdate(nextProgress);
-          } else {
-            // Already on the final syllable & fresh syllable onset/flux arrived -> user is chanting
-            // non-stop into the next line! Complete at 0ms and carry this beat directly to syllable #1!
+          } else if (curCount >= totalUnits && canAcousticCompleteLine) {
+            // Verified final syllable finished & fresh next-line syllable beat arrived -> 0ms pre-rotate!
             this.completeCurrentLine(this.currentProgress, '', true, 1, true);
           }
         } else if (curCount > 0 && !this.lineAdvanceLocked) {
@@ -916,36 +1108,46 @@ export class LiveChantingController {
             this.callbacks.onProgressUpdate(this.currentProgress);
           }
 
-          // On the FINAL syllable (`curCount === totalUnits`): adaptive snappy completion!
-          if (curCount >= totalUnits) {
+          // On the FINAL syllable (`curCount === totalUnits`): wait cleanly until user releases voice
+          // (never jump mid-vowel while user is still sustaining the final syllable!)
+          if (curCount >= totalUnits && canAcousticCompleteLine) {
             const isFast = acousticStep.tempoMsPerLaghu < 160;
-            const tailFillCutoff = isFast ? 0.84 : 0.90;
-            const tailReleaseMs = isFast ? 125 : 175;
-            const finishedTailFill = acousticStep.activeSyllableFill >= tailFillCutoff;
+            const tailReleaseMs = isFast ? 150 : 210;
             const releasedAfterFinal =
               !acousticStep.isVoiced &&
               this.acousticState.hadAnyVoiceSinceReset &&
               nowMs - this.acousticState.lastVoicedMs >= tailReleaseMs;
-            if (finishedTailFill || releasedAfterFinal) {
+            if (releasedAfterFinal) {
               this.completeCurrentLine(this.currentProgress, '', true, 1, false);
             }
           }
         }
-      }
 
-      // Phrase-pause completion check
-      if (acousticStep.phrasePauseDetected && !this.lineAdvanceLocked) {
-        if (this.usesSpeechRecognition() && this.recognizedSnippet) {
-          this.processSpokenCandidates([this.recognizedSnippet], true);
-        }
+        // Phrase-pause completion check (strictly gated by `canAcousticCompleteLine` & same-target guard!)
         if (
+          acousticStep.phrasePauseDetected &&
           !this.lineAdvanceLocked &&
-          this.usesAcousticDriving() &&
-          this.currentProgress.completedCount >= Math.max(1, totalUnits - 1) &&
-          acousticStep.totalVoicedMsOnLine >=
-            Math.max(160, (totalUnits - 1) * Math.min(130, acousticStep.tempoMsPerLaghu * 0.7))
+          this.currentTarget === target
         ) {
-          this.completeCurrentLine(this.currentProgress, '', true, 1, false);
+          if (this.usesSpeechRecognition() && this.recognizedSnippet) {
+            this.processSpokenCandidates([this.recognizedSnippet], true, true);
+          }
+          if (
+            !this.lineAdvanceLocked &&
+            this.currentTarget === target &&
+            this.currentProgress.completedCount >= Math.max(1, totalUnits - 1) &&
+            canAcousticCompleteLine
+          ) {
+            this.completeCurrentLine(this.currentProgress, '', true, 1, false);
+          }
+        }
+      } else if (
+        acousticStep.phrasePauseDetected &&
+        !this.lineAdvanceLocked &&
+        this.currentTarget === target
+      ) {
+        if (this.usesSpeechRecognition() && this.recognizedSnippet) {
+          this.processSpokenCandidates([this.recognizedSnippet], true, true);
         }
       }
     }
@@ -999,7 +1201,7 @@ export class LiveChantingController {
   }
 
   /**
-   * Transitions tracking onto a new line/segment (or refreshes the 5-line lookahead window if
+   * Transitions tracking onto a new line/segment (or refreshes the lookahead window if
    * the controller already pre-rotated synchronously to `target` with 0ms deadtime!).
    */
   public setActiveLine(
@@ -1026,6 +1228,9 @@ export class LiveChantingController {
     this.currentTarget = target;
     this.upcomingTargets = queue;
     this.currentProgress = createInitialLineProgress();
+    this.asrProgress = createInitialLineProgress();
+    this.asrSpokenTokensOnLine = 0;
+    this.carryoverChainDepth = 0;
     this.lineAdvanceLocked = false;
     this.lineStartWallMs = performance.now();
     this.lastEmittedFill = 0;
@@ -1039,7 +1244,7 @@ export class LiveChantingController {
     this.callbacks.onProgressUpdate(this.currentProgress);
 
     if (carryoverTranscript && this.state === 'listening' && target) {
-      this.processSpokenCandidates([carryoverTranscript], false);
+      this.processSpokenCandidates([carryoverTranscript], false, false);
     }
   }
 
@@ -1054,6 +1259,7 @@ export class LiveChantingController {
       activeSyllableFill: 1,
     });
     this.currentProgress = nextProgress;
+    this.asrProgress = nextProgress;
     this.lastEmittedFill = 1;
     this.recordTimelinePoint(nextProgress);
     this.callbacks.onProgressUpdate(nextProgress);

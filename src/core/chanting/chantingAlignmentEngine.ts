@@ -1439,17 +1439,17 @@ function alignSingleTokenStream(
     const avgConf = matchedUnits > 0 ? Math.min(1, totalMatchScore / matchedUnits) : 0;
 
     // K-song graceful line completion for ALL line lengths (2-syllable, 3-syllable like 果蒂南->锅底, and 4+):
-    // When Chrome ASR swallows a trailing nasal (-m/-n/-ng) or final syllable right as the user pauses,
-    // cleanly finish the line instead of freezing at 2/3 or 4/5 forever!
+    // STRICTLY require real phonetic matches (`matchedUnits > 0`, real `cursor` progress) so unrelated
+    // speech arriving after acoustic pre-stepping NEVER falsely completes the line!
     const shortLinePauseFinish =
       isFinalOrPause &&
-      ((total === 2 && effectiveCompleted >= 1 && (tokens.length >= 2 || startCompleted >= 1)) ||
-        (total === 3 && effectiveCompleted >= 2) ||
+      matchedUnits >= 1 &&
+      ((total === 2 && cursor >= 1 && tokens.length >= 2) ||
+        (total === 3 && cursor >= 2) ||
         (total >= 4 &&
-          (effectiveCompleted >= total - 1 ||
-            (effectiveCompleted >= Math.ceil(total * 0.72) &&
-              tokens.length >= total - 1 &&
-              matchedUnits >= 2))));
+          matchedUnits >= 2 &&
+          (cursor >= total - 1 ||
+            (cursor >= Math.ceil(total * 0.72) && tokens.length >= total - 1))));
 
     const nearEndComplete =
       effectiveCompleted >= total || lastMatchedFinalUnit || shortLinePauseFinish;
@@ -1473,6 +1473,15 @@ function alignSingleTokenStream(
   }
 
   return bestResult;
+}
+
+/**
+ * Counts how many Chinese/Latin syllable tokens appear in a spoken ASR transcript snippet.
+ */
+export function countSpokenSyllableTokens(rawText: string): number {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) return 0;
+  return tokenizeSpokenTranscript(trimmed).length;
 }
 
 export interface NextLineLookaheadMatch {
@@ -1506,9 +1515,9 @@ export function matchNextLineLookahead(
 
   const minMatchesNeeded = nextTarget.units.length >= 2 ? 2 : 1;
   const minAvgScore =
-    sensitivity === 'sensitive' ? 0.60 : sensitivity === 'gentle' ? 0.74 : 0.66;
+    sensitivity === 'sensitive' ? 0.62 : sensitivity === 'gentle' ? 0.76 : 0.68;
   const tokenThreshold =
-    sensitivity === 'sensitive' ? 0.50 : sensitivity === 'gentle' ? 0.64 : 0.56;
+    sensitivity === 'sensitive' ? 0.52 : sensitivity === 'gentle' ? 0.66 : 0.58;
 
   let best: NextLineLookaheadMatch = none;
 
@@ -1551,7 +1560,7 @@ export function matchNextLineLookahead(
 
       if (matched >= minMatchesNeeded) {
         const avg = scoreSum / matched;
-        const passesSingle = nextTarget.units.length === 1 ? avg >= 0.84 : avg >= minAvgScore;
+        const passesSingle = nextTarget.units.length === 1 ? avg >= 0.86 : avg >= minAvgScore;
         if (passesSingle && (matched > best.matchedCount || avg > best.confidence)) {
           const startOffset =
             startTok === 0 ? 0 : tokens[startTok - 1].endCharOffset;
@@ -1571,7 +1580,7 @@ export function matchNextLineLookahead(
 
 export interface MultiLineLookaheadMatch {
   matched: boolean;
-  /** Number of lines to advance (`1..4`, indexing into `upcomingTargets`) */
+  /** Number of lines to advance (`1..3`, indexing into `upcomingTargets`) */
   lineOffset: number;
   /** Number of syllables already matched on `upcomingTargets[lineOffset]` */
   matchedCount: number;
@@ -1581,11 +1590,75 @@ export interface MultiLineLookaheadMatch {
   confidence: number;
 }
 
+const COMMON_BUDDHIST_OPENING_PREFIXES = [
+  'namo',
+  'nama',
+  'sarva',
+  'maha',
+  'svaha',
+  'tadyatha',
+  'buddha',
+  'dharma',
+  'sangha',
+  'vajra',
+  'padma',
+  'arya',
+];
+
+function normalizeUnitIastPrefix(target: ChantingLineTarget, count: number): string {
+  return target.units
+    .slice(0, count)
+    .map((u) => (u.iastNorm || '').toLowerCase().replace(/[^a-z]/g, ''))
+    .join('');
+}
+
+function hasSharedOrLiturgicalOpening(
+  currentTarget: ChantingLineTarget | undefined,
+  candidateTarget: ChantingLineTarget
+): boolean {
+  if (candidateTarget.units.length < 2) return false;
+  const candPrefix2 = normalizeUnitIastPrefix(candidateTarget, 2);
+  if (candPrefix2.length >= 3) {
+    for (const common of COMMON_BUDDHIST_OPENING_PREFIXES) {
+      if (candPrefix2.startsWith(common.slice(0, Math.min(4, common.length)))) {
+        return true;
+      }
+    }
+  }
+  if (currentTarget && currentTarget.units.length >= 2) {
+    const curPrefix2 = normalizeUnitIastPrefix(currentTarget, 2);
+    if (
+      curPrefix2.length >= 3 &&
+      candPrefix2.length >= 3 &&
+      curPrefix2.slice(0, 3) === candPrefix2.slice(0, 3)
+    ) {
+      return true;
+    }
+    const curChars = currentTarget.units
+      .slice(0, 2)
+      .flatMap((u) => u.modernCoreChars)
+      .join('');
+    const candChars = candidateTarget.units
+      .slice(0, 2)
+      .flatMap((u) => u.modernCoreChars)
+      .join('');
+    if (curChars && candChars && curChars === candChars) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Rapid-chanting multi-line sliding-window alignment: scans `upcomingTargets[1..4]` when a fast
- * chanter outruns cloud ASR latency across 2–4 lines in a single continuous breath.
- * Strictly requires stronger confirmation (`>= 3` syllables for 2+ line jumps, `avg >= 0.72`)
- * and selects the latest matching future line so the cursor snaps cleanly to where the user is NOW.
+ * High-precision rapid-chanting multi-line sliding-window alignment: scans `upcomingTargets[1..3]`
+ * ONLY when spoken content clearly moves PAST `upcomingTargets[0]`.
+ *
+ * Anti-false-jump safeguards (critical for repetitive Dhāraṇī like Śūraṅgama where consecutive
+ * lines start with `namo` / `namaḥ` / `namo loke`):
+ * 1. Liturgical / shared opening prefixes (`namo`, `namaḥ`, `sarva`, etc.) require >= 3–4 matched
+ *    syllables (proving distinctive post-prefix content!) before allowing a jump.
+ * 2. Every candidate future match MUST strictly beat how well those same tokens match the CURRENT
+ *    line (`upcomingTargets[0]`), preventing `namo loke` on Line 9 from teleporting to Line 13!
  */
 export function findMultiLineLookaheadMatch(
   upcomingTargets: readonly ChantingLineTarget[],
@@ -1601,12 +1674,11 @@ export function findMultiLineLookaheadMatch(
   };
   if (upcomingTargets.length < 2) return none;
 
-  const maxOffset = Math.min(4, upcomingTargets.length - 1);
+  const currentTarget = upcomingTargets[0];
+  const maxOffset = Math.min(3, upcomingTargets.length - 1);
   let best: MultiLineLookaheadMatch = none;
   let bestRankScore = -1;
 
-  // Score EVERY upcoming line 1..4 so repetitive Buddhist openings (`namo ...` / `namaḥ ...`)
-  // never cause a partial 3-syllable match on line +3 to beat a full 7-syllable match on line +2!
   for (let offset = 1; offset <= maxOffset; offset++) {
     const target = upcomingTargets[offset];
     if (!target || target.units.length === 0) continue;
@@ -1614,18 +1686,50 @@ export function findMultiLineLookaheadMatch(
     const hit = matchNextLineLookahead(target, spokenCandidates, sensitivity);
     if (!hit.matched) continue;
 
-    if (offset >= 2) {
-      const requiredSyls = Math.min(target.units.length, 3);
-      const minConf = sensitivity === 'sensitive' ? 0.66 : sensitivity === 'gentle' ? 0.78 : 0.71;
-      if (hit.matchedCount < requiredSyls || hit.confidence < minConf) {
+    const repetitiveOpening = hasSharedOrLiturgicalOpening(currentTarget, target);
+
+    if (offset === 1) {
+      const minSyls =
+        repetitiveOpening && target.units.length >= 3
+          ? Math.min(target.units.length, 3)
+          : target.units.length >= 2
+            ? 2
+            : 1;
+      const minConf =
+        sensitivity === 'sensitive' ? 0.64 : sensitivity === 'gentle' ? 0.76 : 0.70;
+      if (hit.matchedCount < minSyls || hit.confidence < minConf) {
+        continue;
+      }
+    } else {
+      // Multi-line jump (offset 2..3): require strong distinctive phonetic proof!
+      const minSyls = Math.min(target.units.length, repetitiveOpening ? 4 : 3);
+      const minConf =
+        sensitivity === 'sensitive' ? 0.70 : sensitivity === 'gentle' ? 0.80 : 0.74;
+      if (hit.matchedCount < minSyls || hit.confidence < minConf) {
         continue;
       }
     }
 
-    // Rank primarily by total matched phonetic mass (matchedCount * confidence) + fraction of target covered,
-    // with a gentle forward tie-breaker when two lines match equally well!
+    // Current-line dominance check: if the exact carryover text matches the CURRENT line at least
+    // as strongly as the future line (e.g. `namo loke` on Line 9 vs Line 13!), REJECT the jump!
+    if (currentTarget && hit.carryoverTranscript) {
+      const curCheck = matchNextLineLookahead(
+        currentTarget,
+        [hit.carryoverTranscript],
+        sensitivity
+      );
+      if (
+        curCheck.matched &&
+        (curCheck.matchedCount >= hit.matchedCount ||
+          (curCheck.matchedCount === hit.matchedCount - 1 &&
+            curCheck.confidence >= hit.confidence + 0.05))
+      ) {
+        continue;
+      }
+    }
+
     const coverageRatio = hit.matchedCount / Math.max(1, target.units.length);
-    const rankScore = hit.matchedCount * hit.confidence + coverageRatio * 0.65 + offset * 0.08;
+    const rankScore = hit.matchedCount * hit.confidence + coverageRatio * 0.65 + offset * 0.04;
 
     if (rankScore > bestRankScore) {
       bestRankScore = rankScore;

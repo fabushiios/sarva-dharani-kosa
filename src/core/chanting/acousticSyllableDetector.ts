@@ -94,6 +94,8 @@ export interface AcousticDetectorState {
   fluxBaseline: number;
   /** Previous frame's spectral flux for rising-edge peak detection */
   prevFlux: number;
+  /** Accumulated above-baseline formant movement inside the current syllable (blocks sustained-vowel runaway) */
+  unitFluxAccum: number;
 }
 
 const SENSITIVITY_PARAMS: Record<
@@ -115,59 +117,66 @@ const SENSITIVITY_PARAMS: Record<
   }
 > = {
   gentle: {
-    onsetMultiplier: 2.5,
-    minAbsoluteRms: 0.020,
-    retriggerDropRatio: 0.64,
-    maxFlatness: 0.68,
-    maxZcr: 0.30,
-    minVoicedDurationMs: 52,
-    absMinCooldownMs: 92,
-    maxBaseCooldownMs: 220,
-    cooldownTempoRatio: 0.64,
+    onsetMultiplier: 2.75,
+    minAbsoluteRms: 0.023,
+    retriggerDropRatio: 0.58,
+    maxFlatness: 0.65,
+    maxZcr: 0.29,
+    minVoicedDurationMs: 56,
+    absMinCooldownMs: 112,
+    maxBaseCooldownMs: 230,
+    cooldownTempoRatio: 0.66,
     minFluxPeak: 0.24,
-    fluxMultiplier: 1.95,
-    legatoFactor: 1.22,
-    phrasePauseMs: 420,
+    fluxMultiplier: 2.2,
+    legatoFactor: 1.55,
+    phrasePauseMs: 460,
   },
   balanced: {
-    onsetMultiplier: 2.0,
-    minAbsoluteRms: 0.013,
-    retriggerDropRatio: 0.72,
-    maxFlatness: 0.75,
-    maxZcr: 0.34,
-    minVoicedDurationMs: 38,
-    absMinCooldownMs: 68,
-    maxBaseCooldownMs: 170,
-    cooldownTempoRatio: 0.56,
-    minFluxPeak: 0.17,
-    fluxMultiplier: 1.65,
-    legatoFactor: 1.04,
-    phrasePauseMs: 320,
+    onsetMultiplier: 2.25,
+    minAbsoluteRms: 0.017,
+    retriggerDropRatio: 0.64,
+    maxFlatness: 0.72,
+    maxZcr: 0.32,
+    minVoicedDurationMs: 42,
+    absMinCooldownMs: 88,
+    maxBaseCooldownMs: 185,
+    cooldownTempoRatio: 0.58,
+    minFluxPeak: 0.19,
+    fluxMultiplier: 1.95,
+    legatoFactor: 1.32,
+    phrasePauseMs: 360,
   },
   sensitive: {
-    onsetMultiplier: 1.6,
-    minAbsoluteRms: 0.0085,
-    retriggerDropRatio: 0.80,
-    maxFlatness: 0.82,
-    maxZcr: 0.38,
-    minVoicedDurationMs: 28,
-    absMinCooldownMs: 54,
-    maxBaseCooldownMs: 135,
-    cooldownTempoRatio: 0.48,
-    minFluxPeak: 0.13,
-    fluxMultiplier: 1.45,
-    legatoFactor: 0.92,
-    phrasePauseMs: 250,
+    onsetMultiplier: 1.85,
+    minAbsoluteRms: 0.012,
+    retriggerDropRatio: 0.72,
+    maxFlatness: 0.78,
+    maxZcr: 0.36,
+    minVoicedDurationMs: 32,
+    absMinCooldownMs: 70,
+    maxBaseCooldownMs: 145,
+    cooldownTempoRatio: 0.50,
+    minFluxPeak: 0.15,
+    fluxMultiplier: 1.72,
+    legatoFactor: 1.15,
+    phrasePauseMs: 280,
   },
 };
 
-const DEFAULT_TEMPO_MS_PER_LAGHU = 205;
-const MIN_TEMPO_MS_PER_LAGHU = 78; // Up to ~12.8 syl/s theoretical ceiling!
+const DEFAULT_TEMPO_MS_PER_LAGHU = 230;
+/** Unverified acoustic self-calibration floor (~8.7 syl/s) so noise spikes NEVER collapse tempo! */
+const MIN_ACOUSTIC_TEMPO_MS_PER_LAGHU = 115;
+/** ASR-verified rapid chanting tempo floor (~11.8 syl/s) when phonetic alignment proves ultra-fast cadence! */
+const MIN_VERIFIED_TEMPO_MS_PER_LAGHU = 85;
 const MAX_TEMPO_MS_PER_LAGHU = 460;
+
+/** 8 perceptual vocal formant sub-bands covering F1/F2/F3 (150–3800Hz); immune to F0 pitch vibrato bin jitter! */
+const FORMANT_SUBBAND_EDGES_HZ = [150, 300, 500, 800, 1200, 1700, 2300, 3000, 3800] as const;
+const FORMANT_SUBBAND_COUNT = FORMANT_SUBBAND_EDGES_HZ.length - 1;
 
 export function createAcousticDetectorState(): AcousticDetectorState {
   return {
-    noiseFloor: 0.007,
+    noiseFloor: 0.008,
     smoothedEnergy: 0,
     inSyllable: false,
     voicedStartMs: 0,
@@ -182,8 +191,9 @@ export function createAcousticDetectorState(): AcousticDetectorState {
     totalVoicedMsOnLine: 0,
     tempoMsPerLaghu: DEFAULT_TEMPO_MS_PER_LAGHU,
     lastEmittedWeight: 'laghu',
-    fluxBaseline: 0.08,
+    fluxBaseline: 0.07,
     prevFlux: 0,
+    unitFluxAccum: 0,
   };
 }
 
@@ -195,26 +205,35 @@ export function resetAcousticLineTracking(state: AcousticDetectorState): void {
   state.peakEnergyInSyllable = 0;
   state.voicedAccumMsInUnit = 0;
   state.totalVoicedMsOnLine = 0;
-  // Strictly preserve `noiseFloor`, `tempoMsPerLaghu`, and `fluxBaseline` across lines so rapid
-  // continuous chanting carries calibrated tempo seamlessly into the next line at 0ms latency!
+  state.unitFluxAccum = 0;
+  // Preserve `noiseFloor`, `tempoMsPerLaghu`, and `fluxBaseline` across lines so calibrated cadence
+  // carries seamlessly into the next line.
 }
 
 /**
- * Calibrates the user's personal chanting tempo (ms per laghu beat) from verified ASR, flux, or
- * onset intervals. Uses asymmetric fast-attack adaptation so speeding up locks in within 2 syllables!
+ * Calibrates the user's personal chanting tempo (ms per laghu beat).
+ * Acoustic-only observations are strictly floored at `MIN_ACOUSTIC_TEMPO_MS_PER_LAGHU` (115ms) with
+ * stable smoothing so a pair of noisy spikes can NEVER trigger a runaway tempo collapse!
+ * Phonetic ASR-verified timings (`isAsrVerified = true`) unlock the full 85ms (~11.8 syl/s) ceiling.
  */
 export function calibrateAcousticTempo(
   state: AcousticDetectorState,
-  observedMsPerLaghu: number
+  observedMsPerLaghu: number,
+  isAsrVerified = false
 ): void {
   if (!Number.isFinite(observedMsPerLaghu)) return;
-  if (observedMsPerLaghu < 65 || observedMsPerLaghu > 650) return;
-  const clamped = Math.max(
-    MIN_TEMPO_MS_PER_LAGHU,
-    Math.min(MAX_TEMPO_MS_PER_LAGHU, observedMsPerLaghu)
-  );
-  // Fast attack when user speeds up (alpha=0.46), gentle release when slowing down (alpha=0.24)
-  const alpha = clamped < state.tempoMsPerLaghu ? 0.46 : 0.24;
+  const minAccepted = isAsrVerified ? 75 : 95;
+  if (observedMsPerLaghu < minAccepted || observedMsPerLaghu > 650) return;
+
+  const floorMs = isAsrVerified ? MIN_VERIFIED_TEMPO_MS_PER_LAGHU : MIN_ACOUSTIC_TEMPO_MS_PER_LAGHU;
+  const clamped = Math.max(floorMs, Math.min(MAX_TEMPO_MS_PER_LAGHU, observedMsPerLaghu));
+  const alpha = isAsrVerified
+    ? clamped < state.tempoMsPerLaghu
+      ? 0.42
+      : 0.24
+    : clamped < state.tempoMsPerLaghu
+      ? 0.26
+      : 0.22;
   state.tempoMsPerLaghu = state.tempoMsPerLaghu * (1 - alpha) + clamped * alpha;
 }
 
@@ -227,6 +246,7 @@ export function syncAcousticAfterExternalAdvance(
   nowMs: number
 ): void {
   state.voicedAccumMsInUnit = 0;
+  state.unitFluxAccum = 0;
   state.lastEmissionMs = nowMs;
   state.syllableEmittedForBurst = true;
   state.hadAnyVoiceSinceReset = true;
@@ -234,8 +254,9 @@ export function syncAcousticAfterExternalAdvance(
 
 /**
  * Computes real-time speech-band RMS, full-band RMS, spectral flatness, zero-crossing rate,
- * low-mid vocal formant share, and normalized formant Spectral Flux from Web Audio `AnalyserNode`.
- * Pass a reusable `prevNormSpectrum` Float32Array (size >= freqBytes.length) for zero-GC 60fps flux.
+ * low-mid vocal formant share, and 8-band perceptual Formant Spectral Flux from Web Audio `AnalyserNode`.
+ * Aggregating into 8 formant sub-bands eliminates F0 pitch-vibrato bin jitter on sustained vowels
+ * while preserving sharp consonant/vowel boundary sensitivity even at 9–11 syl/s!
  */
 export function extractAcousticFrameFromAnalyser(
   timeDomain: Float32Array,
@@ -263,12 +284,10 @@ export function extractAcousticFrameFromAnalyser(
   const binCount = freqBytes.length;
   const binHz = nyquist / Math.max(1, binCount);
   const lowBin = Math.max(1, Math.floor(110 / binHz));
-  const fluxLowBin = Math.max(lowBin, Math.floor(150 / binHz));
   const midHighBin = Math.min(binCount - 1, Math.ceil(1500 / binHz));
   const highBin = Math.min(binCount - 1, Math.ceil(3800 / binHz));
 
   let speechPowerSum = 0;
-  let speechMagSum = 0;
   let vocalCorePowerSum = 0;
   let totalPowerSum = 0;
   let logSum = 0;
@@ -280,7 +299,6 @@ export function extractAcousticFrameFromAnalyser(
     totalPowerSum += pwr;
     if (b >= lowBin && b <= highBin) {
       speechPowerSum += pwr;
-      if (b >= fluxLowBin) speechMagSum += mag;
       if (b <= midHighBin) {
         vocalCorePowerSum += pwr;
       }
@@ -301,20 +319,35 @@ export function extractAcousticFrameFromAnalyser(
     spectralFlatness = Math.max(0, Math.min(1, geomMean / Math.max(1e-8, arithMean)));
   }
 
-  // Compute L1-normalized positive formant Spectral Flux (volume-invariant phonetic boundary detector!)
+  // 8-band perceptual Formant Spectral Flux (immune to F0 pitch vibrato jitter on held vowels!)
   let spectralFlux: number | undefined;
-  if (prevNormSpectrum && prevNormSpectrum.length >= binCount) {
+  if (prevNormSpectrum && prevNormSpectrum.length >= FORMANT_SUBBAND_COUNT) {
+    const curBands = [0, 0, 0, 0, 0, 0, 0, 0];
+    let bandTotal = 0;
+    for (let sb = 0; sb < FORMANT_SUBBAND_COUNT; sb++) {
+      const bStart = Math.max(1, Math.floor(FORMANT_SUBBAND_EDGES_HZ[sb] / binHz));
+      const bEnd = Math.min(binCount - 1, Math.ceil(FORMANT_SUBBAND_EDGES_HZ[sb + 1] / binHz));
+      let sum = 0;
+      let cnt = 0;
+      for (let b = bStart; b <= bEnd; b++) {
+        sum += freqBytes[b] / 255;
+        cnt++;
+      }
+      const meanMag = cnt > 0 ? sum / cnt : 0;
+      curBands[sb] = meanMag;
+      bandTotal += meanMag;
+    }
+
     let posFluxSum = 0;
-    const invMag = speechMagSum > 1e-5 ? 1 / speechMagSum : 0;
-    for (let b = fluxLowBin; b <= highBin; b++) {
-      const curNorm = (freqBytes[b] / 255) * invMag;
-      const prevVal = prevNormSpectrum[b];
+    const invTotal = bandTotal > 1e-4 ? 1 / bandTotal : 0;
+    for (let sb = 0; sb < FORMANT_SUBBAND_COUNT; sb++) {
+      const curNorm = curBands[sb] * invTotal;
+      const prevVal = prevNormSpectrum[sb];
       if (curNorm > prevVal) {
         posFluxSum += curNorm - prevVal;
       }
-      prevNormSpectrum[b] = curNorm;
+      prevNormSpectrum[sb] = curNorm;
     }
-    // Positive L1 change of a unit-sum distribution lies strictly in [0, 1]
     spectralFlux = Math.max(0, Math.min(1, posFluxSum));
   }
 
@@ -330,7 +363,7 @@ export function extractAcousticFrameFromAnalyser(
 }
 
 /**
- * Feeds one 60fps audio analysis frame (~16ms) into the rapid K-song vocal state machine.
+ * Feeds one 60fps audio analysis frame (~16ms) into the precision K-song vocal state machine.
  */
 export function stepAcousticSyllableDetector(
   state: AcousticDetectorState,
@@ -342,48 +375,56 @@ export function stepAcousticSyllableDetector(
   const dt = state.lastFrameMs > 0 ? Math.max(1, Math.min(200, frame.nowMs - state.lastFrameMs)) : 16;
   state.lastFrameMs = frame.nowMs;
 
-  // Ultra-responsive attack/release envelope smoother so rapid 90ms syllables stay separated
-  const alpha = speechRms > state.smoothedEnergy ? 0.72 : 0.42;
+  // Crisp yet vibrato-resistant envelope smoother
+  const alpha = speechRms > state.smoothedEnergy ? 0.62 : 0.34;
   state.smoothedEnergy = state.smoothedEnergy * (1 - alpha) + speechRms * alpha;
 
   const energy = state.smoothedEnergy;
   const speechShare = frame.fullRms > 1e-5 ? speechRms / frame.fullRms : 0;
   const onsetThreshold = Math.max(params.minAbsoluteRms, state.noiseFloor * params.onsetMultiplier);
-  const releaseThreshold = onsetThreshold * 0.62;
+  const releaseThreshold = onsetThreshold * 0.60;
 
   const zcrOk =
     frame.zeroCrossingRate === undefined ? true : frame.zeroCrossingRate <= params.maxZcr;
   const formantOk =
-    frame.vocalHarmonicShare === undefined ? true : frame.vocalHarmonicShare >= 0.22;
+    frame.vocalHarmonicShare === undefined ? true : frame.vocalHarmonicShare >= 0.25;
 
   const isTonalSpeech =
-    frame.spectralFlatness <= params.maxFlatness && speechShare >= 0.28 && zcrOk && formantOk;
+    frame.spectralFlatness <= params.maxFlatness && speechShare >= 0.32 && zcrOk && formantOk;
   const isVoiced = energy >= onsetThreshold && isTonalSpeech;
 
-  // Slowly adapt background noise floor during non-voiced frames
+  // Slowly adapt background noise floor during non-voiced frames & relax overly-fast tempo after >1.2s silence
   if (!isVoiced && energy < onsetThreshold * 1.15) {
     const floorAlpha = Math.min(0.08, (dt / 1000) * 0.9);
     state.noiseFloor = Math.max(
-      0.004,
-      Math.min(0.055, state.noiseFloor * (1 - floorAlpha) + energy * floorAlpha)
+      0.005,
+      Math.min(0.06, state.noiseFloor * (1 - floorAlpha) + energy * floorAlpha)
     );
+    if (
+      state.lastVoicedMs > 0 &&
+      frame.nowMs - state.lastVoicedMs >= 1200 &&
+      state.tempoMsPerLaghu < DEFAULT_TEMPO_MS_PER_LAGHU
+    ) {
+      const relaxAlpha = Math.min(0.06, (dt / 1000) * 0.45);
+      state.tempoMsPerLaghu =
+        state.tempoMsPerLaghu * (1 - relaxAlpha) + DEFAULT_TEMPO_MS_PER_LAGHU * relaxAlpha;
+    }
   }
 
   const currentWeight = config.currentWeight ?? 'laghu';
-  // Gently dampen guru stretch during very fast chanting (>6 syl/s) since rapid chanters equalize meter!
-  const fastRatio = Math.max(0, Math.min(1, (180 - state.tempoMsPerLaghu) / 100));
-  const weightMultiplier = currentWeight === 'guru' ? 1.28 - fastRatio * 0.16 : 1.0;
+  const fastRatio = Math.max(0, Math.min(1, (185 - state.tempoMsPerLaghu) / 90));
+  const weightMultiplier = currentWeight === 'guru' ? 1.30 - fastRatio * 0.14 : 1.0;
   const complexityBoost =
     config.syllableComplexity && config.syllableComplexity > 1
-      ? Math.min(1.32, 1 + (config.syllableComplexity - 1) * (0.22 - fastRatio * 0.1))
+      ? Math.min(1.36, 1 + (config.syllableComplexity - 1) * (0.24 - fastRatio * 0.08))
       : 1;
   const expectedUnitMs = state.tempoMsPerLaghu * weightMultiplier * complexityBoost;
 
-  // Dynamic adaptive cooldown: tight (~68ms) when chanting rapidly, relaxed (~165ms) when chanting slowly!
+  // Dynamic adaptive cooldown: tight (~88ms balanced / ~70ms sensitive) when chanting fast, relaxed when slow!
   const adaptiveCooldown = Math.max(
     params.absMinCooldownMs,
     Math.min(
-      params.maxBaseCooldownMs * (currentWeight === 'guru' ? 1.18 : 1.0),
+      params.maxBaseCooldownMs * (currentWeight === 'guru' ? 1.2 : 1.0),
       expectedUnitMs * params.cooldownTempoRatio
     )
   );
@@ -399,13 +440,19 @@ export function stepAcousticSyllableDetector(
     state.totalVoicedMsOnLine += dt;
     state.voicedAccumMsInUnit += dt;
 
+    // Accumulate ONLY above-baseline formant movement so held monotone vowels stay near 0!
+    if (frame.spectralFlux !== undefined) {
+      const excessFlux = Math.max(0, curFlux - Math.max(0.06, state.fluxBaseline * 1.2));
+      state.unitFluxAccum += excessFlux;
+    }
+
     if (!state.inSyllable) {
       state.inSyllable = true;
       state.voicedStartMs = frame.nowMs;
       state.peakEnergyInSyllable = energy;
       state.syllableEmittedForBurst = false;
     } else {
-      // Detect dipped-valley re-onset during rapid articulated chanting
+      // Detect clear dipped-valley re-onset during rapid articulated chanting
       if (energy > state.peakEnergyInSyllable) {
         state.peakEnergyInSyllable = energy;
       } else if (
@@ -422,7 +469,7 @@ export function stepAcousticSyllableDetector(
     const voicedDuration = frame.nowMs - state.voicedStartMs;
     const sinceLastEmission = frame.nowMs - state.lastEmissionMs;
 
-    // Mechanism 1: Articulated syllable nucleus onset / valley peak
+    // Mechanism 1: Articulated syllable nucleus onset / clear valley peak
     if (
       !state.syllableEmittedForBurst &&
       voicedDuration >= params.minVoicedDurationMs &&
@@ -430,40 +477,47 @@ export function stepAcousticSyllableDetector(
     ) {
       syllableDetected = true;
       triggerReason = wasValleyRetrigger ? 'valley' : 'onset';
-      if (state.hadAnyVoiceSinceReset && sinceLastEmission >= 65 && sinceLastEmission <= 680) {
+      if (state.hadAnyVoiceSinceReset && sinceLastEmission >= 95 && sinceLastEmission <= 680) {
         const normFactor = state.lastEmittedWeight === 'guru' ? 1.24 : 1.0;
-        calibrateAcousticTempo(state, sinceLastEmission / normFactor);
+        calibrateAcousticTempo(state, sinceLastEmission / normFactor, false);
       }
       state.syllableEmittedForBurst = true;
       state.lastEmissionMs = frame.nowMs;
       state.lastEmittedWeight = currentWeight;
       state.hadAnyVoiceSinceReset = true;
       state.voicedAccumMsInUnit = Math.min(40, voicedDuration);
+      state.unitFluxAccum = 0;
     } else if (
-      // Mechanism 2: Formant Spectral Flux phonetic transition (catches 10+ syl/s flat-volume rapid chanting
-      // immediately from syllable #1 without being throttled by slow initial tempo cooldown!)
+      // Mechanism 2: 8-band Formant Spectral Flux phonetic transition (catches rapid flat-volume chanting
+      // cleanly while ignoring pitch vibrato & weak breath hiss!)
       state.syllableEmittedForBurst &&
       frame.spectralFlux !== undefined &&
+      energy >= onsetThreshold * 1.15 &&
       curFlux >= Math.max(params.minFluxPeak, state.fluxBaseline * params.fluxMultiplier) &&
-      curFlux > state.prevFlux + 0.015 &&
+      curFlux > state.prevFlux + 0.025 &&
       sinceLastEmission >= params.absMinCooldownMs
     ) {
       syllableDetected = true;
       triggerReason = 'flux';
-      if (sinceLastEmission >= 65 && sinceLastEmission <= 650) {
+      if (sinceLastEmission >= 95 && sinceLastEmission <= 650) {
         const normFactor = state.lastEmittedWeight === 'guru' ? 1.24 : 1.0;
-        calibrateAcousticTempo(state, sinceLastEmission / normFactor);
+        calibrateAcousticTempo(state, sinceLastEmission / normFactor, false);
       }
       state.lastEmissionMs = frame.nowMs;
       state.lastEmittedWeight = currentWeight;
       state.hadAnyVoiceSinceReset = true;
       state.voicedAccumMsInUnit = 0;
+      state.unitFluxAccum = 0;
       state.peakEnergyInSyllable = energy;
     } else if (
-      // Mechanism 3: Continuous monotone legato flow (single-breath smooth chanting, freezes instantly on silence!)
+      // Mechanism 3: Guarded legato flow — refuses to machine-gun through a single sustained vowel!
       state.syllableEmittedForBurst &&
-      state.voicedAccumMsInUnit >= expectedUnitMs * params.legatoFactor &&
-      sinceLastEmission >= Math.max(adaptiveCooldown, expectedUnitMs * 0.80)
+      sinceLastEmission >= Math.max(adaptiveCooldown, expectedUnitMs * 0.92) &&
+      (frame.spectralFlux === undefined
+        ? state.voicedAccumMsInUnit >= expectedUnitMs * params.legatoFactor
+        : (state.voicedAccumMsInUnit >= expectedUnitMs * params.legatoFactor &&
+            state.unitFluxAccum >= params.minFluxPeak * 1.05) ||
+          state.voicedAccumMsInUnit >= expectedUnitMs * (params.legatoFactor + 0.78))
     ) {
       syllableDetected = true;
       triggerReason = 'legato';
@@ -471,17 +525,18 @@ export function stepAcousticSyllableDetector(
       state.lastEmittedWeight = currentWeight;
       state.hadAnyVoiceSinceReset = true;
       state.voicedAccumMsInUnit = 0;
+      state.unitFluxAccum = 0;
       state.peakEnergyInSyllable = energy;
     }
 
     // Update adaptive voiced spectral flux baseline smoothly
     if (frame.spectralFlux !== undefined) {
-      state.fluxBaseline = state.fluxBaseline * 0.86 + curFlux * 0.14;
+      state.fluxBaseline = state.fluxBaseline * 0.88 + curFlux * 0.12;
     }
   } else if (
     state.inSyllable &&
     (energy < releaseThreshold ||
-      frame.nowMs - state.lastVoicedMs >= 32 ||
+      frame.nowMs - state.lastVoicedMs >= 42 ||
       (state.syllableEmittedForBurst &&
         energy <= state.peakEnergyInSyllable * params.retriggerDropRatio))
   ) {
@@ -492,10 +547,10 @@ export function stepAcousticSyllableDetector(
 
   state.prevFlux = curFlux;
 
-  // Dynamic phrase pause threshold: snappier when user is chanting fast!
+  // Dynamic phrase pause threshold
   const effectivePhrasePauseMs = Math.max(
-    190,
-    Math.min(params.phrasePauseMs, state.tempoMsPerLaghu * 1.48)
+    230,
+    Math.min(params.phrasePauseMs, state.tempoMsPerLaghu * 1.6)
   );
   let phrasePauseDetected = false;
   if (
@@ -509,9 +564,9 @@ export function stepAcousticSyllableDetector(
   }
 
   // Smooth K-song sweep progress [0, 1] across the currently active syllable
-  const rawFill = state.voicedAccumMsInUnit / Math.max(70, expectedUnitMs);
+  const rawFill = state.voicedAccumMsInUnit / Math.max(85, expectedUnitMs);
   const activeSyllableFill = state.hadAnyVoiceSinceReset
-    ? Math.max(0.20, Math.min(1, 0.20 + rawFill * 0.80))
+    ? Math.max(0.18, Math.min(1, 0.18 + rawFill * 0.82))
     : Math.max(0, Math.min(0.95, rawFill));
 
   const meterLevel = Math.max(

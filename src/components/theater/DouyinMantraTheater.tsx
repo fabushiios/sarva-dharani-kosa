@@ -207,6 +207,7 @@ import {
 import {
   LiveChantingController,
   type ActiveRecognitionEngine,
+  type ChantingTargetLocation,
   type CompletedChantingRecording,
 } from '../../services/chanting/liveChantingController';
 import type { ChantingVideoFrameSnapshot } from '../../services/chanting/chantingVideoRecorder';
@@ -2637,7 +2638,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   };
 
   const triggerChantingLineAutoAdvance = useCallback(
-    (carryoverTranscript: string, advanceSteps = 1, instantAdvance = false) => {
+    (
+      carryoverTranscript: string,
+      advanceSteps = 1,
+      instantAdvance = false,
+      nextTargetLocation: ChantingTargetLocation | null = null
+    ) => {
       if (chantingAutoAdvanceTimerRef.current !== null) {
         window.clearTimeout(chantingAutoAdvanceTimerRef.current);
         chantingAutoAdvanceTimerRef.current = null;
@@ -2645,6 +2651,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
       const executeAdvance = () => {
         const ctx = chantingAdvanceContextRef.current;
+        if (nextTargetLocation) {
+          chantingPendingCarryoverRef.current = carryoverTranscript;
+          if (nextTargetLocation.verseIdx !== ctx.focusVerseIdx) {
+            pendingSegmentTargetRef.current = nextTargetLocation.segmentIdx;
+            setFocusVerseIdx(nextTargetLocation.verseIdx);
+            setFocusSegmentIdx(nextTargetLocation.segmentIdx);
+          } else {
+            setFocusSegmentIdx(nextTargetLocation.segmentIdx);
+          }
+          return;
+        }
         const safeSteps = Math.max(1, advanceSteps);
         if (ctx.upcomingItems.length > safeSteps) {
           const dest = ctx.upcomingItems[safeSteps].segment;
@@ -2717,9 +2734,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       onProgressUpdate: (progress) => {
         setChantingLineProgress(progress);
       },
-      onLineCompleted: (progress, carryover, advanceSteps, instantAdvance) => {
+      onLineCompleted: (progress, carryover, advanceSteps, instantAdvance, nextTargetLocation) => {
         setChantingLineProgress(progress);
-        triggerChantingLineAutoAdvance(carryover, advanceSteps, instantAdvance);
+        triggerChantingLineAutoAdvance(carryover, advanceSteps, instantAdvance, nextTargetLocation);
       },
       onTelemetry: (t) => {
         setChantingTelemetry(t);
