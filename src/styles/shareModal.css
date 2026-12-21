@@ -1130,30 +1130,10 @@
   gap: 0.4rem;
 }
 
-.share-url-input-row {
-  display: flex;
-  align-items: center;
-  gap: 0.38rem;
-}
-
-.share-url-input {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0 0.6rem;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
-}
-
-.share-url-input:focus {
-  outline: none;
-  border-color: var(--accent-vermilion);
-  box-shadow: var(--focus-ring);
+.share-fixed-footer-note {
+  font-size: 0.71rem;
+  line-height: 1.45;
+  color: var(--text-muted);
 }
 
 .share-qr-warn-note {

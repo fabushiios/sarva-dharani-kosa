@@ -925,7 +925,8 @@ function drawPosterHanRubyLine(
   rubyFs: number,
   palette: ThemePalette,
   theme: PosterThemeId,
-  baseColor: string
+  baseColor: string,
+  justifyWidth?: number
 ): number {
   const hasRuby = rubyFs > 0 && atoms.some((a) => a.showRuby);
   const rubyBaseY = rowTopY + rubyFs + 2;
@@ -938,10 +939,22 @@ function drawPosterHanRubyLine(
   const glossFont = `600 ${glossFs}px ${FONT_STACK_ZH_SANS}`;
   const isDark = theme === 'sutra-dark';
 
+  // Gentle edge-to-edge justification on wrapped non-final paragraph lines so left & right margins align cleanly
+  let extraGap = 0;
+  if (justifyWidth && atoms.length > 2) {
+    let rawW = 0;
+    for (const a of atoms) rawW += a.width;
+    if (rawW >= justifyWidth * 0.72 && rawW < justifyWidth) {
+      extraGap = Math.min(8, (justifyWidth - rawW) / (atoms.length - 1));
+    }
+  }
+
   let cx = startX;
   ctx.save();
-  for (const atom of atoms) {
+  for (let i = 0; i < atoms.length; i++) {
+    const atom = atoms[i];
     const tok = atom.token;
+    const gapAfter = i < atoms.length - 1 ? extraGap : 0;
     if (tok.isGloss) {
       const bw = atom.badgeWidth;
       const bh = Math.round(glossFs * 1.52);
@@ -979,7 +992,7 @@ function drawPosterHanRubyLine(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(atom.badgeText || tok.char, bx + bw / 2, by + bh / 2 + 0.5);
-      cx += atom.width;
+      cx += atom.width + gapAfter;
       continue;
     }
 
@@ -997,7 +1010,7 @@ function drawPosterHanRubyLine(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(tok.char, midX, charBaseY);
-    cx += atom.width;
+    cx += atom.width + gapAfter;
   }
   ctx.restore();
   return cx - startX;
@@ -1485,6 +1498,8 @@ export interface CompactInterlinearToken {
   hanRubyBaseFs?: number;
   hanRubyFs?: number;
   hanRubyLineH?: number;
+  hanRubyJustifyWidth?: number;
+  hanRubyIsHeading?: boolean;
   ipa?: string;
   /** Wrapped plain lines for long Chinese-only clauses that exceed a single line */
   wrappedPlainLines?: string[];
@@ -1776,6 +1791,232 @@ function buildCompactInterlinearBands(
   const showClauseNumbers =
     !isRenHuiHanMode && (opts.entry.verses.length > 1 || opts.selectedVerseIndices.length > 1);
   const effectiveClauseGap = isRenHuiHanMode ? 2 : typo.clauseGap;
+
+  // Dedicated Ren Hui Cao Tang continuous paragraph & atom-by-atom line wrapping for pure Classical Chinese sutras:
+  // merges consecutive flowing clauses into full-width book lines so there are ZERO ragged 40–50% right-hand gaps,
+  // while cleanly separating true chapter/scroll/translator headings and dhāraṇī transitions.
+  if (
+    isRenHuiHanMode &&
+    !opts.layers.showIpa &&
+    !opts.layers.showMeaningZh &&
+    !opts.layers.showMeaningEn
+  ) {
+    const hanRubyMode: ChantingBookRubyMode = opts.layers.hanRubyMode ?? 'all';
+    const baseFs = Math.round(31 * scale);
+    const rubyFs = hanRubyMode === 'off' ? 0 : Math.round(14 * scale);
+    const rubyLineH =
+      rubyFs > 0 ? Math.round(baseFs + rubyFs + 12 * scale) : Math.round(baseFs * 1.44);
+    const bandPadV = Math.round(6 * scale); // crisp uniform 3px top + 3px bottom rhythm
+
+    const looksLikeStandaloneHeading = (txt: string): boolean => {
+      const t = txt.trim();
+      if (!t || t.length > 48) return false;
+      if (/[，。！？；：「」『』（）()]/u.test(t)) return false;
+      return /(?:卷[上中下第\d一二三四五六七八九十]+|奉詔譯|三藏.+譯|品第[一二三四五六七八九十百千]+|經卷|經$)/u.test(
+        t
+      );
+    };
+
+    type AtomWithVerse = {
+      atom: PosterHanRubyAtom;
+      verseIndex: number;
+      verseNumber: number;
+    };
+
+    const renHuiBands: CompactInterlinearBand[] = [];
+    let segKind: 'head' | 'text' | 'dharani' | null = null;
+    let segItems: AtomWithVerse[] = [];
+
+    const flushSegment = () => {
+      if (!segKind || segItems.length === 0) {
+        segKind = null;
+        segItems = [];
+        return;
+      }
+
+      const isHeading = segKind === 'head';
+      const rawAtoms = segItems.map((it) => it.atom);
+      const wrapped = wrapPosterHanRubyAtoms(rawAtoms, innerWidth);
+
+      // Map each wrapped atom back to its exact source verse index/number in O(N)
+      let metaCursor = 0;
+      for (let li = 0; li < wrapped.length; li++) {
+        const lineAtoms = wrapped[li];
+        if (lineAtoms.length === 0) continue;
+
+        let firstIdx = segItems[Math.min(metaCursor, segItems.length - 1)].verseIndex;
+        let firstNum = segItems[Math.min(metaCursor, segItems.length - 1)].verseNumber;
+        let lastNum = firstNum;
+        let matchedFirst = false;
+
+        for (const a of lineAtoms) {
+          while (metaCursor < segItems.length && segItems[metaCursor].atom !== a) {
+            metaCursor++;
+          }
+          if (metaCursor < segItems.length) {
+            const m = segItems[metaCursor];
+            if (!matchedFirst) {
+              firstIdx = m.verseIndex;
+              firstNum = m.verseNumber;
+              matchedFirst = true;
+            }
+            lastNum = m.verseNumber;
+            metaCursor++;
+          }
+        }
+
+        let lineW = 0;
+        let hasRubyInLine = false;
+        for (const a of lineAtoms) {
+          lineW += a.width;
+          if (a.showRuby) hasRubyInLine = true;
+        }
+        const effectiveRubyFs = hasRubyInLine ? rubyFs : 0;
+        const lineH =
+          effectiveRubyFs > 0 ? rubyLineH : Math.round(baseFs * 1.44);
+        const shouldJustify = !isHeading && li < wrapped.length - 1;
+
+        const tok: CompactInterlinearToken = {
+          verseIndex: firstIdx,
+          verseNumber: firstNum,
+          isLastInVerse: true,
+          showVerseNum: false,
+          classicalZh: lineAtoms.map((a) => a.token.char).join(''),
+          hanRubyAtoms: lineAtoms,
+          hanRubyBaseFs: baseFs,
+          hanRubyFs: effectiveRubyFs,
+          hanRubyLineH: lineH,
+          hanRubyJustifyWidth: shouldJustify ? innerWidth : undefined,
+          hanRubyIsHeading: isHeading || undefined,
+          contentWidth: shouldJustify ? innerWidth : Math.min(innerWidth, lineW),
+          numAnchorWidth: Math.min(innerWidth, lineW),
+          numWidth: 0,
+          totalWidth: shouldJustify ? innerWidth : Math.min(innerWidth, lineW),
+        };
+
+        renHuiBands.push({
+          tokens: [tok],
+          meaningZhLines: [],
+          meaningEnLines: [],
+          hasSiddham: false,
+          hasDevanagari: false,
+          hasIast: false,
+          hasModernPhonetic: false,
+          hasClassicalZh: true,
+          hasHanRuby: true,
+          hanRubyLineH: lineH,
+          hasIpa: false,
+          wrappedPlainLineCount: 0,
+          bandHeight: lineH + bandPadV,
+          firstVerseIndex: firstIdx,
+          firstVerseNumber: firstNum,
+          lastVerseNumber: lastNum,
+        });
+      }
+
+      segKind = null;
+      segItems = [];
+    };
+
+    const isCompleteHeadingEnd = (accText: string, nextHeadTxt: string | null): boolean => {
+      const t = accText.trim();
+      if (!t) return true;
+      if (
+        nextHeadTxt &&
+        /^(?:經?卷[上中下第\d一二三四五六七八九十]+|奉?詔?譯|第[一二三四五六七八九十百千]+)$/u.test(
+          nextHeadTxt
+        )
+      ) {
+        return false;
+      }
+      if (
+        /(?:卷[上中下第\d一二三四五六七八九十]+|奉詔譯|譯|品第[一二三四五六七八九十百千]+|分第[一二三四五六七八九十百千]+|會第[一二三四五六七八九十百千]+|第[一二三四五六七八九十百千]+|[。！？：])$/u.test(
+          t
+        )
+      ) {
+        return true;
+      }
+      if (
+        nextHeadTxt &&
+        /^(?:大唐|唐|宋|元|明|隋|梁|姚秦|後秦|失譯|西晉|東晉|北涼|開府|序品|卷[上中下第])/u.test(
+          nextHeadTxt
+        )
+      ) {
+        return true;
+      }
+      if (Array.from(t).length >= 44 && (!nextHeadTxt || Array.from(nextHeadTxt).length > 4)) {
+        return true;
+      }
+      return !nextHeadTxt;
+    };
+
+    const resolvedClauses: Array<{
+      vIdx: number;
+      verseNumber: number;
+      txt: string;
+      kind: 'head' | 'text' | 'dharani';
+    }> = [];
+    for (const vIdx of opts.selectedVerseIndices) {
+      const verse = opts.entry.verses[vIdx];
+      if (!verse) continue;
+      const eff = resolveEffectiveVerseFields(verse, opts.layers.showPhoneticIastBracket);
+      const txt = eff.classicalTranslitZh.trim();
+      if (!txt) continue;
+
+      const kind: 'head' | 'text' | 'dharani' =
+        verse.hanClauseKind === 'head' ||
+        (verse.hanClauseKind !== 'dharani' && looksLikeStandaloneHeading(txt))
+          ? 'head'
+          : (verse.hanClauseKind ?? 'text');
+      resolvedClauses.push({ vIdx, verseNumber: verse.index, txt, kind });
+    }
+
+    let headAccText = '';
+    for (let ci = 0; ci < resolvedClauses.length; ci++) {
+      const { vIdx, verseNumber, txt, kind } = resolvedClauses[ci];
+
+      if (kind === 'head') {
+        if (segKind !== null && segKind !== 'head') {
+          flushSegment();
+          headAccText = '';
+        }
+        const measured = measurePosterHanRubyAtoms(ctx, txt, hanRubyMode, baseFs, rubyFs, false);
+        segKind = 'head';
+        for (const atom of measured.atoms) {
+          segItems.push({ atom, verseIndex: vIdx, verseNumber });
+        }
+        headAccText += txt;
+        const nextClause = resolvedClauses[ci + 1];
+        const nextHeadTxt = nextClause && nextClause.kind === 'head' ? nextClause.txt : null;
+        if (isCompleteHeadingEnd(headAccText, nextHeadTxt)) {
+          flushSegment();
+          headAccText = '';
+        }
+        continue;
+      }
+
+      if (segKind !== null && segKind !== kind) {
+        flushSegment();
+        headAccText = '';
+      }
+
+      const isMantraCtx = kind === 'dharani' ? true : undefined;
+      const measured = measurePosterHanRubyAtoms(
+        ctx,
+        txt,
+        hanRubyMode,
+        baseFs,
+        rubyFs,
+        isMantraCtx
+      );
+      segKind = kind;
+      for (const atom of measured.atoms) {
+        segItems.push({ atom, verseIndex: vIdx, verseNumber });
+      }
+    }
+    flushSegment();
+    return renHuiBands;
+  }
 
   // O(V + B) index of blocks by verseIndex
   const blocksByVerse = new Map<number, ShareableSiddhamBlock[]>();
@@ -2374,12 +2615,12 @@ export function planDharaniSharePosterPages(
   const padX = isRenHuiHanPoster ? 62 : isCompactInterlinear ? 54 : 68;
   const innerWidth = canvasWidth - padX * 2; // 956px in Ren Hui Han mode, 972px in compact mode, 944px in card/grid modes
 
-  // Uniform compact corner QR footer across ALL layout styles & ratios — >= 136px for reliable
-  // >= 2px integer QR modules even on long share URLs after social JPEG recompression
+  // Ultra-compact locked corner QR & official website footer:
+  // compressed to minimal vertical footprint while keeping >= 2px integer QR modules for reliable scanning.
   const footer =
     opts.ratio === '3:4'
-      ? { height: 148, bottomMargin: 40, qrSize: 136 }
-      : { height: 156, bottomMargin: 42, qrSize: 144 };
+      ? { height: 92, bottomMargin: 38, qrSize: 82 }
+      : { height: 96, bottomMargin: 40, qrSize: 86 };
 
   let ownedMeasureCanvas: HTMLCanvasElement | null = null;
   let mCtx: TextMeasureContext | null = externalMeasureCtx ?? null;
@@ -3474,7 +3715,7 @@ function drawFooter(
 
   ctx.save();
 
-  // Quiet hairline separator separating scripture content from corner footer
+  // Quiet hairline separator separating scripture content from ultra-compact corner footer
   ctx.strokeStyle = palette.borderInner;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -3482,10 +3723,10 @@ function drawFooter(
   ctx.lineTo(padX + innerWidth, footerY);
   ctx.stroke();
 
-  // Small crisp QR code tucked neatly into the bottom-right corner
+  // Ultra-compact crisp QR code tucked tightly in bottom-right corner
   const qrSize = footer.qrSize;
   const qrX = padX + innerWidth - qrSize;
-  const qrY = footerY + Math.round((footer.height - qrSize) / 2) + 3;
+  const qrY = footerY + Math.round((footer.height - qrSize) / 2) + 2;
 
   let qrMatrix;
   try {
@@ -3499,74 +3740,68 @@ function drawFooter(
     size: qrSize,
     darkColor: palette.qrDark,
     lightColor: '#ffffff',
-    quietZoneModules: 4,
-    cornerRadius: 8,
+    quietZoneModules: 2,
+    cornerRadius: 6,
   });
 
-  // Delicate frame around the small corner QR code
+  // Delicate frame around the compact corner QR code
   ctx.strokeStyle = palette.borderInner;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  drawRoundedRectPath(ctx, qrX, qrY, qrSize, qrSize, 8);
+  drawRoundedRectPath(ctx, qrX, qrY, qrSize, qrSize, 6);
   ctx.stroke();
 
-  // Quiet small-print official website & explanation on the left (does not distract from reading)
+  // Ultra-compact 2-line fixed official website & audio note on left
   const leftX = padX;
-  const leftMaxW = Math.max(200, qrX - leftX - 20);
+  const leftMaxW = Math.max(200, qrX - leftX - 16);
+  const midY = footerY + Math.round(footer.height / 2) + 2;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  // Line 1: Brand + Official Website URL
-  const fsSite = isRatio34 ? 19 : 20;
-  const brandPrefix = '梵音宝典 · 官网 ';
+  // Line 1: Fixed Brand + Official Website URL + Scan hint
+  const fsSite = isRatio34 ? 16 : 17;
+  const brandPrefix = '梵音宝典 · ';
+  const scanSuffix = ' · 扫码听诵';
   const brandFont = `600 ${fsSite}px ${FONT_STACK_ZH_SANS}`;
   const urlFont = `700 ${fsSite}px ${FONT_STACK_MONO}`;
-  const line1Y = footerY + (isRatio34 ? 44 : 48);
+  const suffixFont = `500 ${fsSite - 1}px ${FONT_STACK_ZH_SANS}`;
+  const line1Y = midY - 7;
 
   ctx.font = brandFont;
   const prefixW = ctx.measureText(brandPrefix).width;
   ctx.fillStyle = palette.textSecondary;
   ctx.fillText(brandPrefix, leftX, line1Y, leftMaxW);
 
+  ctx.font = urlFont;
+  const urlW = ctx.measureText(OFFICIAL_WEBSITE_URL).width;
   if (prefixW < leftMaxW - 60) {
-    ctx.font = urlFont;
     ctx.fillStyle = palette.lapis;
     ctx.fillText(OFFICIAL_WEBSITE_URL, leftX + prefixW, line1Y, leftMaxW - prefixW);
   }
 
-  // Line 2: Small-print QR listening note
-  const fsExplain = isRatio34 ? 16 : 17;
-  const line2Y = footerY + (isRatio34 ? 78 : 84);
-  ctx.font = `500 ${fsExplain}px ${FONT_STACK_ZH_SANS}`;
-  ctx.fillStyle = palette.textMuted;
-  ctx.fillText(
-    plan.isRenHuiHanPoster
-      ? `长按或扫码聆听本经 48kHz 古典正音跟读 · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`
-      : `长按或扫码听诵本咒音频 · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`,
-    leftX,
-    line2Y,
-    leftMaxW
-  );
+  if (prefixW + urlW + 70 < leftMaxW) {
+    ctx.font = suffixFont;
+    ctx.fillStyle = palette.textMuted;
+    ctx.fillText(scanSuffix, leftX + prefixW + urlW, line1Y, leftMaxW - prefixW - urlW);
+  }
 
-  // Line 3: Tiny quiet scope & provenance footnote
+  // Line 2: Ultra-compact single-line page / legend note
   const scopeText =
     page.totalPages > 1
       ? `第 ${page.pageNumber}/${page.totalPages} 页 · ${page.rangeLabelZh}`
       : opts.selectedVerseIndices.length === 1
-        ? plan.isRenHuiHanPoster
-          ? `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句正音跟读`
-          : `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句梵音跟读`
+        ? `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句跟读`
         : `共 ${opts.selectedVerseIndices.length} 句同步跟诵`;
-  const fsFootnote = isRatio34 ? 15 : 16;
-  const line3Y = footerY + (isRatio34 ? 110 : 118);
-  ctx.font = `500 ${fsFootnote}px ${FONT_STACK_ZH_SANS}`;
+  const fsSub = isRatio34 ? 13 : 14;
+  const line2Y = midY + 19;
+  ctx.font = `500 ${fsSub}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
     plan.isRenHuiHanPoster
-      ? `${scopeText} · 朱色拼音为佛经审音正读 · 割註小字诵读略过`
-      : `${scopeText} · 全球三十大国际梵典库精校 · 仅供修学持诵参考`,
+      ? `${scopeText} · 朱色为佛经审音 · 割註略过`
+      : `${scopeText} · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`,
     leftX,
-    line3Y,
+    line2Y,
     leftMaxW
   );
 
@@ -3607,7 +3842,8 @@ function drawCompactInterlinearBands(
     const band = page.compactBands[bandIdx];
     const isLastBand = bandIdx === page.compactBands.length - 1;
     const bandTop = y;
-    let rowY = bandTop + typo.padTop;
+    const bandPadTop = plan.isRenHuiHanPoster ? Math.round(3 * scale) : typo.padTop;
+    let rowY = bandTop + bandPadTop;
 
     ctx.save();
     ctx.textAlign = 'left';
@@ -3795,7 +4031,8 @@ function drawCompactInterlinearBands(
             rubyFs,
             palette,
             opts.theme,
-            palette.textPrimary
+            tok.hanRubyIsHeading ? palette.vermilion : palette.textPrimary,
+            tok.hanRubyJustifyWidth
           );
         } else if (tok.classicalZh && classicalBaseY !== null) {
           ctx.font = classicalFont;

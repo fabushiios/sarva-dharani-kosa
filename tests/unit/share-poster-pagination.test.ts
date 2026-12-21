@@ -498,9 +498,9 @@ describe('Share Poster Automatic Multi-Page Phone-Ratio Pagination', () => {
           ctx
         );
 
-        expect(plan.footer.qrSize).toBeGreaterThanOrEqual(136);
-        expect(plan.footer.qrSize).toBeLessThanOrEqual(152);
-        expect(plan.footer.height).toBeLessThanOrEqual(160);
+        expect(plan.footer.qrSize).toBeGreaterThanOrEqual(80);
+        expect(plan.footer.qrSize).toBeLessThanOrEqual(96);
+        expect(plan.footer.height).toBeLessThanOrEqual(104);
       }
     }
   });
@@ -572,6 +572,78 @@ describe('Share Poster Automatic Multi-Page Phone-Ratio Pagination', () => {
     expect(zhPlan.pages[0].usedBodyHeight).toBeLessThanOrEqual(
       zhPlan.pages[0].availableBodyHeight
     );
+  });
+
+  it('merges consecutive Ren Hui Classical Chinese prose clauses into full-width justified lines without ragged gaps while isolating headings', () => {
+    const ctx = createMockMeasureContext();
+    const sutraClauses: Array<{ text: string; kind?: 'head' | 'text' | 'dharani' }> = [
+      { text: '廣大寶樓閣善住秘密陀羅尼', kind: 'head' },
+      { text: '經卷上', kind: 'head' },
+      { text: '大唐天竺三藏菩提流志奉詔', kind: 'head' },
+      { text: '譯', kind: 'head' },
+      { text: '序品第一', kind: 'head' },
+      { text: '如是我聞：一時，佛在王舍大城，', kind: 'text' },
+      { text: '於初會時降伏拘胝魔軍及調伏一切外道，', kind: 'text' },
+      { text: '捨離生死，度諸瀑流。是時，', kind: 'text' },
+      { text: '那由他百千殑伽羅頻婆羅魔軍遍世界。', kind: 'text' },
+      { text: '于時，世尊以佛神力，變此大地盡成金剛，', kind: 'text' },
+      { text: '令贍部洲有情之類不聞恐怖，', kind: 'text' },
+      { text: '時彼魔軍雨諸兵仗皆變為華。', kind: 'text' },
+      { text: '「南謨十方如來一唵摩尼二拔闍梨三哩哆耶四', kind: 'dharani' },
+    ];
+    const entry: DharaniEntry = {
+      id: 't19n1006-wrap-test',
+      titleZh: '廣大寶樓閣善住秘密陀羅尼經',
+      titleSanskrit: 'Mahāmaṇivipulavimāna-dhāraṇī',
+      bijaSiddham: '𑖌𑖼',
+      bijaIast: 'oṃ',
+      verses: sutraClauses.map((c, idx) => ({
+        id: `t19n1006-v${idx + 1}`,
+        index: idx + 1,
+        iast: '',
+        siddhamOriginal: '',
+        devanagariOriginal: '',
+        modernPhoneticZh: '',
+        classicalTranslitZh: c.text,
+        meaningZh: '',
+        meaningEn: '',
+        words: [],
+        hanClauseKind: c.kind,
+      })),
+    };
+
+    const plan = planDharaniSharePosterPages(
+      {
+        entry,
+        selectedVerseIndices: entry.verses.map((_, i) => i),
+        selectedBlockIds: null,
+        allBlocks: [],
+        layers: buildDefaultPosterLayers(true),
+        ratio: '9:16',
+        theme: 'xuan-light',
+        layoutStyle: 'compact-interlinear',
+        qrUrl: 'https://sarvakosa.com/?dharani=T19n1006&listen=1',
+        voiceLabelZh: '古典男声',
+        modeLabelZh: '48kHz 神经VITS',
+      },
+      ctx
+    );
+
+    expect(plan.isRenHuiHanPoster).toBe(true);
+    const bands = plan.pages[0].compactBands;
+    // First 3 bands must be standalone headings (scroll title, translator line, chapter title)
+    expect(bands[0].tokens[0].hanRubyIsHeading).toBe(true);
+    expect(bands[0].tokens[0].classicalZh).toBe('廣大寶樓閣善住秘密陀羅尼經卷上');
+    expect(bands[1].tokens[0].hanRubyIsHeading).toBe(true);
+    expect(bands[1].tokens[0].classicalZh).toBe('大唐天竺三藏菩提流志奉詔譯');
+    expect(bands[2].tokens[0].hanRubyIsHeading).toBe(true);
+    expect(bands[2].tokens[0].classicalZh).toBe('序品第一');
+
+    // Consecutive prose clauses merge continuously (instead of 7 jagged bricks) and justify non-final lines
+    const proseBands = bands.slice(3, bands.length - 1);
+    expect(proseBands.length).toBeGreaterThanOrEqual(2);
+    expect(proseBands.length).toBeLessThan(7);
+    expect(proseBands[0].tokens[0].hanRubyJustifyWidth).toBe(plan.innerWidth);
   });
 });
 

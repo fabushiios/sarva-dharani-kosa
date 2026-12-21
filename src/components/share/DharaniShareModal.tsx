@@ -237,17 +237,10 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     showRainbowLineGuide: scriptConfig.showRainbowLineGuide !== false,
   }));
 
-  // Initialize selected verses: single verse if launched from a VerseBlock, otherwise full mantra/sutra
-  const [selectedVerseSet, setSelectedVerseSet] = useState<Set<number>>(() => {
-    if (
-      typeof initialVerseIndex === 'number' &&
-      initialVerseIndex >= 0 &&
-      initialVerseIndex < entry.verses.length
-    ) {
-      return new Set([initialVerseIndex]);
-    }
-    return new Set(Array.from({ length: entry.verses.length }, (_, i) => i));
-  });
+  // Always default to select-all (全选) when opening the share modal
+  const [selectedVerseSet, setSelectedVerseSet] = useState<Set<number>>(
+    () => new Set(Array.from({ length: entry.verses.length }, (_, i) => i))
+  );
 
   const [verseRenderLimit, setVerseRenderLimit] = useState<number>(() =>
     typeof initialVerseIndex === 'number' && initialVerseIndex >= INITIAL_VERSE_PICKER_LIMIT
@@ -304,14 +297,15 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const effectiveLayoutStyle: PosterLayoutStyle =
     layoutStyle === 'siddham-blocks' && allBlocks.length === 0 ? 'verse-rows' : layoutStyle;
 
-  const [baseUrlInput, setBaseUrlInput] = useState<string>(() => getDefaultShareBaseUrl());
-  const [autoListenOnScan, setAutoListenOnScan] = useState<boolean>(true);
+  // Fixed official website URL & auto-listen QR (always enabled, non-cancellable)
+  const fixedBaseUrl = useMemo(() => getDefaultShareBaseUrl(), []);
+  const autoListenOnScan = true;
 
   const buildPageQrUrl = useCallback(
     (startVerseIdx: number, isSingleVersePage: boolean) => {
       const isSingle = isSingleVersePage && entry.verses.length > 1;
       return buildDharaniShareUrl({
-        baseUrl: baseUrlInput,
+        baseUrl: fixedBaseUrl,
         entry,
         listen: autoListenOnScan,
         startVerseIndex: startVerseIdx,
@@ -320,14 +314,14 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
         mode: playbackState.mode,
       });
     },
-    [baseUrlInput, entry, autoListenOnScan, playbackState.voice, playbackState.mode]
+    [fixedBaseUrl, entry, playbackState.voice, playbackState.mode]
   );
 
   const qrFitInfo = useMemo(() => {
     const firstVerse = sortedVerseIndices.length > 0 ? sortedVerseIndices[0] : 0;
     const isSingleVerse = sortedVerseIndices.length === 1 && entry.verses.length > 1;
     return analyzeCustomShareUrlFit({
-      baseUrl: baseUrlInput,
+      baseUrl: fixedBaseUrl,
       entry,
       listen: autoListenOnScan,
       startVerseIndex: firstVerse,
@@ -335,7 +329,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
       voice: playbackState.voice,
       mode: playbackState.mode,
     });
-  }, [baseUrlInput, entry, autoListenOnScan, playbackState.voice, playbackState.mode, sortedVerseIndices]);
+  }, [fixedBaseUrl, entry, playbackState.voice, playbackState.mode, sortedVerseIndices]);
 
   const qrUrl = qrFitInfo.url;
 
@@ -366,9 +360,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     mode: 'zip' | 'share' | 'album';
   } | null>(null);
   const [unihanReady, setUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
-  const [bookExportScope, setBookExportScope] = useState<'full' | 'selected'>(() =>
-    typeof initialVerseIndex === 'number' && entry.verses.length > 1 ? 'full' : 'selected'
-  );
+  const [bookExportScope, setBookExportScope] = useState<'full' | 'selected'>('full');
   const [bookExportState, setBookExportState] = useState<{
     kind: 'pdf' | 'docx' | 'print';
     pageDone: number;
@@ -1838,6 +1830,21 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                                   句段（{sortedVerseIndices.length}/{entry.verses.length}）
                                 </span>
                                 <div className="share-mini-actions">
+                                  {typeof initialVerseIndex === 'number' &&
+                                    initialVerseIndex > 0 &&
+                                    initialVerseIndex < entry.verses.length && (
+                                      <button
+                                        type="button"
+                                        className="share-mini-btn"
+                                        onClick={() => {
+                                          setSelectedVerseSet(new Set([initialVerseIndex]));
+                                          setCustomBlockSet(null);
+                                          setCurrentPageIndex(0);
+                                        }}
+                                      >
+                                        仅当前句
+                                      </button>
+                                    )}
                                   <button
                                     type="button"
                                     className="share-mini-btn"
@@ -2041,7 +2048,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                     </div>
                   )}
 
-                  {/* Accordion 2: Custom Layers, Ruby & QR Settings */}
+                  {/* Accordion 2: Custom Display Layers & Ruby */}
                   <div
                     id="share-accordion-advanced"
                     className={`share-accordion ${openPanel === 'advanced' ? 'is-open' : ''}`}
@@ -2056,12 +2063,10 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                     >
                       <span className="share-accordion-title">
                         <SlidersHorizontal size={14} />
-                        <span>自定义显示项与二维码</span>
+                        <span>自定义显示项</span>
                       </span>
                       <span className="share-accordion-right">
-                        <span className="share-accordion-summary">
-                          {activeLayerCount} 项 · {autoListenOnScan ? '扫码听音' : '仅开经页'}
-                        </span>
+                        <span className="share-accordion-summary">{activeLayerCount} 项</span>
                         <ChevronDown size={14} className="share-accordion-chevron" />
                       </span>
                     </button>
@@ -2118,34 +2123,8 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                         )}
 
                         <div className="share-qr-settings-block">
-                          <div className="share-qr-toggle-row">
-                            <span className="share-mini-label">右下角二维码行为</span>
-                            <button
-                              type="button"
-                              aria-pressed={autoListenOnScan}
-                              className={`share-mini-btn ${autoListenOnScan ? 'is-accent' : ''}`}
-                              onClick={() => setAutoListenOnScan((v) => !v)}
-                            >
-                              {autoListenOnScan ? '✓ 扫码直达听音' : '仅打开经文页'}
-                            </button>
-                          </div>
-
-                          <div className="share-url-input-row">
-                            <input
-                              type="url"
-                              className="share-url-input"
-                              value={baseUrlInput}
-                              onChange={(e) => setBaseUrlInput(e.target.value)}
-                              placeholder={OFFICIAL_WEBSITE_URL}
-                              aria-label="二维码跳转网站根域名"
-                            />
-                            <button
-                              type="button"
-                              className="share-mini-btn"
-                              onClick={handleCopyLink}
-                            >
-                              {copiedAction === 'link' ? '已复制' : '复制'}
-                            </button>
+                          <div className="share-fixed-footer-note">
+                            底部梵音官网（sarvakosa.com）与扫码听音码为固定显示，不可取消。
                           </div>
 
                           {qrFitInfo.isLocalDraftTooLongForQr && (
@@ -2386,30 +2365,38 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                   >
                     <div className="share-doc-strip-head">
                       <span className="share-doc-strip-label">导出文档格式</span>
-                      {entry.verses.length > 1 && sortedVerseIndices.length < entry.verses.length && (
+                      {entry.verses.length > 1 && (
                         <div className="share-doc-scope-toggle" role="group" aria-label="文档导出范围">
                           <button
                             id="share-book-scope-full-btn"
                             type="button"
                             className={`share-doc-scope-btn ${
-                              bookExportScope === 'full' ? 'active' : ''
+                              bookExportScope === 'full' ||
+                              sortedVerseIndices.length >= entry.verses.length
+                                ? 'active'
+                                : ''
                             }`}
-                            aria-pressed={bookExportScope === 'full'}
+                            aria-pressed={
+                              bookExportScope === 'full' ||
+                              sortedVerseIndices.length >= entry.verses.length
+                            }
                             onClick={() => setBookExportScope('full')}
                           >
                             整部全文 ({entry.verses.length}句)
                           </button>
-                          <button
-                            id="share-book-scope-selected-btn"
-                            type="button"
-                            className={`share-doc-scope-btn ${
-                              bookExportScope === 'selected' ? 'active' : ''
-                            }`}
-                            aria-pressed={bookExportScope === 'selected'}
-                            onClick={() => setBookExportScope('selected')}
-                          >
-                            仅已选 ({sortedVerseIndices.length}句)
-                          </button>
+                          {sortedVerseIndices.length < entry.verses.length && (
+                            <button
+                              id="share-book-scope-selected-btn"
+                              type="button"
+                              className={`share-doc-scope-btn ${
+                                bookExportScope === 'selected' ? 'active' : ''
+                              }`}
+                              aria-pressed={bookExportScope === 'selected'}
+                              onClick={() => setBookExportScope('selected')}
+                            >
+                              仅已选 ({sortedVerseIndices.length}句)
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
