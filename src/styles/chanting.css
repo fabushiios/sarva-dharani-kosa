@@ -429,10 +429,99 @@
    ========================================================================== */
 .theater-mv-stage-body.is-chanting-stage-body {
   gap: 0.52rem;
+  perspective: 920px;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body .theater-mv-ghost-zone {
   gap: 0.34rem;
+}
+
+/* 2-line paired chanting stack inside the focal card */
+.chant-pair-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.28rem;
+}
+
+.chant-pair-row {
+  position: relative;
+  width: 100%;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chant-pair-row.is-pair-done {
+  opacity: 0.88;
+}
+
+.chant-pair-row.is-pair-waiting {
+  opacity: 0.92;
+}
+
+.chant-pair-divider {
+  width: min(76%, 460px);
+  height: 1px;
+  margin: 0.14rem auto;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 28%, transparent) 22%,
+    color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 28%, transparent) 78%,
+    transparent 100%
+  );
+}
+
+.theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .theater-verse-focal {
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
+}
+
+/* Apple-style 3D drum/wheel roll animation when switching 2-line pairs */
+@keyframes chantWheelRollIn {
+  0% {
+    opacity: 0.22;
+    transform: perspective(920px) translateY(38px) rotateX(-24deg) scale(0.93);
+    filter: blur(0.6px);
+  }
+  58% {
+    opacity: 1;
+    transform: perspective(920px) translateY(-2.5px) rotateX(2.2deg) scale(1.006);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(920px) translateY(0) rotateX(0deg) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes chantWheelGhostRollUp {
+  0% {
+    opacity: 0.35;
+    transform: perspective(920px) translateY(22px) rotateX(-12deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(920px) translateY(0) rotateX(0deg) scale(1);
+  }
+}
+
+.theater-mv-focal-zone.is-chanting-focal-zone.is-chant-wheel-rolling {
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: chantWheelRollIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.theater-mv-stage-body.is-chanting-stage-body .theater-mv-ghost-zone.is-chant-wheel-ghost {
+  will-change: transform, opacity;
+  animation: chantWheelGhostRollUp 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-wheel-rolling,
+  .theater-mv-stage-body.is-chanting-stage-body .theater-mv-ghost-zone.is-chant-wheel-ghost {
+    animation: none !important;
+  }
 }
 
 /* --- Desktop Multi-Column Parallel Ghost Rows in Chanting Mode --- */

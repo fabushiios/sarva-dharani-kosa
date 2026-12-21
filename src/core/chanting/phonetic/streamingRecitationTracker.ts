@@ -60,9 +60,9 @@ export interface TrackerParams extends RecitationDecoderParams {
 
 export const DEFAULT_TRACKER_PARAMS: TrackerParams = {
   ...DEFAULT_DECODER_PARAMS,
-  advanceMarginNats: 2.5,
+  advanceMarginNats: 1.6,
   lookaheadSyllables: 40,
-  lookbehindSyllables: 2,
+  lookbehindSyllables: 0,
   acceptThreshold: 2.5,
   confirmSyllables: 2,
   tokenFloor: 0.15,
@@ -339,16 +339,32 @@ export class StreamingRecitationTracker {
     const { sLo, sHi, kLo, kHi } = this.activeRange();
     const span = kHi - kLo + 1;
     const perK = new Float64Array(span).fill(NEG_INF);
+    const minK = this.displayedCompleted;
     let best = NEG_INF;
     let bestState = -1;
     for (let s = sLo; s < sHi; s++) {
       const v = alpha[s];
       if (v <= NEG_INF / 2) continue;
-      const k = stateCompletedCount(g, s) - kLo;
+      const sylCount = stateCompletedCount(g, s);
+      if (sylCount < minK) continue;
+      const k = sylCount - kLo;
       if (v > perK[k]) perK[k] = v;
       if (v > best) {
         best = v;
         bestState = s;
+      }
+    }
+    if (bestState < 0) {
+      // Fallback if all mass in the provisional tail sat behind minK
+      for (let s = sLo; s < sHi; s++) {
+        const v = alpha[s];
+        if (v <= NEG_INF / 2) continue;
+        const k = stateCompletedCount(g, s) - kLo;
+        if (v > perK[k]) perK[k] = v;
+        if (v > best) {
+          best = v;
+          bestState = s;
+        }
       }
     }
     let decided = this.displayedCompleted;
@@ -356,35 +372,37 @@ export class StreamingRecitationTracker {
     let fill = this.lastFill;
     if (bestState >= 0) {
       bestCompleted = stateCompletedCount(g, bestState);
-      // prefixMax[i] = max(perK[0..i])
+      // prefixMax[i] = max(perK[minK-kLo .. i]) — stale hypotheses behind displayedCompleted
+      // must never block advancement on repeated phrases (e.g. "prabhe prabhe").
       let prefix = NEG_INF;
-      const prefixMax = new Float64Array(span);
-      for (let i = 0; i < span; i++) {
+      const prefixMax = new Float64Array(span).fill(NEG_INF);
+      const startI = Math.max(0, minK - kLo);
+      for (let i = startI; i < span; i++) {
         prefix = Math.max(prefix, perK[i]);
         prefixMax[i] = prefix;
       }
       for (let P = bestCompleted; P > this.displayedCompleted; P--) {
-        const below = P - kLo - 1 >= 0 ? prefixMax[P - kLo - 1] : NEG_INF;
+        const below = P - kLo - 1 >= startI ? prefixMax[P - kLo - 1] : NEG_INF;
         if (best - below >= this.params.advanceMarginNats) {
           decided = P;
           break;
         }
       }
       // gate 2: never pass the best path's accepted prefix — except when the user already
-      // chanted >= 3 accepted syllables, stopped speaking (>= 320 ms silence), and Viterbi
+      // chanted >= 3 accepted syllables, stopped speaking (>= 200 ms silence), and Viterbi
       // strongly confirms one final weak/post-gap syllable (so a mumbled line-ending syllable
       // completes the line and gets scored instead of stalling forever).
       let allowed = lat.good[bestState];
-      if (decided > allowed && allowed >= 3 && bestCompleted === allowed + 1 && latest >= 16) {
+      if (decided > allowed && allowed >= 3 && bestCompleted === allowed + 1 && latest >= 10) {
         let silentTail = true;
-        for (let f = latest - 16; f < latest; f++) {
+        for (let f = latest - 10; f < latest; f++) {
           const { arr, off } = this.store.view(f);
           if (arr[off] < -0.7) {
             silentTail = false;
             break;
           }
         }
-        const below = bestCompleted - kLo - 1 >= 0 ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
+        const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
         if (silentTail && best - below >= this.params.advanceMarginNats + 1.5) {
           allowed = bestCompleted;
         }

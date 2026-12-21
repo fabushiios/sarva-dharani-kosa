@@ -333,8 +333,8 @@ export class PhoneticChantingEngine {
     if (pcm16.length === 0) return;
     this.pendingPcm.push(pcm16);
     this.pendingLen += pcm16.length;
-    // batch ~40 ms per message
-    if (this.pendingLen >= 640) {
+    // batch ~20 ms (1 output frame) per message for minimal latency
+    if (this.pendingLen >= 320) {
       const buf = new Float32Array(this.pendingLen);
       let off = 0;
       for (const p of this.pendingPcm) {

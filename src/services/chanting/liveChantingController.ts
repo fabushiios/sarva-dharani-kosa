@@ -400,7 +400,7 @@ export class LiveChantingController {
               : this.lastEmittedFill;
           if (
             count === this.currentProgress.completedCount &&
-            Math.abs(fill - this.lastEmittedFill) < 0.04
+            Math.abs(fill - this.lastEmittedFill) < 0.02
           ) {
             return;
           }
@@ -422,7 +422,7 @@ export class LiveChantingController {
         onLineCompleted: (e) => {
           if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
           if (e.lineTag !== this.currentTarget.segmentKey) return;
-          this.completeCurrentLine(this.currentProgress, '', false, e.advanceSteps, false);
+          this.completeCurrentLine(this.currentProgress, '', false, e.advanceSteps, true);
         },
         onLineScored: (e) => {
           this.callbacks.onLineScored?.(e.lineTag, e.score);
