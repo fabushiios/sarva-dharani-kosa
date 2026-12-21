@@ -1,12 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import type { TheaterStageLayerFlags } from './TheaterLiveFocalVerse';
 import {
   buildRainbowRailSlots,
   buildRainbowVerseTooltipPreview,
+  findActiveRainbowSlotIndex,
   resolveRainbowSlotColor,
+  type RainbowRailPlan,
 } from '../../core/theater/theaterRainbowRail';
 import { PhoneticText } from '../common/PhoneticText';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export interface TheaterLeftRainbowVerseRailProps {
   verses: readonly DharaniVerse[];
@@ -15,6 +19,14 @@ export interface TheaterLeftRainbowVerseRailProps {
   theme: 'light' | 'dark';
   isParallelDesktop: boolean;
   onSeekVerse: (verseIdx: number) => void;
+  /** Optional shared rainbow slot plan (reused with TheaterBottomRainbowScrubber) */
+  rainbowPlan?: RainbowRailPlan;
+  /** Optional external hovered slot index synced from the bottom rainbow playback scrubber */
+  externalHoveredSlotIndex?: number | null;
+  /** Whether the external bottom scrubber is actively being dragged */
+  externalHoverDragging?: boolean;
+  /** Notifies parent when the user hovers/unhovers directly on the left rainbow rail */
+  onHoverSlotChange?: (slotIndex: number | null) => void;
   /** Optional deterministic hovered slot index override for SSR / unit tests */
   overrideHoveredSlotIndex?: number | null;
   /** Optional anti-peek threshold (recitation mode): hides tooltip preview text for verses >= this index */
@@ -28,39 +40,66 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
   theme,
   isParallelDesktop,
   onSeekVerse,
+  rainbowPlan,
+  externalHoveredSlotIndex = null,
+  externalHoverDragging = false,
+  onHoverSlotChange,
   overrideHoveredSlotIndex,
   hidePreviewFromVerseIdx = null,
 }) => {
   const railRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const activeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const slotBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const [hoveredSlotIdx, setHoveredSlotIdx] = useState<number | null>(null);
   const [tooltipTopPx, setTooltipTopPx] = useState<number | null>(null);
 
   const plan = useMemo(
-    () => buildRainbowRailSlots(verses.length, activeVerseIdx),
-    [verses.length, activeVerseIdx]
+    () => rainbowPlan ?? buildRainbowRailSlots(verses.length, activeVerseIdx),
+    [rainbowPlan, verses.length, activeVerseIdx]
   );
 
   // Clear hover state cleanly when switching to another mantra
   useEffect(() => {
     setHoveredSlotIdx(null);
     setTooltipTopPx(null);
-  }, [verses]);
+    onHoverSlotChange?.(null);
+  }, [verses, onHoverSlotChange]);
+
+  const activeSlotIdx = useMemo(() => findActiveRainbowSlotIndex(plan), [plan]);
 
   // Gently keep active rainbow block inside viewport if the track overflows on shorter screens
   useEffect(() => {
-    const btn = activeBtnRef.current;
+    if (activeSlotIdx < 0) return;
+    const btn = slotBtnRefs.current.get(activeSlotIdx);
     const track = trackRef.current;
     if (!btn || !track || track.scrollHeight <= track.clientHeight + 4) return;
     if (typeof btn.scrollIntoView === 'function') {
       btn.scrollIntoView({ block: 'nearest' });
     }
-  }, [activeVerseIdx, plan.slots.length]);
+  }, [activeSlotIdx, activeVerseIdx, plan.slots.length]);
+
+  const isExternalHover =
+    overrideHoveredSlotIndex === undefined &&
+    hoveredSlotIdx === null &&
+    externalHoveredSlotIndex !== null &&
+    externalHoveredSlotIndex !== undefined;
 
   const effectiveHoveredSlotIdx =
-    overrideHoveredSlotIndex !== undefined ? overrideHoveredSlotIndex : hoveredSlotIdx;
+    overrideHoveredSlotIndex !== undefined
+      ? overrideHoveredSlotIndex
+      : hoveredSlotIdx !== null
+        ? hoveredSlotIdx
+        : externalHoveredSlotIndex ?? null;
+
+  const hoverSource: 'override' | 'rail' | 'scrubber' | null =
+    effectiveHoveredSlotIdx === null
+      ? null
+      : overrideHoveredSlotIndex !== undefined
+        ? 'override'
+        : hoveredSlotIdx !== null
+          ? 'rail'
+          : 'scrubber';
 
   const updateTooltipAnchor = useCallback((btnEl: HTMLButtonElement | null) => {
     const railEl = railRef.current;
@@ -73,6 +112,27 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
     const clamped = Math.max(edgePad, Math.min(railRect.height - edgePad, rawCenter));
     setTooltipTopPx(clamped);
   }, []);
+
+  // Keep tooltip anchored to whichever bar is hovered (directly on rail OR externally via bottom scrubber)
+  useIsomorphicLayoutEffect(() => {
+    if (effectiveHoveredSlotIdx === null) {
+      setTooltipTopPx(null);
+      return;
+    }
+    const btnEl = slotBtnRefs.current.get(effectiveHoveredSlotIdx) ?? null;
+    if (!btnEl) return;
+    const track = trackRef.current;
+    if (track && isExternalHover && track.scrollHeight > track.clientHeight + 4) {
+      const trackRect = track.getBoundingClientRect();
+      const btnRect = btnEl.getBoundingClientRect();
+      if (btnRect.top < trackRect.top + 8) {
+        track.scrollTop -= trackRect.top + 8 - btnRect.top;
+      } else if (btnRect.bottom > trackRect.bottom - 8) {
+        track.scrollTop += btnRect.bottom - (trackRect.bottom - 8);
+      }
+    }
+    updateTooltipAnchor(btnEl);
+  }, [effectiveHoveredSlotIdx, isExternalHover, plan.slots.length, updateTooltipAnchor]);
 
   const hoveredSlot =
     effectiveHoveredSlotIdx !== null &&
@@ -104,16 +164,19 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
     <nav
       ref={railRef}
       id="theater-rainbow-verse-rail"
-      className={`theater-rainbow-verse-rail is-density-${plan.density} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''}`}
+      className={`theater-rainbow-verse-rail is-density-${plan.density} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''} ${isExternalHover && hoveredSlot ? 'is-synced-hover' : ''}`}
       aria-label={`经咒彩虹句段导览（共 ${verses.length} 句，悬停预览、点击直达）`}
       data-total-verses={verses.length}
       data-slot-count={plan.slots.length}
       data-sampled={plan.isSampled ? 'true' : 'false'}
+      data-hover-source={hoverSource ?? undefined}
+      data-hovered-slot={hoveredSlot ? hoveredSlot.slotIndex : undefined}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseLeave={() => {
         setHoveredSlotIdx(null);
         setTooltipTopPx(null);
+        onHoverSlotChange?.(null);
       }}
     >
       <div ref={trackRef} className="theater-rainbow-verse-track" role="list">
@@ -127,12 +190,19 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
           return (
             <button
               key={`rb-${slot.slotIndex}`}
-              ref={slot.isActive ? activeBtnRef : undefined}
+              ref={(el) => {
+                if (el) {
+                  slotBtnRefs.current.set(slot.slotIndex, el);
+                } else {
+                  slotBtnRefs.current.delete(slot.slotIndex);
+                }
+              }}
               type="button"
               role="listitem"
               className={`theater-rainbow-block-btn ${slot.isActive ? 'is-active' : ''} ${isHovered ? 'is-hovered' : ''} ${isNeighbor ? 'is-neighbor' : ''}`}
               data-slot-index={slot.slotIndex}
               data-verse-idx={slot.verseIdx}
+              data-hovered={isHovered ? 'true' : undefined}
               aria-current={slot.isActive ? 'true' : undefined}
               aria-label={`跳至第 ${slot.verseNumber} / ${verses.length} 句`}
               style={
@@ -143,14 +213,19 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
               }
               onMouseEnter={(e) => {
                 setHoveredSlotIdx(slot.slotIndex);
+                onHoverSlotChange?.(slot.slotIndex);
                 updateTooltipAnchor(e.currentTarget);
               }}
               onFocus={(e) => {
                 setHoveredSlotIdx(slot.slotIndex);
+                onHoverSlotChange?.(slot.slotIndex);
                 updateTooltipAnchor(e.currentTarget);
               }}
               onBlur={() => {
-                setHoveredSlotIdx((cur) => (cur === slot.slotIndex ? null : cur));
+                if (hoveredSlotIdx === slot.slotIndex) {
+                  setHoveredSlotIdx(null);
+                  onHoverSlotChange?.(null);
+                }
               }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -166,8 +241,9 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
       {hoveredPreview && hoveredColor && (
         <div
           id="theater-rainbow-verse-tooltip"
-          className="theater-rainbow-verse-tooltip"
+          className={`theater-rainbow-verse-tooltip ${isExternalHover ? 'is-from-scrubber' : ''}`}
           role="tooltip"
+          data-hover-source={hoverSource ?? undefined}
           style={
             {
               '--rb-tip-accent': hoveredColor.fill,
@@ -185,7 +261,9 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
             {hoveredPreview.isActive && (
               <span className="theater-rainbow-tip-current">当前</span>
             )}
-            <span className="theater-rainbow-tip-hint">点击跳至</span>
+            <span className="theater-rainbow-tip-hint">
+              {isExternalHover && externalHoverDragging ? '松手定位' : '点击跳至'}
+            </span>
           </div>
 
           {hoveredPreview.rangeLabelZh && (

@@ -115,10 +115,7 @@ import {
   isRatePresetActive,
 } from '../../core/audio/chantRatePresets';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
-import {
-  usePlaybackProgressBar,
-  usePlaybackSelector,
-} from '../audio/usePlaybackSelector';
+import { usePlaybackSelector } from '../audio/usePlaybackSelector';
 import type { MeritWikiLink } from '../../core/links/meritWikiLinkEngine';
 import {
   loadMeritsEntry,
@@ -155,6 +152,7 @@ import {
   resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
+import { buildRainbowRailSlots } from '../../core/theater/theaterRainbowRail';
 import { PhoneticText } from '../common/PhoneticText';
 import {
   TheaterDiscoveryHome,
@@ -166,6 +164,7 @@ import {
   type MantraContentSelection,
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
+import { TheaterBottomRainbowScrubber } from './TheaterBottomRainbowScrubber';
 import { TheaterLeftRainbowVerseRail } from './TheaterLeftRainbowVerseRail';
 import {
   RecitationBottomTileBankZone,
@@ -299,6 +298,8 @@ export interface DouyinMantraTheaterProps {
   initialRateMenuAnchor?: 'dock' | 'caption' | null;
   /** Optional deterministic hovered slot index for left rainbow rail SSR/unit tests */
   overrideRainbowHoveredSlotIndex?: number | null;
+  /** Optional deterministic hovered slot index for bottom rainbow scrubber SSR/unit tests */
+  overrideScrubberHoveredSlotIndex?: number | null;
   /** Optional initial recitation flashcard mode for deterministic SSR/unit tests */
   initialRecitationMode?: boolean;
   /** Optional initial recitation phase for deterministic SSR/unit tests */
@@ -363,126 +364,6 @@ const TheaterStatusWhisper: React.FC<{
   );
 });
 
-/** Video-grade hairline bottom progress scrubber with drag/click verse seek & live preview */
-const TheaterBottomScrubber: React.FC<{
-  verses: DharaniVerse[];
-  totalVerses: number;
-  focusVerseIdx: number;
-  isPlaying: boolean;
-  onScrubPreview?: (verseIdx: number | null) => void;
-  onSeekVerse: (verseIdx: number) => void;
-}> = React.memo(({ verses, totalVerses, focusVerseIdx, isPlaying, onScrubPreview, onSeekVerse }) => {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const intraFillRef = useRef<HTMLDivElement | null>(null);
-  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
-
-  usePlaybackProgressBar(intraFillRef, {
-    active: isPlaying,
-    minFraction: 0.02,
-    fallbackFraction: 0,
-  });
-
-  const safeTotal = Math.max(1, totalVerses);
-  const effectiveIdx = draggingIdx !== null ? draggingIdx : focusVerseIdx;
-  const macroRatio = safeTotal <= 1 ? (isPlaying ? 1 : 0) : effectiveIdx / (safeTotal - 1);
-
-  const computeIdxFromClientX = useCallback(
-    (clientX: number): number => {
-      const rect = trackRef.current?.getBoundingClientRect();
-      if (!rect || rect.width <= 0) return focusVerseIdx;
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      return Math.min(safeTotal - 1, Math.round(ratio * (safeTotal - 1)));
-    },
-    [focusVerseIdx, safeTotal]
-  );
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    const target = e.currentTarget;
-    target.setPointerCapture?.(e.pointerId);
-    const idx = computeIdxFromClientX(e.clientX);
-    setDraggingIdx(idx);
-    onScrubPreview?.(idx);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (draggingIdx === null) return;
-    e.stopPropagation();
-    const idx = computeIdxFromClientX(e.clientX);
-    setDraggingIdx(idx);
-    onScrubPreview?.(idx);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (draggingIdx === null) return;
-    e.stopPropagation();
-    const finalIdx = computeIdxFromClientX(e.clientX);
-    setDraggingIdx(null);
-    onScrubPreview?.(null);
-    onSeekVerse(finalIdx);
-  };
-
-  const previewSnippet = useMemo(() => {
-    if (draggingIdx === null) return '';
-    const v = verses[draggingIdx];
-    if (!v) return '';
-    const d = resolveTheaterVerseDisplay(v, false);
-    const raw = d.modernPhoneticZh || d.classicalZh || d.iast || '';
-    const clean = raw.replace(/\([^)]*\)/g, '').trim();
-    return clean.length > 22 ? `${clean.slice(0, 22)}…` : clean;
-  }, [draggingIdx, verses]);
-
-  return (
-    <div
-      ref={trackRef}
-      id="theater-video-scrubber"
-      className={`theater-scrubber-wrap ${draggingIdx !== null ? 'is-dragging' : ''}`}
-      role="slider"
-      aria-label="咒句进度条（拖动跳转任意句段）"
-      aria-valuemin={1}
-      aria-valuemax={safeTotal}
-      aria-valuenow={effectiveIdx + 1}
-      tabIndex={0}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={() => {
-        setDraggingIdx(null);
-        onScrubPreview?.(null);
-      }}
-    >
-      {draggingIdx !== null && (
-        <div
-          className="theater-scrubber-tooltip"
-          style={{ left: `${Math.min(84, Math.max(16, macroRatio * 100))}%` }}
-        >
-          <strong>第 {draggingIdx + 1} / {safeTotal} 句</strong>
-          {previewSnippet && <span className="theater-scrubber-preview-text">{previewSnippet}</span>}
-        </div>
-      )}
-      <div className="theater-scrubber-track">
-        {safeTotal > 1 ? (
-          <div
-            className="theater-scrubber-fill"
-            style={{ width: `${Math.max(2, macroRatio * 100)}%` }}
-          />
-        ) : (
-          <div
-            ref={intraFillRef}
-            className="theater-scrubber-fill is-gpu"
-            style={{ transform: 'scaleX(0)' }}
-          />
-        )}
-        <div
-          className="theater-scrubber-thumb"
-          style={{ left: `${macroRatio * 100}%` }}
-        />
-      </div>
-    </div>
-  );
-});
-
 const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   activeEntry,
   allEntries,
@@ -509,6 +390,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   overrideStageLayoutMode,
   initialRateMenuAnchor = null,
   overrideRainbowHoveredSlotIndex,
+  overrideScrubberHoveredSlotIndex,
   initialRecitationMode = false,
   initialRecitationPhase,
   initialRecitationSettings,
@@ -598,6 +480,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [mvPreviewVerseIdx, setMvPreviewVerseIdx] = useState<number | null>(null);
   const [mvPreviewSegmentIdx, setMvPreviewSegmentIdx] = useState<number | null>(null);
   const [mvDragDeltaY, setMvDragDeltaY] = useState<number>(0);
+  const [railHoveredSlotIdx, setRailHoveredSlotIdx] = useState<number | null>(null);
+  const [scrubberHoveredSlotIdx, setScrubberHoveredSlotIdx] = useState<number | null>(null);
+  const [isScrubberDragging, setIsScrubberDragging] = useState<boolean>(false);
   const [autoAdvance, setAutoAdvance] = useState<boolean>(true);
   const [cleanScreen, setCleanScreen] = useState<boolean>(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
@@ -903,7 +788,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setFullTitleExpanded(false);
     setWheelContentSelection(null);
     setDrawerVerseLimit(40);
+    setRailHoveredSlotIdx(null);
+    setScrubberHoveredSlotIdx(null);
+    setIsScrubberDragging(false);
   }, [currentEntry.id, currentEntry.verses.length]);
+
+  // Clear synced scrubber/rail hover when leaving fullscreen or switching to recitation/universal stage
+  useEffect(() => {
+    if (viewMode !== 'fullscreen' || recitationMode || isUniversalMediaStageActive) {
+      setRailHoveredSlotIdx(null);
+      setScrubberHoveredSlotIdx(null);
+      setIsScrubberDragging(false);
+    }
+  }, [viewMode, recitationMode, isUniversalMediaStageActive]);
 
   // Pre-hydrate active entry immediately if unhydrated; defer upcoming nextEntry prefetch
   // by 2.8s so opening Fullscreen never competes with multi-MB shard decoding or IDB writes!
@@ -1868,6 +1765,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // Active MV window of surrounding verses (supports live scrubbing / dragging like Apple Music MV!)
   const effectiveDisplayVerseIdx = mvPreviewVerseIdx !== null ? mvPreviewVerseIdx : focusVerseIdx;
   const isMvDragging = mvPreviewVerseIdx !== null;
+
+  const rainbowRailPlan = useMemo(
+    () => buildRainbowRailSlots(currentEntry.verses.length, effectiveDisplayVerseIdx),
+    [currentEntry.verses.length, effectiveDisplayVerseIdx]
+  );
 
   const mvVerseWindow = useMemo(() => {
     const total = currentEntry.verses.length;
@@ -3173,6 +3075,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   theme={theme}
                   isParallelDesktop={isParallelDesktop}
                   onSeekVerse={handleSeekVerse}
+                  rainbowPlan={rainbowRailPlan}
+                  externalHoveredSlotIndex={
+                    overrideScrubberHoveredSlotIndex !== undefined
+                      ? overrideScrubberHoveredSlotIndex
+                      : scrubberHoveredSlotIdx
+                  }
+                  externalHoverDragging={isScrubberDragging}
+                  onHoverSlotChange={setRailHoveredSlotIdx}
                   overrideHoveredSlotIndex={overrideRainbowHoveredSlotIndex}
                   hidePreviewFromVerseIdx={
                     recitationMode
@@ -4373,11 +4283,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               {!recitationMode && !isUniversalMediaStageActive && (
-                <TheaterBottomScrubber
+                <TheaterBottomRainbowScrubber
                   verses={currentEntry.verses}
                   totalVerses={currentEntry.verses.length}
                   focusVerseIdx={effectiveDisplayVerseIdx}
                   isPlaying={playbackState.isPlaying}
+                  theme={theme}
+                  rainbowPlan={rainbowRailPlan}
+                  externalHoveredSlotIndex={
+                    overrideRainbowHoveredSlotIndex !== undefined
+                      ? overrideRainbowHoveredSlotIndex
+                      : railHoveredSlotIdx
+                  }
+                  overrideHoveredSlotIndex={overrideScrubberHoveredSlotIndex}
+                  onHoverSlotChange={setScrubberHoveredSlotIdx}
+                  onDragStateChange={setIsScrubberDragging}
                   onScrubPreview={(idx) => {
                     setMvPreviewVerseIdx(idx);
                     setMvPreviewSegmentIdx(idx === null ? null : 0);

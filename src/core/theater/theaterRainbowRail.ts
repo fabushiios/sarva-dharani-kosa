@@ -112,6 +112,65 @@ export function resolveRainbowSlotColor(
   };
 }
 
+/**
+ * Builds the exact 7-stop horizontal mineral-pigment rainbow linear-gradient CSS value
+ * matching RAINBOW_RAIL_SPECTRUM_STOPS so the bottom progress fill aligns pixel-for-pixel
+ * with the rainbow progress dots and the left rainbow rail.
+ */
+export function buildRainbowSpectrumLinearGradient(theme: 'light' | 'dark'): string {
+  const stops =
+    theme === 'dark' ? RAINBOW_RAIL_SPECTRUM_STOPS.dark : RAINBOW_RAIL_SPECTRUM_STOPS.light;
+  const last = Math.max(1, stops.length - 1);
+  const parts = stops.map(([r, g, b], idx) => {
+    const pct = Math.round((idx / last) * 1000) / 10;
+    return `rgb(${r}, ${g}, ${b}) ${pct}%`;
+  });
+  return `linear-gradient(90deg, ${parts.join(', ')})`;
+}
+
+/**
+ * Returns the 0-based active slot index in a RainbowRailPlan (or -1 if empty).
+ */
+export function findActiveRainbowSlotIndex(plan: RainbowRailPlan): number {
+  if (plan.slots.length === 0) return -1;
+  const idx = plan.slots.findIndex((s) => s.isActive);
+  return idx >= 0 ? idx : 0;
+}
+
+/**
+ * Normalized 0..1 position of a rainbow slot along a 1D rail / horizontal progress scrubber.
+ * Single-slot plans anchor at 0; multi-slot plans span 0..1 inclusively.
+ */
+export function resolveRainbowSlotRatio(slotIndex: number, totalSlots: number): number {
+  const safeTotal = Math.max(0, Math.floor(totalSlots));
+  if (safeTotal <= 1) return 0;
+  const clamped = Math.max(0, Math.min(safeTotal - 1, Math.floor(slotIndex)));
+  return clamped / (safeTotal - 1);
+}
+
+/**
+ * Maps a normalized 0..1 horizontal pointer ratio on the bottom playback scrubber
+ * to the exact nearest 0-based rainbow slot index (0..totalSlots-1).
+ */
+export function resolveRainbowSlotIndexFromRatio(ratio: number, totalSlots: number): number {
+  const safeTotal = Math.max(0, Math.floor(totalSlots));
+  if (safeTotal <= 1) return 0;
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  return Math.min(safeTotal - 1, Math.max(0, Math.round(clamped * (safeTotal - 1))));
+}
+
+/**
+ * Maps a normalized 0..1 horizontal ratio directly to its matching RainbowRailSlot in `plan`.
+ */
+export function resolveRainbowSlotByRatio(
+  plan: RainbowRailPlan,
+  ratio: number
+): RainbowRailSlot | null {
+  if (plan.slots.length === 0) return null;
+  const idx = resolveRainbowSlotIndexFromRatio(ratio, plan.slots.length);
+  return plan.slots[idx] ?? null;
+}
+
 export function buildRainbowRailSlots(
   totalVerses: number,
   activeVerseIdx: number,

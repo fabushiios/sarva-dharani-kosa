@@ -89,8 +89,13 @@ import {
   MAX_DIRECT_RAINBOW_SLOTS,
   SAMPLED_RAINBOW_SLOTS,
   buildRainbowRailSlots,
+  buildRainbowSpectrumLinearGradient,
   buildRainbowVerseTooltipPreview,
+  findActiveRainbowSlotIndex,
+  resolveRainbowSlotByRatio,
   resolveRainbowSlotColor,
+  resolveRainbowSlotIndexFromRatio,
+  resolveRainbowSlotRatio,
 } from '../../src/core/theater/theaterRainbowRail';
 import { sanskritAudioEngine, type PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 import { searchAllByDatabase } from '../../src/core/search/searchEngine';
@@ -2737,6 +2742,109 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(theaterCss).toContain('.theater-verse-focal.is-single-line-phrase');
     expect(theaterCss).toContain('flex-wrap: nowrap;\n  white-space: nowrap;');
   });
+
+  it('renders 1-to-1 rainbow progress dots inside the bottom scrubber and syncs hover selection + preview tooltip onto the left rainbow rail', () => {
+    // 1. Ratio <-> slot index mapping preserves exact 1-to-1 round-trip identity on direct & sampled plans
+    const plan487 = buildRainbowRailSlots(487, 0);
+    expect(plan487.isSampled).toBe(true);
+    expect(plan487.slots).toHaveLength(SAMPLED_RAINBOW_SLOTS);
+    expect(findActiveRainbowSlotIndex(plan487)).toBe(0);
+    for (let s = 0; s < plan487.slots.length; s++) {
+      const ratio = resolveRainbowSlotRatio(s, plan487.slots.length);
+      expect(resolveRainbowSlotIndexFromRatio(ratio, plan487.slots.length)).toBe(s);
+      const matched = resolveRainbowSlotByRatio(plan487, ratio);
+      expect(matched?.slotIndex).toBe(s);
+      // Seeking to matched.verseIdx maps back to the exact same slot index
+      const reBuilt = buildRainbowRailSlots(487, matched!.verseIdx);
+      expect(findActiveRainbowSlotIndex(reBuilt)).toBe(s);
+    }
+
+    // Single-slot mantra anchors cleanly at ratio 0 and slot 0
+    expect(resolveRainbowSlotRatio(0, 1)).toBe(0);
+    expect(resolveRainbowSlotIndexFromRatio(0.7, 1)).toBe(0);
+
+    // 7-stop spectrum linear gradient matches light & dark themes
+    const lightGrad = buildRainbowSpectrumLinearGradient('light');
+    const darkGrad = buildRainbowSpectrumLinearGradient('dark');
+    expect(lightGrad).toContain('linear-gradient(90deg,');
+    expect(lightGrad).toContain('rgb(214, 62, 68) 0%');
+    expect(lightGrad).toContain('rgb(142, 68, 198) 100%');
+    expect(darkGrad).toContain('rgb(255, 102, 116) 0%');
+    expect(darkGrad).toContain('rgb(194, 130, 252) 100%');
+
+    // 2. Fullscreen theater renders matching rainbow dots in #theater-video-scrubber and syncs hover
+    //    selection + preview tooltip strictly onto #theater-rainbow-verse-rail (zero bottom tooltip)
+    const active = FIRST_SCREEN_CORPUS.find((e) => e.verses.length >= 6) || FIRST_SCREEN_CORPUS[0];
+    const plan = buildRainbowRailSlots(active.verses.length, 0);
+    const slotA = Math.min(2, plan.slots.length - 1);
+    const slotB = Math.min(5, plan.slots.length - 1);
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+
+    const renderWithScrubberHover = (hoverSlot: number | null) =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: active,
+          allEntries: FIRST_SCREEN_CORPUS,
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: 'db1_fangshan',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'light',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          overrideStageLayoutMode: 'parallel',
+          overrideScrubberHoveredSlotIndex: hoverSlot,
+        })
+      );
+
+    const htmlA = renderWithScrubberHover(slotA);
+    // Bottom scrubber contains rainbow dots matching exact slot count of left rainbow rail
+    expect(htmlA).toContain('id="theater-video-scrubber"');
+    expect(htmlA).toContain('is-rainbow-scrubber');
+    expect(htmlA).toContain('theater-scrubber-dots-layer');
+    const dotMatches = htmlA.match(/class="theater-scrubber-rainbow-dot/g) || [];
+    expect(dotMatches.length).toBe(plan.slots.length);
+    // Active dot marks playback position; hovered dot matches slotA
+    expect(htmlA).toContain('data-active-slot="0"');
+    expect(htmlA).toContain('data-slot-index="0" data-verse-idx="0" data-active="true"');
+    expect(htmlA).toContain(`data-hovered-slot="${slotA}"`);
+    expect(htmlA).toContain(`data-slot-index="${slotA}" data-verse-idx="${plan.slots[slotA].verseIdx}" data-hovered="true"`);
+    // Preview is displayed on the LEFT rainbow rail (never duplicated as a bottom scrubber tooltip)
+    expect(htmlA).not.toContain('theater-scrubber-tooltip');
+    expect(htmlA).toContain('id="theater-rainbow-verse-rail"');
+    expect(htmlA).toContain('is-synced-hover');
+    expect(htmlA).toContain('data-hover-source="scrubber"');
+    expect(htmlA).toContain('id="theater-rainbow-verse-tooltip"');
+    expect(htmlA).toContain(`第 ${plan.slots[slotA].verseNumber} / ${active.verses.length} 句`);
+    expect(htmlA).toContain('theater-rainbow-tip-lines');
+
+    // 3. Switching hovered dot on the bottom scrubber from slotA -> slotB switches BOTH bottom dot
+    //    AND left rainbow rail selection + left preview card content to slotB
+    if (slotB !== slotA) {
+      const htmlB = renderWithScrubberHover(slotB);
+      expect(htmlB).toContain(`data-hovered-slot="${slotB}"`);
+      expect(htmlB).toContain(`data-slot-index="${slotB}" data-verse-idx="${plan.slots[slotB].verseIdx}" data-hovered="true"`);
+      expect(htmlB).toContain(`第 ${plan.slots[slotB].verseNumber} / ${active.verses.length} 句`);
+      expect(htmlB).not.toContain(`data-hovered-slot="${slotA}"`);
+    }
+
+    // 4. Clearing hover hides the left rainbow tooltip cleanly
+    const htmlNone = renderWithScrubberHover(null);
+    expect(htmlNone).not.toContain('id="theater-rainbow-verse-tooltip"');
+    expect(htmlNone).not.toContain('is-synced-hover');
+  });
 });
+
 
 
