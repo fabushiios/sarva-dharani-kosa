@@ -1,0 +1,753 @@
+/* ==========================================================================
+   Chanting Mode ("念诵模式") — Live Voice-Tracked Dual-Color Highlighting,
+   Bottom Control Dock & Video/Audio Export Studio
+   ========================================================================== */
+
+/* 1. Top-bar "念诵" Switch (sits cleanly beside "背诵" with warm crimson/emerald mic aura) */
+.theater-chant-top-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  height: 36px;
+  padding: 0 0.78rem 0 0.52rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong, rgba(228, 186, 100, 0.34));
+  background: var(--th-glass, rgba(16, 20, 32, 0.72));
+  color: var(--th-ink, #f4eedf);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.theater-chant-top-switch:hover {
+  border-color: #d97706;
+}
+
+.theater-chant-top-switch.is-on {
+  border-color: #f3c96b;
+  background: rgba(217, 119, 6, 0.22);
+  color: #fde68a;
+  box-shadow: 0 0 0 2px rgba(243, 201, 107, 0.2);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chant-top-switch.is-on {
+  border-color: #b82925;
+  background: rgba(184, 41, 37, 0.13);
+  color: #b82925;
+  box-shadow: 0 0 0 2px rgba(184, 41, 37, 0.12);
+}
+
+.chant-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(155, 145, 130, 0.35);
+  transition: background-color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.chant-switch-knob {
+  position: absolute;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #fffdf8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.18s ease;
+}
+
+.theater-chant-top-switch.is-on .chant-switch-track {
+  background: #e59d2c;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chant-top-switch.is-on .chant-switch-track {
+  background: #b82925;
+}
+
+.theater-chant-top-switch.is-on .chant-switch-knob {
+  transform: translateX(12px);
+}
+
+.chant-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #ef4444;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  animation: chantPulseDot 1.35s ease-out infinite;
+}
+
+@keyframes chantPulseDot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+/* ==========================================================================
+   2. Strict Dual-Color Typography Tokens in Chanting Mode
+      - Chanted glyphs (`is-chant-done`): Color A (warm vermilion / luminous gold)
+      - Current active glyph (`is-chant-current`): Luminous spotlight pill + underline
+      - Unchanted glyphs (`is-chant-pending`): Color B (distinct cool indigo-slate)
+      Applies uniformly across ALL active columns (悉昙 / 拼读 / IAST / 古汉 / 天城 / 释义).
+   ========================================================================== */
+
+/* Palette 1 (Default): 朱砂 · 青黛 (Light) / 泥金 · 月青 (Dark) */
+.theater-verse-focal.is-chanting-follow {
+  --ch-done-color: #f3c96b;
+  --ch-current-color: #fff8dc;
+  --ch-current-bg: rgba(243, 201, 107, 0.30);
+  --ch-current-border: #f6d47d;
+  --ch-current-glow: rgba(243, 201, 107, 0.44);
+  --ch-pending-color: #7d96b3;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow {
+  --ch-done-color: #b82925;
+  --ch-current-color: #991b1b;
+  --ch-current-bg: rgba(217, 119, 6, 0.22);
+  --ch-current-border: #d97706;
+  --ch-current-glow: rgba(217, 119, 6, 0.28);
+  --ch-pending-color: #48607a;
+}
+
+/* Palette 2: 翠玉 · 烟墨 */
+.theater-verse-focal.is-chanting-follow[data-chant-color='jade-slate'] {
+  --ch-done-color: #5eead4;
+  --ch-current-color: #e6fffb;
+  --ch-current-bg: rgba(45, 212, 191, 0.28);
+  --ch-current-border: #5eead4;
+  --ch-current-glow: rgba(45, 212, 191, 0.42);
+  --ch-pending-color: #90889c;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow[data-chant-color='jade-slate'] {
+  --ch-done-color: #0f766e;
+  --ch-current-color: #065f46;
+  --ch-current-bg: rgba(16, 185, 129, 0.20);
+  --ch-current-border: #059669;
+  --ch-current-glow: rgba(16, 185, 129, 0.26);
+  --ch-pending-color: #6b5b4e;
+}
+
+/* Palette 3: 琥珀 · 靛蓝 */
+.theater-verse-focal.is-chanting-follow[data-chant-color='gold-cobalt'] {
+  --ch-done-color: #fbbf24;
+  --ch-current-color: #fef9c3;
+  --ch-current-bg: rgba(251, 191, 36, 0.28);
+  --ch-current-border: #fbbf24;
+  --ch-current-glow: rgba(251, 191, 36, 0.42);
+  --ch-pending-color: #7da1d4;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow[data-chant-color='gold-cobalt'] {
+  --ch-done-color: #b45309;
+  --ch-current-color: #92400e;
+  --ch-current-bg: rgba(245, 158, 11, 0.24);
+  --ch-current-border: #d97706;
+  --ch-current-glow: rgba(245, 158, 11, 0.28);
+  --ch-pending-color: #36558f;
+}
+
+/* Override rainbow token colors strictly when Chanting Mode dual-color tracking is active */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok {
+  position: relative;
+  display: inline-block;
+  border-radius: 7px;
+  border-bottom: 2.5px solid transparent;
+  transition:
+    color 0.14s ease,
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.16s ease,
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-meaning {
+  display: inline;
+  padding: 0.02em 0.1em;
+}
+
+/* Already chanted glyphs (前面念过的字体 -> Color A) */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-done,
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-done {
+  color: var(--ch-done-color) !important;
+  opacity: 1 !important;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--ch-done-color) 22%, transparent);
+  background: transparent;
+  border-bottom-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Unchanted upcoming glyphs (后面没念的字体 -> Color B) */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending,
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending {
+  color: var(--ch-pending-color) !important;
+  opacity: 0.96 !important;
+  text-shadow: none;
+  background: transparent;
+  border-bottom-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Current actively chanted glyph (正在念的高亮字) */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current,
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current {
+  opacity: 1 !important;
+  z-index: 7;
+  color: var(--ch-current-color) !important;
+  background: var(--ch-current-bg) !important;
+  border-bottom-color: var(--ch-current-border) !important;
+  box-shadow:
+    0 4px 16px var(--ch-current-glow),
+    inset 0 0 0 1px color-mix(in srgb, var(--ch-current-border) 55%, transparent) !important;
+  text-shadow: 0 0 14px var(--ch-current-glow);
+  transform: translateY(-1.5px) scale(1.06);
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-meaning.is-chant-current {
+  transform: none;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok:hover {
+  background: color-mix(in srgb, var(--ch-done-color) 12%, transparent);
+}
+
+/* Subtle focal stage glow when line is 100% completed and advancing */
+.theater-mv-focal-zone.is-chant-line-complete {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--th-gold, #e4ba64) 45%, transparent);
+}
+
+/* ==========================================================================
+   3. Chanting Top Whisper Bar (Live Mic Waveform + Recognized Speech + Legend)
+   ========================================================================== */
+.theater-chant-whisper-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.34rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong, rgba(228, 186, 100, 0.28));
+  background: var(--th-glass, rgba(16, 20, 32, 0.72));
+  backdrop-filter: blur(12px);
+  font-size: 0.76rem;
+  color: var(--th-ink, #f4eedf);
+  max-width: min(92vw, 760px);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chant-whisper-bar {
+  background: rgba(255, 252, 245, 0.86);
+  border-color: rgba(164, 126, 72, 0.28);
+  color: #2b2118;
+}
+
+.chant-whisper-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-weight: 700;
+}
+
+.chant-whisper-recognized {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.12rem 0.52rem;
+  border-radius: 999px;
+  background: rgba(243, 201, 107, 0.14);
+  color: var(--th-gold, #f3c96b);
+  font-weight: 600;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theater-root[data-theme-mode='light'] .chant-whisper-recognized {
+  background: rgba(184, 41, 37, 0.1);
+  color: #9b221e;
+}
+
+.chant-whisper-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.71rem;
+  font-weight: 600;
+  opacity: 0.92;
+  padding-left: 0.35rem;
+  border-left: 1px solid var(--th-border, rgba(160, 140, 110, 0.25));
+}
+
+.chant-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+}
+
+.chant-legend-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.chant-whisper-notice {
+  font-size: 0.72rem;
+  color: #f59e0b;
+  font-weight: 600;
+}
+
+.theater-root[data-theme-mode='light'] .chant-whisper-notice {
+  color: #b45309;
+}
+
+.chant-whisper-error {
+  font-size: 0.73rem;
+  color: #f87171;
+  font-weight: 700;
+}
+
+.theater-root[data-theme-mode='light'] .chant-whisper-error {
+  color: #b91c1c;
+}
+
+/* Compact Live Mic Waveform Bars */
+.chant-mini-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 4px;
+}
+
+.chant-mini-wave-bar {
+  width: 2.5px;
+  border-radius: 2px;
+  background: #f3c96b;
+  transition: height 0.06s linear;
+  min-height: 3px;
+}
+
+.theater-root[data-theme-mode='light'] .chant-mini-wave-bar {
+  background: #b82925;
+}
+
+/* ==========================================================================
+   4. Bottom Chanting Cinema Dock (`#chant-bottom-dock`)
+   ========================================================================== */
+.theater-dock-bar.is-chant-dock-bar {
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  min-height: 48px;
+}
+
+.theater-dock-left.is-chant-left,
+.theater-dock-right.is-chant-right {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.chant-dock-mic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 32px;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(135deg, #c23930 0%, #9b221e 100%);
+  color: #fffdf8;
+  box-shadow: 0 2px 10px rgba(184, 41, 37, 0.34);
+  transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.chant-dock-mic-btn:hover {
+  filter: brightness(1.07);
+}
+
+.chant-dock-mic-btn.is-listening {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.25);
+}
+
+.chant-dock-mic-btn.is-paused {
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+}
+
+.chant-dock-finish-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 30px;
+  padding: 0 0.72rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(243, 201, 107, 0.55);
+  background: rgba(243, 201, 107, 0.16);
+  color: #fde68a;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.chant-dock-finish-btn:hover {
+  background: rgba(243, 201, 107, 0.28);
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-finish-btn {
+  border-color: rgba(15, 118, 110, 0.45);
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-finish-btn:hover {
+  background: rgba(15, 118, 110, 0.2);
+}
+
+.chant-dock-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  height: 26px;
+  padding: 0 0.58rem;
+  border-radius: 999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-timer-pill {
+  background: rgba(184, 41, 37, 0.1);
+  color: #b82925;
+}
+
+.chant-dock-select {
+  height: 28px;
+  padding: 0 0.52rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong, rgba(228, 186, 100, 0.26));
+  background: var(--th-btn-bg, rgba(255, 255, 255, 0.06));
+  color: var(--th-ink, #f4eedf);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-select {
+  background: rgba(255, 252, 245, 0.9);
+  border-color: rgba(130, 100, 62, 0.28);
+  color: #2c2218;
+}
+
+.chant-dock-color-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chant-color-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--th-border, rgba(160, 140, 110, 0.28));
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.chant-color-preset-btn.is-active {
+  border-color: var(--th-gold, #e4ba64);
+  background: rgba(228, 186, 100, 0.16);
+}
+
+.theater-root[data-theme-mode='light'] .chant-color-preset-btn.is-active {
+  border-color: #b82925;
+  background: rgba(184, 41, 37, 0.1);
+}
+
+.chant-color-dot-pair {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.chant-dock-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  height: 28px;
+  padding: 0 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--th-border, rgba(228, 186, 100, 0.24));
+  background: var(--th-btn-bg, rgba(255, 255, 255, 0.05));
+  color: var(--th-ink, #f4eedf);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chant-dock-mini-btn:hover:not(:disabled) {
+  border-color: var(--th-gold, #e4ba64);
+}
+
+.chant-dock-mini-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-mini-btn {
+  color: #2f2419;
+  border-color: rgba(130, 100, 62, 0.28);
+  background: rgba(255, 252, 245, 0.85);
+}
+
+/* ==========================================================================
+   5. Chanting Completion & Export Studio Modal (`#chant-export-modal`)
+   ========================================================================== */
+.chant-export-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  background: rgba(8, 10, 16, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.chant-export-modal {
+  width: min(720px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  border-radius: 20px;
+  border: 1px solid rgba(228, 186, 100, 0.34);
+  background: #121723;
+  color: #f4eedf;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  padding: 1.35rem 1.45rem;
+}
+
+.chant-export-modal[data-theme-mode='light'] {
+  background: #fdfaf3;
+  color: #201812;
+  border-color: rgba(164, 126, 72, 0.34);
+  box-shadow: 0 24px 56px rgba(32, 24, 14, 0.24);
+}
+
+.chant-export-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.chant-export-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.chant-export-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #f3c96b;
+}
+
+.chant-export-modal[data-theme-mode='light'] .chant-export-badge {
+  color: #b82925;
+}
+
+.chant-export-title {
+  font-size: 1.18rem;
+  font-weight: 800;
+  font-family: var(--font-zh-serif, serif);
+}
+
+.chant-export-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 186, 100, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chant-export-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.chant-export-stat-card {
+  padding: 0.68rem 0.8rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.chant-export-modal[data-theme-mode='light'] .chant-export-stat-card {
+  background: rgba(155, 118, 64, 0.07);
+  border-color: rgba(155, 118, 64, 0.16);
+}
+
+.chant-export-stat-label {
+  font-size: 0.72rem;
+  opacity: 0.72;
+}
+
+.chant-export-stat-val {
+  font-size: 1.02rem;
+  font-weight: 800;
+}
+
+.chant-export-preview-box {
+  border-radius: 14px;
+  overflow: hidden;
+  background: #07090f;
+  border: 1px solid rgba(228, 186, 100, 0.22);
+  margin-bottom: 1rem;
+}
+
+.chant-export-video-player {
+  display: block;
+  width: 100%;
+  max-height: 340px;
+  background: #000;
+}
+
+.chant-export-audio-player-wrap {
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.chant-export-audio-player {
+  width: 100%;
+}
+
+.chant-export-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.9rem;
+}
+
+.chant-export-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(228, 186, 100, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.chant-export-dl-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #f3c96b;
+}
+
+.chant-export-dl-btn.is-primary {
+  background: linear-gradient(135deg, #c23930 0%, #9b221e 100%);
+  border-color: transparent;
+  color: #fffdf8;
+}
+
+.chant-export-modal[data-theme-mode='light'] .chant-export-dl-btn:not(.is-primary) {
+  background: rgba(155, 118, 64, 0.08);
+  border-color: rgba(155, 118, 64, 0.28);
+}
+
+.chant-export-dl-btn:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.chant-export-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(160, 140, 110, 0.22);
+}
+
+.chant-export-hint {
+  font-size: 0.74rem;
+  opacity: 0.74;
+}
+
+.chant-export-footer-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 760px) {
+  .theater-chant-top-switch {
+    height: 34px;
+    padding: 0 0.62rem 0 0.42rem;
+    font-size: 0.75rem;
+  }
+
+  .chant-export-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .chant-export-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .chant-whisper-legend {
+    border-left: none;
+    padding-left: 0;
+  }
+}

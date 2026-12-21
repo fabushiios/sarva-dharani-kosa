@@ -89,7 +89,8 @@ jobs:
             tests/unit/seo-geo-architecture.test.ts \
             tests/unit/cf-quota-and-china-opt.test.ts \
             tests/unit/china-three-carrier-routing.test.ts \
-            tests/unit/recitation-flashcard.test.ts
+            tests/unit/recitation-flashcard.test.ts \
+            tests/unit/chanting-mode.test.ts
 
       - name: Generate cloud corpus shards, merits buckets & build Beta bundle
         env:

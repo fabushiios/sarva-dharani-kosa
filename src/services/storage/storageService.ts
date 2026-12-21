@@ -386,5 +386,74 @@ export function saveRecitationSettings(settings: StoredRecitationSettings): void
   }
 }
 
+const CHANTING_SETTINGS_KEY = 'sarva_chanting_settings_v1';
+
+export interface StoredChantingSettings {
+  engine: 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
+  sensitivity: 'gentle' | 'balanced' | 'sensitive';
+  colorTheme: 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
+  videoAspect: '16:9' | '9:16';
+  autoAdvance: boolean;
+}
+
+const DEFAULT_STORED_CHANTING_SETTINGS: StoredChantingSettings = {
+  engine: 'auto',
+  sensitivity: 'balanced',
+  colorTheme: 'vermilion-indigo',
+  videoAspect: '16:9',
+  autoAdvance: true,
+};
+
+export function loadChantingSettings(): StoredChantingSettings {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(CHANTING_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_STORED_CHANTING_SETTINGS };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_STORED_CHANTING_SETTINGS };
+    }
+    const rec = parsed as Partial<StoredChantingSettings>;
+    const engine =
+      rec.engine === 'auto' ||
+      rec.engine === 'asr-zh' ||
+      rec.engine === 'asr-sa' ||
+      rec.engine === 'acoustic'
+        ? rec.engine
+        : DEFAULT_STORED_CHANTING_SETTINGS.engine;
+    const sensitivity =
+      rec.sensitivity === 'gentle' ||
+      rec.sensitivity === 'balanced' ||
+      rec.sensitivity === 'sensitive'
+        ? rec.sensitivity
+        : DEFAULT_STORED_CHANTING_SETTINGS.sensitivity;
+    const colorTheme =
+      rec.colorTheme === 'vermilion-indigo' ||
+      rec.colorTheme === 'jade-slate' ||
+      rec.colorTheme === 'gold-cobalt'
+        ? rec.colorTheme
+        : DEFAULT_STORED_CHANTING_SETTINGS.colorTheme;
+    const videoAspect =
+      rec.videoAspect === '16:9' || rec.videoAspect === '9:16'
+        ? rec.videoAspect
+        : DEFAULT_STORED_CHANTING_SETTINGS.videoAspect;
+    const autoAdvance =
+      typeof rec.autoAdvance === 'boolean'
+        ? rec.autoAdvance
+        : DEFAULT_STORED_CHANTING_SETTINGS.autoAdvance;
+    return { engine, sensitivity, colorTheme, videoAspect, autoAdvance };
+  } catch {
+    return { ...DEFAULT_STORED_CHANTING_SETTINGS };
+  }
+}
+
+export function saveChantingSettings(settings: StoredChantingSettings): void {
+  try {
+    getLocalStorageSafe()?.setItem(CHANTING_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+
 
 

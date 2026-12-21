@@ -30,11 +30,30 @@ export {
   type TheaterStageLayoutMode,
 };
 
+import type { ChantingColorThemeId } from '../../core/chanting/chantingAlignmentEngine';
+
 export interface TheaterHoverRange {
   firstSylIndex: number;
   lastSylIndex: number;
   sourceLayer?: TheaterScriptLayerId;
   tokenKey?: string;
+}
+
+export interface ChantingFocalProgress {
+  /** Highest 1-based syllable index already chanted on this focal line (0 = none yet) */
+  chantedUpToSylIndex: number;
+  /** Currently active/highlighted 1-based syllable index (null before first syllable or during completion flash) */
+  activeSylIndex: number | null;
+  /** For non-IAST pure Chinese/Tibetan lines: highest 1-based char index already chanted */
+  chantedUpToCharIndex?: number;
+  /** For non-IAST lines: currently active 1-based char index */
+  activeCharIndex?: number | null;
+  /** Selected dual-color font theme for chanted vs unchanted glyphs */
+  colorTheme?: ChantingColorThemeId;
+  /** Optional click handler to manually sync chanting cursor to a clicked syllable */
+  onSelectSyllable?: (sylIndex: number) => void;
+  /** Optional click handler to manually sync cursor on a non-IAST char */
+  onSelectChar?: (charIndex: number) => void;
 }
 
 export interface TheaterLiveFocalVerseProps {
@@ -55,6 +74,8 @@ export interface TheaterLiveFocalVerseProps {
   parallelColumns?: readonly TheaterParallelColumnSpec[];
   /** Optional semantic single-line verse segment for crisp 1-line stage display */
   segment?: TheaterVerseSegment | null;
+  /** Optional live voice-tracked chanting mode dual-color progress (done vs current vs pending) */
+  chantingProgress?: ChantingFocalProgress | null;
 }
 
 export interface ScholarlyCalloutSummary {
@@ -110,8 +131,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   layoutMode = 'stacked',
   parallelColumns,
   segment,
+  chantingProgress = null,
 }) => {
-  const live = usePlaybackSyllable(isPlaying && overrideActiveSylIndex === undefined);
+  const isChantingFollow = Boolean(chantingProgress);
+  const live = usePlaybackSyllable(
+    !isChantingFollow && isPlaying && overrideActiveSylIndex === undefined
+  );
   const [hoveredTarget, setHoveredTarget] = useState<TheaterHoverRange | null>(null);
   const lastPointerDownRef = useRef<{ x: number; y: number; type: string } | null>(null);
   const parallelGridRef = useRef<HTMLDivElement | null>(null);
@@ -122,7 +147,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   }, [verse.id, segment?.key]);
 
   const hasLiveSpotlight =
-    isPlaying || (overrideActiveSylIndex !== undefined && overrideActiveSylIndex !== null);
+    isChantingFollow ||
+    isPlaying ||
+    (overrideActiveSylIndex !== undefined && overrideActiveSylIndex !== null);
 
   const display = segment ? segment.display : rawDisplay;
   const isSingleLinePhrase = Boolean(segment);
@@ -150,12 +177,22 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     plan.enrichedSyllables.length > 0 &&
     effectiveHoverRange.firstSylIndex > 0;
 
-  const rawActiveIdx =
-    overrideActiveSylIndex !== undefined ? overrideActiveSylIndex : live.currentSyllableIndex;
-  const activeSylIndex =
-    hasLiveSpotlight && plan.enrichedSyllables.length > 0
+  const rawActiveIdx = isChantingFollow
+    ? (chantingProgress?.activeSylIndex ?? null)
+    : overrideActiveSylIndex !== undefined
+      ? overrideActiveSylIndex
+      : live.currentSyllableIndex;
+  const activeSylIndex = isChantingFollow
+    ? rawActiveIdx
+    : hasLiveSpotlight && plan.enrichedSyllables.length > 0
       ? (rawActiveIdx ?? plan.enrichedSyllables[0]?.index ?? 1)
       : null;
+
+  const chantingAllDoneFlash =
+    isChantingFollow &&
+    chantingProgress !== null &&
+    chantingProgress.activeSylIndex === null &&
+    chantingProgress.chantedUpToSylIndex > 0;
 
   const calloutSylIndex = hasHoverSpotlight
     ? effectiveHoverRange!.firstSylIndex
@@ -362,6 +399,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     isLinked: boolean,
     isOrigin: boolean
   ): string => {
+    if (isChantingFollow) {
+      const chantStateClass = isSpoken
+        ? 'is-chant-current'
+        : isPast || chantingAllDoneFlash
+          ? 'is-chant-done'
+          : 'is-chant-pending';
+      return [
+        'theater-k-tok',
+        'theater-chant-tok',
+        `is-${layer}`,
+        chantStateClass,
+        isLinked ? 'is-hover-sync' : '',
+        isOrigin ? 'is-hover-origin' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
     if (hasLiveSpotlight) {
       return [
         'theater-k-tok',
@@ -384,6 +438,43 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     ]
       .filter(Boolean)
       .join(' ');
+  };
+
+  const renderChantingPlainChars = (text: string, layer: TheaterScriptLayerId) => {
+    const clean = (text || '').replace(/[₍₎]/g, '');
+    const chars = Array.from(clean);
+    const doneUpTo = chantingProgress?.chantedUpToCharIndex ?? 0;
+    const activeChar = chantingProgress?.activeCharIndex ?? null;
+    const allDoneFlash = activeChar === null && doneUpTo > 0;
+    let charCounter = 0;
+
+    return chars.map((ch, idx) => {
+      if (/^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u.test(ch)) {
+        return <span key={`ch-sep-${layer}-${idx}`}>{ch}</span>;
+      }
+      charCounter += 1;
+      const myIdx = charCounter;
+      const isCur = activeChar !== null && myIdx === activeChar;
+      const isDone = !isCur && ((activeChar !== null && myIdx < activeChar) || (allDoneFlash && myIdx <= doneUpTo));
+      const stateClass = isCur ? 'is-chant-current' : isDone ? 'is-chant-done' : 'is-chant-pending';
+      return (
+        <span
+          key={`ch-tok-${layer}-${myIdx}`}
+          role="button"
+          tabIndex={-1}
+          data-char-index={myIdx}
+          data-chant-state={isCur ? 'current' : isDone ? 'done' : 'pending'}
+          className={`theater-k-tok theater-chant-tok is-${layer} ${stateClass}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            chantingProgress?.onSelectChar?.(myIdx);
+          }}
+          title={`点击同步念诵进度至第 ${myIdx} 字`}
+        >
+          {ch}
+        </span>
+      );
+    });
   };
 
   const renderCalloutBadge = () => {
@@ -430,6 +521,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       if (!hasLiveSpotlight && down.type === 'touch') return;
     }
     e.stopPropagation();
+    if (isChantingFollow) {
+      const rawSyl = (e.currentTarget as HTMLElement | null)?.getAttribute('data-syl-index');
+      const parsed = rawSyl ? Number.parseInt(rawSyl, 10) : NaN;
+      if (Number.isFinite(parsed) && parsed > 0 && chantingProgress?.onSelectSyllable) {
+        chantingProgress.onSelectSyllable(parsed);
+      }
+      return;
+    }
     if (iast.trim()) onPlaySingleSyllable(iast);
   };
 
@@ -793,7 +892,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 );
               })
             ) : unit.plainPhonetic ? (
-              <PhoneticText text={unit.plainPhonetic} />
+              isChantingFollow && !hasAlignedSyllables ? (
+                renderChantingPlainChars(unit.plainPhonetic, 'phonetic')
+              ) : (
+                <PhoneticText text={unit.plainPhonetic} />
+              )
             ) : (
               '\u00A0'
             )}
@@ -924,8 +1027,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                   </span>
                 );
               })
+            ) : unit.plainClassical ? (
+              isChantingFollow && !hasAlignedSyllables ? (
+                renderChantingPlainChars(unit.plainClassical, 'classical')
+              ) : (
+                unit.plainClassical
+              )
             ) : (
-              unit.plainClassical || '\u00A0'
+              '\u00A0'
             )}
           </span>
         </div>
@@ -1542,7 +1651,13 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         hasAlignedSyllables &&
         plan.units.some((u) => u.classicalTokens && u.classicalTokens.length > 0);
       if (!hasAlignedClassical) {
-        return <span className="theater-parallel-static-text">{display.classicalZh}</span>;
+        return (
+          <span className="theater-parallel-static-text">
+            {isChantingFollow
+              ? renderChantingPlainChars(display.classicalZh, 'classical')
+              : display.classicalZh}
+          </span>
+        );
       }
       return (
         <span
@@ -1864,13 +1979,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     const isLongVerse = !isSingleLinePhrase && parallelSylCount >= 24;
     return (
       <div
-        className={`theater-verse-focal is-parallel-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
+        className={`theater-verse-focal is-parallel-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} ${isLongVerse ? 'is-long-verse' : ''} is-cols-${Math.min(6, Math.max(1, expandedCols.length))}`}
         data-verse-id={verse.id}
         data-layout-mode="parallel"
         data-density={plan.density}
         data-active-layers={plan.activeAllLayers.join(',')}
         data-expanded-cols={expandedCols.length}
         data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+        data-chanting-follow={isChantingFollow ? 'true' : undefined}
+        data-chant-color={
+          isChantingFollow ? (chantingProgress?.colorTheme ?? 'vermilion-indigo') : undefined
+        }
         data-single-line={isSingleLinePhrase ? 'true' : undefined}
         data-segment-idx={segment ? segment.segmentIdx : undefined}
         data-segment-count={segment ? segment.segmentCount : undefined}
@@ -1931,13 +2050,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} is-interlinear-focal is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasAlignedSyllables ? 'is-rainbow-correspondence' : ''} ${hasLiveSpotlight ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
       data-interlinear-stack={stackLayers.join(',')}
       data-rainbow-correspondence={hasAlignedSyllables ? 'true' : 'false'}
+      data-chanting-follow={isChantingFollow ? 'true' : undefined}
+      data-chant-color={
+        isChantingFollow ? (chantingProgress?.colorTheme ?? 'vermilion-indigo') : undefined
+      }
       data-single-line={isSingleLinePhrase ? 'true' : undefined}
       data-segment-idx={segment ? segment.segmentIdx : undefined}
       data-segment-count={segment ? segment.segmentCount : undefined}

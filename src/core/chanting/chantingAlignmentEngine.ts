@@ -1,0 +1,1427 @@
+/**
+ * src/core/chanting/chantingAlignmentEngine.ts
+ *
+ * Dual-script (Sanskrit IAST + Modern Mandarin Phonetic + Classical Chinese Transliteration)
+ * monotone fuzzy speech-to-mantra alignment engine for Chanting Mode ("念诵模式").
+ *
+ * Key properties:
+ * 1. Zero extra bundle weight: lazily parses the existing 44,355-char Unihan `CJK_PHONETIC_GROUPS`
+ *    table into an O(1) BMP+astral Mandarin pinyin lookup, augmented with Buddhist Dhāraṇī
+ *    polyphone readings (e.g. 南无 -> na/mo & nan/wu, 没 -> mo/mei, 般若 -> bo/re, 伽 -> qie/jia/ga,
+ *    阿 -> a/e, 唵 -> ong/om/an, 吽 -> hong/hum, 哆 -> duo/du/ta, 啰 -> la/luo, 嚩 -> wa/po).
+ * 2. Subscript-aware matching: treats `₍...₎` vowelless phonetic subscripts (e.g. `玛₍赫₎`, `萨₍普₎`)
+ *    as optional intra-syllable attachments so chanting either `拿玛萨达南` or `拿玛赫萨普达南`
+ *    tracks 1-to-1 without over-advancing or stalling.
+ * 3. Multi-column parity: whether the user reads the 拼读 column (`萨姆呀克桑布达`), the 古汉
+ *    column (`三藐三没驮`), or Sanskrit IAST (`samyaksambuddha`), every spoken syllable resolves
+ *    to the exact same 1-based syllable index across all active script columns.
+ * 4. Monotone guarded forward DP: advances cleanly syllable-by-syllable, never jumps backward on
+ *    repetitions, prevents wild false jumps from single noise characters, and returns the exact
+ *    consumed transcript offset so continuous speech flows cleanly across auto-advanced lines.
+ */
+
+import { CJK_PHONETIC_GROUPS } from '../search/generated/cjkPhoneticFold';
+import { foldCjkVariant } from '../search/cjkFold';
+import {
+  PHONETIC_SUB_CLOSE,
+  PHONETIC_SUB_OPEN,
+  stripPhoneticSubscriptMarkers,
+} from '../sanskrit/phoneticMapperCore';
+import {
+  getLayerDisplayText,
+  type TheaterScriptLayerId,
+  type TheaterVerseSegment,
+} from '../theater/theaterInterlinear';
+
+export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
+export type ChantingSensitivity = 'gentle' | 'balanced' | 'sensitive';
+export type ChantingColorThemeId = 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
+export type ChantingVideoAspect = '16:9' | '9:16';
+
+export interface ChantingSettings {
+  engine: ChantingEnginePreference;
+  sensitivity: ChantingSensitivity;
+  colorTheme: ChantingColorThemeId;
+  videoAspect: ChantingVideoAspect;
+  autoAdvance: boolean;
+}
+
+export const DEFAULT_CHANTING_SETTINGS: ChantingSettings = {
+  engine: 'auto',
+  sensitivity: 'balanced',
+  colorTheme: 'vermilion-indigo',
+  videoAspect: '16:9',
+  autoAdvance: true,
+};
+
+export interface ChantingColorPaletteSpec {
+  id: ChantingColorThemeId;
+  labelZh: string;
+  doneLabelZh: string;
+  pendingLabelZh: string;
+  light: {
+    doneColor: string;
+    currentColor: string;
+    currentBg: string;
+    currentBorder: string;
+    pendingColor: string;
+  };
+  dark: {
+    doneColor: string;
+    currentColor: string;
+    currentBg: string;
+    currentBorder: string;
+    pendingColor: string;
+  };
+}
+
+export const CHANTING_COLOR_PALETTES: readonly ChantingColorPaletteSpec[] = [
+  {
+    id: 'vermilion-indigo',
+    labelZh: '朱砂 · 青黛',
+    doneLabelZh: '已念',
+    pendingLabelZh: '未念',
+    light: {
+      doneColor: '#b82925',
+      currentColor: '#991b1b',
+      currentBg: 'rgba(217, 119, 6, 0.22)',
+      currentBorder: '#d97706',
+      pendingColor: '#48607a',
+    },
+    dark: {
+      doneColor: '#f3c96b',
+      currentColor: '#fff8dc',
+      currentBg: 'rgba(243, 201, 107, 0.30)',
+      currentBorder: '#f6d47d',
+      pendingColor: '#7d96b3',
+    },
+  },
+  {
+    id: 'jade-slate',
+    labelZh: '翠玉 · 烟墨',
+    doneLabelZh: '已念',
+    pendingLabelZh: '未念',
+    light: {
+      doneColor: '#0f766e',
+      currentColor: '#065f46',
+      currentBg: 'rgba(16, 185, 129, 0.20)',
+      currentBorder: '#059669',
+      pendingColor: '#6b5b4e',
+    },
+    dark: {
+      doneColor: '#5eead4',
+      currentColor: '#e6fffb',
+      currentBg: 'rgba(45, 212, 191, 0.28)',
+      currentBorder: '#5eead4',
+      pendingColor: '#90889c',
+    },
+  },
+  {
+    id: 'gold-cobalt',
+    labelZh: '琥珀 · 靛蓝',
+    doneLabelZh: '已念',
+    pendingLabelZh: '未念',
+    light: {
+      doneColor: '#b45309',
+      currentColor: '#92400e',
+      currentBg: 'rgba(245, 158, 11, 0.24)',
+      currentBorder: '#d97706',
+      pendingColor: '#36558f',
+    },
+    dark: {
+      doneColor: '#fbbf24',
+      currentColor: '#fef9c3',
+      currentBg: 'rgba(251, 191, 36, 0.28)',
+      currentBorder: '#fbbf24',
+      pendingColor: '#7da1d4',
+    },
+  },
+] as const;
+
+export function getChantingColorPalette(id: ChantingColorThemeId): ChantingColorPaletteSpec {
+  return (
+    CHANTING_COLOR_PALETTES.find((p) => p.id === id) ?? CHANTING_COLOR_PALETTES[0]
+  );
+}
+
+/**
+ * Buddhist Dhāraṇī & Sūtra traditional polyphone readings (supplementing Unihan default kMandarin).
+ * Ensures ASR outputs matching traditional temple chanting pronunciation align at full score.
+ */
+const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
+  南: ['na', 'nan'],
+  无: ['mo', 'wu', 'mu'],
+  無: ['mo', 'wu', 'mu'],
+  阿: ['a', 'e', 'o'],
+  没: ['mo', 'mei', 'mu'],
+  沒: ['mo', 'mei', 'mu'],
+  般: ['bo', 'ban', 'ba'],
+  若: ['re', 'ruo', 'ra'],
+  伽: ['qie', 'jia', 'ga'],
+  哆: ['duo', 'du', 'ta', 'da'],
+  啰: ['la', 'luo'],
+  囉: ['la', 'luo'],
+  罗: ['luo', 'la'],
+  羅: ['luo', 'la'],
+  婆: ['po', 'wa', 'ba'],
+  嚩: ['wa', 'ba', 'po', 'fu'],
+  缚: ['fu', 'wa', 'ba'],
+  縛: ['fu', 'wa', 'ba'],
+  诃: ['he', 'ha'],
+  訶: ['he', 'ha'],
+  喝: ['he', 'ha'],
+  耶: ['ye', 'ya'],
+  夜: ['ye', 'ya'],
+  曳: ['ye', 'yi'],
+  驮: ['tuo', 'duo', 'da'],
+  馱: ['tuo', 'duo', 'da'],
+  陀: ['tuo', 'duo', 'da'],
+  怛: ['da', 'dan', 'ta'],
+  吒: ['zha', 'ta', 'cha'],
+  唵: ['ong', 'an', 'om', 'weng'],
+  嗡: ['weng', 'ong', 'om'],
+  吽: ['hong', 'hou', 'hum'],
+  揭: ['jie', 'ge', 'ga'],
+  谛: ['di', 'ti'],
+  諦: ['di', 'ti'],
+  波: ['bo', 'ba', 'pa'],
+  僧: ['seng', 'sang'],
+  菩: ['pu', 'bu', 'bo'],
+  提: ['ti', 'di'],
+  萨: ['sa'],
+  薩: ['sa'],
+  藐: ['miao', 'mo', 'myak'],
+  曩: ['nang', 'na'],
+  莫: ['mo', 'ma'],
+  飒: ['sa'],
+  颯: ['sa'],
+  句: ['ju', 'gou', 'gu'],
+  致: ['zhi', 'di'],
+  室: ['shi', 'sa'],
+  悉: ['xi', 'si'],
+  地: ['di', 'ti'],
+  利: ['li', 'ri'],
+  哩: ['li', 'ri'],
+  唎: ['li', 'ri'],
+  醯: ['xi', 'hai'],
+  嚧: ['lu', 'ru'],
+  卢: ['lu', 'ru'],
+  盧: ['lu', 'ru'],
+  羯: ['jie', 'ge', 'ka'],
+  帝: ['di', 'ti'],
+  娑: ['suo', 'sa'],
+  嚤: ['mo', 'ma'],
+  摩: ['mo', 'ma'],
+  玛: ['ma'],
+  瑪: ['ma'],
+  姆: ['mu', 'mo', 'm'],
+  母: ['mu', 'mo'],
+  布: ['bu', 'pu'],
+  达: ['da', 'ta'],
+  達: ['da', 'ta'],
+  桑: ['sang', 'san'],
+  呀: ['ya', 'ye'],
+  克: ['ke', 'ge'],
+  特: ['te', 'de'],
+  赫: ['he', 'ha'],
+  普: ['pu', 'bu'],
+  威: ['wei', 'vi'],
+  比: ['bi', 'pi'],
+  嘎: ['ga', 'ka', 'ge'],
+  叠: ['die', 'de', 'te'],
+  巴: ['ba', 'pa'],
+  啦: ['la', 'ra'],
+  博: ['bo', 'bu'],
+  瓦: ['wa', 'va'],
+  哈: ['ha', 'he'],
+  弥: ['mi', 'ni'],
+  彌: ['mi', 'ni'],
+  呢: ['ni', 'ne'],
+  叭: ['ba', 'pa'],
+  咪: ['mi', 'mei'],
+  嘛: ['ma'],
+  准: ['zhun'],
+  胝: ['zhi', 'di'],
+  俱: ['ju', 'gu'],
+  钵: ['bo', 'ba'],
+  鉢: ['bo', 'ba'],
+  涅: ['nie'],
+  槃: ['pan'],
+  磐: ['pan'],
+  度: ['du', 'tu'],
+  药: ['yao', 'ya'],
+  藥: ['yao', 'ya'],
+  师: ['shi'],
+  師: ['shi'],
+  佛: ['fo', 'fu', 'bu'],
+  顶: ['ding'],
+  頂: ['ding'],
+  伞: ['san'],
+  傘: ['san'],
+  盖: ['gai'],
+  蓋: ['gai'],
+  冒: ['mao', 'bo'],
+  吠: ['fei', 'vai', 'wei'],
+  吡: ['bi', 'pi'],
+  藥叉: ['yao'],
+};
+
+// Lazy BMP + astral CJK character -> Mandarin pinyin string index built from CJK_PHONETIC_GROUPS
+let pinyinByBmpIdx: Uint16Array | null = null;
+let pinyinSyllableList: string[] = [];
+let pinyinByAstralCp: Map<number, string> | null = null;
+
+function ensurePinyinLookup(): {
+  bmpIdx: Uint16Array;
+  syllables: string[];
+  astral: Map<number, string>;
+} {
+  if (pinyinByBmpIdx && pinyinByAstralCp) {
+    return {
+      bmpIdx: pinyinByBmpIdx,
+      syllables: pinyinSyllableList,
+      astral: pinyinByAstralCp,
+    };
+  }
+
+  const bmpIdx = new Uint16Array(65536);
+  const syllables: string[] = ['']; // 1-based index into syllables
+  const astral = new Map<number, string>();
+  const src = CJK_PHONETIC_GROUPS;
+  const len = src.length;
+  let i = 0;
+
+  while (i < len) {
+    const lineStart = i;
+    while (i < len && src.charCodeAt(i) !== 58 /* ':' */ && src.charCodeAt(i) !== 10) {
+      i++;
+    }
+    if (i >= len) break;
+    if (src.charCodeAt(i) === 10) {
+      i++;
+      continue;
+    }
+    const syl = src.slice(lineStart, i);
+    const sylId = syllables.length;
+    syllables.push(syl);
+    i++; // skip ':'
+
+    while (i < len) {
+      const cu = src.charCodeAt(i);
+      if (cu === 10) {
+        i++;
+        break;
+      }
+      if (cu >= 0xd800 && cu <= 0xdbff && i + 1 < len) {
+        const cp = src.codePointAt(i)!;
+        if (!astral.has(cp)) {
+          astral.set(cp, syl);
+        }
+        i += 2;
+      } else {
+        if (bmpIdx[cu] === 0) {
+          bmpIdx[cu] = sylId;
+        }
+        i++;
+      }
+    }
+  }
+
+  pinyinByBmpIdx = bmpIdx;
+  pinyinSyllableList = syllables;
+  pinyinByAstralCp = astral;
+  return { bmpIdx, syllables, astral };
+}
+
+/**
+ * Returns all valid toneless Mandarin pinyin readings for a single CJK character
+ * (Unihan kMandarin base + Buddhist chanting polyphone readings).
+ */
+export function getMandarinPinyinsForChar(ch: string): string[] {
+  if (!ch) return [];
+  const { bmpIdx, syllables, astral } = ensurePinyinLookup();
+  const out: string[] = [];
+  const pushUnique = (py: string | undefined) => {
+    if (py && !out.includes(py)) out.push(py);
+  };
+
+  const extraDirect = BUDDHIST_EXTRA_PINYINS[ch];
+  if (extraDirect) {
+    for (const p of extraDirect) pushUnique(p);
+  }
+
+  const folded = foldCjkVariant(ch);
+  if (folded !== ch) {
+    const extraFolded = BUDDHIST_EXTRA_PINYINS[folded];
+    if (extraFolded) {
+      for (const p of extraFolded) pushUnique(p);
+    }
+  }
+
+  const lookupBase = (c: string): string => {
+    const c0 = c.charCodeAt(0);
+    if (c0 < 0x2e80) return '';
+    if (c0 >= 0xd800 && c0 <= 0xdbff && c.length >= 2) {
+      return astral.get(c.codePointAt(0)!) ?? '';
+    }
+    const id = bmpIdx[c0];
+    return id > 0 ? syllables[id] : '';
+  };
+
+  pushUnique(lookupBase(ch));
+  if (folded !== ch) pushUnique(lookupBase(folded));
+
+  return out;
+}
+
+const PINYIN_INITIALS = [
+  'zh',
+  'ch',
+  'sh',
+  'b',
+  'p',
+  'm',
+  'f',
+  'd',
+  't',
+  'n',
+  'l',
+  'g',
+  'k',
+  'h',
+  'j',
+  'q',
+  'x',
+  'z',
+  'c',
+  's',
+  'r',
+  'y',
+  'w',
+  'v',
+] as const;
+
+export interface ParsedPinyin {
+  raw: string;
+  initial: string;
+  final: string;
+}
+
+export function parsePinyinParts(raw: string): ParsedPinyin {
+  const clean = (raw || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!clean) return { raw: '', initial: '', final: '' };
+  for (const ini of PINYIN_INITIALS) {
+    if (clean.startsWith(ini)) {
+      return { raw: clean, initial: ini, final: clean.slice(ini.length) };
+    }
+  }
+  return { raw: clean, initial: '', final: clean };
+}
+
+/**
+ * Broad phonetic articulation class for consonant initials across Mandarin + Sanskrit chanting.
+ * Maps voicing/aspiration/retroflexion confusions common in Chinese ASR (e.g. b/p, d/t, z/zh/s/sh, l/n/r).
+ */
+function initialArticulationGroup(ini: string): string {
+  switch (ini) {
+    case 'b':
+    case 'p':
+      return 'LAB_STOP';
+    case 'm':
+      return 'LAB_NASAL';
+    case 'f':
+    case 'w':
+    case 'v':
+      return 'LAB_CONT';
+    case 'd':
+    case 't':
+      return 'COR_STOP';
+    case 'n':
+    case 'l':
+    case 'r':
+      return 'COR_SON';
+    case 'g':
+    case 'k':
+      return 'VEL_STOP';
+    case 'h':
+      return 'GLOT_FRIC';
+    case 'j':
+    case 'q':
+    case 'x':
+      return 'PAL_SIB';
+    case 'z':
+    case 'c':
+    case 's':
+    case 'zh':
+    case 'ch':
+    case 'sh':
+      return 'COR_SIB';
+    case 'y':
+    case '':
+      return 'VOWEL_ONSET';
+    default:
+      return ini;
+  }
+}
+
+/**
+ * Coarse vowel-nucleus class for Mandarin/Sanskrit finals so ASR slips like
+ * `san`/`sang`, `mu`/`mo`, `ya`/`ye`, `bu`/`bo`, `da`/`de`, `om`/`ong`/`an` still score well.
+ */
+function finalNucleusGroup(fin: string): string {
+  if (!fin) return 'V_EMPTY';
+  if (/^(a|ia|ua)$/.test(fin)) return 'V_A';
+  if (/^(an|ang|am|ian|iang|uan|uang)$/.test(fin)) return 'V_AN';
+  if (/^(e|ie|ue|ve|er|ei)$/.test(fin)) return 'V_E';
+  if (/^(en|eng|in|ing|un|vn)$/.test(fin)) return 'V_EN';
+  if (/^(i|yi|ui)$/.test(fin)) return 'V_I';
+  if (/^(o|uo|ou|ao|iao|iu)$/.test(fin)) return 'V_O';
+  if (/^(ong|iong|om|um)$/.test(fin)) return 'V_ONG';
+  if (/^(u|v|wu)$/.test(fin)) return 'V_U';
+  if (/^(ai|uai)$/.test(fin)) return 'V_AI';
+  return `V_${fin[0]}`;
+}
+
+/**
+ * Scores phonetic similarity between two toneless Mandarin / Sanskrit-romanized syllables in `[0, 1]`.
+ */
+export function scorePinyinSimilarity(pyA: string, pyB: string): number {
+  const a = parsePinyinParts(pyA);
+  const b = parsePinyinParts(pyB);
+  if (!a.raw || !b.raw) return 0;
+  if (a.raw === b.raw) return 0.96;
+
+  // Common whole-syllable chanting equivalences (e.g. weng/ong/om, mu/mo, sa/suo, ge/ga, ye/ya, na/nan)
+  const pairKey = a.raw < b.raw ? `${a.raw}|${b.raw}` : `${b.raw}|${a.raw}`;
+  if (
+    pairKey === 'om|ong' ||
+    pairKey === 'om|weng' ||
+    pairKey === 'ong|weng' ||
+    pairKey === 'an|om' ||
+    pairKey === 'an|ong' ||
+    pairKey === 'hong|hum' ||
+    pairKey === 'hong|hou' ||
+    pairKey === 'mo|mu' ||
+    pairKey === 'ma|mo' ||
+    pairKey === 'ma|mu' ||
+    pairKey === 'bo|bu' ||
+    pairKey === 'bo|pu' ||
+    pairKey === 'ba|bo' ||
+    pairKey === 'ba|wa' ||
+    pairKey === 'po|wa' ||
+    pairKey === 'sa|suo' ||
+    pairKey === 'sa|sha' ||
+    pairKey === 'ga|ge' ||
+    pairKey === 'ga|jia' ||
+    pairKey === 'ge|jie' ||
+    pairKey === 'ya|ye' ||
+    pairKey === 'na|nan' ||
+    pairKey === 'la|luo' ||
+    pairKey === 'ha|he' ||
+    pairKey === 'da|de' ||
+    pairKey === 'da|duo' ||
+    pairKey === 'da|tuo' ||
+    pairKey === 'de|die' ||
+    pairKey === 'di|ti' ||
+    pairKey === 'di|zhi' ||
+    pairKey === 'san|sang' ||
+    pairKey === 'seng|sang' ||
+    pairKey === 'mi|ni' ||
+    pairKey === 'wa|wei' ||
+    pairKey === 'fu|wa'
+  ) {
+    return 0.84;
+  }
+
+  const sameInitExact = a.initial === b.initial;
+  const initGroupA = initialArticulationGroup(a.initial);
+  const initGroupB = initialArticulationGroup(b.initial);
+  const sameInitGroup = initGroupA === initGroupB;
+
+  const sameFinExact = a.final === b.final;
+  const finGroupA = finalNucleusGroup(a.final);
+  const finGroupB = finalNucleusGroup(b.final);
+  const sameFinGroup = finGroupA === finGroupB;
+
+  // Cross-group soft similarities: PAL_SIB <-> COR_SIB (xi/si, qi/ci, ji/zi), PAL_SIB <-> VEL_STOP (jie/ge, jia/ga)
+  const softInitMatch =
+    sameInitGroup ||
+    (initGroupA === 'PAL_SIB' && (initGroupB === 'COR_SIB' || initGroupB === 'VEL_STOP')) ||
+    (initGroupB === 'PAL_SIB' && (initGroupA === 'COR_SIB' || initGroupA === 'VEL_STOP')) ||
+    (initGroupA === 'LAB_STOP' && initGroupB === 'LAB_CONT') ||
+    (initGroupB === 'LAB_STOP' && initGroupA === 'LAB_CONT') ||
+    (initGroupA === 'LAB_NASAL' && initGroupB === 'COR_SON') ||
+    (initGroupB === 'LAB_NASAL' && initGroupA === 'COR_SON');
+
+  // Soft vowel adjacencies: V_A <-> V_O / V_AN / V_E, V_U <-> V_O, V_I <-> V_E
+  const softFinMatch =
+    sameFinGroup ||
+    (finGroupA === 'V_A' && (finGroupB === 'V_AN' || finGroupB === 'V_E' || finGroupB === 'V_O')) ||
+    (finGroupB === 'V_A' && (finGroupA === 'V_AN' || finGroupA === 'V_E' || finGroupA === 'V_O')) ||
+    (finGroupA === 'V_U' && (finGroupB === 'V_O' || finGroupB === 'V_ONG')) ||
+    (finGroupB === 'V_U' && (finGroupA === 'V_O' || finGroupA === 'V_ONG')) ||
+    (finGroupA === 'V_I' && finGroupB === 'V_E') ||
+    (finGroupB === 'V_I' && finGroupA === 'V_E') ||
+    (finGroupA === 'V_AN' && (finGroupB === 'V_EN' || finGroupB === 'V_ONG')) ||
+    (finGroupB === 'V_AN' && (finGroupA === 'V_EN' || finGroupA === 'V_ONG'));
+
+  if (sameInitExact && sameFinGroup) return 0.84;
+  if (sameInitGroup && sameFinExact) return 0.82;
+  if (sameInitGroup && sameFinGroup) return 0.74;
+  if (sameInitExact && softFinMatch) return 0.68;
+  if (softInitMatch && sameFinExact) return 0.72;
+  if (softInitMatch && sameFinGroup) return 0.64;
+  if (sameInitGroup && softFinMatch) return 0.58;
+  if (sameFinExact && a.final.length >= 2) return 0.34;
+  if (softInitMatch && softFinMatch) return 0.46;
+  return 0;
+}
+
+/**
+ * Strips Sanskrit diacritics & simplifies aspirates/sibilants for fuzzy Latin/IAST matching.
+ */
+export function normalizeLatinPhonetic(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+    .replace(/sh/g, 's')
+    .replace(/ch/g, 'c')
+    .replace(/bh/g, 'b')
+    .replace(/dh/g, 'd')
+    .replace(/th/g, 't')
+    .replace(/kh/g, 'k')
+    .replace(/gh/g, 'g')
+    .replace(/ph/g, 'p')
+    .replace(/jh/g, 'j')
+    .replace(/v/g, 'w')
+    .replace(/y/g, 'y');
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = new Array<number>(n + 1);
+  let curr = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
+export function scoreLatinSimilarity(spokenLatin: string, targetIast: string): number {
+  const a = normalizeLatinPhonetic(spokenLatin);
+  const b = normalizeLatinPhonetic(targetIast);
+  if (!a || !b) return 0;
+  if (a === b) return 0.98;
+  if (a.length >= 2 && b.length >= 2 && (a.startsWith(b) || b.startsWith(a))) {
+    const ratio = Math.min(a.length, b.length) / Math.max(a.length, b.length);
+    return Math.max(0.65, ratio * 0.92);
+  }
+  const dist = levenshteinDistance(a, b);
+  const maxLen = Math.max(a.length, b.length);
+  const sim = 1 - dist / maxLen;
+  if (sim >= 0.55) return sim * 0.88;
+  return scorePinyinSimilarity(a, b) * 0.9;
+}
+
+const CJK_CHAR_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
+const PUNCT_OR_SPACE_RE = /^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u;
+
+export function isCjkChar(ch: string): boolean {
+  return Boolean(ch) && CJK_CHAR_RE.test(ch);
+}
+
+/**
+ * Splits a single syllable's `modernZh` string (e.g. `₍斯₎瓦`, `玛₍赫₎`, `萨`) into
+ * full-sized core characters and optional subscript characters.
+ */
+export function splitModernPhoneticCoreAndSub(rawModernZh: string): {
+  coreChars: string[];
+  subChars: string[];
+} {
+  const coreChars: string[] = [];
+  const subChars: string[] = [];
+  if (!rawModernZh) return { coreChars, subChars };
+
+  // Strip parenthesized IAST annotations like `(namaḥ)` if ever present
+  const withoutIast = rawModernZh.replace(/\([^)]*\)/g, '');
+  let inSub = false;
+  for (const ch of Array.from(withoutIast)) {
+    if (ch === PHONETIC_SUB_OPEN) {
+      inSub = true;
+      continue;
+    }
+    if (ch === PHONETIC_SUB_CLOSE) {
+      inSub = false;
+      continue;
+    }
+    if (PUNCT_OR_SPACE_RE.test(ch)) continue;
+    if (inSub) {
+      subChars.push(ch);
+    } else {
+      coreChars.push(ch);
+    }
+  }
+  return { coreChars, subChars };
+}
+
+export interface ChantingSyllableTarget {
+  /** 0-based ordinal within the current line */
+  ordinal: number;
+  /** 1-based prosodic syllable index matching `data-syl-index` in TheaterLiveFocalVerse (or 1-based char index for non-IAST lines) */
+  sylIndex: number;
+  /** Full-sized modern phonetic characters (e.g. ['玛']) */
+  modernCoreChars: string[];
+  /** Optional vowelless subscript characters (e.g. ['赫']) */
+  modernSubChars: string[];
+  /** Aligned Classical Chinese characters for this syllable (e.g. ['三']) */
+  classicalChars: string[];
+  /** Precomputed Mandarin pinyins for core modern + classical characters */
+  corePinyins: string[];
+  /** Precomputed Mandarin pinyins for optional subscript characters */
+  subPinyins: string[];
+  /** Normalized diacritic-free Latin/IAST syllable */
+  iastNorm: string;
+  /** Original IAST text */
+  iastRaw: string;
+  /** Display texts per script layer (for synchronized canvas video rendering!) */
+  displayByLayer: Record<TheaterScriptLayerId, string>;
+  /** Prosodic weight for acoustic dwell gating */
+  weight: 'guru' | 'laghu';
+}
+
+export interface ChantingLineTarget {
+  segmentKey: string;
+  verseIdx: number;
+  segmentIdx: number;
+  segmentCount: number;
+  /** 'syllable' for IAST-aligned Sanskrit/Pāli lines; 'char' for non-IAST pure Chinese/Tibetan lines */
+  trackingMode: 'syllable' | 'char';
+  units: ChantingSyllableTarget[];
+  /** Primary non-IAST layer id when trackingMode === 'char' */
+  charPrimaryLayer?: TheaterScriptLayerId;
+}
+
+/**
+ * Extracts a clean 1-to-1 ordered sequence of chantable targets from any `TheaterVerseSegment`.
+ * Supports BOTH IAST-aligned Sanskrit/Pāli mantras AND pure Chinese/Tibetan entries.
+ */
+export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingLineTarget {
+  const { plan, display } = segment;
+
+  // Path A: IAST-aligned prosodic syllables (covers 95%+ of all dhāraṇī entries)
+  if (plan.enrichedSyllables.length > 0) {
+    const classicalBySyl = new Map<number, string[]>();
+    const siddhamBySyl = new Map<number, string>();
+    const devaBySyl = new Map<number, string>();
+    const modernFallbackBySyl = new Map<number, string>();
+    const meaningBySyl = new Map<number, string>();
+
+    for (const unit of plan.units) {
+      if (unit.classicalTokens && unit.classicalTokens.length > 0) {
+        for (const tok of unit.classicalTokens) {
+          if (tok.kind !== 'token') continue;
+          const chars = Array.from(tok.text).filter((c) => !PUNCT_OR_SPACE_RE.test(c));
+          if (chars.length === 0) continue;
+          const spanCount = Math.max(1, tok.lastSylIndex - tok.firstSylIndex + 1);
+          if (spanCount === 1) {
+            const prev = classicalBySyl.get(tok.firstSylIndex) ?? [];
+            classicalBySyl.set(tok.firstSylIndex, [...prev, ...chars]);
+          } else {
+            // Distribute evenly across the covered syllables
+            for (let offset = 0; offset < spanCount; offset++) {
+              const sIdx = tok.firstSylIndex + offset;
+              const start = Math.floor((offset * chars.length) / spanCount);
+              const end = Math.max(start + 1, Math.floor(((offset + 1) * chars.length) / spanCount));
+              const slice = chars.slice(start, Math.min(chars.length, end));
+              if (slice.length > 0) {
+                const prev = classicalBySyl.get(sIdx) ?? [];
+                classicalBySyl.set(sIdx, [...prev, ...slice]);
+              }
+            }
+          }
+        }
+      }
+
+      if (unit.originalSiddhamTokens && unit.originalSiddhamTokens.length > 0) {
+        for (const tok of unit.originalSiddhamTokens) {
+          if (tok.kind !== 'token') continue;
+          const cur = siddhamBySyl.get(tok.firstSylIndex) ?? '';
+          siddhamBySyl.set(tok.firstSylIndex, cur + tok.text);
+        }
+      } else if (unit.siddhamAksharaTokens && unit.siddhamAksharaTokens.length > 0) {
+        for (const tok of unit.siddhamAksharaTokens) {
+          const cur = siddhamBySyl.get(tok.sylIndex) ?? '';
+          siddhamBySyl.set(tok.sylIndex, cur + tok.siddham);
+        }
+      }
+
+      if (unit.devanagariAksharaTokens && unit.devanagariAksharaTokens.length > 0) {
+        for (const tok of unit.devanagariAksharaTokens) {
+          const cur = devaBySyl.get(tok.sylIndex) ?? '';
+          devaBySyl.set(tok.sylIndex, cur + tok.devanagari);
+        }
+      }
+
+      if (!plan.canUseInlineModernSyllables && unit.fallbackModernTokens) {
+        for (const tok of unit.fallbackModernTokens) {
+          if (tok.kind !== 'token') continue;
+          const cur = modernFallbackBySyl.get(tok.firstSylIndex) ?? '';
+          modernFallbackBySyl.set(tok.firstSylIndex, cur + tok.text);
+        }
+      }
+    }
+
+    for (const mTok of plan.meaningTokens) {
+      if (mTok.kind !== 'token') continue;
+      const cur = meaningBySyl.get(mTok.firstSylIndex) ?? '';
+      meaningBySyl.set(mTok.firstSylIndex, cur + mTok.text);
+    }
+
+    const units: ChantingSyllableTarget[] = plan.enrichedSyllables.map((syl, ordinal) => {
+      const modernRaw = plan.canUseInlineModernSyllables
+        ? syl.modernZh || ''
+        : modernFallbackBySyl.get(syl.index) || syl.modernZh || '';
+      const { coreChars, subChars } = splitModernPhoneticCoreAndSub(modernRaw);
+      const classicalChars = classicalBySyl.get(syl.index) ?? [];
+
+      const corePinyins: string[] = [];
+      const addPy = (list: string[], py: string) => {
+        if (py && !list.includes(py)) list.push(py);
+      };
+      for (const c of coreChars) {
+        for (const py of getMandarinPinyinsForChar(c)) addPy(corePinyins, py);
+      }
+      for (const c of classicalChars) {
+        for (const py of getMandarinPinyinsForChar(c)) addPy(corePinyins, py);
+      }
+      const iastNorm = normalizeLatinPhonetic(syl.iast);
+      if (iastNorm) addPy(corePinyins, iastNorm);
+
+      const subPinyins: string[] = [];
+      for (const c of subChars) {
+        for (const py of getMandarinPinyinsForChar(c)) addPy(subPinyins, py);
+      }
+
+      const prevSyl = ordinal > 0 ? plan.enrichedSyllables[ordinal - 1] : null;
+      const needsGap = Boolean(prevSyl && syl.wordIndex !== prevSyl.wordIndex);
+      const gap = needsGap ? ' ' : '';
+
+      return {
+        ordinal,
+        sylIndex: syl.index,
+        modernCoreChars: coreChars,
+        modernSubChars: subChars,
+        classicalChars,
+        corePinyins,
+        subPinyins,
+        iastNorm,
+        iastRaw: syl.iast,
+        displayByLayer: {
+          siddham: (gap && (siddhamBySyl.get(syl.index) || '') ? gap : '') + (siddhamBySyl.get(syl.index) || ''),
+          phonetic: gap + modernRaw,
+          iast: gap + (syl.hyphenBefore ? '-' : '') + syl.iast,
+          classical: classicalChars.join(''),
+          devanagari: (gap && (devaBySyl.get(syl.index) || '') ? gap : '') + (devaBySyl.get(syl.index) || ''),
+          meaning: meaningBySyl.get(syl.index) || '',
+        },
+        weight: syl.weight === 'guru' ? 'guru' : 'laghu',
+      };
+    });
+
+    return {
+      segmentKey: segment.key,
+      verseIdx: segment.verseIdx,
+      segmentIdx: segment.segmentIdx,
+      segmentCount: segment.segmentCount,
+      trackingMode: 'syllable',
+      units,
+    };
+  }
+
+  // Path B: Non-IAST pure Chinese / Tibetan / diplomatic line (character-by-character tracking)
+  const primaryLayer: TheaterScriptLayerId =
+    (['classical', 'phonetic', 'siddham', 'devanagari', 'meaning'] as const).find(
+      (id) => getLayerDisplayText(display, id).trim().length > 0
+    ) || 'classical';
+  const rawText = stripPhoneticSubscriptMarkers(getLayerDisplayText(display, primaryLayer));
+  const rawChars = Array.from(rawText).filter((ch) => !PUNCT_OR_SPACE_RE.test(ch));
+
+  const units: ChantingSyllableTarget[] = rawChars.map((ch, ordinal) => {
+    const pys = isCjkChar(ch) ? getMandarinPinyinsForChar(ch) : [];
+    const latin = !isCjkChar(ch) ? normalizeLatinPhonetic(ch) : '';
+    const corePinyins = latin ? [...pys, latin] : pys;
+    return {
+      ordinal,
+      sylIndex: ordinal + 1,
+      modernCoreChars: primaryLayer === 'phonetic' ? [ch] : [],
+      modernSubChars: [],
+      classicalChars: primaryLayer === 'classical' ? [ch] : [ch],
+      corePinyins,
+      subPinyins: [],
+      iastNorm: latin,
+      iastRaw: latin || ch,
+      displayByLayer: {
+        siddham: primaryLayer === 'siddham' ? ch : '',
+        phonetic: primaryLayer === 'phonetic' ? ch : '',
+        iast: '',
+        classical: primaryLayer === 'classical' ? ch : '',
+        devanagari: primaryLayer === 'devanagari' ? ch : '',
+        meaning: primaryLayer === 'meaning' ? ch : '',
+      },
+      weight: 'laghu',
+    };
+  });
+
+  return {
+    segmentKey: segment.key,
+    verseIdx: segment.verseIdx,
+    segmentIdx: segment.segmentIdx,
+    segmentCount: segment.segmentCount,
+    trackingMode: 'char',
+    charPrimaryLayer: primaryLayer,
+    units,
+  };
+}
+
+export interface SpokenToken {
+  kind: 'cjk' | 'latin';
+  text: string;
+  pinyins: string[];
+  latinNorm: string;
+  /** End character index (exclusive) inside the input transcript string */
+  endCharOffset: number;
+}
+
+/**
+ * Tokenizes a raw ASR transcript into an ordered stream of CJK characters and Latin/Pinyin words,
+ * tracking exact end-character offsets for seamless cross-line transcript carryover.
+ */
+export function tokenizeSpokenTranscript(transcript: string): SpokenToken[] {
+  if (!transcript) return [];
+  const tokens: SpokenToken[] = [];
+  let i = 0;
+  const len = transcript.length;
+
+  while (i < len) {
+    const cp = transcript.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const ch = transcript.slice(i, i + step);
+
+    if (isCjkChar(ch)) {
+      tokens.push({
+        kind: 'cjk',
+        text: ch,
+        pinyins: getMandarinPinyinsForChar(ch),
+        latinNorm: '',
+        endCharOffset: i + step,
+      });
+      i += step;
+      continue;
+    }
+
+    if (/[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/.test(ch)) {
+      const start = i;
+      i += step;
+      while (i < len) {
+        const nextCp = transcript.codePointAt(i)!;
+        const nextStep = nextCp > 0xffff ? 2 : 1;
+        const nextCh = transcript.slice(i, i + nextStep);
+        if (/[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/.test(nextCh)) {
+          i += nextStep;
+        } else {
+          break;
+        }
+      }
+      const word = transcript.slice(start, i);
+      const norm = normalizeLatinPhonetic(word);
+      if (norm) {
+        // Split longer Latin/English ASR words (e.g. "paragate" -> "pa","ra","ga","te") into approximate vowel syllables
+        const approxSyls = splitLatinWordIntoApproxSyllables(norm);
+        for (let s = 0; s < approxSyls.length; s++) {
+          const piece = approxSyls[s];
+          tokens.push({
+            kind: 'latin',
+            text: piece,
+            pinyins: [piece],
+            latinNorm: piece,
+            endCharOffset: s === approxSyls.length - 1 ? i : start + Math.max(1, Math.round(((s + 1) / approxSyls.length) * (i - start))),
+          });
+        }
+      }
+      continue;
+    }
+
+    i += step;
+  }
+
+  return tokens;
+}
+
+function splitLatinWordIntoApproxSyllables(norm: string): string[] {
+  if (norm.length <= 3) return [norm];
+  const parts: string[] = [];
+  const matches = norm.match(/[^aeiou]*[aeiou]+(?:[^aeiou](?![aeiou]))?/g);
+  if (!matches || matches.length === 0) return [norm];
+  let covered = 0;
+  for (const m of matches) {
+    parts.push(m);
+    covered += m.length;
+  }
+  if (covered < norm.length && parts.length > 0) {
+    parts[parts.length - 1] += norm.slice(covered);
+  }
+  return parts;
+}
+
+/**
+ * Computes match score in `[0, 1]` between one spoken token and one target syllable.
+ */
+export function scoreSpokenTokenAgainstTarget(
+  token: SpokenToken,
+  target: ChantingSyllableTarget
+): { score: number; isSubscriptOnly: boolean } {
+  if (token.kind === 'cjk') {
+    const foldedSpoken = foldCjkVariant(token.text);
+
+    // 1. Exact character match against modern core or classical Han
+    for (const c of target.modernCoreChars) {
+      if (c === token.text || foldCjkVariant(c) === foldedSpoken) {
+        return { score: 1.0, isSubscriptOnly: false };
+      }
+    }
+    for (const c of target.classicalChars) {
+      if (c === token.text || foldCjkVariant(c) === foldedSpoken) {
+        return { score: 1.0, isSubscriptOnly: false };
+      }
+    }
+
+    // 2. Mandarin Pinyin homophone / phonetic similarity against core target
+    let bestCore = 0;
+    for (const sPy of token.pinyins) {
+      for (const tPy of target.corePinyins) {
+        const s = scorePinyinSimilarity(sPy, tPy);
+        if (s > bestCore) bestCore = s;
+      }
+      if (target.iastNorm) {
+        const sIast = scoreLatinSimilarity(sPy, target.iastNorm);
+        if (sIast > bestCore) bestCore = sIast;
+      }
+    }
+
+    // 3. Check optional subscript attachment (e.g. spoken `赫` after `玛` in `玛₍赫₎`)
+    let bestSub = 0;
+    for (const subCh of target.modernSubChars) {
+      if (subCh === token.text || foldCjkVariant(subCh) === foldedSpoken) {
+        bestSub = 0.92;
+        break;
+      }
+    }
+    if (bestSub < 0.92 && target.subPinyins.length > 0) {
+      for (const sPy of token.pinyins) {
+        for (const subPy of target.subPinyins) {
+          const s = scorePinyinSimilarity(sPy, subPy);
+          if (s > bestSub) bestSub = s;
+        }
+      }
+    }
+
+    if (bestCore >= 0.52) {
+      return { score: bestCore, isSubscriptOnly: false };
+    }
+    if (bestSub >= 0.65 && bestSub > bestCore) {
+      return { score: bestSub, isSubscriptOnly: true };
+    }
+    return { score: bestCore, isSubscriptOnly: false };
+  }
+
+  // Latin spoken token vs IAST / core pinyins
+  let best = 0;
+  if (target.iastNorm) {
+    best = Math.max(best, scoreLatinSimilarity(token.latinNorm, target.iastNorm));
+  }
+  for (const tPy of target.corePinyins) {
+    best = Math.max(best, scorePinyinSimilarity(token.latinNorm, tPy));
+  }
+  return { score: best, isSubscriptOnly: false };
+}
+
+export interface ChantingLineProgressState {
+  /** Number of target units completed so far (`0..target.units.length`) */
+  completedCount: number;
+  /** Highest 1-based syllable index already chanted (for IAST lines) */
+  chantedUpToSylIndex: number;
+  /** Active highlighted 1-based syllable index (`null` before first spoken syllable) */
+  activeSylIndex: number | null;
+  /** Highest 1-based char index already chanted (for non-IAST lines) */
+  chantedUpToCharIndex: number;
+  /** Active highlighted 1-based char index (`null` before first spoken char) */
+  activeCharIndex: number | null;
+  /** True when the user has finished chanting this entire line */
+  lineCompleted: boolean;
+  /** Character offset in the supplied transcript consumed up to the best match */
+  consumedChars: number;
+  /** Match confidence in `[0, 1]` */
+  confidence: number;
+  /** Matched spoken snippet for visual feedback */
+  matchedSnippet: string;
+}
+
+export function createInitialLineProgress(): ChantingLineProgressState {
+  return {
+    completedCount: 0,
+    chantedUpToSylIndex: 0,
+    activeSylIndex: null,
+    chantedUpToCharIndex: 0,
+    activeCharIndex: null,
+    lineCompleted: false,
+    consumedChars: 0,
+    confidence: 0,
+    matchedSnippet: '',
+  };
+}
+
+/**
+ * Builds a `ChantingLineProgressState` directly from a target count (used by acoustic engine
+ * and manual click-to-sync so all progress sources produce identical highlight coordinates!).
+ */
+export function buildProgressFromCount(
+  target: ChantingLineTarget,
+  completedCount: number,
+  extra?: Partial<Pick<ChantingLineProgressState, 'consumedChars' | 'confidence' | 'matchedSnippet'>>
+): ChantingLineProgressState {
+  const total = target.units.length;
+  const clamped = Math.max(0, Math.min(total, Math.round(completedCount)));
+  if (total === 0 || clamped === 0) {
+    return {
+      ...createInitialLineProgress(),
+      consumedChars: extra?.consumedChars ?? 0,
+      confidence: extra?.confidence ?? 0,
+      matchedSnippet: extra?.matchedSnippet ?? '',
+    };
+  }
+
+  const lastDoneUnit = target.units[clamped - 1];
+  const lineCompleted = clamped >= total;
+  const currentUnit = lastDoneUnit;
+
+  if (target.trackingMode === 'syllable') {
+    return {
+      completedCount: clamped,
+      chantedUpToSylIndex: lastDoneUnit.sylIndex,
+      activeSylIndex: currentUnit.sylIndex,
+      chantedUpToCharIndex: 0,
+      activeCharIndex: null,
+      lineCompleted,
+      consumedChars: extra?.consumedChars ?? 0,
+      confidence: extra?.confidence ?? 1,
+      matchedSnippet: extra?.matchedSnippet ?? '',
+    };
+  }
+
+  return {
+    completedCount: clamped,
+    chantedUpToSylIndex: 0,
+    activeSylIndex: null,
+    chantedUpToCharIndex: lastDoneUnit.sylIndex,
+    activeCharIndex: currentUnit.sylIndex,
+    lineCompleted,
+    consumedChars: extra?.consumedChars ?? 0,
+    confidence: extra?.confidence ?? 1,
+    matchedSnippet: extra?.matchedSnippet ?? '',
+  };
+}
+
+export interface AlignTranscriptOptions {
+  sensitivity?: ChantingSensitivity;
+  /** True when Web Speech API marked this transcript final (or user paused speaking briefly) */
+  isFinalOrPause?: boolean;
+}
+
+/**
+ * Aligns one or more ASR transcript candidates against `target`, advancing monotonically from
+ * `prev.completedCount` toward the end of the line.
+ */
+export function alignTranscriptToChantingLine(
+  target: ChantingLineTarget,
+  spokenCandidates: readonly string[],
+  prev: ChantingLineProgressState,
+  opts: AlignTranscriptOptions = {}
+): ChantingLineProgressState {
+  const total = target.units.length;
+  if (total === 0 || prev.lineCompleted) return prev;
+
+  const sensitivity = opts.sensitivity ?? 'balanced';
+  const matchThreshold =
+    sensitivity === 'sensitive' ? 0.46 : sensitivity === 'gentle' ? 0.62 : 0.54;
+  const skipPenalty =
+    sensitivity === 'sensitive' ? 0.52 : sensitivity === 'gentle' ? 0.72 : 0.62;
+
+  let bestState = prev;
+  let bestScore = -1;
+
+  for (const rawCandidate of spokenCandidates) {
+    const trimmed = (rawCandidate || '').trim();
+    if (!trimmed) continue;
+    const tokens = tokenizeSpokenTranscript(trimmed);
+    if (tokens.length === 0) continue;
+
+    const evaluated = alignSingleTokenStream(
+      target,
+      tokens,
+      trimmed,
+      prev.completedCount,
+      matchThreshold,
+      skipPenalty,
+      Boolean(opts.isFinalOrPause)
+    );
+
+    if (
+      evaluated.completedCount > bestState.completedCount ||
+      (evaluated.completedCount === bestState.completedCount &&
+        evaluated.score > bestScore &&
+        evaluated.completedCount > prev.completedCount)
+    ) {
+      bestScore = evaluated.score;
+      bestState = buildProgressFromCount(target, evaluated.completedCount, {
+        consumedChars: evaluated.consumedChars,
+        confidence: evaluated.confidence,
+        matchedSnippet: trimmed.slice(0, evaluated.consumedChars || trimmed.length),
+      });
+      if (evaluated.forceLineComplete) {
+        bestState = {
+          ...buildProgressFromCount(target, total, {
+            consumedChars: evaluated.consumedChars,
+            confidence: evaluated.confidence,
+            matchedSnippet: trimmed.slice(0, evaluated.consumedChars || trimmed.length),
+          }),
+          lineCompleted: true,
+        };
+      }
+    }
+  }
+
+  return bestState;
+}
+
+interface SingleStreamAlignment {
+  completedCount: number;
+  consumedChars: number;
+  score: number;
+  confidence: number;
+  forceLineComplete: boolean;
+}
+
+/**
+ * Bounded forward greedy+lookahead DP over `(spoken tokens)` x `(remaining target syllables)`:
+ * - Consumes tokens sequentially against target units starting near `startCompleted`.
+ * - Allows subscript characters (`₍赫₎`, `₍普₎`) or extra intra-syllable chars (like `萨姆` = 2 chars for 1 syllable)
+ *   to stay attached to the just-matched syllable without prematurely skipping ahead.
+ * - Allows bridging 1 missed target syllable ONLY when the following syllable matches cleanly (or >= 2 strong matches for bridging 2).
+ */
+function alignSingleTokenStream(
+  target: ChantingLineTarget,
+  tokens: readonly SpokenToken[],
+  rawText: string,
+  startCompleted: number,
+  matchThreshold: number,
+  skipPenalty: number,
+  isFinalOrPause: boolean
+): SingleStreamAlignment {
+  const total = target.units.length;
+  let cursor = startCompleted; // next unmatched target index (0..total)
+  let matchedUnits = 0;
+  let totalMatchScore = 0;
+  let lastConsumedOffset = 0;
+  let consecutiveMisses = 0;
+
+  // Also allow aligning from the very beginning of the line when ASR sends the cumulative
+  // interim transcript for the entire sentence ("萨姆呀克" -> "萨姆呀克桑布达").
+  const runs: number[] = startCompleted > 0 ? [0, startCompleted] : [0];
+  let bestResult: SingleStreamAlignment = {
+    completedCount: startCompleted,
+    consumedChars: 0,
+    score: 0,
+    confidence: 0,
+    forceLineComplete: false,
+  };
+  let run0Meta: { cursor: number; matchedUnits: number; score: number } | null = null;
+
+  for (const initialCursor of runs) {
+    cursor = initialCursor;
+    matchedUnits = 0;
+    totalMatchScore = 0;
+    lastConsumedOffset = 0;
+    consecutiveMisses = 0;
+    let lastMatchedFinalUnit = false;
+
+    for (let t = 0; t < tokens.length && cursor < total; t++) {
+      const tok = tokens[t];
+
+      // 1. Check if token matches an optional subscript OR secondary core char on the JUST-completed syllable
+      if (cursor > initialCursor) {
+        const prevUnit = target.units[cursor - 1];
+        const prevEval = scoreSpokenTokenAgainstTarget(tok, prevUnit);
+        const curEval = scoreSpokenTokenAgainstTarget(tok, target.units[cursor]);
+
+        // Absorb subscript (e.g. 赫 in 玛₍赫₎) or 2nd character of a multi-char syllable (e.g. 姆 in 萨姆)
+        // when it belongs clearly to prevUnit and NOT better to cursor!
+        const prevCanAbsorbExtra =
+          prevEval.isSubscriptOnly ||
+          prevUnit.modernCoreChars.length > 1 ||
+          prevUnit.classicalChars.length > 1;
+        if (
+          prevCanAbsorbExtra &&
+          prevEval.score >= matchThreshold &&
+          prevEval.score > curEval.score + 0.08
+        ) {
+          lastConsumedOffset = tok.endCharOffset;
+          consecutiveMisses = 0;
+          continue;
+        }
+      }
+
+      // 2. Direct match on the next expected syllable (`cursor`)
+      const direct = scoreSpokenTokenAgainstTarget(tok, target.units[cursor]);
+      if (!direct.isSubscriptOnly && direct.score >= matchThreshold) {
+        cursor += 1;
+        matchedUnits += 1;
+        totalMatchScore += direct.score;
+        lastConsumedOffset = tok.endCharOffset;
+        consecutiveMisses = 0;
+        if (cursor === total) {
+          lastMatchedFinalUnit = true;
+        }
+        continue;
+      }
+
+      // 3. Lookahead 1..2 syllables ahead (guarded by lookahead confirmation so 1 stray noise char cannot jump!)
+      let jumped = false;
+      const maxJump = Math.min(2, total - 1 - cursor);
+      for (let jump = 1; jump <= maxJump; jump++) {
+        const candIdx = cursor + jump;
+        const candEval = scoreSpokenTokenAgainstTarget(tok, target.units[candIdx]);
+        if (candEval.isSubscriptOnly || candEval.score < matchThreshold + 0.08) {
+          continue;
+        }
+
+        // Verify confirmation: either next spoken token also matches candIdx+1, OR candEval is very strong (>=0.82)
+        // for jump===1 when we already have phonetic lock (or <=1 miss and a short utterance),
+        // OR candIdx is the final syllable of the line with high confidence and enough prior progress!
+        let confirmed = false;
+        if (t + 1 < tokens.length && candIdx + 1 < total) {
+          const nextTokEval = scoreSpokenTokenAgainstTarget(tokens[t + 1], target.units[candIdx + 1]);
+          if (!nextTokEval.isSubscriptOnly && nextTokEval.score >= matchThreshold) {
+            confirmed = true;
+          }
+        }
+        if (
+          !confirmed &&
+          jump === 1 &&
+          candEval.score >= 0.82 &&
+          (matchedUnits >= 1 || (consecutiveMisses <= 1 && tokens.length <= 2))
+        ) {
+          confirmed = true;
+        } else if (
+          !confirmed &&
+          jump === 1 &&
+          candIdx === total - 1 &&
+          candEval.score >= matchThreshold + 0.14 &&
+          (matchedUnits >= Math.max(1, Math.floor(total * 0.45)) ||
+            (isFinalOrPause && consecutiveMisses <= 1))
+        ) {
+          confirmed = true;
+        }
+
+        if (confirmed) {
+          cursor = candIdx + 1;
+          matchedUnits += 1;
+          totalMatchScore += Math.max(0.2, candEval.score - jump * skipPenalty * 0.35);
+          lastConsumedOffset = tok.endCharOffset;
+          consecutiveMisses = 0;
+          jumped = true;
+          if (cursor === total) {
+            lastMatchedFinalUnit = true;
+          }
+          break;
+        }
+      }
+
+      if (!jumped) {
+        consecutiveMisses += 1;
+        // If user is speaking continuously right through a short hard Sanskrit syllable that ASR mangled
+        // into an unrelated character, allow graceful 1-syllable progress ONLY when total spoken tokens
+        // match the remaining line rhythm and we already have verified phonetic lock on this line.
+        if (
+          consecutiveMisses >= 2 &&
+          matchedUnits >= 2 &&
+          t + 1 < tokens.length &&
+          cursor + 1 < total
+        ) {
+          const lookNext = scoreSpokenTokenAgainstTarget(tokens[t + 1], target.units[cursor + 1]);
+          if (!lookNext.isSubscriptOnly && lookNext.score >= matchThreshold) {
+            cursor += 1;
+            consecutiveMisses = 0;
+          }
+        }
+      }
+    }
+
+    if (initialCursor === 0) {
+      run0Meta = { cursor, matchedUnits, score: totalMatchScore };
+    } else if (
+      run0Meta &&
+      run0Meta.cursor <= startCompleted &&
+      run0Meta.matchedUnits >= tokens.length &&
+      run0Meta.matchedUnits >= matchedUnits &&
+      run0Meta.score >= totalMatchScore + 0.15
+    ) {
+      // Utterance is a cleaner match for the already-completed prefix (e.g. user repeated the
+      // opening syllable or ASR reset an interim hypothesis) rather than genuine new progress.
+      continue;
+    }
+
+    const effectiveCompleted = Math.max(startCompleted, cursor);
+    const avgConf = matchedUnits > 0 ? Math.min(1, totalMatchScore / matchedUnits) : 0;
+
+    // Graceful line completion when user spoke >=85% of a >=4-syllable line and paused / hit the end
+    const nearEndComplete =
+      effectiveCompleted >= total ||
+      (total >= 4 &&
+        effectiveCompleted >= total - 1 &&
+        isFinalOrPause &&
+        matchedUnits >= Math.max(2, Math.floor(total * 0.6))) ||
+      lastMatchedFinalUnit;
+
+    const candidateResult: SingleStreamAlignment = {
+      completedCount: effectiveCompleted,
+      consumedChars: lastConsumedOffset || (nearEndComplete ? rawText.length : 0),
+      score: totalMatchScore,
+      confidence: avgConf,
+      forceLineComplete: nearEndComplete && effectiveCompleted >= Math.max(1, total - 1),
+    };
+
+    if (
+      candidateResult.completedCount > bestResult.completedCount ||
+      (candidateResult.completedCount === bestResult.completedCount &&
+        candidateResult.score > bestResult.score)
+    ) {
+      bestResult = candidateResult;
+    }
+  }
+
+  return bestResult;
+}

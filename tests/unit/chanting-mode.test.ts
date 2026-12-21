@@ -1,0 +1,534 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
+import type { DharaniEntry } from '../../src/types/kosaTypes';
+import {
+  alignTranscriptToChantingLine,
+  buildChantingLineTarget,
+  createInitialLineProgress,
+  getMandarinPinyinsForChar,
+  scorePinyinSimilarity,
+  splitModernPhoneticCoreAndSub,
+} from '../../src/core/chanting/chantingAlignmentEngine';
+import {
+  createAcousticDetectorState,
+  resetAcousticLineTracking,
+  stepAcousticSyllableDetector,
+} from '../../src/core/chanting/acousticSyllableDetector';
+import {
+  buildSemanticTheaterVerseSegments,
+  type TheaterStageLayerFlags,
+} from '../../src/core/theater/theaterInterlinear';
+import { resolveTheaterVerseDisplay } from '../../src/core/theater/theaterFeed';
+import {
+  buildChantingExportFileName,
+  formatChantingDuration,
+} from '../../src/services/chanting/chantingVideoRecorder';
+import {
+  encodeRecordedChantingToWav,
+  mergeInt16ChunksToFloat32,
+  type CompletedChantingRecording,
+} from '../../src/services/chanting/liveChantingController';
+import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
+import { DEFAULT_SCRIPT_CONFIG } from '../../src/services/storage/storageService';
+import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
+
+const IDLE_PLAYBACK: PlaybackState = {
+  isPlaying: false,
+  isLoadingAudio: false,
+  currentVerseIndex: null,
+  currentSyllableIndex: null,
+  currentSyllableIast: null,
+  currentSyllableModernZh: null,
+  progress: 0,
+  rate: 1,
+  voice: 'male',
+  mode: 'neural-vits-48k',
+  omDroneActive: false,
+  loopVerse: false,
+  autoScroll: true,
+  activeEngineLabel: '48kHz 神经梵音',
+  onnxStatus: 'idle',
+  autoplayBlocked: false,
+};
+
+const ALL_LAYERS: TheaterStageLayerFlags = {
+  showSiddham: true,
+  showModernPhoneticZh: true,
+  showIast: true,
+  showClassicalZh: true,
+  showDevanagari: false,
+  showMeaningZh: false,
+};
+
+function makeChantingTestEntry(): DharaniEntry {
+  const base = FIRST_SCREEN_CORPUS[0];
+  return {
+    ...base,
+    id: 'test-chanting-mantra',
+    titleZh: '大佛顶大白伞盖测试真言',
+    verses: [
+      {
+        ...base.verses[0],
+        id: 'ch-v1',
+        index: 1,
+        iast: 'samyaksambuddha',
+        modernPhoneticZh: '萨姆呀克桑布达',
+        classicalTranslitZh: '三藐三没驮',
+        siddhamOriginal: '',
+        devanagariOriginal: '',
+        fieldSources: {
+          iast: 'db-original',
+          siddham: 'derived-reference',
+          devanagari: 'derived-reference',
+          modernPhoneticZh: 'derived-reference',
+          classicalTranslitZh: 'db-original',
+        },
+      },
+      {
+        ...base.verses[0],
+        id: 'ch-v2',
+        index: 2,
+        iast: 'namaḥ saptānāṃ',
+        modernPhoneticZh: '拿玛₍赫₎ 萨₍普₎达南',
+        classicalTranslitZh: '曩莫飒哆南',
+        siddhamOriginal: '',
+        devanagariOriginal: '',
+        fieldSources: {
+          iast: 'db-original',
+          siddham: 'derived-reference',
+          devanagari: 'derived-reference',
+          modernPhoneticZh: 'derived-reference',
+          classicalTranslitZh: 'db-original',
+        },
+      },
+      {
+        ...base.verses[0],
+        id: 'ch-v3',
+        index: 3,
+        iast: 'gate gate pāragate',
+        modernPhoneticZh: '嘎叠 · 嘎叠 · 巴啦嘎叠',
+        classicalTranslitZh: '揭谛揭谛波罗揭谛',
+        siddhamOriginal: '',
+        devanagariOriginal: '',
+        fieldSources: {
+          iast: 'db-original',
+          siddham: 'derived-reference',
+          devanagari: 'derived-reference',
+          modernPhoneticZh: 'derived-reference',
+          classicalTranslitZh: 'db-original',
+        },
+      },
+    ],
+  };
+}
+
+function makePureChineseEntry(): DharaniEntry {
+  const base = FIRST_SCREEN_CORPUS[0];
+  return {
+    ...base,
+    id: 'test-chanting-pure-zh',
+    titleZh: '纯汉文咒句测试',
+    verses: [
+      {
+        ...base.verses[0],
+        id: 'zh-v1',
+        index: 1,
+        iast: '',
+        modernPhoneticZh: '',
+        classicalTranslitZh: '南无阿弥陀佛',
+        siddhamOriginal: '',
+        devanagariOriginal: '',
+        fieldSources: {
+          iast: 'derived-reference',
+          siddham: 'derived-reference',
+          devanagari: 'derived-reference',
+          modernPhoneticZh: 'derived-reference',
+          classicalTranslitZh: 'db-original',
+        },
+      },
+    ],
+  };
+}
+
+describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & Export', () => {
+  it('resolves Mandarin Unihan pinyins and Buddhist polyphones and splits phonetic subscripts cleanly', () => {
+    expect(getMandarinPinyinsForChar('南')).toContain('na');
+    expect(getMandarinPinyinsForChar('无')).toContain('mo');
+    expect(getMandarinPinyinsForChar('没')).toContain('mo');
+    expect(getMandarinPinyinsForChar('驮')).toContain('tuo');
+    expect(getMandarinPinyinsForChar('薩')).toContain('sa');
+
+    expect(scorePinyinSimilarity('sa', 'sa')).toBeGreaterThan(0.9);
+    expect(scorePinyinSimilarity('mo', 'mu')).toBeGreaterThan(0.8);
+    expect(scorePinyinSimilarity('san', 'sang')).toBeGreaterThan(0.8);
+
+    const parsed = splitModernPhoneticCoreAndSub('拿玛₍赫₎ 萨₍普₎达南');
+    expect(parsed.coreChars).toEqual(['拿', '玛', '萨', '达', '南']);
+    expect(parsed.subChars).toEqual(['赫', '普']);
+  });
+
+  it('tracks incremental chanting syllable-by-syllable across phonetic homophones, classical Han, subscripts, and IAST', () => {
+    const entry = makeChantingTestEntry();
+
+    // Verse 1: samyaksambuddha -> 5 Sanskrit syllables: sa-myak-sam-bud-dha
+    const v1Seg = buildSemanticTheaterVerseSegments({
+      verse: entry.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(entry.verses[0], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const target1 = buildChantingLineTarget(v1Seg);
+    expect(target1.trackingMode).toBe('syllable');
+    expect(target1.units.length).toBe(5);
+
+    // Partial Mandarin ASR with homophone mistakes: "撒木亚克" -> should advance partway, NOT finish line
+    const p1 = alignTranscriptToChantingLine(target1, ['撒木亚克'], createInitialLineProgress());
+    expect(p1.completedCount).toBeGreaterThanOrEqual(2);
+    expect(p1.completedCount).toBeLessThan(target1.units.length);
+    expect(p1.lineCompleted).toBe(false);
+    expect(p1.activeSylIndex).toBe(target1.units[p1.completedCount - 1].sylIndex);
+
+    // Repeating an earlier syllable never moves highlight backward (strict monotonicity)
+    const pRepeat = alignTranscriptToChantingLine(target1, ['萨'], p1);
+    expect(pRepeat.completedCount).toBe(p1.completedCount);
+
+    // Unrelated stray noise word never triggers a jump
+    const pNoise = alignTranscriptToChantingLine(target1, ['今天天气不错'], p1);
+    expect(pNoise.completedCount).toBe(p1.completedCount);
+
+    // Completing the line with realistic homophone ASR ("撒木亚克三部达") completes the entire line!
+    const pDone = alignTranscriptToChantingLine(target1, ['撒木亚克三部达'], p1);
+    expect(pDone.completedCount).toBe(target1.units.length);
+    expect(pDone.lineCompleted).toBe(true);
+
+    // Reading Classical Chinese column ("三妙三莫陀") also tracks to 100% completion!
+    const pClassical = alignTranscriptToChantingLine(
+      target1,
+      ['三妙三莫陀'],
+      createInitialLineProgress()
+    );
+    expect(pClassical.completedCount).toBe(target1.units.length);
+    expect(pClassical.lineCompleted).toBe(true);
+
+    // Reading Sanskrit/Latin ASR ("samyak sambuddha") also completes the line!
+    const pIast = alignTranscriptToChantingLine(
+      target1,
+      ['samyak sambuddha'],
+      createInitialLineProgress()
+    );
+    expect(pIast.completedCount).toBe(target1.units.length);
+    expect(pIast.lineCompleted).toBe(true);
+
+    // Verse 2 with subscripts: namaḥ saptānāṃ -> 拿玛₍赫₎ 萨₍普₎达南
+    const v2Seg = buildSemanticTheaterVerseSegments({
+      verse: entry.verses[1],
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(entry.verses[1], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const target2 = buildChantingLineTarget(v2Seg);
+    // Saying WITHOUT subscripts ("那马萨达难") completes cleanly
+    const pNoSub = alignTranscriptToChantingLine(
+      target2,
+      ['那马萨达难'],
+      createInitialLineProgress()
+    );
+    expect(pNoSub.lineCompleted).toBe(true);
+    // Saying WITH subscripts ("拿玛赫萨普达南") absorbs subscripts cleanly and completes
+    const pWithSub = alignTranscriptToChantingLine(
+      target2,
+      ['拿玛赫萨普达南'],
+      createInitialLineProgress()
+    );
+    expect(pWithSub.lineCompleted).toBe(true);
+
+    // Continuous carryover across line boundary: extra words after verse 1 stay unconsumed for verse 2
+    const pOverflow = alignTranscriptToChantingLine(
+      target1,
+      ['三藐三没驮拿玛萨达南'],
+      createInitialLineProgress()
+    );
+    expect(pOverflow.lineCompleted).toBe(true);
+    expect(pOverflow.consumedChars).toBeLessThan('三藐三没驮拿玛萨达南'.length);
+    const carryover = '三藐三没驮拿玛萨达南'.slice(pOverflow.consumedChars);
+    expect(carryover).toContain('拿玛');
+  });
+
+  it('tracks non-IAST pure Chinese verses character-by-character in Chanting Mode', () => {
+    const pureZh = makePureChineseEntry();
+    const seg = buildSemanticTheaterVerseSegments({
+      verse: pureZh.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(pureZh.verses[0], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const target = buildChantingLineTarget(seg);
+    expect(target.trackingMode).toBe('char');
+    expect(target.units.length).toBe(6);
+
+    const mid = alignTranscriptToChantingLine(target, ['南无阿弥'], createInitialLineProgress());
+    expect(mid.completedCount).toBe(4);
+    expect(mid.chantedUpToCharIndex).toBe(4);
+    expect(mid.activeCharIndex).toBe(4);
+    expect(mid.lineCompleted).toBe(false);
+
+    const end = alignTranscriptToChantingLine(target, ['南无阿弥陀佛'], mid);
+    expect(end.completedCount).toBe(6);
+    expect(end.lineCompleted).toBe(true);
+  });
+
+  it('acoustic syllable detector rejects short clicks & hiss while detecting genuine voiced chanting syllables', () => {
+    const state = createAcousticDetectorState();
+
+    // Ambient silence calibration
+    for (let t = 0; t < 200; t += 20) {
+      const res = stepAcousticSyllableDetector(
+        state,
+        { speechRms: 0.006, fullRms: 0.008, spectralFlatness: 0.85, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      expect(res.syllableDetected).toBe(false);
+    }
+
+    // 1. Short percussive click (20ms) -> rejected!
+    const click = stepAcousticSyllableDetector(
+      state,
+      { speechRms: 0.14, fullRms: 0.18, spectralFlatness: 0.3, nowMs: 220 },
+      { sensitivity: 'balanced', currentWeight: 'laghu' }
+    );
+    expect(click.syllableDetected).toBe(false);
+
+    // 2. Flat broadband hiss (high flatness) -> rejected!
+    let hissDetected = false;
+    for (let t = 260; t <= 420; t += 20) {
+      const res = stepAcousticSyllableDetector(
+        state,
+        { speechRms: 0.09, fullRms: 0.12, spectralFlatness: 0.92, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (res.syllableDetected) hissDetected = true;
+    }
+    expect(hissDetected).toBe(false);
+
+    // 3. Genuine voiced syllable 1 (~140ms tonal vowel) -> detected exactly once!
+    let detections = 0;
+    for (let t = 460; t <= 600; t += 20) {
+      const res = stepAcousticSyllableDetector(
+        state,
+        { speechRms: 0.11, fullRms: 0.13, spectralFlatness: 0.22, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (res.syllableDetected) detections += 1;
+    }
+    expect(detections).toBe(1);
+
+    // Brief valley -> voiced syllable 2 -> detected!
+    for (let t = 620; t <= 680; t += 20) {
+      stepAcousticSyllableDetector(
+        state,
+        { speechRms: 0.008, fullRms: 0.01, spectralFlatness: 0.8, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+    }
+    for (let t = 700; t <= 840; t += 20) {
+      const res = stepAcousticSyllableDetector(
+        state,
+        { speechRms: 0.12, fullRms: 0.14, spectralFlatness: 0.2, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (res.syllableDetected) detections += 1;
+    }
+    expect(detections).toBe(2);
+
+    // Extended silence after chanting -> phrasePauseDetected triggers cleanly
+    let pauseHit = false;
+    for (let t = 860; t <= 1400; t += 40) {
+      const res = stepAcousticSyllableDetector(
+        state,
+        { speechRms: 0.006, fullRms: 0.008, spectralFlatness: 0.82, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (res.phrasePauseDetected) pauseHit = true;
+    }
+    expect(pauseHit).toBe(true);
+
+    resetAcousticLineTracking(state);
+    expect(state.hadAnyVoiceSinceReset).toBe(false);
+  });
+
+  it('encodes captured Int16 PCM chanting audio into valid WAV bytes and sanitizes video/audio filenames', () => {
+    expect(buildChantingExportFileName('《大佛顶大白伞盖总持陀罗尼》', 'mp4')).toBe(
+      '《大佛顶大白伞盖总持陀罗尼》_念诵录制.mp4'
+    );
+    expect(buildChantingExportFileName('大佛顶/大白伞盖:咒?', 'mp4')).toBe(
+      '大佛顶·大白伞盖·咒·_念诵录制.mp4'
+    );
+    expect(buildChantingExportFileName('心经', 'mp3')).toBe('心经_念诵录制.mp3');
+    expect(formatChantingDuration(83)).toBe('01:23');
+
+    const chunk1 = new Int16Array([0, 8192, 16384, -8192, -16384]);
+    const chunk2 = new Int16Array([4096, -4096, 0]);
+    const merged = mergeInt16ChunksToFloat32([chunk1, chunk2]);
+    expect(merged.length).toBe(8);
+    expect(merged[2]).toBeCloseTo(0.5, 2);
+
+    const mockRecording: CompletedChantingRecording = {
+      dharaniTitle: '心经咒',
+      durationSec: 1.5,
+      sampleRate: 48000,
+      pcmMono: new Float32Array(4800),
+      video: null,
+      videoSupported: false,
+      completedLinesCount: 2,
+      totalLinesCount: 2,
+      engineUsed: 'asr',
+      timeline: [],
+    };
+    const wav = encodeRecordedChantingToWav(mockRecording);
+    expect(wav.fileName).toBe('心经咒_念诵录制.wav');
+    expect(wav.blob.type).toBe('audio/wav');
+    expect(wav.blob.size).toBeGreaterThan(44);
+  });
+
+  it('renders top 念诵 switch, dual-color chanted/current/pending classes across columns, bottom chanting dock, and export modal in DouyinMantraTheater', () => {
+    const entry = makeChantingTestEntry();
+
+    // 1. Home view renders #theater-home-chant-btn beside #theater-home-recite-btn
+    const homeHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: entry,
+        allEntries: [entry],
+        canonCatalog: [],
+        dbCounts: new Map(),
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPT_CONFIG,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        initialViewMode: 'home',
+      })
+    );
+    expect(homeHtml).toContain('id="theater-home-chant-btn"');
+    expect(homeHtml).toContain('id="theater-home-recite-btn"');
+
+    // 2. Fullscreen Chanting Mode mid-line (completed 3 of 5 syllables on verse 1)
+    const chantingHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: entry,
+        allEntries: [entry],
+        canonCatalog: [],
+        dbCounts: new Map(),
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPT_CONFIG,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+        overrideStageLayoutMode: 'parallel',
+        initialChantingMode: true,
+        initialChantingCompletedCount: 3,
+        initialChantingColorTheme: 'vermilion-indigo',
+        initialStageLayers: ALL_LAYERS,
+      })
+    );
+
+    expect(chantingHtml).toContain('data-chanting-mode="true"');
+    expect(chantingHtml).toContain('id="theater-chant-toggle-btn"');
+    expect(chantingHtml).toContain('念诵中');
+    expect(chantingHtml).toContain('id="theater-chant-whisper"');
+    expect(chantingHtml).toContain('data-chanting-follow="true"');
+    expect(chantingHtml).toContain('data-chant-color="vermilion-indigo"');
+    // Strict tri-state dual-color classes present simultaneously: past done (Color A), current spotlight, and upcoming pending (Color B)!
+    expect(chantingHtml).toContain('is-chant-done');
+    expect(chantingHtml).toContain('is-chant-current');
+    expect(chantingHtml).toContain('is-chant-pending');
+    // Native bottom chanting dock controls present
+    expect(chantingHtml).toContain('id="chant-bottom-dock"');
+    expect(chantingHtml).toContain('id="chant-start-pause-btn"');
+    expect(chantingHtml).toContain('id="chant-engine-select"');
+    expect(chantingHtml).toContain('id="chant-aspect-toggle-btn"');
+
+    // 3. Export Studio Modal renders Video, MP3, and WAV download controls when finalized
+    const finalizedMock: CompletedChantingRecording = {
+      dharaniTitle: entry.titleZh,
+      durationSec: 42,
+      sampleRate: 48000,
+      pcmMono: new Float32Array(2400),
+      video: {
+        blob: new Blob(['mock-video'], { type: 'video/mp4' }),
+        url: 'blob:mock-chant-video',
+        mimeType: 'video/mp4',
+        extension: 'mp4',
+        fileName: '大佛顶大白伞盖测试真言_念诵录制.mp4',
+        durationSec: 42,
+        width: 1280,
+        height: 720,
+        sizeBytes: 2457600,
+      },
+      videoSupported: true,
+      completedLinesCount: 3,
+      totalLinesCount: 3,
+      engineUsed: 'asr',
+      timeline: [],
+    };
+
+    const exportHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: entry,
+        allEntries: [entry],
+        canonCatalog: [],
+        dbCounts: new Map(),
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPT_CONFIG,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+        overrideStageLayoutMode: 'parallel',
+        initialChantingMode: true,
+        initialChantingExportModalRecording: finalizedMock,
+      })
+    );
+
+    expect(exportHtml).toContain('id="chant-export-modal"');
+    expect(exportHtml).toContain('全篇念诵圆满');
+    expect(exportHtml).toContain('id="chant-export-video-preview"');
+    expect(exportHtml).toContain('id="chant-export-video-btn"');
+    expect(exportHtml).toContain('id="chant-export-mp3-btn"');
+    expect(exportHtml).toContain('id="chant-export-wav-btn"');
+    expect(exportHtml).toContain('导出念诵视频 (MP4');
+    expect(exportHtml).toContain('导出念诵音频 MP3');
+  });
+});
