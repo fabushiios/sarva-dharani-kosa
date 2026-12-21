@@ -16,6 +16,7 @@ import {
   guardReadOnlyMethod,
   loadMeritProfile,
   loadMeritsCategories,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import { buildMeritsSchema } from '../../edge-lib/schemaOrg.js';
@@ -123,6 +124,8 @@ async function renderMeritsHub(context, route, meritsData) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/merits');

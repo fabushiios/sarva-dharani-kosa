@@ -15,6 +15,7 @@ import {
   guardReadOnlyMethod,
   loadCanonCatalog,
   loadSitePages,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import { buildCanonSchema } from '../../edge-lib/schemaOrg.js';
@@ -144,6 +145,8 @@ async function renderCanonHub(context, route, buleiList, totalSutras) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/canon');
@@ -284,12 +287,19 @@ export async function onRequest(context) {
   </section>
 </article>`;
 
+    const buildPageUrl = (p) =>
+      p <= 1 ? `${CANONICAL_ORIGIN}${basePath}` : `${CANONICAL_ORIGIN}${basePath}?page=${p}`;
+    const prevUrl = page > 1 ? buildPageUrl(page - 1) : '';
+    const nextUrl = page < totalPages ? buildPageUrl(page + 1) : '';
+
     const html = renderHtmlDocument({
       title: `CBETA ${bulei.nameZh}（${bulei.nameEn}）— 大藏经部类目录`,
       description,
       keywords: [bulei.nameZh, bulei.nameEn, 'CBETA', '大藏经', '大正藏'].join(','),
       canonicalUrl,
       markdownUrl,
+      prevUrl,
+      nextUrl,
       ogType: 'website',
       breadcrumbs,
       jsonLd: buildCanonSchema({

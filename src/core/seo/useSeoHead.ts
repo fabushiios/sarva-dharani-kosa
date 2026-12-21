@@ -28,11 +28,21 @@ export const DEFAULT_SEO_DESCRIPTION =
   '融合全球 30 大国际佛典数据库（14,522 条梵文陀罗尼与真言）、CBETA 完整大藏经（5,017 部）及 152,410 条原典功德引文的权威泛佛教百科与多体音义对照系统。支持悉昙梵字、天城文、IAST、现代拼读与古汉语音译对照，48kHz 古典梵语神经语音同步跟诵、28 语佛经对照翻译及开源佛学 AI 原典检索。';
 export const DEFAULT_SEO_CANONICAL = `${CANONICAL_ORIGIN}/`;
 
+export const DEFAULT_SEO_ROBOTS =
+  'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1';
+export const NOINDEX_SEO_ROBOTS = 'noindex, follow';
+const ORG_ID = `${CANONICAL_ORIGIN}/#organization`;
+const LICENSE_URL = `${CANONICAL_ORIGIN}/about#license`;
+
 export interface UseSeoHeadParams {
   activeTab: ActiveWorkspaceTab;
   activeEntry?: DharaniEntry | null;
   /** True when user opened a deep link (`?dharani=` / `?sutra=`) or explicitly selected an entry */
   hasExplicitEntrySelection?: boolean;
+  /** True when viewing in-app search results (`/?search=...`) which should be noindex, follow */
+  isSearchView?: boolean;
+  /** Active search query string when `isSearchView` is true */
+  searchQuery?: string;
   /** Optional synchronous entryId -> canonical friendly slug map (e.g. from unit tests or preloaded JSON) */
   canonicalSlugMap?: Record<string, string>;
 }
@@ -42,6 +52,7 @@ export interface SeoHeadState {
   description: string;
   canonicalUrl: string;
   ogType: 'website' | 'article';
+  robots: string;
   jsonLd: Record<string, unknown> | null;
 }
 
@@ -102,7 +113,27 @@ function buildBreadcrumbList(items: Array<{ name: string; item: string }>): Reco
  * Pure, SSR-safe calculation of SEO head metadata and dynamic JSON-LD for the current SPA state.
  */
 export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
-  const { activeTab, activeEntry, hasExplicitEntrySelection = false, canonicalSlugMap } = params;
+  const {
+    activeTab,
+    activeEntry,
+    hasExplicitEntrySelection = false,
+    isSearchView = false,
+    searchQuery = '',
+    canonicalSlugMap,
+  } = params;
+
+  const trimmedQuery = searchQuery.trim();
+  if (isSearchView && trimmedQuery) {
+    const canonicalUrl = `${CANONICAL_ORIGIN}/`;
+    return {
+      title: `检索「${trimmedQuery}」 | ${SITE_BRAND_ZH}`,
+      description: `在梵音宝典 30 大国际佛典数据库（14,522 条梵文陀罗尼与真言）及 CBETA 5,017 部大藏经中检索「${trimmedQuery}」的结果。`,
+      canonicalUrl,
+      ogType: 'website',
+      robots: NOINDEX_SEO_ROBOTS,
+      jsonLd: null,
+    };
+  }
 
   if (activeTab === 'buddhist-ai') {
     const canonicalUrl = `${CANONICAL_ORIGIN}/ai`;
@@ -114,6 +145,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       description,
       canonicalUrl,
       ogType: 'website',
+      robots: DEFAULT_SEO_ROBOTS,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -145,6 +177,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       description,
       canonicalUrl,
       ogType: 'website',
+      robots: DEFAULT_SEO_ROBOTS,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -175,6 +208,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       description,
       canonicalUrl,
       ogType: 'website',
+      robots: DEFAULT_SEO_ROBOTS,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -205,6 +239,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       description,
       canonicalUrl,
       ogType: 'website',
+      robots: DEFAULT_SEO_ROBOTS,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -214,6 +249,10 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
             url: canonicalUrl,
             name: title,
             description,
+            creator: { '@id': ORG_ID },
+            publisher: { '@id': ORG_ID },
+            license: LICENSE_URL,
+            isAccessibleForFree: true,
             isPartOf: { '@id': `${CANONICAL_ORIGIN}/#website` },
           },
           buildBreadcrumbList([
@@ -235,6 +274,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       description,
       canonicalUrl,
       ogType: 'website',
+      robots: DEFAULT_SEO_ROBOTS,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -275,6 +315,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
         description,
         canonicalUrl,
         ogType: 'article',
+        robots: DEFAULT_SEO_ROBOTS,
         jsonLd: {
           '@context': 'https://schema.org',
           '@graph': [
@@ -285,6 +326,8 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
               name: activeEntry.titleZh,
               identifier: cbetaId,
               description,
+              license: LICENSE_URL,
+              isAccessibleForFree: true,
               inLanguage: ['lzh', 'zh-Hans', 'zh-Hant'],
               ...(activeEntry.translatorZh
                 ? { translator: { '@type': 'Person', name: activeEntry.translatorZh } }
@@ -324,6 +367,8 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
         headline: `${activeEntry.titleZh}${sktPart}`,
         alternativeHeadline: activeEntry.titleEnglish || activeEntry.titleSanskritIast || undefined,
         description,
+        license: LICENSE_URL,
+        isAccessibleForFree: true,
         inLanguage: ['sa', 'zh-Hans', 'zh-Hant', 'en'],
         identifier: activeEntry.taishoNo || activeEntry.id,
         ...(activeEntry.provenance.editionCitation
@@ -346,6 +391,8 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
         description: `48,000 Hz Classical Sanskrit Neural VITS recitation for ${activeEntry.titleSanskritIast || activeEntry.titleZh}`,
         encodingFormat: 'audio/wav',
         inLanguage: 'sa',
+        license: LICENSE_URL,
+        creator: { '@id': ORG_ID },
         contentUrl: `${CANONICAL_ORIGIN}/?dharani=${encodeURIComponent(activeEntry.id)}&listen=1`,
       });
     }
@@ -355,6 +402,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       description,
       canonicalUrl,
       ogType: 'article',
+      robots: DEFAULT_SEO_ROBOTS,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': graphNodes,
@@ -367,6 +415,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
     description: DEFAULT_SEO_DESCRIPTION,
     canonicalUrl: DEFAULT_SEO_CANONICAL,
     ogType: 'website',
+    robots: DEFAULT_SEO_ROBOTS,
     jsonLd: null,
   };
 }
@@ -411,11 +460,18 @@ function upsertDynamicJsonLd(jsonLd: Record<string, unknown> | null): void {
 }
 
 /**
- * Synchronizes document head SEO/OpenGraph/Twitter/Canonical/JSON-LD tags in the browser.
+ * Synchronizes document head SEO/OpenGraph/Twitter/Canonical/Robots/JSON-LD tags in the browser.
  * Safe no-op during Node SSR (`typeof document === 'undefined'`).
  */
 export function useSeoHead(params: UseSeoHeadParams): void {
-  const { activeTab, activeEntry, hasExplicitEntrySelection = false, canonicalSlugMap } = params;
+  const {
+    activeTab,
+    activeEntry,
+    hasExplicitEntrySelection = false,
+    isSearchView = false,
+    searchQuery = '',
+    canonicalSlugMap,
+  } = params;
   const [loadedAliasMap, setLoadedAliasMap] = useState<Record<string, string> | null>(
     () => cachedAliasIdToSlug
   );
@@ -441,11 +497,14 @@ export function useSeoHead(params: UseSeoHeadParams): void {
       activeTab,
       activeEntry,
       hasExplicitEntrySelection,
+      isSearchView,
+      searchQuery,
       canonicalSlugMap: effectiveSlugMap,
     });
 
     document.title = headState.title;
     upsertMeta('name', 'description', headState.description);
+    upsertMeta('name', 'robots', headState.robots);
     upsertCanonicalLink(headState.canonicalUrl);
     upsertMeta('property', 'og:type', headState.ogType);
     upsertMeta('property', 'og:title', headState.title);
@@ -454,5 +513,13 @@ export function useSeoHead(params: UseSeoHeadParams): void {
     upsertMeta('name', 'twitter:title', headState.title);
     upsertMeta('name', 'twitter:description', headState.description);
     upsertDynamicJsonLd(headState.jsonLd);
-  }, [activeTab, activeEntry, hasExplicitEntrySelection, canonicalSlugMap, loadedAliasMap]);
+  }, [
+    activeTab,
+    activeEntry,
+    hasExplicitEntrySelection,
+    isSearchView,
+    searchQuery,
+    canonicalSlugMap,
+    loadedAliasMap,
+  ]);
 }

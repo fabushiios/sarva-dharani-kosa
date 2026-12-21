@@ -18,6 +18,7 @@ import {
   loadGlossaryFeatured,
   loadGlossaryTerm,
   loadSitePages,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import {
@@ -146,12 +147,22 @@ async function renderGlossaryHub(context, route) {
   ${renderPagination('/glossary', page, totalPages, catFilter ? `cat=${encodeURIComponent(catFilter)}` : '')}
 </article>`;
 
+  const catSuffix = catFilter ? `&cat=${encodeURIComponent(catFilter)}` : '';
+  const buildPageUrl = (p) =>
+    p <= 1
+      ? `${CANONICAL_ORIGIN}/glossary${catFilter ? `?cat=${encodeURIComponent(catFilter)}` : ''}`
+      : `${CANONICAL_ORIGIN}/glossary?page=${p}${catSuffix}`;
+  const prevUrl = page > 1 ? buildPageUrl(page - 1) : '';
+  const nextUrl = page < totalPages ? buildPageUrl(page + 1) : '';
+
   const html = renderHtmlDocument({
     title: page > 1 ? `梵汉藏英佛学辞典（第 ${page} 页）` : '梵汉藏英佛学辞典与梵文词根库 · Buddhist Sanskrit Glossary',
     description,
     keywords: '佛教辞典,梵汉词典,梵文词汇,悉昙梵字,种子字,般若,涅槃,菩提,陀罗尼,Mahavyutpatti,Sanskrit Buddhist Glossary',
     canonicalUrl,
     markdownUrl,
+    prevUrl,
+    nextUrl,
     ogType: 'website',
     breadcrumbs,
     jsonLd: buildGlossaryHubSchema({
@@ -170,6 +181,8 @@ async function renderGlossaryHub(context, route) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/glossary');

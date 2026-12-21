@@ -18,6 +18,7 @@ import {
   loadDharaniAliases,
   loadMeritsCategories,
   loadTopics,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import {
@@ -120,6 +121,8 @@ async function renderTopicHub(context, route) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/topic');

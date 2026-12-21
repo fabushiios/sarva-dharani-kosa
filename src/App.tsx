@@ -83,7 +83,11 @@ import {
   type ReaderParallelTab,
   type WikiLinkReturnTarget,
 } from './components/reader/DharaniReader';
-import { DouyinMantraTheater } from './components/theater/DouyinMantraTheater';
+import {
+  DouyinMantraTheater,
+  type TheaterStageState,
+  type TheaterSyncSignal,
+} from './components/theater/DouyinMantraTheater';
 import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
 import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
@@ -98,6 +102,7 @@ import {
   parseSpaDeepLinkFromSearch,
   type SpaDeepLinkPayload,
 } from './core/seo/spaDeepLink';
+import { buildSpaRelativeUrl, commitSpaUrl } from './core/seo/spaUrlSync';
 import { useSeoHead } from './core/seo/useSeoHead';
 import {
   APP_SCROLL_CONTAINER_ID,
@@ -255,14 +260,21 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     }
     return loadExperienceMode();
   });
-  const [activeTab, setActiveTab] = useState<ActiveWorkspaceTab>(
-    () => initialHandoff?.activeTab || 'canon-reader'
-  );
+  const [activeTab, setActiveTab] = useState<ActiveWorkspaceTab>(() => {
+    if (initialHandoff?.activeTab) return initialHandoff.activeTab;
+    if (!effectiveInitialDeepLink && initialSpaDeepLink) {
+      if (initialSpaDeepLink.aiPrompt) return 'buddhist-ai';
+      if (initialSpaDeepLink.searchQuery) return 'canon-reader';
+      if (initialSpaDeepLink.tab) return initialSpaDeepLink.tab;
+      if (initialSpaDeepLink.meritTag && !initialSpaDeepLink.dbId) return 'canon-reader';
+    }
+    return 'canon-reader';
+  });
   const [hasExplicitEntrySelection, setHasExplicitEntrySelection] = useState<boolean>(() =>
     Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
   );
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>(
-    () => initialHandoff?.aiPrompt || ''
+    () => initialHandoff?.aiPrompt || (!effectiveInitialDeepLink ? initialSpaDeepLink?.aiPrompt || '' : '')
   );
   const [mobileCatalogOpen, setMobileCatalogOpen] = useState(false);
   const [mobileDbSheetOpen, setMobileDbSheetOpen] = useState(false);
@@ -272,20 +284,62 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
   const [readerNavRequest, setReaderNavRequest] = useState<ReaderNavigationRequest | null>(null);
 
   // Google-style global search state (decoupled from sidebar directory filtering!)
-  const [searchQuery, setSearchQuery] = useState(() => initialHandoff?.searchQuery || '');
-  const [searchResultsViewOpen, setSearchResultsViewOpen] = useState<boolean>(() =>
-    Boolean(initialHandoff?.openSearchResults && initialHandoff?.searchQuery)
-  );
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (initialHandoff?.searchQuery) return initialHandoff.searchQuery;
+    if (!effectiveInitialDeepLink && initialSpaDeepLink?.searchQuery) {
+      return initialSpaDeepLink.searchQuery;
+    }
+    if (
+      !effectiveInitialDeepLink &&
+      initialSpaDeepLink?.meritTag &&
+      !initialSpaDeepLink.tab &&
+      !initialSpaDeepLink.dbId
+    ) {
+      return initialSpaDeepLink.meritTag;
+    }
+    return '';
+  });
+  const [searchResultsViewOpen, setSearchResultsViewOpen] = useState<boolean>(() => {
+    if (initialHandoff?.openSearchResults && initialHandoff?.searchQuery) return true;
+    if (!effectiveInitialDeepLink && initialSpaDeepLink?.searchQuery) return true;
+    if (
+      !effectiveInitialDeepLink &&
+      initialSpaDeepLink?.meritTag &&
+      !initialSpaDeepLink.tab &&
+      !initialSpaDeepLink.dbId
+    ) {
+      return true;
+    }
+    return false;
+  });
 
   // Word-style active database shown in the left Navigation Pane
   const [activeDatabaseId, setActiveDatabaseId] = useState<DatabaseGroupId | 'all'>(() =>
     initialHandoff?.activeDatabaseId ||
-    (initialHandoff?.wikiTargetEntry
-      ? resolveEntryDatabaseId(initialHandoff.wikiTargetEntry)
-      : FIRST_SCREEN_CORPUS[0]
-        ? resolveEntryDatabaseId(FIRST_SCREEN_CORPUS[0])
-        : 'db1_fangshan')
+    (!effectiveInitialDeepLink && initialSpaDeepLink?.dbId
+      ? initialSpaDeepLink.dbId
+      : initialHandoff?.wikiTargetEntry
+        ? resolveEntryDatabaseId(initialHandoff.wikiTargetEntry)
+        : FIRST_SCREEN_CORPUS[0]
+          ? resolveEntryDatabaseId(FIRST_SCREEN_CORPUS[0])
+          : 'db1_fangshan')
   );
+  const [theaterStageState, setTheaterStageState] = useState<TheaterStageState>(() => ({
+    viewMode:
+      Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
+        ? 'fullscreen'
+        : 'home',
+    entry: null,
+    searchQuery: '',
+  }));
+  const [theaterSyncSignal, setTheaterSyncSignal] = useState<TheaterSyncSignal | null>(null);
+  const theaterSyncNonceRef = useRef<number>(0);
+  const prevTheaterModeRef = useRef<TheaterStageState['viewMode']>(
+    Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
+      ? 'fullscreen'
+      : 'home'
+  );
+  const isPopstateSyncRef = useRef<boolean>(false);
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
 
   // Obsidian-style bidirectional wiki-link return stack
@@ -464,11 +518,231 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     return allEntries[0];
   }, [allEntries, entryByIdMap, activeDbEntries, customEntries, dynamicCanonEntries, selectedEntryId]);
 
+  const isTheaterModeActive = Boolean(
+    experienceMode === 'theater' &&
+      activeTab === 'canon-reader' &&
+      !searchResultsViewOpen &&
+      activeEntry &&
+      !activeEntry.id.startsWith('canon-scripture-')
+  );
+
+  const seoActiveEntry =
+    isTheaterModeActive && theaterStageState.viewMode === 'fullscreen' && theaterStageState.entry
+      ? theaterStageState.entry
+      : activeEntry;
+  const seoHasExplicitEntrySelection = isTheaterModeActive
+    ? theaterStageState.viewMode === 'fullscreen'
+    : hasExplicitEntrySelection;
+  const seoIsSearchView = isTheaterModeActive
+    ? theaterStageState.viewMode === 'search'
+    : searchResultsViewOpen;
+  const seoSearchQuery = isTheaterModeActive
+    ? theaterStageState.searchQuery
+    : searchQuery;
+
   useSeoHead({
     activeTab,
-    activeEntry,
-    hasExplicitEntrySelection,
+    activeEntry: seoActiveEntry,
+    hasExplicitEntrySelection: seoHasExplicitEntrySelection,
+    isSearchView: seoIsSearchView,
+    searchQuery: seoSearchQuery,
   });
+
+  const pendingDeepLinkRef = useRef<boolean>(Boolean(pendingDeepLink));
+  pendingDeepLinkRef.current = Boolean(pendingDeepLink);
+
+  const handleTheaterStageStateChange = useCallback((state: TheaterStageState) => {
+    setTheaterStageState(state);
+    const prevMode = prevTheaterModeRef.current;
+    prevTheaterModeRef.current = state.viewMode;
+
+    if (pendingDeepLinkRef.current) {
+      return;
+    }
+
+    if (isPopstateSyncRef.current) {
+      isPopstateSyncRef.current = false;
+      return;
+    }
+
+    const nextUrl = buildSpaRelativeUrl(
+      {
+        activeTab: 'canon-reader',
+        entryId: state.viewMode === 'fullscreen' ? state.entry?.id || null : null,
+        isExplicitEntry: state.viewMode === 'fullscreen' && Boolean(state.entry?.id),
+        isSearchView: state.viewMode === 'search',
+        searchQuery: state.searchQuery,
+      },
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
+    commitSpaUrl(nextUrl, prevMode !== state.viewMode ? 'push' : 'replace');
+  }, []);
+
+  const urlSyncInitializedRef = useRef<boolean>(false);
+  const prevNonTheaterKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (pendingDeepLink) return;
+    if (isTheaterModeActive) return;
+
+    const nextUrl = buildSpaRelativeUrl(
+      {
+        activeTab,
+        entryId: activeEntry?.id || null,
+        isExplicitEntry: hasExplicitEntrySelection,
+        isSearchView: searchResultsViewOpen,
+        searchQuery,
+        dbId: activeDatabaseId,
+      },
+      window.location.search
+    );
+
+    if (isPopstateSyncRef.current) {
+      isPopstateSyncRef.current = false;
+      urlSyncInitializedRef.current = true;
+      prevNonTheaterKeyRef.current = `${activeTab}:${searchResultsViewOpen ? '1' : '0'}:${hasExplicitEntrySelection ? '1' : '0'}`;
+      return;
+    }
+
+    const currentKey = `${activeTab}:${searchResultsViewOpen ? '1' : '0'}:${hasExplicitEntrySelection ? '1' : '0'}`;
+    if (!urlSyncInitializedRef.current) {
+      urlSyncInitializedRef.current = true;
+      prevNonTheaterKeyRef.current = currentKey;
+      // Avoid overwriting an explicit initial deep link that is still hydrating (e.g. `?dharani=`)
+      if (hasExplicitEntrySelection || activeTab !== 'canon-reader' || searchResultsViewOpen) {
+        commitSpaUrl(nextUrl, 'replace');
+      }
+      return;
+    }
+
+    prevNonTheaterKeyRef.current = currentKey;
+    commitSpaUrl(nextUrl, 'push');
+  }, [
+    pendingDeepLink,
+    isTheaterModeActive,
+    activeTab,
+    activeEntry?.id,
+    hasExplicitEntrySelection,
+    searchResultsViewOpen,
+    searchQuery,
+    activeDatabaseId,
+  ]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const search = window.location.search || '';
+      const shareDl = parseShareDeepLinkFromSearch(search);
+      const spaDl = parseSpaDeepLinkFromSearch(search);
+
+      isPopstateSyncRef.current = true;
+      window.setTimeout(() => {
+        isPopstateSyncRef.current = false;
+      }, 80);
+
+      if (spaDl?.sutraId) {
+        const foundCanon = canonByIdMap.get(spaDl.sutraId)?.item;
+        setExperienceMode('scriptorium');
+        setSearchResultsViewOpen(false);
+        setActiveTab('canon-reader');
+        setHasExplicitEntrySelection(true);
+        if (foundCanon) {
+          const synthesized = buildReaderEntryFromCanonItem(foundCanon, null);
+          setDynamicCanonEntries((prev) => {
+            const next = new Map(prev);
+            next.set(synthesized.id, synthesized);
+            return next;
+          });
+          setActiveDatabaseId('cbeta_canon');
+          setSelectedEntryId(synthesized.id);
+        } else {
+          setPendingDeepLink({
+            entryId: `canon-scripture-${spaDl.sutraId}`,
+            listen: false,
+            verseIndex: null,
+            singleVerse: false,
+          });
+        }
+        return;
+      }
+
+      if (shareDl?.entryId) {
+        const found =
+          entryByIdMap.get(shareDl.entryId) ||
+          customEntries.find((e) => e.id === shareDl.entryId);
+        setSearchResultsViewOpen(false);
+        setActiveTab('canon-reader');
+        setHasExplicitEntrySelection(true);
+        if (found) {
+          setActiveDatabaseId(resolveEntryDatabaseId(found));
+          setSelectedEntryId(found.id);
+          if (experienceMode === 'theater') {
+            theaterSyncNonceRef.current += 1;
+            setTheaterSyncSignal({
+              nonce: theaterSyncNonceRef.current,
+              viewMode: 'fullscreen',
+              entry: found,
+            });
+          }
+        } else {
+          setSelectedEntryId(shareDl.entryId);
+          setPendingDeepLink(shareDl);
+        }
+        return;
+      }
+
+      if (spaDl?.aiPrompt) {
+        setExperienceMode('scriptorium');
+        setSearchResultsViewOpen(false);
+        setAiInitialPrompt(spaDl.aiPrompt);
+        setActiveTab('buddhist-ai');
+        return;
+      }
+
+      if (spaDl?.searchQuery) {
+        setSearchQuery(spaDl.searchQuery);
+        if (experienceMode === 'theater' && activeTab === 'canon-reader') {
+          setSearchResultsViewOpen(false);
+          theaterSyncNonceRef.current += 1;
+          setTheaterSyncSignal({
+            nonce: theaterSyncNonceRef.current,
+            viewMode: 'search',
+            searchQuery: spaDl.searchQuery,
+            entry: null,
+          });
+        } else {
+          setActiveTab('canon-reader');
+          setSearchResultsViewOpen(true);
+        }
+        return;
+      }
+
+      if (spaDl?.tab && spaDl.tab !== 'canon-reader') {
+        setExperienceMode('scriptorium');
+        setSearchResultsViewOpen(false);
+        if (spaDl.dbId) setActiveDatabaseId(spaDl.dbId);
+        setActiveTab(spaDl.tab);
+        return;
+      }
+
+      // Root `/`
+      setSearchResultsViewOpen(false);
+      setSearchQuery('');
+      setActiveTab('canon-reader');
+      setHasExplicitEntrySelection(false);
+      if (experienceMode === 'theater') {
+        theaterSyncNonceRef.current += 1;
+        setTheaterSyncSignal({
+          nonce: theaterSyncNonceRef.current,
+          viewMode: 'home',
+          searchQuery: '',
+          entry: null,
+        });
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeTab, canonByIdMap, customEntries, entryByIdMap, experienceMode]);
 
   // While a shared/QR deep-linked entry is still streaming in from the cloud corpus, `activeEntry`
   // resolves to an unrelated fallback (first DB/GRETIL entry). Hide the reader until the real
@@ -1546,6 +1820,8 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
             theme={theme}
             onToggleTheme={handleToggleTheme}
             initialViewMode={hasExplicitEntrySelection ? 'fullscreen' : 'home'}
+            onStageStateChange={handleTheaterStageStateChange}
+            syncSignal={theaterSyncSignal}
           />
         </ErrorBoundary>
 

@@ -242,6 +242,63 @@ export function guardReadOnlyMethod(request) {
 }
 
 /**
+ * Builds a clean HTTP 301/308 redirect Response (edge-cacheable for 301).
+ */
+export function buildRedirectResponse(location, status = 301, method = 'GET') {
+  const headers = new Headers();
+  headers.set('Location', location);
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set(
+    'Cache-Control',
+    status === 301 || status === 308
+      ? 'public, max-age=86400, s-maxage=604800'
+      : 'no-store'
+  );
+  if (status === 301 || status === 308) {
+    headers.set('CDN-Cache-Control', 'public, max-age=604800');
+  }
+  return new Response(method === 'HEAD' ? null : null, { status, headers });
+}
+
+/**
+ * Canonicalizes `www.sarvakosa.com` -> `https://sarvakosa.com`, `http://sarvakosa.com` -> `https://`,
+ * and strips redundant trailing slashes (`/sutra/` -> `/sutra`, `/dharani/x/` -> `/dharani/x`)
+ * in a SINGLE 301 hop, preserving query strings.
+ * Leaves `*.pages.dev`, `localhost`, and `cn.sarvakosa.com` on their own host (only stripping trailing slashes).
+ */
+export function maybeRedirectCanonical(request) {
+  const method = String(request?.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return null;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase();
+  const isApex = host === 'sarvakosa.com';
+  const isWww = host === 'www.sarvakosa.com';
+  const shouldCanonicalizeHost = isWww || (isApex && url.protocol === 'http:');
+
+  const rawPath = url.pathname || '/';
+  const normalizedPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') || '/' : rawPath;
+  const hasTrailingSlash = rawPath !== normalizedPath;
+
+  if (!shouldCanonicalizeHost && !hasTrailingSlash) {
+    return null;
+  }
+
+  const targetOrigin = shouldCanonicalizeHost ? CANONICAL_ORIGIN : url.origin;
+  const target = `${targetOrigin}${normalizedPath}${url.search || ''}`;
+  if (target === url.toString()) return null;
+
+  return buildRedirectResponse(target, 301, method);
+}
+
+/**
  * Builds an HTML Response with full SEO/GEO headers.
  */
 export function buildHtmlResponse(html, { canonicalUrl, markdownUrl, status = 200, noindex = false, method = 'GET' }) {
@@ -250,18 +307,20 @@ export function buildHtmlResponse(html, { canonicalUrl, markdownUrl, status = 20
   headers.set('Vary', 'Accept');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set(
-    'Cache-Control',
-    status === 200
-      ? 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400'
-      : 'public, max-age=300, stale-while-revalidate=3600'
-  );
-  headers.set(
-    'CDN-Cache-Control',
-    status === 200
-      ? 'public, max-age=604800, stale-while-revalidate=86400'
-      : 'public, max-age=300, stale-while-revalidate=3600'
-  );
+  const cacheControl =
+    status >= 500
+      ? 'no-store'
+      : status === 200
+        ? 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400'
+        : 'public, max-age=300, stale-while-revalidate=3600';
+  const cdnCacheControl =
+    status >= 500
+      ? 'no-store'
+      : status === 200
+        ? 'public, max-age=604800, stale-while-revalidate=86400'
+        : 'public, max-age=300, stale-while-revalidate=3600';
+  headers.set('Cache-Control', cacheControl);
+  headers.set('CDN-Cache-Control', cdnCacheControl);
   if (status === 200 && markdownUrl) {
     headers.set(
       'Link',
@@ -284,18 +343,20 @@ export function buildMarkdownResponse(markdown, { canonicalUrl, status = 200, no
   headers.set('Vary', 'Accept');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set(
-    'Cache-Control',
-    status === 200
-      ? 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400'
-      : 'public, max-age=300, stale-while-revalidate=3600'
-  );
-  headers.set(
-    'CDN-Cache-Control',
-    status === 200
-      ? 'public, max-age=604800, stale-while-revalidate=86400'
-      : 'public, max-age=300, stale-while-revalidate=3600'
-  );
+  const cacheControl =
+    status >= 500
+      ? 'no-store'
+      : status === 200
+        ? 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400'
+        : 'public, max-age=300, stale-while-revalidate=3600';
+  const cdnCacheControl =
+    status >= 500
+      ? 'no-store'
+      : status === 200
+        ? 'public, max-age=604800, stale-while-revalidate=86400'
+        : 'public, max-age=300, stale-while-revalidate=3600';
+  headers.set('Cache-Control', cacheControl);
+  headers.set('CDN-Cache-Control', cdnCacheControl);
   if (canonicalUrl) {
     headers.set('Link', `<${canonicalUrl}>; rel="canonical"`);
   }

@@ -13,6 +13,7 @@ import {
   buildMarkdownUrl,
   guardReadOnlyMethod,
   loadSitePages,
+  maybeRedirectCanonical,
 } from '../edge-lib/seoAssets.js';
 import { buildStaticPageSchema } from '../edge-lib/schemaOrg.js';
 import {
@@ -46,6 +47,8 @@ const FALLBACK_PAGE = {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const url = new URL(context.request.url);

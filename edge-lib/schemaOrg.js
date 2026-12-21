@@ -17,6 +17,20 @@ import {
 
 const ORG_ID = `${CANONICAL_ORIGIN}/#organization`;
 const WEBSITE_ID = `${CANONICAL_ORIGIN}/#website`;
+export const LICENSE_URL = `${CANONICAL_ORIGIN}/about#license`;
+
+const DATABASE_LICENSE_OVERRIDES = {
+  db28_lotsawa_house: 'https://creativecommons.org/licenses/by-nc/4.0/',
+  db30_suttacentral_paritta: 'https://creativecommons.org/publicdomain/zero/1.0/',
+  db23_sat_iconography_hbg: 'https://creativecommons.org/licenses/by-sa/4.0/',
+};
+
+function resolveDatabaseLicenseUrl(db) {
+  if (db && typeof db.id === 'string' && DATABASE_LICENSE_OVERRIDES[db.id]) {
+    return DATABASE_LICENSE_OVERRIDES[db.id];
+  }
+  return LICENSE_URL;
+}
 
 /**
  * Serializes a JSON-LD object safely for embedding inside `<script type="application/ld+json">`.
@@ -61,6 +75,7 @@ export function buildOrganizationNode() {
       height: 512,
     },
     image: OG_IMAGE_URL,
+    publishingPrinciples: LICENSE_URL,
     description:
       '融合全球 30 大国际佛典数据库与 CBETA 大藏经（5,017 部）的权威梵文陀罗尼全集、多体悉昙音义对照、152,410 条原典验证功德库与 48kHz 古典梵语神经跟诵平台。',
     knowsAbout: [
@@ -229,6 +244,7 @@ export function buildDharaniDetailSchema({
     publisher: { '@id': ORG_ID },
     author: { '@id': ORG_ID },
     isAccessibleForFree: true,
+    license: LICENSE_URL,
     keywords: keywords.length > 0 ? keywords : undefined,
     citation: cleanArray([entry.editionCitation, entry.sutraSource, entry.sourceUrl]),
     sameAs: cleanArray([
@@ -241,6 +257,9 @@ export function buildDharaniDetailSchema({
       url: entry.dbId
         ? `${CANONICAL_ORIGIN}/databases/${encodePathSegment(entry.dbId)}`
         : `${CANONICAL_ORIGIN}/databases`,
+      creator: { '@id': ORG_ID },
+      publisher: { '@id': ORG_ID },
+      license: resolveDatabaseLicenseUrl({ id: entry.dbId }),
     },
   };
 
@@ -272,6 +291,8 @@ export function buildDharaniDetailSchema({
       url: audioUrl,
       contentUrl: audioUrl,
       isAccessibleForFree: true,
+      license: LICENSE_URL,
+      creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
     });
   }
@@ -366,6 +387,7 @@ export function buildSutraDetailSchema({
     inLanguage: cleanArray(['lzh', 'zh-Hans', 'zh-Hant', 'en', ...(sutra.tr || [])]),
     image: OG_IMAGE_URL,
     isAccessibleForFree: true,
+    license: LICENSE_URL,
     publisher: { '@id': ORG_ID },
     isPartOf: {
       '@type': 'CreativeWorkSeries',
@@ -457,6 +479,7 @@ export function buildTopicDetailSchema({ topic, canonicalUrl, breadcrumbs }) {
       author: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
       isAccessibleForFree: true,
+      license: LICENSE_URL,
       keywords: cleanArray([...(topic.keywordsZh || []), ...(topic.keywordsEn || [])]),
       sameAs: cleanArray(topic.sameAs),
       isPartOf: {
@@ -535,6 +558,7 @@ export function buildGlossaryTermSchema({ term, canonicalUrl, description, bread
         '@id': `${CANONICAL_ORIGIN}/glossary#termset`,
         name: '梵音宝典梵汉藏英佛学辞典 · Sanskrit-Chinese-Tibetan-English Buddhist Lexicon',
         url: `${CANONICAL_ORIGIN}/glossary`,
+        license: LICENSE_URL,
       },
     },
   ]);
@@ -563,7 +587,9 @@ export function buildGlossaryHubSchema({ canonicalUrl, description, totalTerms, 
       name: `梵汉藏英佛学辞典与梵文词根库（${totalTerms || 37062} 词条）`,
       description,
       inLanguage: ['sa', 'zh-Hans', 'zh-Hant', 'bo', 'en'],
+      creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
+      license: LICENSE_URL,
       hasDefinedTerm: sampleTerms,
     },
   ]);
@@ -579,6 +605,8 @@ export function buildMeritsSchema({ category, categories, stats, canonicalUrl, d
     buildBreadcrumbNode(canonicalUrl, breadcrumbs),
   ];
 
+  const parentMeritsDatasetDesc = `基于 MERIT-SPEC v4.0 原典逐字核验规范构建的佛教功德百科库（${stats?.verifiedQuoteCount || stats?.totalMeritQuotes || 152410} 条逐字经证）。`;
+
   if (category) {
     nodes.push({
       '@type': 'Dataset',
@@ -587,15 +615,27 @@ export function buildMeritsSchema({ category, categories, stats, canonicalUrl, d
       name: `${category.titleZh}（${category.tagZh}）— ${category.titleEn}`,
       description,
       isAccessibleForFree: true,
+      license: LICENSE_URL,
+      inLanguage: ['lzh', 'zh-Hans', 'zh-Hant', 'en', 'sa'],
       creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
       measurementTechnique: 'MERIT-SPEC v4.0 verbatim primary-source CBETA verification',
       keywords: [category.tagZh, category.titleZh, category.titleEn, '佛教功德', 'CBETA 原典引用'],
+      distribution: {
+        '@type': 'DataDownload',
+        encodingFormat: 'text/markdown',
+        contentUrl: `${canonicalUrl}.md`,
+      },
       isPartOf: {
         '@type': 'Dataset',
         '@id': `${CANONICAL_ORIGIN}/merits#dataset`,
         name: 'CBETA 大藏经与陀罗尼原典功德索引库 (MERIT-SPEC v4.0)',
         url: `${CANONICAL_ORIGIN}/merits`,
+        description: parentMeritsDatasetDesc,
+        creator: { '@id': ORG_ID },
+        publisher: { '@id': ORG_ID },
+        license: LICENSE_URL,
+        isAccessibleForFree: true,
       },
     });
   } else {
@@ -606,11 +646,25 @@ export function buildMeritsSchema({ category, categories, stats, canonicalUrl, d
       name: 'CBETA 大藏经与陀罗尼原典功德验证索引库 · MERIT-SPEC v4.0 Buddhist Merits Dataset',
       description,
       isAccessibleForFree: true,
+      license: LICENSE_URL,
+      inLanguage: ['lzh', 'zh-Hans', 'zh-Hant', 'en', 'sa'],
       creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
       measurementTechnique: 'MERIT-SPEC v4.0 verbatim primary-source CBETA verification',
       variableMeasured: (categories || []).map((c) => `${c.tagZh} (${c.totalCount || 0})`),
       keywords: ['佛教功德', '消业灭罪', '增长福慧', '息灾护身', 'CBETA', 'MERIT-SPEC v4.0'],
+      distribution: [
+        {
+          '@type': 'DataDownload',
+          encodingFormat: 'text/markdown',
+          contentUrl: `${CANONICAL_ORIGIN}/merits.md`,
+        },
+        {
+          '@type': 'DataDownload',
+          encodingFormat: 'application/json',
+          contentUrl: `${CANONICAL_ORIGIN}/api/geo/stats`,
+        },
+      ],
     });
   }
 
@@ -668,7 +722,10 @@ export function buildDatabasesSchema({ db, databases, canonicalUrl, description,
     buildBreadcrumbNode(canonicalUrl, breadcrumbs),
   ];
 
+  const catalogName = '全球 30 大国际佛典与梵藏写本数据库联盟 · 30 Global Buddhist Manuscript Databases';
+
   if (db) {
+    const dbLicense = resolveDatabaseLicenseUrl(db);
     nodes.push({
       '@type': 'Dataset',
       '@id': `${canonicalUrl}#dataset`,
@@ -677,12 +734,22 @@ export function buildDatabasesSchema({ db, databases, canonicalUrl, description,
       name: `${db.nameZh} — ${db.nameEn}`,
       description,
       isAccessibleForFree: true,
+      license: dbLicense,
+      creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
+      distribution: {
+        '@type': 'DataDownload',
+        encodingFormat: 'text/markdown',
+        contentUrl: `${canonicalUrl}.md`,
+      },
       includedInDataCatalog: {
         '@type': 'DataCatalog',
         '@id': `${CANONICAL_ORIGIN}/databases#catalog`,
         name: '全球 30 大国际佛典与写本数据库联盟索引',
         url: `${CANONICAL_ORIGIN}/databases`,
+        creator: { '@id': ORG_ID },
+        publisher: { '@id': ORG_ID },
+        license: LICENSE_URL,
       },
       sameAs: db.officialUrl && /^https?:\/\//i.test(db.officialUrl) ? [db.officialUrl] : undefined,
       spatialCoverage: db.region || undefined,
@@ -692,16 +759,29 @@ export function buildDatabasesSchema({ db, databases, canonicalUrl, description,
       '@type': 'DataCatalog',
       '@id': `${CANONICAL_ORIGIN}/databases#catalog`,
       url: canonicalUrl,
-      name: '全球 30 大国际佛典与梵藏写本数据库联盟 · 30 Global Buddhist Manuscript Databases',
+      name: catalogName,
       description,
+      creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
-      dataset: (databases || []).map((d) => ({
-        '@type': 'Dataset',
-        identifier: d.id,
-        name: `${d.nameZh} (${d.nameEn})`,
-        url: `${CANONICAL_ORIGIN}/databases/${encodePathSegment(d.id)}`,
-        description: d.focusZh,
-      })),
+      license: LICENSE_URL,
+      isAccessibleForFree: true,
+      dataset: (databases || []).map((d) => {
+        const dUrl = `${CANONICAL_ORIGIN}/databases/${encodePathSegment(d.id)}`;
+        return {
+          '@type': 'Dataset',
+          '@id': `${dUrl}#dataset`,
+          identifier: d.id,
+          name: `${d.nameZh} (${d.nameEn})`,
+          url: dUrl,
+          description: d.focusZh || `${d.nameZh} (${d.nameEn})`,
+          creator: { '@id': ORG_ID },
+          publisher: { '@id': ORG_ID },
+          license: resolveDatabaseLicenseUrl(d),
+          isAccessibleForFree: true,
+          ...(d.officialUrl && /^https?:\/\//i.test(d.officialUrl) ? { sameAs: [d.officialUrl] } : {}),
+          ...(d.region ? { spatialCoverage: d.region } : {}),
+        };
+      }),
     });
   }
 

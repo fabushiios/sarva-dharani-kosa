@@ -17,6 +17,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { ActiveWorkspaceTab, DharaniEntry, ScriptVisibilityConfig } from './types/kosaTypes';
@@ -47,10 +48,15 @@ import {
   saveTheme,
 } from './services/storage/storageService';
 import { usePlaybackCoarseMeta } from './components/audio/usePlaybackSelector';
-import { DouyinMantraTheater } from './components/theater/DouyinMantraTheater';
+import {
+  DouyinMantraTheater,
+  type TheaterStageState,
+  type TheaterSyncSignal,
+} from './components/theater/DouyinMantraTheater';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { parseShareDeepLinkFromSearch } from './core/share/shareUrlCodec';
 import { parseSpaDeepLinkFromSearch } from './core/seo/spaDeepLink';
+import { buildSpaRelativeUrl, commitSpaUrl } from './core/seo/spaUrlSync';
 import { useSeoHead } from './core/seo/useSeoHead';
 import type { SearchSuggestionItem } from './core/search/searchEngine';
 import type { AppInitialHandoff } from './App';
@@ -96,6 +102,15 @@ const TheaterFastShellInner: React.FC<{
     () => FIRST_SCREEN_CORPUS[0]?.id || ''
   );
   const [hasExplicitSelection, setHasExplicitSelection] = useState<boolean>(false);
+  const [theaterStageState, setTheaterStageState] = useState<TheaterStageState>({
+    viewMode: 'home',
+    entry: null,
+    searchQuery: '',
+  });
+  const [theaterSyncSignal, setTheaterSyncSignal] = useState<TheaterSyncSignal | null>(null);
+  const theaterSyncNonceRef = useRef<number>(0);
+  const prevViewModeRef = useRef<TheaterStageState['viewMode']>('home');
+  const isPopstateSyncRef = useRef<boolean>(false);
   const [cloudCorpusEntries, setCloudCorpusEntries] = useState<DharaniEntry[]>(
     () => getCloudCorpusSnapshot().entries
   );
@@ -156,11 +171,99 @@ const TheaterFastShellInner: React.FC<{
     return entryByIdMap.get(selectedEntryId) || allEntries[0];
   }, [entryByIdMap, selectedEntryId, allEntries]);
 
+  const seoStageEntry =
+    theaterStageState.viewMode === 'fullscreen'
+      ? theaterStageState.entry || activeEntry
+      : activeEntry;
+
   useSeoHead({
     activeTab: 'canon-reader',
-    activeEntry,
-    hasExplicitEntrySelection: hasExplicitSelection,
+    activeEntry: seoStageEntry,
+    hasExplicitEntrySelection:
+      theaterStageState.viewMode === 'fullscreen' || hasExplicitSelection,
+    isSearchView: theaterStageState.viewMode === 'search',
+    searchQuery: theaterStageState.searchQuery,
   });
+
+  const handleTheaterStageStateChange = useCallback((state: TheaterStageState) => {
+    setTheaterStageState(state);
+    const prevMode = prevViewModeRef.current;
+    prevViewModeRef.current = state.viewMode;
+
+    if (isPopstateSyncRef.current) {
+      isPopstateSyncRef.current = false;
+      return;
+    }
+
+    const nextUrl = buildSpaRelativeUrl(
+      {
+        activeTab: 'canon-reader',
+        entryId: state.viewMode === 'fullscreen' ? state.entry?.id || null : null,
+        isExplicitEntry: state.viewMode === 'fullscreen' && Boolean(state.entry?.id),
+        isSearchView: state.viewMode === 'search',
+        searchQuery: state.searchQuery,
+      },
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
+    const historyMode: 'push' | 'replace' = prevMode !== state.viewMode ? 'push' : 'replace';
+    commitSpaUrl(nextUrl, historyMode);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const search = window.location.search || '';
+      const shareDl = parseShareDeepLinkFromSearch(search);
+      const spaDl = parseSpaDeepLinkFromSearch(search);
+
+      if (
+        spaDl?.sutraId ||
+        spaDl?.aiPrompt ||
+        spaDl?.dbId ||
+        spaDl?.meritTag ||
+        (spaDl?.tab && spaDl.tab !== 'canon-reader')
+      ) {
+        onHandoffToFullApp({});
+        return;
+      }
+
+      isPopstateSyncRef.current = true;
+      window.setTimeout(() => {
+        isPopstateSyncRef.current = false;
+      }, 80);
+      theaterSyncNonceRef.current += 1;
+      const nonce = theaterSyncNonceRef.current;
+
+      if (shareDl?.entryId) {
+        const found = entryByIdMap.get(shareDl.entryId);
+        if (found) {
+          setActiveDatabaseId(resolveEntryDatabaseId(found));
+          setSelectedEntryId(found.id);
+          setHasExplicitSelection(true);
+          setTheaterSyncSignal({ nonce, viewMode: 'fullscreen', entry: found });
+        } else {
+          isPopstateSyncRef.current = false;
+          onHandoffToFullApp({});
+        }
+        return;
+      }
+
+      if (spaDl?.searchQuery) {
+        setTheaterSyncSignal({
+          nonce,
+          viewMode: 'search',
+          searchQuery: spaDl.searchQuery,
+          entry: null,
+        });
+        return;
+      }
+
+      setHasExplicitSelection(false);
+      setTheaterSyncSignal({ nonce, viewMode: 'home', searchQuery: '', entry: null });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [entryByIdMap, onHandoffToFullApp]);
 
   useEffect(() => {
     if (
@@ -351,6 +454,8 @@ const TheaterFastShellInner: React.FC<{
           theme={theme}
           onToggleTheme={handleToggleTheme}
           initialViewMode="home"
+          onStageStateChange={handleTheaterStageStateChange}
+          syncSignal={theaterSyncSignal}
         />
       </ErrorBoundary>
 

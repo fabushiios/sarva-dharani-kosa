@@ -17,6 +17,7 @@ import {
   loadDharaniBySlugOrId,
   loadMeritProfile,
   loadSitePages,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import {
@@ -162,6 +163,8 @@ async function renderDharaniHub(context, route) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/dharani');

@@ -148,6 +148,8 @@ export function renderHtmlDocument({
   keywords = '',
   canonicalUrl,
   markdownUrl,
+  prevUrl = '',
+  nextUrl = '',
   robots = ROBOTS_INDEX,
   ogType = 'article',
   jsonLd = null,
@@ -177,6 +179,13 @@ export function renderHtmlDocument({
     ? `<script type="application/ld+json">${serializeJsonLd(jsonLd)}</script>`
     : '';
 
+  const paginationLinks = [
+    prevUrl ? `<link rel="prev" href="${escapeAttr(prevUrl)}" />` : '',
+    nextUrl ? `<link rel="next" href="${escapeAttr(nextUrl)}" />` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return `<!doctype html>
 <html lang="${escapeAttr(lang)}" data-theme="light">
 <head>
@@ -184,10 +193,11 @@ export function renderHtmlDocument({
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>${escapeHtml(fullTitle)}</title>
 <meta name="description" content="${escapeAttr(cleanDesc)}" />
-${keywords ? `<meta name="keywords" content="${escapeAttr(keywords)}" />\n` : ''}<meta name="robots" content="${escapeAttr(robots)}" />
+${keywords ? `<meta name="keywords" content="${escapeAttr(keywords)}" />\n` : ''}<meta name="author" content="${escapeAttr(SITE_NAME_FULL)}" />
+<meta name="robots" content="${escapeAttr(robots)}" />
 <meta name="theme-color" content="#f8f4eb" />
 <link rel="canonical" href="${escapeAttr(safeCanonical)}" />
-<link rel="alternate" hreflang="zh-Hans" href="${escapeAttr(safeCanonical)}" />
+${paginationLinks ? `${paginationLinks}\n` : ''}<link rel="alternate" hreflang="zh-Hans" href="${escapeAttr(safeCanonical)}" />
 <link rel="alternate" hreflang="zh-Hant" href="${escapeAttr(safeCanonical)}" />
 <link rel="alternate" hreflang="en" href="${escapeAttr(safeCanonical)}" />
 <link rel="alternate" hreflang="x-default" href="${escapeAttr(safeCanonical)}" />
@@ -307,6 +317,8 @@ export function renderTldrBox({ zh, en, citations = [], badges = [] }) {
 
 /**
  * Renders the prominent 1-click SPA deep-link CTA banner.
+ * Marks query-parameter SPA launcher links (`/?...`) with `rel="nofollow"` so crawlers
+ * concentrate crawl budget on clean canonical SSR routes (`/dharani/:slug`, `/sutra/:id`, etc.).
  */
 export function renderSpaCta({
   href,
@@ -314,19 +326,26 @@ export function renderSpaCta({
   sublabel = '进入梵音宝典 SPA 交互工作台：实时 48kHz 古典梵语神经语音同步跟诵、多体音义对照、原典功德双链与开源佛学 AI 问答。',
   secondaryLinks = [],
 }) {
+  const linkRelAttr = (target) => {
+    const safe = safeHref(target);
+    if (safe.startsWith('/?')) return ' rel="nofollow"';
+    if (/^https?:\/\//i.test(safe)) return ' rel="noopener noreferrer" target="_blank"';
+    return '';
+  };
+
   const secHtml =
     secondaryLinks.length > 0
       ? `<div class="cta-links">${secondaryLinks
           .map(
             (l) =>
-              `<a class="cta-secondary" href="${escapeAttr(safeHref(l.href))}">${escapeHtml(l.label)}</a>`
+              `<a class="cta-secondary" href="${escapeAttr(safeHref(l.href))}"${linkRelAttr(l.href)}>${escapeHtml(l.label)}</a>`
           )
           .join('')}</div>`
       : '';
 
   return `<aside class="cta-banner" aria-label="交互式阅读器入口">
   <div>
-    <a class="cta-btn" href="${escapeAttr(safeHref(href))}">${escapeHtml(label)}</a>
+    <a class="cta-btn" href="${escapeAttr(safeHref(href))}"${linkRelAttr(href)}>${escapeHtml(label)}</a>
     ${sublabel ? `<p class="cta-sub">${escapeHtml(sublabel)}</p>` : ''}
     ${secHtml}
   </div>

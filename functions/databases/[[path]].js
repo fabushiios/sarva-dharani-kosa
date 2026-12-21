@@ -14,6 +14,7 @@ import {
   encodePathSegment,
   guardReadOnlyMethod,
   loadDatabases,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import { buildDatabasesSchema } from '../../edge-lib/schemaOrg.js';
@@ -124,6 +125,8 @@ async function renderDatabasesHub(context, route, databases) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/databases');

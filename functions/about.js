@@ -14,6 +14,7 @@ import {
   buildMarkdownUrl,
   guardReadOnlyMethod,
   loadSitePages,
+  maybeRedirectCanonical,
 } from '../edge-lib/seoAssets.js';
 import { buildStaticPageSchema } from '../edge-lib/schemaOrg.js';
 import {
@@ -47,6 +48,8 @@ const FALLBACK_PAGE = {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const url = new URL(context.request.url);
@@ -124,6 +127,18 @@ export async function onRequest(context) {
     ],
   })}
   ${sectionsHtml}
+  <section id="license" aria-labelledby="license-heading">
+    <h2 id="license-heading">数据授权与开放学术声明 · Licensing &amp; Attribution Policy</h2>
+    <p>梵音宝典（Sarva-Dhāraṇī-Kośa · sarvakosa.com）的编目索引、多体转写、音义对齐与 MERIT-SPEC v4.0 结构化标注面向公众、研究者与搜索引擎免费开放用于学术研究与佛学修学（非商业教育目的）；引用时请同时注明原典出处编号（如 CBETA 经号）与本站规范链接。</p>
+    <p style="color:var(--muted)">Structured indexes, multi-script alignments, and MERIT-SPEC v4.0 annotations compiled by Sarva-Dhāraṇī-Kośa are openly accessible for scholarly, educational, and non-commercial reference. Each upstream archive retains its respective license and attribution terms:</p>
+    <ul>
+      <li><strong>CBETA 汉文大藏经（房山石经、大正藏等）</strong>：遵循财团法人佛教电子佛典基金会（CBETA）学术非商业利用与出处标示规范。</li>
+      <li><strong>SuttaCentral 巴利圣典与丝路写本片段（DB29 / DB30）</strong>：上游核心语料采用 <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 公共领域献出协议</a>。</li>
+      <li><strong>东京大学 SAT 大正图像部与《法宝义林》（DB23）</strong>：上游标注与书目档采用 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>，唐慧琳《一切经音义》善本图版采用 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>。</li>
+      <li><strong>Lotsawa House 藏梵英对照库（DB28）</strong>：严格遵循上游 <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a> 署名非商业协议。</li>
+      <li><strong>GRETIL / DSBC / 84000 / CUDL / NGMCP / BDRC / KABC 等国际馆藏</strong>：各馆原典图像与数字文本均保留原始机构版权与规范外链，本站仅作学术索引与对照研究呈现。</li>
+    </ul>
+  </section>
   ${renderFaqSection(page.faq)}
 </article>`;
 

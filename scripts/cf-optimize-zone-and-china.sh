@@ -6,19 +6,21 @@ set -euo pipefail
 #
 # 功能：
 #   1. 关闭国内三网易断连协议：ECH (off)、HTTP/3 QUIC (off)、0-RTT (off)；开启 Brotli、TLS 1.2+、HTTPS
-#   2. 幂等部署 4 条 Cloudflare Free 计划 Cache Rules（在 Pages Functions 之前命中边缘缓存，节省 85–95% Worker 额度）：
+#   2. 幂等部署 5 条 Cloudflare Free 计划 Cache Rules（在 Pages Functions 之前命中边缘缓存，节省 85–95% Worker 额度）：
 #        - SSR HTML & Markdown (/dharani, /sutra, /topic, /glossary, /merits, /canon, /databases, /about, /ai, /faq, /phonetics)
 #          启用 Free 计划 Vary: Accept (normalize: text/html, text/markdown)
 #        - GEO 机器知识 API (/api/geo/*) 启用 Vary: Accept (normalize: application/json, text/markdown)
 #        - /hf-cdn/* 与 /ort-cdn/* 遵循源站 CDN-Cache-Control（manifest 5 分钟，不可变分片/模型 30 天~1 年）
+#        - 静态 SEO 入口 (/, /sitemap.xml, /sitemap-*, /feed.xml, /llms*.txt, /openapi.json, /robots.txt, /.well-known/*, /seo/*, *.md)
 #        - /source-proxy/* 遵循源站 CDN-Cache-Control（7 天）
-#   3. 幂等部署 1 条 Free 计划 Rate Limiting 规则，防止刷接口打爆 100k/day Worker 额度
+#   3. 幂等部署 3 条 SEO 301 Redirect Rules（www -> apex & 统一去尾斜杠）与 1 条 Free 计划 Rate Limiting 规则
 #   4. 可选清理全站缓存 (--purge) 并校验 DNS HTTPS 记录中已无 ech= 参数
 #
 # 所需 Cloudflare API Token 权限（My Profile -> API Tokens -> Create Custom Token）：
 #   - Zone -> Zone -> Read
 #   - Zone -> Zone Settings -> Edit
 #   - Zone -> Cache Rules -> Edit
+#   - Zone -> Dynamic URL Redirects -> Edit（用于 www -> apex 与去尾斜杠 301）
 #   - Zone -> Zone WAF -> Edit          （或 Firewall Services -> Edit，用于 Rate Limiting）
 #   - Zone -> Cache Purge -> Purge      （仅使用 --purge 时需要）
 #
@@ -216,6 +218,22 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
     }
   },
   {
+    "ref": "sarva_cache_seo_static",
+    "enabled": true,
+    "description": "Sarva SEO: Edge-cache root HTML, XML sitemaps, Atom feed, llms.txt, openapi.json, .well-known, and .md files",
+    "expression": "(http.request.method in {\"GET\" \"HEAD\"} and (http.request.uri.path eq \"/\" or http.request.uri.path eq \"/sitemap.xml\" or starts_with(http.request.uri.path, \"/sitemap-\") or http.request.uri.path in {\"/feed.xml\" \"/llms.txt\" \"/llms-full.txt\" \"/openapi.json\" \"/robots.txt\"} or starts_with(http.request.uri.path, \"/.well-known/\") or starts_with(http.request.uri.path, \"/seo/\") or ends_with(http.request.uri.path, \".md\")))",
+    "action": "set_cache_settings",
+    "action_parameters": {
+      "cache": true,
+      "edge_ttl": {
+        "mode": "respect_origin"
+      },
+      "browser_ttl": {
+        "mode": "respect_origin"
+      }
+    }
+  },
+  {
     "ref": "sarva_cache_source_proxy",
     "enabled": true,
     "description": "Sarva Plan1: Cache /source-proxy/* academic canonical responses 7d before Pages Functions",
@@ -252,6 +270,79 @@ else
   fi
   echo "✅ 已部署 $(echo "${CACHE_PUT_RESP}" | jq '.result.rules | length') 条 Cache Rules:"
   echo "${CACHE_PUT_RESP}" | jq '[.result.rules[] | {ref, enabled, description}]'
+fi
+
+echo "=== [3b/5] 幂等部署 SEO 301 Redirect Rules (www -> apex & 统一去尾斜杠) ==="
+MANAGED_REDIRECT_RULES_JSON="$(cat <<'JSON'
+[
+  {
+    "ref": "sarva_redirect_www_trailing_slash",
+    "enabled": true,
+    "description": "Sarva SEO: Redirect www + trailing slash directly to https://sarvakosa.com without slash (301)",
+    "expression": "(http.host eq \"www.sarvakosa.com\" and len(http.request.uri.path) > 1 and ends_with(http.request.uri.path, \"/\"))",
+    "action": "redirect",
+    "action_parameters": {
+      "from_value": {
+        "status_code": 301,
+        "preserve_query_string": true,
+        "target_url": {
+          "expression": "concat(\"https://sarvakosa.com\", substring(http.request.uri.path, 0, -1))"
+        }
+      }
+    }
+  },
+  {
+    "ref": "sarva_redirect_www_to_apex",
+    "enabled": true,
+    "description": "Sarva SEO: Redirect www.sarvakosa.com directly to https://sarvakosa.com (301)",
+    "expression": "(http.host eq \"www.sarvakosa.com\")",
+    "action": "redirect",
+    "action_parameters": {
+      "from_value": {
+        "status_code": 301,
+        "preserve_query_string": true,
+        "target_url": {
+          "expression": "concat(\"https://sarvakosa.com\", http.request.uri.path)"
+        }
+      }
+    }
+  },
+  {
+    "ref": "sarva_redirect_strip_trailing_slash",
+    "enabled": true,
+    "description": "Sarva SEO: Strip trailing slash on sarvakosa.com pages (301)",
+    "expression": "(http.host eq \"sarvakosa.com\" and len(http.request.uri.path) > 1 and ends_with(http.request.uri.path, \"/\") and not starts_with(http.request.uri.path, \"/api/\") and not starts_with(http.request.uri.path, \"/qa-api/\") and not starts_with(http.request.uri.path, \"/source-proxy/\") and not starts_with(http.request.uri.path, \"/hf-cdn/\") and not starts_with(http.request.uri.path, \"/ort-cdn/\") and not starts_with(http.request.uri.path, \"/zh-tts-cdn/\"))",
+    "action": "redirect",
+    "action_parameters": {
+      "from_value": {
+        "status_code": 301,
+        "preserve_query_string": true,
+        "target_url": {
+          "expression": "concat(\"https://sarvakosa.com\", substring(http.request.uri.path, 0, -1))"
+        }
+      }
+    }
+  }
+]
+JSON
+)"
+
+EXISTING_REDIR_RS="$(cf_api GET "/zones/${ZONE_ID}/rulesets/phases/http_request_dynamic_redirect/entrypoint" || true)"
+EXISTING_NON_SARVA_REDIR="$(echo "${EXISTING_REDIR_RS}" | jq '[.result.rules[]? | select((.ref // "") | startswith("sarva_") | not) | del(.id, .version, .last_updated)]' 2>/dev/null || echo '[]')"
+MERGED_REDIR_PAYLOAD="$(jq -n --argjson keep "${EXISTING_NON_SARVA_REDIR}" --argjson managed "${MANAGED_REDIRECT_RULES_JSON}" '{name: "default", rules: ($managed + $keep)}')"
+
+if [ "${DRY_RUN}" = "1" ]; then
+  echo "[dry-run] 将 PUT /zones/${ZONE_ID}/rulesets/phases/http_request_dynamic_redirect/entrypoint:"
+  echo "${MERGED_REDIR_PAYLOAD}" | jq '{rule_count: (.rules | length), refs: [.rules[].ref]}'
+else
+  REDIR_PUT_RESP="$(cf_api PUT "/zones/${ZONE_ID}/rulesets/phases/http_request_dynamic_redirect/entrypoint" "${MERGED_REDIR_PAYLOAD}")"
+  REDIR_PUT_OK="$(echo "${REDIR_PUT_RESP}" | jq -r '.success // false')"
+  if [ "${REDIR_PUT_OK}" != "true" ]; then
+    echo "⚠️ 部署 Redirect Rules 未成功（请确认 Token 包含 'Zone -> Dynamic URL Redirects -> Edit' 权限；不影响已生效的 Cache Rules）：" >&2
+    echo "${REDIR_PUT_RESP}" | jq '{success, errors, messages}' >&2
+  else
+    echo "✅ 已部署 $(echo "${REDIR_PUT_RESP}" | jq '.result.rules | length') 条 SEO 301 Redirect Rules"
+  fi
 fi
 
 echo "=== [4/5] 幂等部署 Plan 1 Free Rate Limiting 规则 (http_ratelimit) ==="

@@ -21,6 +21,7 @@ import {
   loadMeritProfile,
   loadSitePages,
   loadSutraCatalogItem,
+  maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
 import {
@@ -188,12 +189,22 @@ async function renderSutraHub(context, route) {
   ${renderPagination('/sutra', page, totalPages, colFilter ? `col=${encodeURIComponent(colFilter)}` : '')}
 </article>`;
 
+  const colSuffix = colFilter ? `&col=${encodeURIComponent(colFilter)}` : '';
+  const buildPageUrl = (p) =>
+    p <= 1
+      ? `${CANONICAL_ORIGIN}/sutra${colFilter ? `?col=${encodeURIComponent(colFilter)}` : ''}`
+      : `${CANONICAL_ORIGIN}/sutra?page=${p}${colSuffix}`;
+  const prevUrl = page > 1 ? buildPageUrl(page - 1) : '';
+  const nextUrl = page < totalPages ? buildPageUrl(page + 1) : '';
+
   const html = renderHtmlDocument({
     title: page > 1 ? `CBETA 大藏经总目（第 ${page} 页）` : 'CBETA 汉文大藏经全藏目录（5,017 部经典）',
     description,
     keywords: 'CBETA,大藏经,大正藏,卍续藏,佛经全文,佛经白话翻译,金刚经,心经,法华经,华严经,地藏经,楞严经',
     canonicalUrl,
     markdownUrl,
+    prevUrl,
+    nextUrl,
     ogType: 'website',
     breadcrumbs,
     jsonLd: buildSutraHubSchema({
@@ -212,6 +223,8 @@ async function renderSutraHub(context, route) {
 export async function onRequest(context) {
   const methodResp = guardReadOnlyMethod(context.request);
   if (methodResp) return methodResp;
+  const redirectResp = maybeRedirectCanonical(context.request);
+  if (redirectResp) return redirectResp;
 
   try {
     const route = parseRouteRequest(context, '/sutra');
@@ -364,7 +377,7 @@ export async function onRequest(context) {
   <h2 id="trans-heading">28 语逐段对照翻译与宣译支持 · 28-Language Parallel Translations</h2>
   <p>本经在交互式阅读器中支持原典繁体、原典简体及现代白话与全球 28 种语言 1:1 逐段对照阅读（遵循玄奘「五不翻」古例，完整保留经中陀罗尼原音）。</p>
   <ul class="pill-list">${langPills}</ul>
-  <p><a class="cta-secondary" href="${escapeAttr(spaHref)}">🌐 打开 ${escapeHtml(titleZh)} 28 语对照阅读器 →</a></p>
+  <p><a class="cta-secondary" rel="nofollow" href="${escapeAttr(spaHref)}">🌐 打开 ${escapeHtml(titleZh)} 28 语对照阅读器 →</a></p>
 </section>`;
 
     // On-demand primary CBETA text preview (first ~40 paragraphs + embedded dhāraṇīs)
@@ -398,7 +411,7 @@ export async function onRequest(context) {
       primaryTextHtml = `<section aria-labelledby="primary-text-heading">
   <h2 id="primary-text-heading">CBETA 原典正文阅读 · Primary Scripture Access</h2>
   <p>本页收录《${escapeHtml(titleZh)}》（${escapeHtml(sutra.id)}）的权威文献著录与原典功德经证；点击下方按钮即可在交互式阅读器中按需即时加载全经 ${formatNumber(sutra.ch || 0)} 字完整原典与 28 语对照译本。</p>
-  <p><a class="cta-btn" href="${escapeAttr(spaHref)}">📖 立即加载《${escapeHtml(titleZh)}》全文原典</a></p>
+  <p><a class="cta-btn" rel="nofollow" href="${escapeAttr(spaHref)}">📖 立即加载《${escapeHtml(titleZh)}》全文原典</a></p>
 </section>`;
     }
 

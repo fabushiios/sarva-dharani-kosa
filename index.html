@@ -122,31 +122,78 @@
             "url": "https://sarvakosa.com/databases",
             "description": "汇聚全球 30 大国际佛典与写本数据库（14,522 条陀罗尼与真言、123,388 句梵汉咒句）、CBETA 完整大藏经 5,017 部经典、152,410 条核验原典功德引文与 37,062 条梵文佛学词根。",
             "creator": { "@id": "https://sarvakosa.com/#organization" },
+            "publisher": { "@id": "https://sarvakosa.com/#organization" },
+            "license": "https://sarvakosa.com/about#license",
+            "isAccessibleForFree": true,
             "inLanguage": ["sa", "lzh", "zh-Hans", "zh-Hant", "en", "bo", "pi"],
             "dataset": [
               {
                 "@type": "Dataset",
+                "@id": "https://sarvakosa.com/dharani#dataset",
                 "name": "Global 30-Database Sanskrit Dhāraṇī & Mantra Corpus",
                 "url": "https://sarvakosa.com/dharani",
-                "description": "14,522 authoritative dhāraṇī and mantra records across Fangshan Stone Canon, CBETA Taishō, GRETIL, DSBC, 84000, Cambridge CUDL, UTokyo SAT, BDRC, and SuttaCentral."
+                "description": "14,522 authoritative dhāraṇī and mantra records across Fangshan Stone Canon, CBETA Taishō, GRETIL, DSBC, 84000, Cambridge CUDL, UTokyo SAT, BDRC, and SuttaCentral.",
+                "creator": { "@id": "https://sarvakosa.com/#organization" },
+                "publisher": { "@id": "https://sarvakosa.com/#organization" },
+                "license": "https://sarvakosa.com/about#license",
+                "isAccessibleForFree": true,
+                "inLanguage": ["sa", "lzh", "zh-Hans", "zh-Hant", "en", "bo", "pi"],
+                "distribution": {
+                  "@type": "DataDownload",
+                  "encodingFormat": "text/markdown",
+                  "contentUrl": "https://sarvakosa.com/dharani.md"
+                }
               },
               {
                 "@type": "Dataset",
+                "@id": "https://sarvakosa.com/sutra#dataset",
                 "name": "CBETA Complete Chinese Buddhist Canon (5,017 Scriptures)",
                 "url": "https://sarvakosa.com/sutra",
-                "description": "Full 5,017 scriptures across 26 CBETA collections with 28-language static translations and verbatim MERIT-SPEC v4.0 merit evidence quotes."
+                "description": "Full 5,017 scriptures across 26 CBETA collections with 28-language static translations and verbatim MERIT-SPEC v4.0 merit evidence quotes.",
+                "creator": { "@id": "https://sarvakosa.com/#organization" },
+                "publisher": { "@id": "https://sarvakosa.com/#organization" },
+                "license": "https://sarvakosa.com/about#license",
+                "isAccessibleForFree": true,
+                "inLanguage": ["lzh", "zh-Hans", "zh-Hant", "en"],
+                "distribution": {
+                  "@type": "DataDownload",
+                  "encodingFormat": "text/markdown",
+                  "contentUrl": "https://sarvakosa.com/sutra.md"
+                }
               },
               {
                 "@type": "Dataset",
+                "@id": "https://sarvakosa.com/merits#dataset",
                 "name": "MERIT-SPEC v4.0 Verified Buddhist Merits Quote Graph",
                 "url": "https://sarvakosa.com/merits",
-                "description": "152,410 verbatim primary-source Buddhist merit quotes verified across 3,969 CBETA sutras and dhāraṇīs."
+                "description": "152,410 verbatim primary-source Buddhist merit quotes verified across 3,969 CBETA sutras and dhāraṇīs.",
+                "creator": { "@id": "https://sarvakosa.com/#organization" },
+                "publisher": { "@id": "https://sarvakosa.com/#organization" },
+                "license": "https://sarvakosa.com/about#license",
+                "isAccessibleForFree": true,
+                "inLanguage": ["lzh", "zh-Hans", "zh-Hant", "en", "sa"],
+                "distribution": {
+                  "@type": "DataDownload",
+                  "encodingFormat": "text/markdown",
+                  "contentUrl": "https://sarvakosa.com/merits.md"
+                }
               },
               {
                 "@type": "Dataset",
+                "@id": "https://sarvakosa.com/glossary#dataset",
                 "name": "Sanskrit-Chinese-English-Tibetan Buddhist Lexicon",
                 "url": "https://sarvakosa.com/glossary",
-                "description": "37,062 Sanskrit stems, 1,023 quadrilingual Buddhist glossary entries, and 12 curated Siddhaṃ bīja seed syllables."
+                "description": "37,062 Sanskrit stems, 1,023 quadrilingual Buddhist glossary entries, and 12 curated Siddhaṃ bīja seed syllables.",
+                "creator": { "@id": "https://sarvakosa.com/#organization" },
+                "publisher": { "@id": "https://sarvakosa.com/#organization" },
+                "license": "https://sarvakosa.com/about#license",
+                "isAccessibleForFree": true,
+                "inLanguage": ["sa", "zh-Hans", "zh-Hant", "bo", "en"],
+                "distribution": {
+                  "@type": "DataDownload",
+                  "encodingFormat": "text/markdown",
+                  "contentUrl": "https://sarvakosa.com/glossary.md"
+                }
               }
             ]
           },
@@ -157,6 +204,9 @@
             "url": "https://sarvakosa.com/",
             "applicationCategory": "ReferenceApplication",
             "operatingSystem": "Web, iOS, Android, macOS, Windows, Linux",
+            "inLanguage": ["zh-Hans", "zh-Hant", "en", "sa"],
+            "author": { "@id": "https://sarvakosa.com/#organization" },
+            "publisher": { "@id": "https://sarvakosa.com/#organization" },
             "isAccessibleForFree": true,
             "offers": {
               "@type": "Offer",

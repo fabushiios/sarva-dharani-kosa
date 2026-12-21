@@ -312,6 +312,19 @@ function loadCanonLibraryModule(): Promise<CanonLibraryMod> {
 type TheaterDrawerTab = 'scroll' | 'original' | 'merits' | 'ai' | 'library';
 export type TheaterViewMode = 'home' | 'search' | 'fullscreen';
 
+export interface TheaterStageState {
+  viewMode: TheaterViewMode;
+  entry: DharaniEntry | null;
+  searchQuery: string;
+}
+
+export interface TheaterSyncSignal {
+  nonce: number;
+  viewMode: TheaterViewMode;
+  searchQuery?: string;
+  entry?: DharaniEntry | null;
+}
+
 export interface DouyinMantraTheaterProps {
   activeEntry: DharaniEntry;
   allEntries: DharaniEntry[];
@@ -337,6 +350,10 @@ export interface DouyinMantraTheaterProps {
   onToggleTheme: () => void;
   initialViewMode?: TheaterViewMode;
   initialSearchQuery?: string;
+  /** Emitted whenever theater view mode, focused entry (incl. transient CBETA card), or search query changes */
+  onStageStateChange?: (state: TheaterStageState) => void;
+  /** External Back/Forward (`popstate`) signal synchronizing theater view mode & query without history loops */
+  syncSignal?: TheaterSyncSignal | null;
   /** Optional deterministic stage layout mode override for unit tests ('parallel' wide desktop vs 'stacked' mobile) */
   overrideStageLayoutMode?: TheaterStageLayoutMode;
   /** Optional initial speed selector anchor for deterministic SSR/unit tests */
@@ -443,6 +460,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   onToggleTheme,
   initialViewMode = 'home',
   initialSearchQuery = '',
+  onStageStateChange,
+  syncSignal = null,
   overrideStageLayoutMode,
   initialRateMenuAnchor = null,
   overrideRainbowHoveredSlotIndex,
@@ -860,6 +879,42 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return allEntriesByIdMap.get(prevId) || null;
   }, [visitHistory, currentEntry.id, allEntriesByIdMap]);
   const prevEntry = currentFeedIdx > 0 ? playlist[currentFeedIdx - 1] : historyPrevEntry;
+
+  const lastSyncSignalNonceRef = useRef<number>(syncSignal?.nonce ?? 0);
+  useEffect(() => {
+    if (!syncSignal || syncSignal.nonce === lastSyncSignalNonceRef.current) return;
+    lastSyncSignalNonceRef.current = syncSignal.nonce;
+    const nextMode = syncSignal.viewMode;
+    if (typeof syncSignal.searchQuery === 'string') {
+      setSearchDraft(syncSignal.searchQuery);
+      setActiveSearchQuery(syncSignal.searchQuery);
+    }
+    if (nextMode === 'fullscreen') {
+      if (syncSignal.entry && syncSignal.entry.id.startsWith('canon-scripture-')) {
+        setTransientFullscreenEntry(syncSignal.entry);
+      } else {
+        setTransientFullscreenEntry(null);
+      }
+      setViewMode('fullscreen');
+    } else if (nextMode === 'search') {
+      setTransientFullscreenEntry(null);
+      setReturnBrowseMode('search');
+      setViewMode('search');
+    } else {
+      setTransientFullscreenEntry(null);
+      setReturnBrowseMode('home');
+      setViewMode('home');
+    }
+  }, [syncSignal]);
+
+  useEffect(() => {
+    if (!onStageStateChange) return;
+    onStageStateChange({
+      viewMode,
+      entry: viewMode === 'fullscreen' ? currentEntry : null,
+      searchQuery: activeSearchQuery,
+    });
+  }, [onStageStateChange, viewMode, currentEntry, activeSearchQuery]);
 
   const dbMeta = useMemo(
     () => getDatabaseMeta(resolveEntryDatabaseId(currentEntry)),
