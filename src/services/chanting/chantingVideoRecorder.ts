@@ -315,12 +315,18 @@ export function renderChantingVideoFrame(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Helper to draw a ghost line row
+  // Helper to draw an enlarged, crisp teleprompter ghost line row
   const drawGhostBand = (
     y: number,
-    linesByLayer: Partial<Record<TheaterScriptLayerId, string>>
+    linesByLayer: Partial<Record<TheaterScriptLayerId, string>>,
+    isNextLine: boolean
   ) => {
     if (displayLayers.length === 0) return;
+    const rowColor = isNextLine
+      ? isLight
+        ? 'rgba(43, 33, 24, 0.72)'
+        : 'rgba(244, 238, 223, 0.72)'
+      : ghostColor;
     if (isLandscape && displayLayers.length > 1) {
       const colW = (width - padX * 2) / displayLayers.length;
       displayLayers.forEach((layer, idx) => {
@@ -329,9 +335,9 @@ export function renderChantingVideoFrame(
         const cx = padX + colW * (idx + 0.5);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `500 ${layer === 'siddham' ? 28 : 22}px ${getFontStackForLayer(layer)}`;
-        ctx.fillStyle = ghostColor;
-        ctx.fillText(raw, cx, y, colW - 28);
+        ctx.font = `600 ${layer === 'siddham' ? 36 : 28}px ${getFontStackForLayer(layer)}`;
+        ctx.fillStyle = rowColor;
+        ctx.fillText(raw, cx, y, colW - 24);
       });
     } else {
       const primary = displayLayers.find((l) => (linesByLayer[l] || '').trim()) || displayLayers[0];
@@ -339,14 +345,14 @@ export function renderChantingVideoFrame(
       if (!raw) return;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `500 ${primary === 'siddham' ? 30 : 24}px ${getFontStackForLayer(primary)}`;
-      ctx.fillStyle = ghostColor;
+      ctx.font = `600 ${primary === 'siddham' ? 38 : 30}px ${getFontStackForLayer(primary)}`;
+      ctx.fillStyle = rowColor;
       ctx.fillText(raw, width / 2, y, width - padX * 2 - 20);
     }
   };
 
-  drawGhostBand(focalTop - (isLandscape ? 46 : 64), snap.prevLinesByLayer);
-  drawGhostBand(focalTop + focalH + (isLandscape ? 46 : 64), snap.nextLinesByLayer);
+  drawGhostBand(focalTop - (isLandscape ? 50 : 68), snap.prevLinesByLayer, false);
+  drawGhostBand(focalTop + focalH + (isLandscape ? 50 : 68), snap.nextLinesByLayer, true);
 
   // Draw one dual-color highlighted syllable strip inside box `(cx, cy, maxWidth)`
   const drawDualColorLayerLine = (

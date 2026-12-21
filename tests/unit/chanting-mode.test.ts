@@ -7,6 +7,7 @@ import {
   alignTranscriptToChantingLine,
   buildChantingLineTarget,
   createInitialLineProgress,
+  findMultiLineLookaheadMatch,
   getMandarinPinyinsForChar,
   matchNextLineLookahead,
   scorePinyinSimilarity,
@@ -652,5 +653,105 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
       if (step.syllableDetected) legatoDetections += 1;
     }
     expect(legatoDetections).toBe(detectionsBeforeSilence);
+  });
+
+  it('tracks ultra-fast 9–10 syl/s chanting via 60fps formant spectral flux and catches up across multiple lines simultaneously', () => {
+    // 1. Ultra-fast flat-volume 9.6 syl/s chanting (104ms per syllable, ZERO amplitude dip!)
+    const rapidState = createAcousticDetectorState();
+    let rapidDetections = 0;
+    let fluxTriggers = 0;
+    for (let stepIdx = 0; stepIdx <= 66; stepIdx++) {
+      const t = stepIdx * 16; // 60fps (~1056ms total)
+      // Simulate phonetic formant transitions every ~104ms (at t=112, 208, 304, 400, 496, 592, 688, 784, 880, 976)
+      const mod = t % 96;
+      const isTransitionFrame = t >= 96 && mod === 16;
+      const isRisingLead = t >= 96 && mod === 0;
+      const spectralFlux = isTransitionFrame ? 0.36 : isRisingLead ? 0.14 : 0.05;
+      const step = stepAcousticSyllableDetector(
+        rapidState,
+        {
+          speechRms: 0.09,
+          fullRms: 0.11,
+          spectralFlatness: 0.20,
+          zeroCrossingRate: 0.14,
+          vocalHarmonicShare: 0.74,
+          spectralFlux,
+          nowMs: t,
+        },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (step.syllableDetected) {
+        rapidDetections += 1;
+        if (step.triggerReason === 'flux') fluxTriggers += 1;
+      }
+    }
+    // Must dynamically shatter the old 4 syl/s cap and track 8+ syllables in ~1 second!
+    expect(rapidDetections).toBeGreaterThanOrEqual(8);
+    expect(fluxTriggers).toBeGreaterThanOrEqual(5);
+    expect(rapidState.tempoMsPerLaghu).toBeLessThan(135);
+
+    // 2. Multi-line 5-line sliding window rapid catch-up across lines +1 and +2 in one fast burst
+    const multiEntry: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      verses: [
+        {
+          id: 'ml-v1',
+          index: 1,
+          iast: 'koṭīnāṃ',
+          classicalZh: '句致南',
+          modernZh: '果蒂南',
+          meaningZh: '俱胝众',
+        },
+        {
+          id: 'ml-v2',
+          index: 2,
+          iast: 'saśrāvaka saṃghānāṃ',
+          classicalZh: '薩室囉囀迦僧伽南',
+          modernZh: '萨₍希₎啦瓦嘎 桑嘎南',
+          meaningZh: '声闻僧众',
+        },
+        {
+          id: 'ml-v3',
+          index: 3,
+          iast: 'namo loke arhatāṃ',
+          classicalZh: '曩謨路計囉曷擔',
+          modernZh: '拿摩 洛给 阿尔哈当',
+          meaningZh: '礼敬世间阿罗汉',
+        },
+        {
+          id: 'ml-v4',
+          index: 4,
+          iast: 'namaḥ srotāpannānāṃ',
+          classicalZh: '曩莫素囉跢半曩南',
+          modernZh: '拿玛₍赫₎ 斯洛达班拿南',
+          meaningZh: '礼敬预流圣众',
+        },
+      ],
+    };
+
+    const targets = multiEntry.verses.map((v, idx) =>
+      buildChantingLineTarget(
+        buildSemanticTheaterVerseSegments({
+          verse: v,
+          verseIdx: idx,
+          display: resolveTheaterVerseDisplay(v, false),
+          layers: ALL_LAYERS,
+        })[0]
+      )
+    );
+
+    // Fast chanter already zipped past line 0 & line 1 and is currently chanting line 2 ("拿摩洛给阿尔哈当")!
+    const jump2 = findMultiLineLookaheadMatch(
+      targets,
+      ['萨拉瓦嘎桑嘎南拿摩洛给阿尔哈当'],
+      'balanced'
+    );
+    expect(jump2.matched).toBe(true);
+    expect(jump2.lineOffset).toBe(2);
+    expect(jump2.carryoverTranscript).toContain('拿摩洛给');
+
+    // Unrelated speech never triggers multi-line jump
+    const noJump = findMultiLineLookaheadMatch(targets, ['今天天气真好啊'], 'balanced');
+    expect(noJump.matched).toBe(false);
   });
 });

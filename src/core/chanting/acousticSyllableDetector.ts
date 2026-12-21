@@ -1,18 +1,21 @@
 /**
  * src/core/chanting/acousticSyllableDetector.ts
  *
- * Pure, deterministic K-song-grade real-time vocal syllable-nucleus & legato flow engine
+ * Theoretical-limit 60fps real-time vocal syllable-nucleus & formant spectral-flux tracker
  * for Chanting Mode ("念诵模式").
  *
- * Designed like professional karaoke tracking (全民K歌 / Apple Music Sing):
- * 1. Zero-latency local vocal activity + harmonic periodicity check (rejects keyboard clicks,
- *    room fans, and broadband hiss while picking up soft meditative chanting cleanly).
- * 2. Dual-mechanism syllable advancement:
- *    - Crisp syllable onset & valley-retrigger detection for articulated chanting.
- *    - Adaptive-tempo continuous legato flow for unbroken single-breath Dhāraṇī chanting
- *      (stops instantaneously the moment the user pauses voicing!).
- * 3. Smooth sub-syllable fill ratio (`activeSyllableFill` in `[0, 1]`) for real-time
- *    left-to-right karaoke color sweep on the active character across all script columns.
+ * Engineered to track the full human physiological range of Buddhist Dhāraṇī chanting — from
+ * slow meditative 1.5 syl/s up to rapid fluent 11+ syl/s (80–120ms/syllable) with ~16–32ms latency:
+ * 1. High-resolution speech-band envelope (1024-pt FFT @ 60fps `requestAnimationFrame`) with fast
+ *    attack/release so rapid consonant-vowel valleys are never smeared together.
+ * 2. Normalized Formant Spectral Flux (150–3800Hz half-wave rectified L1 flux): detects rapid
+ *    syllable/vowel transitions even during flat-volume single-breath rapid chanting where RMS
+ *    energy barely dips.
+ * 3. Triple-mechanism syllable confirmation with dynamic tempo-scaled cooldowns (60ms–190ms):
+ *    - `onset` / `valley`: articulated energy attack or dipped-valley peak.
+ *    - `flux`: sharp formant spectrum transition between adjacent rapid syllables.
+ *    - `legato`: adaptive-tempo continuous monotone pacing (freezes instantly on silence!).
+ * 4. Smooth sub-syllable fill ratio (`activeSyllableFill` in `[0, 1]`) for 60fps K-song sweep.
  */
 
 import type { ChantingSensitivity } from './chantingAlignmentEngine';
@@ -28,8 +31,10 @@ export interface AcousticFrameInput {
   nowMs: number;
   /** Optional time-domain zero-crossing rate [0, 1] (voiced vowels typically < 0.28) */
   zeroCrossingRate?: number;
-  /** Optional low-mid formant energy share (120–1400Hz / speech band) in [0, 1] */
+  /** Optional low-mid formant energy share (110–1500Hz / speech band) in [0, 1] */
   vocalHarmonicShare?: number;
+  /** Optional normalized formant spectral flux [0, 1] measuring phonetic change between frames */
+  spectralFlux?: number;
 }
 
 export interface AcousticDetectorConfig {
@@ -40,7 +45,7 @@ export interface AcousticDetectorConfig {
   syllableComplexity?: number;
 }
 
-export type AcousticTriggerReason = 'none' | 'onset' | 'valley' | 'legato';
+export type AcousticTriggerReason = 'none' | 'onset' | 'valley' | 'flux' | 'legato';
 
 export interface AcousticStepResult {
   /** True when a distinct new chanted syllable was confirmed on this frame */
@@ -81,10 +86,14 @@ export interface AcousticDetectorState {
   voicedAccumMsInUnit: number;
   /** Total voiced time accumulated on the active line (ms) */
   totalVoicedMsOnLine: number;
-  /** Dynamically calibrated base laghu syllable duration (ms), adapted to user's real tempo */
+  /** Dynamically calibrated base laghu syllable duration (ms), adapts 78ms..460ms */
   tempoMsPerLaghu: number;
   /** Previous unit's prosodic weight for accurate inter-onset tempo estimation */
   lastEmittedWeight: 'guru' | 'laghu';
+  /** Adaptive voiced spectral flux baseline for formant boundary peak picking */
+  fluxBaseline: number;
+  /** Previous frame's spectral flux for rising-edge peak detection */
+  prevFlux: number;
 }
 
 const SENSITIVITY_PARAMS: Record<
@@ -96,53 +105,65 @@ const SENSITIVITY_PARAMS: Record<
     maxFlatness: number;
     maxZcr: number;
     minVoicedDurationMs: number;
-    laghuCooldownMs: number;
-    guruCooldownMs: number;
+    absMinCooldownMs: number;
+    maxBaseCooldownMs: number;
+    cooldownTempoRatio: number;
+    minFluxPeak: number;
+    fluxMultiplier: number;
     legatoFactor: number;
     phrasePauseMs: number;
   }
 > = {
   gentle: {
-    onsetMultiplier: 2.6,
-    minAbsoluteRms: 0.022,
-    retriggerDropRatio: 0.62,
-    maxFlatness: 0.66,
+    onsetMultiplier: 2.5,
+    minAbsoluteRms: 0.020,
+    retriggerDropRatio: 0.64,
+    maxFlatness: 0.68,
     maxZcr: 0.30,
-    minVoicedDurationMs: 65,
-    laghuCooldownMs: 205,
-    guruCooldownMs: 295,
-    legatoFactor: 1.28,
-    phrasePauseMs: 460,
+    minVoicedDurationMs: 52,
+    absMinCooldownMs: 92,
+    maxBaseCooldownMs: 220,
+    cooldownTempoRatio: 0.64,
+    minFluxPeak: 0.24,
+    fluxMultiplier: 1.95,
+    legatoFactor: 1.22,
+    phrasePauseMs: 420,
   },
   balanced: {
-    onsetMultiplier: 2.1,
-    minAbsoluteRms: 0.014,
-    retriggerDropRatio: 0.70,
-    maxFlatness: 0.74,
+    onsetMultiplier: 2.0,
+    minAbsoluteRms: 0.013,
+    retriggerDropRatio: 0.72,
+    maxFlatness: 0.75,
     maxZcr: 0.34,
-    minVoicedDurationMs: 50,
-    laghuCooldownMs: 160,
-    guruCooldownMs: 230,
-    legatoFactor: 1.12,
-    phrasePauseMs: 360,
+    minVoicedDurationMs: 38,
+    absMinCooldownMs: 68,
+    maxBaseCooldownMs: 170,
+    cooldownTempoRatio: 0.56,
+    minFluxPeak: 0.17,
+    fluxMultiplier: 1.65,
+    legatoFactor: 1.04,
+    phrasePauseMs: 320,
   },
   sensitive: {
-    onsetMultiplier: 1.65,
-    minAbsoluteRms: 0.009,
-    retriggerDropRatio: 0.78,
-    maxFlatness: 0.80,
+    onsetMultiplier: 1.6,
+    minAbsoluteRms: 0.0085,
+    retriggerDropRatio: 0.80,
+    maxFlatness: 0.82,
     maxZcr: 0.38,
-    minVoicedDurationMs: 40,
-    laghuCooldownMs: 130,
-    guruCooldownMs: 185,
-    legatoFactor: 0.98,
-    phrasePauseMs: 290,
+    minVoicedDurationMs: 28,
+    absMinCooldownMs: 54,
+    maxBaseCooldownMs: 135,
+    cooldownTempoRatio: 0.48,
+    minFluxPeak: 0.13,
+    fluxMultiplier: 1.45,
+    legatoFactor: 0.92,
+    phrasePauseMs: 250,
   },
 };
 
-const DEFAULT_TEMPO_MS_PER_LAGHU = 260;
-const MIN_TEMPO_MS_PER_LAGHU = 165;
-const MAX_TEMPO_MS_PER_LAGHU = 480;
+const DEFAULT_TEMPO_MS_PER_LAGHU = 205;
+const MIN_TEMPO_MS_PER_LAGHU = 78; // Up to ~12.8 syl/s theoretical ceiling!
+const MAX_TEMPO_MS_PER_LAGHU = 460;
 
 export function createAcousticDetectorState(): AcousticDetectorState {
   return {
@@ -161,6 +182,8 @@ export function createAcousticDetectorState(): AcousticDetectorState {
     totalVoicedMsOnLine: 0,
     tempoMsPerLaghu: DEFAULT_TEMPO_MS_PER_LAGHU,
     lastEmittedWeight: 'laghu',
+    fluxBaseline: 0.08,
+    prevFlux: 0,
   };
 }
 
@@ -172,23 +195,27 @@ export function resetAcousticLineTracking(state: AcousticDetectorState): void {
   state.peakEnergyInSyllable = 0;
   state.voicedAccumMsInUnit = 0;
   state.totalVoicedMsOnLine = 0;
-  // Intentionally preserve `noiseFloor` and `tempoMsPerLaghu` across lines so user pacing stays calibrated!
+  // Strictly preserve `noiseFloor`, `tempoMsPerLaghu`, and `fluxBaseline` across lines so rapid
+  // continuous chanting carries calibrated tempo seamlessly into the next line at 0ms latency!
 }
 
 /**
- * Calibrates the user's personal chanting tempo (ms per laghu beat) from verified ASR or onset intervals.
+ * Calibrates the user's personal chanting tempo (ms per laghu beat) from verified ASR, flux, or
+ * onset intervals. Uses asymmetric fast-attack adaptation so speeding up locks in within 2 syllables!
  */
 export function calibrateAcousticTempo(
   state: AcousticDetectorState,
   observedMsPerLaghu: number
 ): void {
   if (!Number.isFinite(observedMsPerLaghu)) return;
-  if (observedMsPerLaghu < 120 || observedMsPerLaghu > 650) return;
+  if (observedMsPerLaghu < 65 || observedMsPerLaghu > 650) return;
   const clamped = Math.max(
     MIN_TEMPO_MS_PER_LAGHU,
     Math.min(MAX_TEMPO_MS_PER_LAGHU, observedMsPerLaghu)
   );
-  state.tempoMsPerLaghu = state.tempoMsPerLaghu * 0.72 + clamped * 0.28;
+  // Fast attack when user speeds up (alpha=0.46), gentle release when slowing down (alpha=0.24)
+  const alpha = clamped < state.tempoMsPerLaghu ? 0.46 : 0.24;
+  state.tempoMsPerLaghu = state.tempoMsPerLaghu * (1 - alpha) + clamped * alpha;
 }
 
 /**
@@ -207,13 +234,15 @@ export function syncAcousticAfterExternalAdvance(
 
 /**
  * Computes real-time speech-band RMS, full-band RMS, spectral flatness, zero-crossing rate,
- * and low-mid vocal formant share from Web Audio `AnalyserNode` snapshots.
+ * low-mid vocal formant share, and normalized formant Spectral Flux from Web Audio `AnalyserNode`.
+ * Pass a reusable `prevNormSpectrum` Float32Array (size >= freqBytes.length) for zero-GC 60fps flux.
  */
 export function extractAcousticFrameFromAnalyser(
   timeDomain: Float32Array,
   freqBytes: Uint8Array,
   sampleRate: number,
-  nowMs: number
+  nowMs: number,
+  prevNormSpectrum?: Float32Array
 ): AcousticFrameInput {
   let sumSq = 0;
   let zeroCrossings = 0;
@@ -234,10 +263,12 @@ export function extractAcousticFrameFromAnalyser(
   const binCount = freqBytes.length;
   const binHz = nyquist / Math.max(1, binCount);
   const lowBin = Math.max(1, Math.floor(110 / binHz));
+  const fluxLowBin = Math.max(lowBin, Math.floor(150 / binHz));
   const midHighBin = Math.min(binCount - 1, Math.ceil(1500 / binHz));
-  const highBin = Math.min(binCount - 1, Math.ceil(3600 / binHz));
+  const highBin = Math.min(binCount - 1, Math.ceil(3800 / binHz));
 
   let speechPowerSum = 0;
+  let speechMagSum = 0;
   let vocalCorePowerSum = 0;
   let totalPowerSum = 0;
   let logSum = 0;
@@ -249,6 +280,7 @@ export function extractAcousticFrameFromAnalyser(
     totalPowerSum += pwr;
     if (b >= lowBin && b <= highBin) {
       speechPowerSum += pwr;
+      if (b >= fluxLowBin) speechMagSum += mag;
       if (b <= midHighBin) {
         vocalCorePowerSum += pwr;
       }
@@ -269,6 +301,23 @@ export function extractAcousticFrameFromAnalyser(
     spectralFlatness = Math.max(0, Math.min(1, geomMean / Math.max(1e-8, arithMean)));
   }
 
+  // Compute L1-normalized positive formant Spectral Flux (volume-invariant phonetic boundary detector!)
+  let spectralFlux: number | undefined;
+  if (prevNormSpectrum && prevNormSpectrum.length >= binCount) {
+    let posFluxSum = 0;
+    const invMag = speechMagSum > 1e-5 ? 1 / speechMagSum : 0;
+    for (let b = fluxLowBin; b <= highBin; b++) {
+      const curNorm = (freqBytes[b] / 255) * invMag;
+      const prevVal = prevNormSpectrum[b];
+      if (curNorm > prevVal) {
+        posFluxSum += curNorm - prevVal;
+      }
+      prevNormSpectrum[b] = curNorm;
+    }
+    // Positive L1 change of a unit-sum distribution lies strictly in [0, 1]
+    spectralFlux = Math.max(0, Math.min(1, posFluxSum));
+  }
+
   return {
     speechRms,
     fullRms,
@@ -276,11 +325,12 @@ export function extractAcousticFrameFromAnalyser(
     nowMs,
     zeroCrossingRate,
     vocalHarmonicShare,
+    spectralFlux,
   };
 }
 
 /**
- * Feeds one audio analysis frame (~16–33ms) into the K-song vocal syllable & legato flow state machine.
+ * Feeds one 60fps audio analysis frame (~16ms) into the rapid K-song vocal state machine.
  */
 export function stepAcousticSyllableDetector(
   state: AcousticDetectorState,
@@ -289,25 +339,25 @@ export function stepAcousticSyllableDetector(
 ): AcousticStepResult {
   const params = SENSITIVITY_PARAMS[config.sensitivity] ?? SENSITIVITY_PARAMS.balanced;
   const speechRms = Math.max(0, frame.speechRms);
-  const dt = state.lastFrameMs > 0 ? Math.max(1, Math.min(200, frame.nowMs - state.lastFrameMs)) : 20;
+  const dt = state.lastFrameMs > 0 ? Math.max(1, Math.min(200, frame.nowMs - state.lastFrameMs)) : 16;
   state.lastFrameMs = frame.nowMs;
 
-  // Fast attack, responsive release envelope smoother
-  const alpha = speechRms > state.smoothedEnergy ? 0.58 : 0.30;
+  // Ultra-responsive attack/release envelope smoother so rapid 90ms syllables stay separated
+  const alpha = speechRms > state.smoothedEnergy ? 0.72 : 0.42;
   state.smoothedEnergy = state.smoothedEnergy * (1 - alpha) + speechRms * alpha;
 
   const energy = state.smoothedEnergy;
   const speechShare = frame.fullRms > 1e-5 ? speechRms / frame.fullRms : 0;
   const onsetThreshold = Math.max(params.minAbsoluteRms, state.noiseFloor * params.onsetMultiplier);
-  const releaseThreshold = onsetThreshold * 0.60;
+  const releaseThreshold = onsetThreshold * 0.62;
 
   const zcrOk =
     frame.zeroCrossingRate === undefined ? true : frame.zeroCrossingRate <= params.maxZcr;
   const formantOk =
-    frame.vocalHarmonicShare === undefined ? true : frame.vocalHarmonicShare >= 0.24;
+    frame.vocalHarmonicShare === undefined ? true : frame.vocalHarmonicShare >= 0.22;
 
   const isTonalSpeech =
-    frame.spectralFlatness <= params.maxFlatness && speechShare >= 0.30 && zcrOk && formantOk;
+    frame.spectralFlatness <= params.maxFlatness && speechShare >= 0.28 && zcrOk && formantOk;
   const isVoiced = energy >= onsetThreshold && isTonalSpeech;
 
   // Slowly adapt background noise floor during non-voiced frames
@@ -320,18 +370,28 @@ export function stepAcousticSyllableDetector(
   }
 
   const currentWeight = config.currentWeight ?? 'laghu';
+  // Gently dampen guru stretch during very fast chanting (>6 syl/s) since rapid chanters equalize meter!
+  const fastRatio = Math.max(0, Math.min(1, (180 - state.tempoMsPerLaghu) / 100));
+  const weightMultiplier = currentWeight === 'guru' ? 1.28 - fastRatio * 0.16 : 1.0;
   const complexityBoost =
     config.syllableComplexity && config.syllableComplexity > 1
-      ? Math.min(1.45, 1 + (config.syllableComplexity - 1) * 0.28)
+      ? Math.min(1.32, 1 + (config.syllableComplexity - 1) * (0.22 - fastRatio * 0.1))
       : 1;
-  const weightMultiplier = currentWeight === 'guru' ? 1.32 : 1.0;
   const expectedUnitMs = state.tempoMsPerLaghu * weightMultiplier * complexityBoost;
-  const minCooldown =
-    currentWeight === 'guru' ? params.guruCooldownMs : params.laghuCooldownMs;
+
+  // Dynamic adaptive cooldown: tight (~68ms) when chanting rapidly, relaxed (~165ms) when chanting slowly!
+  const adaptiveCooldown = Math.max(
+    params.absMinCooldownMs,
+    Math.min(
+      params.maxBaseCooldownMs * (currentWeight === 'guru' ? 1.18 : 1.0),
+      expectedUnitMs * params.cooldownTempoRatio
+    )
+  );
 
   let syllableDetected = false;
   let triggerReason: AcousticTriggerReason = 'none';
   let wasValleyRetrigger = false;
+  const curFlux = frame.spectralFlux ?? 0;
 
   if (isVoiced) {
     state.lastVoicedMs = frame.nowMs;
@@ -345,7 +405,7 @@ export function stepAcousticSyllableDetector(
       state.peakEnergyInSyllable = energy;
       state.syllableEmittedForBurst = false;
     } else {
-      // Detect dipped-valley re-onset during legato chanting (e.g. "sa-myak-saṃ-bud-dha")
+      // Detect dipped-valley re-onset during rapid articulated chanting
       if (energy > state.peakEnergyInSyllable) {
         state.peakEnergyInSyllable = energy;
       } else if (
@@ -366,25 +426,44 @@ export function stepAcousticSyllableDetector(
     if (
       !state.syllableEmittedForBurst &&
       voicedDuration >= params.minVoicedDurationMs &&
-      sinceLastEmission >= minCooldown
+      sinceLastEmission >= adaptiveCooldown
     ) {
       syllableDetected = true;
       triggerReason = wasValleyRetrigger ? 'valley' : 'onset';
-      if (state.hadAnyVoiceSinceReset && sinceLastEmission >= 140 && sinceLastEmission <= 720) {
-        const normFactor = state.lastEmittedWeight === 'guru' ? 1.32 : 1.0;
+      if (state.hadAnyVoiceSinceReset && sinceLastEmission >= 65 && sinceLastEmission <= 680) {
+        const normFactor = state.lastEmittedWeight === 'guru' ? 1.24 : 1.0;
         calibrateAcousticTempo(state, sinceLastEmission / normFactor);
       }
       state.syllableEmittedForBurst = true;
       state.lastEmissionMs = frame.nowMs;
       state.lastEmittedWeight = currentWeight;
       state.hadAnyVoiceSinceReset = true;
-      state.voicedAccumMsInUnit = Math.min(55, voicedDuration);
+      state.voicedAccumMsInUnit = Math.min(40, voicedDuration);
     } else if (
-      // Mechanism 2: K-song continuous monotone legato flow (single-breath smooth chanting!)
-      // Only fires while user's genuine tonal voice is continuously active — freezes immediately on silence.
+      // Mechanism 2: Formant Spectral Flux phonetic transition (catches 10+ syl/s flat-volume rapid chanting
+      // immediately from syllable #1 without being throttled by slow initial tempo cooldown!)
+      state.syllableEmittedForBurst &&
+      frame.spectralFlux !== undefined &&
+      curFlux >= Math.max(params.minFluxPeak, state.fluxBaseline * params.fluxMultiplier) &&
+      curFlux > state.prevFlux + 0.015 &&
+      sinceLastEmission >= params.absMinCooldownMs
+    ) {
+      syllableDetected = true;
+      triggerReason = 'flux';
+      if (sinceLastEmission >= 65 && sinceLastEmission <= 650) {
+        const normFactor = state.lastEmittedWeight === 'guru' ? 1.24 : 1.0;
+        calibrateAcousticTempo(state, sinceLastEmission / normFactor);
+      }
+      state.lastEmissionMs = frame.nowMs;
+      state.lastEmittedWeight = currentWeight;
+      state.hadAnyVoiceSinceReset = true;
+      state.voicedAccumMsInUnit = 0;
+      state.peakEnergyInSyllable = energy;
+    } else if (
+      // Mechanism 3: Continuous monotone legato flow (single-breath smooth chanting, freezes instantly on silence!)
       state.syllableEmittedForBurst &&
       state.voicedAccumMsInUnit >= expectedUnitMs * params.legatoFactor &&
-      sinceLastEmission >= Math.max(minCooldown, expectedUnitMs * 0.85)
+      sinceLastEmission >= Math.max(adaptiveCooldown, expectedUnitMs * 0.80)
     ) {
       syllableDetected = true;
       triggerReason = 'legato';
@@ -394,10 +473,15 @@ export function stepAcousticSyllableDetector(
       state.voicedAccumMsInUnit = 0;
       state.peakEnergyInSyllable = energy;
     }
+
+    // Update adaptive voiced spectral flux baseline smoothly
+    if (frame.spectralFlux !== undefined) {
+      state.fluxBaseline = state.fluxBaseline * 0.86 + curFlux * 0.14;
+    }
   } else if (
     state.inSyllable &&
     (energy < releaseThreshold ||
-      frame.nowMs - state.lastVoicedMs >= 45 ||
+      frame.nowMs - state.lastVoicedMs >= 32 ||
       (state.syllableEmittedForBurst &&
         energy <= state.peakEnergyInSyllable * params.retriggerDropRatio))
   ) {
@@ -406,21 +490,28 @@ export function stepAcousticSyllableDetector(
     state.peakEnergyInSyllable = 0;
   }
 
+  state.prevFlux = curFlux;
+
+  // Dynamic phrase pause threshold: snappier when user is chanting fast!
+  const effectivePhrasePauseMs = Math.max(
+    190,
+    Math.min(params.phrasePauseMs, state.tempoMsPerLaghu * 1.48)
+  );
   let phrasePauseDetected = false;
   if (
     state.hadAnyVoiceSinceReset &&
     !state.phrasePauseEmitted &&
     !isVoiced &&
-    frame.nowMs - state.lastVoicedMs >= params.phrasePauseMs
+    frame.nowMs - state.lastVoicedMs >= effectivePhrasePauseMs
   ) {
     phrasePauseDetected = true;
     state.phrasePauseEmitted = true;
   }
 
   // Smooth K-song sweep progress [0, 1] across the currently active syllable
-  const rawFill = state.voicedAccumMsInUnit / Math.max(120, expectedUnitMs);
+  const rawFill = state.voicedAccumMsInUnit / Math.max(70, expectedUnitMs);
   const activeSyllableFill = state.hadAnyVoiceSinceReset
-    ? Math.max(0.18, Math.min(1, 0.18 + rawFill * 0.82))
+    ? Math.max(0.20, Math.min(1, 0.20 + rawFill * 0.80))
     : Math.max(0, Math.min(0.95, rawFill));
 
   const meterLevel = Math.max(

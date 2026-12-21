@@ -1568,3 +1568,76 @@ export function matchNextLineLookahead(
 
   return best;
 }
+
+export interface MultiLineLookaheadMatch {
+  matched: boolean;
+  /** Number of lines to advance (`1..4`, indexing into `upcomingTargets`) */
+  lineOffset: number;
+  /** Number of syllables already matched on `upcomingTargets[lineOffset]` */
+  matchedCount: number;
+  /** Transcript slice starting from `upcomingTargets[lineOffset]` (carryover) */
+  carryoverTranscript: string;
+  /** Average phonetic confidence in `[0, 1]` */
+  confidence: number;
+}
+
+/**
+ * Rapid-chanting multi-line sliding-window alignment: scans `upcomingTargets[1..4]` when a fast
+ * chanter outruns cloud ASR latency across 2–4 lines in a single continuous breath.
+ * Strictly requires stronger confirmation (`>= 3` syllables for 2+ line jumps, `avg >= 0.72`)
+ * and selects the latest matching future line so the cursor snaps cleanly to where the user is NOW.
+ */
+export function findMultiLineLookaheadMatch(
+  upcomingTargets: readonly ChantingLineTarget[],
+  spokenCandidates: readonly string[],
+  sensitivity: ChantingSensitivity = 'balanced'
+): MultiLineLookaheadMatch {
+  const none: MultiLineLookaheadMatch = {
+    matched: false,
+    lineOffset: 0,
+    matchedCount: 0,
+    carryoverTranscript: '',
+    confidence: 0,
+  };
+  if (upcomingTargets.length < 2) return none;
+
+  const maxOffset = Math.min(4, upcomingTargets.length - 1);
+  let best: MultiLineLookaheadMatch = none;
+  let bestRankScore = -1;
+
+  // Score EVERY upcoming line 1..4 so repetitive Buddhist openings (`namo ...` / `namaḥ ...`)
+  // never cause a partial 3-syllable match on line +3 to beat a full 7-syllable match on line +2!
+  for (let offset = 1; offset <= maxOffset; offset++) {
+    const target = upcomingTargets[offset];
+    if (!target || target.units.length === 0) continue;
+
+    const hit = matchNextLineLookahead(target, spokenCandidates, sensitivity);
+    if (!hit.matched) continue;
+
+    if (offset >= 2) {
+      const requiredSyls = Math.min(target.units.length, 3);
+      const minConf = sensitivity === 'sensitive' ? 0.66 : sensitivity === 'gentle' ? 0.78 : 0.71;
+      if (hit.matchedCount < requiredSyls || hit.confidence < minConf) {
+        continue;
+      }
+    }
+
+    // Rank primarily by total matched phonetic mass (matchedCount * confidence) + fraction of target covered,
+    // with a gentle forward tie-breaker when two lines match equally well!
+    const coverageRatio = hit.matchedCount / Math.max(1, target.units.length);
+    const rankScore = hit.matchedCount * hit.confidence + coverageRatio * 0.65 + offset * 0.08;
+
+    if (rankScore > bestRankScore) {
+      bestRankScore = rankScore;
+      best = {
+        matched: true,
+        lineOffset: offset,
+        matchedCount: hit.matchedCount,
+        carryoverTranscript: hit.carryoverTranscript,
+        confidence: hit.confidence,
+      };
+    }
+  }
+
+  return best;
+}

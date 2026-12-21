@@ -224,9 +224,9 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           }
           title="调节念诵跟读灵敏度与节奏响应"
         >
-          <option value="gentle">稳健防误触</option>
+          <option value="gentle">稳健慢诵</option>
           <option value="balanced">标准 K歌</option>
-          <option value="sensitive">极速灵敏</option>
+          <option value="sensitive">极速快诵</option>
         </select>
 
         <div
