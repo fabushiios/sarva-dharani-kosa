@@ -310,6 +310,14 @@ describe('Cloudflare Edge Proxy functions/zh-tts-cdn/[[path]].js security & 18.6
       });
       expect(badResp.status, `should block ${badPath}`).toBe(400);
     }
+
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const prerenderScript = fs.readFileSync(
+      path.resolve(process.cwd(), 'scripts/prerender_static_seo.mjs'),
+      'utf8'
+    );
+    expect(prerenderScript).toContain("'/zh-tts-cdn/*'");
   });
 });
 

@@ -226,6 +226,7 @@ async function main() {
     '/qa-api/*',
     '/hf-cdn/*',
     '/ort-cdn/*',
+    '/zh-tts-cdn/*',
     '/source-proxy/*',
     '/dharani/*',
     '/sutra/*',
