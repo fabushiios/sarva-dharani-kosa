@@ -1128,6 +1128,50 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setFocusVerseIdx(idx);
   }, [isHanPlayingThis, hanPlaybackState.activeClauseIndex, stageEntry.verses.length]);
 
+  // Strict Audio↔Screen Text Lock: if stageEntry.verses finishes hydrating or updates while
+  // Han audio is active, immediately re-sync playback to the exact displayed verses so audio
+  // can NEVER drift from or lag behind the visible focal text!
+  useEffect(() => {
+    if (!isHanPlayingThis || isHydratingFullText || stageEntry.verses.length === 0) return;
+    const activeIdx = hanPlaybackState.activeClauseIndex;
+    const expectedText =
+      activeIdx !== null ? (stageEntry.verses[activeIdx]?.classicalTranslitZh || '') : '';
+    const clausesMismatch =
+      hanPlaybackState.totalClauses !== stageEntry.verses.length ||
+      (activeIdx !== null &&
+        hanPlaybackState.activeClauseText.trim().length > 0 &&
+        expectedText.trim().length > 0 &&
+        hanPlaybackState.activeClauseText.trim() !== expectedText.trim());
+    if (!clausesMismatch) return;
+
+    const resumeIdx = Math.max(0, Math.min(stageEntry.verses.length - 1, focusVerseIdx));
+    void hanSutraAudioEngine.playClauses({
+      scriptureId: stageEntry.id,
+      scriptureTitle: extractReaderDisplayTitle(stageEntry.titleZh).shortTitle,
+      clauses: stageEntry.verses.map((v, idx) => ({
+        text: v.classicalTranslitZh || '',
+        paraIndex: idx,
+      })),
+      startClauseIndex: resumeIdx,
+      loopSingleClause: hanPlaybackState.loopParagraph,
+      onNaturalComplete: () => {
+        if (autoAdvance && !manualStopRef.current) {
+          goNextRef.current();
+        }
+      },
+    });
+  }, [
+    isHanPlayingThis,
+    isHydratingFullText,
+    stageEntry,
+    hanPlaybackState.totalClauses,
+    hanPlaybackState.activeClauseIndex,
+    hanPlaybackState.activeClauseText,
+    hanPlaybackState.loopParagraph,
+    focusVerseIdx,
+    autoAdvance,
+  ]);
+
   // Smooth timed auto-advance reading cadence for non-Han multilingual source-text cards
   useEffect(() => {
     if (!isSourceAutoReadCard || !sourceAutoReadPlaying || viewMode !== 'fullscreen') return;
@@ -1351,6 +1395,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const startChantingFromVerse = useCallback(
     (entry: DharaniEntry, startIdx: number) => {
+      if (entry.id === stageEntry.id && isHanAudioCard && isHydratingFullText) {
+        manualStopRef.current = false;
+        setAudioUnlocked(true);
+        audioUnlockedRef.current = true;
+        pendingAutoplayEntryIdRef.current = entry.id;
+        if (startIdx > 0) {
+          pendingInitialVerseIdxRef.current = { entryId: entry.id, verseIdx: startIdx };
+        }
+        return;
+      }
       if (entry.verses.length === 0) return;
       const clamped = Math.max(0, Math.min(entry.verses.length - 1, startIdx));
       manualStopRef.current = false;
@@ -1393,6 +1447,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [
       stageEntry.id,
       isHanAudioCard,
+      isHydratingFullText,
       isSourceAutoReadCard,
       onStopPlayback,
       hanPlaybackState.loopParagraph,
@@ -4558,7 +4613,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <div className="theater-verse-focal">
                         <div className="theater-focal-classical">{displayTitle.shortTitle}</div>
                         <div className="theater-focal-meaning">
-                          {currentEntry.meritsAndSummaryZh || '正在从云端经库加载原典经句…'}
+                          {isHydratingFullText
+                            ? '正在加载大藏经原典正文…'
+                            : currentEntry.meritsAndSummaryZh || '正在从云端经库加载原典经句…'}
                         </div>
                       </div>
                     ) : (

@@ -136,8 +136,11 @@ export function buildSourceTextVersesFromParagraphs(
 }
 
 /**
- * Synchronous frame-0 verse builder so opening ANY of the 32 databases (CBETA, DB25, DB21,
- * DB26, DB20, etc.) immediately displays crisp single-line focal text with 0ms blank flash.
+ * Synchronous frame-0 verse builder using STRICTLY authentic original scripture text
+ * (NEVER app descriptions or `meritsAndSummaryZh` marketing blurbs!).
+ * For CBETA scriptures outside the 12 flagship starter excerpts (e.g. T19n1008),
+ * returns `[]` until the real `.json.gz` scripture finishes hydrating (~100ms),
+ * guaranteeing zero mismatch between displayed text and recited audio.
  */
 export function buildStarterTheaterVerses(
   entry: DharaniEntry,
@@ -149,21 +152,33 @@ export function buildStarterTheaterVerses(
   if (cached && cached.length > 0) return cached;
 
   const cbetaId = entry.provenance?.cbetaId?.trim();
-  const starterSnippet =
+  const authenticSnippet =
     (cbetaId && CBETA_STARTER_SNIPPETS[cbetaId]) ||
-    extractCardOriginalExcerpt(entry) ||
-    entry.titleZh.replace(/^[《「]|[》」]$/g, '').trim();
+    (entry.provenance?.rawSnippet || '').trim() ||
+    '';
 
-  if (!starterSnippet) return [];
-
-  if (cardKind === 'han-sutra' || HAN_CHAR_RE.test(starterSnippet)) {
-    const hanVerses = buildHanVersesFromParagraphs(entry.id, [
-      { index: 0, text: starterSnippet, kind: 'text' },
-    ]);
-    if (hanVerses.length > 0) return hanVerses;
+  if (authenticSnippet) {
+    if (cardKind === 'han-sutra' || HAN_CHAR_RE.test(authenticSnippet)) {
+      const hanVerses = buildHanVersesFromParagraphs(entry.id, [
+        { index: 0, text: authenticSnippet, kind: 'text' },
+      ]);
+      if (hanVerses.length > 0) return hanVerses;
+    }
+    return buildSourceTextVersesFromParagraphs(entry.id, [authenticSnippet]);
   }
 
-  return buildSourceTextVersesFromParagraphs(entry.id, [starterSnippet]);
+  // Pure Classical Chinese sutras without a starter excerpt stay empty during the ~100ms
+  // hydration fetch so UI metadata/descriptions can NEVER be displayed or recited as scripture.
+  if (cardKind === 'han-sutra') {
+    return [];
+  }
+
+  // Non-Han multilingual primary sources (e.g. Gandhari / Tibetan / Pali) show authentic title/citation on frame 0
+  const fallbackMeta =
+    extractCardOriginalExcerpt(entry) ||
+    entry.titleZh.replace(/^[《「]|[》」]$/g, '').trim();
+  if (!fallbackMeta) return [];
+  return buildSourceTextVersesFromParagraphs(entry.id, [fallbackMeta]);
 }
 
 /**
@@ -243,7 +258,7 @@ export async function hydrateFullTheaterVerses(
         }
       }
     } catch {
-      // Non-fatal: starter verses remain active
+      // Non-fatal: starter verses remain active if available
     }
     return buildStarterTheaterVerses(entry, cardKind);
   })().finally(() => {
@@ -256,8 +271,12 @@ export async function hydrateFullTheaterVerses(
 
 /**
  * React hook returning an entry guaranteed to carry crisp single-line `verses` for
- * `han-sutra` and `source-text` cards (instant starter verses on frame 0 + seamless
+ * `han-sutra` and `source-text` cards (authentic starter verses when available + seamless
  * background hydration of the complete CBETA / original database scripture).
+ *
+ * `isHydratingFullText` is SYNCHRONOUSLY `true` on Frame 0 (and immediately upon entry switch)
+ * until full text hydration settles for `entry.id`, preventing autoplay from ever reciting
+ * temporary starter excerpts instead of the real full scripture!
  */
 export function useTheaterHydratedStageEntry(
   entry: DharaniEntry,
@@ -274,54 +293,55 @@ export function useTheaterHydratedStageEntry(
   const [hydratedState, setHydratedState] = useState<{
     entryId: string;
     verses: DharaniVerse[];
+    settled: boolean;
   } | null>(() => {
     if (!needsSynthesis) return null;
     const hit = FULL_VERSES_CACHE.get(entry.id);
-    return hit ? { entryId: entry.id, verses: hit } : null;
+    return hit ? { entryId: entry.id, verses: hit, settled: true } : null;
   });
-  const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
     if (!needsSynthesis) {
-      setLoading(false);
       return;
     }
     const cached = FULL_VERSES_CACHE.get(entry.id);
     if (cached && cached.length > 0) {
-      setHydratedState({ entryId: entry.id, verses: cached });
-      setLoading(false);
+      setHydratedState({ entryId: entry.id, verses: cached, settled: true });
       return;
     }
 
     let cancelled = false;
-    setLoading(true);
-    void hydrateFullTheaterVerses(entry, cardKind)
-      .then((verses) => {
-        if (!cancelled && verses.length > 0) {
-          setHydratedState({ entryId: entry.id, verses });
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    void hydrateFullTheaterVerses(entry, cardKind).then((verses) => {
+      if (!cancelled) {
+        setHydratedState({ entryId: entry.id, verses, settled: true });
+      }
+    });
 
     return () => {
       cancelled = true;
     };
   }, [needsSynthesis, entry, cardKind]);
 
+  const cachedNow = needsSynthesis ? FULL_VERSES_CACHE.get(entry.id) ?? null : null;
+  const isSettledForEntry =
+    !needsSynthesis ||
+    Boolean(cachedNow && cachedNow.length > 0) ||
+    (hydratedState !== null && hydratedState.entryId === entry.id && hydratedState.settled);
+
   const stageEntry = useMemo<DharaniEntry>(() => {
     if (!needsSynthesis) return entry;
     const verses =
-      hydratedState && hydratedState.entryId === entry.id && hydratedState.verses.length > 0
-        ? hydratedState.verses
-        : starterVerses;
+      cachedNow && cachedNow.length > 0
+        ? cachedNow
+        : hydratedState && hydratedState.entryId === entry.id && hydratedState.verses.length > 0
+          ? hydratedState.verses
+          : starterVerses;
     if (verses === entry.verses) return entry;
     return { ...entry, verses };
-  }, [needsSynthesis, entry, hydratedState, starterVerses]);
+  }, [needsSynthesis, entry, cachedNow, hydratedState, starterVerses]);
 
   return {
     stageEntry,
-    isHydratingFullText: needsSynthesis && loading && !FULL_VERSES_CACHE.has(entry.id),
+    isHydratingFullText: needsSynthesis && !isSettledForEntry,
   };
 }

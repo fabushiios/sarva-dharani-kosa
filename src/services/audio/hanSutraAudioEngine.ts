@@ -310,6 +310,8 @@ class HanSutraAudioEngine {
     startParaIndex?: number;
     onNaturalComplete?: () => void;
   }): Promise<void> {
+    this.cancelActiveAudio();
+    const requestSession = ++this.playSessionId;
     try {
       sanskritAudioEngine.stop();
     } catch {
@@ -317,6 +319,7 @@ class HanSutraAudioEngine {
     }
 
     await ensureUnihanPinyinLoaded();
+    if (requestSession !== this.playSessionId) return;
 
     const clauses = buildSutraRecitationClauses(params.paragraphs);
     if (clauses.length === 0) {
@@ -356,6 +359,8 @@ class HanSutraAudioEngine {
     loopSingleClause?: boolean;
     onNaturalComplete?: () => void;
   }): Promise<void> {
+    this.cancelActiveAudio();
+    const requestSession = ++this.playSessionId;
     try {
       sanskritAudioEngine.stop();
     } catch {
@@ -363,6 +368,7 @@ class HanSutraAudioEngine {
     }
 
     await ensureUnihanPinyinLoaded();
+    if (requestSession !== this.playSessionId) return;
 
     const normalized: SutraRecitationClause[] = params.clauses.map((c, idx) => ({
       paraIndex: c.paraIndex ?? idx,

@@ -107,9 +107,8 @@ export function buildLightweightCanonCardEntry(item: CanonCatalogItem): DharaniE
     sutraSourceZh: `CBETA 藏经全文库 · ${item.id}`,
     deityZh: '汉传佛经原典',
     meritsAndSummaryZh:
-      snippet ||
-      `收录 CBETA 权威古汉原典《${item.title}》（${item.id}），支持 48kHz 汉文正音神经朗读与三态佛经注音。`,
-    recitationTipsZh: '支持 48kHz 佛经审音正读（般若 bō rě、南無 nā mó 等自动纠偏）与逐句注音跟诵。',
+      snippet || `CBETA 大正藏原典《${item.title}》（${item.id}）· ${notes}`,
+    recitationTipsZh: '佛经传统审音正读（般若 bō rě、南無 nā mó、王舍 wáng shè、降伏 xiáng fú）。',
     provenance: {
       sourceType: 'CBETA-XML-P5',
       databaseId: 'cbeta_canon',

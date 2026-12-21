@@ -236,4 +236,23 @@ describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han 
     expect(hybridHtml).toContain('高清图卷');
     expect(hybridHtml).toContain('id="theater-layer-switches-rail"');
   });
+
+  it('never leaks UI feature copy ("神经模型/神经朗读/48kHz") into starter verses or audio on non-flagship CBETA sutras like T19n1008', async () => {
+    const { buildStarterTheaterVerses } = await import(
+      '../../src/core/theater/theaterEntryHydrator'
+    );
+    const t19n1008 = buildLightweightCanonCardEntry({
+      id: 'T19n1008',
+      collection: 'T',
+      vol: 'T19',
+      title: '菩提場莊嚴陀羅尼經',
+      byline: '唐 不空譯',
+      dharani: 2,
+      chars: 9820,
+    });
+    expect(t19n1008.meritsAndSummaryZh).not.toMatch(/神经|模型|48kHz|三态|注音/);
+    // Must stay empty until the real CBETA `.json.gz` scripture arrives (never synthesize marketing text into verses!)
+    const starterVerses = buildStarterTheaterVerses(t19n1008, 'han-sutra');
+    expect(starterVerses).toEqual([]);
+  });
 });
