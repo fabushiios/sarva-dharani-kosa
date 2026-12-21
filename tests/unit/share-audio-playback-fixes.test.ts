@@ -576,10 +576,17 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
       ];
 
       const t0 = Date.now();
-      await sanskritAudioEngine.playVerses(verses, 0, false);
+      await sanskritAudioEngine.playVerses(verses, 0, false, { entryId: 'test-natural-entry' });
       const elapsedMs = Date.now() - t0;
       // 2 verses (~15ms mock each) + natural inter-verse breath (~180–270ms)
       expect(elapsedMs).toBeGreaterThanOrEqual(150);
+      let completedSnap!: PlaybackState;
+      const unsubCompleted = sanskritAudioEngine.subscribe((s) => {
+        completedSnap = s;
+      });
+      unsubCompleted();
+      expect(completedSnap.completedNaturally).toBe(true);
+      expect(completedSnap.lastCompletedEntryId).toBe('test-natural-entry');
 
       // Direct silence-trim timing test: 180ms lead silence + 1200ms active audio + 220ms trailing silence
       const sr = 48000;
@@ -605,6 +612,56 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
         expect(t.endSec - t.startSec).toBeGreaterThanOrEqual(0.06);
         expect(t.endSec).toBeLessThanOrEqual(trimmed.durationSec + 0.005);
       }
+    });
+
+    it('never marks completedNaturally when autoplay is blocked or audio synthesis errors out', async () => {
+      ctxStateMode = 'suspended-locked';
+      vi.spyOn(browserOnnx, 'isBrowserOnnxReady').mockReturnValue(false);
+      vi.spyOn(browserOnnx, 'warmupBrowserOnnxVits').mockResolvedValue(false);
+
+      const readState = (): PlaybackState => {
+        let snap!: PlaybackState;
+        const unsub = sanskritAudioEngine.subscribe((s) => {
+          snap = s;
+        });
+        unsub();
+        return snap;
+      };
+
+      const wavB64 = Buffer.from(buildMockWav48kBytes(9600)).toString('base64');
+      globalThis.fetch = vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? 'application/json' : '') },
+        json: async () => ({
+          sampleRate: 48000,
+          durationSec: 0.2,
+          model: 'test-hf-vits',
+          audioBase64Wav: wavB64,
+        }),
+      })) as unknown as typeof fetch;
+
+      const verses: DharaniVerse[] = [
+        {
+          id: 'blk-v-1',
+          index: 1,
+          iast: 'oṃ maṇi padme hūṃ',
+          classicalTranslitZh: '唵嘛呢叭咪吽',
+          modernPhoneticZh: '',
+          meaningZh: '',
+          meaningEn: '',
+          words: [],
+        },
+      ];
+
+      await sanskritAudioEngine.playVerses(verses, 0, false, {
+        fromAutoplay: true,
+        entryId: 'blocked-entry',
+      });
+      const blocked = readState();
+      expect(blocked.autoplayBlocked).toBe(true);
+      expect(blocked.completedNaturally).toBe(false);
+      expect(blocked.lastCompletedEntryId).toBeNull();
     });
   });
 

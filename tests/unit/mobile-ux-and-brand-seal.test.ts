@@ -153,6 +153,23 @@ describe('Brand Seal Siddhaṃ Containment & Comprehensive Mobile UX Optimizatio
       // Scriptorium mobile header brand never overlaps utility buttons & .reader-mode-bar wraps cleanly
       expect(layoutCss).toContain('.brand-title-zh {\n    font-size: 0.88rem;\n    white-space: nowrap;\n  }');
       expect(scriptoriumCss).toContain('.reader-mode-bar-main,\n  .reader-script-chips-row {\n    flex-wrap: wrap;');
+
+      // Full-screen top-started uniform typography (prev, focal, next all share identical scale; zero shrink)
+      expect(theaterCss).toContain('--mob-fs-siddham:');
+      expect(theaterCss).toContain('--mob-fs-phonetic:');
+      expect(theaterCss).toContain('font-size: var(--mob-fs-siddham);');
+      expect(theaterCss).toContain('.theater-verse-ghost.is-dist-3 {\n    transform: none;');
+      expect(theaterCss).toContain(".theater-root[data-theme-mode='light']\n    .theater-verse-focal.is-interlinear-focal\n    .theater-k-tok.theater-rb-tok.is-spoken");
+
+      // Theater auto-advance strictly requires completedNaturally & unlocks iOS audio synchronously
+      const theaterTsx = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/theater/DouyinMantraTheater.tsx'),
+        'utf8'
+      );
+      expect(theaterTsx).toContain('playbackState.completedNaturally === true');
+      expect(theaterTsx).toContain('!playbackState.autoplayBlocked');
+      expect(theaterTsx).toContain('!playbackState.error');
+      expect(theaterTsx).toContain('sanskritAudioEngine.unlockFromUserGesture()');
     });
   });
 });

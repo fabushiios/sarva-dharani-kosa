@@ -248,12 +248,39 @@ class HanSutraAudioEngine {
     }
   }
 
+  private activatePlaybackAudioSession(): void {
+    try {
+      const nav = typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { audioSession?: { type?: string } })
+        : null;
+      if (nav?.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      // Ignore unsupported audioSession API
+    }
+  }
+
+  public unlockFromUserGesture(): void {
+    this.activatePlaybackAudioSession();
+    try {
+      this.ensureAudioContext();
+    } catch {
+      // Ignore if Web Audio unavailable
+    }
+  }
+
   private ensureAudioContext(): AudioContext {
+    this.activatePlaybackAudioSession();
     if (!this.audioCtx) {
       const Ctor =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.audioCtx = new Ctor({ sampleRate: CHINESE_VITS_SAMPLE_RATE });
+      try {
+        this.audioCtx = new Ctor({ sampleRate: CHINESE_VITS_SAMPLE_RATE });
+      } catch {
+        this.audioCtx = new Ctor();
+      }
     }
     if (this.audioCtx.state === 'suspended') {
       void this.audioCtx.resume().catch(() => {});
@@ -706,6 +733,26 @@ class HanSutraAudioEngine {
       const audioBuffer = this.buildAudioBufferForMode(ctx, synth.pcm48k);
       if (sessionId !== this.playSessionId) return;
 
+      if ((ctx.state as string) !== 'running') {
+        try {
+          await Promise.race([
+            ctx.resume().catch(() => {}),
+            new Promise<void>((r) => setTimeout(r, 260)),
+          ]);
+        } catch {
+          // ignore
+        }
+        if (sessionId !== this.playSessionId) return;
+        if ((ctx.state as string) !== 'running') {
+          this.patchState({
+            isLoadingClause: false,
+            isPlaying: false,
+            error: '轻触屏幕开启古汉正音',
+          });
+          return;
+        }
+      }
+
       const src = ctx.createBufferSource();
       src.buffer = audioBuffer;
       src.connect(ctx.destination);
@@ -720,6 +767,18 @@ class HanSutraAudioEngine {
           this.activeSource = null;
         }
         if (sessionId !== this.playSessionId) return;
+        const elapsed = ctx.currentTime - startCtxTime;
+        if (
+          (ctx.state as string) !== 'running' &&
+          synth.durationSec > 0.25 &&
+          elapsed < Math.min(0.12, synth.durationSec * 0.4)
+        ) {
+          this.patchState({
+            isPlaying: false,
+            error: '音频播放被系统暂停，轻触继续',
+          });
+          return;
+        }
         this.patchState({ progressFraction: 1 });
         this.scheduleNextClause(startIdx, clause.pauseAfterMs, sessionId);
       };

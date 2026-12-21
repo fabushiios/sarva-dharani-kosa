@@ -599,8 +599,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       // Guard vertical MV lyrics drag so releasing a swipe never triggers stray audio
       if (dist > 8) return;
-      // On mobile touch while paused, allow tap to bubble up to stage play/pause toggle
-      if (!hasLiveSpotlight && down.type === 'touch') return;
+      // On mobile touch (outside Chanting follow-along), always let tap bubble to native Douyin
+      // single-tap Play/Pause & double-tap ❤️ Bookmark instead of interrupting with single-syllable audio!
+      if (down.type === 'touch' && !isChantingFollow) return;
     }
     e.stopPropagation();
     if (isChantingFollow) {

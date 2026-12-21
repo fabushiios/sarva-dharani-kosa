@@ -2069,7 +2069,8 @@ export function buildSemanticStageWindow(params: {
   }
   for (
     let vIdx = safeVerseIdx + 1;
-    vIdx <= Math.min(verses.length - 1, safeVerseIdx + 3) && nextList.length < nextCount;
+    vIdx <= Math.min(verses.length - 1, safeVerseIdx + Math.max(3, nextCount)) &&
+    nextList.length < nextCount;
     vIdx++
   ) {
     const segs = getVerseSegments(vIdx);

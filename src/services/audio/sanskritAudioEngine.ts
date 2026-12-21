@@ -128,6 +128,8 @@ export interface PlaybackState {
   isPlaying: boolean;
   isLoadingAudio?: boolean;
   autoplayBlocked?: boolean;
+  completedNaturally?: boolean;
+  lastCompletedEntryId?: string | null;
   error?: string | null;
   currentEntryId?: string | null;
   currentVerseIndex: number | null;
@@ -603,6 +605,8 @@ class SanskritAudioEngine {
     isPlaying: false,
     isLoadingAudio: false,
     autoplayBlocked: false,
+    completedNaturally: false,
+    lastCompletedEntryId: null,
     error: null,
     currentEntryId: null,
     currentVerseIndex: null,
@@ -992,6 +996,8 @@ class SanskritAudioEngine {
       a.isPlaying !== b.isPlaying ||
       a.isLoadingAudio !== b.isLoadingAudio ||
       a.autoplayBlocked !== b.autoplayBlocked ||
+      a.completedNaturally !== b.completedNaturally ||
+      a.lastCompletedEntryId !== b.lastCompletedEntryId ||
       a.error !== b.error ||
       a.currentEntryId !== b.currentEntryId ||
       a.currentVerseIndex !== b.currentVerseIndex ||
@@ -1015,6 +1021,8 @@ class SanskritAudioEngine {
       a.isPlaying !== b.isPlaying ||
       a.isLoadingAudio !== b.isLoadingAudio ||
       a.autoplayBlocked !== b.autoplayBlocked ||
+      a.completedNaturally !== b.completedNaturally ||
+      a.lastCompletedEntryId !== b.lastCompletedEntryId ||
       a.error !== b.error ||
       a.currentEntryId !== b.currentEntryId ||
       a.currentVerseIndex !== b.currentVerseIndex ||
@@ -1086,7 +1094,74 @@ class SanskritAudioEngine {
     }
   }
 
+  private mediaSessionUnlocked = false;
+
+  /**
+   * Switches iOS Safari into Media Playback audio session so 48kHz Web Audio plays audibly
+   * even when the iPhone side Ring/Silent switch is ON (matching native Douyin/YouTube behavior).
+   */
+  private activateMobilePlaybackAudioSession(isUserGesture = false): void {
+    try {
+      const nav =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & { audioSession?: { type?: string } })
+          : null;
+      if (nav?.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      // Ignore browsers without AudioSession API
+    }
+
+    if (isUserGesture && !this.mediaSessionUnlocked && typeof Audio !== 'undefined') {
+      this.mediaSessionUnlocked = true;
+      try {
+        // 1-sample silent 8kHz PCM WAV unlocks iOS 15/16 media playback channel on first tap
+        const silentWav =
+          'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        const el = new Audio(silentWav);
+        el.setAttribute('playsinline', 'true');
+        el.volume = 0.01;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          void p.catch(() => {
+            this.mediaSessionUnlocked = false;
+          });
+        }
+      } catch {
+        this.mediaSessionUnlocked = false;
+      }
+    }
+  }
+
+  /**
+   * Synchronously unlocks Web Audio & iOS Media Playback audio session inside a user tap/swipe
+   * handler BEFORE any async fetch or transition runs.
+   */
+  public unlockFromUserGesture(): void {
+    this.hasUserAudioInteraction = true;
+    this.activateMobilePlaybackAudioSession(true);
+    try {
+      const ctx = this.getAudioContext();
+      if ((ctx.state as string) !== 'running') {
+        void ctx.resume();
+        try {
+          const tinyBuf = ctx.createBuffer(1, 1, ctx.sampleRate || SAMPLE_RATE);
+          const src = ctx.createBufferSource();
+          src.buffer = tinyBuf;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // Ignore if AudioContext unavailable
+    }
+  }
+
   private getAudioContext(): AudioContext {
+    this.activateMobilePlaybackAudioSession(false);
     if (!this.audioCtx) {
       const AudioCtx =
         window.AudioContext ||
@@ -1100,7 +1175,7 @@ class SanskritAudioEngine {
         this.audioCtx = new AudioCtx();
       }
     }
-    if (this.audioCtx.state === 'suspended') {
+    if (this.audioCtx.state === 'suspended' || (this.audioCtx.state as string) === 'interrupted') {
       try {
         void this.audioCtx.resume();
       } catch {
@@ -1489,7 +1564,10 @@ class SanskritAudioEngine {
     this.singleSyllableCache.set(key, buffer);
   }
 
-  public stop(preserveError: string | null = null) {
+  public stop(
+    preserveError: string | null = null,
+    completedMeta?: { completedNaturally: boolean; entryId: string | null }
+  ) {
     this.clearAutoplayUnlockListener();
     this.singleSyllableRequestId++;
     this.stopSingleSyllableSource();
@@ -1529,6 +1607,10 @@ class SanskritAudioEngine {
     this.state.isPlaying = false;
     this.state.isLoadingAudio = false;
     this.state.autoplayBlocked = false;
+    this.state.completedNaturally = Boolean(completedMeta?.completedNaturally);
+    this.state.lastCompletedEntryId = completedMeta?.completedNaturally
+      ? (completedMeta.entryId ?? null)
+      : null;
     this.state.error = preserveError;
     this.state.currentEntryId = null;
     this.state.currentVerseIndex = null;
@@ -2371,6 +2453,7 @@ class SanskritAudioEngine {
   ) {
     if (!options?.fromAutoplay) {
       this.hasUserAudioInteraction = true;
+      this.activateMobilePlaybackAudioSession(true);
     }
     this.stop();
 
@@ -2418,6 +2501,8 @@ class SanskritAudioEngine {
     this.abortController = controller;
     this.state.isPlaying = true;
     this.state.autoplayBlocked = false;
+    this.state.completedNaturally = false;
+    this.state.lastCompletedEntryId = null;
     this.state.error = null;
     this.state.currentEntryId = options?.entryId ?? null;
     this.notify();
@@ -2433,6 +2518,7 @@ class SanskritAudioEngine {
       if (typeof docAny.addEventListener === 'function') {
         const trySilentResume = () => {
           try {
+            this.activateMobilePlaybackAudioSession(true);
             const ctx = this.audioCtx ?? this.getAudioContext();
             if (ctx.state !== 'running') {
               void ctx.resume();
@@ -2456,11 +2542,26 @@ class SanskritAudioEngine {
 
     let blockedAtIdx: number | null = null;
     let playbackErrorMsg: string | null = null;
+    let playedAudibleCount = 0;
+    let finishedLoopCleanly = false;
 
     try {
       let idx = startVerseArrayIdx;
       while (idx < verses.length && !controller.signal.aborted) {
         const verse = verses[idx];
+        const verseSyls = analyzeSanskritProsody(verse.iast);
+        if (verseSyls.length === 0) {
+          // Never spin rapidly through silent/empty verses or trigger spurious auto-advance
+          const hasNextPlayable = verses
+            .slice(idx + 1)
+            .some((v) => analyzeSanskritProsody(v.iast).length > 0);
+          if (!hasNextPlayable) {
+            break;
+          }
+          idx++;
+          continue;
+        }
+
         this.state.currentVerseIndex = verse.index;
         this.state.verseProgress = 0;
         this.notify();
@@ -2478,6 +2579,7 @@ class SanskritAudioEngine {
         }
 
         if (controller.signal.aborted) break;
+        playedAudibleCount++;
 
         if (this.state.loopVerse) {
           await this.sleep(Math.max(160, Math.round(240 / this.state.rate)), controller.signal);
@@ -2506,6 +2608,14 @@ class SanskritAudioEngine {
         }
         idx++;
       }
+      if (
+        !controller.signal.aborted &&
+        !singleVerseOnly &&
+        playedAudibleCount > 0 &&
+        idx >= verses.length
+      ) {
+        finishedLoopCleanly = true;
+      }
     } catch (err) {
       if (err instanceof Error && err.name === 'AutoplayBlockedError') {
         const curVerseNum = this.state.currentVerseIndex;
@@ -2527,6 +2637,8 @@ class SanskritAudioEngine {
           this.state.isPlaying = false;
           this.state.isLoadingAudio = false;
           this.state.autoplayBlocked = true;
+          this.state.completedNaturally = false;
+          this.state.lastCompletedEntryId = null;
           this.state.error = null;
           this.state.currentVerseIndex = verses[blockedAtIdx]?.index ?? null;
           this.state.syllableProgress = 0;
@@ -2534,7 +2646,12 @@ class SanskritAudioEngine {
           this.notify();
           this.registerAutoplayUnlockListener(verses, blockedAtIdx, singleVerseOnly);
         } else {
-          this.stop(playbackErrorMsg);
+          this.stop(
+            playbackErrorMsg,
+            finishedLoopCleanly && !playbackErrorMsg
+              ? { completedNaturally: true, entryId: options?.entryId ?? null }
+              : undefined
+          );
         }
       }
     }
@@ -3782,6 +3899,28 @@ class SanskritAudioEngine {
       };
 
       source.onended = () => {
+        if (settled || signal.aborted) return;
+        const elapsed = ctx.currentTime - startTime;
+        const ctxState = ctx.state as string;
+        if (
+          ctxState !== 'running' &&
+          effectiveDurationSec > 0.25 &&
+          elapsed < Math.min(0.12, effectiveDurationSec * 0.4)
+        ) {
+          settled = true;
+          clearAllTimers();
+          source.onended = null;
+          try {
+            source.disconnect();
+          } catch {
+            // ignore
+          }
+          if (this.activeSourceNode === source) {
+            this.activeSourceNode = null;
+          }
+          reject(this.createAutoplayBlockedError());
+          return;
+        }
         cleanupAndFinish();
       };
 

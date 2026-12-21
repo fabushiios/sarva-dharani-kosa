@@ -405,38 +405,69 @@ const TheaterStatusWhisper: React.FC<{
   isLoadingAudio: boolean;
   audioUnlocked: boolean;
   hasMultipleVerses: boolean;
+  autoplayBlocked?: boolean;
+  playbackError?: string | null;
   loadingText?: string;
   idleText?: string;
-}> = React.memo(({ isPlaying, isLoadingAudio, audioUnlocked, hasMultipleVerses, loadingText, idleText }) => {
-  if (isLoadingAudio) {
+}> = React.memo(
+  ({
+    isPlaying,
+    isLoadingAudio,
+    audioUnlocked,
+    hasMultipleVerses,
+    autoplayBlocked,
+    playbackError,
+    loadingText,
+    idleText,
+  }) => {
+    if (isLoadingAudio) {
+      return (
+        <div className="theater-live-halo is-loading" role="status">
+          <Loader2 size={14} className="spin-icon" />
+          <span>{loadingText || '正在唤醒 48kHz 古典梵音…'}</span>
+        </div>
+      );
+    }
+
+    if (isPlaying) {
+      return null;
+    }
+
+    if (autoplayBlocked) {
+      return (
+        <div className="theater-live-halo is-idle is-unlock-hint" role="status">
+          <Play size={11} fill="currentColor" aria-hidden="true" />
+          <span>轻触屏幕开启 48kHz 梵音</span>
+        </div>
+      );
+    }
+
+    if (playbackError) {
+      return (
+        <div className="theater-live-halo is-idle is-error-hint" role="status">
+          <Play size={11} fill="currentColor" aria-hidden="true" />
+          <span>{playbackError}</span>
+        </div>
+      );
+    }
+
     return (
-      <div className="theater-live-halo is-loading" role="status">
-        <Loader2 size={14} className="spin-icon" />
-        <span>{loadingText || '正在唤醒 48kHz 古典梵音…'}</span>
+      <div className="theater-live-halo is-idle">
+        <Play size={11} fill="currentColor" aria-hidden="true" />
+        <span>
+          {idleText ||
+            (audioUnlocked
+              ? hasMultipleVerses
+                ? '轻触继续持诵 · 拖动词幕选句 · 滚轮/上下滑换咒'
+                : '轻触继续持诵 · 滚轮/上下滑切换经咒'
+              : hasMultipleVerses
+                ? '轻触开启 48kHz 梵音 · 拖动词幕选句 · 滚轮换咒'
+                : '轻触开启 48kHz 梵音 · 滚轮/上下滑刷下一咒')}
+        </span>
       </div>
     );
   }
-
-  if (isPlaying) {
-    return null;
-  }
-
-  return (
-    <div className="theater-live-halo is-idle">
-      <Play size={11} fill="currentColor" aria-hidden="true" />
-      <span>
-        {idleText ||
-          (audioUnlocked
-            ? hasMultipleVerses
-              ? '轻触继续持诵 · 拖动词幕选句 · 滚轮/上下滑换咒'
-              : '轻触继续持诵 · 滚轮/上下滑切换经咒'
-            : hasMultipleVerses
-              ? '轻触开启 48kHz 梵音 · 拖动词幕选句 · 滚轮换咒'
-              : '轻触开启 48kHz 梵音 · 滚轮/上下滑刷下一咒')}
-      </span>
-    </div>
-  );
-});
+);
 
 const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   activeEntry,
@@ -736,7 +767,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     overrideStageLayoutMode ?? (measuredParallelDesktop ? 'parallel' : 'stacked');
   const isParallelDesktop = stageLayoutMode === 'parallel';
   const desktopSearchRef = useRef<HTMLDivElement | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number; locked: 'vertical' | 'horizontal' | null } | null>(null);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    lastX: number;
+    lastY: number;
+    startTime: number;
+    locked: 'vertical' | 'horizontal' | null;
+  } | null>(null);
   const wheelStateRef = useRef<WheelAccumulatorState>({
     accumY: 0,
     lastEventTs: 0,
@@ -1147,7 +1185,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         pending && pending.entryId === currentEntry.id
           ? Math.max(0, Math.min(currentEntry.verses.length - 1, pending.verseIdx))
           : 0;
-      void sanskritAudioEngine.playVerses(currentEntry.verses, startIdx, false);
+      void sanskritAudioEngine.playVerses(currentEntry.verses, startIdx, false, {
+        entryId: currentEntry.id,
+      });
       return;
     }
     if (isHanAudioCard && !isHydratingFullText && stageEntry.verses.length > 0) {
@@ -1186,9 +1226,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     autoAdvance,
   ]);
 
-  // Follow live Sanskrit playback verse index cleanly
+  // Follow live Sanskrit playback verse index cleanly (strictly scoped to current entryId)
   useEffect(() => {
     if (isHanAudioCard || !playbackState.isPlaying || playbackState.currentVerseIndex === null) return;
+    if (playbackState.currentEntryId && playbackState.currentEntryId !== stageEntry.id) return;
     const direct = stageEntry.verses[playbackState.currentVerseIndex - 1];
     if (direct && direct.index === playbackState.currentVerseIndex) {
       setFocusVerseIdx(playbackState.currentVerseIndex - 1);
@@ -1196,7 +1237,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
     const found = stageEntry.verses.findIndex((v) => v.index === playbackState.currentVerseIndex);
     if (found >= 0) setFocusVerseIdx(found);
-  }, [isHanAudioCard, playbackState.isPlaying, playbackState.currentVerseIndex, stageEntry.verses]);
+  }, [
+    isHanAudioCard,
+    playbackState.isPlaying,
+    playbackState.currentVerseIndex,
+    playbackState.currentEntryId,
+    stageEntry.id,
+    stageEntry.verses,
+  ]);
 
   // Follow live Classical Chinese VITS clause index cleanly
   useEffect(() => {
@@ -1476,6 +1524,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const startChantingFromVerse = useCallback(
     (entry: DharaniEntry, startIdx: number) => {
+      if (entry.id === stageEntry.id && isHanAudioCard) {
+        hanSutraAudioEngine.unlockFromUserGesture();
+      } else {
+        sanskritAudioEngine.unlockFromUserGesture();
+      }
       if (entry.id === stageEntry.id && isHanAudioCard && isHydratingFullText) {
         manualStopRef.current = false;
         setAudioUnlocked(true);
@@ -1524,7 +1577,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
       hanSutraAudioEngine.stop();
       setSourceAutoReadPlaying(false);
-      void sanskritAudioEngine.playVerses(entry.verses, clamped, false);
+      void sanskritAudioEngine.playVerses(entry.verses, clamped, false, {
+        entryId: entry.id,
+      });
     },
     [
       stageEntry.id,
@@ -1561,22 +1616,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
       setSlideAnim(direction);
       window.setTimeout(() => setSlideAnim(null), 320);
+      wasPlayingRef.current = false;
       stopPlaybackManually();
       if (!target.id.startsWith('canon-scripture-')) {
         onSelectEntry(target.id);
       }
       const targetKind = resolveTheaterCardKind(target);
       if (audioUnlockedRef.current && targetKind === 'mantra') {
+        sanskritAudioEngine.unlockFromUserGesture();
         if (target.verses.length > 0) {
           pendingAutoplayEntryIdRef.current = null;
-          window.setTimeout(() => {
-            manualStopRef.current = false;
-            void sanskritAudioEngine.playVerses(target.verses, 0, false);
-          }, 60);
+          manualStopRef.current = false;
+          void sanskritAudioEngine.playVerses(target.verses, 0, false, {
+            entryId: target.id,
+          });
         } else {
           pendingAutoplayEntryIdRef.current = target.id;
         }
       } else if (audioUnlockedRef.current && targetKind === 'han-sutra') {
+        hanSutraAudioEngine.unlockFromUserGesture();
         pendingAutoplayEntryIdRef.current = target.id;
       } else {
         pendingAutoplayEntryIdRef.current = null;
@@ -1622,6 +1680,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setCanonModalItem(null);
       setDrawerTab(null);
       setAcousticOpen(false);
+      setMobileLayerSheetOpen(false);
       setRateMenuAnchor(null);
       setWheelModalOpen(false);
       setCleanScreen(false);
@@ -1629,6 +1688,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setAudioUnlocked(true);
       audioUnlockedRef.current = true;
       manualStopRef.current = false;
+      wasPlayingRef.current = false;
       onStopPlayback();
       hanSutraAudioEngine.stop();
       if (!isTransientCanon) {
@@ -1647,18 +1707,23 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
       const targetKind = resolveTheaterCardKind(entry);
       if (targetKind === 'mantra' && entry.verses.length > 0) {
+        sanskritAudioEngine.unlockFromUserGesture();
         pendingAutoplayEntryIdRef.current = null;
         const clampedStart = Math.max(0, Math.min(entry.verses.length - 1, safeVerseIdx));
-        window.setTimeout(() => {
-          manualStopRef.current = false;
-          void sanskritAudioEngine.playVerses(entry.verses, clampedStart, false);
-        }, 50);
+        manualStopRef.current = false;
+        void sanskritAudioEngine.playVerses(entry.verses, clampedStart, false, {
+          entryId: entry.id,
+        });
       } else if (targetKind === 'han-sutra') {
+        hanSutraAudioEngine.unlockFromUserGesture();
         pendingAutoplayEntryIdRef.current = entry.id;
         if (!isTransientCanon) {
           void ensureEntryHydrated(entry.id);
         }
       } else if (!isTransientCanon) {
+        if (targetKind === 'mantra') {
+          sanskritAudioEngine.unlockFromUserGesture();
+        }
         pendingAutoplayEntryIdRef.current = targetKind === 'mantra' ? entry.id : null;
         void ensureEntryHydrated(entry.id);
       }
@@ -1805,7 +1870,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Auto-advance ("连播") when a Sanskrit mantra naturally finishes playing its final verse
+  // Auto-advance ("连播") ONLY when a Sanskrit mantra genuinely finishes playing its final verse
+  // (NEVER auto-jump on autoplay block, audio synthesis error, or manual stop/interruption!)
   useEffect(() => {
     const wasPlaying = wasPlayingRef.current;
     wasPlayingRef.current = playbackState.isPlaying;
@@ -1818,6 +1884,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       wasPlaying &&
       !playbackState.isPlaying &&
       !playbackState.isLoadingAudio &&
+      !playbackState.autoplayBlocked &&
+      !playbackState.error &&
+      playbackState.completedNaturally === true &&
+      (!playbackState.lastCompletedEntryId ||
+        playbackState.lastCompletedEntryId === stageEntry.id) &&
       !manualStopRef.current &&
       nextEntry
     ) {
@@ -1835,7 +1906,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     autoAdvance,
     playbackState.isPlaying,
     playbackState.isLoadingAudio,
+    playbackState.autoplayBlocked,
+    playbackState.error,
+    playbackState.completedNaturally,
+    playbackState.lastCompletedEntryId,
     playbackState.loopVerse,
+    stageEntry.id,
     nextEntry,
   ]);
 
@@ -2214,7 +2290,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [focusVerseIdx, focusSegmentIdx, handleSeekStageSegment]
   );
 
-  // Mobile vertical touch swipe between mantras
+  // Mobile native Douyin touch gestures:
+  // - Vertical swipe (up/down): switch to next/prev mantra with velocity + distance physics
+  // - Horizontal swipe (away from screen edges): step prev/next verse cleanly
+  // - Always suppresses synthetic iOS click after swipe so playback never toggles by accident
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       if (
@@ -2234,13 +2313,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-parallel-header-shell, #recitation-flashcard-stage, #chant-bottom-dock, #chant-export-modal'
+          'button, a, input, select, .theater-fs-top-overlay, .theater-right-rail, #theater-cinema-dock, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-acoustic-popover, .theater-parallel-header-shell, #recitation-flashcard-stage, #chant-bottom-dock, #chant-export-modal'
         )
       ) {
         return;
       }
       const touch = e.touches[0];
-      touchStartRef.current = { x: touch.clientX, y: touch.clientY, locked: null };
+      touchStartRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        lastX: touch.clientX,
+        lastY: touch.clientY,
+        startTime: Date.now(),
+        locked: null,
+      };
     },
     [
       recitationMode,
@@ -2259,13 +2345,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const start = touchStartRef.current;
     if (!start || e.touches.length !== 1) return;
     const touch = e.touches[0];
+    start.lastX = touch.clientX;
+    start.lastY = touch.clientY;
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     if (!start.locked) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.15) {
         start.locked = 'vertical';
-      } else if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
+      } else if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.25) {
         start.locked = 'horizontal';
+      }
+      if (start.locked && lastTapRef.current.timer) {
+        window.clearTimeout(lastTapRef.current.timer);
+        lastTapRef.current.timer = null;
       }
     }
     if (start.locked === 'vertical') {
@@ -2277,18 +2369,41 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handleTouchEnd = useCallback(() => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || start.locked !== 'vertical') {
-      setDragOffsetY(0);
+    setDragOffsetY(0);
+    if (!start || !start.locked) {
       return;
     }
-    const finalDrag = dragOffsetY;
-    setDragOffsetY(0);
-    if (finalDrag < -24) {
-      goNext();
-    } else if (finalDrag > 24) {
-      goPrev();
+
+    // Suppress any synthetic click event fired by mobile Safari/Chrome after releasing a swipe
+    suppressNextTapRef.current = true;
+    window.setTimeout(() => {
+      suppressNextTapRef.current = false;
+    }, 240);
+
+    const dx = start.lastX - start.x;
+    const dy = start.lastY - start.y;
+    const elapsedMs = Math.max(1, Date.now() - start.startTime);
+
+    if (start.locked === 'vertical') {
+      const absDy = Math.abs(dy);
+      const velocityY = absDy / elapsedMs;
+      const shouldSwitch = absDy >= 68 || (absDy >= 34 && velocityY >= 0.42);
+      if (!shouldSwitch) return;
+      if (dy < 0) {
+        goNext();
+      } else {
+        goPrev();
+      }
+      return;
     }
-  }, [dragOffsetY, goNext, goPrev]);
+
+    if (start.locked === 'horizontal' && typeof window !== 'undefined') {
+      const safeFromEdges = start.x > 28 && start.x < window.innerWidth - 28;
+      if (safeFromEdges && Math.abs(dx) >= 56) {
+        stepVerse(dx < 0 ? 1 : -1);
+      }
+    }
+  }, [goNext, goPrev, stepVerse]);
 
   // Single tap -> play/pause (or instant Start/Stop in recitation/chanting mode); Double tap -> ❤️ heart/bookmark burst
   const handleStageTap = useCallback(
@@ -2494,7 +2609,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         focusSegmentIdx: effectiveDisplaySegmentIdx,
         layers: effectiveStageLayers,
         prevCount: 2,
-        nextCount: chantingMode ? 4 : 3,
+        nextCount: chantingMode ? 4 : !isParallelDesktop ? 5 : 3,
       }),
     [
       stageEntry.verses,
@@ -2502,6 +2617,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       effectiveDisplaySegmentIdx,
       effectiveStageLayers,
       chantingMode,
+      isParallelDesktop,
     ]
   );
 
@@ -4831,6 +4947,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               isLoadingAudio={effectiveIsLoadingAudio}
                               audioUnlocked={audioUnlocked}
                               hasMultipleVerses={stageEntry.verses.length > 1 || focalSegmentCount > 1}
+                              autoplayBlocked={!isHanAudioCard && Boolean(playbackState.autoplayBlocked)}
+                              playbackError={isHanAudioCard ? hanPlaybackState.error : playbackState.error}
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
@@ -5072,6 +5190,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               isLoadingAudio={effectiveIsLoadingAudio}
                               audioUnlocked={audioUnlocked}
                               hasMultipleVerses={stageEntry.verses.length > 1 || focalSegmentCount > 1}
+                              autoplayBlocked={!isHanAudioCard && Boolean(playbackState.autoplayBlocked)}
+                              playbackError={isHanAudioCard ? hanPlaybackState.error : playbackState.error}
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
@@ -5085,7 +5205,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   : isSourceAutoReadCard
                                     ? '轻触开启自动翻句 · 上下滑切换原典'
                                     : audioUnlocked
-                                      ? '轻触继续持诵 · 上下滑换咒'
+                                      ? '轻触继续持诵 · 上下滑换咒 · 左右滑换句'
                                       : '轻触开启 48kHz 梵音 · 上下滑换咒'
                               }
                             />
@@ -5096,9 +5216,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           const prevGhosts = activeStageItems.filter((it) => it.distance < 0);
                           const focalItem =
                             activeStageItems.find((it) => it.distance === 0) || null;
+                          const maxNextGhosts = isParallelDesktop ? 3 : 5;
                           const nextGhosts = recitationMode
                             ? []
-                            : activeStageItems.filter((it) => it.distance > 0 && it.distance <= 3);
+                            : activeStageItems.filter(
+                                (it) => it.distance > 0 && it.distance <= maxNextGhosts
+                              );
 
                           const renderStackedGhostButton = (
                             item: (typeof activeStageItems)[number]
@@ -6095,6 +6218,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
                             const clauseText = targetVerse?.classicalTranslitZh || '';
                             if (clauseText) {
+                              hanSutraAudioEngine.unlockFromUserGesture();
                               void hanSutraAudioEngine.playClauses({
                                 scriptureId: stageEntry.id,
                                 scriptureTitle: displayTitle.shortTitle,
@@ -6111,10 +6235,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             }
                             return;
                           }
+                          sanskritAudioEngine.unlockFromUserGesture();
                           void sanskritAudioEngine.playVerses(
                             stageEntry.verses,
                             effectiveDisplayVerseIdx,
-                            true
+                            true,
+                            { entryId: stageEntry.id }
                           );
                         }
                       : undefined
@@ -6149,6 +6275,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
                             const clauseText = targetVerse?.classicalTranslitZh || '';
                             if (clauseText) {
+                              hanSutraAudioEngine.unlockFromUserGesture();
                               void hanSutraAudioEngine.playClauses({
                                 scriptureId: stageEntry.id,
                                 scriptureTitle: displayTitle.shortTitle,
@@ -6165,10 +6292,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             }
                             return;
                           }
+                          sanskritAudioEngine.unlockFromUserGesture();
                           void sanskritAudioEngine.playVerses(
                             stageEntry.verses,
                             effectiveDisplayVerseIdx,
-                            true
+                            true,
+                            { entryId: stageEntry.id }
                           );
                         }
                       : undefined
