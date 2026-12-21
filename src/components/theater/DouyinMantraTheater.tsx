@@ -4944,6 +4944,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         : 'false'
                                       : undefined
                                   }
+                                  data-chant-color={
+                                    chantingMode ? chantingSettings.colorTheme : undefined
+                                  }
                                   className={[
                                     'theater-mv-focal-zone',
                                     isParallelDesktop ? 'is-parallel-focal-zone' : '',
@@ -4952,6 +4955,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       ? `is-recite-phase-${isReciteRecalling ? 'recalling' : effectiveRecitationSession.phase}`
                                       : '',
                                     recitationMode && reciteAdvanceTick > 0 ? 'is-advancing' : '',
+                                    chantingMode ? 'is-chanting-focal-zone' : '',
+                                    chantingMode && chantingPhase === 'listening'
+                                      ? 'is-chanting-listening'
+                                      : '',
                                     chantingMode && chantingLineCompleteFlash
                                       ? 'is-chant-line-complete'
                                       : '',
@@ -4959,6 +4966,37 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     .filter(Boolean)
                                     .join(' ')}
                                 >
+                                  {chantingMode && (
+                                    <div
+                                      id="chant-focal-anchor-badge"
+                                      className={`chant-focal-anchor-badge ${chantingPhase === 'listening' ? 'is-listening' : chantingPhase === 'paused' ? 'is-paused' : 'is-ready'}`}
+                                      aria-live="polite"
+                                    >
+                                      {chantingPhase === 'listening' ? (
+                                        <span className="chant-live-dot" aria-hidden="true" />
+                                      ) : (
+                                        <span className="chant-anchor-arrow" aria-hidden="true">
+                                          {chantingPhase === 'paused' ? '⏸' : '▶'}
+                                        </span>
+                                      )}
+                                      <span>
+                                        {chantingPhase === 'listening'
+                                          ? '正在念诵'
+                                          : chantingPhase === 'paused'
+                                            ? '已暂停 · 继续此句'
+                                            : '从此句开始'}
+                                      </span>
+                                      <span className="chant-anchor-sep" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="chant-anchor-pos">
+                                        第 {focusVerseIdx + 1} 句
+                                        {focalSegmentCount > 1
+                                          ? ` (${clampedDisplaySegmentIdx + 1}/${focalSegmentCount})`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  )}
                                   {showReciteTimerBar && (
                                     <div
                                       id="recite-focal-timer-bar"

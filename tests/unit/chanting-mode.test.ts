@@ -461,6 +461,9 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
 
     expect(chantingHtml).toContain('data-chanting-mode="true"');
     expect(chantingHtml).toContain('id="theater-chant-toggle-btn"');
+    expect(chantingHtml).toContain('is-chanting-focal-zone');
+    expect(chantingHtml).toContain('id="chant-focal-anchor-badge"');
+    expect(chantingHtml).toContain('从此句开始');
     expect(chantingHtml).toContain('念诵中');
     expect(chantingHtml).toContain('id="theater-chant-whisper"');
     expect(chantingHtml).toContain('data-chanting-follow="true"');

@@ -106,21 +106,21 @@
 
 /* Palette 1 (Default): 朱砂 · 青黛 (Light) / 泥金 · 月青 (Dark) */
 .theater-verse-focal.is-chanting-follow {
-  --ch-done-color: #f3c96b;
+  --ch-done-color: #f5cc6c;
   --ch-current-color: #fff8dc;
   --ch-current-bg: rgba(243, 201, 107, 0.30);
   --ch-current-border: #f6d47d;
   --ch-current-glow: rgba(243, 201, 107, 0.44);
-  --ch-pending-color: #7d96b3;
+  --ch-pending-color: #ceddf0;
 }
 
 .theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow {
-  --ch-done-color: #b82925;
+  --ch-done-color: #c42622;
   --ch-current-color: #991b1b;
   --ch-current-bg: rgba(217, 119, 6, 0.22);
   --ch-current-border: #d97706;
   --ch-current-glow: rgba(217, 119, 6, 0.28);
-  --ch-pending-color: #48607a;
+  --ch-pending-color: #1d3659;
 }
 
 /* Palette 2: 翠玉 · 烟墨 */
@@ -130,16 +130,16 @@
   --ch-current-bg: rgba(45, 212, 191, 0.28);
   --ch-current-border: #5eead4;
   --ch-current-glow: rgba(45, 212, 191, 0.42);
-  --ch-pending-color: #90889c;
+  --ch-pending-color: #d7cfc4;
 }
 
 .theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow[data-chant-color='jade-slate'] {
-  --ch-done-color: #0f766e;
+  --ch-done-color: #0e786e;
   --ch-current-color: #065f46;
   --ch-current-bg: rgba(16, 185, 129, 0.20);
   --ch-current-border: #059669;
   --ch-current-glow: rgba(16, 185, 129, 0.26);
-  --ch-pending-color: #6b5b4e;
+  --ch-pending-color: #2c241d;
 }
 
 /* Palette 3: 琥珀 · 靛蓝 */
@@ -149,16 +149,16 @@
   --ch-current-bg: rgba(251, 191, 36, 0.28);
   --ch-current-border: #fbbf24;
   --ch-current-glow: rgba(251, 191, 36, 0.42);
-  --ch-pending-color: #7da1d4;
+  --ch-pending-color: #c2daf9;
 }
 
 .theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow[data-chant-color='gold-cobalt'] {
-  --ch-done-color: #b45309;
+  --ch-done-color: #bd5a0a;
   --ch-current-color: #92400e;
   --ch-current-bg: rgba(245, 158, 11, 0.24);
   --ch-current-border: #d97706;
   --ch-current-glow: rgba(245, 158, 11, 0.28);
-  --ch-pending-color: #36558f;
+  --ch-pending-color: #1b3b75;
 }
 
 /* Override rainbow token colors strictly when Chanting Mode dual-color tracking is active */
@@ -197,7 +197,7 @@
 .theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending,
 .theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending {
   color: var(--ch-pending-color) !important;
-  opacity: 0.96 !important;
+  opacity: 1 !important;
   text-shadow: none;
   background: transparent;
   border-bottom-color: transparent;
@@ -262,18 +262,173 @@
   background: color-mix(in srgb, var(--ch-done-color) 12%, transparent);
 }
 
+/* ==========================================================================
+   2.4 Unmistakable Active Focal Spotlight Card + Floating Start Pointer Badge
+   Clearly frames ONLY the active line to chant right now so users know in
+   0.05s which line to start from — zero confusion with prev or next lines!
+   ========================================================================== */
+.theater-mv-focal-zone.is-chanting-focal-zone {
+  --ch-focal-accent: #f3c96b;
+  --ch-focal-badge-bg: #f3c96b;
+  --ch-focal-badge-ink: #1e160d;
+  position: relative;
+  margin-top: 0.65rem;
+  margin-bottom: 0.24rem;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(44, 36, 27, 0.94) 0%, rgba(30, 25, 19, 0.96) 100%) !important;
+  border: 1.5px solid color-mix(in srgb, var(--ch-focal-accent) 48%, transparent);
+  border-left: 5px solid var(--ch-focal-accent);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.48),
+    0 0 0 1px color-mix(in srgb, var(--ch-focal-accent) 18%, transparent),
+    0 0 28px color-mix(in srgb, var(--ch-focal-accent) 14%, transparent);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.theater-mv-focal-zone.is-chanting-focal-zone[data-chant-color='jade-slate'] {
+  --ch-focal-accent: #5eead4;
+  --ch-focal-badge-bg: #2dd4bf;
+  --ch-focal-badge-ink: #072926;
+}
+
+.theater-mv-focal-zone.is-chanting-focal-zone[data-chant-color='gold-cobalt'] {
+  --ch-focal-accent: #fbbf24;
+  --ch-focal-badge-bg: #f59e0b;
+  --ch-focal-badge-ink: #1f1404;
+}
+
+.theater-root[data-theme-mode='light'] .theater-mv-focal-zone.is-chanting-focal-zone {
+  --ch-focal-accent: #c42622;
+  --ch-focal-badge-bg: #c42622;
+  --ch-focal-badge-ink: #fffdf9;
+  background: linear-gradient(180deg, #fffefb 0%, #fffaf0 100%) !important;
+  border: 1.5px solid color-mix(in srgb, var(--ch-focal-accent) 36%, transparent);
+  border-left: 5px solid var(--ch-focal-accent);
+  box-shadow:
+    0 12px 30px rgba(138, 78, 28, 0.12),
+    0 2px 8px color-mix(in srgb, var(--ch-focal-accent) 10%, transparent);
+}
+
+.theater-root[data-theme-mode='light'] .theater-mv-focal-zone.is-chanting-focal-zone[data-chant-color='jade-slate'] {
+  --ch-focal-accent: #0e786e;
+  --ch-focal-badge-bg: #0e786e;
+  --ch-focal-badge-ink: #f8fffe;
+}
+
+.theater-root[data-theme-mode='light'] .theater-mv-focal-zone.is-chanting-focal-zone[data-chant-color='gold-cobalt'] {
+  --ch-focal-accent: #bd5a0a;
+  --ch-focal-badge-bg: #bd5a0a;
+  --ch-focal-badge-ink: #fffdf8;
+}
+
+/* Hide default subtle hairlines since the elevated spotlight card frames the active row cleanly */
+.theater-mv-focal-zone.is-parallel-focal-zone.is-chanting-focal-zone::before,
+.theater-mv-focal-zone.is-parallel-focal-zone.is-chanting-focal-zone::after {
+  display: none !important;
+}
+
+.theater-mv-focal-zone.is-chanting-focal-zone .theater-focal-parallel-body {
+  padding: 1.18rem 0 1.02rem;
+}
+
+/* Active listening state: gentle luminous border halo */
+.theater-mv-focal-zone.is-chanting-focal-zone.is-chanting-listening {
+  border-color: color-mix(in srgb, var(--ch-focal-accent) 68%, transparent);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.5),
+    0 0 0 2px color-mix(in srgb, var(--ch-focal-accent) 24%, transparent),
+    0 0 32px color-mix(in srgb, var(--ch-focal-accent) 20%, transparent);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chanting-listening {
+  border-color: color-mix(in srgb, var(--ch-focal-accent) 55%, transparent);
+  box-shadow:
+    0 14px 34px rgba(138, 78, 28, 0.14),
+    0 0 0 2px color-mix(in srgb, var(--ch-focal-accent) 16%, transparent);
+}
+
 /* Subtle focal stage glow when line is 100% completed and advancing */
 .theater-mv-focal-zone.is-chant-line-complete {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--th-gold, #e4ba64) 45%, transparent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ch-focal-accent, #e4ba64) 55%, transparent) !important;
+}
+
+/* Top-left floating anchor pill perched cleanly on the spotlight card border */
+.chant-focal-anchor-badge {
+  position: absolute;
+  top: -13px;
+  left: 18px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  height: 24px;
+  padding: 0 0.72rem;
+  border-radius: 999px;
+  background: var(--ch-focal-badge-bg, #c42622);
+  color: var(--ch-focal-badge-ink, #fffdf9);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.chant-focal-anchor-badge .chant-anchor-arrow {
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.chant-focal-anchor-badge .chant-anchor-sep {
+  opacity: 0.65;
+}
+
+.chant-focal-anchor-badge .chant-anchor-pos {
+  font-weight: 700;
+  opacity: 0.94;
+}
+
+.chant-focal-anchor-badge.is-listening .chant-live-dot {
+  width: 7px;
+  height: 7px;
+  background: #fffdf8;
+  box-shadow: 0 0 0 0 rgba(255, 253, 248, 0.8);
+}
+
+.theater-root:not([data-theme-mode='light']) .chant-focal-anchor-badge.is-listening .chant-live-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.8);
+}
+
+@media (max-width: 760px) {
+  .theater-mv-focal-zone.is-chanting-focal-zone {
+    padding: 1.05rem 0.65rem 0.85rem;
+    border-radius: 14px;
+    border-left-width: 4px;
+  }
+
+  .chant-focal-anchor-badge {
+    left: 12px;
+    top: -12px;
+    height: 22px;
+    padding: 0 0.58rem;
+    font-size: 0.68rem;
+  }
 }
 
 /* ==========================================================================
    2.5 Teleprompter-Grade Enlarged Prev & Next Lines in Chanting Mode
-   Fast chanters sight-read 1–2 lines ahead while keeping the just-completed
-   line clearly legible above — enlarged ~1.35x–1.55x & high contrast!
+   Fast chanters sight-read 1–2 lines ahead effortlessly, while muted secondary
+   ink & zero card borders guarantee the central spotlight card owns 100% of
+   immediate visual focus!
    ========================================================================== */
 .theater-mv-stage-body.is-chanting-stage-body {
-  gap: 0.42rem;
+  gap: 0.52rem;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body .theater-mv-ghost-zone {
@@ -284,54 +439,63 @@
 .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row {
-  padding: 0.46rem var(--th-parallel-pad-x);
-  border-radius: 14px;
-  color: var(--th-ink);
+  padding: 0.42rem var(--th-parallel-pad-x);
+  border-radius: 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(214, 206, 192, 0.84);
 }
 
-/* Upcoming NEXT line (+1): primary sight-reading teleprompter target! */
+.theater-root[data-theme-mode='light']
+  .theater-lyrics-stage-pane.is-parallel-desktop
+  .theater-mv-stage-body.is-chanting-stage-body
+  .theater-verse-ghost.is-parallel-row {
+  color: rgba(84, 74, 64, 0.86);
+}
+
+/* Upcoming NEXT line (+1): large & clearly readable ahead, ZERO box so it never mimics the active card! */
 .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-next.is-dist-1 {
-  opacity: 0.90;
-  background: rgba(243, 201, 107, 0.055);
-  border: 1px solid rgba(243, 201, 107, 0.16);
+  opacity: 0.72;
+  background: transparent;
+  border-color: transparent;
 }
 
 .theater-root[data-theme-mode='light']
   .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-next.is-dist-1 {
-  opacity: 0.92;
-  background: rgba(184, 41, 37, 0.04);
-  border: 1px solid rgba(164, 126, 72, 0.20);
+  opacity: 0.74;
+  background: transparent;
+  border-color: transparent;
 }
 
 /* Second upcoming line (+2): fast-chanting lookahead row */
 .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-next.is-dist-2 {
-  opacity: 0.68;
+  opacity: 0.46;
 }
 
 /* Third upcoming line (+3): gentle preview horizon */
 .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-next.is-dist-3 {
-  opacity: 0.38;
+  opacity: 0.24;
 }
 
-/* Previous line (-1): enlarged just-chanted context above */
+/* Previous line (-1): softly receded history above (clearly already passed!) */
 .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-prev.is-dist-1 {
-  opacity: 0.74;
+  opacity: 0.44;
 }
 
 .theater-lyrics-stage-pane.is-parallel-desktop
   .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-prev.is-dist-2 {
-  opacity: 0.42;
+  opacity: 0.24;
 }
 
 /* Prevent top/bottom glyph clipping on enlarged Songti CJK & Siddham ascenders */
@@ -341,48 +505,48 @@
   line-height: 1.54;
 }
 
-/* Enlarged typography for dist-1 (both prev & next — crisp sight-reading!) */
+/* Enlarged typography for dist-1 (both prev & next — crisp sight-reading, lighter weight than focal!) */
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-1
   .theater-parallel-ghost-cell.is-layer-siddham {
-  font-size: clamp(1.5rem, 2.45cqi, 2.15rem);
+  font-size: clamp(1.42rem, 2.3cqi, 2.02rem);
   line-height: 1.5;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-1
   .theater-parallel-ghost-cell.is-layer-phonetic {
-  font-size: clamp(1.22rem, 1.88cqi, 1.62rem);
-  font-weight: 600;
+  font-size: clamp(1.16rem, 1.78cqi, 1.54rem);
+  font-weight: 500;
   line-height: 1.52;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-1
   .theater-parallel-ghost-cell.is-layer-classical {
-  font-size: clamp(1.32rem, 2.02cqi, 1.76rem);
-  font-weight: 600;
+  font-size: clamp(1.26rem, 1.92cqi, 1.66rem);
+  font-weight: 500;
   line-height: 1.54;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-1
   .theater-parallel-ghost-cell.is-layer-iast {
-  font-size: clamp(1.06rem, 1.54cqi, 1.36rem);
+  font-size: clamp(1.02rem, 1.46cqi, 1.30rem);
   line-height: 1.5;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-1
   .theater-parallel-ghost-cell.is-layer-devanagari {
-  font-size: clamp(1.28rem, 1.9cqi, 1.68rem);
+  font-size: clamp(1.22rem, 1.82cqi, 1.60rem);
   line-height: 1.52;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-1
   .theater-parallel-ghost-cell.is-layer-meaning {
-  font-size: clamp(0.96rem, 1.28cqi, 1.16rem);
+  font-size: clamp(0.92rem, 1.22cqi, 1.12rem);
   line-height: 1.52;
 }
 
@@ -390,70 +554,70 @@
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-2
   .theater-parallel-ghost-cell.is-layer-siddham {
-  font-size: clamp(1.32rem, 2.1cqi, 1.82rem);
+  font-size: clamp(1.26rem, 1.98cqi, 1.72rem);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-2
   .theater-parallel-ghost-cell.is-layer-phonetic {
-  font-size: clamp(1.06rem, 1.58cqi, 1.36rem);
-  font-weight: 500;
+  font-size: clamp(1.02rem, 1.5cqi, 1.30rem);
+  font-weight: 450;
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-2
   .theater-parallel-ghost-cell.is-layer-classical {
-  font-size: clamp(1.16rem, 1.72cqi, 1.48rem);
+  font-size: clamp(1.12rem, 1.64cqi, 1.42rem);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-2
   .theater-parallel-ghost-cell.is-layer-iast {
-  font-size: clamp(0.94rem, 1.32cqi, 1.16rem);
+  font-size: clamp(0.90rem, 1.26cqi, 1.12rem);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost.is-parallel-row.is-dist-2
   .theater-parallel-ghost-cell.is-layer-devanagari {
-  font-size: clamp(1.12rem, 1.62cqi, 1.42rem);
+  font-size: clamp(1.08rem, 1.54cqi, 1.36rem);
 }
 
 /* --- Mobile / Narrow Stacked Ghost Rows in Chanting Mode --- */
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost:not(.is-parallel-row).is-next.is-dist-1 {
-  opacity: 0.90;
-  transform: scale(1.12);
+  opacity: 0.72;
+  transform: scale(1.06);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost:not(.is-parallel-row).is-prev.is-dist-1 {
-  opacity: 0.72;
-  transform: scale(1.08);
+  opacity: 0.44;
+  transform: scale(1.02);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost:not(.is-parallel-row).is-next.is-dist-2 {
-  opacity: 0.64;
-  transform: scale(1.03);
+  opacity: 0.44;
+  transform: scale(0.98);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost:not(.is-parallel-row).is-prev.is-dist-2 {
-  opacity: 0.40;
-  transform: scale(0.98);
+  opacity: 0.24;
+  transform: scale(0.94);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost:not(.is-parallel-row).is-dist-1
   .theater-ghost-siddham {
-  font-size: clamp(1.45rem, 4.6vw, 1.95rem);
+  font-size: clamp(1.38rem, 4.4vw, 1.85rem);
 }
 
 .theater-mv-stage-body.is-chanting-stage-body
   .theater-verse-ghost:not(.is-parallel-row).is-dist-1
   .theater-ghost-sub {
-  font-size: clamp(1.05rem, 3.3vw, 1.34rem);
-  font-weight: 600;
+  font-size: clamp(1.02rem, 3.1vw, 1.28rem);
+  font-weight: 500;
 }
 
 /* ==========================================================================
