@@ -24,7 +24,9 @@ import {
 import {
   createInitialMultiColumnRecitationState,
   isMultiColumnContentVisible,
+  isMultiColumnRecallBoardVisible,
   multiColumnRecitationReducer,
+  shouldMaskMultiColumnFocalContent,
 } from '../../src/core/recitation/multiColumnRecitation';
 import { RecitationFlashcardStage } from '../../src/components/recitation/RecitationFlashcardStage';
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
@@ -402,18 +404,22 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(card2Cols.tokensByLayer.phonetic!.length).toBeGreaterThanOrEqual(2);
     expect(card2Cols.tokensByLayer.classical!.length).toBeGreaterThanOrEqual(2);
 
-    // Start -> tick -> Stop (anti-peek hides content & freezes timer) -> Resume -> hits 0 -> recalling across ALL active columns
+    // Start -> tick -> Stop BEFORE countdown finishes (anti-peek hides content & freezes timer) -> Resume -> hits 0 -> recalling across ALL active columns
     let st = createInitialMultiColumnRecitationState(5);
     st = multiColumnRecitationReducer(st, { type: 'START_OR_RESUME' });
     expect(st.phase).toBe('memorizing');
     expect(isMultiColumnContentVisible(st)).toBe(true);
+    expect(shouldMaskMultiColumnFocalContent(st)).toBe(false);
 
     st = multiColumnRecitationReducer(st, { type: 'TICK', deltaMs: 2000, card: card2Cols });
     expect(st.remainingMs).toBe(3000);
 
     st = multiColumnRecitationReducer(st, { type: 'STOP_PAUSE' });
     expect(st.phase).toBe('paused');
+    expect(st.pausedFrom).toBe('memorizing');
     expect(isMultiColumnContentVisible(st)).toBe(false);
+    expect(shouldMaskMultiColumnFocalContent(st)).toBe(true);
+    expect(isMultiColumnRecallBoardVisible(st)).toBe(false);
     expect(st.remainingMs).toBe(3000);
 
     st = multiColumnRecitationReducer(st, { type: 'START_OR_RESUME' });
@@ -429,10 +435,18 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     });
     expect(st.phase).toBe('recalling');
     expect(isMultiColumnContentVisible(st)).toBe(false);
+    expect(isMultiColumnRecallBoardVisible(st)).toBe(true);
     expect(st.columns.phonetic?.bankTiles.length).toBe(card2Cols.tokensByLayer.phonetic!.length);
     expect(st.columns.classical?.bankTiles.length).toBe(card2Cols.tokensByLayer.classical!.length);
 
-    // Solve ONLY the 'classical' column first -> classical turns correct, overall stays 'recalling' because 'phonetic' is still open!
+    // Stop/Pause AFTER countdown ended -> does NOT mask or hide drop boxes / candidate tiles!
+    st = multiColumnRecitationReducer(st, { type: 'STOP_PAUSE' });
+    expect(st.phase).toBe('paused');
+    expect(st.pausedFrom).toBe('recalling');
+    expect(shouldMaskMultiColumnFocalContent(st)).toBe(false);
+    expect(isMultiColumnRecallBoardVisible(st)).toBe(true);
+
+    // Dragging/placing a tile directly while paused after countdown immediately auto-resumes 'recalling' and commits!
     const classicalExpected = card2Cols.tokensByLayer.classical!;
     const usedClassicalIds = new Set<string>();
     for (let i = 0; i < classicalExpected.length; i++) {
@@ -449,7 +463,7 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
       });
     }
     expect(st.columns.classical?.isCorrect).toBe(true);
-    expect(st.phase).toBe('recalling'); // phonetic column still incomplete!
+    expect(st.phase).toBe('recalling'); // auto-resumed from post-countdown pause, still waiting on phonetic!
 
     // User toggles OFF 'phonetic' switch via top script switches -> skips phonetic and IMMEDIATELY recognizes completion!
     const card1ColOnly = buildMultiColumnRecitationCard(seg, ['classical'], 0);
@@ -459,6 +473,64 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     });
     expect(st.phase).toBe('correct');
     expect(st.completedLineCount).toBe(1);
+  });
+
+  it('enforces strict 1-to-1 syllable-block correspondence across phonetic, classical Han, IAST, Siddham, and Devanagari (e.g. sattvebhyaḥ -> 3 blocks in every column)', () => {
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    const allLayers = {
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+      showClassicalZh: true,
+      showDevanagari: true,
+      showMeaningZh: false,
+    };
+
+    // Real DB1 Fangshan verse 0 segment 1 (`sattvebhyaḥ` / `薩怛吠毗藥`) MUST have 3 aligned blocks in EVERY column!
+    const winSattve = buildRecitationStageWindow({
+      verses: fangshan.verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 1,
+      layers: allLayers,
+      unitsPerLine: 8,
+      useOriginalVerses: false,
+    });
+    const sattveCard = buildMultiColumnRecitationCard(
+      winSattve.focalItem!.segment,
+      ['siddham', 'phonetic', 'iast', 'classical', 'devanagari'],
+      1
+    );
+    expect(sattveCard.tokensByLayer.phonetic!.map((t) => t.text)).toEqual(['萨', '₍特₎威', '₍比₎呀₍赫₎']);
+    expect(sattveCard.tokensByLayer.classical!.map((t) => t.text)).toEqual(['薩', '怛吠', '毗藥']);
+    expect(sattveCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sat', 'tve', 'bhyaḥ']);
+    expect(sattveCard.tokensByLayer.siddham!.length).toBe(3);
+    expect(sattveCard.tokensByLayer.devanagari!.length).toBe(3);
+
+    // Corpus-wide invariant across ALL entries in FIRST_SCREEN_CORPUS (including rare multi-syllable spans / gaps):
+    // Every active non-empty aligned layer on a segment MUST have identical block count!
+    const alignedIds = ['siddham', 'phonetic', 'iast', 'classical', 'devanagari'] as const;
+    for (const entry of FIRST_SCREEN_CORPUS) {
+      for (let v = 0; v < Math.min(entry.verses.length, 40); v++) {
+        const win = buildRecitationStageWindow({
+          verses: entry.verses,
+          focusVerseIdx: v,
+          focusSegmentIdx: 0,
+          layers: allLayers,
+          unitsPerLine: 8,
+          useOriginalVerses: true,
+        });
+        for (const seg of win.focalSegments) {
+          if (seg.plan.enrichedSyllables.length === 0) continue;
+          const card = buildMultiColumnRecitationCard(seg, alignedIds, 0);
+          const counts = alignedIds
+            .map((id) => card.tokensByLayer[id]?.length ?? 0)
+            .filter((len) => len > 0);
+          if (counts.length >= 2) {
+            expect(new Set(counts).size).toBe(1);
+          }
+        }
+      }
+    }
   });
 
   it('keeps native Theater UI in-place (zero screen switch), renders N columns matching open script switches with drop-slots in focal band and scrambled tiles in lower .is-next-zone', () => {

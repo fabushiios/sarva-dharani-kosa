@@ -23,7 +23,10 @@ import {
   formatRecitationCountdown,
   type RecitationSettings,
 } from '../../core/recitation/recitationEngine';
-import type { MultiColumnRecitationState } from '../../core/recitation/multiColumnRecitation';
+import {
+  isMultiColumnRecallBoardVisible,
+  type MultiColumnRecitationState,
+} from '../../core/recitation/multiColumnRecitation';
 
 export interface RecitationBottomControlsProps {
   theme: 'light' | 'dark';
@@ -71,6 +74,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
   onToggleBrowserFullscreen,
 }) => {
   const isRunningActive = session.phase === 'memorizing' || session.phase === 'recalling';
+  const isRecallBoardVisible = isMultiColumnRecallBoardVisible(session);
 
   return (
     <div
@@ -135,7 +139,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
           </span>
         )}
 
-        {session.phase === 'recalling' && (
+        {isRecallBoardVisible && (
           <>
             <button
               id="recite-clear-slots-btn"
@@ -160,7 +164,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
           </>
         )}
 
-        {onAuditionVerse && session.phase !== 'paused' && (
+        {onAuditionVerse && !(session.phase === 'paused' && session.pausedFrom === 'memorizing') && (
           <button
             id="recite-audition-verse-btn"
             type="button"

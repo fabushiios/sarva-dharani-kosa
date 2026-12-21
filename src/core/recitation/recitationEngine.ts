@@ -838,7 +838,10 @@ export function recitationSessionReducer(
     }
 
     case 'PLACE_TILE_IN_SLOT': {
-      if (state.phase !== 'recalling' || !action.activeCard) return state;
+      const canEditRecall =
+        state.phase === 'recalling' ||
+        (state.phase === 'paused' && state.pausedFrom === 'recalling');
+      if (!canEditRecall || !action.activeCard) return state;
       const { tileId, slotIndex } = action;
       if (slotIndex < 0 || slotIndex >= state.slots.length) return state;
       const tile = state.bankTiles.find((t) => t.tileId === tileId);
@@ -859,11 +862,16 @@ export function recitationSessionReducer(
         // Dragging from bank into target box (any displaced tile automatically returns to bank)
         nextSlots[slotIndex] = tile;
       }
-      return finalizeSlotsPlacement(state, nextSlots, action.activeCard);
+      const activeState: RecitationSessionState =
+        state.phase === 'paused' ? { ...state, phase: 'recalling', pausedFrom: null } : state;
+      return finalizeSlotsPlacement(activeState, nextSlots, action.activeCard);
     }
 
     case 'PLACE_TILE_IN_NEXT_EMPTY': {
-      if (state.phase !== 'recalling' || !action.activeCard) return state;
+      const canEditRecall =
+        state.phase === 'recalling' ||
+        (state.phase === 'paused' && state.pausedFrom === 'recalling');
+      if (!canEditRecall || !action.activeCard) return state;
       const tile = state.bankTiles.find((t) => t.tileId === action.tileId);
       if (!tile) return state;
       if (state.slots.some((s) => s?.tileId === action.tileId)) return state;
@@ -871,26 +879,38 @@ export function recitationSessionReducer(
       if (emptyIdx < 0) return state;
       const nextSlots = [...state.slots];
       nextSlots[emptyIdx] = tile;
-      return finalizeSlotsPlacement(state, nextSlots, action.activeCard);
+      const activeState: RecitationSessionState =
+        state.phase === 'paused' ? { ...state, phase: 'recalling', pausedFrom: null } : state;
+      return finalizeSlotsPlacement(activeState, nextSlots, action.activeCard);
     }
 
     case 'REMOVE_FROM_SLOT': {
-      if (state.phase !== 'recalling') return state;
+      const canEditRecall =
+        state.phase === 'recalling' ||
+        (state.phase === 'paused' && state.pausedFrom === 'recalling');
+      if (!canEditRecall) return state;
       if (action.slotIndex < 0 || action.slotIndex >= state.slots.length) return state;
       if (state.slots[action.slotIndex] === null) return state;
       const nextSlots = [...state.slots];
       nextSlots[action.slotIndex] = null;
       return {
         ...state,
+        phase: 'recalling',
+        pausedFrom: null,
         slots: nextSlots,
         lastCheckHadError: false,
       };
     }
 
     case 'CLEAR_SLOTS': {
-      if (state.phase !== 'recalling') return state;
+      const canEditRecall =
+        state.phase === 'recalling' ||
+        (state.phase === 'paused' && state.pausedFrom === 'recalling');
+      if (!canEditRecall) return state;
       return {
         ...state,
+        phase: 'recalling',
+        pausedFrom: null,
         slots: new Array<RecitationBankTile | null>(state.slots.length).fill(null),
         lastCheckHadError: false,
       };

@@ -88,10 +88,173 @@ function isMeaningfulGlyph(text: string): boolean {
   return trimmed.length > 0 && !PURE_PUNCT_OR_SPACE_RE.test(trimmed);
 }
 
+const ALIGNED_MULTICOL_LAYERS: readonly TheaterScriptLayerId[] = [
+  'siddham',
+  'phonetic',
+  'iast',
+  'classical',
+  'devanagari',
+] as const;
+
+interface PositionedLayerSpan {
+  text: string;
+  startPos: number;
+  endPos: number;
+  iastToSpeak?: string;
+}
+
+/**
+ * Extracts positioned spans aligned onto `segment.plan.enrichedSyllables` (`0..N-1`)
+ * for any of the 5 phonetically aligned script layers.
+ */
+function extractPositionedSpansForAlignedLayer(
+  segment: TheaterVerseSegment,
+  layerId: TheaterScriptLayerId,
+  sylPosByIndex: ReadonlyMap<number, number>
+): PositionedLayerSpan[] {
+  const syls = segment.plan.enrichedSyllables;
+  const n = syls.length;
+  if (n === 0) return [];
+
+  const clampPos = (sylIdx: number): number => {
+    const exact = sylPosByIndex.get(sylIdx);
+    if (exact !== undefined) return exact;
+    const firstIdx = syls[0].index;
+    const lastIdx = syls[n - 1].index;
+    if (sylIdx <= firstIdx) return 0;
+    if (sylIdx >= lastIdx) return n - 1;
+    // Nearest syllable position
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < n; i++) {
+      const d = Math.abs(syls[i].index - sylIdx);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
+  };
+
+  if (layerId === 'iast') {
+    const out: PositionedLayerSpan[] = [];
+    for (let i = 0; i < n; i++) {
+      const text = (syls[i].iast || '').trim();
+      if (isMeaningfulGlyph(text)) {
+        out.push({ text, startPos: i, endPos: i, iastToSpeak: text });
+      }
+    }
+    return out;
+  }
+
+  if (layerId === 'phonetic') {
+    if (segment.plan.canUseInlineModernSyllables) {
+      const out: PositionedLayerSpan[] = [];
+      for (let i = 0; i < n; i++) {
+        const cleaned = (syls[i].modernZh || '').replace(/\([^)]*\)/g, '').trim();
+        if (isMeaningfulGlyph(cleaned)) {
+          out.push({ text: cleaned, startPos: i, endPos: i, iastToSpeak: syls[i].iast });
+        }
+      }
+      if (out.length > 0) return out;
+    }
+    const fallbackToks = segment.plan.units
+      .flatMap((u) => u.fallbackModernTokens || [])
+      .filter((t) => t.kind === 'token' && isMeaningfulGlyph(t.text));
+    if (fallbackToks.length > 0) {
+      return fallbackToks.map((t) => {
+        const a = clampPos(t.firstSylIndex);
+        const b = Math.max(a, clampPos(t.lastSylIndex));
+        return {
+          text: t.text.replace(/\([^)]*\)/g, '').trim(),
+          startPos: a,
+          endPos: b,
+          iastToSpeak: t.iastToSpeak,
+        };
+      });
+    }
+    return [];
+  }
+
+  if (layerId === 'classical') {
+    const classicalToks = segment.plan.units
+      .flatMap((u) => u.classicalTokens || [])
+      .filter((t) => t.kind === 'token' && isMeaningfulGlyph(t.text));
+    if (classicalToks.length > 0) {
+      return classicalToks.map((t) => {
+        const a = clampPos(t.firstSylIndex);
+        const b = Math.max(a, clampPos(t.lastSylIndex));
+        return {
+          text: t.text.trim(),
+          startPos: a,
+          endPos: b,
+          iastToSpeak: t.iastToSpeak,
+        };
+      });
+    }
+    return [];
+  }
+
+  if (layerId === 'siddham') {
+    const origToks = segment.plan.units
+      .flatMap((u) => u.originalSiddhamTokens || [])
+      .filter((t) => t.kind === 'token' && isMeaningfulGlyph(t.text));
+    if (origToks.length > 0) {
+      return origToks.map((t) => {
+        const a = clampPos(t.firstSylIndex);
+        const b = Math.max(a, clampPos(t.lastSylIndex));
+        return {
+          text: t.text.trim(),
+          startPos: a,
+          endPos: b,
+          iastToSpeak: t.iastToSpeak,
+        };
+      });
+    }
+    const aksharas = segment.plan.units
+      .flatMap((u) => u.siddhamAksharaTokens || [])
+      .filter((t) => isMeaningfulGlyph(t.siddham));
+    if (aksharas.length > 0) {
+      return aksharas.map((t) => {
+        const a = clampPos(t.sylIndex);
+        const b = Math.max(a, clampPos(t.lastSylIndex));
+        return {
+          text: t.siddham.trim(),
+          startPos: a,
+          endPos: b,
+          iastToSpeak: t.iast,
+        };
+      });
+    }
+    return [];
+  }
+
+  if (layerId === 'devanagari') {
+    const aksharas = segment.plan.units
+      .flatMap((u) => u.devanagariAksharaTokens || [])
+      .filter((t) => isMeaningfulGlyph(t.devanagari));
+    if (aksharas.length > 0) {
+      return aksharas.map((t) => {
+        const a = clampPos(t.sylIndex);
+        const b = Math.max(a, clampPos(t.lastSylIndex));
+        return {
+          text: t.devanagari.trim(),
+          startPos: a,
+          endPos: b,
+          iastToSpeak: t.iast,
+        };
+      });
+    }
+    return [];
+  }
+
+  return [];
+}
+
 /**
  * Extracts exact draggable memorization tokens directly from a rendered `TheaterVerseSegment`
- * so every column's scrambled drag-and-drop tiles match 100% character-for-character what was
- * shown in that column on the original multi-column stage during the countdown.
+ * so every column's scrambled drag-and-drop tiles match the syllable-aligned units shown on
+ * the multi-column stage (e.g. `sattvebhyaḥ` -> `薩` / `怛吠` / `毗藥`, matching `萨` / `₍特₎威` / `₍比₎呀₍赫₎`).
  */
 export function extractRecitationTokensFromSegment(
   segment: TheaterVerseSegment,
@@ -117,6 +280,16 @@ export function extractRecitationTokensFromSegment(
   };
 
   if (layerId === 'classical') {
+    // Prefer prosody-aligned classical transliteration tokens (e.g. `薩`, `怛吠`, `毗藥`)
+    const alignedClassical = segment.plan.units
+      .flatMap((u) => u.classicalTokens || [])
+      .filter((t) => t.kind === 'token' && isMeaningfulGlyph(t.text));
+    if (alignedClassical.length > 0) {
+      for (const tok of alignedClassical) {
+        pushToken(tok.text, tok.iastToSpeak);
+      }
+      if (out.length > 0) return out;
+    }
     for (const ch of Array.from(segment.display.classicalZh || '')) {
       if (isMeaningfulGlyph(ch)) pushToken(ch);
     }
@@ -124,15 +297,22 @@ export function extractRecitationTokensFromSegment(
   }
 
   if (layerId === 'meaning') {
+    const alignedMeaning = (segment.plan.meaningTokens || []).filter(
+      (t) => t.kind === 'token' && isMeaningfulGlyph(t.text)
+    );
+    if (alignedMeaning.length > 0) {
+      for (const tok of alignedMeaning) {
+        pushToken(tok.text, tok.iastToSpeak);
+      }
+      if (out.length > 0) return out;
+    }
     const rawMeaning = (segment.display.meaningZh || '').trim();
     if (!rawMeaning) return out;
-    // Prefer aligned meaning phrases if concise; otherwise clean character-level tokens
     const meaningfulChars = Array.from(rawMeaning).filter((ch) => isMeaningfulGlyph(ch));
     if (meaningfulChars.length <= 12) {
       for (const ch of meaningfulChars) pushToken(ch);
       return out;
     }
-    // For longer Chinese glosses, split on natural punctuation/spaces or pair into 2-char chunks
     const phrases = rawMeaning
       .split(/[\s，,。、；;：:！？!?·•/｜|（）()「」『』]+/)
       .map((p) => p.trim())
@@ -261,16 +441,159 @@ export function buildRecitationLineCardFromSegment(
 /**
  * Builds a synchronized multi-column recitation card containing tokens for EVERY
  * script layer switch currently enabled by the user.
+ *
+ * Guarantees strict 1-to-1 block correspondence across all active aligned script layers
+ * (`悉昙` / `拼读` / `IAST` / `古汉` / `天城`): every active non-empty aligned column has
+ * the EXACT same block count `M`, and block `j` in every column corresponds to the exact
+ * same prosodic syllable group `G_j` (e.g. `sattvebhyaḥ` -> 3 blocks across every column:
+ * `萨`/`特威`/`比呀赫` <-> `薩`/`怛吠`/`毗藥` <-> `sat`/`tve`/`bhyaḥ` <-> `𑖭`/`𑖝𑖿𑖝𑖿𑖪𑖸`/`𑖥𑖿𑖧𑖾`).
  */
 export function buildMultiColumnRecitationCard(
   segment: TheaterVerseSegment,
   activeLayers: readonly TheaterScriptLayerId[],
   lineIndex: number
 ): MultiColumnRecitationCard {
+  const verseNumber =
+    typeof segment.verse.index === 'number' && segment.verse.index > 0
+      ? segment.verse.index
+      : segment.verseIdx + 1;
   const tokensByLayer: Partial<Record<TheaterScriptLayerId, RecitationToken[]>> = {};
-  for (const layerId of activeLayers) {
-    tokensByLayer[layerId] = extractRecitationTokensFromSegment(segment, layerId);
+
+  const syls = segment.plan.enrichedSyllables;
+  const n = syls.length;
+
+  if (n > 0) {
+    const sylPosByIndex = new Map<number, number>();
+    for (let i = 0; i < n; i++) {
+      sylPosByIndex.set(syls[i].index, i);
+    }
+
+    const spansByLayer = new Map<TheaterScriptLayerId, PositionedLayerSpan[]>();
+    const availableAlignedWithSpans: TheaterScriptLayerId[] = [];
+    for (const layerId of ALIGNED_MULTICOL_LAYERS) {
+      const spans = extractPositionedSpansForAlignedLayer(segment, layerId, sylPosByIndex);
+      if (spans.length > 0) {
+        spansByLayer.set(layerId, spans);
+        availableAlignedWithSpans.push(layerId);
+      }
+    }
+
+    if (availableAlignedWithSpans.length > 0) {
+      // Build a stable, switch-invariant contiguous syllable partition [start..end] across all
+      // available aligned layers on the segment so toggling any switch ON/OFF mid-recall NEVER
+      // alters block counts or wipes progress in other columns.
+      let groups: Array<{ start: number; end: number }> = Array.from({ length: n }, (_, i) => ({
+        start: i,
+        end: i,
+      }));
+
+      const mergeRangeIntoSingleGroup = (startPos: number, endPos: number) => {
+        if (startPos >= endPos || groups.length <= 1) return;
+        const firstG = groups.findIndex((g) => g.end >= startPos);
+        const lastG = groups.findIndex((g) => g.end >= endPos);
+        if (firstG === -1 || lastG === -1 || firstG >= lastG) return;
+        const merged = { start: groups[firstG].start, end: groups[lastG].end };
+        groups = [...groups.slice(0, firstG), merged, ...groups.slice(lastG + 1)];
+      };
+
+      // Pass A: merge syllable positions covered by any multi-syllable indivisible span (`firstSylIndex < lastSylIndex`)
+      for (const layerId of availableAlignedWithSpans) {
+        const spans = spansByLayer.get(layerId) || [];
+        for (const sp of spans) {
+          if (sp.startPos < sp.endPos) {
+            mergeRangeIntoSingleGroup(sp.startPos, sp.endPos);
+          }
+        }
+      }
+
+      // Pass B: if any aligned layer leaves a group empty (gap), merge that group with its
+      // closest same-word neighbor so EVERY aligned column has exact 1-to-1 block count!
+      let guard = 0;
+      while (groups.length > 1 && guard < n + 4) {
+        guard++;
+        let emptyGroupIdx = -1;
+        for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+          const g = groups[gIdx];
+          const hasGap = availableAlignedWithSpans.some((layerId) => {
+            const spans = spansByLayer.get(layerId) || [];
+            return !spans.some((sp) => sp.startPos >= g.start && sp.startPos <= g.end);
+          });
+          if (hasGap) {
+            emptyGroupIdx = gIdx;
+            break;
+          }
+        }
+        if (emptyGroupIdx === -1) break;
+
+        // Prefer merging with adjacent group sharing the same Sanskrit wordIndex
+        const g = groups[emptyGroupIdx];
+        const prevIdx = emptyGroupIdx - 1;
+        const nextIdx = emptyGroupIdx + 1;
+        let mergeTarget = prevIdx >= 0 ? prevIdx : nextIdx;
+        if (prevIdx >= 0 && nextIdx < groups.length) {
+          const sameWordPrev = syls[groups[prevIdx].end]?.wordIndex === syls[g.start]?.wordIndex;
+          const sameWordNext = syls[groups[nextIdx].start]?.wordIndex === syls[g.end]?.wordIndex;
+          if (!sameWordPrev && sameWordNext) {
+            mergeTarget = nextIdx;
+          }
+        }
+        const a = Math.min(emptyGroupIdx, mergeTarget);
+        const b = Math.max(emptyGroupIdx, mergeTarget);
+        const merged = { start: groups[a].start, end: groups[b].end };
+        groups = [...groups.slice(0, a), merged, ...groups.slice(b + 1)];
+      }
+
+      // Pass C: emit EXACTLY `groups.length` aligned tokens for each active aligned layer
+      const activeSet = new Set<TheaterScriptLayerId>(activeLayers);
+      for (const layerId of availableAlignedWithSpans) {
+        if (!activeSet.has(layerId)) continue;
+        const spans = spansByLayer.get(layerId) || [];
+        const layerTokens: RecitationToken[] = [];
+        for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+          const g = groups[gIdx];
+          const inGroup = spans.filter((sp) => sp.startPos >= g.start && sp.startPos <= g.end);
+          let joined = '';
+          for (let i = 0; i < inGroup.length; i++) {
+            const sp = inGroup[i];
+            if (i > 0) {
+              const prevSp = inGroup[i - 1];
+              const wordChanged =
+                syls[prevSp.endPos]?.wordIndex !== syls[sp.startPos]?.wordIndex;
+              if (wordChanged && (layerId === 'iast' || layerId === 'phonetic')) {
+                joined += ' ';
+              }
+            }
+            joined += sp.text;
+          }
+          const finalText = joined.trim();
+          if (isMeaningfulGlyph(finalText)) {
+            const iastToSpeak =
+              inGroup
+                .map((sp) => sp.iastToSpeak)
+                .filter(Boolean)
+                .join('') || undefined;
+            layerTokens.push({
+              id: `${segment.key}-${layerId}-${gIdx}`,
+              text: finalText,
+              matchKey: normalizeRecitationMatchKey(finalText),
+              verseIdx: segment.verseIdx,
+              verseNumber,
+              iastToSpeak,
+            });
+          }
+        }
+        tokensByLayer[layerId] = layerTokens;
+      }
+    }
   }
+
+  // Fill any remaining active layers (e.g. `meaning`, or non-IAST pure Chinese/Tibetan verses)
+  for (const layerId of activeLayers) {
+    if (!tokensByLayer[layerId]) {
+      tokensByLayer[layerId] = extractRecitationTokensFromSegment(segment, layerId);
+    }
+  }
+
   return {
     lineKey: segment.key,
     lineIndex,

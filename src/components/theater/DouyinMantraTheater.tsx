@@ -179,7 +179,9 @@ import {
   createInitialMultiColumnRecitationState,
   getRequiredRecallLayers,
   isMultiColumnContentVisible,
+  isMultiColumnRecallBoardVisible,
   multiColumnRecitationReducer,
+  shouldMaskMultiColumnFocalContent,
   type MultiColumnRecitationState,
 } from '../../core/recitation/multiColumnRecitation';
 import {
@@ -1963,7 +1965,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, []);
 
   const multiColumnDrag = useMultiColumnReciteDrag({
-    enabled: recitationMode && effectiveRecitationSession.phase === 'recalling',
+    enabled: recitationMode && isMultiColumnRecallBoardVisible(effectiveRecitationSession),
     activeCard: activeMultiColumnCard,
     dispatch: dispatchRecitation,
     onDragInteractionEnd: handleReciteDragEnd,
@@ -3234,7 +3236,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 {effectiveRecitationSession.phase === 'memorizing'
                                   ? `记忆倒计时 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)} · 轻触屏幕停止并隐藏`
                                   : effectiveRecitationSession.phase === 'paused'
-                                    ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 轻触屏幕重新显示并继续`
+                                    ? effectiveRecitationSession.pausedFrom === 'memorizing'
+                                      ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 轻触屏幕重新显示并继续`
+                                      : '已暂停 · 可直接拖字入框或轻触屏幕继续'
                                     : effectiveRecitationSession.phase === 'recalling'
                                       ? `拖动下方各列文字入框（${solvedCount}/${Math.max(1, reqLayers.length)} 列）· 关闭字体层开关可跳过对应列`
                                       : effectiveRecitationSession.phase === 'correct'
@@ -3458,7 +3462,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 {effectiveRecitationSession.phase === 'memorizing'
                                   ? `倒计时 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)} · 点屏停止`
                                   : effectiveRecitationSession.phase === 'paused'
-                                    ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点屏继续`
+                                    ? effectiveRecitationSession.pausedFrom === 'memorizing'
+                                      ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 点屏继续`
+                                      : '已暂停 · 可继续拖字或点屏恢复'
                                     : effectiveRecitationSession.phase === 'recalling'
                                       ? '将下方打乱文字拖入上方对应方框'
                                       : effectiveRecitationSession.phase === 'correct'
@@ -3635,8 +3641,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 effectiveRecitationSession.pausedFrom === 'memorizing'));
                           const isReciteRecalling =
                             recitationMode &&
-                            effectiveRecitationSession.phase === 'recalling' &&
+                            isMultiColumnRecallBoardVisible(effectiveRecitationSession) &&
                             Boolean(activeMultiColumnCard);
+                          const showReciteFocalMask =
+                            recitationMode &&
+                            (effectiveRecitationSession.phase === 'completed' ||
+                              shouldMaskMultiColumnFocalContent(effectiveRecitationSession));
 
                           return (
                             <div
@@ -3669,7 +3679,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     isParallelDesktop ? 'is-parallel-focal-zone' : '',
                                     recitationMode ? 'is-recite-focal-zone' : '',
                                     recitationMode
-                                      ? `is-recite-phase-${effectiveRecitationSession.phase}`
+                                      ? `is-recite-phase-${isReciteRecalling ? 'recalling' : effectiveRecitationSession.phase}`
                                       : '',
                                     recitationMode && reciteAdvanceTick > 0 ? 'is-advancing' : '',
                                   ]
@@ -3689,9 +3699,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     </div>
                                   )}
 
-                                  {recitationMode &&
-                                  (effectiveRecitationSession.phase === 'paused' ||
-                                    effectiveRecitationSession.phase === 'completed') ? (
+                                  {showReciteFocalMask ? (
                                     <RecitationFocalMask
                                       theme={theme}
                                       session={effectiveRecitationSession}

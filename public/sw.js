@@ -1,7 +1,7 @@
 /**
  * public/sw.js
  *
- * Lightweight Service Worker (v43) for Sarva-Dhāraṇī-Kośa:
+ * Lightweight Service Worker (v44) for Sarva-Dhāraṇī-Kośa:
  * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/ort-static/*`, `/models-static/*`, `/ort-cdn/*`,
  *   `/api/syllable/*`, `/api/tts/cache/*` (audio entries capped at 250 to protect mobile quota).
  * - Stale-While-Revalidate: root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
@@ -23,7 +23,7 @@
  *   `sarva-dharani-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v43';
+const SW_VERSION = 'v44';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;

@@ -382,15 +382,19 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
     };
   }, []);
 
-  // Cancel any active drag if phase leaves recalling
+  const canInteractRecall =
+    session.phase === 'recalling' ||
+    (session.phase === 'paused' && session.pausedFrom === 'recalling');
+
+  // Cancel any active drag if phase leaves recallable state
   useEffect(() => {
-    if (session.phase !== 'recalling' && activeDragRef.current) {
+    if (!canInteractRecall && activeDragRef.current) {
       dragListenersCleanupRef.current?.();
       dragListenersCleanupRef.current = null;
       activeDragRef.current = null;
       setDragVisual(null);
     }
-  }, [session.phase]);
+  }, [canInteractRecall]);
 
   const startTilePointerDrag = useCallback(
     (
@@ -398,7 +402,7 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
       tile: RecitationBankTile,
       source: { kind: 'bank' } | { kind: 'slot'; slotIndex: number }
     ) => {
-      if (session.phase !== 'recalling') return;
+      if (!canInteractRecall) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.stopPropagation();
 
@@ -484,7 +488,7 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
       window.addEventListener('pointercancel', onPointerCancel);
       dragListenersCleanupRef.current = cleanup;
     },
-    [session.phase, findDropSlotAtPoint]
+    [canInteractRecall, findDropSlotAtPoint]
   );
 
   // Compute placed tile IDs & live answer evaluation
@@ -497,11 +501,15 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
   }, [session.slots]);
 
   const answerEval = useMemo(() => {
-    if (!activeCard || (session.phase !== 'recalling' && session.phase !== 'correct')) {
+    const showRecallEval =
+      session.phase === 'recalling' ||
+      session.phase === 'correct' ||
+      (session.phase === 'paused' && session.pausedFrom === 'recalling');
+    if (!activeCard || !showRecallEval) {
       return null;
     }
     return evaluateRecitationAnswer(session.slots, activeCard.tokens);
-  }, [activeCard, session.phase, session.slots]);
+  }, [activeCard, session.phase, session.pausedFrom, session.slots]);
 
   const completedLineSet = useMemo(
     () => new Set(session.completedLines),
@@ -909,21 +917,18 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
 
                   {/* Flashcard Body */}
                   <div className="recite-card-body">
-                    {/* Case A: Active Card PAUSED -> Strictly HIDE content (Anti-Peek!) */}
-                    {isActivePaused ? (
+                    {/* Case A: Active Card PAUSED BEFORE countdown ends -> Strictly HIDE content (Anti-Peek!) */}
+                    {isActivePaused && session.pausedFrom === 'memorizing' ? (
                       <div id="recite-paused-mask" className="recite-card-masked" role="status">
                         <div className="recite-masked-icon" aria-hidden="true">
                           <EyeOff size={22} />
                         </div>
                         <div className="recite-masked-title">
-                          {session.pausedFrom === 'memorizing'
-                            ? '倒计时已停止 · 本行内容已隐藏'
-                            : '背诵已暂停 · 作答区已遮蔽'}
+                          倒计时已停止 · 本行内容已隐藏
                         </div>
                         <p className="recite-masked-desc">
-                          {session.pausedFrom === 'memorizing'
-                            ? `剩余记忆时间 ${formatRecitationCountdown(session.remainingMs)}，点击「开始背诵」后内容重新出现并继续倒计时`
-                            : '点击「开始背诵」恢复本行拼字作答'}
+                          剩余记忆时间 {formatRecitationCountdown(session.remainingMs)}
+                          ，点击「开始背诵」后内容重新出现并继续倒计时
                         </p>
                         <button
                           type="button"
@@ -937,8 +942,8 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
                           <span>开始背诵</span>
                         </button>
                       </div>
-                    ) : /* Case B: Active Card RECALLING -> Empty Target Boxes + Scrambled Draggable Tiles */
-                    isActiveRecalling ? (
+                    ) : /* Case B: Active Card RECALLING (including post-countdown pause — never hides boxes/tiles!) */
+                    isActiveRecalling || (isActivePaused && session.pausedFrom === 'recalling') ? (
                       <div id="recite-recall-board" className="recite-recall-board">
                         <div
                           className={`recite-slots-grid ${session.lastCheckHadError ? 'has-error-shake' : ''}`}

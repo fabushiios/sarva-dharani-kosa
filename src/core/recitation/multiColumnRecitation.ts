@@ -110,6 +110,22 @@ export function isMultiColumnContentVisible(state: MultiColumnRecitationState): 
   return state.phase === 'idle' || state.phase === 'memorizing' || state.phase === 'correct';
 }
 
+/**
+ * Only hide the focal memorization content when the user pauses BEFORE the countdown finishes
+ * (anti-peek). Pausing AFTER the countdown ends (`pausedFrom === 'recalling'`) never hides the
+ * drop boxes or candidate tiles.
+ */
+export function shouldMaskMultiColumnFocalContent(state: MultiColumnRecitationState): boolean {
+  return state.phase === 'paused' && state.pausedFrom === 'memorizing';
+}
+
+export function isMultiColumnRecallBoardVisible(state: MultiColumnRecitationState): boolean {
+  return (
+    state.phase === 'recalling' ||
+    (state.phase === 'paused' && state.pausedFrom === 'recalling')
+  );
+}
+
 export function getRequiredRecallLayers(
   card: MultiColumnRecitationCard | null
 ): TheaterScriptLayerId[] {
@@ -294,7 +310,7 @@ export function multiColumnRecitationReducer(
     }
 
     case 'SYNC_ACTIVE_LAYERS': {
-      if (state.phase !== 'recalling' && !(state.phase === 'paused' && state.pausedFrom === 'recalling')) {
+      if (!isMultiColumnRecallBoardVisible(state)) {
         return state;
       }
       if (!action.card) return state;
@@ -314,7 +330,7 @@ export function multiColumnRecitationReducer(
         }
       }
 
-      if (state.phase === 'recalling' && areAllActiveColumnsCorrect(nextColumns, action.card)) {
+      if (areAllActiveColumnsCorrect(nextColumns, action.card)) {
         return {
           ...state,
           phase: 'correct',
@@ -328,7 +344,7 @@ export function multiColumnRecitationReducer(
     }
 
     case 'PLACE_TILE_IN_SLOT': {
-      if (state.phase !== 'recalling') return state;
+      if (!isMultiColumnRecallBoardVisible(state)) return state;
       const col = state.columns[action.layerId];
       if (!col || action.slotIndex < 0 || action.slotIndex >= col.slots.length) return state;
 
@@ -345,11 +361,13 @@ export function multiColumnRecitationReducer(
       }
       nextSlots[action.slotIndex] = tile;
 
-      return evaluateAndCommitColumnSlots(state, action.layerId, nextSlots, action.card);
+      const activeState: MultiColumnRecitationState =
+        state.phase === 'paused' ? { ...state, phase: 'recalling', pausedFrom: null } : state;
+      return evaluateAndCommitColumnSlots(activeState, action.layerId, nextSlots, action.card);
     }
 
     case 'PLACE_TILE_IN_NEXT_EMPTY': {
-      if (state.phase !== 'recalling') return state;
+      if (!isMultiColumnRecallBoardVisible(state)) return state;
       const col = state.columns[action.layerId];
       if (!col) return state;
       if (col.slots.some((s) => s?.tileId === action.tileId)) return state;
@@ -363,11 +381,13 @@ export function multiColumnRecitationReducer(
       const nextSlots = [...col.slots];
       nextSlots[emptyIdx] = tile;
 
-      return evaluateAndCommitColumnSlots(state, action.layerId, nextSlots, action.card);
+      const activeState: MultiColumnRecitationState =
+        state.phase === 'paused' ? { ...state, phase: 'recalling', pausedFrom: null } : state;
+      return evaluateAndCommitColumnSlots(activeState, action.layerId, nextSlots, action.card);
     }
 
     case 'REMOVE_FROM_SLOT': {
-      if (state.phase !== 'recalling') return state;
+      if (!isMultiColumnRecallBoardVisible(state)) return state;
       const col = state.columns[action.layerId];
       if (!col || action.slotIndex < 0 || action.slotIndex >= col.slots.length) return state;
       if (col.slots[action.slotIndex] === null) return state;
@@ -377,6 +397,8 @@ export function multiColumnRecitationReducer(
 
       return {
         ...state,
+        phase: 'recalling',
+        pausedFrom: null,
         columns: {
           ...state.columns,
           [action.layerId]: {
@@ -392,12 +414,14 @@ export function multiColumnRecitationReducer(
     }
 
     case 'CLEAR_SLOTS': {
-      if (state.phase !== 'recalling') return state;
+      if (!isMultiColumnRecallBoardVisible(state)) return state;
       if (action.layerId) {
         const col = state.columns[action.layerId];
         if (!col) return state;
         return {
           ...state,
+          phase: 'recalling',
+          pausedFrom: null,
           columns: {
             ...state.columns,
             [action.layerId]: {
@@ -425,6 +449,8 @@ export function multiColumnRecitationReducer(
       }
       return {
         ...state,
+        phase: 'recalling',
+        pausedFrom: null,
         columns: cleared,
       };
     }
