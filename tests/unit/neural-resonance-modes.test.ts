@@ -368,13 +368,15 @@ describe('48kHz Post-Neural Resonance Modes: Hall Resonance (Mode 1) & Vedic Cha
     });
 
     it('renders both selectable neural resonance modes in DharaniReader hero strip and bottom AudioPlayerBar', () => {
-      const html = renderToStaticMarkup(React.createElement(App));
+      const html = renderToStaticMarkup(
+        React.createElement(App, { initialHandoff: { experienceMode: 'scriptorium' } })
+      );
 
       // Bottom AudioPlayerBar <select> options
       expect(html).toContain('value="neural-resonance-hall"');
-      expect(html).toContain('48kHz 神经共振 · 殿堂共鸣 (136.1Hz)');
+      expect(html).toContain('殿堂共鸣 · 立体声场 (136.1Hz)');
       expect(html).toContain('value="neural-vedic-chant"');
-      expect(html).toContain('48kHz 神经共振 · 定调梵呗 (136.1Hz)');
+      expect(html).toContain('定调梵呗 · 沉稳持诵 (136.1Hz)');
 
       // Top DharaniReader hero segmented buttons
       expect(html).toContain('神经·殿堂共鸣');
