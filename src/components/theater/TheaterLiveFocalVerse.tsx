@@ -50,6 +50,8 @@ export interface ChantingFocalProgress {
   activeCharIndex?: number | null;
   /** Selected dual-color font theme for chanted vs unchanted glyphs */
   colorTheme?: ChantingColorThemeId;
+  /** Smooth karaoke left-to-right sweep progress [0, 1] on the currently active syllable */
+  activeSyllableFill?: number;
   /** Optional click handler to manually sync chanting cursor to a clicked syllable */
   onSelectSyllable?: (sylIndex: number) => void;
   /** Optional click handler to manually sync cursor on a non-IAST char */
@@ -194,9 +196,17 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     chantingProgress.activeSylIndex === null &&
     chantingProgress.chantedUpToSylIndex > 0;
 
+  const chantingFillPct = `${Math.round(
+    Math.max(0.18, Math.min(1, chantingProgress?.activeSyllableFill ?? 1)) * 100
+  )}%`;
+
+  // During Chanting Mode, suppress the auto-floating phonetic badge so the K-song stage stays
+  // completely clean and unobstructed (still appears when user intentionally hovers with mouse).
   const calloutSylIndex = hasHoverSpotlight
     ? effectiveHoverRange!.firstSylIndex
-    : activeSylIndex;
+    : isChantingFollow
+      ? null
+      : activeSylIndex;
 
   const calloutSyl = useMemo(() => {
     if (calloutSylIndex === null || plan.enrichedSyllables.length === 0) return null;
@@ -1990,6 +2000,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         data-chant-color={
           isChantingFollow ? (chantingProgress?.colorTheme ?? 'vermilion-indigo') : undefined
         }
+        style={
+          isChantingFollow
+            ? ({ '--chant-fill': chantingFillPct } as React.CSSProperties)
+            : undefined
+        }
         data-single-line={isSingleLinePhrase ? 'true' : undefined}
         data-segment-idx={segment ? segment.segmentIdx : undefined}
         data-segment-count={segment ? segment.segmentCount : undefined}
@@ -2060,6 +2075,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       data-chanting-follow={isChantingFollow ? 'true' : undefined}
       data-chant-color={
         isChantingFollow ? (chantingProgress?.colorTheme ?? 'vermilion-indigo') : undefined
+      }
+      style={
+        isChantingFollow
+          ? ({ '--chant-fill': chantingFillPct } as React.CSSProperties)
+          : undefined
       }
       data-single-line={isSingleLinePhrase ? 'true' : undefined}
       data-segment-idx={segment ? segment.segmentIdx : undefined}

@@ -110,8 +110,9 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
   }, [mp3State.url]);
 
   const engineLabelZh = useMemo(() => {
-    if (recording.engineUsed === 'asr') return '语音识别 + 声学';
-    if (recording.engineUsed === 'acoustic') return '本地声学音节追踪';
+    if (recording.engineUsed === 'hybrid') return 'K歌双轨融合 (声学+语音)';
+    if (recording.engineUsed === 'asr') return '语音精准校对';
+    if (recording.engineUsed === 'acoustic') return '本地声学 K歌节奏';
     return '手动跟诵';
   }, [recording.engineUsed]);
 

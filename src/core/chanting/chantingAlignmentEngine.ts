@@ -519,16 +519,35 @@ export function scorePinyinSimilarity(pyA: string, pyB: string): number {
     pairKey === 'la|luo' ||
     pairKey === 'ha|he' ||
     pairKey === 'da|de' ||
+    pairKey === 'da|dao' ||
     pairKey === 'da|duo' ||
     pairKey === 'da|tuo' ||
     pairKey === 'de|die' ||
+    pairKey === 'de|di' ||
+    pairKey === 'te|ti' ||
     pairKey === 'di|ti' ||
     pairKey === 'di|zhi' ||
     pairKey === 'san|sang' ||
     pairKey === 'seng|sang' ||
     pairKey === 'mi|ni' ||
     pairKey === 'wa|wei' ||
-    pairKey === 'fu|wa'
+    pairKey === 'fu|wa' ||
+    pairKey === 'guo|ko' ||
+    pairKey === 'guo|kuo' ||
+    pairKey === 'ga|guo' ||
+    pairKey === 'ka|ke' ||
+    pairKey === 'lan|nan' ||
+    pairKey === 'nan|nang' ||
+    pairKey === 'nan|ne' ||
+    pairKey === 'la|na' ||
+    pairKey === 'luo|nuo' ||
+    pairKey === 'li|ni' ||
+    pairKey === 'li|ri' ||
+    pairKey === 'bu|pu' ||
+    pairKey === 'duo|tuo' ||
+    pairKey === 'sa|za' ||
+    pairKey === 'shi|si' ||
+    pairKey === 'a|ha'
   ) {
     return 0.84;
   }
@@ -553,15 +572,17 @@ export function scorePinyinSimilarity(pyA: string, pyB: string): number {
     (initGroupA === 'LAB_NASAL' && initGroupB === 'COR_SON') ||
     (initGroupB === 'LAB_NASAL' && initGroupA === 'COR_SON');
 
-  // Soft vowel adjacencies: V_A <-> V_O / V_AN / V_E, V_U <-> V_O, V_I <-> V_E
+  // Soft vowel adjacencies: V_A <-> V_O / V_AN / V_E / V_AI, V_U <-> V_O, V_I <-> V_E / V_AI
   const softFinMatch =
     sameFinGroup ||
-    (finGroupA === 'V_A' && (finGroupB === 'V_AN' || finGroupB === 'V_E' || finGroupB === 'V_O')) ||
-    (finGroupB === 'V_A' && (finGroupA === 'V_AN' || finGroupA === 'V_E' || finGroupA === 'V_O')) ||
+    (finGroupA === 'V_A' &&
+      (finGroupB === 'V_AN' || finGroupB === 'V_E' || finGroupB === 'V_O' || finGroupB === 'V_AI')) ||
+    (finGroupB === 'V_A' &&
+      (finGroupA === 'V_AN' || finGroupA === 'V_E' || finGroupA === 'V_O' || finGroupA === 'V_AI')) ||
     (finGroupA === 'V_U' && (finGroupB === 'V_O' || finGroupB === 'V_ONG')) ||
     (finGroupB === 'V_U' && (finGroupA === 'V_O' || finGroupA === 'V_ONG')) ||
-    (finGroupA === 'V_I' && finGroupB === 'V_E') ||
-    (finGroupB === 'V_I' && finGroupA === 'V_E') ||
+    (finGroupA === 'V_I' && (finGroupB === 'V_E' || finGroupB === 'V_AI')) ||
+    (finGroupB === 'V_I' && (finGroupA === 'V_E' || finGroupA === 'V_AI')) ||
     (finGroupA === 'V_AN' && (finGroupB === 'V_EN' || finGroupB === 'V_ONG')) ||
     (finGroupB === 'V_AN' && (finGroupA === 'V_EN' || finGroupA === 'V_ONG'));
 
@@ -1070,6 +1091,8 @@ export interface ChantingLineProgressState {
   chantedUpToCharIndex: number;
   /** Active highlighted 1-based char index (`null` before first spoken char) */
   activeCharIndex: number | null;
+  /** Smooth karaoke left-to-right sweep progress [0, 1] on the currently active syllable */
+  activeSyllableFill: number;
   /** True when the user has finished chanting this entire line */
   lineCompleted: boolean;
   /** Character offset in the supplied transcript consumed up to the best match */
@@ -1087,6 +1110,7 @@ export function createInitialLineProgress(): ChantingLineProgressState {
     activeSylIndex: null,
     chantedUpToCharIndex: 0,
     activeCharIndex: null,
+    activeSyllableFill: 0,
     lineCompleted: false,
     consumedChars: 0,
     confidence: 0,
@@ -1101,13 +1125,19 @@ export function createInitialLineProgress(): ChantingLineProgressState {
 export function buildProgressFromCount(
   target: ChantingLineTarget,
   completedCount: number,
-  extra?: Partial<Pick<ChantingLineProgressState, 'consumedChars' | 'confidence' | 'matchedSnippet'>>
+  extra?: Partial<
+    Pick<
+      ChantingLineProgressState,
+      'consumedChars' | 'confidence' | 'matchedSnippet' | 'activeSyllableFill'
+    >
+  >
 ): ChantingLineProgressState {
   const total = target.units.length;
   const clamped = Math.max(0, Math.min(total, Math.round(completedCount)));
   if (total === 0 || clamped === 0) {
     return {
       ...createInitialLineProgress(),
+      activeSyllableFill: extra?.activeSyllableFill ?? 0,
       consumedChars: extra?.consumedChars ?? 0,
       confidence: extra?.confidence ?? 0,
       matchedSnippet: extra?.matchedSnippet ?? '',
@@ -1117,6 +1147,12 @@ export function buildProgressFromCount(
   const lastDoneUnit = target.units[clamped - 1];
   const lineCompleted = clamped >= total;
   const currentUnit = lastDoneUnit;
+  const fill =
+    extra?.activeSyllableFill !== undefined
+      ? Math.max(0, Math.min(1, extra.activeSyllableFill))
+      : lineCompleted
+        ? 1
+        : 0.92;
 
   if (target.trackingMode === 'syllable') {
     return {
@@ -1125,6 +1161,7 @@ export function buildProgressFromCount(
       activeSylIndex: currentUnit.sylIndex,
       chantedUpToCharIndex: 0,
       activeCharIndex: null,
+      activeSyllableFill: fill,
       lineCompleted,
       consumedChars: extra?.consumedChars ?? 0,
       confidence: extra?.confidence ?? 1,
@@ -1138,6 +1175,7 @@ export function buildProgressFromCount(
     activeSylIndex: null,
     chantedUpToCharIndex: lastDoneUnit.sylIndex,
     activeCharIndex: currentUnit.sylIndex,
+    activeSyllableFill: fill,
     lineCompleted,
     consumedChars: extra?.consumedChars ?? 0,
     confidence: extra?.confidence ?? 1,
@@ -1166,9 +1204,9 @@ export function alignTranscriptToChantingLine(
 
   const sensitivity = opts.sensitivity ?? 'balanced';
   const matchThreshold =
-    sensitivity === 'sensitive' ? 0.46 : sensitivity === 'gentle' ? 0.62 : 0.54;
+    sensitivity === 'sensitive' ? 0.44 : sensitivity === 'gentle' ? 0.60 : 0.50;
   const skipPenalty =
-    sensitivity === 'sensitive' ? 0.52 : sensitivity === 'gentle' ? 0.72 : 0.62;
+    sensitivity === 'sensitive' ? 0.48 : sensitivity === 'gentle' ? 0.68 : 0.58;
 
   let bestState = prev;
   let bestScore = -1;
@@ -1189,12 +1227,14 @@ export function alignTranscriptToChantingLine(
       Boolean(opts.isFinalOrPause)
     );
 
-    if (
-      evaluated.completedCount > bestState.completedCount ||
-      (evaluated.completedCount === bestState.completedCount &&
-        evaluated.score > bestScore &&
-        evaluated.completedCount > prev.completedCount)
-    ) {
+    const improvedCount = evaluated.completedCount > bestState.completedCount;
+    const improvedComplete = evaluated.forceLineComplete && !bestState.lineCompleted;
+    const tiedBetterScore =
+      evaluated.completedCount === bestState.completedCount &&
+      evaluated.score > bestScore &&
+      evaluated.completedCount > prev.completedCount;
+
+    if (improvedCount || improvedComplete || tiedBetterScore) {
       bestScore = evaluated.score;
       bestState = buildProgressFromCount(target, evaluated.completedCount, {
         consumedChars: evaluated.consumedChars,
@@ -1207,6 +1247,7 @@ export function alignTranscriptToChantingLine(
             consumedChars: evaluated.consumedChars,
             confidence: evaluated.confidence,
             matchedSnippet: trimmed.slice(0, evaluated.consumedChars || trimmed.length),
+            activeSyllableFill: 1,
           }),
           lineCompleted: true,
         };
@@ -1318,7 +1359,7 @@ function alignSingleTokenStream(
           continue;
         }
 
-        // Verify confirmation: either next spoken token also matches candIdx+1, OR candEval is very strong (>=0.82)
+        // Verify confirmation: either next spoken token also matches candIdx+1, OR candEval is very strong (>=0.80)
         // for jump===1 when we already have phonetic lock (or <=1 miss and a short utterance),
         // OR candIdx is the final syllable of the line with high confidence and enough prior progress!
         let confirmed = false;
@@ -1331,7 +1372,7 @@ function alignSingleTokenStream(
         if (
           !confirmed &&
           jump === 1 &&
-          candEval.score >= 0.82 &&
+          candEval.score >= 0.80 &&
           (matchedUnits >= 1 || (consecutiveMisses <= 1 && tokens.length <= 2))
         ) {
           confirmed = true;
@@ -1339,8 +1380,8 @@ function alignSingleTokenStream(
           !confirmed &&
           jump === 1 &&
           candIdx === total - 1 &&
-          candEval.score >= matchThreshold + 0.14 &&
-          (matchedUnits >= Math.max(1, Math.floor(total * 0.45)) ||
+          candEval.score >= matchThreshold + 0.12 &&
+          (matchedUnits >= Math.max(1, Math.floor(total * 0.4)) ||
             (isFinalOrPause && consecutiveMisses <= 1))
         ) {
           confirmed = true;
@@ -1397,25 +1438,33 @@ function alignSingleTokenStream(
     const effectiveCompleted = Math.max(startCompleted, cursor);
     const avgConf = matchedUnits > 0 ? Math.min(1, totalMatchScore / matchedUnits) : 0;
 
-    // Graceful line completion when user spoke >=85% of a >=4-syllable line and paused / hit the end
+    // K-song graceful line completion for ALL line lengths (2-syllable, 3-syllable like 果蒂南->锅底, and 4+):
+    // When Chrome ASR swallows a trailing nasal (-m/-n/-ng) or final syllable right as the user pauses,
+    // cleanly finish the line instead of freezing at 2/3 or 4/5 forever!
+    const shortLinePauseFinish =
+      isFinalOrPause &&
+      ((total === 2 && effectiveCompleted >= 1 && (tokens.length >= 2 || startCompleted >= 1)) ||
+        (total === 3 && effectiveCompleted >= 2) ||
+        (total >= 4 &&
+          (effectiveCompleted >= total - 1 ||
+            (effectiveCompleted >= Math.ceil(total * 0.72) &&
+              tokens.length >= total - 1 &&
+              matchedUnits >= 2))));
+
     const nearEndComplete =
-      effectiveCompleted >= total ||
-      (total >= 4 &&
-        effectiveCompleted >= total - 1 &&
-        isFinalOrPause &&
-        matchedUnits >= Math.max(2, Math.floor(total * 0.6))) ||
-      lastMatchedFinalUnit;
+      effectiveCompleted >= total || lastMatchedFinalUnit || shortLinePauseFinish;
 
     const candidateResult: SingleStreamAlignment = {
       completedCount: effectiveCompleted,
       consumedChars: lastConsumedOffset || (nearEndComplete ? rawText.length : 0),
       score: totalMatchScore,
       confidence: avgConf,
-      forceLineComplete: nearEndComplete && effectiveCompleted >= Math.max(1, total - 1),
+      forceLineComplete: nearEndComplete,
     };
 
     if (
       candidateResult.completedCount > bestResult.completedCount ||
+      (candidateResult.forceLineComplete && !bestResult.forceLineComplete) ||
       (candidateResult.completedCount === bestResult.completedCount &&
         candidateResult.score > bestResult.score)
     ) {
@@ -1424,4 +1473,98 @@ function alignSingleTokenStream(
   }
 
   return bestResult;
+}
+
+export interface NextLineLookaheadMatch {
+  matched: boolean;
+  /** Number of opening syllables matched on `nextTarget` */
+  matchedCount: number;
+  /** Transcript slice that belongs to `nextTarget` (carryover) */
+  carryoverTranscript: string;
+  /** Average match confidence in `[0, 1]` */
+  confidence: number;
+}
+
+/**
+ * Anti-stall K-song lookahead: detects when the user has already finished the current line and
+ * started chanting the NEXT line (`nextTarget`, e.g. stuck at `果蒂南 2/3` while user already chanted
+ * `萨希啦瓦嘎...`). Requires >= 2 strong opening syllable matches on `nextTarget` (or 1 exact match
+ * for 1-syllable lines) so stray chatter never causes accidental skips.
+ */
+export function matchNextLineLookahead(
+  nextTarget: ChantingLineTarget | null,
+  spokenCandidates: readonly string[],
+  sensitivity: ChantingSensitivity = 'balanced'
+): NextLineLookaheadMatch {
+  const none: NextLineLookaheadMatch = {
+    matched: false,
+    matchedCount: 0,
+    carryoverTranscript: '',
+    confidence: 0,
+  };
+  if (!nextTarget || nextTarget.units.length === 0) return none;
+
+  const minMatchesNeeded = nextTarget.units.length >= 2 ? 2 : 1;
+  const minAvgScore =
+    sensitivity === 'sensitive' ? 0.60 : sensitivity === 'gentle' ? 0.74 : 0.66;
+  const tokenThreshold =
+    sensitivity === 'sensitive' ? 0.50 : sensitivity === 'gentle' ? 0.64 : 0.56;
+
+  let best: NextLineLookaheadMatch = none;
+
+  for (const raw of spokenCandidates) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) continue;
+    const tokens = tokenizeSpokenTranscript(trimmed);
+    if (tokens.length < minMatchesNeeded) continue;
+
+    // Scan possible start positions inside the transcript (e.g. "锅底萨希啦瓦嘎" -> "萨希啦瓦嘎" starts at idx 2)
+    for (let startTok = 0; startTok <= tokens.length - minMatchesNeeded; startTok++) {
+      let cursor = 0;
+      let matched = 0;
+      let scoreSum = 0;
+      let misses = 0;
+
+      for (let t = startTok; t < tokens.length && cursor < nextTarget.units.length; t++) {
+        const tok = tokens[t];
+        const direct = scoreSpokenTokenAgainstTarget(tok, nextTarget.units[cursor]);
+        if (!direct.isSubscriptOnly && direct.score >= tokenThreshold) {
+          cursor += 1;
+          matched += 1;
+          scoreSum += direct.score;
+          misses = 0;
+          continue;
+        }
+        // Absorb optional subscript/secondary char of just-matched unit
+        if (cursor > 0) {
+          const prevEval = scoreSpokenTokenAgainstTarget(tok, nextTarget.units[cursor - 1]);
+          if (
+            (prevEval.isSubscriptOnly || nextTarget.units[cursor - 1].modernCoreChars.length > 1) &&
+            prevEval.score >= tokenThreshold
+          ) {
+            continue;
+          }
+        }
+        misses += 1;
+        if (misses >= 2) break;
+      }
+
+      if (matched >= minMatchesNeeded) {
+        const avg = scoreSum / matched;
+        const passesSingle = nextTarget.units.length === 1 ? avg >= 0.84 : avg >= minAvgScore;
+        if (passesSingle && (matched > best.matchedCount || avg > best.confidence)) {
+          const startOffset =
+            startTok === 0 ? 0 : tokens[startTok - 1].endCharOffset;
+          best = {
+            matched: true,
+            matchedCount: cursor,
+            carryoverTranscript: trimmed.slice(startOffset).trim(),
+            confidence: avg,
+          };
+        }
+      }
+    }
+  }
+
+  return best;
 }

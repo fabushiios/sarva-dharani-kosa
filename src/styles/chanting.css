@@ -205,19 +205,53 @@
   transform: none;
 }
 
-/* Current actively chanted glyph (正在念的高亮字) */
+/* Current actively chanted glyph (正在念的 K 歌扫色高亮字) */
 .theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current,
 .theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current {
   opacity: 1 !important;
   z-index: 7;
   color: var(--ch-current-color) !important;
-  background: var(--ch-current-bg) !important;
-  border-bottom-color: var(--ch-current-border) !important;
-  box-shadow:
-    0 4px 16px var(--ch-current-glow),
-    inset 0 0 0 1px color-mix(in srgb, var(--ch-current-border) 55%, transparent) !important;
+  background: transparent !important;
+  border-bottom-color: transparent !important;
+  box-shadow: none !important;
   text-shadow: 0 0 14px var(--ch-current-glow);
   transform: translateY(-1.5px) scale(1.06);
+}
+
+/* Soft K-song translucent sweep ribbon behind the glyph (zero hard box clipping tall Siddham descenders!) */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 0.08em;
+  bottom: 0.06em;
+  border-radius: 7px;
+  background: linear-gradient(
+    90deg,
+    var(--ch-current-bg) 0%,
+    var(--ch-current-bg) var(--chant-fill, 100%),
+    color-mix(in srgb, var(--ch-current-bg) 28%, transparent) var(--chant-fill, 100%),
+    color-mix(in srgb, var(--ch-current-bg) 28%, transparent) 100%
+  );
+  z-index: -1;
+  pointer-events: none;
+  transition: background 0.08s linear;
+}
+
+/* Glowing K-song left-to-right progress bar right beneath the active syllable */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  bottom: -2px;
+  height: 3px;
+  width: var(--chant-fill, 100%);
+  border-radius: 999px;
+  background: var(--ch-current-border);
+  box-shadow: 0 0 10px var(--ch-current-glow);
+  pointer-events: none;
+  transition: width 0.08s linear;
 }
 
 .theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-meaning.is-chant-current {
@@ -249,11 +283,11 @@
   backdrop-filter: blur(12px);
   font-size: 0.76rem;
   color: var(--th-ink, #f4eedf);
-  max-width: min(92vw, 760px);
+  max-width: min(92vw, 780px);
 }
 
 .theater-root[data-theme-mode='light'] .theater-chant-whisper-bar {
-  background: rgba(255, 252, 245, 0.86);
+  background: rgba(255, 252, 245, 0.88);
   border-color: rgba(164, 126, 72, 0.28);
   color: #2b2118;
 }
@@ -265,6 +299,33 @@
   font-weight: 700;
 }
 
+.chant-whisper-status.is-voiced {
+  color: #f3c96b;
+}
+
+.theater-root[data-theme-mode='light'] .chant-whisper-status.is-voiced {
+  color: #b82925;
+}
+
+.chant-whisper-progress-track {
+  position: relative;
+  width: 58px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.chant-whisper-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  transition: width 0.1s linear;
+}
+
 .chant-whisper-recognized {
   display: inline-flex;
   align-items: center;
@@ -274,7 +335,7 @@
   background: rgba(243, 201, 107, 0.14);
   color: var(--th-gold, #f3c96b);
   font-weight: 600;
-  max-width: 240px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

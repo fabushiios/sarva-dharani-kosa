@@ -208,9 +208,10 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           }
           title="选择念诵语音识别引擎"
         >
-          <option value="auto">智能语音识别 (中文/拼读)</option>
-          <option value="asr-sa">梵文音素识别 (IAST)</option>
-          <option value="acoustic">本地声学音节追踪</option>
+          <option value="auto">K歌融合跟诵 (推荐)</option>
+          <option value="acoustic">纯声学 K歌节奏</option>
+          <option value="asr-zh">语音精准校对 (中文)</option>
+          <option value="asr-sa">梵音英印融合 (IAST)</option>
         </select>
 
         <select
@@ -221,11 +222,11 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           onChange={(e) =>
             onUpdateSettings({ sensitivity: e.target.value as ChantingSensitivity })
           }
-          title="调节念诵跟读匹配灵敏度"
+          title="调节念诵跟读灵敏度与节奏响应"
         >
-          <option value="gentle">严格匹配</option>
-          <option value="balanced">标准灵敏</option>
-          <option value="sensitive">高灵敏度</option>
+          <option value="gentle">稳健防误触</option>
+          <option value="balanced">标准 K歌</option>
+          <option value="sensitive">极速灵敏</option>
         </select>
 
         <div

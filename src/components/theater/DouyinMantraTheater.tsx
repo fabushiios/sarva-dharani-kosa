@@ -469,7 +469,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     isVoiced: false,
     recognizedSnippet: '',
     elapsedSec: 0,
-    activeEngine: 'asr',
+    activeEngine: 'hybrid',
     notice: null,
   });
   const [chantingError, setChantingError] = useState<string | null>(null);
@@ -1284,7 +1284,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       isVoiced: false,
       recognizedSnippet: '',
       elapsedSec: 0,
-      activeEngine: 'asr',
+      activeEngine: 'hybrid',
       notice: null,
     });
   }, []);
@@ -2132,6 +2132,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [chantingMode, activeStageItems]
   );
 
+  const nextChantingTarget = useMemo(
+    () =>
+      chantingMode && chantingNextGhostItem
+        ? buildChantingLineTarget(chantingNextGhostItem.segment)
+        : null,
+    [chantingMode, chantingNextGhostItem]
+  );
+
   const buildCurrentChantingVideoSnapshot = useCallback(
     (completedCountOverride?: number): ChantingVideoFrameSnapshot => {
       const prevMap: Partial<Record<TheaterScriptLayerId, string>> = {};
@@ -2156,6 +2164,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         segmentCount: focalSegmentCount,
         lineTarget: activeChantingTarget,
         completedCount: completedCountOverride ?? effectiveChantingProgress.completedCount,
+        activeSyllableFill: effectiveChantingProgress.activeSyllableFill,
         prevLinesByLayer: prevMap,
         nextLinesByLayer: nextMap,
         recognizedSnippet: chantingTelemetry.recognizedSnippet,
@@ -2179,6 +2188,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       focalSegmentCount,
       activeChantingTarget,
       effectiveChantingProgress.completedCount,
+      effectiveChantingProgress.activeSyllableFill,
       chantingTelemetry.recognizedSnippet,
       chantingTelemetry.meterLevel,
       chantingTelemetry.waveformBars,
@@ -2276,7 +2286,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         // User has finished the very last sentence of the mantra -> finalize & open Video/Audio Export Modal!
         void ctx.finishFn(true);
       }
-    }, 260);
+    }, 220);
   }, []);
 
   const handleChantingStartOrPause = useCallback(async () => {
@@ -2326,6 +2336,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const totalLines = Math.max(1, currentEntry.verses.length);
     const res = await ctrl.start({
       target: activeChantingTarget,
+      nextTarget: nextChantingTarget,
       totalLinesCount: totalLines,
       dharaniTitle: displayTitle.shortTitle,
       engine: chantingSettings.engine,
@@ -2347,6 +2358,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     triggerChantingLineAutoAdvance,
     currentEntry.verses.length,
     activeChantingTarget,
+    nextChantingTarget,
     displayTitle.shortTitle,
     chantingSettings.engine,
     chantingSettings.sensitivity,
@@ -2377,9 +2389,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setChantingLineCompleteFlash(false);
     setChantingLineProgress(createInitialLineProgress());
     if (chantingControllerRef.current) {
-      chantingControllerRef.current.setActiveLine(activeChantingTarget, '');
+      chantingControllerRef.current.setActiveLine(activeChantingTarget, '', nextChantingTarget);
     }
-  }, [activeChantingTarget]);
+  }, [activeChantingTarget, nextChantingTarget]);
 
   const handleRestartChantingAll = useCallback(() => {
     setCompletedChantRecording((prev) => {
@@ -2415,9 +2427,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setChantingLineProgress(createInitialLineProgress());
 
     if (chantingControllerRef.current) {
-      chantingControllerRef.current.setActiveLine(activeChantingTarget, carryover);
+      chantingControllerRef.current.setActiveLine(
+        activeChantingTarget,
+        carryover,
+        nextChantingTarget
+      );
     }
-  }, [chantingMode, activeChantingTarget]);
+  }, [chantingMode, activeChantingTarget, nextChantingTarget]);
 
   // Keep synchronized HD Video Canvas updated live as user chants or toggles theme/script layers
   useEffect(() => {
@@ -2452,6 +2468,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       activeSylIndex: chantingLineCompleteFlash ? null : effectiveChantingProgress.activeSylIndex,
       chantedUpToCharIndex: effectiveChantingProgress.chantedUpToCharIndex,
       activeCharIndex: chantingLineCompleteFlash ? null : effectiveChantingProgress.activeCharIndex,
+      activeSyllableFill: chantingLineCompleteFlash
+        ? 1
+        : effectiveChantingProgress.activeSyllableFill,
       colorTheme: chantingSettings.colorTheme,
       onSelectSyllable: (sylIndex) => {
         const idx = activeChantingTarget.units.findIndex((u) => u.sylIndex === sylIndex);
@@ -3138,14 +3157,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       : chantingLineCompleteFlash
         ? '本句念诵完成！正在自动切换下一句…'
         : isListening
-          ? chantingTelemetry.activeEngine === 'acoustic'
-            ? '本地声学追踪中 · 念到哪字亮哪字'
-            : '正在聆听您的念诵 · 念到哪字高亮哪字'
+          ? chantingTelemetry.isVoiced
+            ? '正在跟诵收音 · 实时同步高亮'
+            : chantingTelemetry.activeEngine === 'acoustic'
+              ? '本地 K 歌声学就绪 · 请发声'
+              : 'K 歌双轨跟诵中 · 请念诵当前句'
           : isPaused
             ? '念诵已暂停 · 点击继续或完成导出'
             : isComplete
               ? '本次念诵已完成 · 可随时导出视频/音频或再念一遍'
-              : '点击「开始念诵」开启语音识别 · 念完自动切下一句';
+              : '点击「开始念诵」开启 K 歌跟诵 · 念完自动切下一句';
+
+    const totalLineUnits = activeChantingTarget?.units.length ?? 0;
+    const completedFrac =
+      totalLineUnits > 0
+        ? chantingLineCompleteFlash
+          ? 1
+          : Math.max(
+              0,
+              Math.min(
+                1,
+                (Math.max(0, effectiveChantingProgress.completedCount - 1) +
+                  (effectiveChantingProgress.completedCount > 0
+                    ? effectiveChantingProgress.activeSyllableFill
+                    : 0)) /
+                  totalLineUnits
+              )
+            )
+        : 0;
 
     return (
       <div
@@ -3154,7 +3193,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         role="status"
         aria-live="polite"
       >
-        <span className={`chant-whisper-status ${chantingError ? 'chant-whisper-error' : ''}`}>
+        <span
+          className={`chant-whisper-status ${chantingError ? 'chant-whisper-error' : ''} ${isListening && chantingTelemetry.isVoiced ? 'is-voiced' : ''}`}
+        >
           {isListening ? (
             <span className="chant-live-dot" aria-hidden="true" />
           ) : (
@@ -3175,11 +3216,26 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           </span>
         )}
 
+        {isListening && totalLineUnits > 0 && (
+          <span
+            className="chant-whisper-progress-track"
+            aria-label={`本句进度 ${Math.round(completedFrac * 100)}%`}
+          >
+            <span
+              className="chant-whisper-progress-fill"
+              style={{
+                width: `${Math.round(completedFrac * 100)}%`,
+                background: colors.doneColor,
+              }}
+            />
+          </span>
+        )}
+
         {isListening && chantingTelemetry.recognizedSnippet && (
           <span
             id="theater-chant-recognized-pill"
             className="chant-whisper-recognized"
-            title={`实时语音识别：${chantingTelemetry.recognizedSnippet}`}
+            title={`本句语音锚点：${chantingTelemetry.recognizedSnippet}`}
           >
             识别：{chantingTelemetry.recognizedSnippet}
           </span>

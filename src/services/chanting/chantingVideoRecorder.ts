@@ -30,6 +30,8 @@ export interface ChantingVideoFrameSnapshot {
   segmentCount: number;
   lineTarget: ChantingLineTarget | null;
   completedCount: number;
+  /** Optional smooth karaoke left-to-right sweep progress [0, 1] on the active syllable */
+  activeSyllableFill?: number;
   prevLinesByLayer: Partial<Record<TheaterScriptLayerId, string>>;
   nextLinesByLayer: Partial<Record<TheaterScriptLayerId, string>>;
   recognizedSnippet: string;
@@ -413,23 +415,50 @@ export function renderChantingVideoFrame(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
 
+    const activeFill = Math.max(
+      0.18,
+      Math.min(1, snap.activeSyllableFill ?? 1)
+    );
+
     for (const spec of measured.specs) {
+      const unitStartX = cursorX;
       if (spec.state === 'current') {
-        const padH = 6;
-        const boxH = fontSize * 1.36;
-        drawRoundedRect(ctx, cursorX - padH, cy - boxH / 2, spec.totalWidth + padH * 2, boxH, 10);
+        const padH = 5;
+        const boxH = fontSize * 1.32;
+        const sweepW = Math.max(6, (spec.totalWidth + padH * 2) * activeFill);
+        drawRoundedRect(ctx, unitStartX - padH, cy - boxH / 2, sweepW, boxH, 9);
         ctx.fillStyle = colors.currentBg;
         ctx.fill();
         ctx.fillStyle = colors.currentBorder;
-        ctx.fillRect(cursorX - 2, cy + boxH / 2 - 4, spec.totalWidth + 4, 3.5);
+        ctx.fillRect(unitStartX - 1, cy + boxH / 2 - 4, Math.max(4, spec.totalWidth * activeFill + 2), 3.5);
+
+        // K-song left-to-right text wipe: base pending color + clipped active done color!
+        let drawX = unitStartX;
+        for (const seg of spec.segments) {
+          ctx.font = `${weight} ${seg.isSub ? subSize : fontSize}px ${fontStack}`;
+          ctx.fillStyle = colors.pendingColor;
+          const yOffset = seg.isSub ? fontSize * 0.22 : 0;
+          ctx.fillText(seg.text, drawX, cy + yOffset);
+          drawX += seg.width;
+        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(unitStartX - 2, cy - fontSize, spec.totalWidth * activeFill + 4, fontSize * 2);
+        ctx.clip();
+        drawX = unitStartX;
+        for (const seg of spec.segments) {
+          ctx.font = `${weight} ${seg.isSub ? subSize : fontSize}px ${fontStack}`;
+          ctx.fillStyle = colors.currentColor;
+          const yOffset = seg.isSub ? fontSize * 0.22 : 0;
+          ctx.fillText(seg.text, drawX, cy + yOffset);
+          drawX += seg.width;
+        }
+        ctx.restore();
+        cursorX = unitStartX + spec.totalWidth;
+        continue;
       }
 
-      const textColor =
-        spec.state === 'current'
-          ? colors.currentColor
-          : spec.state === 'done'
-            ? colors.doneColor
-            : colors.pendingColor;
+      const textColor = spec.state === 'done' ? colors.doneColor : colors.pendingColor;
 
       for (const seg of spec.segments) {
         ctx.font = `${weight} ${seg.isSub ? subSize : fontSize}px ${fontStack}`;

@@ -11,6 +11,7 @@ import {
   alignTranscriptToChantingLine,
   buildProgressFromCount,
   createInitialLineProgress,
+  matchNextLineLookahead,
   type ChantingEnginePreference,
   type ChantingLineProgressState,
   type ChantingLineTarget,
@@ -18,10 +19,12 @@ import {
   type ChantingVideoAspect,
 } from '../../core/chanting/chantingAlignmentEngine';
 import {
+  calibrateAcousticTempo,
   createAcousticDetectorState,
   extractAcousticFrameFromAnalyser,
   resetAcousticLineTracking,
   stepAcousticSyllableDetector,
+  syncAcousticAfterExternalAdvance,
   type AcousticDetectorState,
 } from '../../core/chanting/acousticSyllableDetector';
 import {
@@ -79,7 +82,7 @@ function getBrowserSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
-export type ActiveRecognitionEngine = 'asr' | 'acoustic' | 'manual';
+export type ActiveRecognitionEngine = 'hybrid' | 'asr' | 'acoustic' | 'manual';
 
 export interface ChantingTimelineEvent {
   timestampMs: number;
@@ -266,11 +269,12 @@ export class LiveChantingController {
 
   private state: 'idle' | 'listening' | 'paused' = 'idle';
   private enginePref: ChantingEnginePreference = 'auto';
-  private activeEngine: ActiveRecognitionEngine = 'asr';
+  private activeEngine: ActiveRecognitionEngine = 'hybrid';
   private sensitivity: ChantingSensitivity = 'balanced';
   private notice: string | null = null;
 
   private currentTarget: ChantingLineTarget | null = null;
+  private nextTarget: ChantingLineTarget | null = null;
   private currentProgress: ChantingLineProgressState = createInitialLineProgress();
   private lineResultFloorIdx = 0;
   private lineConsumedInResult = 0;
@@ -278,6 +282,8 @@ export class LiveChantingController {
   private latestResultLengthSeen = 0;
   private recognizedSnippet = '';
   private lineAdvanceLocked = false;
+  private lineStartWallMs = 0;
+  private lastEmittedFill = 0;
 
   private acousticState: AcousticDetectorState = createAcousticDetectorState();
   private analysisTimerId: number | null = null;
@@ -297,8 +303,38 @@ export class LiveChantingController {
     this.callbacks = callbacks;
   }
 
+  private usesSpeechRecognition(): boolean {
+    return this.activeEngine === 'hybrid' || this.activeEngine === 'asr';
+  }
+
+  private usesAcousticDriving(): boolean {
+    return this.activeEngine === 'hybrid' || this.activeEngine === 'acoustic';
+  }
+
+  private resolveEngineFromPreference(pref: ChantingEnginePreference): {
+    engine: ActiveRecognitionEngine;
+    notice: string | null;
+  } {
+    if (pref === 'acoustic') {
+      return { engine: 'acoustic', notice: null };
+    }
+    const hasSpeechApi = isBrowserSpeechRecognitionAvailable();
+    if (!hasSpeechApi) {
+      return {
+        engine: 'acoustic',
+        notice: '当前浏览器不支持云端语音转写，已启用本地 K 歌声学追踪（支持全咒录音与导出）',
+      };
+    }
+    if (pref === 'asr-zh') {
+      return { engine: 'asr', notice: null };
+    }
+    // Default 'auto' & 'asr-sa': K-song Hybrid Fusion (Zero-latency Acoustic Flow + Cloud ASR Anchor!)
+    return { engine: 'hybrid', notice: null };
+  }
+
   public async start(opts: {
     target: ChantingLineTarget | null;
+    nextTarget?: ChantingLineTarget | null;
     totalLinesCount: number;
     dharaniTitle: string;
     engine: ChantingEnginePreference;
@@ -311,6 +347,7 @@ export class LiveChantingController {
     this.enginePref = opts.engine;
     this.sensitivity = opts.sensitivity;
     this.currentTarget = opts.target;
+    this.nextTarget = opts.nextTarget ?? null;
     this.currentProgress = createInitialLineProgress();
     this.totalLinesCount = Math.max(1, opts.totalLinesCount);
     this.dharaniTitle = opts.dharaniTitle;
@@ -324,6 +361,7 @@ export class LiveChantingController {
     this.lineConsumedInResult = 0;
     this.lineAdvanceLocked = false;
     this.asrConsecutiveErrors = 0;
+    this.lastEmittedFill = 0;
     this.acousticState = createAcousticDetectorState();
 
     if (!isMicrophoneApiAvailable()) {
@@ -370,10 +408,10 @@ export class LiveChantingController {
 
       const source = ctx.createMediaStreamSource(this.micStream);
 
-      // 1. Live Analyser for waveform visualization & acoustic syllable tracking
+      // 1. Live Analyser for waveform visualization & K-song acoustic syllable tracking
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
-      analyser.smoothingTimeConstant = 0.35;
+      analyser.smoothingTimeConstant = 0.32;
       source.connect(analyser);
       this.analyser = analyser;
       this.timeBuf = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
@@ -405,20 +443,16 @@ export class LiveChantingController {
     }
 
     this.state = 'listening';
-    this.lastResumeWallMs = performance.now();
+    const now = performance.now();
+    this.lastResumeWallMs = now;
+    this.lineStartWallMs = now;
 
-    // 5. Start Primary Speech Recognition OR Acoustic Syllable Engine
-    const wantsAcousticOnly = this.enginePref === 'acoustic';
-    const hasSpeechApi = isBrowserSpeechRecognitionAvailable();
-
-    if (!wantsAcousticOnly && hasSpeechApi) {
-      this.activeEngine = 'asr';
+    // 5. Start Hybrid (K-song Acoustic Flow + Web Speech Anchor) / ASR / Pure Acoustic
+    const resolved = this.resolveEngineFromPreference(this.enginePref);
+    this.activeEngine = resolved.engine;
+    this.notice = resolved.notice;
+    if (this.usesSpeechRecognition()) {
       this.startSpeechRecognition();
-    } else {
-      this.activeEngine = 'acoustic';
-      if (!wantsAcousticOnly && !hasSpeechApi) {
-        this.notice = '当前浏览器不支持云端语音转写，已启用本地声学音节追踪（支持全咒录音与导出）';
-      }
     }
 
     this.startAnalysisLoop();
@@ -509,7 +543,7 @@ export class LiveChantingController {
         const resLen = ev.results.length;
         if (resLen === 0) return;
 
-        // Gather all alternatives from `lineResultFloorIdx .. resLen - 1` so multi-segment ASR utterances stay continuous
+        // Gather all alternatives strictly from the current line's watermark (`lineResultFloorIdx .. resLen - 1`)
         const startRes = Math.max(0, Math.min(this.lineResultFloorIdx, resLen - 1));
         const altCount = Math.min(4, ev.results[resLen - 1]?.length || 1);
         const candidates: string[] = [];
@@ -524,7 +558,9 @@ export class LiveChantingController {
             const alt = res[Math.min(a, res.length - 1)] || res[0];
             if (!alt?.transcript) continue;
             if (r === startRes && this.lineConsumedInResult > 0) {
-              buf += alt.transcript.slice(this.lineConsumedInResult);
+              if (this.lineConsumedInResult < alt.transcript.length) {
+                buf += alt.transcript.slice(this.lineConsumedInResult);
+              }
             } else {
               buf += alt.transcript;
             }
@@ -540,7 +576,7 @@ export class LiveChantingController {
         this.latestResultLengthSeen = (ev.results[resLen - 1]?.[0]?.transcript || '').length;
 
         if (primaryTail) {
-          this.recognizedSnippet = primaryTail.slice(-28);
+          this.recognizedSnippet = primaryTail.slice(-22);
           this.processSpokenCandidates(candidates, allFinal);
         }
       };
@@ -553,7 +589,7 @@ export class LiveChantingController {
         this.asrConsecutiveErrors += 1;
 
         // If browser speech cloud service is unreachable (common in China / offline / Firefox / privacy mode),
-        // seamlessly switch to local acoustic syllable tracker without breaking the user's recording!
+        // seamlessly switch to pure local acoustic K-song tracker without interrupting the user!
         if (
           code === 'network' ||
           code === 'service-not-allowed' ||
@@ -564,18 +600,18 @@ export class LiveChantingController {
           this.activeEngine = 'acoustic';
           this.notice =
             code === 'network'
-              ? '浏览器云端语音识别网络受限，已自动切换为本地声学音节追踪'
-              : '已自动切换为本地声学音节追踪（持续同步高亮与录音）';
+              ? '云端语音受限，已无缝保持本地 K 歌声学追踪'
+              : '已切换为本地 K 歌声学追踪（持续同步高亮与录音）';
         }
       };
 
       rec.onend = () => {
-        if (this.state === 'listening' && this.activeEngine === 'asr') {
+        if (this.state === 'listening' && this.usesSpeechRecognition()) {
           // Chrome stops continuous recognition after ~60s of quiet; restart seamlessly
           if (this.asrRestartTimer !== null) window.clearTimeout(this.asrRestartTimer);
           this.asrRestartTimer = window.setTimeout(() => {
             this.asrRestartTimer = null;
-            if (this.state === 'listening' && this.activeEngine === 'asr') {
+            if (this.state === 'listening' && this.usesSpeechRecognition()) {
               this.startSpeechRecognition();
             }
           }, 160);
@@ -586,7 +622,7 @@ export class LiveChantingController {
       this.recognition = rec;
     } catch {
       this.activeEngine = 'acoustic';
-      this.notice = '已切换为本地声学音节追踪';
+      this.notice = '已切换为本地 K 歌声学追踪';
     }
   }
 
@@ -609,9 +645,38 @@ export class LiveChantingController {
     }
   }
 
+  private completeCurrentLine(
+    progress: ChantingLineProgressState,
+    carryover: string,
+    anchorToLatestResult: boolean
+  ): void {
+    if (!this.currentTarget || this.lineAdvanceLocked) return;
+    this.lineAdvanceLocked = true;
+    const finalized: ChantingLineProgressState = {
+      ...buildProgressFromCount(this.currentTarget, this.currentTarget.units.length, {
+        consumedChars: progress.consumedChars,
+        confidence: progress.confidence,
+        matchedSnippet: progress.matchedSnippet,
+        activeSyllableFill: 1,
+      }),
+      lineCompleted: true,
+    };
+    this.currentProgress = finalized;
+    this.lastEmittedFill = 1;
+    this.completedLinesSet.add(this.currentTarget.segmentKey);
+    this.recordTimelinePoint(finalized);
+
+    if (anchorToLatestResult) {
+      this.lineResultFloorIdx = this.latestResultIndexSeen;
+      this.lineConsumedInResult = Math.max(0, this.latestResultLengthSeen - carryover.length);
+    }
+    this.callbacks.onLineCompleted(finalized, carryover);
+  }
+
   private processSpokenCandidates(candidates: readonly string[], isFinalOrPause: boolean): void {
     if (!this.currentTarget || this.lineAdvanceLocked) return;
 
+    const prevCount = this.currentProgress.completedCount;
     const nextProgress = alignTranscriptToChantingLine(
       this.currentTarget,
       candidates,
@@ -622,26 +687,49 @@ export class LiveChantingController {
       }
     );
 
+    const nowMs = performance.now();
     if (
-      nextProgress.completedCount > this.currentProgress.completedCount ||
+      nextProgress.completedCount > prevCount ||
       (nextProgress.lineCompleted && !this.currentProgress.lineCompleted)
     ) {
+      // Calibrate user's chanting tempo from real ASR line timing
+      if (nextProgress.completedCount > prevCount) {
+        const lineElapsed = nowMs - this.lineStartWallMs;
+        if (lineElapsed >= 250 && nextProgress.completedCount >= 2) {
+          calibrateAcousticTempo(this.acousticState, lineElapsed / nextProgress.completedCount);
+        }
+        syncAcousticAfterExternalAdvance(this.acousticState, nowMs);
+      }
+
       this.currentProgress = nextProgress;
+      this.lastEmittedFill = nextProgress.activeSyllableFill;
       this.recordTimelinePoint(nextProgress);
       this.callbacks.onProgressUpdate(nextProgress);
 
       if (nextProgress.lineCompleted) {
-        this.lineAdvanceLocked = true;
-        this.completedLinesSet.add(this.currentTarget.segmentKey);
         const primary = candidates[0] || '';
         const carryover =
           nextProgress.consumedChars > 0 && nextProgress.consumedChars < primary.length
             ? primary.slice(nextProgress.consumedChars).trim()
             : '';
-        // Anchor next line past everything consumed so far
-        this.lineResultFloorIdx = this.latestResultIndexSeen;
-        this.lineConsumedInResult = Math.max(0, this.latestResultLengthSeen - carryover.length);
-        this.callbacks.onLineCompleted(nextProgress, carryover);
+        this.completeCurrentLine(nextProgress, carryover, true);
+        return;
+      }
+    }
+
+    // Anti-stall K-song Next-Line Lookahead:
+    // If current line already had progress (or genuine vocal activity) and user has already started
+    // chanting the opening syllables of `nextTarget`, immediately finish current line & carry over!
+    if (
+      this.nextTarget &&
+      !this.lineAdvanceLocked &&
+      (this.currentProgress.completedCount >=
+        Math.max(1, Math.floor(this.currentTarget.units.length * 0.4)) ||
+        this.acousticState.totalVoicedMsOnLine >= 350)
+    ) {
+      const lookahead = matchNextLineLookahead(this.nextTarget, candidates, this.sensitivity);
+      if (lookahead.matched) {
+        this.completeCurrentLine(this.currentProgress, lookahead.carryoverTranscript, true);
       }
     }
   }
@@ -676,51 +764,95 @@ export class LiveChantingController {
       );
 
       const target = this.currentTarget;
-      const nextUnit =
-        target && this.currentProgress.completedCount < target.units.length
-          ? target.units[this.currentProgress.completedCount]
-          : null;
+      const totalUnits = target?.units.length ?? 0;
+      const activeUnitIdx =
+        target && totalUnits > 0
+          ? Math.min(totalUnits - 1, Math.max(0, this.currentProgress.completedCount - 1))
+          : 0;
+      const activeUnit = target && totalUnits > 0 ? target.units[activeUnitIdx] : null;
 
       const acousticStep = stepAcousticSyllableDetector(this.acousticState, frame, {
         sensitivity: this.sensitivity,
-        currentWeight: nextUnit?.weight ?? 'laghu',
+        currentWeight: activeUnit?.weight ?? 'laghu',
+        syllableComplexity: activeUnit?.modernCoreChars.length ?? 1,
       });
 
       // Shift waveform bars smoothly for live UI & video canvas visualizer
       const nextBar = Math.max(0.06, Math.min(1, acousticStep.meterLevel));
       this.waveformBars = [...this.waveformBars.slice(1), nextBar];
 
-      // In Acoustic engine mode: advance 1 syllable per confirmed vocal syllable nucleus
-      if (
-        this.activeEngine === 'acoustic' &&
-        target &&
-        !this.lineAdvanceLocked &&
-        target.units.length > 0
-      ) {
-        if (acousticStep.syllableDetected && this.currentProgress.completedCount < target.units.length) {
-          const nextCount = this.currentProgress.completedCount + 1;
-          const nextProgress = buildProgressFromCount(target, nextCount, {
-            matchedSnippet: `声学追踪 ${nextCount}/${target.units.length}`,
-          });
-          this.currentProgress = nextProgress;
-          this.recordTimelinePoint(nextProgress);
-          this.callbacks.onProgressUpdate(nextProgress);
+      if (target && !this.lineAdvanceLocked && totalUnits > 0) {
+        const curCount = this.currentProgress.completedCount;
 
-          if (nextProgress.lineCompleted) {
-            this.lineAdvanceLocked = true;
-            this.completedLinesSet.add(target.segmentKey);
-            this.callbacks.onLineCompleted(nextProgress, '');
+        // K-song Real-Time Acoustic Driving (active in BOTH 'hybrid' default mode AND 'acoustic' mode!)
+        if (this.usesAcousticDriving()) {
+          if (acousticStep.syllableDetected) {
+            if (curCount < totalUnits) {
+              const nextCount = curCount + 1;
+              // Start newly active syllable cleanly at 24% fill so user watches K-song sweep left->right
+              const initialFill = nextCount === totalUnits ? 0.24 : 0.28;
+              const nextProgress: ChantingLineProgressState = {
+                ...buildProgressFromCount(target, nextCount, {
+                  activeSyllableFill: initialFill,
+                  matchedSnippet: this.recognizedSnippet,
+                }),
+                // Keep final syllable active while user finishes pronouncing it (K-song tail sweep!)
+                lineCompleted: false,
+              };
+              this.currentProgress = nextProgress;
+              this.lastEmittedFill = initialFill;
+              this.recordTimelinePoint(nextProgress);
+              this.callbacks.onProgressUpdate(nextProgress);
+            } else {
+              // User is already on the final syllable (curCount === totalUnits) and voiced a fresh
+              // syllable onset (continuous chanting into next line!) -> complete immediately!
+              this.completeCurrentLine(this.currentProgress, '', true);
+            }
+          } else if (curCount > 0 && !this.lineAdvanceLocked) {
+            // Smooth K-song left-to-right fill sweep across the active syllable while voicing!
+            if (
+              acousticStep.isVoiced &&
+              Math.abs(acousticStep.activeSyllableFill - this.lastEmittedFill) >= 0.05
+            ) {
+              this.lastEmittedFill = acousticStep.activeSyllableFill;
+              this.currentProgress = {
+                ...this.currentProgress,
+                activeSyllableFill: acousticStep.activeSyllableFill,
+              };
+              this.callbacks.onProgressUpdate(this.currentProgress);
+            }
+
+            // On the FINAL syllable (`curCount === totalUnits`):
+            // Auto-complete cleanly once user finishes voicing it (fill >= 0.94 OR >= 200ms release)!
+            if (curCount >= totalUnits) {
+              const finishedTailFill = acousticStep.activeSyllableFill >= 0.94;
+              const releasedAfterFinal =
+                !acousticStep.isVoiced &&
+                this.acousticState.hadAnyVoiceSinceReset &&
+                nowMs - this.acousticState.lastVoicedMs >= 200;
+              if (finishedTailFill || releasedAfterFinal) {
+                this.completeCurrentLine(this.currentProgress, '', true);
+              }
+            }
           }
         }
-      } else if (
-        this.activeEngine === 'asr' &&
-        acousticStep.phrasePauseDetected &&
-        target &&
-        !this.lineAdvanceLocked &&
-        this.recognizedSnippet
-      ) {
-        // When user pauses briefly near the end of a line during ASR mode, run a pause-aware completion check
-        this.processSpokenCandidates([this.recognizedSnippet], true);
+
+        // Phrase-pause completion check (both ASR pause-check AND hybrid/acoustic near-end release!)
+        if (acousticStep.phrasePauseDetected && !this.lineAdvanceLocked) {
+          if (this.usesSpeechRecognition() && this.recognizedSnippet) {
+            this.processSpokenCandidates([this.recognizedSnippet], true);
+          }
+          // If still one syllable shy after genuinely voicing across the line and pausing (e.g. soft final nasal),
+          // gracefully complete the line instead of leaving the user stuck at 2/3 or 4/5!
+          if (
+            !this.lineAdvanceLocked &&
+            this.usesAcousticDriving() &&
+            this.currentProgress.completedCount >= Math.max(1, totalUnits - 1) &&
+            acousticStep.totalVoicedMsOnLine >= Math.max(220, (totalUnits - 1) * 140)
+          ) {
+            this.completeCurrentLine(this.currentProgress, '', true);
+          }
+        }
       }
 
       this.callbacks.onTelemetry({
@@ -747,12 +879,19 @@ export class LiveChantingController {
    */
   public setActiveLine(
     target: ChantingLineTarget | null,
-    carryoverTranscript = ''
+    carryoverTranscript = '',
+    nextTarget: ChantingLineTarget | null = null
   ): void {
     this.currentTarget = target;
+    this.nextTarget = nextTarget;
     this.currentProgress = createInitialLineProgress();
     this.lineAdvanceLocked = false;
+    this.lineStartWallMs = performance.now();
+    this.lastEmittedFill = 0;
     resetAcousticLineTracking(this.acousticState);
+
+    // Clear stale transcript text from previous verses so top whisper pill only shows current line!
+    this.recognizedSnippet = carryoverTranscript ? carryoverTranscript.slice(-22) : '';
     if (!carryoverTranscript) {
       this.lineResultFloorIdx = this.latestResultIndexSeen;
       this.lineConsumedInResult = this.latestResultLengthSeen;
@@ -769,17 +908,18 @@ export class LiveChantingController {
    */
   public syncToSyllableCount(completedCount: number): void {
     if (!this.currentTarget) return;
+    syncAcousticAfterExternalAdvance(this.acousticState, performance.now());
     const nextProgress = buildProgressFromCount(this.currentTarget, completedCount, {
       matchedSnippet: this.recognizedSnippet,
+      activeSyllableFill: 1,
     });
     this.currentProgress = nextProgress;
+    this.lastEmittedFill = 1;
     this.recordTimelinePoint(nextProgress);
     this.callbacks.onProgressUpdate(nextProgress);
 
     if (nextProgress.lineCompleted && !this.lineAdvanceLocked) {
-      this.lineAdvanceLocked = true;
-      this.completedLinesSet.add(this.currentTarget.segmentKey);
-      this.callbacks.onLineCompleted(nextProgress, '');
+      this.completeCurrentLine(nextProgress, '', true);
     }
   }
 
@@ -792,17 +932,14 @@ export class LiveChantingController {
     this.enginePref = engine;
     if (this.state !== 'listening') return;
 
-    if (engine === 'acoustic') {
-      this.stopSpeechRecognitionOnly();
-      this.activeEngine = 'acoustic';
-      this.notice = '已切换为本地声学音节追踪';
-    } else if (isBrowserSpeechRecognitionAvailable()) {
-      this.activeEngine = 'asr';
-      this.notice = null;
+    const resolved = this.resolveEngineFromPreference(engine);
+    this.activeEngine = resolved.engine;
+    this.notice = resolved.notice;
+
+    if (this.usesSpeechRecognition()) {
       this.startSpeechRecognition();
     } else {
-      this.activeEngine = 'acoustic';
-      this.notice = '当前浏览器不支持云端语音转写，已保持本地声学音节追踪';
+      this.stopSpeechRecognitionOnly();
     }
   }
 
@@ -812,6 +949,7 @@ export class LiveChantingController {
       waveformBars: this.waveformBars,
       elapsedSec: this.getElapsedSec(),
       recognizedSnippet: this.recognizedSnippet,
+      activeSyllableFill: this.currentProgress.activeSyllableFill,
     });
   }
 
@@ -828,7 +966,7 @@ export class LiveChantingController {
     this.state = 'listening';
     this.lastResumeWallMs = performance.now();
     this.videoRecorder?.resume();
-    if (this.activeEngine === 'asr' && isBrowserSpeechRecognitionAvailable()) {
+    if (this.usesSpeechRecognition() && isBrowserSpeechRecognitionAvailable()) {
       this.startSpeechRecognition();
     }
   }

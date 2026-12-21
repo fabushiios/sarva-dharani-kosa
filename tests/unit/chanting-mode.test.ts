@@ -8,10 +8,12 @@ import {
   buildChantingLineTarget,
   createInitialLineProgress,
   getMandarinPinyinsForChar,
+  matchNextLineLookahead,
   scorePinyinSimilarity,
   splitModernPhoneticCoreAndSub,
 } from '../../src/core/chanting/chantingAlignmentEngine';
 import {
+  calibrateAcousticTempo,
   createAcousticDetectorState,
   resetAcousticLineTracking,
   stepAcousticSyllableDetector,
@@ -460,6 +462,9 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(chantingHtml).toContain('id="theater-chant-whisper"');
     expect(chantingHtml).toContain('data-chanting-follow="true"');
     expect(chantingHtml).toContain('data-chant-color="vermilion-indigo"');
+    expect(chantingHtml).toContain('--chant-fill:');
+    // In Chanting Mode, auto-floating scholarly callout badge is suppressed so it never obscures the previous verse
+    expect(chantingHtml).not.toContain('class="theater-syl-callout"');
     // Strict tri-state dual-color classes present simultaneously: past done (Color A), current spotlight, and upcoming pending (Color B)!
     expect(chantingHtml).toContain('is-chant-done');
     expect(chantingHtml).toContain('is-chant-current');
@@ -490,7 +495,7 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
       videoSupported: true,
       completedLinesCount: 3,
       totalLinesCount: 3,
-      engineUsed: 'asr',
+      engineUsed: 'hybrid',
       timeline: [],
     };
 
@@ -524,11 +529,128 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
 
     expect(exportHtml).toContain('id="chant-export-modal"');
     expect(exportHtml).toContain('全篇念诵圆满');
+    expect(exportHtml).toContain('K歌双轨融合');
     expect(exportHtml).toContain('id="chant-export-video-preview"');
     expect(exportHtml).toContain('id="chant-export-video-btn"');
     expect(exportHtml).toContain('id="chant-export-mp3-btn"');
     expect(exportHtml).toContain('id="chant-export-wav-btn"');
     expect(exportHtml).toContain('导出念诵视频 (MP4');
     expect(exportHtml).toContain('导出念诵音频 MP3');
+  });
+
+  it('K-song upgrade: completes 3-syllable lines on trailing nasal drop (果蒂南->锅底), matches ASR homophones (牙科三步道), triggers next-line lookahead, and flows smoothly on single-breath legato chanting', () => {
+    const kSongEntry: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      verses: [
+        {
+          id: 'ks-v1',
+          index: 1,
+          iast: 'samyaksaṃbuddha',
+          classicalZh: '三藐三沒馱',
+          modernZh: '萨姆呀克 桑布达',
+          meaningZh: '正等正觉',
+        },
+        {
+          id: 'ks-v2',
+          index: 2,
+          iast: 'koṭīnāṃ',
+          classicalZh: '句致南',
+          modernZh: '果蒂南',
+          meaningZh: '俱胝众',
+        },
+        {
+          id: 'ks-v3',
+          index: 3,
+          iast: 'saśrāvaka saṃghānāṃ',
+          classicalZh: '薩室囉囀迦僧伽南',
+          modernZh: '萨₍希₎啦瓦嘎 桑嘎南',
+          meaningZh: '声闻僧众',
+        },
+      ],
+    };
+
+    const seg1 = buildSemanticTheaterVerseSegments({
+      verse: kSongEntry.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(kSongEntry.verses[0], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const seg2 = buildSemanticTheaterVerseSegments({
+      verse: kSongEntry.verses[1],
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(kSongEntry.verses[1], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const seg3 = buildSemanticTheaterVerseSegments({
+      verse: kSongEntry.verses[2],
+      verseIdx: 2,
+      display: resolveTheaterVerseDisplay(kSongEntry.verses[2], false),
+      layers: ALL_LAYERS,
+    })[0];
+
+    const t1 = buildChantingLineTarget(seg1);
+    const t2 = buildChantingLineTarget(seg2);
+    const t3 = buildChantingLineTarget(seg3);
+
+    // 1. Real-world Chrome ASR mangling from user screenshot: "萨牙科三步道" completes samyaksaṃbuddha (达 ~ 道)!
+    expect(scorePinyinSimilarity('dao', 'da')).toBeGreaterThanOrEqual(0.8);
+    const p1Done = alignTranscriptToChantingLine(t1, ['萨牙科三步道'], createInitialLineProgress());
+    expect(p1Done.lineCompleted).toBe(true);
+
+    // 2. Real-world 3-syllable stall fix: "果蒂南" when ASR only outputs "锅底" and drops trailing nasal "南"
+    const p2Mid = alignTranscriptToChantingLine(t2, ['锅底'], createInitialLineProgress(), {
+      isFinalOrPause: false,
+    });
+    expect(p2Mid.completedCount).toBe(2);
+    expect(p2Mid.lineCompleted).toBe(false);
+    // Once user pauses or ASR finalizes -> completes 3-syllable line cleanly instead of freezing at 2/3!
+    const p2Finish = alignTranscriptToChantingLine(t2, ['锅底'], p2Mid, {
+      isFinalOrPause: true,
+    });
+    expect(p2Finish.lineCompleted).toBe(true);
+
+    // 3. Anti-stall Next-Line Lookahead: if user already moved on to "萨希啦瓦嘎", lookahead catches it & carries over!
+    const lookHit = matchNextLineLookahead(t3, ['锅底萨拉瓦嘎桑嘎南'], 'balanced');
+    expect(lookHit.matched).toBe(true);
+    expect(lookHit.matchedCount).toBeGreaterThanOrEqual(2);
+    expect(lookHit.carryoverTranscript).toContain('萨拉瓦嘎');
+    const lookMiss = matchNextLineLookahead(t3, ['今天天气不错'], 'balanced');
+    expect(lookMiss.matched).toBe(false);
+
+    // 4. K-song single-breath continuous monotone legato flow: ZERO amplitude dip still glides across 3 syllables!
+    const acState = createAcousticDetectorState();
+    calibrateAcousticTempo(acState, 240);
+    let legatoDetections = 0;
+    let maxFillObserved = 0;
+    for (let t = 0; t <= 920; t += 20) {
+      const step = stepAcousticSyllableDetector(
+        acState,
+        {
+          speechRms: 0.08,
+          fullRms: 0.1,
+          spectralFlatness: 0.22,
+          zeroCrossingRate: 0.12,
+          vocalHarmonicShare: 0.72,
+          nowMs: t,
+        },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (step.syllableDetected) legatoDetections += 1;
+      if (step.activeSyllableFill > maxFillObserved) maxFillObserved = step.activeSyllableFill;
+    }
+    expect(legatoDetections).toBeGreaterThanOrEqual(3);
+    expect(maxFillObserved).toBeGreaterThan(0.8);
+
+    // And the instant the user stops voicing, zero spurious syllables fire during silence!
+    const detectionsBeforeSilence = legatoDetections;
+    for (let t = 940; t <= 1800; t += 20) {
+      const step = stepAcousticSyllableDetector(
+        acState,
+        { speechRms: 0.005, fullRms: 0.007, spectralFlatness: 0.85, nowMs: t },
+        { sensitivity: 'balanced', currentWeight: 'laghu' }
+      );
+      if (step.syllableDetected) legatoDetections += 1;
+    }
+    expect(legatoDetections).toBe(detectionsBeforeSilence);
   });
 });
