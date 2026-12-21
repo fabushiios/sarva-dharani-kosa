@@ -1341,3 +1341,143 @@
     border-radius: 18px 18px 0 0;
   }
 }
+
+/* ==========================================================================
+   Ren Hui Cao Tang Ruby Mode Selector & Chanting Book Export Studio Card
+   ========================================================================== */
+.share-ruby-mode-box {
+  margin-top: 0.62rem;
+  padding: 0.56rem 0.68rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.share-ruby-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.share-ruby-mode-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-family: var(--font-zh-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.share-book-export-card {
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.68rem 0.74rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    180deg,
+    var(--bg-elevated) 0%,
+    var(--bg-surface) 100%
+  );
+  border: 1px solid var(--accent-gold-border, var(--border-strong));
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.share-book-export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.share-book-export-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  font-family: var(--font-zh-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.share-book-export-tag {
+  padding: 0.12rem 0.44rem;
+  border-radius: 999px;
+  background: var(--accent-vermilion-soft);
+  border: 1px solid var(--accent-vermilion-border);
+  color: var(--accent-vermilion);
+  font-family: var(--font-zh-sans);
+  font-size: 0.67rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.share-book-export-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.share-book-scope-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.share-book-mini-pill {
+  padding: 0.18rem 0.48rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+
+.share-book-mini-pill:hover {
+  border-color: var(--accent-gold);
+  color: var(--text-primary);
+}
+
+.share-book-mini-pill.active {
+  background: var(--accent-vermilion-soft);
+  border-color: var(--accent-vermilion);
+  color: var(--accent-vermilion);
+}
+
+.share-book-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.42rem;
+}
+
+.share-book-export-btn {
+  padding: 0.48rem 0.52rem !important;
+  font-size: 0.77rem !important;
+  justify-content: center;
+}
+
+.share-book-print-btn {
+  width: 100%;
+  padding: 0.42rem 0.65rem !important;
+  font-size: 0.74rem !important;
+  justify-content: center;
+}
+
+.share-book-export-note {
+  font-family: var(--font-zh-sans);
+  font-size: 0.68rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+

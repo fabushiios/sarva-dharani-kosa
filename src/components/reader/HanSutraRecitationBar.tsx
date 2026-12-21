@@ -16,7 +16,7 @@
  *    auto-scroll sync, and paragraph start triggers
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Volume2,
   Square,
@@ -30,6 +30,10 @@ import {
   Sparkles,
   Zap,
   X,
+  FileDown,
+  FileText,
+  Printer,
+  ChevronDown,
 } from 'lucide-react';
 import {
   analyzeBuddhistChineseG2p,
@@ -216,6 +220,14 @@ export function useHanSutraRecitation({
 // Toolbar Trigger Buttons (placed cleanly beside ScriptureLanguageSwitcher)
 // ============================================================================
 
+export interface HanChantingBookExportMeta {
+  title: string;
+  subtitle?: string;
+  provenanceBadge?: string;
+  paragraphs: ReadonlyArray<HanSutraParagraphInput>;
+  qrUrl?: string;
+}
+
 export interface HanSutraRecitationToolbarTriggerProps {
   isPlaying: boolean;
   isLoading: boolean;
@@ -223,51 +235,344 @@ export interface HanSutraRecitationToolbarTriggerProps {
   modelCached?: boolean;
   onTogglePlay: () => void;
   onCycleRubyMode: () => void;
+  exportBookMeta?: HanChantingBookExportMeta;
 }
 
 export const HanSutraRecitationToolbarTrigger: React.FC<HanSutraRecitationToolbarTriggerProps> =
-  React.memo(({ isPlaying, isLoading, rubyMode, modelCached, onTogglePlay, onCycleRubyMode }) => {
-    const rubyLabel =
-      rubyMode === 'off' ? '佛经注音' : rubyMode === 'overrides' ? '难字审音' : '全字注音';
+  React.memo(
+    ({
+      isPlaying,
+      isLoading,
+      rubyMode,
+      modelCached,
+      onTogglePlay,
+      onCycleRubyMode,
+      exportBookMeta,
+    }) => {
+      const rubyLabel =
+        rubyMode === 'off' ? '佛经注音' : rubyMode === 'overrides' ? '难字审音' : '全字注音';
 
-    return (
-      <div className="han-recite-toolbar-group" role="group" aria-label="汉文经典正音朗读与注音">
-        <button
-          type="button"
-          className={`btn-scholarly han-recite-trigger-btn ${isPlaying ? 'primary is-playing' : ''}`}
-          onClick={onTogglePlay}
-          title={
-            isPlaying
-              ? '停止汉文正音朗读'
-              : modelCached
-                ? '使用已缓存的 48kHz 汉文神经正音引擎朗读本经（秒开）'
-                : '开启 48kHz 汉文佛经正音神经朗读（经五层审音校核，杜绝多音字误读）'
+      const [menuOpen, setMenuOpen] = useState(false);
+      const [bookRubyMode, setBookRubyMode] = useState<HanRubyMode>('all');
+      const [exportState, setExportState] = useState<{
+        kind: 'pdf' | 'docx' | 'print';
+        done: number;
+        total: number;
+      } | null>(null);
+      const [exportToast, setExportToast] = useState<string | null>(null);
+      const menuRef = useRef<HTMLDivElement | null>(null);
+      const abortRef = useRef<AbortController | null>(null);
+      const mountedRef = useRef(true);
+
+      useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+          mountedRef.current = false;
+          if (abortRef.current) {
+            abortRef.current.abort();
+            abortRef.current = null;
           }
-          aria-pressed={isPlaying}
-        >
-          {isLoading ? (
-            <Loader2 size={13} className="spin" aria-hidden="true" />
-          ) : isPlaying ? (
-            <Square size={12} aria-hidden="true" />
-          ) : (
-            <Volume2 size={13} aria-hidden="true" />
-          )}
-          <span>{isPlaying ? '停止朗读' : '正音朗读'}</span>
-        </button>
+        };
+      }, []);
 
-        <button
-          type="button"
-          className={`btn-scholarly han-ruby-toggle-btn ${rubyMode !== 'off' ? 'gold is-active' : ''}`}
-          onClick={onCycleRubyMode}
-          title="切换佛经注音显示：关闭 → 仅标佛经审音难字 → 全文逐字注音"
-          aria-pressed={rubyMode !== 'off'}
-        >
-          <BookOpenCheck size={13} aria-hidden="true" />
-          <span>{rubyLabel}</span>
-        </button>
-      </div>
-    );
-  });
+      useEffect(() => {
+        if (!menuOpen) return;
+        const onDocClick = (e: MouseEvent) => {
+          if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+            setMenuOpen(false);
+          }
+        };
+        const onKey = (e: KeyboardEvent) => {
+          if (e.key === 'Escape') setMenuOpen(false);
+        };
+        document.addEventListener('mousedown', onDocClick);
+        window.addEventListener('keydown', onKey);
+        return () => {
+          document.removeEventListener('mousedown', onDocClick);
+          window.removeEventListener('keydown', onKey);
+        };
+      }, [menuOpen]);
+
+      const canExportBook = Boolean(exportBookMeta && exportBookMeta.paragraphs.length > 0);
+
+      const buildReaderBookDoc = useCallback(async () => {
+        if (!exportBookMeta) return null;
+        await ensureUnihanPinyinLoaded();
+        const { buildChantingBookFromHanParagraphs } = await import(
+          '../../core/share/chantingBookModel'
+        );
+        return buildChantingBookFromHanParagraphs({
+          title: exportBookMeta.title,
+          subtitle: exportBookMeta.subtitle,
+          provenanceBadge: exportBookMeta.provenanceBadge,
+          paragraphs: exportBookMeta.paragraphs,
+          rubyMode: bookRubyMode,
+          qrUrl:
+            exportBookMeta.qrUrl ||
+            (typeof window !== 'undefined' ? window.location.href : 'https://sarvakosa.com'),
+        });
+      }, [exportBookMeta, bookRubyMode]);
+
+      const handleExportWord = useCallback(async () => {
+        if (exportState || !canExportBook) return;
+        setExportToast(null);
+        setExportState({ kind: 'docx', done: 0, total: 1 });
+        try {
+          const [doc, { buildChantingBookDocx }, { triggerBookBlobDownload }] = await Promise.all([
+            buildReaderBookDoc(),
+            import('../../core/share/docxBookExporter'),
+            import('../../core/share/pdfBookExporter'),
+          ]);
+          if (!doc || !mountedRef.current) return;
+          const res = buildChantingBookDocx(doc);
+          triggerBookBlobDownload(res.blob, res.fileName);
+          if (mountedRef.current) {
+            setExportToast(`已导出 Word 念诵本（${doc.auditGlossary.length} 处佛经审音表）`);
+          }
+        } catch (err: unknown) {
+          if (mountedRef.current) {
+            setExportToast(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+          }
+        } finally {
+          if (mountedRef.current) setExportState(null);
+        }
+      }, [exportState, canExportBook, buildReaderBookDoc]);
+
+      const handleExportPdf = useCallback(async () => {
+        if (exportState || !canExportBook) return;
+        setExportToast(null);
+        const ctrl = new AbortController();
+        abortRef.current = ctrl;
+        setExportState({ kind: 'pdf', done: 0, total: 1 });
+        try {
+          const [doc, pdfMod] = await Promise.all([
+            buildReaderBookDoc(),
+            import('../../core/share/pdfBookExporter'),
+          ]);
+          if (!doc || ctrl.signal.aborted || !mountedRef.current) return;
+          const res = await pdfMod.renderChantingBookPdf(doc, {
+            signal: ctrl.signal,
+            onProgress: (donePages, totalPages) => {
+              if (mountedRef.current && !ctrl.signal.aborted) {
+                setExportState({ kind: 'pdf', done: donePages, total: Math.max(1, totalPages) });
+              }
+            },
+          });
+          if (ctrl.signal.aborted || !mountedRef.current) return;
+          pdfMod.triggerBookBlobDownload(res.blob, res.fileName);
+          if (mountedRef.current) {
+            setExportToast(
+              res.truncatedByPageCap
+                ? `已导出前 ${res.pageCount} 页 PDF（全卷无损无限页请用「矢量打印 / 另存 PDF」）`
+                : `已导出 A4 PDF 念诵本（共 ${res.pageCount} 页）`
+            );
+          }
+        } catch (err: unknown) {
+          if (mountedRef.current && !ctrl.signal.aborted) {
+            setExportToast(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+          }
+        } finally {
+          if (abortRef.current === ctrl) abortRef.current = null;
+          if (mountedRef.current) setExportState(null);
+        }
+      }, [exportState, canExportBook, buildReaderBookDoc]);
+
+      const handlePrintVector = useCallback(async () => {
+        if (exportState || !canExportBook) return;
+        setExportToast(null);
+        setExportState({ kind: 'print', done: 1, total: 1 });
+        try {
+          const [doc, { openPrintableVectorChantingBook }] = await Promise.all([
+            buildReaderBookDoc(),
+            import('../../core/share/pdfBookExporter'),
+          ]);
+          if (!doc || !mountedRef.current) return;
+          openPrintableVectorChantingBook(doc);
+          if (mountedRef.current) {
+            setExportToast('已打开 A4 高清矢量打印预览，可选择「另存为 PDF」');
+          }
+        } catch (err: unknown) {
+          if (mountedRef.current) {
+            setExportToast(`打开打印失败：${err instanceof Error ? err.message : String(err)}`);
+          }
+        } finally {
+          if (mountedRef.current) setExportState(null);
+        }
+      }, [exportState, canExportBook, buildReaderBookDoc]);
+
+      return (
+        <div className="han-recite-toolbar-group" role="group" aria-label="汉文经典正音朗读与注音">
+          <button
+            type="button"
+            className={`btn-scholarly han-recite-trigger-btn ${isPlaying ? 'primary is-playing' : ''}`}
+            onClick={onTogglePlay}
+            title={
+              isPlaying
+                ? '停止汉文正音朗读'
+                : modelCached
+                  ? '使用已缓存的 48kHz 汉文神经正音引擎朗读本经（秒开）'
+                  : '开启 48kHz 汉文佛经正音神经朗读（经五层审音校核，杜绝多音字误读）'
+            }
+            aria-pressed={isPlaying}
+          >
+            {isLoading ? (
+              <Loader2 size={13} className="spin" aria-hidden="true" />
+            ) : isPlaying ? (
+              <Square size={12} aria-hidden="true" />
+            ) : (
+              <Volume2 size={13} aria-hidden="true" />
+            )}
+            <span>{isPlaying ? '停止朗读' : '正音朗读'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`btn-scholarly han-ruby-toggle-btn ${rubyMode !== 'off' ? 'gold is-active' : ''}`}
+            onClick={onCycleRubyMode}
+            title="切换佛经注音显示：关闭 → 仅标佛经审音难字 → 全文逐字注音"
+            aria-pressed={rubyMode !== 'off'}
+          >
+            <BookOpenCheck size={13} aria-hidden="true" />
+            <span>{rubyLabel}</span>
+          </button>
+
+          {canExportBook && (
+            <div className="han-book-export-wrap" ref={menuRef}>
+              <button
+                type="button"
+                className={`btn-scholarly han-book-export-trigger ${menuOpen ? 'gold is-active' : ''}`}
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                title="导出仁慧草堂式注音念诵本（支持 PDF、Word .docx 与高清矢量打印）"
+              >
+                {exportState ? (
+                  <Loader2 size={13} className="spin" aria-hidden="true" />
+                ) : (
+                  <FileDown size={13} aria-hidden="true" />
+                )}
+                <span>念诵本</span>
+                <ChevronDown size={11} aria-hidden="true" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  className="han-book-export-popover"
+                  role="menu"
+                  aria-label="导出注音念诵本格式菜单"
+                >
+                  <div className="han-book-popover-head">
+                    <span>仁慧草堂式注音念诵本</span>
+                    <button
+                      type="button"
+                      className="han-book-popover-close"
+                      onClick={() => setMenuOpen(false)}
+                      aria-label="关闭导出菜单"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+
+                  <div className="han-book-popover-ruby-row" role="group" aria-label="导出拼音注音模式">
+                    {(
+                      [
+                        { mode: 'all', label: '全字注音' },
+                        { mode: 'overrides', label: '仅标难字' },
+                        { mode: 'off', label: '纯原文' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        className={`han-book-ruby-chip ${bookRubyMode === opt.mode ? 'active' : ''}`}
+                        aria-pressed={bookRubyMode === opt.mode}
+                        onClick={() => setBookRubyMode(opt.mode)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {exportState && (
+                    <div className="han-book-popover-progress" aria-live="polite">
+                      <span>
+                        {exportState.kind === 'pdf'
+                          ? `正在排版 PDF (${exportState.done}/${exportState.total} 页)…`
+                          : exportState.kind === 'docx'
+                            ? '正在生成 Word (.docx)…'
+                            : '正在打开打印预览…'}
+                      </span>
+                      {exportState.kind === 'pdf' && (
+                        <button
+                          type="button"
+                          className="han-book-ruby-chip"
+                          onClick={() => {
+                            abortRef.current?.abort();
+                            setExportState(null);
+                            setExportToast('已取消导出');
+                          }}
+                        >
+                          取消
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="han-book-menu-item primary"
+                    disabled={Boolean(exportState)}
+                    onClick={handleExportPdf}
+                  >
+                    <FileDown size={14} aria-hidden="true" />
+                    <span className="han-book-menu-text">
+                      <strong>导出 PDF 念诵本 (A4 朱丝栏)</strong>
+                      <small>逐字注音 · 小字割註 · 附扫码听音码与审音表</small>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="han-book-menu-item"
+                    disabled={Boolean(exportState)}
+                    onClick={handleExportWord}
+                  >
+                    <FileText size={14} aria-hidden="true" />
+                    <span className="han-book-menu-text">
+                      <strong>导出 Word 念诵本 (.docx)</strong>
+                      <small>Word / WPS 原生拼音指南，可二次排版编辑</small>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="han-book-menu-item"
+                    disabled={Boolean(exportState)}
+                    onClick={handlePrintVector}
+                  >
+                    <Printer size={14} aria-hidden="true" />
+                    <span className="han-book-menu-text">
+                      <strong>高清矢量打印 / 另存 PDF</strong>
+                      <small>无损文字可选，适合超长全卷经文无限页输出</small>
+                    </span>
+                  </button>
+
+                  {exportToast && (
+                    <div className="han-book-popover-toast" role="status">
+                      {exportToast}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+  );
 
 // ============================================================================
 // Sticky Live Recitation Studio Control Bar

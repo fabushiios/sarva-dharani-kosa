@@ -23,6 +23,10 @@ import {
   ZoomOut,
   ImageDown,
   Images,
+  BookOpen,
+  FileText,
+  FileDown,
+  Printer,
 } from 'lucide-react';
 import '../../styles/shareModal.css';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
@@ -69,6 +73,11 @@ import {
   isClassicalChineseOnlyEntry,
   isFangshanReconstructedChantableEntry,
 } from '../../core/provenance/fieldProvenance';
+import {
+  ensureUnihanPinyinLoaded,
+  isUnihanPinyinLoaded,
+} from '../../core/chinese/buddhistG2p';
+import type { ChantingBookRubyMode } from '../../core/share/chantingBookModel';
 
 export interface DharaniShareModalProps {
   entry: DharaniEntry;
@@ -88,18 +97,46 @@ const MODE_LABELS_ZH: Record<AudioEngineMode, string> = {
   'indic-devanagari-tts': '天城文语音',
 };
 
-const LAYER_OPTIONS: Array<{ key: keyof PosterLayerSelection; label: string }> = [
+type BooleanPosterLayerKey = Exclude<keyof PosterLayerSelection, 'hanRubyMode'>;
+
+const LAYER_OPTIONS: Array<{ key: BooleanPosterLayerKey; label: string; zhOnlyLabel?: string }> = [
   { key: 'showSiddham', label: '悉昙梵字' },
   { key: 'showModernPhoneticZh', label: '梵音拼读' },
   { key: 'showPhoneticIastBracket', label: '拼读附 (IAST)' },
   { key: 'showIast', label: '梵文 IAST' },
   { key: 'showDevanagari', label: '天城梵文' },
-  { key: 'showClassicalZh', label: '古汉语音译' },
+  { key: 'showClassicalZh', label: '古汉语音译', zhOnlyLabel: '佛经原文' },
   { key: 'showMeaningZh', label: '汉文意译' },
   { key: 'showMeaningEn', label: 'English 意译' },
   { key: 'showIpa', label: 'IPA 国际音标' },
   { key: 'showBijaSeal', label: '本尊种子字印' },
-  { key: 'showHeaderMeta', label: '经号与本尊标签' },
+  { key: 'showHeaderMeta', label: '经号与本尊标签', zhOnlyLabel: '经号与出处标签' },
+];
+
+const HAN_RUBY_MODE_OPTIONS: ReadonlyArray<{
+  mode: ChantingBookRubyMode;
+  label: string;
+  shortLabel: string;
+  title: string;
+}> = [
+  {
+    mode: 'all',
+    label: '全字注音（仁慧草堂）',
+    shortLabel: '全字注音',
+    title: '逐字标注仁慧草堂佛经标准拼音，唐密咒音与多音字朱砂醒目校注，割註保持小字不注音',
+  },
+  {
+    mode: 'overrides',
+    label: '仅标难字审音',
+    shortLabel: '难字审音',
+    title: '仅标注佛经专读多音字（如南無 nā mó、般若 bō rě、白佛言 bó）与生僻字',
+  },
+  {
+    mode: 'off',
+    label: '纯原文不注音',
+    shortLabel: '纯原文',
+    title: '不显示拼音注音，仅保留古籍原文与小字割註标注',
+  },
 ];
 
 const MAX_CACHED_PAGES = 10;
@@ -267,15 +304,40 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     total: number;
     mode: 'zip' | 'share' | 'album';
   } | null>(null);
+  const [unihanReady, setUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
+  const [bookExportScope, setBookExportScope] = useState<'full' | 'selected'>(() =>
+    typeof initialVerseIndex === 'number' && entry.verses.length > 1 ? 'full' : 'selected'
+  );
+  const [bookExportState, setBookExportState] = useState<{
+    kind: 'pdf' | 'docx' | 'print';
+    pageDone: number;
+    pageTotal: number;
+  } | null>(null);
 
   const pageCacheRef = useRef<Map<number, RenderedSharePoster>>(new Map());
   const isMountedRef = useRef<boolean>(true);
   const batchCancelledRef = useRef<boolean>(false);
+  const bookExportAbortRef = useRef<AbortController | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const didSwipeRef = useRef<boolean>(false);
   const fullscreenTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Hydrate full 44,692-char Unihan table whenever Classical Chinese Ruby is active
+  useEffect(() => {
+    if (unihanReady) return;
+    if (!isStrictChineseOnly && !layers.showClassicalZh && (!layers.hanRubyMode || layers.hanRubyMode === 'off')) {
+      return;
+    }
+    let alive = true;
+    void ensureUnihanPinyinLoaded().then(() => {
+      if (alive && isMountedRef.current) setUnihanReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [unihanReady, isStrictChineseOnly, layers.showClassicalZh, layers.hanRubyMode]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -291,6 +353,10 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     return () => {
       isMountedRef.current = false;
       batchCancelledRef.current = true;
+      if (bookExportAbortRef.current) {
+        bookExportAbortRef.current.abort();
+        bookExportAbortRef.current = null;
+      }
       if (typeof window !== 'undefined') {
         window.removeEventListener('resize', syncViewport);
       }
@@ -486,6 +552,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     buildPageQrUrl,
     playbackState.voice,
     playbackState.mode,
+    unihanReady,
   ]);
 
   // Stage 2: On-demand rendering of the active page + silent neighbor pre-warming
@@ -560,8 +627,13 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     };
   }, [posterPlan, currentPageIndex, putPageInCache]);
 
-  const toggleLayer = (key: keyof PosterLayerSelection) => {
+  const toggleLayer = (key: BooleanPosterLayerKey) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const setHanRubyMode = (mode: ChantingBookRubyMode) => {
+    setLayers((prev) => ({ ...prev, hanRubyMode: mode }));
+    setCurrentPageIndex(0);
   };
 
   const applyLayerPreset = (preset: 'core3' | 'siddham-only' | 'chanting' | 'sync-reader') => {
@@ -961,6 +1033,186 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
     }
   };
 
+  const activeBookRubyMode: ChantingBookRubyMode = layers.hanRubyMode ?? (isStrictChineseOnly ? 'all' : 'off');
+  const activeBookVerseIndices = useMemo(
+    () =>
+      bookExportScope === 'full'
+        ? Array.from({ length: entry.verses.length }, (_, i) => i)
+        : sortedVerseIndices,
+    [bookExportScope, entry.verses.length, sortedVerseIndices]
+  );
+
+  const handleCancelBookExport = () => {
+    if (bookExportAbortRef.current) {
+      bookExportAbortRef.current.abort();
+      bookExportAbortRef.current = null;
+    }
+    setBookExportState(null);
+    showStatusNotice('已取消当前念诵本导出', 2400);
+  };
+
+  const buildChantingBookDocumentAsync = async () => {
+    await ensureUnihanPinyinLoaded();
+    if (isMountedRef.current && !unihanReady) {
+      setUnihanReady(true);
+    }
+    const { buildChantingBookFromEntry } = await import('../../core/share/chantingBookModel');
+    const firstIdx = activeBookVerseIndices[0] ?? 0;
+    const bookQrUrl = buildPageQrUrl(firstIdx, activeBookVerseIndices.length === 1);
+    return buildChantingBookFromEntry({
+      entry,
+      selectedVerseIndices: activeBookVerseIndices,
+      layers: {
+        showSiddham: layers.showSiddham,
+        showDevanagari: layers.showDevanagari,
+        showIast: layers.showIast,
+        showModernPhoneticZh: layers.showModernPhoneticZh,
+        showClassicalZh: layers.showClassicalZh,
+        showIpa: layers.showIpa,
+        showMeaningZh: layers.showMeaningZh,
+        showMeaningEn: layers.showMeaningEn,
+      },
+      rubyMode: isStrictChineseOnly ? activeBookRubyMode : (layers.hanRubyMode ?? 'all'),
+      qrUrl: bookQrUrl,
+      officialSiteUrl: OFFICIAL_WEBSITE_URL,
+    });
+  };
+
+  const handleExportBookWord = async () => {
+    if (bookExportState || activeBookVerseIndices.length === 0) return;
+    setShowMobileDownloadSheet(false);
+    setBookExportState({ kind: 'docx', pageDone: 0, pageTotal: 1 });
+    try {
+      const [doc, { buildChantingBookDocx }, { triggerBookBlobDownload, shareBookFileNatively }] =
+        await Promise.all([
+          buildChantingBookDocumentAsync(),
+          import('../../core/share/docxBookExporter'),
+          import('../../core/share/pdfBookExporter'),
+        ]);
+      const result = buildChantingBookDocx(doc);
+      if (!isMountedRef.current) return;
+
+      if (showMobileAlbumUi && canNativeShare) {
+        const outcome = await shareBookFileNatively(
+          result.blob,
+          result.fileName,
+          `${doc.title} · 佛经正音念诵本 (Word)`
+        );
+        if (outcome === 'cancelled') return;
+      } else {
+        triggerBookBlobDownload(result.blob, result.fileName);
+      }
+      if (isMountedRef.current) {
+        const auditHint =
+          doc.auditGlossary.length > 0 ? `，附 ${doc.auditGlossary.length} 处佛经审音校核表` : '';
+        showStatusNotice(
+          `已导出 Word 念诵本（${result.fileName}，Word/WPS 原生拼音注音${auditHint}）`,
+          4800
+        );
+      }
+    } catch (err: unknown) {
+      if (isMountedRef.current && !isUserAbortError(err)) {
+        showStatusNotice(
+          `Word 念诵本导出失败：${err instanceof Error ? err.message : String(err)}`,
+          4500
+        );
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setBookExportState(null);
+      }
+    }
+  };
+
+  const handleExportBookPdf = async () => {
+    if (bookExportState || activeBookVerseIndices.length === 0) return;
+    setShowMobileDownloadSheet(false);
+    const abortCtrl = new AbortController();
+    bookExportAbortRef.current = abortCtrl;
+    setBookExportState({ kind: 'pdf', pageDone: 0, pageTotal: 1 });
+    try {
+      const [doc, pdfMod] = await Promise.all([
+        buildChantingBookDocumentAsync(),
+        import('../../core/share/pdfBookExporter'),
+      ]);
+      if (abortCtrl.signal.aborted) return;
+
+      const result = await pdfMod.renderChantingBookPdf(doc, {
+        signal: abortCtrl.signal,
+        onProgress: (donePages, totalPages) => {
+          if (isMountedRef.current && !abortCtrl.signal.aborted) {
+            setBookExportState({
+              kind: 'pdf',
+              pageDone: donePages,
+              pageTotal: Math.max(1, totalPages),
+            });
+          }
+        },
+      });
+      if (!isMountedRef.current || abortCtrl.signal.aborted) return;
+
+      if (showMobileAlbumUi && canNativeShare) {
+        const outcome = await pdfMod.shareBookFileNatively(
+          result.blob,
+          result.fileName,
+          `${doc.title} · 佛经正音念诵本 (A4 PDF)`
+        );
+        if (outcome === 'cancelled') return;
+      } else {
+        pdfMod.triggerBookBlobDownload(result.blob, result.fileName);
+      }
+      if (isMountedRef.current) {
+        const truncHint = result.truncatedByPageCap
+          ? '（部帙宏大已截取前 120 页；如需全卷无限页矢量版，请点「矢量打印 / 另存 PDF」）'
+          : '';
+        showStatusNotice(
+          `已导出 A4 PDF 念诵本（共 ${result.pageCount} 页）${truncHint}`,
+          result.truncatedByPageCap ? 6500 : 4800
+        );
+      }
+    } catch (err: unknown) {
+      if (isMountedRef.current && !abortCtrl.signal.aborted && !isUserAbortError(err)) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/已取消|Abort/i.test(msg)) {
+          showStatusNotice(`PDF 念诵本导出失败：${msg}`, 4800);
+        }
+      }
+    } finally {
+      if (bookExportAbortRef.current === abortCtrl) {
+        bookExportAbortRef.current = null;
+      }
+      if (isMountedRef.current) {
+        setBookExportState(null);
+      }
+    }
+  };
+
+  const handlePrintVectorBook = async () => {
+    if (bookExportState || activeBookVerseIndices.length === 0) return;
+    setShowMobileDownloadSheet(false);
+    setBookExportState({ kind: 'print', pageDone: 1, pageTotal: 1 });
+    try {
+      const [doc, { openPrintableVectorChantingBook }] = await Promise.all([
+        buildChantingBookDocumentAsync(),
+        import('../../core/share/pdfBookExporter'),
+      ]);
+      if (!isMountedRef.current) return;
+      openPrintableVectorChantingBook(doc);
+      showStatusNotice('已打开高清 A4 矢量念诵本打印窗口（可选择「另存为 PDF」保存无损矢量文件）', 5000);
+    } catch (err: unknown) {
+      if (isMountedRef.current) {
+        showStatusNotice(
+          `打开矢量打印失败：${err instanceof Error ? err.message : String(err)}`,
+          4500
+        );
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setBookExportState(null);
+      }
+    }
+  };
+
   const handlePreviewTouchStart = (e: React.TouchEvent) => {
     didSwipeRef.current = false;
     if (totalPages <= 1 || e.touches.length !== 1) return;
@@ -1047,7 +1299,7 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              生成手机分享海报（含扫码聆听音频）· {entry.titleZh}
+              分享海报与注音念诵本（PDF / Word · 扫码听音）· {entry.titleZh}
             </h3>
           </div>
           <button
@@ -1270,8 +1522,14 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
               </div>
 
               <div className="share-layer-grid">
-                {LAYER_OPTIONS.map((item) => {
-                  const isOn = layers[item.key];
+                {(isStrictChineseOnly
+                  ? LAYER_OPTIONS.filter(
+                      (o) => o.key === 'showClassicalZh' || o.key === 'showHeaderMeta'
+                    )
+                  : LAYER_OPTIONS
+                ).map((item) => {
+                  const isOn = Boolean(layers[item.key]);
+                  const label = isStrictChineseOnly && item.zhOnlyLabel ? item.zhOnlyLabel : item.label;
                   return (
                     <button
                       key={item.key}
@@ -1281,11 +1539,41 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                       onClick={() => toggleLayer(item.key)}
                     >
                       <span className="share-check-box">{isOn ? '✓' : ''}</span>
-                      <span>{item.label}</span>
+                      <span>{label}</span>
                     </button>
                   );
                 })}
               </div>
+
+              {(isStrictChineseOnly || layers.showClassicalZh) && (
+                <div className="share-ruby-mode-box" role="group" aria-label="仁慧草堂佛经注音模式">
+                  <div className="share-ruby-mode-head">
+                    <span className="share-ruby-mode-label">
+                      <BookOpen size={13} color="var(--accent-vermilion)" />
+                      <span>古汉字注音方式（仁慧草堂审音体系）</span>
+                    </span>
+                    <span className="share-section-hint">同步作用于海报与 PDF / Word 念诵本</span>
+                  </div>
+                  <div className="share-option-pills">
+                    {HAN_RUBY_MODE_OPTIONS.map((opt) => {
+                      const active = activeBookRubyMode === opt.mode;
+                      return (
+                        <button
+                          key={opt.mode}
+                          id={`share-ruby-mode-${opt.mode}-btn`}
+                          type="button"
+                          aria-pressed={active}
+                          className={`preset-mode-pill ${active ? 'active' : ''}`}
+                          onClick={() => setHanRubyMode(opt.mode)}
+                          title={opt.title}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 3. Verse Selection */}
@@ -1866,6 +2154,151 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                 </button>
               )}
             </div>
+
+            {/* Dedicated Ren Hui Cao Tang Chanting Book Export Panel (PDF / Word .docx / Vector Print) */}
+            <div
+              id="share-chanting-book-export-card"
+              className="share-book-export-card"
+              role="region"
+              aria-label="导出仁慧草堂风格注音念诵本（PDF 与 Word 格式）"
+            >
+              <div className="share-book-export-head">
+                <span className="share-book-export-title">
+                  <BookOpen size={14} color="var(--accent-vermilion)" />
+                  <span>导出注音念诵本（PDF / Word）</span>
+                </span>
+                <span className="share-book-export-tag">仁慧草堂式注音</span>
+              </div>
+
+              <div className="share-book-export-controls">
+                {entry.verses.length > 1 && (
+                  <div className="share-book-scope-pills" role="group" aria-label="念诵本导出范围">
+                    <button
+                      id="share-book-scope-full-btn"
+                      type="button"
+                      className={`share-book-mini-pill ${bookExportScope === 'full' ? 'active' : ''}`}
+                      aria-pressed={bookExportScope === 'full'}
+                      onClick={() => setBookExportScope('full')}
+                    >
+                      整部全文 ({entry.verses.length}句)
+                    </button>
+                    <button
+                      id="share-book-scope-selected-btn"
+                      type="button"
+                      className={`share-book-mini-pill ${bookExportScope === 'selected' ? 'active' : ''}`}
+                      aria-pressed={bookExportScope === 'selected'}
+                      onClick={() => setBookExportScope('selected')}
+                    >
+                      仅已选 ({sortedVerseIndices.length}句)
+                    </button>
+                  </div>
+                )}
+
+                <div className="share-book-scope-pills" role="group" aria-label="念诵本拼音注音样式">
+                  {HAN_RUBY_MODE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      className={`share-book-mini-pill ${activeBookRubyMode === opt.mode ? 'active' : ''}`}
+                      aria-pressed={activeBookRubyMode === opt.mode}
+                      onClick={() => setHanRubyMode(opt.mode)}
+                      title={opt.title}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {bookExportState && (
+                <div className="share-batch-progress-box" aria-live="polite">
+                  <div className="share-batch-progress-head">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Loader2 size={13} className="spin-icon" />
+                      <span>
+                        {bookExportState.kind === 'pdf'
+                          ? `正在排版 A4 PDF 念诵本 (${bookExportState.pageDone} / ${bookExportState.pageTotal} 页)`
+                          : bookExportState.kind === 'docx'
+                            ? '正在生成 Word (.docx) 原生注音念诵本…'
+                            : '正在准备高清矢量打印页面…'}
+                      </span>
+                    </span>
+                    {bookExportState.kind === 'pdf' && (
+                      <button
+                        type="button"
+                        className="btn-scholarly"
+                        style={{ padding: '0.14rem 0.44rem', fontSize: '0.68rem' }}
+                        onClick={handleCancelBookExport}
+                      >
+                        取消
+                      </button>
+                    )}
+                  </div>
+                  {bookExportState.kind === 'pdf' && (
+                    <div className="share-batch-progress-track">
+                      <div
+                        className="share-batch-progress-fill"
+                        style={{
+                          width: `${Math.round(
+                            (bookExportState.pageDone / Math.max(1, bookExportState.pageTotal)) * 100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="share-book-btn-grid">
+                <button
+                  id="share-book-export-pdf-btn"
+                  type="button"
+                  className="btn-scholarly primary share-book-export-btn"
+                  disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+                  onClick={handleExportBookPdf}
+                  title="直接导出 A4 经折朱丝栏注音 PDF 念诵本（含二维码与佛经审音校核表）"
+                >
+                  {bookExportState?.kind === 'pdf' ? (
+                    <Loader2 size={14} className="spin-icon" />
+                  ) : (
+                    <FileDown size={14} />
+                  )}
+                  <span>导出 PDF 念诵本</span>
+                </button>
+
+                <button
+                  id="share-book-export-word-btn"
+                  type="button"
+                  className="btn-scholarly gold share-book-export-btn"
+                  disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+                  onClick={handleExportBookWord}
+                  title="导出原生 Microsoft Word / WPS (.docx) 念诵本，每个汉字带原生可编辑拼音指南，割註小字不注音"
+                >
+                  {bookExportState?.kind === 'docx' ? (
+                    <Loader2 size={14} className="spin-icon" />
+                  ) : (
+                    <FileText size={14} />
+                  )}
+                  <span>导出 Word (.docx)</span>
+                </button>
+              </div>
+
+              <button
+                id="share-book-print-vector-btn"
+                type="button"
+                className="btn-scholarly share-book-print-btn"
+                disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+                onClick={handlePrintVectorBook}
+                title="打开 A4 矢量打印预览（可在打印对话框选择「另存为 PDF」，适合超长全卷经文无损无限页打印）"
+              >
+                <Printer size={13} />
+                <span>高清矢量打印 / 另存 PDF（支持超长全卷）</span>
+              </button>
+
+              <div className="share-book-export-note">
+                按仁慧草堂仪轨自动标注全字拼音与唐密审音，括弧割註（二合/引/句号）小字标注不注音，文末附本经难字审音表与扫码听音码。
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2223,6 +2656,46 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
                 </span>
               </button>
             )}
+
+            <button
+              id="share-download-opt-pdf-book"
+              type="button"
+              className="share-download-option-btn"
+              disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+              onClick={handleExportBookPdf}
+            >
+              <span className="share-download-option-icon">
+                <FileDown size={18} />
+              </span>
+              <span className="share-download-option-body">
+                <span className="share-download-option-label">
+                  导出 PDF 念诵本（仁慧草堂式注音 · A4）
+                </span>
+                <span className="share-download-option-desc">
+                  朱丝栏 A4 经本排版，逐字审音注音，附扫码听音二维码与本经难字校核表
+                </span>
+              </span>
+            </button>
+
+            <button
+              id="share-download-opt-word-book"
+              type="button"
+              className="share-download-option-btn"
+              disabled={Boolean(bookExportState) || activeBookVerseIndices.length === 0}
+              onClick={handleExportBookWord}
+            >
+              <span className="share-download-option-icon">
+                <FileText size={18} />
+              </span>
+              <span className="share-download-option-body">
+                <span className="share-download-option-label">
+                  导出 Word 念诵本 (.docx 原生拼音)
+                </span>
+                <span className="share-download-option-desc">
+                  Word / WPS 直接打开可二次编辑排版，每个汉字自带原生拼音指南与小字割註
+                </span>
+              </span>
+            </button>
 
             <button
               id="share-download-opt-longpress"

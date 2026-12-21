@@ -1305,6 +1305,20 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     paraAttrName: 'data-para-idx',
   });
 
+  const exportBookMeta = useMemo(
+    () =>
+      canReciteChinese && reciteParagraphs.length > 0
+        ? {
+            title: item.title,
+            subtitle: [item.byline, `CBETA ${item.id}`].filter(Boolean).join(' · '),
+            provenanceBadge: item.id,
+            paragraphs: reciteParagraphs,
+            qrUrl: `https://sarvakosa.com/?sutra=${encodeURIComponent(item.id)}`,
+          }
+        : undefined,
+    [canReciteChinese, item.title, item.byline, item.id, reciteParagraphs]
+  );
+
   return (
     <div
       className="modal-overlay"
@@ -1389,6 +1403,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
               modelCached={hanRecite.modelCached}
               onTogglePlay={hanRecite.togglePlay}
               onCycleRubyMode={hanRecite.cycleRubyMode}
+              exportBookMeta={exportBookMeta}
             />
           )}
           <div className="canon-text-search-wrap">

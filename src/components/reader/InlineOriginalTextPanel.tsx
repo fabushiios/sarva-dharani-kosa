@@ -1605,6 +1605,33 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     paraAttrName: 'data-orig-para',
   });
 
+  const exportBookMeta = useMemo(
+    () =>
+      canReciteChinese && reciteParagraphs.length > 0
+        ? {
+            title: loaded?.title || entry.titleZh,
+            subtitle: [
+              loaded?.byline || entry.translatorZh,
+              activeCbetaScriptureId ? `CBETA ${activeCbetaScriptureId}` : entry.taishoNo,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            provenanceBadge: activeCbetaScriptureId || entry.taishoNo || '梵音宝典',
+            paragraphs: reciteParagraphs,
+          }
+        : undefined,
+    [
+      canReciteChinese,
+      loaded?.title,
+      loaded?.byline,
+      entry.titleZh,
+      entry.translatorZh,
+      entry.taishoNo,
+      activeCbetaScriptureId,
+      reciteParagraphs,
+    ]
+  );
+
   return (
     <section
       id={mode === 'inline' ? 'reader-original-fulltext-section' : undefined}
@@ -1729,6 +1756,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                 modelCached={hanRecite.modelCached}
                 onTogglePlay={hanRecite.togglePlay}
                 onCycleRubyMode={hanRecite.cycleRubyMode}
+                exportBookMeta={exportBookMeta}
               />
             )}
 

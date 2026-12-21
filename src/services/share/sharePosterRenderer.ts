@@ -33,6 +33,14 @@ import {
   renderQrToCanvas,
 } from '../../core/share/qrCodeEncoder';
 import { sanitizePosterFileBaseName } from '../../core/share/filenameSanitizer';
+import {
+  analyzeBuddhistChineseG2p,
+  type HanSyllableToken,
+} from '../../core/chinese/buddhistG2p';
+import {
+  shouldAnnotateHanToken,
+  type ChantingBookRubyMode,
+} from '../../core/share/chantingBookModel';
 
 export { sanitizePosterFileBaseName };
 
@@ -70,6 +78,8 @@ export interface PosterLayerSelection {
   showBijaSeal: boolean;
   showHeaderMeta: boolean;
   showRainbowLineGuide?: boolean;
+  /** Ren Hui Cao Tang (仁慧草堂) Ruby pinyin mode for Classical Chinese text (`all` | `overrides` | `off`) */
+  hanRubyMode?: ChantingBookRubyMode;
 }
 
 export const DEFAULT_POSTER_LAYOUT_STYLE: PosterLayoutStyle = 'compact-interlinear';
@@ -79,7 +89,7 @@ export const POSTER_RAINBOW_CYCLE_LENGTH = 6;
 /**
  * Default content layers aligned with the compact interlinear chanting folio style:
  * Siddhaṃ + IAST + Modern Mandarin Phonetics (plus compact header metadata),
- * or Classical Chinese for strictly Chinese-only entries without Sanskrit/IAST.
+ * or Ren Hui Cao Tang full Ruby Classical Chinese for strictly Chinese-only entries.
  */
 export function buildDefaultPosterLayers(isStrictChineseOnly: boolean): PosterLayerSelection {
   if (isStrictChineseOnly) {
@@ -96,6 +106,7 @@ export function buildDefaultPosterLayers(isStrictChineseOnly: boolean): PosterLa
       showBijaSeal: false,
       showHeaderMeta: true,
       showRainbowLineGuide: true,
+      hanRubyMode: 'all',
     };
   }
   return {
@@ -111,6 +122,7 @@ export function buildDefaultPosterLayers(isStrictChineseOnly: boolean): PosterLa
     showBijaSeal: false,
     showHeaderMeta: true,
     showRainbowLineGuide: true,
+    hanRubyMode: 'off',
   };
 }
 
@@ -791,7 +803,205 @@ type PreparedVerseRow =
       subColor: string;
       bg: string;
       accentColor: string;
+    }
+  | {
+      kind: 'han-ruby';
+      label: string;
+      rubyLines: PosterHanRubyAtom[][];
+      baseFs: number;
+      rubyFs: number;
+      lineHeight: number;
+      baseColor: string;
+      bg: string;
+      accentColor: string;
     };
+
+export interface PosterHanRubyAtom {
+  token: HanSyllableToken;
+  showRuby: boolean;
+  width: number;
+  badgeWidth: number;
+  badgeText?: string;
+}
+
+function measurePosterHanRubyAtoms(
+  ctx: TextMeasureContext,
+  text: string,
+  rubyMode: ChantingBookRubyMode,
+  baseFs: number,
+  rubyFs: number,
+  isMantraContext?: boolean
+): { atoms: PosterHanRubyAtom[]; totalWidth: number; hasAnyRuby: boolean } {
+  const g2p = analyzeBuddhistChineseG2p(
+    text,
+    typeof isMantraContext === 'boolean' ? { isMantraContext } : undefined
+  );
+  const baseFont = `600 ${baseFs}px ${FONT_STACK_ZH_SERIF}`;
+  const rubyFont = `600 ${rubyFs}px ${FONT_STACK_ZH_SANS}`;
+  const glossFs = Math.max(12, Math.round(baseFs * 0.44));
+  const glossFont = `600 ${glossFs}px ${FONT_STACK_ZH_SANS}`;
+
+  const atoms: PosterHanRubyAtom[] = [];
+  let totalWidth = 0;
+  let hasAnyRuby = false;
+
+  for (const tok of g2p.tokens) {
+    if (tok.isGloss) {
+      const label = tok.glossLabel || tok.char;
+      ctx.font = glossFont;
+      const tw = Math.ceil(ctx.measureText(label).width);
+      const padX = tok.glossKind === 'verse-num' ? 12 : 14;
+      const minW = tok.glossKind === 'verse-num' ? Math.round(baseFs * 0.72) : 24;
+      const badgeW = Math.max(minW, tw + padX);
+      const adv = badgeW + 6;
+      atoms.push({
+        token: tok,
+        showRuby: false,
+        width: adv,
+        badgeWidth: badgeW,
+        badgeText: label,
+      });
+      totalWidth += adv;
+      continue;
+    }
+
+    const showRuby = shouldAnnotateHanToken(tok, rubyMode);
+    if (showRuby) hasAnyRuby = true;
+    ctx.font = baseFont;
+    const baseW = Math.ceil(ctx.measureText(tok.char).width);
+    let rubyW = 0;
+    if (showRuby && rubyFs > 0) {
+      ctx.font = rubyFont;
+      rubyW = Math.ceil(ctx.measureText(tok.pinyinMarked).width) + 5;
+    }
+    const adv = tok.isHan
+      ? Math.max(baseW + 3, rubyW) + (rubyMode !== 'off' ? 4 : 1)
+      : tok.char === ' '
+        ? Math.round(baseFs * 0.36)
+        : Math.max(baseW + 2, Math.round(baseFs * 0.45));
+
+    atoms.push({
+      token: tok,
+      showRuby,
+      width: adv,
+      badgeWidth: 0,
+    });
+    totalWidth += adv;
+  }
+
+  return { atoms, totalWidth, hasAnyRuby };
+}
+
+function wrapPosterHanRubyAtoms(
+  atoms: readonly PosterHanRubyAtom[],
+  maxWidth: number
+): PosterHanRubyAtom[][] {
+  const lines: PosterHanRubyAtom[][] = [];
+  let cur: PosterHanRubyAtom[] = [];
+  let curW = 0;
+  for (const a of atoms) {
+    if (cur.length === 0 && !a.token.isGloss && a.token.char === ' ') continue;
+    const isSticky =
+      a.token.isGloss || (!a.token.isHan && /^[，。！？；：、」』”’》）】,.!?;:]$/u.test(a.token.char));
+    if (cur.length > 0 && curW + a.width > maxWidth && !(isSticky && curW + a.width <= maxWidth + 36)) {
+      lines.push(cur);
+      cur = [];
+      curW = 0;
+      if (!a.token.isGloss && a.token.char === ' ') continue;
+    }
+    cur.push(a);
+    curW += a.width;
+  }
+  if (cur.length > 0) lines.push(cur);
+  return lines;
+}
+
+function drawPosterHanRubyLine(
+  ctx: CanvasRenderingContext2D,
+  atoms: readonly PosterHanRubyAtom[],
+  startX: number,
+  rowTopY: number,
+  baseFs: number,
+  rubyFs: number,
+  palette: ThemePalette,
+  theme: PosterThemeId,
+  baseColor: string
+): number {
+  const hasRuby = rubyFs > 0 && atoms.some((a) => a.showRuby);
+  const rubyBaseY = rowTopY + rubyFs + 2;
+  const charBaseY = rowTopY + (hasRuby ? rubyFs + 8 : 3) + baseFs;
+
+  const baseFont = `600 ${baseFs}px ${FONT_STACK_ZH_SERIF}`;
+  const rubyFont = `600 ${rubyFs}px ${FONT_STACK_ZH_SANS}`;
+  const rubyBoldFont = `700 ${rubyFs}px ${FONT_STACK_ZH_SANS}`;
+  const glossFs = Math.max(12, Math.round(baseFs * 0.44));
+  const glossFont = `600 ${glossFs}px ${FONT_STACK_ZH_SANS}`;
+  const isDark = theme === 'sutra-dark';
+
+  let cx = startX;
+  ctx.save();
+  for (const atom of atoms) {
+    const tok = atom.token;
+    if (tok.isGloss) {
+      const bw = atom.badgeWidth;
+      const bh = Math.round(glossFs * 1.52);
+      const bx = cx + 2;
+      const by = charBaseY - bh - Math.round(baseFs * 0.14);
+      const r = tok.glossKind === 'verse-num' ? bh / 2 : 5;
+
+      let fill = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(120,96,68,0.08)';
+      let stroke = isDark ? 'rgba(255,240,210,0.24)' : 'rgba(120,96,68,0.32)';
+      let fg = isDark ? 'rgba(236,224,200,0.88)' : '#6e5840';
+      if (tok.glossKind === 'verse-num') {
+        fill = isDark ? 'rgba(212,169,90,0.16)' : 'rgba(176,122,46,0.12)';
+        stroke = isDark ? 'rgba(212,169,90,0.42)' : 'rgba(164,110,42,0.42)';
+        fg = isDark ? '#f4dba6' : '#8a5f14';
+      } else if (tok.glossKind === 'conjunct') {
+        fill = isDark ? 'rgba(217,132,43,0.2)' : 'rgba(196,78,32,0.1)';
+        stroke = isDark ? 'rgba(246,202,124,0.45)' : 'rgba(196,78,32,0.38)';
+        fg = isDark ? '#f6ca7c' : '#9e3a16';
+      } else if (tok.glossKind === 'elongate') {
+        fill = isDark ? 'rgba(54,178,138,0.18)' : 'rgba(23,107,83,0.1)';
+        stroke = isDark ? 'rgba(142,224,196,0.42)' : 'rgba(23,107,83,0.38)';
+        fg = isDark ? '#8ee0c4' : '#176b53';
+      }
+
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      drawRoundedRectPath(ctx, bx, by, bw, bh, r);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = fg;
+      ctx.font = glossFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(atom.badgeText || tok.char, bx + bw / 2, by + bh / 2 + 0.5);
+      cx += atom.width;
+      continue;
+    }
+
+    const midX = cx + atom.width / 2;
+    if (atom.showRuby && rubyFs > 0) {
+      ctx.font = tok.isBuddhistOverride ? rubyBoldFont : rubyFont;
+      ctx.fillStyle = tok.isBuddhistOverride ? palette.vermilion : palette.textSecondary;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(tok.pinyinMarked, midX, rubyBaseY);
+    }
+
+    ctx.font = baseFont;
+    ctx.fillStyle = tok.isBuddhistOverride && atom.showRuby ? palette.vermilion : baseColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(tok.char, midX, charBaseY);
+    cx += atom.width;
+  }
+  ctx.restore();
+  return cx - startX;
+}
 
 interface PreparedVerseCard {
   verseIndex: number;
@@ -807,6 +1017,10 @@ function computeVerseRowHeight(r: PreparedVerseRow, scale: number): number {
   const labelLineH = Math.round(20 * scale);
   if (r.kind === 'phonetic') {
     const boxH = r.richLines.length * r.lineHeight + Math.round(14 * scale);
+    return labelLineH + boxH + Math.round(10 * scale);
+  }
+  if (r.kind === 'han-ruby') {
+    const boxH = r.rubyLines.length * r.lineHeight + Math.round(14 * scale);
     return labelLineH + boxH + Math.round(10 * scale);
   }
   if (r.bg) {
@@ -874,10 +1088,15 @@ function splitOversizedVerseCard(
 
     // Even a single row exceeds the full page budget: split its wrapped lines cleanly.
     const rowChromeH =
-      row.kind === 'phonetic' || row.bg
+      row.kind === 'phonetic' || row.kind === 'han-ruby' || row.bg
         ? labelLineH + Math.round(24 * scale)
         : labelLineH + Math.round(10 * scale);
-    const totalLines = row.kind === 'phonetic' ? row.richLines.length : row.lines.length;
+    const totalLines =
+      row.kind === 'phonetic'
+        ? row.richLines.length
+        : row.kind === 'han-ruby'
+          ? row.rubyLines.length
+          : row.lines.length;
     let cursor = 0;
 
     while (cursor < totalLines) {
@@ -894,10 +1113,15 @@ function splitOversizedVerseCard(
               ...row,
               richLines: row.richLines.slice(cursor, sliceEnd),
             }
-          : {
-              ...row,
-              lines: row.lines.slice(cursor, sliceEnd),
-            };
+          : row.kind === 'han-ruby'
+            ? {
+                ...row,
+                rubyLines: row.rubyLines.slice(cursor, sliceEnd),
+              }
+            : {
+                ...row,
+                lines: row.lines.slice(cursor, sliceEnd),
+              };
 
       parts.push([slicedRow]);
       currentBudget = contBudgetH;
@@ -1045,19 +1269,61 @@ function buildPreparedVerseCards(
 
     if (opts.layers.showClassicalZh && classicalStr.trim()) {
       const fSize = Math.round(28 * scale);
-      const font = `700 ${fSize}px ${FONT_STACK_ZH_SERIF}`;
-      const lines = wrapPlainTextLines(ctx, classicalStr, font, textWrapW - 22);
-      if (lines.length > 0) {
-        rows.push({
-          kind: 'plain',
-          label: '古汉语音译',
-          lines,
-          font,
-          lineHeight: Math.round(fSize * 1.48),
-          color: palette.vermilion,
-          bg: palette.vermilionSoft,
-          accentColor: palette.vermilion,
-        });
+      const hanRubyMode: ChantingBookRubyMode = opts.layers.hanRubyMode ?? 'off';
+      const isChineseOnlyEntry =
+        !siddhamStr.trim() && !devanagariStr.trim() && !iastStr.trim() && !modernStr.trim();
+      const rubyFs = hanRubyMode === 'off' ? 0 : Math.round(14 * scale);
+      const isMantraCtx = verse.hanClauseKind === 'dharani' ? true : undefined;
+      const measured = measurePosterHanRubyAtoms(
+        ctx,
+        classicalStr,
+        hanRubyMode,
+        fSize,
+        rubyFs,
+        isMantraCtx
+      );
+      const hasGloss = measured.atoms.some((a) => a.token.isGloss);
+      if (hanRubyMode !== 'off' || hasGloss) {
+        const rubyLines = wrapPosterHanRubyAtoms(measured.atoms, textWrapW - 22);
+        if (rubyLines.length > 0) {
+          const effectiveRubyFs = measured.hasAnyRuby ? rubyFs : 0;
+          rows.push({
+            kind: 'han-ruby',
+            label:
+              hanRubyMode === 'all'
+                ? '佛经原文 · 仁慧草堂注音'
+                : hanRubyMode === 'overrides'
+                  ? '佛经原文 · 难字审音'
+                  : isChineseOnlyEntry
+                    ? '佛经原文'
+                    : '古汉语音译',
+            rubyLines,
+            baseFs: fSize,
+            rubyFs: effectiveRubyFs,
+            lineHeight:
+              effectiveRubyFs > 0
+                ? Math.round(fSize + effectiveRubyFs + 18 * scale)
+                : Math.round(fSize * 1.48),
+            baseColor: isChineseOnlyEntry ? palette.textPrimary : palette.vermilion,
+            bg: palette.vermilionSoft,
+            accentColor: palette.vermilion,
+          });
+        }
+      } else {
+        const font = `700 ${fSize}px ${FONT_STACK_ZH_SERIF}`;
+        const lines = wrapPlainTextLines(ctx, classicalStr, font, textWrapW - 22);
+        if (lines.length > 0) {
+          rows.push({
+            kind: 'plain',
+            label: isChineseOnlyEntry ? '佛经原文' : '古汉语音译',
+            lines,
+            font,
+            lineHeight: Math.round(fSize * 1.48),
+            color: palette.vermilion,
+            bg: palette.vermilionSoft,
+            accentColor: palette.vermilion,
+          });
+        }
       }
     }
 
@@ -1212,6 +1478,13 @@ export interface CompactInterlinearToken {
   iast?: string;
   modernRich?: RichAtom[];
   classicalZh?: string;
+  /** Single-line Classical Chinese Ren Hui Cao Tang Ruby + inline gloss atoms */
+  hanRubyAtoms?: PosterHanRubyAtom[];
+  /** Multi-line wrapped Classical Chinese Ren Hui Cao Tang Ruby + inline gloss lines */
+  wrappedHanRubyLines?: PosterHanRubyAtom[][];
+  hanRubyBaseFs?: number;
+  hanRubyFs?: number;
+  hanRubyLineH?: number;
   ipa?: string;
   /** Wrapped plain lines for long Chinese-only clauses that exceed a single line */
   wrappedPlainLines?: string[];
@@ -1231,6 +1504,8 @@ export interface CompactInterlinearBand {
   hasIast: boolean;
   hasModernPhonetic: boolean;
   hasClassicalZh: boolean;
+  hasHanRuby?: boolean;
+  hanRubyLineH?: number;
   hasIpa: boolean;
   wrappedPlainColorKind?: 'classical' | 'meaningZh' | 'meaningEn';
   wrappedPlainLineCount: number;
@@ -1247,18 +1522,22 @@ function computeCompactBandHeight(
   let h = typo.padTop;
   if (band.wrappedPlainLineCount > 0) {
     const lh =
-      band.wrappedPlainColorKind === 'meaningEn'
-        ? typo.meaningEnLineH
-        : band.wrappedPlainColorKind === 'meaningZh'
-          ? typo.meaningZhLineH
-          : typo.classicalSlot;
+      band.hasHanRuby && band.hanRubyLineH
+        ? band.hanRubyLineH
+        : band.wrappedPlainColorKind === 'meaningEn'
+          ? typo.meaningEnLineH
+          : band.wrappedPlainColorKind === 'meaningZh'
+            ? typo.meaningZhLineH
+            : typo.classicalSlot;
     h += band.wrappedPlainLineCount * lh;
   } else {
     if (band.hasSiddham) h += typo.siddhamSlot;
     if (band.hasDevanagari) h += typo.devaSlot;
     if (band.hasIast) h += typo.iastSlot;
     if (band.hasModernPhonetic) h += typo.phonSlot;
-    if (band.hasClassicalZh) h += typo.classicalSlot;
+    if (band.hasClassicalZh) {
+      h += band.hasHanRuby && band.hanRubyLineH ? band.hanRubyLineH : typo.classicalSlot;
+    }
     if (band.hasIpa) h += typo.ipaSlot;
   }
   if (band.meaningZhLines.length > 0) {
@@ -1286,7 +1565,72 @@ function splitOversizedCompactBand(
   const out: CompactInterlinearBand[] = [];
   let budget = firstBudgetH;
 
-  // Case 1: Wrapped multi-line plain band (long Chinese-only clause)
+  // Case 1a: Wrapped multi-line Han Ruby band (long Classical Chinese clause with Ruby / inline glosses)
+  const firstWrappedRubyLines = band.tokens[0]?.wrappedHanRubyLines;
+  if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && firstWrappedRubyLines) {
+    const tok = band.tokens[0];
+    const allLines = firstWrappedRubyLines;
+    const lh = band.hanRubyLineH || tok.hanRubyLineH || typo.classicalSlot;
+    let cursor = 0;
+    while (cursor < allLines.length) {
+      const avail = Math.max(lh, budget - typo.padTop - typo.padBottom);
+      const maxLines = Math.max(1, Math.floor(avail / lh));
+      const slice = allLines.slice(cursor, cursor + maxLines);
+      const isLastSlice = cursor + maxLines >= allLines.length;
+      const base: Omit<CompactInterlinearBand, 'bandHeight'> = {
+        ...band,
+        tokens: [
+          {
+            ...tok,
+            wrappedHanRubyLines: slice,
+            isLastInVerse: isLastSlice && tok.isLastInVerse,
+            showVerseNum: isLastSlice && tok.showVerseNum,
+          },
+        ],
+        meaningZhLines: isLastSlice ? band.meaningZhLines : [],
+        meaningEnLines: isLastSlice ? band.meaningEnLines : [],
+        wrappedPlainLineCount: slice.length,
+      };
+      const candidateH = computeCompactBandHeight(base, typo);
+      if (isLastSlice && candidateH > budget && (band.meaningZhLines.length > 0 || band.meaningEnLines.length > 0)) {
+        const textOnly: Omit<CompactInterlinearBand, 'bandHeight'> = {
+          ...base,
+          meaningZhLines: [],
+          meaningEnLines: [],
+        };
+        out.push({ ...textOnly, bandHeight: computeCompactBandHeight(textOnly, typo) });
+        budget = contBudgetH;
+        const meaningOnly: Omit<CompactInterlinearBand, 'bandHeight'> = {
+          ...band,
+          tokens: [],
+          hasSiddham: false,
+          hasDevanagari: false,
+          hasIast: false,
+          hasModernPhonetic: false,
+          hasClassicalZh: false,
+          hasHanRuby: false,
+          hanRubyLineH: undefined,
+          hasIpa: false,
+          wrappedPlainLineCount: 0,
+        };
+        out.push(
+          ...splitOversizedCompactBand(
+            { ...meaningOnly, bandHeight: computeCompactBandHeight(meaningOnly, typo) },
+            budget,
+            contBudgetH,
+            typo
+          )
+        );
+      } else {
+        out.push({ ...base, bandHeight: candidateH });
+      }
+      cursor += maxLines;
+      budget = contBudgetH;
+    }
+    return out;
+  }
+
+  // Case 1b: Wrapped multi-line plain band (long Chinese-only clause or meaning)
   const firstWrappedLines = band.tokens[0]?.wrappedPlainLines;
   if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && firstWrappedLines) {
     const tok = band.tokens[0];
@@ -1467,6 +1811,8 @@ function buildCompactInterlinearBands(
     let hasIast = false;
     let hasModernPhonetic = false;
     let hasClassicalZh = false;
+    let hasHanRuby = false;
+    let maxHanRubyLineH = 0;
     let hasIpa = false;
 
     const finishedZhPieces: string[] = [];
@@ -1478,6 +1824,10 @@ function buildCompactInterlinearBands(
       if (t.iast) hasIast = true;
       if (t.modernRich && t.modernRich.length > 0) hasModernPhonetic = true;
       if (t.classicalZh) hasClassicalZh = true;
+      if (t.hanRubyAtoms && t.hanRubyAtoms.length > 0) {
+        hasHanRuby = true;
+        maxHanRubyLineH = Math.max(maxHanRubyLineH, t.hanRubyLineH ?? typo.classicalSlot);
+      }
       if (t.ipa) hasIpa = true;
 
       if (t.isLastInVerse) {
@@ -1516,6 +1866,8 @@ function buildCompactInterlinearBands(
       hasIast,
       hasModernPhonetic,
       hasClassicalZh,
+      hasHanRuby: hasHanRuby || undefined,
+      hanRubyLineH: hasHanRuby ? maxHanRubyLineH : undefined,
       hasIpa,
       wrappedPlainLineCount: 0,
       firstVerseIndex: firstTok.verseIndex,
@@ -1688,9 +2040,118 @@ function buildCompactInterlinearBands(
           ? meaningZhFont
           : meaningEnFont;
 
+    const numWidth = measureVerseNumWidth(verse.index);
+
+    // Ren Hui Cao Tang Ruby + inline 割註 gloss rendering for Classical Chinese sutras
+    if (plainKind === 'classical') {
+      const hanRubyMode: ChantingBookRubyMode = opts.layers.hanRubyMode ?? 'off';
+      const baseFs = hanRubyMode !== 'off' ? Math.round(25 * scale) : typo.classicalFs;
+      const rubyFs = hanRubyMode === 'off' ? 0 : Math.round(13 * scale);
+      const isMantraCtx = verse.hanClauseKind === 'dharani' ? true : undefined;
+      const measured = measurePosterHanRubyAtoms(
+        ctx,
+        plainText,
+        hanRubyMode,
+        baseFs,
+        rubyFs,
+        isMantraCtx
+      );
+      const hasGloss = measured.atoms.some((a) => a.token.isGloss);
+      if (hanRubyMode !== 'off' || hasGloss) {
+        const effectiveRubyFs = measured.hasAnyRuby ? rubyFs : 0;
+        const rubyLineH =
+          effectiveRubyFs > 0
+            ? Math.round(baseFs + effectiveRubyFs + 15 * scale)
+            : typo.classicalSlot;
+        if (measured.totalWidth + numWidth <= innerWidth) {
+          pushFlowToken({
+            verseIndex: vIdx,
+            verseNumber: verse.index,
+            isLastInVerse: true,
+            showVerseNum: showClauseNumbers,
+            classicalZh: plainText,
+            hanRubyAtoms: measured.atoms,
+            hanRubyBaseFs: baseFs,
+            hanRubyFs: effectiveRubyFs,
+            hanRubyLineH: rubyLineH,
+            contentWidth: measured.totalWidth,
+            numAnchorWidth: measured.totalWidth,
+            numWidth,
+            totalWidth: measured.totalWidth + numWidth,
+          });
+          continue;
+        }
+
+        // Wrapped multi-line Han Ruby clause band
+        finalizeCurrentBand();
+        const wrappedRuby = wrapPosterHanRubyAtoms(
+          measured.atoms,
+          Math.max(160, innerWidth - numWidth)
+        );
+        if (wrappedRuby.length === 0) continue;
+
+        const extraMeaningZh =
+          opts.layers.showMeaningZh && eff.meaningZh.trim()
+            ? wrapPlainTextLines(
+                ctx,
+                showClauseNumbers ? `${verse.index} ${eff.meaningZh.trim()}` : eff.meaningZh.trim(),
+                meaningZhFont,
+                innerWidth
+              )
+            : [];
+        const extraMeaningEn =
+          opts.layers.showMeaningEn && eff.meaningEn.trim()
+            ? wrapPlainTextLines(
+                ctx,
+                showClauseNumbers ? `${verse.index} ${eff.meaningEn.trim()}` : eff.meaningEn.trim(),
+                meaningEnFont,
+                innerWidth
+              )
+            : [];
+
+        const tok: CompactInterlinearToken = {
+          verseIndex: vIdx,
+          verseNumber: verse.index,
+          isLastInVerse: true,
+          showVerseNum: showClauseNumbers,
+          classicalZh: plainText,
+          wrappedHanRubyLines: wrappedRuby,
+          hanRubyBaseFs: baseFs,
+          hanRubyFs: effectiveRubyFs,
+          hanRubyLineH: rubyLineH,
+          contentWidth: innerWidth - numWidth,
+          numAnchorWidth: innerWidth - numWidth,
+          numWidth,
+          totalWidth: innerWidth,
+        };
+        const base: Omit<CompactInterlinearBand, 'bandHeight'> = {
+          tokens: [tok],
+          meaningZhLines: extraMeaningZh,
+          meaningEnLines: extraMeaningEn,
+          hasSiddham: false,
+          hasDevanagari: false,
+          hasIast: false,
+          hasModernPhonetic: false,
+          hasClassicalZh: true,
+          hasHanRuby: true,
+          hanRubyLineH: rubyLineH,
+          hasIpa: false,
+          wrappedPlainColorKind: 'classical',
+          wrappedPlainLineCount: wrappedRuby.length,
+          firstVerseIndex: vIdx,
+          firstVerseNumber: verse.index,
+          lastVerseNumber: verse.index,
+        };
+        bands.push({
+          ...base,
+          bandHeight: computeCompactBandHeight(base, typo),
+        });
+        continue;
+      }
+    }
+
     ctx.font = activeFont;
     const singleW = Math.ceil(ctx.measureText(plainText).width);
-    const numWidth = measureVerseNumWidth(verse.index);
 
     if (plainKind === 'classical' && singleW + numWidth <= innerWidth) {
       pushFlowToken({
@@ -3017,8 +3478,9 @@ function drawCompactInterlinearBands(
     ctx.textBaseline = 'alphabetic';
 
     const wrappedLines = band.tokens[0]?.wrappedPlainLines;
+    const wrappedRubyLines = band.tokens[0]?.wrappedHanRubyLines;
     const isMultiLineWrappedPlain = Boolean(
-      band.wrappedPlainLineCount > 1 && band.tokens.length === 1 && wrappedLines
+      band.wrappedPlainLineCount > 1 && band.tokens.length === 1 && (wrappedLines || wrappedRubyLines)
     );
 
     if (useRainbow && !isMultiLineWrappedPlain) {
@@ -3030,7 +3492,47 @@ function drawCompactInterlinearBands(
       drawRainbowBandBackdrop(ctx, bandBoxX, bandTop + 1, bandBoxW, bandBoxH, 8, 5, fill, edge);
     }
 
-    if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && wrappedLines) {
+    if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && wrappedRubyLines) {
+      const tok = band.tokens[0];
+      const baseFs = tok.hanRubyBaseFs ?? typo.classicalFs;
+      const rubyFs = tok.hanRubyFs ?? 0;
+      const lh = band.hanRubyLineH ?? tok.hanRubyLineH ?? typo.classicalSlot;
+      for (let i = 0; i < wrappedRubyLines.length; i++) {
+        if (useRainbow && isMultiLineWrappedPlain) {
+          const { fill, edge } = resolvePosterRainbowColors(opts.theme, visualRowIdx++);
+          drawRainbowBandBackdrop(
+            ctx,
+            bandBoxX,
+            rowY - 1,
+            bandBoxW,
+            Math.max(10, lh - 2),
+            6,
+            4.5,
+            fill,
+            edge
+          );
+        }
+        const drawnW = drawPosterHanRubyLine(
+          ctx,
+          wrappedRubyLines[i],
+          padX,
+          rowY,
+          baseFs,
+          rubyFs,
+          palette,
+          opts.theme,
+          palette.textPrimary
+        );
+        if (i === wrappedRubyLines.length - 1 && tok.showVerseNum) {
+          const hasRubyInLine = rubyFs > 0 && wrappedRubyLines[i].some((a) => a.showRuby);
+          const charBaseY = rowY + (hasRubyInLine ? rubyFs + 8 : 3) + baseFs;
+          ctx.font = numFont;
+          ctx.fillStyle = palette.compactVerseNum;
+          ctx.fillText(String(tok.verseNumber), padX + Math.min(tok.contentWidth, drawnW) + numPadX, charBaseY);
+        }
+        rowY += lh;
+      }
+    } else if (band.wrappedPlainLineCount > 0 && band.tokens.length === 1 && wrappedLines) {
       const tok = band.tokens[0];
       const kind = band.wrappedPlainColorKind ?? 'classical';
       const font =
@@ -3081,6 +3583,7 @@ function drawCompactInterlinearBands(
       let devaBaseY: number | null = null;
       let iastBaseY: number | null = null;
       let phonBaseY: number | null = null;
+      let classicalTopY: number | null = null;
       let classicalBaseY: number | null = null;
       let ipaBaseY: number | null = null;
 
@@ -3101,8 +3604,10 @@ function drawCompactInterlinearBands(
         rowY += typo.phonSlot;
       }
       if (band.hasClassicalZh) {
-        classicalBaseY = rowY + Math.round(typo.classicalSlot * 0.78);
-        rowY += typo.classicalSlot;
+        classicalTopY = rowY;
+        const cSlotH = band.hasHanRuby && band.hanRubyLineH ? band.hanRubyLineH : typo.classicalSlot;
+        classicalBaseY = rowY + Math.round(cSlotH * (band.hasHanRuby ? 0.8 : 0.78));
+        rowY += cSlotH;
       }
       if (band.hasIpa) {
         ipaBaseY = rowY + Math.round(typo.ipaSlot * 0.78);
@@ -3142,7 +3647,21 @@ function drawCompactInterlinearBands(
             tok.contentWidth
           );
         }
-        if (tok.classicalZh && classicalBaseY !== null) {
+        if (tok.hanRubyAtoms && tok.hanRubyAtoms.length > 0 && classicalTopY !== null) {
+          const baseFs = tok.hanRubyBaseFs ?? typo.classicalFs;
+          const rubyFs = tok.hanRubyFs ?? 0;
+          drawPosterHanRubyLine(
+            ctx,
+            tok.hanRubyAtoms,
+            cursorX,
+            classicalTopY,
+            baseFs,
+            rubyFs,
+            palette,
+            opts.theme,
+            palette.textPrimary
+          );
+        } else if (tok.classicalZh && classicalBaseY !== null) {
           ctx.font = classicalFont;
           ctx.fillStyle = palette.vermilion;
           ctx.fillText(tok.classicalZh, cursorX, classicalBaseY, tok.contentWidth);
@@ -3425,7 +3944,11 @@ export async function renderPlannedPosterPage(
       for (let cardIdx = 0; cardIdx < page.verseCards.length; cardIdx++) {
         const card = page.verseCards[cardIdx];
         const hasMultiLineRow = card.rows.some((r) =>
-          r.kind === 'phonetic' ? r.richLines.length >= 2 : r.lines.length >= 2
+          r.kind === 'phonetic'
+            ? r.richLines.length >= 2
+            : r.kind === 'han-ruby'
+              ? r.rubyLines.length >= 2
+              : r.lines.length >= 2
         );
 
         ctx.save();
@@ -3518,6 +4041,48 @@ export async function renderPlannedPosterPage(
                 rowInnerW - 22
               );
               lineBaseY += r.lineHeight;
+            }
+            ry += boxH + Math.round(10 * scale);
+          } else if (r.kind === 'han-ruby') {
+            const boxH = r.rubyLines.length * r.lineHeight + Math.round(14 * scale);
+            const usePerLineRainbow = useRainbow && r.rubyLines.length >= 2;
+            if (!usePerLineRainbow) {
+              ctx.fillStyle = r.bg;
+              ctx.beginPath();
+              drawRoundedRectPath(ctx, rx, ry, rowInnerW, boxH, 8);
+              ctx.fill();
+              ctx.fillStyle = r.accentColor;
+              ctx.fillRect(rx, ry, 4, boxH);
+            }
+
+            let lineTopY = ry + Math.round(6 * scale);
+            for (let li = 0; li < r.rubyLines.length; li++) {
+              if (usePerLineRainbow) {
+                const { fill, edge } = resolvePosterRainbowColors(opts.theme, li);
+                drawRainbowBandBackdrop(
+                  ctx,
+                  rx,
+                  ry + 4 + li * r.lineHeight,
+                  rowInnerW,
+                  Math.max(10, r.lineHeight - 3),
+                  6,
+                  4.5,
+                  fill,
+                  edge
+                );
+              }
+              drawPosterHanRubyLine(
+                ctx,
+                r.rubyLines[li],
+                rx + 14,
+                lineTopY,
+                r.baseFs,
+                r.rubyFs,
+                palette,
+                opts.theme,
+                r.baseColor
+              );
+              lineTopY += r.lineHeight;
             }
             ry += boxH + Math.round(10 * scale);
           } else if (r.bg) {

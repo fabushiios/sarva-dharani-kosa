@@ -4598,5 +4598,173 @@ ruby.han-ruby.is-override rt {
   }
 }
 
+/* ==========================================================================
+   Reader Toolbar Ren Hui Cao Tang Chanting Book Export Popover
+   ========================================================================== */
+.han-book-export-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.han-book-export-trigger {
+  gap: 0.28rem;
+}
+
+.han-book-export-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: 278px;
+  max-width: calc(100vw - 24px);
+  padding: 0.62rem;
+  border-radius: var(--radius-md, 10px);
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 12px 30px rgba(24, 16, 10, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 0.44rem;
+}
+
+.han-book-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-zh-sans);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--accent-vermilion);
+}
+
+.han-book-popover-close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  border-radius: 4px;
+}
+
+.han-book-popover-close:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.han-book-popover-ruby-row {
+  display: flex;
+  gap: 0.28rem;
+}
+
+.han-book-ruby-chip {
+  flex: 1;
+  padding: 0.22rem 0.36rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+
+.han-book-ruby-chip:hover {
+  border-color: var(--accent-gold);
+  color: var(--text-primary);
+}
+
+.han-book-ruby-chip.active {
+  background: var(--accent-vermilion-soft);
+  border-color: var(--accent-vermilion);
+  color: var(--accent-vermilion);
+}
+
+.han-book-popover-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.34rem 0.48rem;
+  border-radius: 6px;
+  background: var(--accent-gold-soft);
+  border: 1px solid var(--accent-gold-border);
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--accent-gold);
+}
+
+.han-book-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.48rem 0.56rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.han-book-menu-item:hover:not(:disabled) {
+  border-color: var(--accent-vermilion);
+  background: var(--accent-vermilion-soft);
+}
+
+.han-book-menu-item.primary {
+  border-color: var(--accent-vermilion-border);
+  background: var(--accent-vermilion-soft);
+  color: var(--accent-vermilion);
+}
+
+.han-book-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.han-book-menu-item svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.han-book-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.han-book-menu-text strong {
+  font-family: var(--font-zh-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.han-book-menu-text small {
+  font-family: var(--font-zh-sans);
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.han-book-popover-toast {
+  padding: 0.34rem 0.48rem;
+  border-radius: 6px;
+  background: var(--accent-jade-soft);
+  border: 1px solid var(--accent-jade-border);
+  color: var(--accent-jade);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+
 
 
