@@ -95,10 +95,18 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       };
     }
     if (st.state === 'loading') {
+      if (st.total > 0 && st.loaded >= st.total) {
+        return {
+          cls: 'is-loading',
+          label: '模型初始化…',
+          title: '端侧发音模型已下载完成，正在初始化 WASM 推理引擎',
+        };
+      }
       const pct = st.total > 0 ? Math.min(99, Math.round((st.loaded / st.total) * 100)) : null;
+      const mb = st.loaded > 0 ? `${Math.round(st.loaded / (1024 * 1024))}MB` : null;
       return {
         cls: 'is-loading',
-        label: pct !== null ? `模型 ${pct}%` : '模型准备中',
+        label: pct !== null ? `模型 ${pct}%` : mb ? `模型 ${mb}` : '模型准备中',
         title: '正在后台下载并初始化端侧发音模型，加载期间可直接开始基础跟诵',
       };
     }

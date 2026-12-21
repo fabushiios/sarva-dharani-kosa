@@ -52,14 +52,22 @@ async function loadOrt(urls: string[]): Promise<OrtLike> {
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('text/html')) throw new Error('Unexpected HTML');
       const code = await resp.text();
-      // UMD bundle: indirect eval installs `ort` on the worker global scope
-      (0, eval)(code);
-      const ort = ctx.ort ?? (globalThis as any).ort;
-      if (!ort) throw new Error('ort global missing');
+      // ort.min.js starts with `"use strict"; var ort = ...`. Under indirect eval, strict mode
+      // scopes `var ort` to the eval environment instead of globalThis, so wrap in new Function
+      // to capture and export `ort` reliably inside ES Module Workers.
+      const loader = new Function(
+        `${code}\n;return typeof ort !== "undefined" ? ort : (typeof self !== "undefined" && self.ort) || globalThis.ort;`
+      );
+      const ort = loader() ?? ctx.ort ?? (globalThis as any).ort;
+      if (!ort || typeof ort.InferenceSession?.create !== 'function') {
+        throw new Error('ort global missing');
+      }
+      (globalThis as any).ort = ort;
       const slash = url.lastIndexOf('/');
       ort.env.wasm.wasmPaths = url.slice(0, slash + 1);
       ort.env.wasm.simd = true;
       ort.env.wasm.numThreads = 1;
+      ort.env.wasm.proxy = false;
       return ort;
     } catch (e) {
       lastErr = e;
@@ -156,22 +164,28 @@ async function init(msg: InitMsg): Promise<void> {
   const runner: ZipaRunner = async (feats, numFeatFrames) => {
     const x = new ort.Tensor('float32', feats, [1, numFeatFrames, 80]);
     const xl = new ort.Tensor('int64', BigInt64Array.from([BigInt(numFeatFrames)]), [1]);
-    const out = await session.run({ x, x_lens: xl });
-    const n = Number((out.log_probs_len.data as BigInt64Array)[0]);
-    return { logProbs: (out.log_probs.data as Float32Array).slice(0, n * 127), numOutFrames: n };
+    try {
+      const out = await session.run({ x, x_lens: xl });
+      try {
+        const n = Number((out.log_probs_len.data as BigInt64Array)[0]);
+        return { logProbs: (out.log_probs.data as Float32Array).slice(0, n * 127), numOutFrames: n };
+      } finally {
+        out.log_probs?.dispose?.();
+        out.log_probs_len?.dispose?.();
+      }
+    } finally {
+      x.dispose?.();
+      xl.dispose?.();
+    }
   };
   const loadMs = performance.now() - t0;
-  // Warm up kernels with ~1 s of low noise
+  // Warm up kernels with ~1 s of low noise (fail loudly if WASM execution is broken)
   const t1 = performance.now();
-  try {
-    const warm = new ZipaStreamingFrontend(runner);
-    const noise = new Float32Array(16000);
-    for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
-    warm.pushPcm(noise);
-    await warm.step(true);
-  } catch {
-    // ignore
-  }
+  const warm = new ZipaStreamingFrontend(runner);
+  const noise = new Float32Array(16000);
+  for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
+  warm.pushPcm(noise);
+  await warm.step(true);
   frontend = new ZipaStreamingFrontend(runner);
   ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1 });
 }
