@@ -2309,7 +2309,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
         {!anyAvailableLayerOn && (
           <div className="theater-focal-all-off-hint">
-            已关闭全部文字层 · 点击左侧边缘开关即可重新开启
+            已关闭全部文字层 · 点击「字层」开关即可重新开启
           </div>
         )}
       </div>

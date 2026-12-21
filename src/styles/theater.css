@@ -10871,3 +10871,1169 @@
   background: rgba(120, 96, 68, 0.06);
   border-color: rgba(120, 96, 68, 0.2);
 }
+
+/* ==========================================================================
+   28. Authentic Mobile Douyin Experience Overhaul (Home + Swipe Player + Sheets)
+       - Zero desktop impact (> 960px stays 100% intact).
+       - Fixes mobile button overflow/wrapping/clipping across Home, Search,
+         Fullscreen Player, Chanting, and Recitation modes.
+       - Transforms Fullscreen Player into authentic Mobile Douyin layout:
+         100% clean left canvas, heroic full-width centered lyrics, borderless
+         lower-right action rail, sleek bottom-left caption, hairline scrubber,
+         single-row thumb dock, and native slide-up bottom sheets.
+   ========================================================================== */
+
+/* Desktop-hidden mobile helpers (revealed only <= 960px) */
+.theater-mobile-sheet-backdrop,
+.theater-layer-sheet-grabber,
+.theater-layer-sheet-head,
+.theater-dock-layers-btn,
+.theater-dock-step-btn,
+.theater-dock-time-mobile,
+.th-mhc-quick-modes {
+  display: none;
+}
+
+.theater-layer-sheet-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: inherit;
+}
+
+@media (max-width: 960px) {
+  /* ---- A. Mobile Home & Search Top Bar (Zero Brand Wrapping / Zero Overlap) ---- */
+  .theater-desktop-topbar.is-home-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: auto;
+    min-height: 50px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 6px;
+    overflow: visible;
+  }
+
+  .theater-desktop-topbar.is-home-topbar #theater-home-chant-btn,
+  .theater-desktop-topbar.is-home-topbar #theater-home-recite-btn {
+    display: none;
+  }
+
+  .th-mobile-home-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+    min-width: max-content;
+    white-space: nowrap;
+    line-height: 1.2;
+    font-size: 0.96rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    padding: 0;
+  }
+
+  .th-mobile-home-brand strong {
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+
+  .th-mobile-seal {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  .theater-desktop-topbar.is-home-topbar .theater-topbar-actions {
+    flex: 0 0 auto;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .theater-desktop-topbar.is-home-topbar .theater-icon-pill-btn,
+  .theater-desktop-topbar.is-home-topbar .theater-mobile-icon-btn {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+
+  .theater-desktop-topbar.is-home-topbar .theater-mobile-scriptorium-pill {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 0.76rem;
+    flex-shrink: 0;
+  }
+
+  /* Row 2: Douyin Mobile Channel Tabs + Compact 念诵/背诵 Quick Pills */
+  .th-mobile-home-channels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 12px 7px;
+    border-bottom: 1px solid var(--th-border);
+  }
+
+  .th-mhc-tabs-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .th-mhc-tab {
+    font-size: 0.94rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+
+  .th-mhc-tab.active {
+    font-weight: 800;
+  }
+
+  .th-mhc-tab.active::after {
+    left: 22%;
+    right: 22%;
+    bottom: -2px;
+    height: 2.5px;
+  }
+
+  .th-mhc-quick-modes {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .th-mhc-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--th-border-strong);
+    background: var(--th-btn-bg);
+    color: var(--th-ink);
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .th-mhc-mode-pill.is-chant {
+    border-color: rgba(235, 168, 68, 0.36);
+    background: rgba(217, 139, 32, 0.14);
+    color: #f6cf7a;
+  }
+
+  .th-mhc-mode-pill.is-recite {
+    border-color: rgba(110, 214, 172, 0.32);
+    background: rgba(34, 164, 118, 0.14);
+    color: #8ce5c2;
+  }
+
+  .theater-root[data-theme-mode='light'] .th-mhc-mode-pill.is-chant {
+    border-color: rgba(184, 41, 37, 0.3);
+    background: rgba(184, 41, 37, 0.08);
+    color: #a6251c;
+  }
+
+  .theater-root[data-theme-mode='light'] .th-mhc-mode-pill.is-recite {
+    border-color: rgba(24, 128, 88, 0.3);
+    background: rgba(24, 128, 88, 0.08);
+    color: #166b4a;
+  }
+
+  /* Category ribbon with soft right fade */
+  .th-cat-bar {
+    padding: 6px 12px 8px;
+  }
+
+  .th-cat-strip {
+    padding-right: 18px;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+  }
+
+  .th-cat-pill {
+    font-size: 0.78rem;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+
+  .th-home-scroll-area {
+    padding: 2px 10px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Douyin Mobile Dual-Column Discovery Grid */
+  .th-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+
+  .th-card-thumb {
+    aspect-ratio: 4 / 3;
+    border-radius: 11px;
+    padding: 6px 8px;
+  }
+
+  .th-card-top-badges {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+  }
+
+  .th-card-badge {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .th-card-thumb-footer {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+  }
+
+  .th-card-like-pill,
+  .th-card-duration-pill {
+    font-size: 0.65rem;
+  }
+
+  .th-card-title {
+    font-size: 0.81rem;
+    line-height: 1.5;
+    padding-bottom: 3px;
+  }
+
+  .th-card-inline-tag {
+    font-size: 0.74rem;
+  }
+
+  .th-card-author-line {
+    font-size: 0.69rem;
+    gap: 4px;
+  }
+
+  .th-card-author-avatar {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* ---- B. Fullscreen Mobile Douyin Top Overlay (Compact, Zero Right Clipping) ---- */
+  .theater-fs-top-overlay {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+    gap: 6px;
+    background: linear-gradient(
+      180deg,
+      rgba(6, 8, 14, 0.72) 0%,
+      rgba(6, 8, 14, 0.24) 68%,
+      transparent 100%
+    );
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-top-overlay {
+    background: linear-gradient(
+      180deg,
+      rgba(247, 241, 230, 0.92) 0%,
+      rgba(247, 241, 230, 0.35) 68%,
+      transparent 100%
+    );
+  }
+
+  .theater-fs-top-left,
+  .theater-fs-top-right {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .theater-fs-close-btn,
+  .theater-fs-circle-btn,
+  .theater-fs-top-right .theater-mobile-icon-btn {
+    width: 34px;
+    height: 34px;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    flex-shrink: 0;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-close-btn,
+  .theater-root[data-theme-mode='light'] .theater-fs-circle-btn,
+  .theater-root[data-theme-mode='light'] .theater-fs-top-right .theater-mobile-icon-btn {
+    background: rgba(255, 252, 246, 0.85);
+    border-color: rgba(120, 96, 62, 0.22);
+    color: #241a12;
+  }
+
+  .theater-fs-top-right .theater-mobile-icon-btn.is-active {
+    border-color: var(--th-gold);
+    background: rgba(228, 186, 100, 0.22);
+    color: var(--th-gold);
+  }
+
+  .theater-fs-pill-btn {
+    height: 32px;
+    padding: 0 10px;
+    gap: 4px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    flex-shrink: 0;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-pill-btn {
+    background: rgba(255, 252, 246, 0.85);
+    border-color: rgba(120, 96, 62, 0.22);
+    color: #241a12;
+  }
+
+  /* Compact Douyin Top-Bar Mode Pills for 念诵 & 背诵 (Zero Width Blowout) */
+  .theater-fs-top-right .theater-chant-top-switch,
+  .theater-fs-top-right .theater-recite-top-switch {
+    height: 32px;
+    padding: 0 10px;
+    gap: 4px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    flex-shrink: 0;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-top-right .theater-chant-top-switch,
+  .theater-root[data-theme-mode='light'] .theater-fs-top-right .theater-recite-top-switch {
+    background: rgba(255, 252, 246, 0.85);
+    border-color: rgba(120, 96, 62, 0.22);
+    color: #241a12;
+  }
+
+  .theater-fs-top-right .theater-chant-top-switch.is-on {
+    border-color: #f3c96b;
+    background: rgba(217, 119, 6, 0.3);
+    color: #fde68a;
+  }
+
+  .theater-fs-top-right .theater-recite-top-switch.is-on {
+    border-color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.26);
+    color: #a7f3d0;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-top-right .theater-chant-top-switch.is-on {
+    border-color: #b82925;
+    background: rgba(184, 41, 37, 0.14);
+    color: #a6251c;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-top-right .theater-recite-top-switch.is-on {
+    border-color: #167953;
+    background: rgba(22, 121, 83, 0.14);
+    color: #126142;
+  }
+
+  .theater-fs-top-right .chant-switch-track,
+  .theater-fs-top-right .recite-switch-track {
+    display: none;
+  }
+
+  /* ---- C. 100% Clean Left Edge & Native Slide-Up Script Layers Bottom Sheet ---- */
+  #theater-rainbow-verse-rail {
+    display: none;
+  }
+
+  .theater-mobile-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row) {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    z-index: 126;
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    border-radius: 20px 20px 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(15, 17, 25, 0.96);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.55);
+    transform: translateY(112%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-layer-switches-rail:not(.is-parallel-top-row) {
+    background: rgba(252, 248, 240, 0.98);
+    border-top-color: rgba(130, 102, 66, 0.22);
+    box-shadow: 0 -10px 32px rgba(48, 32, 16, 0.16);
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row).is-mobile-sheet-open {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Keep sheet accessible even if opened while clean-screen toggled off */
+  .theater-root.is-clean-screen
+    .theater-layer-switches-rail:not(.is-parallel-top-row).is-mobile-sheet-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .theater-layer-sheet-grabber {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    margin: 0 auto 10px;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-layer-sheet-grabber {
+    background: rgba(68, 52, 34, 0.22);
+  }
+
+  .theater-layer-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding: 0 2px;
+  }
+
+  .theater-layer-sheet-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--th-ink);
+  }
+
+  .theater-layer-sheet-badge {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(228, 186, 100, 0.18);
+    color: var(--th-gold);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .theater-layer-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row)
+    .theater-switch-with-copy.is-mobile-rail-pair {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 5px 4px 8px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-sizing: border-box;
+  }
+
+  .theater-root[data-theme-mode='light']
+    .theater-layer-switches-rail:not(.is-parallel-top-row)
+    .theater-switch-with-copy.is-mobile-rail-pair {
+    background: rgba(120, 96, 62, 0.06);
+    border-color: rgba(120, 96, 62, 0.16);
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row) .theater-layer-edge-toggle {
+    flex: 1 1 auto;
+    height: 36px;
+    padding: 0 4px 0 2px;
+    gap: 8px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    justify-content: flex-start;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row) .theater-layer-switch-track {
+    width: 28px;
+    height: 16px;
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row) .theater-layer-switch-knob {
+    width: 12px;
+    height: 12px;
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row)
+    .theater-layer-edge-toggle.is-on
+    .theater-layer-switch-knob {
+    transform: translateX(12px);
+  }
+
+  .theater-layer-switches-rail:not(.is-parallel-top-row) .theater-layer-copy-btn.is-mobile-icon-only {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  /* ---- D. Heroic Full-Width Centered Mobile Douyin Mantra Lyrics Stage ---- */
+  .theater-stage-center-viewport {
+    padding: 0;
+  }
+
+  .theater-lyrics-stage-pane .theater-lyrics-canvas {
+    padding: calc(52px + env(safe-area-inset-top, 0px)) 62px 6px 16px;
+    gap: 0.45rem;
+    align-items: center;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .theater-root.is-clean-screen .theater-lyrics-stage-pane .theater-lyrics-canvas,
+  .theater-root.is-chanting-mode .theater-lyrics-stage-pane .theater-lyrics-canvas,
+  .theater-root.is-recitation-mode .theater-lyrics-stage-pane .theater-lyrics-canvas {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .theater-lyrics-stage-pane .theater-mv-stage-body,
+  .theater-lyrics-stage-pane .theater-mv-ghost-zone,
+  .theater-lyrics-stage-pane .theater-mv-focal-zone,
+  .theater-lyrics-stage-pane .theater-focal-interlinear-body,
+  .theater-verse-focal,
+  .theater-verse-ghost {
+    align-items: center;
+    text-align: center;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .theater-lyrics-stage-pane .theater-interlinear-flow {
+    justify-content: center;
+    column-gap: 0.62rem;
+    row-gap: 0.72rem;
+  }
+
+  .theater-lyrics-stage-pane .theater-il-col {
+    align-items: center;
+    gap: 0.16rem;
+  }
+
+  .theater-lyrics-stage-pane .theater-il-cell {
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Elevated Heroic Mobile Mantra Typography (Now with +43% horizontal room!) */
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-siddham {
+    font-size: clamp(1.56rem, 6.4vw, 2.18rem);
+    line-height: 1.44;
+  }
+
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-siddham {
+    font-size: clamp(1.38rem, 5.5vw, 1.86rem);
+    line-height: 1.44;
+  }
+
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-siddham {
+    font-size: clamp(1.22rem, 4.7vw, 1.56rem);
+    line-height: 1.42;
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-phonetic,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-phonetic {
+    font-size: clamp(1.02rem, 4.1vw, 1.24rem);
+    font-weight: 700;
+    line-height: 1.48;
+  }
+
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-phonetic {
+    font-size: clamp(0.9rem, 3.6vw, 1.08rem);
+    font-weight: 700;
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-iast,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-iast {
+    font-size: clamp(0.84rem, 3.3vw, 0.98rem);
+    line-height: 1.42;
+  }
+
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-iast {
+    font-size: clamp(0.76rem, 2.95vw, 0.88rem);
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-classical,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-classical {
+    font-size: clamp(1.06rem, 4.2vw, 1.28rem);
+    font-weight: 700;
+    line-height: 1.46;
+  }
+
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-classical {
+    font-size: clamp(0.94rem, 3.7vw, 1.12rem);
+  }
+
+  .theater-verse-focal .theater-il-cell.is-devanagari {
+    font-size: clamp(0.98rem, 3.8vw, 1.16rem);
+  }
+
+  .theater-focal-meaning.is-verse-footnote {
+    font-size: 0.82rem;
+    line-height: 1.52;
+    max-width: 100%;
+    padding: 0 4px;
+  }
+
+  .theater-ghost-siddham {
+    font-size: clamp(0.96rem, 3.8vw, 1.18rem);
+  }
+
+  .theater-ghost-sub {
+    font-size: 0.78rem;
+  }
+
+  /* Centered quiet status pill — never truncated, never off-center */
+  .theater-live-halo {
+    align-self: center;
+    font-size: 0.7rem;
+    padding: 4px 11px;
+    gap: 5px;
+    max-width: 100%;
+    border: none;
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-live-halo {
+    background: rgba(120, 86, 46, 0.09);
+  }
+
+  /* Anchor prosody callout pill cleanly in a dedicated 34px sky band ABOVE the Siddham row
+     (uses .theater-verse-focal as containing block so it NEVER overlaps IAST/古汉 or clips right!) */
+  .theater-verse-focal.is-interlinear-focal {
+    position: relative;
+  }
+
+  .theater-verse-focal.is-interlinear-focal.is-live-karaoke {
+    padding-top: 34px;
+  }
+
+  .theater-verse-focal.is-interlinear-focal .theater-focal-interlinear-body,
+  .theater-verse-focal.is-interlinear-focal .theater-interlinear-flow,
+  .theater-verse-focal.is-interlinear-focal .theater-il-col,
+  .theater-verse-focal.is-interlinear-focal .theater-il-cell,
+  .theater-verse-focal.is-interlinear-focal .theater-k-tok,
+  .theater-verse-focal.is-interlinear-focal .theater-rb-tok {
+    position: static;
+  }
+
+  .theater-verse-focal.is-interlinear-focal .theater-k-tok.is-spoken {
+    transform: none;
+  }
+
+  .theater-verse-focal.is-interlinear-focal .theater-syl-callout {
+    position: absolute;
+    top: 0;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    animation: none;
+    max-width: 100%;
+    z-index: 22;
+    font-size: 0.68rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .theater-verse-focal.is-interlinear-focal .theater-syl-callout::after {
+    display: none;
+  }
+
+  /* ---- E. Authentic Borderless Mobile Douyin Lower-Right Action Rail ---- */
+  .theater-root.is-view-fullscreen .theater-right-rail {
+    right: 6px;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    gap: 9px;
+    width: 48px;
+  }
+
+  .theater-rail-avatar-btn {
+    margin-bottom: 4px;
+  }
+
+  .theater-avatar-seal {
+    width: 42px;
+    height: 42px;
+    border: 1.5px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.42);
+  }
+
+  .theater-avatar-plus {
+    width: 18px;
+    height: 18px;
+    bottom: -6px;
+    background: #fe2c55;
+    font-size: 0.58rem;
+  }
+
+  .theater-rail-action {
+    min-width: 44px;
+    gap: 2px;
+  }
+
+  .theater-action-circle {
+    width: 36px;
+    height: 32px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    color: rgba(255, 255, 255, 0.96);
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.62));
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-action-circle {
+    color: #241a12;
+    filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.75));
+  }
+
+  .theater-rail-action.is-liked .theater-action-circle {
+    background: transparent;
+    border: none;
+    color: #fe2c55;
+    filter: drop-shadow(0 2px 10px rgba(254, 44, 85, 0.55));
+  }
+
+  .theater-rail-action.is-active .theater-action-circle {
+    background: transparent;
+    border: none;
+    color: var(--th-gold);
+    filter: drop-shadow(0 2px 10px rgba(228, 186, 100, 0.5));
+  }
+
+  .theater-action-dot {
+    top: 2px;
+    right: 3px;
+  }
+
+  .theater-action-label {
+    font-size: 0.67rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-action-label {
+    color: #2c2016;
+    text-shadow: none;
+  }
+
+  .theater-corner-wheel-btn {
+    gap: 2px;
+    margin-top: 2px;
+  }
+
+  .theater-corner-wheel-frame {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* ---- F. Authentic Minimal Bottom-Left Mobile Douyin Caption ---- */
+  .theater-root.is-view-fullscreen .theater-caption-zone {
+    padding: 8px 66px 8px 14px;
+    gap: 3px;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(5, 7, 12, 0.5) 42%,
+      rgba(5, 7, 12, 0.88) 100%
+    );
+  }
+
+  .theater-root[data-theme-mode='light'].is-view-fullscreen .theater-caption-zone {
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(244, 236, 222, 0.58) 42%,
+      rgba(244, 236, 222, 0.94) 100%
+    );
+  }
+
+  /* Eliminate 3x duplicate verse counter & 2x duplicate 1.0x speed badge on mobile! */
+  .theater-caption-zone .theater-verse-stepper,
+  .theater-caption-zone #theater-quick-rate-chip {
+    display: none;
+  }
+
+  .theater-caption-author-row {
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .theater-author-pill {
+    padding: 2px 0;
+    border: none;
+    background: transparent;
+    border-radius: 0;
+    color: rgba(255, 255, 255, 0.96);
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.58;
+    max-width: min(56vw, 196px);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-author-pill {
+    color: #7c1f19;
+    text-shadow: none;
+  }
+
+  .theater-mv-mode-chip {
+    flex-shrink: 0;
+    height: 22px;
+    padding: 0 7px;
+    font-size: 0.66rem;
+    line-height: 1;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+
+  .theater-feed-counter {
+    flex-shrink: 0;
+    font-size: 0.66rem;
+    line-height: 1.2;
+    opacity: 0.68;
+  }
+
+  .theater-caption-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    line-height: 1.56;
+    padding: 1px 0 2px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.58);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-caption-title {
+    text-shadow: none;
+  }
+
+  .theater-caption-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    font-size: 0.72rem;
+    line-height: 1.48;
+  }
+
+  .theater-caption-translator {
+    display: inline;
+    width: auto;
+    max-width: 100%;
+    line-height: 1.48;
+    opacity: 0.78;
+  }
+
+  .theater-hashtag-btn {
+    font-size: 0.72rem;
+    line-height: 1.48;
+  }
+
+  /* Hide caption & social rail in active mobile Chanting / Recitation study modes */
+  .theater-root.is-chanting-mode .theater-caption-zone,
+  .theater-root.is-chanting-mode .theater-right-rail,
+  .theater-root.is-recitation-mode .theater-caption-zone,
+  .theater-root.is-recitation-mode .theater-right-rail {
+    display: none;
+  }
+
+  /* ---- G. Sleek Mobile Douyin Hairline Scrubber & Single-Row Thumb Dock ---- */
+  .theater-cinema-dock {
+    background: rgba(7, 9, 14, 0.95);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-cinema-dock {
+    background: rgba(248, 242, 232, 0.97);
+    border-top-color: rgba(120, 96, 62, 0.16);
+  }
+
+  .theater-cinema-dock .theater-scrubber-wrap {
+    top: -10px;
+    height: 20px;
+    padding: 0 8px;
+  }
+
+  .theater-scrubber-segment-bar {
+    height: 3px;
+  }
+
+  .theater-scrubber-wrap.is-segmented-bars
+    .theater-scrubber-segment.is-active
+    .theater-scrubber-segment-bar {
+    height: 5.5px;
+  }
+
+  .theater-scrubber-wrap.is-segmented-bars
+    .theater-scrubber-segment.is-hovered
+    .theater-scrubber-segment-bar {
+    height: 9px;
+  }
+
+  .theater-dock-bar {
+    height: 48px;
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .theater-dock-left {
+    gap: 2px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .theater-dock-right {
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  #theater-dock-play-btn {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+  }
+
+  .theater-dock-step-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 30px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--th-ink-sub);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .theater-dock-step-btn:disabled {
+    opacity: 0.28;
+    cursor: not-allowed;
+  }
+
+  .theater-dock-time {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0 2px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .theater-dock-time-desktop {
+    display: none;
+  }
+
+  .theater-dock-time-mobile {
+    display: inline;
+  }
+
+  .theater-dock-layers-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--th-ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-dock-layers-btn {
+    background: rgba(120, 96, 62, 0.09);
+    border-color: rgba(120, 96, 62, 0.2);
+    color: #241a12;
+  }
+
+  .theater-dock-layers-btn.is-open {
+    border-color: var(--th-gold);
+    background: rgba(228, 186, 100, 0.2);
+    color: var(--th-gold);
+  }
+
+  .theater-dock-layers-count {
+    font-style: normal;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    line-height: 1.2;
+    padding: 1px 4px;
+    border-radius: 999px;
+    background: rgba(228, 186, 100, 0.22);
+    color: var(--th-gold);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-dock-layers-count {
+    background: rgba(166, 43, 43, 0.12);
+    color: #a62b2b;
+  }
+
+  .theater-dock-acoustic-btn,
+  .theater-dock-rate-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-dock-acoustic-btn,
+  .theater-root[data-theme-mode='light'] .theater-dock-rate-btn {
+    background: rgba(120, 96, 62, 0.08);
+    color: #2c2016;
+  }
+
+  #theater-dock-cleanscreen {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 0.72rem;
+    line-height: 1;
+    gap: 4px;
+  }
+
+  .theater-root[data-theme-mode='light'] #theater-dock-cleanscreen {
+    background: rgba(120, 96, 62, 0.08);
+    color: #2c2016;
+  }
+
+  #theater-dock-cleanscreen.is-on {
+    background: rgba(254, 44, 85, 0.22);
+    color: #ff8aa0;
+  }
+
+  .theater-root[data-theme-mode='light'] #theater-dock-cleanscreen.is-on {
+    background: rgba(166, 43, 43, 0.14);
+    color: #a62b2b;
+  }
+
+  .theater-dock-fullscreen-btn {
+    display: none;
+  }
+
+  /* ---- H. Native Slide-Up Bottom Sheets for Acoustic & Speed Popovers ---- */
+  .theater-root.is-view-fullscreen .theater-acoustic-popover,
+  .theater-rate-popover,
+  .theater-rate-popover.is-anchor-dock,
+  .theater-rate-popover.is-anchor-caption {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    z-index: 126;
+    border-radius: 20px 20px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    max-height: 74dvh;
+    overflow-y: auto;
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.52);
+  }
+}
+
+@media (max-width: 480px) {
+  /* Keep authentic Mobile Douyin 2-column grid on standard phones (>= 340px) */
+  .th-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px 8px;
+  }
+
+  /* Hide extra leading icon inside 精读 pill & clean-screen switch track on compact phones */
+  .theater-fs-top-right #btn-switch-to-scriptorium svg {
+    display: none;
+  }
+
+  #theater-dock-cleanscreen .theater-switch-track {
+    display: none;
+  }
+
+  .theater-dock-acoustic-btn svg {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .th-home-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

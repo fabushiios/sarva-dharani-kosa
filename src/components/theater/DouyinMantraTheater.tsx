@@ -33,6 +33,7 @@ import {
   GraduationCap,
   Heart,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
   LayoutList,
   Library,
@@ -598,6 +599,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [focusSegmentIdx, setFocusSegmentIdx] = useState<number>(0);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
+  const [mobileLayerSheetOpen, setMobileLayerSheetOpen] = useState<boolean>(false);
   const [rateMenuAnchor, setRateMenuAnchor] = useState<'dock' | 'caption' | null>(
     initialRateMenuAnchor
   );
@@ -1716,6 +1718,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
     setDrawerTab(null);
     setAcousticOpen(false);
+    setMobileLayerSheetOpen(false);
     setRateMenuAnchor(null);
     setWheelModalOpen(false);
     setCleanScreen(false);
@@ -1739,6 +1742,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         setChantingMode(false);
         setDrawerTab(null);
         setAcousticOpen(false);
+        setMobileLayerSheetOpen(false);
         setRateMenuAnchor(null);
         setWheelModalOpen(false);
         setCleanScreen(false);
@@ -1754,6 +1758,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
     setDrawerTab(null);
     setAcousticOpen(false);
+    setMobileLayerSheetOpen(false);
     setRateMenuAnchor(null);
     setWheelModalOpen(false);
     setCleanScreen(false);
@@ -1775,6 +1780,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setChantingMode(false);
     setDrawerTab(null);
     setAcousticOpen(false);
+    setMobileLayerSheetOpen(false);
     setRateMenuAnchor(null);
     setWheelModalOpen(false);
     setCleanScreen(false);
@@ -1943,6 +1949,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         else if (searchOpen) setSearchOpen(false);
         else if (desktopSearchFocused) setDesktopSearchFocused(false);
         else if (rateMenuOpen) setRateMenuAnchor(null);
+        else if (mobileLayerSheetOpen) setMobileLayerSheetOpen(false);
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
         else if (cleanScreen) setCleanScreen(false);
@@ -2009,6 +2016,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     searchOpen,
     desktopSearchFocused,
     rateMenuOpen,
+    mobileLayerSheetOpen,
     acousticOpen,
     wheelModalOpen,
     canonModalItem,
@@ -2214,6 +2222,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         chantingMode ||
         drawerTab ||
         acousticOpen ||
+        mobileLayerSheetOpen ||
         rateMenuOpen ||
         searchOpen ||
         wheelModalOpen ||
@@ -2238,6 +2247,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       chantingMode,
       drawerTab,
       acousticOpen,
+      mobileLayerSheetOpen,
       rateMenuOpen,
       searchOpen,
       wheelModalOpen,
@@ -2294,6 +2304,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         ) {
           return;
         }
+        if (mobileLayerSheetOpen) {
+          setMobileLayerSheetOpen(false);
+          return;
+        }
         if (rateMenuOpen) {
           setRateMenuAnchor(null);
           return;
@@ -2317,6 +2331,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         ) {
           return;
         }
+        if (mobileLayerSheetOpen) {
+          setMobileLayerSheetOpen(false);
+          return;
+        }
         if (rateMenuOpen) {
           setRateMenuAnchor(null);
           return;
@@ -2338,6 +2356,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #recite-bottom-dock, #chant-bottom-dock'
         )
       ) {
+        return;
+      }
+      if (mobileLayerSheetOpen) {
+        setMobileLayerSheetOpen(false);
         return;
       }
       if (rateMenuOpen) {
@@ -2373,6 +2395,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [
       chantingMode,
       recitationMode,
+      mobileLayerSheetOpen,
       rateMenuOpen,
       acousticOpen,
       wheelModalOpen,
@@ -3448,6 +3471,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const toggleRateMenu = useCallback((anchor: 'dock' | 'caption') => {
     setAcousticOpen(false);
+    setMobileLayerSheetOpen(false);
     setRateMenuAnchor((cur) => (cur === anchor ? null : anchor));
   }, []);
 
@@ -3482,6 +3506,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       stopPlaybackManually();
       setDrawerTab(null);
       setAcousticOpen(false);
+      setMobileLayerSheetOpen(false);
       setRateMenuAnchor(null);
       setReturnBrowseMode('home');
       setViewMode('home');
@@ -3510,6 +3535,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setDesktopSearchFocused(false);
       setDrawerTab(null);
       setAcousticOpen(false);
+      setMobileLayerSheetOpen(false);
       setRateMenuAnchor(null);
       setWheelModalOpen(false);
       setCanonModalItem(null);
@@ -4266,35 +4292,60 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               </Suspense>
             ) : (
               <>
-                {/* Mobile Channel Tabs Strip inside Home Mode */}
+                {/* Mobile Channel Tabs Strip inside Home Mode (Douyin Mobile Style) */}
                 <div className="th-mobile-home-channels" role="tablist" aria-label="移动端首页频道">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={channel === 'recommend'}
-                    className={`th-mhc-tab ${channel === 'recommend' ? 'active' : ''}`}
-                    onClick={() => handlePickChannel('recommend', false)}
-                  >
-                    精选
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={false}
-                    className="th-mhc-tab"
-                    onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
-                  >
-                    刷咒
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={channel === 'bookmarks'}
-                    className={`th-mhc-tab ${channel === 'bookmarks' ? 'active' : ''}`}
-                    onClick={() => handlePickChannel('bookmarks', false)}
-                  >
-                    收藏
-                  </button>
+                  <div className="th-mhc-tabs-group">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={channel === 'recommend'}
+                      className={`th-mhc-tab ${channel === 'recommend' ? 'active' : ''}`}
+                      onClick={() => handlePickChannel('recommend', false)}
+                    >
+                      精选
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={false}
+                      className="th-mhc-tab"
+                      onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+                    >
+                      刷咒
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={channel === 'bookmarks'}
+                      className={`th-mhc-tab ${channel === 'bookmarks' ? 'active' : ''}`}
+                      onClick={() => handlePickChannel('bookmarks', false)}
+                    >
+                      收藏
+                    </button>
+                  </div>
+
+                  <div className="th-mhc-quick-modes">
+                    <button
+                      id="theater-mobile-home-chant-btn"
+                      type="button"
+                      className="th-mhc-mode-pill is-chant"
+                      onClick={handleOpenChantingFromHome}
+                      title="开启语音识别念诵模式"
+                    >
+                      <Mic size={12} aria-hidden="true" />
+                      <span>念诵</span>
+                    </button>
+                    <button
+                      id="theater-mobile-home-recite-btn"
+                      type="button"
+                      className="th-mhc-mode-pill is-recite"
+                      onClick={handleOpenRecitationFromHome}
+                      title="开启闪卡背诵模式"
+                    >
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>背诵</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* 3-Column Douyin Jingxuan Discovery Card Grid */}
@@ -4475,6 +4526,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     </>
                   )}
 
+                  {(chantingMode || recitationMode) &&
+                    !isUniversalMediaStageActive &&
+                    !isSingleLayerCard &&
+                    visibleStackedLayerDefs.length > 1 && (
+                      <button
+                        id="theater-mobile-top-layers-btn"
+                        type="button"
+                        className={`theater-mobile-icon-btn theater-fs-mobile-only ${mobileLayerSheetOpen ? 'is-active' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAcousticOpen(false);
+                          setRateMenuAnchor(null);
+                          setMobileLayerSheetOpen((v) => !v);
+                        }}
+                        aria-label="切换显示文字层"
+                        aria-expanded={mobileLayerSheetOpen}
+                        title="切换显示文字层与全文复制"
+                      >
+                        <Layers size={15} />
+                      </button>
+                    )}
+
                   <button
                     id="theater-mobile-search-btn"
                     type="button"
@@ -4509,6 +4582,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
+              {/* Mobile Dim Backdrop for Slide-Up Douyin Bottom Sheets (Layers / Acoustic / Speed) */}
+              {(mobileLayerSheetOpen || acousticOpen || rateMenuOpen) && (
+                <div
+                  className="theater-mobile-sheet-backdrop"
+                  aria-hidden="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMobileLayerSheetOpen(false);
+                    setAcousticOpen(false);
+                    setRateMenuAnchor(null);
+                  }}
+                />
+              )}
+
               {/* Left-Edge Floating Rainbow Verse Blocks (Hover: 第几句 + 对应内容; Click: Direct Jump) */}
               {!isUniversalMediaStageActive &&
                 stageEntry.verses.length > 0 &&
@@ -4539,68 +4626,89 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 />
               )}
 
-              {/* Mobile & Narrow Stage: Stationary Left-Edge Vertical Script Layer Switches + Copy Buttons (hidden when only 1 layer exists!) */}
+              {/* Mobile & Narrow Stage: Script Layer Switches + Copy Buttons (Mobile: Slide-Up Douyin Bottom Sheet; Narrow Desktop: Left Rail) */}
               {!isUniversalMediaStageActive && !isParallelDesktop && !isSingleLayerCard && visibleStackedLayerDefs.length > 1 && (
                 <div
                   id="theater-layer-switches-rail"
-                  className="theater-layer-switches-rail"
+                  className={`theater-layer-switches-rail ${mobileLayerSheetOpen ? 'is-mobile-sheet-open' : ''}`}
                   role="group"
                   aria-label="文字层显示开关"
                   onClick={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  {visibleStackedLayerDefs.map((def) => {
-                    const isOn = effectiveStageLayers[def.key];
-                    const canCopy = entryLayerCopyable[def.id];
-                    const isCopied = copiedLayerNotice?.layerId === def.id;
-                    return (
-                      <div key={def.id} className="theater-switch-with-copy is-mobile-rail-pair">
-                        <button
-                          id={`theater-layer-toggle-${def.id}`}
-                          type="button"
-                          role="switch"
-                          aria-checked={isOn}
-                          aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
-                          title={`点击${isOn ? '隐藏' : '显示'}${def.label}`}
-                          className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleStageLayer(def.key);
-                          }}
-                        >
-                          <span className="theater-layer-switch-track" aria-hidden="true">
-                            <span className="theater-layer-switch-knob" />
-                          </span>
-                          <span className="theater-layer-switch-label">{def.label}</span>
-                        </button>
-                        {canCopy && (
+                  <div className="theater-layer-sheet-grabber" aria-hidden="true" />
+                  <div className="theater-layer-sheet-head">
+                    <div className="theater-layer-sheet-title">
+                      <Layers size={14} aria-hidden="true" />
+                      <span>文字层 · 全文复制</span>
+                      <span className="theater-layer-sheet-badge">
+                        {visibleStackedLayerDefs.filter((d) => effectiveStageLayers[d.key]).length}/
+                        {visibleStackedLayerDefs.length}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="theater-popover-close"
+                      onClick={() => setMobileLayerSheetOpen(false)}
+                      aria-label="关闭文字层面板"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="theater-layer-sheet-grid">
+                    {visibleStackedLayerDefs.map((def) => {
+                      const isOn = effectiveStageLayers[def.key];
+                      const canCopy = entryLayerCopyable[def.id];
+                      const isCopied = copiedLayerNotice?.layerId === def.id;
+                      return (
+                        <div key={def.id} className="theater-switch-with-copy is-mobile-rail-pair">
                           <button
-                            id={`theater-layer-copy-${def.id}`}
+                            id={`theater-layer-toggle-${def.id}`}
                             type="button"
-                            className={`theater-layer-copy-btn is-mobile-icon-only is-layer-${def.id} ${isCopied ? 'is-copied' : ''}`}
-                            aria-label={`复制全部${def.label}内容`}
-                            title={
-                              isCopied
-                                ? `已复制全部${def.label}内容`
-                                : `复制全部${def.label}内容（全卷 ${stageEntry.verses.length} 句）`
-                            }
+                            role="switch"
+                            aria-checked={isOn}
+                            aria-label={`${isOn ? '关闭' : '开启'}${def.label}文字层`}
+                            title={`点击${isOn ? '隐藏' : '显示'}${def.label}`}
+                            className={`theater-layer-edge-toggle is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
                             onPointerDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                               e.stopPropagation();
-                              void handleCopyStageLayerAll(def.id, def.label);
+                              handleToggleStageLayer(def.key);
                             }}
                           >
-                            {isCopied ? (
-                              <Check size={11} aria-hidden="true" />
-                            ) : (
-                              <Copy size={11} aria-hidden="true" />
-                            )}
+                            <span className="theater-layer-switch-track" aria-hidden="true">
+                              <span className="theater-layer-switch-knob" />
+                            </span>
+                            <span className="theater-layer-switch-label">{def.label}</span>
                           </button>
-                        )}
-                      </div>
-                    );
-                  })}
+                          {canCopy && (
+                            <button
+                              id={`theater-layer-copy-${def.id}`}
+                              type="button"
+                              className={`theater-layer-copy-btn is-mobile-icon-only is-layer-${def.id} ${isCopied ? 'is-copied' : ''}`}
+                              aria-label={`复制全部${def.label}内容`}
+                              title={
+                                isCopied
+                                  ? `已复制全部${def.label}内容`
+                                  : `复制全部${def.label}内容（全卷 ${stageEntry.verses.length} 句）`
+                              }
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleCopyStageLayerAll(def.id, def.label);
+                              }}
+                            >
+                              {isCopied ? (
+                                <Check size={12} aria-hidden="true" />
+                              ) : (
+                                <Copy size={12} aria-hidden="true" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -4955,7 +5063,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       ? '将下方打乱文字拖入上方对应方框'
                                       : effectiveRecitationSession.phase === 'correct'
                                         ? '背诵正确！即将切换下一行…'
-                                        : '轻触屏幕开始背诵 · 左侧开关可跳过对应层'}
+                                        : '轻触开始背诵 · 点「字层」切换对应层'}
                               </span>
                             </div>
                           ) : (
@@ -4976,7 +5084,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   ? '轻触开启 48kHz 古汉正音 · 上下滑换经'
                                   : isSourceAutoReadCard
                                     ? '轻触开启自动翻句 · 上下滑切换原典'
-                                    : undefined
+                                    : audioUnlocked
+                                      ? '轻触继续持诵 · 上下滑换咒'
+                                      : '轻触开启 48kHz 梵音 · 上下滑换咒'
                               }
                             />
                           ))}
@@ -5494,6 +5604,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   contentSelection={wheelContentSelection}
                   onOpen={() => {
                     setAcousticOpen(false);
+                    setMobileLayerSheetOpen(false);
                     setRateMenuAnchor(null);
                     setWheelModalOpen(true);
                   }}
@@ -6085,18 +6196,84 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     </button>
                   )}
 
+                  {!isUniversalMediaStageActive &&
+                    (stageEntry.verses.length > 1 || focalSegmentCount > 1) && (
+                      <button
+                        type="button"
+                        className="theater-dock-step-btn"
+                        disabled={focusVerseIdx <= 0 && clampedDisplaySegmentIdx <= 0}
+                        onClick={() => stepVerse(-1)}
+                        aria-label={clampedDisplaySegmentIdx > 0 ? '上一段' : '上一句'}
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                    )}
+
                   <span className="theater-dock-time">
-                    {isUniversalMediaStageActive
-                      ? `${activeCardMeta.badgeZh} · ${currentFeedIdx + 1} / ${Math.max(1, playlist.length)}`
-                      : stageEntry.verses.length > 0
-                        ? focalSegmentCount > 1
-                          ? `第 ${effectiveDisplayVerseIdx + 1} / ${stageEntry.verses.length} 句 · ${clampedDisplaySegmentIdx + 1}/${focalSegmentCount}段`
-                          : `第 ${effectiveDisplayVerseIdx + 1} / ${stageEntry.verses.length} 句`
-                        : '经卷'}
+                    <span className="theater-dock-time-desktop">
+                      {isUniversalMediaStageActive
+                        ? `${activeCardMeta.badgeZh} · ${currentFeedIdx + 1} / ${Math.max(1, playlist.length)}`
+                        : stageEntry.verses.length > 0
+                          ? focalSegmentCount > 1
+                            ? `第 ${effectiveDisplayVerseIdx + 1} / ${stageEntry.verses.length} 句 · ${clampedDisplaySegmentIdx + 1}/${focalSegmentCount}段`
+                            : `第 ${effectiveDisplayVerseIdx + 1} / ${stageEntry.verses.length} 句`
+                          : '经卷'}
+                    </span>
+                    <span className="theater-dock-time-mobile" aria-hidden="true">
+                      {isUniversalMediaStageActive
+                        ? `${currentFeedIdx + 1}/${Math.max(1, playlist.length)}`
+                        : stageEntry.verses.length > 0
+                          ? focalSegmentCount > 1
+                            ? `${effectiveDisplayVerseIdx + 1}/${stageEntry.verses.length}·${clampedDisplaySegmentIdx + 1}`
+                            : `${effectiveDisplayVerseIdx + 1}/${stageEntry.verses.length}`
+                          : '经卷'}
+                    </span>
                   </span>
+
+                  {!isUniversalMediaStageActive &&
+                    (stageEntry.verses.length > 1 || focalSegmentCount > 1) && (
+                      <button
+                        type="button"
+                        className="theater-dock-step-btn"
+                        disabled={
+                          focusVerseIdx >= stageEntry.verses.length - 1 &&
+                          clampedDisplaySegmentIdx >= focalSegmentCount - 1
+                        }
+                        onClick={() => stepVerse(1)}
+                        aria-label={
+                          clampedDisplaySegmentIdx + 1 < focalSegmentCount ? '下一段' : '下一句'
+                        }
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    )}
                 </div>
 
                 <div className="theater-dock-right">
+                  {!isUniversalMediaStageActive &&
+                    !isSingleLayerCard &&
+                    visibleStackedLayerDefs.length > 1 && (
+                      <button
+                        id="theater-mobile-layers-btn"
+                        type="button"
+                        className={`theater-dock-text-btn theater-dock-layers-btn ${mobileLayerSheetOpen ? 'is-open' : ''}`}
+                        onClick={() => {
+                          setAcousticOpen(false);
+                          setRateMenuAnchor(null);
+                          setMobileLayerSheetOpen((v) => !v);
+                        }}
+                        aria-label="切换文字层与全文复制"
+                        aria-expanded={mobileLayerSheetOpen}
+                        title="切换显示文字层（悉昙/拼读/IAST/古汉/天城/释义）与全文复制"
+                      >
+                        <Layers size={13} aria-hidden="true" />
+                        <span>字层</span>
+                        <em className="theater-dock-layers-count">
+                          {visibleStackedLayerDefs.filter((d) => effectiveStageLayers[d.key]).length}
+                        </em>
+                      </button>
+                    )}
+
                   <button
                     id="theater-dock-autoadvance"
                     type="button"
@@ -6133,6 +6310,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     className={`theater-dock-text-btn theater-dock-acoustic-btn ${acousticOpen ? 'is-open' : ''}`}
                     onClick={() => {
                       setRateMenuAnchor(null);
+                      setMobileLayerSheetOpen(false);
                       setAcousticOpen((v) => !v);
                     }}
                     title={
@@ -6162,7 +6340,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                   <button
                     type="button"
-                    className="theater-dock-icon-btn"
+                    className="theater-dock-icon-btn theater-dock-fullscreen-btn"
                     onClick={toggleBrowserFullscreen}
                     title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
                     aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
