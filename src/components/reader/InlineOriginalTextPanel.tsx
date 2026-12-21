@@ -20,6 +20,7 @@ import {
   Images,
   ZoomIn,
   ZoomOut,
+  Volume2,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CbetaFullParagraph } from '../../services/cbeta/cbetaLiveService';
@@ -101,6 +102,12 @@ import {
   type ScripturePrefsChangeDetail,
 } from '../../services/storage/storageService';
 import { ScriptureLanguageSwitcher } from './ScriptureLanguageSwitcher';
+import {
+  HanRubyParagraphText,
+  HanSutraRecitationBar,
+  HanSutraRecitationToolbarTrigger,
+  useHanSutraRecitation,
+} from './HanSutraRecitationBar';
 
 export interface InlineOriginalHeaderMeta {
   title: string;
@@ -1562,6 +1569,42 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     }, 1800);
   };
 
+  const canReciteChinese = Boolean(
+    loaded &&
+      loaded.paragraphs.length > 0 &&
+      (isClassicalChineseSource || (isShowingTranslation && selectedLang === 'zh-modern'))
+  );
+
+  const reciteParagraphs = useMemo(() => {
+    if (!canReciteChinese || !loaded) return [];
+    const useModernZh = isShowingTranslation && selectedLang === 'zh-modern' && !bilingual;
+    return filteredIndexedParagraphs.map(({ p, idx }) => ({
+      index: idx,
+      kind: p.kind,
+      text:
+        useModernZh && alignedParagraphs?.[idx]?.displayText
+          ? alignedParagraphs[idx].displayText
+          : p.text,
+    }));
+  }, [
+    canReciteChinese,
+    loaded,
+    isShowingTranslation,
+    selectedLang,
+    bilingual,
+    filteredIndexedParagraphs,
+    alignedParagraphs,
+  ]);
+
+  const hanRecite = useHanSutraRecitation({
+    scriptureId: `orig:${activeCbetaScriptureId || ref?.id || entry.id}`,
+    scriptureTitle: loaded?.title || entry.titleZh,
+    paragraphs: reciteParagraphs,
+    enabled: canReciteChinese,
+    scrollContainerRef: bodyContainerRef,
+    paraAttrName: 'data-orig-para',
+  });
+
   return (
     <section
       id={mode === 'inline' ? 'reader-original-fulltext-section' : undefined}
@@ -1677,6 +1720,17 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
               isClassicalChineseSource={isClassicalChineseSource}
               align="left"
             />
+
+            {canReciteChinese && (
+              <HanSutraRecitationToolbarTrigger
+                isPlaying={hanRecite.isPlayingThis}
+                isLoading={hanRecite.isPlayingThis && hanRecite.playback.isLoadingClause}
+                rubyMode={hanRecite.rubyMode}
+                modelCached={hanRecite.modelCached}
+                onTogglePlay={hanRecite.togglePlay}
+                onCycleRubyMode={hanRecite.cycleRubyMode}
+              />
+            )}
 
             {meritMatches && meritMatches.sentences.length > 0 && (
               <div className="orig-merit-toolbar-group" role="group" aria-label="经文功德原句标亮与跳转">
@@ -2022,6 +2076,15 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
           </div>
         );
       })()}
+
+      {canReciteChinese && hanRecite.barVisible && (
+        <HanSutraRecitationBar
+          playback={hanRecite.playback}
+          isThisScriptureActive={hanRecite.isThisScriptureActive}
+          onTogglePlay={hanRecite.togglePlay}
+          onClose={hanRecite.closeBar}
+        />
+      )}
 
       {loaded && (
         <div
@@ -2558,11 +2621,42 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
 
               // ── Mode A (`original`) & Mode B (`lzh-Hans`) ──────────────────
               const displayText = simpText !== null ? simpText : p.text;
+              const isReciteActive = hanRecite.activeParaIndex === idx;
+              const useRuby =
+                canReciteChinese &&
+                isClassicalChineseSource &&
+                hanRecite.rubyMode !== 'off' &&
+                !inTextQuery.trim();
+              const paraPlayTrigger =
+                canReciteChinese && hanRecite.barVisible ? (
+                  <button
+                    type="button"
+                    className={`han-para-play-btn ${isReciteActive ? 'is-active' : ''}`}
+                    onClick={() => void hanRecite.startReciting(idx)}
+                    title="从此段开始正音朗读"
+                    aria-label={`从第 ${idx + 1} 段开始正音朗读`}
+                  >
+                    <Volume2 size={11} aria-hidden="true" />
+                  </button>
+                ) : null;
 
               if (p.kind === 'head') {
                 return (
-                  <h3 key={idx} data-orig-para={idx} className="inline-orig-h">
-                    {renderTextWithQueryHighlight(displayText, inTextQuery)}
+                  <h3
+                    key={idx}
+                    data-orig-para={idx}
+                    className={`inline-orig-h${isReciteActive ? ' han-recite-para-active' : ''}`}
+                  >
+                    {paraPlayTrigger}
+                    {useRuby && hanRecite.rubyMode !== 'off' ? (
+                      <HanRubyParagraphText
+                        text={displayText}
+                        mode={hanRecite.rubyMode}
+                        unihanReady={hanRecite.unihanReady}
+                      />
+                    ) : (
+                      renderTextWithQueryHighlight(displayText, inTextQuery)
+                    )}
                   </h3>
                 );
               }
@@ -2612,23 +2706,39 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                   ? detectDharaniHtmlLang(displayText, isShowingSimplified ? 'zh-Hans' : origHtmlLang)
                   : undefined;
 
+              const wrapCls = [
+                p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : '',
+                isReciteActive ? 'han-recite-para-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined;
+
               if (!mappedRange || inTextQuery.trim()) {
                 return (
                   <div
                     key={idx}
                     data-orig-para={idx}
-                    className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}
+                    className={wrapCls}
                   >
                     {isLongParaWithTt && cbetaTtBlock}
                     <p className={cls} lang={modeADharaniLang}>
-                      {renderTextWithMeritHighlights(
-                        idx,
-                        displayText,
-                        inTextQuery,
-                        mappedMeritSpans,
-                        showMeritMarks,
-                        meritSummaryTooltip,
-                        mappedFocusedTarget
+                      {paraPlayTrigger}
+                      {useRuby && hanRecite.rubyMode !== 'off' ? (
+                        <HanRubyParagraphText
+                          text={displayText}
+                          mode={hanRecite.rubyMode}
+                          unihanReady={hanRecite.unihanReady}
+                        />
+                      ) : (
+                        renderTextWithMeritHighlights(
+                          idx,
+                          displayText,
+                          inTextQuery,
+                          mappedMeritSpans,
+                          showMeritMarks,
+                          meritSummaryTooltip,
+                          mappedFocusedTarget
+                        )
                       )}
                     </p>
                     {!isLongParaWithTt && cbetaTtBlock}
@@ -2641,23 +2751,32 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                 <div
                   key={idx}
                   data-orig-para={idx}
-                  className={p.kind === 'dharani' ? 'inline-orig-dharani-wrap' : undefined}
+                  className={wrapCls}
                 >
                   {isLongParaWithTt && cbetaTtBlock}
                   <p className={cls} lang={modeADharaniLang}>
-                    {renderTextWithMantraRangeAndMerits(
-                      idx,
-                      displayText,
-                      mappedRange,
-                      mappedMeritSpans,
-                      showMeritMarks,
-                      meritSummaryTooltip,
-                      mappedFocusedTarget,
-                      idx === located?.firstPara
-                        ? (el) => {
-                            markRef.current = el;
-                          }
-                        : undefined
+                    {paraPlayTrigger}
+                    {useRuby && hanRecite.rubyMode !== 'off' ? (
+                      <HanRubyParagraphText
+                        text={displayText}
+                        mode={hanRecite.rubyMode}
+                        unihanReady={hanRecite.unihanReady}
+                      />
+                    ) : (
+                      renderTextWithMantraRangeAndMerits(
+                        idx,
+                        displayText,
+                        mappedRange,
+                        mappedMeritSpans,
+                        showMeritMarks,
+                        meritSummaryTooltip,
+                        mappedFocusedTarget,
+                        idx === located?.firstPara
+                          ? (el) => {
+                              markRef.current = el;
+                            }
+                          : undefined
+                      )
                     )}
                   </p>
                   {!isLongParaWithTt && cbetaTtBlock}

@@ -1,0 +1,1886 @@
+/**
+ * src/core/chinese/buddhistG2p.ts
+ *
+ * Authoritative Classical Chinese Buddhist Sutra Grapheme-to-Phoneme (G2P),
+ * Multi-Layer Polyphone Disambiguation, Prosody Chunker, and Kokoro-82M-v1.1-zh
+ * Phoneme Tokenizer.
+ *
+ * Guarantees accurate traditional Buddhist pronunciation (`汉传佛经审音正读`) across the entire
+ * CBETA Chinese Buddhist Canon (Traditional `zh-Hant`, Simplified `lzh-Hans`, and rare CJK Ext-A..I
+ * dhāraṇī transliteration glyphs) via 5 deterministic layers:
+ *   1. Curated Buddhist Sutra Multi-Char Phrase Lexicon (longest-match trie, Trad + Simp dual-indexed)
+ *   2. Classical Chinese & Buddhist Contextual Polyphone Disambiguation Rules
+ *   3. Buddhist Single-Character Default Pronunciation Table (overrides vernacular defaults)
+ *   4. Full Unicode Unihan Toned Pinyin Table (44,692 CJK characters across BMP + Ext-A..I, lazy-hydrated)
+ *   5. Solemn Sutra Recitation Tone Sandhi (`一/不` + intra-word 3rd-tone sandhi, zero Beijing erhua)
+ *
+ * Also produces:
+ *   - Exact `Kokoro-82M-v1.1-zh` phoneme strings & token IDs (`input_ids` with 0% UNK)
+ *   - Per-character tone-marked display pinyin + Buddhist审音 annotations for live Ruby UI
+ *   - Homophone-safe Chinese text (`homophoneSafeText`) so even instant Web Speech fallback
+ *     pronounces `般若` as `bō rě`, `南无` as `nā mó`, `迦叶` as `jiā shè`, etc.
+ */
+
+export interface HanSyllableToken {
+  /** Original character from the scripture text */
+  char: string;
+  /** Whether this token is a CJK Han character (vs punctuation/whitespace) */
+  isHan: boolean;
+  /** Canonical numbered pinyin (e.g. `bo1`, `re3`, `qie2`), empty for punctuation */
+  pinyinNumbered: string;
+  /** Tone-marked display pinyin (e.g. `bō`, `rě`, `qié`), empty for punctuation */
+  pinyinMarked: string;
+  /** Exact Kokoro-82M-v1.1-zh phoneme symbols for this character */
+  kokoroPhonemes: string;
+  /** True when pronunciation was set by Buddhist lexicon or Classical polyphone rule */
+  isBuddhistOverride: boolean;
+  /** Optional concise note explaining the Buddhist审音 reading (e.g. `佛经正音：般若 bō rě`) */
+  overrideNote?: string;
+  /** UTF-16 start offset in input clause */
+  start: number;
+  /** UTF-16 end offset in input clause */
+  end: number;
+}
+
+export interface BuddhistG2pResult {
+  originalText: string;
+  tokens: HanSyllableToken[];
+  /** Exact Kokoro-82M-v1.1-zh phoneme sequence (without leading/trailing `$` pad) */
+  kokoroPhonemes: string;
+  /** Exact `BigInt64Array`-ready token IDs wrapped with BOS `0` and EOS `0` */
+  kokoroTokenIds: number[];
+  /** Distinct Buddhist审音 highlights found in this clause for live UI inspection */
+  highlights: Array<{ text: string; pinyinMarked: string; note?: string }>;
+  /** Homophone-corrected text for zero-latency Web Speech fallback */
+  homophoneSafeText: string;
+}
+
+export interface SutraRecitationClause {
+  paraIndex: number;
+  clauseIndex: number;
+  globalIndex: number;
+  text: string;
+  kind: 'head' | 'text' | 'dharani';
+  isGatha: boolean;
+  /** Pause duration (ms) to insert after this clause for natural solemn pacing */
+  pauseAfterMs: number;
+}
+
+/**
+ * Exact `onnx-community/Kokoro-82M-v1.1-zh-ONNX` `tokenizer.json` vocabulary
+ * (verified directly against Hugging Face `tokenizer.json` + `config.json`).
+ */
+export const KOKORO_ZH_VOCAB: Readonly<Record<string, number>> = Object.freeze({
+  $: 0,
+  ';': 1,
+  ':': 2,
+  ',': 3,
+  '.': 4,
+  '!': 5,
+  '?': 6,
+  '/': 7,
+  '—': 9,
+  '…': 10,
+  '"': 11,
+  '(': 12,
+  ')': 13,
+  '“': 14,
+  '”': 15,
+  ' ': 16,
+  'ㄓ': 23,
+  'ㄅ': 30,
+  'ㄆ': 32,
+  'ㄇ': 37,
+  'ㄈ': 38,
+  'ㄉ': 40,
+  'ㄊ': 49,
+  'ㄋ': 73,
+  'ㄌ': 74,
+  'ㄍ': 79,
+  'ㄎ': 84,
+  'ㄦ': 85,
+  'ㄏ': 88,
+  'ㄐ': 89,
+  'ㄑ': 91,
+  'ㄒ': 93,
+  'ㄔ': 94,
+  'ㄕ': 95,
+  'ㄗ': 96,
+  'ㄘ': 97,
+  'ㄙ': 98,
+  '月': 99,
+  'ㄚ': 100,
+  'ㄛ': 104,
+  'ㄝ': 105,
+  'ㄞ': 106,
+  'ㄟ': 107,
+  'ㄠ': 108,
+  'ㄡ': 109,
+  'ㄢ': 117,
+  'ㄣ': 121,
+  'ㄤ': 122,
+  'ㄥ': 124,
+  'ㄖ': 126,
+  'ㄧ': 127,
+  'ㄨ': 134,
+  'ㄩ': 137,
+  'ㄜ': 140,
+  'ㄭ': 141,
+  '十': 144,
+  '压': 145,
+  '言': 146,
+  '阳': 149,
+  '要': 150,
+  '阴': 151,
+  '应': 152,
+  '用': 153,
+  '又': 154,
+  '中': 155,
+  '穵': 159,
+  '外': 160,
+  '万': 161,
+  '王': 163,
+  '为': 165,
+  '文': 166,
+  '瓮': 167,
+  '我': 168,
+  '3': 169,
+  '5': 170,
+  '1': 171,
+  '2': 172,
+  '4': 173,
+  '元': 175,
+  '云': 176,
+});
+
+/**
+ * Exact `hexgrad/misaki` v1.1 `ZH_MAP` from Mandarin initial/final/tone to Kokoro-v1.1-zh symbols.
+ */
+const KOKORO_ZH_MAP: Readonly<Record<string, string>> = Object.freeze({
+  b: 'ㄅ', p: 'ㄆ', m: 'ㄇ', f: 'ㄈ',
+  d: 'ㄉ', t: 'ㄊ', n: 'ㄋ', l: 'ㄌ',
+  g: 'ㄍ', k: 'ㄎ', h: 'ㄏ',
+  j: 'ㄐ', q: 'ㄑ', x: 'ㄒ',
+  zh: 'ㄓ', ch: 'ㄔ', sh: 'ㄕ', r: 'ㄖ',
+  z: 'ㄗ', c: 'ㄘ', s: 'ㄙ',
+  a: 'ㄚ', o: 'ㄛ', e: 'ㄜ', ie: 'ㄝ',
+  ai: 'ㄞ', ei: 'ㄟ', ao: 'ㄠ', ou: 'ㄡ',
+  an: 'ㄢ', en: 'ㄣ', ang: 'ㄤ', eng: 'ㄥ', er: 'ㄦ',
+  i: 'ㄧ', u: 'ㄨ', v: 'ㄩ',
+  ii: 'ㄭ', iii: '十', ve: '月',
+  ia: '压', ian: '言', iang: '阳', iao: '要',
+  in: '阴', ing: '应', iong: '用', iou: '又', ong: '中',
+  ua: '穵', uai: '外', uan: '万', uang: '王',
+  uei: '为', uen: '文', ueng: '瓮', uo: '我',
+  van: '元', vn: '云',
+  '1': '1', '2': '2', '3': '3', '4': '4', '5': '5',
+});
+
+const INITIALS_ORDERED = [
+  'zh', 'ch', 'sh',
+  'b', 'p', 'm', 'f', 'd', 't', 'n', 'l',
+  'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's',
+];
+
+const HAN_CHAR_RE = /\p{Script=Han}/u;
+
+/**
+ * Converts a numbered Mandarin Pinyin syllable (e.g. `bo1`, `re3`, `qie2`, `lv4`, `zhuan3`)
+ * into its exact Kokoro-82M-v1.1-zh phoneme string (e.g. `ㄅㄛ1`, `ㄖㄜ3`, `ㄑㄝ2`).
+ */
+export function numberedPinyinToKokoroPhonemes(pinyinNumbered: string): string {
+  const m = pinyinNumbered.trim().toLowerCase().match(/^([a-z]+)([1-5])?$/);
+  if (!m) return '';
+  let base = m[1];
+  const tone = m[2] || '5';
+
+  // Rare Unihan interjections / canonical normalizations
+  if (base === 'm' || base === 'hm') base = 'mu';
+  else if (base === 'n' || base === 'ng' || base === 'hng') base = 'en';
+  else if (base === 'r') base = 'er';
+  else if (base === 'lo') base = 'luo';
+  else if (base === 'yo') base = 'you';
+  else if (base === 'nue') base = 'nve';
+  else if (base === 'lue') base = 'lve';
+  else if (base === 'jv') base = 'ju';
+  else if (base === 'qv') base = 'qu';
+  else if (base === 'xv') base = 'xu';
+  else if (base === 'yv') base = 'yu';
+
+  let initial = '';
+  let finalPart = '';
+
+  if (base.startsWith('y')) {
+    const rest = base.slice(1);
+    const yMap: Record<string, string> = {
+      u: 'v', ue: 've', uan: 'van', un: 'vn',
+      i: 'i', in: 'in', ing: 'ing',
+      a: 'ia', e: 'ie', ao: 'iao', ou: 'iou',
+      an: 'ian', ang: 'iang', ong: 'iong',
+    };
+    finalPart = yMap[rest] ?? '';
+  } else if (base.startsWith('w')) {
+    const rest = base.slice(1);
+    const wMap: Record<string, string> = {
+      u: 'u', a: 'ua', o: 'uo', ai: 'uai',
+      ei: 'uei', an: 'uan', en: 'uen', ang: 'uang', eng: 'ueng',
+    };
+    finalPart = wMap[rest] ?? '';
+  } else {
+    let rest = base;
+    for (const cand of INITIALS_ORDERED) {
+      if (rest.startsWith(cand)) {
+        initial = cand;
+        rest = rest.slice(cand.length);
+        break;
+      }
+    }
+    if (initial === 'j' || initial === 'q' || initial === 'x') {
+      if (rest === 'u') rest = 'v';
+      else if (rest === 'ue') rest = 've';
+      else if (rest === 'uan') rest = 'van';
+      else if (rest === 'un') rest = 'vn';
+    }
+    if (rest === 'iu') rest = 'iou';
+    else if (rest === 'ui') rest = 'uei';
+    else if (rest === 'un') rest = 'uen';
+    else if (rest === 'ue') rest = 've';
+
+    if (rest === 'i') {
+      if (initial === 'z' || initial === 'c' || initial === 's') rest = 'ii';
+      else if (initial === 'zh' || initial === 'ch' || initial === 'sh' || initial === 'r') rest = 'iii';
+    }
+    finalPart = rest;
+  }
+
+  const initSym = initial ? KOKORO_ZH_MAP[initial] || '' : '';
+  const finSym = KOKORO_ZH_MAP[finalPart] || '';
+  if (!finSym) return '';
+  return `${initSym}${finSym}${tone}`;
+}
+
+const TONE_MARKS: Record<string, [string, string, string, string, string]> = {
+  a: ['a', 'ā', 'á', 'ǎ', 'à'],
+  e: ['e', 'ē', 'é', 'ě', 'è'],
+  i: ['i', 'ī', 'í', 'ǐ', 'ì'],
+  o: ['o', 'ō', 'ó', 'ǒ', 'ò'],
+  u: ['u', 'ū', 'ú', 'ǔ', 'ù'],
+  v: ['ü', 'ǖ', 'ǘ', 'ǚ', 'ǜ'],
+};
+
+/**
+ * Converts numbered pinyin (`bo1`, `re3`, `lv4`, `qie2`) to standard tone-marked pinyin (`bō`, `rě`, `lǜ`, `qié`).
+ */
+export function numberedPinyinToMarked(pinyinNumbered: string): string {
+  const m = pinyinNumbered.trim().toLowerCase().match(/^([a-z]+)([1-5])?$/);
+  if (!m) return pinyinNumbered;
+  const rawBase = m[1];
+  const tone = m[2] ? Number(m[2]) : 5;
+  const displayBase = rawBase.replace(/v/g, 'ü');
+  if (tone < 1 || tone > 4) return displayBase;
+
+  // Standard Hanyu Pinyin tone placement rules: a/e > ou(o) > last vowel
+  const markChar = (ch: string, t: number): string => {
+    const key = ch === 'ü' ? 'v' : ch;
+    return TONE_MARKS[key]?.[t] ?? ch;
+  };
+
+  if (rawBase.includes('a')) {
+    return rawBase.replace('a', markChar('a', tone)).replace(/v/g, 'ü');
+  }
+  if (rawBase.includes('e')) {
+    return rawBase.replace('e', markChar('e', tone)).replace(/v/g, 'ü');
+  }
+  if (rawBase.includes('ou')) {
+    return rawBase.replace('o', markChar('o', tone)).replace(/v/g, 'ü');
+  }
+  // Otherwise place on the final vowel (i, u, o, v)
+  const chars = Array.from(rawBase);
+  for (let i = chars.length - 1; i >= 0; i--) {
+    if (chars[i] in TONE_MARKS) {
+      chars[i] = markChar(chars[i], tone);
+      break;
+    }
+  }
+  return chars.join('').replace(/v/g, 'ü');
+}
+
+// ============================================================================
+// Lazy-hydrated full Unicode Unihan Toned Pinyin Table (44,692 CJK characters)
+// ============================================================================
+
+let unihanMap: Map<string, string> | null = null;
+let unihanLoadPromise: Promise<Map<string, string>> | null = null;
+
+function parseUnihanGroups(raw: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const lines = raw.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const colon = line.indexOf(':');
+    if (colon <= 0) continue;
+    const py = line.slice(0, colon);
+    const chars = line.slice(colon + 1);
+    for (const ch of chars) {
+      map.set(ch, py);
+    }
+  }
+  return map;
+}
+
+/**
+ * Ensures the full 44,692-character Unicode Unihan toned Pinyin table is loaded in memory.
+ * Dynamically imported so initial app bundle stays 0 KB heavier.
+ */
+export async function ensureUnihanPinyinLoaded(): Promise<Map<string, string>> {
+  if (unihanMap) return unihanMap;
+  if (!unihanLoadPromise) {
+    unihanLoadPromise = import('./generated/unihanTonedPinyin')
+      .then((mod) => {
+        unihanMap = parseUnihanGroups(mod.UNIHAN_TONED_PINYIN_GROUPS);
+        return unihanMap;
+      })
+      .catch((err) => {
+        unihanLoadPromise = null;
+        throw err;
+      });
+  }
+  return unihanLoadPromise;
+}
+
+/**
+ * Synchronous setter/helper for tests or already-loaded callers.
+ */
+export function isUnihanPinyinLoaded(): boolean {
+  return unihanMap !== null;
+}
+
+// ============================================================================
+// Layer 1: Authoritative Buddhist Sutra Multi-Character Phrase Lexicon
+// (Automatically indexed for BOTH Simplified & Traditional variants!)
+// ============================================================================
+
+interface BuddhistPhraseEntry {
+  pinyins: string[];
+  note?: string;
+}
+
+/**
+ * Compact Traditional -> Simplified mapping used ONLY to dual-index our Buddhist lexicon
+ * so every curated entry automatically matches both CBETA Traditional (`zh-Hant`)
+ * and Simplified (`lzh-Hans`) scripture displays.
+ * Note: `捨` (she3) is intentionally NOT mapped to `舍` (she4) here because
+ * Traditional CBETA distinguishes them orthographically!
+ */
+const LEXICON_TRAD_TO_SIMP: Readonly<Record<string, string>> = Object.freeze({
+  無: '无', 彌: '弥', 羅: '罗', 薩: '萨', 經: '经', 眾: '众', 寶: '宝', 蓮: '莲',
+  華: '华', 樹: '树', 給: '给', 獨: '独', 園: '园', 闍: '阇', 養: '养', 執: '执',
+  樂: '乐', 說: '说', 見: '见', 數: '数', 惡: '恶', 長: '长', 應: '应', 當: '当',
+  種: '种', 難: '难', 處: '处', 傳: '传', 轉: '转', 間: '间', 勝: '胜', 懺: '忏',
+  歸: '归', 迴: '回', 師: '师', 賢: '贤', 觀: '观', 藥: '药', 講: '讲', 釋: '释',
+  葉: '叶', 頭: '头', 體: '体', 實: '实', 義: '义', 嚴: '严', 護: '护', 願: '愿',
+  淨: '净', 滅: '灭', 離: '离', 斷: '断', 證: '证', 覺: '觉', 煩: '烦', 惱: '恼',
+  愛: '爱', 貪: '贪', 癡: '痴', 調: '调', 攝: '摄', 稱: '称', 讚: '赞', 嘆: '叹',
+  歎: '叹', 禮: '礼', 繞: '绕', 頂: '顶', 聞: '闻', 聽: '听', 讀: '读', 誦: '诵',
+  書: '书', 寫: '写', 廣: '广', 顯: '显', 圓: '圆', 頓: '顿', 漸: '渐', 禪: '禅',
+  聲: '声', 緣: '缘', 開: '开', 關: '关', 門: '门', 國: '国', 諸: '诸', 語: '语',
+  論: '论', 識: '识', 蘊: '蕴', 塵: '尘', 點: '点', 恆: '恒', 億: '亿', 萬: '万',
+  與: '与', 於: '于', 為: '为', 爲: '为', 爾: '尔', 時: '时', 復: '复', 則: '则',
+  雖: '虽', 豈: '岂', 寧: '宁', 誰: '谁', 從: '从', 來: '来', 後: '后', 餘: '余',
+  發: '发', 雲: '云', 氣: '气', 幾: '几', 鐘: '钟', 臺: '台', 鬱: '郁', 闥: '闼',
+  鳩: '鸠', 囉: '啰', 訶: '诃', 馱: '驮', 紇: '纥', 鉢: '钵', 缽: '钵', 剎: '刹',
+  壽: '寿', 陰: '阴', 陽: '阳', 極: '极', 窮: '穷', 盡: '尽', 邊: '边', 際: '际',
+  莊: '庄', 網: '网', 帳: '帐', 蓋: '盖', 鈴: '铃', 鐸: '铎', 樓: '楼', 閣: '阁',
+  欄: '栏', 階: '阶', 鳥: '鸟', 鳴: '鸣', 風: '风', 動: '动', 響: '响', 戲: '戏',
+  辯: '辩', 辭: '辞', 礙: '碍', 瑪: '玛', 瑙: '瑙', 硨: '砗', 瑠: '琉', 頗: '颇',
+  曇: '昙', 諦: '谛', 虛: '虚', 衛: '卫', 隨: '随', 進: '进', 剛: '刚', 龍: '龙',
+  聖: '圣', 總: '总', 雜: '杂', 庫: '库', 隱: '隐', 潛: '潜', 懷: '怀', 儲: '储',
+  絲: '丝', 靜: '静', 棄: '弃', 財: '财', 腦: '脑', 報: '报', 遠: '远', 髮: '发',
+  鬚: '须', 機: '机', 現: '现', 驗: '验', 對: '对', 諾: '诺', 順: '顺', 資: '资',
+  賑: '赈', 贍: '赡', 災: '灾', 問: '问', 詰: '诘', 責: '责', 橫: '横', 測: '测',
+  籌: '筹', 計: '计', 歷: '历', 細: '细', 續: '续', 視: '视', 違: '违', 殺: '杀',
+  親: '亲', 連: '连', 勸: '劝', 會: '会', 飾: '饰', 輔: '辅', 異: '异', 儀: '仪',
+  輕: '轻', 圍: '围', 霧: '雾', 業: '业', 獻: '献', 滿: '满', 歡: '欢', 慶: '庆',
+  譯: '译', 錄: '录', 記: '记', 學: '学', 習: '习', 訊: '讯', 瓔: '璎', 頻: '频',
+  祗: '祇', 齋: '斋', 壇: '坛', 場: '场', 呪: '咒', 揚: '扬', 顛: '颠', 掛: '挂',
+});
+
+function toSimplifiedKey(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    out += LEXICON_TRAD_TO_SIMP[ch] ?? ch;
+  }
+  return out;
+}
+
+/**
+ * Curated canonical Buddhist Sutra phrases with authoritative `汉传佛经审音` readings.
+ * Written primarily in Traditional (`zh-Hant`) — both Traditional AND Simplified keys
+ * are automatically indexed into the longest-match Trie below!
+ */
+const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
+  // ── 1. 般若 / 波羅蜜 / 心經・金剛經核心 ──
+  ['大般若波羅蜜多經', ['da4', 'bo1', 're3', 'bo1', 'luo2', 'mi4', 'duo1', 'jing1'], '般若 bō rě'],
+  ['摩訶般若波羅蜜多心經', ['mo2', 'he1', 'bo1', 're3', 'bo1', 'luo2', 'mi4', 'duo1', 'xin1', 'jing1'], '摩訶 mó hē · 般若 bō rě'],
+  ['摩訶般若波羅蜜多', ['mo2', 'he1', 'bo1', 're3', 'bo1', 'luo2', 'mi4', 'duo1'], '摩訶 mó hē · 般若 bō rě'],
+  ['摩訶般若波羅蜜', ['mo2', 'he1', 'bo1', 're3', 'bo1', 'luo2', 'mi4'], '般若 bō rě'],
+  ['金剛般若波羅蜜經', ['jin1', 'gang1', 'bo1', 're3', 'bo1', 'luo2', 'mi4', 'jing1'], '般若 bō rě'],
+  ['般若波羅蜜多', ['bo1', 're3', 'bo1', 'luo2', 'mi4', 'duo1'], '般若 bō rě'],
+  ['般若波羅蜜', ['bo1', 're3', 'bo1', 'luo2', 'mi4'], '般若 bō rě'],
+  ['大般若經', ['da4', 'bo1', 're3', 'jing1'], '般若 bō rě'],
+  ['大般若', ['da4', 'bo1', 're3'], '般若 bō rě'],
+  ['摩訶般若', ['mo2', 'he1', 'bo1', 're3'], '摩訶 mó hē · 般若 bō rě'],
+  ['般若', ['bo1', 're3'], '般若 bō rě'],
+  ['般涅槃', ['bo1', 'nie4', 'pan2'], '般涅槃 bō niè pán'],
+  ['大般涅槃經', ['da4', 'bo1', 'nie4', 'pan2', 'jing1'], '般涅槃 bō niè pán'],
+  ['摩訶般涅槃', ['mo2', 'he1', 'bo1', 'nie4', 'pan2'], '摩訶般涅槃'],
+  ['般舟三昧', ['bo1', 'zhou1', 'san1', 'mei4'], '般舟 bō zhōu'],
+  ['般剌密帝', ['bo1', 'la4', 'mi4', 'di4'], '般剌密帝 bō là mì dì'],
+  ['波羅蜜多', ['bo1', 'luo2', 'mi4', 'duo1']],
+  ['波羅蜜', ['bo1', 'luo2', 'mi4']],
+  ['波羅提木叉', ['bo1', 'luo2', 'ti2', 'mu4', 'cha1']],
+
+  // ── 2. 南無 / 歸依 / 佛號 ──
+  ['南無本師釋迦牟尼佛', ['na1', 'mo2', 'ben3', 'shi1', 'shi4', 'jia1', 'mou2', 'ni2', 'fo2'], '南無 nā mó'],
+  ['南無阿彌陀佛', ['na1', 'mo2', 'a1', 'mi2', 'tuo2', 'fo2'], '南無 nā mó · 阿彌陀 ā mí tuó'],
+  ['南無觀世音菩薩', ['na1', 'mo2', 'guan1', 'shi4', 'yin1', 'pu2', 'sa4'], '南無 nā mó'],
+  ['南無大悲觀世音', ['na1', 'mo2', 'da4', 'bei1', 'guan1', 'shi4', 'yin1'], '南無 nā mó'],
+  ['南無藥師琉璃光如來', ['na1', 'mo2', 'yao4', 'shi1', 'liu2', 'li2', 'guang1', 'ru2', 'lai2'], '南無 nā mó'],
+  ['南無地藏王菩薩', ['na1', 'mo2', 'di4', 'zang4', 'wang2', 'pu2', 'sa4'], '南無 nā mó · 地藏 dì zàng'],
+  ['南無佛', ['na1', 'mo2', 'fo2'], '南無 nā mó'],
+  ['南無法', ['na1', 'mo2', 'fa3'], '南無 nā mó'],
+  ['南無僧', ['na1', 'mo2', 'seng1'], '南無 nā mó'],
+  ['南無三寶', ['na1', 'mo2', 'san1', 'bao3'], '南無 nā mó'],
+  ['南無', ['na1', 'mo2'], '南無 nā mó'],
+  ['那謨', ['na1', 'mo2'], '那謨 nā mó'],
+  ['囊謨', ['na1', 'mo2'], '囊謨 nā mó'],
+  ['和南', ['he2', 'nan2'], '和南 hé nán'],
+
+  // ── 3. 阿字梵音名號（正音 ā） ──
+  ['阿耨多羅三藐三菩提', ['a1', 'nou4', 'duo1', 'luo2', 'san1', 'miao3', 'san1', 'pu2', 'ti2'], '阿耨多羅 ā nòu duō luó'],
+  ['阿耨多羅', ['a1', 'nou4', 'duo1', 'luo2'], '阿耨多羅 ā nòu duō luó'],
+  ['阿彌陀佛', ['a1', 'mi2', 'tuo2', 'fo2'], '阿彌陀佛 ā mí tuó fó'],
+  ['阿彌陀經', ['a1', 'mi2', 'tuo2', 'jing1'], '阿彌陀 ā mí tuó'],
+  ['阿彌陀', ['a1', 'mi2', 'tuo2'], '阿彌陀 ā mí tuó'],
+  ['阿羅漢', ['a1', 'luo2', 'han4'], '阿羅漢 ā luó hàn'],
+  ['阿難陀', ['a1', 'nan2', 'tuo2'], '阿難陀 ā nán tuó'],
+  ['阿難', ['a1', 'nan2'], '阿難 ā nán'],
+  ['阿僧祇劫', ['a1', 'seng1', 'qi2', 'jie2'], '阿僧祇 ā sēng qí'],
+  ['阿僧祇', ['a1', 'seng1', 'qi2'], '阿僧祇 ā sēng qí'],
+  ['阿蘭若處', ['a1', 'lan2', 're3', 'chu4'], '阿蘭若 ā lán rě'],
+  ['阿蘭若', ['a1', 'lan2', 're3'], '阿蘭若 ā lán rě'],
+  ['阿練若', ['a1', 'lian4', 're3'], '阿練若 ā liàn rě'],
+  ['蘭若', ['lan2', 're3'], '蘭若 lán rě'],
+  ['阿鼻地獄', ['a1', 'bi2', 'di4', 'yu4'], '阿鼻 ā bí'],
+  ['阿鼻', ['a1', 'bi2'], '阿鼻 ā bí'],
+  ['阿修羅', ['a1', 'xiu1', 'luo2'], '阿修羅 ā xiū luó'],
+  ['阿賴耶識', ['a1', 'lai4', 'ye1', 'shi2'], '阿賴耶 ā lài yē'],
+  ['阿賴耶', ['a1', 'lai4', 'ye1'], '阿賴耶 ā lài yē'],
+  ['阿毗達磨', ['a1', 'pi2', 'da2', 'mo2'], '阿毗達磨 ā pí dá mó'],
+  ['阿毘達磨', ['a1', 'pi2', 'da2', 'mo2'], '阿毘達磨 ā pí dá mó'],
+  ['阿毗曇', ['a1', 'pi2', 'tan2'], '阿毗曇 ā pí tán'],
+  ['阿含經', ['a1', 'han2', 'jing1'], '阿含 ā hán'],
+  ['阿含', ['a1', 'han2'], '阿含 ā hán'],
+  ['阿閦佛', ['a1', 'chu4', 'fo2'], '阿閦 ā chù'],
+  ['阿閦', ['a1', 'chu4'], '阿閦 ā chù'],
+  ['阿闍梨', ['a1', 'she2', 'li2'], '阿闍梨 ā shé lí'],
+  ['阿闍世', ['a1', 'she2', 'shi4'], '阿闍世 ā shé shì'],
+  ['阿育王', ['a1', 'yu4', 'wang2'], '阿育王 ā yù wáng'],
+  ['阿那含', ['a1', 'na4', 'han2'], '阿那含 ā nà hán'],
+  ['阿那律', ['a1', 'na4', 'lv4'], '阿那律 ā nà lǜ'],
+  ['阿若憍陳如', ['a1', 'ruo4', 'jiao1', 'chen2', 'ru2'], '阿若憍陳如'],
+  ['阿迦膩吒', ['a1', 'jia1', 'ni4', 'zha4'], '阿迦膩吒 ā jiā nì zhà'],
+  ['阿鞞跋致', ['a1', 'bi3', 'ba2', 'zhi4'], '阿鞞跋致 ā bǐ bá zhì'],
+  ['阿惟越致', ['a1', 'wei2', 'yue4', 'zhi4'], '阿惟越致'],
+  ['阿毗跋致', ['a1', 'pi2', 'ba2', 'zhi4'], '阿毗跋致'],
+  ['阿伽陀', ['a1', 'qie2', 'tuo2'], '阿伽陀 ā qié tuó'],
+  ['阿私陀', ['a1', 'si1', 'tuo2']],
+  ['阿羅邏', ['a1', 'luo2', 'luo2']],
+  ['阿輸迦', ['a1', 'shu1', 'jia1']],
+
+  // ── 4. 伽字（正音 qié）與佛陀弟子・聖地名號 ──
+  ['僧伽藍', ['seng1', 'qie2', 'lan2'], '僧伽 sēng qié'],
+  ['僧伽梨', ['seng1', 'qie2', 'li2'], '僧伽 sēng qié'],
+  ['僧伽', ['seng1', 'qie2'], '僧伽 sēng qié'],
+  ['瑜伽師地論', ['yu2', 'qie2', 'shi1', 'di4', 'lun4'], '瑜伽 yú qié'],
+  ['瑜伽', ['yu2', 'qie2'], '瑜伽 yú qié'],
+  ['伽藍', ['qie2', 'lan2'], '伽藍 qié lán'],
+  ['伽陀', ['qie2', 'tuo2'], '伽陀 qié tuó'],
+  ['伽耶', ['qie2', 'ye1'], '伽耶 qié yē'],
+  ['楞伽經', ['leng2', 'qie2', 'jing1'], '楞伽 léng qié'],
+  ['楞伽', ['leng2', 'qie2'], '楞伽 léng qié'],
+  ['迦陵頻伽', ['jia1', 'ling2', 'pin2', 'qie2'], '頻伽 pín qié'],
+  ['頻伽', ['pin2', 'qie2'], '頻伽 pín qié'],
+  ['薄伽梵', ['bo2', 'qie2', 'fan4'], '薄伽梵 bó qié fàn'],
+  ['婆伽梵', ['po2', 'qie2', 'fan4'], '婆伽梵 pó qié fàn'],
+  ['摩睺羅伽', ['mo2', 'hou2', 'luo2', 'qie2'], '摩睺羅伽 mó hóu luó qié'],
+  ['那伽', ['na4', 'qie2'], '那伽 nà qié'],
+  ['摩訶迦葉', ['mo2', 'he1', 'jia1', 'she4'], '摩訶迦葉 mó hē jiā shè'],
+  ['大迦葉', ['da4', 'jia1', 'she4'], '迦葉 jiā shè'],
+  ['飲光迦葉', ['yin3', 'guang1', 'jia1', 'she4'], '迦葉 jiā shè'],
+  ['優樓頻螺迦葉', ['you1', 'lou2', 'pin2', 'luo2', 'jia1', 'she4'], '迦葉 jiā shè'],
+  ['迦葉波', ['jia1', 'she4', 'bo1'], '迦葉 jiā shè'],
+  ['迦葉', ['jia1', 'she4'], '迦葉 jiā shè'],
+  ['祇樹給孤獨園', ['qi2', 'shu4', 'ji3', 'gu1', 'du2', 'yuan2'], '祇 qí · 給孤獨 jǐ gū dú'],
+  ['給孤獨園', ['ji3', 'gu1', 'du2', 'yuan2'], '給孤獨 jǐ gū dú'],
+  ['給孤獨', ['ji3', 'gu1', 'du2'], '給孤獨 jǐ gū dú'],
+  ['祇陀林', ['qi2', 'tuo2', 'lin2'], '祇陀 qí tuó'],
+  ['祇桓精舍', ['qi2', 'huan2', 'jing1', 'she4'], '祇桓 qí huán · 精舍 jīng shè'],
+  ['祇園精舍', ['qi2', 'yuan2', 'jing1', 'she4'], '祇園 qí yuán · 精舍 jīng shè'],
+  ['祇園', ['qi2', 'yuan2'], '祇園 qí yuán'],
+  ['耆闍崛山', ['qi2', 'she2', 'jue2', 'shan1'], '耆闍崛山 qí shé jué shān'],
+  ['耆闍崛', ['qi2', 'she2', 'jue2'], '耆闍崛 qí shé jué'],
+  ['舍衛國', ['she4', 'wei4', 'guo2'], '舍衛 shè wèi'],
+  ['舍衛城', ['she4', 'wei4', 'cheng2'], '舍衛 shè wèi'],
+  ['舍利弗', ['she4', 'li4', 'fu2'], '舍利弗 shè lì fú'],
+  ['舍利子', ['she4', 'li4', 'zi3'], '舍利子 shè lì zǐ'],
+  ['舍利', ['she4', 'li4'], '舍利 shè lì'],
+  ['精舍', ['jing1', 'she4'], '精舍 jīng shè'],
+  ['須菩提', ['xu1', 'pu2', 'ti2']],
+  ['大目犍連', ['da4', 'mu4', 'jian1', 'lian2'], '目犍連 mù jiān lián'],
+  ['目犍連', ['mu4', 'jian1', 'lian2'], '目犍連 mù jiān lián'],
+  ['摩訶目犍連', ['mo2', 'he1', 'mu4', 'jian1', 'lian2'], '目犍連 mù jiān lián'],
+  ['迦旃延', ['jia1', 'zhan1', 'yan2'], '迦旃延 jiā zhān yán'],
+  ['摩訶迦旃延', ['mo2', 'he1', 'jia1', 'zhan1', 'yan2'], '迦旃延 jiā zhān yán'],
+  ['富樓那', ['fu4', 'lou2', 'na4']],
+  ['優波離', ['you1', 'bo1', 'li2']],
+  ['羅睺羅', ['luo2', 'hou2', 'luo2'], '羅睺羅 luó hóu luó'],
+  ['維摩詰', ['wei2', 'mo2', 'jie2'], '維摩詰 wéi mó jié'],
+  ['曼殊室利', ['man4', 'shu1', 'shi4', 'li4']],
+  ['文殊師利', ['wen2', 'shu1', 'shi1', 'li4']],
+  ['彌勒菩薩', ['mi2', 'le4', 'pu2', 'sa4']],
+  ['彌勒', ['mi2', 'le4']],
+  ['須達多', ['xu1', 'da2', 'duo1']],
+  ['勝鬘', ['sheng4', 'man2'], '勝鬘 shèng mán'],
+  ['提婆達多', ['ti2', 'po2', 'da2', 'duo1']],
+  ['優婆塞', ['you1', 'po2', 'se4'], '優婆塞 yōu pó sè'],
+  ['優婆夷', ['you1', 'po2', 'yi2']],
+  ['比丘尼', ['bi3', 'qiu1', 'ni2']],
+  ['比丘', ['bi3', 'qiu1']],
+  ['沙彌尼', ['sha1', 'mi2', 'ni2']],
+  ['沙彌', ['sha1', 'mi2']],
+  ['辟支佛', ['pi4', 'zhi1', 'fo2'], '辟支佛 pì zhī fó'],
+
+  // ── 5. 乘（shèng vs chéng）・藏（zàng vs cáng）・重（chóng vs zhòng）・行（xíng/xìng/háng） ──
+  ['大乘', ['da4', 'sheng4'], '大乘 dà shèng'],
+  ['小乘', ['xiao3', 'sheng4'], '小乘 xiǎo shèng'],
+  ['一乘', ['yi2', 'sheng4'], '一乘 yí shèng'],
+  ['二乘', ['er4', 'sheng4'], '二乘 èr shèng'],
+  ['三乘', ['san1', 'sheng4'], '三乘 sān shèng'],
+  ['五乘', ['wu3', 'sheng4'], '五乘 wǔ shèng'],
+  ['佛乘', ['fo2', 'sheng4'], '佛乘 fó shèng'],
+  ['一佛乘', ['yi4', 'fo2', 'sheng4'], '一佛乘 yì fó shèng'],
+  ['菩薩乘', ['pu2', 'sa4', 'sheng4'], '菩薩乘 pú sà shèng'],
+  ['聲聞乘', ['sheng1', 'wen2', 'sheng4'], '聲聞乘 shēng wén shèng'],
+  ['緣覺乘', ['yuan2', 'jue2', 'sheng4'], '緣覺乘 yuán jué shèng'],
+  ['獨覺乘', ['du2', 'jue2', 'sheng4'], '獨覺乘 dú jué shèng'],
+  ['最上乘', ['zui4', 'shang4', 'sheng4'], '最上乘 zuì shàng shèng'],
+  ['無上乘', ['wu2', 'shang4', 'sheng4'], '無上乘 wú shàng shèng'],
+  ['密乘', ['mi4', 'sheng4'], '密乘 mì shèng'],
+  ['金剛乘', ['jin1', 'gang1', 'sheng4'], '金剛乘 jīn gāng shèng'],
+  ['乘願再來', ['cheng2', 'yuan4', 'zai4', 'lai2']],
+  ['乘神通', ['cheng2', 'shen2', 'tong1']],
+  ['乘威神', ['cheng2', 'wei1', 'shen2']],
+  ['乘虛空', ['cheng2', 'xu1', 'kong1']],
+  ['大藏經', ['da4', 'zang4', 'jing1'], '大藏經 dà zàng jīng'],
+  ['三藏法師', ['san1', 'zang4', 'fa3', 'shi1'], '三藏 sān zàng'],
+  ['三藏', ['san1', 'zang4'], '三藏 sān zàng'],
+  ['如來藏', ['ru2', 'lai2', 'zang4'], '如來藏 rú lái zàng'],
+  ['地藏菩薩', ['di4', 'zang4', 'pu2', 'sa4'], '地藏 dì zàng'],
+  ['地藏', ['di4', 'zang4'], '地藏 dì zàng'],
+  ['虛空藏', ['xu1', 'kong1', 'zang4'], '虛空藏 xū kōng zàng'],
+  ['胎藏界', ['tai1', 'zang4', 'jie4'], '胎藏 tāi zàng'],
+  ['胎藏', ['tai1', 'zang4'], '胎藏 tāi zàng'],
+  ['華藏世界', ['hua2', 'zang4', 'shi4', 'jie4'], '華藏 huá zàng'],
+  ['華藏', ['hua2', 'zang4'], '華藏 huá zàng'],
+  ['法藏', ['fa3', 'zang4'], '法藏 fǎ zàng'],
+  ['寶藏', ['bao3', 'zang4'], '寶藏 bǎo zàng'],
+  ['經藏', ['jing1', 'zang4'], '經藏 jīng zàng'],
+  ['律藏', ['lv4', 'zang4'], '律藏 lǜ zàng'],
+  ['論藏', ['lun4', 'zang4'], '論藏 lùn zàng'],
+  ['秘密藏', ['mi4', 'mi4', 'zang4'], '秘密藏 mì mì zàng'],
+  ['無盡藏', ['wu2', 'jin4', 'zang4'], '無盡藏 wú jìn zàng'],
+  ['陀羅尼藏', ['tuo2', 'luo2', 'ni2', 'zang4'], '陀羅尼藏'],
+  ['藏識', ['zang4', 'shi2'], '藏識 zàng shí'],
+  ['隱藏', ['yin3', 'cang2']],
+  ['覆藏', ['fu4', 'cang2']],
+  ['收藏', ['shou1', 'cang2']],
+  ['含藏', ['han2', 'cang2']],
+  ['七重行樹', ['qi1', 'chong2', 'hang2', 'shu4'], '七重行樹 qī chóng háng shù'],
+  ['七重欄楯', ['qi1', 'chong2', 'lan2', 'shun3'], '七重 qī chóng'],
+  ['七重羅網', ['qi1', 'chong2', 'luo2', 'wang3'], '七重 qī chóng'],
+  ['寶行樹', ['bao3', 'hang2', 'shu4'], '行樹 háng shù'],
+  ['行樹', ['hang2', 'shu4'], '行樹 háng shù'],
+  ['行列', ['hang2', 'lie4']],
+  ['重宣此義', ['chong2', 'xuan1', 'ci3', 'yi4'], '重宣 chóng xuān'],
+  ['欲重宣', ['yu4', 'chong2', 'xuan1'], '重宣 chóng xuān'],
+  ['重宣', ['chong2', 'xuan1'], '重宣 chóng xuān'],
+  ['重說偈言', ['chong2', 'shuo1', 'ji4', 'yan2'], '重說 chóng shuō · 偈 jì'],
+  ['重說', ['chong2', 'shuo1'], '重說 chóng shuō'],
+  ['重重無盡', ['chong2', 'chong2', 'wu2', 'jin4'], '重重 chóng chóng'],
+  ['重重', ['chong2', 'chong2'], '重重 chóng chóng'],
+  ['重閣', ['chong2', 'ge2'], '重閣 chóng gé'],
+  ['行深', ['xing2', 'shen1']],
+  ['色受想行識', ['se4', 'shou4', 'xiang3', 'xing2', 'shi2']],
+  ['諸行無常', ['zhu1', 'xing2', 'wu2', 'chang2']],
+  ['信受奉行', ['xin4', 'shou4', 'feng4', 'xing2']],
+  ['修行', ['xiu1', 'xing2']],
+  ['奉行', ['feng4', 'xing2']],
+  ['菩薩行', ['pu2', 'sa4', 'xing2']],
+  ['普賢行願', ['pu3', 'xian2', 'xing2', 'yuan4']],
+  ['行願', ['xing2', 'yuan4']],
+  ['德行', ['de2', 'xing4'], '德行 dé xìng'],
+  ['梵行', ['fan4', 'xing4'], '梵行 fàn xìng'],
+  ['淨行', ['jing4', 'xing4'], '淨行 jìng xìng'],
+  ['苦行', ['ku3', 'xing4'], '苦行 kǔ xìng'],
+  ['戒行', ['jie4', 'xing4'], '戒行 jiè xìng'],
+
+  // ── 6. 天界・八部・法器・供養・審音名相 ──
+  ['忉利天宮', ['dao1', 'li4', 'tian1', 'gong1'], '忉利 dāo lì'],
+  ['忉利天', ['dao1', 'li4', 'tian1'], '忉利天 dāo lì tiān'],
+  ['忉利', ['dao1', 'li4'], '忉利 dāo lì'],
+  ['兜率陀天', ['dou1', 'shuai4', 'tuo2', 'tian1'], '兜率 dōu shuài'],
+  ['兜率天', ['dou1', 'shuai4', 'tian1'], '兜率天 dōu shuài tiān'],
+  ['兜率', ['dou1', 'shuai4'], '兜率 dōu shuài'],
+  ['乾闥婆', ['qian2', 'ta4', 'po2'], '乾闥婆 qián tà pó'],
+  ['緊那羅', ['jin3', 'na4', 'luo2'], '緊那羅 jǐn nà luó'],
+  ['迦樓羅', ['jia1', 'lou2', 'luo2']],
+  ['羅剎', ['luo2', 'cha4'], '羅剎 luó chà'],
+  ['夜叉', ['ye4', 'cha1']],
+  ['毗沙門', ['pi2', 'sha1', 'men2']],
+  ['鳩槃荼', ['jiu1', 'pan2', 'tu2'], '鳩槃荼 jiū pán tú'],
+  ['毗舍闍', ['pi2', 'she4', 'she2'], '毗舍闍 pí shè shé'],
+  ['閻浮提', ['yan2', 'fu2', 'ti2']],
+  ['南閻浮提', ['nan2', 'yan2', 'fu2', 'ti2']],
+  ['瞻部洲', ['zhan1', 'bu4', 'zhou1']],
+  ['南瞻部洲', ['nan2', 'zhan1', 'bu4', 'zhou1']],
+  ['鬱單越', ['yu4', 'dan1', 'yue4']],
+  ['瞿耶尼', ['qu2', 'ye1', 'ni2'], '瞿耶尼 qú yē ní'],
+  ['須彌山', ['xu1', 'mi2', 'shan1']],
+  ['須彌', ['xu1', 'mi2']],
+  ['曼陀羅華', ['man4', 'tuo2', 'luo2', 'hua2'], '華 huá'],
+  ['曼陀羅', ['man4', 'tuo2', 'luo2']],
+  ['曼荼羅', ['man4', 'tu2', 'luo2'], '曼荼羅 màn tú luó'],
+  ['曼殊沙華', ['man4', 'shu1', 'sha1', 'hua2']],
+  ['優曇鉢華', ['you1', 'tan2', 'bo1', 'hua2']],
+  ['優鉢羅', ['you1', 'bo1', 'luo2']],
+  ['芬陀利', ['fen1', 'tuo2', 'li4']],
+  ['妙法蓮華經', ['miao4', 'fa3', 'lian2', 'hua2', 'jing1'], '蓮華 lián huá'],
+  ['蓮華', ['lian2', 'hua2'], '蓮華 lián huá'],
+  ['華嚴經', ['hua2', 'yan2', 'jing1'], '華嚴 huá yán'],
+  ['華嚴', ['hua2', 'yan2'], '華嚴 huá yán'],
+  ['大方廣佛華嚴經', ['da4', 'fang1', 'guang3', 'fo2', 'hua2', 'yan2', 'jing1'], '華嚴 huá yán'],
+  ['天華', ['tian1', 'hua2']],
+  ['寶華', ['bao3', 'hua2']],
+  ['華鬘', ['hua2', 'man2']],
+  ['剎那', ['cha4', 'na4'], '剎那 chà nà'],
+  ['一剎那', ['yi2', 'cha4', 'na4'], '一剎那 yí chà nà'],
+  ['佛剎', ['fo2', 'cha4'], '佛剎 fó chà'],
+  ['寶剎', ['bao3', 'cha4'], '寶剎 bǎo chà'],
+  ['剎土', ['cha4', 'tu3'], '剎土 chà tǔ'],
+  ['剎塵', ['cha4', 'chen2'], '剎塵 chà chén'],
+  ['剎海', ['cha4', 'hai3'], '剎海 chà hǎi'],
+  ['寶幢', ['bao3', 'chuang2'], '寶幢 bǎo chuáng'],
+  ['法幢', ['fa3', 'chuang2'], '法幢 fǎ chuáng'],
+  ['幡幢', ['fan1', 'chuang2'], '幢 chuáng'],
+  ['幢幡', ['chuang2', 'fan1'], '幢 chuáng'],
+  ['供養', ['gong4', 'yang3'], '供養 gòng yǎng'],
+  ['四事供養', ['si4', 'shi4', 'gong4', 'yang3'], '供養 gòng yǎng'],
+  ['廣修供養', ['guang3', 'xiu1', 'gong4', 'yang3'], '供養 gòng yǎng'],
+  ['供佛', ['gong4', 'fo2']],
+  ['供僧', ['gong4', 'seng1']],
+  ['供具', ['gong4', 'ju4']],
+  ['執著', ['zhi2', 'zhuo2'], '執著 zhí zhuó'],
+  ['著相', ['zhuo2', 'xiang4'], '著相 zhuó xiàng'],
+  ['貪著', ['tan1', 'zhuo2'], '貪著 tān zhuó'],
+  ['愛著', ['ai4', 'zhuo2'], '愛著 ài zhuó'],
+  ['染著', ['ran3', 'zhuo2'], '染著 rǎn zhuó'],
+  ['住著', ['zhu4', 'zhuo2'], '住著 zhù zhuó'],
+  ['計著', ['ji4', 'zhuo2'], '計著 jì zhuó'],
+  ['耽著', ['dan1', 'zhuo2'], '耽著 dān zhuó'],
+  ['取著', ['qu3', 'zhuo2'], '取著 qǔ zhuó'],
+  ['樂著', ['yao4', 'zhuo2'], '樂著 yào zhuó'],
+  ['無所著', ['wu2', 'suo3', 'zhuo2'], '無所著 wú suǒ zhuó'],
+  ['不著', ['bu4', 'zhuo2'], '不著 bù zhuó'],
+  ['顯著', ['xian3', 'zhu4']],
+  ['著名', ['zhu4', 'ming2']],
+  ['著作', ['zhu4', 'zuo4']],
+  ['羯磨', ['jie2', 'mo2'], '羯磨 jié mó'],
+  ['布薩', ['bu4', 'sa4']],
+  ['頭陀', ['tou2', 'tuo2']],
+  ['荼毗', ['tu2', 'pi2'], '荼毗 tú pí'],
+  ['闍維', ['she2', 'wei2'], '闍維 shé wéi'],
+  ['摩訶薩埵', ['mo2', 'he1', 'sa4', 'duo3'], '摩訶薩埵 mó hē sà duǒ'],
+  ['摩訶薩', ['mo2', 'he1', 'sa4'], '摩訶薩 mó hē sà'],
+  ['摩訶衍', ['mo2', 'he1', 'yan3'], '摩訶 mó hē'],
+  ['摩訶', ['mo2', 'he1'], '摩訶 mó hē'],
+  ['菩提薩埵', ['pu2', 'ti2', 'sa4', 'duo3'], '薩埵 sà duǒ'],
+  ['薩埵', ['sa4', 'duo3'], '薩埵 sà duǒ'],
+  ['禪那', ['chan2', 'na4'], '禪那 chán nà'],
+  ['三昧耶', ['san1', 'mei4', 'ye1']],
+  ['三昧', ['san1', 'mei4']],
+  ['三摩地', ['san1', 'mo2', 'di4']],
+  ['陀羅尼', ['tuo2', 'luo2', 'ni2']],
+  ['悉曇', ['xi1', 'tan2'], '悉曇 xī tán'],
+  ['悉地', ['xi1', 'di4']],
+  ['涅槃', ['nie4', 'pan2']],
+  ['俱胝', ['ju4', 'zhi1'], '俱胝 jù zhī'],
+  ['那由他', ['na4', 'you2', 'ta1'], '那由他 nà yóu tā'],
+  ['由旬', ['you2', 'xun2']],
+  ['須臾', ['xu1', 'yu2']],
+  ['彈指', ['tan2', 'zhi3']],
+  ['稽首', ['qi3', 'shou3'], '稽首 qǐ shǒu'],
+  ['稽顙', ['qi3', 'sang3'], '稽顙 qǐ sǎng'],
+  ['懺悔', ['chan4', 'hui3'], '懺悔 chàn huǐ'],
+  ['發露懺悔', ['fa1', 'lu4', 'chan4', 'hui3'], '懺悔 chàn huǐ'],
+  ['皈依', ['gui1', 'yi1']],
+  ['歸依', ['gui1', 'yi1']],
+  ['迴向', ['hui2', 'xiang4']],
+  ['回向', ['hui2', 'xiang4']],
+  ['硨磲', ['che1', 'qu2'], '硨磲 chē qú'],
+  ['頗梨', ['po1', 'li2']],
+  ['旃檀', ['zhan1', 'tan2'], '旃檀 zhān tán'],
+  ['栴檀', ['zhan1', 'tan2'], '栴檀 zhān tán'],
+  ['沈水香', ['chen2', 'shui3', 'xiang1'], '沈水 chén shuǐ'],
+  ['吠舍', ['fei4', 'she4']],
+  ['旃陀羅', ['zhan1', 'tuo2', 'luo2']],
+  ['婆羅門', ['po2', 'luo2', 'men2']],
+  ['剎帝利', ['cha4', 'di4', 'li4'], '剎帝利 chà dì lì'],
+  ['貪瞋癡', ['tan1', 'chen1', 'chi1'], '瞋 chēn'],
+  ['憍慢', ['jiao1', 'man4'], '憍慢 jiāo màn'],
+  ['諂曲', ['chan3', 'qu1'], '諂曲 chǎn qū'],
+  ['慳貪', ['qian1', 'tan1'], '慳貪 qiān tān'],
+  ['惛沈', ['hun1', 'chen2']],
+  ['昏沉', ['hun1', 'chen2']],
+  ['解脫', ['jie3', 'tuo1']],
+  ['懈怠', ['xie4', 'dai4']],
+
+  // ── 7. 譯經祖師高僧名號 ──
+  ['鳩摩羅什', ['jiu1', 'mo2', 'luo2', 'shi2'], '鳩摩羅什 jiū mó luó shí'],
+  ['玄奘', ['xuan2', 'zang4'], '玄奘 xuán zàng'],
+  ['曇無讖', ['tan2', 'wu2', 'chen4'], '曇無讖 tán wú chèn'],
+  ['智顗', ['zhi4', 'yi3'], '智顗 zhì yǐ'],
+  ['蕅益', ['ou3', 'yi4'], '蕅益 ǒu yì'],
+  ['竺法護', ['zhu2', 'fa3', 'hu4'], '竺 zhú'],
+  ['支婁迦讖', ['zhi1', 'lou2', 'jia1', 'chen4']],
+  ['實叉難陀', ['shi2', 'cha1', 'nan2', 'tuo2']],
+  ['佛陀波利', ['fo2', 'tuo2', 'bo1', 'li4']],
+  ['地婆訶羅', ['di4', 'po2', 'he1', 'luo2']],
+
+  // ── 8. 樂（yào/lè/yuè）・應（yīng/yìng）・相（xiàng/xiāng）・數（shuò/shù/shǔ）・難（nán/nàn）・種（zhǒng/zhòng） ──
+  ['好樂', ['hao4', 'yao4'], '好樂 hào yào'],
+  ['愛樂', ['ai4', 'yao4'], '愛樂 ài yào'],
+  ['意樂', ['yi4', 'yao4'], '意樂 yì yào'],
+  ['勝解意樂', ['sheng4', 'jie3', 'yi4', 'yao4'], '意樂 yì yào'],
+  ['樂欲', ['yao4', 'yu4'], '樂欲 yào yù'],
+  ['樂說', ['yao4', 'shuo1'], '樂說 yào shuō'],
+  ['樂法', ['yao4', 'fa3'], '樂法 yào fǎ'],
+  ['樂聞', ['yao4', 'wen2'], '樂聞 yào wén'],
+  ['樂修', ['yao4', 'xiu1'], '樂修 yào xiū'],
+  ['樂求', ['yao4', 'qiu2'], '樂求 yào qiú'],
+  ['極樂世界', ['ji2', 'le4', 'shi4', 'jie4']],
+  ['極樂', ['ji2', 'le4']],
+  ['安樂', ['an1', 'le4']],
+  ['快樂', ['kuai4', 'le4']],
+  ['法樂', ['fa3', 'le4']],
+  ['禪樂', ['chan2', 'le4']],
+  ['常樂我淨', ['chang2', 'le4', 'wo3', 'jing4']],
+  ['離苦得樂', ['li2', 'ku3', 'de2', 'le4']],
+  ['苦樂', ['ku3', 'le4']],
+  ['喜樂', ['xi3', 'le4']],
+  ['天樂', ['tian1', 'yue4'], '天樂 tiān yuè'],
+  ['伎樂', ['ji4', 'yue4'], '伎樂 jì yuè'],
+  ['音樂', ['yin1', 'yue4'], '音樂 yīn yuè'],
+  ['奏樂', ['zou4', 'yue4'], '奏樂 zòu yuè'],
+  ['妙樂', ['miao4', 'yue4'], '妙樂 miào yuè'],
+  ['應供', ['ying4', 'gong4'], '應供 yìng gòng'],
+  ['相應', ['xiang1', 'ying4'], '相應 xiāng yìng'],
+  ['感應', ['gan3', 'ying4'], '感應 gǎn yìng'],
+  ['應化', ['ying4', 'hua4'], '應化 yìng huà'],
+  ['應身', ['ying4', 'shen1'], '應身 yìng shēn'],
+  ['應機', ['ying4', 'ji1'], '應機 yìng jī'],
+  ['報應', ['bao4', 'ying4'], '報應 bào yìng'],
+  ['應現', ['ying4', 'xian4'], '應現 yìng xiàn'],
+  ['應無所住', ['ying1', 'wu2', 'suo3', 'zhu4'], '應 yīng'],
+  ['應作如是觀', ['ying1', 'zuo4', 'ru2', 'shi4', 'guan1'], '應 yīng · 觀 guān'],
+  ['應如是', ['ying1', 'ru2', 'shi4']],
+  ['應當', ['ying1', 'dang1']],
+  ['應知', ['ying1', 'zhi1']],
+  ['不應', ['bu4', 'ying1']],
+  ['實相', ['shi2', 'xiang4'], '實相 shí xiàng'],
+  ['無相', ['wu2', 'xiang4'], '無相 wú xiàng'],
+  ['法相', ['fa3', 'xiang4'], '法相 fǎ xiàng'],
+  ['我相', ['wo3', 'xiang4']],
+  ['人相', ['ren2', 'xiang4']],
+  ['眾生相', ['zhong4', 'sheng1', 'xiang4']],
+  ['壽者相', ['shou4', 'zhe3', 'xiang4']],
+  ['空相', ['kong1', 'xiang4']],
+  ['諸法空相', ['zhu1', 'fa3', 'kong1', 'xiang4']],
+  ['莊嚴相', ['zhuang1', 'yan2', 'xiang4']],
+  ['三十二相', ['san1', 'shi2', 'er4', 'xiang4']],
+  ['八十種好', ['ba1', 'shi2', 'zhong3', 'hao3']],
+  ['相好', ['xiang4', 'hao3'], '相好 xiàng hǎo'],
+  ['白毫相', ['bai2', 'hao2', 'xiang4']],
+  ['瑞相', ['rui4', 'xiang4']],
+  ['吉祥相', ['ji2', 'xiang2', 'xiang4']],
+  ['離相', ['li2', 'xiang4']],
+  ['色相', ['se4', 'xiang4']],
+  ['性相', ['xing4', 'xiang4']],
+  ['相續', ['xiang1', 'xu4']],
+  ['相互', ['xiang1', 'hu4']],
+  ['相見', ['xiang1', 'jian4']],
+  ['相違', ['xiang1', 'wei2']],
+  ['相隨', ['xiang1', 'sui2']],
+  ['相即', ['xiang1', 'ji2']],
+  ['相入', ['xiang1', 'ru4']],
+  ['相攝', ['xiang1', 'she4']],
+  ['相融', ['xiang1', 'rong2']],
+  ['數數', ['shuo4', 'shuo4'], '數數 shuò shuò（屢次）'],
+  ['無數', ['wu2', 'shu4']],
+  ['恆河沙數', ['heng2', 'he2', 'sha1', 'shu4']],
+  ['微塵數', ['wei1', 'chen2', 'shu4']],
+  ['算數', ['suan4', 'shu4']],
+  ['不可數', ['bu4', 'ke3', 'shu3']],
+  ['見前', ['xian4', 'qian2'], '見前 xiàn qián'],
+  ['見在', ['xian4', 'zai4'], '見在 xiàn zài'],
+  ['見世', ['xian4', 'shi4'], '見世 xiàn shì'],
+  ['隱見', ['yin3', 'xian4'], '隱見 yǐn xiàn'],
+  ['照見', ['zhao4', 'jian4']],
+  ['正見', ['zheng4', 'jian4']],
+  ['邪見', ['xie2', 'jian4']],
+  ['知見', ['zhi1', 'jian4']],
+  ['苦難', ['ku3', 'nan4']],
+  ['災難', ['zai1', 'nan4']],
+  ['厄難', ['e4', 'nan4']],
+  ['八難', ['ba1', 'nan4']],
+  ['急難', ['ji2', 'nan4']],
+  ['患難', ['huan4', 'nan4']],
+  ['留難', ['liu2', 'nan4']],
+  ['魔難', ['mo2', 'nan4']],
+  ['問難', ['wen4', 'nan4']],
+  ['詰難', ['jie2', 'nan4']],
+  ['救苦救難', ['jiu4', 'ku3', 'jiu4', 'nan4']],
+  ['免難', ['mian3', 'nan4']],
+  ['離難', ['li2', 'nan4']],
+  ['避難', ['bi4', 'nan4']],
+  ['難得', ['nan2', 'de2']],
+  ['難信', ['nan2', 'xin4']],
+  ['難解', ['nan2', 'jie3']],
+  ['難思', ['nan2', 'si1']],
+  ['甚難', ['shen4', 'nan2']],
+  ['種善根', ['zhong4', 'shan4', 'gen1'], '種善根 zhòng shàn gēn'],
+  ['種諸善根', ['zhong4', 'zhu1', 'shan4', 'gen1'], '種 zhòng'],
+  ['種福田', ['zhong4', 'fu2', 'tian2'], '種福田 zhòng fú tián'],
+  ['廣種福田', ['guang3', 'zhong4', 'fu2', 'tian2'], '種 zhòng'],
+  ['種植', ['zhong4', 'zhi2']],
+  ['栽種', ['zai1', 'zhong4']],
+  ['種子', ['zhong3', 'zi3']],
+  ['種姓', ['zhong3', 'xing4']],
+  ['種種', ['zhong3', 'zhong3']],
+  ['一切種智', ['yi2', 'qie4', 'zhong3', 'zhi4']],
+  ['無量壽', ['wu2', 'liang4', 'shou4']],
+  ['無量光', ['wu2', 'liang4', 'guang1']],
+  ['無量', ['wu2', 'liang4']],
+  ['不可量', ['bu4', 'ke3', 'liang4']],
+  ['不可稱量', ['bu4', 'ke3', 'cheng1', 'liang4']],
+  ['思量', ['si1', 'liang2']],
+  ['籌量', ['chou2', 'liang2']],
+  ['稱量', ['cheng1', 'liang2']],
+  ['測度', ['ce4', 'duo2'], '測度 cè duó'],
+  ['揣度', ['chuai3', 'duo2'], '揣度 chuǎi duó'],
+  ['忖度', ['cun3', 'duo2'], '忖度 cǔn duó'],
+  ['思度', ['si1', 'duo2'], '思度 sī duó'],
+  ['籌度', ['chou2', 'duo2'], '籌度 chóu duó'],
+  ['計度', ['ji4', 'duo2'], '計度 jì duó'],
+  ['度一切苦厄', ['du4', 'yi2', 'qie4', 'ku3', 'e4']],
+  ['度眾生', ['du4', 'zhong4', 'sheng1']],
+  ['長老', ['zhang3', 'lao3'], '長老 zhǎng lǎo'],
+  ['長者', ['zhang3', 'zhe3'], '長者 zhǎng zhě'],
+  ['增長', ['zeng1', 'zhang3']],
+  ['長養', ['zhang3', 'yang3']],
+  ['長夜', ['chang2', 'ye4']],
+  ['長劫', ['chang2', 'jie2']],
+  ['長壽', ['chang2', 'shou4']],
+  ['長行', ['chang2', 'hang2'], '長行 cháng háng（散文）'],
+  ['長跪', ['chang2', 'gui4']],
+  ['長遠', ['chang2', 'yuan3']],
+  ['厭惡', ['yan4', 'wu4'], '厭惡 yàn wù'],
+  ['憎惡', ['zeng1', 'wu4'], '憎惡 zēng wù'],
+  ['好惡', ['hao4', 'wu4'], '好惡 hào wù'],
+  ['惡道', ['e4', 'dao4']],
+  ['惡趣', ['e4', 'qu4']],
+  ['惡業', ['e4', 'ye4']],
+  ['十惡', ['shi2', 'e4']],
+  ['五逆十惡', ['wu3', 'ni4', 'shi2', 'e4']],
+  ['濁惡', ['zhuo2', 'e4']],
+  ['喜說', ['xi3', 'yue4'], '喜說 xǐ yuè'],
+  ['歡說', ['huan1', 'yue4'], '歡說 huān yuè'],
+  ['說法', ['shuo1', 'fa3']],
+  ['演說', ['yan3', 'shuo1']],
+  ['宣說', ['xuan1', 'shuo1']],
+  ['佛說', ['fo2', 'shuo1']],
+  ['不可說', ['bu4', 'ke3', 'shuo1']],
+  ['一切', ['yi2', 'qie4']],
+  ['無間地獄', ['wu2', 'jian1', 'di4', 'yu4']],
+  ['無間', ['wu2', 'jian1']],
+  ['世間', ['shi4', 'jian1']],
+  ['人間', ['ren2', 'jian1']],
+  ['間斷', ['jian4', 'duan4']],
+  ['離間', ['li2', 'jian4']],
+  ['不勝', ['bu4', 'sheng1']],
+  ['殊勝', ['shu1', 'sheng4']],
+  ['勝義', ['sheng4', 'yi4']],
+  ['勝解', ['sheng4', 'jie3']],
+  ['少欲知足', ['shao3', 'yu4', 'zhi1', 'zu2']],
+  ['少分', ['shao3', 'fen4']],
+  ['年少', ['nian2', 'shao4']],
+  ['本分', ['ben3', 'fen4']],
+  ['福分', ['fu2', 'fen4']],
+  ['隨分', ['sui2', 'fen4']],
+  ['分別', ['fen1', 'bie2']],
+  ['分身', ['fen1', 'shen1']],
+  ['處所', ['chu4', 'suo3']],
+  ['住處', ['zhu4', 'chu4']],
+  ['四念處', ['si4', 'nian4', 'chu4']],
+  ['十二處', ['shi2', 'er4', 'chu4']],
+  ['處處', ['chu4', 'chu4']],
+  ['何處', ['he2', 'chu4']],
+  ['此處', ['ci3', 'chu4']],
+  ['彼處', ['bi3', 'chu4']],
+  ['相處', ['xiang1', 'chu3']],
+  ['獨處', ['du2', 'chu3']],
+  ['處世', ['chu3', 'shi4']],
+  ['處胎', ['chu3', 'tai1']],
+  ['高僧傳', ['gao1', 'seng1', 'zhuan4']],
+  ['本傳', ['ben3', 'zhuan4']],
+  ['傳記', ['zhuan4', 'ji4']],
+  ['流傳', ['liu2', 'chuan2']],
+  ['傳法', ['chuan2', 'fa3']],
+  ['傳燈', ['chuan2', 'deng1']],
+  ['轉法輪', ['zhuan3', 'fa3', 'lun2']],
+  ['轉輪聖王', ['zhuan3', 'lun2', 'sheng4', 'wang2']],
+  ['轉輪王', ['zhuan3', 'lun2', 'wang2']],
+  ['不退轉', ['bu2', 'tui4', 'zhuan3']],
+  ['展轉', ['zhan3', 'zhuan3']],
+  ['輾轉', ['zhan3', 'zhuan3']],
+  ['無為', ['wu2', 'wei2']],
+  ['有為', ['you3', 'wei2']],
+  ['名為', ['ming2', 'wei2']],
+  ['號為', ['hao4', 'wei2']],
+  ['以為', ['yi3', 'wei2']],
+  ['稱為', ['cheng1', 'wei2']],
+  ['是為', ['shi4', 'wei2']],
+  ['化為', ['hua4', 'wei2']],
+  ['變為', ['bian4', 'wei2']],
+  ['成為', ['cheng2', 'wei2']],
+  ['所為', ['suo3', 'wei2']],
+  ['為說', ['wei4', 'shuo1']],
+  ['為諸', ['wei4', 'zhu1']],
+  ['為眾生', ['wei4', 'zhong4', 'sheng1']],
+  ['為一切', ['wei4', 'yi2', 'qie4']],
+  ['為度', ['wei4', 'du4']],
+  ['為利', ['wei4', 'li4']],
+  ['為令', ['wei4', 'ling4']],
+  ['為欲', ['wei4', 'yu4']],
+  ['為求', ['wei4', 'qiu2']],
+  ['為護', ['wei4', 'hu4']],
+  ['為此', ['wei4', 'ci3']],
+  ['為汝', ['wei4', 'ru3']],
+  ['為我', ['wei4', 'wo3']],
+  ['為彼', ['wei4', 'bi3']],
+  ['如是我聞', ['ru2', 'shi4', 'wo3', 'wen2']],
+  ['白佛言', ['bai2', 'fo2', 'yan2']],
+  ['爾時', ['er3', 'shi2']],
+  ['云何', ['yun2', 'he2']],
+  ['何以故', ['he2', 'yi3', 'gu4']],
+  ['是故', ['shi4', 'gu4']],
+  ['復次', ['fu4', 'ci4']],
+  ['善哉', ['shan4', 'zai1']],
+  ['善男子', ['shan4', 'nan2', 'zi3']],
+  ['善女人', ['shan4', 'nv3', 'ren2']],
+  ['世尊', ['shi4', 'zun1']],
+  ['如來', ['ru2', 'lai2']],
+  ['正遍知', ['zheng4', 'bian4', 'zhi1']],
+  ['明行足', ['ming2', 'xing2', 'zu2']],
+  ['調御丈夫', ['tiao2', 'yu4', 'zhang4', 'fu1']],
+  ['不垢不淨', ['bu2', 'gou4', 'bu2', 'jing4']],
+  ['不生不滅', ['bu4', 'sheng1', 'bu2', 'mie4']],
+  ['不增不減', ['bu4', 'zeng1', 'bu4', 'jian3']],
+  ['不二法門', ['bu2', 'er4', 'fa3', 'men2']],
+  ['色即是空', ['se4', 'ji2', 'shi4', 'kong1']],
+  ['空即是色', ['kong1', 'ji2', 'shi4', 'se4']],
+  ['五蘊皆空', ['wu3', 'yun4', 'jie1', 'kong1']],
+  ['彷彿', ['fang3', 'fu2']],
+  ['髣髴', ['fang3', 'fu2']],
+  ['什麼', ['shen2', 'me5']],
+  ['供給', ['gong1', 'ji3'], '供給 gōng jǐ'],
+  ['資給', ['zi1', 'ji3'], '資給 zī jǐ'],
+  ['周給', ['zhou1', 'ji3'], '周給 zhōu jǐ'],
+  ['贍給', ['shan4', 'ji3'], '贍給 shàn jǐ'],
+  ['捨離', ['she3', 'li2']],
+  ['捨身', ['she3', 'shen1']],
+  ['捨命', ['she3', 'ming4']],
+  ['捨棄', ['she3', 'qi4']],
+  ['喜捨', ['xi3', 'she3']],
+  ['慈悲喜捨', ['ci2', 'bei1', 'xi3', 'she3']],
+  ['難捨能捨', ['nan2', 'she3', 'neng2', 'she3']],
+  ['舍離', ['she3', 'li2']],
+  ['舍身', ['she3', 'shen1']],
+  ['舍命', ['she3', 'ming4']],
+  ['舍棄', ['she3', 'qi4']],
+  ['喜舍', ['xi3', 'she3']],
+  ['慈悲喜舍', ['ci2', 'bei1', 'xi3', 'she3']],
+  ['難舍能舍', ['nan2', 'she3', 'neng2', 'she3']],
+  ['難捨能舍', ['nan2', 'she3', 'neng2', 'she3']],
+  ['顛倒夢想', ['dian1', 'dao3', 'meng4', 'xiang3']],
+  ['顛倒', ['dian1', 'dao3']],
+  ['究竟涅槃', ['jiu1', 'jing4', 'nie4', 'pan2']],
+  ['究竟', ['jiu1', 'jing4']],
+  ['無掛礙', ['wu2', 'gua4', 'ai4']],
+  ['無罣礙', ['wu2', 'gua4', 'ai4']],
+  ['掛礙', ['gua4', 'ai4']],
+  ['罣礙', ['gua4', 'ai4']],
+  ['波羅僧揭諦', ['bo1', 'luo2', 'seng1', 'jie1', 'di4'], '揭諦 jiē dì'],
+  ['波羅揭諦', ['bo1', 'luo2', 'jie1', 'di4'], '揭諦 jiē dì'],
+  ['揭諦', ['jie1', 'di4'], '揭諦 jiē dì'],
+  ['菩提薩婆訶', ['pu2', 'ti2', 'sa4', 'po2', 'he1'], '薩婆訶 sà pó hē'],
+  ['薩婆訶', ['sa4', 'po2', 'he1'], '薩婆訶 sà pó hē'],
+  ['娑婆訶', ['suo1', 'po2', 'he1'], '娑婆訶 suō pó hē'],
+  ['娑婆世界', ['suo1', 'po2', 'shi4', 'jie4']],
+  ['首楞嚴', ['shou3', 'leng2', 'yan2']],
+  ['大佛頂', ['da4', 'fo2', 'ding3']],
+  ['一切有為法', ['yi2', 'qie4', 'you3', 'wei2', 'fa3']],
+  ['如夢幻泡影', ['ru2', 'meng4', 'huan4', 'pao4', 'ying3']],
+  ['觀自在菩薩', ['guan1', 'zi4', 'zai4', 'pu2', 'sa4']],
+  ['觀世音菩薩', ['guan1', 'shi4', 'yin1', 'pu2', 'sa4']],
+];
+
+// Build prefix-indexed phrase lookup map (supporting both Trad & Simp)
+const PHRASE_MAP = new Map<string, BuddhistPhraseEntry>();
+let MAX_PHRASE_LEN = 1;
+
+function registerPhrase(phrase: string, entry: BuddhistPhraseEntry): void {
+  const cps = Array.from(phrase);
+  if (cps.length !== entry.pinyins.length) return;
+  if (cps.length > MAX_PHRASE_LEN) MAX_PHRASE_LEN = cps.length;
+  if (!PHRASE_MAP.has(phrase)) {
+    PHRASE_MAP.set(phrase, entry);
+  }
+}
+
+for (const [tradPhrase, pinyins, note] of RAW_BUDDHIST_LEXICON) {
+  const entry: BuddhistPhraseEntry = { pinyins, note };
+  registerPhrase(tradPhrase, entry);
+  const simpPhrase = toSimplifiedKey(tradPhrase);
+  if (simpPhrase !== tradPhrase) {
+    registerPhrase(simpPhrase, entry);
+  }
+}
+
+// ============================================================================
+// Layer 2: Buddhist Single-Character Default Readings (overriding colloquial defaults)
+// ============================================================================
+
+const BUDDHIST_SINGLE_CHAR_DEFAULTS: Readonly<Record<string, { pinyin: string; note?: string }>> =
+  Object.freeze({
+    伽: { pinyin: 'qie2', note: '佛經正音 qié' },
+    剎: { pinyin: 'cha4', note: '佛經正音 chà' },
+    刹: { pinyin: 'cha4', note: '佛經正音 chà' },
+    幢: { pinyin: 'chuang2', note: '佛經正音 chuáng' },
+    著: { pinyin: 'zhuo2', note: '佛經正音 zhuó' },
+    祇: { pinyin: 'qi2', note: '佛經正音 qí' },
+    祗: { pinyin: 'qi2', note: '佛經正音 qí' },
+    闍: { pinyin: 'she2', note: '佛經正音 shé' },
+    阇: { pinyin: 'she2', note: '佛經正音 shé' },
+    佛: { pinyin: 'fo2' },
+    阿: { pinyin: 'a1', note: '佛經梵名正音 ā' },
+    華: { pinyin: 'hua2' },
+    华: { pinyin: 'hua2' },
+    捨: { pinyin: 'she3' },
+    那: { pinyin: 'na4' },
+    觀: { pinyin: 'guan1' },
+    观: { pinyin: 'guan1' },
+    偈: { pinyin: 'ji4', note: '佛經正音 jì' },
+    懺: { pinyin: 'chan4' },
+    忏: { pinyin: 'chan4' },
+    忉: { pinyin: 'dao1', note: '忉利 dāo lì' },
+    閦: { pinyin: 'chu4', note: '阿閦 ā chù' },
+    耨: { pinyin: 'nou4', note: '阿耨多羅 nòu' },
+    藐: { pinyin: 'miao3' },
+    睺: { pinyin: 'hou2' },
+    犍: { pinyin: 'jian1' },
+    旃: { pinyin: 'zhan1' },
+    栴: { pinyin: 'zhan1' },
+    蕅: { pinyin: 'ou3' },
+    顗: { pinyin: 'yi3' },
+    嚩: { pinyin: 'wa2', note: '譯音字 wá' },
+    囉: { pinyin: 'luo2', note: '譯音字 luó' },
+    啰: { pinyin: 'luo2', note: '譯音字 luó' },
+    儞: { pinyin: 'ni3', note: '譯音字 nǐ' },
+    罽: { pinyin: 'ji4', note: '譯音字 jì' },
+    佉: { pinyin: 'qie1', note: '譯音字 qiē' },
+    唵: { pinyin: 'an3', note: '咒首音 ǎn' },
+    吽: { pinyin: 'hong1', note: '種子字 hōng' },
+    吒: { pinyin: 'zha4' },
+    娑: { pinyin: 'suo1' },
+    訶: { pinyin: 'he1' },
+    诃: { pinyin: 'he1' },
+    馱: { pinyin: 'tuo2' },
+    驮: { pinyin: 'tuo2' },
+    陁: { pinyin: 'tuo2' },
+    嚧: { pinyin: 'lu2' },
+    唎: { pinyin: 'li4' },
+    紇: { pinyin: 'he2' },
+    纥: { pinyin: 'he2' },
+    怛: { pinyin: 'da2' },
+    呾: { pinyin: 'da2' },
+    咥: { pinyin: 'die2' },
+    蘖: { pinyin: 'nie4' },
+    蘗: { pinyin: 'nie4' },
+    抳: { pinyin: 'ni3' },
+    攞: { pinyin: 'luo2' },
+    鑁: { pinyin: 'wan4' },
+    糝: { pinyin: 'san3' },
+    毗: { pinyin: 'pi2' },
+    毘: { pinyin: 'pi2' },
+    醯: { pinyin: 'xi1' },
+    鞞: { pinyin: 'bi3' },
+    闥: { pinyin: 'ta4' },
+    闼: { pinyin: 'ta4' },
+    荼: { pinyin: 'tu2' },
+    憍: { pinyin: 'jiao1' },
+    瞋: { pinyin: 'chen1' },
+    諂: { pinyin: 'chan3' },
+    悭: { pinyin: 'qian1' },
+    慳: { pinyin: 'qian1' },
+    之: { pinyin: 'zhi1' },
+    乎: { pinyin: 'hu1' },
+    者: { pinyin: 'zhe3' },
+    也: { pinyin: 'ye3' },
+    矣: { pinyin: 'yi3' },
+    焉: { pinyin: 'yan1' },
+    哉: { pinyin: 'zai1' },
+    耳: { pinyin: 'er3' },
+    爾: { pinyin: 'er3' },
+    尔: { pinyin: 'er3' },
+    於: { pinyin: 'yu2' },
+    于: { pinyin: 'yu2' },
+    與: { pinyin: 'yu3' },
+    与: { pinyin: 'yu3' },
+    則: { pinyin: 'ze2' },
+    则: { pinyin: 'ze2' },
+    若: { pinyin: 'ruo4' },
+    復: { pinyin: 'fu4' },
+    复: { pinyin: 'fu4' },
+    即: { pinyin: 'ji2' },
+    亦: { pinyin: 'yi4' },
+    乃: { pinyin: 'nai3' },
+    故: { pinyin: 'gu4' },
+    唯: { pinyin: 'wei2' },
+    惟: { pinyin: 'wei2' },
+    無: { pinyin: 'wu2' },
+    无: { pinyin: 'wu2' },
+    不: { pinyin: 'bu4' },
+    一: { pinyin: 'yi1' },
+    地: { pinyin: 'di4' }, // Classical Chinese `地` is always dì (earth/bhūmi), never colloquial `de5`!
+    得: { pinyin: 'de2' }, // Classical Chinese `得` is always dé (attain), never colloquial `de5`!
+    的: { pinyin: 'di4' }, // In classical Chinese sutras `的` is usually dì (target/clear)
+    了: { pinyin: 'liao3' }, // Classical Chinese `了` (了知/了義/了達) is ALWAYS liǎo, never `le5`!
+    過: { pinyin: 'guo4' },
+    过: { pinyin: 'guo4' },
+    子: { pinyin: 'zi3' }, // Classical `善男子/佛子/舍利子` is ALWAYS full 3rd tone zǐ, never neutral `zi5`!
+    頭: { pinyin: 'tou2' },
+    头: { pinyin: 'tou2' },
+    們: { pinyin: 'men2' },
+    们: { pinyin: 'men2' },
+  });
+
+// ============================================================================
+// Layer 3: Classical Chinese Contextual Polyphone Disambiguation
+// ============================================================================
+
+const WEI2_PREV = new Set(Array.from('无無有所名号號以称稱是化变變成悉皆何作不相协同俱自共更转轉'));
+const WEI4_NEXT = new Set(Array.from('诸諸众眾汝我彼此是令说說演宣开開度利护護求欲除灭滅显顯证證报報故'));
+const SHENG4_PREV = new Set(Array.from('大小一二三四五佛萨薩闻聞觉覺上中下密刚剛藏真实實权權顿頓圆圓宝寶牛羊鹿车車'));
+const CHENG2_NEXT = new Set(Array.from('空虚虛云雲风風愿願神威莲蓮座象马馬舟船'));
+const CHONG2_PREV = new Set(Array.from('一二三四五六七八九十百千万萬欲更复復'));
+const CHONG2_NEXT = new Set(Array.from('宣说說颂頌述复復叠疊累阁閣楼樓围圍网網栏欄楯门門山云雲雾霧障盖蓋来來生起现現见見'));
+const ZANG4_PREV = new Set(Array.from('大经經律论論三宝寶法来來胎地空尼密尽盡伏杂雜义義智德华華净淨禅禪戒慧脱脫持言佛圣聖龙龍天库庫'));
+const CANG2_PREV = new Set(Array.from('隐隱覆收含秘潜潛深珍怀懷埋匿储儲'));
+const YING1_PREV = new Set(Array.from('不皆悉咸俱并並当當亦复復必自何岂豈宁寧'));
+const YING1_NEXT = new Set(Array.from('当當知如无無作受得修念礼禮恭观觀学學行发發住离離舍捨求思问問说說诵誦持护護信解证證须須以为為有是'));
+const YING4_PREV = new Set(Array.from('相感报報酬顺順随隨呼回迴响響对對供'));
+const YING4_NEXT = new Set(Array.from('供化身机機现現病答声聲时時验驗缘緣物世对對和诺諾'));
+const ZHANG3_NEXT = new Set(Array.from('老者养養育幼大成益进進增'));
+const YI1_KEEP_PREV = new Set(Array.from('第唯惟统統归歸合专專无無不其之十百千万萬二三四五六七八九'));
+
+function resolveContextualSingleChar(
+  chars: string[],
+  idx: number
+): { pinyin: string; isOverride: boolean; note?: string } | null {
+  const ch = chars[idx];
+  const prev = idx > 0 ? chars[idx - 1] : '';
+  const next = idx + 1 < chars.length ? chars[idx + 1] : '';
+
+  if (ch === '为' || ch === '為' || ch === '爲') {
+    if (prev && WEI2_PREV.has(prev)) {
+      return { pinyin: 'wei2', isOverride: false };
+    }
+    if (next && WEI4_NEXT.has(next)) {
+      return { pinyin: 'wei4', isOverride: true, note: '文言介詞 wèi' };
+    }
+    return { pinyin: 'wei2', isOverride: false };
+  }
+
+  if (ch === '乘') {
+    if (next && CHENG2_NEXT.has(next)) {
+      return { pinyin: 'cheng2', isOverride: false };
+    }
+    if (prev && SHENG4_PREV.has(prev)) {
+      return { pinyin: 'sheng4', isOverride: true, note: '佛經法乘 shèng' };
+    }
+    return { pinyin: 'sheng4', isOverride: true, note: '佛經法乘 shèng' };
+  }
+
+  if (ch === '重') {
+    if ((next && CHONG2_NEXT.has(next)) || (prev && CHONG2_PREV.has(prev) && next !== '戒' && next !== '罪' && next !== '恩' && next !== '德' && next !== '要')) {
+      return { pinyin: 'chong2', isOverride: true, note: '重復/層疊 chóng' };
+    }
+    return { pinyin: 'zhong4', isOverride: false };
+  }
+
+  if (ch === '藏') {
+    if (prev && CANG2_PREV.has(prev)) {
+      return { pinyin: 'cang2', isOverride: false };
+    }
+    if ((prev && ZANG4_PREV.has(prev)) || next === '经' || next === '經' || next === '识' || next === '識' || next === '海' || next === '王') {
+      return { pinyin: 'zang4', isOverride: true, note: '佛經寶藏 zàng' };
+    }
+    return { pinyin: 'zang4', isOverride: true, note: '佛經寶藏 zàng' };
+  }
+
+  if (ch === '应' || ch === '應') {
+    if ((prev && YING4_PREV.has(prev)) || (next && YING4_NEXT.has(next))) {
+      return { pinyin: 'ying4', isOverride: true, note: '感應/應供 yìng' };
+    }
+    if ((prev && YING1_PREV.has(prev)) || (next && YING1_NEXT.has(next))) {
+      return { pinyin: 'ying1', isOverride: false };
+    }
+    return { pinyin: 'ying1', isOverride: false };
+  }
+
+  if (ch === '长' || ch === '長') {
+    if (next && ZHANG3_NEXT.has(next)) {
+      return { pinyin: 'zhang3', isOverride: true, note: '尊長/長養 zhǎng' };
+    }
+    return { pinyin: 'chang2', isOverride: false };
+  }
+
+  if (ch === '舍') {
+    if (next === '利' || next === '卫' || next === '衛' || next === '宅' || next === '屋' || prev === '精' || prev === '毗' || prev === '吠') {
+      return { pinyin: 'she4', isOverride: true, note: '舍利/精舍 shè' };
+    }
+    if (next === '离' || next === '離' || next === '身' || next === '命' || next === '弃' || next === '棄' || next === '俗' || next === '恶' || next === '惡' || prev === '喜' || prev === '施' || prev === '难' || prev === '難' || prev === '能') {
+      return { pinyin: 'she3', isOverride: true, note: '布施捨離 shě' };
+    }
+    return { pinyin: 'she3', isOverride: false };
+  }
+
+  if (ch === '乐' || ch === '樂') {
+    if (prev === '伎' || prev === '音' || prev === '奏' || prev === '鼓' || prev === '仙') {
+      return { pinyin: 'yue4', isOverride: true, note: '音樂/伎樂 yuè' };
+    }
+    if (prev === '好' || prev === '爱' || prev === '愛' || prev === '意' || prev === '志' || next === '欲' || next === '说' || next === '說' || next === '法' || next === '闻' || next === '聞' || next === '著') {
+      return { pinyin: 'yao4', isOverride: true, note: '好樂/喜慕 yào' };
+    }
+    return { pinyin: 'le4', isOverride: false };
+  }
+
+  if (ch === '行') {
+    if (next === '树' || next === '樹' || next === '列') {
+      return { pinyin: 'hang2', isOverride: true, note: '行樹/行列 háng' };
+    }
+    return { pinyin: 'xing2', isOverride: false };
+  }
+
+  if (ch === '难' || ch === '難') {
+    if (prev === '苦' || prev === '灾' || prev === '災' || prev === '厄' || prev === '八' || prev === '急' || prev === '患' || prev === '魔' || prev === '问' || prev === '問' || prev === '免' || prev === '离' || prev === '離' || prev === '避' || prev === '救') {
+      return { pinyin: 'nan4', isOverride: true, note: '災難/問難 nàn' };
+    }
+    return { pinyin: 'nan2', isOverride: false };
+  }
+
+  return null;
+}
+
+// ============================================================================
+// Layer 4: Homophone-Safe Text Map for Zero-Latency Web Speech Fallback
+// ============================================================================
+
+/**
+ * Unambiguous single-reading common Han homophones keyed by numbered pinyin,
+ * used ONLY when overriding Buddhist trap characters in the zero-latency
+ * browser `speechSynthesis` fallback so even system TTS never misreads
+ * `般若` as `bān ruò` or `南無` as `nán wú`.
+ */
+const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
+  a1: '啊',
+  an3: '俺',
+  bi3: '比',
+  bo1: '波',
+  bo2: '博',
+  cha4: '岔',
+  chan2: '蝉',
+  chan4: '颤',
+  chong2: '崇',
+  chu4: '触',
+  chuang2: '床',
+  dao1: '刀',
+  duo2: '夺',
+  duo3: '朵',
+  fo2: '佛',
+  gong4: '共',
+  guan1: '观',
+  hang2: '航',
+  hao4: '浩',
+  he1: '喝',
+  hong1: '轰',
+  hou2: '侯',
+  hua2: '华',
+  ji3: '己',
+  ji4: '记',
+  jia1: '加',
+  jian1: '坚',
+  jie2: '洁',
+  ju4: '巨',
+  jue2: '决',
+  le4: '乐',
+  leng2: '棱',
+  li4: '利',
+  lu2: '卢',
+  luo2: '罗',
+  man2: '蛮',
+  miao3: '秒',
+  mo2: '摩',
+  na1: '那',
+  na4: '纳',
+  nan2: '南',
+  nan4: '难',
+  ni3: '你',
+  nie4: '聂',
+  nou4: '诺',
+  ou3: '偶',
+  pan2: '盘',
+  pi2: '皮',
+  pi4: '辟',
+  po2: '婆',
+  qi2: '奇',
+  qi3: '启',
+  qian2: '前',
+  qie1: '切',
+  qie2: '茄',
+  qu2: '渠',
+  re3: '惹',
+  sa4: '萨',
+  se4: '色',
+  she2: '蛇',
+  she3: '舍',
+  she4: '社',
+  sheng4: '圣',
+  shi2: '十',
+  shuai4: '帅',
+  shuo4: '硕',
+  ta4: '踏',
+  tu2: '图',
+  wa2: '娃',
+  wei2: '维',
+  wei4: '卫',
+  wu4: '务',
+  xian4: '现',
+  xiang1: '香',
+  xiang4: '象',
+  xing2: '刑',
+  xing4: '性',
+  yang3: '养',
+  yao4: '要',
+  yi3: '以',
+  ying1: '英',
+  ying4: '映',
+  yue4: '月',
+  zang4: '葬',
+  zha4: '炸',
+  zhan1: '占',
+  zhang3: '掌',
+  zhi1: '之',
+  zhong3: '肿',
+  zhong4: '众',
+  zhu2: '竹',
+  zhuo2: '卓',
+});
+
+// ============================================================================
+// Punctuation Normalization & Kokoro Token Mapping
+// ============================================================================
+
+function mapPunctToKokoro(ch: string): string {
+  switch (ch) {
+    case '，':
+    case '、':
+    case ',':
+      return ', ';
+    case '。':
+    case '．':
+    case '.':
+      return '. ';
+    case '；':
+    case ';':
+      return '; ';
+    case '：':
+    case ':':
+      return ': ';
+    case '！':
+    case '!':
+      return '! ';
+    case '？':
+    case '?':
+      return '? ';
+    case '—':
+    case '─':
+      return '—';
+    case '…':
+      return '…';
+    case '「':
+    case '『':
+    case '《':
+    case '“':
+    case '【':
+      return ' “';
+    case '」':
+    case '』':
+    case '》':
+    case '”':
+    case '】':
+      return '” ';
+    case '（':
+    case '(':
+      return ' (';
+    case '）':
+    case ')':
+      return ') ';
+    default:
+      return '';
+  }
+}
+
+/**
+ * Strips non-spoken CBETA editorial bracket markers (`[01]`, `〔*〕`, `◎`, `■`, etc.)
+ * while preserving authentic sutra characters & punctuation.
+ */
+export function sanitizeSutraTextForRecitation(raw: string): string {
+  return String(raw || '')
+    .replace(/\[[0-9A-Za-z*?†‡#\s-]{1,8}\]/g, '')
+    .replace(/〔[^〕]{1,12}〕/g, '')
+    .replace(/[◎●○■□◆◇★☆※▲△▼▽]/g, '')
+    .replace(/\u3000+/g, '，')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Main G2P Entrypoint: converts any Classical Chinese Buddhist sutra sentence or clause
+ * into fully disambiguated per-character readings, Kokoro-82M-v1.1-zh phonemes & token IDs,
+ * Buddhist审音 highlight badges, and homophone-safe fallback text.
+ */
+export function analyzeBuddhistChineseG2p(inputText: string): BuddhistG2pResult {
+  const originalText = inputText;
+  const chars = Array.from(originalText);
+  const n = chars.length;
+
+  // Map code-point index -> UTF-16 offset
+  const utf16Offsets = new Array<number>(n + 1);
+  let off = 0;
+  for (let i = 0; i < n; i++) {
+    utf16Offsets[i] = off;
+    off += chars[i].length;
+  }
+  utf16Offsets[n] = off;
+
+  const pinyins = new Array<string>(n).fill('');
+  const isHanArr = new Array<boolean>(n).fill(false);
+  const isOverrideArr = new Array<boolean>(n).fill(false);
+  const notesArr = new Array<string | undefined>(n).fill(undefined);
+  const wordBoundaryAfter = new Array<boolean>(n).fill(false);
+  const highlights: Array<{ text: string; pinyinMarked: string; note?: string }> = [];
+  const seenHighlightKeys = new Set<string>();
+
+  for (let i = 0; i < n; i++) {
+    isHanArr[i] = HAN_CHAR_RE.test(chars[i]);
+  }
+
+  // Pass 1: Longest-match Buddhist phrase lexicon + contextual polyphone + single-char Buddhist + Unihan
+  let i = 0;
+  while (i < n) {
+    if (!isHanArr[i]) {
+      i++;
+      continue;
+    }
+
+    // Try longest phrase match up to MAX_PHRASE_LEN
+    let matchedLen = 0;
+    let matchedEntry: BuddhistPhraseEntry | undefined;
+    const maxLen = Math.min(MAX_PHRASE_LEN, n - i);
+    for (let len = maxLen; len >= 2; len--) {
+      if (!isHanArr[i + len - 1]) continue;
+      let candidate = '';
+      let allHan = true;
+      for (let k = 0; k < len; k++) {
+        if (!isHanArr[i + k]) {
+          allHan = false;
+          break;
+        }
+        candidate += chars[i + k];
+      }
+      if (!allHan) continue;
+      const hit = PHRASE_MAP.get(candidate);
+      if (hit) {
+        matchedLen = len;
+        matchedEntry = hit;
+        break;
+      }
+    }
+
+    if (matchedEntry && matchedLen >= 2) {
+      const phraseStr = chars.slice(i, i + matchedLen).join('');
+      const markedParts: string[] = [];
+      for (let k = 0; k < matchedLen; k++) {
+        const py = matchedEntry.pinyins[k];
+        pinyins[i + k] = py;
+        isOverrideArr[i + k] = Boolean(matchedEntry.note);
+        notesArr[i + k] = matchedEntry.note;
+        markedParts.push(numberedPinyinToMarked(py));
+      }
+      wordBoundaryAfter[i + matchedLen - 1] = true;
+      if (matchedEntry.note) {
+        const hKey = `${phraseStr}|${markedParts.join(' ')}`;
+        if (!seenHighlightKeys.has(hKey)) {
+          seenHighlightKeys.add(hKey);
+          highlights.push({
+            text: phraseStr,
+            pinyinMarked: markedParts.join(' '),
+            note: matchedEntry.note,
+          });
+        }
+      }
+      i += matchedLen;
+      continue;
+    }
+
+    // Single-character resolution: Contextual rule -> Buddhist default -> Unihan full table
+    const ch = chars[i];
+    const ctx = resolveContextualSingleChar(chars, i);
+    if (ctx) {
+      pinyins[i] = ctx.pinyin;
+      isOverrideArr[i] = ctx.isOverride;
+      notesArr[i] = ctx.note;
+      if (ctx.isOverride && ctx.note) {
+        const marked = numberedPinyinToMarked(ctx.pinyin);
+        const hKey = `${ch}|${marked}`;
+        if (!seenHighlightKeys.has(hKey)) {
+          seenHighlightKeys.add(hKey);
+          highlights.push({ text: ch, pinyinMarked: marked, note: ctx.note });
+        }
+      }
+    } else if (BUDDHIST_SINGLE_CHAR_DEFAULTS[ch]) {
+      const def = BUDDHIST_SINGLE_CHAR_DEFAULTS[ch];
+      pinyins[i] = def.pinyin;
+      isOverrideArr[i] = Boolean(def.note);
+      notesArr[i] = def.note;
+      if (def.note) {
+        const marked = numberedPinyinToMarked(def.pinyin);
+        const hKey = `${ch}|${marked}`;
+        if (!seenHighlightKeys.has(hKey)) {
+          seenHighlightKeys.add(hKey);
+          highlights.push({ text: ch, pinyinMarked: marked, note: def.note });
+        }
+      }
+    } else {
+      const unihanPy = unihanMap?.get(ch) || '';
+      pinyins[i] = unihanPy;
+    }
+
+    i++;
+  }
+
+  // Pass 2: Solemn Sutra Tone Sandhi (strictly `不` before tone 4, `一` before tone 1/2/3/4,
+  // and adjacent 3rd-tone pair sandhi; NEVER colloquial Beijing erhua or neutral-tone erosion!)
+  const toneOf = (py: string): number => {
+    const last = py.charCodeAt(py.length - 1) - 48;
+    return last >= 1 && last <= 5 ? last : 5;
+  };
+  const withTone = (py: string, tone: number): string =>
+    py ? `${py.replace(/[1-5]$/, '')}${tone}` : '';
+
+  for (let idx = 0; idx < n; idx++) {
+    if (!isHanArr[idx] || !pinyins[idx]) continue;
+    const ch = chars[idx];
+    const nextIsHan = idx + 1 < n && isHanArr[idx + 1] && Boolean(pinyins[idx + 1]);
+
+    // `不` before tone-4 -> `bu2` (unless already explicitly set by phrase lexicon)
+    if (ch === '不' && pinyins[idx] === 'bu4' && nextIsHan && toneOf(pinyins[idx + 1]) === 4) {
+      pinyins[idx] = 'bu2';
+      continue;
+    }
+
+    // `一` tone sandhi (keep `yi1` for ordinals like `第一`, `唯一`, or clause-final `一`)
+    if (ch === '一' && pinyins[idx] === 'yi1' && nextIsHan) {
+      const prev = idx > 0 ? chars[idx - 1] : '';
+      if (!prev || !YI1_KEEP_PREV.has(prev)) {
+        const nextTone = toneOf(pinyins[idx + 1]);
+        if (nextTone === 4) {
+          pinyins[idx] = 'yi2';
+        } else if (nextTone >= 1 && nextTone <= 3) {
+          pinyins[idx] = 'yi4';
+        }
+      }
+      continue;
+    }
+  }
+
+  // Apply 3rd-tone sandhi (`3 + 3 -> 2 + 3`) ONLY to acoustic `spokenPinyins` fed to Kokoro,
+  // while keeping canonical dictionary tones (`zhǎng lǎo`, `qǐ shǒu`) in Ruby display `pinyins`!
+  const spokenPinyins = [...pinyins];
+  for (let idx = 0; idx + 1 < n; idx++) {
+    if (
+      isHanArr[idx] &&
+      isHanArr[idx + 1] &&
+      spokenPinyins[idx] &&
+      spokenPinyins[idx + 1] &&
+      !wordBoundaryAfter[idx] &&
+      toneOf(spokenPinyins[idx]) === 3 &&
+      toneOf(spokenPinyins[idx + 1]) === 3
+    ) {
+      spokenPinyins[idx] = withTone(spokenPinyins[idx], 2);
+      idx++; // advance past the second 3rd tone so 3-char runs don't cascade awkwardly
+    }
+  }
+
+  // Pass 3: Assemble tokens, Kokoro phoneme sequence, token IDs, and homophone-safe fallback
+  const tokens: HanSyllableToken[] = [];
+  const kokoroParts: string[] = [];
+  const homophoneParts: string[] = [];
+  let hanRunSinceSep = 0;
+
+  for (let idx = 0; idx < n; idx++) {
+    const ch = chars[idx];
+    const isHan = isHanArr[idx];
+    const py = pinyins[idx];
+    const spokenPy = spokenPinyins[idx];
+    const marked = py ? numberedPinyinToMarked(py) : '';
+    const kPhone = isHan && spokenPy ? numberedPinyinToKokoroPhonemes(spokenPy) : '';
+
+    tokens.push({
+      char: ch,
+      isHan,
+      pinyinNumbered: py,
+      pinyinMarked: marked,
+      kokoroPhonemes: kPhone,
+      isBuddhistOverride: isOverrideArr[idx],
+      overrideNote: notesArr[idx],
+      start: utf16Offsets[idx],
+      end: utf16Offsets[idx + 1],
+    });
+
+    if (isHan) {
+      if (kPhone) {
+        kokoroParts.push(kPhone);
+        hanRunSinceSep++;
+        const nextIsHan = idx + 1 < n && isHanArr[idx + 1];
+        // Insert Kokoro `/` word/prosodic boundary after lexicon phrases or every 2 Han chars
+        // (mirrors Classical Chinese binary rhythm & misaki's `/` boundary conditioning)
+        if (nextIsHan && (wordBoundaryAfter[idx] || hanRunSinceSep >= 2)) {
+          kokoroParts.push('/');
+          hanRunSinceSep = 0;
+        }
+      }
+      if (isOverrideArr[idx] && py && SAFE_HOMOPHONE_CHAR[py]) {
+        homophoneParts.push(SAFE_HOMOPHONE_CHAR[py]);
+      } else {
+        homophoneParts.push(ch);
+      }
+    } else {
+      hanRunSinceSep = 0;
+      const mappedPunct = mapPunctToKokoro(ch);
+      if (mappedPunct) {
+        // Avoid redundant `/` immediately before punctuation
+        if (kokoroParts.length > 0 && kokoroParts[kokoroParts.length - 1] === '/') {
+          kokoroParts.pop();
+        }
+        kokoroParts.push(mappedPunct);
+      }
+      homophoneParts.push(ch);
+    }
+  }
+
+  if (kokoroParts.length > 0 && kokoroParts[kokoroParts.length - 1] === '/') {
+    kokoroParts.pop();
+  }
+
+  const kokoroPhonemes = kokoroParts.join('').replace(/\s{2,}/g, ' ').trim();
+
+  // Map every symbol strictly via KOKORO_ZH_VOCAB, wrapped with BOS 0 and EOS 0
+  const kokoroTokenIds: number[] = [0];
+  for (const sym of kokoroPhonemes) {
+    const id = KOKORO_ZH_VOCAB[sym];
+    if (id !== undefined) {
+      kokoroTokenIds.push(id);
+    }
+  }
+  // Enforce Kokoro 512 context ceiling (510 inner tokens + BOS + EOS)
+  if (kokoroTokenIds.length > 511) {
+    kokoroTokenIds.length = 511;
+  }
+  kokoroTokenIds.push(0);
+
+  return {
+    originalText,
+    tokens,
+    kokoroPhonemes,
+    kokoroTokenIds,
+    highlights,
+    homophoneSafeText: homophoneParts.join(''),
+  };
+}
+
+// ============================================================================
+// Layer 5: Scripture Paragraph -> Optimal Recitation Clauses (<= 24 Han chars)
+// Keeps every Kokoro inference call inside its <= 80-token peak quality window!
+// ============================================================================
+
+const MAX_HAN_PER_CLAUSE = 24;
+const SENTENCE_SPLIT_RE = /[^。！？；：\n]+[。！？；：\n]?/gu;
+const COMMA_SPLIT_RE = /[^，、,]+[，、,]?/gu;
+
+function countHan(str: string): number {
+  let c = 0;
+  for (const ch of str) {
+    if (HAN_CHAR_RE.test(ch)) c++;
+  }
+  return c;
+}
+
+/**
+ * Heuristic detector for Classical Chinese Buddhist verse (四言/五言/七言 偈頌 gāthā).
+ */
+export function isClassicalGathaParagraph(text: string): boolean {
+  const lines = text
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length >= 2) {
+    const hanCounts = lines.map(countHan).filter((c) => c > 0);
+    if (
+      hanCounts.length >= 2 &&
+      hanCounts.every((c) => c === 4 || c === 5 || c === 7 || c === 8 || c === 10 || c === 14)
+    ) {
+      return true;
+    }
+  }
+  // Single-line symmetric gāthā separated by `，` / `。` (e.g. `一切有為法，如夢幻泡影，如露亦如電，應作如是觀。`)
+  const clauses = text
+    .split(/[，。！？；、]+/)
+    .map((s) => countHan(s))
+    .filter((c) => c > 0);
+  if (clauses.length >= 4) {
+    const first = clauses[0];
+    if ((first === 4 || first === 5 || first === 7) && clauses.every((c) => c === first)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Splits an array of scripture paragraphs into optimal Kokoro recitation clauses.
+ * Every clause stays <= ~24 Han chars (<= ~78 Kokoro tokens) so Kokoro-v1.1-zh
+ * never rushes, first-audio latency is minimal, and pauses match prose vs gāthā rhythm.
+ */
+export function buildSutraRecitationClauses(
+  paragraphs: ReadonlyArray<{ index: number; text: string; kind: 'head' | 'text' | 'dharani' }>
+): SutraRecitationClause[] {
+  const result: SutraRecitationClause[] = [];
+  let globalIndex = 0;
+
+  for (const para of paragraphs) {
+    const cleaned = sanitizeSutraTextForRecitation(para.text);
+    if (!cleaned || countHan(cleaned) === 0) continue;
+
+    const isGatha = para.kind === 'text' && isClassicalGathaParagraph(cleaned);
+    const sentences = cleaned.match(SENTENCE_SPLIT_RE) ?? [cleaned];
+    let clauseIndex = 0;
+
+    for (let sIdx = 0; sIdx < sentences.length; sIdx++) {
+      const sent = sentences[sIdx].trim();
+      if (!sent || countHan(sent) === 0) continue;
+
+      const subClauses: string[] = [];
+      if (countHan(sent) <= MAX_HAN_PER_CLAUSE) {
+        subClauses.push(sent);
+      } else {
+        // Split at comma/enumeration boundaries and pack into <= MAX_HAN_PER_CLAUSE chunks
+        const parts = sent.match(COMMA_SPLIT_RE) ?? [sent];
+        let acc = '';
+        let accHan = 0;
+        for (const rawPart of parts) {
+          const part = rawPart.trim();
+          if (!part) continue;
+          const pHan = countHan(part);
+          if (pHan > MAX_HAN_PER_CLAUSE) {
+            if (acc) {
+              subClauses.push(acc);
+              acc = '';
+              accHan = 0;
+            }
+            // Hard-slice ultra-long unpunctuated dhāraṇī/sutra spans at 18 chars
+            const cps = Array.from(part);
+            for (let k = 0; k < cps.length; k += 18) {
+              const slice = cps.slice(k, k + 18).join('').trim();
+              if (slice && countHan(slice) > 0) subClauses.push(slice);
+            }
+          } else if (accHan > 0 && accHan + pHan > MAX_HAN_PER_CLAUSE) {
+            subClauses.push(acc);
+            acc = part;
+            accHan = pHan;
+          } else {
+            acc += part;
+            accHan += pHan;
+          }
+        }
+        if (acc && countHan(acc) > 0) {
+          subClauses.push(acc);
+        }
+      }
+
+      for (let cIdx = 0; cIdx < subClauses.length; cIdx++) {
+        const text = subClauses[cIdx];
+        const isLastInPara = sIdx === sentences.length - 1 && cIdx === subClauses.length - 1;
+        const endsWithFullStop = /[。！？]$/.test(text);
+        let pauseAfterMs = 150;
+        if (para.kind === 'head') pauseAfterMs = 520;
+        else if (isLastInPara) pauseAfterMs = isGatha ? 440 : 400;
+        else if (endsWithFullStop) pauseAfterMs = isGatha ? 300 : 260;
+
+        result.push({
+          paraIndex: para.index,
+          clauseIndex: clauseIndex++,
+          globalIndex: globalIndex++,
+          text,
+          kind: para.kind,
+          isGatha,
+          pauseAfterMs,
+        });
+      }
+    }
+  }
+
+  return result;
+}

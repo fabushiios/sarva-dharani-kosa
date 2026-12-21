@@ -198,12 +198,7 @@ const TheaterFastShellInner: React.FC<{
       sanskritAudioEngine.stop();
       setActiveDatabaseId(nextDb);
       if (nextDb === 'cbeta_canon') {
-        saveExperienceMode('scriptorium');
-        onHandoffToFullApp({
-          experienceMode: 'scriptorium',
-          activeTab: 'canon-reader',
-          activeDatabaseId: 'cbeta_canon',
-        });
+        // Stay natively inside Douyin Theater — DouyinMantraTheater loads & renders CBETA scriptures as video cards!
         return;
       }
       const firstMatch =
@@ -214,7 +209,7 @@ const TheaterFastShellInner: React.FC<{
         setSelectedEntryId(firstMatch.id);
       }
     },
-    [allEntries, onHandoffToFullApp]
+    [allEntries]
   );
 
   const handleSelectEntry = useCallback((id: string) => {

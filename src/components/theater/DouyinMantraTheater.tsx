@@ -31,6 +31,7 @@ import {
   Globe,
   GraduationCap,
   Heart,
+  Image as ImageIcon,
   LayoutGrid,
   LayoutList,
   Library,
@@ -89,16 +90,24 @@ import {
 import {
   THEATER_CHANNELS,
   accumulateWheelMantraDelta,
+  buildCanonTheaterEntries,
   buildTheaterFeedPlaylist,
   resolveTheaterVerseDisplay,
   type TheaterFeedChannel,
   type WheelAccumulatorState,
 } from '../../core/theater/theaterFeed';
 import {
+  buildLightweightCanonCardEntry,
+  resolveTheaterCardKind,
+  resolveTheaterCardMeta,
+} from '../../core/theater/theaterCardKind';
+import {
   sanskritAudioEngine,
   type AudioEngineMode,
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
+import { hanSutraAudioEngine } from '../../services/audio/hanSutraAudioEngine';
+import { TheaterUniversalMediaStage } from './TheaterUniversalMediaStage';
 import {
   CHANT_RATE_PRESETS,
   formatChantRateLabel,
@@ -718,14 +727,29 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const audioUnlockedRef = useRef<boolean>(false);
   audioUnlockedRef.current = audioUnlocked;
 
-  // O(1) entry lookup map rebuilt ONLY when `allEntries` changes (never on card click/swipe!)
+  const effectiveCanonCatalog = useMemo(
+    () => (canonCatalog.length > 0 ? canonCatalog : lazyCanonCatalog),
+    [canonCatalog, lazyCanonCatalog]
+  );
+
+  const canonTheaterEntries = useMemo(
+    () => buildCanonTheaterEntries(effectiveCanonCatalog),
+    [effectiveCanonCatalog]
+  );
+
+  // O(1) entry lookup map rebuilt ONLY when `allEntries` or `canonTheaterEntries` changes
   const allEntriesByIdMap = useMemo(() => {
     const m = new Map<string, DharaniEntry>();
     for (let i = 0; i < allEntries.length; i++) {
       m.set(allEntries[i].id, allEntries[i]);
     }
+    for (let i = 0; i < canonTheaterEntries.length; i++) {
+      if (!m.has(canonTheaterEntries[i].id)) {
+        m.set(canonTheaterEntries[i].id, canonTheaterEntries[i]);
+      }
+    }
     return m;
-  }, [allEntries]);
+  }, [allEntries, canonTheaterEntries]);
 
   // Stable anchor entry via O(1) map lookup (never O(14,522) linear scan!)
   const anchorEntry = useMemo(
@@ -735,8 +759,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [allEntriesByIdMap, feedAnchorId, activeEntry]
   );
 
-  // Build stable ordered playlist for active channel — decoupled from `activeEntry` so
-  // swiping/clicking cards never re-scans all 14,522 entries!
+  // Build stable ordered playlist for active channel across ALL 32 databases (incl. CBETA)!
   const rawChannelPlaylist = useMemo(
     () =>
       buildTheaterFeedPlaylist({
@@ -745,8 +768,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         activeDatabaseId,
         bookmarkedIds,
         pinnedEntry: channel === 'recommend' ? anchorEntry : null,
+        canonCatalog: effectiveCanonCatalog,
       }),
-    [channel, allEntries, activeDatabaseId, bookmarkedIds, anchorEntry]
+    [channel, allEntries, activeDatabaseId, bookmarkedIds, anchorEntry, effectiveCanonCatalog]
   );
 
   const channelPlaylist = useMemo(() => {
@@ -756,38 +780,53 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (channel === 'bookmarks' && !bookmarkedIds.has(activeEntry.id)) {
       return rawChannelPlaylist;
     }
-    return [activeEntry, ...rawChannelPlaylist];
-  }, [rawChannelPlaylist, activeEntry, channel, bookmarkedIds]);
-
-  const effectiveCanonCatalog = useMemo(
-    () => (canonCatalog.length > 0 ? canonCatalog : lazyCanonCatalog),
-    [canonCatalog, lazyCanonCatalog]
-  );
-
-  // Inside fullscreen modal, honor the clicked category's or search feed's order using live hydrated entries
-  const playlist = useMemo(() => {
-    if (viewMode === 'fullscreen' && transientFullscreenEntry) {
-      return [transientFullscreenEntry, ...channelPlaylist.filter((e) => e.id !== transientFullscreenEntry.id)];
+    if (channel === 'database' && activeDatabaseId === 'cbeta_canon') {
+      return rawChannelPlaylist;
     }
+    return [activeEntry, ...rawChannelPlaylist];
+  }, [rawChannelPlaylist, activeEntry, channel, bookmarkedIds, activeDatabaseId]);
+
+  // Inside fullscreen modal, honor the clicked category's or search feed's order (including CBETA!)
+  const playlist = useMemo(() => {
+    const effectiveTarget =
+      viewMode === 'fullscreen' && transientFullscreenEntry ? transientFullscreenEntry : activeEntry;
     if (viewMode === 'fullscreen' && fullscreenFeedIds && fullscreenFeedIds.length > 0) {
       const resolved: DharaniEntry[] = [];
       const seen = new Set<string>();
       for (let i = 0; i < fullscreenFeedIds.length; i++) {
         const id = fullscreenFeedIds[i];
         if (seen.has(id)) continue;
-        const found = id === activeEntry.id ? activeEntry : allEntriesByIdMap.get(id);
+        const found =
+          id === effectiveTarget.id
+            ? effectiveTarget
+            : id === activeEntry.id
+              ? activeEntry
+              : allEntriesByIdMap.get(id);
         if (found) {
           seen.add(id);
           resolved.push(found);
         }
       }
       if (resolved.length > 0) {
-        if (seen.has(activeEntry.id)) return resolved;
-        return [activeEntry, ...resolved];
+        if (seen.has(effectiveTarget.id)) return resolved;
+        return [effectiveTarget, ...resolved];
       }
     }
+    if (viewMode === 'fullscreen' && transientFullscreenEntry) {
+      return [
+        transientFullscreenEntry,
+        ...channelPlaylist.filter((e) => e.id !== transientFullscreenEntry.id),
+      ];
+    }
     return channelPlaylist;
-  }, [viewMode, transientFullscreenEntry, fullscreenFeedIds, allEntriesByIdMap, channelPlaylist, activeEntry]);
+  }, [
+    viewMode,
+    transientFullscreenEntry,
+    fullscreenFeedIds,
+    allEntriesByIdMap,
+    channelPlaylist,
+    activeEntry,
+  ]);
 
   const effectiveActiveId =
     viewMode === 'fullscreen' && transientFullscreenEntry
@@ -820,6 +859,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     () => extractReaderDisplayTitle(currentEntry.titleZh),
     [currentEntry.titleZh]
   );
+  const activeCardKind = useMemo(() => resolveTheaterCardKind(currentEntry), [currentEntry]);
+  const activeCardMeta = useMemo(() => resolveTheaterCardMeta(currentEntry), [currentEntry]);
+  const [stageMediaViewMode, setStageMediaViewMode] = useState<'auto' | 'folios'>('auto');
+  const isUniversalMediaStageActive =
+    activeCardKind !== 'mantra' || (stageMediaViewMode === 'folios' && activeCardMeta.hasImageFolios);
   const isBookmarked = bookmarkedIds.has(currentEntry.id);
   const hasReadableSource = useMemo(
     () => collectEntrySources(currentEntry).some((s) => s.exists),
@@ -835,7 +879,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
   const pendingInitialVerseIdxRef = useRef<{ entryId: string; verseIdx: number } | null>(null);
 
-  // Reset verse focus & MV drag state ONLY when switching to a different mantra (honoring search-hit verse jump!)
+  // Reset verse focus, media mode & MV drag state when switching to a different card
   useEffect(() => {
     const pending = pendingInitialVerseIdxRef.current;
     if (pending && pending.entryId === currentEntry.id) {
@@ -851,6 +895,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setFocusVerseIdx(0);
     }
     setFocusSegmentIdx(0);
+    setStageMediaViewMode('auto');
     setMvPreviewVerseIdx(null);
     setMvPreviewSegmentIdx(null);
     pendingSegmentTargetRef.current = null;
@@ -1008,6 +1053,37 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     searchDraft.trim().length > 0 ||
     activeSearchQuery.trim().length > 0;
 
+  // Lazily hydrate full 5,043-sutra CBETA catalog when user browses CBETA, 古汉经典, 32-DB library, or Search
+  const canonCatalogNeeded =
+    searchEngaged ||
+    discoveryCategory === 'cbeta_canon' ||
+    discoveryCategory === 'kind_han_sutra' ||
+    activeDatabaseId === 'cbeta_canon' ||
+    drawerTab === 'library';
+
+  useEffect(() => {
+    if (!canonCatalogNeeded) return;
+    if (canonCatalog.length > 0 || lazyCanonCatalog.length > 0) return;
+    let cancelled = false;
+    setLoadingCanonCatalog(true);
+    void loadCanonLibraryModule()
+      .then((mod) => mod.loadCanonCatalog())
+      .then((cat) => {
+        if (cancelled) return;
+        setLazyCanonCatalog(cat);
+        if (cachedSearchEngineMod) {
+          cachedSearchEngineMod.hydrateCanonCatalogForSearch(cat);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingCanonCatalog(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canonCatalogNeeded, canonCatalog.length, lazyCanonCatalog.length]);
+
   useEffect(() => {
     if (!searchEngaged) return;
     let cancelled = false;
@@ -1023,35 +1099,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     } else if (canonCatalogRef.current.length > 0) {
       cachedSearchEngineMod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
     }
-
-    if (canonCatalog.length === 0 && lazyCanonCatalog.length === 0) {
-      setLoadingCanonCatalog(true);
-      void loadCanonLibraryModule()
-        .then((mod) => mod.loadCanonCatalog())
-        .then((cat) => {
-          if (cancelled) return;
-          setLazyCanonCatalog(cat);
-          if (cachedSearchEngineMod) {
-            cachedSearchEngineMod.hydrateCanonCatalogForSearch(cat);
-          } else {
-            void loadSearchEngineModule().then((sMod) => {
-              if (!cancelled) {
-                sMod.hydrateCanonCatalogForSearch(cat);
-                setSearchEngineReady(true);
-              }
-            });
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setLoadingCanonCatalog(false);
-        });
-    }
-
     return () => {
       cancelled = true;
     };
-  }, [searchEngaged, canonCatalog.length, lazyCanonCatalog.length]);
+  }, [searchEngaged]);
 
   // Keep search engine canon index synced when parent provides canonCatalog
   useEffect(() => {
@@ -1089,11 +1140,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const stopPlaybackManually = useCallback(() => {
     manualStopRef.current = true;
     onStopPlayback();
+    hanSutraAudioEngine.stop();
   }, [onStopPlayback]);
 
   const startChantingFromVerse = useCallback(
     (entry: DharaniEntry, startIdx: number) => {
       if (entry.verses.length === 0) return;
+      hanSutraAudioEngine.stop();
       const clamped = Math.max(0, Math.min(entry.verses.length - 1, startIdx));
       manualStopRef.current = false;
       setAudioUnlocked(true);
@@ -1132,7 +1185,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (!target.id.startsWith('canon-scripture-')) {
         onSelectEntry(target.id);
       }
-      if (audioUnlockedRef.current) {
+      const targetKind = resolveTheaterCardKind(target);
+      if (audioUnlockedRef.current && targetKind === 'mantra') {
         if (target.verses.length > 0) {
           pendingAutoplayEntryIdRef.current = null;
           window.setTimeout(() => {
@@ -1142,6 +1196,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         } else {
           pendingAutoplayEntryIdRef.current = target.id;
         }
+      } else {
+        pendingAutoplayEntryIdRef.current = null;
       }
     },
     [currentEntry.id, stopPlaybackManually, onSelectEntry]
@@ -1180,9 +1236,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
       const isTransientCanon = entry.id.startsWith('canon-scripture-');
       setTransientFullscreenEntry(isTransientCanon ? entry : null);
-      setFullscreenFeedIds(
-        !isTransientCanon && categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null
-      );
+      setFullscreenFeedIds(categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null);
       setCanonModalItem(null);
       setDrawerTab(null);
       setAcousticOpen(false);
@@ -1194,6 +1248,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       audioUnlockedRef.current = true;
       manualStopRef.current = false;
       onStopPlayback();
+      hanSutraAudioEngine.stop();
       if (!isTransientCanon) {
         onSelectEntry(entry.id);
       }
@@ -1208,7 +1263,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         pendingInitialVerseIdxRef.current = null;
         setFocusVerseIdx(0);
       }
-      if (entry.verses.length > 0) {
+      const targetKind = resolveTheaterCardKind(entry);
+      if (targetKind === 'mantra' && entry.verses.length > 0) {
         pendingAutoplayEntryIdRef.current = null;
         const clampedStart = Math.max(0, Math.min(entry.verses.length - 1, safeVerseIdx));
         window.setTimeout(() => {
@@ -1216,7 +1272,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           void sanskritAudioEngine.playVerses(entry.verses, clampedStart, false);
         }, 50);
       } else if (!isTransientCanon) {
-        pendingAutoplayEntryIdRef.current = entry.id;
+        pendingAutoplayEntryIdRef.current = targetKind === 'mantra' ? entry.id : null;
         void ensureEntryHydrated(entry.id);
       }
     },
@@ -1482,13 +1538,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage'
+          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage, .th-univ-zoom-backdrop, .th-univ-folio-filmstrip'
         )
       ) {
         return;
       }
       const focalScroller = target?.closest(
-        '.theater-focal-interlinear-body, .theater-focal-parallel-body'
+        '.theater-focal-interlinear-body, .theater-focal-parallel-body, .th-univ-focal-box'
       ) as HTMLElement | null;
       if (focalScroller && focalScroller.scrollHeight > focalScroller.clientHeight + 4) {
         const atTop = focalScroller.scrollTop <= 1;
@@ -2397,11 +2453,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setSearchHistory([]);
   }, []);
 
-  const handleOpenCanonScriptureInTheater = useCallback((item: CanonCatalogItem) => {
-    setSearchOpen(false);
-    setDesktopSearchFocused(false);
-    setCanonModalItem(item);
-  }, []);
+  const handleOpenCanonScriptureInTheater = useCallback(
+    (item: CanonCatalogItem) => {
+      setSearchOpen(false);
+      setDesktopSearchFocused(false);
+      const cardEntry = buildLightweightCanonCardEntry(item);
+      const feed = canonTheaterEntries.some((e) => e.id === cardEntry.id)
+        ? canonTheaterEntries
+        : [cardEntry, ...canonTheaterEntries];
+      handleOpenCardFullscreen(cardEntry, feed);
+    },
+    [canonTheaterEntries, handleOpenCardFullscreen]
+  );
 
   const handlePickSuggestion = (item: SearchSuggestionItem) => {
     setSearchOpen(false);
@@ -2918,6 +2981,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 <TheaterDiscoveryHome
                   basePlaylist={channelPlaylist}
                   allEntries={allEntries}
+                  canonCatalog={effectiveCanonCatalog}
                   classicIds={classicIdSet}
                   category={discoveryCategory}
                   onCategoryChange={(cat) => {
@@ -3024,27 +3088,45 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                 {/* Mobile quick search + top-right quick controls */}
                 <div className="theater-fs-top-right">
-                  <button
-                    id="theater-recite-toggle-btn"
-                    type="button"
-                    role="switch"
-                    aria-checked={recitationMode}
-                    className={`theater-recite-top-switch ${recitationMode ? 'is-on' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleRecitationMode();
-                    }}
-                    title={
-                      recitationMode
-                        ? '关闭闪卡背诵模式，返回正常持诵视图'
-                        : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
-                    }
-                  >
-                    <span className="recite-switch-track" aria-hidden="true">
-                      <span className="recite-switch-knob" />
-                    </span>
-                    <span>{recitationMode ? '背诵中' : '背诵'}</span>
-                  </button>
+                  {activeCardKind === 'mantra' && activeCardMeta.hasImageFolios && (
+                    <button
+                      id="theater-toggle-folio-gallery-btn"
+                      type="button"
+                      className={`theater-fs-pill-btn ${stageMediaViewMode === 'folios' ? 'is-active' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setStageMediaViewMode((m) => (m === 'folios' ? 'auto' : 'folios'));
+                      }}
+                      title="切换查看本条古写本 / 图像部 IIIF 高清图卷"
+                    >
+                      <ImageIcon size={13} aria-hidden="true" />
+                      <span>{stageMediaViewMode === 'folios' ? '返回梵音' : '高清图卷'}</span>
+                    </button>
+                  )}
+
+                  {!isUniversalMediaStageActive && (
+                    <button
+                      id="theater-recite-toggle-btn"
+                      type="button"
+                      role="switch"
+                      aria-checked={recitationMode}
+                      className={`theater-recite-top-switch ${recitationMode ? 'is-on' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleRecitationMode();
+                      }}
+                      title={
+                        recitationMode
+                          ? '关闭闪卡背诵模式，返回正常持诵视图'
+                          : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
+                      }
+                    >
+                      <span className="recite-switch-track" aria-hidden="true">
+                        <span className="recite-switch-knob" />
+                      </span>
+                      <span>{recitationMode ? '背诵中' : '背诵'}</span>
+                    </button>
+                  )}
 
                   <button
                     id="theater-mobile-search-btn"
@@ -3081,7 +3163,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               </div>
 
               {/* Left-Edge Floating Rainbow Verse Blocks (Hover: 第几句 + 对应内容; Click: Direct Jump) */}
-              {currentEntry.verses.length > 0 && !(playlist.length === 0 && channel === 'bookmarks') && (
+              {!isUniversalMediaStageActive &&
+                currentEntry.verses.length > 0 &&
+                !(playlist.length === 0 && channel === 'bookmarks') && (
                 <TheaterLeftRainbowVerseRail
                   verses={currentEntry.verses}
                   activeVerseIdx={effectiveDisplayVerseIdx}
@@ -3101,7 +3185,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               )}
 
               {/* Mobile & Narrow Stage: Stationary Left-Edge Vertical Script Layer Switches + Copy Buttons (only available layers shown) */}
-              {!isParallelDesktop && visibleStackedLayerDefs.length > 0 && (
+              {!isUniversalMediaStageActive && !isParallelDesktop && visibleStackedLayerDefs.length > 0 && (
                 <div
                   id="theater-layer-switches-rail"
                   className="theater-layer-switches-rail"
@@ -3196,18 +3280,45 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               )}
 
-              {/* Calligraphic MV Lyrics Stage (Wide Desktop: Top Switch Row + Synchronized Multi-Column Parallel; Mobile: Single-Column Stacked) */}
+              {/* Center Douyin Video Card Stage: Universal Media Stage (Han Sutra / IIIF Image Folio / Source Text) OR Mantra Interlinear Stage */}
               <div
-                className={`theater-stage-center-viewport ${isParallelDesktop ? 'is-parallel-desktop' : ''}`}
+                className={`theater-stage-center-viewport ${isParallelDesktop ? 'is-parallel-desktop' : ''} ${isUniversalMediaStageActive ? 'is-universal-stage' : ''}`}
                 data-stage-layout={stageLayoutMode}
+                data-card-kind={activeCardKind}
                 style={
-                  isParallelDesktop
+                  isParallelDesktop && !isUniversalMediaStageActive
                     ? ({
                         '--th-parallel-cols': parallelColumnsLayout.gridTemplateColumns,
                       } as React.CSSProperties)
                     : undefined
                 }
               >
+                {isUniversalMediaStageActive ? (
+                  <TheaterUniversalMediaStage
+                    entry={currentEntry}
+                    forceKind={
+                      stageMediaViewMode === 'folios' && activeCardMeta.hasImageFolios
+                        ? 'image-folio'
+                        : activeCardKind === 'mantra'
+                          ? 'source-text'
+                          : activeCardKind
+                    }
+                    onReturnToMantraStage={
+                      activeCardKind === 'mantra' && stageMediaViewMode === 'folios'
+                        ? () => setStageMediaViewMode('auto')
+                        : undefined
+                    }
+                    onOpenOriginalDrawer={
+                      hasReadableSource ? () => setDrawerTab('original') : undefined
+                    }
+                    autoAdvance={autoAdvance}
+                    onNaturalComplete={() => {
+                      if (autoAdvance && nextEntry) {
+                        goNextRef.current();
+                      }
+                    }}
+                  />
+                ) : (
                 <section
                   className={`theater-lyrics-stage-pane ${isParallelDesktop ? 'is-parallel-desktop' : ''}`}
                   aria-label="持诵词幕主舞台"
@@ -3764,6 +3875,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     )}
                   </div>
                 </section>
+                )}
               </div>
 
             {/* Floating Drag Ghost for Multi-Column Cross-Zone Tile Dragging */}
@@ -3869,7 +3981,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 className={`theater-rail-action ${drawerTab === 'scroll' || drawerTab === 'original' ? 'is-active' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setDrawerTab((cur) => (cur === 'scroll' ? null : 'scroll'));
+                  const preferredTab =
+                    currentEntry.verses.length === 0 && hasReadableSource ? 'original' : 'scroll';
+                  setDrawerTab((cur) =>
+                    cur === 'scroll' || cur === 'original' ? null : preferredTab
+                  );
                 }}
                 title="展开完整经咒全卷与原典"
               >
@@ -3877,7 +3993,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   <ScrollText size={21} />
                 </span>
                 <span className="theater-action-label">
-                  {currentEntry.verses.length > 0 ? `${currentEntry.verses.length}句` : '全卷'}
+                  {currentEntry.verses.length > 0 ? `${currentEntry.verses.length}句` : '原典'}
                 </span>
               </button>
 
@@ -3930,18 +4046,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 <span className="theater-action-label">分享</span>
               </button>
 
-              <TheaterCornerMantraWheelButton
-                entry={currentEntry}
-                isPlaying={playbackState.isPlaying}
-                rate={playbackState.rate}
-                isModalOpen={wheelModalOpen}
-                contentSelection={wheelContentSelection}
-                onOpen={() => {
-                  setAcousticOpen(false);
-                  setRateMenuAnchor(null);
-                  setWheelModalOpen(true);
-                }}
-              />
+              {!isUniversalMediaStageActive && (
+                <TheaterCornerMantraWheelButton
+                  entry={currentEntry}
+                  isPlaying={playbackState.isPlaying}
+                  rate={playbackState.rate}
+                  isModalOpen={wheelModalOpen}
+                  contentSelection={wheelContentSelection}
+                  onOpen={() => {
+                    setAcousticOpen(false);
+                    setRateMenuAnchor(null);
+                    setWheelModalOpen(true);
+                  }}
+                />
+              )}
             </div>
 
             {/* 4. Bottom-Left Douyin Caption Overlay */}
@@ -4254,7 +4372,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               className={`theater-cinema-dock ${recitationMode ? 'is-recite-dock' : ''}`}
               onClick={(e) => e.stopPropagation()}
             >
-              {!recitationMode && (
+              {!recitationMode && !isUniversalMediaStageActive && (
                 <TheaterBottomScrubber
                   verses={currentEntry.verses}
                   totalVerses={currentEntry.verses.length}
@@ -4268,7 +4386,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 />
               )}
 
-              {recitationMode ? (
+              {recitationMode && !isUniversalMediaStageActive ? (
                 <RecitationBottomControls
                   theme={theme}
                   session={effectiveRecitationSession}
@@ -4304,27 +4422,31 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               ) : (
               <div className="theater-dock-bar">
                 <div className="theater-dock-left">
-                  <button
-                    id="theater-dock-play-btn"
-                    type="button"
-                    className="theater-dock-icon-btn"
-                    onClick={togglePlayPause}
-                    aria-label={playbackState.isPlaying ? '暂停持诵' : '开始持诵'}
-                    title={playbackState.isPlaying ? '暂停 (Space)' : '播放 (Space)'}
-                  >
-                    {playbackState.isPlaying ? (
-                      <Pause size={16} fill="currentColor" />
-                    ) : (
-                      <Play size={16} fill="currentColor" />
-                    )}
-                  </button>
+                  {!isUniversalMediaStageActive && (
+                    <button
+                      id="theater-dock-play-btn"
+                      type="button"
+                      className="theater-dock-icon-btn"
+                      onClick={togglePlayPause}
+                      aria-label={playbackState.isPlaying ? '暂停持诵' : '开始持诵'}
+                      title={playbackState.isPlaying ? '暂停 (Space)' : '播放 (Space)'}
+                    >
+                      {playbackState.isPlaying ? (
+                        <Pause size={16} fill="currentColor" />
+                      ) : (
+                        <Play size={16} fill="currentColor" />
+                      )}
+                    </button>
+                  )}
 
                   <span className="theater-dock-time">
-                    {currentEntry.verses.length > 0
-                      ? focalSegmentCount > 1
-                        ? `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句 · ${clampedDisplaySegmentIdx + 1}/${focalSegmentCount}段`
-                        : `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句`
-                      : '经卷'}
+                    {isUniversalMediaStageActive
+                      ? `${activeCardMeta.badgeZh} · ${currentFeedIdx + 1} / ${Math.max(1, playlist.length)}`
+                      : currentEntry.verses.length > 0
+                        ? focalSegmentCount > 1
+                          ? `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句 · ${clampedDisplaySegmentIdx + 1}/${focalSegmentCount}段`
+                          : `第 ${effectiveDisplayVerseIdx + 1} / ${currentEntry.verses.length} 句`
+                        : '经卷'}
                   </span>
                 </div>
 
@@ -4799,10 +4921,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   {drawerTab === 'library' && (
                     <div className="theater-library-drawer">
                       <div className="theater-lib-section">
-                        <div className="theater-lib-heading">32 大权威佛典数据库</div>
+                        <div className="theater-lib-heading">32 大权威佛典数据库（全库抖音卡）</div>
                         <div className="theater-lib-db-list">
-                          {DATABASE_CATALOG_LIST.filter((d) => d.id !== 'cbeta_canon').map((db) => {
-                            const cnt = dbCounts.get(db.id) || 0;
+                          {DATABASE_CATALOG_LIST.map((db) => {
+                            const cnt =
+                              db.id === 'cbeta_canon'
+                                ? effectiveCanonCatalog.length || 5043
+                                : dbCounts.get(db.id) || 0;
                             const isCurrentDb = activeDatabaseId === db.id;
                             return (
                               <button
@@ -4817,8 +4942,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     allEntries,
                                     activeDatabaseId: db.id,
                                     bookmarkedIds,
+                                    canonCatalog: effectiveCanonCatalog,
                                   });
-                                  if (nextList[0]) {
+                                  if (nextList.length > 0) {
+                                    setFullscreenFeedIds(nextList.map((e) => e.id));
                                     setFeedAnchorId(nextList[0].id);
                                     transitionToEntry(nextList[0], 'up', true);
                                   }

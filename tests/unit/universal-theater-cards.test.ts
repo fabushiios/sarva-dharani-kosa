@@ -1,0 +1,231 @@
+import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
+import {
+  DATABASE_CATALOG_LIST,
+  resolveEntryDatabaseId,
+  type DatabaseGroupId,
+} from '../../src/core/databases/databaseCatalog';
+import {
+  CBETA_THEATER_STARTER_ITEMS,
+  buildLightweightCanonCardEntry,
+  hasAssociatedImageFolios,
+  resolveTheaterCardKind,
+  resolveTheaterCardMeta,
+} from '../../src/core/theater/theaterCardKind';
+import {
+  buildCanonTheaterEntries,
+  buildTheaterFeedPlaylist,
+} from '../../src/core/theater/theaterFeed';
+import {
+  DISCOVERY_CATEGORIES,
+  TheaterDiscoveryHome,
+  filterDiscoveryEntries,
+} from '../../src/components/theater/TheaterDiscoveryHome';
+import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
+import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
+import type { ScriptVisibilityConfig } from '../../src/types/kosaTypes';
+
+const DEFAULT_SCRIPTS: ScriptVisibilityConfig = {
+  showSiddham: true,
+  showDevanagari: false,
+  showIast: true,
+  showModernPhoneticZh: true,
+  showPhoneticIastBracket: false,
+  showClassicalZh: true,
+  showMeaningZh: false,
+  showMeaningEn: false,
+  showIpa: false,
+  showSyllableMeter: false,
+  showRainbowLineGuide: true,
+};
+
+const IDLE_PLAYBACK: PlaybackState = {
+  isPlaying: false,
+  isLoadingAudio: false,
+  currentVerseIndex: null,
+  currentSyllableIndex: null,
+  voice: 'male',
+  mode: 'neural-vits-48k',
+  rate: 1,
+  loopVerse: false,
+  autoScroll: true,
+  omDroneActive: false,
+  error: null,
+  onnxStatus: 'idle',
+};
+
+describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han Sutra + Image Folio + Multilingual Source)', () => {
+  it('exposes ALL 32 databases (incl. CBETA Canon, SAT Zuzoubu, JP IIIF, Koryo, Gandhari, BDRC, OTDO) in DISCOVERY_CATEGORIES with non-empty feeds', () => {
+    const catIds = new Set(DISCOVERY_CATEGORIES.map((c) => c.id));
+    for (const db of DATABASE_CATALOG_LIST) {
+      expect(catIds.has(db.id), `Database "${db.id}" (${db.labelZh}) missing from DISCOVERY_CATEGORIES`).toBe(true);
+    }
+    expect(catIds.has('kind_han_sutra')).toBe(true);
+    expect(catIds.has('kind_image_folio')).toBe(true);
+    expect(catIds.has('kind_source_text')).toBe(true);
+
+    const classicIds = new Set<string>([FIRST_SCREEN_CORPUS[0].id]);
+    for (const cat of DISCOVERY_CATEGORIES) {
+      const matched = filterDiscoveryEntries({
+        entries: FIRST_SCREEN_CORPUS,
+        allEntries: FIRST_SCREEN_CORPUS,
+        category: cat.id,
+        classicIds,
+      });
+      expect(matched.length, `Category "${cat.id}" (${cat.labelZh}) must resolve >= 1 card`).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('classifies Sanskrit mantras, CBETA/Koryo ancient Chinese sutras, SAT/Kokusho IIIF image folios, and Gandhari/Tibetan primary sources accurately', () => {
+    const heartCanon = buildLightweightCanonCardEntry(CBETA_THEATER_STARTER_ITEMS[0]);
+    expect(resolveTheaterCardKind(heartCanon)).toBe('han-sutra');
+    expect(resolveTheaterCardMeta(heartCanon).supportsHanRecitation).toBe(true);
+
+    const koryo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db25_koryo_tripitaka')!;
+    expect(koryo).toBeTruthy();
+    expect(resolveTheaterCardKind(koryo)).toBe('han-sutra');
+
+    const satZuzo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db23_sat_iconography_hbg')!;
+    expect(satZuzo).toBeTruthy();
+    expect(resolveTheaterCardKind(satZuzo)).toBe('image-folio');
+    expect(hasAssociatedImageFolios(satZuzo)).toBe(true);
+
+    const jpIiif = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db24_jp_iiif_manuscripts')!;
+    expect(jpIiif).toBeTruthy();
+    expect(resolveTheaterCardKind(jpIiif)).toBe('image-folio');
+
+    const utokyo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db14_utokyo_skt')!;
+    expect(utokyo).toBeTruthy();
+    expect(resolveTheaterCardKind(utokyo)).toBe('mantra');
+    expect(hasAssociatedImageFolios(utokyo)).toBe(true);
+
+    const gandhari = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db21_gandhari')!;
+    expect(gandhari).toBeTruthy();
+    expect(resolveTheaterCardKind(gandhari)).toBe('source-text');
+
+    const bdrc = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db26_bdrc_openpecha')!;
+    expect(bdrc).toBeTruthy();
+    expect(resolveTheaterCardKind(bdrc)).toBe('source-text');
+  });
+
+  it('includes ALL 32 databases (including zero-verse image/text databases and CBETA) in buildTheaterFeedPlaylist', () => {
+    const recommend = buildTheaterFeedPlaylist({
+      channel: 'recommend',
+      allEntries: FIRST_SCREEN_CORPUS,
+      activeDatabaseId: 'all',
+      bookmarkedIds: new Set(),
+      canonCatalog: CBETA_THEATER_STARTER_ITEMS,
+    });
+    const representedDbs = new Set(recommend.map((e) => resolveEntryDatabaseId(e)));
+    expect(representedDbs.has('cbeta_canon')).toBe(true);
+    expect(representedDbs.has('db23_sat_iconography_hbg')).toBe(true);
+    expect(representedDbs.has('db24_jp_iiif_manuscripts')).toBe(true);
+    expect(representedDbs.has('db25_koryo_tripitaka')).toBe(true);
+    expect(representedDbs.has('db21_gandhari')).toBe(true);
+    expect(representedDbs.has('db27_otdo_dunhuang')).toBe(true);
+
+    const cbetaFeed = buildTheaterFeedPlaylist({
+      channel: 'database',
+      allEntries: FIRST_SCREEN_CORPUS,
+      activeDatabaseId: 'cbeta_canon',
+      bookmarkedIds: new Set(),
+      canonCatalog: CBETA_THEATER_STARTER_ITEMS,
+    });
+    expect(cbetaFeed.length).toBeGreaterThanOrEqual(CBETA_THEATER_STARTER_ITEMS.length);
+    expect(cbetaFeed[0].id).toBe('canon-scripture-T08n0251');
+  });
+
+  it('renders tailored Douyin Discovery Home covers for Mantra, Han Sutra, Image Folio, and Multilingual Source cards', () => {
+    const canonCards = buildCanonTheaterEntries(CBETA_THEATER_STARTER_ITEMS);
+    const satZuzo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db23_sat_iconography_hbg')!;
+    const gandhari = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db21_gandhari')!;
+    const mixedPlaylist = [FIRST_SCREEN_CORPUS[0], canonCards[0], satZuzo, gandhari];
+
+    const html = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: mixedPlaylist,
+        allEntries: FIRST_SCREEN_CORPUS,
+        canonCatalog: CBETA_THEATER_STARTER_ITEMS,
+        classicIds: new Set([FIRST_SCREEN_CORPUS[0].id]),
+        category: 'all',
+        onCategoryChange: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+      })
+    );
+
+    expect(html).toContain('data-card-kind="mantra"');
+    expect(html).toContain('data-card-kind="han-sutra"');
+    expect(html).toContain('data-card-kind="image-folio"');
+    expect(html).toContain('data-card-kind="source-text"');
+    expect(html).toContain('th-card-wheel-stage');
+    expect(html).toContain('th-card-sutra-stage');
+    expect(html).toContain('th-card-folio-stage');
+    expect(html).toContain('th-card-source-stage');
+    expect(html).toContain('CBETA 大藏经');
+    expect(html).toContain('大正图像部');
+  });
+
+  it('renders Fullscreen Douyin Video Cards cleanly for Han Sutra (with Ruby & 48kHz controls), Image Folio, Source Text, and Hybrid Mantra+IIIF', () => {
+    const dbCounts = new Map<DatabaseGroupId, number>(
+      DATABASE_CATALOG_LIST.map((d) => [d.id, 10])
+    );
+
+    const renderFullscreen = (entry: (typeof FIRST_SCREEN_CORPUS)[number]) =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: entry,
+          allEntries: FIRST_SCREEN_CORPUS,
+          canonCatalog: [...CBETA_THEATER_STARTER_ITEMS],
+          dbCounts,
+          activeDatabaseId: resolveEntryDatabaseId(entry),
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: 'dark',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+        })
+      );
+
+    // 1. Classical Chinese Sutra (Heart Sutra from CBETA)
+    const heartCanon = buildLightweightCanonCardEntry(CBETA_THEATER_STARTER_ITEMS[0]);
+    const hanHtml = renderFullscreen(heartCanon);
+    expect(hanHtml).toContain('id="theater-universal-media-stage"');
+    expect(hanHtml).toContain('data-universal-stage-kind="han-sutra"');
+    expect(hanHtml).toContain('48kHz 正音朗读');
+    expect(hanHtml).toContain('难字审音');
+    expect(hanHtml).toContain('bō');
+    expect(hanHtml).toContain('rě');
+
+    // 2. IIIF Image Folio card (DB23 SAT Zuzoubu)
+    const satZuzo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db23_sat_iconography_hbg')!;
+    const folioHtml = renderFullscreen(satZuzo);
+    expect(folioHtml).toContain('id="theater-universal-media-stage"');
+    expect(folioHtml).toContain('data-universal-stage-kind="image-folio"');
+
+    // 3. Multilingual Source Text card (DB21 Gandhari)
+    const gandhari = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db21_gandhari')!;
+    const sourceHtml = renderFullscreen(gandhari);
+    expect(sourceHtml).toContain('id="theater-universal-media-stage"');
+    expect(sourceHtml).toContain('data-universal-stage-kind="source-text"');
+
+    // 4. Hybrid Mantra + IIIF card (DB14 UTokyo Sanskrit Manuscript) exposes 高清图卷 toggle
+    const utokyo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db14_utokyo_skt')!;
+    const hybridHtml = renderFullscreen(utokyo);
+    expect(hybridHtml).toContain('id="theater-toggle-folio-gallery-btn"');
+    expect(hybridHtml).toContain('高清图卷');
+  });
+});

@@ -4215,5 +4215,342 @@ mark.google-suggest-mark {
   }
 }
 
+/* ==========================================================================
+   Classical Chinese Buddhist Sutra Neural Recitation & Ruby Pronunciation UI
+   ========================================================================== */
+.han-recite-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.han-recite-trigger-btn,
+.han-ruby-toggle-btn {
+  padding: 0.24rem 0.56rem !important;
+  font-size: 0.75rem !important;
+  white-space: nowrap;
+}
+
+.han-recite-bar {
+  position: sticky;
+  top: 0;
+  z-index: 24;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--accent-vermilion-border);
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+}
+
+/* Clear the sticky site header when embedded in the Main Reader page flow */
+.inline-original-card .han-recite-bar {
+  top: 66px;
+}
+
+/* Inside CanonLibrary & fullscreen modals, keep bar anchored cleanly above scrollable sutra text */
+.modal-content .han-recite-bar {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+}
+
+.modal-content.canon-text-modal .han-recite-bar {
+  position: static;
+  margin: 0.4rem 0 0.55rem;
+}
+
+.han-recite-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.han-recite-bar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.han-recite-main-btn {
+  padding: 0.28rem 0.68rem !important;
+  font-size: 0.78rem !important;
+}
+
+.han-recite-icon-btn {
+  padding: 0.28rem 0.44rem !important;
+  font-size: 0.76rem !important;
+}
+
+.han-recite-select {
+  height: 28px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.han-recite-select:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.han-recite-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.han-recite-close-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.han-recite-progress-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  padding: 0.42rem 0.58rem;
+  border-radius: 7px;
+  background: var(--accent-gold-soft);
+  border: 1px solid var(--accent-gold-border);
+}
+
+.han-recite-progress-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  font-size: 0.74rem;
+  color: var(--text-primary);
+}
+
+.han-recite-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.han-recite-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-vermilion), var(--accent-gold));
+  transition: width 0.18s ease;
+}
+
+.han-recite-instant-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-lapis-border);
+  background: var(--bg-surface);
+  color: var(--accent-lapis);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.han-recite-instant-switch:hover {
+  background: var(--accent-lapis-soft);
+}
+
+.han-recite-error-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 7px;
+  background: var(--accent-vermilion-soft);
+  border: 1px solid var(--accent-vermilion-border);
+  color: var(--accent-vermilion);
+  font-size: 0.75rem;
+}
+
+.han-recite-live-clause {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  padding-top: 0.38rem;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.han-recite-live-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.han-recite-para-badge {
+  padding: 0.1rem 0.44rem;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.han-recite-engine-badge {
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: var(--accent-jade-soft);
+  border: 1px solid var(--accent-jade-border);
+  color: var(--accent-jade);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.han-recite-override-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  color: var(--accent-gold);
+}
+
+.han-recite-override-chip {
+  padding: 0.08rem 0.42rem;
+  border-radius: 5px;
+  background: var(--accent-gold-soft);
+  border: 1px solid var(--accent-gold-border);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+}
+
+.han-recite-override-chip strong {
+  color: var(--accent-vermilion);
+  font-weight: 700;
+}
+
+.han-recite-live-ruby-line {
+  font-family: var(--font-zh-serif, serif);
+  font-size: 1.06rem;
+  line-height: 2.4;
+  padding: 0.45rem 0.12rem 0.12rem;
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+  overflow-x: auto;
+}
+
+/* Scholarly inline Buddhist Ruby typography */
+ruby.han-ruby {
+  ruby-position: over;
+  ruby-align: center;
+  margin: 0 0.08em;
+}
+
+ruby.han-ruby rt {
+  font-family: var(--font-zh-sans, sans-serif);
+  font-size: 0.56em;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0;
+  line-height: 1.18;
+  padding: 0 0.06em;
+  user-select: none;
+}
+
+ruby.han-ruby.is-override {
+  color: var(--accent-vermilion);
+}
+
+ruby.han-ruby.is-override rt {
+  color: var(--accent-vermilion);
+  font-weight: 700;
+}
+
+.han-ruby-punct {
+  color: var(--text-secondary);
+}
+
+/* Generous top/line breathing room whenever Ruby annotations are active */
+.inline-original-body:has(ruby.han-ruby),
+.canon-text-body:has(ruby.han-ruby) {
+  padding-top: 1.05rem;
+  line-height: 2.3;
+}
+
+.inline-original-body [data-orig-para] {
+  scroll-margin-top: 220px;
+}
+
+.canon-text-body [data-para-idx] {
+  scroll-margin-top: 32px;
+}
+
+.han-recite-para-active {
+  background: var(--accent-gold-soft) !important;
+  border-left: 3px solid var(--accent-vermilion) !important;
+  padding-left: 0.65rem !important;
+  border-radius: 4px;
+  transition: background-color 0.2s ease;
+}
+
+.han-para-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 0.4rem;
+  vertical-align: -3px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.han-para-play-btn:hover,
+.han-para-play-btn.is-active {
+  background: var(--accent-vermilion);
+  border-color: var(--accent-vermilion);
+  color: var(--text-on-accent);
+}
+
+@media (max-width: 720px) {
+  .han-recite-bar {
+    padding: 0.55rem 0.62rem;
+  }
+
+  .inline-original-card .han-recite-bar {
+    top: 0;
+  }
+
+  .han-recite-select {
+    max-width: 150px;
+  }
+}
+
 
 

@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Heart,
+  Image as ImageIcon,
   Play,
   Sparkles,
   Volume2,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
+import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
 import {
   getDatabaseMeta,
   resolveEntryDatabaseId,
@@ -16,21 +20,26 @@ import {
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import { ensureEntriesHydrated } from '../../services/corpus/cloudCorpusService';
+import {
+  extractCardOriginalExcerpt,
+  hasAssociatedImageFolios,
+  resolveTheaterCardKind,
+  resolveTheaterCardMeta,
+} from '../../core/theater/theaterCardKind';
+import { buildCanonTheaterEntries } from '../../core/theater/theaterFeed';
+import {
+  getCachedCardFolioPreview,
+  resolveCardFolioPreview,
+  type CardFolioPreview,
+} from '../../core/theater/theaterCardPreviewLoader';
 import { MantraWheelSvg } from './MantraWheelSvg';
 
 export type DiscoveryCategoryId =
   | 'all'
-  | 'db1_fangshan'
-  | 'gretil_canon'
-  | 'db2_taisho_ext'
-  | 'db15_shingon_visiblemantra'
-  | 'db13_jp_mikkyo_siddham'
-  | 'db16_sanskrit_tantra_ext'
-  | 'db7_cudl_hidas'
-  | 'db11_idp_dunhuang'
-  | 'db3_dsbc_gretil'
-  | 'db4_84000'
-  | 'db12_muktabodha_ochs'
+  | 'kind_han_sutra'
+  | 'kind_image_folio'
+  | 'kind_source_text'
+  | DatabaseGroupId
   | 'merit_protect'
   | 'merit_purify'
   | 'merit_wisdom'
@@ -43,17 +52,41 @@ export interface DiscoveryCategoryItem {
 
 export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
   { id: 'all', labelZh: '全部' },
+  { id: 'kind_han_sutra', labelZh: '古汉经典' },
+  { id: 'kind_image_folio', labelZh: '图卷画册' },
+  { id: 'kind_source_text', labelZh: '多语原典' },
+  { id: 'cbeta_canon', labelZh: 'CBETA 大藏经' },
   { id: 'db1_fangshan', labelZh: '房山石经' },
   { id: 'gretil_canon', labelZh: '梵文原典' },
+  { id: 'db23_sat_iconography_hbg', labelZh: '大正图像部' },
+  { id: 'db24_jp_iiif_manuscripts', labelZh: '日本古写本' },
+  { id: 'db25_koryo_tripitaka', labelZh: '高丽大藏经' },
   { id: 'db2_taisho_ext', labelZh: '大正藏古译' },
+  { id: 'db14_utokyo_skt', labelZh: '东大贝叶经' },
+  { id: 'db7_cudl_hidas', labelZh: '剑桥贝叶经' },
+  { id: 'db11_idp_dunhuang', labelZh: '敦煌遗书' },
   { id: 'db15_shingon_visiblemantra', labelZh: '真言宗悉昙' },
   { id: 'db13_jp_mikkyo_siddham', labelZh: '日本密教悉昙' },
   { id: 'db16_sanskrit_tantra_ext', labelZh: '梵文密续全集' },
-  { id: 'db7_cudl_hidas', labelZh: '剑桥贝叶经' },
-  { id: 'db11_idp_dunhuang', labelZh: '敦煌遗书' },
   { id: 'db3_dsbc_gretil', labelZh: '尼泊尔写本' },
   { id: 'db4_84000', labelZh: '84000 藏译' },
+  { id: 'db26_bdrc_openpecha', labelZh: '藏文丹珠尔' },
+  { id: 'db27_otdo_dunhuang', labelZh: '敦煌古藏文' },
+  { id: 'db28_lotsawa_house', labelZh: 'Lotsawa 藏梵英' },
+  { id: 'db30_suttacentral_paritta', labelZh: '巴利护卫经' },
+  { id: 'db21_gandhari', labelZh: '犍陀罗语' },
   { id: 'db12_muktabodha_ochs', labelZh: '悉昙种子字' },
+  { id: 'db5_buddhanexus', labelZh: 'BuddhaNexus' },
+  { id: 'db6_sarit', labelZh: 'SARIT 密续' },
+  { id: 'db8_polyglotta', labelZh: '奥斯陆四语' },
+  { id: 'db9_rkts', labelZh: '维也纳 rKTs' },
+  { id: 'db10_all_nibs', labelZh: 'ALL-NIBS 写本' },
+  { id: 'db17_sadhanamala', labelZh: '成就法鬘' },
+  { id: 'db18_ngmcp', labelZh: 'NGMCP 写本' },
+  { id: 'db19_titus_cetom', labelZh: 'TITUS 西域语' },
+  { id: 'db20_sanskrit_lexicons', labelZh: '梵文词库' },
+  { id: 'db22_sanskritdocuments', labelZh: 'SktDocs 梵本' },
+  { id: 'db29_turfan_silkroad', labelZh: '吐鲁番残片' },
   { id: 'merit_protect', labelZh: '息灾护身' },
   { id: 'merit_purify', labelZh: '消业灭罪' },
   { id: 'merit_wisdom', labelZh: '开智增慧' },
@@ -97,8 +130,20 @@ function deriveCardHashtags(entry: DharaniEntry): string[] {
   const cached = CARD_HASHTAGS_CACHE.get(entry);
   if (cached) return cached;
   const tags: string[] = [];
-  if (matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_protect, entry)) tags.push('息灾护身');
-  if (matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_purify, entry)) tags.push('消业灭罪');
+  const kindMeta = resolveTheaterCardMeta(entry);
+  if (kindMeta.kind === 'han-sutra') {
+    tags.push('古汉正音');
+  } else if (kindMeta.kind === 'image-folio') {
+    tags.push('高清图卷');
+  } else if (kindMeta.kind === 'source-text') {
+    tags.push(kindMeta.shortTagZh);
+  }
+  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_protect, entry)) {
+    tags.push('息灾护身');
+  }
+  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_purify, entry)) {
+    tags.push('消业灭罪');
+  }
   if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_wisdom, entry)) {
     tags.push('开智证悟');
   }
@@ -107,7 +152,7 @@ function deriveCardHashtags(entry: DharaniEntry): string[] {
   }
   if (tags.length === 0) {
     const db = getDatabaseMeta(resolveEntryDatabaseId(entry));
-    tags.push(db.shortLabelZh.replace(/^DB\d+\s*/i, '') || '权威梵本');
+    tags.push(db.shortLabelZh.replace(/^DB\d+\s*/i, '') || '权威原典');
   }
   const res = tags.slice(0, 2);
   CARD_HASHTAGS_CACHE.set(entry, res);
@@ -129,11 +174,19 @@ function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<stri
     const verses = Math.max(e.verses.length, stub?.verseCount ?? 0);
     const hasContent = verses > 0 ? 1 : 0;
     const isChant = (stub?.hasSanskrit && verses > 0) || e.verses.length > 0 ? 1 : 0;
+    const hasRichSnippet =
+      (e.provenance?.rawSnippet && e.provenance.rawSnippet.length > 24) ||
+      (e.meritsAndSummaryZh && e.meritsAndSummaryZh.length > 24)
+        ? 1
+        : 0;
+    const isImageFolio = hasAssociatedImageFolios(e) ? 1 : 0;
     const score =
       isClassic * 1_000_000_000 +
       hasContent * 100_000_000 +
       isChant * 10_000_000 +
-      Math.min(9_999_999, verses);
+      isImageFolio * 5_000_000 +
+      hasRichSnippet * 1_000_000 +
+      Math.min(999_999, verses);
     scored[i] = { entry: e, score };
   }
   scored.sort((a, b) => {
@@ -151,6 +204,8 @@ function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<stri
 interface PoolCategoryCache {
   classicIdsRef: ReadonlySet<string>;
   classicIdsSize: number;
+  canonCatalogRef: readonly CanonCatalogItem[] | undefined;
+  canonCatalogLen: number;
   dbBuckets: Map<DatabaseGroupId, DharaniEntry[]> | null;
   rankedByCategory: Map<DiscoveryCategoryId, DharaniEntry[]>;
 }
@@ -159,15 +214,25 @@ const DISCOVERY_POOL_CACHE = new WeakMap<DharaniEntry[], PoolCategoryCache>();
 
 function getOrCreatePoolCache(
   pool: DharaniEntry[],
-  classicIds: ReadonlySet<string>
+  classicIds: ReadonlySet<string>,
+  canonCatalog?: readonly CanonCatalogItem[]
 ): PoolCategoryCache {
   const existing = DISCOVERY_POOL_CACHE.get(pool);
-  if (existing && existing.classicIdsRef === classicIds && existing.classicIdsSize === classicIds.size) {
+  const canonLen = canonCatalog?.length ?? 0;
+  if (
+    existing &&
+    existing.classicIdsRef === classicIds &&
+    existing.classicIdsSize === classicIds.size &&
+    existing.canonCatalogRef === canonCatalog &&
+    existing.canonCatalogLen === canonLen
+  ) {
     return existing;
   }
   const fresh: PoolCategoryCache = {
     classicIdsRef: classicIds,
     classicIdsSize: classicIds.size,
+    canonCatalogRef: canonCatalog,
+    canonCatalogLen: canonLen,
     dbBuckets: existing?.dbBuckets ?? null,
     rankedByCategory: new Map(),
   };
@@ -178,16 +243,71 @@ function getOrCreatePoolCache(
 export function filterDiscoveryEntries(params: {
   entries: DharaniEntry[];
   allEntries?: DharaniEntry[];
+  canonCatalog?: readonly CanonCatalogItem[];
   category: DiscoveryCategoryId;
   classicIds: ReadonlySet<string>;
 }): DharaniEntry[] {
-  const { entries, allEntries, category, classicIds } = params;
+  const { entries, allEntries, canonCatalog, category, classicIds } = params;
   if (category === 'all') return entries;
 
   const fullPool = allEntries && allEntries.length > 0 ? allEntries : entries;
-  const cache = getOrCreatePoolCache(fullPool, classicIds);
+  const cache = getOrCreatePoolCache(fullPool, classicIds, canonCatalog);
   const cachedHit = cache.rankedByCategory.get(category);
   if (cachedHit) return cachedHit;
+
+  if (category === 'cbeta_canon') {
+    const canonCards = buildCanonTheaterEntries(canonCatalog);
+    cache.rankedByCategory.set(category, canonCards);
+    return canonCards;
+  }
+
+  if (category === 'kind_han_sutra') {
+    const canonCards = buildCanonTheaterEntries(canonCatalog);
+    const seen = new Set<string>(canonCards.map((c) => c.id));
+    const corpusHan: DharaniEntry[] = [];
+    for (let i = 0; i < fullPool.length; i++) {
+      const e = fullPool[i];
+      if (!seen.has(e.id) && resolveTheaterCardKind(e) === 'han-sutra') {
+        seen.add(e.id);
+        corpusHan.push(e);
+      }
+    }
+    const combined = [...canonCards, ...rankDiscoveryEntries(corpusHan, classicIds)];
+    cache.rankedByCategory.set(category, combined);
+    return combined;
+  }
+
+  if (category === 'kind_image_folio') {
+    const imageCards: DharaniEntry[] = [];
+    for (let i = 0; i < fullPool.length; i++) {
+      const e = fullPool[i];
+      if (resolveTheaterCardKind(e) === 'image-folio' || hasAssociatedImageFolios(e)) {
+        imageCards.push(e);
+      }
+    }
+    // Prefer pure image-folio databases (DB23 SAT Zuzoubu, DB24 JP IIIF, DB7 CUDL, DB27 OTDO) first
+    const pureImages = imageCards.filter((e) => resolveTheaterCardKind(e) === 'image-folio');
+    const hybridImages = imageCards.filter((e) => resolveTheaterCardKind(e) !== 'image-folio');
+    const combined = [
+      ...rankDiscoveryEntries(pureImages, classicIds),
+      ...rankDiscoveryEntries(hybridImages, classicIds),
+    ];
+    cache.rankedByCategory.set(category, combined);
+    return combined;
+  }
+
+  if (category === 'kind_source_text') {
+    const textCards: DharaniEntry[] = [];
+    for (let i = 0; i < fullPool.length; i++) {
+      const e = fullPool[i];
+      if (resolveTheaterCardKind(e) === 'source-text') {
+        textCards.push(e);
+      }
+    }
+    const ranked = rankDiscoveryEntries(textCards, classicIds);
+    cache.rankedByCategory.set(category, ranked);
+    return ranked;
+  }
 
   if (category.startsWith('merit_')) {
     const re = MERIT_KEYWORD_MATCHERS[category];
@@ -197,6 +317,13 @@ export function filterDiscoveryEntries(params: {
       const e = fullPool[i];
       if (matchesRegexAcrossEntryFields(re, e)) {
         matched.push(e);
+      }
+    }
+    // Also surface matching flagship CBETA scriptures in merit categories
+    const canonCards = buildCanonTheaterEntries(canonCatalog);
+    for (let i = 0; i < Math.min(canonCards.length, 60); i++) {
+      if (matchesRegexAcrossEntryFields(re, canonCards[i])) {
+        matched.push(canonCards[i]);
       }
     }
     const ranked = rankDiscoveryEntries(matched, classicIds);
@@ -230,6 +357,7 @@ export function filterDiscoveryEntries(params: {
 export interface TheaterDiscoveryHomeProps {
   basePlaylist: DharaniEntry[];
   allEntries: DharaniEntry[];
+  canonCatalog?: readonly CanonCatalogItem[];
   classicIds: ReadonlySet<string>;
   category: DiscoveryCategoryId;
   onCategoryChange: (cat: DiscoveryCategoryId) => void;
@@ -247,28 +375,108 @@ const DiscoveryMantraCard: React.FC<{
   entry: DharaniEntry;
   isBookmarked: boolean;
   isActive: boolean;
+  preferImageCover?: boolean;
   onToggleBookmark: (id: string) => void;
   onOpenEntry: (entry: DharaniEntry) => void;
-}> = React.memo(({ entry, isBookmarked, isActive, onToggleBookmark, onOpenEntry }) => {
+}> = React.memo(({ entry, isBookmarked, isActive, preferImageCover = false, onToggleBookmark, onOpenEntry }) => {
   const dbMeta = useMemo(() => getDatabaseMeta(resolveEntryDatabaseId(entry)), [entry]);
   const titleInfo = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
   const paletteIdx = useMemo(() => hashCardPalette(entry.id), [entry.id]);
   const tags = useMemo(() => deriveCardHashtags(entry), [entry]);
+  const cardMeta = useMemo(() => resolveTheaterCardMeta(entry), [entry]);
+  const excerpt = useMemo(() => extractCardOriginalExcerpt(entry, 76), [entry]);
+
+  const effectiveVisualKind =
+    preferImageCover && cardMeta.hasImageFolios ? 'image-folio' : cardMeta.kind;
+
+  const cardRef = useRef<HTMLElement | null>(null);
+  const [folioPreview, setFolioPreview] = useState<CardFolioPreview | null>(() =>
+    effectiveVisualKind === 'image-folio' ? (getCachedCardFolioPreview(entry.id) ?? null) : null
+  );
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgErrored, setImgErrored] = useState(false);
+
+  // Lazily resolve real IIIF cover photo ONLY when an image-folio card enters the viewport
+  useEffect(() => {
+    if (effectiveVisualKind !== 'image-folio' || typeof window === 'undefined') return;
+    const cached = getCachedCardFolioPreview(entry.id);
+    if (cached !== undefined) {
+      setFolioPreview(cached);
+      return;
+    }
+    let cancelled = false;
+    const loadNow = () => {
+      void resolveCardFolioPreview(entry).then((res) => {
+        if (!cancelled && res) {
+          setFolioPreview(res);
+          setImgErrored(false);
+        }
+      });
+    };
+
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      loadNow();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const obs = new IntersectionObserver(
+      (items) => {
+        if (items.some((it) => it.isIntersecting)) {
+          obs.disconnect();
+          loadNow();
+        }
+      },
+      { rootMargin: '220px' }
+    );
+    obs.observe(el);
+    return () => {
+      cancelled = true;
+      obs.disconnect();
+    };
+  }, [effectiveVisualKind, entry]);
 
   const verseCount =
     entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
 
   const handleOpen = () => onOpenEntry(entry);
 
+  const footerRightLabel =
+    effectiveVisualKind === 'image-folio'
+      ? folioPreview && folioPreview.folioCount > 1
+        ? `${folioPreview.folioCount} 幅图卷`
+        : '高清图卷'
+      : effectiveVisualKind === 'han-sutra'
+        ? entry.provenance?.manuscriptNotesZh?.match(/[\d,]+\s*字/)?.[0] || '古汉原典'
+        : effectiveVisualKind === 'source-text'
+          ? cardMeta.shortTagZh
+          : verseCount > 0
+            ? `${verseCount} 句`
+            : '经卷';
+
+  const footerLeftLabel = isBookmarked
+    ? '已收藏'
+    : effectiveVisualKind === 'han-sutra'
+      ? '48kHz正音'
+      : effectiveVisualKind === 'image-folio'
+        ? 'IIIF图卷'
+        : effectiveVisualKind === 'source-text'
+          ? '原典放映'
+          : '48kHz';
+
   return (
     <article
-      className={`th-home-card ${isActive ? 'is-active' : ''}`}
+      ref={cardRef}
+      className={`th-home-card is-kind-${effectiveVisualKind} ${isActive ? 'is-active' : ''}`}
       data-entry-id={entry.id}
+      data-card-kind={effectiveVisualKind}
     >
       <div
         role="button"
         tabIndex={0}
-        className={`th-card-thumb is-palette-${paletteIdx}`}
+        className={`th-card-thumb is-palette-${paletteIdx} is-kind-${effectiveVisualKind}`}
         onClick={handleOpen}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -278,22 +486,71 @@ const DiscoveryMantraCard: React.FC<{
         }}
         aria-label={`进入全屏播放《${titleInfo.shortTitle}》`}
       >
-        {/* Top-left authoritative database provenance badge */}
+        {/* Top-left authoritative database provenance badge + card media type chip */}
         <div className="th-card-top-badges">
           <span className="th-card-badge">{dbMeta.shortLabelZh}</span>
+          {effectiveVisualKind !== 'mantra' && (
+            <span className={`th-card-kind-pill is-${effectiveVisualKind}`}>
+              {cardMeta.shortTagZh}
+            </span>
+          )}
         </div>
 
-        {/* Center Circular Mantra Wheel (咒轮图) built from this mantra's real rotated content */}
-        <div className="th-card-wheel-stage">
-          <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
-        </div>
+        {/* Center Visual Stage: Tailored per database content type! */}
+        {effectiveVisualKind === 'mantra' ? (
+          <div className="th-card-wheel-stage">
+            <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
+          </div>
+        ) : effectiveVisualKind === 'image-folio' ? (
+          <div className="th-card-folio-stage">
+            {folioPreview?.imageUrl && !imgErrored && (
+              <img
+                src={folioPreview.imageUrl}
+                alt={folioPreview.label || titleInfo.shortTitle}
+                loading="lazy"
+                decoding="async"
+                className={`th-card-folio-img ${imgLoaded ? 'is-loaded' : ''}`}
+                onLoad={() => setImgLoaded(true)}
+                onError={() => setImgErrored(true)}
+              />
+            )}
+            <div className={`th-card-folio-fallback ${imgLoaded && !imgErrored ? 'is-hidden' : ''}`}>
+              <div className="th-card-folio-frame">
+                <span className="th-card-folio-icon" aria-hidden="true">
+                  <ImageIcon size={24} />
+                </span>
+                <div className="th-card-folio-title">{titleInfo.shortTitle}</div>
+                <p className="th-card-folio-excerpt">{excerpt}</p>
+                <span className="th-card-folio-callno">{entry.taishoNo}</span>
+              </div>
+            </div>
+          </div>
+        ) : effectiveVisualKind === 'han-sutra' ? (
+          <div className="th-card-sutra-stage" lang="zh-Hant">
+            <div className="th-card-sutra-folio">
+              <div className="th-card-sutra-seal" aria-hidden="true">
+                正音
+              </div>
+              <div className="th-card-sutra-heading">{titleInfo.shortTitle}</div>
+              <p className="th-card-sutra-excerpt">{excerpt}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="th-card-source-stage">
+            <div className="th-card-source-sheet">
+              <span className="th-card-source-lang-tag">{cardMeta.badgeZh}</span>
+              <div className="th-card-source-heading">{titleInfo.shortTitle}</div>
+              <p className="th-card-source-excerpt">{excerpt}</p>
+            </div>
+          </div>
+        )}
 
         {/* Hover play pill */}
         <div className="th-card-hover-play" aria-hidden="true">
           <Play size={22} fill="currentColor" />
         </div>
 
-        {/* Bottom overlay bar (exact Douyin Jingxuan card footer: heart/audio left + verse count right) */}
+        {/* Bottom overlay bar (exact Douyin Jingxuan card footer) */}
         <div className="th-card-thumb-footer">
           <button
             type="button"
@@ -302,15 +559,23 @@ const DiscoveryMantraCard: React.FC<{
               e.stopPropagation();
               onToggleBookmark(entry.id);
             }}
-            aria-label={isBookmarked ? '取消收藏' : '收藏本咒'}
+            aria-label={isBookmarked ? '取消收藏' : '收藏本条'}
           >
             <Heart size={12} fill={isBookmarked ? 'currentColor' : 'none'} />
-            <span>{isBookmarked ? '已收藏' : '48kHz'}</span>
+            <span>{footerLeftLabel}</span>
           </button>
 
           <span className="th-card-duration-pill">
-            <Volume2 size={11} aria-hidden="true" />
-            <span>{verseCount > 0 ? `${verseCount} 句` : '经卷'}</span>
+            {effectiveVisualKind === 'image-folio' ? (
+              <ImageIcon size={11} aria-hidden="true" />
+            ) : effectiveVisualKind === 'han-sutra' ? (
+              <BookOpen size={11} aria-hidden="true" />
+            ) : effectiveVisualKind === 'source-text' ? (
+              <FileText size={11} aria-hidden="true" />
+            ) : (
+              <Volume2 size={11} aria-hidden="true" />
+            )}
+            <span>{footerRightLabel}</span>
           </span>
         </div>
       </div>
@@ -327,7 +592,15 @@ const DiscoveryMantraCard: React.FC<{
         </h3>
         <div className="th-card-author-line">
           <span className="th-card-author-avatar" aria-hidden="true">
-            <MantraWheelSvg entry={entry} variant="mini-avatar" />
+            {effectiveVisualKind === 'mantra' ? (
+              <MantraWheelSvg entry={entry} variant="mini-avatar" />
+            ) : effectiveVisualKind === 'image-folio' ? (
+              <span className="th-card-mini-badge is-folio">图</span>
+            ) : effectiveVisualKind === 'han-sutra' ? (
+              <span className="th-card-mini-badge is-sutra">经</span>
+            ) : (
+              <span className="th-card-mini-badge is-source">典</span>
+            )}
           </span>
           <span className="th-card-author">
             @{dbMeta.shortLabelZh} · {entry.taishoNo}
@@ -345,6 +618,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
   ({
     basePlaylist,
     allEntries,
+    canonCatalog,
     classicIds,
     category,
     onCategoryChange,
@@ -364,10 +638,11 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
         filterDiscoveryEntries({
           entries: basePlaylist,
           allEntries,
+          canonCatalog,
           category,
           classicIds,
         }),
-      [basePlaylist, allEntries, category, classicIds]
+      [basePlaylist, allEntries, canonCatalog, category, classicIds]
     );
 
     const filteredEntriesRef = useRef(filteredEntries);
@@ -382,7 +657,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
 
     useEffect(() => {
       setVisibleCount(PAGE_SIZE);
-    }, [category, basePlaylist.length, allEntries.length]);
+    }, [category, basePlaylist.length, allEntries.length, canonCatalog?.length]);
 
     // Smooth auto-load more on scroll near bottom
     useEffect(() => {
@@ -406,9 +681,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       [filteredEntries, visibleCount]
     );
 
-    // Gently hydrate ONLY the visible catalog-stub & partial-preview cards via the Zero-Clone
-    // Worker Picker (<2ms main thread!) so every visible Mantra Wheel displays 100% FULL original
-    // database verses (never stuck on a title or 3-verse preview!) without freezing frames.
+    // Gently hydrate ONLY visible unhydrated cards so Mantra Wheels & original snippets populate cleanly
     const visibleStubKey = useMemo(() => {
       const seenShards = new Set<string>();
       const targets: string[] = [];
@@ -416,7 +689,9 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
         const e = visibleEntries[i];
         if (e.id.startsWith('canon-scripture-')) continue;
         const hint = getCatalogStubHint(e);
-        if (!hint || hint.verseCount <= 0 || e.verses.length >= hint.verseCount) continue;
+        if (!hint) continue;
+        if (hint.verseCount > 0 && e.verses.length >= hint.verseCount) continue;
+        if (hint.verseCount === 0 && e.provenance?.gretilRawUrl) continue;
         const shardKey = hint.shardFile || `id:${e.id}`;
         if (!seenShards.has(shardKey) && seenShards.size >= 4) continue;
         seenShards.add(shardKey);
@@ -463,15 +738,23 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       catStripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
     };
 
+    const preferImageCover =
+      category === 'kind_image_folio' ||
+      category === 'db23_sat_iconography_hbg' ||
+      category === 'db24_jp_iiif_manuscripts' ||
+      category === 'db14_utokyo_skt' ||
+      category === 'db7_cudl_hidas' ||
+      category === 'db27_otdo_dunhuang';
+
     return (
       <div id="theater-discovery-home" className="th-home-shell">
-        {/* Horizontal Douyin-Jingxuan Category Ribbon */}
+        {/* Horizontal Douyin-Jingxuan Category Ribbon (All 32 Databases + Media Modes + Merits) */}
         <div className="th-cat-bar">
           <div
             ref={catStripRef}
             className="th-cat-strip"
             role="tablist"
-            aria-label="精选分类筛选"
+            aria-label="全库 32 大佛典与形态精选筛选"
           >
             {DISCOVERY_CATEGORIES.map((cat) => (
               <button
@@ -515,12 +798,12 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
               <Sparkles size={30} opacity={0.5} />
               <h3>
                 {emptyKind === 'bookmarks'
-                  ? '还没有收藏的经咒'
-                  : '当前分类暂无已加载的经咒'}
+                  ? '还没有收藏的经典或图卷'
+                  : '当前分类暂无已加载的内容'}
               </h3>
               <p>
                 {emptyKind === 'bookmarks'
-                  ? '点击任意卡片左下角 ❤️ 或进入全屏双击画面即可收藏常诵经咒'
+                  ? '点击任意卡片左下角 ❤️ 或进入全屏双击画面即可收藏常诵经咒、古汉原典与图卷'
                   : '可切换「全部」或其它权威经库分类浏览全集'}
               </p>
               {onResetToAll && (
@@ -529,7 +812,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                   className="btn-scholarly primary is-pill-cta"
                   onClick={onResetToAll}
                 >
-                  查看全部精选经咒
+                  查看全部精选内容
                 </button>
               )}
             </div>
@@ -542,6 +825,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                     entry={entry}
                     isBookmarked={bookmarkedIds.has(entry.id)}
                     isActive={entry.id === activeEntryId}
+                    preferImageCover={preferImageCover}
                     onToggleBookmark={onToggleBookmark}
                     onOpenEntry={handleOpenCardStable}
                   />
@@ -557,7 +841,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                       setVisibleCount((n) => Math.min(filteredEntries.length, n + PAGE_SIZE))
                     }
                   >
-                    加载更多经咒（已显示 {visibleCount} / {filteredEntries.length}）
+                    加载更多内容（已显示 {visibleCount} / {filteredEntries.length}）
                   </button>
                 </div>
               )}

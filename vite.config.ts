@@ -736,6 +736,41 @@ function attachApiMiddleware(
       return;
     }
 
+    // 0c. /zh-tts-cdn/* dev/preview proxy for Kokoro-82M-v1.1-zh-ONNX assets (matches Cloudflare Pages Function)
+    if (pathname.startsWith('/zh-tts-cdn/')) {
+      const method = (req.method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+        return;
+      }
+      const rawRel = pathname.slice('/zh-tts-cdn/'.length).replace(/^\/+|\/+$/g, '');
+      if (
+        !rawRel ||
+        rawRel.includes('\\') ||
+        rawRel.includes('%') ||
+        rawRel.includes('..') ||
+        !/^(?:onnx\/[a-zA-Z0-9._-]+\.onnx|voices\/[a-zA-Z0-9._-]+\.bin|tokenizer\.json|config\.json)$/.test(
+          rawRel
+        )
+      ) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Invalid /zh-tts-cdn asset path' }));
+        return;
+      }
+      void pipeRemoteUrlToResponse(
+        `https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/main/${rawRel}`,
+        res,
+        {
+          'X-Content-Type-Options': 'nosniff',
+        },
+        method === 'HEAD' ? 'HEAD' : 'GET'
+      );
+      return;
+    }
+
     // 1. /hf-cdn/* dev/preview proxy (local build/public first, then HF Hub CDN)
     if (pathname.startsWith('/hf-cdn/')) {
       const rel = pathname.slice('/hf-cdn/'.length);

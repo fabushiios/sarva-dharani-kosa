@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Copy,
   Check,
+  Volume2,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem, CanonTextFile } from '../../core/canon/canonLibraryTypes';
@@ -86,6 +87,12 @@ import {
   type ScripturePrefsChangeDetail,
 } from '../../services/storage/storageService';
 import { ScriptureLanguageSwitcher } from '../reader/ScriptureLanguageSwitcher';
+import {
+  HanRubyParagraphText,
+  HanSutraRecitationBar,
+  HanSutraRecitationToolbarTrigger,
+  useHanSutraRecitation,
+} from '../reader/HanSutraRecitationBar';
 
 interface CanonLibraryProps {
   allEntries: DharaniEntry[];
@@ -1256,6 +1263,48 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     );
   };
 
+  const canReciteChinese = Boolean(
+    text &&
+      text.paragraphs.length > 0 &&
+      (!isShowingTranslation || selectedLang === 'zh-modern' || bilingual)
+  );
+
+  const reciteParagraphs = useMemo(() => {
+    if (!canReciteChinese || !text) return [];
+    const useModernZh = isShowingTranslation && selectedLang === 'zh-modern' && !bilingual;
+    return filteredParagraphIndices.map((idx) => {
+      const [kind, origText] = text.paragraphs[idx];
+      return {
+        index: idx,
+        kind: (kind === 'h' ? 'head' : kind === 'd' ? 'dharani' : 'text') as
+          | 'head'
+          | 'text'
+          | 'dharani',
+        text:
+          useModernZh && alignedParagraphs?.[idx]?.displayText
+            ? alignedParagraphs[idx].displayText
+            : origText,
+      };
+    });
+  }, [
+    canReciteChinese,
+    text,
+    isShowingTranslation,
+    selectedLang,
+    bilingual,
+    filteredParagraphIndices,
+    alignedParagraphs,
+  ]);
+
+  const hanRecite = useHanSutraRecitation({
+    scriptureId: `canon:${item.id}`,
+    scriptureTitle: item.title,
+    paragraphs: reciteParagraphs,
+    enabled: canReciteChinese,
+    scrollContainerRef: bodyRef,
+    paraAttrName: 'data-para-idx',
+  });
+
   return (
     <div
       className="modal-overlay"
@@ -1332,6 +1381,16 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
             isClassicalChineseSource={true}
             align="left"
           />
+          {canReciteChinese && (
+            <HanSutraRecitationToolbarTrigger
+              isPlaying={hanRecite.isPlayingThis}
+              isLoading={hanRecite.isPlayingThis && hanRecite.playback.isLoadingClause}
+              rubyMode={hanRecite.rubyMode}
+              modelCached={hanRecite.modelCached}
+              onTogglePlay={hanRecite.togglePlay}
+              onCycleRubyMode={hanRecite.cycleRubyMode}
+            />
+          )}
           <div className="canon-text-search-wrap">
             <Search size={13} className="canon-text-search-icon" aria-hidden="true" />
             <input
@@ -1369,6 +1428,15 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
             </button>
           )}
         </div>
+
+        {canReciteChinese && hanRecite.barVisible && (
+          <HanSutraRecitationBar
+            playback={hanRecite.playback}
+            isThisScriptureActive={hanRecite.isThisScriptureActive}
+            onTogglePlay={hanRecite.togglePlay}
+            onClose={hanRecite.closeBar}
+          />
+        )}
 
         {meritProfile?.hasMerits && meritSummaryZh && (
           <div className="canon-modal-merit-card">
@@ -1885,11 +1953,36 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
 
                   // ── Mode A (`original`) & Mode B (`lzh-Hans`) ──────────────
                   const displayText = simpText !== null ? simpText : origText;
+                  const isReciteActive = hanRecite.activeParaIndex === i;
+                  const reciteCls = isReciteActive ? ' han-recite-para-active' : '';
+                  const combinedCls = `${hlClass}${reciteCls}`.trim() || undefined;
+                  const useRuby = canReciteChinese && hanRecite.rubyMode !== 'off' && !qRaw;
+                  const paraPlayTrigger =
+                    canReciteChinese && hanRecite.barVisible ? (
+                      <button
+                        type="button"
+                        className={`han-para-play-btn ${isReciteActive ? 'is-active' : ''}`}
+                        onClick={() => void hanRecite.startReciting(i)}
+                        title="从此段开始正音朗读"
+                        aria-label={`从第 ${i + 1} 段开始正音朗读`}
+                      >
+                        <Volume2 size={11} aria-hidden="true" />
+                      </button>
+                    ) : null;
 
                   if (kind === 'h') {
                     return (
-                      <h4 key={i} data-para-idx={i} className={hlClass || undefined}>
-                        {renderCanonTextWithQueryHighlight(displayText, qRaw)}
+                      <h4 key={i} data-para-idx={i} className={combinedCls}>
+                        {paraPlayTrigger}
+                        {useRuby && hanRecite.rubyMode !== 'off' ? (
+                          <HanRubyParagraphText
+                            text={displayText}
+                            mode={hanRecite.rubyMode}
+                            unihanReady={hanRecite.unihanReady}
+                          />
+                        ) : (
+                          renderCanonTextWithQueryHighlight(displayText, qRaw)
+                        )}
                       </h4>
                     );
                   }
@@ -1898,7 +1991,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                       <p
                         key={i}
                         data-para-idx={i}
-                        className={`canon-dharani${hlClass}`}
+                        className={`canon-dharani${hlClass}${reciteCls}`}
                         data-dharani={dharaniIdx}
                         lang={detectDharaniHtmlLang(
                           displayText,
@@ -1906,7 +1999,16 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                         )}
                         dir="ltr"
                       >
-                        {renderCanonTextWithQueryHighlight(displayText, qRaw)}
+                        {paraPlayTrigger}
+                        {useRuby && hanRecite.rubyMode !== 'off' ? (
+                          <HanRubyParagraphText
+                            text={displayText}
+                            mode={hanRecite.rubyMode}
+                            unihanReady={hanRecite.unihanReady}
+                          />
+                        ) : (
+                          renderCanonTextWithQueryHighlight(displayText, qRaw)
+                        )}
                       </p>
                     );
                   }
@@ -1947,17 +2049,26 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                       : focusedMeritTarget;
 
                   return (
-                    <p key={i} data-para-idx={i} className={hlClass || undefined}>
-                      {qRaw
-                        ? renderCanonTextWithQueryHighlight(displayText, qRaw)
-                        : renderCanonParaWithMerits(
-                            i,
-                            displayText,
-                            mappedSpans,
-                            showMeritMarks,
-                            meritSummaryZh,
-                            mappedFocusedTarget
-                          )}
+                    <p key={i} data-para-idx={i} className={combinedCls}>
+                      {paraPlayTrigger}
+                      {useRuby && hanRecite.rubyMode !== 'off' ? (
+                        <HanRubyParagraphText
+                          text={displayText}
+                          mode={hanRecite.rubyMode}
+                          unihanReady={hanRecite.unihanReady}
+                        />
+                      ) : qRaw ? (
+                        renderCanonTextWithQueryHighlight(displayText, qRaw)
+                      ) : (
+                        renderCanonParaWithMerits(
+                          i,
+                          displayText,
+                          mappedSpans,
+                          showMeritMarks,
+                          meritSummaryZh,
+                          mappedFocusedTarget
+                        )
+                      )}
                     </p>
                   );
                 })}
