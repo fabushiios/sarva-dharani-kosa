@@ -1767,7 +1767,15 @@ function buildCompactInterlinearBands(
   const hasAnyLayer = hasWordLayer || opts.layers.showMeaningZh || opts.layers.showMeaningEn;
   if (!hasAnyLayer) return [];
 
-  const showClauseNumbers = opts.entry.verses.length > 1 || opts.selectedVerseIndices.length > 1;
+  const isRenHuiHanMode =
+    Boolean(opts.layers.showClassicalZh) &&
+    !opts.layers.showSiddham &&
+    !opts.layers.showIast &&
+    !opts.layers.showDevanagari &&
+    !opts.layers.showModernPhoneticZh;
+  const showClauseNumbers =
+    !isRenHuiHanMode && (opts.entry.verses.length > 1 || opts.selectedVerseIndices.length > 1);
+  const effectiveClauseGap = isRenHuiHanMode ? 2 : typo.clauseGap;
 
   // O(V + B) index of blocks by verseIndex
   const blocksByVerse = new Map<number, ShareableSiddhamBlock[]>();
@@ -1888,7 +1896,7 @@ function buildCompactInterlinearBands(
       curTokens.length === 0
         ? 0
         : curTokens[curTokens.length - 1].isLastInVerse
-          ? typo.clauseGap
+          ? effectiveClauseGap
           : typo.wordGap;
     if (curTokens.length > 0 && curWidth + gap + tok.totalWidth > innerWidth) {
       finalizeCurrentBand();
@@ -1897,7 +1905,7 @@ function buildCompactInterlinearBands(
       curTokens.length === 0
         ? 0
         : curTokens[curTokens.length - 1].isLastInVerse
-          ? typo.clauseGap
+          ? effectiveClauseGap
           : typo.wordGap;
     curTokens.push(tok);
     curWidth = curTokens.length === 1 ? tok.totalWidth : curWidth + nextGap + tok.totalWidth;
@@ -2045,8 +2053,17 @@ function buildCompactInterlinearBands(
     // Ren Hui Cao Tang Ruby + inline 割註 gloss rendering for Classical Chinese sutras
     if (plainKind === 'classical') {
       const hanRubyMode: ChantingBookRubyMode = opts.layers.hanRubyMode ?? 'off';
-      const baseFs = hanRubyMode !== 'off' ? Math.round(25 * scale) : typo.classicalFs;
-      const rubyFs = hanRubyMode === 'off' ? 0 : Math.round(13 * scale);
+      const isRenHuiHanOnly =
+        !opts.layers.showSiddham &&
+        !opts.layers.showIast &&
+        !opts.layers.showDevanagari &&
+        !opts.layers.showModernPhoneticZh;
+      const baseFs = isRenHuiHanOnly
+        ? Math.round(32 * scale)
+        : hanRubyMode !== 'off'
+          ? Math.round(26 * scale)
+          : typo.classicalFs;
+      const rubyFs = hanRubyMode === 'off' ? 0 : Math.round((isRenHuiHanOnly ? 15 : 13) * scale);
       const isMantraCtx = verse.hanClauseKind === 'dharani' ? true : undefined;
       const measured = measurePosterHanRubyAtoms(
         ctx,
@@ -2057,12 +2074,14 @@ function buildCompactInterlinearBands(
         isMantraCtx
       );
       const hasGloss = measured.atoms.some((a) => a.token.isGloss);
-      if (hanRubyMode !== 'off' || hasGloss) {
+      if (hanRubyMode !== 'off' || hasGloss || isRenHuiHanOnly) {
         const effectiveRubyFs = measured.hasAnyRuby ? rubyFs : 0;
         const rubyLineH =
           effectiveRubyFs > 0
-            ? Math.round(baseFs + effectiveRubyFs + 15 * scale)
-            : typo.classicalSlot;
+            ? Math.round(baseFs + effectiveRubyFs + (isRenHuiHanOnly ? 18 : 15) * scale)
+            : isRenHuiHanOnly
+              ? Math.round(baseFs * 1.48)
+              : typo.classicalSlot;
         if (measured.totalWidth + numWidth <= innerWidth) {
           pushFlowToken({
             verseIndex: vIdx,
@@ -2254,6 +2273,7 @@ export interface PlannedPosterPage extends PosterPageSummary {
 export interface SharePosterPlan {
   opts: RenderSharePosterOptions;
   isCompactInterlinear: boolean;
+  isRenHuiHanPoster: boolean;
   canvasWidth: number;
   canvasHeight: number;
   padX: number;
@@ -2345,8 +2365,14 @@ export function planDharaniSharePosterPages(
   const ratioSlug: '9x16' | '3x4' = opts.ratio === '3:4' ? '3x4' : '9x16';
   const palette = PALETTES[opts.theme];
   const isCompactInterlinear = opts.layoutStyle === 'compact-interlinear';
-  const padX = isCompactInterlinear ? 54 : 68;
-  const innerWidth = canvasWidth - padX * 2; // 972px in compact mode, 944px in card/grid modes
+  const isRenHuiHanPoster =
+    Boolean(opts.layers.showClassicalZh) &&
+    !opts.layers.showSiddham &&
+    !opts.layers.showIast &&
+    !opts.layers.showDevanagari &&
+    !opts.layers.showModernPhoneticZh;
+  const padX = isRenHuiHanPoster ? 62 : isCompactInterlinear ? 54 : 68;
+  const innerWidth = canvasWidth - padX * 2; // 956px in Ren Hui Han mode, 972px in compact mode, 944px in card/grid modes
 
   // Uniform compact corner QR footer across ALL layout styles & ratios — >= 136px for reliable
   // >= 2px integer QR modules even on long share URLs after social JPEG recompression
@@ -2448,16 +2474,18 @@ export function planDharaniSharePosterPages(
       sktTitleLines = fittedSkt.lines;
     }
 
+    const renHuiHomageH = isRenHuiHanPoster ? 32 : 0;
     const metaRowH = isCompactInterlinear
-      ? opts.layers.showHeaderMeta
-        ? 28
+      ? opts.layers.showHeaderMeta || isRenHuiHanPoster
+        ? 30
         : 0
-      : opts.layers.showHeaderMeta
+      : opts.layers.showHeaderMeta || isRenHuiHanPoster
         ? 44
         : 0;
     const headerContentH = isCompactInterlinear
-      ? titleLines.length * titleLineHeight + metaRowH + 14
-      : metaRowH +
+      ? renHuiHomageH + titleLines.length * titleLineHeight + metaRowH + 18
+      : renHuiHomageH +
+        metaRowH +
         titleLines.length * titleLineHeight +
         (sktTitleLines.length > 0 ? sktTitleLines.length * sktLineH + 6 : 0) +
         22;
@@ -2903,6 +2931,7 @@ export function planDharaniSharePosterPages(
     return {
       opts,
       isCompactInterlinear,
+      isRenHuiHanPoster,
       canvasWidth,
       canvasHeight,
       padX,
@@ -2967,11 +2996,19 @@ function drawOrnamentalFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  palette: ThemePalette
+  palette: ThemePalette,
+  isRenHuiHanPoster = false,
+  theme: PosterThemeId = 'xuan-light'
 ): void {
   const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-  bgGrad.addColorStop(0, palette.bgTop);
-  bgGrad.addColorStop(1, palette.bgBottom);
+  if (isRenHuiHanPoster && theme === 'xuan-light') {
+    // Authentic Ren Hui Cao Tang warm bright Xuan chanting-book paper
+    bgGrad.addColorStop(0, '#fffdf7');
+    bgGrad.addColorStop(1, '#f8f2e4');
+  } else {
+    bgGrad.addColorStop(0, palette.bgTop);
+    bgGrad.addColorStop(1, palette.bgBottom);
+  }
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
@@ -2982,16 +3019,37 @@ function drawOrnamentalFrame(
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, 720);
 
-  // Outer & inner traditional manuscript borders
+  // Outer & inner traditional manuscript borders (朱丝双栏)
   const m1 = 28;
   const m2 = 38;
   ctx.strokeStyle = palette.borderOuter;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = isRenHuiHanPoster ? 3.2 : 2.5;
   ctx.strokeRect(m1, m1, width - m1 * 2, height - m1 * 2);
 
-  ctx.strokeStyle = palette.borderInner;
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = isRenHuiHanPoster
+    ? theme === 'sutra-dark'
+      ? 'rgba(218, 120, 110, 0.45)'
+      : 'rgba(158, 42, 43, 0.44)'
+    : palette.borderInner;
+  ctx.lineWidth = 1.25;
   ctx.strokeRect(m2, m2, width - m2 * 2, height - m2 * 2);
+
+  if (isRenHuiHanPoster) {
+    // Authentic Ren Hui Cao Tang four-corner Zhu-Si-Lan square ornaments
+    const cSize = 16;
+    ctx.strokeStyle = palette.vermilion;
+    ctx.lineWidth = 1.8;
+    const sqCorners: Array<[number, number]> = [
+      [m1, m1],
+      [width - m1 - cSize, m1],
+      [m1, height - m1 - cSize],
+      [width - m1 - cSize, height - m1 - cSize],
+    ];
+    for (const [cx, cy] of sqCorners) {
+      ctx.strokeRect(cx, cy, cSize, cSize);
+    }
+    return;
+  }
 
   // Corner auspicious L-brackets
   const cornerLen = 28;
@@ -3017,7 +3075,16 @@ function drawFirstPageHeader(
   plan: SharePosterPlan,
   page: PlannedPosterPage
 ): void {
-  const { opts, isCompactInterlinear, palette, padX, innerWidth, canvasWidth, firstHeader } = plan;
+  const {
+    opts,
+    isCompactInterlinear,
+    isRenHuiHanPoster,
+    palette,
+    padX,
+    innerWidth,
+    canvasWidth,
+    firstHeader,
+  } = plan;
 
   if (isCompactInterlinear) {
     const sealReserveW = opts.layers.showBijaSeal ? firstHeader.sealSize + 20 : 0;
@@ -3029,17 +3096,34 @@ function drawFirstPageHeader(
     ctx.save();
     ctx.textAlign = centered ? 'center' : 'left';
     ctx.textBaseline = 'alphabetic';
+
+    if (isRenHuiHanPoster) {
+      ctx.font = `600 18px ${FONT_STACK_ZH_SERIF}`;
+      ctx.fillStyle = palette.gold;
+      ctx.fillText('南無本師釋迦牟尼佛', textX, curY + 20, titleMaxW);
+      curY += 32;
+    }
+
     ctx.font = firstHeader.titleFont;
-    ctx.fillStyle = palette.textPrimary;
+    ctx.fillStyle = isRenHuiHanPoster ? palette.vermilion : palette.textPrimary;
     for (const line of firstHeader.titleLines) {
       curY += Math.round(firstHeader.titleLineHeight * 0.84);
       ctx.fillText(line, textX, curY, titleMaxW);
       curY += Math.round(firstHeader.titleLineHeight * 0.16);
     }
 
-    if (opts.layers.showHeaderMeta) {
+    if (opts.layers.showHeaderMeta || isRenHuiHanPoster) {
       const pageSuffix = page.totalPages > 1 ? ` · 第 ${page.pageNumber}/${page.totalPages} 页` : '';
-      const rawMeta = `${opts.entry.taishoNo} · ${opts.entry.deityZh}${pageSuffix}`;
+      const rubyMode = opts.layers.hanRubyMode ?? 'all';
+      const rubyEditionTag =
+        rubyMode === 'all'
+          ? '仁慧草堂式全字注音'
+          : rubyMode === 'overrides'
+            ? '佛经审音正读版'
+            : '清净古籍原文';
+      const rawMeta = isRenHuiHanPoster
+        ? `${opts.entry.taishoNo ? `${opts.entry.taishoNo} · ` : ''}${rubyEditionTag}${pageSuffix}`
+        : `${opts.entry.taishoNo} · ${opts.entry.deityZh}${pageSuffix}`;
       const metaFont = `600 18px ${FONT_STACK_ZH_SANS}`;
       const metaText = truncateSingleLine(ctx, rawMeta, metaFont, titleMaxW);
       ctx.font = metaFont;
@@ -3083,11 +3167,19 @@ function drawFirstPageHeader(
 
     const dividerY = firstHeader.bottomY - 4;
     ctx.strokeStyle = palette.borderOuter;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = isRenHuiHanPoster ? 1.8 : 1.2;
     ctx.beginPath();
     ctx.moveTo(padX, dividerY);
     ctx.lineTo(canvasWidth - padX, dividerY);
     ctx.stroke();
+    if (isRenHuiHanPoster) {
+      ctx.strokeStyle = palette.borderInner;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(padX, dividerY + 4);
+      ctx.lineTo(canvasWidth - padX, dividerY + 4);
+      ctx.stroke();
+    }
     ctx.restore();
     return;
   }
@@ -3097,7 +3189,18 @@ function drawFirstPageHeader(
 
   let curY = firstHeader.topY;
 
-  if (opts.layers.showHeaderMeta) {
+  if (isRenHuiHanPoster) {
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `600 18px ${FONT_STACK_ZH_SERIF}`;
+    ctx.fillStyle = palette.gold;
+    ctx.fillText('南無本師釋迦牟尼佛', padX, curY + 20, titleMaxW);
+    ctx.restore();
+    curY += 32;
+  }
+
+  if (opts.layers.showHeaderMeta || isRenHuiHanPoster) {
     const pagePillText = page.totalPages > 1 ? `第 ${page.pageNumber}/${page.totalPages} 页` : '';
     let pagePillW = 0;
     if (pagePillText) {
@@ -3106,9 +3209,19 @@ function drawFirstPageHeader(
     }
 
     const badgeMaxW = pagePillW > 0 ? Math.max(180, titleMaxW - pagePillW - 12) : titleMaxW;
+    const rubyMode = opts.layers.hanRubyMode ?? 'all';
+    const rubyEditionTag =
+      rubyMode === 'all'
+        ? '仁慧草堂式全字注音'
+        : rubyMode === 'overrides'
+          ? '佛经审音正读版'
+          : '清净古籍原文';
+    const rawBadge = isRenHuiHanPoster
+      ? `${opts.entry.taishoNo ? `${opts.entry.taishoNo}  ·  ` : ''}${rubyEditionTag}`
+      : `${opts.entry.taishoNo}  ·  本尊：${opts.entry.deityZh}`;
     const badgeText = truncateSingleLine(
       ctx,
-      `${opts.entry.taishoNo}  ·  本尊：${opts.entry.deityZh}`,
+      rawBadge,
       `600 21px ${FONT_STACK_ZH_SANS}`,
       badgeMaxW - 28
     );
@@ -3151,7 +3264,7 @@ function drawFirstPageHeader(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = firstHeader.titleFont;
-  ctx.fillStyle = palette.textPrimary;
+  ctx.fillStyle = isRenHuiHanPoster ? palette.vermilion : palette.textPrimary;
   for (const line of firstHeader.titleLines) {
     curY += Math.round(firstHeader.titleLineHeight * 0.84);
     ctx.fillText(line, padX, curY);
@@ -3202,14 +3315,22 @@ function drawFirstPageHeader(
   // Header divider
   const dividerY = firstHeader.bottomY - 6;
   ctx.strokeStyle = palette.borderOuter;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = isRenHuiHanPoster ? 1.8 : 1.4;
   ctx.beginPath();
   ctx.moveTo(padX, dividerY);
   ctx.lineTo(canvasWidth - padX, dividerY);
   ctx.stroke();
+  if (isRenHuiHanPoster) {
+    ctx.strokeStyle = palette.borderInner;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(padX, dividerY + 4);
+    ctx.lineTo(canvasWidth - padX, dividerY + 4);
+    ctx.stroke();
+  }
 
   // If showHeaderMeta was off on a multi-page set, stamp a subtle page pill on the divider
-  if (!opts.layers.showHeaderMeta && page.totalPages > 1) {
+  if (!opts.layers.showHeaderMeta && !isRenHuiHanPoster && page.totalPages > 1) {
     const tag = `第 ${page.pageNumber} / ${page.totalPages} 页`;
     ctx.save();
     ctx.font = `700 18px ${FONT_STACK_MONO}`;
@@ -3230,7 +3351,8 @@ function drawContinuationHeader(
   plan: SharePosterPlan,
   page: PlannedPosterPage
 ): void {
-  const { opts, isCompactInterlinear, palette, padX, canvasWidth, contHeader } = plan;
+  const { opts, isCompactInterlinear, isRenHuiHanPoster, palette, padX, canvasWidth, contHeader } =
+    plan;
   const topY = contHeader.topY;
 
   if (isCompactInterlinear) {
@@ -3239,12 +3361,12 @@ function drawContinuationHeader(
     ctx.font = `700 18px ${FONT_STACK_MONO}`;
     const pageTextW = Math.ceil(ctx.measureText(pageText).width);
     const rightX = canvasWidth - padX;
-    ctx.fillStyle = palette.compactVerseNum;
+    ctx.fillStyle = isRenHuiHanPoster ? palette.gold : palette.compactVerseNum;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(pageText, rightX, topY + 23);
 
-    if (opts.layers.showHeaderMeta && contHeader.titleLines.length >= 2) {
+    if ((opts.layers.showHeaderMeta || isRenHuiHanPoster) && contHeader.titleLines.length >= 2) {
       ctx.font = `600 13px ${FONT_STACK_ZH_SANS}`;
       ctx.fillStyle = palette.gold;
       ctx.fillText(page.rangeLabelZh, rightX, topY + 41, Math.max(120, pageTextW + 16));
@@ -3252,7 +3374,7 @@ function drawContinuationHeader(
 
     const maxLeftW = Math.min(contHeader.titleMaxW, Math.max(180, rightX - pageTextW - padX - 18));
     ctx.font = contHeader.titleFont;
-    ctx.fillStyle = palette.textPrimary;
+    ctx.fillStyle = isRenHuiHanPoster ? palette.vermilion : palette.textPrimary;
     ctx.textAlign = 'left';
     let curY = topY + (contHeader.titleLines.length === 1 ? 4 : 1);
     for (const line of contHeader.titleLines) {
@@ -3263,11 +3385,19 @@ function drawContinuationHeader(
 
     const dividerY = contHeader.bottomY - 4;
     ctx.strokeStyle = palette.borderOuter;
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = isRenHuiHanPoster ? 1.5 : 1.1;
     ctx.beginPath();
     ctx.moveTo(padX, dividerY);
     ctx.lineTo(canvasWidth - padX, dividerY);
     ctx.stroke();
+    if (isRenHuiHanPoster) {
+      ctx.strokeStyle = palette.borderInner;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(padX, dividerY + 3.5);
+      ctx.lineTo(canvasWidth - padX, dividerY + 3.5);
+      ctx.stroke();
+    }
     ctx.restore();
     return;
   }
@@ -3410,7 +3540,9 @@ function drawFooter(
   ctx.font = `500 ${fsExplain}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
-    `长按或扫码听诵本咒音频 · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`,
+    plan.isRenHuiHanPoster
+      ? `长按或扫码聆听本经 48kHz 古典正音跟读 · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`
+      : `长按或扫码听诵本咒音频 · ${opts.modeLabelZh}（${opts.voiceLabelZh}）`,
     leftX,
     line2Y,
     leftMaxW
@@ -3421,14 +3553,18 @@ function drawFooter(
     page.totalPages > 1
       ? `第 ${page.pageNumber}/${page.totalPages} 页 · ${page.rangeLabelZh}`
       : opts.selectedVerseIndices.length === 1
-        ? `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句梵音跟读`
+        ? plan.isRenHuiHanPoster
+          ? `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句正音跟读`
+          : `第 ${String(page.firstVerseNumber).padStart(2, '0')} 句梵音跟读`
         : `共 ${opts.selectedVerseIndices.length} 句同步跟诵`;
   const fsFootnote = isRatio34 ? 15 : 16;
   const line3Y = footerY + (isRatio34 ? 110 : 118);
   ctx.font = `500 ${fsFootnote}px ${FONT_STACK_ZH_SANS}`;
   ctx.fillStyle = palette.textMuted;
   ctx.fillText(
-    `${scopeText} · 全球三十大国际梵典库精校 · 仅供修学持诵参考`,
+    plan.isRenHuiHanPoster
+      ? `${scopeText} · 朱色拼音为佛经审音正读 · 割註小字诵读略过`
+      : `${scopeText} · 全球三十大国际梵典库精校 · 仅供修学持诵参考`,
     leftX,
     line3Y,
     leftMaxW
@@ -3678,7 +3814,13 @@ function drawCompactInterlinearBands(
           ctx.fillText(String(tok.verseNumber), cursorX + tok.numAnchorWidth + numPadX, numBaseY);
         }
 
-        cursorX += tok.totalWidth + (tok.isLastInVerse ? typo.clauseGap : typo.wordGap);
+        cursorX +=
+          tok.totalWidth +
+          (tok.isLastInVerse
+            ? plan.isRenHuiHanPoster
+              ? 2
+              : typo.clauseGap
+            : typo.wordGap);
       }
     }
 
@@ -3793,7 +3935,14 @@ export async function renderPlannedPosterPage(
   }
 
   try {
-    drawOrnamentalFrame(ctx, canvasWidth, canvasHeight, palette);
+    drawOrnamentalFrame(
+      ctx,
+      canvasWidth,
+      canvasHeight,
+      palette,
+      plan.isRenHuiHanPoster,
+      opts.theme
+    );
 
     // 1. Header
     if (page.isContinuation) {
