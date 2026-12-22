@@ -12218,3 +12218,200 @@
   }
 }
 
+/* ==========================================================================
+   Pinyin-Style IAST Annotation Directly Above Siddhaṃ Akṣaras (<ruby><rt>)
+   ========================================================================== */
+.siddham-iast-ruby {
+  display: inline-flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-start;
+  vertical-align: bottom;
+  ruby-position: over;
+  ruby-align: center;
+  line-height: 1;
+  margin: 0 0.055em;
+}
+
+.siddham-ruby-base {
+  display: block;
+  font-family: var(--font-siddham);
+  line-height: 1.18;
+}
+
+.siddham-iast-rt {
+  display: block;
+  font-family: var(--font-iast);
+  font-size: 0.36em;
+  font-weight: 600;
+  font-style: normal;
+  line-height: 1.16;
+  letter-spacing: 0.012em;
+  padding: 0 0.09em 0.24em;
+  white-space: nowrap;
+  text-align: center;
+  color: inherit;
+  opacity: 0.88;
+  user-select: none;
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.theater-focal-siddham.has-iast-ruby .theater-k-siddham-word,
+.theater-parallel-flow.is-siddham-flow.has-iast-ruby .theater-k-siddham-word {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 0.03em;
+}
+
+.theater-focal-siddham.has-iast-ruby .theater-k-tok.is-siddham,
+.theater-focal-siddham.has-iast-ruby .theater-rb-tok.is-siddham {
+  display: inline-flex;
+  align-items: flex-end;
+  vertical-align: bottom;
+}
+
+.theater-focal-siddham.has-iast-ruby .theater-k-tok.is-siddham.is-spoken .siddham-iast-rt,
+.theater-focal-siddham.has-iast-ruby .theater-k-tok.is-siddham.is-hover-sync .siddham-iast-rt,
+.theater-focal-siddham.has-iast-ruby .theater-rb-tok.is-siddham.is-hover-sync .siddham-iast-rt {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.theater-focal-siddham.has-iast-ruby .theater-k-wordgap {
+  min-width: 0.36em;
+}
+
+.theater-focal-siddham.has-iast-ruby .theater-karaoke-danda {
+  align-self: flex-end;
+  padding-bottom: 0.06em;
+}
+
+/* Stacked Mobile Mode: give Siddhaṃ+IAST ruby balanced vertical breathing room */
+.theater-il-cell.is-siddham.has-iast-ruby {
+  padding-top: 0.14em;
+}
+
+.theater-il-cell.is-siddham.has-iast-ruby .siddham-iast-rt {
+  font-size: 0.37em;
+  padding-bottom: 0.22em;
+}
+
+/* Ghost lines: lighter, delicate Pinyin-style IAST above ghost Siddhaṃ */
+.theater-ghost-siddham.has-iast-ruby,
+.theater-parallel-ghost-cell.is-layer-siddham.has-iast-ruby {
+  line-height: 1.25;
+}
+
+.siddham-iast-ruby.is-ghost-ruby {
+  margin: 0 0.04em;
+}
+
+.siddham-iast-ruby.is-ghost-ruby .siddham-iast-rt {
+  font-size: 0.42em;
+  font-weight: 500;
+  opacity: 0.72;
+  padding-bottom: 0.15em;
+}
+
+/* Light theme refinement for crisp contrast on parchment canvas */
+.theater-root[data-theme-mode='light'] .siddham-iast-rt {
+  opacity: 0.92;
+}
+
+/* Companion IAST ruby toggle paired inside the Siddhaṃ parallel column header */
+.theater-parallel-switch-cell.has-merged-iast-ruby .theater-switch-with-copy.is-header-pair {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.theater-layer-edge-toggle.is-ruby-companion {
+  padding-left: 6px;
+  padding-right: 8px;
+}
+
+@media (max-width: 767px) {
+  .siddham-iast-ruby {
+    margin: 0 0.04em;
+  }
+
+  .siddham-iast-rt {
+    font-size: 0.38em;
+    padding: 0 0.06em 0.18em;
+  }
+}
+
+/* ==========================================================================
+   Live Sanskrit ONNX Model Loading Progress Pill (Shown During Cloud API Read)
+   ========================================================================== */
+.theater-live-halo.is-api-model-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(18, 22, 36, 0.84);
+  border: 1px solid rgba(232, 186, 98, 0.42);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  color: #f6e7c6;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  max-width: min(92vw, 540px);
+}
+
+.theater-live-halo.is-api-model-progress.is-compact {
+  padding: 4px 10px;
+  gap: 6px;
+  font-size: 0.69rem;
+}
+
+.theater-model-progress-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theater-model-progress-track {
+  display: inline-block;
+  width: 78px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.theater-live-halo.is-api-model-progress.is-compact .theater-model-progress-track {
+  width: 54px;
+  height: 4px;
+}
+
+.theater-model-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e5a94c 0%, #f5d388 55%, #7de2c4 100%);
+  transition: width 0.24s ease-out;
+}
+
+.theater-root[data-theme-mode='light'] .theater-live-halo.is-api-model-progress {
+  background: rgba(255, 251, 242, 0.92);
+  border-color: rgba(176, 108, 34, 0.35);
+  box-shadow: 0 6px 18px rgba(48, 34, 16, 0.12);
+  color: #5e3814;
+}
+
+.theater-root[data-theme-mode='light'] .theater-model-progress-track {
+  background: rgba(120, 82, 34, 0.16);
+}
+
+.theater-root[data-theme-mode='light'] .theater-model-progress-fill {
+  background: linear-gradient(90deg, #c2412c 0%, #d48c2a 60%, #1c8566 100%);
+}
+
+
+

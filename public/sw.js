@@ -23,7 +23,7 @@
  *   `sarva-dharani-*`, `sarva-han-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v65';
+const SW_VERSION = 'v66';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;
@@ -385,6 +385,13 @@ self.addEventListener('activate', (event) => {
             .map((k) => caches.delete(k))
         )
       )
+      .then(() =>
+        self.registration &&
+        self.registration.navigationPreload &&
+        typeof self.registration.navigationPreload.enable === 'function'
+          ? self.registration.navigationPreload.enable().catch(() => {})
+          : undefined
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -603,7 +610,14 @@ async function handleSwrNavigation(request, url, event) {
     cache = null;
   }
 
-  const networkPromise = fetchWithMultiOriginHedge(request, url, true)
+  const networkPromise = Promise.resolve(event.preloadResponse)
+    .then((preloaded) => {
+      if (preloaded && preloaded.ok && preloaded.status === 200 && isHtmlResponse(preloaded)) {
+        return preloaded;
+      }
+      return fetchWithMultiOriginHedge(request, url, true);
+    })
+    .catch(() => fetchWithMultiOriginHedge(request, url, true))
     .then((netResp) => {
       if (cache && netResp && netResp.ok && netResp.status === 200 && isHtmlResponse(netResp)) {
         const clone = netResp.clone();

@@ -407,10 +407,9 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       expect(bodyMatch).not.toBeNull();
       const bodyHtml = bodyMatch![1];
 
-      expect(bodyHtml).toContain('id="app-scroll-container" class="app-scroll-main"');
-      expect(bodyHtml).toContain('id="reader-hero-section"');
-      expect(bodyHtml).toContain('id="reader-entry-title"');
-      expect(bodyHtml).toContain('正在载入经咒…');
+      expect(bodyHtml).toContain('class="boot-th-shell" aria-busy="true"');
+      expect(bodyHtml).toContain('class="boot-th-grid"');
+      expect(bodyHtml).toContain('class="brand-seal-svg"');
       expect(indexHtml).toContain('sarva_dharani_theme_v1');
       expect(indexHtml).toContain('/fonts/GentiumPlus-Regular.woff2');
       expect(indexHtml).toContain('/favicon.svg');
@@ -433,12 +432,13 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v65 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+    it('sets SW_VERSION to v66 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
       const swCodeLocal = swCode;
       const verMatch = swCodeLocal.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v65');
+      expect(verMatch![1]).toBe('v66');
       expect(Number(verMatch![2])).toBeGreaterThanOrEqual(55);
+      expect(swCode).toContain('navigationPreload');
       expect(swCode).toContain('/ort-static/');
       expect(swCode).toContain('/models-static/');
       expect(swCode).toContain("p === '/edge-probe.json'");

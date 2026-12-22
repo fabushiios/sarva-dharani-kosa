@@ -1733,3 +1733,59 @@
   contain-intrinsic-size: auto 112px;
 }
 
+/* ==========================================================================
+   Scriptorium Pinyin-Style IAST Annotation Above Siddhaṃ Akṣaras
+   ========================================================================== */
+.script-content-siddham.has-iast-ruby {
+  line-height: 2.35;
+}
+
+.script-content-siddham.has-iast-ruby .inline-siddham-word {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 0.06em;
+  margin-right: 0.32em;
+}
+
+.script-content-siddham.has-iast-ruby .siddham-iast-ruby {
+  display: inline-flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-start;
+  vertical-align: bottom;
+  ruby-position: over;
+  ruby-align: center;
+  line-height: 1;
+  margin: 0 0.06em;
+}
+
+.script-content-siddham.has-iast-ruby .siddham-ruby-base {
+  display: block;
+  font-family: var(--font-siddham);
+  line-height: 1.22;
+}
+
+.script-content-siddham.has-iast-ruby .siddham-iast-rt {
+  display: block;
+  font-family: var(--font-iast);
+  font-size: 0.44em;
+  font-weight: 600;
+  font-style: normal;
+  line-height: 1.18;
+  letter-spacing: 0.015em;
+  padding: 0 0.08em 0.22em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--text-secondary);
+  user-select: none;
+  pointer-events: none;
+}
+
+.script-content-siddham.has-iast-ruby .inline-syl-token.active-spoken .siddham-iast-rt,
+.script-content-siddham.has-iast-ruby .inline-syl-token.hover-synced .siddham-iast-rt {
+  color: inherit;
+  font-weight: 700;
+}
+
+

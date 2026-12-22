@@ -263,13 +263,6 @@
       }
     </script>
     <script>
-      try {
-        if (localStorage.getItem('sarva_dharani_theme_v1') === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        }
-      } catch (_e) {}
-    </script>
-    <script>
       (function () {
         try {
           var host = (location.hostname || '').toLowerCase();
@@ -286,12 +279,6 @@
                   { id: 'cf', origin: curOrigin },
                   { id: 'eo', origin: 'https://cn.sarvakosa.com' },
                 ];
-
-          var link = document.createElement('link');
-          link.rel = 'preconnect';
-          link.href = altOrigin;
-          link.crossOrigin = 'anonymous';
-          document.head.appendChild(link);
 
           // Automatic boot rescue: if a critical /assets/* script or stylesheet fails/resets on
           // the primary origin (e.g. China Mobile TLS reset on Cloudflare), retry once via backup origin.
@@ -338,86 +325,138 @@
             }
           } catch (_e2) {}
 
+          // Defer network probing until after critical JS/CSS/font First Paint completes
           if (needProbe && typeof fetch === 'function') {
-            var probeOne = function (item) {
-              var t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-              var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-              var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2400) : null;
-              return fetch(item.origin + '/edge-probe.json', {
-                method: 'GET',
-                mode: 'cors',
-                cache: 'no-store',
-                credentials: 'omit',
-                signal: ctrl ? ctrl.signal : undefined,
-              })
-                .then(function (r) {
-                  if (timer) clearTimeout(timer);
-                  var rtt = Math.max(
-                    1,
-                    Math.round((typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) - t0)
-                  );
-                  if (!r.ok) return { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'HTTP ' + r.status };
-                  return r
-                    .json()
-                    .then(function (j) {
-                      return j && j.ok === true
-                        ? { id: item.id, origin: item.origin, ok: true, rttMs: rtt }
-                        : { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'bad-json' };
-                    })
-                    .catch(function () {
-                      return { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'parse-err' };
-                    });
+            var runProbe = function () {
+              var link = document.createElement('link');
+              link.rel = 'dns-prefetch';
+              link.href = altOrigin;
+              document.head.appendChild(link);
+              var probeOne = function (item) {
+                var t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+                var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2400) : null;
+                return fetch(item.origin + '/edge-probe.json', {
+                  method: 'GET',
+                  mode: 'cors',
+                  cache: 'no-store',
+                  credentials: 'omit',
+                  signal: ctrl ? ctrl.signal : undefined,
                 })
-                .catch(function (err) {
-                  if (timer) clearTimeout(timer);
-                  return {
-                    id: item.id,
-                    origin: item.origin,
-                    ok: false,
-                    rttMs: null,
-                    error: (err && err.name) || 'net-err',
-                  };
-                });
+                  .then(function (r) {
+                    if (timer) clearTimeout(timer);
+                    var rtt = Math.max(
+                      1,
+                      Math.round((typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) - t0)
+                    );
+                    if (!r.ok) return { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'HTTP ' + r.status };
+                    return r
+                      .json()
+                      .then(function (j) {
+                        return j && j.ok === true
+                          ? { id: item.id, origin: item.origin, ok: true, rttMs: rtt }
+                          : { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'bad-json' };
+                      })
+                      .catch(function () {
+                        return { id: item.id, origin: item.origin, ok: false, rttMs: null, error: 'parse-err' };
+                      });
+                  })
+                  .catch(function (err) {
+                    if (timer) clearTimeout(timer);
+                    return {
+                      id: item.id,
+                      origin: item.origin,
+                      ok: false,
+                      rttMs: null,
+                      error: (err && err.name) || 'net-err',
+                    };
+                  });
+              };
+              boot.probePromise = Promise.all(origins.map(probeOne)).then(function (res) {
+                boot.results = res;
+                var okRes = res
+                  .filter(function (x) { return x.ok && typeof x.rttMs === 'number'; })
+                  .sort(function (a, b) { return a.rttMs - b.rttMs; });
+                if (okRes.length > 0) {
+                  boot.preferredOrigin = okRes[0].origin;
+                  boot.preferredId = okRes[0].id;
+                }
+                return res;
+              });
             };
-            boot.probePromise = Promise.all(origins.map(probeOne)).then(function (res) {
-              boot.results = res;
-              var okRes = res
-                .filter(function (x) { return x.ok && typeof x.rttMs === 'number'; })
-                .sort(function (a, b) { return a.rttMs - b.rttMs; });
-              if (okRes.length > 0) {
-                boot.preferredOrigin = okRes[0].origin;
-                boot.preferredId = okRes[0].id;
-              }
-              return res;
+            window.addEventListener('load', function () {
+              setTimeout(runProbe, 450);
             });
           }
         } catch (_e3) {}
       })();
     </script>
     <link rel="preload" href="/fonts/NotoSansSiddham-Regular.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
-    <link rel="preload" href="/fonts/GentiumPlus-Regular.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low" />
+    <link rel="prefetch" href="/fonts/GentiumPlus-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <style>
-      /* Neutral pre-mount skeleton (replaced by React on first render) */
-      html[data-theme='dark'] body {
-        background: #14110e;
-        color: #ede6da;
+      /* Zero-CLS instant Douyin Discovery Home skeleton (replaced cleanly on React mount) */
+      html, body { margin: 0; padding: 0; }
+      html[data-theme='dark'] body { background: #080a10; color: #f2ece0; }
+      html[data-theme='light'] body { background: #f8f4eb; color: #1c1612; }
+      .boot-th-shell {
+        display: flex;
+        min-height: 100dvh;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      .boot-th-rail {
+        width: 176px;
+        flex-shrink: 0;
+        padding: 18px 14px;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      html[data-theme='light'] .boot-th-rail { border-right-color: rgba(102, 78, 52, 0.14); }
+      .boot-th-brand { display: flex; align-items: center; gap: 10px; }
+      .boot-th-brand .brand-seal {
+        width: 34px; height: 34px; border-radius: 9px; background: #9b2929; color: #fff8ee;
+        display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;
+      }
+      .boot-th-brand .brand-seal-svg { width: 100%; height: 100%; display: block; }
+      .boot-th-brand strong { font-size: 15px; letter-spacing: 0.02em; }
+      .boot-th-main { flex: 1; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 16px; }
+      .boot-th-top { display: flex; align-items: center; gap: 12px; }
+      .boot-th-search {
+        flex: 1; max-width: 560px; height: 38px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.07);
+      }
+      html[data-theme='light'] .boot-th-search { background: rgba(102, 78, 52, 0.08); }
+      .boot-th-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .boot-th-card { display: flex; flex-direction: column; gap: 8px; }
+      .boot-th-thumb {
+        aspect-ratio: 16 / 9; border-radius: 12px;
+        background: linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.09) 50%, rgba(255,255,255,0.04) 100%);
+        background-size: 200% 100%;
+        animation: shell-skeleton-shimmer 1.3s ease-in-out infinite;
+      }
+      html[data-theme='light'] .boot-th-thumb {
+        background: linear-gradient(90deg, rgba(140,110,80,0.08) 0%, rgba(140,110,80,0.16) 50%, rgba(140,110,80,0.08) 100%);
+        background-size: 200% 100%;
       }
       .shell-skeleton-line {
-        display: block;
-        height: 12px;
-        margin: 8px 0;
-        border-radius: 6px;
-        background: linear-gradient(90deg, rgba(140, 110, 80, 0.10), rgba(140, 110, 80, 0.20), rgba(140, 110, 80, 0.10));
-        background-size: 200% 100%;
-        animation: shell-skeleton-shimmer 1.4s ease-in-out infinite;
+        display: block; height: 11px; border-radius: 6px;
+        background: rgba(255, 255, 255, 0.07);
       }
-      .shell-skeleton-title {
-        color: rgba(120, 95, 70, 0.55);
-        font-weight: 500;
-      }
+      html[data-theme='light'] .shell-skeleton-line { background: rgba(140, 110, 80, 0.14); }
       @keyframes shell-skeleton-shimmer {
         0% { background-position: 100% 0; }
         100% { background-position: -100% 0; }
+      }
+      @media (max-width: 1180px) { .boot-th-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @media (max-width: 820px) {
+        .boot-th-rail { display: none; }
+        .boot-th-main { padding: 10px 12px; }
+        .boot-th-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       }
       .noscript-knowledge-nav {
         max-width: 960px;
@@ -430,100 +469,41 @@
         font-family: system-ui, -apple-system, 'PingFang SC', 'Noto Sans SC', serif;
         line-height: 1.6;
       }
-      .noscript-knowledge-nav h2 {
-        margin: 0 0 8px;
-        font-size: 1rem;
-        color: #9e2a2b;
-      }
-      .noscript-knowledge-nav p {
-        margin: 0 0 12px;
-        font-size: 0.9rem;
-        color: #52453a;
-      }
-      .noscript-knowledge-links {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 14px;
-        list-style: none;
-        padding: 0;
-        margin: 0;
-      }
-      .noscript-knowledge-links a {
-        color: #9e2a2b;
-        text-decoration: underline;
-        font-size: 0.9rem;
-      }
+      .noscript-knowledge-nav h2 { margin: 0 0 8px; font-size: 1rem; color: #9e2a2b; }
+      .noscript-knowledge-nav p { margin: 0 0 12px; font-size: 0.9rem; color: #52453a; }
+      .noscript-knowledge-links { display: flex; flex-wrap: wrap; gap: 8px 14px; list-style: none; padding: 0; margin: 0; }
+      .noscript-knowledge-links a { color: #9e2a2b; text-decoration: underline; font-size: 0.9rem; }
     </style>
   </head>
   <body>
     <div id="root">
-      <div class="app-shell">
-        <header class="app-header">
-          <div class="header-top-row">
-            <div class="brand-group">
-              <div class="brand-seal" aria-hidden="true">
-                <svg class="brand-seal-svg" viewBox="0 0 100 100" width="100%" height="100%" fill="currentColor" aria-hidden="true" focusable="false"><path d="M59.86 86Q52.37 86 45.52 81.16Q38.68 76.32 34.17 65.98Q32.71 62.56 31.18 60.19Q29.65 57.83 27.58 56.01Q25.5 54.19 22.3 52.37L23.25 50.11Q27.32 52 30.31 53.79Q33.29 55.57 35.51 57.64Q37.73 59.72 39.52 62.59Q41.3 65.47 42.97 69.55Q44.43 73.19 45.74 75.33Q47.05 77.48 48.47 78.57Q49.89 79.67 51.67 79.99Q53.46 80.32 55.93 80.32Q61.03 80.32 64.09 77.63Q67.14 74.93 67.14 70.71Q67.14 67.29 65.32 65.51Q63.5 63.72 60.96 63.72Q58.92 63.72 57.46 64.52Q56.01 65.32 54.55 66.85L48 62.27L63.29 46.18Q60.45 46.11 58.23 45.38Q56.01 44.65 54.11 43.92Q52.22 43.19 50.62 43.19Q47.05 43.19 47.05 46.47Q47.05 47.63 47.78 48.69Q48.51 49.75 49.53 50.55L48.58 52.07Q43.78 50.62 41.77 48.4Q39.77 46.18 39.77 43.19Q39.77 40.21 41.41 38.57Q43.05 36.93 46.03 36.93Q48.22 36.93 50.18 37.62Q52.15 38.32 54.51 39.04Q56.88 39.77 60.16 39.77Q62.7 39.77 65.76 38.93Q68.82 38.1 71.15 36.71L77.7 41.3L60.59 59.35Q63.94 60.37 67.04 62.59Q70.13 64.81 72.13 67.73Q74.13 70.64 74.13 73.84Q74.13 77.41 72.35 80.14Q70.57 82.87 67.36 84.43Q64.16 86 59.86 86Z"/><path d="M55.71 23.9 49.09 19.39 55.93 14 62.49 18.59ZM57.97 32.13Q53.97 32.13 50.36 30.16Q46.76 28.2 43.12 24.41L45.01 22.74Q47.78 25.14 49.89 26.16Q52 27.18 54.19 27.18Q57.03 27.18 59.86 25.58Q62.7 23.97 65.4 21.28L71.95 25.87Q68.82 28.71 65.32 30.42Q61.83 32.13 57.97 32.13Z"/></svg>
-              </div>
-              <div class="brand-titles">
-                <div class="brand-title-zh">
-                  <span>梵音宝典</span>
-                  <span class="brand-title-en-inline">· Sarva-Dhāraṇī-Kośa</span>
-                </div>
-              </div>
+      <div class="boot-th-shell" aria-busy="true">
+        <aside class="boot-th-rail" aria-hidden="true">
+          <div class="boot-th-brand">
+            <div class="brand-seal" aria-hidden="true">
+              <svg class="brand-seal-svg" viewBox="0 0 100 100" width="100%" height="100%" fill="currentColor" aria-hidden="true" focusable="false"><path d="M59.86 86Q52.37 86 45.52 81.16Q38.68 76.32 34.17 65.98Q32.71 62.56 31.18 60.19Q29.65 57.83 27.58 56.01Q25.5 54.19 22.3 52.37L23.25 50.11Q27.32 52 30.31 53.79Q33.29 55.57 35.51 57.64Q37.73 59.72 39.52 62.59Q41.3 65.47 42.97 69.55Q44.43 73.19 45.74 75.33Q47.05 77.48 48.47 78.57Q49.89 79.67 51.67 79.99Q53.46 80.32 55.93 80.32Q61.03 80.32 64.09 77.63Q67.14 74.93 67.14 70.71Q67.14 67.29 65.32 65.51Q63.5 63.72 60.96 63.72Q58.92 63.72 57.46 64.52Q56.01 65.32 54.55 66.85L48 62.27L63.29 46.18Q60.45 46.11 58.23 45.38Q56.01 44.65 54.11 43.92Q52.22 43.19 50.62 43.19Q47.05 43.19 47.05 46.47Q47.05 47.63 47.78 48.69Q48.51 49.75 49.53 50.55L48.58 52.07Q43.78 50.62 41.77 48.4Q39.77 46.18 39.77 43.19Q39.77 40.21 41.41 38.57Q43.05 36.93 46.03 36.93Q48.22 36.93 50.18 37.62Q52.15 38.32 54.51 39.04Q56.88 39.77 60.16 39.77Q62.7 39.77 65.76 38.93Q68.82 38.1 71.15 36.71L77.7 41.3L60.59 59.35Q63.94 60.37 67.04 62.59Q70.13 64.81 72.13 67.73Q74.13 70.64 74.13 73.84Q74.13 77.41 72.35 80.14Q70.57 82.87 67.36 84.43Q64.16 86 59.86 86Z"/><path d="M55.71 23.9 49.09 19.39 55.93 14 62.49 18.59ZM57.97 32.13Q53.97 32.13 50.36 30.16Q46.76 28.2 43.12 24.41L45.01 22.74Q47.78 25.14 49.89 26.16Q52 27.18 54.19 27.18Q57.03 27.18 59.86 25.58Q62.7 23.97 65.4 21.28L71.95 25.87Q68.82 28.71 65.32 30.42Q61.83 32.13 57.97 32.13Z"/></svg>
             </div>
-            <div class="google-header-search-box">
-              <input
-                id="global-dharani-search-input"
-                type="search"
-                autocomplete="off"
-                class="google-header-input"
-                placeholder="搜索全库：经名、陀罗尼、咒句、房山石经、梵文 IAST 或经号（如：不空、大白伞盖、大悲咒）"
-                value=""
-              />
-            </div>
-            <div class="header-utility-actions">
-              <span class="header-util-btn" aria-hidden="true">AI 问答</span>
-              <span class="header-util-btn" aria-hidden="true">专题库</span>
-            </div>
+            <strong>梵音精选</strong>
           </div>
-        </header>
-        <div id="app-scroll-container" class="app-scroll-main">
-          <div class="workspace-container">
-            <div class="canon-reader-grid" aria-busy="true">
-              <!-- Neutral pre-mount skeleton: never hard-code a specific scripture here, otherwise every
-                   visit flashes that title before React renders the real target entry. -->
-              <aside class="sidebar-panel" aria-label="权威佛典数据库目录">
-                <div class="sidebar-top-controls">
-                  <div class="sidebar-header-bar">
-                    <span class="sidebar-title-count">数据库目录</span>
-                  </div>
-                </div>
-                <div class="dharani-catalog-list">
-                  <div class="catalog-entry-item">
-                    <div class="shell-skeleton-line" style="width: 46%"></div>
-                    <div class="shell-skeleton-line" style="width: 88%"></div>
-                    <div class="shell-skeleton-line" style="width: 64%"></div>
-                  </div>
-                </div>
-              </aside>
-              <main class="reader-main">
-                <section id="reader-hero-section" class="dharani-hero-card">
-                  <div class="hero-top-bar">
-                    <div class="hero-badges-row">
-                      <span class="shell-skeleton-line" style="width: 160px"></span>
-                    </div>
-                  </div>
-                  <div class="hero-identity-row">
-                    <div class="hero-title-block" role="status">
-                      <h1 id="reader-entry-title" class="hero-title-zh shell-skeleton-title">正在载入经咒…</h1>
-                      <div class="shell-skeleton-line" style="width: 42%"></div>
-                    </div>
-                  </div>
-                </section>
-              </main>
-            </div>
+          <span class="shell-skeleton-line" style="width: 72%"></span>
+          <span class="shell-skeleton-line" style="width: 64%"></span>
+          <span class="shell-skeleton-line" style="width: 80%"></span>
+        </aside>
+        <main class="boot-th-main">
+          <div class="boot-th-top">
+            <div class="boot-th-search" aria-hidden="true"></div>
           </div>
-        </div>
+          <div class="boot-th-grid" aria-hidden="true">
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 78%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 68%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 84%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 74%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 72%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 80%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 66%"></span></div>
+            <div class="boot-th-card"><div class="boot-th-thumb"></div><span class="shell-skeleton-line" style="width: 76%"></span></div>
+          </div>
+        </main>
       </div>
     </div>
     <noscript>

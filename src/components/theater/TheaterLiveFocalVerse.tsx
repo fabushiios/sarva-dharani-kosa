@@ -7,6 +7,7 @@ import {
   buildTheaterInterlinearPlan,
   buildTheaterParallelColumnsLayout,
   getTheaterRainbowColorIndex,
+  isIastRubyOverSiddhamActive,
   resolveParallelWindowLayerPresence,
   type TheaterAlignedLayerId,
   type TheaterInterlinearUnit,
@@ -19,6 +20,7 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
+import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import {
   analyzeBuddhistChineseG2p,
   type HanSyllableToken,
@@ -179,6 +181,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   const display = segment ? segment.display : rawDisplay;
   const isSingleLinePhrase = Boolean(segment);
+  const showIastRubyOnSiddham = isIastRubyOverSiddhamActive(layers, Boolean(display.siddham.trim()));
 
   const plan = useMemo(
     () => (segment ? segment.plan : buildTheaterInterlinearPlan(verse, rawDisplay, layers)),
@@ -778,11 +781,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       return (
         <div
           key="siddham"
-          className="theater-il-cell is-siddham siddham-glyph theater-focal-siddham"
+          className={`theater-il-cell is-siddham siddham-glyph theater-focal-siddham ${showIastRubyOnSiddham ? 'has-iast-ruby' : ''}`}
           data-layer="siddham"
+          data-siddham-iast-ruby={showIastRubyOnSiddham ? 'true' : undefined}
         >
           <span
-            className={`theater-il-cell-inner ${hasOrigTokens || hasAksharaTokens ? 'is-rainbow-flow' : ''} ${hasLiveSpotlight && (hasOrigTokens || hasAksharaTokens) ? 'theater-karaoke-flow is-siddham-flow' : ''}`}
+            className={`theater-il-cell-inner ${hasOrigTokens || hasAksharaTokens ? 'is-rainbow-flow' : ''} ${hasLiveSpotlight && (hasOrigTokens || hasAksharaTokens) ? 'theater-karaoke-flow is-siddham-flow' : ''} ${showIastRubyOnSiddham ? 'has-iast-ruby' : ''}`}
           >
             {hasOrigTokens ? (
               <span className="theater-k-siddham-word">
@@ -829,7 +833,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                       title={tok.iastToSpeak ? `点击试听：${tok.iastToSpeak}` : undefined}
                     >
                       {showCallout && renderCalloutBadge()}
-                      {tok.text}
+                      <SiddhamAksharaRuby
+                        glyph={tok.text}
+                        fallbackIast={tok.iastToSpeak}
+                        enabled={showIastRubyOnSiddham}
+                      />
                     </span>
                   );
                 })}
@@ -887,7 +895,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                           title={tok.iast ? `点击试听：${tok.iast}` : undefined}
                         >
                           {showCallout && renderCalloutBadge()}
-                          {tok.siddham}
+                          <SiddhamAksharaRuby
+                            glyph={tok.siddham}
+                            fallbackIast={tok.iast}
+                            enabled={showIastRubyOnSiddham}
+                          />
                         </span>
                       </React.Fragment>
                     );
@@ -936,12 +948,18 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         title={unit.iastJoined ? `点击试听：${unit.iastJoined}` : undefined}
                       >
                         {showCallout && renderCalloutBadge()}
-                        {unit.siddham || '\u00A0'}
+                        {unit.siddham ? (
+                          <SiddhamStringRuby text={unit.siddham} enabled={showIastRubyOnSiddham} />
+                        ) : (
+                          '\u00A0'
+                        )}
                       </span>
                     );
                   })()
+                ) : unit.siddham ? (
+                  <SiddhamStringRuby text={unit.siddham} enabled={showIastRubyOnSiddham} />
                 ) : (
-                  unit.siddham || '\u00A0'
+                  '\u00A0'
                 )}
                 {showTrailingDanda && (
                   <span className="theater-karaoke-danda">
@@ -1400,11 +1418,18 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
       }
       if (!hasAlignedSyllables) {
-        return <span className="theater-parallel-static-text">{display.siddham}</span>;
+        return (
+          <span
+            className={`theater-parallel-static-text ${showIastRubyOnSiddham ? 'has-iast-ruby' : ''}`}
+          >
+            <SiddhamStringRuby text={display.siddham} enabled={showIastRubyOnSiddham} />
+          </span>
+        );
       }
       return (
         <span
-          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-siddham-flow`}
+          className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}is-siddham-flow ${showIastRubyOnSiddham ? 'has-iast-ruby' : ''}`}
+          data-siddham-iast-ruby={showIastRubyOnSiddham ? 'true' : undefined}
         >
           {parallelUnitGroups.map((group, gIdx) => (
             <span key={`${verse.id}-psid-g-${gIdx}`} className="theater-k-siddham-word">
@@ -1480,7 +1505,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                             title={tok.iastToSpeak ? `点击试听：${tok.iastToSpeak}` : undefined}
                           >
                             {showCallout && renderCalloutBadge()}
-                            {tok.text}
+                            <SiddhamAksharaRuby
+                              glyph={tok.text}
+                              fallbackIast={tok.iastToSpeak}
+                              enabled={showIastRubyOnSiddham}
+                            />
                           </span>
                         );
                       })}
@@ -1541,7 +1570,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                               title={tok.iast ? `点击试听：${tok.iast}` : undefined}
                             >
                               {showCallout && renderCalloutBadge()}
-                              {tok.siddham}
+                              <SiddhamAksharaRuby
+                                glyph={tok.siddham}
+                                fallbackIast={tok.iast}
+                                enabled={showIastRubyOnSiddham}
+                              />
                             </span>
                           </React.Fragment>
                         );
@@ -1594,7 +1627,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                       title={unit.iastJoined ? `点击试听：${unit.iastJoined}` : undefined}
                     >
                       {showUnitCallout && renderCalloutBadge()}
-                      {unit.siddham}
+                      <SiddhamStringRuby text={unit.siddham} enabled={showIastRubyOnSiddham} />
                     </span>
                     {showTrailingDanda && (
                       <span className="theater-karaoke-danda">
@@ -2153,6 +2186,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     expandedParallelColsCount,
     plan.activeAllLayers.join(','),
     hanRubyMode,
+    showIastRubyOnSiddham,
   ]);
 
   const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens);
@@ -2171,6 +2205,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         data-density={plan.density}
         data-active-layers={plan.activeAllLayers.join(',')}
         data-expanded-cols={expandedCols.length}
+        data-siddham-iast-ruby={showIastRubyOnSiddham ? 'true' : undefined}
         data-rainbow-correspondence={hasRainbowVisual ? 'true' : 'false'}
         data-chanting-follow={isChantingFollow ? 'true' : undefined}
         data-chant-color={
@@ -2211,7 +2246,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 const hasLeftDivider = idx > 0;
                 const layerRoleClass =
                   col.id === 'siddham'
-                    ? 'siddham-glyph theater-focal-siddham'
+                    ? `siddham-glyph theater-focal-siddham${showIastRubyOnSiddham ? ' has-iast-ruby' : ''}`
                     : col.id === 'phonetic'
                       ? 'theater-focal-phonetic'
                       : col.id === 'iast'
@@ -2227,6 +2262,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                     className={`theater-parallel-focal-cell is-layer-${col.id} is-on is-expanded ${isFirstExpanded ? 'is-first-expanded' : ''} ${hasLeftDivider ? 'has-left-divider' : ''} ${layerRoleClass}`}
                     data-layer={col.id}
                     data-col-expanded="true"
+                    data-siddham-iast-ruby={col.id === 'siddham' && showIastRubyOnSiddham ? 'true' : undefined}
                   >
                     {renderParallelLayerContent(col.id)}
                   </div>

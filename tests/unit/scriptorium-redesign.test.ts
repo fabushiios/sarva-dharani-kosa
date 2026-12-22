@@ -130,9 +130,15 @@ describe('Digital Scriptorium UI Redesign', () => {
     expect(html).not.toContain('HF 云端');
   });
 
-  it('imports scriptorium.css last in src/main.tsx and eliminates the 136px left script-label column', () => {
+  it('code-splits initial theater-home.css in src/main.tsx, loads scriptorium.css last in App.tsx, and eliminates the 136px left script-label column', () => {
     const mainTsx = fs.readFileSync(path.join(ROOT, 'src/main.tsx'), 'utf8');
-    expect(mainTsx).toContain("import './styles/scriptorium.css';");
+    expect(mainTsx).toContain("import './styles/theater-home.css';");
+    expect(mainTsx).not.toContain("import './styles/scriptorium.css';");
+    const appTsx = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+    const componentsIdx = appTsx.indexOf('./styles/components.css');
+    const scriptoriumIdx = appTsx.indexOf('./styles/scriptorium.css');
+    expect(scriptoriumIdx).toBeGreaterThan(-1);
+    expect(scriptoriumIdx).toBeGreaterThan(componentsIdx);
     const css = fs.readFileSync(path.join(ROOT, 'src/styles/scriptorium.css'), 'utf8');
     expect(css).toContain('.reader-stage-shell.has-companion-open');
     expect(css).toContain('.reader-mode-bar');

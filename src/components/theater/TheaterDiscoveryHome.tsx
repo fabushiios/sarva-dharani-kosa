@@ -19,20 +19,19 @@ import {
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
-import { ensureEntriesHydrated } from '../../services/corpus/cloudCorpusService';
 import {
   extractCardOriginalExcerpt,
   hasAssociatedImageFolios,
   resolveTheaterCardKind,
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
-import { buildCanonTheaterEntries } from '../../core/theater/theaterFeed';
+import { buildCanonTheaterEntries } from '../../core/theater/theaterFeedPlaylist';
 import {
   getCachedCardFolioPreview,
   resolveCardFolioPreview,
   type CardFolioPreview,
 } from '../../core/theater/theaterCardPreviewLoader';
-import { MantraWheelSvg } from './MantraWheelSvg';
+import { LightMantraWheelThumb } from './LightMantraWheelThumb';
 
 export type DiscoveryCategoryId =
   | 'all'
@@ -499,7 +498,7 @@ const DiscoveryMantraCard: React.FC<{
         {/* Center Visual Stage: Tailored per database content type! */}
         {effectiveVisualKind === 'mantra' ? (
           <div className="th-card-wheel-stage">
-            <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
+            <LightMantraWheelThumb entry={entry} variant="card" className="th-card-wheel-svg" />
           </div>
         ) : effectiveVisualKind === 'image-folio' ? (
           <div className="th-card-folio-stage">
@@ -593,7 +592,7 @@ const DiscoveryMantraCard: React.FC<{
         <div className="th-card-author-line">
           <span className="th-card-author-avatar" aria-hidden="true">
             {effectiveVisualKind === 'mantra' ? (
-              <MantraWheelSvg entry={entry} variant="mini-avatar" />
+              <LightMantraWheelThumb entry={entry} variant="mini-avatar" />
             ) : effectiveVisualKind === 'image-folio' ? (
               <span className="th-card-mini-badge is-folio">图</span>
             ) : effectiveVisualKind === 'han-sutra' ? (
@@ -709,7 +708,9 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       let idleId: number | null = null;
       const runHydration = () => {
         if (cancelled) return;
-        void ensureEntriesHydrated(targetIds).catch(() => {});
+        void import('../../services/corpus/cloudCorpusService')
+          .then((m) => m.ensureEntriesHydrated(targetIds))
+          .catch(() => {});
       };
       const timer = window.setTimeout(() => {
         const ric = (

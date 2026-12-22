@@ -2,13 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './styles/base.css';
-import './styles/scriptorium.css';
-import './styles/theater.css';
+import './styles/theater-home.css';
 import { ClientBootstrap } from './TheaterFastBoot';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { initEdgeOriginRouter } from './core/network/edgeOriginRouter';
-
-initEdgeOriginRouter();
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
@@ -19,4 +15,16 @@ if (rootEl) {
       </ErrorBoundary>
     </StrictMode>
   );
+}
+
+// Defer multi-origin edge router initialization until after First Paint so 36 KB router code
+// never blocks initial Discovery Home hydration.
+if (typeof window !== 'undefined') {
+  window.requestAnimationFrame(() => {
+    window.setTimeout(() => {
+      void import('./core/network/edgeOriginRouter')
+        .then((m) => m.initEdgeOriginRouter())
+        .catch(() => {});
+    }, 120);
+  });
 }

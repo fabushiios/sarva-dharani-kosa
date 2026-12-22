@@ -42,12 +42,14 @@ import {
   cancelLowPriorityBrowserOnnxTasks,
   getBrowserOnnxExportPoolCapacity,
   getBrowserOnnxPoolCapacity,
+  getBrowserOnnxProgress,
   getBrowserOnnxStatus,
   getObservedBrowserOnnxRtf,
   getReadyBrowserOnnxWorkerCount,
   isBrowserOnnxReady,
   releaseBurstOnnxExportWorkers,
   sendHfKeepAliveBeacon,
+  subscribeBrowserOnnxProgress,
   subscribeBrowserOnnxStatus,
   synthesizePcmWithBrowserOnnxVits,
   synthesizeWithBrowserOnnxVits,
@@ -55,6 +57,8 @@ import {
   warmSecondaryOnnxWorkers,
   warmupBrowserOnnxVits,
   type AcousticChunkSpan,
+  type BrowserOnnxLoadPhase,
+  type BrowserOnnxLoadProgress,
   type BrowserOnnxStatus,
 } from './browserOnnxTtsEngine';
 import type {
@@ -80,10 +84,14 @@ function loadAudioExportEncoder(): Promise<AudioExportEncoderModule> {
 export type {
   AudioExportFormat,
   AudioExportProgress,
+  BrowserOnnxLoadPhase,
+  BrowserOnnxLoadProgress,
   BrowserOnnxStatus,
   ExportedDharaniAudio,
   NeuralResonanceVariant,
 };
+
+export type ActivePlaybackSource = 'api' | 'local-onnx' | 'cache' | 'synth' | 'speech' | null;
 
 export type AudioEngineMode =
   | 'neural-vits-48k'
@@ -149,6 +157,8 @@ export interface PlaybackState {
   spriteCount: number;
   activeModel?: string;
   onnxStatus?: BrowserOnnxStatus;
+  onnxProgress?: BrowserOnnxLoadProgress;
+  activePlaybackSource?: ActivePlaybackSource;
 }
 
 type StateListener = (state: PlaybackState) => void;
@@ -431,6 +441,7 @@ interface CachedNeuralVerse {
   timings: PlaybackSyllableTiming[];
   totalDurationSec: number;
   model: string;
+  source?: 'api' | 'local-onnx' | 'cache';
 }
 
 class SanskritAudioEngine {
@@ -480,6 +491,10 @@ class SanskritAudioEngine {
       this.syncOnnxStatusFromEngine();
       subscribeBrowserOnnxStatus(() => {
         this.syncOnnxStatusFromEngine();
+      });
+      subscribeBrowserOnnxProgress((progress) => {
+        if (progress.voice !== this.state.voice) return;
+        this.syncOnnxStatusFromEngine(progress);
       });
       const schedulePassiveBootInit = (fn: () => void) => {
         const winAny = window as unknown as {
@@ -541,14 +556,36 @@ class SanskritAudioEngine {
     return !this.isStaticHfHost() && host !== 'localhost' && host !== '127.0.0.1';
   }
 
-  private syncOnnxStatusFromEngine(): void {
+  private syncOnnxStatusFromEngine(incomingProgress?: BrowserOnnxLoadProgress): void {
     const voice = this.state.voice;
-    const nextStatus: BrowserOnnxStatus =
-      this.pythonBackendAvailable || isBrowserOnnxReady(voice)
-        ? 'ready'
-        : getBrowserOnnxStatus(voice);
-    if (this.state.onnxStatus !== nextStatus) {
+    const engineReady = this.pythonBackendAvailable || isBrowserOnnxReady(voice);
+    const nextStatus: BrowserOnnxStatus = engineReady ? 'ready' : getBrowserOnnxStatus(voice);
+    const baseProgress = incomingProgress ?? getBrowserOnnxProgress(voice);
+    const nextProgress: BrowserOnnxLoadProgress = engineReady
+      ? {
+          ...baseProgress,
+          voice,
+          status: 'ready',
+          phase: 'ready',
+          percent: 100,
+          error: null,
+        }
+      : { ...baseProgress, voice };
+
+    const cur = this.state.onnxProgress;
+    const progressChanged =
+      !cur ||
+      cur.voice !== nextProgress.voice ||
+      cur.status !== nextProgress.status ||
+      cur.phase !== nextProgress.phase ||
+      cur.percent !== nextProgress.percent ||
+      cur.loadedBytes !== nextProgress.loadedBytes ||
+      cur.totalBytes !== nextProgress.totalBytes ||
+      cur.fromCache !== nextProgress.fromCache;
+
+    if (this.state.onnxStatus !== nextStatus || progressChanged) {
       this.state.onnxStatus = nextStatus;
+      this.state.onnxProgress = nextProgress;
       this.notify();
     }
   }
@@ -573,6 +610,19 @@ class SanskritAudioEngine {
     }
     if (voice === this.state.voice && this.state.onnxStatus !== 'loading') {
       this.state.onnxStatus = 'loading';
+      const curP = this.state.onnxProgress;
+      if (!curP || curP.status === 'idle' || curP.status === 'error') {
+        this.state.onnxProgress = {
+          voice,
+          status: 'loading',
+          phase: 'runtime',
+          loadedBytes: 0,
+          totalBytes: 22_800_000,
+          percent: Math.max(curP?.percent ?? 0, 2),
+          fromCache: false,
+          error: null,
+        };
+      }
       this.notify();
     }
     return Promise.resolve(warmupBrowserOnnxVits(voice)).then(
@@ -584,8 +634,9 @@ class SanskritAudioEngine {
             : getBrowserOnnxStatus(voice) === 'error'
               ? 'error'
               : 'idle';
-          if (this.state.onnxStatus !== nextStatus) {
+          if (this.state.onnxStatus !== nextStatus || readyNow) {
             this.state.onnxStatus = nextStatus;
+            this.syncOnnxStatusFromEngine();
             this.notify();
           }
         }
@@ -594,6 +645,15 @@ class SanskritAudioEngine {
       () => {
         if (voice === this.state.voice && !isBrowserOnnxReady(voice)) {
           this.state.onnxStatus = 'error';
+          this.state.onnxProgress = {
+            voice,
+            status: 'error',
+            phase: 'error',
+            loadedBytes: this.state.onnxProgress?.loadedBytes ?? 0,
+            totalBytes: this.state.onnxProgress?.totalBytes ?? 0,
+            percent: this.state.onnxProgress?.percent ?? 0,
+            error: 'ONNX load failed',
+          };
           this.notify();
         }
         return false;
@@ -626,6 +686,17 @@ class SanskritAudioEngine {
     spriteCount: 612,
     activeModel: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
     onnxStatus: 'idle',
+    onnxProgress: {
+      voice: 'male',
+      status: 'idle',
+      phase: 'idle',
+      loadedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      fromCache: false,
+      error: null,
+    },
+    activePlaybackSource: null,
   };
 
   private listeners: Set<StateListener> = new Set();
@@ -1010,7 +1081,13 @@ class SanskritAudioEngine {
       a.backendOnline !== b.backendOnline ||
       a.spriteCount !== b.spriteCount ||
       a.activeModel !== b.activeModel ||
-      a.onnxStatus !== b.onnxStatus
+      a.onnxStatus !== b.onnxStatus ||
+      a.activePlaybackSource !== b.activePlaybackSource ||
+      a.onnxProgress?.percent !== b.onnxProgress?.percent ||
+      a.onnxProgress?.phase !== b.onnxProgress?.phase ||
+      a.onnxProgress?.status !== b.onnxProgress?.status ||
+      a.onnxProgress?.loadedBytes !== b.onnxProgress?.loadedBytes ||
+      a.onnxProgress?.totalBytes !== b.onnxProgress?.totalBytes
     );
   }
 
@@ -1039,7 +1116,13 @@ class SanskritAudioEngine {
       a.backendOnline !== b.backendOnline ||
       a.spriteCount !== b.spriteCount ||
       a.activeModel !== b.activeModel ||
-      a.onnxStatus !== b.onnxStatus
+      a.onnxStatus !== b.onnxStatus ||
+      a.activePlaybackSource !== b.activePlaybackSource ||
+      a.onnxProgress?.percent !== b.onnxProgress?.percent ||
+      a.onnxProgress?.phase !== b.onnxProgress?.phase ||
+      a.onnxProgress?.status !== b.onnxProgress?.status ||
+      a.onnxProgress?.loadedBytes !== b.onnxProgress?.loadedBytes ||
+      a.onnxProgress?.totalBytes !== b.onnxProgress?.totalBytes
     );
   }
 
@@ -1607,6 +1690,7 @@ class SanskritAudioEngine {
     this.state.isPlaying = false;
     this.state.isLoadingAudio = false;
     this.state.autoplayBlocked = false;
+    this.state.activePlaybackSource = null;
     this.state.completedNaturally = Boolean(completedMeta?.completedNaturally);
     this.state.lastCompletedEntryId = completedMeta?.completedNaturally
       ? (completedMeta.entryId ?? null)
@@ -2947,11 +3031,19 @@ class SanskritAudioEngine {
       // (or when a true local Python server is running on localhost); once ready, run ONNX locally.
       const preferApiFirst = this.pythonBackendAvailable || !onnxReadyNow;
       if (preferApiFirst) {
+        if (priority === 'high' && !this.pythonBackendAvailable) {
+          this.state.activePlaybackSource = 'api';
+          this.notify();
+        }
         data = await this.requestNeuralTtsJsonFromApi(iastText, voice, rate, signal);
       }
 
       if (!data) {
         try {
+          if (priority === 'high') {
+            this.state.activePlaybackSource = 'local-onnx';
+            this.notify();
+          }
           const wasmRes = await synthesizePcmWithBrowserOnnxVits(
             iastText,
             voice,
@@ -2968,6 +3060,10 @@ class SanskritAudioEngine {
           if (signal?.aborted) throw wasmErr;
           // If local Worker ONNX threw while ready, fall over to Hugging Face Neural API
           if (!preferApiFirst) {
+            if (priority === 'high' && !this.pythonBackendAvailable) {
+              this.state.activePlaybackSource = 'api';
+              this.notify();
+            }
             data = await this.requestNeuralTtsJsonFromApi(iastText, voice, rate, signal);
           }
           if (!data) {
@@ -3092,6 +3188,7 @@ class SanskritAudioEngine {
         timings,
         totalDurationSec,
         model: modelStr,
+        source: data && !this.pythonBackendAvailable ? 'api' : 'local-onnx',
       };
 
       this.storeInNeuralVerseCache(cacheKey, entry);
@@ -3227,6 +3324,8 @@ class SanskritAudioEngine {
 
     this.state.isLoadingAudio = false;
     this.state.activeModel = this.formatActiveNeuralModelLabel(firstSeg.model, this.state.mode);
+    this.state.activePlaybackSource =
+      firstSeg.source ?? (isBrowserOnnxReady(streamVoice) ? 'local-onnx' : 'api');
     this.state.backendOnline = true;
     this.notify();
 
@@ -3626,6 +3725,8 @@ class SanskritAudioEngine {
         cachedVerse.model,
         this.state.mode
       );
+      this.state.activePlaybackSource =
+        cachedVerse.source ?? (isBrowserOnnxReady(voice) ? 'local-onnx' : 'cache');
       this.state.backendOnline = true;
       this.notify();
       const isRunning = await this.ensureAudioContextRunning(ctx, signal);
@@ -3695,6 +3796,8 @@ class SanskritAudioEngine {
       timings = neural.timings;
       totalDurationSec = materialized.durationSec;
       this.state.activeModel = this.formatActiveNeuralModelLabel(neural.model, this.state.mode);
+      this.state.activePlaybackSource =
+        neural.source ?? (isBrowserOnnxReady(voice) ? 'local-onnx' : 'api');
       this.state.backendOnline = true;
     } finally {
       this.state.isLoadingAudio = false;

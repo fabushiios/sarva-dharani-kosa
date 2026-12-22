@@ -1287,8 +1287,35 @@ export default defineConfig({
           }
         }
 
-        // 3. Emit Cloudflare Pages _headers with aggressive immutable edge caching + SWR manifests + SEO/GEO discovery
+        // 3. Emit Cloudflare Pages _headers with HTTP 103 Early Hints + aggressive immutable edge caching + SEO/GEO discovery
         if (fs.existsSync(distDir)) {
+          const earlyHintLinks: string[] = [];
+          const builtIndexPath = path.join(distDir, 'index.html');
+          if (fs.existsSync(builtIndexPath)) {
+            const builtHtml = fs.readFileSync(builtIndexPath, 'utf8');
+            const cssMatches = Array.from(
+              builtHtml.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="(\/assets\/[^"]+\.css)"/g)
+            );
+            for (const m of cssMatches) {
+              earlyHintLinks.push(`  Link: <${m[1]}>; rel=preload; as=style`);
+            }
+            const entryJsMatches = Array.from(
+              builtHtml.matchAll(/<script[^>]+type="module"[^>]+src="(\/assets\/[^"]+\.js)"/g)
+            );
+            for (const m of entryJsMatches) {
+              earlyHintLinks.push(`  Link: <${m[1]}>; rel=preload; as=script; crossorigin`);
+            }
+            const preloadJsMatches = Array.from(
+              builtHtml.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="(\/assets\/[^"]+\.js)"/g)
+            );
+            for (const m of preloadJsMatches) {
+              earlyHintLinks.push(`  Link: <${m[1]}>; rel=preload; as=script; crossorigin`);
+            }
+          }
+          earlyHintLinks.push(
+            '  Link: </fonts/NotoSansSiddham-Regular.woff2>; rel=preload; as=font; type=font/woff2; crossorigin'
+          );
+
           const headersContent = [
             '/*',
             '  X-Content-Type-Options: nosniff',
@@ -1298,12 +1325,14 @@ export default defineConfig({
             '  CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
+            ...earlyHintLinks,
             '  Link: <https://sarvakosa.com/llms.txt>; rel="alternate"; type="text/markdown", <https://sarvakosa.com/sitemap.xml>; rel="sitemap"; type="application/xml"',
             '/index.html',
             '  Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400',
             '  CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
+            ...earlyHintLinks,
             '  Link: <https://sarvakosa.com/llms.txt>; rel="alternate"; type="text/markdown", <https://sarvakosa.com/sitemap.xml>; rel="sitemap"; type="application/xml"',
             '/edge-probe.json',
             '  Cache-Control: public, max-age=0, s-maxage=3600',
@@ -1500,6 +1529,16 @@ export default defineConfig({
           }
           if (normId.includes('/node_modules/wasm-media-encoders/')) {
             return 'vendor-mp3-wasm';
+          }
+          if (
+            normId.includes('/node_modules/react/') ||
+            normId.includes('/node_modules/react-dom/') ||
+            normId.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normId.includes('/node_modules/lucide-react/')) {
+            return 'vendor-icons';
           }
           if (normId.includes('/node_modules/')) {
             return 'vendor';

@@ -316,24 +316,88 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 {(playbackState as PlaybackState & { error?: string | null }).error}
               </div>
             ) : playbackState.isLoadingAudio ? (
-              <div
-                style={{
-                  fontSize: '0.79rem',
-                  color: 'var(--accent-vermilion)',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                正在准备 48kHz 古典梵音…
+              <div className="audio-api-model-progress-wrap" role="status" aria-live="polite">
+                <div
+                  style={{
+                    fontSize: '0.79rem',
+                    color: 'var(--accent-vermilion)',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {!isLocalEngineReady &&
+                  (playbackState.activePlaybackSource === 'api' ||
+                    playbackState.onnxStatus === 'loading')
+                    ? `云端 API 准备中 · 加载梵音模型 ${Math.max(0, Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2)))}%`
+                    : '正在准备 48kHz 古典梵音…'}
+                </div>
+                {!isLocalEngineReady &&
+                  (playbackState.activePlaybackSource === 'api' ||
+                    playbackState.onnxStatus === 'loading') && (
+                    <span
+                      id="audio-bar-api-model-progress"
+                      className="audio-api-model-progress-track"
+                      role="progressbar"
+                      aria-label="梵音模型加载进度"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.max(
+                        0,
+                        Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2))
+                      )}
+                    >
+                      <span
+                        className="audio-api-model-progress-fill"
+                        style={{
+                          width: `${Math.max(4, Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2)))}%`,
+                        }}
+                      />
+                    </span>
+                  )}
               </div>
             ) : playbackState.isPlaying ? (
-              <AudioLiveSyllableReadout
-                fallbackSyl={playbackState.currentSyllableInfo}
-                fallbackModernZh={playbackState.currentSyllableModernZh}
-                dharaniTitleZh={shortTitle}
-              />
+              <div className="audio-playing-readout-stack">
+                <AudioLiveSyllableReadout
+                  fallbackSyl={playbackState.currentSyllableInfo}
+                  fallbackModernZh={playbackState.currentSyllableModernZh}
+                  dharaniTitleZh={shortTitle}
+                />
+                {!isLocalEngineReady &&
+                  (playbackState.activePlaybackSource === 'api' ||
+                    playbackState.onnxStatus === 'loading') && (
+                    <div
+                      id="audio-bar-api-model-progress"
+                      className="audio-api-model-progress-inline"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span className="audio-api-model-progress-label">
+                        API 朗读中 · 梵音模型{' '}
+                        {Math.max(0, Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2)))}%
+                      </span>
+                      <span
+                        className="audio-api-model-progress-track"
+                        role="progressbar"
+                        aria-label="梵音模型加载进度"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.max(
+                          0,
+                          Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2))
+                        )}
+                      >
+                        <span
+                          className="audio-api-model-progress-fill"
+                          style={{
+                            width: `${Math.max(4, Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2)))}%`,
+                          }}
+                        />
+                      </span>
+                    </div>
+                  )}
+              </div>
             ) : exportError ? (
               <div
                 style={{
@@ -479,7 +543,13 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
             <span className="audio-popover-title">声学风格与音频导出</span>
             <span className={`audio-popover-status ${isLocalEngineReady ? 'is-ready' : ''}`}>
               {isLocalEngineReady && <span className="audio-onnx-ready-dot" aria-hidden="true" />}
-              <span>{isLocalEngineReady ? '本地 48kHz 引擎就绪' : '48kHz 云端梵音就绪'}</span>
+              <span>
+                {isLocalEngineReady
+                  ? '本地 48kHz 引擎就绪'
+                  : playbackState.onnxStatus === 'loading'
+                    ? `正在加载本地梵音模型 ${Math.max(0, Math.min(100, Math.round(playbackState.onnxProgress?.percent ?? 2)))}%`
+                    : '48kHz 云端梵音就绪'}
+              </span>
             </span>
           </div>
 

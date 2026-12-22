@@ -227,11 +227,10 @@ describe('Search Jump-to-Title & Mobile Docked Persistent Audio Bar Regressions'
       expect(titleIdx).toBeGreaterThan(heroIdx);
       expect(audioBarIdx).toBeGreaterThan(titleIdx);
 
-      // Verify <footer class="audio-player-bar"> is a sibling AFTER #app-scroll-container, not nested inside it
+      // Verify index.html ships the neutral zero-CLS Discovery Home pre-mount skeleton
       const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-      expect(indexHtml).toContain('id="app-scroll-container" class="app-scroll-main"');
-      expect(indexHtml).toContain('id="reader-hero-section"');
-      expect(indexHtml).toContain('id="reader-entry-title"');
+      expect(indexHtml).toContain('class="boot-th-shell" aria-busy="true"');
+      expect(indexHtml).toContain('class="boot-th-grid"');
     });
 
     it('enforces locked 100dvh mobile flex layout, docked audio bar, contained drawer, and 16px mobile inputs in CSS', () => {

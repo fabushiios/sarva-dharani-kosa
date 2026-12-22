@@ -160,6 +160,8 @@ export interface TheaterParallelColumnSpec {
   isOn: boolean;
   hasContent: boolean;
   isExpanded: boolean;
+  /** True when `iast` is rendered as Pinyin-style ruby directly above Siddhaṃ characters instead of a duplicate column */
+  isRubyMergedIntoSiddham?: boolean;
   trackCss: string;
 }
 
@@ -169,7 +171,9 @@ export interface TheaterParallelColumnsLayout {
   expandedColumns: TheaterParallelColumnSpec[];
   /** Disabled layers that DO have content — rendered in a compact top tray so users can re-enable them; unavailable layers are omitted */
   collapsedColumns: TheaterParallelColumnSpec[];
-  /** All layers that currently have non-empty content (expanded + collapsed) */
+  /** Active `iast` spec when merged as Pinyin-style ruby directly above Siddhaṃ (rendered alongside Siddhaṃ's header toggle) */
+  rubyMergedColumn?: TheaterParallelColumnSpec | null;
+  /** All layers that currently have non-empty content (expanded + collapsed + ruby-merged) */
   availableColumns: TheaterParallelColumnSpec[];
   gridTemplateColumns: string;
   expandedCount: number;
@@ -177,7 +181,7 @@ export interface TheaterParallelColumnsLayout {
 }
 
 const PARALLEL_COLUMN_WEIGHTS: Record<TheaterScriptLayerId, number> = {
-  siddham: 1.05,
+  siddham: 1.08,
   phonetic: 1.2,
   iast: 1.18,
   classical: 0.92,
@@ -462,6 +466,17 @@ export function buildTheaterLayerFullCopyText(
 }
 
 /**
+ * True when IAST should be rendered as Pinyin-style `<ruby><rt>` annotations directly above
+ * each corresponding Siddhaṃ akṣara instead of a separate redundant IAST row/column.
+ */
+export function isIastRubyOverSiddhamActive(
+  layers: TheaterStageLayerFlags,
+  hasSiddhamContent: boolean
+): boolean {
+  return Boolean(layers.showSiddham && layers.showIast && hasSiddhamContent);
+}
+
+/**
  * Resolves the enabled non-empty layers for a verse in canonical display order.
  */
 export function resolveActiveLayersForDisplay(
@@ -483,12 +498,17 @@ export function resolveActiveLayersForDisplay(
  * - Ghost-to-ghost boundary: line2 !== line1
  * - Ghost-to-focal boundary: line2 !== focalFirstLayer (line1)
  * - Focal-to-ghost boundary: focalLastLayer !== line1 (when >= 2 layers are active)
+ * When IAST is rendered inline as Pinyin-style ruby directly over Siddhaṃ, skips the redundant
+ * standalone `iast` ghost line so the next distinct layer (e.g. `phonetic` / `classical`) appears.
  */
 export function resolveGhostVerseLines(
   display: TheaterVerseDisplay,
   layers: TheaterStageLayerFlags
 ): TheaterGhostLine[] {
-  const active = resolveActiveLayersForDisplay(display, layers);
+  const rubyInlineActive = isIastRubyOverSiddhamActive(layers, Boolean(display.siddham.trim()));
+  const active = resolveActiveLayersForDisplay(display, layers).filter(
+    (id) => !(rubyInlineActive && id === 'iast')
+  );
   return active.slice(0, 2).map((layerId) => ({
     layerId,
     text: getLayerDisplayText(display, layerId),
@@ -521,19 +541,29 @@ export function resolveParallelWindowLayerPresence(
  * Only active layers with visible content occupy column tracks (spanning 100% width with
  * zero blank space for disabled layers); disabled layers that DO have content live in a
  * compact top tray, while layers without content are omitted completely.
+ * When both `siddham` and `iast` are active (and `allowInlineIastRuby !== false`), IAST is
+ * rendered directly above each Siddhaṃ character like Pinyin, keeping the `IAST` toggle active
+ * alongside the Siddhaṃ column header while reclaiming a full column's horizontal width.
  */
 export function buildTheaterParallelColumnsLayout(
   layers: TheaterStageLayerFlags,
-  presence: Readonly<Record<TheaterScriptLayerId, boolean>>
+  presence: Readonly<Record<TheaterScriptLayerId, boolean>>,
+  opts?: { allowInlineIastRuby?: boolean }
 ): TheaterParallelColumnsLayout {
   let activeCount = 0;
+  const rubyInlineActive =
+    opts?.allowInlineIastRuby !== false &&
+    isIastRubyOverSiddhamActive(layers, Boolean(presence.siddham));
 
   const columns: TheaterParallelColumnSpec[] = THEATER_SCRIPT_LAYER_DEFS.map((def) => {
     const isOn = Boolean(layers[def.key]);
     const hasContent = Boolean(presence[def.id]);
-    const isExpanded = isOn && hasContent;
+    const isRubyMergedIntoSiddham = Boolean(rubyInlineActive && def.id === 'iast' && isOn);
+    const isExpanded = isOn && hasContent && !isRubyMergedIntoSiddham;
     if (isOn) activeCount++;
-    const trackCss = isExpanded ? `minmax(0, ${PARALLEL_COLUMN_WEIGHTS[def.id]}fr)` : '0px';
+    const weight =
+      def.id === 'siddham' && rubyInlineActive ? 1.24 : PARALLEL_COLUMN_WEIGHTS[def.id];
+    const trackCss = isExpanded ? `minmax(0, ${weight}fr)` : '0px';
     return {
       id: def.id,
       key: def.key,
@@ -541,18 +571,23 @@ export function buildTheaterParallelColumnsLayout(
       isOn,
       hasContent,
       isExpanded,
+      isRubyMergedIntoSiddham,
       trackCss,
     };
   });
 
   const expandedColumns = columns.filter((c) => c.isExpanded);
-  const collapsedColumns = columns.filter((c) => !c.isExpanded && c.hasContent);
+  const collapsedColumns = columns.filter(
+    (c) => !c.isExpanded && !c.isRubyMergedIntoSiddham && c.hasContent
+  );
+  const rubyMergedColumn = columns.find((c) => c.isRubyMergedIntoSiddham) ?? null;
   const availableColumns = columns.filter((c) => c.hasContent);
 
   return {
     columns,
     expandedColumns,
     collapsedColumns,
+    rubyMergedColumn,
     availableColumns,
     gridTemplateColumns: expandedColumns.map((c) => c.trackCss).join(' '),
     expandedCount: expandedColumns.length,
@@ -571,13 +606,17 @@ export function buildTheaterInterlinearPlan(
     maxSyllablesPerUnit?: number;
     semanticBreakAfterSylIndices?: ReadonlySet<number>;
     skipMeaningGrouping?: boolean;
+    disableInlineIastRuby?: boolean;
   }
 ): TheaterInterlinearPlan {
   const maxSyls = opts?.maxSyllablesPerUnit ?? DEFAULT_MAX_SYLS_PER_UNIT;
   const semanticBreaks = opts?.semanticBreakAfterSylIndices;
   const activeAllLayers = resolveActiveLayersForDisplay(display, layers);
+  const rubyInlineActive =
+    !opts?.disableInlineIastRuby &&
+    isIastRubyOverSiddhamActive(layers, Boolean(display.siddham.trim()));
   const activeAlignedLayers = activeAllLayers.filter(
-    (id): id is TheaterAlignedLayerId => id !== 'meaning'
+    (id): id is TheaterAlignedLayerId => id !== 'meaning' && !(rubyInlineActive && id === 'iast')
   );
   const meaningCharLen = Array.from((display.meaningZh || '').trim()).length;
   const interleaveMeaningInUnits =

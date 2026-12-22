@@ -745,7 +745,7 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
         /class="script-content-iast inline-syl-strip"[\s\S]*?active-spoken/
       );
       expect(html).toMatch(
-        /class="script-content-siddham inline-syl-strip"[\s\S]*?active-spoken/
+        /class="script-content-siddham inline-syl-strip(?:\s+has-iast-ruby)?"[\s\S]*?active-spoken/
       );
       // Live spotlight bar includes active `古汉` chip
       expect(html).toContain('>古汉<');
@@ -808,7 +808,7 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
         /class="script-content-classical-zh inline-syl-strip classical-inline-strip"[\s\S]*?active-spoken/
       );
       expect(html).toMatch(
-        /class="script-content-siddham inline-syl-strip"[\s\S]*?active-spoken/
+        /class="script-content-siddham inline-syl-strip(?:\s+has-iast-ruby)?"[\s\S]*?active-spoken/
       );
       expect(html).toMatch(
         /class="script-content-devanagari inline-syl-strip"[\s\S]*?active-spoken/
@@ -850,7 +850,7 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
         '𑖡', '𑖦𑖾', '𑖭', '𑖨𑖿𑖪', '𑖤𑗜', '𑖟𑖿𑖠', '𑖤𑖺', '𑖠𑖰', '𑖭', '𑖝𑖿𑖝𑖿𑖪𑖸', '𑖥𑖿𑖧𑖾',
       ]);
 
-      // 3. VerseBlock highlights ONLY a single Siddham akshara (and keeps per-akshara mixed provenance intact)
+      // 3. VerseBlock highlights ONLY a single Siddham akshara (and keeps per-akshara mixed provenance + Pinyin IAST ruby intact)
       const mixedVerse: DharaniVerse = {
         id: 'test-mixed-sid-ak',
         index: 1,
@@ -899,9 +899,15 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
         })
       );
       // Only `𑖡𑖿𑖟𑖰` (`ndi`) is highlighted & tagged `prov-token-orig`, while `𑖭` (`sa`) stays `prov-token-ref`!
-      expect(mixedHtml).toContain('class="inline-syl-token prov-token-ref past-spoken">𑖭</span>');
-      expect(mixedHtml).toContain('class="inline-syl-token prov-token-orig active-spoken">𑖡𑖿𑖟𑖰</span>');
-      expect(mixedHtml).toContain('class="inline-syl-token prov-token-ref ">𑖝𑖸</span>');
+      expect(mixedHtml).toContain(
+        'class="inline-syl-token prov-token-ref past-spoken"><ruby class="siddham-iast-ruby"><span class="siddham-ruby-base">𑖭</span><rt class="siddham-iast-rt">sa</rt></ruby></span>'
+      );
+      expect(mixedHtml).toContain(
+        'class="inline-syl-token prov-token-orig active-spoken"><ruby class="siddham-iast-ruby"><span class="siddham-ruby-base">𑖡𑖿𑖟𑖰</span><rt class="siddham-iast-rt">ndi</rt></ruby></span>'
+      );
+      expect(mixedHtml).toContain(
+        'class="inline-syl-token prov-token-ref "><ruby class="siddham-iast-ruby"><span class="siddham-ruby-base">𑖝𑖸</span><rt class="siddham-iast-rt">te</rt></ruby></span>'
+      );
       expect(mixedHtml).toContain('class="inline-siddham-word"');
     });
   });

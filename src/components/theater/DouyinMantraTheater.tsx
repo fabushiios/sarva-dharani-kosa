@@ -169,12 +169,14 @@ import {
   buildTheaterLayerFullCopyText,
   buildTheaterParallelColumnsLayout,
   getLayerDisplayText,
+  isIastRubyOverSiddhamActive,
   resolveGhostVerseLines,
   resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
 import { buildRainbowRailSlots } from '../../core/theater/theaterRainbowRail';
 import { PhoneticText } from '../common/PhoneticText';
+import { SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
@@ -399,7 +401,19 @@ const POPULAR_SEARCH_CHIPS = [
   '无量寿',
 ] as const;
 
-/** Quiet idle/loading whisper — disappears completely during playback so inline karaoke + callout take the spotlight */
+interface SanskritApiModelProgressHint {
+  isApiActive: boolean;
+  percent: number;
+  phase: 'idle' | 'runtime' | 'downloading' | 'compiling' | 'ready' | 'error';
+  loadedBytes: number;
+  totalBytes: number;
+}
+
+function formatModelSizeMb(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1);
+}
+
+/** Quiet idle/loading whisper — disappears during local playback, but shows real-time Sanskrit ONNX model progress whenever reading via Cloud API */
 const TheaterStatusWhisper: React.FC<{
   isPlaying: boolean;
   isLoadingAudio: boolean;
@@ -409,6 +423,8 @@ const TheaterStatusWhisper: React.FC<{
   playbackError?: string | null;
   loadingText?: string;
   idleText?: string;
+  sanskritApiModelProgress?: SanskritApiModelProgressHint | null;
+  compact?: boolean;
 }> = React.memo(
   ({
     isPlaying,
@@ -419,7 +435,73 @@ const TheaterStatusWhisper: React.FC<{
     playbackError,
     loadingText,
     idleText,
+    sanskritApiModelProgress,
+    compact = false,
   }) => {
+    const showSanskritApiProgress = Boolean(
+      sanskritApiModelProgress?.isApiActive &&
+        sanskritApiModelProgress.phase !== 'ready' &&
+        (isPlaying || isLoadingAudio)
+    );
+
+    if (showSanskritApiProgress && sanskritApiModelProgress) {
+      const pct = Math.max(0, Math.min(100, Math.round(sanskritApiModelProgress.percent)));
+      const phase = sanskritApiModelProgress.phase;
+      const hasByteMetrics =
+        phase === 'downloading' &&
+        sanskritApiModelProgress.totalBytes > 0 &&
+        sanskritApiModelProgress.loadedBytes > 0;
+      const mbSuffix =
+        !compact && hasByteMetrics
+          ? ` (${formatModelSizeMb(sanskritApiModelProgress.loadedBytes)}/${formatModelSizeMb(sanskritApiModelProgress.totalBytes)} MB)`
+          : '';
+      const phaseLabel =
+        phase === 'compiling'
+          ? compact
+            ? `编译梵音模型 ${pct}%`
+            : `编译本地梵音模型 ${pct}%`
+          : phase === 'downloading'
+            ? `加载梵音模型 ${pct}%${mbSuffix}`
+            : compact
+              ? `初始化梵音模型 ${pct}%`
+              : `初始化本地梵音模型 ${pct}%`;
+      const prefix = isLoadingAudio
+        ? compact
+          ? 'API 连接中'
+          : '云端梵音 API 连接中'
+        : compact
+          ? 'API 朗读中'
+          : '云端梵音 API 朗读中';
+      return (
+        <div
+          id="theater-sanskrit-model-progress"
+          className={`theater-live-halo is-api-model-progress ${compact ? 'is-compact' : ''}`}
+          role="status"
+          aria-live="polite"
+          data-onnx-phase={phase}
+          data-onnx-percent={pct}
+        >
+          <Loader2 size={compact ? 11 : 13} className="spin-icon" aria-hidden="true" />
+          <span className="theater-model-progress-text">
+            {prefix} · {phaseLabel}
+          </span>
+          <span
+            className="theater-model-progress-track"
+            role="progressbar"
+            aria-label="梵音模型加载进度"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+          >
+            <span
+              className="theater-model-progress-fill"
+              style={{ width: `${Math.max(4, pct)}%` }}
+            />
+          </span>
+        </div>
+      );
+    }
+
     if (isLoadingAudio) {
       return (
         <div className="theater-live-halo is-loading" role="status">
@@ -1060,6 +1142,36 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         hanPlaybackState.modelProgress.status === 'downloading' ||
         hanPlaybackState.modelProgress.status === 'compiling')
     : Boolean(playbackState.isLoadingAudio);
+  const sanskritApiModelProgress = useMemo<SanskritApiModelProgressHint | null>(() => {
+    if (isHanAudioCard || isSourceAutoReadCard) return null;
+    if (!effectiveIsPlaying && !effectiveIsLoadingAudio) return null;
+    if (playbackState.onnxStatus === 'ready') return null;
+    const usingApi =
+      playbackState.activePlaybackSource === 'api' ||
+      (playbackState.activePlaybackSource !== 'local-onnx' &&
+        playbackState.activePlaybackSource !== 'synth' &&
+        playbackState.activePlaybackSource !== 'speech' &&
+        playbackState.onnxStatus === 'loading');
+    if (!usingApi) return null;
+    return {
+      isApiActive: true,
+      percent: Math.max(0, Math.min(100, playbackState.onnxProgress?.percent ?? 2)),
+      phase: playbackState.onnxProgress?.phase ?? 'runtime',
+      loadedBytes: playbackState.onnxProgress?.loadedBytes ?? 0,
+      totalBytes: playbackState.onnxProgress?.totalBytes ?? 0,
+    };
+  }, [
+    isHanAudioCard,
+    isSourceAutoReadCard,
+    effectiveIsPlaying,
+    effectiveIsLoadingAudio,
+    playbackState.onnxStatus,
+    playbackState.activePlaybackSource,
+    playbackState.onnxProgress?.percent,
+    playbackState.onnxProgress?.phase,
+    playbackState.onnxProgress?.loadedBytes,
+    playbackState.onnxProgress?.totalBytes,
+  ]);
   const effectiveRate = isHanAudioCard ? hanPlaybackState.rate : playbackState.rate;
   const activeHanCharIndex =
     isHanPlayingThis && hanPlaybackState.activeClauseIndex === focusVerseIdx
@@ -2591,8 +2703,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   stageLayersRef.current = effectiveStageLayers;
 
   const parallelColumnsLayout = useMemo(
-    () => buildTheaterParallelColumnsLayout(effectiveStageLayers, parallelWindowPresence),
-    [effectiveStageLayers, parallelWindowPresence]
+    () =>
+      buildTheaterParallelColumnsLayout(effectiveStageLayers, parallelWindowPresence, {
+        allowInlineIastRuby: !recitationMode,
+      }),
+    [effectiveStageLayers, parallelWindowPresence, recitationMode]
   );
 
   // Semantic single-line phrase window: splits long prose sūtra sentences strictly by
@@ -4949,6 +5064,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               hasMultipleVerses={stageEntry.verses.length > 1 || focalSegmentCount > 1}
                               autoplayBlocked={!isHanAudioCard && Boolean(playbackState.autoplayBlocked)}
                               playbackError={isHanAudioCard ? hanPlaybackState.error : playbackState.error}
+                              sanskritApiModelProgress={sanskritApiModelProgress}
+                              compact={false}
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
@@ -5050,10 +5167,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               {parallelColumnsLayout.expandedColumns.map((col) => {
                                 const canCopy = entryLayerCopyable[col.id];
                                 const isCopied = copiedLayerNotice?.layerId === col.id;
+                                const mergedRubyCol =
+                                  col.id === 'siddham' ? parallelColumnsLayout.rubyMergedColumn : null;
+                                const canCopyMerged = mergedRubyCol
+                                  ? entryLayerCopyable[mergedRubyCol.id]
+                                  : false;
+                                const isMergedCopied = mergedRubyCol
+                                  ? copiedLayerNotice?.layerId === mergedRubyCol.id
+                                  : false;
                                 return (
                                   <div
                                     key={col.id}
-                                    className={`theater-parallel-switch-cell is-layer-${col.id} is-on is-expanded`}
+                                    className={`theater-parallel-switch-cell is-layer-${col.id} is-on is-expanded ${mergedRubyCol ? 'has-merged-iast-ruby' : ''}`}
                                     data-col-layer={col.id}
                                     data-col-expanded="true"
                                   >
@@ -5105,6 +5230,58 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                           {isCopied ? '已复制' : '复制'}
                                         </span>
                                       </button>
+                                      {mergedRubyCol && (
+                                        <>
+                                          <button
+                                            id={`theater-layer-toggle-${mergedRubyCol.id}`}
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={true}
+                                            aria-label={`关闭${mergedRubyCol.label}头顶注音`}
+                                            title="IAST 正以拼音形式标注于悉昙字头顶 · 点击关闭"
+                                            className={`theater-layer-edge-toggle is-parallel-header-toggle is-ruby-companion is-layer-${mergedRubyCol.id} is-on`}
+                                            onPointerDown={(e) => e.stopPropagation()}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleToggleStageLayer(mergedRubyCol.key);
+                                            }}
+                                          >
+                                            <span className="theater-layer-switch-track" aria-hidden="true">
+                                              <span className="theater-layer-switch-knob" />
+                                            </span>
+                                            <span className="theater-layer-switch-label">
+                                              {mergedRubyCol.label}注音
+                                            </span>
+                                          </button>
+                                          {canCopyMerged && (
+                                            <button
+                                              id={`theater-layer-copy-${mergedRubyCol.id}`}
+                                              type="button"
+                                              className={`theater-layer-copy-btn is-tray-copy is-layer-${mergedRubyCol.id} ${isMergedCopied ? 'is-copied' : ''}`}
+                                              aria-label={`复制全部${mergedRubyCol.label}内容`}
+                                              title={
+                                                isMergedCopied
+                                                  ? `已复制全部${mergedRubyCol.label}内容`
+                                                  : `复制全部${mergedRubyCol.label}内容（全卷 ${currentEntry.verses.length} 句）`
+                                              }
+                                              onPointerDown={(e) => e.stopPropagation()}
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                void handleCopyStageLayerAll(
+                                                  mergedRubyCol.id,
+                                                  mergedRubyCol.label
+                                                );
+                                              }}
+                                            >
+                                              {isMergedCopied ? (
+                                                <Check size={11} aria-hidden="true" />
+                                              ) : (
+                                                <Copy size={11} aria-hidden="true" />
+                                              )}
+                                            </button>
+                                          )}
+                                        </>
+                                      )}
                                     </div>
                                   </div>
                                 );
@@ -5192,6 +5369,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               hasMultipleVerses={stageEntry.verses.length > 1 || focalSegmentCount > 1}
                               autoplayBlocked={!isHanAudioCard && Boolean(playbackState.autoplayBlocked)}
                               playbackError={isHanAudioCard ? hanPlaybackState.error : playbackState.error}
+                              sanskritApiModelProgress={sanskritApiModelProgress}
+                              compact={true}
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
@@ -5257,10 +5436,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   line.layerId === 'siddham' ? (
                                     <div
                                       key={line.layerId}
-                                      className="siddham-glyph theater-ghost-siddham"
+                                      className={`siddham-glyph theater-ghost-siddham ${isIastRubyOverSiddhamActive(effectiveStageLayers, true) ? 'has-iast-ruby' : ''}`}
                                       data-layer="siddham"
                                     >
-                                      {line.text}
+                                      <SiddhamStringRuby
+                                        text={line.text}
+                                        enabled={isIastRubyOverSiddhamActive(
+                                          effectiveStageLayers,
+                                          true
+                                        )}
+                                        className="is-ghost-ruby"
+                                      />
                                     </div>
                                   ) : (
                                     <div
@@ -5294,6 +5480,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             const isSameVerse = seg.verseIdx === effectiveDisplayVerseIdx;
                             const isReciteDone =
                               recitationMode && recitationCompletedSegKeys.has(seg.key);
+                            const ghostSiddhamRuby =
+                              !recitationMode &&
+                              isIastRubyOverSiddhamActive(
+                                effectiveStageLayers,
+                                Boolean(seg.display.siddham.trim())
+                              );
                             return (
                               <button
                                 key={`${currentEntry.id}-ghost-${seg.key}`}
@@ -5319,12 +5511,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   return (
                                     <span
                                       key={col.id}
-                                      className={`theater-parallel-ghost-cell is-layer-${col.id} is-on is-expanded ${col.id === 'siddham' ? 'siddham-glyph' : ''}`}
+                                      className={`theater-parallel-ghost-cell is-layer-${col.id} is-on is-expanded ${col.id === 'siddham' ? `siddham-glyph${ghostSiddhamRuby ? ' has-iast-ruby' : ''}` : ''}`}
                                       data-layer={col.id}
                                     >
                                       {text ? (
                                         col.id === 'phonetic' ? (
                                           <PhoneticText text={text} />
+                                        ) : col.id === 'siddham' && ghostSiddhamRuby ? (
+                                          <SiddhamStringRuby
+                                            text={text}
+                                            enabled={true}
+                                            className="is-ghost-ruby"
+                                          />
                                         ) : (
                                           text
                                         )
