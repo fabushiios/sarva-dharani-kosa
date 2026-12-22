@@ -16,10 +16,11 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Range, Accept',
+  'Timing-Allow-Origin': '*',
 };
 
 const IMMUTABLE_CACHE_TTL_SEC = 604800;
-const IMMUTABLE_CACHE_CONTROL = 'public, max-age=604800, immutable';
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=604800, s-maxage=604800, immutable';
 const UPSTREAM_TIMEOUT_MS = 45_000;
 
 function resolveAllowedUpstream(params, incomingUrl) {
@@ -124,6 +125,7 @@ export async function onRequest(context) {
     respHeaders.set('X-Content-Type-Options', 'nosniff');
     if (upstreamResp.ok || upstreamResp.status === 304) {
       respHeaders.set('Cache-Control', IMMUTABLE_CACHE_CONTROL);
+      respHeaders.set('CDN-Cache-Control', IMMUTABLE_CACHE_CONTROL);
     }
 
     const respBody =

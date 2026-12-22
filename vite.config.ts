@@ -1287,23 +1287,52 @@ export default defineConfig({
           }
         }
 
-        // 3. Emit Cloudflare Pages _headers with aggressive immutable edge caching + SWR manifests + SEO/GEO discovery
+        // 3. Emit Cloudflare Pages _headers with HTTP 103 Early Hints + aggressive immutable edge caching + SEO/GEO discovery
         if (fs.existsSync(distDir)) {
+          const earlyHintLinks: string[] = [];
+          const builtIndexPath = path.join(distDir, 'index.html');
+          if (fs.existsSync(builtIndexPath)) {
+            const builtHtml = fs.readFileSync(builtIndexPath, 'utf8');
+            const cssMatches = Array.from(
+              builtHtml.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="(\/assets\/[^"]+\.css)"/g)
+            );
+            for (const m of cssMatches) {
+              earlyHintLinks.push(`  Link: <${m[1]}>; rel=preload; as=style`);
+            }
+            const entryJsMatches = Array.from(
+              builtHtml.matchAll(/<script[^>]+type="module"[^>]+src="(\/assets\/[^"]+\.js)"/g)
+            );
+            for (const m of entryJsMatches) {
+              earlyHintLinks.push(`  Link: <${m[1]}>; rel=preload; as=script; crossorigin`);
+            }
+            const preloadJsMatches = Array.from(
+              builtHtml.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="(\/assets\/[^"]+\.js)"/g)
+            );
+            for (const m of preloadJsMatches) {
+              earlyHintLinks.push(`  Link: <${m[1]}>; rel=preload; as=script; crossorigin`);
+            }
+          }
+          earlyHintLinks.push(
+            '  Link: </fonts/NotoSansSiddham-Regular.woff2>; rel=preload; as=font; type=font/woff2; crossorigin'
+          );
+
           const headersContent = [
             '/*',
             '  X-Content-Type-Options: nosniff',
             '  Referrer-Policy: strict-origin-when-cross-origin',
             '/',
-            '  Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400',
-            '  CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  Cache-Control: public, max-age=0, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
+            ...earlyHintLinks,
             '  Link: <https://sarvakosa.com/llms.txt>; rel="alternate"; type="text/markdown", <https://sarvakosa.com/sitemap.xml>; rel="sitemap"; type="application/xml"',
             '/index.html',
-            '  Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400',
-            '  CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  Cache-Control: public, max-age=0, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
+            ...earlyHintLinks,
             '  Link: <https://sarvakosa.com/llms.txt>; rel="alternate"; type="text/markdown", <https://sarvakosa.com/sitemap.xml>; rel="sitemap"; type="application/xml"',
             '/edge-probe.json',
             '  Cache-Control: public, max-age=0, s-maxage=3600',
@@ -1311,8 +1340,8 @@ export default defineConfig({
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
             '/edge-routing.json',
-            '  Cache-Control: public, max-age=300, s-maxage=600, stale-while-revalidate=86400',
-            '  CDN-Cache-Control: public, max-age=600, stale-while-revalidate=86400',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
             '/sw.js',
@@ -1325,6 +1354,7 @@ export default defineConfig({
             '  Timing-Allow-Origin: *',
             '/fonts/*',
             '  Cache-Control: public, max-age=31536000, immutable',
+            '  CDN-Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
             '/ort-static/*',
@@ -1339,42 +1369,62 @@ export default defineConfig({
             '  Timing-Allow-Origin: *',
             '/corpus/*.gz',
             '  Cache-Control: public, max-age=31536000, immutable',
+            '  CDN-Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
             '/corpus/*.json',
             '  Cache-Control: public, max-age=31536000, immutable',
+            '  CDN-Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
             '/corpus/canon-catalog.json.gz',
             '  ! Cache-Control',
+            '  ! CDN-Cache-Control',
             '  Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400',
             '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
             '/corpus/merits-buckets/*.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
             '/corpus/merits-buckets/manifest.json.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/corpus/manifest.json',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/corpus/manifest.json.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/corpus/merits-index-v2.json.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/corpus/merits-catalog-patch.json.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/corpus/merits-meta-v2.json.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/corpus/merits-stems-v2.json.gz',
             '  ! Cache-Control',
-            '  Cache-Control: public, max-age=300, stale-while-revalidate=86400',
+            '  ! CDN-Cache-Control',
+            '  Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=86400',
+            '  CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400',
             '/data/*',
             '  Cache-Control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800',
+            '  CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=604800',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
             '/seo/*',
@@ -1501,6 +1551,16 @@ export default defineConfig({
           if (normId.includes('/node_modules/wasm-media-encoders/')) {
             return 'vendor-mp3-wasm';
           }
+          if (
+            normId.includes('/node_modules/react/') ||
+            normId.includes('/node_modules/react-dom/') ||
+            normId.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normId.includes('/node_modules/lucide-react/')) {
+            return 'vendor-icons';
+          }
           if (normId.includes('/node_modules/')) {
             return 'vendor';
           }
@@ -1515,6 +1575,9 @@ export default defineConfig({
           // Pin core Sanskrit runtime modules into their own lightweight chunk so Rollup
           // NEVER hoists `transliterator.ts` / `prosody.ts` / `phoneticMapper.ts` into any
           // 8-16 MB `corpus-*` data chunk on initial page load.
+          if (normId.includes('/src/core/sanskrit/transliterator')) {
+            return 'core-transliterator';
+          }
           if (
             normId.includes('/src/core/sanskrit/') ||
             normId.includes('/src/data/lazyWordGlossRegistry')

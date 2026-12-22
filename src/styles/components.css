@@ -2332,3 +2332,47 @@ html[data-theme='dark'] .audio-onnx-ready-dot {
   }
 }
 
+/* Live Sanskrit ONNX model loading progress inside AudioPlayerBar during API playback */
+.audio-playing-readout-stack,
+.audio-api-model-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.audio-api-model-progress-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.audio-api-model-progress-label {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--accent-gold, #b57614);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audio-api-model-progress-track {
+  display: inline-block;
+  width: 66px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-subtle, rgba(128, 128, 128, 0.24));
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.audio-api-model-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-vermilion, #c2412c) 0%, var(--accent-gold, #d48c2a) 60%, var(--accent-jade, #1c8566) 100%);
+  transition: width 0.24s ease-out;
+}
+
+

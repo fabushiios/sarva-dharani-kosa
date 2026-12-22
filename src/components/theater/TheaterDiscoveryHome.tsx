@@ -19,14 +19,13 @@ import {
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
-import { ensureEntriesHydrated } from '../../services/corpus/cloudCorpusService';
 import {
   extractCardOriginalExcerpt,
   hasAssociatedImageFolios,
   resolveTheaterCardKind,
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
-import { buildCanonTheaterEntries } from '../../core/theater/theaterFeed';
+import { buildCanonTheaterEntries } from '../../core/theater/theaterFeedPlaylist';
 import {
   getCachedCardFolioPreview,
   resolveCardFolioPreview,
@@ -709,7 +708,9 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       let idleId: number | null = null;
       const runHydration = () => {
         if (cancelled) return;
-        void ensureEntriesHydrated(targetIds).catch(() => {});
+        void import('../../services/corpus/cloudCorpusService')
+          .then((m) => m.ensureEntriesHydrated(targetIds))
+          .catch(() => {});
       };
       const timer = window.setTimeout(() => {
         const ric = (

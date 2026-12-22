@@ -16,7 +16,7 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../databases/databaseCatalog';
-import { canChantDharaniEntry } from '../provenance/fieldProvenanceCore';
+import { canChantDharaniEntry } from '../provenance/chantabilityCheck';
 import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
 
 export type TheaterCardKind = 'mantra' | 'han-sutra' | 'image-folio' | 'source-text';

@@ -204,8 +204,8 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
   {
     "ref": "sarva_cache_hf_ort_cdn",
     "enabled": true,
-    "description": "Sarva Plan1: Cache /hf-cdn/* and /ort-cdn/* respecting origin CDN-Cache-Control (manifests 5m, immutable 30d-1y)",
-    "expression": "(http.request.method in {\"GET\" \"HEAD\"} and (starts_with(http.request.uri.path, \"/hf-cdn/\") or starts_with(http.request.uri.path, \"/ort-cdn/\")))",
+    "description": "Sarva Plan1: Cache /hf-cdn/*, /ort-cdn/*, and /zh-tts-cdn/* respecting origin CDN-Cache-Control",
+    "expression": "(http.request.method in {\"GET\" \"HEAD\"} and (starts_with(http.request.uri.path, \"/hf-cdn/\") or starts_with(http.request.uri.path, \"/ort-cdn/\") or starts_with(http.request.uri.path, \"/zh-tts-cdn/\")))",
     "action": "set_cache_settings",
     "action_parameters": {
       "cache": true,
@@ -220,8 +220,8 @@ MANAGED_CACHE_RULES_JSON="$(cat <<'JSON'
   {
     "ref": "sarva_cache_seo_static",
     "enabled": true,
-    "description": "Sarva SEO: Edge-cache root HTML, XML sitemaps, Atom feed, llms.txt, openapi.json, .well-known, and .md files",
-    "expression": "(http.request.method in {\"GET\" \"HEAD\"} and (http.request.uri.path eq \"/\" or http.request.uri.path eq \"/sitemap.xml\" or starts_with(http.request.uri.path, \"/sitemap-\") or http.request.uri.path in {\"/feed.xml\" \"/llms.txt\" \"/llms-full.txt\" \"/openapi.json\" \"/robots.txt\"} or starts_with(http.request.uri.path, \"/.well-known/\") or starts_with(http.request.uri.path, \"/seo/\") or ends_with(http.request.uri.path, \".md\")))",
+    "description": "Sarva SEO: Edge-cache root HTML, edge probes, XML sitemaps, Atom feed, llms.txt, openapi.json, .well-known, and .md files",
+    "expression": "(http.request.method in {\"GET\" \"HEAD\"} and (http.request.uri.path eq \"/\" or http.request.uri.path eq \"/sitemap.xml\" or starts_with(http.request.uri.path, \"/sitemap-\") or http.request.uri.path in {\"/feed.xml\" \"/llms.txt\" \"/llms-full.txt\" \"/openapi.json\" \"/robots.txt\" \"/edge-probe.json\" \"/edge-routing.json\"} or starts_with(http.request.uri.path, \"/.well-known/\") or starts_with(http.request.uri.path, \"/seo/\") or ends_with(http.request.uri.path, \".md\")))",
     "action": "set_cache_settings",
     "action_parameters": {
       "cache": true,

@@ -177,11 +177,27 @@ describe('Plan 1 + Plan 2 Cloudflare Worker Offloading & Mainland China Optimiza
       params: {},
     });
     expect(srcResp.headers.get('CDN-Cache-Control')).toContain('max-age=604800');
+
+    // @ts-expect-error JS Cloudflare edge function module
+    const { onRequest: zhTtsCdnOnRequest } = await import('../../functions/zh-tts-cdn/[[path]].js');
+    const zhTtsResp = await zhTtsCdnOnRequest({
+      request: new Request('https://sarvakosa.com/zh-tts-cdn/xiao_ya.onnx'),
+      params: { path: ['xiao_ya.onnx'] },
+    });
+    expect(zhTtsResp.headers.get('Cache-Control')).toContain('s-maxage=604800');
+    expect(zhTtsResp.headers.get('CDN-Cache-Control')).toContain('max-age=604800');
+    expect(zhTtsResp.headers.get('Timing-Allow-Origin')).toBe('*');
+
+    const viteCfg = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+    expect(viteCfg).toContain('Cache-Control: public, max-age=0, s-maxage=1800, stale-while-revalidate=86400');
+    expect(viteCfg).toContain('CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400');
+    expect(viteCfg).toContain("  ! CDN-Cache-Control");
   });
 
-  it('upgrades public/sw.js to v63 with Cache-First support for /ort-static/, /models-static/, and multi-origin hedged failover', () => {
+  it('upgrades public/sw.js to v66 with navigationPreload, Cache-First support for /ort-static/, /models-static/, and multi-origin hedged failover', () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const SW_VERSION = 'v63'");
+    expect(sw).toContain("const SW_VERSION = 'v66'");
+    expect(sw).toContain('navigationPreload');
     expect(sw).toContain("pathname.startsWith('/ort-static/')");
     expect(sw).toContain("pathname.startsWith('/models-static/')");
     expect(sw).toContain('fetchWithMultiOriginHedge');

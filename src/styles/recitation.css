@@ -1963,16 +1963,40 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .theater-dock-bar.is-recite-dock-bar {
-    padding: 0.34rem 10px;
-    gap: 0.34rem 0.48rem;
+    height: auto;
+    min-height: 48px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .theater-dock-left.is-recite-left {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .theater-dock-right.is-recite-right {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .theater-dock-bar.is-recite-dock-bar .theater-dock-fullscreen-btn {
+    display: none;
   }
 
   .recite-setting-sep.is-dock-sep {
     display: none;
   }
+}
 
+@media (max-width: 760px) {
   .theater-mv-focal-zone.is-recite-focal-zone.is-recite-phase-recalling {
     max-height: 46%;
     justify-content: flex-start;

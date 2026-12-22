@@ -56,6 +56,15 @@ export const DEFAULT_IDLE_PLAYBACK_STATE: PlaybackState = {
   backendOnline: true,
   spriteCount: 612,
   onnxStatus: 'idle',
+  onnxProgress: {
+    voice: 'male',
+    status: 'idle',
+    phase: 'idle',
+    loadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+  },
+  activePlaybackSource: null,
 };
 
 const DEFAULT_PROGRESS_SNAPSHOT: PlaybackProgressSnapshot = {
@@ -93,7 +102,13 @@ function isPlaybackCoarseMetaEqual(a: PlaybackState, b: PlaybackState): boolean 
     a.backendOnline === b.backendOnline &&
     a.spriteCount === b.spriteCount &&
     a.activeModel === b.activeModel &&
-    a.onnxStatus === b.onnxStatus
+    a.onnxStatus === b.onnxStatus &&
+    a.activePlaybackSource === b.activePlaybackSource &&
+    a.onnxProgress?.percent === b.onnxProgress?.percent &&
+    a.onnxProgress?.phase === b.onnxProgress?.phase &&
+    a.onnxProgress?.status === b.onnxProgress?.status &&
+    a.onnxProgress?.loadedBytes === b.onnxProgress?.loadedBytes &&
+    a.onnxProgress?.totalBytes === b.onnxProgress?.totalBytes
   );
 }
 

@@ -158,9 +158,9 @@
 }
 
 :root {
-  /* 学术多文种字体栈（内置 Sarva Rare Han 覆盖 CJK 扩展 A–I 与兼容汉字，消除生僻字豆腐块） */
-  --font-zh-serif: 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', 'STSong', 'SimSun', 'Sarva Rare Han', 'SimSun-ExtB', 'Noto Sans Siddham', 'Noto Serif Devanagari', serif;
-  --font-zh-sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Sarva Rare Han', 'SimSun-ExtB', 'Noto Sans Siddham', 'Noto Serif Devanagari', sans-serif;
+  /* 学术多文种字体栈（优先系统原生中文零下载，内置 Sarva Rare Han 仅按需补齐 CJK 生僻字消除豆腐块） */
+  --font-zh-serif: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'Source Han Serif SC', 'STSong', 'SimSun', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', 'Sarva Rare Han', 'SimSun-ExtB', 'Noto Sans Siddham', 'Noto Serif Devanagari', serif;
+  --font-zh-sans: 'Noto Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Hiragino Sans GB', 'Source Han Sans SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei', 'Heiti SC', 'WenQuanYi Micro Hei', -apple-system, BlinkMacSystemFont, 'Sarva Rare Han', 'SimSun-ExtB', 'Noto Sans Siddham', 'Noto Serif Devanagari', sans-serif;
   --font-devanagari: 'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Nirmala UI', 'Mangal', 'Lohit Devanagari', 'Siddhanta', 'Noto Serif SC', 'Sarva Rare Han', serif;
   --font-siddham: 'Noto Sans Siddham', 'Noto Serif Devanagari', 'Noto Serif SC', 'Sarva Rare Han', serif;
   --font-iast: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Cambria', 'Lucida Grande', 'Segoe UI', 'DejaVu Sans', 'Noto Sans', 'Arial Unicode MS', Georgia, 'Noto Serif SC', 'Songti SC', 'Sarva Rare Han', 'Noto Sans Siddham', serif;

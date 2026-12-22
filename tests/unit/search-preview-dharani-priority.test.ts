@@ -183,7 +183,7 @@ describe('No 梵本心經 flash before the real entry renders', () => {
   it('index.html pre-mount shell is a neutral skeleton (no hard-coded scripture title)', () => {
     const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
     const body = html.slice(html.indexOf('<body'));
-    expect(body).toContain('id="reader-entry-title"');
+    expect(body).toContain('class="boot-th-shell" aria-busy="true"');
     expect(body).not.toMatch(/心經|心经|Prajñāpāramitāhṛdaya|prajnhsu|T08n0251/);
   });
 

@@ -1234,13 +1234,102 @@
   gap: 0.5rem;
 }
 
-@media (max-width: 760px) {
-  .theater-chant-top-switch {
-    height: 34px;
-    padding: 0 0.62rem 0 0.42rem;
-    font-size: 0.75rem;
+@media (max-width: 960px) {
+  .theater-fs-top-right .theater-chant-top-switch {
+    height: 32px;
+    padding: 0 10px;
+    gap: 4px;
+    font-size: 0.74rem;
   }
 
+  .theater-fs-top-right .theater-chant-top-switch .chant-switch-track {
+    display: none;
+  }
+
+  .theater-dock-bar.is-chant-dock-bar {
+    height: auto;
+    min-height: 48px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .theater-dock-left.is-chant-left {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .theater-dock-left.is-chant-left::-webkit-scrollbar,
+  .theater-dock-right.is-chant-right::-webkit-scrollbar {
+    display: none;
+  }
+
+  .theater-dock-right.is-chant-right {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .theater-dock-left.is-chant-left > *,
+  .theater-dock-right.is-chant-right > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .theater-dock-bar.is-chant-dock-bar .chant-dock-mic-btn,
+  .theater-dock-bar.is-chant-dock-bar .chant-dock-mini-btn,
+  .theater-dock-bar.is-chant-dock-bar .chant-dock-finish-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding-inline: 8px;
+  }
+
+  .theater-dock-right.is-chant-right .chant-model-status-pill {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 0.68rem;
+    max-width: 84px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .theater-dock-right.is-chant-right .chant-dock-select {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 0.68rem;
+    max-width: 88px;
+  }
+
+  .theater-dock-right.is-chant-right .chant-color-presets {
+    gap: 3px;
+  }
+
+  .theater-dock-right.is-chant-right .chant-color-preset-btn {
+    width: 28px;
+    height: 26px;
+    padding: 0 4px;
+  }
+
+  .theater-dock-right.is-chant-right #chant-aspect-toggle-btn {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 0.68rem;
+  }
+
+  .theater-dock-bar.is-chant-dock-bar .theater-dock-fullscreen-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
   .chant-export-actions {
     grid-template-columns: 1fr;
   }

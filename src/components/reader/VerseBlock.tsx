@@ -37,6 +37,7 @@ import {
 } from '../../core/dom/scrollUtils';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
+import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import { RainbowLineGuide } from '../common/RainbowLineGuide';
 import {
   usePlaybackProgressBar,
@@ -774,7 +775,10 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
           {enableInteractiveTokens &&
           siddhamWordGroups.length > 0 &&
           (effective.siddhamOrigin === 'derived-reference' || effective.siddhamOrigin === 'mixed') ? (
-            <div className="script-content-siddham inline-syl-strip">
+            <div
+              className={`script-content-siddham inline-syl-strip ${config.showIast ? 'has-iast-ruby' : ''}`}
+              data-siddham-iast-ruby={config.showIast ? 'true' : undefined}
+            >
               {siddhamWordGroups.map((group, gIdx) => {
                 const isLastGroup = gIdx === siddhamWordGroups.length - 1;
                 return (
@@ -816,7 +820,11 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                             }}
                             {...makeTokenHoverProps(tok.sylIndex, tok.lastSylIndex, tokKey)}
                           >
-                            {tok.siddham}
+                            <SiddhamAksharaRuby
+                              glyph={tok.siddham}
+                              fallbackIast={tok.iast}
+                              enabled={Boolean(config.showIast)}
+                            />
                           </span>
                         );
                       })}
@@ -831,7 +839,10 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               })}
             </div>
           ) : enableInteractiveTokens && groupedOriginalSiddhamChunks.length > 0 ? (
-            <div className="script-content-siddham inline-syl-strip">
+            <div
+              className={`script-content-siddham inline-syl-strip ${config.showIast ? 'has-iast-ruby' : ''}`}
+              data-siddham-iast-ruby={config.showIast ? 'true' : undefined}
+            >
               {groupedOriginalSiddhamChunks.map((chunk) => {
                 if (chunk.kind === 'separator') {
                   return (
@@ -866,7 +877,11 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                           }}
                           {...makeTokenHoverProps(tok.firstSylIndex, tok.lastSylIndex, tokKey)}
                         >
-                          {tok.text}
+                          <SiddhamAksharaRuby
+                            glyph={tok.text}
+                            fallbackIast={tok.iastToSpeak}
+                            enabled={Boolean(config.showIast)}
+                          />
                         </span>
                       );
                     })}
@@ -877,10 +892,24 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
           ) : (
             <RainbowLineGuide
               enabled={rainbowEnabled && effective.siddhamText.length >= 32}
-              className="script-content-siddham"
-              measureKey={`vb-sid|${verse.id}|${effective.siddhamText.length}`}
+              className={`script-content-siddham ${config.showIast ? 'has-iast-ruby' : ''}`}
+              measureKey={`vb-sid|${verse.id}|${effective.siddhamText.length}|${config.showIast ? 1 : 0}`}
             >
-              {mixedSiddhamSegments ? renderMixedSegments(mixedSiddhamSegments, `${verse.id}-sid-mix`) : effective.siddhamText}
+              {mixedSiddhamSegments ? (
+                mixedSiddhamSegments.map((seg, idx) => (
+                  <span
+                    key={`${verse.id}-sid-mix-${idx}`}
+                    className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
+                  >
+                    <SiddhamStringRuby text={seg.text} enabled={Boolean(config.showIast)} />
+                  </span>
+                ))
+              ) : (
+                <SiddhamStringRuby
+                  text={effective.siddhamText}
+                  enabled={Boolean(config.showIast)}
+                />
+              )}
             </RainbowLineGuide>
           )}
         </div>

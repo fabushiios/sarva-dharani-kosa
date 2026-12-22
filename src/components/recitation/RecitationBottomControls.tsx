@@ -311,7 +311,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
 
         <button
           type="button"
-          className="theater-dock-icon-btn"
+          className="theater-dock-icon-btn theater-dock-fullscreen-btn"
           onClick={onToggleBrowserFullscreen}
           title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
           aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}

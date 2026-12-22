@@ -269,12 +269,34 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(liveHtml).toContain('is-live-karaoke');
+    expect(liveHtml).toContain('data-siddham-iast-ruby="true"');
     expect(liveHtml).toContain('theater-karaoke-flow is-siddham-flow');
     expect(liveHtml).toContain('theater-k-tok is-siddham is-spoken');
     expect(liveHtml).toContain('theater-k-tok is-phonetic is-spoken');
-    expect(liveHtml).toContain('theater-k-tok is-iast is-spoken');
+    expect(liveHtml).toContain('<ruby class="siddham-iast-ruby">');
+    expect(liveHtml).toContain('<rt class="siddham-iast-rt">');
     expect(liveHtml).toContain('theater-syl-callout');
     expect(liveHtml).toContain(callout.meterLabelZh);
+
+    // When Siddhaṃ is toggled off, IAST seamlessly expands into its own karaoke row
+    const standaloneIastLiveHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: firstVerse,
+        display,
+        layers: {
+          showSiddham: false,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        overrideActiveSylIndex: prosody[1].index,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(standaloneIastLiveHtml).toContain('theater-k-tok is-iast is-spoken');
   });
 
   it('highlights Siddham characters 1-to-1 per akshara (never grouping whole multi-syllable words) on Heart Sutra & db-original verses', () => {
@@ -309,14 +331,14 @@ describe('Douyin Immersive Mantra Theater', () => {
 
     // Exactly ONE Siddham akshara (`𑖦𑖲` for `mu`) is highlighted — NOT the entire 4-character word `𑖭𑖦𑖲𑖟𑖧`!
     const siddhamCellMatches = Array.from(
-      heartHtml.matchAll(/class="[^"]*siddham-glyph theater-focal-siddham"[^>]*>([\s\S]*?)<\/div>/g)
+      heartHtml.matchAll(/class="[^"]*siddham-glyph theater-focal-siddham(?:\s[^"]*)?"[^>]*>([\s\S]*?)<\/div>/g)
     );
     expect(siddhamCellMatches.length).toBeGreaterThanOrEqual(8);
     const siddhamBlock = siddhamCellMatches.map((m) => m[1]).join('');
     expect(siddhamBlock.match(/theater-k-tok is-siddham is-spoken/g)).toHaveLength(1);
     expect(siddhamBlock).toContain('theater-syl-callout');
     expect(siddhamBlock).toMatch(
-      /class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*><span class="theater-syl-callout"[\s\S]*?<\/span><\/span>𑖦𑖲<\/span>/
+      /class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*><span class="theater-syl-callout"[\s\S]*?<\/span><\/span><ruby class="siddham-iast-ruby"><span class="siddham-ruby-base">𑖦𑖲<\/span><rt class="siddham-iast-rt">mu<\/rt><\/ruby><\/span>/
     );
     expect(siddhamBlock).not.toContain('𑖭𑖦𑖲𑖟𑖧');
     // Conjunct ligatures (`𑖨𑖿𑖐𑖯` for `mār-gā`, `𑖝𑖿𑖝𑖿𑖪𑖺` for `sat-tvo`, `𑖢𑖿𑖝𑖰𑖨𑖿` for `prāp-tir`) stay intact inside their individual tokens
@@ -352,7 +374,9 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     // Preserves authentic alternate-U glyph `𑖤𑗜` while highlighting ONLY `𑖠𑖰` (`dhi`), not the 5-akshara word `𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾`
     expect(dbOrigHtml).toContain('>𑖤𑗜<');
-    expect(dbOrigHtml).toMatch(/class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*>[\s\S]*?𑖠𑖰<\/span>/);
+    expect(dbOrigHtml).toMatch(
+      /class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*>[\s\S]*?<ruby class="siddham-iast-ruby"><span class="siddham-ruby-base">𑖠𑖰<\/span><rt class="siddham-iast-rt">dhi<\/rt><\/ruby><\/span>/
+    );
     expect(dbOrigHtml).not.toContain('𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾');
   });
 
@@ -869,12 +893,19 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(html).toContain('header-tools-popover');
   });
 
-  it('loads theater.css after scriptorium.css and includes dark-default pre-paint boot script', () => {
+  it('code-splits lightweight theater-home.css in main.tsx, lazy-loads full theater.css & scriptorium.css, and includes dark-default pre-paint boot script', () => {
     const mainTsx = fs.readFileSync(path.join(ROOT, 'src/main.tsx'), 'utf8');
-    const scriptoriumIdx = mainTsx.indexOf('./styles/scriptorium.css');
-    const theaterIdx = mainTsx.indexOf('./styles/theater.css');
-    expect(scriptoriumIdx).toBeGreaterThan(-1);
-    expect(theaterIdx).toBeGreaterThan(scriptoriumIdx);
+    expect(mainTsx).toContain('./styles/theater-home.css');
+    expect(mainTsx).not.toContain('./styles/scriptorium.css');
+    expect(mainTsx).not.toContain('./styles/theater.css');
+
+    const appTsx = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+    expect(appTsx).toContain('./styles/scriptorium.css');
+    const theaterTsx = fs.readFileSync(
+      path.join(ROOT, 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterTsx).toContain('../../styles/theater.css');
 
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     expect(indexHtml).toContain('sarva_dharani_theme_v1');
@@ -1304,19 +1335,19 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(defaultLayout.expandedColumns.map((c) => c.id)).toEqual([
       'siddham',
       'phonetic',
-      'iast',
       'classical',
     ]);
+    expect(defaultLayout.rubyMergedColumn?.id).toBe('iast');
     expect(defaultLayout.collapsedColumns.map((c) => c.id)).toEqual([
       'devanagari',
       'meaning',
     ]);
     expect(defaultLayout.activeCount).toBe(4);
-    expect(defaultLayout.expandedCount).toBe(4);
+    expect(defaultLayout.expandedCount).toBe(3);
     expect(defaultLayout.columns[0].trackCss).toMatch(/^minmax\(0, [\d.]+fr\)$/);
     expect(defaultLayout.columns[4].trackCss).toBe('0px');
     expect(defaultLayout.columns[5].trackCss).toBe('0px');
-    expect(defaultLayout.gridTemplateColumns.split('minmax').length - 1).toBe(4);
+    expect(defaultLayout.gridTemplateColumns.split('minmax').length - 1).toBe(3);
     expect(defaultLayout.gridTemplateColumns).not.toContain('76px');
     expect(defaultLayout.gridTemplateColumns).not.toContain('0px');
 
@@ -1361,12 +1392,14 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(parallelFocalHtml).toContain('data-layout-mode="parallel"');
-    expect(parallelFocalHtml).toContain('data-expanded-cols="4"');
-    expect(parallelFocalHtml).toContain('is-cols-4');
+    expect(parallelFocalHtml).toContain('data-expanded-cols="3"');
+    expect(parallelFocalHtml).toContain('is-cols-3');
+    expect(parallelFocalHtml).toContain('data-siddham-iast-ruby="true"');
+    expect(parallelFocalHtml).toContain('<ruby class="siddham-iast-ruby">');
+    expect(parallelFocalHtml).toContain('<rt class="siddham-iast-rt">dhi</rt>');
     expect(parallelFocalHtml).toContain('theater-parallel-focal-grid');
     expect(parallelFocalHtml).toContain('theater-k-tok is-siddham is-spoken');
     expect(parallelFocalHtml).toContain('theater-k-tok is-phonetic is-spoken');
-    expect(parallelFocalHtml).toContain('theater-k-tok is-iast is-spoken');
     expect(parallelFocalHtml).toContain('theater-k-tok is-classical is-spoken');
     expect(parallelFocalHtml).not.toContain('is-layer-devanagari');
     expect(parallelFocalHtml).not.toContain('is-layer-meaning');
@@ -1754,13 +1787,35 @@ describe('Douyin Immersive Mantra Theater', () => {
 
     const sidMap = extractLayerTokens(parallelIdleHtml, 'siddham');
     const phMap = extractLayerTokens(parallelIdleHtml, 'phonetic');
-    const iastMap = extractLayerTokens(parallelIdleHtml, 'iast');
     const devMap = extractLayerTokens(parallelIdleHtml, 'devanagari');
 
+    expect(parallelIdleHtml).toContain('data-siddham-iast-ruby="true"');
+    expect(parallelIdleHtml).toContain('<ruby class="siddham-iast-ruby">');
+    expect(parallelIdleHtml).toContain('<rt class="siddham-iast-rt">');
     expect(sidMap.size).toBe(plan2.enrichedSyllables.length);
     expect(phMap.size).toBe(plan2.enrichedSyllables.length);
-    expect(iastMap.size).toBe(plan2.enrichedSyllables.length);
     expect(devMap.size).toBe(plan2.enrichedSyllables.length);
+
+    // When Siddhaṃ is turned off, standalone IAST expands with 1-to-1 rainbow correspondence
+    const parallelNoSiddhamHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: v2,
+        display: d2,
+        layers: {
+          showSiddham: false,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: false,
+          showDevanagari: true,
+          showMeaningZh: true,
+        },
+        isPlaying: false,
+        layoutMode: 'parallel',
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    const iastMap = extractLayerTokens(parallelNoSiddhamHtml, 'iast');
+    expect(iastMap.size).toBe(plan2.enrichedSyllables.length);
 
     for (const syl of plan2.enrichedSyllables) {
       const expected = getTheaterRainbowColorIndex(syl.index);
@@ -1792,9 +1847,10 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(stackedHtml).toContain('data-rainbow-correspondence="true"');
+    expect(stackedHtml).toContain('data-siddham-iast-ruby="true"');
     expect(stackedHtml).toContain('theater-rb-tok is-siddham is-rb-0');
     expect(stackedHtml).toContain('theater-rb-tok is-phonetic is-rb-0');
-    expect(stackedHtml).toContain('theater-rb-tok is-iast is-rb-0');
+    expect(stackedHtml).toContain('<rt class="siddham-iast-rt">');
     expect(stackedHtml).toContain('theater-rb-tok is-classical is-rb-0');
     expect(stackedHtml).toContain('theater-rb-tok is-devanagari is-rb-0');
 
@@ -2094,10 +2150,10 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(allSixOnLayout.expandedColumns.map((c) => c.id)).toEqual([
       'siddham',
       'phonetic',
-      'iast',
       'devanagari',
       'meaning',
     ]);
+    expect(allSixOnLayout.rubyMergedColumn?.id).toBe('iast');
     expect(allSixOnLayout.collapsedColumns).toEqual([]);
     expect(allSixOnLayout.availableColumns.map((c) => c.id)).toEqual([
       'siddham',
@@ -2383,15 +2439,37 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
 
+    expect(pausedParallelHoverHtml).toContain('data-siddham-iast-ruby="true"');
+    expect(pausedParallelHoverHtml).toContain('<ruby class="siddham-iast-ruby">');
     expect(pausedParallelHoverHtml).toContain('is-siddham is-rb-1 is-rb-linked is-hover-sync');
     expect(pausedParallelHoverHtml).toContain('is-phonetic is-rb-1 is-rb-linked is-hover-sync');
-    expect(pausedParallelHoverHtml).toContain('is-iast is-rb-1 is-rb-linked is-hover-sync is-hover-origin');
     expect(pausedParallelHoverHtml).toContain('is-classical is-rb-1 is-rb-linked is-hover-sync');
     expect(pausedParallelHoverHtml).toContain('is-devanagari is-rb-1 is-rb-linked is-hover-sync');
     expect(pausedParallelHoverHtml).toContain('is-meaning is-rb-1 is-rb-linked is-hover-sync');
     expect(pausedParallelHoverHtml.match(/class="theater-syl-callout"/g)).toHaveLength(1);
     expect(pausedParallelHoverHtml).not.toContain('is-past');
     expect(pausedParallelHoverHtml).toContain('class="theater-k-devanagari-word"');
+
+    // When Siddhaṃ is off, standalone IAST column also receives synchronized hover + origin highlight
+    const pausedParallelStandaloneIastHoverHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: syntheticVerse,
+        display: syntheticDisplay,
+        layers: { ...allSixLayers, showSiddham: false },
+        isPlaying: false,
+        layoutMode: 'parallel',
+        overrideHoveredRange: {
+          firstSylIndex: 2,
+          lastSylIndex: 2,
+          sourceLayer: 'iast',
+          tokenKey: `${unitForSyl2.id}-piast-2`,
+        },
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(pausedParallelStandaloneIastHoverHtml).toContain(
+      'is-iast is-rb-1 is-rb-linked is-hover-sync is-hover-origin'
+    );
 
     // Hovering a 释义 gloss anchors the single callout on column 1 (Siddhaṃ), never inside wrapped prose
     const meaningHoverHtml = renderToStaticMarkup(
@@ -2455,9 +2533,9 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(stackedHoverHtml).toContain('theater-il-col is-col-active');
+    expect(stackedHoverHtml).toContain('data-siddham-iast-ruby="true"');
     expect(stackedHoverHtml).toContain('is-siddham is-rb-1 is-rb-linked is-hover-sync');
     expect(stackedHoverHtml).toContain('is-phonetic is-rb-1 is-rb-linked is-hover-sync');
-    expect(stackedHoverHtml).toContain('is-iast is-rb-1 is-rb-linked is-hover-sync');
     expect(stackedHoverHtml).toContain('is-devanagari is-rb-1 is-rb-linked is-hover-sync');
     expect(stackedHoverHtml.match(/class="theater-syl-callout"/g)).toHaveLength(1);
 
@@ -2677,6 +2755,9 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     expect(seg2Html).toContain('is-single-line-phrase');
     expect(seg2Html).toContain('data-single-line="true"');
+    expect(seg2Html).toContain('data-siddham-iast-ruby="true"');
+    expect(seg2Html).toContain('<ruby class="siddham-iast-ruby">');
+    expect(seg2Html).toContain('<rt class="siddham-iast-rt">');
     expect(seg2Html).toContain(`data-segment-idx="1"`);
     expect(seg2Html).toContain(`data-segment-count="${segsAll.length}"`);
     expect(seg2Html).toContain(
@@ -2685,7 +2766,24 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(seg2Html).toContain(
       `class="theater-rb-tok is-phonetic is-rb-0" data-syl-index="${seg2.firstSylIndex}" data-rb-color="0"`
     );
-    expect(seg2Html).toContain(
+    // Turning Siddhaṃ off expands IAST into its own rainbow-synced parallel column
+    const seg2NoSiddhamCols = buildTheaterParallelColumnsLayout(
+      { ...layersAll, showSiddham: false },
+      { siddham: true, phonetic: true, iast: true, classical: false, devanagari: true, meaning: true }
+    ).columns;
+    const seg2StandaloneIastHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: v2,
+        display: seg2.display,
+        segment: seg2,
+        layers: { ...layersAll, showSiddham: false },
+        isPlaying: false,
+        layoutMode: 'parallel',
+        parallelColumns: seg2NoSiddhamCols,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(seg2StandaloneIastHtml).toContain(
       `class="theater-rb-tok is-iast is-rb-0" data-syl-index="${seg2.firstSylIndex}" data-rb-color="0"`
     );
 

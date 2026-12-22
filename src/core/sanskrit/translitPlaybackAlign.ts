@@ -8,7 +8,7 @@
  */
 
 import type { SyllableAnalysis } from './prosody';
-import { iastToDevanagari, iastToSiddham } from './transliterator';
+import { iastToDevanagari, iastToSiddham, siddhamToIast } from './transliterator';
 
 export interface AlignedTranslitToken {
   kind: 'token' | 'separator';
@@ -595,6 +595,84 @@ export function alignWhitespaceTokensToSyllables(
  */
 export const SIDDHAM_AKSHARA_RE =
   /[\u{11580}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]\u{115C0}?)*(?:\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}]))?[\u{115AF}-\u{115BE}\u{115C0}\u{115DC}-\u{115DD}]*(?:[\u{1158E}-\u{115AE}]\u{115C0}?(?:\u{115BF}[\u{1158E}-\u{115AE}]\u{115C0}?)*\u{115BF}(?![\u{1158E}-\u{115AE}\u{115D8}-\u{115DB}])[\u{115BC}-\u{115BE}]*)*/gu;
+
+const HAS_SIDDHAM_LETTER_RE = /[\u{11580}-\u{115B5}\u{115D8}-\u{115DD}]/u;
+const SIDDHAM_AKSHARA_RUBY_CACHE = new Map<string, string>();
+const SIDDHAM_AKSHARA_RUBY_CACHE_MAX = 4096;
+
+/**
+ * Resolves the exact orthographic IAST string to display like Pinyin directly above a single
+ * Siddhaṃ akṣara (e.g. `𑖨` -> `ra`, `𑖝𑖿𑖡` -> `tna`, `𑖤𑗜` -> `bu`, `𑖟𑖿𑖠` -> `ddha`,
+ * `𑖝𑖿𑖝𑖿𑖪` -> `ttva`). Using `siddhamToIast` on the glyph itself avoids prosodic syllable
+ * mismatches where clusters like `rat-na` or `sat-tva` split differently from Siddhaṃ ligatures.
+ */
+export function resolveSiddhamAksharaIastRuby(
+  siddhamGlyph: string,
+  fallbackIast?: string
+): string {
+  const glyph = (siddhamGlyph || '').trim();
+  if (!glyph || !HAS_SIDDHAM_LETTER_RE.test(glyph)) {
+    return '';
+  }
+
+  let converted = SIDDHAM_AKSHARA_RUBY_CACHE.get(glyph);
+  if (converted === undefined) {
+    converted = siddhamToIast(glyph)
+      .replace(/\|+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (SIDDHAM_AKSHARA_RUBY_CACHE.size >= SIDDHAM_AKSHARA_RUBY_CACHE_MAX) {
+      SIDDHAM_AKSHARA_RUBY_CACHE.clear();
+    }
+    SIDDHAM_AKSHARA_RUBY_CACHE.set(glyph, converted);
+  }
+
+  if (converted) return converted;
+  return (fallbackIast || '').trim();
+}
+
+export interface SiddhamIastRubySegment {
+  kind: 'akshara' | 'other';
+  siddham: string;
+  iast: string;
+}
+
+/**
+ * Splits any Siddhaṃ Unicode string into individual orthographic akṣaras + non-akṣara
+ * separators (` `, `𑗂`, `𑗃`, etc.), attaching exact Pinyin-style IAST ruby to every akṣara.
+ */
+export function annotateSiddhamStringWithIastRuby(
+  siddhamText: string
+): SiddhamIastRubySegment[] {
+  if (!siddhamText || !HAS_SIDDHAM_LETTER_RE.test(siddhamText)) {
+    return siddhamText ? [{ kind: 'other', siddham: siddhamText, iast: '' }] : [];
+  }
+
+  const out: SiddhamIastRubySegment[] = [];
+  let cursor = 0;
+
+  for (const m of siddhamText.matchAll(SIDDHAM_AKSHARA_RE)) {
+    const start = m.index ?? 0;
+    if (start > cursor) {
+      out.push({ kind: 'other', siddham: siddhamText.slice(cursor, start), iast: '' });
+    }
+    const ak = m[0];
+    if (ak) {
+      out.push({
+        kind: 'akshara',
+        siddham: ak,
+        iast: resolveSiddhamAksharaIastRuby(ak),
+      });
+    }
+    cursor = start + ak.length;
+  }
+
+  if (cursor < siddhamText.length) {
+    out.push({ kind: 'other', siddham: siddhamText.slice(cursor), iast: '' });
+  }
+
+  return out;
+}
 
 /**
  * Builds 1-to-1 orthographic Siddhaṃ akṣara tokens aligned to Sanskrit prosodic syllables.

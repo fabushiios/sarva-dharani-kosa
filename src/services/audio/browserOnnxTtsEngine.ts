@@ -156,7 +156,30 @@ interface OrtGlobal {
 
 export type BrowserOnnxStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+export type BrowserOnnxLoadPhase =
+  | 'idle'
+  | 'runtime'
+  | 'downloading'
+  | 'compiling'
+  | 'ready'
+  | 'error';
+
+export interface BrowserOnnxLoadProgress {
+  voice: 'male' | 'female';
+  status: BrowserOnnxStatus;
+  phase: BrowserOnnxLoadPhase;
+  loadedBytes: number;
+  totalBytes: number;
+  /** Monotonic integer 0..100 */
+  percent: number;
+  fromCache?: boolean;
+  error?: string | null;
+}
+
+const DEFAULT_ONNX_ESTIMATED_BYTES = 22_800_000;
+
 type OnnxStatusListener = (voice: 'male' | 'female', status: BrowserOnnxStatus) => void;
+type OnnxProgressListener = (progress: BrowserOnnxLoadProgress) => void;
 
 let ortLoadPromise: Promise<OrtGlobal> | null = null;
 let vocabPromise: Promise<StudioVocabSpec> | null = null;
@@ -168,18 +191,149 @@ const voiceLoadStatus: Record<'male' | 'female', BrowserOnnxStatus> = {
   male: 'idle',
   female: 'idle',
 };
+const voiceLoadProgress: Record<'male' | 'female', BrowserOnnxLoadProgress> = {
+  male: {
+    voice: 'male',
+    status: 'idle',
+    phase: 'idle',
+    loadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+    fromCache: false,
+    error: null,
+  },
+  female: {
+    voice: 'female',
+    status: 'idle',
+    phase: 'idle',
+    loadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+    fromCache: false,
+    error: null,
+  },
+};
 const onnxStatusListeners = new Set<OnnxStatusListener>();
+const onnxProgressListeners = new Set<OnnxProgressListener>();
 
-function setBrowserOnnxStatus(voice: 'male' | 'female', status: BrowserOnnxStatus): void {
-  if (voiceLoadStatus[voice] === status) return;
-  voiceLoadStatus[voice] = status;
-  for (const listener of onnxStatusListeners) {
+function emitBrowserOnnxProgress(voice: 'male' | 'female'): void {
+  const snapshot: BrowserOnnxLoadProgress = { ...voiceLoadProgress[voice] };
+  for (const listener of onnxProgressListeners) {
     try {
-      listener(voice, status);
+      listener(snapshot);
     } catch {
       // ignore listener errors
     }
   }
+}
+
+function updateBrowserOnnxProgress(
+  voice: 'male' | 'female',
+  patch: Partial<Omit<BrowserOnnxLoadProgress, 'voice'>>
+): void {
+  const cur = voiceLoadProgress[voice];
+  const nextStatus = patch.status ?? cur.status;
+  // Never regress once a voice is ready (e.g. secondary worker warming from CacheStorage)
+  if (readyVoices.has(voice) && nextStatus !== 'ready') {
+    return;
+  }
+
+  const nextPhase = patch.phase ?? cur.phase;
+  const rawPercent =
+    typeof patch.percent === 'number' && Number.isFinite(patch.percent)
+      ? Math.max(0, Math.min(100, Math.round(patch.percent)))
+      : cur.percent;
+  const nextPercent =
+    nextStatus === 'ready'
+      ? 100
+      : nextStatus === 'loading' && cur.status === 'loading'
+        ? Math.max(cur.percent, rawPercent)
+        : rawPercent;
+  const nextLoaded =
+    typeof patch.loadedBytes === 'number' && Number.isFinite(patch.loadedBytes)
+      ? Math.max(0, Math.round(patch.loadedBytes))
+      : cur.loadedBytes;
+  const nextTotal =
+    typeof patch.totalBytes === 'number' && Number.isFinite(patch.totalBytes)
+      ? Math.max(0, Math.round(patch.totalBytes))
+      : cur.totalBytes;
+  const nextFromCache = patch.fromCache ?? cur.fromCache;
+  const nextError = patch.error !== undefined ? patch.error : cur.error;
+
+  const loadedStepChanged = Math.floor(nextLoaded / 131_072) !== Math.floor(cur.loadedBytes / 131_072);
+  const changed =
+    cur.status !== nextStatus ||
+    cur.phase !== nextPhase ||
+    cur.percent !== nextPercent ||
+    cur.totalBytes !== nextTotal ||
+    cur.fromCache !== nextFromCache ||
+    cur.error !== nextError ||
+    loadedStepChanged;
+
+  if (!changed) return;
+
+  voiceLoadProgress[voice] = {
+    voice,
+    status: nextStatus,
+    phase: nextPhase,
+    loadedBytes: nextLoaded,
+    totalBytes: nextTotal,
+    percent: nextPercent,
+    fromCache: nextFromCache,
+    error: nextError,
+  };
+
+  if (voiceLoadStatus[voice] !== nextStatus) {
+    voiceLoadStatus[voice] = nextStatus;
+    for (const listener of onnxStatusListeners) {
+      try {
+        listener(voice, nextStatus);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+
+  emitBrowserOnnxProgress(voice);
+}
+
+function setBrowserOnnxStatus(voice: 'male' | 'female', status: BrowserOnnxStatus): void {
+  const cur = voiceLoadProgress[voice];
+  if (status === 'ready') {
+    updateBrowserOnnxProgress(voice, {
+      status: 'ready',
+      phase: 'ready',
+      percent: 100,
+      loadedBytes: cur.totalBytes || cur.loadedBytes,
+      error: null,
+    });
+    return;
+  }
+  if (status === 'loading') {
+    updateBrowserOnnxProgress(voice, {
+      status: 'loading',
+      phase: cur.phase === 'idle' || cur.phase === 'error' ? 'runtime' : cur.phase,
+      percent: Math.max(cur.percent, 2),
+      error: null,
+    });
+    return;
+  }
+  if (status === 'error') {
+    updateBrowserOnnxProgress(voice, {
+      status: 'error',
+      phase: 'error',
+    });
+    return;
+  }
+  updateBrowserOnnxProgress(voice, {
+    status: 'idle',
+    phase: 'idle',
+    loadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+    fromCache: false,
+    error: null,
+  });
 }
 
 export function getBrowserOnnxStatus(voice: 'male' | 'female' = 'male'): BrowserOnnxStatus {
@@ -187,10 +341,34 @@ export function getBrowserOnnxStatus(voice: 'male' | 'female' = 'male'): Browser
   return voiceLoadStatus[voice];
 }
 
+export function getBrowserOnnxProgress(
+  voice: 'male' | 'female' = 'male'
+): BrowserOnnxLoadProgress {
+  if (readyVoices.has(voice)) {
+    const cur = voiceLoadProgress[voice];
+    return {
+      ...cur,
+      voice,
+      status: 'ready',
+      phase: 'ready',
+      percent: 100,
+      error: null,
+    };
+  }
+  return { ...voiceLoadProgress[voice] };
+}
+
 export function subscribeBrowserOnnxStatus(listener: OnnxStatusListener): () => void {
   onnxStatusListeners.add(listener);
   return () => {
     onnxStatusListeners.delete(listener);
+  };
+}
+
+export function subscribeBrowserOnnxProgress(listener: OnnxProgressListener): () => void {
+  onnxProgressListeners.add(listener);
+  return () => {
+    onnxProgressListeners.delete(listener);
   };
 }
 
@@ -694,6 +872,114 @@ async function fetchTimed(url, timeoutMs) {
   }
 }
 
+const DEFAULT_ESTIMATED_MODEL_BYTES = ${DEFAULT_ONNX_ESTIMATED_BYTES};
+
+function postProgress(voice, phase, loadedBytes, totalBytes, percent, fromCache) {
+  try {
+    self.postMessage({
+      type: "progress",
+      voice,
+      phase,
+      loadedBytes: loadedBytes || 0,
+      totalBytes: totalBytes || 0,
+      percent: Math.max(0, Math.min(100, Math.round(percent || 0))),
+      fromCache: Boolean(fromCache)
+    });
+  } catch (_) {}
+}
+
+async function readResponseWithProgress(resp, voice, totalHint) {
+  const clHeader = resp.headers && resp.headers.get("content-length");
+  const parsedCl = clHeader ? Number(clHeader) : 0;
+  const totalBytes = Number.isFinite(parsedCl) && parsedCl > ONNX_MIN_VALID_BYTES ? parsedCl : (totalHint || DEFAULT_ESTIMATED_MODEL_BYTES);
+  if (!resp.body || typeof resp.body.getReader !== "function") {
+    const buf = await resp.arrayBuffer();
+    postProgress(voice, "downloading", buf.byteLength, Math.max(totalBytes, buf.byteLength), 88, false);
+    return new Uint8Array(buf);
+  }
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  let lastReportedPct = 15;
+  let lastReportedBytes = 0;
+  postProgress(voice, "downloading", 0, totalBytes, 16, false);
+  while (true) {
+    const step = await reader.read();
+    if (step.done) break;
+    const chunk = step.value;
+    if (chunk && chunk.byteLength > 0) {
+      chunks.push(chunk);
+      loaded += chunk.byteLength;
+      const denom = Math.max(totalBytes, loaded);
+      const pct = Math.min(88, 16 + Math.round((loaded / denom) * 72));
+      if (pct > lastReportedPct || loaded - lastReportedBytes >= 262144) {
+        lastReportedPct = pct;
+        lastReportedBytes = loaded;
+        postProgress(voice, "downloading", loaded, denom, pct, false);
+      }
+    }
+  }
+  const combined = new Uint8Array(loaded);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    combined.set(chunks[i], offset);
+    offset += chunks[i].byteLength;
+  }
+  postProgress(voice, "downloading", loaded, Math.max(totalBytes, loaded), 88, false);
+  return combined;
+}
+
+async function fetchModelBytesStreamed(url, voice) {
+  const timeoutMs = 45000;
+  let cache = null;
+  if (typeof caches !== "undefined") {
+    try {
+      cache = await caches.open(CACHE_BUCKET);
+      const hit = await cache.match(url);
+      if (hit && isValidResp(url, hit)) {
+        const buf = await hit.arrayBuffer();
+        if (buf.byteLength >= ONNX_MIN_VALID_BYTES) {
+          postProgress(voice, "downloading", buf.byteLength, buf.byteLength, 88, true);
+          return new Uint8Array(buf);
+        }
+        try { await cache.delete(url); } catch (_) {}
+      } else if (hit) {
+        try { await cache.delete(url); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+  let lastErr = null;
+  for (const cand of getCandidates(url)) {
+    try {
+      const net = await fetchTimed(cand, timeoutMs);
+      if (!isValidResp(url, net)) continue;
+      const bytes = await readResponseWithProgress(net, voice, DEFAULT_ESTIMATED_MODEL_BYTES);
+      if (bytes.byteLength < ONNX_MIN_VALID_BYTES) continue;
+      if (cache) {
+        try {
+          await cache.put(
+            url,
+            new Response(bytes.slice().buffer, {
+              status: 200,
+              headers: {
+                "content-type": "application/octet-stream",
+                "content-length": String(bytes.byteLength)
+              }
+            })
+          );
+        } catch (_) {}
+      }
+      return bytes;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (lastErr) throw lastErr;
+  const fallback = await fetchTimed(url, timeoutMs);
+  if (!fallback.ok) throw new Error("HTTP " + fallback.status);
+  return readResponseWithProgress(fallback, voice, DEFAULT_ESTIMATED_MODEL_BYTES);
+}
+
 async function fetchCached(url) {
   const timeoutMs = url.endsWith(".onnx") ? 45000 : 12000;
   let cache = null;
@@ -724,9 +1010,12 @@ async function fetchCached(url) {
   return fetchTimed(url, timeoutMs);
 }
 
-async function ensureOrt() {
+async function ensureOrt(voiceForProgress) {
   if (self.ort) return self.ort;
   if (ortPromise) return ortPromise;
+  if (voiceForProgress) {
+    postProgress(voiceForProgress, "runtime", 0, DEFAULT_ESTIMATED_MODEL_BYTES, 6, false);
+  }
   ortPromise = (async () => {
     let lastErr = null;
     for (const url of ORT_URLS) {
@@ -748,6 +1037,9 @@ async function ensureOrt() {
           // Always use 1 WASM thread per Dedicated Worker; pthreads inside a Blob Worker
           // can hang even under COOP/COEP, while parallel single-threaded workers scale reliably.
           self.ort.env.wasm.numThreads = 1;
+          if (voiceForProgress) {
+            postProgress(voiceForProgress, "runtime", 0, DEFAULT_ESTIMATED_MODEL_BYTES, 15, false);
+          }
           return self.ort;
         }
       } catch (e) {
@@ -764,40 +1056,40 @@ async function fetchModelBytes(voice) {
   const mobileRel = voice === "female" ? "onnx_mobile/sa_female.onnx" : "onnx_mobile/sa.onnx";
   const studioRel = voice === "female" ? "onnx/sa_female.onnx" : "onnx/sa.onnx";
   let chosenRel = mobileRel;
-  let resp = await fetchCached(HF_BASE + "/" + mobileRel).catch(() => null);
-  if (!resp || !resp.ok) {
+  let bytes = await fetchModelBytesStreamed(HF_BASE + "/" + mobileRel, voice).catch(() => null);
+  if (!bytes || bytes.byteLength < ONNX_MIN_VALID_BYTES) {
     chosenRel = studioRel;
-    resp = await fetchCached(HF_BASE + "/" + studioRel);
+    bytes = await fetchModelBytesStreamed(HF_BASE + "/" + studioRel, voice);
   }
-  if (!resp.ok) {
-    throw new Error("Failed to load ONNX model " + chosenRel + " (" + resp.status + ")");
-  }
-  const buf = await resp.arrayBuffer();
-  if (buf.byteLength < ONNX_MIN_VALID_BYTES) {
+  if (!bytes || bytes.byteLength < ONNX_MIN_VALID_BYTES) {
     if (typeof caches !== "undefined") {
       try {
         const c = await caches.open(CACHE_BUCKET);
         await c.delete(HF_BASE + "/" + chosenRel);
       } catch (_) {}
     }
-    throw new Error("Truncated ONNX model " + chosenRel + " (" + buf.byteLength + " bytes)");
+    throw new Error("Truncated ONNX model " + chosenRel + " (" + (bytes ? bytes.byteLength : 0) + " bytes)");
   }
-  return { buf, modelId: "bhrum108/sarva-dharani-kosa-tts:" + chosenRel };
+  return { bytes, totalBytes: bytes.byteLength, modelId: "bhrum108/sarva-dharani-kosa-tts:" + chosenRel };
 }
 
 async function getSession(voice) {
   let p = sessions.get(voice);
   if (!p) {
     p = (async () => {
-      const [ort, loadedModel] = await Promise.all([ensureOrt(), fetchModelBytes(voice)]);
+      postProgress(voice, "runtime", 0, DEFAULT_ESTIMATED_MODEL_BYTES, 4, false);
+      const [ort, loadedModel] = await Promise.all([ensureOrt(voice), fetchModelBytes(voice)]);
       const modelId = loadedModel.modelId;
-      let bytes = new Uint8Array(loadedModel.buf);
-      loadedModel.buf = null;
+      const totalBytes = loadedModel.totalBytes || DEFAULT_ESTIMATED_MODEL_BYTES;
+      let bytes = loadedModel.bytes;
+      loadedModel.bytes = null;
+      postProgress(voice, "compiling", totalBytes, totalBytes, 91, false);
       const session = await ort.InferenceSession.create(bytes, {
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all"
       });
       bytes = null;
+      postProgress(voice, "compiling", totalBytes, totalBytes, 96, false);
       // Run 3-token micro warmup so WASM SIMD kernels & arena memory are hot before first click
       try {
         const warmIds = new BigInt64Array([143n, 5n, 143n]);
@@ -807,6 +1099,7 @@ async function getSession(voice) {
           scales: new ort.Tensor("float32", warmScales, [3])
         });
       } catch (_) {}
+      postProgress(voice, "ready", totalBytes, totalBytes, 100, false);
       return { session, modelId };
     })();
     p.catch(() => sessions.delete(voice));
@@ -1169,13 +1462,46 @@ function createWorkerSlot(): OnnxWorkerSlot | null {
     worker.onmessage = (ev: MessageEvent) => {
       revokeBlobUrlOnce();
       const data = ev.data as {
-        id: number;
-        ok: boolean;
+        type?: string;
+        voice?: 'male' | 'female';
+        phase?: BrowserOnnxLoadPhase;
+        loadedBytes?: number;
+        totalBytes?: number;
+        percent?: number;
+        fromCache?: boolean;
+        id?: number;
+        ok?: boolean;
         error?: string;
         modelId?: string;
         pcm48kBuffer?: ArrayBuffer;
         shapedDurs?: number[];
       };
+      if (data && data.type === 'progress' && (data.voice === 'male' || data.voice === 'female')) {
+        const phase: BrowserOnnxLoadPhase = data.phase || 'downloading';
+        if (phase === 'ready') {
+          updateBrowserOnnxProgress(data.voice, {
+            status: 'ready',
+            phase: 'ready',
+            loadedBytes: data.loadedBytes,
+            totalBytes: data.totalBytes,
+            percent: 100,
+            fromCache: data.fromCache,
+            error: null,
+          });
+        } else {
+          updateBrowserOnnxProgress(data.voice, {
+            status: 'loading',
+            phase,
+            loadedBytes: data.loadedBytes,
+            totalBytes: data.totalBytes,
+            percent: data.percent,
+            fromCache: data.fromCache,
+            error: null,
+          });
+        }
+        return;
+      }
+      if (typeof data?.id !== 'number') return;
       const entry = pending.get(data.id);
       if (!entry) return;
       pending.delete(data.id);
@@ -1476,6 +1802,71 @@ async function getSanskritVocab(): Promise<StudioVocabSpec> {
   return vocabPromise;
 }
 
+async function readMainThreadModelResponse(
+  res: Response,
+  voice: 'male' | 'female'
+): Promise<Uint8Array> {
+  const clRaw = res.headers?.get('content-length');
+  const parsedCl = clRaw ? Number(clRaw) : 0;
+  const totalBytes =
+    Number.isFinite(parsedCl) && parsedCl > ONNX_MIN_VALID_BYTES
+      ? parsedCl
+      : DEFAULT_ONNX_ESTIMATED_BYTES;
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const buf = await res.arrayBuffer();
+    updateBrowserOnnxProgress(voice, {
+      status: 'loading',
+      phase: 'downloading',
+      loadedBytes: buf.byteLength,
+      totalBytes: Math.max(totalBytes, buf.byteLength),
+      percent: 88,
+    });
+    return new Uint8Array(buf);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  updateBrowserOnnxProgress(voice, {
+    status: 'loading',
+    phase: 'downloading',
+    loadedBytes: 0,
+    totalBytes,
+    percent: 16,
+  });
+  for (;;) {
+    const step = await reader.read();
+    if (step.done) break;
+    const chunk = step.value;
+    if (chunk && chunk.byteLength > 0) {
+      chunks.push(chunk);
+      loaded += chunk.byteLength;
+      const denom = Math.max(totalBytes, loaded);
+      const pct = Math.min(88, 16 + Math.round((loaded / denom) * 72));
+      updateBrowserOnnxProgress(voice, {
+        status: 'loading',
+        phase: 'downloading',
+        loadedBytes: loaded,
+        totalBytes: denom,
+        percent: pct,
+      });
+    }
+  }
+  const combined = new Uint8Array(loaded);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    combined.set(chunks[i], offset);
+    offset += chunks[i].byteLength;
+  }
+  updateBrowserOnnxProgress(voice, {
+    status: 'loading',
+    phase: 'downloading',
+    loadedBytes: loaded,
+    totalBytes: Math.max(totalBytes, loaded),
+    percent: 88,
+  });
+  return combined;
+}
+
 async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
   session: OrtSession;
   modelId: string;
@@ -1487,6 +1878,14 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
   let sessPromise = sessionCache.get(voice);
   if (!sessPromise) {
     sessPromise = (async () => {
+      updateBrowserOnnxProgress(voice, {
+        status: 'loading',
+        phase: 'runtime',
+        loadedBytes: 0,
+        totalBytes: DEFAULT_ONNX_ESTIMATED_BYTES,
+        percent: 4,
+        error: null,
+      });
       // Download model bytes in parallel with loading ONNX Runtime script (eliminates sequential waterfall)
       const fetchModelPromise = (async () => {
         let chosenRel = mobileRel;
@@ -1500,8 +1899,8 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
         if (!res.ok) {
           throw new Error(`Failed to download ONNX model ${chosenRel} (${res.status})`);
         }
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength < ONNX_MIN_VALID_BYTES) {
+        const bytes = await readMainThreadModelResponse(res, voice);
+        if (bytes.byteLength < ONNX_MIN_VALID_BYTES) {
           if (typeof window !== 'undefined' && 'caches' in window) {
             try {
               const c = await window.caches.open(CACHE_BUCKET);
@@ -1510,23 +1909,44 @@ async function getOrLoadSession(voice: 'male' | 'female'): Promise<{
               // ignore cache cleanup error
             }
           }
-          throw new Error(`Truncated ONNX model ${chosenRel} (${buf.byteLength} bytes)`);
+          throw new Error(`Truncated ONNX model ${chosenRel} (${bytes.byteLength} bytes)`);
         }
-        return { buf, chosenRel };
+        return { bytes, totalBytes: bytes.byteLength, chosenRel };
       })();
 
       const [ort, loadedModel] = await Promise.all([
-        ensureOrtLoaded(),
+        ensureOrtLoaded().then((loadedOrt) => {
+          updateBrowserOnnxProgress(voice, {
+            status: 'loading',
+            phase: 'runtime',
+            percent: 15,
+          });
+          return loadedOrt;
+        }),
         fetchModelPromise,
       ]);
       const chosenRel = loadedModel.chosenRel;
-      let modelBytes: Uint8Array | null = new Uint8Array(loadedModel.buf);
-      (loadedModel as { buf: ArrayBuffer | null }).buf = null;
+      let modelBytes: Uint8Array | null = loadedModel.bytes;
+      (loadedModel as { bytes: Uint8Array | null }).bytes = null;
+      updateBrowserOnnxProgress(voice, {
+        status: 'loading',
+        phase: 'compiling',
+        loadedBytes: loadedModel.totalBytes,
+        totalBytes: loadedModel.totalBytes,
+        percent: 91,
+      });
       const session = await ort.InferenceSession.create(modelBytes, {
         executionProviders: ['wasm'],
         graphOptimizationLevel: 'all',
       });
       modelBytes = null;
+      updateBrowserOnnxProgress(voice, {
+        status: 'loading',
+        phase: 'compiling',
+        loadedBytes: loadedModel.totalBytes,
+        totalBytes: loadedModel.totalBytes,
+        percent: 96,
+      });
       // Run 3-token micro warmup so WASM SIMD kernels are compiled before user interaction
       try {
         const warmIds = new BigInt64Array([143n, 5n, 143n]);

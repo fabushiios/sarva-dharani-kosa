@@ -10,7 +10,6 @@
  */
 
 import type { DharaniEntry } from '../../types/kosaTypes';
-import { collectEntrySources } from '../sources/entrySources';
 import { hasAssociatedImageFolios } from './theaterCardKind';
 
 export interface CardFolioPreview {
@@ -79,6 +78,7 @@ export async function resolveCardFolioPreview(
   const task = (async (): Promise<CardFolioPreview | null> => {
     await acquireSlot();
     try {
+      const { collectEntrySources } = await import('../sources/entrySources');
       const refs = collectEntrySources(entry).filter((s) => s.exists);
       if (refs.length === 0) {
         setBoundedPreview(entry.id, null);

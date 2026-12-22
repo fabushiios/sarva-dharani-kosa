@@ -117,4 +117,60 @@ describe('Brand Seal Siddhaṃ Containment & Comprehensive Mobile UX Optimizatio
       expect(layoutCss).toContain('transform: translateY(104%);');
     });
   });
+
+  describe('4. Authentic Mobile Douyin Home, Swipe Player, Bottom Sheets & Button Ergonomics', () => {
+    it('enforces clean non-wrapping mobile Home header, unobstructed Douyin swipe canvas, slide-up 字层 sheet, and non-clipping docks across theater/chanting/recitation/scriptorium CSS', () => {
+      const theaterCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/theater.css'), 'utf8');
+      const chantingCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/chanting.css'), 'utf8');
+      const recitationCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/recitation.css'), 'utf8');
+      const scriptoriumCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/scriptorium.css'), 'utf8');
+      const layoutCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/layout.css'), 'utf8');
+
+      // Mobile Home prevents brand wrapping onto channel strip & moves 念诵/背诵 quick pills cleanly to Row 2
+      expect(theaterCss).toContain('.theater-desktop-topbar.is-home-topbar #theater-home-chant-btn');
+      expect(theaterCss).toContain('.th-mhc-quick-modes');
+      expect(theaterCss).toContain('.th-mobile-home-brand strong {\n    white-space: nowrap;');
+
+      // Mobile Douyin Fullscreen keeps left edge 100% clean (slides #theater-layer-switches-rail up on demand)
+      expect(theaterCss).toContain('#theater-rainbow-verse-rail {\n    display: none;\n  }');
+      expect(theaterCss).toContain('.theater-layer-switches-rail:not(.is-parallel-top-row).is-mobile-sheet-open');
+      expect(theaterCss).toContain('.theater-layer-sheet-grid');
+      expect(theaterCss).toContain('.theater-mobile-sheet-backdrop');
+
+      // Eliminates duplicate mobile verse counter, duplicate 1.0x badge, and desktop browser-fullscreen icon
+      expect(theaterCss).toContain('.theater-caption-zone .theater-verse-stepper,\n  .theater-caption-zone #theater-quick-rate-chip {\n    display: none;\n  }');
+      expect(theaterCss).toContain('.theater-dock-fullscreen-btn {\n    display: none;\n  }');
+      expect(theaterCss).toContain('.theater-dock-time-mobile {\n    display: inline;\n  }');
+
+      // Keeps prosody callout cleanly above Siddham focal row without colliding over lyrics or right rail
+      expect(theaterCss).toContain('.theater-verse-focal.is-interlinear-focal .theater-syl-callout');
+
+      // Chanting & Recitation mobile docks expand cleanly to auto height without slicing rows or wrapping button labels
+      expect(chantingCss).toContain('.theater-dock-bar.is-chant-dock-bar {\n    height: auto;');
+      expect(chantingCss).toContain('.theater-dock-left.is-chant-left > *,\n  .theater-dock-right.is-chant-right > * {\n    flex-shrink: 0;\n    white-space: nowrap;\n  }');
+      expect(recitationCss).toContain('.theater-dock-bar.is-recite-dock-bar {\n    height: auto;');
+
+      // Scriptorium mobile header brand never overlaps utility buttons & .reader-mode-bar wraps cleanly
+      expect(layoutCss).toContain('.brand-title-zh {\n    font-size: 0.88rem;\n    white-space: nowrap;\n  }');
+      expect(scriptoriumCss).toContain('.reader-mode-bar-main,\n  .reader-script-chips-row {\n    flex-wrap: wrap;');
+
+      // Full-screen top-started uniform typography (prev, focal, next all share identical scale; zero shrink)
+      expect(theaterCss).toContain('--mob-fs-siddham:');
+      expect(theaterCss).toContain('--mob-fs-phonetic:');
+      expect(theaterCss).toContain('font-size: var(--mob-fs-siddham);');
+      expect(theaterCss).toContain('.theater-verse-ghost.is-dist-3 {\n    transform: none;');
+      expect(theaterCss).toContain(".theater-root[data-theme-mode='light']\n    .theater-verse-focal.is-interlinear-focal\n    .theater-k-tok.theater-rb-tok.is-spoken");
+
+      // Theater auto-advance strictly requires completedNaturally & unlocks iOS audio synchronously
+      const theaterTsx = fs.readFileSync(
+        path.join(ROOT_DIR, 'src/components/theater/DouyinMantraTheater.tsx'),
+        'utf8'
+      );
+      expect(theaterTsx).toContain('playbackState.completedNaturally === true');
+      expect(theaterTsx).toContain('!playbackState.autoplayBlocked');
+      expect(theaterTsx).toContain('!playbackState.error');
+      expect(theaterTsx).toContain('sanskritAudioEngine.unlockFromUserGesture()');
+    });
+  });
 });
+

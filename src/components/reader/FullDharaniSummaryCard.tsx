@@ -19,6 +19,7 @@ import {
 import type { MantraWikiLink } from '../../core/links/mantraWikiLinkEngine';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
+import { SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import { RainbowLineGuide } from '../common/RainbowLineGuide';
 
 interface FullDharaniSummaryCardProps {
@@ -441,7 +442,11 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     </>
   );
 
-  const renderItemSegmentedRow = (items: SummaryVerseItem[], isPhoneticZh = false) =>
+  const renderItemSegmentedRow = (
+    items: SummaryVerseItem[],
+    isPhoneticZh = false,
+    isSiddhamWithIastRuby = false
+  ) =>
     items.map((item, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && item.verseIndex === activeVerseIndex;
       const isLast = listPos === items.length - 1;
@@ -465,7 +470,13 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
                 : undefined
             }
           >
-            {isPhoneticZh ? <PhoneticText text={item.text} /> : item.text}
+            {isPhoneticZh ? (
+              <PhoneticText text={item.text} />
+            ) : isSiddhamWithIastRuby ? (
+              <SiddhamStringRuby text={item.text} enabled={true} />
+            ) : (
+              item.text
+            )}
           </span>
           {renderVerseNumberMarker(item.verseIndex, item.verseArrayIdx, isPlayingThis, isLast)}
         </React.Fragment>
@@ -826,6 +837,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
 
   const renderMixedSummaryRow = (field: MixedSegmentableField) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
+    const isSiddhamWithIastRuby = field === 'siddham' && Boolean(config.showIast);
     const nonEmptyEntries = mixedSummaryByField[field] ?? [];
 
     return nonEmptyEntries.map(({ verse: v, idx, segments }, listPos) => {
@@ -856,7 +868,13 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
                 key={`${v.id}-${field}-seg-${sIdx}`}
                 className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
               >
-                {isPhoneticZh ? <PhoneticText text={seg.text} /> : seg.text}
+                {isPhoneticZh ? (
+                  <PhoneticText text={seg.text} />
+                ) : isSiddhamWithIastRuby ? (
+                  <SiddhamStringRuby text={seg.text} enabled={true} />
+                ) : (
+                  seg.text
+                )}
               </span>
             ))}
           </span>
@@ -872,8 +890,9 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     plainItems: SummaryVerseItem[]
   ) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
+    const isSiddhamWithIastRuby = field === 'siddham' && Boolean(config.showIast);
     if (state === 'mixed') return renderMixedSummaryRow(field);
-    return renderItemSegmentedRow(plainItems, isPhoneticZh);
+    return renderItemSegmentedRow(plainItems, isPhoneticZh, isSiddhamWithIastRuby);
   };
 
   const fullViewStoneCount = entry.provenance.cbetaInterlinearTokens?.length || 0;
@@ -993,9 +1012,9 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           </span>
           <RainbowLineGuide
             enabled={rainbowEnabled}
-            className="script-content-siddham"
-            style={{ lineHeight: rainbowEnabled ? 1.94 : 1.85 }}
-            measureKey={`sid|${summaryMeasureKey}`}
+            className={`script-content-siddham ${config.showIast ? 'has-iast-ruby' : ''}`}
+            style={{ lineHeight: config.showIast ? 2.35 : rainbowEnabled ? 1.94 : 1.85 }}
+            measureKey={`sid|${summaryMeasureKey}|${config.showIast ? 1 : 0}`}
           >
             {renderSummaryFieldContent('siddham', provSummary.byField.siddham, combined.siddhamItems)}
           </RainbowLineGuide>
