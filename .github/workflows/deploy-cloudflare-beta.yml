@@ -91,7 +91,8 @@ jobs:
             tests/unit/china-three-carrier-routing.test.ts \
             tests/unit/recitation-flashcard.test.ts \
             tests/unit/chanting-mode.test.ts \
-            tests/unit/chanting-phonetic.test.ts
+            tests/unit/chanting-phonetic.test.ts \
+            tests/unit/chanting-smart-trim.test.ts
 
       - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
         env:

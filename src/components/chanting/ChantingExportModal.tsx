@@ -6,10 +6,15 @@ import {
   Film,
   Loader2,
   RotateCcw,
+  Scissors,
   Sparkles,
   X,
 } from 'lucide-react';
-import { formatChantingDuration } from '../../services/chanting/chantingVideoRecorder';
+import {
+  formatChantingDuration,
+  type RecordedChantingVideo,
+} from '../../services/chanting/chantingVideoRecorder';
+import { encodeCompactedChantingVideo } from '../../services/chanting/chantingVideoCompactor';
 import {
   encodeRecordedChantingToMp3,
   encodeRecordedChantingToWav,
@@ -57,6 +62,33 @@ function formatSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+export type ChantingExportVersion = 'trimmed' | 'original';
+
+interface CompactedVideoState {
+  status: 'idle' | 'encoding' | 'ready' | 'error';
+  percent: number;
+  stage: string;
+  video: RecordedChantingVideo | null;
+}
+
+/** Human-readable summary of what the smart trimmer removed. */
+export function formatChantingTrimSummaryZh(summary: {
+  originalDurationSec: number;
+  compactedDurationSec: number;
+  removedDurationSec: number;
+  droppedNonRecitationIslands: number;
+}): string {
+  const removed = Math.max(0, summary.removedDurationSec);
+  const removedLabel = removed >= 60 ? formatChantingDuration(removed) : `${removed.toFixed(1)} 秒`;
+  const extra =
+    summary.droppedNonRecitationIslands > 0
+      ? `（含 ${summary.droppedNonRecitationIslands} 段非念诵杂音/说话）`
+      : '';
+  return `已智能移除 ${removedLabel} 空白与非念诵内容${extra}：原 ${formatChantingDuration(
+    summary.originalDurationSec
+  )} → 精剪 ${formatChantingDuration(summary.compactedDurationSec)}`;
+}
+
 export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
   theme,
   recording,
@@ -79,7 +111,100 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
   } | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
-  const hasAudioSamples = recording.pcmMono.length > 0;
+  const smartTrim = recording.smartTrim?.summary.applied ? recording.smartTrim : null;
+  const [version, setVersion] = useState<ChantingExportVersion>(smartTrim ? 'trimmed' : 'original');
+  const [compacted, setCompacted] = useState<CompactedVideoState>({
+    status: 'idle',
+    percent: 0,
+    stage: '',
+    video: null,
+  });
+  const isTrimmed = version === 'trimmed' && !!smartTrim;
+
+  /** Recording view for the selected version (encoders only read pcm / duration / title). */
+  const activeRecording = useMemo<CompletedChantingRecording>(() => {
+    if (version !== 'trimmed' || !smartTrim) return recording;
+    return {
+      ...recording,
+      dharaniTitle: `${recording.dharaniTitle}-精剪版`,
+      pcmMono: smartTrim.pcmMono,
+      durationSec: smartTrim.durationSec,
+      timeline: smartTrim.timeline,
+    };
+  }, [recording, smartTrim, version]);
+
+  // Re-render the compacted (recitation-only) video entirely on-device
+  useEffect(() => {
+    setVersion(smartTrim ? 'trimmed' : 'original');
+    if (!smartTrim) {
+      setCompacted({ status: 'idle', percent: 0, stage: '', video: null });
+      return;
+    }
+    let cancelled = false;
+    let producedUrl = '';
+    const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    setCompacted({ status: 'encoding', percent: 1, stage: '正在智能精剪念诵视频…', video: null });
+    void (async () => {
+      try {
+        const video = await encodeCompactedChantingVideo({
+          timeline: smartTrim.visualTimeline,
+          plan: smartTrim.plan,
+          compactedPcm: smartTrim.pcmMono,
+          sampleRate: recording.sampleRate,
+          aspect: smartTrim.aspect,
+          dharaniTitle: `${recording.dharaniTitle}-精剪版`,
+          signal: abortCtrl?.signal,
+          onProgress: (percent, stage) => {
+            if (cancelled) return;
+            setCompacted((prev) => ({
+              ...prev,
+              percent: Math.max(1, Math.min(99, Math.round(percent))),
+              stage: stage || prev.stage,
+            }));
+          },
+        });
+        if (video?.url) producedUrl = video.url;
+        if (cancelled) {
+          if (producedUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(producedUrl);
+          }
+          return;
+        }
+        setCompacted(
+          video
+            ? { status: 'ready', percent: 100, stage: '', video }
+            : { status: 'error', percent: 0, stage: '', video: null }
+        );
+      } catch {
+        if (!cancelled) setCompacted({ status: 'error', percent: 0, stage: '', video: null });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      abortCtrl?.abort();
+      if (producedUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(producedUrl);
+      }
+    };
+  }, [recording, smartTrim]);
+
+  const compactedFailed = isTrimmed && compacted.status === 'error';
+  const compactedEncoding = isTrimmed && (compacted.status === 'encoding' || compacted.status === 'idle');
+  /** Trimmed version uses the re-rendered video; falls back to the original video if encoding failed. */
+  const activeVideo: RecordedChantingVideo | null = isTrimmed
+    ? compacted.status === 'ready'
+      ? compacted.video
+      : compactedFailed
+        ? recording.video
+        : null
+    : recording.video;
+
+  const hasAudioSamples = activeRecording.pcmMono.length > 0;
+
+  // Reset cached MP3 whenever the export version changes
+  useEffect(() => {
+    setMp3State({ status: 'idle', percent: 0, url: '', fileName: '', sizeBytes: 0 });
+  }, [activeRecording]);
 
   // Prepare lightweight immediate WAV preview URL when audio exists
   useEffect(() => {
@@ -87,7 +212,7 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
       setWavInfo(null);
       return;
     }
-    const encoded = encodeRecordedChantingToWav(recording);
+    const encoded = encodeRecordedChantingToWav(activeRecording);
     setWavInfo({
       blob: encoded.blob,
       url: encoded.url,
@@ -99,7 +224,7 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
         URL.revokeObjectURL(encoded.url);
       }
     };
-  }, [recording, hasAudioSamples]);
+  }, [activeRecording, hasAudioSamples]);
 
   useEffect(() => {
     return () => {
@@ -118,9 +243,9 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
   }, [recording.engineUsed]);
 
   const handleDownloadVideo = () => {
-    if (!recording.video) return;
-    triggerMediaDownload(recording.video.blob, recording.video.fileName, recording.video.url);
-    setDownloadNotice(`已开始下载视频：${recording.video.fileName}`);
+    if (!activeVideo) return;
+    triggerMediaDownload(activeVideo.blob, activeVideo.fileName, activeVideo.url);
+    setDownloadNotice(`已开始下载视频：${activeVideo.fileName}`);
   };
 
   const handleDownloadWav = () => {
@@ -144,7 +269,7 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
     }
     setMp3State((prev) => ({ ...prev, status: 'encoding', percent: 5 }));
     try {
-      const encoded = await encodeRecordedChantingToMp3(recording, (ratio) => {
+      const encoded = await encodeRecordedChantingToMp3(activeRecording, (ratio) => {
         setMp3State((prev) => ({
           ...prev,
           percent: Math.max(5, Math.min(99, Math.round(ratio * 100))),
@@ -217,7 +342,7 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
           <div className="chant-export-stat-card">
             <span className="chant-export-stat-label">念诵时长</span>
             <span className="chant-export-stat-val">
-              {formatChantingDuration(recording.durationSec)}
+              {formatChantingDuration(activeRecording.durationSec)}
             </span>
           </div>
           <div className="chant-export-stat-card">
@@ -234,12 +359,64 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
           </div>
         </div>
 
+        {smartTrim && (
+          <div id="chant-export-trim-panel" className="chant-export-trim-panel">
+            <div className="chant-export-trim-summary">
+              <Scissors size={13} aria-hidden="true" />
+              <span id="chant-export-trim-summary-text">
+                {formatChantingTrimSummaryZh(smartTrim.summary)}
+              </span>
+            </div>
+            <div
+              id="chant-export-trim-toggle"
+              className="chant-export-trim-toggle"
+              role="radiogroup"
+              aria-label="选择导出版本"
+            >
+              <button
+                id="chant-export-trim-toggle-trimmed"
+                type="button"
+                role="radio"
+                aria-checked={version === 'trimmed'}
+                className={`chant-export-trim-opt${version === 'trimmed' ? ' is-active' : ''}`}
+                onClick={() => setVersion('trimmed')}
+              >
+                智能精剪版 · {formatChantingDuration(smartTrim.durationSec)}
+              </button>
+              <button
+                id="chant-export-trim-toggle-original"
+                type="button"
+                role="radio"
+                aria-checked={version === 'original'}
+                className={`chant-export-trim-opt${version === 'original' ? ' is-active' : ''}`}
+                onClick={() => setVersion('original')}
+              >
+                原始完整版 · {formatChantingDuration(recording.durationSec)}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="chant-export-preview-box">
-          {recording.video?.url ? (
+          {compactedEncoding ? (
+            <div id="chant-export-trim-progress" className="chant-export-audio-player-wrap">
+              <span className="chant-export-trim-progress-label">
+                <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                {compacted.stage || '正在智能精剪视频'} {compacted.percent}%
+              </span>
+              <div className="chant-export-trim-progress-track" aria-hidden="true">
+                <div
+                  className="chant-export-trim-progress-fill"
+                  style={{ width: `${compacted.percent}%` }}
+                />
+              </div>
+            </div>
+          ) : activeVideo?.url ? (
             <video
+              key={activeVideo.url}
               id="chant-export-video-preview"
               className="chant-export-video-player"
-              src={recording.video.url}
+              src={activeVideo.url}
               controls
               playsInline
             />
@@ -268,15 +445,21 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
           <button
             id="chant-export-video-btn"
             type="button"
-            disabled={!recording.video}
+            disabled={!activeVideo}
             className="chant-export-dl-btn is-primary"
             onClick={handleDownloadVideo}
           >
-            <Film size={15} aria-hidden="true" />
+            {compactedEncoding ? (
+              <Loader2 size={15} className="spin-icon" aria-hidden="true" />
+            ) : (
+              <Film size={15} aria-hidden="true" />
+            )}
             <span>
-              {recording.video
-                ? `导出念诵视频 (${recording.video.extension.toUpperCase()} · ${formatSize(recording.video.sizeBytes)})`
-                : '当前环境不支持视频封装'}
+              {compactedEncoding
+                ? `精剪视频生成中 ${compacted.percent}%`
+                : activeVideo
+                  ? `导出${isTrimmed && !compactedFailed ? '精剪' : '念诵'}视频 (${activeVideo.extension.toUpperCase()} · ${formatSize(activeVideo.sizeBytes)})`
+                  : '当前环境不支持视频封装'}
             </span>
           </button>
 
@@ -322,7 +505,10 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
 
         <div className="chant-export-footer">
           <span className="chant-export-hint">
-            {downloadNotice || '所有语音与视频均在您的设备本地录制合成，零上传保护隐私。'}
+            {downloadNotice ||
+              (compactedFailed
+                ? '当前浏览器无法生成精剪视频，视频将导出原始完整版；精剪音频仍可正常导出。'
+                : '所有语音与视频均在您的设备本地录制合成，零上传保护隐私。')}
           </span>
           <div className="chant-export-footer-btns">
             <button

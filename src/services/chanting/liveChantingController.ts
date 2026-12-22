@@ -42,6 +42,28 @@ import {
   subscribePhoneRecognizerStatus,
   type PhoneRecognizerStatus,
 } from './phoneticChantingEngine';
+import {
+  analyzeChantingKeepSegments,
+  buildChantingTrimSummary,
+  compactChantingPcm,
+  compactChantingTimeline,
+  type ChantingActivityAnchor,
+  type ChantingAnchorConfidence,
+  type ChantingAnchorKind,
+  type ChantingCompactionPlan,
+  type ChantingTrimSummary,
+} from '../../core/chanting/chantingSmartTrimmer';
+import { ChantingVisualTimelineRecorder } from './chantingVideoCompactor';
+
+type ProgressSource = 'phonetic' | 'asr' | 'acoustic' | 'manual';
+
+/** Approximate recognition latency (ms) behind actual spoken audio per tracking source */
+const SOURCE_LAG_MS: Record<ProgressSource, number> = {
+  phonetic: 320,
+  asr: 650,
+  acoustic: 60,
+  manual: 0,
+};
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -113,6 +135,19 @@ export interface CompletedChantingRecording {
   totalLinesCount: number;
   engineUsed: ActiveRecognitionEngine;
   timeline: ChantingTimelineEvent[];
+  /** Smart-trimmed version (blank pauses & non-recitation removed); null/absent when not applicable */
+  smartTrim?: ChantingSmartTrimResult | null;
+}
+
+export interface ChantingSmartTrimResult {
+  summary: ChantingTrimSummary;
+  plan: ChantingCompactionPlan;
+  /** Compacted mono PCM containing only the user's recitation */
+  pcmMono: Float32Array;
+  durationSec: number;
+  timeline: ChantingTimelineEvent[];
+  visualTimeline: ChantingVisualTimelineRecorder;
+  aspect: ChantingVideoAspect;
 }
 
 export interface ChantingTargetLocation {
@@ -289,6 +324,14 @@ export class LiveChantingController {
   private pcmChunks: Int16Array[] = [];
   private sampleRate = 48000;
   private timeline: ChantingTimelineEvent[] = [];
+  /** Total captured PCM samples — the exact audio clock of the recorded file */
+  private pcmSampleCount = 0;
+  /** Chanting activity anchors on the PCM clock used by the smart trimmer */
+  private anchors: ChantingActivityAnchor[] = [];
+  /** PCM-clock-locked visual frame history for re-rendering the compacted video */
+  private visualTimeline = new ChantingVisualTimelineRecorder();
+  private videoAspect: ChantingVideoAspect = '9:16';
+  private lastProgressSource: ProgressSource = 'acoustic';
 
   private state: 'idle' | 'listening' | 'paused' = 'idle';
   private enginePref: ChantingEnginePreference = 'auto';
@@ -415,7 +458,7 @@ export class LiveChantingController {
           this.currentProgress = nextProgress;
           this.lastEmittedFill = fill;
           if (count > prevCount) {
-            this.recordTimelinePoint(nextProgress);
+            this.recordTimelinePoint(nextProgress, 'phonetic');
           }
           this.callbacks.onProgressUpdate(nextProgress);
         },
@@ -534,6 +577,11 @@ export class LiveChantingController {
     this.dharaniTitle = opts.dharaniTitle;
     this.pcmChunks = [];
     this.timeline = [];
+    this.pcmSampleCount = 0;
+    this.anchors = [];
+    this.visualTimeline = new ChantingVisualTimelineRecorder();
+    this.videoAspect = opts.videoAspect;
+    this.lastProgressSource = 'acoustic';
     this.completedLinesSet = new Set<string>();
     this.activeElapsedMs = 0;
     this.recognizedSnippet = '';
@@ -618,6 +666,7 @@ export class LiveChantingController {
       const vRec = new ChantingVideoCanvasRecorder(opts.videoAspect);
       this.videoActive = vRec.start(dest.stream, opts.initialVideoFrame);
       this.videoRecorder = this.videoActive ? vRec : null;
+      this.visualTimeline.record(0, opts.initialVideoFrame);
     } catch {
       this.dispose();
       const msg = '音频采集引擎启动失败，请刷新页面后重试';
@@ -684,6 +733,7 @@ export class LiveChantingController {
           if (ev.data instanceof ArrayBuffer) {
             const f32 = new Float32Array(ev.data);
             this.pcmChunks.push(float32ToInt16Pcm(f32));
+            this.pcmSampleCount += f32.length;
             if (this.activeEngine === 'phonetic' && this.phoneticEngine?.isActive) {
               this.phoneticEngine.pushPcm(f32);
             }
@@ -708,6 +758,7 @@ export class LiveChantingController {
         const input = ev.inputBuffer.getChannelData(0);
         if (input && input.length > 0) {
           this.pcmChunks.push(float32ToInt16Pcm(input));
+          this.pcmSampleCount += input.length;
           if (this.activeEngine === 'phonetic' && this.phoneticEngine?.isActive) {
             this.phoneticEngine.pushPcm(input);
           }
@@ -887,7 +938,7 @@ export class LiveChantingController {
       this.completedLinesSet.add(this.upcomingTargets[i].segmentKey);
     }
     this.completedLinesSet.add(this.currentTarget.segmentKey);
-    this.recordTimelinePoint(finalized);
+    this.recordTimelinePoint(finalized, this.lastProgressSource);
 
     const nowMs = performance.now();
     this.lastLineCompletedWallMs = nowMs;
@@ -1047,7 +1098,7 @@ export class LiveChantingController {
 
       this.currentProgress = fusedProgress;
       this.lastEmittedFill = fusedProgress.activeSyllableFill;
-      this.recordTimelinePoint(fusedProgress);
+      this.recordTimelinePoint(fusedProgress, 'asr');
       this.callbacks.onProgressUpdate(fusedProgress);
 
       if (nextAsrProgress.lineCompleted) {
@@ -1127,15 +1178,55 @@ export class LiveChantingController {
     );
   }
 
-  private recordTimelinePoint(progress: ChantingLineProgressState): void {
+  /** Exact audio clock (ms) of the recorded PCM file (pauses excluded, 0 drift vs. exported audio) */
+  private getAudioClockMs(): number {
+    if (this.pcmSampleCount <= 0) return Math.round(this.getElapsedSec() * 1000);
+    return (this.pcmSampleCount / Math.max(1, this.sampleRate)) * 1000;
+  }
+
+  private recordTimelinePoint(
+    progress: ChantingLineProgressState,
+    source: ProgressSource = this.lastProgressSource
+  ): void {
     if (!this.currentTarget) return;
+    this.lastProgressSource = source;
+    const audioMs = this.getAudioClockMs();
     this.timeline.push({
-      timestampMs: Math.round(this.getElapsedSec() * 1000),
+      timestampMs: Math.round(audioMs),
       verseIdx: this.currentTarget.verseIdx,
       segmentIdx: this.currentTarget.segmentIdx,
       completedCount: progress.completedCount,
       totalUnits: this.currentTarget.units.length,
       lineCompleted: progress.lineCompleted,
+    });
+
+    // Smart-trim activity anchor: proves the user was genuinely chanting at this moment
+    const isLine = progress.lineCompleted;
+    let kind: ChantingAnchorKind;
+    let confidence: ChantingAnchorConfidence;
+    if (source === 'phonetic') {
+      kind = isLine ? 'phonetic-line' : 'phonetic-syllable';
+      confidence = 'verified';
+    } else if (source === 'asr') {
+      kind = isLine ? 'asr-line' : 'asr-syllable';
+      confidence = 'verified';
+    } else if (source === 'manual') {
+      kind = 'manual-syllable';
+      confidence = 'verified';
+    } else {
+      kind = isLine ? 'acoustic-line' : 'acoustic-syllable';
+      confidence = this.activeEngine === 'acoustic' ? 'acoustic-primary' : 'acoustic-aux';
+    }
+    this.anchors.push({
+      timeMs: audioMs,
+      kind,
+      confidence,
+      verseIdx: this.currentTarget.verseIdx,
+      segmentIdx: this.currentTarget.segmentIdx,
+      completedCount: progress.completedCount,
+      totalUnits: this.currentTarget.units.length,
+      lineCompleted: progress.lineCompleted,
+      estimatedLagMs: SOURCE_LAG_MS[source],
     });
   }
 
@@ -1239,7 +1330,7 @@ export class LiveChantingController {
             };
             this.currentProgress = nextProgress;
             this.lastEmittedFill = initialFill;
-            this.recordTimelinePoint(nextProgress);
+            this.recordTimelinePoint(nextProgress, 'acoustic');
             this.callbacks.onProgressUpdate(nextProgress);
           } else if (curCount >= totalUnits && canAcousticCompleteLine) {
             // Verified final syllable finished & fresh next-line syllable beat arrived -> 0ms pre-rotate!
@@ -1416,7 +1507,7 @@ export class LiveChantingController {
     this.currentProgress = nextProgress;
     this.asrProgress = nextProgress;
     this.lastEmittedFill = 1;
-    this.recordTimelinePoint(nextProgress);
+    this.recordTimelinePoint(nextProgress, 'manual');
     this.callbacks.onProgressUpdate(nextProgress);
 
     if (nextProgress.lineCompleted && !this.lineAdvanceLocked) {
@@ -1459,13 +1550,17 @@ export class LiveChantingController {
   }
 
   public updateVideoFrame(snapshot: ChantingVideoFrameSnapshot): void {
-    this.videoRecorder?.updateSnapshot({
+    const fullSnapshot: ChantingVideoFrameSnapshot = {
       ...snapshot,
       waveformBars: this.waveformBars,
       elapsedSec: this.getElapsedSec(),
       recognizedSnippet: this.recognizedSnippet,
       activeSyllableFill: this.currentProgress.activeSyllableFill,
-    });
+    };
+    this.videoRecorder?.updateSnapshot(fullSnapshot);
+    if (this.state === 'listening') {
+      this.visualTimeline.record(this.getAudioClockMs(), fullSnapshot);
+    }
   }
 
   public pause(): void {
@@ -1523,10 +1618,40 @@ export class LiveChantingController {
       totalLinesCount: this.totalLinesCount,
       engineUsed: this.activeEngine,
       timeline: this.timeline.slice(),
+      smartTrim: this.buildSmartTrim(pcmMono),
     };
 
     this.releaseAudioHardware();
     return result;
+  }
+
+  /**
+   * Computes the intelligent blank/non-recitation removal plan entirely on-device.
+   * Returns null when nothing meaningful can be trimmed (or on any analysis error).
+   */
+  private buildSmartTrim(pcmMono: Float32Array): ChantingSmartTrimResult | null {
+    try {
+      if (pcmMono.length === 0) return null;
+      const plan = analyzeChantingKeepSegments({
+        pcmMono,
+        sampleRate: this.sampleRate,
+        anchors: this.anchors,
+      });
+      if (!plan.applied) return null;
+      const compactedPcm = compactChantingPcm(pcmMono, this.sampleRate, plan);
+      if (compactedPcm.length === 0) return null;
+      return {
+        summary: buildChantingTrimSummary(plan),
+        plan,
+        pcmMono: compactedPcm,
+        durationSec: Math.max(0.2, compactedPcm.length / this.sampleRate),
+        timeline: compactChantingTimeline(this.timeline, plan),
+        visualTimeline: this.visualTimeline,
+        aspect: this.videoAspect,
+      };
+    } catch {
+      return null;
+    }
   }
 
   private releaseAudioHardware(): void {
@@ -1583,5 +1708,7 @@ export class LiveChantingController {
     }
     this.releaseAudioHardware();
     this.pcmChunks = [];
+    this.pcmSampleCount = 0;
+    this.anchors = [];
   }
 }
