@@ -123,7 +123,12 @@ if (fs.existsSync(headersPath)) {
   check(hdrs.includes('/ort-static/*'), 'dist/_headers missing /ort-static/* immutable rule');
   check(hdrs.includes('/models-static/*'), 'dist/_headers missing /models-static/* immutable rule');
   check(hdrs.includes('/edge-probe.json'), 'dist/_headers missing /edge-probe.json rule');
-  check(hdrs.includes('s-maxage=300'), 'dist/_headers missing s-maxage=300 for EdgeOne HTML caching');
+  const sMaxAgeMatch = hdrs.match(/s-maxage=(\d+)/);
+  check(
+    Boolean(sMaxAgeMatch && Number(sMaxAgeMatch[1]) >= 300),
+    'dist/_headers missing s-maxage>=300 for EdgeOne HTML caching'
+  );
+  check(hdrs.includes('CDN-Cache-Control:'), 'dist/_headers missing CDN-Cache-Control for edge caching');
   check(hdrs.includes('Timing-Allow-Origin: *'), 'dist/_headers missing Timing-Allow-Origin: * for cross-origin latency telemetry');
 }
 
