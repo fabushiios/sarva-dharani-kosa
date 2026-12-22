@@ -40,7 +40,7 @@ Globalping access is intermittent: earlier GitHub measurements returned 403 acce
 
 Installation paths: `/opt/sarvakosa-route-observer/oracle-route-observer.mjs` and `/etc/systemd/system/sarvakosa-route-observer.service`. Inspect with `systemctl status sarvakosa-route-observer` and read the state JSON as root. Stop or roll back this observer with `sudo systemctl disable --now sarvakosa-route-observer`; existing web services and routing do not depend on it.
 
-The root hostname has not been switched to direct EdgeOne or a new authoritative DNS provider. Removing the cn redirect while preserving separate mainland/overseas and future three-carrier selection requires a verified DNS steering design. Cloudflare Email Routing currently depends on the existing Cloudflare authority; copying MX records to another provider is not sufficient assurance. No paid DNS/load-balancing subscription has been purchased.
+The root hostname migration to direct EdgeOne NS mode (Route A) is prepared and verified via `scripts/verify-edgeone-ns-cutover.mjs` and `.github/workflows/edgeone-ns-cutover-verify.yml`; see `scripts/EDGEONE-NS-CUTOVER.md` for the exact Squarespace/EdgeOne cutover checklist, mandatory `Host: sarva-dharani-kosa.pages.dev` origin safeguard, and instant rollback steps. Until Squarespace NS is switched, Cloudflare remains authoritative and `check-edge-entries.mjs` verifies `sarvakosa.com`, `cn.sarvakosa.com`, `sarva-dharani-kosa.pages.dev` (HTTP 200 HTML) plus `www.sarvakosa.com` (canonical 301/308 -> `https://sarvakosa.com/`).
 
 ## Adding carrier nodes
 

@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test DNS controller
-        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs
+      - name: Test DNS controller and entry checks
+        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs
       - name: Verify restricted child-zone access
         env:
           TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}

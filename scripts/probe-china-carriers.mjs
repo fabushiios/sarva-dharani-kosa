@@ -51,10 +51,10 @@ export const CARRIER_LABELS = {
 export const DEFAULT_ORIGINS = [
   {
     id: 'cf',
-    origin: 'https://www.sarvakosa.com',
-    host: 'www.sarvakosa.com',
+    origin: 'https://sarvakosa.com',
+    host: 'sarvakosa.com',
     provider: 'cloudflare',
-    labelZh: 'Cloudflare 全球',
+    labelZh: 'Cloudflare / 主域入口',
     shortLabel: 'CF',
     enabled: true,
     tlsVerified: true,
@@ -125,6 +125,28 @@ export function classifyChinaCarrier(asn, networkName = '', country = 'CN') {
   if (/china\s*unicom|cncgroup|china169/i.test(net)) return 'CU';
   if (/china\s*mobile|cmcc|cmnet|mobile\s*communications/i.test(net)) return 'CMCC';
   return 'CN_OTHER';
+}
+
+export function classifyEdgeResponseHeaders(headers = {}, providerHint = '') {
+  const h = headers && typeof headers === 'object' ? headers : {};
+  const eoCache = String(h['eo-cache-status'] || '').trim();
+  const cfCache = String(h['cf-cache-status'] || '').trim();
+  const hasEo = Boolean(eoCache || h['eo-log-uuid']);
+  const isEdgeOne = hasEo || providerHint === 'edgeone';
+  const cacheStatus = hasEo ? eoCache : cfCache || eoCache;
+  const upperCache = cacheStatus.toUpperCase();
+  const cacheHit = upperCache === 'HIT' || upperCache === 'REFRESHHIT' || upperCache === 'REVALIDATED';
+  const cfRay = String(h['cf-ray'] || '').trim();
+  const cfPop = cfRay.includes('-') ? cfRay.split('-').pop() : '';
+  const pop = isEdgeOne
+    ? (cfPop ? `EO (origin:${cfPop})` : 'EO')
+    : cfPop;
+  return {
+    providerDetected: isEdgeOne ? 'edgeone' : (cfRay || cfCache ? 'cloudflare' : (providerHint || 'unknown')),
+    cacheStatus,
+    cacheHit,
+    pop,
+  };
 }
 
 export function percentile(values, p) {
@@ -535,10 +557,7 @@ async function main() {
           const h = r.headers || {};
           const carrier = classifyChinaCarrier(probe.asn, probe.network, probe.country);
           const ok = r.status === 'finished' && r.statusCode >= 200 && r.statusCode < 400;
-          const cacheStatus = h['eo-cache-status'] || h['cf-cache-status'] || '';
-          const cacheHit = String(cacheStatus).toUpperCase() === 'HIT';
-          const cfRay = h['cf-ray'] || '';
-          const pop = cfRay ? cfRay.split('-').pop() : '';
+          const { cacheStatus, cacheHit, pop } = classifyEdgeResponseHeaders(h, originDesc.provider);
           const errSnippet = ok
             ? ''
             : String(r.rawOutput || r.status || 'failed')

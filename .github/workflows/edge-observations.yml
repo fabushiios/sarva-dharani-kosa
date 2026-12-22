@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Test edge checks and prober
+        run: node --test tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
       - name: Check public entry correctness
         run: |
           mkdir -p outputs
@@ -25,12 +27,12 @@ jobs:
         env:
           GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
         run: |
-          node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com,cf=https://www.sarvakosa.com --paths / --write-manifest outputs/observations-only.json --csv outputs/carrier-probes.csv --markdown outputs/carrier-probes.md --json outputs/carrier-probes.json
+          node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com,cf=https://sarvakosa.com --paths / --write-manifest outputs/observations-only.json --csv outputs/carrier-probes.csv --markdown outputs/carrier-probes.md --json outputs/carrier-probes.json
       - name: Publish observations
         if: always()
         run: |
           echo '## Observations only: no DNS changes' >> "$GITHUB_STEP_SUMMARY"
-          echo 'EdgeOne and Cloudflare Pages entries share the same Pages origin. This does not provide origin redundancy. The www entry is not a verified root-domain DNS fallback.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Compares `cn.sarvakosa.com` (EdgeOne) and `sarvakosa.com` (apex entry; transitions from Cloudflare to EdgeOne once Route A NS cutover is completed). Both share the Pages origin.' >> "$GITHUB_STEP_SUMMARY"
           if [ -f outputs/carrier-probes.md ]; then cat outputs/carrier-probes.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()

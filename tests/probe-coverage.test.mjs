@@ -1,4 +1,4 @@
-import {decideCarrierWinner,computeCarrierMetrics} from '../scripts/probe-china-carriers.mjs';
+import {decideCarrierWinner,computeCarrierMetrics,classifyEdgeResponseHeaders} from '../scripts/probe-china-carriers.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -26,4 +26,17 @@ test('API denial fails the probe and cannot publish a routing manifest',()=>{
 test('single measured entry does not invent a fallback provider',()=>{
  const m=computeCarrierMetrics([{ok:true,totalMs:100}]);
  assert.equal(decideCarrierWinner('CT',{eo:m}).fallbackOriginId,null);
+});
+
+test('EdgeOne header classifier marks RefreshHit as cache hit and distinguishes upstream cf-ray POP',()=>{
+ const eo=classifyEdgeResponseHeaders({'eo-cache-status':'RefreshHit','eo-log-uuid':'123','cf-ray':'abc-MIA'},'edgeone');
+ assert.equal(eo.providerDetected,'edgeone');
+ assert.equal(eo.cacheStatus,'RefreshHit');
+ assert.equal(eo.cacheHit,true);
+ assert.equal(eo.pop,'EO (origin:MIA)');
+
+ const cf=classifyEdgeResponseHeaders({'cf-cache-status':'HIT','cf-ray':'xyz-HKG'},'cloudflare');
+ assert.equal(cf.providerDetected,'cloudflare');
+ assert.equal(cf.cacheHit,true);
+ assert.equal(cf.pop,'HKG');
 });
