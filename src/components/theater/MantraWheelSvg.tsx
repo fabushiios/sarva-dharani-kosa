@@ -25,13 +25,12 @@ import {
   type WheelOriginalScriptMode,
 } from '../../core/theater/mantraVisualContent';
 import { SIDDHAM_OM_BASE_PATH, SIDDHAM_OM_MARK_PATH } from '../common/BrandSealIcon';
-import {
-  getPlaybackProgressSafe,
-  usePlaybackSyllable,
-} from '../audio/usePlaybackSelector';
 
 const LazyMantraWheelZoomModal = lazy(() =>
   import('./MantraWheelZoomModal').then((m) => ({ default: m.MantraWheelZoomModal }))
+);
+const LazyStageWheelLiveOverlay = lazy(() =>
+  import('./MantraWheelStageLiveOverlay').then((m) => ({ default: m.StageWheelLiveOverlay }))
 );
 
 export {
@@ -946,11 +945,7 @@ export function ensureWheelFontsLoaded(): Promise<void> {
     return Promise.resolve();
   }
   try {
-    if (
-      document.fonts.check('400 16px "Noto Sans Siddham"') &&
-      document.fonts.check('400 16px "Gentium Plus"') &&
-      document.fonts.check('400 16px "Sarva Rare Han"')
-    ) {
+    if (document.fonts.check('400 16px "Noto Sans Siddham"')) {
       wheelFontsLoaded = true;
       return Promise.resolve();
     }
@@ -958,13 +953,11 @@ export function ensureWheelFontsLoaded(): Promise<void> {
     // ignore
   }
   if (!wheelFontsPromise) {
+    // Only await the 47 KB preloaded Siddhaṃ font; never force-download the 1.6 MB Sarva Rare Han
+    // or 319 KB Gentium Plus fonts during Discovery Home First Paint.
     wheelFontsPromise = Promise.race([
-      Promise.all([
-        document.fonts.load('400 16px "Noto Sans Siddham"').catch(() => []),
-        document.fonts.load('400 16px "Gentium Plus"').catch(() => []),
-        document.fonts.load('400 16px "Sarva Rare Han"').catch(() => []),
-      ]),
-      new Promise((resolve) => setTimeout(resolve, 600)),
+      document.fonts.load('400 16px "Noto Sans Siddham"').catch(() => []),
+      new Promise((resolve) => setTimeout(resolve, 450)),
     ]).then(() => {
       wheelFontsLoaded = true;
     });
@@ -986,7 +979,7 @@ function getOmPath2D(): { base: Path2D; mark: Path2D } | null {
 function resolveCanvasFontFamily(scriptClass: MantraWheelRingLayout['scriptClass']): string {
   switch (scriptClass) {
     case 'mw-ring-han':
-      return '"Sarva Rare Han", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif';
+      return '"Noto Serif SC", "Songti SC", "STSong", "PingFang SC", "SimSun", "Sarva Rare Han", Georgia, serif';
     case 'mw-ring-iast':
       return '"Gentium Plus", "Noto Serif", "Times New Roman", Georgia, serif';
     case 'mw-ring-deva':
@@ -994,7 +987,7 @@ function resolveCanvasFontFamily(scriptClass: MantraWheelRingLayout['scriptClass
     case 'mw-ring-tibetan':
       return '"Noto Serif Tibetan", "Kailasa", "Microsoft Himalaya", "Gentium Plus", serif';
     case 'mw-ring-mixed':
-      return '"Noto Sans Siddham", "Sarva Rare Han", "Noto Serif SC", serif';
+      return '"Noto Sans Siddham", "Noto Serif SC", "Songti SC", "Sarva Rare Han", serif';
     case 'mw-ring-siddham':
     default:
       return '"Noto Sans Siddham", "Noto Serif SC", serif';
@@ -1439,137 +1432,6 @@ const MiniAvatarWheelVector: React.FC<{
   );
 });
 
-/**
- * Leaf-only live verse arc + moving golden beacon overlay for the Fullscreen Stage Wheel.
- * Only 2–4 lightweight SVG primitives — updating on verse/syllable ticks NEVER redraws
- * the 30-ring full-corpus `<canvas>` base!
- */
-const StageWheelLiveOverlay: React.FC<{
-  model: MantraWheelModel;
-  activeVerseIdx: number | null;
-  isChanting: boolean;
-  explicitProgress?: number;
-}> = React.memo(({ model, activeVerseIdx, isChanting, explicitProgress }) => {
-  const live = usePlaybackSyllable(isChanting && explicitProgress === undefined);
-
-  const activeSpans = useMemo(
-    () =>
-      activeVerseIdx !== null && activeVerseIdx >= 0
-        ? model.verseSpanMap.get(activeVerseIdx) || []
-        : [],
-    [model.verseSpanMap, activeVerseIdx]
-  );
-
-  const progress = useMemo(() => {
-    if (explicitProgress !== undefined) return explicitProgress;
-    if (!isChanting) return 0.5;
-    const snap = getPlaybackProgressSafe();
-    if (snap.verseProgress > 0) return Math.min(1, Math.max(0, snap.verseProgress));
-    const idx = live.currentSyllableIndex;
-    if (idx !== null && idx > 0) {
-      return Math.min(0.95, Math.max(0.05, (idx - 0.5) / 14));
-    }
-    return 0.15;
-  }, [explicitProgress, isChanting, live.currentSyllableIndex]);
-
-  const liveBeacon = useMemo(() => {
-    if (!isChanting || activeSpans.length === 0) return null;
-    const totalSpanFrac = activeSpans.reduce(
-      (acc, s) => acc + Math.max(0.008, s.endFrac - s.startFrac),
-      0
-    );
-    const target = Math.min(1, Math.max(0, progress)) * totalSpanFrac;
-    let acc = 0;
-    let chosen = activeSpans[0];
-    let localFrac = chosen.startFrac;
-    for (const s of activeSpans) {
-      const len = Math.max(0.008, s.endFrac - s.startFrac);
-      if (acc + len >= target) {
-        chosen = s;
-        localFrac = s.startFrac + (target - acc);
-        break;
-      }
-      acc += len;
-      chosen = s;
-      localFrac = s.endFrac;
-    }
-    const ring = model.fullRings[chosen.ringIdx];
-    if (!ring) return null;
-    const pt = polarToCartesian400(ring.radius, localFrac);
-    return { x: pt.x, y: pt.y, radius: Math.max(3.2, ring.fontSize * 0.62) };
-  }, [isChanting, activeSpans, progress, model.fullRings]);
-
-  const clipUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const discClipId = `mw-disc-clip-${clipUid}`;
-
-  if (activeSpans.length === 0) return null;
-
-  return (
-    <svg
-      className="mantra-wheel-stage-overlay"
-      viewBox="0 0 400 400"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <defs>
-        <clipPath id={discClipId}>
-          <circle cx="200" cy="200" r="195" />
-        </clipPath>
-      </defs>
-      <g className="mantra-wheel-active-arcs" clipPath={`url(#${discClipId})`}>
-        {activeSpans.map((sp, idx) => {
-          const ring = model.fullRings[sp.ringIdx];
-          if (!ring) return null;
-          const arcD = buildClockwiseArcPath400(ring.radius, sp.startFrac, sp.endFrac);
-          const coreW = Math.max(5.5, Math.min(44, ring.fontSize * 1.28));
-          const haloW = Math.min(62, coreW * 1.65);
-          return (
-            <React.Fragment key={`hl-arc-${sp.ringIdx}-${idx}`}>
-              <path
-                d={arcD}
-                fill="none"
-                stroke={isChanting ? '#fff9d2' : '#ffe680'}
-                strokeOpacity={isChanting ? 0.28 : 0.18}
-                strokeWidth={haloW}
-                strokeLinecap="round"
-              />
-              <path
-                d={arcD}
-                fill="none"
-                stroke={isChanting ? '#fff9d2' : '#ffe680'}
-                strokeOpacity={isChanting ? 0.52 : 0.36}
-                strokeWidth={coreW}
-                strokeLinecap="round"
-                className="mw-active-arc-path"
-              />
-            </React.Fragment>
-          );
-        })}
-      </g>
-
-      {liveBeacon && (
-        <g className="mantra-wheel-live-beacon" pointerEvents="none">
-          <circle
-            cx={liveBeacon.x}
-            cy={liveBeacon.y}
-            r={liveBeacon.radius * 2.1}
-            fill="#fff7c2"
-            fillOpacity="0.52"
-          />
-          <circle
-            cx={liveBeacon.x}
-            cy={liveBeacon.y}
-            r={liveBeacon.radius * 0.9}
-            fill="#ffffff"
-            stroke="#d92b1d"
-            strokeWidth="1.2"
-          />
-        </g>
-      )}
-    </svg>
-  );
-});
-
 const ClientCanvasMantraWheel: React.FC<{
   entry: DharaniEntry;
   variant: 'card' | 'stage' | 'zoom' | 'avatar';
@@ -1739,12 +1601,16 @@ const ClientCanvasMantraWheel: React.FC<{
             height={pixelSize}
             className="mantra-wheel-canvas"
           />
-          <StageWheelLiveOverlay
-            model={stageModel}
-            activeVerseIdx={activeVerseIdx}
-            isChanting={isChanting}
-            explicitProgress={activeVerseProgress}
-          />
+          {activeVerseIdx !== null && activeVerseIdx >= 0 && (
+            <Suspense fallback={null}>
+              <LazyStageWheelLiveOverlay
+                model={stageModel}
+                activeVerseIdx={activeVerseIdx}
+                isChanting={isChanting}
+                explicitProgress={activeVerseProgress}
+              />
+            </Suspense>
+          )}
         </div>
       );
     }

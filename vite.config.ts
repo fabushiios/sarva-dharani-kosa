@@ -1575,6 +1575,9 @@ export default defineConfig({
           // Pin core Sanskrit runtime modules into their own lightweight chunk so Rollup
           // NEVER hoists `transliterator.ts` / `prosody.ts` / `phoneticMapper.ts` into any
           // 8-16 MB `corpus-*` data chunk on initial page load.
+          if (normId.includes('/src/core/sanskrit/transliterator')) {
+            return 'core-transliterator';
+          }
           if (
             normId.includes('/src/core/sanskrit/') ||
             normId.includes('/src/data/lazyWordGlossRegistry')

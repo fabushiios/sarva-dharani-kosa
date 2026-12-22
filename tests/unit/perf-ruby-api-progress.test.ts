@@ -332,8 +332,16 @@ describe('Pillar 1 — Theoretical-Limit First-Load Speed Architecture', () => {
       path.join(ROOT, 'src/components/theater/TheaterDiscoveryHome.tsx'),
       'utf8'
     );
-    expect(discoverySrc).toContain("from './LightMantraWheelThumb'");
-    expect(discoverySrc).not.toContain("from './MantraWheelSvg'");
+    expect(discoverySrc).toContain("from './MantraWheelSvg'");
+
+    const wheelSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/theater/MantraWheelSvg.tsx'),
+      'utf8'
+    );
+    expect(wheelSrc).not.toContain("from '../audio/usePlaybackSelector'");
+    expect(wheelSrc).not.toContain('sanskritAudioEngine');
+    expect(wheelSrc).not.toContain('document.fonts.load(\'400 16px "Sarva Rare Han"\')');
+    expect(wheelSrc).not.toContain('document.fonts.load(\'400 16px "Gentium Plus"\')');
 
     const tokensCss = fs.readFileSync(path.join(ROOT, 'src/styles/tokens.css'), 'utf8');
     const cjkSansIdx = tokensCss.indexOf("'Noto Sans CJK SC'");

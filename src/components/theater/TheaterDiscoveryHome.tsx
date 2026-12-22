@@ -31,7 +31,7 @@ import {
   resolveCardFolioPreview,
   type CardFolioPreview,
 } from '../../core/theater/theaterCardPreviewLoader';
-import { LightMantraWheelThumb } from './LightMantraWheelThumb';
+import { MantraWheelSvg } from './MantraWheelSvg';
 
 export type DiscoveryCategoryId =
   | 'all'
@@ -498,7 +498,7 @@ const DiscoveryMantraCard: React.FC<{
         {/* Center Visual Stage: Tailored per database content type! */}
         {effectiveVisualKind === 'mantra' ? (
           <div className="th-card-wheel-stage">
-            <LightMantraWheelThumb entry={entry} variant="card" className="th-card-wheel-svg" />
+            <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
           </div>
         ) : effectiveVisualKind === 'image-folio' ? (
           <div className="th-card-folio-stage">
@@ -592,7 +592,7 @@ const DiscoveryMantraCard: React.FC<{
         <div className="th-card-author-line">
           <span className="th-card-author-avatar" aria-hidden="true">
             {effectiveVisualKind === 'mantra' ? (
-              <LightMantraWheelThumb entry={entry} variant="mini-avatar" />
+              <MantraWheelSvg entry={entry} variant="mini-avatar" />
             ) : effectiveVisualKind === 'image-folio' ? (
               <span className="th-card-mini-badge is-folio">图</span>
             ) : effectiveVisualKind === 'han-sutra' ? (
