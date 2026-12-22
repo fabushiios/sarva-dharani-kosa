@@ -22,6 +22,11 @@ import {
   encodePathSegment,
 } from './seoAssets.js';
 import { serializeJsonLd } from './schemaOrg.js';
+import {
+  enrichSeoVerse,
+  stripDiacriticsAscii,
+  stripSubscriptPhonetics,
+} from './sanskritRuntime.js';
 
 /**
  * Escapes HTML text & attribute special characters (`&`, `<`, `>`, `"`, `'`).
@@ -135,6 +140,26 @@ th{background:var(--sfa);font-weight:700;white-space:nowrap}tr:last-child td{bor
 .stat-box{padding:11px 12px;border-radius:10px;background:var(--sfa);border:1px solid var(--border);text-align:center}
 .stat-num{font-size:1.3rem;font-weight:700;color:var(--accent);display:block}.stat-lbl{font-size:.79rem;color:var(--muted)}
 .not-found-box{text-align:center;padding:32px 16px}
+.mantra-fulltext-box{margin:18px 0 22px;padding:16px 18px;border-radius:11px;background:var(--sfa);border:1px solid var(--border)}
+.mantra-fulltext-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.mantra-fulltext-head h2{margin:0;padding:0;border:none;font-size:1.14rem}
+.mantra-copy-actions{display:flex;flex-wrap:wrap;gap:6px}
+.mantra-copy-btn{padding:5px 10px;border-radius:7px;border:1px solid var(--border);background:var(--sf);color:var(--ink);font-size:.82rem;cursor:pointer;font-weight:600}
+.mantra-copy-btn:hover{border-color:var(--accent);color:var(--accent)}
+.mantra-text-block{margin:10px 0 0;padding:12px 14px;border-radius:8px;background:var(--sf);border:1px solid var(--border)}
+.mantra-text-label{font-size:.78rem;font-weight:700;color:var(--gold);margin-bottom:4px;letter-spacing:.02em}
+.mantra-text-body{margin:0;line-height:1.85;word-break:break-word;font-family:'Noto Serif SC','Songti SC',Georgia,serif}
+.mantra-text-body.iast{font-family:'GentiumPlus',Georgia,serif;font-size:1rem}
+.mantra-text-body.ascii{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;color:var(--muted)}
+.ssr-audio-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 0 18px;padding:11px 15px;border-radius:10px;background:var(--gdb);border:1px solid rgba(176,125,59,.35)}
+.ssr-audio-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;border:none;background:var(--accent);color:#fffdf8;font-weight:700;font-size:.88rem;cursor:pointer}
+.ssr-audio-btn:hover{background:var(--ach)}
+.ssr-audio-btn.secondary{background:var(--sf);color:var(--ink);border:1px solid var(--border)}
+.ssr-audio-btn.secondary:hover{border-color:var(--accent);color:var(--accent)}
+.ssr-audio-status{font-size:.84rem;color:var(--muted)}
+.verse-play-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:var(--sfa);color:var(--accent);cursor:pointer;font-size:.82rem;margin-left:4px;vertical-align:middle}
+.verse-play-btn:hover,.verse-play-btn.active{background:var(--accent);color:#fffdf8;border-color:var(--accent)}
+tr.playing-verse{background:var(--gdb)}
 .site-footer{border-top:1px solid var(--border);background:var(--sf);padding:24px 18px 34px;color:var(--muted);font-size:.85rem}
 .footer-inner{max-width:1060px;margin:0 auto;display:grid;gap:12px}
 .footer-links{display:flex;flex-wrap:wrap;gap:7px 14px}.footer-links a{color:var(--muted)}`;
@@ -197,11 +222,7 @@ ${keywords ? `<meta name="keywords" content="${escapeAttr(keywords)}" />\n` : ''
 <meta name="robots" content="${escapeAttr(robots)}" />
 <meta name="theme-color" content="#f8f4eb" />
 <link rel="canonical" href="${escapeAttr(safeCanonical)}" />
-${paginationLinks ? `${paginationLinks}\n` : ''}<link rel="alternate" hreflang="zh-Hans" href="${escapeAttr(safeCanonical)}" />
-<link rel="alternate" hreflang="zh-Hant" href="${escapeAttr(safeCanonical)}" />
-<link rel="alternate" hreflang="en" href="${escapeAttr(safeCanonical)}" />
-<link rel="alternate" hreflang="x-default" href="${escapeAttr(safeCanonical)}" />
-<link rel="alternate" type="text/markdown" title="Markdown / AI Citation View" href="${escapeAttr(safeMd)}" />
+${paginationLinks ? `${paginationLinks}\n` : ''}<link rel="alternate" type="text/markdown" title="Markdown / AI Citation View" href="${escapeAttr(safeMd)}" />
 <link rel="alternate" type="text/markdown" title="LLMs Knowledge Directory" href="${CANONICAL_ORIGIN}/llms.txt" />
 <link rel="alternate" type="application/atom+xml" title="${escapeAttr(SITE_NAME_ZH)}专题更新" href="${CANONICAL_ORIGIN}/feed.xml" />
 <link rel="sitemap" type="application/xml" title="Sitemap" href="${CANONICAL_ORIGIN}/sitemap.xml" />
@@ -353,18 +374,172 @@ export function renderSpaCta({
 }
 
 /**
- * Renders the full Multi-Script Dhāraṇī Verse Table.
+ * Renders the Answer-First Full Searchable Mantra Text Box (popular Chinese liturgy,
+ * classical collation, full Sanskrit IAST, ASCII diacritic-free romanization, and
+ * subscript-free modern Chinese phonetics) plus optional inline 48kHz audio controls.
+ *
+ * All text variants remain directly visible in SSR HTML so Googlebot matches verbatim
+ * mantra queries across Simplified Chinese, Traditional Chinese, IAST, and plain ASCII.
  */
-export function renderVerseTable(verses, totalVerseCount = 0) {
-  if (!Array.isArray(verses) || verses.length === 0) return '';
-  const hasClassical = verses.some((v) => v && v.classicalZh);
-  const hasMeaning = verses.some((v) => v && (v.meanZh || v.meanEn));
+export function renderFullMantraTextBox({
+  titleZh = '',
+  popularZh = '',
+  popularTrad = '',
+  popularSource = '',
+  popularSktIast = '',
+  verses = [],
+  chantable = 0,
+} = {}) {
+  const safeVerses = Array.isArray(verses) ? verses.filter(Boolean) : [];
+  const joinedIast = popularSktIast || safeVerses.map((v) => String(v.iast || '').trim()).filter(Boolean).join(' ');
+  const asciiIast = joinedIast ? stripDiacriticsAscii(joinedIast) : '';
+  const joinedClassical = safeVerses
+    .map((v) => String(v.classicalZh || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  const joinedModernClean = safeVerses
+    .map((v) => stripSubscriptPhonetics(v.modernZh || ''))
+    .filter(Boolean)
+    .join(' ');
 
-  const rows = verses
+  const primaryZhText = String(popularZh || '').trim() || joinedClassical;
+  const distinctTrad =
+    popularTrad && popularTrad.trim() && popularTrad.trim() !== primaryZhText ? popularTrad.trim() : '';
+
+  if (!primaryZhText && !joinedIast) return '';
+
+  const blocks = [];
+  if (primaryZhText) {
+    blocks.push(`<div class="mantra-text-block">
+  <div class="mantra-text-label">${popularZh ? '通行汉传咒文全文（简体）' : '原典古汉语音译全文'}${popularSource ? ` · ${escapeHtml(popularSource)}` : ''}</div>
+  <p class="mantra-text-body" id="mantra-copy-zh">${escapeHtml(primaryZhText)}</p>
+</div>`);
+  }
+  if (distinctTrad) {
+    blocks.push(`<div class="mantra-text-block">
+  <div class="mantra-text-label">通行汉传咒文全文（繁体 / 傳統漢字）</div>
+  <p class="mantra-text-body">${escapeHtml(distinctTrad)}</p>
+</div>`);
+  }
+  if (joinedIast) {
+    blocks.push(`<div class="mantra-text-block">
+  <div class="mantra-text-label">完整古典梵文转写（Sanskrit IAST）</div>
+  <p class="mantra-text-body iast" id="mantra-copy-iast">${escapeHtml(joinedIast)}</p>
+</div>`);
+  }
+  if (asciiIast && asciiIast.toLowerCase() !== joinedIast.toLowerCase()) {
+    blocks.push(`<div class="mantra-text-block">
+  <div class="mantra-text-label">无变音符号拉丁拼写（Plain ASCII Romanization）</div>
+  <p class="mantra-text-body ascii">${escapeHtml(asciiIast)}</p>
+</div>`);
+  }
+  if (joinedModernClean) {
+    blocks.push(`<div class="mantra-text-block">
+  <div class="mantra-text-label">现代汉语连续注音拼读</div>
+  <p class="mantra-text-body">${escapeHtml(joinedModernClean)}</p>
+</div>`);
+  }
+
+  const copyButtons = [
+    primaryZhText
+      ? '<button type="button" class="mantra-copy-btn" data-copy-target="mantra-copy-zh">📋 复制汉译全文</button>'
+      : '',
+    joinedIast
+      ? '<button type="button" class="mantra-copy-btn" data-copy-target="mantra-copy-iast">📋 复制梵文 IAST</button>'
+      : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const audioBar =
+    chantable === 1 && safeVerses.some((v) => v.iast)
+      ? `<div class="ssr-audio-bar" id="audio-player" role="region" aria-label="48kHz 古典梵语跟诵播放器">
+  <button type="button" class="ssr-audio-btn" id="ssr-play-all-btn">🔊 本页试听 48kHz 古典梵音</button>
+  <button type="button" class="ssr-audio-btn secondary" id="ssr-rate-btn" data-rate="1.0">语速：1.0×</button>
+  <span class="ssr-audio-status" id="ssr-audio-status">点击即可按句实时合成古典梵语神经语音（无需离开当前页面）</span>
+</div>`
+      : '';
+
+  return `<section class="mantra-fulltext-box" aria-labelledby="fulltext-heading">
+  <div class="mantra-fulltext-head">
+    <h2 id="fulltext-heading">${escapeHtml(titleZh ? `${titleZh}完整咒文速览` : '完整咒文速览')} · Full Searchable Mantra Text</h2>
+    ${copyButtons ? `<div class="mantra-copy-actions">${copyButtons}</div>` : ''}
+  </div>
+  ${audioBar}
+  ${blocks.join('\n')}
+</section>`;
+}
+
+const SSR_INLINE_PLAYER_SCRIPT = `<script>(function(){
+var btns=document.querySelectorAll('.mantra-copy-btn');
+for(var i=0;i<btns.length;i++){(function(b){b.addEventListener('click',function(){
+  var el=document.getElementById(b.getAttribute('data-copy-target')||'');
+  if(!el||!navigator.clipboard)return;
+  var orig=b.textContent;
+  navigator.clipboard.writeText(el.textContent||'').then(function(){b.textContent='✓ 已复制';setTimeout(function(){b.textContent=orig;},1600);}).catch(function(){});
+});})(btns[i]);}
+var playAll=document.getElementById('ssr-play-all-btn');
+var rateBtn=document.getElementById('ssr-rate-btn');
+var statusEl=document.getElementById('ssr-audio-status');
+var vBtns=Array.prototype.slice.call(document.querySelectorAll('.verse-play-btn'));
+if(!vBtns.length)return;
+var audio=new Audio(),rate=1.0,seqIdx=-1,seqActive=false;
+function setStatus(t){if(statusEl)statusEl.textContent=t;}
+function clearHighlight(){
+  var trs=document.querySelectorAll('tr.playing-verse');
+  for(var j=0;j<trs.length;j++)trs[j].classList.remove('playing-verse');
+  for(var k=0;k<vBtns.length;k++)vBtns[k].classList.remove('active');
+}
+function stopAll(){
+  seqActive=false;seqIdx=-1;audio.pause();clearHighlight();
+  if(playAll)playAll.textContent='🔊 本页试听 48kHz 古典梵音';
+  setStatus('已停止播放');
+}
+function playVerse(idx,cont){
+  if(idx<0||idx>=vBtns.length){stopAll();return;}
+  var b=vBtns[idx],iast=b.getAttribute('data-iast')||'';
+  if(!iast){if(cont)playVerse(idx+1,true);return;}
+  seqIdx=idx;seqActive=!!cont;clearHighlight();
+  b.classList.add('active');
+  var tr=b.closest('tr');if(tr){tr.classList.add('playing-verse');}
+  if(playAll&&cont)playAll.textContent='⏹ 停止连续跟诵';
+  setStatus('正在合成并播放第 '+(idx+1)+' / '+vBtns.length+' 句…');
+  var q='/api/tts?text='+encodeURIComponent(iast)+'&voice=male&rate='+rate+'&format=';
+  audio.onerror=function(){
+    if(audio.src.indexOf('format=mp3')!==-1){audio.src=q+'wav';audio.play().catch(function(){});}
+    else{setStatus('音频暂忙，请点击上方「在交互式阅读器中打开」使用本地 ONNX 引擎');stopAll();}
+  };
+  audio.onended=function(){if(seqActive)playVerse(seqIdx+1,true);else{clearHighlight();setStatus('第 '+(idx+1)+' 句播放完成');}};
+  audio.src=q+'mp3';
+  audio.play().catch(function(){setStatus('浏览器限制了播放，请再次点击按钮');});
+}
+for(var m=0;m<vBtns.length;m++){(function(idx){vBtns[idx].addEventListener('click',function(){
+  if(seqIdx===idx&&!audio.paused){stopAll();}else{playVerse(idx,false);}
+});})(m);}
+if(playAll){playAll.addEventListener('click',function(){if(seqActive&&!audio.paused){stopAll();}else{playVerse(0,true);}});}
+if(rateBtn){rateBtn.addEventListener('click',function(){rate=rate===1.0?0.8:rate===0.8?0.9:1.0;rateBtn.textContent='语速：'+rate.toFixed(1)+'×';});}
+})();</script>`;
+
+/**
+ * Renders the full Multi-Script Dhāraṇī Verse Table with optional inline 48kHz click-to-play buttons.
+ */
+export function renderVerseTable(verses, totalVerseCount = 0, { chantable = 0 } = {}) {
+  if (!Array.isArray(verses) || verses.length === 0) return '';
+  const enrichedVerses = verses.map((v) => enrichSeoVerse(v));
+  const hasModern = enrichedVerses.some((v) => v && v.modernZh);
+  const hasClassical = enrichedVerses.some((v) => v && v.classicalZh);
+  const hasMeaning = enrichedVerses.some((v) => v && (v.meanZh || v.meanEn));
+  const enableAudio = chantable === 1 && enrichedVerses.some((v) => v && v.iast);
+
+  const rows = enrichedVerses
     .map((v, idx) => {
       const num = v.i != null ? v.i : idx + 1;
+      const playBtn =
+        enableAudio && v.iast
+          ? `<button type="button" class="verse-play-btn" data-iast="${escapeAttr(v.iast)}" aria-label="播放第 ${escapeAttr(num)} 句梵音" title="播放第 ${escapeAttr(num)} 句 48kHz 梵音">🔊</button>`
+          : '';
       const iastBlock = [
-        v.iast ? `<div class="iast"><strong>${escapeHtml(v.iast)}</strong></div>` : '',
+        v.iast ? `<div class="iast"><strong>${escapeHtml(v.iast)}</strong>${playBtn}</div>` : '',
         v.ipa ? `<div class="mono" style="color:var(--muted)">${escapeHtml(v.ipa)}</div>` : '',
       ].join('');
       const meanBlock = [
@@ -376,7 +551,7 @@ export function renderVerseTable(verses, totalVerseCount = 0) {
   <td class="siddham">${escapeHtml(v.siddham || '—')}</td>
   <td class="deva">${escapeHtml(v.deva || '—')}</td>
   <td>${iastBlock || '—'}</td>
-  <td>${escapeHtml(v.modernZh || '—')}</td>
+  ${hasModern ? `<td>${escapeHtml(v.modernZh || '—')}</td>` : ''}
   ${hasClassical ? `<td>${escapeHtml(v.classicalZh || '—')}</td>` : ''}
   ${hasMeaning ? `<td>${meanBlock || '—'}</td>` : ''}
 </tr>`;
@@ -384,9 +559,9 @@ export function renderVerseTable(verses, totalVerseCount = 0) {
     .join('\n');
 
   const truncatedNote =
-    totalVerseCount > verses.length
-      ? `<p class="card-sub">当前静态预览展示前 ${verses.length} 句（全咒共 ${formatNumber(totalVerseCount)} 句）；点击上方「在交互式阅读器中打开」可浏览完整全部咒句并逐句跟诵。</p>`
-      : '';
+    totalVerseCount > enrichedVerses.length
+      ? `<p class="card-sub">当前页面展示前 ${enrichedVerses.length} 句（全咒共 ${formatNumber(totalVerseCount)} 句）；点击上方「在交互式阅读器中打开」可浏览完整全部咒句并逐句跟诵。</p>`
+      : `<p class="card-sub">本页完整收录全咒全部 ${formatNumber(enrichedVerses.length)} 句，无截断对照。</p>`;
 
   return `<section aria-labelledby="verses-heading">
   <h2 id="verses-heading">多体梵文咒句音义对照表 · Multi-Script Verse Collation</h2>
@@ -399,7 +574,7 @@ export function renderVerseTable(verses, totalVerseCount = 0) {
           <th>悉昙梵字 (Siddhaṃ)</th>
           <th>天城文 (Devanāgarī)</th>
           <th>梵文 IAST &amp; IPA</th>
-          <th>现代汉语拼读</th>
+          ${hasModern ? '<th>现代汉语拼读</th>' : ''}
           ${hasClassical ? '<th>古汉语音译</th>' : ''}
           ${hasMeaning ? '<th>汉英逐句释义</th>' : ''}
         </tr>
@@ -409,6 +584,7 @@ ${rows}
       </tbody>
     </table>
   </div>
+  ${SSR_INLINE_PLAYER_SCRIPT}
 </section>`;
 }
 

@@ -9,6 +9,8 @@
  * `WeakMap` so Cloudflare isolates share cache while unit tests stay isolated).
  */
 
+import { enrichSeoVerse } from './sanskritRuntime.js';
+
 export const CANONICAL_ORIGIN = 'https://sarvakosa.com';
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -267,7 +269,17 @@ export async function loadDharaniAliases(context, request) {
 }
 
 export async function loadDharaniBucket(context, request, hex) {
-  return loadStaticJson(context, request, `/seo/dharani-buckets/bucket-${hex}.json.gz`);
+  const bucket = await loadStaticJson(context, request, `/seo/dharani-buckets/bucket-${hex}.json.gz`);
+  if (!bucket || typeof bucket !== 'object') return bucket;
+  if (!bucket.__enriched) {
+    for (const entry of Object.values(bucket)) {
+      if (entry && Array.isArray(entry.verses) && entry.verses.length > 0) {
+        entry.verses = entry.verses.map((v) => enrichSeoVerse(v));
+      }
+    }
+    Object.defineProperty(bucket, '__enriched', { value: true, enumerable: false });
+  }
+  return bucket;
 }
 
 export async function loadCanonCatalog(context, request) {

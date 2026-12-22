@@ -18,6 +18,7 @@ import {
   fetchCbetaPrimaryText,
   guardReadOnlyMethod,
   loadCanonCatalog,
+  loadDharaniAliases,
   loadMeritProfile,
   loadSitePages,
   loadSutraCatalogItem,
@@ -29,6 +30,7 @@ import {
   buildSutraHubSchema,
 } from '../../edge-lib/schemaOrg.js';
 import {
+  dharaniHref,
   escapeAttr,
   escapeHtml,
   formatNumber,
@@ -288,16 +290,21 @@ export async function onRequest(context) {
     const buleiList = Array.isArray(sitePages?.buleiList) ? sitePages.buleiList : [];
     const buleiMeta = buleiList.find((b) => b.id === sutra.bulei) || null;
 
-    // Fetch verified merit profile + on-demand CBETA full primary text (2.5s timeout, graceful degradation) + related sutras
-    const [meritRes, cbetaRes, catalogRes] = await Promise.allSettled([
+    // Fetch verified merit profile + on-demand CBETA full primary text (2.5s timeout, graceful degradation) + related sutras + linked flagship dhāraṇīs
+    const [meritRes, cbetaRes, catalogRes, aliasesRes] = await Promise.allSettled([
       loadMeritProfile(context, `canon:${sutra.id}`),
       fetchCbetaPrimaryText(sutra.col, sutra.id, 2500),
       loadCanonCatalog(context),
+      loadDharaniAliases(context),
     ]);
 
     const meritProfile = meritRes.status === 'fulfilled' ? meritRes.value : null;
     const cbetaText = cbetaRes.status === 'fulfilled' ? cbetaRes.value : null;
     const allCatalog = catalogRes.status === 'fulfilled' && Array.isArray(catalogRes.value) ? catalogRes.value : [];
+    const dharaniAliases = aliasesRes.status === 'fulfilled' ? aliasesRes.value : null;
+    const linkedDharanis = Array.isArray(dharaniAliases?.cbetaToSlugs?.[String(sutra.id || '').toUpperCase()])
+      ? dharaniAliases.cbetaToSlugs[String(sutra.id || '').toUpperCase()]
+      : [];
 
     const relatedSutras = allCatalog
       .filter((item) => item.id !== sutra.id && item.bulei === sutra.bulei)
@@ -415,6 +422,22 @@ export async function onRequest(context) {
 </section>`;
     }
 
+    const linkedDharanisHtml =
+      linkedDharanis.length > 0
+        ? `<section aria-labelledby="canonical-dharanis-heading">
+  <h2 id="canonical-dharanis-heading">本经核心陀罗尼完整梵文对照与 48kHz 跟诵 · Canonical Dhāraṇīs in This Sūtra</h2>
+  <div class="card-grid">${linkedDharanis
+    .map(
+      (d) => `<a class="card" href="${escapeAttr(dharaniHref(d.slug))}">
+    <div class="card-title">${escapeHtml(d.titleZh)}</div>
+    ${d.titleSkt ? `<div class="card-sub iast">${escapeHtml(d.titleSkt)}</div>` : ''}
+    <p class="card-desc">查看完整汉译流通原文、悉昙/天城/IAST 四体对照与 48kHz 古典梵音跟诵 →</p>
+  </a>`
+    )
+    .join('')}</div>
+</section>`
+        : '';
+
     let embeddedDharaniHtml = '';
     if (cbetaText && Array.isArray(cbetaText.dharani) && cbetaText.dharani.length > 0) {
       const dhItems = cbetaText.dharani
@@ -475,10 +498,14 @@ export async function onRequest(context) {
     href: spaHref,
     label: '▶ 在交互式阅读器中打开（48kHz 梵音跟诵 / 28语对照 / AI 问答）',
     secondaryLinks: [
+      ...(linkedDharanis[0]
+        ? [{ label: `🕉 完整咒文精校：${linkedDharanis[0].titleZh.split('（')[0]}`, href: dharaniHref(linkedDharanis[0].slug) }]
+        : []),
       { label: '🤖 就本经向佛学 AI 提问', href: `/?tab=buddhist-ai&ai=${encodeURIComponent(`请基于 CBETA ${sutra.id}《${titleZh}》原典讲解其核心义理与功德`)}` },
       { label: '📚 返回 CBETA 5,017 部总目', href: '/sutra' },
     ],
   })}
+  ${linkedDharanisHtml}
   ${metaGrid}
   ${renderMeritQuotesSection(meritProfile)}
   ${primaryTextHtml}

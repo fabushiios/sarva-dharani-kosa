@@ -13,6 +13,10 @@ import {
   TOPIC_GROUP_META,
   encodePathSegment,
 } from './seoAssets.js';
+import {
+  cleanDharaniDisplayTitle,
+  enrichSeoVerse,
+} from './sanskritRuntime.js';
 
 function mdCell(val) {
   return String(val ?? '')
@@ -108,7 +112,12 @@ export function renderDharaniDetailMarkdown({
   meritProfile,
   relatedEntries = [],
 }) {
-  const title = [entry.titleSimp || entry.titleZh, entry.titleSkt, entry.titleEn]
+  const displayTitle =
+    aliasRecord?.shortTitleZh ||
+    aliasRecord?.titleZh ||
+    cleanDharaniDisplayTitle(entry.titleSimp || entry.titleZh) ||
+    entry.id;
+  const title = [displayTitle, aliasRecord?.titleSkt || entry.titleSkt, aliasRecord?.titleEn || entry.titleEn]
     .filter(Boolean)
     .join(' · ');
   const spaUrl = `${CANONICAL_ORIGIN}/?dharani=${encodeURIComponent(entry.id)}`;
@@ -120,14 +129,14 @@ export function renderDharaniDetailMarkdown({
       metadata: [
         ['Entry ID', entry.id],
         ['Database', entry.dbLabel ? `${entry.dbLabel} (${entry.dbId})` : entry.dbId],
-        ['Taishō / Canon No.', entry.taishoNo],
+        ['Taishō / Canon No.', aliasRecord?.taishoNo || entry.taishoNo],
         ['CBETA ID', entry.cbetaId ? `[${entry.cbetaId}](${CANONICAL_ORIGIN}/sutra/${encodePathSegment(entry.cbetaId)}.md)` : ''],
         ['Translator / 译者', entry.translator],
         ['Sūtra Source / 出处', entry.sutraSource],
         ['Deity / 本尊', entry.deity],
-        ['Seed Syllable / 种子字', entry.bija],
+        ['Seed Syllable / 种子字', aliasRecord?.bija || entry.bija],
         ['Verses / 咒句数', entry.verseCount],
-        ['48kHz Sanskrit Neural Audio', entry.chantable === 1 ? `Available (${spaUrl}&listen=1)` : 'Text / Catalog record'],
+        ['48kHz Sanskrit Neural Audio', entry.chantable === 1 ? `Available (${canonicalUrl}#audio-player)` : 'Text / Catalog record'],
         ['Edition Citation', entry.editionCitation],
         ['External Primary Source', entry.sourceUrl],
       ],
@@ -140,6 +149,19 @@ export function renderDharaniDetailMarkdown({
     '',
   ];
 
+  if (aliasRecord?.popularZh || aliasRecord?.popularSktIast) {
+    lines.push('## 通行汉译全文与梵文速览 · Standard Liturgy & Full Text', '');
+    if (aliasRecord.popularSource) {
+      lines.push(`> 出处：${aliasRecord.popularSource}`, '');
+    }
+    if (aliasRecord.popularZh) {
+      lines.push(aliasRecord.popularZh, '');
+    }
+    if (aliasRecord.popularSktIast) {
+      lines.push(`**Sanskrit IAST**: ${aliasRecord.popularSktIast}`, '');
+    }
+  }
+
   if (Array.isArray(entry.verses) && entry.verses.length > 0) {
     lines.push('## 多体梵文咒句音义对照表 · Multi-Script Verse Collation', '');
     if (entry.verseCount > entry.verses.length) {
@@ -148,13 +170,19 @@ export function renderDharaniDetailMarkdown({
     lines.push('| # | 悉昙 Siddhaṃ | 天城文 Devanāgarī | IAST | IPA | 现代汉语拼读 | 古汉语音译 | 汉英释义 |');
     lines.push('|---:|---|---|---|---|---|---|---|');
     for (let idx = 0; idx < entry.verses.length; idx++) {
-      const v = entry.verses[idx];
+      const v = enrichSeoVerse(entry.verses[idx]);
       const mean = [v.meanZh, v.meanEn].filter(Boolean).join(' / ');
       lines.push(
         `| ${v.i ?? idx + 1} | ${mdCell(v.siddham)} | ${mdCell(v.deva)} | ${mdCell(v.iast)} | ${mdCell(v.ipa)} | ${mdCell(v.modernZh)} | ${mdCell(v.classicalZh)} | ${mdCell(mean)} |`
       );
     }
     lines.push('');
+  }
+
+  if (aliasRecord?.editionNotesZh || aliasRecord?.editionNotesEn) {
+    lines.push('## 版本源流与对勘说明 · Textual Recensions & Lineage', '');
+    if (aliasRecord.editionNotesZh) lines.push(aliasRecord.editionNotesZh, '');
+    if (aliasRecord.editionNotesEn) lines.push(aliasRecord.editionNotesEn, '');
   }
 
   if (entry.summaryZh) {

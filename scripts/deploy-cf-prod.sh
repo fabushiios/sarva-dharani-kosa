@@ -100,7 +100,7 @@ print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(ke
 EOF
 
 # 校验 SEO & GEO 核心静态文件 (robots.txt, sitemap.xml, llms.txt, openapi.json, seo shards) 完好无损
-for seo_file in dist/robots.txt dist/sitemap.xml dist/llms.txt dist/llms-full.txt dist/openapi.json dist/seo/canon-catalog.json.gz dist/seo/geo-search-index.json.gz dist/_routes.json; do
+for seo_file in dist/robots.txt dist/sitemap.xml dist/llms.txt dist/llms-full.txt dist/openapi.json dist/seo/canon-catalog.json.gz dist/seo/dharani-index.json.gz dist/seo/geo-search-index.json.gz dist/_routes.json; do
   if [ ! -s "${seo_file}" ]; then
     echo "❌ 缺少正式版 SEO/GEO 必需文件: ${seo_file}"
     exit 1

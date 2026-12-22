@@ -19,7 +19,7 @@
       "description": "Production Cloudflare Global Edge"
     }
   ],
-  "x-generated-at": "2026-12-12T17:08:11.101Z",
+  "x-generated-at": "2026-12-22T20:02:00.504Z",
   "paths": {
     "/api/geo/stats": {
       "get": {

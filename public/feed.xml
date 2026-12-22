@@ -3,7 +3,7 @@
   <id>https://sarvakosa.com/feed.xml</id>
   <title>梵音宝典 · Sarva-Dhāraṇī-Kośa — 佛典专题与梵文陀罗尼知识库</title>
   <subtitle>Pan-Buddhist Sanskrit Dhāraṇī, CBETA Complete Canon (5,017 Scriptures), Verified Merits &amp; Buddhist Encyclopedic Guides</subtitle>
-  <updated>2026-12-12T17:08:11.101Z</updated>
+  <updated>2026-12-22T20:02:00.504Z</updated>
   <link href="https://sarvakosa.com/feed.xml" rel="self" type="application/atom+xml" />
   <link href="https://sarvakosa.com/" rel="alternate" type="text/html" />
   <author><name>梵音宝典 · Sarva-Dhāraṇī-Kośa</name><uri>https://sarvakosa.com/about</uri></author>
@@ -14,7 +14,7 @@
     <title>四圣谛与八正道：佛教核心教义与初转法轮原典指南 · Four Noble Truths &amp; Noble Eightfold Path: Canonical Buddhist Guide</title>
     <link href="https://sarvakosa.com/topic/four-noble-truths-eightfold-path" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/four-noble-truths-eightfold-path.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="philosophy" />
     <summary type="text">四圣谛（苦、集、灭、道）与八正道是释迦牟尼佛于鹿野苑初转法轮（《杂阿含经》T02n0099 / 巴利《转法轮经》SN 56.11）宣说的全部佛法基石：如实照见苦之实相、断除贪爱集因、亲证涅槃寂灭、修习戒定慧八支圣道。 The Four Noble Truths (suffering, origin, cessation, path) and Noble Eightfold Path are the foundational teaching of the Buddha’s first discourse (Dhammacakkappavattana Sutta SN 56.11; Saṃyuktāgama T02n0099), shared across Theravāda, Mahāyāna, and Vajrayāna.</summary>
   </entry>
@@ -23,7 +23,7 @@
     <title>缘起性空与中观思想：十二因缘、缘起法身偈与龙树《中论》 · Dependent Origination (Pratītyasamutpāda), Emptiness (Śūnyatā) &amp; Madhyamaka</title>
     <link href="https://sarvakosa.com/topic/dependent-origination-emptiness" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/dependent-origination-emptiness.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="philosophy" />
     <summary type="text">「此有故彼有，此生故彼生」的缘起法（Pratītyasamutpāda）是佛陀自证的核心法印；龙树菩萨《中论》（T30n1564）阐明「众因缘生法，我说即是空，亦为是假名，亦是中道义」，奠定大乘中观空性哲学。 Dependent Origination (Pratītyasamutpāda)—&quot;when this exists, that comes to be&quot;—is the core law of Buddhism. Nāgārjuna’s Mūlamadhyamakakārikā (T30n1564) proves that everything dependently arisen is empty of fixed self-essence (śūnyatā), establishing the Middle Way.</summary>
   </entry>
@@ -32,7 +32,7 @@
     <title>因果业力、六道轮回与忏悔回向：佛经原典解析 · Karma, Rebirth, Six Realms &amp; Purification in Buddhist Scripture</title>
     <link href="https://sarvakosa.com/topic/karma-rebirth-six-realms" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/karma-rebirth-six-realms.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="philosophy" />
     <summary type="text">业（Karma）在佛法中特指「思心所」驱动的身语意造作，遵循因缘果报律而非宿命论。通过持戒、忏悔（如百字明、尊胜咒、七佛灭罪）与功德回向，善恶缘起得以转化并最终超越六道轮回。 In Buddhism, karma (intentional action of body, speech, and mind) operates through interdependent causality rather than rigid fatalism. Ethical conduct, repentance, purification dhāraṇīs, and merit dedication transform karma and lead beyond the six realms of saṃsāra.</summary>
   </entry>
@@ -41,7 +41,7 @@
     <title>菩萨道与六波罗蜜：发菩提心、六度万行与四摄法 · The Bodhisattva Path, Bodhicitta &amp; Six Pāramitās</title>
     <link href="https://sarvakosa.com/topic/bodhisattva-path-six-paramitas" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/bodhisattva-path-six-paramitas.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="philosophy" />
     <summary type="text">大乘菩萨道以「上求佛道、下化众生」的菩提心（Bodhicitta）为根本，透过布施、持戒、忍辱、精进、禅定、般若六波罗蜜（六度）与四摄法圆满悲智双运，历经十地终成无上正等正觉。 The Mahāyāna Bodhisattva Path is anchored in bodhicitta—the vow to awaken for all beings’ sake—and practiced through the Six Pāramitās (generosity, ethics, patience, diligence, meditation, wisdom) culminating in Buddhahood.</summary>
   </entry>
@@ -50,7 +50,7 @@
     <title>佛性与如来藏思想：《大般涅槃经》《胜鬘经》与《大乘起信论》 · Buddha-Nature &amp; Tathāgatagarbha: Nirvana Sutra, Śrīmālā &amp; Awakening of Faith</title>
     <link href="https://sarvakosa.com/topic/buddha-nature-tathagatagarbha" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/buddha-nature-tathagatagarbha.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="philosophy" />
     <summary type="text">如来藏（Tathāgatagarbha）与佛性（Buddhadhātu）思想宣示「一切众生悉有佛性」（《大般涅槃经》T12n0374），阐明众生本具清净觉悟潜能，仅被客尘烦恼遮覆，成为天台、华严、禅宗与藏传密教共同基石。 Buddha-nature (Buddhadhātu) and Tathāgatagarbha teachings—central to the Mahāparinirvāṇa Sūtra (T12n0374), Śrīmālādevī Sūtra (T12n0353), and Awakening of Faith (T32n1666)—affirm that every sentient being possesses the innate potential for complete Buddhahood.</summary>
   </entry>
@@ -59,7 +59,7 @@
     <title>五蕴、八识与唯识瑜伽行学派：《解深密经》《瑜伽师地论》《成唯识论》 · Five Skandhas, Eight Consciousnesses &amp; Yogācāra (Mind-Only) School</title>
     <link href="https://sarvakosa.com/topic/five-skandhas-mind-only-yogacara" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/five-skandhas-mind-only-yogacara.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="philosophy" />
     <summary type="text">佛教以五蕴（色、受、想、行、识）解构「实我」错觉；无著、世亲与玄奘弘扬之唯识瑜伽行学派（《解深密经》T16n0676、《瑜伽师地论》T30n1579、《成唯识论》T31n1585）进一步剖析八识、三性与「转识成智」之修证心理学。 Buddhism analyzes personal experience into Five Skandhas (form, feeling, perception, formations, consciousness). Yogācāra (Saṃdhinirmocana Sūtra T16n0676, Yogācārabhūmi T30n1579, Cheng Weishi Lun T31n1585) maps the Eight Consciousnesses, Three Natures, and transformation of consciousness into wisdom.</summary>
   </entry>
@@ -68,7 +68,7 @@
     <title>般若波罗蜜多心经：全文原文、梵文原典、白话释义与心经咒 · Heart Sutra (Prajñāpāramitāhṛdaya): Full Text, Sanskrit, Meaning &amp; Mantra</title>
     <link href="https://sarvakosa.com/topic/heart-sutra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/heart-sutra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《般若波罗蜜多心经》（玄奘译 T08n0251，全经仅 260 字）浓缩 600 卷《大般若经》精髓，以「照见五蕴皆空」「色即是空，空即是色」及揭谛神咒直指般若空性。本库提供梵汉全本、28 语译本与 48kHz 梵音跟诵。 The Heart Sutra (Prajñāpāramitāhṛdaya, Xuanzang trans. Taishō T08n0251, 260 Chinese characters) distills the entire Perfection of Wisdom literature into &quot;Form is emptiness, emptiness is form&quot; and the Gate Gate mantra.</summary>
   </entry>
@@ -77,7 +77,7 @@
     <title>金刚般若波罗蜜经（金刚经）：全文、六译对勘、四句偈与禅宗心印 · Diamond Sutra (Vajracchedikā Prajñāpāramitā): Full Text, Core Verses &amp; Meaning</title>
     <link href="https://sarvakosa.com/topic/diamond-sutra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/diamond-sutra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《金刚般若波罗蜜经》（鸠摩罗什译 T08n0235）以金刚利智斩断「我相、人相、众生相、寿者相」，以「应无所住而生其心」与「一切有为法，如梦幻泡影」启迪禅宗六祖慧能大悟，是汉传佛教最具影响力的般若经典。 The Diamond Sutra (Vajracchedikā Prajñāpāramitā, Kumārajīva trans. T08n0235) cuts through all four illusions of selfhood with diamond-like wisdom, famed for &quot;arising a mind without abiding&quot; and the concluding dream-like gāthā.</summary>
   </entry>
@@ -86,7 +86,7 @@
     <title>妙法莲华经（法华经）：会三归一、如来寿量品、普门品与陀罗尼品 · Lotus Sutra (Saddharmapuṇḍarīka): One Vehicle, Universal Gate &amp; Dhāraṇī Chapter</title>
     <link href="https://sarvakosa.com/topic/lotus-sutra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/lotus-sutra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《妙法莲华经》（鸠摩罗什译 T09n0262，七卷二十八品）被誉为「经中之王」，开权显实、会声闻缘觉菩萨三乘归入唯一佛乘，并含流传最广的《观世音菩萨普门品》与《陀罗尼品》。 The Lotus Sutra (Saddharmapuṇḍarīka, Kumārajīva trans. T09n0262, 28 chapters) is revered as the King of Sutras, revealing the One Buddha Vehicle (Ekayāna), the Buddha’s immeasurable lifespan, the Universal Gate of Avalokiteśvara (Ch. 25), and the Dhāraṇī Chapter (Ch. 26).</summary>
   </entry>
@@ -95,7 +95,7 @@
     <title>大方广佛华严经（华严经）：晋唐三译、普贤行愿品与法界缘起 · Avataṃsaka Sutra (Flower Garland Sutra): Three Translations &amp; Samantabhadra’s Ten Vows</title>
     <link href="https://sarvakosa.com/topic/avatamsaka-sutra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/avatamsaka-sutra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《大方广佛华严经》（六十华严 T09n0278、八十华严 T10n0279、四十华严 T10n0293）展现毗卢遮那佛重重无尽的法界缘起（帝网珠光、一即一切），并以《入法界品》善财童子五十三参及《普贤行愿品》十大愿王导归极乐。 The Avataṃsaka (Flower Garland) Sutra—extant in 60-fascicle (T09n0278), 80-fascicle (T10n0279), and 40-fascicle (T10n0293) editions—reveals the infinite mutual interpenetration of Indra’s Net and concludes with Sudhana’s 53 teachers and Samantabhadra’s Ten Great Vows.</summary>
   </entry>
@@ -104,7 +104,7 @@
     <title>净土三经与阿弥陀佛法门：《阿弥陀经》《无量寿经》《观经》与往生咒 · Pure Land Buddhism &amp; Amitābha: The Three Pure Land Sutras &amp; Rebirth Mantra</title>
     <link href="https://sarvakosa.com/topic/pure-land-amitabha" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/pure-land-amitabha.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">净土法门以《佛说无量寿经》（T12n0360，四十八大愿）、《观无量寿佛经》（T12n0365，十六观）与《佛说阿弥陀经》（T12n0366，执持名号）为根本三经，结合《往生咒》（T12n0368），以信、愿、行三资粮念佛求生西方极乐世界。 Pure Land Buddhism rests on the Three Pure Land Sutras—Infinite Life (T12n0360, Amitābha’s 48 Vows), Visualization (T12n0365), and Amitābha Sūtra (T12n0366)—together with the Rebirth Dhāraṇī (T12n0368), teaching faith, aspiration, and nianfo/nembutsu for rebirth in Sukhāvatī.</summary>
   </entry>
@@ -113,7 +113,7 @@
     <title>地藏菩萨本愿经与地藏法门：孝道报恩、超度拔苦与灭定业真言 · Kṣitigarbha (Earth Store) Bodhisattva Sutra &amp; Dharma Path</title>
     <link href="https://sarvakosa.com/topic/ksitigarbha-earth-store" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/ksitigarbha-earth-store.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《地藏菩萨本愿经》（唐实叉难陀译 T13n0412）被尊为「佛门孝经」，记述地藏菩萨「地狱不空，誓不成佛」之大愿、二十八种利益、七分获一之超度原则，配《地藏十轮经》（T13n0411）与《灭定业真言》为最广受奉持之消业报恩法门。 The Kṣitigarbha Bodhisattva Pūrvapraṇidhāna Sūtra (Taishō T13n0412) records Earth Store Bodhisattva’s vow not to attain Buddhahood until the hells are empty, detailing filial devotion, 28 blessings, and merit transfer alongside the Daśacakra Sūtra (T13n0411).</summary>
   </entry>
@@ -122,7 +122,7 @@
     <title>药师琉璃光如来本愿功德经与药师咒：十二大愿、延寿愈病与东方净琉璃世界 · Medicine Buddha (Bhaiṣajyaguru) Sutra, Twelve Vows &amp; Healing Mantra</title>
     <link href="https://sarvakosa.com/topic/medicine-buddha" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/medicine-buddha.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《药师琉璃光如来本愿功德经》（玄奘译 T14n0450）宣说东方净琉璃世界药师佛十二微妙大愿、十二药叉大将护持及《药师灌顶真言》，兼顾现世身心健康、延寿消灾、资生丰足与临终随愿往生净土。 The Medicine Buddha Sūtra (Bhaiṣajyaguru, Xuanzang trans. T14n0450; Gilgit Sanskrit edition) sets forth the Twelve Great Vows of the Master of Healing, the Twelve Yakṣa Generals, and the Medicine Buddha Dhāraṇī for holistic healing and longevity.</summary>
   </entry>
@@ -131,7 +131,7 @@
     <title>大佛顶首楞严经与楞严咒：七处征心、二十五圆通、五十阴魔与五会神咒 · Śūraṅgama Sutra &amp; Śūraṅgama Mantra: Zen Insight, 25 Sages &amp; 50 Skandha Māras</title>
     <link href="https://sarvakosa.com/topic/shurangama-sutra-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/shurangama-sutra-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《大佛顶首楞严经》（T19n0945，十卷）被誉为「开悟的楞严」，以七处征心、十番显见直指常住真心，详明观音耳根圆通、大势至念佛圆通、四种清净明诲、五十阴魔辨正，并于卷七宣说「咒中之王」五会《楞严咒》。 The Śūraṅgama Sūtra (Taishō T19n0945, 10 fascicles) is revered across Chinese Buddhism for its rigorous analysis of true mind, Avalokiteśvara’s ear-organ contemplation, the Four Clear Precepts, the 50 Skandha-Māra warnings, and the five-assembly Śūraṅgama Mantra.</summary>
   </entry>
@@ -140,7 +140,7 @@
     <title>维摩诘经·楞伽经·圆觉经：不二法门、达摩印心与顿渐修证三典 · Vimalakīrti, Laṅkāvatāra &amp; Perfect Enlightenment Sutras: Non-Duality &amp; Zen Roots</title>
     <link href="https://sarvakosa.com/topic/vimalakirti-lankavatara-yuanjue" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/vimalakirti-lankavatara-yuanjue.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《维摩诘所说经》（T14n0475，心净则佛土净、默然不二法门）、《楞伽阿跋多罗宝经》（T16n0670，达摩以之印心，融通唯识如来藏）与《圆觉经》（T17n0842，奢摩他·三摩钵提·禅那三观）合称禅宗与华严修证之三大心要经典。 The Vimalakīrtinirdeśa (T14n0475, non-duality &amp; lay bodhisattva mastery), Laṅkāvatāra (T16n0670, Bodhidharma’s Zen seal uniting Yogācāra and Buddha-nature), and Sūtra of Perfect Enlightenment (T17n0842) form the philosophical heart of East Asian contemplative Buddhism.</summary>
   </entry>
@@ -149,7 +149,7 @@
     <title>僧伽吒经·金光明最胜王经·梵网经：消业法门、护国圣典与菩萨戒本 · Saṅghāṭa Sutra, Golden Light Sutra &amp; Brahmajāla Bodhisattva Precepts</title>
     <link href="https://sarvakosa.com/topic/sanghata-suvarnaprabhasa-brahmajala" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/sanghata-suvarnaprabhasa-brahmajala.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="sutra" />
     <summary type="text">《僧伽吒经》（T13n0423，抄诵消五逆重罪与梦中净障）、《金光明最胜王经》（T16n0665，护国三经之一，含忏悔、辩才天女与大吉祥天女品）与《梵网经》（T24n1484，十重四十八轻菩萨戒）是汉藏佛教实修、护世与律仪之三大柱石。 The Saṅghāṭa Sūtra (T13n0423, famed for rapid karmic purification and dream-signs), Golden Light Sūtra (T16n0665, state protection &amp; confession), and Brahmajāla Sūtra (T24n1484, 10 major and 48 minor Bodhisattva precepts) anchor Mahāyāna purification, ethics, and ritual.</summary>
   </entry>
@@ -158,7 +158,7 @@
     <title>大悲咒专题：千手千眼大悲心陀罗尼原典、梵文四体对照与功德实证 · Great Compassion Mantra (Da Bei Zhou / Nīlakaṇṭha Dhāraṇī) Complete Guide</title>
     <link href="https://sarvakosa.com/topic/great-compassion-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/great-compassion-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">大悲咒为汉传佛教每日课诵最广之根本长咒，出自《千手千眼大悲心陀罗尼经》（T20n1060），兼具伽梵达摩古译、不空悉昙对音（T20n1061/1064）与房山石经 F27n1050 梵本，主拔苦予乐、十五善生与往生净土。 The Great Compassion Mantra (Nīlakaṇṭha Dhāraṇī, T20n1060 / T20n1064 / F27n1050) is East Asia’s quintessential compassion dhāraṇī of Thousand-Armed Avalokiteśvara, uniting textual precision, fifteen auspicious births, and 48kHz Sanskrit recitation.</summary>
   </entry>
@@ -167,7 +167,7 @@
     <title>观世音菩萨法门总览：六字大明咒、普门品、十一面、如意轮与不空羂索 · Avalokiteśvara (Guanyin) Dharma Hub: Oṃ Maṇi Padme Hūṃ &amp; Core Sutras</title>
     <link href="https://sarvakosa.com/topic/avalokitesvara-guanyin" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/avalokitesvara-guanyin.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">观世音菩萨（梵名 Avalokiteśvara，玄奘译观自在）是大乘佛教大悲愿力总代表，涵盖《普门品》（T09n0262）、《心经》（T08n0251）、《六字大明咒》（T20n1050）、《大悲咒》（T20n1060）、十一面、如意轮、不空羂索与白衣观音诸大法门。 Avalokiteśvara (Guanyin / Chenrezig) embodies the universal compassion of all Buddhas across East Asian and Himalayan Buddhism, encompassing the Heart Sutra (T08n0251), Universal Gate (T09n0262), Oṃ Maṇi Padme Hūṃ (T20n1050), Great Compassion, Eleven-Faced, Cintāmaṇicakra, and Amoghapāśa lineages.</summary>
   </entry>
@@ -176,7 +176,7 @@
     <title>佛教十小咒全集：早晚课十部陀罗尼梵文原典、拼音注音与经典出处 · Ten Small Mantras (Shi Xiao Zhou): Complete Chinese Buddhist Daily Liturgy Guide</title>
     <link href="https://sarvakosa.com/topic/ten-small-mantras" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/ten-small-mantras.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">佛教《十小咒》由明代玉琳国师汇编入《禅门日诵》，汇集如意宝轮王、消灾吉祥、功德宝山、准提、圣无量寿、药师灌顶、观音灵感、七佛灭罪、往生咒与大吉祥天女十部核心短咒，涵盖消业、延寿、护身、开智与往生。 The Ten Small Mantras (Daśa-Laghu-Dhāraṇī) form the standard daily morning chanting liturgy of Chinese Buddhism, bringing together ten concise canonical dhāraṇīs for wish-fulfillment, protection, healing, longevity, purification, and Pure Land rebirth.</summary>
   </entry>
@@ -185,7 +185,7 @@
     <title>尊胜陀罗尼·宝箧印陀罗尼·光明真言：密教三大灭罪超度神咒合考 · Uṣṇīṣavijayā, Kāraṇḍamudrā (Casket Seal) &amp; Mantra of Light: Supreme Purification Trio</title>
     <link href="https://sarvakosa.com/topic/usnisavijaya-karandamudra-guangming" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/usnisavijaya-karandamudra-guangming.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">《佛顶尊胜陀罗尼》（T19n0967）、《一切如来心秘密全身舍利宝箧印陀罗尼》（T19n1022A）与《不空羂索毗卢遮那佛大灌顶光真言》（T19n1002）并称唐密东密三大灭罪超度与造塔加持神咒，历代石经幢刻传千余年。 Uṣṇīṣavijayā (T19n0967), Kāraṇḍamudrā Casket Seal (T19n1022A), and the Mantra of Light (T19n1002) form East Asian Esoteric Buddhism’s premier triad of karma-purifying, stūpa-consecrating, and liberation-through-touch dhāraṇīs.</summary>
   </entry>
@@ -194,7 +194,7 @@
     <title>准提神咒、大随求与五护陀罗尼（Pañcarakṣā）：大乘守护与满愿法系 · Cundī, Mahāpratisarā &amp; Pañcarakṣā (Five Great Protectors) Dhāraṇī System</title>
     <link href="https://sarvakosa.com/topic/cundi-mahapratisara-pancaraksa" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/cundi-mahapratisara-pancaraksa.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">七俱胝佛母准提咒（T20n1077）与现存完整梵本《五护陀罗尼（Pañcarakṣā）》——大随求（T20n1153）、大孔雀明王（T19n0982）、大千摧碎、大寒林（T20n1156A）、大护明（T20n1155）——构成印度、尼泊尔与东亚最完备的大乘护身满愿法系。 Mother Cundī (T20n1077) and the fivefold Pañcarakṣā protective canon—Mahāpratisarā (T20n1153), Mahāmāyūrī (T19n0982), Mahāsāhasrapramardinī, Mahāśītavatī (T20n1156A), and Mahāmantrānusāriṇī (T20n1155)—form Mahāyāna Buddhism’s premier system of protection and wish-fulfillment.</summary>
   </entry>
@@ -203,7 +203,7 @@
     <title>文殊菩萨法门与智慧真言：五字心咒、八字大威德、四十二字门与真实名经 · Mañjuśrī Bodhisattva Wisdom Mantras: Oṃ A Ra Pa Ca Na Dhīḥ &amp; Nāmasaṃgīti</title>
     <link href="https://sarvakosa.com/topic/manjusri-wisdom-mantras" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/manjusri-wisdom-mantras.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">文殊师利菩萨（Mañjuśrī，妙吉祥）为「七佛之师」、诸佛大智化身，其核心真言体系涵盖五字真言（Oṃ a ra pa ca na dhīḥ，T20n1185A）、八字大威德真言（T20n1184）、四十二字门与续部之王《文殊真实名经》（T20n1187）。 Mañjuśrī, Bodhisattva of Transcendent Wisdom (&quot;Teacher of Seven Buddhas&quot;), is invoked through the five-syllable mantra (Oṃ a ra pa ca na dhīḥ, T20n1185A), the eight-syllable mantra (T20n1184), the 42-syllable Arapacana, and the Mañjuśrīnāmasaṃgīti (T20n1187).</summary>
   </entry>
@@ -212,7 +212,7 @@
     <title>绿度母、白度母与二十一度母礼赞：圣救度佛母梵藏汉经典指南 · Green Tārā, White Tārā &amp; 21 Praises: Ārya Tārā Mantras &amp; Texts</title>
     <link href="https://sarvakosa.com/topic/green-tara-white-tara" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/green-tara-white-tara.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">圣救度佛母（多罗菩萨 Ārya Tārā）为观世音菩萨大悲泪滴化现，代表诸佛迅疾事业总集。核心修持包括绿度母心咒（Oṃ tāre tuttāre ture svāhā）、白度母长寿心咒及《度母百八名赞》（T20n1105）。 Ārya Tārā (&quot;She Who Liberates&quot;) embodies the swift compassionate activity of all Buddhas, practiced through the Green Tārā mantra (Oṃ tāre tuttāre ture svāhā), White Tārā longevity mantra, 21 Praises, and 108 Names of Tārā (T20n1105).</summary>
   </entry>
@@ -221,7 +221,7 @@
     <title>金刚萨埵百字明与忏悔法门：百字明梵文、梁皇宝忏与慈悲三昧水忏 · Vajrasattva 100-Syllable Mantra &amp; Buddhist Repentance Liturgies</title>
     <link href="https://sarvakosa.com/topic/vajrasattva-purification-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/vajrasattva-purification-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">金刚萨埵百字明（《金刚顶经》T18n0865）为密教净障忏悔之王，汉传显教则有《梁皇宝忏》（T45n1909）与《慈悲三昧水忏》（T45n1910），皆依「四力忏悔」彻底净化业障、恢复清净戒体。 The Vajrasattva Hundred-Syllable Mantra (Vajraśekhara Tantra T18n0865) is the supreme Vajrayāna purification mantra, paralleling East Asian Mahāyāna repentance liturgies like the Liang Emperor Repentance (T45n1909) and Compassionate Water Repentance (T45n1910).</summary>
   </entry>
@@ -230,7 +230,7 @@
     <title>明王护法与财神法门：五大明王、秽迹爱染、雨宝陀罗尼、毗沙门与黄财神 · Wisdom Kings (Vidyārājas), Dharma Protectors &amp; Buddhist Wealth Deities</title>
     <link href="https://sarvakosa.com/topic/vidyarajas-protectors-wealth" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/vidyarajas-protectors-wealth.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">佛教忿怒明王（不动、降三世、军荼利、大威德、金刚夜叉、爱染、秽迹、马头）系诸佛慈悲折伏障难之「教令轮身」；佛教财神法门（《雨宝陀罗尼》T20n1162、毗沙门天王、黄财神、坚牢地天）则旨在资助修行、广行布施。 The Wrathful Wisdom Kings (Acala, Yamāntaka, Rāgarāja, Ucchuṣma, Hayagrīva) are compassionate Buddhas appearing fiercely to cut through stubborn delusion, while Buddhist wealth deities (Vasudhārā T20n1162, Vaiśravaṇa, Jambhala, Pṛthivī) foster generous livelihood supporting Dharma practice.</summary>
   </entry>
@@ -239,7 +239,7 @@
     <title>蒙山施食、瑜伽焰口与早晚课仪轨真言：净三业、甘露水、破地狱与大轮金刚 · Buddhist Daily Liturgy &amp; Shishi / Yankou Compassionate Food-Offering Mantras</title>
     <link href="https://sarvakosa.com/topic/shishi-yankou-daily-liturgy" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/shishi-yankou-daily-liturgy.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">汉传佛教早晚课与蒙山施食/瑜伽焰口仪轨（T21n1313、T21n1318、T18n0905）透过净三业真言、变食/甘露水真言、破地狱真言与大轮金刚陀罗尼，以无尽大悲心平等普济幽冥饿鬼与法界含灵。 Chinese Buddhist daily liturgies and Shishi / Yankou feeding rites (Taishō T21n1313, T21n1318, T18n0905) employ the Purifying Three Karmas, Nectar-Offering, Hell-Shattering, and Mahācakra Vajra mantras to nourish hungry ghosts and liberate suffering beings.</summary>
   </entry>
@@ -248,7 +248,7 @@
     <title>禅宗经典与祖师语录：《六祖坛经》、直指人心与五家七宗源流 · Chan / Zen Buddhism: Platform Sutra, Koans &amp; Patriarchal Lineages</title>
     <link href="https://sarvakosa.com/topic/chan-zen-buddhism" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/chan-zen-buddhism.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="tradition" />
     <summary type="text">禅宗（Chan / Zen）标举「教外别传，不立文字，直指人心，见性成佛」，以《六祖大师法宝坛经》（T48n2008）为汉地唯一尊称「经」之祖师语录，融摄《金刚经》《楞伽经》《心经》般若智慧，演化临济、曹洞等五家七宗。 Chan (Zen) Buddhism emphasizes direct awakening to one’s original Buddha-nature beyond conceptual fixation, anchored by the Sixth Patriarch’s Platform Sutra (T48n2008) alongside the Diamond and Laṅkāvatāra sutras and the Five Houses (Linji, Caodong, etc.).</summary>
   </entry>
@@ -257,7 +257,7 @@
     <title>天台宗与华严宗判教思想：摩诃止观、一心三观、五教十宗与法界缘起 · Tiantai &amp; Huayan Buddhism: Threefold Truth, Mohe Zhiguan &amp; Fourfold Dharmadhātu</title>
     <link href="https://sarvakosa.com/topic/tiantai-huayan-schools" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/tiantai-huayan-schools.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="tradition" />
     <summary type="text">天台宗（智顗《摩诃止观》T46n1911，依《法华经》立五时八教、一念三千、一心三观）与华严宗（法藏《华严五教章》T45n1866，依《华严经》立四法界、十玄门、六相圆融）共同构成汉传佛教最宏伟的圆教哲学与止观修证体系。 Tiantai (Zhiyi’s Mohe Zhiguan T46n1911: Threefold Truth &amp; 3,000 Realms in One Thought) and Huayan (Fazang’s Five Teachings T45n1866: Fourfold Dharmadhātu &amp; Indra’s Net) represent the architectural zenith of East Asian Buddhist philosophy and contemplative synthesis.</summary>
   </entry>
@@ -266,7 +266,7 @@
     <title>唐密、东密、台密与藏传金刚乘（Vajrayāna）：大日经、金刚顶经与三密相应 · Esoteric Buddhism (Tangmi, Shingon, Tendai &amp; Tibetan Vajrayāna)</title>
     <link href="https://sarvakosa.com/topic/esoteric-mikkyo-vajrayana" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/esoteric-mikkyo-vajrayana.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="tradition" />
     <summary type="text">密教（真言乘 / 金刚乘）以身结手印（Mudrā）、口诵真言（Mantra）、意观曼荼罗本尊（Maṇḍala）「三密相应」速疾契入佛果。唐密东密以《大日经》（T18n0848）、《金刚顶经》（T18n0865）与《苏悉地经》（T18n0893a）为三部大经，藏密则以甘珠尔事/行/瑜伽/无上瑜伽四部密续全备传流。 Esoteric Buddhism (Mantrayāna / Vajrayāna) unifies body (mudrā), speech (mantra), and mind (maṇḍala visualization) to realize awakening swiftly—anchored in East Asia by the Mahāvairocana (T18n0848), Vajraśekhara (T18n0865), and Susiddhikara (T18n0893a) tantras, and in Tibet by the fourfold Kangyur tantra system.</summary>
   </entry>
@@ -275,7 +275,7 @@
     <title>南传上座部与巴利护卫经（Paritta）全集：慈经、大吉祥经、宝经与转法轮经 · Theravāda Buddhism &amp; Pāli Paritta Protective Chants (28 Complete Suttas)</title>
     <link href="https://sarvakosa.com/topic/theravada-pali-paritta" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/theravada-pali-paritta.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="tradition" />
     <summary type="text">南传上座部佛教以巴利三藏（律、经、论）为依归，其核心护念课诵集《巴利护卫经（Paritta）》含《慈经》《大吉祥经》《宝经》《转法轮经》《阿吒那胝经》等二十八部圣典。本库 DB30 完整接入 SuttaCentral 巴利原典与中英对照。 Theravāda Buddhism preserves the Pāli Tipiṭaka and its cherished 28-sutta Paritta protective chanting anthology—including the Karaṇīyametta, Maṅgala, Ratana, and Dhammacakkappavattana Suttas—integrated in full via SuttaCentral (DB30).</summary>
   </entry>
@@ -284,7 +284,7 @@
     <title>CBETA 大正新修大藏经与汉文大藏经完全指南：21 部类、26 藏经与 5,017 部原典 · CBETA &amp; Taishō Tripiṭaka Complete Guide: 21 Divisions, 26 Canons &amp; 5,017 Scriptures</title>
     <link href="https://sarvakosa.com/topic/cbeta-taisho-tripitaka-guide" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/cbeta-taisho-tripitaka-guide.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="tradition" />
     <summary type="text">汉文大藏经（以《大正新修大藏经》T、`卍新纂续藏经` X、房山石经 F、嘉兴藏 J、南传大藏经 N 等 26 藏共 5,017 部典籍为主体）是世界保存最完整、跨度达两千年的佛典文献总库。本库完整支持 CBETA 5,017 部原典检索、28 语译本与 152,410 条功德实证。 The Chinese Buddhist Canon (CBETA XML-P5)—spanning 5,017 texts across 26 collections led by the Taishō Tripiṭaka (T), Xuzangjing (X), Fangshan Stone Canon (F), and Jiaxing Canon (J)—is the world’s largest preserved corpus of Buddhist scripture, fully searchable and linked here.</summary>
   </entry>
@@ -293,7 +293,7 @@
     <title>全球 30 大国际佛典与古写本数据库总览：CBETA、GRETIL、84000、CUDL、SAT、BDRC 与敦煌 · 30 Global Buddhist Manuscript &amp; Canon Databases: Scholarly Reference Directory</title>
     <link href="https://sarvakosa.com/topic/global-buddhist-manuscript-databases" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/global-buddhist-manuscript-databases.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="tradition" />
     <summary type="text">梵音宝典一站式整合并交叉索引全球 30 大权威佛典与写本机构（DB1–DB30）及 GRETIL、CBETA 全藏：涵盖房山石经、哥廷根 GRETIL、尼泊尔 DSBC、84000、剑桥 CUDL、敦煌 IDP、东大 SAT、维也纳 rKTs、高丽大藏经、BDRC、SuttaCentral 等，总计 14,522 条梵汉藏巴原典。 Sarva-Dhāraṇī-Kośa unifies 30 international academic Buddhist databases (DB1–DB30) alongside CBETA and GRETIL—bridging Fangshan, DSBC, 84000, Cambridge CUDL, IDP Dunhuang, UTokyo SAT, Vienna rKTs, Tripitaka Koreana, BDRC, Gandhari.org, and SuttaCentral across 14,522 entries.</summary>
   </entry>
@@ -302,7 +302,7 @@
     <title>悉昙梵字与古典梵语声明学（Śikṣā）发音完全指南：16 摩多、34 体文与 48kHz 神经梵音 · Sanskrit &amp; Siddhaṃ Script Phonetics Guide (Śikṣā): 16 Vowels, 34 Consonants &amp; 48kHz Audio</title>
     <link href="https://sarvakosa.com/topic/sanskrit-siddham-phonetics-guide" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/sanskrit-siddham-phonetics-guide.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="practice" />
     <summary type="text">悉昙体（Siddhaṃ，Unicode U+11580）是唐代玄奘、不空与空海传入东亚的佛教标准梵字，由 16 摩多（元音）与 34 体文（辅音）构成。本指南详解古典梵语声明学防吞短元音 a、五类发音部位、随韵 ṃ 与止韵 ḥ 发音法则。 Siddhaṃ (Unicode U+11580) is the classical Buddhist Sanskrit script transmitted across Tang China, Korea, and Japan, built from 16 vowels (mātṛkā) and 34 consonants (vyañjana). Master Śikṣā rules: preserving short &quot;a&quot;, five articulation points, anusvāra (ṃ), visarga (ḥ), and guru/laghu meter.</summary>
   </entry>
@@ -311,7 +311,7 @@
     <title>梵文种子字（Bīja）与两部曼荼罗全谱：Oṃ、A、Hūṃ、Hrīḥ、Dhīḥ、Bhrūṃ 密义解析 · Buddhist Seed Syllables (Bīja) &amp; Maṇḍala Guide: Oṃ, A, Hūṃ, Hrīḥ, Dhīḥ, Vaṃ</title>
     <link href="https://sarvakosa.com/topic/bija-seed-syllables-mandala" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/bija-seed-syllables-mandala.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="practice" />
     <summary type="text">种子字（Bīja）是以单一悉昙梵字总摄本尊全部悲智功德的「一字曼荼罗」，如阿字（A 𑖀 本不生）、唵字（Oṃ 𑖌𑖼 三身总持）、吽字（Hūṃ 𑖮𑖳𑖼 菩提心金刚）、纥哩字（Hrīḥ 𑖮𑖿𑖨𑖱𑖾 弥陀观音莲华部）与谛字（Dhīḥ 𑖠𑖱𑖾 文殊般若）。 Seed syllables (bīja) encapsulate an entire Buddha or Bodhisattva’s enlightened mandala into a single sacred Siddhaṃ glyph: A (unborn emptiness), Oṃ (three bodies), Hūṃ (indestructible bodhicitta), Hrīḥ (Amitābha/Avalokiteśvara compassion), Dhīḥ (Mañjuśrī wisdom), and Vaṃ (Vajradhātu Vairocana).</summary>
   </entry>
@@ -320,7 +320,7 @@
     <title>佛咒梵文正确读音与持诵仪轨完全指南：五不翻原则、汉音梵音比较与日常定课 · How to Recite Buddhist Mantras Correctly: Pronunciation, Etiquette &amp; Daily Practice</title>
     <link href="https://sarvakosa.com/topic/how-to-recite-buddhist-mantras" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/how-to-recite-buddhist-mantras.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="practice" />
     <summary type="text">持诵佛经陀罗尼遵循玄奘大师「五不翻」（秘密故不翻）古训：无论选用汉传唐音传承抑或古典梵语原音，皆须身心清净、咬字清晰、心念专注，做到「口念耳听心观」三业相应，切忌盲目求奇执相。 Following Xuanzang’s &quot;Five Untranslatables,&quot; Buddhist mantras are chanted in their sacred sounds rather than translated. Whether reciting in traditional Sino-Buddhist phonetics or restored Classical Sanskrit, clarity, mindfulness, compassion, and consistency are paramount.</summary>
   </entry>
@@ -329,7 +329,7 @@
     <title>佛经功德总览与大藏经 152,410 条实证原句库：八大功德分类与如法修福指南 · Buddhist Merits Encyclopedia: 152,410 Verified CBETA Primary-Source Quotes</title>
     <link href="https://sarvakosa.com/topic/buddhist-merits-encyclopedia" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/topic/buddhist-merits-encyclopedia.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="practice" />
     <summary type="text">梵音宝典 MERIT-SPEC v4.0 首次对全藏 9,043 部佛典逐段核验，提炼 3,969 部含实证功德经典与 152,410 条 CBETA 原文经证，按消业灭罪、增长福慧、开智证悟、满愿成就、息灾护身、超度往生、伏魔除障、延寿愈病八大类精确索引。 Sarva-Dhāraṇī-Kośa’s MERIT-SPEC v4.0 indexes 152,410 verbatim, paragraph-verified CBETA primary-source quotes across 3,969 Buddhist scriptures, organized into eight canonical merit categories and six target objects (sutra, dhāraṇī, Buddha-name, offering, relic/image, general Dharma).</summary>
   </entry>
@@ -338,7 +338,7 @@
     <title>大悲咒（千手千眼观世音菩萨广大圆满无碍大悲心陀罗尼） (Nīlakaṇṭha-dhāraṇī (Mahākaruṇā-citta-dhāraṇī)) — Great Compassion Mantra (Nīlakaṇṭha Dhāraṇī / Mahākaruṇā Dhāraṇī)</title>
     <link href="https://sarvakosa.com/dharani/great-compassion-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/great-compassion-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">大悲咒（梵名 Nīlakaṇṭha-dhāraṇī）出自《千手千眼观世音菩萨广大圆满无碍大悲心陀罗尼经》（T20n1060），全咒 84 句，为观世音菩萨大悲愿力总持。本页提供房山石经与大正藏原典、悉昙/天城/IAST 四体对照、现代拼音读音及 48kHz 梵音跟诵。 The Great Compassion Mantra (Nīlakaṇṭha Dhāraṇī, Taishō T20n1060) is the foundational 84-line compassion dhāraṇī of Avalokiteśvara. This canonical edition provides Siddhaṃ, Devanāgarī, IAST Sanskrit, Chinese phonetics, CBETA merit citations, and 48kHz neural Sanskrit recitation.</summary>
   </entry>
@@ -347,7 +347,7 @@
     <title>青颈观自在菩萨大悲心陀罗尼（悉昙精校本） (Ārya-Nīlakaṇṭha-Lokeśvara-dhāraṇī) — Nīlakaṇṭha Lokeśvara Compassion Dhāraṇī (Siddhaṃ Edition)</title>
     <link href="https://sarvakosa.com/dharani/nilakantha-siddham-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/nilakantha-siddham-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">青颈观自在菩萨大悲心陀罗尼为大悲咒之早出梵本原型，见于不空三藏译《青颈观自在菩萨心陀罗尼经》（T20n1113B）及日本东密悉昙传承。本页完整对照悉昙梵字、天城文、IAST 与义理注释。 The Nīlakaṇṭha Lokeśvara Dhāraṇī (Taishō T20n1113B) represents the concise Sanskrit prototype of the Great Compassion Mantra preserved in the East Asian Siddhaṃ lineage.</summary>
   </entry>
@@ -356,7 +356,7 @@
     <title>楞严咒（大佛顶首楞严大白伞盖无能胜大陀罗尼） (Śūraṅgama-mantra (Sarvatathāgatoṣṇīṣa-sitātapatrā-mahādhāraṇī)) — Śūraṅgama Mantra (Great White Parasol / Sitātapatrā Mahā-Dhāraṇī)</title>
     <link href="https://sarvakosa.com/dharani/shurangama-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/shurangama-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">楞严咒（大佛顶首楞严神咒）出自《大佛顶如来密因修证了义诸菩萨万行首楞严经》（T19n0945）卷七，共分五会 427–487 句，被誉为「咒中之王」。本页收录房山石经完整 487 句悉昙与梵文全本、逐句音义及 48kHz 梵音跟诵。 The Śūraṅgama Mantra (Taishō T19n0945, Fascicle 7; Fangshan F28n1071) is the famed &quot;King of Mantras&quot; in five assemblies (~487 lines), invoking the Uṣṇīṣa Sitātapatrā protection. Includes complete Sanskrit IAST, Siddhaṃ, Chinese phonetics, and 48kHz recitation.</summary>
   </entry>
@@ -365,7 +365,7 @@
     <title>大白伞盖佛母无能胜大回遮母陀罗尼（GRETIL 梵本） (Ārya-tathāgatoṣṇīṣa-sitātapatrā-nāmāparājitā-mahāpratyaṅgirā) — Sitātapatrā Aparājitā Mahāpratyaṅgirā Dhāraṇī (GRETIL Sanskrit)</title>
     <link href="https://sarvakosa.com/dharani/sitatapatra-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/sitatapatra-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">《大白伞盖佛母陀罗尼》为梵文贝叶经原典（GRETIL / DSBC No.4），与《大正藏》T19n0976 及《楞严咒》同源，主息灾回遮、守护行者免遭横难与非人障碍。 The critical Sanskrit palm-leaf edition (GRETIL / DSBC No.4) of the Sitātapatrā Aparājitā Dhāraṇī, cognate with Taishō T19n0976 and the Śūraṅgama Mantra.</summary>
   </entry>
@@ -374,7 +374,7 @@
     <title>佛顶尊胜陀罗尼（尊胜咒） (Sarvadurgatipariśodhanī Uṣṇīṣavijayā-dhāraṇī) — Uṣṇīṣavijayā Dhāraṇī (Victorious Crown Dhāraṇī)</title>
     <link href="https://sarvakosa.com/dharani/usnisavijaya-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/usnisavijaya-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">佛顶尊胜陀罗尼（梵名 Uṣṇīṣavijayā-dhāraṇī）出自唐佛陀波利译《佛顶尊胜陀罗尼经》（T19n0967），系世尊为救护善住天子七返恶道而说，主净除一切恶道业障、增寿延年。本页收录完整 100 句房山石经与悉昙梵本。 The Uṣṇīṣavijayā Dhāraṇī (Taishō T19n0967 / Fangshan F27n1062) purifies all lower-realm karmic obstacles and extends longevity; taught by the Buddha to save the deva Susthita.</summary>
   </entry>
@@ -383,7 +383,7 @@
     <title>一切如来心秘密全身舍利宝箧印陀罗尼（宝箧印咒） (Sarvatathāgatādhiṣṭhāna-hṛdaya-guhyadhātu-karaṇḍa-mudrā-dhāraṇī) — Casket Seal Dhāraṇī (Kāraṇḍamudrā / Sarvatathāgatādhiṣṭhāna Dhāraṇī)</title>
     <link href="https://sarvakosa.com/dharani/karandamudra-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/karandamudra-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">宝箧印陀罗尼出自唐不空三藏译《一切如来心秘密全身舍利宝箧印陀罗尼经》（T19n1022A），为十方三世一切如来全身舍利加持总持，功德涵盖超度亡灵、礼塔供养、消灾满愿与速证菩提。 The Casket Seal Dhāraṇī (Taishō T19n1022A, trans. Amoghavajra) embodies the relic-blessing of all Tathāgatas, renowned for liberating beings from suffering, consecrating stūpas, and fulfilling aspirations.</summary>
   </entry>
@@ -392,7 +392,7 @@
     <title>大随求陀罗尼（普遍光明清净炽盛如意宝印心无能胜大明王） (Mahāpratisarā-mahāvidyārājñī-dhāraṇī (Pañcarakṣā I)) — Mahāpratisarā Mahāvidyārājñī Dhāraṇī (Hidas Complete Critical Edition)</title>
     <link href="https://sarvakosa.com/dharani/mahapratisara-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/mahapratisara-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">大随求陀罗尼为大乘密教《五护陀罗尼（Pañcarakṣā）》之首，出自不空译《普遍光明清净炽盛如意宝印心无能胜大明王大随求陀罗尼经》（T20n1153）。本页收录 Hidas 博士校勘 445 句无截断梵文全本与 48kHz 梵音。 First of the Five Great Protectors (Pañcarakṣā), the Mahāpratisarā Dhāraṇī (Taishō T20n1153) grants universal protection and wish-fulfillment. Features Gergely Hidas’s unabridged 445-verse Sanskrit critical edition.</summary>
   </entry>
@@ -401,7 +401,7 @@
     <title>光明真言（不空羂索毗卢遮那佛大灌顶光真言） (Oṃ amogha vairocana mahāmudrā maṇi padma jvala pravarttaya hūṃ) — Mantra of Light (Prabhāsvara / Amoghapāśa Vairocana Mantra)</title>
     <link href="https://sarvakosa.com/dharani/mantra-of-light" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/mantra-of-light.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">光明真言全称《不空羂索毗卢遮那佛大灌顶光真言》（T19n1002），凡 23 梵字，为大日如来一切诸佛总持。经载以土沙加持散洒亡者墓塔可令罪障消除、往生西方极乐国土。 The 23-syllable Mantra of Light (Taishō T19n1002) is the supreme Vairocana empowerment mantra of East Asian Esoteric Buddhism, famed for purifying karma and liberating the deceased via blessed sand (kaji-dosha).</summary>
   </entry>
@@ -410,7 +410,7 @@
     <title>金刚萨埵百字明与心咒 (Vajrasattva-śatākṣara-mantra (Oṃ vajrasattva samayam anupālaya…)) — Vajrasattva 100-Syllable Purification Mantra (Śatākṣara)</title>
     <link href="https://sarvakosa.com/dharani/vajrasattva-hundred-syllable" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/vajrasattva-hundred-syllable.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">金刚萨埵百字明为汉藏东密共同尊奉的「忏悔之王」，出自《金刚顶经》体系（T18n0865），专主清净破戒违犯三昧耶之罪障与补足修法阙漏，兼具百字长咒与六字心咒 Oṃ Vajrasattva Hūṃ。 The Vajrasattva Hundred-Syllable Mantra (Śatākṣara, Vajraśekhara Tantra T18n0865) is the foremost Vajrayāna purification mantra for repairing samaya commitments and clearing karmic obscurations.</summary>
   </entry>
@@ -419,7 +419,7 @@
     <title>大宝广博楼阁善住秘密陀罗尼 (Mahāmaṇivipulavimāna-supratiṣṭhita-guhyaparamarahasya-kalparāja-dhāraṇī) — Mahāmaṇivipulavimāna Supratiṣṭhita Guhya Dhāraṇī</title>
     <link href="https://sarvakosa.com/dharani/mahamanivipulavimana-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/mahamanivipulavimana-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">《大宝广博楼阁善住秘密陀罗尼》出自不空译 T19n1005A 及 Klaus Wille 校勘梵文贝叶本，含根本咒、心咒与随心咒，具灭五无间罪、满诸善愿与速成悉地之大威德。 The Jewel-Palace Secret Dhāraṇī (Taishō T19n1005A; Klaus Wille critical Sanskrit edition) encompasses root, heart, and auxiliary heart mantras for purifying severe karma and attaining siddhi.</summary>
   </entry>
@@ -428,7 +428,7 @@
     <title>般若波罗蜜多心经梵本与揭谛咒 (Prajñāpāramitāhṛdayasūtra (Gate gate pāragate pārasaṃgate bodhi svāhā)) — Heart Sutra Sanskrit &amp; Mantra (Gate Gate Pāragate Pārasaṃgate Bodhi Svāhā)</title>
     <link href="https://sarvakosa.com/dharani/heart-sutra-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/heart-sutra-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">《般若波罗蜜多心经》梵文原典（GRETIL prajnhsu.htm）与玄奘译本（T08n0251）对照，完整呈现「色即是空，空即是色」及大神咒「Gate gate pāragate pārasaṃgate bodhi svāhā（揭谛揭谛，波罗揭谛，波罗僧揭谛，菩提萨婆诃）」四体梵音与 48kHz 跟诵。 Complete Sanskrit Heart Sutra (Prajñāpāramitāhṛdaya, GRETIL / Taishō T08n0251) featuring the supreme wisdom mantra &quot;Gate gate pāragate pārasaṃgate bodhi svāhā&quot; with Siddhaṃ, Devanāgarī, IAST, IPA, and 48kHz audio.</summary>
   </entry>
@@ -437,7 +437,7 @@
     <title>心经咒悉昙梵本（揭谛揭谛波罗揭谛） (Oṃ gate gate pāragate pārasaṃgate bodhi svāhā) — Heart Sutra Mantra (Siddhaṃ Script Edition)</title>
     <link href="https://sarvakosa.com/dharani/heart-sutra-siddham-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/heart-sutra-siddham-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">般若波罗蜜多心经真言悉昙精校本，完整展示悉昙梵字、天城体、IAST 音标及东密传本首加 Oṃ 字之持诵对照。 Focused Siddhaṃ calligraphy and phonetic guide to the Heart Sutra Mantra (Oṃ gate gate pāragate pārasaṃgate bodhi svāhā).</summary>
   </entry>
@@ -446,7 +446,7 @@
     <title>般若佛母真言（诸佛之母般若波罗蜜多心咒） (Prajñāpāramitā-hṛdaya-mantra) — Prajñāpāramitā Devī Mantra (Mother of All Buddhas)</title>
     <link href="https://sarvakosa.com/dharani/prajnaparamita-mother-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/prajnaparamita-mother-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">般若佛母为十方三世诸佛之智慧法身母，其真言摄尽大般若经空性实相义理，主开启甚深无漏般若智慧。 Mantra of Prajñāpāramitā, Mother of All Buddhas, distilling the Perfection of Wisdom into sacred syllables for cultivating insight into emptiness.</summary>
   </entry>
@@ -455,7 +455,7 @@
     <title>如意宝轮王陀罗尼（十小咒第一 · 如意轮观音咒） (Cintāmaṇicakra-avalokiteśvara-dhāraṇī) — Cintāmaṇicakra Dhāraṇī (Wish-Fulfilling Wheel Avalokiteśvara)</title>
     <link href="https://sarvakosa.com/dharani/cintamanicakra-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/cintamanicakra-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">如意宝轮王陀罗尼位列汉传佛教《十小咒》之首，出自《如意轮陀罗尼经》（T20n1080），含根本咒、心咒与随心咒，能满众生世出世间一切善愿，转烦恼为菩提。 First of the Ten Small Mantras of Chinese Buddhism (Taishō T20n1080), invoking Cintāmaṇicakra Avalokiteśvara to fulfill wholesome aspirations and awaken wisdom.</summary>
   </entry>
@@ -464,7 +464,7 @@
     <title>消灾吉祥神咒（炽盛光大威德消灾吉祥陀罗尼 · 十小咒第二） (Tejorāśi-uṣṇīṣa-dhāraṇī (Āpad-nivāraṇa-maṅgala-dhāraṇī)) — Disaster-Averting Auspicious Dhāraṇī (Tejorāśi / Jvāloṣṇīṣa)</title>
     <link href="https://sarvakosa.com/dharani/jvalosnisa-xiaozai-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/jvalosnisa-xiaozai-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">消灾吉祥神咒出自唐不空译《炽盛光大威德消灾吉祥陀罗尼经》（T19n0963），位列《十小咒》第二，主平息星宿灾变、水火疾疫及一切不祥横难，转祸为福。 Second of the Ten Small Mantras (Taishō T19n0963, trans. Amoghavajra), invoking Tejorāśi Buddha to avert planetary afflictions, calamities, and misfortunes.</summary>
   </entry>
@@ -473,7 +473,7 @@
     <title>准提神咒（七俱胝佛母心大准提陀罗尼 · 十小咒第四） (Namaḥ saptānāṃ samyaksaṃbuddha-koṭīnāṃ tadyathā oṃ cale cule cunde svāhā) — Cundī Dhāraṇī (Mother of Seventy Million Buddhas Mantra)</title>
     <link href="https://sarvakosa.com/dharani/cundi-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/cundi-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">准提神咒（梵文 Oṃ cale cule cunde svāhā）出自《七俱胝佛母所说准提陀罗尼经》（T20n1077）及《大乘庄严宝王经》（T20n1050），号称「神咒之王」，在家出家皆可无碍持诵，主消业开智、护身满愿。 The Cundī Dhāraṇī (Taishō T20n1077; Oṃ cale cule cunde svāhā) is universally accessible to lay and monastic practitioners alike for purification, wisdom, and wish-fulfillment.</summary>
   </entry>
@@ -482,7 +482,7 @@
     <title>七俱胝准提大身陀罗尼（房山石经完整长咒） (Saptakoṭibuddhamātṛ-cundī-mahākāya-dhāraṇī) — Cundī Mahākāya Extended Dhāraṇī (Fangshan Stone Canon)</title>
     <link href="https://sarvakosa.com/dharani/cundi-long-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/cundi-long-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">房山石经《释教最上乘秘密藏陀罗尼集》卷六收录之 97 句七俱胝准提大身长咒，保存了罕见的准提曼荼罗护持与息灾增益广本真言。 Unabridged 97-line extended Cundī Dhāraṇī preserved in the Liao-dynasty Fangshan Stone Canon (F28n1071, Fascicle 6).</summary>
   </entry>
@@ -491,7 +491,7 @@
     <title>圣无量寿决定光明王陀罗尼（长寿佛心咒 · 十小咒第五） (Aparimitāyur-jñāna-suścittatejorāja-dhāraṇī) — Aparimitāyus Longevity Dhāraṇī (Boundless Life &amp; Wisdom)</title>
     <link href="https://sarvakosa.com/dharani/aparimitayur-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/aparimitayur-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">圣无量寿决定光明王陀罗尼出自宋法贤译《大乘圣无量寿决定光明王如来陀罗尼经》（T19n0936）及尼泊尔梵文贝叶本（DSBC No.3），系藏汉共尊之长寿佛根本咒，主延年益寿、消除短命横死、临终往生极乐。 The Aparimitāyus Dhāraṇī (Taishō T19n0936; DSBC No.3 critical Sanskrit edition) is the classic Mahāyāna longevity dhāraṇī of Amitāyus for extending life and removing untimely-death karma.</summary>
   </entry>
@@ -500,7 +500,7 @@
     <title>药师灌顶真言（药师琉璃光如来本愿功德经梵本 · 十小咒第六） (Bhaiṣajyaguru-vaiḍūryaprabharāja-dhāraṇī) — Medicine Buddha Dhāraṇī (Bhaiṣajyaguru Consecration Mantra)</title>
     <link href="https://sarvakosa.com/dharani/medicine-buddha-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/medicine-buddha-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">药师灌顶真言出自《药师琉璃光如来本愿功德经》（T14n0450）及吉尔吉特梵本（Vaidya BST 17），核心心咒「Tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye bhaiṣajya-samudgate svāhā」，主除病离苦、延寿安康、资生丰足。 The Medicine Buddha Dhāraṇī (Bhaiṣajyaguru Sūtra, Taishō T14n0450 / Gilgit Sanskrit BST 17) heals physical and mental afflictions and fulfills the Twelve Great Vows of the Lapis Lazuli Tathāgata.</summary>
   </entry>
@@ -509,7 +509,7 @@
     <title>药师琉璃光如来心咒（悉昙与藏梵对照本） (Tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye rājasamudgate svāhā) — Medicine Buddha Heart Mantra (Oṃ Bhaiṣajye Bhaiṣajye)</title>
     <link href="https://sarvakosa.com/dharani/medicine-buddha-heart-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/medicine-buddha-heart-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">药师佛心咒（T19n0922 仪轨悉昙本）为药师灌顶真言精要核心，便于日常早晚定课及加持医药净水时反复持诵。 Concise Siddhaṃ edition of the Medicine Buddha Heart Mantra (Taishō T19n0922) for daily healing meditation and blessing medicine.</summary>
   </entry>
@@ -518,7 +518,7 @@
     <title>七佛灭罪真言系（过去七佛无能胜陀罗尼 · 十小咒第八） (Saptabuddha-aparājita-dhāraṇī) — Seven Buddhas Purification Dhāraṇī (Saptabuddha Pāpa-kṣaya)</title>
     <link href="https://sarvakosa.com/dharani/saptabuddha-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/saptabuddha-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">过去七佛陀罗尼系出自《大方等陀罗尼经》（T21n1339）与房山石经 F28n1071，为毗婆尸佛至释迦牟尼佛过去七佛共说之灭罪忏悔总持，主忏除四重五逆重罪、增长福德。 Purification dhāraṇī proclaimed by the Seven Past Buddhas (Vipaśyin through Śākyamuni) for confessing and extinguishing grave transgressions.</summary>
   </entry>
@@ -527,7 +527,7 @@
     <title>往生咒与阿弥陀佛心咒（拔一切业障根本得生净土陀罗尼 · 十小咒第九） (Amitābha-hṛdaya-mantra &amp; Sukhāvatīvyūha-dhāraṇī (Oṃ amideva hrīḥ)) — Amitābha Rebirth Mantra &amp; Heart Mantra (Sukhāvatīvyūha Dhāraṇī)</title>
     <link href="https://sarvakosa.com/dharani/amitabha-rebirth-mantra" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/amitabha-rebirth-mantra.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">往生净土神咒（T12n0368）与阿弥陀佛心咒 Oṃ amideva hrīḥ（T19n0930）系净土宗早晚课核心真言，主拔除一切业障根本、超度亡灵、现世安乐、临终往生西方极乐世界。 The Pure Land Rebirth Dhāraṇī (Taishō T12n0368) and Amitābha Heart Mantra (Oṃ amideva hrīḥ, T19n0930) uproot karmic obstacles and guide practitioners to Sukhāvatī Pure Land.</summary>
   </entry>
@@ -536,7 +536,7 @@
     <title>大吉祥天女咒（善女天咒 · 十小咒第十） (Śrīmahādevī-vyākaraṇa (Mahāśrīdevī-dhāraṇī)) — Mahāśrīdevī Auspicious Dhāraṇī (Śrīmahādevī Vyākaraṇa)</title>
     <link href="https://sarvakosa.com/dharani/mahasridevi-dharani" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/mahasridevi-dharani.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">大吉祥天女咒又称善女天咒，出自《金光明最胜王经》（T16n0665）及《大吉祥天女十二名号经》（T21n1252a），位列《十小咒》第十，主除贫穷困厄、增益资粮福德、圆满所愿。 Tenth of the Ten Small Mantras (Golden Light Sūtra T16n0665 / T21n1252a; DSBC No.7 critical Sanskrit edition), invoking Mahāśrīdevī for abundance, auspiciousness, and freedom from poverty.</summary>
   </entry>
@@ -545,7 +545,7 @@
     <title>六字大明咒（唵嘛呢叭咪吽 · 观世音菩萨心咒） (Ṣaḍakṣarī-vidyā (Oṃ maṇi padme hūṃ)) — Six-Syllable Mantra of Avalokiteśvara (Oṃ Maṇi Padme Hūṃ)</title>
     <link href="https://sarvakosa.com/dharani/om-mani-padme-hum" rel="alternate" type="text/html" />
     <link href="https://sarvakosa.com/dharani/om-mani-padme-hum.md" rel="alternate" type="text/markdown" />
-    <updated>2026-12-12T17:08:11.101Z</updated>
+    <updated>2026-12-22T20:02:00.504Z</updated>
     <category term="dharani" />
     <summary type="text">六字大明咒「Oṃ maṇi padme hūṃ（唵嘛呢叭咪吽）」出自《佛说大乘庄严宝王经》（T20n1050），为观世音菩萨微妙本心，六字对应净除六道烦恼、圆满六波罗蜜。本页提供悉昙/天城/IAST 四体及 48kHz 梵音。 Oṃ Maṇi Padme Hūṃ (Ṣaḍakṣarī Vidyā, Kāraṇḍavyūha Sūtra T20n1050) is the six-syllable compassion mantra of Avalokiteśvara, purifying the six realms and perfecting the six pāramitās.</summary>
   </entry>

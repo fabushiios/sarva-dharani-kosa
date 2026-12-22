@@ -33,6 +33,10 @@ import {
   DHARANI_ID_TO_SLUG,
   DHARANI_SLUG_TO_ID,
 } from '../src/data/seo/dharaniAliases';
+import {
+  DHARANI_POPULAR_ENRICHMENT,
+  buildTailoredHowToSteps,
+} from '../src/data/seo/dharaniPopularTexts';
 import { PAN_BUDDHIST_TOPICS } from '../src/data/seo/panBuddhistTopics';
 import { SITE_GLOBAL_FAQS, SITE_STATIC_PAGES } from '../src/data/seo/siteFaqAndAbout';
 import {
@@ -62,10 +66,11 @@ const HF_CANON_CATALOG_URL =
 
 const DHARANI_BUCKET_COUNT = 64;
 const GLOSSARY_BUCKET_COUNT = 32;
-const MAX_VERSES_PER_SEO_ENTRY = 24;
-const MAX_VERSES_CORE_CANON_ENTRY = 4;
-const MAX_VERSES_LONGTAIL_SEO_ENTRY = 2;
-const MAX_LONGTAIL_VERSE_CHARS = 96;
+// Full untruncated verse limits: Siddham/Devanagari/IPA are derived at Edge SSR time
+// via `edge-lib/sanskritRuntime.js`, allowing 100% full mantra texts within the 8 MiB gz budget.
+const MAX_VERSES_PER_SEO_ENTRY = 600;
+const MAX_VERSES_CORE_CANON_ENTRY = 600;
+const MAX_VERSES_LONGTAIL_SEO_ENTRY = 600;
 const MAX_URLS_PER_SITEMAP = 5000;
 const MAX_SEO_FILE_GZ_BYTES = 1024 * 1024; // 1 MiB
 const MAX_SEO_TOTAL_GZ_BYTES = 8 * 1024 * 1024; // 8 MiB
@@ -316,13 +321,13 @@ interface MeritsMetaPayload {
 interface DharaniSeoVerse {
   i: number;
   iast: string;
-  siddham: string;
-  deva: string;
-  ipa: string;
-  modernZh: string;
-  classicalZh: string;
-  meanZh: string;
-  meanEn: string;
+  siddham?: string;
+  deva?: string;
+  ipa?: string;
+  modernZh?: string;
+  classicalZh?: string;
+  meanZh?: string;
+  meanEn?: string;
 }
 
 interface DharaniSeoRecord {
@@ -1061,6 +1066,63 @@ async function main() {
   let indexableDharanis = 0;
   let chantableDharanis = 0;
 
+  // Load verbatim Taishō Esoteric dharani fulltext & T19n0945 XML once for flagship popular-text enrichment
+  let taishoDharaniFulltext: Record<string, string> = {};
+  const taishoFulltextPath = path.join(DATA_DIR, 'raw', 'taisho', 'dharani-fulltext.json');
+  if (fs.existsSync(taishoFulltextPath)) {
+    try {
+      taishoDharaniFulltext = JSON.parse(fs.readFileSync(taishoFulltextPath, 'utf8')) as Record<string, string>;
+    } catch {
+      taishoDharaniFulltext = {};
+    }
+  }
+  let shurangamaT19FullTrad = '';
+  const t19n0945XmlPath = path.join(DATA_DIR, 'raw', 'cbeta', 'T19n0945.xml');
+  if (fs.existsSync(t19n0945XmlPath)) {
+    try {
+      const xml = fs.readFileSync(t19n0945XmlPath, 'utf8');
+      const i1 = xml.indexOf('南無薩怛他');
+      const heartIdx = xml.indexOf('跢姪他');
+      const i2 = heartIdx > i1 ? xml.indexOf('莎婆訶', heartIdx) : -1;
+      if (i1 >= 0 && i2 > i1) {
+        shurangamaT19FullTrad = xml
+          .slice(i1, i2 + 3)
+          .replace(/<note[^>]*>[\s\S]*?<\/note>/gi, '')
+          .replace(/<[^>]+>/g, '')
+          .replace(/\s+/g, '');
+      }
+    } catch {
+      shurangamaT19FullTrad = '';
+    }
+  }
+
+  const CORE_PRIORITY_DBS = new Set([
+    'db1_fangshan',
+    'db2_taisho_ext',
+    'gretil_canonical',
+    'db3_dsbc_gretil',
+    'db15_shingon_visiblemantra',
+    'db22_sanskritdocuments',
+    'db30_suttacentral_paritta',
+    'db5_buddhanexus',
+    'db8_polyglotta',
+    'db13_jp_mikkyo_siddham',
+  ]);
+
+  const cleanSerpTitle = (raw: string): string =>
+    String(raw || '')
+      .replace(/^【[^】]{1,28}】\s*/g, '')
+      .replace(/\s*\([a-z0-9_.-]+\.(?:htm|html|xml)\)\s*$/i, '')
+      .replace(/陁羅𡰱|陁羅尼|陀羅𡰱/g, '陀罗尼')
+      .replace(/陁/g, '陀')
+      .replace(/𡰱/g, '尼')
+      .replace(/𦙘/g, '胝')
+      .replace(/㝵/g, '碍')
+      .replace(/揔/g, '总')
+      .replace(/塲/g, '场')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   for (const e of allEntries) {
     const verseCount = e.verses.length;
     totalVerses += verseCount;
@@ -1074,8 +1136,20 @@ async function main() {
     const hasMerits = Boolean(mp?.hasMerits);
     const summaryZh = (e.meritsAndSummaryZh || '').trim();
 
+    const firstVerseLen =
+      verseCount > 0
+        ? ((e.verses[0]?.iast || '').trim().length + (e.verses[0]?.classicalTranslitZh || '').trim().length)
+        : 0;
+    const hasClassicalZh = e.verses.some((v) => Boolean(v.classicalTranslitZh && v.classicalTranslitZh.trim()));
+
+    // Exclude 0-verse bibliographic stubs (648 thin pages) and ultra-short generic header salutations (<16 chars)
+    // from Google sitemaps & indexing, while keeping all genuine full-text dhāraṇīs and flagships indexable.
     const indexable: 0 | 1 =
-      verseCount > 0 || Boolean(slug) || (summaryZh.length >= 80 && hasMerits) ? 1 : 0;
+      Boolean(slug) ||
+      verseCount >= 2 ||
+      (verseCount === 1 && (firstVerseLen >= 16 || hasClassicalZh || hasMerits))
+        ? 1
+        : 0;
     if (indexable === 1) indexableDharanis += 1;
 
     const dbId = e.provenance?.databaseId || 'gretil_canonical';
@@ -1092,61 +1166,62 @@ async function main() {
     );
 
     const isFlagship = Boolean(slug);
-    const isCoreCanon = dbId === 'gretil_canonical' || dbId === 'db30_suttacentral_paritta';
-    const isMajorEastAsia = dbId === 'db1_fangshan' || dbId === 'db2_taisho_ext';
+    const isCoreFullCanon =
+      dbId === 'db1_fangshan' ||
+      dbId === 'db2_taisho_ext' ||
+      dbId === 'gretil_canonical' ||
+      dbId === 'db3_dsbc_gretil' ||
+      dbId === 'db15_shingon_visiblemantra' ||
+      dbId === 'db22_sanskritdocuments' ||
+      dbId === 'db30_suttacentral_paritta';
     const verses: DharaniSeoVerse[] = [];
-    const maxV = Math.min(
-      verseCount,
-      isFlagship
-        ? MAX_VERSES_PER_SEO_ENTRY
-        : isCoreCanon
-          ? MAX_VERSES_CORE_CANON_ENTRY
-          : isMajorEastAsia
-            ? 2
-            : 1
-    );
+    const maxV =
+      indexable === 0
+        ? 0
+        : Math.min(
+            verseCount,
+            isFlagship
+              ? MAX_VERSES_PER_SEO_ENTRY
+              : isCoreFullCanon
+                ? MAX_VERSES_CORE_CANON_ENTRY
+                : 4
+          );
     for (let idx = 0; idx < maxV; idx++) {
       const v = e.verses[idx];
       const rawIast = (v.iast || '').trim();
-      const iast = isFlagship ? rawIast : truncateChars(rawIast, MAX_LONGTAIL_VERSE_CHARS);
-      const siddham =
-        (isFlagship ? (v.siddhamOriginal || '').trim() : truncateChars(v.siddhamOriginal || '', MAX_LONGTAIL_VERSE_CHARS)) ||
-        safeTranslit(iastToSiddham, iast);
-      const deva =
-        (isFlagship ? (v.devanagariOriginal || '').trim() : truncateChars(v.devanagariOriginal || '', MAX_LONGTAIL_VERSE_CHARS)) ||
-        safeTranslit(iastToDevanagari, iast);
-      const ipa = safeTranslit(iastToIpa, iast);
-      const modernZh =
-        (v.modernPhoneticZh || '').trim() || safeModernZh(iast);
-      const classicalZh = isFlagship
-        ? (v.classicalTranslitZh || '').trim()
-        : truncateChars(v.classicalTranslitZh || '', 84);
-      const meanZh = isFlagship
-        ? (v.meaningZh || '').trim()
-        : truncateChars(v.meaningZh || '', 44);
-      const meanEn = isFlagship
-        ? (v.meaningEn || '').trim()
-        : truncateChars(v.meaningEn || '', 56);
+      const iast = isFlagship || isCoreFullCanon ? rawIast : truncateChars(rawIast, 240);
+      const rawClassical = (v.classicalTranslitZh || '').trim();
+      const classicalZh = isFlagship || isCoreFullCanon ? rawClassical : truncateChars(rawClassical, 180);
       const verseObj: DharaniSeoVerse = {
         i: v.index || idx + 1,
         iast,
-        siddham,
-        deva,
-        ipa,
-        modernZh,
-        classicalZh,
-        meanZh,
-        meanEn,
       };
-      if (!isFlagship) {
-        if (!verseObj.classicalZh) delete (verseObj as Partial<DharaniSeoVerse>).classicalZh;
-        if (!verseObj.meanZh) delete (verseObj as Partial<DharaniSeoVerse>).meanZh;
-        if (!verseObj.meanEn) delete (verseObj as Partial<DharaniSeoVerse>).meanEn;
+      if (classicalZh) {
+        verseObj.classicalZh = classicalZh;
+      }
+      if (isFlagship) {
+        const modernZh = (v.modernPhoneticZh || '').trim() || safeModernZh(iast);
+        const meanZh = (v.meaningZh || '').trim();
+        const meanEn = (v.meaningEn || '').trim();
+        if (modernZh) verseObj.modernZh = modernZh;
+        if (meanZh) verseObj.meanZh = meanZh;
+        if (meanEn) verseObj.meanEn = meanEn;
+        if (!iast) {
+          const siddham = (v.siddhamOriginal || '').trim();
+          const deva = (v.devanagariOriginal || '').trim();
+          if (siddham) verseObj.siddham = siddham;
+          if (deva) verseObj.deva = deva;
+        }
+      } else if (!iast) {
+        const siddham = (v.siddhamOriginal || '').trim();
+        const deva = (v.devanagariOriginal || '').trim();
+        if (siddham) verseObj.siddham = siddham;
+        if (deva) verseObj.deva = deva;
       }
       verses.push(verseObj);
     }
 
-    const relatedCap = isFlagship ? 6 : indexable === 1 ? 2 : 0;
+    const relatedCap = isFlagship ? 6 : indexable === 1 ? 3 : 0;
     const relatedIds: string[] = [];
     const seenRel = new Set<string>([e.id]);
     if (relatedCap > 0 && cbetaId) {
@@ -1186,7 +1261,7 @@ async function main() {
       sutraSource: truncateChars(e.sutraSourceZh || '', isFlagship ? 220 : indexable === 1 ? 64 : 36),
       deity: truncateChars(e.deityZh || '', isFlagship ? 160 : indexable === 1 ? 40 : 24),
       ...(e.bijaIast ? { bija: e.bijaIast } : {}),
-      summaryZh: truncateChars(summaryZh, isFlagship ? 420 : indexable === 1 ? 96 : 48),
+      summaryZh: truncateChars(summaryZh, isFlagship ? 420 : indexable === 1 ? 120 : 48),
       tipsZh: isFlagship ? truncateChars(e.recitationTipsZh || '', 260) : '',
       editionCitation: truncateChars(e.provenance?.editionCitation || '', isFlagship ? 240 : indexable === 1 ? 68 : 40),
       ...(sourceUrl ? { sourceUrl } : {}),
@@ -1241,19 +1316,112 @@ async function main() {
     `  [seo] dharani-buckets (64): total=${(totalDharaniBucketsGz / 1024 / 1024).toFixed(2)} MiB gz | max=${(maxDharaniBucketGz / 1024).toFixed(1)} KiB gz | indexable=${indexableDharanis.toLocaleString()}/${allEntries.length.toLocaleString()}`
   );
 
-  // 5. Write public/seo/dharani-aliases.json
+  // 4b. Build public/seo/dharani-index.json.gz (paginated crawlable directory eliminating orphan pages)
+  const dharaniIndexRows = seoDharaniSummaryList
+    .filter((d) => d.indexable === 1)
+    .sort((a, b) => {
+      const scoreA =
+        (a.slug ? 100000 : 0) +
+        (CORE_PRIORITY_DBS.has(a.dbId) ? 10000 : 0) +
+        (a.hasMerits ? 2000 : 0) +
+        (a.chantable ? 500 : 0) +
+        Math.min(a.verseCount, 500);
+      const scoreB =
+        (b.slug ? 100000 : 0) +
+        (CORE_PRIORITY_DBS.has(b.dbId) ? 10000 : 0) +
+        (b.hasMerits ? 2000 : 0) +
+        (b.chantable ? 500 : 0) +
+        Math.min(b.verseCount, 500);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return a.id.localeCompare(b.id);
+    })
+    .map((d) => {
+      const aliasObj = d.slug ? DHARANI_ALIASES.find((a) => a.slug === d.slug) : undefined;
+      const displayTitle = aliasObj?.titleZh || cleanSerpTitle(d.titleSimp || d.titleZh || d.id);
+      const sktShort = truncateChars(aliasObj?.titleSkt || d.titleSkt || '', 72);
+      const taishoShort = truncateChars(aliasObj?.taishoNo || d.taishoNo || '', 32);
+      // Compact tuple: [slugOrId, titleZh, titleSkt, taishoNo, dbId, verseCount, chantable]
+      return [
+        d.slug || d.id,
+        truncateChars(displayTitle, 64),
+        sktShort,
+        taishoShort,
+        d.dbId,
+        d.verseCount,
+        d.chantable,
+      ];
+    });
+  const resDharaniIndex = writeGzJson(path.join(SEO_DIR, 'dharani-index.json.gz'), dharaniIndexRows);
+  console.log(
+    `  [seo] dharani-index.json.gz: ${dharaniIndexRows.length.toLocaleString()} crawlable entries | ${(resDharaniIndex.gzBytes / 1024).toFixed(1)} KiB gz`
+  );
+
+  // 5. Write enriched public/seo/dharani-aliases.json (with popular Chinese fulltexts, bespoke howToSteps & cbetaToSlugs)
+  const enrichedFeatured: DharaniAliasRecord[] = DHARANI_ALIASES.map((alias) => {
+    const extra = DHARANI_POPULAR_ENRICHMENT[alias.slug];
+    let popularZh = extra?.popularZh || alias.popularZh;
+    let popularTrad = extra?.popularTrad || alias.popularTrad;
+    let popularSource = extra?.popularSource || alias.popularSource;
+
+    // Auto-embed complete verbatim 2,635-char CBETA T19n0945 Five-Assembly Shurangama Mantra text
+    if (alias.slug === 'shurangama-mantra' && shurangamaT19FullTrad.length > 2000) {
+      const simpFull = convertTradToSimp(shurangamaT19FullTrad);
+      popularZh = `${popularZh || ''}\n【T19n0945 完整五会原文（简体）】${simpFull}`.trim();
+      popularTrad = `${popularTrad || ''}\n【T19n0945 完整五會原文（繁體）】${shurangamaT19FullTrad}`.trim();
+    } else if (!popularZh && alias.cbetaId && taishoDharaniFulltext[alias.cbetaId]) {
+      const rawTaisho = taishoDharaniFulltext[alias.cbetaId].replace(/\s+/g, ' ').trim();
+      if (rawTaisho.length >= 12) {
+        popularZh = truncateChars(rawTaisho, 1600);
+        popularSource = `CBETA 大正藏原典（${alias.cbetaId}）`;
+      }
+    }
+
+    // Replace boilerplate repeated steps with mantra-tailored steps when present (keep HowTo JSON-LD unique!)
+    const hasBoilerplateHowTo =
+      Array.isArray(alias.howToSteps) &&
+      alias.howToSteps.some((s) => s.nameZh === '净心合掌与礼敬三宝');
+    const resolvedHowTo =
+      extra?.howToSteps ||
+      (hasBoilerplateHowTo || extra ? buildTailoredHowToSteps(alias) : alias.howToSteps);
+
+    return {
+      ...alias,
+      ...(extra?.shortTitleZh ? { shortTitleZh: extra.shortTitleZh } : {}),
+      ...(popularZh ? { popularZh } : {}),
+      ...(popularTrad ? { popularTrad } : {}),
+      ...(popularSource ? { popularSource } : {}),
+      ...(extra?.popularSktIast ? { popularSktIast: extra.popularSktIast } : {}),
+      ...(extra?.editionNotesZh ? { editionNotesZh: extra.editionNotesZh } : {}),
+      ...(extra?.editionNotesEn ? { editionNotesEn: extra.editionNotesEn } : {}),
+      ...(resolvedHowTo ? { howToSteps: resolvedHowTo } : {}),
+    };
+  });
+
+  // Build bidirectional CBETA scripture -> flagship dhāraṇī links for /sutra/:id
+  const cbetaToSlugs: Record<string, Array<{ slug: string; titleZh: string; titleSkt?: string }>> = {};
+  for (const a of enrichedFeatured) {
+    if (!a.cbetaId) continue;
+    const key = a.cbetaId.toUpperCase();
+    const list = cbetaToSlugs[key] || [];
+    if (!list.some((item) => item.slug === a.slug)) {
+      list.push({ slug: a.slug, titleZh: a.titleZh, titleSkt: a.titleSkt });
+      cbetaToSlugs[key] = list;
+    }
+  }
+
   const aliasesPayload = {
     generatedAt,
     slugToId: DHARANI_SLUG_TO_ID,
     idToSlug: DHARANI_ID_TO_SLUG,
-    featured: DHARANI_ALIASES,
+    cbetaToSlugs,
+    featured: enrichedFeatured,
   };
   const aliasesBytes = writeTextFile(
     path.join(SEO_DIR, 'dharani-aliases.json'),
     JSON.stringify(aliasesPayload)
   );
   console.log(
-    `  [seo] dharani-aliases.json: ${DHARANI_ALIASES.length} flagship aliases | ${(aliasesBytes / 1024).toFixed(1)} KiB`
+    `  [seo] dharani-aliases.json: ${enrichedFeatured.length} flagship aliases (${Object.keys(cbetaToSlugs).length} CBETA backlinks) | ${(aliasesBytes / 1024).toFixed(1)} KiB`
   );
 
   // 6. Write public/seo/topics.json.gz
@@ -1880,17 +2048,33 @@ async function main() {
       indexableDharaniUrls.push({ loc, lastmod: lastmodDate, changefreq: 'weekly', priority: '0.95' });
     }
   }
-  for (const d of seoDharaniSummaryList) {
-    if (d.indexable !== 1) continue;
+  const rankedIndexable = seoDharaniSummaryList
+    .filter((d) => d.indexable === 1)
+    .sort((a, b) => {
+      const scoreA =
+        (CORE_PRIORITY_DBS.has(a.dbId) ? 10000 : 0) +
+        (a.hasMerits ? 2000 : 0) +
+        (a.chantable ? 500 : 0) +
+        Math.min(a.verseCount, 500);
+      const scoreB =
+        (CORE_PRIORITY_DBS.has(b.dbId) ? 10000 : 0) +
+        (b.hasMerits ? 2000 : 0) +
+        (b.chantable ? 500 : 0) +
+        Math.min(b.verseCount, 500);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return a.id.localeCompare(b.id);
+    });
+  for (const d of rankedIndexable) {
     const seg = d.slug ? encodeURIComponent(d.slug) : encodeURIComponent(d.id.normalize('NFC'));
     const loc = `${CANONICAL_ORIGIN}/dharani/${seg}`;
     if (seenDharaniLoc.has(loc)) continue;
     seenDharaniLoc.add(loc);
+    const isPriorityDb = CORE_PRIORITY_DBS.has(d.dbId);
     indexableDharaniUrls.push({
       loc,
       lastmod: lastmodDate,
-      changefreq: 'monthly',
-      priority: d.chantable ? '0.8' : '0.65',
+      changefreq: isPriorityDb ? 'weekly' : 'monthly',
+      priority: isPriorityDb && d.chantable ? '0.85' : d.chantable ? '0.8' : '0.65',
     });
   }
   for (let i = 0; i < indexableDharaniUrls.length; i += MAX_URLS_PER_SITEMAP) {
@@ -2096,7 +2280,7 @@ async function main() {
   }
 
   fullLines.push('---', '', '## Part III — Top Flagship Dhāraṇīs & Mantras (Multi-Script Phonetics & Primary Sources)', '');
-  for (const a of DHARANI_ALIASES.slice(0, 40)) {
+  for (const a of enrichedFeatured.slice(0, 40)) {
     const hex = fnv1aBucketHex(a.entryId, DHARANI_BUCKET_COUNT);
     const rec = dharaniBuckets[parseInt(hex, 16)][a.entryId];
     fullLines.push(`### ${a.titleZh} (${a.titleTrad}) — ${a.titleEn}`);
@@ -2108,6 +2292,9 @@ async function main() {
     );
     fullLines.push(`- **核心释义**: ${a.tldrZh}`);
     fullLines.push(`- **Overview**: ${a.tldrEn}`);
+    if (a.popularZh) {
+      fullLines.push(`- **通行汉译咒文**: ${truncateChars(a.popularZh.replace(/\s+/g, ' '), 420)}`);
+    }
     if (rec && rec.verses.length > 0) {
       const sampleVerses = rec.verses.slice(0, 6);
       fullLines.push(
@@ -2116,8 +2303,14 @@ async function main() {
         '|---:|---|---|---|---|---|---|'
       );
       for (const v of sampleVerses) {
+        const iastStr = (v.iast || '').replace(/\|/g, '\\|');
+        const devaStr = (v.deva || safeTranslit(iastToDevanagari, v.iast || '')).replace(/\|/g, '\\|');
+        const sidStr = (v.siddham || safeTranslit(iastToSiddham, v.iast || '')).replace(/\|/g, '\\|');
+        const modStr = (v.modernZh || '').replace(/\|/g, '\\|') || '—';
+        const clsStr = (v.classicalZh || '').replace(/\|/g, '\\|') || '—';
+        const meanStr = truncateChars(v.meanZh || v.meanEn || '', 50).replace(/\|/g, '\\|') || '—';
         fullLines.push(
-          `| ${v.i} | ${v.iast.replace(/\|/g, '\\|')} | ${v.deva.replace(/\|/g, '\\|')} | ${v.siddham.replace(/\|/g, '\\|')} | ${v.modernZh.replace(/\|/g, '\\|')} | ${v.classicalZh.replace(/\|/g, '\\|') || '—'} | ${truncateChars(v.meanZh || v.meanEn, 50).replace(/\|/g, '\\|')} |`
+          `| ${v.i} | ${iastStr} | ${devaStr} | ${sidStr} | ${modStr} | ${clsStr} | ${meanStr} |`
         );
       }
     }

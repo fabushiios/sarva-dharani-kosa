@@ -548,15 +548,27 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       expect(phHtml).toContain('href="/glossary/om"');
     });
 
-    it('canonicalizes raw flagship entry ID to friendly slug and sets noindex, follow on thin stubs (indexable===0)', async () => {
+    it('301-redirects raw flagship entry ID to canonical friendly slug and sets noindex, follow on thin stubs (indexable===0)', async () => {
       const rawId = 'db1-fangshan-F27n1050_pF27p0400a0401';
       const rawResp = await dharaniFn.onRequest(
         makeContext(`${CANONICAL_ORIGIN}/dharani/${rawId}`, {}, [rawId])
       );
-      expect(rawResp.status).toBe(200);
-      const rawHtml = await rawResp.text();
-      expect(extractCanonicalHref(rawHtml)).toBe(`${CANONICAL_ORIGIN}/dharani/great-compassion-mantra`);
-      expect(rawResp.headers.get('x-robots-tag')).toBeNull();
+      expect(rawResp.status).toBe(301);
+      expect(rawResp.headers.get('location')).toBe(`${CANONICAL_ORIGIN}/dharani/great-compassion-mantra`);
+
+      // Beta preview stays same-origin on 301 slug canonicalization
+      const betaRawResp = await dharaniFn.onRequest(
+        makeContext(`${BETA_ORIGIN}/dharani/${rawId}`, {}, [rawId])
+      );
+      expect(betaRawResp.status).toBe(301);
+      expect(betaRawResp.headers.get('location')).toBe(`${BETA_ORIGIN}/dharani/great-compassion-mantra`);
+
+      // Markdown request for raw ID still resolves cleanly with canonical Link header
+      const rawMdResp = await dharaniFn.onRequest(
+        makeContext(`${CANONICAL_ORIGIN}/dharani/${rawId}.md`, {}, [`${rawId}.md`])
+      );
+      expect(rawMdResp.status).toBe(200);
+      expect(rawMdResp.headers.get('link')).toBe(`<${CANONICAL_ORIGIN}/dharani/great-compassion-mantra>; rel="canonical"`);
 
       // Thin stub (indexable === 0)
       const thinId = 'db7-cudl-ms-MS-OR-01814-00003';
@@ -567,6 +579,93 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       expect(thinResp.headers.get('x-robots-tag')).toBe('noindex, follow');
       const thinHtml = await thinResp.text();
       expect(thinHtml).toContain('<meta name="robots" content="noindex, follow"');
+    });
+
+    it('renders untruncated full mantra verses, high-CTR SERP titles, popular Chinese + ASCII blocks, inline 48kHz audio, paginated /dharani hub & sutra->dharani backlinks', async () => {
+      // 1. Great Compassion Mantra: clean title, popular 84-line text, ALL 95 verses (not truncated at 24), inline audio & valid AudioObject
+      const gcmHtml = await (
+        await dharaniFn.onRequest(
+          makeContext(`${CANONICAL_ORIGIN}/dharani/great-compassion-mantra`, {}, ['great-compassion-mantra'])
+        )
+      ).text();
+      expect(gcmHtml).toContain('<title>大悲咒全文注音与梵文对照（84句大悲心陀罗尼） | ');
+      expect(gcmHtml).not.toContain('<title>【DB1·房山石经】');
+      expect(gcmHtml).toContain('南无喝啰怛那哆啰夜耶');
+      expect(gcmHtml).toContain('悉殿都');
+      expect(gcmHtml).toContain('namo ratna');
+      expect(gcmHtml).toContain('id="audio-player"');
+      expect(gcmHtml).toContain('class="verse-play-btn"');
+      expect(gcmHtml).toContain('完整收录全咒全部 95 句');
+      expect(gcmHtml).toContain('id="edition-heading"');
+      const gcmGraph = extractJsonLdScripts(gcmHtml)[0]['@graph'] as Array<Record<string, unknown>>;
+      const gcmAudio = gcmGraph.find((n) => n['@type'] === 'AudioObject');
+      expect(gcmAudio).toBeTruthy();
+      expect(gcmAudio?.contentUrl).toBeUndefined();
+      expect(gcmAudio?.url).toBe(`${CANONICAL_ORIGIN}/dharani/great-compassion-mantra#audio-player`);
+
+      // 2. Shurangama Mantra: clean title, full T19n0945 popular text + Fifth Assembly heart mantra + ALL 487 verses
+      const shuHtml = await (
+        await dharaniFn.onRequest(
+          makeContext(`${CANONICAL_ORIGIN}/dharani/shurangama-mantra`, {}, ['shurangama-mantra'])
+        )
+      ).text();
+      expect(shuHtml).toContain('<title>楞严咒全文注音与梵文对照');
+      expect(shuHtml).toContain('南无萨怛他');
+      expect(shuHtml).toContain('阿那隶');
+      expect(shuHtml).toContain('完整收录全咒全部 487 句');
+
+      // 3. Rebirth Mantra & Six-Syllable Mantra: popular Chinese + ASCII + subscript-free phonetics
+      const rebHtml = await (
+        await dharaniFn.onRequest(
+          makeContext(`${CANONICAL_ORIGIN}/dharani/amitabha-rebirth-mantra`, {}, ['amitabha-rebirth-mantra'])
+        )
+      ).text();
+      expect(rebHtml).toContain('南无阿弥多婆夜');
+      expect(rebHtml).toContain('namo amitabhaya tathagataya');
+
+      const maniHtml = await (
+        await dharaniFn.onRequest(
+          makeContext(`${CANONICAL_ORIGIN}/dharani/om-mani-padme-hum`, {}, ['om-mani-padme-hum'])
+        )
+      ).text();
+      expect(maniHtml).toContain('唵 嘛 呢 叭 咪 吽');
+      expect(maniHtml).toContain('om mani padme hum');
+      expect(maniHtml).toContain('嗡 玛尼 巴德美 吽');
+
+      // 4. Non-flagship Fangshan Stone Canon entry: ALL 60 verses untruncated + runtime Siddham/Devanagari + clean title
+      const fsId = 'db1-fangshan-F28n1071_pF28p0020a0801';
+      const fsHtml = await (
+        await dharaniFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/dharani/${fsId}`, {}, [fsId]))
+      ).text();
+      expect(fsHtml).toContain('完整收录全咒全部 60 句');
+      expect(fsHtml).not.toContain('<title>【DB1·房山石经】');
+      expect(/[\u{11580}-\u{115FF}]/u.test(fsHtml)).toBe(true);
+      expect(/[\u0900-\u097F]/.test(fsHtml)).toBe(true);
+
+      // 5. Paginated /dharani hub eliminates orphan pages & emits rel=prev/next using CF Pages Function-routed paths
+      const hubP1 = await (await dharaniFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/dharani`))).text();
+      expect(hubP1).toContain('id="all-dharani-heading"');
+      expect(hubP1).toContain('<link rel="next" href="https://sarvakosa.com/dharani/page/2" />');
+      const hubP2 = await (
+        await dharaniFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/dharani/page/2`, {}, ['page', '2']))
+      ).text();
+      expect(hubP2).toContain('<link rel="prev" href="https://sarvakosa.com/dharani" />');
+      expect(hubP2).toContain('<link rel="next" href="https://sarvakosa.com/dharani/page/3" />');
+      const hubDb = await (
+        await dharaniFn.onRequest(
+          makeContext(`${CANONICAL_ORIGIN}/dharani/db/db1_fangshan`, {}, ['db', 'db1_fangshan'])
+        )
+      ).text();
+      expect(hubDb).toContain('房山石经');
+      expect(hubDb).toContain('<link rel="next" href="https://sarvakosa.com/dharani/db/db1_fangshan/page/2" />');
+
+      // 6. Bidirectional /sutra/:id -> /dharani/:slug links
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })));
+      const t1060Html = await (
+        await sutraFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/sutra/T20n1060`, {}, ['T20n1060']))
+      ).text();
+      expect(t1060Html).toContain('href="/dharani/great-compassion-mantra"');
+      expect(t1060Html).toContain('id="canonical-dharanis-heading"');
     });
 
     it('renders CBETA sutra /sutra/T08n0251 with Book+ScholarlyArticle JSON-LD, verified merits & graceful offline fallback', async () => {

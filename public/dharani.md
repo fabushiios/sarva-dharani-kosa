@@ -1,6 +1,6 @@
 # 梵文真言陀罗尼全集 · Sanskrit & Buddhist Dhāraṇī Encyclopedia
 
-> Canonical HTML: https://sarvakosa.com/dharani | Total Entries: 14,522 (8,537 chantable Sanskrit IAST, 123,388 verses).
+> Canonical HTML: https://sarvakosa.com/dharani | Total Entries: 14,522 (8,537 chantable Sanskrit IAST, 123,389 verses).
 
 ## Flagship Dhāraṇīs & Mantras
 

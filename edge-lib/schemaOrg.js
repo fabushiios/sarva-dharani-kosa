@@ -14,6 +14,10 @@ import {
   SITE_NAME_ZH,
   encodePathSegment,
 } from './seoAssets.js';
+import {
+  cleanDharaniDisplayTitle,
+  stripDiacriticsAscii,
+} from './sanskritRuntime.js';
 
 const ORG_ID = `${CANONICAL_ORIGIN}/#organization`;
 const WEBSITE_ID = `${CANONICAL_ORIGIN}/#website`;
@@ -202,21 +206,31 @@ export function buildDharaniDetailSchema({
     buildBreadcrumbNode(canonicalUrl, breadcrumbs),
   ];
 
-  const headline = [entry.titleSimp || entry.titleZh, entry.titleSkt]
+  const displayTitle =
+    aliasRecord?.shortTitleZh ||
+    aliasRecord?.titleZh ||
+    cleanDharaniDisplayTitle(entry.titleSimp || entry.titleZh) ||
+    entry.id;
+  const primarySkt = aliasRecord?.titleSkt || entry.titleSkt || '';
+  const headline = [displayTitle, primarySkt && !displayTitle.includes(primarySkt) ? primarySkt : '']
     .filter(Boolean)
     .join(' · ');
   const altNames = cleanArray([
+    aliasRecord?.titleZh,
+    aliasRecord?.titleTrad,
+    aliasRecord?.titleEn,
+    aliasRecord?.titleSkt,
+    aliasRecord?.titleSkt ? stripDiacriticsAscii(aliasRecord.titleSkt) : '',
     entry.titleZh,
     entry.titleSimp,
     entry.titleSkt,
+    entry.titleSkt ? stripDiacriticsAscii(entry.titleSkt) : '',
     entry.titleEn,
-    aliasRecord?.titleTrad,
-    aliasRecord?.titleZh,
-    aliasRecord?.titleEn,
   ]);
   const keywords = cleanArray([
     ...(aliasRecord?.keywordsZh || []),
     ...(aliasRecord?.keywordsEn || []),
+    primarySkt ? stripDiacriticsAscii(primarySkt) : '',
     entry.deity,
     entry.taishoNo,
     entry.cbetaId,
@@ -235,7 +249,7 @@ export function buildDharaniDetailSchema({
     mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
     headline,
     name: headline,
-    alternativeHeadline: entry.titleEn || entry.titleSkt || undefined,
+    alternativeHeadline: aliasRecord?.titleEn || entry.titleEn || primarySkt || undefined,
     alternateName: altNames.length > 0 ? altNames : undefined,
     description,
     inLanguage: ['zh-Hans', 'zh-Hant', 'sa', 'en'],
@@ -279,17 +293,15 @@ export function buildDharaniDetailSchema({
 
   if (entry.chantable === 1) {
     const audioId = `${canonicalUrl}#audio`;
-    const audioUrl = `${CANONICAL_ORIGIN}/?dharani=${encodeURIComponent(entry.id)}&listen=1`;
+    const audioPageUrl = `${canonicalUrl}#audio-player`;
     article.audio = { '@id': audioId };
     nodes.push({
       '@type': 'AudioObject',
       '@id': audioId,
-      name: `${entry.titleSimp || entry.titleZh} — 48kHz 古典梵语神经语音跟诵 (Classical Sanskrit Neural VITS)`,
-      description: `48kHz Classical Sanskrit Neural VITS chanting audio for ${entry.titleEn || entry.titleSkt || entry.titleZh} with synchronized Siddhaṃ, Devanāgarī, IAST, and Chinese phonetics.`,
-      encodingFormat: 'audio/wav',
+      name: `${displayTitle} — 48kHz 古典梵语神经语音跟诵 (Classical Sanskrit Neural VITS)`,
+      description: `48kHz Classical Sanskrit Neural VITS chanting audio for ${aliasRecord?.titleEn || entry.titleEn || primarySkt || displayTitle} with synchronized Siddhaṃ, Devanāgarī, IAST, and Chinese phonetics.`,
       inLanguage: 'sa',
-      url: audioUrl,
-      contentUrl: audioUrl,
+      url: audioPageUrl,
       isAccessibleForFree: true,
       license: LICENSE_URL,
       creator: { '@id': ORG_ID },
@@ -303,7 +315,7 @@ export function buildDharaniDetailSchema({
     nodes.push(
       buildHowToNode(
         canonicalUrl,
-        `${entry.titleSimp || entry.titleZh} 念诵修持指南 · Recitation Guide`,
+        `${displayTitle} 念诵修持指南 · Recitation Guide`,
         aliasRecord.tldrZh || description,
         aliasRecord.howToSteps
       )

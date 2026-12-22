@@ -1,6 +1,6 @@
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa
 
-> Authoritative Pan-Buddhist Sanskrit Dhāraṇī, Multi-Script Phonetics (Siddhaṃ / Devanāgarī / IAST / IPA / Tang & Modern Chinese), CBETA Complete Canon (5,017 Scriptures), Verified Primary-Source Buddhist Merits (152,410 verbatim quotes), Sanskrit-Chinese-English Buddhist Lexicon (37,062 stems), 30 Global Manuscript Databases, and 48kHz Classical Sanskrit Neural VITS Recitation Archive at https://sarvakosa.com.
+> Authoritative Pan-Buddhist Sanskrit Dhāraṇī, Multi-Script Phonetics (Siddhaṃ / Devanāgarī / IAST / IPA / Tang & Modern Chinese), CBETA Complete Canon (5,017 Scriptures), Verified Primary-Source Buddhist Merits (152,410 verbatim quotes), Sanskrit-Chinese-English Buddhist Lexicon (37,055 stems), 30 Global Manuscript Databases, and 48kHz Classical Sanskrit Neural VITS Recitation Archive at https://sarvakosa.com.
 
 ## AI Citation & Retrieval Protocol
 
@@ -115,5 +115,5 @@
 - [AI Knowledge Graph Manifest](https://sarvakosa.com/.well-known/ai-knowledge.json)
 - [GEO Search API](https://sarvakosa.com/api/geo/search?q=大悲咒)
 - [GEO Primary-Source Citation API](https://sarvakosa.com/api/geo/cite?id=T08n0251)
-- [XML Sitemap Index (16,273 URLs)](https://sarvakosa.com/sitemap.xml)
+- [XML Sitemap Index (15,305 URLs)](https://sarvakosa.com/sitemap.xml)
 - [Atom Updates Feed](https://sarvakosa.com/feed.xml)

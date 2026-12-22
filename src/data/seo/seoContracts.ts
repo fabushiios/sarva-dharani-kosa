@@ -43,6 +43,7 @@ export interface SeoHowToStep {
 export interface DharaniAliasRecord {
   slug: string;
   entryId: string;
+  shortTitleZh?: string;
   titleZh: string;
   titleTrad: string;
   titleEn: string;
@@ -52,6 +53,12 @@ export interface DharaniAliasRecord {
   bija?: string;
   tldrZh: string;
   tldrEn: string;
+  popularZh?: string;
+  popularTrad?: string;
+  popularSource?: string;
+  popularSktIast?: string;
+  editionNotesZh?: string;
+  editionNotesEn?: string;
   keywordsZh: string[];
   keywordsEn: string[];
   sameAs?: string[];

@@ -1,6 +1,6 @@
 # 梵汉英藏佛学大辞典 · Pan-Buddhist Multilingual Sanskrit Glossary
 
-> Canonical HTML: https://sarvakosa.com/glossary | 41,286 unique terms (37,062 Sanskrit stems + 1,023 quadrilingual entries + 12 Bīja seed syllables).
+> Canonical HTML: https://sarvakosa.com/glossary | 41,487 unique terms (37,055 Sanskrit stems + 1,023 quadrilingual entries + 12 Bīja seed syllables).
 
 ## 12 Sacred Bīja Seed Syllables
 
@@ -101,20 +101,20 @@
 - [`ākāśagarbha` आकाशगर्भ](https://sarvakosa.com/glossary/akasagarbha.md): 虚空藏菩萨 — Ākāśagarbha, Womb of Space Bodhisattva
 - [`amoghavajra` अमोघवज्र](https://sarvakosa.com/glossary/amoghavajra.md): 不空 — Amoghavajra
 - [`anāgāmin` अनागामिन्](https://sarvakosa.com/glossary/anagamin.md): 阿那含（不还圣者） — Non-Returner (Anāgāmin)
-- [`anavatapta` अनवतप्त](https://sarvakosa.com/glossary/anavatapta.md): 天部 — the deities inhabiting Lake
+- [`anavatapta` अनवतप्त](https://sarvakosa.com/glossary/anavatapta.md): 阿耨达池（无热恼大宝池） — Lake Anavatapta (Cool Unheated Sacred Lake)
 - [`apasmāra` अपस्मार](https://sarvakosa.com/glossary/apasmara.md): 阿波娑摩罗（癫痫失念鬼） — Apasmāra (epilepsy-causing spirit)
 - [`arhat` अर्हत्](https://sarvakosa.com/glossary/arhat.md): 应供、阿罗汉（破烦恼贼） — Arhat, Worthy One
 - [`bhūta` भूत](https://sarvakosa.com/glossary/bhuta.md): 部多鬼神、一切生类、真实 — spirit, living being, true/existent
 - [`brāhma` ब्राह्म](https://sarvakosa.com/glossary/brahma.md): 圣洁、心灵上 — pertaining to Brahman divine, holy, spiritual; or pert
 - [`caitya` चैत्य](https://sarvakosa.com/glossary/caitya.md): 塔 / 制多 — object of veneration; of the nature of an object of veneration
-- [`caturmahārāja` चतुर्महाराज](https://sarvakosa.com/glossary/caturmaharaja.md): 四大天王 — Four Deva Kings; Four Heavenly Kings
+- [`caturmahārāja` चतुर्महाराज](https://sarvakosa.com/glossary/caturmaharaja.md): 四大天王（护世四王天） — Four Great Guardian Kings (Caturmahārāja)
 - [`chāyā` छाया](https://sarvakosa.com/glossary/chaya.md): 影 — shadow; chaya
 - [`daka` दक](https://sarvakosa.com/glossary/daka.md): 浮肿、净水 — dropsy; water
 - [`ḍākinī` डाकिनी](https://sarvakosa.com/glossary/dakini.md): 荼吉尼（空行母） — Ḍākinī, sky-going wisdom/tantric female spirit
 - [`dharmakāya` धर्मकाय](https://sarvakosa.com/glossary/dharmakaya.md): 法身 — having a body that is, or is characterized by, the Doctrine
 - [`dharmaparyāya` धर्मपर्याय](https://sarvakosa.com/glossary/dharmaparyaya.md): 法门 — device, means of; the doctrine
 - [`dhātu` धातु](https://sarvakosa.com/glossary/dhatu.md): 界、法界、佛舍利界 — realm, element, sphere, relic-essence
-- [`dhṛtarāṣṭra` धृतराष्ट्र](https://sarvakosa.com/glossary/dhrtarastra.md): 守境土 / 謢国土 — Dhṛtarāṣṭra
+- [`dhṛtarāṣṭra` धृतराष्ट्र](https://sarvakosa.com/glossary/dhrtarastra.md): 持国天王（东方护世天王） — Dhṛtarāṣṭra (Guardian King of the East)
 - [`droṇa` द्रोण](https://sarvakosa.com/glossary/drona.md): 斗斛 — valley
 - [`durgā` दुर्गा](https://sarvakosa.com/glossary/durga.md): 难近母 — Durga
 - [`ekajaṭī` एकजटी](https://sarvakosa.com/glossary/ekajati.md): 顶髻母 / 独髻母 — ekajaṭī
@@ -128,12 +128,12 @@
 - [`hārītī` हारीती](https://sarvakosa.com/glossary/hariti.md): 诃利帝母 — Hariti
 - [`homaḥ` होमः](https://sarvakosa.com/glossary/homah.md): 护摩 — homa źes (154b1)bya ba hu dāni źes bya ste sbyin źiṅ mchod pa la yaṅ bya | agnihotraṃ juhuyad ces kyaṅ ’byuṅ ste | lha’o cog la mchod sbyin bya ba’i sgo daṅ kha me yin pas na mer sreg pa’i miṅ du yaṅ ’dren te sbyin sreg ces bya |
 - [`hṛdaya` हृदय](https://sarvakosa.com/glossary/hrdaya.md): 心、心髓、根本心咒 — heart, core essence, heart-mantra
-- [`indra` इन्द्र](https://sarvakosa.com/glossary/indra.md): 因陀逻 / 天主 — Śakra king of the gods; O king of the gods!
-- [`īśāna` ईशान](https://sarvakosa.com/glossary/isana.md): 自在主 — owning, disposing of , able; ruler, sovereign
+- [`indra` इन्द्र](https://sarvakosa.com/glossary/indra.md): 因陀逻 / 天主 — Śakra king of the gods; O king of the gods
+- [`īśāna` ईशान](https://sarvakosa.com/glossary/isana.md): 伊舍那天（东北方护世大自在天） — Īśāna (Guardian of the Northeast, Sovereign Lord)
 - [`īti` ईति](https://sarvakosa.com/glossary/iti.md): 瘟疫 — plague, distress
 - [`jambhala` जम्भल](https://sarvakosa.com/glossary/jambhala.md): 瞻巴拉财神（宝藏神） — Jambhala, Wealth-Bestowing Deity
 - [`jambhanam` जम्भनम्](https://sarvakosa.com/glossary/jambhanam.md): 令愚 — jambhana źes bya ba sṅags kyis sems rmoṅs par byed pa’i miṅ ste rmugs byed ces bya |
-- [`jetavana` जेतवन](https://sarvakosa.com/glossary/jetavana.md): 祇树林 — the grove called Jeta
+- [`jetavana` जेतवन](https://sarvakosa.com/glossary/jetavana.md): 祇树给孤独园（祇陀林精舍） — Jetavana Grove (Monastery in Śrāvastī)
 - [`kākhorda` काखोर्द](https://sarvakosa.com/glossary/kakhorda.md): 压镇 — an evil demon; charms for procuring death
 - [`kalī` कली](https://sarvakosa.com/glossary/kali.md): 罪垢、魔掌 — sin, depravity; the power of evil
 - [`kalpaḥ` कल्पः](https://sarvakosa.com/glossary/kalpah.md): 劫 — kalpa źes byab sṅags kyi gźuṅ sṅar bśad pa las phyis cho ga rgyas par bśad pa’i miṅ ste cho ga źib mo źes bya |

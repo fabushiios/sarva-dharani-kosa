@@ -1,8 +1,8 @@
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa — Complete Pan-Buddhist Knowledge & Primary-Source Compendium (`llms-full.txt`)
 
 - **Canonical Site**: https://sarvakosa.com
-- **Generated**: 2026-12-12T17:08:11.101Z
-- **Corpus Scale**: 14,522 Sanskrit/Buddhist dhāraṇīs (8,537 chantable IAST, 123,388 verses) · 5,017 CBETA Tripitaka scriptures across 26 collections · 152,410 verified primary-source merit quotes (MERIT-SPEC v4.0) · 37,062 Sanskrit lexicon stems · 1,023 quadrilingual terms · 30 global manuscript databases · 30 scripture language modes · 48kHz Classical Sanskrit Neural VITS TTS.
+- **Generated**: 2026-12-22T20:02:00.504Z
+- **Corpus Scale**: 14,522 Sanskrit/Buddhist dhāraṇīs (8,537 chantable IAST, 123,389 verses) · 5,017 CBETA Tripitaka scriptures across 26 collections · 152,410 verified primary-source merit quotes (MERIT-SPEC v4.0) · 37,055 Sanskrit lexicon stems · 1,023 quadrilingual terms · 30 global manuscript databases · 30 scripture language modes · 48kHz Classical Sanskrit Neural VITS TTS.
 - **Machine Retrieval**: `https://sarvakosa.com/api/geo/search`, `https://sarvakosa.com/api/geo/entity`, `https://sarvakosa.com/api/geo/cite`, `https://sarvakosa.com/openapi.json`.
 
 ---
@@ -962,6 +962,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Nīlakaṇṭha-dhāraṇī (Mahākaruṇā-citta-dhāraṇī)` | **Taishō/Canon**: `T20n1060 · F27n1050` | **Bīja**: `hrīḥ`
 - **核心释义**: 大悲咒（梵名 Nīlakaṇṭha-dhāraṇī）出自《千手千眼观世音菩萨广大圆满无碍大悲心陀罗尼经》（T20n1060），全咒 84 句，为观世音菩萨大悲愿力总持。本页提供房山石经与大正藏原典、悉昙/天城/IAST 四体对照、现代拼音读音及 48kHz 梵音跟诵。
 - **Overview**: The Great Compassion Mantra (Nīlakaṇṭha Dhāraṇī, Taishō T20n1060) is the foundational 84-line compassion dhāraṇī of Avalokiteśvara. This canonical edition provides Siddhaṃ, Devanāgarī, IAST Sanskrit, Chinese phonetics, CBETA merit citations, and 48kHz neural Sanskrit recitation.
+- **通行汉译咒文**: 南无喝啰怛那哆啰夜耶。南无阿唎耶。婆卢羯帝烁钵啰耶。菩提萨埵婆耶。摩诃萨埵婆耶。摩诃迦卢尼迦耶。唵。萨皤啰罚曳。数怛那怛写。南无悉吉栗埵伊蒙阿唎耶。婆卢吉帝室佛啰愣驮婆。南无那啰谨墀。醯利摩诃皤哆沙咩。萨婆阿他豆输朋。阿逝孕。萨婆萨哆那摩婆萨哆那摩婆伽。摩罚特豆。怛侄他。唵阿婆卢醯。卢迦帝。迦罗帝。夷醯唎。摩诃菩提萨埵。萨婆萨婆。摩啰摩啰。摩醯摩醯唎驮孕。俱卢俱卢羯蒙。度卢度卢罚阇耶帝。摩诃罚阇耶帝。陀啰陀啰。地唎尼。室佛啰耶。遮啰遮啰。摩摩罚摩啰。穆帝隶。伊醯伊醯。室那室那。阿啰参佛啰舍利。罚沙罚参。佛啰舍耶。呼嚧呼嚧摩啰。呼嚧呼嚧醯利。娑啰娑啰。悉唎悉唎。苏嚧苏嚧。菩提夜菩提夜。菩驮夜菩驮夜。弥帝唎夜。那啰谨墀。地利瑟尼那。波夜摩那。娑婆诃。悉陀夜。娑婆诃。摩诃悉陀夜。娑婆诃。悉陀喻艺。室皤啰耶。娑婆诃。那啰谨墀。娑婆诃。摩啰那啰。娑婆诃。悉啰僧阿穆佉耶。娑婆诃。娑婆摩诃阿悉陀夜。娑婆诃。者吉啰阿悉陀夜。娑婆诃。波陀摩羯悉…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -977,11 +978,12 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ārya-Nīlakaṇṭha-Lokeśvara-dhāraṇī` | **Taishō/Canon**: `T20n1113B` | **Bīja**: `hrīḥ`
 - **核心释义**: 青颈观自在菩萨大悲心陀罗尼为大悲咒之早出梵本原型，见于不空三藏译《青颈观自在菩萨心陀罗尼经》（T20n1113B）及日本东密悉昙传承。本页完整对照悉昙梵字、天城文、IAST 与义理注释。
 - **Overview**: The Nīlakaṇṭha Lokeśvara Dhāraṇī (Taishō T20n1113B) represents the concise Sanskrit prototype of the Great Compassion Mantra preserved in the East Asian Siddhaṃ lineage.
+- **通行汉译咒文**: 南无喝罗怛那哆罗夜㖿 南无阿唎㖿 婆卢羯帝烁钵啰㖿 菩提萨哆婆㖿 摩诃萨埵婆㖿 摩诃迦𠰷昵迦㖿 唵 萨皤啰罚曳 数怛那怛写 南无悉吉㗚埵伊蒙阿唎耶 婆𠰷吉帝室佛楞驮婆 南无那啰谨墀 醯利摩皤哆沙咩 萨婆阿陀头输朋 阿游孕 萨婆菩哆那摩缚伽 摩罚特豆 怛姪他唵 阿波卢醯卢迦帝 迦罗帝 夷醯唎 摩诃菩萨埵 萨婆萨婆 摩罗摩罗摩摩醯唎驮孕 俱𠰷俱𠰷羯蒙 度𠰷度𠰷罚阇耶帝 摩诃罚阇耶帝 陀罗陀罗 地利尼 啰耶 遮啰遮啰 摩摩 罚摩罗 穆帝晒 伊醯移醯 室那室那 阿罗参佛罗舍利 罚沙罚参佛罗舍耶 呼𠰷呼𠰷么啰 呼𠰷呼𠰷醯唎 沙啰沙啰 悉唎悉唎苏𠰷苏𠰷 菩提㖿菩提㖿 菩提耶菩提耶 弥帝唎耶 那啰谨墀 他唎瑟尼那波夜摩那 娑婆诃悉陀夜 娑婆诃摩诃悉陀夜娑婆诃 悉陀喻艺 室皤伽罗耶娑婆诃 那啰谨墀娑婆诃摩啰那啰 娑婆诃悉啰僧阿穆佉耶 娑婆诃婆摩诃悉陀夜 娑婆诃者吉啰阿悉陀夜 娑婆诃 婆摩羯悉哆夜 娑婆诃 那罗谨墀皤迦罗夜娑婆诃摩婆唎胜羯夜娑婆…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | namo ratnatrayāya nama āryāvalokiteśvarāya bodhisattvāya mahāsattvāya mahākāruṇikāya | नमो रत्नत्रयाय नम आर्यावलोकितेश्वराय बोधिसत्त्वाय महासत्त्वाय महाकारुणिकाय | 𑖡𑖦𑖺 𑖨𑖝𑖿𑖡𑖝𑖿𑖨𑖧𑖯𑖧 𑖡𑖦 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖯𑖧 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖯𑖧 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖯𑖧 𑖦𑖮𑖯𑖎𑖯𑖨𑖲𑖜𑖰𑖎𑖯𑖧 | 拿摩 啦₍特₎拿-₍特₎啦呀呀 拿玛 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦啦呀 博地-萨₍特₎瓦呀 玛哈-萨₍特₎瓦呀 玛哈-嘎鲁尼嘎呀 | — | 归命顶礼佛法僧三宝·圣观自在菩萨·菩提萨埵（菩萨、觉有情）·摩诃萨埵（大心有情、大菩萨）·大悲圣尊… |
-| 2 | oṃ sarvabhaye śodhanāya tasya namaskṛtvā imam āryāvalokiteśvarastavaṃ nīlakaṇṭha nāma hṛdayaṃ vartayiṣyāmi | ॐ सर्वभये शोधनाय तस्य नमस्कृत्वा इमम् आर्यावलोकितेश्वरस्तवं नीलकण्ठ नाम हृदयं वर्तयिष्यामि | 𑖌𑖽 𑖭𑖨𑖿𑖪𑖥𑖧𑖸 𑖫𑖺𑖠𑖡𑖯𑖧 𑖝𑖭𑖿𑖧 𑖡𑖦𑖭𑖿𑖎𑖴𑖝𑖿𑖪𑖯 𑖂𑖦𑖦𑖿 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖭𑖿𑖝𑖪𑖽 𑖡𑖱𑖩𑖎𑖜𑖿𑖙 𑖡𑖯𑖦 𑖮𑖴𑖟𑖧𑖽 𑖪𑖨𑖿𑖝𑖧𑖰𑖬𑖿𑖧𑖯𑖦𑖰 | 嗡 萨₍尔₎瓦巴耶 硕达拿呀 达₍斯₎呀 拿玛₍斯克₎日₍特₎瓦 伊芒 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦啦₍斯₎达旺 尼啦干他 拿玛 ₍赫₎日达央 瓦₍尔₎达伊₍师₎呀米 | — | 嗡！一切诸谛圆满·清净离诸尘垢，向理由、询盘，彼之、其（属格），顶礼敬拜已，此（真言/心咒，宾格）… |
+| 2 | oṃ sarvabhaye śodhanāya tasya namaskṛtvā imam āryāvalokiteśvarastavaṃ nīlakaṇṭha nāma hṛdayaṃ vartayiṣyāmi | ॐ सर्वभये शोधनाय तस्य नमस्कृत्वा इमम् आर्यावलोकितेश्वरस्तवं नीलकण्ठ नाम हृदयं वर्तयिष्यामि | 𑖌𑖽 𑖭𑖨𑖿𑖪𑖥𑖧𑖸 𑖫𑖺𑖠𑖡𑖯𑖧 𑖝𑖭𑖿𑖧 𑖡𑖦𑖭𑖿𑖎𑖴𑖝𑖿𑖪𑖯 𑖂𑖦𑖦𑖿 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖭𑖿𑖝𑖪𑖽 𑖡𑖱𑖩𑖎𑖜𑖿𑖙 𑖡𑖯𑖦 𑖮𑖴𑖟𑖧𑖽 𑖪𑖨𑖿𑖝𑖧𑖰𑖬𑖿𑖧𑖯𑖦𑖰 | 嗡 萨₍尔₎瓦巴耶 硕达拿呀 达₍斯₎呀 拿玛₍斯克₎日₍特₎瓦 伊芒 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦啦₍斯₎达旺 尼啦干他 拿玛 ₍赫₎日达央 瓦₍尔₎达伊₍师₎呀米 | — | 嗡！向一切星宿，向理由、询盘，彼之、其（属格），顶礼敬拜已，此（真言/心咒，宾格），圣观自在菩萨树… |
 | 3 | sarvārthasādhanaṃ śubham ajeyaṃ sarvabhūtānāṃ bhavamārgaviśodhakam | सर्वार्थसाधनं शुभम् अजेयं सर्वभूतानां भवमार्गविशोधकम् | 𑖭𑖨𑖿𑖪𑖯𑖨𑖿𑖞𑖭𑖯𑖠𑖡𑖽 𑖫𑖲𑖥𑖦𑖿 𑖀𑖕𑖸𑖧𑖽 𑖭𑖨𑖿𑖪𑖥𑖳𑖝𑖯𑖡𑖯𑖽 𑖥𑖪𑖦𑖯𑖨𑖿𑖐𑖪𑖰𑖫𑖺𑖠𑖎𑖦𑖿 | 萨₍尔₎瓦₍尔₎他萨达南 舒邦 阿杰央 萨₍尔₎瓦-布达南 巴瓦玛₍尔₎嘎维硕达刚 | — | 一切义利修习，清净吉祥、善妙庄严，山羊此圣女，一切部多鬼神（及诸生类）之，三有·圣道·容易净化 |
 | 4 | tadyathā oṃ ālokādhipati lokātīta ehy ehi mahābodhisattva smara smara hṛdayaṃ kuru kuru karma dhuru dhuru vijayate mahāvijayate | तद्यथा ॐ आलोकाधिपति लोकातीत एह्य् एहि महाबोधिसत्त्व स्मर स्मर हृदयं कुरु कुरु कर्म धुरु धुरु विजयते महाविजयते | 𑖝𑖟𑖿𑖧𑖞𑖯 𑖌𑖽 𑖁𑖩𑖺𑖎𑖯𑖠𑖰𑖢𑖝𑖰 𑖩𑖺𑖎𑖯𑖝𑖱𑖝 𑖊𑖮𑖿𑖧𑖿 𑖊𑖮𑖰 𑖦𑖮𑖯𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪 𑖭𑖿𑖦𑖨 𑖭𑖿𑖦𑖨 𑖮𑖴𑖟𑖧𑖽 𑖎𑖲𑖨𑖲 𑖎𑖲𑖨𑖲 𑖎𑖨𑖿𑖦 𑖠𑖲𑖨𑖲 𑖠𑖲𑖨𑖲 𑖪𑖰𑖕𑖧𑖝𑖸 𑖦𑖮𑖯𑖪𑖰𑖕𑖧𑖝𑖸 | 达₍地₎呀他 嗡 阿洛嘎地巴帝 洛嘎帝达 诶₍希₎ 诶希 玛哈-博地-萨₍特₎瓦 ₍斯₎玛啦 ₍斯₎玛啦 ₍赫₎日达央 古鲁 古鲁 嘎₍尔₎玛 杜鲁 杜鲁 维佳呀叠 玛哈-维佳呀叠 | — | 即说咒曰：嗡！光明增上主，世间过去，善来（连音式：迎请圣尊速降）！善来降临坛场（翳呬），大菩提萨埵… |
 | 5 | dhara dhara dharaṇīrāja cala cala mama vimalamūrte ehy ehi viṣa-viṣaṃ praṇāśaya hulu hulu malla hulu hulu | धर धर धरणीराज चल चल मम विमलमूर्ते एह्य् एहि विष-विषं प्रणाशय हुलु हुलु मल्ल हुलु हुलु | 𑖠𑖨 𑖠𑖨 𑖠𑖨𑖜𑖱𑖨𑖯𑖕 𑖓𑖩 𑖓𑖩 𑖦𑖦 𑖪𑖰𑖦𑖩𑖦𑖳𑖨𑖿𑖝𑖸 𑖊𑖮𑖿𑖧𑖿 𑖊𑖮𑖰 𑖪𑖰𑖬 𑖪𑖰𑖬𑖽 𑖢𑖿𑖨𑖜𑖯𑖫𑖧 𑖮𑖲𑖩𑖲 𑖮𑖲𑖩𑖲 𑖦𑖩𑖿𑖩 𑖮𑖲𑖩𑖲 𑖮𑖲𑖩𑖲 | 达啦 达啦 达啦尼啦佳 佳啦 佳啦 玛玛 维玛啦穆₍尔₎叠 诶₍希₎ 诶希 维沙-维商 ₍普₎啦拿沙呀 呼卢 呼卢 玛啦 呼卢 呼卢 | — | 再三请执持、总持护念！簷王，再三震动警觉、破除昏沉（左攞），我之（行者所有），离垢坚硬，善来（连音… |
@@ -992,10 +994,11 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Śūraṅgama-mantra (Sarvatathāgatoṣṇīṣa-sitātapatrā-mahādhāraṇī)` | **Taishō/Canon**: `T19n0945 · F28n1071` | **Bīja**: `oṃ`
 - **核心释义**: 楞严咒（大佛顶首楞严神咒）出自《大佛顶如来密因修证了义诸菩萨万行首楞严经》（T19n0945）卷七，共分五会 427–487 句，被誉为「咒中之王」。本页收录房山石经完整 487 句悉昙与梵文全本、逐句音义及 48kHz 梵音跟诵。
 - **Overview**: The Śūraṅgama Mantra (Taishō T19n0945, Fascicle 7; Fangshan F28n1071) is the famed "King of Mantras" in five assemblies (~487 lines), invoking the Uṣṇīṣa Sitātapatrā protection. Includes complete Sanskrit IAST, Siddhaṃ, Chinese phonetics, and 48kHz recitation.
+- **通行汉译咒文**: 【第一会起首】南无萨怛他 苏伽多耶 阿啰诃帝 三藐三菩陀写。萨怛他佛陀俱胝瑟尼钐。南无萨婆勃陀勃地萨跢鞞弊。南无萨多南 三藐三菩陀俱知南。娑舍啰婆迦僧伽喃……【第五会楞严咒心】跢侄他。唵。阿那隶。毗舍提。鞞啰跋阇啰陀唎。盘陀盘陀你。跋阇啰谤尼泮。虎昕都嚧瓮泮。莎婆诃。 【T19n0945 完整五会原文（简体）】南无萨怛他苏伽多耶阿罗诃帝三藐三菩陀写萨怛他佛陀俱胝瑟尼钐南无萨婆勃陀勃地萨跢鞞弊南无萨多南三藐三菩陀俱知南娑舍啰婆迦僧伽喃南无卢鸡阿罗汉跢喃南无苏卢多波那喃南无娑羯唎陀伽弥喃南无卢鸡三藐伽跢喃三藐伽波啰底波多那喃南无提婆离瑟𧹞南无悉陀耶毘地耶陀啰离瑟𧹞舍波奴揭啰诃娑诃娑啰摩他喃南无跋啰诃摩泥南无因陀啰耶南无婆伽婆帝𠰷陀啰耶乌摩般帝娑醯夜耶南无婆伽婆帝那啰野拏耶槃遮摩诃三慕陀啰南无悉羯唎多耶南无婆伽婆帝摩诃迦罗耶地唎般剌那伽啰毘陀啰波拏迦啰耶阿地目帝尸摩舍那泥婆悉泥摩怛唎伽拏南无悉羯唎多耶南无婆伽婆帝多他伽跢俱啰耶南无般…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
-| 1 | namaḥ sarva buddha bodhisattvebhyaḥ | नमः सर्व बुद्ध बोधिसत्त्वेभ्यः | 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪 𑖤𑗜𑖟𑖿𑖠 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾 | 拿玛₍赫₎ 萨₍尔₎瓦 布达 博地-萨₍特₎威₍比₎呀₍赫₎ | 曩莫薩嚩沒䭾冐地薩怛吠毗藥 | 归命顶礼一切、普皆遍满·佛陀、觉者·一切菩提萨埵（菩萨、觉有情）！ |
+| 1 | namaḥ sarva buddha bodhisattvebhyaḥ | नमः सर्व बुद्ध बोधिसत्त्वेभ्यः | 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪 𑖤𑖲𑖟𑖿𑖠 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾 | 拿玛₍赫₎ 萨₍尔₎瓦 布达 博地-萨₍特₎威₍比₎呀₍赫₎ | 曩莫薩嚩沒䭾冐地薩怛吠毗藥 | 归命顶礼一切、普皆遍满·佛陀、觉者·一切菩提萨埵（菩萨、觉有情）！ |
 | 2 | namaḥ saptānāṃ | नमः सप्तानां | 𑖡𑖦𑖾 𑖭𑖢𑖿𑖝𑖯𑖡𑖯𑖽 | 拿玛₍赫₎ 萨₍普₎达南 | 曩莫颯跢南 | 归命顶礼七（俱胝）！ |
 | 3 | samyaksaṃbuddha | सम्यक्संबुद्ध | 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖽𑖤𑖲𑖟𑖿𑖠 | 萨₍姆₎呀₍克₎-桑布达 | 三𦴭三沒䭾 | 正等正觉、正遍知 |
 | 4 | koṭīnāṃ | कोटीनां | 𑖎𑖺𑖘𑖱𑖡𑖯𑖽 | 果蒂南 | 句致南 | 诸俱胝（千万/亿数）之 |
@@ -1007,6 +1010,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ārya-tathāgatoṣṇīṣa-sitātapatrā-nāmāparājitā-mahāpratyaṅgirā` | **Taishō/Canon**: `T19n0976 · DSBC No.4` | **Bīja**: `hūṃ`
 - **核心释义**: 《大白伞盖佛母陀罗尼》为梵文贝叶经原典（GRETIL / DSBC No.4），与《大正藏》T19n0976 及《楞严咒》同源，主息灾回遮、守护行者免遭横难与非人障碍。
 - **Overview**: The critical Sanskrit palm-leaf edition (GRETIL / DSBC No.4) of the Sitātapatrā Aparājitā Dhāraṇī, cognate with Taishō T19n0976 and the Śūraṅgama Mantra.
+- **通行汉译咒文**: 【大白伞盖佛母心咒】吽。玛玛 吽尼 梭哈。（【坚甲咒】唵 阿悉达阿那拉 阿尔嘎 普啦巴 斯普达 维嘎萨 悉达达巴德啦 吽 泮 梭哈）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1024,6 +1028,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Sarvadurgatipariśodhanī Uṣṇīṣavijayā-dhāraṇī` | **Taishō/Canon**: `T19n0967 · F27n1062` | **Bīja**: `bhrūṃ`
 - **核心释义**: 佛顶尊胜陀罗尼（梵名 Uṣṇīṣavijayā-dhāraṇī）出自唐佛陀波利译《佛顶尊胜陀罗尼经》（T19n0967），系世尊为救护善住天子七返恶道而说，主净除一切恶道业障、增寿延年。本页收录完整 100 句房山石经与悉昙梵本。
 - **Overview**: The Uṣṇīṣavijayā Dhāraṇī (Taishō T19n0967 / Fangshan F27n1062) purifies all lower-realm karmic obstacles and extends longevity; taught by the Buddha to save the deva Susthita.
+- **通行汉译咒文**: 曩谟薄伽伐帝。啼隶路迦。钵啰底毗失瑟吒耶。勃陀耶。薄伽伐底。怛侄他。唵。毗输陀耶。娑摩三漫多。皤婆娑。娑破啰拏揭底伽诃那。娑婆皤输地。阿鼻诜者。苏揭多伐折那。阿蜜栗多毗晒罽。阿诃啰阿诃啰。阿输散陀罗尼。输陀耶输陀耶。伽伽那毗输提。乌瑟尼沙毗逝耶输提。娑诃娑啰喝啰湿弭。珊珠地帝。萨婆怛他揭多地瑟吒那。頞地瑟耻帝。慕侄隶。跋折啰迦耶僧诃多那输提。萨婆伐啰拏毗输提。钵啰底你伐怛耶阿瑜输提。萨末耶阿地瑟耻帝。末尼末尼。怛闼多部多俱胝钵唎输提。毗萨普吒勃地输提。社耶社耶。毗社耶毗社耶。萨末啰萨末啰。勃陀頞地瑟耻多输提。跋折梨跋折啰揭鞞。跋折滥婆伐都。么么萨婆萨埵写迦耶毗输提。萨婆揭底钵唎输提。萨婆怛他揭多三摩湿婆娑遏地瑟耻帝。勃陀勃陀。蒱陀耶蒱陀耶。三漫多钵唎输提。萨婆怛他揭多地瑟吒那頞地瑟耻帝。娑婆诃。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1039,10 +1044,11 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Sarvatathāgatādhiṣṭhāna-hṛdaya-guhyadhātu-karaṇḍa-mudrā-dhāraṇī` | **Taishō/Canon**: `T19n1022A · F28n1071` | **Bīja**: `oṃ`
 - **核心释义**: 宝箧印陀罗尼出自唐不空三藏译《一切如来心秘密全身舍利宝箧印陀罗尼经》（T19n1022A），为十方三世一切如来全身舍利加持总持，功德涵盖超度亡灵、礼塔供养、消灾满愿与速证菩提。
 - **Overview**: The Casket Seal Dhāraṇī (Taishō T19n1022A, trans. Amoghavajra) embodies the relic-blessing of all Tathāgatas, renowned for liberating beings from suffering, consecrating stūpas, and fulfilling aspirations.
+- **通行汉译咒文**: 那莫悉底哩野地尾迦南。萨婆怛他蘖多南。唵。部尾婆嚩娜嚩利。嚩者利。嚩者吒。祖鲁祖鲁。陀啰陀啰。萨婆怛他蘖多。陀都陀利。钵蹋𤚥婆嚩底。惹也嚩利。亩祖利。萨么啰。怛他蘖多。达摩斫迦啰。钵啰靺栗哆娜。嚩日哩。冒地满拏。楞迦啰。楞讫哩谛。萨婆怛他蘖多。地瑟耻谛。冒陀耶冒陀耶。冒地冒地。没驮没驮。参冒陀耶参冒陀耶。者攞者攞。者懒都。萨婆嚩啰拏你。萨婆播波尾蘖谛。户鲁户鲁。萨婆戍迦弭蘖谛。萨婆怛他蘖多。纥哩娜野。嚩日啰你。三婆啰三婆啰。萨婆怛他蘖多。麌呬野陀啰尼亩捺隶。没第苏没第。萨婆怛他蘖多。地瑟耻多。陀都蘖陛。娑嚩诃。三摩耶地瑟耻谛。娑嚩诃。萨婆怛他蘖多。纥哩娜野陀都亩捺隶。娑嚩诃。苏钵啰底瑟耻多。萨睹闭。怛他蘖多。地瑟耻谛。户鲁户鲁吽吽。娑嚩诃。唵。萨婆怛他蘖多。邬瑟尼沙陀都亩捺啰尼。萨婆怛他蘖单。娑陀都尾部史多。地瑟耻谛。吽吽。娑嚩诃。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
-| 1 | namas tryadhvikānāṃ | नमस् त्र्यध्विकानां | 𑖡𑖦𑖭𑖿 𑖝𑖿𑖨𑖿𑖧𑖠𑖿𑖪𑖰𑖎𑖯𑖡𑖯𑖽 | 拿玛₍斯₎ ₍特哩₎呀₍德₎维嘎南 | 曩莫悉底哩野地尾迦南 | 归命顶礼真如实际·清净离诸尘垢！ |
+| 1 | namas tryadhvikānāṃ | नमस् त्र्यध्विकानां | 𑖡𑖦𑖭𑖿 𑖝𑖿𑖨𑖿𑖧𑖠𑖿𑖪𑖰𑖎𑖯𑖡𑖯𑖽 | 拿玛₍斯₎ ₍特哩₎呀₍德₎维嘎南 | 曩莫悉底哩野地尾迦南 | 归命顶礼诸住三世者、三世一切诸佛！ |
 | 2 | sarvatathāgatānāṃ | सर्वतथागतानां | 𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖡𑖯𑖽 | 萨₍尔₎瓦-达他嘎达南 | 薩嚩怛他櫱跢南 | 一切如来之 |
 | 3 | oṃ | ॐ | 𑖌𑖽 | 嗡 | 唵 | 嗡（三身总持圣音）！ |
 | 4 | bhuvi bhavana vare | भुवि भवन वरे | 𑖥𑖲𑖪𑖰 𑖥𑖪𑖡 𑖪𑖨𑖸 | 布维 巴瓦拿 瓦雷 | 步尾婆嚩曩嚩𭋸 | 地上，住埸，殊胜、胜愿、妙好尊 |
@@ -1054,13 +1060,14 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Mahāpratisarā-mahāvidyārājñī-dhāraṇī (Pañcarakṣā I)` | **Taishō/Canon**: `T20n1153 · Hidas 445v` | **Bīja**: `pram`
 - **核心释义**: 大随求陀罗尼为大乘密教《五护陀罗尼（Pañcarakṣā）》之首，出自不空译《普遍光明清净炽盛如意宝印心无能胜大明王大随求陀罗尼经》（T20n1153）。本页收录 Hidas 博士校勘 445 句无截断梵文全本与 48kHz 梵音。
 - **Overview**: First of the Five Great Protectors (Pañcarakṣā), the Mahāpratisarā Dhāraṇī (Taishō T20n1153) grants universal protection and wish-fulfillment. Features Gergely Hidas’s unabridged 445-verse Sanskrit critical edition.
+- **通行汉译咒文**: 【大随求心咒】唵。跋啰跋啰。三跋啰三跋啰。印捺哩野。尾戍达你。吽吽。鲁鲁。遮隶。娑婆诃。【根本咒起首】曩莫萨嚩怛他誐跢南。曩莫曩莫萨嚩没驮冒地萨多嚩没驮达摩僧契毗药。唵。尾补攞蘖陛。尾补攞尾么黎。惹野蘖陛。嚩日啰入嚩攞蘖陛……
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | namaḥ sarvatathāgatānām | नमः सर्वतथागतानाम् | 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖡𑖯𑖦𑖿 | 拿玛₍赫₎ 萨₍尔₎瓦-达他嘎达南 | — | 归命顶礼一切如来！ |
 | 2 | namo namaḥ sarvabuddhabodhisattvasaṃghebhyaḥ | नमो नमः सर्वबुद्धबोधिसत्त्वसंघेभ्यः | 𑖡𑖦𑖺 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖤𑖲𑖟𑖿𑖠𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖭𑖽𑖑𑖸𑖥𑖿𑖧𑖾 | 拿摩 拿玛₍赫₎ 萨₍尔₎瓦-布达-博地-萨₍特₎瓦桑给₍比₎呀₍赫₎ | — | 归命顶礼一切佛陀菩萨僧！ |
 | 3 | oṃ vipulagarbhe | ॐ विपुलगर्भे | 𑖌𑖽 𑖪𑖰𑖢𑖲𑖩𑖐𑖨𑖿𑖥𑖸 | 嗡 维布啦嘎₍尔₎贝 | — | 嗡（三身总持圣音）！广大藏 |
-| 4 | vipulavimale | विपुलविमले | 𑖪𑖰𑖢𑖲𑖩𑖪𑖰𑖦𑖩𑖸 | 维布啦维玛雷 | — | 广大毘磨利 |
+| 4 | vipulavimale | विपुलविमले | 𑖪𑖰𑖢𑖲𑖩𑖪𑖰𑖦𑖩𑖸 | 维布啦维玛雷 | — | 广大离垢 |
 | 5 | jayagarbhe | जयगर्भे | 𑖕𑖧𑖐𑖨𑖿𑖥𑖸 | 佳呀嘎₍尔₎贝 | — | 胜伏藏 |
 | 6 | vajrajvālāgarbhe | वज्रज्वालागर्भे | 𑖪𑖕𑖿𑖨𑖕𑖿𑖪𑖯𑖩𑖯𑖐𑖨𑖿𑖥𑖸 | 瓦₍吉₎啦-₍吉₎瓦啦嘎₍尔₎贝 | — | 金刚·光焰·藏 |
 
@@ -1071,11 +1078,12 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ amogha vairocana mahāmudrā maṇi padma jvala pravarttaya hūṃ` | **Taishō/Canon**: `T19n1002 · F28n1071` | **Bīja**: `a`
 - **核心释义**: 光明真言全称《不空羂索毗卢遮那佛大灌顶光真言》（T19n1002），凡 23 梵字，为大日如来一切诸佛总持。经载以土沙加持散洒亡者墓塔可令罪障消除、往生西方极乐国土。
 - **Overview**: The 23-syllable Mantra of Light (Taishō T19n1002) is the supreme Vairocana empowerment mantra of East Asian Esoteric Buddhism, famed for purifying karma and liberating the deceased via blessed sand (kaji-dosha).
+- **通行汉译咒文**: 唵。阿谟伽。尾卢左曩。摩贺母捺啰。摩尼。钵纳摩。入嚩啰。钵啰韈哆野。吽。（通行简读：嗡 阿摩嘎 尾洛佳拿 玛哈穆德啦 玛尼 巴德玛 卓瓦啦 普啦瓦尔达呀 吽）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | oṃ | ॐ | 𑖌𑖽 | 嗡 | 唵 | 嗡（三身总持圣音）！ |
-| 2 | amogha verocana | अमोघ वेरोचन | 𑖀𑖦𑖺𑖑 𑖪𑖸𑖨𑖺𑖓𑖡 | 阿摩嘎 威洛佳拿 | 阿謨伽吠嚧左曩 | 不空、决定成就无虚，最上真言离言说·清净离诸尘垢 |
+| 2 | amogha verocana | अमोघ वेरोचन | 𑖀𑖦𑖺𑖑 𑖪𑖸𑖨𑖺𑖓𑖡 | 阿摩嘎 威洛佳拿 | 阿謨伽吠嚧左曩 | 不空、决定成就无虚，毗卢遮那（大日遍照佛母） |
 | 3 | mahā mudra | महा मुद्र | 𑖦𑖮𑖯 𑖦𑖲𑖟𑖿𑖨 | 玛哈 穆₍德₎啦 | 摩賀母捺囉 | 大、摩诃（广大无边），阶位双手 |
 | 4 | maṇi padma | मणि पद्म | 𑖦𑖜𑖰 𑖢𑖟𑖿𑖦 | 玛尼 巴₍德₎玛 | 麼抳鉢納麼 | 摩尼宝珠（如意离垢宝），莲华（出淤泥而不染清净心） |
 | 5 | jvala | ज्वल | 𑖕𑖿𑖪𑖩 | ₍吉₎瓦啦 | 入嚩攞 | 炽燃光明、放光普照（入嚩攞） |
@@ -1086,6 +1094,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Vajrasattva-śatākṣara-mantra (Oṃ vajrasattva samayam anupālaya…)` | **Taishō/Canon**: `T18n0865 · T18n0874` | **Bīja**: `hūṃ`
 - **核心释义**: 金刚萨埵百字明为汉藏东密共同尊奉的「忏悔之王」，出自《金刚顶经》体系（T18n0865），专主清净破戒违犯三昧耶之罪障与补足修法阙漏，兼具百字长咒与六字心咒 Oṃ Vajrasattva Hūṃ。
 - **Overview**: The Vajrasattva Hundred-Syllable Mantra (Śatākṣara, Vajraśekhara Tantra T18n0865) is the foremost Vajrayāna purification mantra for repairing samaya commitments and clearing karmic obscurations.
+- **通行汉译咒文**: 【百字明全文】唵。班札萨埵萨玛呀。玛努巴拉呀。班札萨埵底诺巴。底叉知卓美巴哇。苏埵卡约美巴哇。苏波卡约美巴哇。阿努拉埵美巴哇。萨哇悉地美札呀叉。萨哇嘎玛苏札美。积当希里呀木。咕噜吽。哈哈哈哈霍。巴嘎万。萨哇达他嘎达。班札玛美门札。班札巴哇。玛哈萨玛呀萨埵。阿。吽呸。【金刚萨埵心咒】唵。班札萨埵。吽。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1094,13 +1103,14 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | 3 | oṃ vajrasattva samayam anupālaya vajrasattvatvenopatiṣṭha dṛḍho me bhava | ॐ वज्रसत्त्व समयम् अनुपालय वज्रसत्त्वत्वेनोपतिष्ठ दृढो मे भव | 𑖌𑖽 𑖪𑖕𑖿𑖨𑖭𑖝𑖿𑖝𑖿𑖪 𑖭𑖦𑖧𑖦𑖿 𑖀𑖡𑖲𑖢𑖯𑖩𑖧 𑖪𑖕𑖿𑖨𑖭𑖝𑖿𑖝𑖿𑖪𑖝𑖿𑖪𑖸𑖡𑖺𑖢𑖝𑖰𑖬𑖿𑖙 𑖟𑖴𑖛𑖺 𑖦𑖸 𑖥𑖪 | 嗡 瓦₍吉₎啦萨₍特₎瓦 萨玛央 阿努巴啦呀 瓦₍吉₎啦-萨₍特₎瓦₍特₎威诺巴帝₍师₎他 ₍德₎日多 美 巴瓦 | — | 嗡！金刚萨埵（普贤金刚心），三昧耶（本誓、平等契合、时际），无祈请邬波离，最上真言离言说·生起不可… |
 | 4 | sutoṣyo me bhava supoṣyo me bhava anurakto me bhava sarvasiddhiṃ me prayaccha | सुतोष्यो मे भव सुपोष्यो मे भव अनुरक्तो मे भव सर्वसिद्धिं मे प्रयच्छ | 𑖭𑖲𑖝𑖺𑖬𑖿𑖧𑖺 𑖦𑖸 𑖥𑖪 𑖭𑖲𑖢𑖺𑖬𑖿𑖧𑖺 𑖦𑖸 𑖥𑖪 𑖀𑖡𑖲𑖨𑖎𑖿𑖝𑖺 𑖦𑖸 𑖥𑖪 𑖭𑖨𑖿𑖪𑖭𑖰𑖟𑖿𑖠𑖰𑖽 𑖦𑖸 𑖢𑖿𑖨𑖧𑖓𑖿𑖔 | 苏多₍师₎优 美 巴瓦 苏波₍师₎优 美 巴瓦 阿努啦₍克₎多 美 巴瓦 萨₍尔₎瓦悉丁 美 ₍普₎啦呀恰 | — | 一切诸谛圆满·真如实际，于我、为我，三有、生成、愿成善住，一切诸谛圆满·第一义谛，于我、为我，三有… |
 | 5 | sarvakarmasu ca me cittaṃ śreyaḥ kuru hūṃ ha ha ha ha hoḥ bhagavan | सर्वकर्मसु च मे चित्तं श्रेयः कुरु हूं ह ह ह ह होः भगवन् | 𑖭𑖨𑖿𑖪𑖎𑖨𑖿𑖦𑖭𑖲 𑖓 𑖦𑖸 𑖓𑖰𑖝𑖿𑖝𑖽 𑖫𑖿𑖨𑖸𑖧𑖾 𑖎𑖲𑖨𑖲 𑖮𑖳𑖽 𑖮 𑖮 𑖮 𑖮 𑖮𑖺𑖾 𑖥𑖐𑖪𑖡𑖿 | 萨₍尔₎瓦-嘎₍尔₎玛苏 佳 美 吉当 ₍希₎雷呀₍赫₎ 古鲁 吽 哈 哈 哈 哈 霍₍豁₎ 巴嘎万 | — | 于诸事业中以及于我、为我，心、菩提心、心识，胜妙、吉祥增上，祈请成办羯磨事业（俱噜），吽（金刚心印… |
-| 6 | sarvatathāgatavajra mā me muñca vajrī bhava mahāsamayasattva āḥ | सर्वतथागतवज्र मा मे मुञ्च वज्री भव महासमयसत्त्व आः | 𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖪𑖕𑖿𑖨 𑖦𑖯 𑖦𑖸 𑖦𑖲𑖗𑖿𑖓 𑖪𑖕𑖿𑖨𑖱 𑖥𑖪 𑖦𑖮𑖯𑖭𑖦𑖧𑖭𑖝𑖿𑖝𑖿𑖪 𑖁𑖾 | 萨₍尔₎瓦-达他嘎达-瓦₍吉₎啦 玛 美 穆₍恩₎佳 瓦₍吉₎里 巴瓦 玛哈-萨玛呀萨₍特₎瓦 阿₍赫₎ | — | 一切如来金刚，勿、莫令，于我、为我，无我大慈三昧·圣智通达，持械金刚杵、因达罗，三有、生成、愿成善… |
+| 6 | sarvatathāgatavajra mā me muñca vajrī bhava mahāsamayasattva āḥ | सर्वतथागतवज्र मा मे मुञ्च वज्री भव महासमयसत्त्व आः | 𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖪𑖕𑖿𑖨 𑖦𑖯 𑖦𑖸 𑖦𑖲𑖗𑖿𑖓 𑖪𑖕𑖿𑖨𑖱 𑖥𑖪 𑖦𑖮𑖯𑖭𑖦𑖧𑖭𑖝𑖿𑖝𑖿𑖪 𑖁𑖾 | 萨₍尔₎瓦-达他嘎达-瓦₍吉₎啦 玛 美 穆₍恩₎佳 瓦₍吉₎里 巴瓦 玛哈-萨玛呀萨₍特₎瓦 阿₍赫₎ | — | 一切如来金刚，勿、莫令，于我、为我，释放、解脱、舒放（光明）！持械金刚杵、因达罗，三有、生成、愿成… |
 
 ### 大宝广博楼阁善住秘密陀罗尼 (大寶廣博樓閣善住秘密陀羅尼) — Mahāmaṇivipulavimāna Supratiṣṭhita Guhya Dhāraṇī
 - **Canonical URL**: https://sarvakosa.com/dharani/mahamanivipulavimana-dharani | **Markdown**: https://sarvakosa.com/dharani/mahamanivipulavimana-dharani.md | **Corpus ID**: `canonical-gretil-mahamanivipulavimana`
 - **Sanskrit IAST**: `Mahāmaṇivipulavimāna-supratiṣṭhita-guhyaparamarahasya-kalparāja-dhāraṇī` | **Taishō/Canon**: `T19n1005A` | **Bīja**: `oṃ`
 - **核心释义**: 《大宝广博楼阁善住秘密陀罗尼》出自不空译 T19n1005A 及 Klaus Wille 校勘梵文贝叶本，含根本咒、心咒与随心咒，具灭五无间罪、满诸善愿与速成悉地之大威德。
 - **Overview**: The Jewel-Palace Secret Dhāraṇī (Taishō T19n1005A; Klaus Wille critical Sanskrit edition) encompasses root, heart, and auxiliary heart mantras for purifying severe karma and attaining siddhi.
+- **通行汉译咒文**: 曩莫萨嚩怛他孽多南唵尾补攞孽陛么抳钵啰陛怛他多儞捺舍宁摩抳摩抳苏钵啰陛尾么黎娑孽啰俨鼻㘑吽吽入嚩攞入嚩攞没驮尾卢枳帝麌呬夜地瑟耻多孽陛娑缚诃 「曩莫萨嚩怛他蘖帝毘喻曳底瑟绽底娜舍儞势唵么抳嚩日隷纥哩娜也嚩日隷磨罗赛儞也尾捺啰跛宁贺曩贺曩嚩日罗孽陛怛啰细也怛啰细也娑嚩磨啰婆嚩曩儞吽吽散驮罗散驮啰没驮昧底唎萨嚩怛他孽多嚩日啰迦腊跛地瑟耻帝娑嚩诃」 「唵萨嚩怛他多摩抳舍多儞跛底入嚩攞入嚩罗达么驮覩蘗鞞么抳么抳摩诃么抳怛他蘗多纥哩怛野么抳娑嚩阿」 「曩莫萨嚩怛他蘖多南唵尾捕攞蘖陛么抳钵啰陛怛他多儞捺舍宁么抳么抳苏钵啰陛尾么黎娑蘖啰俨鼻㘑吽吽入嚩攞入嚩攞没驮尾卢枳帝麌呬夜地瑟耻多蘖陛娑嚩诃」 「唵么抳嚩日礼吽」 「唵么抳驮礼吽泮咤」 「『唵摩抳军咤利吽吽娑嚩诃』 「『唵摩抳尾惹曳驮啰驮啰吽娑嚩诃』 「『唵入嚩里多么抳𠰷止啰室里抳吽吽泮咤』 「『唵摩抳钵啰婆嚩底贺啰贺啰吽吽泮咤娑嚩诃』 「『唵嚩日啰摩抳底瑟咤底瑟咤吽吽泮咤』 「『唵摩抳微…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1109,7 +1119,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | 3 | catvāri catvāri guḍapiṇḍāni | चत्वारि चत्वारि गुडपिण्डानि | 𑖓𑖝𑖿𑖪𑖯𑖨𑖰 𑖓𑖝𑖿𑖪𑖯𑖨𑖰 𑖐𑖲𑖚𑖢𑖰𑖜𑖿𑖚𑖯𑖡𑖰 | 佳₍特₎瓦里 佳₍特₎瓦里 古达宾达尼 | — | 再三四，黑糖一切丸 |
 | 4 | catvāri tilapūrṇāni | चत्वारि तिलपूर्णानि | 𑖓𑖝𑖿𑖪𑖯𑖨𑖰 𑖝𑖰𑖩𑖢𑖳𑖨𑖿𑖜𑖯𑖡𑖰 | 佳₍特₎瓦里 帝啦布₍尔₎拿尼 | — | 四，芝麻一切富楼那 |
 | 5 | catvāry aṭhalapūrṇaṃ | चत्वार्य् अठलपूर्णं | 𑖓𑖝𑖿𑖪𑖯𑖨𑖿𑖧𑖿 𑖀𑖙𑖩𑖢𑖳𑖨𑖿𑖜𑖽 | 佳₍特₎瓦₍里₎ 阿他啦布₍尔₎南 | — | 妙行迁变空·真如实际，远离虚妄安立·离一切相无相 |
-| 6 | catvāri saptavījakapūrṇaṃ saptavījakapūrṇaṃ saptavījakapūrṇaṃ nānābaliḥ kartavyaḥ bhakṣyaveṣṭimakapūpamudgapūpatilapūpa | चत्वारि सप्तवीजकपूर्णं सप्तवीजकपूर्णं सप्तवीजकपूर्णं नानाबलिः कर्तव्यः भक्ष्यवेष्टिमकपूपमुद्गपूपतिलपूप | 𑖓𑖝𑖿𑖪𑖯𑖨𑖰 𑖭𑖢𑖿𑖝𑖪𑖱𑖕𑖎𑖢𑖳𑖨𑖿𑖜𑖽 𑖭𑖢𑖿𑖝𑖪𑖱𑖕𑖎𑖢𑖳𑖨𑖿𑖜𑖽 𑖭𑖢𑖿𑖝𑖪𑖱𑖕𑖎𑖢𑖳𑖨𑖿𑖜𑖽 𑖡𑖯𑖡𑖯𑖤𑖩𑖰𑖾 𑖎𑖨𑖿𑖝𑖪𑖿𑖧𑖾 𑖥𑖎𑖿𑖬𑖿𑖧𑖪𑖸𑖬𑖿𑖘𑖰𑖦𑖎𑖢𑖳𑖢𑖦𑖲𑖟𑖿𑖐𑖢𑖳𑖢𑖝𑖰𑖩𑖢𑖳𑖢 | 佳₍特₎瓦里 萨₍普₎达维佳嘎布₍尔₎南 萨₍普₎达维佳嘎布₍尔₎南 萨₍普₎达维佳嘎布₍尔₎南 拿拿巴利₍希₎ 嘎₍尔₎达₍维₎呀₍赫₎ 巴₍克师₎呀威₍师₎蒂玛嘎布巴穆₍德₎嘎布巴帝啦布巴 | — | 四，再三一切诸谛圆满·第一义谛，分别施食，任务，破有相福德光·造作离相 |
+| 6 | catvāri saptavījakapūrṇaṃ saptavījakapūrṇaṃ saptavījakapūrṇaṃ nānābaliḥ kartavyaḥ bhakṣyaveṣṭimakapūpamudgapūpatilapūpa | चत्वारि सप्तवीजकपूर्णं सप्तवीजकपूर्णं सप्तवीजकपूर्णं नानाबलिः कर्तव्यः भक्ष्यवेष्टिमकपूपमुद्गपूपतिलपूप | 𑖓𑖝𑖿𑖪𑖯𑖨𑖰 𑖭𑖢𑖿𑖝𑖪𑖱𑖕𑖎𑖢𑖳𑖨𑖿𑖜𑖽 𑖭𑖢𑖿𑖝𑖪𑖱𑖕𑖎𑖢𑖳𑖨𑖿𑖜𑖽 𑖭𑖢𑖿𑖝𑖪𑖱𑖕𑖎𑖢𑖳𑖨𑖿𑖜𑖽 𑖡𑖯𑖡𑖯𑖤𑖩𑖰𑖾 𑖎𑖨𑖿𑖝𑖪𑖿𑖧𑖾 𑖥𑖎𑖿𑖬𑖿𑖧𑖪𑖸𑖬𑖿𑖘𑖰𑖦𑖎𑖢𑖳𑖢𑖦𑖲𑖟𑖿𑖐𑖢𑖳𑖢𑖝𑖰𑖩𑖢𑖳𑖢 | 佳₍特₎瓦里 萨₍普₎达维佳嘎布₍尔₎南 萨₍普₎达维佳嘎布₍尔₎南 萨₍普₎达维佳嘎布₍尔₎南 拿拿巴利₍希₎ 嘎₍尔₎达₍维₎呀₍赫₎ 巴₍克师₎呀威₍师₎蒂玛嘎布巴穆₍德₎嘎布巴帝啦布巴 | — | 四，再三一切诸谛圆满·第一义谛，分别施食，应当任务，破有相福德光·造作离相 |
 
 **Verified Canonical Merits (消业灭罪 · 满愿成就 · 开智证悟)**: 此陀罗尼能净除多生业障，获诸佛加持灌顶，一切所求如愿，速证菩提不退转。
 
@@ -1118,14 +1128,15 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Prajñāpāramitāhṛdayasūtra (Gate gate pāragate pārasaṃgate bodhi svāhā)` | **Taishō/Canon**: `T08n0251 · GRETIL prajnhsu.htm` | **Bīja**: `dhīḥ`
 - **核心释义**: 《般若波罗蜜多心经》梵文原典（GRETIL prajnhsu.htm）与玄奘译本（T08n0251）对照，完整呈现「色即是空，空即是色」及大神咒「Gate gate pāragate pārasaṃgate bodhi svāhā（揭谛揭谛，波罗揭谛，波罗僧揭谛，菩提萨婆诃）」四体梵音与 48kHz 跟诵。
 - **Overview**: Complete Sanskrit Heart Sutra (Prajñāpāramitāhṛdaya, GRETIL / Taishō T08n0251) featuring the supreme wisdom mantra "Gate gate pāragate pārasaṃgate bodhi svāhā" with Siddhaṃ, Devanāgarī, IAST, IPA, and 48kHz audio.
+- **通行汉译咒文**: 揭谛揭谛，波罗揭谛，波罗僧揭谛，菩提萨婆诃。（玄奘原刊本：揭帝揭帝，般罗揭帝，般罗僧揭帝，菩提莎婆诃。梵文：Gate gate pāragate pārasaṃgate bodhi svāhā）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | Prajñāpāramitā-hṛdaya-sūtra Oṃ Namo Bhagavatyai Ārya-prajñāpāramitāyai! Ārya Āvalokiteśvaro bodhisattvo gambhīraṃ prajñāpāramitā-cāryāṃ caramāṇo vyavalokayati | प्रज्ञापारमिता-हृदय-सूत्र ॐ नमो भगवत्यै आर्य-प्रज्ञापारमितायै! आर्य आवलोकितेश्वरो बोधिसत्त्वो गम्भीरं प्रज्ञापारमिता-चार्यां चरमाणो व्यवलोकयति | 𑖢𑖿𑖨𑖕𑖿𑖗𑖯𑖢𑖯𑖨𑖦𑖰𑖝𑖯 𑖮𑖴𑖟𑖧 𑖭𑖳𑖝𑖿𑖨 𑖌𑖽 𑖡𑖦𑖺 𑖥𑖐𑖪𑖝𑖿𑖧𑖹 𑖁𑖨𑖿𑖧 𑖢𑖿𑖨𑖕𑖿𑖗𑖯𑖢𑖯𑖨𑖦𑖰𑖝𑖯𑖧𑖹 𑖁𑖨𑖿𑖧 𑖁𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖺 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖺 𑖐𑖦𑖿𑖥𑖱𑖨𑖽 𑖢𑖿𑖨𑖕𑖿𑖗𑖯𑖢𑖯𑖨𑖦𑖰𑖝𑖯 𑖓𑖯𑖨𑖿𑖧𑖯𑖽 𑖓𑖨𑖦𑖯𑖜𑖺 𑖪𑖿𑖧𑖪𑖩𑖺𑖎𑖧𑖝𑖰 | ₍普₎啦₍吉尼₎亚巴啦米达-₍赫₎日达呀-苏₍特₎啦 嗡 拿摩 巴嘎瓦₍蒂₎崖 阿₍哩₎呀-₍普₎啦₍吉尼₎亚巴啦米达崖 阿₍哩₎呀 阿瓦洛基叠₍湿₎瓦洛 博地萨₍特₎沃 甘比朗 ₍普₎啦₍吉尼₎亚巴啦米达-佳₍哩₎央 佳啦玛诺 ₍维₎呀瓦洛嘎呀帝 | — | 般若波罗蜜多（智慧度彼岸），心、心髓、根本心咒，契经，嗡！归命，向世尊佛母顶礼，圣、尊贵圣者，向般… |
-| 2 | sma, pañca-skandhās tāṃś ca svabhāva-śūnyān paśyati sma. Iha Śāriputra rūpaṃ śūnyatā, śūnyat'aiva | स्म, पञ्च-स्कन्धास् तांश् च स्वभाव-शून्यान् पश्यति स्म. इह शारिपुत्र रूपं शून्यता, शून्यत्ऽऐव | 𑖭𑖿𑖦 𑖢𑖗𑖿𑖓 𑖭𑖿𑖎𑖡𑖿𑖠𑖯𑖭𑖿 𑖝𑖯𑖽𑖫𑖿 𑖓 𑖭𑖿𑖪𑖥𑖯𑖪 𑖫𑖳𑖡𑖿𑖧𑖯𑖡𑖿 𑖢𑖫𑖿𑖧𑖝𑖰 𑖭𑖿𑖦 𑖂𑖮 𑖫𑖯𑖨𑖰𑖢𑖲𑖝𑖿𑖨 𑖨𑖳𑖢𑖽 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖫𑖳𑖡𑖿𑖧𑖝𑖿𑖋𑖪 | ₍斯₎玛 班佳-₍斯₎干达₍斯₎ 当₍希₎ 佳 ₍斯₎瓦巴瓦-舒₍尼₎延 巴₍希₎呀帝 ₍斯₎玛 伊哈 沙里布₍特₎啦 鲁邦 舒₍尼₎呀达 舒₍尼₎呀戴瓦 | — | 娑字门（一切诸谛圆满（sarvasatya）·本不生体性），五（五智/五部），一切诸谛圆满·造作离… |
-| 3 | rūpaṃ, rūpān na pṛthak śūnyatā, śūnyatāyā na pṛthag rūpaṃ, yad rūpaṃ sā | रूपं, रूपान् न पृथक् शून्यता, शून्यताया न पृथग् रूपं, यद् रूपं सा | 𑖨𑖳𑖢𑖽 𑖨𑖳𑖢𑖯𑖡𑖿 𑖡 𑖢𑖴𑖞𑖎𑖿 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖫𑖳𑖡𑖿𑖧𑖝𑖯𑖧𑖯 𑖡 𑖢𑖴𑖞𑖐𑖿 𑖨𑖳𑖢𑖽 𑖧𑖟𑖿 𑖨𑖳𑖢𑖽 𑖭𑖯 | 鲁邦 鲁班 拿 ₍普₎日他₍克₎ 舒₍尼₎呀达 舒₍尼₎呀达呀 拿 ₍普₎日他₍格₎ 鲁邦 呀₍德₎ 鲁邦 萨 | — | 色、色蕴，色、妙色身，不、非、无，各，空性、毕竟空寂，空性即是，不、非、无，第一义谛·无住安立，色… |
+| 2 | sma, pañca-skandhās tāṃś ca svabhāva-śūnyān paśyati sma. Iha Śāriputra rūpaṃ śūnyatā, śūnyat'aiva | स्म, पञ्च-स्कन्धास् तांश् च स्वभाव-शून्यान् पश्यति स्म. इह शारिपुत्र रूपं शून्यता, शून्यत्ऽऐव | 𑖭𑖿𑖦 𑖢𑖗𑖿𑖓 𑖭𑖿𑖎𑖡𑖿𑖠𑖯𑖭𑖿 𑖝𑖯𑖽𑖫𑖿 𑖓 𑖭𑖿𑖪𑖥𑖯𑖪 𑖫𑖳𑖡𑖿𑖧𑖯𑖡𑖿 𑖢𑖫𑖿𑖧𑖝𑖰 𑖭𑖿𑖦 𑖂𑖮 𑖫𑖯𑖨𑖰𑖢𑖲𑖝𑖿𑖨 𑖨𑖳𑖢𑖽 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖫𑖳𑖡𑖿𑖧𑖝𑖿𑖋𑖪 | ₍斯₎玛 班佳-₍斯₎干达₍斯₎ 当₍希₎ 佳 ₍斯₎瓦巴瓦-舒₍尼₎延 巴₍希₎呀帝 ₍斯₎玛 伊哈 沙里布₍特₎啦 鲁邦 舒₍尼₎呀达 舒₍尼₎呀戴瓦 | — | 娑字门（一切诸谛圆满（sarvasatya）·本不生体性），五（五智/五部），诸蕴（五蕴聚），彼等… |
+| 3 | rūpaṃ, rūpān na pṛthak śūnyatā, śūnyatāyā na pṛthag rūpaṃ, yad rūpaṃ sā | रूपं, रूपान् न पृथक् शून्यता, शून्यताया न पृथग् रूपं, यद् रूपं सा | 𑖨𑖳𑖢𑖽 𑖨𑖳𑖢𑖯𑖡𑖿 𑖡 𑖢𑖴𑖞𑖎𑖿 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖫𑖳𑖡𑖿𑖧𑖝𑖯𑖧𑖯 𑖡 𑖢𑖴𑖞𑖐𑖿 𑖨𑖳𑖢𑖽 𑖧𑖟𑖿 𑖨𑖳𑖢𑖽 𑖭𑖯 | 鲁邦 鲁班 拿 ₍普₎日他₍克₎ 舒₍尼₎呀达 舒₍尼₎呀达呀 拿 ₍普₎日他₍格₎ 鲁邦 呀₍德₎ 鲁邦 萨 | — | 色、色蕴，色、妙色身，不、非、无，各，空性、毕竟空寂，空性即是，不、非、无，各，色、色蕴，凡所…者… |
 | 4 | śūnyatā, yā śūnyatā tad rūpaṃ. Evam eva vedanā-saṃjñā-saṃskārā-vijñānam. Iha Śāriputra sarva-dharmāḥ śūnyatā-lakṣaṇā | शून्यता, या शून्यता तद् रूपं. एवम् एव वेदना-संज्ञा-संस्कारा-विज्ञानम्. इह शारिपुत्र सर्व-धर्माः शून्यता-लक्षणा | 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖧𑖯 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖝𑖟𑖿 𑖨𑖳𑖢𑖽 𑖊𑖪𑖦𑖿 𑖊𑖪 𑖪𑖸𑖟𑖡𑖯 𑖭𑖽𑖕𑖿𑖗𑖯 𑖭𑖽𑖭𑖿𑖎𑖯𑖨𑖯 𑖪𑖰𑖕𑖿𑖗𑖯𑖡𑖦𑖿 𑖂𑖮 𑖫𑖯𑖨𑖰𑖢𑖲𑖝𑖿𑖨 𑖭𑖨𑖿𑖪 𑖠𑖨𑖿𑖦𑖯𑖾 𑖫𑖳𑖡𑖿𑖧𑖝𑖯 𑖩𑖎𑖿𑖬𑖜𑖯 | 舒₍尼₎呀达 呀 舒₍尼₎呀达 达₍德₎ 鲁邦 诶旺 诶瓦 威达拿-散₍吉尼₎亚-桑₍斯₎嘎啦-维₍吉尼₎亚南 伊哈 沙里布₍特₎啦 萨₍尔₎瓦-达₍尔₎玛₍赫₎ 舒₍尼₎呀达-啦₍克₎沙拿 | — | 空性、毕竟空寂，凡彼（阴性关系代词），空性、毕竟空寂，彼、如是真实，色、色蕴，如是（如《如是我闻》… |
-| 5 | anutpannā aniruddhā amalā avimalā anūnā aparipūrṇāḥ. Tasmāc Chāriputra śūnyatāyāṃ na rūpaṃ na | अनुत्पन्ना अनिरुद्धा अमला अविमला अनूना अपरिपूर्णाः. तस्माच् छारिपुत्र शून्यतायां न रूपं न | 𑖀𑖡𑖲𑖝𑖿𑖢𑖡𑖿𑖡𑖯 𑖀𑖡𑖰𑖨𑖲𑖟𑖿𑖠𑖯 𑖀𑖦𑖩𑖯 𑖀𑖪𑖰𑖦𑖩𑖯 𑖀𑖡𑖳𑖡𑖯 𑖀𑖢𑖨𑖰𑖢𑖳𑖨𑖿𑖜𑖯𑖾 𑖝𑖭𑖿𑖦𑖯𑖓𑖿 𑖔𑖯𑖨𑖰𑖢𑖲𑖝𑖿𑖨 𑖫𑖳𑖡𑖿𑖧𑖝𑖯𑖧𑖯𑖽 𑖡 𑖨𑖳𑖢𑖽 𑖡 | 阿努₍特₎班拿 阿尼鲁达 阿玛啦 阿维玛啦 阿努拿 阿巴里布₍尔₎拿₍赫₎ 达₍斯₎玛₍吉₎ 恰里布₍特₎啦 舒₍尼₎呀达央 拿 鲁邦 拿 | — | 离名相假立·真如实际，不灭、无生灭（或阿那律），无垢、离染清净，无无垢地，成就、充分，无诸圆满，真… |
+| 5 | anutpannā aniruddhā amalā avimalā anūnā aparipūrṇāḥ. Tasmāc Chāriputra śūnyatāyāṃ na rūpaṃ na | अनुत्पन्ना अनिरुद्धा अमला अविमला अनूना अपरिपूर्णाः. तस्माच् छारिपुत्र शून्यतायां न रूपं न | 𑖀𑖡𑖲𑖝𑖿𑖢𑖡𑖿𑖡𑖯 𑖀𑖡𑖰𑖨𑖲𑖟𑖿𑖠𑖯 𑖀𑖦𑖩𑖯 𑖀𑖪𑖰𑖦𑖩𑖯 𑖀𑖡𑖳𑖡𑖯 𑖀𑖢𑖨𑖰𑖢𑖳𑖨𑖿𑖜𑖯𑖾 𑖝𑖭𑖿𑖦𑖯𑖓𑖿 𑖔𑖯𑖨𑖰𑖢𑖲𑖝𑖿𑖨 𑖫𑖳𑖡𑖿𑖧𑖝𑖯𑖧𑖯𑖽 𑖡 𑖨𑖳𑖢𑖽 𑖡 | 阿努₍特₎班拿 阿尼鲁达 阿玛啦 阿维玛啦 阿努拿 阿巴里布₍尔₎拿₍赫₎ 达₍斯₎玛₍吉₎ 恰里布₍特₎啦 舒₍尼₎呀达央 拿 鲁邦 拿 | — | 未生、本无生、无生法，不灭、无生灭（或阿那律），无垢、离染清净，无无垢地，成就、充分，无诸圆满，是… |
 | 6 | vedanā na saṃjñā na saṃskārāḥ na vijñānaṃ, na cakṣuḥ-śrotra-ghrāṇa-jihvā-kāya-manāṃsi, na rūpa-śabda-gandha-rasa-spraṣṭavya-dharmāḥ, na | वेदना न संज्ञा न संस्काराः न विज्ञानं, न चक्षुः-श्रोत्र-घ्राण-जिह्वा-काय-मनांसि, न रूप-शब्द-गन्ध-रस-स्प्रष्टव्य-धर्माः, न | 𑖪𑖸𑖟𑖡𑖯 𑖡 𑖭𑖽𑖕𑖿𑖗𑖯 𑖡 𑖭𑖽𑖭𑖿𑖎𑖯𑖨𑖯𑖾 𑖡 𑖪𑖰𑖕𑖿𑖗𑖯𑖡𑖽 𑖡 𑖓𑖎𑖿𑖬𑖲𑖾 𑖫𑖿𑖨𑖺𑖝𑖿𑖨 𑖑𑖿𑖨𑖯𑖜 𑖕𑖰𑖮𑖿𑖪𑖯 𑖎𑖯𑖧 𑖦𑖡𑖯𑖽𑖭𑖰 𑖡 𑖨𑖳𑖢 𑖫𑖤𑖿𑖟 𑖐𑖡𑖿𑖠 𑖨𑖭 𑖭𑖿𑖢𑖿𑖨𑖬𑖿𑖘𑖪𑖿𑖧 𑖠𑖨𑖿𑖦𑖯𑖾 𑖡 | 威达拿 拿 散₍吉尼₎亚 拿 桑₍斯₎嘎啦₍赫₎ 拿 维₍吉尼₎亚南 拿 佳₍克₎舒₍忽₎-₍希₎洛₍特₎啦-₍格₎啦拿-吉₍赫₎瓦-嘎呀-玛南悉 拿 鲁巴-沙₍布₎达-甘达-啦萨-₍斯普₎啦₍师₎达₍维₎呀-达₍尔₎玛₍赫₎ 拿 | — | 受（领纳苦乐受），不、非、无，想（取相认知），不、非、无，诸行（诸行造作），不、非、无，识、识蕴，… |
 
 **Verified Canonical Merits (消业灭罪 · 开智证悟)**: 般若波罗蜜多大神咒为诸佛所住之法，能真实息灭一切痛苦
@@ -1135,6 +1146,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ gate gate pāragate pārasaṃgate bodhi svāhā` | **Taishō/Canon**: `T08n0251 · DB15` | **Bīja**: `dhīḥ`
 - **核心释义**: 般若波罗蜜多心经真言悉昙精校本，完整展示悉昙梵字、天城体、IAST 音标及东密传本首加 Oṃ 字之持诵对照。
 - **Overview**: Focused Siddhaṃ calligraphy and phonetic guide to the Heart Sutra Mantra (Oṃ gate gate pāragate pārasaṃgate bodhi svāhā).
+- **通行汉译咒文**: 唵。揭谛揭谛。波罗揭谛。波罗僧揭谛。菩提萨婆诃。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1157,6 +1169,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Cintāmaṇicakra-avalokiteśvara-dhāraṇī` | **Taishō/Canon**: `T20n1080 · F28n1071` | **Bīja**: `hrīḥ`
 - **核心释义**: 如意宝轮王陀罗尼位列汉传佛教《十小咒》之首，出自《如意轮陀罗尼经》（T20n1080），含根本咒、心咒与随心咒，能满众生世出世间一切善愿，转烦恼为菩提。
 - **Overview**: First of the Ten Small Mantras of Chinese Buddhism (Taishō T20n1080), invoking Cintāmaṇicakra Avalokiteśvara to fulfill wholesome aspirations and awaken wisdom.
+- **通行汉译咒文**: 南无佛陀耶。南无达摩耶。南无僧伽耶。南无观自在菩萨摩诃萨。具大悲心者。怛侄他。唵。斫羯啰伐底。震多末尼。摩诃钵蹬谜。噜噜噜噜。底瑟吒。篅啰阿羯利。沙夜吽。癹莎诃。唵。钵蹋摩。震多末尼。篅啰吽。唵。跋喇陀。钵亶谜吽。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1172,6 +1185,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Tejorāśi-uṣṇīṣa-dhāraṇī (Āpad-nivāraṇa-maṅgala-dhāraṇī)` | **Taishō/Canon**: `T19n0963 · F28n1071` | **Bīja**: `bhrūṃ`
 - **核心释义**: 消灾吉祥神咒出自唐不空译《炽盛光大威德消灾吉祥陀罗尼经》（T19n0963），位列《十小咒》第二，主平息星宿灾变、水火疾疫及一切不祥横难，转祸为福。
 - **Overview**: Second of the Ten Small Mantras (Taishō T19n0963, trans. Amoghavajra), invoking Tejorāśi Buddha to avert planetary afflictions, calamities, and misfortunes.
+- **通行汉译咒文**: 曩谟三满哆。母驮喃。阿钵啰底。贺多舍。娑囊喃。怛侄他。唵。佉佉。佉呬。佉呬。吽吽。入嚩啰。入嚩啰。钵啰入嚩啰。钵啰入嚩啰。底瑟姹。底瑟姹。瑟致哩。瑟致哩。娑癹吒。娑癹吒。扇底迦。室哩曳。娑嚩诃。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1187,6 +1201,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Namaḥ saptānāṃ samyaksaṃbuddha-koṭīnāṃ tadyathā oṃ cale cule cunde svāhā` | **Taishō/Canon**: `T20n1077 · F28n1071` | **Bīja**: `bhrūṃ`
 - **核心释义**: 准提神咒（梵文 Oṃ cale cule cunde svāhā）出自《七俱胝佛母所说准提陀罗尼经》（T20n1077）及《大乘庄严宝王经》（T20n1050），号称「神咒之王」，在家出家皆可无碍持诵，主消业开智、护身满愿。
 - **Overview**: The Cundī Dhāraṇī (Taishō T20n1077; Oṃ cale cule cunde svāhā) is universally accessible to lay and monastic practitioners alike for purification, wisdom, and wish-fulfillment.
+- **通行汉译咒文**: 【龙树菩萨开咒偈】稽首皈依苏悉帝，头面顶礼七俱胝，我今称赞大准提，唯愿慈悲垂加护。【准提神咒全文】南无飒哆喃。三藐三菩陀。俱胝喃。怛侄他。唵。折隶主隶。准提。娑婆诃。（九字心咒：唵 折隶主隶 准提 娑婆诃）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1194,7 +1209,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | 2 | samyaksaṃbuddha koṭīnāṃ | सम्यक्संबुद्ध कोटीनां | 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖽𑖤𑖲𑖟𑖿𑖠 𑖎𑖺𑖘𑖱𑖡𑖯𑖽 | 萨₍姆₎呀₍克₎-桑布达 果蒂南 | 三𦴭三沒䭾句置南 | 正等正觉、正遍知，诸俱胝（千万/亿数）之 |
 | 3 | tadyathā | तद्यथा | 𑖝𑖟𑖿𑖧𑖞𑖯 | 达₍地₎呀他 | 怛你也他 | 即说咒曰： |
 | 4 | oṃ | ॐ | 𑖌𑖽 | 嗡 | 唵 | 嗡（三身总持圣音）！ |
-| 5 | cale cule cunde | चले चुले चुन्दे | 𑖓𑖩𑖸 𑖓𑗜𑖩𑖸 𑖓𑗜𑖡𑖿𑖟𑖸 | 佳雷 主雷 准叠 | 左𥠖祖𥠖𠟃𭰖 | 震动警觉、破除昏沉（左攞）尊，妙行迁变空·离一切相无相，准提清净佛母！（呼格） |
+| 5 | cale cule cunde | चले चुले चुन्दे | 𑖓𑖩𑖸 𑖓𑖲𑖩𑖸 𑖓𑖲𑖡𑖿𑖟𑖸 | 佳雷 主雷 准叠 | 左𥠖祖𥠖𠟃𭰖 | 震动警觉、破除昏沉（左攞）尊，准提清净行母（祈请呼格）！准提清净佛母！（呼格） |
 | 6 | svāhā | स्वाहा | 𑖭𑖿𑖪𑖯𑖮𑖯 | ₍斯₎瓦哈 | 娑嚩賀 | 圆满吉祥成就（娑嚩诃）！ |
 
 ### 七俱胝准提大身陀罗尼（房山石经完整长咒） (七俱胝準提大身陀羅尼（房山石經完整長咒）) — Cundī Mahākāya Extended Dhāraṇī (Fangshan Stone Canon)
@@ -1217,14 +1232,15 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Aparimitāyur-jñāna-suścittatejorāja-dhāraṇī` | **Taishō/Canon**: `T19n0936 · DSBC No.3` | **Bīja**: `hrīḥ`
 - **核心释义**: 圣无量寿决定光明王陀罗尼出自宋法贤译《大乘圣无量寿决定光明王如来陀罗尼经》（T19n0936）及尼泊尔梵文贝叶本（DSBC No.3），系藏汉共尊之长寿佛根本咒，主延年益寿、消除短命横死、临终往生极乐。
 - **Overview**: The Aparimitāyus Dhāraṇī (Taishō T19n0936; DSBC No.3 critical Sanskrit edition) is the classic Mahāyāna longevity dhāraṇī of Amitāyus for extending life and removing untimely-death karma.
+- **通行汉译咒文**: 唵。捺摩巴葛瓦帝。阿巴啰密沓。阿优哩阿纳。苏必你。实执沓。牒左啰宰也。怛塔哿达也。阿啰诃帝。三药三不达也。怛你也塔。唵。萨哩巴。桑斯葛哩。叭哩述沓。达啰马帝。哿哿捺。桑马兀哿帝。莎巴瓦。比述帝。马喝捺也。叭哩瓦哩。娑喝。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | Aparimitāyuḥ Sūtra evaṃ mayā śrutam | अपरिमितायुः सूत्र एवं मया श्रुतम् | 𑖀𑖢𑖨𑖰𑖦𑖰𑖝𑖯𑖧𑖲𑖾 𑖭𑖳𑖝𑖿𑖨 𑖊𑖪𑖽 𑖦𑖧𑖯 𑖫𑖿𑖨𑖲𑖝𑖦𑖿 | 阿巴里米达尤₍忽₎ 苏₍特₎啦 诶旺 玛呀 ₍希₎鲁当 | — | 无限量寿命，契经，如是、如此，由我（具格：如是我闻），闻 |
-| 2 | ekasmin samaye bhagavān śrāvastyāṃ viharatisma jetavane anāthapiṇḍadasyārāme mahatā bhikṣusaṅghena sārdham ardhatrayodaśarbhibhikṣuśataiḥ sambahulaiśca bodhisattvairmahāsattvaiḥ | एकस्मिन् समये भगवान् श्रावस्त्यां विहरतिस्म जेतवने अनाथपिण्डदस्यारामे महता भिक्षुसङ्घेन सार्धम् अर्धत्रयोदशर्भिभिक्षुशतैः सम्बहुलैश्च बोधिसत्त्वैर्महासत्त्वैः | 𑖊𑖎𑖭𑖿𑖦𑖰𑖡𑖿 𑖭𑖦𑖧𑖸 𑖥𑖐𑖪𑖯𑖡𑖿 𑖫𑖿𑖨𑖯𑖪𑖭𑖿𑖝𑖿𑖧𑖯𑖽 𑖪𑖰𑖮𑖨𑖝𑖰𑖭𑖿𑖦 𑖕𑖸𑖝𑖪𑖡𑖸 𑖀𑖡𑖯𑖞𑖢𑖰𑖜𑖿𑖚𑖟𑖭𑖿𑖧𑖯𑖨𑖯𑖦𑖸 𑖦𑖮𑖝𑖯 𑖥𑖰𑖎𑖿𑖬𑖲𑖭𑖒𑖿𑖑𑖸𑖡 𑖭𑖯𑖨𑖿𑖠𑖦𑖿 𑖀𑖨𑖿𑖠𑖝𑖿𑖨𑖧𑖺𑖟𑖫𑖨𑖿𑖥𑖰𑖥𑖰𑖎𑖿𑖬𑖲𑖫𑖝𑖹𑖾 𑖭𑖦𑖿𑖤𑖮𑖲𑖩𑖹𑖫𑖿𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖹𑖨𑖿𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖹𑖾 | 诶嘎₍斯₎民 萨玛耶 巴嘎万 ₍希₎啦瓦₍斯蒂₎央 维哈啦帝₍斯₎玛 杰达瓦内 阿拿他宾达达₍斯₎呀啦美 玛哈达 比₍克₎舒桑给拿 萨₍尔₎当 阿₍尔₎达₍特₎啦优达沙₍尔₎比比₍克₎舒沙戴₍希₎ 散巴呼赖₍希₎佳 博地-萨₍特₎外₍尔₎玛哈萨₍特₎外₍希₎ | — | 一时，向平，世尊、出有坏薄伽梵，于舍卫国（室罗伐悉底城），一切矣，祇树林尊，给孤独园（祇树给孤独园… |
+| 2 | ekasmin samaye bhagavān śrāvastyāṃ viharatisma jetavane anāthapiṇḍadasyārāme mahatā bhikṣusaṅghena sārdham ardhatrayodaśarbhibhikṣuśataiḥ sambahulaiśca bodhisattvairmahāsattvaiḥ | एकस्मिन् समये भगवान् श्रावस्त्यां विहरतिस्म जेतवने अनाथपिण्डदस्यारामे महता भिक्षुसङ्घेन सार्धम् अर्धत्रयोदशर्भिभिक्षुशतैः सम्बहुलैश्च बोधिसत्त्वैर्महासत्त्वैः | 𑖊𑖎𑖭𑖿𑖦𑖰𑖡𑖿 𑖭𑖦𑖧𑖸 𑖥𑖐𑖪𑖯𑖡𑖿 𑖫𑖿𑖨𑖯𑖪𑖭𑖿𑖝𑖿𑖧𑖯𑖽 𑖪𑖰𑖮𑖨𑖝𑖰𑖭𑖿𑖦 𑖕𑖸𑖝𑖪𑖡𑖸 𑖀𑖡𑖯𑖞𑖢𑖰𑖜𑖿𑖚𑖟𑖭𑖿𑖧𑖯𑖨𑖯𑖦𑖸 𑖦𑖮𑖝𑖯 𑖥𑖰𑖎𑖿𑖬𑖲𑖭𑖒𑖿𑖑𑖸𑖡 𑖭𑖯𑖨𑖿𑖠𑖦𑖿 𑖀𑖨𑖿𑖠𑖝𑖿𑖨𑖧𑖺𑖟𑖫𑖨𑖿𑖥𑖰𑖥𑖰𑖎𑖿𑖬𑖲𑖫𑖝𑖹𑖾 𑖭𑖦𑖿𑖤𑖮𑖲𑖩𑖹𑖫𑖿𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖹𑖨𑖿𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖹𑖾 | 诶嘎₍斯₎民 萨玛耶 巴嘎万 ₍希₎啦瓦₍斯蒂₎央 维哈啦帝₍斯₎玛 杰达瓦内 阿拿他宾达达₍斯₎呀啦美 玛哈达 比₍克₎舒桑给拿 萨₍尔₎当 阿₍尔₎达₍特₎啦优达沙₍尔₎比比₍克₎舒沙戴₍希₎ 散巴呼赖₍希₎佳 博地-萨₍特₎外₍尔₎玛哈萨₍特₎外₍希₎ | — | 于一时、于一处，向平，世尊、出有坏薄伽梵，于舍卫国（室罗伐悉底城），一切矣，祇树给孤独园（祇陀林精… |
 | 3 | tatra khalu bhagavān mañjuśrīyāṃ kumārabhūtām āmantrayate sma | तत्र खलु भगवान् मञ्जुश्रीयां कुमारभूताम् आमन्त्रयते स्म | 𑖝𑖝𑖿𑖨 𑖏𑖩𑖲 𑖥𑖐𑖪𑖯𑖡𑖿 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖧𑖯𑖽 𑖎𑖲𑖦𑖯𑖨𑖥𑖳𑖝𑖯𑖦𑖿 𑖁𑖦𑖡𑖿𑖝𑖿𑖨𑖧𑖝𑖸 𑖭𑖿𑖦 | 达₍特₎啦 卡卢 巴嘎万 曼居₍希₎里央 古玛啦布当 阿曼₍特₎啦呀叠 ₍斯₎玛 | — | 于彼处、其中，诚然、确实，世尊、出有坏薄伽梵，无我大慈三昧·圣智通达，童真，妙意三重，娑字门（一切… |
-| 4 | asti mañjuśrīrūpariṣṭāyām aparimitāguṇasañcayo nāma lokadhātustatrāparimitāyurjñānasuviniścitatejorāja nāma tathāgato 'rhan samyaksambuddha eva hi tiṣṭhati dhriyate yāpayati sattvānāṃ ca dharmaṃ deśayati | अस्ति मञ्जुश्रीरूपरिष्टायाम् अपरिमितागुणसञ्चयो नाम लोकधातुस्तत्रापरिमितायुर्ज्ञानसुविनिश्चिततेजोराज नाम तथागतो ऽर्हन् सम्यक्सम्बुद्ध एव हि तिष्ठति ध्रियते यापयति सत्त्वानां च धर्मं देशयति | 𑖀𑖭𑖿𑖝𑖰 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖨𑖳𑖢𑖨𑖰𑖬𑖿𑖘𑖯𑖧𑖯𑖦𑖿 𑖀𑖢𑖨𑖰𑖦𑖰𑖝𑖯𑖐𑖲𑖜𑖭𑖗𑖿𑖓𑖧𑖺 𑖡𑖯𑖦 𑖩𑖺𑖎𑖠𑖯𑖝𑖲𑖭𑖿𑖝𑖝𑖿𑖨𑖯𑖢𑖨𑖰𑖦𑖰𑖝𑖯𑖧𑖲𑖨𑖿𑖕𑖿𑖗𑖯𑖡𑖭𑖲𑖪𑖰𑖡𑖰𑖫𑖿𑖓𑖰𑖝𑖝𑖸𑖕𑖺𑖨𑖯𑖕 𑖡𑖯𑖦 𑖝𑖞𑖯𑖐𑖝𑖺 𑖨𑖿𑖮𑖡𑖿 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖦𑖿𑖤𑖲𑖟𑖿𑖠 𑖊𑖪 𑖮𑖰 𑖝𑖰𑖬𑖿𑖙𑖝𑖰 𑖠𑖿𑖨𑖰𑖧𑖝𑖸 𑖧𑖯𑖢𑖧𑖝𑖰 𑖭𑖝𑖿𑖝𑖿𑖪𑖯𑖡𑖯𑖽 𑖓 𑖠𑖨𑖿𑖦𑖽 𑖟𑖸𑖫𑖧𑖝𑖰 | 阿₍斯₎帝 曼居₍希₎里鲁巴里₍师₎达央 阿巴里米达-古拿散佳优 拿玛 洛嘎-达度₍斯₎达₍特₎啦巴里米达尤₍尔吉尼₎亚拿苏维尼₍希₎吉达叠卓啦佳 拿玛 达他嘎多 ₍尔₎罕 萨₍姆₎呀₍克₎-散布达 诶瓦 希 帝₍师₎他帝 ₍德₎里呀叠 呀巴呀帝 萨₍特₎瓦南 佳 达₍尔₎芒 叠沙呀帝 | — | 有、真实安住，文殊师利菩萨·色·于褫落，第一义谛·清净离诸尘垢，名为、号曰，离一切相无相·造作离相… |
-| 5 | śṛṇu mañjuśrīḥ kumārabhūtā, ime jambudvipakā manuṣyā alpāyuṣkā varṣaśatāyuṣas, teṣāṃ bahunyākālamaranāni nirdiṣṭāni | शृणु मञ्जुश्रीः कुमारभूता, इमे जम्बुद्विपका मनुष्या अल्पायुष्का वर्षशतायुषस्, तेषां बहुन्याकालमरनानि निर्दिष्टानि | 𑖫𑖴𑖜𑖲 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖾 𑖎𑖲𑖦𑖯𑖨𑖥𑖳𑖝𑖯 𑖂𑖦𑖸 𑖕𑖦𑖿𑖤𑖲𑖟𑖿𑖪𑖰𑖢𑖎𑖯 𑖦𑖡𑖲𑖬𑖿𑖧𑖯 𑖀𑖩𑖿𑖢𑖯𑖧𑖲𑖬𑖿𑖎𑖯 𑖪𑖨𑖿𑖬𑖫𑖝𑖯𑖧𑖲𑖬𑖭𑖿 𑖝𑖸𑖬𑖯𑖽 𑖤𑖮𑖲𑖡𑖿𑖧𑖯𑖎𑖯𑖩𑖦𑖨𑖡𑖯𑖡𑖰 𑖡𑖰𑖨𑖿𑖟𑖰𑖬𑖿𑖘𑖯𑖡𑖰 | ₍希₎日努 曼居₍希₎里₍希₎ 古玛啦布达 伊美 詹布₍德₎维巴嘎 玛努₍师₎呀 阿₍尔₎巴尤₍师₎嘎 瓦₍尔₎沙沙达尤沙₍斯₎ 叠商 巴呼₍尼₎呀嘎啦玛啦拿尼 尼₍尔₎地₍师₎达尼 | — | 本性寂静止息·离诸诤论无诤，玅吉祥，童真，怎么，生起不可得·尊胜·无我大慈三昧，人，离一切相无相·… |
+| 4 | asti mañjuśrīrūpariṣṭāyām aparimitāguṇasañcayo nāma lokadhātustatrāparimitāyurjñānasuviniścitatejorāja nāma tathāgato 'rhan samyaksambuddha eva hi tiṣṭhati dhriyate yāpayati sattvānāṃ ca dharmaṃ deśayati | अस्ति मञ्जुश्रीरूपरिष्टायाम् अपरिमितागुणसञ्चयो नाम लोकधातुस्तत्रापरिमितायुर्ज्ञानसुविनिश्चिततेजोराज नाम तथागतो ऽर्हन् सम्यक्सम्बुद्ध एव हि तिष्ठति ध्रियते यापयति सत्त्वानां च धर्मं देशयति | 𑖀𑖭𑖿𑖝𑖰 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖨𑖳𑖢𑖨𑖰𑖬𑖿𑖘𑖯𑖧𑖯𑖦𑖿 𑖀𑖢𑖨𑖰𑖦𑖰𑖝𑖯𑖐𑖲𑖜𑖭𑖗𑖿𑖓𑖧𑖺 𑖡𑖯𑖦 𑖩𑖺𑖎𑖠𑖯𑖝𑖲𑖭𑖿𑖝𑖝𑖿𑖨𑖯𑖢𑖨𑖰𑖦𑖰𑖝𑖯𑖧𑖲𑖨𑖿𑖕𑖿𑖗𑖯𑖡𑖭𑖲𑖪𑖰𑖡𑖰𑖫𑖿𑖓𑖰𑖝𑖝𑖸𑖕𑖺𑖨𑖯𑖕 𑖡𑖯𑖦 𑖝𑖞𑖯𑖐𑖝𑖺 𑖨𑖿𑖮𑖡𑖿 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖦𑖿𑖤𑖲𑖟𑖿𑖠 𑖊𑖪 𑖮𑖰 𑖝𑖰𑖬𑖿𑖙𑖝𑖰 𑖠𑖿𑖨𑖰𑖧𑖝𑖸 𑖧𑖯𑖢𑖧𑖝𑖰 𑖭𑖝𑖿𑖝𑖿𑖪𑖯𑖡𑖯𑖽 𑖓 𑖠𑖨𑖿𑖦𑖽 𑖟𑖸𑖫𑖧𑖝𑖰 | 阿₍斯₎帝 曼居₍希₎里鲁巴里₍师₎达央 阿巴里米达-古拿散佳优 拿玛 洛嘎-达度₍斯₎达₍特₎啦巴里米达尤₍尔吉尼₎亚拿苏维尼₍希₎吉达叠卓啦佳 拿玛 达他嘎多 ₍尔₎罕 萨₍姆₎呀₍克₎-散布达 诶瓦 希 帝₍师₎他帝 ₍德₎里呀叠 呀巴呀帝 萨₍特₎瓦南 佳 达₍尔₎芒 叠沙呀帝 | — | 有、真实安住，文殊师利菩萨·色·于褫落，无限量·无用·储，名为、号曰，离一切相无相·造作离相，名为… |
+| 5 | śṛṇu mañjuśrīḥ kumārabhūtā, ime jambudvipakā manuṣyā alpāyuṣkā varṣaśatāyuṣas, teṣāṃ bahunyākālamaranāni nirdiṣṭāni | शृणु मञ्जुश्रीः कुमारभूता, इमे जम्बुद्विपका मनुष्या अल्पायुष्का वर्षशतायुषस्, तेषां बहुन्याकालमरनानि निर्दिष्टानि | 𑖫𑖴𑖜𑖲 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖾 𑖎𑖲𑖦𑖯𑖨𑖥𑖳𑖝𑖯 𑖂𑖦𑖸 𑖕𑖦𑖿𑖤𑖲𑖟𑖿𑖪𑖰𑖢𑖎𑖯 𑖦𑖡𑖲𑖬𑖿𑖧𑖯 𑖀𑖩𑖿𑖢𑖯𑖧𑖲𑖬𑖿𑖎𑖯 𑖪𑖨𑖿𑖬𑖫𑖝𑖯𑖧𑖲𑖬𑖭𑖿 𑖝𑖸𑖬𑖯𑖽 𑖤𑖮𑖲𑖡𑖿𑖧𑖯𑖎𑖯𑖩𑖦𑖨𑖡𑖯𑖡𑖰 𑖡𑖰𑖨𑖿𑖟𑖰𑖬𑖿𑖘𑖯𑖡𑖰 | ₍希₎日努 曼居₍希₎里₍希₎ 古玛啦布达 伊美 詹布₍德₎维巴嘎 玛努₍师₎呀 阿₍尔₎巴尤₍师₎嘎 瓦₍尔₎沙沙达尤沙₍斯₎ 叠商 巴呼₍尼₎呀嘎啦玛啦拿尼 尼₍尔₎地₍师₎达尼 | — | 谛听！善听！玅吉祥，童真，怎么，生起不可得·尊胜·无我大慈三昧，人，离一切相无相·第一义谛，年·因… |
 | 6 | ye khalu mañjuśrīḥ sattvastasyāparimitāyuṣaḥ tathāgatasya guṇavarṇaparikīrtana nāma dharmaparyāyaṃ likhiṣyanti likhāpayiṣyanti nāmadheyamātram api | ये खलु मञ्जुश्रीः सत्त्वस्तस्यापरिमितायुषः तथागतस्य गुणवर्णपरिकीर्तन नाम धर्मपर्यायं लिखिष्यन्ति लिखापयिष्यन्ति नामधेयमात्रम् अपि | 𑖧𑖸 𑖏𑖩𑖲 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖾 𑖭𑖝𑖿𑖝𑖿𑖪𑖭𑖿𑖝𑖭𑖿𑖧𑖯𑖢𑖨𑖰𑖦𑖰𑖝𑖯𑖧𑖲𑖬𑖾 𑖝𑖞𑖯𑖐𑖝𑖭𑖿𑖧 𑖐𑖲𑖜𑖪𑖨𑖿𑖜𑖢𑖨𑖰𑖎𑖱𑖨𑖿𑖝𑖡 𑖡𑖯𑖦 𑖠𑖨𑖿𑖦𑖢𑖨𑖿𑖧𑖯𑖧𑖽 𑖩𑖰𑖏𑖰𑖬𑖿𑖧𑖡𑖿𑖝𑖰 𑖩𑖰𑖏𑖯𑖢𑖧𑖰𑖬𑖿𑖧𑖡𑖿𑖝𑖰 𑖡𑖯𑖦𑖠𑖸𑖧𑖦𑖯𑖝𑖿𑖨𑖦𑖿 𑖀𑖢𑖰 | 耶 卡卢 曼居₍希₎里₍希₎ 萨₍特₎瓦₍斯₎达₍斯₎呀巴里米达尤沙₍赫₎ 达他嘎达₍斯₎呀 古拿瓦₍尔₎拿巴里基₍尔₎达拿 拿玛 达₍尔₎玛-巴₍哩₎呀央 利奇₍师₎延帝 利卡巴伊₍师₎延帝 拿玛叠呀玛₍特₎朗 阿比 | — | 凡彼等诸有情，诚然、确实，玅吉祥，一切诸谛圆满·真如实际，如来（乘如实道来成正觉）之，功德·显色·… |
 
 **Verified Canonical Merits (增长福慧)**: 听闻受持此经获无量福德利益
@@ -1234,12 +1250,13 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Bhaiṣajyaguru-vaiḍūryaprabharāja-dhāraṇī` | **Taishō/Canon**: `T14n0450 · Vaidya BST 17` | **Bīja**: `bhai`
 - **核心释义**: 药师灌顶真言出自《药师琉璃光如来本愿功德经》（T14n0450）及吉尔吉特梵本（Vaidya BST 17），核心心咒「Tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye bhaiṣajya-samudgate svāhā」，主除病离苦、延寿安康、资生丰足。
 - **Overview**: The Medicine Buddha Dhāraṇī (Bhaiṣajyaguru Sūtra, Taishō T14n0450 / Gilgit Sanskrit BST 17) heals physical and mental afflictions and fulfills the Twelve Great Vows of the Lapis Lazuli Tathāgata.
+- **通行汉译咒文**: 南谟薄伽伐帝。鞞杀社。窭噜薛琉璃。钵喇婆。喝啰阇也。怛他揭多也。阿啰喝帝。三藐三勃陀耶。怛侄他。唵。鞞杀逝。鞞杀逝。鞞杀社。三没揭帝。莎诃。（药师佛心咒：爹雅他 唵 贝堪则 贝堪则 玛哈贝堪则 喇杂萨目 嘎爹 梭哈）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | oṃ namaḥ sarvajñāya | ॐ नमः सर्वज्ञाय | 𑖌𑖽 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖕𑖿𑖗𑖯𑖧 | 嗡 拿玛₍赫₎ 萨₍尔₎瓦₍吉尼₎亚呀 | — | 嗡（三身总持圣音）！归命，向一切智 |
 | 2 | namo bhagavate bhaiṣajyaguruvaidūryaprabharājāya tathāgatāya | नमो भगवते भैषज्यगुरुवैदूर्यप्रभराजाय तथागताय | 𑖡𑖦𑖺 𑖥𑖐𑖪𑖝𑖸 𑖥𑖹𑖬𑖕𑖿𑖧𑖐𑖲𑖨𑖲𑖪𑖹𑖟𑖳𑖨𑖿𑖧𑖢𑖿𑖨𑖥𑖨𑖯𑖕𑖯𑖧 𑖝𑖞𑖯𑖐𑖝𑖯𑖧 | 拿摩 巴嘎瓦叠 拜沙₍吉₎呀-古鲁外杜₍哩₎呀₍普₎啦巴啦佳呀 达他嘎达呀 | — | 归命顶礼世尊（薄伽梵）·破有相福德光·六度满行清净·如来（乘如实道来成正觉）！ |
-| 3 | asti mañjuśrīḥ pūrvasmin digbhāge ito buddhakṣetrād daśagaṅgānadīvālukāsamāni buddhakṣetrāṇy atikramya vaidūryanirbhāsā nāma lokadhātuḥ | अस्ति मञ्जुश्रीः पूर्वस्मिन् दिग्भागे इतो बुद्धक्षेत्राद् दशगङ्गानदीवालुकासमानि बुद्धक्षेत्राण्य् अतिक्रम्य वैदूर्यनिर्भासा नाम लोकधातुः | 𑖀𑖭𑖿𑖝𑖰 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖾 𑖢𑖳𑖨𑖿𑖪𑖭𑖿𑖦𑖰𑖡𑖿 𑖟𑖰𑖐𑖿𑖥𑖯𑖐𑖸 𑖂𑖝𑖺 𑖤𑖲𑖟𑖿𑖠𑖎𑖿𑖬𑖸𑖝𑖿𑖨𑖯𑖟𑖿 𑖟𑖫𑖐𑖒𑖿𑖐𑖯𑖡𑖟𑖱𑖪𑖯𑖩𑖲𑖎𑖯𑖭𑖦𑖯𑖡𑖰 𑖤𑖲𑖟𑖿𑖠𑖎𑖿𑖬𑖸𑖝𑖿𑖨𑖯𑖜𑖿𑖧𑖿 𑖀𑖝𑖰𑖎𑖿𑖨𑖦𑖿𑖧 𑖪𑖹𑖟𑖳𑖨𑖿𑖧𑖡𑖰𑖨𑖿𑖥𑖯𑖭𑖯 𑖡𑖯𑖦 𑖩𑖺𑖎𑖠𑖯𑖝𑖲𑖾 | 阿₍斯₎帝 曼居₍希₎里₍希₎ 布₍尔₎瓦₍斯₎民 地₍格₎巴给 伊多 布达₍克₎奢₍特₎啦₍德₎ 达沙刚嘎拿地瓦卢嘎萨玛尼 布达₍克₎奢₍特₎啦₍尼₎ 阿帝₍克₎啦₍姆₎呀 外杜₍哩₎呀尼₍尔₎巴萨 拿玛 洛嘎达度₍忽₎ | — | 有、真实安住，玅吉祥，第一义谛·清净离诸尘垢，方位尊，从此，解脱系缚大力·施度调伏，十·恒河沙·一… |
+| 3 | asti mañjuśrīḥ pūrvasmin digbhāge ito buddhakṣetrād daśagaṅgānadīvālukāsamāni buddhakṣetrāṇy atikramya vaidūryanirbhāsā nāma lokadhātuḥ | अस्ति मञ्जुश्रीः पूर्वस्मिन् दिग्भागे इतो बुद्धक्षेत्राद् दशगङ्गानदीवालुकासमानि बुद्धक्षेत्राण्य् अतिक्रम्य वैदूर्यनिर्भासा नाम लोकधातुः | 𑖀𑖭𑖿𑖝𑖰 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖾 𑖢𑖳𑖨𑖿𑖪𑖭𑖿𑖦𑖰𑖡𑖿 𑖟𑖰𑖐𑖿𑖥𑖯𑖐𑖸 𑖂𑖝𑖺 𑖤𑖲𑖟𑖿𑖠𑖎𑖿𑖬𑖸𑖝𑖿𑖨𑖯𑖟𑖿 𑖟𑖫𑖐𑖒𑖿𑖐𑖯𑖡𑖟𑖱𑖪𑖯𑖩𑖲𑖎𑖯𑖭𑖦𑖯𑖡𑖰 𑖤𑖲𑖟𑖿𑖠𑖎𑖿𑖬𑖸𑖝𑖿𑖨𑖯𑖜𑖿𑖧𑖿 𑖀𑖝𑖰𑖎𑖿𑖨𑖦𑖿𑖧 𑖪𑖹𑖟𑖳𑖨𑖿𑖧𑖡𑖰𑖨𑖿𑖥𑖯𑖭𑖯 𑖡𑖯𑖦 𑖩𑖺𑖎𑖠𑖯𑖝𑖲𑖾 | 阿₍斯₎帝 曼居₍希₎里₍希₎ 布₍尔₎瓦₍斯₎民 地₍格₎巴给 伊多 布达₍克₎奢₍特₎啦₍德₎ 达沙刚嘎拿地瓦卢嘎萨玛尼 布达₍克₎奢₍特₎啦₍尼₎ 阿帝₍克₎啦₍姆₎呀 外杜₍哩₎呀尼₍尔₎巴萨 拿玛 洛嘎达度₍忽₎ | — | 有、真实安住，玅吉祥，第一义谛·清净离诸尘垢，方位尊，从此，从佛土，十·恒河沙·一切无等，一切佛土… |
 | 4 | tatra bhaiṣajyaguruvaidūryaprabho nāma tathāgato 'rhan samyaksaṃbuddho viharati vidyācaraṇasaṃpannaḥ sugato lokavid anuttaraḥ puruṣadamyasārathiś | तत्र भैषज्यगुरुवैदूर्यप्रभो नाम तथागतो ऽर्हन् सम्यक्संबुद्धो विहरति विद्याचरणसंपन्नः सुगतो लोकविद् अनुत्तरः पुरुषदम्यसारथिश् | 𑖝𑖝𑖿𑖨 𑖥𑖹𑖬𑖕𑖿𑖧𑖐𑖲𑖨𑖲𑖪𑖹𑖟𑖳𑖨𑖿𑖧𑖢𑖿𑖨𑖥𑖺 𑖡𑖯𑖦 𑖝𑖞𑖯𑖐𑖝𑖺 𑖨𑖿𑖮𑖡𑖿 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖽𑖤𑖲𑖟𑖿𑖠𑖺 𑖪𑖰𑖮𑖨𑖝𑖰 𑖪𑖰𑖟𑖿𑖧𑖯𑖓𑖨𑖜𑖭𑖽𑖢𑖡𑖿𑖡𑖾 𑖭𑖲𑖐𑖝𑖺 𑖩𑖺𑖎𑖪𑖰𑖟𑖿 𑖀𑖡𑖲𑖝𑖿𑖝𑖨𑖾 𑖢𑖲𑖨𑖲𑖬𑖟𑖦𑖿𑖧𑖭𑖯𑖨𑖞𑖰𑖫𑖿 | 达₍特₎啦 拜沙₍吉₎呀-古鲁外杜₍哩₎呀₍普₎啦博 拿玛 达他嘎多 ₍尔₎罕 萨₍姆₎呀₍克₎-桑布多 维哈啦帝 维₍地₎呀佳啦拿桑班拿₍赫₎ 苏嘎多 洛嘎维₍德₎ 阿努达啦₍赫₎ 布鲁沙达₍姆₎呀萨啦提₍希₎ | — | 于彼处、其中，破有相福德光·六度满行清净，名为、号曰，如来，应供、阿罗汉，正等觉，一切，明行足，善… |
 | 5 | ca śāstā devānāṃ manuṣyāṇāṃ ca buddho bhagavān | च शास्ता देवानां मनुष्याणां च बुद्धो भगवान् | 𑖓 𑖫𑖯𑖭𑖿𑖝𑖯 𑖟𑖸𑖪𑖯𑖡𑖯𑖽 𑖦𑖡𑖲𑖬𑖿𑖧𑖯𑖜𑖯𑖽 𑖓 𑖤𑖲𑖟𑖿𑖠𑖺 𑖥𑖐𑖪𑖯𑖡𑖿 | 佳 沙₍斯₎达 叠瓦南 玛努₍师₎呀南 佳 布多 巴嘎万 | — | 左字门（妙行迁变空（caryā）·本不生体性），天人师、本师世尊，诸天人、诸天护法之，诸人之以及佛… |
 | 6 | tasya khalu punar mañjuśrīḥ bhagavato bhaiṣajyaguruvaidūryaprabhasya tathāgatasya pūrvaṃ bodhisattvacārikāṃ carata imāni dvādaśa mahāpraṇidhānāny abhūvan | तस्य खलु पुनर् मञ्जुश्रीः भगवतो भैषज्यगुरुवैदूर्यप्रभस्य तथागतस्य पूर्वं बोधिसत्त्वचारिकां चरत इमानि द्वादश महाप्रणिधानान्य् अभूवन् | 𑖝𑖭𑖿𑖧 𑖏𑖩𑖲 𑖢𑖲𑖡𑖨𑖿 𑖦𑖗𑖿𑖕𑖲𑖫𑖿𑖨𑖱𑖾 𑖥𑖐𑖪𑖝𑖺 𑖥𑖹𑖬𑖕𑖿𑖧𑖐𑖲𑖨𑖲𑖪𑖹𑖟𑖳𑖨𑖿𑖧𑖢𑖿𑖨𑖥𑖭𑖿𑖧 𑖝𑖞𑖯𑖐𑖝𑖭𑖿𑖧 𑖢𑖳𑖨𑖿𑖪𑖽 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖓𑖯𑖨𑖰𑖎𑖯𑖽 𑖓𑖨𑖝 𑖂𑖦𑖯𑖡𑖰 𑖟𑖿𑖪𑖯𑖟𑖫 𑖦𑖮𑖯𑖢𑖿𑖨𑖜𑖰𑖠𑖯𑖡𑖯𑖡𑖿𑖧𑖿 𑖀𑖥𑖳𑖪𑖡𑖿 | 达₍斯₎呀 卡卢 布拿₍尔₎ 曼居₍希₎里₍希₎ 巴嘎瓦多 拜沙₍吉₎呀-古鲁外杜₍哩₎呀₍普₎啦巴₍斯₎呀 达他嘎达₍斯₎呀 布₍尔₎旺 博地-萨₍特₎瓦佳里刚 佳啦达 伊玛尼 ₍德₎瓦达沙 玛哈-₍普₎啦尼达拿₍尼₎ 阿布万 | — | 彼之、其（属格），诚然、确实，复次、再三，玅吉祥，世尊之（薄伽梵之），破有相福德光·六度满行清净，… |
@@ -1251,12 +1268,13 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajye rājasamudgate svāhā` | **Taishō/Canon**: `T19n0922 · DB15` | **Bīja**: `bhai`
 - **核心释义**: 药师佛心咒（T19n0922 仪轨悉昙本）为药师灌顶真言精要核心，便于日常早晚定课及加持医药净水时反复持诵。
 - **Overview**: Concise Siddhaṃ edition of the Medicine Buddha Heart Mantra (Taishō T19n0922) for daily healing meditation and blessing medicine.
+- **通行汉译咒文**: 怛侄他。唵。鞞杀逝。鞞杀逝。鞞杀社。三没揭帝。莎诃。（藏传通行音译：爹雅他 唵 贝堪则 贝堪则 玛哈贝堪则 喇杂萨目 嘎爹 梭哈）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | oṃ bhai ṣa jye bhai ṣa jye ma hā bhai ṣa jya sa mudga te svā hā | ॐ भै ष ज्ये भै ष ज्ये म हा भै ष ज्य स मुद्ग ते स्वा हा | 𑖌𑖽 𑖥𑖹 𑖬 𑖕𑖿𑖧𑖸 𑖥𑖹 𑖬 𑖕𑖿𑖧𑖸 𑖦 𑖮𑖯 𑖥𑖹 𑖬 𑖕𑖿𑖧 𑖭 𑖦𑖲𑖟𑖿𑖐 𑖝𑖸 𑖭𑖿𑖪𑖯 𑖮𑖯 | 嗡 拜 沙 ₍吉₎耶 拜 沙 ₍吉₎耶 玛 哈 拜 沙 ₍吉₎呀 萨 穆₍德₎嘎 叠 ₍斯₎瓦 哈 | — | 嗡！吠，沙字门（六度满行清净（ṣaṭpāramitā）·本不生体性），惹字门（生起不可得·尊胜（j… |
 | 2 | oṃ bhaiṣajye bhaiṣajye mahābhaiṣajya-samudgate svāhā | ॐ भैषज्ये भैषज्ये महाभैषज्य-समुद्गते स्वाहा | 𑖌𑖽 𑖥𑖹𑖬𑖕𑖿𑖧𑖸 𑖥𑖹𑖬𑖕𑖿𑖧𑖸 𑖦𑖮𑖯𑖥𑖹𑖬𑖕𑖿𑖧 𑖭𑖦𑖲𑖟𑖿𑖐𑖝𑖸 𑖭𑖿𑖪𑖯𑖮𑖯 | 嗡 拜沙₍吉₎耶 拜沙₍吉₎耶 玛哈-拜沙₍吉₎呀-萨穆₍德₎嘎叠 ₍斯₎瓦哈 | — | 嗡！再三法药、疗病妙药尊，大法药，普皆升进、究竟涌现彼岸尊，圆满吉祥成就（娑嚩诃）！ |
-| 3 | namo bhagavate bhaiṣajyaguru vaiḍūryaprabharājāya tathāgatāya arhate samyaksambuddhāya tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajya-samudgate svāhā | नमो भगवते भैषज्यगुरु वैडूर्यप्रभराजाय तथागताय अर्हते सम्यक्सम्बुद्धाय तद्यथा ॐ भैषज्ये भैषज्ये महाभैषज्य-समुद्गते स्वाहा | 𑖡𑖦𑖺 𑖥𑖐𑖪𑖝𑖸 𑖥𑖹𑖬𑖕𑖿𑖧𑖐𑖲𑖨𑖲 𑖪𑖹𑖚𑖳𑖨𑖿𑖧𑖢𑖿𑖨𑖥𑖨𑖯𑖕𑖯𑖧 𑖝𑖞𑖯𑖐𑖝𑖯𑖧 𑖀𑖨𑖿𑖮𑖝𑖸 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖦𑖿𑖤𑖲𑖟𑖿𑖠𑖯𑖧 𑖝𑖟𑖿𑖧𑖞𑖯 𑖌𑖽 𑖥𑖹𑖬𑖕𑖿𑖧𑖸 𑖥𑖹𑖬𑖕𑖿𑖧𑖸 𑖦𑖮𑖯𑖥𑖹𑖬𑖕𑖿𑖧 𑖭𑖦𑖲𑖟𑖿𑖐𑖝𑖸 𑖭𑖿𑖪𑖯𑖮𑖯 | 拿摩 巴嘎瓦叠 拜沙₍吉₎呀-古鲁 外杜₍哩₎呀-₍普₎啦巴啦佳呀 达他嘎达呀 阿₍尔₎哈叠 萨₍姆₎呀₍克₎-散布达呀 达₍地₎呀他 嗡 拜沙₍吉₎耶 拜沙₍吉₎耶 玛哈-拜沙₍吉₎呀-萨穆₍德₎嘎叠 ₍斯₎瓦哈 | — | 归命向世尊（薄伽梵），药师琉璃光如来，向净琉璃宝光明王，向如来（乘如实道来成正觉），向应供（阿罗汉… |
+| 3 | namo bhagavate bhaiṣajyaguru vaiḍūryaprabharājāya tathāgatāya arhate samyaksambuddhāya tadyathā oṃ bhaiṣajye bhaiṣajye mahābhaiṣajya-samudgate svāhā | नमो भगवते भैषज्यगुरु वैडूर्यप्रभराजाय तथागताय अर्हते सम्यक्सम्बुद्धाय तद्यथा ॐ भैषज्ये भैषज्ये महाभैषज्य-समुद्गते स्वाहा | 𑖡𑖦𑖺 𑖥𑖐𑖪𑖝𑖸 𑖥𑖹𑖬𑖕𑖿𑖧𑖐𑖲𑖨𑖲 𑖪𑖹𑖚𑖳𑖨𑖿𑖧𑖢𑖿𑖨𑖥𑖨𑖯𑖕𑖯𑖧 𑖝𑖞𑖯𑖐𑖝𑖯𑖧 𑖀𑖨𑖿𑖮𑖝𑖸 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖦𑖿𑖤𑖲𑖟𑖿𑖠𑖯𑖧 𑖝𑖟𑖿𑖧𑖞𑖯 𑖌𑖽 𑖥𑖹𑖬𑖕𑖿𑖧𑖸 𑖥𑖹𑖬𑖕𑖿𑖧𑖸 𑖦𑖮𑖯𑖥𑖹𑖬𑖕𑖿𑖧 𑖭𑖦𑖲𑖟𑖿𑖐𑖝𑖸 𑖭𑖿𑖪𑖯𑖮𑖯 | 拿摩 巴嘎瓦叠 拜沙₍吉₎呀-古鲁 外杜₍哩₎呀-₍普₎啦巴啦佳呀 达他嘎达呀 阿₍尔₎哈叠 萨₍姆₎呀₍克₎-散布达呀 达₍地₎呀他 嗡 拜沙₍吉₎耶 拜沙₍吉₎耶 玛哈-拜沙₍吉₎呀-萨穆₍德₎嘎叠 ₍斯₎瓦哈 | — | 归命向世尊（薄伽梵），药师琉璃光如来，向琉璃光如来王，向如来（乘如实道来成正觉），向应供（阿罗汉）… |
 
 **Verified Canonical Merits (消业灭罪 · 息灾护身 · 满愿成就)**: 药师琉璃光如来消灾除难念诵法，灭罪除障、满愿护身，速证菩提
 
@@ -1265,6 +1283,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Saptabuddha-aparājita-dhāraṇī` | **Taishō/Canon**: `T21n1332 · F28n1071` | **Bīja**: `a`
 - **核心释义**: 过去七佛陀罗尼系出自《大方等陀罗尼经》（T21n1339）与房山石经 F28n1071，为毗婆尸佛至释迦牟尼佛过去七佛共说之灭罪忏悔总持，主忏除四重五逆重罪、增长福德。
 - **Overview**: Purification dhāraṇī proclaimed by the Seven Past Buddhas (Vipaśyin through Śākyamuni) for confessing and extinguishing grave transgressions.
+- **通行汉译咒文**: 离婆离婆帝。求诃求诃帝。陀罗尼帝。尼诃啰帝。毗黎你帝。摩诃伽帝。真陵乾帝。莎婆诃。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1273,13 +1292,14 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | 3 | sarvaverabhayātītānāṃ | सर्ववेरभयातीतानां | 𑖭𑖨𑖿𑖪𑖪𑖸𑖨𑖥𑖧𑖯𑖝𑖱𑖝𑖯𑖡𑖯𑖽 | 萨₍尔₎瓦-威啦巴呀帝达南 | 薩嚩吠囉婆夜底跢南 | 一切·大勇猛尊·怖畏·诸过去之 |
 | 4 | vipaśinastejasa | विपशिनस्तेजस | 𑖪𑖰𑖢𑖫𑖰𑖡𑖭𑖿𑖝𑖸𑖕𑖭 | 维巴希拿₍斯₎叠佳萨 | 尾鉢始曩悉帝惹娑 | 最上真言离言说·第一义谛 |
 | 5 | ṛdhyācaśikhinastatha | ऋध्याचशिखिनस्तथ | 𑖆𑖠𑖿𑖧𑖯𑖓𑖫𑖰𑖏𑖰𑖡𑖭𑖿𑖝𑖞 | 日₍地₎呀佳希奇拿₍斯₎达他 | 乙㗚𠆙左始企曩娑怛他 | 法界总持任持·一乘如实之道 |
-| 6 | viśvabhu prajñaya caiva | विश्वभु प्रज्ञय चैव | 𑖪𑖰𑖫𑖿𑖪𑖥𑖲 𑖢𑖿𑖨𑖕𑖿𑖗𑖧 𑖓𑖹𑖪 | 维₍湿₎瓦布 ₍普₎啦₍吉尼₎亚呀 斋瓦 | 尾濕嚩僕鉢囉枳孃野載嚩 | 最上真言离言说·本性寂静止息，祈请聪明、英明，以及、亦复如是（ca + eva） |
+| 6 | viśvabhu prajñaya caiva | विश्वभु प्रज्ञय चैव | 𑖪𑖰𑖫𑖿𑖪𑖥𑖲 𑖢𑖿𑖨𑖕𑖿𑖗𑖧 𑖓𑖹𑖪 | 维₍湿₎瓦布 ₍普₎啦₍吉尼₎亚呀 斋瓦 | 尾濕嚩僕鉢囉枳孃野載嚩 | 毗舍浮佛，祈请聪明、英明，以及、亦复如是（ca + eva） |
 
 ### 往生咒与阿弥陀佛心咒（拔一切业障根本得生净土陀罗尼 · 十小咒第九） (往生咒與阿彌陀佛心咒（拔一切業障根本得生淨土陀羅尼 · 十小咒第九）) — Amitābha Rebirth Mantra & Heart Mantra (Sukhāvatīvyūha Dhāraṇī)
 - **Canonical URL**: https://sarvakosa.com/dharani/amitabha-rebirth-mantra | **Markdown**: https://sarvakosa.com/dharani/amitabha-rebirth-mantra.md | **Corpus ID**: `db15-vm-amitabha`
 - **Sanskrit IAST**: `Amitābha-hṛdaya-mantra & Sukhāvatīvyūha-dhāraṇī (Oṃ amideva hrīḥ)` | **Taishō/Canon**: `T12n0368 · T19n0930` | **Bīja**: `hrīḥ`
 - **核心释义**: 往生净土神咒（T12n0368）与阿弥陀佛心咒 Oṃ amideva hrīḥ（T19n0930）系净土宗早晚课核心真言，主拔除一切业障根本、超度亡灵、现世安乐、临终往生西方极乐世界。
 - **Overview**: The Pure Land Rebirth Dhāraṇī (Taishō T12n0368) and Amitābha Heart Mantra (Oṃ amideva hrīḥ, T19n0930) uproot karmic obstacles and guide practitioners to Sukhāvatī Pure Land.
+- **通行汉译咒文**: 南无阿弥多婆夜。哆他伽多夜。哆地夜他。阿弥利都婆毗。阿弥利哆。悉耽婆毗。阿弥唎哆。毗迦兰帝。阿弥唎哆。毗迦兰多。伽弥腻。伽伽那。枳多迦隶。娑婆诃。（阿弥陀佛心咒：唵 阿弥德瓦 阿依悉地 吽 / Oṃ amitābha hrīḥ）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1296,15 +1316,16 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Śrīmahādevī-vyākaraṇa (Mahāśrīdevī-dhāraṇī)` | **Taishō/Canon**: `T16n0665 · T21n1252a` | **Bīja**: `śrīḥ`
 - **核心释义**: 大吉祥天女咒又称善女天咒，出自《金光明最胜王经》（T16n0665）及《大吉祥天女十二名号经》（T21n1252a），位列《十小咒》第十，主除贫穷困厄、增益资粮福德、圆满所愿。
 - **Overview**: Tenth of the Ten Small Mantras (Golden Light Sūtra T16n0665 / T21n1252a; DSBC No.7 critical Sanskrit edition), invoking Mahāśrīdevī for abundance, auspiciousness, and freedom from poverty.
+- **通行汉译咒文**: 南无佛陀。南无达摩。南无僧伽。南无室利。摩诃提鼻耶。怛你也他。波利富楼那。遮利三曼陀。达舍尼。摩诃毗诃罗伽帝。三曼陀。毗尼伽帝。摩诃迦利野。波祢。波啰。波祢。萨利嚩栗他。三曼陀。修钵黎帝。富隶那。阿利那。达摩帝。摩诃毗鼓毕帝。摩诃弥勒帝。娄簸僧祇帝。醯帝簁。僧祇醯帝。三曼陀。阿他阿[少/免]。婆罗尼。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | Āryaśrīmahādevīvyākaraṇam oṃ namaḥ sarvabuddhabodhisattvebhyaḥ | आर्यश्रीमहादेवीव्याकरणम् ॐ नमः सर्वबुद्धबोधिसत्त्वेभ्यः | 𑖁𑖨𑖿𑖧𑖫𑖿𑖨𑖱𑖦𑖮𑖯𑖟𑖸𑖪𑖱𑖪𑖿𑖧𑖯𑖎𑖨𑖜𑖦𑖿 𑖌𑖽 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖤𑖲𑖟𑖿𑖠𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖥𑖿𑖧𑖾 | 阿₍哩₎呀-₍希₎里玛哈叠维₍维₎呀嘎啦南 嗡 拿玛₍赫₎ 萨₍尔₎瓦-布达-博地-萨₍特₎威₍比₎呀₍赫₎ | — | 圣·大吉祥天女·记别，嗡！归命，向一切佛陀菩提萨埵 |
 | 2 | evaṃ mayā śrutamekasamaye bhagavān sukhāvatyāṃ viharati sma mahatā bodhisattvasaṃghena sārdhaṃ - tadyathā | एवं मया श्रुतमेकसमये भगवान् सुखावत्यां विहरति स्म महता बोधिसत्त्वसंघेन सार्धं - तद्यथा | 𑖊𑖪𑖽 𑖦𑖧𑖯 𑖫𑖿𑖨𑖲𑖝𑖦𑖸𑖎𑖭𑖦𑖧𑖸 𑖥𑖐𑖪𑖯𑖡𑖿 𑖭𑖲𑖏𑖯𑖪𑖝𑖿𑖧𑖯𑖽 𑖪𑖰𑖮𑖨𑖝𑖰 𑖭𑖿𑖦 𑖦𑖮𑖝𑖯 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖭𑖽𑖑𑖸𑖡 𑖭𑖯𑖨𑖿𑖠𑖽 𑖝𑖟𑖿𑖧𑖞𑖯 | 诶旺 玛呀 ₍希₎鲁达美嘎萨玛耶 巴嘎万 苏卡瓦₍蒂₎央 维哈啦帝 ₍斯₎玛 玛哈达 博地-萨₍特₎瓦桑给拿 萨₍尔₎当 达₍地₎呀他 | — | 如是、如此，由我（具格：如是我闻），向听·彼·一·平，世尊、出有坏薄伽梵，乐·向下·那个，一切，娑… |
-| 3 | avalokiteśvareṇa ca bodhisattvena mahāsattvena mahāsthāmaprāptena ca bodhisattvena mahāsattvena sarvanīvaraṇaviṣkaṃbhinā ca bodhisattvena mahāsattvena | अवलोकितेश्वरेण च बोधिसत्त्वेन महासत्त्वेन महास्थामप्राप्तेन च बोधिसत्त्वेन महासत्त्वेन सर्वनीवरणविष्कंभिना च बोधिसत्त्वेन महासत्त्वेन | 𑖀𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖸𑖜 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖿𑖞𑖯𑖦𑖢𑖿𑖨𑖯𑖢𑖿𑖝𑖸𑖡 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖡𑖱𑖪𑖨𑖜𑖪𑖰𑖬𑖿𑖎𑖽𑖥𑖰𑖡𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 | 阿瓦洛基叠-₍湿₎瓦雷拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 玛哈₍斯₎他玛₍普₎啦₍普₎叠拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 萨₍尔₎瓦-尼瓦啦拿维₍师₎刚比拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 | — | 以观自在菩萨（观世音）以及以菩提萨埵（菩萨、觉有情），以摩诃萨埵（大心有情、大菩萨），以大势至以及… |
+| 3 | avalokiteśvareṇa ca bodhisattvena mahāsattvena mahāsthāmaprāptena ca bodhisattvena mahāsattvena sarvanīvaraṇaviṣkaṃbhinā ca bodhisattvena mahāsattvena | अवलोकितेश्वरेण च बोधिसत्त्वेन महासत्त्वेन महास्थामप्राप्तेन च बोधिसत्त्वेन महासत्त्वेन सर्वनीवरणविष्कंभिना च बोधिसत्त्वेन महासत्त्वेन | 𑖀𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖸𑖜 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖿𑖞𑖯𑖦𑖢𑖿𑖨𑖯𑖢𑖿𑖝𑖸𑖡 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖡𑖱𑖪𑖨𑖜𑖪𑖰𑖬𑖿𑖎𑖽𑖥𑖰𑖡𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 | 阿瓦洛基叠-₍湿₎瓦雷拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 玛哈₍斯₎他玛₍普₎啦₍普₎叠拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 萨₍尔₎瓦-尼瓦啦拿维₍师₎刚比拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 | — | 以观自在菩萨（观世音）以及以菩提萨埵（菩萨、觉有情），以摩诃萨埵（大心有情、大菩萨），以大势至菩萨… |
 | 4 | kṣitigarbheṇa ca bodhisattvena mahāsattvena samantabhadreṇa ca bodhisattvena mahāsattvena ākāśagarbheṇa ca bodhisattvena mahāsattvena | क्षितिगर्भेण च बोधिसत्त्वेन महासत्त्वेन समन्तभद्रेण च बोधिसत्त्वेन महासत्त्वेन आकाशगर्भेण च बोधिसत्त्वेन महासत्त्वेन | 𑖎𑖿𑖬𑖰𑖝𑖰𑖐𑖨𑖿𑖥𑖸𑖜 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖦𑖡𑖿𑖝𑖥𑖟𑖿𑖨𑖸𑖜 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖁𑖎𑖯𑖫𑖐𑖨𑖿𑖥𑖸𑖜 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 | ₍克₎师帝嘎₍尔₎贝拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 萨曼达-巴₍德₎雷拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 阿嘎沙嘎₍尔₎贝拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 | — | 以地藏菩萨以及以菩提萨埵（菩萨、觉有情），以摩诃萨埵（大心有情、大菩萨），以普贤菩萨（遍吉）以及以… |
 | 5 | vajrapāṇinā ca bodhisattvena mahāsattvena sarvabhayahareṇa ca bodhisattvena mahāsattvena evaṃ sarvamaṅgaladhāriṇā ca bodhisattvena | वज्रपाणिना च बोधिसत्त्वेन महासत्त्वेन सर्वभयहरेण च बोधिसत्त्वेन महासत्त्वेन एवं सर्वमङ्गलधारिणा च बोधिसत्त्वेन | 𑖪𑖕𑖿𑖨𑖢𑖯𑖜𑖰𑖡𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖥𑖧𑖮𑖨𑖸𑖜 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖊𑖪𑖽 𑖭𑖨𑖿𑖪𑖦𑖒𑖿𑖐𑖩𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 | 瓦₍吉₎啦-巴尼拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 萨₍尔₎瓦-巴呀哈雷拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 诶旺 萨₍尔₎瓦-芒嘎啦达里拿 佳 博地-萨₍特₎威拿 | — | 以金刚手菩萨（执金刚秘密主）以及以菩提萨埵（菩萨、觉有情），以摩诃萨埵（大心有情、大菩萨），以一切… |
-| 6 | mahāsattvena sarvapuṇyalakṣaṇadhāriṇā ca bodhisattvena mahāsattvena candrasūryatrailokyadhāriṇā ca bodhisattvena mahāsattvena sarvatīrthamaṅgaladhāriṇā ca bodhisattvena | महासत्त्वेन सर्वपुण्यलक्षणधारिणा च बोधिसत्त्वेन महासत्त्वेन चन्द्रसूर्यत्रैलोक्यधारिणा च बोधिसत्त्वेन महासत्त्वेन सर्वतीर्थमङ्गलधारिणा च बोधिसत्त्वेन | 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖢𑖲𑖜𑖿𑖧𑖩𑖎𑖿𑖬𑖜𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖓𑖡𑖿𑖟𑖿𑖨𑖭𑖳𑖨𑖿𑖧𑖝𑖿𑖨𑖹𑖩𑖺𑖎𑖿𑖧𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖝𑖱𑖨𑖿𑖞𑖦𑖒𑖿𑖐𑖩𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 | 玛哈-萨₍特₎威拿 萨₍尔₎瓦-布₍尼₎呀-啦₍克₎沙拿达里拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 詹₍德₎啦苏₍哩₎呀₍特₎来洛₍克₎呀达里拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 萨₍尔₎瓦-帝₍尔₎他芒嘎啦达里拿 佳 博地-萨₍特₎威拿 | — | 以摩诃萨埵（大心有情、大菩萨），一切诸谛圆满·清净离诸尘垢以及以菩提萨埵（菩萨、觉有情），以摩诃萨… |
+| 6 | mahāsattvena sarvapuṇyalakṣaṇadhāriṇā ca bodhisattvena mahāsattvena candrasūryatrailokyadhāriṇā ca bodhisattvena mahāsattvena sarvatīrthamaṅgaladhāriṇā ca bodhisattvena | महासत्त्वेन सर्वपुण्यलक्षणधारिणा च बोधिसत्त्वेन महासत्त्वेन चन्द्रसूर्यत्रैलोक्यधारिणा च बोधिसत्त्वेन महासत्त्वेन सर्वतीर्थमङ्गलधारिणा च बोधिसत्त्वेन | 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖢𑖲𑖜𑖿𑖧𑖩𑖎𑖿𑖬𑖜𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖓𑖡𑖿𑖟𑖿𑖨𑖭𑖳𑖨𑖿𑖧𑖝𑖿𑖨𑖹𑖩𑖺𑖎𑖿𑖧𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 𑖭𑖨𑖿𑖪𑖝𑖱𑖨𑖿𑖞𑖦𑖒𑖿𑖐𑖩𑖠𑖯𑖨𑖰𑖜𑖯 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖸𑖡 | 玛哈-萨₍特₎威拿 萨₍尔₎瓦-布₍尼₎呀-啦₍克₎沙拿达里拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 詹₍德₎啦苏₍哩₎呀₍特₎来洛₍克₎呀达里拿 佳 博地-萨₍特₎威拿 玛哈-萨₍特₎威拿 萨₍尔₎瓦-帝₍尔₎他芒嘎啦达里拿 佳 博地-萨₍特₎威拿 | — | 以摩诃萨埵（大心有情、大菩萨），以一切·福德·相·持以及以菩提萨埵（菩萨、觉有情），以摩诃萨埵（大… |
 
 **Verified Canonical Merits (增长福慧 · 满愿成就 · 延寿愈病)**: 持诵大吉祥天女十二名号及咒，获福寿增益、吉祥圆满，未来当得授记作佛
 
@@ -1313,12 +1334,13 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ṣaḍakṣarī-vidyā (Oṃ maṇi padme hūṃ)` | **Taishō/Canon**: `T20n1050 · DB15` | **Bīja**: `hrīḥ`
 - **核心释义**: 六字大明咒「Oṃ maṇi padme hūṃ（唵嘛呢叭咪吽）」出自《佛说大乘庄严宝王经》（T20n1050），为观世音菩萨微妙本心，六字对应净除六道烦恼、圆满六波罗蜜。本页提供悉昙/天城/IAST 四体及 48kHz 梵音。
 - **Overview**: Oṃ Maṇi Padme Hūṃ (Ṣaḍakṣarī Vidyā, Kāraṇḍavyūha Sūtra T20n1050) is the six-syllable compassion mantra of Avalokiteśvara, purifying the six realms and perfecting the six pāramitās.
+- **通行汉译咒文**: 唵 嘛 呢 叭 咪 吽（亦作：嗡 嘛 呢 呗 美 吽 / 唵 摩 尼 钵 讷 铭 吽。梵文：Oṃ maṇi padme hūṃ）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | oṃ maṇi padme hūṃ | ॐ मणि पद्मे हूं | 𑖌𑖽 𑖦𑖜𑖰 𑖢𑖟𑖿𑖦𑖸 𑖮𑖳𑖽 | 嗡 玛尼 巴₍德₎美 吽 | — | 嗡！摩尼宝珠（如意离垢宝），莲华尊、于清净莲华中，吽（金刚心印）！ |
 | 2 | oṃ amideva hrīḥ | ॐ अमिदेव ह्रीः | 𑖌𑖽 𑖀𑖦𑖰𑖟𑖸𑖪 𑖮𑖿𑖨𑖱𑖾 | 嗡 阿米叠瓦 ₍赫₎里₍希₎ | — | 嗡（三身总持圣音）！无我大慈三昧·施度调伏，莲华部心印（清净惭愧·弥陀观音种子） |
-| 3 | oṃ amaraṇi jīvantīye svāhā | ॐ अमरणि जीवन्तीये स्वाहा | 𑖌𑖽 𑖀𑖦𑖨𑖜𑖰 𑖕𑖱𑖪𑖡𑖿𑖝𑖱𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯 | 嗡 阿玛啦尼 吉万帝耶 ₍斯₎瓦哈 | — | 嗡！无死，向活对治，圆满吉祥成就（娑嚩诃）！ |
+| 3 | oṃ amaraṇi jīvantīye svāhā | ॐ अमरणि जीवन्तीये स्वाहा | 𑖌𑖽 𑖀𑖦𑖨𑖜𑖰 𑖕𑖱𑖪𑖡𑖿𑖝𑖱𑖧𑖸 𑖭𑖿𑖪𑖯𑖮𑖯 | 嗡 阿玛啦尼 吉万帝耶 ₍斯₎瓦哈 | — | 嗡！一切仙人、天神，向活对治，圆满吉祥成就（娑嚩诃）！ |
 | 4 | oṃ maṇipadme hūṃ | ॐ मणिपद्मे हूं | 𑖌𑖽 𑖦𑖜𑖰𑖢𑖟𑖿𑖦𑖸 𑖮𑖳𑖽 | 嗡 玛尼巴₍德₎美 吽 | — | 嗡（三身总持圣音）！摩尼宝珠莲华尊，吽（金刚心印）！ |
 
 **Verified Canonical Merits (消业灭罪 · 超度往生 · 增长福慧)**: 此经赞叹观自在菩萨大悲救度与六字大明陀罗尼殊胜功德，闻持读诵能消五无间业、命终往生极乐
@@ -1328,6 +1350,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ārya-kāraṇḍavyūha-mahāyānasūtra` | **Taishō/Canon**: `T20n1050 · Vaidya BST 17` | **Bīja**: `hrīḥ`
 - **核心释义**: 《大乘庄严宝王经》梵文原典（P.L. Vaidya 校勘本）为历史上最早记载「六字大明咒（Oṃ maṇi padme hūṃ）」与「七俱胝准提咒」之根本大乘经典，全经盛赞观自在菩萨救度六道之无量功德。
 - **Overview**: The critical Sanskrit edition (P.L. Vaidya) of the Kāraṇḍavyūha Sūtra (Taishō T20n1050), earliest textual witness to both Oṃ Maṇi Padme Hūṃ and the Cundī Dhāraṇī.
+- **通行汉译咒文**: 「『唵么抳钵讷铭吽』 「唵么抳钵讷铭吽」 「曩莫飒钵哆喃三藐讫三没驮句致喃怛儞也他唵左肆祖隷噂祢娑嚩贺」
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1336,7 +1359,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | 3 | nāma tathāgato 'rhan samyaksaṃbuddho loka udapādi vidyācaraṇasaṃpannaḥ sugato lokavidanuttaraḥ puruṣadamyasārathiḥ śāstā devānāṃ | नाम तथागतो ऽर्हन् सम्यक्संबुद्धो लोक उदपादि विद्याचरणसंपन्नः सुगतो लोकविदनुत्तरः पुरुषदम्यसारथिः शास्ता देवानां | 𑖡𑖯𑖦 𑖝𑖞𑖯𑖐𑖝𑖺 𑖨𑖿𑖮𑖡𑖿 𑖭𑖦𑖿𑖧𑖎𑖿𑖭𑖽𑖤𑖲𑖟𑖿𑖠𑖺 𑖩𑖺𑖎 𑖄𑖟𑖢𑖯𑖟𑖰 𑖪𑖰𑖟𑖿𑖧𑖯𑖓𑖨𑖜𑖭𑖽𑖢𑖡𑖿𑖡𑖾 𑖭𑖲𑖐𑖝𑖺 𑖩𑖺𑖎𑖪𑖰𑖟𑖡𑖲𑖝𑖿𑖝𑖨𑖾 𑖢𑖲𑖨𑖲𑖬𑖟𑖦𑖿𑖧𑖭𑖯𑖨𑖞𑖰𑖾 𑖫𑖯𑖭𑖿𑖝𑖯 𑖟𑖸𑖪𑖯𑖡𑖯𑖽 | 拿玛 达他嘎多 ₍尔₎罕 萨₍姆₎呀₍克₎-桑布多 洛嘎 乌达巴地 维₍地₎呀佳啦拿桑班拿₍赫₎ 苏嘎多 洛嘎-维达努达啦₍赫₎ 布鲁沙达₍姆₎呀萨啦提₍希₎ 沙₍斯₎达 叠瓦南 | — | 名为、号曰，如来，应供、阿罗汉，正等觉，世间、世界，净水尊足，明行足，善逝，世间解无上，调御丈夫，… |
 | 4 | ca manuṣyāṇāṃ ca buddho bhagavān | च मनुष्याणां च बुद्धो भगवान् | 𑖓 𑖦𑖡𑖲𑖬𑖿𑖧𑖯𑖜𑖯𑖽 𑖓 𑖤𑖲𑖟𑖿𑖠𑖺 𑖥𑖐𑖪𑖯𑖡𑖿 | 佳 玛努₍师₎呀南 佳 布多 巴嘎万 | — | 左字门（妙行迁变空（caryā）·本不生体性），诸人之以及佛陀、觉者（主格单数），世尊、出有坏薄伽梵 |
 | 5 | tena kālena tena samayenāhaṃ sarvanīvaraṇaniṣkambhin sugandhamukho nāma vaṇikputro 'bhūvam | तेन कालेन तेन समयेनाहं सर्वनीवरणनिष्कम्भिन् सुगन्धमुखो नाम वणिक्पुत्रो ऽभूवम् | 𑖝𑖸𑖡 𑖎𑖯𑖩𑖸𑖡 𑖝𑖸𑖡 𑖭𑖦𑖧𑖸𑖡𑖯𑖮𑖽 𑖭𑖨𑖿𑖪𑖡𑖱𑖪𑖨𑖜𑖡𑖰𑖬𑖿𑖎𑖦𑖿𑖥𑖰𑖡𑖿 𑖭𑖲𑖐𑖡𑖿𑖠𑖦𑖲𑖏𑖺 𑖡𑖯𑖦 𑖪𑖜𑖰𑖎𑖿𑖢𑖲𑖝𑖿𑖨𑖺 𑖥𑖳𑖪𑖦𑖿 | 叠拿 嘎雷拿 叠拿 萨玛耶拿罕 萨₍尔₎瓦-尼瓦啦拿尼₍师₎干宾 苏甘达穆阔 拿玛 瓦尼₍克₎布₍特₎洛 布旺 | — | 借由彼力、以是因缘，以大黑天（迦罗）、时、青黑，借由彼力、以是因缘，平·借由彼因缘·如是宣说，一切… |
-| 6 | tadā me śrutā vipaśyinastathāgatasya sakāśādāryāvalokiteśvarasya guṇodbhāvanā | तदा मे श्रुता विपश्यिनस्तथागतस्य सकाशादार्यावलोकितेश्वरस्य गुणोद्भावना | 𑖝𑖟𑖯 𑖦𑖸 𑖫𑖿𑖨𑖲𑖝𑖯 𑖪𑖰𑖢𑖫𑖿𑖧𑖰𑖡𑖭𑖿𑖝𑖞𑖯𑖐𑖝𑖭𑖿𑖧 𑖭𑖎𑖯𑖫𑖯𑖟𑖯𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖭𑖿𑖧 𑖐𑖲𑖜𑖺𑖟𑖿𑖥𑖯𑖪𑖡𑖯 | 达达 美 ₍希₎鲁达 维巴₍希₎伊拿₍斯₎达他嘎达₍斯₎呀 萨嘎沙达₍哩₎呀瓦洛基叠₍湿₎瓦啦₍斯₎呀 古诺₍德₎巴瓦拿 | — | 彼时，于我、为我，闻，毗卢尸佛·故乡·他·来之，一切诸谛圆满·造作离相，功德应作 |
+| 6 | tadā me śrutā vipaśyinastathāgatasya sakāśādāryāvalokiteśvarasya guṇodbhāvanā | तदा मे श्रुता विपश्यिनस्तथागतस्य सकाशादार्यावलोकितेश्वरस्य गुणोद्भावना | 𑖝𑖟𑖯 𑖦𑖸 𑖫𑖿𑖨𑖲𑖝𑖯 𑖪𑖰𑖢𑖫𑖿𑖧𑖰𑖡𑖭𑖿𑖝𑖞𑖯𑖐𑖝𑖭𑖿𑖧 𑖭𑖎𑖯𑖫𑖯𑖟𑖯𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖭𑖿𑖧 𑖐𑖲𑖜𑖺𑖟𑖿𑖥𑖯𑖪𑖡𑖯 | 达达 美 ₍希₎鲁达 维巴₍希₎伊拿₍斯₎达他嘎达₍斯₎呀 萨嘎沙达₍哩₎呀瓦洛基叠₍湿₎瓦啦₍斯₎呀 古诺₍德₎巴瓦拿 | — | 彼时，于我、为我，闻，毗婆尸佛·故乡·他·来之，一切诸谛圆满·造作离相，功德应作 |
 
 **Verified Canonical Merits (消业灭罪 · 增长福慧 · 满愿成就)**: 灭五逆罪得宿命通，书写六字咒等同八万四千法蕴，获一百零八三昧
 
@@ -1345,6 +1368,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ekādaśamukha-avalokiteśvara-hṛdaya-dhāraṇī` | **Taishō/Canon**: `T20n1070 · Gilgit MS` | **Bīja**: `ka`
 - **核心释义**: 十一面观音根本咒出自玄奘译《十一面神咒心经》（T20n1070）及 6 世纪吉尔吉特桦树皮梵文写本，持诵可得十种现世胜利及四种临终果报。
 - **Overview**: Eleven-Faced Avalokiteśvara Dhāraṇī (Taishō T20n1070; 6th-century Gilgit birch-bark Sanskrit manuscript), bestowing ten present-life blessings and four fruits at death.
+- **通行汉译咒文**: 「南无佛陀耶南无达摩耶南无僧伽耶南无若那娑伽罗毘卢遮那耶多他伽多耶南无阿利耶跋路吉帝摄婆罗耶菩提萨埵耶摩诃萨埵耶摩诃伽楼腻伽耶南无萨婆哆他伽帝毘耶阿罗诃陀毘耶三藐三佛提毘耶多姪他唵陀罗陀罗地利地利豆楼豆楼壹知跋知遮离遮离钵遮离钵遮离鸠苏咩鸠苏摩婆离伊利弥利脂致阇罗摩波那耶冒地萨埵摩诃伽卢尼迦娑波呵」 「南无阿利耶跋路吉谛摄婆罗耶菩提萨埵耶摩诃萨埵耶多姪他呵呵呵呵一离弥离脂离毘离诘离醯离娑波呵」 「南无阿利耶跋路吉氐摄婆罗耶菩提萨埵耶摩诃萨埵耶多姪他昼楼昼楼呵呵呵呵娑波呵」 「南无佛陀耶南无达摩耶南无僧伽耶南无阿利耶跋路吉氐摄婆罗耶菩提萨埵耶摩诃萨埵耶摩诃伽楼尼伽耶多姪他私利私利地利地利地利私利娑波呵」 「南无佛陀耶南无达摩耶南无僧伽耶南无阿利耶跋路吉氐摄婆罗耶菩提萨埵耶摩诃萨埵耶多姪他娑第娑第娑地娑地薮茶薮茶娑波呵」 「南无佛陀耶南无达摩耶南无僧伽耶南无阿利耶跋路吉氐摄婆罗耶菩提萨埵耶摩诃萨埵耶摩诃伽楼尼伽耶多姪他诃私陀私呼楼…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1362,15 +1386,16 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ārya-amoghapāśa-hṛdaya-nāma-mahāyānasūtra` | **Taishō/Canon**: `T20n1093 · GRETIL` | **Bīja**: `mo`
 - **核心释义**: 不空羂索观音心咒出自唐玄奘译《不空羂索神咒心经》（T20n1094）与菩提流志译《不空羂索神变真言经》（T20n1092），本页收录 240 句完整校勘梵文原典，主二十种现世胜利与八种临终安乐。
 - **Overview**: Critical 240-verse Sanskrit edition of the Amoghapāśa Hṛdaya Dhāraṇī (Taishō T20n1092/T20n1093), conferring twenty worldly blessings and eight peaceful conditions at death.
+- **通行汉译咒文**: 「多姪他唵吽这啰这啰支唎支唎朱𠰷朱𠰷摩诃迦𠺕尼迦悉唎悉唎之唎之唎毘唎毘唎钵头摩诃萨多哥罗哥罗吉利吉利句卢句卢摩呵舒大萨多婆佛著耶佛著耶陀婆陀婆吉腻吉腻钵啰摩舒大萨多婆迦啰迦啰吉唎吉唎句𠰷句𠰷摩诃萨他莫钵罗钵多这逻这逻毘遮啰珊遮啰钵啰遮啰伊咤咤伊咤咤婆啰婆啰毘唎毘唎哹𠰷哹𠰷伊醯夷醯摩呵迦𠺩尼迦摩呵钵遮钵帝鞞沙建啰娑啰娑啰柘啰柘啰呵啰呵啰呵呵兮兮𠹎𠹎唵迦娑婆啰诃莫鞞沙达啰达啰达啰地唎地唎度𠰷度𠰷多啰多啰萨啰萨啰簸啰簸啰婆罗婆啰阿啰湿迷室多萨呵萨啰波罗帝曼地多舍𠼝啰十啝啰十啝啰多波多波婆伽槃苏摩地底夜颉履屣伽拏居鞞罗婆啰醯眠达啰颉履屣伽拏啼婆伽拏嚩利至多遮罗拏苏𠰷苏𠰷朱𠰷朱𠰷没𠰷没𠰷散捺鸠摩啰侯𠺩达啰婆娑婆比疏𮞎檀那大颉履使那夜迦蒱呼毘指多鞞沙达罗达啰达啰地唎地唎度𠰷度𠰷他啰他啰伽啰伽啰夜啰夜啰罗啰罗啰何啰何啰末啰末啰拔啰拔啰拔啰陀夜萨曼多婆卢吉多毘卢吉多卢鸡摄啝啰摩醯摄婆啰慕呼慕呼没𡀔没𡀔没夜没夜门柘门柘何𡆗叉何𡆗叉莫摩写萨婆拔夷…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
-| 1 | Āryāmoghapāśanāmahṛdayasūtram oṃ namaḥ śrīlokanāthāya | आर्यामोघपाशनामहृदयसूत्रम् ॐ नमः श्रीलोकनाथाय | 𑖁𑖨𑖿𑖧𑖯𑖦𑖺𑖑𑖢𑖯𑖫𑖡𑖯𑖦𑖮𑖴𑖟𑖧𑖭𑖳𑖝𑖿𑖨𑖦𑖿 𑖌𑖽 𑖡𑖦𑖾 𑖫𑖿𑖨𑖱𑖩𑖺𑖎𑖡𑖯𑖞𑖯𑖧 | 阿₍哩₎呀-摩嘎巴沙拿玛₍赫₎日达呀苏₍特₎朗 嗡 拿玛₍赫₎ ₍希₎里洛嘎拿他呀 | — | 圣·不空羂索·名为·心·界线，嗡！归命，向吉祥世所宗奉 |
-| 2 | amoghapāśāya bhagavate namaḥ | अमोघपाशाय भगवते नमः | 𑖀𑖦𑖺𑖑𑖢𑖯𑖫𑖯𑖧 𑖥𑖐𑖪𑖝𑖸 𑖡𑖦𑖾 | 阿摩嘎-巴沙呀 巴嘎瓦叠 拿玛₍赫₎ | — | 向不空羂索，向世尊（薄伽梵），至心归命礼！ |
-| 3 | evaṃ mayā śrutam ekasmin samaye bhagavān potalake parvate viharati sma | एवं मया श्रुतम् एकस्मिन् समये भगवान् पोतलके पर्वते विहरति स्म | 𑖊𑖪𑖽 𑖦𑖧𑖯 𑖫𑖿𑖨𑖲𑖝𑖦𑖿 𑖊𑖎𑖭𑖿𑖦𑖰𑖡𑖿 𑖭𑖦𑖧𑖸 𑖥𑖐𑖪𑖯𑖡𑖿 𑖢𑖺𑖝𑖩𑖎𑖸 𑖢𑖨𑖿𑖪𑖝𑖸 𑖪𑖰𑖮𑖨𑖝𑖰 𑖭𑖿𑖦 | 诶旺 玛呀 ₍希₎鲁当 诶嘎₍斯₎民 萨玛耶 巴嘎万 波达啦给 巴₍尔₎瓦叠 维哈啦帝 ₍斯₎玛 | — | 如是、如此，由我（具格：如是我闻），闻，一时，向平，世尊、出有坏薄伽梵，补陀落迦，山尊，一切，娑字… |
-| 4 | āryāvalokiteśvarasya bhuvane anekaśālatālatamālacampakāśokātimuktakanānāratnavṛkṣasamalaṅkṛte mahatā bhikṣusaṅghena sārdham aṣṭādaśabhir bhikṣusahasraiḥ navanavatibhiś ca bodhisattvakoṭiniyutaśatasahasraiḥ anekaiś | आर्यावलोकितेश्वरस्य भुवने अनेकशालतालतमालचम्पकाशोकातिमुक्तकनानारत्नवृक्षसमलङ्कृते महता भिक्षुसङ्घेन सार्धम् अष्टादशभिर् भिक्षुसहस्रैः नवनवतिभिश् च बोधिसत्त्वकोटिनियुतशतसहस्रैः अनेकैश् | 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖭𑖿𑖧 𑖥𑖲𑖪𑖡𑖸 𑖀𑖡𑖸𑖎𑖫𑖯𑖩𑖝𑖯𑖩𑖝𑖦𑖯𑖩𑖓𑖦𑖿𑖢𑖎𑖯𑖫𑖺𑖎𑖯𑖝𑖰𑖦𑖲𑖎𑖿𑖝𑖎𑖡𑖯𑖡𑖯𑖨𑖝𑖿𑖡𑖪𑖴𑖎𑖿𑖬𑖭𑖦𑖩𑖒𑖿𑖎𑖴𑖝𑖸 𑖦𑖮𑖝𑖯 𑖥𑖰𑖎𑖿𑖬𑖲𑖭𑖒𑖿𑖑𑖸𑖡 𑖭𑖯𑖨𑖿𑖠𑖦𑖿 𑖀𑖬𑖿𑖘𑖯𑖟𑖫𑖥𑖰𑖨𑖿 𑖥𑖰𑖎𑖿𑖬𑖲𑖭𑖮𑖭𑖿𑖨𑖹𑖾 𑖡𑖪𑖡𑖪𑖝𑖰𑖥𑖰𑖫𑖿 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖎𑖺𑖘𑖰𑖡𑖰𑖧𑖲𑖝𑖫𑖝𑖭𑖮𑖭𑖿𑖨𑖹𑖾 𑖀𑖡𑖸𑖎𑖹𑖫𑖿 | 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦啦₍斯₎呀 布瓦内 阿内嘎沙啦达啦达玛啦詹巴嘎硕嘎帝穆₍克₎达嘎拿拿啦₍特₎拿₍维₎日₍克₎沙萨玛朗₍克₎日叠 玛哈达 比₍克₎舒桑给拿 萨₍尔₎当 阿₍师₎达达沙比₍尔₎ 比₍克₎舒萨哈₍斯₎来₍希₎ 拿瓦拿瓦帝比₍希₎ 佳 博地-萨₍特₎瓦果蒂尼尤达沙达萨哈₍斯₎来₍希₎ 阿内该₍希₎ | — | 圣观自在菩萨之，世间、法界刹土尊，离名相假立·造作离相，以广大威德（大），以比丘僧，俱，十八融通，… |
+| 1 | Āryāmoghapāśanāmahṛdayasūtram oṃ namaḥ śrīlokanāthāya | आर्यामोघपाशनामहृदयसूत्रम् ॐ नमः श्रीलोकनाथाय | 𑖁𑖨𑖿𑖧𑖯𑖦𑖺𑖑𑖢𑖯𑖫𑖡𑖯𑖦𑖮𑖴𑖟𑖧𑖭𑖳𑖝𑖿𑖨𑖦𑖿 𑖌𑖽 𑖡𑖦𑖾 𑖫𑖿𑖨𑖱𑖩𑖺𑖎𑖡𑖯𑖞𑖯𑖧 | 阿₍哩₎呀-摩嘎巴沙拿玛₍赫₎日达呀苏₍特₎朗 嗡 拿玛₍赫₎ ₍希₎里洛嘎拿他呀 | — | 圣·不空羂索观自在菩萨·名为·心·界线，嗡！归命，向吉祥世所宗奉 |
+| 2 | amoghapāśāya bhagavate namaḥ | अमोघपाशाय भगवते नमः | 𑖀𑖦𑖺𑖑𑖢𑖯𑖫𑖯𑖧 𑖥𑖐𑖪𑖝𑖸 𑖡𑖦𑖾 | 阿摩嘎-巴沙呀 巴嘎瓦叠 拿玛₍赫₎ | — | 向不空羂索观自在菩萨，向世尊（薄伽梵），至心归命礼！ |
+| 3 | evaṃ mayā śrutam ekasmin samaye bhagavān potalake parvate viharati sma | एवं मया श्रुतम् एकस्मिन् समये भगवान् पोतलके पर्वते विहरति स्म | 𑖊𑖪𑖽 𑖦𑖧𑖯 𑖫𑖿𑖨𑖲𑖝𑖦𑖿 𑖊𑖎𑖭𑖿𑖦𑖰𑖡𑖿 𑖭𑖦𑖧𑖸 𑖥𑖐𑖪𑖯𑖡𑖿 𑖢𑖺𑖝𑖩𑖎𑖸 𑖢𑖨𑖿𑖪𑖝𑖸 𑖪𑖰𑖮𑖨𑖝𑖰 𑖭𑖿𑖦 | 诶旺 玛呀 ₍希₎鲁当 诶嘎₍斯₎民 萨玛耶 巴嘎万 波达啦给 巴₍尔₎瓦叠 维哈啦帝 ₍斯₎玛 | — | 如是、如此，由我（具格：如是我闻），闻，于一时、于一处，向平，世尊、出有坏薄伽梵，补陀落迦，山尊，… |
+| 4 | āryāvalokiteśvarasya bhuvane anekaśālatālatamālacampakāśokātimuktakanānāratnavṛkṣasamalaṅkṛte mahatā bhikṣusaṅghena sārdham aṣṭādaśabhir bhikṣusahasraiḥ navanavatibhiś ca bodhisattvakoṭiniyutaśatasahasraiḥ anekaiś | आर्यावलोकितेश्वरस्य भुवने अनेकशालतालतमालचम्पकाशोकातिमुक्तकनानारत्नवृक्षसमलङ्कृते महता भिक्षुसङ्घेन सार्धम् अष्टादशभिर् भिक्षुसहस्रैः नवनवतिभिश् च बोधिसत्त्वकोटिनियुतशतसहस्रैः अनेकैश् | 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖭𑖿𑖧 𑖥𑖲𑖪𑖡𑖸 𑖀𑖡𑖸𑖎𑖫𑖯𑖩𑖝𑖯𑖩𑖝𑖦𑖯𑖩𑖓𑖦𑖿𑖢𑖎𑖯𑖫𑖺𑖎𑖯𑖝𑖰𑖦𑖲𑖎𑖿𑖝𑖎𑖡𑖯𑖡𑖯𑖨𑖝𑖿𑖡𑖪𑖴𑖎𑖿𑖬𑖭𑖦𑖩𑖒𑖿𑖎𑖴𑖝𑖸 𑖦𑖮𑖝𑖯 𑖥𑖰𑖎𑖿𑖬𑖲𑖭𑖒𑖿𑖑𑖸𑖡 𑖭𑖯𑖨𑖿𑖠𑖦𑖿 𑖀𑖬𑖿𑖘𑖯𑖟𑖫𑖥𑖰𑖨𑖿 𑖥𑖰𑖎𑖿𑖬𑖲𑖭𑖮𑖭𑖿𑖨𑖹𑖾 𑖡𑖪𑖡𑖪𑖝𑖰𑖥𑖰𑖫𑖿 𑖓 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖎𑖺𑖘𑖰𑖡𑖰𑖧𑖲𑖝𑖫𑖝𑖭𑖮𑖭𑖿𑖨𑖹𑖾 𑖀𑖡𑖸𑖎𑖹𑖫𑖿 | 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦啦₍斯₎呀 布瓦内 阿内嘎沙啦达啦达玛啦詹巴嘎硕嘎帝穆₍克₎达嘎拿拿啦₍特₎拿₍维₎日₍克₎沙萨玛朗₍克₎日叠 玛哈达 比₍克₎舒桑给拿 萨₍尔₎当 阿₍师₎达达沙比₍尔₎ 比₍克₎舒萨哈₍斯₎来₍希₎ 拿瓦拿瓦帝比₍希₎ 佳 博地-萨₍特₎瓦果蒂尼尤达沙达萨哈₍斯₎来₍希₎ 阿内该₍希₎ | — | 圣观自在菩萨之，世间、法界刹土尊，离名相假立·造作离相，以广大威德（大），以比丘僧，俱，以诸十八，… |
 | 5 | ca śuddhāvāsikāyikair devaputrakoṭiniyutaśatasahasraiḥ parivṛtaḥ puraskṛta īśvaro maheśvarabrahmakāyikadevaputrān adhikṛtya dharmaṃ deśayati sma | च शुद्धावासिकायिकैर् देवपुत्रकोटिनियुतशतसहस्रैः परिवृतः पुरस्कृत ईश्वरो महेश्वरब्रह्मकायिकदेवपुत्रान् अधिकृत्य धर्मं देशयति स्म | 𑖓 𑖫𑖲𑖟𑖿𑖠𑖯𑖪𑖯𑖭𑖰𑖎𑖯𑖧𑖰𑖎𑖹𑖨𑖿 𑖟𑖸𑖪𑖢𑖲𑖝𑖿𑖨𑖎𑖺𑖘𑖰𑖡𑖰𑖧𑖲𑖝𑖫𑖝𑖭𑖮𑖭𑖿𑖨𑖹𑖾 𑖢𑖨𑖰𑖪𑖴𑖝𑖾 𑖢𑖲𑖨𑖭𑖿𑖎𑖴𑖝 𑖃𑖫𑖿𑖪𑖨𑖺 𑖦𑖮𑖸𑖫𑖿𑖪𑖨𑖤𑖿𑖨𑖮𑖿𑖦𑖎𑖯𑖧𑖰𑖎𑖟𑖸𑖪𑖢𑖲𑖝𑖿𑖨𑖯𑖡𑖿 𑖀𑖠𑖰𑖎𑖴𑖝𑖿𑖧 𑖠𑖨𑖿𑖦𑖽 𑖟𑖸𑖫𑖧𑖝𑖰 𑖭𑖿𑖦 | 佳 舒达瓦悉嘎伊该₍尔₎ 叠瓦-布₍特₎啦果蒂尼尤达沙达萨哈₍斯₎来₍希₎ 巴里₍维₎日达₍赫₎ 布啦₍斯克₎日达 伊₍湿₎瓦洛 玛嘿₍湿₎瓦啦₍布₎啦₍赫₎玛嘎伊嘎叠瓦布₍特₎兰 阿地₍克₎日₍蒂₎呀 达₍尔₎芒 叠沙呀帝 ₍斯₎玛 | — | 左字门（妙行迁变空（caryā）·本不生体性），本性寂静止息·施度调伏，以诸天子·俱胝·那由他·百… |
-| 6 | atha khalu āryāvalokiteśvaro bodhisattvo mahāsattva utthāyāsanād ekāṃsam uttarāsaṃgaṃ kṛtvā dakṣiṇajānumaṇḍalaṃ pṛthivyāṃ pratiṣṭhāpya | अथ खलु आर्यावलोकितेश्वरो बोधिसत्त्वो महासत्त्व उत्थायासनाद् एकांसम् उत्तरासंगं कृत्वा दक्षिणजानुमण्डलं पृथिव्यां प्रतिष्ठाप्य | 𑖀𑖞 𑖏𑖩𑖲 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖺 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖺 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪 𑖄𑖝𑖿𑖞𑖯𑖧𑖯𑖭𑖡𑖯𑖟𑖿 𑖊𑖎𑖯𑖽𑖭𑖦𑖿 𑖄𑖝𑖿𑖝𑖨𑖯𑖭𑖽𑖐𑖽 𑖎𑖴𑖝𑖿𑖪𑖯 𑖟𑖎𑖿𑖬𑖰𑖜𑖕𑖯𑖡𑖲𑖦𑖜𑖿𑖚𑖩𑖽 𑖢𑖴𑖞𑖰𑖪𑖿𑖧𑖯𑖽 𑖢𑖿𑖨𑖝𑖰𑖬𑖿𑖙𑖯𑖢𑖿𑖧 | 阿他 卡卢 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦洛 博地萨₍特₎沃 玛哈萨₍特₎瓦 乌他呀萨拿₍德₎ 诶刚桑 乌达啦桑刚 ₍克₎日₍特₎瓦 达₍克₎师拿佳努曼达朗 ₍普₎日提₍维₎央 ₍普₎啦帝₍师₎他₍皮₎呀 | — | 尔时、次复吉祥启白，诚然、确实，圣观自在菩萨，菩提萨埵（菩萨），摩诃萨埵（大心有情、大菩萨），真如… |
+| 6 | atha khalu āryāvalokiteśvaro bodhisattvo mahāsattva utthāyāsanād ekāṃsam uttarāsaṃgaṃ kṛtvā dakṣiṇajānumaṇḍalaṃ pṛthivyāṃ pratiṣṭhāpya | अथ खलु आर्यावलोकितेश्वरो बोधिसत्त्वो महासत्त्व उत्थायासनाद् एकांसम् उत्तरासंगं कृत्वा दक्षिणजानुमण्डलं पृथिव्यां प्रतिष्ठाप्य | 𑖀𑖞 𑖏𑖩𑖲 𑖁𑖨𑖿𑖧𑖯𑖪𑖩𑖺𑖎𑖰𑖝𑖸𑖫𑖿𑖪𑖨𑖺 𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖺 𑖦𑖮𑖯𑖭𑖝𑖿𑖝𑖿𑖪 𑖄𑖝𑖿𑖞𑖯𑖧𑖯𑖭𑖡𑖯𑖟𑖿 𑖊𑖎𑖯𑖽𑖭𑖦𑖿 𑖄𑖝𑖿𑖝𑖨𑖯𑖭𑖽𑖐𑖽 𑖎𑖴𑖝𑖿𑖪𑖯 𑖟𑖎𑖿𑖬𑖰𑖜𑖕𑖯𑖡𑖲𑖦𑖜𑖿𑖚𑖩𑖽 𑖢𑖴𑖞𑖰𑖪𑖿𑖧𑖯𑖽 𑖢𑖿𑖨𑖝𑖰𑖬𑖿𑖙𑖯𑖢𑖿𑖧 | 阿他 卡卢 阿₍哩₎呀-瓦洛基叠-₍湿₎瓦洛 博地萨₍特₎沃 玛哈萨₍特₎瓦 乌他呀萨拿₍德₎ 诶刚桑 乌达啦桑刚 ₍克₎日₍特₎瓦 达₍克₎师拿佳努曼达朗 ₍普₎日提₍维₎央 ₍普₎啦帝₍师₎他₍皮₎呀 | — | 尔时、次复吉祥启白，诚然、确实，圣观自在菩萨，菩提萨埵（菩萨），摩诃萨埵（大心有情、大菩萨），从座… |
 
 **Verified Canonical Merits (消业灭罪 · 息灾护身 · 超度往生)**: 不空羂索心王陀罗尼能净治五逆重罪、消灾护身，临终观世音现前接引，具殊胜功德
 
@@ -1379,6 +1404,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ śvete śvete pāṇḍaravāsini svāhā` | **Taishō/Canon**: `T18n0848 · DB15` | **Bīja**: `paṃ`
 - **核心释义**: 白衣观音（梵名 Pāṇḍaravāsinī）为《大日经》胎藏界莲华部母，象征大悲清净无染，主息灾救苦、求子护产与家宅平安。
 - **Overview**: Mantra of Pāṇḍaravāsinī (White-Robed Guanyin, Mother of the Lotus Family in the Mahāvairocana Sūtra T18n0848) for purity, peace, and family protection.
+- **通行汉译咒文**: 南无大慈大悲救苦救难广大灵感观世音菩萨摩诃萨。南无佛，南无法，南无僧，南无救苦救难观世音菩萨。怛只哆。唵。伽啰伐哆。伽啰伐哆。伽诃伐哆。啰伽伐哆。啰伽伐哆。娑婆诃。天罗神，地罗神，人离难，难离身，一切灾殃化为尘。南无摩诃般若波罗蜜。
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1391,6 +1417,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ tāre tuttāre ture svāhā` | **Taishō/Canon**: `T20n1101 · DB15` | **Bīja**: `tāṃ`
 - **核心释义**: 绿度母心咒「Oṃ tāre tuttāre ture svāhā（嗡 达咧 都达咧 都咧 梭哈）」为圣救度佛母根本真言，十音摄尽二十一度母功德，主速疾救拔八难十六畏、成办一切世出世间善愿。
 - **Overview**: The ten-syllable Green Tārā Mantra (Oṃ tāre tuttāre ture svāhā) invokes Ārya Tārā for swift liberation from the eight great fears, removal of obstacles, and compassionate awakening.
+- **通行汉译咒文**: 唵。达咧。嘟达咧。嘟咧。梭哈。（梵文音译：嗡 达咧 杜达咧 杜咧 斯瓦哈 / Oṃ tāre tuttāre ture svāhā）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1403,6 +1430,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ tāre tuttāre ture mama āyuḥ puṇya jñāna puṣṭiṃ kuru svāhā` | **Taishō/Canon**: `T20n1101 · DB15` | **Bīja**: `tāṃ`
 - **核心释义**: 白度母（七眼佛母）为长寿三尊之一，其长寿心咒在绿度母十音基础上增入 āyuḥ（寿命）、puṇya（福德）、jñāna（智慧）增益句，主延寿愈病、增长福慧。
 - **Overview**: The White Tārā Longevity Mantra expands Tārā’s root mantra with explicit invocations for longevity (āyuḥ), merit (puṇya), and wisdom (jñāna).
+- **通行汉译咒文**: 唵。达咧。嘟达咧。嘟咧。玛玛 阿优布尼嘉纳 布真木 咕噜 梭哈。（梵文：Oṃ tāre tuttāre ture mama āyuḥ puṇya jñāna puṣṭiṃ kuru svāhā）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1417,15 +1445,16 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ārya-tārā-bhaṭṭārikāyā nāmāṣṭottaraśataka-stotra` | **Taishō/Canon**: `T20n1105 · GRETIL` | **Bīja**: `tāṃ`
 - **核心释义**: 《圣救度佛母百八名陀罗尼赞》（T20n1105，法天译）之 115 句完整梵文校勘本，逐颂列举圣多罗菩萨一百零八种圣名与功德，为度母法门根本赞典。
 - **Overview**: Complete 115-verse critical Sanskrit edition of the 108 Names of Ārya Tārā (Taishō T20n1105), foundational hymn of the Tārā cult.
+- **通行汉译咒文**: 「唵怛赖路吉野尾惹野阿𠰒旦惹野阿儞寅𠰒哆惹野阿惹野尾惹野摩贺惹野尾惹野惹野惹野呬呬娑摩啰娑摩啰左啰左啰嚩啰祢嚩啰祢摩贺迦噜尼计祢尾尾罗娑尾罗娑尾罗娑嚩日啰谟那迦哩尾惹野祢尾呬呬吉孕吉孕尾览么细娑摩啰娑摩啰摩贺钵啰谛诣阿儞嚩哩哆钵啰娑哩摩贺迦噜尼计哆囕诣儞吽吽萨颇咤萨颇咤阿尾瑟咤野三尾瑟咤野度曩度曩尾度曩尾度曩剑波剑波剑波波野苏啰鼻𪩘驮地嚩悉哆目契贺罗驮啰驮末罗散誐哩惹曩鼻摩尼噜尾舍那尾舍那呬呬婆誐嚩谛散怛啰娑野尾觐喃波哩波罗野娑么剑么儞儞么儞儞那摩儞那摩儞三驮儞三驮野三谟贺野三谟贺野贺啰贺啰呬哩呬哩护噜护噜尾哆啰际尾啰惹憾尾啰惹憾怛噜咤野怛噜咤野散怛噜咤野散怛噜咤野满哩那满哩那那摩那摩三末啰三末啰具啰具啰尾誐尾誐尾誐嚩谛曩谟曩摩娑嚩贺」 「曩谟曩么怛娑昧哆啰曳祢钵哆挽哩左细嚩讫叉野末野努波摩祢嚩焰曩么瑟咤设哆母孕哆𤚥娑嚩悉谛迦尾惹野苏室哩讫史钵啰鼻惹拏钵啰际湿嚩哩伊湿嚩哩室佐必哩野鼻瑟摩赞拏摩贺左罗嚩谛波纳摩儞怛啰波纳摩目契波…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | Āryatārābhaṭṭārikānāmāṣṭottaraśatakastotra oṃ namaḥ śrīmadāryatārāyai śrīmatpotalake ramye nānādhātuvirājite | आर्यताराभट्टारिकानामाष्टोत्तरशतकस्तोत्र ॐ नमः श्रीमदार्यतारायै श्रीमत्पोतलके रम्ये नानाधातुविराजिते | 𑖁𑖨𑖿𑖧𑖝𑖯𑖨𑖯𑖥𑖘𑖿𑖘𑖯𑖨𑖰𑖎𑖯𑖡𑖯𑖦𑖯𑖬𑖿𑖘𑖺𑖝𑖿𑖝𑖨𑖫𑖝𑖎𑖭𑖿𑖝𑖺𑖝𑖿𑖨 𑖌𑖽 𑖡𑖦𑖾 𑖫𑖿𑖨𑖱𑖦𑖟𑖯𑖨𑖿𑖧𑖝𑖯𑖨𑖯𑖧𑖹 𑖫𑖿𑖨𑖱𑖦𑖝𑖿𑖢𑖺𑖝𑖩𑖎𑖸 𑖨𑖦𑖿𑖧𑖸 𑖡𑖯𑖡𑖯𑖠𑖯𑖝𑖲𑖪𑖰𑖨𑖯𑖕𑖰𑖝𑖸 | 阿₍哩₎呀-达啦巴达里嘎拿玛₍师₎多达啦沙达嘎₍斯₎多₍特₎啦 嗡 拿玛₍赫₎ ₍希₎里玛达₍哩₎呀达啦崖 ₍希₎里玛₍特₎波达啦给 啦₍姆₎耶 拿拿达度维啦吉叠 | — | 清净离诸尘垢·一乘如实之道，嗡！归命，向吉祥泡沫圣救度佛母，本性寂静止息·清净离诸尘垢，有意思、曼… |
 | 2 | nānādrumalatākīrṇe nānāpakṣinikūjite | नानाद्रुमलताकीर्णे नानापक्षिनिकूजिते | 𑖡𑖯𑖡𑖯𑖟𑖿𑖨𑖲𑖦𑖩𑖝𑖯𑖎𑖱𑖨𑖿𑖜𑖸 𑖡𑖯𑖡𑖯𑖢𑖎𑖿𑖬𑖰𑖡𑖰𑖎𑖳𑖕𑖰𑖝𑖸 | 拿拿₍德₎鲁玛啦达基₍尔₎内 拿拿巴₍克₎师尼古吉叠 | — | 分别·宝树·笞·遍布，离名相假立·第一义谛 |
 | 3 | nānānirjharajhaṃkāre nānāmṛgasamākule | नानानिर्झरझंकारे नानामृगसमाकुले | 𑖡𑖯𑖡𑖯𑖡𑖰𑖨𑖿𑖖𑖨𑖖𑖽𑖎𑖯𑖨𑖸 𑖡𑖯𑖡𑖯𑖦𑖴𑖐𑖭𑖦𑖯𑖎𑖲𑖩𑖸 | 拿拿尼₍尔₎佳啦章嘎雷 拿拿₍姆₎日嘎萨玛古雷 | — | 分别·瀑布·噶喇，分别·野兽·内装 |
-| 4 | nānākusumajātībhiḥ samantād adhivāsite | नानाकुसुमजातीभिः समन्ताद् अधिवासिते | 𑖡𑖯𑖡𑖯𑖎𑖲𑖭𑖲𑖦𑖕𑖯𑖝𑖱𑖥𑖰𑖾 𑖭𑖦𑖡𑖿𑖝𑖯𑖟𑖿 𑖀𑖠𑖰𑖪𑖯𑖭𑖰𑖝𑖸 | 拿拿古苏玛佳帝比₍希₎ 萨曼达₍德₎ 阿地瓦悉叠 | — | 离名相假立·造作离相，一切诸谛圆满·无我大慈三昧，以上喷香尊 |
+| 4 | nānākusumajātībhiḥ samantād adhivāsite | नानाकुसुमजातीभिः समन्ताद् अधिवासिते | 𑖡𑖯𑖡𑖯𑖎𑖲𑖭𑖲𑖦𑖕𑖯𑖝𑖱𑖥𑖰𑖾 𑖭𑖦𑖡𑖿𑖝𑖯𑖟𑖿 𑖀𑖠𑖰𑖪𑖯𑖭𑖰𑖝𑖸 | 拿拿古苏玛佳帝比₍希₎ 萨曼达₍德₎ 阿地瓦悉叠 | — | 离名相假立·造作离相，从普遍、周遍十方，以上喷香尊 |
 | 5 | nānāhṛdayaphalopete ṣaṭpadodgītanisvane | नानाहृदयफलोपेते षट्पदोद्गीतनिस्वने | 𑖡𑖯𑖡𑖯𑖮𑖴𑖟𑖧𑖣𑖩𑖺𑖢𑖸𑖝𑖸 𑖬𑖘𑖿𑖢𑖟𑖺𑖟𑖿𑖐𑖱𑖝𑖡𑖰𑖭𑖿𑖪𑖡𑖸 | 拿拿₍赫₎日达呀帕洛贝叠 沙₍特₎巴多₍德₎吉达尼₍斯₎瓦内 | — | 具足分别·心·果实尊，生类·赞歌·妙音 |
-| 6 | kinnarair madhurair gītair mattavāraṇasaṃkule | किन्नरैर् मधुरैर् गीतैर् मत्तवारणसंकुले | 𑖎𑖰𑖡𑖿𑖡𑖨𑖹𑖨𑖿 𑖦𑖠𑖲𑖨𑖹𑖨𑖿 𑖐𑖱𑖝𑖹𑖨𑖿 𑖦𑖝𑖿𑖝𑖪𑖯𑖨𑖜𑖭𑖽𑖎𑖲𑖩𑖸 | 金拿来₍尔₎ 玛杜来₍尔₎ 吉戴₍尔₎ 玛达瓦啦拿桑古雷 | — | 造作离相·离名相假立，蜜所有权，妙行趣入·真如实际，大象故辙充满 |
+| 6 | kinnarair madhurair gītair mattavāraṇasaṃkule | किन्नरैर् मधुरैर् गीतैर् मत्तवारणसंकुले | 𑖎𑖰𑖡𑖿𑖡𑖨𑖹𑖨𑖿 𑖦𑖠𑖲𑖨𑖹𑖨𑖿 𑖐𑖱𑖝𑖹𑖨𑖿 𑖦𑖝𑖿𑖝𑖪𑖯𑖨𑖜𑖭𑖽𑖎𑖲𑖩𑖸 | 金拿来₍尔₎ 玛杜来₍尔₎ 吉戴₍尔₎ 玛达瓦啦拿桑古雷 | — | 以诸紧那罗（歌神），以诸甘，以诸妙歌赞颂、梵音讽咏，大象故辙充满 |
 
 **Verified Canonical Merits (消业灭罪 · 息灾护身 · 增长福慧)**: 称念圣救度佛母百八名号能灭罪消灾、增益福慧、延寿护身
 
@@ -1434,6 +1463,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ a ra pa ca na dhīḥ` | **Taishō/Canon**: `T20n1185A · T20n1172` | **Bīja**: `dhīḥ`
 - **核心释义**: 文殊菩萨五字真言「Oṃ a ra pa ca na dhīḥ（嗡 阿啰巴左曩 谛）」出自《金刚顶经瑜伽文殊师利菩萨法》（T20n1171/1185A），以般若四十二字门首五字统摄无尽智慧，主开智增慧、辩才无碍。
 - **Overview**: The Mañjuśrī Wisdom Mantra (Oṃ a ra pa ca na dhīḥ, Taishō T20n1185A) distills the Arapacana syllabary into seven sacred syllables to cultivate sharp wisdom, memory, and eloquence.
+- **通行汉译咒文**: 唵。阿啰巴札那谛。（亦作：嗡 阿喇巴札那谛 / 唵 阿啰跛者曩 地。梵文：Oṃ a ra pa ca na dhīḥ）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1448,12 +1478,13 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ āḥ vī ra hūṃ kha ca raḥ` | **Taishō/Canon**: `T20n1184 · F28n1071` | **Bīja**: `māṃ`
 - **核心释义**: 文殊八字大威德心真言（Oṃ āḥ vīra hūṃ khacaraḥ）出自《文殊师利宝藏陀罗尼经》（T20n1185A）及《大圣妙吉祥菩萨秘密八字陀罗尼修行曼荼罗次第仪轨法》（T20n1184），主大智大威、护国息灾与破除一切邪障。
 - **Overview**: The Eight-Syllable Mañjuśrī Dhāraṇī (Taishō T20n1184; Fangshan F28n1071) combines supreme wisdom with fierce protective power.
+- **通行汉译咒文**: 唵。阿味啰吽佉左洛。（梵文：Oṃ āḥ vīra hūṃ kha cara）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
 | 1 | namo aparimitā yujñāna | नमो अपरिमिता युज्ञान | 𑖡𑖦𑖺 𑖀𑖢𑖨𑖰𑖦𑖰𑖝𑖯 𑖧𑖲𑖕𑖿𑖗𑖯𑖡 | 拿摩 阿巴里米达 尤₍吉尼₎亚拿 | 曩謨阿跛哩弭多𢈔枳孃曩 | 归命顶礼无限量·一乘如实之道·生起不可得·尊胜！ |
 | 2 | vineścayarajīndrāya tathāgatāya | विनेश्चयरजीन्द्राय तथागताय | 𑖪𑖰𑖡𑖸𑖫𑖿𑖓𑖧𑖨𑖕𑖱𑖡𑖿𑖟𑖿𑖨𑖯𑖧 𑖝𑖞𑖯𑖐𑖝𑖯𑖧 | 维内₍希₎佳呀啦津₍德₎啦呀 达他嘎达呀 | 尾寧室左也囉忍捺囉也怛他櫱跢也 | 最上真言离言说·离名相假立，向如来（乘如实道来成正觉） |
-| 3 | namo manjuśriye | नमो मन्जुश्रिये | 𑖡𑖦𑖺 𑖦𑖡𑖿𑖕𑖲𑖫𑖿𑖨𑖰𑖧𑖸 | 拿摩 曼居₍希₎里耶 | 曩謨滿乳室哩曵 | 归命顶礼无我大慈三昧·离名相假立！ |
+| 3 | namo manjuśriye | नमो मन्जुश्रिये | 𑖡𑖦𑖺 𑖦𑖡𑖿𑖕𑖲𑖫𑖿𑖨𑖰𑖧𑖸 | 拿摩 曼居₍希₎里耶 | 曩謨滿乳室哩曵 | 归命顶礼文殊师利菩萨（妙吉祥）！ |
 | 4 | kumārabhutāya | कुमारभुताय | 𑖎𑖲𑖦𑖯𑖨𑖥𑖲𑖝𑖯𑖧 | 古玛啦布达呀 | 矩麼囉步多也 | 向孺童部多 |
 | 5 | tadyathā | तद्यथा | 𑖝𑖟𑖿𑖧𑖞𑖯 | 达₍地₎呀他 | 怛你也他 | 即说咒曰： |
 | 6 | oṃ | ॐ | 𑖌𑖽 | 嗡 | 唵 | 嗡（三身总持圣音）！ |
@@ -1463,6 +1494,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Ārya-mañjuśrīnāmasaṃgīti` | **Taishō/Canon**: `T20n1187 · Davidson GRETIL` | **Bīja**: `a`
 - **核心释义**: 《文殊真实名经》（T20n1187/T20n1190）被印藏密教尊为「续部之王」，以 167 颂赞叹文殊智慧萨埵究竟实相，本页收录 Ronald M. Davidson 校勘梵文原典与心真言。
 - **Overview**: Revered as the "King of Tantras," the Mañjuśrīnāmasaṃgīti (Taishō T20n1187; R.M. Davidson critical Sanskrit edition) celebrates Mañjuśrī as primordial non-dual gnosis.
+- **通行汉译咒文**: 「阿阿壹翳嗢污伊爱乌奥暗恶」 「唵嚩日啰低刹拏耨珂砌那钵啰倪也倪也那谟哩多曳倪也那迦野嚩诣说啰阿啰跛左那野帝那莫」 「唵萨哩嚩达哩摩婆嚩莎婆嚩尾秫提达哩摩作刍阿阿暗恶」 「阿恶」 「诃啰诃啰唵吽纥哩」 「阿」
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1495,6 +1527,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ ha ha ha vismaye svāhā / Oṃ pramardani svāhā` | **Taishō/Canon**: `T20n1158 · T13n0412` | **Bīja**: `ha`
 - **核心释义**: 地藏王菩萨根本真言（含《大日经》胎藏界心咒 Oṃ ha ha ha vismaye svāhā 与汉传《灭定业真言》Oṃ pramardani svāhā），主消解宿世定业、救度幽冥、护佑现世安稳。
 - **Overview**: Mantra of Kṣitigarbha (Earth Store Bodhisattva, Taishō T20n1158), combining the Garbhadhātu heart mantra and the famed Fixed-Karma Extinction Dhāraṇī.
+- **通行汉译咒文**: 唵。钵啰末邻陀宁。娑婆诃。（梵文：Oṃ pra-mardani svāhā / Oṃ ha ha ha vismaye svāhā）
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1520,6 +1553,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `A vi ra hūṃ khaṃ / Oṃ vajradhātu vaṃ` | **Taishō/Canon**: `T18n0848 · T18n0865` | **Bīja**: `vaṃ`
 - **核心释义**: 大日如来（毗卢遮那佛）为密教两部曼荼罗根本教主，统摄胎藏界五字真言 A vi ra hūṃ khaṃ（五大种智）、金刚界五字真言 Oṃ vajradhātu vaṃ 及光明真言。
 - **Overview**: Core mantras of Mahāvairocana (Cosmic Sun Buddha): the Womb Realm five-syllable mantra (A vi ra hūṃ khaṃ), Diamond Realm mantra (Oṃ vajradhātu vaṃ), and Mantra of Light.
+- **通行汉译咒文**: 「『南么三曼多勃驮喃阿钵啰底三迷伽伽那三迷三么多奴揭帝钵啰吃㗚底微输睇达摩驮睹微戌达儞莎诃』 「『南么三曼多勃驮喃萨婆怛他蘗多地瑟姹那地瑟祉帝阿者丽微么丽娑么啰嬭钵啰吃㗚底钵𭌆输睇莎诃』 「『南么三曼多勃驮喃恶揭娜曳莎诃』 「『南么三曼多勃驮喃阿摩诃扇底蘗多扇底羯啰钵啰睒摩达磨儞若多阿婆嚩萨嚩婆嚩达么娑么多钵啰钵多莎诃』 「南么萨婆怛他蘖帝弊萨婆佩野微蘖帝弊微湿嚩目契弊萨婆他唅罗吃沙摩诃沬丽萨婆怛他蘖多奔昵也儞阇帝𤙖𤙖怛啰磔怛啰磔阿钵啰底诃谛莎诃」 「南么三曼多勃驮喃阿三迷咀𭌆三迷三么曳莎诃」 「南么三曼多勃驮喃达摩驮睹萨嚩婆嚩句痕」 「南么三曼多伐折啰𧹞伐折啰咀么句痕」 「南么三曼多伐折啰𧹞伐折罗迦嚩遮𤙖」 「南么三曼多勃驮喃怛他揭多斫吃刍尾也嚩路迦也莎诃」 「南么三曼多勃驮喃微输驮健杜纳婆嚩莎诃」 「南么三曼多勃驮喃摩诃妹咀𭌆也毘庾蘖帝莎诃」 「南么三曼多勃驮喃达摩驮睹弩蘖帝莎诃」 「南么三曼多勃驮喃阿啰啰迦罗罗沫隣捺娜弭…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1535,6 +1569,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 - **Sanskrit IAST**: `Oṃ muni muni mahāmuniye śākyamuniye svāhā` | **Taishō/Canon**: `T18n0848 · DB15` | **Bīja**: `bhaḥ`
 - **核心释义**: 释迦牟尼佛心咒「Oṃ muni muni mahāmuniye śākyamuniye svāhā（嗡 牟尼 牟尼 摩诃牟尼耶 娑婆诃）」礼赞娑婆世界本师释迦牟尼如来大寂默觉悟功德。
 - **Overview**: Heart mantra of the historical Buddha Śākyamuni (Oṃ muni muni mahāmuniye śākyamuniye svāhā), honoring the Great Sage of the Śākya clan.
+- **通行汉译咒文**: 「『南么三曼多勃驮喃阿钵啰底三迷伽伽那三迷三么多奴揭帝钵啰吃㗚底微输睇达摩驮睹微戌达儞莎诃』 「『南么三曼多勃驮喃萨婆怛他蘗多地瑟姹那地瑟祉帝阿者丽微么丽娑么啰嬭钵啰吃㗚底钵𭌆输睇莎诃』 「『南么三曼多勃驮喃恶揭娜曳莎诃』 「『南么三曼多勃驮喃阿摩诃扇底蘗多扇底羯啰钵啰睒摩达磨儞若多阿婆嚩萨嚩婆嚩达么娑么多钵啰钵多莎诃』 「南么萨婆怛他蘖帝弊萨婆佩野微蘖帝弊微湿嚩目契弊萨婆他唅罗吃沙摩诃沬丽萨婆怛他蘖多奔昵也儞阇帝𤙖𤙖怛啰磔怛啰磔阿钵啰底诃谛莎诃」 「南么三曼多勃驮喃阿三迷咀𭌆三迷三么曳莎诃」 「南么三曼多勃驮喃达摩驮睹萨嚩婆嚩句痕」 「南么三曼多伐折啰𧹞伐折啰咀么句痕」 「南么三曼多伐折啰𧹞伐折罗迦嚩遮𤙖」 「南么三曼多勃驮喃怛他揭多斫吃刍尾也嚩路迦也莎诃」 「南么三曼多勃驮喃微输驮健杜纳婆嚩莎诃」 「南么三曼多勃驮喃摩诃妹咀𭌆也毘庾蘖帝莎诃」 「南么三曼多勃驮喃达摩驮睹弩蘖帝莎诃」 「南么三曼多勃驮喃阿啰啰迦罗罗沫隣捺娜弭…
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
@@ -1556,7 +1591,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | 3 | amale | अमले | 𑖀𑖦𑖩𑖸 | 阿玛雷 | 阿麼𥠖 | 无垢、离染清净尊 |
 | 4 | sama male | सम मले | 𑖭𑖦 𑖦𑖩𑖸 | 萨玛 玛雷 | 娑麼麼𥠖 | 平，垢染、尘垢瑕疵尊 |
 | 5 | nirdeśe | निर्देशे | 𑖡𑖰𑖨𑖿𑖟𑖸𑖫𑖸 | 尼₍尔₎叠谢 | 捏𭰖勢 | 演说尊 |
-| 6 | nirjātani | निर्जातनि | 𑖡𑖰𑖨𑖿𑖕𑖯𑖝𑖡𑖰 | 尼₍尔₎佳达尼 | 捏惹多𩕳 | 已去在于 |
+| 6 | nirjātani | निर्जातनि | 𑖡𑖰𑖨𑖿𑖕𑖯𑖝𑖡𑖰 | 尼₍尔₎佳达尼 | 捏惹多𩕳 | 一切已去、三婆吠 |
 
 ---
 
@@ -1768,20 +1803,20 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | `ākāśagarbha` | आकाशगर्भ | 𑖁𑖎𑖯𑖫𑖐𑖨𑖿𑖥 | 虚空藏菩萨 | Ākāśagarbha, Womb of Space Bodhisattva | https://sarvakosa.com/glossary/akasagarbha |
 | `amoghavajra` | अमोघवज्र | 𑖀𑖦𑖺𑖑𑖪𑖕𑖿𑖨 | 不空 | Amoghavajra | https://sarvakosa.com/glossary/amoghavajra |
 | `anāgāmin` | अनागामिन् | 𑖀𑖡𑖯𑖐𑖯𑖦𑖰𑖡𑖿 | 阿那含（不还圣者） | Non-Returner (Anāgāmin) | https://sarvakosa.com/glossary/anagamin |
-| `anavatapta` | अनवतप्त | 𑖀𑖡𑖪𑖝𑖢𑖿𑖝 | 天部 | the deities inhabiting Lake | https://sarvakosa.com/glossary/anavatapta |
+| `anavatapta` | अनवतप्त | 𑖀𑖡𑖪𑖝𑖢𑖿𑖝 | 阿耨达池（无热恼大宝池） | Lake Anavatapta (Cool Unheated Sacred Lake) | https://sarvakosa.com/glossary/anavatapta |
 | `apasmāra` | अपस्मार | 𑖀𑖢𑖭𑖿𑖦𑖯𑖨 | 阿波娑摩罗（癫痫失念鬼） | Apasmāra (epilepsy-causing spirit) | https://sarvakosa.com/glossary/apasmara |
 | `arhat` | अर्हत् | 𑖀𑖨𑖿𑖮𑖝𑖿 | 应供、阿罗汉（破烦恼贼） | Arhat, Worthy One | https://sarvakosa.com/glossary/arhat |
 | `bhūta` | भूत | 𑖥𑖳𑖝 | 部多鬼神、一切生类、真实 | spirit, living being, true/existent | https://sarvakosa.com/glossary/bhuta |
 | `brāhma` | ब्राह्म | 𑖤𑖿𑖨𑖯𑖮𑖿𑖦 | 圣洁、心灵上 | pertaining to Brahman divine, holy, spiritual; or pert | https://sarvakosa.com/glossary/brahma |
 | `caitya` | चैत्य | 𑖓𑖹𑖝𑖿𑖧 | 塔 / 制多 | object of veneration; of the nature of an object of ve… | https://sarvakosa.com/glossary/caitya |
-| `caturmahārāja` | चतुर्महाराज | 𑖓𑖝𑖲𑖨𑖿𑖦𑖮𑖯𑖨𑖯𑖕 | 四大天王 | Four Deva Kings; Four Heavenly Kings | https://sarvakosa.com/glossary/caturmaharaja |
+| `caturmahārāja` | चतुर्महाराज | 𑖓𑖝𑖲𑖨𑖿𑖦𑖮𑖯𑖨𑖯𑖕 | 四大天王（护世四王天） | Four Great Guardian Kings (Caturmahārāja) | https://sarvakosa.com/glossary/caturmaharaja |
 | `chāyā` | छाया | 𑖔𑖯𑖧𑖯 | 影 | shadow; chaya | https://sarvakosa.com/glossary/chaya |
 | `daka` | दक | 𑖟𑖎 | 浮肿、净水 | dropsy; water | https://sarvakosa.com/glossary/daka |
 | `ḍākinī` | डाकिनी | 𑖚𑖯𑖎𑖰𑖡𑖱 | 荼吉尼（空行母） | Ḍākinī, sky-going wisdom/tantric female spirit | https://sarvakosa.com/glossary/dakini |
 | `dharmakāya` | धर्मकाय | 𑖠𑖨𑖿𑖦𑖎𑖯𑖧 | 法身 | having a body that is, or is characterized by, the Doc… | https://sarvakosa.com/glossary/dharmakaya |
 | `dharmaparyāya` | धर्मपर्याय | 𑖠𑖨𑖿𑖦𑖢𑖨𑖿𑖧𑖯𑖧 | 法门 | device, means of; the doctrine | https://sarvakosa.com/glossary/dharmaparyaya |
 | `dhātu` | धातु | 𑖠𑖯𑖝𑖲 | 界、法界、佛舍利界 | realm, element, sphere, relic-essence | https://sarvakosa.com/glossary/dhatu |
-| `dhṛtarāṣṭra` | धृतराष्ट्र | 𑖠𑖴𑖝𑖨𑖯𑖬𑖿𑖘𑖿𑖨 | 守境土 / 謢国土 | Dhṛtarāṣṭra | https://sarvakosa.com/glossary/dhrtarastra |
+| `dhṛtarāṣṭra` | धृतराष्ट्र | 𑖠𑖴𑖝𑖨𑖯𑖬𑖿𑖘𑖿𑖨 | 持国天王（东方护世天王） | Dhṛtarāṣṭra (Guardian King of the East) | https://sarvakosa.com/glossary/dhrtarastra |
 | `droṇa` | द्रोण | 𑖟𑖿𑖨𑖺𑖜 | 斗斛 | valley | https://sarvakosa.com/glossary/drona |
 | `durgā` | दुर्गा | 𑖟𑖲𑖨𑖿𑖐𑖯 | 难近母 | Durga | https://sarvakosa.com/glossary/durga |
 | `ekajaṭī` | एकजटी | 𑖊𑖎𑖕𑖘𑖱 | 顶髻母 / 独髻母 | ekajaṭī | https://sarvakosa.com/glossary/ekajati |
@@ -1795,12 +1830,12 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | `hārītī` | हारीती | 𑖮𑖯𑖨𑖱𑖝𑖱 | 诃利帝母 | Hariti | https://sarvakosa.com/glossary/hariti |
 | `homaḥ` | होमः | 𑖮𑖺𑖦𑖾 | 护摩 | homa źes (154b1)bya ba hu dāni źes bya ste sbyin źiṅ m… | https://sarvakosa.com/glossary/homah |
 | `hṛdaya` | हृदय | 𑖮𑖴𑖟𑖧 | 心、心髓、根本心咒 | heart, core essence, heart-mantra | https://sarvakosa.com/glossary/hrdaya |
-| `indra` | इन्द्र | 𑖂𑖡𑖿𑖟𑖿𑖨 | 因陀逻 / 天主 | Śakra king of the gods; O king of the gods! | https://sarvakosa.com/glossary/indra |
-| `īśāna` | ईशान | 𑖃𑖫𑖯𑖡 | 自在主 | owning, disposing of , able; ruler, sovereign | https://sarvakosa.com/glossary/isana |
+| `indra` | इन्द्र | 𑖂𑖡𑖿𑖟𑖿𑖨 | 因陀逻 / 天主 | Śakra king of the gods; O king of the gods | https://sarvakosa.com/glossary/indra |
+| `īśāna` | ईशान | 𑖃𑖫𑖯𑖡 | 伊舍那天（东北方护世大自在天） | Īśāna (Guardian of the Northeast, Sovereign Lord) | https://sarvakosa.com/glossary/isana |
 | `īti` | ईति | 𑖃𑖝𑖰 | 瘟疫 | plague, distress | https://sarvakosa.com/glossary/iti |
 | `jambhala` | जम्भल | 𑖕𑖦𑖿𑖥𑖩 | 瞻巴拉财神（宝藏神） | Jambhala, Wealth-Bestowing Deity | https://sarvakosa.com/glossary/jambhala |
 | `jambhanam` | जम्भनम् | 𑖕𑖦𑖿𑖥𑖡𑖦𑖿 | 令愚 | jambhana źes bya ba sṅags kyis sems rmoṅs par byed pa’… | https://sarvakosa.com/glossary/jambhanam |
-| `jetavana` | जेतवन | 𑖕𑖸𑖝𑖪𑖡 | 祇树林 | the grove called Jeta | https://sarvakosa.com/glossary/jetavana |
+| `jetavana` | जेतवन | 𑖕𑖸𑖝𑖪𑖡 | 祇树给孤独园（祇陀林精舍） | Jetavana Grove (Monastery in Śrāvastī) | https://sarvakosa.com/glossary/jetavana |
 | `kākhorda` | काखोर्द | 𑖎𑖯𑖏𑖺𑖨𑖿𑖟 | 压镇 | an evil demon; charms for procuring death | https://sarvakosa.com/glossary/kakhorda |
 | `kalī` | कली | 𑖎𑖩𑖰 | 罪垢、魔掌 | sin, depravity; the power of evil | https://sarvakosa.com/glossary/kali |
 | `kalpaḥ` | कल्पः | 𑖎𑖩𑖿𑖢𑖾 | 劫 | kalpa źes byab sṅags kyi gźuṅ sṅar bśad pa las phyis c… | https://sarvakosa.com/glossary/kalpah |
@@ -1808,12 +1843,12 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | `kārttikeya` | कार्त्तिकेय | 𑖎𑖯𑖨𑖿𑖝𑖿𑖝𑖰𑖎𑖸𑖧 | 韦驮菩萨 | metron; of Skanda | https://sarvakosa.com/glossary/karttikeya |
 | `kaṭapūtana` | कटपूतन | 𑖎𑖘𑖢𑖳𑖝𑖡 | 迦吒富单那（奇臭饿鬼） | Kaṭapūtana (fierce pestilential spirit) | https://sarvakosa.com/glossary/kataputana |
 | `kinnara` | किन्नर | 𑖎𑖰𑖡𑖿𑖡𑖨 | 紧那罗（歌神） | Kinnara, celestial song-spirit | https://sarvakosa.com/glossary/kinnara |
-| `kubera` | कुबेर | 𑖎𑖲𑖤𑖸𑖨 | 俱吠滥、上首 | Kubera, the chief of the spirits of darkness, afterwar… | https://sarvakosa.com/glossary/kubera |
+| `kubera` | कुबेर | 𑖎𑖲𑖤𑖸𑖨 | 俱尾罗财神（多闻天王财宝尊） | Kubera (Lord of Wealth, Guardian of the North) | https://sarvakosa.com/glossary/kubera |
 | `kulaputra` | कुलपुत्र | 𑖎𑖲𑖩𑖢𑖲𑖝𑖿𑖨 | 善男子 | a good man; a son of a noble family | https://sarvakosa.com/glossary/kulaputra |
 | `kumbhāṇḍa` | कुम्भाण्ड | 𑖎𑖲𑖦𑖿𑖥𑖯𑖜𑖿𑖚 | 鸠槃荼（瓮形鬼） | Kumbhāṇḍa (pot-bellied spirit) | https://sarvakosa.com/glossary/kumbhanda |
 | `mahābala` | महाबल | 𑖦𑖮𑖯𑖤𑖩 | 大力威神、大势力尊 | of great power and might | https://sarvakosa.com/glossary/mahabala |
 | `mahākāla` | महाकाल | 𑖦𑖮𑖯𑖎𑖯𑖩 | 大黑天护法（摩诃迦罗） | Mahākāla, Great Black Dharmapāla | https://sarvakosa.com/glossary/mahakala |
-| `mahāpadma` | महापद्म | 𑖦𑖮𑖯𑖢𑖟𑖿𑖦 | 大红莲华 | Mahapadma | https://sarvakosa.com/glossary/mahapadma |
+| `mahāpadma` | महापद्म | 𑖦𑖮𑖯𑖢𑖟𑖿𑖦 | 大莲华龙王（摩诃钵特摩） | Nāga King Mahāpadma / Great Lotus | https://sarvakosa.com/glossary/mahapadma |
 | `maheśvara` | महेश्वर | 𑖦𑖮𑖸𑖫𑖿𑖪𑖨 | 大自在天 | Maheśvara, Great Sovereign Lord | https://sarvakosa.com/glossary/mahesvara |
 | `mahorāga` | महोराग | 𑖦𑖮𑖺𑖨𑖯𑖐 | 摩喉罗迦 | mahoraga | https://sarvakosa.com/glossary/mahoraga |
 | `manasvin` | मनस्विन् | 𑖦𑖡𑖭𑖿𑖪𑖰𑖡𑖿 | 聪明、英明 | intelligent, wise, clever | https://sarvakosa.com/glossary/manasvin |
@@ -1828,7 +1863,7 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 | `mohanam` | मोहनम् | 𑖦𑖺𑖮𑖡𑖦𑖿 | 作昏 | mohana źes bya ba sṅags kyis sems blun źiṅ mi dran par… | https://sarvakosa.com/glossary/mohanam |
 | `nāga` | नाग | 𑖡𑖯𑖐 | 龙族、大龙王 | Nāga, dragon/serpent deity | https://sarvakosa.com/glossary/naga |
 | `nakṣatra` | नक्षत्र | 𑖡𑖎𑖿𑖬𑖝𑖿𑖨 | 星宿（二十八宿） | constellation, lunar mansion | https://sarvakosa.com/glossary/naksatra |
-| `nanda` | नन्द | 𑖡𑖡𑖿𑖟 | 难陀 / 欢喜 | joy, happiness, a son | https://sarvakosa.com/glossary/nanda |
+| `nanda` | नन्द | 𑖡𑖡𑖿𑖟 | 难陀（难陀尊者 / 难陀龙王） | Nanda (Venerable Nanda / Nāga King Nanda) | https://sarvakosa.com/glossary/nanda |
 | `nandī` | नन्दी | 𑖡𑖡𑖿𑖟𑖱 | 欢喜、贪欲 | joy; passion for joys | https://sarvakosa.com/glossary/nandi |
 | `nārāyaṇa` | नारायण | 𑖡𑖯𑖨𑖯𑖧𑖜 | 那罗延天（遍入天、金刚大力护法） | Nārāyaṇa (Viṣṇu as Dharma protector) | https://sarvakosa.com/glossary/narayana |
 | `nirmāṇakāya` | निर्माणकाय | 𑖡𑖰𑖨𑖿𑖦𑖯𑖜𑖎𑖯𑖧 | 化身 | body of magic transformation; métamorphique | https://sarvakosa.com/glossary/nirmanakaya |

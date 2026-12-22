@@ -6,6 +6,8 @@
  * for Cloudflare Pages Functions & Node 22 Vitest.
  */
 
+import { enrichSeoVerse } from './sanskritRuntime.js';
+
 export const CANONICAL_ORIGIN = 'https://sarvakosa.com';
 export const SITE_NAME_ZH = '梵音宝典';
 export const SITE_NAME_EN = 'Sarva-Dhāraṇī-Kośa';
@@ -451,12 +453,30 @@ export async function loadDharaniAliases(context) {
     generatedAt: '',
     slugToId: {},
     idToSlug: {},
+    cbetaToSlugs: {},
     featured: [],
   };
 }
 
+export async function loadDharaniIndex(context) {
+  const raw = await loadStaticJsonAsset(context, '/seo/dharani-index.json.gz');
+  return Array.isArray(raw) ? raw : [];
+}
+
 export async function loadDharaniBucket(context, bucketHex) {
   return await loadStaticJsonAsset(context, `/seo/dharani-buckets/bucket-${bucketHex}.json.gz`);
+}
+
+function withEnrichedVerses(entry) {
+  if (!entry || typeof entry !== 'object') return entry;
+  if (!Array.isArray(entry.verses) || entry.verses.length === 0) return entry;
+  if (entry.__versesEnriched) return entry;
+  const enriched = {
+    ...entry,
+    verses: entry.verses.map((v) => enrichSeoVerse(v)),
+  };
+  Object.defineProperty(enriched, '__versesEnriched', { value: true, enumerable: false });
+  return enriched;
 }
 
 export async function loadDharaniById(context, entryId) {
@@ -465,13 +485,13 @@ export async function loadDharaniById(context, entryId) {
   const hex = fnv1aBucketHex(id, 64);
   const bucket = await loadDharaniBucket(context, hex);
   if (!bucket || typeof bucket !== 'object') return null;
-  if (bucket[id]) return bucket[id];
+  if (bucket[id]) return withEnrichedVerses(bucket[id]);
 
   // Fallback case-insensitive / NFC match inside the same bucket
   const lower = id.toLowerCase();
   for (const [k, v] of Object.entries(bucket)) {
     if (k.toLowerCase() === lower || (v && typeof v.id === 'string' && v.id.toLowerCase() === lower)) {
-      return v;
+      return withEnrichedVerses(v);
     }
   }
   return null;
