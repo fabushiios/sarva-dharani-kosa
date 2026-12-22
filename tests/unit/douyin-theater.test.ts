@@ -1372,12 +1372,28 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(deltaGif[deltaGif.length - 1]).toBe(0x3b);
     expect(deltaGif.byteLength).toBeLessThan(fullGif.byteLength);
 
-    // 5. Modal & exporter default to 800px HD output
+    // 5. Modal & exporter default to 800px HD output with non-black radiant backdrops & burning lighthouse beacon
     const modalSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/theater/MantraWheelZoomModal.tsx'),
       'utf8'
     );
     expect(modalSrc).toContain('size: 800');
+
+    const exporterSrc = fs.readFileSync(
+      path.join(ROOT, 'src/services/share/mantraGifExporter.ts'),
+      'utf8'
+    );
+    expect(exporterSrc).not.toContain('#080a12');
+    expect(exporterSrc).not.toContain('#11131e');
+
+    const ringsSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/theater/Theater3DMantraRings.tsx'),
+      'utf8'
+    );
+    expect(ringsSrc).not.toContain('#070910');
+    expect(ringsSrc).not.toContain('#10121d');
+    expect(ringsSrc).toContain('drawFlameTongue');
+    expect(ringsSrc).toContain('wideBloom');
   });
 
   it('renders wide desktop multi-column parallel display (single top switch row directly above aligned columns) while preserving mobile left-edge stacked layout', () => {

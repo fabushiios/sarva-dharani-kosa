@@ -140,42 +140,44 @@ export async function exportMantraAnimatedGif(
       }
       const angle = (f / frameCount) * TWO_PI;
 
-      // Dignified opaque sacred radial backdrop (eliminates jagged GIF transparency fringes)
+      // Radiant non-black sacred backdrop (never pitch black; eliminates jagged GIF transparency fringes)
       const bgGrad = frameCtx.createRadialGradient(
         halfDim,
         halfDim,
-        dim * 0.08,
+        dim * 0.06,
         halfDim,
         halfDim,
-        dim * 0.68
+        dim * 0.72
       );
       if (themeMode === 'light') {
-        bgGrad.addColorStop(0, '#fffaf0');
-        bgGrad.addColorStop(0.65, '#f5ead6');
-        bgGrad.addColorStop(1, '#e7d5b8');
+        bgGrad.addColorStop(0, '#fffdf2');
+        bgGrad.addColorStop(0.58, '#f8e6be');
+        bgGrad.addColorStop(1, '#dfc08a');
       } else {
-        bgGrad.addColorStop(0, '#231316');
-        bgGrad.addColorStop(0.55, '#11131e');
-        bgGrad.addColorStop(1, '#080a12');
+        // Warm Imperial Vermilion-Amber Temple Glow (never black!)
+        bgGrad.addColorStop(0, '#e38430');
+        bgGrad.addColorStop(0.42, '#9e2b1b');
+        bgGrad.addColorStop(0.76, '#751a15');
+        bgGrad.addColorStop(1, '#581313');
       }
       frameCtx.fillStyle = bgGrad;
       frameCtx.fillRect(0, 0, dim, dim);
 
-      // Subtle warm golden aura halo behind rotating wheel
+      // Luminous warm solar-gold corona halo radiating behind rotating wheel
       const haloGrad = frameCtx.createRadialGradient(
         halfDim,
         halfDim,
-        drawSize * 0.36,
+        drawSize * 0.34,
         halfDim,
         halfDim,
-        drawSize * 0.56
+        drawSize * 0.58
       );
-      haloGrad.addColorStop(0, 'rgba(218, 52, 32, 0.32)');
-      haloGrad.addColorStop(0.6, 'rgba(246, 198, 86, 0.14)');
-      haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      haloGrad.addColorStop(0, 'rgba(255, 224, 118, 0.44)');
+      haloGrad.addColorStop(0.55, 'rgba(246, 152, 46, 0.22)');
+      haloGrad.addColorStop(1, 'rgba(218, 68, 24, 0)');
       frameCtx.fillStyle = haloGrad;
       frameCtx.beginPath();
-      frameCtx.arc(halfDim, halfDim, drawSize * 0.56, 0, TWO_PI);
+      frameCtx.arc(halfDim, halfDim, drawSize * 0.58, 0, TWO_PI);
       frameCtx.fill();
 
       // Rotate clockwise cleanly by exact angular step
