@@ -65,6 +65,7 @@ import {
   Theater3DMantraRings,
   build3DRingLayers,
   buildFullConicalPagodaModel,
+  computePagodaArchitecturalFrame,
 } from '../../src/components/theater/Theater3DMantraRings';
 import { encodeAnimatedGifSync } from '../../src/core/share/gifEncoder';
 import { buildMantraGifFileName } from '../../src/services/share/mantraGifExporter';
@@ -1293,6 +1294,90 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(pagodaGifName).toMatch(/圆锥塔_混合.*\.gif$/);
     expect(wheelGifName).not.toMatch(/[\\/:*?"<>|]/);
     expect(pagodaGifName).not.toMatch(/[\\/:*?"<>|]/);
+  });
+
+  it('seats the conical pagoda seed-syllable finial flush atop Tier 0 with zero canvas/GIF overflow across all tilts and encodes compact HD delta GIFs', () => {
+    const fangshan = FIRST_SCREEN_CORPUS[0];
+    const vairocana = FIRST_SCREEN_CORPUS.find((e) => e.id === 'db13-taisho-sd-T18n0849_tt_1')!;
+    const models = [
+      buildFullConicalPagodaModel(fangshan, { mode: 'siddham' }),
+      buildFullConicalPagodaModel(fangshan, { mode: 'han' }),
+      buildFullConicalPagodaModel(fangshan, { mode: 'iast' }),
+      buildFullConicalPagodaModel(fangshan, { mode: 'mixed' }),
+      buildFullConicalPagodaModel(vairocana),
+    ];
+
+    for (const model of models) {
+      // 1. Guaranteed ZERO boundary overflow inside 600×600 across the entire interactive tilt range (-8°..+34°)
+      for (const tilt of [-8, 0, 16, 26, 34]) {
+        const frame = computePagodaArchitecturalFrame(model, tilt, 0);
+        expect(frame.bounds.minX).toBeGreaterThanOrEqual(24);
+        expect(frame.bounds.maxX).toBeLessThanOrEqual(576);
+        expect(frame.bounds.minY).toBeGreaterThanOrEqual(22);
+        expect(frame.bounds.maxY).toBeLessThanOrEqual(576);
+        expect(frame.finial.pinnacleTopSy).toBeGreaterThanOrEqual(22);
+        expect(frame.bottomExtentSy).toBeLessThanOrEqual(576);
+      }
+
+      // 2. Flush architectural seating at standard 16° viewing & GIF tilt (eliminates old 26-36px empty chasm!)
+      const stdFrame = computePagodaArchitecturalFrame(model, 16, 0);
+      const finialBottomSy = stdFrame.finial.sy + stdFrame.finial.screenRingR;
+      const gapPx = stdFrame.topTierFrontTopSy - finialBottomSy;
+      expect(gapPx).toBeGreaterThanOrEqual(-3);
+      expect(gapPx).toBeLessThanOrEqual(6);
+      // Continuous conical taper: finial medallion radius stays harmoniously narrower than Tier 0 radius
+      expect(stdFrame.finial.ringR).toBeLessThan(model.tiers[0].radius);
+    }
+
+    // 3. Mixed 3-script 487-verse epic distributes evenly across tiers without crowding the final bottom ring
+    const mixedModel = models[3];
+    const hanTiers = mixedModel.tiers.filter((t) => t.scriptId === 'han');
+    const lastHanTier = hanTiers[hanTiers.length - 1];
+    const prevHanTier = hanTiers[hanTiers.length - 2];
+    expect(lastHanTier.capacityUnits / Math.max(1, prevHanTier.capacityUnits)).toBeLessThan(1.45);
+
+    // 4. HD GIF89a encoder delta-transparency optimization shrinks static-backdrop multi-frame animations cleanly
+    const W = 64;
+    const H = 64;
+    const animFrames = [0, 1, 2, 3, 4].map((f) => {
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const idx = (y * W + x) * 4;
+          const inCore = x >= 20 && x <= 44 && y >= 20 && y <= 44;
+          // Static smooth cream backdrop outside core, rotating pattern inside core
+          rgba[idx] = inCore ? (160 + ((x + f * 17) & 63)) : 246 - Math.floor(y * 0.25);
+          rgba[idx + 1] = inCore ? (40 + ((y + f * 13) & 63)) : 236 - Math.floor(y * 0.25);
+          rgba[idx + 2] = inCore ? 36 : 216 - Math.floor(y * 0.3);
+          rgba[idx + 3] = 255;
+        }
+      }
+      return { rgba, delayCs: 7 };
+    });
+    const fullGif = encodeAnimatedGifSync(animFrames, {
+      width: W,
+      height: H,
+      delayCs: 7,
+      dither: true,
+      deltaOptimize: false,
+    });
+    const deltaGif = encodeAnimatedGifSync(animFrames, {
+      width: W,
+      height: H,
+      delayCs: 7,
+      dither: true,
+      deltaOptimize: true,
+    });
+    expect(Buffer.from(deltaGif.subarray(0, 6)).toString('ascii')).toBe('GIF89a');
+    expect(deltaGif[deltaGif.length - 1]).toBe(0x3b);
+    expect(deltaGif.byteLength).toBeLessThan(fullGif.byteLength);
+
+    // 5. Modal & exporter default to 800px HD output
+    const modalSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/theater/MantraWheelZoomModal.tsx'),
+      'utf8'
+    );
+    expect(modalSrc).toContain('size: 800');
   });
 
   it('renders wide desktop multi-column parallel display (single top switch row directly above aligned columns) while preserving mobile left-edge stacked layout', () => {

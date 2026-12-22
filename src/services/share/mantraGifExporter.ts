@@ -32,7 +32,7 @@ export interface ExportMantraGifOptions {
   form: MantraGifVisualForm;
   contentSelection?: MantraContentSelection | null;
   themeMode?: 'dark' | 'light';
-  /** Output square pixel dimension (default: 480 for sharp & compact mobile-friendly GIFs) */
+  /** Output square pixel dimension (default: 800 for crisp HD calligraphy & compact delta-compressed GIFs) */
   size?: number;
   /** Number of frames in one seamless 360° clockwise revolution (default: 36 wheel / 40 pagoda) */
   frameCount?: number;
@@ -71,7 +71,7 @@ export function buildMantraGifFileName(
 }
 
 /**
- * Captures frames and encodes a seamless 360° clockwise infinitely looping GIF89a animation
+ * Captures frames and encodes a seamless 360° clockwise infinitely looping HD GIF89a animation
  * for the currently viewed Mantra Wheel or Full-Content 3D Conical Pagoda.
  */
 export async function exportMantraAnimatedGif(
@@ -82,7 +82,7 @@ export async function exportMantraAnimatedGif(
     form,
     contentSelection = null,
     themeMode = 'dark',
-    size = 480,
+    size = 800,
     delayCs = 7,
     pagodaTiltDeg = 16,
     onProgress,
@@ -103,7 +103,7 @@ export async function exportMantraAnimatedGif(
   }
 
   const frameCount = opts.frameCount ?? (form === 'pagoda' ? 40 : 36);
-  const dim = Math.max(240, Math.min(720, Math.round(size)));
+  const dim = Math.max(240, Math.min(1080, Math.round(size)));
 
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = dim;
@@ -119,8 +119,8 @@ export async function exportMantraAnimatedGif(
   if (form === 'wheel') {
     onProgress?.(5, '正在绘制高清全本咒轮…');
     const wheelModel = buildFullMantraWheelModel(entry, contentSelection);
-    // Render static disc once at 1.4x oversampling for razor-sharp rotated downsampling!
-    const wheelDim = Math.min(960, Math.round(dim * 1.4));
+    // Render static disc once at 1.6x oversampling for razor-sharp rotated downsampling!
+    const wheelDim = Math.min(1600, Math.round(dim * 1.6));
     const wheelCanvas = document.createElement('canvas');
     wheelCanvas.width = wheelDim;
     wheelCanvas.height = wheelDim;
@@ -191,12 +191,21 @@ export async function exportMantraAnimatedGif(
       frames.push({ rgba: new Uint8ClampedArray(imgData.data), delayCs });
 
       const pct = 8 + Math.round(((f + 1) / frameCount) * 32);
-      onProgress?.(pct, `正在渲染咒轮帧 ${f + 1}/${frameCount}…`);
+      onProgress?.(pct, `正在渲染高清咒轮帧 ${f + 1}/${frameCount}…`);
       if ((f & 3) === 3) await yieldTick();
     }
   } else {
-    onProgress?.(5, '正在构建全本 3D 圆锥塔…');
+    onProgress?.(5, '正在构建高清全本 3D 圆锥塔…');
     const pagodaModel = buildFullConicalPagodaModel(entry, contentSelection);
+    // 1.5× supersampled offscreen render -> crisp high-quality anti-aliased downsample onto output canvas!
+    const renderDim = Math.min(1600, Math.round(dim * 1.5));
+    const ssCanvas = document.createElement('canvas');
+    ssCanvas.width = renderDim;
+    ssCanvas.height = renderDim;
+    const ssCtx = ssCanvas.getContext('2d');
+    if (!ssCtx) {
+      throw new Error('Failed to initialize supersampled pagoda canvas');
+    }
     await yieldTick();
 
     for (let f = 0; f < frameCount; f++) {
@@ -205,38 +214,44 @@ export async function exportMantraAnimatedGif(
       }
       const frac = f / frameCount;
       const rotationRad = frac * TWO_PI;
-      const finialBobPx = Math.sin(frac * TWO_PI) * 3.0;
 
-      renderConicalPagodaFrame(frameCtx, pagodaModel, {
-        pixelSize: dim,
+      renderConicalPagodaFrame(ssCtx, pagodaModel, {
+        pixelSize: renderDim,
         rotationRad,
         tiltDeg: pagodaTiltDeg,
-        finialBobPx,
+        finialBobPx: 0,
         activeVerseIdx: null,
         isChanting: false,
         themeMode,
         paintBackdrop: true,
       });
 
+      frameCtx.setTransform(1, 0, 0, 1, 0, 0);
+      frameCtx.imageSmoothingEnabled = true;
+      frameCtx.imageSmoothingQuality = 'high';
+      frameCtx.drawImage(ssCanvas, 0, 0, renderDim, renderDim, 0, 0, dim, dim);
+
       const imgData = frameCtx.getImageData(0, 0, dim, dim);
       frames.push({ rgba: new Uint8ClampedArray(imgData.data), delayCs });
 
       const pct = 8 + Math.round(((f + 1) / frameCount) * 34);
-      onProgress?.(pct, `正在渲染圆锥塔帧 ${f + 1}/${frameCount}…`);
+      onProgress?.(pct, `正在渲染高清圆锥塔帧 ${f + 1}/${frameCount}…`);
       if ((f & 1) === 1) await yieldTick();
     }
   }
 
-  onProgress?.(44, '正在压缩 GIF89a 动图…');
+  onProgress?.(44, '正在压缩高清 GIF89a 动图…');
   const gifBytes = await encodeAnimatedGifAsync(frames, {
     width: dim,
     height: dim,
     delayCs,
     repeat: 0,
     maxColors: 256,
+    dither: true,
+    deltaOptimize: true,
     signal,
     onProgress: (encPct) => {
-      onProgress?.(44 + Math.round(encPct * 0.56), `正在编码 GIF ${encPct}%…`);
+      onProgress?.(44 + Math.round(encPct * 0.56), `正在编码高清 GIF ${encPct}%…`);
     },
   });
 
