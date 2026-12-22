@@ -631,6 +631,31 @@ export function resolveSiddhamAksharaIastRuby(
   return (fallbackIast || '').trim();
 }
 
+export type SiddhamUpperAscentTier = 'normal' | 'tall' | 'stacked';
+
+/**
+ * Tall upper Siddhaṃ vowel/nasal marks that rise significantly above the base
+ * headline (`i` 𑖰, `ī` 𑖱, `e` 𑖸, `ai` 𑖹, `o` 𑖺, `au` 𑖻, `candrabindu` 𑖼,
+ * `anusvāra` 𑖽, and tall independent vowels `ai`/`au` 𑖋/𑖍).
+ */
+const SIDDHAM_STACKED_UPPER_RE =
+  /(?:[\u{115B0}\u{115B1}\u{115B8}-\u{115BB}\u{1158B}\u{1158C}\u{1158D}][\u{115C0}\u{115DC}\u{115DD}]?[\u{115BC}\u{115BD}])/u;
+const SIDDHAM_TALL_UPPER_RE = /[\u{115B0}\u{115B1}\u{115B8}-\u{115BD}\u{1158B}\u{1158D}]/u;
+
+/**
+ * Classifies a Siddhaṃ line/akṣara into 3 upper-ascent tiers so Pinyin-style
+ * IAST ruby sits snugly just above the character head with a crisp hairline gap:
+ * - `'normal'`: standard consonants & side/subjoined vowels (`ā`, `u`, `ū`, `ṛ`)
+ * - `'tall'`: single tall upper plumes (`i`, `ī`, `e`, `ai`, `o`, `au`, `ṃ`, `m̐`)
+ * - `'stacked'`: upper vowel + nasal mark stacked together (e.g. `smaiṃ`, `vīṃ`, `oṃ`)
+ */
+export function classifySiddhamUpperTier(siddhamText: string): SiddhamUpperAscentTier {
+  if (!siddhamText) return 'normal';
+  if (SIDDHAM_STACKED_UPPER_RE.test(siddhamText)) return 'stacked';
+  if (SIDDHAM_TALL_UPPER_RE.test(siddhamText)) return 'tall';
+  return 'normal';
+}
+
 export interface SiddhamIastRubySegment {
   kind: 'akshara' | 'other';
   siddham: string;

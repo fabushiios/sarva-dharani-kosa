@@ -21,6 +21,7 @@ import {
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
+import { classifySiddhamUpperTier } from '../../core/sanskrit/translitPlaybackAlign';
 import {
   analyzeBuddhistChineseG2p,
   type HanSyllableToken,
@@ -182,6 +183,8 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   const display = segment ? segment.display : rawDisplay;
   const isSingleLinePhrase = Boolean(segment);
   const showIastRubyOnSiddham = isIastRubyOverSiddhamActive(layers, Boolean(display.siddham.trim()));
+  const siddhamUpperTier = showIastRubyOnSiddham ? classifySiddhamUpperTier(display.siddham) : 'normal';
+  const siddhamUpperTierAttr = siddhamUpperTier !== 'normal' ? siddhamUpperTier : undefined;
 
   const plan = useMemo(
     () => (segment ? segment.plan : buildTheaterInterlinearPlan(verse, rawDisplay, layers)),
@@ -784,6 +787,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           className={`theater-il-cell is-siddham siddham-glyph theater-focal-siddham ${showIastRubyOnSiddham ? 'has-iast-ruby' : ''}`}
           data-layer="siddham"
           data-siddham-iast-ruby={showIastRubyOnSiddham ? 'true' : undefined}
+          data-siddham-upper-tier={siddhamUpperTierAttr}
         >
           <span
             className={`theater-il-cell-inner ${hasOrigTokens || hasAksharaTokens ? 'is-rainbow-flow' : ''} ${hasLiveSpotlight && (hasOrigTokens || hasAksharaTokens) ? 'theater-karaoke-flow is-siddham-flow' : ''} ${showIastRubyOnSiddham ? 'has-iast-ruby' : ''}`}
@@ -2263,6 +2267,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                     data-layer={col.id}
                     data-col-expanded="true"
                     data-siddham-iast-ruby={col.id === 'siddham' && showIastRubyOnSiddham ? 'true' : undefined}
+                    data-siddham-upper-tier={col.id === 'siddham' ? siddhamUpperTierAttr : undefined}
                   >
                     {renderParallelLayerContent(col.id)}
                   </div>

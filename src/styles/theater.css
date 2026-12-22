@@ -12220,7 +12220,16 @@
 
 /* ==========================================================================
    Pinyin-Style IAST Annotation Directly Above Siddhaṃ Akṣaras (<ruby><rt>)
+   3-tier line-uniform clearance calibrated to NotoSansSiddham (asc +1.00em,
+   desc -1.03em, yMax +0.995em) & GentiumPlus (desc -0.37em, underdots -0.46em):
+   - Default ('normal'): sits snugly just above regular Siddhaṃ headlines
+   - [data-siddham-upper-tier='tall']: adds crisp clearance above i/ī/e/ai/o/au/ṃ/m̐ plumes
+   - [data-siddham-upper-tier='stacked']: adds extra headroom for vowel+nasal stacks (e.g. smaiṃ, vīṃ, oṃ)
    ========================================================================== */
+.siddham-ruby-tier-scope {
+  display: contents;
+}
+
 .siddham-iast-ruby {
   display: inline-flex;
   flex-direction: column-reverse;
@@ -12230,28 +12239,39 @@
   ruby-position: over;
   ruby-align: center;
   line-height: 1;
-  margin: 0 0.055em;
+  row-gap: 0;
+  margin: 0 0.08em;
 }
 
 .siddham-ruby-base {
   display: block;
   font-family: var(--font-siddham);
-  line-height: 1.18;
+  line-height: 1.36;
+  padding-top: 0.06em;
+  padding-bottom: 0.18em;
+}
+
+[data-siddham-upper-tier='tall'] .siddham-ruby-base {
+  padding-top: 0.20em;
+}
+
+[data-siddham-upper-tier='stacked'] .siddham-ruby-base {
+  padding-top: 0.30em;
 }
 
 .siddham-iast-rt {
   display: block;
   font-family: var(--font-iast);
-  font-size: 0.36em;
+  font-size: 0.35em;
   font-weight: 600;
   font-style: normal;
-  line-height: 1.16;
-  letter-spacing: 0.012em;
-  padding: 0 0.09em 0.24em;
+  line-height: 1.20;
+  letter-spacing: 0.015em;
+  padding: 0 0.14em;
   white-space: nowrap;
   text-align: center;
   color: inherit;
-  opacity: 0.88;
+  opacity: 0.9;
   user-select: none;
   pointer-events: none;
   transition: opacity 0.14s ease, transform 0.14s ease;
@@ -12262,7 +12282,7 @@
   display: inline-flex;
   align-items: flex-end;
   flex-wrap: nowrap;
-  gap: 0.03em;
+  gap: 0.05em;
 }
 
 .theater-focal-siddham.has-iast-ruby .theater-k-tok.is-siddham,
@@ -12270,6 +12290,7 @@
   display: inline-flex;
   align-items: flex-end;
   vertical-align: bottom;
+  line-height: 1;
 }
 
 .theater-focal-siddham.has-iast-ruby .theater-k-tok.is-siddham.is-spoken .siddham-iast-rt,
@@ -12280,39 +12301,65 @@
 }
 
 .theater-focal-siddham.has-iast-ruby .theater-k-wordgap {
-  min-width: 0.36em;
+  min-width: 0.38em;
 }
 
 .theater-focal-siddham.has-iast-ruby .theater-karaoke-danda {
   align-self: flex-end;
-  padding-bottom: 0.06em;
+  padding-bottom: 0.20em;
 }
 
-/* Stacked Mobile Mode: give Siddhaṃ+IAST ruby balanced vertical breathing room */
+/* Stacked Mobile Mode: override fixed 1.48em slot height with snug tier-matched min-height */
+.theater-verse-focal .theater-il-cell.is-siddham.has-iast-ruby,
 .theater-il-cell.is-siddham.has-iast-ruby {
-  padding-top: 0.14em;
+  height: auto;
+  min-height: 2.08em;
+  line-height: 1;
+  padding-top: 0.04em;
+  padding-bottom: 0.02em;
+  align-items: flex-end;
+}
+
+.theater-verse-focal .theater-il-cell.is-siddham.has-iast-ruby[data-siddham-upper-tier='tall'],
+.theater-il-cell.is-siddham.has-iast-ruby[data-siddham-upper-tier='tall'] {
+  min-height: 2.22em;
+}
+
+.theater-verse-focal .theater-il-cell.is-siddham.has-iast-ruby[data-siddham-upper-tier='stacked'],
+.theater-il-cell.is-siddham.has-iast-ruby[data-siddham-upper-tier='stacked'] {
+  min-height: 2.32em;
 }
 
 .theater-il-cell.is-siddham.has-iast-ruby .siddham-iast-rt {
-  font-size: 0.37em;
-  padding-bottom: 0.22em;
+  font-size: 0.36em;
+  line-height: 1.20;
+  padding: 0 0.12em;
 }
 
-/* Ghost lines: lighter, delicate Pinyin-style IAST above ghost Siddhaṃ */
+/* Ghost lines: lighter, snug Pinyin-style IAST above ghost Siddhaṃ with zero overlap or clipping */
 .theater-ghost-siddham.has-iast-ruby,
 .theater-parallel-ghost-cell.is-layer-siddham.has-iast-ruby {
-  line-height: 1.25;
+  line-height: 1;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.theater-verse-ghost.is-parallel-row .theater-parallel-ghost-cell.is-layer-siddham.has-iast-ruby {
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .siddham-iast-ruby.is-ghost-ruby {
-  margin: 0 0.04em;
+  margin: 0 0.07em;
+  row-gap: 0;
 }
 
 .siddham-iast-ruby.is-ghost-ruby .siddham-iast-rt {
-  font-size: 0.42em;
+  font-size: 0.40em;
   font-weight: 500;
-  opacity: 0.72;
-  padding-bottom: 0.15em;
+  line-height: 1.20;
+  opacity: 0.74;
+  padding: 0 0.12em;
 }
 
 /* Light theme refinement for crisp contrast on parchment canvas */
@@ -12333,12 +12380,31 @@
 
 @media (max-width: 767px) {
   .siddham-iast-ruby {
-    margin: 0 0.04em;
+    margin: 0 0.06em;
+    row-gap: 0;
   }
 
   .siddham-iast-rt {
-    font-size: 0.38em;
-    padding: 0 0.06em 0.18em;
+    font-size: 0.37em;
+    line-height: 1.20;
+    padding: 0 0.10em;
+  }
+
+  .theater-verse-focal.is-density-spacious .theater-il-cell.is-siddham.has-iast-ruby,
+  .theater-verse-focal.is-density-medium .theater-il-cell.is-siddham.has-iast-ruby,
+  .theater-verse-focal.is-density-compact .theater-il-cell.is-siddham.has-iast-ruby,
+  .theater-verse-focal .theater-il-cell.is-siddham.has-iast-ruby {
+    height: auto;
+    min-height: 2.08em;
+    line-height: 1;
+  }
+
+  .theater-verse-focal .theater-il-cell.is-siddham.has-iast-ruby[data-siddham-upper-tier='tall'] {
+    min-height: 2.22em;
+  }
+
+  .theater-verse-focal .theater-il-cell.is-siddham.has-iast-ruby[data-siddham-upper-tier='stacked'] {
+    min-height: 2.32em;
   }
 }
 

@@ -16,6 +16,7 @@ import {
   alignSiddhamAksharasToSyllables,
   alignWhitespaceTokensToSyllables,
   buildSiddhamSyllableTokens,
+  classifySiddhamUpperTier,
   groupAlignedSiddhamTokensByWord,
   groupSiddhamSyllableTokensBySubword,
 } from '../../core/sanskrit/translitPlaybackAlign';
@@ -778,6 +779,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <div
               className={`script-content-siddham inline-syl-strip ${config.showIast ? 'has-iast-ruby' : ''}`}
               data-siddham-iast-ruby={config.showIast ? 'true' : undefined}
+              data-siddham-upper-tier={
+                config.showIast
+                  ? (() => {
+                      const t = classifySiddhamUpperTier(effective.siddhamText);
+                      return t !== 'normal' ? t : undefined;
+                    })()
+                  : undefined
+              }
             >
               {siddhamWordGroups.map((group, gIdx) => {
                 const isLastGroup = gIdx === siddhamWordGroups.length - 1;
@@ -842,6 +851,14 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             <div
               className={`script-content-siddham inline-syl-strip ${config.showIast ? 'has-iast-ruby' : ''}`}
               data-siddham-iast-ruby={config.showIast ? 'true' : undefined}
+              data-siddham-upper-tier={
+                config.showIast
+                  ? (() => {
+                      const t = classifySiddhamUpperTier(effective.siddhamText);
+                      return t !== 'normal' ? t : undefined;
+                    })()
+                  : undefined
+              }
             >
               {groupedOriginalSiddhamChunks.map((chunk) => {
                 if (chunk.kind === 'separator') {
@@ -901,7 +918,11 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     key={`${verse.id}-sid-mix-${idx}`}
                     className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
                   >
-                    <SiddhamStringRuby text={seg.text} enabled={Boolean(config.showIast)} />
+                    <SiddhamStringRuby
+                      text={seg.text}
+                      enabled={Boolean(config.showIast)}
+                      upperTier={classifySiddhamUpperTier(effective.siddhamText)}
+                    />
                   </span>
                 ))
               ) : (

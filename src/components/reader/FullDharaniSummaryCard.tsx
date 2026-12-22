@@ -1013,7 +1013,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           <RainbowLineGuide
             enabled={rainbowEnabled}
             className={`script-content-siddham ${config.showIast ? 'has-iast-ruby' : ''}`}
-            style={{ lineHeight: config.showIast ? 2.35 : rainbowEnabled ? 1.94 : 1.85 }}
+            style={{ lineHeight: config.showIast ? 2.58 : rainbowEnabled ? 1.94 : 1.85 }}
             measureKey={`sid|${summaryMeasureKey}|${config.showIast ? 1 : 0}`}
           >
             {renderSummaryFieldContent('siddham', provSummary.byField.siddham, combined.siddhamItems)}

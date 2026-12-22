@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   annotateSiddhamStringWithIastRuby,
+  classifySiddhamUpperTier,
   resolveSiddhamAksharaIastRuby,
+  type SiddhamUpperAscentTier,
 } from '../../core/sanskrit/translitPlaybackAlign';
 
 export interface SiddhamAksharaRubyProps {
@@ -39,6 +41,8 @@ export interface SiddhamStringRubyProps {
   text: string;
   enabled: boolean;
   className?: string;
+  /** Optional override for line-level upper-ascent tier */
+  upperTier?: SiddhamUpperAscentTier;
 }
 
 /**
@@ -46,7 +50,7 @@ export interface SiddhamStringRubyProps {
  * renders Pinyin-style IAST `<rt>` directly above each Siddhaṃ character.
  */
 export const SiddhamStringRuby: React.FC<SiddhamStringRubyProps> = React.memo(
-  ({ text, enabled, className }) => {
+  ({ text, enabled, className, upperTier }) => {
     if (!enabled || !text) {
       return <>{text}</>;
     }
@@ -54,20 +58,25 @@ export const SiddhamStringRuby: React.FC<SiddhamStringRubyProps> = React.memo(
     if (segments.length === 0) {
       return <>{text}</>;
     }
+    const resolvedTier = upperTier ?? classifySiddhamUpperTier(text);
     const rubyClass = className ? `siddham-iast-ruby ${className}` : 'siddham-iast-ruby';
+    const content = segments.map((seg, idx) =>
+      seg.kind === 'akshara' && seg.iast ? (
+        <ruby key={idx} className={rubyClass}>
+          <span className="siddham-ruby-base">{seg.siddham}</span>
+          <rt className="siddham-iast-rt">{seg.iast}</rt>
+        </ruby>
+      ) : (
+        <React.Fragment key={idx}>{seg.siddham}</React.Fragment>
+      )
+    );
+    if (resolvedTier === 'normal') {
+      return <>{content}</>;
+    }
     return (
-      <>
-        {segments.map((seg, idx) =>
-          seg.kind === 'akshara' && seg.iast ? (
-            <ruby key={idx} className={rubyClass}>
-              <span className="siddham-ruby-base">{seg.siddham}</span>
-              <rt className="siddham-iast-rt">{seg.iast}</rt>
-            </ruby>
-          ) : (
-            <React.Fragment key={idx}>{seg.siddham}</React.Fragment>
-          )
-        )}
-      </>
+      <span className="siddham-ruby-tier-scope" data-siddham-upper-tier={resolvedTier}>
+        {content}
+      </span>
     );
   }
 );
