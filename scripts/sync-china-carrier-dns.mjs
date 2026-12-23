@@ -1,13 +1,22 @@
 #!/usr/bin/env node
-// DNSPod international carrier scheduler. Defaults retain the verified EdgeOne root entry.
-// Apply requires fresh healthy per-carrier evidence and trusted TLS for the exact root hostname.
-// Premium target variables must be paired with matching ct/cu/cm probe origins.
+// Domestic DNSPod carrier scheduler for Cloudflare for SaaS preferred domains on `cn.sarvakosa.com`.
+// Defaults always fall back to `fallback.sarvakosa.com` (official Cloudflare SaaS fallback origin).
+// Apply requires fresh healthy per-carrier evidence (>=3 samples, >=95% success), trusted TLS for
+// exact `cn.sarvakosa.com` SNI, Cloudflare `cf-ray` presence, and HTTP 200 HTML title verification.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import tls from 'node:tls';
 import https from 'node:https';
 import { pathToFileURL } from 'node:url';
+import {
+  DEFAULT_CN_HOST,
+  DEFAULT_FALLBACK_TARGET,
+  FALLBACK_CANDIDATE_ID,
+  buildPreferredCandidatePool,
+  isIpv4Address,
+  normalizeTargetHost,
+} from './lib/cf-preferred-domains.mjs';
 
 export const DNSPOD_CARRIER_LINE_MAP = {
   CT: 'China Telecom',
@@ -15,18 +24,76 @@ export const DNSPOD_CARRIER_LINE_MAP = {
   CMCC: 'China Mobile',
 };
 
-export const DEFAULT_TARGET_MAP = {
-  cf: {
-    recordType: 'CNAME',
-    value: 'sarvakosa.com.eo.dnse4.com',
-    probeConnectHost: 'sarvakosa.com.eo.dnse4.com',
-  },
-  eo: {
-    recordType: 'CNAME',
-    value: 'sarvakosa.com.eo.dnse4.com',
-    probeConnectHost: 'sarvakosa.com.eo.dnse4.com',
-  },
+export const DNSPOD_DOMESTIC_LINE_MAP = {
+  CT: '电信',
+  CU: '联通',
+  CMCC: '移动',
 };
+
+export function buildDefaultTargetMap(options = {}) {
+  const pool = buildPreferredCandidatePool({
+    preferredEnv: options.preferredEnv || '',
+    fallbackTarget: options.fallbackTarget || DEFAULT_FALLBACK_TARGET,
+    cnHost: options.cnHost || DEFAULT_CN_HOST,
+    carrierOverrides: options.carrierOverrides || {},
+    includeDefaultsWhenUnset: options.includeDefaultsWhenUnset !== false,
+  });
+  const map = {};
+  for (const item of pool) {
+    map[item.id] = {
+      recordType: item.recordType,
+      value: item.target,
+      probeConnectHost: item.connectHost,
+      role: item.role,
+    };
+  }
+  return map;
+}
+
+export const DEFAULT_TARGET_MAP = buildDefaultTargetMap();
+
+export function buildTargetMapFromManifestAndEnv(manifest, env = process.env) {
+  const fallbackTarget = normalizeTargetHost(env.CF_FALLBACK_TARGET || DEFAULT_FALLBACK_TARGET);
+  const targetMap = buildDefaultTargetMap({
+    preferredEnv: env.CF_PREFERRED_DOMAINS || '',
+    fallbackTarget,
+    cnHost: env.CF_CN_HOST || manifest?.requestHost || DEFAULT_CN_HOST,
+    carrierOverrides: {
+      CT: env.CT_PREFERRED_DOMAIN || '',
+      CU: env.CU_PREFERRED_DOMAIN || '',
+      CMCC: env.CM_PREFERRED_DOMAIN || '',
+    },
+    includeDefaultsWhenUnset: true,
+  });
+
+  if (Array.isArray(manifest?.origins)) {
+    for (const o of manifest.origins) {
+      if (!o?.id) continue;
+      const rawVal = o.target || o.connectHost || o.host;
+      if (!rawVal) continue;
+      const val = normalizeTargetHost(rawVal);
+      if (!val) continue;
+      targetMap[o.id] = {
+        recordType: o.recordType || (isIpv4Address(val) ? 'A' : 'CNAME'),
+        value: val,
+        probeConnectHost: val,
+        role: o.role || (o.id === FALLBACK_CANDIDATE_ID ? 'fallback' : 'preferred'),
+      };
+    }
+  }
+
+  // Always guarantee the fallback origin ID reflects CF_FALLBACK_TARGET if explicitly set.
+  if (env.CF_FALLBACK_TARGET) {
+    targetMap[FALLBACK_CANDIDATE_ID] = {
+      recordType: isIpv4Address(fallbackTarget) ? 'A' : 'CNAME',
+      value: fallbackTarget,
+      probeConnectHost: fallbackTarget,
+      role: 'fallback',
+    };
+  }
+
+  return targetMap;
+}
 
 export function certMatchesHostname(cert, expectedHostname) {
   if (!cert || !expectedHostname) return false;
@@ -95,93 +162,230 @@ export function verifyTlsCertForHostname(connectHost, expectedHostname, timeoutM
   });
 }
 
-export function verifyHttpsContent(connectHost, expectedHostname, timeoutMs = 10000) {
-  return new Promise(resolve => {
+export function verifyHttpsContent(
+  connectHost,
+  expectedHostname,
+  timeoutMs = 10000,
+  { requireCloudflareRay = true } = {}
+) {
+  return new Promise((resolve) => {
     let settled = false;
-    const finish = result => {if (!settled) {settled = true;resolve(result);}};
-    const req = https.request({hostname:connectHost,servername:expectedHostname,port:443,path:'/',method:'GET',rejectUnauthorized:true,headers:{Host:expectedHostname,Accept:'text/html'},timeout:timeoutMs},res=>{
-      const validResponse=res.statusCode===200 && String(res.headers['content-type'] || '').includes('text/html');
-      if (!validResponse) {res.resume();finish({ok:false,reason:`Unexpected content response: ${res.statusCode}`});return;}
-      let body='';
-      res.setEncoding('utf8');
-      res.on('data',chunk=>{
-        body+=chunk;
-        if (/<title[^>]*>[^<]*梵音宝典/i.test(body)) {finish({ok:true,reason:'Exact-host HTTPS content verified'});req.destroy();}
-        else if (body.length>65536) {finish({ok:false,reason:'Expected site title missing'});req.destroy();}
-      });
-      res.on('end',()=>finish({ok:false,reason:'Expected site title missing'}));
-      res.on('error',e=>finish({ok:false,reason:e.message}));
+    const finish = (result) => {
+      if (!settled) {
+        settled = true;
+        resolve(result);
+      }
+    };
+    const req = https.request(
+      {
+        hostname: connectHost,
+        servername: expectedHostname,
+        port: 443,
+        path: '/',
+        method: 'GET',
+        rejectUnauthorized: true,
+        headers: {
+          Host: expectedHostname,
+          Accept: 'text/html',
+          'User-Agent': 'sarvakosa-dns-verifier/2.0',
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const cfRay = String(res.headers['cf-ray'] || '').trim();
+        const edgeMode = String(res.headers['x-sarva-edge-mode'] || '').trim();
+        const location = res.headers.location ? String(res.headers.location) : '';
+        if (res.statusCode >= 300 && res.statusCode < 400) {
+          res.resume();
+          finish({
+            ok: false,
+            reason: `Unexpected HTTP ${res.statusCode} redirect${location ? ` -> ${location}` : ''} (possible hijack or misconfig)`,
+          });
+          return;
+        }
+        const validResponse =
+          res.statusCode === 200 && String(res.headers['content-type'] || '').includes('text/html');
+        if (!validResponse) {
+          res.resume();
+          finish({ ok: false, reason: `Unexpected content response: ${res.statusCode}` });
+          return;
+        }
+        if (requireCloudflareRay && !cfRay) {
+          res.resume();
+          finish({ ok: false, reason: 'Missing cf-ray header (non-Cloudflare edge response)' });
+          return;
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          body += chunk;
+          if (/<title[^>]*>[^<]*(?:梵音宝典|Sarva-Dhāraṇī-Kośa)/i.test(body)) {
+            const pop = cfRay.includes('-') ? cfRay.split('-').pop() : '';
+            finish({
+              ok: true,
+              cfRay,
+              pop,
+              edgeMode,
+              reason: `Exact-host Cloudflare HTTPS content verified${pop ? ` (CF POP ${pop})` : ''}`,
+            });
+            req.destroy();
+          } else if (body.length > 65536) {
+            finish({ ok: false, reason: 'Expected site title missing' });
+            req.destroy();
+          }
+        });
+        res.on('end', () => finish({ ok: false, reason: 'Expected site title missing' }));
+        res.on('error', (e) => finish({ ok: false, reason: e.message }));
+      }
+    );
+    req.on('timeout', () => {
+      finish({ ok: false, reason: 'HTTPS content verification timed out' });
+      req.destroy();
     });
-    req.on('timeout',()=>{finish({ok:false,reason:'HTTPS content verification timed out'});req.destroy();});
-    req.on('error',e=>finish({ok:false,reason:e.message}));
+    req.on('error', (e) => finish({ ok: false, reason: e.message }));
     req.end();
   });
 }
 
 export function buildCarrierDnsPlan(manifest, options = {}) {
-  const domain = String(options.domain || 'sarvakosa.com').trim().toLowerCase();
+  const domain = String(options.domain || DEFAULT_CN_HOST).trim().toLowerCase();
   const subdomain = String(options.subdomain || '@').trim();
   const ttl = Math.max(600, Math.min(3600, Number(options.ttl) || 600));
   const targetMap = {
     ...DEFAULT_TARGET_MAP,
     ...(options.targetMap || {}),
   };
+  const fallbackOriginId =
+    options.fallbackOriginId || manifest?.fallbackOriginId || FALLBACK_CANDIDATE_ID;
+  const fallbackTarget = targetMap[fallbackOriginId] || targetMap[FALLBACK_CANDIDATE_ID] || {
+    recordType: 'CNAME',
+    value: DEFAULT_FALLBACK_TARGET,
+    probeConnectHost: DEFAULT_FALLBACK_TARGET,
+  };
 
   const fullHostname = subdomain === '@' || subdomain === '' ? domain : `${subdomain}.${domain}`;
   const carriers = manifest?.carriers || {};
+  const lineMap = options.domestic ? DNSPOD_DOMESTIC_LINE_MAP : DNSPOD_CARRIER_LINE_MAP;
   const records = [];
 
-  for (const [carrierId, recordLine] of Object.entries(options.domestic ? {CT:'电信',CU:'联通',CMCC:'移动'} : DNSPOD_CARRIER_LINE_MAP)) {
+  for (const [carrierId, recordLine] of Object.entries(lineMap)) {
     const decision = carriers[carrierId];
-    const chosenId = decision?.recommendedOriginId || (carrierId === 'CMCC' ? 'eo' : 'cf');
-    const fallbackId = decision?.fallbackOriginId || (chosenId === 'cf' ? 'eo' : 'cf');
-    const chosenTarget = targetMap[chosenId] || targetMap[fallbackId] || targetMap.cf;
-    const isIpv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(chosenTarget.value);
+    const rawChain = [
+      decision?.recommendedOriginId,
+      ...(Array.isArray(decision?.rankedOriginIds) ? decision.rankedOriginIds : []),
+      decision?.fallbackOriginId,
+      fallbackOriginId,
+    ].filter(Boolean);
+
+    const seen = new Set();
+    const candidateChain = [];
+    for (const oid of rawChain) {
+      if (seen.has(oid) || !targetMap[oid]) continue;
+      seen.add(oid);
+      const t = targetMap[oid];
+      const recType = t.recordType || (isIpv4Address(t.value) ? 'A' : 'CNAME');
+      candidateChain.push({
+        originId: oid,
+        recordType: recType,
+        value: t.value,
+        probeConnectHost: t.probeConnectHost || t.value,
+      });
+    }
+    if (candidateChain.length === 0) {
+      candidateChain.push({
+        originId: fallbackOriginId,
+        recordType: fallbackTarget.recordType || (isIpv4Address(fallbackTarget.value) ? 'A' : 'CNAME'),
+        value: fallbackTarget.value,
+        probeConnectHost: fallbackTarget.probeConnectHost || fallbackTarget.value,
+      });
+    }
+
+    const chosen = candidateChain[0];
+    const fallbackCandidate = candidateChain[1]?.originId || fallbackOriginId;
 
     records.push({
       carrierId,
       recordLine,
       subdomain: subdomain || '@',
       fullHostname,
-      originId: chosenId,
-      fallbackOriginId: fallbackId,
-      recordType: chosenTarget.recordType || (isIpv4 ? 'A' : 'CNAME'),
-      value: chosenTarget.value,
-      probeConnectHost: chosenTarget.probeConnectHost || chosenTarget.value,
+      originId: chosen.originId,
+      fallbackOriginId: fallbackCandidate,
+      candidateChain,
+      recordType: chosen.recordType,
+      value: chosen.value,
+      probeConnectHost: chosen.probeConnectHost,
       ttl,
-      reason: decision?.reason || 'default carrier rule',
+      reason: decision?.reason || 'default Cloudflare SaaS fallback rule',
     });
   }
 
-  // Always maintain a '默认' (Default) record pointing to Overseas/Cloudflare for unlisted resolvers
-  const overseasRec = { ...records[0], originId: 'eo', value: targetMap.eo.value, probeConnectHost: targetMap.eo.probeConnectHost, recordType: targetMap.eo.recordType };
-  if (overseasRec) {
-    records.push({
-      ...overseasRec,
-      carrierId: 'DEFAULT',
-      recordLine: options.domestic ? '默认' : 'Default',
-      reason: 'Fallback line for resolvers outside CN 3-carrier & Overseas groups',
-    });
-  }
+  // Always maintain a '默认' (Default) record pointing to the official Cloudflare SaaS fallback
+  // origin so overseas and unlisted resolvers never depend on community preferred domains.
+  const defaultRecType =
+    fallbackTarget.recordType || (isIpv4Address(fallbackTarget.value) ? 'A' : 'CNAME');
+  records.push({
+    carrierId: 'DEFAULT',
+    recordLine: options.domestic ? '默认' : 'Default',
+    subdomain: subdomain || '@',
+    fullHostname,
+    originId: fallbackOriginId,
+    fallbackOriginId: fallbackOriginId,
+    candidateChain: [
+      {
+        originId: fallbackOriginId,
+        recordType: defaultRecType,
+        value: fallbackTarget.value,
+        probeConnectHost: fallbackTarget.probeConnectHost || fallbackTarget.value,
+      },
+    ],
+    recordType: defaultRecType,
+    value: fallbackTarget.value,
+    probeConnectHost: fallbackTarget.probeConnectHost || fallbackTarget.value,
+    ttl,
+    reason: 'Official Cloudflare SaaS fallback origin for overseas & unlisted resolvers',
+  });
 
   return {
     domain,
     subdomain: subdomain || '@',
     fullHostname,
     ttl,
+    fallbackOriginId,
     generatedAt: manifest?.generatedAt || new Date().toISOString(),
     records,
   };
 }
 
 /**
- * Official Tencent Cloud API v3 (TC3-HMAC-SHA256) signature builder for DNSPod (`dnspod.intl.tencentcloudapi.com`).
+ * Filter a carrier's candidate chain to candidates that have fresh, healthy probe evidence
+ * (sampleCount >= minSamples and successRate >= minSuccessRate).
+ */
+export function selectHealthyMeasuredCandidates(
+  carrierDecision,
+  candidateChain,
+  { minSamples = 3, minSuccessRate = 0.95 } = {}
+) {
+  const metrics = carrierDecision?.metrics || {};
+  return (candidateChain || []).filter((cand) => {
+    const m = metrics[cand.originId];
+    return (
+      m &&
+      typeof m.sampleCount === 'number' &&
+      m.sampleCount >= minSamples &&
+      typeof m.successRate === 'number' &&
+      m.successRate >= minSuccessRate
+    );
+  });
+}
+
+/**
+ * Official Tencent Cloud API v3 (TC3-HMAC-SHA256) signature builder for DNSPod.
  */
 export function buildTc3AuthorizationHeader({
   secretId,
   secretKey,
   service = 'dnspod',
-  host = 'dnspod.intl.tencentcloudapi.com',
+  host = 'dnspod.tencentcloudapi.com',
   action,
   payload,
   timestampSec,
@@ -191,14 +395,7 @@ export function buildTc3AuthorizationHeader({
   const hashedPayload = crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
   const canonicalHeaders = `content-type:application/json; charset=utf-8\nhost:${host}\nx-tc-action:${action.toLowerCase()}\n`;
   const signedHeaders = 'content-type;host;x-tc-action';
-  const canonicalRequest = [
-    'POST',
-    '/',
-    '',
-    canonicalHeaders,
-    signedHeaders,
-    hashedPayload,
-  ].join('\n');
+  const canonicalRequest = ['POST', '/', '', canonicalHeaders, signedHeaders, hashedPayload].join('\n');
 
   const credentialScope = `${date}/${service}/tc3_request`;
   const hashedCanonical = crypto.createHash('sha256').update(canonicalRequest, 'utf8').digest('hex');
@@ -217,7 +414,10 @@ export function buildTc3AuthorizationHeader({
 }
 
 export async function callDnspodApi(action, params, credentials) {
-  const host = process.env.DNSPOD_API_REGION === 'domestic' ? 'dnspod.tencentcloudapi.com' : 'dnspod.intl.tencentcloudapi.com';
+  const host =
+    process.env.DNSPOD_API_REGION === 'domestic'
+      ? 'dnspod.tencentcloudapi.com'
+      : 'dnspod.intl.tencentcloudapi.com';
   const payload = JSON.stringify(params);
   const { authorization, timestamp } = buildTc3AuthorizationHeader({
     secretId: credentials.secretId,
@@ -250,8 +450,8 @@ export async function callDnspodApi(action, params, credentials) {
 
 function parseCliArgs(argv) {
   const args = {
-    input: 'public/edge-routing.json',
-    domain: process.env.DNS_DOMAIN || 'sarvakosa.com',
+    input: 'outputs/routing.json',
+    domain: process.env.DNS_DOMAIN || DEFAULT_CN_HOST,
     subdomain: process.env.DNS_SUBDOMAIN || '@',
     ttl: Number(process.env.DNS_TTL || 600),
     apply: false,
@@ -270,6 +470,19 @@ function parseCliArgs(argv) {
   return args;
 }
 
+async function verifyCandidate(candidate, fullHostname, cache) {
+  const key = `${candidate.probeConnectHost}|${fullHostname}`;
+  if (cache.has(key)) return cache.get(key);
+  let status = await verifyTlsCertForHostname(candidate.probeConnectHost, fullHostname);
+  if (status.ok) {
+    status = await verifyHttpsContent(candidate.probeConnectHost, fullHostname, 10000, {
+      requireCloudflareRay: true,
+    });
+  }
+  cache.set(key, status);
+  return status;
+}
+
 async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   if (!fs.existsSync(args.input)) {
@@ -277,49 +490,8 @@ async function main() {
     process.exit(1);
   }
   const manifest = JSON.parse(fs.readFileSync(args.input, 'utf8'));
+  const targetMap = buildTargetMapFromManifestAndEnv(manifest, process.env);
 
-  const targetMap = { ...DEFAULT_TARGET_MAP };
-  if (process.env.CF_DNS_TARGET) {
-    targetMap.cf = {
-      recordType: /^\d{1,3}(?:\.\d{1,3}){3}$/.test(process.env.CF_DNS_TARGET) ? 'A' : 'CNAME',
-      value: process.env.CF_DNS_TARGET,
-      probeConnectHost: process.env.CF_DNS_TARGET,
-    };
-  }
-  if (process.env.EO_DNS_TARGET) {
-    targetMap.eo = {
-      recordType: /^\d{1,3}(?:\.\d{1,3}){3}$/.test(process.env.EO_DNS_TARGET) ? 'A' : 'CNAME',
-      value: process.env.EO_DNS_TARGET,
-      probeConnectHost: process.env.EO_DNS_TARGET,
-    };
-  }
-  for (const [id, envKey] of [
-    ['ct', 'CT_PREMIUM_TARGET'],
-    ['cu', 'CU_PREMIUM_TARGET'],
-    ['cm', 'CM_PREMIUM_TARGET'],
-  ]) {
-    if (process.env[envKey]) {
-      const val = process.env[envKey].trim();
-      targetMap[id] = {
-        recordType: /^\d{1,3}(?:\.\d{1,3}){3}$/.test(val) ? 'A' : 'CNAME',
-        value: val,
-        probeConnectHost: val,
-      };
-    }
-  }
-
-  const heldCarriers = new Set();
-  if (args.apply) {
-    const age = Date.now() - Date.parse(manifest.generatedAt);
-    if (!Number.isFinite(age) || age < -60000 || age > 3600000) throw new Error('Refusing stale routing evidence');
-    for (const id of ['CT', 'CU', 'CMCC']) {
-      const decision = manifest.carriers?.[id];
-      const candidates = [decision?.recommendedOriginId, decision?.fallbackOriginId, 'eo'];
-      const chosen = candidates.find(key => targetMap[key] && decision?.metrics?.[key]?.sampleCount >= 3 && decision.metrics[key].successRate >= 0.95);
-      if (!chosen) { heldCarriers.add(id); console.log(`HOLD ${id}: no healthy measured candidate; preserving existing DNS`); continue; }
-      decision.recommendedOriginId = chosen;
-    }
-  }
   const plan = buildCarrierDnsPlan(manifest, {
     domain: args.domain,
     subdomain: args.subdomain,
@@ -328,43 +500,88 @@ async function main() {
     domestic: process.env.DNSPOD_API_REGION === 'domestic',
   });
 
-  plan.records = plan.records.filter(rec => !heldCarriers.has(rec.carrierId));
-
-  console.log(
-    `=== 三网分线路 DNS 调度计划 (${plan.fullHostname}, TTL=${plan.ttl}s, mode=${args.apply ? 'APPLY' : 'DRY-RUN'}) ===`
-  );
-
-  let tlsBlockedCount = 0;
-  for (const rec of plan.records) {
-    let tlsStatus = { ok: true, san: 'skipped', reason: 'TLS check skipped' };
-    if (!args.skipTlsCheck) {
-      tlsStatus = await verifyTlsCertForHostname(rec.probeConnectHost, rec.fullHostname);
-      if (tlsStatus.ok) tlsStatus = await verifyHttpsContent(rec.probeConnectHost, rec.fullHostname);
-      if (!tlsStatus.ok) tlsBlockedCount += 1;
+  if (args.apply) {
+    const age = Date.now() - Date.parse(manifest.generatedAt);
+    if (!Number.isFinite(age) || age < -60000 || age > 3600000) {
+      throw new Error('Refusing stale routing evidence');
     }
-    rec.tlsCheck = tlsStatus;
-    const icon = tlsStatus.ok ? '✅' : '⛔';
-    console.log(
-      `  ${icon} [${rec.recordLine}] ${rec.subdomain}.${plan.domain} ${rec.recordType} -> ${rec.value} (${rec.originId}) | TLS: ${tlsStatus.reason}`
-    );
   }
 
-  if (tlsBlockedCount > 0) {
+  console.log(
+    `=== 三网分线路 Cloudflare 优选域名 DNS 调度计划 (${plan.fullHostname}, TTL=${plan.ttl}s, mode=${args.apply ? 'APPLY' : 'DRY-RUN'}) ===`
+  );
+
+  const verificationCache = new Map();
+  const activeRecords = [];
+  let blockedCount = 0;
+
+  for (const rec of plan.records) {
+    let candidatesToCheck = rec.candidateChain;
+    if (args.apply && rec.carrierId !== 'DEFAULT') {
+      const decision = manifest.carriers?.[rec.carrierId];
+      candidatesToCheck = selectHealthyMeasuredCandidates(decision, rec.candidateChain, {
+        minSamples: 3,
+        minSuccessRate: 0.95,
+      });
+      if (candidatesToCheck.length === 0) {
+        console.log(
+          `  ⏸️ HOLD [${rec.recordLine}] (${rec.carrierId}): no measured candidate with >=3 samples & >=95% success; preserving existing DNS`
+        );
+        continue;
+      }
+    }
+
+    let verifiedCandidate = null;
+    let lastStatus = { ok: false, reason: 'No candidate verified' };
+    for (const cand of candidatesToCheck) {
+      const status = await verifyCandidate(cand, rec.fullHostname, verificationCache);
+      lastStatus = status;
+      if (status.ok) {
+        verifiedCandidate = cand;
+        break;
+      }
+      console.warn(
+        `  ⚠️ [${rec.recordLine}] candidate ${cand.originId} (${cand.value}) failed direct verification: ${status.reason}`
+      );
+    }
+
+    if (verifiedCandidate) {
+      const finalRec = {
+        ...rec,
+        originId: verifiedCandidate.originId,
+        recordType: verifiedCandidate.recordType,
+        value: verifiedCandidate.value,
+        probeConnectHost: verifiedCandidate.probeConnectHost,
+        tlsCheck: lastStatus,
+      };
+      activeRecords.push(finalRec);
+      console.log(
+        `  ✅ [${finalRec.recordLine}] ${finalRec.subdomain}.${plan.domain} ${finalRec.recordType} -> ${finalRec.value} (${finalRec.originId}) | ${lastStatus.reason}`
+      );
+    } else {
+      blockedCount += 1;
+      console.log(
+        `  ⛔ [${rec.recordLine}] ${rec.subdomain}.${plan.domain} ${rec.recordType} -> ${rec.value} (${rec.originId}) | FAILED: ${lastStatus.reason}`
+      );
+    }
+  }
+
+  if (blockedCount > 0) {
     console.warn(
-      `\n⚠️ 检测到 ${tlsBlockedCount} 条目标线路尚未签发覆盖 ${plan.fullHostname} 的有效 HTTPS 证书！`
+      `\n⚠️ 检测到 ${blockedCount} 条线路的全部候选目标均未通过 ${plan.fullHostname} 的直连 TLS + Cloudflare 边缘内容校验！`
     );
     console.warn(
-      `   说明：在 EdgeOne / 专线节点上绑定 ${plan.fullHostname} 并签发证书之前，不能直接将 ${plan.fullHostname} 的 DNS 切向该节点（否则浏览器会报 SSL 证书不匹配）。`
+      `   说明：请确认已在 Cloudflare for SaaS (Custom Hostnames) 激活 ${plan.fullHostname} 证书并绑定 workers/cn-saas-proxy 路由。`
     );
-    console.warn(
-      `   保留现有 DNS，待目标证书和页面内容验证通过后再切换。`
-    );
+    console.warn(`   保留现有 DNS，待目标证书与 Cloudflare 代理校验通过后再切换。`);
     console.error('❌ Target HTTPS verification failed; DNS records were not changed.');
     process.exit(2);
   }
 
   if (!args.apply) {
-    console.log('\nℹ️ Dry-run complete. Pass `--apply` with TENCENTCLOUD_SECRET_ID & TENCENTCLOUD_SECRET_KEY to sync live DNSPod records.');
+    console.log(
+      '\nℹ️ Dry-run complete. Pass `--apply` with TENCENTCLOUD_SECRET_ID & TENCENTCLOUD_SECRET_KEY to sync live DNSPod records.'
+    );
     return;
   }
 
@@ -376,13 +593,22 @@ async function main() {
   }
 
   const creds = { secretId, secretKey };
-  const lines = await callDnspodApi('DescribeRecordLineList', {
-    Domain: plan.domain,
-    DomainGrade: process.env.DNSPOD_DOMAIN_GRADE || 'DP_Free',
-  }, creds);
-  const availableLines = new Map((lines.LineList || []).map(line => [line.Name, line.LineId]));
-  const missingLines = plan.records.filter(rec => !availableLines.has(rec.recordLine));
-  if (missingLines.length) throw new Error(`Account/plan does not support carrier DNS lines: ${missingLines.map(rec => rec.recordLine).join(', ')}. No DNS records changed.`);
+  const lines = await callDnspodApi(
+    'DescribeRecordLineList',
+    {
+      Domain: plan.domain,
+      DomainGrade: process.env.DNSPOD_DOMAIN_GRADE || 'DP_Free',
+    },
+    creds
+  );
+  const availableLines = new Map((lines.LineList || []).map((line) => [line.Name, line.LineId]));
+  const missingLines = activeRecords.filter((rec) => !availableLines.has(rec.recordLine));
+  if (missingLines.length) {
+    throw new Error(
+      `Account/plan does not support carrier DNS lines: ${missingLines.map((rec) => rec.recordLine).join(', ')}. No DNS records changed.`
+    );
+  }
+
   const listResp = await callDnspodApi(
     'DescribeRecordList',
     { Domain: plan.domain, Subdomain: plan.subdomain, Limit: 3000 },
@@ -390,7 +616,7 @@ async function main() {
   );
   const existing = Array.isArray(listResp.RecordList) ? listResp.RecordList : [];
 
-  for (const rec of plan.records) {
+  for (const rec of activeRecords) {
     const match = existing.find(
       (r) =>
         r.Name === plan.subdomain &&
@@ -438,7 +664,7 @@ async function main() {
     }
   }
 
-  console.log('🎉 DNSPod 三网分线路动态调度同步完成！');
+  console.log('🎉 DNSPod 三网优选域名分线路动态调度同步完成！');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -1,0 +1,108 @@
+name: Cloudflare SaaS & Preferred Domain Setup / Verification
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Operation to execute
+        required: true
+        default: verify-preflight
+        type: choice
+        options:
+          - verify-preflight
+          - verify-post-cutover
+          - provision-saas-dry-run
+          - provision-saas-apply
+      deploy_worker:
+        description: Deploy workers/cn-saas-proxy via Wrangler (used with provision-saas-apply)
+        required: false
+        default: false
+        type: boolean
+      preferred_domains:
+        description: Optional comma-separated preferred domains override (defaults to CF_PREFERRED_DOMAINS var or built-in pool)
+        required: false
+        default: ''
+        type: string
+      check_china:
+        description: Run Globalping mainland China live check (used with verify-post-cutover)
+        required: false
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: cf-preferred-domain-setup
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run routing and Worker unit tests
+        run: node --test tests/cf-preferred-domains.test.mjs tests/dns-controller.test.mjs tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
+
+      - name: Provision Cloudflare for SaaS & Proxy Worker
+        if: inputs.action == 'provision-saas-dry-run' || inputs.action == 'provision-saas-apply'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_API_TOKEN: ${{ secrets.CLOUDFLARE_ZONE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          CF_ZONE_NAME: sarvakosa.com
+          CF_CN_HOST: cn.sarvakosa.com
+          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          ACTION_MODE: ${{ inputs.action }}
+          DEPLOY_WORKER: ${{ inputs.deploy_worker }}
+        run: |
+          mkdir -p outputs
+          ARGS=()
+          if [ "${ACTION_MODE}" = "provision-saas-apply" ]; then
+            ARGS+=(--apply)
+          else
+            ARGS+=(--dry-run)
+          fi
+          if [ "${DEPLOY_WORKER}" = "true" ]; then
+            ARGS+=(--deploy-worker)
+          fi
+          bash scripts/cf-setup-saas-preferred.sh "${ARGS[@]}" | tee outputs/saas-setup.txt
+
+      - name: Verify Cloudflare SaaS & Preferred Domains
+        if: inputs.action == 'verify-preflight' || inputs.action == 'verify-post-cutover'
+        env:
+          GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
+          CF_CN_HOST: cn.sarvakosa.com
+          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          CF_PREFERRED_DOMAINS: ${{ inputs.preferred_domains || vars.CF_PREFERRED_DOMAINS }}
+          ACTION_MODE: ${{ inputs.action }}
+          CHECK_CHINA: ${{ inputs.check_china }}
+        run: |
+          mkdir -p outputs
+          MODE=preflight
+          if [ "${ACTION_MODE}" = "verify-post-cutover" ]; then
+            MODE=post-cutover
+          fi
+          ARGS=(--mode "${MODE}" --json outputs/cf-preferred-verify.json)
+          if [ "${CHECK_CHINA}" = "true" ] && [ "${MODE}" = "post-cutover" ]; then
+            ARGS+=(--check-china)
+          fi
+          node scripts/verify-cf-preferred-domains.mjs "${ARGS[@]}" | tee outputs/cf-preferred-summary.txt
+
+      - name: Publish summary
+        if: always()
+        run: |
+          echo "## Cloudflare SaaS & Preferred Domain (${{ inputs.action }})" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f outputs/saas-setup.txt ]; then cat outputs/saas-setup.txt >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f outputs/cf-preferred-summary.txt ]; then cat outputs/cf-preferred-summary.txt >> "$GITHUB_STEP_SUMMARY"; fi
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf-preferred-domain-${{ inputs.action }}-${{ github.run_id }}
+          path: outputs/
+          retention-days: 30

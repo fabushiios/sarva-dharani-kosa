@@ -70,25 +70,29 @@ test('html-200 entries require status 200, text/html, and site title', () => {
   );
 });
 
-test('checkEdgeEntries aggregates mocked responses cleanly', async () => {
+test('checkEdgeEntries aggregates mocked Cloudflare responses cleanly', async () => {
   const mockFetch = async (url) => {
     const u = new URL(url);
     if (u.hostname === 'www.sarvakosa.com') {
       return new Response('<title>301 Moved Permanently</title>', {
         status: 301,
-        headers: { location: 'https://sarvakosa.com/' },
+        headers: { location: 'https://sarvakosa.com/', 'cf-ray': '111-SJC' },
       });
     }
     return new Response('<title>梵音宝典 · Sarva-Dhāraṇī-Kośa</title>', {
       status: 200,
       headers: {
         'content-type': 'text/html; charset=utf-8',
-        'eo-cache-status': u.hostname === 'cn.sarvakosa.com' ? 'HIT' : '',
-        'cf-cache-status': u.hostname === 'sarvakosa.com' ? 'HIT' : '',
+        'cf-cache-status': 'HIT',
+        'cf-ray': u.hostname === 'cn.sarvakosa.com' ? '222-HKG' : '333-SJC',
+        'x-sarva-edge-mode': u.hostname === 'cn.sarvakosa.com' ? 'cf-saas-preferred' : '',
       },
     });
   };
   const report = await checkEdgeEntries(DEFAULT_ENTRIES, mockFetch, 5000);
   assert.equal(report.results.length, 4);
   assert.ok(report.results.every((r) => r.ok));
+  const cn = report.results.find((r) => r.host === 'cn.sarvakosa.com');
+  assert.equal(cn.cfPop, 'HKG');
+  assert.equal(cn.edgeMode, 'cf-saas-preferred');
 });

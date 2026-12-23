@@ -1,0 +1,192 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_FALLBACK_TARGET,
+  DEFAULT_PREFERRED_DOMAINS,
+  FALLBACK_CANDIDATE_ID,
+  buildPreferredCandidatePool,
+  parsePreferredDomainList,
+} from '../scripts/lib/cf-preferred-domains.mjs';
+import {
+  classifyNameservers,
+  evaluateTlsCertificate,
+  parseVerifyArgs,
+  summarizeVerificationChecks,
+} from '../scripts/verify-cf-preferred-domains.mjs';
+import {
+  handleRequest,
+  isDcvPath,
+  rewriteRedirectLocation,
+  shouldEdgeCachePath,
+} from '../workers/cn-saas-proxy/src/index.js';
+
+test('buildPreferredCandidatePool places official fallback first and merges custom/carrier preferred domains', () => {
+  const defaults = buildPreferredCandidatePool();
+  assert.equal(defaults[0].id, FALLBACK_CANDIDATE_ID);
+  assert.equal(defaults[0].target, DEFAULT_FALLBACK_TARGET);
+  assert.equal(defaults[0].role, 'fallback');
+  assert.equal(defaults.length, 1 + DEFAULT_PREFERRED_DOMAINS.length);
+
+  const custom = buildPreferredCandidatePool({
+    preferredEnv: 'yx_a=cf.090227.xyz, saas.sin.fan, https://cdn.example.org/',
+    fallbackTarget: 'fb.sarvakosa.com',
+    cnHost: 'cn.sarvakosa.com',
+    carrierOverrides: { CT: '104.18.1.2', CU: 'saas.sin.fan' },
+  });
+  assert.equal(custom[0].target, 'fb.sarvakosa.com');
+  assert.equal(custom[1].id, 'yx_a');
+  assert.equal(custom[1].target, 'cf.090227.xyz');
+  const cuTagged = custom.find((c) => c.target === 'saas.sin.fan');
+  assert.equal(cuTagged.carrierAffinity, 'CU');
+  const ctIp = custom.find((c) => c.id === 'ct_pref');
+  assert.equal(ctIp.target, '104.18.1.2');
+  assert.equal(ctIp.recordType, 'A');
+
+  assert.throws(() => parsePreferredDomainList('not a valid domain!!'));
+});
+
+test('verify-cf-preferred-domains classifies NS, TLS validity, CLI args, and blockers cleanly', () => {
+  const cf = classifyNameservers(['armando.ns.cloudflare.com', 'may.ns.cloudflare.com']);
+  assert.equal(cf.isCloudflare, true);
+  assert.equal(cf.provider, 'cloudflare');
+
+  const dp = classifyNameservers(['f1g1ns1.dnspod.net.', 'f1g1ns2.dnspod.net.']);
+  assert.equal(dp.isDnspod, true);
+  assert.equal(dp.provider, 'dnspod');
+
+  const now = Date.parse('2026-12-22T00:00:00Z');
+  const validCert = {
+    subjectaltname: 'DNS:cn.sarvakosa.com',
+    issuer: { O: 'Google Trust Services' },
+    valid_to: 'Mar 20 23:59:59 2027 GMT',
+  };
+  assert.equal(evaluateTlsCertificate(validCert, 'cn.sarvakosa.com', now, 14).ok, true);
+  assert.equal(evaluateTlsCertificate(validCert, 'sarvakosa.com', now, 14).ok, false);
+  assert.equal(
+    evaluateTlsCertificate({ ...validCert, valid_to: 'Dec 26 00:00:00 2026 GMT' }, 'cn.sarvakosa.com', now, 14).ok,
+    false
+  );
+
+  const parsed = parseVerifyArgs([
+    '--mode',
+    'post-cutover',
+    '--preferred',
+    'cf.090227.xyz,saas.sin.fan',
+    '--check-china',
+    '--require-preferred',
+  ]);
+  assert.equal(parsed.mode, 'post-cutover');
+  assert.equal(parsed.checkChina, true);
+  assert.equal(parsed.requirePreferredPass, true);
+  assert.throws(() => parseVerifyArgs(['--mode', 'bad']));
+
+  const sumOk = summarizeVerificationChecks(
+    [
+      { id: 'a', severity: 'blocker', ok: true, reason: 'ok' },
+      { id: 'b', severity: 'warning', ok: false, reason: 'warn' },
+    ],
+    'preflight'
+  );
+  assert.equal(sumOk.ready, true);
+  assert.equal(sumOk.warningCount, 1);
+
+  const sumFail = summarizeVerificationChecks(
+    [{ id: 'a', severity: 'blocker', ok: false, reason: 'broken' }],
+    'post-cutover'
+  );
+  assert.equal(sumFail.ready, false);
+});
+
+test('cn-saas-proxy Worker handles DCV passthrough, fallback 301, HTTP->HTTPS 301, Pages proxy, and Location rewrite', async () => {
+  assert.equal(isDcvPath('/.well-known/acme-challenge/token123'), true);
+  assert.equal(isDcvPath('/.well-known/pki-validation/file.txt'), true);
+  assert.equal(isDcvPath('/dharani'), false);
+
+  assert.equal(shouldEdgeCachePath('/', 'GET'), true);
+  assert.equal(shouldEdgeCachePath('/dharani', 'GET'), true);
+  assert.equal(shouldEdgeCachePath('/api/tts', 'GET'), false);
+  assert.equal(shouldEdgeCachePath('/qa-api/ask', 'POST'), false);
+
+  assert.equal(
+    rewriteRedirectLocation('https://sarva-dharani-kosa.pages.dev/canon?tab=1', 'sarva-dharani-kosa.pages.dev', 'cn.sarvakosa.com'),
+    'https://cn.sarvakosa.com/canon?tab=1'
+  );
+  assert.equal(
+    rewriteRedirectLocation('https://sarvakosa.com/about', 'sarva-dharani-kosa.pages.dev', 'cn.sarvakosa.com'),
+    'https://sarvakosa.com/about'
+  );
+
+  // 1. DCV passthrough untouched
+  let seenDcvUrl = '';
+  const dcvRes = await handleRequest(
+    new Request('http://cn.sarvakosa.com/.well-known/acme-challenge/abc'),
+    {},
+    async (req) => {
+      seenDcvUrl = req.url;
+      return new Response('dcv-token', { status: 200 });
+    }
+  );
+  assert.equal(dcvRes.status, 200);
+  assert.equal(seenDcvUrl, 'http://cn.sarvakosa.com/.well-known/acme-challenge/abc');
+
+  // 2. /_cf-saas-health diagnostic endpoint
+  const healthRes = await handleRequest(new Request('https://cn.sarvakosa.com/_cf-saas-health'));
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers.get('x-sarva-edge-mode'), 'cf-saas-preferred');
+  const healthJson = await healthRes.json();
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.origin, 'sarva-dharani-kosa.pages.dev');
+
+  // 3. Direct fallback.sarvakosa.com redirects 301 -> https://sarvakosa.com/...
+  const fbRes = await handleRequest(new Request('https://fallback.sarvakosa.com/dharani?q=om'));
+  assert.equal(fbRes.status, 301);
+  assert.equal(fbRes.headers.get('location'), 'https://sarvakosa.com/dharani?q=om');
+
+  // 4. Plain HTTP on cn.sarvakosa.com redirects 301 -> HTTPS
+  const httpRes = await handleRequest(new Request('http://cn.sarvakosa.com/sutra'));
+  assert.equal(httpRes.status, 301);
+  assert.equal(httpRes.headers.get('location'), 'https://cn.sarvakosa.com/sutra');
+
+  // 5. HTTPS proxying rewrites URL + Host header to pages.dev and enables edge caching on HTML
+  let capturedReq = null;
+  let capturedOpts = null;
+  const htmlRes = await handleRequest(
+    new Request('https://cn.sarvakosa.com/dharani', {
+      headers: { 'CF-Connecting-IP': '203.0.113.9', Accept: 'text/html' },
+    }),
+    {},
+    async (req, opts) => {
+      capturedReq = req;
+      capturedOpts = opts;
+      return new Response('<title>梵音宝典</title>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, s-maxage=3600' },
+      });
+    }
+  );
+  assert.equal(htmlRes.status, 200);
+  assert.equal(htmlRes.headers.get('x-sarva-edge-mode'), 'cf-saas-preferred');
+  assert.equal(capturedReq.url, 'https://sarva-dharani-kosa.pages.dev/dharani');
+  assert.equal(capturedReq.headers.get('host'), 'sarva-dharani-kosa.pages.dev');
+  assert.equal(capturedReq.headers.get('x-forwarded-host'), 'cn.sarvakosa.com');
+  assert.equal(capturedReq.headers.get('x-real-ip'), '203.0.113.9');
+  assert.equal(capturedOpts.redirect, 'manual');
+  assert.equal(capturedOpts.cf.cacheEverything, true);
+
+  // 6. API path bypasses cacheEverything & preserves upstream Location rewrite
+  let apiOpts = null;
+  const redirectRes = await handleRequest(
+    new Request('https://cn.sarvakosa.com/api/health'),
+    {},
+    async (_req, opts) => {
+      apiOpts = opts;
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://sarva-dharani-kosa.pages.dev/api/v2/health' },
+      });
+    }
+  );
+  assert.equal(apiOpts.cf, undefined);
+  assert.equal(redirectRes.status, 302);
+  assert.equal(redirectRes.headers.get('location'), 'https://cn.sarvakosa.com/api/v2/health');
+});

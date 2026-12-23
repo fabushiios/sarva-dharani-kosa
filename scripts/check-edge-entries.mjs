@@ -67,6 +67,7 @@ export async function checkEdgeEntries(entries = DEFAULT_ENTRIES, fetchImpl = gl
           location: response.headers.get('location'),
           body,
         });
+        const cfRay = response.headers.get('cf-ray');
         return {
           host: entry.host,
           ...evaluation,
@@ -74,7 +75,9 @@ export async function checkEdgeEntries(entries = DEFAULT_ENTRIES, fetchImpl = gl
           cacheControl: response.headers.get('cache-control'),
           cdnCacheControl: response.headers.get('cdn-cache-control'),
           cfCache: response.headers.get('cf-cache-status'),
-          edgeCache: response.headers.get('eo-cache-status'),
+          cfRay,
+          cfPop: cfRay && cfRay.includes('-') ? cfRay.split('-').pop() : null,
+          edgeMode: response.headers.get('x-sarva-edge-mode'),
           age: response.headers.get('age'),
         };
       } catch (error) {
