@@ -155,7 +155,7 @@ if [ "${DEPLOY_WORKER}" = "1" ]; then
   if [ "${DRY_RUN}" = "1" ]; then
     echo "[dry-run] 将执行: npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml"
   else
-    CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-}}}" \
+    CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}}" \
       npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml
     echo "✅ 已部署 Worker: sarvakosa-cn-saas-proxy"
   fi
