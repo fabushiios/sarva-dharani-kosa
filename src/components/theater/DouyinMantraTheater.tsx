@@ -3220,9 +3220,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
     const ctrl = new LiveChantingController({
       onProgressUpdate: (progress) => {
+        setChantingError((prev) => (prev ? null : prev));
         setChantingLineProgress(progress);
       },
       onLineCompleted: (progress, carryover, advanceSteps, instantAdvance, nextTargetLocation) => {
+        setChantingError((prev) => (prev ? null : prev));
         setChantingLineProgress(progress);
         triggerChantingLineAutoAdvance(carryover, advanceSteps, instantAdvance, nextTargetLocation);
       },
@@ -4239,6 +4241,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       >
         <span
           className={`chant-whisper-status ${chantingError ? 'chant-whisper-error' : ''} ${isListening && chantingTelemetry.isVoiced ? 'is-voiced' : ''}`}
+          title={chantingError ? statusText : undefined}
         >
           {isListening ? (
             <span className="chant-live-dot" aria-hidden="true" />

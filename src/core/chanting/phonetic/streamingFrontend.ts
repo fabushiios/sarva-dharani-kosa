@@ -25,6 +25,12 @@ import { ZIPA_VOCAB_SIZE } from './phoneInventory';
 
 export const SAMPLES_PER_OUTPUT_FRAME = 320; // 20 ms @ 16 kHz
 export const OUTPUT_FRAME_MS = 20;
+/**
+ * Hard minimum Kaldi fbank frames required by ZIPA's 3-layer Conv2dSubsampling
+ * (`(T - 7) // 2 >= 1` => `T >= 9`; rounded up to 10 frames = 100 ms = 5 output frames).
+ */
+export const ZIPA_HARD_MIN_FEAT_FRAMES = 10;
+export const ZIPA_HARD_MIN_SAMPLES = ZIPA_HARD_MIN_FEAT_FRAMES * FBANK_FRAME_SHIFT; // 1600 samples
 
 export type ZipaRunner = (
   feats: Float32Array,
@@ -40,6 +46,8 @@ export interface StreamingFrontendOptions {
   silenceGate: number;
   /** Trailing inference duration (sec) after the last voiced sample so final phones get full right-context */
   silentHangoverSec?: number;
+  /** Minimum audio duration (sec) before the first streaming inference runs (>= 0.10 s for ZIPA Conv2dSubsampling) */
+  minWindowSec?: number;
 }
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
@@ -48,6 +56,7 @@ export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
   leftMarginSec: 0.24,
   silenceGate: 0.0035,
   silentHangoverSec: 0.24,
+  minWindowSec: 0.16,
 };
 
 export interface FrontendChunk {
@@ -72,6 +81,7 @@ export class ZipaStreamingFrontend {
   readonly opts: Required<StreamingFrontendOptions>;
   private readonly windowSamples: number;
   private readonly hopSamples: number;
+  private readonly minWindowSamples: number;
   private readonly leftMarginFrames: number;
   private readonly hangoverSamples: number;
   private buf: Float32Array;
@@ -92,11 +102,20 @@ export class ZipaStreamingFrontend {
     this.opts = {
       ...DEFAULT_FRONTEND_OPTIONS,
       silentHangoverSec: DEFAULT_FRONTEND_OPTIONS.silentHangoverSec ?? 0.24,
+      minWindowSec: DEFAULT_FRONTEND_OPTIONS.minWindowSec ?? 0.16,
       ...opts,
     };
     const toFrames = (sec: number) => Math.max(1, Math.round((sec * 16000) / SAMPLES_PER_OUTPUT_FRAME));
-    this.windowSamples = toFrames(this.opts.windowSec) * SAMPLES_PER_OUTPUT_FRAME;
+    this.windowSamples = Math.max(ZIPA_HARD_MIN_SAMPLES, toFrames(this.opts.windowSec) * SAMPLES_PER_OUTPUT_FRAME);
     this.hopSamples = toFrames(this.opts.hopSec) * SAMPLES_PER_OUTPUT_FRAME;
+    this.minWindowSamples = Math.min(
+      this.windowSamples,
+      Math.max(
+        ZIPA_HARD_MIN_SAMPLES,
+        this.hopSamples,
+        toFrames(this.opts.minWindowSec) * SAMPLES_PER_OUTPUT_FRAME
+      )
+    );
     this.leftMarginFrames = toFrames(this.opts.leftMarginSec);
     this.hangoverSamples = Math.max(0, Math.round(this.opts.silentHangoverSec * 16000));
     this.buf = new Float32Array(this.windowSamples * 4);
@@ -136,9 +155,11 @@ export class ZipaStreamingFrontend {
     this.total += chunk.length;
   }
 
-  /** True when at least one hop of new audio is waiting. */
+  /** True when at least one valid window + hop of new audio is waiting. */
   hasPendingHop(): boolean {
-    return this.total - this.processedEnd >= this.hopSamples;
+    const alignedEnd = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
+    if (alignedEnd < this.minWindowSamples) return false;
+    return alignedEnd - this.processedEnd >= this.hopSamples;
   }
 
   /**
@@ -152,7 +173,7 @@ export class ZipaStreamingFrontend {
     if (this.featScratch.length < needed) {
       this.featScratch = new Float32Array(needed);
     }
-    const out = this.featScratch.subarray(0, needed);
+    const out = needed === this.featScratch.length ? this.featScratch : this.featScratch.subarray(0, needed);
     if (numFrames <= 0) return { data: out, numFrames: 0 };
 
     const wsFbank = Math.round(ws / FBANK_FRAME_SHIFT);
@@ -183,7 +204,9 @@ export class ZipaStreamingFrontend {
   async step(final = false): Promise<FrontendChunk | null> {
     if (this.busy) return null;
     const alignedEnd = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
-    if (!final && alignedEnd - this.processedEnd < this.hopSamples) return null;
+    if (!final && (alignedEnd < this.minWindowSamples || alignedEnd - this.processedEnd < this.hopSamples)) {
+      return null;
+    }
     if (alignedEnd <= this.processedEnd) return null;
     this.busy = true;
     const gen = this.generation;
@@ -207,9 +230,11 @@ export class ZipaStreamingFrontend {
       let logProbs: Float32Array;
       let numOut: number;
       let silent = false;
+      const tooShortForModel = pcm.length < ZIPA_HARD_MIN_SAMPLES;
       const inHangover = we - this.lastVoicedSample <= this.hangoverSamples;
-      if (peak < this.opts.silenceGate && !inHangover && this.processedEnd > 0) {
-        // True silence past right-context hangover: synthesize "certain blank" rows at 0% CPU
+      if (tooShortForModel || (peak < this.opts.silenceGate && !inHangover && this.processedEnd > 0)) {
+        // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or true silence
+        // past right-context hangover: synthesize "certain blank" rows at 0% CPU.
         silent = true;
         numOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
         logProbs = new Float32Array(numOut * ZIPA_VOCAB_SIZE).fill(-30);

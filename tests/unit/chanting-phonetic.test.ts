@@ -457,16 +457,83 @@ describe('streaming frontend speed, incremental fbank exactness, hangover & rese
       await new Promise<void>((r) => {
         releaseRunner = r;
       });
-      const numOutFrames = Math.floor(numFeatFrames / 2);
+      const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
       return { logProbs: new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE), numOutFrames };
     });
-    feRace.pushPcm(new Float32Array(1600).fill(0.1));
+    feRace.pushPcm(new Float32Array(2560).fill(0.1));
     const inflight = feRace.step(false);
     feRace.reset();
     releaseRunner();
     expect(await inflight).toBeNull();
     feRace.pushPcm(new Float32Array(640).fill(0.1));
+    expect(feRace.hasPendingHop()).toBe(false); // 40 ms is below ZIPA Conv2dSubsampling min window
+    feRace.pushPcm(new Float32Array(1920).fill(0.1)); // total 2560 samples (160 ms)
     expect(feRace.hasPendingHop()).toBe(true);
+  });
+
+  it('never passes < 10 fbank frames to ZIPA Conv2dSubsampling on startup hops, micro-flushes, or tiny option overrides', async () => {
+    const { ZipaStreamingFrontend, ZIPA_HARD_MIN_FEAT_FRAMES } = await import(
+      '../../src/core/chanting/phonetic/streamingFrontend'
+    );
+    const seenFeatFrames: number[] = [];
+    // Strict mock of ZIPA's 3-layer Conv2dSubsampling (/encoder_embed/conv/0, /4, /7):
+    const strictZipaConvRunner = async (_feats: Float32Array, numFeatFrames: number) => {
+      const h1 = numFeatFrames - 2; // conv/0: kernel=3, padding=(0,1)
+      if (h1 < 3) {
+        throw new Error(
+          `Name:'/encoder_embed/conv/4/Conv' Status Message: Invalid input shape: {${h1},80}`
+        );
+      }
+      const h2 = Math.floor((h1 - 3) / 2) + 1; // conv/4: kernel=3, stride=2
+      if (h2 < 3) {
+        throw new Error(
+          `Name:'/encoder_embed/conv/7/Conv' Status Message: Invalid input shape: {${h2},39}`
+        );
+      }
+      const numOutFrames = h2 - 2; // conv/7: kernel=3, stride=(1,2) == (T - 7) // 2
+      seenFeatFrames.push(numFeatFrames);
+      const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+      return { logProbs, numOutFrames };
+    };
+
+    // 1. Real-time 20 ms streaming from t = 0 through 1.5 s
+    const fe = new ZipaStreamingFrontend(strictZipaConvRunner);
+    for (let pos = 0; pos < 24000; pos += 320) {
+      const chunk = new Float32Array(320);
+      for (let i = 0; i < 320; i++) chunk[i] = Math.sin((pos + i) * 0.09) * 0.2;
+      fe.pushPcm(chunk);
+      if (fe.hasPendingHop()) {
+        const out = await fe.step(false);
+        expect(out).not.toBeNull();
+      }
+    }
+    expect(seenFeatFrames.length).toBeGreaterThan(20);
+    expect(Math.min(...seenFeatFrames)).toBeGreaterThanOrEqual(16);
+
+    // 2. Micro-flush after only 40 ms (640 samples = 4 fbank frames) or 80 ms (8 fbank frames)
+    for (const microSamples of [320, 640, 960, 1280]) {
+      const feMicro = new ZipaStreamingFrontend(strictZipaConvRunner);
+      feMicro.pushPcm(new Float32Array(microSamples).fill(0.15));
+      expect(feMicro.hasPendingHop()).toBe(false);
+      expect(await feMicro.step(false)).toBeNull();
+      const flushed = await feMicro.step(true);
+      expect(flushed).not.toBeNull();
+      expect(flushed!.numFrames).toBe(microSamples / 320);
+    }
+
+    // 3. Even if caller forces tiny minWindowSec=0.04, hard floor (>= 10 frames) protects ONNX
+    const feOverride = new ZipaStreamingFrontend(strictZipaConvRunner, {
+      hopSec: 0.04,
+      minWindowSec: 0.04,
+    });
+    feOverride.pushPcm(new Float32Array(640).fill(0.15)); // 40 ms -> must wait
+    expect(feOverride.hasPendingHop()).toBe(false);
+    feOverride.pushPcm(new Float32Array(960).fill(0.15)); // 100 ms (1600 samples = 10 frames) -> safe
+    expect(feOverride.hasPendingHop()).toBe(true);
+    const first = await feOverride.step(false);
+    expect(first).not.toBeNull();
+    expect(seenFeatFrames[seenFeatFrames.length - 1]).toBeGreaterThanOrEqual(ZIPA_HARD_MIN_FEAT_FRAMES);
   });
 });
 

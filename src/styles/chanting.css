@@ -826,6 +826,16 @@
   font-size: 0.73rem;
   color: #f87171;
   font-weight: 700;
+  max-width: min(72vw, 460px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chant-whisper-error > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .theater-root[data-theme-mode='light'] .chant-whisper-error {

@@ -18,7 +18,12 @@
  *   { type: 'error', message }
  */
 
-import { ZipaStreamingFrontend, type FrontendChunk, type ZipaRunner } from '../../core/chanting/phonetic/streamingFrontend';
+import {
+  ZIPA_HARD_MIN_FEAT_FRAMES,
+  ZipaStreamingFrontend,
+  type FrontendChunk,
+  type ZipaRunner,
+} from '../../core/chanting/phonetic/streamingFrontend';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type OrtLike = any;
@@ -172,8 +177,16 @@ async function init(msg: InitMsg): Promise<void> {
   });
   const lenScratch = new BigInt64Array(1);
   const runner: ZipaRunner = async (feats, numFeatFrames) => {
+    if (numFeatFrames < ZIPA_HARD_MIN_FEAT_FRAMES) {
+      const numOutFrames = Math.max(0, Math.floor((numFeatFrames - 7) / 2));
+      const logProbs = new Float32Array(numOutFrames * 127).fill(-30);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * 127] = 0;
+      return { logProbs, numOutFrames };
+    }
+    const packedFeats =
+      feats.byteOffset === 0 && feats.byteLength === feats.buffer.byteLength ? feats : feats.slice();
     lenScratch[0] = BigInt(numFeatFrames);
-    const x = new ort.Tensor('float32', feats, [1, numFeatFrames, 80]);
+    const x = new ort.Tensor('float32', packedFeats, [1, numFeatFrames, 80]);
     const xl = new ort.Tensor('int64', lenScratch, [1]);
     try {
       const out = await session.run({ x, x_lens: xl });
@@ -190,12 +203,15 @@ async function init(msg: InitMsg): Promise<void> {
     }
   };
   const loadMs = performance.now() - t0;
-  // Warm up kernels with exact 1.0 s window shape ([1, 100, 80]) so arena is pre-allocated
+  // Warm up both the startup min-window shape (0.16 s -> [1, 16, 80]) and the steady-state
+  // 1.0 s window shape ([1, 100, 80]) so WASM SIMD kernels and arena are verified & hot.
   const t1 = performance.now();
   const warm = new ZipaStreamingFrontend(runner);
   const noise = new Float32Array(16000);
   for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
-  warm.pushPcm(noise);
+  warm.pushPcm(noise.subarray(0, 2560));
+  await warm.step(false);
+  warm.pushPcm(noise.subarray(2560));
   await warm.step(true);
   frontend = new ZipaStreamingFrontend(runner);
   ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1 });
@@ -208,6 +224,8 @@ function postChunk(chunk: FrontendChunk, gen: number): void {
 async function pump(): Promise<void> {
   if (pumping || !frontend) return;
   pumping = true;
+  let hadError = false;
+  const genAtStart = currentSessionGen;
   try {
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
@@ -225,11 +243,17 @@ async function pump(): Promise<void> {
       ctx.postMessage({ type: 'flushed', gen });
     }
   } catch (e) {
+    hadError = true;
+    const wasFlushing = flushRequested;
+    flushRequested = false;
     ctx.postMessage({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+    if (wasFlushing) ctx.postMessage({ type: 'flushed', gen: genAtStart });
   } finally {
     pumping = false;
   }
-  if (frontend && (frontend.hasPendingHop() || flushRequested)) void pump();
+  // Never spin in a tight microtask loop after an error; wait for the next incoming message
+  // so ctx.onmessage is never starved.
+  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested)) void pump();
 }
 
 type WorkerMsg =
