@@ -47,7 +47,7 @@ export {
   type WheelOriginalScriptMode,
 };
 
-export type MantraWheelVariant = 'card' | 'stage' | 'zoom' | 'avatar' | 'mini-avatar';
+export type MantraWheelVariant = 'card' | 'stage' | 'zoom' | 'avatar' | 'mini-avatar' | 'backdrop';
 
 export type MantraWheelRingScriptClass = MantraRingScriptClass;
 
@@ -1107,7 +1107,7 @@ function drawSingleRingOnCanvas(
   ctx: CanvasRenderingContext2D,
   pixelSize: number,
   ring: MantraWheelRingLayout,
-  paintMode: 'card' | 'stage' | 'zoom' | 'avatar',
+  paintMode: 'card' | 'stage' | 'zoom' | 'avatar' | 'backdrop',
   isMixed = false
 ): void {
   const clusters = splitScriptGraphemes(ring.text);
@@ -1434,7 +1434,7 @@ const MiniAvatarWheelVector: React.FC<{
 
 const ClientCanvasMantraWheel: React.FC<{
   entry: DharaniEntry;
-  variant: 'card' | 'stage' | 'zoom' | 'avatar';
+  variant: 'card' | 'stage' | 'zoom' | 'avatar' | 'backdrop';
   className: string;
   titleShort: string;
   activeVerseIdx: number | null;
@@ -1455,6 +1455,7 @@ const ClientCanvasMantraWheel: React.FC<{
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const isStage = variant === 'stage';
     const isZoom = variant === 'zoom';
+    const isBackdrop = variant === 'backdrop';
     const isStageOrZoom = isStage || isZoom;
     const isAvatar = variant === 'avatar';
 
@@ -1475,10 +1476,11 @@ const ClientCanvasMantraWheel: React.FC<{
     const pixelSize = useMemo(() => {
       const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
       if (isZoom) return Math.min(1600, Math.round(840 * dpr));
+      if (isBackdrop) return Math.min(960, Math.round(680 * Math.min(1.5, dpr)));
       if (isStage) return Math.min(480, Math.round(300 * Math.min(1.6, dpr)));
       if (isAvatar) return Math.min(120, Math.round(56 * dpr));
       return Math.min(360, Math.round(180 * Math.min(2, dpr)));
-    }, [isZoom, isStage, isAvatar]);
+    }, [isZoom, isBackdrop, isStage, isAvatar]);
 
     const fullCacheKey = `${variant}:${entry.id}:${entry.verses.length}:${entry.bijaIast || ''}:${contentPlan.cacheKey}:${pixelSize}`;
 
@@ -1524,10 +1526,10 @@ const ClientCanvasMantraWheel: React.FC<{
           let ringsToPaint: MantraWheelRingLayout[] | null = stageModel ? stageModel.fullRings : null;
           let isMixedRings = stageModel ? stageModel.contentPlan.isMixed : contentPlan.isMixed;
           let ringCursor = 0;
-          const ringsPerStep = isZoom ? 2 : isStage ? 1 : 2;
+          const ringsPerStep = isZoom ? 2 : isBackdrop ? 2 : isStage ? 1 : 2;
           const job: WheelPaintJob = {
             cancelled: false,
-            priority: isZoom ? 20 : isStage ? 10 : isAvatar ? 5 : 2,
+            priority: isZoom ? 20 : isStage ? 10 : isBackdrop ? 8 : isAvatar ? 5 : 2,
             step: () => {
               if (cancelled || job.cancelled) return true;
               if (!ringsToPaint) {
@@ -1583,6 +1585,7 @@ const ClientCanvasMantraWheel: React.FC<{
       centerBijaSiddham,
       coreRadius,
       isAvatar,
+      isBackdrop,
       isStage,
       isZoom,
       variant,
@@ -1690,7 +1693,7 @@ export const MantraWheelSvg: React.FC<MantraWheelSvgProps> = React.memo(
 
 const SsrMantraWheelSvg: React.FC<{
   entry: DharaniEntry;
-  variant: 'card' | 'stage' | 'zoom' | 'avatar';
+  variant: 'card' | 'stage' | 'zoom' | 'avatar' | 'backdrop';
   className: string;
   titleShort: string;
   activeVerseIdx: number | null;
@@ -2169,3 +2172,107 @@ export const TheaterStageMantraWheel: React.FC<TheaterStageMantraWheelProps> = R
     );
   }
 );
+
+export interface TheaterBackdropMantraWheelProps {
+  entry: DharaniEntry;
+  isPlaying: boolean;
+  rate: number;
+  /** Temporarily pause GPU rotation when covered by an opaque fullscreen modal */
+  paused?: boolean;
+  contentSelection?: MantraContentSelection | null;
+}
+
+/**
+ * Full-Stage Rotating Mantra Wheel Background (全屏剧场旋转咒轮背景图):
+ * - Reuses the exact vermilion-gold full-content Mantra Wheel shown in previews (`variant="backdrop"`),
+ *   rendered once into the GPU-cached Canvas2D LRU and rotated smoothly clockwise on the compositor thread.
+ * - Syncs gently with recitation `rate`, pauses when hidden or covered by the zoom lightbox,
+ *   and respects `prefers-reduced-motion: reduce`.
+ */
+export const TheaterBackdropMantraWheel: React.FC<TheaterBackdropMantraWheelProps> = React.memo(
+  ({ entry, isPlaying, rate, paused = false, contentSelection = null }) => {
+    const rotorRef = useRef<HTMLDivElement | null>(null);
+    const animRef = useRef<Animation | null>(null);
+    const pausedRef = useRef<boolean>(paused);
+    pausedRef.current = paused;
+
+    useEffect(() => {
+      const el = rotorRef.current;
+      if (!el) return;
+
+      const motionMql =
+        typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+          ? window.matchMedia('(prefers-reduced-motion: reduce)')
+          : null;
+
+      if (typeof el.animate !== 'function') {
+        el.dataset.waapiActive = 'false';
+        return;
+      }
+      el.dataset.waapiActive = 'true';
+
+      const anim = el.animate(
+        [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+        { duration: 68000, iterations: Infinity, easing: 'linear' }
+      );
+      anim.playbackRate = isPlaying ? Math.max(0.4, Math.min(2.2, rate)) : 0.72;
+      animRef.current = anim;
+
+      const syncPlayState = () => {
+        const shouldPause =
+          pausedRef.current ||
+          (typeof document !== 'undefined' && document.hidden) ||
+          Boolean(motionMql?.matches);
+        if (shouldPause) anim.pause();
+        else anim.play();
+      };
+
+      syncPlayState();
+      document.addEventListener('visibilitychange', syncPlayState);
+      motionMql?.addEventListener?.('change', syncPlayState);
+
+      return () => {
+        document.removeEventListener('visibilitychange', syncPlayState);
+        motionMql?.removeEventListener?.('change', syncPlayState);
+        anim.cancel();
+        animRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+      const anim = animRef.current;
+      if (!anim) return;
+      anim.playbackRate = isPlaying ? Math.max(0.4, Math.min(2.2, rate)) : 0.72;
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const shouldPause =
+        paused || (typeof document !== 'undefined' && document.hidden) || reducedMotion;
+      if (shouldPause) anim.pause();
+      else anim.play();
+    }, [isPlaying, rate, paused]);
+
+    return (
+      <div
+        id="theater-backdrop-mantra-wheel"
+        className={`theater-backdrop-wheel-layer ${isPlaying ? 'is-chanting' : ''} ${paused ? 'is-paused' : ''}`.trim()}
+        data-wheel-rotating={paused ? 'paused' : 'running'}
+        aria-hidden="true"
+      >
+        <div className="theater-backdrop-wheel-aura" />
+        <div ref={rotorRef} className="theater-backdrop-wheel-rotor">
+          <MantraWheelSvg
+            entry={entry}
+            variant="backdrop"
+            isChanting={isPlaying}
+            contentSelection={contentSelection}
+            className="theater-backdrop-wheel-svg"
+          />
+        </div>
+      </div>
+    );
+  }
+);
+

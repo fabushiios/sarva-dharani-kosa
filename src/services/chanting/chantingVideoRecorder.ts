@@ -38,6 +38,8 @@ export interface ChantingVideoFrameSnapshot {
   meterLevel: number;
   waveformBars: readonly number[];
   elapsedSec: number;
+  /** Optional pre-rasterized Mantra Wheel bitmap rotated clockwise as the video background */
+  mantraWheelCanvas?: HTMLCanvasElement | null;
 }
 
 export interface RecordedChantingVideo {
@@ -217,20 +219,31 @@ export function renderChantingVideoFrame(
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
 
-  // Delicate mandala watermark behind focal band
+  // Rotating Mantra Wheel background (exact preview mantra wheel rotated clockwise!)
   ctx.save();
   ctx.translate(width / 2, height * 0.48);
-  ctx.strokeStyle = isLight ? 'rgba(155, 118, 64, 0.08)' : 'rgba(228, 186, 100, 0.07)';
-  ctx.lineWidth = 1.2;
-  const rOuter = Math.min(width, height) * 0.31;
-  ctx.beginPath();
-  ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([5, 7]);
-  ctx.beginPath();
-  ctx.arc(0, 0, rOuter * 0.76, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  const wheelCanvas = snap.mantraWheelCanvas;
+  if (wheelCanvas && wheelCanvas.width > 0 && wheelCanvas.height > 0) {
+    const wheelDiam = Math.min(width, height) * (aspect === '16:9' ? 0.8 : 0.78);
+    const angle = (((snap.elapsedSec || 0) % 68) / 68) * Math.PI * 2;
+    ctx.rotate(angle);
+    ctx.globalAlpha = isLight ? 0.18 : 0.25;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(wheelCanvas, -wheelDiam / 2, -wheelDiam / 2, wheelDiam, wheelDiam);
+  } else {
+    ctx.strokeStyle = isLight ? 'rgba(155, 118, 64, 0.08)' : 'rgba(228, 186, 100, 0.07)';
+    ctx.lineWidth = 1.2;
+    const rOuter = Math.min(width, height) * 0.31;
+    ctx.beginPath();
+    ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([5, 7]);
+    ctx.beginPath();
+    ctx.arc(0, 0, rOuter * 0.76, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.restore();
 
   const padX = aspect === '16:9' ? 56 : 38;

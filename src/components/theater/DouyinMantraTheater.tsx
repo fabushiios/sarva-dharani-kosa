@@ -190,7 +190,11 @@ import {
 } from './TheaterDiscoveryHome';
 import {
   MantraWheelSvg,
+  TheaterBackdropMantraWheel,
   TheaterCornerMantraWheelButton,
+  buildFullMantraWheelModel,
+  ensureWheelFontsLoaded,
+  renderMantraWheelToCanvas,
   type MantraContentSelection,
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
@@ -2974,6 +2978,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, [chantingMode, activeChantingFocalItem, chantingPrevGhostItem, chantingPairAnchor]);
 
+  const chantingWheelCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    if (!chantingMode || typeof document === 'undefined') {
+      chantingWheelCanvasRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    const renderOffscreenWheel = () => {
+      if (cancelled) return;
+      const canvas = document.createElement('canvas');
+      const dim = 640;
+      canvas.width = dim;
+      canvas.height = dim;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const model = buildFullMantraWheelModel(stageEntry, wheelContentSelection);
+      renderMantraWheelToCanvas(ctx, model, dim, 'stage');
+      chantingWheelCanvasRef.current = canvas;
+    };
+    renderOffscreenWheel();
+    void ensureWheelFontsLoaded().then(() => {
+      if (!cancelled) renderOffscreenWheel();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [chantingMode, stageEntry, wheelContentSelection]);
+
   const buildCurrentChantingVideoSnapshot = useCallback(
     (completedCountOverride?: number): ChantingVideoFrameSnapshot => {
       const prevMap: Partial<Record<TheaterScriptLayerId, string>> = {};
@@ -3005,6 +3037,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         meterLevel: 0,
         waveformBars: [],
         elapsedSec: 0,
+        mantraWheelCanvas: chantingWheelCanvasRef.current,
       };
     },
     [
@@ -4791,17 +4824,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               onTouchEnd={handleTouchEnd}
               onClick={handleStageTap}
             >
-              {/* Ambient Living Sacred Background */}
+              {/* Ambient Living Sacred Background (Rotating Full-Content Mantra Wheel Backdrop) */}
               <div className="theater-ambient-bg" aria-hidden="true">
                 <div className="theater-ambient-orb orb-1" />
                 <div className="theater-ambient-orb orb-2" />
-                <svg className="theater-mandala-watermark" viewBox="0 0 400 400" fill="none">
-                  <circle cx="200" cy="200" r="176" stroke="currentColor" strokeWidth="0.8" strokeDasharray="4 6" />
-                  <circle cx="200" cy="200" r="138" stroke="currentColor" strokeWidth="0.7" />
-                  <circle cx="200" cy="200" r="96" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 5" />
-                  <polygon points="200,32 346,284 54,284" stroke="currentColor" strokeWidth="0.6" />
-                  <polygon points="200,368 54,116 346,116" stroke="currentColor" strokeWidth="0.6" />
-                </svg>
+                {!isUniversalMediaStageActive ? (
+                  <TheaterBackdropMantraWheel
+                    entry={stageEntry}
+                    isPlaying={effectiveIsPlaying || (chantingMode && chantingPhase === 'listening')}
+                    rate={effectiveRate}
+                    paused={wheelModalOpen}
+                    contentSelection={wheelContentSelection}
+                  />
+                ) : (
+                  <svg className="theater-mandala-watermark" viewBox="0 0 400 400" fill="none">
+                    <circle cx="200" cy="200" r="176" stroke="currentColor" strokeWidth="0.8" strokeDasharray="4 6" />
+                    <circle cx="200" cy="200" r="138" stroke="currentColor" strokeWidth="0.7" />
+                    <circle cx="200" cy="200" r="96" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 5" />
+                    <polygon points="200,32 346,284 54,284" stroke="currentColor" strokeWidth="0.6" />
+                    <polygon points="200,368 54,116 346,116" stroke="currentColor" strokeWidth="0.6" />
+                  </svg>
+                )}
               </div>
 
               {/* Fullscreen Top-Left Overlay: Circular × Exit + Translucent Search Pill (Exact Screenshot 2!) */}

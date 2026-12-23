@@ -53,6 +53,7 @@ import {
 } from '../../src/components/theater/TheaterDiscoveryHome';
 import {
   MantraWheelSvg,
+  TheaterBackdropMantraWheel,
   TheaterCornerMantraWheelButton,
   TheaterStageMantraWheel,
   buildFullMantraWheelModel,
@@ -60,6 +61,8 @@ import {
   resolveAvailableMantraScripts,
   resolveEntryOriginalScriptMode,
 } from '../../src/components/theater/MantraWheelSvg';
+import { renderChantingVideoFrame } from '../../src/services/chanting/chantingVideoRecorder';
+import { ChantingVisualTimelineRecorder } from '../../src/services/chanting/chantingVideoCompactor';
 import { MantraWheelZoomModal } from '../../src/components/theater/MantraWheelZoomModal';
 import {
   Theater3DMantraRings,
@@ -3071,6 +3074,159 @@ describe('Douyin Immersive Mantra Theater', () => {
     const htmlNone = renderWithScrubberHover(null);
     expect(htmlNone).not.toContain('id="theater-rainbow-verse-tooltip"');
     expect(htmlNone).not.toContain('is-synced-hover');
+  });
+
+  it('renders the preview Mantra Wheel as a rotating fullscreen stage background and chanting video backdrop', () => {
+    const entry = FIRST_SCREEN_CORPUS.find((e) => e.verses.length >= 4) || FIRST_SCREEN_CORPUS[0];
+    expect(entry).toBeTruthy();
+
+    // 1. Standalone TheaterBackdropMantraWheel renders variant="backdrop" with running & paused states
+    const runningHtml = renderToStaticMarkup(
+      React.createElement(TheaterBackdropMantraWheel, {
+        entry,
+        isPlaying: true,
+        rate: 1.0,
+        paused: false,
+      })
+    );
+    expect(runningHtml).toContain('id="theater-backdrop-mantra-wheel"');
+    expect(runningHtml).toContain('theater-backdrop-wheel-layer is-chanting');
+    expect(runningHtml).toContain('data-wheel-rotating="running"');
+    expect(runningHtml).toContain('theater-backdrop-wheel-aura');
+    expect(runningHtml).toContain('theater-backdrop-wheel-rotor');
+    expect(runningHtml).toContain('mantra-wheel-svg is-variant-backdrop');
+    expect(runningHtml).toContain('mantra-wheel-rings');
+
+    const pausedHtml = renderToStaticMarkup(
+      React.createElement(TheaterBackdropMantraWheel, {
+        entry,
+        isPlaying: false,
+        rate: 1.0,
+        paused: true,
+      })
+    );
+    expect(pausedHtml).toContain('data-wheel-rotating="paused"');
+    expect(pausedHtml).toContain('is-paused');
+
+    // 2. Fullscreen DouyinMantraTheater stage mounts rotating Mantra Wheel backdrop instead of static hexagram watermark
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+    const renderStage = (opts?: { chanting?: boolean; recitation?: boolean; theme?: 'dark' | 'light' }) =>
+      renderToStaticMarkup(
+        React.createElement(DouyinMantraTheater, {
+          activeEntry: entry,
+          allEntries: FIRST_SCREEN_CORPUS,
+          canonCatalog: [],
+          dbCounts,
+          activeDatabaseId: 'db1_fangshan',
+          onSelectDatabaseId: () => {},
+          onSelectEntry: () => {},
+          bookmarkedIds: new Set<string>(),
+          onToggleBookmark: () => {},
+          scriptConfig: DEFAULT_SCRIPTS,
+          onScriptConfigChange: () => {},
+          playbackState: IDLE_PLAYBACK,
+          onStopPlayback: () => {},
+          onPlaySingleSyllable: () => {},
+          onRequestShare: () => {},
+          onSwitchToScriptorium: () => {},
+          onAskBuddhistAiFull: () => {},
+          theme: opts?.theme ?? 'dark',
+          onToggleTheme: () => {},
+          initialViewMode: 'fullscreen',
+          initialChantingMode: opts?.chanting ?? false,
+          initialRecitationMode: opts?.recitation ?? false,
+        })
+      );
+
+    const normalDarkHtml = renderStage({ theme: 'dark' });
+    expect(normalDarkHtml).toContain('id="theater-backdrop-mantra-wheel"');
+    expect(normalDarkHtml).toContain('mantra-wheel-svg is-variant-backdrop');
+    expect(normalDarkHtml).not.toContain('class="theater-mandala-watermark"');
+
+    const chantingLightHtml = renderStage({ chanting: true, theme: 'light' });
+    expect(chantingLightHtml).toContain('id="theater-backdrop-mantra-wheel"');
+    expect(chantingLightHtml).toContain('data-theme-mode="light"');
+
+    const recitationHtml = renderStage({ recitation: true, theme: 'dark' });
+    expect(recitationHtml).toContain('id="theater-backdrop-mantra-wheel"');
+
+    // 3. CSS defines full-stage centering, dark/light/clean-screen opacity, mobile sizing & reduced-motion fallback
+    const theaterCss = fs.readFileSync(path.join(ROOT, 'src/styles/theater.css'), 'utf8');
+    expect(theaterCss).toContain('.theater-backdrop-wheel-layer');
+    expect(theaterCss).toContain('.theater-backdrop-wheel-rotor');
+    expect(theaterCss).toContain('@keyframes theater-backdrop-wheel-spin');
+    expect(theaterCss).toContain(".theater-root[data-theme-mode='light'] .theater-backdrop-wheel-rotor");
+    expect(theaterCss).toContain('.theater-root.is-clean-screen .theater-backdrop-wheel-rotor');
+
+    // 4. Chanting video renderer & compactor preserve and rotate the Mantra Wheel canvas background
+    const fakeWheelCanvas = { width: 512, height: 512 } as HTMLCanvasElement;
+    const rotatedAngles: number[] = [];
+    const drawImageCalls: unknown[][] = [];
+    const mockGrad = { addColorStop: () => {} };
+    const mockCtx = {
+      createLinearGradient: () => mockGrad,
+      createRadialGradient: () => mockGrad,
+      fillRect: () => {},
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      rotate: (rad: number) => rotatedAngles.push(rad),
+      drawImage: (...args: unknown[]) => drawImageCalls.push(args),
+      beginPath: () => {},
+      arc: () => {},
+      arcTo: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      closePath: () => {},
+      fill: () => {},
+      stroke: () => {},
+      setLineDash: () => {},
+      fillText: () => {},
+      measureText: (t: string) => ({ width: t.length * 14 }),
+      rect: () => {},
+      clip: () => {},
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'middle',
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: 'high',
+    } as unknown as CanvasRenderingContext2D;
+
+    const baseSnap = {
+      dharaniTitle: entry.titleZh,
+      sourceBadge: '@房山石经',
+      theme: 'dark' as const,
+      colorTheme: 'saffron-gold' as const,
+      activeLayers: ['siddham', 'phonetic'] as const,
+      verseNumber: 1,
+      totalVerses: 4,
+      segmentIdx: 0,
+      segmentCount: 1,
+      lineTarget: null,
+      completedCount: 0,
+      prevLinesByLayer: {},
+      nextLinesByLayer: {},
+      recognizedSnippet: '',
+      meterLevel: 0.2,
+      waveformBars: [0.2, 0.3],
+      elapsedSec: 17,
+      mantraWheelCanvas: fakeWheelCanvas,
+    };
+
+    renderChantingVideoFrame(mockCtx, 1280, 720, baseSnap, '16:9');
+    expect(drawImageCalls.length).toBe(1);
+    expect(drawImageCalls[0][0]).toBe(fakeWheelCanvas);
+    expect(rotatedAngles.length).toBe(1);
+    expect(rotatedAngles[0]).toBeCloseTo(Math.PI / 2, 4);
+
+    const recorder = new ChantingVisualTimelineRecorder();
+    recorder.record(1000, baseSnap);
+    const resolved = recorder.resolveSnapshotAt(1000, 1000, new Float32Array(16000), 16000, false);
+    expect(resolved?.mantraWheelCanvas).toBe(fakeWheelCanvas);
   });
 });
 

@@ -487,6 +487,126 @@
   }
 }
 
+/* Rotating Full-Content Mantra Wheel Stage Backdrop (预览咒轮图旋转作为背景图) */
+.theater-backdrop-wheel-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  container-type: size;
+}
+
+.theater-backdrop-wheel-aura {
+  position: absolute;
+  width: min(94vh, 88vw, 860px);
+  height: min(94vh, 88vw, 860px);
+  width: min(98cqmin, 860px);
+  height: min(98cqmin, 860px);
+  border-radius: 999px;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(220, 62, 34, 0.22) 0%,
+    rgba(232, 178, 72, 0.11) 46%,
+    transparent 70%
+  );
+  opacity: 0.82;
+  transition: opacity 0.45s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-backdrop-wheel-aura {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(198, 52, 34, 0.12) 0%,
+    rgba(196, 142, 42, 0.06) 46%,
+    transparent 70%
+  );
+}
+
+.theater-backdrop-wheel-rotor {
+  position: relative;
+  width: min(82vh, 74vw, 740px);
+  height: min(82vh, 74vw, 740px);
+  width: min(84cqmin, 740px);
+  height: min(84cqmin, 740px);
+  border-radius: 999px;
+  opacity: 0.24;
+  will-change: transform;
+  contain: layout style;
+  transition: opacity 0.45s ease;
+}
+
+.theater-backdrop-wheel-rotor[data-waapi-active='false'] {
+  animation: theater-backdrop-wheel-spin 68s linear infinite;
+}
+
+.theater-backdrop-wheel-layer.is-paused .theater-backdrop-wheel-rotor[data-waapi-active='false'] {
+  animation-play-state: paused;
+}
+
+.theater-backdrop-wheel-layer.is-chanting .theater-backdrop-wheel-rotor,
+.theater-root.is-chanting .theater-backdrop-wheel-rotor {
+  opacity: 0.3;
+}
+
+.theater-root.is-clean-screen .theater-backdrop-wheel-rotor {
+  opacity: 0.44;
+}
+
+.theater-root[data-theme-mode='light'] .theater-backdrop-wheel-rotor {
+  opacity: 0.16;
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-backdrop-wheel-layer.is-chanting
+  .theater-backdrop-wheel-rotor,
+.theater-root[data-theme-mode='light'].is-chanting .theater-backdrop-wheel-rotor {
+  opacity: 0.21;
+}
+
+.theater-root[data-theme-mode='light'].is-clean-screen .theater-backdrop-wheel-rotor {
+  opacity: 0.34;
+}
+
+.theater-backdrop-wheel-svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+}
+
+@keyframes theater-backdrop-wheel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 960px) {
+  .theater-backdrop-wheel-aura {
+    width: min(106vw, 78vh, 600px);
+    height: min(106vw, 78vh, 600px);
+    width: min(102cqmin, 600px);
+    height: min(102cqmin, 600px);
+  }
+
+  .theater-backdrop-wheel-rotor {
+    width: min(90vw, 66vh, 520px);
+    height: min(90vw, 66vh, 520px);
+    width: min(90cqmin, 520px);
+    height: min(90cqmin, 520px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theater-backdrop-wheel-rotor[data-waapi-active='false'] {
+    animation: none !important;
+  }
+}
+
 /* Swipe Slide Transitions */
 .theater-stage-card.is-slide-up .theater-lyrics-canvas {
   animation: theater-slide-in-up 0.3s cubic-bezier(0.22, 1, 0.36, 1);
