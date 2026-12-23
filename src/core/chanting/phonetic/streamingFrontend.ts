@@ -18,6 +18,7 @@
 import {
   FBANK_FRAME_SHIFT,
   FBANK_NUM_BINS,
+  FBANK_SILENCE_VALUE,
   computeKaldiFbankSingleFrame,
   fbankFrameCount,
 } from './kaldiFbank';
@@ -31,6 +32,13 @@ export const OUTPUT_FRAME_MS = 20;
  */
 export const ZIPA_HARD_MIN_FEAT_FRAMES = 10;
 export const ZIPA_HARD_MIN_SAMPLES = ZIPA_HARD_MIN_FEAT_FRAMES * FBANK_FRAME_SHIFT; // 1600 samples
+/**
+ * Right-edge silence padding frames (10 ms each) appended to fbank features so ZIPA's
+ * 3-layer valid Conv2dSubsampling (`T_out = (T - 7) // 2`) emits posteriors all the way
+ * to the latest captured audio frame (`(T + 8 - 7) // 2 === T / 2`), recovering ~80 ms
+ * of right-edge recognition latency on provisional frames (always overwritten before commit).
+ */
+export const ZIPA_DEFAULT_RIGHT_PAD_FRAMES = 8;
 
 export type ZipaRunner = (
   feats: Float32Array,
@@ -48,15 +56,28 @@ export interface StreamingFrontendOptions {
   silentHangoverSec?: number;
   /** Minimum audio duration (sec) before the first streaming inference runs (>= 0.10 s for ZIPA Conv2dSubsampling) */
   minWindowSec?: number;
+  /**
+   * Synthetic Kaldi-silence fbank frames appended at the right edge of every non-silent window
+   * to counter Conv2dSubsampling's 7-frame right truncation on provisional frames (default 8).
+   */
+  rightPadFrames?: number;
+  /**
+   * Compact fallback window (sec) automatically engaged on slower CPUs (when EMA inference wall
+   * time is 130–320 ms) to keep per-hop latency low while maintaining ample overlap headroom.
+   * Set <= 0 or equal to `windowSec` to disable adaptive shrinking.
+   */
+  compactWindowSec?: number;
 }
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
-  windowSec: 1.0,
+  windowSec: 0.96,
   hopSec: 0.04,
   leftMarginSec: 0.24,
   silenceGate: 0.0035,
   silentHangoverSec: 0.24,
   minWindowSec: 0.16,
+  rightPadFrames: ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
+  compactWindowSec: 0.72,
 };
 
 export interface FrontendChunk {
@@ -75,15 +96,24 @@ export interface FrontendChunk {
 
 const FBANK_RING_SLOTS = 256; // power of 2 (>= 2.56 s of 10 ms fbank frames)
 const FBANK_RING_MASK = FBANK_RING_SLOTS - 1;
+const ADAPTIVE_DOWNSHIFT_MS = 130;
+const ADAPTIVE_UPSHIFT_MS = 105;
+const ADAPTIVE_MAX_COMPACT_MS = 320;
 
 export class ZipaStreamingFrontend {
   private readonly runner: ZipaRunner;
   readonly opts: Required<StreamingFrontendOptions>;
   private readonly windowSamples: number;
+  private readonly compactWindowSamples: number;
   private readonly hopSamples: number;
   private readonly minWindowSamples: number;
   private readonly leftMarginFrames: number;
+  private readonly compactLeftMarginFrames: number;
   private readonly hangoverSamples: number;
+  private readonly rightPadFrames: number;
+  private activeWindowSamples: number;
+  private activeLeftMarginFrames: number;
+  private emaInferenceMs = 0;
   private buf: Float32Array;
   private bufStart = 0; // global sample index of buf[0]
   private total = 0; // global samples received
@@ -99,14 +129,27 @@ export class ZipaStreamingFrontend {
 
   constructor(runner: ZipaRunner, opts: Partial<StreamingFrontendOptions> = {}) {
     this.runner = runner;
+    const defaultCompact =
+      opts.windowSec !== undefined && opts.compactWindowSec === undefined
+        ? opts.windowSec
+        : (DEFAULT_FRONTEND_OPTIONS.compactWindowSec ?? 0.72);
     this.opts = {
       ...DEFAULT_FRONTEND_OPTIONS,
       silentHangoverSec: DEFAULT_FRONTEND_OPTIONS.silentHangoverSec ?? 0.24,
       minWindowSec: DEFAULT_FRONTEND_OPTIONS.minWindowSec ?? 0.16,
+      rightPadFrames: DEFAULT_FRONTEND_OPTIONS.rightPadFrames ?? ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
+      compactWindowSec: defaultCompact,
       ...opts,
     };
     const toFrames = (sec: number) => Math.max(1, Math.round((sec * 16000) / SAMPLES_PER_OUTPUT_FRAME));
     this.windowSamples = Math.max(ZIPA_HARD_MIN_SAMPLES, toFrames(this.opts.windowSec) * SAMPLES_PER_OUTPUT_FRAME);
+    this.compactWindowSamples =
+      this.opts.compactWindowSec > 0
+        ? Math.min(
+            this.windowSamples,
+            Math.max(ZIPA_HARD_MIN_SAMPLES, toFrames(this.opts.compactWindowSec) * SAMPLES_PER_OUTPUT_FRAME)
+          )
+        : this.windowSamples;
     this.hopSamples = toFrames(this.opts.hopSec) * SAMPLES_PER_OUTPUT_FRAME;
     this.minWindowSamples = Math.min(
       this.windowSamples,
@@ -117,9 +160,18 @@ export class ZipaStreamingFrontend {
       )
     );
     this.leftMarginFrames = toFrames(this.opts.leftMarginSec);
+    this.compactLeftMarginFrames = Math.min(
+      this.leftMarginFrames,
+      Math.max(1, Math.floor((this.compactWindowSamples / SAMPLES_PER_OUTPUT_FRAME) * 0.25))
+    );
     this.hangoverSamples = Math.max(0, Math.round(this.opts.silentHangoverSec * 16000));
+    this.rightPadFrames = Math.max(0, Math.round(this.opts.rightPadFrames));
+    this.activeWindowSamples = this.windowSamples;
+    this.activeLeftMarginFrames = this.leftMarginFrames;
     this.buf = new Float32Array(this.windowSamples * 4);
-    this.featScratch = new Float32Array(fbankFrameCount(this.windowSamples) * FBANK_NUM_BINS);
+    this.featScratch = new Float32Array(
+      (fbankFrameCount(this.windowSamples) + this.rightPadFrames) * FBANK_NUM_BINS
+    );
   }
 
   get receivedSamples(): number {
@@ -128,6 +180,11 @@ export class ZipaStreamingFrontend {
 
   get isBusy(): boolean {
     return this.busy;
+  }
+
+  /** Active window duration (sec), which may step down to `compactWindowSec` on slower devices. */
+  get activeWindowSec(): number {
+    return this.activeWindowSamples / 16000;
   }
 
   reset(): void {
@@ -162,39 +219,61 @@ export class ZipaStreamingFrontend {
     return alignedEnd - this.processedEnd >= this.hopSamples;
   }
 
+  private updateAdaptiveWindow(inferenceMs: number): void {
+    if (this.compactWindowSamples >= this.windowSamples) return;
+    this.emaInferenceMs =
+      this.emaInferenceMs === 0 ? inferenceMs : this.emaInferenceMs * 0.7 + inferenceMs * 0.3;
+    const shouldCompact =
+      this.emaInferenceMs >= ADAPTIVE_DOWNSHIFT_MS && this.emaInferenceMs <= ADAPTIVE_MAX_COMPACT_MS;
+    const shouldRestore =
+      this.emaInferenceMs <= ADAPTIVE_UPSHIFT_MS || this.emaInferenceMs > ADAPTIVE_MAX_COMPACT_MS + 40;
+    if (shouldCompact && this.activeWindowSamples !== this.compactWindowSamples) {
+      this.activeWindowSamples = this.compactWindowSamples;
+      this.activeLeftMarginFrames = this.compactLeftMarginFrames;
+    } else if (shouldRestore && this.activeWindowSamples !== this.windowSamples) {
+      this.activeWindowSamples = this.windowSamples;
+      this.activeLeftMarginFrames = this.leftMarginFrames;
+    }
+  }
+
   /**
    * Extracts bit-identical Kaldi 80-bin fbank features for window `[ws, we)` using the O(1)
-   * interior-frame ring cache so only newly arrived frames + 2 edge frames run FFT.
+   * interior-frame ring cache so only newly arrived frames + 2 edge frames run FFT, optionally
+   * appending `rightPadFrames` exact Kaldi silence frames at the right edge.
    */
   private extractWindowFbank(pcm: Float32Array, ws: number): { data: Float32Array; numFrames: number } {
     const numSamples = pcm.length;
-    const numFrames = fbankFrameCount(numSamples);
-    const needed = numFrames * FBANK_NUM_BINS;
+    const realFrames = fbankFrameCount(numSamples);
+    const totalFrames = realFrames > 0 ? realFrames + this.rightPadFrames : 0;
+    const needed = totalFrames * FBANK_NUM_BINS;
     if (this.featScratch.length < needed) {
       this.featScratch = new Float32Array(needed);
     }
     const out = needed === this.featScratch.length ? this.featScratch : this.featScratch.subarray(0, needed);
-    if (numFrames <= 0) return { data: out, numFrames: 0 };
+    if (realFrames <= 0) return { data: out, numFrames: 0 };
 
     const wsFbank = Math.round(ws / FBANK_FRAME_SHIFT);
-    const exactAligned = wsFbank * FBANK_FRAME_SHIFT === ws && numFrames * FBANK_FRAME_SHIFT === numSamples;
+    const exactAligned = wsFbank * FBANK_FRAME_SHIFT === ws && realFrames * FBANK_FRAME_SHIFT === numSamples;
 
-    for (let f = 0; f < numFrames; f++) {
+    for (let f = 0; f < realFrames; f++) {
       const dstOff = f * FBANK_NUM_BINS;
-      if (exactAligned && f > 0 && f < numFrames - 1) {
+      if (exactAligned && f > 0 && f < realFrames - 1) {
         const globalF = wsFbank + f;
         const slot = globalF & FBANK_RING_MASK;
         const ringOff = slot * FBANK_NUM_BINS;
         if (this.fbankRingTag[slot] !== globalF) {
-          computeKaldiFbankSingleFrame(pcm, numSamples, f, numFrames, this.fbankRingData, ringOff);
+          computeKaldiFbankSingleFrame(pcm, numSamples, f, realFrames, this.fbankRingData, ringOff);
           this.fbankRingTag[slot] = globalF;
         }
         out.set(this.fbankRingData.subarray(ringOff, ringOff + FBANK_NUM_BINS), dstOff);
       } else {
-        computeKaldiFbankSingleFrame(pcm, numSamples, f, numFrames, out, dstOff);
+        computeKaldiFbankSingleFrame(pcm, numSamples, f, realFrames, out, dstOff);
       }
     }
-    return { data: out, numFrames };
+    if (this.rightPadFrames > 0) {
+      out.fill(FBANK_SILENCE_VALUE, realFrames * FBANK_NUM_BINS, needed);
+    }
+    return { data: out, numFrames: totalFrames };
   }
 
   /**
@@ -211,10 +290,13 @@ export class ZipaStreamingFrontend {
     this.busy = true;
     const gen = this.generation;
     try {
+      const curWinSamples = this.activeWindowSamples;
+      const curLeftMargin = this.activeLeftMarginFrames;
       const we = alignedEnd;
-      const ws = Math.max(0, we - this.windowSamples);
+      const ws = Math.max(0, we - curWinSamples);
       const wsFrame = ws / SAMPLES_PER_OUTPUT_FRAME;
       const pcm = this.buf.subarray(ws - this.bufStart, we - this.bufStart);
+      const maxRealOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
 
       let peak = 0;
       const newFrom = Math.max(ws, this.processedEnd) - ws;
@@ -236,7 +318,7 @@ export class ZipaStreamingFrontend {
         // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or true silence
         // past right-context hangover: synthesize "certain blank" rows at 0% CPU.
         silent = true;
-        numOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
+        numOut = maxRealOut;
         logProbs = new Float32Array(numOut * ZIPA_VOCAB_SIZE).fill(-30);
         for (let f = 0; f < numOut; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       } else {
@@ -244,14 +326,17 @@ export class ZipaStreamingFrontend {
         const out = await this.runner(data, numFrames);
         if (gen !== this.generation) return null;
         logProbs = out.logProbs;
-        numOut = out.numOutFrames;
+        numOut = Math.min(out.numOutFrames, maxRealOut);
       }
       if (gen !== this.generation) return null;
       const inferenceMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+      if (!silent && pcm.length >= curWinSamples) {
+        this.updateAdaptiveWindow(inferenceMs);
+      }
 
       // Rows to write: skip the untrusted left margin unless this is the very first window.
       // Silent windows only fill the newly received region (older rows hold real speech).
-      const firstTrusted = ws === 0 ? 0 : this.leftMarginFrames;
+      const firstTrusted = ws === 0 ? 0 : curLeftMargin;
       const prevEndFrame = this.processedEnd / SAMPLES_PER_OUTPUT_FRAME;
       // never leave a gap: if the trusted region starts after what we already have, start earlier
       const writeFrom = silent
@@ -261,11 +346,11 @@ export class ZipaStreamingFrontend {
       const tokenLogProbs = logProbs.slice(writeFrom * ZIPA_VOCAB_SIZE, numOut * ZIPA_VOCAB_SIZE);
 
       this.processedEnd = we;
-      const nextWs = Math.max(0, we + this.hopSamples - this.windowSamples);
+      const nextWs = Math.max(0, we + this.hopSamples - this.activeWindowSamples);
       const commitBefore = final
         ? wsFrame + numOut
         : nextWs > 0
-          ? nextWs / SAMPLES_PER_OUTPUT_FRAME + this.leftMarginFrames
+          ? nextWs / SAMPLES_PER_OUTPUT_FRAME + this.activeLeftMarginFrames
           : 0;
 
       return {

@@ -168,11 +168,11 @@
   border-radius: 7px;
   border-bottom: 2.5px solid transparent;
   transition:
-    color 0.14s ease,
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    box-shadow 0.16s ease,
-    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    color 0.06s ease,
+    background-color 0.06s ease,
+    border-color 0.06s ease,
+    box-shadow 0.08s ease,
+    transform 0.07s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
 }
 
@@ -236,7 +236,7 @@
   );
   z-index: -1;
   pointer-events: none;
-  transition: background 0.08s linear;
+  transition: background 0.04s linear;
 }
 
 /* Glowing K-song left-to-right progress bar right beneath the active syllable */
@@ -251,7 +251,7 @@
   background: var(--ch-current-border);
   box-shadow: 0 0 10px var(--ch-current-glow);
   pointer-events: none;
-  transition: width 0.08s linear;
+  transition: width 0.04s linear;
 }
 
 .theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-meaning.is-chant-current {

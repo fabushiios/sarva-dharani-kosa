@@ -50,7 +50,8 @@ let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
 const statusListeners = new Set<(s: PhoneRecognizerStatus) => void>();
 let chunkSink: ((chunk: FrontendChunk, gen?: number) => void) | null = null;
-let runtimeErrorSink: ((message: string) => void) | null = null;
+let ackSink: ((gen?: number) => void) | null = null;
+let runtimeErrorSink: ((message: string, gen?: number) => void) | null = null;
 let flushWaiters: Array<{ gen: number; resolve: () => void }> = [];
 let nextSessionGen = 1;
 
@@ -144,6 +145,9 @@ export function ensurePhoneRecognizer(): void {
       case 'chunk':
         if (msg.chunk && chunkSink) chunkSink(msg.chunk, msg.gen);
         break;
+      case 'ack':
+        ackSink?.(msg.gen);
+        break;
       case 'flushed': {
         const ws = flushWaiters;
         flushWaiters = [];
@@ -156,7 +160,7 @@ export function ensurePhoneRecognizer(): void {
           worker?.terminate();
           worker = null;
         } else {
-          runtimeErrorSink?.(msg.message ?? '端侧推理异常');
+          runtimeErrorSink?.(msg.message ?? '端侧推理异常', msg.gen);
         }
         break;
       default:
@@ -353,6 +357,7 @@ export class PhoneticChantingEngine {
   private pendingLen = 0;
   private standard: PronunciationStandard;
   private active = false;
+  private workerInFlight = false;
   private sessionGen = 0;
 
   constructor(
@@ -371,6 +376,9 @@ export class PhoneticChantingEngine {
     if (!PhoneticChantingEngine.isReady() || !worker) return false;
     const gen = nextSessionGen++;
     this.sessionGen = gen;
+    this.workerInFlight = false;
+    this.pendingPcm = [];
+    this.pendingLen = 0;
     this.resampler = new StreamingResampler16k(inputSampleRate);
     this.session = new PhoneticChantSession(
       queue.map(chantingTargetToLexicon),
@@ -385,12 +393,26 @@ export class PhoneticChantingEngine {
     );
     worker.postMessage({ type: 'reset', gen });
     chunkSink = (chunk, chunkGen) => {
-      if (this.active && this.session && (chunkGen === undefined || chunkGen === this.sessionGen)) {
+      if (!this.active || !this.session) return;
+      if (chunkGen !== undefined && chunkGen !== this.sessionGen) return;
+      try {
         this.session.ingest(chunk);
+      } finally {
+        this.workerInFlight = false;
+        this.flushPendingPcm(320);
       }
     };
-    runtimeErrorSink = (message) => {
-      if (this.active) this.callbacks.onError?.(message);
+    ackSink = (ackGen) => {
+      if (!this.active) return;
+      if (ackGen !== undefined && ackGen !== this.sessionGen) return;
+      this.workerInFlight = false;
+      this.flushPendingPcm(320);
+    };
+    runtimeErrorSink = (message, errGen) => {
+      if (!this.active) return;
+      if (errGen !== undefined && errGen !== this.sessionGen) return;
+      this.workerInFlight = false;
+      this.callbacks.onError?.(message);
     };
     this.active = true;
     return true;
@@ -441,6 +463,34 @@ export class PhoneticChantingEngine {
     this.session?.jumpToSyllable(completedInLine);
   }
 
+  /**
+   * Single-flight coalesced PCM delivery: while the worker is executing WASM inference, newly
+   * captured audio accumulates locally in `pendingPcm` and is transferred as ONE fresh buffer
+   * the instant the worker finishes. This guarantees zero IPC queue backlog and strict 1.0x
+   * real-time tracking even when per-window inference exceeds `hopSec`.
+   */
+  private flushPendingPcm(minSamples: number, force = false): void {
+    if (!this.active || !worker || this.pendingLen === 0) return;
+    if (!force && (this.workerInFlight || this.pendingLen < minSamples)) return;
+    const buf =
+      this.pendingPcm.length === 1 &&
+      this.pendingPcm[0].byteOffset === 0 &&
+      this.pendingPcm[0].byteLength === this.pendingPcm[0].buffer.byteLength
+        ? this.pendingPcm[0]
+        : new Float32Array(this.pendingLen);
+    if (buf !== this.pendingPcm[0]) {
+      let off = 0;
+      for (const p of this.pendingPcm) {
+        buf.set(p, off);
+        off += p.length;
+      }
+    }
+    this.pendingPcm = [];
+    this.pendingLen = 0;
+    if (!force) this.workerInFlight = true;
+    worker.postMessage({ type: 'pcm', samples: buf, gen: this.sessionGen }, [buf.buffer]);
+  }
+
   /** Feeds microphone PCM at the capture sample rate. */
   pushPcm(samples: Float32Array): void {
     if (!this.active || !worker || !this.resampler) return;
@@ -448,24 +498,15 @@ export class PhoneticChantingEngine {
     if (pcm16.length === 0) return;
     this.pendingPcm.push(pcm16);
     this.pendingLen += pcm16.length;
-    // batch ~20 ms (1 output frame) per message for minimal latency
-    if (this.pendingLen >= 320) {
-      const buf = new Float32Array(this.pendingLen);
-      let off = 0;
-      for (const p of this.pendingPcm) {
-        buf.set(p, off);
-        off += p.length;
-      }
-      this.pendingPcm = [];
-      this.pendingLen = 0;
-      worker.postMessage({ type: 'pcm', samples: buf, gen: this.sessionGen }, [buf.buffer]);
-    }
+    this.flushPendingPcm(320);
   }
 
   /** Processes remaining audio and flushes pending line scores. */
   async finish(): Promise<void> {
     if (!this.active || !worker) return;
     const gen = this.sessionGen;
+    // Deliver any audio buffered while the last inference was in flight before flushing
+    this.flushPendingPcm(1, true);
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 1500);
       flushWaiters.push({
@@ -482,7 +523,9 @@ export class PhoneticChantingEngine {
 
   dispose(): void {
     this.active = false;
+    this.workerInFlight = false;
     chunkSink = null;
+    ackSink = null;
     runtimeErrorSink = null;
     this.session = null;
     this.resampler = null;

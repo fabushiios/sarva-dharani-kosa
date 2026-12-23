@@ -45,6 +45,8 @@ const ctx = self as unknown as {
 let frontend: ZipaStreamingFrontend | null = null;
 let pumping = false;
 let flushRequested = false;
+let pcmNeedsAck = false;
+let pcmAckGen = 0;
 let currentSessionGen = 0;
 
 const MIN_MODEL_BYTES = 10 * 1024 * 1024;
@@ -203,15 +205,16 @@ async function init(msg: InitMsg): Promise<void> {
     }
   };
   const loadMs = performance.now() - t0;
-  // Warm up both the startup min-window shape (0.16 s -> [1, 16, 80]) and the steady-state
-  // 1.0 s window shape ([1, 100, 80]) so WASM SIMD kernels and arena are verified & hot.
+  // Warm up both the startup min-window shape (0.16 s + right-pad -> [1, 24, 80]) and the
+  // steady-state window shape (0.96 s + right-pad -> [1, 104, 80]) so WASM SIMD kernels & arena are hot.
   const t1 = performance.now();
   const warm = new ZipaStreamingFrontend(runner);
-  const noise = new Float32Array(16000);
+  const steadySamples = Math.round(warm.opts.windowSec * 16000);
+  const noise = new Float32Array(Math.max(steadySamples, 2560));
   for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
   warm.pushPcm(noise.subarray(0, 2560));
   await warm.step(false);
-  warm.pushPcm(noise.subarray(2560));
+  warm.pushPcm(noise.subarray(2560, steadySamples));
   await warm.step(true);
   frontend = new ZipaStreamingFrontend(runner);
   ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1 });
@@ -226,13 +229,25 @@ async function pump(): Promise<void> {
   pumping = true;
   let hadError = false;
   const genAtStart = currentSessionGen;
+  let postedChunkForGen = false;
   try {
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
       const ch = await frontend.step(false);
-      if (!ch) break;
+      if (!ch) {
+        if (gen !== currentSessionGen) continue;
+        break;
+      }
       if (gen === currentSessionGen) {
         postChunk(ch, gen);
+        postedChunkForGen = true;
+      }
+    }
+    if (pcmNeedsAck) {
+      const ackGen = pcmAckGen;
+      pcmNeedsAck = false;
+      if (!postedChunkForGen && ackGen === currentSessionGen) {
+        ctx.postMessage({ type: 'ack', gen: ackGen });
       }
     }
     if (flushRequested) {
@@ -246,14 +261,19 @@ async function pump(): Promise<void> {
     hadError = true;
     const wasFlushing = flushRequested;
     flushRequested = false;
-    ctx.postMessage({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+    pcmNeedsAck = false;
+    ctx.postMessage({
+      type: 'error',
+      message: e instanceof Error ? e.message : String(e),
+      gen: genAtStart,
+    });
     if (wasFlushing) ctx.postMessage({ type: 'flushed', gen: genAtStart });
   } finally {
     pumping = false;
   }
   // Never spin in a tight microtask loop after an error; wait for the next incoming message
   // so ctx.onmessage is never starved.
-  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested)) void pump();
+  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested || pcmNeedsAck)) void pump();
 }
 
 type WorkerMsg =
@@ -273,6 +293,8 @@ ctx.onmessage = (ev: MessageEvent) => {
     case 'pcm':
       if (frontend && msg.samples && (msg.gen === undefined || msg.gen === currentSessionGen)) {
         frontend.pushPcm(msg.samples);
+        pcmNeedsAck = true;
+        pcmAckGen = currentSessionGen;
         void pump();
       }
       break;
@@ -285,6 +307,7 @@ ctx.onmessage = (ev: MessageEvent) => {
     case 'reset':
       currentSessionGen = msg.gen ?? currentSessionGen + 1;
       flushRequested = false;
+      pcmNeedsAck = false;
       frontend?.reset();
       break;
     default:

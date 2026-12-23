@@ -632,7 +632,7 @@ export class ChantingVideoCanvasRecorder {
       this.recorder = recorder;
       this.active = true;
 
-      // 20 fps steady repaint interval (takes ~1ms/frame, stays alive even if rAF throttles)
+      // ~16 fps steady repaint interval (smooth karaoke video without starving main-thread recognition)
       this.timerId = window.setInterval(() => {
         if (!this.active || this.paused || !this.ctx || !this.latestSnapshot) return;
         renderChantingVideoFrame(
@@ -642,7 +642,7 @@ export class ChantingVideoCanvasRecorder {
           this.latestSnapshot,
           this.aspect
         );
-      }, 50);
+      }, 62);
 
       return true;
     } catch {
@@ -654,9 +654,22 @@ export class ChantingVideoCanvasRecorder {
   public updateSnapshot(snapshot: ChantingVideoFrameSnapshot): void {
     this.latestSnapshot = snapshot;
     this.dharaniTitle = snapshot.dharaniTitle;
-    if (this.active && !this.paused && this.ctx) {
-      renderChantingVideoFrame(this.ctx, this.width, this.height, snapshot, this.aspect);
-    }
+  }
+
+  public updateTelemetry(
+    waveformBars: readonly number[],
+    meterLevel: number,
+    elapsedSec: number,
+    recognizedSnippet: string
+  ): void {
+    if (!this.latestSnapshot) return;
+    this.latestSnapshot = {
+      ...this.latestSnapshot,
+      waveformBars,
+      meterLevel,
+      elapsedSec,
+      recognizedSnippet,
+    };
   }
 
   public pause(): void {

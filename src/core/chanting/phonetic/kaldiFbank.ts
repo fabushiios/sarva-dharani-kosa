@@ -26,6 +26,8 @@ const PREEMPH = 0.97;
 const LOW_FREQ = 20;
 const HIGH_FREQ = -400; // relative to Nyquist -> 7600 Hz
 const FLOAT32_EPS = 1.1920928955078125e-7;
+/** Exact Kaldi log-Mel value of a pure-silence frame (`Math.log(FLOAT32_EPS)`). */
+export const FBANK_SILENCE_VALUE = Math.log(FLOAT32_EPS);
 
 let cachedWindow: Float64Array | null = null;
 let cachedMel: { start: Int32Array; weights: Float64Array[] } | null = null;

@@ -470,7 +470,7 @@ export class StreamingRecitationTracker {
       this.displayedCompleted = decided;
       this.lastFill = 0;
     }
-    if (bestCompleted === this.displayedCompleted) {
+    if (bestCompleted >= this.displayedCompleted) {
       this.lastFill = Math.max(this.lastFill, fill);
     }
 

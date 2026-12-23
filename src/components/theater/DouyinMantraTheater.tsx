@@ -3001,10 +3001,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         activeSyllableFill: effectiveChantingProgress.activeSyllableFill,
         prevLinesByLayer: prevMap,
         nextLinesByLayer: nextMap,
-        recognizedSnippet: chantingTelemetry.recognizedSnippet,
-        meterLevel: chantingTelemetry.meterLevel,
-        waveformBars: chantingTelemetry.waveformBars,
-        elapsedSec: chantingTelemetry.elapsedSec,
+        recognizedSnippet: '',
+        meterLevel: 0,
+        waveformBars: [],
+        elapsedSec: 0,
       };
     },
     [
@@ -3023,10 +3023,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       activeChantingTarget,
       effectiveChantingProgress.completedCount,
       effectiveChantingProgress.activeSyllableFill,
-      chantingTelemetry.recognizedSnippet,
-      chantingTelemetry.meterLevel,
-      chantingTelemetry.waveformBars,
-      chantingTelemetry.elapsedSec,
     ]
   );
 

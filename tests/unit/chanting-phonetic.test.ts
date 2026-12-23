@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getMandarinPinyinsForChar } from '../../src/core/chanting/chantingAlignmentEngine';
 import { fbankFrameCount, computeKaldiFbank } from '../../src/core/chanting/phonetic/kaldiFbank';
@@ -401,42 +401,56 @@ describe('phonetic chant session', () => {
   });
 });
 
-describe('streaming frontend speed, incremental fbank exactness, hangover & reset safety', () => {
-  it('matches full computeKaldiFbank bit-for-bit across overlapping hops and applies trailing right-context hangover', async () => {
-    const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
+describe('streaming frontend speed, incremental fbank exactness, hangover, right-pad & adaptive window', () => {
+  it('matches full computeKaldiFbank bit-for-bit across overlapping hops, appends exact silence right-pad, and applies trailing hangover', async () => {
+    const { ZipaStreamingFrontend, ZIPA_DEFAULT_RIGHT_PAD_FRAMES } = await import(
+      '../../src/core/chanting/phonetic/streamingFrontend'
+    );
+    const { FBANK_SILENCE_VALUE } = await import('../../src/core/chanting/phonetic/kaldiFbank');
     const pcm = new Float32Array(32000); // 2.0 s @ 16 kHz
     for (let i = 0; i < pcm.length; i++) {
       pcm[i] = Math.sin(i * 0.08) * 0.25 + Math.cos(i * 0.19) * 0.12;
     }
     let maxDiff = 0;
+    let padChecked = 0;
     let captured: Float32Array | null = null;
+    let capturedFrames = 0;
     const fe = new ZipaStreamingFrontend(async (feats, numFeatFrames) => {
       captured = feats.slice(0, numFeatFrames * 80);
-      const numOutFrames = Math.floor(numFeatFrames / 2);
+      capturedFrames = numFeatFrames;
+      const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
       const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
       for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       return { logProbs, numOutFrames };
     });
+    const winSamples = Math.round(fe.opts.windowSec * 16000);
     for (let pos = 0; pos < pcm.length; pos += 640) {
       fe.pushPcm(pcm.subarray(pos, Math.min(pcm.length, pos + 640)));
       const ch = await fe.step(false);
       if (ch && captured) {
         const we = ch.audioEndFrame * 320;
-        const ws = Math.max(0, we - 16000);
+        const ws = Math.max(0, we - winSamples);
         const ref = computeKaldiFbank(pcm.subarray(ws, we));
+        expect(capturedFrames).toBe(ref.numFrames + ZIPA_DEFAULT_RIGHT_PAD_FRAMES);
         for (let i = 0; i < ref.data.length; i++) {
           const d = Math.abs(ref.data[i] - captured[i]);
           if (d > maxDiff) maxDiff = d;
         }
+        // Trailing right-pad frames must equal exact Kaldi silence floor
+        for (let i = ref.data.length; i < captured.length; i++) {
+          expect(captured[i]).toBeCloseTo(FBANK_SILENCE_VALUE, 5);
+        }
+        padChecked++;
       }
     }
     expect(maxDiff).toBe(0);
+    expect(padChecked).toBeGreaterThan(20);
 
     // Trailing silence hangover: runs inference for 240 ms (6 x 40 ms hops) after voice stops, then skips
     let calls = 0;
     const feHang = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
       calls += 1;
-      const numOutFrames = Math.floor(numFeatFrames / 2);
+      const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
       const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
       for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       return { logProbs, numOutFrames };
@@ -471,8 +485,8 @@ describe('streaming frontend speed, incremental fbank exactness, hangover & rese
     expect(feRace.hasPendingHop()).toBe(true);
   });
 
-  it('never passes < 10 fbank frames to ZIPA Conv2dSubsampling on startup hops, micro-flushes, or tiny option overrides', async () => {
-    const { ZipaStreamingFrontend, ZIPA_HARD_MIN_FEAT_FRAMES } = await import(
+  it('never passes < 10 fbank frames to ZIPA Conv2dSubsampling and eliminates the 80 ms right-edge truncation via right-pad', async () => {
+    const { ZipaStreamingFrontend, ZIPA_HARD_MIN_FEAT_FRAMES, ZIPA_DEFAULT_RIGHT_PAD_FRAMES } = await import(
       '../../src/core/chanting/phonetic/streamingFrontend'
     );
     const seenFeatFrames: number[] = [];
@@ -497,7 +511,7 @@ describe('streaming frontend speed, incremental fbank exactness, hangover & rese
       return { logProbs, numOutFrames };
     };
 
-    // 1. Real-time 20 ms streaming from t = 0 through 1.5 s
+    // 1. Real-time 20 ms streaming from t = 0 through 1.5 s — every chunk covers up to exact audioEndFrame!
     const fe = new ZipaStreamingFrontend(strictZipaConvRunner);
     for (let pos = 0; pos < 24000; pos += 320) {
       const chunk = new Float32Array(320);
@@ -506,10 +520,12 @@ describe('streaming frontend speed, incremental fbank exactness, hangover & rese
       if (fe.hasPendingHop()) {
         const out = await fe.step(false);
         expect(out).not.toBeNull();
+        // Zero 80 ms right-edge blind spot: chunk writes all the way up to audioEndFrame
+        expect(out!.startFrame + out!.numFrames).toBe(out!.audioEndFrame);
       }
     }
     expect(seenFeatFrames.length).toBeGreaterThan(20);
-    expect(Math.min(...seenFeatFrames)).toBeGreaterThanOrEqual(16);
+    expect(Math.min(...seenFeatFrames)).toBeGreaterThanOrEqual(16 + ZIPA_DEFAULT_RIGHT_PAD_FRAMES);
 
     // 2. Micro-flush after only 40 ms (640 samples = 4 fbank frames) or 80 ms (8 fbank frames)
     for (const microSamples of [320, 640, 960, 1280]) {
@@ -522,10 +538,11 @@ describe('streaming frontend speed, incremental fbank exactness, hangover & rese
       expect(flushed!.numFrames).toBe(microSamples / 320);
     }
 
-    // 3. Even if caller forces tiny minWindowSec=0.04, hard floor (>= 10 frames) protects ONNX
+    // 3. Even if caller forces tiny minWindowSec=0.04 and rightPadFrames=0, hard floor (>= 10 frames) protects ONNX
     const feOverride = new ZipaStreamingFrontend(strictZipaConvRunner, {
       hopSec: 0.04,
       minWindowSec: 0.04,
+      rightPadFrames: 0,
     });
     feOverride.pushPcm(new Float32Array(640).fill(0.15)); // 40 ms -> must wait
     expect(feOverride.hasPendingHop()).toBe(false);
@@ -534,6 +551,66 @@ describe('streaming frontend speed, incremental fbank exactness, hangover & rese
     const first = await feOverride.step(false);
     expect(first).not.toBeNull();
     expect(seenFeatFrames[seenFeatFrames.length - 1]).toBeGreaterThanOrEqual(ZIPA_HARD_MIN_FEAT_FRAMES);
+  });
+
+  it('adaptively compacts windowSec on slow inference and skips stale intermediate hops with zero frame gaps', async () => {
+    const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
+    let delayMs = 155;
+    const origNow = performance.now.bind(performance);
+    let fakeClock = 1000;
+    const spyNow = () => fakeClock;
+    (performance as unknown as { now: () => number }).now = spyNow;
+    try {
+      const fe = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
+        fakeClock += delayMs;
+        const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
+        const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+        for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+        return { logProbs, numOutFrames };
+      });
+      expect(fe.activeWindowSec).toBeCloseTo(0.96, 2);
+      // Push 1.0 s + several coalesced 160 ms chunks simulating slow-device single-flight
+      const loud = new Float32Array(16000).map((_, i) => Math.sin(i * 0.1) * 0.25);
+      fe.pushPcm(loud);
+      let prevEnd = 0;
+      const c1 = await fe.step(false);
+      expect(c1).not.toBeNull();
+      prevEnd = c1!.startFrame + c1!.numFrames;
+      // After steady-state 155 ms inference, activeWindowSec compacts to 0.72 s
+      expect(fe.activeWindowSec).toBeCloseTo(0.72, 2);
+      const batch = new Float32Array(2560).map((_, i) => Math.sin(i * 0.12) * 0.25); // 160 ms coalesced
+      fe.pushPcm(batch);
+      const c2 = await fe.step(false);
+      expect(c2).not.toBeNull();
+      // Zero gap: c2 starts at or before prevEnd and extends to the newest audioEndFrame
+      expect(c2!.startFrame).toBeLessThanOrEqual(prevEnd);
+      expect(c2!.startFrame + c2!.numFrames).toBe(c2!.audioEndFrame);
+      // When device speeds back up (< 105 ms), activeWindowSec restores to 0.96 s
+      delayMs = 50;
+      for (let i = 0; i < 6; i++) {
+        fe.pushPcm(batch);
+        await fe.step(false);
+      }
+      expect(fe.activeWindowSec).toBeCloseTo(0.96, 2);
+    } finally {
+      (performance as unknown as { now: () => number }).now = origNow;
+    }
+  });
+
+  it('fills activeFill to 0.95 immediately when bestCompleted leads displayedCompleted during fast chanting', () => {
+    const prons = KOTINAM.map((s) => compileSyllablePronunciation(s, getMandarinPinyinsForChar));
+    const dec = prons.map((p) => ({
+      variants: p.variants.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost })),
+    }));
+    const g = buildRecitationGraph(dec);
+    // High advanceMarginNats keeps displayedCompleted at 0 while bestCompleted reaches 1
+    const tracker = new StreamingRecitationTracker(g, { advanceMarginNats: 50 });
+    const { data, numFrames } = synthTokens(['k', 'o'], { lead: 2, gap: 1, tail: 6 });
+    const cls = tokenMatrixToClassMatrix(data, numFrames);
+    const upd = tracker.ingest(0, cls, numFrames, 0);
+    expect(upd.bestCompleted).toBeGreaterThanOrEqual(1);
+    expect(upd.completed).toBe(0);
+    expect(upd.activeFill).toBeCloseTo(0.95, 2);
   });
 });
 
@@ -680,5 +757,114 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     expect(readyHtml).toContain('开始念诵');
     expect(readyHtml).toContain('精准跟诵');
     expect(readyHtml).not.toContain('基础跟诵');
+  });
+
+  it('coalesces buffered PCM into a single worker message while inference is in flight (zero IPC queue backlog)', async () => {
+    const origWindow = (globalThis as { window?: unknown }).window;
+    const origWorker = (globalThis as { Worker?: unknown }).Worker;
+    const posted: Array<{ type: string; samples?: Float32Array; gen?: number }> = [];
+    let workerInstance: {
+      onmessage: ((ev: MessageEvent) => void) | null;
+      onerror: ((ev: ErrorEvent) => void) | null;
+      postMessage: (msg: { type: string; samples?: Float32Array; gen?: number }) => void;
+      terminate: () => void;
+    } | null = null;
+
+    class MockWorker {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      onerror: ((ev: ErrorEvent) => void) | null = null;
+      constructor() {
+        workerInstance = this;
+      }
+      postMessage(msg: { type: string; samples?: Float32Array; gen?: number }) {
+        posted.push(msg);
+        if (msg.type === 'init') {
+          this.onmessage?.({ data: { type: 'ready', loadMs: 10 } } as MessageEvent);
+        }
+      }
+      terminate() {
+        // noop
+      }
+    }
+
+    vi.resetModules();
+    try {
+      (globalThis as { window?: unknown }).window = { location: { origin: 'https://sarvakosa.com' } };
+      (globalThis as { Worker?: unknown }).Worker = MockWorker;
+
+      const mod = await import('../../src/services/chanting/phoneticChantingEngine');
+      mod.ensurePhoneRecognizer();
+      expect(mod.PhoneticChantingEngine.isReady()).toBe(true);
+
+      const engine = new mod.PhoneticChantingEngine({
+        onProgress: () => {},
+        onLineCompleted: () => {},
+        onLineScored: () => {},
+      });
+      const dummyTarget = {
+        verseIdx: 0,
+        segmentIdx: 0,
+        segmentKey: 'v0-s0',
+        trackingMode: 'syllable' as const,
+        units: [
+          {
+            sylIndex: 0,
+            iastRaw: 'na',
+            iastNorm: 'na',
+            modernCoreChars: ['拿'],
+            modernSubChars: [],
+            classicalChars: ['曩'],
+            displayByLayer: { phonetic: '拿' },
+          },
+        ],
+      };
+      expect(engine.start([dummyTarget as never], 16000)).toBe(true);
+      const resetMsg = posted.find((m) => m.type === 'reset');
+      expect(resetMsg?.gen).toBeDefined();
+      const gen = resetMsg!.gen!;
+
+      // Push 6 consecutive 20 ms chunks while the worker has NOT yet replied to the first one
+      for (let i = 0; i < 6; i++) {
+        engine.pushPcm(new Float32Array(320).fill(0.1));
+      }
+      const pcmMsgsBeforeReply = posted.filter((m) => m.type === 'pcm');
+      expect(pcmMsgsBeforeReply.length).toBe(1);
+      expect(pcmMsgsBeforeReply[0].samples?.length).toBe(320);
+
+      // Worker finishes first message (returns ack) -> remaining 5 x 320 = 1600 samples arrive as ONE coalesced buffer!
+      workerInstance!.onmessage?.({ data: { type: 'ack', gen } } as MessageEvent);
+      const pcmMsgsAfterAck = posted.filter((m) => m.type === 'pcm');
+      expect(pcmMsgsAfterAck.length).toBe(2);
+      expect(pcmMsgsAfterAck[1].samples?.length).toBe(1600);
+
+      // Push 3 more chunks during second in-flight inference, then simulate a chunk reply
+      for (let i = 0; i < 3; i++) {
+        engine.pushPcm(new Float32Array(320).fill(0.1));
+      }
+      expect(posted.filter((m) => m.type === 'pcm').length).toBe(2);
+      workerInstance!.onmessage?.({
+        data: {
+          type: 'chunk',
+          gen,
+          chunk: {
+            startFrame: 0,
+            numFrames: 0,
+            tokenLogProbs: new Float32Array(0),
+            commitBefore: 0,
+            inferenceMs: 80,
+            audioEndFrame: 6,
+          },
+        },
+      } as MessageEvent);
+      const pcmMsgsAfterChunk = posted.filter((m) => m.type === 'pcm');
+      expect(pcmMsgsAfterChunk.length).toBe(3);
+      expect(pcmMsgsAfterChunk[2].samples?.length).toBe(960);
+
+      engine.dispose();
+    } finally {
+      (globalThis as { window?: unknown }).window = origWindow;
+      (globalThis as { Worker?: unknown }).Worker = origWorker;
+      vi.resetModules();
+    }
   });
 });

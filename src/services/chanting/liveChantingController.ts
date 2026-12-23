@@ -51,7 +51,7 @@ type ProgressSource = 'phonetic' | 'manual';
 
 /** Approximate recognition latency (ms) behind actual spoken audio per tracking source */
 const SOURCE_LAG_MS: Record<ProgressSource, number> = {
-  phonetic: 160,
+  phonetic: 120,
   manual: 0,
 };
 
@@ -123,12 +123,29 @@ export interface LiveChantingCallbacks {
 
 const PCM_CAPTURE_WORKLET_CODE = `
 class ChantingPcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this._batchSize = Math.max(128, Math.round((typeof sampleRate === 'number' ? sampleRate : 48000) * 0.016));
+    this._buf = new Float32Array(this._batchSize);
+    this._offset = 0;
+  }
   process(inputs) {
     const input = inputs[0];
     if (input && input[0] && input[0].length > 0) {
-      const copy = new Float32Array(input[0].length);
-      copy.set(input[0]);
-      this.port.postMessage(copy.buffer, [copy.buffer]);
+      const src = input[0];
+      let read = 0;
+      while (read < src.length) {
+        const take = Math.min(this._batchSize - this._offset, src.length - read);
+        this._buf.set(src.subarray(read, read + take), this._offset);
+        this._offset += take;
+        read += take;
+        if (this._offset >= this._batchSize) {
+          const out = this._buf;
+          this._buf = new Float32Array(this._batchSize);
+          this._offset = 0;
+          this.port.postMessage(out.buffer, [out.buffer]);
+        }
+      }
     }
     return true;
   }
@@ -316,6 +333,7 @@ export class LiveChantingController {
   /** 8 perceptual vocal formant sub-bands for live mic waveform meter */
   private prevNormSpectrum: Float32Array = new Float32Array(8);
   private waveformBars: number[] = new Array<number>(20).fill(0.06);
+  private meterLevel = 0;
 
   private activeElapsedMs = 0;
   private lastResumeWallMs = 0;
@@ -455,6 +473,7 @@ export class LiveChantingController {
     this.lineAdvanceLocked = false;
     this.lastEmittedFill = 0;
     this.lastTelemetryWallMs = 0;
+    this.meterLevel = 0;
     this.acousticState = createAcousticDetectorState();
 
     if (!isMicrophoneApiAvailable()) {
@@ -743,6 +762,11 @@ export class LiveChantingController {
     if (this.state !== 'listening' || !this.analyser) return;
 
     const nowMs = performance.now();
+    // Phonetic tracking runs directly on raw AudioWorklet PCM -> ZIPA ONNX worker, so this loop
+    // only drives visual waveform bars & mic-level telemetry; ~13 fps keeps React + main thread light.
+    if (nowMs - this.lastTelemetryWallMs < 75) return;
+    this.lastTelemetryWallMs = nowMs;
+
     this.analyser.getFloatTimeDomainData(this.timeBuf);
     this.analyser.getByteFrequencyData(this.freqBuf);
 
@@ -760,21 +784,25 @@ export class LiveChantingController {
       syllableComplexity: 1,
     });
 
-    // Throttle visual waveform & telemetry UI updates to ~30fps
-    if (nowMs - this.lastTelemetryWallMs >= 32) {
-      this.lastTelemetryWallMs = nowMs;
-      const nextBar = Math.max(0.06, Math.min(1, acousticStep.meterLevel));
-      this.waveformBars = [...this.waveformBars.slice(1), nextBar];
-      this.callbacks.onTelemetry({
-        meterLevel: acousticStep.meterLevel,
-        waveformBars: this.waveformBars,
-        isVoiced: acousticStep.isVoiced,
-        recognizedSnippet: this.recognizedSnippet,
-        elapsedSec: this.getElapsedSec(),
-        activeEngine: this.activeEngine,
-        notice: this.notice,
-      });
-    }
+    const elapsedSec = this.getElapsedSec();
+    const nextBar = Math.max(0.06, Math.min(1, acousticStep.meterLevel));
+    this.meterLevel = acousticStep.meterLevel;
+    this.waveformBars = [...this.waveformBars.slice(1), nextBar];
+    this.videoRecorder?.updateTelemetry(
+      this.waveformBars,
+      this.meterLevel,
+      elapsedSec,
+      this.recognizedSnippet
+    );
+    this.callbacks.onTelemetry({
+      meterLevel: this.meterLevel,
+      waveformBars: this.waveformBars,
+      isVoiced: acousticStep.isVoiced,
+      recognizedSnippet: this.recognizedSnippet,
+      elapsedSec,
+      activeEngine: this.activeEngine,
+      notice: this.notice,
+    });
   }
 
   private startAnalysisLoop(): void {
@@ -791,12 +819,12 @@ export class LiveChantingController {
       };
       this.analysisRafId = window.requestAnimationFrame(tick);
       this.analysisTimerId = window.setInterval(() => {
-        if (this.state === 'listening' && performance.now() - this.acousticState.lastFrameMs >= 45) {
+        if (this.state === 'listening' && performance.now() - this.lastTelemetryWallMs >= 90) {
           this.runAnalysisTick();
         }
-      }, 50);
+      }, 90);
     } else {
-      this.analysisTimerId = window.setInterval(() => this.runAnalysisTick(), 32);
+      this.analysisTimerId = window.setInterval(() => this.runAnalysisTick(), 75);
     }
   }
 
@@ -886,6 +914,7 @@ export class LiveChantingController {
   public updateVideoFrame(snapshot: ChantingVideoFrameSnapshot): void {
     const fullSnapshot: ChantingVideoFrameSnapshot = {
       ...snapshot,
+      meterLevel: this.meterLevel,
       waveformBars: this.waveformBars,
       elapsedSec: this.getElapsedSec(),
       recognizedSnippet: this.recognizedSnippet,
