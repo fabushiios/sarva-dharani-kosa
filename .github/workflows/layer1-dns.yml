@@ -1,4 +1,4 @@
-name: Layer 1 carrier DNS scheduling
+name: Layer 1 carrier DNS scheduling (Cloudflare Preferred Domains)
 on:
   schedule:
     - cron: '15 */6 * * *'
@@ -7,7 +7,7 @@ on:
       apply_dns:
         type: boolean
         default: false
-        description: Apply measured carrier DNS updates
+        description: Apply measured carrier preferred-domain DNS updates to domestic DNSPod
 permissions:
   contents: read
 concurrency:
@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test DNS controller and entry checks
-        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs
+      - name: Test DNS controller, preferred domain pool, and entry checks
+        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs tests/cf-preferred-domains.test.mjs
       - name: Verify restricted child-zone access
         env:
           TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
@@ -34,23 +34,37 @@ jobs:
           node scripts/check-child-dns-access.mjs > outputs/dns-access.json
       - name: Verify public website entries
         run: node scripts/check-edge-entries.mjs > outputs/entries.json
-      - name: Probe carrier paths
+      - name: Probe Cloudflare preferred domain pool across China three carriers
         env:
-          EXTRA_EDGE_ORIGINS: ${{ vars.EXTRA_EDGE_ORIGINS }}
+          CF_CN_HOST: cn.sarvakosa.com
+          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          CF_PREFERRED_DOMAINS: ${{ vars.CF_PREFERRED_DOMAINS }}
+          CT_PREFERRED_DOMAIN: ${{ vars.CT_PREFERRED_DOMAIN }}
+          CU_PREFERRED_DOMAIN: ${{ vars.CU_PREFERRED_DOMAIN }}
+          CM_PREFERRED_DOMAIN: ${{ vars.CM_PREFERRED_DOMAIN }}
           GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
         run: |
           mkdir -p outputs
-          node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com --paths / --write-manifest outputs/routing.json --markdown outputs/probes.md --json outputs/probes.json
-      - name: Sync DNSPod records
+          node scripts/probe-china-carriers.mjs \
+            --preferred-pool \
+            --request-host "${CF_CN_HOST}" \
+            --fallback-target "${CF_FALLBACK_TARGET}" \
+            --paths / \
+            --write-manifest outputs/routing.json \
+            --csv outputs/probes.csv \
+            --markdown outputs/probes.md \
+            --json outputs/probes.json
+      - name: Sync domestic DNSPod carrier CNAME records
         env:
           TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
           TENCENTCLOUD_SECRET_KEY: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
           DNSPOD_API_REGION: domestic
-          EO_DNS_TARGET: cn.sarvakosa.com.eo.dnse4.com
-          CF_DNS_TARGET: cn.sarvakosa.com.eo.dnse4.com
-          CT_PREMIUM_TARGET: ${{ vars.CT_PREMIUM_TARGET }}
-          CU_PREMIUM_TARGET: ${{ vars.CU_PREMIUM_TARGET }}
-          CM_PREMIUM_TARGET: ${{ vars.CM_PREMIUM_TARGET }}
+          CF_CN_HOST: cn.sarvakosa.com
+          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          CF_PREFERRED_DOMAINS: ${{ vars.CF_PREFERRED_DOMAINS }}
+          CT_PREFERRED_DOMAIN: ${{ vars.CT_PREFERRED_DOMAIN }}
+          CU_PREFERRED_DOMAIN: ${{ vars.CU_PREFERRED_DOMAIN }}
+          CM_PREFERRED_DOMAIN: ${{ vars.CM_PREFERRED_DOMAIN }}
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply_dns }}
         run: |
           MODE=--dry-run
@@ -59,8 +73,8 @@ jobs:
       - name: Publish scheduling status
         if: always()
         run: |
-          echo '## cn.sarvakosa.com carrier DNS scheduling' >> "$GITHUB_STEP_SUMMARY"
-          echo 'DNS updates require fresh measurements, at least three healthy samples per carrier, and trusted TLS for the exact cn hostname. If a preceding check fails, DNS synchronization is skipped and existing records remain in place.' >> "$GITHUB_STEP_SUMMARY"
+          echo '## cn.sarvakosa.com Cloudflare Preferred-Domain Carrier Scheduling' >> "$GITHUB_STEP_SUMMARY"
+          echo 'DNS updates require fresh Globalping measurements, >=3 healthy samples (>=95% success) per carrier, trusted TLS for exact `cn.sarvakosa.com` SNI, Cloudflare `cf-ray` header (anti-hijack), and HTTP 200 HTML title verification. The `默认` line stays pinned to the official Cloudflare SaaS fallback origin (`fallback.sarvakosa.com`). If any check fails, existing records are preserved.' >> "$GITHUB_STEP_SUMMARY"
           if [ -f outputs/probes.md ]; then cat outputs/probes.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()

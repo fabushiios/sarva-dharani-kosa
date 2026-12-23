@@ -1,4 +1,4 @@
-name: Three-carrier edge observations
+name: Three-carrier edge observations (Cloudflare Preferred vs Default)
 on:
   schedule:
     - cron: '45 */6 * * *'
@@ -17,22 +17,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test edge checks and prober
-        run: node --test tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
+      - name: Test edge checks, preferred-domain pool, and prober
+        run: node --test tests/edge-entries.test.mjs tests/probe-coverage.test.mjs tests/cf-preferred-domains.test.mjs
       - name: Check public entry correctness
         run: |
           mkdir -p outputs
           node scripts/check-edge-entries.mjs > outputs/entry-correctness.json
       - name: Measure mainland carriers and overseas
         env:
+          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
           GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
         run: |
-          node scripts/probe-china-carriers.mjs --origins eo=https://cn.sarvakosa.com,cf=https://sarvakosa.com --paths / --write-manifest outputs/observations-only.json --csv outputs/carrier-probes.csv --markdown outputs/carrier-probes.md --json outputs/carrier-probes.json
+          node scripts/probe-china-carriers.mjs \
+            --origins "cn=https://cn.sarvakosa.com,cf_fallback=${CF_FALLBACK_TARGET}@cn.sarvakosa.com,apex=https://sarvakosa.com" \
+            --paths / \
+            --write-manifest outputs/observations-only.json \
+            --csv outputs/carrier-probes.csv \
+            --markdown outputs/carrier-probes.md \
+            --json outputs/carrier-probes.json
       - name: Publish observations
         if: always()
         run: |
           echo '## Observations only: no DNS changes' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Compares `cn.sarvakosa.com` (EdgeOne) and `sarvakosa.com` (apex entry; transitions from Cloudflare to EdgeOne once Route A NS cutover is completed). Both share the Pages origin.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Compares `cn.sarvakosa.com` (live Cloudflare SaaS + three-carrier preferred domains), `fallback.sarvakosa.com` (Cloudflare SaaS official baseline for `cn.sarvakosa.com`), and `sarvakosa.com` (root Cloudflare Pages).' >> "$GITHUB_STEP_SUMMARY"
           if [ -f outputs/carrier-probes.md ]; then cat outputs/carrier-probes.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
