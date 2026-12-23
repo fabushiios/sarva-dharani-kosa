@@ -3,11 +3,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   Maximize2,
   Mic,
   Minimize2,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   Volume2,
 } from 'lucide-react';
@@ -28,6 +30,8 @@ export interface ChantingBottomControlsProps {
   onUpdateSettings: (patch: Partial<ChantingSettings>) => void;
   /** On-device phone recognizer download/readiness state */
   phoneModelStatus?: PhoneRecognizerStatus;
+  /** Retry downloading/initializing the on-device phone model after an error */
+  onRetryPhoneModel?: () => void;
   verseNumber: number;
   totalVerses: number;
   segmentIdx: number;
@@ -58,6 +62,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   settings,
   onUpdateSettings,
   phoneModelStatus,
+  onRetryPhoneModel,
   verseNumber,
   totalVerses,
   segmentIdx,
@@ -82,10 +87,31 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   const isPaused = phase === 'paused';
   const isLight = theme === 'light';
 
+  const modelReady = phoneModelStatus?.state === 'ready';
+  const modelError = phoneModelStatus?.state === 'error';
+  const modelWaiting = !isListening && !isPaused && !modelReady && !modelError;
+
+  const modelDownloadPct =
+    phoneModelStatus?.state === 'loading' && phoneModelStatus.total > 0
+      ? Math.min(100, Math.round((phoneModelStatus.loaded / phoneModelStatus.total) * 100))
+      : null;
+  const modelInitializing =
+    phoneModelStatus?.state === 'loading' &&
+    phoneModelStatus.total > 0 &&
+    phoneModelStatus.loaded >= phoneModelStatus.total;
+  const modelLoadedMb =
+    phoneModelStatus?.state === 'loading' && phoneModelStatus.loaded > 0
+      ? `${Math.round(phoneModelStatus.loaded / (1024 * 1024))}MB`
+      : null;
+
   const modelStatusMeta = (() => {
     const st = phoneModelStatus;
     if (!st || st.state === 'idle') {
-      return { cls: 'is-idle', label: '跟诵', title: '统一端侧音素跟诵模式' };
+      return {
+        cls: 'is-loading',
+        label: '模型准备中',
+        title: '正在准备下载端侧音素模型，下载完成后即可开始精准跟诵',
+      };
     }
     if (st.state === 'ready') {
       return {
@@ -95,27 +121,34 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       };
     }
     if (st.state === 'loading') {
-      if (st.total > 0 && st.loaded >= st.total) {
+      if (modelInitializing) {
         return {
           cls: 'is-loading',
           label: '模型初始化…',
           title: '端侧发音模型已下载完成，正在初始化 WASM 推理引擎',
         };
       }
-      const pct = st.total > 0 ? Math.min(99, Math.round((st.loaded / st.total) * 100)) : null;
-      const mb = st.loaded > 0 ? `${Math.round(st.loaded / (1024 * 1024))}MB` : null;
+      const pct = modelDownloadPct !== null ? Math.min(99, modelDownloadPct) : null;
       return {
         cls: 'is-loading',
-        label: pct !== null ? `模型 ${pct}%` : mb ? `模型 ${mb}` : '模型准备中',
-        title: '正在后台下载并初始化端侧发音模型，加载期间可直接开始基础跟诵',
+        label: pct !== null ? `模型 ${pct}%` : modelLoadedMb ? `模型 ${modelLoadedMb}` : '模型下载中',
+        title: '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵',
       };
     }
     return {
-      cls: 'is-fallback',
-      label: '基础跟诵',
-      title: `端侧模型暂不可用（${st.message}），已自动回退基础跟诵`,
+      cls: 'is-error',
+      label: '模型下载失败',
+      title: `端侧模型暂不可用（${st.message}），请点击重试下载`,
     };
   })();
+
+  const startWaitingLabel = modelInitializing
+    ? '模型初始化中…'
+    : modelDownloadPct !== null
+      ? `模型下载中 ${Math.min(99, modelDownloadPct)}%`
+      : modelLoadedMb
+        ? `模型下载中 ${modelLoadedMb}`
+        : '准备发音模型…';
 
   return (
     <div
@@ -129,16 +162,45 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
         <button
           id="chant-start-pause-btn"
           type="button"
-          disabled={totalVerses === 0 || isFinalizingExport}
-          className={`chant-dock-mic-btn ${isListening ? 'is-listening' : isPaused ? 'is-paused' : ''}`}
-          onClick={onStartOrPause}
-          aria-label={isListening ? '暂停念诵' : isPaused ? '继续念诵' : '开始念诵'}
+          disabled={totalVerses === 0 || isFinalizingExport || modelWaiting}
+          className={`chant-dock-mic-btn ${
+            isListening
+              ? 'is-listening'
+              : isPaused
+                ? 'is-paused'
+                : modelError
+                  ? 'is-model-error'
+                  : modelWaiting
+                    ? 'is-model-loading'
+                    : ''
+          }`}
+          style={
+            modelWaiting && modelDownloadPct !== null
+              ? ({ '--model-progress': `${modelDownloadPct}%` } as React.CSSProperties)
+              : undefined
+          }
+          onClick={modelError && onRetryPhoneModel ? onRetryPhoneModel : onStartOrPause}
+          aria-label={
+            isListening
+              ? '暂停念诵'
+              : isPaused
+                ? '继续念诵'
+                : modelError
+                  ? '重试下载模型'
+                  : modelWaiting
+                    ? startWaitingLabel
+                    : '开始念诵'
+          }
           title={
             isListening
               ? '暂停念诵识别与录制 (Space)'
               : isPaused
                 ? '继续念诵识别与录制 (Space)'
-                : '开启麦克风开始念诵，实时高亮并录制视频/音频 (Space)'
+                : modelError
+                  ? '点击重新下载端侧发音模型'
+                  : modelWaiting
+                    ? '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵'
+                    : '开启麦克风开始精准跟诵，实时高亮并录制视频/音频 (Space)'
           }
         >
           {isListening ? (
@@ -150,6 +212,16 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
             <>
               <Play size={14} fill="currentColor" aria-hidden="true" />
               <span>继续念诵</span>
+            </>
+          ) : modelError ? (
+            <>
+              <RefreshCw size={14} aria-hidden="true" />
+              <span>重试下载模型</span>
+            </>
+          ) : modelWaiting ? (
+            <>
+              <Loader2 size={14} className="chant-spin-icon" aria-hidden="true" />
+              <span>{startWaitingLabel}</span>
             </>
           ) : (
             <>

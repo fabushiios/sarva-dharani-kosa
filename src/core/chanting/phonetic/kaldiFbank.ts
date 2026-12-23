@@ -142,6 +142,91 @@ export function fbankFrameCount(numSamples: number): number {
   return Math.floor((numSamples + Math.floor(FBANK_FRAME_SHIFT / 2)) / FBANK_FRAME_SHIFT);
 }
 
+const _fbankFrame = new Float64Array(FBANK_FRAME_LENGTH);
+const _fbankRe = new Float64Array(FFT_SIZE);
+const _fbankIm = new Float64Array(FFT_SIZE);
+const _fbankPow = new Float64Array(NUM_FFT_BINS);
+
+/**
+ * Computes a single 80-bin Kaldi log-Mel frame into `out[outOffset .. outOffset + 79]`
+ * for frame index `f` within a reflect-padded signal `pcm` of `numSamples` samples.
+ */
+export function computeKaldiFbankSingleFrame(
+  pcm: Float32Array,
+  numSamples: number,
+  f: number,
+  numFrames: number,
+  out: Float32Array,
+  outOffset: number
+): void {
+  const win = poveyWindow();
+  const { start: melStart, weights: melW } = melBanks();
+  const padLeft = Math.floor((FBANK_FRAME_LENGTH - FBANK_FRAME_SHIFT) / 2); // 120
+  const newNumSamples = (numFrames - 1) * FBANK_FRAME_SHIFT + FBANK_FRAME_LENGTH;
+  const padRight = newNumSamples - numSamples - padLeft;
+
+  const frame = _fbankFrame;
+  const re = _fbankRe;
+  const im = _fbankIm;
+  const pow = _fbankPow;
+
+  const base = f * FBANK_FRAME_SHIFT;
+  let mean = 0;
+  if (base >= padLeft && base + FBANK_FRAME_LENGTH <= numSamples + padLeft) {
+    // Fast interior path: zero boundary branches
+    const startSample = base - padLeft;
+    for (let i = 0; i < FBANK_FRAME_LENGTH; i++) {
+      const v = pcm[startSample + i];
+      frame[i] = v;
+      mean += v;
+    }
+  } else {
+    for (let i = 0; i < FBANK_FRAME_LENGTH; i++) {
+      const s = base + i - padLeft;
+      let v: number;
+      if (s < 0) {
+        const m = -s - 1;
+        v = m < numSamples ? pcm[m] : 0;
+      } else if (s >= numSamples) {
+        if (padRight <= 0) {
+          v = 0;
+        } else {
+          const m = numSamples - 1 - (s - numSamples);
+          v = m >= 0 ? pcm[m] : 0;
+        }
+      } else {
+        v = pcm[s];
+      }
+      frame[i] = v;
+      mean += v;
+    }
+  }
+  mean /= FBANK_FRAME_LENGTH;
+  for (let i = 0; i < FBANK_FRAME_LENGTH; i++) frame[i] -= mean;
+
+  // Pre-emphasis with replicate padding: y[0] = x[0] - c*x[0]
+  for (let i = FBANK_FRAME_LENGTH - 1; i >= 1; i--) frame[i] -= PREEMPH * frame[i - 1];
+  frame[0] -= PREEMPH * frame[0];
+
+  for (let i = 0; i < FBANK_FRAME_LENGTH; i++) {
+    re[i] = frame[i] * win[i];
+    im[i] = 0;
+  }
+  re.fill(0, FBANK_FRAME_LENGTH, FFT_SIZE);
+  im.fill(0, FBANK_FRAME_LENGTH, FFT_SIZE);
+
+  fft512(re, im);
+  for (let k = 0; k < NUM_FFT_BINS; k++) pow[k] = re[k] * re[k] + im[k] * im[k];
+
+  for (let b = 0; b < FBANK_NUM_BINS; b++) {
+    const w = melW[b];
+    const s0 = melStart[b];
+    let acc = 0;
+    for (let i = 0; i < w.length; i++) acc += w[i] * pow[s0 + i];
+    out[outOffset + b] = Math.log(Math.max(acc, FLOAT32_EPS));
+  }
+}
+
 /**
  * Computes the (numFrames x 80) row-major log-Mel filterbank for 16 kHz mono PCM.
  */
@@ -151,64 +236,8 @@ export function computeKaldiFbank(pcm: Float32Array): { data: Float32Array; numF
   const out = new Float32Array(numFrames * FBANK_NUM_BINS);
   if (numFrames <= 0) return { data: out, numFrames: 0 };
 
-  const win = poveyWindow();
-  const { start: melStart, weights: melW } = melBanks();
-  const padLeft = Math.floor((FBANK_FRAME_LENGTH - FBANK_FRAME_SHIFT) / 2); // 120
-  const newNumSamples = (numFrames - 1) * FBANK_FRAME_SHIFT + FBANK_FRAME_LENGTH;
-  const padRight = newNumSamples - numSamples - padLeft;
-
-  // Sample accessor over the virtually reflect-padded signal (lhotse: flip(first padLeft), flip(last padRight))
-  const sampleAt = (idx: number): number => {
-    const s = idx - padLeft;
-    if (s < 0) {
-      // pad_left = flip(x[:padLeft]) -> virtual index -1 maps to x[0], -2 to x[1], ...
-      const m = -s - 1;
-      return m < numSamples ? pcm[m] : 0;
-    }
-    if (s >= numSamples) {
-      if (padRight <= 0) return 0;
-      // pad_right = flip(x[-padRight:]) -> virtual N maps to x[N-1], N+1 to x[N-2] ...
-      const m = numSamples - 1 - (s - numSamples);
-      return m >= 0 ? pcm[m] : 0;
-    }
-    return pcm[s];
-  };
-
-  const frame = new Float64Array(FBANK_FRAME_LENGTH);
-  const re = new Float64Array(FFT_SIZE);
-  const im = new Float64Array(FFT_SIZE);
-  const pow = new Float64Array(NUM_FFT_BINS);
-
   for (let f = 0; f < numFrames; f++) {
-    const base = f * FBANK_FRAME_SHIFT;
-    let mean = 0;
-    for (let i = 0; i < FBANK_FRAME_LENGTH; i++) {
-      const v = sampleAt(base + i);
-      frame[i] = v;
-      mean += v;
-    }
-    mean /= FBANK_FRAME_LENGTH;
-    for (let i = 0; i < FBANK_FRAME_LENGTH; i++) frame[i] -= mean;
-
-    // Pre-emphasis with replicate padding: y[0] = x[0] - c*x[0]
-    for (let i = FBANK_FRAME_LENGTH - 1; i >= 1; i--) frame[i] -= PREEMPH * frame[i - 1];
-    frame[0] -= PREEMPH * frame[0];
-
-    for (let i = 0; i < FFT_SIZE; i++) {
-      re[i] = i < FBANK_FRAME_LENGTH ? frame[i] * win[i] : 0;
-      im[i] = 0;
-    }
-    fft512(re, im);
-    for (let k = 0; k < NUM_FFT_BINS; k++) pow[k] = re[k] * re[k] + im[k] * im[k];
-
-    const rowOff = f * FBANK_NUM_BINS;
-    for (let b = 0; b < FBANK_NUM_BINS; b++) {
-      const w = melW[b];
-      const s0 = melStart[b];
-      let acc = 0;
-      for (let i = 0; i < w.length; i++) acc += w[i] * pow[s0 + i];
-      out[rowOff + b] = Math.log(Math.max(acc, FLOAT32_EPS));
-    }
+    computeKaldiFbankSingleFrame(pcm, numSamples, f, numFrames, out, f * FBANK_NUM_BINS);
   }
   return { data: out, numFrames };
 }

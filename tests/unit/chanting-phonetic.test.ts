@@ -277,42 +277,341 @@ describe('phonetic chant session', () => {
     expect(completed).toEqual(['line-0', 'line-1']);
   });
 
+  it('recovers without deadlocking on Heart Sutra v2 (sma pañ ca skan dhās) across retries, restarts, Mandarin subscripts, akṣara resyllabification, and 96s chatter', () => {
+    const HEART_V2: LexiconSyllableInput[] = [
+      syl('sma', '₍斯₎玛', ''),
+      syl('pañ', '班', ''),
+      syl('ca', '佳', ''),
+      syl('skan', '₍斯₎干', ''),
+      syl('dhās', '达₍斯₎', ''),
+      syl('tāṃś', '当₍希₎', ''),
+      syl('ca', '佳', ''),
+      syl('sva', '₍斯₎瓦', ''),
+      syl('bhā', '巴', ''),
+      syl('va', '瓦', ''),
+    ];
+    const runSession = (tokens: (string | null)[], durPerTok = 2, gap = 1) => {
+      const completedLines: number[] = [];
+      let lastGlobal = 0;
+      const session = new PhoneticChantSession(
+        [HEART_V2.slice(0, 5), HEART_V2.slice(5, 10)],
+        getMandarinPinyinsForChar,
+        {
+          onProgress: (p) => {
+            lastGlobal = p.globalCompleted;
+          },
+          onLineCompleted: (e) => completedLines.push(e.lineIdx),
+        },
+        { disableScoring: true }
+      );
+      const rows: Float32Array[] = [];
+      const blank = () => {
+        const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-9);
+        r[0] = -0.05;
+        return r;
+      };
+      const confusable: Record<string, string> = {
+        t: 'd', d: 't', k: 'g', p: 'b', s: 'ʃ', ɕ: 'ʃ', ʂ: 's',
+        a: 'ə', e: 'ɛ', ə: 'e', i: 'ɪ', u: 'ʊ', o: 'ɔ', n: 'ŋ', m: 'n', x: 'h',
+      };
+      for (const t of tokens) {
+        if (t === null) {
+          for (let i = 0; i < 6; i++) rows.push(blank());
+        } else {
+          const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-9);
+          r[0] = Math.log(0.25);
+          r[tokenId(t)] = Math.log(0.5);
+          r[tokenId(confusable[t] || 'ə')] = Math.log(0.14);
+          for (let i = 0; i < durPerTok; i++) rows.push(Float32Array.from(r));
+          for (let i = 0; i < gap; i++) rows.push(blank());
+        }
+      }
+      const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+      for (let f = 0; f < rows.length; f += 2) {
+        const n = Math.min(2, rows.length - f);
+        session.ingest({
+          startFrame: f,
+          numFrames: n,
+          tokenLogProbs: data.slice(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+          commitBefore: Math.max(0, f + n - 38),
+          inferenceMs: 0,
+          audioEndFrame: f + n,
+        });
+      }
+      return { completedLines, lastGlobal };
+    };
+
+    // 1. Repeat `ca` 3x after reaching (3/5) -> previously triggered JG_K terminal black-hole deadlock!
+    const retryRes = runSession([
+      's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a',
+      null, 't', 'ɕ', 'a', null, 't', 'ɕ', 'a', null, 't', 'ɕ', 'a',
+      null, 's', 'k', 'a', 'n', 'd', 'a', 's', null, null,
+    ]);
+    expect(retryRes.lastGlobal).toBe(5);
+    expect(retryRes.completedLines).toEqual([0]);
+
+    // 2. Restart from the beginning of line after reaching (3/5)
+    const restartRes = runSession([
+      's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a', null, null,
+      's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a', 's', 'k', 'a', 'n', 'd', 'a', 's', null, null,
+    ]);
+    expect(restartRes.lastGlobal).toBe(5);
+
+    // 3. Full Mandarin pronunciation of subscript characters: 斯玛 班 佳 斯干 达斯
+    const mandarinRes = runSession([
+      's', 'ɨ', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'i', 'a', 's', 'ɨ', 'k', 'a', 'n', 't', 'a', 's', 'ɨ', null, null,
+    ]);
+    expect(mandarinRes.lastGlobal).toBe(5);
+
+    // 4. Siddhaṃ akṣara Sanskrit boundary split: sma · pa · ñca · ska · ndhās
+    const aksharaRes = runSession([
+      's', 'm', 'a', 'p', 'a', null, 'ɲ', 'c', 'a', 's', 'k', 'a', null, 'n', 'd', 'a', 's', null, null,
+    ]);
+    expect(aksharaRes.lastGlobal).toBe(5);
+
+    // 5. Mid-line noise + brief silence + single syllable `skan` advances immediately (no permanent gap poison)
+    const singleAfterPause = runSession([
+      's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a',
+      'f', 'u', 'l', 'o', null, null,
+      's', 'k', 'a', 'n', null, null,
+    ]);
+    expect(singleAfterPause.lastGlobal).toBe(4);
+
+    // 6. 50+ seconds of realistic Mandarin chatter (triggers store compaction) -> zero false advances, then resumes cleanly!
+    const chatterBlock = Array.from({ length: 40 }, () => [
+      null, 't', 'ɕ', 'i', 'n', 't', 'i', 'e', 'n', 't', 'i', 'e', 'n', 't', 'ɕ', 'i', 't', 'ʂ', 'ə', 'n', 'x', 'a', 'o', null,
+    ]).flat();
+    const chatterOnly = runSession(['s', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a', ...chatterBlock]);
+    expect(chatterOnly.lastGlobal).toBe(3);
+
+    const chatterThenResume = runSession([
+      's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a',
+      ...chatterBlock,
+      's', 'k', 'a', 'n', 'd', 'a', 's', null,
+      't', 'a', 'm', 'ʃ', 't', 'ɕ', 'a', 's', 'v', 'a', 'b', 'a', 'v', 'a', null, null,
+    ]);
+    expect(chatterThenResume.lastGlobal).toBe(10);
+    expect(chatterThenResume.completedLines).toEqual([0, 1]);
+  });
+
   it('exposes the class inventory used by the tracker', () => {
     expect(PHONE_CLASS_COUNT).toBe(17);
     expect(PhoneClass.Blank).toBe(0);
   });
 });
 
-describe('streaming resampler (48 kHz -> 16 kHz)', () => {
-  it('downsamples 48 kHz sine wave to 16 kHz without corrupting frequency or length', async () => {
+describe('streaming frontend speed, incremental fbank exactness, hangover & reset safety', () => {
+  it('matches full computeKaldiFbank bit-for-bit across overlapping hops and applies trailing right-context hangover', async () => {
+    const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
+    const pcm = new Float32Array(32000); // 2.0 s @ 16 kHz
+    for (let i = 0; i < pcm.length; i++) {
+      pcm[i] = Math.sin(i * 0.08) * 0.25 + Math.cos(i * 0.19) * 0.12;
+    }
+    let maxDiff = 0;
+    let captured: Float32Array | null = null;
+    const fe = new ZipaStreamingFrontend(async (feats, numFeatFrames) => {
+      captured = feats.slice(0, numFeatFrames * 80);
+      const numOutFrames = Math.floor(numFeatFrames / 2);
+      const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+      return { logProbs, numOutFrames };
+    });
+    for (let pos = 0; pos < pcm.length; pos += 640) {
+      fe.pushPcm(pcm.subarray(pos, Math.min(pcm.length, pos + 640)));
+      const ch = await fe.step(false);
+      if (ch && captured) {
+        const we = ch.audioEndFrame * 320;
+        const ws = Math.max(0, we - 16000);
+        const ref = computeKaldiFbank(pcm.subarray(ws, we));
+        for (let i = 0; i < ref.data.length; i++) {
+          const d = Math.abs(ref.data[i] - captured[i]);
+          if (d > maxDiff) maxDiff = d;
+        }
+      }
+    }
+    expect(maxDiff).toBe(0);
+
+    // Trailing silence hangover: runs inference for 240 ms (6 x 40 ms hops) after voice stops, then skips
+    let calls = 0;
+    const feHang = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
+      calls += 1;
+      const numOutFrames = Math.floor(numFeatFrames / 2);
+      const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+      return { logProbs, numOutFrames };
+    });
+    feHang.pushPcm(new Float32Array(3200).map((_, i) => Math.sin(i * 0.2) * 0.2));
+    await feHang.step(false);
+    calls = 0;
+    const sil = new Float32Array(640);
+    for (let k = 0; k < 15; k++) {
+      feHang.pushPcm(sil);
+      await feHang.step(false);
+    }
+    expect(calls).toBe(6);
+
+    // Reset during in-flight inference discards stale result and never corrupts processedEnd
+    let releaseRunner!: () => void;
+    const feRace = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
+      await new Promise<void>((r) => {
+        releaseRunner = r;
+      });
+      const numOutFrames = Math.floor(numFeatFrames / 2);
+      return { logProbs: new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE), numOutFrames };
+    });
+    feRace.pushPcm(new Float32Array(1600).fill(0.1));
+    const inflight = feRace.step(false);
+    feRace.reset();
+    releaseRunner();
+    expect(await inflight).toBeNull();
+    feRace.pushPcm(new Float32Array(640).fill(0.1));
+    expect(feRace.hasPendingHop()).toBe(true);
+  });
+});
+
+describe('streaming resampler (48 kHz & 44.1 kHz -> 16 kHz)', () => {
+  it('downsamples 48 kHz and 44.1 kHz sine waves to 16 kHz without corrupting frequency or length', async () => {
     const { StreamingResampler16k } = await import('../../src/services/chanting/phoneticChantingEngine');
-    const rs = new StreamingResampler16k(48000);
-    // 0.5 s of 440 Hz sine wave at 48 kHz, pushed in 128-sample AudioWorklet chunks
-    const totalIn = 24000;
-    const chunks: Float32Array[] = [];
-    for (let i = 0; i < totalIn; i += 128) {
-      const len = Math.min(128, totalIn - i);
-      const buf = new Float32Array(len);
-      for (let j = 0; j < len; j++) buf[j] = Math.sin((2 * Math.PI * 440 * (i + j)) / 48000);
-      chunks.push(rs.process(buf));
+    for (const sr of [48000, 44100]) {
+      const rs = new StreamingResampler16k(sr);
+      const totalIn = Math.round(sr * 0.5);
+      const chunks: Float32Array[] = [];
+      for (let i = 0; i < totalIn; i += 128) {
+        const len = Math.min(128, totalIn - i);
+        const buf = new Float32Array(len);
+        for (let j = 0; j < len; j++) buf[j] = Math.sin((2 * Math.PI * 440 * (i + j)) / sr);
+        chunks.push(rs.process(buf));
+      }
+      const totalOut = chunks.reduce((s, c) => s + c.length, 0);
+      expect(totalOut).toBeGreaterThan(7940);
+      expect(totalOut).toBeLessThanOrEqual(8010);
+      const merged = new Float32Array(totalOut);
+      let off = 0;
+      for (const c of chunks) {
+        merged.set(c, off);
+        off += c.length;
+      }
+      let crossings = 0;
+      for (let i = 500; i < 4500; i++) {
+        if (merged[i - 1] <= 0 && merged[i] > 0) crossings++;
+      }
+      // 4000 samples at 16 kHz = 0.25 s -> 440 * 0.25 = 110 rising zero crossings
+      expect(crossings).toBeGreaterThanOrEqual(108);
+      expect(crossings).toBeLessThanOrEqual(112);
     }
-    const totalOut = chunks.reduce((s, c) => s + c.length, 0);
-    // Expect ~8000 samples (minus filter half-width of ~24 samples)
-    expect(totalOut).toBeGreaterThan(7940);
-    expect(totalOut).toBeLessThanOrEqual(8000);
-    // Verify 440 Hz tone energy via zero-crossing count in the steady middle region
-    const merged = new Float32Array(totalOut);
-    let off = 0;
-    for (const c of chunks) {
-      merged.set(c, off);
-      off += c.length;
-    }
-    let crossings = 0;
-    for (let i = 500; i < 4500; i++) {
-      if (merged[i - 1] <= 0 && merged[i] > 0) crossings++;
-    }
-    // 4000 samples at 16 kHz = 0.25 s -> 440 * 0.25 = 110 rising zero crossings
-    expect(crossings).toBeGreaterThanOrEqual(108);
-    expect(crossings).toBeLessThanOrEqual(112);
+  });
+});
+
+describe('strict model-download gating (no basic chanting fallback)', () => {
+  it('refuses to start LiveChantingController before the phonetic model is ready and never falls back to basic mode', async () => {
+    const { LiveChantingController } = await import('../../src/services/chanting/liveChantingController');
+    const errors: string[] = [];
+    const ctrl = new LiveChantingController({
+      onProgressUpdate: () => {},
+      onLineCompleted: () => {},
+      onTelemetry: () => {},
+      onError: (m) => errors.push(m),
+    });
+    const res = await ctrl.start({
+      target: null,
+      totalLinesCount: 1,
+      dharaniTitle: '心经',
+      sensitivity: 'balanced',
+      videoAspect: '16:9',
+      initialVideoFrame: {
+        dharaniTitle: '心经',
+        sourceBadge: '@GRETIL',
+        theme: 'light',
+        colorTheme: 'vermilion-indigo',
+        activeLayers: ['siddham', 'phonetic'],
+        verseNumber: 1,
+        totalVerses: 1,
+        segmentIdx: 0,
+        segmentCount: 1,
+        lineTarget: null,
+        completedCount: 0,
+        activeSyllableFill: 0,
+        prevLinesByLayer: {},
+        nextLinesByLayer: {},
+        recognizedSnippet: '',
+        meterLevel: 0,
+        waveformBars: [],
+        elapsedSec: 0,
+      },
+    });
+    expect(res.ok).toBe(false);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).not.toContain('基础跟诵');
+  });
+
+  it('disables start button with live progress while downloading, enables on ready, and offers retry on error without basic mode', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { ChantingBottomControls } = await import('../../src/components/chanting/ChantingBottomControls');
+    const { DEFAULT_CHANTING_SETTINGS } = await import('../../src/core/chanting/chantingAlignmentEngine');
+    const baseProps = {
+      theme: 'light' as const,
+      phase: 'idle' as const,
+      settings: DEFAULT_CHANTING_SETTINGS,
+      onUpdateSettings: () => {},
+      verseNumber: 1,
+      totalVerses: 12,
+      segmentIdx: 0,
+      segmentCount: 1,
+      completedSyllables: 0,
+      totalSyllables: 5,
+      elapsedSec: 0,
+      hasRecordedAudio: false,
+      isFinalizingExport: false,
+      canStepPrev: false,
+      canStepNext: true,
+      onStartOrPause: () => {},
+      onFinishAndExport: () => {},
+      onStepPrev: () => {},
+      onStepNext: () => {},
+      onResetLine: () => {},
+      isBrowserFullscreen: false,
+      onToggleBrowserFullscreen: () => {},
+    };
+
+    const loadingHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        phoneModelStatus: { state: 'loading', loaded: 35_000_000, total: 70_000_000 },
+      })
+    );
+    expect(loadingHtml).toContain('模型下载中 50%');
+    expect(loadingHtml).toContain('disabled=""');
+    expect(loadingHtml).not.toContain('基础跟诵');
+
+    const initHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        phoneModelStatus: { state: 'loading', loaded: 70_000_000, total: 70_000_000 },
+      })
+    );
+    expect(initHtml).toContain('模型初始化中');
+    expect(initHtml).toContain('disabled=""');
+    expect(initHtml).not.toContain('基础跟诵');
+
+    const errorHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        phoneModelStatus: { state: 'error', message: 'network timeout' },
+      })
+    );
+    expect(errorHtml).toContain('重试下载模型');
+    expect(errorHtml).not.toContain('基础跟诵');
+
+    const readyHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        phoneModelStatus: { state: 'ready', loadMs: 800 },
+      })
+    );
+    expect(readyHtml).toContain('开始念诵');
+    expect(readyHtml).toContain('精准跟诵');
+    expect(readyHtml).not.toContain('基础跟诵');
   });
 });

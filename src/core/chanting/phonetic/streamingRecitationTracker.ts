@@ -60,13 +60,13 @@ export interface TrackerParams extends RecitationDecoderParams {
 
 export const DEFAULT_TRACKER_PARAMS: TrackerParams = {
   ...DEFAULT_DECODER_PARAMS,
-  advanceMarginNats: 1.6,
-  lookaheadSyllables: 40,
+  advanceMarginNats: 1.2,
+  lookaheadSyllables: 48,
   lookbehindSyllables: 0,
   acceptThreshold: 2.5,
   confirmSyllables: 2,
-  tokenFloor: 0.15,
-  gapSpeechThreshold: 6.0,
+  tokenFloor: 0.12,
+  gapSpeechThreshold: 5.5,
 };
 
 export interface TrackerUpdate {
@@ -119,9 +119,13 @@ export class StreamingRecitationTracker {
   private work: Lattice;
   private work2: Lattice;
   private arg: Int32Array;
+  private perKScratch: Float64Array;
+  private prefixMaxScratch: Float64Array;
   private committedFrame = 0;
   private activeLo = 0;
   private displayedCompleted = 0;
+  /** Syllables already finalized by reset/silent-tail override so subsequent syllables carry no phantom badGap */
+  private forcedAcceptedUpTo = 0;
   private lastFill = 0;
   private readonly logFloor: number;
 
@@ -133,6 +137,9 @@ export class StreamingRecitationTracker {
     this.work = new Lattice(graph.numStates);
     this.work2 = new Lattice(graph.numStates);
     this.arg = new Int32Array(graph.numStates);
+    const maxSpan = this.params.lookaheadSyllables + this.params.lookbehindSyllables + 2;
+    this.perKScratch = new Float64Array(maxSpan);
+    this.prefixMaxScratch = new Float64Array(maxSpan);
     this.resetAt(0, 0);
   }
 
@@ -156,6 +163,7 @@ export class StreamingRecitationTracker {
     this.committedFrame = Math.max(frame, 0);
     this.activeLo = k;
     this.displayedCompleted = k;
+    this.forcedAcceptedUpTo = k;
     this.lastFill = 0;
   }
 
@@ -169,11 +177,12 @@ export class StreamingRecitationTracker {
   /** Propagates per-path tokens along the argmax predecessors of one Viterbi step. */
   private passTokens(cur: Lattice, nxt: Lattice, arr: Float32Array, off: number, sLo: number, sHi: number): void {
     const g = this.graph;
-    const { kind, syl, label, variantCost, emptyOk } = g;
+    const { kind, syl, label, chainLen, variantCost, emptyOk } = g;
     const arg = this.arg;
-    const theta = -this.params.acceptThreshold;
+    const baseAccept = this.params.acceptThreshold;
     const confirm = this.params.confirmSyllables;
     const gapThresh = -this.params.gapSpeechThreshold;
+    const forcedGood = this.forcedAcceptedUpTo;
     // best non-blank class of this frame
     let nb = NEG_INF;
     for (let c = 1; c < PHONE_CLASS_COUNT; c++) if (arr[off + c] > nb) nb = arr[off + c];
@@ -197,21 +206,36 @@ export class StreamingRecitationTracker {
       if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) {
         if (p === s || (pJunction && pSyl === k)) {
           sum = cur.sum[p];
-          good = cur.good[p];
+          good = k >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           run = cur.run[p];
         } else if (pk === STATE_KIND_TOKEN) {
           // finished syllable pSyl (= k - 1) through its last phone
           const score = cur.sum[p] + cur.tok[p];
-          [good, run] = finalize(score >= theta, cur.good[p], cur.run[p], pSyl, confirm);
+          const len = chainLen[p];
+          const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
+          const strongMatch = len >= 3 && score >= -1.2;
+          const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          [good, run] = finalize(score >= sylTheta, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = 0;
         } else {
           // junction k-1 -> junction k: syllable skipped / abandoned
-          [good, run] = finalize(emptyOk[pSyl] === 1, cur.good[p], cur.run[p], pSyl, confirm);
+          const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          [good, run] = finalize(emptyOk[pSyl] === 1, prevGood, cur.run[p], pSyl, confirm, false);
           sum = 0;
         }
-        // At mid-line junctions (k > 0), accumulate unexplained speech (silence has blank ≈ 0).
-        if (k > 0 && blank < -0.7) {
-          sum += blank + 0.7;
+        // At mid-line junctions (k > 0), track recent unexplained speech while decaying cleanly
+        // during silence so brief pauses after hesitations, coughs, or retries never poison
+        // subsequent syllables permanently. Any burst of unexplained speech breaks a pending
+        // confirmation `run` so isolated chance matches during unrelated chatter cannot chain.
+        if (k > 0) {
+          if (blank < -0.7) {
+            sum = Math.max(-18, sum + blank + 0.7);
+            if (sum < gapThresh && run > 0) {
+              run = 0;
+            }
+          } else {
+            sum = Math.min(0, sum + 1.8);
+          }
         }
       } else {
         // token or intra-blank of syllable k
@@ -229,14 +253,18 @@ export class StreamingRecitationTracker {
         } else if (pJunction) {
           sum = -variantCost[s];
           tok = NEG_INF;
-          good = cur.good[p];
-          // Large burst of unexplained speech before this syllable breaks any clean run
-          // and prevents a single chance match after the gap from advancing `good`.
+          good = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          // Recent continuous unexplained speech right before this syllable (no silence break)
+          // requires either a crisp >=3-phone match at the cursor or 2 consecutive syllables.
           run = pSyl > 0 && cur.sum[p] < gapThresh ? -1 : cur.run[p];
         } else {
           // last phone of syllable k-1 directly into the first phone of k
           const score = cur.sum[p] + cur.tok[p];
-          [good, run] = finalize(score >= theta, cur.good[p], cur.run[p], pSyl, confirm);
+          const len = chainLen[p];
+          const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
+          const strongMatch = len >= 3 && score >= -1.2;
+          const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          [good, run] = finalize(score >= sylTheta, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = -variantCost[s];
           tok = NEG_INF;
         }
@@ -245,9 +273,14 @@ export class StreamingRecitationTracker {
           const f = Math.min(v - nb, v - floor, 0);
           if (f > tok) tok = f;
         } else {
-          // intra-syllable blank: silence / light transition has blank > -1.2; a strong unexpected
-          // phone swallowed inside a syllable (e.g. "m [o r] a") is penalized here.
-          if (blank < -1.2) sum += blank + 1.2;
+          // intra-syllable blank: genuine within-syllable transition is blank-dominated (blank >= -0.7).
+          // Any unexpected speech phone swallowed inside a syllable (e.g. "t [i e n x] a") is penalized.
+          if (blank < -0.7) {
+            sum += blank + 0.7;
+          }
+          if (nb > blank) {
+            sum -= (nb - blank) * 0.8;
+          }
         }
       }
       nxt.sum[s] = sum;
@@ -262,10 +295,11 @@ export class StreamingRecitationTracker {
     let cur = alpha;
     let nxt = scratch;
     const midPen = this.params.garbagePenalty + (this.params.midGarbageExtra ?? 0);
+    const useUniformGarb = midPen === this.params.garbagePenalty;
     for (let f = fromFrame; f < toFrame; f++) {
       const { arr, off } = this.store.view(f);
       const garb = garbageEmission(arr, off, this.params.garbagePenalty);
-      const midGarb = garbageEmission(arr, off, midPen);
+      const midGarb = useUniformGarb ? garb : garbageEmission(arr, off, midPen);
       const mx = viterbiStep(this.graph, cur.alpha, nxt.alpha, arr, off, garb, sLo, sHi, this.arg, 0, midGarb);
       this.passTokens(cur, nxt, arr, off, sLo, sHi);
       // normalize to keep numbers bounded
@@ -285,8 +319,22 @@ export class StreamingRecitationTracker {
    * frames < `commitBefore` (they will never be revised again). Returns the cursor update.
    */
   ingest(startFrame: number, classFrames: Float32Array, numFrames: number, commitBefore: number): TrackerUpdate {
-    this.store.write(startFrame, classFrames, numFrames);
+    if (numFrames > 0) {
+      this.store.write(startFrame, classFrames, numFrames);
+    }
     const latest = this.store.length;
+    if (latest <= this.store.firstFrame) {
+      return {
+        completed: this.displayedCompleted,
+        activeFill: this.lastFill,
+        bestCompleted: this.displayedCompleted,
+        frame: latest,
+        isVoiced: false,
+      };
+    }
+    if (this.committedFrame < this.store.firstFrame) {
+      this.committedFrame = this.store.firstFrame;
+    }
 
     // 1. Commit final frames
     const commitTo = Math.min(commitBefore, latest);
@@ -338,7 +386,13 @@ export class StreamingRecitationTracker {
     const alpha = lat.alpha;
     const { sLo, sHi, kLo, kHi } = this.activeRange();
     const span = kHi - kLo + 1;
-    const perK = new Float64Array(span).fill(NEG_INF);
+    if (this.perKScratch.length < span) {
+      this.perKScratch = new Float64Array(span);
+      this.prefixMaxScratch = new Float64Array(span);
+    }
+    const perK = this.perKScratch;
+    const prefixMax = this.prefixMaxScratch;
+    perK.fill(NEG_INF, 0, span);
     const minK = this.displayedCompleted;
     let best = NEG_INF;
     let bestState = -1;
@@ -375,7 +429,7 @@ export class StreamingRecitationTracker {
       // prefixMax[i] = max(perK[minK-kLo .. i]) — stale hypotheses behind displayedCompleted
       // must never block advancement on repeated phrases (e.g. "prabhe prabhe").
       let prefix = NEG_INF;
-      const prefixMax = new Float64Array(span).fill(NEG_INF);
+      prefixMax.fill(NEG_INF, 0, span);
       const startI = Math.max(0, minK - kLo);
       for (let i = startI; i < span; i++) {
         prefix = Math.max(prefix, perK[i]);
@@ -389,13 +443,14 @@ export class StreamingRecitationTracker {
         }
       }
       // gate 2: never pass the best path's accepted prefix — except when the user already
-      // chanted >= 3 accepted syllables, stopped speaking (>= 200 ms silence), and Viterbi
+      // chanted >= 1 accepted syllable, stopped speaking (>= 200 ms silence), and Viterbi
       // strongly confirms one final weak/post-gap syllable (so a mumbled line-ending syllable
       // completes the line and gets scored instead of stalling forever).
       let allowed = lat.good[bestState];
-      if (decided > allowed && allowed >= 3 && bestCompleted === allowed + 1 && latest >= 10) {
+      const tailStart = Math.max(this.store.firstFrame, latest - 10);
+      if (decided > allowed && allowed >= 1 && bestCompleted === allowed + 1 && latest - tailStart >= 10) {
         let silentTail = true;
-        for (let f = latest - 10; f < latest; f++) {
+        for (let f = tailStart; f < latest; f++) {
           const { arr, off } = this.store.view(f);
           if (arr[off] < -0.7) {
             silentTail = false;
@@ -405,6 +460,7 @@ export class StreamingRecitationTracker {
         const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
         if (silentTail && best - below >= this.params.advanceMarginNats + 1.5) {
           allowed = bestCompleted;
+          this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, allowed);
         }
       }
       decided = Math.max(this.displayedCompleted, Math.min(decided, allowed));
@@ -420,7 +476,8 @@ export class StreamingRecitationTracker {
 
     // Voicing: any of the last 8 frames with non-blank mass dominating
     let voiced = false;
-    for (let f = Math.max(this.committedFrame, latest - 8); f < latest; f++) {
+    const voiceStart = Math.max(this.store.firstFrame, this.committedFrame, latest - 8);
+    for (let f = voiceStart; f < latest; f++) {
       const { arr, off } = this.store.view(f);
       if (arr[off] < -0.7) {
         voiced = true;
@@ -439,9 +496,19 @@ export class StreamingRecitationTracker {
 }
 
 /** Updates (accepted prefix, accepted run) when syllable `k` is finished along a path. */
-function finalize(accepted: boolean, good: number, run: number, k: number, confirm: number): [number, number] {
+function finalize(
+  accepted: boolean,
+  good: number,
+  run: number,
+  k: number,
+  confirm: number,
+  strongMatch = false
+): [number, number] {
   if (!accepted) return [good, 0];
-  if (run < 0) return [good, 1];
+  if (run < 0) {
+    if (strongMatch && k <= good) return [k + 1, 1];
+    return [good, 1];
+  }
   const r = run + 1;
   const badGap = k - r + 1 - good;
   if (badGap <= 0) return [k + 1, r];

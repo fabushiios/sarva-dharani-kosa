@@ -226,6 +226,7 @@ import type { LineScore } from '../../core/chanting/phonetic/pronunciationScorer
 import {
   ensurePhoneRecognizer,
   getPhoneRecognizerStatus,
+  retryPhoneRecognizer,
   subscribePhoneRecognizerStatus,
   type PhoneRecognizerStatus,
 } from '../../services/chanting/phoneticChantingEngine';
@@ -2649,6 +2650,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           return;
         }
         const wasListening = chantingPhaseRef.current === 'listening';
+        const isPausedNow = chantingPhaseRef.current === 'paused';
+        if (!wasListening && !isPausedNow && getPhoneRecognizerStatus().state !== 'ready') {
+          if (getPhoneRecognizerStatus().state === 'error') {
+            setChantingError(null);
+            retryPhoneRecognizer();
+          } else {
+            ensurePhoneRecognizer();
+          }
+          return;
+        }
         chantingStartOrPauseRef.current();
         setCenterPulse(wasListening ? 'pause' : 'play');
         window.setTimeout(() => setCenterPulse(null), 520);
@@ -2829,7 +2840,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         focusSegmentIdx: effectiveDisplaySegmentIdx,
         layers: effectiveStageLayers,
         prevCount: 2,
-        nextCount: chantingMode ? 4 : !isParallelDesktop ? 5 : 3,
+        nextCount: chantingMode ? 8 : !isParallelDesktop ? 5 : 3,
       }),
     [
       stageEntry.verses,
@@ -2938,7 +2949,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         ? activeStageItems
             .filter((it) => it.distance >= 0)
             .sort((a, b) => a.distance - b.distance)
-            .slice(0, 5)
+            .slice(0, 8)
         : [],
     [chantingMode, activeStageItems]
   );
@@ -3161,6 +3172,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     []
   );
 
+  const handleRetryPhoneModel = useCallback(() => {
+    setChantingError(null);
+    retryPhoneRecognizer();
+    setPhoneModelStatus(getPhoneRecognizerStatus());
+  }, []);
+
   const handleChantingStartOrPause = useCallback(async () => {
     if (!chantingMode) return;
     if (chantingPhaseRef.current === 'listening') {
@@ -3171,6 +3188,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (chantingPhaseRef.current === 'paused' && chantingControllerRef.current) {
       chantingControllerRef.current.resume();
       setChantingPhase('listening');
+      return;
+    }
+
+    const modelSt = getPhoneRecognizerStatus();
+    if (modelSt.state === 'error') {
+      handleRetryPhoneModel();
+      return;
+    }
+    if (modelSt.state !== 'ready') {
+      ensurePhoneRecognizer();
+      setPhoneModelStatus(getPhoneRecognizerStatus());
       return;
     }
 
@@ -3234,6 +3262,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [
     chantingMode,
+    handleRetryPhoneModel,
     stopPlaybackManually,
     triggerChantingLineAutoAdvance,
     stageEntry.verses.length,
@@ -3308,8 +3337,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   useEffect(() => {
     if (!chantingMode) return;
     ensurePhoneRecognizer();
-    setPhoneModelStatus(getPhoneRecognizerStatus());
-    return subscribePhoneRecognizerStatus(setPhoneModelStatus);
+    const initial = getPhoneRecognizerStatus();
+    setPhoneModelStatus(initial);
+    return subscribePhoneRecognizerStatus((next) => {
+      setPhoneModelStatus(next);
+      if (next.state === 'ready') {
+        setChantingError(null);
+      }
+    });
   }, [chantingMode]);
 
   // Cache human-readable syllable labels per segmentKey for pronunciation feedback chips
@@ -4106,6 +4141,29 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const isListening = chantingPhase === 'listening';
     const isPaused = chantingPhase === 'paused';
     const isComplete = chantingPhase === 'completed';
+    const modelStatusText = (() => {
+      if (phoneModelStatus.state === 'ready') {
+        return '点击「开始念诵」开启逐音节精准跟诵与发音纠错';
+      }
+      if (phoneModelStatus.state === 'error') {
+        return `端侧发音模型加载失败（${phoneModelStatus.message}）· 请点击「重试下载模型」`;
+      }
+      if (phoneModelStatus.state === 'loading') {
+        if (phoneModelStatus.total > 0 && phoneModelStatus.loaded >= phoneModelStatus.total) {
+          return '端侧发音模型已下载完成，正在初始化推理引擎，请稍候…';
+        }
+        if (phoneModelStatus.total > 0) {
+          const pct = Math.min(99, Math.round((phoneModelStatus.loaded / phoneModelStatus.total) * 100));
+          return `正在下载端侧发音模型 ${pct}% · 请等待下载完成后开始念诵`;
+        }
+        if (phoneModelStatus.loaded > 0) {
+          const mb = Math.round(phoneModelStatus.loaded / (1024 * 1024));
+          return `正在下载端侧发音模型（已下载 ${mb}MB）· 请等待完成后开始念诵`;
+        }
+      }
+      return '正在准备端侧发音模型 · 请等待下载完成后开始念诵';
+    })();
+
     const statusText = chantingError
       ? chantingError
       : chantingLineCompleteFlash
@@ -4113,16 +4171,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         : isListening
           ? chantingTelemetry.isVoiced
             ? '正在跟诵收音 · 实时同步高亮'
-            : chantingTelemetry.activeEngine === 'phonetic'
-              ? '端侧音素精准跟诵中 · 请念诵当前句'
-              : chantingTelemetry.activeEngine === 'acoustic'
-                ? '基础声学跟诵中 · 请发声'
-                : '跟诵收音中 · 请念诵当前句'
+            : '端侧音素精准跟诵中 · 请念诵当前句'
           : isPaused
             ? '念诵已暂停 · 点击继续或完成导出'
             : isComplete
               ? '本次念诵已完成 · 可随时导出视频/音频或再念一遍'
-              : '点击「开始念诵」开启逐音节精准跟诵与发音纠错';
+              : modelStatusText;
 
     const activeLineScore = activeChantingTarget
       ? chantingLineScores[activeChantingTarget.segmentKey]
@@ -6648,6 +6702,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   settings={chantingSettings}
                   onUpdateSettings={handleUpdateChantingSettings}
                   phoneModelStatus={phoneModelStatus}
+                  onRetryPhoneModel={handleRetryPhoneModel}
                   verseNumber={effectiveDisplayVerseIdx + 1}
                   totalVerses={stageEntry.verses.length}
                   segmentIdx={clampedDisplaySegmentIdx}

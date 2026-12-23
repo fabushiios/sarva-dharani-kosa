@@ -20,6 +20,7 @@ import { FrameMatrixStore } from './frameMatrixStore';
 import { PHONE_CLASS_COUNT, ZIPA_VOCAB_SIZE, tokenMatrixToClassMatrix } from './phoneInventory';
 import {
   compileSyllablePronunciation,
+  extractTrailingIastCoda,
   type LexiconSyllableInput,
   type PinyinLookup,
   type SyllablePronunciation,
@@ -165,10 +166,25 @@ export class PhoneticChantSession {
     this.opts.standard = standard;
   }
 
+  private compileLineSyllables(line: LexiconSyllableInput[]): SyllablePronunciation[] {
+    return line.map((syl, i) => {
+      const prevCoda =
+        syl.prevIastCoda !== undefined
+          ? syl.prevIastCoda
+          : i > 0 && line[i - 1].iastRaw
+            ? (extractTrailingIastCoda(line[i - 1].iastRaw) ?? undefined)
+            : undefined;
+      return compileSyllablePronunciation(
+        prevCoda ? { ...syl, prevIastCoda: prevCoda } : syl,
+        this.lookup
+      );
+    });
+  }
+
   private compileLine(line: LexiconSyllableInput[], tag: string): SyllablePronunciation[] {
     const cached = this.pronCache.get(tag);
     if (cached && cached.length === line.length) return cached;
-    const prons = line.map((syl) => compileSyllablePronunciation(syl, this.lookup));
+    const prons = this.compileLineSyllables(line);
     this.pronCache.set(tag, prons);
     if (this.pronCache.size > 64) {
       const first = this.pronCache.keys().next().value;
@@ -185,7 +201,7 @@ export class PhoneticChantSession {
     lines.forEach((line, i) => {
       this.lineStart[i] = this.pronunciations.length;
       // untagged lines must not share cache entries
-      const prons = tags[i] ? this.compileLine(line, tags[i]) : line.map((s) => compileSyllablePronunciation(s, this.lookup));
+      const prons = tags[i] ? this.compileLine(line, tags[i]) : this.compileLineSyllables(line);
       this.pronunciations.push(...prons);
     });
     this.lineStart[lines.length] = this.pronunciations.length;

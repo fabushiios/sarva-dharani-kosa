@@ -504,7 +504,7 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
       videoSupported: true,
       completedLinesCount: 3,
       totalLinesCount: 3,
-      engineUsed: 'hybrid',
+      engineUsed: 'phonetic',
       timeline: [],
     };
 
@@ -538,7 +538,7 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
 
     expect(exportHtml).toContain('id="chant-export-modal"');
     expect(exportHtml).toContain('全篇念诵圆满');
-    expect(exportHtml).toContain('K歌双轨融合');
+    expect(exportHtml).toContain('端侧音素精准跟诵');
     expect(exportHtml).toContain('id="chant-export-video-preview"');
     expect(exportHtml).toContain('id="chant-export-video-btn"');
     expect(exportHtml).toContain('id="chant-export-mp3-btn"');

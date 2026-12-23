@@ -15,7 +15,12 @@
  * runs in the browser Web Worker (onnxruntime-web) and the Node evaluation harness.
  */
 
-import { FBANK_NUM_BINS, computeKaldiFbank } from './kaldiFbank';
+import {
+  FBANK_FRAME_SHIFT,
+  FBANK_NUM_BINS,
+  computeKaldiFbankSingleFrame,
+  fbankFrameCount,
+} from './kaldiFbank';
 import { ZIPA_VOCAB_SIZE } from './phoneInventory';
 
 export const SAMPLES_PER_OUTPUT_FRAME = 320; // 20 ms @ 16 kHz
@@ -31,15 +36,18 @@ export interface StreamingFrontendOptions {
   hopSec: number;
   /** Left-context margin; frames within it of a window start are not trusted */
   leftMarginSec: number;
-  /** Peak-amplitude gate below which a hop is treated as silence (model skipped) */
+  /** Peak-amplitude gate below which a hop is treated as silence (model skipped after hangover) */
   silenceGate: number;
+  /** Trailing inference duration (sec) after the last voiced sample so final phones get full right-context */
+  silentHangoverSec?: number;
 }
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
-  windowSec: 1.4,
-  hopSec: 0.08,
-  leftMarginSec: 0.32,
-  silenceGate: 0.004,
+  windowSec: 1.0,
+  hopSec: 0.04,
+  leftMarginSec: 0.24,
+  silenceGate: 0.0035,
+  silentHangoverSec: 0.24,
 };
 
 export interface FrontendChunk {
@@ -56,26 +64,43 @@ export interface FrontendChunk {
   audioEndFrame: number;
 }
 
+const FBANK_RING_SLOTS = 256; // power of 2 (>= 2.56 s of 10 ms fbank frames)
+const FBANK_RING_MASK = FBANK_RING_SLOTS - 1;
+
 export class ZipaStreamingFrontend {
   private readonly runner: ZipaRunner;
-  readonly opts: StreamingFrontendOptions;
+  readonly opts: Required<StreamingFrontendOptions>;
   private readonly windowSamples: number;
   private readonly hopSamples: number;
   private readonly leftMarginFrames: number;
+  private readonly hangoverSamples: number;
   private buf: Float32Array;
   private bufStart = 0; // global sample index of buf[0]
   private total = 0; // global samples received
   private processedEnd = 0; // global sample index up to which windows were run
+  private lastVoicedSample = -Infinity; // global sample index of newest voiced hop
+  private generation = 0; // increments on reset() so stale in-flight inference is safely dropped
   private busy = false;
+
+  // O(1) bit-identical incremental cache for interior Kaldi fbank frames
+  private readonly fbankRingData = new Float32Array(FBANK_RING_SLOTS * FBANK_NUM_BINS);
+  private readonly fbankRingTag = new Int32Array(FBANK_RING_SLOTS).fill(-1);
+  private featScratch: Float32Array;
 
   constructor(runner: ZipaRunner, opts: Partial<StreamingFrontendOptions> = {}) {
     this.runner = runner;
-    this.opts = { ...DEFAULT_FRONTEND_OPTIONS, ...opts };
+    this.opts = {
+      ...DEFAULT_FRONTEND_OPTIONS,
+      silentHangoverSec: DEFAULT_FRONTEND_OPTIONS.silentHangoverSec ?? 0.24,
+      ...opts,
+    };
     const toFrames = (sec: number) => Math.max(1, Math.round((sec * 16000) / SAMPLES_PER_OUTPUT_FRAME));
     this.windowSamples = toFrames(this.opts.windowSec) * SAMPLES_PER_OUTPUT_FRAME;
     this.hopSamples = toFrames(this.opts.hopSec) * SAMPLES_PER_OUTPUT_FRAME;
     this.leftMarginFrames = toFrames(this.opts.leftMarginSec);
+    this.hangoverSamples = Math.max(0, Math.round(this.opts.silentHangoverSec * 16000));
     this.buf = new Float32Array(this.windowSamples * 4);
+    this.featScratch = new Float32Array(fbankFrameCount(this.windowSamples) * FBANK_NUM_BINS);
   }
 
   get receivedSamples(): number {
@@ -87,9 +112,12 @@ export class ZipaStreamingFrontend {
   }
 
   reset(): void {
+    this.generation += 1;
     this.bufStart = 0;
     this.total = 0;
     this.processedEnd = 0;
+    this.lastVoicedSample = -Infinity;
+    this.fbankRingTag.fill(-1);
   }
 
   pushPcm(chunk: Float32Array): void {
@@ -114,6 +142,41 @@ export class ZipaStreamingFrontend {
   }
 
   /**
+   * Extracts bit-identical Kaldi 80-bin fbank features for window `[ws, we)` using the O(1)
+   * interior-frame ring cache so only newly arrived frames + 2 edge frames run FFT.
+   */
+  private extractWindowFbank(pcm: Float32Array, ws: number): { data: Float32Array; numFrames: number } {
+    const numSamples = pcm.length;
+    const numFrames = fbankFrameCount(numSamples);
+    const needed = numFrames * FBANK_NUM_BINS;
+    if (this.featScratch.length < needed) {
+      this.featScratch = new Float32Array(needed);
+    }
+    const out = this.featScratch.subarray(0, needed);
+    if (numFrames <= 0) return { data: out, numFrames: 0 };
+
+    const wsFbank = Math.round(ws / FBANK_FRAME_SHIFT);
+    const exactAligned = wsFbank * FBANK_FRAME_SHIFT === ws && numFrames * FBANK_FRAME_SHIFT === numSamples;
+
+    for (let f = 0; f < numFrames; f++) {
+      const dstOff = f * FBANK_NUM_BINS;
+      if (exactAligned && f > 0 && f < numFrames - 1) {
+        const globalF = wsFbank + f;
+        const slot = globalF & FBANK_RING_MASK;
+        const ringOff = slot * FBANK_NUM_BINS;
+        if (this.fbankRingTag[slot] !== globalF) {
+          computeKaldiFbankSingleFrame(pcm, numSamples, f, numFrames, this.fbankRingData, ringOff);
+          this.fbankRingTag[slot] = globalF;
+        }
+        out.set(this.fbankRingData.subarray(ringOff, ringOff + FBANK_NUM_BINS), dstOff);
+      } else {
+        computeKaldiFbankSingleFrame(pcm, numSamples, f, numFrames, out, dstOff);
+      }
+    }
+    return { data: out, numFrames };
+  }
+
+  /**
    * Runs ONE window on the newest audio (skipping intermediate hops if inference fell behind).
    * When `final` is set, processes whatever remains (end of session).
    */
@@ -123,6 +186,7 @@ export class ZipaStreamingFrontend {
     if (!final && alignedEnd - this.processedEnd < this.hopSamples) return null;
     if (alignedEnd <= this.processedEnd) return null;
     this.busy = true;
+    const gen = this.generation;
     try {
       const we = alignedEnd;
       const ws = Math.max(0, we - this.windowSamples);
@@ -135,23 +199,29 @@ export class ZipaStreamingFrontend {
         const a = Math.abs(pcm[i]);
         if (a > peak) peak = a;
       }
+      if (peak >= this.opts.silenceGate) {
+        this.lastVoicedSample = we;
+      }
 
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       let logProbs: Float32Array;
       let numOut: number;
       let silent = false;
-      if (peak < this.opts.silenceGate && this.processedEnd > 0) {
-        // Silent hop: synthesize "certain blank" rows instead of spending inference
+      const inHangover = we - this.lastVoicedSample <= this.hangoverSamples;
+      if (peak < this.opts.silenceGate && !inHangover && this.processedEnd > 0) {
+        // True silence past right-context hangover: synthesize "certain blank" rows at 0% CPU
         silent = true;
         numOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
         logProbs = new Float32Array(numOut * ZIPA_VOCAB_SIZE).fill(-30);
         for (let f = 0; f < numOut; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       } else {
-        const { data, numFrames } = computeKaldiFbank(pcm);
+        const { data, numFrames } = this.extractWindowFbank(pcm, ws);
         const out = await this.runner(data, numFrames);
+        if (gen !== this.generation) return null;
         logProbs = out.logProbs;
         numOut = out.numOutFrames;
       }
+      if (gen !== this.generation) return null;
       const inferenceMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
 
       // Rows to write: skip the untrusted left margin unless this is the very first window.

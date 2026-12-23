@@ -40,6 +40,7 @@ const ctx = self as unknown as {
 let frontend: ZipaStreamingFrontend | null = null;
 let pumping = false;
 let flushRequested = false;
+let currentSessionGen = 0;
 
 const MIN_MODEL_BYTES = 10 * 1024 * 1024;
 
@@ -66,7 +67,12 @@ async function loadOrt(urls: string[]): Promise<OrtLike> {
       const slash = url.lastIndexOf('/');
       ort.env.wasm.wasmPaths = url.slice(0, slash + 1);
       ort.env.wasm.simd = true;
-      ort.env.wasm.numThreads = 1;
+      const canThread =
+        typeof self !== 'undefined' &&
+        Boolean((self as any).crossOriginIsolated) &&
+        typeof SharedArrayBuffer !== 'undefined';
+      const hc = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
+      ort.env.wasm.numThreads = canThread ? Math.min(4, Math.max(2, hc >> 1)) : 1;
       ort.env.wasm.proxy = false;
       return ort;
     } catch (e) {
@@ -93,7 +99,7 @@ async function readWithProgress(resp: Response): Promise<Uint8Array> {
     if (value) {
       parts.push(value);
       loaded += value.byteLength;
-      if (loaded - lastPost > 512 * 1024) {
+      if (loaded - lastPost > 256 * 1024) {
         lastPost = loaded;
         ctx.postMessage({ type: 'progress', loaded, total });
       }
@@ -160,10 +166,15 @@ async function init(msg: InitMsg): Promise<void> {
   const session = await ort.InferenceSession.create(bytes, {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
+    enableMemPattern: true,
+    enableCpuMemArena: true,
+    executionMode: 'sequential',
   });
+  const lenScratch = new BigInt64Array(1);
   const runner: ZipaRunner = async (feats, numFeatFrames) => {
+    lenScratch[0] = BigInt(numFeatFrames);
     const x = new ort.Tensor('float32', feats, [1, numFeatFrames, 80]);
-    const xl = new ort.Tensor('int64', BigInt64Array.from([BigInt(numFeatFrames)]), [1]);
+    const xl = new ort.Tensor('int64', lenScratch, [1]);
     try {
       const out = await session.run({ x, x_lens: xl });
       try {
@@ -179,7 +190,7 @@ async function init(msg: InitMsg): Promise<void> {
     }
   };
   const loadMs = performance.now() - t0;
-  // Warm up kernels with ~1 s of low noise (fail loudly if WASM execution is broken)
+  // Warm up kernels with exact 1.0 s window shape ([1, 100, 80]) so arena is pre-allocated
   const t1 = performance.now();
   const warm = new ZipaStreamingFrontend(runner);
   const noise = new Float32Array(16000);
@@ -190,8 +201,8 @@ async function init(msg: InitMsg): Promise<void> {
   ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1 });
 }
 
-function postChunk(chunk: FrontendChunk): void {
-  ctx.postMessage({ type: 'chunk', chunk }, [chunk.tokenLogProbs.buffer]);
+function postChunk(chunk: FrontendChunk, gen: number): void {
+  ctx.postMessage({ type: 'chunk', chunk, gen }, [chunk.tokenLogProbs.buffer]);
 }
 
 async function pump(): Promise<void> {
@@ -199,15 +210,19 @@ async function pump(): Promise<void> {
   pumping = true;
   try {
     while (frontend.hasPendingHop()) {
+      const gen = currentSessionGen;
       const ch = await frontend.step(false);
       if (!ch) break;
-      postChunk(ch);
+      if (gen === currentSessionGen) {
+        postChunk(ch, gen);
+      }
     }
     if (flushRequested) {
       flushRequested = false;
+      const gen = currentSessionGen;
       const ch = await frontend.step(true);
-      if (ch) postChunk(ch);
-      ctx.postMessage({ type: 'flushed' });
+      if (ch && gen === currentSessionGen) postChunk(ch, gen);
+      ctx.postMessage({ type: 'flushed', gen });
     }
   } catch (e) {
     ctx.postMessage({ type: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -219,9 +234,9 @@ async function pump(): Promise<void> {
 
 type WorkerMsg =
   | InitMsg
-  | { type: 'pcm'; samples?: Float32Array }
-  | { type: 'flush' }
-  | { type: 'reset' };
+  | { type: 'pcm'; samples?: Float32Array; gen?: number }
+  | { type: 'flush'; gen?: number }
+  | { type: 'reset'; gen?: number };
 
 ctx.onmessage = (ev: MessageEvent) => {
   const msg = ev.data as WorkerMsg;
@@ -232,16 +247,20 @@ ctx.onmessage = (ev: MessageEvent) => {
       );
       break;
     case 'pcm':
-      if (frontend && msg.samples) {
+      if (frontend && msg.samples && (msg.gen === undefined || msg.gen === currentSessionGen)) {
         frontend.pushPcm(msg.samples);
         void pump();
       }
       break;
     case 'flush':
-      flushRequested = true;
-      void pump();
+      if (msg.gen === undefined || msg.gen === currentSessionGen) {
+        flushRequested = true;
+        void pump();
+      }
       break;
     case 'reset':
+      currentSessionGen = msg.gen ?? currentSessionGen + 1;
+      flushRequested = false;
       frontend?.reset();
       break;
     default:

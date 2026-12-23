@@ -23,6 +23,7 @@ export class FrameMatrixStore {
   }
 
   write(startFrame: number, rows: Float32Array, numRows: number): void {
+    if (numRows <= 0) return;
     if (this.length === 0 && this.base === 0 && startFrame > 0) {
       // empty store: start addressing at the first written frame
       this.base = startFrame;
@@ -69,11 +70,12 @@ export class FrameMatrixStore {
 
   /** Drops rows strictly older than global frame `f` (amortized; only compacts in big steps). */
   dropBefore(f: number, minDrop = 2048): void {
-    const drop = f - this.base;
+    const clamped = Math.min(f, this.length);
+    const drop = clamped - this.base;
     if (drop < minDrop) return;
     const w = this.width;
     this.data.copyWithin(0, drop * w, (this.length - this.base) * w);
-    this.base = f;
+    this.base = clamped;
   }
 
   reset(): void {

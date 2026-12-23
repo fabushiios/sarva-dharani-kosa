@@ -49,8 +49,10 @@ const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int
 let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
 const statusListeners = new Set<(s: PhoneRecognizerStatus) => void>();
-let chunkSink: ((chunk: FrontendChunk) => void) | null = null;
-let flushWaiters: Array<() => void> = [];
+let chunkSink: ((chunk: FrontendChunk, gen?: number) => void) | null = null;
+let runtimeErrorSink: ((message: string) => void) | null = null;
+let flushWaiters: Array<{ gen: number; resolve: () => void }> = [];
+let nextSessionGen = 1;
 
 function setStatus(next: PhoneRecognizerStatus): void {
   status = next;
@@ -87,6 +89,21 @@ function resolveAbsolute(url: string): string {
   return origin ? `${origin}${url.startsWith('/') ? '' : '/'}${url}` : url;
 }
 
+/** Retries downloading/initializing the on-device phone recognizer after a network/load failure. */
+export function retryPhoneRecognizer(): void {
+  if (status.state === 'loading' || (status.state === 'ready' && worker)) return;
+  if (worker) {
+    try {
+      worker.terminate();
+    } catch {
+      // ignore
+    }
+    worker = null;
+  }
+  setStatus({ state: 'idle' });
+  ensurePhoneRecognizer();
+}
+
 /** Starts (or returns) the background download + compile of the phone recognizer. */
 export function ensurePhoneRecognizer(): void {
   if (worker || !isPhoneRecognizerSupported()) {
@@ -113,6 +130,7 @@ export function ensurePhoneRecognizer(): void {
       loadMs?: number;
       message?: string;
       chunk?: FrontendChunk;
+      gen?: number;
     };
     switch (msg.type) {
       case 'progress':
@@ -124,12 +142,12 @@ export function ensurePhoneRecognizer(): void {
         setStatus({ state: 'ready', loadMs: msg.loadMs ?? 0 });
         break;
       case 'chunk':
-        if (msg.chunk && chunkSink) chunkSink(msg.chunk);
+        if (msg.chunk && chunkSink) chunkSink(msg.chunk, msg.gen);
         break;
       case 'flushed': {
         const ws = flushWaiters;
         flushWaiters = [];
-        for (const w of ws) w();
+        for (const w of ws) w.resolve();
         break;
       }
       case 'error':
@@ -137,6 +155,8 @@ export function ensurePhoneRecognizer(): void {
           setStatus({ state: 'error', message: msg.message ?? 'unknown error' });
           worker?.terminate();
           worker = null;
+        } else {
+          runtimeErrorSink?.(msg.message ?? '端侧推理异常');
         }
         break;
       default:
@@ -144,10 +164,13 @@ export function ensurePhoneRecognizer(): void {
     }
   };
   worker.onerror = (ev) => {
+    const errMsg = ev.message || 'worker failed';
     if (status.state !== 'ready') {
-      setStatus({ state: 'error', message: ev.message || 'worker failed' });
+      setStatus({ state: 'error', message: errMsg });
       worker?.terminate();
       worker = null;
+    } else {
+      runtimeErrorSink?.(errMsg);
     }
   };
   const ortUrls = Array.from(new Set(getBrowserOnnxOrtUrls().map(resolveAbsolute)));
@@ -165,13 +188,19 @@ export function ensurePhoneRecognizer(): void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Streaming resampler (any rate -> 16 kHz), windowed-sinc low-pass + fractional interpolation
+// Streaming resampler (any rate -> 16 kHz), precomputed windowed-sinc FIR / polyphase bank
 // ---------------------------------------------------------------------------------------------
+
+const POLYPHASE_PHASES = 64;
 
 export class StreamingResampler16k {
   private readonly ratio: number; // input samples per output sample
   private readonly taps: number;
   private readonly cutoff: number;
+  private readonly integerRatio: number; // >0 when inputRate is an exact integer multiple of 16 kHz
+  private readonly intKernel: Float32Array | null;
+  private readonly polyTable: Float32Array | null;
+  private readonly polyWidth: number;
   private hist: Float32Array;
   private histLen = 0;
   private pos = 0; // fractional read position (input samples) relative to hist[0]
@@ -181,9 +210,45 @@ export class StreamingResampler16k {
     this.cutoff = Math.min(1, 1 / this.ratio) * 0.92;
     this.taps = this.ratio <= 1 ? 8 : Math.ceil(8 * this.ratio);
     this.hist = new Float32Array(8192);
+
+    const rounded = Math.round(this.ratio);
+    if (inputRate !== 16000 && rounded >= 2 && Math.abs(this.ratio - rounded) < 1e-6) {
+      // Exact integer decimation (e.g. 48 kHz -> 16 kHz = 3:1): precompute 1 symmetric FIR kernel
+      this.integerRatio = rounded;
+      const half = this.taps;
+      const k = new Float32Array(2 * half + 1);
+      for (let d = -half; d <= half; d++) {
+        k[d + half] = this.evalKernel(d);
+      }
+      this.intKernel = k;
+      this.polyTable = null;
+      this.polyWidth = 0;
+    } else if (inputRate !== 16000) {
+      // Arbitrary rate (e.g. 44.1 kHz -> 16 kHz): precompute 64-phase polyphase table (zero trig at runtime)
+      this.integerRatio = 0;
+      this.intKernel = null;
+      const half = this.taps;
+      const width = 2 * half + 2;
+      const tbl = new Float32Array(POLYPHASE_PHASES * width);
+      for (let p = 0; p < POLYPHASE_PHASES; p++) {
+        const frac = p / POLYPHASE_PHASES;
+        const rowOff = p * width;
+        for (let j = 0; j < width; j++) {
+          const offset = j - half - frac;
+          tbl[rowOff + j] = this.evalKernel(offset);
+        }
+      }
+      this.polyTable = tbl;
+      this.polyWidth = width;
+    } else {
+      this.integerRatio = 1;
+      this.intKernel = null;
+      this.polyTable = null;
+      this.polyWidth = 0;
+    }
   }
 
-  private kernel(x: number): number {
+  private evalKernel(x: number): number {
     if (x === 0) return this.cutoff;
     const half = this.taps;
     if (Math.abs(x) >= half) return 0;
@@ -204,25 +269,59 @@ export class StreamingResampler16k {
     this.hist.set(input, this.histLen);
     this.histLen += input.length;
 
-    const out: number[] = [];
     const half = this.taps;
-    while (this.pos + half < this.histLen) {
-      const center = this.pos;
-      const i0 = Math.max(0, Math.ceil(center - half));
-      const i1 = Math.min(this.histLen - 1, Math.floor(center + half));
-      let acc = 0;
-      for (let i = i0; i <= i1; i++) acc += this.hist[i] * this.kernel(i - center);
-      out.push(acc);
-      this.pos += this.ratio;
+    const avail = this.histLen - half - this.pos;
+    if (avail <= 0) return new Float32Array(0);
+    const maxOut = Math.ceil(avail / this.ratio) + 1;
+    const out = new Float32Array(maxOut);
+    let outIdx = 0;
+    const hist = this.hist;
+
+    if (this.intKernel) {
+      const kern = this.intKernel;
+      const step = this.integerRatio;
+      let center = Math.round(this.pos);
+      const limit = this.histLen - half;
+      while (center < limit) {
+        const i0 = Math.max(0, center - half);
+        const i1 = Math.min(this.histLen - 1, center + half);
+        let acc = 0;
+        let ki = i0 - center + half;
+        for (let i = i0; i <= i1; i++, ki++) acc += hist[i] * kern[ki];
+        out[outIdx++] = acc;
+        center += step;
+      }
+      this.pos = center;
+    } else if (this.polyTable) {
+      const tbl = this.polyTable;
+      const width = this.polyWidth;
+      let center = this.pos;
+      const limit = this.histLen - half;
+      while (center < limit) {
+        const base = Math.floor(center);
+        const frac = center - base;
+        const phase = Math.min(POLYPHASE_PHASES - 1, Math.round(frac * POLYPHASE_PHASES) % POLYPHASE_PHASES);
+        const rowOff = phase * width;
+        const startIdx = base - half;
+        const i0 = Math.max(0, startIdx);
+        const i1 = Math.min(this.histLen - 1, startIdx + width - 1);
+        let acc = 0;
+        let ki = rowOff + (i0 - startIdx);
+        for (let i = i0; i <= i1; i++, ki++) acc += hist[i] * tbl[ki];
+        out[outIdx++] = acc;
+        center += this.ratio;
+      }
+      this.pos = center;
     }
+
     // drop consumed history, keeping `half` samples of left context
     const drop = Math.max(0, Math.floor(this.pos - half));
     if (drop > 0) {
-      this.hist.copyWithin(0, drop, this.histLen);
+      hist.copyWithin(0, drop, this.histLen);
       this.histLen -= drop;
       this.pos -= drop;
     }
-    return Float32Array.from(out);
+    return outIdx === out.length ? out : out.subarray(0, outIdx);
   }
 }
 
@@ -234,6 +333,7 @@ export interface PhoneticEngineCallbacks {
   onProgress: (p: PhoneticProgress) => void;
   onLineCompleted: (e: PhoneticLineCompleted) => void;
   onLineScored: (e: PhoneticLineScored) => void;
+  onError?: (message: string) => void;
 }
 
 export function chantingTargetToLexicon(target: ChantingLineTarget): LexiconSyllableInput[] {
@@ -253,6 +353,7 @@ export class PhoneticChantingEngine {
   private pendingLen = 0;
   private standard: PronunciationStandard;
   private active = false;
+  private sessionGen = 0;
 
   constructor(
     private readonly callbacks: PhoneticEngineCallbacks,
@@ -268,6 +369,8 @@ export class PhoneticChantingEngine {
   /** Begins streaming. Requires the recognizer to be ready. */
   start(queue: readonly ChantingLineTarget[], inputSampleRate: number): boolean {
     if (!PhoneticChantingEngine.isReady() || !worker) return false;
+    const gen = nextSessionGen++;
+    this.sessionGen = gen;
     this.resampler = new StreamingResampler16k(inputSampleRate);
     this.session = new PhoneticChantSession(
       queue.map(chantingTargetToLexicon),
@@ -280,9 +383,14 @@ export class PhoneticChantingEngine {
       { standard: this.standard },
       queue.map((t) => t.segmentKey)
     );
-    worker.postMessage({ type: 'reset' });
-    chunkSink = (chunk) => {
-      if (this.active && this.session) this.session.ingest(chunk);
+    worker.postMessage({ type: 'reset', gen });
+    chunkSink = (chunk, chunkGen) => {
+      if (this.active && this.session && (chunkGen === undefined || chunkGen === this.sessionGen)) {
+        this.session.ingest(chunk);
+      }
+    };
+    runtimeErrorSink = (message) => {
+      if (this.active) this.callbacks.onError?.(message);
     };
     this.active = true;
     return true;
@@ -303,20 +411,27 @@ export class PhoneticChantingEngine {
 
   /**
    * Syncs the line window with the app's queue (current line first).
-   * Continuing onto a line the tracker itself rotated to re-decodes from that line's entry frame;
-   * any other change (manual jump / reset) restarts at the newest audio.
+   * Preserves the live Viterbi lattice across line transitions whenever at least 3 upcoming
+   * lines (or all remaining lines near the end) already match the active window; otherwise
+   * rotates cleanly from the current line's entry frame.
    */
   setQueue(queue: readonly ChantingLineTarget[], restartLine = false): void {
     const s = this.session;
     if (!s || queue.length === 0) return;
     const keys = queue.map((t) => t.segmentKey);
     const cur = s.currentTag;
-    const sameAsWindow =
-      !restartLine &&
-      keys[0] === cur &&
-      keys.every((k, i) => s.windowTags[s.line + i] === k) &&
-      s.windowTags.length - s.line >= Math.min(keys.length, 3);
-    if (sameAsWindow) return;
+    const remainingInWindow = s.windowTags.length - s.line;
+    const overlap = Math.min(keys.length, remainingInWindow);
+    let prefixMatches = !restartLine && keys[0] === cur && overlap >= Math.min(keys.length, 3);
+    if (prefixMatches) {
+      for (let i = 0; i < overlap; i++) {
+        if (s.windowTags[s.line + i] !== keys[i]) {
+          prefixMatches = false;
+          break;
+        }
+      }
+    }
+    if (prefixMatches) return;
     const anchor = !restartLine && keys[0] === cur ? s.currentLineEntryFrame : s.latestFrame;
     s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor);
   }
@@ -343,27 +458,32 @@ export class PhoneticChantingEngine {
       }
       this.pendingPcm = [];
       this.pendingLen = 0;
-      worker.postMessage({ type: 'pcm', samples: buf }, [buf.buffer]);
+      worker.postMessage({ type: 'pcm', samples: buf, gen: this.sessionGen }, [buf.buffer]);
     }
   }
 
   /** Processes remaining audio and flushes pending line scores. */
   async finish(): Promise<void> {
     if (!this.active || !worker) return;
+    const gen = this.sessionGen;
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 1500);
-      flushWaiters.push(() => {
-        clearTimeout(timer);
-        resolve();
+      flushWaiters.push({
+        gen,
+        resolve: () => {
+          clearTimeout(timer);
+          resolve();
+        },
       });
-      worker!.postMessage({ type: 'flush' });
+      worker!.postMessage({ type: 'flush', gen });
     });
     this.session?.finish();
   }
 
   dispose(): void {
     this.active = false;
-    if (chunkSink) chunkSink = null;
+    chunkSink = null;
+    runtimeErrorSink = null;
     this.session = null;
     this.resampler = null;
     this.pendingPcm = [];

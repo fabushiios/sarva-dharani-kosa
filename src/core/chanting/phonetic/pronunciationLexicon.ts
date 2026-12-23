@@ -52,6 +52,8 @@ export interface LexiconSyllableInput {
   classicalChars: string[];
   /** Raw 拼读 text with ₍sub₎ markers, preserving order (preferred over core/sub arrays) */
   modernRaw?: string;
+  /** Optional trailing IAST coda phoneme(s) from the previous syllable (supports akṣara display like pa + ñca / ska + ndhās) */
+  prevIastCoda?: string;
 }
 
 export type PinyinLookup = (ch: string) => string[];
@@ -72,10 +74,10 @@ export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   costScale: 1,
   maxPinyinAlts: 2,
   pinyinRankCost: 0.45,
-  maxVariants: 12,
+  maxVariants: 18,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 8;
+const MAX_VARIANTS_PER_SOURCE = 12;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -223,7 +225,8 @@ function sanskritPhoneSlot(p: string): Slot | null {
       const asp = p === 'ch';
       return one(
         [[ph(PhoneClass.C, p, 'c', { voiced: false, aspirated: asp })], 0],
-        [[ph(PhoneClass.T, p, 'tʈ', { voiced: false }), ph(PhoneClass.S, p, 'ʃɕʂ', { aspirated: asp })], 0]
+        [[ph(PhoneClass.T, p, 'tʈ', { voiced: false }), ph(PhoneClass.S, p, 'ʃɕʂ', { aspirated: asp })], 0],
+        [[ph(PhoneClass.S, p, 'ʃɕʂ', { voiced: false, aspirated: asp })], 1.0]
       );
     }
     case 'j':
@@ -303,12 +306,38 @@ function sanskritPhoneSlot(p: string): Slot | null {
   }
 }
 
+/** Extracts the trailing IAST coda consonant phoneme (if any) after the syllable's vowel nucleus. */
+export function extractTrailingIastCoda(iastRaw: string): string | null {
+  const phonemes = tokenizeIast(iastRaw);
+  if (phonemes.length === 0) return null;
+  const nucleusIdx = phonemes.findIndex((p) => IAST_VOWELS.has(p));
+  if (nucleusIdx < 0 || nucleusIdx >= phonemes.length - 1) return null;
+  const last = phonemes[phonemes.length - 1];
+  if (IAST_VOWELS.has(last) || last === 'ḥ') return null;
+  return last;
+}
+
 /** Compiles one IAST syllable (e.g. `tāṃ`, `srot`, `pan`) into pronunciation variants. */
-export function compileIastSyllable(iastRaw: string): PronVariant[] {
+export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | null): PronVariant[] {
   const phonemes = tokenizeIast(iastRaw);
   if (phonemes.length === 0) return [];
   const nucleusIdx = phonemes.findIndex((p) => IAST_VOWELS.has(p));
   const slots: Slot[] = [];
+  if (prevIastCoda) {
+    // Allow akṣara-aligned onset carry-over (e.g. `pa` + `ñca`, `ska` + `ndhās`) when prosody
+    // placed the nasal/stop coda on the preceding metrical syllable (`pañ` + `ca`, `skan` + `dhās`).
+    const codaSlot =
+      prevIastCoda === 'ṃ'
+        ? one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0.25], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0.25], [[], 0])
+        : sanskritPhoneSlot(prevIastCoda);
+    if (codaSlot) {
+      const carryAlts =
+        prevIastCoda === 'ṃ'
+          ? codaSlot.alts
+          : [{ seq: [], cost: 0 }, ...codaSlot.alts.map((a) => ({ seq: a.seq, cost: a.cost + 0.25 }))];
+      slots.push({ alts: carryAlts });
+    }
+  }
   phonemes.forEach((p, idx) => {
     if (p === 'ṃ') {
       // Avoid creating a bare single-vowel variant for `oṃ` (matches any vowel in unrelated speech)
@@ -327,7 +356,7 @@ export function compileIastSyllable(iastRaw: string): PronVariant[] {
     const isCoda = nucleusIdx >= 0 && idx > nucleusIdx && !IAST_VOWELS.has(p);
     if (isCoda) {
       // Coda consonants (e.g. `ar`, `pan`, `sat`) are frequently swallowed into the next onset.
-      slot.alts.push({ seq: [], cost: 1.0 });
+      slot.alts.push({ seq: [], cost: 0.7 });
     }
     slots.push(slot);
   });
@@ -566,12 +595,18 @@ export function pinyinToSlots(raw: string): Slot[] | null {
   return slots;
 }
 
-/** First consonant of a pinyin syllable — used for vowelless ₍subscript₎ characters (`₍赫₎` -> h). */
+/** First consonant of a pinyin syllable — used for vowelless ₍subscript₎ characters (`₍赫₎` -> h, `₍尔₎` -> r). */
 function pinyinInitialOnlySlots(raw: string): Slot[] {
   const parsed = canonicalPinyin(raw);
-  if (!parsed || !parsed.initial) return [];
-  const s = mandarinInitialSlot(parsed.initial);
-  return s ? [s] : [];
+  if (!parsed) return [];
+  if (parsed.initial) {
+    const s = mandarinInitialSlot(parsed.initial);
+    return s ? [s] : [];
+  }
+  if (parsed.final === 'er') {
+    return [one([[ph(PhoneClass.L, 'er', 'ɻɹrl')], 0])];
+  }
+  return [];
 }
 
 interface CharItem {
@@ -616,10 +651,29 @@ function compileCharSequence(
     } else {
       const pys = lookup(ch);
       if (pys.length === 0) continue;
+      const alts: { seq: PhoneSpec[]; cost: number }[] = [];
+      const seen = new Set<string>();
+      const pushAlt = (seq: PhoneSpec[], cost: number) => {
+        const sig = seq.map((p) => p.cls).join(',');
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        alts.push({ seq, cost });
+      };
+      // 1. Vowelless initial consonant (e.g. `₍斯₎干` -> `skan`, `₍普₎啦` -> `pla`, `阿₍尔₎` -> `ar`)
       const initialSlots = pinyinInitialOnlySlots(pys[0]);
-      if (initialSlots.length === 0) continue;
-      const alts = expandSlots(initialSlots, 3).map((v) => ({ seq: v.phones, cost: v.cost * opts.costScale }));
-      alts.push({ seq: [], cost: 0.4 * opts.costScale });
+      for (const v of expandSlots(initialSlots, 3)) {
+        if (v.phones.length > 0) pushAlt(v.phones, v.cost * opts.costScale);
+      }
+      // 2. Full Mandarin syllable (practitioners naturally read `斯干` as `sī gān`, `达斯` as `dá sī`, `普啦` as `pǔ lā`)
+      const fullSlots = pinyinToSlots(pys[0]);
+      if (fullSlots) {
+        for (const v of expandSlots(fullSlots, 4).slice(0, 4)) {
+          if (v.phones.length > 0) pushAlt(v.phones, (v.cost + 0.15) * opts.costScale);
+        }
+      }
+      // 3. Omitted subscript (fast chanting often drops weak subscript consonants)
+      pushAlt([], 0.45 * opts.costScale);
+      if (alts.length <= 1) continue;
       textParts.push(`(${pys[0]})`);
       slots.push({ alts });
     }
@@ -658,7 +712,7 @@ export function compileSyllablePronunciation(
         ...syl.modernCoreChars.map((ch) => ({ ch, sub: false })),
         ...syl.modernSubChars.map((ch) => ({ ch, sub: true })),
       ];
-  const iastVars = compileIastSyllable(syl.iastRaw)
+  const iastVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
   const pool: PronVariant[] = [

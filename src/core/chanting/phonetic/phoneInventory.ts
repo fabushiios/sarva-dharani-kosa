@@ -96,6 +96,9 @@ export const TOKEN_CLASS: Uint8Array = (() => {
   return arr;
 })();
 
+const _classMaxes = new Float64Array(PHONE_CLASS_COUNT);
+const _classSums = new Float64Array(PHONE_CLASS_COUNT);
+
 /**
  * Collapses one frame of ZIPA token log-probs (length 127) into coarse class log-probs
  * (length 17) via log-sum-exp. Writes into `out` at `outOffset`.
@@ -106,13 +109,15 @@ export function tokenFrameToClassFrame(
   out: Float32Array,
   outOffset: number
 ): void {
-  const maxes = new Float64Array(PHONE_CLASS_COUNT).fill(-Infinity);
+  const maxes = _classMaxes;
+  const sums = _classSums;
+  maxes.fill(-Infinity);
+  sums.fill(0);
   for (let t = 0; t < ZIPA_VOCAB_SIZE; t++) {
     const c = TOKEN_CLASS[t];
     const v = tokenLogProbs[tokenOffset + t];
     if (v > maxes[c]) maxes[c] = v;
   }
-  const sums = new Float64Array(PHONE_CLASS_COUNT);
   for (let t = 0; t < ZIPA_VOCAB_SIZE; t++) {
     const c = TOKEN_CLASS[t];
     sums[c] += Math.exp(tokenLogProbs[tokenOffset + t] - maxes[c]);

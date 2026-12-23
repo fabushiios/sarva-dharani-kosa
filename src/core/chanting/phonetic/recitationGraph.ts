@@ -46,9 +46,10 @@ export interface RecitationDecoderParams {
   /** Per-frame cost of lingering in a blank INSIDE a syllable (duration model: a syllable's
    *  phones are contiguous, long pauses only happen at syllable junctions) */
   intraBlankLoopCost: number;
-  /** Extra garbage penalty (nats/frame) for mid-line junctions (0 < k < K) relative to pre-start
-   *  JG_0: discourages cherry-picking random phonemes separated by unrelated speech while keeping
-   *  silent pauses (JB) completely free. */
+  /** Extra garbage penalty (nats/frame) for mid-line junctions (0 < k < K). Kept at 0 by default
+   *  so JG_0 / JG_K never become absorbing sinks that starve mid-line hypotheses during retries,
+   *  hesitations, or repeated syllables; false advances on unrelated speech are gated by per-path
+   *  GOP token acceptance and decaying junction gap checks. */
   midGarbageExtra: number;
 }
 
@@ -59,7 +60,7 @@ export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
   blankScale: 1,
   syllableCost: 0,
   intraBlankLoopCost: 0.15,
-  midGarbageExtra: 2.2,
+  midGarbageExtra: 0,
 };
 
 export const STATE_KIND_JB = 0;
