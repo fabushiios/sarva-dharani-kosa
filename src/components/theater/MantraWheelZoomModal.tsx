@@ -49,6 +49,8 @@ export interface MantraWheelZoomModalProps {
 interface ReadyGifState {
   url: string;
   filename: string;
+  width: number;
+  height: number;
   sizeLabel: string;
   frameCount: number;
 }
@@ -347,7 +349,7 @@ export const MantraWheelZoomModal: React.FC<MantraWheelZoomModalProps> = ({
         form: visualForm,
         contentSelection,
         themeMode,
-        size: 480,
+        size: 800,
         frameCount: visualForm === 'pagoda' ? 40 : 36,
         delayCs: 7,
         pagodaTiltDeg,
@@ -364,6 +366,8 @@ export const MantraWheelZoomModal: React.FC<MantraWheelZoomModalProps> = ({
         return {
           url,
           filename: result.filename,
+          width: result.width,
+          height: result.height,
           sizeLabel: formatByteSize(result.byteLength),
           frameCount: result.frameCount,
         };
@@ -578,9 +582,9 @@ export const MantraWheelZoomModal: React.FC<MantraWheelZoomModalProps> = ({
               className="mw-gif-ready-thumb"
             />
             <div className="mw-gif-ready-info">
-              <strong>GIF 动图已生成</strong>
+              <strong>高清 GIF 动图已生成</strong>
               <span>
-                {readyGif.sizeLabel} · {readyGif.frameCount} 帧无缝循环
+                {readyGif.width}×{readyGif.height} · {readyGif.sizeLabel} · {readyGif.frameCount} 帧循环
               </span>
             </div>
             <button

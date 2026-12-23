@@ -1737,15 +1737,19 @@
    Scriptorium Pinyin-Style IAST Annotation Above Siddhaṃ Akṣaras
    ========================================================================== */
 .script-content-siddham.has-iast-ruby {
-  line-height: 2.35;
+  line-height: 2.58;
+}
+
+.script-content-siddham.has-iast-ruby .siddham-ruby-tier-scope {
+  display: contents;
 }
 
 .script-content-siddham.has-iast-ruby .inline-siddham-word {
   display: inline-flex;
   align-items: flex-end;
   flex-wrap: nowrap;
-  gap: 0.06em;
-  margin-right: 0.32em;
+  gap: 0.07em;
+  margin-right: 0.36em;
 }
 
 .script-content-siddham.has-iast-ruby .siddham-iast-ruby {
@@ -1757,24 +1761,37 @@
   ruby-position: over;
   ruby-align: center;
   line-height: 1;
-  margin: 0 0.06em;
+  row-gap: 0;
+  margin: 0 0.08em;
 }
 
 .script-content-siddham.has-iast-ruby .siddham-ruby-base {
   display: block;
   font-family: var(--font-siddham);
-  line-height: 1.22;
+  line-height: 1.36;
+  padding-top: 0.06em;
+  padding-bottom: 0.18em;
+}
+
+.script-content-siddham.has-iast-ruby[data-siddham-upper-tier='tall'] .siddham-ruby-base,
+.script-content-siddham.has-iast-ruby [data-siddham-upper-tier='tall'] .siddham-ruby-base {
+  padding-top: 0.20em;
+}
+
+.script-content-siddham.has-iast-ruby[data-siddham-upper-tier='stacked'] .siddham-ruby-base,
+.script-content-siddham.has-iast-ruby [data-siddham-upper-tier='stacked'] .siddham-ruby-base {
+  padding-top: 0.30em;
 }
 
 .script-content-siddham.has-iast-ruby .siddham-iast-rt {
   display: block;
   font-family: var(--font-iast);
-  font-size: 0.44em;
+  font-size: 0.40em;
   font-weight: 600;
   font-style: normal;
-  line-height: 1.18;
+  line-height: 1.20;
   letter-spacing: 0.015em;
-  padding: 0 0.08em 0.22em;
+  padding: 0 0.12em;
   white-space: nowrap;
   text-align: center;
   color: var(--text-secondary);

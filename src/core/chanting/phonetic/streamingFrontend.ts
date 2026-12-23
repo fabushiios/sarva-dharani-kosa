@@ -36,9 +36,9 @@ export interface StreamingFrontendOptions {
 }
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
-  windowSec: 2.4,
-  hopSec: 0.32,
-  leftMarginSec: 0.6,
+  windowSec: 1.4,
+  hopSec: 0.08,
+  leftMarginSec: 0.32,
   silenceGate: 0.004,
 };
 

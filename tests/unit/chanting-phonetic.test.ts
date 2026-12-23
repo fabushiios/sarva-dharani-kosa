@@ -152,6 +152,37 @@ describe('recitation graph + streaming tracker', () => {
     }
     expect(upd.completed).toBe(4);
   });
+
+  it('advances cleanly through repeated identical phrases (prabhe prabhe / 普啦贝 普啦贝) without stalling', () => {
+    const prabhePrabhe = [
+      syl('pra', '普啦', '鉢囉'),
+      syl('bhe', '贝', '陛'),
+      syl('pra', '普啦', '鉢囉'),
+      syl('bhe', '贝', '陛'),
+    ];
+    const repProns = prabhePrabhe.map((s) => compileSyllablePronunciation(s, getMandarinPinyinsForChar));
+    const repDec = repProns.map((p) => ({
+      variants: p.variants.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost })),
+    }));
+    const g = buildRecitationGraph(repDec);
+    const tracker = new StreamingRecitationTracker(g);
+    // First "prabhe", then a short pause, then second "prabhe"
+    const part1 = synthTokens(['p', 'r', 'a', 'b', 'e'], { lead: 4, gap: 2, tail: 14 });
+    const part2 = synthTokens(['p', 'r', 'a', 'b', 'e'], { lead: 4, gap: 2, tail: 16 });
+    const totalFrames = part1.numFrames + part2.numFrames;
+    const data = new Float32Array(totalFrames * ZIPA_VOCAB_SIZE);
+    data.set(part1.data, 0);
+    data.set(part2.data, part1.data.length);
+    const cls = tokenMatrixToClassMatrix(data, totalFrames);
+    let upd = tracker.ingest(0, new Float32Array(0), 0, 0);
+    for (let f = 0; f < totalFrames; f += 4) {
+      const n = Math.min(4, totalFrames - f);
+      // Simulate uncommitted 1s tail so provisional decode is exercised across the repeat
+      const commitBefore = Math.max(0, f + n - 50);
+      upd = tracker.ingest(f, cls.subarray(f * PHONE_CLASS_COUNT, (f + n) * PHONE_CLASS_COUNT), n, commitBefore);
+    }
+    expect(upd.completed).toBe(4);
+  });
 });
 
 describe('pronunciation scorer', () => {
