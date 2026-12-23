@@ -333,6 +333,23 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           <option value="sanskrit-strict">严格梵音</option>
         </select>
 
+        <select
+          id="chant-noise-filter-select"
+          className="chant-dock-select"
+          aria-label="环境降噪档位"
+          value={settings.sensitivity}
+          onChange={(e) =>
+            onUpdateSettings({
+              sensitivity: e.target.value as ChantingSettings['sensitivity'],
+            })
+          }
+          title="环境抗干扰与近讲降噪：强抗噪适合周围有电视或人声，轻声灵敏适合安静环境轻声念诵"
+        >
+          <option value="balanced">标准抗噪</option>
+          <option value="gentle">强抗噪</option>
+          <option value="sensitive">轻声灵敏</option>
+        </select>
+
         <div
           className="chant-dock-color-dots"
           role="group"

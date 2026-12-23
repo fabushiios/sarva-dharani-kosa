@@ -355,8 +355,40 @@ export function scoreLinePronunciation(input: LineScoringInput): LineScore {
     });
   }
 
+  // Measure voiced mid-line non-syllable frames (JB/JG) strictly between the first and last
+  // pronounced syllables so unrelated chatter spanning many seconds cannot score 90%+ as "correct".
+  let firstPronFrame = numFrames;
+  let lastPronFrame = -1;
+  let totalSyllableVoiced = 0;
+  for (let k = 0; k < K; k++) {
+    const seg = segs[k];
+    if (!seg) continue;
+    if (seg.first < firstPronFrame) firstPronFrame = seg.first;
+    if (seg.last > lastPronFrame) lastPronFrame = seg.last;
+    for (let f = seg.first; f <= seg.last; f++) {
+      if (classLp[f * PHONE_CLASS_COUNT] < -0.7) totalSyllableVoiced++;
+    }
+  }
+  let midLineVoicedGarb = 0;
+  if (lastPronFrame > firstPronFrame) {
+    for (let f = firstPronFrame; f <= lastPronFrame; f++) {
+      const st = path[f];
+      const kd = g.kind[st];
+      if ((kd === STATE_KIND_JG || g.variant[st] < 0) && classLp[f * PHONE_CLASS_COUNT] < -0.7) {
+        midLineVoicedGarb++;
+      }
+    }
+  }
+
   const pronounced = results.filter((r) => r.status !== 'missed');
-  const accuracy = pronounced.length ? pronounced.reduce((a, r) => a + r.score, 0) / pronounced.length : 0;
+  let accuracy = pronounced.length ? pronounced.reduce((a, r) => a + r.score, 0) / pronounced.length : 0;
+  const excessGarbThreshold = Math.max(12, K * 4);
+  if (midLineVoicedGarb > excessGarbThreshold && totalSyllableVoiced > 0) {
+    const garbRatio = midLineVoicedGarb / (midLineVoicedGarb + totalSyllableVoiced);
+    if (garbRatio > 0.35) {
+      accuracy *= Math.max(0.2, 1 - (garbRatio - 0.3) * 1.5);
+    }
+  }
   const completeness = (100 * results.filter((r) => r.status !== 'missed' && r.issues.every((i) => i.kind !== 'mispronounced')).length) / K;
   const overall = Math.round(accuracy * 0.7 + completeness * 0.3);
   return {

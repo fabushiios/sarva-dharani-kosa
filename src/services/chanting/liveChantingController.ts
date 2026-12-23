@@ -412,7 +412,8 @@ export class LiveChantingController {
           this.callbacks.onError(`端侧发音识别异常：${message}`);
         },
       },
-      this.pronunciationStandard
+      this.pronunciationStandard,
+      this.sensitivity
     );
     if (!engine.start(this.upcomingTargets, this.sampleRate)) {
       engine.dispose();
@@ -487,7 +488,9 @@ export class LiveChantingController {
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true,
+          // Keep AGC off so distant room noise / TV audio is NOT boosted +25 dB into full-level
+          // speech when the practitioner is silent, preserving near-field loudness separation.
+          autoGainControl: false,
           channelCount: 1,
         },
         video: false,
@@ -520,11 +523,22 @@ export class LiveChantingController {
 
       const source = ctx.createMediaStreamSource(this.micStream);
 
+      // High-pass filter at 85 Hz strips TV bass/subwoofer boom & room rumble without touching voice
+      let captureSource: AudioNode = source;
+      if (typeof ctx.createBiquadFilter === 'function') {
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 85;
+        hp.Q.value = 0.707;
+        source.connect(hp);
+        captureSource = hp;
+      }
+
       // 1. Lightweight 1024-pt Analyser for live mic level meter & waveform bars
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.25;
-      source.connect(analyser);
+      captureSource.connect(analyser);
       this.analyser = analyser;
       this.timeBuf = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
       this.freqBuf = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
@@ -538,11 +552,11 @@ export class LiveChantingController {
       compressor.attack.value = 0.005;
       compressor.release.value = 0.12;
       const dest = ctx.createMediaStreamDestination();
-      source.connect(compressor);
+      captureSource.connect(compressor);
       compressor.connect(dest);
 
       // 3. Direct lossless PCM capture -> feeds both WAV/MP3 export and ZIPA ONNX worker
-      await this.attachPcmCapture(ctx, source);
+      await this.attachPcmCapture(ctx, captureSource);
 
       // 4. Synchronized HD Dual-Color Canvas Video Recorder
       const vRec = new ChantingVideoCanvasRecorder(opts.videoAspect);
@@ -573,7 +587,7 @@ export class LiveChantingController {
 
   private async attachPcmCapture(
     ctx: AudioContext,
-    source: MediaStreamAudioSourceNode
+    source: AudioNode
   ): Promise<void> {
     if (
       typeof AudioWorkletNode !== 'undefined' &&
@@ -900,6 +914,7 @@ export class LiveChantingController {
 
   public updateSensitivity(sensitivity: ChantingSensitivity): void {
     this.sensitivity = sensitivity;
+    this.phoneticEngine?.setSensitivity(sensitivity);
   }
 
   public updatePronunciationStandard(standard: PronunciationStandard): void {

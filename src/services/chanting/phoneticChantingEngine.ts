@@ -19,7 +19,11 @@ import {
 } from '../../core/chanting/phonetic/phoneticChantSession';
 import type { LexiconSyllableInput } from '../../core/chanting/phonetic/pronunciationLexicon';
 import type { PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
-import type { FrontendChunk } from '../../core/chanting/phonetic/streamingFrontend';
+import {
+  getFrontendNoiseProfile,
+  type FrontendChunk,
+  type FrontendNoiseSensitivity,
+} from '../../core/chanting/phonetic/streamingFrontend';
 import {
   HF_MODEL_CDN_BASE,
   getBrowserOnnxAssetCandidateUrls,
@@ -356,15 +360,18 @@ export class PhoneticChantingEngine {
   private pendingPcm: Float32Array[] = [];
   private pendingLen = 0;
   private standard: PronunciationStandard;
+  private sensitivity: FrontendNoiseSensitivity;
   private active = false;
   private workerInFlight = false;
   private sessionGen = 0;
 
   constructor(
     private readonly callbacks: PhoneticEngineCallbacks,
-    standard: PronunciationStandard = 'any-column'
+    standard: PronunciationStandard = 'any-column',
+    sensitivity: FrontendNoiseSensitivity = 'balanced'
   ) {
     this.standard = standard;
+    this.sensitivity = sensitivity;
   }
 
   static isReady(): boolean {
@@ -391,7 +398,11 @@ export class PhoneticChantingEngine {
       { standard: this.standard },
       queue.map((t) => t.segmentKey)
     );
-    worker.postMessage({ type: 'reset', gen });
+    worker.postMessage({
+      type: 'reset',
+      gen,
+      noiseProfile: getFrontendNoiseProfile(this.sensitivity),
+    });
     chunkSink = (chunk, chunkGen) => {
       if (!this.active || !this.session) return;
       if (chunkGen !== undefined && chunkGen !== this.sessionGen) return;
@@ -429,6 +440,17 @@ export class PhoneticChantingEngine {
   setStandard(standard: PronunciationStandard): void {
     this.standard = standard;
     this.session?.setStandard(standard);
+  }
+
+  setSensitivity(sensitivity: FrontendNoiseSensitivity): void {
+    this.sensitivity = sensitivity;
+    if (this.active && worker) {
+      worker.postMessage({
+        type: 'config',
+        gen: this.sessionGen,
+        noiseProfile: getFrontendNoiseProfile(sensitivity),
+      });
+    }
   }
 
   /**

@@ -45,6 +45,52 @@ export type ZipaRunner = (
   numFeatFrames: number
 ) => Promise<{ logProbs: Float32Array; numOutFrames: number }>;
 
+export type FrontendNoiseSensitivity = 'gentle' | 'balanced' | 'sensitive';
+
+export interface FrontendNoiseProfile {
+  /** Peak-amplitude gate below which a hop is treated as silence */
+  silenceGate: number;
+  /** Minimum RMS energy required for a hop to count as near-field voice */
+  minRmsGate: number;
+  /** Multiplier above tracked steady ambient noise floor (0 disables adaptive floor) */
+  noiseFloorSnr: number;
+  /** Upper cap on the adaptive RMS gate so loud rooms never block close-up chanting */
+  maxAdaptiveRmsGate: number;
+}
+
+/**
+ * Near-field acoustic gating presets mapped from the UI's anti-interference / sensitivity mode:
+ * - `gentle`:   strong noise rejection (noisy rooms / nearby TV — close-up voice only)
+ * - `balanced`: default balanced rejection (filters distant TV & room ambiance, keeps soft chanting)
+ * - `sensitive`: quiet-room / whisper mode (minimal RMS floor)
+ */
+export function getFrontendNoiseProfile(sensitivity: FrontendNoiseSensitivity = 'balanced'): FrontendNoiseProfile {
+  switch (sensitivity) {
+    case 'gentle':
+      return {
+        silenceGate: 0.024,
+        minRmsGate: 0.018,
+        noiseFloorSnr: 2.4,
+        maxAdaptiveRmsGate: 0.055,
+      };
+    case 'sensitive':
+      return {
+        silenceGate: 0.004,
+        minRmsGate: 0.0035,
+        noiseFloorSnr: 1.5,
+        maxAdaptiveRmsGate: 0.02,
+      };
+    case 'balanced':
+    default:
+      return {
+        silenceGate: 0.01,
+        minRmsGate: 0.007,
+        noiseFloorSnr: 2.0,
+        maxAdaptiveRmsGate: 0.032,
+      };
+  }
+}
+
 export interface StreamingFrontendOptions {
   windowSec: number;
   hopSec: number;
@@ -52,6 +98,12 @@ export interface StreamingFrontendOptions {
   leftMarginSec: number;
   /** Peak-amplitude gate below which a hop is treated as silence (model skipped after hangover) */
   silenceGate: number;
+  /** Minimum hop RMS energy required to count as near-field voice (filters faint room/TV bleed) */
+  minRmsGate?: number;
+  /** Adaptive ambient noise-floor multiplier (0 disables adaptive floor tracking) */
+  noiseFloorSnr?: number;
+  /** Maximum RMS threshold the adaptive ambient noise floor may raise the gate to */
+  maxAdaptiveRmsGate?: number;
   /** Trailing inference duration (sec) after the last voiced sample so final phones get full right-context */
   silentHangoverSec?: number;
   /** Minimum audio duration (sec) before the first streaming inference runs (>= 0.10 s for ZIPA Conv2dSubsampling) */
@@ -69,11 +121,16 @@ export interface StreamingFrontendOptions {
   compactWindowSec?: number;
 }
 
+const DEFAULT_NOISE_PROFILE = getFrontendNoiseProfile('balanced');
+
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
   windowSec: 0.96,
   hopSec: 0.04,
   leftMarginSec: 0.24,
-  silenceGate: 0.0035,
+  silenceGate: DEFAULT_NOISE_PROFILE.silenceGate,
+  minRmsGate: DEFAULT_NOISE_PROFILE.minRmsGate,
+  noiseFloorSnr: DEFAULT_NOISE_PROFILE.noiseFloorSnr,
+  maxAdaptiveRmsGate: DEFAULT_NOISE_PROFILE.maxAdaptiveRmsGate,
   silentHangoverSec: 0.24,
   minWindowSec: 0.16,
   rightPadFrames: ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
@@ -114,6 +171,7 @@ export class ZipaStreamingFrontend {
   private activeWindowSamples: number;
   private activeLeftMarginFrames: number;
   private emaInferenceMs = 0;
+  private ambientFloorRms = 0;
   private buf: Float32Array;
   private bufStart = 0; // global sample index of buf[0]
   private total = 0; // global samples received
@@ -135,6 +193,10 @@ export class ZipaStreamingFrontend {
         : (DEFAULT_FRONTEND_OPTIONS.compactWindowSec ?? 0.72);
     this.opts = {
       ...DEFAULT_FRONTEND_OPTIONS,
+      minRmsGate: DEFAULT_FRONTEND_OPTIONS.minRmsGate ?? DEFAULT_NOISE_PROFILE.minRmsGate,
+      noiseFloorSnr: DEFAULT_FRONTEND_OPTIONS.noiseFloorSnr ?? DEFAULT_NOISE_PROFILE.noiseFloorSnr,
+      maxAdaptiveRmsGate:
+        DEFAULT_FRONTEND_OPTIONS.maxAdaptiveRmsGate ?? DEFAULT_NOISE_PROFILE.maxAdaptiveRmsGate,
       silentHangoverSec: DEFAULT_FRONTEND_OPTIONS.silentHangoverSec ?? 0.24,
       minWindowSec: DEFAULT_FRONTEND_OPTIONS.minWindowSec ?? 0.16,
       rightPadFrames: DEFAULT_FRONTEND_OPTIONS.rightPadFrames ?? ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
@@ -187,12 +249,28 @@ export class ZipaStreamingFrontend {
     return this.activeWindowSamples / 16000;
   }
 
+  /** Current tracked ambient room noise RMS floor (for diagnostics/tests). */
+  get trackedAmbientRms(): number {
+    return this.ambientFloorRms;
+  }
+
+  /** Dynamically updates near-field noise gating parameters (e.g. when user toggles anti-noise level). */
+  updateNoiseProfile(profile: Partial<FrontendNoiseProfile>): void {
+    if (profile.silenceGate !== undefined) this.opts.silenceGate = Math.max(0, profile.silenceGate);
+    if (profile.minRmsGate !== undefined) this.opts.minRmsGate = Math.max(0, profile.minRmsGate);
+    if (profile.noiseFloorSnr !== undefined) this.opts.noiseFloorSnr = Math.max(0, profile.noiseFloorSnr);
+    if (profile.maxAdaptiveRmsGate !== undefined) {
+      this.opts.maxAdaptiveRmsGate = Math.max(0, profile.maxAdaptiveRmsGate);
+    }
+  }
+
   reset(): void {
     this.generation += 1;
     this.bufStart = 0;
     this.total = 0;
     this.processedEnd = 0;
     this.lastVoicedSample = -Infinity;
+    this.ambientFloorRms = 0;
     this.fbankRingTag.fill(-1);
   }
 
@@ -299,12 +377,35 @@ export class ZipaStreamingFrontend {
       const maxRealOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
 
       let peak = 0;
+      let sumSq = 0;
       const newFrom = Math.max(ws, this.processedEnd) - ws;
+      const newCount = Math.max(1, pcm.length - newFrom);
       for (let i = newFrom; i < pcm.length; i++) {
-        const a = Math.abs(pcm[i]);
+        const s = pcm[i];
+        const a = Math.abs(s);
         if (a > peak) peak = a;
+        sumSq += s * s;
       }
-      if (peak >= this.opts.silenceGate) {
+      const rms = Math.sqrt(sumSq / newCount);
+
+      // Adaptive ambient noise-floor estimator:
+      // - Drops fast when the room gets quiet so chanting never latches a stale high gate.
+      // - Rises slowly (alphaUp=0.012) ONLY for ambient-band signals (<= maxAdaptiveRmsGate)
+      //   so sustained room/TV ambiance lifts the gate while soft chanting never self-gates.
+      if (this.opts.noiseFloorSnr > 0 && rms <= this.opts.maxAdaptiveRmsGate) {
+        if (rms < this.ambientFloorRms) {
+          this.ambientFloorRms = this.ambientFloorRms * 0.78 + rms * 0.22;
+        } else {
+          this.ambientFloorRms = this.ambientFloorRms * 0.988 + rms * 0.012;
+        }
+      }
+      const adaptiveRmsGate =
+        this.opts.noiseFloorSnr > 0
+          ? Math.min(this.opts.maxAdaptiveRmsGate, this.ambientFloorRms * this.opts.noiseFloorSnr)
+          : 0;
+      const effectiveRmsGate = Math.max(this.opts.minRmsGate, adaptiveRmsGate);
+      const isVoicedHop = peak >= this.opts.silenceGate && rms >= effectiveRmsGate;
+      if (isVoicedHop) {
         this.lastVoicedSample = we;
       }
 
@@ -314,9 +415,9 @@ export class ZipaStreamingFrontend {
       let silent = false;
       const tooShortForModel = pcm.length < ZIPA_HARD_MIN_SAMPLES;
       const inHangover = we - this.lastVoicedSample <= this.hangoverSamples;
-      if (tooShortForModel || (peak < this.opts.silenceGate && !inHangover && this.processedEnd > 0)) {
-        // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or true silence
-        // past right-context hangover: synthesize "certain blank" rows at 0% CPU.
+      if (tooShortForModel || (!isVoicedHop && !inHangover)) {
+        // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or silence / sub-gate
+        // far-field room/TV noise past right-context hangover: synthesize "certain blank" at 0% CPU.
         silent = true;
         numOut = maxRealOut;
         logProbs = new Float32Array(numOut * ZIPA_VOCAB_SIZE).fill(-30);

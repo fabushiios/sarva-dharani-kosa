@@ -22,6 +22,7 @@ import {
   ZIPA_HARD_MIN_FEAT_FRAMES,
   ZipaStreamingFrontend,
   type FrontendChunk,
+  type FrontendNoiseProfile,
   type ZipaRunner,
 } from '../../core/chanting/phonetic/streamingFrontend';
 
@@ -211,7 +212,7 @@ async function init(msg: InitMsg): Promise<void> {
   const warm = new ZipaStreamingFrontend(runner);
   const steadySamples = Math.round(warm.opts.windowSec * 16000);
   const noise = new Float32Array(Math.max(steadySamples, 2560));
-  for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
+  for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.16;
   warm.pushPcm(noise.subarray(0, 2560));
   await warm.step(false);
   warm.pushPcm(noise.subarray(2560, steadySamples));
@@ -280,7 +281,8 @@ type WorkerMsg =
   | InitMsg
   | { type: 'pcm'; samples?: Float32Array; gen?: number }
   | { type: 'flush'; gen?: number }
-  | { type: 'reset'; gen?: number };
+  | { type: 'reset'; gen?: number; noiseProfile?: Partial<FrontendNoiseProfile> }
+  | { type: 'config'; gen?: number; noiseProfile?: Partial<FrontendNoiseProfile> };
 
 ctx.onmessage = (ev: MessageEvent) => {
   const msg = ev.data as WorkerMsg;
@@ -309,6 +311,12 @@ ctx.onmessage = (ev: MessageEvent) => {
       flushRequested = false;
       pcmNeedsAck = false;
       frontend?.reset();
+      if (msg.noiseProfile) frontend?.updateNoiseProfile(msg.noiseProfile);
+      break;
+    case 'config':
+      if (msg.noiseProfile && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        frontend?.updateNoiseProfile(msg.noiseProfile);
+      }
       break;
     default:
       break;

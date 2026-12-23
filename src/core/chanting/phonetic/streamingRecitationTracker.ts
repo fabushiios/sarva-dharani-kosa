@@ -63,10 +63,10 @@ export const DEFAULT_TRACKER_PARAMS: TrackerParams = {
   advanceMarginNats: 1.2,
   lookaheadSyllables: 48,
   lookbehindSyllables: 0,
-  acceptThreshold: 2.5,
+  acceptThreshold: 2.3,
   confirmSyllables: 2,
-  tokenFloor: 0.12,
-  gapSpeechThreshold: 5.5,
+  tokenFloor: 0.13,
+  gapSpeechThreshold: 4.5,
 };
 
 export interface TrackerUpdate {
@@ -109,6 +109,17 @@ class Lattice {
     this.good.set(o.good.subarray(lo, hi), lo);
     this.run.set(o.run.subarray(lo, hi), lo);
   }
+}
+
+/** Extra mismatch penalty when a phone's best frame clearly lost to a competing phone class. */
+function penalizePhoneScore(tokScore: number): number {
+  return tokScore < -1.8 ? tokScore + (tokScore + 1.8) * 0.75 : tokScore;
+}
+
+/** Length-calibrated acceptance threshold (tighter on 1-phone & 2-phone syllables to reject TV chatter). */
+function syllableAcceptThreshold(len: number, baseAccept: number): number {
+  if (len <= 1) return -Math.min(1.1, baseAccept * 0.52);
+  return -(baseAccept + Math.min(1.8, Math.max(0, len - 2) * 0.6));
 }
 
 export class StreamingRecitationTracker {
@@ -210,10 +221,10 @@ export class StreamingRecitationTracker {
           run = cur.run[p];
         } else if (pk === STATE_KIND_TOKEN) {
           // finished syllable pSyl (= k - 1) through its last phone
-          const score = cur.sum[p] + cur.tok[p];
+          const score = cur.sum[p] + penalizePhoneScore(cur.tok[p]);
           const len = chainLen[p];
-          const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
-          const strongMatch = len >= 3 && score >= -1.2;
+          const sylTheta = syllableAcceptThreshold(len, baseAccept);
+          const strongMatch = len >= 4 && score >= -1.0;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(score >= sylTheta, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = 0;
@@ -223,19 +234,17 @@ export class StreamingRecitationTracker {
           [good, run] = finalize(emptyOk[pSyl] === 1, prevGood, cur.run[p], pSyl, confirm, false);
           sum = 0;
         }
-        // At mid-line junctions (k > 0), track recent unexplained speech while decaying cleanly
-        // during silence so brief pauses after hesitations, coughs, or retries never poison
-        // subsequent syllables permanently. Any burst of unexplained speech breaks a pending
-        // confirmation `run` so isolated chance matches during unrelated chatter cannot chain.
-        if (k > 0) {
-          if (blank < -0.7) {
-            sum = Math.max(-18, sum + blank + 0.7);
-            if (sum < gapThresh && run > 0) {
-              run = 0;
-            }
-          } else {
-            sum = Math.min(0, sum + 1.8);
+        // Track recent unexplained speech at ALL junctions (including k = 0) with slow silence decay
+        // so short 200-500 ms TV/dialogue pauses NEVER wipe out background chatter history and let
+        // stray single syllables advance one-by-one. Genuine chanting recovers immediately via
+        // >= 2 consecutive matching syllables (or >= 4-phone crisp cluster) with zero deadlocks.
+        if (blank < -0.7) {
+          sum = Math.max(-36, sum + blank + 0.7);
+          if (sum < gapThresh && run > 0) {
+            run = 0;
           }
+        } else {
+          sum = Math.min(0, sum + 0.14);
         }
       } else {
         // token or intra-blank of syllable k
@@ -246,7 +255,7 @@ export class StreamingRecitationTracker {
           run = cur.run[p];
         } else if (pSyl === k && !pJunction) {
           // next position inside the same chain: flush the finished phone
-          sum = cur.sum[p] + (pk === STATE_KIND_TOKEN ? cur.tok[p] : 0);
+          sum = cur.sum[p] + (pk === STATE_KIND_TOKEN ? penalizePhoneScore(cur.tok[p]) : 0);
           tok = NEG_INF;
           good = cur.good[p];
           run = cur.run[p];
@@ -254,15 +263,15 @@ export class StreamingRecitationTracker {
           sum = -variantCost[s];
           tok = NEG_INF;
           good = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
-          // Recent continuous unexplained speech right before this syllable (no silence break)
-          // requires either a crisp >=3-phone match at the cursor or 2 consecutive syllables.
-          run = pSyl > 0 && cur.sum[p] < gapThresh ? -1 : cur.run[p];
+          // Recent unexplained speech before this syllable (including at k = 0 during TV/chatter)
+          // requires either 2 consecutive accepted syllables or a crisp >=4-phone cluster.
+          run = cur.sum[p] < gapThresh ? -1 : cur.run[p];
         } else {
           // last phone of syllable k-1 directly into the first phone of k
-          const score = cur.sum[p] + cur.tok[p];
+          const score = cur.sum[p] + penalizePhoneScore(cur.tok[p]);
           const len = chainLen[p];
-          const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
-          const strongMatch = len >= 3 && score >= -1.2;
+          const sylTheta = syllableAcceptThreshold(len, baseAccept);
+          const strongMatch = len >= 4 && score >= -1.0;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(score >= sylTheta, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = -variantCost[s];
@@ -443,12 +452,20 @@ export class StreamingRecitationTracker {
         }
       }
       // gate 2: never pass the best path's accepted prefix — except when the user already
-      // chanted >= 1 accepted syllable, stopped speaking (>= 200 ms silence), and Viterbi
-      // strongly confirms one final weak/post-gap syllable (so a mumbled line-ending syllable
-      // completes the line and gets scored instead of stalling forever).
+      // chanted >= 2 accepted syllables cleanly, stopped speaking (>= 200 ms silence), and Viterbi
+      // strongly confirms one final weak syllable (so a mumbled line-ending syllable completes
+      // the line and gets scored instead of stalling forever, while TV pauses never promote chatter).
       let allowed = lat.good[bestState];
       const tailStart = Math.max(this.store.firstFrame, latest - 10);
-      if (decided > allowed && allowed >= 1 && bestCompleted === allowed + 1 && latest - tailStart >= 10) {
+      const bestIsJunction = g.kind[bestState] === STATE_KIND_JB || g.kind[bestState] === STATE_KIND_JG;
+      const cleanJunction = !bestIsJunction || lat.sum[bestState] >= -this.params.gapSpeechThreshold;
+      if (
+        decided > allowed &&
+        allowed >= 2 &&
+        cleanJunction &&
+        bestCompleted === allowed + 1 &&
+        latest - tailStart >= 10
+      ) {
         let silentTail = true;
         for (let f = tailStart; f < latest; f++) {
           const { arr, off } = this.store.view(f);

@@ -290,6 +290,13 @@ export class PhoneticChantSession {
     const audioMs = upd.frame * FRAME_MS;
     if (upd.completed > this.lastCompleted) {
       const prevLine = this.currentLine;
+      // If the practitioner sat silent (or background noise played) before starting this line,
+      // trim stale leading frames so forced alignment scores actual chanting rather than ancient chatter.
+      if (this.lastCompleted === this.lineStart[prevLine]) {
+        const curEntry = this.lineEntryFrame[prevLine] ?? 0;
+        const trimmedEntry = Math.max(curEntry, upd.frame - 120);
+        this.lineEntryFrame[prevLine] = trimmedEntry;
+      }
       // A line counts as done once all its syllables are completed.
       let newLine = prevLine;
       while (newLine < this.lineCount && upd.completed >= this.lineStart[newLine + 1]) newLine++;

@@ -867,4 +867,157 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       vi.resetModules();
     }
   });
+
+  it('filters far-field room/TV audio via near-field RMS + adaptive ambient noise floor and supports live profile updates', async () => {
+    const { ZipaStreamingFrontend, getFrontendNoiseProfile } = await import(
+      '../../src/core/chanting/phonetic/streamingFrontend'
+    );
+    let modelCalls = 0;
+    const runner = async (_feats: Float32Array, numFeatFrames: number) => {
+      modelCalls++;
+      const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
+      const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+      return { logProbs, numOutFrames };
+    };
+
+    const fe = new ZipaStreamingFrontend(runner, getFrontendNoiseProfile('balanced'));
+    // 1. Quiet distant room/TV audio (peak ~0.007, RMS ~0.005) -> 0 ONNX calls from t=0!
+    const distantTv = new Float32Array(16000).map((_, i) => Math.sin(i * 0.17) * 0.007);
+    for (let pos = 0; pos < distantTv.length; pos += 1600) {
+      fe.pushPcm(distantTv.subarray(pos, pos + 1600));
+      if (fe.hasPendingHop()) await fe.step(false);
+    }
+    expect(modelCalls).toBe(0);
+
+    // 2. Steady moderate ambient TV/music bed (RMS ~0.015) over ~8 s lifts adaptive floor so ambient
+    //    stops firing, while close-up near-field voice (RMS ~0.12) always passes cleanly.
+    const ambientBed = new Float32Array(1600).map((_, i) => Math.sin(i * 0.13) * 0.021); // RMS ~0.015
+    for (let k = 0; k < 85; k++) {
+      fe.pushPcm(ambientBed);
+      await fe.step(false);
+    }
+    expect(fe.trackedAmbientRms).toBeGreaterThan(0.008);
+    const callsAfterSettle = modelCalls;
+    for (let k = 0; k < 8; k++) {
+      fe.pushPcm(ambientBed);
+      await fe.step(false);
+    }
+    expect(modelCalls).toBe(callsAfterSettle); // steady ambient now 100% gated!
+
+    // Near-field user voice punches cleanly through the lifted ambient floor
+    const nearVoice = new Float32Array(1600).map((_, i) => Math.sin(i * 0.11) * 0.18);
+    fe.pushPcm(nearVoice);
+    await fe.step(false);
+    expect(modelCalls).toBe(callsAfterSettle + 1);
+
+    // 3. Live switch to 'gentle' (强抗噪) rejects mid-level 0.022 peak / 0.015 RMS background speech immediately
+    fe.reset();
+    fe.updateNoiseProfile(getFrontendNoiseProfile('gentle'));
+    modelCalls = 0;
+    for (let k = 0; k < 6; k++) {
+      fe.pushPcm(ambientBed);
+      await fe.step(false);
+    }
+    expect(modelCalls).toBe(0);
+  });
+
+  it('rejects punctuated TV-style Mandarin chatter with natural 350ms pauses without falsely advancing or awarding 90% scores', () => {
+    // Interleave stray matching syllables ('na', 'mo', 'lo', 'ke') inside multi-sentence TV dialogue
+    // separated by realistic 360 ms pauses (18 blank frames) — previously wiped gap penalty and completed the line!
+    const rows: Float32Array[] = [];
+    const blank = () => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-9);
+      r[0] = -0.05;
+      return r;
+    };
+    const pushPhone = (tok: string) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-9);
+      r[0] = Math.log(0.2);
+      r[tokenId(tok)] = Math.log(0.7);
+      rows.push(Float32Array.from(r), Float32Array.from(r), blank());
+    };
+    const pushSentence = (toks: string[]) => {
+      for (const t of toks) pushPhone(t);
+      for (let i = 0; i < 18; i++) rows.push(blank()); // 360 ms TV actor pause
+    };
+
+    // 4 TV sentences each containing unrelated dialogue + 1 stray matching syllable of NAMO (na mo lo ke)
+    pushSentence(['t', 'ɕ', 'i', 'n', 't', 'i', 'e', 'n', 'n', 'a', 'f', 'u', 'ʃ', 'ə']);
+    pushSentence(['x', 'a', 'o', 't', 'ʂ', 'ə', 'm', 'o', 'f', 'u', 't', 'ɕ', 'i']);
+    pushSentence(['w', 'o', 'm', 'ə', 'n', 'l', 'o', 't', 'i', 'e', 'n', 'x', 'a', 'o']);
+    pushSentence(['t', 'ʂ', 'ə', 'g', 'ə', 'k', 'e', 'ʃ', 'ə', 'f', 'u', 'x', 'a', 'o']);
+
+    const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+    rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+
+    let maxGlobal = 0;
+    const completed: number[] = [];
+    const session = new PhoneticChantSession(
+      [NAMO],
+      getMandarinPinyinsForChar,
+      {
+        onProgress: (p) => {
+          maxGlobal = Math.max(maxGlobal, p.globalCompleted);
+        },
+        onLineCompleted: (e) => completed.push(e.lineIdx),
+      },
+      { disableScoring: true }
+    );
+    for (let f = 0; f < rows.length; f += 4) {
+      const n = Math.min(4, rows.length - f);
+      session.ingest({
+        startFrame: f,
+        numFrames: n,
+        tokenLogProbs: data.slice(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+        commitBefore: Math.max(0, f + n - 36),
+        inferenceMs: 0,
+        audioEndFrame: f + n,
+      });
+    }
+    expect(completed).toEqual([]);
+    expect(maxGlobal).toBe(0);
+
+    // Scorer must also heavily penalize cherry-picked syllables buried inside unrelated mid-line chatter
+    const namoProns = NAMO.map((s) => compileSyllablePronunciation(s, getMandarinPinyinsForChar));
+    const score = scoreLinePronunciation({ syllables: namoProns, tokenLogProbs: data, numFrames: rows.length });
+    expect(score.overall).toBeLessThan(70);
+  });
+
+  it('renders anti-noise filter selector (标准抗噪 / 强抗噪 / 轻声灵敏) in ChantingBottomControls', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { ChantingBottomControls } = await import('../../src/components/chanting/ChantingBottomControls');
+    const { DEFAULT_CHANTING_SETTINGS } = await import('../../src/core/chanting/chantingAlignmentEngine');
+    const html = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        theme: 'dark',
+        phase: 'idle',
+        settings: DEFAULT_CHANTING_SETTINGS,
+        phoneModelStatus: { state: 'ready', loadMs: 500 },
+        onUpdateSettings: () => {},
+        verseNumber: 1,
+        totalVerses: 5,
+        segmentIdx: 0,
+        segmentCount: 1,
+        completedSyllables: 0,
+        totalSyllables: 4,
+        elapsedSec: 0,
+        hasRecordedAudio: false,
+        isFinalizingExport: false,
+        canStepPrev: false,
+        canStepNext: true,
+        onStartOrPause: () => {},
+        onFinishAndExport: () => {},
+        onStepPrev: () => {},
+        onStepNext: () => {},
+        onResetLine: () => {},
+        isBrowserFullscreen: false,
+        onToggleBrowserFullscreen: () => {},
+      })
+    );
+    expect(html).toContain('标准抗噪');
+    expect(html).toContain('强抗噪');
+    expect(html).toContain('轻声灵敏');
+  });
 });
