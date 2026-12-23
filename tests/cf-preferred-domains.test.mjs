@@ -190,3 +190,35 @@ test('cn-saas-proxy Worker handles DCV passthrough, fallback 301, HTTP->HTTPS 30
   assert.equal(redirectRes.status, 302);
   assert.equal(redirectRes.headers.get('location'), 'https://cn.sarvakosa.com/api/v2/health');
 });
+
+test('sync-saas-dcv-dnspod builds ownership TXT and Delegated DCV CNAME scoped strictly to child zone', async () => {
+  const { toChildSubdomain, buildSaasVerificationRecords } = await import(
+    '../scripts/sync-saas-dcv-dnspod.mjs'
+  );
+  assert.equal(toChildSubdomain('_cf-custom-hostname.cn.sarvakosa.com', 'cn.sarvakosa.com'), '_cf-custom-hostname');
+  assert.throws(() => toChildSubdomain('_cf-custom-hostname.sarvakosa.com', 'cn.sarvakosa.com'));
+
+  const records = buildSaasVerificationRecords(
+    {
+      dcv_delegation_target: 'cn.sarvakosa.com.abc123.dcv.cloudflare.com',
+      custom_hostname: {
+        ownership_verification: {
+          type: 'txt',
+          name: '_cf-custom-hostname.cn.sarvakosa.com',
+          value: 'tok-xyz',
+        },
+        ssl_validation_records: [
+          { txt_name: '_acme-challenge.cn.sarvakosa.com', txt_value: 'unused-when-delegated' },
+        ],
+      },
+    },
+    'cn.sarvakosa.com'
+  );
+  assert.deepEqual(
+    records.map((r) => [r.subDomain, r.recordType, r.value]),
+    [
+      ['_cf-custom-hostname', 'TXT', 'tok-xyz'],
+      ['_acme-challenge', 'CNAME', 'cn.sarvakosa.com.abc123.dcv.cloudflare.com'],
+    ]
+  );
+});
