@@ -32,6 +32,7 @@ FALLBACK_HOST="${CF_FALLBACK_TARGET:-fallback.sarvakosa.com}"
 CN_HOST="${CF_CN_HOST:-cn.sarvakosa.com}"
 DRY_RUN=1
 DEPLOY_WORKER=0
+JSON_OUT=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -63,8 +64,12 @@ while [ "$#" -gt 0 ]; do
       CN_HOST="$2"
       shift 2
       ;;
+    --json-out)
+      JSON_OUT="$2"
+      shift 2
+      ;;
     *)
-      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --zone-name | --zone-id | --fallback-host | --cn-host）" >&2
+      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --zone-name | --zone-id | --fallback-host | --cn-host | --json-out）" >&2
       exit 2
       ;;
   esac
@@ -237,12 +242,50 @@ fi
 
 DCV_UUID_RESP="$(cf_api GET "/zones/${ZONE_ID}/dcv_delegation/uuid" || true)"
 DCV_UUID="$(echo "${DCV_UUID_RESP}" | jq -r '.result.uuid // ""')"
+DCV_TARGET=""
 if [ -n "${DCV_UUID}" ]; then
+  DCV_TARGET="${CN_HOST}.${DCV_UUID}.dcv.cloudflare.com"
   echo ""
   echo "📌 推荐在 DNSPod (cn.sarvakosa.com 子域 Zone) 配置 Delegated DCV 自动续期记录："
   echo "   主机记录: _acme-challenge"
   echo "   记录类型: CNAME"
-  echo "   记录值:   ${CN_HOST}.${DCV_UUID}.dcv.cloudflare.com"
+  echo "   记录值:   ${DCV_TARGET}"
+fi
+
+if [ -n "${JSON_OUT}" ]; then
+  mkdir -p "$(dirname "${JSON_OUT}")"
+  CH_SUMMARY='null'
+  if [ "${CH_OBJ}" != "null" ] && [ -n "${CH_OBJ}" ]; then
+    CH_SUMMARY="$(echo "${CH_OBJ}" | jq '{
+      id,
+      hostname,
+      status,
+      ssl_status: .ssl.status,
+      ssl_method: .ssl.method,
+      ownership_verification,
+      ssl_validation_records: (.ssl.validation_records // []),
+      verification_errors: (.verification_errors // []),
+      ssl_validation_errors: (.ssl.validation_errors // [])
+    }')"
+  fi
+  jq -n \
+    --arg zone_id "${ZONE_ID}" \
+    --arg zone_name "${ZONE_NAME}" \
+    --arg fallback_host "${FALLBACK_HOST}" \
+    --arg cn_host "${CN_HOST}" \
+    --arg dcv_uuid "${DCV_UUID}" \
+    --arg dcv_target "${DCV_TARGET}" \
+    --argjson custom_hostname "${CH_SUMMARY}" \
+    '{
+      zone_id: $zone_id,
+      zone_name: $zone_name,
+      fallback_host: $fallback_host,
+      cn_host: $cn_host,
+      dcv_delegation_uuid: (if $dcv_uuid == "" then null else $dcv_uuid end),
+      dcv_delegation_target: (if $dcv_target == "" then null else $dcv_target end),
+      custom_hostname: $custom_hostname
+    }' > "${JSON_OUT}"
+  echo "📄 Setup JSON written: ${JSON_OUT}"
 fi
 
 echo ""
