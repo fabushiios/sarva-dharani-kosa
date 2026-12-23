@@ -22,6 +22,8 @@ import {
 const ORG_ID = `${CANONICAL_ORIGIN}/#organization`;
 const WEBSITE_ID = `${CANONICAL_ORIGIN}/#website`;
 export const LICENSE_URL = `${CANONICAL_ORIGIN}/about#license`;
+export const DATASET_DESCRIPTION_MIN_LENGTH = 50;
+export const DATASET_DESCRIPTION_MAX_LENGTH = 5000;
 
 const DATABASE_LICENSE_OVERRIDES = {
   db28_lotsawa_house: 'https://creativecommons.org/licenses/by-nc/4.0/',
@@ -34,6 +36,61 @@ function resolveDatabaseLicenseUrl(db) {
     return DATABASE_LICENSE_OVERRIDES[db.id];
   }
   return LICENSE_URL;
+}
+
+function codePointLength(str) {
+  return Array.from(str).length;
+}
+
+function truncateUtf16Safe(str, maxLen) {
+  if (str.length <= maxLen) return str;
+  let end = Math.max(0, maxLen - 1);
+  if (end > 0) {
+    const code = str.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      end -= 1;
+    }
+  }
+  return `${str.slice(0, end).trimEnd()}…`;
+}
+
+/**
+ * Ensures Google Dataset structured data `description` strings always satisfy
+ * the required 50–5,000 character length constraint (>= 50 Unicode code points
+ * and <= 5,000 UTF-16 code units).
+ */
+export function ensureDatasetDescription(rawDesc, fallbackTitle = '', extra = '') {
+  let text = String(rawDesc ?? '').replace(/\s+/g, ' ').trim();
+  const title = String(fallbackTitle ?? '').replace(/\s+/g, ' ').trim();
+  const detail = String(extra ?? '').replace(/\s+/g, ' ').trim();
+
+  if (codePointLength(text) < DATASET_DESCRIPTION_MIN_LENGTH) {
+    if (!text && title) {
+      text = title;
+    } else if (text && title && !text.includes(title)) {
+      text = `${title}：${text}`;
+    }
+  }
+
+  if (codePointLength(text) < DATASET_DESCRIPTION_MIN_LENGTH && detail) {
+    const sep = text && !/[。！？.!?]$/.test(text) ? '。' : '';
+    text = `${text}${sep}${detail}`;
+  }
+
+  if (codePointLength(text) < DATASET_DESCRIPTION_MIN_LENGTH) {
+    const sep = text && !/[。！？.!?]$/.test(text) ? '。' : '';
+    text = `${text}${sep}收录于梵音宝典（Sarva-Dhāraṇī-Kośa）开放学术泛佛教典籍、CBETA 大藏经与梵文陀罗尼数据库联盟索引。`;
+  }
+
+  if (codePointLength(text) < DATASET_DESCRIPTION_MIN_LENGTH) {
+    text = `${text} 提供原典出处核验、梵汉多体音义对照与开放学术检索服务。`;
+  }
+
+  if (text.length > DATASET_DESCRIPTION_MAX_LENGTH) {
+    text = truncateUtf16Safe(text, DATASET_DESCRIPTION_MAX_LENGTH);
+  }
+
+  return text;
 }
 
 /**
@@ -617,15 +674,24 @@ export function buildMeritsSchema({ category, categories, stats, canonicalUrl, d
     buildBreadcrumbNode(canonicalUrl, breadcrumbs),
   ];
 
-  const parentMeritsDatasetDesc = `基于 MERIT-SPEC v4.0 原典逐字核验规范构建的佛教功德百科库（${stats?.verifiedQuoteCount || stats?.totalMeritQuotes || 152410} 条逐字经证）。`;
+  const parentMeritsDatasetName = 'CBETA 大藏经与陀罗尼原典功德索引库 (MERIT-SPEC v4.0)';
+  const parentMeritsDatasetDesc = ensureDatasetDescription(
+    `基于 MERIT-SPEC v4.0 原典逐字核验规范构建的佛教功德百科库，收录 ${
+      stats?.withMeritsCount || stats?.totalVerifiedMeritTexts || 3969
+    } 部 CBETA 经典与陀罗尼中的 ${
+      stats?.verifiedQuoteCount || stats?.totalMeritQuotes || 152410
+    } 条逐字经证及八大功德分类。`,
+    parentMeritsDatasetName
+  );
 
   if (category) {
+    const categoryName = `${category.titleZh}（${category.tagZh}）— ${category.titleEn}`;
     nodes.push({
       '@type': 'Dataset',
       '@id': `${canonicalUrl}#dataset`,
       url: canonicalUrl,
-      name: `${category.titleZh}（${category.tagZh}）— ${category.titleEn}`,
-      description,
+      name: categoryName,
+      description: ensureDatasetDescription(description, categoryName, parentMeritsDatasetDesc),
       isAccessibleForFree: true,
       license: LICENSE_URL,
       inLanguage: ['lzh', 'zh-Hans', 'zh-Hant', 'en', 'sa'],
@@ -641,7 +707,7 @@ export function buildMeritsSchema({ category, categories, stats, canonicalUrl, d
       isPartOf: {
         '@type': 'Dataset',
         '@id': `${CANONICAL_ORIGIN}/merits#dataset`,
-        name: 'CBETA 大藏经与陀罗尼原典功德索引库 (MERIT-SPEC v4.0)',
+        name: parentMeritsDatasetName,
         url: `${CANONICAL_ORIGIN}/merits`,
         description: parentMeritsDatasetDesc,
         creator: { '@id': ORG_ID },
@@ -651,12 +717,13 @@ export function buildMeritsSchema({ category, categories, stats, canonicalUrl, d
       },
     });
   } else {
+    const hubName = 'CBETA 大藏经与陀罗尼原典功德验证索引库 · MERIT-SPEC v4.0 Buddhist Merits Dataset';
     nodes.push({
       '@type': 'Dataset',
       '@id': `${CANONICAL_ORIGIN}/merits#dataset`,
       url: canonicalUrl,
-      name: 'CBETA 大藏经与陀罗尼原典功德验证索引库 · MERIT-SPEC v4.0 Buddhist Merits Dataset',
-      description,
+      name: hubName,
+      description: ensureDatasetDescription(description, hubName, parentMeritsDatasetDesc),
       isAccessibleForFree: true,
       license: LICENSE_URL,
       inLanguage: ['lzh', 'zh-Hans', 'zh-Hant', 'en', 'sa'],
@@ -735,16 +802,19 @@ export function buildDatabasesSchema({ db, databases, canonicalUrl, description,
   ];
 
   const catalogName = '全球 30 大国际佛典与梵藏写本数据库联盟 · 30 Global Buddhist Manuscript Databases';
+  const defaultCatalogDescription =
+    '汇聚全球 30 余家国际佛典与梵藏写本权威数据库，整合房山石经、CBETA 大正藏、GRETIL、DSBC、84000、剑桥 CUDL、BDRC 与南传巴利圣典的联合索引。';
 
   if (db) {
     const dbLicense = resolveDatabaseLicenseUrl(db);
+    const dbName = db.nameEn ? `${db.nameZh} — ${db.nameEn}` : `${db.nameZh || db.id}`;
     nodes.push({
       '@type': 'Dataset',
       '@id': `${canonicalUrl}#dataset`,
       url: canonicalUrl,
       identifier: db.id,
-      name: `${db.nameZh} — ${db.nameEn}`,
-      description,
+      name: dbName,
+      description: ensureDatasetDescription(description, dbName, db.focusZh || ''),
       isAccessibleForFree: true,
       license: dbLicense,
       creator: { '@id': ORG_ID },
@@ -759,6 +829,7 @@ export function buildDatabasesSchema({ db, databases, canonicalUrl, description,
         '@id': `${CANONICAL_ORIGIN}/databases#catalog`,
         name: '全球 30 大国际佛典与写本数据库联盟索引',
         url: `${CANONICAL_ORIGIN}/databases`,
+        description: defaultCatalogDescription,
         creator: { '@id': ORG_ID },
         publisher: { '@id': ORG_ID },
         license: LICENSE_URL,
@@ -772,20 +843,34 @@ export function buildDatabasesSchema({ db, databases, canonicalUrl, description,
       '@id': `${CANONICAL_ORIGIN}/databases#catalog`,
       url: canonicalUrl,
       name: catalogName,
-      description,
+      description: ensureDatasetDescription(description, catalogName, defaultCatalogDescription),
       creator: { '@id': ORG_ID },
       publisher: { '@id': ORG_ID },
       license: LICENSE_URL,
       isAccessibleForFree: true,
       dataset: (databases || []).map((d) => {
         const dUrl = `${CANONICAL_ORIGIN}/databases/${encodePathSegment(d.id)}`;
+        const dName = d.nameEn ? `${d.nameZh} (${d.nameEn})` : `${d.nameZh || d.id}`;
+        const nameLead = d.nameEn ? `${d.nameZh}（${d.nameEn}）` : `${d.nameZh || d.id}`;
+        const regionPart = d.region ? ` — ${d.region}` : '';
+        const focus = String(d.focusZh || '').trim();
+        const focusText = focus ? `${focus}${/[。！？.!?]$/.test(focus) ? '' : '。'}` : '';
+        const countNum = Number(d.count) || 0;
+        const chantNum = Number(d.chantableCount) || 0;
+        const countPart =
+          countNum > 0
+            ? `在梵音宝典收录 ${countNum.toLocaleString('en-US')} 条佛典文献${
+                chantNum > 0 ? `（含 ${chantNum.toLocaleString('en-US')} 条可跟诵陀罗尼）` : ''
+              }。`
+            : '已接入梵音宝典开放学术佛典与写本联合索引。';
+        const rawDatasetDesc = `${nameLead}${regionPart}：${focusText}${countPart}`;
         return {
           '@type': 'Dataset',
           '@id': `${dUrl}#dataset`,
           identifier: d.id,
-          name: `${d.nameZh} (${d.nameEn})`,
+          name: dName,
           url: dUrl,
-          description: d.focusZh || `${d.nameZh} (${d.nameEn})`,
+          description: ensureDatasetDescription(rawDatasetDesc, dName),
           creator: { '@id': ORG_ID },
           publisher: { '@id': ORG_ID },
           license: resolveDatabaseLicenseUrl(d),

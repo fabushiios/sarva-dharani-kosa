@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildSpaRelativeUrl,
@@ -15,6 +16,11 @@ import {
   buildMarkdownResponse,
   maybeRedirectCanonical,
 } from '../../edge-lib/seoAssets.js';
+import {
+  DATASET_DESCRIPTION_MAX_LENGTH,
+  DATASET_DESCRIPTION_MIN_LENGTH,
+  ensureDatasetDescription,
+} from '../../edge-lib/schemaOrg.js';
 import { renderSpaCta } from '../../edge-lib/htmlTemplate.js';
 import * as aboutFn from '../../functions/about.js';
 import * as canonFn from '../../functions/canon/[[path]].js';
@@ -192,8 +198,20 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
     });
   });
 
-  describe('3. Recursive Dataset & DataCatalog `creator` + `license` audit across all reported pages', () => {
-    it('ensures index.html DataCatalog and all 4 nested Dataset nodes directly declare creator & license', () => {
+  describe('3. Recursive Dataset & DataCatalog `creator`, `license`, and `description` length (50–5,000 chars) audit across all reported pages', () => {
+    const assertValidDatasetDescription = (desc: unknown, contextLabel: string) => {
+      expect(typeof desc, `${contextLabel} description must be a string`).toBe('string');
+      const text = (desc as string).trim();
+      const cpLen = Array.from(text).length;
+      expect(cpLen, `${contextLabel} description too short (${cpLen} chars): ${text}`).toBeGreaterThanOrEqual(
+        DATASET_DESCRIPTION_MIN_LENGTH
+      );
+      expect(text.length, `${contextLabel} description too long (${text.length} UTF-16 chars)`).toBeLessThanOrEqual(
+        DATASET_DESCRIPTION_MAX_LENGTH
+      );
+    };
+
+    it('ensures index.html DataCatalog and all 4 nested Dataset nodes directly declare creator, license & valid description length', () => {
       const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
       const schemas = extractJsonLdObjects(html);
       const catalogs = collectNodesByType(schemas, 'DataCatalog');
@@ -202,47 +220,45 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
       expect(catalogs.length).toBe(1);
       expect(catalogs[0].creator).toBeTruthy();
       expect(catalogs[0].license).toBe(`${CANONICAL_ORIGIN}/about#license`);
+      assertValidDatasetDescription(catalogs[0].description, 'index.html DataCatalog');
 
       expect(datasets.length).toBe(4);
       for (const ds of datasets) {
         expect(ds.creator, `missing creator on ${ds.name}`).toBeTruthy();
         expect(ds.license, `missing license on ${ds.name}`).toBe(`${CANONICAL_ORIGIN}/about#license`);
         expect(ds.publisher, `missing publisher on ${ds.name}`).toBeTruthy();
+        assertValidDatasetDescription(ds.description, `index.html Dataset ${ds.name}`);
       }
     });
 
-    it('ensures /merits, /merits/karma-purification, /databases (32 Datasets), /databases/db1_fangshan, /databases/cbeta_canon & CC-licensed DBs all declare creator & license directly', async () => {
+    it('ensures /merits, all /merits/:category, /databases (all 32 nested Datasets), and all /databases/:id satisfy creator, license & 50–5,000 char description length', async () => {
       const aboutHtml = await (await aboutFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/about`))).text();
       expect(aboutHtml).toContain('id="license"');
 
+      const dbShard = JSON.parse(
+        zlib.gunzipSync(fs.readFileSync(path.join(PUBLIC_DIR, 'seo/databases.json.gz'))).toString('utf8')
+      ) as { databases: Array<{ id: string }> };
+      const meritsShard = JSON.parse(
+        zlib.gunzipSync(fs.readFileSync(path.join(PUBLIC_DIR, 'seo/merits-categories.json.gz'))).toString('utf8')
+      ) as { categories: Array<{ slug: string }> };
+
       const pages: Array<{ label: string; res: Promise<Response>; minDatasets: number }> = [
         { label: '/merits', res: meritsFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/merits`)), minDatasets: 1 },
-        {
-          label: '/merits/karma-purification',
-          res: meritsFn.onRequest(
-            makeContext(`${CANONICAL_ORIGIN}/merits/karma-purification`, ['karma-purification'])
-          ),
+        ...meritsShard.categories.map((c) => ({
+          label: `/merits/${c.slug}`,
+          res: meritsFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/merits/${c.slug}`, [c.slug])),
           minDatasets: 2, // top-level Dataset + nested isPartOf Dataset
-        },
+        })),
         {
           label: '/databases',
           res: databasesFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/databases`)),
           minDatasets: 32,
         },
-        {
-          label: '/databases/db1_fangshan',
-          res: databasesFn.onRequest(
-            makeContext(`${CANONICAL_ORIGIN}/databases/db1_fangshan`, ['db1_fangshan'])
-          ),
+        ...dbShard.databases.map((d) => ({
+          label: `/databases/${d.id}`,
+          res: databasesFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/databases/${d.id}`, [d.id])),
           minDatasets: 1,
-        },
-        {
-          label: '/databases/cbeta_canon',
-          res: databasesFn.onRequest(
-            makeContext(`${CANONICAL_ORIGIN}/databases/cbeta_canon`, ['cbeta_canon'])
-          ),
-          minDatasets: 1,
-        },
+        })),
       ];
 
       for (const p of pages) {
@@ -257,10 +273,12 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
         for (const ds of datasets) {
           expect(ds.creator, `${p.label} Dataset missing creator: ${ds.name}`).toBeTruthy();
           expect(ds.license, `${p.label} Dataset missing license: ${ds.name}`).toMatch(/^https:\/\//);
+          assertValidDatasetDescription(ds.description, `${p.label} Dataset ${ds.name}`);
         }
         for (const cat of catalogs) {
           expect(cat.creator, `${p.label} DataCatalog missing creator: ${cat.name}`).toBeTruthy();
           expect(cat.license, `${p.label} DataCatalog missing license: ${cat.name}`).toMatch(/^https:\/\//);
+          assertValidDatasetDescription(cat.description, `${p.label} DataCatalog ${cat.name}`);
         }
       }
 
@@ -282,6 +300,25 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
       expect(collectNodesByType(extractJsonLdObjects(scHtml), 'Dataset')[0].license).toBe(
         'https://creativecommons.org/publicdomain/zero/1.0/'
       );
+    });
+
+    it('normalizes short, empty, astral-script, and >5,000-char Dataset descriptions without splitting surrogate pairs', () => {
+      const shortOut = ensureDatasetDescription('尼泊尔《陀罗尼集》长卷梵文分句校勘与跨藏经平行文段对齐库。', 'BuddhaNexus');
+      assertValidDatasetDescription(shortOut, 'short input');
+
+      const emptyOut = ensureDatasetDescription('   ', '');
+      assertValidDatasetDescription(emptyOut, 'empty input');
+
+      // 40 Siddhaṃ astral glyphs = 80 UTF-16 code units, but only 40 Unicode code points (< 50).
+      const astralShortOut = ensureDatasetDescription('𑖌'.repeat(40), '悉昙种子字');
+      assertValidDatasetDescription(astralShortOut, 'astral short input');
+
+      // Overlong string with astral glyphs inside and straddling the 5,000 UTF-16 code unit boundary.
+      const overlongInput = `𑖌${'a'.repeat(4996)}𑖌${'b'.repeat(200)}`;
+      const overlongOut = ensureDatasetDescription(overlongInput, 'Overlong');
+      assertValidDatasetDescription(overlongOut, 'overlong input');
+      expect(overlongOut.endsWith('…')).toBe(true);
+      expect(overlongOut.isWellFormed()).toBe(true);
     });
   });
 
