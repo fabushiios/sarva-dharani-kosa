@@ -27,6 +27,7 @@ import {
 } from './pronunciationLexicon';
 import {
   scoreLinePronunciation,
+  selectVariants,
   type LineScore,
   type PronunciationStandard,
 } from './pronunciationScorer';
@@ -76,6 +77,8 @@ export interface PhoneticSessionCallbacks {
   onProgress?: (p: PhoneticProgress) => void;
   onLineCompleted?: (e: PhoneticLineCompleted) => void;
   onLineScored?: (e: PhoneticLineScored) => void;
+  /** Fires on genuinely accepted chanting syllables to feed poison-proof CAM++ speaker enrollment */
+  onConfirmedSpeechSpan?: (span: { startFrame: number; endFrame: number }) => void;
 }
 
 export interface PhoneticSessionOptions {
@@ -111,6 +114,8 @@ export class PhoneticChantSession {
   private tracker!: StreamingRecitationTracker;
   private readonly tokens = new FrameMatrixStore(ZIPA_VOCAB_SIZE);
   private readonly speechProbs = new FrameMatrixStore(1);
+  private readonly frameRms = new FrameMatrixStore(1);
+  private currentLines: LexiconSyllableInput[][] = [];
   private readonly cb: PhoneticSessionCallbacks;
   private readonly lookup: PinyinLookup;
   private readonly trackerParams: TrackerParams;
@@ -164,7 +169,21 @@ export class PhoneticChantSession {
   }
 
   setStandard(standard: PronunciationStandard): void {
+    if (this.opts.standard === standard) return;
     this.opts.standard = standard;
+    if (this.lineCount > 0 && this.currentLines.length === this.lineCount) {
+      const savedLine = this.currentLine;
+      const savedInLine = Math.max(0, this.lastCompleted - this.lineStart[savedLine]);
+      const anchor = this.tokens.length;
+      this.installLines(this.currentLines, this.tags, anchor);
+      this.currentLine = Math.min(savedLine, this.lineCount - 1);
+      const lineLen = this.lineStart[this.currentLine + 1] - this.lineStart[this.currentLine];
+      const clampedInLine = Math.max(0, Math.min(lineLen, savedInLine));
+      const globalSyl = this.lineStart[this.currentLine] + clampedInLine;
+      this.tracker.resetAt(globalSyl, anchor);
+      this.lastCompleted = globalSyl;
+      this.lineEntryFrame[this.currentLine] = anchor;
+    }
   }
 
   private compileLineSyllables(line: LexiconSyllableInput[]): SyllablePronunciation[] {
@@ -195,6 +214,7 @@ export class PhoneticChantSession {
   }
 
   private installLines(lines: LexiconSyllableInput[][], tags: string[], anchorFrame: number): void {
+    this.currentLines = lines;
     this.lineCount = lines.length;
     this.tags = tags.slice(0, lines.length);
     this.lineStart = new Int32Array(lines.length + 1);
@@ -207,13 +227,16 @@ export class PhoneticChantSession {
     });
     this.lineStart[lines.length] = this.pronunciations.length;
 
-    const dec: DecoderSyllable[] = this.pronunciations.map((p) => ({
-      variants:
-        p.variants.length > 0
-          ? p.variants.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost }))
-          : // syllable with no readable phones (punctuation leftovers): allow pure skip
-            [{ classes: [], cost: 0 }],
-    }));
+    const dec: DecoderSyllable[] = this.pronunciations.map((p) => {
+      const selected = selectVariants(p, this.opts.standard);
+      return {
+        variants:
+          selected.length > 0
+            ? selected.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost }))
+            : // syllable with no readable phones (punctuation leftovers): allow pure skip
+              [{ classes: [], cost: 0 }],
+      };
+    });
     const graph = buildRecitationGraph(dec, this.trackerParams);
     this.tracker = new StreamingRecitationTracker(graph, this.trackerParams);
     this.tracker.resetAt(0, anchorFrame);
@@ -239,12 +262,17 @@ export class PhoneticChantSession {
         this.speechProbs.length >= latest && this.speechProbs.firstFrame <= anchor
           ? this.speechProbs.slice(anchor, latest).data
           : undefined;
+      const rmsSl =
+        this.frameRms.length >= latest && this.frameRms.firstFrame <= anchor
+          ? this.frameRms.slice(anchor, latest).data
+          : undefined;
       const upd = this.tracker.ingest(
         anchor,
         cls,
         sl.numFrames,
         Math.min(this.committedFrame, latest),
-        spSl
+        spSl,
+        rmsSl
       );
       this.handleUpdate(upd);
     }
@@ -283,7 +311,7 @@ export class PhoneticChantSession {
   }
 
   ingest(chunk: FrontendChunk): void {
-    const { startFrame, numFrames, tokenLogProbs, commitBefore, speechProbs } = chunk;
+    const { startFrame, numFrames, tokenLogProbs, commitBefore, speechProbs, frameRms } = chunk;
     if (numFrames > 0) {
       this.tokens.write(startFrame, tokenLogProbs, numFrames);
       const spBuf =
@@ -291,21 +319,28 @@ export class PhoneticChantSession {
           ? speechProbs.subarray(0, numFrames)
           : new Float32Array(numFrames).fill(1.0);
       this.speechProbs.write(startFrame, spBuf, numFrames);
+      if (frameRms && frameRms.length >= numFrames) {
+        this.frameRms.write(startFrame, frameRms.subarray(0, numFrames), numFrames);
+      }
     }
     this.committedFrame = Math.max(this.committedFrame, Math.min(commitBefore, this.tokens.length));
     if (this.lineCount === 0) return;
     const classFrames =
       numFrames > 0 ? tokenMatrixToClassMatrix(tokenLogProbs, numFrames) : new Float32Array(PHONE_CLASS_COUNT * 0);
-    const upd = this.tracker.ingest(startFrame, classFrames, numFrames, commitBefore, speechProbs);
+    const upd = this.tracker.ingest(startFrame, classFrames, numFrames, commitBefore, speechProbs, frameRms);
     this.handleUpdate(upd);
     this.flushScoring(false);
     const dropTo = Math.max(0, this.committedFrame - HISTORY_FRAMES);
     this.tokens.dropBefore(dropTo);
     this.speechProbs.dropBefore(dropTo);
+    this.frameRms.dropBefore(dropTo);
   }
 
   private handleUpdate(upd: TrackerUpdate): void {
     const audioMs = upd.frame * FRAME_MS;
+    if (upd.lastAcceptedSpan) {
+      this.cb.onConfirmedSpeechSpan?.(upd.lastAcceptedSpan);
+    }
     if (upd.completed > this.lastCompleted) {
       const prevLine = this.currentLine;
       // A line counts as done once all its syllables are completed.

@@ -79,6 +79,8 @@ export interface StreamingFrontendOptions {
   speechGateConfig?: Partial<AcousticSpeechGateConfig>;
   /** Optional provider returning Silero VAD v5 probabilities for [startFrame, startFrame + numFrames). */
   vadProbProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
+  /** Optional provider returning CAM++ target-speaker gains [0.08, 1.0] for [startFrame, startFrame + numFrames). */
+  speakerGainProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
 }
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
@@ -109,6 +111,11 @@ export interface FrontendChunk {
    * aligned to [startFrame, startFrame + numFrames) on the global 20 ms frame grid.
    */
   speechProbs?: Float32Array;
+  /**
+   * Optional per-frame post-HPF RMS energy aligned to [startFrame, startFrame + numFrames)
+   * for near-field primary-speaker energy gating.
+   */
+  frameRms?: Float32Array;
 }
 
 const FBANK_RING_SLOTS = 256; // power of 2 (>= 2.56 s of 10 ms fbank frames)
@@ -119,10 +126,11 @@ const ADAPTIVE_MAX_COMPACT_MS = 320;
 
 export class ZipaStreamingFrontend {
   private readonly runner: ZipaRunner;
-  readonly opts: Required<Omit<StreamingFrontendOptions, 'speechGateConfig' | 'vadProbProvider'>>;
+  readonly opts: Required<Omit<StreamingFrontendOptions, 'speechGateConfig' | 'vadProbProvider' | 'speakerGainProvider'>>;
   private readonly speechGate: AcousticSpeechGate | null;
   private readonly speechGateThreshold: number;
   private readonly vadProbProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
+  private readonly speakerGainProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
   private readonly windowSamples: number;
   private readonly compactWindowSamples: number;
   private readonly hopSamples: number;
@@ -153,7 +161,7 @@ export class ZipaStreamingFrontend {
       opts.windowSec !== undefined && opts.compactWindowSec === undefined
         ? opts.windowSec
         : (DEFAULT_FRONTEND_OPTIONS.compactWindowSec ?? 0.72);
-    const { speechGateConfig, vadProbProvider, ...restOpts } = opts;
+    const { speechGateConfig, vadProbProvider, speakerGainProvider, ...restOpts } = opts;
     this.opts = {
       ...DEFAULT_FRONTEND_OPTIONS,
       silentHangoverSec: DEFAULT_FRONTEND_OPTIONS.silentHangoverSec ?? 0.24,
@@ -167,6 +175,7 @@ export class ZipaStreamingFrontend {
     this.speechGate = this.opts.enableSpeechGate ? new AcousticSpeechGate(speechGateConfig) : null;
     this.speechGateThreshold = this.opts.speechGateThreshold;
     this.vadProbProvider = vadProbProvider;
+    this.speakerGainProvider = speakerGainProvider;
     const toFrames = (sec: number) => Math.max(1, Math.round((sec * 16000) / SAMPLES_PER_OUTPUT_FRAME));
     this.windowSamples = Math.max(ZIPA_HARD_MIN_SAMPLES, toFrames(this.opts.windowSec) * SAMPLES_PER_OUTPUT_FRAME);
     this.compactWindowSamples =
@@ -345,9 +354,12 @@ export class ZipaStreamingFrontend {
           ? this.speechGate.sampleSpeechProbs(newFrameStart, newFrameCount, vadNew)
           : vadNew;
         if (fusedNew && fusedNew.length > 0) {
+          const spkNew = this.speakerGainProvider?.(newFrameStart, newFrameCount);
           let maxSp = 0;
           for (let i = 0; i < fusedNew.length; i++) {
-            if (fusedNew[i] > maxSp) maxSp = fusedNew[i];
+            const g = spkNew && i < spkNew.length ? spkNew[i] : 1.0;
+            const v = fusedNew[i] * g;
+            if (v > maxSp) maxSp = v;
           }
           hasSpeechEvidence = maxSp >= this.speechGateThreshold;
         }
@@ -403,12 +415,25 @@ export class ZipaStreamingFrontend {
 
       const outStartFrame = wsFrame + writeFrom;
       let speechProbs: Float32Array | undefined;
-      if (rows > 0 && (this.speechGate || this.vadProbProvider)) {
+      if (rows > 0 && (this.speechGate || this.vadProbProvider || this.speakerGainProvider)) {
         const vadSlice = this.vadProbProvider?.(outStartFrame, rows);
-        speechProbs = this.speechGate
+        const baseSp = this.speechGate
           ? this.speechGate.sampleSpeechProbs(outStartFrame, rows, vadSlice)
-          : vadSlice;
+          : vadSlice
+            ? vadSlice.slice()
+            : new Float32Array(rows).fill(1.0);
+        const spkSlice = this.speakerGainProvider?.(outStartFrame, rows);
+        if (spkSlice) {
+          for (let i = 0; i < baseSp.length && i < spkSlice.length; i++) {
+            baseSp[i] *= spkSlice[i];
+          }
+        }
+        speechProbs = baseSp;
       }
+      const frameRms =
+        rows > 0 && this.speechGate
+          ? this.speechGate.sampleFrameRms(outStartFrame, rows)
+          : undefined;
 
       return {
         startFrame: outStartFrame,
@@ -418,6 +443,7 @@ export class ZipaStreamingFrontend {
         inferenceMs,
         audioEndFrame: we / SAMPLES_PER_OUTPUT_FRAME,
         speechProbs,
+        frameRms,
       };
     } finally {
       this.busy = false;

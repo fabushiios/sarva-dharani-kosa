@@ -34,7 +34,7 @@ import {
   type RecitationDecoderParams,
 } from './recitationGraph';
 
-export type PronunciationStandard = 'any-column' | 'sanskrit-strict';
+export type PronunciationStandard = 'any-column' | 'sanskrit-strict' | 'iast' | 'modern' | 'classical';
 
 export type PronunciationIssueKind =
   | 'substitution'
@@ -103,19 +103,24 @@ const VOICELESS_PAIR: Record<string, string> = Object.fromEntries(
   Object.entries(VOICED_PAIR).map(([v, u]) => [u, v])
 );
 
-function selectVariants(pron: SyllablePronunciation, standard: PronunciationStandard): PronVariant[] {
-  if (standard === 'sanskrit-strict') {
-    const strict: PronVariant[] = [];
-    for (const v of pron.variants) {
-      if (v.source === 'iast') strict.push(v);
-      else {
-        const eq = v.equivalents?.find((e) => e.source === 'iast');
-        if (eq) strict.push({ ...eq, equivalents: undefined });
-      }
+export function selectVariants(pron: SyllablePronunciation, standard: PronunciationStandard): PronVariant[] {
+  if (standard === 'any-column') return pron.variants;
+  const targetSource: PronVariant['source'] =
+    standard === 'modern'
+      ? 'phonetic'
+      : standard === 'classical'
+        ? 'classical'
+        : 'iast';
+  const filtered: PronVariant[] = [];
+  for (const v of pron.variants) {
+    if (v.source === targetSource) {
+      filtered.push(v);
+    } else {
+      const eq = v.equivalents?.find((e) => e.source === targetSource);
+      if (eq) filtered.push({ ...eq, equivalents: undefined });
     }
-    if (strict.length > 0) return strict;
   }
-  return pron.variants;
+  return filtered.length > 0 ? filtered : pron.variants;
 }
 
 function maxLogProbInRange(
@@ -260,7 +265,7 @@ export function scoreLinePronunciation(input: LineScoringInput): LineScore {
     }
     const variant = variantSets[k][seg.variant];
     const sanskritChecks =
-      standard === 'sanskrit-strict' ||
+      (standard === 'sanskrit-strict' || standard === 'iast') ||
       (variant.source === 'iast' && !(variant.equivalents ?? []).some((e) => e.source !== 'iast'));
     const issues: PronunciationIssue[] = [];
     const phoneScores: number[] = [];

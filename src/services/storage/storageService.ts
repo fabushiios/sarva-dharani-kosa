@@ -335,7 +335,7 @@ const CHANTING_SETTINGS_KEY = 'sarva_chanting_settings_v1';
 export interface StoredChantingSettings {
   engine: 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
   sensitivity: 'gentle' | 'balanced' | 'sensitive';
-  pronunciationStandard: 'any-column' | 'sanskrit-strict';
+  pronunciationStandard: 'any-column' | 'sanskrit-strict' | 'iast' | 'modern' | 'classical';
   colorTheme: 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
   videoAspect: '16:9' | '9:16';
   autoAdvance: boolean;
@@ -369,7 +369,10 @@ export function loadChantingSettings(): StoredChantingSettings {
         : DEFAULT_STORED_CHANTING_SETTINGS.sensitivity;
     const pronunciationStandard =
       rec.pronunciationStandard === 'any-column' ||
-      rec.pronunciationStandard === 'sanskrit-strict'
+      rec.pronunciationStandard === 'sanskrit-strict' ||
+      rec.pronunciationStandard === 'iast' ||
+      rec.pronunciationStandard === 'modern' ||
+      rec.pronunciationStandard === 'classical'
         ? rec.pronunciationStandard
         : DEFAULT_STORED_CHANTING_SETTINGS.pronunciationStandard;
     const colorTheme =

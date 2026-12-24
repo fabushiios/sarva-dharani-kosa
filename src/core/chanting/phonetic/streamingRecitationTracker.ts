@@ -69,6 +69,56 @@ function isVowelClass(cls: number): boolean {
   return cls >= PhoneClass.A && cls <= PhoneClass.U;
 }
 
+export const NEAR_FIELD_MIN_REF_RMS = 0.035;
+export const NEAR_FIELD_RATIO_LOW = 0.16;
+export const NEAR_FIELD_RATIO_HIGH = 0.36;
+export const NEAR_FIELD_FLOOR_GAIN = 0.10;
+export const CHATTER_BREAKER_FRAMES = 45; // ~0.9 s of unexplained voiced chatter
+export const CHATTER_SILENT_DECAY = 0.25; // slow decay so 200 ms breaths never erase chatter debt
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Pure helper: computes near-field gain in [NEAR_FIELD_FLOOR_GAIN, 1.0] for each frame using
+ * a ±3-frame (60 ms) local max RMS window so quiet 1-frame plosives (b/d/p/t/k) adjacent to
+ * a near-field vowel inherit the vowel's near-field gain while far-field voices (-12 to -18 dB)
+ * are smoothly attenuated below VAD_NON_SPEECH_THRESHOLD.
+ */
+export function applyNearFieldRmsGate(
+  speechProbs: Float32Array | undefined,
+  frameRms: Float32Array | undefined,
+  numFrames: number,
+  userRefRms: number
+): Float32Array | undefined {
+  if (!frameRms || numFrames <= 0 || userRefRms < NEAR_FIELD_MIN_REF_RMS) {
+    return speechProbs;
+  }
+  const out = new Float32Array(numFrames);
+  const nRms = Math.min(numFrames, frameRms.length);
+  for (let f = 0; f < numFrames; f++) {
+    const baseSp = speechProbs && f < speechProbs.length ? speechProbs[f] : 1.0;
+    const lo = Math.max(0, f - 3);
+    const hi = Math.min(nRms - 1, f + 3);
+    let localMax = 0;
+    for (let j = lo; j <= hi; j++) {
+      const r = frameRms[j];
+      if (r > localMax) localMax = r;
+    }
+    const ratio = localMax / userRefRms;
+    const gain =
+      ratio >= NEAR_FIELD_RATIO_HIGH
+        ? 1.0
+        : NEAR_FIELD_FLOOR_GAIN +
+          (1 - NEAR_FIELD_FLOOR_GAIN) * smoothstep01(NEAR_FIELD_RATIO_LOW, NEAR_FIELD_RATIO_HIGH, ratio);
+    out[f] = Math.max(0, Math.min(1, baseSp * gain));
+  }
+  return out;
+}
+
 /**
  * Per-phone CTC frame score: ZIPA CR-CTC is peaky by design, so plosives (b/p/d/t/k/g)
  * and short vowels (u/a/i) legitimately emit single-frame (20 ms) spikes. Never apply a
@@ -131,6 +181,8 @@ export interface TrackerUpdate {
   frame: number;
   /** True when the most recent frames contain speech-like (non-blank) evidence */
   isVoiced: boolean;
+  /** Frame span of genuinely accepted chanting speech (omitted on silentTail/no-advance) for speaker enrollment */
+  lastAcceptedSpan?: { startFrame: number; endFrame: number };
 }
 
 /** Viterbi scores plus per-path tokens (syllable acceptance bookkeeping). */
@@ -179,6 +231,15 @@ export class StreamingRecitationTracker {
   readonly params: TrackerParams;
   private store = new FrameMatrixStore(PHONE_CLASS_COUNT);
   private speechStore = new FrameMatrixStore(1);
+  private rmsStore = new FrameMatrixStore(1);
+  /** Adaptive primary-speaker reference RMS (0 = cold start; updated only on confirmed chanting) */
+  private userRefRms = 0;
+  /** Rolling count of unexplained voiced frames since last genuine accepted syllable */
+  private chatterFrames = 0;
+  /** Last global frame counted into chatterFrames so provisional re-decodes never double-count */
+  private lastChatterEvalFrame = 0;
+  /** Last global frame at which a genuine syllable was accepted */
+  private lastAcceptedFrame = -1;
   /** 1 if state's syllable variant contains any vowel class (PhoneClass.A..U) */
   private readonly variantHasVowel: Uint8Array;
   private committed: Lattice;
@@ -229,6 +290,14 @@ export class StreamingRecitationTracker {
     return this.displayedCompleted;
   }
 
+  get primarySpeakerRefRms(): number {
+    return this.userRefRms;
+  }
+
+  get isChatterBreakerActive(): boolean {
+    return this.chatterFrames >= CHATTER_BREAKER_FRAMES;
+  }
+
   /** (Re)anchors the cursor at syllable `syllable` starting from global frame `frame`. */
   resetAt(syllable: number, frame: number): void {
     const k = Math.max(0, Math.min(this.graph.numSyllables, syllable));
@@ -250,6 +319,12 @@ export class StreamingRecitationTracker {
     this.displayedCompleted = k;
     this.forcedAcceptedUpTo = k;
     this.lastFill = 0;
+    this.chatterFrames = 0;
+    this.lastChatterEvalFrame = Math.max(frame, 0);
+    if (frame <= 0) {
+      this.userRefRms = 0;
+      this.lastAcceptedFrame = -1;
+    }
   }
 
   private activeRange(): { sLo: number; sHi: number; kLo: number; kHi: number } {
@@ -280,7 +355,8 @@ export class StreamingRecitationTracker {
     const { kind, syl, label, chainLen, variantCost, emptyOk } = g;
     const arg = this.arg;
     const baseAccept = this.params.acceptThreshold;
-    const confirm = this.params.confirmSyllables;
+    const chatterActive = this.chatterFrames >= CHATTER_BREAKER_FRAMES;
+    const confirm = chatterActive ? Math.max(this.params.confirmSyllables, 3) : this.params.confirmSyllables;
     const gapThresh = -this.params.gapSpeechThreshold;
     const forcedGood = this.forcedAcceptedUpTo;
     // best non-blank class of this frame
@@ -318,7 +394,7 @@ export class StreamingRecitationTracker {
           const len = chainLen[p];
           const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
-          const strongMatch = vowelOk && len >= 3 && score >= -1.2;
+          const strongMatch = !chatterActive && vowelOk && len >= 3 && score >= -1.2;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(score >= sylTheta && vowelOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sylVoiced = cur.sylVoicedFrames[p];
@@ -326,7 +402,7 @@ export class StreamingRecitationTracker {
         } else {
           // junction k-1 -> junction k: syllable skipped / abandoned
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
-          [good, run] = finalize(emptyOk[pSyl] === 1, prevGood, cur.run[p], pSyl, confirm, false);
+          [good, run] = finalize(emptyOk[pSyl] === 1 && !chatterActive, prevGood, cur.run[p], pSyl, confirm, false);
           sylVoiced = 0;
           sum = 0;
         }
@@ -379,7 +455,7 @@ export class StreamingRecitationTracker {
           const len = chainLen[p];
           const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
-          const strongMatch = vowelOk && len >= 3 && score >= -1.2;
+          const strongMatch = !chatterActive && vowelOk && len >= 3 && score >= -1.2;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(score >= sylTheta && vowelOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = -variantCost[s];
@@ -461,14 +537,28 @@ export class StreamingRecitationTracker {
     classFrames: Float32Array,
     numFrames: number,
     commitBefore: number,
-    speechProbs?: Float32Array
+    speechProbs?: Float32Array,
+    frameRms?: Float32Array
   ): TrackerUpdate {
     if (numFrames > 0) {
-      const masked = applySpeechMaskToClassMatrix(classFrames, speechProbs, numFrames);
+      if (frameRms && frameRms.length >= numFrames) {
+        this.rmsStore.write(startFrame, frameRms.subarray(0, numFrames), numFrames);
+      }
+      // Idle relaxation: if >= 8 s (400 frames) elapsed without accepted chanting, relax ref RMS
+      // gently toward NEAR_FIELD_MIN_REF_RMS so intentional soft chanting never stalls.
+      if (
+        this.userRefRms > NEAR_FIELD_MIN_REF_RMS &&
+        this.lastAcceptedFrame >= 0 &&
+        startFrame - this.lastAcceptedFrame >= 400
+      ) {
+        this.userRefRms = Math.max(NEAR_FIELD_MIN_REF_RMS, this.userRefRms * 0.96);
+      }
+      const gatedSpeechProbs = applyNearFieldRmsGate(speechProbs, frameRms, numFrames, this.userRefRms);
+      const masked = applySpeechMaskToClassMatrix(classFrames, gatedSpeechProbs, numFrames);
       this.store.write(startFrame, masked, numFrames);
       const spBuf =
-        speechProbs && speechProbs.length >= numFrames
-          ? speechProbs.subarray(0, numFrames)
+        gatedSpeechProbs && gatedSpeechProbs.length >= numFrames
+          ? gatedSpeechProbs.subarray(0, numFrames)
           : new Float32Array(numFrames).fill(1.0);
       this.speechStore.write(startFrame, spBuf, numFrames);
     }
@@ -497,6 +587,7 @@ export class StreamingRecitationTracker {
       const dropTo = Math.max(0, this.committedFrame - 50);
       this.store.dropBefore(dropTo);
       this.speechStore.dropBefore(dropTo);
+      this.rmsStore.dropBefore(dropTo);
     }
 
     // 2. Provisional decode of the tail
@@ -599,8 +690,15 @@ export class StreamingRecitationTracker {
       // strongly confirms one final weak/post-gap syllable (so a mumbled line-ending syllable
       // completes the line and gets scored instead of stalling forever).
       let allowed = lat.good[bestState];
+      let usedSilentTail = false;
       const tailStart = Math.max(this.store.firstFrame, latest - 10);
-      if (decided > allowed && allowed >= 1 && bestCompleted === allowed + 1 && latest - tailStart >= 10) {
+      if (
+        this.chatterFrames < 25 &&
+        decided > allowed &&
+        allowed >= 1 &&
+        bestCompleted === allowed + 1 &&
+        latest - tailStart >= 10
+      ) {
         let silentTail = true;
         for (let f = tailStart; f < latest; f++) {
           const { arr, off } = this.store.view(f);
@@ -617,20 +715,38 @@ export class StreamingRecitationTracker {
         ) {
           allowed = bestCompleted;
           this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, allowed);
+          usedSilentTail = true;
         }
       }
       decided = Math.max(this.displayedCompleted, Math.min(decided, allowed));
       fill = bestCompleted > decided ? 0.95 : stateSyllableFill(g, bestState);
-    }
-    if (decided > this.displayedCompleted) {
-      this.displayedCompleted = decided;
-      this.lastFill = 0;
+      if (decided > this.displayedCompleted) {
+        const prevAccepted = this.lastAcceptedFrame;
+        this.displayedCompleted = decided;
+        this.lastFill = 0;
+        this.chatterFrames = 0;
+        this.lastChatterEvalFrame = latest;
+        this.lastAcceptedFrame = latest;
+        if (!usedSilentTail) {
+          const spanStart = Math.max(this.store.firstFrame, prevAccepted >= 0 ? Math.max(prevAccepted, latest - 60) : Math.max(0, latest - 60));
+          this.updatePrimarySpeakerRefRms(spanStart, latest);
+          return this.buildUpdate(bestCompleted, latest, { startFrame: spanStart, endFrame: latest });
+        }
+      } else {
+        this.accumulateChatterDebt(latest);
+      }
     }
     if (bestCompleted >= this.displayedCompleted) {
       this.lastFill = Math.max(this.lastFill, fill);
     }
+    return this.buildUpdate(bestCompleted, latest);
+  }
 
-    // Voicing: any of the last 8 frames with non-blank mass dominating
+  private buildUpdate(
+    bestCompleted: number,
+    latest: number,
+    lastAcceptedSpan?: { startFrame: number; endFrame: number }
+  ): TrackerUpdate {
     let voiced = false;
     const voiceStart = Math.max(this.store.firstFrame, this.committedFrame, latest - 8);
     for (let f = voiceStart; f < latest; f++) {
@@ -640,14 +756,53 @@ export class StreamingRecitationTracker {
         break;
       }
     }
-
     return {
       completed: this.displayedCompleted,
       activeFill: this.lastFill,
       bestCompleted,
       frame: latest,
       isVoiced: voiced,
+      ...(lastAcceptedSpan ? { lastAcceptedSpan } : {}),
     };
+  }
+
+  private accumulateChatterDebt(latest: number): void {
+    const fromF = Math.max(this.store.firstFrame, this.lastChatterEvalFrame);
+    for (let f = fromF; f < latest; f++) {
+      const { arr, off } = this.store.view(f);
+      const sp = this.speechProbAt(f);
+      if (sp >= VAD_NON_SPEECH_THRESHOLD && arr[off] < -0.7) {
+        this.chatterFrames = Math.min(400, this.chatterFrames + 1);
+      } else {
+        this.chatterFrames = Math.max(0, this.chatterFrames - CHATTER_SILENT_DECAY);
+      }
+    }
+    this.lastChatterEvalFrame = latest;
+  }
+
+  private updatePrimarySpeakerRefRms(startFrame: number, endFrame: number): void {
+    const f0 = Math.max(this.rmsStore.firstFrame, this.store.firstFrame, startFrame);
+    const f1 = Math.min(this.rmsStore.length, this.store.length, endFrame);
+    if (f1 <= f0) return;
+    const samples: number[] = [];
+    for (let f = f0; f < f1; f++) {
+      const sp = this.speechProbAt(f);
+      if (sp < 0.45) continue;
+      const { arr, off } = this.store.view(f);
+      if (arr[off] >= -0.7) continue;
+      const { arr: rArr, off: rOff } = this.rmsStore.view(f);
+      const r = rArr[rOff];
+      if (Number.isFinite(r) && r > 0.005) samples.push(r);
+    }
+    if (samples.length < 2) return;
+    samples.sort((a, b) => a - b);
+    const p75 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.75))];
+    const clamped = Math.max(0.015, Math.min(0.35, p75));
+    if (this.userRefRms === 0) {
+      this.userRefRms = clamped;
+    } else if (clamped >= this.userRefRms * 0.65) {
+      this.userRefRms = 0.85 * this.userRefRms + 0.15 * clamped;
+    }
   }
 }
 

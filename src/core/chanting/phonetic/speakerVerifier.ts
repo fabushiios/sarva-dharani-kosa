@@ -1,0 +1,383 @@
+/**
+ * src/core/chanting/phonetic/speakerVerifier.ts
+ *
+ * Environment-agnostic Target Speaker Verification (TSV) engine built around
+ * 3D-Speaker CAM++ (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
+ * 192-dim speaker embedding, 80-bin Kaldi Fbank + per-utterance CMN).
+ *
+ * Purpose:
+ *   Distinguishes the near-field primary chanter from nearby background human
+ *   speakers (e.g. a family member talking on the phone in Cantonese/Mandarin)
+ *   whose speech naturally passes VAD and acoustic periodicity gates.
+ *
+ * Design guarantees:
+ *   - Cold-start safe: returns `undefined` (pass-through 1.0) until enrolled from
+ *     confirmed chanting frames (so background chatter before chanting can never
+ *     poison enrollment, and first-syllable latency is unaffected).
+ *   - Exact CAM++ preprocessing: scales float32 [-1, 1] PCM by 32768.0
+ *     (`normalize_samples: 1`), computes 80-bin Kaldi Fbank (25 ms / 10 ms),
+ *     applies per-bin global-mean subtraction (`feature_normalize_type: global-mean`),
+ *     and L2-normalizes the 192-dim output embedding.
+ *   - Smooth soft-attenuation ramp (`0.32..0.52` -> `[0.08, 1.0]`) prevents harsh
+ *     clipping during chanting pitch shifts while crushing unrelated speakers below
+ *     the tracker's `VAD_NON_SPEECH_THRESHOLD` (0.25).
+ *   - Safe EMA centroid adaptation (`alpha = 0.04`) only on high-confidence
+ *     confirmed chanting (`cos >= 0.65`).
+ */
+
+import { FBANK_NUM_BINS, computeKaldiFbank } from './kaldiFbank';
+
+export const CAMPPLUS_EMBEDDING_DIM = 192;
+export const CAMPPLUS_MIN_BYTES = 20_000_000; // fp32 model is 28,281,165 bytes
+export const CAMPPLUS_SAMPLE_RATE = 16000;
+export const CAMPPLUS_PCM_SCALE = 32768.0; // sherpa-onnx `normalize_samples: 1`
+
+const OUT_FRAME_SAMPLES = 320; // 20 ms @ 16 kHz (matches SAMPLES_PER_OUTPUT_FRAME)
+const RING_SLOTS = 512; // ~10.24 s of 20 ms frames
+const RING_MASK = RING_SLOTS - 1;
+
+/** Verified CORS-friendly upstream URLs for CAM++ zh-en advanced fp32 ONNX (Apache-2.0). */
+export const CAMPPLUS_UPSTREAM_URLS: readonly string[] = [
+  'https://hf-mirror.com/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
+  'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
+  'https://huggingface.co/anujpatel863/Separate/resolve/main/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
+];
+
+export type SpeakerEmbeddingRunner = (
+  fbankCmn: Float32Array,
+  numFrames: number
+) => Promise<Float32Array>;
+
+export interface SpeakerVerifierConfig {
+  /** Minimum confirmed chanting speech (sec) required to lock the initial speaker centroid */
+  minEnrollSec: number;
+  /** Sliding verification window duration (sec) */
+  verifyWindowSec: number;
+  /** Minimum new frames (20 ms each) between consecutive CAM++ verification runs */
+  verifyHopFrames: number;
+  /** Cosine similarity at/below which frames are treated as background speaker */
+  cosLow: number;
+  /** Cosine similarity at/above which frames pass at full 1.0 gain */
+  cosHigh: number;
+  /** Floor gain for non-target speakers (crushes speechProb below VAD_NON_SPEECH_THRESHOLD) */
+  rejectGain: number;
+  /** High-confidence threshold for safe EMA centroid adaptation */
+  emaMinCos: number;
+  /** EMA adaptation rate on confirmed high-confidence target chanting */
+  emaAlpha: number;
+}
+
+export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
+  minEnrollSec: 0.85,
+  verifyWindowSec: 1.0,
+  verifyHopFrames: 16, // 320 ms hop (~3 runs/sec when voiced -> < 6% WASM CPU)
+  cosLow: 0.32,
+  cosHigh: 0.52,
+  rejectGain: 0.08,
+  emaMinCos: 0.65,
+  emaAlpha: 0.04,
+};
+
+function clamp01(v: number): number {
+  return v <= 0 ? 0 : v >= 1 ? 1 : v;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Extracts CAM++-compatible 80-bin Kaldi Fbank with `32768.0` sample scaling and
+ * per-utterance global-mean subtraction (CMN) across the time axis.
+ */
+export function extractCampplusFbankCmn(pcm16k: Float32Array): {
+  data: Float32Array;
+  numFrames: number;
+} {
+  if (pcm16k.length < 400) {
+    return { data: new Float32Array(0), numFrames: 0 };
+  }
+  const scaled = new Float32Array(pcm16k.length);
+  for (let i = 0; i < pcm16k.length; i++) {
+    scaled[i] = pcm16k[i] * CAMPPLUS_PCM_SCALE;
+  }
+  const { data, numFrames } = computeKaldiFbank(scaled);
+  if (numFrames <= 0) return { data, numFrames: 0 };
+
+  // Per-bin mean subtraction (`feature_normalize_type: 'global-mean'`)
+  const means = new Float64Array(FBANK_NUM_BINS);
+  for (let t = 0; t < numFrames; t++) {
+    const off = t * FBANK_NUM_BINS;
+    for (let b = 0; b < FBANK_NUM_BINS; b++) {
+      means[b] += data[off + b];
+    }
+  }
+  const invT = 1 / numFrames;
+  for (let b = 0; b < FBANK_NUM_BINS; b++) {
+    means[b] *= invT;
+  }
+  for (let t = 0; t < numFrames; t++) {
+    const off = t * FBANK_NUM_BINS;
+    for (let b = 0; b < FBANK_NUM_BINS; b++) {
+      data[off + b] -= means[b];
+    }
+  }
+  return { data, numFrames };
+}
+
+/** Returns an L2-normalized copy of `vec` (zero vector if norm is degenerate). */
+export function l2Normalize(vec: Float32Array): Float32Array {
+  const out = new Float32Array(vec.length);
+  let sumSq = 0;
+  for (let i = 0; i < vec.length; i++) {
+    const v = vec[i];
+    sumSq += v * v;
+  }
+  const norm = Math.sqrt(sumSq);
+  if (!Number.isFinite(norm) || norm < 1e-12) return out;
+  const inv = 1 / norm;
+  for (let i = 0; i < vec.length; i++) {
+    out[i] = vec[i] * inv;
+  }
+  return out;
+}
+
+/** Cosine similarity in [-1, 1] between two embeddings (handles unnormalized inputs safely). */
+export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
+  const n = Math.min(a.length, b.length);
+  if (n === 0) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < n; i++) {
+    const av = a[i];
+    const bv = b[i];
+    dot += av * bv;
+    na += av * av;
+    nb += bv * bv;
+  }
+  const denom = Math.sqrt(na * nb);
+  if (!Number.isFinite(denom) || denom < 1e-12) return 0;
+  return Math.max(-1, Math.min(1, dot / denom));
+}
+
+/**
+ * Maps speaker cosine similarity to a smooth speech-probability multiplier in [rejectGain, 1.0].
+ *   - cos >= cosHigh (0.52): 1.0 (confident target chanter)
+ *   - cosLow..cosHigh: smooth S-curve ramp
+ *   - cos <= cosLow (0.32): rejectGain (0.08 -> crushes speechProb well below 0.25)
+ */
+export function speakerGainFromCosine(
+  cos: number,
+  cfg: Pick<SpeakerVerifierConfig, 'cosLow' | 'cosHigh' | 'rejectGain'> = DEFAULT_SPEAKER_VERIFIER_CONFIG
+): number {
+  if (!Number.isFinite(cos)) return 1.0;
+  const s = smoothstep(cfg.cosLow, cfg.cosHigh, cos);
+  return cfg.rejectGain + (1 - cfg.rejectGain) * s;
+}
+
+export class SpeakerVerifier {
+  readonly cfg: SpeakerVerifierConfig;
+  private readonly runner: SpeakerEmbeddingRunner;
+
+  // Rolling 16 kHz PCM ring buffer aligned to global sample clock (~12 s)
+  private static readonly MAX_PCM_SAMPLES = CAMPPLUS_SAMPLE_RATE * 12;
+  private pcmBuf = new Float32Array(CAMPPLUS_SAMPLE_RATE * 4);
+  private pcmStartSample = 0;
+  private totalSamples = 0;
+
+  // Accumulated confirmed chanting PCM for initial enrollment
+  private enrollBuf = new Float32Array(0);
+  private centroid: Float32Array | null = null;
+  private lastVerifiedFrame = -1;
+  private lastCosine = 1.0;
+  private lastGain = 1.0;
+  private generation = 0;
+
+  // Per-20ms-frame cached speaker gain
+  private readonly gainRing = new Float32Array(RING_SLOTS).fill(1.0);
+  private readonly tagRing = new Int32Array(RING_SLOTS).fill(-1);
+
+  constructor(runner: SpeakerEmbeddingRunner, cfg: Partial<SpeakerVerifierConfig> = {}) {
+    this.runner = runner;
+    this.cfg = { ...DEFAULT_SPEAKER_VERIFIER_CONFIG, ...cfg };
+  }
+
+  get isEnrolled(): boolean {
+    return this.centroid !== null;
+  }
+
+  get latestCosine(): number {
+    return this.lastCosine;
+  }
+
+  get latestGain(): number {
+    return this.lastGain;
+  }
+
+  /**
+   * Resets audio buffers and frame clock.
+   * Set `keepEnrollment = true` when resetting frame clock within the same user session
+   * so the user's locked voiceprint persists seamlessly.
+   */
+  reset(keepEnrollment = false): void {
+    this.generation += 1;
+    this.pcmStartSample = 0;
+    this.totalSamples = 0;
+    this.lastVerifiedFrame = -1;
+    this.tagRing.fill(-1);
+    this.gainRing.fill(1.0);
+    if (!keepEnrollment) {
+      this.enrollBuf = new Float32Array(0);
+      this.centroid = null;
+      this.lastCosine = 1.0;
+      this.lastGain = 1.0;
+    }
+  }
+
+  pushPcm(chunk: Float32Array): void {
+    if (chunk.length === 0) return;
+    const used = this.totalSamples - this.pcmStartSample;
+    if (used + chunk.length > this.pcmBuf.length) {
+      const keepSamples = Math.min(SpeakerVerifier.MAX_PCM_SAMPLES, Math.max(used, CAMPPLUS_SAMPLE_RATE * 4));
+      const keepFrom = Math.max(this.pcmStartSample, this.totalSamples - keepSamples);
+      const keep = this.totalSamples - keepFrom;
+      const nextLen = Math.min(
+        SpeakerVerifier.MAX_PCM_SAMPLES + chunk.length,
+        Math.max(this.pcmBuf.length, (keep + chunk.length) * 2)
+      );
+      const next = new Float32Array(nextLen);
+      next.set(this.pcmBuf.subarray(keepFrom - this.pcmStartSample, used));
+      this.pcmBuf = next;
+      this.pcmStartSample = keepFrom;
+    }
+    this.pcmBuf.set(chunk, this.totalSamples - this.pcmStartSample);
+    this.totalSamples += chunk.length;
+  }
+
+  private slicePcmBySamples(startSample: number, endSample: number): Float32Array | null {
+    const s0 = Math.max(this.pcmStartSample, startSample);
+    const s1 = Math.min(this.totalSamples, endSample);
+    if (s1 - s0 < 400) return null;
+    return this.pcmBuf.subarray(s0 - this.pcmStartSample, s1 - this.pcmStartSample);
+  }
+
+  /**
+   * Enrolls (or safely EMA-updates) the target speaker centroid using confirmed chanting
+   * audio spanning global 20 ms frames `[startFrame, endFrame)`.
+   * Returns true if the centroid is now enrolled.
+   */
+  async enrollFromFrameRange(startFrame: number, endFrame: number): Promise<boolean> {
+    const seg = this.slicePcmBySamples(
+      startFrame * OUT_FRAME_SAMPLES,
+      endFrame * OUT_FRAME_SAMPLES
+    );
+    if (!seg || seg.length < 1600) return this.isEnrolled;
+
+    const gen = this.generation;
+    const minSamples = Math.round(this.cfg.minEnrollSec * CAMPPLUS_SAMPLE_RATE);
+
+    if (!this.centroid) {
+      // Accumulate confirmed chanting audio until we have >= minEnrollSec (default 0.85 s)
+      const cap = CAMPPLUS_SAMPLE_RATE * 3;
+      const combined = new Float32Array(Math.min(cap, this.enrollBuf.length + seg.length));
+      if (this.enrollBuf.length + seg.length <= cap) {
+        combined.set(this.enrollBuf, 0);
+        combined.set(seg, this.enrollBuf.length);
+      } else {
+        const takeOld = Math.max(0, cap - seg.length);
+        combined.set(this.enrollBuf.subarray(this.enrollBuf.length - takeOld), 0);
+        combined.set(seg.subarray(seg.length - (cap - takeOld)), takeOld);
+      }
+      this.enrollBuf = combined;
+
+      if (this.enrollBuf.length < minSamples) return false;
+      const { data, numFrames } = extractCampplusFbankCmn(this.enrollBuf);
+      if (numFrames < 50) return false;
+      const rawEmb = await this.runner(data, numFrames);
+      if (gen !== this.generation || rawEmb.length === 0) return false;
+      this.centroid = l2Normalize(rawEmb);
+      this.lastCosine = 1.0;
+      this.lastGain = 1.0;
+      this.lastVerifiedFrame = Math.max(this.lastVerifiedFrame, endFrame);
+      return true;
+    }
+
+    // Already enrolled: only perform safe EMA adaptation if segment >= 0.7 s and high-confidence match
+    if (seg.length < Math.round(0.7 * CAMPPLUS_SAMPLE_RATE)) return true;
+    const { data, numFrames } = extractCampplusFbankCmn(seg);
+    if (numFrames < 50) return true;
+    const rawEmb = await this.runner(data, numFrames);
+    if (gen !== this.generation || !this.centroid || rawEmb.length !== this.centroid.length) {
+      return this.isEnrolled;
+    }
+    const emb = l2Normalize(rawEmb);
+    const cos = cosineSimilarity(this.centroid, emb);
+    if (cos >= this.cfg.emaMinCos) {
+      const a = this.cfg.emaAlpha;
+      const updated = new Float32Array(this.centroid.length);
+      for (let i = 0; i < updated.length; i++) {
+        updated[i] = (1 - a) * this.centroid[i] + a * emb[i];
+      }
+      this.centroid = l2Normalize(updated);
+    }
+    return true;
+  }
+
+  /**
+   * Runs sliding-window speaker verification up to global frame `endFrame` whenever
+   * enrolled and at least `verifyHopFrames` have elapsed since the last check.
+   */
+  async verifyUpToFrame(endFrame: number): Promise<number | null> {
+    if (!this.centroid) return null;
+    if (this.lastVerifiedFrame >= 0 && endFrame - this.lastVerifiedFrame < this.cfg.verifyHopFrames) {
+      return this.lastCosine;
+    }
+    const winSamples = Math.round(this.cfg.verifyWindowSec * CAMPPLUS_SAMPLE_RATE);
+    const endSample = Math.min(this.totalSamples, endFrame * OUT_FRAME_SAMPLES);
+    const seg = this.slicePcmBySamples(endSample - winSamples, endSample);
+    if (!seg || seg.length < Math.round(0.55 * CAMPPLUS_SAMPLE_RATE)) return null;
+
+    const gen = this.generation;
+    const { data, numFrames } = extractCampplusFbankCmn(seg);
+    if (numFrames < 45) return null;
+
+    const rawEmb = await this.runner(data, numFrames);
+    if (gen !== this.generation || !this.centroid || rawEmb.length !== this.centroid.length) {
+      return null;
+    }
+    const emb = l2Normalize(rawEmb);
+    const cos = cosineSimilarity(this.centroid, emb);
+    const gain = speakerGainFromCosine(cos, this.cfg);
+    this.lastCosine = cos;
+    this.lastGain = gain;
+
+    const stampFrom = this.lastVerifiedFrame >= 0
+      ? Math.max(endFrame - RING_SLOTS + 1, this.lastVerifiedFrame)
+      : Math.max(0, endFrame - Math.round(winSamples / OUT_FRAME_SAMPLES));
+    for (let f = stampFrom; f <= endFrame; f++) {
+      const slot = f & RING_MASK;
+      this.gainRing[slot] = gain;
+      this.tagRing[slot] = f;
+    }
+    this.lastVerifiedFrame = endFrame;
+    return cos;
+  }
+
+  /**
+   * Returns per-frame speaker gains in [rejectGain, 1.0] for `[startFrame, startFrame + numFrames)`.
+   * Returns `undefined` when not yet enrolled (cold-start 100% pass-through).
+   */
+  sampleSpeakerGains(startFrame: number, numFrames: number): Float32Array | undefined {
+    if (!this.centroid || numFrames <= 0) return undefined;
+    const out = new Float32Array(numFrames);
+    for (let i = 0; i < numFrames; i++) {
+      const f = startFrame + i;
+      const slot = f & RING_MASK;
+      out[i] = this.tagRing[slot] === f ? this.gainRing[slot] : this.lastGain;
+    }
+    return out;
+  }
+}

@@ -35,7 +35,7 @@ import {
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingSensitivity = 'gentle' | 'balanced' | 'sensitive';
-export type ChantingPronunciationStandard = 'any-column' | 'sanskrit-strict';
+export type ChantingPronunciationStandard = 'any-column' | 'sanskrit-strict' | 'iast' | 'modern' | 'classical';
 export type ChantingColorThemeId = 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
 export type ChantingVideoAspect = '16:9' | '9:16';
 

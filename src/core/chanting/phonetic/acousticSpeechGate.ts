@@ -525,4 +525,18 @@ export class AcousticSpeechGate {
     }
     return out;
   }
+
+  /**
+   * Returns per-frame post-HPF RMS values for global 20 ms frames
+   * `[startFrame, startFrame + numFrames)` for near-field primary-speaker energy gating.
+   */
+  sampleFrameRms(startFrame: number, numFrames: number): Float32Array {
+    const out = new Float32Array(Math.max(0, numFrames));
+    for (let i = 0; i < numFrames; i++) {
+      const f = startFrame + i;
+      const slot = f & RING_MASK;
+      out[i] = this.tagRing[slot] === f ? this.rmsRing[slot] : 0;
+    }
+    return out;
+  }
 }

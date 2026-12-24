@@ -20,6 +20,7 @@ import {
 import type { LexiconSyllableInput } from '../../core/chanting/phonetic/pronunciationLexicon';
 import type { PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
 import { SILERO_VAD_UPSTREAM_URLS } from '../../core/chanting/phonetic/sileroVad';
+import { CAMPPLUS_UPSTREAM_URLS } from '../../core/chanting/phonetic/speakerVerifier';
 import type { FrontendChunk } from '../../core/chanting/phonetic/streamingFrontend';
 import {
   HF_MODEL_CDN_BASE,
@@ -48,6 +49,8 @@ const ASR_CACHE_BUCKET = 'sarva-dharani-asr-v1';
 const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int8.onnx';
 export const SILERO_VAD_MODEL_REL_PATH = 'asr/silero_vad_v5.1.2.onnx';
 const VAD_CACHE_KEY = 'https://sarva-dharani.local/asr/silero_vad_v5.1.2.onnx';
+export const SV_MODEL_REL_PATH = 'asr/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx';
+const SV_CACHE_KEY = 'https://sarva-dharani.local/asr/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx';
 
 let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
@@ -189,6 +192,10 @@ export function ensurePhoneRecognizer(): void {
     ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${SILERO_VAD_MODEL_REL_PATH}`),
     ...SILERO_VAD_UPSTREAM_URLS,
   ];
+  const svUrls = [
+    ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${SV_MODEL_REL_PATH}`),
+    ...CAMPPLUS_UPSTREAM_URLS,
+  ];
   worker.postMessage({
     type: 'init',
     ortUrls,
@@ -197,6 +204,8 @@ export function ensurePhoneRecognizer(): void {
     cacheKey: ASR_CACHE_KEY,
     vadUrls: Array.from(new Set(vadUrls)),
     vadCacheKey: VAD_CACHE_KEY,
+    svUrls: Array.from(new Set(svUrls)),
+    svCacheKey: SV_CACHE_KEY,
   });
 }
 
@@ -396,6 +405,14 @@ export class PhoneticChantingEngine {
         onProgress: (p) => this.callbacks.onProgress(p),
         onLineCompleted: (e) => this.callbacks.onLineCompleted(e),
         onLineScored: (e) => this.callbacks.onLineScored(e),
+        onConfirmedSpeechSpan: (span) => {
+          worker?.postMessage({
+            type: 'enrollSpeaker',
+            startFrame: span.startFrame,
+            endFrame: span.endFrame,
+            gen: this.sessionGen,
+          });
+        },
       },
       { standard: this.standard },
       queue.map((t) => t.segmentKey)

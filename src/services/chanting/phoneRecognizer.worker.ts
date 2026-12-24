@@ -27,6 +27,11 @@ import {
   type SileroVadRunner,
 } from '../../core/chanting/phonetic/sileroVad';
 import {
+  CAMPPLUS_MIN_BYTES,
+  SpeakerVerifier,
+  type SpeakerEmbeddingRunner,
+} from '../../core/chanting/phonetic/speakerVerifier';
+import {
   ZIPA_HARD_MIN_FEAT_FRAMES,
   ZipaStreamingFrontend,
   type FrontendChunk,
@@ -44,6 +49,8 @@ interface InitMsg {
   cacheKey: string;
   vadUrls?: string[];
   vadCacheKey?: string;
+  svUrls?: string[];
+  svCacheKey?: string;
 }
 
 const ctx = self as unknown as {
@@ -54,6 +61,8 @@ const ctx = self as unknown as {
 
 let frontend: ZipaStreamingFrontend | null = null;
 let vad: SileroVadFrontend | null = null;
+let speakerVerifier: SpeakerVerifier | null = null;
+let pendingEnrollSpans: Array<{ startFrame: number; endFrame: number; gen: number }> = [];
 let pumping = false;
 let flushRequested = false;
 let pcmNeedsAck = false;
@@ -229,6 +238,43 @@ async function initSileroVad(ort: OrtLike, vadBytes: Uint8Array | null): Promise
   }
 }
 
+async function initSpeakerVerifier(ort: OrtLike, svBytes: Uint8Array | null): Promise<SpeakerVerifier | null> {
+  if (!svBytes) return null;
+  try {
+    const svSession = await ort.InferenceSession.create(svBytes, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+      enableMemPattern: true,
+      enableCpuMemArena: true,
+      executionMode: 'sequential',
+    });
+    const svRunner: SpeakerEmbeddingRunner = async (fbankCmn, numFrames) => {
+      const packed =
+        fbankCmn.byteOffset === 0 && fbankCmn.byteLength === fbankCmn.buffer.byteLength
+          ? fbankCmn
+          : fbankCmn.slice();
+      const xT = new ort.Tensor('float32', packed, [1, numFrames, 80]);
+      try {
+        const out = await svSession.run({ x: xT });
+        try {
+          const embTensor = out.embedding ?? out[Object.keys(out)[0]];
+          return (embTensor.data as Float32Array).slice();
+        } finally {
+          for (const k of Object.keys(out)) out[k]?.dispose?.();
+        }
+      } finally {
+        xT.dispose?.();
+      }
+    };
+    const sv = new SpeakerVerifier(svRunner);
+    // Warm up CAM++ WASM arena on 60 frames (~0.6 s)
+    await svRunner(new Float32Array(60 * 80), 60);
+    return sv;
+  } catch {
+    return null;
+  }
+}
+
 async function init(msg: InitMsg): Promise<void> {
   const t0 = performance.now();
   const vadBytesPromise =
@@ -292,13 +338,30 @@ async function init(msg: InitMsg): Promise<void> {
   frontend = new ZipaStreamingFrontend(runner, {
     enableSpeechGate: true,
     vadProbProvider: (startFrame, numFrames) => vad?.sampleFrameProbs(startFrame, numFrames),
+    speakerGainProvider: (startFrame, numFrames) => speakerVerifier?.sampleSpeakerGains(startFrame, numFrames),
   });
   ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1, vadReady: vad !== null });
+
+  // Load CAM++ speaker verification ONNX in the background so chanting starts with zero added delay.
+  if (msg.svUrls && msg.svUrls.length > 0 && msg.svCacheKey) {
+    void loadModelBytes(msg.svUrls, msg.cacheBucket, msg.svCacheKey, CAMPPLUS_MIN_BYTES, false)
+      .then((svBytes) => initSpeakerVerifier(ort, svBytes))
+      .then((sv) => {
+        if (sv) {
+          speakerVerifier = sv;
+          ctx.postMessage({ type: 'svReady', ready: true });
+        }
+      })
+      .catch(() => {
+        // Graceful degradation: Solution 1 (near-field RMS + chatter breaker) remains active.
+      });
+  }
 }
 
 function postChunk(chunk: FrontendChunk, gen: number): void {
   const transfer: Transferable[] = [chunk.tokenLogProbs.buffer];
   if (chunk.speechProbs) transfer.push(chunk.speechProbs.buffer);
+  if (chunk.frameRms) transfer.push(chunk.frameRms.buffer);
   ctx.postMessage({ type: 'chunk', chunk, gen }, transfer);
 }
 
@@ -315,6 +378,24 @@ async function pump(): Promise<void> {
       } catch {
         vad = null;
       }
+    }
+    if (speakerVerifier) {
+      try {
+        while (pendingEnrollSpans.length > 0) {
+          const span = pendingEnrollSpans.shift()!;
+          if (span.gen === currentSessionGen) {
+            await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
+          }
+        }
+        if (speakerVerifier.isEnrolled) {
+          const endFrame = Math.floor(frontend.receivedSamples / 320);
+          await speakerVerifier.verifyUpToFrame(endFrame);
+        }
+      } catch {
+        // Non-fatal: keep chanting uninterrupted
+      }
+    } else if (pendingEnrollSpans.length > 0) {
+      pendingEnrollSpans = [];
     }
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
@@ -364,8 +445,9 @@ async function pump(): Promise<void> {
 type WorkerMsg =
   | InitMsg
   | { type: 'pcm'; samples?: Float32Array; gen?: number }
+  | { type: 'enrollSpeaker'; startFrame: number; endFrame: number; gen?: number }
   | { type: 'flush'; gen?: number }
-  | { type: 'reset'; gen?: number };
+  | { type: 'reset'; gen?: number; keepSpeakerEnrollment?: boolean };
 
 ctx.onmessage = (ev: MessageEvent) => {
   const msg = ev.data as WorkerMsg;
@@ -384,6 +466,13 @@ ctx.onmessage = (ev: MessageEvent) => {
             vad = null;
           }
         }
+        if (speakerVerifier) {
+          try {
+            speakerVerifier.pushPcm(msg.samples);
+          } catch {
+            // ignore
+          }
+        }
         frontend.pushPcm(msg.samples);
         pcmNeedsAck = true;
         pcmAckGen = currentSessionGen;
@@ -396,8 +485,21 @@ ctx.onmessage = (ev: MessageEvent) => {
         void pump();
       }
       break;
+    case 'enrollSpeaker':
+      if (speakerVerifier && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        pendingEnrollSpans.push({
+          startFrame: msg.startFrame,
+          endFrame: msg.endFrame,
+          gen: currentSessionGen,
+        });
+        if (pendingEnrollSpans.length > 8) pendingEnrollSpans.shift();
+        void pump();
+      }
+      break;
     case 'reset':
       currentSessionGen = msg.gen ?? currentSessionGen + 1;
+      pendingEnrollSpans = [];
+      speakerVerifier?.reset(Boolean(msg.keepSpeakerEnrollment));
       flushRequested = false;
       pcmNeedsAck = false;
       frontend?.reset();

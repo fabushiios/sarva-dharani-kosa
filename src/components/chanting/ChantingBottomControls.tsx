@@ -330,7 +330,9 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           title="选择发音评判标准：任意栏（梵音/拼读/古汉皆可）或严格梵音（检查送气、长短音、卷舌）"
         >
           <option value="any-column">任意栏跟诵</option>
+          <option value="modern">拼读跟诵</option>
           <option value="sanskrit-strict">严格梵音</option>
+          <option value="classical">古汉跟诵</option>
         </select>
 
         <div
