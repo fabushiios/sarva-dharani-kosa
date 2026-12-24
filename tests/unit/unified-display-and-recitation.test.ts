@@ -1,0 +1,422 @@
+import React from 'react';
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
+import {
+  buildTheaterInterlinearPlan,
+  type TheaterStageLayerFlags,
+} from '../../src/core/theater/theaterInterlinear';
+import {
+  buildUnifiedGlyphLineModel,
+  resolveUnifiedLayerHierarchy,
+} from '../../src/core/theater/unifiedGlyphBlocks';
+import { resolveTheaterVerseDisplay } from '../../src/core/theater/theaterFeed';
+import { TheaterLiveFocalVerse } from '../../src/components/theater/TheaterLiveFocalVerse';
+import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
+import {
+  buildMultiColumnRecitationCard,
+  buildRecitationStageWindow,
+} from '../../src/core/recitation/recitationStageWindow';
+import {
+  createInitialMultiColumnRecitationState,
+  getRequiredRecallLayers,
+  multiColumnRecitationReducer,
+} from '../../src/core/recitation/multiColumnRecitation';
+import {
+  RecitationBottomTileBankZone,
+  RecitationDragGhost,
+  RecitationFocalDropZones,
+} from '../../src/components/recitation/MultiColumnRecitationZones';
+import {
+  DEFAULT_SCRIPT_CONFIG,
+  loadTheaterParallelColumns,
+} from '../../src/services/storage/storageService';
+import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
+
+const IDLE_PLAYBACK: PlaybackState = {
+  isPlaying: false,
+  isLoadingAudio: false,
+  currentVerseIndex: null,
+  currentSyllableIndex: null,
+  currentSyllableIast: null,
+  currentSyllableModernZh: null,
+  progress: 0,
+  rate: 1,
+  voice: 'male',
+  mode: 'neural-vits-48k',
+  omDroneActive: false,
+  loopVerse: false,
+  autoScroll: true,
+  activeEngineLabel: '48kHz 神经梵音',
+  onnxStatus: 'idle',
+  autoplayBlocked: false,
+};
+
+describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Toggle & Composite Recitation', () => {
+  const sampleEntry = FIRST_SCREEN_CORPUS[0];
+  const sampleVerse = sampleEntry.verses[0];
+  const sampleDisplay = resolveTheaterVerseDisplay(sampleVerse, false);
+
+  it('resolves unified hierarchy: Siddhaṃ main, IAST top, Classical/Phonetic/Devanāgarī bottom, and Meaning on hover', () => {
+    const hAll = resolveUnifiedLayerHierarchy(
+      ['siddham', 'iast', 'classical', 'phonetic', 'devanagari', 'meaning'],
+      true
+    );
+    expect(hAll.primaryLayer).toBe('siddham');
+    expect(hAll.topLayer).toBe('iast');
+    expect(hAll.bottomLayers).toEqual(['classical', 'phonetic', 'devanagari']);
+    expect(hAll.meaningOnHover).toBe(true);
+    expect(hAll.meaningAsPrimary).toBe(false);
+
+    // Graceful primary fallback when Siddhaṃ is OFF
+    const hNoSid = resolveUnifiedLayerHierarchy(['iast', 'classical', 'phonetic', 'meaning'], true);
+    expect(hNoSid.primaryLayer).toBe('classical');
+    expect(hNoSid.topLayer).toBe('iast');
+    expect(hNoSid.bottomLayers).toEqual(['phonetic']);
+    expect(hNoSid.meaningOnHover).toBe(true);
+    expect(hNoSid.meaningAsPrimary).toBe(false);
+
+    // Meaning as sole active layer renders inline
+    const hMeaningOnly = resolveUnifiedLayerHierarchy(['meaning'], true);
+    expect(hMeaningOnly.primaryLayer).toBe('meaning');
+    expect(hMeaningOnly.topLayer).toBeNull();
+    expect(hMeaningOnly.bottomLayers).toEqual([]);
+    expect(hMeaningOnly.meaningOnHover).toBe(false);
+    expect(hMeaningOnly.meaningAsPrimary).toBe(true);
+  });
+
+  it('builds 1-to-1 per-syllable unified atoms with Siddhaṃ main, IAST top, and compact Classical/Phonetic below', () => {
+    const layers: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showIast: true,
+      showClassicalZh: true,
+      showModernPhoneticZh: true,
+      showDevanagari: false,
+      showMeaningZh: true,
+    };
+    const plan = buildTheaterInterlinearPlan(sampleVerse, sampleDisplay, layers);
+    const model = buildUnifiedGlyphLineModel({
+      verse: sampleVerse,
+      display: sampleDisplay,
+      plan,
+      layers,
+    });
+
+    expect(model.hierarchy.primaryLayer).toBe('siddham');
+    expect(model.hierarchy.topLayer).toBe('iast');
+    expect(model.hierarchy.bottomLayers).toEqual(['classical', 'phonetic']);
+    expect(model.atoms.length).toBeGreaterThanOrEqual(4);
+    expect(model.atoms.every((a) => Boolean(a.textByLayer.siddham))).toBe(true);
+    expect(model.atoms.every((a) => Boolean(a.textByLayer.iast))).toBe(true);
+    expect(model.atoms.some((a) => Boolean(a.textByLayer.classical))).toBe(true);
+    expect(model.atoms.some((a) => Boolean(a.textByLayer.phonetic))).toBe(true);
+  });
+
+  it('shows Chinese meaning only on character hover when showMeaningZh is ON alongside scripts, and inline when meaning is sole layer', () => {
+    const layersWithMeaning: TheaterStageLayerFlags = {
+      showSiddham: true,
+      showIast: true,
+      showClassicalZh: true,
+      showModernPhoneticZh: false,
+      showDevanagari: false,
+      showMeaningZh: true,
+    };
+
+    // Idle (not hovered): no permanent meaning footnote below the unified verse
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: layersWithMeaning,
+        isPlaying: false,
+        layoutMode: 'stacked',
+      })
+    );
+    expect(idleHtml).toContain('data-unified-mode="true"');
+    expect(idleHtml).toContain('data-meaning-on-hover="true"');
+    expect(idleHtml).toContain('data-siddham-iast-ruby="true"');
+    expect(idleHtml).toContain('is-unified-sub is-classical');
+    expect(idleHtml).not.toContain('theater-focal-meaning is-verse-footnote');
+    expect(idleHtml).not.toContain('data-meaning-hover="true"');
+
+    // Hovered syllable: floating callout displays corresponding Chinese meaning
+    const hoveredHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: layersWithMeaning,
+        isPlaying: false,
+        layoutMode: 'stacked',
+        overrideHoveredRange: { firstSylIndex: 1, lastSylIndex: 1 },
+      })
+    );
+    expect(hoveredHtml).toContain('class="theater-syl-callout"');
+    expect(hoveredHtml).toContain('data-meaning-hover="true"');
+    expect(hoveredHtml).toContain('theater-callout-meaning-text');
+
+    // Sole meaning layer: renders inline so stage is never blank
+    const meaningOnlyHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: {
+          showSiddham: false,
+          showIast: false,
+          showClassicalZh: false,
+          showModernPhoneticZh: false,
+          showDevanagari: false,
+          showMeaningZh: true,
+        },
+        isPlaying: false,
+        layoutMode: 'stacked',
+      })
+    );
+    expect(meaningOnlyHtml).toContain('is-primary-meaning');
+    expect(meaningOnlyHtml).not.toContain('data-meaning-on-hover="true"');
+  });
+
+  it('defaults both desktop and mobile to unified multi-line display and exposes an explicit desktop multi-column switch (OFF by default)', () => {
+    expect(loadTheaterParallelColumns()).toBe(false);
+
+    const dbCounts = {
+      db1_fangshan: FIRST_SCREEN_CORPUS.length,
+      db2_taisho_original: 0,
+      db3_mantra_pedia: 0,
+      db4_sutra_fulltext: 0,
+      db5_cbeta_catalog: 0,
+    };
+
+    const baseProps = {
+      activeEntry: sampleEntry,
+      allEntries: FIRST_SCREEN_CORPUS,
+      canonCatalog: [],
+      dbCounts,
+      activeDatabaseId: 'db1_fangshan' as const,
+      onSelectDatabaseId: () => {},
+      onSelectEntry: () => {},
+      bookmarkedIds: new Set<string>(),
+      onToggleBookmark: () => {},
+      scriptConfig: DEFAULT_SCRIPT_CONFIG,
+      onScriptConfigChange: () => {},
+      playbackState: IDLE_PLAYBACK,
+      onStopPlayback: () => {},
+      onPlaySingleSyllable: () => {},
+      onRequestShare: () => {},
+      onSelectSearchSuggestion: () => {},
+      onSubmitFullSearch: () => {},
+      onSwitchToScriptorium: () => {},
+      onAskBuddhistAiFull: () => {},
+      theme: 'dark' as const,
+      onToggleTheme: () => {},
+      initialViewMode: 'fullscreen' as const,
+    };
+
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, baseProps)
+    );
+    expect(defaultHtml).toContain('data-stage-layout="stacked"');
+    expect(defaultHtml).toContain('id="theater-parallel-toggle-btn"');
+    expect(defaultHtml).toContain('aria-checked="false"');
+    expect(defaultHtml).toContain('多列');
+    expect(defaultHtml).toContain('data-unified-mode="true"');
+    expect(defaultHtml).not.toContain('theater-parallel-header-shell');
+
+    // Parallel multi-column mode still renders cleanly when explicitly enabled
+    const parallelHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        overrideStageLayoutMode: 'parallel',
+      })
+    );
+    expect(parallelHtml).toContain('data-stage-layout="parallel"');
+    expect(parallelHtml).toContain('theater-parallel-header-shell');
+  });
+
+  it('unifies recitation slots, scrambled candidate tiles, and floating drag ghost into ONE composite per-syllable unit', () => {
+    const stageWindow = buildRecitationStageWindow({
+      verses: sampleEntry.verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 0,
+      layers: {
+        siddham: true,
+        iast: true,
+        classical: true,
+        phonetic: true,
+        devanagari: false,
+        meaning: false,
+      },
+      unitsPerLine: 6,
+      useOriginalVerses: false,
+    });
+    const seg = stageWindow.focalItem!.segment;
+    const activeLayers = ['siddham', 'iast', 'classical', 'phonetic'] as const;
+    const card = buildMultiColumnRecitationCard(seg, activeLayers, 0, {
+      layoutMode: 'unified',
+    });
+
+    expect(card.layoutMode).toBe('unified');
+    expect(card.unifiedPrimaryLayer).toBe('siddham');
+    expect(card.unifiedTiles && card.unifiedTiles.length).toBeGreaterThanOrEqual(4);
+    expect(card.unifiedExpectedTokens?.length).toBe(card.unifiedTiles?.length);
+    expect(getRequiredRecallLayers(card)).toEqual(['unified']);
+
+    // Every composite tile combines Siddhaṃ main + top IAST + bottom classical/phonetic
+    const firstTileSpec = card.unifiedTiles![0];
+    expect(firstTileSpec.primaryLayer).toBe('siddham');
+    expect(firstTileSpec.primaryText.length).toBeGreaterThan(0);
+    expect(firstTileSpec.topIast).toBeTruthy();
+    expect(firstTileSpec.bottomLayers.map((b) => b.layerId)).toEqual(['classical', 'phonetic']);
+
+    // Enter recalling phase
+    let state = createInitialMultiColumnRecitationState(3);
+    state = multiColumnRecitationReducer(state, { type: 'START_OR_RESUME' });
+    state = multiColumnRecitationReducer(state, {
+      type: 'TICK',
+      deltaMs: 3100,
+      card,
+      rng: () => 0.25,
+    });
+
+    expect(state.phase).toBe('recalling');
+    expect(Object.keys(state.columns)).toEqual(['unified']);
+    const unifiedCol = state.columns.unified!;
+    expect(unifiedCol.slots.length).toBe(card.unifiedExpectedTokens!.length);
+    expect(unifiedCol.bankTiles.length).toBe(card.unifiedExpectedTokens!.length);
+
+    // Render unified drop slots & unified candidate tile bank
+    const noop = () => {};
+    const slotsHtml = renderToStaticMarkup(
+      React.createElement(RecitationFocalDropZones, {
+        theme: 'dark',
+        isParallelDesktop: false,
+        expandedColumns: [],
+        activeLayers: [...activeLayers],
+        card,
+        session: state,
+        dragVisual: null,
+        registerSlotEl: noop,
+        startTilePointerDrag: noop,
+        dispatch: noop,
+      })
+    );
+    expect(slotsHtml).toContain('data-recite-unified="true"');
+    expect(slotsHtml).toContain('id="recite-slot-unified-0"');
+    expect(slotsHtml).not.toContain('recite-mc-stacked-slot-row');
+
+    const bankHtml = renderToStaticMarkup(
+      React.createElement(RecitationBottomTileBankZone, {
+        theme: 'dark',
+        isParallelDesktop: false,
+        expandedColumns: [],
+        activeLayers: [...activeLayers],
+        card,
+        session: state,
+        dragVisual: null,
+        startTilePointerDrag: noop,
+        dispatch: noop,
+      })
+    );
+    expect(bankHtml).toContain('data-recite-unified="true"');
+    expect(bankHtml).toContain('data-bank-layer="unified"');
+    expect(bankHtml).toContain('recite-unified-tile-face');
+    expect(bankHtml).toContain('recite-unified-top-iast');
+    expect(bankHtml).toContain('recite-unified-main');
+    expect(bankHtml).toContain('recite-unified-bottom-stack');
+    expect(bankHtml).not.toContain('recite-mc-stacked-bank-row');
+
+    // Drag ghost carries ALL enabled layers together as a single unified tile!
+    const dragTile = unifiedCol.bankTiles[0];
+    const ghostHtml = renderToStaticMarkup(
+      React.createElement(RecitationDragGhost, {
+        theme: 'dark',
+        card,
+        dragVisual: {
+          layerId: 'unified',
+          tile: dragTile,
+          source: { kind: 'bank' },
+          startX: 100,
+          startY: 500,
+          currentX: 140,
+          currentY: 260,
+          hasMoved: true,
+          hoverSlotIndex: 0,
+        },
+      })
+    );
+    expect(ghostHtml).toContain('data-recite-unified-ghost="true"');
+    expect(ghostHtml).toContain('recite-unified-tile-face');
+    expect(ghostHtml).toContain('recite-unified-top-iast');
+    expect(ghostHtml).toContain('recite-unified-bottom-stack');
+
+    // Placing tile #0 preserves progress even when user toggles a script layer mid-recall
+    const tileForSlot0 = unifiedCol.bankTiles.find((t) => t.originIndex === 0)!;
+    state = multiColumnRecitationReducer(state, {
+      type: 'PLACE_TILE_IN_SLOT',
+      layerId: 'unified',
+      tileId: tileForSlot0.tileId,
+      slotIndex: 0,
+      card,
+    });
+    expect(state.columns.unified!.slots[0]?.tileId).toBe(tileForSlot0.tileId);
+
+    // Toggle Phonetic OFF mid-recall -> placed slot 0 stays intact!
+    const updatedCard = buildMultiColumnRecitationCard(
+      seg,
+      ['siddham', 'iast', 'classical'],
+      0,
+      { layoutMode: 'unified' }
+    );
+    state = multiColumnRecitationReducer(state, {
+      type: 'SYNC_ACTIVE_LAYERS',
+      card: updatedCard,
+    });
+    expect(state.columns.unified!.slots[0]?.tileId).toBe(tileForSlot0.tileId);
+
+    // Place all remaining tiles in correct slots -> completes immediately as `'correct'`
+    for (let i = 1; i < updatedCard.unifiedExpectedTokens!.length; i++) {
+      const t = state.columns.unified!.bankTiles.find((bt) => bt.originIndex === i)!;
+      state = multiColumnRecitationReducer(state, {
+        type: 'PLACE_TILE_IN_SLOT',
+        layerId: 'unified',
+        tileId: t.tileId,
+        slotIndex: i,
+        card: updatedCard,
+      });
+    }
+    expect(state.phase).toBe('correct');
+    expect(state.columns.unified!.isCorrect).toBe(true);
+  });
+
+  it('renders unified per-syllable chanting atoms with cohesive done/current/pending states', () => {
+    const chantingHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: {
+          showSiddham: true,
+          showIast: true,
+          showClassicalZh: true,
+          showModernPhoneticZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        layoutMode: 'stacked',
+        chantingProgress: {
+          enabled: true,
+          activeSylIndex: 2,
+          activeSylFraction: 0.65,
+          charProgress: 0.5,
+          colorTheme: 'vermilion-indigo',
+        },
+      })
+    );
+
+    expect(chantingHtml).toContain('data-unified-mode="true"');
+    expect(chantingHtml).toContain('data-chanting-follow="true"');
+    expect(chantingHtml).toContain('data-chant-atom-state="done"');
+    expect(chantingHtml).toContain('data-chant-atom-state="current"');
+    expect(chantingHtml).toContain('data-chant-atom-state="pending"');
+    expect(chantingHtml).toContain('is-chant-atom-current');
+  });
+});

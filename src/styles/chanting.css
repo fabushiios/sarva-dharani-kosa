@@ -1927,3 +1927,238 @@
   color: #fca5a5;
 }
 
+/* ==========================================================================
+   7. Unified Per-Syllable Chanting Highlight & Mobile Ping-Pong Fit
+      - Reclaims dead 2.35rem top void inside 2-slot ping-pong chanting cards.
+      - Highlights each composite syllable atom (IAST + Siddhaṃ + 古汉/拼读)
+        with a single cohesive K-song sweep ribbon instead of duplicate bars.
+      - Guarantees both alternating slots fit cleanly inside mobile viewports
+        with zero bottom clipping even when 3+ script layers are active.
+   ========================================================================== */
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-focal-interlinear-body,
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal.is-rainbow-correspondence .theater-focal-interlinear-body,
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal.is-live-karaoke .theater-focal-interlinear-body {
+  padding-top: 0.22rem !important;
+  padding-bottom: 0.2rem !important;
+  gap: 0.16rem;
+}
+
+/* Cohesive single K-song spotlight wrapping the entire per-syllable atom */
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.08s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.08s ease;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom.is-chant-atom-current {
+  z-index: 7;
+  transform: translateY(-1.5px) scale(1.04);
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom.is-chant-atom-current::before {
+  content: '';
+  position: absolute;
+  inset: -1px -3px 1px;
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    var(--ch-current-bg) 0%,
+    var(--ch-current-bg) var(--chant-fill, 100%),
+    color-mix(in srgb, var(--ch-current-bg) 28%, transparent) var(--chant-fill, 100%),
+    color-mix(in srgb, var(--ch-current-bg) 28%, transparent) 100%
+  );
+  z-index: -1;
+  pointer-events: none;
+  transition: background 0.04s linear;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom.is-chant-atom-current::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  bottom: -2px;
+  height: 3px;
+  width: calc(var(--chant-fill, 100%) - 2px);
+  max-width: calc(100% - 2px);
+  border-radius: 999px;
+  background: var(--ch-current-border);
+  box-shadow: 0 0 10px var(--ch-current-glow);
+  pointer-events: none;
+  transition: width 0.04s linear;
+}
+
+/* Suppress redundant nested sweep ribbons/scales inside unified atoms while preserving dual-color text sync */
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom .theater-chant-tok.is-chant-current {
+  transform: none !important;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom .theater-chant-tok.is-chant-current::before,
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom .theater-chant-tok.is-chant-current::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Keep IAST ruby inside Siddhaṃ synced with chanting dual-color state */
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom.is-chant-atom-done .siddham-iast-rt {
+  color: var(--ch-done-color) !important;
+  opacity: 0.92;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom.is-chant-atom-current .siddham-iast-rt {
+  color: var(--ch-current-color) !important;
+  opacity: 1;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow.is-unified-stacked-focal .theater-il-col.is-unified-atom.is-chant-atom-pending .siddham-iast-rt {
+  color: var(--ch-pending-color) !important;
+  opacity: 0.82;
+}
+
+/* Clean waiting-row standby ring on the first composite syllable atom */
+.chant-pair-row.is-pair-waiting.is-relay-ready
+  .theater-verse-focal.is-unified-stacked-focal
+  .theater-il-col.is-unified-atom:first-of-type {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 13%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 48%, transparent);
+  animation: chantStandbyPulse 1.15s ease-in-out infinite;
+}
+
+.theater-root[data-theme-mode='light']
+  .chant-pair-row.is-pair-waiting.is-relay-ready
+  .theater-verse-focal.is-unified-stacked-focal
+  .theater-il-col.is-unified-atom:first-of-type {
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 9%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ch-focal-accent, #c42622) 42%, transparent);
+}
+
+.chant-pair-row.is-pair-waiting.is-relay-ready
+  .theater-verse-focal.is-unified-stacked-focal
+  .theater-il-col.is-unified-atom
+  .theater-chant-tok:first-of-type {
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+/* Mobile Ping-Pong Chanting Fit: Zero Vertical Overflow or Bottom Clipping */
+@media (max-width: 760px) {
+  .theater-mv-stage-body.is-chanting-stage-body {
+    gap: 0.3rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired {
+    padding: 0.42rem 0.48rem 0.46rem;
+    border-radius: 14px;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .chant-pair-stack {
+    gap: 0.14rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .chant-pair-row {
+    padding: 0.1rem 0.14rem 0.14rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .chant-slot-header {
+    padding: 0.08rem 0.32rem 0.04rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .theater-verse-focal.is-unified-stacked-focal {
+    padding-top: 0.08rem;
+    padding-bottom: 0.08rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired
+    .theater-verse-focal.is-unified-stacked-focal
+    .theater-interlinear-flow.is-unified-glyph-flow {
+    column-gap: 0.16rem;
+    row-gap: 0.36rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired
+    .theater-verse-focal.is-unified-stacked-focal
+    .theater-il-cell.is-unified-main.is-siddham {
+    font-size: clamp(1.56rem, 6.8vw, 2.15rem);
+    line-height: 1.04;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired
+    .theater-verse-focal.is-unified-stacked-focal
+    .theater-il-cell.is-unified-sub.is-classical {
+    font-size: clamp(0.70rem, 2.85vw, 0.82rem) !important;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired
+    .theater-verse-focal.is-unified-stacked-focal
+    .theater-il-cell.is-unified-sub.is-phonetic {
+    font-size: clamp(0.64rem, 2.55vw, 0.74rem) !important;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .chant-pair-divider {
+    margin: 0.02rem auto;
+  }
+
+  /* Keep all mobile chanting dock row-1 controls (mic + verse counter + 示范音) inside 390px without clipping */
+  .theater-dock-bar.is-chant-dock-bar {
+    padding-inline: 8px;
+  }
+
+  .theater-dock-left.is-chant-left {
+    gap: 4px;
+  }
+
+  .theater-dock-bar.is-chant-dock-bar .chant-dock-mic-btn {
+    height: 29px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 0.70rem;
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .theater-dock-bar.is-chant-dock-bar .chant-dock-mic-btn > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .theater-dock-bar.is-chant-dock-bar .chant-dock-mini-btn {
+    height: 29px;
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 0.69rem;
+  }
+
+  .theater-dock-left.is-chant-left .recite-line-stepper {
+    gap: 1px;
+    padding: 0 2px;
+    height: 28px;
+  }
+
+  .theater-dock-left.is-chant-left .recite-line-stepper > button {
+    width: 22px;
+    height: 24px;
+    padding: 0;
+  }
+
+  .theater-dock-left.is-chant-left .recite-line-counter {
+    font-size: 0.69rem;
+    padding: 0 2px;
+    letter-spacing: -0.015em;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 740px) {
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired {
+    padding: 0.3rem 0.42rem 0.34rem;
+  }
+
+  .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired
+    .theater-verse-focal.is-unified-stacked-focal
+    .theater-il-cell.is-unified-main.is-siddham {
+    font-size: clamp(1.38rem, 6.1vw, 1.88rem);
+  }
+}
+
+

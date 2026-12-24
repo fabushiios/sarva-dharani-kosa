@@ -403,6 +403,31 @@ export function saveChantingSettings(settings: StoredChantingSettings): void {
   }
 }
 
+const THEATER_PARALLEL_COLS_KEY = 'sarva_theater_parallel_cols_v1';
+
+/**
+ * Persisted toggle for desktop multi-column parallel display (`多列显示`).
+ * Defaults to `false` so both mobile and desktop open in unified multi-line Siddhaṃ
+ * display with IAST ruby above and small aligned annotations below.
+ */
+export function loadTheaterParallelColumns(): boolean {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(THEATER_PARALLEL_COLS_KEY);
+    return raw === 'true' || raw === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveTheaterParallelColumns(enabled: boolean): void {
+  try {
+    getLocalStorageSafe()?.setItem(THEATER_PARALLEL_COLS_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+
 
 
 

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { TheaterScriptLayerId } from '../../core/theater/theaterInterlinear';
 import type { RecitationBankTile } from '../../core/recitation/recitationEngine';
 import type { MultiColumnRecitationCard } from '../../core/recitation/recitationStageWindow';
-import type { MultiColumnRecitationAction } from '../../core/recitation/multiColumnRecitation';
+import type {
+  MultiColumnRecitationAction,
+  RecitationColumnKey,
+} from '../../core/recitation/multiColumnRecitation';
 
 export interface ActiveMultiColumnDrag {
   pointerId: number;
-  layerId: TheaterScriptLayerId;
+  layerId: RecitationColumnKey;
   tile: RecitationBankTile;
   source: { kind: 'bank' } | { kind: 'slot'; slotIndex: number };
   startX: number;
@@ -25,8 +27,9 @@ const DROP_HIT_SLOP_PX = 14;
  * - Target drop boxes in `.theater-mv-focal-zone`
  * - Scrambled candidate tile columns in `.theater-mv-ghost-zone.is-next-zone`
  *
- * Strictly constrains each tile to its own column's slots (`layerId`), supports
- * smooth drag-to-drop, slot-to-slot swap, drag-out-to-return, and single-tap quick fill.
+ * Strictly constrains each tile to its own column's slots (`layerId`, or `'unified'`
+ * in unified composite tile mode), supports smooth drag-to-drop, slot-to-slot swap,
+ * drag-out-to-return, and single-tap quick fill.
  */
 export function useMultiColumnReciteDrag(params: {
   enabled: boolean;
@@ -47,7 +50,7 @@ export function useMultiColumnReciteDrag(params: {
   const [dragVisual, setDragVisual] = useState<ActiveMultiColumnDrag | null>(null);
 
   const registerSlotEl = useCallback(
-    (layerId: TheaterScriptLayerId, slotIndex: number, el: HTMLDivElement | null) => {
+    (layerId: RecitationColumnKey, slotIndex: number, el: HTMLDivElement | null) => {
       const key = `${layerId}:${slotIndex}`;
       if (el) {
         slotMapRef.current.set(key, el);
@@ -59,7 +62,7 @@ export function useMultiColumnReciteDrag(params: {
   );
 
   const findDropSlotForLayer = useCallback(
-    (layerId: TheaterScriptLayerId, clientX: number, clientY: number): number | null => {
+    (layerId: RecitationColumnKey, clientX: number, clientY: number): number | null => {
       const prefix = `${layerId}:`;
       let bestIdx: number | null = null;
       let bestDistSq = Infinity;
@@ -107,7 +110,7 @@ export function useMultiColumnReciteDrag(params: {
   const startTilePointerDrag = useCallback(
     (
       e: React.PointerEvent,
-      layerId: TheaterScriptLayerId,
+      layerId: RecitationColumnKey,
       tile: RecitationBankTile,
       source: { kind: 'bank' } | { kind: 'slot'; slotIndex: number }
     ) => {

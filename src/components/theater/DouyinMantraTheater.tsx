@@ -155,11 +155,13 @@ import {
 import {
   loadChantingSettings,
   loadRecitationSettings,
+  loadTheaterParallelColumns,
   loadTheaterSearchHistory,
   pushTheaterSearchHistory,
   removeTheaterSearchHistoryItem,
   saveChantingSettings,
   saveRecitationSettings,
+  saveTheaterParallelColumns,
   saveTheaterSearchHistory,
 } from '../../services/storage/storageService';
 import {
@@ -181,9 +183,10 @@ import {
   resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
+import { buildUnifiedGlyphLineModel } from '../../core/theater/unifiedGlyphBlocks';
 import { buildRainbowRailSlots } from '../../core/theater/theaterRainbowRail';
 import { PhoneticText } from '../common/PhoneticText';
-import { SiddhamStringRuby } from '../common/SiddhamIastRubyText';
+import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
@@ -777,6 +780,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (typeof window === 'undefined') return true;
     return window.innerWidth >= PARALLEL_DESKTOP_MIN_VIEWPORT_PX;
   });
+  const [desktopParallelEnabled, setDesktopParallelEnabled] = useState<boolean>(() =>
+    loadTheaterParallelColumns()
+  );
+
+  const handleToggleDesktopParallel = useCallback(() => {
+    setDesktopParallelEnabled((prev) => {
+      const next = !prev;
+      saveTheaterParallelColumns(next);
+      return next;
+    });
+  }, []);
 
   // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST + Classical Han)
   const [stageLayers, setStageLayers] = useState<TheaterStageLayerFlags>({
@@ -873,9 +887,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
   }, [viewMode, overrideStageLayoutMode]);
 
+  const canUseParallelDesktop = measuredParallelDesktop;
   const stageLayoutMode: TheaterStageLayoutMode =
-    overrideStageLayoutMode ?? (measuredParallelDesktop ? 'parallel' : 'stacked');
+    overrideStageLayoutMode ?? (canUseParallelDesktop && desktopParallelEnabled ? 'parallel' : 'stacked');
   const isParallelDesktop = stageLayoutMode === 'parallel';
+  const isWideDesktopUnified = canUseParallelDesktop && !isParallelDesktop;
   const desktopSearchRef = useRef<HTMLDivElement | null>(null);
   const touchStartRef = useRef<{
     x: number;
@@ -2685,7 +2701,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (recitationMode) {
         if (
           target?.closest(
-            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-completed-actions'
+            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-mc-unified-slot-row, .recite-mc-unified-bank-box, .recite-completed-actions'
           )
         ) {
           return;
@@ -3536,9 +3552,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return buildMultiColumnRecitationCard(
       recitationStageWindow.focalItem.segment,
       activeRecitationLayers,
-      lineIdx
+      lineIdx,
+      { layoutMode: isParallelDesktop ? 'parallel' : 'unified' }
     );
-  }, [recitationMode, recitationStageWindow, activeRecitationLayers]);
+  }, [recitationMode, recitationStageWindow, activeRecitationLayers, isParallelDesktop]);
 
   // Deterministic SSR support when tests mount DouyinMantraTheater with initialRecitationPhase='recalling'
   const effectiveRecitationSession = useMemo<MultiColumnRecitationState>(() => {
@@ -4845,7 +4862,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               ref={stageRef}
               id="theater-video-stage"
               data-stage-layout={stageLayoutMode}
-              className={`theater-stage-card is-fullscreen-stage is-stage-${stageLayoutMode} ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
+              className={`theater-stage-card is-fullscreen-stage is-stage-${stageLayoutMode} ${isWideDesktopUnified ? 'is-wide-desktop-unified' : ''} ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
@@ -4997,6 +5014,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         </span>
                         <span>{recitationMode ? '背诵中' : '背诵'}</span>
                       </button>
+
+                      {canUseParallelDesktop && !isSingleLayerCard && (
+                        <button
+                          id="theater-parallel-toggle-btn"
+                          type="button"
+                          role="switch"
+                          aria-checked={isParallelDesktop}
+                          className={`theater-parallel-top-switch ${isParallelDesktop ? 'is-on' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleDesktopParallel();
+                          }}
+                          title={
+                            isParallelDesktop
+                              ? '关闭多列显示，恢复多行合一悉昙与上下标注视图'
+                              : '开启桌面端多列并排显示各文字层'
+                          }
+                        >
+                          <span className="parallel-switch-track" aria-hidden="true">
+                            <span className="parallel-switch-knob" />
+                          </span>
+                          <span>多列</span>
+                        </button>
+                      )}
                     </>
                   )}
 
@@ -5613,7 +5654,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               autoplayBlocked={!isHanAudioCard && Boolean(playbackState.autoplayBlocked)}
                               playbackError={isHanAudioCard ? hanPlaybackState.error : playbackState.error}
                               sanskritApiModelProgress={sanskritApiModelProgress}
-                              compact={true}
+                              compact={!isWideDesktopUnified}
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
@@ -5669,12 +5710,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             const isSameVerse = seg.verseIdx === effectiveDisplayVerseIdx;
                             const isReciteDone =
                               recitationMode && recitationCompletedSegKeys.has(seg.key);
+                            const ghostModel = buildUnifiedGlyphLineModel({
+                              verse: seg.verse,
+                              display: seg.display,
+                              plan: seg.plan,
+                              layers: effectiveStageLayers,
+                            });
+                            const useUnifiedGhost =
+                              ghostModel.hasSyllableAlignment &&
+                              ghostModel.hierarchy.primaryLayer !== null &&
+                              !ghostModel.hierarchy.meaningAsPrimary;
+                            const ghostPrimary = ghostModel.hierarchy.primaryLayer;
+                            const ghostTopIsIast = ghostModel.hierarchy.topLayer === 'iast';
+                            const ghostBottomLayers = ghostModel.hierarchy.bottomLayers;
+                            const fallbackGhostLines = ghostModel.hierarchy.meaningOnHover
+                              ? ghostLines.filter((l) => l.layerId !== 'meaning')
+                              : ghostLines;
+
                             return (
                               <button
                                 key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
+                                className={`theater-verse-ghost ${useUnifiedGhost ? 'is-unified-ghost' : ''} ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
                                 data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
+                                data-unified-ghost={useUnifiedGhost ? 'true' : undefined}
                                 data-verse-idx={seg.verseIdx}
                                 data-segment-idx={seg.segmentIdx}
                                 data-segment-count={seg.segmentCount}
@@ -5689,34 +5748,107 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     : `点击跳至第 ${seg.verseIdx + 1} 句`
                                 }
                               >
-                                {ghostLines.map((line) =>
-                                  line.layerId === 'siddham' ? (
-                                    <div
-                                      key={line.layerId}
-                                      className={`siddham-glyph theater-ghost-siddham ${isIastRubyOverSiddhamActive(effectiveStageLayers, true) ? 'has-iast-ruby' : ''}`}
-                                      data-layer="siddham"
-                                    >
-                                      <SiddhamStringRuby
-                                        text={line.text}
-                                        enabled={isIastRubyOverSiddhamActive(
-                                          effectiveStageLayers,
-                                          true
+                                {useUnifiedGhost && ghostPrimary && ghostPrimary !== 'meaning' ? (
+                                  <div
+                                    className={`theater-ghost-unified-flow is-unified-subs-${ghostBottomLayers.length}`}
+                                    data-unified-primary={ghostPrimary}
+                                  >
+                                    {ghostModel.atoms.map((atom) => {
+                                      const primaryText = atom.textByLayer[ghostPrimary] || '';
+                                      const topIast = ghostTopIsIast
+                                        ? atom.textByLayer.iast || atom.iastToSpeak
+                                        : '';
+                                      return (
+                                        <span
+                                          key={atom.key}
+                                          className={`theater-ghost-unified-atom ${atom.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
+                                        >
+                                          <span
+                                            className={`theater-ghost-unified-main is-layer-${ghostPrimary} ${ghostPrimary === 'siddham' ? `siddham-glyph theater-ghost-siddham${ghostTopIsIast ? ' has-iast-ruby' : ''}` : ''}`}
+                                            data-layer={ghostPrimary}
+                                          >
+                                            {ghostPrimary !== 'siddham' && ghostTopIsIast && topIast && (
+                                              <span className="theater-ghost-top-iast">{topIast}</span>
+                                            )}
+                                            {ghostPrimary === 'siddham' ? (
+                                              primaryText ? (
+                                                atom.lastSylIndex > atom.firstSylIndex ? (
+                                                  <SiddhamStringRuby
+                                                    text={primaryText}
+                                                    enabled={ghostTopIsIast}
+                                                    className="is-ghost-ruby"
+                                                  />
+                                                ) : (
+                                                  <SiddhamAksharaRuby
+                                                    glyph={primaryText}
+                                                    fallbackIast={topIast || atom.iastToSpeak}
+                                                    enabled={ghostTopIsIast}
+                                                    className="is-ghost-ruby"
+                                                  />
+                                                )
+                                              ) : (
+                                                '\u00A0'
+                                              )
+                                            ) : ghostPrimary === 'phonetic' ? (
+                                              primaryText ? <PhoneticText text={primaryText} /> : '\u00A0'
+                                            ) : (
+                                              primaryText || '\u00A0'
+                                            )}
+                                          </span>
+                                          {ghostBottomLayers.map((subLayer) => {
+                                            const subText = atom.textByLayer[subLayer] || '';
+                                            return (
+                                              <span
+                                                key={subLayer}
+                                                className={`theater-ghost-unified-sub is-ghost-${subLayer}`}
+                                                data-layer={subLayer}
+                                              >
+                                                {subText ? (
+                                                  subLayer === 'phonetic' ? (
+                                                    <PhoneticText text={subText} />
+                                                  ) : (
+                                                    subText
+                                                  )
+                                                ) : (
+                                                  '\u00A0'
+                                                )}
+                                              </span>
+                                            );
+                                          })}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  fallbackGhostLines.map((line) =>
+                                    line.layerId === 'siddham' ? (
+                                      <div
+                                        key={line.layerId}
+                                        className={`siddham-glyph theater-ghost-siddham ${isIastRubyOverSiddhamActive(effectiveStageLayers, true) ? 'has-iast-ruby' : ''}`}
+                                        data-layer="siddham"
+                                      >
+                                        <SiddhamStringRuby
+                                          text={line.text}
+                                          enabled={isIastRubyOverSiddhamActive(
+                                            effectiveStageLayers,
+                                            true
+                                          )}
+                                          className="is-ghost-ruby"
+                                        />
+                                      </div>
+                                    ) : (
+                                      <div
+                                        key={line.layerId}
+                                        className={`theater-ghost-sub is-ghost-${line.layerId}`}
+                                        data-layer={line.layerId}
+                                      >
+                                        {line.layerId === 'phonetic' ? (
+                                          <PhoneticText text={line.text} />
+                                        ) : (
+                                          line.text
                                         )}
-                                        className="is-ghost-ruby"
-                                      />
-                                    </div>
-                                  ) : (
-                                    <div
-                                      key={line.layerId}
-                                      className={`theater-ghost-sub is-ghost-${line.layerId}`}
-                                      data-layer={line.layerId}
-                                    >
-                                      {line.layerId === 'phonetic' ? (
-                                        <PhoneticText text={line.text} />
-                                      ) : (
-                                        line.text
-                                      )}
-                                    </div>
+                                      </div>
+                                    )
                                   )
                                 )}
                               </button>
@@ -6194,9 +6326,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 )}
               </div>
 
-            {/* Floating Drag Ghost for Multi-Column Cross-Zone Tile Dragging */}
+            {/* Floating Drag Ghost for Cross-Zone Tile Dragging (Unified Composite or Multi-Column) */}
             {recitationMode && (
-              <RecitationDragGhost theme={theme} dragVisual={multiColumnDrag.dragVisual} />
+              <RecitationDragGhost
+                theme={theme}
+                dragVisual={multiColumnDrag.dragVisual}
+                card={activeMultiColumnCard}
+              />
             )}
 
             {/* Center Tap Play/Pause Ripple Feedback */}
