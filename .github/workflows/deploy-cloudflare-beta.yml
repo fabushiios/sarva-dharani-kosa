@@ -91,7 +91,6 @@ jobs:
             tests/unit/china-three-carrier-routing.test.ts \
             tests/unit/recitation-flashcard.test.ts \
             tests/unit/chanting-mode.test.ts \
-            tests/unit/chanting-conveyor.test.ts \
             tests/unit/chanting-phonetic.test.ts \
             tests/unit/chanting-smart-trim.test.ts
 

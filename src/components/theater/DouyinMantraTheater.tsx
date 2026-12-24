@@ -209,7 +209,6 @@ import {
 import { useMultiColumnReciteDrag } from '../recitation/useMultiColumnReciteDrag';
 import { RecitationBottomControls } from '../recitation/RecitationBottomControls';
 import { ChantingBottomControls } from '../chanting/ChantingBottomControls';
-import { ChantingConveyorStage } from '../chanting/ChantingConveyorStage';
 import { ChantingExportModal } from '../chanting/ChantingExportModal';
 import {
   buildChantingLineTarget,
@@ -220,11 +219,6 @@ import {
   type ChantingLineProgressState,
   type ChantingSettings,
 } from '../../core/chanting/chantingAlignmentEngine';
-import {
-  computeActiveChantIndices,
-  resolveNextConveyorAnchor,
-  type ChantingConveyorAnchor,
-} from '../../core/chanting/chantingConveyorModel';
 import {
   LiveChantingController,
   type ActiveRecognitionEngine,
@@ -632,9 +626,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     () => createInitialLineProgress()
   );
   const [chantingLineCompleteFlash, setChantingLineCompleteFlash] = useState<boolean>(false);
-  const [chantingConveyorAnchor, setChantingConveyorAnchor] =
-    useState<ChantingConveyorAnchor | null>(null);
-  const chantingPrevPastCountRef = useRef<number>(0);
+  const [chantingPairAnchor, setChantingPairAnchor] = useState<{
+    topKey: string;
+    tick: number;
+  } | null>(null);
   const [chantingTelemetry, setChantingTelemetry] = useState<{
     meterLevel: number;
     waveformBars: number[];
@@ -2952,11 +2947,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [chantingMode, activeStageItems]
   );
 
-  const chantingRefillItem = useMemo(
-    () => (chantingMode ? activeStageItems.find((it) => it.distance === 2) || null : null),
-    [chantingMode, activeStageItems]
-  );
-
   const upcomingChantingItems = useMemo(
     () =>
       chantingMode
@@ -2973,72 +2963,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [upcomingChantingItems]
   );
 
-  const chantingPrevTarget = useMemo(
-    () =>
-      chantingMode && chantingPrevGhostItem
-        ? buildChantingLineTarget(chantingPrevGhostItem.segment)
-        : null,
-    [chantingMode, chantingPrevGhostItem]
-  );
-
-  const chantingWaitingTarget = useMemo(() => {
-    if (!chantingMode || !chantingNextGhostItem) return null;
-    const hit = upcomingChantingTargets.find(
-      (t) => t.segmentKey === chantingNextGhostItem.segment.key
-    );
-    return hit ?? buildChantingLineTarget(chantingNextGhostItem.segment);
-  }, [chantingMode, chantingNextGhostItem, upcomingChantingTargets]);
-
-  const chantingRefillTarget = useMemo(() => {
-    if (!chantingMode || !chantingRefillItem) return null;
-    const hit = upcomingChantingTargets.find(
-      (t) => t.segmentKey === chantingRefillItem.segment.key
-    );
-    return hit ?? buildChantingLineTarget(chantingRefillItem.segment);
-  }, [chantingMode, chantingRefillItem, upcomingChantingTargets]);
-
   useLayoutEffect(() => {
     if (!chantingMode || !activeChantingFocalItem) {
-      if (chantingConveyorAnchor !== null) setChantingConveyorAnchor(null);
-      chantingPrevPastCountRef.current = 0;
+      if (chantingPairAnchor !== null) setChantingPairAnchor(null);
       return;
     }
     const curKey = activeChantingFocalItem.segment.key;
-    const waitingKey = chantingNextGhostItem?.segment.key ?? null;
-    const refillKey = chantingRefillItem?.segment.key ?? null;
-    setChantingConveyorAnchor((prev) =>
-      resolveNextConveyorAnchor(prev, {
-        activeSegKey: curKey,
-        waitingSegKey: waitingKey,
-        refillSegKey: refillKey,
-        prevActivePastCount: chantingPrevPastCountRef.current,
-      })
-    );
-  }, [
-    chantingMode,
-    activeChantingFocalItem,
-    chantingNextGhostItem,
-    chantingRefillItem,
-    chantingConveyorAnchor,
-  ]);
-
-  useLayoutEffect(() => {
-    if (!chantingMode || !activeChantingTarget) {
-      chantingPrevPastCountRef.current = 0;
-      return;
-    }
-    const { pastCount } = computeActiveChantIndices({
-      totalUnits: activeChantingTarget.units.length,
-      completedCount: effectiveChantingProgress.completedCount,
-      lineCompleteFlash: chantingLineCompleteFlash,
+    const prevKey = chantingPrevGhostItem?.segment.key ?? null;
+    setChantingPairAnchor((prev) => {
+      if (prev && (prev.topKey === curKey || (prevKey && prev.topKey === prevKey))) {
+        return prev;
+      }
+      return { topKey: curKey, tick: prev ? prev.tick + 1 : 0 };
     });
-    chantingPrevPastCountRef.current = pastCount;
-  }, [
-    chantingMode,
-    activeChantingTarget,
-    effectiveChantingProgress.completedCount,
-    chantingLineCompleteFlash,
-  ]);
+  }, [chantingMode, activeChantingFocalItem, chantingPrevGhostItem, chantingPairAnchor]);
 
   const chantingWheelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -5668,28 +5606,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             />
                           ))}
 
-                        {/* Semantic Single-Line Draggable MV Lyrics Flow (3-zone balanced layout; cyclic 2-line conveyor belt in chanting mode) */}
+                        {/* Semantic Single-Line Draggable MV Lyrics Flow (3-zone balanced layout; 2-line paired focal window in chanting mode) */}
                         {(() => {
                           const focalItem =
                             activeStageItems.find((it) => it.distance === 0) || null;
-                          const conveyorActiveRowIndex: 0 | 1 =
-                            chantingConveyorAnchor?.activeRowIndex ?? 0;
-                          const priorRefilledCountOnWaiting =
-                            chantingConveyorAnchor &&
-                            chantingWaitingTarget &&
-                            chantingConveyorAnchor.justCompletedSegKey ===
-                              chantingWaitingTarget.segmentKey
-                              ? chantingConveyorAnchor.justCompletedPriorRefillCount
-                              : 0;
+                          const isPairSecondActive = Boolean(
+                            chantingMode &&
+                              chantingPairAnchor &&
+                              chantingPrevGhostItem &&
+                              chantingPairAnchor.topKey === chantingPrevGhostItem.segment.key
+                          );
+                          const pairFirstItem = chantingMode
+                            ? isPairSecondActive
+                              ? chantingPrevGhostItem
+                              : focalItem
+                            : focalItem;
+                          const pairSecondItem = chantingMode
+                            ? isPairSecondActive
+                              ? focalItem
+                              : chantingNextGhostItem
+                            : null;
                           const prevGhosts = chantingMode
-                            ? []
+                            ? activeStageItems.filter((it) =>
+                                isPairSecondActive ? it.distance < -1 : it.distance < 0
+                              )
                             : activeStageItems.filter((it) => it.distance < 0);
                           const maxNextGhosts = isParallelDesktop ? 3 : 5;
                           const nextGhosts = recitationMode
                             ? []
                             : chantingMode
-                              ? activeStageItems.filter(
-                                  (it) => it.distance > 2 && it.distance <= maxNextGhosts + 2
+                              ? activeStageItems.filter((it) =>
+                                  isPairSecondActive
+                                    ? it.distance > 0 && it.distance <= maxNextGhosts
+                                    : it.distance > 1 && it.distance <= maxNextGhosts + 1
                                 )
                               : activeStageItems.filter(
                                   (it) => it.distance > 0 && it.distance <= maxNextGhosts
@@ -5831,55 +5780,113 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             ? renderParallelGhostRow
                             : renderStackedGhostButton;
 
-                          const focalVerseElement =
-                            chantingMode && focalItem && activeChantingTarget ? (
-                              <ChantingConveyorStage
-                                layoutMode={stageLayoutMode}
-                                layers={effectiveStageLayers}
-                                parallelColumns={
-                                  isParallelDesktop ? parallelColumnsLayout.columns : undefined
-                                }
-                                colorTheme={chantingSettings.colorTheme}
-                                activeRowIndex={conveyorActiveRowIndex}
-                                activeTarget={activeChantingTarget}
-                                activeSegment={focalItem.segment}
-                                waitingTarget={chantingWaitingTarget}
-                                waitingSegment={chantingNextGhostItem?.segment ?? null}
-                                refillTarget={chantingRefillTarget}
-                                refillSegment={chantingRefillItem?.segment ?? null}
-                                prevTarget={chantingPrevTarget}
-                                completedCount={effectiveChantingProgress.completedCount}
-                                lineCompleteFlash={chantingLineCompleteFlash}
-                                activeSyllableFill={effectiveChantingProgress.activeSyllableFill}
-                                priorRefilledCountOnWaiting={priorRefilledCountOnWaiting}
-                                syllableFeedback={chantingFocalProgressProp?.syllableFeedback}
-                                onSelectActiveUnit={handleManualSyncChantingUnit}
-                                onSeekSegment={handleSeekStageSegment}
-                              />
-                            ) : focalItem ? (
-                              <TheaterLiveFocalVerse
-                                key={`${currentEntry.id}-${focalItem.segment.key}`}
-                                verse={focalItem.segment.verse}
-                                display={focalItem.segment.display}
-                                segment={focalItem.segment}
-                                layers={effectiveStageLayers}
-                                isPlaying={
-                                  effectiveIsPlaying &&
-                                  !isMvDragging &&
-                                  !recitationMode &&
-                                  !chantingMode
-                                }
-                                onPlaySingleSyllable={onPlaySingleSyllable}
-                                layoutMode={stageLayoutMode}
-                                parallelColumns={
-                                  isParallelDesktop ? parallelColumnsLayout.columns : undefined
-                                }
-                                chantingProgress={chantingFocalProgressProp}
-                                hanActiveCharIndex={activeHanCharIndex}
-                                hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
-                                hanUnihanReady={hanUnihanReady}
-                              />
-                            ) : null;
+                          const renderChantingPairLine = (
+                            item: (typeof activeStageItems)[number],
+                            role: 'active' | 'done' | 'waiting'
+                          ) => {
+                            const progressProp: ChantingFocalProgress | null =
+                              role === 'active'
+                                ? chantingFocalProgressProp
+                                : role === 'done'
+                                  ? {
+                                      chantedUpToSylIndex: Number.MAX_SAFE_INTEGER,
+                                      activeSylIndex: null,
+                                      chantedUpToCharIndex: Number.MAX_SAFE_INTEGER,
+                                      activeCharIndex: null,
+                                      colorTheme: chantingSettings.colorTheme,
+                                      onSelectSyllable: () =>
+                                        handleSeekStageSegment(
+                                          item.segment.verseIdx,
+                                          item.segment.segmentIdx
+                                        ),
+                                      onSelectChar: () =>
+                                        handleSeekStageSegment(
+                                          item.segment.verseIdx,
+                                          item.segment.segmentIdx
+                                        ),
+                                    }
+                                  : {
+                                      chantedUpToSylIndex: 0,
+                                      activeSylIndex: null,
+                                      chantedUpToCharIndex: 0,
+                                      activeCharIndex: null,
+                                      colorTheme: chantingSettings.colorTheme,
+                                      onSelectSyllable: () =>
+                                        handleSeekStageSegment(
+                                          item.segment.verseIdx,
+                                          item.segment.segmentIdx
+                                        ),
+                                      onSelectChar: () =>
+                                        handleSeekStageSegment(
+                                          item.segment.verseIdx,
+                                          item.segment.segmentIdx
+                                        ),
+                                    };
+                            return (
+                              <div
+                                key={`${currentEntry.id}-pair-${item.segment.key}`}
+                                className={`chant-pair-row is-pair-${role}`}
+                              >
+                                <TheaterLiveFocalVerse
+                                  verse={item.segment.verse}
+                                  display={item.segment.display}
+                                  segment={item.segment}
+                                  layers={effectiveStageLayers}
+                                  isPlaying={false}
+                                  onPlaySingleSyllable={onPlaySingleSyllable}
+                                  layoutMode={stageLayoutMode}
+                                  parallelColumns={
+                                    isParallelDesktop ? parallelColumnsLayout.columns : undefined
+                                  }
+                                  chantingProgress={progressProp}
+                                  hanActiveCharIndex={activeHanCharIndex}
+                                  hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
+                                  hanUnihanReady={hanUnihanReady}
+                                />
+                              </div>
+                            );
+                          };
+
+                          const focalVerseElement = chantingMode && pairFirstItem ? (
+                            <div className="chant-pair-stack">
+                              {renderChantingPairLine(
+                                pairFirstItem,
+                                isPairSecondActive ? 'done' : 'active'
+                              )}
+                              {pairSecondItem && (
+                                <>
+                                  <div className="chant-pair-divider" aria-hidden="true" />
+                                  {renderChantingPairLine(
+                                    pairSecondItem,
+                                    isPairSecondActive ? 'active' : 'waiting'
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          ) : focalItem ? (
+                            <TheaterLiveFocalVerse
+                              key={`${currentEntry.id}-${focalItem.segment.key}`}
+                              verse={focalItem.segment.verse}
+                              display={focalItem.segment.display}
+                              segment={focalItem.segment}
+                              layers={effectiveStageLayers}
+                              isPlaying={
+                                effectiveIsPlaying &&
+                                !isMvDragging &&
+                                !recitationMode &&
+                                !chantingMode
+                              }
+                              onPlaySingleSyllable={onPlaySingleSyllable}
+                              layoutMode={stageLayoutMode}
+                              parallelColumns={
+                                isParallelDesktop ? parallelColumnsLayout.columns : undefined
+                              }
+                              chantingProgress={chantingFocalProgressProp}
+                              hanActiveCharIndex={activeHanCharIndex}
+                              hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
+                              hanUnihanReady={hanUnihanReady}
+                            />
+                          ) : null;
 
                           const reciteRatio =
                             effectiveRecitationSession.totalDurationMs > 0
@@ -5905,14 +5912,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             recitationMode &&
                             (effectiveRecitationSession.phase === 'completed' ||
                               shouldMaskMultiColumnFocalContent(effectiveRecitationSession));
+                          const chantWheelTick = chantingPairAnchor?.tick ?? 0;
 
                           return (
                             <div
                               className={`theater-mv-stage-body ${isParallelDesktop ? 'is-parallel-stage-body' : ''} ${recitationMode ? 'is-recitation-stage-body' : ''} ${chantingMode ? 'is-chanting-stage-body' : ''}`}
                             >
                               <div
-                                key="prev-zone"
-                                className={`theater-mv-ghost-zone is-prev-zone ${chantingMode ? 'is-chant-conveyor-prev-empty' : ''}`}
+                                key={chantingMode ? `chant-prev-${chantWheelTick}` : 'prev-zone'}
+                                className={`theater-mv-ghost-zone is-prev-zone ${chantingMode && chantWheelTick > 0 ? 'is-chant-wheel-ghost' : ''}`}
                               >
                                 {prevGhosts.map(renderGhost)}
                               </div>
@@ -5923,7 +5931,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     recitationMode
                                       ? `recite-focal-${reciteAdvanceTick}-${focalItem.segment.key}`
                                       : chantingMode
-                                        ? `chant-conveyor-${currentEntry.id}`
+                                        ? `chant-pair-${chantWheelTick}-${pairFirstItem?.segment.key ?? focalItem.segment.key}`
                                         : 'native-focal'
                                   }
                                   id={recitationMode ? 'recite-focal-stage-band' : undefined}
@@ -5949,8 +5957,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       : '',
                                     recitationMode && reciteAdvanceTick > 0 ? 'is-advancing' : '',
                                     chantingMode ? 'is-chanting-focal-zone' : '',
-                                    chantingMode ? 'is-chant-conveyor' : '',
-                                    chantingMode && chantingNextGhostItem ? 'is-chant-paired' : '',
+                                    chantingMode && pairSecondItem ? 'is-chant-paired' : '',
+                                    chantingMode && chantWheelTick > 0 ? 'is-chant-wheel-rolling' : '',
                                     chantingMode && chantingPhase === 'listening'
                                       ? 'is-chanting-listening'
                                       : '',
@@ -5985,10 +5993,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         ·
                                       </span>
                                       <span className="chant-anchor-pos">
-                                        {chantingNextGhostItem &&
-                                        focalItem.segment.verseIdx !==
-                                          chantingNextGhostItem.segment.verseIdx
-                                          ? `第 ${focalItem.segment.verseIdx + 1}–${chantingNextGhostItem.segment.verseIdx + 1} 句`
+                                        {pairFirstItem && pairSecondItem && pairFirstItem.segment.verseIdx !== pairSecondItem.segment.verseIdx
+                                          ? `第 ${pairFirstItem.segment.verseIdx + 1}–${pairSecondItem.segment.verseIdx + 1} 句`
                                           : `第 ${focusVerseIdx + 1} 句`}
                                         {focalSegmentCount > 1
                                           ? ` (${clampedDisplaySegmentIdx + 1}/${focalSegmentCount})`
@@ -6040,10 +6046,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               )}
 
                               <div
-                                key="next-zone"
+                                key={chantingMode ? `chant-next-${chantWheelTick}` : 'next-zone'}
                                 className={[
                                   'theater-mv-ghost-zone',
                                   'is-next-zone',
+                                  chantingMode && chantWheelTick > 0 ? 'is-chant-wheel-ghost' : '',
                                   recitationMode
                                     ? isReciteRecalling
                                       ? 'is-recite-bank-zone'
