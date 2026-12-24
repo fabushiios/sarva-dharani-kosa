@@ -156,7 +156,8 @@ export async function onRequest(context) {
     });
 
     return buildHtmlResponse(html, { canonicalUrl, markdownUrl, method });
-  } catch {
+  } catch (err) {
+    console.error('[SSR 500]', 'functions/about.js', context?.request?.url || '', err?.stack || String(err));
     const safeCanonical = `${CANONICAL_ORIGIN}/about`;
     return buildHtmlResponse(
       renderNotFoundHtml({ title: '关于页面暂时无法加载', canonicalUrl: safeCanonical }),

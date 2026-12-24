@@ -152,7 +152,8 @@ export async function onRequest(context) {
     });
 
     return buildHtmlResponse(html, { canonicalUrl, markdownUrl, method });
-  } catch {
+  } catch (err) {
+    console.error('[SSR 500]', 'functions/ai.js', context?.request?.url || '', err?.stack || String(err));
     const safeCanonical = `${CANONICAL_ORIGIN}/ai`;
     return buildHtmlResponse(
       renderNotFoundHtml({ title: '佛学 AI 页面暂时无法加载', canonicalUrl: safeCanonical }),

@@ -325,7 +325,8 @@ export async function onRequest(context) {
     });
 
     return buildHtmlResponse(html, { canonicalUrl, markdownUrl, method: route.method });
-  } catch {
+  } catch (err) {
+    console.error('[SSR 500]', 'functions/merits/[[path]].js', context?.request?.url || '', err?.stack || String(err));
     const safeCanonical = `${CANONICAL_ORIGIN}/merits`;
     return buildHtmlResponse(
       renderNotFoundHtml({

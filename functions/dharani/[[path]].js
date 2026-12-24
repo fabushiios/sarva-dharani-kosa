@@ -644,6 +644,7 @@ export async function onRequest(context) {
       method: route.method,
     });
   } catch (err) {
+    console.error('[SSR 500]', 'functions/dharani/[[path]].js', context?.request?.url || '', err?.stack || String(err));
     const safeCanonical = `${CANONICAL_ORIGIN}/dharani`;
     return buildHtmlResponse(
       renderNotFoundHtml({

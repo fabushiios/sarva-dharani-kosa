@@ -21,7 +21,7 @@ import {
 
 const ORG_ID = `${CANONICAL_ORIGIN}/#organization`;
 const WEBSITE_ID = `${CANONICAL_ORIGIN}/#website`;
-export const LICENSE_URL = `${CANONICAL_ORIGIN}/about#license`;
+export const LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
 export const DATASET_DESCRIPTION_MIN_LENGTH = 50;
 export const DATASET_DESCRIPTION_MAX_LENGTH = 5000;
 
